@@ -18,7 +18,7 @@ define ptx_kernel void @kernel(ptr addrspace(1) %out) !dbg !12 {
 ; CHECK-NEXT:    [[X:%.*]] = load volatile i32, ptr addrspace(3) @a, align 4, !dbg [[DBG18:![0-9]+]]
 ; CHECK-NEXT:    [[Y:%.*]] = load volatile float, ptr addrspace(3) @a, align 4, !dbg [[DBG18]]
 ; CHECK-NEXT:    store i32 [[X]], ptr addrspace(1) [[OUT]], align 4, !dbg [[DBG18]]
-; CHECK-NEXT:    [[P:%.*]] = getelementptr i32, ptr addrspace(1) [[OUT]], i32 1
+; CHECK-NEXT:    [[P:%.*]] = getelementptr i8, ptr addrspace(1) [[OUT]], i64 4
 ; CHECK-NEXT:    store float [[Y]], ptr addrspace(1) [[P]], align 4, !dbg [[DBG18]]
 ; CHECK-NEXT:    ret void, !dbg [[DBG18]]
 ;

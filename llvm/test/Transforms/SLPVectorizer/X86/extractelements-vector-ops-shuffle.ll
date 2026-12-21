@@ -4,10 +4,10 @@
 define double @test() {
 ; CHECK-LABEL: define double @test() {
 ; CHECK-NEXT:  entry:
-; CHECK-NEXT:    [[TMP0:%.*]] = load double, ptr getelementptr inbounds ([13 x double], ptr null, i64 0, i64 5), align 8
-; CHECK-NEXT:    [[TMP1:%.*]] = load double, ptr getelementptr inbounds ([13 x double], ptr null, i64 0, i64 6), align 16
-; CHECK-NEXT:    [[TMP2:%.*]] = load double, ptr getelementptr inbounds ([13 x double], ptr null, i64 0, i64 8), align 16
-; CHECK-NEXT:    [[TMP3:%.*]] = load double, ptr getelementptr inbounds ([13 x double], ptr null, i64 0, i64 9), align 8
+; CHECK-NEXT:    [[TMP0:%.*]] = load double, ptr getelementptr inbounds (i8, ptr null, i64 40), align 8
+; CHECK-NEXT:    [[TMP1:%.*]] = load double, ptr getelementptr inbounds (i8, ptr null, i64 48), align 16
+; CHECK-NEXT:    [[TMP2:%.*]] = load double, ptr getelementptr inbounds (i8, ptr null, i64 64), align 16
+; CHECK-NEXT:    [[TMP3:%.*]] = load double, ptr getelementptr inbounds (i8, ptr null, i64 72), align 8
 ; CHECK-NEXT:    [[TMP8:%.*]] = insertelement <4 x double> <double 0.000000e+00, double 0.000000e+00, double poison, double poison>, double [[TMP1]], i64 2
 ; CHECK-NEXT:    [[TMP4:%.*]] = insertelement <4 x double> [[TMP8]], double [[TMP3]], i64 3
 ; CHECK-NEXT:    [[TMP5:%.*]] = fmul <4 x double> [[TMP4]], zeroinitializer

@@ -15,25 +15,25 @@ define void @invariant_gather_over_call(ptr %out, ptr %in, double %a, double %b,
 ; CHECK-NEXT:    br label %[[LOOP:.*]]
 ; CHECK:       [[LOOP]]:
 ; CHECK-NEXT:    [[I:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[INC:%.*]], %[[LOOP]] ]
-; CHECK-NEXT:    [[P0:%.*]] = getelementptr inbounds double, ptr [[IN]], i64 [[I]]
+; CHECK-NEXT:    [[P0:%.*]] = getelementptr inbounds [8 x i8], ptr [[IN]], i64 [[I]]
 ; CHECK-NEXT:    [[V0:%.*]] = load double, ptr [[P0]], align 8
 ; CHECK-NEXT:    [[I1:%.*]] = add nuw nsw i64 [[I]], 3
-; CHECK-NEXT:    [[P1:%.*]] = getelementptr inbounds double, ptr [[IN]], i64 [[I1]]
+; CHECK-NEXT:    [[P1:%.*]] = getelementptr inbounds [8 x i8], ptr [[IN]], i64 [[I1]]
 ; CHECK-NEXT:    [[V1:%.*]] = load double, ptr [[P1]], align 8
 ; CHECK-NEXT:    [[I2:%.*]] = add nuw nsw i64 [[I]], 7
-; CHECK-NEXT:    [[P2:%.*]] = getelementptr inbounds double, ptr [[IN]], i64 [[I2]]
+; CHECK-NEXT:    [[P2:%.*]] = getelementptr inbounds [8 x i8], ptr [[IN]], i64 [[I2]]
 ; CHECK-NEXT:    [[V2:%.*]] = load double, ptr [[P2]], align 8
 ; CHECK-NEXT:    [[I3:%.*]] = add nuw nsw i64 [[I]], 100
-; CHECK-NEXT:    [[P3:%.*]] = getelementptr inbounds double, ptr [[IN]], i64 [[I3]]
+; CHECK-NEXT:    [[P3:%.*]] = getelementptr inbounds [8 x i8], ptr [[IN]], i64 [[I3]]
 ; CHECK-NEXT:    [[V3:%.*]] = load double, ptr [[P3]], align 8
 ; CHECK-NEXT:    [[R0:%.*]] = fmul double [[V0]], [[A]]
 ; CHECK-NEXT:    [[R1:%.*]] = fmul double [[V1]], [[B]]
 ; CHECK-NEXT:    [[R2:%.*]] = fmul double [[V2]], [[C]]
 ; CHECK-NEXT:    [[R3:%.*]] = fmul double [[V3]], [[D]]
-; CHECK-NEXT:    [[O0:%.*]] = getelementptr inbounds double, ptr [[OUT]], i64 [[I]]
-; CHECK-NEXT:    [[O1:%.*]] = getelementptr inbounds double, ptr [[O0]], i64 1
-; CHECK-NEXT:    [[O2:%.*]] = getelementptr inbounds double, ptr [[O0]], i64 2
-; CHECK-NEXT:    [[O3:%.*]] = getelementptr inbounds double, ptr [[O0]], i64 3
+; CHECK-NEXT:    [[O0:%.*]] = getelementptr inbounds [8 x i8], ptr [[OUT]], i64 [[I]]
+; CHECK-NEXT:    [[O1:%.*]] = getelementptr inbounds i8, ptr [[O0]], i64 8
+; CHECK-NEXT:    [[O2:%.*]] = getelementptr inbounds i8, ptr [[O0]], i64 16
+; CHECK-NEXT:    [[O3:%.*]] = getelementptr inbounds i8, ptr [[O0]], i64 24
 ; CHECK-NEXT:    store double [[R0]], ptr [[O0]], align 8
 ; CHECK-NEXT:    store double [[R1]], ptr [[O1]], align 8
 ; CHECK-NEXT:    store double [[R2]], ptr [[O2]], align 8

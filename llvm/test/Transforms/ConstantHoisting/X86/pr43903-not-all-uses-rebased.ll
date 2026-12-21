@@ -20,7 +20,7 @@ define void @c(i1 %arg) {
 ; CHECK-NEXT:    [[CMP:%.*]] = icmp ule ptr undef, @a
 ; CHECK-NEXT:    unreachable
 ; CHECK:       for.cond3:
-; CHECK-NEXT:    [[TMP0:%.*]] = load i16, ptr getelementptr inbounds ([2 x i16], ptr @a, i32 0, i32 1), align 1
+; CHECK-NEXT:    [[TMP0:%.*]] = load i16, ptr getelementptr inbounds (i8, ptr @a, i64 2), align 1
 ; CHECK-NEXT:    br label [[FOR_COND3:%.*]]
 ; CHECK:       for.end4:
 ; CHECK-NEXT:    [[TMP1:%.*]] = load i16, ptr @a, align 1

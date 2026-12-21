@@ -56,7 +56,7 @@ loop:
 define void @test2b(i1 %cond, ptr %ptr) {
 ; CHECK-LABEL: @test2b(
 ; CHECK-NEXT:  entry:
-; CHECK-NEXT:    [[P2:%.*]] = getelementptr i32, ptr [[PTR:%.*]], i32 1
+; CHECK-NEXT:    [[P2:%.*]] = getelementptr i8, ptr [[PTR:%.*]], i64 4
 ; CHECK-NEXT:    br label [[LOOP:%.*]]
 ; CHECK:       loop:
 ; CHECK-NEXT:    [[X:%.*]] = phi i32 [ 0, [[ENTRY:%.*]] ], [ [[X_INC:%.*]], [[LOOP]] ]
@@ -84,7 +84,7 @@ loop:
 define void @test2b_prime(i1 %cond, ptr noalias %ptr) {
 ; CHECK-LABEL: @test2b_prime(
 ; CHECK-NEXT:  entry:
-; CHECK-NEXT:    [[P2:%.*]] = getelementptr i32, ptr [[PTR:%.*]], i32 1
+; CHECK-NEXT:    [[P2:%.*]] = getelementptr i8, ptr [[PTR:%.*]], i64 4
 ; CHECK-NEXT:    store i32 0, ptr [[P2]], align 4
 ; CHECK-NEXT:    call void (i1, ...) @llvm.experimental.guard(i1 [[COND:%.*]]) [ "deopt"(i32 0) ]
 ; CHECK-NEXT:    [[VAL:%.*]] = load i32, ptr [[PTR]], align 4

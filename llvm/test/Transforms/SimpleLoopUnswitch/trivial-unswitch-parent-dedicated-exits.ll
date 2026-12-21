@@ -22,7 +22,7 @@ define void @partial_unswitch_exits_parent(ptr %p, i64 %n, i64 %m) {
 ; CHECK-NEXT:    [[C:%.*]] = or i1 false, [[OOB]]
 ; CHECK-NEXT:    br i1 [[C]], label %[[TRAP:.*]], label %[[INNER_LATCH]]
 ; CHECK:       [[INNER_LATCH]]:
-; CHECK-NEXT:    [[GEP:%.*]] = getelementptr inbounds i64, ptr [[P]], i64 [[J]]
+; CHECK-NEXT:    [[GEP:%.*]] = getelementptr inbounds [8 x i8], ptr [[P]], i64 [[J]]
 ; CHECK-NEXT:    store i64 [[I]], ptr [[GEP]], align 4
 ; CHECK-NEXT:    [[J_NEXT]] = add nuw nsw i64 [[J]], 1
 ; CHECK-NEXT:    [[INNER_EC:%.*]] = icmp ult i64 [[J_NEXT]], [[N]]
@@ -95,7 +95,7 @@ define void @full_unswitch_exits_parent(ptr %p, i64 %n, i64 %m) {
 ; CHECK-NEXT:    [[OOB:%.*]] = icmp uge i64 [[J]], [[M]]
 ; CHECK-NEXT:    br i1 [[OOB]], label %[[TRAP:.*]], label %[[INNER_LATCH]]
 ; CHECK:       [[INNER_LATCH]]:
-; CHECK-NEXT:    [[GEP:%.*]] = getelementptr inbounds i64, ptr [[P]], i64 [[J]]
+; CHECK-NEXT:    [[GEP:%.*]] = getelementptr inbounds [8 x i8], ptr [[P]], i64 [[J]]
 ; CHECK-NEXT:    store i64 [[I]], ptr [[GEP]], align 4
 ; CHECK-NEXT:    [[J_NEXT]] = add nuw nsw i64 [[J]], 1
 ; CHECK-NEXT:    [[INNER_EC:%.*]] = icmp ult i64 [[J_NEXT]], [[N]]
@@ -169,7 +169,7 @@ define void @unswitch_invariant_out_of_parent(ptr %p, i64 %n, i64 %m, i1 noundef
 ; CHECK-NEXT:    [[C:%.*]] = or i1 false, [[OOB]]
 ; CHECK-NEXT:    br i1 [[C]], label %[[TRAP:.*]], label %[[INNER_LATCH]]
 ; CHECK:       [[INNER_LATCH]]:
-; CHECK-NEXT:    [[GEP:%.*]] = getelementptr inbounds i64, ptr [[P]], i64 [[J]]
+; CHECK-NEXT:    [[GEP:%.*]] = getelementptr inbounds [8 x i8], ptr [[P]], i64 [[J]]
 ; CHECK-NEXT:    store i64 [[I]], ptr [[GEP]], align 4
 ; CHECK-NEXT:    [[J_NEXT]] = add nuw nsw i64 [[J]], 1
 ; CHECK-NEXT:    [[INNER_EC:%.*]] = icmp ult i64 [[J_NEXT]], [[N]]

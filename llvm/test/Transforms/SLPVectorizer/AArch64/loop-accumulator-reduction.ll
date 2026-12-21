@@ -15,21 +15,21 @@ define double @loop_acc_fadd(ptr %p, i64 %n) {
 ; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ 1, %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
 ; CHECK-NEXT:    [[SLPRDX_ACC:%.*]] = phi <4 x double> [ zeroinitializer, %[[ENTRY]] ], [ [[SLPRDX_ACC1:%.*]], %[[LOOP]] ]
 ; CHECK-NEXT:    [[IV3:%.*]] = mul nuw i64 [[IV]], 3
-; CHECK-NEXT:    [[P0:%.*]] = getelementptr double, ptr [[P]], i64 [[IV3]]
-; CHECK-NEXT:    [[P1:%.*]] = getelementptr double, ptr [[P0]], i64 1
-; CHECK-NEXT:    [[P2:%.*]] = getelementptr double, ptr [[P0]], i64 2
+; CHECK-NEXT:    [[P0:%.*]] = getelementptr [8 x i8], ptr [[P]], i64 [[IV3]]
+; CHECK-NEXT:    [[P1:%.*]] = getelementptr i8, ptr [[P0]], i64 8
+; CHECK-NEXT:    [[P2:%.*]] = getelementptr i8, ptr [[P0]], i64 16
 ; CHECK-NEXT:    [[L2:%.*]] = load double, ptr [[P2]], align 8
-; CHECK-NEXT:    [[C8:%.*]] = load double, ptr getelementptr (double, ptr @cst, i64 8), align 8
+; CHECK-NEXT:    [[C8:%.*]] = load double, ptr getelementptr (i8, ptr @cst, i64 64), align 8
 ; CHECK-NEXT:    [[L0:%.*]] = load double, ptr [[P0]], align 8
 ; CHECK-NEXT:    [[L1:%.*]] = load double, ptr [[P1]], align 8
 ; CHECK-NEXT:    [[C0:%.*]] = load double, ptr @cst, align 8
-; CHECK-NEXT:    [[C1:%.*]] = load double, ptr getelementptr (double, ptr @cst, i64 1), align 8
-; CHECK-NEXT:    [[C2:%.*]] = load double, ptr getelementptr (double, ptr @cst, i64 2), align 8
-; CHECK-NEXT:    [[C3:%.*]] = load double, ptr getelementptr (double, ptr @cst, i64 3), align 8
-; CHECK-NEXT:    [[C4:%.*]] = load double, ptr getelementptr (double, ptr @cst, i64 4), align 8
-; CHECK-NEXT:    [[C5:%.*]] = load double, ptr getelementptr (double, ptr @cst, i64 5), align 8
-; CHECK-NEXT:    [[C6:%.*]] = load double, ptr getelementptr (double, ptr @cst, i64 6), align 8
-; CHECK-NEXT:    [[C7:%.*]] = load double, ptr getelementptr (double, ptr @cst, i64 7), align 8
+; CHECK-NEXT:    [[C1:%.*]] = load double, ptr getelementptr (i8, ptr @cst, i64 8), align 8
+; CHECK-NEXT:    [[C2:%.*]] = load double, ptr getelementptr (i8, ptr @cst, i64 16), align 8
+; CHECK-NEXT:    [[C3:%.*]] = load double, ptr getelementptr (i8, ptr @cst, i64 24), align 8
+; CHECK-NEXT:    [[C4:%.*]] = load double, ptr getelementptr (i8, ptr @cst, i64 32), align 8
+; CHECK-NEXT:    [[C5:%.*]] = load double, ptr getelementptr (i8, ptr @cst, i64 40), align 8
+; CHECK-NEXT:    [[C6:%.*]] = load double, ptr getelementptr (i8, ptr @cst, i64 48), align 8
+; CHECK-NEXT:    [[C7:%.*]] = load double, ptr getelementptr (i8, ptr @cst, i64 56), align 8
 ; CHECK-NEXT:    [[TMP0:%.*]] = insertelement <4 x double> <double poison, double -0.000000e+00, double poison, double poison>, double [[L0]], i64 0
 ; CHECK-NEXT:    [[TMP1:%.*]] = shufflevector <4 x double> [[TMP0]], <4 x double> poison, <4 x i32> <i32 0, i32 0, i32 0, i32 1>
 ; CHECK-NEXT:    [[TMP2:%.*]] = insertelement <4 x double> <double poison, double poison, double poison, double 1.000000e+00>, double [[C0]], i64 0
@@ -125,10 +125,10 @@ define double @loop_acc_fadd_extra_use(ptr %p, i64 %n, ptr %o) {
 ; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ 1, %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
 ; CHECK-NEXT:    [[ACC:%.*]] = phi double [ 0.000000e+00, %[[ENTRY]] ], [ [[SUM:%.*]], %[[LOOP]] ]
 ; CHECK-NEXT:    [[IV3:%.*]] = mul nuw i64 [[IV]], 3
-; CHECK-NEXT:    [[P0:%.*]] = getelementptr double, ptr [[P]], i64 [[IV3]]
-; CHECK-NEXT:    [[P2:%.*]] = getelementptr double, ptr [[P0]], i64 2
+; CHECK-NEXT:    [[P0:%.*]] = getelementptr [8 x i8], ptr [[P]], i64 [[IV3]]
+; CHECK-NEXT:    [[P2:%.*]] = getelementptr i8, ptr [[P0]], i64 16
 ; CHECK-NEXT:    [[L2:%.*]] = load double, ptr [[P2]], align 8
-; CHECK-NEXT:    [[C8:%.*]] = load double, ptr getelementptr (double, ptr @cst, i64 8), align 8
+; CHECK-NEXT:    [[C8:%.*]] = load double, ptr getelementptr (i8, ptr @cst, i64 64), align 8
 ; CHECK-NEXT:    [[D03:%.*]] = fmul fast double [[L2]], [[C8]]
 ; CHECK-NEXT:    [[TMP0:%.*]] = load <2 x double>, ptr [[P0]], align 8
 ; CHECK-NEXT:    [[TMP1:%.*]] = load <6 x double>, ptr @cst, align 8
@@ -143,7 +143,7 @@ define double @loop_acc_fadd_extra_use(ptr %p, i64 %n, ptr %o) {
 ; CHECK-NEXT:    [[TMP10:%.*]] = shufflevector <6 x double> [[TMP1]], <6 x double> poison, <2 x i32> <i32 2, i32 5>
 ; CHECK-NEXT:    [[TMP11:%.*]] = fmul fast <2 x double> [[TMP9]], [[TMP10]]
 ; CHECK-NEXT:    [[TMP12:%.*]] = fadd fast <2 x double> [[TMP7]], [[TMP11]]
-; CHECK-NEXT:    [[TMP13:%.*]] = load <2 x double>, ptr getelementptr (double, ptr @cst, i64 6), align 8
+; CHECK-NEXT:    [[TMP13:%.*]] = load <2 x double>, ptr getelementptr (i8, ptr @cst, i64 48), align 8
 ; CHECK-NEXT:    [[TMP14:%.*]] = fmul fast <2 x double> [[TMP0]], [[TMP13]]
 ; CHECK-NEXT:    [[D02:%.*]] = call fast double @llvm.vector.reduce.fadd.v2f64(double 0.000000e+00, <2 x double> [[TMP14]])
 ; CHECK-NEXT:    [[D:%.*]] = fadd fast double [[D02]], [[D03]]
@@ -226,10 +226,10 @@ define double @loop_acc_fadd_leftover(ptr %p, i64 %n) {
 ; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ 1, %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
 ; CHECK-NEXT:    [[ACC:%.*]] = phi double [ 0.000000e+00, %[[ENTRY]] ], [ [[OP_RDX1:%.*]], %[[LOOP]] ]
 ; CHECK-NEXT:    [[IV3:%.*]] = mul nuw i64 [[IV]], 3
-; CHECK-NEXT:    [[P0:%.*]] = getelementptr double, ptr [[P]], i64 [[IV3]]
-; CHECK-NEXT:    [[P2:%.*]] = getelementptr double, ptr [[P0]], i64 2
+; CHECK-NEXT:    [[P0:%.*]] = getelementptr [8 x i8], ptr [[P]], i64 [[IV3]]
+; CHECK-NEXT:    [[P2:%.*]] = getelementptr i8, ptr [[P0]], i64 16
 ; CHECK-NEXT:    [[L2:%.*]] = load double, ptr [[P2]], align 8
-; CHECK-NEXT:    [[C8:%.*]] = load double, ptr getelementptr (double, ptr @cst, i64 8), align 8
+; CHECK-NEXT:    [[C8:%.*]] = load double, ptr getelementptr (i8, ptr @cst, i64 64), align 8
 ; CHECK-NEXT:    [[TMP0:%.*]] = load <2 x double>, ptr [[P0]], align 8
 ; CHECK-NEXT:    [[TMP15:%.*]] = load <6 x double>, ptr @cst, align 8
 ; CHECK-NEXT:    [[TMP16:%.*]] = shufflevector <2 x double> [[TMP0]], <2 x double> poison, <2 x i32> <i32 1, i32 0>
@@ -243,7 +243,7 @@ define double @loop_acc_fadd_leftover(ptr %p, i64 %n) {
 ; CHECK-NEXT:    [[TMP10:%.*]] = shufflevector <6 x double> [[TMP15]], <6 x double> poison, <2 x i32> <i32 2, i32 5>
 ; CHECK-NEXT:    [[TMP11:%.*]] = fmul fast <2 x double> [[TMP9]], [[TMP10]]
 ; CHECK-NEXT:    [[TMP12:%.*]] = fadd fast <2 x double> [[TMP7]], [[TMP11]]
-; CHECK-NEXT:    [[TMP13:%.*]] = load <2 x double>, ptr getelementptr (double, ptr @cst, i64 6), align 8
+; CHECK-NEXT:    [[TMP13:%.*]] = load <2 x double>, ptr getelementptr (i8, ptr @cst, i64 48), align 8
 ; CHECK-NEXT:    [[TMP14:%.*]] = fmul fast <2 x double> [[TMP0]], [[TMP13]]
 ; CHECK-NEXT:    [[D02:%.*]] = call fast double @llvm.vector.reduce.fadd.v2f64(double 0.000000e+00, <2 x double> [[TMP14]])
 ; CHECK-NEXT:    [[D03:%.*]] = fmul fast double [[L2]], [[C8]]
@@ -334,7 +334,7 @@ define double @loop_acc_fmax(ptr %p, i64 %n) {
 ; CHECK:       [[LOOP]]:
 ; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ 1, %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
 ; CHECK-NEXT:    [[C2:%.*]] = phi double [ 0.000000e+00, %[[ENTRY]] ], [ [[M3:%.*]], %[[LOOP]] ]
-; CHECK-NEXT:    [[P0:%.*]] = getelementptr double, ptr [[P]], i64 [[IV]]
+; CHECK-NEXT:    [[P0:%.*]] = getelementptr [8 x i8], ptr [[P]], i64 [[IV]]
 ; CHECK-NEXT:    [[TMP0:%.*]] = load <4 x double>, ptr [[P0]], align 8
 ; CHECK-NEXT:    [[L3:%.*]] = call nnan double @llvm.vector.reduce.fmax.v4f64(<4 x double> [[TMP0]])
 ; CHECK-NEXT:    [[M3]] = call nnan double @llvm.maxnum.f64(double [[L3]], double [[C2]])
@@ -383,10 +383,10 @@ define double @root_stored(ptr %p, i64 %n, ptr %o) {
 ; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ 1, %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
 ; CHECK-NEXT:    [[ACC:%.*]] = phi double [ 0.000000e+00, %[[ENTRY]] ], [ [[TMP23:%.*]], %[[LOOP]] ]
 ; CHECK-NEXT:    [[IV3:%.*]] = mul nuw i64 [[IV]], 3
-; CHECK-NEXT:    [[P0:%.*]] = getelementptr double, ptr [[P]], i64 [[IV3]]
-; CHECK-NEXT:    [[P2:%.*]] = getelementptr double, ptr [[P0]], i64 2
+; CHECK-NEXT:    [[P0:%.*]] = getelementptr [8 x i8], ptr [[P]], i64 [[IV3]]
+; CHECK-NEXT:    [[P2:%.*]] = getelementptr i8, ptr [[P0]], i64 16
 ; CHECK-NEXT:    [[L2:%.*]] = load double, ptr [[P2]], align 8
-; CHECK-NEXT:    [[C8:%.*]] = load double, ptr getelementptr (double, ptr @cst, i64 8), align 8
+; CHECK-NEXT:    [[C8:%.*]] = load double, ptr getelementptr (i8, ptr @cst, i64 64), align 8
 ; CHECK-NEXT:    [[D03:%.*]] = fmul fast double [[L2]], [[C8]]
 ; CHECK-NEXT:    [[TMP0:%.*]] = load <2 x double>, ptr [[P0]], align 8
 ; CHECK-NEXT:    [[TMP1:%.*]] = load <6 x double>, ptr @cst, align 8
@@ -401,7 +401,7 @@ define double @root_stored(ptr %p, i64 %n, ptr %o) {
 ; CHECK-NEXT:    [[TMP10:%.*]] = shufflevector <6 x double> [[TMP1]], <6 x double> poison, <2 x i32> <i32 2, i32 5>
 ; CHECK-NEXT:    [[TMP11:%.*]] = fmul fast <2 x double> [[TMP9]], [[TMP10]]
 ; CHECK-NEXT:    [[TMP12:%.*]] = fadd fast <2 x double> [[TMP7]], [[TMP11]]
-; CHECK-NEXT:    [[TMP13:%.*]] = load <2 x double>, ptr getelementptr (double, ptr @cst, i64 6), align 8
+; CHECK-NEXT:    [[TMP13:%.*]] = load <2 x double>, ptr getelementptr (i8, ptr @cst, i64 48), align 8
 ; CHECK-NEXT:    [[TMP14:%.*]] = fmul fast <2 x double> [[TMP0]], [[TMP13]]
 ; CHECK-NEXT:    [[D02:%.*]] = call fast double @llvm.vector.reduce.fadd.v2f64(double 0.000000e+00, <2 x double> [[TMP14]])
 ; CHECK-NEXT:    [[D:%.*]] = fadd fast double [[D02]], [[D03]]
@@ -484,10 +484,10 @@ define double @two_exit_phis(ptr %p, i64 %n, i1 %c) {
 ; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ 1, %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
 ; CHECK-NEXT:    [[ACC:%.*]] = phi double [ 0.000000e+00, %[[ENTRY]] ], [ [[SUM1:%.*]], %[[LOOP]] ]
 ; CHECK-NEXT:    [[IV3:%.*]] = mul nuw i64 [[IV]], 3
-; CHECK-NEXT:    [[P0:%.*]] = getelementptr double, ptr [[P]], i64 [[IV3]]
-; CHECK-NEXT:    [[P2:%.*]] = getelementptr double, ptr [[P0]], i64 2
+; CHECK-NEXT:    [[P0:%.*]] = getelementptr [8 x i8], ptr [[P]], i64 [[IV3]]
+; CHECK-NEXT:    [[P2:%.*]] = getelementptr i8, ptr [[P0]], i64 16
 ; CHECK-NEXT:    [[L2:%.*]] = load double, ptr [[P2]], align 8
-; CHECK-NEXT:    [[C8:%.*]] = load double, ptr getelementptr (double, ptr @cst, i64 8), align 8
+; CHECK-NEXT:    [[C8:%.*]] = load double, ptr getelementptr (i8, ptr @cst, i64 64), align 8
 ; CHECK-NEXT:    [[D03:%.*]] = fmul fast double [[L2]], [[C8]]
 ; CHECK-NEXT:    [[TMP0:%.*]] = load <2 x double>, ptr [[P0]], align 8
 ; CHECK-NEXT:    [[TMP1:%.*]] = load <6 x double>, ptr @cst, align 8
@@ -502,7 +502,7 @@ define double @two_exit_phis(ptr %p, i64 %n, i1 %c) {
 ; CHECK-NEXT:    [[TMP10:%.*]] = shufflevector <6 x double> [[TMP1]], <6 x double> poison, <2 x i32> <i32 2, i32 5>
 ; CHECK-NEXT:    [[TMP11:%.*]] = fmul fast <2 x double> [[TMP9]], [[TMP10]]
 ; CHECK-NEXT:    [[TMP12:%.*]] = fadd fast <2 x double> [[TMP7]], [[TMP11]]
-; CHECK-NEXT:    [[TMP13:%.*]] = load <2 x double>, ptr getelementptr (double, ptr @cst, i64 6), align 8
+; CHECK-NEXT:    [[TMP13:%.*]] = load <2 x double>, ptr getelementptr (i8, ptr @cst, i64 48), align 8
 ; CHECK-NEXT:    [[TMP14:%.*]] = fmul fast <2 x double> [[TMP0]], [[TMP13]]
 ; CHECK-NEXT:    [[D02:%.*]] = call fast double @llvm.vector.reduce.fadd.v2f64(double 0.000000e+00, <2 x double> [[TMP14]])
 ; CHECK-NEXT:    [[D:%.*]] = fadd fast double [[D02]], [[D03]]
@@ -589,7 +589,7 @@ define double @dup_preheader_edges(ptr %p, i64 %n, double %init, i32 %sw) {
 ; CHECK:       [[LOOP]]:
 ; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ 1, %[[ENTRY]] ], [ 1, %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
 ; CHECK-NEXT:    [[SLPRDX_ACC:%.*]] = phi <4 x double> [ [[SLPRDX_INIT]], %[[ENTRY]] ], [ [[SLPRDX_INIT]], %[[ENTRY]] ], [ [[SLPRDX_ACC1:%.*]], %[[LOOP]] ]
-; CHECK-NEXT:    [[P0:%.*]] = getelementptr double, ptr [[P]], i64 [[IV]]
+; CHECK-NEXT:    [[P0:%.*]] = getelementptr [8 x i8], ptr [[P]], i64 [[IV]]
 ; CHECK-NEXT:    [[TMP0:%.*]] = load <4 x double>, ptr [[P0]], align 8
 ; CHECK-NEXT:    [[SLPRDX_ACC1]] = fadd reassoc nnan ninf nsz arcp afn <4 x double> [[SLPRDX_ACC]], [[TMP0]]
 ; CHECK-NEXT:    [[IV_NEXT]] = add nuw nsw i64 [[IV]], 1
@@ -641,7 +641,7 @@ define double @dup_exit_edges_bypass(ptr %p, i64 %n, double %y, i32 %sw) {
 ; CHECK:       [[LOOP]]:
 ; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ 1, %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
 ; CHECK-NEXT:    [[SLPRDX_ACC:%.*]] = phi <4 x double> [ zeroinitializer, %[[ENTRY]] ], [ [[SLPRDX_ACC1:%.*]], %[[LOOP]] ]
-; CHECK-NEXT:    [[P0:%.*]] = getelementptr double, ptr [[P]], i64 [[IV]]
+; CHECK-NEXT:    [[P0:%.*]] = getelementptr [8 x i8], ptr [[P]], i64 [[IV]]
 ; CHECK-NEXT:    [[TMP0:%.*]] = load <4 x double>, ptr [[P0]], align 8
 ; CHECK-NEXT:    [[SLPRDX_ACC1]] = fadd reassoc nnan ninf nsz arcp afn <4 x double> [[SLPRDX_ACC]], [[TMP0]]
 ; CHECK-NEXT:    [[IV_NEXT]] = add nuw nsw i64 [[IV]], 1
@@ -694,7 +694,7 @@ define double @fmax_bypass(ptr %p, i64 %n, double %y, i1 %c) {
 ; CHECK:       [[LOOP]]:
 ; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ 1, %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
 ; CHECK-NEXT:    [[C2:%.*]] = phi double [ 0.000000e+00, %[[ENTRY]] ], [ [[M3:%.*]], %[[LOOP]] ]
-; CHECK-NEXT:    [[P0:%.*]] = getelementptr double, ptr [[P]], i64 [[IV]]
+; CHECK-NEXT:    [[P0:%.*]] = getelementptr [8 x i8], ptr [[P]], i64 [[IV]]
 ; CHECK-NEXT:    [[TMP0:%.*]] = load <4 x double>, ptr [[P0]], align 8
 ; CHECK-NEXT:    [[L3:%.*]] = call nnan ninf double @llvm.vector.reduce.fmax.v4f64(<4 x double> [[TMP0]])
 ; CHECK-NEXT:    [[M3]] = call nnan ninf double @llvm.maxnum.f64(double [[L3]], double [[C2]])
@@ -742,7 +742,7 @@ define double @early_exit_in_loop_value(ptr %p, i64 %n) {
 ; CHECK:       [[LOOP]]:
 ; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ 1, %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LATCH:.*]] ]
 ; CHECK-NEXT:    [[SLPRDX_ACC:%.*]] = phi <4 x double> [ zeroinitializer, %[[ENTRY]] ], [ [[SLPRDX_ACC1:%.*]], %[[LATCH]] ]
-; CHECK-NEXT:    [[P0:%.*]] = getelementptr double, ptr [[P]], i64 [[IV]]
+; CHECK-NEXT:    [[P0:%.*]] = getelementptr [8 x i8], ptr [[P]], i64 [[IV]]
 ; CHECK-NEXT:    [[TMP0:%.*]] = load <4 x double>, ptr [[P0]], align 8
 ; CHECK-NEXT:    [[SLPRDX_ACC1]] = fadd reassoc nnan ninf nsz arcp afn <4 x double> [[SLPRDX_ACC]], [[TMP0]]
 ; CHECK-NEXT:    [[TMP1:%.*]] = extractelement <4 x double> [[TMP0]], i64 0
@@ -802,7 +802,7 @@ define double @selfloop_exit_block(ptr %p, i64 %n, ptr %q) {
 ; CHECK:       [[LOOP]]:
 ; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ 1, %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
 ; CHECK-NEXT:    [[ACC:%.*]] = phi double [ 0.000000e+00, %[[ENTRY]] ], [ [[OP_RDX:%.*]], %[[LOOP]] ]
-; CHECK-NEXT:    [[P0:%.*]] = getelementptr double, ptr [[P]], i64 [[IV]]
+; CHECK-NEXT:    [[P0:%.*]] = getelementptr [8 x i8], ptr [[P]], i64 [[IV]]
 ; CHECK-NEXT:    [[TMP0:%.*]] = load <4 x double>, ptr [[P0]], align 8
 ; CHECK-NEXT:    [[TMP2:%.*]] = call fast double @llvm.vector.reduce.fadd.v4f64(double 0.000000e+00, <4 x double> [[TMP0]])
 ; CHECK-NEXT:    [[OP_RDX]] = fadd fast double [[TMP2]], [[ACC]]
@@ -915,7 +915,7 @@ define double @nested_loops(ptr %p, i64 %n, i64 %m) {
 ; CHECK:       [[LOOP]]:
 ; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ 1, %[[OUTER]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
 ; CHECK-NEXT:    [[ACC:%.*]] = phi double [ [[OACC]], %[[OUTER]] ], [ [[OP_RDX:%.*]], %[[LOOP]] ]
-; CHECK-NEXT:    [[P0:%.*]] = getelementptr double, ptr [[P]], i64 [[IV]]
+; CHECK-NEXT:    [[P0:%.*]] = getelementptr [8 x i8], ptr [[P]], i64 [[IV]]
 ; CHECK-NEXT:    [[TMP0:%.*]] = load <4 x double>, ptr [[P0]], align 8
 ; CHECK-NEXT:    [[TMP2:%.*]] = call fast double @llvm.vector.reduce.fadd.v4f64(double 0.000000e+00, <4 x double> [[TMP0]])
 ; CHECK-NEXT:    [[OP_RDX]] = fadd fast double [[TMP2]], [[ACC]]
@@ -980,7 +980,7 @@ define double @init_from_invoke(ptr %p, i64 %n) personality ptr @__gxx_personali
 ; CHECK:       [[LOOP]]:
 ; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ 1, %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
 ; CHECK-NEXT:    [[ACC:%.*]] = phi double [ [[INIT]], %[[ENTRY]] ], [ [[OP_RDX:%.*]], %[[LOOP]] ]
-; CHECK-NEXT:    [[P0:%.*]] = getelementptr double, ptr [[P]], i64 [[IV]]
+; CHECK-NEXT:    [[P0:%.*]] = getelementptr [8 x i8], ptr [[P]], i64 [[IV]]
 ; CHECK-NEXT:    [[TMP0:%.*]] = load <4 x double>, ptr [[P0]], align 8
 ; CHECK-NEXT:    [[TMP1:%.*]] = call fast double @llvm.vector.reduce.fadd.v4f64(double 0.000000e+00, <4 x double> [[TMP0]])
 ; CHECK-NEXT:    [[OP_RDX]] = fadd fast double [[TMP1]], [[ACC]]
@@ -1038,7 +1038,7 @@ define double @exit_phi_in_catchswitch(ptr %p, i64 %n) personality ptr @__CxxFra
 ; CHECK:       [[LOOP]]:
 ; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ 1, %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
 ; CHECK-NEXT:    [[ACC:%.*]] = phi double [ 0.000000e+00, %[[ENTRY]] ], [ [[OP_RDX:%.*]], %[[LOOP]] ]
-; CHECK-NEXT:    [[P0:%.*]] = getelementptr double, ptr [[P]], i64 [[IV]]
+; CHECK-NEXT:    [[P0:%.*]] = getelementptr [8 x i8], ptr [[P]], i64 [[IV]]
 ; CHECK-NEXT:    [[TMP0:%.*]] = load <4 x double>, ptr [[P0]], align 8
 ; CHECK-NEXT:    [[TMP1:%.*]] = call fast double @llvm.vector.reduce.fadd.v4f64(double 0.000000e+00, <4 x double> [[TMP0]])
 ; CHECK-NEXT:    [[OP_RDX]] = fadd fast double [[TMP1]], [[ACC]]
@@ -1097,7 +1097,7 @@ define double @acc_used_twice(ptr %p, i64 %n) {
 ; CHECK:       [[LOOP]]:
 ; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ 1, %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
 ; CHECK-NEXT:    [[ACC:%.*]] = phi double [ 1.000000e+00, %[[ENTRY]] ], [ [[OP_RDX:%.*]], %[[LOOP]] ]
-; CHECK-NEXT:    [[P0:%.*]] = getelementptr double, ptr [[P]], i64 [[IV]]
+; CHECK-NEXT:    [[P0:%.*]] = getelementptr [8 x i8], ptr [[P]], i64 [[IV]]
 ; CHECK-NEXT:    [[TMP0:%.*]] = load <4 x double>, ptr [[P0]], align 8
 ; CHECK-NEXT:    [[TMP1:%.*]] = fmul reassoc nnan ninf nsz arcp afn double [[ACC]], 2.000000e+00
 ; CHECK-NEXT:    [[TMP2:%.*]] = call fast double @llvm.vector.reduce.fadd.v4f64(double 0.000000e+00, <4 x double> [[TMP0]])
@@ -1148,7 +1148,7 @@ define double @second_header_phi(ptr %p, i64 %n) {
 ; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ 1, %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
 ; CHECK-NEXT:    [[ACC:%.*]] = phi double [ 0.000000e+00, %[[ENTRY]] ], [ [[OP_RDX:%.*]], %[[LOOP]] ]
 ; CHECK-NEXT:    [[PREV:%.*]] = phi double [ 0.000000e+00, %[[ENTRY]] ], [ [[OP_RDX]], %[[LOOP]] ]
-; CHECK-NEXT:    [[P0:%.*]] = getelementptr double, ptr [[P]], i64 [[IV]]
+; CHECK-NEXT:    [[P0:%.*]] = getelementptr [8 x i8], ptr [[P]], i64 [[IV]]
 ; CHECK-NEXT:    [[TMP0:%.*]] = load <4 x double>, ptr [[P0]], align 8
 ; CHECK-NEXT:    [[TMP1:%.*]] = call fast double @llvm.vector.reduce.fadd.v4f64(double 0.000000e+00, <4 x double> [[TMP0]])
 ; CHECK-NEXT:    [[OP_RDX]] = fadd fast double [[TMP1]], [[ACC]]
@@ -1198,7 +1198,7 @@ define double @two_loops_same_acc(ptr %p, ptr %q, i64 %n, i64 %m) {
 ; CHECK:       [[LOOP1]]:
 ; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ 1, %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LOOP1]] ]
 ; CHECK-NEXT:    [[ACC:%.*]] = phi double [ 0.000000e+00, %[[ENTRY]] ], [ [[OP_RDX:%.*]], %[[LOOP1]] ]
-; CHECK-NEXT:    [[P0:%.*]] = getelementptr double, ptr [[P]], i64 [[IV]]
+; CHECK-NEXT:    [[P0:%.*]] = getelementptr [8 x i8], ptr [[P]], i64 [[IV]]
 ; CHECK-NEXT:    [[TMP0:%.*]] = load <4 x double>, ptr [[P0]], align 8
 ; CHECK-NEXT:    [[TMP1:%.*]] = call fast double @llvm.vector.reduce.fadd.v4f64(double 0.000000e+00, <4 x double> [[TMP0]])
 ; CHECK-NEXT:    [[OP_RDX]] = fadd fast double [[TMP1]], [[ACC]]
@@ -1208,7 +1208,7 @@ define double @two_loops_same_acc(ptr %p, ptr %q, i64 %n, i64 %m) {
 ; CHECK:       [[LOOP2]]:
 ; CHECK-NEXT:    [[J:%.*]] = phi i64 [ 0, %[[LOOP1]] ], [ [[J_NEXT:%.*]], %[[LOOP2]] ]
 ; CHECK-NEXT:    [[ACC2:%.*]] = phi double [ [[OP_RDX]], %[[LOOP1]] ], [ [[SUM2:%.*]], %[[LOOP2]] ]
-; CHECK-NEXT:    [[Q0:%.*]] = getelementptr double, ptr [[Q]], i64 [[J]]
+; CHECK-NEXT:    [[Q0:%.*]] = getelementptr [8 x i8], ptr [[Q]], i64 [[J]]
 ; CHECK-NEXT:    [[V0:%.*]] = load double, ptr [[Q0]], align 8
 ; CHECK-NEXT:    [[SUM2]] = fadd fast double [[ACC2]], [[V0]]
 ; CHECK-NEXT:    [[J_NEXT]] = add nuw nsw i64 [[J]], 1
@@ -1263,7 +1263,7 @@ define double @bypass_from_sibling_loop(ptr %p, ptr %q, i64 %n, i64 %m, i1 %c) {
 ; CHECK:       [[LOOP]]:
 ; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ 1, %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
 ; CHECK-NEXT:    [[SLPRDX_ACC:%.*]] = phi <4 x double> [ zeroinitializer, %[[ENTRY]] ], [ [[SLPRDX_ACC1:%.*]], %[[LOOP]] ]
-; CHECK-NEXT:    [[P0:%.*]] = getelementptr double, ptr [[P]], i64 [[IV]]
+; CHECK-NEXT:    [[P0:%.*]] = getelementptr [8 x i8], ptr [[P]], i64 [[IV]]
 ; CHECK-NEXT:    [[TMP0:%.*]] = load <4 x double>, ptr [[P0]], align 8
 ; CHECK-NEXT:    [[SLPRDX_ACC1]] = fadd reassoc nnan ninf nsz arcp afn <4 x double> [[SLPRDX_ACC]], [[TMP0]]
 ; CHECK-NEXT:    [[IV_NEXT]] = add nuw nsw i64 [[IV]], 1
@@ -1272,7 +1272,7 @@ define double @bypass_from_sibling_loop(ptr %p, ptr %q, i64 %n, i64 %m, i1 %c) {
 ; CHECK:       [[LOOP2]]:
 ; CHECK-NEXT:    [[J:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[J_NEXT:%.*]], %[[LOOP2]] ]
 ; CHECK-NEXT:    [[ACC2:%.*]] = phi double [ 0.000000e+00, %[[ENTRY]] ], [ [[SUM2:%.*]], %[[LOOP2]] ]
-; CHECK-NEXT:    [[Q0:%.*]] = getelementptr double, ptr [[Q]], i64 [[J]]
+; CHECK-NEXT:    [[Q0:%.*]] = getelementptr [8 x i8], ptr [[Q]], i64 [[J]]
 ; CHECK-NEXT:    [[V0:%.*]] = load double, ptr [[Q0]], align 8
 ; CHECK-NEXT:    [[SUM2]] = fadd fast double [[ACC2]], [[V0]]
 ; CHECK-NEXT:    [[J_NEXT]] = add nuw nsw i64 [[J]], 1
@@ -1337,27 +1337,27 @@ define double @loop_acc_fmul_chain(ptr %a, ptr %b, i64 %n, i64 %na, i64 %nb, dou
 ; CHECK-NEXT:    [[K:%.*]] = phi i64 [ [[K_NEXT:%.*]], %[[LOOP]] ], [ 0, %[[ENTRY]] ]
 ; CHECK-NEXT:    [[DOT:%.*]] = phi double [ [[OP_RDX1:%.*]], %[[LOOP]] ], [ 0.000000e+00, %[[ENTRY]] ]
 ; CHECK-NEXT:    [[AM0:%.*]] = mul nuw nsw i64 [[K]], [[NA]]
-; CHECK-NEXT:    [[PA0:%.*]] = getelementptr double, ptr [[A]], i64 [[AM0]]
+; CHECK-NEXT:    [[PA0:%.*]] = getelementptr [8 x i8], ptr [[A]], i64 [[AM0]]
 ; CHECK-NEXT:    [[A0:%.*]] = load double, ptr [[PA0]], align 8
 ; CHECK-NEXT:    [[SCALED0:%.*]] = fmul fast double [[A0]], [[ALPHA]]
 ; CHECK-NEXT:    [[BM0:%.*]] = mul nuw nsw i64 [[K]], [[NB]]
-; CHECK-NEXT:    [[PB0:%.*]] = getelementptr double, ptr [[B]], i64 [[BM0]]
+; CHECK-NEXT:    [[PB0:%.*]] = getelementptr [8 x i8], ptr [[B]], i64 [[BM0]]
 ; CHECK-NEXT:    [[B0:%.*]] = load double, ptr [[PB0]], align 8
 ; CHECK-NEXT:    [[PROD0:%.*]] = fmul fast double [[SCALED0]], [[B0]]
 ; CHECK-NEXT:    [[K1:%.*]] = add nuw nsw i64 [[K]], 1
-; CHECK-NEXT:    [[PA1:%.*]] = getelementptr double, ptr [[A]], i64 [[K1]]
+; CHECK-NEXT:    [[PA1:%.*]] = getelementptr [8 x i8], ptr [[A]], i64 [[K1]]
 ; CHECK-NEXT:    [[BM1:%.*]] = mul nuw nsw i64 [[K1]], [[NB]]
-; CHECK-NEXT:    [[PB1:%.*]] = getelementptr double, ptr [[B]], i64 [[BM1]]
+; CHECK-NEXT:    [[PB1:%.*]] = getelementptr [8 x i8], ptr [[B]], i64 [[BM1]]
 ; CHECK-NEXT:    [[B1:%.*]] = load double, ptr [[PB1]], align 8
 ; CHECK-NEXT:    [[K2:%.*]] = add nuw nsw i64 [[K]], 2
 ; CHECK-NEXT:    [[BM2:%.*]] = mul nuw nsw i64 [[K2]], [[NB]]
-; CHECK-NEXT:    [[PB2:%.*]] = getelementptr double, ptr [[B]], i64 [[BM2]]
+; CHECK-NEXT:    [[PB2:%.*]] = getelementptr [8 x i8], ptr [[B]], i64 [[BM2]]
 ; CHECK-NEXT:    [[B2:%.*]] = load double, ptr [[PB2]], align 8
 ; CHECK-NEXT:    [[K3:%.*]] = add nuw nsw i64 [[K]], 3
-; CHECK-NEXT:    [[PA3:%.*]] = getelementptr double, ptr [[A]], i64 [[K3]]
+; CHECK-NEXT:    [[PA3:%.*]] = getelementptr [8 x i8], ptr [[A]], i64 [[K3]]
 ; CHECK-NEXT:    [[A3:%.*]] = load double, ptr [[PA3]], align 8
 ; CHECK-NEXT:    [[BM3:%.*]] = mul nuw nsw i64 [[K3]], [[NB]]
-; CHECK-NEXT:    [[PB3:%.*]] = getelementptr double, ptr [[B]], i64 [[BM3]]
+; CHECK-NEXT:    [[PB3:%.*]] = getelementptr [8 x i8], ptr [[B]], i64 [[BM3]]
 ; CHECK-NEXT:    [[B3:%.*]] = load double, ptr [[PB3]], align 8
 ; CHECK-NEXT:    [[TMP2:%.*]] = load <2 x double>, ptr [[PA1]], align 8
 ; CHECK-NEXT:    [[TMP3:%.*]] = insertelement <4 x double> <double poison, double poison, double poison, double 1.000000e+00>, double [[A3]], i64 2

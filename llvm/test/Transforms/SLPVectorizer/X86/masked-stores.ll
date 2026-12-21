@@ -42,7 +42,7 @@ define void @const_stride_2_i32(ptr %pl, ptr %ps) {
 ; CHECK-LABEL: define void @const_stride_2_i32(
 ; CHECK-SAME: ptr [[PL:%.*]], ptr [[PS:%.*]]) #[[ATTR0]] {
 ; CHECK-NEXT:    [[L:%.*]] = load <8 x i32>, ptr [[PL]], align 4
-; CHECK-NEXT:    [[S0:%.*]] = getelementptr inbounds i32, ptr [[PS]], i64 0
+; CHECK-NEXT:    [[S0:%.*]] = getelementptr inbounds i8, ptr [[PS]], i64 0
 ; CHECK-NEXT:    [[TMP1:%.*]] = shufflevector <8 x i32> [[L]], <8 x i32> poison, <15 x i32> <i32 0, i32 poison, i32 1, i32 poison, i32 2, i32 poison, i32 3, i32 poison, i32 4, i32 poison, i32 5, i32 poison, i32 6, i32 poison, i32 7>
 ; CHECK-NEXT:    call void @llvm.masked.store.v15i32.p0(<15 x i32> [[TMP1]], ptr align 4 [[S0]], <15 x i1> <i1 true, i1 false, i1 true, i1 false, i1 true, i1 false, i1 true, i1 false, i1 true, i1 false, i1 true, i1 false, i1 true, i1 false, i1 true>)
 ; CHECK-NEXT:    ret void
@@ -78,16 +78,16 @@ define void @const_stride_2_i32(ptr %pl, ptr %ps) {
 define void @consecutive_present_no_masked(ptr %p, i32 %x1, i32 %x3) {
 ; CHECK-LABEL: define void @consecutive_present_no_masked(
 ; CHECK-SAME: ptr [[P:%.*]], i32 [[X1:%.*]], i32 [[X3:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    [[SRC0:%.*]] = getelementptr inbounds i32, ptr [[P]], i64 0
-; CHECK-NEXT:    [[SRC2:%.*]] = getelementptr inbounds i32, ptr [[P]], i64 2
+; CHECK-NEXT:    [[SRC0:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 0
+; CHECK-NEXT:    [[SRC2:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 8
 ; CHECK-NEXT:    [[V0:%.*]] = load i32, ptr [[SRC0]], align 4
 ; CHECK-NEXT:    [[V2:%.*]] = load i32, ptr [[SRC2]], align 4
 ; CHECK-NEXT:    [[NEG0:%.*]] = sub nsw i32 0, [[V0]]
 ; CHECK-NEXT:    [[NEG2:%.*]] = sub nsw i32 0, [[V2]]
-; CHECK-NEXT:    [[S0:%.*]] = getelementptr inbounds i32, ptr [[P]], i64 64
-; CHECK-NEXT:    [[S1:%.*]] = getelementptr inbounds i32, ptr [[P]], i64 65
-; CHECK-NEXT:    [[S2:%.*]] = getelementptr inbounds i32, ptr [[P]], i64 66
-; CHECK-NEXT:    [[S3:%.*]] = getelementptr inbounds i32, ptr [[P]], i64 67
+; CHECK-NEXT:    [[S0:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 256
+; CHECK-NEXT:    [[S1:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 260
+; CHECK-NEXT:    [[S2:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 264
+; CHECK-NEXT:    [[S3:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 268
 ; CHECK-NEXT:    store i32 [[NEG0]], ptr [[S0]], align 4
 ; CHECK-NEXT:    store i32 [[X1]], ptr [[S1]], align 4
 ; CHECK-NEXT:    store i32 [[NEG2]], ptr [[S2]], align 4
@@ -115,7 +115,7 @@ define void @const_stride_2_i32_zext_value(ptr %pl, ptr %ps) {
 ; CHECK-LABEL: define void @const_stride_2_i32_zext_value(
 ; CHECK-SAME: ptr [[PL:%.*]], ptr [[PS:%.*]]) #[[ATTR0]] {
 ; CHECK-NEXT:    [[L:%.*]] = load <8 x i8>, ptr [[PL]], align 1
-; CHECK-NEXT:    [[S0:%.*]] = getelementptr inbounds i32, ptr [[PS]], i64 0
+; CHECK-NEXT:    [[S0:%.*]] = getelementptr inbounds i8, ptr [[PS]], i64 0
 ; CHECK-NEXT:    [[TMP1:%.*]] = zext <8 x i8> [[L]] to <8 x i32>
 ; CHECK-NEXT:    [[TMP2:%.*]] = shufflevector <8 x i32> [[TMP1]], <8 x i32> poison, <15 x i32> <i32 0, i32 poison, i32 1, i32 poison, i32 2, i32 poison, i32 3, i32 poison, i32 4, i32 poison, i32 5, i32 poison, i32 6, i32 poison, i32 7>
 ; CHECK-NEXT:    call void @llvm.masked.store.v15i32.p0(<15 x i32> [[TMP2]], ptr align 4 [[S0]], <15 x i1> <i1 true, i1 false, i1 true, i1 false, i1 true, i1 false, i1 true, i1 false, i1 true, i1 false, i1 true, i1 false, i1 true, i1 false, i1 true>)
@@ -161,7 +161,7 @@ define void @const_stride_2_i32_add_value(ptr %pl, ptr %ps) {
 ; CHECK-LABEL: define void @const_stride_2_i32_add_value(
 ; CHECK-SAME: ptr [[PL:%.*]], ptr [[PS:%.*]]) #[[ATTR0]] {
 ; CHECK-NEXT:    [[L:%.*]] = load <8 x i8>, ptr [[PL]], align 1
-; CHECK-NEXT:    [[S0:%.*]] = getelementptr inbounds i32, ptr [[PS]], i64 0
+; CHECK-NEXT:    [[S0:%.*]] = getelementptr inbounds i8, ptr [[PS]], i64 0
 ; CHECK-NEXT:    [[TMP1:%.*]] = zext <8 x i8> [[L]] to <8 x i16>
 ; CHECK-NEXT:    [[TMP2:%.*]] = add <8 x i16> [[TMP1]], splat (i16 5)
 ; CHECK-NEXT:    [[TMP3:%.*]] = zext <8 x i16> [[TMP2]] to <8 x i32>
@@ -217,7 +217,7 @@ define void @const_stride_2_i32_reverse_values(ptr %pl, ptr %ps) {
 ; CHECK-LABEL: define void @const_stride_2_i32_reverse_values(
 ; CHECK-SAME: ptr [[PL:%.*]], ptr [[PS:%.*]]) #[[ATTR0]] {
 ; CHECK-NEXT:    [[L:%.*]] = load <8 x i32>, ptr [[PL]], align 4
-; CHECK-NEXT:    [[S0:%.*]] = getelementptr inbounds i32, ptr [[PS]], i64 0
+; CHECK-NEXT:    [[S0:%.*]] = getelementptr inbounds i8, ptr [[PS]], i64 0
 ; CHECK-NEXT:    [[TMP1:%.*]] = add <8 x i32> [[L]], splat (i32 1)
 ; CHECK-NEXT:    [[TMP2:%.*]] = shufflevector <8 x i32> [[TMP1]], <8 x i32> poison, <15 x i32> <i32 7, i32 poison, i32 6, i32 poison, i32 5, i32 poison, i32 4, i32 poison, i32 3, i32 poison, i32 2, i32 poison, i32 1, i32 poison, i32 0>
 ; CHECK-NEXT:    call void @llvm.masked.store.v15i32.p0(<15 x i32> [[TMP2]], ptr align 4 [[S0]], <15 x i1> <i1 true, i1 false, i1 true, i1 false, i1 true, i1 false, i1 true, i1 false, i1 true, i1 false, i1 true, i1 false, i1 true, i1 false, i1 true>)
@@ -263,7 +263,7 @@ define void @non_const_stride_i32(ptr %pl, ptr %ps) {
 ; CHECK-LABEL: define void @non_const_stride_i32(
 ; CHECK-SAME: ptr [[PL:%.*]], ptr [[PS:%.*]]) #[[ATTR0]] {
 ; CHECK-NEXT:    [[L:%.*]] = load <8 x i32>, ptr [[PL]], align 4
-; CHECK-NEXT:    [[S0:%.*]] = getelementptr inbounds i32, ptr [[PS]], i64 0
+; CHECK-NEXT:    [[S0:%.*]] = getelementptr inbounds i8, ptr [[PS]], i64 0
 ; CHECK-NEXT:    [[TMP1:%.*]] = shufflevector <8 x i32> [[L]], <8 x i32> poison, <16 x i32> <i32 0, i32 poison, i32 1, i32 poison, i32 2, i32 poison, i32 3, i32 poison, i32 4, i32 poison, i32 5, i32 poison, i32 6, i32 poison, i32 poison, i32 7>
 ; CHECK-NEXT:    call void @llvm.masked.store.v16i32.p0(<16 x i32> [[TMP1]], ptr align 4 [[S0]], <16 x i1> <i1 true, i1 false, i1 true, i1 false, i1 true, i1 false, i1 true, i1 false, i1 true, i1 false, i1 true, i1 false, i1 true, i1 false, i1 false, i1 true>)
 ; CHECK-NEXT:    ret void
@@ -337,7 +337,7 @@ define void @reordered_values_i32(ptr %pl, ptr %ps) {
 ; CHECK-LABEL: define void @reordered_values_i32(
 ; CHECK-SAME: ptr [[PL:%.*]], ptr [[PS:%.*]]) #[[ATTR0]] {
 ; CHECK-NEXT:    [[L:%.*]] = load <4 x i32>, ptr [[PL]], align 4
-; CHECK-NEXT:    [[S0:%.*]] = getelementptr inbounds i32, ptr [[PS]], i64 0
+; CHECK-NEXT:    [[S0:%.*]] = getelementptr inbounds i8, ptr [[PS]], i64 0
 ; CHECK-NEXT:    [[TMP1:%.*]] = add <4 x i32> [[L]], splat (i32 1)
 ; CHECK-NEXT:    [[TMP2:%.*]] = shufflevector <4 x i32> [[TMP1]], <4 x i32> poison, <7 x i32> <i32 1, i32 poison, i32 0, i32 poison, i32 3, i32 poison, i32 2>
 ; CHECK-NEXT:    call void @llvm.masked.store.v7i32.p0(<7 x i32> [[TMP2]], ptr align 4 [[S0]], <7 x i1> <i1 true, i1 false, i1 true, i1 false, i1 true, i1 false, i1 true>)

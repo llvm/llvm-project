@@ -10,7 +10,7 @@
 ; CHECK: define internal i32 @f1.Tgm(i32 %0, ptr %1) unnamed_addr
 ; CHECK-NEXT: entry:
 ; CHECK-NEXT:  %idxprom = sext i32 %0 to i64
-; CHECK-NEXT:  %arrayidx = getelementptr inbounds [0 x i32], ptr @g, i64 0, i64 %idxprom
+; CHECK-NEXT:  %arrayidx = getelementptr inbounds [4 x i8], ptr @g, i64 %idxprom
 ; CHECK-NEXT:  %2 = load i32, ptr %arrayidx, align 4
 ; CHECK-NEXT:  %3 = load volatile i32, ptr %1, align 4
 ; CHECK-NEXT:  %mul = mul nsw i32 %3, %2
@@ -26,7 +26,7 @@
 ; CHECK: define internal i32 @f2.Tgm(i32 %0, ptr %1) unnamed_addr
 ; CHECK-NEXT: entry:
 ; CHECK-NEXT:  %idxprom = sext i32 %0 to i64
-; CHECK-NEXT:  %arrayidx = getelementptr inbounds [0 x i32], ptr @g, i64 0, i64 %idxprom
+; CHECK-NEXT:  %arrayidx = getelementptr inbounds [4 x i8], ptr @g, i64 %idxprom
 ; CHECK-NEXT:  %2 = load i32, ptr %arrayidx, align 4
 ; CHECK-NEXT:  %3 = load volatile i32, ptr %1, align 4
 ; CHECK-NEXT:  %mul = mul nsw i32 %3, %2

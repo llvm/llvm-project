@@ -1,6 +1,6 @@
 ; RUN: %python <%s -c 'import re,sys; sys.stdout.write(re.sub(r" (nuw|nsw|exact|disjoint|nneg|samesign|inbounds|nusw|nnan)( |$)", r"\2", sys.stdin.read(), flags=re.M))' > %t.ll
-; RUN: llvm-diff %s %s
-; RUN: not llvm-diff %s %t.ll 2>&1 | FileCheck %s --implicit-check-not=no_flags
+; RUN: llvm-diff -irparser-canonicalize-geps=false %s %s
+; RUN: not llvm-diff -irparser-canonicalize-geps=false %s %t.ll 2>&1 | FileCheck %s --implicit-check-not=no_flags
 
 ; CHECK-LABEL: in function add_nuw:
 ; CHECK: {{^ *<}} {{.*}}add nuw i32

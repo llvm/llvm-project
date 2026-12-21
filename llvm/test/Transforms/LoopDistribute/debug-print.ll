@@ -40,9 +40,9 @@ define void @f(ptr noalias %a, ptr noalias %b, ptr noalias %c, ptr noalias %d, i
 ; CHECK-NEXT:    for.body: %add = add nuw nsw i64 %ind, 1
 ; CHECK-NEXT:    for.body: %ind = phi i64 [ 0, %entry ], [ %add, %for.body ]
 ; CHECK-NEXT:    for.body: %mul.a = mul i32 %load.b, %load.a
-; CHECK-NEXT:    for.body: %gep.a.plus4 = getelementptr inbounds i32, ptr %a, i64 %add
-; CHECK-NEXT:    for.body: %gep.b = getelementptr inbounds i32, ptr %b, i64 %ind
-; CHECK-NEXT:    for.body: %gep.a = getelementptr inbounds i32, ptr %a, i64 %ind
+; CHECK-NEXT:    for.body: %gep.a.plus4 = getelementptr inbounds [4 x i8], ptr %a, i64 %add
+; CHECK-NEXT:    for.body: %gep.b = getelementptr inbounds [4 x i8], ptr %b, i64 %ind
+; CHECK-NEXT:    for.body: %gep.a = getelementptr inbounds [4 x i8], ptr %a, i64 %ind
 ; CHECK-NEXT:  LDist: Partition 1:
 ; CHECK-NEXT:    for.body: %loadD = load i32, ptr %gep.d, align 4
 ; CHECK-NEXT:    for.body: %load.strided.a = load i32, ptr %gep.strided.a, align 4
@@ -52,23 +52,23 @@ define void @f(ptr noalias %a, ptr noalias %b, ptr noalias %c, ptr noalias %d, i
 ; CHECK-NEXT:    for.body: %add = add nuw nsw i64 %ind, 1
 ; CHECK-NEXT:    for.body: %ind = phi i64 [ 0, %entry ], [ %add, %for.body ]
 ; CHECK-NEXT:    for.body: %mul.c = mul i32 %loadD, %load.strided.a
-; CHECK-NEXT:    for.body: %gep.c = getelementptr inbounds i32, ptr %c, i64 %ind
-; CHECK-NEXT:    for.body: %gep.strided.a = getelementptr inbounds i32, ptr %a, i64 %mul
+; CHECK-NEXT:    for.body: %gep.c = getelementptr inbounds [4 x i8], ptr %c, i64 %ind
+; CHECK-NEXT:    for.body: %gep.strided.a = getelementptr inbounds [4 x i8], ptr %a, i64 %mul
 ; CHECK-NEXT:    for.body: %mul = mul i64 %ind, %stride
-; CHECK-NEXT:    for.body: %gep.d = getelementptr inbounds i32, ptr %d, i64 %ind
+; CHECK-NEXT:    for.body: %gep.d = getelementptr inbounds [4 x i8], ptr %d, i64 %ind
 ; CHECK-NEXT:  LDist: Distributing loop: for.body
 ; CHECK-NEXT:  LDist: Pointers:
 ; CHECK-NEXT:  LDist: After removing unused Instrs:
 ; CHECK-NEXT:  LDist: Partition 0:
 ; CHECK-NEXT:  for.body.ldist1: ; preds = %for.body.ldist1, %for.body.ph.ldist1
 ; CHECK-NEXT:    %ind.ldist1 = phi i64 [ 0, %for.body.ph.ldist1 ], [ %add.ldist1, %for.body.ldist1 ]
-; CHECK-NEXT:    %gep.a.ldist1 = getelementptr inbounds i32, ptr %a, i64 %ind.ldist1
+; CHECK-NEXT:    %gep.a.ldist1 = getelementptr inbounds [4 x i8], ptr %a, i64 %ind.ldist1
 ; CHECK-NEXT:    %load.a.ldist1 = load i32, ptr %gep.a.ldist1, align 4
-; CHECK-NEXT:    %gep.b.ldist1 = getelementptr inbounds i32, ptr %b, i64 %ind.ldist1
+; CHECK-NEXT:    %gep.b.ldist1 = getelementptr inbounds [4 x i8], ptr %b, i64 %ind.ldist1
 ; CHECK-NEXT:    %load.b.ldist1 = load i32, ptr %gep.b.ldist1, align 4
 ; CHECK-NEXT:    %mul.a.ldist1 = mul i32 %load.b.ldist1, %load.a.ldist1
 ; CHECK-NEXT:    %add.ldist1 = add nuw nsw i64 %ind.ldist1, 1
-; CHECK-NEXT:    %gep.a.plus4.ldist1 = getelementptr inbounds i32, ptr %a, i64 %add.ldist1
+; CHECK-NEXT:    %gep.a.plus4.ldist1 = getelementptr inbounds [4 x i8], ptr %a, i64 %add.ldist1
 ; CHECK-NEXT:    store i32 %mul.a.ldist1, ptr %gep.a.plus4.ldist1, align 4
 ; CHECK-NEXT:    %exitcond.ldist1 = icmp eq i64 %add.ldist1, 20
 ; CHECK-NEXT:    br i1 %exitcond.ldist1, label %for.body.ph, label %for.body.ldist1
@@ -76,13 +76,13 @@ define void @f(ptr noalias %a, ptr noalias %b, ptr noalias %c, ptr noalias %d, i
 ; CHECK-NEXT:  for.body: ; preds = %for.body, %for.body.ph
 ; CHECK-NEXT:    %ind = phi i64 [ 0, %for.body.ph ], [ %add, %for.body ]
 ; CHECK-NEXT:    %add = add nuw nsw i64 %ind, 1
-; CHECK-NEXT:    %gep.d = getelementptr inbounds i32, ptr %d, i64 %ind
+; CHECK-NEXT:    %gep.d = getelementptr inbounds [4 x i8], ptr %d, i64 %ind
 ; CHECK-NEXT:    %loadD = load i32, ptr %gep.d, align 4
 ; CHECK-NEXT:    %mul = mul i64 %ind, %stride
-; CHECK-NEXT:    %gep.strided.a = getelementptr inbounds i32, ptr %a, i64 %mul
+; CHECK-NEXT:    %gep.strided.a = getelementptr inbounds [4 x i8], ptr %a, i64 %mul
 ; CHECK-NEXT:    %load.strided.a = load i32, ptr %gep.strided.a, align 4
 ; CHECK-NEXT:    %mul.c = mul i32 %loadD, %load.strided.a
-; CHECK-NEXT:    %gep.c = getelementptr inbounds i32, ptr %c, i64 %ind
+; CHECK-NEXT:    %gep.c = getelementptr inbounds [4 x i8], ptr %c, i64 %ind
 ; CHECK-NEXT:    store i32 %mul.c, ptr %gep.c, align 4
 ; CHECK-NEXT:    %exitcond = icmp eq i64 %add, 20
 ; CHECK-NEXT:    br i1 %exitcond, label %exit.loopexit1, label %for.body

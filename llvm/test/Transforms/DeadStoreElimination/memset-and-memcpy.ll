@@ -163,7 +163,7 @@ define void @memset_pattern_value_noalias2(ptr %P) nounwind ssp {;
 
 define void @memset_pattern_value_noalias3(ptr %P) nounwind ssp {
 ; CHECK-LABEL: @memset_pattern_value_noalias3(
-; CHECK-NEXT:    [[Q:%.*]] = getelementptr i8, ptr [[P:%.*]], i32 8
+; CHECK-NEXT:    [[Q:%.*]] = getelementptr i8, ptr [[P:%.*]], i64 8
 ; CHECK-NEXT:    tail call void @llvm.experimental.memset.pattern.p0.p0.i64(ptr [[Q]], ptr [[P]], i64 8, i1 false)
 ; CHECK-NEXT:    tail call void @llvm.memset.p0.i64(ptr [[Q]], i8 42, i64 200, i1 false)
 ; CHECK-NEXT:    ret void

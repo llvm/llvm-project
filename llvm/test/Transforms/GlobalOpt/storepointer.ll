@@ -78,7 +78,7 @@ define void @gep_constexpr_complex(i64 %offset) {
 ; CHECK-LABEL: define void @gep_constexpr_complex(
 ; CHECK-SAME: i64 [[OFFSET:%.*]]) local_unnamed_addr {
 ; CHECK-NEXT:    [[G:%.*]] = load ptr, ptr @G2, align 8
-; CHECK-NEXT:    [[GEP:%.*]] = getelementptr i32, ptr [[G]], i64 ptrtoint (ptr @glob to i64)
+; CHECK-NEXT:    [[GEP:%.*]] = getelementptr [4 x i8], ptr [[G]], i64 ptrtoint (ptr @glob to i64)
 ; CHECK-NEXT:    store i32 0, ptr [[GEP]], align 4
 ; CHECK-NEXT:    ret void
 ;

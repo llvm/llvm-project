@@ -8,7 +8,7 @@ define [2 x i64] @convert_null_terminated_to_bounded_ptr(ptr noundef %p) {
 ; CHECK-NEXT:    [[WCSLEN:%.*]] = call i64 @wcslen(ptr [[P]])
 ; CHECK-NEXT:    br label %[[TERMINATED_BY_LOOP_END:.*]]
 ; CHECK:       [[TERMINATED_BY_LOOP_END]]:
-; CHECK-NEXT:    [[TMP0:%.*]] = getelementptr inbounds i32, ptr [[P]], i64 [[WCSLEN]]
+; CHECK-NEXT:    [[TMP0:%.*]] = getelementptr inbounds [4 x i8], ptr [[P]], i64 [[WCSLEN]]
 ; CHECK-NEXT:    [[TERMINATED_BY_UPPER:%.*]] = getelementptr i8, ptr [[TMP0]], i64 4
 ; CHECK-NEXT:    [[TMP1:%.*]] = ptrtoint ptr [[P]] to i64
 ; CHECK-NEXT:    [[DOTFCA_0_INSERT:%.*]] = insertvalue [2 x i64] poison, i64 [[TMP1]], 0

@@ -8,7 +8,7 @@
 define <7 x i9> @load_elem_i9_access_7xi9() {
 ; CHECK-LABEL: @load_elem_i9_access_7xi9(
 ; CHECK-NEXT:    [[P:%.*]] = alloca <16 x i9>, align 1, addrspace(5)
-; CHECK-NEXT:    [[G:%.*]] = getelementptr i8, ptr addrspace(5) [[P]], i64 4
+; CHECK-NEXT:    [[G:%.*]] = getelementptr i8, ptr addrspace(5) [[P]], i32 4
 ; CHECK-NEXT:    [[L:%.*]] = load <7 x i9>, ptr addrspace(5) [[G]], align 1
 ; CHECK-NEXT:    ret <7 x i9> [[L]]
 ;
@@ -21,7 +21,7 @@ define <7 x i9> @load_elem_i9_access_7xi9() {
 define <8 x i1> @load_elem_i1_access_8xi1() {
 ; CHECK-LABEL: @load_elem_i1_access_8xi1(
 ; CHECK-NEXT:    [[P:%.*]] = alloca <16 x i1>, align 1, addrspace(5)
-; CHECK-NEXT:    [[G:%.*]] = getelementptr i8, ptr addrspace(5) [[P]], i64 4
+; CHECK-NEXT:    [[G:%.*]] = getelementptr i8, ptr addrspace(5) [[P]], i32 4
 ; CHECK-NEXT:    [[L:%.*]] = load <8 x i1>, ptr addrspace(5) [[G]], align 1
 ; CHECK-NEXT:    ret <8 x i1> [[L]]
 ;
@@ -34,7 +34,7 @@ define <8 x i1> @load_elem_i1_access_8xi1() {
 define <3 x i1> @load_elem_i1_access_3xi1() {
 ; CHECK-LABEL: @load_elem_i1_access_3xi1(
 ; CHECK-NEXT:    [[P:%.*]] = alloca <16 x i1>, align 1, addrspace(5)
-; CHECK-NEXT:    [[G:%.*]] = getelementptr i8, ptr addrspace(5) [[P]], i64 4
+; CHECK-NEXT:    [[G:%.*]] = getelementptr i8, ptr addrspace(5) [[P]], i32 4
 ; CHECK-NEXT:    [[L:%.*]] = load <3 x i1>, ptr addrspace(5) [[G]], align 1
 ; CHECK-NEXT:    ret <3 x i1> [[L]]
 ;
@@ -48,7 +48,7 @@ define <3 x i1> @load_elem_i8_access_3xi1() {
 ; CHECK-LABEL: @load_elem_i8_access_3xi1(
 ; CHECK-NEXT:    [[P:%.*]] = alloca <8 x i8>, align 1, addrspace(5)
 ; CHECK-NEXT:    store <8 x i8> <i8 1, i8 2, i8 3, i8 4, i8 5, i8 6, i8 7, i8 8>, ptr addrspace(5) [[P]], align 1
-; CHECK-NEXT:    [[G:%.*]] = getelementptr <4 x i8>, ptr addrspace(5) [[P]], i64 1
+; CHECK-NEXT:    [[G:%.*]] = getelementptr i8, ptr addrspace(5) [[P]], i32 4
 ; CHECK-NEXT:    [[L:%.*]] = load <3 x i1>, ptr addrspace(5) [[G]], align 1
 ; CHECK-NEXT:    ret <3 x i1> [[L]]
 ;
@@ -75,7 +75,7 @@ define <8 x i1> @load_elem_i8_access_8xi1() {
 define <8 x i1> @storeload_elem_i1_access_8xi1() {
 ; CHECK-LABEL: @storeload_elem_i1_access_8xi1(
 ; CHECK-NEXT:    [[P:%.*]] = alloca <16 x i1>, align 1, addrspace(5)
-; CHECK-NEXT:    [[G:%.*]] = getelementptr i8, ptr addrspace(5) [[P]], i64 4
+; CHECK-NEXT:    [[G:%.*]] = getelementptr i8, ptr addrspace(5) [[P]], i32 4
 ; CHECK-NEXT:    store <8 x i1> <i1 true, i1 false, i1 true, i1 false, i1 false, i1 false, i1 false, i1 false>, ptr addrspace(5) [[G]], align 1
 ; CHECK-NEXT:    [[L:%.*]] = load <8 x i1>, ptr addrspace(5) [[G]], align 1
 ; CHECK-NEXT:    ret <8 x i1> [[L]]
@@ -90,7 +90,7 @@ define <8 x i1> @storeload_elem_i1_access_8xi1() {
 define <3 x i1> @storeload_elem_i1_access_3xi1() {
 ; CHECK-LABEL: @storeload_elem_i1_access_3xi1(
 ; CHECK-NEXT:    [[P:%.*]] = alloca <16 x i1>, align 1, addrspace(5)
-; CHECK-NEXT:    [[G:%.*]] = getelementptr i8, ptr addrspace(5) [[P]], i64 4
+; CHECK-NEXT:    [[G:%.*]] = getelementptr i8, ptr addrspace(5) [[P]], i32 4
 ; CHECK-NEXT:    store <3 x i1> <i1 true, i1 false, i1 true>, ptr addrspace(5) [[G]], align 1
 ; CHECK-NEXT:    [[L:%.*]] = load <3 x i1>, ptr addrspace(5) [[G]], align 1
 ; CHECK-NEXT:    ret <3 x i1> [[L]]
@@ -106,7 +106,7 @@ define <3 x i1> @storeload_elem_i8_access_3xi1() {
 ; CHECK-LABEL: @storeload_elem_i8_access_3xi1(
 ; CHECK-NEXT:    [[P:%.*]] = alloca <8 x i8>, align 1, addrspace(5)
 ; CHECK-NEXT:    store <8 x i8> <i8 1, i8 2, i8 3, i8 4, i8 5, i8 6, i8 7, i8 8>, ptr addrspace(5) [[P]], align 1
-; CHECK-NEXT:    [[G:%.*]] = getelementptr <4 x i8>, ptr addrspace(5) [[P]], i64 1
+; CHECK-NEXT:    [[G:%.*]] = getelementptr i8, ptr addrspace(5) [[P]], i32 4
 ; CHECK-NEXT:    store <3 x i1> <i1 true, i1 false, i1 true>, ptr addrspace(5) [[G]], align 1
 ; CHECK-NEXT:    [[L:%.*]] = load <3 x i1>, ptr addrspace(5) [[G]], align 1
 ; CHECK-NEXT:    ret <3 x i1> [[L]]
@@ -136,7 +136,7 @@ define <8 x i1> @storeload_elem_i8_access_8xi1() {
 define <8 x i1> @array_of_vec_elem_i1_access_8xi1() {
 ; CHECK-LABEL: @array_of_vec_elem_i1_access_8xi1(
 ; CHECK-NEXT:    [[P:%.*]] = alloca [2 x <16 x i1>], align 1, addrspace(5)
-; CHECK-NEXT:    [[G:%.*]] = getelementptr i8, ptr addrspace(5) [[P]], i64 4
+; CHECK-NEXT:    [[G:%.*]] = getelementptr i8, ptr addrspace(5) [[P]], i32 4
 ; CHECK-NEXT:    store <8 x i1> <i1 true, i1 false, i1 true, i1 false, i1 false, i1 false, i1 false, i1 false>, ptr addrspace(5) [[G]], align 1
 ; CHECK-NEXT:    [[L:%.*]] = load <8 x i1>, ptr addrspace(5) [[G]], align 1
 ; CHECK-NEXT:    ret <8 x i1> [[L]]
@@ -151,7 +151,7 @@ define <8 x i1> @array_of_vec_elem_i1_access_8xi1() {
 define <3 x i1> @array_of_vec_elem_i1_access_3xi1() {
 ; CHECK-LABEL: @array_of_vec_elem_i1_access_3xi1(
 ; CHECK-NEXT:    [[P:%.*]] = alloca [2 x <16 x i1>], align 1, addrspace(5)
-; CHECK-NEXT:    [[G:%.*]] = getelementptr i8, ptr addrspace(5) [[P]], i64 4
+; CHECK-NEXT:    [[G:%.*]] = getelementptr i8, ptr addrspace(5) [[P]], i32 4
 ; CHECK-NEXT:    store <3 x i1> <i1 true, i1 false, i1 true>, ptr addrspace(5) [[G]], align 1
 ; CHECK-NEXT:    [[L:%.*]] = load <3 x i1>, ptr addrspace(5) [[G]], align 1
 ; CHECK-NEXT:    ret <3 x i1> [[L]]
@@ -167,7 +167,7 @@ define <3 x i1> @array_of_vec_elem_i8_access_3xi1() {
 ; CHECK-LABEL: @array_of_vec_elem_i8_access_3xi1(
 ; CHECK-NEXT:    [[P:%.*]] = alloca [2 x <8 x i8>], align 1, addrspace(5)
 ; CHECK-NEXT:    store <8 x i8> <i8 1, i8 2, i8 3, i8 4, i8 5, i8 6, i8 7, i8 8>, ptr addrspace(5) [[P]], align 1
-; CHECK-NEXT:    [[G:%.*]] = getelementptr <4 x i8>, ptr addrspace(5) [[P]], i64 1
+; CHECK-NEXT:    [[G:%.*]] = getelementptr i8, ptr addrspace(5) [[P]], i32 4
 ; CHECK-NEXT:    store <3 x i1> <i1 true, i1 false, i1 true>, ptr addrspace(5) [[G]], align 1
 ; CHECK-NEXT:    [[L:%.*]] = load <3 x i1>, ptr addrspace(5) [[G]], align 1
 ; CHECK-NEXT:    ret <3 x i1> [[L]]

@@ -15,8 +15,8 @@ declare void @always_returns() memory(none) willreturn nounwind
 define void @no_combine_before_may_not_return(ptr %ptr, ptr %o1, ptr %o2) {
 ; CHECK-LABEL: define void @no_combine_before_may_not_return(
 ; CHECK-SAME: ptr [[PTR:%.*]], ptr [[O1:%.*]], ptr [[O2:%.*]]) {
-; CHECK-NEXT:    [[P0:%.*]] = getelementptr inbounds <4 x float>, ptr [[PTR]], i64 0
-; CHECK-NEXT:    [[P1:%.*]] = getelementptr inbounds <4 x float>, ptr [[PTR]], i64 1
+; CHECK-NEXT:    [[P0:%.*]] = getelementptr inbounds i8, ptr [[PTR]], i64 0
+; CHECK-NEXT:    [[P1:%.*]] = getelementptr inbounds i8, ptr [[PTR]], i64 16
 ; CHECK-NEXT:    [[A0:%.*]] = load <4 x float>, ptr [[P0]], align 16
 ; CHECK-NEXT:    call void @may_not_return()
 ; CHECK-NEXT:    [[A1:%.*]] = load <4 x float>, ptr [[P1]], align 16
@@ -41,8 +41,8 @@ define void @no_combine_before_may_not_return(ptr %ptr, ptr %o1, ptr %o2) {
 define void @combine_before_returning_call(ptr %ptr, ptr %o1, ptr %o2) {
 ; CHECK-LABEL: define void @combine_before_returning_call(
 ; CHECK-SAME: ptr [[PTR:%.*]], ptr [[O1:%.*]], ptr [[O2:%.*]]) {
-; CHECK-NEXT:    [[P0:%.*]] = getelementptr inbounds <4 x float>, ptr [[PTR]], i64 0
-; CHECK-NEXT:    [[P1:%.*]] = getelementptr inbounds <4 x float>, ptr [[PTR]], i64 1
+; CHECK-NEXT:    [[P0:%.*]] = getelementptr inbounds i8, ptr [[PTR]], i64 0
+; CHECK-NEXT:    [[P1:%.*]] = getelementptr inbounds i8, ptr [[PTR]], i64 16
 ; CHECK-NEXT:    [[INTERLEAVED_WIDE_LOAD:%.*]] = load <8 x float>, ptr [[P0]], align 16
 ; CHECK-NEXT:    [[A0:%.*]] = load <4 x float>, ptr [[P0]], align 16
 ; CHECK-NEXT:    call void @always_returns()

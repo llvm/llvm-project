@@ -36,8 +36,8 @@ define void @test_structarray_alloca_typed() "hlsl.export" {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
 ; CHECK-NEXT:    [[OUT:%.*]] = alloca [[STRUCT_S:%.*]], align 8
 ; CHECK-NEXT:    [[IN:%.*]] = alloca [[STRUCT_S]], align 8
-; CHECK-NEXT:    [[OUT_I:%.*]] = getelementptr { <4 x i32>, [2 x <4 x i32>] }, ptr [[OUT]], i32 0, i32 1
-; CHECK-NEXT:    [[IN_I:%.*]] = getelementptr { <4 x i32>, [2 x <4 x i32>] }, ptr [[IN]], i32 0, i32 1
+; CHECK-NEXT:    [[OUT_I:%.*]] = getelementptr i8, ptr [[OUT]], i32 16
+; CHECK-NEXT:    [[IN_I:%.*]] = getelementptr i8, ptr [[IN]], i32 16
 ; CHECK-NEXT:    [[GEP:%.*]] = getelementptr inbounds i8, ptr [[IN_I]], i32 0
 ; CHECK-NEXT:    [[TMP0:%.*]] = load <4 x i32>, ptr [[GEP]], align 4
 ; CHECK-NEXT:    [[GEP1:%.*]] = getelementptr inbounds i8, ptr [[OUT_I]], i32 0

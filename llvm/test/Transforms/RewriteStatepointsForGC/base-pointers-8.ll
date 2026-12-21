@@ -5,7 +5,7 @@
 define i32 @null_in_array(ptr addrspace(1) %array_obj) gc "statepoint-example" {
 ; CHECK-LABEL: @null_in_array(
 ; CHECK-NEXT:  entry:
-; CHECK-NEXT:    [[ARRAY_LEN_POINTER_I64:%.*]] = getelementptr i64, ptr addrspace(1) [[ARRAY_OBJ:%.*]], i32 1
+; CHECK-NEXT:    [[ARRAY_LEN_POINTER_I64:%.*]] = getelementptr i8, ptr addrspace(1) [[ARRAY_OBJ:%.*]], i64 8
 ; CHECK-NEXT:    [[ARRAY_LEN:%.*]] = load i32, ptr addrspace(1) [[ARRAY_LEN_POINTER_I64]], align 4
 ; CHECK-NEXT:    br label [[LOOP_CHECK:%.*]]
 ; CHECK:       loop_check:
@@ -19,7 +19,7 @@ define i32 @null_in_array(ptr addrspace(1) %array_obj) gc "statepoint-example" {
 ; CHECK-NEXT:    [[IS_NULL:%.*]] = icmp eq ptr addrspace(1) [[CURRENT_ELEMENT]], null
 ; CHECK-NEXT:    br i1 [[IS_NULL]], label [[FOUND:%.*]], label [[LOOP_BACK]]
 ; CHECK:       loop_back:
-; CHECK-NEXT:    [[NEXT_ELEMENT_PTR:%.*]] = getelementptr ptr addrspace(1), ptr addrspace(1) [[CURRENT_ELEMENT_PTR]], i32 1
+; CHECK-NEXT:    [[NEXT_ELEMENT_PTR:%.*]] = getelementptr i8, ptr addrspace(1) [[CURRENT_ELEMENT_PTR]], i64 8
 ; CHECK-NEXT:    [[NEXT_INDEX]] = add i32 [[INDEX]], 1
 ; CHECK-NEXT:    [[STATEPOINT_TOKEN:%.*]] = call token (i64, i32, ptr, i32, i32, ...) @llvm.experimental.gc.statepoint.p0(i64 2882400000, i32 0, ptr elementtype(void ()) @do_safepoint, i32 0, i32 0, i32 0, i32 0) [ "deopt"(i32 0, i32 -1, i32 0, i32 0, i32 0), "gc-live"(ptr addrspace(1) [[NEXT_ELEMENT_PTR]], ptr addrspace(1) [[DOT0]]) ]
 ; CHECK-NEXT:    [[NEXT_ELEMENT_PTR_RELOCATED:%.*]] = call coldcc ptr addrspace(1) @llvm.experimental.gc.relocate.p1(token [[STATEPOINT_TOKEN]], i32 1, i32 0)

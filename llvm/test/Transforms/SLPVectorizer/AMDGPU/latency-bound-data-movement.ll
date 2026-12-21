@@ -20,7 +20,7 @@ define void @chained_complex_muls(ptr addrspace(1) %out, float %xr, float %xi, f
 ; CHECK-NEXT:    [[AR_VI:%.*]] = fmul float [[AR]], [[VI]]
 ; CHECK-NEXT:    [[IM:%.*]] = fadd float [[AI_VR]], [[AR_VI]]
 ; CHECK-NEXT:    store float [[RE]], ptr addrspace(1) [[OUT]], align 8
-; CHECK-NEXT:    [[OUT_IM:%.*]] = getelementptr inbounds float, ptr addrspace(1) [[OUT]], i64 1
+; CHECK-NEXT:    [[OUT_IM:%.*]] = getelementptr inbounds i8, ptr addrspace(1) [[OUT]], i64 4
 ; CHECK-NEXT:    store float [[IM]], ptr addrspace(1) [[OUT_IM]], align 4
 ; CHECK-NEXT:    ret void
 ;
@@ -63,9 +63,9 @@ define void @chained_complex_muls_in_loop(ptr addrspace(1) %out, float %xr, floa
 ; CHECK-NEXT:    [[AR_VI:%.*]] = fmul float [[AR]], [[VI]]
 ; CHECK-NEXT:    [[IM:%.*]] = fadd float [[AI_VR]], [[AR_VI]]
 ; CHECK-NEXT:    [[IDX:%.*]] = zext i32 [[I]] to i64
-; CHECK-NEXT:    [[P:%.*]] = getelementptr inbounds <2 x float>, ptr addrspace(1) [[OUT]], i64 [[IDX]]
+; CHECK-NEXT:    [[P:%.*]] = getelementptr inbounds [8 x i8], ptr addrspace(1) [[OUT]], i64 [[IDX]]
 ; CHECK-NEXT:    store float [[RE]], ptr addrspace(1) [[P]], align 8
-; CHECK-NEXT:    [[P_IM:%.*]] = getelementptr inbounds float, ptr addrspace(1) [[P]], i64 1
+; CHECK-NEXT:    [[P_IM:%.*]] = getelementptr inbounds i8, ptr addrspace(1) [[P]], i64 4
 ; CHECK-NEXT:    store float [[IM]], ptr addrspace(1) [[P_IM]], align 4
 ; CHECK-NEXT:    [[I_NEXT]] = add i32 [[I]], 1
 ; CHECK-NEXT:    [[DONE:%.*]] = icmp eq i32 [[I_NEXT]], [[N]]
@@ -131,7 +131,7 @@ define void @complex_mul_after_loop(ptr addrspace(1) %out, float %xr, float %xi,
 ; CHECK-NEXT:    [[BR_VI:%.*]] = fmul float [[BR]], [[VI]]
 ; CHECK-NEXT:    [[IM:%.*]] = fadd float [[BI_VR]], [[BR_VI]]
 ; CHECK-NEXT:    store float [[RE]], ptr addrspace(1) [[OUT]], align 8
-; CHECK-NEXT:    [[OUT_IM:%.*]] = getelementptr inbounds float, ptr addrspace(1) [[OUT]], i64 1
+; CHECK-NEXT:    [[OUT_IM:%.*]] = getelementptr inbounds i8, ptr addrspace(1) [[OUT]], i64 4
 ; CHECK-NEXT:    store float [[IM]], ptr addrspace(1) [[OUT_IM]], align 4
 ; CHECK-NEXT:    ret void
 ;
@@ -190,7 +190,7 @@ define void @chained_complex_muls_across_branch(ptr addrspace(1) %out, float %xr
 ; CHECK-NEXT:    [[RE:%.*]] = phi float [ [[AR]], %[[ENTRY]] ], [ [[BR]], %[[THEN]] ]
 ; CHECK-NEXT:    [[IM:%.*]] = phi float [ [[AI]], %[[ENTRY]] ], [ [[BI]], %[[THEN]] ]
 ; CHECK-NEXT:    store float [[RE]], ptr addrspace(1) [[OUT]], align 8
-; CHECK-NEXT:    [[OUT_IM:%.*]] = getelementptr inbounds float, ptr addrspace(1) [[OUT]], i64 1
+; CHECK-NEXT:    [[OUT_IM:%.*]] = getelementptr inbounds i8, ptr addrspace(1) [[OUT]], i64 4
 ; CHECK-NEXT:    store float [[IM]], ptr addrspace(1) [[OUT_IM]], align 4
 ; CHECK-NEXT:    ret void
 ;

@@ -23,8 +23,8 @@ define void @test_correctness(ptr noalias %p, ptr noalias %q, i32 %n) {
 ; CHECK-NEXT:    [[I_NEXT]] = add nuw nsw i32 [[I]], 1
 ; CHECK-NEXT:    [[I64:%.*]] = zext i32 [[I]] to i64
 ; CHECK-NEXT:    [[I64N:%.*]] = zext i32 [[I_NEXT]] to i64
-; CHECK-NEXT:    [[GEP0:%.*]] = getelementptr inbounds i32, ptr [[P]], i64 [[I64]]
-; CHECK-NEXT:    [[GEP1:%.*]] = getelementptr inbounds i32, ptr [[P]], i64 [[I64N]]
+; CHECK-NEXT:    [[GEP0:%.*]] = getelementptr inbounds [4 x i8], ptr [[P]], i64 [[I64]]
+; CHECK-NEXT:    [[GEP1:%.*]] = getelementptr inbounds [4 x i8], ptr [[P]], i64 [[I64N]]
 ; CHECK-NEXT:    store i32 [[A_NEXT]], ptr [[GEP0]], align 4
 ; CHECK-NEXT:    store i32 [[B_NEXT]], ptr [[GEP1]], align 4
 ; CHECK-NEXT:    br label %[[INNER_HEADER]]
@@ -104,8 +104,8 @@ define void @test_ordering_lcssa_first(ptr noalias %p, ptr noalias %q, i32 %n) {
 ; CHECK-NEXT:    [[I_NEXT]] = add nuw nsw i32 [[I]], 1
 ; CHECK-NEXT:    [[I64:%.*]] = zext i32 [[I]] to i64
 ; CHECK-NEXT:    [[I64N:%.*]] = zext i32 [[I_NEXT]] to i64
-; CHECK-NEXT:    [[GEP0:%.*]] = getelementptr inbounds i32, ptr [[P]], i64 [[I64]]
-; CHECK-NEXT:    [[GEP1:%.*]] = getelementptr inbounds i32, ptr [[P]], i64 [[I64N]]
+; CHECK-NEXT:    [[GEP0:%.*]] = getelementptr inbounds [4 x i8], ptr [[P]], i64 [[I64]]
+; CHECK-NEXT:    [[GEP1:%.*]] = getelementptr inbounds [4 x i8], ptr [[P]], i64 [[I64N]]
 ; CHECK-NEXT:    store i32 [[A_NEXT]], ptr [[GEP0]], align 4
 ; CHECK-NEXT:    store i32 [[B_NEXT]], ptr [[GEP1]], align 4
 ; CHECK-NEXT:    br label %[[INNER_HEADER]]
@@ -191,8 +191,8 @@ define void @test_ordering_inloop_first(ptr noalias %p, ptr noalias %q, i32 %n) 
 ; CHECK-NEXT:    [[I_NEXT]] = add nuw nsw i32 [[I]], 1
 ; CHECK-NEXT:    [[I64:%.*]] = zext i32 [[I]] to i64
 ; CHECK-NEXT:    [[I64N:%.*]] = zext i32 [[I_NEXT]] to i64
-; CHECK-NEXT:    [[GEP0:%.*]] = getelementptr inbounds i32, ptr [[P]], i64 [[I64]]
-; CHECK-NEXT:    [[GEP1:%.*]] = getelementptr inbounds i32, ptr [[P]], i64 [[I64N]]
+; CHECK-NEXT:    [[GEP0:%.*]] = getelementptr inbounds [4 x i8], ptr [[P]], i64 [[I64]]
+; CHECK-NEXT:    [[GEP1:%.*]] = getelementptr inbounds [4 x i8], ptr [[P]], i64 [[I64N]]
 ; CHECK-NEXT:    store i32 [[A_NEXT]], ptr [[GEP0]], align 4
 ; CHECK-NEXT:    store i32 [[B_NEXT]], ptr [[GEP1]], align 4
 ; CHECK-NEXT:    br label %[[INNER_HEADER]]

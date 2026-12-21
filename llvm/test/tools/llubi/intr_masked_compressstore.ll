@@ -40,11 +40,11 @@ define void @main() {
 ; CHECK-NEXT:   %after_partial = load <4 x i32>, ptr @a, align 4 => { i32 11, i32 13, i32 2, i32 3 }
 ; CHECK-NEXT:   call void @llvm.masked.compressstore.v4i32.p0(<4 x i32> <i32 20, i32 21, i32 22, i32 23>, ptr align 4 @a, <4 x i1> splat (i1 true))
 ; CHECK-NEXT:   %after_all = load <4 x i32>, ptr @a, align 4 => { i32 20, i32 21, i32 22, i32 23 }
-; CHECK-NEXT:   %tail = getelementptr i32, ptr @a, i64 2 => ptr 0x10 [@a + 8]
+; CHECK-NEXT:   %tail = getelementptr i8, ptr @a, i64 8 => ptr 0x10 [@a + 8]
 ; CHECK-NEXT:   call void @llvm.masked.compressstore.v4i32.p0(<4 x i32> <i32 30, i32 31, i32 32, i32 33>, ptr align 4 %tail, <4 x i1> <i1 false, i1 false, i1 true, i1 true>)
 ; CHECK-NEXT:   %after_tail = load <4 x i32>, ptr @a, align 4 => { i32 20, i32 21, i32 32, i32 33 }
 ; CHECK-NEXT:   call void @llvm.masked.compressstore.v4i32.p0(<4 x i32> poison, ptr align 4 poison, <4 x i1> zeroinitializer)
-; CHECK-NEXT:   %misaligned = getelementptr i32, ptr @a, i64 1 => ptr 0xC [@a + 4]
+; CHECK-NEXT:   %misaligned = getelementptr i8, ptr @a, i64 4 => ptr 0xC [@a + 4]
 ; CHECK-NEXT:   call void @llvm.masked.compressstore.v4i32.p0(<4 x i32> poison, ptr align 8 %misaligned, <4 x i1> zeroinitializer)
 ; CHECK-NEXT:   call void @llvm.masked.compressstore.v2p0.p0(<2 x ptr> <ptr poison, ptr @d>, ptr align 8 @b, <2 x i1> <i1 false, i1 true>)
 ; CHECK-NEXT:   %ptr = load ptr, ptr @b, align 8 => ptr 0x48 [@d]

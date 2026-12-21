@@ -22,7 +22,7 @@ define i32 @last_loaded_with_or_exit(i32 %n, ptr %arr) mustprogress {
 ; CHECK-NEXT:    br i1 [[BODY_IV_MINUS_ONE_NONNEG]], label %[[DO_LOAD:.*]], label %[[LATCH]]
 ; CHECK:       [[DO_LOAD]]:
 ; CHECK-NEXT:    [[IDX:%.*]] = zext nneg i32 [[BODY_IV_MINUS_ONE]] to i64
-; CHECK-NEXT:    [[ADDR:%.*]] = getelementptr inbounds i32, ptr [[ARR]], i64 [[IDX]]
+; CHECK-NEXT:    [[ADDR:%.*]] = getelementptr inbounds [4 x i8], ptr [[ARR]], i64 [[IDX]]
 ; CHECK-NEXT:    [[LOADED:%.*]] = load i32, ptr [[ADDR]], align 4
 ; CHECK-NEXT:    br label %[[LATCH]]
 ; CHECK:       [[LATCH]]:

@@ -59,7 +59,7 @@ define void @test_02(ptr %y.coerce) convergent {
 ; NOSINK-NEXT:    [[SHL_I:%.*]] = or i32 [[ADD_I]], 16
 ; NOSINK-NEXT:    [[TMP3:%.*]] = tail call i32 @bpermute(i32 [[SHL_I]], i32 [[TMP0]])
 ; NOSINK-NEXT:    [[IDXPROM:%.*]] = zext i32 [[TMP0]] to i64
-; NOSINK-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds i32, ptr [[Y_COERCE:%.*]], i64 [[IDXPROM]]
+; NOSINK-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds [4 x i8], ptr [[Y_COERCE:%.*]], i64 [[IDXPROM]]
 ; NOSINK-NEXT:    store i32 [[TMP3]], ptr [[ARRAYIDX]], align 4
 ; NOSINK-NEXT:    br label [[IF_END:%.*]]
 ; NOSINK:       if.else:
@@ -70,7 +70,7 @@ define void @test_02(ptr %y.coerce) convergent {
 ; NOSINK-NEXT:    [[SHL_I13:%.*]] = or i32 [[ADD_I12]], 8
 ; NOSINK-NEXT:    [[TMP6:%.*]] = tail call i32 @bpermute(i32 [[SHL_I13]], i32 [[TMP0]])
 ; NOSINK-NEXT:    [[IDXPROM4:%.*]] = zext i32 [[TMP0]] to i64
-; NOSINK-NEXT:    [[ARRAYIDX5:%.*]] = getelementptr inbounds i32, ptr [[Y_COERCE]], i64 [[IDXPROM4]]
+; NOSINK-NEXT:    [[ARRAYIDX5:%.*]] = getelementptr inbounds [4 x i8], ptr [[Y_COERCE]], i64 [[IDXPROM4]]
 ; NOSINK-NEXT:    store i32 [[TMP6]], ptr [[ARRAYIDX5]], align 4
 ; NOSINK-NEXT:    br label [[IF_END]]
 ; NOSINK:       if.end:
@@ -82,7 +82,7 @@ define void @test_02(ptr %y.coerce) convergent {
 ; SINK-NEXT:    [[REM:%.*]] = and i32 [[TMP0]], 1
 ; SINK-NEXT:    [[CMP_NOT:%.*]] = icmp eq i32 [[REM]], 0
 ; SINK-NEXT:    [[IDXPROM4:%.*]] = zext i32 [[TMP0]] to i64
-; SINK-NEXT:    [[ARRAYIDX5:%.*]] = getelementptr inbounds i32, ptr [[Y_COERCE:%.*]], i64 [[IDXPROM4]]
+; SINK-NEXT:    [[ARRAYIDX5:%.*]] = getelementptr inbounds [4 x i8], ptr [[Y_COERCE:%.*]], i64 [[IDXPROM4]]
 ; SINK-NEXT:    br i1 [[CMP_NOT]], label [[IF_ELSE:%.*]], label [[IF_THEN:%.*]]
 ; SINK:       if.then:
 ; SINK-NEXT:    [[TMP1:%.*]] = tail call i32 @mbcnt(i32 -1, i32 0)

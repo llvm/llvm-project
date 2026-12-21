@@ -17,12 +17,12 @@ define void @fmuls_sunk_into_fadd_block(ptr addrspace(1) %out, ptr addrspace(1) 
 ; CHECK-NEXT:    br label %[[ADD:.*]]
 ; CHECK:       [[ADD]]:
 ; CHECK-NEXT:    [[C0:%.*]] = load float, ptr addrspace(1) [[C]], align 8
-; CHECK-NEXT:    [[C_1:%.*]] = getelementptr inbounds float, ptr addrspace(1) [[C]], i64 1
+; CHECK-NEXT:    [[C_1:%.*]] = getelementptr inbounds i8, ptr addrspace(1) [[C]], i64 4
 ; CHECK-NEXT:    [[C1:%.*]] = load float, ptr addrspace(1) [[C_1]], align 4
 ; CHECK-NEXT:    [[S0:%.*]] = fadd contract float [[M0]], [[C0]]
 ; CHECK-NEXT:    [[S1:%.*]] = fadd contract float [[M1]], [[C1]]
 ; CHECK-NEXT:    store float [[S0]], ptr addrspace(1) [[OUT]], align 8
-; CHECK-NEXT:    [[OUT_1:%.*]] = getelementptr inbounds float, ptr addrspace(1) [[OUT]], i64 1
+; CHECK-NEXT:    [[OUT_1:%.*]] = getelementptr inbounds i8, ptr addrspace(1) [[OUT]], i64 4
 ; CHECK-NEXT:    store float [[S1]], ptr addrspace(1) [[OUT_1]], align 4
 ; CHECK-NEXT:    br label %[[EXIT]]
 ; CHECK:       [[EXIT]]:

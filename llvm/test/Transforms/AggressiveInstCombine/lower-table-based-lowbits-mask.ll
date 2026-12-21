@@ -114,7 +114,7 @@ define i16 @pos_i16(i16 %x, i64 %i) {
 
 define i32 @neg_bad_element(i32 %x, i64 %i) {
 ; CHECK-LABEL: @neg_bad_element(
-; CHECK-NEXT:    [[P:%.*]] = getelementptr inbounds [32 x i32], ptr @masks32_bad, i64 0, i64 [[I:%.*]]
+; CHECK-NEXT:    [[P:%.*]] = getelementptr inbounds [4 x i8], ptr @masks32_bad, i64 [[I:%.*]]
 ; CHECK-NEXT:    [[M:%.*]] = load i32, ptr [[P]], align 4
 ; CHECK-NEXT:    [[AND:%.*]] = and i32 [[M]], [[X:%.*]]
 ; CHECK-NEXT:    ret i32 [[AND]]
@@ -127,7 +127,7 @@ define i32 @neg_bad_element(i32 %x, i64 %i) {
 
 define i32 @neg_mutable(i32 %x, i64 %i) {
 ; CHECK-LABEL: @neg_mutable(
-; CHECK-NEXT:    [[P:%.*]] = getelementptr inbounds [32 x i32], ptr @masks32_mut, i64 0, i64 [[I:%.*]]
+; CHECK-NEXT:    [[P:%.*]] = getelementptr inbounds [4 x i8], ptr @masks32_mut, i64 [[I:%.*]]
 ; CHECK-NEXT:    [[M:%.*]] = load i32, ptr [[P]], align 4
 ; CHECK-NEXT:    [[AND:%.*]] = and i32 [[M]], [[X:%.*]]
 ; CHECK-NEXT:    ret i32 [[AND]]
@@ -140,7 +140,7 @@ define i32 @neg_mutable(i32 %x, i64 %i) {
 
 define i32 @neg_weak(i32 %x, i64 %i) {
 ; CHECK-LABEL: @neg_weak(
-; CHECK-NEXT:    [[P:%.*]] = getelementptr inbounds [32 x i32], ptr @masks32_weak, i64 0, i64 [[I:%.*]]
+; CHECK-NEXT:    [[P:%.*]] = getelementptr inbounds [4 x i8], ptr @masks32_weak, i64 [[I:%.*]]
 ; CHECK-NEXT:    [[M:%.*]] = load i32, ptr [[P]], align 4
 ; CHECK-NEXT:    [[AND:%.*]] = and i32 [[M]], [[X:%.*]]
 ; CHECK-NEXT:    ret i32 [[AND]]
@@ -153,7 +153,7 @@ define i32 @neg_weak(i32 %x, i64 %i) {
 
 define i32 @neg_bitwidth_plus1(i32 %x, i64 %i) {
 ; CHECK-LABEL: @neg_bitwidth_plus1(
-; CHECK-NEXT:    [[P:%.*]] = getelementptr inbounds [33 x i32], ptr @masks32_33, i64 0, i64 [[I:%.*]]
+; CHECK-NEXT:    [[P:%.*]] = getelementptr inbounds [4 x i8], ptr @masks32_33, i64 [[I:%.*]]
 ; CHECK-NEXT:    [[M:%.*]] = load i32, ptr [[P]], align 4
 ; CHECK-NEXT:    [[AND:%.*]] = and i32 [[M]], [[X:%.*]]
 ; CHECK-NEXT:    ret i32 [[AND]]
@@ -167,7 +167,7 @@ define i32 @neg_bitwidth_plus1(i32 %x, i64 %i) {
 ; Wide integers are rejected: a variable i128 shift would expand to a libcall.
 define i128 @neg_i128(i128 %x, i64 %i) {
 ; CHECK-LABEL: @neg_i128(
-; CHECK-NEXT:    [[P:%.*]] = getelementptr inbounds [4 x i128], ptr @masks128, i64 0, i64 [[I:%.*]]
+; CHECK-NEXT:    [[P:%.*]] = getelementptr inbounds [16 x i8], ptr @masks128, i64 [[I:%.*]]
 ; CHECK-NEXT:    [[M:%.*]] = load i128, ptr [[P]], align 16
 ; CHECK-NEXT:    [[AND:%.*]] = and i128 [[M]], [[X:%.*]]
 ; CHECK-NEXT:    ret i128 [[AND]]
@@ -212,7 +212,7 @@ define i32 @neg_extload(i32 %x, i64 %i) {
 
 define i32 @neg_volatile(i32 %x, i64 %i) {
 ; CHECK-LABEL: @neg_volatile(
-; CHECK-NEXT:    [[P:%.*]] = getelementptr inbounds [32 x i32], ptr @masks32, i64 0, i64 [[I:%.*]]
+; CHECK-NEXT:    [[P:%.*]] = getelementptr inbounds [4 x i8], ptr @masks32, i64 [[I:%.*]]
 ; CHECK-NEXT:    [[M:%.*]] = load volatile i32, ptr [[P]], align 4
 ; CHECK-NEXT:    [[AND:%.*]] = and i32 [[M]], [[X:%.*]]
 ; CHECK-NEXT:    ret i32 [[AND]]
@@ -226,7 +226,7 @@ define i32 @neg_volatile(i32 %x, i64 %i) {
 ; No GEP flags at all: rejected by the shared table matcher.
 define i32 @neg_no_nusw(i32 %x, i64 %i) {
 ; CHECK-LABEL: @neg_no_nusw(
-; CHECK-NEXT:    [[P:%.*]] = getelementptr [32 x i32], ptr @masks32, i64 0, i64 [[I:%.*]]
+; CHECK-NEXT:    [[P:%.*]] = getelementptr [4 x i8], ptr @masks32, i64 [[I:%.*]]
 ; CHECK-NEXT:    [[M:%.*]] = load i32, ptr [[P]], align 4
 ; CHECK-NEXT:    [[AND:%.*]] = and i32 [[M]], [[X:%.*]]
 ; CHECK-NEXT:    ret i32 [[AND]]
@@ -241,7 +241,7 @@ define i32 @neg_no_nusw(i32 %x, i64 %i) {
 ; the table, so %i may be >= 32 and the load is not (1 << %i) - 1.
 define i32 @neg_nusw_only(i32 %x, i64 %i) {
 ; CHECK-LABEL: @neg_nusw_only(
-; CHECK-NEXT:    [[P:%.*]] = getelementptr nusw [32 x i32], ptr @masks32, i64 0, i64 [[I:%.*]]
+; CHECK-NEXT:    [[P:%.*]] = getelementptr nusw [4 x i8], ptr @masks32, i64 [[I:%.*]]
 ; CHECK-NEXT:    [[M:%.*]] = load i32, ptr [[P]], align 4
 ; CHECK-NEXT:    [[AND:%.*]] = and i32 [[M]], [[X:%.*]]
 ; CHECK-NEXT:    ret i32 [[AND]]

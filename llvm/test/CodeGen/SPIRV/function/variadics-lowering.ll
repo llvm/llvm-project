@@ -18,7 +18,7 @@ define spir_func void @variadic_sink(i32 noundef %tag, ...) {
 ; CHECK-NEXT:    ]
 ; CHECK:       [[SW_BB]]:
 ; CHECK-NEXT:    [[ARGP_CUR:%.*]] = load ptr, ptr [[AP]], align 8
-; CHECK-NEXT:    [[TMP0:%.*]] = getelementptr inbounds i8, ptr [[ARGP_CUR]], i32 3
+; CHECK-NEXT:    [[TMP0:%.*]] = getelementptr inbounds i8, ptr [[ARGP_CUR]], i64 3
 ; CHECK-NEXT:    [[ARGP_CUR_ALIGNED:%.*]] = call ptr @llvm.ptrmask.p0.i64(ptr [[TMP0]], i64 -4)
 ; CHECK-NEXT:    [[ARGP_NEXT:%.*]] = getelementptr inbounds i8, ptr [[ARGP_CUR_ALIGNED]], i64 4
 ; CHECK-NEXT:    store ptr [[ARGP_NEXT]], ptr [[AP]], align 8
@@ -26,7 +26,7 @@ define spir_func void @variadic_sink(i32 noundef %tag, ...) {
 ; CHECK-NEXT:    br label %[[SW_EPILOG:.*]]
 ; CHECK:       [[SW_BB1]]:
 ; CHECK-NEXT:    [[ARGP_CUR2:%.*]] = load ptr, ptr [[AP]], align 8
-; CHECK-NEXT:    [[TMP2:%.*]] = getelementptr inbounds i8, ptr [[ARGP_CUR2]], i32 7
+; CHECK-NEXT:    [[TMP2:%.*]] = getelementptr inbounds i8, ptr [[ARGP_CUR2]], i64 7
 ; CHECK-NEXT:    [[ARGP_CUR2_ALIGNED:%.*]] = call ptr @llvm.ptrmask.p0.i64(ptr [[TMP2]], i64 -8)
 ; CHECK-NEXT:    [[ARGP_NEXT3:%.*]] = getelementptr inbounds i8, ptr [[ARGP_CUR2_ALIGNED]], i64 8
 ; CHECK-NEXT:    store ptr [[ARGP_NEXT3]], ptr [[AP]], align 8
@@ -34,7 +34,7 @@ define spir_func void @variadic_sink(i32 noundef %tag, ...) {
 ; CHECK-NEXT:    br label %[[SW_EPILOG]]
 ; CHECK:       [[SW_BB4]]:
 ; CHECK-NEXT:    [[ARGP_CUR5:%.*]] = load ptr, ptr [[AP]], align 8
-; CHECK-NEXT:    [[TMP4:%.*]] = getelementptr inbounds i8, ptr [[ARGP_CUR5]], i32 7
+; CHECK-NEXT:    [[TMP4:%.*]] = getelementptr inbounds i8, ptr [[ARGP_CUR5]], i64 7
 ; CHECK-NEXT:    [[ARGP_CUR5_ALIGNED:%.*]] = call ptr @llvm.ptrmask.p0.i64(ptr [[TMP4]], i64 -8)
 ; CHECK-NEXT:    [[ARGP_NEXT6:%.*]] = getelementptr inbounds i8, ptr [[ARGP_CUR5_ALIGNED]], i64 8
 ; CHECK-NEXT:    store ptr [[ARGP_NEXT6]], ptr [[AP]], align 8
@@ -42,14 +42,14 @@ define spir_func void @variadic_sink(i32 noundef %tag, ...) {
 ; CHECK-NEXT:    br label %[[SW_EPILOG]]
 ; CHECK:       [[SW_BB7]]:
 ; CHECK-NEXT:    [[ARGP_CUR8:%.*]] = load ptr, ptr [[AP]], align 8
-; CHECK-NEXT:    [[TMP6:%.*]] = getelementptr inbounds i8, ptr [[ARGP_CUR8]], i32 7
+; CHECK-NEXT:    [[TMP6:%.*]] = getelementptr inbounds i8, ptr [[ARGP_CUR8]], i64 7
 ; CHECK-NEXT:    [[ARGP_CUR8_ALIGNED:%.*]] = call ptr @llvm.ptrmask.p0.i64(ptr [[TMP6]], i64 -8)
 ; CHECK-NEXT:    [[ARGP_NEXT9:%.*]] = getelementptr inbounds i8, ptr [[ARGP_CUR8_ALIGNED]], i64 16
 ; CHECK-NEXT:    store ptr [[ARGP_NEXT9]], ptr [[AP]], align 8
 ; CHECK-NEXT:    br label %[[SW_EPILOG]]
 ; CHECK:       [[SW_BB10]]:
 ; CHECK-NEXT:    [[ARGP_CUR11:%.*]] = load ptr, ptr [[AP]], align 8
-; CHECK-NEXT:    [[TMP7:%.*]] = getelementptr inbounds i8, ptr [[ARGP_CUR11]], i32 15
+; CHECK-NEXT:    [[TMP7:%.*]] = getelementptr inbounds i8, ptr [[ARGP_CUR11]], i64 15
 ; CHECK-NEXT:    [[ARGP_CUR11_ALIGNED:%.*]] = call ptr @llvm.ptrmask.p0.i64(ptr [[TMP7]], i64 -16)
 ; CHECK-NEXT:    [[ARGP_NEXT12:%.*]] = getelementptr inbounds i8, ptr [[ARGP_CUR11_ALIGNED]], i64 16
 ; CHECK-NEXT:    store ptr [[ARGP_NEXT12]], ptr [[AP]], align 8
@@ -176,11 +176,11 @@ define spir_func void @call_struct() {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
 ; CHECK-NEXT:    [[DOTCOMPOUNDLITERAL:%.*]] = alloca [[STRUCT_AGG:%.*]], align 8
 ; CHECK-NEXT:    [[VARARG_BUFFER:%.*]] = alloca [[CALL_STRUCT_VARARG:%.*]], align 8
-; CHECK-NEXT:    [[A:%.*]] = getelementptr inbounds nuw [[STRUCT_AGG]], ptr [[DOTCOMPOUNDLITERAL]], i32 0, i32 0
+; CHECK-NEXT:    [[A:%.*]] = getelementptr inbounds nuw i8, ptr [[DOTCOMPOUNDLITERAL]], i64 0
 ; CHECK-NEXT:    store i32 1, ptr [[A]], align 8
 ; CHECK-NEXT:    [[TMP0:%.*]] = getelementptr i8, ptr [[DOTCOMPOUNDLITERAL]], i64 4
 ; CHECK-NEXT:    call void @llvm.memset.p0.i64(ptr align 4 [[TMP0]], i8 0, i64 4, i1 false)
-; CHECK-NEXT:    [[B:%.*]] = getelementptr inbounds nuw [[STRUCT_AGG]], ptr [[DOTCOMPOUNDLITERAL]], i32 0, i32 1
+; CHECK-NEXT:    [[B:%.*]] = getelementptr inbounds nuw i8, ptr [[DOTCOMPOUNDLITERAL]], i64 8
 ; CHECK-NEXT:    store double 2.000000e+00, ptr [[B]], align 8
 ; CHECK-NEXT:    call void @llvm.lifetime.start.p0(ptr [[VARARG_BUFFER]])
 ; CHECK-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw i8, ptr [[VARARG_BUFFER]], i64 0

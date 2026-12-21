@@ -75,10 +75,10 @@ define i32 @simple_mul_loop(ptr %A, ptr %B, i32 %N) {
 ; CHECK-T1-NEXT:  Cost Model: Found costs of 1 for: br i1 %zero, label %exit, label %preheader
 ; CHECK-T1-NEXT:  Cost Model: Found costs of 1 for: br label %loop
 ; CHECK-T1-NEXT:  Cost Model: Found costs of RThru:1 CodeSize:0 Lat:0 SizeLat:0 for: %iv = phi i32 [ 0, %preheader ], [ %iv.next, %loop ]
-; CHECK-T1-NEXT:  Cost Model: Found costs of 1 for: %addr.a = getelementptr i32, ptr %A, i32 %iv
+; CHECK-T1-NEXT:  Cost Model: Found costs of 1 for: %addr.a = getelementptr [4 x i8], ptr %A, i32 %iv
 ; CHECK-T1-NEXT:  Cost Model: Found costs of RThru:1 CodeSize:1 Lat:4 SizeLat:1 for: %load = load i32, ptr %addr.a, align 4
 ; CHECK-T1-NEXT:  Cost Model: Found costs of 1 for: %mul = mul i32 %load, %load
-; CHECK-T1-NEXT:  Cost Model: Found costs of 1 for: %addr.b = getelementptr i32, ptr %B, i32 %iv
+; CHECK-T1-NEXT:  Cost Model: Found costs of 1 for: %addr.b = getelementptr [4 x i8], ptr %B, i32 %iv
 ; CHECK-T1-NEXT:  Cost Model: Found costs of 1 for: store i32 %mul, ptr %addr.b, align 4
 ; CHECK-T1-NEXT:  Cost Model: Found costs of 1 for: %iv.next = add nuw i32 %iv, 1
 ; CHECK-T1-NEXT:  Cost Model: Found costs of 1 for: %cmp = icmp ne i32 %iv.next, %N
@@ -91,10 +91,10 @@ define i32 @simple_mul_loop(ptr %A, ptr %B, i32 %N) {
 ; CHECK-V8M-NEXT:  Cost Model: Found costs of 1 for: br i1 %zero, label %exit, label %preheader
 ; CHECK-V8M-NEXT:  Cost Model: Found costs of 1 for: br label %loop
 ; CHECK-V8M-NEXT:  Cost Model: Found costs of RThru:1 CodeSize:0 Lat:0 SizeLat:0 for: %iv = phi i32 [ 0, %preheader ], [ %iv.next, %loop ]
-; CHECK-V8M-NEXT:  Cost Model: Found costs of 0 for: %addr.a = getelementptr i32, ptr %A, i32 %iv
+; CHECK-V8M-NEXT:  Cost Model: Found costs of 0 for: %addr.a = getelementptr [4 x i8], ptr %A, i32 %iv
 ; CHECK-V8M-NEXT:  Cost Model: Found costs of RThru:1 CodeSize:1 Lat:4 SizeLat:1 for: %load = load i32, ptr %addr.a, align 4
 ; CHECK-V8M-NEXT:  Cost Model: Found costs of 1 for: %mul = mul i32 %load, %load
-; CHECK-V8M-NEXT:  Cost Model: Found costs of 0 for: %addr.b = getelementptr i32, ptr %B, i32 %iv
+; CHECK-V8M-NEXT:  Cost Model: Found costs of 0 for: %addr.b = getelementptr [4 x i8], ptr %B, i32 %iv
 ; CHECK-V8M-NEXT:  Cost Model: Found costs of 1 for: store i32 %mul, ptr %addr.b, align 4
 ; CHECK-V8M-NEXT:  Cost Model: Found costs of 1 for: %iv.next = add nuw i32 %iv, 1
 ; CHECK-V8M-NEXT:  Cost Model: Found costs of 1 for: %cmp = icmp ne i32 %iv.next, %N
@@ -107,10 +107,10 @@ define i32 @simple_mul_loop(ptr %A, ptr %B, i32 %N) {
 ; CHECK-MVE-NEXT:  Cost Model: Found costs of RThru:0 CodeSize:1 Lat:1 SizeLat:1 for: br i1 %zero, label %exit, label %preheader
 ; CHECK-MVE-NEXT:  Cost Model: Found costs of RThru:0 CodeSize:1 Lat:1 SizeLat:1 for: br label %loop
 ; CHECK-MVE-NEXT:  Cost Model: Found costs of 0 for: %iv = phi i32 [ 0, %preheader ], [ %iv.next, %loop ]
-; CHECK-MVE-NEXT:  Cost Model: Found costs of 0 for: %addr.a = getelementptr i32, ptr %A, i32 %iv
+; CHECK-MVE-NEXT:  Cost Model: Found costs of 0 for: %addr.a = getelementptr [4 x i8], ptr %A, i32 %iv
 ; CHECK-MVE-NEXT:  Cost Model: Found costs of RThru:1 CodeSize:1 Lat:4 SizeLat:1 for: %load = load i32, ptr %addr.a, align 4
 ; CHECK-MVE-NEXT:  Cost Model: Found costs of 1 for: %mul = mul i32 %load, %load
-; CHECK-MVE-NEXT:  Cost Model: Found costs of 0 for: %addr.b = getelementptr i32, ptr %B, i32 %iv
+; CHECK-MVE-NEXT:  Cost Model: Found costs of 0 for: %addr.b = getelementptr [4 x i8], ptr %B, i32 %iv
 ; CHECK-MVE-NEXT:  Cost Model: Found costs of 1 for: store i32 %mul, ptr %addr.b, align 4
 ; CHECK-MVE-NEXT:  Cost Model: Found costs of 1 for: %iv.next = add nuw i32 %iv, 1
 ; CHECK-MVE-NEXT:  Cost Model: Found costs of 1 for: %cmp = icmp ne i32 %iv.next, %N
@@ -123,10 +123,10 @@ define i32 @simple_mul_loop(ptr %A, ptr %B, i32 %N) {
 ; CHECK-NEON-NEXT:  Cost Model: Found costs of RThru:0 CodeSize:1 Lat:1 SizeLat:1 for: br i1 %zero, label %exit, label %preheader
 ; CHECK-NEON-NEXT:  Cost Model: Found costs of RThru:0 CodeSize:1 Lat:1 SizeLat:1 for: br label %loop
 ; CHECK-NEON-NEXT:  Cost Model: Found costs of 0 for: %iv = phi i32 [ 0, %preheader ], [ %iv.next, %loop ]
-; CHECK-NEON-NEXT:  Cost Model: Found costs of 0 for: %addr.a = getelementptr i32, ptr %A, i32 %iv
+; CHECK-NEON-NEXT:  Cost Model: Found costs of 0 for: %addr.a = getelementptr [4 x i8], ptr %A, i32 %iv
 ; CHECK-NEON-NEXT:  Cost Model: Found costs of RThru:1 CodeSize:1 Lat:4 SizeLat:1 for: %load = load i32, ptr %addr.a, align 4
 ; CHECK-NEON-NEXT:  Cost Model: Found costs of 1 for: %mul = mul i32 %load, %load
-; CHECK-NEON-NEXT:  Cost Model: Found costs of 0 for: %addr.b = getelementptr i32, ptr %B, i32 %iv
+; CHECK-NEON-NEXT:  Cost Model: Found costs of 0 for: %addr.b = getelementptr [4 x i8], ptr %B, i32 %iv
 ; CHECK-NEON-NEXT:  Cost Model: Found costs of 1 for: store i32 %mul, ptr %addr.b, align 4
 ; CHECK-NEON-NEXT:  Cost Model: Found costs of 1 for: %iv.next = add nuw i32 %iv, 1
 ; CHECK-NEON-NEXT:  Cost Model: Found costs of 1 for: %cmp = icmp ne i32 %iv.next, %N
@@ -170,8 +170,8 @@ define i32 @simple_mul_ext_lsr_loop(ptr %A, ptr %B, i32 %N) {
 ; CHECK-T1-NEXT:  Cost Model: Found costs of 1 for: %mul = mul i32 %sext, 7
 ; CHECK-T1-NEXT:  Cost Model: Found costs of 1 for: store i32 %mul, ptr %addr.b, align 4
 ; CHECK-T1-NEXT:  Cost Model: Found costs of 1 for: %iv.next = add nuw i32 %iv, 1
-; CHECK-T1-NEXT:  Cost Model: Found costs of 0 for: %addr.a.next = getelementptr i16, ptr %addr.a, i32 1
-; CHECK-T1-NEXT:  Cost Model: Found costs of 0 for: %addr.b.next = getelementptr i32, ptr %addr.b, i32 1
+; CHECK-T1-NEXT:  Cost Model: Found costs of 0 for: %addr.a.next = getelementptr i8, ptr %addr.a, i32 2
+; CHECK-T1-NEXT:  Cost Model: Found costs of 0 for: %addr.b.next = getelementptr i8, ptr %addr.b, i32 4
 ; CHECK-T1-NEXT:  Cost Model: Found costs of 1 for: %cmp = icmp ne i32 %iv.next, %N
 ; CHECK-T1-NEXT:  Cost Model: Found costs of 1 for: br i1 %cmp, label %loop, label %exit
 ; CHECK-T1-NEXT:  Cost Model: Found costs of RThru:1 CodeSize:0 Lat:0 SizeLat:0 for: %res = phi i32 [ 0, %entry ], [ %iv.next, %loop ]
@@ -189,8 +189,8 @@ define i32 @simple_mul_ext_lsr_loop(ptr %A, ptr %B, i32 %N) {
 ; CHECK-V8M-NEXT:  Cost Model: Found costs of 1 for: %mul = mul i32 %sext, 7
 ; CHECK-V8M-NEXT:  Cost Model: Found costs of 1 for: store i32 %mul, ptr %addr.b, align 4
 ; CHECK-V8M-NEXT:  Cost Model: Found costs of 1 for: %iv.next = add nuw i32 %iv, 1
-; CHECK-V8M-NEXT:  Cost Model: Found costs of 0 for: %addr.a.next = getelementptr i16, ptr %addr.a, i32 1
-; CHECK-V8M-NEXT:  Cost Model: Found costs of 0 for: %addr.b.next = getelementptr i32, ptr %addr.b, i32 1
+; CHECK-V8M-NEXT:  Cost Model: Found costs of 0 for: %addr.a.next = getelementptr i8, ptr %addr.a, i32 2
+; CHECK-V8M-NEXT:  Cost Model: Found costs of 0 for: %addr.b.next = getelementptr i8, ptr %addr.b, i32 4
 ; CHECK-V8M-NEXT:  Cost Model: Found costs of 1 for: %cmp = icmp ne i32 %iv.next, %N
 ; CHECK-V8M-NEXT:  Cost Model: Found costs of 1 for: br i1 %cmp, label %loop, label %exit
 ; CHECK-V8M-NEXT:  Cost Model: Found costs of RThru:1 CodeSize:0 Lat:0 SizeLat:0 for: %res = phi i32 [ 0, %entry ], [ %iv.next, %loop ]
@@ -208,8 +208,8 @@ define i32 @simple_mul_ext_lsr_loop(ptr %A, ptr %B, i32 %N) {
 ; CHECK-MVE-NEXT:  Cost Model: Found costs of 1 for: %mul = mul i32 %sext, 7
 ; CHECK-MVE-NEXT:  Cost Model: Found costs of 1 for: store i32 %mul, ptr %addr.b, align 4
 ; CHECK-MVE-NEXT:  Cost Model: Found costs of 1 for: %iv.next = add nuw i32 %iv, 1
-; CHECK-MVE-NEXT:  Cost Model: Found costs of 0 for: %addr.a.next = getelementptr i16, ptr %addr.a, i32 1
-; CHECK-MVE-NEXT:  Cost Model: Found costs of 0 for: %addr.b.next = getelementptr i32, ptr %addr.b, i32 1
+; CHECK-MVE-NEXT:  Cost Model: Found costs of 0 for: %addr.a.next = getelementptr i8, ptr %addr.a, i32 2
+; CHECK-MVE-NEXT:  Cost Model: Found costs of 0 for: %addr.b.next = getelementptr i8, ptr %addr.b, i32 4
 ; CHECK-MVE-NEXT:  Cost Model: Found costs of 1 for: %cmp = icmp ne i32 %iv.next, %N
 ; CHECK-MVE-NEXT:  Cost Model: Found costs of RThru:0 CodeSize:1 Lat:1 SizeLat:1 for: br i1 %cmp, label %loop, label %exit
 ; CHECK-MVE-NEXT:  Cost Model: Found costs of 0 for: %res = phi i32 [ 0, %entry ], [ %iv.next, %loop ]
@@ -227,8 +227,8 @@ define i32 @simple_mul_ext_lsr_loop(ptr %A, ptr %B, i32 %N) {
 ; CHECK-NEON-NEXT:  Cost Model: Found costs of 1 for: %mul = mul i32 %sext, 7
 ; CHECK-NEON-NEXT:  Cost Model: Found costs of 1 for: store i32 %mul, ptr %addr.b, align 4
 ; CHECK-NEON-NEXT:  Cost Model: Found costs of 1 for: %iv.next = add nuw i32 %iv, 1
-; CHECK-NEON-NEXT:  Cost Model: Found costs of 0 for: %addr.a.next = getelementptr i16, ptr %addr.a, i32 1
-; CHECK-NEON-NEXT:  Cost Model: Found costs of 0 for: %addr.b.next = getelementptr i32, ptr %addr.b, i32 1
+; CHECK-NEON-NEXT:  Cost Model: Found costs of 0 for: %addr.a.next = getelementptr i8, ptr %addr.a, i32 2
+; CHECK-NEON-NEXT:  Cost Model: Found costs of 0 for: %addr.b.next = getelementptr i8, ptr %addr.b, i32 4
 ; CHECK-NEON-NEXT:  Cost Model: Found costs of 1 for: %cmp = icmp ne i32 %iv.next, %N
 ; CHECK-NEON-NEXT:  Cost Model: Found costs of RThru:0 CodeSize:1 Lat:1 SizeLat:1 for: br i1 %cmp, label %loop, label %exit
 ; CHECK-NEON-NEXT:  Cost Model: Found costs of 0 for: %res = phi i32 [ 0, %entry ], [ %iv.next, %loop ]

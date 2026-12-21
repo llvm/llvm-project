@@ -60,7 +60,7 @@ define i32 @callee_with_gc() gc "example" {
 ; CHECK-NEXT:    call void @llvm.gcroot(ptr [[ROOT]], ptr null)
 ; CHECK-NEXT:    [[OBJ:%.*]] = call ptr @h()
 ; CHECK-NEXT:    store ptr [[OBJ]], ptr [[ROOT]], align 8
-; CHECK-NEXT:    [[LENGTH_PTR:%.*]] = getelementptr [[INTARRAY:%.*]], ptr [[OBJ]], i32 0, i32 0
+; CHECK-NEXT:    [[LENGTH_PTR:%.*]] = getelementptr i8, ptr [[OBJ]], i64 0
 ; CHECK-NEXT:    [[LENGTH:%.*]] = load i32, ptr [[LENGTH_PTR]], align 4
 ; CHECK-NEXT:    ret i32 [[LENGTH]]
 ;
@@ -79,7 +79,7 @@ define i32 @callee_with_other_gc() gc "other-example" {
 ; CHECK-NEXT:    call void @llvm.gcroot(ptr [[ROOT]], ptr null)
 ; CHECK-NEXT:    [[OBJ:%.*]] = call ptr @h()
 ; CHECK-NEXT:    store ptr [[OBJ]], ptr [[ROOT]], align 8
-; CHECK-NEXT:    [[LENGTH_PTR:%.*]] = getelementptr [[INTARRAY:%.*]], ptr [[OBJ]], i32 0, i32 0
+; CHECK-NEXT:    [[LENGTH_PTR:%.*]] = getelementptr i8, ptr [[OBJ]], i64 0
 ; CHECK-NEXT:    [[LENGTH:%.*]] = load i32, ptr [[LENGTH_PTR]], align 4
 ; CHECK-NEXT:    ret i32 [[LENGTH]]
 ;

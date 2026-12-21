@@ -15,32 +15,32 @@
 define void @v4i64_udiv(ptr noalias %x, ptr noalias %dst) {
 ; SSE-LABEL: define void @v4i64_udiv(
 ; SSE-SAME: ptr noalias [[X:%.*]], ptr noalias [[DST:%.*]]) #[[ATTR0:[0-9]+]] {
-; SSE-NEXT:    [[X0:%.*]] = getelementptr i64, ptr [[X]], i64 0
+; SSE-NEXT:    [[X0:%.*]] = getelementptr i8, ptr [[X]], i64 0
 ; SSE-NEXT:    [[V0:%.*]] = load i64, ptr [[X0]], align 8
 ; SSE-NEXT:    [[D0:%.*]] = udiv i64 [[V0]], 7
-; SSE-NEXT:    [[O0:%.*]] = getelementptr i64, ptr [[DST]], i64 0
+; SSE-NEXT:    [[O0:%.*]] = getelementptr i8, ptr [[DST]], i64 0
 ; SSE-NEXT:    store i64 [[D0]], ptr [[O0]], align 8
-; SSE-NEXT:    [[X1:%.*]] = getelementptr i64, ptr [[X]], i64 1
+; SSE-NEXT:    [[X1:%.*]] = getelementptr i8, ptr [[X]], i64 8
 ; SSE-NEXT:    [[V1:%.*]] = load i64, ptr [[X1]], align 8
 ; SSE-NEXT:    [[D1:%.*]] = udiv i64 [[V1]], 7
-; SSE-NEXT:    [[O1:%.*]] = getelementptr i64, ptr [[DST]], i64 1
+; SSE-NEXT:    [[O1:%.*]] = getelementptr i8, ptr [[DST]], i64 8
 ; SSE-NEXT:    store i64 [[D1]], ptr [[O1]], align 8
-; SSE-NEXT:    [[X2:%.*]] = getelementptr i64, ptr [[X]], i64 2
+; SSE-NEXT:    [[X2:%.*]] = getelementptr i8, ptr [[X]], i64 16
 ; SSE-NEXT:    [[V2:%.*]] = load i64, ptr [[X2]], align 8
 ; SSE-NEXT:    [[D2:%.*]] = udiv i64 [[V2]], 7
-; SSE-NEXT:    [[O2:%.*]] = getelementptr i64, ptr [[DST]], i64 2
+; SSE-NEXT:    [[O2:%.*]] = getelementptr i8, ptr [[DST]], i64 16
 ; SSE-NEXT:    store i64 [[D2]], ptr [[O2]], align 8
-; SSE-NEXT:    [[X3:%.*]] = getelementptr i64, ptr [[X]], i64 3
+; SSE-NEXT:    [[X3:%.*]] = getelementptr i8, ptr [[X]], i64 24
 ; SSE-NEXT:    [[V3:%.*]] = load i64, ptr [[X3]], align 8
 ; SSE-NEXT:    [[D3:%.*]] = udiv i64 [[V3]], 7
-; SSE-NEXT:    [[O3:%.*]] = getelementptr i64, ptr [[DST]], i64 3
+; SSE-NEXT:    [[O3:%.*]] = getelementptr i8, ptr [[DST]], i64 24
 ; SSE-NEXT:    store i64 [[D3]], ptr [[O3]], align 8
 ; SSE-NEXT:    ret void
 ;
 ; AVX2-LABEL: define void @v4i64_udiv(
 ; AVX2-SAME: ptr noalias [[X:%.*]], ptr noalias [[DST:%.*]]) #[[ATTR0:[0-9]+]] {
-; AVX2-NEXT:    [[X0:%.*]] = getelementptr i64, ptr [[X]], i64 0
-; AVX2-NEXT:    [[O0:%.*]] = getelementptr i64, ptr [[DST]], i64 0
+; AVX2-NEXT:    [[X0:%.*]] = getelementptr i8, ptr [[X]], i64 0
+; AVX2-NEXT:    [[O0:%.*]] = getelementptr i8, ptr [[DST]], i64 0
 ; AVX2-NEXT:    [[TMP1:%.*]] = load <4 x i64>, ptr [[X0]], align 8
 ; AVX2-NEXT:    [[TMP2:%.*]] = udiv <4 x i64> [[TMP1]], splat (i64 7)
 ; AVX2-NEXT:    store <4 x i64> [[TMP2]], ptr [[O0]], align 8
@@ -48,8 +48,8 @@ define void @v4i64_udiv(ptr noalias %x, ptr noalias %dst) {
 ;
 ; AVX512F-LABEL: define void @v4i64_udiv(
 ; AVX512F-SAME: ptr noalias [[X:%.*]], ptr noalias [[DST:%.*]]) #[[ATTR0:[0-9]+]] {
-; AVX512F-NEXT:    [[X0:%.*]] = getelementptr i64, ptr [[X]], i64 0
-; AVX512F-NEXT:    [[O0:%.*]] = getelementptr i64, ptr [[DST]], i64 0
+; AVX512F-NEXT:    [[X0:%.*]] = getelementptr i8, ptr [[X]], i64 0
+; AVX512F-NEXT:    [[O0:%.*]] = getelementptr i8, ptr [[DST]], i64 0
 ; AVX512F-NEXT:    [[TMP1:%.*]] = load <4 x i64>, ptr [[X0]], align 8
 ; AVX512F-NEXT:    [[TMP2:%.*]] = udiv <4 x i64> [[TMP1]], splat (i64 7)
 ; AVX512F-NEXT:    store <4 x i64> [[TMP2]], ptr [[O0]], align 8
@@ -57,8 +57,8 @@ define void @v4i64_udiv(ptr noalias %x, ptr noalias %dst) {
 ;
 ; AVX512DQ-LABEL: define void @v4i64_udiv(
 ; AVX512DQ-SAME: ptr noalias [[X:%.*]], ptr noalias [[DST:%.*]]) #[[ATTR0:[0-9]+]] {
-; AVX512DQ-NEXT:    [[X0:%.*]] = getelementptr i64, ptr [[X]], i64 0
-; AVX512DQ-NEXT:    [[O0:%.*]] = getelementptr i64, ptr [[DST]], i64 0
+; AVX512DQ-NEXT:    [[X0:%.*]] = getelementptr i8, ptr [[X]], i64 0
+; AVX512DQ-NEXT:    [[O0:%.*]] = getelementptr i8, ptr [[DST]], i64 0
 ; AVX512DQ-NEXT:    [[TMP1:%.*]] = load <4 x i64>, ptr [[X0]], align 8
 ; AVX512DQ-NEXT:    [[TMP2:%.*]] = udiv <4 x i64> [[TMP1]], splat (i64 7)
 ; AVX512DQ-NEXT:    store <4 x i64> [[TMP2]], ptr [[O0]], align 8
@@ -66,8 +66,8 @@ define void @v4i64_udiv(ptr noalias %x, ptr noalias %dst) {
 ;
 ; AVX512DQ256-LABEL: define void @v4i64_udiv(
 ; AVX512DQ256-SAME: ptr noalias [[X:%.*]], ptr noalias [[DST:%.*]]) #[[ATTR0:[0-9]+]] {
-; AVX512DQ256-NEXT:    [[X0:%.*]] = getelementptr i64, ptr [[X]], i64 0
-; AVX512DQ256-NEXT:    [[O0:%.*]] = getelementptr i64, ptr [[DST]], i64 0
+; AVX512DQ256-NEXT:    [[X0:%.*]] = getelementptr i8, ptr [[X]], i64 0
+; AVX512DQ256-NEXT:    [[O0:%.*]] = getelementptr i8, ptr [[DST]], i64 0
 ; AVX512DQ256-NEXT:    [[TMP1:%.*]] = load <4 x i64>, ptr [[X0]], align 8
 ; AVX512DQ256-NEXT:    [[TMP2:%.*]] = udiv <4 x i64> [[TMP1]], splat (i64 7)
 ; AVX512DQ256-NEXT:    store <4 x i64> [[TMP2]], ptr [[O0]], align 8
@@ -99,32 +99,32 @@ define void @v4i64_udiv(ptr noalias %x, ptr noalias %dst) {
 define void @v4i64_udiv_nonuniform(ptr noalias %x, ptr noalias %dst) {
 ; SSE-LABEL: define void @v4i64_udiv_nonuniform(
 ; SSE-SAME: ptr noalias [[X:%.*]], ptr noalias [[DST:%.*]]) #[[ATTR0]] {
-; SSE-NEXT:    [[X0:%.*]] = getelementptr i64, ptr [[X]], i64 0
+; SSE-NEXT:    [[X0:%.*]] = getelementptr i8, ptr [[X]], i64 0
 ; SSE-NEXT:    [[V0:%.*]] = load i64, ptr [[X0]], align 8
 ; SSE-NEXT:    [[D0:%.*]] = udiv i64 [[V0]], 3
-; SSE-NEXT:    [[O0:%.*]] = getelementptr i64, ptr [[DST]], i64 0
+; SSE-NEXT:    [[O0:%.*]] = getelementptr i8, ptr [[DST]], i64 0
 ; SSE-NEXT:    store i64 [[D0]], ptr [[O0]], align 8
-; SSE-NEXT:    [[X1:%.*]] = getelementptr i64, ptr [[X]], i64 1
+; SSE-NEXT:    [[X1:%.*]] = getelementptr i8, ptr [[X]], i64 8
 ; SSE-NEXT:    [[V1:%.*]] = load i64, ptr [[X1]], align 8
 ; SSE-NEXT:    [[D1:%.*]] = udiv i64 [[V1]], 5
-; SSE-NEXT:    [[O1:%.*]] = getelementptr i64, ptr [[DST]], i64 1
+; SSE-NEXT:    [[O1:%.*]] = getelementptr i8, ptr [[DST]], i64 8
 ; SSE-NEXT:    store i64 [[D1]], ptr [[O1]], align 8
-; SSE-NEXT:    [[X2:%.*]] = getelementptr i64, ptr [[X]], i64 2
+; SSE-NEXT:    [[X2:%.*]] = getelementptr i8, ptr [[X]], i64 16
 ; SSE-NEXT:    [[V2:%.*]] = load i64, ptr [[X2]], align 8
 ; SSE-NEXT:    [[D2:%.*]] = udiv i64 [[V2]], 7
-; SSE-NEXT:    [[O2:%.*]] = getelementptr i64, ptr [[DST]], i64 2
+; SSE-NEXT:    [[O2:%.*]] = getelementptr i8, ptr [[DST]], i64 16
 ; SSE-NEXT:    store i64 [[D2]], ptr [[O2]], align 8
-; SSE-NEXT:    [[X3:%.*]] = getelementptr i64, ptr [[X]], i64 3
+; SSE-NEXT:    [[X3:%.*]] = getelementptr i8, ptr [[X]], i64 24
 ; SSE-NEXT:    [[V3:%.*]] = load i64, ptr [[X3]], align 8
 ; SSE-NEXT:    [[D3:%.*]] = udiv i64 [[V3]], 11
-; SSE-NEXT:    [[O3:%.*]] = getelementptr i64, ptr [[DST]], i64 3
+; SSE-NEXT:    [[O3:%.*]] = getelementptr i8, ptr [[DST]], i64 24
 ; SSE-NEXT:    store i64 [[D3]], ptr [[O3]], align 8
 ; SSE-NEXT:    ret void
 ;
 ; AVX2-LABEL: define void @v4i64_udiv_nonuniform(
 ; AVX2-SAME: ptr noalias [[X:%.*]], ptr noalias [[DST:%.*]]) #[[ATTR0]] {
-; AVX2-NEXT:    [[X0:%.*]] = getelementptr i64, ptr [[X]], i64 0
-; AVX2-NEXT:    [[O0:%.*]] = getelementptr i64, ptr [[DST]], i64 0
+; AVX2-NEXT:    [[X0:%.*]] = getelementptr i8, ptr [[X]], i64 0
+; AVX2-NEXT:    [[O0:%.*]] = getelementptr i8, ptr [[DST]], i64 0
 ; AVX2-NEXT:    [[TMP1:%.*]] = load <4 x i64>, ptr [[X0]], align 8
 ; AVX2-NEXT:    [[TMP2:%.*]] = udiv <4 x i64> [[TMP1]], <i64 3, i64 5, i64 7, i64 11>
 ; AVX2-NEXT:    store <4 x i64> [[TMP2]], ptr [[O0]], align 8
@@ -132,8 +132,8 @@ define void @v4i64_udiv_nonuniform(ptr noalias %x, ptr noalias %dst) {
 ;
 ; AVX512F-LABEL: define void @v4i64_udiv_nonuniform(
 ; AVX512F-SAME: ptr noalias [[X:%.*]], ptr noalias [[DST:%.*]]) #[[ATTR0]] {
-; AVX512F-NEXT:    [[X0:%.*]] = getelementptr i64, ptr [[X]], i64 0
-; AVX512F-NEXT:    [[O0:%.*]] = getelementptr i64, ptr [[DST]], i64 0
+; AVX512F-NEXT:    [[X0:%.*]] = getelementptr i8, ptr [[X]], i64 0
+; AVX512F-NEXT:    [[O0:%.*]] = getelementptr i8, ptr [[DST]], i64 0
 ; AVX512F-NEXT:    [[TMP1:%.*]] = load <4 x i64>, ptr [[X0]], align 8
 ; AVX512F-NEXT:    [[TMP2:%.*]] = udiv <4 x i64> [[TMP1]], <i64 3, i64 5, i64 7, i64 11>
 ; AVX512F-NEXT:    store <4 x i64> [[TMP2]], ptr [[O0]], align 8
@@ -141,8 +141,8 @@ define void @v4i64_udiv_nonuniform(ptr noalias %x, ptr noalias %dst) {
 ;
 ; AVX512DQ-LABEL: define void @v4i64_udiv_nonuniform(
 ; AVX512DQ-SAME: ptr noalias [[X:%.*]], ptr noalias [[DST:%.*]]) #[[ATTR0]] {
-; AVX512DQ-NEXT:    [[X0:%.*]] = getelementptr i64, ptr [[X]], i64 0
-; AVX512DQ-NEXT:    [[O0:%.*]] = getelementptr i64, ptr [[DST]], i64 0
+; AVX512DQ-NEXT:    [[X0:%.*]] = getelementptr i8, ptr [[X]], i64 0
+; AVX512DQ-NEXT:    [[O0:%.*]] = getelementptr i8, ptr [[DST]], i64 0
 ; AVX512DQ-NEXT:    [[TMP1:%.*]] = load <4 x i64>, ptr [[X0]], align 8
 ; AVX512DQ-NEXT:    [[TMP2:%.*]] = udiv <4 x i64> [[TMP1]], <i64 3, i64 5, i64 7, i64 11>
 ; AVX512DQ-NEXT:    store <4 x i64> [[TMP2]], ptr [[O0]], align 8
@@ -150,8 +150,8 @@ define void @v4i64_udiv_nonuniform(ptr noalias %x, ptr noalias %dst) {
 ;
 ; AVX512DQ256-LABEL: define void @v4i64_udiv_nonuniform(
 ; AVX512DQ256-SAME: ptr noalias [[X:%.*]], ptr noalias [[DST:%.*]]) #[[ATTR0]] {
-; AVX512DQ256-NEXT:    [[X0:%.*]] = getelementptr i64, ptr [[X]], i64 0
-; AVX512DQ256-NEXT:    [[O0:%.*]] = getelementptr i64, ptr [[DST]], i64 0
+; AVX512DQ256-NEXT:    [[X0:%.*]] = getelementptr i8, ptr [[X]], i64 0
+; AVX512DQ256-NEXT:    [[O0:%.*]] = getelementptr i8, ptr [[DST]], i64 0
 ; AVX512DQ256-NEXT:    [[TMP1:%.*]] = load <4 x i64>, ptr [[X0]], align 8
 ; AVX512DQ256-NEXT:    [[TMP2:%.*]] = udiv <4 x i64> [[TMP1]], <i64 3, i64 5, i64 7, i64 11>
 ; AVX512DQ256-NEXT:    store <4 x i64> [[TMP2]], ptr [[O0]], align 8
@@ -183,57 +183,57 @@ define void @v4i64_udiv_nonuniform(ptr noalias %x, ptr noalias %dst) {
 define void @v8i64_udiv(ptr noalias %x, ptr noalias %dst) {
 ; SSE-LABEL: define void @v8i64_udiv(
 ; SSE-SAME: ptr noalias [[X:%.*]], ptr noalias [[DST:%.*]]) #[[ATTR0]] {
-; SSE-NEXT:    [[X0:%.*]] = getelementptr i64, ptr [[X]], i64 0
+; SSE-NEXT:    [[X0:%.*]] = getelementptr i8, ptr [[X]], i64 0
 ; SSE-NEXT:    [[V0:%.*]] = load i64, ptr [[X0]], align 8
 ; SSE-NEXT:    [[D0:%.*]] = udiv i64 [[V0]], 7
-; SSE-NEXT:    [[O0:%.*]] = getelementptr i64, ptr [[DST]], i64 0
+; SSE-NEXT:    [[O0:%.*]] = getelementptr i8, ptr [[DST]], i64 0
 ; SSE-NEXT:    store i64 [[D0]], ptr [[O0]], align 8
-; SSE-NEXT:    [[X1:%.*]] = getelementptr i64, ptr [[X]], i64 1
+; SSE-NEXT:    [[X1:%.*]] = getelementptr i8, ptr [[X]], i64 8
 ; SSE-NEXT:    [[V1:%.*]] = load i64, ptr [[X1]], align 8
 ; SSE-NEXT:    [[D1:%.*]] = udiv i64 [[V1]], 7
-; SSE-NEXT:    [[O1:%.*]] = getelementptr i64, ptr [[DST]], i64 1
+; SSE-NEXT:    [[O1:%.*]] = getelementptr i8, ptr [[DST]], i64 8
 ; SSE-NEXT:    store i64 [[D1]], ptr [[O1]], align 8
-; SSE-NEXT:    [[X2:%.*]] = getelementptr i64, ptr [[X]], i64 2
+; SSE-NEXT:    [[X2:%.*]] = getelementptr i8, ptr [[X]], i64 16
 ; SSE-NEXT:    [[V2:%.*]] = load i64, ptr [[X2]], align 8
 ; SSE-NEXT:    [[D2:%.*]] = udiv i64 [[V2]], 7
-; SSE-NEXT:    [[O2:%.*]] = getelementptr i64, ptr [[DST]], i64 2
+; SSE-NEXT:    [[O2:%.*]] = getelementptr i8, ptr [[DST]], i64 16
 ; SSE-NEXT:    store i64 [[D2]], ptr [[O2]], align 8
-; SSE-NEXT:    [[X3:%.*]] = getelementptr i64, ptr [[X]], i64 3
+; SSE-NEXT:    [[X3:%.*]] = getelementptr i8, ptr [[X]], i64 24
 ; SSE-NEXT:    [[V3:%.*]] = load i64, ptr [[X3]], align 8
 ; SSE-NEXT:    [[D3:%.*]] = udiv i64 [[V3]], 7
-; SSE-NEXT:    [[O3:%.*]] = getelementptr i64, ptr [[DST]], i64 3
+; SSE-NEXT:    [[O3:%.*]] = getelementptr i8, ptr [[DST]], i64 24
 ; SSE-NEXT:    store i64 [[D3]], ptr [[O3]], align 8
-; SSE-NEXT:    [[X4:%.*]] = getelementptr i64, ptr [[X]], i64 4
+; SSE-NEXT:    [[X4:%.*]] = getelementptr i8, ptr [[X]], i64 32
 ; SSE-NEXT:    [[V4:%.*]] = load i64, ptr [[X4]], align 8
 ; SSE-NEXT:    [[D4:%.*]] = udiv i64 [[V4]], 7
-; SSE-NEXT:    [[O4:%.*]] = getelementptr i64, ptr [[DST]], i64 4
+; SSE-NEXT:    [[O4:%.*]] = getelementptr i8, ptr [[DST]], i64 32
 ; SSE-NEXT:    store i64 [[D4]], ptr [[O4]], align 8
-; SSE-NEXT:    [[X5:%.*]] = getelementptr i64, ptr [[X]], i64 5
+; SSE-NEXT:    [[X5:%.*]] = getelementptr i8, ptr [[X]], i64 40
 ; SSE-NEXT:    [[V5:%.*]] = load i64, ptr [[X5]], align 8
 ; SSE-NEXT:    [[D5:%.*]] = udiv i64 [[V5]], 7
-; SSE-NEXT:    [[O5:%.*]] = getelementptr i64, ptr [[DST]], i64 5
+; SSE-NEXT:    [[O5:%.*]] = getelementptr i8, ptr [[DST]], i64 40
 ; SSE-NEXT:    store i64 [[D5]], ptr [[O5]], align 8
-; SSE-NEXT:    [[X6:%.*]] = getelementptr i64, ptr [[X]], i64 6
+; SSE-NEXT:    [[X6:%.*]] = getelementptr i8, ptr [[X]], i64 48
 ; SSE-NEXT:    [[V6:%.*]] = load i64, ptr [[X6]], align 8
 ; SSE-NEXT:    [[D6:%.*]] = udiv i64 [[V6]], 7
-; SSE-NEXT:    [[O6:%.*]] = getelementptr i64, ptr [[DST]], i64 6
+; SSE-NEXT:    [[O6:%.*]] = getelementptr i8, ptr [[DST]], i64 48
 ; SSE-NEXT:    store i64 [[D6]], ptr [[O6]], align 8
-; SSE-NEXT:    [[X7:%.*]] = getelementptr i64, ptr [[X]], i64 7
+; SSE-NEXT:    [[X7:%.*]] = getelementptr i8, ptr [[X]], i64 56
 ; SSE-NEXT:    [[V7:%.*]] = load i64, ptr [[X7]], align 8
 ; SSE-NEXT:    [[D7:%.*]] = udiv i64 [[V7]], 7
-; SSE-NEXT:    [[O7:%.*]] = getelementptr i64, ptr [[DST]], i64 7
+; SSE-NEXT:    [[O7:%.*]] = getelementptr i8, ptr [[DST]], i64 56
 ; SSE-NEXT:    store i64 [[D7]], ptr [[O7]], align 8
 ; SSE-NEXT:    ret void
 ;
 ; AVX2-LABEL: define void @v8i64_udiv(
 ; AVX2-SAME: ptr noalias [[X:%.*]], ptr noalias [[DST:%.*]]) #[[ATTR0]] {
-; AVX2-NEXT:    [[X0:%.*]] = getelementptr i64, ptr [[X]], i64 0
-; AVX2-NEXT:    [[O0:%.*]] = getelementptr i64, ptr [[DST]], i64 0
+; AVX2-NEXT:    [[X0:%.*]] = getelementptr i8, ptr [[X]], i64 0
+; AVX2-NEXT:    [[O0:%.*]] = getelementptr i8, ptr [[DST]], i64 0
 ; AVX2-NEXT:    [[TMP1:%.*]] = load <4 x i64>, ptr [[X0]], align 8
 ; AVX2-NEXT:    [[TMP2:%.*]] = udiv <4 x i64> [[TMP1]], splat (i64 7)
 ; AVX2-NEXT:    store <4 x i64> [[TMP2]], ptr [[O0]], align 8
-; AVX2-NEXT:    [[X4:%.*]] = getelementptr i64, ptr [[X]], i64 4
-; AVX2-NEXT:    [[O4:%.*]] = getelementptr i64, ptr [[DST]], i64 4
+; AVX2-NEXT:    [[X4:%.*]] = getelementptr i8, ptr [[X]], i64 32
+; AVX2-NEXT:    [[O4:%.*]] = getelementptr i8, ptr [[DST]], i64 32
 ; AVX2-NEXT:    [[TMP3:%.*]] = load <4 x i64>, ptr [[X4]], align 8
 ; AVX2-NEXT:    [[TMP4:%.*]] = udiv <4 x i64> [[TMP3]], splat (i64 7)
 ; AVX2-NEXT:    store <4 x i64> [[TMP4]], ptr [[O4]], align 8
@@ -241,8 +241,8 @@ define void @v8i64_udiv(ptr noalias %x, ptr noalias %dst) {
 ;
 ; AVX512F-LABEL: define void @v8i64_udiv(
 ; AVX512F-SAME: ptr noalias [[X:%.*]], ptr noalias [[DST:%.*]]) #[[ATTR0]] {
-; AVX512F-NEXT:    [[X0:%.*]] = getelementptr i64, ptr [[X]], i64 0
-; AVX512F-NEXT:    [[O0:%.*]] = getelementptr i64, ptr [[DST]], i64 0
+; AVX512F-NEXT:    [[X0:%.*]] = getelementptr i8, ptr [[X]], i64 0
+; AVX512F-NEXT:    [[O0:%.*]] = getelementptr i8, ptr [[DST]], i64 0
 ; AVX512F-NEXT:    [[TMP1:%.*]] = load <8 x i64>, ptr [[X0]], align 8
 ; AVX512F-NEXT:    [[TMP2:%.*]] = udiv <8 x i64> [[TMP1]], splat (i64 7)
 ; AVX512F-NEXT:    store <8 x i64> [[TMP2]], ptr [[O0]], align 8
@@ -250,8 +250,8 @@ define void @v8i64_udiv(ptr noalias %x, ptr noalias %dst) {
 ;
 ; AVX512DQ-LABEL: define void @v8i64_udiv(
 ; AVX512DQ-SAME: ptr noalias [[X:%.*]], ptr noalias [[DST:%.*]]) #[[ATTR0]] {
-; AVX512DQ-NEXT:    [[X0:%.*]] = getelementptr i64, ptr [[X]], i64 0
-; AVX512DQ-NEXT:    [[O0:%.*]] = getelementptr i64, ptr [[DST]], i64 0
+; AVX512DQ-NEXT:    [[X0:%.*]] = getelementptr i8, ptr [[X]], i64 0
+; AVX512DQ-NEXT:    [[O0:%.*]] = getelementptr i8, ptr [[DST]], i64 0
 ; AVX512DQ-NEXT:    [[TMP1:%.*]] = load <8 x i64>, ptr [[X0]], align 8
 ; AVX512DQ-NEXT:    [[TMP2:%.*]] = udiv <8 x i64> [[TMP1]], splat (i64 7)
 ; AVX512DQ-NEXT:    store <8 x i64> [[TMP2]], ptr [[O0]], align 8
@@ -259,13 +259,13 @@ define void @v8i64_udiv(ptr noalias %x, ptr noalias %dst) {
 ;
 ; AVX512DQ256-LABEL: define void @v8i64_udiv(
 ; AVX512DQ256-SAME: ptr noalias [[X:%.*]], ptr noalias [[DST:%.*]]) #[[ATTR0]] {
-; AVX512DQ256-NEXT:    [[X0:%.*]] = getelementptr i64, ptr [[X]], i64 0
-; AVX512DQ256-NEXT:    [[O0:%.*]] = getelementptr i64, ptr [[DST]], i64 0
+; AVX512DQ256-NEXT:    [[X0:%.*]] = getelementptr i8, ptr [[X]], i64 0
+; AVX512DQ256-NEXT:    [[O0:%.*]] = getelementptr i8, ptr [[DST]], i64 0
 ; AVX512DQ256-NEXT:    [[TMP1:%.*]] = load <4 x i64>, ptr [[X0]], align 8
 ; AVX512DQ256-NEXT:    [[TMP2:%.*]] = udiv <4 x i64> [[TMP1]], splat (i64 7)
 ; AVX512DQ256-NEXT:    store <4 x i64> [[TMP2]], ptr [[O0]], align 8
-; AVX512DQ256-NEXT:    [[X4:%.*]] = getelementptr i64, ptr [[X]], i64 4
-; AVX512DQ256-NEXT:    [[O4:%.*]] = getelementptr i64, ptr [[DST]], i64 4
+; AVX512DQ256-NEXT:    [[X4:%.*]] = getelementptr i8, ptr [[X]], i64 32
+; AVX512DQ256-NEXT:    [[O4:%.*]] = getelementptr i8, ptr [[DST]], i64 32
 ; AVX512DQ256-NEXT:    [[TMP3:%.*]] = load <4 x i64>, ptr [[X4]], align 8
 ; AVX512DQ256-NEXT:    [[TMP4:%.*]] = udiv <4 x i64> [[TMP3]], splat (i64 7)
 ; AVX512DQ256-NEXT:    store <4 x i64> [[TMP4]], ptr [[O4]], align 8
@@ -317,57 +317,57 @@ define void @v8i64_udiv(ptr noalias %x, ptr noalias %dst) {
 define void @v8i64_udiv_nonuniform(ptr noalias %x, ptr noalias %dst) {
 ; SSE-LABEL: define void @v8i64_udiv_nonuniform(
 ; SSE-SAME: ptr noalias [[X:%.*]], ptr noalias [[DST:%.*]]) #[[ATTR0]] {
-; SSE-NEXT:    [[X0:%.*]] = getelementptr i64, ptr [[X]], i64 0
+; SSE-NEXT:    [[X0:%.*]] = getelementptr i8, ptr [[X]], i64 0
 ; SSE-NEXT:    [[V0:%.*]] = load i64, ptr [[X0]], align 8
 ; SSE-NEXT:    [[D0:%.*]] = udiv i64 [[V0]], 3
-; SSE-NEXT:    [[O0:%.*]] = getelementptr i64, ptr [[DST]], i64 0
+; SSE-NEXT:    [[O0:%.*]] = getelementptr i8, ptr [[DST]], i64 0
 ; SSE-NEXT:    store i64 [[D0]], ptr [[O0]], align 8
-; SSE-NEXT:    [[X1:%.*]] = getelementptr i64, ptr [[X]], i64 1
+; SSE-NEXT:    [[X1:%.*]] = getelementptr i8, ptr [[X]], i64 8
 ; SSE-NEXT:    [[V1:%.*]] = load i64, ptr [[X1]], align 8
 ; SSE-NEXT:    [[D1:%.*]] = udiv i64 [[V1]], 5
-; SSE-NEXT:    [[O1:%.*]] = getelementptr i64, ptr [[DST]], i64 1
+; SSE-NEXT:    [[O1:%.*]] = getelementptr i8, ptr [[DST]], i64 8
 ; SSE-NEXT:    store i64 [[D1]], ptr [[O1]], align 8
-; SSE-NEXT:    [[X2:%.*]] = getelementptr i64, ptr [[X]], i64 2
+; SSE-NEXT:    [[X2:%.*]] = getelementptr i8, ptr [[X]], i64 16
 ; SSE-NEXT:    [[V2:%.*]] = load i64, ptr [[X2]], align 8
 ; SSE-NEXT:    [[D2:%.*]] = udiv i64 [[V2]], 7
-; SSE-NEXT:    [[O2:%.*]] = getelementptr i64, ptr [[DST]], i64 2
+; SSE-NEXT:    [[O2:%.*]] = getelementptr i8, ptr [[DST]], i64 16
 ; SSE-NEXT:    store i64 [[D2]], ptr [[O2]], align 8
-; SSE-NEXT:    [[X3:%.*]] = getelementptr i64, ptr [[X]], i64 3
+; SSE-NEXT:    [[X3:%.*]] = getelementptr i8, ptr [[X]], i64 24
 ; SSE-NEXT:    [[V3:%.*]] = load i64, ptr [[X3]], align 8
 ; SSE-NEXT:    [[D3:%.*]] = udiv i64 [[V3]], 11
-; SSE-NEXT:    [[O3:%.*]] = getelementptr i64, ptr [[DST]], i64 3
+; SSE-NEXT:    [[O3:%.*]] = getelementptr i8, ptr [[DST]], i64 24
 ; SSE-NEXT:    store i64 [[D3]], ptr [[O3]], align 8
-; SSE-NEXT:    [[X4:%.*]] = getelementptr i64, ptr [[X]], i64 4
+; SSE-NEXT:    [[X4:%.*]] = getelementptr i8, ptr [[X]], i64 32
 ; SSE-NEXT:    [[V4:%.*]] = load i64, ptr [[X4]], align 8
 ; SSE-NEXT:    [[D4:%.*]] = udiv i64 [[V4]], 13
-; SSE-NEXT:    [[O4:%.*]] = getelementptr i64, ptr [[DST]], i64 4
+; SSE-NEXT:    [[O4:%.*]] = getelementptr i8, ptr [[DST]], i64 32
 ; SSE-NEXT:    store i64 [[D4]], ptr [[O4]], align 8
-; SSE-NEXT:    [[X5:%.*]] = getelementptr i64, ptr [[X]], i64 5
+; SSE-NEXT:    [[X5:%.*]] = getelementptr i8, ptr [[X]], i64 40
 ; SSE-NEXT:    [[V5:%.*]] = load i64, ptr [[X5]], align 8
 ; SSE-NEXT:    [[D5:%.*]] = udiv i64 [[V5]], 17
-; SSE-NEXT:    [[O5:%.*]] = getelementptr i64, ptr [[DST]], i64 5
+; SSE-NEXT:    [[O5:%.*]] = getelementptr i8, ptr [[DST]], i64 40
 ; SSE-NEXT:    store i64 [[D5]], ptr [[O5]], align 8
-; SSE-NEXT:    [[X6:%.*]] = getelementptr i64, ptr [[X]], i64 6
+; SSE-NEXT:    [[X6:%.*]] = getelementptr i8, ptr [[X]], i64 48
 ; SSE-NEXT:    [[V6:%.*]] = load i64, ptr [[X6]], align 8
 ; SSE-NEXT:    [[D6:%.*]] = udiv i64 [[V6]], 19
-; SSE-NEXT:    [[O6:%.*]] = getelementptr i64, ptr [[DST]], i64 6
+; SSE-NEXT:    [[O6:%.*]] = getelementptr i8, ptr [[DST]], i64 48
 ; SSE-NEXT:    store i64 [[D6]], ptr [[O6]], align 8
-; SSE-NEXT:    [[X7:%.*]] = getelementptr i64, ptr [[X]], i64 7
+; SSE-NEXT:    [[X7:%.*]] = getelementptr i8, ptr [[X]], i64 56
 ; SSE-NEXT:    [[V7:%.*]] = load i64, ptr [[X7]], align 8
 ; SSE-NEXT:    [[D7:%.*]] = udiv i64 [[V7]], 23
-; SSE-NEXT:    [[O7:%.*]] = getelementptr i64, ptr [[DST]], i64 7
+; SSE-NEXT:    [[O7:%.*]] = getelementptr i8, ptr [[DST]], i64 56
 ; SSE-NEXT:    store i64 [[D7]], ptr [[O7]], align 8
 ; SSE-NEXT:    ret void
 ;
 ; AVX2-LABEL: define void @v8i64_udiv_nonuniform(
 ; AVX2-SAME: ptr noalias [[X:%.*]], ptr noalias [[DST:%.*]]) #[[ATTR0]] {
-; AVX2-NEXT:    [[X0:%.*]] = getelementptr i64, ptr [[X]], i64 0
-; AVX2-NEXT:    [[O0:%.*]] = getelementptr i64, ptr [[DST]], i64 0
+; AVX2-NEXT:    [[X0:%.*]] = getelementptr i8, ptr [[X]], i64 0
+; AVX2-NEXT:    [[O0:%.*]] = getelementptr i8, ptr [[DST]], i64 0
 ; AVX2-NEXT:    [[TMP1:%.*]] = load <4 x i64>, ptr [[X0]], align 8
 ; AVX2-NEXT:    [[TMP2:%.*]] = udiv <4 x i64> [[TMP1]], <i64 3, i64 5, i64 7, i64 11>
 ; AVX2-NEXT:    store <4 x i64> [[TMP2]], ptr [[O0]], align 8
-; AVX2-NEXT:    [[X4:%.*]] = getelementptr i64, ptr [[X]], i64 4
-; AVX2-NEXT:    [[O4:%.*]] = getelementptr i64, ptr [[DST]], i64 4
+; AVX2-NEXT:    [[X4:%.*]] = getelementptr i8, ptr [[X]], i64 32
+; AVX2-NEXT:    [[O4:%.*]] = getelementptr i8, ptr [[DST]], i64 32
 ; AVX2-NEXT:    [[TMP3:%.*]] = load <4 x i64>, ptr [[X4]], align 8
 ; AVX2-NEXT:    [[TMP4:%.*]] = udiv <4 x i64> [[TMP3]], <i64 13, i64 17, i64 19, i64 23>
 ; AVX2-NEXT:    store <4 x i64> [[TMP4]], ptr [[O4]], align 8
@@ -375,8 +375,8 @@ define void @v8i64_udiv_nonuniform(ptr noalias %x, ptr noalias %dst) {
 ;
 ; AVX512F-LABEL: define void @v8i64_udiv_nonuniform(
 ; AVX512F-SAME: ptr noalias [[X:%.*]], ptr noalias [[DST:%.*]]) #[[ATTR0]] {
-; AVX512F-NEXT:    [[X0:%.*]] = getelementptr i64, ptr [[X]], i64 0
-; AVX512F-NEXT:    [[O0:%.*]] = getelementptr i64, ptr [[DST]], i64 0
+; AVX512F-NEXT:    [[X0:%.*]] = getelementptr i8, ptr [[X]], i64 0
+; AVX512F-NEXT:    [[O0:%.*]] = getelementptr i8, ptr [[DST]], i64 0
 ; AVX512F-NEXT:    [[TMP1:%.*]] = load <8 x i64>, ptr [[X0]], align 8
 ; AVX512F-NEXT:    [[TMP2:%.*]] = udiv <8 x i64> [[TMP1]], <i64 3, i64 5, i64 7, i64 11, i64 13, i64 17, i64 19, i64 23>
 ; AVX512F-NEXT:    store <8 x i64> [[TMP2]], ptr [[O0]], align 8
@@ -384,8 +384,8 @@ define void @v8i64_udiv_nonuniform(ptr noalias %x, ptr noalias %dst) {
 ;
 ; AVX512DQ-LABEL: define void @v8i64_udiv_nonuniform(
 ; AVX512DQ-SAME: ptr noalias [[X:%.*]], ptr noalias [[DST:%.*]]) #[[ATTR0]] {
-; AVX512DQ-NEXT:    [[X0:%.*]] = getelementptr i64, ptr [[X]], i64 0
-; AVX512DQ-NEXT:    [[O0:%.*]] = getelementptr i64, ptr [[DST]], i64 0
+; AVX512DQ-NEXT:    [[X0:%.*]] = getelementptr i8, ptr [[X]], i64 0
+; AVX512DQ-NEXT:    [[O0:%.*]] = getelementptr i8, ptr [[DST]], i64 0
 ; AVX512DQ-NEXT:    [[TMP1:%.*]] = load <8 x i64>, ptr [[X0]], align 8
 ; AVX512DQ-NEXT:    [[TMP2:%.*]] = udiv <8 x i64> [[TMP1]], <i64 3, i64 5, i64 7, i64 11, i64 13, i64 17, i64 19, i64 23>
 ; AVX512DQ-NEXT:    store <8 x i64> [[TMP2]], ptr [[O0]], align 8
@@ -393,13 +393,13 @@ define void @v8i64_udiv_nonuniform(ptr noalias %x, ptr noalias %dst) {
 ;
 ; AVX512DQ256-LABEL: define void @v8i64_udiv_nonuniform(
 ; AVX512DQ256-SAME: ptr noalias [[X:%.*]], ptr noalias [[DST:%.*]]) #[[ATTR0]] {
-; AVX512DQ256-NEXT:    [[X0:%.*]] = getelementptr i64, ptr [[X]], i64 0
-; AVX512DQ256-NEXT:    [[O0:%.*]] = getelementptr i64, ptr [[DST]], i64 0
+; AVX512DQ256-NEXT:    [[X0:%.*]] = getelementptr i8, ptr [[X]], i64 0
+; AVX512DQ256-NEXT:    [[O0:%.*]] = getelementptr i8, ptr [[DST]], i64 0
 ; AVX512DQ256-NEXT:    [[TMP1:%.*]] = load <4 x i64>, ptr [[X0]], align 8
 ; AVX512DQ256-NEXT:    [[TMP2:%.*]] = udiv <4 x i64> [[TMP1]], <i64 3, i64 5, i64 7, i64 11>
 ; AVX512DQ256-NEXT:    store <4 x i64> [[TMP2]], ptr [[O0]], align 8
-; AVX512DQ256-NEXT:    [[X4:%.*]] = getelementptr i64, ptr [[X]], i64 4
-; AVX512DQ256-NEXT:    [[O4:%.*]] = getelementptr i64, ptr [[DST]], i64 4
+; AVX512DQ256-NEXT:    [[X4:%.*]] = getelementptr i8, ptr [[X]], i64 32
+; AVX512DQ256-NEXT:    [[O4:%.*]] = getelementptr i8, ptr [[DST]], i64 32
 ; AVX512DQ256-NEXT:    [[TMP3:%.*]] = load <4 x i64>, ptr [[X4]], align 8
 ; AVX512DQ256-NEXT:    [[TMP4:%.*]] = udiv <4 x i64> [[TMP3]], <i64 13, i64 17, i64 19, i64 23>
 ; AVX512DQ256-NEXT:    store <4 x i64> [[TMP4]], ptr [[O4]], align 8
@@ -451,80 +451,80 @@ define void @v8i64_udiv_nonuniform(ptr noalias %x, ptr noalias %dst) {
 define void @v4i64_sdiv(ptr noalias %x, ptr noalias %dst) {
 ; SSE-LABEL: define void @v4i64_sdiv(
 ; SSE-SAME: ptr noalias [[X:%.*]], ptr noalias [[DST:%.*]]) #[[ATTR0]] {
-; SSE-NEXT:    [[X0:%.*]] = getelementptr i64, ptr [[X]], i64 0
+; SSE-NEXT:    [[X0:%.*]] = getelementptr i8, ptr [[X]], i64 0
 ; SSE-NEXT:    [[V0:%.*]] = load i64, ptr [[X0]], align 8
 ; SSE-NEXT:    [[D0:%.*]] = sdiv i64 [[V0]], 7
-; SSE-NEXT:    [[O0:%.*]] = getelementptr i64, ptr [[DST]], i64 0
+; SSE-NEXT:    [[O0:%.*]] = getelementptr i8, ptr [[DST]], i64 0
 ; SSE-NEXT:    store i64 [[D0]], ptr [[O0]], align 8
-; SSE-NEXT:    [[X1:%.*]] = getelementptr i64, ptr [[X]], i64 1
+; SSE-NEXT:    [[X1:%.*]] = getelementptr i8, ptr [[X]], i64 8
 ; SSE-NEXT:    [[V1:%.*]] = load i64, ptr [[X1]], align 8
 ; SSE-NEXT:    [[D1:%.*]] = sdiv i64 [[V1]], 7
-; SSE-NEXT:    [[O1:%.*]] = getelementptr i64, ptr [[DST]], i64 1
+; SSE-NEXT:    [[O1:%.*]] = getelementptr i8, ptr [[DST]], i64 8
 ; SSE-NEXT:    store i64 [[D1]], ptr [[O1]], align 8
-; SSE-NEXT:    [[X2:%.*]] = getelementptr i64, ptr [[X]], i64 2
+; SSE-NEXT:    [[X2:%.*]] = getelementptr i8, ptr [[X]], i64 16
 ; SSE-NEXT:    [[V2:%.*]] = load i64, ptr [[X2]], align 8
 ; SSE-NEXT:    [[D2:%.*]] = sdiv i64 [[V2]], 7
-; SSE-NEXT:    [[O2:%.*]] = getelementptr i64, ptr [[DST]], i64 2
+; SSE-NEXT:    [[O2:%.*]] = getelementptr i8, ptr [[DST]], i64 16
 ; SSE-NEXT:    store i64 [[D2]], ptr [[O2]], align 8
-; SSE-NEXT:    [[X3:%.*]] = getelementptr i64, ptr [[X]], i64 3
+; SSE-NEXT:    [[X3:%.*]] = getelementptr i8, ptr [[X]], i64 24
 ; SSE-NEXT:    [[V3:%.*]] = load i64, ptr [[X3]], align 8
 ; SSE-NEXT:    [[D3:%.*]] = sdiv i64 [[V3]], 7
-; SSE-NEXT:    [[O3:%.*]] = getelementptr i64, ptr [[DST]], i64 3
+; SSE-NEXT:    [[O3:%.*]] = getelementptr i8, ptr [[DST]], i64 24
 ; SSE-NEXT:    store i64 [[D3]], ptr [[O3]], align 8
 ; SSE-NEXT:    ret void
 ;
 ; AVX2-LABEL: define void @v4i64_sdiv(
 ; AVX2-SAME: ptr noalias [[X:%.*]], ptr noalias [[DST:%.*]]) #[[ATTR0]] {
-; AVX2-NEXT:    [[X0:%.*]] = getelementptr i64, ptr [[X]], i64 0
+; AVX2-NEXT:    [[X0:%.*]] = getelementptr i8, ptr [[X]], i64 0
 ; AVX2-NEXT:    [[V0:%.*]] = load i64, ptr [[X0]], align 8
 ; AVX2-NEXT:    [[D0:%.*]] = sdiv i64 [[V0]], 7
-; AVX2-NEXT:    [[O0:%.*]] = getelementptr i64, ptr [[DST]], i64 0
+; AVX2-NEXT:    [[O0:%.*]] = getelementptr i8, ptr [[DST]], i64 0
 ; AVX2-NEXT:    store i64 [[D0]], ptr [[O0]], align 8
-; AVX2-NEXT:    [[X1:%.*]] = getelementptr i64, ptr [[X]], i64 1
+; AVX2-NEXT:    [[X1:%.*]] = getelementptr i8, ptr [[X]], i64 8
 ; AVX2-NEXT:    [[V1:%.*]] = load i64, ptr [[X1]], align 8
 ; AVX2-NEXT:    [[D1:%.*]] = sdiv i64 [[V1]], 7
-; AVX2-NEXT:    [[O1:%.*]] = getelementptr i64, ptr [[DST]], i64 1
+; AVX2-NEXT:    [[O1:%.*]] = getelementptr i8, ptr [[DST]], i64 8
 ; AVX2-NEXT:    store i64 [[D1]], ptr [[O1]], align 8
-; AVX2-NEXT:    [[X2:%.*]] = getelementptr i64, ptr [[X]], i64 2
+; AVX2-NEXT:    [[X2:%.*]] = getelementptr i8, ptr [[X]], i64 16
 ; AVX2-NEXT:    [[V2:%.*]] = load i64, ptr [[X2]], align 8
 ; AVX2-NEXT:    [[D2:%.*]] = sdiv i64 [[V2]], 7
-; AVX2-NEXT:    [[O2:%.*]] = getelementptr i64, ptr [[DST]], i64 2
+; AVX2-NEXT:    [[O2:%.*]] = getelementptr i8, ptr [[DST]], i64 16
 ; AVX2-NEXT:    store i64 [[D2]], ptr [[O2]], align 8
-; AVX2-NEXT:    [[X3:%.*]] = getelementptr i64, ptr [[X]], i64 3
+; AVX2-NEXT:    [[X3:%.*]] = getelementptr i8, ptr [[X]], i64 24
 ; AVX2-NEXT:    [[V3:%.*]] = load i64, ptr [[X3]], align 8
 ; AVX2-NEXT:    [[D3:%.*]] = sdiv i64 [[V3]], 7
-; AVX2-NEXT:    [[O3:%.*]] = getelementptr i64, ptr [[DST]], i64 3
+; AVX2-NEXT:    [[O3:%.*]] = getelementptr i8, ptr [[DST]], i64 24
 ; AVX2-NEXT:    store i64 [[D3]], ptr [[O3]], align 8
 ; AVX2-NEXT:    ret void
 ;
 ; AVX512F-LABEL: define void @v4i64_sdiv(
 ; AVX512F-SAME: ptr noalias [[X:%.*]], ptr noalias [[DST:%.*]]) #[[ATTR0]] {
-; AVX512F-NEXT:    [[X0:%.*]] = getelementptr i64, ptr [[X]], i64 0
+; AVX512F-NEXT:    [[X0:%.*]] = getelementptr i8, ptr [[X]], i64 0
 ; AVX512F-NEXT:    [[V0:%.*]] = load i64, ptr [[X0]], align 8
 ; AVX512F-NEXT:    [[D0:%.*]] = sdiv i64 [[V0]], 7
-; AVX512F-NEXT:    [[O0:%.*]] = getelementptr i64, ptr [[DST]], i64 0
+; AVX512F-NEXT:    [[O0:%.*]] = getelementptr i8, ptr [[DST]], i64 0
 ; AVX512F-NEXT:    store i64 [[D0]], ptr [[O0]], align 8
-; AVX512F-NEXT:    [[X1:%.*]] = getelementptr i64, ptr [[X]], i64 1
+; AVX512F-NEXT:    [[X1:%.*]] = getelementptr i8, ptr [[X]], i64 8
 ; AVX512F-NEXT:    [[V1:%.*]] = load i64, ptr [[X1]], align 8
 ; AVX512F-NEXT:    [[D1:%.*]] = sdiv i64 [[V1]], 7
-; AVX512F-NEXT:    [[O1:%.*]] = getelementptr i64, ptr [[DST]], i64 1
+; AVX512F-NEXT:    [[O1:%.*]] = getelementptr i8, ptr [[DST]], i64 8
 ; AVX512F-NEXT:    store i64 [[D1]], ptr [[O1]], align 8
-; AVX512F-NEXT:    [[X2:%.*]] = getelementptr i64, ptr [[X]], i64 2
+; AVX512F-NEXT:    [[X2:%.*]] = getelementptr i8, ptr [[X]], i64 16
 ; AVX512F-NEXT:    [[V2:%.*]] = load i64, ptr [[X2]], align 8
 ; AVX512F-NEXT:    [[D2:%.*]] = sdiv i64 [[V2]], 7
-; AVX512F-NEXT:    [[O2:%.*]] = getelementptr i64, ptr [[DST]], i64 2
+; AVX512F-NEXT:    [[O2:%.*]] = getelementptr i8, ptr [[DST]], i64 16
 ; AVX512F-NEXT:    store i64 [[D2]], ptr [[O2]], align 8
-; AVX512F-NEXT:    [[X3:%.*]] = getelementptr i64, ptr [[X]], i64 3
+; AVX512F-NEXT:    [[X3:%.*]] = getelementptr i8, ptr [[X]], i64 24
 ; AVX512F-NEXT:    [[V3:%.*]] = load i64, ptr [[X3]], align 8
 ; AVX512F-NEXT:    [[D3:%.*]] = sdiv i64 [[V3]], 7
-; AVX512F-NEXT:    [[O3:%.*]] = getelementptr i64, ptr [[DST]], i64 3
+; AVX512F-NEXT:    [[O3:%.*]] = getelementptr i8, ptr [[DST]], i64 24
 ; AVX512F-NEXT:    store i64 [[D3]], ptr [[O3]], align 8
 ; AVX512F-NEXT:    ret void
 ;
 ; AVX512DQ-LABEL: define void @v4i64_sdiv(
 ; AVX512DQ-SAME: ptr noalias [[X:%.*]], ptr noalias [[DST:%.*]]) #[[ATTR0]] {
-; AVX512DQ-NEXT:    [[X0:%.*]] = getelementptr i64, ptr [[X]], i64 0
-; AVX512DQ-NEXT:    [[O0:%.*]] = getelementptr i64, ptr [[DST]], i64 0
+; AVX512DQ-NEXT:    [[X0:%.*]] = getelementptr i8, ptr [[X]], i64 0
+; AVX512DQ-NEXT:    [[O0:%.*]] = getelementptr i8, ptr [[DST]], i64 0
 ; AVX512DQ-NEXT:    [[TMP1:%.*]] = load <4 x i64>, ptr [[X0]], align 8
 ; AVX512DQ-NEXT:    [[TMP2:%.*]] = sdiv <4 x i64> [[TMP1]], splat (i64 7)
 ; AVX512DQ-NEXT:    store <4 x i64> [[TMP2]], ptr [[O0]], align 8
@@ -532,8 +532,8 @@ define void @v4i64_sdiv(ptr noalias %x, ptr noalias %dst) {
 ;
 ; AVX512DQ256-LABEL: define void @v4i64_sdiv(
 ; AVX512DQ256-SAME: ptr noalias [[X:%.*]], ptr noalias [[DST:%.*]]) #[[ATTR0]] {
-; AVX512DQ256-NEXT:    [[X0:%.*]] = getelementptr i64, ptr [[X]], i64 0
-; AVX512DQ256-NEXT:    [[O0:%.*]] = getelementptr i64, ptr [[DST]], i64 0
+; AVX512DQ256-NEXT:    [[X0:%.*]] = getelementptr i8, ptr [[X]], i64 0
+; AVX512DQ256-NEXT:    [[O0:%.*]] = getelementptr i8, ptr [[DST]], i64 0
 ; AVX512DQ256-NEXT:    [[TMP1:%.*]] = load <4 x i64>, ptr [[X0]], align 8
 ; AVX512DQ256-NEXT:    [[TMP2:%.*]] = sdiv <4 x i64> [[TMP1]], splat (i64 7)
 ; AVX512DQ256-NEXT:    store <4 x i64> [[TMP2]], ptr [[O0]], align 8
@@ -565,80 +565,80 @@ define void @v4i64_sdiv(ptr noalias %x, ptr noalias %dst) {
 define void @v4i64_sdiv_nonuniform(ptr noalias %x, ptr noalias %dst) {
 ; SSE-LABEL: define void @v4i64_sdiv_nonuniform(
 ; SSE-SAME: ptr noalias [[X:%.*]], ptr noalias [[DST:%.*]]) #[[ATTR0]] {
-; SSE-NEXT:    [[X0:%.*]] = getelementptr i64, ptr [[X]], i64 0
+; SSE-NEXT:    [[X0:%.*]] = getelementptr i8, ptr [[X]], i64 0
 ; SSE-NEXT:    [[V0:%.*]] = load i64, ptr [[X0]], align 8
 ; SSE-NEXT:    [[D0:%.*]] = sdiv i64 [[V0]], 3
-; SSE-NEXT:    [[O0:%.*]] = getelementptr i64, ptr [[DST]], i64 0
+; SSE-NEXT:    [[O0:%.*]] = getelementptr i8, ptr [[DST]], i64 0
 ; SSE-NEXT:    store i64 [[D0]], ptr [[O0]], align 8
-; SSE-NEXT:    [[X1:%.*]] = getelementptr i64, ptr [[X]], i64 1
+; SSE-NEXT:    [[X1:%.*]] = getelementptr i8, ptr [[X]], i64 8
 ; SSE-NEXT:    [[V1:%.*]] = load i64, ptr [[X1]], align 8
 ; SSE-NEXT:    [[D1:%.*]] = sdiv i64 [[V1]], 5
-; SSE-NEXT:    [[O1:%.*]] = getelementptr i64, ptr [[DST]], i64 1
+; SSE-NEXT:    [[O1:%.*]] = getelementptr i8, ptr [[DST]], i64 8
 ; SSE-NEXT:    store i64 [[D1]], ptr [[O1]], align 8
-; SSE-NEXT:    [[X2:%.*]] = getelementptr i64, ptr [[X]], i64 2
+; SSE-NEXT:    [[X2:%.*]] = getelementptr i8, ptr [[X]], i64 16
 ; SSE-NEXT:    [[V2:%.*]] = load i64, ptr [[X2]], align 8
 ; SSE-NEXT:    [[D2:%.*]] = sdiv i64 [[V2]], 7
-; SSE-NEXT:    [[O2:%.*]] = getelementptr i64, ptr [[DST]], i64 2
+; SSE-NEXT:    [[O2:%.*]] = getelementptr i8, ptr [[DST]], i64 16
 ; SSE-NEXT:    store i64 [[D2]], ptr [[O2]], align 8
-; SSE-NEXT:    [[X3:%.*]] = getelementptr i64, ptr [[X]], i64 3
+; SSE-NEXT:    [[X3:%.*]] = getelementptr i8, ptr [[X]], i64 24
 ; SSE-NEXT:    [[V3:%.*]] = load i64, ptr [[X3]], align 8
 ; SSE-NEXT:    [[D3:%.*]] = sdiv i64 [[V3]], 11
-; SSE-NEXT:    [[O3:%.*]] = getelementptr i64, ptr [[DST]], i64 3
+; SSE-NEXT:    [[O3:%.*]] = getelementptr i8, ptr [[DST]], i64 24
 ; SSE-NEXT:    store i64 [[D3]], ptr [[O3]], align 8
 ; SSE-NEXT:    ret void
 ;
 ; AVX2-LABEL: define void @v4i64_sdiv_nonuniform(
 ; AVX2-SAME: ptr noalias [[X:%.*]], ptr noalias [[DST:%.*]]) #[[ATTR0]] {
-; AVX2-NEXT:    [[X0:%.*]] = getelementptr i64, ptr [[X]], i64 0
+; AVX2-NEXT:    [[X0:%.*]] = getelementptr i8, ptr [[X]], i64 0
 ; AVX2-NEXT:    [[V0:%.*]] = load i64, ptr [[X0]], align 8
 ; AVX2-NEXT:    [[D0:%.*]] = sdiv i64 [[V0]], 3
-; AVX2-NEXT:    [[O0:%.*]] = getelementptr i64, ptr [[DST]], i64 0
+; AVX2-NEXT:    [[O0:%.*]] = getelementptr i8, ptr [[DST]], i64 0
 ; AVX2-NEXT:    store i64 [[D0]], ptr [[O0]], align 8
-; AVX2-NEXT:    [[X1:%.*]] = getelementptr i64, ptr [[X]], i64 1
+; AVX2-NEXT:    [[X1:%.*]] = getelementptr i8, ptr [[X]], i64 8
 ; AVX2-NEXT:    [[V1:%.*]] = load i64, ptr [[X1]], align 8
 ; AVX2-NEXT:    [[D1:%.*]] = sdiv i64 [[V1]], 5
-; AVX2-NEXT:    [[O1:%.*]] = getelementptr i64, ptr [[DST]], i64 1
+; AVX2-NEXT:    [[O1:%.*]] = getelementptr i8, ptr [[DST]], i64 8
 ; AVX2-NEXT:    store i64 [[D1]], ptr [[O1]], align 8
-; AVX2-NEXT:    [[X2:%.*]] = getelementptr i64, ptr [[X]], i64 2
+; AVX2-NEXT:    [[X2:%.*]] = getelementptr i8, ptr [[X]], i64 16
 ; AVX2-NEXT:    [[V2:%.*]] = load i64, ptr [[X2]], align 8
 ; AVX2-NEXT:    [[D2:%.*]] = sdiv i64 [[V2]], 7
-; AVX2-NEXT:    [[O2:%.*]] = getelementptr i64, ptr [[DST]], i64 2
+; AVX2-NEXT:    [[O2:%.*]] = getelementptr i8, ptr [[DST]], i64 16
 ; AVX2-NEXT:    store i64 [[D2]], ptr [[O2]], align 8
-; AVX2-NEXT:    [[X3:%.*]] = getelementptr i64, ptr [[X]], i64 3
+; AVX2-NEXT:    [[X3:%.*]] = getelementptr i8, ptr [[X]], i64 24
 ; AVX2-NEXT:    [[V3:%.*]] = load i64, ptr [[X3]], align 8
 ; AVX2-NEXT:    [[D3:%.*]] = sdiv i64 [[V3]], 11
-; AVX2-NEXT:    [[O3:%.*]] = getelementptr i64, ptr [[DST]], i64 3
+; AVX2-NEXT:    [[O3:%.*]] = getelementptr i8, ptr [[DST]], i64 24
 ; AVX2-NEXT:    store i64 [[D3]], ptr [[O3]], align 8
 ; AVX2-NEXT:    ret void
 ;
 ; AVX512F-LABEL: define void @v4i64_sdiv_nonuniform(
 ; AVX512F-SAME: ptr noalias [[X:%.*]], ptr noalias [[DST:%.*]]) #[[ATTR0]] {
-; AVX512F-NEXT:    [[X0:%.*]] = getelementptr i64, ptr [[X]], i64 0
+; AVX512F-NEXT:    [[X0:%.*]] = getelementptr i8, ptr [[X]], i64 0
 ; AVX512F-NEXT:    [[V0:%.*]] = load i64, ptr [[X0]], align 8
 ; AVX512F-NEXT:    [[D0:%.*]] = sdiv i64 [[V0]], 3
-; AVX512F-NEXT:    [[O0:%.*]] = getelementptr i64, ptr [[DST]], i64 0
+; AVX512F-NEXT:    [[O0:%.*]] = getelementptr i8, ptr [[DST]], i64 0
 ; AVX512F-NEXT:    store i64 [[D0]], ptr [[O0]], align 8
-; AVX512F-NEXT:    [[X1:%.*]] = getelementptr i64, ptr [[X]], i64 1
+; AVX512F-NEXT:    [[X1:%.*]] = getelementptr i8, ptr [[X]], i64 8
 ; AVX512F-NEXT:    [[V1:%.*]] = load i64, ptr [[X1]], align 8
 ; AVX512F-NEXT:    [[D1:%.*]] = sdiv i64 [[V1]], 5
-; AVX512F-NEXT:    [[O1:%.*]] = getelementptr i64, ptr [[DST]], i64 1
+; AVX512F-NEXT:    [[O1:%.*]] = getelementptr i8, ptr [[DST]], i64 8
 ; AVX512F-NEXT:    store i64 [[D1]], ptr [[O1]], align 8
-; AVX512F-NEXT:    [[X2:%.*]] = getelementptr i64, ptr [[X]], i64 2
+; AVX512F-NEXT:    [[X2:%.*]] = getelementptr i8, ptr [[X]], i64 16
 ; AVX512F-NEXT:    [[V2:%.*]] = load i64, ptr [[X2]], align 8
 ; AVX512F-NEXT:    [[D2:%.*]] = sdiv i64 [[V2]], 7
-; AVX512F-NEXT:    [[O2:%.*]] = getelementptr i64, ptr [[DST]], i64 2
+; AVX512F-NEXT:    [[O2:%.*]] = getelementptr i8, ptr [[DST]], i64 16
 ; AVX512F-NEXT:    store i64 [[D2]], ptr [[O2]], align 8
-; AVX512F-NEXT:    [[X3:%.*]] = getelementptr i64, ptr [[X]], i64 3
+; AVX512F-NEXT:    [[X3:%.*]] = getelementptr i8, ptr [[X]], i64 24
 ; AVX512F-NEXT:    [[V3:%.*]] = load i64, ptr [[X3]], align 8
 ; AVX512F-NEXT:    [[D3:%.*]] = sdiv i64 [[V3]], 11
-; AVX512F-NEXT:    [[O3:%.*]] = getelementptr i64, ptr [[DST]], i64 3
+; AVX512F-NEXT:    [[O3:%.*]] = getelementptr i8, ptr [[DST]], i64 24
 ; AVX512F-NEXT:    store i64 [[D3]], ptr [[O3]], align 8
 ; AVX512F-NEXT:    ret void
 ;
 ; AVX512DQ-LABEL: define void @v4i64_sdiv_nonuniform(
 ; AVX512DQ-SAME: ptr noalias [[X:%.*]], ptr noalias [[DST:%.*]]) #[[ATTR0]] {
-; AVX512DQ-NEXT:    [[X0:%.*]] = getelementptr i64, ptr [[X]], i64 0
-; AVX512DQ-NEXT:    [[O0:%.*]] = getelementptr i64, ptr [[DST]], i64 0
+; AVX512DQ-NEXT:    [[X0:%.*]] = getelementptr i8, ptr [[X]], i64 0
+; AVX512DQ-NEXT:    [[O0:%.*]] = getelementptr i8, ptr [[DST]], i64 0
 ; AVX512DQ-NEXT:    [[TMP1:%.*]] = load <4 x i64>, ptr [[X0]], align 8
 ; AVX512DQ-NEXT:    [[TMP2:%.*]] = sdiv <4 x i64> [[TMP1]], <i64 3, i64 5, i64 7, i64 11>
 ; AVX512DQ-NEXT:    store <4 x i64> [[TMP2]], ptr [[O0]], align 8
@@ -646,8 +646,8 @@ define void @v4i64_sdiv_nonuniform(ptr noalias %x, ptr noalias %dst) {
 ;
 ; AVX512DQ256-LABEL: define void @v4i64_sdiv_nonuniform(
 ; AVX512DQ256-SAME: ptr noalias [[X:%.*]], ptr noalias [[DST:%.*]]) #[[ATTR0]] {
-; AVX512DQ256-NEXT:    [[X0:%.*]] = getelementptr i64, ptr [[X]], i64 0
-; AVX512DQ256-NEXT:    [[O0:%.*]] = getelementptr i64, ptr [[DST]], i64 0
+; AVX512DQ256-NEXT:    [[X0:%.*]] = getelementptr i8, ptr [[X]], i64 0
+; AVX512DQ256-NEXT:    [[O0:%.*]] = getelementptr i8, ptr [[DST]], i64 0
 ; AVX512DQ256-NEXT:    [[TMP1:%.*]] = load <4 x i64>, ptr [[X0]], align 8
 ; AVX512DQ256-NEXT:    [[TMP2:%.*]] = sdiv <4 x i64> [[TMP1]], <i64 3, i64 5, i64 7, i64 11>
 ; AVX512DQ256-NEXT:    store <4 x i64> [[TMP2]], ptr [[O0]], align 8
@@ -679,140 +679,140 @@ define void @v4i64_sdiv_nonuniform(ptr noalias %x, ptr noalias %dst) {
 define void @v8i64_sdiv(ptr noalias %x, ptr noalias %dst) {
 ; SSE-LABEL: define void @v8i64_sdiv(
 ; SSE-SAME: ptr noalias [[X:%.*]], ptr noalias [[DST:%.*]]) #[[ATTR0]] {
-; SSE-NEXT:    [[X0:%.*]] = getelementptr i64, ptr [[X]], i64 0
+; SSE-NEXT:    [[X0:%.*]] = getelementptr i8, ptr [[X]], i64 0
 ; SSE-NEXT:    [[V0:%.*]] = load i64, ptr [[X0]], align 8
 ; SSE-NEXT:    [[D0:%.*]] = sdiv i64 [[V0]], 7
-; SSE-NEXT:    [[O0:%.*]] = getelementptr i64, ptr [[DST]], i64 0
+; SSE-NEXT:    [[O0:%.*]] = getelementptr i8, ptr [[DST]], i64 0
 ; SSE-NEXT:    store i64 [[D0]], ptr [[O0]], align 8
-; SSE-NEXT:    [[X1:%.*]] = getelementptr i64, ptr [[X]], i64 1
+; SSE-NEXT:    [[X1:%.*]] = getelementptr i8, ptr [[X]], i64 8
 ; SSE-NEXT:    [[V1:%.*]] = load i64, ptr [[X1]], align 8
 ; SSE-NEXT:    [[D1:%.*]] = sdiv i64 [[V1]], 7
-; SSE-NEXT:    [[O1:%.*]] = getelementptr i64, ptr [[DST]], i64 1
+; SSE-NEXT:    [[O1:%.*]] = getelementptr i8, ptr [[DST]], i64 8
 ; SSE-NEXT:    store i64 [[D1]], ptr [[O1]], align 8
-; SSE-NEXT:    [[X2:%.*]] = getelementptr i64, ptr [[X]], i64 2
+; SSE-NEXT:    [[X2:%.*]] = getelementptr i8, ptr [[X]], i64 16
 ; SSE-NEXT:    [[V2:%.*]] = load i64, ptr [[X2]], align 8
 ; SSE-NEXT:    [[D2:%.*]] = sdiv i64 [[V2]], 7
-; SSE-NEXT:    [[O2:%.*]] = getelementptr i64, ptr [[DST]], i64 2
+; SSE-NEXT:    [[O2:%.*]] = getelementptr i8, ptr [[DST]], i64 16
 ; SSE-NEXT:    store i64 [[D2]], ptr [[O2]], align 8
-; SSE-NEXT:    [[X3:%.*]] = getelementptr i64, ptr [[X]], i64 3
+; SSE-NEXT:    [[X3:%.*]] = getelementptr i8, ptr [[X]], i64 24
 ; SSE-NEXT:    [[V3:%.*]] = load i64, ptr [[X3]], align 8
 ; SSE-NEXT:    [[D3:%.*]] = sdiv i64 [[V3]], 7
-; SSE-NEXT:    [[O3:%.*]] = getelementptr i64, ptr [[DST]], i64 3
+; SSE-NEXT:    [[O3:%.*]] = getelementptr i8, ptr [[DST]], i64 24
 ; SSE-NEXT:    store i64 [[D3]], ptr [[O3]], align 8
-; SSE-NEXT:    [[X4:%.*]] = getelementptr i64, ptr [[X]], i64 4
+; SSE-NEXT:    [[X4:%.*]] = getelementptr i8, ptr [[X]], i64 32
 ; SSE-NEXT:    [[V4:%.*]] = load i64, ptr [[X4]], align 8
 ; SSE-NEXT:    [[D4:%.*]] = sdiv i64 [[V4]], 7
-; SSE-NEXT:    [[O4:%.*]] = getelementptr i64, ptr [[DST]], i64 4
+; SSE-NEXT:    [[O4:%.*]] = getelementptr i8, ptr [[DST]], i64 32
 ; SSE-NEXT:    store i64 [[D4]], ptr [[O4]], align 8
-; SSE-NEXT:    [[X5:%.*]] = getelementptr i64, ptr [[X]], i64 5
+; SSE-NEXT:    [[X5:%.*]] = getelementptr i8, ptr [[X]], i64 40
 ; SSE-NEXT:    [[V5:%.*]] = load i64, ptr [[X5]], align 8
 ; SSE-NEXT:    [[D5:%.*]] = sdiv i64 [[V5]], 7
-; SSE-NEXT:    [[O5:%.*]] = getelementptr i64, ptr [[DST]], i64 5
+; SSE-NEXT:    [[O5:%.*]] = getelementptr i8, ptr [[DST]], i64 40
 ; SSE-NEXT:    store i64 [[D5]], ptr [[O5]], align 8
-; SSE-NEXT:    [[X6:%.*]] = getelementptr i64, ptr [[X]], i64 6
+; SSE-NEXT:    [[X6:%.*]] = getelementptr i8, ptr [[X]], i64 48
 ; SSE-NEXT:    [[V6:%.*]] = load i64, ptr [[X6]], align 8
 ; SSE-NEXT:    [[D6:%.*]] = sdiv i64 [[V6]], 7
-; SSE-NEXT:    [[O6:%.*]] = getelementptr i64, ptr [[DST]], i64 6
+; SSE-NEXT:    [[O6:%.*]] = getelementptr i8, ptr [[DST]], i64 48
 ; SSE-NEXT:    store i64 [[D6]], ptr [[O6]], align 8
-; SSE-NEXT:    [[X7:%.*]] = getelementptr i64, ptr [[X]], i64 7
+; SSE-NEXT:    [[X7:%.*]] = getelementptr i8, ptr [[X]], i64 56
 ; SSE-NEXT:    [[V7:%.*]] = load i64, ptr [[X7]], align 8
 ; SSE-NEXT:    [[D7:%.*]] = sdiv i64 [[V7]], 7
-; SSE-NEXT:    [[O7:%.*]] = getelementptr i64, ptr [[DST]], i64 7
+; SSE-NEXT:    [[O7:%.*]] = getelementptr i8, ptr [[DST]], i64 56
 ; SSE-NEXT:    store i64 [[D7]], ptr [[O7]], align 8
 ; SSE-NEXT:    ret void
 ;
 ; AVX2-LABEL: define void @v8i64_sdiv(
 ; AVX2-SAME: ptr noalias [[X:%.*]], ptr noalias [[DST:%.*]]) #[[ATTR0]] {
-; AVX2-NEXT:    [[X0:%.*]] = getelementptr i64, ptr [[X]], i64 0
+; AVX2-NEXT:    [[X0:%.*]] = getelementptr i8, ptr [[X]], i64 0
 ; AVX2-NEXT:    [[V0:%.*]] = load i64, ptr [[X0]], align 8
 ; AVX2-NEXT:    [[D0:%.*]] = sdiv i64 [[V0]], 7
-; AVX2-NEXT:    [[O0:%.*]] = getelementptr i64, ptr [[DST]], i64 0
+; AVX2-NEXT:    [[O0:%.*]] = getelementptr i8, ptr [[DST]], i64 0
 ; AVX2-NEXT:    store i64 [[D0]], ptr [[O0]], align 8
-; AVX2-NEXT:    [[X1:%.*]] = getelementptr i64, ptr [[X]], i64 1
+; AVX2-NEXT:    [[X1:%.*]] = getelementptr i8, ptr [[X]], i64 8
 ; AVX2-NEXT:    [[V1:%.*]] = load i64, ptr [[X1]], align 8
 ; AVX2-NEXT:    [[D1:%.*]] = sdiv i64 [[V1]], 7
-; AVX2-NEXT:    [[O1:%.*]] = getelementptr i64, ptr [[DST]], i64 1
+; AVX2-NEXT:    [[O1:%.*]] = getelementptr i8, ptr [[DST]], i64 8
 ; AVX2-NEXT:    store i64 [[D1]], ptr [[O1]], align 8
-; AVX2-NEXT:    [[X2:%.*]] = getelementptr i64, ptr [[X]], i64 2
+; AVX2-NEXT:    [[X2:%.*]] = getelementptr i8, ptr [[X]], i64 16
 ; AVX2-NEXT:    [[V2:%.*]] = load i64, ptr [[X2]], align 8
 ; AVX2-NEXT:    [[D2:%.*]] = sdiv i64 [[V2]], 7
-; AVX2-NEXT:    [[O2:%.*]] = getelementptr i64, ptr [[DST]], i64 2
+; AVX2-NEXT:    [[O2:%.*]] = getelementptr i8, ptr [[DST]], i64 16
 ; AVX2-NEXT:    store i64 [[D2]], ptr [[O2]], align 8
-; AVX2-NEXT:    [[X3:%.*]] = getelementptr i64, ptr [[X]], i64 3
+; AVX2-NEXT:    [[X3:%.*]] = getelementptr i8, ptr [[X]], i64 24
 ; AVX2-NEXT:    [[V3:%.*]] = load i64, ptr [[X3]], align 8
 ; AVX2-NEXT:    [[D3:%.*]] = sdiv i64 [[V3]], 7
-; AVX2-NEXT:    [[O3:%.*]] = getelementptr i64, ptr [[DST]], i64 3
+; AVX2-NEXT:    [[O3:%.*]] = getelementptr i8, ptr [[DST]], i64 24
 ; AVX2-NEXT:    store i64 [[D3]], ptr [[O3]], align 8
-; AVX2-NEXT:    [[X4:%.*]] = getelementptr i64, ptr [[X]], i64 4
+; AVX2-NEXT:    [[X4:%.*]] = getelementptr i8, ptr [[X]], i64 32
 ; AVX2-NEXT:    [[V4:%.*]] = load i64, ptr [[X4]], align 8
 ; AVX2-NEXT:    [[D4:%.*]] = sdiv i64 [[V4]], 7
-; AVX2-NEXT:    [[O4:%.*]] = getelementptr i64, ptr [[DST]], i64 4
+; AVX2-NEXT:    [[O4:%.*]] = getelementptr i8, ptr [[DST]], i64 32
 ; AVX2-NEXT:    store i64 [[D4]], ptr [[O4]], align 8
-; AVX2-NEXT:    [[X5:%.*]] = getelementptr i64, ptr [[X]], i64 5
+; AVX2-NEXT:    [[X5:%.*]] = getelementptr i8, ptr [[X]], i64 40
 ; AVX2-NEXT:    [[V5:%.*]] = load i64, ptr [[X5]], align 8
 ; AVX2-NEXT:    [[D5:%.*]] = sdiv i64 [[V5]], 7
-; AVX2-NEXT:    [[O5:%.*]] = getelementptr i64, ptr [[DST]], i64 5
+; AVX2-NEXT:    [[O5:%.*]] = getelementptr i8, ptr [[DST]], i64 40
 ; AVX2-NEXT:    store i64 [[D5]], ptr [[O5]], align 8
-; AVX2-NEXT:    [[X6:%.*]] = getelementptr i64, ptr [[X]], i64 6
+; AVX2-NEXT:    [[X6:%.*]] = getelementptr i8, ptr [[X]], i64 48
 ; AVX2-NEXT:    [[V6:%.*]] = load i64, ptr [[X6]], align 8
 ; AVX2-NEXT:    [[D6:%.*]] = sdiv i64 [[V6]], 7
-; AVX2-NEXT:    [[O6:%.*]] = getelementptr i64, ptr [[DST]], i64 6
+; AVX2-NEXT:    [[O6:%.*]] = getelementptr i8, ptr [[DST]], i64 48
 ; AVX2-NEXT:    store i64 [[D6]], ptr [[O6]], align 8
-; AVX2-NEXT:    [[X7:%.*]] = getelementptr i64, ptr [[X]], i64 7
+; AVX2-NEXT:    [[X7:%.*]] = getelementptr i8, ptr [[X]], i64 56
 ; AVX2-NEXT:    [[V7:%.*]] = load i64, ptr [[X7]], align 8
 ; AVX2-NEXT:    [[D7:%.*]] = sdiv i64 [[V7]], 7
-; AVX2-NEXT:    [[O7:%.*]] = getelementptr i64, ptr [[DST]], i64 7
+; AVX2-NEXT:    [[O7:%.*]] = getelementptr i8, ptr [[DST]], i64 56
 ; AVX2-NEXT:    store i64 [[D7]], ptr [[O7]], align 8
 ; AVX2-NEXT:    ret void
 ;
 ; AVX512F-LABEL: define void @v8i64_sdiv(
 ; AVX512F-SAME: ptr noalias [[X:%.*]], ptr noalias [[DST:%.*]]) #[[ATTR0]] {
-; AVX512F-NEXT:    [[X0:%.*]] = getelementptr i64, ptr [[X]], i64 0
+; AVX512F-NEXT:    [[X0:%.*]] = getelementptr i8, ptr [[X]], i64 0
 ; AVX512F-NEXT:    [[V0:%.*]] = load i64, ptr [[X0]], align 8
 ; AVX512F-NEXT:    [[D0:%.*]] = sdiv i64 [[V0]], 7
-; AVX512F-NEXT:    [[O0:%.*]] = getelementptr i64, ptr [[DST]], i64 0
+; AVX512F-NEXT:    [[O0:%.*]] = getelementptr i8, ptr [[DST]], i64 0
 ; AVX512F-NEXT:    store i64 [[D0]], ptr [[O0]], align 8
-; AVX512F-NEXT:    [[X1:%.*]] = getelementptr i64, ptr [[X]], i64 1
+; AVX512F-NEXT:    [[X1:%.*]] = getelementptr i8, ptr [[X]], i64 8
 ; AVX512F-NEXT:    [[V1:%.*]] = load i64, ptr [[X1]], align 8
 ; AVX512F-NEXT:    [[D1:%.*]] = sdiv i64 [[V1]], 7
-; AVX512F-NEXT:    [[O1:%.*]] = getelementptr i64, ptr [[DST]], i64 1
+; AVX512F-NEXT:    [[O1:%.*]] = getelementptr i8, ptr [[DST]], i64 8
 ; AVX512F-NEXT:    store i64 [[D1]], ptr [[O1]], align 8
-; AVX512F-NEXT:    [[X2:%.*]] = getelementptr i64, ptr [[X]], i64 2
+; AVX512F-NEXT:    [[X2:%.*]] = getelementptr i8, ptr [[X]], i64 16
 ; AVX512F-NEXT:    [[V2:%.*]] = load i64, ptr [[X2]], align 8
 ; AVX512F-NEXT:    [[D2:%.*]] = sdiv i64 [[V2]], 7
-; AVX512F-NEXT:    [[O2:%.*]] = getelementptr i64, ptr [[DST]], i64 2
+; AVX512F-NEXT:    [[O2:%.*]] = getelementptr i8, ptr [[DST]], i64 16
 ; AVX512F-NEXT:    store i64 [[D2]], ptr [[O2]], align 8
-; AVX512F-NEXT:    [[X3:%.*]] = getelementptr i64, ptr [[X]], i64 3
+; AVX512F-NEXT:    [[X3:%.*]] = getelementptr i8, ptr [[X]], i64 24
 ; AVX512F-NEXT:    [[V3:%.*]] = load i64, ptr [[X3]], align 8
 ; AVX512F-NEXT:    [[D3:%.*]] = sdiv i64 [[V3]], 7
-; AVX512F-NEXT:    [[O3:%.*]] = getelementptr i64, ptr [[DST]], i64 3
+; AVX512F-NEXT:    [[O3:%.*]] = getelementptr i8, ptr [[DST]], i64 24
 ; AVX512F-NEXT:    store i64 [[D3]], ptr [[O3]], align 8
-; AVX512F-NEXT:    [[X4:%.*]] = getelementptr i64, ptr [[X]], i64 4
+; AVX512F-NEXT:    [[X4:%.*]] = getelementptr i8, ptr [[X]], i64 32
 ; AVX512F-NEXT:    [[V4:%.*]] = load i64, ptr [[X4]], align 8
 ; AVX512F-NEXT:    [[D4:%.*]] = sdiv i64 [[V4]], 7
-; AVX512F-NEXT:    [[O4:%.*]] = getelementptr i64, ptr [[DST]], i64 4
+; AVX512F-NEXT:    [[O4:%.*]] = getelementptr i8, ptr [[DST]], i64 32
 ; AVX512F-NEXT:    store i64 [[D4]], ptr [[O4]], align 8
-; AVX512F-NEXT:    [[X5:%.*]] = getelementptr i64, ptr [[X]], i64 5
+; AVX512F-NEXT:    [[X5:%.*]] = getelementptr i8, ptr [[X]], i64 40
 ; AVX512F-NEXT:    [[V5:%.*]] = load i64, ptr [[X5]], align 8
 ; AVX512F-NEXT:    [[D5:%.*]] = sdiv i64 [[V5]], 7
-; AVX512F-NEXT:    [[O5:%.*]] = getelementptr i64, ptr [[DST]], i64 5
+; AVX512F-NEXT:    [[O5:%.*]] = getelementptr i8, ptr [[DST]], i64 40
 ; AVX512F-NEXT:    store i64 [[D5]], ptr [[O5]], align 8
-; AVX512F-NEXT:    [[X6:%.*]] = getelementptr i64, ptr [[X]], i64 6
+; AVX512F-NEXT:    [[X6:%.*]] = getelementptr i8, ptr [[X]], i64 48
 ; AVX512F-NEXT:    [[V6:%.*]] = load i64, ptr [[X6]], align 8
 ; AVX512F-NEXT:    [[D6:%.*]] = sdiv i64 [[V6]], 7
-; AVX512F-NEXT:    [[O6:%.*]] = getelementptr i64, ptr [[DST]], i64 6
+; AVX512F-NEXT:    [[O6:%.*]] = getelementptr i8, ptr [[DST]], i64 48
 ; AVX512F-NEXT:    store i64 [[D6]], ptr [[O6]], align 8
-; AVX512F-NEXT:    [[X7:%.*]] = getelementptr i64, ptr [[X]], i64 7
+; AVX512F-NEXT:    [[X7:%.*]] = getelementptr i8, ptr [[X]], i64 56
 ; AVX512F-NEXT:    [[V7:%.*]] = load i64, ptr [[X7]], align 8
 ; AVX512F-NEXT:    [[D7:%.*]] = sdiv i64 [[V7]], 7
-; AVX512F-NEXT:    [[O7:%.*]] = getelementptr i64, ptr [[DST]], i64 7
+; AVX512F-NEXT:    [[O7:%.*]] = getelementptr i8, ptr [[DST]], i64 56
 ; AVX512F-NEXT:    store i64 [[D7]], ptr [[O7]], align 8
 ; AVX512F-NEXT:    ret void
 ;
 ; AVX512DQ-LABEL: define void @v8i64_sdiv(
 ; AVX512DQ-SAME: ptr noalias [[X:%.*]], ptr noalias [[DST:%.*]]) #[[ATTR0]] {
-; AVX512DQ-NEXT:    [[X0:%.*]] = getelementptr i64, ptr [[X]], i64 0
-; AVX512DQ-NEXT:    [[O0:%.*]] = getelementptr i64, ptr [[DST]], i64 0
+; AVX512DQ-NEXT:    [[X0:%.*]] = getelementptr i8, ptr [[X]], i64 0
+; AVX512DQ-NEXT:    [[O0:%.*]] = getelementptr i8, ptr [[DST]], i64 0
 ; AVX512DQ-NEXT:    [[TMP1:%.*]] = load <8 x i64>, ptr [[X0]], align 8
 ; AVX512DQ-NEXT:    [[TMP2:%.*]] = sdiv <8 x i64> [[TMP1]], splat (i64 7)
 ; AVX512DQ-NEXT:    store <8 x i64> [[TMP2]], ptr [[O0]], align 8
@@ -820,13 +820,13 @@ define void @v8i64_sdiv(ptr noalias %x, ptr noalias %dst) {
 ;
 ; AVX512DQ256-LABEL: define void @v8i64_sdiv(
 ; AVX512DQ256-SAME: ptr noalias [[X:%.*]], ptr noalias [[DST:%.*]]) #[[ATTR0]] {
-; AVX512DQ256-NEXT:    [[X0:%.*]] = getelementptr i64, ptr [[X]], i64 0
-; AVX512DQ256-NEXT:    [[O0:%.*]] = getelementptr i64, ptr [[DST]], i64 0
+; AVX512DQ256-NEXT:    [[X0:%.*]] = getelementptr i8, ptr [[X]], i64 0
+; AVX512DQ256-NEXT:    [[O0:%.*]] = getelementptr i8, ptr [[DST]], i64 0
 ; AVX512DQ256-NEXT:    [[TMP1:%.*]] = load <4 x i64>, ptr [[X0]], align 8
 ; AVX512DQ256-NEXT:    [[TMP2:%.*]] = sdiv <4 x i64> [[TMP1]], splat (i64 7)
 ; AVX512DQ256-NEXT:    store <4 x i64> [[TMP2]], ptr [[O0]], align 8
-; AVX512DQ256-NEXT:    [[X4:%.*]] = getelementptr i64, ptr [[X]], i64 4
-; AVX512DQ256-NEXT:    [[O4:%.*]] = getelementptr i64, ptr [[DST]], i64 4
+; AVX512DQ256-NEXT:    [[X4:%.*]] = getelementptr i8, ptr [[X]], i64 32
+; AVX512DQ256-NEXT:    [[O4:%.*]] = getelementptr i8, ptr [[DST]], i64 32
 ; AVX512DQ256-NEXT:    [[TMP3:%.*]] = load <4 x i64>, ptr [[X4]], align 8
 ; AVX512DQ256-NEXT:    [[TMP4:%.*]] = sdiv <4 x i64> [[TMP3]], splat (i64 7)
 ; AVX512DQ256-NEXT:    store <4 x i64> [[TMP4]], ptr [[O4]], align 8
@@ -878,140 +878,140 @@ define void @v8i64_sdiv(ptr noalias %x, ptr noalias %dst) {
 define void @v8i64_sdiv_nonuniform(ptr noalias %x, ptr noalias %dst) {
 ; SSE-LABEL: define void @v8i64_sdiv_nonuniform(
 ; SSE-SAME: ptr noalias [[X:%.*]], ptr noalias [[DST:%.*]]) #[[ATTR0]] {
-; SSE-NEXT:    [[X0:%.*]] = getelementptr i64, ptr [[X]], i64 0
+; SSE-NEXT:    [[X0:%.*]] = getelementptr i8, ptr [[X]], i64 0
 ; SSE-NEXT:    [[V0:%.*]] = load i64, ptr [[X0]], align 8
 ; SSE-NEXT:    [[D0:%.*]] = sdiv i64 [[V0]], 3
-; SSE-NEXT:    [[O0:%.*]] = getelementptr i64, ptr [[DST]], i64 0
+; SSE-NEXT:    [[O0:%.*]] = getelementptr i8, ptr [[DST]], i64 0
 ; SSE-NEXT:    store i64 [[D0]], ptr [[O0]], align 8
-; SSE-NEXT:    [[X1:%.*]] = getelementptr i64, ptr [[X]], i64 1
+; SSE-NEXT:    [[X1:%.*]] = getelementptr i8, ptr [[X]], i64 8
 ; SSE-NEXT:    [[V1:%.*]] = load i64, ptr [[X1]], align 8
 ; SSE-NEXT:    [[D1:%.*]] = sdiv i64 [[V1]], 5
-; SSE-NEXT:    [[O1:%.*]] = getelementptr i64, ptr [[DST]], i64 1
+; SSE-NEXT:    [[O1:%.*]] = getelementptr i8, ptr [[DST]], i64 8
 ; SSE-NEXT:    store i64 [[D1]], ptr [[O1]], align 8
-; SSE-NEXT:    [[X2:%.*]] = getelementptr i64, ptr [[X]], i64 2
+; SSE-NEXT:    [[X2:%.*]] = getelementptr i8, ptr [[X]], i64 16
 ; SSE-NEXT:    [[V2:%.*]] = load i64, ptr [[X2]], align 8
 ; SSE-NEXT:    [[D2:%.*]] = sdiv i64 [[V2]], 7
-; SSE-NEXT:    [[O2:%.*]] = getelementptr i64, ptr [[DST]], i64 2
+; SSE-NEXT:    [[O2:%.*]] = getelementptr i8, ptr [[DST]], i64 16
 ; SSE-NEXT:    store i64 [[D2]], ptr [[O2]], align 8
-; SSE-NEXT:    [[X3:%.*]] = getelementptr i64, ptr [[X]], i64 3
+; SSE-NEXT:    [[X3:%.*]] = getelementptr i8, ptr [[X]], i64 24
 ; SSE-NEXT:    [[V3:%.*]] = load i64, ptr [[X3]], align 8
 ; SSE-NEXT:    [[D3:%.*]] = sdiv i64 [[V3]], 11
-; SSE-NEXT:    [[O3:%.*]] = getelementptr i64, ptr [[DST]], i64 3
+; SSE-NEXT:    [[O3:%.*]] = getelementptr i8, ptr [[DST]], i64 24
 ; SSE-NEXT:    store i64 [[D3]], ptr [[O3]], align 8
-; SSE-NEXT:    [[X4:%.*]] = getelementptr i64, ptr [[X]], i64 4
+; SSE-NEXT:    [[X4:%.*]] = getelementptr i8, ptr [[X]], i64 32
 ; SSE-NEXT:    [[V4:%.*]] = load i64, ptr [[X4]], align 8
 ; SSE-NEXT:    [[D4:%.*]] = sdiv i64 [[V4]], 13
-; SSE-NEXT:    [[O4:%.*]] = getelementptr i64, ptr [[DST]], i64 4
+; SSE-NEXT:    [[O4:%.*]] = getelementptr i8, ptr [[DST]], i64 32
 ; SSE-NEXT:    store i64 [[D4]], ptr [[O4]], align 8
-; SSE-NEXT:    [[X5:%.*]] = getelementptr i64, ptr [[X]], i64 5
+; SSE-NEXT:    [[X5:%.*]] = getelementptr i8, ptr [[X]], i64 40
 ; SSE-NEXT:    [[V5:%.*]] = load i64, ptr [[X5]], align 8
 ; SSE-NEXT:    [[D5:%.*]] = sdiv i64 [[V5]], 17
-; SSE-NEXT:    [[O5:%.*]] = getelementptr i64, ptr [[DST]], i64 5
+; SSE-NEXT:    [[O5:%.*]] = getelementptr i8, ptr [[DST]], i64 40
 ; SSE-NEXT:    store i64 [[D5]], ptr [[O5]], align 8
-; SSE-NEXT:    [[X6:%.*]] = getelementptr i64, ptr [[X]], i64 6
+; SSE-NEXT:    [[X6:%.*]] = getelementptr i8, ptr [[X]], i64 48
 ; SSE-NEXT:    [[V6:%.*]] = load i64, ptr [[X6]], align 8
 ; SSE-NEXT:    [[D6:%.*]] = sdiv i64 [[V6]], 19
-; SSE-NEXT:    [[O6:%.*]] = getelementptr i64, ptr [[DST]], i64 6
+; SSE-NEXT:    [[O6:%.*]] = getelementptr i8, ptr [[DST]], i64 48
 ; SSE-NEXT:    store i64 [[D6]], ptr [[O6]], align 8
-; SSE-NEXT:    [[X7:%.*]] = getelementptr i64, ptr [[X]], i64 7
+; SSE-NEXT:    [[X7:%.*]] = getelementptr i8, ptr [[X]], i64 56
 ; SSE-NEXT:    [[V7:%.*]] = load i64, ptr [[X7]], align 8
 ; SSE-NEXT:    [[D7:%.*]] = sdiv i64 [[V7]], 23
-; SSE-NEXT:    [[O7:%.*]] = getelementptr i64, ptr [[DST]], i64 7
+; SSE-NEXT:    [[O7:%.*]] = getelementptr i8, ptr [[DST]], i64 56
 ; SSE-NEXT:    store i64 [[D7]], ptr [[O7]], align 8
 ; SSE-NEXT:    ret void
 ;
 ; AVX2-LABEL: define void @v8i64_sdiv_nonuniform(
 ; AVX2-SAME: ptr noalias [[X:%.*]], ptr noalias [[DST:%.*]]) #[[ATTR0]] {
-; AVX2-NEXT:    [[X0:%.*]] = getelementptr i64, ptr [[X]], i64 0
+; AVX2-NEXT:    [[X0:%.*]] = getelementptr i8, ptr [[X]], i64 0
 ; AVX2-NEXT:    [[V0:%.*]] = load i64, ptr [[X0]], align 8
 ; AVX2-NEXT:    [[D0:%.*]] = sdiv i64 [[V0]], 3
-; AVX2-NEXT:    [[O0:%.*]] = getelementptr i64, ptr [[DST]], i64 0
+; AVX2-NEXT:    [[O0:%.*]] = getelementptr i8, ptr [[DST]], i64 0
 ; AVX2-NEXT:    store i64 [[D0]], ptr [[O0]], align 8
-; AVX2-NEXT:    [[X1:%.*]] = getelementptr i64, ptr [[X]], i64 1
+; AVX2-NEXT:    [[X1:%.*]] = getelementptr i8, ptr [[X]], i64 8
 ; AVX2-NEXT:    [[V1:%.*]] = load i64, ptr [[X1]], align 8
 ; AVX2-NEXT:    [[D1:%.*]] = sdiv i64 [[V1]], 5
-; AVX2-NEXT:    [[O1:%.*]] = getelementptr i64, ptr [[DST]], i64 1
+; AVX2-NEXT:    [[O1:%.*]] = getelementptr i8, ptr [[DST]], i64 8
 ; AVX2-NEXT:    store i64 [[D1]], ptr [[O1]], align 8
-; AVX2-NEXT:    [[X2:%.*]] = getelementptr i64, ptr [[X]], i64 2
+; AVX2-NEXT:    [[X2:%.*]] = getelementptr i8, ptr [[X]], i64 16
 ; AVX2-NEXT:    [[V2:%.*]] = load i64, ptr [[X2]], align 8
 ; AVX2-NEXT:    [[D2:%.*]] = sdiv i64 [[V2]], 7
-; AVX2-NEXT:    [[O2:%.*]] = getelementptr i64, ptr [[DST]], i64 2
+; AVX2-NEXT:    [[O2:%.*]] = getelementptr i8, ptr [[DST]], i64 16
 ; AVX2-NEXT:    store i64 [[D2]], ptr [[O2]], align 8
-; AVX2-NEXT:    [[X3:%.*]] = getelementptr i64, ptr [[X]], i64 3
+; AVX2-NEXT:    [[X3:%.*]] = getelementptr i8, ptr [[X]], i64 24
 ; AVX2-NEXT:    [[V3:%.*]] = load i64, ptr [[X3]], align 8
 ; AVX2-NEXT:    [[D3:%.*]] = sdiv i64 [[V3]], 11
-; AVX2-NEXT:    [[O3:%.*]] = getelementptr i64, ptr [[DST]], i64 3
+; AVX2-NEXT:    [[O3:%.*]] = getelementptr i8, ptr [[DST]], i64 24
 ; AVX2-NEXT:    store i64 [[D3]], ptr [[O3]], align 8
-; AVX2-NEXT:    [[X4:%.*]] = getelementptr i64, ptr [[X]], i64 4
+; AVX2-NEXT:    [[X4:%.*]] = getelementptr i8, ptr [[X]], i64 32
 ; AVX2-NEXT:    [[V4:%.*]] = load i64, ptr [[X4]], align 8
 ; AVX2-NEXT:    [[D4:%.*]] = sdiv i64 [[V4]], 13
-; AVX2-NEXT:    [[O4:%.*]] = getelementptr i64, ptr [[DST]], i64 4
+; AVX2-NEXT:    [[O4:%.*]] = getelementptr i8, ptr [[DST]], i64 32
 ; AVX2-NEXT:    store i64 [[D4]], ptr [[O4]], align 8
-; AVX2-NEXT:    [[X5:%.*]] = getelementptr i64, ptr [[X]], i64 5
+; AVX2-NEXT:    [[X5:%.*]] = getelementptr i8, ptr [[X]], i64 40
 ; AVX2-NEXT:    [[V5:%.*]] = load i64, ptr [[X5]], align 8
 ; AVX2-NEXT:    [[D5:%.*]] = sdiv i64 [[V5]], 17
-; AVX2-NEXT:    [[O5:%.*]] = getelementptr i64, ptr [[DST]], i64 5
+; AVX2-NEXT:    [[O5:%.*]] = getelementptr i8, ptr [[DST]], i64 40
 ; AVX2-NEXT:    store i64 [[D5]], ptr [[O5]], align 8
-; AVX2-NEXT:    [[X6:%.*]] = getelementptr i64, ptr [[X]], i64 6
+; AVX2-NEXT:    [[X6:%.*]] = getelementptr i8, ptr [[X]], i64 48
 ; AVX2-NEXT:    [[V6:%.*]] = load i64, ptr [[X6]], align 8
 ; AVX2-NEXT:    [[D6:%.*]] = sdiv i64 [[V6]], 19
-; AVX2-NEXT:    [[O6:%.*]] = getelementptr i64, ptr [[DST]], i64 6
+; AVX2-NEXT:    [[O6:%.*]] = getelementptr i8, ptr [[DST]], i64 48
 ; AVX2-NEXT:    store i64 [[D6]], ptr [[O6]], align 8
-; AVX2-NEXT:    [[X7:%.*]] = getelementptr i64, ptr [[X]], i64 7
+; AVX2-NEXT:    [[X7:%.*]] = getelementptr i8, ptr [[X]], i64 56
 ; AVX2-NEXT:    [[V7:%.*]] = load i64, ptr [[X7]], align 8
 ; AVX2-NEXT:    [[D7:%.*]] = sdiv i64 [[V7]], 23
-; AVX2-NEXT:    [[O7:%.*]] = getelementptr i64, ptr [[DST]], i64 7
+; AVX2-NEXT:    [[O7:%.*]] = getelementptr i8, ptr [[DST]], i64 56
 ; AVX2-NEXT:    store i64 [[D7]], ptr [[O7]], align 8
 ; AVX2-NEXT:    ret void
 ;
 ; AVX512F-LABEL: define void @v8i64_sdiv_nonuniform(
 ; AVX512F-SAME: ptr noalias [[X:%.*]], ptr noalias [[DST:%.*]]) #[[ATTR0]] {
-; AVX512F-NEXT:    [[X0:%.*]] = getelementptr i64, ptr [[X]], i64 0
+; AVX512F-NEXT:    [[X0:%.*]] = getelementptr i8, ptr [[X]], i64 0
 ; AVX512F-NEXT:    [[V0:%.*]] = load i64, ptr [[X0]], align 8
 ; AVX512F-NEXT:    [[D0:%.*]] = sdiv i64 [[V0]], 3
-; AVX512F-NEXT:    [[O0:%.*]] = getelementptr i64, ptr [[DST]], i64 0
+; AVX512F-NEXT:    [[O0:%.*]] = getelementptr i8, ptr [[DST]], i64 0
 ; AVX512F-NEXT:    store i64 [[D0]], ptr [[O0]], align 8
-; AVX512F-NEXT:    [[X1:%.*]] = getelementptr i64, ptr [[X]], i64 1
+; AVX512F-NEXT:    [[X1:%.*]] = getelementptr i8, ptr [[X]], i64 8
 ; AVX512F-NEXT:    [[V1:%.*]] = load i64, ptr [[X1]], align 8
 ; AVX512F-NEXT:    [[D1:%.*]] = sdiv i64 [[V1]], 5
-; AVX512F-NEXT:    [[O1:%.*]] = getelementptr i64, ptr [[DST]], i64 1
+; AVX512F-NEXT:    [[O1:%.*]] = getelementptr i8, ptr [[DST]], i64 8
 ; AVX512F-NEXT:    store i64 [[D1]], ptr [[O1]], align 8
-; AVX512F-NEXT:    [[X2:%.*]] = getelementptr i64, ptr [[X]], i64 2
+; AVX512F-NEXT:    [[X2:%.*]] = getelementptr i8, ptr [[X]], i64 16
 ; AVX512F-NEXT:    [[V2:%.*]] = load i64, ptr [[X2]], align 8
 ; AVX512F-NEXT:    [[D2:%.*]] = sdiv i64 [[V2]], 7
-; AVX512F-NEXT:    [[O2:%.*]] = getelementptr i64, ptr [[DST]], i64 2
+; AVX512F-NEXT:    [[O2:%.*]] = getelementptr i8, ptr [[DST]], i64 16
 ; AVX512F-NEXT:    store i64 [[D2]], ptr [[O2]], align 8
-; AVX512F-NEXT:    [[X3:%.*]] = getelementptr i64, ptr [[X]], i64 3
+; AVX512F-NEXT:    [[X3:%.*]] = getelementptr i8, ptr [[X]], i64 24
 ; AVX512F-NEXT:    [[V3:%.*]] = load i64, ptr [[X3]], align 8
 ; AVX512F-NEXT:    [[D3:%.*]] = sdiv i64 [[V3]], 11
-; AVX512F-NEXT:    [[O3:%.*]] = getelementptr i64, ptr [[DST]], i64 3
+; AVX512F-NEXT:    [[O3:%.*]] = getelementptr i8, ptr [[DST]], i64 24
 ; AVX512F-NEXT:    store i64 [[D3]], ptr [[O3]], align 8
-; AVX512F-NEXT:    [[X4:%.*]] = getelementptr i64, ptr [[X]], i64 4
+; AVX512F-NEXT:    [[X4:%.*]] = getelementptr i8, ptr [[X]], i64 32
 ; AVX512F-NEXT:    [[V4:%.*]] = load i64, ptr [[X4]], align 8
 ; AVX512F-NEXT:    [[D4:%.*]] = sdiv i64 [[V4]], 13
-; AVX512F-NEXT:    [[O4:%.*]] = getelementptr i64, ptr [[DST]], i64 4
+; AVX512F-NEXT:    [[O4:%.*]] = getelementptr i8, ptr [[DST]], i64 32
 ; AVX512F-NEXT:    store i64 [[D4]], ptr [[O4]], align 8
-; AVX512F-NEXT:    [[X5:%.*]] = getelementptr i64, ptr [[X]], i64 5
+; AVX512F-NEXT:    [[X5:%.*]] = getelementptr i8, ptr [[X]], i64 40
 ; AVX512F-NEXT:    [[V5:%.*]] = load i64, ptr [[X5]], align 8
 ; AVX512F-NEXT:    [[D5:%.*]] = sdiv i64 [[V5]], 17
-; AVX512F-NEXT:    [[O5:%.*]] = getelementptr i64, ptr [[DST]], i64 5
+; AVX512F-NEXT:    [[O5:%.*]] = getelementptr i8, ptr [[DST]], i64 40
 ; AVX512F-NEXT:    store i64 [[D5]], ptr [[O5]], align 8
-; AVX512F-NEXT:    [[X6:%.*]] = getelementptr i64, ptr [[X]], i64 6
+; AVX512F-NEXT:    [[X6:%.*]] = getelementptr i8, ptr [[X]], i64 48
 ; AVX512F-NEXT:    [[V6:%.*]] = load i64, ptr [[X6]], align 8
 ; AVX512F-NEXT:    [[D6:%.*]] = sdiv i64 [[V6]], 19
-; AVX512F-NEXT:    [[O6:%.*]] = getelementptr i64, ptr [[DST]], i64 6
+; AVX512F-NEXT:    [[O6:%.*]] = getelementptr i8, ptr [[DST]], i64 48
 ; AVX512F-NEXT:    store i64 [[D6]], ptr [[O6]], align 8
-; AVX512F-NEXT:    [[X7:%.*]] = getelementptr i64, ptr [[X]], i64 7
+; AVX512F-NEXT:    [[X7:%.*]] = getelementptr i8, ptr [[X]], i64 56
 ; AVX512F-NEXT:    [[V7:%.*]] = load i64, ptr [[X7]], align 8
 ; AVX512F-NEXT:    [[D7:%.*]] = sdiv i64 [[V7]], 23
-; AVX512F-NEXT:    [[O7:%.*]] = getelementptr i64, ptr [[DST]], i64 7
+; AVX512F-NEXT:    [[O7:%.*]] = getelementptr i8, ptr [[DST]], i64 56
 ; AVX512F-NEXT:    store i64 [[D7]], ptr [[O7]], align 8
 ; AVX512F-NEXT:    ret void
 ;
 ; AVX512DQ-LABEL: define void @v8i64_sdiv_nonuniform(
 ; AVX512DQ-SAME: ptr noalias [[X:%.*]], ptr noalias [[DST:%.*]]) #[[ATTR0]] {
-; AVX512DQ-NEXT:    [[X0:%.*]] = getelementptr i64, ptr [[X]], i64 0
-; AVX512DQ-NEXT:    [[O0:%.*]] = getelementptr i64, ptr [[DST]], i64 0
+; AVX512DQ-NEXT:    [[X0:%.*]] = getelementptr i8, ptr [[X]], i64 0
+; AVX512DQ-NEXT:    [[O0:%.*]] = getelementptr i8, ptr [[DST]], i64 0
 ; AVX512DQ-NEXT:    [[TMP1:%.*]] = load <8 x i64>, ptr [[X0]], align 8
 ; AVX512DQ-NEXT:    [[TMP2:%.*]] = sdiv <8 x i64> [[TMP1]], <i64 3, i64 5, i64 7, i64 11, i64 13, i64 17, i64 19, i64 23>
 ; AVX512DQ-NEXT:    store <8 x i64> [[TMP2]], ptr [[O0]], align 8
@@ -1019,13 +1019,13 @@ define void @v8i64_sdiv_nonuniform(ptr noalias %x, ptr noalias %dst) {
 ;
 ; AVX512DQ256-LABEL: define void @v8i64_sdiv_nonuniform(
 ; AVX512DQ256-SAME: ptr noalias [[X:%.*]], ptr noalias [[DST:%.*]]) #[[ATTR0]] {
-; AVX512DQ256-NEXT:    [[X0:%.*]] = getelementptr i64, ptr [[X]], i64 0
-; AVX512DQ256-NEXT:    [[O0:%.*]] = getelementptr i64, ptr [[DST]], i64 0
+; AVX512DQ256-NEXT:    [[X0:%.*]] = getelementptr i8, ptr [[X]], i64 0
+; AVX512DQ256-NEXT:    [[O0:%.*]] = getelementptr i8, ptr [[DST]], i64 0
 ; AVX512DQ256-NEXT:    [[TMP1:%.*]] = load <4 x i64>, ptr [[X0]], align 8
 ; AVX512DQ256-NEXT:    [[TMP2:%.*]] = sdiv <4 x i64> [[TMP1]], <i64 3, i64 5, i64 7, i64 11>
 ; AVX512DQ256-NEXT:    store <4 x i64> [[TMP2]], ptr [[O0]], align 8
-; AVX512DQ256-NEXT:    [[X4:%.*]] = getelementptr i64, ptr [[X]], i64 4
-; AVX512DQ256-NEXT:    [[O4:%.*]] = getelementptr i64, ptr [[DST]], i64 4
+; AVX512DQ256-NEXT:    [[X4:%.*]] = getelementptr i8, ptr [[X]], i64 32
+; AVX512DQ256-NEXT:    [[O4:%.*]] = getelementptr i8, ptr [[DST]], i64 32
 ; AVX512DQ256-NEXT:    [[TMP3:%.*]] = load <4 x i64>, ptr [[X4]], align 8
 ; AVX512DQ256-NEXT:    [[TMP4:%.*]] = sdiv <4 x i64> [[TMP3]], <i64 13, i64 17, i64 19, i64 23>
 ; AVX512DQ256-NEXT:    store <4 x i64> [[TMP4]], ptr [[O4]], align 8
@@ -1077,32 +1077,32 @@ define void @v8i64_sdiv_nonuniform(ptr noalias %x, ptr noalias %dst) {
 define void @v4i64_urem(ptr noalias %x, ptr noalias %dst) {
 ; SSE-LABEL: define void @v4i64_urem(
 ; SSE-SAME: ptr noalias [[X:%.*]], ptr noalias [[DST:%.*]]) #[[ATTR0]] {
-; SSE-NEXT:    [[X0:%.*]] = getelementptr i64, ptr [[X]], i64 0
+; SSE-NEXT:    [[X0:%.*]] = getelementptr i8, ptr [[X]], i64 0
 ; SSE-NEXT:    [[V0:%.*]] = load i64, ptr [[X0]], align 8
 ; SSE-NEXT:    [[D0:%.*]] = urem i64 [[V0]], 7
-; SSE-NEXT:    [[O0:%.*]] = getelementptr i64, ptr [[DST]], i64 0
+; SSE-NEXT:    [[O0:%.*]] = getelementptr i8, ptr [[DST]], i64 0
 ; SSE-NEXT:    store i64 [[D0]], ptr [[O0]], align 8
-; SSE-NEXT:    [[X1:%.*]] = getelementptr i64, ptr [[X]], i64 1
+; SSE-NEXT:    [[X1:%.*]] = getelementptr i8, ptr [[X]], i64 8
 ; SSE-NEXT:    [[V1:%.*]] = load i64, ptr [[X1]], align 8
 ; SSE-NEXT:    [[D1:%.*]] = urem i64 [[V1]], 7
-; SSE-NEXT:    [[O1:%.*]] = getelementptr i64, ptr [[DST]], i64 1
+; SSE-NEXT:    [[O1:%.*]] = getelementptr i8, ptr [[DST]], i64 8
 ; SSE-NEXT:    store i64 [[D1]], ptr [[O1]], align 8
-; SSE-NEXT:    [[X2:%.*]] = getelementptr i64, ptr [[X]], i64 2
+; SSE-NEXT:    [[X2:%.*]] = getelementptr i8, ptr [[X]], i64 16
 ; SSE-NEXT:    [[V2:%.*]] = load i64, ptr [[X2]], align 8
 ; SSE-NEXT:    [[D2:%.*]] = urem i64 [[V2]], 7
-; SSE-NEXT:    [[O2:%.*]] = getelementptr i64, ptr [[DST]], i64 2
+; SSE-NEXT:    [[O2:%.*]] = getelementptr i8, ptr [[DST]], i64 16
 ; SSE-NEXT:    store i64 [[D2]], ptr [[O2]], align 8
-; SSE-NEXT:    [[X3:%.*]] = getelementptr i64, ptr [[X]], i64 3
+; SSE-NEXT:    [[X3:%.*]] = getelementptr i8, ptr [[X]], i64 24
 ; SSE-NEXT:    [[V3:%.*]] = load i64, ptr [[X3]], align 8
 ; SSE-NEXT:    [[D3:%.*]] = urem i64 [[V3]], 7
-; SSE-NEXT:    [[O3:%.*]] = getelementptr i64, ptr [[DST]], i64 3
+; SSE-NEXT:    [[O3:%.*]] = getelementptr i8, ptr [[DST]], i64 24
 ; SSE-NEXT:    store i64 [[D3]], ptr [[O3]], align 8
 ; SSE-NEXT:    ret void
 ;
 ; AVX2-LABEL: define void @v4i64_urem(
 ; AVX2-SAME: ptr noalias [[X:%.*]], ptr noalias [[DST:%.*]]) #[[ATTR0]] {
-; AVX2-NEXT:    [[X0:%.*]] = getelementptr i64, ptr [[X]], i64 0
-; AVX2-NEXT:    [[O0:%.*]] = getelementptr i64, ptr [[DST]], i64 0
+; AVX2-NEXT:    [[X0:%.*]] = getelementptr i8, ptr [[X]], i64 0
+; AVX2-NEXT:    [[O0:%.*]] = getelementptr i8, ptr [[DST]], i64 0
 ; AVX2-NEXT:    [[TMP1:%.*]] = load <4 x i64>, ptr [[X0]], align 8
 ; AVX2-NEXT:    [[TMP2:%.*]] = urem <4 x i64> [[TMP1]], splat (i64 7)
 ; AVX2-NEXT:    store <4 x i64> [[TMP2]], ptr [[O0]], align 8
@@ -1110,8 +1110,8 @@ define void @v4i64_urem(ptr noalias %x, ptr noalias %dst) {
 ;
 ; AVX512F-LABEL: define void @v4i64_urem(
 ; AVX512F-SAME: ptr noalias [[X:%.*]], ptr noalias [[DST:%.*]]) #[[ATTR0]] {
-; AVX512F-NEXT:    [[X0:%.*]] = getelementptr i64, ptr [[X]], i64 0
-; AVX512F-NEXT:    [[O0:%.*]] = getelementptr i64, ptr [[DST]], i64 0
+; AVX512F-NEXT:    [[X0:%.*]] = getelementptr i8, ptr [[X]], i64 0
+; AVX512F-NEXT:    [[O0:%.*]] = getelementptr i8, ptr [[DST]], i64 0
 ; AVX512F-NEXT:    [[TMP1:%.*]] = load <4 x i64>, ptr [[X0]], align 8
 ; AVX512F-NEXT:    [[TMP2:%.*]] = urem <4 x i64> [[TMP1]], splat (i64 7)
 ; AVX512F-NEXT:    store <4 x i64> [[TMP2]], ptr [[O0]], align 8
@@ -1119,8 +1119,8 @@ define void @v4i64_urem(ptr noalias %x, ptr noalias %dst) {
 ;
 ; AVX512DQ-LABEL: define void @v4i64_urem(
 ; AVX512DQ-SAME: ptr noalias [[X:%.*]], ptr noalias [[DST:%.*]]) #[[ATTR0]] {
-; AVX512DQ-NEXT:    [[X0:%.*]] = getelementptr i64, ptr [[X]], i64 0
-; AVX512DQ-NEXT:    [[O0:%.*]] = getelementptr i64, ptr [[DST]], i64 0
+; AVX512DQ-NEXT:    [[X0:%.*]] = getelementptr i8, ptr [[X]], i64 0
+; AVX512DQ-NEXT:    [[O0:%.*]] = getelementptr i8, ptr [[DST]], i64 0
 ; AVX512DQ-NEXT:    [[TMP1:%.*]] = load <4 x i64>, ptr [[X0]], align 8
 ; AVX512DQ-NEXT:    [[TMP2:%.*]] = urem <4 x i64> [[TMP1]], splat (i64 7)
 ; AVX512DQ-NEXT:    store <4 x i64> [[TMP2]], ptr [[O0]], align 8
@@ -1128,8 +1128,8 @@ define void @v4i64_urem(ptr noalias %x, ptr noalias %dst) {
 ;
 ; AVX512DQ256-LABEL: define void @v4i64_urem(
 ; AVX512DQ256-SAME: ptr noalias [[X:%.*]], ptr noalias [[DST:%.*]]) #[[ATTR0]] {
-; AVX512DQ256-NEXT:    [[X0:%.*]] = getelementptr i64, ptr [[X]], i64 0
-; AVX512DQ256-NEXT:    [[O0:%.*]] = getelementptr i64, ptr [[DST]], i64 0
+; AVX512DQ256-NEXT:    [[X0:%.*]] = getelementptr i8, ptr [[X]], i64 0
+; AVX512DQ256-NEXT:    [[O0:%.*]] = getelementptr i8, ptr [[DST]], i64 0
 ; AVX512DQ256-NEXT:    [[TMP1:%.*]] = load <4 x i64>, ptr [[X0]], align 8
 ; AVX512DQ256-NEXT:    [[TMP2:%.*]] = urem <4 x i64> [[TMP1]], splat (i64 7)
 ; AVX512DQ256-NEXT:    store <4 x i64> [[TMP2]], ptr [[O0]], align 8
@@ -1161,32 +1161,32 @@ define void @v4i64_urem(ptr noalias %x, ptr noalias %dst) {
 define void @v4i64_urem_nonuniform(ptr noalias %x, ptr noalias %dst) {
 ; SSE-LABEL: define void @v4i64_urem_nonuniform(
 ; SSE-SAME: ptr noalias [[X:%.*]], ptr noalias [[DST:%.*]]) #[[ATTR0]] {
-; SSE-NEXT:    [[X0:%.*]] = getelementptr i64, ptr [[X]], i64 0
+; SSE-NEXT:    [[X0:%.*]] = getelementptr i8, ptr [[X]], i64 0
 ; SSE-NEXT:    [[V0:%.*]] = load i64, ptr [[X0]], align 8
 ; SSE-NEXT:    [[D0:%.*]] = urem i64 [[V0]], 3
-; SSE-NEXT:    [[O0:%.*]] = getelementptr i64, ptr [[DST]], i64 0
+; SSE-NEXT:    [[O0:%.*]] = getelementptr i8, ptr [[DST]], i64 0
 ; SSE-NEXT:    store i64 [[D0]], ptr [[O0]], align 8
-; SSE-NEXT:    [[X1:%.*]] = getelementptr i64, ptr [[X]], i64 1
+; SSE-NEXT:    [[X1:%.*]] = getelementptr i8, ptr [[X]], i64 8
 ; SSE-NEXT:    [[V1:%.*]] = load i64, ptr [[X1]], align 8
 ; SSE-NEXT:    [[D1:%.*]] = urem i64 [[V1]], 5
-; SSE-NEXT:    [[O1:%.*]] = getelementptr i64, ptr [[DST]], i64 1
+; SSE-NEXT:    [[O1:%.*]] = getelementptr i8, ptr [[DST]], i64 8
 ; SSE-NEXT:    store i64 [[D1]], ptr [[O1]], align 8
-; SSE-NEXT:    [[X2:%.*]] = getelementptr i64, ptr [[X]], i64 2
+; SSE-NEXT:    [[X2:%.*]] = getelementptr i8, ptr [[X]], i64 16
 ; SSE-NEXT:    [[V2:%.*]] = load i64, ptr [[X2]], align 8
 ; SSE-NEXT:    [[D2:%.*]] = urem i64 [[V2]], 7
-; SSE-NEXT:    [[O2:%.*]] = getelementptr i64, ptr [[DST]], i64 2
+; SSE-NEXT:    [[O2:%.*]] = getelementptr i8, ptr [[DST]], i64 16
 ; SSE-NEXT:    store i64 [[D2]], ptr [[O2]], align 8
-; SSE-NEXT:    [[X3:%.*]] = getelementptr i64, ptr [[X]], i64 3
+; SSE-NEXT:    [[X3:%.*]] = getelementptr i8, ptr [[X]], i64 24
 ; SSE-NEXT:    [[V3:%.*]] = load i64, ptr [[X3]], align 8
 ; SSE-NEXT:    [[D3:%.*]] = urem i64 [[V3]], 11
-; SSE-NEXT:    [[O3:%.*]] = getelementptr i64, ptr [[DST]], i64 3
+; SSE-NEXT:    [[O3:%.*]] = getelementptr i8, ptr [[DST]], i64 24
 ; SSE-NEXT:    store i64 [[D3]], ptr [[O3]], align 8
 ; SSE-NEXT:    ret void
 ;
 ; AVX2-LABEL: define void @v4i64_urem_nonuniform(
 ; AVX2-SAME: ptr noalias [[X:%.*]], ptr noalias [[DST:%.*]]) #[[ATTR0]] {
-; AVX2-NEXT:    [[X0:%.*]] = getelementptr i64, ptr [[X]], i64 0
-; AVX2-NEXT:    [[O0:%.*]] = getelementptr i64, ptr [[DST]], i64 0
+; AVX2-NEXT:    [[X0:%.*]] = getelementptr i8, ptr [[X]], i64 0
+; AVX2-NEXT:    [[O0:%.*]] = getelementptr i8, ptr [[DST]], i64 0
 ; AVX2-NEXT:    [[TMP1:%.*]] = load <4 x i64>, ptr [[X0]], align 8
 ; AVX2-NEXT:    [[TMP2:%.*]] = urem <4 x i64> [[TMP1]], <i64 3, i64 5, i64 7, i64 11>
 ; AVX2-NEXT:    store <4 x i64> [[TMP2]], ptr [[O0]], align 8
@@ -1194,8 +1194,8 @@ define void @v4i64_urem_nonuniform(ptr noalias %x, ptr noalias %dst) {
 ;
 ; AVX512F-LABEL: define void @v4i64_urem_nonuniform(
 ; AVX512F-SAME: ptr noalias [[X:%.*]], ptr noalias [[DST:%.*]]) #[[ATTR0]] {
-; AVX512F-NEXT:    [[X0:%.*]] = getelementptr i64, ptr [[X]], i64 0
-; AVX512F-NEXT:    [[O0:%.*]] = getelementptr i64, ptr [[DST]], i64 0
+; AVX512F-NEXT:    [[X0:%.*]] = getelementptr i8, ptr [[X]], i64 0
+; AVX512F-NEXT:    [[O0:%.*]] = getelementptr i8, ptr [[DST]], i64 0
 ; AVX512F-NEXT:    [[TMP1:%.*]] = load <4 x i64>, ptr [[X0]], align 8
 ; AVX512F-NEXT:    [[TMP2:%.*]] = urem <4 x i64> [[TMP1]], <i64 3, i64 5, i64 7, i64 11>
 ; AVX512F-NEXT:    store <4 x i64> [[TMP2]], ptr [[O0]], align 8
@@ -1203,8 +1203,8 @@ define void @v4i64_urem_nonuniform(ptr noalias %x, ptr noalias %dst) {
 ;
 ; AVX512DQ-LABEL: define void @v4i64_urem_nonuniform(
 ; AVX512DQ-SAME: ptr noalias [[X:%.*]], ptr noalias [[DST:%.*]]) #[[ATTR0]] {
-; AVX512DQ-NEXT:    [[X0:%.*]] = getelementptr i64, ptr [[X]], i64 0
-; AVX512DQ-NEXT:    [[O0:%.*]] = getelementptr i64, ptr [[DST]], i64 0
+; AVX512DQ-NEXT:    [[X0:%.*]] = getelementptr i8, ptr [[X]], i64 0
+; AVX512DQ-NEXT:    [[O0:%.*]] = getelementptr i8, ptr [[DST]], i64 0
 ; AVX512DQ-NEXT:    [[TMP1:%.*]] = load <4 x i64>, ptr [[X0]], align 8
 ; AVX512DQ-NEXT:    [[TMP2:%.*]] = urem <4 x i64> [[TMP1]], <i64 3, i64 5, i64 7, i64 11>
 ; AVX512DQ-NEXT:    store <4 x i64> [[TMP2]], ptr [[O0]], align 8
@@ -1212,8 +1212,8 @@ define void @v4i64_urem_nonuniform(ptr noalias %x, ptr noalias %dst) {
 ;
 ; AVX512DQ256-LABEL: define void @v4i64_urem_nonuniform(
 ; AVX512DQ256-SAME: ptr noalias [[X:%.*]], ptr noalias [[DST:%.*]]) #[[ATTR0]] {
-; AVX512DQ256-NEXT:    [[X0:%.*]] = getelementptr i64, ptr [[X]], i64 0
-; AVX512DQ256-NEXT:    [[O0:%.*]] = getelementptr i64, ptr [[DST]], i64 0
+; AVX512DQ256-NEXT:    [[X0:%.*]] = getelementptr i8, ptr [[X]], i64 0
+; AVX512DQ256-NEXT:    [[O0:%.*]] = getelementptr i8, ptr [[DST]], i64 0
 ; AVX512DQ256-NEXT:    [[TMP1:%.*]] = load <4 x i64>, ptr [[X0]], align 8
 ; AVX512DQ256-NEXT:    [[TMP2:%.*]] = urem <4 x i64> [[TMP1]], <i64 3, i64 5, i64 7, i64 11>
 ; AVX512DQ256-NEXT:    store <4 x i64> [[TMP2]], ptr [[O0]], align 8
@@ -1245,57 +1245,57 @@ define void @v4i64_urem_nonuniform(ptr noalias %x, ptr noalias %dst) {
 define void @v8i64_urem(ptr noalias %x, ptr noalias %dst) {
 ; SSE-LABEL: define void @v8i64_urem(
 ; SSE-SAME: ptr noalias [[X:%.*]], ptr noalias [[DST:%.*]]) #[[ATTR0]] {
-; SSE-NEXT:    [[X0:%.*]] = getelementptr i64, ptr [[X]], i64 0
+; SSE-NEXT:    [[X0:%.*]] = getelementptr i8, ptr [[X]], i64 0
 ; SSE-NEXT:    [[V0:%.*]] = load i64, ptr [[X0]], align 8
 ; SSE-NEXT:    [[D0:%.*]] = urem i64 [[V0]], 7
-; SSE-NEXT:    [[O0:%.*]] = getelementptr i64, ptr [[DST]], i64 0
+; SSE-NEXT:    [[O0:%.*]] = getelementptr i8, ptr [[DST]], i64 0
 ; SSE-NEXT:    store i64 [[D0]], ptr [[O0]], align 8
-; SSE-NEXT:    [[X1:%.*]] = getelementptr i64, ptr [[X]], i64 1
+; SSE-NEXT:    [[X1:%.*]] = getelementptr i8, ptr [[X]], i64 8
 ; SSE-NEXT:    [[V1:%.*]] = load i64, ptr [[X1]], align 8
 ; SSE-NEXT:    [[D1:%.*]] = urem i64 [[V1]], 7
-; SSE-NEXT:    [[O1:%.*]] = getelementptr i64, ptr [[DST]], i64 1
+; SSE-NEXT:    [[O1:%.*]] = getelementptr i8, ptr [[DST]], i64 8
 ; SSE-NEXT:    store i64 [[D1]], ptr [[O1]], align 8
-; SSE-NEXT:    [[X2:%.*]] = getelementptr i64, ptr [[X]], i64 2
+; SSE-NEXT:    [[X2:%.*]] = getelementptr i8, ptr [[X]], i64 16
 ; SSE-NEXT:    [[V2:%.*]] = load i64, ptr [[X2]], align 8
 ; SSE-NEXT:    [[D2:%.*]] = urem i64 [[V2]], 7
-; SSE-NEXT:    [[O2:%.*]] = getelementptr i64, ptr [[DST]], i64 2
+; SSE-NEXT:    [[O2:%.*]] = getelementptr i8, ptr [[DST]], i64 16
 ; SSE-NEXT:    store i64 [[D2]], ptr [[O2]], align 8
-; SSE-NEXT:    [[X3:%.*]] = getelementptr i64, ptr [[X]], i64 3
+; SSE-NEXT:    [[X3:%.*]] = getelementptr i8, ptr [[X]], i64 24
 ; SSE-NEXT:    [[V3:%.*]] = load i64, ptr [[X3]], align 8
 ; SSE-NEXT:    [[D3:%.*]] = urem i64 [[V3]], 7
-; SSE-NEXT:    [[O3:%.*]] = getelementptr i64, ptr [[DST]], i64 3
+; SSE-NEXT:    [[O3:%.*]] = getelementptr i8, ptr [[DST]], i64 24
 ; SSE-NEXT:    store i64 [[D3]], ptr [[O3]], align 8
-; SSE-NEXT:    [[X4:%.*]] = getelementptr i64, ptr [[X]], i64 4
+; SSE-NEXT:    [[X4:%.*]] = getelementptr i8, ptr [[X]], i64 32
 ; SSE-NEXT:    [[V4:%.*]] = load i64, ptr [[X4]], align 8
 ; SSE-NEXT:    [[D4:%.*]] = urem i64 [[V4]], 7
-; SSE-NEXT:    [[O4:%.*]] = getelementptr i64, ptr [[DST]], i64 4
+; SSE-NEXT:    [[O4:%.*]] = getelementptr i8, ptr [[DST]], i64 32
 ; SSE-NEXT:    store i64 [[D4]], ptr [[O4]], align 8
-; SSE-NEXT:    [[X5:%.*]] = getelementptr i64, ptr [[X]], i64 5
+; SSE-NEXT:    [[X5:%.*]] = getelementptr i8, ptr [[X]], i64 40
 ; SSE-NEXT:    [[V5:%.*]] = load i64, ptr [[X5]], align 8
 ; SSE-NEXT:    [[D5:%.*]] = urem i64 [[V5]], 7
-; SSE-NEXT:    [[O5:%.*]] = getelementptr i64, ptr [[DST]], i64 5
+; SSE-NEXT:    [[O5:%.*]] = getelementptr i8, ptr [[DST]], i64 40
 ; SSE-NEXT:    store i64 [[D5]], ptr [[O5]], align 8
-; SSE-NEXT:    [[X6:%.*]] = getelementptr i64, ptr [[X]], i64 6
+; SSE-NEXT:    [[X6:%.*]] = getelementptr i8, ptr [[X]], i64 48
 ; SSE-NEXT:    [[V6:%.*]] = load i64, ptr [[X6]], align 8
 ; SSE-NEXT:    [[D6:%.*]] = urem i64 [[V6]], 7
-; SSE-NEXT:    [[O6:%.*]] = getelementptr i64, ptr [[DST]], i64 6
+; SSE-NEXT:    [[O6:%.*]] = getelementptr i8, ptr [[DST]], i64 48
 ; SSE-NEXT:    store i64 [[D6]], ptr [[O6]], align 8
-; SSE-NEXT:    [[X7:%.*]] = getelementptr i64, ptr [[X]], i64 7
+; SSE-NEXT:    [[X7:%.*]] = getelementptr i8, ptr [[X]], i64 56
 ; SSE-NEXT:    [[V7:%.*]] = load i64, ptr [[X7]], align 8
 ; SSE-NEXT:    [[D7:%.*]] = urem i64 [[V7]], 7
-; SSE-NEXT:    [[O7:%.*]] = getelementptr i64, ptr [[DST]], i64 7
+; SSE-NEXT:    [[O7:%.*]] = getelementptr i8, ptr [[DST]], i64 56
 ; SSE-NEXT:    store i64 [[D7]], ptr [[O7]], align 8
 ; SSE-NEXT:    ret void
 ;
 ; AVX2-LABEL: define void @v8i64_urem(
 ; AVX2-SAME: ptr noalias [[X:%.*]], ptr noalias [[DST:%.*]]) #[[ATTR0]] {
-; AVX2-NEXT:    [[X0:%.*]] = getelementptr i64, ptr [[X]], i64 0
-; AVX2-NEXT:    [[O0:%.*]] = getelementptr i64, ptr [[DST]], i64 0
+; AVX2-NEXT:    [[X0:%.*]] = getelementptr i8, ptr [[X]], i64 0
+; AVX2-NEXT:    [[O0:%.*]] = getelementptr i8, ptr [[DST]], i64 0
 ; AVX2-NEXT:    [[TMP1:%.*]] = load <4 x i64>, ptr [[X0]], align 8
 ; AVX2-NEXT:    [[TMP2:%.*]] = urem <4 x i64> [[TMP1]], splat (i64 7)
 ; AVX2-NEXT:    store <4 x i64> [[TMP2]], ptr [[O0]], align 8
-; AVX2-NEXT:    [[X4:%.*]] = getelementptr i64, ptr [[X]], i64 4
-; AVX2-NEXT:    [[O4:%.*]] = getelementptr i64, ptr [[DST]], i64 4
+; AVX2-NEXT:    [[X4:%.*]] = getelementptr i8, ptr [[X]], i64 32
+; AVX2-NEXT:    [[O4:%.*]] = getelementptr i8, ptr [[DST]], i64 32
 ; AVX2-NEXT:    [[TMP3:%.*]] = load <4 x i64>, ptr [[X4]], align 8
 ; AVX2-NEXT:    [[TMP4:%.*]] = urem <4 x i64> [[TMP3]], splat (i64 7)
 ; AVX2-NEXT:    store <4 x i64> [[TMP4]], ptr [[O4]], align 8
@@ -1303,8 +1303,8 @@ define void @v8i64_urem(ptr noalias %x, ptr noalias %dst) {
 ;
 ; AVX512F-LABEL: define void @v8i64_urem(
 ; AVX512F-SAME: ptr noalias [[X:%.*]], ptr noalias [[DST:%.*]]) #[[ATTR0]] {
-; AVX512F-NEXT:    [[X0:%.*]] = getelementptr i64, ptr [[X]], i64 0
-; AVX512F-NEXT:    [[O0:%.*]] = getelementptr i64, ptr [[DST]], i64 0
+; AVX512F-NEXT:    [[X0:%.*]] = getelementptr i8, ptr [[X]], i64 0
+; AVX512F-NEXT:    [[O0:%.*]] = getelementptr i8, ptr [[DST]], i64 0
 ; AVX512F-NEXT:    [[TMP1:%.*]] = load <8 x i64>, ptr [[X0]], align 8
 ; AVX512F-NEXT:    [[TMP2:%.*]] = urem <8 x i64> [[TMP1]], splat (i64 7)
 ; AVX512F-NEXT:    store <8 x i64> [[TMP2]], ptr [[O0]], align 8
@@ -1312,8 +1312,8 @@ define void @v8i64_urem(ptr noalias %x, ptr noalias %dst) {
 ;
 ; AVX512DQ-LABEL: define void @v8i64_urem(
 ; AVX512DQ-SAME: ptr noalias [[X:%.*]], ptr noalias [[DST:%.*]]) #[[ATTR0]] {
-; AVX512DQ-NEXT:    [[X0:%.*]] = getelementptr i64, ptr [[X]], i64 0
-; AVX512DQ-NEXT:    [[O0:%.*]] = getelementptr i64, ptr [[DST]], i64 0
+; AVX512DQ-NEXT:    [[X0:%.*]] = getelementptr i8, ptr [[X]], i64 0
+; AVX512DQ-NEXT:    [[O0:%.*]] = getelementptr i8, ptr [[DST]], i64 0
 ; AVX512DQ-NEXT:    [[TMP1:%.*]] = load <8 x i64>, ptr [[X0]], align 8
 ; AVX512DQ-NEXT:    [[TMP2:%.*]] = urem <8 x i64> [[TMP1]], splat (i64 7)
 ; AVX512DQ-NEXT:    store <8 x i64> [[TMP2]], ptr [[O0]], align 8
@@ -1321,13 +1321,13 @@ define void @v8i64_urem(ptr noalias %x, ptr noalias %dst) {
 ;
 ; AVX512DQ256-LABEL: define void @v8i64_urem(
 ; AVX512DQ256-SAME: ptr noalias [[X:%.*]], ptr noalias [[DST:%.*]]) #[[ATTR0]] {
-; AVX512DQ256-NEXT:    [[X0:%.*]] = getelementptr i64, ptr [[X]], i64 0
-; AVX512DQ256-NEXT:    [[O0:%.*]] = getelementptr i64, ptr [[DST]], i64 0
+; AVX512DQ256-NEXT:    [[X0:%.*]] = getelementptr i8, ptr [[X]], i64 0
+; AVX512DQ256-NEXT:    [[O0:%.*]] = getelementptr i8, ptr [[DST]], i64 0
 ; AVX512DQ256-NEXT:    [[TMP1:%.*]] = load <4 x i64>, ptr [[X0]], align 8
 ; AVX512DQ256-NEXT:    [[TMP2:%.*]] = urem <4 x i64> [[TMP1]], splat (i64 7)
 ; AVX512DQ256-NEXT:    store <4 x i64> [[TMP2]], ptr [[O0]], align 8
-; AVX512DQ256-NEXT:    [[X4:%.*]] = getelementptr i64, ptr [[X]], i64 4
-; AVX512DQ256-NEXT:    [[O4:%.*]] = getelementptr i64, ptr [[DST]], i64 4
+; AVX512DQ256-NEXT:    [[X4:%.*]] = getelementptr i8, ptr [[X]], i64 32
+; AVX512DQ256-NEXT:    [[O4:%.*]] = getelementptr i8, ptr [[DST]], i64 32
 ; AVX512DQ256-NEXT:    [[TMP3:%.*]] = load <4 x i64>, ptr [[X4]], align 8
 ; AVX512DQ256-NEXT:    [[TMP4:%.*]] = urem <4 x i64> [[TMP3]], splat (i64 7)
 ; AVX512DQ256-NEXT:    store <4 x i64> [[TMP4]], ptr [[O4]], align 8
@@ -1379,57 +1379,57 @@ define void @v8i64_urem(ptr noalias %x, ptr noalias %dst) {
 define void @v8i64_urem_nonuniform(ptr noalias %x, ptr noalias %dst) {
 ; SSE-LABEL: define void @v8i64_urem_nonuniform(
 ; SSE-SAME: ptr noalias [[X:%.*]], ptr noalias [[DST:%.*]]) #[[ATTR0]] {
-; SSE-NEXT:    [[X0:%.*]] = getelementptr i64, ptr [[X]], i64 0
+; SSE-NEXT:    [[X0:%.*]] = getelementptr i8, ptr [[X]], i64 0
 ; SSE-NEXT:    [[V0:%.*]] = load i64, ptr [[X0]], align 8
 ; SSE-NEXT:    [[D0:%.*]] = urem i64 [[V0]], 3
-; SSE-NEXT:    [[O0:%.*]] = getelementptr i64, ptr [[DST]], i64 0
+; SSE-NEXT:    [[O0:%.*]] = getelementptr i8, ptr [[DST]], i64 0
 ; SSE-NEXT:    store i64 [[D0]], ptr [[O0]], align 8
-; SSE-NEXT:    [[X1:%.*]] = getelementptr i64, ptr [[X]], i64 1
+; SSE-NEXT:    [[X1:%.*]] = getelementptr i8, ptr [[X]], i64 8
 ; SSE-NEXT:    [[V1:%.*]] = load i64, ptr [[X1]], align 8
 ; SSE-NEXT:    [[D1:%.*]] = urem i64 [[V1]], 5
-; SSE-NEXT:    [[O1:%.*]] = getelementptr i64, ptr [[DST]], i64 1
+; SSE-NEXT:    [[O1:%.*]] = getelementptr i8, ptr [[DST]], i64 8
 ; SSE-NEXT:    store i64 [[D1]], ptr [[O1]], align 8
-; SSE-NEXT:    [[X2:%.*]] = getelementptr i64, ptr [[X]], i64 2
+; SSE-NEXT:    [[X2:%.*]] = getelementptr i8, ptr [[X]], i64 16
 ; SSE-NEXT:    [[V2:%.*]] = load i64, ptr [[X2]], align 8
 ; SSE-NEXT:    [[D2:%.*]] = urem i64 [[V2]], 7
-; SSE-NEXT:    [[O2:%.*]] = getelementptr i64, ptr [[DST]], i64 2
+; SSE-NEXT:    [[O2:%.*]] = getelementptr i8, ptr [[DST]], i64 16
 ; SSE-NEXT:    store i64 [[D2]], ptr [[O2]], align 8
-; SSE-NEXT:    [[X3:%.*]] = getelementptr i64, ptr [[X]], i64 3
+; SSE-NEXT:    [[X3:%.*]] = getelementptr i8, ptr [[X]], i64 24
 ; SSE-NEXT:    [[V3:%.*]] = load i64, ptr [[X3]], align 8
 ; SSE-NEXT:    [[D3:%.*]] = urem i64 [[V3]], 11
-; SSE-NEXT:    [[O3:%.*]] = getelementptr i64, ptr [[DST]], i64 3
+; SSE-NEXT:    [[O3:%.*]] = getelementptr i8, ptr [[DST]], i64 24
 ; SSE-NEXT:    store i64 [[D3]], ptr [[O3]], align 8
-; SSE-NEXT:    [[X4:%.*]] = getelementptr i64, ptr [[X]], i64 4
+; SSE-NEXT:    [[X4:%.*]] = getelementptr i8, ptr [[X]], i64 32
 ; SSE-NEXT:    [[V4:%.*]] = load i64, ptr [[X4]], align 8
 ; SSE-NEXT:    [[D4:%.*]] = urem i64 [[V4]], 13
-; SSE-NEXT:    [[O4:%.*]] = getelementptr i64, ptr [[DST]], i64 4
+; SSE-NEXT:    [[O4:%.*]] = getelementptr i8, ptr [[DST]], i64 32
 ; SSE-NEXT:    store i64 [[D4]], ptr [[O4]], align 8
-; SSE-NEXT:    [[X5:%.*]] = getelementptr i64, ptr [[X]], i64 5
+; SSE-NEXT:    [[X5:%.*]] = getelementptr i8, ptr [[X]], i64 40
 ; SSE-NEXT:    [[V5:%.*]] = load i64, ptr [[X5]], align 8
 ; SSE-NEXT:    [[D5:%.*]] = urem i64 [[V5]], 17
-; SSE-NEXT:    [[O5:%.*]] = getelementptr i64, ptr [[DST]], i64 5
+; SSE-NEXT:    [[O5:%.*]] = getelementptr i8, ptr [[DST]], i64 40
 ; SSE-NEXT:    store i64 [[D5]], ptr [[O5]], align 8
-; SSE-NEXT:    [[X6:%.*]] = getelementptr i64, ptr [[X]], i64 6
+; SSE-NEXT:    [[X6:%.*]] = getelementptr i8, ptr [[X]], i64 48
 ; SSE-NEXT:    [[V6:%.*]] = load i64, ptr [[X6]], align 8
 ; SSE-NEXT:    [[D6:%.*]] = urem i64 [[V6]], 19
-; SSE-NEXT:    [[O6:%.*]] = getelementptr i64, ptr [[DST]], i64 6
+; SSE-NEXT:    [[O6:%.*]] = getelementptr i8, ptr [[DST]], i64 48
 ; SSE-NEXT:    store i64 [[D6]], ptr [[O6]], align 8
-; SSE-NEXT:    [[X7:%.*]] = getelementptr i64, ptr [[X]], i64 7
+; SSE-NEXT:    [[X7:%.*]] = getelementptr i8, ptr [[X]], i64 56
 ; SSE-NEXT:    [[V7:%.*]] = load i64, ptr [[X7]], align 8
 ; SSE-NEXT:    [[D7:%.*]] = urem i64 [[V7]], 23
-; SSE-NEXT:    [[O7:%.*]] = getelementptr i64, ptr [[DST]], i64 7
+; SSE-NEXT:    [[O7:%.*]] = getelementptr i8, ptr [[DST]], i64 56
 ; SSE-NEXT:    store i64 [[D7]], ptr [[O7]], align 8
 ; SSE-NEXT:    ret void
 ;
 ; AVX2-LABEL: define void @v8i64_urem_nonuniform(
 ; AVX2-SAME: ptr noalias [[X:%.*]], ptr noalias [[DST:%.*]]) #[[ATTR0]] {
-; AVX2-NEXT:    [[X0:%.*]] = getelementptr i64, ptr [[X]], i64 0
-; AVX2-NEXT:    [[O0:%.*]] = getelementptr i64, ptr [[DST]], i64 0
+; AVX2-NEXT:    [[X0:%.*]] = getelementptr i8, ptr [[X]], i64 0
+; AVX2-NEXT:    [[O0:%.*]] = getelementptr i8, ptr [[DST]], i64 0
 ; AVX2-NEXT:    [[TMP1:%.*]] = load <4 x i64>, ptr [[X0]], align 8
 ; AVX2-NEXT:    [[TMP2:%.*]] = urem <4 x i64> [[TMP1]], <i64 3, i64 5, i64 7, i64 11>
 ; AVX2-NEXT:    store <4 x i64> [[TMP2]], ptr [[O0]], align 8
-; AVX2-NEXT:    [[X4:%.*]] = getelementptr i64, ptr [[X]], i64 4
-; AVX2-NEXT:    [[O4:%.*]] = getelementptr i64, ptr [[DST]], i64 4
+; AVX2-NEXT:    [[X4:%.*]] = getelementptr i8, ptr [[X]], i64 32
+; AVX2-NEXT:    [[O4:%.*]] = getelementptr i8, ptr [[DST]], i64 32
 ; AVX2-NEXT:    [[TMP3:%.*]] = load <4 x i64>, ptr [[X4]], align 8
 ; AVX2-NEXT:    [[TMP4:%.*]] = urem <4 x i64> [[TMP3]], <i64 13, i64 17, i64 19, i64 23>
 ; AVX2-NEXT:    store <4 x i64> [[TMP4]], ptr [[O4]], align 8
@@ -1437,8 +1437,8 @@ define void @v8i64_urem_nonuniform(ptr noalias %x, ptr noalias %dst) {
 ;
 ; AVX512F-LABEL: define void @v8i64_urem_nonuniform(
 ; AVX512F-SAME: ptr noalias [[X:%.*]], ptr noalias [[DST:%.*]]) #[[ATTR0]] {
-; AVX512F-NEXT:    [[X0:%.*]] = getelementptr i64, ptr [[X]], i64 0
-; AVX512F-NEXT:    [[O0:%.*]] = getelementptr i64, ptr [[DST]], i64 0
+; AVX512F-NEXT:    [[X0:%.*]] = getelementptr i8, ptr [[X]], i64 0
+; AVX512F-NEXT:    [[O0:%.*]] = getelementptr i8, ptr [[DST]], i64 0
 ; AVX512F-NEXT:    [[TMP1:%.*]] = load <8 x i64>, ptr [[X0]], align 8
 ; AVX512F-NEXT:    [[TMP2:%.*]] = urem <8 x i64> [[TMP1]], <i64 3, i64 5, i64 7, i64 11, i64 13, i64 17, i64 19, i64 23>
 ; AVX512F-NEXT:    store <8 x i64> [[TMP2]], ptr [[O0]], align 8
@@ -1446,8 +1446,8 @@ define void @v8i64_urem_nonuniform(ptr noalias %x, ptr noalias %dst) {
 ;
 ; AVX512DQ-LABEL: define void @v8i64_urem_nonuniform(
 ; AVX512DQ-SAME: ptr noalias [[X:%.*]], ptr noalias [[DST:%.*]]) #[[ATTR0]] {
-; AVX512DQ-NEXT:    [[X0:%.*]] = getelementptr i64, ptr [[X]], i64 0
-; AVX512DQ-NEXT:    [[O0:%.*]] = getelementptr i64, ptr [[DST]], i64 0
+; AVX512DQ-NEXT:    [[X0:%.*]] = getelementptr i8, ptr [[X]], i64 0
+; AVX512DQ-NEXT:    [[O0:%.*]] = getelementptr i8, ptr [[DST]], i64 0
 ; AVX512DQ-NEXT:    [[TMP1:%.*]] = load <8 x i64>, ptr [[X0]], align 8
 ; AVX512DQ-NEXT:    [[TMP2:%.*]] = urem <8 x i64> [[TMP1]], <i64 3, i64 5, i64 7, i64 11, i64 13, i64 17, i64 19, i64 23>
 ; AVX512DQ-NEXT:    store <8 x i64> [[TMP2]], ptr [[O0]], align 8
@@ -1455,13 +1455,13 @@ define void @v8i64_urem_nonuniform(ptr noalias %x, ptr noalias %dst) {
 ;
 ; AVX512DQ256-LABEL: define void @v8i64_urem_nonuniform(
 ; AVX512DQ256-SAME: ptr noalias [[X:%.*]], ptr noalias [[DST:%.*]]) #[[ATTR0]] {
-; AVX512DQ256-NEXT:    [[X0:%.*]] = getelementptr i64, ptr [[X]], i64 0
-; AVX512DQ256-NEXT:    [[O0:%.*]] = getelementptr i64, ptr [[DST]], i64 0
+; AVX512DQ256-NEXT:    [[X0:%.*]] = getelementptr i8, ptr [[X]], i64 0
+; AVX512DQ256-NEXT:    [[O0:%.*]] = getelementptr i8, ptr [[DST]], i64 0
 ; AVX512DQ256-NEXT:    [[TMP1:%.*]] = load <4 x i64>, ptr [[X0]], align 8
 ; AVX512DQ256-NEXT:    [[TMP2:%.*]] = urem <4 x i64> [[TMP1]], <i64 3, i64 5, i64 7, i64 11>
 ; AVX512DQ256-NEXT:    store <4 x i64> [[TMP2]], ptr [[O0]], align 8
-; AVX512DQ256-NEXT:    [[X4:%.*]] = getelementptr i64, ptr [[X]], i64 4
-; AVX512DQ256-NEXT:    [[O4:%.*]] = getelementptr i64, ptr [[DST]], i64 4
+; AVX512DQ256-NEXT:    [[X4:%.*]] = getelementptr i8, ptr [[X]], i64 32
+; AVX512DQ256-NEXT:    [[O4:%.*]] = getelementptr i8, ptr [[DST]], i64 32
 ; AVX512DQ256-NEXT:    [[TMP3:%.*]] = load <4 x i64>, ptr [[X4]], align 8
 ; AVX512DQ256-NEXT:    [[TMP4:%.*]] = urem <4 x i64> [[TMP3]], <i64 13, i64 17, i64 19, i64 23>
 ; AVX512DQ256-NEXT:    store <4 x i64> [[TMP4]], ptr [[O4]], align 8
@@ -1513,80 +1513,80 @@ define void @v8i64_urem_nonuniform(ptr noalias %x, ptr noalias %dst) {
 define void @v4i64_srem(ptr noalias %x, ptr noalias %dst) {
 ; SSE-LABEL: define void @v4i64_srem(
 ; SSE-SAME: ptr noalias [[X:%.*]], ptr noalias [[DST:%.*]]) #[[ATTR0]] {
-; SSE-NEXT:    [[X0:%.*]] = getelementptr i64, ptr [[X]], i64 0
+; SSE-NEXT:    [[X0:%.*]] = getelementptr i8, ptr [[X]], i64 0
 ; SSE-NEXT:    [[V0:%.*]] = load i64, ptr [[X0]], align 8
 ; SSE-NEXT:    [[D0:%.*]] = srem i64 [[V0]], 7
-; SSE-NEXT:    [[O0:%.*]] = getelementptr i64, ptr [[DST]], i64 0
+; SSE-NEXT:    [[O0:%.*]] = getelementptr i8, ptr [[DST]], i64 0
 ; SSE-NEXT:    store i64 [[D0]], ptr [[O0]], align 8
-; SSE-NEXT:    [[X1:%.*]] = getelementptr i64, ptr [[X]], i64 1
+; SSE-NEXT:    [[X1:%.*]] = getelementptr i8, ptr [[X]], i64 8
 ; SSE-NEXT:    [[V1:%.*]] = load i64, ptr [[X1]], align 8
 ; SSE-NEXT:    [[D1:%.*]] = srem i64 [[V1]], 7
-; SSE-NEXT:    [[O1:%.*]] = getelementptr i64, ptr [[DST]], i64 1
+; SSE-NEXT:    [[O1:%.*]] = getelementptr i8, ptr [[DST]], i64 8
 ; SSE-NEXT:    store i64 [[D1]], ptr [[O1]], align 8
-; SSE-NEXT:    [[X2:%.*]] = getelementptr i64, ptr [[X]], i64 2
+; SSE-NEXT:    [[X2:%.*]] = getelementptr i8, ptr [[X]], i64 16
 ; SSE-NEXT:    [[V2:%.*]] = load i64, ptr [[X2]], align 8
 ; SSE-NEXT:    [[D2:%.*]] = srem i64 [[V2]], 7
-; SSE-NEXT:    [[O2:%.*]] = getelementptr i64, ptr [[DST]], i64 2
+; SSE-NEXT:    [[O2:%.*]] = getelementptr i8, ptr [[DST]], i64 16
 ; SSE-NEXT:    store i64 [[D2]], ptr [[O2]], align 8
-; SSE-NEXT:    [[X3:%.*]] = getelementptr i64, ptr [[X]], i64 3
+; SSE-NEXT:    [[X3:%.*]] = getelementptr i8, ptr [[X]], i64 24
 ; SSE-NEXT:    [[V3:%.*]] = load i64, ptr [[X3]], align 8
 ; SSE-NEXT:    [[D3:%.*]] = srem i64 [[V3]], 7
-; SSE-NEXT:    [[O3:%.*]] = getelementptr i64, ptr [[DST]], i64 3
+; SSE-NEXT:    [[O3:%.*]] = getelementptr i8, ptr [[DST]], i64 24
 ; SSE-NEXT:    store i64 [[D3]], ptr [[O3]], align 8
 ; SSE-NEXT:    ret void
 ;
 ; AVX2-LABEL: define void @v4i64_srem(
 ; AVX2-SAME: ptr noalias [[X:%.*]], ptr noalias [[DST:%.*]]) #[[ATTR0]] {
-; AVX2-NEXT:    [[X0:%.*]] = getelementptr i64, ptr [[X]], i64 0
+; AVX2-NEXT:    [[X0:%.*]] = getelementptr i8, ptr [[X]], i64 0
 ; AVX2-NEXT:    [[V0:%.*]] = load i64, ptr [[X0]], align 8
 ; AVX2-NEXT:    [[D0:%.*]] = srem i64 [[V0]], 7
-; AVX2-NEXT:    [[O0:%.*]] = getelementptr i64, ptr [[DST]], i64 0
+; AVX2-NEXT:    [[O0:%.*]] = getelementptr i8, ptr [[DST]], i64 0
 ; AVX2-NEXT:    store i64 [[D0]], ptr [[O0]], align 8
-; AVX2-NEXT:    [[X1:%.*]] = getelementptr i64, ptr [[X]], i64 1
+; AVX2-NEXT:    [[X1:%.*]] = getelementptr i8, ptr [[X]], i64 8
 ; AVX2-NEXT:    [[V1:%.*]] = load i64, ptr [[X1]], align 8
 ; AVX2-NEXT:    [[D1:%.*]] = srem i64 [[V1]], 7
-; AVX2-NEXT:    [[O1:%.*]] = getelementptr i64, ptr [[DST]], i64 1
+; AVX2-NEXT:    [[O1:%.*]] = getelementptr i8, ptr [[DST]], i64 8
 ; AVX2-NEXT:    store i64 [[D1]], ptr [[O1]], align 8
-; AVX2-NEXT:    [[X2:%.*]] = getelementptr i64, ptr [[X]], i64 2
+; AVX2-NEXT:    [[X2:%.*]] = getelementptr i8, ptr [[X]], i64 16
 ; AVX2-NEXT:    [[V2:%.*]] = load i64, ptr [[X2]], align 8
 ; AVX2-NEXT:    [[D2:%.*]] = srem i64 [[V2]], 7
-; AVX2-NEXT:    [[O2:%.*]] = getelementptr i64, ptr [[DST]], i64 2
+; AVX2-NEXT:    [[O2:%.*]] = getelementptr i8, ptr [[DST]], i64 16
 ; AVX2-NEXT:    store i64 [[D2]], ptr [[O2]], align 8
-; AVX2-NEXT:    [[X3:%.*]] = getelementptr i64, ptr [[X]], i64 3
+; AVX2-NEXT:    [[X3:%.*]] = getelementptr i8, ptr [[X]], i64 24
 ; AVX2-NEXT:    [[V3:%.*]] = load i64, ptr [[X3]], align 8
 ; AVX2-NEXT:    [[D3:%.*]] = srem i64 [[V3]], 7
-; AVX2-NEXT:    [[O3:%.*]] = getelementptr i64, ptr [[DST]], i64 3
+; AVX2-NEXT:    [[O3:%.*]] = getelementptr i8, ptr [[DST]], i64 24
 ; AVX2-NEXT:    store i64 [[D3]], ptr [[O3]], align 8
 ; AVX2-NEXT:    ret void
 ;
 ; AVX512F-LABEL: define void @v4i64_srem(
 ; AVX512F-SAME: ptr noalias [[X:%.*]], ptr noalias [[DST:%.*]]) #[[ATTR0]] {
-; AVX512F-NEXT:    [[X0:%.*]] = getelementptr i64, ptr [[X]], i64 0
+; AVX512F-NEXT:    [[X0:%.*]] = getelementptr i8, ptr [[X]], i64 0
 ; AVX512F-NEXT:    [[V0:%.*]] = load i64, ptr [[X0]], align 8
 ; AVX512F-NEXT:    [[D0:%.*]] = srem i64 [[V0]], 7
-; AVX512F-NEXT:    [[O0:%.*]] = getelementptr i64, ptr [[DST]], i64 0
+; AVX512F-NEXT:    [[O0:%.*]] = getelementptr i8, ptr [[DST]], i64 0
 ; AVX512F-NEXT:    store i64 [[D0]], ptr [[O0]], align 8
-; AVX512F-NEXT:    [[X1:%.*]] = getelementptr i64, ptr [[X]], i64 1
+; AVX512F-NEXT:    [[X1:%.*]] = getelementptr i8, ptr [[X]], i64 8
 ; AVX512F-NEXT:    [[V1:%.*]] = load i64, ptr [[X1]], align 8
 ; AVX512F-NEXT:    [[D1:%.*]] = srem i64 [[V1]], 7
-; AVX512F-NEXT:    [[O1:%.*]] = getelementptr i64, ptr [[DST]], i64 1
+; AVX512F-NEXT:    [[O1:%.*]] = getelementptr i8, ptr [[DST]], i64 8
 ; AVX512F-NEXT:    store i64 [[D1]], ptr [[O1]], align 8
-; AVX512F-NEXT:    [[X2:%.*]] = getelementptr i64, ptr [[X]], i64 2
+; AVX512F-NEXT:    [[X2:%.*]] = getelementptr i8, ptr [[X]], i64 16
 ; AVX512F-NEXT:    [[V2:%.*]] = load i64, ptr [[X2]], align 8
 ; AVX512F-NEXT:    [[D2:%.*]] = srem i64 [[V2]], 7
-; AVX512F-NEXT:    [[O2:%.*]] = getelementptr i64, ptr [[DST]], i64 2
+; AVX512F-NEXT:    [[O2:%.*]] = getelementptr i8, ptr [[DST]], i64 16
 ; AVX512F-NEXT:    store i64 [[D2]], ptr [[O2]], align 8
-; AVX512F-NEXT:    [[X3:%.*]] = getelementptr i64, ptr [[X]], i64 3
+; AVX512F-NEXT:    [[X3:%.*]] = getelementptr i8, ptr [[X]], i64 24
 ; AVX512F-NEXT:    [[V3:%.*]] = load i64, ptr [[X3]], align 8
 ; AVX512F-NEXT:    [[D3:%.*]] = srem i64 [[V3]], 7
-; AVX512F-NEXT:    [[O3:%.*]] = getelementptr i64, ptr [[DST]], i64 3
+; AVX512F-NEXT:    [[O3:%.*]] = getelementptr i8, ptr [[DST]], i64 24
 ; AVX512F-NEXT:    store i64 [[D3]], ptr [[O3]], align 8
 ; AVX512F-NEXT:    ret void
 ;
 ; AVX512DQ-LABEL: define void @v4i64_srem(
 ; AVX512DQ-SAME: ptr noalias [[X:%.*]], ptr noalias [[DST:%.*]]) #[[ATTR0]] {
-; AVX512DQ-NEXT:    [[X0:%.*]] = getelementptr i64, ptr [[X]], i64 0
-; AVX512DQ-NEXT:    [[O0:%.*]] = getelementptr i64, ptr [[DST]], i64 0
+; AVX512DQ-NEXT:    [[X0:%.*]] = getelementptr i8, ptr [[X]], i64 0
+; AVX512DQ-NEXT:    [[O0:%.*]] = getelementptr i8, ptr [[DST]], i64 0
 ; AVX512DQ-NEXT:    [[TMP1:%.*]] = load <4 x i64>, ptr [[X0]], align 8
 ; AVX512DQ-NEXT:    [[TMP2:%.*]] = srem <4 x i64> [[TMP1]], splat (i64 7)
 ; AVX512DQ-NEXT:    store <4 x i64> [[TMP2]], ptr [[O0]], align 8
@@ -1594,8 +1594,8 @@ define void @v4i64_srem(ptr noalias %x, ptr noalias %dst) {
 ;
 ; AVX512DQ256-LABEL: define void @v4i64_srem(
 ; AVX512DQ256-SAME: ptr noalias [[X:%.*]], ptr noalias [[DST:%.*]]) #[[ATTR0]] {
-; AVX512DQ256-NEXT:    [[X0:%.*]] = getelementptr i64, ptr [[X]], i64 0
-; AVX512DQ256-NEXT:    [[O0:%.*]] = getelementptr i64, ptr [[DST]], i64 0
+; AVX512DQ256-NEXT:    [[X0:%.*]] = getelementptr i8, ptr [[X]], i64 0
+; AVX512DQ256-NEXT:    [[O0:%.*]] = getelementptr i8, ptr [[DST]], i64 0
 ; AVX512DQ256-NEXT:    [[TMP1:%.*]] = load <4 x i64>, ptr [[X0]], align 8
 ; AVX512DQ256-NEXT:    [[TMP2:%.*]] = srem <4 x i64> [[TMP1]], splat (i64 7)
 ; AVX512DQ256-NEXT:    store <4 x i64> [[TMP2]], ptr [[O0]], align 8
@@ -1627,80 +1627,80 @@ define void @v4i64_srem(ptr noalias %x, ptr noalias %dst) {
 define void @v4i64_srem_nonuniform(ptr noalias %x, ptr noalias %dst) {
 ; SSE-LABEL: define void @v4i64_srem_nonuniform(
 ; SSE-SAME: ptr noalias [[X:%.*]], ptr noalias [[DST:%.*]]) #[[ATTR0]] {
-; SSE-NEXT:    [[X0:%.*]] = getelementptr i64, ptr [[X]], i64 0
+; SSE-NEXT:    [[X0:%.*]] = getelementptr i8, ptr [[X]], i64 0
 ; SSE-NEXT:    [[V0:%.*]] = load i64, ptr [[X0]], align 8
 ; SSE-NEXT:    [[D0:%.*]] = srem i64 [[V0]], 3
-; SSE-NEXT:    [[O0:%.*]] = getelementptr i64, ptr [[DST]], i64 0
+; SSE-NEXT:    [[O0:%.*]] = getelementptr i8, ptr [[DST]], i64 0
 ; SSE-NEXT:    store i64 [[D0]], ptr [[O0]], align 8
-; SSE-NEXT:    [[X1:%.*]] = getelementptr i64, ptr [[X]], i64 1
+; SSE-NEXT:    [[X1:%.*]] = getelementptr i8, ptr [[X]], i64 8
 ; SSE-NEXT:    [[V1:%.*]] = load i64, ptr [[X1]], align 8
 ; SSE-NEXT:    [[D1:%.*]] = srem i64 [[V1]], 5
-; SSE-NEXT:    [[O1:%.*]] = getelementptr i64, ptr [[DST]], i64 1
+; SSE-NEXT:    [[O1:%.*]] = getelementptr i8, ptr [[DST]], i64 8
 ; SSE-NEXT:    store i64 [[D1]], ptr [[O1]], align 8
-; SSE-NEXT:    [[X2:%.*]] = getelementptr i64, ptr [[X]], i64 2
+; SSE-NEXT:    [[X2:%.*]] = getelementptr i8, ptr [[X]], i64 16
 ; SSE-NEXT:    [[V2:%.*]] = load i64, ptr [[X2]], align 8
 ; SSE-NEXT:    [[D2:%.*]] = srem i64 [[V2]], 7
-; SSE-NEXT:    [[O2:%.*]] = getelementptr i64, ptr [[DST]], i64 2
+; SSE-NEXT:    [[O2:%.*]] = getelementptr i8, ptr [[DST]], i64 16
 ; SSE-NEXT:    store i64 [[D2]], ptr [[O2]], align 8
-; SSE-NEXT:    [[X3:%.*]] = getelementptr i64, ptr [[X]], i64 3
+; SSE-NEXT:    [[X3:%.*]] = getelementptr i8, ptr [[X]], i64 24
 ; SSE-NEXT:    [[V3:%.*]] = load i64, ptr [[X3]], align 8
 ; SSE-NEXT:    [[D3:%.*]] = srem i64 [[V3]], 11
-; SSE-NEXT:    [[O3:%.*]] = getelementptr i64, ptr [[DST]], i64 3
+; SSE-NEXT:    [[O3:%.*]] = getelementptr i8, ptr [[DST]], i64 24
 ; SSE-NEXT:    store i64 [[D3]], ptr [[O3]], align 8
 ; SSE-NEXT:    ret void
 ;
 ; AVX2-LABEL: define void @v4i64_srem_nonuniform(
 ; AVX2-SAME: ptr noalias [[X:%.*]], ptr noalias [[DST:%.*]]) #[[ATTR0]] {
-; AVX2-NEXT:    [[X0:%.*]] = getelementptr i64, ptr [[X]], i64 0
+; AVX2-NEXT:    [[X0:%.*]] = getelementptr i8, ptr [[X]], i64 0
 ; AVX2-NEXT:    [[V0:%.*]] = load i64, ptr [[X0]], align 8
 ; AVX2-NEXT:    [[D0:%.*]] = srem i64 [[V0]], 3
-; AVX2-NEXT:    [[O0:%.*]] = getelementptr i64, ptr [[DST]], i64 0
+; AVX2-NEXT:    [[O0:%.*]] = getelementptr i8, ptr [[DST]], i64 0
 ; AVX2-NEXT:    store i64 [[D0]], ptr [[O0]], align 8
-; AVX2-NEXT:    [[X1:%.*]] = getelementptr i64, ptr [[X]], i64 1
+; AVX2-NEXT:    [[X1:%.*]] = getelementptr i8, ptr [[X]], i64 8
 ; AVX2-NEXT:    [[V1:%.*]] = load i64, ptr [[X1]], align 8
 ; AVX2-NEXT:    [[D1:%.*]] = srem i64 [[V1]], 5
-; AVX2-NEXT:    [[O1:%.*]] = getelementptr i64, ptr [[DST]], i64 1
+; AVX2-NEXT:    [[O1:%.*]] = getelementptr i8, ptr [[DST]], i64 8
 ; AVX2-NEXT:    store i64 [[D1]], ptr [[O1]], align 8
-; AVX2-NEXT:    [[X2:%.*]] = getelementptr i64, ptr [[X]], i64 2
+; AVX2-NEXT:    [[X2:%.*]] = getelementptr i8, ptr [[X]], i64 16
 ; AVX2-NEXT:    [[V2:%.*]] = load i64, ptr [[X2]], align 8
 ; AVX2-NEXT:    [[D2:%.*]] = srem i64 [[V2]], 7
-; AVX2-NEXT:    [[O2:%.*]] = getelementptr i64, ptr [[DST]], i64 2
+; AVX2-NEXT:    [[O2:%.*]] = getelementptr i8, ptr [[DST]], i64 16
 ; AVX2-NEXT:    store i64 [[D2]], ptr [[O2]], align 8
-; AVX2-NEXT:    [[X3:%.*]] = getelementptr i64, ptr [[X]], i64 3
+; AVX2-NEXT:    [[X3:%.*]] = getelementptr i8, ptr [[X]], i64 24
 ; AVX2-NEXT:    [[V3:%.*]] = load i64, ptr [[X3]], align 8
 ; AVX2-NEXT:    [[D3:%.*]] = srem i64 [[V3]], 11
-; AVX2-NEXT:    [[O3:%.*]] = getelementptr i64, ptr [[DST]], i64 3
+; AVX2-NEXT:    [[O3:%.*]] = getelementptr i8, ptr [[DST]], i64 24
 ; AVX2-NEXT:    store i64 [[D3]], ptr [[O3]], align 8
 ; AVX2-NEXT:    ret void
 ;
 ; AVX512F-LABEL: define void @v4i64_srem_nonuniform(
 ; AVX512F-SAME: ptr noalias [[X:%.*]], ptr noalias [[DST:%.*]]) #[[ATTR0]] {
-; AVX512F-NEXT:    [[X0:%.*]] = getelementptr i64, ptr [[X]], i64 0
+; AVX512F-NEXT:    [[X0:%.*]] = getelementptr i8, ptr [[X]], i64 0
 ; AVX512F-NEXT:    [[V0:%.*]] = load i64, ptr [[X0]], align 8
 ; AVX512F-NEXT:    [[D0:%.*]] = srem i64 [[V0]], 3
-; AVX512F-NEXT:    [[O0:%.*]] = getelementptr i64, ptr [[DST]], i64 0
+; AVX512F-NEXT:    [[O0:%.*]] = getelementptr i8, ptr [[DST]], i64 0
 ; AVX512F-NEXT:    store i64 [[D0]], ptr [[O0]], align 8
-; AVX512F-NEXT:    [[X1:%.*]] = getelementptr i64, ptr [[X]], i64 1
+; AVX512F-NEXT:    [[X1:%.*]] = getelementptr i8, ptr [[X]], i64 8
 ; AVX512F-NEXT:    [[V1:%.*]] = load i64, ptr [[X1]], align 8
 ; AVX512F-NEXT:    [[D1:%.*]] = srem i64 [[V1]], 5
-; AVX512F-NEXT:    [[O1:%.*]] = getelementptr i64, ptr [[DST]], i64 1
+; AVX512F-NEXT:    [[O1:%.*]] = getelementptr i8, ptr [[DST]], i64 8
 ; AVX512F-NEXT:    store i64 [[D1]], ptr [[O1]], align 8
-; AVX512F-NEXT:    [[X2:%.*]] = getelementptr i64, ptr [[X]], i64 2
+; AVX512F-NEXT:    [[X2:%.*]] = getelementptr i8, ptr [[X]], i64 16
 ; AVX512F-NEXT:    [[V2:%.*]] = load i64, ptr [[X2]], align 8
 ; AVX512F-NEXT:    [[D2:%.*]] = srem i64 [[V2]], 7
-; AVX512F-NEXT:    [[O2:%.*]] = getelementptr i64, ptr [[DST]], i64 2
+; AVX512F-NEXT:    [[O2:%.*]] = getelementptr i8, ptr [[DST]], i64 16
 ; AVX512F-NEXT:    store i64 [[D2]], ptr [[O2]], align 8
-; AVX512F-NEXT:    [[X3:%.*]] = getelementptr i64, ptr [[X]], i64 3
+; AVX512F-NEXT:    [[X3:%.*]] = getelementptr i8, ptr [[X]], i64 24
 ; AVX512F-NEXT:    [[V3:%.*]] = load i64, ptr [[X3]], align 8
 ; AVX512F-NEXT:    [[D3:%.*]] = srem i64 [[V3]], 11
-; AVX512F-NEXT:    [[O3:%.*]] = getelementptr i64, ptr [[DST]], i64 3
+; AVX512F-NEXT:    [[O3:%.*]] = getelementptr i8, ptr [[DST]], i64 24
 ; AVX512F-NEXT:    store i64 [[D3]], ptr [[O3]], align 8
 ; AVX512F-NEXT:    ret void
 ;
 ; AVX512DQ-LABEL: define void @v4i64_srem_nonuniform(
 ; AVX512DQ-SAME: ptr noalias [[X:%.*]], ptr noalias [[DST:%.*]]) #[[ATTR0]] {
-; AVX512DQ-NEXT:    [[X0:%.*]] = getelementptr i64, ptr [[X]], i64 0
-; AVX512DQ-NEXT:    [[O0:%.*]] = getelementptr i64, ptr [[DST]], i64 0
+; AVX512DQ-NEXT:    [[X0:%.*]] = getelementptr i8, ptr [[X]], i64 0
+; AVX512DQ-NEXT:    [[O0:%.*]] = getelementptr i8, ptr [[DST]], i64 0
 ; AVX512DQ-NEXT:    [[TMP1:%.*]] = load <4 x i64>, ptr [[X0]], align 8
 ; AVX512DQ-NEXT:    [[TMP2:%.*]] = srem <4 x i64> [[TMP1]], <i64 3, i64 5, i64 7, i64 11>
 ; AVX512DQ-NEXT:    store <4 x i64> [[TMP2]], ptr [[O0]], align 8
@@ -1708,8 +1708,8 @@ define void @v4i64_srem_nonuniform(ptr noalias %x, ptr noalias %dst) {
 ;
 ; AVX512DQ256-LABEL: define void @v4i64_srem_nonuniform(
 ; AVX512DQ256-SAME: ptr noalias [[X:%.*]], ptr noalias [[DST:%.*]]) #[[ATTR0]] {
-; AVX512DQ256-NEXT:    [[X0:%.*]] = getelementptr i64, ptr [[X]], i64 0
-; AVX512DQ256-NEXT:    [[O0:%.*]] = getelementptr i64, ptr [[DST]], i64 0
+; AVX512DQ256-NEXT:    [[X0:%.*]] = getelementptr i8, ptr [[X]], i64 0
+; AVX512DQ256-NEXT:    [[O0:%.*]] = getelementptr i8, ptr [[DST]], i64 0
 ; AVX512DQ256-NEXT:    [[TMP1:%.*]] = load <4 x i64>, ptr [[X0]], align 8
 ; AVX512DQ256-NEXT:    [[TMP2:%.*]] = srem <4 x i64> [[TMP1]], <i64 3, i64 5, i64 7, i64 11>
 ; AVX512DQ256-NEXT:    store <4 x i64> [[TMP2]], ptr [[O0]], align 8
@@ -1741,140 +1741,140 @@ define void @v4i64_srem_nonuniform(ptr noalias %x, ptr noalias %dst) {
 define void @v8i64_srem(ptr noalias %x, ptr noalias %dst) {
 ; SSE-LABEL: define void @v8i64_srem(
 ; SSE-SAME: ptr noalias [[X:%.*]], ptr noalias [[DST:%.*]]) #[[ATTR0]] {
-; SSE-NEXT:    [[X0:%.*]] = getelementptr i64, ptr [[X]], i64 0
+; SSE-NEXT:    [[X0:%.*]] = getelementptr i8, ptr [[X]], i64 0
 ; SSE-NEXT:    [[V0:%.*]] = load i64, ptr [[X0]], align 8
 ; SSE-NEXT:    [[D0:%.*]] = srem i64 [[V0]], 7
-; SSE-NEXT:    [[O0:%.*]] = getelementptr i64, ptr [[DST]], i64 0
+; SSE-NEXT:    [[O0:%.*]] = getelementptr i8, ptr [[DST]], i64 0
 ; SSE-NEXT:    store i64 [[D0]], ptr [[O0]], align 8
-; SSE-NEXT:    [[X1:%.*]] = getelementptr i64, ptr [[X]], i64 1
+; SSE-NEXT:    [[X1:%.*]] = getelementptr i8, ptr [[X]], i64 8
 ; SSE-NEXT:    [[V1:%.*]] = load i64, ptr [[X1]], align 8
 ; SSE-NEXT:    [[D1:%.*]] = srem i64 [[V1]], 7
-; SSE-NEXT:    [[O1:%.*]] = getelementptr i64, ptr [[DST]], i64 1
+; SSE-NEXT:    [[O1:%.*]] = getelementptr i8, ptr [[DST]], i64 8
 ; SSE-NEXT:    store i64 [[D1]], ptr [[O1]], align 8
-; SSE-NEXT:    [[X2:%.*]] = getelementptr i64, ptr [[X]], i64 2
+; SSE-NEXT:    [[X2:%.*]] = getelementptr i8, ptr [[X]], i64 16
 ; SSE-NEXT:    [[V2:%.*]] = load i64, ptr [[X2]], align 8
 ; SSE-NEXT:    [[D2:%.*]] = srem i64 [[V2]], 7
-; SSE-NEXT:    [[O2:%.*]] = getelementptr i64, ptr [[DST]], i64 2
+; SSE-NEXT:    [[O2:%.*]] = getelementptr i8, ptr [[DST]], i64 16
 ; SSE-NEXT:    store i64 [[D2]], ptr [[O2]], align 8
-; SSE-NEXT:    [[X3:%.*]] = getelementptr i64, ptr [[X]], i64 3
+; SSE-NEXT:    [[X3:%.*]] = getelementptr i8, ptr [[X]], i64 24
 ; SSE-NEXT:    [[V3:%.*]] = load i64, ptr [[X3]], align 8
 ; SSE-NEXT:    [[D3:%.*]] = srem i64 [[V3]], 7
-; SSE-NEXT:    [[O3:%.*]] = getelementptr i64, ptr [[DST]], i64 3
+; SSE-NEXT:    [[O3:%.*]] = getelementptr i8, ptr [[DST]], i64 24
 ; SSE-NEXT:    store i64 [[D3]], ptr [[O3]], align 8
-; SSE-NEXT:    [[X4:%.*]] = getelementptr i64, ptr [[X]], i64 4
+; SSE-NEXT:    [[X4:%.*]] = getelementptr i8, ptr [[X]], i64 32
 ; SSE-NEXT:    [[V4:%.*]] = load i64, ptr [[X4]], align 8
 ; SSE-NEXT:    [[D4:%.*]] = srem i64 [[V4]], 7
-; SSE-NEXT:    [[O4:%.*]] = getelementptr i64, ptr [[DST]], i64 4
+; SSE-NEXT:    [[O4:%.*]] = getelementptr i8, ptr [[DST]], i64 32
 ; SSE-NEXT:    store i64 [[D4]], ptr [[O4]], align 8
-; SSE-NEXT:    [[X5:%.*]] = getelementptr i64, ptr [[X]], i64 5
+; SSE-NEXT:    [[X5:%.*]] = getelementptr i8, ptr [[X]], i64 40
 ; SSE-NEXT:    [[V5:%.*]] = load i64, ptr [[X5]], align 8
 ; SSE-NEXT:    [[D5:%.*]] = srem i64 [[V5]], 7
-; SSE-NEXT:    [[O5:%.*]] = getelementptr i64, ptr [[DST]], i64 5
+; SSE-NEXT:    [[O5:%.*]] = getelementptr i8, ptr [[DST]], i64 40
 ; SSE-NEXT:    store i64 [[D5]], ptr [[O5]], align 8
-; SSE-NEXT:    [[X6:%.*]] = getelementptr i64, ptr [[X]], i64 6
+; SSE-NEXT:    [[X6:%.*]] = getelementptr i8, ptr [[X]], i64 48
 ; SSE-NEXT:    [[V6:%.*]] = load i64, ptr [[X6]], align 8
 ; SSE-NEXT:    [[D6:%.*]] = srem i64 [[V6]], 7
-; SSE-NEXT:    [[O6:%.*]] = getelementptr i64, ptr [[DST]], i64 6
+; SSE-NEXT:    [[O6:%.*]] = getelementptr i8, ptr [[DST]], i64 48
 ; SSE-NEXT:    store i64 [[D6]], ptr [[O6]], align 8
-; SSE-NEXT:    [[X7:%.*]] = getelementptr i64, ptr [[X]], i64 7
+; SSE-NEXT:    [[X7:%.*]] = getelementptr i8, ptr [[X]], i64 56
 ; SSE-NEXT:    [[V7:%.*]] = load i64, ptr [[X7]], align 8
 ; SSE-NEXT:    [[D7:%.*]] = srem i64 [[V7]], 7
-; SSE-NEXT:    [[O7:%.*]] = getelementptr i64, ptr [[DST]], i64 7
+; SSE-NEXT:    [[O7:%.*]] = getelementptr i8, ptr [[DST]], i64 56
 ; SSE-NEXT:    store i64 [[D7]], ptr [[O7]], align 8
 ; SSE-NEXT:    ret void
 ;
 ; AVX2-LABEL: define void @v8i64_srem(
 ; AVX2-SAME: ptr noalias [[X:%.*]], ptr noalias [[DST:%.*]]) #[[ATTR0]] {
-; AVX2-NEXT:    [[X0:%.*]] = getelementptr i64, ptr [[X]], i64 0
+; AVX2-NEXT:    [[X0:%.*]] = getelementptr i8, ptr [[X]], i64 0
 ; AVX2-NEXT:    [[V0:%.*]] = load i64, ptr [[X0]], align 8
 ; AVX2-NEXT:    [[D0:%.*]] = srem i64 [[V0]], 7
-; AVX2-NEXT:    [[O0:%.*]] = getelementptr i64, ptr [[DST]], i64 0
+; AVX2-NEXT:    [[O0:%.*]] = getelementptr i8, ptr [[DST]], i64 0
 ; AVX2-NEXT:    store i64 [[D0]], ptr [[O0]], align 8
-; AVX2-NEXT:    [[X1:%.*]] = getelementptr i64, ptr [[X]], i64 1
+; AVX2-NEXT:    [[X1:%.*]] = getelementptr i8, ptr [[X]], i64 8
 ; AVX2-NEXT:    [[V1:%.*]] = load i64, ptr [[X1]], align 8
 ; AVX2-NEXT:    [[D1:%.*]] = srem i64 [[V1]], 7
-; AVX2-NEXT:    [[O1:%.*]] = getelementptr i64, ptr [[DST]], i64 1
+; AVX2-NEXT:    [[O1:%.*]] = getelementptr i8, ptr [[DST]], i64 8
 ; AVX2-NEXT:    store i64 [[D1]], ptr [[O1]], align 8
-; AVX2-NEXT:    [[X2:%.*]] = getelementptr i64, ptr [[X]], i64 2
+; AVX2-NEXT:    [[X2:%.*]] = getelementptr i8, ptr [[X]], i64 16
 ; AVX2-NEXT:    [[V2:%.*]] = load i64, ptr [[X2]], align 8
 ; AVX2-NEXT:    [[D2:%.*]] = srem i64 [[V2]], 7
-; AVX2-NEXT:    [[O2:%.*]] = getelementptr i64, ptr [[DST]], i64 2
+; AVX2-NEXT:    [[O2:%.*]] = getelementptr i8, ptr [[DST]], i64 16
 ; AVX2-NEXT:    store i64 [[D2]], ptr [[O2]], align 8
-; AVX2-NEXT:    [[X3:%.*]] = getelementptr i64, ptr [[X]], i64 3
+; AVX2-NEXT:    [[X3:%.*]] = getelementptr i8, ptr [[X]], i64 24
 ; AVX2-NEXT:    [[V3:%.*]] = load i64, ptr [[X3]], align 8
 ; AVX2-NEXT:    [[D3:%.*]] = srem i64 [[V3]], 7
-; AVX2-NEXT:    [[O3:%.*]] = getelementptr i64, ptr [[DST]], i64 3
+; AVX2-NEXT:    [[O3:%.*]] = getelementptr i8, ptr [[DST]], i64 24
 ; AVX2-NEXT:    store i64 [[D3]], ptr [[O3]], align 8
-; AVX2-NEXT:    [[X4:%.*]] = getelementptr i64, ptr [[X]], i64 4
+; AVX2-NEXT:    [[X4:%.*]] = getelementptr i8, ptr [[X]], i64 32
 ; AVX2-NEXT:    [[V4:%.*]] = load i64, ptr [[X4]], align 8
 ; AVX2-NEXT:    [[D4:%.*]] = srem i64 [[V4]], 7
-; AVX2-NEXT:    [[O4:%.*]] = getelementptr i64, ptr [[DST]], i64 4
+; AVX2-NEXT:    [[O4:%.*]] = getelementptr i8, ptr [[DST]], i64 32
 ; AVX2-NEXT:    store i64 [[D4]], ptr [[O4]], align 8
-; AVX2-NEXT:    [[X5:%.*]] = getelementptr i64, ptr [[X]], i64 5
+; AVX2-NEXT:    [[X5:%.*]] = getelementptr i8, ptr [[X]], i64 40
 ; AVX2-NEXT:    [[V5:%.*]] = load i64, ptr [[X5]], align 8
 ; AVX2-NEXT:    [[D5:%.*]] = srem i64 [[V5]], 7
-; AVX2-NEXT:    [[O5:%.*]] = getelementptr i64, ptr [[DST]], i64 5
+; AVX2-NEXT:    [[O5:%.*]] = getelementptr i8, ptr [[DST]], i64 40
 ; AVX2-NEXT:    store i64 [[D5]], ptr [[O5]], align 8
-; AVX2-NEXT:    [[X6:%.*]] = getelementptr i64, ptr [[X]], i64 6
+; AVX2-NEXT:    [[X6:%.*]] = getelementptr i8, ptr [[X]], i64 48
 ; AVX2-NEXT:    [[V6:%.*]] = load i64, ptr [[X6]], align 8
 ; AVX2-NEXT:    [[D6:%.*]] = srem i64 [[V6]], 7
-; AVX2-NEXT:    [[O6:%.*]] = getelementptr i64, ptr [[DST]], i64 6
+; AVX2-NEXT:    [[O6:%.*]] = getelementptr i8, ptr [[DST]], i64 48
 ; AVX2-NEXT:    store i64 [[D6]], ptr [[O6]], align 8
-; AVX2-NEXT:    [[X7:%.*]] = getelementptr i64, ptr [[X]], i64 7
+; AVX2-NEXT:    [[X7:%.*]] = getelementptr i8, ptr [[X]], i64 56
 ; AVX2-NEXT:    [[V7:%.*]] = load i64, ptr [[X7]], align 8
 ; AVX2-NEXT:    [[D7:%.*]] = srem i64 [[V7]], 7
-; AVX2-NEXT:    [[O7:%.*]] = getelementptr i64, ptr [[DST]], i64 7
+; AVX2-NEXT:    [[O7:%.*]] = getelementptr i8, ptr [[DST]], i64 56
 ; AVX2-NEXT:    store i64 [[D7]], ptr [[O7]], align 8
 ; AVX2-NEXT:    ret void
 ;
 ; AVX512F-LABEL: define void @v8i64_srem(
 ; AVX512F-SAME: ptr noalias [[X:%.*]], ptr noalias [[DST:%.*]]) #[[ATTR0]] {
-; AVX512F-NEXT:    [[X0:%.*]] = getelementptr i64, ptr [[X]], i64 0
+; AVX512F-NEXT:    [[X0:%.*]] = getelementptr i8, ptr [[X]], i64 0
 ; AVX512F-NEXT:    [[V0:%.*]] = load i64, ptr [[X0]], align 8
 ; AVX512F-NEXT:    [[D0:%.*]] = srem i64 [[V0]], 7
-; AVX512F-NEXT:    [[O0:%.*]] = getelementptr i64, ptr [[DST]], i64 0
+; AVX512F-NEXT:    [[O0:%.*]] = getelementptr i8, ptr [[DST]], i64 0
 ; AVX512F-NEXT:    store i64 [[D0]], ptr [[O0]], align 8
-; AVX512F-NEXT:    [[X1:%.*]] = getelementptr i64, ptr [[X]], i64 1
+; AVX512F-NEXT:    [[X1:%.*]] = getelementptr i8, ptr [[X]], i64 8
 ; AVX512F-NEXT:    [[V1:%.*]] = load i64, ptr [[X1]], align 8
 ; AVX512F-NEXT:    [[D1:%.*]] = srem i64 [[V1]], 7
-; AVX512F-NEXT:    [[O1:%.*]] = getelementptr i64, ptr [[DST]], i64 1
+; AVX512F-NEXT:    [[O1:%.*]] = getelementptr i8, ptr [[DST]], i64 8
 ; AVX512F-NEXT:    store i64 [[D1]], ptr [[O1]], align 8
-; AVX512F-NEXT:    [[X2:%.*]] = getelementptr i64, ptr [[X]], i64 2
+; AVX512F-NEXT:    [[X2:%.*]] = getelementptr i8, ptr [[X]], i64 16
 ; AVX512F-NEXT:    [[V2:%.*]] = load i64, ptr [[X2]], align 8
 ; AVX512F-NEXT:    [[D2:%.*]] = srem i64 [[V2]], 7
-; AVX512F-NEXT:    [[O2:%.*]] = getelementptr i64, ptr [[DST]], i64 2
+; AVX512F-NEXT:    [[O2:%.*]] = getelementptr i8, ptr [[DST]], i64 16
 ; AVX512F-NEXT:    store i64 [[D2]], ptr [[O2]], align 8
-; AVX512F-NEXT:    [[X3:%.*]] = getelementptr i64, ptr [[X]], i64 3
+; AVX512F-NEXT:    [[X3:%.*]] = getelementptr i8, ptr [[X]], i64 24
 ; AVX512F-NEXT:    [[V3:%.*]] = load i64, ptr [[X3]], align 8
 ; AVX512F-NEXT:    [[D3:%.*]] = srem i64 [[V3]], 7
-; AVX512F-NEXT:    [[O3:%.*]] = getelementptr i64, ptr [[DST]], i64 3
+; AVX512F-NEXT:    [[O3:%.*]] = getelementptr i8, ptr [[DST]], i64 24
 ; AVX512F-NEXT:    store i64 [[D3]], ptr [[O3]], align 8
-; AVX512F-NEXT:    [[X4:%.*]] = getelementptr i64, ptr [[X]], i64 4
+; AVX512F-NEXT:    [[X4:%.*]] = getelementptr i8, ptr [[X]], i64 32
 ; AVX512F-NEXT:    [[V4:%.*]] = load i64, ptr [[X4]], align 8
 ; AVX512F-NEXT:    [[D4:%.*]] = srem i64 [[V4]], 7
-; AVX512F-NEXT:    [[O4:%.*]] = getelementptr i64, ptr [[DST]], i64 4
+; AVX512F-NEXT:    [[O4:%.*]] = getelementptr i8, ptr [[DST]], i64 32
 ; AVX512F-NEXT:    store i64 [[D4]], ptr [[O4]], align 8
-; AVX512F-NEXT:    [[X5:%.*]] = getelementptr i64, ptr [[X]], i64 5
+; AVX512F-NEXT:    [[X5:%.*]] = getelementptr i8, ptr [[X]], i64 40
 ; AVX512F-NEXT:    [[V5:%.*]] = load i64, ptr [[X5]], align 8
 ; AVX512F-NEXT:    [[D5:%.*]] = srem i64 [[V5]], 7
-; AVX512F-NEXT:    [[O5:%.*]] = getelementptr i64, ptr [[DST]], i64 5
+; AVX512F-NEXT:    [[O5:%.*]] = getelementptr i8, ptr [[DST]], i64 40
 ; AVX512F-NEXT:    store i64 [[D5]], ptr [[O5]], align 8
-; AVX512F-NEXT:    [[X6:%.*]] = getelementptr i64, ptr [[X]], i64 6
+; AVX512F-NEXT:    [[X6:%.*]] = getelementptr i8, ptr [[X]], i64 48
 ; AVX512F-NEXT:    [[V6:%.*]] = load i64, ptr [[X6]], align 8
 ; AVX512F-NEXT:    [[D6:%.*]] = srem i64 [[V6]], 7
-; AVX512F-NEXT:    [[O6:%.*]] = getelementptr i64, ptr [[DST]], i64 6
+; AVX512F-NEXT:    [[O6:%.*]] = getelementptr i8, ptr [[DST]], i64 48
 ; AVX512F-NEXT:    store i64 [[D6]], ptr [[O6]], align 8
-; AVX512F-NEXT:    [[X7:%.*]] = getelementptr i64, ptr [[X]], i64 7
+; AVX512F-NEXT:    [[X7:%.*]] = getelementptr i8, ptr [[X]], i64 56
 ; AVX512F-NEXT:    [[V7:%.*]] = load i64, ptr [[X7]], align 8
 ; AVX512F-NEXT:    [[D7:%.*]] = srem i64 [[V7]], 7
-; AVX512F-NEXT:    [[O7:%.*]] = getelementptr i64, ptr [[DST]], i64 7
+; AVX512F-NEXT:    [[O7:%.*]] = getelementptr i8, ptr [[DST]], i64 56
 ; AVX512F-NEXT:    store i64 [[D7]], ptr [[O7]], align 8
 ; AVX512F-NEXT:    ret void
 ;
 ; AVX512DQ-LABEL: define void @v8i64_srem(
 ; AVX512DQ-SAME: ptr noalias [[X:%.*]], ptr noalias [[DST:%.*]]) #[[ATTR0]] {
-; AVX512DQ-NEXT:    [[X0:%.*]] = getelementptr i64, ptr [[X]], i64 0
-; AVX512DQ-NEXT:    [[O0:%.*]] = getelementptr i64, ptr [[DST]], i64 0
+; AVX512DQ-NEXT:    [[X0:%.*]] = getelementptr i8, ptr [[X]], i64 0
+; AVX512DQ-NEXT:    [[O0:%.*]] = getelementptr i8, ptr [[DST]], i64 0
 ; AVX512DQ-NEXT:    [[TMP1:%.*]] = load <8 x i64>, ptr [[X0]], align 8
 ; AVX512DQ-NEXT:    [[TMP2:%.*]] = srem <8 x i64> [[TMP1]], splat (i64 7)
 ; AVX512DQ-NEXT:    store <8 x i64> [[TMP2]], ptr [[O0]], align 8
@@ -1882,13 +1882,13 @@ define void @v8i64_srem(ptr noalias %x, ptr noalias %dst) {
 ;
 ; AVX512DQ256-LABEL: define void @v8i64_srem(
 ; AVX512DQ256-SAME: ptr noalias [[X:%.*]], ptr noalias [[DST:%.*]]) #[[ATTR0]] {
-; AVX512DQ256-NEXT:    [[X0:%.*]] = getelementptr i64, ptr [[X]], i64 0
-; AVX512DQ256-NEXT:    [[O0:%.*]] = getelementptr i64, ptr [[DST]], i64 0
+; AVX512DQ256-NEXT:    [[X0:%.*]] = getelementptr i8, ptr [[X]], i64 0
+; AVX512DQ256-NEXT:    [[O0:%.*]] = getelementptr i8, ptr [[DST]], i64 0
 ; AVX512DQ256-NEXT:    [[TMP1:%.*]] = load <4 x i64>, ptr [[X0]], align 8
 ; AVX512DQ256-NEXT:    [[TMP2:%.*]] = srem <4 x i64> [[TMP1]], splat (i64 7)
 ; AVX512DQ256-NEXT:    store <4 x i64> [[TMP2]], ptr [[O0]], align 8
-; AVX512DQ256-NEXT:    [[X4:%.*]] = getelementptr i64, ptr [[X]], i64 4
-; AVX512DQ256-NEXT:    [[O4:%.*]] = getelementptr i64, ptr [[DST]], i64 4
+; AVX512DQ256-NEXT:    [[X4:%.*]] = getelementptr i8, ptr [[X]], i64 32
+; AVX512DQ256-NEXT:    [[O4:%.*]] = getelementptr i8, ptr [[DST]], i64 32
 ; AVX512DQ256-NEXT:    [[TMP3:%.*]] = load <4 x i64>, ptr [[X4]], align 8
 ; AVX512DQ256-NEXT:    [[TMP4:%.*]] = srem <4 x i64> [[TMP3]], splat (i64 7)
 ; AVX512DQ256-NEXT:    store <4 x i64> [[TMP4]], ptr [[O4]], align 8
@@ -1940,140 +1940,140 @@ define void @v8i64_srem(ptr noalias %x, ptr noalias %dst) {
 define void @v8i64_srem_nonuniform(ptr noalias %x, ptr noalias %dst) {
 ; SSE-LABEL: define void @v8i64_srem_nonuniform(
 ; SSE-SAME: ptr noalias [[X:%.*]], ptr noalias [[DST:%.*]]) #[[ATTR0]] {
-; SSE-NEXT:    [[X0:%.*]] = getelementptr i64, ptr [[X]], i64 0
+; SSE-NEXT:    [[X0:%.*]] = getelementptr i8, ptr [[X]], i64 0
 ; SSE-NEXT:    [[V0:%.*]] = load i64, ptr [[X0]], align 8
 ; SSE-NEXT:    [[D0:%.*]] = srem i64 [[V0]], 3
-; SSE-NEXT:    [[O0:%.*]] = getelementptr i64, ptr [[DST]], i64 0
+; SSE-NEXT:    [[O0:%.*]] = getelementptr i8, ptr [[DST]], i64 0
 ; SSE-NEXT:    store i64 [[D0]], ptr [[O0]], align 8
-; SSE-NEXT:    [[X1:%.*]] = getelementptr i64, ptr [[X]], i64 1
+; SSE-NEXT:    [[X1:%.*]] = getelementptr i8, ptr [[X]], i64 8
 ; SSE-NEXT:    [[V1:%.*]] = load i64, ptr [[X1]], align 8
 ; SSE-NEXT:    [[D1:%.*]] = srem i64 [[V1]], 5
-; SSE-NEXT:    [[O1:%.*]] = getelementptr i64, ptr [[DST]], i64 1
+; SSE-NEXT:    [[O1:%.*]] = getelementptr i8, ptr [[DST]], i64 8
 ; SSE-NEXT:    store i64 [[D1]], ptr [[O1]], align 8
-; SSE-NEXT:    [[X2:%.*]] = getelementptr i64, ptr [[X]], i64 2
+; SSE-NEXT:    [[X2:%.*]] = getelementptr i8, ptr [[X]], i64 16
 ; SSE-NEXT:    [[V2:%.*]] = load i64, ptr [[X2]], align 8
 ; SSE-NEXT:    [[D2:%.*]] = srem i64 [[V2]], 7
-; SSE-NEXT:    [[O2:%.*]] = getelementptr i64, ptr [[DST]], i64 2
+; SSE-NEXT:    [[O2:%.*]] = getelementptr i8, ptr [[DST]], i64 16
 ; SSE-NEXT:    store i64 [[D2]], ptr [[O2]], align 8
-; SSE-NEXT:    [[X3:%.*]] = getelementptr i64, ptr [[X]], i64 3
+; SSE-NEXT:    [[X3:%.*]] = getelementptr i8, ptr [[X]], i64 24
 ; SSE-NEXT:    [[V3:%.*]] = load i64, ptr [[X3]], align 8
 ; SSE-NEXT:    [[D3:%.*]] = srem i64 [[V3]], 11
-; SSE-NEXT:    [[O3:%.*]] = getelementptr i64, ptr [[DST]], i64 3
+; SSE-NEXT:    [[O3:%.*]] = getelementptr i8, ptr [[DST]], i64 24
 ; SSE-NEXT:    store i64 [[D3]], ptr [[O3]], align 8
-; SSE-NEXT:    [[X4:%.*]] = getelementptr i64, ptr [[X]], i64 4
+; SSE-NEXT:    [[X4:%.*]] = getelementptr i8, ptr [[X]], i64 32
 ; SSE-NEXT:    [[V4:%.*]] = load i64, ptr [[X4]], align 8
 ; SSE-NEXT:    [[D4:%.*]] = srem i64 [[V4]], 13
-; SSE-NEXT:    [[O4:%.*]] = getelementptr i64, ptr [[DST]], i64 4
+; SSE-NEXT:    [[O4:%.*]] = getelementptr i8, ptr [[DST]], i64 32
 ; SSE-NEXT:    store i64 [[D4]], ptr [[O4]], align 8
-; SSE-NEXT:    [[X5:%.*]] = getelementptr i64, ptr [[X]], i64 5
+; SSE-NEXT:    [[X5:%.*]] = getelementptr i8, ptr [[X]], i64 40
 ; SSE-NEXT:    [[V5:%.*]] = load i64, ptr [[X5]], align 8
 ; SSE-NEXT:    [[D5:%.*]] = srem i64 [[V5]], 17
-; SSE-NEXT:    [[O5:%.*]] = getelementptr i64, ptr [[DST]], i64 5
+; SSE-NEXT:    [[O5:%.*]] = getelementptr i8, ptr [[DST]], i64 40
 ; SSE-NEXT:    store i64 [[D5]], ptr [[O5]], align 8
-; SSE-NEXT:    [[X6:%.*]] = getelementptr i64, ptr [[X]], i64 6
+; SSE-NEXT:    [[X6:%.*]] = getelementptr i8, ptr [[X]], i64 48
 ; SSE-NEXT:    [[V6:%.*]] = load i64, ptr [[X6]], align 8
 ; SSE-NEXT:    [[D6:%.*]] = srem i64 [[V6]], 19
-; SSE-NEXT:    [[O6:%.*]] = getelementptr i64, ptr [[DST]], i64 6
+; SSE-NEXT:    [[O6:%.*]] = getelementptr i8, ptr [[DST]], i64 48
 ; SSE-NEXT:    store i64 [[D6]], ptr [[O6]], align 8
-; SSE-NEXT:    [[X7:%.*]] = getelementptr i64, ptr [[X]], i64 7
+; SSE-NEXT:    [[X7:%.*]] = getelementptr i8, ptr [[X]], i64 56
 ; SSE-NEXT:    [[V7:%.*]] = load i64, ptr [[X7]], align 8
 ; SSE-NEXT:    [[D7:%.*]] = srem i64 [[V7]], 23
-; SSE-NEXT:    [[O7:%.*]] = getelementptr i64, ptr [[DST]], i64 7
+; SSE-NEXT:    [[O7:%.*]] = getelementptr i8, ptr [[DST]], i64 56
 ; SSE-NEXT:    store i64 [[D7]], ptr [[O7]], align 8
 ; SSE-NEXT:    ret void
 ;
 ; AVX2-LABEL: define void @v8i64_srem_nonuniform(
 ; AVX2-SAME: ptr noalias [[X:%.*]], ptr noalias [[DST:%.*]]) #[[ATTR0]] {
-; AVX2-NEXT:    [[X0:%.*]] = getelementptr i64, ptr [[X]], i64 0
+; AVX2-NEXT:    [[X0:%.*]] = getelementptr i8, ptr [[X]], i64 0
 ; AVX2-NEXT:    [[V0:%.*]] = load i64, ptr [[X0]], align 8
 ; AVX2-NEXT:    [[D0:%.*]] = srem i64 [[V0]], 3
-; AVX2-NEXT:    [[O0:%.*]] = getelementptr i64, ptr [[DST]], i64 0
+; AVX2-NEXT:    [[O0:%.*]] = getelementptr i8, ptr [[DST]], i64 0
 ; AVX2-NEXT:    store i64 [[D0]], ptr [[O0]], align 8
-; AVX2-NEXT:    [[X1:%.*]] = getelementptr i64, ptr [[X]], i64 1
+; AVX2-NEXT:    [[X1:%.*]] = getelementptr i8, ptr [[X]], i64 8
 ; AVX2-NEXT:    [[V1:%.*]] = load i64, ptr [[X1]], align 8
 ; AVX2-NEXT:    [[D1:%.*]] = srem i64 [[V1]], 5
-; AVX2-NEXT:    [[O1:%.*]] = getelementptr i64, ptr [[DST]], i64 1
+; AVX2-NEXT:    [[O1:%.*]] = getelementptr i8, ptr [[DST]], i64 8
 ; AVX2-NEXT:    store i64 [[D1]], ptr [[O1]], align 8
-; AVX2-NEXT:    [[X2:%.*]] = getelementptr i64, ptr [[X]], i64 2
+; AVX2-NEXT:    [[X2:%.*]] = getelementptr i8, ptr [[X]], i64 16
 ; AVX2-NEXT:    [[V2:%.*]] = load i64, ptr [[X2]], align 8
 ; AVX2-NEXT:    [[D2:%.*]] = srem i64 [[V2]], 7
-; AVX2-NEXT:    [[O2:%.*]] = getelementptr i64, ptr [[DST]], i64 2
+; AVX2-NEXT:    [[O2:%.*]] = getelementptr i8, ptr [[DST]], i64 16
 ; AVX2-NEXT:    store i64 [[D2]], ptr [[O2]], align 8
-; AVX2-NEXT:    [[X3:%.*]] = getelementptr i64, ptr [[X]], i64 3
+; AVX2-NEXT:    [[X3:%.*]] = getelementptr i8, ptr [[X]], i64 24
 ; AVX2-NEXT:    [[V3:%.*]] = load i64, ptr [[X3]], align 8
 ; AVX2-NEXT:    [[D3:%.*]] = srem i64 [[V3]], 11
-; AVX2-NEXT:    [[O3:%.*]] = getelementptr i64, ptr [[DST]], i64 3
+; AVX2-NEXT:    [[O3:%.*]] = getelementptr i8, ptr [[DST]], i64 24
 ; AVX2-NEXT:    store i64 [[D3]], ptr [[O3]], align 8
-; AVX2-NEXT:    [[X4:%.*]] = getelementptr i64, ptr [[X]], i64 4
+; AVX2-NEXT:    [[X4:%.*]] = getelementptr i8, ptr [[X]], i64 32
 ; AVX2-NEXT:    [[V4:%.*]] = load i64, ptr [[X4]], align 8
 ; AVX2-NEXT:    [[D4:%.*]] = srem i64 [[V4]], 13
-; AVX2-NEXT:    [[O4:%.*]] = getelementptr i64, ptr [[DST]], i64 4
+; AVX2-NEXT:    [[O4:%.*]] = getelementptr i8, ptr [[DST]], i64 32
 ; AVX2-NEXT:    store i64 [[D4]], ptr [[O4]], align 8
-; AVX2-NEXT:    [[X5:%.*]] = getelementptr i64, ptr [[X]], i64 5
+; AVX2-NEXT:    [[X5:%.*]] = getelementptr i8, ptr [[X]], i64 40
 ; AVX2-NEXT:    [[V5:%.*]] = load i64, ptr [[X5]], align 8
 ; AVX2-NEXT:    [[D5:%.*]] = srem i64 [[V5]], 17
-; AVX2-NEXT:    [[O5:%.*]] = getelementptr i64, ptr [[DST]], i64 5
+; AVX2-NEXT:    [[O5:%.*]] = getelementptr i8, ptr [[DST]], i64 40
 ; AVX2-NEXT:    store i64 [[D5]], ptr [[O5]], align 8
-; AVX2-NEXT:    [[X6:%.*]] = getelementptr i64, ptr [[X]], i64 6
+; AVX2-NEXT:    [[X6:%.*]] = getelementptr i8, ptr [[X]], i64 48
 ; AVX2-NEXT:    [[V6:%.*]] = load i64, ptr [[X6]], align 8
 ; AVX2-NEXT:    [[D6:%.*]] = srem i64 [[V6]], 19
-; AVX2-NEXT:    [[O6:%.*]] = getelementptr i64, ptr [[DST]], i64 6
+; AVX2-NEXT:    [[O6:%.*]] = getelementptr i8, ptr [[DST]], i64 48
 ; AVX2-NEXT:    store i64 [[D6]], ptr [[O6]], align 8
-; AVX2-NEXT:    [[X7:%.*]] = getelementptr i64, ptr [[X]], i64 7
+; AVX2-NEXT:    [[X7:%.*]] = getelementptr i8, ptr [[X]], i64 56
 ; AVX2-NEXT:    [[V7:%.*]] = load i64, ptr [[X7]], align 8
 ; AVX2-NEXT:    [[D7:%.*]] = srem i64 [[V7]], 23
-; AVX2-NEXT:    [[O7:%.*]] = getelementptr i64, ptr [[DST]], i64 7
+; AVX2-NEXT:    [[O7:%.*]] = getelementptr i8, ptr [[DST]], i64 56
 ; AVX2-NEXT:    store i64 [[D7]], ptr [[O7]], align 8
 ; AVX2-NEXT:    ret void
 ;
 ; AVX512F-LABEL: define void @v8i64_srem_nonuniform(
 ; AVX512F-SAME: ptr noalias [[X:%.*]], ptr noalias [[DST:%.*]]) #[[ATTR0]] {
-; AVX512F-NEXT:    [[X0:%.*]] = getelementptr i64, ptr [[X]], i64 0
+; AVX512F-NEXT:    [[X0:%.*]] = getelementptr i8, ptr [[X]], i64 0
 ; AVX512F-NEXT:    [[V0:%.*]] = load i64, ptr [[X0]], align 8
 ; AVX512F-NEXT:    [[D0:%.*]] = srem i64 [[V0]], 3
-; AVX512F-NEXT:    [[O0:%.*]] = getelementptr i64, ptr [[DST]], i64 0
+; AVX512F-NEXT:    [[O0:%.*]] = getelementptr i8, ptr [[DST]], i64 0
 ; AVX512F-NEXT:    store i64 [[D0]], ptr [[O0]], align 8
-; AVX512F-NEXT:    [[X1:%.*]] = getelementptr i64, ptr [[X]], i64 1
+; AVX512F-NEXT:    [[X1:%.*]] = getelementptr i8, ptr [[X]], i64 8
 ; AVX512F-NEXT:    [[V1:%.*]] = load i64, ptr [[X1]], align 8
 ; AVX512F-NEXT:    [[D1:%.*]] = srem i64 [[V1]], 5
-; AVX512F-NEXT:    [[O1:%.*]] = getelementptr i64, ptr [[DST]], i64 1
+; AVX512F-NEXT:    [[O1:%.*]] = getelementptr i8, ptr [[DST]], i64 8
 ; AVX512F-NEXT:    store i64 [[D1]], ptr [[O1]], align 8
-; AVX512F-NEXT:    [[X2:%.*]] = getelementptr i64, ptr [[X]], i64 2
+; AVX512F-NEXT:    [[X2:%.*]] = getelementptr i8, ptr [[X]], i64 16
 ; AVX512F-NEXT:    [[V2:%.*]] = load i64, ptr [[X2]], align 8
 ; AVX512F-NEXT:    [[D2:%.*]] = srem i64 [[V2]], 7
-; AVX512F-NEXT:    [[O2:%.*]] = getelementptr i64, ptr [[DST]], i64 2
+; AVX512F-NEXT:    [[O2:%.*]] = getelementptr i8, ptr [[DST]], i64 16
 ; AVX512F-NEXT:    store i64 [[D2]], ptr [[O2]], align 8
-; AVX512F-NEXT:    [[X3:%.*]] = getelementptr i64, ptr [[X]], i64 3
+; AVX512F-NEXT:    [[X3:%.*]] = getelementptr i8, ptr [[X]], i64 24
 ; AVX512F-NEXT:    [[V3:%.*]] = load i64, ptr [[X3]], align 8
 ; AVX512F-NEXT:    [[D3:%.*]] = srem i64 [[V3]], 11
-; AVX512F-NEXT:    [[O3:%.*]] = getelementptr i64, ptr [[DST]], i64 3
+; AVX512F-NEXT:    [[O3:%.*]] = getelementptr i8, ptr [[DST]], i64 24
 ; AVX512F-NEXT:    store i64 [[D3]], ptr [[O3]], align 8
-; AVX512F-NEXT:    [[X4:%.*]] = getelementptr i64, ptr [[X]], i64 4
+; AVX512F-NEXT:    [[X4:%.*]] = getelementptr i8, ptr [[X]], i64 32
 ; AVX512F-NEXT:    [[V4:%.*]] = load i64, ptr [[X4]], align 8
 ; AVX512F-NEXT:    [[D4:%.*]] = srem i64 [[V4]], 13
-; AVX512F-NEXT:    [[O4:%.*]] = getelementptr i64, ptr [[DST]], i64 4
+; AVX512F-NEXT:    [[O4:%.*]] = getelementptr i8, ptr [[DST]], i64 32
 ; AVX512F-NEXT:    store i64 [[D4]], ptr [[O4]], align 8
-; AVX512F-NEXT:    [[X5:%.*]] = getelementptr i64, ptr [[X]], i64 5
+; AVX512F-NEXT:    [[X5:%.*]] = getelementptr i8, ptr [[X]], i64 40
 ; AVX512F-NEXT:    [[V5:%.*]] = load i64, ptr [[X5]], align 8
 ; AVX512F-NEXT:    [[D5:%.*]] = srem i64 [[V5]], 17
-; AVX512F-NEXT:    [[O5:%.*]] = getelementptr i64, ptr [[DST]], i64 5
+; AVX512F-NEXT:    [[O5:%.*]] = getelementptr i8, ptr [[DST]], i64 40
 ; AVX512F-NEXT:    store i64 [[D5]], ptr [[O5]], align 8
-; AVX512F-NEXT:    [[X6:%.*]] = getelementptr i64, ptr [[X]], i64 6
+; AVX512F-NEXT:    [[X6:%.*]] = getelementptr i8, ptr [[X]], i64 48
 ; AVX512F-NEXT:    [[V6:%.*]] = load i64, ptr [[X6]], align 8
 ; AVX512F-NEXT:    [[D6:%.*]] = srem i64 [[V6]], 19
-; AVX512F-NEXT:    [[O6:%.*]] = getelementptr i64, ptr [[DST]], i64 6
+; AVX512F-NEXT:    [[O6:%.*]] = getelementptr i8, ptr [[DST]], i64 48
 ; AVX512F-NEXT:    store i64 [[D6]], ptr [[O6]], align 8
-; AVX512F-NEXT:    [[X7:%.*]] = getelementptr i64, ptr [[X]], i64 7
+; AVX512F-NEXT:    [[X7:%.*]] = getelementptr i8, ptr [[X]], i64 56
 ; AVX512F-NEXT:    [[V7:%.*]] = load i64, ptr [[X7]], align 8
 ; AVX512F-NEXT:    [[D7:%.*]] = srem i64 [[V7]], 23
-; AVX512F-NEXT:    [[O7:%.*]] = getelementptr i64, ptr [[DST]], i64 7
+; AVX512F-NEXT:    [[O7:%.*]] = getelementptr i8, ptr [[DST]], i64 56
 ; AVX512F-NEXT:    store i64 [[D7]], ptr [[O7]], align 8
 ; AVX512F-NEXT:    ret void
 ;
 ; AVX512DQ-LABEL: define void @v8i64_srem_nonuniform(
 ; AVX512DQ-SAME: ptr noalias [[X:%.*]], ptr noalias [[DST:%.*]]) #[[ATTR0]] {
-; AVX512DQ-NEXT:    [[X0:%.*]] = getelementptr i64, ptr [[X]], i64 0
-; AVX512DQ-NEXT:    [[O0:%.*]] = getelementptr i64, ptr [[DST]], i64 0
+; AVX512DQ-NEXT:    [[X0:%.*]] = getelementptr i8, ptr [[X]], i64 0
+; AVX512DQ-NEXT:    [[O0:%.*]] = getelementptr i8, ptr [[DST]], i64 0
 ; AVX512DQ-NEXT:    [[TMP1:%.*]] = load <8 x i64>, ptr [[X0]], align 8
 ; AVX512DQ-NEXT:    [[TMP2:%.*]] = srem <8 x i64> [[TMP1]], <i64 3, i64 5, i64 7, i64 11, i64 13, i64 17, i64 19, i64 23>
 ; AVX512DQ-NEXT:    store <8 x i64> [[TMP2]], ptr [[O0]], align 8
@@ -2081,13 +2081,13 @@ define void @v8i64_srem_nonuniform(ptr noalias %x, ptr noalias %dst) {
 ;
 ; AVX512DQ256-LABEL: define void @v8i64_srem_nonuniform(
 ; AVX512DQ256-SAME: ptr noalias [[X:%.*]], ptr noalias [[DST:%.*]]) #[[ATTR0]] {
-; AVX512DQ256-NEXT:    [[X0:%.*]] = getelementptr i64, ptr [[X]], i64 0
-; AVX512DQ256-NEXT:    [[O0:%.*]] = getelementptr i64, ptr [[DST]], i64 0
+; AVX512DQ256-NEXT:    [[X0:%.*]] = getelementptr i8, ptr [[X]], i64 0
+; AVX512DQ256-NEXT:    [[O0:%.*]] = getelementptr i8, ptr [[DST]], i64 0
 ; AVX512DQ256-NEXT:    [[TMP1:%.*]] = load <4 x i64>, ptr [[X0]], align 8
 ; AVX512DQ256-NEXT:    [[TMP2:%.*]] = srem <4 x i64> [[TMP1]], <i64 3, i64 5, i64 7, i64 11>
 ; AVX512DQ256-NEXT:    store <4 x i64> [[TMP2]], ptr [[O0]], align 8
-; AVX512DQ256-NEXT:    [[X4:%.*]] = getelementptr i64, ptr [[X]], i64 4
-; AVX512DQ256-NEXT:    [[O4:%.*]] = getelementptr i64, ptr [[DST]], i64 4
+; AVX512DQ256-NEXT:    [[X4:%.*]] = getelementptr i8, ptr [[X]], i64 32
+; AVX512DQ256-NEXT:    [[O4:%.*]] = getelementptr i8, ptr [[DST]], i64 32
 ; AVX512DQ256-NEXT:    [[TMP3:%.*]] = load <4 x i64>, ptr [[X4]], align 8
 ; AVX512DQ256-NEXT:    [[TMP4:%.*]] = srem <4 x i64> [[TMP3]], <i64 13, i64 17, i64 19, i64 23>
 ; AVX512DQ256-NEXT:    store <4 x i64> [[TMP4]], ptr [[O4]], align 8

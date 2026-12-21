@@ -62,7 +62,7 @@ define void @vectorize_loads_across_fence_with_alias_scope(ptr addrspace(1) %ptr
 define void @no_vectorize_loads_across_fence_without_noalias(ptr addrspace(1) %ptr) {
 ; CHECK-LABEL: define void @no_vectorize_loads_across_fence_without_noalias(
 ; CHECK-SAME: ptr addrspace(1) [[PTR:%.*]]) {
-; CHECK-NEXT:    [[GEP1:%.*]] = getelementptr i32, ptr addrspace(1) [[PTR]], i64 1
+; CHECK-NEXT:    [[GEP1:%.*]] = getelementptr i8, ptr addrspace(1) [[PTR]], i64 4
 ; CHECK-NEXT:    [[LOAD0:%.*]] = load i32, ptr addrspace(1) [[PTR]], align 8, !alias.scope [[META0]], !noalias [[META3]]
 ; CHECK-NEXT:    fence syncscope("workgroup") release
 ; CHECK-NEXT:    fence syncscope("workgroup") acquire
@@ -86,7 +86,7 @@ define void @no_vectorize_loads_across_fence_without_noalias(ptr addrspace(1) %p
 define void @no_vectorize_loads_across_fence_with_partial_noalias(ptr addrspace(1) %ptr) {
 ; CHECK-LABEL: define void @no_vectorize_loads_across_fence_with_partial_noalias(
 ; CHECK-SAME: ptr addrspace(1) [[PTR:%.*]]) {
-; CHECK-NEXT:    [[GEP1:%.*]] = getelementptr i32, ptr addrspace(1) [[PTR]], i64 1
+; CHECK-NEXT:    [[GEP1:%.*]] = getelementptr i8, ptr addrspace(1) [[PTR]], i64 4
 ; CHECK-NEXT:    [[LOAD0:%.*]] = load i32, ptr addrspace(1) [[PTR]], align 8, !alias.scope [[META0]], !noalias [[META3]]
 ; CHECK-NEXT:    fence syncscope("workgroup") release, !noalias [[META3]]
 ; CHECK-NEXT:    fence syncscope("workgroup") acquire, !noalias [[META3]]

@@ -19,7 +19,7 @@ define internal void @callee(ptr %arg, ptr %arg1, ptr %arg2) {
 ; CHECK-LABEL: define {{[^@]+}}@callee
 ; CHECK-SAME: (ptr [[ARG:%.*]], ptr [[ARG1:%.*]], ptr [[ARG2:%.*]]) {
 ; CHECK-NEXT:    call void @external_fn(ptr [[ARG]], ptr [[ARG1]])
-; CHECK-NEXT:    [[DEAD_GEP:%.*]] = getelementptr inbounds i32, ptr [[ARG1]], i32 17
+; CHECK-NEXT:    [[DEAD_GEP:%.*]] = getelementptr inbounds i8, ptr [[ARG1]], i64 68
 ; CHECK-NEXT:    store ptr [[ARG2]], ptr @glob, align 8
 ; CHECK-NEXT:    ret void
 ;

@@ -11,7 +11,7 @@ define void @caller() {
 ; CHECK-LABEL: define void @caller() {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
 ; CHECK-NEXT:    [[AGG:%.*]] = alloca [[CLASS_ANON:%.*]], align 8
-; CHECK-NEXT:    [[OFF:%.*]] = getelementptr inbounds [[CLASS_ANON]], ptr [[AGG]], i32 0, i32 2
+; CHECK-NEXT:    [[OFF:%.*]] = getelementptr inbounds i8, ptr [[AGG]], i64 8
 ; CHECK-NEXT:    [[DOTFCA_0_GEP:%.*]] = getelementptr inbounds i8, ptr [[OFF]], i64 0
 ; CHECK-NEXT:    store i64 1, ptr [[DOTFCA_0_GEP]], align 8, !tbaa [[CHAR_TBAA0:![0-9]+]]
 ; CHECK-NEXT:    [[DOTFCA_1_GEP:%.*]] = getelementptr inbounds i8, ptr [[OFF]], i64 8

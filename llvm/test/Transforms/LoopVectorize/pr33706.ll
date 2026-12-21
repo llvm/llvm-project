@@ -10,8 +10,8 @@ define void @PR33706(ptr nocapture readonly %arg, ptr nocapture %arg1, i32 %arg2
 ; CHECK-SAME: ptr readonly captures(none) [[ARG:%.*]], ptr captures(none) [[ARG1:%.*]], i32 [[ARG2:%.*]]) {
 ; CHECK-NEXT:  [[BB:.*:]]
 ; CHECK-NEXT:    [[TMP:%.*]] = load i32, ptr @global.1, align 4
-; CHECK-NEXT:    [[VAR_TMP3:%.*]] = getelementptr inbounds float, ptr [[ARG]], i64 190
-; CHECK-NEXT:    [[VAR_TMP4:%.*]] = getelementptr inbounds float, ptr [[ARG1]], i64 512
+; CHECK-NEXT:    [[VAR_TMP3:%.*]] = getelementptr inbounds i8, ptr [[ARG]], i64 760
+; CHECK-NEXT:    [[VAR_TMP4:%.*]] = getelementptr inbounds i8, ptr [[ARG1]], i64 2048
 ; CHECK-NEXT:    [[VAR_TMP5:%.*]] = and i32 [[TMP]], 65535
 ; CHECK-NEXT:    [[VAR_TMP6:%.*]] = icmp ugt i32 [[ARG2]], 65536
 ; CHECK-NEXT:    br i1 [[VAR_TMP6]], label %[[VAR_BB7:.*]], label %[[VAR_BB9:.*]]
@@ -112,7 +112,7 @@ define void @PR33706(ptr nocapture readonly %arg, ptr nocapture %arg1, i32 %arg2
 ; CHECK-NEXT:    [[VAR_TMP16]] = add nsw i32 [[VAR_TMP14]], -1
 ; CHECK-NEXT:    [[VAR_TMP17:%.*]] = sitofp i32 [[VAR_TMP12]] to float
 ; CHECK-NEXT:    store float [[VAR_TMP17]], ptr [[VAR_TMP13]], align 4
-; CHECK-NEXT:    [[VAR_TMP18]] = getelementptr inbounds float, ptr [[VAR_TMP13]], i64 1
+; CHECK-NEXT:    [[VAR_TMP18]] = getelementptr inbounds i8, ptr [[VAR_TMP13]], i64 4
 ; CHECK-NEXT:    [[VAR_TMP19]] = add i32 [[VAR_TMP15]], [[ARG2]]
 ; CHECK-NEXT:    [[VAR_TMP20]] = and i32 [[VAR_TMP19]], 65535
 ; CHECK-NEXT:    [[VAR_TMP21:%.*]] = icmp eq i32 [[VAR_TMP16]], 0
@@ -129,7 +129,7 @@ define void @PR33706(ptr nocapture readonly %arg, ptr nocapture %arg1, i32 %arg2
 ; CHECK-NEXT:    [[VAR_TMP29:%.*]] = phi ptr [ [[VAR_TMP23]], %[[VAR_BB22]] ], [ [[VAR_TMP4]], %[[VAR_BB7]] ]
 ; CHECK-NEXT:    [[VAR_TMP30:%.*]] = phi i32 [ [[VAR_TMP25]], %[[VAR_BB22]] ], [ [[VAR_TMP5]], %[[VAR_BB7]] ]
 ; CHECK-NEXT:    [[VAR_TMP31:%.*]] = sext i32 [[VAR_TMP28]] to i64
-; CHECK-NEXT:    [[VAR_TMP32:%.*]] = getelementptr inbounds float, ptr [[VAR_TMP3]], i64 [[VAR_TMP31]]
+; CHECK-NEXT:    [[VAR_TMP32:%.*]] = getelementptr inbounds [4 x i8], ptr [[VAR_TMP3]], i64 [[VAR_TMP31]]
 ; CHECK-NEXT:    [[VAR_TMP33:%.*]] = load float, ptr [[VAR_TMP32]], align 4
 ; CHECK-NEXT:    [[VAR_TMP34:%.*]] = sitofp i32 [[VAR_TMP30]] to float
 ; CHECK-NEXT:    [[VAR_TMP35:%.*]] = load float, ptr @global.2, align 4

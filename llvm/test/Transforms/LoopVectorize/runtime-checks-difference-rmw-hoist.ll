@@ -14,7 +14,7 @@ define void @rmw_variant_distance(ptr %dst, ptr %src, i64 %rows) {
 ; HOIST:       [[OUTER_HEADER]]:
 ; HOIST-NEXT:    [[OUTER_IV:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[OUTER_IV_NEXT:%.*]], [[OUTER_LATCH:%.*]] ]
 ; HOIST-NEXT:    [[OFFSET:%.*]] = mul i64 [[OUTER_IV]], 16
-; HOIST-NEXT:    [[DST_BASE:%.*]] = getelementptr inbounds i32, ptr [[DST]], i64 [[OFFSET]]
+; HOIST-NEXT:    [[DST_BASE:%.*]] = getelementptr inbounds [4 x i8], ptr [[DST]], i64 [[OFFSET]]
 ; HOIST-NEXT:    br label %[[VECTOR_MEMCHECK:.*]]
 ; HOIST:       [[VECTOR_MEMCHECK]]:
 ; HOIST-NEXT:    [[BOUND0:%.*]] = icmp ult ptr [[DST]], [[SCEVGEP1]]
@@ -31,7 +31,7 @@ define void @rmw_variant_distance(ptr %dst, ptr %src, i64 %rows) {
 ; NO-HOIST:       [[OUTER_HEADER]]:
 ; NO-HOIST-NEXT:    [[OUTER_IV:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[OUTER_IV_NEXT:%.*]], [[OUTER_LATCH:%.*]] ]
 ; NO-HOIST-NEXT:    [[OFFSET:%.*]] = mul i64 [[OUTER_IV]], 16
-; NO-HOIST-NEXT:    [[DST_BASE:%.*]] = getelementptr inbounds i32, ptr [[DST]], i64 [[OFFSET]]
+; NO-HOIST-NEXT:    [[DST_BASE:%.*]] = getelementptr inbounds [4 x i8], ptr [[DST]], i64 [[OFFSET]]
 ; NO-HOIST-NEXT:    br label %[[VECTOR_MEMCHECK:.*]]
 ; NO-HOIST:       [[VECTOR_MEMCHECK]]:
 ; NO-HOIST-NEXT:    [[TMP0:%.*]] = shl i64 [[OUTER_IV]], 6
@@ -85,8 +85,8 @@ define void @rmw_invariant_distance(ptr %dst, ptr %src, i64 %rows) {
 ; HOIST:       [[OUTER_HEADER]]:
 ; HOIST-NEXT:    [[OUTER_IV:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[OUTER_IV_NEXT:%.*]], [[OUTER_LATCH:%.*]] ]
 ; HOIST-NEXT:    [[OFFSET:%.*]] = mul i64 [[OUTER_IV]], 16
-; HOIST-NEXT:    [[DST_BASE:%.*]] = getelementptr inbounds i32, ptr [[DST]], i64 [[OFFSET]]
-; HOIST-NEXT:    [[SRC_BASE:%.*]] = getelementptr inbounds i32, ptr [[SRC]], i64 [[OFFSET]]
+; HOIST-NEXT:    [[DST_BASE:%.*]] = getelementptr inbounds [4 x i8], ptr [[DST]], i64 [[OFFSET]]
+; HOIST-NEXT:    [[SRC_BASE:%.*]] = getelementptr inbounds [4 x i8], ptr [[SRC]], i64 [[OFFSET]]
 ; HOIST-NEXT:    br label %[[VECTOR_MEMCHECK:.*]]
 ; HOIST:       [[VECTOR_MEMCHECK]]:
 ; HOIST-NEXT:    [[BOUND0:%.*]] = icmp ult ptr [[DST]], [[SCEVGEP1]]
@@ -102,8 +102,8 @@ define void @rmw_invariant_distance(ptr %dst, ptr %src, i64 %rows) {
 ; NO-HOIST:       [[OUTER_HEADER]]:
 ; NO-HOIST-NEXT:    [[OUTER_IV:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[OUTER_IV_NEXT:%.*]], [[OUTER_LATCH:%.*]] ]
 ; NO-HOIST-NEXT:    [[OFFSET:%.*]] = mul i64 [[OUTER_IV]], 16
-; NO-HOIST-NEXT:    [[DST_BASE:%.*]] = getelementptr inbounds i32, ptr [[DST]], i64 [[OFFSET]]
-; NO-HOIST-NEXT:    [[SRC_BASE:%.*]] = getelementptr inbounds i32, ptr [[SRC]], i64 [[OFFSET]]
+; NO-HOIST-NEXT:    [[DST_BASE:%.*]] = getelementptr inbounds [4 x i8], ptr [[DST]], i64 [[OFFSET]]
+; NO-HOIST-NEXT:    [[SRC_BASE:%.*]] = getelementptr inbounds [4 x i8], ptr [[SRC]], i64 [[OFFSET]]
 ; NO-HOIST-NEXT:    br label %[[VECTOR_MEMCHECK:.*]]
 ; NO-HOIST:       [[VECTOR_MEMCHECK]]:
 ; NO-HOIST-NEXT:    [[TMP0:%.*]] = shl i64 [[OUTER_IV]], 6

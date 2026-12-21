@@ -9,9 +9,9 @@ define void @urem_with_scalar_udiv(ptr %p, i32 %x, i32 %n, i32 %m) {
 ; CHECK-NEXT:    [[R1:%.*]] = urem i32 [[Q0]], [[M]]
 ; CHECK-NEXT:    [[Q1:%.*]] = udiv i32 [[Q0]], [[M]]
 ; CHECK-NEXT:    store i32 [[R0]], ptr [[P]], align 4
-; CHECK-NEXT:    [[P1:%.*]] = getelementptr inbounds i32, ptr [[P]], i64 1
+; CHECK-NEXT:    [[P1:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 4
 ; CHECK-NEXT:    store i32 [[R1]], ptr [[P1]], align 4
-; CHECK-NEXT:    [[P2:%.*]] = getelementptr inbounds i32, ptr [[P]], i64 2
+; CHECK-NEXT:    [[P2:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 8
 ; CHECK-NEXT:    store i32 [[Q1]], ptr [[P2]], align 4
 ; CHECK-NEXT:    ret void
 ;
@@ -35,9 +35,9 @@ define void @srem_with_scalar_sdiv(ptr %p, i32 %x, i32 %n, i32 %m) {
 ; CHECK-NEXT:    [[R1:%.*]] = srem i32 [[Q0]], [[M]]
 ; CHECK-NEXT:    [[Q1:%.*]] = sdiv i32 [[Q0]], [[M]]
 ; CHECK-NEXT:    store i32 [[R0]], ptr [[P]], align 4
-; CHECK-NEXT:    [[P1:%.*]] = getelementptr inbounds i32, ptr [[P]], i64 1
+; CHECK-NEXT:    [[P1:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 4
 ; CHECK-NEXT:    store i32 [[R1]], ptr [[P1]], align 4
-; CHECK-NEXT:    [[P2:%.*]] = getelementptr inbounds i32, ptr [[P]], i64 2
+; CHECK-NEXT:    [[P2:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 8
 ; CHECK-NEXT:    store i32 [[Q1]], ptr [[P2]], align 4
 ; CHECK-NEXT:    ret void
 ;

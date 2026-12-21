@@ -4,7 +4,7 @@
 ; CHECK:      define void @crash(ptr %s, i32 %n) {
 ; CHECK-NEXT: entry:
 ; CHECK-NEXT:   %struct = load ptr, ptr %s
-; CHECK-NEXT:   %gep0 = getelementptr [65536 x i32], ptr %struct, i64 0, i32 20000
+; CHECK-NEXT:   %gep0 = getelementptr i8, ptr %struct, i64 80000
 ; CHECK-NEXT:   store i32 %n, ptr %gep0
 ; CHECK-NEXT:   ret void
 ; CHECK-NEXT: }

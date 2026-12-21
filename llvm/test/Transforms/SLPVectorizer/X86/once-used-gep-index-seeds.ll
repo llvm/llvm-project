@@ -15,8 +15,8 @@ define void @index_pair(ptr %idx, ptr %t, ptr %u, ptr %o) {
 ; CHECK-NEXT:    [[X1:%.*]] = xor i64 [[B]], 1234
 ; CHECK-NEXT:    [[TMP4:%.*]] = and i64 [[X0]], 1023
 ; CHECK-NEXT:    [[TMP5:%.*]] = and i64 [[X1]], 1023
-; CHECK-NEXT:    [[G0:%.*]] = getelementptr inbounds i32, ptr [[T]], i64 [[TMP4]]
-; CHECK-NEXT:    [[G1:%.*]] = getelementptr inbounds i32, ptr [[U]], i64 [[TMP5]]
+; CHECK-NEXT:    [[G0:%.*]] = getelementptr inbounds [4 x i8], ptr [[T]], i64 [[TMP4]]
+; CHECK-NEXT:    [[G1:%.*]] = getelementptr inbounds [4 x i8], ptr [[U]], i64 [[TMP5]]
 ; CHECK-NEXT:    [[L0:%.*]] = load i32, ptr [[G0]], align 4
 ; CHECK-NEXT:    [[L1:%.*]] = load i32, ptr [[G1]], align 4
 ; CHECK-NEXT:    [[R:%.*]] = add i32 [[L0]], [[L1]]
@@ -57,10 +57,10 @@ define void @index_quad(ptr %idx, ptr %t, ptr %u, ptr %v, ptr %w, ptr %o) {
 ; CHECK-NEXT:    [[TMP5:%.*]] = and i64 [[X1]], 1023
 ; CHECK-NEXT:    [[TMP6:%.*]] = and i64 [[X2]], 1023
 ; CHECK-NEXT:    [[TMP7:%.*]] = and i64 [[X3]], 1023
-; CHECK-NEXT:    [[G0:%.*]] = getelementptr inbounds i32, ptr [[T]], i64 [[TMP4]]
-; CHECK-NEXT:    [[G1:%.*]] = getelementptr inbounds i32, ptr [[U]], i64 [[TMP5]]
-; CHECK-NEXT:    [[G2:%.*]] = getelementptr inbounds i32, ptr [[V]], i64 [[TMP6]]
-; CHECK-NEXT:    [[G3:%.*]] = getelementptr inbounds i32, ptr [[W]], i64 [[TMP7]]
+; CHECK-NEXT:    [[G0:%.*]] = getelementptr inbounds [4 x i8], ptr [[T]], i64 [[TMP4]]
+; CHECK-NEXT:    [[G1:%.*]] = getelementptr inbounds [4 x i8], ptr [[U]], i64 [[TMP5]]
+; CHECK-NEXT:    [[G2:%.*]] = getelementptr inbounds [4 x i8], ptr [[V]], i64 [[TMP6]]
+; CHECK-NEXT:    [[G3:%.*]] = getelementptr inbounds [4 x i8], ptr [[W]], i64 [[TMP7]]
 ; CHECK-NEXT:    [[L0:%.*]] = load i32, ptr [[G0]], align 4
 ; CHECK-NEXT:    [[L1:%.*]] = load i32, ptr [[G1]], align 4
 ; CHECK-NEXT:    [[L2:%.*]] = load i32, ptr [[G2]], align 4

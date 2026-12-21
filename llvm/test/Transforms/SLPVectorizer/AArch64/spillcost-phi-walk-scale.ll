@@ -11,7 +11,7 @@ define void @call_before_loop(ptr %a, ptr noalias %b, ptr noalias %c, i64 %n) {
 ; CHECK-LABEL: define void @call_before_loop(
 ; CHECK-SAME: ptr [[A:%.*]], ptr noalias [[B:%.*]], ptr noalias [[C:%.*]], i64 [[N:%.*]]) {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
-; CHECK-NEXT:    [[A1:%.*]] = getelementptr inbounds double, ptr [[A]], i64 1
+; CHECK-NEXT:    [[A1:%.*]] = getelementptr inbounds i8, ptr [[A]], i64 8
 ; CHECK-NEXT:    [[I0:%.*]] = load double, ptr [[A]], align 8
 ; CHECK-NEXT:    [[I1:%.*]] = load double, ptr [[A1]], align 8
 ; CHECK-NEXT:    br label %[[MID:.*]]
@@ -22,12 +22,12 @@ define void @call_before_loop(ptr %a, ptr noalias %b, ptr noalias %c, i64 %n) {
 ; CHECK-NEXT:    [[I:%.*]] = phi i64 [ 0, %[[MID]] ], [ [[I_NEXT:%.*]], %[[H]] ]
 ; CHECK-NEXT:    [[P0:%.*]] = phi double [ [[I0]], %[[MID]] ], [ [[V0:%.*]], %[[H]] ]
 ; CHECK-NEXT:    [[P1:%.*]] = phi double [ [[I1]], %[[MID]] ], [ [[V1:%.*]], %[[H]] ]
-; CHECK-NEXT:    [[C0:%.*]] = getelementptr inbounds double, ptr [[C]], i64 [[I]]
-; CHECK-NEXT:    [[C1:%.*]] = getelementptr inbounds double, ptr [[C0]], i64 1
+; CHECK-NEXT:    [[C0:%.*]] = getelementptr inbounds [8 x i8], ptr [[C]], i64 [[I]]
+; CHECK-NEXT:    [[C1:%.*]] = getelementptr inbounds i8, ptr [[C0]], i64 8
 ; CHECK-NEXT:    store double [[P0]], ptr [[C0]], align 8
 ; CHECK-NEXT:    store double [[P1]], ptr [[C1]], align 8
-; CHECK-NEXT:    [[B0:%.*]] = getelementptr inbounds double, ptr [[B]], i64 [[I]]
-; CHECK-NEXT:    [[B1:%.*]] = getelementptr inbounds double, ptr [[B0]], i64 1
+; CHECK-NEXT:    [[B0:%.*]] = getelementptr inbounds [8 x i8], ptr [[B]], i64 [[I]]
+; CHECK-NEXT:    [[B1:%.*]] = getelementptr inbounds i8, ptr [[B0]], i64 8
 ; CHECK-NEXT:    [[V0]] = load double, ptr [[B0]], align 8
 ; CHECK-NEXT:    [[V1]] = load double, ptr [[B1]], align 8
 ; CHECK-NEXT:    [[I_NEXT]] = add nuw nsw i64 [[I]], 2

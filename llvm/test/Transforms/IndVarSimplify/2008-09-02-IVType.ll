@@ -1,4 +1,4 @@
-; RUN: opt < %s -passes=indvars -S | FileCheck %s
+; RUN: opt -irparser-canonicalize-geps=false < %s -passes=indvars -S | FileCheck %s
 ; ModuleID = '<stdin>'
 
 ; Provide legal integer types.

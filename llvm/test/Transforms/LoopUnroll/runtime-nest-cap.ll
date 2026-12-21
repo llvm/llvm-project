@@ -37,42 +37,42 @@ define void @nest(ptr %a, i64 %n, i64 %m) {
 ; UNROLL:       [[INNER]]:
 ; UNROLL-NEXT:    [[J:%.*]] = phi i64 [ 0, %[[OUTER_NEW]] ], [ [[J_NEXT_7:%.*]], %[[INNER]] ]
 ; UNROLL-NEXT:    [[NITER:%.*]] = phi i64 [ 0, %[[OUTER_NEW]] ], [ [[NITER_NEXT_7:%.*]], %[[INNER]] ]
-; UNROLL-NEXT:    [[IDX:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[J]]
+; UNROLL-NEXT:    [[IDX:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[J]]
 ; UNROLL-NEXT:    [[V:%.*]] = load i32, ptr [[IDX]], align 4
 ; UNROLL-NEXT:    [[V2:%.*]] = add i32 [[V]], 1
 ; UNROLL-NEXT:    store i32 [[V2]], ptr [[IDX]], align 4
 ; UNROLL-NEXT:    [[J_NEXT:%.*]] = add nuw nsw i64 [[J]], 1
-; UNROLL-NEXT:    [[IDX_1:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[J_NEXT]]
+; UNROLL-NEXT:    [[IDX_1:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[J_NEXT]]
 ; UNROLL-NEXT:    [[V_1:%.*]] = load i32, ptr [[IDX_1]], align 4
 ; UNROLL-NEXT:    [[V2_1:%.*]] = add i32 [[V_1]], 1
 ; UNROLL-NEXT:    store i32 [[V2_1]], ptr [[IDX_1]], align 4
 ; UNROLL-NEXT:    [[J_NEXT_1:%.*]] = add nuw nsw i64 [[J]], 2
-; UNROLL-NEXT:    [[IDX_2:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[J_NEXT_1]]
+; UNROLL-NEXT:    [[IDX_2:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[J_NEXT_1]]
 ; UNROLL-NEXT:    [[V_2:%.*]] = load i32, ptr [[IDX_2]], align 4
 ; UNROLL-NEXT:    [[V2_2:%.*]] = add i32 [[V_2]], 1
 ; UNROLL-NEXT:    store i32 [[V2_2]], ptr [[IDX_2]], align 4
 ; UNROLL-NEXT:    [[J_NEXT_2:%.*]] = add nuw nsw i64 [[J]], 3
-; UNROLL-NEXT:    [[IDX_3:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[J_NEXT_2]]
+; UNROLL-NEXT:    [[IDX_3:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[J_NEXT_2]]
 ; UNROLL-NEXT:    [[V_3:%.*]] = load i32, ptr [[IDX_3]], align 4
 ; UNROLL-NEXT:    [[V2_3:%.*]] = add i32 [[V_3]], 1
 ; UNROLL-NEXT:    store i32 [[V2_3]], ptr [[IDX_3]], align 4
 ; UNROLL-NEXT:    [[J_NEXT_3:%.*]] = add nuw nsw i64 [[J]], 4
-; UNROLL-NEXT:    [[IDX_4:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[J_NEXT_3]]
+; UNROLL-NEXT:    [[IDX_4:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[J_NEXT_3]]
 ; UNROLL-NEXT:    [[V_4:%.*]] = load i32, ptr [[IDX_4]], align 4
 ; UNROLL-NEXT:    [[V2_4:%.*]] = add i32 [[V_4]], 1
 ; UNROLL-NEXT:    store i32 [[V2_4]], ptr [[IDX_4]], align 4
 ; UNROLL-NEXT:    [[J_NEXT_4:%.*]] = add nuw nsw i64 [[J]], 5
-; UNROLL-NEXT:    [[IDX_5:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[J_NEXT_4]]
+; UNROLL-NEXT:    [[IDX_5:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[J_NEXT_4]]
 ; UNROLL-NEXT:    [[V_5:%.*]] = load i32, ptr [[IDX_5]], align 4
 ; UNROLL-NEXT:    [[V2_5:%.*]] = add i32 [[V_5]], 1
 ; UNROLL-NEXT:    store i32 [[V2_5]], ptr [[IDX_5]], align 4
 ; UNROLL-NEXT:    [[J_NEXT_5:%.*]] = add nuw nsw i64 [[J]], 6
-; UNROLL-NEXT:    [[IDX_6:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[J_NEXT_5]]
+; UNROLL-NEXT:    [[IDX_6:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[J_NEXT_5]]
 ; UNROLL-NEXT:    [[V_6:%.*]] = load i32, ptr [[IDX_6]], align 4
 ; UNROLL-NEXT:    [[V2_6:%.*]] = add i32 [[V_6]], 1
 ; UNROLL-NEXT:    store i32 [[V2_6]], ptr [[IDX_6]], align 4
 ; UNROLL-NEXT:    [[J_NEXT_6:%.*]] = add nuw nsw i64 [[J]], 7
-; UNROLL-NEXT:    [[IDX_7:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[J_NEXT_6]]
+; UNROLL-NEXT:    [[IDX_7:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[J_NEXT_6]]
 ; UNROLL-NEXT:    [[V_7:%.*]] = load i32, ptr [[IDX_7]], align 4
 ; UNROLL-NEXT:    [[V2_7:%.*]] = add i32 [[V_7]], 1
 ; UNROLL-NEXT:    store i32 [[V2_7]], ptr [[IDX_7]], align 4
@@ -92,7 +92,7 @@ define void @nest(ptr %a, i64 %n, i64 %m) {
 ; UNROLL:       [[INNER_EPIL]]:
 ; UNROLL-NEXT:    [[J_EPIL:%.*]] = phi i64 [ [[J_EPIL_INIT]], %[[INNER_EPIL_PREHEADER]] ], [ [[J_NEXT_EPIL:%.*]], %[[INNER_EPIL]] ]
 ; UNROLL-NEXT:    [[EPIL_ITER:%.*]] = phi i64 [ 0, %[[INNER_EPIL_PREHEADER]] ], [ [[EPIL_ITER_NEXT:%.*]], %[[INNER_EPIL]] ]
-; UNROLL-NEXT:    [[IDX_EPIL:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[J_EPIL]]
+; UNROLL-NEXT:    [[IDX_EPIL:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[J_EPIL]]
 ; UNROLL-NEXT:    [[V_EPIL:%.*]] = load i32, ptr [[IDX_EPIL]], align 4
 ; UNROLL-NEXT:    [[V2_EPIL:%.*]] = add i32 [[V_EPIL]], 1
 ; UNROLL-NEXT:    store i32 [[V2_EPIL]], ptr [[IDX_EPIL]], align 4
@@ -119,7 +119,7 @@ define void @nest(ptr %a, i64 %n, i64 %m) {
 ; CAPPED-NEXT:    br label %[[INNER:.*]]
 ; CAPPED:       [[INNER]]:
 ; CAPPED-NEXT:    [[J:%.*]] = phi i64 [ 0, %[[OUTER]] ], [ [[J_NEXT:%.*]], %[[INNER]] ]
-; CAPPED-NEXT:    [[IDX:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[J]]
+; CAPPED-NEXT:    [[IDX:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[J]]
 ; CAPPED-NEXT:    [[V:%.*]] = load i32, ptr [[IDX]], align 4
 ; CAPPED-NEXT:    [[V2:%.*]] = add i32 [[V]], 1
 ; CAPPED-NEXT:    store i32 [[V2]], ptr [[IDX]], align 4
@@ -150,42 +150,42 @@ define void @nest(ptr %a, i64 %n, i64 %m) {
 ; DEFAULT:       [[INNER]]:
 ; DEFAULT-NEXT:    [[J:%.*]] = phi i64 [ 0, %[[OUTER_NEW]] ], [ [[J_NEXT_7:%.*]], %[[INNER]] ]
 ; DEFAULT-NEXT:    [[NITER:%.*]] = phi i64 [ 0, %[[OUTER_NEW]] ], [ [[NITER_NEXT_7:%.*]], %[[INNER]] ]
-; DEFAULT-NEXT:    [[IDX:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[J]]
+; DEFAULT-NEXT:    [[IDX:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[J]]
 ; DEFAULT-NEXT:    [[V:%.*]] = load i32, ptr [[IDX]], align 4
 ; DEFAULT-NEXT:    [[V2:%.*]] = add i32 [[V]], 1
 ; DEFAULT-NEXT:    store i32 [[V2]], ptr [[IDX]], align 4
 ; DEFAULT-NEXT:    [[J_NEXT:%.*]] = add nuw nsw i64 [[J]], 1
-; DEFAULT-NEXT:    [[IDX_1:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[J_NEXT]]
+; DEFAULT-NEXT:    [[IDX_1:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[J_NEXT]]
 ; DEFAULT-NEXT:    [[V_1:%.*]] = load i32, ptr [[IDX_1]], align 4
 ; DEFAULT-NEXT:    [[V2_1:%.*]] = add i32 [[V_1]], 1
 ; DEFAULT-NEXT:    store i32 [[V2_1]], ptr [[IDX_1]], align 4
 ; DEFAULT-NEXT:    [[J_NEXT_1:%.*]] = add nuw nsw i64 [[J]], 2
-; DEFAULT-NEXT:    [[IDX_2:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[J_NEXT_1]]
+; DEFAULT-NEXT:    [[IDX_2:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[J_NEXT_1]]
 ; DEFAULT-NEXT:    [[V_2:%.*]] = load i32, ptr [[IDX_2]], align 4
 ; DEFAULT-NEXT:    [[V2_2:%.*]] = add i32 [[V_2]], 1
 ; DEFAULT-NEXT:    store i32 [[V2_2]], ptr [[IDX_2]], align 4
 ; DEFAULT-NEXT:    [[J_NEXT_2:%.*]] = add nuw nsw i64 [[J]], 3
-; DEFAULT-NEXT:    [[IDX_3:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[J_NEXT_2]]
+; DEFAULT-NEXT:    [[IDX_3:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[J_NEXT_2]]
 ; DEFAULT-NEXT:    [[V_3:%.*]] = load i32, ptr [[IDX_3]], align 4
 ; DEFAULT-NEXT:    [[V2_3:%.*]] = add i32 [[V_3]], 1
 ; DEFAULT-NEXT:    store i32 [[V2_3]], ptr [[IDX_3]], align 4
 ; DEFAULT-NEXT:    [[J_NEXT_3:%.*]] = add nuw nsw i64 [[J]], 4
-; DEFAULT-NEXT:    [[IDX_4:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[J_NEXT_3]]
+; DEFAULT-NEXT:    [[IDX_4:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[J_NEXT_3]]
 ; DEFAULT-NEXT:    [[V_4:%.*]] = load i32, ptr [[IDX_4]], align 4
 ; DEFAULT-NEXT:    [[V2_4:%.*]] = add i32 [[V_4]], 1
 ; DEFAULT-NEXT:    store i32 [[V2_4]], ptr [[IDX_4]], align 4
 ; DEFAULT-NEXT:    [[J_NEXT_4:%.*]] = add nuw nsw i64 [[J]], 5
-; DEFAULT-NEXT:    [[IDX_5:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[J_NEXT_4]]
+; DEFAULT-NEXT:    [[IDX_5:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[J_NEXT_4]]
 ; DEFAULT-NEXT:    [[V_5:%.*]] = load i32, ptr [[IDX_5]], align 4
 ; DEFAULT-NEXT:    [[V2_5:%.*]] = add i32 [[V_5]], 1
 ; DEFAULT-NEXT:    store i32 [[V2_5]], ptr [[IDX_5]], align 4
 ; DEFAULT-NEXT:    [[J_NEXT_5:%.*]] = add nuw nsw i64 [[J]], 6
-; DEFAULT-NEXT:    [[IDX_6:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[J_NEXT_5]]
+; DEFAULT-NEXT:    [[IDX_6:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[J_NEXT_5]]
 ; DEFAULT-NEXT:    [[V_6:%.*]] = load i32, ptr [[IDX_6]], align 4
 ; DEFAULT-NEXT:    [[V2_6:%.*]] = add i32 [[V_6]], 1
 ; DEFAULT-NEXT:    store i32 [[V2_6]], ptr [[IDX_6]], align 4
 ; DEFAULT-NEXT:    [[J_NEXT_6:%.*]] = add nuw nsw i64 [[J]], 7
-; DEFAULT-NEXT:    [[IDX_7:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[J_NEXT_6]]
+; DEFAULT-NEXT:    [[IDX_7:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[J_NEXT_6]]
 ; DEFAULT-NEXT:    [[V_7:%.*]] = load i32, ptr [[IDX_7]], align 4
 ; DEFAULT-NEXT:    [[V2_7:%.*]] = add i32 [[V_7]], 1
 ; DEFAULT-NEXT:    store i32 [[V2_7]], ptr [[IDX_7]], align 4
@@ -205,7 +205,7 @@ define void @nest(ptr %a, i64 %n, i64 %m) {
 ; DEFAULT:       [[INNER_EPIL]]:
 ; DEFAULT-NEXT:    [[J_EPIL:%.*]] = phi i64 [ [[J_EPIL_INIT]], %[[INNER_EPIL_PREHEADER]] ], [ [[J_NEXT_EPIL:%.*]], %[[INNER_EPIL]] ]
 ; DEFAULT-NEXT:    [[EPIL_ITER:%.*]] = phi i64 [ 0, %[[INNER_EPIL_PREHEADER]] ], [ [[EPIL_ITER_NEXT:%.*]], %[[INNER_EPIL]] ]
-; DEFAULT-NEXT:    [[IDX_EPIL:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[J_EPIL]]
+; DEFAULT-NEXT:    [[IDX_EPIL:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[J_EPIL]]
 ; DEFAULT-NEXT:    [[V_EPIL:%.*]] = load i32, ptr [[IDX_EPIL]], align 4
 ; DEFAULT-NEXT:    [[V2_EPIL:%.*]] = add i32 [[V_EPIL]], 1
 ; DEFAULT-NEXT:    store i32 [[V2_EPIL]], ptr [[IDX_EPIL]], align 4
@@ -272,42 +272,42 @@ define void @nest_pragma(ptr %a, i64 %n, i64 %m) {
 ; UNROLL:       [[INNER]]:
 ; UNROLL-NEXT:    [[J:%.*]] = phi i64 [ 0, %[[OUTER_NEW]] ], [ [[J_NEXT_7:%.*]], %[[INNER]] ]
 ; UNROLL-NEXT:    [[NITER:%.*]] = phi i64 [ 0, %[[OUTER_NEW]] ], [ [[NITER_NEXT_7:%.*]], %[[INNER]] ]
-; UNROLL-NEXT:    [[IDX:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[J]]
+; UNROLL-NEXT:    [[IDX:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[J]]
 ; UNROLL-NEXT:    [[V:%.*]] = load i32, ptr [[IDX]], align 4
 ; UNROLL-NEXT:    [[V2:%.*]] = add i32 [[V]], 1
 ; UNROLL-NEXT:    store i32 [[V2]], ptr [[IDX]], align 4
 ; UNROLL-NEXT:    [[J_NEXT:%.*]] = add nuw nsw i64 [[J]], 1
-; UNROLL-NEXT:    [[IDX_1:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[J_NEXT]]
+; UNROLL-NEXT:    [[IDX_1:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[J_NEXT]]
 ; UNROLL-NEXT:    [[V_1:%.*]] = load i32, ptr [[IDX_1]], align 4
 ; UNROLL-NEXT:    [[V2_1:%.*]] = add i32 [[V_1]], 1
 ; UNROLL-NEXT:    store i32 [[V2_1]], ptr [[IDX_1]], align 4
 ; UNROLL-NEXT:    [[J_NEXT_1:%.*]] = add nuw nsw i64 [[J]], 2
-; UNROLL-NEXT:    [[IDX_2:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[J_NEXT_1]]
+; UNROLL-NEXT:    [[IDX_2:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[J_NEXT_1]]
 ; UNROLL-NEXT:    [[V_2:%.*]] = load i32, ptr [[IDX_2]], align 4
 ; UNROLL-NEXT:    [[V2_2:%.*]] = add i32 [[V_2]], 1
 ; UNROLL-NEXT:    store i32 [[V2_2]], ptr [[IDX_2]], align 4
 ; UNROLL-NEXT:    [[J_NEXT_2:%.*]] = add nuw nsw i64 [[J]], 3
-; UNROLL-NEXT:    [[IDX_3:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[J_NEXT_2]]
+; UNROLL-NEXT:    [[IDX_3:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[J_NEXT_2]]
 ; UNROLL-NEXT:    [[V_3:%.*]] = load i32, ptr [[IDX_3]], align 4
 ; UNROLL-NEXT:    [[V2_3:%.*]] = add i32 [[V_3]], 1
 ; UNROLL-NEXT:    store i32 [[V2_3]], ptr [[IDX_3]], align 4
 ; UNROLL-NEXT:    [[J_NEXT_3:%.*]] = add nuw nsw i64 [[J]], 4
-; UNROLL-NEXT:    [[IDX_4:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[J_NEXT_3]]
+; UNROLL-NEXT:    [[IDX_4:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[J_NEXT_3]]
 ; UNROLL-NEXT:    [[V_4:%.*]] = load i32, ptr [[IDX_4]], align 4
 ; UNROLL-NEXT:    [[V2_4:%.*]] = add i32 [[V_4]], 1
 ; UNROLL-NEXT:    store i32 [[V2_4]], ptr [[IDX_4]], align 4
 ; UNROLL-NEXT:    [[J_NEXT_4:%.*]] = add nuw nsw i64 [[J]], 5
-; UNROLL-NEXT:    [[IDX_5:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[J_NEXT_4]]
+; UNROLL-NEXT:    [[IDX_5:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[J_NEXT_4]]
 ; UNROLL-NEXT:    [[V_5:%.*]] = load i32, ptr [[IDX_5]], align 4
 ; UNROLL-NEXT:    [[V2_5:%.*]] = add i32 [[V_5]], 1
 ; UNROLL-NEXT:    store i32 [[V2_5]], ptr [[IDX_5]], align 4
 ; UNROLL-NEXT:    [[J_NEXT_5:%.*]] = add nuw nsw i64 [[J]], 6
-; UNROLL-NEXT:    [[IDX_6:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[J_NEXT_5]]
+; UNROLL-NEXT:    [[IDX_6:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[J_NEXT_5]]
 ; UNROLL-NEXT:    [[V_6:%.*]] = load i32, ptr [[IDX_6]], align 4
 ; UNROLL-NEXT:    [[V2_6:%.*]] = add i32 [[V_6]], 1
 ; UNROLL-NEXT:    store i32 [[V2_6]], ptr [[IDX_6]], align 4
 ; UNROLL-NEXT:    [[J_NEXT_6:%.*]] = add nuw nsw i64 [[J]], 7
-; UNROLL-NEXT:    [[IDX_7:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[J_NEXT_6]]
+; UNROLL-NEXT:    [[IDX_7:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[J_NEXT_6]]
 ; UNROLL-NEXT:    [[V_7:%.*]] = load i32, ptr [[IDX_7]], align 4
 ; UNROLL-NEXT:    [[V2_7:%.*]] = add i32 [[V_7]], 1
 ; UNROLL-NEXT:    store i32 [[V2_7]], ptr [[IDX_7]], align 4
@@ -327,7 +327,7 @@ define void @nest_pragma(ptr %a, i64 %n, i64 %m) {
 ; UNROLL:       [[INNER_EPIL]]:
 ; UNROLL-NEXT:    [[J_EPIL:%.*]] = phi i64 [ [[J_EPIL_INIT]], %[[INNER_EPIL_PREHEADER]] ], [ [[J_NEXT_EPIL:%.*]], %[[INNER_EPIL]] ]
 ; UNROLL-NEXT:    [[EPIL_ITER:%.*]] = phi i64 [ 0, %[[INNER_EPIL_PREHEADER]] ], [ [[EPIL_ITER_NEXT:%.*]], %[[INNER_EPIL]] ]
-; UNROLL-NEXT:    [[IDX_EPIL:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[J_EPIL]]
+; UNROLL-NEXT:    [[IDX_EPIL:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[J_EPIL]]
 ; UNROLL-NEXT:    [[V_EPIL:%.*]] = load i32, ptr [[IDX_EPIL]], align 4
 ; UNROLL-NEXT:    [[V2_EPIL:%.*]] = add i32 [[V_EPIL]], 1
 ; UNROLL-NEXT:    store i32 [[V2_EPIL]], ptr [[IDX_EPIL]], align 4
@@ -362,42 +362,42 @@ define void @nest_pragma(ptr %a, i64 %n, i64 %m) {
 ; CAPPED:       [[INNER]]:
 ; CAPPED-NEXT:    [[J:%.*]] = phi i64 [ 0, %[[OUTER_NEW]] ], [ [[J_NEXT_7:%.*]], %[[INNER]] ]
 ; CAPPED-NEXT:    [[NITER:%.*]] = phi i64 [ 0, %[[OUTER_NEW]] ], [ [[NITER_NEXT_7:%.*]], %[[INNER]] ]
-; CAPPED-NEXT:    [[IDX:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[J]]
+; CAPPED-NEXT:    [[IDX:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[J]]
 ; CAPPED-NEXT:    [[V:%.*]] = load i32, ptr [[IDX]], align 4
 ; CAPPED-NEXT:    [[V2:%.*]] = add i32 [[V]], 1
 ; CAPPED-NEXT:    store i32 [[V2]], ptr [[IDX]], align 4
 ; CAPPED-NEXT:    [[J_NEXT:%.*]] = add nuw nsw i64 [[J]], 1
-; CAPPED-NEXT:    [[IDX_1:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[J_NEXT]]
+; CAPPED-NEXT:    [[IDX_1:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[J_NEXT]]
 ; CAPPED-NEXT:    [[V_1:%.*]] = load i32, ptr [[IDX_1]], align 4
 ; CAPPED-NEXT:    [[V2_1:%.*]] = add i32 [[V_1]], 1
 ; CAPPED-NEXT:    store i32 [[V2_1]], ptr [[IDX_1]], align 4
 ; CAPPED-NEXT:    [[J_NEXT_1:%.*]] = add nuw nsw i64 [[J]], 2
-; CAPPED-NEXT:    [[IDX_2:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[J_NEXT_1]]
+; CAPPED-NEXT:    [[IDX_2:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[J_NEXT_1]]
 ; CAPPED-NEXT:    [[V_2:%.*]] = load i32, ptr [[IDX_2]], align 4
 ; CAPPED-NEXT:    [[V2_2:%.*]] = add i32 [[V_2]], 1
 ; CAPPED-NEXT:    store i32 [[V2_2]], ptr [[IDX_2]], align 4
 ; CAPPED-NEXT:    [[J_NEXT_2:%.*]] = add nuw nsw i64 [[J]], 3
-; CAPPED-NEXT:    [[IDX_3:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[J_NEXT_2]]
+; CAPPED-NEXT:    [[IDX_3:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[J_NEXT_2]]
 ; CAPPED-NEXT:    [[V_3:%.*]] = load i32, ptr [[IDX_3]], align 4
 ; CAPPED-NEXT:    [[V2_3:%.*]] = add i32 [[V_3]], 1
 ; CAPPED-NEXT:    store i32 [[V2_3]], ptr [[IDX_3]], align 4
 ; CAPPED-NEXT:    [[J_NEXT_3:%.*]] = add nuw nsw i64 [[J]], 4
-; CAPPED-NEXT:    [[IDX_4:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[J_NEXT_3]]
+; CAPPED-NEXT:    [[IDX_4:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[J_NEXT_3]]
 ; CAPPED-NEXT:    [[V_4:%.*]] = load i32, ptr [[IDX_4]], align 4
 ; CAPPED-NEXT:    [[V2_4:%.*]] = add i32 [[V_4]], 1
 ; CAPPED-NEXT:    store i32 [[V2_4]], ptr [[IDX_4]], align 4
 ; CAPPED-NEXT:    [[J_NEXT_4:%.*]] = add nuw nsw i64 [[J]], 5
-; CAPPED-NEXT:    [[IDX_5:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[J_NEXT_4]]
+; CAPPED-NEXT:    [[IDX_5:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[J_NEXT_4]]
 ; CAPPED-NEXT:    [[V_5:%.*]] = load i32, ptr [[IDX_5]], align 4
 ; CAPPED-NEXT:    [[V2_5:%.*]] = add i32 [[V_5]], 1
 ; CAPPED-NEXT:    store i32 [[V2_5]], ptr [[IDX_5]], align 4
 ; CAPPED-NEXT:    [[J_NEXT_5:%.*]] = add nuw nsw i64 [[J]], 6
-; CAPPED-NEXT:    [[IDX_6:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[J_NEXT_5]]
+; CAPPED-NEXT:    [[IDX_6:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[J_NEXT_5]]
 ; CAPPED-NEXT:    [[V_6:%.*]] = load i32, ptr [[IDX_6]], align 4
 ; CAPPED-NEXT:    [[V2_6:%.*]] = add i32 [[V_6]], 1
 ; CAPPED-NEXT:    store i32 [[V2_6]], ptr [[IDX_6]], align 4
 ; CAPPED-NEXT:    [[J_NEXT_6:%.*]] = add nuw nsw i64 [[J]], 7
-; CAPPED-NEXT:    [[IDX_7:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[J_NEXT_6]]
+; CAPPED-NEXT:    [[IDX_7:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[J_NEXT_6]]
 ; CAPPED-NEXT:    [[V_7:%.*]] = load i32, ptr [[IDX_7]], align 4
 ; CAPPED-NEXT:    [[V2_7:%.*]] = add i32 [[V_7]], 1
 ; CAPPED-NEXT:    store i32 [[V2_7]], ptr [[IDX_7]], align 4
@@ -417,7 +417,7 @@ define void @nest_pragma(ptr %a, i64 %n, i64 %m) {
 ; CAPPED:       [[INNER_EPIL]]:
 ; CAPPED-NEXT:    [[J_EPIL:%.*]] = phi i64 [ [[J_EPIL_INIT]], %[[INNER_EPIL_PREHEADER]] ], [ [[J_NEXT_EPIL:%.*]], %[[INNER_EPIL]] ]
 ; CAPPED-NEXT:    [[EPIL_ITER:%.*]] = phi i64 [ 0, %[[INNER_EPIL_PREHEADER]] ], [ [[EPIL_ITER_NEXT:%.*]], %[[INNER_EPIL]] ]
-; CAPPED-NEXT:    [[IDX_EPIL:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[J_EPIL]]
+; CAPPED-NEXT:    [[IDX_EPIL:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[J_EPIL]]
 ; CAPPED-NEXT:    [[V_EPIL:%.*]] = load i32, ptr [[IDX_EPIL]], align 4
 ; CAPPED-NEXT:    [[V2_EPIL:%.*]] = add i32 [[V_EPIL]], 1
 ; CAPPED-NEXT:    store i32 [[V2_EPIL]], ptr [[IDX_EPIL]], align 4
@@ -452,42 +452,42 @@ define void @nest_pragma(ptr %a, i64 %n, i64 %m) {
 ; DEFAULT:       [[INNER]]:
 ; DEFAULT-NEXT:    [[J:%.*]] = phi i64 [ 0, %[[OUTER_NEW]] ], [ [[J_NEXT_7:%.*]], %[[INNER]] ]
 ; DEFAULT-NEXT:    [[NITER:%.*]] = phi i64 [ 0, %[[OUTER_NEW]] ], [ [[NITER_NEXT_7:%.*]], %[[INNER]] ]
-; DEFAULT-NEXT:    [[IDX:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[J]]
+; DEFAULT-NEXT:    [[IDX:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[J]]
 ; DEFAULT-NEXT:    [[V:%.*]] = load i32, ptr [[IDX]], align 4
 ; DEFAULT-NEXT:    [[V2:%.*]] = add i32 [[V]], 1
 ; DEFAULT-NEXT:    store i32 [[V2]], ptr [[IDX]], align 4
 ; DEFAULT-NEXT:    [[J_NEXT:%.*]] = add nuw nsw i64 [[J]], 1
-; DEFAULT-NEXT:    [[IDX_1:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[J_NEXT]]
+; DEFAULT-NEXT:    [[IDX_1:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[J_NEXT]]
 ; DEFAULT-NEXT:    [[V_1:%.*]] = load i32, ptr [[IDX_1]], align 4
 ; DEFAULT-NEXT:    [[V2_1:%.*]] = add i32 [[V_1]], 1
 ; DEFAULT-NEXT:    store i32 [[V2_1]], ptr [[IDX_1]], align 4
 ; DEFAULT-NEXT:    [[J_NEXT_1:%.*]] = add nuw nsw i64 [[J]], 2
-; DEFAULT-NEXT:    [[IDX_2:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[J_NEXT_1]]
+; DEFAULT-NEXT:    [[IDX_2:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[J_NEXT_1]]
 ; DEFAULT-NEXT:    [[V_2:%.*]] = load i32, ptr [[IDX_2]], align 4
 ; DEFAULT-NEXT:    [[V2_2:%.*]] = add i32 [[V_2]], 1
 ; DEFAULT-NEXT:    store i32 [[V2_2]], ptr [[IDX_2]], align 4
 ; DEFAULT-NEXT:    [[J_NEXT_2:%.*]] = add nuw nsw i64 [[J]], 3
-; DEFAULT-NEXT:    [[IDX_3:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[J_NEXT_2]]
+; DEFAULT-NEXT:    [[IDX_3:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[J_NEXT_2]]
 ; DEFAULT-NEXT:    [[V_3:%.*]] = load i32, ptr [[IDX_3]], align 4
 ; DEFAULT-NEXT:    [[V2_3:%.*]] = add i32 [[V_3]], 1
 ; DEFAULT-NEXT:    store i32 [[V2_3]], ptr [[IDX_3]], align 4
 ; DEFAULT-NEXT:    [[J_NEXT_3:%.*]] = add nuw nsw i64 [[J]], 4
-; DEFAULT-NEXT:    [[IDX_4:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[J_NEXT_3]]
+; DEFAULT-NEXT:    [[IDX_4:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[J_NEXT_3]]
 ; DEFAULT-NEXT:    [[V_4:%.*]] = load i32, ptr [[IDX_4]], align 4
 ; DEFAULT-NEXT:    [[V2_4:%.*]] = add i32 [[V_4]], 1
 ; DEFAULT-NEXT:    store i32 [[V2_4]], ptr [[IDX_4]], align 4
 ; DEFAULT-NEXT:    [[J_NEXT_4:%.*]] = add nuw nsw i64 [[J]], 5
-; DEFAULT-NEXT:    [[IDX_5:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[J_NEXT_4]]
+; DEFAULT-NEXT:    [[IDX_5:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[J_NEXT_4]]
 ; DEFAULT-NEXT:    [[V_5:%.*]] = load i32, ptr [[IDX_5]], align 4
 ; DEFAULT-NEXT:    [[V2_5:%.*]] = add i32 [[V_5]], 1
 ; DEFAULT-NEXT:    store i32 [[V2_5]], ptr [[IDX_5]], align 4
 ; DEFAULT-NEXT:    [[J_NEXT_5:%.*]] = add nuw nsw i64 [[J]], 6
-; DEFAULT-NEXT:    [[IDX_6:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[J_NEXT_5]]
+; DEFAULT-NEXT:    [[IDX_6:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[J_NEXT_5]]
 ; DEFAULT-NEXT:    [[V_6:%.*]] = load i32, ptr [[IDX_6]], align 4
 ; DEFAULT-NEXT:    [[V2_6:%.*]] = add i32 [[V_6]], 1
 ; DEFAULT-NEXT:    store i32 [[V2_6]], ptr [[IDX_6]], align 4
 ; DEFAULT-NEXT:    [[J_NEXT_6:%.*]] = add nuw nsw i64 [[J]], 7
-; DEFAULT-NEXT:    [[IDX_7:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[J_NEXT_6]]
+; DEFAULT-NEXT:    [[IDX_7:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[J_NEXT_6]]
 ; DEFAULT-NEXT:    [[V_7:%.*]] = load i32, ptr [[IDX_7]], align 4
 ; DEFAULT-NEXT:    [[V2_7:%.*]] = add i32 [[V_7]], 1
 ; DEFAULT-NEXT:    store i32 [[V2_7]], ptr [[IDX_7]], align 4
@@ -507,7 +507,7 @@ define void @nest_pragma(ptr %a, i64 %n, i64 %m) {
 ; DEFAULT:       [[INNER_EPIL]]:
 ; DEFAULT-NEXT:    [[J_EPIL:%.*]] = phi i64 [ [[J_EPIL_INIT]], %[[INNER_EPIL_PREHEADER]] ], [ [[J_NEXT_EPIL:%.*]], %[[INNER_EPIL]] ]
 ; DEFAULT-NEXT:    [[EPIL_ITER:%.*]] = phi i64 [ 0, %[[INNER_EPIL_PREHEADER]] ], [ [[EPIL_ITER_NEXT:%.*]], %[[INNER_EPIL]] ]
-; DEFAULT-NEXT:    [[IDX_EPIL:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[J_EPIL]]
+; DEFAULT-NEXT:    [[IDX_EPIL:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[J_EPIL]]
 ; DEFAULT-NEXT:    [[V_EPIL:%.*]] = load i32, ptr [[IDX_EPIL]], align 4
 ; DEFAULT-NEXT:    [[V2_EPIL:%.*]] = add i32 [[V_EPIL]], 1
 ; DEFAULT-NEXT:    store i32 [[V2_EPIL]], ptr [[IDX_EPIL]], align 4

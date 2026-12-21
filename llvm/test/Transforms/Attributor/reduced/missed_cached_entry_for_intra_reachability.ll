@@ -36,7 +36,7 @@ define void @widget(ptr %arg1, float %arg2, i64 %idx1, i64 %idx2, i32 %limit) {
 ; CHECK-NEXT:    br i1 [[C2]], label [[BB9:%.*]], label [[BB11]]
 ; CHECK:       bb9:
 ; CHECK-NEXT:    [[SEXT:%.*]] = sext i32 [[PHI]] to i64
-; CHECK-NEXT:    [[GETELEMENTPTR10:%.*]] = getelementptr [128 x float], ptr [[ALLOCA]], i64 0, i64 [[SEXT]]
+; CHECK-NEXT:    [[GETELEMENTPTR10:%.*]] = getelementptr [4 x i8], ptr [[ALLOCA]], i64 [[SEXT]]
 ; CHECK-NEXT:    store float 1.000000e+00, ptr [[GETELEMENTPTR10]], align 4
 ; CHECK-NEXT:    br label [[BB8]]
 ; CHECK:       bb11:

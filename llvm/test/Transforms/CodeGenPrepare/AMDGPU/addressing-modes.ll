@@ -4,7 +4,7 @@
 define amdgpu_kernel void @test_sink_as999_small_max_mubuf_offset(ptr addrspace(999) %out, ptr addrspace(999) %in) {
 ; CHECK-LABEL: @test_sink_as999_small_max_mubuf_offset(
 ; CHECK-NEXT:  entry:
-; CHECK-NEXT:    [[OUT_GEP:%.*]] = getelementptr i32, ptr addrspace(999) [[OUT:%.*]], i32 1024
+; CHECK-NEXT:    [[OUT_GEP:%.*]] = getelementptr i8, ptr addrspace(999) [[OUT:%.*]], i64 4096
 ; CHECK-NEXT:    [[IN_GEP:%.*]] = getelementptr i8, ptr addrspace(999) [[IN:%.*]], i64 4095
 ; CHECK-NEXT:    [[TID:%.*]] = call i32 @llvm.amdgcn.mbcnt.lo(i32 -1, i32 0) #1
 ; CHECK-NEXT:    [[TMP0:%.*]] = icmp eq i32 [[TID]], 0

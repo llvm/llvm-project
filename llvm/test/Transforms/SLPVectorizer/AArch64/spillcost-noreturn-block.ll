@@ -28,8 +28,8 @@ define void @test_noreturn_in_loop_body(ptr noalias %res, ptr noalias %in, doubl
 ; CHECK-NEXT:    [[CMP:%.*]] = icmp slt i64 [[IV]], 100
 ; CHECK-NEXT:    br i1 [[CMP]], label %[[LOOP_BODY:.*]], label %[[EXIT:.*]]
 ; CHECK:       [[LOOP_BODY]]:
-; CHECK-NEXT:    [[GEP_IN_0:%.*]] = getelementptr double, ptr [[IN]], i64 [[IV]]
-; CHECK-NEXT:    [[GEP_OUT_0:%.*]] = getelementptr double, ptr [[RES]], i64 [[IV]]
+; CHECK-NEXT:    [[GEP_IN_0:%.*]] = getelementptr [8 x i8], ptr [[IN]], i64 [[IV]]
+; CHECK-NEXT:    [[GEP_OUT_0:%.*]] = getelementptr [8 x i8], ptr [[RES]], i64 [[IV]]
 ; CHECK-NEXT:    [[TMP3:%.*]] = load <2 x double>, ptr [[GEP_IN_0]], align 8
 ; CHECK-NEXT:    [[TMP4:%.*]] = fsub <2 x double> [[TMP3]], [[TMP2]]
 ; CHECK-NEXT:    store <2 x double> [[TMP4]], ptr [[GEP_OUT_0]], align 8

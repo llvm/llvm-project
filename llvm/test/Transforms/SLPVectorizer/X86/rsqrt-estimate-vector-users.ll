@@ -59,7 +59,7 @@ define void @gathered(ptr %p, ptr %q, float %x, float %y) {
 ; CHECK-NEXT:    [[TMP3:%.*]] = call fast <2 x float> @llvm.sqrt.v2f32(<2 x float> [[TMP2]])
 ; CHECK-NEXT:    [[TMP4:%.*]] = fdiv fast <2 x float> splat (float 1.000000e+00), [[TMP3]]
 ; CHECK-NEXT:    [[TMP5:%.*]] = fadd fast <2 x float> [[TMP4]], splat (float 1.000000e+00)
-; CHECK-NEXT:    [[Q1:%.*]] = getelementptr inbounds float, ptr [[Q]], i64 1
+; CHECK-NEXT:    [[Q1:%.*]] = getelementptr inbounds i8, ptr [[Q]], i64 4
 ; CHECK-NEXT:    store float [[D0]], ptr [[Q1]], align 4
 ; CHECK-NEXT:    [[TMP6:%.*]] = extractelement <2 x float> [[TMP5]], i64 0
 ; CHECK-NEXT:    store float [[TMP6]], ptr [[Q]], align 4

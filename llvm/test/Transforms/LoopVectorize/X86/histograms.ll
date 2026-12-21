@@ -13,10 +13,10 @@ define void @simple_histogram(ptr noalias %buckets, ptr readonly %indices) {
 ; SSE-NEXT:    br label %[[LOOP:.*]]
 ; SSE:       [[LOOP]]:
 ; SSE-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
-; SSE-NEXT:    [[GEP_INDICES:%.*]] = getelementptr inbounds i32, ptr [[INDICES]], i64 [[IV]]
+; SSE-NEXT:    [[GEP_INDICES:%.*]] = getelementptr inbounds [4 x i8], ptr [[INDICES]], i64 [[IV]]
 ; SSE-NEXT:    [[L_IDX:%.*]] = load i32, ptr [[GEP_INDICES]], align 4
 ; SSE-NEXT:    [[IDXPROM1:%.*]] = zext i32 [[L_IDX]] to i64
-; SSE-NEXT:    [[GEP_BUCKET:%.*]] = getelementptr inbounds i32, ptr [[BUCKETS]], i64 [[IDXPROM1]]
+; SSE-NEXT:    [[GEP_BUCKET:%.*]] = getelementptr inbounds [4 x i8], ptr [[BUCKETS]], i64 [[IDXPROM1]]
 ; SSE-NEXT:    [[L_BUCKET:%.*]] = load i32, ptr [[GEP_BUCKET]], align 4
 ; SSE-NEXT:    [[INC:%.*]] = add nsw i32 [[L_BUCKET]], 1
 ; SSE-NEXT:    store i32 [[INC]], ptr [[GEP_BUCKET]], align 4
@@ -32,10 +32,10 @@ define void @simple_histogram(ptr noalias %buckets, ptr readonly %indices) {
 ; AVX-NEXT:    br label %[[LOOP:.*]]
 ; AVX:       [[LOOP]]:
 ; AVX-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
-; AVX-NEXT:    [[GEP_INDICES:%.*]] = getelementptr inbounds i32, ptr [[INDICES]], i64 [[IV]]
+; AVX-NEXT:    [[GEP_INDICES:%.*]] = getelementptr inbounds [4 x i8], ptr [[INDICES]], i64 [[IV]]
 ; AVX-NEXT:    [[L_IDX:%.*]] = load i32, ptr [[GEP_INDICES]], align 4
 ; AVX-NEXT:    [[IDXPROM1:%.*]] = zext i32 [[L_IDX]] to i64
-; AVX-NEXT:    [[GEP_BUCKET:%.*]] = getelementptr inbounds i32, ptr [[BUCKETS]], i64 [[IDXPROM1]]
+; AVX-NEXT:    [[GEP_BUCKET:%.*]] = getelementptr inbounds [4 x i8], ptr [[BUCKETS]], i64 [[IDXPROM1]]
 ; AVX-NEXT:    [[L_BUCKET:%.*]] = load i32, ptr [[GEP_BUCKET]], align 4
 ; AVX-NEXT:    [[INC:%.*]] = add nsw i32 [[L_BUCKET]], 1
 ; AVX-NEXT:    store i32 [[INC]], ptr [[GEP_BUCKET]], align 4

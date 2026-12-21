@@ -33,7 +33,7 @@ define void @incorrect_offset_scaling(i1 %c, i1 %c2, i1 %c3, ptr %p, i64, ptr) {
 ; CHECK-NEXT:    [[R4:%.*]] = mul i64 [[R3]], [[LSR_IV]]
 ; CHECK-NEXT:    [[R5:%.*]] = add i64 [[R2]], [[R4]]
 ; CHECK-NEXT:    [[R6:%.*]] = icmp ult i64 [[R5]], undef
-; CHECK-NEXT:    [[R7:%.*]] = getelementptr i64, ptr [[P]], i64 [[R5]]
+; CHECK-NEXT:    [[R7:%.*]] = getelementptr [8 x i8], ptr [[P]], i64 [[R5]]
 ; CHECK-NEXT:    store i64 1, ptr [[R7]], align 8
 ; CHECK-NEXT:    br label [[L_BACKEDGE]]
 ;

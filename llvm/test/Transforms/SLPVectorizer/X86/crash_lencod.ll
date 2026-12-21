@@ -100,11 +100,11 @@ define void @intrapred_luma() {
 ; CHECK-LABEL: @intrapred_luma(
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    [[CONV153:%.*]] = trunc i32 undef to i16
-; CHECK-NEXT:    [[ARRAYIDX154:%.*]] = getelementptr inbounds [13 x i16], ptr undef, i64 0, i64 12
+; CHECK-NEXT:    [[ARRAYIDX154:%.*]] = getelementptr inbounds i8, ptr undef, i64 24
 ; CHECK-NEXT:    store i16 [[CONV153]], ptr [[ARRAYIDX154]], align 8
-; CHECK-NEXT:    [[ARRAYIDX155:%.*]] = getelementptr inbounds [13 x i16], ptr undef, i64 0, i64 11
+; CHECK-NEXT:    [[ARRAYIDX155:%.*]] = getelementptr inbounds i8, ptr undef, i64 22
 ; CHECK-NEXT:    store i16 [[CONV153]], ptr [[ARRAYIDX155]], align 2
-; CHECK-NEXT:    [[ARRAYIDX156:%.*]] = getelementptr inbounds [13 x i16], ptr undef, i64 0, i64 10
+; CHECK-NEXT:    [[ARRAYIDX156:%.*]] = getelementptr inbounds i8, ptr undef, i64 20
 ; CHECK-NEXT:    store i16 [[CONV153]], ptr [[ARRAYIDX156]], align 4
 ; CHECK-NEXT:    ret void
 ;
@@ -122,7 +122,7 @@ entry:
 define fastcc void @dct36(ptr %inbuf) {
 ; CHECK-LABEL: @dct36(
 ; CHECK-NEXT:  entry:
-; CHECK-NEXT:    [[ARRAYIDX44:%.*]] = getelementptr inbounds double, ptr [[INBUF:%.*]], i64 1
+; CHECK-NEXT:    [[ARRAYIDX44:%.*]] = getelementptr inbounds i8, ptr [[INBUF:%.*]], i64 8
 ; CHECK-NEXT:    [[TMP0:%.*]] = load <2 x double>, ptr [[INBUF]], align 8
 ; CHECK-NEXT:    [[TMP1:%.*]] = shufflevector <2 x double> [[TMP0]], <2 x double> poison, <2 x i32> <i32 1, i32 1>
 ; CHECK-NEXT:    [[TMP2:%.*]] = fadd <2 x double> [[TMP0]], [[TMP1]]

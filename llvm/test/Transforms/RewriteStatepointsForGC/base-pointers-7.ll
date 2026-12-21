@@ -11,17 +11,17 @@ define ptr addrspace(1) @test(ptr addrspace(1) %base_obj_x, ptr addrspace(1) %ba
 ; CHECK:       here:
 ; CHECK-NEXT:    br i1 [[RUNTIME_CONDITION_Y:%.*]], label [[BUMP_HERE_A:%.*]], label [[BUMP_HERE_B:%.*]]
 ; CHECK:       bump_here_a:
-; CHECK-NEXT:    [[X_A:%.*]] = getelementptr i64, ptr addrspace(1) [[BASE_OBJ_X:%.*]], i32 1
+; CHECK-NEXT:    [[X_A:%.*]] = getelementptr i8, ptr addrspace(1) [[BASE_OBJ_X:%.*]], i64 8
 ; CHECK-NEXT:    br label [[MERGE_HERE:%.*]]
 ; CHECK:       bump_here_b:
-; CHECK-NEXT:    [[X_B:%.*]] = getelementptr i64, ptr addrspace(1) [[BASE_OBJ_Y:%.*]], i32 2
+; CHECK-NEXT:    [[X_B:%.*]] = getelementptr i8, ptr addrspace(1) [[BASE_OBJ_Y:%.*]], i64 16
 ; CHECK-NEXT:    br label [[MERGE_HERE]]
 ; CHECK:       merge_here:
 ; CHECK-NEXT:    [[X_BASE:%.*]] = phi ptr addrspace(1) [ [[BASE_OBJ_X]], [[BUMP_HERE_A]] ], [ [[BASE_OBJ_Y]], [[BUMP_HERE_B]] ], !is_base_value !0
 ; CHECK-NEXT:    [[X:%.*]] = phi ptr addrspace(1) [ [[X_A]], [[BUMP_HERE_A]] ], [ [[X_B]], [[BUMP_HERE_B]] ]
 ; CHECK-NEXT:    br label [[MERGE:%.*]]
 ; CHECK:       there:
-; CHECK-NEXT:    [[Y:%.*]] = getelementptr i64, ptr addrspace(1) [[BASE_OBJ_Y]], i32 1
+; CHECK-NEXT:    [[Y:%.*]] = getelementptr i8, ptr addrspace(1) [[BASE_OBJ_Y]], i64 8
 ; CHECK-NEXT:    br label [[MERGE]]
 ; CHECK:       merge:
 ; CHECK-NEXT:    [[MERGED_VALUE_BASE:%.*]] = phi ptr addrspace(1) [ [[X_BASE]], [[MERGE_HERE]] ], [ [[BASE_OBJ_Y]], [[THERE]] ], !is_base_value !0

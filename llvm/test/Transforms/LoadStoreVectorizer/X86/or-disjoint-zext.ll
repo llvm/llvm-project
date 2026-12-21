@@ -11,20 +11,20 @@ define void @test_zext_add(ptr %base, i32 %idx) {
 ; CHECK-LABEL: define void @test_zext_add(
 ; CHECK-SAME: ptr [[BASE:%.*]], i32 [[IDX:%.*]]) {
 ; CHECK-NEXT:    [[I0:%.*]] = zext i32 [[IDX]] to i64
-; CHECK-NEXT:    [[G0:%.*]] = getelementptr inbounds i32, ptr [[BASE]], i64 [[I0]]
+; CHECK-NEXT:    [[G0:%.*]] = getelementptr inbounds [4 x i8], ptr [[BASE]], i64 [[I0]]
 ; CHECK-NEXT:    [[TMP1:%.*]] = load <3 x i32>, ptr [[G0]], align 4
 ; CHECK-NEXT:    [[V01:%.*]] = extractelement <3 x i32> [[TMP1]], i64 0
 ; CHECK-NEXT:    [[V12:%.*]] = extractelement <3 x i32> [[TMP1]], i64 1
 ; CHECK-NEXT:    [[V23:%.*]] = extractelement <3 x i32> [[TMP1]], i64 2
 ; CHECK-NEXT:    [[IDX3:%.*]] = add nuw i32 [[IDX]], 3
 ; CHECK-NEXT:    [[I3:%.*]] = zext i32 [[IDX3]] to i64
-; CHECK-NEXT:    [[G3:%.*]] = getelementptr inbounds i32, ptr [[BASE]], i64 [[I3]]
+; CHECK-NEXT:    [[G3:%.*]] = getelementptr inbounds [4 x i8], ptr [[BASE]], i64 [[I3]]
 ; CHECK-NEXT:    [[V3:%.*]] = load i32, ptr [[G3]], align 4
 ; CHECK-NEXT:    [[S:%.*]] = add i32 [[V01]], [[V12]]
 ; CHECK-NEXT:    [[S2:%.*]] = add i32 [[S]], [[V23]]
 ; CHECK-NEXT:    [[S3:%.*]] = add i32 [[S2]], [[V3]]
 ; CHECK-NEXT:    [[OUT_IDX:%.*]] = sext i32 [[S3]] to i64
-; CHECK-NEXT:    [[OUT:%.*]] = getelementptr inbounds i32, ptr [[BASE]], i64 [[OUT_IDX]]
+; CHECK-NEXT:    [[OUT:%.*]] = getelementptr inbounds [4 x i8], ptr [[BASE]], i64 [[OUT_IDX]]
 ; CHECK-NEXT:    store i32 [[S3]], ptr [[OUT]], align 4
 ; CHECK-NEXT:    ret void
 ;
@@ -61,20 +61,20 @@ define void @test_zext_or_disjoint(ptr %base, i32 %idx) {
 ; CHECK-LABEL: define void @test_zext_or_disjoint(
 ; CHECK-SAME: ptr [[BASE:%.*]], i32 [[IDX:%.*]]) {
 ; CHECK-NEXT:    [[I0:%.*]] = zext i32 [[IDX]] to i64
-; CHECK-NEXT:    [[G0:%.*]] = getelementptr inbounds i32, ptr [[BASE]], i64 [[I0]]
+; CHECK-NEXT:    [[G0:%.*]] = getelementptr inbounds [4 x i8], ptr [[BASE]], i64 [[I0]]
 ; CHECK-NEXT:    [[TMP1:%.*]] = load <3 x i32>, ptr [[G0]], align 4
 ; CHECK-NEXT:    [[V01:%.*]] = extractelement <3 x i32> [[TMP1]], i64 0
 ; CHECK-NEXT:    [[V12:%.*]] = extractelement <3 x i32> [[TMP1]], i64 1
 ; CHECK-NEXT:    [[V23:%.*]] = extractelement <3 x i32> [[TMP1]], i64 2
 ; CHECK-NEXT:    [[B3:%.*]] = or disjoint i32 [[IDX]], 3
 ; CHECK-NEXT:    [[I3:%.*]] = zext i32 [[B3]] to i64
-; CHECK-NEXT:    [[G3:%.*]] = getelementptr inbounds i32, ptr [[BASE]], i64 [[I3]]
+; CHECK-NEXT:    [[G3:%.*]] = getelementptr inbounds [4 x i8], ptr [[BASE]], i64 [[I3]]
 ; CHECK-NEXT:    [[V3:%.*]] = load i32, ptr [[G3]], align 4
 ; CHECK-NEXT:    [[S:%.*]] = add i32 [[V01]], [[V12]]
 ; CHECK-NEXT:    [[S2:%.*]] = add i32 [[S]], [[V23]]
 ; CHECK-NEXT:    [[S3:%.*]] = add i32 [[S2]], [[V3]]
 ; CHECK-NEXT:    [[OUT_IDX:%.*]] = sext i32 [[S3]] to i64
-; CHECK-NEXT:    [[OUT:%.*]] = getelementptr inbounds i32, ptr [[BASE]], i64 [[OUT_IDX]]
+; CHECK-NEXT:    [[OUT:%.*]] = getelementptr inbounds [4 x i8], ptr [[BASE]], i64 [[OUT_IDX]]
 ; CHECK-NEXT:    store i32 [[S3]], ptr [[OUT]], align 4
 ; CHECK-NEXT:    ret void
 ;
@@ -111,25 +111,25 @@ define void @test_zext_or_plain(ptr %base, i32 %idx) {
 ; CHECK-LABEL: define void @test_zext_or_plain(
 ; CHECK-SAME: ptr [[BASE:%.*]], i32 [[IDX:%.*]]) {
 ; CHECK-NEXT:    [[I0:%.*]] = zext i32 [[IDX]] to i64
-; CHECK-NEXT:    [[G0:%.*]] = getelementptr inbounds i32, ptr [[BASE]], i64 [[I0]]
+; CHECK-NEXT:    [[G0:%.*]] = getelementptr inbounds [4 x i8], ptr [[BASE]], i64 [[I0]]
 ; CHECK-NEXT:    [[V0:%.*]] = load i32, ptr [[G0]], align 4
 ; CHECK-NEXT:    [[B1:%.*]] = or i32 [[IDX]], 1
 ; CHECK-NEXT:    [[I1:%.*]] = zext i32 [[B1]] to i64
-; CHECK-NEXT:    [[G1:%.*]] = getelementptr inbounds i32, ptr [[BASE]], i64 [[I1]]
+; CHECK-NEXT:    [[G1:%.*]] = getelementptr inbounds [4 x i8], ptr [[BASE]], i64 [[I1]]
 ; CHECK-NEXT:    [[V1:%.*]] = load i32, ptr [[G1]], align 4
 ; CHECK-NEXT:    [[B2:%.*]] = or i32 [[IDX]], 2
 ; CHECK-NEXT:    [[I2:%.*]] = zext i32 [[B2]] to i64
-; CHECK-NEXT:    [[G2:%.*]] = getelementptr inbounds i32, ptr [[BASE]], i64 [[I2]]
+; CHECK-NEXT:    [[G2:%.*]] = getelementptr inbounds [4 x i8], ptr [[BASE]], i64 [[I2]]
 ; CHECK-NEXT:    [[V2:%.*]] = load i32, ptr [[G2]], align 4
 ; CHECK-NEXT:    [[B3:%.*]] = or i32 [[IDX]], 3
 ; CHECK-NEXT:    [[I3:%.*]] = zext i32 [[B3]] to i64
-; CHECK-NEXT:    [[G3:%.*]] = getelementptr inbounds i32, ptr [[BASE]], i64 [[I3]]
+; CHECK-NEXT:    [[G3:%.*]] = getelementptr inbounds [4 x i8], ptr [[BASE]], i64 [[I3]]
 ; CHECK-NEXT:    [[V3:%.*]] = load i32, ptr [[G3]], align 4
 ; CHECK-NEXT:    [[S:%.*]] = add i32 [[V0]], [[V1]]
 ; CHECK-NEXT:    [[S2:%.*]] = add i32 [[S]], [[V2]]
 ; CHECK-NEXT:    [[S3:%.*]] = add i32 [[S2]], [[V3]]
 ; CHECK-NEXT:    [[OUT_IDX:%.*]] = sext i32 [[S3]] to i64
-; CHECK-NEXT:    [[OUT:%.*]] = getelementptr inbounds i32, ptr [[BASE]], i64 [[OUT_IDX]]
+; CHECK-NEXT:    [[OUT:%.*]] = getelementptr inbounds [4 x i8], ptr [[BASE]], i64 [[OUT_IDX]]
 ; CHECK-NEXT:    store i32 [[S3]], ptr [[OUT]], align 4
 ; CHECK-NEXT:    ret void
 ;

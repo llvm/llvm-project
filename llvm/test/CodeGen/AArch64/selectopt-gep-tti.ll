@@ -17,10 +17,10 @@ define ptr @test_gep_follower(ptr %a.begin, ptr %b.begin, ptr %a.end, ptr %out) 
 ; CHECK-NEXT:    [[C:%.*]] = fcmp olt double [[X]], [[Y]]
 ; CHECK-NEXT:    [[V:%.*]] = select i1 [[C]], double [[X]], double [[Y]], !prof [[PROF1:![0-9]+]]
 ; CHECK-NEXT:    [[A_STEP:%.*]] = zext i1 [[C]] to i64
-; CHECK-NEXT:    [[A_NEXT]] = getelementptr inbounds double, ptr [[A]], i64 [[A_STEP]]
+; CHECK-NEXT:    [[A_NEXT]] = getelementptr inbounds [8 x i8], ptr [[A]], i64 [[A_STEP]]
 ; CHECK-NEXT:    [[NOT_C:%.*]] = xor i1 [[C]], true
 ; CHECK-NEXT:    [[B_STEP:%.*]] = zext i1 [[NOT_C]] to i64
-; CHECK-NEXT:    [[B_NEXT]] = getelementptr inbounds double, ptr [[B]], i64 [[B_STEP]]
+; CHECK-NEXT:    [[B_NEXT]] = getelementptr inbounds [8 x i8], ptr [[B]], i64 [[B_STEP]]
 ; CHECK-NEXT:    store double [[V]], ptr [[OUT]], align 8
 ; CHECK-NEXT:    [[MORE:%.*]] = icmp ne ptr [[A_NEXT]], [[A_END]]
 ; CHECK-NEXT:    br i1 [[MORE]], label %[[LOOP]], label %[[EXIT:.*]], !prof [[PROF2:![0-9]+]]

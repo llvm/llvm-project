@@ -31,7 +31,7 @@ define i32 @test3(double %__x) {
 ; CHECK-LABEL: @test3(
 ; CHECK-NEXT:    [[__U:%.*]] = alloca { [3 x i32] }, align 4
 ; CHECK-NEXT:    store double [[__X:%.*]], ptr [[__U]], align 8
-; CHECK-NEXT:    [[TMP_4:%.*]] = getelementptr { [3 x i32] }, ptr [[__U]], i32 0, i32 0, i32 1
+; CHECK-NEXT:    [[TMP_4:%.*]] = getelementptr i8, ptr [[__U]], i64 4
 ; CHECK-NEXT:    [[TMP_5:%.*]] = load i32, ptr [[TMP_4]], align 4
 ; CHECK-NEXT:    [[TMP_6:%.*]] = icmp slt i32 [[TMP_5]], 0
 ; CHECK-NEXT:    [[TMP_7:%.*]] = zext i1 [[TMP_6]] to i32

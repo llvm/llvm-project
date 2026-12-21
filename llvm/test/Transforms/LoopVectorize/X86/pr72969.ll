@@ -14,11 +14,11 @@ define void @test(ptr %p) {
 ; NOVEC-NEXT:    [[INC_MERGE:%.*]] = phi i16 [ 1, [[ENTRY]] ], [ [[INC:%.*]], [[FOR_BODY]] ]
 ; NOVEC-NEXT:    [[IDX_MERGE:%.*]] = phi i64 [ 0, [[ENTRY]] ], [ [[IDX_EXT_MERGE]], [[FOR_BODY]] ]
 ; NOVEC-NEXT:    [[ADD:%.*]] = shl i64 [[IDX_MERGE]], 1
-; NOVEC-NEXT:    [[ARRAYIDX:%.*]] = getelementptr i64, ptr [[P]], i64 [[ADD]]
+; NOVEC-NEXT:    [[ARRAYIDX:%.*]] = getelementptr [8 x i8], ptr [[P]], i64 [[ADD]]
 ; NOVEC-NEXT:    store i64 0, ptr [[ARRAYIDX]], align 8
 ; NOVEC-NEXT:    [[INC]] = add i16 [[INC_MERGE]], 1
 ; NOVEC-NEXT:    [[IDX]] = zext i16 [[INC]] to i64
-; NOVEC-NEXT:    [[GEP:%.*]] = getelementptr i64, ptr [[P]], i64 [[IDX]]
+; NOVEC-NEXT:    [[GEP:%.*]] = getelementptr [8 x i8], ptr [[P]], i64 [[IDX]]
 ; NOVEC-NEXT:    [[CMP:%.*]] = icmp ugt ptr [[GEP]], @h
 ; NOVEC-NEXT:    br i1 [[CMP]], label [[EXIT:%.*]], label [[FOR_BODY]]
 ; NOVEC:       exit:
@@ -73,14 +73,14 @@ define void @test(ptr %p) {
 ; VEC-NEXT:    [[TMP40:%.*]] = shl i64 [[TMP32]], 1
 ; VEC-NEXT:    [[TMP29:%.*]] = shl i64 [[TMP33]], 1
 ; VEC-NEXT:    [[TMP41:%.*]] = shl i64 [[TMP34]], 1
-; VEC-NEXT:    [[TMP23:%.*]] = getelementptr i64, ptr [[P]], i64 [[TMP19]]
-; VEC-NEXT:    [[TMP24:%.*]] = getelementptr i64, ptr [[P]], i64 [[TMP20]]
-; VEC-NEXT:    [[TMP25:%.*]] = getelementptr i64, ptr [[P]], i64 [[TMP21]]
-; VEC-NEXT:    [[TMP26:%.*]] = getelementptr i64, ptr [[P]], i64 [[TMP22]]
-; VEC-NEXT:    [[TMP35:%.*]] = getelementptr i64, ptr [[P]], i64 [[TMP39]]
-; VEC-NEXT:    [[TMP36:%.*]] = getelementptr i64, ptr [[P]], i64 [[TMP40]]
-; VEC-NEXT:    [[TMP37:%.*]] = getelementptr i64, ptr [[P]], i64 [[TMP29]]
-; VEC-NEXT:    [[TMP38:%.*]] = getelementptr i64, ptr [[P]], i64 [[TMP41]]
+; VEC-NEXT:    [[TMP23:%.*]] = getelementptr [8 x i8], ptr [[P]], i64 [[TMP19]]
+; VEC-NEXT:    [[TMP24:%.*]] = getelementptr [8 x i8], ptr [[P]], i64 [[TMP20]]
+; VEC-NEXT:    [[TMP25:%.*]] = getelementptr [8 x i8], ptr [[P]], i64 [[TMP21]]
+; VEC-NEXT:    [[TMP26:%.*]] = getelementptr [8 x i8], ptr [[P]], i64 [[TMP22]]
+; VEC-NEXT:    [[TMP35:%.*]] = getelementptr [8 x i8], ptr [[P]], i64 [[TMP39]]
+; VEC-NEXT:    [[TMP36:%.*]] = getelementptr [8 x i8], ptr [[P]], i64 [[TMP40]]
+; VEC-NEXT:    [[TMP37:%.*]] = getelementptr [8 x i8], ptr [[P]], i64 [[TMP29]]
+; VEC-NEXT:    [[TMP38:%.*]] = getelementptr [8 x i8], ptr [[P]], i64 [[TMP41]]
 ; VEC-NEXT:    store i64 0, ptr [[TMP23]], align 8
 ; VEC-NEXT:    store i64 0, ptr [[TMP24]], align 8
 ; VEC-NEXT:    store i64 0, ptr [[TMP25]], align 8
@@ -109,11 +109,11 @@ define void @test(ptr %p) {
 ; VEC-NEXT:    [[INC_MERGE:%.*]] = phi i16 [ [[BC_RESUME_VAL]], [[SCALAR_PH]] ], [ [[INC:%.*]], [[FOR_BODY]] ]
 ; VEC-NEXT:    [[IDX_MERGE:%.*]] = phi i64 [ [[BC_RESUME_VAL3]], [[SCALAR_PH]] ], [ [[SCALAR_RECUR]], [[FOR_BODY]] ]
 ; VEC-NEXT:    [[ADD:%.*]] = shl i64 [[IDX_MERGE]], 1
-; VEC-NEXT:    [[ARRAYIDX:%.*]] = getelementptr i64, ptr [[P]], i64 [[ADD]]
+; VEC-NEXT:    [[ARRAYIDX:%.*]] = getelementptr [8 x i8], ptr [[P]], i64 [[ADD]]
 ; VEC-NEXT:    store i64 0, ptr [[ARRAYIDX]], align 8
 ; VEC-NEXT:    [[INC]] = add i16 [[INC_MERGE]], 1
 ; VEC-NEXT:    [[IDX]] = zext i16 [[INC]] to i64
-; VEC-NEXT:    [[GEP:%.*]] = getelementptr i64, ptr [[P]], i64 [[IDX]]
+; VEC-NEXT:    [[GEP:%.*]] = getelementptr [8 x i8], ptr [[P]], i64 [[IDX]]
 ; VEC-NEXT:    [[CMP:%.*]] = icmp ugt ptr [[GEP]], @h
 ; VEC-NEXT:    br i1 [[CMP]], label [[EXIT]], label [[FOR_BODY]], !llvm.loop [[LOOP3:![0-9]+]]
 ; VEC:       exit:

@@ -77,8 +77,8 @@ define i64 @test_sext_4i16_to_4i64(ptr noalias nocapture %A, ptr noalias nocaptu
 ; SSE42-NEXT:    [[TMP1:%.*]] = load <2 x i16>, ptr [[B:%.*]], align 1
 ; SSE42-NEXT:    [[TMP2:%.*]] = sext <2 x i16> [[TMP1]] to <2 x i64>
 ; SSE42-NEXT:    store <2 x i64> [[TMP2]], ptr [[A:%.*]], align 4
-; SSE42-NEXT:    [[ARRAYIDX5:%.*]] = getelementptr inbounds i16, ptr [[B]], i64 2
-; SSE42-NEXT:    [[ARRAYIDX7:%.*]] = getelementptr inbounds i64, ptr [[A]], i64 2
+; SSE42-NEXT:    [[ARRAYIDX5:%.*]] = getelementptr inbounds i8, ptr [[B]], i64 4
+; SSE42-NEXT:    [[ARRAYIDX7:%.*]] = getelementptr inbounds i8, ptr [[A]], i64 16
 ; SSE42-NEXT:    [[TMP5:%.*]] = load <2 x i16>, ptr [[ARRAYIDX5]], align 1
 ; SSE42-NEXT:    [[TMP6:%.*]] = sext <2 x i16> [[TMP5]] to <2 x i64>
 ; SSE42-NEXT:    store <2 x i64> [[TMP6]], ptr [[ARRAYIDX7]], align 4

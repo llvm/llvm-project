@@ -12,17 +12,17 @@ define void @rsqrt(ptr %x, ptr %f, i64 %j) {
 ; CHECK-SAME: ptr [[X:%.*]], ptr [[F:%.*]], i64 [[J:%.*]]) #[[ATTR1:[0-9]+]] {
 ; CHECK-NEXT:    [[I1:%.*]] = add nsw i64 [[J]], 1
 ; CHECK-NEXT:    [[I2:%.*]] = add nsw i64 [[J]], 2
-; CHECK-NEXT:    [[PX0:%.*]] = getelementptr inbounds float, ptr [[X]], i64 [[J]]
-; CHECK-NEXT:    [[PX1:%.*]] = getelementptr inbounds float, ptr [[X]], i64 [[I1]]
-; CHECK-NEXT:    [[PX2:%.*]] = getelementptr inbounds float, ptr [[X]], i64 [[I2]]
+; CHECK-NEXT:    [[PX0:%.*]] = getelementptr inbounds [4 x i8], ptr [[X]], i64 [[J]]
+; CHECK-NEXT:    [[PX1:%.*]] = getelementptr inbounds [4 x i8], ptr [[X]], i64 [[I1]]
+; CHECK-NEXT:    [[PX2:%.*]] = getelementptr inbounds [4 x i8], ptr [[X]], i64 [[I2]]
 ; CHECK-NEXT:    [[X0:%.*]] = load float, ptr [[PX0]], align 4
 ; CHECK-NEXT:    [[X1:%.*]] = load float, ptr [[PX1]], align 4
 ; CHECK-NEXT:    [[X2:%.*]] = load float, ptr [[PX2]], align 4
 ; CHECK-NEXT:    [[S1:%.*]] = call fast float @llvm.sqrt.f32(float [[X1]])
 ; CHECK-NEXT:    [[S2:%.*]] = call fast float @llvm.sqrt.f32(float [[X2]])
 ; CHECK-NEXT:    [[R2:%.*]] = fdiv fast float 1.000000e+00, [[S2]]
-; CHECK-NEXT:    [[PF0:%.*]] = getelementptr inbounds float, ptr [[F]], i64 [[J]]
-; CHECK-NEXT:    [[PF2:%.*]] = getelementptr inbounds float, ptr [[F]], i64 [[I2]]
+; CHECK-NEXT:    [[PF0:%.*]] = getelementptr inbounds [4 x i8], ptr [[F]], i64 [[J]]
+; CHECK-NEXT:    [[PF2:%.*]] = getelementptr inbounds [4 x i8], ptr [[F]], i64 [[I2]]
 ; CHECK-NEXT:    [[F2:%.*]] = load float, ptr [[PF2]], align 4
 ; CHECK-NEXT:    [[NF2:%.*]] = fadd fast float [[F2]], [[R2]]
 ; CHECK-NEXT:    [[R1:%.*]] = fdiv fast float 1.000000e+00, [[S1]]
@@ -68,15 +68,15 @@ define void @no_arcp(ptr %x, ptr %f, i64 %j) {
 ; CHECK-SAME: ptr [[X:%.*]], ptr [[F:%.*]], i64 [[J:%.*]]) #[[ATTR1]] {
 ; CHECK-NEXT:    [[I1:%.*]] = add nsw i64 [[J]], 1
 ; CHECK-NEXT:    [[I2:%.*]] = add nsw i64 [[J]], 2
-; CHECK-NEXT:    [[PX0:%.*]] = getelementptr inbounds float, ptr [[X]], i64 [[J]]
-; CHECK-NEXT:    [[PX1:%.*]] = getelementptr inbounds float, ptr [[X]], i64 [[I1]]
+; CHECK-NEXT:    [[PX0:%.*]] = getelementptr inbounds [4 x i8], ptr [[X]], i64 [[J]]
+; CHECK-NEXT:    [[PX1:%.*]] = getelementptr inbounds [4 x i8], ptr [[X]], i64 [[I1]]
 ; CHECK-NEXT:    [[X0:%.*]] = load float, ptr [[PX0]], align 4
 ; CHECK-NEXT:    [[TMP1:%.*]] = load <2 x float>, ptr [[PX1]], align 4
 ; CHECK-NEXT:    [[TMP2:%.*]] = call fast <2 x float> @llvm.sqrt.v2f32(<2 x float> [[TMP1]])
 ; CHECK-NEXT:    [[TMP3:%.*]] = extractelement <2 x float> [[TMP2]], i64 1
 ; CHECK-NEXT:    [[R2:%.*]] = fdiv nnan float 1.000000e+00, [[TMP3]]
-; CHECK-NEXT:    [[PF0:%.*]] = getelementptr inbounds float, ptr [[F]], i64 [[J]]
-; CHECK-NEXT:    [[PF2:%.*]] = getelementptr inbounds float, ptr [[F]], i64 [[I2]]
+; CHECK-NEXT:    [[PF0:%.*]] = getelementptr inbounds [4 x i8], ptr [[F]], i64 [[J]]
+; CHECK-NEXT:    [[PF2:%.*]] = getelementptr inbounds [4 x i8], ptr [[F]], i64 [[I2]]
 ; CHECK-NEXT:    [[F2:%.*]] = load float, ptr [[PF2]], align 4
 ; CHECK-NEXT:    [[NF2:%.*]] = fadd fast float [[F2]], [[R2]]
 ; CHECK-NEXT:    [[TMP4:%.*]] = extractelement <2 x float> [[TMP2]], i64 0

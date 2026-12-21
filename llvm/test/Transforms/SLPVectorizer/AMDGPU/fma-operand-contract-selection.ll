@@ -12,20 +12,20 @@ define void @nocontract_mul(ptr noalias %d, ptr noalias %a, ptr noalias %b, ptr 
 ; CHECK-LABEL: define void @nocontract_mul(
 ; CHECK-SAME: ptr noalias [[D:%.*]], ptr noalias [[A:%.*]], ptr noalias [[B:%.*]], ptr noalias [[C:%.*]]) #[[ATTR0:[0-9]+]] {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
-; CHECK-NEXT:    [[AP0:%.*]] = getelementptr inbounds float, ptr [[A]], i64 0
-; CHECK-NEXT:    [[BP0:%.*]] = getelementptr inbounds float, ptr [[B]], i64 0
-; CHECK-NEXT:    [[CP0:%.*]] = getelementptr inbounds float, ptr [[C]], i64 0
-; CHECK-NEXT:    [[DP0:%.*]] = getelementptr inbounds float, ptr [[D]], i64 0
+; CHECK-NEXT:    [[AP0:%.*]] = getelementptr inbounds i8, ptr [[A]], i64 0
+; CHECK-NEXT:    [[BP0:%.*]] = getelementptr inbounds i8, ptr [[B]], i64 0
+; CHECK-NEXT:    [[CP0:%.*]] = getelementptr inbounds i8, ptr [[C]], i64 0
+; CHECK-NEXT:    [[DP0:%.*]] = getelementptr inbounds i8, ptr [[D]], i64 0
 ; CHECK-NEXT:    [[TMP0:%.*]] = load <2 x float>, ptr [[AP0]], align 4
 ; CHECK-NEXT:    [[TMP1:%.*]] = load <2 x float>, ptr [[BP0]], align 4
 ; CHECK-NEXT:    [[TMP2:%.*]] = load <2 x float>, ptr [[CP0]], align 4
 ; CHECK-NEXT:    [[TMP3:%.*]] = fmul <2 x float> [[TMP0]], [[TMP1]]
 ; CHECK-NEXT:    [[TMP4:%.*]] = fadd contract <2 x float> [[TMP3]], [[TMP2]]
 ; CHECK-NEXT:    store <2 x float> [[TMP4]], ptr [[DP0]], align 4
-; CHECK-NEXT:    [[AP2:%.*]] = getelementptr inbounds float, ptr [[A]], i64 2
-; CHECK-NEXT:    [[BP2:%.*]] = getelementptr inbounds float, ptr [[B]], i64 2
-; CHECK-NEXT:    [[CP2:%.*]] = getelementptr inbounds float, ptr [[C]], i64 2
-; CHECK-NEXT:    [[DP2:%.*]] = getelementptr inbounds float, ptr [[D]], i64 2
+; CHECK-NEXT:    [[AP2:%.*]] = getelementptr inbounds i8, ptr [[A]], i64 8
+; CHECK-NEXT:    [[BP2:%.*]] = getelementptr inbounds i8, ptr [[B]], i64 8
+; CHECK-NEXT:    [[CP2:%.*]] = getelementptr inbounds i8, ptr [[C]], i64 8
+; CHECK-NEXT:    [[DP2:%.*]] = getelementptr inbounds i8, ptr [[D]], i64 8
 ; CHECK-NEXT:    [[TMP5:%.*]] = load <2 x float>, ptr [[AP2]], align 4
 ; CHECK-NEXT:    [[TMP6:%.*]] = load <2 x float>, ptr [[BP2]], align 4
 ; CHECK-NEXT:    [[TMP7:%.*]] = load <2 x float>, ptr [[CP2]], align 4
@@ -37,10 +37,10 @@ define void @nocontract_mul(ptr noalias %d, ptr noalias %a, ptr noalias %b, ptr 
 ; THR15-LABEL: define void @nocontract_mul(
 ; THR15-SAME: ptr noalias [[D:%.*]], ptr noalias [[A:%.*]], ptr noalias [[B:%.*]], ptr noalias [[C:%.*]]) #[[ATTR0:[0-9]+]] {
 ; THR15-NEXT:  [[ENTRY:.*:]]
-; THR15-NEXT:    [[AP0:%.*]] = getelementptr inbounds float, ptr [[A]], i64 0
-; THR15-NEXT:    [[BP0:%.*]] = getelementptr inbounds float, ptr [[B]], i64 0
-; THR15-NEXT:    [[CP0:%.*]] = getelementptr inbounds float, ptr [[C]], i64 0
-; THR15-NEXT:    [[DP0:%.*]] = getelementptr inbounds float, ptr [[D]], i64 0
+; THR15-NEXT:    [[AP0:%.*]] = getelementptr inbounds i8, ptr [[A]], i64 0
+; THR15-NEXT:    [[BP0:%.*]] = getelementptr inbounds i8, ptr [[B]], i64 0
+; THR15-NEXT:    [[CP0:%.*]] = getelementptr inbounds i8, ptr [[C]], i64 0
+; THR15-NEXT:    [[DP0:%.*]] = getelementptr inbounds i8, ptr [[D]], i64 0
 ; THR15-NEXT:    [[TMP0:%.*]] = load <4 x float>, ptr [[AP0]], align 4
 ; THR15-NEXT:    [[TMP1:%.*]] = load <4 x float>, ptr [[BP0]], align 4
 ; THR15-NEXT:    [[TMP2:%.*]] = load <4 x float>, ptr [[CP0]], align 4
@@ -97,20 +97,20 @@ define void @contract_mul(ptr noalias %d, ptr noalias %a, ptr noalias %b, ptr no
 ; CHECK-LABEL: define void @contract_mul(
 ; CHECK-SAME: ptr noalias [[D:%.*]], ptr noalias [[A:%.*]], ptr noalias [[B:%.*]], ptr noalias [[C:%.*]]) #[[ATTR0]] {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
-; CHECK-NEXT:    [[AP0:%.*]] = getelementptr inbounds float, ptr [[A]], i64 0
-; CHECK-NEXT:    [[BP0:%.*]] = getelementptr inbounds float, ptr [[B]], i64 0
-; CHECK-NEXT:    [[CP0:%.*]] = getelementptr inbounds float, ptr [[C]], i64 0
-; CHECK-NEXT:    [[DP0:%.*]] = getelementptr inbounds float, ptr [[D]], i64 0
+; CHECK-NEXT:    [[AP0:%.*]] = getelementptr inbounds i8, ptr [[A]], i64 0
+; CHECK-NEXT:    [[BP0:%.*]] = getelementptr inbounds i8, ptr [[B]], i64 0
+; CHECK-NEXT:    [[CP0:%.*]] = getelementptr inbounds i8, ptr [[C]], i64 0
+; CHECK-NEXT:    [[DP0:%.*]] = getelementptr inbounds i8, ptr [[D]], i64 0
 ; CHECK-NEXT:    [[TMP0:%.*]] = load <2 x float>, ptr [[AP0]], align 4
 ; CHECK-NEXT:    [[TMP1:%.*]] = load <2 x float>, ptr [[BP0]], align 4
 ; CHECK-NEXT:    [[TMP2:%.*]] = load <2 x float>, ptr [[CP0]], align 4
 ; CHECK-NEXT:    [[TMP3:%.*]] = fmul contract <2 x float> [[TMP0]], [[TMP1]]
 ; CHECK-NEXT:    [[TMP4:%.*]] = fadd contract <2 x float> [[TMP3]], [[TMP2]]
 ; CHECK-NEXT:    store <2 x float> [[TMP4]], ptr [[DP0]], align 4
-; CHECK-NEXT:    [[AP2:%.*]] = getelementptr inbounds float, ptr [[A]], i64 2
-; CHECK-NEXT:    [[BP2:%.*]] = getelementptr inbounds float, ptr [[B]], i64 2
-; CHECK-NEXT:    [[CP2:%.*]] = getelementptr inbounds float, ptr [[C]], i64 2
-; CHECK-NEXT:    [[DP2:%.*]] = getelementptr inbounds float, ptr [[D]], i64 2
+; CHECK-NEXT:    [[AP2:%.*]] = getelementptr inbounds i8, ptr [[A]], i64 8
+; CHECK-NEXT:    [[BP2:%.*]] = getelementptr inbounds i8, ptr [[B]], i64 8
+; CHECK-NEXT:    [[CP2:%.*]] = getelementptr inbounds i8, ptr [[C]], i64 8
+; CHECK-NEXT:    [[DP2:%.*]] = getelementptr inbounds i8, ptr [[D]], i64 8
 ; CHECK-NEXT:    [[TMP5:%.*]] = load <2 x float>, ptr [[AP2]], align 4
 ; CHECK-NEXT:    [[TMP6:%.*]] = load <2 x float>, ptr [[BP2]], align 4
 ; CHECK-NEXT:    [[TMP7:%.*]] = load <2 x float>, ptr [[CP2]], align 4
@@ -122,40 +122,40 @@ define void @contract_mul(ptr noalias %d, ptr noalias %a, ptr noalias %b, ptr no
 ; THR15-LABEL: define void @contract_mul(
 ; THR15-SAME: ptr noalias [[D:%.*]], ptr noalias [[A:%.*]], ptr noalias [[B:%.*]], ptr noalias [[C:%.*]]) #[[ATTR0]] {
 ; THR15-NEXT:  [[ENTRY:.*:]]
-; THR15-NEXT:    [[AP0:%.*]] = getelementptr inbounds float, ptr [[A]], i64 0
-; THR15-NEXT:    [[BP0:%.*]] = getelementptr inbounds float, ptr [[B]], i64 0
-; THR15-NEXT:    [[CP0:%.*]] = getelementptr inbounds float, ptr [[C]], i64 0
-; THR15-NEXT:    [[DP0:%.*]] = getelementptr inbounds float, ptr [[D]], i64 0
+; THR15-NEXT:    [[AP0:%.*]] = getelementptr inbounds i8, ptr [[A]], i64 0
+; THR15-NEXT:    [[BP0:%.*]] = getelementptr inbounds i8, ptr [[B]], i64 0
+; THR15-NEXT:    [[CP0:%.*]] = getelementptr inbounds i8, ptr [[C]], i64 0
+; THR15-NEXT:    [[DP0:%.*]] = getelementptr inbounds i8, ptr [[D]], i64 0
 ; THR15-NEXT:    [[A0:%.*]] = load float, ptr [[AP0]], align 4
 ; THR15-NEXT:    [[B0:%.*]] = load float, ptr [[BP0]], align 4
 ; THR15-NEXT:    [[C0:%.*]] = load float, ptr [[CP0]], align 4
 ; THR15-NEXT:    [[M0:%.*]] = fmul contract float [[A0]], [[B0]]
 ; THR15-NEXT:    [[R0:%.*]] = fadd contract float [[M0]], [[C0]]
 ; THR15-NEXT:    store float [[R0]], ptr [[DP0]], align 4
-; THR15-NEXT:    [[AP1:%.*]] = getelementptr inbounds float, ptr [[A]], i64 1
-; THR15-NEXT:    [[BP1:%.*]] = getelementptr inbounds float, ptr [[B]], i64 1
-; THR15-NEXT:    [[CP1:%.*]] = getelementptr inbounds float, ptr [[C]], i64 1
-; THR15-NEXT:    [[DP1:%.*]] = getelementptr inbounds float, ptr [[D]], i64 1
+; THR15-NEXT:    [[AP1:%.*]] = getelementptr inbounds i8, ptr [[A]], i64 4
+; THR15-NEXT:    [[BP1:%.*]] = getelementptr inbounds i8, ptr [[B]], i64 4
+; THR15-NEXT:    [[CP1:%.*]] = getelementptr inbounds i8, ptr [[C]], i64 4
+; THR15-NEXT:    [[DP1:%.*]] = getelementptr inbounds i8, ptr [[D]], i64 4
 ; THR15-NEXT:    [[A1:%.*]] = load float, ptr [[AP1]], align 4
 ; THR15-NEXT:    [[B1:%.*]] = load float, ptr [[BP1]], align 4
 ; THR15-NEXT:    [[C1:%.*]] = load float, ptr [[CP1]], align 4
 ; THR15-NEXT:    [[M1:%.*]] = fmul contract float [[A1]], [[B1]]
 ; THR15-NEXT:    [[R1:%.*]] = fadd contract float [[M1]], [[C1]]
 ; THR15-NEXT:    store float [[R1]], ptr [[DP1]], align 4
-; THR15-NEXT:    [[AP2:%.*]] = getelementptr inbounds float, ptr [[A]], i64 2
-; THR15-NEXT:    [[BP2:%.*]] = getelementptr inbounds float, ptr [[B]], i64 2
-; THR15-NEXT:    [[CP2:%.*]] = getelementptr inbounds float, ptr [[C]], i64 2
-; THR15-NEXT:    [[DP2:%.*]] = getelementptr inbounds float, ptr [[D]], i64 2
+; THR15-NEXT:    [[AP2:%.*]] = getelementptr inbounds i8, ptr [[A]], i64 8
+; THR15-NEXT:    [[BP2:%.*]] = getelementptr inbounds i8, ptr [[B]], i64 8
+; THR15-NEXT:    [[CP2:%.*]] = getelementptr inbounds i8, ptr [[C]], i64 8
+; THR15-NEXT:    [[DP2:%.*]] = getelementptr inbounds i8, ptr [[D]], i64 8
 ; THR15-NEXT:    [[A2:%.*]] = load float, ptr [[AP2]], align 4
 ; THR15-NEXT:    [[B2:%.*]] = load float, ptr [[BP2]], align 4
 ; THR15-NEXT:    [[C2:%.*]] = load float, ptr [[CP2]], align 4
 ; THR15-NEXT:    [[M2:%.*]] = fmul contract float [[A2]], [[B2]]
 ; THR15-NEXT:    [[R2:%.*]] = fadd contract float [[M2]], [[C2]]
 ; THR15-NEXT:    store float [[R2]], ptr [[DP2]], align 4
-; THR15-NEXT:    [[AP3:%.*]] = getelementptr inbounds float, ptr [[A]], i64 3
-; THR15-NEXT:    [[BP3:%.*]] = getelementptr inbounds float, ptr [[B]], i64 3
-; THR15-NEXT:    [[CP3:%.*]] = getelementptr inbounds float, ptr [[C]], i64 3
-; THR15-NEXT:    [[DP3:%.*]] = getelementptr inbounds float, ptr [[D]], i64 3
+; THR15-NEXT:    [[AP3:%.*]] = getelementptr inbounds i8, ptr [[A]], i64 12
+; THR15-NEXT:    [[BP3:%.*]] = getelementptr inbounds i8, ptr [[B]], i64 12
+; THR15-NEXT:    [[CP3:%.*]] = getelementptr inbounds i8, ptr [[C]], i64 12
+; THR15-NEXT:    [[DP3:%.*]] = getelementptr inbounds i8, ptr [[D]], i64 12
 ; THR15-NEXT:    [[A3:%.*]] = load float, ptr [[AP3]], align 4
 ; THR15-NEXT:    [[B3:%.*]] = load float, ptr [[BP3]], align 4
 ; THR15-NEXT:    [[C3:%.*]] = load float, ptr [[CP3]], align 4
@@ -212,20 +212,20 @@ define void @mixed_contract_mul(ptr noalias %d, ptr noalias %a, ptr noalias %b, 
 ; CHECK-LABEL: define void @mixed_contract_mul(
 ; CHECK-SAME: ptr noalias [[D:%.*]], ptr noalias [[A:%.*]], ptr noalias [[B:%.*]], ptr noalias [[C:%.*]]) #[[ATTR0]] {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
-; CHECK-NEXT:    [[AP0:%.*]] = getelementptr inbounds float, ptr [[A]], i64 0
-; CHECK-NEXT:    [[BP0:%.*]] = getelementptr inbounds float, ptr [[B]], i64 0
-; CHECK-NEXT:    [[CP0:%.*]] = getelementptr inbounds float, ptr [[C]], i64 0
-; CHECK-NEXT:    [[DP0:%.*]] = getelementptr inbounds float, ptr [[D]], i64 0
+; CHECK-NEXT:    [[AP0:%.*]] = getelementptr inbounds i8, ptr [[A]], i64 0
+; CHECK-NEXT:    [[BP0:%.*]] = getelementptr inbounds i8, ptr [[B]], i64 0
+; CHECK-NEXT:    [[CP0:%.*]] = getelementptr inbounds i8, ptr [[C]], i64 0
+; CHECK-NEXT:    [[DP0:%.*]] = getelementptr inbounds i8, ptr [[D]], i64 0
 ; CHECK-NEXT:    [[TMP0:%.*]] = load <2 x float>, ptr [[AP0]], align 4
 ; CHECK-NEXT:    [[TMP1:%.*]] = load <2 x float>, ptr [[BP0]], align 4
 ; CHECK-NEXT:    [[TMP2:%.*]] = load <2 x float>, ptr [[CP0]], align 4
 ; CHECK-NEXT:    [[TMP3:%.*]] = fmul <2 x float> [[TMP0]], [[TMP1]]
 ; CHECK-NEXT:    [[TMP4:%.*]] = fadd contract <2 x float> [[TMP3]], [[TMP2]]
 ; CHECK-NEXT:    store <2 x float> [[TMP4]], ptr [[DP0]], align 4
-; CHECK-NEXT:    [[AP2:%.*]] = getelementptr inbounds float, ptr [[A]], i64 2
-; CHECK-NEXT:    [[BP2:%.*]] = getelementptr inbounds float, ptr [[B]], i64 2
-; CHECK-NEXT:    [[CP2:%.*]] = getelementptr inbounds float, ptr [[C]], i64 2
-; CHECK-NEXT:    [[DP2:%.*]] = getelementptr inbounds float, ptr [[D]], i64 2
+; CHECK-NEXT:    [[AP2:%.*]] = getelementptr inbounds i8, ptr [[A]], i64 8
+; CHECK-NEXT:    [[BP2:%.*]] = getelementptr inbounds i8, ptr [[B]], i64 8
+; CHECK-NEXT:    [[CP2:%.*]] = getelementptr inbounds i8, ptr [[C]], i64 8
+; CHECK-NEXT:    [[DP2:%.*]] = getelementptr inbounds i8, ptr [[D]], i64 8
 ; CHECK-NEXT:    [[TMP5:%.*]] = load <2 x float>, ptr [[AP2]], align 4
 ; CHECK-NEXT:    [[TMP6:%.*]] = load <2 x float>, ptr [[BP2]], align 4
 ; CHECK-NEXT:    [[TMP7:%.*]] = load <2 x float>, ptr [[CP2]], align 4
@@ -237,40 +237,40 @@ define void @mixed_contract_mul(ptr noalias %d, ptr noalias %a, ptr noalias %b, 
 ; THR15-LABEL: define void @mixed_contract_mul(
 ; THR15-SAME: ptr noalias [[D:%.*]], ptr noalias [[A:%.*]], ptr noalias [[B:%.*]], ptr noalias [[C:%.*]]) #[[ATTR0]] {
 ; THR15-NEXT:  [[ENTRY:.*:]]
-; THR15-NEXT:    [[AP0:%.*]] = getelementptr inbounds float, ptr [[A]], i64 0
-; THR15-NEXT:    [[BP0:%.*]] = getelementptr inbounds float, ptr [[B]], i64 0
-; THR15-NEXT:    [[CP0:%.*]] = getelementptr inbounds float, ptr [[C]], i64 0
-; THR15-NEXT:    [[DP0:%.*]] = getelementptr inbounds float, ptr [[D]], i64 0
+; THR15-NEXT:    [[AP0:%.*]] = getelementptr inbounds i8, ptr [[A]], i64 0
+; THR15-NEXT:    [[BP0:%.*]] = getelementptr inbounds i8, ptr [[B]], i64 0
+; THR15-NEXT:    [[CP0:%.*]] = getelementptr inbounds i8, ptr [[C]], i64 0
+; THR15-NEXT:    [[DP0:%.*]] = getelementptr inbounds i8, ptr [[D]], i64 0
 ; THR15-NEXT:    [[A0:%.*]] = load float, ptr [[AP0]], align 4
 ; THR15-NEXT:    [[B0:%.*]] = load float, ptr [[BP0]], align 4
 ; THR15-NEXT:    [[C0:%.*]] = load float, ptr [[CP0]], align 4
 ; THR15-NEXT:    [[M0:%.*]] = fmul contract float [[A0]], [[B0]]
 ; THR15-NEXT:    [[R0:%.*]] = fadd contract float [[M0]], [[C0]]
 ; THR15-NEXT:    store float [[R0]], ptr [[DP0]], align 4
-; THR15-NEXT:    [[AP1:%.*]] = getelementptr inbounds float, ptr [[A]], i64 1
-; THR15-NEXT:    [[BP1:%.*]] = getelementptr inbounds float, ptr [[B]], i64 1
-; THR15-NEXT:    [[CP1:%.*]] = getelementptr inbounds float, ptr [[C]], i64 1
-; THR15-NEXT:    [[DP1:%.*]] = getelementptr inbounds float, ptr [[D]], i64 1
+; THR15-NEXT:    [[AP1:%.*]] = getelementptr inbounds i8, ptr [[A]], i64 4
+; THR15-NEXT:    [[BP1:%.*]] = getelementptr inbounds i8, ptr [[B]], i64 4
+; THR15-NEXT:    [[CP1:%.*]] = getelementptr inbounds i8, ptr [[C]], i64 4
+; THR15-NEXT:    [[DP1:%.*]] = getelementptr inbounds i8, ptr [[D]], i64 4
 ; THR15-NEXT:    [[A1:%.*]] = load float, ptr [[AP1]], align 4
 ; THR15-NEXT:    [[B1:%.*]] = load float, ptr [[BP1]], align 4
 ; THR15-NEXT:    [[C1:%.*]] = load float, ptr [[CP1]], align 4
 ; THR15-NEXT:    [[M1:%.*]] = fmul float [[A1]], [[B1]]
 ; THR15-NEXT:    [[R1:%.*]] = fadd contract float [[M1]], [[C1]]
 ; THR15-NEXT:    store float [[R1]], ptr [[DP1]], align 4
-; THR15-NEXT:    [[AP2:%.*]] = getelementptr inbounds float, ptr [[A]], i64 2
-; THR15-NEXT:    [[BP2:%.*]] = getelementptr inbounds float, ptr [[B]], i64 2
-; THR15-NEXT:    [[CP2:%.*]] = getelementptr inbounds float, ptr [[C]], i64 2
-; THR15-NEXT:    [[DP2:%.*]] = getelementptr inbounds float, ptr [[D]], i64 2
+; THR15-NEXT:    [[AP2:%.*]] = getelementptr inbounds i8, ptr [[A]], i64 8
+; THR15-NEXT:    [[BP2:%.*]] = getelementptr inbounds i8, ptr [[B]], i64 8
+; THR15-NEXT:    [[CP2:%.*]] = getelementptr inbounds i8, ptr [[C]], i64 8
+; THR15-NEXT:    [[DP2:%.*]] = getelementptr inbounds i8, ptr [[D]], i64 8
 ; THR15-NEXT:    [[A2:%.*]] = load float, ptr [[AP2]], align 4
 ; THR15-NEXT:    [[B2:%.*]] = load float, ptr [[BP2]], align 4
 ; THR15-NEXT:    [[C2:%.*]] = load float, ptr [[CP2]], align 4
 ; THR15-NEXT:    [[M2:%.*]] = fmul float [[A2]], [[B2]]
 ; THR15-NEXT:    [[R2:%.*]] = fadd contract float [[M2]], [[C2]]
 ; THR15-NEXT:    store float [[R2]], ptr [[DP2]], align 4
-; THR15-NEXT:    [[AP3:%.*]] = getelementptr inbounds float, ptr [[A]], i64 3
-; THR15-NEXT:    [[BP3:%.*]] = getelementptr inbounds float, ptr [[B]], i64 3
-; THR15-NEXT:    [[CP3:%.*]] = getelementptr inbounds float, ptr [[C]], i64 3
-; THR15-NEXT:    [[DP3:%.*]] = getelementptr inbounds float, ptr [[D]], i64 3
+; THR15-NEXT:    [[AP3:%.*]] = getelementptr inbounds i8, ptr [[A]], i64 12
+; THR15-NEXT:    [[BP3:%.*]] = getelementptr inbounds i8, ptr [[B]], i64 12
+; THR15-NEXT:    [[CP3:%.*]] = getelementptr inbounds i8, ptr [[C]], i64 12
+; THR15-NEXT:    [[DP3:%.*]] = getelementptr inbounds i8, ptr [[D]], i64 12
 ; THR15-NEXT:    [[A3:%.*]] = load float, ptr [[AP3]], align 4
 ; THR15-NEXT:    [[B3:%.*]] = load float, ptr [[BP3]], align 4
 ; THR15-NEXT:    [[C3:%.*]] = load float, ptr [[CP3]], align 4

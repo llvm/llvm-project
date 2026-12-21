@@ -18,7 +18,7 @@ define i32 @byte_sum_v16_i32() nounwind {
 ; SSE2:       [[VECTOR_BODY]]:
 ; SSE2-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
 ; SSE2-NEXT:    [[VEC_PHI:%.*]] = phi <16 x i32> [ zeroinitializer, %[[ENTRY]] ], [ [[ADD:%.*]], %[[VECTOR_BODY]] ]
-; SSE2-NEXT:    [[P:%.*]] = getelementptr inbounds [1024 x i8], ptr @a, i64 0, i64 [[INDEX]]
+; SSE2-NEXT:    [[P:%.*]] = getelementptr inbounds i8, ptr @a, i64 [[INDEX]]
 ; SSE2-NEXT:    [[WIDE_LOAD:%.*]] = load <16 x i8>, ptr [[P]], align 16
 ; SSE2-NEXT:    [[TMP0:%.*]] = shufflevector <16 x i8> [[WIDE_LOAD]], <16 x i8> [[WIDE_LOAD]], <16 x i32> <i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 6, i32 7, i32 8, i32 9, i32 10, i32 11, i32 12, i32 13, i32 14, i32 15>
 ; SSE2-NEXT:    [[TMP1:%.*]] = call <2 x i64> @llvm.x86.sse2.psad.bw(<16 x i8> [[TMP0]], <16 x i8> zeroinitializer)
@@ -47,7 +47,7 @@ define i32 @byte_sum_v16_i32() nounwind {
 ; SSE42:       [[VECTOR_BODY]]:
 ; SSE42-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
 ; SSE42-NEXT:    [[VEC_PHI:%.*]] = phi <16 x i32> [ zeroinitializer, %[[ENTRY]] ], [ [[ADD:%.*]], %[[VECTOR_BODY]] ]
-; SSE42-NEXT:    [[P:%.*]] = getelementptr inbounds [1024 x i8], ptr @a, i64 0, i64 [[INDEX]]
+; SSE42-NEXT:    [[P:%.*]] = getelementptr inbounds i8, ptr @a, i64 [[INDEX]]
 ; SSE42-NEXT:    [[WIDE_LOAD:%.*]] = load <16 x i8>, ptr [[P]], align 16
 ; SSE42-NEXT:    [[TMP0:%.*]] = shufflevector <16 x i8> [[WIDE_LOAD]], <16 x i8> [[WIDE_LOAD]], <16 x i32> <i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 6, i32 7, i32 8, i32 9, i32 10, i32 11, i32 12, i32 13, i32 14, i32 15>
 ; SSE42-NEXT:    [[TMP1:%.*]] = call <2 x i64> @llvm.x86.sse2.psad.bw(<16 x i8> [[TMP0]], <16 x i8> zeroinitializer)
@@ -76,7 +76,7 @@ define i32 @byte_sum_v16_i32() nounwind {
 ; AVX2:       [[VECTOR_BODY]]:
 ; AVX2-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
 ; AVX2-NEXT:    [[VEC_PHI:%.*]] = phi <16 x i32> [ zeroinitializer, %[[ENTRY]] ], [ [[ADD:%.*]], %[[VECTOR_BODY]] ]
-; AVX2-NEXT:    [[P:%.*]] = getelementptr inbounds [1024 x i8], ptr @a, i64 0, i64 [[INDEX]]
+; AVX2-NEXT:    [[P:%.*]] = getelementptr inbounds i8, ptr @a, i64 [[INDEX]]
 ; AVX2-NEXT:    [[WIDE_LOAD:%.*]] = load <16 x i8>, ptr [[P]], align 16
 ; AVX2-NEXT:    [[TMP0:%.*]] = shufflevector <16 x i8> [[WIDE_LOAD]], <16 x i8> [[WIDE_LOAD]], <16 x i32> <i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 6, i32 7, i32 8, i32 9, i32 10, i32 11, i32 12, i32 13, i32 14, i32 15>
 ; AVX2-NEXT:    [[TMP1:%.*]] = call <2 x i64> @llvm.x86.sse2.psad.bw(<16 x i8> [[TMP0]], <16 x i8> zeroinitializer)
@@ -105,7 +105,7 @@ define i32 @byte_sum_v16_i32() nounwind {
 ; AVX512:       [[VECTOR_BODY]]:
 ; AVX512-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
 ; AVX512-NEXT:    [[VEC_PHI:%.*]] = phi <16 x i32> [ zeroinitializer, %[[ENTRY]] ], [ [[ADD:%.*]], %[[VECTOR_BODY]] ]
-; AVX512-NEXT:    [[P:%.*]] = getelementptr inbounds [1024 x i8], ptr @a, i64 0, i64 [[INDEX]]
+; AVX512-NEXT:    [[P:%.*]] = getelementptr inbounds i8, ptr @a, i64 [[INDEX]]
 ; AVX512-NEXT:    [[WIDE_LOAD:%.*]] = load <16 x i8>, ptr [[P]], align 16
 ; AVX512-NEXT:    [[TMP0:%.*]] = shufflevector <16 x i8> [[WIDE_LOAD]], <16 x i8> [[WIDE_LOAD]], <16 x i32> <i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 6, i32 7, i32 8, i32 9, i32 10, i32 11, i32 12, i32 13, i32 14, i32 15>
 ; AVX512-NEXT:    [[TMP1:%.*]] = call <2 x i64> @llvm.x86.sse2.psad.bw(<16 x i8> [[TMP0]], <16 x i8> zeroinitializer)
@@ -157,7 +157,7 @@ define i64 @byte_sum_v32_i64() nounwind {
 ; SSE2:       [[VECTOR_BODY]]:
 ; SSE2-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
 ; SSE2-NEXT:    [[VEC_PHI:%.*]] = phi <32 x i64> [ zeroinitializer, %[[ENTRY]] ], [ [[ADD:%.*]], %[[VECTOR_BODY]] ]
-; SSE2-NEXT:    [[P:%.*]] = getelementptr inbounds [1024 x i8], ptr @a, i64 0, i64 [[INDEX]]
+; SSE2-NEXT:    [[P:%.*]] = getelementptr inbounds i8, ptr @a, i64 [[INDEX]]
 ; SSE2-NEXT:    [[WIDE_LOAD:%.*]] = load <32 x i8>, ptr [[P]], align 16
 ; SSE2-NEXT:    [[TMP0:%.*]] = shufflevector <32 x i8> [[WIDE_LOAD]], <32 x i8> [[WIDE_LOAD]], <16 x i32> <i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 6, i32 7, i32 8, i32 9, i32 10, i32 11, i32 12, i32 13, i32 14, i32 15>
 ; SSE2-NEXT:    [[TMP1:%.*]] = call <2 x i64> @llvm.x86.sse2.psad.bw(<16 x i8> [[TMP0]], <16 x i8> zeroinitializer)
@@ -190,7 +190,7 @@ define i64 @byte_sum_v32_i64() nounwind {
 ; SSE42:       [[VECTOR_BODY]]:
 ; SSE42-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
 ; SSE42-NEXT:    [[VEC_PHI:%.*]] = phi <32 x i64> [ zeroinitializer, %[[ENTRY]] ], [ [[ADD:%.*]], %[[VECTOR_BODY]] ]
-; SSE42-NEXT:    [[P:%.*]] = getelementptr inbounds [1024 x i8], ptr @a, i64 0, i64 [[INDEX]]
+; SSE42-NEXT:    [[P:%.*]] = getelementptr inbounds i8, ptr @a, i64 [[INDEX]]
 ; SSE42-NEXT:    [[WIDE_LOAD:%.*]] = load <32 x i8>, ptr [[P]], align 16
 ; SSE42-NEXT:    [[TMP0:%.*]] = shufflevector <32 x i8> [[WIDE_LOAD]], <32 x i8> [[WIDE_LOAD]], <16 x i32> <i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 6, i32 7, i32 8, i32 9, i32 10, i32 11, i32 12, i32 13, i32 14, i32 15>
 ; SSE42-NEXT:    [[TMP1:%.*]] = call <2 x i64> @llvm.x86.sse2.psad.bw(<16 x i8> [[TMP0]], <16 x i8> zeroinitializer)
@@ -223,7 +223,7 @@ define i64 @byte_sum_v32_i64() nounwind {
 ; AVX2:       [[VECTOR_BODY]]:
 ; AVX2-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
 ; AVX2-NEXT:    [[VEC_PHI:%.*]] = phi <32 x i64> [ zeroinitializer, %[[ENTRY]] ], [ [[ADD:%.*]], %[[VECTOR_BODY]] ]
-; AVX2-NEXT:    [[P:%.*]] = getelementptr inbounds [1024 x i8], ptr @a, i64 0, i64 [[INDEX]]
+; AVX2-NEXT:    [[P:%.*]] = getelementptr inbounds i8, ptr @a, i64 [[INDEX]]
 ; AVX2-NEXT:    [[WIDE_LOAD:%.*]] = load <32 x i8>, ptr [[P]], align 16
 ; AVX2-NEXT:    [[TMP0:%.*]] = shufflevector <32 x i8> [[WIDE_LOAD]], <32 x i8> [[WIDE_LOAD]], <32 x i32> <i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 6, i32 7, i32 8, i32 9, i32 10, i32 11, i32 12, i32 13, i32 14, i32 15, i32 16, i32 17, i32 18, i32 19, i32 20, i32 21, i32 22, i32 23, i32 24, i32 25, i32 26, i32 27, i32 28, i32 29, i32 30, i32 31>
 ; AVX2-NEXT:    [[TMP1:%.*]] = call <4 x i64> @llvm.x86.avx2.psad.bw(<32 x i8> [[TMP0]], <32 x i8> zeroinitializer)
@@ -253,7 +253,7 @@ define i64 @byte_sum_v32_i64() nounwind {
 ; AVX512:       [[VECTOR_BODY]]:
 ; AVX512-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
 ; AVX512-NEXT:    [[VEC_PHI:%.*]] = phi <32 x i64> [ zeroinitializer, %[[ENTRY]] ], [ [[ADD:%.*]], %[[VECTOR_BODY]] ]
-; AVX512-NEXT:    [[P:%.*]] = getelementptr inbounds [1024 x i8], ptr @a, i64 0, i64 [[INDEX]]
+; AVX512-NEXT:    [[P:%.*]] = getelementptr inbounds i8, ptr @a, i64 [[INDEX]]
 ; AVX512-NEXT:    [[WIDE_LOAD:%.*]] = load <32 x i8>, ptr [[P]], align 16
 ; AVX512-NEXT:    [[TMP0:%.*]] = shufflevector <32 x i8> [[WIDE_LOAD]], <32 x i8> [[WIDE_LOAD]], <32 x i32> <i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 6, i32 7, i32 8, i32 9, i32 10, i32 11, i32 12, i32 13, i32 14, i32 15, i32 16, i32 17, i32 18, i32 19, i32 20, i32 21, i32 22, i32 23, i32 24, i32 25, i32 26, i32 27, i32 28, i32 29, i32 30, i32 31>
 ; AVX512-NEXT:    [[TMP1:%.*]] = call <4 x i64> @llvm.x86.avx2.psad.bw(<32 x i8> [[TMP0]], <32 x i8> zeroinitializer)
@@ -306,7 +306,7 @@ define i64 @byte_sum_v64_i64() nounwind {
 ; SSE2:       [[VECTOR_BODY]]:
 ; SSE2-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
 ; SSE2-NEXT:    [[VEC_PHI:%.*]] = phi <64 x i64> [ zeroinitializer, %[[ENTRY]] ], [ [[ADD:%.*]], %[[VECTOR_BODY]] ]
-; SSE2-NEXT:    [[P:%.*]] = getelementptr inbounds [1024 x i8], ptr @a, i64 0, i64 [[INDEX]]
+; SSE2-NEXT:    [[P:%.*]] = getelementptr inbounds i8, ptr @a, i64 [[INDEX]]
 ; SSE2-NEXT:    [[WIDE_LOAD:%.*]] = load <64 x i8>, ptr [[P]], align 16
 ; SSE2-NEXT:    [[TMP0:%.*]] = shufflevector <64 x i8> [[WIDE_LOAD]], <64 x i8> [[WIDE_LOAD]], <16 x i32> <i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 6, i32 7, i32 8, i32 9, i32 10, i32 11, i32 12, i32 13, i32 14, i32 15>
 ; SSE2-NEXT:    [[TMP1:%.*]] = call <2 x i64> @llvm.x86.sse2.psad.bw(<16 x i8> [[TMP0]], <16 x i8> zeroinitializer)
@@ -347,7 +347,7 @@ define i64 @byte_sum_v64_i64() nounwind {
 ; SSE42:       [[VECTOR_BODY]]:
 ; SSE42-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
 ; SSE42-NEXT:    [[VEC_PHI:%.*]] = phi <64 x i64> [ zeroinitializer, %[[ENTRY]] ], [ [[ADD:%.*]], %[[VECTOR_BODY]] ]
-; SSE42-NEXT:    [[P:%.*]] = getelementptr inbounds [1024 x i8], ptr @a, i64 0, i64 [[INDEX]]
+; SSE42-NEXT:    [[P:%.*]] = getelementptr inbounds i8, ptr @a, i64 [[INDEX]]
 ; SSE42-NEXT:    [[WIDE_LOAD:%.*]] = load <64 x i8>, ptr [[P]], align 16
 ; SSE42-NEXT:    [[TMP0:%.*]] = shufflevector <64 x i8> [[WIDE_LOAD]], <64 x i8> [[WIDE_LOAD]], <16 x i32> <i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 6, i32 7, i32 8, i32 9, i32 10, i32 11, i32 12, i32 13, i32 14, i32 15>
 ; SSE42-NEXT:    [[TMP1:%.*]] = call <2 x i64> @llvm.x86.sse2.psad.bw(<16 x i8> [[TMP0]], <16 x i8> zeroinitializer)
@@ -388,7 +388,7 @@ define i64 @byte_sum_v64_i64() nounwind {
 ; AVX2:       [[VECTOR_BODY]]:
 ; AVX2-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
 ; AVX2-NEXT:    [[VEC_PHI:%.*]] = phi <64 x i64> [ zeroinitializer, %[[ENTRY]] ], [ [[ADD:%.*]], %[[VECTOR_BODY]] ]
-; AVX2-NEXT:    [[P:%.*]] = getelementptr inbounds [1024 x i8], ptr @a, i64 0, i64 [[INDEX]]
+; AVX2-NEXT:    [[P:%.*]] = getelementptr inbounds i8, ptr @a, i64 [[INDEX]]
 ; AVX2-NEXT:    [[WIDE_LOAD:%.*]] = load <64 x i8>, ptr [[P]], align 16
 ; AVX2-NEXT:    [[TMP0:%.*]] = shufflevector <64 x i8> [[WIDE_LOAD]], <64 x i8> [[WIDE_LOAD]], <32 x i32> <i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 6, i32 7, i32 8, i32 9, i32 10, i32 11, i32 12, i32 13, i32 14, i32 15, i32 16, i32 17, i32 18, i32 19, i32 20, i32 21, i32 22, i32 23, i32 24, i32 25, i32 26, i32 27, i32 28, i32 29, i32 30, i32 31>
 ; AVX2-NEXT:    [[TMP1:%.*]] = call <4 x i64> @llvm.x86.avx2.psad.bw(<32 x i8> [[TMP0]], <32 x i8> zeroinitializer)
@@ -423,7 +423,7 @@ define i64 @byte_sum_v64_i64() nounwind {
 ; AVX512:       [[VECTOR_BODY]]:
 ; AVX512-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
 ; AVX512-NEXT:    [[VEC_PHI:%.*]] = phi <64 x i64> [ zeroinitializer, %[[ENTRY]] ], [ [[ADD:%.*]], %[[VECTOR_BODY]] ]
-; AVX512-NEXT:    [[P:%.*]] = getelementptr inbounds [1024 x i8], ptr @a, i64 0, i64 [[INDEX]]
+; AVX512-NEXT:    [[P:%.*]] = getelementptr inbounds i8, ptr @a, i64 [[INDEX]]
 ; AVX512-NEXT:    [[WIDE_LOAD:%.*]] = load <64 x i8>, ptr [[P]], align 16
 ; AVX512-NEXT:    [[TMP0:%.*]] = shufflevector <64 x i8> [[WIDE_LOAD]], <64 x i8> [[WIDE_LOAD]], <64 x i32> <i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 6, i32 7, i32 8, i32 9, i32 10, i32 11, i32 12, i32 13, i32 14, i32 15, i32 16, i32 17, i32 18, i32 19, i32 20, i32 21, i32 22, i32 23, i32 24, i32 25, i32 26, i32 27, i32 28, i32 29, i32 30, i32 31, i32 32, i32 33, i32 34, i32 35, i32 36, i32 37, i32 38, i32 39, i32 40, i32 41, i32 42, i32 43, i32 44, i32 45, i32 46, i32 47, i32 48, i32 49, i32 50, i32 51, i32 52, i32 53, i32 54, i32 55, i32 56, i32 57, i32 58, i32 59, i32 60, i32 61, i32 62, i32 63>
 ; AVX512-NEXT:    [[TMP1:%.*]] = call <8 x i64> @llvm.x86.avx512.psad.bw.512(<64 x i8> [[TMP0]], <64 x i8> zeroinitializer)
@@ -477,7 +477,7 @@ define i32 @byte_sum_v8_i32() nounwind {
 ; SSE2:       [[VECTOR_BODY]]:
 ; SSE2-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
 ; SSE2-NEXT:    [[VEC_PHI:%.*]] = phi <8 x i32> [ zeroinitializer, %[[ENTRY]] ], [ [[ADD:%.*]], %[[VECTOR_BODY]] ]
-; SSE2-NEXT:    [[P:%.*]] = getelementptr inbounds [1024 x i8], ptr @a, i64 0, i64 [[INDEX]]
+; SSE2-NEXT:    [[P:%.*]] = getelementptr inbounds i8, ptr @a, i64 [[INDEX]]
 ; SSE2-NEXT:    [[WIDE_LOAD:%.*]] = load <8 x i8>, ptr [[P]], align 8
 ; SSE2-NEXT:    [[Z:%.*]] = zext <8 x i8> [[WIDE_LOAD]] to <8 x i32>
 ; SSE2-NEXT:    [[ADD]] = add nsw <8 x i32> [[Z]], [[VEC_PHI]]
@@ -501,7 +501,7 @@ define i32 @byte_sum_v8_i32() nounwind {
 ; SSE42:       [[VECTOR_BODY]]:
 ; SSE42-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
 ; SSE42-NEXT:    [[VEC_PHI:%.*]] = phi <8 x i32> [ zeroinitializer, %[[ENTRY]] ], [ [[ADD:%.*]], %[[VECTOR_BODY]] ]
-; SSE42-NEXT:    [[P:%.*]] = getelementptr inbounds [1024 x i8], ptr @a, i64 0, i64 [[INDEX]]
+; SSE42-NEXT:    [[P:%.*]] = getelementptr inbounds i8, ptr @a, i64 [[INDEX]]
 ; SSE42-NEXT:    [[WIDE_LOAD:%.*]] = load <8 x i8>, ptr [[P]], align 8
 ; SSE42-NEXT:    [[Z:%.*]] = zext <8 x i8> [[WIDE_LOAD]] to <8 x i32>
 ; SSE42-NEXT:    [[ADD]] = add nsw <8 x i32> [[Z]], [[VEC_PHI]]
@@ -525,7 +525,7 @@ define i32 @byte_sum_v8_i32() nounwind {
 ; AVX2:       [[VECTOR_BODY]]:
 ; AVX2-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
 ; AVX2-NEXT:    [[VEC_PHI:%.*]] = phi <8 x i32> [ zeroinitializer, %[[ENTRY]] ], [ [[ADD:%.*]], %[[VECTOR_BODY]] ]
-; AVX2-NEXT:    [[P:%.*]] = getelementptr inbounds [1024 x i8], ptr @a, i64 0, i64 [[INDEX]]
+; AVX2-NEXT:    [[P:%.*]] = getelementptr inbounds i8, ptr @a, i64 [[INDEX]]
 ; AVX2-NEXT:    [[WIDE_LOAD:%.*]] = load <8 x i8>, ptr [[P]], align 8
 ; AVX2-NEXT:    [[Z:%.*]] = zext <8 x i8> [[WIDE_LOAD]] to <8 x i32>
 ; AVX2-NEXT:    [[ADD]] = add nsw <8 x i32> [[Z]], [[VEC_PHI]]
@@ -549,7 +549,7 @@ define i32 @byte_sum_v8_i32() nounwind {
 ; AVX512:       [[VECTOR_BODY]]:
 ; AVX512-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
 ; AVX512-NEXT:    [[VEC_PHI:%.*]] = phi <8 x i32> [ zeroinitializer, %[[ENTRY]] ], [ [[ADD:%.*]], %[[VECTOR_BODY]] ]
-; AVX512-NEXT:    [[P:%.*]] = getelementptr inbounds [1024 x i8], ptr @a, i64 0, i64 [[INDEX]]
+; AVX512-NEXT:    [[P:%.*]] = getelementptr inbounds i8, ptr @a, i64 [[INDEX]]
 ; AVX512-NEXT:    [[WIDE_LOAD:%.*]] = load <8 x i8>, ptr [[P]], align 8
 ; AVX512-NEXT:    [[Z:%.*]] = zext <8 x i8> [[WIDE_LOAD]] to <8 x i32>
 ; AVX512-NEXT:    [[ADD]] = add nsw <8 x i32> [[Z]], [[VEC_PHI]]
@@ -594,7 +594,7 @@ define i32 @byte_sum_v24_i32() nounwind {
 ; SSE2:       [[VECTOR_BODY]]:
 ; SSE2-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
 ; SSE2-NEXT:    [[VEC_PHI:%.*]] = phi <24 x i32> [ zeroinitializer, %[[ENTRY]] ], [ [[ADD:%.*]], %[[VECTOR_BODY]] ]
-; SSE2-NEXT:    [[P:%.*]] = getelementptr inbounds [1024 x i8], ptr @a, i64 0, i64 [[INDEX]]
+; SSE2-NEXT:    [[P:%.*]] = getelementptr inbounds i8, ptr @a, i64 [[INDEX]]
 ; SSE2-NEXT:    [[WIDE_LOAD:%.*]] = load <24 x i8>, ptr [[P]], align 8
 ; SSE2-NEXT:    [[Z:%.*]] = zext <24 x i8> [[WIDE_LOAD]] to <24 x i32>
 ; SSE2-NEXT:    [[ADD]] = add nsw <24 x i32> [[Z]], [[VEC_PHI]]
@@ -612,7 +612,7 @@ define i32 @byte_sum_v24_i32() nounwind {
 ; SSE42:       [[VECTOR_BODY]]:
 ; SSE42-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
 ; SSE42-NEXT:    [[VEC_PHI:%.*]] = phi <24 x i32> [ zeroinitializer, %[[ENTRY]] ], [ [[ADD:%.*]], %[[VECTOR_BODY]] ]
-; SSE42-NEXT:    [[P:%.*]] = getelementptr inbounds [1024 x i8], ptr @a, i64 0, i64 [[INDEX]]
+; SSE42-NEXT:    [[P:%.*]] = getelementptr inbounds i8, ptr @a, i64 [[INDEX]]
 ; SSE42-NEXT:    [[WIDE_LOAD:%.*]] = load <24 x i8>, ptr [[P]], align 8
 ; SSE42-NEXT:    [[Z:%.*]] = zext <24 x i8> [[WIDE_LOAD]] to <24 x i32>
 ; SSE42-NEXT:    [[ADD]] = add nsw <24 x i32> [[Z]], [[VEC_PHI]]
@@ -630,7 +630,7 @@ define i32 @byte_sum_v24_i32() nounwind {
 ; AVX2:       [[VECTOR_BODY]]:
 ; AVX2-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
 ; AVX2-NEXT:    [[VEC_PHI:%.*]] = phi <24 x i32> [ zeroinitializer, %[[ENTRY]] ], [ [[ADD:%.*]], %[[VECTOR_BODY]] ]
-; AVX2-NEXT:    [[P:%.*]] = getelementptr inbounds [1024 x i8], ptr @a, i64 0, i64 [[INDEX]]
+; AVX2-NEXT:    [[P:%.*]] = getelementptr inbounds i8, ptr @a, i64 [[INDEX]]
 ; AVX2-NEXT:    [[WIDE_LOAD:%.*]] = load <24 x i8>, ptr [[P]], align 8
 ; AVX2-NEXT:    [[Z:%.*]] = zext <24 x i8> [[WIDE_LOAD]] to <24 x i32>
 ; AVX2-NEXT:    [[ADD]] = add nsw <24 x i32> [[Z]], [[VEC_PHI]]
@@ -648,7 +648,7 @@ define i32 @byte_sum_v24_i32() nounwind {
 ; AVX512:       [[VECTOR_BODY]]:
 ; AVX512-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
 ; AVX512-NEXT:    [[VEC_PHI:%.*]] = phi <24 x i32> [ zeroinitializer, %[[ENTRY]] ], [ [[ADD:%.*]], %[[VECTOR_BODY]] ]
-; AVX512-NEXT:    [[P:%.*]] = getelementptr inbounds [1024 x i8], ptr @a, i64 0, i64 [[INDEX]]
+; AVX512-NEXT:    [[P:%.*]] = getelementptr inbounds i8, ptr @a, i64 [[INDEX]]
 ; AVX512-NEXT:    [[WIDE_LOAD:%.*]] = load <24 x i8>, ptr [[P]], align 8
 ; AVX512-NEXT:    [[Z:%.*]] = zext <24 x i8> [[WIDE_LOAD]] to <24 x i32>
 ; AVX512-NEXT:    [[ADD]] = add nsw <24 x i32> [[Z]], [[VEC_PHI]]

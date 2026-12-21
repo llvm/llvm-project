@@ -201,13 +201,13 @@ define void @strided_load_epilogue_only_start_reuse_drops_flags(ptr noalias %src
 ; CHECK-NEXT:    [[TMP3:%.*]] = add i64 [[INDEX]], 4
 ; CHECK-NEXT:    [[TMP4:%.*]] = mul i64 [[INDEX]], 3
 ; CHECK-NEXT:    [[TMP5:%.*]] = mul i64 [[TMP3]], 3
-; CHECK-NEXT:    [[TMP6:%.*]] = getelementptr inbounds i32, ptr [[SRC_START]], i64 [[TMP4]]
-; CHECK-NEXT:    [[TMP7:%.*]] = getelementptr inbounds i32, ptr [[SRC_START]], i64 [[TMP5]]
+; CHECK-NEXT:    [[TMP6:%.*]] = getelementptr inbounds [4 x i8], ptr [[SRC_START]], i64 [[TMP4]]
+; CHECK-NEXT:    [[TMP7:%.*]] = getelementptr inbounds [4 x i8], ptr [[SRC_START]], i64 [[TMP5]]
 ; CHECK-NEXT:    [[WIDE_VEC:%.*]] = load <12 x i32>, ptr [[TMP6]], align 4
 ; CHECK-NEXT:    [[STRIDED_VEC:%.*]] = shufflevector <12 x i32> [[WIDE_VEC]], <12 x i32> poison, <4 x i32> <i32 0, i32 3, i32 6, i32 9>
 ; CHECK-NEXT:    [[WIDE_VEC2:%.*]] = load <12 x i32>, ptr [[TMP7]], align 4
 ; CHECK-NEXT:    [[STRIDED_VEC3:%.*]] = shufflevector <12 x i32> [[WIDE_VEC2]], <12 x i32> poison, <4 x i32> <i32 0, i32 3, i32 6, i32 9>
-; CHECK-NEXT:    [[TMP8:%.*]] = getelementptr i32, ptr [[DST]], i64 [[INDEX]]
+; CHECK-NEXT:    [[TMP8:%.*]] = getelementptr [4 x i8], ptr [[DST]], i64 [[INDEX]]
 ; CHECK-NEXT:    [[TMP9:%.*]] = getelementptr i8, ptr [[TMP8]], i64 16
 ; CHECK-NEXT:    store <4 x i32> [[STRIDED_VEC]], ptr [[TMP8]], align 4
 ; CHECK-NEXT:    store <4 x i32> [[STRIDED_VEC3]], ptr [[TMP9]], align 4
@@ -231,7 +231,7 @@ define void @strided_load_epilogue_only_start_reuse_drops_flags(ptr noalias %src
 ; CHECK-NEXT:    [[TMP14:%.*]] = mul i64 [[INDEX5]], 12
 ; CHECK-NEXT:    [[TMP15:%.*]] = getelementptr i8, ptr [[SRC_START]], i64 [[TMP14]]
 ; CHECK-NEXT:    [[TMP16:%.*]] = call <2 x i32> @llvm.experimental.vp.strided.load.v2i32.p0.i64(ptr align 4 [[TMP15]], i64 12, <2 x i1> splat (i1 true), i32 2)
-; CHECK-NEXT:    [[TMP17:%.*]] = getelementptr i32, ptr [[DST]], i64 [[INDEX5]]
+; CHECK-NEXT:    [[TMP17:%.*]] = getelementptr [4 x i8], ptr [[DST]], i64 [[INDEX5]]
 ; CHECK-NEXT:    store <2 x i32> [[TMP16]], ptr [[TMP17]], align 4
 ; CHECK-NEXT:    [[INDEX_NEXT6]] = add nuw i64 [[INDEX5]], 2
 ; CHECK-NEXT:    [[TMP18:%.*]] = icmp eq i64 [[INDEX_NEXT6]], [[N_VEC4]]
@@ -244,9 +244,9 @@ define void @strided_load_epilogue_only_start_reuse_drops_flags(ptr noalias %src
 ; CHECK:       [[LOOP]]:
 ; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ [[IV_NEXT:%.*]], %[[LOOP]] ], [ [[BC_RESUME_VAL]], %[[VEC_EPILOG_SCALAR_PH]] ]
 ; CHECK-NEXT:    [[OFFSET:%.*]] = mul i64 [[IV]], 3
-; CHECK-NEXT:    [[GEP_SRC:%.*]] = getelementptr inbounds i32, ptr [[SRC_START]], i64 [[OFFSET]]
+; CHECK-NEXT:    [[GEP_SRC:%.*]] = getelementptr inbounds [4 x i8], ptr [[SRC_START]], i64 [[OFFSET]]
 ; CHECK-NEXT:    [[L:%.*]] = load i32, ptr [[GEP_SRC]], align 4
-; CHECK-NEXT:    [[GEP_DST:%.*]] = getelementptr i32, ptr [[DST]], i64 [[IV]]
+; CHECK-NEXT:    [[GEP_DST:%.*]] = getelementptr [4 x i8], ptr [[DST]], i64 [[IV]]
 ; CHECK-NEXT:    store i32 [[L]], ptr [[GEP_DST]], align 4
 ; CHECK-NEXT:    [[IV_NEXT]] = add i64 [[IV]], 1
 ; CHECK-NEXT:    [[EC:%.*]] = icmp eq i64 [[IV_NEXT]], [[N]]

@@ -23,8 +23,8 @@ define void @phi_call_edge_first(ptr %a, ptr %b, ptr %q, i1 %c) {
 ; DEFAULT-LABEL: define void @phi_call_edge_first(
 ; DEFAULT-SAME: ptr [[A:%.*]], ptr [[B:%.*]], ptr [[Q:%.*]], i1 [[C:%.*]]) {
 ; DEFAULT-NEXT:  [[ENTRY:.*:]]
-; DEFAULT-NEXT:    [[A1P:%.*]] = getelementptr double, ptr [[A]], i64 1
-; DEFAULT-NEXT:    [[B1P:%.*]] = getelementptr double, ptr [[B]], i64 1
+; DEFAULT-NEXT:    [[A1P:%.*]] = getelementptr i8, ptr [[A]], i64 8
+; DEFAULT-NEXT:    [[B1P:%.*]] = getelementptr i8, ptr [[B]], i64 8
 ; DEFAULT-NEXT:    [[A0:%.*]] = load double, ptr [[A]], align 8
 ; DEFAULT-NEXT:    [[A1:%.*]] = load double, ptr [[A1P]], align 8
 ; DEFAULT-NEXT:    [[B0:%.*]] = load double, ptr [[B]], align 8
@@ -38,7 +38,7 @@ define void @phi_call_edge_first(ptr %a, ptr %b, ptr %q, i1 %c) {
 ; DEFAULT:       [[M]]:
 ; DEFAULT-NEXT:    [[X:%.*]] = phi double [ [[A0]], %[[WITHCALL]] ], [ [[B0]], %[[NOCALL]] ]
 ; DEFAULT-NEXT:    [[Y:%.*]] = phi double [ [[A1]], %[[WITHCALL]] ], [ [[B1]], %[[NOCALL]] ]
-; DEFAULT-NEXT:    [[Q1:%.*]] = getelementptr double, ptr [[Q]], i64 1
+; DEFAULT-NEXT:    [[Q1:%.*]] = getelementptr i8, ptr [[Q]], i64 8
 ; DEFAULT-NEXT:    store double [[X]], ptr [[Q]], align 8
 ; DEFAULT-NEXT:    store double [[Y]], ptr [[Q1]], align 8
 ; DEFAULT-NEXT:    ret void
@@ -46,8 +46,8 @@ define void @phi_call_edge_first(ptr %a, ptr %b, ptr %q, i1 %c) {
 ; THR2-LABEL: define void @phi_call_edge_first(
 ; THR2-SAME: ptr [[A:%.*]], ptr [[B:%.*]], ptr [[Q:%.*]], i1 [[C:%.*]]) {
 ; THR2-NEXT:  [[ENTRY:.*:]]
-; THR2-NEXT:    [[A1P:%.*]] = getelementptr double, ptr [[A]], i64 1
-; THR2-NEXT:    [[B1P:%.*]] = getelementptr double, ptr [[B]], i64 1
+; THR2-NEXT:    [[A1P:%.*]] = getelementptr i8, ptr [[A]], i64 8
+; THR2-NEXT:    [[B1P:%.*]] = getelementptr i8, ptr [[B]], i64 8
 ; THR2-NEXT:    [[A0:%.*]] = load double, ptr [[A]], align 8
 ; THR2-NEXT:    [[A1:%.*]] = load double, ptr [[A1P]], align 8
 ; THR2-NEXT:    [[B0:%.*]] = load double, ptr [[B]], align 8
@@ -61,7 +61,7 @@ define void @phi_call_edge_first(ptr %a, ptr %b, ptr %q, i1 %c) {
 ; THR2:       [[M]]:
 ; THR2-NEXT:    [[X:%.*]] = phi double [ [[A0]], %[[WITHCALL]] ], [ [[B0]], %[[NOCALL]] ]
 ; THR2-NEXT:    [[Y:%.*]] = phi double [ [[A1]], %[[WITHCALL]] ], [ [[B1]], %[[NOCALL]] ]
-; THR2-NEXT:    [[Q1:%.*]] = getelementptr double, ptr [[Q]], i64 1
+; THR2-NEXT:    [[Q1:%.*]] = getelementptr i8, ptr [[Q]], i64 8
 ; THR2-NEXT:    store double [[X]], ptr [[Q]], align 8
 ; THR2-NEXT:    store double [[Y]], ptr [[Q1]], align 8
 ; THR2-NEXT:    ret void
@@ -177,8 +177,8 @@ define void @phi_operands_in_different_blocks(ptr %a, ptr %b, ptr %q, i1 %c) {
 ; THR2-LABEL: define void @phi_operands_in_different_blocks(
 ; THR2-SAME: ptr [[A:%.*]], ptr [[B:%.*]], ptr [[Q:%.*]], i1 [[C:%.*]]) {
 ; THR2-NEXT:  [[ENTRY:.*:]]
-; THR2-NEXT:    [[A1P:%.*]] = getelementptr double, ptr [[A]], i64 1
-; THR2-NEXT:    [[B1P:%.*]] = getelementptr double, ptr [[B]], i64 1
+; THR2-NEXT:    [[A1P:%.*]] = getelementptr i8, ptr [[A]], i64 8
+; THR2-NEXT:    [[B1P:%.*]] = getelementptr i8, ptr [[B]], i64 8
 ; THR2-NEXT:    [[A0:%.*]] = load double, ptr [[A]], align 8
 ; THR2-NEXT:    [[A1:%.*]] = load double, ptr [[A1P]], align 8
 ; THR2-NEXT:    br i1 [[C]], label %[[WITHCALL:.*]], label %[[NOCALL:.*]]
@@ -192,7 +192,7 @@ define void @phi_operands_in_different_blocks(ptr %a, ptr %b, ptr %q, i1 %c) {
 ; THR2:       [[M]]:
 ; THR2-NEXT:    [[X:%.*]] = phi double [ [[A0]], %[[WITHCALL]] ], [ [[B0]], %[[NOCALL]] ]
 ; THR2-NEXT:    [[Y:%.*]] = phi double [ [[A1]], %[[WITHCALL]] ], [ [[B1]], %[[NOCALL]] ]
-; THR2-NEXT:    [[Q1:%.*]] = getelementptr double, ptr [[Q]], i64 1
+; THR2-NEXT:    [[Q1:%.*]] = getelementptr i8, ptr [[Q]], i64 8
 ; THR2-NEXT:    store double [[X]], ptr [[Q]], align 8
 ; THR2-NEXT:    store double [[Y]], ptr [[Q1]], align 8
 ; THR2-NEXT:    ret void

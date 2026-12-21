@@ -14,11 +14,11 @@ define amdgpu_kernel void @i32_24_elements(ptr %out) #0 {
 ; MAX16-NEXT:    [[SEL2:%.*]] = select i1 [[C2]], i32 0, i32 [[SEL1]]
 ; MAX16-NEXT:    [[ALLOCA:%.*]] = alloca [24 x i32], align 16, addrspace(5)
 ; MAX16-NEXT:    call void @llvm.memset.p5.i32(ptr addrspace(5) [[ALLOCA]], i8 0, i32 96, i1 false)
-; MAX16-NEXT:    [[GEP_0:%.*]] = getelementptr inbounds [24 x i32], ptr addrspace(5) [[ALLOCA]], i32 0, i32 0
-; MAX16-NEXT:    [[GEP_1:%.*]] = getelementptr inbounds [24 x i32], ptr addrspace(5) [[ALLOCA]], i32 0, i32 20
+; MAX16-NEXT:    [[GEP_0:%.*]] = getelementptr inbounds i8, ptr addrspace(5) [[ALLOCA]], i32 0
+; MAX16-NEXT:    [[GEP_1:%.*]] = getelementptr inbounds i8, ptr addrspace(5) [[ALLOCA]], i32 80
 ; MAX16-NEXT:    store i32 42, ptr addrspace(5) [[GEP_0]], align 4
 ; MAX16-NEXT:    store i32 43, ptr addrspace(5) [[GEP_1]], align 4
-; MAX16-NEXT:    [[GEP:%.*]] = getelementptr inbounds [24 x i32], ptr addrspace(5) [[ALLOCA]], i32 0, i32 [[SEL2]]
+; MAX16-NEXT:    [[GEP:%.*]] = getelementptr inbounds [4 x i8], ptr addrspace(5) [[ALLOCA]], i32 [[SEL2]]
 ; MAX16-NEXT:    [[LOAD:%.*]] = load i32, ptr addrspace(5) [[GEP]], align 4
 ; MAX16-NEXT:    store i32 [[LOAD]], ptr [[OUT]], align 4
 ; MAX16-NEXT:    ret void
@@ -46,11 +46,11 @@ define amdgpu_kernel void @i32_24_elements(ptr %out) #0 {
 ; DEFAULT-NEXT:    [[SEL2:%.*]] = select i1 [[C2]], i32 0, i32 [[SEL1]]
 ; DEFAULT-NEXT:    [[ALLOCA:%.*]] = alloca [24 x i32], align 16, addrspace(5)
 ; DEFAULT-NEXT:    call void @llvm.memset.p5.i32(ptr addrspace(5) [[ALLOCA]], i8 0, i32 96, i1 false)
-; DEFAULT-NEXT:    [[GEP_0:%.*]] = getelementptr inbounds [24 x i32], ptr addrspace(5) [[ALLOCA]], i32 0, i32 0
-; DEFAULT-NEXT:    [[GEP_1:%.*]] = getelementptr inbounds [24 x i32], ptr addrspace(5) [[ALLOCA]], i32 0, i32 20
+; DEFAULT-NEXT:    [[GEP_0:%.*]] = getelementptr inbounds i8, ptr addrspace(5) [[ALLOCA]], i32 0
+; DEFAULT-NEXT:    [[GEP_1:%.*]] = getelementptr inbounds i8, ptr addrspace(5) [[ALLOCA]], i32 80
 ; DEFAULT-NEXT:    store i32 42, ptr addrspace(5) [[GEP_0]], align 4
 ; DEFAULT-NEXT:    store i32 43, ptr addrspace(5) [[GEP_1]], align 4
-; DEFAULT-NEXT:    [[GEP:%.*]] = getelementptr inbounds [24 x i32], ptr addrspace(5) [[ALLOCA]], i32 0, i32 [[SEL2]]
+; DEFAULT-NEXT:    [[GEP:%.*]] = getelementptr inbounds [4 x i8], ptr addrspace(5) [[ALLOCA]], i32 [[SEL2]]
 ; DEFAULT-NEXT:    [[TMP1:%.*]] = load i32, ptr addrspace(5) [[GEP]], align 4
 ; DEFAULT-NEXT:    store i32 [[TMP1]], ptr [[OUT]], align 4
 ; DEFAULT-NEXT:    ret void
@@ -84,11 +84,11 @@ define amdgpu_kernel void @i32_24_elements_attrib(ptr %out) #1 {
 ; MAX16-NEXT:    [[SEL2:%.*]] = select i1 [[C2]], i32 0, i32 [[SEL1]]
 ; MAX16-NEXT:    [[ALLOCA:%.*]] = alloca [24 x i32], align 16, addrspace(5)
 ; MAX16-NEXT:    call void @llvm.memset.p5.i32(ptr addrspace(5) [[ALLOCA]], i8 0, i32 96, i1 false)
-; MAX16-NEXT:    [[GEP_0:%.*]] = getelementptr inbounds [24 x i32], ptr addrspace(5) [[ALLOCA]], i32 0, i32 0
-; MAX16-NEXT:    [[GEP_1:%.*]] = getelementptr inbounds [24 x i32], ptr addrspace(5) [[ALLOCA]], i32 0, i32 20
+; MAX16-NEXT:    [[GEP_0:%.*]] = getelementptr inbounds i8, ptr addrspace(5) [[ALLOCA]], i32 0
+; MAX16-NEXT:    [[GEP_1:%.*]] = getelementptr inbounds i8, ptr addrspace(5) [[ALLOCA]], i32 80
 ; MAX16-NEXT:    store i32 42, ptr addrspace(5) [[GEP_0]], align 4
 ; MAX16-NEXT:    store i32 43, ptr addrspace(5) [[GEP_1]], align 4
-; MAX16-NEXT:    [[GEP:%.*]] = getelementptr inbounds [24 x i32], ptr addrspace(5) [[ALLOCA]], i32 0, i32 [[SEL2]]
+; MAX16-NEXT:    [[GEP:%.*]] = getelementptr inbounds [4 x i8], ptr addrspace(5) [[ALLOCA]], i32 [[SEL2]]
 ; MAX16-NEXT:    [[LOAD:%.*]] = load i32, ptr addrspace(5) [[GEP]], align 4
 ; MAX16-NEXT:    store i32 [[LOAD]], ptr [[OUT]], align 4
 ; MAX16-NEXT:    ret void
@@ -148,11 +148,11 @@ define amdgpu_kernel void @i32_32_elements(ptr %out) #0 {
 ; BASE-NEXT:    [[SEL2:%.*]] = select i1 [[C2]], i32 0, i32 [[SEL1]]
 ; BASE-NEXT:    [[ALLOCA:%.*]] = alloca [32 x i32], align 16, addrspace(5)
 ; BASE-NEXT:    call void @llvm.memset.p5.i32(ptr addrspace(5) [[ALLOCA]], i8 0, i32 128, i1 false)
-; BASE-NEXT:    [[GEP_0:%.*]] = getelementptr inbounds [32 x i32], ptr addrspace(5) [[ALLOCA]], i32 0, i32 0
-; BASE-NEXT:    [[GEP_1:%.*]] = getelementptr inbounds [32 x i32], ptr addrspace(5) [[ALLOCA]], i32 0, i32 30
+; BASE-NEXT:    [[GEP_0:%.*]] = getelementptr inbounds i8, ptr addrspace(5) [[ALLOCA]], i32 0
+; BASE-NEXT:    [[GEP_1:%.*]] = getelementptr inbounds i8, ptr addrspace(5) [[ALLOCA]], i32 120
 ; BASE-NEXT:    store i32 42, ptr addrspace(5) [[GEP_0]], align 4
 ; BASE-NEXT:    store i32 43, ptr addrspace(5) [[GEP_1]], align 4
-; BASE-NEXT:    [[GEP:%.*]] = getelementptr inbounds [32 x i32], ptr addrspace(5) [[ALLOCA]], i32 0, i32 [[SEL2]]
+; BASE-NEXT:    [[GEP:%.*]] = getelementptr inbounds [4 x i8], ptr addrspace(5) [[ALLOCA]], i32 [[SEL2]]
 ; BASE-NEXT:    [[LOAD:%.*]] = load i32, ptr addrspace(5) [[GEP]], align 4
 ; BASE-NEXT:    store i32 [[LOAD]], ptr [[OUT]], align 4
 ; BASE-NEXT:    ret void
@@ -186,11 +186,11 @@ define amdgpu_kernel void @i32_32_elements_attrib(ptr %out) #2 {
 ; MAX16-NEXT:    [[SEL2:%.*]] = select i1 [[C2]], i32 0, i32 [[SEL1]]
 ; MAX16-NEXT:    [[ALLOCA:%.*]] = alloca [32 x i32], align 16, addrspace(5)
 ; MAX16-NEXT:    call void @llvm.memset.p5.i32(ptr addrspace(5) [[ALLOCA]], i8 0, i32 128, i1 false)
-; MAX16-NEXT:    [[GEP_0:%.*]] = getelementptr inbounds [32 x i32], ptr addrspace(5) [[ALLOCA]], i32 0, i32 0
-; MAX16-NEXT:    [[GEP_1:%.*]] = getelementptr inbounds [32 x i32], ptr addrspace(5) [[ALLOCA]], i32 0, i32 30
+; MAX16-NEXT:    [[GEP_0:%.*]] = getelementptr inbounds i8, ptr addrspace(5) [[ALLOCA]], i32 0
+; MAX16-NEXT:    [[GEP_1:%.*]] = getelementptr inbounds i8, ptr addrspace(5) [[ALLOCA]], i32 120
 ; MAX16-NEXT:    store i32 42, ptr addrspace(5) [[GEP_0]], align 4
 ; MAX16-NEXT:    store i32 43, ptr addrspace(5) [[GEP_1]], align 4
-; MAX16-NEXT:    [[GEP:%.*]] = getelementptr inbounds [32 x i32], ptr addrspace(5) [[ALLOCA]], i32 0, i32 [[SEL2]]
+; MAX16-NEXT:    [[GEP:%.*]] = getelementptr inbounds [4 x i8], ptr addrspace(5) [[ALLOCA]], i32 [[SEL2]]
 ; MAX16-NEXT:    [[TMP1:%.*]] = load i32, ptr addrspace(5) [[GEP]], align 4
 ; MAX16-NEXT:    store i32 [[TMP1]], ptr [[OUT]], align 4
 ; MAX16-NEXT:    ret void
@@ -205,11 +205,11 @@ define amdgpu_kernel void @i32_32_elements_attrib(ptr %out) #2 {
 ; MAX24-NEXT:    [[SEL2:%.*]] = select i1 [[C2]], i32 0, i32 [[SEL1]]
 ; MAX24-NEXT:    [[ALLOCA:%.*]] = alloca [32 x i32], align 16, addrspace(5)
 ; MAX24-NEXT:    call void @llvm.memset.p5.i32(ptr addrspace(5) [[ALLOCA]], i8 0, i32 128, i1 false)
-; MAX24-NEXT:    [[GEP_0:%.*]] = getelementptr inbounds [32 x i32], ptr addrspace(5) [[ALLOCA]], i32 0, i32 0
-; MAX24-NEXT:    [[GEP_1:%.*]] = getelementptr inbounds [32 x i32], ptr addrspace(5) [[ALLOCA]], i32 0, i32 30
+; MAX24-NEXT:    [[GEP_0:%.*]] = getelementptr inbounds i8, ptr addrspace(5) [[ALLOCA]], i32 0
+; MAX24-NEXT:    [[GEP_1:%.*]] = getelementptr inbounds i8, ptr addrspace(5) [[ALLOCA]], i32 120
 ; MAX24-NEXT:    store i32 42, ptr addrspace(5) [[GEP_0]], align 4
 ; MAX24-NEXT:    store i32 43, ptr addrspace(5) [[GEP_1]], align 4
-; MAX24-NEXT:    [[GEP:%.*]] = getelementptr inbounds [32 x i32], ptr addrspace(5) [[ALLOCA]], i32 0, i32 [[SEL2]]
+; MAX24-NEXT:    [[GEP:%.*]] = getelementptr inbounds [4 x i8], ptr addrspace(5) [[ALLOCA]], i32 [[SEL2]]
 ; MAX24-NEXT:    [[LOAD:%.*]] = load i32, ptr addrspace(5) [[GEP]], align 4
 ; MAX24-NEXT:    store i32 [[LOAD]], ptr [[OUT]], align 4
 ; MAX24-NEXT:    ret void

@@ -28,7 +28,7 @@ define void @stores(ptr noalias %p) {
 ; CHECK-SAME: ptr noalias [[P:%.*]]) #[[ATTR0]] {
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    [[TMP2:%.*]] = load <2 x fp128>, ptr null, align 16
-; CHECK-NEXT:    [[P1:%.*]] = getelementptr fp128, ptr [[P]], i64 1
+; CHECK-NEXT:    [[P1:%.*]] = getelementptr i8, ptr [[P]], i64 16
 ; CHECK-NEXT:    [[TMP0:%.*]] = extractelement <2 x fp128> [[TMP2]], i64 0
 ; CHECK-NEXT:    store fp128 [[TMP0]], ptr [[P1]], align 16
 ; CHECK-NEXT:    [[TMP1:%.*]] = extractelement <2 x fp128> [[TMP2]], i64 1

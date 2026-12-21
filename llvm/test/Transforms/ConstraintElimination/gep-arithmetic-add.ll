@@ -8,7 +8,7 @@ define i1 @n_unknown(ptr %dst, i32 %n, i32 %i) {
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    [[SUB:%.*]] = add i32 [[N:%.*]], -1
 ; CHECK-NEXT:    [[IDXPROM:%.*]] = zext i32 [[SUB]] to i64
-; CHECK-NEXT:    [[PTR_N_SUB_1:%.*]] = getelementptr i32, ptr [[DST:%.*]], i64 [[IDXPROM]]
+; CHECK-NEXT:    [[PTR_N_SUB_1:%.*]] = getelementptr [4 x i8], ptr [[DST:%.*]], i64 [[IDXPROM]]
 ; CHECK-NEXT:    [[CMP_PTR_DST:%.*]] = icmp uge ptr [[PTR_N_SUB_1]], [[DST]]
 ; CHECK-NEXT:    br i1 [[CMP_PTR_DST]], label [[PRE_BB_2:%.*]], label [[EXIT:%.*]]
 ; CHECK:       exit:
@@ -43,7 +43,7 @@ define i1 @n_known_zero_due_to_nuw(ptr %dst, i32 %n, i32 %i) {
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    [[SUB:%.*]] = add i32 [[N:%.*]], -1
 ; CHECK-NEXT:    [[IDXPROM:%.*]] = zext i32 [[SUB]] to i64
-; CHECK-NEXT:    [[PTR_N_SUB_1:%.*]] = getelementptr i32, ptr [[DST:%.*]], i64 [[IDXPROM]]
+; CHECK-NEXT:    [[PTR_N_SUB_1:%.*]] = getelementptr [4 x i8], ptr [[DST:%.*]], i64 [[IDXPROM]]
 ; CHECK-NEXT:    [[CMP_PTR_DST:%.*]] = icmp uge ptr [[PTR_N_SUB_1]], [[DST]]
 ; CHECK-NEXT:    br i1 [[CMP_PTR_DST]], label [[PRE_BB_2:%.*]], label [[EXIT:%.*]]
 ; CHECK:       exit:
@@ -409,10 +409,10 @@ define i1 @gep_count_add_1_sge_known_ult_1(i32 %count, ptr %p) {
 ; CHECK-NEXT:    [[SGE:%.*]] = icmp sge i32 [[COUNT:%.*]], 1
 ; CHECK-NEXT:    call void @llvm.assume(i1 [[SGE]])
 ; CHECK-NEXT:    [[COUNT_EXT:%.*]] = zext i32 [[COUNT]] to i64
-; CHECK-NEXT:    [[GEP_COUNT:%.*]] = getelementptr inbounds i32, ptr [[P:%.*]], i64 [[COUNT_EXT]]
+; CHECK-NEXT:    [[GEP_COUNT:%.*]] = getelementptr inbounds [4 x i8], ptr [[P:%.*]], i64 [[COUNT_EXT]]
 ; CHECK-NEXT:    [[SUB:%.*]] = add nsw i32 [[COUNT]], -1
 ; CHECK-NEXT:    [[SUB_EXT:%.*]] = zext i32 [[SUB]] to i64
-; CHECK-NEXT:    [[GEP_SUB:%.*]] = getelementptr inbounds i32, ptr [[P]], i64 [[SUB_EXT]]
+; CHECK-NEXT:    [[GEP_SUB:%.*]] = getelementptr inbounds [4 x i8], ptr [[P]], i64 [[SUB_EXT]]
 ; CHECK-NEXT:    ret i1 true
 ;
 entry:
@@ -434,10 +434,10 @@ define i1 @gep_count_add_1_sge_known_uge_1(i32 %count, ptr %p) {
 ; CHECK-NEXT:    [[SGE:%.*]] = icmp sge i32 [[COUNT:%.*]], 1
 ; CHECK-NEXT:    call void @llvm.assume(i1 [[SGE]])
 ; CHECK-NEXT:    [[COUNT_EXT:%.*]] = zext i32 [[COUNT]] to i64
-; CHECK-NEXT:    [[GEP_COUNT:%.*]] = getelementptr inbounds i32, ptr [[P:%.*]], i64 [[COUNT_EXT]]
+; CHECK-NEXT:    [[GEP_COUNT:%.*]] = getelementptr inbounds [4 x i8], ptr [[P:%.*]], i64 [[COUNT_EXT]]
 ; CHECK-NEXT:    [[SUB:%.*]] = add nsw i32 [[COUNT]], -1
 ; CHECK-NEXT:    [[SUB_EXT:%.*]] = zext i32 [[SUB]] to i64
-; CHECK-NEXT:    [[GEP_SUB:%.*]] = getelementptr inbounds i32, ptr [[P]], i64 [[SUB_EXT]]
+; CHECK-NEXT:    [[GEP_SUB:%.*]] = getelementptr inbounds [4 x i8], ptr [[P]], i64 [[SUB_EXT]]
 ; CHECK-NEXT:    ret i1 true
 ;
 entry:
@@ -458,10 +458,10 @@ define i1 @gep_count_add_2_sge_not_known_ult_1(i32 %count, ptr %p) {
 ; CHECK-NEXT:    [[SGE:%.*]] = icmp sge i32 [[COUNT:%.*]], 1
 ; CHECK-NEXT:    call void @llvm.assume(i1 [[SGE]])
 ; CHECK-NEXT:    [[COUNT_EXT:%.*]] = zext i32 [[COUNT]] to i64
-; CHECK-NEXT:    [[GEP_COUNT:%.*]] = getelementptr inbounds i32, ptr [[P:%.*]], i64 [[COUNT_EXT]]
+; CHECK-NEXT:    [[GEP_COUNT:%.*]] = getelementptr inbounds [4 x i8], ptr [[P:%.*]], i64 [[COUNT_EXT]]
 ; CHECK-NEXT:    [[SUB:%.*]] = add nsw i32 [[COUNT]], -2
 ; CHECK-NEXT:    [[SUB_EXT:%.*]] = zext i32 [[SUB]] to i64
-; CHECK-NEXT:    [[GEP_SUB:%.*]] = getelementptr inbounds i32, ptr [[P]], i64 [[SUB_EXT]]
+; CHECK-NEXT:    [[GEP_SUB:%.*]] = getelementptr inbounds [4 x i8], ptr [[P]], i64 [[SUB_EXT]]
 ; CHECK-NEXT:    [[C:%.*]] = icmp ult ptr [[GEP_SUB]], [[GEP_COUNT]]
 ; CHECK-NEXT:    ret i1 [[C]]
 ;
@@ -483,10 +483,10 @@ define i1 @gep_count_add_2_sge_not_known_uge_1(i32 %count, ptr %p) {
 ; CHECK-NEXT:    [[SGE:%.*]] = icmp sge i32 [[COUNT:%.*]], 1
 ; CHECK-NEXT:    call void @llvm.assume(i1 [[SGE]])
 ; CHECK-NEXT:    [[COUNT_EXT:%.*]] = zext i32 [[COUNT]] to i64
-; CHECK-NEXT:    [[GEP_COUNT:%.*]] = getelementptr inbounds i32, ptr [[P:%.*]], i64 [[COUNT_EXT]]
+; CHECK-NEXT:    [[GEP_COUNT:%.*]] = getelementptr inbounds [4 x i8], ptr [[P:%.*]], i64 [[COUNT_EXT]]
 ; CHECK-NEXT:    [[SUB:%.*]] = add nsw i32 [[COUNT]], -2
 ; CHECK-NEXT:    [[SUB_EXT:%.*]] = zext i32 [[SUB]] to i64
-; CHECK-NEXT:    [[GEP_SUB:%.*]] = getelementptr inbounds i32, ptr [[P]], i64 [[SUB_EXT]]
+; CHECK-NEXT:    [[GEP_SUB:%.*]] = getelementptr inbounds [4 x i8], ptr [[P]], i64 [[SUB_EXT]]
 ; CHECK-NEXT:    [[C:%.*]] = icmp uge ptr [[GEP_SUB]], [[P]]
 ; CHECK-NEXT:    ret i1 [[C]]
 ;

@@ -1,4 +1,4 @@
-; RUN: opt -S -passes=licm %s | FileCheck %s
+; RUN: opt -irparser-canonicalize-geps=false -S -passes=licm %s | FileCheck %s
 ;
 ; LICM should null out debug locations when it hoists instructions out of a loop.
 ;

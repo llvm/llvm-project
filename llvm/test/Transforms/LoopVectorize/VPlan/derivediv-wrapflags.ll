@@ -47,7 +47,7 @@ define void @nuw_countup(ptr %dst, i64 %start) {
 ; CHECK-NEXT:  ir-bb<loop>:
 ; CHECK-NEXT:    IR   %iv = phi i64 [ 0, %entry ], [ %iv.next, %loop ] (extra operand: vp<%bc.resume.val> from scalar.ph)
 ; CHECK-NEXT:    IR   %i = phi i64 [ %start, %entry ], [ %i.next, %loop ] (extra operand: vp<%bc.resume.val>.1 from scalar.ph)
-; CHECK-NEXT:    IR   %gep.dst = getelementptr inbounds i64, ptr %dst, i64 %i
+; CHECK-NEXT:    IR   %gep.dst = getelementptr inbounds [8 x i8], ptr %dst, i64 %i
 ; CHECK-NEXT:    IR   store i64 0, ptr %gep.dst, align 4
 ; CHECK-NEXT:    IR   %iv.next = add i64 %iv, 1
 ; CHECK-NEXT:    IR   %i.next = add nuw i64 %i, 4
@@ -118,7 +118,7 @@ define void @nsw_countup(ptr %dst, i64 %start) {
 ; CHECK-NEXT:  ir-bb<loop>:
 ; CHECK-NEXT:    IR   %iv = phi i64 [ 0, %entry ], [ %iv.next, %loop ] (extra operand: vp<%bc.resume.val> from scalar.ph)
 ; CHECK-NEXT:    IR   %i = phi i64 [ %start, %entry ], [ %i.next, %loop ] (extra operand: vp<%bc.resume.val>.1 from scalar.ph)
-; CHECK-NEXT:    IR   %gep.dst = getelementptr inbounds i64, ptr %dst, i64 %i
+; CHECK-NEXT:    IR   %gep.dst = getelementptr inbounds [8 x i8], ptr %dst, i64 %i
 ; CHECK-NEXT:    IR   store i64 0, ptr %gep.dst, align 4
 ; CHECK-NEXT:    IR   %iv.next = add i64 %iv, 1
 ; CHECK-NEXT:    IR   %i.next = add nsw i64 %i, 4
@@ -189,7 +189,7 @@ define void @nsw_countdown(ptr %dst, i64 %start) {
 ; CHECK-NEXT:  ir-bb<loop>:
 ; CHECK-NEXT:    IR   %iv = phi i64 [ 0, %entry ], [ %iv.next, %loop ] (extra operand: vp<%bc.resume.val> from scalar.ph)
 ; CHECK-NEXT:    IR   %i = phi i64 [ %start, %entry ], [ %i.next, %loop ] (extra operand: vp<%bc.resume.val>.1 from scalar.ph)
-; CHECK-NEXT:    IR   %gep.dst = getelementptr inbounds i64, ptr %dst, i64 %i
+; CHECK-NEXT:    IR   %gep.dst = getelementptr inbounds [8 x i8], ptr %dst, i64 %i
 ; CHECK-NEXT:    IR   store i64 0, ptr %gep.dst, align 4
 ; CHECK-NEXT:    IR   %i.next = sub nsw i64 %i, 4
 ; CHECK-NEXT:    IR   %iv.next = add i64 %iv, 1
@@ -261,7 +261,7 @@ define void @nsw_countdown_nneg_start_step(ptr %dst) {
 ; CHECK-NEXT:  ir-bb<loop>:
 ; CHECK-NEXT:    IR   %iv = phi i64 [ 0, %entry ], [ %iv.next, %loop ] (extra operand: vp<%bc.resume.val> from scalar.ph)
 ; CHECK-NEXT:    IR   %i = phi i64 [ 2, %entry ], [ %i.next, %loop ] (extra operand: vp<%bc.resume.val>.1 from scalar.ph)
-; CHECK-NEXT:    IR   %gep.dst = getelementptr inbounds i64, ptr %dst, i64 %i
+; CHECK-NEXT:    IR   %gep.dst = getelementptr inbounds [8 x i8], ptr %dst, i64 %i
 ; CHECK-NEXT:    IR   store i64 0, ptr %gep.dst, align 4
 ; CHECK-NEXT:    IR   %i.next = sub nsw i64 %i, 4
 ; CHECK-NEXT:    IR   %iv.next = add i64 %iv, 1
@@ -332,7 +332,7 @@ define void @nuw_countdown(ptr %dst, i64 %start) {
 ; CHECK-NEXT:  ir-bb<loop>:
 ; CHECK-NEXT:    IR   %iv = phi i64 [ 0, %entry ], [ %iv.next, %loop ] (extra operand: vp<%bc.resume.val> from scalar.ph)
 ; CHECK-NEXT:    IR   %i = phi i64 [ %start, %entry ], [ %i.next, %loop ] (extra operand: vp<%bc.resume.val>.1 from scalar.ph)
-; CHECK-NEXT:    IR   %gep.dst = getelementptr inbounds i64, ptr %dst, i64 %i
+; CHECK-NEXT:    IR   %gep.dst = getelementptr inbounds [8 x i8], ptr %dst, i64 %i
 ; CHECK-NEXT:    IR   store i64 0, ptr %gep.dst, align 4
 ; CHECK-NEXT:    IR   %i.next = sub nuw i64 %i, 4
 ; CHECK-NEXT:    IR   %iv.next = add i64 %iv, 1

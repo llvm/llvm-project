@@ -50,11 +50,11 @@ define void @_Z4testP7Complexl(ptr nocapture %out, i64 %size) local_unnamed_addr
 ; CHECK-NEXT:    [[CMP:%.*]] = icmp slt i64 [[OFFSET_0]], [[SIZE:%.*]]
 ; CHECK-NEXT:    br i1 [[CMP]], label [[FOR_BODY]], label [[FOR_END:%.*]]
 ; CHECK:       for.body:
-; CHECK-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds [[CLASS_COMPLEX:%.*]], ptr [[OUT:%.*]], i64 [[OFFSET_0]]
+; CHECK-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds [8 x i8], ptr [[OUT:%.*]], i64 [[OFFSET_0]]
 ; CHECK-NEXT:    [[TMP0:%.*]] = load float, ptr [[ARRAYIDX]], align 4, !llvm.access.group [[ACC_GRP1:![0-9]+]]
-; CHECK-NEXT:    [[IMAGINARY__I_I:%.*]] = getelementptr inbounds [[CLASS_COMPLEX]], ptr [[ARRAYIDX]], i64 0, i32 1
+; CHECK-NEXT:    [[IMAGINARY__I_I:%.*]] = getelementptr inbounds i8, ptr [[ARRAYIDX]], i64 4
 ; CHECK-NEXT:    [[TMP1:%.*]] = load float, ptr [[IMAGINARY__I_I]], align 4, !llvm.access.group [[ACC_GRP1]]
-; CHECK-NEXT:    [[ARRAYIDX1:%.*]] = getelementptr inbounds [[CLASS_COMPLEX]], ptr [[OUT]], i64 [[OFFSET_0]]
+; CHECK-NEXT:    [[ARRAYIDX1:%.*]] = getelementptr inbounds [8 x i8], ptr [[OUT]], i64 [[OFFSET_0]]
 ; CHECK-NEXT:    [[ADD_I:%.*]] = fadd float [[TMP0]], [[TMP0]]
 ; CHECK-NEXT:    [[ADD4_I:%.*]] = fadd float [[TMP1]], [[TMP1]]
 ; CHECK-NEXT:    [[TMP2:%.*]] = bitcast float [[ADD_I]] to i32

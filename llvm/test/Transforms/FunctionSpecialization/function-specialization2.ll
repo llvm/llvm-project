@@ -78,7 +78,7 @@ define i32 @main(ptr %0, i32 %1) {
 ; CHECK:       [[BB6]]:
 ; CHECK-NEXT:    [[TMP6:%.*]] = load i32, ptr [[TMP2]], align 4
 ; CHECK-NEXT:    [[TMP7:%.*]] = sext i32 [[TMP6]] to i64
-; CHECK-NEXT:    [[TMP8:%.*]] = getelementptr inbounds i32, ptr [[TMP0]], i64 [[TMP7]]
+; CHECK-NEXT:    [[TMP8:%.*]] = getelementptr inbounds [4 x i8], ptr [[TMP0]], i64 [[TMP7]]
 ; CHECK-NEXT:    call void @decrement(ptr [[TMP8]])
 ; CHECK-NEXT:    [[TMP9:%.*]] = load i32, ptr [[TMP2]], align 4
 ; CHECK-NEXT:    [[TMP10:%.*]] = add nsw i32 [[TMP9]], -1
@@ -98,7 +98,7 @@ define i32 @main(ptr %0, i32 %1) {
 ; CHECK:       [[BB6]]:
 ; CHECK-NEXT:    [[TMP7:%.*]] = load i32, ptr [[TMP3]], align 4
 ; CHECK-NEXT:    [[TMP8:%.*]] = sext i32 [[TMP7]] to i64
-; CHECK-NEXT:    [[TMP9:%.*]] = getelementptr inbounds i32, ptr [[TMP0]], i64 [[TMP8]]
+; CHECK-NEXT:    [[TMP9:%.*]] = getelementptr inbounds [4 x i8], ptr [[TMP0]], i64 [[TMP8]]
 ; CHECK-NEXT:    call void @increment(ptr [[TMP9]])
 ; CHECK-NEXT:    [[TMP10:%.*]] = load i32, ptr [[TMP3]], align 4
 ; CHECK-NEXT:    [[TMP11:%.*]] = add nsw i32 [[TMP10]], -1
@@ -141,7 +141,7 @@ define i32 @main(ptr %0, i32 %1) {
 ; ONE-ITER:       [[BB6]]:
 ; ONE-ITER-NEXT:    [[TMP6:%.*]] = load i32, ptr [[TMP2]], align 4
 ; ONE-ITER-NEXT:    [[TMP7:%.*]] = sext i32 [[TMP6]] to i64
-; ONE-ITER-NEXT:    [[TMP8:%.*]] = getelementptr inbounds i32, ptr [[TMP0]], i64 [[TMP7]]
+; ONE-ITER-NEXT:    [[TMP8:%.*]] = getelementptr inbounds [4 x i8], ptr [[TMP0]], i64 [[TMP7]]
 ; ONE-ITER-NEXT:    call void @decrement(ptr [[TMP8]])
 ; ONE-ITER-NEXT:    [[TMP9:%.*]] = load i32, ptr [[TMP2]], align 4
 ; ONE-ITER-NEXT:    [[TMP10:%.*]] = add nsw i32 [[TMP9]], -1
@@ -161,7 +161,7 @@ define i32 @main(ptr %0, i32 %1) {
 ; ONE-ITER:       [[BB6]]:
 ; ONE-ITER-NEXT:    [[TMP7:%.*]] = load i32, ptr [[TMP3]], align 4
 ; ONE-ITER-NEXT:    [[TMP8:%.*]] = sext i32 [[TMP7]] to i64
-; ONE-ITER-NEXT:    [[TMP9:%.*]] = getelementptr inbounds i32, ptr [[TMP0]], i64 [[TMP8]]
+; ONE-ITER-NEXT:    [[TMP9:%.*]] = getelementptr inbounds [4 x i8], ptr [[TMP0]], i64 [[TMP8]]
 ; ONE-ITER-NEXT:    call void @increment(ptr [[TMP9]])
 ; ONE-ITER-NEXT:    [[TMP10:%.*]] = load i32, ptr [[TMP3]], align 4
 ; ONE-ITER-NEXT:    [[TMP11:%.*]] = add nsw i32 [[TMP10]], -1
@@ -181,7 +181,7 @@ define i32 @main(ptr %0, i32 %1) {
 ; DISABLED:       [[BB7]]:
 ; DISABLED-NEXT:    [[TMP8:%.*]] = load i32, ptr [[TMP4]], align 4
 ; DISABLED-NEXT:    [[TMP9:%.*]] = sext i32 [[TMP8]] to i64
-; DISABLED-NEXT:    [[TMP10:%.*]] = getelementptr inbounds i32, ptr [[TMP0]], i64 [[TMP9]]
+; DISABLED-NEXT:    [[TMP10:%.*]] = getelementptr inbounds [4 x i8], ptr [[TMP0]], i64 [[TMP9]]
 ; DISABLED-NEXT:    call void [[TMP2]](ptr [[TMP10]])
 ; DISABLED-NEXT:    [[TMP11:%.*]] = load i32, ptr [[TMP4]], align 4
 ; DISABLED-NEXT:    [[TMP12:%.*]] = add nsw i32 [[TMP11]], -1

@@ -9,12 +9,12 @@ define void @sadd_args(ptr %dst, i16 %x0, i16 %x1, i16 %x2, i16 %x3) {
 ; CHECK-NEXT:    [[TMP3:%.*]] = call <2 x i16> @llvm.sadd.sat.v2i16(<2 x i16> [[TMP2]], <2 x i16> <i16 1, i16 2>)
 ; CHECK-NEXT:    [[TMP4:%.*]] = extractelement <2 x i16> [[TMP3]], i64 0
 ; CHECK-NEXT:    store i16 [[TMP4]], ptr [[DST:%.*]], align 2
-; CHECK-NEXT:    [[P1:%.*]] = getelementptr i16, ptr [[DST]], i32 1
+; CHECK-NEXT:    [[P1:%.*]] = getelementptr i8, ptr [[DST]], i64 2
 ; CHECK-NEXT:    [[TMP5:%.*]] = extractelement <2 x i16> [[TMP3]], i64 1
 ; CHECK-NEXT:    store i16 [[TMP5]], ptr [[P1]], align 2
-; CHECK-NEXT:    [[P2:%.*]] = getelementptr i16, ptr [[DST]], i32 2
+; CHECK-NEXT:    [[P2:%.*]] = getelementptr i8, ptr [[DST]], i64 4
 ; CHECK-NEXT:    store i16 [[X2:%.*]], ptr [[P2]], align 2
-; CHECK-NEXT:    [[P3:%.*]] = getelementptr i16, ptr [[DST]], i32 3
+; CHECK-NEXT:    [[P3:%.*]] = getelementptr i8, ptr [[DST]], i64 6
 ; CHECK-NEXT:    store i16 [[X3:%.*]], ptr [[P3]], align 2
 ; CHECK-NEXT:    ret void
 ;
@@ -37,12 +37,12 @@ define void @uadd_args(ptr %dst, i16 %x0, i16 %x1, i16 %x2, i16 %x3) {
 ; CHECK-NEXT:    [[TMP3:%.*]] = call <2 x i16> @llvm.uadd.sat.v2i16(<2 x i16> [[TMP2]], <2 x i16> <i16 1, i16 2>)
 ; CHECK-NEXT:    [[TMP4:%.*]] = extractelement <2 x i16> [[TMP3]], i64 0
 ; CHECK-NEXT:    store i16 [[TMP4]], ptr [[DST:%.*]], align 2
-; CHECK-NEXT:    [[P1:%.*]] = getelementptr i16, ptr [[DST]], i32 1
+; CHECK-NEXT:    [[P1:%.*]] = getelementptr i8, ptr [[DST]], i64 2
 ; CHECK-NEXT:    [[TMP5:%.*]] = extractelement <2 x i16> [[TMP3]], i64 1
 ; CHECK-NEXT:    store i16 [[TMP5]], ptr [[P1]], align 2
-; CHECK-NEXT:    [[P2:%.*]] = getelementptr i16, ptr [[DST]], i32 2
+; CHECK-NEXT:    [[P2:%.*]] = getelementptr i8, ptr [[DST]], i64 4
 ; CHECK-NEXT:    store i16 [[X2:%.*]], ptr [[P2]], align 2
-; CHECK-NEXT:    [[P3:%.*]] = getelementptr i16, ptr [[DST]], i32 3
+; CHECK-NEXT:    [[P3:%.*]] = getelementptr i8, ptr [[DST]], i64 6
 ; CHECK-NEXT:    store i16 [[X3:%.*]], ptr [[P3]], align 2
 ; CHECK-NEXT:    ret void
 ;
@@ -65,12 +65,12 @@ define void @ssub_args(ptr %dst, i16 %x0, i16 %x1, i16 %x2, i16 %x3) {
 ; CHECK-NEXT:    [[TMP3:%.*]] = call <2 x i16> @llvm.ssub.sat.v2i16(<2 x i16> [[TMP2]], <2 x i16> <i16 1, i16 2>)
 ; CHECK-NEXT:    [[TMP4:%.*]] = extractelement <2 x i16> [[TMP3]], i64 0
 ; CHECK-NEXT:    store i16 [[TMP4]], ptr [[DST:%.*]], align 2
-; CHECK-NEXT:    [[P1:%.*]] = getelementptr i16, ptr [[DST]], i32 1
+; CHECK-NEXT:    [[P1:%.*]] = getelementptr i8, ptr [[DST]], i64 2
 ; CHECK-NEXT:    [[TMP5:%.*]] = extractelement <2 x i16> [[TMP3]], i64 1
 ; CHECK-NEXT:    store i16 [[TMP5]], ptr [[P1]], align 2
-; CHECK-NEXT:    [[P2:%.*]] = getelementptr i16, ptr [[DST]], i32 2
+; CHECK-NEXT:    [[P2:%.*]] = getelementptr i8, ptr [[DST]], i64 4
 ; CHECK-NEXT:    store i16 [[X2:%.*]], ptr [[P2]], align 2
-; CHECK-NEXT:    [[P3:%.*]] = getelementptr i16, ptr [[DST]], i32 3
+; CHECK-NEXT:    [[P3:%.*]] = getelementptr i8, ptr [[DST]], i64 6
 ; CHECK-NEXT:    store i16 [[X3:%.*]], ptr [[P3]], align 2
 ; CHECK-NEXT:    ret void
 ;
@@ -93,12 +93,12 @@ define void @usub_args(ptr %dst, i16 %x0, i16 %x1, i16 %x2, i16 %x3) {
 ; CHECK-NEXT:    [[TMP3:%.*]] = call <2 x i16> @llvm.usub.sat.v2i16(<2 x i16> [[TMP2]], <2 x i16> <i16 1, i16 2>)
 ; CHECK-NEXT:    [[TMP4:%.*]] = extractelement <2 x i16> [[TMP3]], i64 0
 ; CHECK-NEXT:    store i16 [[TMP4]], ptr [[DST:%.*]], align 2
-; CHECK-NEXT:    [[P1:%.*]] = getelementptr i16, ptr [[DST]], i32 1
+; CHECK-NEXT:    [[P1:%.*]] = getelementptr i8, ptr [[DST]], i64 2
 ; CHECK-NEXT:    [[TMP5:%.*]] = extractelement <2 x i16> [[TMP3]], i64 1
 ; CHECK-NEXT:    store i16 [[TMP5]], ptr [[P1]], align 2
-; CHECK-NEXT:    [[P2:%.*]] = getelementptr i16, ptr [[DST]], i32 2
+; CHECK-NEXT:    [[P2:%.*]] = getelementptr i8, ptr [[DST]], i64 4
 ; CHECK-NEXT:    store i16 [[X2:%.*]], ptr [[P2]], align 2
-; CHECK-NEXT:    [[P3:%.*]] = getelementptr i16, ptr [[DST]], i32 3
+; CHECK-NEXT:    [[P3:%.*]] = getelementptr i8, ptr [[DST]], i64 6
 ; CHECK-NEXT:    store i16 [[X3:%.*]], ptr [[P3]], align 2
 ; CHECK-NEXT:    ret void
 ;

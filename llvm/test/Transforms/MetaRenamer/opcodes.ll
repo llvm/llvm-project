@@ -1,4 +1,4 @@
-; RUN: opt -passes=metarenamer -S < %s | FileCheck %s
+; RUN: opt -irparser-canonicalize-geps=false -passes=metarenamer -S < %s | FileCheck %s
 
 define void @opcodes(ptr %p, ptr %arr) {
 ; CHECK-LABEL: bbl:

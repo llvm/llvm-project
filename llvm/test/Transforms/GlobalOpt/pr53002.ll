@@ -16,7 +16,7 @@
 ;.
 define internal void @ctor() {
 ; CHECK-LABEL: @ctor(
-; CHECK-NEXT:    store i8 0, ptr getelementptr inbounds ([[T:%.*]], ptr @g, i64 0, i32 0, i64 5), align 1
+; CHECK-NEXT:    store i8 0, ptr getelementptr inbounds (i8, ptr @g, i64 5), align 1
 ; CHECK-NEXT:    ret void
 ;
   store i8 0, ptr getelementptr inbounds (%T, ptr @g, i64 0, i32 0, i64 5)

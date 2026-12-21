@@ -29,20 +29,20 @@ define void @ctpop_2i64() #0 {
 ;
 ; SSE42-LABEL: @ctpop_2i64(
 ; SSE42-NEXT:    [[LD0:%.*]] = load i64, ptr @src64, align 8
-; SSE42-NEXT:    [[LD1:%.*]] = load i64, ptr getelementptr inbounds ([4 x i64], ptr @src64, i32 0, i64 1), align 8
+; SSE42-NEXT:    [[LD1:%.*]] = load i64, ptr getelementptr inbounds (i8, ptr @src64, i64 8), align 8
 ; SSE42-NEXT:    [[CTPOP0:%.*]] = call i64 @llvm.ctpop.i64(i64 [[LD0]])
 ; SSE42-NEXT:    [[CTPOP1:%.*]] = call i64 @llvm.ctpop.i64(i64 [[LD1]])
 ; SSE42-NEXT:    store i64 [[CTPOP0]], ptr @dst64, align 8
-; SSE42-NEXT:    store i64 [[CTPOP1]], ptr getelementptr inbounds ([4 x i64], ptr @dst64, i32 0, i64 1), align 8
+; SSE42-NEXT:    store i64 [[CTPOP1]], ptr getelementptr inbounds (i8, ptr @dst64, i64 8), align 8
 ; SSE42-NEXT:    ret void
 ;
 ; AVX1-LABEL: @ctpop_2i64(
 ; AVX1-NEXT:    [[LD0:%.*]] = load i64, ptr @src64, align 8
-; AVX1-NEXT:    [[LD1:%.*]] = load i64, ptr getelementptr inbounds ([4 x i64], ptr @src64, i32 0, i64 1), align 8
+; AVX1-NEXT:    [[LD1:%.*]] = load i64, ptr getelementptr inbounds (i8, ptr @src64, i64 8), align 8
 ; AVX1-NEXT:    [[CTPOP0:%.*]] = call i64 @llvm.ctpop.i64(i64 [[LD0]])
 ; AVX1-NEXT:    [[CTPOP1:%.*]] = call i64 @llvm.ctpop.i64(i64 [[LD1]])
 ; AVX1-NEXT:    store i64 [[CTPOP0]], ptr @dst64, align 8
-; AVX1-NEXT:    store i64 [[CTPOP1]], ptr getelementptr inbounds ([4 x i64], ptr @dst64, i32 0, i64 1), align 8
+; AVX1-NEXT:    store i64 [[CTPOP1]], ptr getelementptr inbounds (i8, ptr @dst64, i64 8), align 8
 ; AVX1-NEXT:    ret void
 ;
 ; AVX2-LABEL: @ctpop_2i64(
@@ -65,39 +65,39 @@ define void @ctpop_4i64() #0 {
 ; SSE2-NEXT:    [[TMP1:%.*]] = load <2 x i64>, ptr @src64, align 4
 ; SSE2-NEXT:    [[TMP2:%.*]] = call <2 x i64> @llvm.ctpop.v2i64(<2 x i64> [[TMP1]])
 ; SSE2-NEXT:    store <2 x i64> [[TMP2]], ptr @dst64, align 4
-; SSE2-NEXT:    [[TMP3:%.*]] = load <2 x i64>, ptr getelementptr inbounds ([4 x i64], ptr @src64, i64 0, i64 2), align 4
+; SSE2-NEXT:    [[TMP3:%.*]] = load <2 x i64>, ptr getelementptr inbounds (i8, ptr @src64, i64 16), align 4
 ; SSE2-NEXT:    [[TMP4:%.*]] = call <2 x i64> @llvm.ctpop.v2i64(<2 x i64> [[TMP3]])
-; SSE2-NEXT:    store <2 x i64> [[TMP4]], ptr getelementptr inbounds ([4 x i64], ptr @dst64, i64 0, i64 2), align 4
+; SSE2-NEXT:    store <2 x i64> [[TMP4]], ptr getelementptr inbounds (i8, ptr @dst64, i64 16), align 4
 ; SSE2-NEXT:    ret void
 ;
 ; SSE42-LABEL: @ctpop_4i64(
 ; SSE42-NEXT:    [[LD0:%.*]] = load i64, ptr @src64, align 4
-; SSE42-NEXT:    [[LD1:%.*]] = load i64, ptr getelementptr inbounds ([4 x i64], ptr @src64, i64 0, i64 1), align 4
-; SSE42-NEXT:    [[LD2:%.*]] = load i64, ptr getelementptr inbounds ([4 x i64], ptr @src64, i64 0, i64 2), align 4
-; SSE42-NEXT:    [[LD3:%.*]] = load i64, ptr getelementptr inbounds ([4 x i64], ptr @src64, i64 0, i64 3), align 4
+; SSE42-NEXT:    [[LD1:%.*]] = load i64, ptr getelementptr inbounds (i8, ptr @src64, i64 8), align 4
+; SSE42-NEXT:    [[LD2:%.*]] = load i64, ptr getelementptr inbounds (i8, ptr @src64, i64 16), align 4
+; SSE42-NEXT:    [[LD3:%.*]] = load i64, ptr getelementptr inbounds (i8, ptr @src64, i64 24), align 4
 ; SSE42-NEXT:    [[CTPOP0:%.*]] = call i64 @llvm.ctpop.i64(i64 [[LD0]])
 ; SSE42-NEXT:    [[CTPOP1:%.*]] = call i64 @llvm.ctpop.i64(i64 [[LD1]])
 ; SSE42-NEXT:    [[CTPOP2:%.*]] = call i64 @llvm.ctpop.i64(i64 [[LD2]])
 ; SSE42-NEXT:    [[CTPOP3:%.*]] = call i64 @llvm.ctpop.i64(i64 [[LD3]])
 ; SSE42-NEXT:    store i64 [[CTPOP0]], ptr @dst64, align 4
-; SSE42-NEXT:    store i64 [[CTPOP1]], ptr getelementptr inbounds ([4 x i64], ptr @dst64, i64 0, i64 1), align 4
-; SSE42-NEXT:    store i64 [[CTPOP2]], ptr getelementptr inbounds ([4 x i64], ptr @dst64, i64 0, i64 2), align 4
-; SSE42-NEXT:    store i64 [[CTPOP3]], ptr getelementptr inbounds ([4 x i64], ptr @dst64, i64 0, i64 3), align 4
+; SSE42-NEXT:    store i64 [[CTPOP1]], ptr getelementptr inbounds (i8, ptr @dst64, i64 8), align 4
+; SSE42-NEXT:    store i64 [[CTPOP2]], ptr getelementptr inbounds (i8, ptr @dst64, i64 16), align 4
+; SSE42-NEXT:    store i64 [[CTPOP3]], ptr getelementptr inbounds (i8, ptr @dst64, i64 24), align 4
 ; SSE42-NEXT:    ret void
 ;
 ; AVX1-LABEL: @ctpop_4i64(
 ; AVX1-NEXT:    [[LD0:%.*]] = load i64, ptr @src64, align 4
-; AVX1-NEXT:    [[LD1:%.*]] = load i64, ptr getelementptr inbounds ([4 x i64], ptr @src64, i64 0, i64 1), align 4
-; AVX1-NEXT:    [[LD2:%.*]] = load i64, ptr getelementptr inbounds ([4 x i64], ptr @src64, i64 0, i64 2), align 4
-; AVX1-NEXT:    [[LD3:%.*]] = load i64, ptr getelementptr inbounds ([4 x i64], ptr @src64, i64 0, i64 3), align 4
+; AVX1-NEXT:    [[LD1:%.*]] = load i64, ptr getelementptr inbounds (i8, ptr @src64, i64 8), align 4
+; AVX1-NEXT:    [[LD2:%.*]] = load i64, ptr getelementptr inbounds (i8, ptr @src64, i64 16), align 4
+; AVX1-NEXT:    [[LD3:%.*]] = load i64, ptr getelementptr inbounds (i8, ptr @src64, i64 24), align 4
 ; AVX1-NEXT:    [[CTPOP0:%.*]] = call i64 @llvm.ctpop.i64(i64 [[LD0]])
 ; AVX1-NEXT:    [[CTPOP1:%.*]] = call i64 @llvm.ctpop.i64(i64 [[LD1]])
 ; AVX1-NEXT:    [[CTPOP2:%.*]] = call i64 @llvm.ctpop.i64(i64 [[LD2]])
 ; AVX1-NEXT:    [[CTPOP3:%.*]] = call i64 @llvm.ctpop.i64(i64 [[LD3]])
 ; AVX1-NEXT:    store i64 [[CTPOP0]], ptr @dst64, align 4
-; AVX1-NEXT:    store i64 [[CTPOP1]], ptr getelementptr inbounds ([4 x i64], ptr @dst64, i64 0, i64 1), align 4
-; AVX1-NEXT:    store i64 [[CTPOP2]], ptr getelementptr inbounds ([4 x i64], ptr @dst64, i64 0, i64 2), align 4
-; AVX1-NEXT:    store i64 [[CTPOP3]], ptr getelementptr inbounds ([4 x i64], ptr @dst64, i64 0, i64 3), align 4
+; AVX1-NEXT:    store i64 [[CTPOP1]], ptr getelementptr inbounds (i8, ptr @dst64, i64 8), align 4
+; AVX1-NEXT:    store i64 [[CTPOP2]], ptr getelementptr inbounds (i8, ptr @dst64, i64 16), align 4
+; AVX1-NEXT:    store i64 [[CTPOP3]], ptr getelementptr inbounds (i8, ptr @dst64, i64 24), align 4
 ; AVX1-NEXT:    ret void
 ;
 ; AVX2-LABEL: @ctpop_4i64(
@@ -130,17 +130,17 @@ define void @ctpop_4i32() #0 {
 ;
 ; SSE42-LABEL: @ctpop_4i32(
 ; SSE42-NEXT:    [[LD0:%.*]] = load i32, ptr @src32, align 4
-; SSE42-NEXT:    [[LD1:%.*]] = load i32, ptr getelementptr inbounds ([8 x i32], ptr @src32, i32 0, i64 1), align 4
-; SSE42-NEXT:    [[LD2:%.*]] = load i32, ptr getelementptr inbounds ([8 x i32], ptr @src32, i32 0, i64 2), align 4
-; SSE42-NEXT:    [[LD3:%.*]] = load i32, ptr getelementptr inbounds ([8 x i32], ptr @src32, i32 0, i64 3), align 4
+; SSE42-NEXT:    [[LD1:%.*]] = load i32, ptr getelementptr inbounds (i8, ptr @src32, i64 4), align 4
+; SSE42-NEXT:    [[LD2:%.*]] = load i32, ptr getelementptr inbounds (i8, ptr @src32, i64 8), align 4
+; SSE42-NEXT:    [[LD3:%.*]] = load i32, ptr getelementptr inbounds (i8, ptr @src32, i64 12), align 4
 ; SSE42-NEXT:    [[CTPOP0:%.*]] = call i32 @llvm.ctpop.i32(i32 [[LD0]])
 ; SSE42-NEXT:    [[CTPOP1:%.*]] = call i32 @llvm.ctpop.i32(i32 [[LD1]])
 ; SSE42-NEXT:    [[CTPOP2:%.*]] = call i32 @llvm.ctpop.i32(i32 [[LD2]])
 ; SSE42-NEXT:    [[CTPOP3:%.*]] = call i32 @llvm.ctpop.i32(i32 [[LD3]])
 ; SSE42-NEXT:    store i32 [[CTPOP0]], ptr @dst32, align 4
-; SSE42-NEXT:    store i32 [[CTPOP1]], ptr getelementptr inbounds ([8 x i32], ptr @dst32, i32 0, i64 1), align 4
-; SSE42-NEXT:    store i32 [[CTPOP2]], ptr getelementptr inbounds ([8 x i32], ptr @dst32, i32 0, i64 2), align 4
-; SSE42-NEXT:    store i32 [[CTPOP3]], ptr getelementptr inbounds ([8 x i32], ptr @dst32, i32 0, i64 3), align 4
+; SSE42-NEXT:    store i32 [[CTPOP1]], ptr getelementptr inbounds (i8, ptr @dst32, i64 4), align 4
+; SSE42-NEXT:    store i32 [[CTPOP2]], ptr getelementptr inbounds (i8, ptr @dst32, i64 8), align 4
+; SSE42-NEXT:    store i32 [[CTPOP3]], ptr getelementptr inbounds (i8, ptr @dst32, i64 12), align 4
 ; SSE42-NEXT:    ret void
 ;
 ; AVX-LABEL: @ctpop_4i32(
@@ -169,20 +169,20 @@ define void @ctpop_8i32() #0 {
 ; SSE2-NEXT:    [[TMP1:%.*]] = load <4 x i32>, ptr @src32, align 2
 ; SSE2-NEXT:    [[TMP2:%.*]] = call <4 x i32> @llvm.ctpop.v4i32(<4 x i32> [[TMP1]])
 ; SSE2-NEXT:    store <4 x i32> [[TMP2]], ptr @dst32, align 2
-; SSE2-NEXT:    [[TMP3:%.*]] = load <4 x i32>, ptr getelementptr inbounds ([8 x i32], ptr @src32, i32 0, i64 4), align 2
+; SSE2-NEXT:    [[TMP3:%.*]] = load <4 x i32>, ptr getelementptr inbounds (i8, ptr @src32, i64 16), align 2
 ; SSE2-NEXT:    [[TMP4:%.*]] = call <4 x i32> @llvm.ctpop.v4i32(<4 x i32> [[TMP3]])
-; SSE2-NEXT:    store <4 x i32> [[TMP4]], ptr getelementptr inbounds ([8 x i32], ptr @dst32, i32 0, i64 4), align 2
+; SSE2-NEXT:    store <4 x i32> [[TMP4]], ptr getelementptr inbounds (i8, ptr @dst32, i64 16), align 2
 ; SSE2-NEXT:    ret void
 ;
 ; SSE42-LABEL: @ctpop_8i32(
 ; SSE42-NEXT:    [[LD0:%.*]] = load i32, ptr @src32, align 2
-; SSE42-NEXT:    [[LD1:%.*]] = load i32, ptr getelementptr inbounds ([8 x i32], ptr @src32, i32 0, i64 1), align 2
-; SSE42-NEXT:    [[LD2:%.*]] = load i32, ptr getelementptr inbounds ([8 x i32], ptr @src32, i32 0, i64 2), align 2
-; SSE42-NEXT:    [[LD3:%.*]] = load i32, ptr getelementptr inbounds ([8 x i32], ptr @src32, i32 0, i64 3), align 2
-; SSE42-NEXT:    [[LD4:%.*]] = load i32, ptr getelementptr inbounds ([8 x i32], ptr @src32, i32 0, i64 4), align 2
-; SSE42-NEXT:    [[LD5:%.*]] = load i32, ptr getelementptr inbounds ([8 x i32], ptr @src32, i32 0, i64 5), align 2
-; SSE42-NEXT:    [[LD6:%.*]] = load i32, ptr getelementptr inbounds ([8 x i32], ptr @src32, i32 0, i64 6), align 2
-; SSE42-NEXT:    [[LD7:%.*]] = load i32, ptr getelementptr inbounds ([8 x i32], ptr @src32, i32 0, i64 7), align 2
+; SSE42-NEXT:    [[LD1:%.*]] = load i32, ptr getelementptr inbounds (i8, ptr @src32, i64 4), align 2
+; SSE42-NEXT:    [[LD2:%.*]] = load i32, ptr getelementptr inbounds (i8, ptr @src32, i64 8), align 2
+; SSE42-NEXT:    [[LD3:%.*]] = load i32, ptr getelementptr inbounds (i8, ptr @src32, i64 12), align 2
+; SSE42-NEXT:    [[LD4:%.*]] = load i32, ptr getelementptr inbounds (i8, ptr @src32, i64 16), align 2
+; SSE42-NEXT:    [[LD5:%.*]] = load i32, ptr getelementptr inbounds (i8, ptr @src32, i64 20), align 2
+; SSE42-NEXT:    [[LD6:%.*]] = load i32, ptr getelementptr inbounds (i8, ptr @src32, i64 24), align 2
+; SSE42-NEXT:    [[LD7:%.*]] = load i32, ptr getelementptr inbounds (i8, ptr @src32, i64 28), align 2
 ; SSE42-NEXT:    [[CTPOP0:%.*]] = call i32 @llvm.ctpop.i32(i32 [[LD0]])
 ; SSE42-NEXT:    [[CTPOP1:%.*]] = call i32 @llvm.ctpop.i32(i32 [[LD1]])
 ; SSE42-NEXT:    [[CTPOP2:%.*]] = call i32 @llvm.ctpop.i32(i32 [[LD2]])
@@ -192,13 +192,13 @@ define void @ctpop_8i32() #0 {
 ; SSE42-NEXT:    [[CTPOP6:%.*]] = call i32 @llvm.ctpop.i32(i32 [[LD6]])
 ; SSE42-NEXT:    [[CTPOP7:%.*]] = call i32 @llvm.ctpop.i32(i32 [[LD7]])
 ; SSE42-NEXT:    store i32 [[CTPOP0]], ptr @dst32, align 2
-; SSE42-NEXT:    store i32 [[CTPOP1]], ptr getelementptr inbounds ([8 x i32], ptr @dst32, i32 0, i64 1), align 2
-; SSE42-NEXT:    store i32 [[CTPOP2]], ptr getelementptr inbounds ([8 x i32], ptr @dst32, i32 0, i64 2), align 2
-; SSE42-NEXT:    store i32 [[CTPOP3]], ptr getelementptr inbounds ([8 x i32], ptr @dst32, i32 0, i64 3), align 2
-; SSE42-NEXT:    store i32 [[CTPOP4]], ptr getelementptr inbounds ([8 x i32], ptr @dst32, i32 0, i64 4), align 2
-; SSE42-NEXT:    store i32 [[CTPOP5]], ptr getelementptr inbounds ([8 x i32], ptr @dst32, i32 0, i64 5), align 2
-; SSE42-NEXT:    store i32 [[CTPOP6]], ptr getelementptr inbounds ([8 x i32], ptr @dst32, i32 0, i64 6), align 2
-; SSE42-NEXT:    store i32 [[CTPOP7]], ptr getelementptr inbounds ([8 x i32], ptr @dst32, i32 0, i64 7), align 2
+; SSE42-NEXT:    store i32 [[CTPOP1]], ptr getelementptr inbounds (i8, ptr @dst32, i64 4), align 2
+; SSE42-NEXT:    store i32 [[CTPOP2]], ptr getelementptr inbounds (i8, ptr @dst32, i64 8), align 2
+; SSE42-NEXT:    store i32 [[CTPOP3]], ptr getelementptr inbounds (i8, ptr @dst32, i64 12), align 2
+; SSE42-NEXT:    store i32 [[CTPOP4]], ptr getelementptr inbounds (i8, ptr @dst32, i64 16), align 2
+; SSE42-NEXT:    store i32 [[CTPOP5]], ptr getelementptr inbounds (i8, ptr @dst32, i64 20), align 2
+; SSE42-NEXT:    store i32 [[CTPOP6]], ptr getelementptr inbounds (i8, ptr @dst32, i64 24), align 2
+; SSE42-NEXT:    store i32 [[CTPOP7]], ptr getelementptr inbounds (i8, ptr @dst32, i64 28), align 2
 ; SSE42-NEXT:    ret void
 ;
 ; AVX-LABEL: @ctpop_8i32(
@@ -273,9 +273,9 @@ define void @ctpop_16i16() #0 {
 ; SSE-NEXT:    [[TMP1:%.*]] = load <8 x i16>, ptr @src16, align 2
 ; SSE-NEXT:    [[TMP2:%.*]] = call <8 x i16> @llvm.ctpop.v8i16(<8 x i16> [[TMP1]])
 ; SSE-NEXT:    store <8 x i16> [[TMP2]], ptr @dst16, align 2
-; SSE-NEXT:    [[TMP3:%.*]] = load <8 x i16>, ptr getelementptr inbounds ([16 x i16], ptr @src16, i16 0, i64 8), align 2
+; SSE-NEXT:    [[TMP3:%.*]] = load <8 x i16>, ptr getelementptr inbounds (i8, ptr @src16, i64 16), align 2
 ; SSE-NEXT:    [[TMP4:%.*]] = call <8 x i16> @llvm.ctpop.v8i16(<8 x i16> [[TMP3]])
-; SSE-NEXT:    store <8 x i16> [[TMP4]], ptr getelementptr inbounds ([16 x i16], ptr @dst16, i16 0, i64 8), align 2
+; SSE-NEXT:    store <8 x i16> [[TMP4]], ptr getelementptr inbounds (i8, ptr @dst16, i64 16), align 2
 ; SSE-NEXT:    ret void
 ;
 ; AVX-LABEL: @ctpop_16i16(
@@ -398,9 +398,9 @@ define void @ctpop_32i8() #0 {
 ; SSE-NEXT:    [[TMP1:%.*]] = load <16 x i8>, ptr @src8, align 1
 ; SSE-NEXT:    [[TMP2:%.*]] = call <16 x i8> @llvm.ctpop.v16i8(<16 x i8> [[TMP1]])
 ; SSE-NEXT:    store <16 x i8> [[TMP2]], ptr @dst8, align 1
-; SSE-NEXT:    [[TMP3:%.*]] = load <16 x i8>, ptr getelementptr inbounds ([32 x i8], ptr @src8, i8 0, i64 16), align 1
+; SSE-NEXT:    [[TMP3:%.*]] = load <16 x i8>, ptr getelementptr inbounds (i8, ptr @src8, i64 16), align 1
 ; SSE-NEXT:    [[TMP4:%.*]] = call <16 x i8> @llvm.ctpop.v16i8(<16 x i8> [[TMP3]])
-; SSE-NEXT:    store <16 x i8> [[TMP4]], ptr getelementptr inbounds ([32 x i8], ptr @dst8, i8 0, i64 16), align 1
+; SSE-NEXT:    store <16 x i8> [[TMP4]], ptr getelementptr inbounds (i8, ptr @dst8, i64 16), align 1
 ; SSE-NEXT:    ret void
 ;
 ; AVX-LABEL: @ctpop_32i8(

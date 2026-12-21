@@ -24,7 +24,7 @@ define void @function(ptr noalias %arg) {
 ; CHECK-NEXT:    [[TMP10:%.*]] = mul nsw i32 [[TMP]], [[TMP9]]
 ; CHECK-NEXT:    [[TMP11:%.*]] = trunc i64 [[INDVARS_IV23]] to i32
 ; CHECK-NEXT:    [[TMP12:%.*]] = srem i32 [[TMP10]], [[TMP11]]
-; CHECK-NEXT:    [[TMP13:%.*]] = getelementptr inbounds i32, ptr [[ARG]], i64 [[INDVARS_IV23]]
+; CHECK-NEXT:    [[TMP13:%.*]] = getelementptr inbounds [4 x i8], ptr [[ARG]], i64 [[INDVARS_IV23]]
 ; CHECK-NEXT:    store i32 [[TMP12]], ptr [[TMP13]], align 4
 ; CHECK-NEXT:    br label %[[FOR_FIRST_LATCH]]
 ; CHECK:       [[FOR_FIRST_LATCH]]:
@@ -47,7 +47,7 @@ define void @function(ptr noalias %arg) {
 ; CHECK-NEXT:    [[TMP23:%.*]] = mul nsw i32 [[TMP20]], [[TMP22]]
 ; CHECK-NEXT:    [[TMP24:%.*]] = trunc i64 [[INDVARS_IV1]] to i32
 ; CHECK-NEXT:    [[TMP25:%.*]] = srem i32 [[TMP23]], [[TMP24]]
-; CHECK-NEXT:    [[TMP26:%.*]] = getelementptr inbounds [1024 x i32], ptr @B, i64 0, i64 [[INDVARS_IV1]]
+; CHECK-NEXT:    [[TMP26:%.*]] = getelementptr inbounds [4 x i8], ptr @B, i64 [[INDVARS_IV1]]
 ; CHECK-NEXT:    store i32 [[TMP25]], ptr [[TMP26]], align 4
 ; CHECK-NEXT:    br label %[[FOR_SECOND_LATCH]]
 ; CHECK:       [[FOR_SECOND_LATCH]]:

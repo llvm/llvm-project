@@ -14,7 +14,7 @@ define void @phi_operand_in_dominated_block(ptr %a, ptr noalias %c, i64 %n, i1 %
 ; CHECK-LABEL: define void @phi_operand_in_dominated_block(
 ; CHECK-SAME: ptr [[A:%.*]], ptr noalias [[C:%.*]], i64 [[N:%.*]], i1 [[K:%.*]]) {
 ; CHECK-NEXT:  [[ENTRY:.*]]:
-; CHECK-NEXT:    [[A1:%.*]] = getelementptr inbounds double, ptr [[A]], i64 1
+; CHECK-NEXT:    [[A1:%.*]] = getelementptr inbounds i8, ptr [[A]], i64 8
 ; CHECK-NEXT:    [[I0:%.*]] = load double, ptr [[A]], align 8
 ; CHECK-NEXT:    [[I1:%.*]] = load double, ptr [[A1]], align 8
 ; CHECK-NEXT:    br label %[[HEADER:.*]]
@@ -22,8 +22,8 @@ define void @phi_operand_in_dominated_block(ptr %a, ptr noalias %c, i64 %n, i1 %
 ; CHECK-NEXT:    [[I:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[I_NEXT:%.*]], %[[LATCH:.*]] ]
 ; CHECK-NEXT:    [[P0:%.*]] = phi double [ [[I0]], %[[ENTRY]] ], [ [[V0:%.*]], %[[LATCH]] ]
 ; CHECK-NEXT:    [[P1:%.*]] = phi double [ [[I1]], %[[ENTRY]] ], [ [[V1:%.*]], %[[LATCH]] ]
-; CHECK-NEXT:    [[C0:%.*]] = getelementptr inbounds double, ptr [[C]], i64 [[I]]
-; CHECK-NEXT:    [[C1:%.*]] = getelementptr inbounds double, ptr [[C0]], i64 1
+; CHECK-NEXT:    [[C0:%.*]] = getelementptr inbounds [8 x i8], ptr [[C]], i64 [[I]]
+; CHECK-NEXT:    [[C1:%.*]] = getelementptr inbounds i8, ptr [[C0]], i64 8
 ; CHECK-NEXT:    store double [[P0]], ptr [[C0]], align 8
 ; CHECK-NEXT:    store double [[P1]], ptr [[C1]], align 8
 ; CHECK-NEXT:    br label %[[BODY:.*]]
@@ -84,7 +84,7 @@ define void @phi_operand_in_incoming_block(ptr %a, ptr noalias %c, i64 %n, i1 %k
 ; CHECK:       [[HEADER]]:
 ; CHECK-NEXT:    [[I:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[I_NEXT:%.*]], %[[LATCH:.*]] ]
 ; CHECK-NEXT:    [[TMP1:%.*]] = phi <2 x double> [ [[TMP0]], %[[ENTRY]] ], [ [[TMP2:%.*]], %[[LATCH]] ]
-; CHECK-NEXT:    [[C0:%.*]] = getelementptr inbounds double, ptr [[C]], i64 [[I]]
+; CHECK-NEXT:    [[C0:%.*]] = getelementptr inbounds [8 x i8], ptr [[C]], i64 [[I]]
 ; CHECK-NEXT:    store <2 x double> [[TMP1]], ptr [[C0]], align 8
 ; CHECK-NEXT:    br label %[[BODY:.*]]
 ; CHECK:       [[BODY]]:

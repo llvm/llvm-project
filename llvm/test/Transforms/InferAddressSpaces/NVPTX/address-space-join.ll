@@ -82,7 +82,7 @@ define i32 @mixed_backedge(ptr addrspace(7) %cluster, ptr addrspace(3) %local, i
 ; CHECK-NEXT:    br label %[[LOOP:.*]]
 ; CHECK:       [[LOOP]]:
 ; CHECK-NEXT:    [[P:%.*]] = phi ptr addrspace(7) [ [[CLUSTER]], %[[ENTRY]] ], [ [[TMP0:%.*]], %[[LOOP]] ]
-; CHECK-NEXT:    [[BACK:%.*]] = getelementptr inbounds i32, ptr addrspace(3) [[LOCAL]], i64 1
+; CHECK-NEXT:    [[BACK:%.*]] = getelementptr inbounds i8, ptr addrspace(3) [[LOCAL]], i64 4
 ; CHECK-NEXT:    [[TMP0]] = addrspacecast ptr addrspace(3) [[BACK]] to ptr addrspace(7)
 ; CHECK-NEXT:    [[BACK_VALUE:%.*]] = load i32, ptr addrspace(3) [[BACK]], align 4
 ; CHECK-NEXT:    [[VALUE:%.*]] = load i32, ptr addrspace(7) [[P]], align 4
@@ -211,7 +211,7 @@ define i32 @cluster_expression(ptr addrspace(3) %local) {
 ; CHECK-LABEL: define i32 @cluster_expression(
 ; CHECK-SAME: ptr addrspace(3) [[LOCAL:%.*]]) {
 ; CHECK-NEXT:    [[CLUSTER:%.*]] = addrspacecast ptr addrspace(3) [[LOCAL]] to ptr addrspace(7)
-; CHECK-NEXT:    [[P:%.*]] = getelementptr inbounds i32, ptr addrspace(7) [[CLUSTER]], i64 1
+; CHECK-NEXT:    [[P:%.*]] = getelementptr inbounds i8, ptr addrspace(7) [[CLUSTER]], i64 4
 ; CHECK-NEXT:    [[VALUE:%.*]] = load i32, ptr addrspace(7) [[P]], align 4
 ; CHECK-NEXT:    ret i32 [[VALUE]]
 ;
@@ -225,7 +225,7 @@ define i32 @cluster_expression(ptr addrspace(3) %local) {
 define i32 @mixed_deferred_select(ptr addrspace(3) %local, ptr addrspace(7) %cluster, i1 %cond) {
 ; CHECK-LABEL: define i32 @mixed_deferred_select(
 ; CHECK-SAME: ptr addrspace(3) [[LOCAL:%.*]], ptr addrspace(7) [[CLUSTER:%.*]], i1 [[COND:%.*]]) {
-; CHECK-NEXT:    [[OFFSET:%.*]] = getelementptr inbounds i32, ptr addrspace(3) [[LOCAL]], i64 1
+; CHECK-NEXT:    [[OFFSET:%.*]] = getelementptr inbounds i8, ptr addrspace(3) [[LOCAL]], i64 4
 ; CHECK-NEXT:    [[VAL:%.*]] = load i32, ptr addrspace(3) [[OFFSET]], align 4
 ; CHECK-NEXT:    [[TMP1:%.*]] = addrspacecast ptr addrspace(3) [[OFFSET]] to ptr addrspace(7)
 ; CHECK-NEXT:    [[P:%.*]] = select i1 [[COND]], ptr addrspace(7) [[TMP1]], ptr addrspace(7) [[CLUSTER]]

@@ -55,7 +55,7 @@ define i64 @resume_values(ptr noalias %A, i64 %n) {
 ; CHECK-NEXT:  ir-bb<loop>:
 ; CHECK-NEXT:    IR   %iv = phi i64 [ 0, %scalar.ph ], [ %iv.next, %loop ] (extra operand: ir<0> from ir-bb<scalar.ph>)
 ; CHECK-NEXT:    IR   %red = phi i64 [ 5, %scalar.ph ], [ %red.next, %loop ] (extra operand: ir<5> from ir-bb<scalar.ph>)
-; CHECK-NEXT:    IR   %gep = getelementptr inbounds i64, ptr %A, i64 %iv
+; CHECK-NEXT:    IR   %gep = getelementptr inbounds [8 x i8], ptr %A, i64 %iv
 ; CHECK-NEXT:    IR   %l = load i64, ptr %gep, align 4
 ; CHECK-NEXT:    IR   %red.next = add i64 %red, %l
 ; CHECK-NEXT:    IR   %iv.next = add i64 %iv, 1
@@ -125,7 +125,7 @@ define i64 @resume_values(ptr noalias %A, i64 %n) {
 ; CHECK-NEXT:  ir-bb<loop>:
 ; CHECK-NEXT:    IR   %iv = phi i64 [ 0, %vec.epilog.scalar.ph ], [ %iv.next, %loop ] (extra operand: vp<%bc.resume.val> from ir-bb<vec.epilog.scalar.ph>)
 ; CHECK-NEXT:    IR   %red = phi i64 [ 5, %vec.epilog.scalar.ph ], [ %red.next, %loop ] (extra operand: vp<%bc.merge.rdx>.1 from ir-bb<vec.epilog.scalar.ph>)
-; CHECK-NEXT:    IR   %gep = getelementptr inbounds i64, ptr %A, i64 %iv
+; CHECK-NEXT:    IR   %gep = getelementptr inbounds [8 x i8], ptr %A, i64 %iv
 ; CHECK-NEXT:    IR   %l = load i64, ptr %gep, align 4
 ; CHECK-NEXT:    IR   %red.next = add i64 %red, %l
 ; CHECK-NEXT:    IR   %iv.next = add i64 %iv, 1
@@ -222,10 +222,10 @@ define i64 @bypass_blocks(ptr %A, ptr %B, i32 %n) {
 ; CHECK-NEXT:    IR   %iv = phi i32 [ 0, %scalar.ph ], [ %iv.next, %loop ] (extra operand: ir<0> from ir-bb<scalar.ph>)
 ; CHECK-NEXT:    IR   %red = phi i64 [ 0, %scalar.ph ], [ %red.next, %loop ] (extra operand: ir<0> from ir-bb<scalar.ph>)
 ; CHECK-NEXT:    IR   %iv.ext = sext i32 %iv to i64
-; CHECK-NEXT:    IR   %gep.a = getelementptr inbounds i64, ptr %A, i64 %iv.ext
+; CHECK-NEXT:    IR   %gep.a = getelementptr inbounds [8 x i8], ptr %A, i64 %iv.ext
 ; CHECK-NEXT:    IR   %l = load i64, ptr %gep.a, align 4
 ; CHECK-NEXT:    IR   %red.next = add i64 %red, %l
-; CHECK-NEXT:    IR   %gep.b = getelementptr inbounds i64, ptr %B, i64 %iv.ext
+; CHECK-NEXT:    IR   %gep.b = getelementptr inbounds [8 x i8], ptr %B, i64 %iv.ext
 ; CHECK-NEXT:    IR   store i64 %l, ptr %gep.b, align 4
 ; CHECK-NEXT:    IR   %iv.next = add i32 %iv, 1
 ; CHECK-NEXT:    IR   %ec = icmp eq i32 %iv.next, %n
@@ -306,10 +306,10 @@ define i64 @bypass_blocks(ptr %A, ptr %B, i32 %n) {
 ; CHECK-NEXT:    IR   %iv = phi i32 [ 0, %vec.epilog.scalar.ph ], [ %iv.next, %loop ] (extra operand: vp<%bc.resume.val> from ir-bb<vec.epilog.scalar.ph>)
 ; CHECK-NEXT:    IR   %red = phi i64 [ 0, %vec.epilog.scalar.ph ], [ %red.next, %loop ] (extra operand: vp<%bc.merge.rdx>.1 from ir-bb<vec.epilog.scalar.ph>)
 ; CHECK-NEXT:    IR   %iv.ext = sext i32 %iv to i64
-; CHECK-NEXT:    IR   %gep.a = getelementptr inbounds i64, ptr %A, i64 %iv.ext
+; CHECK-NEXT:    IR   %gep.a = getelementptr inbounds [8 x i8], ptr %A, i64 %iv.ext
 ; CHECK-NEXT:    IR   %l = load i64, ptr %gep.a, align 4
 ; CHECK-NEXT:    IR   %red.next = add i64 %red, %l
-; CHECK-NEXT:    IR   %gep.b = getelementptr inbounds i64, ptr %B, i64 %iv.ext
+; CHECK-NEXT:    IR   %gep.b = getelementptr inbounds [8 x i8], ptr %B, i64 %iv.ext
 ; CHECK-NEXT:    IR   store i64 %l, ptr %gep.b, align 4
 ; CHECK-NEXT:    IR   %iv.next = add i32 %iv, 1
 ; CHECK-NEXT:    IR   %ec = icmp eq i32 %iv.next, %n
@@ -391,10 +391,10 @@ define void @all_iterations_in_main_loop_with_memcheck(ptr %dst, ptr %src) {
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  ir-bb<loop>:
 ; CHECK-NEXT:    IR   %iv = phi i64 [ 0, %scalar.ph ], [ %iv.next, %loop ] (extra operand: ir<0> from ir-bb<scalar.ph>)
-; CHECK-NEXT:    IR   %gep.src = getelementptr inbounds i32, ptr %src, i64 %iv
+; CHECK-NEXT:    IR   %gep.src = getelementptr inbounds [4 x i8], ptr %src, i64 %iv
 ; CHECK-NEXT:    IR   %l = load i32, ptr %gep.src, align 4
 ; CHECK-NEXT:    IR   %add = add i32 %l, 1
-; CHECK-NEXT:    IR   %gep.dst = getelementptr inbounds i32, ptr %dst, i64 %iv
+; CHECK-NEXT:    IR   %gep.dst = getelementptr inbounds [4 x i8], ptr %dst, i64 %iv
 ; CHECK-NEXT:    IR   store i32 %add, ptr %gep.dst, align 4
 ; CHECK-NEXT:    IR   %iv.next = add i64 %iv, 1
 ; CHECK-NEXT:    IR   %ec = icmp eq i64 %iv.next, 16
@@ -460,10 +460,10 @@ define void @all_iterations_in_main_loop_with_memcheck(ptr %dst, ptr %src) {
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  ir-bb<loop>:
 ; CHECK-NEXT:    IR   %iv = phi i64 [ 0, %vec.epilog.scalar.ph ], [ %iv.next, %loop ] (extra operand: vp<%bc.resume.val> from ir-bb<vec.epilog.scalar.ph>)
-; CHECK-NEXT:    IR   %gep.src = getelementptr inbounds i32, ptr %src, i64 %iv
+; CHECK-NEXT:    IR   %gep.src = getelementptr inbounds [4 x i8], ptr %src, i64 %iv
 ; CHECK-NEXT:    IR   %l = load i32, ptr %gep.src, align 4
 ; CHECK-NEXT:    IR   %add = add i32 %l, 1
-; CHECK-NEXT:    IR   %gep.dst = getelementptr inbounds i32, ptr %dst, i64 %iv
+; CHECK-NEXT:    IR   %gep.dst = getelementptr inbounds [4 x i8], ptr %dst, i64 %iv
 ; CHECK-NEXT:    IR   store i32 %add, ptr %gep.dst, align 4
 ; CHECK-NEXT:    IR   %iv.next = add i64 %iv, 1
 ; CHECK-NEXT:    IR   %ec = icmp eq i64 %iv.next, 16
@@ -542,7 +542,7 @@ define void @all_iterations_in_main_loop_with_scevcheck(ptr %p, i32 %off) {
 ; CHECK-NEXT:    IR   %iv = phi i64 [ 0, %scalar.ph ], [ %iv.next, %loop ] (extra operand: ir<0> from ir-bb<scalar.ph>)
 ; CHECK-NEXT:    IR   %iv.narrow = phi i32 [ %off, %scalar.ph ], [ %iv.narrow.next, %loop ] (extra operand: ir<%off> from ir-bb<scalar.ph>)
 ; CHECK-NEXT:    IR   %idx = zext i32 %iv.narrow to i64
-; CHECK-NEXT:    IR   %gep = getelementptr inbounds i32, ptr %p, i64 %idx
+; CHECK-NEXT:    IR   %gep = getelementptr inbounds [4 x i8], ptr %p, i64 %idx
 ; CHECK-NEXT:    IR   store i32 1, ptr %gep, align 4
 ; CHECK-NEXT:    IR   %iv.narrow.next = add i32 %iv.narrow, 1
 ; CHECK-NEXT:    IR   %iv.next = add i64 %iv, 1
@@ -611,7 +611,7 @@ define void @all_iterations_in_main_loop_with_scevcheck(ptr %p, i32 %off) {
 ; CHECK-NEXT:    IR   %iv = phi i64 [ 0, %vec.epilog.scalar.ph ], [ %iv.next, %loop ] (extra operand: vp<%bc.resume.val> from ir-bb<vec.epilog.scalar.ph>)
 ; CHECK-NEXT:    IR   %iv.narrow = phi i32 [ %off, %vec.epilog.scalar.ph ], [ %iv.narrow.next, %loop ] (extra operand: vp<%bc.resume.val>.1 from ir-bb<vec.epilog.scalar.ph>)
 ; CHECK-NEXT:    IR   %idx = zext i32 %iv.narrow to i64
-; CHECK-NEXT:    IR   %gep = getelementptr inbounds i32, ptr %p, i64 %idx
+; CHECK-NEXT:    IR   %gep = getelementptr inbounds [4 x i8], ptr %p, i64 %idx
 ; CHECK-NEXT:    IR   store i32 1, ptr %gep, align 4
 ; CHECK-NEXT:    IR   %iv.narrow.next = add i32 %iv.narrow, 1
 ; CHECK-NEXT:    IR   %iv.next = add i64 %iv, 1
@@ -678,7 +678,7 @@ define void @dead_main_vector_loop(ptr %dst, i64 %n) {
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  ir-bb<loop>:
 ; CHECK-NEXT:    IR   %iv = phi i64 [ 0, %scalar.ph ], [ %iv.next, %loop ] (extra operand: ir<0> from ir-bb<scalar.ph>)
-; CHECK-NEXT:    IR   %gep = getelementptr inbounds i32, ptr %dst, i64 %iv
+; CHECK-NEXT:    IR   %gep = getelementptr inbounds [4 x i8], ptr %dst, i64 %iv
 ; CHECK-NEXT:    IR   store i32 1, ptr %gep, align 4
 ; CHECK-NEXT:    IR   %iv.next = add i64 %iv, 1
 ; CHECK-NEXT:    IR   %ec = icmp eq i64 %iv.next, %clamped
@@ -736,7 +736,7 @@ define void @dead_main_vector_loop(ptr %dst, i64 %n) {
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  ir-bb<loop>:
 ; CHECK-NEXT:    IR   %iv = phi i64 [ 0, %vec.epilog.scalar.ph ], [ %iv.next, %loop ] (extra operand: vp<%bc.resume.val> from ir-bb<vec.epilog.scalar.ph>)
-; CHECK-NEXT:    IR   %gep = getelementptr inbounds i32, ptr %dst, i64 %iv
+; CHECK-NEXT:    IR   %gep = getelementptr inbounds [4 x i8], ptr %dst, i64 %iv
 ; CHECK-NEXT:    IR   store i32 1, ptr %gep, align 4
 ; CHECK-NEXT:    IR   %iv.next = add i64 %iv, 1
 ; CHECK-NEXT:    IR   %ec = icmp eq i64 %iv.next, %clamped

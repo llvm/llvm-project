@@ -29,21 +29,21 @@
 define void @mul_v8i64() {
 ; SSE-LABEL: @mul_v8i64(
 ; SSE-NEXT:    [[A0:%.*]] = load i64, ptr @a64, align 8
-; SSE-NEXT:    [[A1:%.*]] = load i64, ptr getelementptr inbounds ([8 x i64], ptr @a64, i32 0, i64 1), align 8
-; SSE-NEXT:    [[A2:%.*]] = load i64, ptr getelementptr inbounds ([8 x i64], ptr @a64, i32 0, i64 2), align 8
-; SSE-NEXT:    [[A3:%.*]] = load i64, ptr getelementptr inbounds ([8 x i64], ptr @a64, i32 0, i64 3), align 8
-; SSE-NEXT:    [[A4:%.*]] = load i64, ptr getelementptr inbounds ([8 x i64], ptr @a64, i32 0, i64 4), align 8
-; SSE-NEXT:    [[A5:%.*]] = load i64, ptr getelementptr inbounds ([8 x i64], ptr @a64, i32 0, i64 5), align 8
-; SSE-NEXT:    [[A6:%.*]] = load i64, ptr getelementptr inbounds ([8 x i64], ptr @a64, i32 0, i64 6), align 8
-; SSE-NEXT:    [[A7:%.*]] = load i64, ptr getelementptr inbounds ([8 x i64], ptr @a64, i32 0, i64 7), align 8
+; SSE-NEXT:    [[A1:%.*]] = load i64, ptr getelementptr inbounds (i8, ptr @a64, i64 8), align 8
+; SSE-NEXT:    [[A2:%.*]] = load i64, ptr getelementptr inbounds (i8, ptr @a64, i64 16), align 8
+; SSE-NEXT:    [[A3:%.*]] = load i64, ptr getelementptr inbounds (i8, ptr @a64, i64 24), align 8
+; SSE-NEXT:    [[A4:%.*]] = load i64, ptr getelementptr inbounds (i8, ptr @a64, i64 32), align 8
+; SSE-NEXT:    [[A5:%.*]] = load i64, ptr getelementptr inbounds (i8, ptr @a64, i64 40), align 8
+; SSE-NEXT:    [[A6:%.*]] = load i64, ptr getelementptr inbounds (i8, ptr @a64, i64 48), align 8
+; SSE-NEXT:    [[A7:%.*]] = load i64, ptr getelementptr inbounds (i8, ptr @a64, i64 56), align 8
 ; SSE-NEXT:    [[B0:%.*]] = load i64, ptr @b64, align 8
-; SSE-NEXT:    [[B1:%.*]] = load i64, ptr getelementptr inbounds ([8 x i64], ptr @b64, i32 0, i64 1), align 8
-; SSE-NEXT:    [[B2:%.*]] = load i64, ptr getelementptr inbounds ([8 x i64], ptr @b64, i32 0, i64 2), align 8
-; SSE-NEXT:    [[B3:%.*]] = load i64, ptr getelementptr inbounds ([8 x i64], ptr @b64, i32 0, i64 3), align 8
-; SSE-NEXT:    [[B4:%.*]] = load i64, ptr getelementptr inbounds ([8 x i64], ptr @b64, i32 0, i64 4), align 8
-; SSE-NEXT:    [[B5:%.*]] = load i64, ptr getelementptr inbounds ([8 x i64], ptr @b64, i32 0, i64 5), align 8
-; SSE-NEXT:    [[B6:%.*]] = load i64, ptr getelementptr inbounds ([8 x i64], ptr @b64, i32 0, i64 6), align 8
-; SSE-NEXT:    [[B7:%.*]] = load i64, ptr getelementptr inbounds ([8 x i64], ptr @b64, i32 0, i64 7), align 8
+; SSE-NEXT:    [[B1:%.*]] = load i64, ptr getelementptr inbounds (i8, ptr @b64, i64 8), align 8
+; SSE-NEXT:    [[B2:%.*]] = load i64, ptr getelementptr inbounds (i8, ptr @b64, i64 16), align 8
+; SSE-NEXT:    [[B3:%.*]] = load i64, ptr getelementptr inbounds (i8, ptr @b64, i64 24), align 8
+; SSE-NEXT:    [[B4:%.*]] = load i64, ptr getelementptr inbounds (i8, ptr @b64, i64 32), align 8
+; SSE-NEXT:    [[B5:%.*]] = load i64, ptr getelementptr inbounds (i8, ptr @b64, i64 40), align 8
+; SSE-NEXT:    [[B6:%.*]] = load i64, ptr getelementptr inbounds (i8, ptr @b64, i64 48), align 8
+; SSE-NEXT:    [[B7:%.*]] = load i64, ptr getelementptr inbounds (i8, ptr @b64, i64 56), align 8
 ; SSE-NEXT:    [[R0:%.*]] = mul i64 [[A0]], [[B0]]
 ; SSE-NEXT:    [[R1:%.*]] = mul i64 [[A1]], [[B1]]
 ; SSE-NEXT:    [[R2:%.*]] = mul i64 [[A2]], [[B2]]
@@ -53,32 +53,32 @@ define void @mul_v8i64() {
 ; SSE-NEXT:    [[R6:%.*]] = mul i64 [[A6]], [[B6]]
 ; SSE-NEXT:    [[R7:%.*]] = mul i64 [[A7]], [[B7]]
 ; SSE-NEXT:    store i64 [[R0]], ptr @c64, align 8
-; SSE-NEXT:    store i64 [[R1]], ptr getelementptr inbounds ([8 x i64], ptr @c64, i32 0, i64 1), align 8
-; SSE-NEXT:    store i64 [[R2]], ptr getelementptr inbounds ([8 x i64], ptr @c64, i32 0, i64 2), align 8
-; SSE-NEXT:    store i64 [[R3]], ptr getelementptr inbounds ([8 x i64], ptr @c64, i32 0, i64 3), align 8
-; SSE-NEXT:    store i64 [[R4]], ptr getelementptr inbounds ([8 x i64], ptr @c64, i32 0, i64 4), align 8
-; SSE-NEXT:    store i64 [[R5]], ptr getelementptr inbounds ([8 x i64], ptr @c64, i32 0, i64 5), align 8
-; SSE-NEXT:    store i64 [[R6]], ptr getelementptr inbounds ([8 x i64], ptr @c64, i32 0, i64 6), align 8
-; SSE-NEXT:    store i64 [[R7]], ptr getelementptr inbounds ([8 x i64], ptr @c64, i32 0, i64 7), align 8
+; SSE-NEXT:    store i64 [[R1]], ptr getelementptr inbounds (i8, ptr @c64, i64 8), align 8
+; SSE-NEXT:    store i64 [[R2]], ptr getelementptr inbounds (i8, ptr @c64, i64 16), align 8
+; SSE-NEXT:    store i64 [[R3]], ptr getelementptr inbounds (i8, ptr @c64, i64 24), align 8
+; SSE-NEXT:    store i64 [[R4]], ptr getelementptr inbounds (i8, ptr @c64, i64 32), align 8
+; SSE-NEXT:    store i64 [[R5]], ptr getelementptr inbounds (i8, ptr @c64, i64 40), align 8
+; SSE-NEXT:    store i64 [[R6]], ptr getelementptr inbounds (i8, ptr @c64, i64 48), align 8
+; SSE-NEXT:    store i64 [[R7]], ptr getelementptr inbounds (i8, ptr @c64, i64 56), align 8
 ; SSE-NEXT:    ret void
 ;
 ; SLM-LABEL: @mul_v8i64(
 ; SLM-NEXT:    [[A0:%.*]] = load i64, ptr @a64, align 8
-; SLM-NEXT:    [[A1:%.*]] = load i64, ptr getelementptr inbounds ([8 x i64], ptr @a64, i32 0, i64 1), align 8
-; SLM-NEXT:    [[A2:%.*]] = load i64, ptr getelementptr inbounds ([8 x i64], ptr @a64, i32 0, i64 2), align 8
-; SLM-NEXT:    [[A3:%.*]] = load i64, ptr getelementptr inbounds ([8 x i64], ptr @a64, i32 0, i64 3), align 8
-; SLM-NEXT:    [[A4:%.*]] = load i64, ptr getelementptr inbounds ([8 x i64], ptr @a64, i32 0, i64 4), align 8
-; SLM-NEXT:    [[A5:%.*]] = load i64, ptr getelementptr inbounds ([8 x i64], ptr @a64, i32 0, i64 5), align 8
-; SLM-NEXT:    [[A6:%.*]] = load i64, ptr getelementptr inbounds ([8 x i64], ptr @a64, i32 0, i64 6), align 8
-; SLM-NEXT:    [[A7:%.*]] = load i64, ptr getelementptr inbounds ([8 x i64], ptr @a64, i32 0, i64 7), align 8
+; SLM-NEXT:    [[A1:%.*]] = load i64, ptr getelementptr inbounds (i8, ptr @a64, i64 8), align 8
+; SLM-NEXT:    [[A2:%.*]] = load i64, ptr getelementptr inbounds (i8, ptr @a64, i64 16), align 8
+; SLM-NEXT:    [[A3:%.*]] = load i64, ptr getelementptr inbounds (i8, ptr @a64, i64 24), align 8
+; SLM-NEXT:    [[A4:%.*]] = load i64, ptr getelementptr inbounds (i8, ptr @a64, i64 32), align 8
+; SLM-NEXT:    [[A5:%.*]] = load i64, ptr getelementptr inbounds (i8, ptr @a64, i64 40), align 8
+; SLM-NEXT:    [[A6:%.*]] = load i64, ptr getelementptr inbounds (i8, ptr @a64, i64 48), align 8
+; SLM-NEXT:    [[A7:%.*]] = load i64, ptr getelementptr inbounds (i8, ptr @a64, i64 56), align 8
 ; SLM-NEXT:    [[B0:%.*]] = load i64, ptr @b64, align 8
-; SLM-NEXT:    [[B1:%.*]] = load i64, ptr getelementptr inbounds ([8 x i64], ptr @b64, i32 0, i64 1), align 8
-; SLM-NEXT:    [[B2:%.*]] = load i64, ptr getelementptr inbounds ([8 x i64], ptr @b64, i32 0, i64 2), align 8
-; SLM-NEXT:    [[B3:%.*]] = load i64, ptr getelementptr inbounds ([8 x i64], ptr @b64, i32 0, i64 3), align 8
-; SLM-NEXT:    [[B4:%.*]] = load i64, ptr getelementptr inbounds ([8 x i64], ptr @b64, i32 0, i64 4), align 8
-; SLM-NEXT:    [[B5:%.*]] = load i64, ptr getelementptr inbounds ([8 x i64], ptr @b64, i32 0, i64 5), align 8
-; SLM-NEXT:    [[B6:%.*]] = load i64, ptr getelementptr inbounds ([8 x i64], ptr @b64, i32 0, i64 6), align 8
-; SLM-NEXT:    [[B7:%.*]] = load i64, ptr getelementptr inbounds ([8 x i64], ptr @b64, i32 0, i64 7), align 8
+; SLM-NEXT:    [[B1:%.*]] = load i64, ptr getelementptr inbounds (i8, ptr @b64, i64 8), align 8
+; SLM-NEXT:    [[B2:%.*]] = load i64, ptr getelementptr inbounds (i8, ptr @b64, i64 16), align 8
+; SLM-NEXT:    [[B3:%.*]] = load i64, ptr getelementptr inbounds (i8, ptr @b64, i64 24), align 8
+; SLM-NEXT:    [[B4:%.*]] = load i64, ptr getelementptr inbounds (i8, ptr @b64, i64 32), align 8
+; SLM-NEXT:    [[B5:%.*]] = load i64, ptr getelementptr inbounds (i8, ptr @b64, i64 40), align 8
+; SLM-NEXT:    [[B6:%.*]] = load i64, ptr getelementptr inbounds (i8, ptr @b64, i64 48), align 8
+; SLM-NEXT:    [[B7:%.*]] = load i64, ptr getelementptr inbounds (i8, ptr @b64, i64 56), align 8
 ; SLM-NEXT:    [[R0:%.*]] = mul i64 [[A0]], [[B0]]
 ; SLM-NEXT:    [[R1:%.*]] = mul i64 [[A1]], [[B1]]
 ; SLM-NEXT:    [[R2:%.*]] = mul i64 [[A2]], [[B2]]
@@ -88,13 +88,13 @@ define void @mul_v8i64() {
 ; SLM-NEXT:    [[R6:%.*]] = mul i64 [[A6]], [[B6]]
 ; SLM-NEXT:    [[R7:%.*]] = mul i64 [[A7]], [[B7]]
 ; SLM-NEXT:    store i64 [[R0]], ptr @c64, align 8
-; SLM-NEXT:    store i64 [[R1]], ptr getelementptr inbounds ([8 x i64], ptr @c64, i32 0, i64 1), align 8
-; SLM-NEXT:    store i64 [[R2]], ptr getelementptr inbounds ([8 x i64], ptr @c64, i32 0, i64 2), align 8
-; SLM-NEXT:    store i64 [[R3]], ptr getelementptr inbounds ([8 x i64], ptr @c64, i32 0, i64 3), align 8
-; SLM-NEXT:    store i64 [[R4]], ptr getelementptr inbounds ([8 x i64], ptr @c64, i32 0, i64 4), align 8
-; SLM-NEXT:    store i64 [[R5]], ptr getelementptr inbounds ([8 x i64], ptr @c64, i32 0, i64 5), align 8
-; SLM-NEXT:    store i64 [[R6]], ptr getelementptr inbounds ([8 x i64], ptr @c64, i32 0, i64 6), align 8
-; SLM-NEXT:    store i64 [[R7]], ptr getelementptr inbounds ([8 x i64], ptr @c64, i32 0, i64 7), align 8
+; SLM-NEXT:    store i64 [[R1]], ptr getelementptr inbounds (i8, ptr @c64, i64 8), align 8
+; SLM-NEXT:    store i64 [[R2]], ptr getelementptr inbounds (i8, ptr @c64, i64 16), align 8
+; SLM-NEXT:    store i64 [[R3]], ptr getelementptr inbounds (i8, ptr @c64, i64 24), align 8
+; SLM-NEXT:    store i64 [[R4]], ptr getelementptr inbounds (i8, ptr @c64, i64 32), align 8
+; SLM-NEXT:    store i64 [[R5]], ptr getelementptr inbounds (i8, ptr @c64, i64 40), align 8
+; SLM-NEXT:    store i64 [[R6]], ptr getelementptr inbounds (i8, ptr @c64, i64 48), align 8
+; SLM-NEXT:    store i64 [[R7]], ptr getelementptr inbounds (i8, ptr @c64, i64 56), align 8
 ; SLM-NEXT:    ret void
 ;
 ; AVX128-LABEL: @mul_v8i64(
@@ -102,18 +102,18 @@ define void @mul_v8i64() {
 ; AVX128-NEXT:    [[TMP2:%.*]] = load <2 x i64>, ptr @b64, align 8
 ; AVX128-NEXT:    [[TMP3:%.*]] = mul <2 x i64> [[TMP1]], [[TMP2]]
 ; AVX128-NEXT:    store <2 x i64> [[TMP3]], ptr @c64, align 8
-; AVX128-NEXT:    [[TMP4:%.*]] = load <2 x i64>, ptr getelementptr inbounds ([8 x i64], ptr @a64, i32 0, i64 2), align 8
-; AVX128-NEXT:    [[TMP5:%.*]] = load <2 x i64>, ptr getelementptr inbounds ([8 x i64], ptr @b64, i32 0, i64 2), align 8
+; AVX128-NEXT:    [[TMP4:%.*]] = load <2 x i64>, ptr getelementptr inbounds (i8, ptr @a64, i64 16), align 8
+; AVX128-NEXT:    [[TMP5:%.*]] = load <2 x i64>, ptr getelementptr inbounds (i8, ptr @b64, i64 16), align 8
 ; AVX128-NEXT:    [[TMP6:%.*]] = mul <2 x i64> [[TMP4]], [[TMP5]]
-; AVX128-NEXT:    store <2 x i64> [[TMP6]], ptr getelementptr inbounds ([8 x i64], ptr @c64, i32 0, i64 2), align 8
-; AVX128-NEXT:    [[TMP7:%.*]] = load <2 x i64>, ptr getelementptr inbounds ([8 x i64], ptr @a64, i32 0, i64 4), align 8
-; AVX128-NEXT:    [[TMP8:%.*]] = load <2 x i64>, ptr getelementptr inbounds ([8 x i64], ptr @b64, i32 0, i64 4), align 8
+; AVX128-NEXT:    store <2 x i64> [[TMP6]], ptr getelementptr inbounds (i8, ptr @c64, i64 16), align 8
+; AVX128-NEXT:    [[TMP7:%.*]] = load <2 x i64>, ptr getelementptr inbounds (i8, ptr @a64, i64 32), align 8
+; AVX128-NEXT:    [[TMP8:%.*]] = load <2 x i64>, ptr getelementptr inbounds (i8, ptr @b64, i64 32), align 8
 ; AVX128-NEXT:    [[TMP9:%.*]] = mul <2 x i64> [[TMP7]], [[TMP8]]
-; AVX128-NEXT:    store <2 x i64> [[TMP9]], ptr getelementptr inbounds ([8 x i64], ptr @c64, i32 0, i64 4), align 8
-; AVX128-NEXT:    [[TMP10:%.*]] = load <2 x i64>, ptr getelementptr inbounds ([8 x i64], ptr @a64, i32 0, i64 6), align 8
-; AVX128-NEXT:    [[TMP11:%.*]] = load <2 x i64>, ptr getelementptr inbounds ([8 x i64], ptr @b64, i32 0, i64 6), align 8
+; AVX128-NEXT:    store <2 x i64> [[TMP9]], ptr getelementptr inbounds (i8, ptr @c64, i64 32), align 8
+; AVX128-NEXT:    [[TMP10:%.*]] = load <2 x i64>, ptr getelementptr inbounds (i8, ptr @a64, i64 48), align 8
+; AVX128-NEXT:    [[TMP11:%.*]] = load <2 x i64>, ptr getelementptr inbounds (i8, ptr @b64, i64 48), align 8
 ; AVX128-NEXT:    [[TMP12:%.*]] = mul <2 x i64> [[TMP10]], [[TMP11]]
-; AVX128-NEXT:    store <2 x i64> [[TMP12]], ptr getelementptr inbounds ([8 x i64], ptr @c64, i32 0, i64 6), align 8
+; AVX128-NEXT:    store <2 x i64> [[TMP12]], ptr getelementptr inbounds (i8, ptr @c64, i64 48), align 8
 ; AVX128-NEXT:    ret void
 ;
 ; AVX256-LABEL: @mul_v8i64(
@@ -121,10 +121,10 @@ define void @mul_v8i64() {
 ; AVX256-NEXT:    [[TMP2:%.*]] = load <4 x i64>, ptr @b64, align 8
 ; AVX256-NEXT:    [[TMP3:%.*]] = mul <4 x i64> [[TMP1]], [[TMP2]]
 ; AVX256-NEXT:    store <4 x i64> [[TMP3]], ptr @c64, align 8
-; AVX256-NEXT:    [[TMP4:%.*]] = load <4 x i64>, ptr getelementptr inbounds ([8 x i64], ptr @a64, i32 0, i64 4), align 8
-; AVX256-NEXT:    [[TMP5:%.*]] = load <4 x i64>, ptr getelementptr inbounds ([8 x i64], ptr @b64, i32 0, i64 4), align 8
+; AVX256-NEXT:    [[TMP4:%.*]] = load <4 x i64>, ptr getelementptr inbounds (i8, ptr @a64, i64 32), align 8
+; AVX256-NEXT:    [[TMP5:%.*]] = load <4 x i64>, ptr getelementptr inbounds (i8, ptr @b64, i64 32), align 8
 ; AVX256-NEXT:    [[TMP6:%.*]] = mul <4 x i64> [[TMP4]], [[TMP5]]
-; AVX256-NEXT:    store <4 x i64> [[TMP6]], ptr getelementptr inbounds ([8 x i64], ptr @c64, i32 0, i64 4), align 8
+; AVX256-NEXT:    store <4 x i64> [[TMP6]], ptr getelementptr inbounds (i8, ptr @c64, i64 32), align 8
 ; AVX256-NEXT:    ret void
 ;
 ; AVX512-LABEL: @mul_v8i64(
@@ -175,18 +175,18 @@ define void @mul_v16i32() {
 ; SSE-NEXT:    [[TMP2:%.*]] = load <4 x i32>, ptr @b32, align 4
 ; SSE-NEXT:    [[TMP3:%.*]] = mul <4 x i32> [[TMP1]], [[TMP2]]
 ; SSE-NEXT:    store <4 x i32> [[TMP3]], ptr @c32, align 4
-; SSE-NEXT:    [[TMP4:%.*]] = load <4 x i32>, ptr getelementptr inbounds ([16 x i32], ptr @a32, i32 0, i64 4), align 4
-; SSE-NEXT:    [[TMP5:%.*]] = load <4 x i32>, ptr getelementptr inbounds ([16 x i32], ptr @b32, i32 0, i64 4), align 4
+; SSE-NEXT:    [[TMP4:%.*]] = load <4 x i32>, ptr getelementptr inbounds (i8, ptr @a32, i64 16), align 4
+; SSE-NEXT:    [[TMP5:%.*]] = load <4 x i32>, ptr getelementptr inbounds (i8, ptr @b32, i64 16), align 4
 ; SSE-NEXT:    [[TMP6:%.*]] = mul <4 x i32> [[TMP4]], [[TMP5]]
-; SSE-NEXT:    store <4 x i32> [[TMP6]], ptr getelementptr inbounds ([16 x i32], ptr @c32, i32 0, i64 4), align 4
-; SSE-NEXT:    [[TMP7:%.*]] = load <4 x i32>, ptr getelementptr inbounds ([16 x i32], ptr @a32, i32 0, i64 8), align 4
-; SSE-NEXT:    [[TMP8:%.*]] = load <4 x i32>, ptr getelementptr inbounds ([16 x i32], ptr @b32, i32 0, i64 8), align 4
+; SSE-NEXT:    store <4 x i32> [[TMP6]], ptr getelementptr inbounds (i8, ptr @c32, i64 16), align 4
+; SSE-NEXT:    [[TMP7:%.*]] = load <4 x i32>, ptr getelementptr inbounds (i8, ptr @a32, i64 32), align 4
+; SSE-NEXT:    [[TMP8:%.*]] = load <4 x i32>, ptr getelementptr inbounds (i8, ptr @b32, i64 32), align 4
 ; SSE-NEXT:    [[TMP9:%.*]] = mul <4 x i32> [[TMP7]], [[TMP8]]
-; SSE-NEXT:    store <4 x i32> [[TMP9]], ptr getelementptr inbounds ([16 x i32], ptr @c32, i32 0, i64 8), align 4
-; SSE-NEXT:    [[TMP10:%.*]] = load <4 x i32>, ptr getelementptr inbounds ([16 x i32], ptr @a32, i32 0, i64 12), align 4
-; SSE-NEXT:    [[TMP11:%.*]] = load <4 x i32>, ptr getelementptr inbounds ([16 x i32], ptr @b32, i32 0, i64 12), align 4
+; SSE-NEXT:    store <4 x i32> [[TMP9]], ptr getelementptr inbounds (i8, ptr @c32, i64 32), align 4
+; SSE-NEXT:    [[TMP10:%.*]] = load <4 x i32>, ptr getelementptr inbounds (i8, ptr @a32, i64 48), align 4
+; SSE-NEXT:    [[TMP11:%.*]] = load <4 x i32>, ptr getelementptr inbounds (i8, ptr @b32, i64 48), align 4
 ; SSE-NEXT:    [[TMP12:%.*]] = mul <4 x i32> [[TMP10]], [[TMP11]]
-; SSE-NEXT:    store <4 x i32> [[TMP12]], ptr getelementptr inbounds ([16 x i32], ptr @c32, i32 0, i64 12), align 4
+; SSE-NEXT:    store <4 x i32> [[TMP12]], ptr getelementptr inbounds (i8, ptr @c32, i64 48), align 4
 ; SSE-NEXT:    ret void
 ;
 ; SLM-LABEL: @mul_v16i32(
@@ -194,18 +194,18 @@ define void @mul_v16i32() {
 ; SLM-NEXT:    [[TMP2:%.*]] = load <4 x i32>, ptr @b32, align 4
 ; SLM-NEXT:    [[TMP3:%.*]] = mul <4 x i32> [[TMP1]], [[TMP2]]
 ; SLM-NEXT:    store <4 x i32> [[TMP3]], ptr @c32, align 4
-; SLM-NEXT:    [[TMP4:%.*]] = load <4 x i32>, ptr getelementptr inbounds ([16 x i32], ptr @a32, i32 0, i64 4), align 4
-; SLM-NEXT:    [[TMP5:%.*]] = load <4 x i32>, ptr getelementptr inbounds ([16 x i32], ptr @b32, i32 0, i64 4), align 4
+; SLM-NEXT:    [[TMP4:%.*]] = load <4 x i32>, ptr getelementptr inbounds (i8, ptr @a32, i64 16), align 4
+; SLM-NEXT:    [[TMP5:%.*]] = load <4 x i32>, ptr getelementptr inbounds (i8, ptr @b32, i64 16), align 4
 ; SLM-NEXT:    [[TMP6:%.*]] = mul <4 x i32> [[TMP4]], [[TMP5]]
-; SLM-NEXT:    store <4 x i32> [[TMP6]], ptr getelementptr inbounds ([16 x i32], ptr @c32, i32 0, i64 4), align 4
-; SLM-NEXT:    [[TMP7:%.*]] = load <4 x i32>, ptr getelementptr inbounds ([16 x i32], ptr @a32, i32 0, i64 8), align 4
-; SLM-NEXT:    [[TMP8:%.*]] = load <4 x i32>, ptr getelementptr inbounds ([16 x i32], ptr @b32, i32 0, i64 8), align 4
+; SLM-NEXT:    store <4 x i32> [[TMP6]], ptr getelementptr inbounds (i8, ptr @c32, i64 16), align 4
+; SLM-NEXT:    [[TMP7:%.*]] = load <4 x i32>, ptr getelementptr inbounds (i8, ptr @a32, i64 32), align 4
+; SLM-NEXT:    [[TMP8:%.*]] = load <4 x i32>, ptr getelementptr inbounds (i8, ptr @b32, i64 32), align 4
 ; SLM-NEXT:    [[TMP9:%.*]] = mul <4 x i32> [[TMP7]], [[TMP8]]
-; SLM-NEXT:    store <4 x i32> [[TMP9]], ptr getelementptr inbounds ([16 x i32], ptr @c32, i32 0, i64 8), align 4
-; SLM-NEXT:    [[TMP10:%.*]] = load <4 x i32>, ptr getelementptr inbounds ([16 x i32], ptr @a32, i32 0, i64 12), align 4
-; SLM-NEXT:    [[TMP11:%.*]] = load <4 x i32>, ptr getelementptr inbounds ([16 x i32], ptr @b32, i32 0, i64 12), align 4
+; SLM-NEXT:    store <4 x i32> [[TMP9]], ptr getelementptr inbounds (i8, ptr @c32, i64 32), align 4
+; SLM-NEXT:    [[TMP10:%.*]] = load <4 x i32>, ptr getelementptr inbounds (i8, ptr @a32, i64 48), align 4
+; SLM-NEXT:    [[TMP11:%.*]] = load <4 x i32>, ptr getelementptr inbounds (i8, ptr @b32, i64 48), align 4
 ; SLM-NEXT:    [[TMP12:%.*]] = mul <4 x i32> [[TMP10]], [[TMP11]]
-; SLM-NEXT:    store <4 x i32> [[TMP12]], ptr getelementptr inbounds ([16 x i32], ptr @c32, i32 0, i64 12), align 4
+; SLM-NEXT:    store <4 x i32> [[TMP12]], ptr getelementptr inbounds (i8, ptr @c32, i64 48), align 4
 ; SLM-NEXT:    ret void
 ;
 ; AVX128-LABEL: @mul_v16i32(
@@ -213,18 +213,18 @@ define void @mul_v16i32() {
 ; AVX128-NEXT:    [[TMP2:%.*]] = load <4 x i32>, ptr @b32, align 4
 ; AVX128-NEXT:    [[TMP3:%.*]] = mul <4 x i32> [[TMP1]], [[TMP2]]
 ; AVX128-NEXT:    store <4 x i32> [[TMP3]], ptr @c32, align 4
-; AVX128-NEXT:    [[TMP4:%.*]] = load <4 x i32>, ptr getelementptr inbounds ([16 x i32], ptr @a32, i32 0, i64 4), align 4
-; AVX128-NEXT:    [[TMP5:%.*]] = load <4 x i32>, ptr getelementptr inbounds ([16 x i32], ptr @b32, i32 0, i64 4), align 4
+; AVX128-NEXT:    [[TMP4:%.*]] = load <4 x i32>, ptr getelementptr inbounds (i8, ptr @a32, i64 16), align 4
+; AVX128-NEXT:    [[TMP5:%.*]] = load <4 x i32>, ptr getelementptr inbounds (i8, ptr @b32, i64 16), align 4
 ; AVX128-NEXT:    [[TMP6:%.*]] = mul <4 x i32> [[TMP4]], [[TMP5]]
-; AVX128-NEXT:    store <4 x i32> [[TMP6]], ptr getelementptr inbounds ([16 x i32], ptr @c32, i32 0, i64 4), align 4
-; AVX128-NEXT:    [[TMP7:%.*]] = load <4 x i32>, ptr getelementptr inbounds ([16 x i32], ptr @a32, i32 0, i64 8), align 4
-; AVX128-NEXT:    [[TMP8:%.*]] = load <4 x i32>, ptr getelementptr inbounds ([16 x i32], ptr @b32, i32 0, i64 8), align 4
+; AVX128-NEXT:    store <4 x i32> [[TMP6]], ptr getelementptr inbounds (i8, ptr @c32, i64 16), align 4
+; AVX128-NEXT:    [[TMP7:%.*]] = load <4 x i32>, ptr getelementptr inbounds (i8, ptr @a32, i64 32), align 4
+; AVX128-NEXT:    [[TMP8:%.*]] = load <4 x i32>, ptr getelementptr inbounds (i8, ptr @b32, i64 32), align 4
 ; AVX128-NEXT:    [[TMP9:%.*]] = mul <4 x i32> [[TMP7]], [[TMP8]]
-; AVX128-NEXT:    store <4 x i32> [[TMP9]], ptr getelementptr inbounds ([16 x i32], ptr @c32, i32 0, i64 8), align 4
-; AVX128-NEXT:    [[TMP10:%.*]] = load <4 x i32>, ptr getelementptr inbounds ([16 x i32], ptr @a32, i32 0, i64 12), align 4
-; AVX128-NEXT:    [[TMP11:%.*]] = load <4 x i32>, ptr getelementptr inbounds ([16 x i32], ptr @b32, i32 0, i64 12), align 4
+; AVX128-NEXT:    store <4 x i32> [[TMP9]], ptr getelementptr inbounds (i8, ptr @c32, i64 32), align 4
+; AVX128-NEXT:    [[TMP10:%.*]] = load <4 x i32>, ptr getelementptr inbounds (i8, ptr @a32, i64 48), align 4
+; AVX128-NEXT:    [[TMP11:%.*]] = load <4 x i32>, ptr getelementptr inbounds (i8, ptr @b32, i64 48), align 4
 ; AVX128-NEXT:    [[TMP12:%.*]] = mul <4 x i32> [[TMP10]], [[TMP11]]
-; AVX128-NEXT:    store <4 x i32> [[TMP12]], ptr getelementptr inbounds ([16 x i32], ptr @c32, i32 0, i64 12), align 4
+; AVX128-NEXT:    store <4 x i32> [[TMP12]], ptr getelementptr inbounds (i8, ptr @c32, i64 48), align 4
 ; AVX128-NEXT:    ret void
 ;
 ; AVX256-LABEL: @mul_v16i32(
@@ -232,10 +232,10 @@ define void @mul_v16i32() {
 ; AVX256-NEXT:    [[TMP2:%.*]] = load <8 x i32>, ptr @b32, align 4
 ; AVX256-NEXT:    [[TMP3:%.*]] = mul <8 x i32> [[TMP1]], [[TMP2]]
 ; AVX256-NEXT:    store <8 x i32> [[TMP3]], ptr @c32, align 4
-; AVX256-NEXT:    [[TMP4:%.*]] = load <8 x i32>, ptr getelementptr inbounds ([16 x i32], ptr @a32, i32 0, i64 8), align 4
-; AVX256-NEXT:    [[TMP5:%.*]] = load <8 x i32>, ptr getelementptr inbounds ([16 x i32], ptr @b32, i32 0, i64 8), align 4
+; AVX256-NEXT:    [[TMP4:%.*]] = load <8 x i32>, ptr getelementptr inbounds (i8, ptr @a32, i64 32), align 4
+; AVX256-NEXT:    [[TMP5:%.*]] = load <8 x i32>, ptr getelementptr inbounds (i8, ptr @b32, i64 32), align 4
 ; AVX256-NEXT:    [[TMP6:%.*]] = mul <8 x i32> [[TMP4]], [[TMP5]]
-; AVX256-NEXT:    store <8 x i32> [[TMP6]], ptr getelementptr inbounds ([16 x i32], ptr @c32, i32 0, i64 8), align 4
+; AVX256-NEXT:    store <8 x i32> [[TMP6]], ptr getelementptr inbounds (i8, ptr @c32, i64 32), align 4
 ; AVX256-NEXT:    ret void
 ;
 ; AVX512-LABEL: @mul_v16i32(
@@ -318,18 +318,18 @@ define void @mul_v32i16() {
 ; SSE-NEXT:    [[TMP2:%.*]] = load <8 x i16>, ptr @b16, align 2
 ; SSE-NEXT:    [[TMP3:%.*]] = mul <8 x i16> [[TMP1]], [[TMP2]]
 ; SSE-NEXT:    store <8 x i16> [[TMP3]], ptr @c16, align 2
-; SSE-NEXT:    [[TMP4:%.*]] = load <8 x i16>, ptr getelementptr inbounds ([32 x i16], ptr @a16, i32 0, i64 8), align 2
-; SSE-NEXT:    [[TMP5:%.*]] = load <8 x i16>, ptr getelementptr inbounds ([32 x i16], ptr @b16, i32 0, i64 8), align 2
+; SSE-NEXT:    [[TMP4:%.*]] = load <8 x i16>, ptr getelementptr inbounds (i8, ptr @a16, i64 16), align 2
+; SSE-NEXT:    [[TMP5:%.*]] = load <8 x i16>, ptr getelementptr inbounds (i8, ptr @b16, i64 16), align 2
 ; SSE-NEXT:    [[TMP6:%.*]] = mul <8 x i16> [[TMP4]], [[TMP5]]
-; SSE-NEXT:    store <8 x i16> [[TMP6]], ptr getelementptr inbounds ([32 x i16], ptr @c16, i32 0, i64 8), align 2
-; SSE-NEXT:    [[TMP7:%.*]] = load <8 x i16>, ptr getelementptr inbounds ([32 x i16], ptr @a16, i32 0, i64 16), align 2
-; SSE-NEXT:    [[TMP8:%.*]] = load <8 x i16>, ptr getelementptr inbounds ([32 x i16], ptr @b16, i32 0, i64 16), align 2
+; SSE-NEXT:    store <8 x i16> [[TMP6]], ptr getelementptr inbounds (i8, ptr @c16, i64 16), align 2
+; SSE-NEXT:    [[TMP7:%.*]] = load <8 x i16>, ptr getelementptr inbounds (i8, ptr @a16, i64 32), align 2
+; SSE-NEXT:    [[TMP8:%.*]] = load <8 x i16>, ptr getelementptr inbounds (i8, ptr @b16, i64 32), align 2
 ; SSE-NEXT:    [[TMP9:%.*]] = mul <8 x i16> [[TMP7]], [[TMP8]]
-; SSE-NEXT:    store <8 x i16> [[TMP9]], ptr getelementptr inbounds ([32 x i16], ptr @c16, i32 0, i64 16), align 2
-; SSE-NEXT:    [[TMP10:%.*]] = load <8 x i16>, ptr getelementptr inbounds ([32 x i16], ptr @a16, i32 0, i64 24), align 2
-; SSE-NEXT:    [[TMP11:%.*]] = load <8 x i16>, ptr getelementptr inbounds ([32 x i16], ptr @b16, i32 0, i64 24), align 2
+; SSE-NEXT:    store <8 x i16> [[TMP9]], ptr getelementptr inbounds (i8, ptr @c16, i64 32), align 2
+; SSE-NEXT:    [[TMP10:%.*]] = load <8 x i16>, ptr getelementptr inbounds (i8, ptr @a16, i64 48), align 2
+; SSE-NEXT:    [[TMP11:%.*]] = load <8 x i16>, ptr getelementptr inbounds (i8, ptr @b16, i64 48), align 2
 ; SSE-NEXT:    [[TMP12:%.*]] = mul <8 x i16> [[TMP10]], [[TMP11]]
-; SSE-NEXT:    store <8 x i16> [[TMP12]], ptr getelementptr inbounds ([32 x i16], ptr @c16, i32 0, i64 24), align 2
+; SSE-NEXT:    store <8 x i16> [[TMP12]], ptr getelementptr inbounds (i8, ptr @c16, i64 48), align 2
 ; SSE-NEXT:    ret void
 ;
 ; SLM-LABEL: @mul_v32i16(
@@ -337,18 +337,18 @@ define void @mul_v32i16() {
 ; SLM-NEXT:    [[TMP2:%.*]] = load <8 x i16>, ptr @b16, align 2
 ; SLM-NEXT:    [[TMP3:%.*]] = mul <8 x i16> [[TMP1]], [[TMP2]]
 ; SLM-NEXT:    store <8 x i16> [[TMP3]], ptr @c16, align 2
-; SLM-NEXT:    [[TMP4:%.*]] = load <8 x i16>, ptr getelementptr inbounds ([32 x i16], ptr @a16, i32 0, i64 8), align 2
-; SLM-NEXT:    [[TMP5:%.*]] = load <8 x i16>, ptr getelementptr inbounds ([32 x i16], ptr @b16, i32 0, i64 8), align 2
+; SLM-NEXT:    [[TMP4:%.*]] = load <8 x i16>, ptr getelementptr inbounds (i8, ptr @a16, i64 16), align 2
+; SLM-NEXT:    [[TMP5:%.*]] = load <8 x i16>, ptr getelementptr inbounds (i8, ptr @b16, i64 16), align 2
 ; SLM-NEXT:    [[TMP6:%.*]] = mul <8 x i16> [[TMP4]], [[TMP5]]
-; SLM-NEXT:    store <8 x i16> [[TMP6]], ptr getelementptr inbounds ([32 x i16], ptr @c16, i32 0, i64 8), align 2
-; SLM-NEXT:    [[TMP7:%.*]] = load <8 x i16>, ptr getelementptr inbounds ([32 x i16], ptr @a16, i32 0, i64 16), align 2
-; SLM-NEXT:    [[TMP8:%.*]] = load <8 x i16>, ptr getelementptr inbounds ([32 x i16], ptr @b16, i32 0, i64 16), align 2
+; SLM-NEXT:    store <8 x i16> [[TMP6]], ptr getelementptr inbounds (i8, ptr @c16, i64 16), align 2
+; SLM-NEXT:    [[TMP7:%.*]] = load <8 x i16>, ptr getelementptr inbounds (i8, ptr @a16, i64 32), align 2
+; SLM-NEXT:    [[TMP8:%.*]] = load <8 x i16>, ptr getelementptr inbounds (i8, ptr @b16, i64 32), align 2
 ; SLM-NEXT:    [[TMP9:%.*]] = mul <8 x i16> [[TMP7]], [[TMP8]]
-; SLM-NEXT:    store <8 x i16> [[TMP9]], ptr getelementptr inbounds ([32 x i16], ptr @c16, i32 0, i64 16), align 2
-; SLM-NEXT:    [[TMP10:%.*]] = load <8 x i16>, ptr getelementptr inbounds ([32 x i16], ptr @a16, i32 0, i64 24), align 2
-; SLM-NEXT:    [[TMP11:%.*]] = load <8 x i16>, ptr getelementptr inbounds ([32 x i16], ptr @b16, i32 0, i64 24), align 2
+; SLM-NEXT:    store <8 x i16> [[TMP9]], ptr getelementptr inbounds (i8, ptr @c16, i64 32), align 2
+; SLM-NEXT:    [[TMP10:%.*]] = load <8 x i16>, ptr getelementptr inbounds (i8, ptr @a16, i64 48), align 2
+; SLM-NEXT:    [[TMP11:%.*]] = load <8 x i16>, ptr getelementptr inbounds (i8, ptr @b16, i64 48), align 2
 ; SLM-NEXT:    [[TMP12:%.*]] = mul <8 x i16> [[TMP10]], [[TMP11]]
-; SLM-NEXT:    store <8 x i16> [[TMP12]], ptr getelementptr inbounds ([32 x i16], ptr @c16, i32 0, i64 24), align 2
+; SLM-NEXT:    store <8 x i16> [[TMP12]], ptr getelementptr inbounds (i8, ptr @c16, i64 48), align 2
 ; SLM-NEXT:    ret void
 ;
 ; AVX128-LABEL: @mul_v32i16(
@@ -356,18 +356,18 @@ define void @mul_v32i16() {
 ; AVX128-NEXT:    [[TMP2:%.*]] = load <8 x i16>, ptr @b16, align 2
 ; AVX128-NEXT:    [[TMP3:%.*]] = mul <8 x i16> [[TMP1]], [[TMP2]]
 ; AVX128-NEXT:    store <8 x i16> [[TMP3]], ptr @c16, align 2
-; AVX128-NEXT:    [[TMP4:%.*]] = load <8 x i16>, ptr getelementptr inbounds ([32 x i16], ptr @a16, i32 0, i64 8), align 2
-; AVX128-NEXT:    [[TMP5:%.*]] = load <8 x i16>, ptr getelementptr inbounds ([32 x i16], ptr @b16, i32 0, i64 8), align 2
+; AVX128-NEXT:    [[TMP4:%.*]] = load <8 x i16>, ptr getelementptr inbounds (i8, ptr @a16, i64 16), align 2
+; AVX128-NEXT:    [[TMP5:%.*]] = load <8 x i16>, ptr getelementptr inbounds (i8, ptr @b16, i64 16), align 2
 ; AVX128-NEXT:    [[TMP6:%.*]] = mul <8 x i16> [[TMP4]], [[TMP5]]
-; AVX128-NEXT:    store <8 x i16> [[TMP6]], ptr getelementptr inbounds ([32 x i16], ptr @c16, i32 0, i64 8), align 2
-; AVX128-NEXT:    [[TMP7:%.*]] = load <8 x i16>, ptr getelementptr inbounds ([32 x i16], ptr @a16, i32 0, i64 16), align 2
-; AVX128-NEXT:    [[TMP8:%.*]] = load <8 x i16>, ptr getelementptr inbounds ([32 x i16], ptr @b16, i32 0, i64 16), align 2
+; AVX128-NEXT:    store <8 x i16> [[TMP6]], ptr getelementptr inbounds (i8, ptr @c16, i64 16), align 2
+; AVX128-NEXT:    [[TMP7:%.*]] = load <8 x i16>, ptr getelementptr inbounds (i8, ptr @a16, i64 32), align 2
+; AVX128-NEXT:    [[TMP8:%.*]] = load <8 x i16>, ptr getelementptr inbounds (i8, ptr @b16, i64 32), align 2
 ; AVX128-NEXT:    [[TMP9:%.*]] = mul <8 x i16> [[TMP7]], [[TMP8]]
-; AVX128-NEXT:    store <8 x i16> [[TMP9]], ptr getelementptr inbounds ([32 x i16], ptr @c16, i32 0, i64 16), align 2
-; AVX128-NEXT:    [[TMP10:%.*]] = load <8 x i16>, ptr getelementptr inbounds ([32 x i16], ptr @a16, i32 0, i64 24), align 2
-; AVX128-NEXT:    [[TMP11:%.*]] = load <8 x i16>, ptr getelementptr inbounds ([32 x i16], ptr @b16, i32 0, i64 24), align 2
+; AVX128-NEXT:    store <8 x i16> [[TMP9]], ptr getelementptr inbounds (i8, ptr @c16, i64 32), align 2
+; AVX128-NEXT:    [[TMP10:%.*]] = load <8 x i16>, ptr getelementptr inbounds (i8, ptr @a16, i64 48), align 2
+; AVX128-NEXT:    [[TMP11:%.*]] = load <8 x i16>, ptr getelementptr inbounds (i8, ptr @b16, i64 48), align 2
 ; AVX128-NEXT:    [[TMP12:%.*]] = mul <8 x i16> [[TMP10]], [[TMP11]]
-; AVX128-NEXT:    store <8 x i16> [[TMP12]], ptr getelementptr inbounds ([32 x i16], ptr @c16, i32 0, i64 24), align 2
+; AVX128-NEXT:    store <8 x i16> [[TMP12]], ptr getelementptr inbounds (i8, ptr @c16, i64 48), align 2
 ; AVX128-NEXT:    ret void
 ;
 ; AVX256-LABEL: @mul_v32i16(
@@ -375,10 +375,10 @@ define void @mul_v32i16() {
 ; AVX256-NEXT:    [[TMP2:%.*]] = load <16 x i16>, ptr @b16, align 2
 ; AVX256-NEXT:    [[TMP3:%.*]] = mul <16 x i16> [[TMP1]], [[TMP2]]
 ; AVX256-NEXT:    store <16 x i16> [[TMP3]], ptr @c16, align 2
-; AVX256-NEXT:    [[TMP4:%.*]] = load <16 x i16>, ptr getelementptr inbounds ([32 x i16], ptr @a16, i32 0, i64 16), align 2
-; AVX256-NEXT:    [[TMP5:%.*]] = load <16 x i16>, ptr getelementptr inbounds ([32 x i16], ptr @b16, i32 0, i64 16), align 2
+; AVX256-NEXT:    [[TMP4:%.*]] = load <16 x i16>, ptr getelementptr inbounds (i8, ptr @a16, i64 32), align 2
+; AVX256-NEXT:    [[TMP5:%.*]] = load <16 x i16>, ptr getelementptr inbounds (i8, ptr @b16, i64 32), align 2
 ; AVX256-NEXT:    [[TMP6:%.*]] = mul <16 x i16> [[TMP4]], [[TMP5]]
-; AVX256-NEXT:    store <16 x i16> [[TMP6]], ptr getelementptr inbounds ([32 x i16], ptr @c16, i32 0, i64 16), align 2
+; AVX256-NEXT:    store <16 x i16> [[TMP6]], ptr getelementptr inbounds (i8, ptr @c16, i64 32), align 2
 ; AVX256-NEXT:    ret void
 ;
 ; AVX512-LABEL: @mul_v32i16(
@@ -525,18 +525,18 @@ define void @mul_v64i8() {
 ; SSE-NEXT:    [[TMP2:%.*]] = load <16 x i8>, ptr @b8, align 1
 ; SSE-NEXT:    [[TMP3:%.*]] = mul <16 x i8> [[TMP1]], [[TMP2]]
 ; SSE-NEXT:    store <16 x i8> [[TMP3]], ptr @c8, align 1
-; SSE-NEXT:    [[TMP4:%.*]] = load <16 x i8>, ptr getelementptr inbounds ([64 x i8], ptr @a8, i32 0, i64 16), align 1
-; SSE-NEXT:    [[TMP5:%.*]] = load <16 x i8>, ptr getelementptr inbounds ([64 x i8], ptr @b8, i32 0, i64 16), align 1
+; SSE-NEXT:    [[TMP4:%.*]] = load <16 x i8>, ptr getelementptr inbounds (i8, ptr @a8, i64 16), align 1
+; SSE-NEXT:    [[TMP5:%.*]] = load <16 x i8>, ptr getelementptr inbounds (i8, ptr @b8, i64 16), align 1
 ; SSE-NEXT:    [[TMP6:%.*]] = mul <16 x i8> [[TMP4]], [[TMP5]]
-; SSE-NEXT:    store <16 x i8> [[TMP6]], ptr getelementptr inbounds ([64 x i8], ptr @c8, i32 0, i64 16), align 1
-; SSE-NEXT:    [[TMP7:%.*]] = load <16 x i8>, ptr getelementptr inbounds ([64 x i8], ptr @a8, i32 0, i64 32), align 1
-; SSE-NEXT:    [[TMP8:%.*]] = load <16 x i8>, ptr getelementptr inbounds ([64 x i8], ptr @b8, i32 0, i64 32), align 1
+; SSE-NEXT:    store <16 x i8> [[TMP6]], ptr getelementptr inbounds (i8, ptr @c8, i64 16), align 1
+; SSE-NEXT:    [[TMP7:%.*]] = load <16 x i8>, ptr getelementptr inbounds (i8, ptr @a8, i64 32), align 1
+; SSE-NEXT:    [[TMP8:%.*]] = load <16 x i8>, ptr getelementptr inbounds (i8, ptr @b8, i64 32), align 1
 ; SSE-NEXT:    [[TMP9:%.*]] = mul <16 x i8> [[TMP7]], [[TMP8]]
-; SSE-NEXT:    store <16 x i8> [[TMP9]], ptr getelementptr inbounds ([64 x i8], ptr @c8, i32 0, i64 32), align 1
-; SSE-NEXT:    [[TMP10:%.*]] = load <16 x i8>, ptr getelementptr inbounds ([64 x i8], ptr @a8, i32 0, i64 48), align 1
-; SSE-NEXT:    [[TMP11:%.*]] = load <16 x i8>, ptr getelementptr inbounds ([64 x i8], ptr @b8, i32 0, i64 48), align 1
+; SSE-NEXT:    store <16 x i8> [[TMP9]], ptr getelementptr inbounds (i8, ptr @c8, i64 32), align 1
+; SSE-NEXT:    [[TMP10:%.*]] = load <16 x i8>, ptr getelementptr inbounds (i8, ptr @a8, i64 48), align 1
+; SSE-NEXT:    [[TMP11:%.*]] = load <16 x i8>, ptr getelementptr inbounds (i8, ptr @b8, i64 48), align 1
 ; SSE-NEXT:    [[TMP12:%.*]] = mul <16 x i8> [[TMP10]], [[TMP11]]
-; SSE-NEXT:    store <16 x i8> [[TMP12]], ptr getelementptr inbounds ([64 x i8], ptr @c8, i32 0, i64 48), align 1
+; SSE-NEXT:    store <16 x i8> [[TMP12]], ptr getelementptr inbounds (i8, ptr @c8, i64 48), align 1
 ; SSE-NEXT:    ret void
 ;
 ; SLM-LABEL: @mul_v64i8(
@@ -544,18 +544,18 @@ define void @mul_v64i8() {
 ; SLM-NEXT:    [[TMP2:%.*]] = load <16 x i8>, ptr @b8, align 1
 ; SLM-NEXT:    [[TMP3:%.*]] = mul <16 x i8> [[TMP1]], [[TMP2]]
 ; SLM-NEXT:    store <16 x i8> [[TMP3]], ptr @c8, align 1
-; SLM-NEXT:    [[TMP4:%.*]] = load <16 x i8>, ptr getelementptr inbounds ([64 x i8], ptr @a8, i32 0, i64 16), align 1
-; SLM-NEXT:    [[TMP5:%.*]] = load <16 x i8>, ptr getelementptr inbounds ([64 x i8], ptr @b8, i32 0, i64 16), align 1
+; SLM-NEXT:    [[TMP4:%.*]] = load <16 x i8>, ptr getelementptr inbounds (i8, ptr @a8, i64 16), align 1
+; SLM-NEXT:    [[TMP5:%.*]] = load <16 x i8>, ptr getelementptr inbounds (i8, ptr @b8, i64 16), align 1
 ; SLM-NEXT:    [[TMP6:%.*]] = mul <16 x i8> [[TMP4]], [[TMP5]]
-; SLM-NEXT:    store <16 x i8> [[TMP6]], ptr getelementptr inbounds ([64 x i8], ptr @c8, i32 0, i64 16), align 1
-; SLM-NEXT:    [[TMP7:%.*]] = load <16 x i8>, ptr getelementptr inbounds ([64 x i8], ptr @a8, i32 0, i64 32), align 1
-; SLM-NEXT:    [[TMP8:%.*]] = load <16 x i8>, ptr getelementptr inbounds ([64 x i8], ptr @b8, i32 0, i64 32), align 1
+; SLM-NEXT:    store <16 x i8> [[TMP6]], ptr getelementptr inbounds (i8, ptr @c8, i64 16), align 1
+; SLM-NEXT:    [[TMP7:%.*]] = load <16 x i8>, ptr getelementptr inbounds (i8, ptr @a8, i64 32), align 1
+; SLM-NEXT:    [[TMP8:%.*]] = load <16 x i8>, ptr getelementptr inbounds (i8, ptr @b8, i64 32), align 1
 ; SLM-NEXT:    [[TMP9:%.*]] = mul <16 x i8> [[TMP7]], [[TMP8]]
-; SLM-NEXT:    store <16 x i8> [[TMP9]], ptr getelementptr inbounds ([64 x i8], ptr @c8, i32 0, i64 32), align 1
-; SLM-NEXT:    [[TMP10:%.*]] = load <16 x i8>, ptr getelementptr inbounds ([64 x i8], ptr @a8, i32 0, i64 48), align 1
-; SLM-NEXT:    [[TMP11:%.*]] = load <16 x i8>, ptr getelementptr inbounds ([64 x i8], ptr @b8, i32 0, i64 48), align 1
+; SLM-NEXT:    store <16 x i8> [[TMP9]], ptr getelementptr inbounds (i8, ptr @c8, i64 32), align 1
+; SLM-NEXT:    [[TMP10:%.*]] = load <16 x i8>, ptr getelementptr inbounds (i8, ptr @a8, i64 48), align 1
+; SLM-NEXT:    [[TMP11:%.*]] = load <16 x i8>, ptr getelementptr inbounds (i8, ptr @b8, i64 48), align 1
 ; SLM-NEXT:    [[TMP12:%.*]] = mul <16 x i8> [[TMP10]], [[TMP11]]
-; SLM-NEXT:    store <16 x i8> [[TMP12]], ptr getelementptr inbounds ([64 x i8], ptr @c8, i32 0, i64 48), align 1
+; SLM-NEXT:    store <16 x i8> [[TMP12]], ptr getelementptr inbounds (i8, ptr @c8, i64 48), align 1
 ; SLM-NEXT:    ret void
 ;
 ; AVX128-LABEL: @mul_v64i8(
@@ -563,18 +563,18 @@ define void @mul_v64i8() {
 ; AVX128-NEXT:    [[TMP2:%.*]] = load <16 x i8>, ptr @b8, align 1
 ; AVX128-NEXT:    [[TMP3:%.*]] = mul <16 x i8> [[TMP1]], [[TMP2]]
 ; AVX128-NEXT:    store <16 x i8> [[TMP3]], ptr @c8, align 1
-; AVX128-NEXT:    [[TMP4:%.*]] = load <16 x i8>, ptr getelementptr inbounds ([64 x i8], ptr @a8, i32 0, i64 16), align 1
-; AVX128-NEXT:    [[TMP5:%.*]] = load <16 x i8>, ptr getelementptr inbounds ([64 x i8], ptr @b8, i32 0, i64 16), align 1
+; AVX128-NEXT:    [[TMP4:%.*]] = load <16 x i8>, ptr getelementptr inbounds (i8, ptr @a8, i64 16), align 1
+; AVX128-NEXT:    [[TMP5:%.*]] = load <16 x i8>, ptr getelementptr inbounds (i8, ptr @b8, i64 16), align 1
 ; AVX128-NEXT:    [[TMP6:%.*]] = mul <16 x i8> [[TMP4]], [[TMP5]]
-; AVX128-NEXT:    store <16 x i8> [[TMP6]], ptr getelementptr inbounds ([64 x i8], ptr @c8, i32 0, i64 16), align 1
-; AVX128-NEXT:    [[TMP7:%.*]] = load <16 x i8>, ptr getelementptr inbounds ([64 x i8], ptr @a8, i32 0, i64 32), align 1
-; AVX128-NEXT:    [[TMP8:%.*]] = load <16 x i8>, ptr getelementptr inbounds ([64 x i8], ptr @b8, i32 0, i64 32), align 1
+; AVX128-NEXT:    store <16 x i8> [[TMP6]], ptr getelementptr inbounds (i8, ptr @c8, i64 16), align 1
+; AVX128-NEXT:    [[TMP7:%.*]] = load <16 x i8>, ptr getelementptr inbounds (i8, ptr @a8, i64 32), align 1
+; AVX128-NEXT:    [[TMP8:%.*]] = load <16 x i8>, ptr getelementptr inbounds (i8, ptr @b8, i64 32), align 1
 ; AVX128-NEXT:    [[TMP9:%.*]] = mul <16 x i8> [[TMP7]], [[TMP8]]
-; AVX128-NEXT:    store <16 x i8> [[TMP9]], ptr getelementptr inbounds ([64 x i8], ptr @c8, i32 0, i64 32), align 1
-; AVX128-NEXT:    [[TMP10:%.*]] = load <16 x i8>, ptr getelementptr inbounds ([64 x i8], ptr @a8, i32 0, i64 48), align 1
-; AVX128-NEXT:    [[TMP11:%.*]] = load <16 x i8>, ptr getelementptr inbounds ([64 x i8], ptr @b8, i32 0, i64 48), align 1
+; AVX128-NEXT:    store <16 x i8> [[TMP9]], ptr getelementptr inbounds (i8, ptr @c8, i64 32), align 1
+; AVX128-NEXT:    [[TMP10:%.*]] = load <16 x i8>, ptr getelementptr inbounds (i8, ptr @a8, i64 48), align 1
+; AVX128-NEXT:    [[TMP11:%.*]] = load <16 x i8>, ptr getelementptr inbounds (i8, ptr @b8, i64 48), align 1
 ; AVX128-NEXT:    [[TMP12:%.*]] = mul <16 x i8> [[TMP10]], [[TMP11]]
-; AVX128-NEXT:    store <16 x i8> [[TMP12]], ptr getelementptr inbounds ([64 x i8], ptr @c8, i32 0, i64 48), align 1
+; AVX128-NEXT:    store <16 x i8> [[TMP12]], ptr getelementptr inbounds (i8, ptr @c8, i64 48), align 1
 ; AVX128-NEXT:    ret void
 ;
 ; AVX256-LABEL: @mul_v64i8(
@@ -582,10 +582,10 @@ define void @mul_v64i8() {
 ; AVX256-NEXT:    [[TMP2:%.*]] = load <32 x i8>, ptr @b8, align 1
 ; AVX256-NEXT:    [[TMP3:%.*]] = mul <32 x i8> [[TMP1]], [[TMP2]]
 ; AVX256-NEXT:    store <32 x i8> [[TMP3]], ptr @c8, align 1
-; AVX256-NEXT:    [[TMP4:%.*]] = load <32 x i8>, ptr getelementptr inbounds ([64 x i8], ptr @a8, i32 0, i64 32), align 1
-; AVX256-NEXT:    [[TMP5:%.*]] = load <32 x i8>, ptr getelementptr inbounds ([64 x i8], ptr @b8, i32 0, i64 32), align 1
+; AVX256-NEXT:    [[TMP4:%.*]] = load <32 x i8>, ptr getelementptr inbounds (i8, ptr @a8, i64 32), align 1
+; AVX256-NEXT:    [[TMP5:%.*]] = load <32 x i8>, ptr getelementptr inbounds (i8, ptr @b8, i64 32), align 1
 ; AVX256-NEXT:    [[TMP6:%.*]] = mul <32 x i8> [[TMP4]], [[TMP5]]
-; AVX256-NEXT:    store <32 x i8> [[TMP6]], ptr getelementptr inbounds ([64 x i8], ptr @c8, i32 0, i64 32), align 1
+; AVX256-NEXT:    store <32 x i8> [[TMP6]], ptr getelementptr inbounds (i8, ptr @c8, i64 32), align 1
 ; AVX256-NEXT:    ret void
 ;
 ; AVX512-LABEL: @mul_v64i8(

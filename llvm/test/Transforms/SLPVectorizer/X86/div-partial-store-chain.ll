@@ -229,7 +229,7 @@ define void @full_store_chain(ptr noalias %src, ptr noalias %dst, ptr noalias %p
 ; AVX512-LABEL: define void @full_store_chain(
 ; AVX512-SAME: ptr noalias [[SRC:%.*]], ptr noalias [[DST:%.*]], ptr noalias [[P:%.*]], i1 [[K:%.*]]) #[[ATTR0]] {
 ; AVX512-NEXT:  [[ENTRY:.*:]]
-; AVX512-NEXT:    [[SRC1:%.*]] = getelementptr inbounds i64, ptr [[SRC]], i64 1
+; AVX512-NEXT:    [[SRC1:%.*]] = getelementptr inbounds i8, ptr [[SRC]], i64 8
 ; AVX512-NEXT:    [[X0:%.*]] = load i64, ptr [[SRC]], align 8
 ; AVX512-NEXT:    [[DIV0:%.*]] = udiv i64 [[X0]], 7
 ; AVX512-NEXT:    [[TMP0:%.*]] = load <4 x i64>, ptr [[SRC1]], align 8
@@ -245,7 +245,7 @@ define void @full_store_chain(ptr noalias %src, ptr noalias %dst, ptr noalias %p
 ; AVX2-LABEL: define void @full_store_chain(
 ; AVX2-SAME: ptr noalias [[SRC:%.*]], ptr noalias [[DST:%.*]], ptr noalias [[P:%.*]], i1 [[K:%.*]]) #[[ATTR0]] {
 ; AVX2-NEXT:  [[ENTRY:.*:]]
-; AVX2-NEXT:    [[SRC1:%.*]] = getelementptr inbounds i64, ptr [[SRC]], i64 1
+; AVX2-NEXT:    [[SRC1:%.*]] = getelementptr inbounds i8, ptr [[SRC]], i64 8
 ; AVX2-NEXT:    [[X0:%.*]] = load i64, ptr [[SRC]], align 8
 ; AVX2-NEXT:    [[DIV0:%.*]] = udiv i64 [[X0]], 7
 ; AVX2-NEXT:    [[TMP0:%.*]] = load <4 x i64>, ptr [[SRC1]], align 8

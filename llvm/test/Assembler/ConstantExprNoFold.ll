@@ -14,12 +14,12 @@ target datalayout = "p:32:32"
 @E = global ptr addrspace(1) addrspacecast(ptr @A to ptr addrspace(1))
 
 ; Don't add an inbounds on @weak.gep, since @weak may be null.
-; CHECK: @weak.gep = global ptr getelementptr (i32, ptr @weak, i32 1)
+; CHECK: @weak.gep = global ptr getelementptr (i8, ptr @weak, i32 4)
 @weak.gep = global ptr getelementptr (i32, ptr @weak, i32 1)
 @weak = extern_weak global i32
 
 ; Don't add an inbounds on @glob.a3, since it's not inbounds.
-; CHECK: @glob.a3 = alias i32, getelementptr (i32, ptr @glob.a2, i32 1)
+; CHECK: @glob.a3 = alias i32, getelementptr (i8, ptr @glob.a2, i32 4)
 @glob = global i32 0
 @glob.a3 = alias i32, getelementptr (i32, ptr @glob.a2, i32 1)
 @glob.a2 = alias i32, getelementptr (i32, ptr @glob.a1, i32 1)

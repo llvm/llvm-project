@@ -27,10 +27,10 @@ define void @tc_18_requires_scalar_epilogue(ptr noalias %dst, ptr %src, ptr %a) 
 ; CHECK-NEXT:    [[TMP8:%.*]] = shl nuw nsw i64 [[TMP4]], 1
 ; CHECK-NEXT:    [[TMP9:%.*]] = shl nuw nsw i64 [[TMP5]], 1
 ; CHECK-NEXT:    [[TMP10:%.*]] = shl nuw nsw i64 [[TMP6]], 1
-; CHECK-NEXT:    [[TMP11:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[TMP7]]
-; CHECK-NEXT:    [[TMP12:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[TMP8]]
-; CHECK-NEXT:    [[TMP13:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[TMP9]]
-; CHECK-NEXT:    [[TMP14:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[TMP10]]
+; CHECK-NEXT:    [[TMP11:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP7]]
+; CHECK-NEXT:    [[TMP12:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP8]]
+; CHECK-NEXT:    [[TMP13:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP9]]
+; CHECK-NEXT:    [[TMP14:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP10]]
 ; CHECK-NEXT:    [[WIDE_VEC:%.*]] = load <8 x i32>, ptr [[TMP11]], align 4
 ; CHECK-NEXT:    [[STRIDED_VEC:%.*]] = shufflevector <8 x i32> [[WIDE_VEC]], <8 x i32> poison, <4 x i32> <i32 0, i32 2, i32 4, i32 6>
 ; CHECK-NEXT:    [[WIDE_VEC1:%.*]] = load <8 x i32>, ptr [[TMP12]], align 4
@@ -39,7 +39,7 @@ define void @tc_18_requires_scalar_epilogue(ptr noalias %dst, ptr %src, ptr %a) 
 ; CHECK-NEXT:    [[STRIDED_VEC4:%.*]] = shufflevector <8 x i32> [[WIDE_VEC3]], <8 x i32> poison, <4 x i32> <i32 0, i32 2, i32 4, i32 6>
 ; CHECK-NEXT:    [[WIDE_VEC5:%.*]] = load <8 x i32>, ptr [[TMP14]], align 4
 ; CHECK-NEXT:    [[STRIDED_VEC6:%.*]] = shufflevector <8 x i32> [[WIDE_VEC5]], <8 x i32> poison, <4 x i32> <i32 0, i32 2, i32 4, i32 6>
-; CHECK-NEXT:    [[TMP15:%.*]] = getelementptr i32, ptr [[SRC]], i64 [[INDEX]]
+; CHECK-NEXT:    [[TMP15:%.*]] = getelementptr [4 x i8], ptr [[SRC]], i64 [[INDEX]]
 ; CHECK-NEXT:    [[TMP16:%.*]] = getelementptr i8, ptr [[TMP15]], i64 16
 ; CHECK-NEXT:    [[TMP17:%.*]] = getelementptr i8, ptr [[TMP15]], i64 32
 ; CHECK-NEXT:    [[TMP18:%.*]] = getelementptr i8, ptr [[TMP15]], i64 48
@@ -51,7 +51,7 @@ define void @tc_18_requires_scalar_epilogue(ptr noalias %dst, ptr %src, ptr %a) 
 ; CHECK-NEXT:    [[TMP20:%.*]] = add <4 x i32> [[WIDE_LOAD7]], [[STRIDED_VEC2]]
 ; CHECK-NEXT:    [[TMP21:%.*]] = add <4 x i32> [[WIDE_LOAD8]], [[STRIDED_VEC4]]
 ; CHECK-NEXT:    [[TMP22:%.*]] = add <4 x i32> [[WIDE_LOAD9]], [[STRIDED_VEC6]]
-; CHECK-NEXT:    [[TMP23:%.*]] = getelementptr i32, ptr [[DST]], i64 [[INDEX]]
+; CHECK-NEXT:    [[TMP23:%.*]] = getelementptr [4 x i8], ptr [[DST]], i64 [[INDEX]]
 ; CHECK-NEXT:    [[TMP24:%.*]] = getelementptr i8, ptr [[TMP23]], i64 16
 ; CHECK-NEXT:    [[TMP25:%.*]] = getelementptr i8, ptr [[TMP23]], i64 32
 ; CHECK-NEXT:    [[TMP26:%.*]] = getelementptr i8, ptr [[TMP23]], i64 48
@@ -79,14 +79,14 @@ define void @tc_18_requires_scalar_epilogue(ptr noalias %dst, ptr %src, ptr %a) 
 ; CHECK:       [[VEC_EPILOG_VECTOR_BODY]]:
 ; CHECK-NEXT:    [[INDEX10:%.*]] = phi i64 [ [[VEC_EPILOG_RESUME_VAL]], %[[VEC_EPILOG_PH]] ], [ [[INDEX_NEXT14:%.*]], %[[VEC_EPILOG_VECTOR_BODY]] ]
 ; CHECK-NEXT:    [[TMP32:%.*]] = shl nuw nsw i64 [[INDEX10]], 1
-; CHECK-NEXT:    [[TMP33:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[TMP32]]
+; CHECK-NEXT:    [[TMP33:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP32]]
 ; CHECK-NEXT:    [[WIDE_VEC11:%.*]] = load <vscale x 4 x i32>, ptr [[TMP33]], align 4
 ; CHECK-NEXT:    [[STRIDED_VEC12:%.*]] = call { <vscale x 2 x i32>, <vscale x 2 x i32> } @llvm.vector.deinterleave2.nxv4i32(<vscale x 4 x i32> [[WIDE_VEC11]])
 ; CHECK-NEXT:    [[TMP34:%.*]] = extractvalue { <vscale x 2 x i32>, <vscale x 2 x i32> } [[STRIDED_VEC12]], 0
-; CHECK-NEXT:    [[TMP35:%.*]] = getelementptr i32, ptr [[SRC]], i64 [[INDEX10]]
+; CHECK-NEXT:    [[TMP35:%.*]] = getelementptr [4 x i8], ptr [[SRC]], i64 [[INDEX10]]
 ; CHECK-NEXT:    [[WIDE_LOAD13:%.*]] = load <vscale x 2 x i32>, ptr [[TMP35]], align 4
 ; CHECK-NEXT:    [[TMP36:%.*]] = add <vscale x 2 x i32> [[WIDE_LOAD13]], [[TMP34]]
-; CHECK-NEXT:    [[TMP37:%.*]] = getelementptr i32, ptr [[DST]], i64 [[INDEX10]]
+; CHECK-NEXT:    [[TMP37:%.*]] = getelementptr [4 x i8], ptr [[DST]], i64 [[INDEX10]]
 ; CHECK-NEXT:    store <vscale x 2 x i32> [[TMP36]], ptr [[TMP37]], align 4
 ; CHECK-NEXT:    [[INDEX_NEXT14]] = add nuw i64 [[INDEX10]], [[TMP29]]
 ; CHECK-NEXT:    [[TMP38:%.*]] = icmp eq i64 [[INDEX_NEXT14]], [[N_VEC]]
@@ -99,12 +99,12 @@ define void @tc_18_requires_scalar_epilogue(ptr noalias %dst, ptr %src, ptr %a) 
 ; CHECK:       [[LOOP]]:
 ; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ [[BC_RESUME_VAL]], %[[VEC_EPILOG_SCALAR_PH]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
 ; CHECK-NEXT:    [[IV2:%.*]] = shl nuw nsw i64 [[IV]], 1
-; CHECK-NEXT:    [[GEP_A:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[IV2]]
+; CHECK-NEXT:    [[GEP_A:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[IV2]]
 ; CHECK-NEXT:    [[LA:%.*]] = load i32, ptr [[GEP_A]], align 4
-; CHECK-NEXT:    [[GEP_SRC:%.*]] = getelementptr i32, ptr [[SRC]], i64 [[IV]]
+; CHECK-NEXT:    [[GEP_SRC:%.*]] = getelementptr [4 x i8], ptr [[SRC]], i64 [[IV]]
 ; CHECK-NEXT:    [[L:%.*]] = load i32, ptr [[GEP_SRC]], align 4
 ; CHECK-NEXT:    [[ADD:%.*]] = add i32 [[L]], [[LA]]
-; CHECK-NEXT:    [[GEP_DST:%.*]] = getelementptr i32, ptr [[DST]], i64 [[IV]]
+; CHECK-NEXT:    [[GEP_DST:%.*]] = getelementptr [4 x i8], ptr [[DST]], i64 [[IV]]
 ; CHECK-NEXT:    store i32 [[ADD]], ptr [[GEP_DST]], align 4
 ; CHECK-NEXT:    [[IV_NEXT]] = add nsw i64 [[IV]], 1
 ; CHECK-NEXT:    [[EC:%.*]] = icmp ult i64 [[IV_NEXT]], 18

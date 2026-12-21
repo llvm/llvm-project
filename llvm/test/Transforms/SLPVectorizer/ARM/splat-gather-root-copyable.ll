@@ -119,7 +119,7 @@ define i32 @kept_both_roots(ptr %ptr, i1 %c) optsize {
 ; DEFAULT-LABEL: define i32 @kept_both_roots(
 ; DEFAULT-SAME: ptr [[PTR:%.*]], i1 [[C:%.*]]) #[[ATTR0]] {
 ; DEFAULT-NEXT:  [[ENTRY:.*:]]
-; DEFAULT-NEXT:    [[P1:%.*]] = getelementptr inbounds i32, ptr [[PTR]], i64 1
+; DEFAULT-NEXT:    [[P1:%.*]] = getelementptr inbounds i8, ptr [[PTR]], i32 4
 ; DEFAULT-NEXT:    [[L0:%.*]] = load i32, ptr [[PTR]], align 4
 ; DEFAULT-NEXT:    [[L1:%.*]] = load i32, ptr [[P1]], align 4
 ; DEFAULT-NEXT:    [[A0:%.*]] = add i32 [[L0]], 3

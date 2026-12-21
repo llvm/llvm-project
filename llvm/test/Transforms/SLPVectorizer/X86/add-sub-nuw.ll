@@ -3,7 +3,7 @@
 
 define void @issue209023(ptr %p) {
 ; CHECK-LABEL: @issue209023(
-; CHECK-NEXT:    [[P0:%.*]] = getelementptr inbounds i32, ptr [[P:%.*]], i64 0
+; CHECK-NEXT:    [[P0:%.*]] = getelementptr inbounds i8, ptr [[P:%.*]], i64 0
 ; CHECK-NEXT:    [[TMP1:%.*]] = load <4 x i32>, ptr [[P0]], align 4
 ; CHECK-NEXT:    [[TMP2:%.*]] = add <4 x i32> [[TMP1]], <i32 3, i32 7, i32 1, i32 -5>
 ; CHECK-NEXT:    store <4 x i32> [[TMP2]], ptr [[P0]], align 4

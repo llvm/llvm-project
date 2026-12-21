@@ -20,9 +20,9 @@ define void @pr48212(ptr %filter) {
 ; CHECK-NEXT:    br label %[[L1]]
 ; CHECK:       [[FOR_BODY3_SPLIT]]:
 ; CHECK-NEXT:    [[IDXPROM:%.*]] = sext i32 [[K2_01]] to i64
-; CHECK-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds [5 x i32], ptr [[FILTER]], i64 [[IDXPROM]]
+; CHECK-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds [20 x i8], ptr [[FILTER]], i64 [[IDXPROM]]
 ; CHECK-NEXT:    [[IDXPROM4:%.*]] = sext i32 [[K1_03]] to i64
-; CHECK-NEXT:    [[ARRAYIDX5:%.*]] = getelementptr inbounds [5 x i32], ptr [[ARRAYIDX]], i64 0, i64 [[IDXPROM4]]
+; CHECK-NEXT:    [[ARRAYIDX5:%.*]] = getelementptr inbounds [4 x i8], ptr [[ARRAYIDX]], i64 [[IDXPROM4]]
 ; CHECK-NEXT:    [[TMP0:%.*]] = load i32, ptr [[ARRAYIDX5]], align 4
 ; CHECK-NEXT:    [[ADD]] = add i32 [[TEMP_12]], [[TMP0]]
 ; CHECK-NEXT:    br label %[[FOR_INC:.*]]

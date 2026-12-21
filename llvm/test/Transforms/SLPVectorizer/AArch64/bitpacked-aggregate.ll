@@ -20,8 +20,8 @@ define { i64, i64 } @pack_i16x8(ptr %x, ptr %y) {
 ;
 ; BE-LABEL: @pack_i16x8(
 ; BE-NEXT:  entry:
-; BE-NEXT:    [[X_4_P:%.*]] = getelementptr inbounds i16, ptr [[X:%.*]], i64 4
-; BE-NEXT:    [[Y_4_P:%.*]] = getelementptr inbounds i16, ptr [[Y:%.*]], i64 4
+; BE-NEXT:    [[X_4_P:%.*]] = getelementptr inbounds i8, ptr [[X:%.*]], i64 8
+; BE-NEXT:    [[Y_4_P:%.*]] = getelementptr inbounds i8, ptr [[Y:%.*]], i64 8
 ; BE-NEXT:    [[TMP0:%.*]] = load <4 x i16>, ptr [[X]], align 2
 ; BE-NEXT:    [[TMP1:%.*]] = load <4 x i16>, ptr [[Y]], align 2
 ; BE-NEXT:    [[TMP2:%.*]] = call <4 x i16> @llvm.smin.v4i16(<4 x i16> [[TMP0]], <4 x i16> [[TMP1]])

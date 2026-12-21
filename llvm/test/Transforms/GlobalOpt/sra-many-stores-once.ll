@@ -22,57 +22,57 @@ define void @test_stored_once_call_with_nullptr_ub() {
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    store ptr @fn0, ptr @global.20ptr, align 8
 ; CHECK-NEXT:    store ptr @fn1, ptr @global.20ptr, align 8
-; CHECK-NEXT:    store ptr @fn2, ptr getelementptr inbounds ([[STRUCT_20PTR:%.*]], ptr @global.20ptr, i64 0, i32 1), align 8
-; CHECK-NEXT:    store ptr @fn3, ptr getelementptr inbounds ([[STRUCT_20PTR]], ptr @global.20ptr, i64 0, i32 2), align 8
-; CHECK-NEXT:    store ptr @fn0, ptr getelementptr inbounds ([[STRUCT_20PTR]], ptr @global.20ptr, i64 0, i32 3), align 8
-; CHECK-NEXT:    store ptr @fn1, ptr getelementptr inbounds ([[STRUCT_20PTR]], ptr @global.20ptr, i64 0, i32 4), align 8
-; CHECK-NEXT:    store ptr @fn2, ptr getelementptr inbounds ([[STRUCT_20PTR]], ptr @global.20ptr, i64 0, i32 5), align 8
-; CHECK-NEXT:    store ptr @fn3, ptr getelementptr inbounds ([[STRUCT_20PTR]], ptr @global.20ptr, i64 0, i32 6), align 8
-; CHECK-NEXT:    store ptr @fn0, ptr getelementptr inbounds ([[STRUCT_20PTR]], ptr @global.20ptr, i64 0, i32 7), align 8
-; CHECK-NEXT:    store ptr @fn1, ptr getelementptr inbounds ([[STRUCT_20PTR]], ptr @global.20ptr, i64 0, i32 8), align 8
-; CHECK-NEXT:    store ptr @fn2, ptr getelementptr inbounds ([[STRUCT_20PTR]], ptr @global.20ptr, i64 0, i32 9), align 8
-; CHECK-NEXT:    store ptr @fn3, ptr getelementptr inbounds ([[STRUCT_20PTR]], ptr @global.20ptr, i64 0, i32 10), align 8
-; CHECK-NEXT:    store ptr @fn0, ptr getelementptr inbounds ([[STRUCT_20PTR]], ptr @global.20ptr, i64 0, i32 11), align 8
-; CHECK-NEXT:    store ptr @fn1, ptr getelementptr inbounds ([[STRUCT_20PTR]], ptr @global.20ptr, i64 0, i32 12), align 8
-; CHECK-NEXT:    store ptr @fn2, ptr getelementptr inbounds ([[STRUCT_20PTR]], ptr @global.20ptr, i64 0, i32 13), align 8
-; CHECK-NEXT:    store ptr @fn3, ptr getelementptr inbounds ([[STRUCT_20PTR]], ptr @global.20ptr, i64 0, i32 14), align 8
-; CHECK-NEXT:    store ptr @fn0, ptr getelementptr inbounds ([[STRUCT_20PTR]], ptr @global.20ptr, i64 0, i32 15), align 8
-; CHECK-NEXT:    store ptr @fn1, ptr getelementptr inbounds ([[STRUCT_20PTR]], ptr @global.20ptr, i64 0, i32 16), align 8
+; CHECK-NEXT:    store ptr @fn2, ptr getelementptr inbounds (i8, ptr @global.20ptr, i64 8), align 8
+; CHECK-NEXT:    store ptr @fn3, ptr getelementptr inbounds (i8, ptr @global.20ptr, i64 16), align 8
+; CHECK-NEXT:    store ptr @fn0, ptr getelementptr inbounds (i8, ptr @global.20ptr, i64 24), align 8
+; CHECK-NEXT:    store ptr @fn1, ptr getelementptr inbounds (i8, ptr @global.20ptr, i64 32), align 8
+; CHECK-NEXT:    store ptr @fn2, ptr getelementptr inbounds (i8, ptr @global.20ptr, i64 40), align 8
+; CHECK-NEXT:    store ptr @fn3, ptr getelementptr inbounds (i8, ptr @global.20ptr, i64 48), align 8
+; CHECK-NEXT:    store ptr @fn0, ptr getelementptr inbounds (i8, ptr @global.20ptr, i64 56), align 8
+; CHECK-NEXT:    store ptr @fn1, ptr getelementptr inbounds (i8, ptr @global.20ptr, i64 64), align 8
+; CHECK-NEXT:    store ptr @fn2, ptr getelementptr inbounds (i8, ptr @global.20ptr, i64 72), align 8
+; CHECK-NEXT:    store ptr @fn3, ptr getelementptr inbounds (i8, ptr @global.20ptr, i64 80), align 8
+; CHECK-NEXT:    store ptr @fn0, ptr getelementptr inbounds (i8, ptr @global.20ptr, i64 88), align 8
+; CHECK-NEXT:    store ptr @fn1, ptr getelementptr inbounds (i8, ptr @global.20ptr, i64 96), align 8
+; CHECK-NEXT:    store ptr @fn2, ptr getelementptr inbounds (i8, ptr @global.20ptr, i64 104), align 8
+; CHECK-NEXT:    store ptr @fn3, ptr getelementptr inbounds (i8, ptr @global.20ptr, i64 112), align 8
+; CHECK-NEXT:    store ptr @fn0, ptr getelementptr inbounds (i8, ptr @global.20ptr, i64 120), align 8
+; CHECK-NEXT:    store ptr @fn1, ptr getelementptr inbounds (i8, ptr @global.20ptr, i64 128), align 8
 ; CHECK-NEXT:    [[L0:%.*]] = load ptr, ptr @global.20ptr, align 8
 ; CHECK-NEXT:    call void [[L0]]()
-; CHECK-NEXT:    [[L1:%.*]] = load ptr, ptr getelementptr inbounds ([[STRUCT_20PTR]], ptr @global.20ptr, i64 0, i32 1), align 8
+; CHECK-NEXT:    [[L1:%.*]] = load ptr, ptr getelementptr inbounds (i8, ptr @global.20ptr, i64 8), align 8
 ; CHECK-NEXT:    call void [[L1]]()
-; CHECK-NEXT:    [[L2:%.*]] = load ptr, ptr getelementptr inbounds ([[STRUCT_20PTR]], ptr @global.20ptr, i64 0, i32 2), align 8
+; CHECK-NEXT:    [[L2:%.*]] = load ptr, ptr getelementptr inbounds (i8, ptr @global.20ptr, i64 16), align 8
 ; CHECK-NEXT:    call void [[L2]]()
-; CHECK-NEXT:    [[L3:%.*]] = load ptr, ptr getelementptr inbounds ([[STRUCT_20PTR]], ptr @global.20ptr, i64 0, i32 3), align 8
+; CHECK-NEXT:    [[L3:%.*]] = load ptr, ptr getelementptr inbounds (i8, ptr @global.20ptr, i64 24), align 8
 ; CHECK-NEXT:    call void [[L3]]()
-; CHECK-NEXT:    [[L4:%.*]] = load ptr, ptr getelementptr inbounds ([[STRUCT_20PTR]], ptr @global.20ptr, i64 0, i32 4), align 8
+; CHECK-NEXT:    [[L4:%.*]] = load ptr, ptr getelementptr inbounds (i8, ptr @global.20ptr, i64 32), align 8
 ; CHECK-NEXT:    call void [[L4]]()
-; CHECK-NEXT:    [[L5:%.*]] = load ptr, ptr getelementptr inbounds ([[STRUCT_20PTR]], ptr @global.20ptr, i64 0, i32 5), align 8
+; CHECK-NEXT:    [[L5:%.*]] = load ptr, ptr getelementptr inbounds (i8, ptr @global.20ptr, i64 40), align 8
 ; CHECK-NEXT:    call void [[L5]]()
-; CHECK-NEXT:    [[L6:%.*]] = load ptr, ptr getelementptr inbounds ([[STRUCT_20PTR]], ptr @global.20ptr, i64 0, i32 6), align 8
+; CHECK-NEXT:    [[L6:%.*]] = load ptr, ptr getelementptr inbounds (i8, ptr @global.20ptr, i64 48), align 8
 ; CHECK-NEXT:    call void [[L6]]()
 ; CHECK-NEXT:    [[L7:%.*]] = load ptr, ptr @global.20ptr, align 8
 ; CHECK-NEXT:    call void [[L7]]()
-; CHECK-NEXT:    [[L8:%.*]] = load ptr, ptr getelementptr inbounds ([[STRUCT_20PTR]], ptr @global.20ptr, i64 0, i32 7), align 8
+; CHECK-NEXT:    [[L8:%.*]] = load ptr, ptr getelementptr inbounds (i8, ptr @global.20ptr, i64 56), align 8
 ; CHECK-NEXT:    call void [[L8]]()
-; CHECK-NEXT:    [[L9:%.*]] = load ptr, ptr getelementptr inbounds ([[STRUCT_20PTR]], ptr @global.20ptr, i64 0, i32 8), align 8
+; CHECK-NEXT:    [[L9:%.*]] = load ptr, ptr getelementptr inbounds (i8, ptr @global.20ptr, i64 64), align 8
 ; CHECK-NEXT:    call void [[L9]]()
-; CHECK-NEXT:    [[L10:%.*]] = load ptr, ptr getelementptr inbounds ([[STRUCT_20PTR]], ptr @global.20ptr, i64 0, i32 9), align 8
+; CHECK-NEXT:    [[L10:%.*]] = load ptr, ptr getelementptr inbounds (i8, ptr @global.20ptr, i64 72), align 8
 ; CHECK-NEXT:    call void [[L10]]()
-; CHECK-NEXT:    [[L11:%.*]] = load ptr, ptr getelementptr inbounds ([[STRUCT_20PTR]], ptr @global.20ptr, i64 0, i32 10), align 8
+; CHECK-NEXT:    [[L11:%.*]] = load ptr, ptr getelementptr inbounds (i8, ptr @global.20ptr, i64 80), align 8
 ; CHECK-NEXT:    call void [[L11]]()
-; CHECK-NEXT:    [[L12:%.*]] = load ptr, ptr getelementptr inbounds ([[STRUCT_20PTR]], ptr @global.20ptr, i64 0, i32 11), align 8
+; CHECK-NEXT:    [[L12:%.*]] = load ptr, ptr getelementptr inbounds (i8, ptr @global.20ptr, i64 88), align 8
 ; CHECK-NEXT:    call void [[L12]]()
-; CHECK-NEXT:    [[L13:%.*]] = load ptr, ptr getelementptr inbounds ([[STRUCT_20PTR]], ptr @global.20ptr, i64 0, i32 12), align 8
+; CHECK-NEXT:    [[L13:%.*]] = load ptr, ptr getelementptr inbounds (i8, ptr @global.20ptr, i64 96), align 8
 ; CHECK-NEXT:    call void [[L13]]()
-; CHECK-NEXT:    [[L14:%.*]] = load ptr, ptr getelementptr inbounds ([[STRUCT_20PTR]], ptr @global.20ptr, i64 0, i32 13), align 8
+; CHECK-NEXT:    [[L14:%.*]] = load ptr, ptr getelementptr inbounds (i8, ptr @global.20ptr, i64 104), align 8
 ; CHECK-NEXT:    call void [[L14]]()
-; CHECK-NEXT:    [[L15:%.*]] = load ptr, ptr getelementptr inbounds ([[STRUCT_20PTR]], ptr @global.20ptr, i64 0, i32 14), align 8
+; CHECK-NEXT:    [[L15:%.*]] = load ptr, ptr getelementptr inbounds (i8, ptr @global.20ptr, i64 112), align 8
 ; CHECK-NEXT:    call void [[L15]]()
-; CHECK-NEXT:    [[L16:%.*]] = load ptr, ptr getelementptr inbounds ([[STRUCT_20PTR]], ptr @global.20ptr, i64 0, i32 15), align 8
+; CHECK-NEXT:    [[L16:%.*]] = load ptr, ptr getelementptr inbounds (i8, ptr @global.20ptr, i64 120), align 8
 ; CHECK-NEXT:    call void [[L16]]()
-; CHECK-NEXT:    [[L17:%.*]] = load ptr, ptr getelementptr inbounds ([[STRUCT_20PTR]], ptr @global.20ptr, i64 0, i32 16), align 8
+; CHECK-NEXT:    [[L17:%.*]] = load ptr, ptr getelementptr inbounds (i8, ptr @global.20ptr, i64 128), align 8
 ; CHECK-NEXT:    call void [[L17]]()
 ; CHECK-NEXT:    ret void
 ;

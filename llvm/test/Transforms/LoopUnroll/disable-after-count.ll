@@ -18,13 +18,13 @@ define void @count(ptr %p) {
 ; CHECK-NEXT:    br label %[[LOOP:.*]]
 ; CHECK:       [[LOOP]]:
 ; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[IV_NEXT_1:%.*]], %[[LOOP_1:.*]] ]
-; CHECK-NEXT:    [[PTR:%.*]] = getelementptr i32, ptr [[P]], i64 [[IV]]
+; CHECK-NEXT:    [[PTR:%.*]] = getelementptr [4 x i8], ptr [[P]], i64 [[IV]]
 ; CHECK-NEXT:    store i32 0, ptr [[PTR]], align 4
 ; CHECK-NEXT:    [[IV_NEXT:%.*]] = add nuw nsw i64 [[IV]], 1
 ; CHECK-NEXT:    [[CMP:%.*]] = icmp ne i64 [[IV_NEXT]], 5
 ; CHECK-NEXT:    br i1 [[CMP]], label %[[LOOP_1]], label %[[EXIT:.*]]
 ; CHECK:       [[LOOP_1]]:
-; CHECK-NEXT:    [[PTR_1:%.*]] = getelementptr i32, ptr [[P]], i64 [[IV_NEXT]]
+; CHECK-NEXT:    [[PTR_1:%.*]] = getelementptr [4 x i8], ptr [[P]], i64 [[IV_NEXT]]
 ; CHECK-NEXT:    store i32 0, ptr [[PTR_1]], align 4
 ; CHECK-NEXT:    [[IV_NEXT_1]] = add nuw nsw i64 [[IV]], 2
 ; CHECK-NEXT:    br label %[[LOOP]], !llvm.loop [[LOOP0:![0-9]+]]

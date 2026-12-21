@@ -438,7 +438,7 @@ define signext i16 @fn3(ptr nocapture readonly %P) {
 ; CHECK-NEXT:    [[CMP_I:%.*]] = icmp sgt i32 [[CONV5_I]], [[SUB4_I]]
 ; CHECK-NEXT:    br i1 [[CMP_I]], label %[[IF_THEN_I:.*]], label %[[FN2_EXIT:.*]]
 ; CHECK:       [[IF_THEN_I]]:
-; CHECK-NEXT:    [[END_I:%.*]] = getelementptr inbounds [[STRUCT_DNS_PACKET:%.*]], ptr [[P]], i64 0, i32 1
+; CHECK-NEXT:    [[END_I:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 4
 ; CHECK-NEXT:    [[TMP3:%.*]] = load i32, ptr [[END_I]], align 4
 ; CHECK-NEXT:    [[SUB7_I:%.*]] = add i32 [[TMP3]], 65535
 ; CHECK-NEXT:    [[CONV8_I:%.*]] = trunc i32 [[SUB7_I]] to i16

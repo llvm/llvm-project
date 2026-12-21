@@ -10,7 +10,7 @@ define void @swapped_operand_f32(ptr %a, ptr %out) {
 ; CHECK-NEXT:    [[TMP2:%.*]] = fmul <2 x float> [[TMP1]], <float 2.000000e+00, float 3.000000e+00>
 ; CHECK-NEXT:    [[TMP3:%.*]] = shufflevector <2 x float> [[TMP2]], <2 x float> poison, <2 x i32> <i32 1, i32 0>
 ; CHECK-NEXT:    [[TMP4:%.*]] = fsub <2 x float> [[TMP2]], [[TMP3]]
-; CHECK-NEXT:    [[O1:%.*]] = getelementptr float, ptr [[OUT]], i64 1
+; CHECK-NEXT:    [[O1:%.*]] = getelementptr i8, ptr [[OUT]], i64 4
 ; CHECK-NEXT:    [[TMP5:%.*]] = extractelement <2 x float> [[TMP4]], i64 0
 ; CHECK-NEXT:    store float [[TMP5]], ptr [[OUT]], align 4
 ; CHECK-NEXT:    [[TMP6:%.*]] = extractelement <2 x float> [[TMP4]], i64 1
@@ -37,7 +37,7 @@ define void @swapped_operand_i32(ptr %a, ptr %out) {
 ; CHECK-NEXT:    [[TMP2:%.*]] = mul <2 x i32> [[TMP1]], <i32 2, i32 3>
 ; CHECK-NEXT:    [[TMP3:%.*]] = shufflevector <2 x i32> [[TMP2]], <2 x i32> poison, <2 x i32> <i32 1, i32 0>
 ; CHECK-NEXT:    [[TMP4:%.*]] = sub <2 x i32> [[TMP2]], [[TMP3]]
-; CHECK-NEXT:    [[O1:%.*]] = getelementptr i32, ptr [[OUT]], i64 1
+; CHECK-NEXT:    [[O1:%.*]] = getelementptr i8, ptr [[OUT]], i64 4
 ; CHECK-NEXT:    [[TMP5:%.*]] = extractelement <2 x i32> [[TMP4]], i64 0
 ; CHECK-NEXT:    store i32 [[TMP5]], ptr [[OUT]], align 4
 ; CHECK-NEXT:    [[TMP6:%.*]] = extractelement <2 x i32> [[TMP4]], i64 1

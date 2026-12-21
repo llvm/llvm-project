@@ -7,7 +7,7 @@ define ptr @test1(ptr %x, ptr %y) nounwind {
 ; CHECK-LABEL: @test1(
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    [[CMP:%.*]] = icmp eq ptr [[X:%.*]], null
-; CHECK-NEXT:    [[INCDEC_PTR:%.*]] = getelementptr [[ST:%.*]], ptr [[X]], i32 0, i32 1
+; CHECK-NEXT:    [[INCDEC_PTR:%.*]] = getelementptr i8, ptr [[X]], i64 1
 ; CHECK-NEXT:    [[SPEC_SELECT:%.*]] = select i1 [[CMP]], ptr [[INCDEC_PTR]], ptr [[Y:%.*]]
 ; CHECK-NEXT:    ret ptr [[SPEC_SELECT]]
 ;

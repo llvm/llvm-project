@@ -8,12 +8,12 @@ define void @test_main_opcode(ptr %dst, ptr %srcA, ptr %srcB, ptr %srcC) {
 ; ENABLED-LABEL: define void @test_main_opcode(
 ; ENABLED-SAME: ptr [[DST:%.*]], ptr [[SRCA:%.*]], ptr [[SRCB:%.*]], ptr [[SRCC:%.*]]) {
 ; ENABLED-NEXT:  [[ENTRY:.*:]]
-; ENABLED-NEXT:    [[GEPC2:%.*]] = getelementptr double, ptr [[SRCC]], i32 2
+; ENABLED-NEXT:    [[GEPC2:%.*]] = getelementptr i8, ptr [[SRCC]], i64 16
 ; ENABLED-NEXT:    [[TMP0:%.*]] = load <2 x double>, ptr [[SRCA]], align 8
 ; ENABLED-NEXT:    [[TMP1:%.*]] = load <2 x double>, ptr [[SRCB]], align 8
 ; ENABLED-NEXT:    [[TMP2:%.*]] = load <2 x double>, ptr [[SRCC]], align 8
 ; ENABLED-NEXT:    [[TMP3:%.*]] = call <2 x double> @llvm.fmuladd.v2f64(<2 x double> [[TMP0]], <2 x double> [[TMP1]], <2 x double> [[TMP2]])
-; ENABLED-NEXT:    [[D2:%.*]] = getelementptr double, ptr [[DST]], i32 2
+; ENABLED-NEXT:    [[D2:%.*]] = getelementptr i8, ptr [[DST]], i64 16
 ; ENABLED-NEXT:    [[TMP4:%.*]] = load <2 x double>, ptr [[GEPC2]], align 8
 ; ENABLED-NEXT:    store <2 x double> [[TMP3]], ptr [[DST]], align 8
 ; ENABLED-NEXT:    store <2 x double> [[TMP4]], ptr [[D2]], align 8
@@ -22,8 +22,8 @@ define void @test_main_opcode(ptr %dst, ptr %srcA, ptr %srcB, ptr %srcC) {
 ; DISABLED-LABEL: define void @test_main_opcode(
 ; DISABLED-SAME: ptr [[DST:%.*]], ptr [[SRCA:%.*]], ptr [[SRCB:%.*]], ptr [[SRCC:%.*]]) {
 ; DISABLED-NEXT:  [[ENTRY:.*:]]
-; DISABLED-NEXT:    [[GEPC2:%.*]] = getelementptr double, ptr [[SRCC]], i32 2
-; DISABLED-NEXT:    [[D2:%.*]] = getelementptr double, ptr [[DST]], i32 2
+; DISABLED-NEXT:    [[GEPC2:%.*]] = getelementptr i8, ptr [[SRCC]], i64 16
+; DISABLED-NEXT:    [[D2:%.*]] = getelementptr i8, ptr [[DST]], i64 16
 ; DISABLED-NEXT:    [[TMP0:%.*]] = load <2 x double>, ptr [[GEPC2]], align 8
 ; DISABLED-NEXT:    [[TMP1:%.*]] = load <2 x double>, ptr [[SRCA]], align 8
 ; DISABLED-NEXT:    [[TMP2:%.*]] = load <2 x double>, ptr [[SRCB]], align 8
@@ -69,9 +69,9 @@ define void @test_main_opcode_fadd_copyable(ptr %dst, ptr %srcA, ptr %srcB, ptr 
 ; CHECK-NEXT:    [[TMP2:%.*]] = load <2 x double>, ptr [[SRCC]], align 8
 ; CHECK-NEXT:    [[TMP3:%.*]] = call <2 x double> @llvm.fmuladd.v2f64(<2 x double> [[TMP0]], <2 x double> [[TMP1]], <2 x double> [[TMP2]])
 ; CHECK-NEXT:    store <2 x double> [[TMP3]], ptr [[DST]], align 8
-; CHECK-NEXT:    [[D2:%.*]] = getelementptr double, ptr [[DST]], i32 2
+; CHECK-NEXT:    [[D2:%.*]] = getelementptr i8, ptr [[DST]], i64 16
 ; CHECK-NEXT:    store double [[FADD]], ptr [[D2]], align 8
-; CHECK-NEXT:    [[D3:%.*]] = getelementptr double, ptr [[DST]], i32 3
+; CHECK-NEXT:    [[D3:%.*]] = getelementptr i8, ptr [[DST]], i64 24
 ; CHECK-NEXT:    store double [[Q]], ptr [[D3]], align 8
 ; CHECK-NEXT:    ret void
 ;
@@ -116,7 +116,7 @@ define void @test_two_lanes(ptr %dst, double %a0, double %b0, double %c0, double
 ; DISABLED-NEXT:  [[ENTRY:.*:]]
 ; DISABLED-NEXT:    [[FMA0:%.*]] = call double @llvm.fmuladd.f64(double [[A0]], double [[B0]], double [[C0]])
 ; DISABLED-NEXT:    store double [[FMA0]], ptr [[DST]], align 8
-; DISABLED-NEXT:    [[D1:%.*]] = getelementptr double, ptr [[DST]], i32 1
+; DISABLED-NEXT:    [[D1:%.*]] = getelementptr i8, ptr [[DST]], i64 8
 ; DISABLED-NEXT:    store double [[X]], ptr [[D1]], align 8
 ; DISABLED-NEXT:    ret void
 ;

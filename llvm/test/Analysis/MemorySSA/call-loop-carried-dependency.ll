@@ -12,7 +12,7 @@ define void @test(i1 %c, ptr %path, ptr %name) {
 ; CHECK-NEXT:  ; 3 = MemoryPhi({entry,liveOnEntry},{while.body,1})
 ; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ [[IV_NEXT:%.*]], %[[WHILE_BODY]] ], [ 259, %[[ENTRY]] ]
 ; CHECK-NEXT:    [[IV_NEXT]] = add nsw i64 [[IV]], -1
-; CHECK-NEXT:    [[TMP_IV:%.*]] = getelementptr inbounds [260 x i8], ptr [[TMP]], i64 0, i64 [[IV]]
+; CHECK-NEXT:    [[TMP_IV:%.*]] = getelementptr inbounds i8, ptr [[TMP]], i64 [[IV]]
 ; CHECK-NEXT:  ; 1 = MemoryDef(3)->3 - clobbered by 3 = MemoryPhi({entry,liveOnEntry},{while.body,1})
 ; CHECK-NEXT:    store i8 42, ptr [[TMP_IV]], align 1
 ; CHECK-NEXT:    br i1 [[C]], label %[[WHILE_BODY]], label %[[EXIT:.*]]

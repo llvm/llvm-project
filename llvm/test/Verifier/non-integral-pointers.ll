@@ -84,7 +84,7 @@ define i64 @f_8() {
 
 define ptr addrspace(4) @f_9() {
 ; CHECK-LABEL: @f_9(
-; CHECK-NEXT:    ret ptr addrspace(4) getelementptr (i8, ptr addrspace(4) inttoptr (i64 55 to ptr addrspace(4)), i32 100)
+; CHECK-NEXT:    ret ptr addrspace(4) getelementptr (i8, ptr addrspace(4) inttoptr (i64 55 to ptr addrspace(4)), i64 100)
 ;
   ret i8 addrspace(4)* getelementptr (i8, i8 addrspace(4)* inttoptr (i64 55 to i8 addrspace(4)*), i32 100)
 }

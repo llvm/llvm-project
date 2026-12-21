@@ -59,7 +59,7 @@ define i64 @multi_exiting_to_different_exits_live_in_exit_values() {
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  ir-bb<loop.header>:
 ; CHECK-NEXT:    IR   %iv = phi i64 [ %inc, %loop.latch ], [ 0, %entry ] (extra operand: vp<%bc.resume.val> from scalar.ph)
-; CHECK-NEXT:    IR   %gep.src = getelementptr inbounds i32, ptr %src, i64 %iv
+; CHECK-NEXT:    IR   %gep.src = getelementptr inbounds [4 x i8], ptr %src, i64 %iv
 ; CHECK-NEXT:    IR   %l = load i32, ptr %gep.src, align 4
 ; CHECK-NEXT:    IR   %c.1 = icmp eq i32 %l, 10
 ; CHECK-NEXT:  No successors
@@ -143,7 +143,7 @@ define i64 @multi_exiting_to_same_exit_live_in_exit_values() {
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  ir-bb<loop.header>:
 ; CHECK-NEXT:    IR   %iv = phi i64 [ %inc, %loop.latch ], [ 0, %entry ] (extra operand: vp<%bc.resume.val> from scalar.ph)
-; CHECK-NEXT:    IR   %gep.src = getelementptr inbounds i32, ptr %src, i64 %iv
+; CHECK-NEXT:    IR   %gep.src = getelementptr inbounds [4 x i8], ptr %src, i64 %iv
 ; CHECK-NEXT:    IR   %l = load i32, ptr %gep.src, align 4
 ; CHECK-NEXT:    IR   %c.1 = icmp eq i32 %l, 10
 ; CHECK-NEXT:  No successors
@@ -224,7 +224,7 @@ define i64 @multi_exiting_to_same_exit_live_in_exit_values_2() {
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  ir-bb<loop.header>:
 ; CHECK-NEXT:    IR   %iv = phi i64 [ %inc, %loop.latch ], [ 0, %entry ] (extra operand: vp<%bc.resume.val> from scalar.ph)
-; CHECK-NEXT:    IR   %gep.src = getelementptr inbounds i32, ptr %src, i64 %iv
+; CHECK-NEXT:    IR   %gep.src = getelementptr inbounds [4 x i8], ptr %src, i64 %iv
 ; CHECK-NEXT:    IR   %l = load i32, ptr %gep.src, align 4
 ; CHECK-NEXT:    IR   %c.1 = icmp eq i32 %l, 10
 ; CHECK-NEXT:  No successors

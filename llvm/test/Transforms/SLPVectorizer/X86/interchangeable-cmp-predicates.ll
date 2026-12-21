@@ -380,11 +380,11 @@ define void @trunc_as_icmp_ne_and_reused_operand(i16 %x, ptr %out) {
 ; CHECK-NEXT:    [[S1:%.*]] = select i1 [[C1]], i16 [[X]], i16 7
 ; CHECK-NEXT:    [[S4:%.*]] = select i1 [[C4]], i16 [[M4]], i16 13
 ; CHECK-NEXT:    store i16 [[S1]], ptr [[OUT]], align 2
-; CHECK-NEXT:    [[P2:%.*]] = getelementptr inbounds i16, ptr [[OUT]], i64 1
+; CHECK-NEXT:    [[P2:%.*]] = getelementptr inbounds i8, ptr [[OUT]], i64 2
 ; CHECK-NEXT:    [[TMP4:%.*]] = icmp ne <2 x i16> [[TMP3]], zeroinitializer
 ; CHECK-NEXT:    [[TMP5:%.*]] = select <2 x i1> [[TMP4]], <2 x i16> [[TMP3]], <2 x i16> <i16 9, i16 11>
 ; CHECK-NEXT:    store <2 x i16> [[TMP5]], ptr [[P2]], align 2
-; CHECK-NEXT:    [[P4:%.*]] = getelementptr inbounds i16, ptr [[OUT]], i64 3
+; CHECK-NEXT:    [[P4:%.*]] = getelementptr inbounds i8, ptr [[OUT]], i64 6
 ; CHECK-NEXT:    store i16 [[S4]], ptr [[P4]], align 2
 ; CHECK-NEXT:    ret void
 ;

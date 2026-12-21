@@ -8,7 +8,7 @@
 
 define void @evl_too_large() {
 ; EVL: Entering function: evl_too_large
-; EVL-NEXT:   %ptrs = getelementptr i32, ptr @a, <4 x i64> <i64 0, i64 1, i64 2, i64 3> => { ptr 0x8 [@a], ptr 0xC [@a + 4], ptr 0x10 [@a + 8], ptr 0x14 [@a + 12] }
+; EVL-NEXT:   %ptrs = getelementptr [4 x i8], ptr @a, <4 x i64> <i64 0, i64 1, i64 2, i64 3> => { ptr 0x8 [@a], ptr 0xC [@a + 4], ptr 0x10 [@a + 8], ptr 0x14 [@a + 12] }
 ; EVL-NEXT: Stacktrace:
 ; EVL-NEXT: #0   %r = call <4 x i32> @llvm.vp.gather.v4i32.v4p0(<4 x ptr> align 4 %ptrs, <4 x i1> splat (i1 true), i32 5) at @evl_too_large <stdin>:{{[0-9]+}}
 ; EVL-NEXT: Immediate UB detected: llvm.vp.gather with explicit vector length 5 greater than the number of elements 4.
@@ -20,7 +20,7 @@ define void @evl_too_large() {
 
 define void @poison_evl() {
 ; POISON-EVL: Entering function: poison_evl
-; POISON-EVL-NEXT:   %ptrs = getelementptr i32, ptr @a, <4 x i64> <i64 0, i64 1, i64 2, i64 3> => { ptr 0x8 [@a], ptr 0xC [@a + 4], ptr 0x10 [@a + 8], ptr 0x14 [@a + 12] }
+; POISON-EVL-NEXT:   %ptrs = getelementptr [4 x i8], ptr @a, <4 x i64> <i64 0, i64 1, i64 2, i64 3> => { ptr 0x8 [@a], ptr 0xC [@a + 4], ptr 0x10 [@a + 8], ptr 0x14 [@a + 12] }
 ; POISON-EVL-NEXT: Stacktrace:
 ; POISON-EVL-NEXT: #0   %r = call <4 x i32> @llvm.vp.gather.v4i32.v4p0(<4 x ptr> align 4 %ptrs, <4 x i1> splat (i1 true), i32 poison) at @poison_evl <stdin>:{{[0-9]+}}
 ; POISON-EVL-NEXT: Immediate UB detected: llvm.vp.gather with poison explicit vector length.
@@ -32,7 +32,7 @@ define void @poison_evl() {
 
 define void @poison_mask_lane() {
 ; POISON-MASK-LANE: Entering function: poison_mask_lane
-; POISON-MASK-LANE-NEXT:   %ptrs = getelementptr i32, ptr @a, <4 x i64> <i64 0, i64 1, i64 2, i64 3> => { ptr 0x8 [@a], ptr 0xC [@a + 4], ptr 0x10 [@a + 8], ptr 0x14 [@a + 12] }
+; POISON-MASK-LANE-NEXT:   %ptrs = getelementptr [4 x i8], ptr @a, <4 x i64> <i64 0, i64 1, i64 2, i64 3> => { ptr 0x8 [@a], ptr 0xC [@a + 4], ptr 0x10 [@a + 8], ptr 0x14 [@a + 12] }
 ; POISON-MASK-LANE-NEXT: Stacktrace:
 ; POISON-MASK-LANE-NEXT: #0   %r = call <4 x i32> @llvm.vp.gather.v4i32.v4p0(<4 x ptr> align 4 %ptrs, <4 x i1> <i1 true, i1 poison, i1 false, i1 false>, i32 2) at @poison_mask_lane <stdin>:{{[0-9]+}}
 ; POISON-MASK-LANE-NEXT: Immediate UB detected: Poison mask lane in llvm.vp.gather.
@@ -44,7 +44,7 @@ define void @poison_mask_lane() {
 
 define void @out_of_bounds() {
 ; OOB: Entering function: out_of_bounds
-; OOB-NEXT:   %ptrs = getelementptr i32, ptr @a, <4 x i64> <i64 0, i64 4, i64 1, i64 2> => { ptr 0x8 [@a], ptr 0x18 [@a + 16], ptr 0xC [@a + 4], ptr 0x10 [@a + 8] }
+; OOB-NEXT:   %ptrs = getelementptr [4 x i8], ptr @a, <4 x i64> <i64 0, i64 4, i64 1, i64 2> => { ptr 0x8 [@a], ptr 0x18 [@a + 16], ptr 0xC [@a + 4], ptr 0x10 [@a + 8] }
 ; OOB-NEXT: Stacktrace:
 ; OOB-NEXT: #0   %r = call <4 x i32> @llvm.vp.gather.v4i32.v4p0(<4 x ptr> align 4 %ptrs, <4 x i1> splat (i1 true), i32 2) at @out_of_bounds <stdin>:{{[0-9]+}}
 ; OOB-NEXT: Immediate UB detected: Memory access is out of bounds. Accessed size: 4, Address: 0x18, Object base: 0x8, Object size: 16.

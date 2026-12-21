@@ -11,7 +11,7 @@ define void @foo(i32 %x) {
 ; CHECK-NEXT:    br label [[DO_BODY:%.*]]
 ; CHECK:       do.body:
 ; CHECK-NEXT:    [[X_ADDR_0:%.*]] = phi i32 [ [[X:%.*]], [[ENTRY:%.*]] ], [ [[DEC:%.*]], [[DO_COND:%.*]] ]
-; CHECK-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds [80 x i32], ptr [[BUFFER]], i64 0, i64 0
+; CHECK-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds i8, ptr [[BUFFER]], i64 0
 ; CHECK-NEXT:    call void @dump(ptr [[ARRAYIDX]])
 ; CHECK-NEXT:    br label [[DO_COND]]
 ; CHECK:       do.cond:
@@ -58,7 +58,7 @@ define void @bar(i32 %x, i32 %y) {
 ; CHECK-NEXT:    br label [[DO_BODY:%.*]]
 ; CHECK:       do.body:
 ; CHECK-NEXT:    [[X_ADDR_0:%.*]] = phi i32 [ [[ADD]], [[IF_THEN]] ], [ [[DEC:%.*]], [[DO_COND:%.*]] ]
-; CHECK-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds [80 x i32], ptr [[BUFFER]], i64 0, i64 0
+; CHECK-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds i8, ptr [[BUFFER]], i64 0
 ; CHECK-NEXT:    call void @dump(ptr [[ARRAYIDX]])
 ; CHECK-NEXT:    br label [[DO_COND]]
 ; CHECK:       do.cond:

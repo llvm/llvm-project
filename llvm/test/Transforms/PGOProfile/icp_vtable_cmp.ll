@@ -49,7 +49,7 @@ define void @test(ptr %d) {
 ; VTABLE-CMP-NEXT:    call void @Base1_bar(ptr [[D]])
 ; VTABLE-CMP-NEXT:    br label %[[IF_END_ICP6:.*]]
 ; VTABLE-CMP:       [[IF_FALSE_ORIG_INDIRECT5]]:
-; VTABLE-CMP-NEXT:    [[VFN:%.*]] = getelementptr inbounds ptr, ptr [[VTABLE]], i64 1
+; VTABLE-CMP-NEXT:    [[VFN:%.*]] = getelementptr inbounds i8, ptr [[VTABLE]], i64 8
 ; VTABLE-CMP-NEXT:    [[TMP6:%.*]] = load ptr, ptr [[VFN]], align 8
 ; VTABLE-CMP-NEXT:    call void [[TMP6]](ptr [[D]])
 ; VTABLE-CMP-NEXT:    br label %[[IF_END_ICP6]]
@@ -66,7 +66,7 @@ define void @test(ptr %d) {
 ; FUNC-CMP-NEXT:    [[VTABLE:%.*]] = load ptr, ptr [[D]], align 8, !prof [[PROF9:![0-9]+]]
 ; FUNC-CMP-NEXT:    [[TMP0:%.*]] = tail call i1 @llvm.type.test(ptr [[VTABLE]], metadata !"Base1")
 ; FUNC-CMP-NEXT:    tail call void @llvm.assume(i1 [[TMP0]])
-; FUNC-CMP-NEXT:    [[VFN:%.*]] = getelementptr inbounds ptr, ptr [[VTABLE]], i64 1
+; FUNC-CMP-NEXT:    [[VFN:%.*]] = getelementptr inbounds i8, ptr [[VTABLE]], i64 8
 ; FUNC-CMP-NEXT:    [[TMP1:%.*]] = load ptr, ptr [[VFN]], align 8
 ; FUNC-CMP-NEXT:    [[TMP2:%.*]] = icmp eq ptr [[TMP1]], @Derived1_bar
 ; FUNC-CMP-NEXT:    br i1 [[TMP2]], label %[[IF_TRUE_DIRECT_TARG:.*]], label %[[IF_FALSE_ORIG_INDIRECT:.*]], !prof [[PROF10:![0-9]+]]

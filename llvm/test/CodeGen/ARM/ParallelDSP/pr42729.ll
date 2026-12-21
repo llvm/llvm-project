@@ -4,8 +4,8 @@
 define void @undef_no_return(ptr %a) {
 ; CHECK-LABEL: @undef_no_return(
 ; CHECK-NEXT:  entry:
-; CHECK-NEXT:    [[INCDEC_PTR21:%.*]] = getelementptr inbounds i16, ptr [[A:%.*]], i32 3
-; CHECK-NEXT:    [[INCDEC_PTR29:%.*]] = getelementptr inbounds i16, ptr [[A]], i32 4
+; CHECK-NEXT:    [[INCDEC_PTR21:%.*]] = getelementptr inbounds i8, ptr [[A:%.*]], i32 6
+; CHECK-NEXT:    [[INCDEC_PTR29:%.*]] = getelementptr inbounds i8, ptr [[A]], i32 8
 ; CHECK-NEXT:    br label [[FOR_BODY:%.*]]
 ; CHECK:       for.body:
 ; CHECK-NEXT:    [[TMP0:%.*]] = load i16, ptr [[INCDEC_PTR21]], align 2
@@ -17,10 +17,10 @@ define void @undef_no_return(ptr %a) {
 ; CHECK-NEXT:    [[TMP7:%.*]] = sext i16 [[TMP6]] to i32
 ; CHECK-NEXT:    [[CONV25:%.*]] = sext i16 [[TMP0]] to i32
 ; CHECK-NEXT:    [[UGLYGEP15:%.*]] = getelementptr i8, ptr undef, i32 undef
-; CHECK-NEXT:    [[SCEVGEP17:%.*]] = getelementptr i16, ptr [[UGLYGEP15]], i32 7
+; CHECK-NEXT:    [[SCEVGEP17:%.*]] = getelementptr i8, ptr [[UGLYGEP15]], i32 14
 ; CHECK-NEXT:    [[TMP8:%.*]] = load i16, ptr [[SCEVGEP17]], align 2
 ; CHECK-NEXT:    [[UGLYGEP12:%.*]] = getelementptr i8, ptr undef, i32 undef
-; CHECK-NEXT:    [[SCEVGEP14:%.*]] = getelementptr i16, ptr [[UGLYGEP12]], i32 6
+; CHECK-NEXT:    [[SCEVGEP14:%.*]] = getelementptr i8, ptr [[UGLYGEP12]], i32 12
 ; CHECK-NEXT:    [[TMP10:%.*]] = load i32, ptr [[SCEVGEP14]], align 2
 ; CHECK-NEXT:    [[TMP11:%.*]] = trunc i32 [[TMP10]] to i16
 ; CHECK-NEXT:    [[TMP12:%.*]] = call i32 @llvm.arm.smladx(i32 [[TMP10]], i32 [[TMP2]], i32 undef)
@@ -67,8 +67,8 @@ for.body:
 define i32 @return(ptr %a, ptr %b, i32 %N) {
 ; CHECK-LABEL: @return(
 ; CHECK-NEXT:  entry:
-; CHECK-NEXT:    [[INCDEC_PTR21:%.*]] = getelementptr inbounds i16, ptr [[A:%.*]], i32 3
-; CHECK-NEXT:    [[INCDEC_PTR29:%.*]] = getelementptr inbounds i16, ptr [[A]], i32 4
+; CHECK-NEXT:    [[INCDEC_PTR21:%.*]] = getelementptr inbounds i8, ptr [[A:%.*]], i32 6
+; CHECK-NEXT:    [[INCDEC_PTR29:%.*]] = getelementptr inbounds i8, ptr [[A]], i32 8
 ; CHECK-NEXT:    br label [[FOR_BODY:%.*]]
 ; CHECK:       for.body:
 ; CHECK-NEXT:    [[IV:%.*]] = phi i32 [ [[N:%.*]], [[ENTRY:%.*]] ], [ [[IV_NEXT:%.*]], [[FOR_BODY]] ]
@@ -82,8 +82,8 @@ define i32 @return(ptr %a, ptr %b, i32 %N) {
 ; CHECK-NEXT:    [[TMP7:%.*]] = sext i16 [[TMP6]] to i32
 ; CHECK-NEXT:    [[CONV25:%.*]] = sext i16 [[TMP0]] to i32
 ; CHECK-NEXT:    [[B_IDX:%.*]] = add nuw nsw i32 [[IV]], 1
-; CHECK-NEXT:    [[SCEVGEP17:%.*]] = getelementptr i16, ptr [[B:%.*]], i32 [[B_IDX]]
-; CHECK-NEXT:    [[SCEVGEP14:%.*]] = getelementptr i16, ptr [[B]], i32 [[IV]]
+; CHECK-NEXT:    [[SCEVGEP17:%.*]] = getelementptr [2 x i8], ptr [[B:%.*]], i32 [[B_IDX]]
+; CHECK-NEXT:    [[SCEVGEP14:%.*]] = getelementptr [2 x i8], ptr [[B]], i32 [[IV]]
 ; CHECK-NEXT:    [[TMP8:%.*]] = load i16, ptr [[SCEVGEP17]], align 2
 ; CHECK-NEXT:    [[TMP10:%.*]] = load i32, ptr [[SCEVGEP14]], align 2
 ; CHECK-NEXT:    [[TMP11:%.*]] = trunc i32 [[TMP10]] to i16

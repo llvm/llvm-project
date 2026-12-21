@@ -13,12 +13,12 @@ define void @test() {
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    store i32 0, ptr @a, align 16
 ; CHECK-NEXT:    store atomic i32 0, ptr @x release, align 16
-; CHECK-NEXT:    store i32 0, ptr getelementptr inbounds ([4 x i32], ptr @a, i64 0, i64 1), align 4
-; CHECK-NEXT:    store atomic i32 1, ptr getelementptr inbounds ([4 x i32], ptr @x, i64 0, i64 1) release, align 4
-; CHECK-NEXT:    store i32 0, ptr getelementptr inbounds ([4 x i32], ptr @a, i64 0, i64 2), align 8
-; CHECK-NEXT:    store atomic i32 2, ptr getelementptr inbounds ([4 x i32], ptr @x, i64 0, i64 2) release, align 8
-; CHECK-NEXT:    store i32 0, ptr getelementptr inbounds ([4 x i32], ptr @a, i64 0, i64 3), align 4
-; CHECK-NEXT:    store atomic i32 3, ptr getelementptr inbounds ([4 x i32], ptr @x, i64 0, i64 3) release, align 4
+; CHECK-NEXT:    store i32 0, ptr getelementptr inbounds (i8, ptr @a, i64 4), align 4
+; CHECK-NEXT:    store atomic i32 1, ptr getelementptr inbounds (i8, ptr @x, i64 4) release, align 4
+; CHECK-NEXT:    store i32 0, ptr getelementptr inbounds (i8, ptr @a, i64 8), align 8
+; CHECK-NEXT:    store atomic i32 2, ptr getelementptr inbounds (i8, ptr @x, i64 8) release, align 8
+; CHECK-NEXT:    store i32 0, ptr getelementptr inbounds (i8, ptr @a, i64 12), align 4
+; CHECK-NEXT:    store atomic i32 3, ptr getelementptr inbounds (i8, ptr @x, i64 12) release, align 4
 ; CHECK-NEXT:    ret void
 ;
 entry:

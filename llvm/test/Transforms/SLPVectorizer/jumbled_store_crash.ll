@@ -15,8 +15,8 @@ define dso_local void @j() local_unnamed_addr {
 ; X86-LABEL: @j(
 ; X86-NEXT:  entry:
 ; X86-NEXT:    [[TMP0:%.*]] = load ptr, ptr @b, align 8
-; X86-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds i32, ptr [[TMP0]], i64 4
-; X86-NEXT:    [[ARRAYIDX1:%.*]] = getelementptr inbounds i32, ptr [[TMP0]], i64 12
+; X86-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds i8, ptr [[TMP0]], i64 16
+; X86-NEXT:    [[ARRAYIDX1:%.*]] = getelementptr inbounds i8, ptr [[TMP0]], i64 48
 ; X86-NEXT:    [[TMP1:%.*]] = load i32, ptr @a, align 4
 ; X86-NEXT:    [[CONV19:%.*]] = sitofp i32 [[TMP1]] to float
 ; X86-NEXT:    [[TMP2:%.*]] = load <2 x i32>, ptr [[ARRAYIDX]], align 4
@@ -49,8 +49,8 @@ define dso_local void @j() local_unnamed_addr {
 ; AARCH64-LABEL: @j(
 ; AARCH64-NEXT:  entry:
 ; AARCH64-NEXT:    [[TMP0:%.*]] = load ptr, ptr @b, align 8
-; AARCH64-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds i32, ptr [[TMP0]], i64 4
-; AARCH64-NEXT:    [[ARRAYIDX1:%.*]] = getelementptr inbounds i32, ptr [[TMP0]], i64 12
+; AARCH64-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds i8, ptr [[TMP0]], i64 16
+; AARCH64-NEXT:    [[ARRAYIDX1:%.*]] = getelementptr inbounds i8, ptr [[TMP0]], i64 48
 ; AARCH64-NEXT:    [[TMP1:%.*]] = load i32, ptr @a, align 4
 ; AARCH64-NEXT:    [[CONV19:%.*]] = sitofp i32 [[TMP1]] to float
 ; AARCH64-NEXT:    [[TMP2:%.*]] = load <2 x i32>, ptr [[ARRAYIDX]], align 4

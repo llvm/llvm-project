@@ -443,7 +443,7 @@ define void @blend_fcmp_olt_f32(ptr noalias %dst, ptr noalias %src, i64 %n) {
 ; CHECK:  Cost of 1 for VF 2: canonical IV increment
 ; CHECK:  Cost of 0 for VF 2: EMIT-SCALAR vp<%bc.resume.val> = phi [ vp<[[VP2]]>, middle.block ], [ ir<0>, ir-bb<entry> ]
 ; CHECK:  Cost of 0 for VF 2: IR %iv = phi i64 [ 0, %entry ], [ %iv.next, %loop.latch ] (extra operand: vp<%bc.resume.val> from scalar.ph)
-; CHECK:  Cost of 0 for VF 2: IR %src.gep = getelementptr inbounds float, ptr %src, i64 %iv
+; CHECK:  Cost of 0 for VF 2: IR %src.gep = getelementptr inbounds [4 x i8], ptr %src, i64 %iv
 ; CHECK:  Cost of 0 for VF 2: IR %l = load float, ptr %src.gep, align 4
 ; CHECK:  Cost of 0 for VF 2: IR %c = fcmp olt float %l, 0.000000e+00
 ; CHECK:  Cost of 1 for VF 2: EMIT vp<%cmp.n> = icmp eq ir<%n>, vp<[[VP2]]>
@@ -464,7 +464,7 @@ define void @blend_fcmp_olt_f32(ptr noalias %dst, ptr noalias %src, i64 %n) {
 ; CHECK:  Cost of 1 for VF 4: canonical IV increment
 ; CHECK:  Cost of 0 for VF 4: EMIT-SCALAR vp<%bc.resume.val> = phi [ vp<[[VP2]]>, middle.block ], [ ir<0>, ir-bb<entry> ]
 ; CHECK:  Cost of 0 for VF 4: IR %iv = phi i64 [ 0, %entry ], [ %iv.next, %loop.latch ] (extra operand: vp<%bc.resume.val> from scalar.ph)
-; CHECK:  Cost of 0 for VF 4: IR %src.gep = getelementptr inbounds float, ptr %src, i64 %iv
+; CHECK:  Cost of 0 for VF 4: IR %src.gep = getelementptr inbounds [4 x i8], ptr %src, i64 %iv
 ; CHECK:  Cost of 0 for VF 4: IR %l = load float, ptr %src.gep, align 4
 ; CHECK:  Cost of 0 for VF 4: IR %c = fcmp olt float %l, 0.000000e+00
 ; CHECK:  Cost of 1 for VF 4: EMIT vp<%cmp.n> = icmp eq ir<%n>, vp<[[VP2]]>
@@ -515,7 +515,7 @@ define void @blend_fcmp_uno_f32(ptr noalias %dst, ptr noalias %src, i64 %n) {
 ; CHECK:  Cost of 1 for VF 2: canonical IV increment
 ; CHECK:  Cost of 0 for VF 2: EMIT-SCALAR vp<%bc.resume.val> = phi [ vp<[[VP2]]>, middle.block ], [ ir<0>, ir-bb<entry> ]
 ; CHECK:  Cost of 0 for VF 2: IR %iv = phi i64 [ 0, %entry ], [ %iv.next, %loop.latch ] (extra operand: vp<%bc.resume.val> from scalar.ph)
-; CHECK:  Cost of 0 for VF 2: IR %src.gep = getelementptr inbounds float, ptr %src, i64 %iv
+; CHECK:  Cost of 0 for VF 2: IR %src.gep = getelementptr inbounds [4 x i8], ptr %src, i64 %iv
 ; CHECK:  Cost of 0 for VF 2: IR %l = load float, ptr %src.gep, align 4
 ; CHECK:  Cost of 0 for VF 2: IR %c = fcmp uno float %l, 0.000000e+00
 ; CHECK:  Cost of 1 for VF 2: EMIT vp<%cmp.n> = icmp eq ir<%n>, vp<[[VP2]]>
@@ -536,7 +536,7 @@ define void @blend_fcmp_uno_f32(ptr noalias %dst, ptr noalias %src, i64 %n) {
 ; CHECK:  Cost of 1 for VF 4: canonical IV increment
 ; CHECK:  Cost of 0 for VF 4: EMIT-SCALAR vp<%bc.resume.val> = phi [ vp<[[VP2]]>, middle.block ], [ ir<0>, ir-bb<entry> ]
 ; CHECK:  Cost of 0 for VF 4: IR %iv = phi i64 [ 0, %entry ], [ %iv.next, %loop.latch ] (extra operand: vp<%bc.resume.val> from scalar.ph)
-; CHECK:  Cost of 0 for VF 4: IR %src.gep = getelementptr inbounds float, ptr %src, i64 %iv
+; CHECK:  Cost of 0 for VF 4: IR %src.gep = getelementptr inbounds [4 x i8], ptr %src, i64 %iv
 ; CHECK:  Cost of 0 for VF 4: IR %l = load float, ptr %src.gep, align 4
 ; CHECK:  Cost of 0 for VF 4: IR %c = fcmp uno float %l, 0.000000e+00
 ; CHECK:  Cost of 1 for VF 4: EMIT vp<%cmp.n> = icmp eq ir<%n>, vp<[[VP2]]>

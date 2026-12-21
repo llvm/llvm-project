@@ -13,9 +13,9 @@ define void @splat_root_reversed_loads(ptr %u, ptr %b, ptr %ext, i64 %n) {
 ; CHECK-NEXT:    br label %[[LOOP:.*]]
 ; CHECK:       [[LOOP]]:
 ; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
-; CHECK-NEXT:    [[U_ADDR:%.*]] = getelementptr inbounds [2 x double], ptr [[U]], i64 [[IV]]
+; CHECK-NEXT:    [[U_ADDR:%.*]] = getelementptr inbounds [16 x i8], ptr [[U]], i64 [[IV]]
 ; CHECK-NEXT:    [[B2_ADDR:%.*]] = getelementptr inbounds i8, ptr [[B]], i64 16
-; CHECK-NEXT:    [[EXT_ADDR:%.*]] = getelementptr inbounds double, ptr [[EXT]], i64 [[IV]]
+; CHECK-NEXT:    [[EXT_ADDR:%.*]] = getelementptr inbounds [8 x i8], ptr [[EXT]], i64 [[IV]]
 ; CHECK-NEXT:    [[TMP0:%.*]] = load <2 x double>, ptr [[U_ADDR]], align 8
 ; CHECK-NEXT:    [[TMP1:%.*]] = load <2 x double>, ptr [[B]], align 8
 ; CHECK-NEXT:    [[TMP2:%.*]] = load <2 x double>, ptr [[B2_ADDR]], align 8

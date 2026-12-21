@@ -8,7 +8,7 @@ target datalayout = "e-m:o-i64:64-f80:128-n8:16:32:64-S128"
 ; Though @unknown_global is initialized with constant values, we can't consider
 ; it as a constant, so we shouldn't unroll the loop.
 ; CHECK-LABEL: @foo
-; CHECK: %array_const_idx = getelementptr inbounds [9 x i32], ptr @unknown_global, i64 0, i64 %iv
+; CHECK: %array_const_idx = getelementptr inbounds [4 x i8], ptr @unknown_global, i64 %iv
 define i32 @foo(ptr noalias nocapture readonly %src) {
 entry:
   br label %loop
@@ -34,7 +34,7 @@ loop.end:                                            ; preds = %loop
 ; Similarly, we can't consider 'weak' symbols as a known constant value, so we
 ; shouldn't unroll the loop.
 ; CHECK-LABEL: @foo2
-; CHECK: %array_const_idx = getelementptr inbounds [9 x i32], ptr @weak_constant, i64 0, i64 %iv
+; CHECK: %array_const_idx = getelementptr inbounds [4 x i8], ptr @weak_constant, i64 %iv
 define i32 @foo2(ptr noalias nocapture readonly %src) {
 entry:
   br label %loop

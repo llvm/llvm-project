@@ -1,5 +1,5 @@
 ; REQUIRES: asserts
-; RUN: opt < %s -passes=loop-interchange -verify-dom-info -verify-loop-info \
+; RUN: opt -irparser-canonicalize-geps=false < %s -passes=loop-interchange -verify-dom-info -verify-loop-info \
 ; RUN:     -disable-output -debug -da-enable-dependence-test=all 2>&1 | FileCheck %s
 
 @a = dso_local global [256 x [256 x float]] zeroinitializer, align 4

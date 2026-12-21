@@ -72,7 +72,7 @@ define i32 @find_last_int_select(i64 %N, ptr %data, i32 %a) {
 ; IC2-NEXT:  ir-bb<loop>:
 ; IC2-NEXT:    IR   %iv = phi i64 [ 0, %scalar.ph ], [ %iv.next, %loop ] (extra operand: vp<%bc.resume.val> from ir-bb<scalar.ph>)
 ; IC2-NEXT:    IR   %data.phi = phi i32 [ -1, %scalar.ph ], [ %select.data, %loop ] (extra operand: vp<%bc.merge.rdx> from ir-bb<scalar.ph>)
-; IC2-NEXT:    IR   %ld.addr = getelementptr inbounds i32, ptr %data, i64 %iv
+; IC2-NEXT:    IR   %ld.addr = getelementptr inbounds [4 x i8], ptr %data, i64 %iv
 ; IC2-NEXT:    IR   %ld = load i32, ptr %ld.addr, align 4
 ; IC2-NEXT:    IR   %select.cmp = icmp slt i32 %a, %ld
 ; IC2-NEXT:    IR   %select.data = select i1 %select.cmp, i32 %ld, i32 %data.phi

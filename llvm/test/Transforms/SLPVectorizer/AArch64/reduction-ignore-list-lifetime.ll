@@ -12,9 +12,9 @@ define i32 @test(ptr %p, ptr %q, ptr %r) {
 ; CHECK-NEXT:    [[L0:%.*]] = load i32, ptr [[P]], align 4
 ; CHECK-NEXT:    [[F0:%.*]] = freeze i32 [[L0]]
 ; CHECK-NEXT:    store i32 [[F0]], ptr [[Q]], align 4
-; CHECK-NEXT:    [[P2:%.*]] = getelementptr inbounds i32, ptr [[P]], i64 2
+; CHECK-NEXT:    [[P2:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 8
 ; CHECK-NEXT:    [[L2:%.*]] = load i32, ptr [[P2]], align 4
-; CHECK-NEXT:    [[Q1:%.*]] = getelementptr inbounds i32, ptr [[Q]], i64 1
+; CHECK-NEXT:    [[Q1:%.*]] = getelementptr inbounds i8, ptr [[Q]], i64 4
 ; CHECK-NEXT:    store i32 [[L2]], ptr [[Q1]], align 4
 ; CHECK-NEXT:    br label %[[EXIT:.*]]
 ; CHECK:       [[EXIT]]:

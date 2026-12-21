@@ -16,9 +16,9 @@ define void @fmul_constant_lane_rows(ptr %p, ptr %out, double %c0, double %c1, d
 ; CHECK-SAME: ptr [[P:%.*]], ptr [[OUT:%.*]], double [[C0:%.*]], double [[C1:%.*]], double [[C2:%.*]], double [[C3:%.*]], double [[C4:%.*]], double [[C5:%.*]], double [[C6:%.*]], double [[C7:%.*]], double [[C8:%.*]]) #[[ATTR0:[0-9]+]] {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
 ; CHECK-NEXT:    [[L0:%.*]] = load double, ptr [[P]], align 8
-; CHECK-NEXT:    [[P1:%.*]] = getelementptr double, ptr [[P]], i64 1
+; CHECK-NEXT:    [[P1:%.*]] = getelementptr i8, ptr [[P]], i64 8
 ; CHECK-NEXT:    [[L1:%.*]] = load double, ptr [[P1]], align 8
-; CHECK-NEXT:    [[P2:%.*]] = getelementptr double, ptr [[P]], i64 2
+; CHECK-NEXT:    [[P2:%.*]] = getelementptr i8, ptr [[P]], i64 16
 ; CHECK-NEXT:    [[L2:%.*]] = load double, ptr [[P2]], align 8
 ; CHECK-NEXT:    [[A00:%.*]] = fmul fast double [[L0]], [[C0]]
 ; CHECK-NEXT:    [[A01:%.*]] = fmul fast double [[L1]], [[C1]]
@@ -36,11 +36,11 @@ define void @fmul_constant_lane_rows(ptr %p, ptr %out, double %c0, double %c1, d
 ; CHECK-NEXT:    [[D03:%.*]] = fmul fast double [[L2]], [[C8]]
 ; CHECK-NEXT:    [[D:%.*]] = fadd fast double [[D02]], [[D03]]
 ; CHECK-NEXT:    store double [[A]], ptr [[OUT]], align 8
-; CHECK-NEXT:    [[O1:%.*]] = getelementptr double, ptr [[OUT]], i64 1
+; CHECK-NEXT:    [[O1:%.*]] = getelementptr i8, ptr [[OUT]], i64 8
 ; CHECK-NEXT:    store double [[B]], ptr [[O1]], align 8
-; CHECK-NEXT:    [[O2:%.*]] = getelementptr double, ptr [[OUT]], i64 2
+; CHECK-NEXT:    [[O2:%.*]] = getelementptr i8, ptr [[OUT]], i64 16
 ; CHECK-NEXT:    store double [[D]], ptr [[O2]], align 8
-; CHECK-NEXT:    [[O3:%.*]] = getelementptr double, ptr [[OUT]], i64 3
+; CHECK-NEXT:    [[O3:%.*]] = getelementptr i8, ptr [[OUT]], i64 24
 ; CHECK-NEXT:    store double 0.000000e+00, ptr [[O3]], align 8
 ; CHECK-NEXT:    ret void
 ;
@@ -82,9 +82,9 @@ entry:
 define void @fadd_without_fmul_lane(ptr %a, ptr %b, ptr %z, ptr %out) {
 ; CHECK-LABEL: define void @fadd_without_fmul_lane(
 ; CHECK-SAME: ptr [[A:%.*]], ptr [[B:%.*]], ptr [[Z:%.*]], ptr [[OUT:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    [[A2P:%.*]] = getelementptr inbounds float, ptr [[A]], i64 2
+; CHECK-NEXT:    [[A2P:%.*]] = getelementptr inbounds i8, ptr [[A]], i64 8
 ; CHECK-NEXT:    [[A2:%.*]] = load float, ptr [[A2P]], align 4
-; CHECK-NEXT:    [[B2P:%.*]] = getelementptr inbounds float, ptr [[B]], i64 2
+; CHECK-NEXT:    [[B2P:%.*]] = getelementptr inbounds i8, ptr [[B]], i64 8
 ; CHECK-NEXT:    [[B2:%.*]] = load float, ptr [[B2P]], align 4
 ; CHECK-NEXT:    [[TMP1:%.*]] = load <2 x float>, ptr [[A]], align 4
 ; CHECK-NEXT:    [[TMP2:%.*]] = load <2 x float>, ptr [[B]], align 4

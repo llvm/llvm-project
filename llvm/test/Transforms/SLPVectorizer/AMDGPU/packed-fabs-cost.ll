@@ -17,9 +17,9 @@ define void @fadd_fabs_load_store_v2f32(ptr addrspace(1) %px, ptr addrspace(1) %
 ;
 ; GFX908-LABEL: define void @fadd_fabs_load_store_v2f32(
 ; GFX908-SAME: ptr addrspace(1) [[PX:%.*]], ptr addrspace(1) [[PY:%.*]], ptr addrspace(1) [[OUT:%.*]]) {
-; GFX908-NEXT:    [[PX1:%.*]] = getelementptr inbounds float, ptr addrspace(1) [[PX]], i64 1
-; GFX908-NEXT:    [[PY1:%.*]] = getelementptr inbounds float, ptr addrspace(1) [[PY]], i64 1
-; GFX908-NEXT:    [[OUT1:%.*]] = getelementptr inbounds float, ptr addrspace(1) [[OUT]], i64 1
+; GFX908-NEXT:    [[PX1:%.*]] = getelementptr inbounds i8, ptr addrspace(1) [[PX]], i64 4
+; GFX908-NEXT:    [[PY1:%.*]] = getelementptr inbounds i8, ptr addrspace(1) [[PY]], i64 4
+; GFX908-NEXT:    [[OUT1:%.*]] = getelementptr inbounds i8, ptr addrspace(1) [[OUT]], i64 4
 ; GFX908-NEXT:    [[X0:%.*]] = load float, ptr addrspace(1) [[PX]], align 8
 ; GFX908-NEXT:    [[X1:%.*]] = load float, ptr addrspace(1) [[PX1]], align 4
 ; GFX908-NEXT:    [[Y0:%.*]] = load float, ptr addrspace(1) [[PY]], align 8
@@ -69,10 +69,10 @@ define void @fadd_fabs_load_store_v2f32(ptr addrspace(1) %px, ptr addrspace(1) %
 define void @fma_fabs_load_store_v2f32(ptr addrspace(1) %px, ptr addrspace(1) %py, ptr addrspace(1) %pz, ptr addrspace(1) %out) {
 ; GFX908-LABEL: define void @fma_fabs_load_store_v2f32(
 ; GFX908-SAME: ptr addrspace(1) [[PX:%.*]], ptr addrspace(1) [[PY:%.*]], ptr addrspace(1) [[PZ:%.*]], ptr addrspace(1) [[OUT:%.*]]) {
-; GFX908-NEXT:    [[PX1:%.*]] = getelementptr inbounds float, ptr addrspace(1) [[PX]], i64 1
-; GFX908-NEXT:    [[PY1:%.*]] = getelementptr inbounds float, ptr addrspace(1) [[PY]], i64 1
-; GFX908-NEXT:    [[PZ1:%.*]] = getelementptr inbounds float, ptr addrspace(1) [[PZ]], i64 1
-; GFX908-NEXT:    [[OUT1:%.*]] = getelementptr inbounds float, ptr addrspace(1) [[OUT]], i64 1
+; GFX908-NEXT:    [[PX1:%.*]] = getelementptr inbounds i8, ptr addrspace(1) [[PX]], i64 4
+; GFX908-NEXT:    [[PY1:%.*]] = getelementptr inbounds i8, ptr addrspace(1) [[PY]], i64 4
+; GFX908-NEXT:    [[PZ1:%.*]] = getelementptr inbounds i8, ptr addrspace(1) [[PZ]], i64 4
+; GFX908-NEXT:    [[OUT1:%.*]] = getelementptr inbounds i8, ptr addrspace(1) [[OUT]], i64 4
 ; GFX908-NEXT:    [[X0:%.*]] = load float, ptr addrspace(1) [[PX]], align 8
 ; GFX908-NEXT:    [[X1:%.*]] = load float, ptr addrspace(1) [[PX1]], align 4
 ; GFX908-NEXT:    [[Y0:%.*]] = load float, ptr addrspace(1) [[PY]], align 8
@@ -264,7 +264,7 @@ define <2 x float> @fadd_fneg_fabs_multi_use_v2f32(<2 x float> %x, <2 x float> %
 ; GFX908-NEXT:    [[N1:%.*]] = fneg float [[F1]]
 ; GFX908-NEXT:    [[R0:%.*]] = fadd float [[Y0]], [[N0]]
 ; GFX908-NEXT:    [[R1:%.*]] = fadd float [[Y1]], [[N1]]
-; GFX908-NEXT:    [[OUT1:%.*]] = getelementptr inbounds float, ptr addrspace(1) [[OUT]], i64 1
+; GFX908-NEXT:    [[OUT1:%.*]] = getelementptr inbounds i8, ptr addrspace(1) [[OUT]], i64 4
 ; GFX908-NEXT:    store volatile float [[N0]], ptr addrspace(1) [[OUT]], align 8
 ; GFX908-NEXT:    store volatile float [[N1]], ptr addrspace(1) [[OUT1]], align 4
 ; GFX908-NEXT:    [[I0:%.*]] = insertelement <2 x float> poison, float [[R0]], i64 0
@@ -276,7 +276,7 @@ define <2 x float> @fadd_fneg_fabs_multi_use_v2f32(<2 x float> %x, <2 x float> %
 ; GFX90A-NEXT:    [[TMP1:%.*]] = call <2 x float> @llvm.fabs.v2f32(<2 x float> [[X]])
 ; GFX90A-NEXT:    [[TMP2:%.*]] = fneg <2 x float> [[TMP1]]
 ; GFX90A-NEXT:    [[TMP3:%.*]] = fadd <2 x float> [[Y]], [[TMP2]]
-; GFX90A-NEXT:    [[OUT1:%.*]] = getelementptr inbounds float, ptr addrspace(1) [[OUT]], i64 1
+; GFX90A-NEXT:    [[OUT1:%.*]] = getelementptr inbounds i8, ptr addrspace(1) [[OUT]], i64 4
 ; GFX90A-NEXT:    [[TMP4:%.*]] = extractelement <2 x float> [[TMP2]], i64 0
 ; GFX90A-NEXT:    store volatile float [[TMP4]], ptr addrspace(1) [[OUT]], align 8
 ; GFX90A-NEXT:    [[TMP5:%.*]] = extractelement <2 x float> [[TMP2]], i64 1
@@ -288,7 +288,7 @@ define <2 x float> @fadd_fneg_fabs_multi_use_v2f32(<2 x float> %x, <2 x float> %
 ; GFX1251-NEXT:    [[TMP1:%.*]] = call <2 x float> @llvm.fabs.v2f32(<2 x float> [[X]])
 ; GFX1251-NEXT:    [[TMP2:%.*]] = fneg <2 x float> [[TMP1]]
 ; GFX1251-NEXT:    [[TMP3:%.*]] = fadd <2 x float> [[Y]], [[TMP2]]
-; GFX1251-NEXT:    [[OUT1:%.*]] = getelementptr inbounds float, ptr addrspace(1) [[OUT]], i64 1
+; GFX1251-NEXT:    [[OUT1:%.*]] = getelementptr inbounds i8, ptr addrspace(1) [[OUT]], i64 4
 ; GFX1251-NEXT:    [[TMP4:%.*]] = extractelement <2 x float> [[TMP2]], i64 0
 ; GFX1251-NEXT:    store volatile float [[TMP4]], ptr addrspace(1) [[OUT]], align 8
 ; GFX1251-NEXT:    [[TMP5:%.*]] = extractelement <2 x float> [[TMP2]], i64 1

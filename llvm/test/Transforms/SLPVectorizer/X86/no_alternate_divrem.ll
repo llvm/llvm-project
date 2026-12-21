@@ -93,10 +93,10 @@ entry:
 define void @test_urem_add(ptr %arr1, ptr %arr2, i32 %a0, i32 %a1, i32 %a2, i32 %a3) {
 ; CHECK-LABEL: @test_urem_add(
 ; CHECK-NEXT:  entry:
-; CHECK-NEXT:    [[GEP1_2:%.*]] = getelementptr i32, ptr [[ARR1:%.*]], i32 2
-; CHECK-NEXT:    [[GEP1_3:%.*]] = getelementptr i32, ptr [[ARR1]], i32 3
-; CHECK-NEXT:    [[GEP2_2:%.*]] = getelementptr i32, ptr [[ARR2:%.*]], i32 2
-; CHECK-NEXT:    [[GEP2_3:%.*]] = getelementptr i32, ptr [[ARR2]], i32 3
+; CHECK-NEXT:    [[GEP1_2:%.*]] = getelementptr i8, ptr [[ARR1:%.*]], i64 8
+; CHECK-NEXT:    [[GEP1_3:%.*]] = getelementptr i8, ptr [[ARR1]], i64 12
+; CHECK-NEXT:    [[GEP2_2:%.*]] = getelementptr i8, ptr [[ARR2:%.*]], i64 8
+; CHECK-NEXT:    [[GEP2_3:%.*]] = getelementptr i8, ptr [[ARR2]], i64 12
 ; CHECK-NEXT:    [[V2:%.*]] = load i32, ptr [[GEP1_2]], align 4
 ; CHECK-NEXT:    [[V3:%.*]] = load i32, ptr [[GEP1_3]], align 4
 ; CHECK-NEXT:    [[TMP0:%.*]] = insertelement <2 x i32> poison, i32 [[A0:%.*]], i64 0
@@ -152,10 +152,10 @@ entry:
 define void @test_srem_add(ptr %arr1, ptr %arr2, i32 %a0, i32 %a1, i32 %a2, i32 %a3) {
 ; CHECK-LABEL: @test_srem_add(
 ; CHECK-NEXT:  entry:
-; CHECK-NEXT:    [[GEP1_2:%.*]] = getelementptr i32, ptr [[ARR1:%.*]], i32 2
-; CHECK-NEXT:    [[GEP1_3:%.*]] = getelementptr i32, ptr [[ARR1]], i32 3
-; CHECK-NEXT:    [[GEP2_2:%.*]] = getelementptr i32, ptr [[ARR2:%.*]], i32 2
-; CHECK-NEXT:    [[GEP2_3:%.*]] = getelementptr i32, ptr [[ARR2]], i32 3
+; CHECK-NEXT:    [[GEP1_2:%.*]] = getelementptr i8, ptr [[ARR1:%.*]], i64 8
+; CHECK-NEXT:    [[GEP1_3:%.*]] = getelementptr i8, ptr [[ARR1]], i64 12
+; CHECK-NEXT:    [[GEP2_2:%.*]] = getelementptr i8, ptr [[ARR2:%.*]], i64 8
+; CHECK-NEXT:    [[GEP2_3:%.*]] = getelementptr i8, ptr [[ARR2]], i64 12
 ; CHECK-NEXT:    [[V2:%.*]] = load i32, ptr [[GEP1_2]], align 4
 ; CHECK-NEXT:    [[V3:%.*]] = load i32, ptr [[GEP1_3]], align 4
 ; CHECK-NEXT:    [[TMP0:%.*]] = insertelement <2 x i32> poison, i32 [[A0:%.*]], i64 0

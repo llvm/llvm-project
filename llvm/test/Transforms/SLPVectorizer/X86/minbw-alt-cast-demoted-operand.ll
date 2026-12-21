@@ -6,7 +6,7 @@ define void @alt_zext_sext_unsigned_demoted_operand(ptr noalias %p, ptr noalias 
 ; CHECK-SAME: ptr noalias [[P:%.*]], ptr noalias [[Q:%.*]]) {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
 ; CHECK-NEXT:    [[PA0:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 0
-; CHECK-NEXT:    [[PQ0:%.*]] = getelementptr inbounds i32, ptr [[Q]], i64 0
+; CHECK-NEXT:    [[PQ0:%.*]] = getelementptr inbounds i8, ptr [[Q]], i64 0
 ; CHECK-NEXT:    [[TMP0:%.*]] = load <4 x i8>, ptr [[PA0]], align 1
 ; CHECK-NEXT:    [[TMP1:%.*]] = zext <4 x i8> [[TMP0]] to <4 x i32>
 ; CHECK-NEXT:    [[TMP4:%.*]] = icmp ult <4 x i8> [[TMP0]], splat (i8 -6)
@@ -65,7 +65,7 @@ define void @alt_sext_zext_signed_demoted_operand(ptr noalias %p, ptr noalias %q
 ; CHECK-SAME: ptr noalias [[P:%.*]], ptr noalias [[Q:%.*]]) {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
 ; CHECK-NEXT:    [[PA0:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 0
-; CHECK-NEXT:    [[PQ0:%.*]] = getelementptr inbounds i32, ptr [[Q]], i64 0
+; CHECK-NEXT:    [[PQ0:%.*]] = getelementptr inbounds i8, ptr [[Q]], i64 0
 ; CHECK-NEXT:    [[TMP0:%.*]] = load <4 x i8>, ptr [[PA0]], align 1
 ; CHECK-NEXT:    [[TMP8:%.*]] = sext <4 x i8> [[TMP0]] to <4 x i16>
 ; CHECK-NEXT:    [[TMP1:%.*]] = sext <4 x i16> [[TMP8]] to <4 x i32>
@@ -127,7 +127,7 @@ define void @alt_uitofp_sitofp_unsigned_demoted_operand(ptr noalias %p, ptr noal
 ; CHECK-SAME: ptr noalias [[P:%.*]], ptr noalias [[Q:%.*]]) {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
 ; CHECK-NEXT:    [[PA0:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 0
-; CHECK-NEXT:    [[PQ0:%.*]] = getelementptr inbounds i32, ptr [[Q]], i64 0
+; CHECK-NEXT:    [[PQ0:%.*]] = getelementptr inbounds i8, ptr [[Q]], i64 0
 ; CHECK-NEXT:    [[TMP0:%.*]] = load <4 x i8>, ptr [[PA0]], align 1
 ; CHECK-NEXT:    [[TMP1:%.*]] = uitofp <4 x i8> [[TMP0]] to <4 x float>
 ; CHECK-NEXT:    [[TMP4:%.*]] = bitcast <4 x float> [[TMP1]] to <4 x i32>
@@ -186,7 +186,7 @@ define void @alt_sitofp_uitofp_signed_demoted_operand(ptr noalias %p, ptr noalia
 ; CHECK-SAME: ptr noalias [[P:%.*]], ptr noalias [[Q:%.*]]) {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
 ; CHECK-NEXT:    [[PA0:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 0
-; CHECK-NEXT:    [[PQ0:%.*]] = getelementptr inbounds i32, ptr [[Q]], i64 0
+; CHECK-NEXT:    [[PQ0:%.*]] = getelementptr inbounds i8, ptr [[Q]], i64 0
 ; CHECK-NEXT:    [[TMP0:%.*]] = load <4 x i8>, ptr [[PA0]], align 1
 ; CHECK-NEXT:    [[TMP8:%.*]] = sext <4 x i8> [[TMP0]] to <4 x i16>
 ; CHECK-NEXT:    [[TMP1:%.*]] = sitofp <4 x i16> [[TMP8]] to <4 x float>

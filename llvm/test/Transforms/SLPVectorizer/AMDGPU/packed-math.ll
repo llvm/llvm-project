@@ -85,15 +85,15 @@ define amdgpu_kernel void @test1_fma_v2f16(ptr addrspace(3) %a, ptr addrspace(3)
 ; VI-NEXT:    [[I1:%.*]] = load half, ptr addrspace(3) [[B:%.*]], align 2
 ; VI-NEXT:    [[I2:%.*]] = load half, ptr addrspace(3) [[C:%.*]], align 2
 ; VI-NEXT:    [[FMA0:%.*]] = call half @llvm.fma.f16(half [[I0]], half [[I1]], half [[I2]])
-; VI-NEXT:    [[ARRAYIDX3:%.*]] = getelementptr inbounds half, ptr addrspace(3) [[A]], i64 1
+; VI-NEXT:    [[ARRAYIDX3:%.*]] = getelementptr inbounds i8, ptr addrspace(3) [[A]], i32 2
 ; VI-NEXT:    [[I3:%.*]] = load half, ptr addrspace(3) [[ARRAYIDX3]], align 2
-; VI-NEXT:    [[ARRAYIDX4:%.*]] = getelementptr inbounds half, ptr addrspace(3) [[B]], i64 1
+; VI-NEXT:    [[ARRAYIDX4:%.*]] = getelementptr inbounds i8, ptr addrspace(3) [[B]], i32 2
 ; VI-NEXT:    [[I4:%.*]] = load half, ptr addrspace(3) [[ARRAYIDX4]], align 2
-; VI-NEXT:    [[ARRAYIDX5:%.*]] = getelementptr inbounds half, ptr addrspace(3) [[C]], i64 1
+; VI-NEXT:    [[ARRAYIDX5:%.*]] = getelementptr inbounds i8, ptr addrspace(3) [[C]], i32 2
 ; VI-NEXT:    [[I5:%.*]] = load half, ptr addrspace(3) [[ARRAYIDX5]], align 2
 ; VI-NEXT:    [[FMA1:%.*]] = call half @llvm.fma.f16(half [[I3]], half [[I4]], half [[I5]])
 ; VI-NEXT:    store half [[FMA0]], ptr addrspace(3) [[D:%.*]], align 2
-; VI-NEXT:    [[ARRAYIDX6:%.*]] = getelementptr inbounds half, ptr addrspace(3) [[D]], i64 1
+; VI-NEXT:    [[ARRAYIDX6:%.*]] = getelementptr inbounds i8, ptr addrspace(3) [[D]], i32 2
 ; VI-NEXT:    store half [[FMA1]], ptr addrspace(3) [[ARRAYIDX6]], align 2
 ; VI-NEXT:    ret void
 ;
@@ -126,11 +126,11 @@ define amdgpu_kernel void @mul_scalar_v2f16(ptr addrspace(3) %a, half %scalar, p
 ; VI-LABEL: @mul_scalar_v2f16(
 ; VI-NEXT:    [[I0:%.*]] = load half, ptr addrspace(3) [[A:%.*]], align 2
 ; VI-NEXT:    [[MUL:%.*]] = fmul half [[I0]], [[SCALAR:%.*]]
-; VI-NEXT:    [[ARRAYIDX3:%.*]] = getelementptr inbounds half, ptr addrspace(3) [[A]], i64 1
+; VI-NEXT:    [[ARRAYIDX3:%.*]] = getelementptr inbounds i8, ptr addrspace(3) [[A]], i32 2
 ; VI-NEXT:    [[I3:%.*]] = load half, ptr addrspace(3) [[ARRAYIDX3]], align 2
 ; VI-NEXT:    [[MUL5:%.*]] = fmul half [[I3]], [[SCALAR]]
 ; VI-NEXT:    store half [[MUL]], ptr addrspace(3) [[C:%.*]], align 2
-; VI-NEXT:    [[ARRAYIDX5:%.*]] = getelementptr inbounds half, ptr addrspace(3) [[C]], i64 1
+; VI-NEXT:    [[ARRAYIDX5:%.*]] = getelementptr inbounds i8, ptr addrspace(3) [[C]], i32 2
 ; VI-NEXT:    store half [[MUL5]], ptr addrspace(3) [[ARRAYIDX5]], align 2
 ; VI-NEXT:    ret void
 ;
@@ -155,11 +155,11 @@ define amdgpu_kernel void @fabs_v2f16(ptr addrspace(3) %a, ptr addrspace(3) %c) 
 ; VI-LABEL: @fabs_v2f16(
 ; VI-NEXT:    [[I0:%.*]] = load half, ptr addrspace(3) [[A:%.*]], align 2
 ; VI-NEXT:    [[FABS0:%.*]] = call half @llvm.fabs.f16(half [[I0]])
-; VI-NEXT:    [[ARRAYIDX3:%.*]] = getelementptr inbounds half, ptr addrspace(3) [[A]], i64 1
+; VI-NEXT:    [[ARRAYIDX3:%.*]] = getelementptr inbounds i8, ptr addrspace(3) [[A]], i32 2
 ; VI-NEXT:    [[I3:%.*]] = load half, ptr addrspace(3) [[ARRAYIDX3]], align 2
 ; VI-NEXT:    [[FABS1:%.*]] = call half @llvm.fabs.f16(half [[I3]])
 ; VI-NEXT:    store half [[FABS0]], ptr addrspace(3) [[C:%.*]], align 2
-; VI-NEXT:    [[ARRAYIDX5:%.*]] = getelementptr inbounds half, ptr addrspace(3) [[C]], i64 1
+; VI-NEXT:    [[ARRAYIDX5:%.*]] = getelementptr inbounds i8, ptr addrspace(3) [[C]], i32 2
 ; VI-NEXT:    store half [[FABS1]], ptr addrspace(3) [[ARRAYIDX5]], align 2
 ; VI-NEXT:    ret void
 ;
@@ -190,16 +190,16 @@ define amdgpu_kernel void @test1_fabs_fma_v2f16(ptr addrspace(3) %a, ptr addrspa
 ; VI-NEXT:    [[I2:%.*]] = load half, ptr addrspace(3) [[C:%.*]], align 2
 ; VI-NEXT:    [[I0_FABS:%.*]] = call half @llvm.fabs.f16(half [[I0]])
 ; VI-NEXT:    [[FMA0:%.*]] = call half @llvm.fma.f16(half [[I0_FABS]], half [[I1]], half [[I2]])
-; VI-NEXT:    [[ARRAYIDX3:%.*]] = getelementptr inbounds half, ptr addrspace(3) [[A]], i64 1
+; VI-NEXT:    [[ARRAYIDX3:%.*]] = getelementptr inbounds i8, ptr addrspace(3) [[A]], i32 2
 ; VI-NEXT:    [[I3:%.*]] = load half, ptr addrspace(3) [[ARRAYIDX3]], align 2
-; VI-NEXT:    [[ARRAYIDX4:%.*]] = getelementptr inbounds half, ptr addrspace(3) [[B]], i64 1
+; VI-NEXT:    [[ARRAYIDX4:%.*]] = getelementptr inbounds i8, ptr addrspace(3) [[B]], i32 2
 ; VI-NEXT:    [[I4:%.*]] = load half, ptr addrspace(3) [[ARRAYIDX4]], align 2
-; VI-NEXT:    [[ARRAYIDX5:%.*]] = getelementptr inbounds half, ptr addrspace(3) [[C]], i64 1
+; VI-NEXT:    [[ARRAYIDX5:%.*]] = getelementptr inbounds i8, ptr addrspace(3) [[C]], i32 2
 ; VI-NEXT:    [[I5:%.*]] = load half, ptr addrspace(3) [[ARRAYIDX5]], align 2
 ; VI-NEXT:    [[I3_FABS:%.*]] = call half @llvm.fabs.f16(half [[I3]])
 ; VI-NEXT:    [[FMA1:%.*]] = call half @llvm.fma.f16(half [[I3_FABS]], half [[I4]], half [[I5]])
 ; VI-NEXT:    store half [[FMA0]], ptr addrspace(3) [[D:%.*]], align 2
-; VI-NEXT:    [[ARRAYIDX6:%.*]] = getelementptr inbounds half, ptr addrspace(3) [[D]], i64 1
+; VI-NEXT:    [[ARRAYIDX6:%.*]] = getelementptr inbounds i8, ptr addrspace(3) [[D]], i32 2
 ; VI-NEXT:    store half [[FMA1]], ptr addrspace(3) [[ARRAYIDX6]], align 2
 ; VI-NEXT:    ret void
 ;
@@ -228,7 +228,7 @@ define amdgpu_kernel void @test1_fabs_scalar_fma_v2f16(ptr addrspace(3) %a, ptr 
 ; GFX9-LABEL: @test1_fabs_scalar_fma_v2f16(
 ; GFX9-NEXT:    [[I1:%.*]] = load half, ptr addrspace(3) [[B:%.*]], align 2
 ; GFX9-NEXT:    [[I1_FABS:%.*]] = call half @llvm.fabs.f16(half [[I1]])
-; GFX9-NEXT:    [[ARRAYIDX4:%.*]] = getelementptr inbounds half, ptr addrspace(3) [[B]], i64 1
+; GFX9-NEXT:    [[ARRAYIDX4:%.*]] = getelementptr inbounds i8, ptr addrspace(3) [[B]], i32 2
 ; GFX9-NEXT:    [[I4:%.*]] = load half, ptr addrspace(3) [[ARRAYIDX4]], align 2
 ; GFX9-NEXT:    [[TMP1:%.*]] = load <2 x half>, ptr addrspace(3) [[A:%.*]], align 2
 ; GFX9-NEXT:    [[TMP2:%.*]] = load <2 x half>, ptr addrspace(3) [[C:%.*]], align 2
@@ -244,15 +244,15 @@ define amdgpu_kernel void @test1_fabs_scalar_fma_v2f16(ptr addrspace(3) %a, ptr 
 ; VI-NEXT:    [[I2:%.*]] = load half, ptr addrspace(3) [[C:%.*]], align 2
 ; VI-NEXT:    [[I1_FABS:%.*]] = call half @llvm.fabs.f16(half [[I1]])
 ; VI-NEXT:    [[FMA0:%.*]] = call half @llvm.fma.f16(half [[I0]], half [[I1_FABS]], half [[I2]])
-; VI-NEXT:    [[ARRAYIDX3:%.*]] = getelementptr inbounds half, ptr addrspace(3) [[A]], i64 1
+; VI-NEXT:    [[ARRAYIDX3:%.*]] = getelementptr inbounds i8, ptr addrspace(3) [[A]], i32 2
 ; VI-NEXT:    [[I3:%.*]] = load half, ptr addrspace(3) [[ARRAYIDX3]], align 2
-; VI-NEXT:    [[ARRAYIDX4:%.*]] = getelementptr inbounds half, ptr addrspace(3) [[B]], i64 1
+; VI-NEXT:    [[ARRAYIDX4:%.*]] = getelementptr inbounds i8, ptr addrspace(3) [[B]], i32 2
 ; VI-NEXT:    [[I4:%.*]] = load half, ptr addrspace(3) [[ARRAYIDX4]], align 2
-; VI-NEXT:    [[ARRAYIDX5:%.*]] = getelementptr inbounds half, ptr addrspace(3) [[C]], i64 1
+; VI-NEXT:    [[ARRAYIDX5:%.*]] = getelementptr inbounds i8, ptr addrspace(3) [[C]], i32 2
 ; VI-NEXT:    [[I5:%.*]] = load half, ptr addrspace(3) [[ARRAYIDX5]], align 2
 ; VI-NEXT:    [[FMA1:%.*]] = call half @llvm.fma.f16(half [[I3]], half [[I4]], half [[I5]])
 ; VI-NEXT:    store half [[FMA0]], ptr addrspace(3) [[D:%.*]], align 2
-; VI-NEXT:    [[ARRAYIDX6:%.*]] = getelementptr inbounds half, ptr addrspace(3) [[D]], i64 1
+; VI-NEXT:    [[ARRAYIDX6:%.*]] = getelementptr inbounds i8, ptr addrspace(3) [[D]], i32 2
 ; VI-NEXT:    store half [[FMA1]], ptr addrspace(3) [[ARRAYIDX6]], align 2
 ; VI-NEXT:    ret void
 ;
@@ -285,11 +285,11 @@ define amdgpu_kernel void @canonicalize_v2f16(ptr addrspace(3) %a, ptr addrspace
 ; VI-LABEL: @canonicalize_v2f16(
 ; VI-NEXT:    [[I0:%.*]] = load half, ptr addrspace(3) [[A:%.*]], align 2
 ; VI-NEXT:    [[CANONICALIZE0:%.*]] = call half @llvm.canonicalize.f16(half [[I0]])
-; VI-NEXT:    [[ARRAYIDX3:%.*]] = getelementptr inbounds half, ptr addrspace(3) [[A]], i64 1
+; VI-NEXT:    [[ARRAYIDX3:%.*]] = getelementptr inbounds i8, ptr addrspace(3) [[A]], i32 2
 ; VI-NEXT:    [[I3:%.*]] = load half, ptr addrspace(3) [[ARRAYIDX3]], align 2
 ; VI-NEXT:    [[CANONICALIZE1:%.*]] = call half @llvm.canonicalize.f16(half [[I3]])
 ; VI-NEXT:    store half [[CANONICALIZE0]], ptr addrspace(3) [[C:%.*]], align 2
-; VI-NEXT:    [[ARRAYIDX5:%.*]] = getelementptr inbounds half, ptr addrspace(3) [[C]], i64 1
+; VI-NEXT:    [[ARRAYIDX5:%.*]] = getelementptr inbounds i8, ptr addrspace(3) [[C]], i32 2
 ; VI-NEXT:    store half [[CANONICALIZE1]], ptr addrspace(3) [[ARRAYIDX5]], align 2
 ; VI-NEXT:    ret void
 ;

@@ -70,9 +70,9 @@ define void @half_copyable_no_vec(i32 %x0, i32 %x2, ptr %p1, ptr %p3, ptr %q) {
 ; CHECK-NEXT:    [[L3:%.*]] = load i32, ptr [[P3:%.*]], align 4
 ; CHECK-NEXT:    [[F0:%.*]] = freeze i32 [[X0:%.*]]
 ; CHECK-NEXT:    [[F2:%.*]] = freeze i32 [[X2:%.*]]
-; CHECK-NEXT:    [[H1:%.*]] = getelementptr i32, ptr [[Q:%.*]], i64 1
-; CHECK-NEXT:    [[H2:%.*]] = getelementptr i32, ptr [[Q]], i64 2
-; CHECK-NEXT:    [[H3:%.*]] = getelementptr i32, ptr [[Q]], i64 3
+; CHECK-NEXT:    [[H1:%.*]] = getelementptr i8, ptr [[Q:%.*]], i64 4
+; CHECK-NEXT:    [[H2:%.*]] = getelementptr i8, ptr [[Q]], i64 8
+; CHECK-NEXT:    [[H3:%.*]] = getelementptr i8, ptr [[Q]], i64 12
 ; CHECK-NEXT:    store i32 [[F0]], ptr [[Q]], align 4
 ; CHECK-NEXT:    store i32 [[L1]], ptr [[H1]], align 4
 ; CHECK-NEXT:    store i32 [[F2]], ptr [[H2]], align 4

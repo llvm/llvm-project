@@ -171,7 +171,7 @@ define amdgpu_kernel void @k1() sanitize_address {
 ; CHECK-NEXT:    [[TMP29:%.*]] = getelementptr inbounds i8, ptr addrspace(1) [[TMP23]], i64 [[TMP37]]
 ; CHECK-NEXT:    [[TMP30:%.*]] = addrspacecast ptr addrspace(1) [[TMP29]] to ptr
 ; CHECK-NEXT:    call void @foo(ptr [[TMP30]])
-; CHECK-NEXT:    [[GEP:%.*]] = getelementptr inbounds [2 x i32], ptr addrspace(3) [[TMP27]], i32 0, i32 1
+; CHECK-NEXT:    [[GEP:%.*]] = getelementptr inbounds i8, ptr addrspace(3) [[TMP27]], i32 4
 ; CHECK-NEXT:    [[V0:%.*]] = insertelement <2 x ptr addrspace(3)> poison, ptr addrspace(3) [[TMP27]], i32 0
 ; CHECK-NEXT:    [[V1:%.*]] = insertelement <2 x ptr addrspace(3)> [[V0]], ptr addrspace(3) [[GEP]], i32 1
 ; CHECK-NEXT:    [[TMP31:%.*]] = ptrtoint <2 x ptr addrspace(3)> [[V1]] to <2 x i32>

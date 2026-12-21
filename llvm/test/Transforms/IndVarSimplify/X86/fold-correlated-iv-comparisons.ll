@@ -14,7 +14,7 @@ target datalayout = "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:
 define void @fold_correlated_iv_comparisons(ptr %base1, ptr %base2, ptr %base3, i64 %n) {
 ; CHECK-LABEL: @fold_correlated_iv_comparisons(
 ; CHECK-NEXT:  entry:
-; CHECK-NEXT:    [[BOUND2:%.*]] = getelementptr i64, ptr [[BASE2:%.*]], i64 [[N:%.*]]
+; CHECK-NEXT:    [[BOUND2:%.*]] = getelementptr [8 x i8], ptr [[BASE2:%.*]], i64 [[N:%.*]]
 ; CHECK-NEXT:    br label [[LOOP:%.*]]
 ; CHECK:       loop:
 ; CHECK-NEXT:    [[SCEVGEP:%.*]] = phi ptr [ [[BASE1:%.*]], [[ENTRY:%.*]] ], [ [[P1_NEXT:%.*]], [[LOOP_LATCH:%.*]] ]
@@ -80,7 +80,7 @@ exit:
 define void @fold_swapped_dominated_compare(ptr %base1, ptr %base2, ptr %base3, i64 %n) {
 ; CHECK-LABEL: @fold_swapped_dominated_compare(
 ; CHECK-NEXT:  entry:
-; CHECK-NEXT:    [[BOUND2:%.*]] = getelementptr i64, ptr [[BASE2:%.*]], i64 [[N:%.*]]
+; CHECK-NEXT:    [[BOUND2:%.*]] = getelementptr [8 x i8], ptr [[BASE2:%.*]], i64 [[N:%.*]]
 ; CHECK-NEXT:    br label [[LOOP:%.*]]
 ; CHECK:       loop:
 ; CHECK-NEXT:    [[SCEVGEP:%.*]] = phi ptr [ [[BASE1:%.*]], [[ENTRY:%.*]] ], [ [[P1_NEXT:%.*]], [[LOOP_LATCH:%.*]] ]
@@ -147,9 +147,9 @@ exit:
 define void @no_fold_non_equality_predicate(ptr %base1, ptr %base2, ptr %base3, i64 %n) {
 ; CHECK-LABEL: @no_fold_non_equality_predicate(
 ; CHECK-NEXT:  entry:
-; CHECK-NEXT:    [[BOUND1:%.*]] = getelementptr i64, ptr [[BASE1:%.*]], i64 [[N:%.*]]
-; CHECK-NEXT:    [[BOUND2:%.*]] = getelementptr i64, ptr [[BASE2:%.*]], i64 [[N]]
-; CHECK-NEXT:    [[BOUND3:%.*]] = getelementptr i64, ptr [[BASE3:%.*]], i64 [[N]]
+; CHECK-NEXT:    [[BOUND1:%.*]] = getelementptr [8 x i8], ptr [[BASE1:%.*]], i64 [[N:%.*]]
+; CHECK-NEXT:    [[BOUND2:%.*]] = getelementptr [8 x i8], ptr [[BASE2:%.*]], i64 [[N]]
+; CHECK-NEXT:    [[BOUND3:%.*]] = getelementptr [8 x i8], ptr [[BASE3:%.*]], i64 [[N]]
 ; CHECK-NEXT:    br label [[LOOP:%.*]]
 ; CHECK:       loop:
 ; CHECK-NEXT:    [[P1:%.*]] = phi ptr [ [[BASE1]], [[ENTRY:%.*]] ], [ [[P1_NEXT:%.*]], [[LOOP_LATCH:%.*]] ]
@@ -218,9 +218,9 @@ exit:
 define void @no_fold_mismatched_stride(ptr %base1, ptr %base2, ptr %base3, i64 %n) {
 ; CHECK-LABEL: @no_fold_mismatched_stride(
 ; CHECK-NEXT:  entry:
-; CHECK-NEXT:    [[BOUND1:%.*]] = getelementptr i64, ptr [[BASE1:%.*]], i64 [[N:%.*]]
-; CHECK-NEXT:    [[BOUND2:%.*]] = getelementptr i64, ptr [[BASE2:%.*]], i64 [[N]]
-; CHECK-NEXT:    [[BOUND3:%.*]] = getelementptr i64, ptr [[BASE3:%.*]], i64 [[N]]
+; CHECK-NEXT:    [[BOUND1:%.*]] = getelementptr [8 x i8], ptr [[BASE1:%.*]], i64 [[N:%.*]]
+; CHECK-NEXT:    [[BOUND2:%.*]] = getelementptr [8 x i8], ptr [[BASE2:%.*]], i64 [[N]]
+; CHECK-NEXT:    [[BOUND3:%.*]] = getelementptr [8 x i8], ptr [[BASE3:%.*]], i64 [[N]]
 ; CHECK-NEXT:    br label [[LOOP:%.*]]
 ; CHECK:       loop:
 ; CHECK-NEXT:    [[P1:%.*]] = phi ptr [ [[BASE1]], [[ENTRY:%.*]] ], [ [[P1_NEXT:%.*]], [[LOOP_LATCH:%.*]] ]
@@ -289,10 +289,10 @@ exit:
 define void @no_fold_mismatched_bound_offset(ptr %base1, ptr %base2, ptr %base3, i64 %n) {
 ; CHECK-LABEL: @no_fold_mismatched_bound_offset(
 ; CHECK-NEXT:  entry:
-; CHECK-NEXT:    [[BOUND1:%.*]] = getelementptr i64, ptr [[BASE1:%.*]], i64 [[N:%.*]]
+; CHECK-NEXT:    [[BOUND1:%.*]] = getelementptr [8 x i8], ptr [[BASE1:%.*]], i64 [[N:%.*]]
 ; CHECK-NEXT:    [[M:%.*]] = add i64 [[N]], 1
-; CHECK-NEXT:    [[BOUND2:%.*]] = getelementptr i64, ptr [[BASE2:%.*]], i64 [[M]]
-; CHECK-NEXT:    [[BOUND3:%.*]] = getelementptr i64, ptr [[BASE3:%.*]], i64 [[N]]
+; CHECK-NEXT:    [[BOUND2:%.*]] = getelementptr [8 x i8], ptr [[BASE2:%.*]], i64 [[M]]
+; CHECK-NEXT:    [[BOUND3:%.*]] = getelementptr [8 x i8], ptr [[BASE3:%.*]], i64 [[N]]
 ; CHECK-NEXT:    br label [[LOOP:%.*]]
 ; CHECK:       loop:
 ; CHECK-NEXT:    [[P1:%.*]] = phi ptr [ [[BASE1]], [[ENTRY:%.*]] ], [ [[P1_NEXT:%.*]], [[LOOP_LATCH:%.*]] ]

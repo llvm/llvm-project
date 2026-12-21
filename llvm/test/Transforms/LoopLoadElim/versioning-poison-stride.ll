@@ -13,17 +13,17 @@ define void @stride_used_conditionally(ptr noalias %a, ptr noalias %b, i64 %stri
 ; CHECK:       [[LOOP_HEADER_LVER_ORIG]]:
 ; CHECK-NEXT:    [[IV_LVER_ORIG:%.*]] = phi i64 [ 0, %[[LOOP_HEADER_PH_LVER_ORIG]] ], [ [[IV_NEXT_LVER_ORIG:%.*]], %[[LOOP_LATCH_LVER_ORIG:.*]] ]
 ; CHECK-NEXT:    [[IV_NEXT_LVER_ORIG]] = add nuw nsw i64 [[IV_LVER_ORIG]], 1
-; CHECK-NEXT:    [[GEP_A_LVER_ORIG:%.*]] = getelementptr i64, ptr [[A]], i64 [[IV_LVER_ORIG]]
+; CHECK-NEXT:    [[GEP_A_LVER_ORIG:%.*]] = getelementptr [8 x i8], ptr [[A]], i64 [[IV_LVER_ORIG]]
 ; CHECK-NEXT:    [[L_A_LVER_ORIG:%.*]] = load i64, ptr [[GEP_A_LVER_ORIG]], align 8
-; CHECK-NEXT:    [[GEP_A_NEXT_LVER_ORIG:%.*]] = getelementptr i64, ptr [[A]], i64 [[IV_NEXT_LVER_ORIG]]
+; CHECK-NEXT:    [[GEP_A_NEXT_LVER_ORIG:%.*]] = getelementptr [8 x i8], ptr [[A]], i64 [[IV_NEXT_LVER_ORIG]]
 ; CHECK-NEXT:    store i64 [[L_A_LVER_ORIG]], ptr [[GEP_A_NEXT_LVER_ORIG]], align 8
 ; CHECK-NEXT:    [[C_LVER_ORIG:%.*]] = icmp sge i64 [[IV_LVER_ORIG]], [[X]]
 ; CHECK-NEXT:    br i1 [[C_LVER_ORIG]], label %[[THEN_LVER_ORIG:.*]], label %[[LOOP_LATCH_LVER_ORIG]]
 ; CHECK:       [[THEN_LVER_ORIG]]:
 ; CHECK-NEXT:    [[IDX_LVER_ORIG:%.*]] = mul i64 [[IV_LVER_ORIG]], [[STRIDE]]
-; CHECK-NEXT:    [[GEP_A_IDX_LVER_ORIG:%.*]] = getelementptr i64, ptr [[A]], i64 [[IDX_LVER_ORIG]]
+; CHECK-NEXT:    [[GEP_A_IDX_LVER_ORIG:%.*]] = getelementptr [8 x i8], ptr [[A]], i64 [[IDX_LVER_ORIG]]
 ; CHECK-NEXT:    [[L_A_IDX_LVER_ORIG:%.*]] = load i64, ptr [[GEP_A_IDX_LVER_ORIG]], align 8
-; CHECK-NEXT:    [[GEP_B_LVER_ORIG:%.*]] = getelementptr i64, ptr [[B]], i64 [[IV_LVER_ORIG]]
+; CHECK-NEXT:    [[GEP_B_LVER_ORIG:%.*]] = getelementptr [8 x i8], ptr [[B]], i64 [[IV_LVER_ORIG]]
 ; CHECK-NEXT:    store i64 [[L_A_IDX_LVER_ORIG]], ptr [[GEP_B_LVER_ORIG]], align 8
 ; CHECK-NEXT:    br label %[[LOOP_LATCH_LVER_ORIG]]
 ; CHECK:       [[LOOP_LATCH_LVER_ORIG]]:
@@ -36,17 +36,17 @@ define void @stride_used_conditionally(ptr noalias %a, ptr noalias %b, i64 %stri
 ; CHECK-NEXT:    [[STORE_FORWARDED:%.*]] = phi i64 [ [[LOAD_INITIAL]], %[[LOOP_HEADER_PH]] ], [ [[STORE_FORWARDED]], %[[LOOP_LATCH:.*]] ]
 ; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[LOOP_HEADER_PH]] ], [ [[IV_NEXT:%.*]], %[[LOOP_LATCH]] ]
 ; CHECK-NEXT:    [[IV_NEXT]] = add nuw nsw i64 [[IV]], 1
-; CHECK-NEXT:    [[GEP_A:%.*]] = getelementptr i64, ptr [[A]], i64 [[IV]]
+; CHECK-NEXT:    [[GEP_A:%.*]] = getelementptr [8 x i8], ptr [[A]], i64 [[IV]]
 ; CHECK-NEXT:    [[L_A:%.*]] = load i64, ptr [[GEP_A]], align 8
-; CHECK-NEXT:    [[GEP_A_NEXT:%.*]] = getelementptr i64, ptr [[A]], i64 [[IV_NEXT]]
+; CHECK-NEXT:    [[GEP_A_NEXT:%.*]] = getelementptr [8 x i8], ptr [[A]], i64 [[IV_NEXT]]
 ; CHECK-NEXT:    store i64 [[STORE_FORWARDED]], ptr [[GEP_A_NEXT]], align 8
 ; CHECK-NEXT:    [[C:%.*]] = icmp sge i64 [[IV]], [[X]]
 ; CHECK-NEXT:    br i1 [[C]], label %[[THEN:.*]], label %[[LOOP_LATCH]]
 ; CHECK:       [[THEN]]:
 ; CHECK-NEXT:    [[IDX:%.*]] = mul i64 [[IV]], [[STRIDE]]
-; CHECK-NEXT:    [[GEP_A_IDX:%.*]] = getelementptr i64, ptr [[A]], i64 [[IDX]]
+; CHECK-NEXT:    [[GEP_A_IDX:%.*]] = getelementptr [8 x i8], ptr [[A]], i64 [[IDX]]
 ; CHECK-NEXT:    [[L_A_IDX:%.*]] = load i64, ptr [[GEP_A_IDX]], align 8
-; CHECK-NEXT:    [[GEP_B:%.*]] = getelementptr i64, ptr [[B]], i64 [[IV]]
+; CHECK-NEXT:    [[GEP_B:%.*]] = getelementptr [8 x i8], ptr [[B]], i64 [[IV]]
 ; CHECK-NEXT:    store i64 [[L_A_IDX]], ptr [[GEP_B]], align 8
 ; CHECK-NEXT:    br label %[[LOOP_LATCH]]
 ; CHECK:       [[LOOP_LATCH]]:

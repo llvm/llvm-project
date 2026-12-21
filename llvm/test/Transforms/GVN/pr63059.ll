@@ -7,13 +7,13 @@ define <4 x float> @ConvertVectors_ByRef(ptr %loc) {
 ; CHECK-SAME: (ptr [[LOC:%.*]]) {
 ; CHECK-NEXT:    [[LOAD_VEC:%.*]] = load <4 x float>, ptr [[LOC]], align 16
 ; CHECK-NEXT:    [[SHUF:%.*]] = shufflevector <4 x float> [[LOAD_VEC]], <4 x float> poison, <4 x i32> <i32 0, i32 poison, i32 poison, i32 poison>
-; CHECK-NEXT:    [[GEP1:%.*]] = getelementptr inbounds [4 x float], ptr [[LOC]], i64 0, i64 1
+; CHECK-NEXT:    [[GEP1:%.*]] = getelementptr inbounds i8, ptr [[LOC]], i64 4
 ; CHECK-NEXT:    [[TMP1:%.*]] = bitcast <4 x float> [[LOAD_VEC]] to i128
 ; CHECK-NEXT:    [[TMP2:%.*]] = lshr i128 [[TMP1]], 32
 ; CHECK-NEXT:    [[TMP3:%.*]] = trunc i128 [[TMP2]] to i32
 ; CHECK-NEXT:    [[TMP4:%.*]] = bitcast i32 [[TMP3]] to float
 ; CHECK-NEXT:    [[INS1:%.*]] = insertelement <4 x float> [[SHUF]], float [[TMP4]], i64 1
-; CHECK-NEXT:    [[GEP2:%.*]] = getelementptr inbounds [4 x float], ptr [[LOC]], i64 0, i64 2
+; CHECK-NEXT:    [[GEP2:%.*]] = getelementptr inbounds i8, ptr [[LOC]], i64 8
 ; CHECK-NEXT:    [[TMP5:%.*]] = lshr i128 [[TMP1]], 64
 ; CHECK-NEXT:    [[TMP6:%.*]] = trunc i128 [[TMP5]] to i32
 ; CHECK-NEXT:    [[TMP7:%.*]] = bitcast i32 [[TMP6]] to float
@@ -38,7 +38,7 @@ define i64 @store_element_smaller_than_load(ptr %loc, <4 x i32> %v) {
 ; CHECK-SAME: (ptr [[LOC:%.*]], <4 x i32> [[V:%.*]]) {
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    store <4 x i32> [[V]], ptr [[LOC]], align 16
-; CHECK-NEXT:    [[GEP:%.*]] = getelementptr inbounds [4 x i32], ptr [[LOC]], i64 0, i64 2
+; CHECK-NEXT:    [[GEP:%.*]] = getelementptr inbounds i8, ptr [[LOC]], i64 8
 ; CHECK-NEXT:    [[TMP0:%.*]] = bitcast <4 x i32> [[V]] to i128
 ; CHECK-NEXT:    [[TMP1:%.*]] = lshr i128 [[TMP0]], 64
 ; CHECK-NEXT:    [[TMP2:%.*]] = trunc i128 [[TMP1]] to i64
@@ -57,7 +57,7 @@ define i64 @call_before_load(ptr %loc, <4 x i32> %v) {
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    store <4 x i32> [[V]], ptr [[LOC]], align 16
 ; CHECK-NEXT:    call void @f(<4 x i32> [[V]])
-; CHECK-NEXT:    [[GEP:%.*]] = getelementptr inbounds [4 x i32], ptr [[LOC]], i64 0, i64 2
+; CHECK-NEXT:    [[GEP:%.*]] = getelementptr inbounds i8, ptr [[LOC]], i64 8
 ; CHECK-NEXT:    [[REF:%.*]] = load i64, ptr [[GEP]], align 4
 ; CHECK-NEXT:    ret i64 [[REF]]
 ;
@@ -75,7 +75,7 @@ define i64 @call_before_load_memory_none(ptr %loc, <4 x i32> %v) {
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    store <4 x i32> [[V]], ptr [[LOC]], align 16
 ; CHECK-NEXT:    call void @f_no_mem(<4 x i32> [[V]])
-; CHECK-NEXT:    [[GEP:%.*]] = getelementptr inbounds [4 x i32], ptr [[LOC]], i64 0, i64 2
+; CHECK-NEXT:    [[GEP:%.*]] = getelementptr inbounds i8, ptr [[LOC]], i64 8
 ; CHECK-NEXT:    [[TMP0:%.*]] = bitcast <4 x i32> [[V]] to i128
 ; CHECK-NEXT:    [[TMP1:%.*]] = lshr i128 [[TMP0]], 64
 ; CHECK-NEXT:    [[TMP2:%.*]] = trunc i128 [[TMP1]] to i64
@@ -94,7 +94,7 @@ define i64 @call_after_load(ptr %loc, <4 x i32> %v) {
 ; CHECK-SAME: (ptr [[LOC:%.*]], <4 x i32> [[V:%.*]]) {
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    store <4 x i32> [[V]], ptr [[LOC]], align 16
-; CHECK-NEXT:    [[GEP:%.*]] = getelementptr inbounds [4 x i32], ptr [[LOC]], i64 0, i64 2
+; CHECK-NEXT:    [[GEP:%.*]] = getelementptr inbounds i8, ptr [[LOC]], i64 8
 ; CHECK-NEXT:    [[TMP0:%.*]] = bitcast <4 x i32> [[V]] to i128
 ; CHECK-NEXT:    [[TMP1:%.*]] = lshr i128 [[TMP0]], 64
 ; CHECK-NEXT:    [[TMP2:%.*]] = trunc i128 [[TMP1]] to i64
@@ -113,7 +113,7 @@ define double @store_element_smaller_than_load_float(ptr %loc, <4 x float> %v) {
 ; CHECK-LABEL: define double @store_element_smaller_than_load_float
 ; CHECK-SAME: (ptr [[LOC:%.*]], <4 x float> [[V:%.*]]) {
 ; CHECK-NEXT:    store <4 x float> [[V]], ptr [[LOC]], align 16
-; CHECK-NEXT:    [[GEP:%.*]] = getelementptr inbounds [4 x float], ptr [[LOC]], i64 0, i64 2
+; CHECK-NEXT:    [[GEP:%.*]] = getelementptr inbounds i8, ptr [[LOC]], i64 8
 ; CHECK-NEXT:    [[TMP1:%.*]] = bitcast <4 x float> [[V]] to i128
 ; CHECK-NEXT:    [[TMP2:%.*]] = lshr i128 [[TMP1]], 64
 ; CHECK-NEXT:    [[TMP3:%.*]] = trunc i128 [[TMP2]] to i64

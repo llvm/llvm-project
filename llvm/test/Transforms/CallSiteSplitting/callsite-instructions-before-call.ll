@@ -27,11 +27,11 @@ End:                                           ; preds = %CallSite, %TBB
 ; NODUP-LABEL: test_split_branch_phi
 ; NODUP-NOT: split
 ; CHECK-LABEL: Header.split
-; CHECK: %[[V1:somepointer[0-9]+]] = getelementptr i32, ptr %ptrarg, i64 18
+; CHECK: %[[V1:somepointer[0-9]+]] = getelementptr i8, ptr %ptrarg, i64 72
 ; CHECK: call void @bar(ptr null, i32 %i)
 ; CHECK: br label %CallSite
 ; CHECK-LABEL: TBB.split:
-; CHECK: %[[V2:somepointer[0-9]+]] = getelementptr i32, ptr %ptrarg, i64 18
+; CHECK: %[[V2:somepointer[0-9]+]] = getelementptr i8, ptr %ptrarg, i64 72
 ; CHECK: call void @bar(ptr nonnull %ptrarg, i32 %i)
 ; CHECK: br label %CallSite
 ; CHECK: CallSite:

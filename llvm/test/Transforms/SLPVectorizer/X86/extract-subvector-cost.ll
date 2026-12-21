@@ -35,7 +35,7 @@ define void @extract_2reg_cross_lane_f64(<4 x double> %a, <4 x double> %b, ptr %
 ; CHECK-NEXT:    [[R0:%.*]] = fadd double [[A0]], [[B0]]
 ; CHECK-NEXT:    [[R1:%.*]] = fadd double [[A2]], [[B2]]
 ; CHECK-NEXT:    store double [[R0]], ptr [[OUT:%.*]], align 8
-; CHECK-NEXT:    [[OUT1:%.*]] = getelementptr inbounds double, ptr [[OUT]], i64 1
+; CHECK-NEXT:    [[OUT1:%.*]] = getelementptr inbounds i8, ptr [[OUT]], i64 8
 ; CHECK-NEXT:    store double [[R1]], ptr [[OUT1]], align 8
 ; CHECK-NEXT:    ret void
 ;
@@ -60,7 +60,7 @@ define void @extract_2reg_cross_lane_reversed_f64(<4 x double> %a, <4 x double> 
 ; CHECK-NEXT:    [[R0:%.*]] = fadd double [[A2]], [[B2]]
 ; CHECK-NEXT:    [[R1:%.*]] = fadd double [[A0]], [[B0]]
 ; CHECK-NEXT:    store double [[R0]], ptr [[OUT:%.*]], align 8
-; CHECK-NEXT:    [[OUT1:%.*]] = getelementptr inbounds double, ptr [[OUT]], i64 1
+; CHECK-NEXT:    [[OUT1:%.*]] = getelementptr inbounds i8, ptr [[OUT]], i64 8
 ; CHECK-NEXT:    store double [[R1]], ptr [[OUT1]], align 8
 ; CHECK-NEXT:    ret void
 ;
@@ -85,7 +85,7 @@ define void @extract_2src_same_base_f64(<4 x double> %a, <4 x double> %b, <4 x d
 ; CHECK-NEXT:    [[R0:%.*]] = fadd double [[A2]], [[C2]]
 ; CHECK-NEXT:    [[R1:%.*]] = fadd double [[B2]], [[D2]]
 ; CHECK-NEXT:    store double [[R0]], ptr [[OUT:%.*]], align 8
-; CHECK-NEXT:    [[OUT1:%.*]] = getelementptr inbounds double, ptr [[OUT]], i64 1
+; CHECK-NEXT:    [[OUT1:%.*]] = getelementptr inbounds i8, ptr [[OUT]], i64 8
 ; CHECK-NEXT:    store double [[R1]], ptr [[OUT1]], align 8
 ; CHECK-NEXT:    ret void
 ;
@@ -112,7 +112,7 @@ define void @extract_nonpow2_v7f64(ptr %pa, ptr %pb, ptr %out) {
 ; CHECK-NEXT:    [[R0:%.*]] = fadd double [[A6]], [[B6]]
 ; CHECK-NEXT:    [[R1:%.*]] = fadd double [[A0]], [[B0]]
 ; CHECK-NEXT:    store double [[R0]], ptr [[OUT:%.*]], align 8
-; CHECK-NEXT:    [[OUT1:%.*]] = getelementptr inbounds double, ptr [[OUT]], i64 1
+; CHECK-NEXT:    [[OUT1:%.*]] = getelementptr inbounds i8, ptr [[OUT]], i64 8
 ; CHECK-NEXT:    store double [[R1]], ptr [[OUT1]], align 8
 ; CHECK-NEXT:    ret void
 ;

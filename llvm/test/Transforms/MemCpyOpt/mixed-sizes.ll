@@ -14,7 +14,7 @@ define i32 @foo(i1 %z) {
 ; CHECK-NEXT:    [[S:%.*]] = alloca [10 x i32], align 4
 ; CHECK-NEXT:    call void @llvm.memset.p0.i64(ptr nonnull align 16 [[S]], i8 0, i64 40, i1 false)
 ; CHECK-NEXT:    store i32 1, ptr [[A]], align 4
-; CHECK-NEXT:    [[SCEVGEP:%.*]] = getelementptr [10 x i32], ptr [[S]], i64 0, i64 1
+; CHECK-NEXT:    [[SCEVGEP:%.*]] = getelementptr i8, ptr [[S]], i64 4
 ; CHECK-NEXT:    br i1 [[Z:%.*]], label [[FOR_BODY3_LR_PH:%.*]], label [[FOR_INC7_1:%.*]]
 ; CHECK:       for.body3.lr.ph:
 ; CHECK-NEXT:    call void @llvm.memset.p0.i64(ptr align 4 [[A]], i8 0, i64 36, i1 false)

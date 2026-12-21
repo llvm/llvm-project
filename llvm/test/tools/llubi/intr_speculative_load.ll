@@ -24,7 +24,7 @@ define void @last_bytes() {
 
 define void @past_end() {
 ; PAST-END: Entering function: past_end
-; PAST-END-NEXT:   %p = getelementptr i32, ptr @a, i64 4 => ptr 0x20 [@a + 16]
+; PAST-END-NEXT:   %p = getelementptr i8, ptr @a, i64 16 => ptr 0x20 [@a + 16]
 ; PAST-END-NEXT:   %r = call <4 x i32> (ptr, i1, ...) @llvm.speculative.load.v4i32.p0(ptr %p, i1 false, i64 8) => { i32 4, i32 5, poison, poison }
 ; PAST-END-NEXT:   ret void
 ; PAST-END-NEXT: Exiting function: past_end

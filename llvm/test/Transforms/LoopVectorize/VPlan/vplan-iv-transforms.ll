@@ -44,7 +44,7 @@ define void @iv_no_binary_op_in_descriptor(i1 %c, ptr %dst) {
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  ir-bb<loop.header>:
 ; CHECK-NEXT:    IR   %iv = phi i64 [ 0, %entry ], [ %iv.next.p, %loop.latch ] (extra operand: vp<%bc.resume.val> from scalar.ph)
-; CHECK-NEXT:    IR   %gep = getelementptr inbounds i64, ptr %dst, i64 %iv
+; CHECK-NEXT:    IR   %gep = getelementptr inbounds [8 x i8], ptr %dst, i64 %iv
 ; CHECK-NEXT:    IR   store i64 %iv, ptr %gep, align 8
 ; CHECK-NEXT:    IR   %iv.next = add i64 %iv, 1
 ; CHECK-NEXT:  No successors
@@ -116,7 +116,7 @@ define void @iv_expand(ptr %p, i64 %n) {
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  ir-bb<loop>:
 ; CHECK-NEXT:    IR   %iv = phi i64 [ 0, %entry ], [ %iv.next, %loop ] (extra operand: vp<%bc.resume.val> from scalar.ph)
-; CHECK-NEXT:    IR   %q = getelementptr i64, ptr %p, i64 %iv
+; CHECK-NEXT:    IR   %q = getelementptr [8 x i8], ptr %p, i64 %iv
 ; CHECK-NEXT:    IR   %x = load i64, ptr %q, align 4
 ; CHECK-NEXT:    IR   %y = add i64 %x, %iv
 ; CHECK-NEXT:    IR   store i64 %y, ptr %q, align 4
@@ -188,7 +188,7 @@ define void @iv_truncated_wrap_flags(ptr %dst, i64 %n) {
 ; CHECK-NEXT:  ir-bb<loop>:
 ; CHECK-NEXT:    IR   %iv = phi i64 [ 0, %entry ], [ %iv.next, %loop ] (extra operand: vp<%bc.resume.val> from scalar.ph)
 ; CHECK-NEXT:    IR   %val = trunc i64 %iv to i16
-; CHECK-NEXT:    IR   %ptr = getelementptr inbounds i16, ptr %dst, i64 %iv
+; CHECK-NEXT:    IR   %ptr = getelementptr inbounds [2 x i8], ptr %dst, i64 %iv
 ; CHECK-NEXT:    IR   store i16 %val, ptr %ptr, align 2
 ; CHECK-NEXT:    IR   %iv.next = add nuw nsw i64 %iv, 1
 ; CHECK-NEXT:    IR   %exit.cond = icmp eq i64 %iv.next, %n
@@ -259,7 +259,7 @@ define void @fp_iv_step_defined_outside_loop(ptr %a, float %x, float %y, i64 %n)
 ; CHECK-NEXT:  ir-bb<loop>:
 ; CHECK-NEXT:    IR   %i = phi i64 [ 0, %entry ], [ %i.next, %loop ] (extra operand: vp<%bc.resume.val> from scalar.ph)
 ; CHECK-NEXT:    IR   %f = phi float [ 0.000000e+00, %entry ], [ %f.next, %loop ] (extra operand: vp<%bc.resume.val>.1 from scalar.ph)
-; CHECK-NEXT:    IR   %gep = getelementptr inbounds float, ptr %a, i64 %i
+; CHECK-NEXT:    IR   %gep = getelementptr inbounds [4 x i8], ptr %a, i64 %i
 ; CHECK-NEXT:    IR   store float %f, ptr %gep, align 4
 ; CHECK-NEXT:    IR   %f.next = fadd fast float %f, %step
 ; CHECK-NEXT:    IR   %i.next = add nuw nsw i64 %i, 1

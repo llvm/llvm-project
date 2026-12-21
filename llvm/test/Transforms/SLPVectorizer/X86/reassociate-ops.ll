@@ -1208,10 +1208,10 @@ define void @test_reassoc_sub_copyable_lane(ptr %Aarray, ptr %Barray, ptr %Carra
 ; CHECK-LABEL: define void @test_reassoc_sub_copyable_lane(
 ; CHECK-SAME: ptr [[AARRAY:%.*]], ptr [[BARRAY:%.*]], ptr [[CARRAY:%.*]], i32 [[X:%.*]], ptr [[SARRAY:%.*]]) #[[ATTR0]] {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
-; CHECK-NEXT:    [[IDXA2:%.*]] = getelementptr inbounds i32, ptr [[AARRAY]], i64 2
-; CHECK-NEXT:    [[IDXA3:%.*]] = getelementptr inbounds i32, ptr [[AARRAY]], i64 3
-; CHECK-NEXT:    [[IDXB2:%.*]] = getelementptr inbounds i32, ptr [[BARRAY]], i64 2
-; CHECK-NEXT:    [[IDXB3:%.*]] = getelementptr inbounds i32, ptr [[BARRAY]], i64 3
+; CHECK-NEXT:    [[IDXA2:%.*]] = getelementptr inbounds i8, ptr [[AARRAY]], i64 8
+; CHECK-NEXT:    [[IDXA3:%.*]] = getelementptr inbounds i8, ptr [[AARRAY]], i64 12
+; CHECK-NEXT:    [[IDXB2:%.*]] = getelementptr inbounds i8, ptr [[BARRAY]], i64 8
+; CHECK-NEXT:    [[IDXB3:%.*]] = getelementptr inbounds i8, ptr [[BARRAY]], i64 12
 ; CHECK-NEXT:    [[A3:%.*]] = load i32, ptr [[IDXA3]], align 4
 ; CHECK-NEXT:    [[B3:%.*]] = load i32, ptr [[IDXB3]], align 4
 ; CHECK-NEXT:    [[TMP0:%.*]] = load <2 x i32>, ptr [[AARRAY]], align 4
@@ -1369,8 +1369,8 @@ define void @test_reassoc_sub_copyable(ptr %Aarray, ptr %Barray, ptr %Xarray, pt
 ; CHECK-LABEL: define void @test_reassoc_sub_copyable(
 ; CHECK-SAME: ptr [[AARRAY:%.*]], ptr [[BARRAY:%.*]], ptr [[XARRAY:%.*]], ptr [[SARRAY:%.*]]) #[[ATTR0]] {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
-; CHECK-NEXT:    [[IDXB2:%.*]] = getelementptr inbounds i32, ptr [[BARRAY]], i64 2
-; CHECK-NEXT:    [[IDXX2:%.*]] = getelementptr inbounds i32, ptr [[XARRAY]], i64 2
+; CHECK-NEXT:    [[IDXB2:%.*]] = getelementptr inbounds i8, ptr [[BARRAY]], i64 8
+; CHECK-NEXT:    [[IDXX2:%.*]] = getelementptr inbounds i8, ptr [[XARRAY]], i64 8
 ; CHECK-NEXT:    [[B2:%.*]] = load i32, ptr [[IDXB2]], align 4
 ; CHECK-NEXT:    [[X2:%.*]] = load i32, ptr [[IDXX2]], align 4
 ; CHECK-NEXT:    [[TMP0:%.*]] = load <4 x i32>, ptr [[AARRAY]], align 4

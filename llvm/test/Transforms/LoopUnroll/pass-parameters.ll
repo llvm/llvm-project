@@ -20,15 +20,15 @@ define void @not_forced(ptr %p) {
 ; UNROLLED-NEXT:    [[V:%.*]] = load i32, ptr [[P]], align 4
 ; UNROLLED-NEXT:    [[MUL:%.*]] = mul i32 [[V]], [[V]]
 ; UNROLLED-NEXT:    store i32 [[MUL]], ptr [[P]], align 4
-; UNROLLED-NEXT:    [[GEP_1:%.*]] = getelementptr inbounds i32, ptr [[P]], i64 1
+; UNROLLED-NEXT:    [[GEP_1:%.*]] = getelementptr inbounds [4 x i8], ptr [[P]], i64 1
 ; UNROLLED-NEXT:    [[V_1:%.*]] = load i32, ptr [[GEP_1]], align 4
 ; UNROLLED-NEXT:    [[MUL_1:%.*]] = mul i32 [[V_1]], [[V_1]]
 ; UNROLLED-NEXT:    store i32 [[MUL_1]], ptr [[GEP_1]], align 4
-; UNROLLED-NEXT:    [[GEP_2:%.*]] = getelementptr inbounds i32, ptr [[P]], i64 2
+; UNROLLED-NEXT:    [[GEP_2:%.*]] = getelementptr inbounds [4 x i8], ptr [[P]], i64 2
 ; UNROLLED-NEXT:    [[V_2:%.*]] = load i32, ptr [[GEP_2]], align 4
 ; UNROLLED-NEXT:    [[MUL_2:%.*]] = mul i32 [[V_2]], [[V_2]]
 ; UNROLLED-NEXT:    store i32 [[MUL_2]], ptr [[GEP_2]], align 4
-; UNROLLED-NEXT:    [[GEP_3:%.*]] = getelementptr inbounds i32, ptr [[P]], i64 3
+; UNROLLED-NEXT:    [[GEP_3:%.*]] = getelementptr inbounds [4 x i8], ptr [[P]], i64 3
 ; UNROLLED-NEXT:    [[V_3:%.*]] = load i32, ptr [[GEP_3]], align 4
 ; UNROLLED-NEXT:    [[MUL_3:%.*]] = mul i32 [[V_3]], [[V_3]]
 ; UNROLLED-NEXT:    store i32 [[MUL_3]], ptr [[GEP_3]], align 4
@@ -40,7 +40,7 @@ define void @not_forced(ptr %p) {
 ; ROLLED-NEXT:    br label %[[LOOP:.*]]
 ; ROLLED:       [[LOOP]]:
 ; ROLLED-NEXT:    [[I:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[I_NEXT:%.*]], %[[LOOP]] ]
-; ROLLED-NEXT:    [[GEP:%.*]] = getelementptr inbounds i32, ptr [[P]], i64 [[I]]
+; ROLLED-NEXT:    [[GEP:%.*]] = getelementptr inbounds [4 x i8], ptr [[P]], i64 [[I]]
 ; ROLLED-NEXT:    [[V:%.*]] = load i32, ptr [[GEP]], align 4
 ; ROLLED-NEXT:    [[MUL:%.*]] = mul i32 [[V]], [[V]]
 ; ROLLED-NEXT:    store i32 [[MUL]], ptr [[GEP]], align 4
@@ -76,15 +76,15 @@ define void @forced(ptr %p) {
 ; CHECK-NEXT:    [[V:%.*]] = load i32, ptr [[P]], align 4
 ; CHECK-NEXT:    [[MUL:%.*]] = mul i32 [[V]], [[V]]
 ; CHECK-NEXT:    store i32 [[MUL]], ptr [[P]], align 4
-; CHECK-NEXT:    [[GEP_1:%.*]] = getelementptr inbounds i32, ptr [[P]], i64 1
+; CHECK-NEXT:    [[GEP_1:%.*]] = getelementptr inbounds [4 x i8], ptr [[P]], i64 1
 ; CHECK-NEXT:    [[V_1:%.*]] = load i32, ptr [[GEP_1]], align 4
 ; CHECK-NEXT:    [[MUL_1:%.*]] = mul i32 [[V_1]], [[V_1]]
 ; CHECK-NEXT:    store i32 [[MUL_1]], ptr [[GEP_1]], align 4
-; CHECK-NEXT:    [[GEP_2:%.*]] = getelementptr inbounds i32, ptr [[P]], i64 2
+; CHECK-NEXT:    [[GEP_2:%.*]] = getelementptr inbounds [4 x i8], ptr [[P]], i64 2
 ; CHECK-NEXT:    [[V_2:%.*]] = load i32, ptr [[GEP_2]], align 4
 ; CHECK-NEXT:    [[MUL_2:%.*]] = mul i32 [[V_2]], [[V_2]]
 ; CHECK-NEXT:    store i32 [[MUL_2]], ptr [[GEP_2]], align 4
-; CHECK-NEXT:    [[GEP_3:%.*]] = getelementptr inbounds i32, ptr [[P]], i64 3
+; CHECK-NEXT:    [[GEP_3:%.*]] = getelementptr inbounds [4 x i8], ptr [[P]], i64 3
 ; CHECK-NEXT:    [[V_3:%.*]] = load i32, ptr [[GEP_3]], align 4
 ; CHECK-NEXT:    [[MUL_3:%.*]] = mul i32 [[V_3]], [[V_3]]
 ; CHECK-NEXT:    store i32 [[MUL_3]], ptr [[GEP_3]], align 4

@@ -19,14 +19,14 @@ define void @test_spillcost_backedge(ptr noalias %res, ptr noalias %in, double %
 ; CHECK-NEXT:    [[CMP:%.*]] = icmp slt i64 [[IV]], 100
 ; CHECK-NEXT:    br i1 [[CMP]], label %[[LOOP_BODY:.*]], label %[[EXIT:.*]]
 ; CHECK:       [[LOOP_BODY]]:
-; CHECK-NEXT:    [[GEP_IN_0:%.*]] = getelementptr double, ptr [[IN]], i64 [[IV]]
-; CHECK-NEXT:    [[GEP_IN_1:%.*]] = getelementptr inbounds double, ptr [[GEP_IN_0]], i64 1
+; CHECK-NEXT:    [[GEP_IN_0:%.*]] = getelementptr [8 x i8], ptr [[IN]], i64 [[IV]]
+; CHECK-NEXT:    [[GEP_IN_1:%.*]] = getelementptr inbounds i8, ptr [[GEP_IN_0]], i64 8
 ; CHECK-NEXT:    [[V0:%.*]] = load double, ptr [[GEP_IN_0]], align 8
 ; CHECK-NEXT:    [[V1:%.*]] = load double, ptr [[GEP_IN_1]], align 8
 ; CHECK-NEXT:    [[R1:%.*]] = fsub double [[V0]], [[A]]
 ; CHECK-NEXT:    [[R2:%.*]] = fsub double [[V1]], [[B]]
-; CHECK-NEXT:    [[GEP_OUT_0:%.*]] = getelementptr double, ptr [[RES]], i64 [[IV]]
-; CHECK-NEXT:    [[GEP_OUT_1:%.*]] = getelementptr inbounds double, ptr [[GEP_OUT_0]], i64 1
+; CHECK-NEXT:    [[GEP_OUT_0:%.*]] = getelementptr [8 x i8], ptr [[RES]], i64 [[IV]]
+; CHECK-NEXT:    [[GEP_OUT_1:%.*]] = getelementptr inbounds i8, ptr [[GEP_OUT_0]], i64 8
 ; CHECK-NEXT:    store double [[R1]], ptr [[GEP_OUT_0]], align 8
 ; CHECK-NEXT:    store double [[R2]], ptr [[GEP_OUT_1]], align 8
 ; CHECK-NEXT:    [[COND:%.*]] = icmp slt i64 [[IV]], 50

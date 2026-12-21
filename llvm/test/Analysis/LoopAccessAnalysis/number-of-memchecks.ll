@@ -82,17 +82,17 @@ for.end:                                          ; preds = %for.body
 ; CHECK: Run-time memory checks:
 ; CHECK-NEXT:   Check 0:
 ; CHECK-NEXT:     Comparing group GRP0:
-; CHECK-NEXT:       %arrayidxC1 = getelementptr inbounds i16, ptr %c, i64 %store_ind_inc
-; CHECK-NEXT:       %arrayidxC = getelementptr inbounds i16, ptr %c, i64 %store_ind
+; CHECK-NEXT:       %arrayidxC1 = getelementptr inbounds [2 x i8], ptr %c, i64 %store_ind_inc
+; CHECK-NEXT:       %arrayidxC = getelementptr inbounds [2 x i8], ptr %c, i64 %store_ind
 ; CHECK-NEXT:     Against group GRP1:
-; CHECK-NEXT:       %arrayidxA1 = getelementptr inbounds i16, ptr %a, i64 %add
-; CHECK-NEXT:       %arrayidxA = getelementptr inbounds i16, ptr %a, i64 %ind
+; CHECK-NEXT:       %arrayidxA1 = getelementptr inbounds [2 x i8], ptr %a, i64 %add
+; CHECK-NEXT:       %arrayidxA = getelementptr inbounds [2 x i8], ptr %a, i64 %ind
 ; CHECK-NEXT:   Check 1:
 ; CHECK-NEXT:     Comparing group GRP0:
-; CHECK-NEXT:       %arrayidxC1 = getelementptr inbounds i16, ptr %c, i64 %store_ind_inc
-; CHECK-NEXT:       %arrayidxC = getelementptr inbounds i16, ptr %c, i64 %store_ind
+; CHECK-NEXT:       %arrayidxC1 = getelementptr inbounds [2 x i8], ptr %c, i64 %store_ind_inc
+; CHECK-NEXT:       %arrayidxC = getelementptr inbounds [2 x i8], ptr %c, i64 %store_ind
 ; CHECK-NEXT:     Against group GRP2:
-; CHECK-NEXT:       %arrayidxB = getelementptr inbounds i16, ptr %b, i64 %ind
+; CHECK-NEXT:       %arrayidxB = getelementptr inbounds [2 x i8], ptr %b, i64 %ind
 ; CHECK-NEXT:   Grouped accesses:
 ; CHECK-NEXT:    Group GRP0:
 ; CHECK-NEXT:       (Low: %c High: (80 + %c))
@@ -154,17 +154,17 @@ for.end:                                          ; preds = %for.body
 ; CHECK: Run-time memory checks:
 ; CHECK-NEXT:   Check 0:
 ; CHECK-NEXT:     Comparing group GRP0:
-; CHECK-NEXT:         %arrayidxC1 = getelementptr inbounds i16, ptr %c, i64 %store_ind_inc
-; CHECK-NEXT:         %arrayidxC = getelementptr inbounds i16, ptr %c, i64 %store_ind
+; CHECK-NEXT:         %arrayidxC1 = getelementptr inbounds [2 x i8], ptr %c, i64 %store_ind_inc
+; CHECK-NEXT:         %arrayidxC = getelementptr inbounds [2 x i8], ptr %c, i64 %store_ind
 ; CHECK-NEXT:     Against group GRP1:
-; CHECK-NEXT:         %arrayidxA1 = getelementptr i16, ptr %a, i64 %add
-; CHECK-NEXT:         %arrayidxA = getelementptr i16, ptr %a, i64 %ind
+; CHECK-NEXT:         %arrayidxA1 = getelementptr [2 x i8], ptr %a, i64 %add
+; CHECK-NEXT:         %arrayidxA = getelementptr [2 x i8], ptr %a, i64 %ind
 ; CHECK-NEXT:   Check 1:
 ; CHECK-NEXT:     Comparing group GRP0:
-; CHECK-NEXT:         %arrayidxC1 = getelementptr inbounds i16, ptr %c, i64 %store_ind_inc
-; CHECK-NEXT:         %arrayidxC = getelementptr inbounds i16, ptr %c, i64 %store_ind
+; CHECK-NEXT:         %arrayidxC1 = getelementptr inbounds [2 x i8], ptr %c, i64 %store_ind_inc
+; CHECK-NEXT:         %arrayidxC = getelementptr inbounds [2 x i8], ptr %c, i64 %store_ind
 ; CHECK-NEXT:     Against group GRP2:
-; CHECK-NEXT:         %arrayidxB = getelementptr i16, ptr %b, i64 %ind
+; CHECK-NEXT:         %arrayidxB = getelementptr [2 x i8], ptr %b, i64 %ind
 ; CHECK-NEXT:   Grouped accesses:
 ; CHECK-NEXT:     Group GRP0:
 ; CHECK-NEXT:       (Low: %c High: (80 + %c))
@@ -236,14 +236,14 @@ for.end:                                          ; preds = %for.body
 ; CHECK: Run-time memory checks:
 ; CHECK-NEXT:   Check 0:
 ; CHECK-NEXT:     Comparing group GRP0:
-; CHECK-NEXT:       %storeidx = getelementptr inbounds i16, ptr %a, i64 %store_ind
+; CHECK-NEXT:       %storeidx = getelementptr inbounds [2 x i8], ptr %a, i64 %store_ind
 ; CHECK-NEXT:     Against group GRP1:
-; CHECK-NEXT:       %arrayidxA1 = getelementptr i16, ptr %a, i64 %ind
+; CHECK-NEXT:       %arrayidxA1 = getelementptr [2 x i8], ptr %a, i64 %ind
 ; CHECK-NEXT:   Check 1:
 ; CHECK-NEXT:     Comparing group GRP0:
-; CHECK-NEXT:       %storeidx = getelementptr inbounds i16, ptr %a, i64 %store_ind
+; CHECK-NEXT:       %storeidx = getelementptr inbounds [2 x i8], ptr %a, i64 %store_ind
 ; CHECK-NEXT:     Against group GRP2:
-; CHECK-NEXT:       %arrayidxA2 = getelementptr i16, ptr %a, i64 %ind2
+; CHECK-NEXT:       %arrayidxA2 = getelementptr [2 x i8], ptr %a, i64 %ind2
 ; CHECK-NEXT:   Grouped accesses:
 ; CHECK-NEXT:     Group GRP0:
 ; CHECK-NEXT:       (Low: ((2 * %offset) + %a) High: (10000 + (2 * %offset) + %a))

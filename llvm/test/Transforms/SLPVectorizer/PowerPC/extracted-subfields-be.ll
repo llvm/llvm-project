@@ -89,11 +89,11 @@ define void @store_bytes_i64(ptr %p, ptr %out) {
 ; CHECK-NEXT:    [[T3:%.*]] = trunc i64 [[S3]] to i16
 ; CHECK-NEXT:    [[B3:%.*]] = and i16 [[T3]], 255
 ; CHECK-NEXT:    store i16 [[B0]], ptr [[OUT]], align 2
-; CHECK-NEXT:    [[O1:%.*]] = getelementptr i16, ptr [[OUT]], i64 1
+; CHECK-NEXT:    [[O1:%.*]] = getelementptr i8, ptr [[OUT]], i64 2
 ; CHECK-NEXT:    store i16 [[B1]], ptr [[O1]], align 2
-; CHECK-NEXT:    [[O2:%.*]] = getelementptr i16, ptr [[OUT]], i64 2
+; CHECK-NEXT:    [[O2:%.*]] = getelementptr i8, ptr [[OUT]], i64 4
 ; CHECK-NEXT:    store i16 [[B2]], ptr [[O2]], align 2
-; CHECK-NEXT:    [[O3:%.*]] = getelementptr i16, ptr [[OUT]], i64 3
+; CHECK-NEXT:    [[O3:%.*]] = getelementptr i8, ptr [[OUT]], i64 6
 ; CHECK-NEXT:    store i16 [[B3]], ptr [[O3]], align 2
 ; CHECK-NEXT:    ret void
 ;

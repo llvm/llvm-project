@@ -37,7 +37,7 @@ define void @test_01(i32 %start, i32 %limit) {
 ; WIDENING_OFF-NEXT:    br i1 [[AND]], label [[BACKEDGE]], label [[EXIT:%.*]]
 ; WIDENING_OFF:       backedge:
 ; WIDENING_OFF-NEXT:    [[ZEXT:%.*]] = zext i32 [[IV_NEXT]] to i64
-; WIDENING_OFF-NEXT:    [[GEP:%.*]] = getelementptr inbounds i32, ptr addrspace(1) poison, i64 [[ZEXT]]
+; WIDENING_OFF-NEXT:    [[GEP:%.*]] = getelementptr inbounds [4 x i8], ptr addrspace(1) poison, i64 [[ZEXT]]
 ; WIDENING_OFF-NEXT:    br label [[LOOP]]
 ; WIDENING_OFF:       exit:
 ; WIDENING_OFF-NEXT:    ret void
@@ -104,7 +104,7 @@ define i32 @test_02(i32 %start, i32 %limit) {
 ; WIDENING_OFF-NEXT:    br i1 [[AND]], label [[BACKEDGE]], label [[EXIT:%.*]]
 ; WIDENING_OFF:       backedge:
 ; WIDENING_OFF-NEXT:    [[ZEXT:%.*]] = zext i32 [[IV_NEXT]] to i64
-; WIDENING_OFF-NEXT:    [[GEP:%.*]] = getelementptr inbounds i32, ptr addrspace(1) poison, i64 [[ZEXT]]
+; WIDENING_OFF-NEXT:    [[GEP:%.*]] = getelementptr inbounds [4 x i8], ptr addrspace(1) poison, i64 [[ZEXT]]
 ; WIDENING_OFF-NEXT:    [[CANONICAL_IV_NEXT]] = add nuw nsw i32 [[CANONICAL_IV]], 1
 ; WIDENING_OFF-NEXT:    br label [[LOOP]]
 ; WIDENING_OFF:       exit:

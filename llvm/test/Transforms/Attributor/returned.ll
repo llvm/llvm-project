@@ -1711,7 +1711,7 @@ define ptr @advance(ptr %p) #0 {
 ; TUNIT-NEXT:    [[ISZERO:%.*]] = icmp eq i32 [[V]], 0
 ; TUNIT-NEXT:    br i1 [[ISZERO]], label [[RECURSE:%.*]], label [[RETURN:%.*]]
 ; TUNIT:       recurse:
-; TUNIT-NEXT:    [[NEXT:%.*]] = getelementptr inbounds i32, ptr [[P]], i64 4
+; TUNIT-NEXT:    [[NEXT:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 16
 ; TUNIT-NEXT:    [[R:%.*]] = call nonnull ptr @advance(ptr nofree noundef nonnull readonly align 4 "no-capture-maybe-returned" [[NEXT]]) #[[ATTR10]]
 ; TUNIT-NEXT:    br label [[RETURN]]
 ; TUNIT:       return:
@@ -1726,7 +1726,7 @@ define ptr @advance(ptr %p) #0 {
 ; CGSCC-NEXT:    [[ISZERO:%.*]] = icmp eq i32 [[V]], 0
 ; CGSCC-NEXT:    br i1 [[ISZERO]], label [[RECURSE:%.*]], label [[RETURN:%.*]]
 ; CGSCC:       recurse:
-; CGSCC-NEXT:    [[NEXT:%.*]] = getelementptr inbounds i32, ptr [[P]], i64 4
+; CGSCC-NEXT:    [[NEXT:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 16
 ; CGSCC-NEXT:    [[R:%.*]] = call nonnull ptr @advance(ptr nofree noundef nonnull readonly align 4 "no-capture-maybe-returned" [[NEXT]]) #[[ATTR9]]
 ; CGSCC-NEXT:    br label [[RETURN]]
 ; CGSCC:       return:

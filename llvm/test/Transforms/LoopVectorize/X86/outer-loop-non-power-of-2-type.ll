@@ -49,7 +49,7 @@ define void @outer_with_i20_access(ptr %a, i64 %n, i64 %m) {
 ; CHECK-NEXT:    [[J:%.*]] = phi i64 [ 0, %[[OUTER]] ], [ [[J_NEXT:%.*]], %[[INNER]] ]
 ; CHECK-NEXT:    [[IDX:%.*]] = mul i64 [[I]], [[M]]
 ; CHECK-NEXT:    [[IDX2:%.*]] = add i64 [[IDX]], [[J]]
-; CHECK-NEXT:    [[G:%.*]] = getelementptr i20, ptr [[A]], i64 [[IDX2]]
+; CHECK-NEXT:    [[G:%.*]] = getelementptr [4 x i8], ptr [[A]], i64 [[IDX2]]
 ; CHECK-NEXT:    [[L:%.*]] = load i20, ptr [[G]], align 4
 ; CHECK-NEXT:    [[ADD:%.*]] = add i20 [[L]], [[L]]
 ; CHECK-NEXT:    store i20 [[ADD]], ptr [[G]], align 4

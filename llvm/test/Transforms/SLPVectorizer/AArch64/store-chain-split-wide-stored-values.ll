@@ -230,9 +230,9 @@ define void @split_cheaper(ptr noalias %a, ptr noalias %b, ptr noalias %out) {
 ; CHECK-LABEL: define void @split_cheaper(
 ; CHECK-SAME: ptr noalias [[A:%.*]], ptr noalias [[B:%.*]], ptr noalias [[OUT:%.*]]) {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
-; CHECK-NEXT:    [[PA0:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 0
-; CHECK-NEXT:    [[PB0:%.*]] = getelementptr inbounds i32, ptr [[B]], i64 0
-; CHECK-NEXT:    [[PO0:%.*]] = getelementptr inbounds i32, ptr [[OUT]], i64 0
+; CHECK-NEXT:    [[PA0:%.*]] = getelementptr inbounds i8, ptr [[A]], i64 0
+; CHECK-NEXT:    [[PB0:%.*]] = getelementptr inbounds i8, ptr [[B]], i64 0
+; CHECK-NEXT:    [[PO0:%.*]] = getelementptr inbounds i8, ptr [[OUT]], i64 0
 ; CHECK-NEXT:    [[TMP0:%.*]] = load <4 x i32>, ptr [[PA0]], align 4
 ; CHECK-NEXT:    [[TMP1:%.*]] = load <4 x i32>, ptr [[PB0]], align 4
 ; CHECK-NEXT:    [[TMP2:%.*]] = add <4 x i32> [[TMP0]], [[TMP1]]
@@ -246,9 +246,9 @@ define void @split_cheaper(ptr noalias %a, ptr noalias %b, ptr noalias %out) {
 ; SPLIT-LABEL: define void @split_cheaper(
 ; SPLIT-SAME: ptr noalias [[A:%.*]], ptr noalias [[B:%.*]], ptr noalias [[OUT:%.*]]) {
 ; SPLIT-NEXT:  [[ENTRY:.*:]]
-; SPLIT-NEXT:    [[PA0:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 0
-; SPLIT-NEXT:    [[PB0:%.*]] = getelementptr inbounds i32, ptr [[B]], i64 0
-; SPLIT-NEXT:    [[PO0:%.*]] = getelementptr inbounds i32, ptr [[OUT]], i64 0
+; SPLIT-NEXT:    [[PA0:%.*]] = getelementptr inbounds i8, ptr [[A]], i64 0
+; SPLIT-NEXT:    [[PB0:%.*]] = getelementptr inbounds i8, ptr [[B]], i64 0
+; SPLIT-NEXT:    [[PO0:%.*]] = getelementptr inbounds i8, ptr [[OUT]], i64 0
 ; SPLIT-NEXT:    [[TMP0:%.*]] = load <4 x i32>, ptr [[PA0]], align 4
 ; SPLIT-NEXT:    [[TMP1:%.*]] = load <4 x i32>, ptr [[PB0]], align 4
 ; SPLIT-NEXT:    [[TMP2:%.*]] = add <4 x i32> [[TMP0]], [[TMP1]]
@@ -307,9 +307,9 @@ define void @split_unsplit_rejected(ptr noalias %a, ptr noalias %b, ptr noalias 
 ; CHECK-LABEL: define void @split_unsplit_rejected(
 ; CHECK-SAME: ptr noalias [[A:%.*]], ptr noalias [[B:%.*]], ptr noalias [[OUT:%.*]]) {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
-; CHECK-NEXT:    [[PA0:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 0
-; CHECK-NEXT:    [[PB0:%.*]] = getelementptr inbounds i32, ptr [[B]], i64 0
-; CHECK-NEXT:    [[PO0:%.*]] = getelementptr inbounds i32, ptr [[OUT]], i64 0
+; CHECK-NEXT:    [[PA0:%.*]] = getelementptr inbounds i8, ptr [[A]], i64 0
+; CHECK-NEXT:    [[PB0:%.*]] = getelementptr inbounds i8, ptr [[B]], i64 0
+; CHECK-NEXT:    [[PO0:%.*]] = getelementptr inbounds i8, ptr [[OUT]], i64 0
 ; CHECK-NEXT:    [[TMP0:%.*]] = load <4 x i32>, ptr [[PA0]], align 4
 ; CHECK-NEXT:    [[TMP1:%.*]] = load <4 x i32>, ptr [[PB0]], align 4
 ; CHECK-NEXT:    [[TMP2:%.*]] = call { <4 x i32>, <4 x i1> } @llvm.sadd.with.overflow.v4i32(<4 x i32> [[TMP0]], <4 x i32> [[TMP1]])
@@ -330,9 +330,9 @@ define void @split_unsplit_rejected(ptr noalias %a, ptr noalias %b, ptr noalias 
 ; SPLIT-LABEL: define void @split_unsplit_rejected(
 ; SPLIT-SAME: ptr noalias [[A:%.*]], ptr noalias [[B:%.*]], ptr noalias [[OUT:%.*]]) {
 ; SPLIT-NEXT:  [[ENTRY:.*:]]
-; SPLIT-NEXT:    [[PA0:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 0
-; SPLIT-NEXT:    [[PB0:%.*]] = getelementptr inbounds i32, ptr [[B]], i64 0
-; SPLIT-NEXT:    [[PO0:%.*]] = getelementptr inbounds i32, ptr [[OUT]], i64 0
+; SPLIT-NEXT:    [[PA0:%.*]] = getelementptr inbounds i8, ptr [[A]], i64 0
+; SPLIT-NEXT:    [[PB0:%.*]] = getelementptr inbounds i8, ptr [[B]], i64 0
+; SPLIT-NEXT:    [[PO0:%.*]] = getelementptr inbounds i8, ptr [[OUT]], i64 0
 ; SPLIT-NEXT:    [[TMP0:%.*]] = load <4 x i32>, ptr [[PA0]], align 4
 ; SPLIT-NEXT:    [[TMP1:%.*]] = load <4 x i32>, ptr [[PB0]], align 4
 ; SPLIT-NEXT:    [[TMP2:%.*]] = call { <4 x i32>, <4 x i1> } @llvm.sadd.with.overflow.v4i32(<4 x i32> [[TMP0]], <4 x i32> [[TMP1]])

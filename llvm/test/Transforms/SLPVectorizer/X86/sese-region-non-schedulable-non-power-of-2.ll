@@ -57,7 +57,7 @@ define void @phi_operands(ptr %p, ptr %q, i1 %c) {
 ; CHECK-SAME: ptr [[P:%.*]], ptr [[Q:%.*]], i1 [[C:%.*]]) #[[ATTR0]] {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
 ; CHECK-NEXT:    [[X0:%.*]] = load i32, ptr [[P]], align 4
-; CHECK-NEXT:    [[P1:%.*]] = getelementptr inbounds i32, ptr [[P]], i64 1
+; CHECK-NEXT:    [[P1:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 4
 ; CHECK-NEXT:    [[TMP0:%.*]] = load <2 x i32>, ptr [[P1]], align 4
 ; CHECK-NEXT:    br label %[[BB:.*]]
 ; CHECK:       [[BB]]:
@@ -70,7 +70,7 @@ define void @phi_operands(ptr %p, ptr %q, i1 %c) {
 ; CHECK-NEXT:    [[R0:%.*]] = phi i32 [ [[A0]], %[[THEN]] ], [ 0, %[[BB]] ]
 ; CHECK-NEXT:    [[TMP2:%.*]] = phi <2 x i32> [ [[TMP1]], %[[THEN]] ], [ zeroinitializer, %[[BB]] ]
 ; CHECK-NEXT:    store i32 [[R0]], ptr [[Q]], align 4
-; CHECK-NEXT:    [[Q1:%.*]] = getelementptr inbounds i32, ptr [[Q]], i64 1
+; CHECK-NEXT:    [[Q1:%.*]] = getelementptr inbounds i8, ptr [[Q]], i64 4
 ; CHECK-NEXT:    store <2 x i32> [[TMP2]], ptr [[Q1]], align 4
 ; CHECK-NEXT:    ret void
 ;
@@ -123,7 +123,7 @@ define void @reused(ptr %p, ptr %q, i1 %c) {
 ; CHECK-NEXT:    [[R4:%.*]] = phi i32 [ [[TMP3]], %[[THEN]] ], [ 0, %[[BB]] ]
 ; CHECK-NEXT:    [[TMP4:%.*]] = phi <4 x i32> [ [[TMP5]], %[[THEN]] ], [ zeroinitializer, %[[BB]] ]
 ; CHECK-NEXT:    store <4 x i32> [[TMP4]], ptr [[Q]], align 4
-; CHECK-NEXT:    [[Q4:%.*]] = getelementptr inbounds i32, ptr [[Q]], i64 4
+; CHECK-NEXT:    [[Q4:%.*]] = getelementptr inbounds i8, ptr [[Q]], i64 16
 ; CHECK-NEXT:    store i32 [[R4]], ptr [[Q4]], align 4
 ; CHECK-NEXT:    ret void
 ;
@@ -182,7 +182,7 @@ define void @reused_ce(ptr %p, ptr %q, i1 %c) {
 ; CHECK-NEXT:    [[R4:%.*]] = phi i32 [ [[TMP3]], %[[THEN]] ]
 ; CHECK-NEXT:    [[TMP4:%.*]] = phi <4 x i32> [ [[TMP2]], %[[THEN]] ]
 ; CHECK-NEXT:    store <4 x i32> [[TMP4]], ptr [[Q]], align 4
-; CHECK-NEXT:    [[Q4:%.*]] = getelementptr inbounds i32, ptr [[Q]], i64 4
+; CHECK-NEXT:    [[Q4:%.*]] = getelementptr inbounds i8, ptr [[Q]], i64 16
 ; CHECK-NEXT:    store i32 [[R4]], ptr [[Q4]], align 4
 ; CHECK-NEXT:    ret void
 ;

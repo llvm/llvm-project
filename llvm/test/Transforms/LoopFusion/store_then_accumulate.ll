@@ -20,15 +20,15 @@ define void @store_then_accumulate(ptr noalias %hist, ptr %A, ptr %C, i64 %n) {
 ; CHECK:       [[LOOP1]]:
 ; CHECK-NEXT:    [[I1:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[I1_NEXT:%.*]], %[[LOOP2_LATCH:.*]] ]
 ; CHECK-NEXT:    [[I2:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[I2_NEXT:%.*]], %[[LOOP2_LATCH]] ]
-; CHECK-NEXT:    [[A_GEP:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[I1]]
+; CHECK-NEXT:    [[A_GEP:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[I1]]
 ; CHECK-NEXT:    [[A_VAL:%.*]] = load float, ptr [[A_GEP]], align 4
-; CHECK-NEXT:    [[H1_GEP:%.*]] = getelementptr inbounds float, ptr [[HIST]], i64 [[I1]]
+; CHECK-NEXT:    [[H1_GEP:%.*]] = getelementptr inbounds [4 x i8], ptr [[HIST]], i64 [[I1]]
 ; CHECK-NEXT:    store float [[A_VAL]], ptr [[H1_GEP]], align 4
 ; CHECK-NEXT:    br label %[[LOOP1_LATCH:.*]]
 ; CHECK:       [[LOOP1_LATCH]]:
-; CHECK-NEXT:    [[C_GEP:%.*]] = getelementptr inbounds float, ptr [[C]], i64 [[I2]]
+; CHECK-NEXT:    [[C_GEP:%.*]] = getelementptr inbounds [4 x i8], ptr [[C]], i64 [[I2]]
 ; CHECK-NEXT:    [[C_VAL:%.*]] = load float, ptr [[C_GEP]], align 4
-; CHECK-NEXT:    [[H2_GEP:%.*]] = getelementptr inbounds float, ptr [[HIST]], i64 [[I2]]
+; CHECK-NEXT:    [[H2_GEP:%.*]] = getelementptr inbounds [4 x i8], ptr [[HIST]], i64 [[I2]]
 ; CHECK-NEXT:    [[OLD2:%.*]] = load float, ptr [[H2_GEP]], align 4
 ; CHECK-NEXT:    [[SUM2:%.*]] = fadd float [[OLD2]], [[C_VAL]]
 ; CHECK-NEXT:    store float [[SUM2]], ptr [[H2_GEP]], align 4

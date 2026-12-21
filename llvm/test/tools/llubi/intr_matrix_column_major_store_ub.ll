@@ -29,7 +29,7 @@ define void @poison_stride() {
 ; inbounds nuw GEP is poison.
 define void @wrapping_offset() {
 ; WRAP: Entering function: wrapping_offset
-; WRAP-NEXT:   %p = getelementptr i32, ptr @a, i64 1 => ptr 0x14 [@a + 4]
+; WRAP-NEXT:   %p = getelementptr i8, ptr @a, i64 4 => ptr 0x14 [@a + 4]
 ; WRAP-NEXT: Stacktrace:
 ; WRAP-NEXT: #0   call void @llvm.matrix.column.major.store.v2i32.i64(<2 x i32> zeroinitializer, ptr %p, i64 -1, i1 false, i32 1, i32 2) at @wrapping_offset <stdin>:{{[0-9]+}}
 ; WRAP-NEXT: Immediate UB detected: Invalid memory access with a poison pointer.

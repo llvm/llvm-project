@@ -15,7 +15,7 @@ define i32 @loop_alias(i64 %x, ptr %start) {
 ; CHECK-NEXT:    [[LOAD:%.*]] = load i32, ptr [[PHI]], align 4
 ; CHECK-NEXT:    [[VAL:%.*]] = call i32 @fn_args(i32 [[LOAD]])
 ; CHECK-NEXT:    call void @fn_read_inaccessible_mem(i32 [[LOAD]])
-; CHECK-NEXT:    [[GEP]] = getelementptr inbounds nuw i32, ptr [[PHI]], i64 [[X]]
+; CHECK-NEXT:    [[GEP]] = getelementptr inbounds nuw [4 x i8], ptr [[PHI]], i64 [[X]]
 ; CHECK-NEXT:    [[ACC:%.*]] = add nuw nsw i32 [[VAL]], 1
 ; CHECK-NEXT:    [[CMP:%.*]] = icmp ult i32 [[ACC]], 10
 ; CHECK-NEXT:    br i1 [[CMP]], label %[[LOOP]], label %[[AFTER_LOOP:.*]]
@@ -52,7 +52,7 @@ define i32 @ne_loop_alias(i64 %x, ptr %start) {
 ; CHECK-NEXT:    [[VAL:%.*]] = call i32 @fn_read_inaccessible_mem_2(i32 [[LOAD]])
 ; CHECK-NEXT:    call void @fn_write_inaccessible_mem()
 ; CHECK-NEXT:    call void @fn_read_inaccessible_mem(i32 [[VAL]])
-; CHECK-NEXT:    [[GEP]] = getelementptr inbounds nuw i32, ptr [[PHI]], i64 [[X]]
+; CHECK-NEXT:    [[GEP]] = getelementptr inbounds nuw [4 x i8], ptr [[PHI]], i64 [[X]]
 ; CHECK-NEXT:    [[ACC:%.*]] = add nuw nsw i32 [[VAL]], 1
 ; CHECK-NEXT:    [[CMP:%.*]] = icmp ult i32 [[ACC]], 10
 ; CHECK-NEXT:    br i1 [[CMP]], label %[[LOOP]], label %[[AFTER_LOOP:.*]]
@@ -168,7 +168,7 @@ define i32 @non_dominated_load_that_does_not_alias_inaccessible_mem(ptr %dst, i6
 ; CHECK-NEXT:    [[VAL:%.*]] = call i32 @fn_args(i32 [[LOAD]])
 ; CHECK-NEXT:    [[RES:%.*]] = call i32 @fn_read_inaccessible_mem_2(i32 [[LOAD]])
 ; CHECK-NEXT:    store i32 [[RES]], ptr [[DST]], align 4
-; CHECK-NEXT:    [[GEP]] = getelementptr inbounds nuw i32, ptr [[PHI]], i64 [[X]]
+; CHECK-NEXT:    [[GEP]] = getelementptr inbounds nuw [4 x i8], ptr [[PHI]], i64 [[X]]
 ; CHECK-NEXT:    [[ACC:%.*]] = add nuw nsw i32 [[VAL]], 1
 ; CHECK-NEXT:    [[CMP:%.*]] = icmp ult i32 [[ACC]], 10
 ; CHECK-NEXT:    br i1 [[CMP]], label %[[LOOP]], label %[[AFTER_LOOP:.*]]

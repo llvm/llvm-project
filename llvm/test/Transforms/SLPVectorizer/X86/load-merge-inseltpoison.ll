@@ -97,8 +97,8 @@ define <4 x float> @PR16739_byval(ptr nocapture readonly dereferenceable(16) %x)
 
 define void @PR43578_prefer128(ptr %r, ptr %p, ptr %q) #0 {
 ; CHECK-LABEL: @PR43578_prefer128(
-; CHECK-NEXT:    [[P2:%.*]] = getelementptr inbounds i64, ptr [[P:%.*]], i64 2
-; CHECK-NEXT:    [[Q2:%.*]] = getelementptr inbounds i64, ptr [[Q:%.*]], i64 2
+; CHECK-NEXT:    [[P2:%.*]] = getelementptr inbounds i8, ptr [[P:%.*]], i64 16
+; CHECK-NEXT:    [[Q2:%.*]] = getelementptr inbounds i8, ptr [[Q:%.*]], i64 16
 ; CHECK-NEXT:    [[TMP1:%.*]] = load <2 x i64>, ptr [[P]], align 2
 ; CHECK-NEXT:    [[TMP2:%.*]] = load <2 x i64>, ptr [[Q]], align 2
 ; CHECK-NEXT:    [[TMP3:%.*]] = sub nsw <2 x i64> [[TMP1]], [[TMP2]]
@@ -106,13 +106,13 @@ define void @PR43578_prefer128(ptr %r, ptr %p, ptr %q) #0 {
 ; CHECK-NEXT:    [[TMP5:%.*]] = load <2 x i64>, ptr [[Q2]], align 2
 ; CHECK-NEXT:    [[TMP6:%.*]] = sub nsw <2 x i64> [[TMP4]], [[TMP5]]
 ; CHECK-NEXT:    [[TMP7:%.*]] = extractelement <2 x i64> [[TMP3]], i64 0
-; CHECK-NEXT:    [[G0:%.*]] = getelementptr inbounds i32, ptr [[R:%.*]], i64 [[TMP7]]
+; CHECK-NEXT:    [[G0:%.*]] = getelementptr inbounds [4 x i8], ptr [[R:%.*]], i64 [[TMP7]]
 ; CHECK-NEXT:    [[TMP8:%.*]] = extractelement <2 x i64> [[TMP3]], i64 1
-; CHECK-NEXT:    [[G1:%.*]] = getelementptr inbounds i32, ptr [[R]], i64 [[TMP8]]
+; CHECK-NEXT:    [[G1:%.*]] = getelementptr inbounds [4 x i8], ptr [[R]], i64 [[TMP8]]
 ; CHECK-NEXT:    [[TMP9:%.*]] = extractelement <2 x i64> [[TMP6]], i64 0
-; CHECK-NEXT:    [[G2:%.*]] = getelementptr inbounds i32, ptr [[R]], i64 [[TMP9]]
+; CHECK-NEXT:    [[G2:%.*]] = getelementptr inbounds [4 x i8], ptr [[R]], i64 [[TMP9]]
 ; CHECK-NEXT:    [[TMP10:%.*]] = extractelement <2 x i64> [[TMP6]], i64 1
-; CHECK-NEXT:    [[G3:%.*]] = getelementptr inbounds i32, ptr [[R]], i64 [[TMP10]]
+; CHECK-NEXT:    [[G3:%.*]] = getelementptr inbounds [4 x i8], ptr [[R]], i64 [[TMP10]]
 ; CHECK-NEXT:    ret void
 ;
   %p1 = getelementptr inbounds i64, ptr %p, i64 1

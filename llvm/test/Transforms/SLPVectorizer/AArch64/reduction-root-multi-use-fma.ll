@@ -8,7 +8,7 @@
 define double @fmul_reduction_root_multi_use(ptr %p, double %a, double %b) {
 ; CHECK-LABEL: define double @fmul_reduction_root_multi_use(
 ; CHECK-SAME: ptr [[P:%.*]], double [[A:%.*]], double [[B:%.*]]) #[[ATTR0:[0-9]+]] {
-; CHECK-NEXT:    [[P1:%.*]] = getelementptr inbounds double, ptr [[P]], i64 1
+; CHECK-NEXT:    [[P1:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 8
 ; CHECK-NEXT:    [[R:%.*]] = load double, ptr [[P]], align 8
 ; CHECK-NEXT:    [[L1:%.*]] = load double, ptr [[P1]], align 8
 ; CHECK-NEXT:    [[U0:%.*]] = fmul fast double [[R]], [[A]]

@@ -9,7 +9,7 @@
 ; cross-thread operations. Similarly, noduplicate calls must not be
 ; duplicated by definition.
 ;
-; RUN: opt < %s -passes='require<profile-summary>,function(chr)' -S | FileCheck %s
+; RUN: opt -irparser-canonicalize-geps=false < %s -passes='require<profile-summary>,function(chr)' -S | FileCheck %s
 
 declare i32 @convergent_callee(i32, i32) #0
 declare void @noduplicate_callee() #1

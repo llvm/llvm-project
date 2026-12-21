@@ -18,12 +18,12 @@ define void @test_float_add() {
 ; CHECK-NEXT:    br label %[[VECTOR_BODY:.*]]
 ; CHECK:       [[VECTOR_BODY]]:
 ; CHECK-NEXT:    [[INDEX:%.*]] = phi i32 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
-; CHECK-NEXT:    [[TMP0:%.*]] = getelementptr inbounds [400 x float], ptr @B, i32 0, i32 [[INDEX]]
+; CHECK-NEXT:    [[TMP0:%.*]] = getelementptr inbounds [4 x i8], ptr @B, i32 [[INDEX]]
 ; CHECK-NEXT:    [[WIDE_LOAD:%.*]] = load <2 x float>, ptr [[TMP0]], align 4
-; CHECK-NEXT:    [[TMP1:%.*]] = getelementptr inbounds [400 x float], ptr @C, i32 0, i32 [[INDEX]]
+; CHECK-NEXT:    [[TMP1:%.*]] = getelementptr inbounds [4 x i8], ptr @C, i32 [[INDEX]]
 ; CHECK-NEXT:    [[WIDE_LOAD1:%.*]] = load <2 x float>, ptr [[TMP1]], align 4
 ; CHECK-NEXT:    [[TMP2:%.*]] = fadd fast <2 x float> [[WIDE_LOAD]], [[WIDE_LOAD1]]
-; CHECK-NEXT:    [[TMP3:%.*]] = getelementptr inbounds [400 x float], ptr @A, i32 0, i32 [[INDEX]]
+; CHECK-NEXT:    [[TMP3:%.*]] = getelementptr inbounds [4 x i8], ptr @A, i32 [[INDEX]]
 ; CHECK-NEXT:    store <2 x float> [[TMP2]], ptr [[TMP3]], align 4
 ; CHECK-NEXT:    [[INDEX_NEXT]] = add nuw i32 [[INDEX]], 2
 ; CHECK-NEXT:    [[TMP4:%.*]] = icmp eq i32 [[INDEX_NEXT]], 400
@@ -39,12 +39,12 @@ define void @test_float_add() {
 ; NO-AUDIO-NEXT:    br label %[[FOR_BODY:.*]]
 ; NO-AUDIO:       [[FOR_BODY]]:
 ; NO-AUDIO-NEXT:    [[I:%.*]] = phi i32 [ 0, %[[ENTRY]] ], [ [[I_NEXT:%.*]], %[[FOR_BODY]] ]
-; NO-AUDIO-NEXT:    [[ARRAYIDX_B:%.*]] = getelementptr inbounds [400 x float], ptr @B, i32 0, i32 [[I]]
+; NO-AUDIO-NEXT:    [[ARRAYIDX_B:%.*]] = getelementptr inbounds [4 x i8], ptr @B, i32 [[I]]
 ; NO-AUDIO-NEXT:    [[VAL_B:%.*]] = load float, ptr [[ARRAYIDX_B]], align 4
-; NO-AUDIO-NEXT:    [[ARRAYIDX_C:%.*]] = getelementptr inbounds [400 x float], ptr @C, i32 0, i32 [[I]]
+; NO-AUDIO-NEXT:    [[ARRAYIDX_C:%.*]] = getelementptr inbounds [4 x i8], ptr @C, i32 [[I]]
 ; NO-AUDIO-NEXT:    [[VAL_C:%.*]] = load float, ptr [[ARRAYIDX_C]], align 4
 ; NO-AUDIO-NEXT:    [[ADD:%.*]] = fadd fast float [[VAL_B]], [[VAL_C]]
-; NO-AUDIO-NEXT:    [[ARRAYIDX_A:%.*]] = getelementptr inbounds [400 x float], ptr @A, i32 0, i32 [[I]]
+; NO-AUDIO-NEXT:    [[ARRAYIDX_A:%.*]] = getelementptr inbounds [4 x i8], ptr @A, i32 [[I]]
 ; NO-AUDIO-NEXT:    store float [[ADD]], ptr [[ARRAYIDX_A]], align 4
 ; NO-AUDIO-NEXT:    [[I_NEXT]] = add nuw nsw i32 [[I]], 1
 ; NO-AUDIO-NEXT:    [[EXITCOND:%.*]] = icmp eq i32 [[I_NEXT]], 400
@@ -81,12 +81,12 @@ define void @test_float_sub() {
 ; CHECK-NEXT:    br label %[[VECTOR_BODY:.*]]
 ; CHECK:       [[VECTOR_BODY]]:
 ; CHECK-NEXT:    [[INDEX:%.*]] = phi i32 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
-; CHECK-NEXT:    [[TMP0:%.*]] = getelementptr inbounds [400 x float], ptr @B, i32 0, i32 [[INDEX]]
+; CHECK-NEXT:    [[TMP0:%.*]] = getelementptr inbounds [4 x i8], ptr @B, i32 [[INDEX]]
 ; CHECK-NEXT:    [[WIDE_LOAD:%.*]] = load <2 x float>, ptr [[TMP0]], align 4
-; CHECK-NEXT:    [[TMP1:%.*]] = getelementptr inbounds [400 x float], ptr @C, i32 0, i32 [[INDEX]]
+; CHECK-NEXT:    [[TMP1:%.*]] = getelementptr inbounds [4 x i8], ptr @C, i32 [[INDEX]]
 ; CHECK-NEXT:    [[WIDE_LOAD1:%.*]] = load <2 x float>, ptr [[TMP1]], align 4
 ; CHECK-NEXT:    [[TMP2:%.*]] = fsub fast <2 x float> [[WIDE_LOAD]], [[WIDE_LOAD1]]
-; CHECK-NEXT:    [[TMP3:%.*]] = getelementptr inbounds [400 x float], ptr @A, i32 0, i32 [[INDEX]]
+; CHECK-NEXT:    [[TMP3:%.*]] = getelementptr inbounds [4 x i8], ptr @A, i32 [[INDEX]]
 ; CHECK-NEXT:    store <2 x float> [[TMP2]], ptr [[TMP3]], align 4
 ; CHECK-NEXT:    [[INDEX_NEXT]] = add nuw i32 [[INDEX]], 2
 ; CHECK-NEXT:    [[TMP4:%.*]] = icmp eq i32 [[INDEX_NEXT]], 400
@@ -102,12 +102,12 @@ define void @test_float_sub() {
 ; NO-AUDIO-NEXT:    br label %[[FOR_BODY:.*]]
 ; NO-AUDIO:       [[FOR_BODY]]:
 ; NO-AUDIO-NEXT:    [[I:%.*]] = phi i32 [ 0, %[[ENTRY]] ], [ [[I_NEXT:%.*]], %[[FOR_BODY]] ]
-; NO-AUDIO-NEXT:    [[ARRAYIDX_B:%.*]] = getelementptr inbounds [400 x float], ptr @B, i32 0, i32 [[I]]
+; NO-AUDIO-NEXT:    [[ARRAYIDX_B:%.*]] = getelementptr inbounds [4 x i8], ptr @B, i32 [[I]]
 ; NO-AUDIO-NEXT:    [[VAL_B:%.*]] = load float, ptr [[ARRAYIDX_B]], align 4
-; NO-AUDIO-NEXT:    [[ARRAYIDX_C:%.*]] = getelementptr inbounds [400 x float], ptr @C, i32 0, i32 [[I]]
+; NO-AUDIO-NEXT:    [[ARRAYIDX_C:%.*]] = getelementptr inbounds [4 x i8], ptr @C, i32 [[I]]
 ; NO-AUDIO-NEXT:    [[VAL_C:%.*]] = load float, ptr [[ARRAYIDX_C]], align 4
 ; NO-AUDIO-NEXT:    [[SUB:%.*]] = fsub fast float [[VAL_B]], [[VAL_C]]
-; NO-AUDIO-NEXT:    [[ARRAYIDX_A:%.*]] = getelementptr inbounds [400 x float], ptr @A, i32 0, i32 [[I]]
+; NO-AUDIO-NEXT:    [[ARRAYIDX_A:%.*]] = getelementptr inbounds [4 x i8], ptr @A, i32 [[I]]
 ; NO-AUDIO-NEXT:    store float [[SUB]], ptr [[ARRAYIDX_A]], align 4
 ; NO-AUDIO-NEXT:    [[I_NEXT]] = add nuw nsw i32 [[I]], 1
 ; NO-AUDIO-NEXT:    [[EXITCOND:%.*]] = icmp eq i32 [[I_NEXT]], 400
@@ -144,12 +144,12 @@ define void @test_float_mul() {
 ; CHECK-NEXT:    br label %[[VECTOR_BODY:.*]]
 ; CHECK:       [[VECTOR_BODY]]:
 ; CHECK-NEXT:    [[INDEX:%.*]] = phi i32 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
-; CHECK-NEXT:    [[TMP0:%.*]] = getelementptr inbounds [400 x float], ptr @B, i32 0, i32 [[INDEX]]
+; CHECK-NEXT:    [[TMP0:%.*]] = getelementptr inbounds [4 x i8], ptr @B, i32 [[INDEX]]
 ; CHECK-NEXT:    [[WIDE_LOAD:%.*]] = load <2 x float>, ptr [[TMP0]], align 4
-; CHECK-NEXT:    [[TMP1:%.*]] = getelementptr inbounds [400 x float], ptr @C, i32 0, i32 [[INDEX]]
+; CHECK-NEXT:    [[TMP1:%.*]] = getelementptr inbounds [4 x i8], ptr @C, i32 [[INDEX]]
 ; CHECK-NEXT:    [[WIDE_LOAD1:%.*]] = load <2 x float>, ptr [[TMP1]], align 4
 ; CHECK-NEXT:    [[TMP2:%.*]] = fmul fast <2 x float> [[WIDE_LOAD]], [[WIDE_LOAD1]]
-; CHECK-NEXT:    [[TMP3:%.*]] = getelementptr inbounds [400 x float], ptr @A, i32 0, i32 [[INDEX]]
+; CHECK-NEXT:    [[TMP3:%.*]] = getelementptr inbounds [4 x i8], ptr @A, i32 [[INDEX]]
 ; CHECK-NEXT:    store <2 x float> [[TMP2]], ptr [[TMP3]], align 4
 ; CHECK-NEXT:    [[INDEX_NEXT]] = add nuw i32 [[INDEX]], 2
 ; CHECK-NEXT:    [[TMP4:%.*]] = icmp eq i32 [[INDEX_NEXT]], 400
@@ -165,12 +165,12 @@ define void @test_float_mul() {
 ; NO-AUDIO-NEXT:    br label %[[FOR_BODY:.*]]
 ; NO-AUDIO:       [[FOR_BODY]]:
 ; NO-AUDIO-NEXT:    [[I:%.*]] = phi i32 [ 0, %[[ENTRY]] ], [ [[I_NEXT:%.*]], %[[FOR_BODY]] ]
-; NO-AUDIO-NEXT:    [[ARRAYIDX_B:%.*]] = getelementptr inbounds [400 x float], ptr @B, i32 0, i32 [[I]]
+; NO-AUDIO-NEXT:    [[ARRAYIDX_B:%.*]] = getelementptr inbounds [4 x i8], ptr @B, i32 [[I]]
 ; NO-AUDIO-NEXT:    [[VAL_B:%.*]] = load float, ptr [[ARRAYIDX_B]], align 4
-; NO-AUDIO-NEXT:    [[ARRAYIDX_C:%.*]] = getelementptr inbounds [400 x float], ptr @C, i32 0, i32 [[I]]
+; NO-AUDIO-NEXT:    [[ARRAYIDX_C:%.*]] = getelementptr inbounds [4 x i8], ptr @C, i32 [[I]]
 ; NO-AUDIO-NEXT:    [[VAL_C:%.*]] = load float, ptr [[ARRAYIDX_C]], align 4
 ; NO-AUDIO-NEXT:    [[MUL:%.*]] = fmul fast float [[VAL_B]], [[VAL_C]]
-; NO-AUDIO-NEXT:    [[ARRAYIDX_A:%.*]] = getelementptr inbounds [400 x float], ptr @A, i32 0, i32 [[I]]
+; NO-AUDIO-NEXT:    [[ARRAYIDX_A:%.*]] = getelementptr inbounds [4 x i8], ptr @A, i32 [[I]]
 ; NO-AUDIO-NEXT:    store float [[MUL]], ptr [[ARRAYIDX_A]], align 4
 ; NO-AUDIO-NEXT:    [[I_NEXT]] = add nuw nsw i32 [[I]], 1
 ; NO-AUDIO-NEXT:    [[EXITCOND:%.*]] = icmp eq i32 [[I_NEXT]], 400
@@ -207,9 +207,9 @@ define void @test_float_copy() {
 ; CHECK-NEXT:    br label %[[VECTOR_BODY:.*]]
 ; CHECK:       [[VECTOR_BODY]]:
 ; CHECK-NEXT:    [[INDEX:%.*]] = phi i32 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
-; CHECK-NEXT:    [[TMP0:%.*]] = getelementptr inbounds [400 x float], ptr @B, i32 0, i32 [[INDEX]]
+; CHECK-NEXT:    [[TMP0:%.*]] = getelementptr inbounds [4 x i8], ptr @B, i32 [[INDEX]]
 ; CHECK-NEXT:    [[WIDE_LOAD:%.*]] = load <2 x float>, ptr [[TMP0]], align 4
-; CHECK-NEXT:    [[TMP1:%.*]] = getelementptr inbounds [400 x float], ptr @A, i32 0, i32 [[INDEX]]
+; CHECK-NEXT:    [[TMP1:%.*]] = getelementptr inbounds [4 x i8], ptr @A, i32 [[INDEX]]
 ; CHECK-NEXT:    store <2 x float> [[WIDE_LOAD]], ptr [[TMP1]], align 4
 ; CHECK-NEXT:    [[INDEX_NEXT]] = add nuw i32 [[INDEX]], 2
 ; CHECK-NEXT:    [[TMP2:%.*]] = icmp eq i32 [[INDEX_NEXT]], 400
@@ -227,9 +227,9 @@ define void @test_float_copy() {
 ; NO-AUDIO-NEXT:    br label %[[VECTOR_BODY:.*]]
 ; NO-AUDIO:       [[VECTOR_BODY]]:
 ; NO-AUDIO-NEXT:    [[INDEX:%.*]] = phi i32 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
-; NO-AUDIO-NEXT:    [[TMP0:%.*]] = getelementptr inbounds [400 x float], ptr @B, i32 0, i32 [[INDEX]]
+; NO-AUDIO-NEXT:    [[TMP0:%.*]] = getelementptr inbounds [4 x i8], ptr @B, i32 [[INDEX]]
 ; NO-AUDIO-NEXT:    [[WIDE_LOAD:%.*]] = load <2 x float>, ptr [[TMP0]], align 4
-; NO-AUDIO-NEXT:    [[TMP1:%.*]] = getelementptr inbounds [400 x float], ptr @A, i32 0, i32 [[INDEX]]
+; NO-AUDIO-NEXT:    [[TMP1:%.*]] = getelementptr inbounds [4 x i8], ptr @A, i32 [[INDEX]]
 ; NO-AUDIO-NEXT:    store <2 x float> [[WIDE_LOAD]], ptr [[TMP1]], align 4
 ; NO-AUDIO-NEXT:    [[INDEX_NEXT]] = add nuw i32 [[INDEX]], 2
 ; NO-AUDIO-NEXT:    [[TMP2:%.*]] = icmp eq i32 [[INDEX_NEXT]], 400

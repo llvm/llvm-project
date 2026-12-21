@@ -1,4 +1,4 @@
-; RUN: opt -S -mtriple=amdgpu-amd-amdhsa -passes=infer-address-spaces %s | FileCheck %s
+; RUN: opt -irparser-canonicalize-geps=false -S -mtriple=amdgpu-amd-amdhsa -passes=infer-address-spaces %s | FileCheck %s
 
 ; check that the debug locations are correctly propagated
 

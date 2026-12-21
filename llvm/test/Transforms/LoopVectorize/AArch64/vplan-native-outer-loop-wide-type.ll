@@ -13,7 +13,7 @@ define void @wide_type_outer_loop(ptr %a, i64 %n, i64 %m) {
 ; CHECK-NEXT:    [[J:%.*]] = phi i64 [ 0, %[[OUTER]] ], [ [[J_NEXT:%.*]], %[[INNER]] ]
 ; CHECK-NEXT:    [[IDX:%.*]] = mul i64 [[I]], [[M]]
 ; CHECK-NEXT:    [[IDX2:%.*]] = add i64 [[IDX]], [[J]]
-; CHECK-NEXT:    [[G:%.*]] = getelementptr i256, ptr [[A]], i64 [[IDX2]]
+; CHECK-NEXT:    [[G:%.*]] = getelementptr [32 x i8], ptr [[A]], i64 [[IDX2]]
 ; CHECK-NEXT:    [[L:%.*]] = load i256, ptr [[G]], align 16
 ; CHECK-NEXT:    [[ADD:%.*]] = add i256 [[L]], [[L]]
 ; CHECK-NEXT:    store i256 [[ADD]], ptr [[G]], align 16

@@ -13,13 +13,13 @@ define i32 @no_slsr_gep(ptr %input, i64 %s) {
 
   ; v1 = input[s];
   %p1 = getelementptr inbounds i32, ptr %input, i64 %s
-; CHECK: %p1 = getelementptr inbounds i32, ptr %input, i64 %s
+; CHECK: %p1 = getelementptr inbounds [4 x i8], ptr %input, i64 %s
   %v1 = load i32, ptr %p1
 
   ; v2 = input[s * 2];
   %s2 = mul nsw i64 %s, 2
   %p2 = getelementptr inbounds i32, ptr %input, i64 %s2
-; CHECK: %p2 = getelementptr inbounds i32, ptr %input, i64 %s2
+; CHECK: %p2 = getelementptr inbounds [4 x i8], ptr %input, i64 %s2
   %v2 = load i32, ptr %p2
 
   ; return v0 + v1 + v2;

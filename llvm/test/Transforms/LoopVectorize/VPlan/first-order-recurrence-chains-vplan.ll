@@ -59,7 +59,7 @@ define void @test_chained_first_order_recurrences_1(ptr %ptr) {
 ; CHECK-NEXT:    IR   %for.2 = phi i16 [ 33, %entry ], [ %for.1, %loop ] (extra operand: vp<%scalar.recur.init>.1 from scalar.ph)
 ; CHECK-NEXT:    IR   %iv = phi i64 [ 0, %entry ], [ %iv.next, %loop ] (extra operand: vp<%bc.resume.val> from scalar.ph)
 ; CHECK-NEXT:    IR   %iv.next = add nuw nsw i64 %iv, 1
-; CHECK-NEXT:    IR   %gep.ptr = getelementptr inbounds i16, ptr %ptr, i64 %iv
+; CHECK-NEXT:    IR   %gep.ptr = getelementptr inbounds [2 x i8], ptr %ptr, i64 %iv
 ; CHECK-NEXT:    IR   %for.1.next = load i16, ptr %gep.ptr, align 2
 ; CHECK-NEXT:    IR   %add = add i16 %for.1, %for.2
 ; CHECK-NEXT:    IR   store i16 %add, ptr %gep.ptr, align 2
@@ -150,7 +150,7 @@ define void @test_chained_first_order_recurrences_3(ptr %ptr) {
 ; CHECK-NEXT:    IR   %for.3 = phi i16 [ 33, %entry ], [ %for.2, %loop ] (extra operand: vp<%scalar.recur.init>.2 from scalar.ph)
 ; CHECK-NEXT:    IR   %iv = phi i64 [ 0, %entry ], [ %iv.next, %loop ] (extra operand: vp<%bc.resume.val> from scalar.ph)
 ; CHECK-NEXT:    IR   %iv.next = add nuw nsw i64 %iv, 1
-; CHECK-NEXT:    IR   %gep.ptr = getelementptr inbounds i16, ptr %ptr, i64 %iv
+; CHECK-NEXT:    IR   %gep.ptr = getelementptr inbounds [2 x i8], ptr %ptr, i64 %iv
 ; CHECK-NEXT:    IR   %for.1.next = load i16, ptr %gep.ptr, align 2
 ; CHECK-NEXT:    IR   %add.1 = add i16 %for.1, %for.2
 ; CHECK-NEXT:    IR   %add.2 = add i16 %add.1, %for.3
@@ -242,7 +242,7 @@ define i32 @test_chained_first_order_recurrences_4(ptr %base, i64 %x) {
 ; CHECK-NEXT:    IR   %for.x = phi i64 [ %for.x.next, %loop ], [ 0, %entry ] (extra operand: vp<%scalar.recur.init> from scalar.ph)
 ; CHECK-NEXT:    IR   %for.y = phi i32 [ %for.x.prev, %loop ], [ 0, %entry ] (extra operand: vp<%scalar.recur.init>.1 from scalar.ph)
 ; CHECK-NEXT:    IR   %iv.next = add i64 %iv, 1
-; CHECK-NEXT:    IR   %gep = getelementptr i64, ptr %base, i64 %iv
+; CHECK-NEXT:    IR   %gep = getelementptr [8 x i8], ptr %base, i64 %iv
 ; CHECK-NEXT:    IR   %for.x.prev = trunc i64 %for.x to i32
 ; CHECK-NEXT:    IR   %for.y.i64 = sext i32 %for.y to i64
 ; CHECK-NEXT:    IR   store i64 %for.y.i64, ptr %gep, align 4
@@ -330,7 +330,7 @@ define i32 @test_chained_first_order_recurrences_5_hoist_to_load(ptr %base) {
 ; CHECK-NEXT:    IR   %for.x = phi i64 [ %for.x.next, %loop ], [ 0, %entry ] (extra operand: vp<%scalar.recur.init> from scalar.ph)
 ; CHECK-NEXT:    IR   %for.y = phi i32 [ %for.x.prev, %loop ], [ 0, %entry ] (extra operand: vp<%scalar.recur.init>.1 from scalar.ph)
 ; CHECK-NEXT:    IR   %iv.next = add i64 %iv, 1
-; CHECK-NEXT:    IR   %gep = getelementptr i64, ptr %base, i64 %iv
+; CHECK-NEXT:    IR   %gep = getelementptr [8 x i8], ptr %base, i64 %iv
 ; CHECK-NEXT:    IR   %l = load i64, ptr %gep, align 4
 ; CHECK-NEXT:    IR   %for.x.prev = trunc i64 %for.x to i32
 ; CHECK-NEXT:    IR   %for.y.i64 = sext i32 %for.y to i64

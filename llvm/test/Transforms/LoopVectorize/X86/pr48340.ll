@@ -45,7 +45,7 @@ define ptr @foo(ptr %p, ptr %p.last) #0 {
 ; CHECK-NEXT:    br label [[LOOP:%.*]]
 ; CHECK:       loop:
 ; CHECK-NEXT:    [[P2:%.*]] = phi ptr [ [[BC_RESUME_VAL]], [[SCALAR_PH]] ], [ [[P_INC:%.*]], [[LOOP]] ]
-; CHECK-NEXT:    [[P_INC]] = getelementptr inbounds i64, ptr [[P2]], i64 128
+; CHECK-NEXT:    [[P_INC]] = getelementptr inbounds i8, ptr [[P2]], i64 1024
 ; CHECK-NEXT:    [[V:%.*]] = load ptr, ptr [[P2]], align 8
 ; CHECK-NEXT:    [[B:%.*]] = icmp eq ptr [[P_INC]], [[P]]
 ; CHECK-NEXT:    br i1 [[B]], label [[EXIT]], label [[LOOP]], !llvm.loop [[LOOP3:![0-9]+]]
@@ -105,7 +105,7 @@ define ptr @bar(ptr %p, ptr %p.last) #0 {
 ; CHECK-NEXT:    br label [[LOOP:%.*]]
 ; CHECK:       loop:
 ; CHECK-NEXT:    [[P2:%.*]] = phi ptr [ [[BC_RESUME_VAL]], [[SCALAR_PH]] ], [ [[P_INC:%.*]], [[LOOP]] ]
-; CHECK-NEXT:    [[P_INC]] = getelementptr inbounds i64, ptr [[P2]], i64 128
+; CHECK-NEXT:    [[P_INC]] = getelementptr inbounds i8, ptr [[P2]], i64 1024
 ; CHECK-NEXT:    [[V:%.*]] = load ptr, ptr [[P2]], align 8
 ; CHECK-NEXT:    [[B:%.*]] = icmp eq ptr [[P_INC]], [[P]]
 ; CHECK-NEXT:    br i1 [[B]], label [[EXIT]], label [[LOOP]], !llvm.loop [[LOOP5:![0-9]+]]

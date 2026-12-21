@@ -10,7 +10,7 @@ declare void @memset_pattern16(ptr, ptr, i64)
 define void @test_memset_pattern4_const_size(ptr noalias %a, ptr noalias %pattern) {
 ; CHECK-LABEL: @test_memset_pattern4_const_size(
 ; CHECK-NEXT:  entry:
-; CHECK-NEXT:    [[A_GEP_17:%.*]] = getelementptr i8, ptr [[A:%.*]], i32 17
+; CHECK-NEXT:    [[A_GEP_17:%.*]] = getelementptr i8, ptr [[A:%.*]], i64 17
 ; CHECK-NEXT:    store i8 1, ptr [[A_GEP_17]], align 1
 ; CHECK-NEXT:    call void @memset_pattern4(ptr [[A]], ptr [[PATTERN:%.*]], i64 17)
 ; CHECK-NEXT:    ret void
@@ -27,9 +27,9 @@ entry:
 define void @test_memset_pattern4_variable_size(ptr noalias %a, ptr noalias %pattern, i64 %n) {
 ; CHECK-LABEL: @test_memset_pattern4_variable_size(
 ; CHECK-NEXT:  entry:
-; CHECK-NEXT:    [[A_GEP_1:%.*]] = getelementptr i8, ptr [[A:%.*]], i32 1
+; CHECK-NEXT:    [[A_GEP_1:%.*]] = getelementptr i8, ptr [[A:%.*]], i64 1
 ; CHECK-NEXT:    store i8 0, ptr [[A_GEP_1]], align 1
-; CHECK-NEXT:    [[A_GEP_17:%.*]] = getelementptr i8, ptr [[A]], i32 17
+; CHECK-NEXT:    [[A_GEP_17:%.*]] = getelementptr i8, ptr [[A]], i64 17
 ; CHECK-NEXT:    store i8 1, ptr [[A_GEP_17]], align 1
 ; CHECK-NEXT:    call void @memset_pattern4(ptr [[A]], ptr [[PATTERN:%.*]], i64 [[N:%.*]])
 ; CHECK-NEXT:    ret void
@@ -46,7 +46,7 @@ entry:
 define void @test_memset_pattern8_const_size(ptr noalias %a, ptr noalias %pattern) {
 ; CHECK-LABEL: @test_memset_pattern8_const_size(
 ; CHECK-NEXT:  entry:
-; CHECK-NEXT:    [[A_GEP_17:%.*]] = getelementptr i8, ptr [[A:%.*]], i32 17
+; CHECK-NEXT:    [[A_GEP_17:%.*]] = getelementptr i8, ptr [[A:%.*]], i64 17
 ; CHECK-NEXT:    store i8 1, ptr [[A_GEP_17]], align 1
 ; CHECK-NEXT:    call void @memset_pattern8(ptr [[A]], ptr [[PATTERN:%.*]], i64 17)
 ; CHECK-NEXT:    ret void
@@ -63,9 +63,9 @@ entry:
 define void @test_memset_pattern8_variable_size(ptr noalias %a, ptr noalias %pattern, i64 %n) {
 ; CHECK-LABEL: @test_memset_pattern8_variable_size(
 ; CHECK-NEXT:  entry:
-; CHECK-NEXT:    [[A_GEP_1:%.*]] = getelementptr i8, ptr [[A:%.*]], i32 1
+; CHECK-NEXT:    [[A_GEP_1:%.*]] = getelementptr i8, ptr [[A:%.*]], i64 1
 ; CHECK-NEXT:    store i8 0, ptr [[A_GEP_1]], align 1
-; CHECK-NEXT:    [[A_GEP_17:%.*]] = getelementptr i8, ptr [[A]], i32 17
+; CHECK-NEXT:    [[A_GEP_17:%.*]] = getelementptr i8, ptr [[A]], i64 17
 ; CHECK-NEXT:    store i8 1, ptr [[A_GEP_17]], align 1
 ; CHECK-NEXT:    call void @memset_pattern8(ptr [[A]], ptr [[PATTERN:%.*]], i64 [[N:%.*]])
 ; CHECK-NEXT:    ret void
@@ -82,7 +82,7 @@ entry:
 define void @test_memset_pattern16_const_size(ptr noalias %a, ptr noalias %pattern) {
 ; CHECK-LABEL: @test_memset_pattern16_const_size(
 ; CHECK-NEXT:  entry:
-; CHECK-NEXT:    [[A_GEP_17:%.*]] = getelementptr i8, ptr [[A:%.*]], i32 17
+; CHECK-NEXT:    [[A_GEP_17:%.*]] = getelementptr i8, ptr [[A:%.*]], i64 17
 ; CHECK-NEXT:    store i8 1, ptr [[A_GEP_17]], align 1
 ; CHECK-NEXT:    call void @memset_pattern16(ptr [[A]], ptr [[PATTERN:%.*]], i64 17)
 ; CHECK-NEXT:    ret void
@@ -99,9 +99,9 @@ entry:
 define void @test_memset_pattern16_variable_size(ptr noalias %a, ptr noalias %pattern, i64 %n) {
 ; CHECK-LABEL: @test_memset_pattern16_variable_size(
 ; CHECK-NEXT:  entry:
-; CHECK-NEXT:    [[A_GEP_1:%.*]] = getelementptr i8, ptr [[A:%.*]], i32 1
+; CHECK-NEXT:    [[A_GEP_1:%.*]] = getelementptr i8, ptr [[A:%.*]], i64 1
 ; CHECK-NEXT:    store i8 0, ptr [[A_GEP_1]], align 1
-; CHECK-NEXT:    [[A_GEP_17:%.*]] = getelementptr i8, ptr [[A]], i32 17
+; CHECK-NEXT:    [[A_GEP_17:%.*]] = getelementptr i8, ptr [[A]], i64 17
 ; CHECK-NEXT:    store i8 1, ptr [[A_GEP_17]], align 1
 ; CHECK-NEXT:    call void @memset_pattern16(ptr [[A]], ptr [[PATTERN:%.*]], i64 [[N:%.*]])
 ; CHECK-NEXT:    ret void

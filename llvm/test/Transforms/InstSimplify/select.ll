@@ -678,7 +678,7 @@ define i8 @do_not_assume_sel_cond(i1 %cond, i8 %x, i8 %y) {
 
 define ptr @select_icmp_eq_0_gep_operand(ptr %base, i64 %n) {
 ; CHECK-LABEL: @select_icmp_eq_0_gep_operand(
-; CHECK-NEXT:    [[GEP:%.*]] = getelementptr i32, ptr [[BASE:%.*]], i64 [[N:%.*]]
+; CHECK-NEXT:    [[GEP:%.*]] = getelementptr [4 x i8], ptr [[BASE:%.*]], i64 [[N:%.*]]
 ; CHECK-NEXT:    ret ptr [[GEP]]
 ;
   %cond = icmp eq i64 %n, 0
@@ -689,7 +689,7 @@ define ptr @select_icmp_eq_0_gep_operand(ptr %base, i64 %n) {
 
 define ptr @select_icmp_ne_0_gep_operand(ptr %base, i64 %n) {
 ; CHECK-LABEL: @select_icmp_ne_0_gep_operand(
-; CHECK-NEXT:    [[GEP:%.*]] = getelementptr i32, ptr [[BASE:%.*]], i64 [[N:%.*]]
+; CHECK-NEXT:    [[GEP:%.*]] = getelementptr [4 x i8], ptr [[BASE:%.*]], i64 [[N:%.*]]
 ; CHECK-NEXT:    ret ptr [[GEP]]
 ;
   %cond = icmp ne i64 %n, 0

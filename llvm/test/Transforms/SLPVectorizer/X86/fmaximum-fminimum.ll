@@ -48,10 +48,10 @@ define void @fmaximum_4f64() {
 ; SSE-NEXT:    [[TMP2:%.*]] = load <2 x double>, ptr @srcB64, align 8
 ; SSE-NEXT:    [[TMP3:%.*]] = call <2 x double> @llvm.maximum.v2f64(<2 x double> [[TMP1]], <2 x double> [[TMP2]])
 ; SSE-NEXT:    store <2 x double> [[TMP3]], ptr @dst64, align 8
-; SSE-NEXT:    [[TMP4:%.*]] = load <2 x double>, ptr getelementptr inbounds ([8 x double], ptr @srcA64, i32 0, i64 2), align 8
-; SSE-NEXT:    [[TMP5:%.*]] = load <2 x double>, ptr getelementptr inbounds ([8 x double], ptr @srcB64, i32 0, i64 2), align 8
+; SSE-NEXT:    [[TMP4:%.*]] = load <2 x double>, ptr getelementptr inbounds (i8, ptr @srcA64, i64 16), align 8
+; SSE-NEXT:    [[TMP5:%.*]] = load <2 x double>, ptr getelementptr inbounds (i8, ptr @srcB64, i64 16), align 8
 ; SSE-NEXT:    [[TMP6:%.*]] = call <2 x double> @llvm.maximum.v2f64(<2 x double> [[TMP4]], <2 x double> [[TMP5]])
-; SSE-NEXT:    store <2 x double> [[TMP6]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 2), align 8
+; SSE-NEXT:    store <2 x double> [[TMP6]], ptr getelementptr inbounds (i8, ptr @dst64, i64 16), align 8
 ; SSE-NEXT:    ret void
 ;
 ; AVX-LABEL: define void @fmaximum_4f64
@@ -87,18 +87,18 @@ define void @fmaximum_8f64() {
 ; SSE-NEXT:    [[TMP2:%.*]] = load <2 x double>, ptr @srcB64, align 4
 ; SSE-NEXT:    [[TMP3:%.*]] = call <2 x double> @llvm.maximum.v2f64(<2 x double> [[TMP1]], <2 x double> [[TMP2]])
 ; SSE-NEXT:    store <2 x double> [[TMP3]], ptr @dst64, align 4
-; SSE-NEXT:    [[TMP4:%.*]] = load <2 x double>, ptr getelementptr inbounds ([8 x double], ptr @srcA64, i32 0, i64 2), align 4
-; SSE-NEXT:    [[TMP5:%.*]] = load <2 x double>, ptr getelementptr inbounds ([8 x double], ptr @srcB64, i32 0, i64 2), align 4
+; SSE-NEXT:    [[TMP4:%.*]] = load <2 x double>, ptr getelementptr inbounds (i8, ptr @srcA64, i64 16), align 4
+; SSE-NEXT:    [[TMP5:%.*]] = load <2 x double>, ptr getelementptr inbounds (i8, ptr @srcB64, i64 16), align 4
 ; SSE-NEXT:    [[TMP6:%.*]] = call <2 x double> @llvm.maximum.v2f64(<2 x double> [[TMP4]], <2 x double> [[TMP5]])
-; SSE-NEXT:    store <2 x double> [[TMP6]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 2), align 4
-; SSE-NEXT:    [[TMP7:%.*]] = load <2 x double>, ptr getelementptr inbounds ([8 x double], ptr @srcA64, i32 0, i64 4), align 4
-; SSE-NEXT:    [[TMP8:%.*]] = load <2 x double>, ptr getelementptr inbounds ([8 x double], ptr @srcB64, i32 0, i64 4), align 4
+; SSE-NEXT:    store <2 x double> [[TMP6]], ptr getelementptr inbounds (i8, ptr @dst64, i64 16), align 4
+; SSE-NEXT:    [[TMP7:%.*]] = load <2 x double>, ptr getelementptr inbounds (i8, ptr @srcA64, i64 32), align 4
+; SSE-NEXT:    [[TMP8:%.*]] = load <2 x double>, ptr getelementptr inbounds (i8, ptr @srcB64, i64 32), align 4
 ; SSE-NEXT:    [[TMP9:%.*]] = call <2 x double> @llvm.maximum.v2f64(<2 x double> [[TMP7]], <2 x double> [[TMP8]])
-; SSE-NEXT:    store <2 x double> [[TMP9]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 4), align 4
-; SSE-NEXT:    [[TMP10:%.*]] = load <2 x double>, ptr getelementptr inbounds ([8 x double], ptr @srcA64, i32 0, i64 6), align 4
-; SSE-NEXT:    [[TMP11:%.*]] = load <2 x double>, ptr getelementptr inbounds ([8 x double], ptr @srcB64, i32 0, i64 6), align 4
+; SSE-NEXT:    store <2 x double> [[TMP9]], ptr getelementptr inbounds (i8, ptr @dst64, i64 32), align 4
+; SSE-NEXT:    [[TMP10:%.*]] = load <2 x double>, ptr getelementptr inbounds (i8, ptr @srcA64, i64 48), align 4
+; SSE-NEXT:    [[TMP11:%.*]] = load <2 x double>, ptr getelementptr inbounds (i8, ptr @srcB64, i64 48), align 4
 ; SSE-NEXT:    [[TMP12:%.*]] = call <2 x double> @llvm.maximum.v2f64(<2 x double> [[TMP10]], <2 x double> [[TMP11]])
-; SSE-NEXT:    store <2 x double> [[TMP12]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 6), align 4
+; SSE-NEXT:    store <2 x double> [[TMP12]], ptr getelementptr inbounds (i8, ptr @dst64, i64 48), align 4
 ; SSE-NEXT:    ret void
 ;
 ; AVX-LABEL: define void @fmaximum_8f64
@@ -107,10 +107,10 @@ define void @fmaximum_8f64() {
 ; AVX-NEXT:    [[TMP2:%.*]] = load <4 x double>, ptr @srcB64, align 4
 ; AVX-NEXT:    [[TMP3:%.*]] = call <4 x double> @llvm.maximum.v4f64(<4 x double> [[TMP1]], <4 x double> [[TMP2]])
 ; AVX-NEXT:    store <4 x double> [[TMP3]], ptr @dst64, align 4
-; AVX-NEXT:    [[TMP4:%.*]] = load <4 x double>, ptr getelementptr inbounds ([8 x double], ptr @srcA64, i32 0, i64 4), align 4
-; AVX-NEXT:    [[TMP5:%.*]] = load <4 x double>, ptr getelementptr inbounds ([8 x double], ptr @srcB64, i32 0, i64 4), align 4
+; AVX-NEXT:    [[TMP4:%.*]] = load <4 x double>, ptr getelementptr inbounds (i8, ptr @srcA64, i64 32), align 4
+; AVX-NEXT:    [[TMP5:%.*]] = load <4 x double>, ptr getelementptr inbounds (i8, ptr @srcB64, i64 32), align 4
 ; AVX-NEXT:    [[TMP6:%.*]] = call <4 x double> @llvm.maximum.v4f64(<4 x double> [[TMP4]], <4 x double> [[TMP5]])
-; AVX-NEXT:    store <4 x double> [[TMP6]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 4), align 4
+; AVX-NEXT:    store <4 x double> [[TMP6]], ptr getelementptr inbounds (i8, ptr @dst64, i64 32), align 4
 ; AVX-NEXT:    ret void
 ;
   %a0 = load double, ptr @srcA64, align 4
@@ -151,7 +151,7 @@ define void @fmaximum_8f64() {
 define double @reduction_v2f64(ptr %p) {
 ; SSE-LABEL: define double @reduction_v2f64
 ; SSE-SAME: (ptr [[P:%.*]]) {
-; SSE-NEXT:    [[G1:%.*]] = getelementptr inbounds double, ptr [[P]], i64 1
+; SSE-NEXT:    [[G1:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 8
 ; SSE-NEXT:    [[T0:%.*]] = load double, ptr [[P]], align 4
 ; SSE-NEXT:    [[T1:%.*]] = load double, ptr [[G1]], align 4
 ; SSE-NEXT:    [[M1:%.*]] = tail call double @llvm.maximum.f64(double [[T1]], double [[T0]])
@@ -159,7 +159,7 @@ define double @reduction_v2f64(ptr %p) {
 ;
 ; AVX-LABEL: define double @reduction_v2f64
 ; AVX-SAME: (ptr [[P:%.*]]) #[[ATTR1]] {
-; AVX-NEXT:    [[G1:%.*]] = getelementptr inbounds double, ptr [[P]], i64 1
+; AVX-NEXT:    [[G1:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 8
 ; AVX-NEXT:    [[T0:%.*]] = load double, ptr [[P]], align 4
 ; AVX-NEXT:    [[T1:%.*]] = load double, ptr [[G1]], align 4
 ; AVX-NEXT:    [[M1:%.*]] = tail call double @llvm.maximum.f64(double [[T1]], double [[T0]])

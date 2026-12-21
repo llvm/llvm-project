@@ -205,7 +205,7 @@ define i1 @null_gep_ult_global() {
 
 define i1 @null_gep_slt_global() {
 ; CHECK-LABEL: @null_gep_slt_global(
-; CHECK-NEXT:    [[GEP:%.*]] = getelementptr [2 x i32], ptr null, i64 ptrtoint (ptr @g2 to i64)
+; CHECK-NEXT:    [[GEP:%.*]] = getelementptr [8 x i8], ptr null, i64 ptrtoint (ptr @g2 to i64)
 ; CHECK-NEXT:    [[CMP:%.*]] = icmp slt ptr [[GEP]], @g
 ; CHECK-NEXT:    ret i1 [[CMP]]
 ;

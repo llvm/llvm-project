@@ -25,4 +25,4 @@
 ; CHECK: @a5 = thread_local(localdynamic) alias i32, ptr @v1
 
 @a6 = alias i16, getelementptr ([2 x i16], ptr @v3, i32 1, i32 1)
-; CHECK: @a6 = alias i16, getelementptr ([2 x i16], ptr @v3, i32 1, i32 1)
+; CHECK: @a6 = alias i16, getelementptr (i8, ptr @v3, i64 6)

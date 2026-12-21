@@ -65,8 +65,8 @@ define zeroext i1 @part_sequent_eq_with_metadata() !prof !2 {
 ; X86-NEXT:    [[TMP2:%.*]] = icmp eq i32 [[TMP0]], [[TMP1]]
 ; X86-NEXT:    br i1 [[TMP2]], label %"bb1+bb2+bb3", label [[EXIT:%.*]], !prof [[PROF3:![0-9]+]]
 ; X86:       "bb1+bb2+bb3":
-; X86-NEXT:    [[TMP3:%.*]] = getelementptr inbounds [[S]], ptr [[A]], i64 0, i32 2
-; X86-NEXT:    [[TMP4:%.*]] = getelementptr inbounds [[S]], ptr [[B]], i64 0, i32 2
+; X86-NEXT:    [[TMP3:%.*]] = getelementptr inbounds i8, ptr [[A]], i64 8
+; X86-NEXT:    [[TMP4:%.*]] = getelementptr inbounds i8, ptr [[B]], i64 8
 ; X86-NEXT:    [[MEMCMP:%.*]] = call i32 @memcmp(ptr [[TMP3]], ptr [[TMP4]], i64 12)
 ; X86-NEXT:    [[TMP5:%.*]] = icmp eq i32 [[MEMCMP]], 0
 ; X86-NEXT:    br label [[EXIT]]

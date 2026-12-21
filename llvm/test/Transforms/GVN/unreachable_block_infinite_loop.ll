@@ -55,8 +55,8 @@ define i32 @pr23096_test1(i1 %arg, ptr %arg2) {
 ; CHECK-NEXT:  [[ENTRY:.*]]:
 ; CHECK-NEXT:    br label %[[BB0:.*]]
 ; CHECK:       [[BB1:.*]]:
-; CHECK-NEXT:    [[PTR1:%.*]] = getelementptr i32, ptr [[PTR2:%.*]], i32 0
-; CHECK-NEXT:    [[PTR2]] = getelementptr i32, ptr [[PTR1]], i32 0
+; CHECK-NEXT:    [[PTR1:%.*]] = getelementptr i8, ptr [[PTR2:%.*]], i64 0
+; CHECK-NEXT:    [[PTR2]] = getelementptr i8, ptr [[PTR1]], i64 0
 ; CHECK-NEXT:    br i1 [[ARG]], label %[[BB0]], label %[[BB1]]
 ; CHECK:       [[BB0]]:
 ; CHECK-NEXT:    [[PHI:%.*]] = phi ptr [ [[ARG2]], %[[ENTRY]] ], [ [[PTR2]], %[[BB1]] ]

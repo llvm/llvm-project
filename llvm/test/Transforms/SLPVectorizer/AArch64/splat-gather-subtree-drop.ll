@@ -72,7 +72,7 @@ define void @test2(ptr %out, ptr %in, i64 %n, double %a0, double %a1, double %a2
 ; CHECK-NEXT:    br label %[[BODY:.*]]
 ; CHECK:       [[BODY]]:
 ; CHECK-NEXT:    [[I:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[NEXT:%.*]], %[[BODY]] ]
-; CHECK-NEXT:    [[P2:%.*]] = getelementptr double, ptr [[IN]], i64 2
+; CHECK-NEXT:    [[P2:%.*]] = getelementptr i8, ptr [[IN]], i64 16
 ; CHECK-NEXT:    [[S0:%.*]] = fdiv double [[A0]], [[A1]]
 ; CHECK-NEXT:    [[S1:%.*]] = fsub double [[A2]], [[A3]]
 ; CHECK-NEXT:    [[TMP2:%.*]] = load <2 x double>, ptr [[IN]], align 8

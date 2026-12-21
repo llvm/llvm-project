@@ -27,9 +27,9 @@ define void @store_both_fields_different_permutations() {
 ; CHECK-NEXT:    [[TMP11:%.*]] = extractelement <4 x i1> [[TMP7]], i64 2
 ; CHECK-NEXT:    store <4 x i32> [[TMP6]], ptr @r, align 4
 ; CHECK-NEXT:    store i1 [[TMP11]], ptr @flags, align 1
-; CHECK-NEXT:    store i1 [[TMP10]], ptr getelementptr inbounds ([4 x i1], ptr @flags, i64 0, i64 1), align 1
-; CHECK-NEXT:    store i1 [[TMP9]], ptr getelementptr inbounds ([4 x i1], ptr @flags, i64 0, i64 2), align 1
-; CHECK-NEXT:    store i1 [[TMP8]], ptr getelementptr inbounds ([4 x i1], ptr @flags, i64 0, i64 3), align 1
+; CHECK-NEXT:    store i1 [[TMP10]], ptr getelementptr inbounds (i8, ptr @flags, i64 1), align 1
+; CHECK-NEXT:    store i1 [[TMP9]], ptr getelementptr inbounds (i8, ptr @flags, i64 2), align 1
+; CHECK-NEXT:    store i1 [[TMP8]], ptr getelementptr inbounds (i8, ptr @flags, i64 3), align 1
 ; CHECK-NEXT:    ret void
 ;
   %a0 = load i32, ptr @a, align 4
@@ -117,22 +117,22 @@ define void @store_struct_root_with_extract_users() {
 ; CHECK-LABEL: define void @store_struct_root_with_extract_users(
 ; CHECK-SAME: ) #[[ATTR1]] {
 ; CHECK-NEXT:    [[A0:%.*]] = load i32, ptr @a, align 4
-; CHECK-NEXT:    [[A1:%.*]] = load i32, ptr getelementptr inbounds ([4 x i32], ptr @a, i64 0, i64 1), align 4
-; CHECK-NEXT:    [[A2:%.*]] = load i32, ptr getelementptr inbounds ([4 x i32], ptr @a, i64 0, i64 2), align 4
-; CHECK-NEXT:    [[A3:%.*]] = load i32, ptr getelementptr inbounds ([4 x i32], ptr @a, i64 0, i64 3), align 4
+; CHECK-NEXT:    [[A1:%.*]] = load i32, ptr getelementptr inbounds (i8, ptr @a, i64 4), align 4
+; CHECK-NEXT:    [[A2:%.*]] = load i32, ptr getelementptr inbounds (i8, ptr @a, i64 8), align 4
+; CHECK-NEXT:    [[A3:%.*]] = load i32, ptr getelementptr inbounds (i8, ptr @a, i64 12), align 4
 ; CHECK-NEXT:    [[B0:%.*]] = load i32, ptr @b, align 4
-; CHECK-NEXT:    [[B1:%.*]] = load i32, ptr getelementptr inbounds ([4 x i32], ptr @b, i64 0, i64 1), align 4
-; CHECK-NEXT:    [[B2:%.*]] = load i32, ptr getelementptr inbounds ([4 x i32], ptr @b, i64 0, i64 2), align 4
-; CHECK-NEXT:    [[B3:%.*]] = load i32, ptr getelementptr inbounds ([4 x i32], ptr @b, i64 0, i64 3), align 4
+; CHECK-NEXT:    [[B1:%.*]] = load i32, ptr getelementptr inbounds (i8, ptr @b, i64 4), align 4
+; CHECK-NEXT:    [[B2:%.*]] = load i32, ptr getelementptr inbounds (i8, ptr @b, i64 8), align 4
+; CHECK-NEXT:    [[B3:%.*]] = load i32, ptr getelementptr inbounds (i8, ptr @b, i64 12), align 4
 ; CHECK-NEXT:    [[X0:%.*]] = call { i32, i1 } @llvm.sadd.with.overflow.i32(i32 [[A0]], i32 [[B0]])
 ; CHECK-NEXT:    [[X1:%.*]] = call { i32, i1 } @llvm.sadd.with.overflow.i32(i32 [[A1]], i32 [[B1]])
 ; CHECK-NEXT:    [[X2:%.*]] = call { i32, i1 } @llvm.sadd.with.overflow.i32(i32 [[A2]], i32 [[B2]])
 ; CHECK-NEXT:    [[X3:%.*]] = call { i32, i1 } @llvm.sadd.with.overflow.i32(i32 [[A3]], i32 [[B3]])
 ; CHECK-NEXT:    [[S0:%.*]] = extractvalue { i32, i1 } [[X0]], 0
 ; CHECK-NEXT:    store { i32, i1 } [[X0]], ptr @structs, align 8
-; CHECK-NEXT:    store { i32, i1 } [[X1]], ptr getelementptr inbounds ([4 x { i32, i1 }], ptr @structs, i64 0, i64 1), align 8
-; CHECK-NEXT:    store { i32, i1 } [[X2]], ptr getelementptr inbounds ([4 x { i32, i1 }], ptr @structs, i64 0, i64 2), align 8
-; CHECK-NEXT:    store { i32, i1 } [[X3]], ptr getelementptr inbounds ([4 x { i32, i1 }], ptr @structs, i64 0, i64 3), align 8
+; CHECK-NEXT:    store { i32, i1 } [[X1]], ptr getelementptr inbounds (i8, ptr @structs, i64 8), align 8
+; CHECK-NEXT:    store { i32, i1 } [[X2]], ptr getelementptr inbounds (i8, ptr @structs, i64 16), align 8
+; CHECK-NEXT:    store { i32, i1 } [[X3]], ptr getelementptr inbounds (i8, ptr @structs, i64 24), align 8
 ; CHECK-NEXT:    store i32 [[S0]], ptr @r, align 4
 ; CHECK-NEXT:    ret void
 ;

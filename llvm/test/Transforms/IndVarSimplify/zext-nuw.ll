@@ -34,7 +34,7 @@ define void @_Z3fn1v() {
 ; CHECK-NEXT:    br label [[X22]]
 ; CHECK:       x22:
 ; CHECK-NEXT:    [[K_1_LCSSA:%.*]] = phi ptr [ [[SCEVGEP]], [[DOT_CRIT_EDGE_8]] ], [ [[K_09]], [[DOTPREHEADER4]] ]
-; CHECK-NEXT:    [[X25]] = getelementptr i8, ptr [[K_1_LCSSA]]
+; CHECK-NEXT:    [[X25]] = getelementptr i8, ptr [[K_1_LCSSA]], i64 0
 ; CHECK-NEXT:    br label [[DOTPREHEADER4]]
 ;
   %x2 = load i32, ptr @d

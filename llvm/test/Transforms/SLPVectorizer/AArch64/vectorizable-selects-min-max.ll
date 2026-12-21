@@ -109,7 +109,7 @@ define void @select_ule_ugt_mix_4xi32(ptr %ptr, i32 %x) {
 ; CHECK-NEXT:    [[TMP3:%.*]] = icmp ult <2 x i32> [[TMP1]], [[TMP2]]
 ; CHECK-NEXT:    [[TMP4:%.*]] = select <2 x i1> [[TMP3]], <2 x i32> [[TMP0]], <2 x i32> splat (i32 16383)
 ; CHECK-NEXT:    store <2 x i32> [[TMP4]], ptr [[PTR]], align 4
-; CHECK-NEXT:    [[GEP_2:%.*]] = getelementptr inbounds i32, ptr [[PTR]], i32 2
+; CHECK-NEXT:    [[GEP_2:%.*]] = getelementptr inbounds i8, ptr [[PTR]], i64 8
 ; CHECK-NEXT:    [[TMP5:%.*]] = load <2 x i32>, ptr [[GEP_2]], align 4
 ; CHECK-NEXT:    [[TMP6:%.*]] = shufflevector <2 x i32> [[TMP5]], <2 x i32> <i32 poison, i32 16383>, <2 x i32> <i32 0, i32 3>
 ; CHECK-NEXT:    [[TMP7:%.*]] = shufflevector <2 x i32> [[TMP5]], <2 x i32> <i32 16383, i32 poison>, <2 x i32> <i32 2, i32 1>

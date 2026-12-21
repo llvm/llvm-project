@@ -7,7 +7,7 @@ define double @f(ptr %p, double %c) {
 ; CHECK-LABEL: define double @f(
 ; CHECK-SAME: ptr [[P:%.*]], double [[C:%.*]]) #[[ATTR0:[0-9]+]] {
 ; CHECK-NEXT:    [[X0:%.*]] = load double, ptr [[P]], align 8
-; CHECK-NEXT:    [[Q:%.*]] = getelementptr double, ptr [[P]], i64 1
+; CHECK-NEXT:    [[Q:%.*]] = getelementptr i8, ptr [[P]], i64 8
 ; CHECK-NEXT:    [[X1:%.*]] = load double, ptr [[Q]], align 8
 ; CHECK-NEXT:    [[M0:%.*]] = fmul double 2.000000e+00, [[X1]]
 ; CHECK-NEXT:    [[TMP5:%.*]] = fadd double 3.000000e+00, [[M0]]

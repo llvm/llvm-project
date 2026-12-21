@@ -135,13 +135,13 @@ define void @call_user(ptr noalias %in, ptr noalias %out) {
 ; CHECK-LABEL: define void @call_user(
 ; CHECK-SAME: ptr noalias [[IN:%.*]], ptr noalias [[OUT:%.*]]) #[[ATTR0]] {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
-; CHECK-NEXT:    [[IN2:%.*]] = getelementptr double, ptr [[IN]], i64 2
+; CHECK-NEXT:    [[IN2:%.*]] = getelementptr i8, ptr [[IN]], i64 16
 ; CHECK-NEXT:    [[TMP0:%.*]] = load <2 x double>, ptr [[IN]], align 8
 ; CHECK-NEXT:    [[TMP1:%.*]] = fadd <2 x double> [[TMP0]], <double 1.000000e+00, double 2.000000e+00>
 ; CHECK-NEXT:    [[TMP2:%.*]] = extractelement <2 x double> [[TMP1]], i64 0
 ; CHECK-NEXT:    call void @use(double [[TMP2]])
 ; CHECK-NEXT:    store <2 x double> [[TMP1]], ptr [[OUT]], align 8
-; CHECK-NEXT:    [[O2:%.*]] = getelementptr double, ptr [[OUT]], i64 2
+; CHECK-NEXT:    [[O2:%.*]] = getelementptr i8, ptr [[OUT]], i64 16
 ; CHECK-NEXT:    [[TMP3:%.*]] = load <2 x double>, ptr [[IN2]], align 8
 ; CHECK-NEXT:    [[TMP4:%.*]] = fadd <2 x double> [[TMP3]], <double 3.000000e+00, double 4.000000e+00>
 ; CHECK-NEXT:    store <2 x double> [[TMP4]], ptr [[O2]], align 8
@@ -181,14 +181,14 @@ define void @moved_operand(ptr noalias %in, ptr noalias %out) {
 ; CHECK-NEXT:    [[A0:%.*]] = fmul double [[X0]], 3.000000e+00
 ; CHECK-NEXT:    [[B0:%.*]] = fadd double [[A0]], 1.000000e+00
 ; CHECK-NEXT:    call void @use(double [[B0]]) #[[ATTR2:[0-9]+]]
-; CHECK-NEXT:    [[IN2:%.*]] = getelementptr double, ptr [[IN]], i64 2
+; CHECK-NEXT:    [[IN2:%.*]] = getelementptr i8, ptr [[IN]], i64 16
 ; CHECK-NEXT:    [[X1:%.*]] = load double, ptr [[IN2]], align 8
 ; CHECK-NEXT:    [[A1:%.*]] = fmul double [[X1]], 5.000000e+00
 ; CHECK-NEXT:    [[B1:%.*]] = fadd double [[A1]], 2.000000e+00
 ; CHECK-NEXT:    [[C0:%.*]] = fmul double [[A0]], [[B0]]
 ; CHECK-NEXT:    [[C1:%.*]] = fmul double [[A1]], [[B1]]
 ; CHECK-NEXT:    store double [[C0]], ptr [[OUT]], align 8
-; CHECK-NEXT:    [[OUT1:%.*]] = getelementptr double, ptr [[OUT]], i64 1
+; CHECK-NEXT:    [[OUT1:%.*]] = getelementptr i8, ptr [[OUT]], i64 8
 ; CHECK-NEXT:    store double [[C1]], ptr [[OUT1]], align 8
 ; CHECK-NEXT:    ret void
 ;
@@ -259,13 +259,13 @@ define void @reassoc_moved_gather_operand(ptr noalias %in, ptr noalias %inb, ptr
 ; CHECK-NEXT:    [[T01:%.*]] = add i64 [[C0]], [[D0]]
 ; CHECK-NEXT:    [[S0:%.*]] = add i64 [[T00]], [[T01]]
 ; CHECK-NEXT:    call void @use_i64(i64 [[S0]]) #[[ATTR2]]
-; CHECK-NEXT:    [[IN2:%.*]] = getelementptr i64, ptr [[IN]], i64 2
+; CHECK-NEXT:    [[IN2:%.*]] = getelementptr i8, ptr [[IN]], i64 16
 ; CHECK-NEXT:    [[X1:%.*]] = load i64, ptr [[IN2]], align 8
-; CHECK-NEXT:    [[INB1:%.*]] = getelementptr i64, ptr [[INB]], i64 1
+; CHECK-NEXT:    [[INB1:%.*]] = getelementptr i8, ptr [[INB]], i64 8
 ; CHECK-NEXT:    [[B1:%.*]] = load i64, ptr [[INB1]], align 8
-; CHECK-NEXT:    [[INC1:%.*]] = getelementptr i64, ptr [[INC]], i64 1
+; CHECK-NEXT:    [[INC1:%.*]] = getelementptr i8, ptr [[INC]], i64 8
 ; CHECK-NEXT:    [[C1:%.*]] = load i64, ptr [[INC1]], align 8
-; CHECK-NEXT:    [[IND1:%.*]] = getelementptr i64, ptr [[IND]], i64 1
+; CHECK-NEXT:    [[IND1:%.*]] = getelementptr i8, ptr [[IND]], i64 8
 ; CHECK-NEXT:    [[D1:%.*]] = load i64, ptr [[IND1]], align 8
 ; CHECK-NEXT:    [[A1:%.*]] = mul i64 [[X1]], 5
 ; CHECK-NEXT:    [[T10:%.*]] = add i64 [[B1]], [[D1]]
@@ -274,7 +274,7 @@ define void @reassoc_moved_gather_operand(ptr noalias %in, ptr noalias %inb, ptr
 ; CHECK-NEXT:    [[R0:%.*]] = mul i64 [[A0]], [[S0]]
 ; CHECK-NEXT:    [[R1:%.*]] = mul i64 [[A1]], [[S1]]
 ; CHECK-NEXT:    store i64 [[R0]], ptr [[OUT]], align 8
-; CHECK-NEXT:    [[OUT1:%.*]] = getelementptr i64, ptr [[OUT]], i64 1
+; CHECK-NEXT:    [[OUT1:%.*]] = getelementptr i8, ptr [[OUT]], i64 8
 ; CHECK-NEXT:    store i64 [[R1]], ptr [[OUT1]], align 8
 ; CHECK-NEXT:    ret void
 ;
@@ -318,10 +318,10 @@ define void @hoisted_user_reused_operand(ptr noalias %in, ptr noalias %out) {
 ; CHECK-NEXT:    br label %[[LOOP:.*]]
 ; CHECK:       [[LOOP]]:
 ; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
-; CHECK-NEXT:    [[P0:%.*]] = getelementptr double, ptr [[IN]], i64 [[IV]]
+; CHECK-NEXT:    [[P0:%.*]] = getelementptr [8 x i8], ptr [[IN]], i64 [[IV]]
 ; CHECK-NEXT:    [[X0:%.*]] = load double, ptr [[P0]], align 8
 ; CHECK-NEXT:    [[IV2:%.*]] = add i64 [[IV]], 2
-; CHECK-NEXT:    [[P1:%.*]] = getelementptr double, ptr [[IN]], i64 [[IV2]]
+; CHECK-NEXT:    [[P1:%.*]] = getelementptr [8 x i8], ptr [[IN]], i64 [[IV2]]
 ; CHECK-NEXT:    [[X1:%.*]] = load double, ptr [[P1]], align 8
 ; CHECK-NEXT:    [[A0:%.*]] = fadd double [[X0]], 3.000000e+00
 ; CHECK-NEXT:    [[A1:%.*]] = fadd double [[X1]], 5.000000e+00
@@ -332,9 +332,9 @@ define void @hoisted_user_reused_operand(ptr noalias %in, ptr noalias %out) {
 ; CHECK-NEXT:    [[E1:%.*]] = fpext float [[B1]] to double
 ; CHECK-NEXT:    [[C0:%.*]] = fadd double [[E0]], [[A0]]
 ; CHECK-NEXT:    [[C1:%.*]] = fadd double [[E1]], [[A1]]
-; CHECK-NEXT:    [[O0:%.*]] = getelementptr double, ptr [[OUT]], i64 [[IV]]
+; CHECK-NEXT:    [[O0:%.*]] = getelementptr [8 x i8], ptr [[OUT]], i64 [[IV]]
 ; CHECK-NEXT:    store double [[C0]], ptr [[O0]], align 8
-; CHECK-NEXT:    [[O1:%.*]] = getelementptr double, ptr [[O0]], i64 1
+; CHECK-NEXT:    [[O1:%.*]] = getelementptr i8, ptr [[O0]], i64 8
 ; CHECK-NEXT:    store double [[C1]], ptr [[O1]], align 8
 ; CHECK-NEXT:    [[IV_NEXT]] = add i64 [[IV]], 4
 ; CHECK-NEXT:    [[COND:%.*]] = icmp ult i64 [[IV_NEXT]], 400
@@ -383,10 +383,10 @@ define void @hoisted_user_reused_operand_next_block(ptr noalias %in, ptr noalias
 ; CHECK-NEXT:    br label %[[LOOP:.*]]
 ; CHECK:       [[LOOP]]:
 ; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LATCH:.*]] ]
-; CHECK-NEXT:    [[P0:%.*]] = getelementptr double, ptr [[IN]], i64 [[IV]]
+; CHECK-NEXT:    [[P0:%.*]] = getelementptr [8 x i8], ptr [[IN]], i64 [[IV]]
 ; CHECK-NEXT:    [[X0:%.*]] = load double, ptr [[P0]], align 8
 ; CHECK-NEXT:    [[IV2:%.*]] = add i64 [[IV]], 2
-; CHECK-NEXT:    [[P1:%.*]] = getelementptr double, ptr [[IN]], i64 [[IV2]]
+; CHECK-NEXT:    [[P1:%.*]] = getelementptr [8 x i8], ptr [[IN]], i64 [[IV2]]
 ; CHECK-NEXT:    [[X1:%.*]] = load double, ptr [[P1]], align 8
 ; CHECK-NEXT:    [[A0:%.*]] = fadd double [[X0]], 3.000000e+00
 ; CHECK-NEXT:    [[A1:%.*]] = fadd double [[X1]], 5.000000e+00
@@ -399,9 +399,9 @@ define void @hoisted_user_reused_operand_next_block(ptr noalias %in, ptr noalias
 ; CHECK:       [[LATCH]]:
 ; CHECK-NEXT:    [[C0:%.*]] = fadd double [[E0]], [[A0]]
 ; CHECK-NEXT:    [[C1:%.*]] = fadd double [[E1]], [[A1]]
-; CHECK-NEXT:    [[O0:%.*]] = getelementptr double, ptr [[OUT]], i64 [[IV]]
+; CHECK-NEXT:    [[O0:%.*]] = getelementptr [8 x i8], ptr [[OUT]], i64 [[IV]]
 ; CHECK-NEXT:    store double [[C0]], ptr [[O0]], align 8
-; CHECK-NEXT:    [[O1:%.*]] = getelementptr double, ptr [[O0]], i64 1
+; CHECK-NEXT:    [[O1:%.*]] = getelementptr i8, ptr [[O0]], i64 8
 ; CHECK-NEXT:    store double [[C1]], ptr [[O1]], align 8
 ; CHECK-NEXT:    [[IV_NEXT]] = add i64 [[IV]], 4
 ; CHECK-NEXT:    [[COND:%.*]] = icmp ult i64 [[IV_NEXT]], 400
@@ -455,10 +455,10 @@ define void @hoisted_user_reused_by_phi(ptr noalias %in, ptr noalias %out) {
 ; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
 ; CHECK-NEXT:    [[ACC0:%.*]] = phi double [ 0.000000e+00, %[[ENTRY]] ], [ [[A0:%.*]], %[[LOOP]] ]
 ; CHECK-NEXT:    [[ACC1:%.*]] = phi double [ 0.000000e+00, %[[ENTRY]] ], [ [[A1:%.*]], %[[LOOP]] ]
-; CHECK-NEXT:    [[P0:%.*]] = getelementptr double, ptr [[IN]], i64 [[IV]]
+; CHECK-NEXT:    [[P0:%.*]] = getelementptr [8 x i8], ptr [[IN]], i64 [[IV]]
 ; CHECK-NEXT:    [[X0:%.*]] = load double, ptr [[P0]], align 8
 ; CHECK-NEXT:    [[IV2:%.*]] = add i64 [[IV]], 2
-; CHECK-NEXT:    [[P1:%.*]] = getelementptr double, ptr [[IN]], i64 [[IV2]]
+; CHECK-NEXT:    [[P1:%.*]] = getelementptr [8 x i8], ptr [[IN]], i64 [[IV2]]
 ; CHECK-NEXT:    [[X1:%.*]] = load double, ptr [[P1]], align 8
 ; CHECK-NEXT:    [[A0]] = fadd double [[X0]], 3.000000e+00
 ; CHECK-NEXT:    [[A1]] = fadd double [[X1]], 5.000000e+00
@@ -471,9 +471,9 @@ define void @hoisted_user_reused_by_phi(ptr noalias %in, ptr noalias %out) {
 ; CHECK-NEXT:    [[C1:%.*]] = fadd double [[E1]], [[ACC1]]
 ; CHECK-NEXT:    [[D0:%.*]] = fmul double [[C0]], 7.000000e+00
 ; CHECK-NEXT:    [[D1:%.*]] = fmul double [[C1]], 9.000000e+00
-; CHECK-NEXT:    [[O0:%.*]] = getelementptr double, ptr [[OUT]], i64 [[IV]]
+; CHECK-NEXT:    [[O0:%.*]] = getelementptr [8 x i8], ptr [[OUT]], i64 [[IV]]
 ; CHECK-NEXT:    store double [[D0]], ptr [[O0]], align 8
-; CHECK-NEXT:    [[O1:%.*]] = getelementptr double, ptr [[O0]], i64 1
+; CHECK-NEXT:    [[O1:%.*]] = getelementptr i8, ptr [[O0]], i64 8
 ; CHECK-NEXT:    store double [[D1]], ptr [[O1]], align 8
 ; CHECK-NEXT:    [[IV_NEXT]] = add i64 [[IV]], 4
 ; CHECK-NEXT:    [[COND:%.*]] = icmp ult i64 [[IV_NEXT]], 400
@@ -527,10 +527,10 @@ define void @hoisted_users_adjacent_calls(ptr noalias %in, ptr noalias %out) {
 ; CHECK-NEXT:    br label %[[LOOP:.*]]
 ; CHECK:       [[LOOP]]:
 ; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
-; CHECK-NEXT:    [[P0:%.*]] = getelementptr double, ptr [[IN]], i64 [[IV]]
+; CHECK-NEXT:    [[P0:%.*]] = getelementptr [8 x i8], ptr [[IN]], i64 [[IV]]
 ; CHECK-NEXT:    [[X0:%.*]] = load double, ptr [[P0]], align 8
 ; CHECK-NEXT:    [[IV2:%.*]] = add i64 [[IV]], 2
-; CHECK-NEXT:    [[P1:%.*]] = getelementptr double, ptr [[IN]], i64 [[IV2]]
+; CHECK-NEXT:    [[P1:%.*]] = getelementptr [8 x i8], ptr [[IN]], i64 [[IV2]]
 ; CHECK-NEXT:    [[X1:%.*]] = load double, ptr [[P1]], align 8
 ; CHECK-NEXT:    [[A0:%.*]] = fadd double [[X0]], 3.000000e+00
 ; CHECK-NEXT:    [[A1:%.*]] = fadd double [[X1]], 5.000000e+00
@@ -546,9 +546,9 @@ define void @hoisted_users_adjacent_calls(ptr noalias %in, ptr noalias %out) {
 ; CHECK-NEXT:    [[F1:%.*]] = fpext half [[H1]] to double
 ; CHECK-NEXT:    [[C0:%.*]] = fadd double [[E0]], [[F0]]
 ; CHECK-NEXT:    [[C1:%.*]] = fadd double [[E1]], [[F1]]
-; CHECK-NEXT:    [[O0:%.*]] = getelementptr double, ptr [[OUT]], i64 [[IV]]
+; CHECK-NEXT:    [[O0:%.*]] = getelementptr [8 x i8], ptr [[OUT]], i64 [[IV]]
 ; CHECK-NEXT:    store double [[C0]], ptr [[O0]], align 8
-; CHECK-NEXT:    [[O1:%.*]] = getelementptr double, ptr [[O0]], i64 1
+; CHECK-NEXT:    [[O1:%.*]] = getelementptr i8, ptr [[O0]], i64 8
 ; CHECK-NEXT:    store double [[C1]], ptr [[O1]], align 8
 ; CHECK-NEXT:    [[IV_NEXT]] = add i64 [[IV]], 4
 ; CHECK-NEXT:    [[COND:%.*]] = icmp ult i64 [[IV_NEXT]], 400
@@ -599,9 +599,9 @@ define double @split_gather_operand(ptr noalias %in, i64 %i) {
 ; CHECK-LABEL: define double @split_gather_operand(
 ; CHECK-SAME: ptr noalias [[IN:%.*]], i64 [[I:%.*]]) #[[ATTR0]] {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
-; CHECK-NEXT:    [[IN2:%.*]] = getelementptr double, ptr [[IN]], i64 2
+; CHECK-NEXT:    [[IN2:%.*]] = getelementptr i8, ptr [[IN]], i64 16
 ; CHECK-NEXT:    [[X2:%.*]] = load double, ptr [[IN2]], align 8
-; CHECK-NEXT:    [[IN3:%.*]] = getelementptr double, ptr [[IN]], i64 3
+; CHECK-NEXT:    [[IN3:%.*]] = getelementptr i8, ptr [[IN]], i64 24
 ; CHECK-NEXT:    [[X3:%.*]] = load double, ptr [[IN3]], align 8
 ; CHECK-NEXT:    [[B2:%.*]] = fadd double [[X2]], 3.000000e+00
 ; CHECK-NEXT:    [[B3:%.*]] = fadd double [[X3]], 4.000000e+00
@@ -656,7 +656,7 @@ define void @cross_block_phi(ptr noalias %in, ptr noalias %out, i1 %cond) {
 ; CHECK-NEXT:    [[R0:%.*]] = fmul double [[X0]], 3.000000e+00
 ; CHECK-NEXT:    [[R0_USE:%.*]] = fmul double [[R0]], 7.000000e+00
 ; CHECK-NEXT:    call void @use(double [[R0_USE]]) #[[ATTR2]]
-; CHECK-NEXT:    [[IN2:%.*]] = getelementptr double, ptr [[IN]], i64 2
+; CHECK-NEXT:    [[IN2:%.*]] = getelementptr i8, ptr [[IN]], i64 16
 ; CHECK-NEXT:    [[X1:%.*]] = load double, ptr [[IN2]], align 8
 ; CHECK-NEXT:    [[R1:%.*]] = fmul double [[X1]], 5.000000e+00
 ; CHECK-NEXT:    br i1 [[COND]], label %[[MERGE:.*]], label %[[OTHER:.*]]
@@ -666,7 +666,7 @@ define void @cross_block_phi(ptr noalias %in, ptr noalias %out, i1 %cond) {
 ; CHECK-NEXT:    [[P0:%.*]] = phi double [ [[R0]], %[[ENTRY]] ], [ 0.000000e+00, %[[OTHER]] ]
 ; CHECK-NEXT:    [[P1:%.*]] = phi double [ [[R1]], %[[ENTRY]] ], [ 0.000000e+00, %[[OTHER]] ]
 ; CHECK-NEXT:    store double [[P0]], ptr [[OUT]], align 8
-; CHECK-NEXT:    [[OUT1:%.*]] = getelementptr double, ptr [[OUT]], i64 1
+; CHECK-NEXT:    [[OUT1:%.*]] = getelementptr i8, ptr [[OUT]], i64 8
 ; CHECK-NEXT:    store double [[P1]], ptr [[OUT1]], align 8
 ; CHECK-NEXT:    ret void
 ;

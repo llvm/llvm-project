@@ -51,7 +51,7 @@ define void @positive_multiple_assume_uses() {
 define void @positive_gep_assume_uses() {
 ; CHECK-LABEL: @positive_gep_assume_uses(
 ; CHECK-NEXT:    [[A:%.*]] = alloca { i8, i16 }, align 8
-; CHECK-NEXT:    [[B:%.*]] = getelementptr { i8, i16 }, ptr [[A]], i32 0, i32 0
+; CHECK-NEXT:    [[B:%.*]] = getelementptr i8, ptr [[A]], i64 0
 ; CHECK-NEXT:    call void @llvm.lifetime.start.p0(ptr [[A]])
 ; CHECK-NEXT:    call void @llvm.assume(i1 true) [ "align"(ptr [[B]], i64 8), "align"(ptr [[B]], i64 16) ]
 ; CHECK-NEXT:    store { i8, i16 } zeroinitializer, ptr [[A]], align 2

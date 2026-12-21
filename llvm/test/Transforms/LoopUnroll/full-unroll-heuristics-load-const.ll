@@ -6,13 +6,13 @@
 ; wrapped in an extra struct. This should not hinder the analysis.
 
 ; If the absolute threshold is too low, we should not unroll:
-; TEST1: %array_const_idx = getelementptr inbounds { [9 x i32] }, ptr @known_constant, i64 0, i32 0, i64 %iv
+; TEST1: %array_const_idx = getelementptr inbounds [4 x i8], ptr @known_constant, i64 %iv
 
 ; Otherwise, we should:
-; TEST2-NOT: %array_const_idx = getelementptr inbounds { [9 x i32] }, ptr @known_constant, i64 0, i32 0, i64 %iv
+; TEST2-NOT: %array_const_idx = getelementptr inbounds [4 x i8], ptr @known_constant, i64 %iv
 
 ; If we do not boost threshold, the unroll will not happen:
-; TEST3: %array_const_idx = getelementptr inbounds { [9 x i32] }, ptr @known_constant, i64 0, i32 0, i64 %iv
+; TEST3: %array_const_idx = getelementptr inbounds [4 x i8], ptr @known_constant, i64 %iv
 
 @known_constant = internal unnamed_addr constant { [9 x i32] } { [9 x i32] [i32 0, i32 -1, i32 0, i32 -1, i32 5, i32 -1, i32 0, i32 -1, i32 0] }, align 16
 

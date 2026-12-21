@@ -5,8 +5,8 @@ define i32 @reduce_add_sub_shl(ptr %p, ptr %q, ptr %out) {
 ; CHECK-LABEL: define i32 @reduce_add_sub_shl(
 ; CHECK-SAME: ptr [[P:%.*]], ptr [[Q:%.*]], ptr [[OUT:%.*]]) {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
-; CHECK-NEXT:    [[GP0:%.*]] = getelementptr i32, ptr [[P]], i64 0
-; CHECK-NEXT:    [[GQ0:%.*]] = getelementptr i32, ptr [[Q]], i64 0
+; CHECK-NEXT:    [[GP0:%.*]] = getelementptr i8, ptr [[P]], i64 0
+; CHECK-NEXT:    [[GQ0:%.*]] = getelementptr i8, ptr [[Q]], i64 0
 ; CHECK-NEXT:    [[TMP0:%.*]] = load <8 x i32>, ptr [[GP0]], align 4
 ; CHECK-NEXT:    [[TMP1:%.*]] = load <4 x i32>, ptr [[GQ0]], align 4
 ; CHECK-NEXT:    [[TMP2:%.*]] = shufflevector <8 x i32> [[TMP0]], <8 x i32> <i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 0, i32 0>, <8 x i32> <i32 poison, i32 poison, i32 poison, i32 poison, i32 4, i32 5, i32 14, i32 15>

@@ -9,10 +9,10 @@ define void @test(ptr noalias %a, ptr noalias %b, ptr noalias %c) {
 ; CHECK:       [[OUTER]]:
 ; CHECK-NEXT:    [[QZ:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[QZ_NEXT:%.*]], %[[OUTER_LATCH:.*]] ]
 ; CHECK-NEXT:    [[ABASE:%.*]] = mul i64 [[QZ]], 12
-; CHECK-NEXT:    [[PA00:%.*]] = getelementptr inbounds double, ptr [[A]], i64 [[ABASE]]
-; CHECK-NEXT:    [[PA10:%.*]] = getelementptr inbounds double, ptr [[PA00]], i64 3
-; CHECK-NEXT:    [[PA20:%.*]] = getelementptr inbounds double, ptr [[PA00]], i64 6
-; CHECK-NEXT:    [[PA30:%.*]] = getelementptr inbounds double, ptr [[PA00]], i64 9
+; CHECK-NEXT:    [[PA00:%.*]] = getelementptr inbounds [8 x i8], ptr [[A]], i64 [[ABASE]]
+; CHECK-NEXT:    [[PA10:%.*]] = getelementptr inbounds i8, ptr [[PA00]], i64 24
+; CHECK-NEXT:    [[PA20:%.*]] = getelementptr inbounds i8, ptr [[PA00]], i64 48
+; CHECK-NEXT:    [[PA30:%.*]] = getelementptr inbounds i8, ptr [[PA00]], i64 72
 ; CHECK-NEXT:    [[TMP0:%.*]] = load <2 x double>, ptr [[PA00]], align 8
 ; CHECK-NEXT:    [[TMP1:%.*]] = load <2 x double>, ptr [[PA10]], align 8
 ; CHECK-NEXT:    [[TMP2:%.*]] = load <2 x double>, ptr [[PA20]], align 8
@@ -21,17 +21,17 @@ define void @test(ptr noalias %a, ptr noalias %b, ptr noalias %c) {
 ; CHECK-NEXT:    br label %[[INNER:.*]]
 ; CHECK:       [[INNER]]:
 ; CHECK-NEXT:    [[DY:%.*]] = phi i64 [ 0, %[[OUTER]] ], [ [[DY_NEXT:%.*]], %[[INNER]] ]
-; CHECK-NEXT:    [[PB0:%.*]] = getelementptr inbounds double, ptr [[B]], i64 [[DY]]
+; CHECK-NEXT:    [[PB0:%.*]] = getelementptr inbounds [8 x i8], ptr [[B]], i64 [[DY]]
 ; CHECK-NEXT:    [[S0:%.*]] = load double, ptr [[PB0]], align 8
-; CHECK-NEXT:    [[PB1:%.*]] = getelementptr inbounds double, ptr [[PB0]], i64 3
+; CHECK-NEXT:    [[PB1:%.*]] = getelementptr inbounds i8, ptr [[PB0]], i64 24
 ; CHECK-NEXT:    [[S1:%.*]] = load double, ptr [[PB1]], align 8
-; CHECK-NEXT:    [[PB2:%.*]] = getelementptr inbounds double, ptr [[PB0]], i64 6
+; CHECK-NEXT:    [[PB2:%.*]] = getelementptr inbounds i8, ptr [[PB0]], i64 48
 ; CHECK-NEXT:    [[S2:%.*]] = load double, ptr [[PB2]], align 8
-; CHECK-NEXT:    [[PB3:%.*]] = getelementptr inbounds double, ptr [[PB0]], i64 9
+; CHECK-NEXT:    [[PB3:%.*]] = getelementptr inbounds i8, ptr [[PB0]], i64 72
 ; CHECK-NEXT:    [[S3:%.*]] = load double, ptr [[PB3]], align 8
 ; CHECK-NEXT:    [[DY2:%.*]] = shl i64 [[DY]], 1
 ; CHECK-NEXT:    [[CIDX:%.*]] = add i64 [[CBASE]], [[DY2]]
-; CHECK-NEXT:    [[PC0:%.*]] = getelementptr inbounds double, ptr [[C]], i64 [[CIDX]]
+; CHECK-NEXT:    [[PC0:%.*]] = getelementptr inbounds [8 x i8], ptr [[C]], i64 [[CIDX]]
 ; CHECK-NEXT:    [[TMP4:%.*]] = insertelement <2 x double> poison, double [[S0]], i64 0
 ; CHECK-NEXT:    [[TMP5:%.*]] = shufflevector <2 x double> [[TMP4]], <2 x double> poison, <2 x i32> zeroinitializer
 ; CHECK-NEXT:    [[TMP6:%.*]] = fmul fast <2 x double> [[TMP0]], [[TMP5]]

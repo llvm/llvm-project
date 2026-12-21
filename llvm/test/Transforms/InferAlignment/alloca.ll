@@ -36,8 +36,8 @@ define void @alloca_struct(i32 %x) {
 ; CHECK-LABEL: define void @alloca_struct
 ; CHECK-SAME: (i32 [[X:%.*]]) {
 ; CHECK-NEXT:    [[ALLOCA_STRUCT:%.*]] = alloca [[STRUCT_PAIR:%.*]], align 8
-; CHECK-NEXT:    [[GEP_0:%.*]] = getelementptr [[STRUCT_PAIR]], ptr [[ALLOCA_STRUCT]], i64 0, i32 1
-; CHECK-NEXT:    [[GEP_1:%.*]] = getelementptr { i32, i32 }, ptr [[GEP_0]], i64 0, i32 1
+; CHECK-NEXT:    [[GEP_0:%.*]] = getelementptr i8, ptr [[ALLOCA_STRUCT]], i64 8
+; CHECK-NEXT:    [[GEP_1:%.*]] = getelementptr i8, ptr [[GEP_0]], i64 4
 ; CHECK-NEXT:    [[LOAD_2:%.*]] = load i32, ptr [[GEP_0]], align 8
 ; CHECK-NEXT:    store i32 0, ptr [[GEP_0]], align 8
 ; CHECK-NEXT:    [[LOAD_1:%.*]] = load i32, ptr [[GEP_1]], align 4

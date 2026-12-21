@@ -5,7 +5,7 @@ define i16 @test(ptr %q) {
 ; CHECK-LABEL: define i16 @test(
 ; CHECK-SAME: ptr [[Q:%.*]]) #[[ATTR0:[0-9]+]] {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
-; CHECK-NEXT:    [[P9:%.*]] = getelementptr i16, ptr [[Q]], i64 9
+; CHECK-NEXT:    [[P9:%.*]] = getelementptr i8, ptr [[Q]], i64 18
 ; CHECK-NEXT:    [[TMP0:%.*]] = load <3 x i16>, ptr [[P9]], align 2
 ; CHECK-NEXT:    [[TMP1:%.*]] = shufflevector <3 x i16> [[TMP0]], <3 x i16> poison, <4 x i32> <i32 2, i32 1, i32 0, i32 poison>
 ; CHECK-NEXT:    [[TMP2:%.*]] = mul <4 x i16> [[TMP1]], splat (i16 1)

@@ -123,15 +123,15 @@ define amdgpu_kernel void @heterogeneous_struct(ptr addrspace(1) %out, i32 %idx)
 ; CHECK-LABEL: define amdgpu_kernel void @heterogeneous_struct(
 ; CHECK-SAME: ptr addrspace(1) [[OUT:%.*]], i32 [[IDX:%.*]]) {
 ; CHECK-NEXT:    [[ALLOCA:%.*]] = alloca [4 x { i32, i8 }], align 16, addrspace(5)
-; CHECK-NEXT:    [[P0:%.*]] = getelementptr [4 x { i32, i8 }], ptr addrspace(5) [[ALLOCA]], i32 0, i32 0
+; CHECK-NEXT:    [[P0:%.*]] = getelementptr i8, ptr addrspace(5) [[ALLOCA]], i32 0
 ; CHECK-NEXT:    store i32 11, ptr addrspace(5) [[P0]], align 4
-; CHECK-NEXT:    [[P1:%.*]] = getelementptr [4 x { i32, i8 }], ptr addrspace(5) [[ALLOCA]], i32 0, i32 1
+; CHECK-NEXT:    [[P1:%.*]] = getelementptr i8, ptr addrspace(5) [[ALLOCA]], i32 8
 ; CHECK-NEXT:    store i32 22, ptr addrspace(5) [[P1]], align 4
-; CHECK-NEXT:    [[P2:%.*]] = getelementptr [4 x { i32, i8 }], ptr addrspace(5) [[ALLOCA]], i32 0, i32 2
+; CHECK-NEXT:    [[P2:%.*]] = getelementptr i8, ptr addrspace(5) [[ALLOCA]], i32 16
 ; CHECK-NEXT:    store i32 33, ptr addrspace(5) [[P2]], align 4
-; CHECK-NEXT:    [[P3:%.*]] = getelementptr [4 x { i32, i8 }], ptr addrspace(5) [[ALLOCA]], i32 0, i32 3
+; CHECK-NEXT:    [[P3:%.*]] = getelementptr i8, ptr addrspace(5) [[ALLOCA]], i32 24
 ; CHECK-NEXT:    store i32 44, ptr addrspace(5) [[P3]], align 4
-; CHECK-NEXT:    [[GEP:%.*]] = getelementptr [4 x { i32, i8 }], ptr addrspace(5) [[ALLOCA]], i32 0, i32 [[IDX]]
+; CHECK-NEXT:    [[GEP:%.*]] = getelementptr [8 x i8], ptr addrspace(5) [[ALLOCA]], i32 [[IDX]]
 ; CHECK-NEXT:    [[LOAD:%.*]] = load i32, ptr addrspace(5) [[GEP]], align 4
 ; CHECK-NEXT:    store i32 [[LOAD]], ptr addrspace(1) [[OUT]], align 4
 ; CHECK-NEXT:    ret void

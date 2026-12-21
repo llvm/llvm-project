@@ -26,17 +26,17 @@ define void @f() {
 ; CHECK-NEXT:    br label %[[FOR_BODY:.*]]
 ; CHECK:       [[FOR_BODY]]:
 ; CHECK-NEXT:    [[IND:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[ADD:%.*]], %[[FOR_BODY]] ]
-; CHECK-NEXT:    [[ARRAYIDXA:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[IND]]
+; CHECK-NEXT:    [[ARRAYIDXA:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[IND]]
 ; CHECK-NEXT:    [[LOADA:%.*]] = load i32, ptr [[ARRAYIDXA]], align 4
 ; CHECK-NEXT:    [[MULA:%.*]] = mul i32 [[LOADA]], 3
 ; CHECK-NEXT:    [[ADD]] = add nuw nsw i64 [[IND]], 1
-; CHECK-NEXT:    [[ARRAYIDXA_PLUS_4:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[ADD]]
+; CHECK-NEXT:    [[ARRAYIDXA_PLUS_4:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[ADD]]
 ; CHECK-NEXT:    store i32 [[MULA]], ptr [[ARRAYIDXA_PLUS_4]], align 4
-; CHECK-NEXT:    [[ARRAYIDXB:%.*]] = getelementptr inbounds i32, ptr [[B]], i64 [[IND]]
+; CHECK-NEXT:    [[ARRAYIDXB:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[IND]]
 ; CHECK-NEXT:    [[LOADB:%.*]] = load i32, ptr [[ARRAYIDXB]], align 4
 ; CHECK-NEXT:    [[MULC:%.*]] = mul i32 [[LOADB]], 2
 ; CHECK-NEXT:    [[IND_2:%.*]] = mul i64 [[IND]], [[IND]]
-; CHECK-NEXT:    [[ARRAYIDXC:%.*]] = getelementptr inbounds i32, ptr [[C]], i64 [[IND_2]]
+; CHECK-NEXT:    [[ARRAYIDXC:%.*]] = getelementptr inbounds [4 x i8], ptr [[C]], i64 [[IND_2]]
 ; CHECK-NEXT:    store i32 [[MULC]], ptr [[ARRAYIDXC]], align 4
 ; CHECK-NEXT:    [[EXITCOND:%.*]] = icmp eq i64 [[ADD]], 20
 ; CHECK-NEXT:    br i1 [[EXITCOND]], label %[[FOR_END:.*]], label %[[FOR_BODY]]

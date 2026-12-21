@@ -28,7 +28,7 @@ define void @gep_loaded_offset(ptr %p, ptr %q, ptr %r, i32 %n) {
 ; CHECK-NEXT:    [[P_ADDR:%.*]] = phi ptr [ [[INCDEC_PTR:%.*]], %[[WHILE_BODY_LVER_ORIG]] ], [ [[P]], %[[WHILE_BODY_PH_LVER_ORIG]] ]
 ; CHECK-NEXT:    [[DEC]] = add nsw i32 [[N_ADDR]], -1
 ; CHECK-NEXT:    [[RVAL:%.*]] = load i64, ptr [[R]], align 4
-; CHECK-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds i32, ptr [[Q]], i64 [[RVAL]]
+; CHECK-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds [4 x i8], ptr [[Q]], i64 [[RVAL]]
 ; CHECK-NEXT:    [[VAL:%.*]] = load i32, ptr [[ARRAYIDX]], align 4
 ; CHECK-NEXT:    [[INCDEC_PTR]] = getelementptr inbounds nuw i8, ptr [[P_ADDR]], i64 4
 ; CHECK-NEXT:    store i32 [[VAL]], ptr [[P_ADDR]], align 4
@@ -36,7 +36,7 @@ define void @gep_loaded_offset(ptr %p, ptr %q, ptr %r, i32 %n) {
 ; CHECK-NEXT:    br i1 [[TOBOOL_NOT]], label %[[WHILE_END_LOOPEXIT:.*]], label %[[WHILE_BODY_LVER_ORIG]], !llvm.loop [[LOOP0:![0-9]+]]
 ; CHECK:       [[WHILE_BODY_PH]]:
 ; CHECK-NEXT:    [[RVAL1:%.*]] = load i64, ptr [[R]], align 4, !alias.scope [[META2:![0-9]+]]
-; CHECK-NEXT:    [[ARRAYIDX1:%.*]] = getelementptr inbounds i32, ptr [[Q]], i64 [[RVAL1]]
+; CHECK-NEXT:    [[ARRAYIDX1:%.*]] = getelementptr inbounds [4 x i8], ptr [[Q]], i64 [[RVAL1]]
 ; CHECK-NEXT:    br label %[[WHILE_BODY:.*]]
 ; CHECK:       [[WHILE_BODY]]:
 ; CHECK-NEXT:    [[N_ADDR1:%.*]] = phi i32 [ [[DEC1:%.*]], %[[WHILE_BODY]] ], [ [[N]], %[[WHILE_BODY_PH]] ]
@@ -85,7 +85,7 @@ define void @gep_loaded_offset_with_store(ptr %p, ptr %q, ptr %r, i32 %n) {
 ; CHECK-NEXT:    [[P_ADDR:%.*]] = phi ptr [ [[INCDEC_PTR:%.*]], %[[WHILE_BODY]] ], [ [[P]], %[[ENTRY]] ]
 ; CHECK-NEXT:    [[DEC]] = add nsw i32 [[N_ADDR]], -1
 ; CHECK-NEXT:    [[RVAL:%.*]] = load i64, ptr [[R]], align 4
-; CHECK-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds i32, ptr [[Q]], i64 [[RVAL]]
+; CHECK-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds [4 x i8], ptr [[Q]], i64 [[RVAL]]
 ; CHECK-NEXT:    [[VAL:%.*]] = load i32, ptr [[ARRAYIDX]], align 4
 ; CHECK-NEXT:    store i32 0, ptr [[ARRAYIDX]], align 4
 ; CHECK-NEXT:    [[INCDEC_PTR]] = getelementptr inbounds nuw i8, ptr [[P_ADDR]], i64 4
@@ -137,7 +137,7 @@ define void @gep_loaded_base(ptr %p, ptr %q, ptr %r, i32 %n) {
 ; CHECK-NEXT:    [[P_ADDR:%.*]] = phi ptr [ [[INCDEC_PTR:%.*]], %[[WHILE_BODY_LVER_ORIG]] ], [ [[P]], %[[WHILE_BODY_PH_LVER_ORIG]] ]
 ; CHECK-NEXT:    [[DEC]] = add nsw i32 [[N_ADDR]], -1
 ; CHECK-NEXT:    [[RVAL:%.*]] = load ptr, ptr [[R]], align 4
-; CHECK-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds i32, ptr [[RVAL]], i64 0
+; CHECK-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds i8, ptr [[RVAL]], i64 0
 ; CHECK-NEXT:    [[VAL:%.*]] = load i32, ptr [[ARRAYIDX]], align 4
 ; CHECK-NEXT:    [[INCDEC_PTR]] = getelementptr inbounds nuw i8, ptr [[P_ADDR]], i64 4
 ; CHECK-NEXT:    store i32 [[VAL]], ptr [[P_ADDR]], align 4
@@ -145,7 +145,7 @@ define void @gep_loaded_base(ptr %p, ptr %q, ptr %r, i32 %n) {
 ; CHECK-NEXT:    br i1 [[TOBOOL_NOT]], label %[[WHILE_END_LOOPEXIT:.*]], label %[[WHILE_BODY_LVER_ORIG]], !llvm.loop [[LOOP9:![0-9]+]]
 ; CHECK:       [[WHILE_BODY_PH]]:
 ; CHECK-NEXT:    [[RVAL1:%.*]] = load ptr, ptr [[R]], align 4, !alias.scope [[META10:![0-9]+]]
-; CHECK-NEXT:    [[ARRAYIDX1:%.*]] = getelementptr inbounds i32, ptr [[RVAL1]], i64 0
+; CHECK-NEXT:    [[ARRAYIDX1:%.*]] = getelementptr inbounds i8, ptr [[RVAL1]], i64 0
 ; CHECK-NEXT:    br label %[[WHILE_BODY:.*]]
 ; CHECK:       [[WHILE_BODY]]:
 ; CHECK-NEXT:    [[N_ADDR1:%.*]] = phi i32 [ [[DEC1:%.*]], %[[WHILE_BODY]] ], [ [[N]], %[[WHILE_BODY_PH]] ]
@@ -206,7 +206,7 @@ define void @gep_strange_offset(ptr %p, ptr %q, ptr %r, i32 %n) {
 ; CHECK-NEXT:    [[QVAL:%.*]] = load i32, ptr [[Q]], align 4
 ; CHECK-NEXT:    [[REM:%.*]] = srem i32 [[DEC]], 2
 ; CHECK-NEXT:    [[IDXPROM:%.*]] = sext i32 [[REM]] to i64
-; CHECK-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds i32, ptr [[R]], i64 [[IDXPROM]]
+; CHECK-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds [4 x i8], ptr [[R]], i64 [[IDXPROM]]
 ; CHECK-NEXT:    [[VAL:%.*]] = load i32, ptr [[ARRAYIDX]], align 4
 ; CHECK-NEXT:    [[ADD:%.*]] = add nsw i32 [[VAL]], [[QVAL]]
 ; CHECK-NEXT:    [[INCDEC_PTR]] = getelementptr inbounds nuw i8, ptr [[P_ADDR]], i64 4
@@ -222,7 +222,7 @@ define void @gep_strange_offset(ptr %p, ptr %q, ptr %r, i32 %n) {
 ; CHECK-NEXT:    [[DEC1]] = add nsw i32 [[N_ADDR1]], -1
 ; CHECK-NEXT:    [[REM1:%.*]] = srem i32 [[DEC1]], 2
 ; CHECK-NEXT:    [[IDXPROM1:%.*]] = sext i32 [[REM1]] to i64
-; CHECK-NEXT:    [[ARRAYIDX1:%.*]] = getelementptr inbounds i32, ptr [[R]], i64 [[IDXPROM1]]
+; CHECK-NEXT:    [[ARRAYIDX1:%.*]] = getelementptr inbounds [4 x i8], ptr [[R]], i64 [[IDXPROM1]]
 ; CHECK-NEXT:    [[VAL1:%.*]] = load i32, ptr [[ARRAYIDX1]], align 4
 ; CHECK-NEXT:    [[ADD1:%.*]] = add nsw i32 [[VAL1]], [[QVAL1]]
 ; CHECK-NEXT:    [[INCDEC_PTR1]] = getelementptr inbounds nuw i8, ptr [[P_ADDR1]], i64 4

@@ -13,8 +13,8 @@ define void @ptr_diff(ptr %ptr, i64 %val) {
 ; CHECK-NEXT:    [[MUL9:%.*]] = shl i64 [[ADD7]], 10
 ; CHECK-NEXT:    [[IDX0:%.*]] = add i64 [[MUL9]], [[ADD]]
 ; CHECK-NEXT:    [[IDX1:%.*]] = or disjoint i64 [[IDX0]], 1
-; CHECK-NEXT:    [[GEP0:%.*]] = getelementptr float, ptr [[PTR]], i64 [[IDX0]]
-; CHECK-NEXT:    [[GEP1:%.*]] = getelementptr float, ptr [[PTR]], i64 [[IDX1]]
+; CHECK-NEXT:    [[GEP0:%.*]] = getelementptr [4 x i8], ptr [[PTR]], i64 [[IDX0]]
+; CHECK-NEXT:    [[GEP1:%.*]] = getelementptr [4 x i8], ptr [[PTR]], i64 [[IDX1]]
 ; CHECK-NEXT:    store float 0.000000e+00, ptr [[GEP0]], align 4
 ; CHECK-NEXT:    store float 1.000000e-01, ptr [[GEP1]], align 4
 ; CHECK-NEXT:    ret void

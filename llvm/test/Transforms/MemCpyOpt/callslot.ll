@@ -88,7 +88,7 @@ define void @dest_is_gep_nounwind_call() {
 ; CHECK-LABEL: @dest_is_gep_nounwind_call(
 ; CHECK-NEXT:    [[DEST:%.*]] = alloca [16 x i8], align 1
 ; CHECK-NEXT:    [[SRC:%.*]] = alloca [8 x i8], align 1
-; CHECK-NEXT:    [[DEST_I8:%.*]] = getelementptr [16 x i8], ptr [[DEST]], i64 0, i64 8
+; CHECK-NEXT:    [[DEST_I8:%.*]] = getelementptr i8, ptr [[DEST]], i64 8
 ; CHECK-NEXT:    call void @accept_ptr(ptr [[DEST_I8]]) #[[ATTR3:[0-9]+]]
 ; CHECK-NEXT:    ret void
 ;
@@ -104,7 +104,7 @@ define void @dest_is_gep_may_throw_call() {
 ; CHECK-LABEL: @dest_is_gep_may_throw_call(
 ; CHECK-NEXT:    [[DEST:%.*]] = alloca [16 x i8], align 1
 ; CHECK-NEXT:    [[SRC:%.*]] = alloca [8 x i8], align 1
-; CHECK-NEXT:    [[DEST_I8:%.*]] = getelementptr [16 x i8], ptr [[DEST]], i64 0, i64 8
+; CHECK-NEXT:    [[DEST_I8:%.*]] = getelementptr i8, ptr [[DEST]], i64 8
 ; CHECK-NEXT:    call void @accept_ptr(ptr [[DEST_I8]])
 ; CHECK-NEXT:    ret void
 ;
@@ -120,7 +120,7 @@ define void @dest_is_gep_requires_movement() {
 ; CHECK-LABEL: @dest_is_gep_requires_movement(
 ; CHECK-NEXT:    [[DEST:%.*]] = alloca [16 x i8], align 1
 ; CHECK-NEXT:    [[SRC:%.*]] = alloca [8 x i8], align 1
-; CHECK-NEXT:    [[DEST_I8:%.*]] = getelementptr [16 x i8], ptr [[DEST]], i64 0, i64 8
+; CHECK-NEXT:    [[DEST_I8:%.*]] = getelementptr i8, ptr [[DEST]], i64 8
 ; CHECK-NEXT:    call void @accept_ptr(ptr [[DEST_I8]]) #[[ATTR3]]
 ; CHECK-NEXT:    ret void
 ;

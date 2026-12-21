@@ -5,10 +5,10 @@ define void @test(ptr %p0, ptr %p1, ptr %dst, i32 %a0, i32 %a1, i32 %a2, i32 %a3
 ; CHECK-LABEL: define void @test(
 ; CHECK-SAME: ptr [[P0:%.*]], ptr [[P1:%.*]], ptr [[DST:%.*]], i32 [[A0:%.*]], i32 [[A1:%.*]], i32 [[A2:%.*]], i32 [[A3:%.*]]) #[[ATTR0:[0-9]+]] {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
-; CHECK-NEXT:    [[Q1:%.*]] = getelementptr i32, ptr [[P0]], i32 2
-; CHECK-NEXT:    [[Q2:%.*]] = getelementptr i32, ptr [[P0]], i32 3
-; CHECK-NEXT:    [[R1:%.*]] = getelementptr i32, ptr [[P1]], i32 2
-; CHECK-NEXT:    [[R2:%.*]] = getelementptr i32, ptr [[P1]], i32 3
+; CHECK-NEXT:    [[Q1:%.*]] = getelementptr i8, ptr [[P0]], i64 8
+; CHECK-NEXT:    [[Q2:%.*]] = getelementptr i8, ptr [[P0]], i64 12
+; CHECK-NEXT:    [[R1:%.*]] = getelementptr i8, ptr [[P1]], i64 8
+; CHECK-NEXT:    [[R2:%.*]] = getelementptr i8, ptr [[P1]], i64 12
 ; CHECK-NEXT:    [[X2:%.*]] = load i32, ptr [[Q1]], align 4
 ; CHECK-NEXT:    [[X3:%.*]] = load i32, ptr [[Q2]], align 4
 ; CHECK-NEXT:    [[Y2:%.*]] = load i32, ptr [[R1]], align 4
@@ -75,10 +75,10 @@ define void @test_baseline(ptr %p0, ptr %p1, ptr %dst, i32 %a0, i32 %a1, i32 %a2
 ; CHECK-LABEL: define void @test_baseline(
 ; CHECK-SAME: ptr [[P0:%.*]], ptr [[P1:%.*]], ptr [[DST:%.*]], i32 [[A0:%.*]], i32 [[A1:%.*]], i32 [[A2:%.*]], i32 [[A3:%.*]]) #[[ATTR0]] {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
-; CHECK-NEXT:    [[Q1:%.*]] = getelementptr i32, ptr [[P0]], i32 2
-; CHECK-NEXT:    [[Q2:%.*]] = getelementptr i32, ptr [[P0]], i32 3
-; CHECK-NEXT:    [[R1:%.*]] = getelementptr i32, ptr [[P1]], i32 2
-; CHECK-NEXT:    [[R2:%.*]] = getelementptr i32, ptr [[P1]], i32 3
+; CHECK-NEXT:    [[Q1:%.*]] = getelementptr i8, ptr [[P0]], i64 8
+; CHECK-NEXT:    [[Q2:%.*]] = getelementptr i8, ptr [[P0]], i64 12
+; CHECK-NEXT:    [[R1:%.*]] = getelementptr i8, ptr [[P1]], i64 8
+; CHECK-NEXT:    [[R2:%.*]] = getelementptr i8, ptr [[P1]], i64 12
 ; CHECK-NEXT:    [[X2:%.*]] = load i32, ptr [[Q1]], align 4
 ; CHECK-NEXT:    [[X3:%.*]] = load i32, ptr [[Q2]], align 4
 ; CHECK-NEXT:    [[Y2:%.*]] = load i32, ptr [[R1]], align 4

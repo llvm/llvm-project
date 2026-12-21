@@ -99,7 +99,7 @@ define void @test4(ptr %in, ptr %out) {
 ; CHECK-NEXT:    [[TMP9:%.*]] = shufflevector <16 x float> [[TMP1]], <16 x float> <float poison, float poison, float poison, float poison, float poison, float poison, float poison, float poison, float 0.000000e+00, float 0.000000e+00, float 0.000000e+00, float 0.000000e+00, float 0.000000e+00, float 0.000000e+00, float 0.000000e+00, float 0.000000e+00>, <16 x i32> <i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 6, i32 7, i32 24, i32 25, i32 26, i32 27, i32 28, i32 29, i32 30, i32 31>
 ; CHECK-NEXT:    [[TMP10:%.*]] = fadd <16 x float> [[TMP9]], [[TMP6]]
 ; CHECK-NEXT:    [[TMP5:%.*]] = fcmp ogt <16 x float> [[TMP10]], zeroinitializer
-; CHECK-NEXT:    [[TMP12:%.*]] = getelementptr i1, ptr [[OUT:%.*]], i64 8
+; CHECK-NEXT:    [[TMP12:%.*]] = getelementptr i8, ptr [[OUT:%.*]], i64 8
 ; CHECK-NEXT:    [[TMP13:%.*]] = shufflevector <16 x i1> [[TMP5]], <16 x i1> poison, <8 x i32> <i32 8, i32 9, i32 10, i32 11, i32 12, i32 13, i32 14, i32 15>
 ; CHECK-NEXT:    store <8 x i1> [[TMP13]], ptr [[OUT]], align 1
 ; CHECK-NEXT:    [[TMP14:%.*]] = shufflevector <16 x i1> [[TMP5]], <16 x i1> poison, <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 6, i32 7>
@@ -321,9 +321,9 @@ entry:
 define void @test12() {
 ; CHECK-LABEL: @test12(
 ; CHECK-NEXT:  entry:
-; CHECK-NEXT:    [[TMP0:%.*]] = getelementptr float, ptr null, i64 33
-; CHECK-NEXT:    [[TMP1:%.*]] = getelementptr float, ptr null, i64 50
-; CHECK-NEXT:    [[TMP2:%.*]] = getelementptr float, ptr null, i64 75
+; CHECK-NEXT:    [[TMP0:%.*]] = getelementptr i8, ptr null, i64 132
+; CHECK-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr null, i64 200
+; CHECK-NEXT:    [[TMP2:%.*]] = getelementptr i8, ptr null, i64 300
 ; CHECK-NEXT:    [[TMP3:%.*]] = load <8 x float>, ptr [[TMP1]], align 4
 ; CHECK-NEXT:    [[TMP4:%.*]] = load <8 x float>, ptr [[TMP2]], align 4
 ; CHECK-NEXT:    [[TMP5:%.*]] = load <16 x float>, ptr [[TMP0]], align 4
@@ -500,8 +500,8 @@ entry:
 define <4 x i32> @hor_reduction_four_points_non_pow2(ptr %a) {
 ; POW2-LABEL: @hor_reduction_four_points_non_pow2(
 ; POW2-NEXT:  entry:
-; POW2-NEXT:    [[GEP1:%.*]] = getelementptr <4 x i32>, ptr [[A:%.*]], i64 1
-; POW2-NEXT:    [[GEP2:%.*]] = getelementptr <4 x i32>, ptr [[A]], i64 2
+; POW2-NEXT:    [[GEP1:%.*]] = getelementptr i8, ptr [[A:%.*]], i64 16
+; POW2-NEXT:    [[GEP2:%.*]] = getelementptr i8, ptr [[A]], i64 32
 ; POW2-NEXT:    [[A0:%.*]] = load <4 x i32>, ptr [[A]], align 16
 ; POW2-NEXT:    [[A1:%.*]] = load <4 x i32>, ptr [[GEP1]], align 16
 ; POW2-NEXT:    [[A2:%.*]] = load <4 x i32>, ptr [[GEP2]], align 16
@@ -542,7 +542,7 @@ define void @alt_cmp_no_reseed(<2 x i8> %x, ptr %p) {
 ; CHECK-NEXT:    [[TMP5:%.*]] = shufflevector <4 x i1> [[TMP3]], <4 x i1> [[TMP4]], <4 x i32> <i32 0, i32 1, i32 6, i32 7>
 ; CHECK-NEXT:    [[TMP6:%.*]] = shufflevector <4 x i1> [[TMP5]], <4 x i1> poison, <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 poison, i32 poison, i32 poison, i32 poison>
 ; CHECK-NEXT:    [[TMP7:%.*]] = shufflevector <4 x i1> [[TMP5]], <4 x i1> poison, <4 x i32> <i32 0, i32 1, i32 2, i32 3>
-; CHECK-NEXT:    [[P1:%.*]] = getelementptr inbounds <2 x i8>, ptr [[P:%.*]], i64 1
+; CHECK-NEXT:    [[P1:%.*]] = getelementptr inbounds i8, ptr [[P:%.*]], i64 2
 ; CHECK-NEXT:    [[TMP8:%.*]] = shufflevector <4 x i1> [[TMP7]], <4 x i1> poison, <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 poison, i32 poison, i32 poison, i32 poison>
 ; CHECK-NEXT:    [[TMP9:%.*]] = shufflevector <4 x i1> [[TMP7]], <4 x i1> poison, <4 x i32> <i32 0, i32 1, i32 2, i32 3>
 ; CHECK-NEXT:    [[TMP10:%.*]] = shufflevector <4 x i1> [[TMP9]], <4 x i1> poison, <2 x i32> <i32 0, i32 1>
@@ -572,7 +572,7 @@ define void @trunc_as_icmp_ne_and(<2 x i8> %x, <2 x i8> %y, ptr %p) {
 ; CHECK-NEXT:    [[TMP3:%.*]] = shufflevector <4 x i8> [[TMP1]], <4 x i8> [[TMP2]], <4 x i32> <i32 0, i32 1, i32 4, i32 5>
 ; CHECK-NEXT:    [[TMP4:%.*]] = and <4 x i8> [[TMP3]], <i8 1, i8 1, i8 2, i8 2>
 ; CHECK-NEXT:    [[TMP5:%.*]] = icmp ne <4 x i8> [[TMP4]], zeroinitializer
-; CHECK-NEXT:    [[P1:%.*]] = getelementptr inbounds <2 x i8>, ptr [[P:%.*]], i64 1
+; CHECK-NEXT:    [[P1:%.*]] = getelementptr inbounds i8, ptr [[P:%.*]], i64 2
 ; CHECK-NEXT:    [[TMP6:%.*]] = shufflevector <4 x i1> [[TMP5]], <4 x i1> poison, <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 poison, i32 poison, i32 poison, i32 poison>
 ; CHECK-NEXT:    [[TMP7:%.*]] = shufflevector <4 x i1> [[TMP5]], <4 x i1> poison, <4 x i32> <i32 0, i32 1, i32 2, i32 3>
 ; CHECK-NEXT:    [[TMP8:%.*]] = shufflevector <4 x i1> [[TMP7]], <4 x i1> poison, <2 x i32> <i32 0, i32 1>
@@ -610,11 +610,11 @@ define void @trunc_as_icmp_ne_and_mixed_preds(<2 x i8> %x, <2 x i8> %y, ptr %p) 
 ; CHECK-NEXT:    [[Z2:%.*]] = zext <2 x i1> [[TMP7]] to <2 x i8>
 ; CHECK-NEXT:    [[Z3:%.*]] = zext <2 x i1> [[T2]] to <2 x i8>
 ; CHECK-NEXT:    store <2 x i8> [[Z0]], ptr [[P:%.*]], align 1
-; CHECK-NEXT:    [[P1:%.*]] = getelementptr inbounds <2 x i8>, ptr [[P]], i64 1
+; CHECK-NEXT:    [[P1:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 2
 ; CHECK-NEXT:    store <2 x i8> [[Z1]], ptr [[P1]], align 1
-; CHECK-NEXT:    [[P2:%.*]] = getelementptr inbounds <2 x i8>, ptr [[P]], i64 2
+; CHECK-NEXT:    [[P2:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 4
 ; CHECK-NEXT:    store <2 x i8> [[Z2]], ptr [[P2]], align 1
-; CHECK-NEXT:    [[P3:%.*]] = getelementptr inbounds <2 x i8>, ptr [[P]], i64 3
+; CHECK-NEXT:    [[P3:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 6
 ; CHECK-NEXT:    store <2 x i8> [[Z3]], ptr [[P3]], align 1
 ; CHECK-NEXT:    ret void
 ;
@@ -645,7 +645,7 @@ define void @trunc_as_icmp_eq_and(<2 x i8> %x, <2 x i8> %y, ptr %p) {
 ; CHECK-NEXT:    [[TMP3:%.*]] = shufflevector <4 x i8> [[TMP1]], <4 x i8> [[TMP2]], <4 x i32> <i32 0, i32 1, i32 4, i32 5>
 ; CHECK-NEXT:    [[TMP4:%.*]] = and <4 x i8> [[TMP3]], <i8 1, i8 1, i8 2, i8 2>
 ; CHECK-NEXT:    [[TMP5:%.*]] = icmp eq <4 x i8> [[TMP4]], <i8 1, i8 1, i8 0, i8 0>
-; CHECK-NEXT:    [[P1:%.*]] = getelementptr inbounds <2 x i8>, ptr [[P:%.*]], i64 1
+; CHECK-NEXT:    [[P1:%.*]] = getelementptr inbounds i8, ptr [[P:%.*]], i64 2
 ; CHECK-NEXT:    [[TMP6:%.*]] = shufflevector <4 x i1> [[TMP5]], <4 x i1> poison, <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 poison, i32 poison, i32 poison, i32 poison>
 ; CHECK-NEXT:    [[TMP7:%.*]] = shufflevector <4 x i1> [[TMP5]], <4 x i1> poison, <4 x i32> <i32 0, i32 1, i32 2, i32 3>
 ; CHECK-NEXT:    [[TMP8:%.*]] = shufflevector <4 x i1> [[TMP7]], <4 x i1> poison, <2 x i32> <i32 0, i32 1>

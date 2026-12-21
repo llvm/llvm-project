@@ -623,7 +623,7 @@ define i8 @do_not_assume_sel_cond(i1 %cond, i8 %x, i8 %y) {
 
 define ptr @select_icmp_eq_0_gep_operand(ptr %base, i64 %n) {
 ; CHECK-LABEL: @select_icmp_eq_0_gep_operand(
-; CHECK-NEXT:    [[GEP:%.*]] = getelementptr i32, ptr [[BASE:%.*]], i64 [[N:%.*]]
+; CHECK-NEXT:    [[GEP:%.*]] = getelementptr [4 x i8], ptr [[BASE:%.*]], i64 [[N:%.*]]
 ; CHECK-NEXT:    ret ptr [[GEP]]
 ;
   %cond = icmp eq i64 %n, 0
@@ -634,7 +634,7 @@ define ptr @select_icmp_eq_0_gep_operand(ptr %base, i64 %n) {
 
 define ptr @select_icmp_ne_0_gep_operand(ptr %base, i64 %n) {
 ; CHECK-LABEL: @select_icmp_ne_0_gep_operand(
-; CHECK-NEXT:    [[GEP:%.*]] = getelementptr i32, ptr [[BASE:%.*]], i64 [[N:%.*]]
+; CHECK-NEXT:    [[GEP:%.*]] = getelementptr [4 x i8], ptr [[BASE:%.*]], i64 [[N:%.*]]
 ; CHECK-NEXT:    ret ptr [[GEP]]
 ;
   %cond = icmp ne i64 %n, 0
@@ -884,7 +884,7 @@ define <2 x float> @all_constant_false_undef_vec() {
 @a = external global [3 x ptr]
 define i32 @all_constant_false_undef_true_poison_gen_constexpr(i1 %a) {
 ; CHECK-LABEL: @all_constant_false_undef_true_poison_gen_constexpr(
-; CHECK-NEXT:    [[S:%.*]] = select i1 [[A:%.*]], i32 ptrtoint (ptr getelementptr inbounds ([3 x ptr], ptr @a, i64 2) to i32), i32 undef
+; CHECK-NEXT:    [[S:%.*]] = select i1 [[A:%.*]], i32 ptrtoint (ptr getelementptr inbounds (i8, ptr @a, i64 48) to i32), i32 undef
 ; CHECK-NEXT:    ret i32 [[S]]
 ;
   %s = select i1 %a, i32 ptrtoint (ptr getelementptr inbounds ([3 x ptr], ptr @a, i64 2) to i32), i32 undef

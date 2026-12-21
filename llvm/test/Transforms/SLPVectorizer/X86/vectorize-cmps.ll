@@ -5,7 +5,7 @@ define i32 @test(ptr %isec, float %0) {
 ; CHECK-LABEL: @test(
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    [[TMP1:%.*]] = load float, ptr [[ISEC:%.*]], align 4
-; CHECK-NEXT:    [[ARRAYIDX10:%.*]] = getelementptr inbounds float, ptr [[ISEC]], i64 1
+; CHECK-NEXT:    [[ARRAYIDX10:%.*]] = getelementptr inbounds i8, ptr [[ISEC]], i64 4
 ; CHECK-NEXT:    [[TMP2:%.*]] = load float, ptr [[ARRAYIDX10]], align 4
 ; CHECK-NEXT:    [[TMP5:%.*]] = fmul fast float [[TMP0:%.*]], [[TMP2]]
 ; CHECK-NEXT:    [[TMP4:%.*]] = fmul fast float 0.000000e+00, [[TMP1]]

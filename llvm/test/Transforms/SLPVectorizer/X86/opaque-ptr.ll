@@ -3,19 +3,19 @@
 
 define void @test(ptr %r, ptr %p, ptr %q) #0 {
 ; CHECK-LABEL: @test(
-; CHECK-NEXT:    [[P0:%.*]] = getelementptr inbounds i64, ptr [[P:%.*]], i64 0
-; CHECK-NEXT:    [[Q0:%.*]] = getelementptr inbounds i64, ptr [[Q:%.*]], i64 0
+; CHECK-NEXT:    [[P0:%.*]] = getelementptr inbounds i8, ptr [[P:%.*]], i64 0
+; CHECK-NEXT:    [[Q0:%.*]] = getelementptr inbounds i8, ptr [[Q:%.*]], i64 0
 ; CHECK-NEXT:    [[TMP1:%.*]] = load <4 x i64>, ptr [[P0]], align 2
 ; CHECK-NEXT:    [[TMP2:%.*]] = load <4 x i64>, ptr [[Q0]], align 2
 ; CHECK-NEXT:    [[TMP3:%.*]] = sub nsw <4 x i64> [[TMP1]], [[TMP2]]
 ; CHECK-NEXT:    [[TMP4:%.*]] = extractelement <4 x i64> [[TMP3]], i64 0
-; CHECK-NEXT:    [[G0:%.*]] = getelementptr inbounds i32, ptr [[R:%.*]], i64 [[TMP4]]
+; CHECK-NEXT:    [[G0:%.*]] = getelementptr inbounds [4 x i8], ptr [[R:%.*]], i64 [[TMP4]]
 ; CHECK-NEXT:    [[TMP5:%.*]] = extractelement <4 x i64> [[TMP3]], i64 1
-; CHECK-NEXT:    [[G1:%.*]] = getelementptr inbounds i32, ptr [[R]], i64 [[TMP5]]
+; CHECK-NEXT:    [[G1:%.*]] = getelementptr inbounds [4 x i8], ptr [[R]], i64 [[TMP5]]
 ; CHECK-NEXT:    [[TMP6:%.*]] = extractelement <4 x i64> [[TMP3]], i64 2
-; CHECK-NEXT:    [[G2:%.*]] = getelementptr inbounds i32, ptr [[R]], i64 [[TMP6]]
+; CHECK-NEXT:    [[G2:%.*]] = getelementptr inbounds [4 x i8], ptr [[R]], i64 [[TMP6]]
 ; CHECK-NEXT:    [[TMP7:%.*]] = extractelement <4 x i64> [[TMP3]], i64 3
-; CHECK-NEXT:    [[G3:%.*]] = getelementptr inbounds i32, ptr [[R]], i64 [[TMP7]]
+; CHECK-NEXT:    [[G3:%.*]] = getelementptr inbounds [4 x i8], ptr [[R]], i64 [[TMP7]]
 ; CHECK-NEXT:    ret void
 ;
   %p0 = getelementptr inbounds i64, ptr %p, i64 0
@@ -52,8 +52,8 @@ define void @test(ptr %r, ptr %p, ptr %q) #0 {
 
 define void @test2(ptr %a, ptr %b) {
 ; CHECK-LABEL: @test2(
-; CHECK-NEXT:    [[A:%.*]] = getelementptr inbounds i64, ptr [[A1:%.*]], i64 1
-; CHECK-NEXT:    [[B:%.*]] = getelementptr inbounds i64, ptr [[B1:%.*]], i64 3
+; CHECK-NEXT:    [[A:%.*]] = getelementptr inbounds i8, ptr [[A1:%.*]], i64 8
+; CHECK-NEXT:    [[B:%.*]] = getelementptr inbounds i8, ptr [[B1:%.*]], i64 24
 ; CHECK-NEXT:    [[TMP1:%.*]] = insertelement <2 x ptr> poison, ptr [[A]], i64 0
 ; CHECK-NEXT:    [[TMP2:%.*]] = insertelement <2 x ptr> [[TMP1]], ptr [[B]], i64 1
 ; CHECK-NEXT:    [[TMP4:%.*]] = ptrtoint <2 x ptr> [[TMP2]] to <2 x i64>
@@ -78,8 +78,8 @@ define void @test2(ptr %a, ptr %b) {
 
 define void @test3(ptr %a, ptr %b) {
 ; CHECK-LABEL: @test3(
-; CHECK-NEXT:    [[A:%.*]] = getelementptr inbounds i64, ptr [[A1:%.*]], i64 1
-; CHECK-NEXT:    [[B:%.*]] = getelementptr inbounds i64, ptr [[B1:%.*]], i64 3
+; CHECK-NEXT:    [[A:%.*]] = getelementptr inbounds i8, ptr [[A1:%.*]], i64 8
+; CHECK-NEXT:    [[B:%.*]] = getelementptr inbounds i8, ptr [[B1:%.*]], i64 24
 ; CHECK-NEXT:    [[TMP1:%.*]] = insertelement <2 x ptr> poison, ptr [[A]], i64 0
 ; CHECK-NEXT:    [[TMP2:%.*]] = insertelement <2 x ptr> [[TMP1]], ptr [[B]], i64 1
 ; CHECK-NEXT:    [[TMP4:%.*]] = ptrtoaddr <2 x ptr> [[TMP2]] to <2 x i64>

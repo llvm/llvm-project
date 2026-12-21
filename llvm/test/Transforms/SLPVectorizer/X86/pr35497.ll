@@ -15,13 +15,13 @@ define void @_ZN1C10SwitchModeEv(ptr %p, i64 %c) {
 ; SSE-NEXT:    [[BAR5:%.*]] = or i64 [[C:%.*]], 1
 ; SSE-NEXT:    store i64 [[BAR5]], ptr [[FOO_2:%.*]], align 8
 ; SSE-NEXT:    [[FOO_4:%.*]] = load i64, ptr [[FOO_2]], align 8
-; SSE-NEXT:    [[FOO_3:%.*]] = getelementptr inbounds [[CLASS_1:%.*]], ptr [[FOO_2]], i64 0, i32 0, i32 0, i32 0, i32 0, i64 1
+; SSE-NEXT:    [[FOO_3:%.*]] = getelementptr inbounds i8, ptr [[FOO_2]], i64 8
 ; SSE-NEXT:    [[FOO_5:%.*]] = load i64, ptr [[FOO_3]], align 8
 ; SSE-NEXT:    [[BAR6:%.*]] = load i64, ptr [[FOO_2]], align 8
 ; SSE-NEXT:    [[AND_1:%.*]] = and i64 [[BAR5]], [[FOO_4]]
 ; SSE-NEXT:    [[AND_2:%.*]] = and i64 [[BAR6]], [[FOO_5]]
 ; SSE-NEXT:    store i64 [[AND_1]], ptr [[FOO_2]], align 8
-; SSE-NEXT:    [[BAR4:%.*]] = getelementptr inbounds [[CLASS_2:%.*]], ptr [[FOO_2]], i64 0, i32 0, i32 0, i32 0, i64 1
+; SSE-NEXT:    [[BAR4:%.*]] = getelementptr inbounds i8, ptr [[FOO_2]], i64 8
 ; SSE-NEXT:    store i64 [[AND_2]], ptr [[BAR4]], align 8
 ; SSE-NEXT:    ret void
 ;
@@ -61,17 +61,17 @@ define void @pr35497(ptr %p, i64 %c) {
 ; SSE-NEXT:    [[SHL:%.*]] = and i64 [[AND]], 20
 ; SSE-NEXT:    [[ADD:%.*]] = add i64 [[C:%.*]], [[C]]
 ; SSE-NEXT:    store i64 [[ADD]], ptr [[P]], align 1
-; SSE-NEXT:    [[ARRAYIDX2_1:%.*]] = getelementptr inbounds [0 x i64], ptr [[P]], i64 0, i64 5
+; SSE-NEXT:    [[ARRAYIDX2_1:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 40
 ; SSE-NEXT:    [[AND_1:%.*]] = shl i64 [[C]], 2
 ; SSE-NEXT:    [[SHL_1:%.*]] = and i64 [[AND_1]], 20
 ; SSE-NEXT:    [[SHR_1:%.*]] = lshr i64 [[C]], 6
 ; SSE-NEXT:    [[ADD_1:%.*]] = add nuw nsw i64 [[SHL]], [[SHR_1]]
-; SSE-NEXT:    [[ARRAYIDX2_2:%.*]] = getelementptr inbounds [0 x i64], ptr [[P]], i64 0, i64 4
+; SSE-NEXT:    [[ARRAYIDX2_2:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 32
 ; SSE-NEXT:    [[SHR_2:%.*]] = lshr i64 [[C]], 6
 ; SSE-NEXT:    [[ADD_2:%.*]] = add nuw nsw i64 [[SHL_1]], [[SHR_2]]
 ; SSE-NEXT:    [[AND_4:%.*]] = shl i64 [[ADD]], 2
 ; SSE-NEXT:    [[SHL_4:%.*]] = and i64 [[AND_4]], 20
-; SSE-NEXT:    [[ARRAYIDX2_5:%.*]] = getelementptr inbounds [0 x i64], ptr [[P]], i64 0, i64 1
+; SSE-NEXT:    [[ARRAYIDX2_5:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 8
 ; SSE-NEXT:    store i64 [[ADD_1]], ptr [[ARRAYIDX2_5]], align 1
 ; SSE-NEXT:    [[AND_5:%.*]] = shl nuw nsw i64 [[ADD_1]], 2
 ; SSE-NEXT:    [[SHL_5:%.*]] = and i64 [[AND_5]], 20
@@ -91,17 +91,17 @@ define void @pr35497(ptr %p, i64 %c) {
 ; AVX-NEXT:    [[SHL:%.*]] = and i64 [[AND]], 20
 ; AVX-NEXT:    [[ADD:%.*]] = add i64 [[C:%.*]], [[C]]
 ; AVX-NEXT:    store i64 [[ADD]], ptr [[P]], align 1
-; AVX-NEXT:    [[ARRAYIDX2_1:%.*]] = getelementptr inbounds [0 x i64], ptr [[P]], i64 0, i64 5
+; AVX-NEXT:    [[ARRAYIDX2_1:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 40
 ; AVX-NEXT:    [[AND_1:%.*]] = shl i64 [[C]], 2
 ; AVX-NEXT:    [[SHL_1:%.*]] = and i64 [[AND_1]], 20
 ; AVX-NEXT:    [[SHR_1:%.*]] = lshr i64 [[C]], 6
 ; AVX-NEXT:    [[TMP12:%.*]] = add nuw nsw i64 [[SHL]], [[SHR_1]]
-; AVX-NEXT:    [[ARRAYIDX2_2:%.*]] = getelementptr inbounds [0 x i64], ptr [[P]], i64 0, i64 4
+; AVX-NEXT:    [[ARRAYIDX2_2:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 32
 ; AVX-NEXT:    [[SHR_2:%.*]] = lshr i64 [[C]], 6
 ; AVX-NEXT:    [[TMP15:%.*]] = add nuw nsw i64 [[SHL_1]], [[SHR_2]]
 ; AVX-NEXT:    [[AND_4:%.*]] = shl i64 [[ADD]], 2
 ; AVX-NEXT:    [[SHL_4:%.*]] = and i64 [[AND_4]], 20
-; AVX-NEXT:    [[ARRAYIDX2_5:%.*]] = getelementptr inbounds [0 x i64], ptr [[P]], i64 0, i64 1
+; AVX-NEXT:    [[ARRAYIDX2_5:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 8
 ; AVX-NEXT:    store i64 [[TMP12]], ptr [[ARRAYIDX2_5]], align 1
 ; AVX-NEXT:    [[AND_5:%.*]] = shl nuw nsw i64 [[TMP12]], 2
 ; AVX-NEXT:    [[SHL_5:%.*]] = and i64 [[AND_5]], 20

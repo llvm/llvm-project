@@ -25,15 +25,15 @@ define float @unroll_dot_consecutive_load_streams(ptr %pA, ptr %pB, i64 %n) {
 ; APPLE-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[ENTRY_NEW]] ], [ [[IV_NEXT_1:%.*]], %[[LOOP]] ]
 ; APPLE-NEXT:    [[SUM:%.*]] = phi float [ 0.000000e+00, %[[ENTRY_NEW]] ], [ [[SUM_NEXT_1:%.*]], %[[LOOP]] ]
 ; APPLE-NEXT:    [[NITER:%.*]] = phi i64 [ 0, %[[ENTRY_NEW]] ], [ [[NITER_NEXT_1:%.*]], %[[LOOP]] ]
-; APPLE-NEXT:    [[GEP_A:%.*]] = getelementptr inbounds float, ptr [[PA]], i64 [[IV]]
+; APPLE-NEXT:    [[GEP_A:%.*]] = getelementptr inbounds [4 x i8], ptr [[PA]], i64 [[IV]]
 ; APPLE-NEXT:    [[A:%.*]] = load float, ptr [[GEP_A]], align 4
-; APPLE-NEXT:    [[GEP_B:%.*]] = getelementptr inbounds float, ptr [[PB]], i64 [[IV]]
+; APPLE-NEXT:    [[GEP_B:%.*]] = getelementptr inbounds [4 x i8], ptr [[PB]], i64 [[IV]]
 ; APPLE-NEXT:    [[B:%.*]] = load float, ptr [[GEP_B]], align 4
 ; APPLE-NEXT:    [[SUM_NEXT:%.*]] = call float @llvm.fmuladd.f32(float [[A]], float [[B]], float [[SUM]])
 ; APPLE-NEXT:    [[IV_NEXT:%.*]] = add nuw nsw i64 [[IV]], 1
-; APPLE-NEXT:    [[GEP_A_1:%.*]] = getelementptr inbounds float, ptr [[PA]], i64 [[IV_NEXT]]
+; APPLE-NEXT:    [[GEP_A_1:%.*]] = getelementptr inbounds [4 x i8], ptr [[PA]], i64 [[IV_NEXT]]
 ; APPLE-NEXT:    [[A_1:%.*]] = load float, ptr [[GEP_A_1]], align 4
-; APPLE-NEXT:    [[GEP_B_1:%.*]] = getelementptr inbounds float, ptr [[PB]], i64 [[IV_NEXT]]
+; APPLE-NEXT:    [[GEP_B_1:%.*]] = getelementptr inbounds [4 x i8], ptr [[PB]], i64 [[IV_NEXT]]
 ; APPLE-NEXT:    [[B_1:%.*]] = load float, ptr [[GEP_B_1]], align 4
 ; APPLE-NEXT:    [[SUM_NEXT_1]] = call float @llvm.fmuladd.f32(float [[A_1]], float [[B_1]], float [[SUM_NEXT]])
 ; APPLE-NEXT:    [[IV_NEXT_1]] = add nuw nsw i64 [[IV]], 2
@@ -53,9 +53,9 @@ define float @unroll_dot_consecutive_load_streams(ptr %pA, ptr %pB, i64 %n) {
 ; APPLE-NEXT:    call void @llvm.assume(i1 [[LCMP_MOD2]])
 ; APPLE-NEXT:    br label %[[LOOP_EPIL:.*]]
 ; APPLE:       [[LOOP_EPIL]]:
-; APPLE-NEXT:    [[GEP_A_EPIL:%.*]] = getelementptr inbounds float, ptr [[PA]], i64 [[IV_EPIL_INIT]]
+; APPLE-NEXT:    [[GEP_A_EPIL:%.*]] = getelementptr inbounds [4 x i8], ptr [[PA]], i64 [[IV_EPIL_INIT]]
 ; APPLE-NEXT:    [[A_EPIL:%.*]] = load float, ptr [[GEP_A_EPIL]], align 4
-; APPLE-NEXT:    [[GEP_B_EPIL:%.*]] = getelementptr inbounds float, ptr [[PB]], i64 [[IV_EPIL_INIT]]
+; APPLE-NEXT:    [[GEP_B_EPIL:%.*]] = getelementptr inbounds [4 x i8], ptr [[PB]], i64 [[IV_EPIL_INIT]]
 ; APPLE-NEXT:    [[B_EPIL:%.*]] = load float, ptr [[GEP_B_EPIL]], align 4
 ; APPLE-NEXT:    [[SUM_NEXT_EPIL:%.*]] = call float @llvm.fmuladd.f32(float [[A_EPIL]], float [[B_EPIL]], float [[SUM_EPIL_INIT]])
 ; APPLE-NEXT:    br label %[[EXIT]]
@@ -100,18 +100,18 @@ define float @unroll_dot_runtime_strided_load_streams(ptr %pA, ptr %pB, i64 %sa,
 ; APPLE-NEXT:    [[SUM:%.*]] = phi float [ 0.000000e+00, %[[ENTRY_NEW]] ], [ [[SUM_NEXT_1:%.*]], %[[LOOP]] ]
 ; APPLE-NEXT:    [[NITER:%.*]] = phi i64 [ 0, %[[ENTRY_NEW]] ], [ [[NITER_NEXT_1:%.*]], %[[LOOP]] ]
 ; APPLE-NEXT:    [[IDX_A:%.*]] = mul nsw i64 [[IV]], [[SA]]
-; APPLE-NEXT:    [[GEP_A:%.*]] = getelementptr inbounds float, ptr [[PA]], i64 [[IDX_A]]
+; APPLE-NEXT:    [[GEP_A:%.*]] = getelementptr inbounds [4 x i8], ptr [[PA]], i64 [[IDX_A]]
 ; APPLE-NEXT:    [[A:%.*]] = load float, ptr [[GEP_A]], align 4
 ; APPLE-NEXT:    [[IDX_B:%.*]] = mul nsw i64 [[IV]], [[SB]]
-; APPLE-NEXT:    [[GEP_B:%.*]] = getelementptr inbounds float, ptr [[PB]], i64 [[IDX_B]]
+; APPLE-NEXT:    [[GEP_B:%.*]] = getelementptr inbounds [4 x i8], ptr [[PB]], i64 [[IDX_B]]
 ; APPLE-NEXT:    [[B:%.*]] = load float, ptr [[GEP_B]], align 4
 ; APPLE-NEXT:    [[SUM_NEXT:%.*]] = call float @llvm.fmuladd.f32(float [[A]], float [[B]], float [[SUM]])
 ; APPLE-NEXT:    [[IV_NEXT:%.*]] = add nuw nsw i64 [[IV]], 1
 ; APPLE-NEXT:    [[IDX_A_1:%.*]] = mul nsw i64 [[IV_NEXT]], [[SA]]
-; APPLE-NEXT:    [[GEP_A_1:%.*]] = getelementptr inbounds float, ptr [[PA]], i64 [[IDX_A_1]]
+; APPLE-NEXT:    [[GEP_A_1:%.*]] = getelementptr inbounds [4 x i8], ptr [[PA]], i64 [[IDX_A_1]]
 ; APPLE-NEXT:    [[A_1:%.*]] = load float, ptr [[GEP_A_1]], align 4
 ; APPLE-NEXT:    [[IDX_B_1:%.*]] = mul nsw i64 [[IV_NEXT]], [[SB]]
-; APPLE-NEXT:    [[GEP_B_1:%.*]] = getelementptr inbounds float, ptr [[PB]], i64 [[IDX_B_1]]
+; APPLE-NEXT:    [[GEP_B_1:%.*]] = getelementptr inbounds [4 x i8], ptr [[PB]], i64 [[IDX_B_1]]
 ; APPLE-NEXT:    [[B_1:%.*]] = load float, ptr [[GEP_B_1]], align 4
 ; APPLE-NEXT:    [[SUM_NEXT_1]] = call float @llvm.fmuladd.f32(float [[A_1]], float [[B_1]], float [[SUM_NEXT]])
 ; APPLE-NEXT:    [[IV_NEXT_1]] = add nuw nsw i64 [[IV]], 2
@@ -132,10 +132,10 @@ define float @unroll_dot_runtime_strided_load_streams(ptr %pA, ptr %pB, i64 %sa,
 ; APPLE-NEXT:    br label %[[LOOP_EPIL:.*]]
 ; APPLE:       [[LOOP_EPIL]]:
 ; APPLE-NEXT:    [[IDX_A_EPIL:%.*]] = mul nsw i64 [[IV_EPIL_INIT]], [[SA]]
-; APPLE-NEXT:    [[GEP_A_EPIL:%.*]] = getelementptr inbounds float, ptr [[PA]], i64 [[IDX_A_EPIL]]
+; APPLE-NEXT:    [[GEP_A_EPIL:%.*]] = getelementptr inbounds [4 x i8], ptr [[PA]], i64 [[IDX_A_EPIL]]
 ; APPLE-NEXT:    [[A_EPIL:%.*]] = load float, ptr [[GEP_A_EPIL]], align 4
 ; APPLE-NEXT:    [[IDX_B_EPIL:%.*]] = mul nsw i64 [[IV_EPIL_INIT]], [[SB]]
-; APPLE-NEXT:    [[GEP_B_EPIL:%.*]] = getelementptr inbounds float, ptr [[PB]], i64 [[IDX_B_EPIL]]
+; APPLE-NEXT:    [[GEP_B_EPIL:%.*]] = getelementptr inbounds [4 x i8], ptr [[PB]], i64 [[IDX_B_EPIL]]
 ; APPLE-NEXT:    [[B_EPIL:%.*]] = load float, ptr [[GEP_B_EPIL]], align 4
 ; APPLE-NEXT:    [[SUM_NEXT_EPIL:%.*]] = call float @llvm.fmuladd.f32(float [[A_EPIL]], float [[B_EPIL]], float [[SUM_EPIL_INIT]])
 ; APPLE-NEXT:    br label %[[EXIT]]
@@ -181,17 +181,17 @@ define float @unroll_dot_consecutive_and_runtime_strided_load_streams(ptr %pA, p
 ; APPLE-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[ENTRY_NEW]] ], [ [[IV_NEXT_1:%.*]], %[[LOOP]] ]
 ; APPLE-NEXT:    [[SUM:%.*]] = phi float [ 0.000000e+00, %[[ENTRY_NEW]] ], [ [[SUM_NEXT_1:%.*]], %[[LOOP]] ]
 ; APPLE-NEXT:    [[NITER:%.*]] = phi i64 [ 0, %[[ENTRY_NEW]] ], [ [[NITER_NEXT_1:%.*]], %[[LOOP]] ]
-; APPLE-NEXT:    [[GEP_A:%.*]] = getelementptr inbounds float, ptr [[PA]], i64 [[IV]]
+; APPLE-NEXT:    [[GEP_A:%.*]] = getelementptr inbounds [4 x i8], ptr [[PA]], i64 [[IV]]
 ; APPLE-NEXT:    [[A:%.*]] = load float, ptr [[GEP_A]], align 4
 ; APPLE-NEXT:    [[IDX_B:%.*]] = mul nsw i64 [[IV]], [[STRIDE]]
-; APPLE-NEXT:    [[GEP_B:%.*]] = getelementptr inbounds float, ptr [[PB]], i64 [[IDX_B]]
+; APPLE-NEXT:    [[GEP_B:%.*]] = getelementptr inbounds [4 x i8], ptr [[PB]], i64 [[IDX_B]]
 ; APPLE-NEXT:    [[B:%.*]] = load float, ptr [[GEP_B]], align 4
 ; APPLE-NEXT:    [[SUM_NEXT:%.*]] = call float @llvm.fmuladd.f32(float [[A]], float [[B]], float [[SUM]])
 ; APPLE-NEXT:    [[IV_NEXT:%.*]] = add nuw nsw i64 [[IV]], 1
-; APPLE-NEXT:    [[GEP_A_1:%.*]] = getelementptr inbounds float, ptr [[PA]], i64 [[IV_NEXT]]
+; APPLE-NEXT:    [[GEP_A_1:%.*]] = getelementptr inbounds [4 x i8], ptr [[PA]], i64 [[IV_NEXT]]
 ; APPLE-NEXT:    [[A_1:%.*]] = load float, ptr [[GEP_A_1]], align 4
 ; APPLE-NEXT:    [[IDX_B_1:%.*]] = mul nsw i64 [[IV_NEXT]], [[STRIDE]]
-; APPLE-NEXT:    [[GEP_B_1:%.*]] = getelementptr inbounds float, ptr [[PB]], i64 [[IDX_B_1]]
+; APPLE-NEXT:    [[GEP_B_1:%.*]] = getelementptr inbounds [4 x i8], ptr [[PB]], i64 [[IDX_B_1]]
 ; APPLE-NEXT:    [[B_1:%.*]] = load float, ptr [[GEP_B_1]], align 4
 ; APPLE-NEXT:    [[SUM_NEXT_1]] = call float @llvm.fmuladd.f32(float [[A_1]], float [[B_1]], float [[SUM_NEXT]])
 ; APPLE-NEXT:    [[IV_NEXT_1]] = add nuw nsw i64 [[IV]], 2
@@ -211,10 +211,10 @@ define float @unroll_dot_consecutive_and_runtime_strided_load_streams(ptr %pA, p
 ; APPLE-NEXT:    call void @llvm.assume(i1 [[LCMP_MOD2]])
 ; APPLE-NEXT:    br label %[[LOOP_EPIL:.*]]
 ; APPLE:       [[LOOP_EPIL]]:
-; APPLE-NEXT:    [[GEP_A_EPIL:%.*]] = getelementptr inbounds float, ptr [[PA]], i64 [[IV_EPIL_INIT]]
+; APPLE-NEXT:    [[GEP_A_EPIL:%.*]] = getelementptr inbounds [4 x i8], ptr [[PA]], i64 [[IV_EPIL_INIT]]
 ; APPLE-NEXT:    [[A_EPIL:%.*]] = load float, ptr [[GEP_A_EPIL]], align 4
 ; APPLE-NEXT:    [[IDX_B_EPIL:%.*]] = mul nsw i64 [[IV_EPIL_INIT]], [[STRIDE]]
-; APPLE-NEXT:    [[GEP_B_EPIL:%.*]] = getelementptr inbounds float, ptr [[PB]], i64 [[IDX_B_EPIL]]
+; APPLE-NEXT:    [[GEP_B_EPIL:%.*]] = getelementptr inbounds [4 x i8], ptr [[PB]], i64 [[IDX_B_EPIL]]
 ; APPLE-NEXT:    [[B_EPIL:%.*]] = load float, ptr [[GEP_B_EPIL]], align 4
 ; APPLE-NEXT:    [[SUM_NEXT_EPIL:%.*]] = call float @llvm.fmuladd.f32(float [[A_EPIL]], float [[B_EPIL]], float [[SUM_EPIL_INIT]])
 ; APPLE-NEXT:    br label %[[EXIT]]
@@ -256,7 +256,7 @@ define void @unroll_nested_dot_consecutive_and_runtime_strided_load_streams(ptr 
 ; APPLE-NEXT:    br label %[[OUTER:.*]]
 ; APPLE:       [[OUTER]]:
 ; APPLE-NEXT:    [[J:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[J_NEXT:%.*]], %[[LATCH:.*]] ]
-; APPLE-NEXT:    [[PBJ:%.*]] = getelementptr inbounds float, ptr [[PB]], i64 [[J]]
+; APPLE-NEXT:    [[PBJ:%.*]] = getelementptr inbounds [4 x i8], ptr [[PB]], i64 [[J]]
 ; APPLE-NEXT:    [[XTRAITER:%.*]] = and i64 [[N]], 1
 ; APPLE-NEXT:    [[TMP1:%.*]] = icmp ult i64 [[TMP0]], 1
 ; APPLE-NEXT:    br i1 [[TMP1]], label %[[LOOP_EPIL_PREHEADER:.*]], label %[[OUTER_NEW:.*]]
@@ -267,17 +267,17 @@ define void @unroll_nested_dot_consecutive_and_runtime_strided_load_streams(ptr 
 ; APPLE-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[OUTER_NEW]] ], [ [[IV_NEXT_1:%.*]], %[[LOOP]] ]
 ; APPLE-NEXT:    [[SUM:%.*]] = phi float [ 0.000000e+00, %[[OUTER_NEW]] ], [ [[SUM_NEXT_1:%.*]], %[[LOOP]] ]
 ; APPLE-NEXT:    [[NITER:%.*]] = phi i64 [ 0, %[[OUTER_NEW]] ], [ [[NITER_NEXT_1:%.*]], %[[LOOP]] ]
-; APPLE-NEXT:    [[GEP_A:%.*]] = getelementptr inbounds float, ptr [[PA]], i64 [[IV]]
+; APPLE-NEXT:    [[GEP_A:%.*]] = getelementptr inbounds [4 x i8], ptr [[PA]], i64 [[IV]]
 ; APPLE-NEXT:    [[A:%.*]] = load float, ptr [[GEP_A]], align 4
 ; APPLE-NEXT:    [[IDX_B:%.*]] = mul nsw i64 [[IV]], [[STRIDE]]
-; APPLE-NEXT:    [[GEP_B:%.*]] = getelementptr inbounds float, ptr [[PBJ]], i64 [[IDX_B]]
+; APPLE-NEXT:    [[GEP_B:%.*]] = getelementptr inbounds [4 x i8], ptr [[PBJ]], i64 [[IDX_B]]
 ; APPLE-NEXT:    [[B:%.*]] = load float, ptr [[GEP_B]], align 4
 ; APPLE-NEXT:    [[SUM_NEXT:%.*]] = call float @llvm.fmuladd.f32(float [[A]], float [[B]], float [[SUM]])
 ; APPLE-NEXT:    [[IV_NEXT:%.*]] = add nuw nsw i64 [[IV]], 1
-; APPLE-NEXT:    [[GEP_A_1:%.*]] = getelementptr inbounds float, ptr [[PA]], i64 [[IV_NEXT]]
+; APPLE-NEXT:    [[GEP_A_1:%.*]] = getelementptr inbounds [4 x i8], ptr [[PA]], i64 [[IV_NEXT]]
 ; APPLE-NEXT:    [[A_1:%.*]] = load float, ptr [[GEP_A_1]], align 4
 ; APPLE-NEXT:    [[IDX_B_1:%.*]] = mul nsw i64 [[IV_NEXT]], [[STRIDE]]
-; APPLE-NEXT:    [[GEP_B_1:%.*]] = getelementptr inbounds float, ptr [[PBJ]], i64 [[IDX_B_1]]
+; APPLE-NEXT:    [[GEP_B_1:%.*]] = getelementptr inbounds [4 x i8], ptr [[PBJ]], i64 [[IDX_B_1]]
 ; APPLE-NEXT:    [[B_1:%.*]] = load float, ptr [[GEP_B_1]], align 4
 ; APPLE-NEXT:    [[SUM_NEXT_1]] = call float @llvm.fmuladd.f32(float [[A_1]], float [[B_1]], float [[SUM_NEXT]])
 ; APPLE-NEXT:    [[IV_NEXT_1]] = add nuw nsw i64 [[IV]], 2
@@ -297,16 +297,16 @@ define void @unroll_nested_dot_consecutive_and_runtime_strided_load_streams(ptr 
 ; APPLE-NEXT:    call void @llvm.assume(i1 [[LCMP_MOD2]])
 ; APPLE-NEXT:    br label %[[LOOP_EPIL:.*]]
 ; APPLE:       [[LOOP_EPIL]]:
-; APPLE-NEXT:    [[GEP_A_EPIL:%.*]] = getelementptr inbounds float, ptr [[PA]], i64 [[IV_EPIL_INIT]]
+; APPLE-NEXT:    [[GEP_A_EPIL:%.*]] = getelementptr inbounds [4 x i8], ptr [[PA]], i64 [[IV_EPIL_INIT]]
 ; APPLE-NEXT:    [[A_EPIL:%.*]] = load float, ptr [[GEP_A_EPIL]], align 4
 ; APPLE-NEXT:    [[IDX_B_EPIL:%.*]] = mul nsw i64 [[IV_EPIL_INIT]], [[STRIDE]]
-; APPLE-NEXT:    [[GEP_B_EPIL:%.*]] = getelementptr inbounds float, ptr [[PBJ]], i64 [[IDX_B_EPIL]]
+; APPLE-NEXT:    [[GEP_B_EPIL:%.*]] = getelementptr inbounds [4 x i8], ptr [[PBJ]], i64 [[IDX_B_EPIL]]
 ; APPLE-NEXT:    [[B_EPIL:%.*]] = load float, ptr [[GEP_B_EPIL]], align 4
 ; APPLE-NEXT:    [[SUM_NEXT_EPIL:%.*]] = call float @llvm.fmuladd.f32(float [[A_EPIL]], float [[B_EPIL]], float [[SUM_EPIL_INIT]])
 ; APPLE-NEXT:    br label %[[LATCH]]
 ; APPLE:       [[LATCH]]:
 ; APPLE-NEXT:    [[SUM_NEXT_LCSSA:%.*]] = phi float [ [[SUM_NEXT_LCSSA_PH]], %[[LATCH_UNR_LCSSA]] ], [ [[SUM_NEXT_EPIL]], %[[LOOP_EPIL]] ]
-; APPLE-NEXT:    [[GEP_C:%.*]] = getelementptr inbounds float, ptr [[PC]], i64 [[J]]
+; APPLE-NEXT:    [[GEP_C:%.*]] = getelementptr inbounds [4 x i8], ptr [[PC]], i64 [[J]]
 ; APPLE-NEXT:    store float [[SUM_NEXT_LCSSA]], ptr [[GEP_C]], align 4
 ; APPLE-NEXT:    [[J_NEXT]] = add nuw nsw i64 [[J]], 1
 ; APPLE-NEXT:    [[ECJ:%.*]] = icmp eq i64 [[J_NEXT]], [[M]]
@@ -367,27 +367,27 @@ define float @parallel_reduction_not_overridden_by_load_reduction(ptr %pA, ptr %
 ; APPLE-NEXT:    [[SUM_3:%.*]] = phi float [ -0.000000e+00, %[[ENTRY_NEW]] ], [ [[SUM_NEXT_3:%.*]], %[[LOOP]] ]
 ; APPLE-NEXT:    [[SUM:%.*]] = phi float [ 0.000000e+00, %[[ENTRY_NEW]] ], [ [[SUM_NEXT:%.*]], %[[LOOP]] ]
 ; APPLE-NEXT:    [[NITER:%.*]] = phi i64 [ 0, %[[ENTRY_NEW]] ], [ [[NITER_NEXT_3:%.*]], %[[LOOP]] ]
-; APPLE-NEXT:    [[GEP_A:%.*]] = getelementptr inbounds float, ptr [[PA]], i64 [[IV]]
+; APPLE-NEXT:    [[GEP_A:%.*]] = getelementptr inbounds [4 x i8], ptr [[PA]], i64 [[IV]]
 ; APPLE-NEXT:    [[A:%.*]] = load float, ptr [[GEP_A]], align 4
-; APPLE-NEXT:    [[GEP_B:%.*]] = getelementptr inbounds float, ptr [[PB]], i64 [[IV]]
+; APPLE-NEXT:    [[GEP_B:%.*]] = getelementptr inbounds [4 x i8], ptr [[PB]], i64 [[IV]]
 ; APPLE-NEXT:    [[B:%.*]] = load float, ptr [[GEP_B]], align 4
 ; APPLE-NEXT:    [[SUM_NEXT]] = call reassoc float @llvm.fmuladd.f32(float [[A]], float [[B]], float [[SUM]])
 ; APPLE-NEXT:    [[IV_NEXT:%.*]] = add nuw nsw i64 [[IV]], 1
-; APPLE-NEXT:    [[GEP_A_1:%.*]] = getelementptr inbounds float, ptr [[PA]], i64 [[IV_NEXT]]
+; APPLE-NEXT:    [[GEP_A_1:%.*]] = getelementptr inbounds [4 x i8], ptr [[PA]], i64 [[IV_NEXT]]
 ; APPLE-NEXT:    [[A_1:%.*]] = load float, ptr [[GEP_A_1]], align 4
-; APPLE-NEXT:    [[GEP_B_1:%.*]] = getelementptr inbounds float, ptr [[PB]], i64 [[IV_NEXT]]
+; APPLE-NEXT:    [[GEP_B_1:%.*]] = getelementptr inbounds [4 x i8], ptr [[PB]], i64 [[IV_NEXT]]
 ; APPLE-NEXT:    [[B_1:%.*]] = load float, ptr [[GEP_B_1]], align 4
 ; APPLE-NEXT:    [[SUM_NEXT_1]] = call reassoc float @llvm.fmuladd.f32(float [[A_1]], float [[B_1]], float [[SUM_1]])
 ; APPLE-NEXT:    [[IV_NEXT_1:%.*]] = add nuw nsw i64 [[IV]], 2
-; APPLE-NEXT:    [[GEP_A_2:%.*]] = getelementptr inbounds float, ptr [[PA]], i64 [[IV_NEXT_1]]
+; APPLE-NEXT:    [[GEP_A_2:%.*]] = getelementptr inbounds [4 x i8], ptr [[PA]], i64 [[IV_NEXT_1]]
 ; APPLE-NEXT:    [[A_2:%.*]] = load float, ptr [[GEP_A_2]], align 4
-; APPLE-NEXT:    [[GEP_B_2:%.*]] = getelementptr inbounds float, ptr [[PB]], i64 [[IV_NEXT_1]]
+; APPLE-NEXT:    [[GEP_B_2:%.*]] = getelementptr inbounds [4 x i8], ptr [[PB]], i64 [[IV_NEXT_1]]
 ; APPLE-NEXT:    [[B_2:%.*]] = load float, ptr [[GEP_B_2]], align 4
 ; APPLE-NEXT:    [[SUM_NEXT_2]] = call reassoc float @llvm.fmuladd.f32(float [[A_2]], float [[B_2]], float [[SUM_2]])
 ; APPLE-NEXT:    [[IV_NEXT_2:%.*]] = add nuw nsw i64 [[IV]], 3
-; APPLE-NEXT:    [[GEP_A_3:%.*]] = getelementptr inbounds float, ptr [[PA]], i64 [[IV_NEXT_2]]
+; APPLE-NEXT:    [[GEP_A_3:%.*]] = getelementptr inbounds [4 x i8], ptr [[PA]], i64 [[IV_NEXT_2]]
 ; APPLE-NEXT:    [[A_3:%.*]] = load float, ptr [[GEP_A_3]], align 4
-; APPLE-NEXT:    [[GEP_B_3:%.*]] = getelementptr inbounds float, ptr [[PB]], i64 [[IV_NEXT_2]]
+; APPLE-NEXT:    [[GEP_B_3:%.*]] = getelementptr inbounds [4 x i8], ptr [[PB]], i64 [[IV_NEXT_2]]
 ; APPLE-NEXT:    [[B_3:%.*]] = load float, ptr [[GEP_B_3]], align 4
 ; APPLE-NEXT:    [[SUM_NEXT_3]] = call reassoc float @llvm.fmuladd.f32(float [[A_3]], float [[B_3]], float [[SUM_3]])
 ; APPLE-NEXT:    [[IV_NEXT_3]] = add nuw nsw i64 [[IV]], 4
@@ -413,9 +413,9 @@ define float @parallel_reduction_not_overridden_by_load_reduction(ptr %pA, ptr %
 ; APPLE-NEXT:    [[IV_EPIL:%.*]] = phi i64 [ [[IV_EPIL_INIT]], %[[LOOP_EPIL_PREHEADER]] ], [ [[IV_NEXT_EPIL:%.*]], %[[LOOP_EPIL]] ]
 ; APPLE-NEXT:    [[SUM_EPIL:%.*]] = phi float [ [[SUM_EPIL_INIT]], %[[LOOP_EPIL_PREHEADER]] ], [ [[SUM_NEXT_EPIL:%.*]], %[[LOOP_EPIL]] ]
 ; APPLE-NEXT:    [[EPIL_ITER:%.*]] = phi i64 [ 0, %[[LOOP_EPIL_PREHEADER]] ], [ [[EPIL_ITER_NEXT:%.*]], %[[LOOP_EPIL]] ]
-; APPLE-NEXT:    [[GEP_A_EPIL:%.*]] = getelementptr inbounds float, ptr [[PA]], i64 [[IV_EPIL]]
+; APPLE-NEXT:    [[GEP_A_EPIL:%.*]] = getelementptr inbounds [4 x i8], ptr [[PA]], i64 [[IV_EPIL]]
 ; APPLE-NEXT:    [[A_EPIL:%.*]] = load float, ptr [[GEP_A_EPIL]], align 4
-; APPLE-NEXT:    [[GEP_B_EPIL:%.*]] = getelementptr inbounds float, ptr [[PB]], i64 [[IV_EPIL]]
+; APPLE-NEXT:    [[GEP_B_EPIL:%.*]] = getelementptr inbounds [4 x i8], ptr [[PB]], i64 [[IV_EPIL]]
 ; APPLE-NEXT:    [[B_EPIL:%.*]] = load float, ptr [[GEP_B_EPIL]], align 4
 ; APPLE-NEXT:    [[SUM_NEXT_EPIL]] = call reassoc float @llvm.fmuladd.f32(float [[A_EPIL]], float [[B_EPIL]], float [[SUM_EPIL]])
 ; APPLE-NEXT:    [[IV_NEXT_EPIL]] = add nuw nsw i64 [[IV_EPIL]], 1
@@ -460,12 +460,12 @@ define float @reject_memory_write(ptr %pA, ptr %pB, ptr %pC, i64 %n) {
 ; APPLE:       [[LOOP]]:
 ; APPLE-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
 ; APPLE-NEXT:    [[SUM:%.*]] = phi float [ 0.000000e+00, %[[ENTRY]] ], [ [[SUM_NEXT:%.*]], %[[LOOP]] ]
-; APPLE-NEXT:    [[GEP_A:%.*]] = getelementptr inbounds float, ptr [[PA]], i64 [[IV]]
+; APPLE-NEXT:    [[GEP_A:%.*]] = getelementptr inbounds [4 x i8], ptr [[PA]], i64 [[IV]]
 ; APPLE-NEXT:    [[A:%.*]] = load float, ptr [[GEP_A]], align 4
-; APPLE-NEXT:    [[GEP_B:%.*]] = getelementptr inbounds float, ptr [[PB]], i64 [[IV]]
+; APPLE-NEXT:    [[GEP_B:%.*]] = getelementptr inbounds [4 x i8], ptr [[PB]], i64 [[IV]]
 ; APPLE-NEXT:    [[B:%.*]] = load float, ptr [[GEP_B]], align 4
 ; APPLE-NEXT:    [[SUM_NEXT]] = call float @llvm.fmuladd.f32(float [[A]], float [[B]], float [[SUM]])
-; APPLE-NEXT:    [[GEP_C:%.*]] = getelementptr inbounds i64, ptr [[PC]], i64 [[IV]]
+; APPLE-NEXT:    [[GEP_C:%.*]] = getelementptr inbounds [8 x i8], ptr [[PC]], i64 [[IV]]
 ; APPLE-NEXT:    store i64 [[IV]], ptr [[GEP_C]], align 8
 ; APPLE-NEXT:    [[IV_NEXT]] = add nuw nsw i64 [[IV]], 1
 ; APPLE-NEXT:    [[EC:%.*]] = icmp eq i64 [[IV_NEXT]], [[N]]
@@ -505,9 +505,9 @@ define float @reject_non_simple_load(ptr %pA, ptr %pB, i64 %n) {
 ; APPLE:       [[LOOP]]:
 ; APPLE-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
 ; APPLE-NEXT:    [[SUM:%.*]] = phi float [ 0.000000e+00, %[[ENTRY]] ], [ [[SUM_NEXT:%.*]], %[[LOOP]] ]
-; APPLE-NEXT:    [[GEP_A:%.*]] = getelementptr inbounds float, ptr [[PA]], i64 [[IV]]
+; APPLE-NEXT:    [[GEP_A:%.*]] = getelementptr inbounds [4 x i8], ptr [[PA]], i64 [[IV]]
 ; APPLE-NEXT:    [[A:%.*]] = load atomic float, ptr [[GEP_A]] unordered, align 4
-; APPLE-NEXT:    [[GEP_B:%.*]] = getelementptr inbounds float, ptr [[PB]], i64 [[IV]]
+; APPLE-NEXT:    [[GEP_B:%.*]] = getelementptr inbounds [4 x i8], ptr [[PB]], i64 [[IV]]
 ; APPLE-NEXT:    [[B:%.*]] = load float, ptr [[GEP_B]], align 4
 ; APPLE-NEXT:    [[SUM_NEXT]] = call float @llvm.fmuladd.f32(float [[A]], float [[B]], float [[SUM]])
 ; APPLE-NEXT:    [[IV_NEXT]] = add nuw nsw i64 [[IV]], 1
@@ -545,9 +545,9 @@ define float @reject_invariant_load(ptr %pA, ptr %pB, ptr %p, i64 %n) {
 ; APPLE:       [[LOOP]]:
 ; APPLE-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
 ; APPLE-NEXT:    [[SUM:%.*]] = phi float [ 0.000000e+00, %[[ENTRY]] ], [ [[SUM_NEXT:%.*]], %[[LOOP]] ]
-; APPLE-NEXT:    [[GEP_A:%.*]] = getelementptr inbounds float, ptr [[PA]], i64 [[IV]]
+; APPLE-NEXT:    [[GEP_A:%.*]] = getelementptr inbounds [4 x i8], ptr [[PA]], i64 [[IV]]
 ; APPLE-NEXT:    [[A:%.*]] = load float, ptr [[GEP_A]], align 4
-; APPLE-NEXT:    [[GEP_B:%.*]] = getelementptr inbounds float, ptr [[PB]], i64 [[IV]]
+; APPLE-NEXT:    [[GEP_B:%.*]] = getelementptr inbounds [4 x i8], ptr [[PB]], i64 [[IV]]
 ; APPLE-NEXT:    [[B:%.*]] = load float, ptr [[GEP_B]], align 4
 ; APPLE-NEXT:    [[K:%.*]] = load float, ptr [[P]], align 4
 ; APPLE-NEXT:    [[SUM_NEXT]] = call float @llvm.fmuladd.f32(float [[A]], float [[B]], float [[SUM]])
@@ -592,11 +592,11 @@ define float @reject_address_not_add_recurrence(ptr %pA, ptr %pB, ptr %pIdx, i64
 ; APPLE:       [[LOOP]]:
 ; APPLE-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
 ; APPLE-NEXT:    [[SUM:%.*]] = phi float [ 0.000000e+00, %[[ENTRY]] ], [ [[SUM_NEXT:%.*]], %[[LOOP]] ]
-; APPLE-NEXT:    [[GEP_A:%.*]] = getelementptr inbounds float, ptr [[PA]], i64 [[IV]]
+; APPLE-NEXT:    [[GEP_A:%.*]] = getelementptr inbounds [4 x i8], ptr [[PA]], i64 [[IV]]
 ; APPLE-NEXT:    [[A:%.*]] = load float, ptr [[GEP_A]], align 4
-; APPLE-NEXT:    [[GEP_IDX:%.*]] = getelementptr inbounds i64, ptr [[PIDX]], i64 [[IV]]
+; APPLE-NEXT:    [[GEP_IDX:%.*]] = getelementptr inbounds [8 x i8], ptr [[PIDX]], i64 [[IV]]
 ; APPLE-NEXT:    [[IDX:%.*]] = load i64, ptr [[GEP_IDX]], align 8
-; APPLE-NEXT:    [[GEP_B:%.*]] = getelementptr inbounds float, ptr [[PB]], i64 [[IDX]]
+; APPLE-NEXT:    [[GEP_B:%.*]] = getelementptr inbounds [4 x i8], ptr [[PB]], i64 [[IDX]]
 ; APPLE-NEXT:    [[B:%.*]] = load float, ptr [[GEP_B]], align 4
 ; APPLE-NEXT:    [[SUM_NEXT]] = call float @llvm.fmuladd.f32(float [[A]], float [[B]], float [[SUM]])
 ; APPLE-NEXT:    [[IV_NEXT]] = add nuw nsw i64 [[IV]], 1
@@ -637,10 +637,10 @@ define float @reject_non_affine_address(ptr %pA, ptr %pB, i64 %n) {
 ; APPLE:       [[LOOP]]:
 ; APPLE-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
 ; APPLE-NEXT:    [[SUM:%.*]] = phi float [ 0.000000e+00, %[[ENTRY]] ], [ [[SUM_NEXT:%.*]], %[[LOOP]] ]
-; APPLE-NEXT:    [[GEP_A:%.*]] = getelementptr inbounds float, ptr [[PA]], i64 [[IV]]
+; APPLE-NEXT:    [[GEP_A:%.*]] = getelementptr inbounds [4 x i8], ptr [[PA]], i64 [[IV]]
 ; APPLE-NEXT:    [[A:%.*]] = load float, ptr [[GEP_A]], align 4
 ; APPLE-NEXT:    [[SQ:%.*]] = mul nuw nsw i64 [[IV]], [[IV]]
-; APPLE-NEXT:    [[GEP_B:%.*]] = getelementptr inbounds float, ptr [[PB]], i64 [[SQ]]
+; APPLE-NEXT:    [[GEP_B:%.*]] = getelementptr inbounds [4 x i8], ptr [[PB]], i64 [[SQ]]
 ; APPLE-NEXT:    [[B:%.*]] = load float, ptr [[GEP_B]], align 4
 ; APPLE-NEXT:    [[SUM_NEXT]] = call float @llvm.fmuladd.f32(float [[A]], float [[B]], float [[SUM]])
 ; APPLE-NEXT:    [[IV_NEXT]] = add nuw nsw i64 [[IV]], 1
@@ -680,7 +680,7 @@ define float @reject_fewer_than_two_load_streams(ptr %pA, float %x, i64 %n) {
 ; APPLE:       [[LOOP]]:
 ; APPLE-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
 ; APPLE-NEXT:    [[SUM:%.*]] = phi float [ 0.000000e+00, %[[ENTRY]] ], [ [[SUM_NEXT:%.*]], %[[LOOP]] ]
-; APPLE-NEXT:    [[GEP_A:%.*]] = getelementptr inbounds float, ptr [[PA]], i64 [[IV]]
+; APPLE-NEXT:    [[GEP_A:%.*]] = getelementptr inbounds [4 x i8], ptr [[PA]], i64 [[IV]]
 ; APPLE-NEXT:    [[A:%.*]] = load float, ptr [[GEP_A]], align 4
 ; APPLE-NEXT:    [[SUM_NEXT]] = call float @llvm.fmuladd.f32(float [[A]], float [[X]], float [[SUM]])
 ; APPLE-NEXT:    [[IV_NEXT]] = add nuw nsw i64 [[IV]], 1
@@ -713,7 +713,7 @@ define float @reject_non_integer_iv(ptr %pA, i64 %n) {
 ; APPLE-LABEL: define float @reject_non_integer_iv(
 ; APPLE-SAME: ptr [[PA:%.*]], i64 [[N:%.*]]) #[[ATTR0]] {
 ; APPLE-NEXT:  [[ENTRY:.*]]:
-; APPLE-NEXT:    [[END:%.*]] = getelementptr inbounds float, ptr [[PA]], i64 [[N]]
+; APPLE-NEXT:    [[END:%.*]] = getelementptr inbounds [4 x i8], ptr [[PA]], i64 [[N]]
 ; APPLE-NEXT:    br label %[[LOOP:.*]]
 ; APPLE:       [[LOOP]]:
 ; APPLE-NEXT:    [[P:%.*]] = phi ptr [ [[PA]], %[[ENTRY]] ], [ [[P_NEXT:%.*]], %[[LOOP]] ]
@@ -722,7 +722,7 @@ define float @reject_non_integer_iv(ptr %pA, i64 %n) {
 ; APPLE-NEXT:    [[GEP_B:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 4096
 ; APPLE-NEXT:    [[B:%.*]] = load float, ptr [[GEP_B]], align 4
 ; APPLE-NEXT:    [[SUM_NEXT]] = call float @llvm.fmuladd.f32(float [[A]], float [[B]], float [[SUM]])
-; APPLE-NEXT:    [[P_NEXT]] = getelementptr inbounds float, ptr [[P]], i64 1
+; APPLE-NEXT:    [[P_NEXT]] = getelementptr inbounds i8, ptr [[P]], i64 4
 ; APPLE-NEXT:    [[EC:%.*]] = icmp eq ptr [[P_NEXT]], [[END]]
 ; APPLE-NEXT:    br i1 [[EC]], label %[[EXIT:.*]], label %[[LOOP]]
 ; APPLE:       [[EXIT]]:
@@ -757,9 +757,9 @@ define float @reject_no_reduction(ptr %pA, ptr %pB, i64 %n) {
 ; APPLE:       [[LOOP]]:
 ; APPLE-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
 ; APPLE-NEXT:    [[J:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[J_NEXT:%.*]], %[[LOOP]] ]
-; APPLE-NEXT:    [[GEP_A:%.*]] = getelementptr inbounds float, ptr [[PA]], i64 [[IV]]
+; APPLE-NEXT:    [[GEP_A:%.*]] = getelementptr inbounds [4 x i8], ptr [[PA]], i64 [[IV]]
 ; APPLE-NEXT:    [[A:%.*]] = load float, ptr [[GEP_A]], align 4
-; APPLE-NEXT:    [[GEP_B:%.*]] = getelementptr inbounds float, ptr [[PB]], i64 [[J]]
+; APPLE-NEXT:    [[GEP_B:%.*]] = getelementptr inbounds [4 x i8], ptr [[PB]], i64 [[J]]
 ; APPLE-NEXT:    [[B:%.*]] = load float, ptr [[GEP_B]], align 4
 ; APPLE-NEXT:    [[IV_NEXT]] = add nuw nsw i64 [[IV]], 1
 ; APPLE-NEXT:    [[J_NEXT]] = add nuw nsw i64 [[J]], 2
@@ -803,9 +803,9 @@ define float @reject_phi_not_iv_or_reduction(ptr %pA, ptr %pB, i64 %n) {
 ; APPLE:       [[LOOP]]:
 ; APPLE-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
 ; APPLE-NEXT:    [[SUM:%.*]] = phi float [ 0.000000e+00, %[[ENTRY]] ], [ [[SUM_NEXT:%.*]], %[[LOOP]] ]
-; APPLE-NEXT:    [[GEP_A:%.*]] = getelementptr inbounds float, ptr [[PA]], i64 [[IV]]
+; APPLE-NEXT:    [[GEP_A:%.*]] = getelementptr inbounds [4 x i8], ptr [[PA]], i64 [[IV]]
 ; APPLE-NEXT:    [[A:%.*]] = load float, ptr [[GEP_A]], align 4
-; APPLE-NEXT:    [[GEP_B:%.*]] = getelementptr inbounds float, ptr [[PB]], i64 [[IV]]
+; APPLE-NEXT:    [[GEP_B:%.*]] = getelementptr inbounds [4 x i8], ptr [[PB]], i64 [[IV]]
 ; APPLE-NEXT:    [[B:%.*]] = load float, ptr [[GEP_B]], align 4
 ; APPLE-NEXT:    [[C:%.*]] = fcmp olt float [[SUM]], 0.000000e+00
 ; APPLE-NEXT:    [[SUM_NEXT]] = call float @llvm.fmuladd.f32(float [[A]], float [[B]], float [[SUM]])
@@ -851,9 +851,9 @@ define float @reject_extra_header_phi(ptr %pA, ptr %pB, i64 %n) {
 ; APPLE-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
 ; APPLE-NEXT:    [[SUM:%.*]] = phi float [ 0.000000e+00, %[[ENTRY]] ], [ [[SUM_NEXT:%.*]], %[[LOOP]] ]
 ; APPLE-NEXT:    [[T:%.*]] = phi float [ 0.000000e+00, %[[ENTRY]] ], [ [[T_NEXT:%.*]], %[[LOOP]] ]
-; APPLE-NEXT:    [[GEP_A:%.*]] = getelementptr inbounds float, ptr [[PA]], i64 [[IV]]
+; APPLE-NEXT:    [[GEP_A:%.*]] = getelementptr inbounds [4 x i8], ptr [[PA]], i64 [[IV]]
 ; APPLE-NEXT:    [[A:%.*]] = load float, ptr [[GEP_A]], align 4
-; APPLE-NEXT:    [[GEP_B:%.*]] = getelementptr inbounds float, ptr [[PB]], i64 [[IV]]
+; APPLE-NEXT:    [[GEP_B:%.*]] = getelementptr inbounds [4 x i8], ptr [[PB]], i64 [[IV]]
 ; APPLE-NEXT:    [[B:%.*]] = load float, ptr [[GEP_B]], align 4
 ; APPLE-NEXT:    [[SUM_NEXT]] = call float @llvm.fmuladd.f32(float [[A]], float [[B]], float [[SUM]])
 ; APPLE-NEXT:    [[T_NEXT]] = fadd float [[T]], [[A]]
@@ -900,9 +900,9 @@ define float @reject_multiple_reduction_updates(ptr %pA, ptr %pB, i64 %n) {
 ; APPLE:       [[LOOP]]:
 ; APPLE-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
 ; APPLE-NEXT:    [[SUM:%.*]] = phi float [ 0.000000e+00, %[[ENTRY]] ], [ [[SUM_2:%.*]], %[[LOOP]] ]
-; APPLE-NEXT:    [[GEP_A:%.*]] = getelementptr inbounds float, ptr [[PA]], i64 [[IV]]
+; APPLE-NEXT:    [[GEP_A:%.*]] = getelementptr inbounds [4 x i8], ptr [[PA]], i64 [[IV]]
 ; APPLE-NEXT:    [[A:%.*]] = load float, ptr [[GEP_A]], align 4
-; APPLE-NEXT:    [[GEP_B:%.*]] = getelementptr inbounds float, ptr [[PB]], i64 [[IV]]
+; APPLE-NEXT:    [[GEP_B:%.*]] = getelementptr inbounds [4 x i8], ptr [[PB]], i64 [[IV]]
 ; APPLE-NEXT:    [[B:%.*]] = load float, ptr [[GEP_B]], align 4
 ; APPLE-NEXT:    [[SUM_1:%.*]] = call float @llvm.fmuladd.f32(float [[A]], float [[B]], float [[SUM]])
 ; APPLE-NEXT:    [[SUM_2]] = call float @llvm.fmuladd.f32(float [[A]], float [[B]], float [[SUM_1]])
@@ -943,9 +943,9 @@ define float @reject_load_stream_not_update_operand(ptr %pA, ptr %pB, i64 %n) {
 ; APPLE:       [[LOOP]]:
 ; APPLE-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
 ; APPLE-NEXT:    [[SUM:%.*]] = phi float [ 0.000000e+00, %[[ENTRY]] ], [ [[SUM_NEXT:%.*]], %[[LOOP]] ]
-; APPLE-NEXT:    [[GEP_A:%.*]] = getelementptr inbounds float, ptr [[PA]], i64 [[IV]]
+; APPLE-NEXT:    [[GEP_A:%.*]] = getelementptr inbounds [4 x i8], ptr [[PA]], i64 [[IV]]
 ; APPLE-NEXT:    [[A:%.*]] = load float, ptr [[GEP_A]], align 4
-; APPLE-NEXT:    [[GEP_B:%.*]] = getelementptr inbounds float, ptr [[PB]], i64 [[IV]]
+; APPLE-NEXT:    [[GEP_B:%.*]] = getelementptr inbounds [4 x i8], ptr [[PB]], i64 [[IV]]
 ; APPLE-NEXT:    [[B:%.*]] = load float, ptr [[GEP_B]], align 4
 ; APPLE-NEXT:    [[NEG_B:%.*]] = fneg float [[B]]
 ; APPLE-NEXT:    [[SUM_NEXT]] = call float @llvm.fmuladd.f32(float [[A]], float [[NEG_B]], float [[SUM]])
@@ -986,9 +986,9 @@ define i32 @reject_anyof_reduction_kind(ptr %pA, ptr %pB, i64 %n) {
 ; APPLE:       [[LOOP]]:
 ; APPLE-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
 ; APPLE-NEXT:    [[R:%.*]] = phi i32 [ 0, %[[ENTRY]] ], [ [[R_NEXT:%.*]], %[[LOOP]] ]
-; APPLE-NEXT:    [[GEP_A:%.*]] = getelementptr inbounds i32, ptr [[PA]], i64 [[IV]]
+; APPLE-NEXT:    [[GEP_A:%.*]] = getelementptr inbounds [4 x i8], ptr [[PA]], i64 [[IV]]
 ; APPLE-NEXT:    [[A:%.*]] = load i32, ptr [[GEP_A]], align 4
-; APPLE-NEXT:    [[GEP_B:%.*]] = getelementptr inbounds i32, ptr [[PB]], i64 [[IV]]
+; APPLE-NEXT:    [[GEP_B:%.*]] = getelementptr inbounds [4 x i8], ptr [[PB]], i64 [[IV]]
 ; APPLE-NEXT:    [[B:%.*]] = load i32, ptr [[GEP_B]], align 4
 ; APPLE-NEXT:    [[CMP:%.*]] = icmp sgt i32 [[A]], [[B]]
 ; APPLE-NEXT:    [[R_NEXT]] = select i1 [[CMP]], i32 1, i32 [[R]]
@@ -1029,9 +1029,9 @@ define i64 @reject_findiv_reduction_kind(ptr %pA, ptr %pB, i64 %n) {
 ; APPLE:       [[LOOP]]:
 ; APPLE-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
 ; APPLE-NEXT:    [[IDX:%.*]] = phi i64 [ -1, %[[ENTRY]] ], [ [[IDX_NEXT:%.*]], %[[LOOP]] ]
-; APPLE-NEXT:    [[GEP_A:%.*]] = getelementptr inbounds i32, ptr [[PA]], i64 [[IV]]
+; APPLE-NEXT:    [[GEP_A:%.*]] = getelementptr inbounds [4 x i8], ptr [[PA]], i64 [[IV]]
 ; APPLE-NEXT:    [[A:%.*]] = load i32, ptr [[GEP_A]], align 4
-; APPLE-NEXT:    [[GEP_B:%.*]] = getelementptr inbounds i32, ptr [[PB]], i64 [[IV]]
+; APPLE-NEXT:    [[GEP_B:%.*]] = getelementptr inbounds [4 x i8], ptr [[PB]], i64 [[IV]]
 ; APPLE-NEXT:    [[B:%.*]] = load i32, ptr [[GEP_B]], align 4
 ; APPLE-NEXT:    [[CMP:%.*]] = icmp sgt i32 [[A]], [[B]]
 ; APPLE-NEXT:    [[IDX_NEXT]] = select i1 [[CMP]], i64 [[IV]], i64 [[IDX]]
@@ -1072,9 +1072,9 @@ define i32 @reject_findlast_reduction_kind(ptr %pA, ptr %pB, i32 %x, i64 %n) {
 ; APPLE:       [[LOOP]]:
 ; APPLE-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
 ; APPLE-NEXT:    [[LAST:%.*]] = phi i32 [ 0, %[[ENTRY]] ], [ [[LAST_NEXT:%.*]], %[[LOOP]] ]
-; APPLE-NEXT:    [[GEP_A:%.*]] = getelementptr inbounds i32, ptr [[PA]], i64 [[IV]]
+; APPLE-NEXT:    [[GEP_A:%.*]] = getelementptr inbounds [4 x i8], ptr [[PA]], i64 [[IV]]
 ; APPLE-NEXT:    [[A:%.*]] = load i32, ptr [[GEP_A]], align 4
-; APPLE-NEXT:    [[GEP_B:%.*]] = getelementptr inbounds i32, ptr [[PB]], i64 [[IV]]
+; APPLE-NEXT:    [[GEP_B:%.*]] = getelementptr inbounds [4 x i8], ptr [[PB]], i64 [[IV]]
 ; APPLE-NEXT:    [[B:%.*]] = load i32, ptr [[GEP_B]], align 4
 ; APPLE-NEXT:    [[CMP:%.*]] = icmp sgt i32 [[A]], [[X]]
 ; APPLE-NEXT:    [[LAST_NEXT]] = select i1 [[CMP]], i32 [[B]], i32 [[LAST]]
@@ -1116,9 +1116,9 @@ define i32 @reject_reduction_phi_used_outside_chain(ptr %pA, ptr %pB, i64 %n) {
 ; APPLE:       [[LOOP]]:
 ; APPLE-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
 ; APPLE-NEXT:    [[MIN:%.*]] = phi i32 [ 2147483647, %[[ENTRY]] ], [ [[MIN_NEXT:%.*]], %[[LOOP]] ]
-; APPLE-NEXT:    [[GEP_A:%.*]] = getelementptr inbounds i32, ptr [[PA]], i64 [[IV]]
+; APPLE-NEXT:    [[GEP_A:%.*]] = getelementptr inbounds [4 x i8], ptr [[PA]], i64 [[IV]]
 ; APPLE-NEXT:    [[A:%.*]] = load i32, ptr [[GEP_A]], align 4
-; APPLE-NEXT:    [[GEP_B:%.*]] = getelementptr inbounds i32, ptr [[PB]], i64 [[IV]]
+; APPLE-NEXT:    [[GEP_B:%.*]] = getelementptr inbounds [4 x i8], ptr [[PB]], i64 [[IV]]
 ; APPLE-NEXT:    [[B:%.*]] = load i32, ptr [[GEP_B]], align 4
 ; APPLE-NEXT:    [[CMP:%.*]] = icmp slt i32 [[B]], [[MIN]]
 ; APPLE-NEXT:    [[MIN_NEXT]] = call i32 @llvm.smin.i32(i32 [[MIN]], i32 [[A]])

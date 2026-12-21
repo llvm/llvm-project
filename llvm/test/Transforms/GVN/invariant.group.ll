@@ -95,7 +95,7 @@ define void @indirectLoads() {
 ; CHECK-NEXT:    [[CALL:%.*]] = call ptr @getPointer(ptr null)
 ; CHECK-NEXT:    call void @_ZN1AC1Ev(ptr [[CALL]])
 ; CHECK-NEXT:    [[VTABLE:%.*]] = load ptr, ptr [[CALL]], align 8, !invariant.group [[META0]]
-; CHECK-NEXT:    [[CMP_VTABLES:%.*]] = icmp eq ptr [[VTABLE]], getelementptr inbounds ([3 x ptr], ptr @_ZTV1A, i64 0, i64 2)
+; CHECK-NEXT:    [[CMP_VTABLES:%.*]] = icmp eq ptr [[VTABLE]], getelementptr inbounds (i8, ptr @_ZTV1A, i64 16)
 ; CHECK-NEXT:    call void @llvm.assume(i1 [[CMP_VTABLES]])
 ; CHECK-NEXT:    store ptr [[CALL]], ptr [[A]], align 8
 ; CHECK-NEXT:    call void @_ZN1A3fooEv(ptr [[CALL]])
@@ -146,7 +146,7 @@ define void @combiningBitCastWithLoad() {
 ; CHECK-NEXT:    [[CALL:%.*]] = call ptr @getPointer(ptr null)
 ; CHECK-NEXT:    call void @_ZN1AC1Ev(ptr [[CALL]])
 ; CHECK-NEXT:    [[VTABLE:%.*]] = load ptr, ptr [[CALL]], align 8, !invariant.group [[META0]]
-; CHECK-NEXT:    [[CMP_VTABLES:%.*]] = icmp eq ptr [[VTABLE]], getelementptr inbounds ([3 x ptr], ptr @_ZTV1A, i64 0, i64 2)
+; CHECK-NEXT:    [[CMP_VTABLES:%.*]] = icmp eq ptr [[VTABLE]], getelementptr inbounds (i8, ptr @_ZTV1A, i64 16)
 ; CHECK-NEXT:    store ptr [[CALL]], ptr [[A]], align 8
 ; CHECK-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[VTABLE]], align 8
 ; CHECK-NEXT:    call void [[TMP0]](ptr [[CALL]])
@@ -407,7 +407,7 @@ entry:
 define void @testGEP0() {
 ; CHECK-LABEL: define void @testGEP0() {
 ; CHECK-NEXT:    [[A:%.*]] = alloca [[STRUCT_A:%.*]], align 8
-; CHECK-NEXT:    store ptr getelementptr inbounds ([3 x ptr], ptr @_ZTV1A, i64 0, i64 2), ptr [[A]], align 8, !invariant.group [[META0]]
+; CHECK-NEXT:    store ptr getelementptr inbounds (i8, ptr @_ZTV1A, i64 16), ptr [[A]], align 8, !invariant.group [[META0]]
 ; CHECK-NEXT:    call void @_ZN1A3fooEv(ptr nonnull dereferenceable(8) [[A]])
 ; CHECK-NEXT:    [[TMP1:%.*]] = load i8, ptr @unknownPtr, align 4
 ; CHECK-NEXT:    [[TMP2:%.*]] = icmp eq i8 [[TMP1]], 0
@@ -497,7 +497,7 @@ define void @testNotGlobal() {
 define void @handling_loops() {
 ; CHECK-LABEL: define void @handling_loops() {
 ; CHECK-NEXT:    [[A:%.*]] = alloca [[STRUCT_A:%.*]], align 8
-; CHECK-NEXT:    store ptr getelementptr inbounds ([3 x ptr], ptr @_ZTV1A, i64 0, i64 2), ptr [[A]], align 8, !invariant.group [[META0]]
+; CHECK-NEXT:    store ptr getelementptr inbounds (i8, ptr @_ZTV1A, i64 16), ptr [[A]], align 8, !invariant.group [[META0]]
 ; CHECK-NEXT:    [[TMP1:%.*]] = load i8, ptr @unknownPtr, align 4
 ; CHECK-NEXT:    [[TMP2:%.*]] = icmp sgt i8 [[TMP1]], 0
 ; CHECK-NEXT:    br i1 [[TMP2]], [[DOTLR_PH_I:label %.*]], label %[[_Z2G2R1A_EXIT:.*]]

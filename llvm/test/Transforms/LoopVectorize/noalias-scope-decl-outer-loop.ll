@@ -21,9 +21,9 @@ define void @test_noalias_scope_decl(ptr %a, ptr %b, i64 %n) {
 ; CHECK:       [[INNER]]:
 ; CHECK-NEXT:    [[K:%.*]] = phi i64 [ 0, %[[OUTER_HEADER]] ], [ [[K_NEXT:%.*]], %[[INNER]] ]
 ; CHECK-NEXT:    [[IDX:%.*]] = add i64 [[J]], [[K]]
-; CHECK-NEXT:    [[PTR_A:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[IDX]]
+; CHECK-NEXT:    [[PTR_A:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[IDX]]
 ; CHECK-NEXT:    [[VAL:%.*]] = load i32, ptr [[PTR_A]], align 4, !alias.scope [[META0]]
-; CHECK-NEXT:    [[PTR_B:%.*]] = getelementptr inbounds i32, ptr [[B]], i64 [[IDX]]
+; CHECK-NEXT:    [[PTR_B:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[IDX]]
 ; CHECK-NEXT:    store i32 [[VAL]], ptr [[PTR_B]], align 4, !noalias [[META0]]
 ; CHECK-NEXT:    [[K_NEXT]] = add i64 [[K]], 1
 ; CHECK-NEXT:    [[INNER_COND:%.*]] = icmp eq i64 [[K_NEXT]], [[N]]

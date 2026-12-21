@@ -9,9 +9,9 @@ define void @flat(i32 %intensity) {
 ; CHECK-LABEL: @flat(
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    [[TMP0:%.*]] = load i32, ptr @shift, align 4
-; CHECK-NEXT:    [[TMP1:%.*]] = load i32, ptr getelementptr inbounds ([10 x i32], ptr @shift, i32 0, i32 1), align 4
+; CHECK-NEXT:    [[TMP1:%.*]] = load i32, ptr getelementptr inbounds (i8, ptr @shift, i32 4), align 4
 ; CHECK-NEXT:    [[TMP2:%.*]] = load ptr, ptr @data, align 4
-; CHECK-NEXT:    [[TMP3:%.*]] = load ptr, ptr getelementptr inbounds ([10 x ptr], ptr @data, i32 0, i32 1), align 4
+; CHECK-NEXT:    [[TMP3:%.*]] = load ptr, ptr getelementptr inbounds (i8, ptr @data, i32 4), align 4
 ; CHECK-NEXT:    [[SHR:%.*]] = lshr i32 1, [[TMP0]]
 ; CHECK-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds i8, ptr [[TMP2]], i32 [[SHR]]
 ; CHECK-NEXT:    [[SHR1:%.*]] = lshr i32 1, [[TMP1]]

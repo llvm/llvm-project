@@ -95,7 +95,7 @@ define ptr @test9() {
 define ptr @test10() {
 ; CHECK-LABEL: @test10(
 ; CHECK-NEXT:    [[P:%.*]] = tail call noalias ptr @calloc(i64 1, i64 4)
-; CHECK-NEXT:    [[P_3:%.*]] = getelementptr i8, ptr [[P]], i32 3
+; CHECK-NEXT:    [[P_3:%.*]] = getelementptr i8, ptr [[P]], i64 3
 ; CHECK-NEXT:    store i8 5, ptr [[P_3]], align 1
 ; CHECK-NEXT:    ret ptr [[P]]
 ;
@@ -133,10 +133,10 @@ define ptr @test11() {
 define ptr @test12() {
 ; CHECK-LABEL: @test12(
 ; CHECK-NEXT:    [[P:%.*]] = tail call noalias ptr @calloc(i64 1, i64 4)
-; CHECK-NEXT:    [[P_3:%.*]] = getelementptr i8, ptr [[P]], i32 3
+; CHECK-NEXT:    [[P_3:%.*]] = getelementptr i8, ptr [[P]], i64 3
 ; CHECK-NEXT:    store i8 5, ptr [[P_3]], align 1
 ; CHECK-NEXT:    call void @use(ptr [[P]])
-; CHECK-NEXT:    [[P_3_2:%.*]] = getelementptr i8, ptr [[P]], i32 3
+; CHECK-NEXT:    [[P_3_2:%.*]] = getelementptr i8, ptr [[P]], i64 3
 ; CHECK-NEXT:    store i8 0, ptr [[P_3_2]], align 1
 ; CHECK-NEXT:    ret ptr [[P]]
 ;

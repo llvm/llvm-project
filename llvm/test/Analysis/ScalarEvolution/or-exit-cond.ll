@@ -18,7 +18,7 @@ define i32 @last_loaded_with_or_exit(i32 %n, ptr %arr) mustprogress {
 ; CHECK-NEXT:    --> {-1,+,1}<%header> U: full-set S: full-set Exits: <<Unknown>> LoopDispositions: { %header: Computable }
 ; CHECK-NEXT:    %idx = zext nneg i32 %body_iv_minus_one to i64
 ; CHECK-NEXT:    --> (zext i32 {-1,+,1}<%header> to i64) U: [0,4294967296) S: [0,4294967296) Exits: <<Unknown>> LoopDispositions: { %header: Computable }
-; CHECK-NEXT:    %addr = getelementptr inbounds i32, ptr %arr, i64 %idx
+; CHECK-NEXT:    %addr = getelementptr inbounds [4 x i8], ptr %arr, i64 %idx
 ; CHECK-NEXT:    --> ((4 * (zext i32 {-1,+,1}<%header> to i64))<nuw><nsw> + %arr) U: full-set S: full-set Exits: <<Unknown>> LoopDispositions: { %header: Computable }
 ; CHECK-NEXT:    %loaded = load i32, ptr %addr, align 4
 ; CHECK-NEXT:    --> %loaded U: full-set S: full-set Exits: <<Unknown>> LoopDispositions: { %header: Variant }

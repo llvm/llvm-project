@@ -17,7 +17,7 @@ define ptr @test(ptr %this, ptr %p1) align 2 {
 entry:
 ; CHECK-LABEL: @test
 ; CHECK: load ptr, ptr %p1, align 8, !tbaa
-; CHECK: load ptr, ptr getelementptr (%classC, ptr null, i32 0, i32 1, i32 0, i32 0), align 8, !tbaa
+; CHECK: load ptr, ptr getelementptr (i8, ptr null, i64 8), align 8, !tbaa
 ; CHECK: call void @callee
   %0 = load ptr, ptr %p1, align 8, !tbaa !1
   %1 = load ptr, ptr getelementptr (%classC, ptr null, i32 0, i32 1, i32 0, i32 0), align 8, !tbaa !5

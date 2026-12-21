@@ -1,4 +1,4 @@
-; RUN: not opt -S -passes=verify < %s 2>&1 | FileCheck %s
+; RUN: not opt -irparser-canonicalize-geps=false -S -passes=verify < %s 2>&1 | FileCheck %s
 
 %struct.test = type { <vscale x 1 x double>, <vscale x 1 x double> }
 

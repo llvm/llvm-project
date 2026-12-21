@@ -9,9 +9,9 @@ define amdgpu_kernel void @no_crash(i32 %arg) {
 ; GCN-LABEL: define amdgpu_kernel void @no_crash(
 ; GCN-SAME: i32 [[ARG:%.*]]) {
 ; GCN-NEXT:    [[TEMP2:%.*]] = add i32 [[ARG]], 14
-; GCN-NEXT:    [[TEMP3:%.*]] = getelementptr [16384 x i32], ptr addrspace(3) @[[GLOB0:[0-9]+]], i32 0, i32 [[TEMP2]]
+; GCN-NEXT:    [[TEMP3:%.*]] = getelementptr [4 x i8], ptr addrspace(3) @[[GLOB0:[0-9]+]], i32 [[TEMP2]]
 ; GCN-NEXT:    [[TEMP4:%.*]] = add i32 [[ARG]], 15
-; GCN-NEXT:    [[TEMP5:%.*]] = getelementptr [16384 x i32], ptr addrspace(3) @[[GLOB0]], i32 0, i32 [[TEMP4]]
+; GCN-NEXT:    [[TEMP5:%.*]] = getelementptr [4 x i8], ptr addrspace(3) @[[GLOB0]], i32 [[TEMP4]]
 ; GCN-NEXT:    store <2 x i32> zeroinitializer, ptr addrspace(3) [[TEMP3]], align 4
 ; GCN-NEXT:    store i32 0, ptr addrspace(3) [[TEMP5]], align 4
 ; GCN-NEXT:    store i32 0, ptr addrspace(3) [[TEMP5]], align 4
@@ -37,9 +37,9 @@ define amdgpu_kernel void @interleave_get_longest(i32 %arg) {
 ; GCN-SAME: i32 [[ARG:%.*]]) {
 ; GCN-NEXT:    [[A1:%.*]] = add i32 [[ARG]], 1
 ; GCN-NEXT:    [[A3:%.*]] = add i32 [[ARG]], 3
-; GCN-NEXT:    [[TEMP1:%.*]] = getelementptr [16384 x i32], ptr addrspace(3) @[[GLOB0]], i32 0, i32 [[ARG]]
-; GCN-NEXT:    [[TEMP2:%.*]] = getelementptr [16384 x i32], ptr addrspace(3) @[[GLOB0]], i32 0, i32 [[A1]]
-; GCN-NEXT:    [[TEMP4:%.*]] = getelementptr [16384 x i32], ptr addrspace(3) @[[GLOB0]], i32 0, i32 [[A3]]
+; GCN-NEXT:    [[TEMP1:%.*]] = getelementptr [4 x i8], ptr addrspace(3) @[[GLOB0]], i32 [[ARG]]
+; GCN-NEXT:    [[TEMP2:%.*]] = getelementptr [4 x i8], ptr addrspace(3) @[[GLOB0]], i32 [[A1]]
+; GCN-NEXT:    [[TEMP4:%.*]] = getelementptr [4 x i8], ptr addrspace(3) @[[GLOB0]], i32 [[A3]]
 ; GCN-NEXT:    [[TMP1:%.*]] = load <2 x i32>, ptr addrspace(3) [[TEMP1]], align 4
 ; GCN-NEXT:    [[L21:%.*]] = extractelement <2 x i32> [[TMP1]], i64 0
 ; GCN-NEXT:    [[L12:%.*]] = extractelement <2 x i32> [[TMP1]], i64 1

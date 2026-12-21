@@ -5,7 +5,7 @@ define void @test(i1 %a, ptr noalias %dst) {
 ; CHECK-LABEL: define void @test(
 ; CHECK-SAME: i1 [[A:%.*]], ptr noalias [[DST:%.*]]) #[[ATTR0:[0-9]+]] {
 ; CHECK-NEXT:  [[ENTRY:.*]]:
-; CHECK-NEXT:    [[ARRAYIDX:%.*]] = getelementptr [2 x i8], ptr null, i32 0
+; CHECK-NEXT:    [[ARRAYIDX:%.*]] = getelementptr i8, ptr null, i32 0
 ; CHECK-NEXT:    br label %[[FOR_BODY8138:.*]]
 ; CHECK:       [[FOR_COND8133_FOR_COND_CLEANUP8137_CRIT_EDGE:.*]]:
 ; CHECK-NEXT:    ret void

@@ -50,9 +50,9 @@ define void @i128_nonconst_dist(ptr %A, i128 %n, i128 %offset) {
 ; CHECK-NEXT:      Run-time memory checks:
 ; CHECK-NEXT:      Check 0:
 ; CHECK-NEXT:        Comparing group GRP0:
-; CHECK-NEXT:          %gep.store = getelementptr inbounds i32, ptr %A, i128 %idx.store
+; CHECK-NEXT:          %gep.store = getelementptr inbounds [4 x i8], ptr %A, i128 %idx.store
 ; CHECK-NEXT:        Against group GRP1:
-; CHECK-NEXT:          %gep.load = getelementptr inbounds i32, ptr %A, i128 %iv
+; CHECK-NEXT:          %gep.load = getelementptr inbounds [4 x i8], ptr %A, i128 %iv
 ; CHECK-NEXT:      Grouped accesses:
 ; CHECK-NEXT:        Group GRP0:
 ; CHECK-NEXT:          (Low: ((4 * %offset) + %A) High: ((4 * %n) + (4 * %offset) + %A))

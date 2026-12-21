@@ -289,7 +289,7 @@ define i1 @select_or_set_operand(ptr noundef %a, ptr noundef %b) {
 ; CHECK-LABEL: @select_or_set_operand(
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    [[CMP_EQ:%.*]] = icmp eq ptr [[A:%.*]], [[B:%.*]]
-; CHECK-NEXT:    [[INCDEC_PTR12_I:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 1
+; CHECK-NEXT:    [[INCDEC_PTR12_I:%.*]] = getelementptr inbounds i8, ptr [[A]], i64 4
 ; CHECK-NEXT:    [[CMP_EQ_1:%.*]] = icmp eq ptr [[INCDEC_PTR12_I]], [[B]]
 ; CHECK-NEXT:    [[OR:%.*]] = select i1 [[CMP_EQ]], i1 true, i1 [[CMP_EQ_1]]
 ; CHECK-NEXT:    ret i1 [[OR]]

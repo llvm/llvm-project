@@ -22,7 +22,7 @@ define i64 @lookup_chain(ptr %obj, ptr %keys, i32 %initial.a, i32 %initial.b, i6
 ; CHECK-NEXT:    [[A:%.*]] = phi i32 [ [[INITIAL_A]], %[[SETUP]] ], [ [[NEXT_A:%.*]], %[[UPDATE]] ]
 ; CHECK-NEXT:    [[B:%.*]] = phi i32 [ [[INITIAL_B]], %[[SETUP]] ], [ [[A]], %[[UPDATE]] ]
 ; CHECK-NEXT:    [[KEY_INDEX:%.*]] = and i64 [[I]], 7
-; CHECK-NEXT:    [[KEY_ADDR:%.*]] = getelementptr inbounds i32, ptr [[KEYS]], i64 [[KEY_INDEX]]
+; CHECK-NEXT:    [[KEY_ADDR:%.*]] = getelementptr inbounds [4 x i8], ptr [[KEYS]], i64 [[KEY_INDEX]]
 ; CHECK-NEXT:    [[KEY:%.*]] = load i32, ptr [[KEY_ADDR]], align 4
 ; CHECK-NEXT:    [[WORD:%.*]] = add i32 [[A]], [[KEY]]
 ; CHECK-NEXT:    [[TMP2:%.*]] = insertelement <8 x i32> poison, i32 [[WORD]], i64 0

@@ -12,7 +12,7 @@
 define void @hoge()  {
 ; CHECK-LABEL: define void @hoge
 ; CHECK-SAME: () #[[ATTR0:[0-9]+]] {
-; CHECK-NEXT:    [[LOAD:%.*]] = load i64, ptr addrspace(1) getelementptr inbounds ([[STRUCT_FOO:%.*]], ptr addrspace(1) @global.2, i64 0, i32 2), align 8
+; CHECK-NEXT:    [[LOAD:%.*]] = load i64, ptr addrspace(1) getelementptr inbounds (i8, ptr addrspace(1) @global.2, i64 528), align 8
 ; CHECK-NEXT:    ret void
 ;
   %load = load i64, ptr addrspace(1) getelementptr inbounds (%struct.foo, ptr addrspace(1) @global.2, i64 0, i32 2), align 8

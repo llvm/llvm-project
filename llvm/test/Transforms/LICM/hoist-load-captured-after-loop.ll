@@ -19,7 +19,7 @@ define void @captured_after_loop(i64 %n) {
 ; CHECK-NEXT:    br label %[[LOOP:.*]]
 ; CHECK:       [[LOOP]]:
 ; CHECK-NEXT:    [[I:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[I_NEXT:%.*]], %[[LOOP]] ]
-; CHECK-NEXT:    [[G:%.*]] = getelementptr inbounds i32, ptr [[Q]], i64 [[I]]
+; CHECK-NEXT:    [[G:%.*]] = getelementptr inbounds [4 x i8], ptr [[Q]], i64 [[I]]
 ; CHECK-NEXT:    store i32 [[V]], ptr [[G]], align 4
 ; CHECK-NEXT:    [[I_NEXT]] = add nuw nsw i64 [[I]], 1
 ; CHECK-NEXT:    [[C:%.*]] = icmp eq i64 [[I_NEXT]], [[N]]
@@ -60,7 +60,7 @@ define void @captured_after_loop_before_large_loop(ptr %pp, i64 %n, i64 %m) {
 ; CHECK:       [[LOOP]]:
 ; CHECK-NEXT:    [[I:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[I_NEXT:%.*]], %[[LOOP]] ]
 ; CHECK-NEXT:    [[Q:%.*]] = load ptr, ptr [[PP]], align 8
-; CHECK-NEXT:    [[G:%.*]] = getelementptr inbounds i32, ptr [[Q]], i64 [[I]]
+; CHECK-NEXT:    [[G:%.*]] = getelementptr inbounds [4 x i8], ptr [[Q]], i64 [[I]]
 ; CHECK-NEXT:    store i32 [[V]], ptr [[G]], align 4
 ; CHECK-NEXT:    [[I_NEXT]] = add nuw nsw i64 [[I]], 1
 ; CHECK-NEXT:    [[C:%.*]] = icmp eq i64 [[I_NEXT]], [[N]]
@@ -318,7 +318,7 @@ define void @captured_in_eh_cleanup(ptr noalias %obj, ptr %pp, i64 %n) personali
 ; CHECK:       [[LOOP]]:
 ; CHECK-NEXT:    [[I:%.*]] = phi i64 [ [[I_NEXT:%.*]], %[[LOOP]] ], [ 0, %[[LOOP_PREHEADER]] ]
 ; CHECK-NEXT:    [[Q:%.*]] = load ptr, ptr [[PP]], align 8
-; CHECK-NEXT:    [[G:%.*]] = getelementptr inbounds i32, ptr [[Q]], i64 [[I]]
+; CHECK-NEXT:    [[G:%.*]] = getelementptr inbounds [4 x i8], ptr [[Q]], i64 [[I]]
 ; CHECK-NEXT:    store i32 [[V]], ptr [[G]], align 4
 ; CHECK-NEXT:    [[I_NEXT]] = add nuw nsw i64 [[I]], 1
 ; CHECK-NEXT:    [[C:%.*]] = icmp eq i64 [[I_NEXT]], [[N]]
@@ -369,7 +369,7 @@ define void @captured_before_loop(i64 %n) {
 ; CHECK:       [[LOOP]]:
 ; CHECK-NEXT:    [[I:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[I_NEXT:%.*]], %[[LOOP]] ]
 ; CHECK-NEXT:    [[V:%.*]] = load i32, ptr [[A]], align 4
-; CHECK-NEXT:    [[G:%.*]] = getelementptr inbounds i32, ptr [[Q]], i64 [[I]]
+; CHECK-NEXT:    [[G:%.*]] = getelementptr inbounds [4 x i8], ptr [[Q]], i64 [[I]]
 ; CHECK-NEXT:    store i32 [[V]], ptr [[G]], align 4
 ; CHECK-NEXT:    [[I_NEXT]] = add nuw nsw i64 [[I]], 1
 ; CHECK-NEXT:    [[C:%.*]] = icmp eq i64 [[I_NEXT]], [[N]]
@@ -409,7 +409,7 @@ define void @captured_in_loop(ptr %pp, i64 %n) {
 ; CHECK-NEXT:    [[I:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[I_NEXT:%.*]], %[[LOOP]] ]
 ; CHECK-NEXT:    [[Q:%.*]] = load ptr, ptr [[PP]], align 8
 ; CHECK-NEXT:    [[V:%.*]] = load i32, ptr [[A]], align 4
-; CHECK-NEXT:    [[G:%.*]] = getelementptr inbounds i32, ptr [[Q]], i64 [[I]]
+; CHECK-NEXT:    [[G:%.*]] = getelementptr inbounds [4 x i8], ptr [[Q]], i64 [[I]]
 ; CHECK-NEXT:    store i32 [[V]], ptr [[G]], align 4
 ; CHECK-NEXT:    call void @capture(ptr [[A]])
 ; CHECK-NEXT:    [[I_NEXT]] = add nuw nsw i64 [[I]], 1
@@ -448,7 +448,7 @@ define void @hoisted_call_capture(ptr %ptr, i64 %n) {
 ; CHECK-NEXT:    br label %[[LOOP:.*]]
 ; CHECK:       [[LOOP]]:
 ; CHECK-NEXT:    [[I:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[I_NEXT:%.*]], %[[LOOP]] ]
-; CHECK-NEXT:    [[G:%.*]] = getelementptr inbounds ptr, ptr [[PTR]], i64 [[I]]
+; CHECK-NEXT:    [[G:%.*]] = getelementptr inbounds [8 x i8], ptr [[PTR]], i64 [[I]]
 ; CHECK-NEXT:    store ptr [[A]], ptr [[G]], align 8
 ; CHECK-NEXT:    [[V:%.*]] = load i32, ptr [[A]], align 4
 ; CHECK-NEXT:    call void @use(i32 [[V]])
@@ -495,7 +495,7 @@ define void @hoisted_store_capture(ptr noalias %p, ptr %ptr, i64 %n) {
 ; CHECK-NEXT:    br label %[[LOOP:.*]]
 ; CHECK:       [[LOOP]]:
 ; CHECK-NEXT:    [[I:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[I_NEXT:%.*]], %[[LOOP]] ]
-; CHECK-NEXT:    [[G:%.*]] = getelementptr inbounds ptr, ptr [[PTR]], i64 [[I]]
+; CHECK-NEXT:    [[G:%.*]] = getelementptr inbounds [8 x i8], ptr [[PTR]], i64 [[I]]
 ; CHECK-NEXT:    store ptr [[A]], ptr [[G]], align 8
 ; CHECK-NEXT:    [[V:%.*]] = load i32, ptr [[A]], align 4
 ; CHECK-NEXT:    call void @use(i32 [[V]])

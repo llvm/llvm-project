@@ -17,14 +17,14 @@ define void @stores_single_use_gep_constexpr() {
 ; CHECK-LABEL: @stores_single_use_gep_constexpr(
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    store ptr @fn0, ptr @global.20ptr, align 8
-; CHECK-NEXT:    store ptr @fn1, ptr getelementptr inbounds ([[STRUCT_GLOBAL_20PTR:%.*]], ptr @global.20ptr, i64 0, i32 1), align 8
-; CHECK-NEXT:    store ptr @fn2, ptr getelementptr inbounds ([[STRUCT_GLOBAL_20PTR]], ptr @global.20ptr, i64 0, i32 2), align 8
-; CHECK-NEXT:    store ptr @fn3, ptr getelementptr inbounds ([[STRUCT_GLOBAL_20PTR]], ptr @global.20ptr, i64 0, i32 3), align 8
-; CHECK-NEXT:    store ptr @fn0, ptr getelementptr inbounds ([[STRUCT_GLOBAL_20PTR]], ptr @global.20ptr, i64 0, i32 4), align 8
-; CHECK-NEXT:    store ptr @fn1, ptr getelementptr inbounds ([[STRUCT_GLOBAL_20PTR]], ptr @global.20ptr, i64 0, i32 5), align 8
-; CHECK-NEXT:    store ptr @fn2, ptr getelementptr inbounds ([[STRUCT_GLOBAL_20PTR]], ptr @global.20ptr, i64 0, i32 6), align 8
-; CHECK-NEXT:    store ptr @fn3, ptr getelementptr inbounds ([[STRUCT_GLOBAL_20PTR]], ptr @global.20ptr, i64 0, i32 7), align 8
-; CHECK-NEXT:    store ptr @fn0, ptr getelementptr inbounds ([[STRUCT_GLOBAL_20PTR]], ptr @global.20ptr, i64 0, i32 8), align 8
+; CHECK-NEXT:    store ptr @fn1, ptr getelementptr inbounds (i8, ptr @global.20ptr, i64 8), align 8
+; CHECK-NEXT:    store ptr @fn2, ptr getelementptr inbounds (i8, ptr @global.20ptr, i64 16), align 8
+; CHECK-NEXT:    store ptr @fn3, ptr getelementptr inbounds (i8, ptr @global.20ptr, i64 24), align 8
+; CHECK-NEXT:    store ptr @fn0, ptr getelementptr inbounds (i8, ptr @global.20ptr, i64 32), align 8
+; CHECK-NEXT:    store ptr @fn1, ptr getelementptr inbounds (i8, ptr @global.20ptr, i64 40), align 8
+; CHECK-NEXT:    store ptr @fn2, ptr getelementptr inbounds (i8, ptr @global.20ptr, i64 48), align 8
+; CHECK-NEXT:    store ptr @fn3, ptr getelementptr inbounds (i8, ptr @global.20ptr, i64 56), align 8
+; CHECK-NEXT:    store ptr @fn0, ptr getelementptr inbounds (i8, ptr @global.20ptr, i64 64), align 8
 ; CHECK-NEXT:    ret void
 ;
 entry:

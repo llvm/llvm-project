@@ -9,8 +9,8 @@
 ; W32: s_load_dword s{{[0-9]+}}, s[{{[0-9:]+}}], [[OFFSET]]
 
 ; OPT-LABEL: @lshr_threadid
-; OPT-W64: %arrayidx = getelementptr inbounds i32, ptr addrspace(1) %in, i64 %div4{{$}}
-; OPT-W32: %arrayidx = getelementptr inbounds i32, ptr addrspace(1) %in, i64 %div4, !amdgpu.uniform
+; OPT-W64: %arrayidx = getelementptr inbounds [4 x i8], ptr addrspace(1) %in, i64 %div4{{$}}
+; OPT-W32: %arrayidx = getelementptr inbounds [4 x i8], ptr addrspace(1) %in, i64 %div4, !amdgpu.uniform
 define amdgpu_kernel void @lshr_threadid(ptr addrspace(1) align 4 %in, ptr addrspace(1) align 4 %out) "amdgpu-flat-work-group-size"="64,64" !reqd_work_group_size !0 {
 entry:
   %lid = tail call i32 @llvm.amdgcn.workitem.id.x()
@@ -27,7 +27,7 @@ entry:
 ; GCN: global_load_dword
 
 ; OPT-LABEL: @negative_ashr_threadid
-; OPT: %arrayidx = getelementptr inbounds i32, ptr addrspace(1) %in, i64 %div4{{$}}
+; OPT: %arrayidx = getelementptr inbounds [4 x i8], ptr addrspace(1) %in, i64 %div4{{$}}
 define amdgpu_kernel void @negative_ashr_threadid(ptr addrspace(1) align 4 %in, ptr addrspace(1) align 4 %out) "amdgpu-flat-work-group-size"="64,64" !reqd_work_group_size !0 {
 entry:
   %lid = tail call i32 @llvm.amdgcn.workitem.id.x()
@@ -46,8 +46,8 @@ entry:
 ; W32: s_load_dword s{{[0-9]+}}, s[{{[0-9:]+}}], [[OFFSET]]
 
 ; OPT-LABEL: @and_threadid
-; OPT-W64: %arrayidx = getelementptr inbounds i32, ptr addrspace(1) %in, i64 %div4{{$}}
-; OPT-W32: %arrayidx = getelementptr inbounds i32, ptr addrspace(1) %in, i64 %div4, !amdgpu.uniform
+; OPT-W64: %arrayidx = getelementptr inbounds [4 x i8], ptr addrspace(1) %in, i64 %div4{{$}}
+; OPT-W32: %arrayidx = getelementptr inbounds [4 x i8], ptr addrspace(1) %in, i64 %div4, !amdgpu.uniform
 define amdgpu_kernel void @and_threadid(ptr addrspace(1) align 4 %in, ptr addrspace(1) align 4 %out) "amdgpu-flat-work-group-size"="64,64" !reqd_work_group_size !0 {
 entry:
   %lid = tail call i32 @llvm.amdgcn.workitem.id.x()
@@ -64,7 +64,7 @@ entry:
 ; GCN: global_load_dword
 
 ; OPT-LABEL: @lshr_threadid_no_dim_info
-; OPT: %arrayidx = getelementptr inbounds i32, ptr addrspace(1) %in, i64 %div4{{$}}
+; OPT: %arrayidx = getelementptr inbounds [4 x i8], ptr addrspace(1) %in, i64 %div4{{$}}
 define amdgpu_kernel void @lshr_threadid_no_dim_info(ptr addrspace(1) align 4 %in, ptr addrspace(1) align 4 %out) {
 entry:
   %lid = tail call i32 @llvm.amdgcn.workitem.id.x()
@@ -81,7 +81,7 @@ entry:
 ; GCN: global_load_dword
 
 ; OPT-LABEL: @lshr_threadid_2d
-; OPT: %arrayidx = getelementptr inbounds i32, ptr addrspace(1) %in, i64 %div4{{$}}
+; OPT: %arrayidx = getelementptr inbounds [4 x i8], ptr addrspace(1) %in, i64 %div4{{$}}
 define amdgpu_kernel void @lshr_threadid_2d(ptr addrspace(1) align 4 %in, ptr addrspace(1) align 4 %out) "amdgpu-flat-work-group-size"="130,130" !reqd_work_group_size !1 {
 entry:
   %lid = tail call i32 @llvm.amdgcn.workitem.id.x()
@@ -100,8 +100,8 @@ entry:
 ; W32: s_load_dword s{{[0-9]+}}, s[{{[0-9:]+}}], [[OFFSET]]
 
 ; OPT-LABEL: @lshr_threadid_3d
-; OPT-W64: %arrayidx = getelementptr inbounds i32, ptr addrspace(1) %in, i64 %div4{{$}}
-; OPT-W32: %arrayidx = getelementptr inbounds i32, ptr addrspace(1) %in, i64 %div4, !amdgpu.uniform
+; OPT-W64: %arrayidx = getelementptr inbounds [4 x i8], ptr addrspace(1) %in, i64 %div4{{$}}
+; OPT-W32: %arrayidx = getelementptr inbounds [4 x i8], ptr addrspace(1) %in, i64 %div4, !amdgpu.uniform
 define amdgpu_kernel void @lshr_threadid_3d(ptr addrspace(1) align 4 %in, ptr addrspace(1) align 4 %out) "amdgpu-flat-work-group-size"="128,128" !reqd_work_group_size !2 {
 entry:
   %lid = tail call i32 @llvm.amdgcn.workitem.id.x()
@@ -120,7 +120,7 @@ entry:
 ; GCN: s_load_dword s{{[0-9]+}}, s[{{[0-9:]+}}], [[OFFSET]]
 
 ; OPT-LABEL: @high_id_uniform
-; OPT: %arrayidx = getelementptr inbounds i32, ptr addrspace(1) %in, i64 %zid.zext, !amdgpu.uniform
+; OPT: %arrayidx = getelementptr inbounds [4 x i8], ptr addrspace(1) %in, i64 %zid.zext, !amdgpu.uniform
 define amdgpu_kernel void @high_id_uniform(ptr addrspace(1) align 4 %in, ptr addrspace(1) align 4 %out) "amdgpu-flat-work-group-size"="128,128" !reqd_work_group_size !2 {
 entry:
   %zid = tail call i32 @llvm.amdgcn.workitem.id.z()
@@ -138,8 +138,8 @@ entry:
 ; W32: s_load_dword s{{[0-9]+}}, s[{{[0-9:]+}}], [[OFFSET]]
 
 ; OPT-LABEL: @lshr_threadid_1d_uneven
-; OPT-W64: %arrayidx = getelementptr inbounds i32, ptr addrspace(1) %in, i64 %div4{{$}}
-; OPT-W32: %arrayidx = getelementptr inbounds i32, ptr addrspace(1) %in, i64 %div4, !amdgpu.uniform
+; OPT-W64: %arrayidx = getelementptr inbounds [4 x i8], ptr addrspace(1) %in, i64 %div4{{$}}
+; OPT-W32: %arrayidx = getelementptr inbounds [4 x i8], ptr addrspace(1) %in, i64 %div4, !amdgpu.uniform
 define amdgpu_kernel void @lshr_threadid_1d_uneven(ptr addrspace(1) align 4 %in, ptr addrspace(1) align 4 %out) "amdgpu-flat-work-group-size"="65,65" !reqd_work_group_size !3 {
 entry:
   %lid = tail call i32 @llvm.amdgcn.workitem.id.x()
@@ -156,7 +156,7 @@ entry:
 ; GCN: global_load_dword
 
 ; OPT-LABEL: @and_threadid_2d
-; OPT: %arrayidx = getelementptr inbounds i32, ptr addrspace(1) %in, i64 %div4{{$}}
+; OPT: %arrayidx = getelementptr inbounds [4 x i8], ptr addrspace(1) %in, i64 %div4{{$}}
 define amdgpu_kernel void @and_threadid_2d(ptr addrspace(1) align 4 %in, ptr addrspace(1) align 4 %out) "amdgpu-flat-work-group-size"="130,130" !reqd_work_group_size !1 {
 entry:
   %lid = tail call i32 @llvm.amdgcn.workitem.id.x()
@@ -173,7 +173,7 @@ entry:
 ; GCN: global_load_dword
 
 ; OPT-LABEL: @divergent_mask_threadid
-; OPT: %arrayidx = getelementptr inbounds i32, ptr addrspace(1) %in, i64 %div4{{$}}
+; OPT: %arrayidx = getelementptr inbounds [4 x i8], ptr addrspace(1) %in, i64 %div4{{$}}
 define amdgpu_kernel void @divergent_mask_threadid(ptr addrspace(1) align 4 %in, ptr addrspace(1) align 4 %out) "amdgpu-flat-work-group-size"="64,64" !reqd_work_group_size !0 {
 entry:
   %lid = tail call i32 @llvm.amdgcn.workitem.id.x()

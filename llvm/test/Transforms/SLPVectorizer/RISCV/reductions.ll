@@ -21,7 +21,7 @@ define i64 @red_ld_2xi64(ptr %ptr) {
 ; CHECK-LABEL: @red_ld_2xi64(
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    [[LD0:%.*]] = load i64, ptr [[PTR:%.*]], align 8
-; CHECK-NEXT:    [[GEP:%.*]] = getelementptr inbounds i64, ptr [[PTR]], i64 1
+; CHECK-NEXT:    [[GEP:%.*]] = getelementptr inbounds i8, ptr [[PTR]], i64 8
 ; CHECK-NEXT:    [[LD1:%.*]] = load i64, ptr [[GEP]], align 8
 ; CHECK-NEXT:    [[ADD_1:%.*]] = add nuw nsw i64 [[LD0]], [[LD1]]
 ; CHECK-NEXT:    ret i64 [[ADD_1]]
@@ -38,13 +38,13 @@ define i64 @red_ld_4xi64(ptr %ptr) {
 ; ZVFHMIN-LABEL: @red_ld_4xi64(
 ; ZVFHMIN-NEXT:  entry:
 ; ZVFHMIN-NEXT:    [[LD0:%.*]] = load i64, ptr [[PTR:%.*]], align 8
-; ZVFHMIN-NEXT:    [[GEP:%.*]] = getelementptr inbounds i64, ptr [[PTR]], i64 1
+; ZVFHMIN-NEXT:    [[GEP:%.*]] = getelementptr inbounds i8, ptr [[PTR]], i64 8
 ; ZVFHMIN-NEXT:    [[LD1:%.*]] = load i64, ptr [[GEP]], align 8
 ; ZVFHMIN-NEXT:    [[ADD_1:%.*]] = add nuw nsw i64 [[LD0]], [[LD1]]
-; ZVFHMIN-NEXT:    [[GEP_1:%.*]] = getelementptr inbounds i64, ptr [[PTR]], i64 2
+; ZVFHMIN-NEXT:    [[GEP_1:%.*]] = getelementptr inbounds i8, ptr [[PTR]], i64 16
 ; ZVFHMIN-NEXT:    [[LD2:%.*]] = load i64, ptr [[GEP_1]], align 8
 ; ZVFHMIN-NEXT:    [[ADD_2:%.*]] = add nuw nsw i64 [[ADD_1]], [[LD2]]
-; ZVFHMIN-NEXT:    [[GEP_2:%.*]] = getelementptr inbounds i64, ptr [[PTR]], i64 3
+; ZVFHMIN-NEXT:    [[GEP_2:%.*]] = getelementptr inbounds i8, ptr [[PTR]], i64 24
 ; ZVFHMIN-NEXT:    [[LD3:%.*]] = load i64, ptr [[GEP_2]], align 8
 ; ZVFHMIN-NEXT:    [[ADD_3:%.*]] = add nuw nsw i64 [[ADD_2]], [[LD3]]
 ; ZVFHMIN-NEXT:    ret i64 [[ADD_3]]
@@ -52,13 +52,13 @@ define i64 @red_ld_4xi64(ptr %ptr) {
 ; ZVFHDEFAULT-LABEL: @red_ld_4xi64(
 ; ZVFHDEFAULT-NEXT:  entry:
 ; ZVFHDEFAULT-NEXT:    [[LD0:%.*]] = load i64, ptr [[PTR:%.*]], align 8
-; ZVFHDEFAULT-NEXT:    [[GEP:%.*]] = getelementptr inbounds i64, ptr [[PTR]], i64 1
+; ZVFHDEFAULT-NEXT:    [[GEP:%.*]] = getelementptr inbounds i8, ptr [[PTR]], i64 8
 ; ZVFHDEFAULT-NEXT:    [[LD1:%.*]] = load i64, ptr [[GEP]], align 8
 ; ZVFHDEFAULT-NEXT:    [[ADD_1:%.*]] = add nuw nsw i64 [[LD0]], [[LD1]]
-; ZVFHDEFAULT-NEXT:    [[GEP_1:%.*]] = getelementptr inbounds i64, ptr [[PTR]], i64 2
+; ZVFHDEFAULT-NEXT:    [[GEP_1:%.*]] = getelementptr inbounds i8, ptr [[PTR]], i64 16
 ; ZVFHDEFAULT-NEXT:    [[LD2:%.*]] = load i64, ptr [[GEP_1]], align 8
 ; ZVFHDEFAULT-NEXT:    [[ADD_2:%.*]] = add nuw nsw i64 [[ADD_1]], [[LD2]]
-; ZVFHDEFAULT-NEXT:    [[GEP_2:%.*]] = getelementptr inbounds i64, ptr [[PTR]], i64 3
+; ZVFHDEFAULT-NEXT:    [[GEP_2:%.*]] = getelementptr inbounds i8, ptr [[PTR]], i64 24
 ; ZVFHDEFAULT-NEXT:    [[LD3:%.*]] = load i64, ptr [[GEP_2]], align 8
 ; ZVFHDEFAULT-NEXT:    [[ADD_3:%.*]] = add nuw nsw i64 [[ADD_2]], [[LD3]]
 ; ZVFHDEFAULT-NEXT:    ret i64 [[ADD_3]]
@@ -244,8 +244,8 @@ entry:
 define i8 @reduce_and(ptr %a, ptr %b) {
 ; CHECK-LABEL: @reduce_and(
 ; CHECK-NEXT:  entry:
-; CHECK-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds [[STRUCT_BUF:%.*]], ptr [[A:%.*]], i64 0, i32 0, i64 0
-; CHECK-NEXT:    [[ARRAYIDX3:%.*]] = getelementptr inbounds [[STRUCT_BUF]], ptr [[B:%.*]], i64 0, i32 0, i64 0
+; CHECK-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds i8, ptr [[A:%.*]], i64 0
+; CHECK-NEXT:    [[ARRAYIDX3:%.*]] = getelementptr inbounds i8, ptr [[B:%.*]], i64 0
 ; CHECK-NEXT:    [[TMP0:%.*]] = load <8 x i8>, ptr [[ARRAYIDX]], align 1
 ; CHECK-NEXT:    [[TMP1:%.*]] = load <8 x i8>, ptr [[ARRAYIDX3]], align 1
 ; CHECK-NEXT:    [[TMP2:%.*]] = xor <8 x i8> [[TMP1]], [[TMP0]]
@@ -308,8 +308,8 @@ entry:
 define i8 @reduce_or_1(ptr %a, ptr %b) {
 ; CHECK-LABEL: @reduce_or_1(
 ; CHECK-NEXT:  entry:
-; CHECK-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds [[STRUCT_BUF:%.*]], ptr [[A:%.*]], i64 0, i32 0, i64 0
-; CHECK-NEXT:    [[ARRAYIDX3:%.*]] = getelementptr inbounds [[STRUCT_BUF]], ptr [[B:%.*]], i64 0, i32 0, i64 0
+; CHECK-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds i8, ptr [[A:%.*]], i64 0
+; CHECK-NEXT:    [[ARRAYIDX3:%.*]] = getelementptr inbounds i8, ptr [[B:%.*]], i64 0
 ; CHECK-NEXT:    [[TMP0:%.*]] = load <8 x i8>, ptr [[ARRAYIDX]], align 1
 ; CHECK-NEXT:    [[TMP1:%.*]] = load <8 x i8>, ptr [[ARRAYIDX3]], align 1
 ; CHECK-NEXT:    [[TMP2:%.*]] = xor <8 x i8> [[TMP1]], [[TMP0]]
@@ -492,8 +492,8 @@ define void @reduce_or_2() {
 define i8 @reduce_xor(ptr %a, ptr %b) {
 ; CHECK-LABEL: @reduce_xor(
 ; CHECK-NEXT:  entry:
-; CHECK-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds [[STRUCT_BUF:%.*]], ptr [[A:%.*]], i64 0, i32 0, i64 0
-; CHECK-NEXT:    [[ARRAYIDX3:%.*]] = getelementptr inbounds [[STRUCT_BUF]], ptr [[B:%.*]], i64 0, i32 0, i64 0
+; CHECK-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds i8, ptr [[A:%.*]], i64 0
+; CHECK-NEXT:    [[ARRAYIDX3:%.*]] = getelementptr inbounds i8, ptr [[B:%.*]], i64 0
 ; CHECK-NEXT:    [[TMP0:%.*]] = load <8 x i8>, ptr [[ARRAYIDX]], align 1
 ; CHECK-NEXT:    [[TMP1:%.*]] = load <8 x i8>, ptr [[ARRAYIDX3]], align 1
 ; CHECK-NEXT:    [[TMP2:%.*]] = and <8 x i8> [[TMP1]], [[TMP0]]
@@ -558,8 +558,8 @@ entry:
 define i8 @reduce_add(ptr %a, ptr %b) {
 ; CHECK-LABEL: @reduce_add(
 ; CHECK-NEXT:  entry:
-; CHECK-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds [[STRUCT_BUF:%.*]], ptr [[A:%.*]], i64 0, i32 0, i64 0
-; CHECK-NEXT:    [[ARRAYIDX3:%.*]] = getelementptr inbounds [[STRUCT_BUF]], ptr [[B:%.*]], i64 0, i32 0, i64 0
+; CHECK-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds i8, ptr [[A:%.*]], i64 0
+; CHECK-NEXT:    [[ARRAYIDX3:%.*]] = getelementptr inbounds i8, ptr [[B:%.*]], i64 0
 ; CHECK-NEXT:    [[TMP0:%.*]] = load <8 x i8>, ptr [[ARRAYIDX]], align 1
 ; CHECK-NEXT:    [[TMP1:%.*]] = load <8 x i8>, ptr [[ARRAYIDX3]], align 1
 ; CHECK-NEXT:    [[TMP2:%.*]] = and <8 x i8> [[TMP1]], [[TMP0]]
@@ -624,8 +624,8 @@ declare i8 @llvm.smin.i8(i8, i8)
 define i8 @reduce_smin(ptr %a, ptr %b) {
 ; CHECK-LABEL: @reduce_smin(
 ; CHECK-NEXT:  entry:
-; CHECK-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds [[STRUCT_BUF:%.*]], ptr [[A:%.*]], i64 0, i32 0, i64 0
-; CHECK-NEXT:    [[ARRAYIDX3:%.*]] = getelementptr inbounds [[STRUCT_BUF]], ptr [[B:%.*]], i64 0, i32 0, i64 0
+; CHECK-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds i8, ptr [[A:%.*]], i64 0
+; CHECK-NEXT:    [[ARRAYIDX3:%.*]] = getelementptr inbounds i8, ptr [[B:%.*]], i64 0
 ; CHECK-NEXT:    [[TMP0:%.*]] = load <8 x i8>, ptr [[ARRAYIDX]], align 1
 ; CHECK-NEXT:    [[TMP1:%.*]] = load <8 x i8>, ptr [[ARRAYIDX3]], align 1
 ; CHECK-NEXT:    [[TMP2:%.*]] = and <8 x i8> [[TMP1]], [[TMP0]]
@@ -688,8 +688,8 @@ declare i8 @llvm.smax.i8(i8, i8)
 define i8 @reduce_smax(ptr %a, ptr %b) {
 ; CHECK-LABEL: @reduce_smax(
 ; CHECK-NEXT:  entry:
-; CHECK-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds [[STRUCT_BUF:%.*]], ptr [[A:%.*]], i64 0, i32 0, i64 0
-; CHECK-NEXT:    [[ARRAYIDX3:%.*]] = getelementptr inbounds [[STRUCT_BUF]], ptr [[B:%.*]], i64 0, i32 0, i64 0
+; CHECK-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds i8, ptr [[A:%.*]], i64 0
+; CHECK-NEXT:    [[ARRAYIDX3:%.*]] = getelementptr inbounds i8, ptr [[B:%.*]], i64 0
 ; CHECK-NEXT:    [[TMP0:%.*]] = load <8 x i8>, ptr [[ARRAYIDX]], align 1
 ; CHECK-NEXT:    [[TMP1:%.*]] = load <8 x i8>, ptr [[ARRAYIDX3]], align 1
 ; CHECK-NEXT:    [[TMP2:%.*]] = and <8 x i8> [[TMP1]], [[TMP0]]
@@ -752,8 +752,8 @@ declare i8 @llvm.umax.i8(i8, i8)
 define i8 @reduce_umax(ptr %a, ptr %b) {
 ; CHECK-LABEL: @reduce_umax(
 ; CHECK-NEXT:  entry:
-; CHECK-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds [[STRUCT_BUF:%.*]], ptr [[A:%.*]], i64 0, i32 0, i64 0
-; CHECK-NEXT:    [[ARRAYIDX3:%.*]] = getelementptr inbounds [[STRUCT_BUF]], ptr [[B:%.*]], i64 0, i32 0, i64 0
+; CHECK-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds i8, ptr [[A:%.*]], i64 0
+; CHECK-NEXT:    [[ARRAYIDX3:%.*]] = getelementptr inbounds i8, ptr [[B:%.*]], i64 0
 ; CHECK-NEXT:    [[TMP0:%.*]] = load <8 x i8>, ptr [[ARRAYIDX]], align 1
 ; CHECK-NEXT:    [[TMP1:%.*]] = load <8 x i8>, ptr [[ARRAYIDX3]], align 1
 ; CHECK-NEXT:    [[TMP2:%.*]] = and <8 x i8> [[TMP1]], [[TMP0]]
@@ -816,8 +816,8 @@ declare i8 @llvm.umin.i8(i8, i8)
 define i8 @reduce_umin(ptr %a, ptr %b) {
 ; CHECK-LABEL: @reduce_umin(
 ; CHECK-NEXT:  entry:
-; CHECK-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds [[STRUCT_BUF:%.*]], ptr [[A:%.*]], i64 0, i32 0, i64 0
-; CHECK-NEXT:    [[ARRAYIDX3:%.*]] = getelementptr inbounds [[STRUCT_BUF]], ptr [[B:%.*]], i64 0, i32 0, i64 0
+; CHECK-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds i8, ptr [[A:%.*]], i64 0
+; CHECK-NEXT:    [[ARRAYIDX3:%.*]] = getelementptr inbounds i8, ptr [[B:%.*]], i64 0
 ; CHECK-NEXT:    [[TMP0:%.*]] = load <8 x i8>, ptr [[ARRAYIDX]], align 1
 ; CHECK-NEXT:    [[TMP1:%.*]] = load <8 x i8>, ptr [[ARRAYIDX3]], align 1
 ; CHECK-NEXT:    [[TMP2:%.*]] = and <8 x i8> [[TMP1]], [[TMP0]]
@@ -1055,8 +1055,8 @@ declare i32 @llvm.abs.i32(i32, i1)
 
 define i32 @stride_sum_abs_diff(ptr %p, ptr %q, i64 %stride) {
 ; CHECK-LABEL: @stride_sum_abs_diff(
-; CHECK-NEXT:    [[P_2:%.*]] = getelementptr inbounds i32, ptr [[P:%.*]], i64 [[STRIDE:%.*]]
-; CHECK-NEXT:    [[Q_2:%.*]] = getelementptr inbounds i32, ptr [[Q:%.*]], i64 [[STRIDE]]
+; CHECK-NEXT:    [[P_2:%.*]] = getelementptr inbounds [4 x i8], ptr [[P:%.*]], i64 [[STRIDE:%.*]]
+; CHECK-NEXT:    [[Q_2:%.*]] = getelementptr inbounds [4 x i8], ptr [[Q:%.*]], i64 [[STRIDE]]
 ; CHECK-NEXT:    [[TMP1:%.*]] = load <2 x i32>, ptr [[P]], align 4
 ; CHECK-NEXT:    [[TMP2:%.*]] = load <2 x i32>, ptr [[Q]], align 4
 ; CHECK-NEXT:    [[TMP3:%.*]] = load <2 x i32>, ptr [[P_2]], align 4
@@ -1199,11 +1199,11 @@ define i32 @reduce_sum_2arrays_b(ptr noalias noundef %x, ptr noalias %y) {
 define bfloat @fadd_4xbf16(ptr %p) {
 ; CHECK-LABEL: @fadd_4xbf16(
 ; CHECK-NEXT:    [[X0:%.*]] = load bfloat, ptr [[P:%.*]], align 2
-; CHECK-NEXT:    [[P1:%.*]] = getelementptr bfloat, ptr [[P]], i32 1
+; CHECK-NEXT:    [[P1:%.*]] = getelementptr i8, ptr [[P]], i64 2
 ; CHECK-NEXT:    [[X1:%.*]] = load bfloat, ptr [[P1]], align 2
-; CHECK-NEXT:    [[P2:%.*]] = getelementptr bfloat, ptr [[P]], i32 2
+; CHECK-NEXT:    [[P2:%.*]] = getelementptr i8, ptr [[P]], i64 4
 ; CHECK-NEXT:    [[X2:%.*]] = load bfloat, ptr [[P2]], align 2
-; CHECK-NEXT:    [[P3:%.*]] = getelementptr bfloat, ptr [[P]], i32 3
+; CHECK-NEXT:    [[P3:%.*]] = getelementptr i8, ptr [[P]], i64 6
 ; CHECK-NEXT:    [[X3:%.*]] = load bfloat, ptr [[P3]], align 2
 ; CHECK-NEXT:    [[R0:%.*]] = fadd fast bfloat [[X0]], [[X1]]
 ; CHECK-NEXT:    [[R1:%.*]] = fadd fast bfloat [[R0]], [[X2]]
@@ -1229,11 +1229,11 @@ define bfloat @fadd_4xbf16(ptr %p) {
 define bfloat @fmul_4xbf16(ptr %p) {
 ; CHECK-LABEL: @fmul_4xbf16(
 ; CHECK-NEXT:    [[X0:%.*]] = load bfloat, ptr [[P:%.*]], align 2
-; CHECK-NEXT:    [[P1:%.*]] = getelementptr bfloat, ptr [[P]], i32 1
+; CHECK-NEXT:    [[P1:%.*]] = getelementptr i8, ptr [[P]], i64 2
 ; CHECK-NEXT:    [[X1:%.*]] = load bfloat, ptr [[P1]], align 2
-; CHECK-NEXT:    [[P2:%.*]] = getelementptr bfloat, ptr [[P]], i32 2
+; CHECK-NEXT:    [[P2:%.*]] = getelementptr i8, ptr [[P]], i64 4
 ; CHECK-NEXT:    [[X2:%.*]] = load bfloat, ptr [[P2]], align 2
-; CHECK-NEXT:    [[P3:%.*]] = getelementptr bfloat, ptr [[P]], i32 3
+; CHECK-NEXT:    [[P3:%.*]] = getelementptr i8, ptr [[P]], i64 6
 ; CHECK-NEXT:    [[X3:%.*]] = load bfloat, ptr [[P3]], align 2
 ; CHECK-NEXT:    [[R0:%.*]] = fmul fast bfloat [[X0]], [[X1]]
 ; CHECK-NEXT:    [[R1:%.*]] = fmul fast bfloat [[R0]], [[X2]]
@@ -1259,11 +1259,11 @@ define bfloat @fmul_4xbf16(ptr %p) {
 define half @fadd_4xf16(ptr %p) {
 ; ZVFHMIN-LABEL: @fadd_4xf16(
 ; ZVFHMIN-NEXT:    [[X0:%.*]] = load half, ptr [[P:%.*]], align 2
-; ZVFHMIN-NEXT:    [[P1:%.*]] = getelementptr half, ptr [[P]], i32 1
+; ZVFHMIN-NEXT:    [[P1:%.*]] = getelementptr i8, ptr [[P]], i64 2
 ; ZVFHMIN-NEXT:    [[X1:%.*]] = load half, ptr [[P1]], align 2
-; ZVFHMIN-NEXT:    [[P2:%.*]] = getelementptr half, ptr [[P]], i32 2
+; ZVFHMIN-NEXT:    [[P2:%.*]] = getelementptr i8, ptr [[P]], i64 4
 ; ZVFHMIN-NEXT:    [[X2:%.*]] = load half, ptr [[P2]], align 2
-; ZVFHMIN-NEXT:    [[P3:%.*]] = getelementptr half, ptr [[P]], i32 3
+; ZVFHMIN-NEXT:    [[P3:%.*]] = getelementptr i8, ptr [[P]], i64 6
 ; ZVFHMIN-NEXT:    [[X3:%.*]] = load half, ptr [[P3]], align 2
 ; ZVFHMIN-NEXT:    [[R0:%.*]] = fadd fast half [[X0]], [[X1]]
 ; ZVFHMIN-NEXT:    [[R1:%.*]] = fadd fast half [[R0]], [[X2]]
@@ -1294,11 +1294,11 @@ define half @fadd_4xf16(ptr %p) {
 define half @fmul_4xf16(ptr %p) {
 ; CHECK-LABEL: @fmul_4xf16(
 ; CHECK-NEXT:    [[X0:%.*]] = load half, ptr [[P:%.*]], align 2
-; CHECK-NEXT:    [[P1:%.*]] = getelementptr half, ptr [[P]], i32 1
+; CHECK-NEXT:    [[P1:%.*]] = getelementptr i8, ptr [[P]], i64 2
 ; CHECK-NEXT:    [[X1:%.*]] = load half, ptr [[P1]], align 2
-; CHECK-NEXT:    [[P2:%.*]] = getelementptr half, ptr [[P]], i32 2
+; CHECK-NEXT:    [[P2:%.*]] = getelementptr i8, ptr [[P]], i64 4
 ; CHECK-NEXT:    [[X2:%.*]] = load half, ptr [[P2]], align 2
-; CHECK-NEXT:    [[P3:%.*]] = getelementptr half, ptr [[P]], i32 3
+; CHECK-NEXT:    [[P3:%.*]] = getelementptr i8, ptr [[P]], i64 6
 ; CHECK-NEXT:    [[X3:%.*]] = load half, ptr [[P3]], align 2
 ; CHECK-NEXT:    [[R0:%.*]] = fmul fast half [[X0]], [[X1]]
 ; CHECK-NEXT:    [[R1:%.*]] = fmul fast half [[R0]], [[X2]]

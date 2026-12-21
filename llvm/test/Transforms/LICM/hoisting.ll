@@ -441,7 +441,7 @@ loopexit:
 define i32 @test_fence3(ptr %addr, i32 %n, ptr %volatile) {
 ; CHECK-LABEL: @test_fence3(
 ; CHECK-NEXT:  entry:
-; CHECK-NEXT:    [[ADDR_I:%.*]] = getelementptr inbounds i32, ptr [[ADDR:%.*]], i64 8
+; CHECK-NEXT:    [[ADDR_I:%.*]] = getelementptr inbounds i8, ptr [[ADDR:%.*]], i64 32
 ; CHECK-NEXT:    store atomic i32 5, ptr [[ADDR_I]] unordered, align 8
 ; CHECK-NEXT:    fence release
 ; CHECK-NEXT:    [[INVST:%.*]] = call ptr @llvm.invariant.start.p0(i64 4, ptr [[ADDR_I]])
@@ -490,7 +490,7 @@ loopexit:
 define i32 @test_fence4(ptr %addr, i32 %n, ptr %volatile) {
 ; CHECK-LABEL: @test_fence4(
 ; CHECK-NEXT:  entry:
-; CHECK-NEXT:    [[ADDR_I:%.*]] = getelementptr inbounds i32, ptr [[ADDR:%.*]], i64 8
+; CHECK-NEXT:    [[ADDR_I:%.*]] = getelementptr inbounds i8, ptr [[ADDR:%.*]], i64 32
 ; CHECK-NEXT:    br label [[LOOP:%.*]]
 ; CHECK:       loop:
 ; CHECK-NEXT:    [[INDVAR:%.*]] = phi i32 [ [[INDVAR_NEXT:%.*]], [[LOOP]] ], [ 0, [[ENTRY:%.*]] ]

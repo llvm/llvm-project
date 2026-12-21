@@ -11,7 +11,7 @@ define void @test_widen(ptr noalias %a, ptr readnone %b) {
 ; WIDE-NEXT:    br label %[[VECTOR_BODY:.*]]
 ; WIDE:       [[VECTOR_BODY]]:
 ; WIDE-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
-; WIDE-NEXT:    [[TMP0:%.*]] = getelementptr i16, ptr [[B]], i64 [[INDEX]]
+; WIDE-NEXT:    [[TMP0:%.*]] = getelementptr [2 x i8], ptr [[B]], i64 [[INDEX]]
 ; WIDE-NEXT:    [[WIDE_LOAD:%.*]] = load <4 x i16>, ptr [[TMP0]], align 2
 ; WIDE-NEXT:    [[TMP1:%.*]] = trunc <4 x i16> [[WIDE_LOAD]] to <4 x i8>
 ; WIDE-NEXT:    [[TMP2:%.*]] = call <4 x i8> @foo_vector(<4 x i8> [[TMP1]])
@@ -26,7 +26,7 @@ define void @test_widen(ptr noalias %a, ptr readnone %b) {
 ; WIDE-NEXT:    br label %[[FOR_BODY:.*]]
 ; WIDE:       [[FOR_BODY]]:
 ; WIDE-NEXT:    [[INDVARS_IV:%.*]] = phi i64 [ 1024, %[[SCALAR_PH]] ], [ [[INDVARS_IV_NEXT:%.*]], %[[FOR_BODY]] ]
-; WIDE-NEXT:    [[GEP:%.*]] = getelementptr i16, ptr [[B]], i64 [[INDVARS_IV]]
+; WIDE-NEXT:    [[GEP:%.*]] = getelementptr [2 x i8], ptr [[B]], i64 [[INDVARS_IV]]
 ; WIDE-NEXT:    [[LOAD:%.*]] = load i16, ptr [[GEP]], align 2
 ; WIDE-NEXT:    [[TRUNC:%.*]] = trunc i16 [[LOAD]] to i8
 ; WIDE-NEXT:    [[CALL:%.*]] = call i8 @foo(i8 [[TRUNC]]) #[[ATTR0:[0-9]+]]
@@ -46,7 +46,7 @@ define void @test_widen(ptr noalias %a, ptr readnone %b) {
 ; NARROW-NEXT:    br label %[[VECTOR_BODY:.*]]
 ; NARROW:       [[VECTOR_BODY]]:
 ; NARROW-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
-; NARROW-NEXT:    [[TMP0:%.*]] = getelementptr i16, ptr [[B]], i64 [[INDEX]]
+; NARROW-NEXT:    [[TMP0:%.*]] = getelementptr [2 x i8], ptr [[B]], i64 [[INDEX]]
 ; NARROW-NEXT:    [[WIDE_LOAD:%.*]] = load <2 x i16>, ptr [[TMP0]], align 2
 ; NARROW-NEXT:    [[TMP1:%.*]] = trunc <2 x i16> [[WIDE_LOAD]] to <2 x i8>
 ; NARROW-NEXT:    [[TMP2:%.*]] = extractelement <2 x i8> [[TMP1]], i64 0
@@ -66,7 +66,7 @@ define void @test_widen(ptr noalias %a, ptr readnone %b) {
 ; NARROW-NEXT:    br label %[[FOR_BODY:.*]]
 ; NARROW:       [[FOR_BODY]]:
 ; NARROW-NEXT:    [[INDVARS_IV:%.*]] = phi i64 [ 1024, %[[SCALAR_PH]] ], [ [[INDVARS_IV_NEXT:%.*]], %[[FOR_BODY]] ]
-; NARROW-NEXT:    [[GEP:%.*]] = getelementptr i16, ptr [[B]], i64 [[INDVARS_IV]]
+; NARROW-NEXT:    [[GEP:%.*]] = getelementptr [2 x i8], ptr [[B]], i64 [[INDVARS_IV]]
 ; NARROW-NEXT:    [[LOAD:%.*]] = load i16, ptr [[GEP]], align 2
 ; NARROW-NEXT:    [[TRUNC:%.*]] = trunc i16 [[LOAD]] to i8
 ; NARROW-NEXT:    [[CALL:%.*]] = call i8 @foo(i8 [[TRUNC]]) #[[ATTR0]]

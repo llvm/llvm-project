@@ -4,7 +4,7 @@
 
 ; CHECK: swifterror value can only be loaded and stored from, or as a swifterror argument!
 ; CHECK: ptr %error_ptr_ref
-; CHECK: %t = getelementptr inbounds ptr, ptr %error_ptr_ref, i64 1
+; CHECK: %t = getelementptr inbounds i8, ptr %error_ptr_ref, i64 8
 define float @foo(ptr swifterror %error_ptr_ref) {
   %t = getelementptr inbounds ptr, ptr %error_ptr_ref, i64 1
   ret float 1.0

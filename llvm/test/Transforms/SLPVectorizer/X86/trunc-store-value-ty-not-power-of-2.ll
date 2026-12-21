@@ -9,7 +9,7 @@ define void @test_2_i24_stores(ptr %A) {
 ; CHECK-SAME: ptr [[A:%.*]]) {
 ; CHECK-NEXT:    [[L:%.*]] = load i24, ptr [[A]], align 4
 ; CHECK-NEXT:    store i24 [[L]], ptr [[A]], align 1
-; CHECK-NEXT:    [[GEP:%.*]] = getelementptr i24, ptr [[A]], i64 1
+; CHECK-NEXT:    [[GEP:%.*]] = getelementptr i8, ptr [[A]], i64 4
 ; CHECK-NEXT:    store i24 0, ptr [[GEP]], align 1
 ; CHECK-NEXT:    ret void
 ;
@@ -117,12 +117,12 @@ define void @test_access_i24_directly(ptr %src, ptr noalias %dst) "target-cpu"="
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    [[TMP0:%.*]] = load i64, ptr [[SRC]], align 8
 ; CHECK-NEXT:    [[TMP1:%.*]] = trunc i64 [[TMP0]] to i24
-; CHECK-NEXT:    [[GEP_SRC:%.*]] = getelementptr inbounds [[STRUCT_D:%.*]], ptr [[SRC]], i64 0, i32 1
+; CHECK-NEXT:    [[GEP_SRC:%.*]] = getelementptr inbounds i8, ptr [[SRC]], i64 3
 ; CHECK-NEXT:    [[BF_LOAD:%.*]] = load i24, ptr [[GEP_SRC]], align 1
 ; CHECK-NEXT:    [[BF_VALUE:%.*]] = and i24 [[TMP1]], 8388607
 ; CHECK-NEXT:    [[BF_CLEAR:%.*]] = and i24 [[BF_LOAD]], -8388608
 ; CHECK-NEXT:    [[BF_SET:%.*]] = or disjoint i24 [[BF_CLEAR]], [[BF_VALUE]]
-; CHECK-NEXT:    [[GEP_DST:%.*]] = getelementptr inbounds [[STRUCT_D]], ptr [[DST]], i64 0, i32 1
+; CHECK-NEXT:    [[GEP_DST:%.*]] = getelementptr inbounds i8, ptr [[DST]], i64 3
 ; CHECK-NEXT:    store i24 [[BF_SET]], ptr [[GEP_DST]], align 1
 ; CHECK-NEXT:    store i24 0, ptr [[DST]], align 8
 ; CHECK-NEXT:    ret void

@@ -87,7 +87,7 @@ define void @do_not_sink_interleave6_to_loop(<8 x i16> %src0, <8 x i16> %src1, <
 ; CHECK-NEXT:    br label %[[LOOP:.*]]
 ; CHECK:       [[LOOP]]:
 ; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[NEXT:%.*]], %[[LOOP]] ]
-; CHECK-NEXT:    [[PTR:%.*]] = getelementptr <48 x i16>, ptr [[DST]], i64 [[IV]]
+; CHECK-NEXT:    [[PTR:%.*]] = getelementptr [128 x i8], ptr [[DST]], i64 [[IV]]
 ; CHECK-NEXT:    store <48 x i16> [[INTERLEAVE]], ptr [[PTR]], align 128
 ; CHECK-NEXT:    [[NEXT]] = add nuw i64 [[IV]], 1
 ; CHECK-NEXT:    [[DONE:%.*]] = icmp eq i64 [[NEXT]], [[N]]

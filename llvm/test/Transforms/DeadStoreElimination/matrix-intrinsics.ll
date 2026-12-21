@@ -204,7 +204,7 @@ define void @dead_non_matrix_store(ptr noalias %src, ptr noalias %dst) {
 ; CHECK-LABEL: define void @dead_non_matrix_store(
 ; CHECK-SAME: ptr noalias [[SRC:%.*]], ptr noalias [[DST:%.*]]) {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
-; CHECK-NEXT:    [[DST_OFFSET:%.*]] = getelementptr inbounds double, ptr [[SRC]], i32 6
+; CHECK-NEXT:    [[DST_OFFSET:%.*]] = getelementptr inbounds i8, ptr [[SRC]], i64 48
 ; CHECK-NEXT:    store double 4.200000e+01, ptr [[DST_OFFSET]], align 8
 ; CHECK-NEXT:    [[L:%.*]] = call <8 x double> @llvm.matrix.column.major.load.v8f64.i32(ptr [[SRC]], i32 4, i1 false, i32 4, i32 2)
 ; CHECK-NEXT:    call void @llvm.matrix.column.major.store.v8f64.i32(<8 x double> [[L]], ptr [[DST]], i32 4, i1 false, i32 4, i32 2)
@@ -222,7 +222,7 @@ define void @live_non_matrix_store(ptr %ptr) {
 ; CHECK-LABEL: define void @live_non_matrix_store(
 ; CHECK-SAME: ptr [[PTR:%.*]]) {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
-; CHECK-NEXT:    [[PTR_OFFSET:%.*]] = getelementptr inbounds double, ptr [[PTR]], i32 6
+; CHECK-NEXT:    [[PTR_OFFSET:%.*]] = getelementptr inbounds i8, ptr [[PTR]], i64 48
 ; CHECK-NEXT:    store double 4.200000e+01, ptr [[PTR_OFFSET]], align 8
 ; CHECK-NEXT:    [[L:%.*]] = call <8 x double> @llvm.matrix.column.major.load.v8f64.i32(ptr [[PTR]], i32 4, i1 false, i32 4, i32 2)
 ; CHECK-NEXT:    call void @llvm.matrix.column.major.store.v8f64.i32(<8 x double> [[L]], ptr [[PTR]], i32 4, i1 false, i32 4, i32 2)

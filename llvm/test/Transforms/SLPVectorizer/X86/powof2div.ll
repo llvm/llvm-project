@@ -54,29 +54,29 @@ define void @powof2div_nonuniform(ptr noalias nocapture %a, ptr noalias nocaptur
 ; SSE-NEXT:    [[ADD:%.*]] = add nsw i32 [[TMP1]], [[TMP0]]
 ; SSE-NEXT:    [[DIV:%.*]] = sdiv i32 [[ADD]], 2
 ; SSE-NEXT:    store i32 [[DIV]], ptr [[A:%.*]], align 4
-; SSE-NEXT:    [[ARRAYIDX3:%.*]] = getelementptr inbounds i32, ptr [[B]], i64 1
+; SSE-NEXT:    [[ARRAYIDX3:%.*]] = getelementptr inbounds i8, ptr [[B]], i64 4
 ; SSE-NEXT:    [[TMP2:%.*]] = load i32, ptr [[ARRAYIDX3]], align 4
-; SSE-NEXT:    [[ARRAYIDX4:%.*]] = getelementptr inbounds i32, ptr [[C]], i64 1
+; SSE-NEXT:    [[ARRAYIDX4:%.*]] = getelementptr inbounds i8, ptr [[C]], i64 4
 ; SSE-NEXT:    [[TMP3:%.*]] = load i32, ptr [[ARRAYIDX4]], align 4
 ; SSE-NEXT:    [[ADD5:%.*]] = add nsw i32 [[TMP3]], [[TMP2]]
 ; SSE-NEXT:    [[DIV6:%.*]] = sdiv i32 [[ADD5]], 4
-; SSE-NEXT:    [[ARRAYIDX7:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 1
+; SSE-NEXT:    [[ARRAYIDX7:%.*]] = getelementptr inbounds i8, ptr [[A]], i64 4
 ; SSE-NEXT:    store i32 [[DIV6]], ptr [[ARRAYIDX7]], align 4
-; SSE-NEXT:    [[ARRAYIDX8:%.*]] = getelementptr inbounds i32, ptr [[B]], i64 2
+; SSE-NEXT:    [[ARRAYIDX8:%.*]] = getelementptr inbounds i8, ptr [[B]], i64 8
 ; SSE-NEXT:    [[TMP4:%.*]] = load i32, ptr [[ARRAYIDX8]], align 4
-; SSE-NEXT:    [[ARRAYIDX9:%.*]] = getelementptr inbounds i32, ptr [[C]], i64 2
+; SSE-NEXT:    [[ARRAYIDX9:%.*]] = getelementptr inbounds i8, ptr [[C]], i64 8
 ; SSE-NEXT:    [[TMP5:%.*]] = load i32, ptr [[ARRAYIDX9]], align 4
 ; SSE-NEXT:    [[ADD10:%.*]] = add nsw i32 [[TMP5]], [[TMP4]]
 ; SSE-NEXT:    [[DIV11:%.*]] = sdiv i32 [[ADD10]], 8
-; SSE-NEXT:    [[ARRAYIDX12:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 2
+; SSE-NEXT:    [[ARRAYIDX12:%.*]] = getelementptr inbounds i8, ptr [[A]], i64 8
 ; SSE-NEXT:    store i32 [[DIV11]], ptr [[ARRAYIDX12]], align 4
-; SSE-NEXT:    [[ARRAYIDX13:%.*]] = getelementptr inbounds i32, ptr [[B]], i64 3
+; SSE-NEXT:    [[ARRAYIDX13:%.*]] = getelementptr inbounds i8, ptr [[B]], i64 12
 ; SSE-NEXT:    [[TMP6:%.*]] = load i32, ptr [[ARRAYIDX13]], align 4
-; SSE-NEXT:    [[ARRAYIDX14:%.*]] = getelementptr inbounds i32, ptr [[C]], i64 3
+; SSE-NEXT:    [[ARRAYIDX14:%.*]] = getelementptr inbounds i8, ptr [[C]], i64 12
 ; SSE-NEXT:    [[TMP7:%.*]] = load i32, ptr [[ARRAYIDX14]], align 4
 ; SSE-NEXT:    [[ADD15:%.*]] = add nsw i32 [[TMP7]], [[TMP6]]
 ; SSE-NEXT:    [[DIV16:%.*]] = sdiv i32 [[ADD15]], 16
-; SSE-NEXT:    [[ARRAYIDX17:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 3
+; SSE-NEXT:    [[ARRAYIDX17:%.*]] = getelementptr inbounds i8, ptr [[A]], i64 12
 ; SSE-NEXT:    store i32 [[DIV16]], ptr [[ARRAYIDX17]], align 4
 ; SSE-NEXT:    ret void
 ;

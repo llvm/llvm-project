@@ -21,7 +21,7 @@ define dso_local noundef i1 @_Z10find_shortPssj(ptr nocapture noundef readonly %
 ; CHECK-NEXT:    [[TMP14:%.*]] = icmp eq i64 [[TMP13]], [[TMP7]]
 ; CHECK-NEXT:    br i1 [[TMP14]], label [[TMP20:%.*]], label [[TMP15]]
 ; CHECK:       15:
-; CHECK-NEXT:    [[TMP16:%.*]] = getelementptr inbounds i16, ptr [[TMP0]], i64 [[TMP13]]
+; CHECK-NEXT:    [[TMP16:%.*]] = getelementptr inbounds [2 x i8], ptr [[TMP0]], i64 [[TMP13]]
 ; CHECK-NEXT:    [[TMP17:%.*]] = load i16, ptr [[TMP16]], align 2
 ; CHECK-NEXT:    [[TMP18:%.*]] = zext i16 [[TMP17]] to i32
 ; CHECK-NEXT:    [[TMP19:%.*]] = icmp eq i32 [[TMP18]], [[TMP4]]

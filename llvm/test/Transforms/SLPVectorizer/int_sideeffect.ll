@@ -33,9 +33,9 @@ declare void @foo()
 
 define void @test_inaccessiblememonly(ptr %p) {
 ; CHECK-LABEL: @test_inaccessiblememonly(
-; CHECK-NEXT:    [[P1:%.*]] = getelementptr float, ptr [[P:%.*]], i64 1
-; CHECK-NEXT:    [[P2:%.*]] = getelementptr float, ptr [[P]], i64 2
-; CHECK-NEXT:    [[P3:%.*]] = getelementptr float, ptr [[P]], i64 3
+; CHECK-NEXT:    [[P1:%.*]] = getelementptr i8, ptr [[P:%.*]], i64 4
+; CHECK-NEXT:    [[P2:%.*]] = getelementptr i8, ptr [[P]], i64 8
+; CHECK-NEXT:    [[P3:%.*]] = getelementptr i8, ptr [[P]], i64 12
 ; CHECK-NEXT:    [[L0:%.*]] = load float, ptr [[P]], align 4
 ; CHECK-NEXT:    [[L1:%.*]] = load float, ptr [[P1]], align 4
 ; CHECK-NEXT:    [[L2:%.*]] = load float, ptr [[P2]], align 4

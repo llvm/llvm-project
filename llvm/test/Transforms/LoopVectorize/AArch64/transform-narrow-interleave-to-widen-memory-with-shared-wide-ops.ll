@@ -19,18 +19,18 @@ define void @store_groups_sharing_first_member(ptr noalias %A, ptr noalias %B, p
 ; VF2:       [[VECTOR_BODY]]:
 ; VF2-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
 ; VF2-NEXT:    [[TMP2:%.*]] = shl nuw nsw i64 [[INDEX]], 1
-; VF2-NEXT:    [[TMP3:%.*]] = getelementptr inbounds i64, ptr [[B]], i64 [[TMP2]]
+; VF2-NEXT:    [[TMP3:%.*]] = getelementptr inbounds [8 x i8], ptr [[B]], i64 [[TMP2]]
 ; VF2-NEXT:    [[WIDE_VEC:%.*]] = load <4 x i64>, ptr [[TMP3]], align 8
 ; VF2-NEXT:    [[WIDE_LOAD:%.*]] = shufflevector <4 x i64> [[WIDE_VEC]], <4 x i64> poison, <2 x i32> <i32 0, i32 2>
 ; VF2-NEXT:    [[STRIDED_VEC5:%.*]] = shufflevector <4 x i64> [[WIDE_VEC]], <4 x i64> poison, <2 x i32> <i32 1, i32 3>
 ; VF2-NEXT:    [[TMP4:%.*]] = mul <2 x i64> [[WIDE_LOAD]], [[TMP1]]
 ; VF2-NEXT:    [[TMP9:%.*]] = mul <2 x i64> [[STRIDED_VEC5]], [[BROADCAST_SPLAT2]]
 ; VF2-NEXT:    [[TMP10:%.*]] = mul <2 x i64> [[STRIDED_VEC5]], [[BROADCAST_SPLAT4]]
-; VF2-NEXT:    [[TMP5:%.*]] = getelementptr inbounds i64, ptr [[A]], i64 [[TMP2]]
+; VF2-NEXT:    [[TMP5:%.*]] = getelementptr inbounds [8 x i8], ptr [[A]], i64 [[TMP2]]
 ; VF2-NEXT:    [[TMP11:%.*]] = shufflevector <2 x i64> [[TMP4]], <2 x i64> [[TMP9]], <4 x i32> <i32 0, i32 1, i32 2, i32 3>
 ; VF2-NEXT:    [[INTERLEAVED_VEC:%.*]] = shufflevector <4 x i64> [[TMP11]], <4 x i64> poison, <4 x i32> <i32 0, i32 2, i32 1, i32 3>
 ; VF2-NEXT:    store <4 x i64> [[INTERLEAVED_VEC]], ptr [[TMP5]], align 8
-; VF2-NEXT:    [[TMP6:%.*]] = getelementptr inbounds i64, ptr [[C]], i64 [[TMP2]]
+; VF2-NEXT:    [[TMP6:%.*]] = getelementptr inbounds [8 x i8], ptr [[C]], i64 [[TMP2]]
 ; VF2-NEXT:    [[TMP8:%.*]] = shufflevector <2 x i64> [[TMP4]], <2 x i64> [[TMP10]], <4 x i32> <i32 0, i32 1, i32 2, i32 3>
 ; VF2-NEXT:    [[INTERLEAVED_VEC6:%.*]] = shufflevector <4 x i64> [[TMP8]], <4 x i64> poison, <4 x i32> <i32 0, i32 2, i32 1, i32 3>
 ; VF2-NEXT:    store <4 x i64> [[INTERLEAVED_VEC6]], ptr [[TMP6]], align 8
@@ -86,13 +86,13 @@ define void @store_groups_sharing_second_member(ptr noalias %A, ptr noalias %B, 
 ; VF2:       [[VECTOR_BODY]]:
 ; VF2-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
 ; VF2-NEXT:    [[TMP4:%.*]] = shl nuw nsw i64 [[INDEX]], 1
-; VF2-NEXT:    [[TMP5:%.*]] = getelementptr inbounds i64, ptr [[B]], i64 [[TMP4]]
+; VF2-NEXT:    [[TMP5:%.*]] = getelementptr inbounds [8 x i8], ptr [[B]], i64 [[TMP4]]
 ; VF2-NEXT:    [[WIDE_LOAD:%.*]] = load <2 x i64>, ptr [[TMP5]], align 8
 ; VF2-NEXT:    [[TMP6:%.*]] = mul <2 x i64> [[WIDE_LOAD]], [[TMP1]]
 ; VF2-NEXT:    [[TMP7:%.*]] = mul <2 x i64> [[WIDE_LOAD]], [[TMP3]]
-; VF2-NEXT:    [[TMP8:%.*]] = getelementptr inbounds i64, ptr [[A]], i64 [[TMP4]]
+; VF2-NEXT:    [[TMP8:%.*]] = getelementptr inbounds [8 x i8], ptr [[A]], i64 [[TMP4]]
 ; VF2-NEXT:    store <2 x i64> [[TMP6]], ptr [[TMP8]], align 8
-; VF2-NEXT:    [[TMP9:%.*]] = getelementptr inbounds i64, ptr [[C]], i64 [[TMP4]]
+; VF2-NEXT:    [[TMP9:%.*]] = getelementptr inbounds [8 x i8], ptr [[C]], i64 [[TMP4]]
 ; VF2-NEXT:    store <2 x i64> [[TMP7]], ptr [[TMP9]], align 8
 ; VF2-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], 1
 ; VF2-NEXT:    [[TMP10:%.*]] = icmp eq i64 [[INDEX_NEXT]], 100
@@ -146,15 +146,15 @@ define void @store_groups_sharing_members_at_swapped_indices(ptr noalias %A, ptr
 ; VF2:       [[VECTOR_BODY]]:
 ; VF2-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
 ; VF2-NEXT:    [[TMP4:%.*]] = shl nuw nsw i64 [[INDEX]], 1
-; VF2-NEXT:    [[TMP5:%.*]] = getelementptr inbounds i64, ptr [[B]], i64 [[INDEX]]
+; VF2-NEXT:    [[TMP5:%.*]] = getelementptr inbounds [8 x i8], ptr [[B]], i64 [[INDEX]]
 ; VF2-NEXT:    [[BROADCAST_SPLAT:%.*]] = load <2 x i64>, ptr [[TMP5]], align 8
 ; VF2-NEXT:    [[TMP8:%.*]] = mul <2 x i64> [[BROADCAST_SPLAT]], [[TMP1]]
 ; VF2-NEXT:    [[TMP3:%.*]] = mul <2 x i64> [[BROADCAST_SPLAT]], [[BROADCAST_SPLAT2]]
-; VF2-NEXT:    [[TMP10:%.*]] = getelementptr inbounds i64, ptr [[A]], i64 [[TMP4]]
+; VF2-NEXT:    [[TMP10:%.*]] = getelementptr inbounds [8 x i8], ptr [[A]], i64 [[TMP4]]
 ; VF2-NEXT:    [[TMP6:%.*]] = shufflevector <2 x i64> [[TMP8]], <2 x i64> [[TMP3]], <4 x i32> <i32 0, i32 1, i32 2, i32 3>
 ; VF2-NEXT:    [[INTERLEAVED_VEC:%.*]] = shufflevector <4 x i64> [[TMP6]], <4 x i64> poison, <4 x i32> <i32 0, i32 2, i32 1, i32 3>
 ; VF2-NEXT:    store <4 x i64> [[INTERLEAVED_VEC]], ptr [[TMP10]], align 8
-; VF2-NEXT:    [[TMP11:%.*]] = getelementptr inbounds i64, ptr [[C]], i64 [[TMP4]]
+; VF2-NEXT:    [[TMP11:%.*]] = getelementptr inbounds [8 x i8], ptr [[C]], i64 [[TMP4]]
 ; VF2-NEXT:    [[TMP7:%.*]] = shufflevector <2 x i64> [[TMP3]], <2 x i64> [[TMP8]], <4 x i32> <i32 0, i32 1, i32 2, i32 3>
 ; VF2-NEXT:    [[INTERLEAVED_VEC3:%.*]] = shufflevector <4 x i64> [[TMP7]], <4 x i64> poison, <4 x i32> <i32 0, i32 2, i32 1, i32 3>
 ; VF2-NEXT:    store <4 x i64> [[INTERLEAVED_VEC3]], ptr [[TMP11]], align 8
@@ -209,7 +209,7 @@ define void @wide_bin_ops_sharing_operand_with_different_members(ptr noalias %A,
 ; VF2:       [[VECTOR_BODY]]:
 ; VF2-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
 ; VF2-NEXT:    [[TMP2:%.*]] = shl nuw nsw i64 [[INDEX]], 1
-; VF2-NEXT:    [[TMP3:%.*]] = getelementptr inbounds i64, ptr [[B]], i64 [[TMP2]]
+; VF2-NEXT:    [[TMP3:%.*]] = getelementptr inbounds [8 x i8], ptr [[B]], i64 [[TMP2]]
 ; VF2-NEXT:    [[WIDE_VEC:%.*]] = load <4 x i64>, ptr [[TMP3]], align 8
 ; VF2-NEXT:    [[WIDE_LOAD:%.*]] = shufflevector <4 x i64> [[WIDE_VEC]], <4 x i64> poison, <2 x i32> <i32 0, i32 2>
 ; VF2-NEXT:    [[STRIDED_VEC5:%.*]] = shufflevector <4 x i64> [[WIDE_VEC]], <4 x i64> poison, <2 x i32> <i32 1, i32 3>
@@ -218,7 +218,7 @@ define void @wide_bin_ops_sharing_operand_with_different_members(ptr noalias %A,
 ; VF2-NEXT:    [[TMP10:%.*]] = add <2 x i64> [[STRIDED_VEC5]], [[BROADCAST_SPLAT4]]
 ; VF2-NEXT:    [[TMP5:%.*]] = mul <2 x i64> [[TMP4]], [[TMP4]]
 ; VF2-NEXT:    [[TMP11:%.*]] = mul <2 x i64> [[TMP9]], [[TMP10]]
-; VF2-NEXT:    [[TMP6:%.*]] = getelementptr inbounds i64, ptr [[A]], i64 [[TMP2]]
+; VF2-NEXT:    [[TMP6:%.*]] = getelementptr inbounds [8 x i8], ptr [[A]], i64 [[TMP2]]
 ; VF2-NEXT:    [[TMP8:%.*]] = shufflevector <2 x i64> [[TMP5]], <2 x i64> [[TMP11]], <4 x i32> <i32 0, i32 1, i32 2, i32 3>
 ; VF2-NEXT:    [[INTERLEAVED_VEC:%.*]] = shufflevector <4 x i64> [[TMP8]], <4 x i64> poison, <4 x i32> <i32 0, i32 2, i32 1, i32 3>
 ; VF2-NEXT:    store <4 x i64> [[INTERLEAVED_VEC]], ptr [[TMP6]], align 8
@@ -270,13 +270,13 @@ define void @wide_ops_used_by_multiple_groups_with_same_members(ptr noalias %A, 
 ; VF2:       [[VECTOR_BODY]]:
 ; VF2-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
 ; VF2-NEXT:    [[TMP2:%.*]] = shl nuw nsw i64 [[INDEX]], 1
-; VF2-NEXT:    [[TMP3:%.*]] = getelementptr inbounds i64, ptr [[B]], i64 [[TMP2]]
+; VF2-NEXT:    [[TMP3:%.*]] = getelementptr inbounds [8 x i8], ptr [[B]], i64 [[TMP2]]
 ; VF2-NEXT:    [[WIDE_LOAD:%.*]] = load <2 x i64>, ptr [[TMP3]], align 8
 ; VF2-NEXT:    [[TMP4:%.*]] = add <2 x i64> [[WIDE_LOAD]], [[TMP1]]
 ; VF2-NEXT:    [[TMP5:%.*]] = mul <2 x i64> [[TMP4]], [[TMP4]]
-; VF2-NEXT:    [[TMP6:%.*]] = getelementptr inbounds i64, ptr [[A]], i64 [[TMP2]]
+; VF2-NEXT:    [[TMP6:%.*]] = getelementptr inbounds [8 x i8], ptr [[A]], i64 [[TMP2]]
 ; VF2-NEXT:    store <2 x i64> [[TMP5]], ptr [[TMP6]], align 8
-; VF2-NEXT:    [[TMP7:%.*]] = getelementptr inbounds i64, ptr [[C]], i64 [[TMP2]]
+; VF2-NEXT:    [[TMP7:%.*]] = getelementptr inbounds [8 x i8], ptr [[C]], i64 [[TMP2]]
 ; VF2-NEXT:    store <2 x i64> [[TMP4]], ptr [[TMP7]], align 8
 ; VF2-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], 1
 ; VF2-NEXT:    [[TMP8:%.*]] = icmp eq i64 [[INDEX_NEXT]], 100
@@ -341,9 +341,9 @@ define void @store_groups_sharing_invariant_ops_swapped(ptr noalias %A, ptr noal
 ; VF2:       [[VECTOR_BODY]]:
 ; VF2-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
 ; VF2-NEXT:    [[TMP10:%.*]] = shl nuw nsw i64 [[INDEX]], 1
-; VF2-NEXT:    [[TMP11:%.*]] = getelementptr inbounds i64, ptr [[A]], i64 [[TMP10]]
+; VF2-NEXT:    [[TMP11:%.*]] = getelementptr inbounds [8 x i8], ptr [[A]], i64 [[TMP10]]
 ; VF2-NEXT:    store <2 x i64> [[TMP5]], ptr [[TMP11]], align 8
-; VF2-NEXT:    [[TMP12:%.*]] = getelementptr inbounds i64, ptr [[C]], i64 [[TMP10]]
+; VF2-NEXT:    [[TMP12:%.*]] = getelementptr inbounds [8 x i8], ptr [[C]], i64 [[TMP10]]
 ; VF2-NEXT:    store <2 x i64> [[TMP9]], ptr [[TMP12]], align 8
 ; VF2-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], 1
 ; VF2-NEXT:    [[TMP13:%.*]] = icmp eq i64 [[INDEX_NEXT]], 100

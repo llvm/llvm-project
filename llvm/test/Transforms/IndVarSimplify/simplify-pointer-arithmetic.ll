@@ -9,7 +9,7 @@ define i1 @can_simplify_ult_i32_ptr_len_zext(ptr %p.base, i32 %len) {
 ; CHECK-LABEL: @can_simplify_ult_i32_ptr_len_zext(
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    [[EXT:%.*]] = zext i32 [[LEN:%.*]] to i64
-; CHECK-NEXT:    [[P_END:%.*]] = getelementptr inbounds i32, ptr [[P_BASE:%.*]], i64 [[EXT]]
+; CHECK-NEXT:    [[P_END:%.*]] = getelementptr inbounds [4 x i8], ptr [[P_BASE:%.*]], i64 [[EXT]]
 ; CHECK-NEXT:    [[LEN_NONZERO:%.*]] = icmp ne i32 [[LEN]], 0
 ; CHECK-NEXT:    br i1 [[LEN_NONZERO]], label [[HEADER_PREHEADER:%.*]], label [[TRAP:%.*]]
 ; CHECK:       header.preheader:
@@ -25,7 +25,7 @@ define i1 @can_simplify_ult_i32_ptr_len_zext(ptr %p.base, i32 %len) {
 ; CHECK-NEXT:    [[I_ULT_EXT:%.*]] = icmp samesign ult i64 [[I]], [[EXT]]
 ; CHECK-NEXT:    br i1 [[I_ULT_EXT]], label [[LATCH]], label [[TRAP_LOOPEXIT:%.*]]
 ; CHECK:       latch:
-; CHECK-NEXT:    [[P_INC]] = getelementptr inbounds i32, ptr [[P]], i64 1
+; CHECK-NEXT:    [[P_INC]] = getelementptr inbounds i8, ptr [[P]], i64 4
 ; CHECK-NEXT:    [[C:%.*]] = icmp ne ptr [[P_INC]], [[P_END]]
 ; CHECK-NEXT:    store i32 0, ptr [[P]], align 4
 ; CHECK-NEXT:    br i1 [[C]], label [[HEADER]], label [[EXIT:%.*]]
@@ -62,7 +62,7 @@ exit:
 define i1 @cannot_simplify_ult_i32_ptr_len_ult(ptr %p.base, i64 %len) {
 ; CHECK-LABEL: @cannot_simplify_ult_i32_ptr_len_ult(
 ; CHECK-NEXT:  entry:
-; CHECK-NEXT:    [[P_END:%.*]] = getelementptr inbounds i32, ptr [[P_BASE:%.*]], i64 [[LEN:%.*]]
+; CHECK-NEXT:    [[P_END:%.*]] = getelementptr inbounds [4 x i8], ptr [[P_BASE:%.*]], i64 [[LEN:%.*]]
 ; CHECK-NEXT:    [[LEN_NONZERO:%.*]] = icmp ne i64 [[LEN]], 0
 ; CHECK-NEXT:    br i1 [[LEN_NONZERO]], label [[HEADER_PREHEADER:%.*]], label [[TRAP:%.*]]
 ; CHECK:       header.preheader:
@@ -78,7 +78,7 @@ define i1 @cannot_simplify_ult_i32_ptr_len_ult(ptr %p.base, i64 %len) {
 ; CHECK-NEXT:    [[I_ULT_EXT:%.*]] = icmp ult i64 [[I]], [[LEN]]
 ; CHECK-NEXT:    br i1 [[I_ULT_EXT]], label [[LATCH]], label [[TRAP_LOOPEXIT:%.*]]
 ; CHECK:       latch:
-; CHECK-NEXT:    [[P_INC]] = getelementptr inbounds i32, ptr [[P]], i64 1
+; CHECK-NEXT:    [[P_INC]] = getelementptr inbounds i8, ptr [[P]], i64 4
 ; CHECK-NEXT:    [[C:%.*]] = icmp ne ptr [[P_INC]], [[P_END]]
 ; CHECK-NEXT:    store i32 0, ptr [[P]], align 4
 ; CHECK-NEXT:    br i1 [[C]], label [[HEADER]], label [[EXIT:%.*]]
@@ -115,7 +115,7 @@ define i1 @cannot_simplify_ult_i32_ptr_len_zext(ptr %p.base, i32 %len) {
 ; CHECK-LABEL: @cannot_simplify_ult_i32_ptr_len_zext(
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    [[EXT:%.*]] = zext i32 [[LEN:%.*]] to i64
-; CHECK-NEXT:    [[P_END:%.*]] = getelementptr inbounds i32, ptr [[P_BASE:%.*]], i64 [[EXT]]
+; CHECK-NEXT:    [[P_END:%.*]] = getelementptr inbounds [4 x i8], ptr [[P_BASE:%.*]], i64 [[EXT]]
 ; CHECK-NEXT:    [[LEN_NONZERO:%.*]] = icmp ne i32 [[LEN]], 0
 ; CHECK-NEXT:    br i1 [[LEN_NONZERO]], label [[HEADER_PREHEADER:%.*]], label [[TRAP:%.*]]
 ; CHECK:       header.preheader:
@@ -131,7 +131,7 @@ define i1 @cannot_simplify_ult_i32_ptr_len_zext(ptr %p.base, i32 %len) {
 ; CHECK-NEXT:    [[I_ULT_EXT:%.*]] = icmp samesign ult i64 [[I]], [[EXT]]
 ; CHECK-NEXT:    br i1 [[I_ULT_EXT]], label [[LATCH]], label [[TRAP_LOOPEXIT:%.*]]
 ; CHECK:       latch:
-; CHECK-NEXT:    [[P_INC]] = getelementptr inbounds i32, ptr [[P]], i64 1
+; CHECK-NEXT:    [[P_INC]] = getelementptr inbounds i8, ptr [[P]], i64 4
 ; CHECK-NEXT:    [[C:%.*]] = icmp ne ptr [[P_INC]], [[P_END]]
 ; CHECK-NEXT:    store i32 0, ptr [[P]], align 4
 ; CHECK-NEXT:    br i1 [[C]], label [[HEADER]], label [[EXIT:%.*]]
@@ -168,7 +168,7 @@ define i1 @can_simplify_ule_i32_ptr_len_zext(ptr %p.base, i32 %len) {
 ; CHECK-LABEL: @can_simplify_ule_i32_ptr_len_zext(
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    [[EXT:%.*]] = zext i32 [[LEN:%.*]] to i64
-; CHECK-NEXT:    [[P_END:%.*]] = getelementptr inbounds i32, ptr [[P_BASE:%.*]], i64 [[EXT]]
+; CHECK-NEXT:    [[P_END:%.*]] = getelementptr inbounds [4 x i8], ptr [[P_BASE:%.*]], i64 [[EXT]]
 ; CHECK-NEXT:    [[LEN_NONZERO:%.*]] = icmp ne i32 [[LEN]], 0
 ; CHECK-NEXT:    br i1 [[LEN_NONZERO]], label [[HEADER_PREHEADER:%.*]], label [[TRAP:%.*]]
 ; CHECK:       header.preheader:
@@ -184,7 +184,7 @@ define i1 @can_simplify_ule_i32_ptr_len_zext(ptr %p.base, i32 %len) {
 ; CHECK-NEXT:    [[I_ULT_EXT:%.*]] = icmp samesign ule i64 [[I]], [[EXT]]
 ; CHECK-NEXT:    br i1 [[I_ULT_EXT]], label [[LATCH]], label [[TRAP_LOOPEXIT:%.*]]
 ; CHECK:       latch:
-; CHECK-NEXT:    [[P_INC]] = getelementptr inbounds i32, ptr [[P]], i64 1
+; CHECK-NEXT:    [[P_INC]] = getelementptr inbounds i8, ptr [[P]], i64 4
 ; CHECK-NEXT:    [[C:%.*]] = icmp ne ptr [[P_INC]], [[P_END]]
 ; CHECK-NEXT:    store i32 0, ptr [[P]], align 4
 ; CHECK-NEXT:    br i1 [[C]], label [[HEADER]], label [[EXIT:%.*]]
@@ -223,7 +223,7 @@ define i1 @can_simplify_uge_i32_ptr_len_zext(ptr %p.base, i32 %len) {
 ; CHECK-LABEL: @can_simplify_uge_i32_ptr_len_zext(
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    [[EXT:%.*]] = zext i32 [[LEN:%.*]] to i64
-; CHECK-NEXT:    [[P_END:%.*]] = getelementptr inbounds i32, ptr [[P_BASE:%.*]], i64 [[EXT]]
+; CHECK-NEXT:    [[P_END:%.*]] = getelementptr inbounds [4 x i8], ptr [[P_BASE:%.*]], i64 [[EXT]]
 ; CHECK-NEXT:    [[LEN_NONZERO:%.*]] = icmp ne i32 [[LEN]], 0
 ; CHECK-NEXT:    br i1 [[LEN_NONZERO]], label [[HEADER_PREHEADER:%.*]], label [[TRAP:%.*]]
 ; CHECK:       header.preheader:
@@ -239,7 +239,7 @@ define i1 @can_simplify_uge_i32_ptr_len_zext(ptr %p.base, i32 %len) {
 ; CHECK-NEXT:    [[I_UGE_EXT:%.*]] = icmp samesign uge i64 [[I]], [[EXT]]
 ; CHECK-NEXT:    br i1 [[I_UGE_EXT]], label [[TRAP_LOOPEXIT:%.*]], label [[LATCH]]
 ; CHECK:       latch:
-; CHECK-NEXT:    [[P_INC]] = getelementptr inbounds i32, ptr [[P]], i64 1
+; CHECK-NEXT:    [[P_INC]] = getelementptr inbounds i8, ptr [[P]], i64 4
 ; CHECK-NEXT:    [[C:%.*]] = icmp ne ptr [[P_INC]], [[P_END]]
 ; CHECK-NEXT:    store i32 0, ptr [[P]], align 4
 ; CHECK-NEXT:    br i1 [[C]], label [[HEADER]], label [[EXIT:%.*]]
@@ -275,7 +275,7 @@ exit:
 define i1 @cannot_simplify_uge_i32_ptr_len(ptr %p.base, i64 %len) {
 ; CHECK-LABEL: @cannot_simplify_uge_i32_ptr_len(
 ; CHECK-NEXT:  entry:
-; CHECK-NEXT:    [[P_END:%.*]] = getelementptr inbounds i32, ptr [[P_BASE:%.*]], i64 [[LEN:%.*]]
+; CHECK-NEXT:    [[P_END:%.*]] = getelementptr inbounds [4 x i8], ptr [[P_BASE:%.*]], i64 [[LEN:%.*]]
 ; CHECK-NEXT:    [[LEN_NONZERO:%.*]] = icmp ne i64 [[LEN]], 0
 ; CHECK-NEXT:    br i1 [[LEN_NONZERO]], label [[HEADER_PREHEADER:%.*]], label [[TRAP:%.*]]
 ; CHECK:       header.preheader:
@@ -291,7 +291,7 @@ define i1 @cannot_simplify_uge_i32_ptr_len(ptr %p.base, i64 %len) {
 ; CHECK-NEXT:    [[I_UGE_EXT:%.*]] = icmp uge i64 [[I]], [[LEN]]
 ; CHECK-NEXT:    br i1 [[I_UGE_EXT]], label [[TRAP_LOOPEXIT:%.*]], label [[LATCH]]
 ; CHECK:       latch:
-; CHECK-NEXT:    [[P_INC]] = getelementptr inbounds i32, ptr [[P]], i64 1
+; CHECK-NEXT:    [[P_INC]] = getelementptr inbounds i8, ptr [[P]], i64 4
 ; CHECK-NEXT:    [[C:%.*]] = icmp ne ptr [[P_INC]], [[P_END]]
 ; CHECK-NEXT:    store i32 0, ptr [[P]], align 4
 ; CHECK-NEXT:    br i1 [[C]], label [[HEADER]], label [[EXIT:%.*]]
@@ -327,7 +327,7 @@ define i1 @cannot_simplify_uge_i32_ptr_len_zext_step_2(ptr %p.base, i32 %len) {
 ; CHECK-LABEL: @cannot_simplify_uge_i32_ptr_len_zext_step_2(
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    [[EXT:%.*]] = zext i32 [[LEN:%.*]] to i64
-; CHECK-NEXT:    [[P_END:%.*]] = getelementptr inbounds i32, ptr [[P_BASE:%.*]], i64 [[EXT]]
+; CHECK-NEXT:    [[P_END:%.*]] = getelementptr inbounds [4 x i8], ptr [[P_BASE:%.*]], i64 [[EXT]]
 ; CHECK-NEXT:    [[LEN_NONZERO:%.*]] = icmp ne i32 [[LEN]], 0
 ; CHECK-NEXT:    br i1 [[LEN_NONZERO]], label [[HEADER_PREHEADER:%.*]], label [[TRAP:%.*]]
 ; CHECK:       header.preheader:
@@ -343,7 +343,7 @@ define i1 @cannot_simplify_uge_i32_ptr_len_zext_step_2(ptr %p.base, i32 %len) {
 ; CHECK-NEXT:    [[I_UGE_EXT:%.*]] = icmp samesign uge i64 [[I]], [[EXT]]
 ; CHECK-NEXT:    br i1 [[I_UGE_EXT]], label [[TRAP_LOOPEXIT:%.*]], label [[LATCH]]
 ; CHECK:       latch:
-; CHECK-NEXT:    [[P_INC]] = getelementptr inbounds i32, ptr [[P]], i64 1
+; CHECK-NEXT:    [[P_INC]] = getelementptr inbounds i8, ptr [[P]], i64 4
 ; CHECK-NEXT:    [[C:%.*]] = icmp ne ptr [[P_INC]], [[P_END]]
 ; CHECK-NEXT:    store i32 0, ptr [[P]], align 4
 ; CHECK-NEXT:    br i1 [[C]], label [[HEADER]], label [[EXIT:%.*]]

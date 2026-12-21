@@ -30,7 +30,7 @@ define void @_ZN1DC1Ev(ptr nocapture %this) unnamed_addr uwtable align 2 {
 ; CHECK-LABEL: @_ZN1DC1Ev(
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    call void @_ZN24CompositeEditCommandImplC2Ev()
-; CHECK-NEXT:    store ptr getelementptr inbounds ([3 x ptr], ptr @_ZTV1D, i64 0, i64 2), ptr [[THIS:%.*]], align 8
+; CHECK-NEXT:    store ptr getelementptr inbounds (i8, ptr @_ZTV1D, i64 16), ptr [[THIS:%.*]], align 8
 ; CHECK-NEXT:    ret void
 ;
 entry:
@@ -43,7 +43,7 @@ define void @_ZN1DC2Ev(ptr nocapture %this) unnamed_addr uwtable align 2 {
 ; CHECK-LABEL: @_ZN1DC2Ev(
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    call void @_ZN24CompositeEditCommandImplC2Ev()
-; CHECK-NEXT:    store ptr getelementptr inbounds ([3 x ptr], ptr @_ZTV1D, i64 0, i64 2), ptr [[THIS:%.*]], align 8
+; CHECK-NEXT:    store ptr getelementptr inbounds (i8, ptr @_ZTV1D, i64 16), ptr [[THIS:%.*]], align 8
 ; CHECK-NEXT:    ret void
 ;
 entry:
@@ -70,7 +70,7 @@ define void @_Z3fn1v(i1 %arg) uwtable personality ptr @__gxx_personality_v0 {
 ; CHECK-NEXT:    invoke void @_ZN24CompositeEditCommandImplC2Ev()
 ; CHECK-NEXT:    to label [[_ZN1DC1EV_EXIT:%.*]] unwind label [[LPAD:%.*]]
 ; CHECK:       _ZN1DC1Ev.exit:
-; CHECK-NEXT:    store ptr getelementptr inbounds ([3 x ptr], ptr @_ZTV1D, i64 0, i64 2), ptr [[CALL]], align 8
+; CHECK-NEXT:    store ptr getelementptr inbounds (i8, ptr @_ZTV1D, i64 16), ptr [[CALL]], align 8
 ; CHECK-NEXT:    [[_REF_I_I_I:%.*]] = getelementptr inbounds i8, ptr [[CALL]], i64 8
 ; CHECK-NEXT:    [[TMP0:%.*]] = load i32, ptr [[_REF_I_I_I]], align 4
 ; CHECK-NEXT:    [[INC_I_I_I:%.*]] = add nsw i32 [[TMP0]], 1
@@ -159,7 +159,7 @@ define void @_ZN1BI1DEC1EPS0_(ptr nocapture %this, ptr %p1) unnamed_addr uwtable
 ; CHECK-LABEL: @_ZN1BI1DEC1EPS0_(
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    store ptr [[P1:%.*]], ptr [[THIS:%.*]], align 8
-; CHECK-NEXT:    [[_REF_I_I:%.*]] = getelementptr inbounds [[CLASS_D:%.*]], ptr [[P1]], i64 0, i32 0, i32 0, i32 1, i32 0, i32 0
+; CHECK-NEXT:    [[_REF_I_I:%.*]] = getelementptr inbounds i8, ptr [[P1]], i64 8
 ; CHECK-NEXT:    [[TMP0:%.*]] = load i32, ptr [[_REF_I_I]], align 4
 ; CHECK-NEXT:    [[INC_I_I:%.*]] = add nsw i32 [[TMP0]], 1
 ; CHECK-NEXT:    store i32 [[INC_I_I]], ptr [[_REF_I_I]], align 4
@@ -197,7 +197,7 @@ define void @_ZN1BI1DED1Ev(ptr nocapture readonly %this, i1 %arg) unnamed_addr u
 ; CHECK-LABEL: @_ZN1BI1DED1Ev(
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[THIS:%.*]], align 8
-; CHECK-NEXT:    [[_REF_I_I:%.*]] = getelementptr inbounds [[CLASS_D:%.*]], ptr [[TMP0]], i64 0, i32 0, i32 0, i32 1, i32 0, i32 0
+; CHECK-NEXT:    [[_REF_I_I:%.*]] = getelementptr inbounds i8, ptr [[TMP0]], i64 8
 ; CHECK-NEXT:    [[TMP1:%.*]] = load i32, ptr [[_REF_I_I]], align 4
 ; CHECK-NEXT:    [[TOBOOL_I_I:%.*]] = icmp eq i32 [[TMP1]], 0
 ; CHECK-NEXT:    br i1 [[TOBOOL_I_I]], label [[_ZN1BI1DED2EV_EXIT:%.*]], label [[DELETE_NOTNULL_I_I:%.*]]
@@ -233,7 +233,7 @@ define void @_ZN1BI1DED2Ev(ptr nocapture readonly %this, i1 %arg) unnamed_addr u
 ; CHECK-LABEL: @_ZN1BI1DED2Ev(
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[THIS:%.*]], align 8
-; CHECK-NEXT:    [[_REF_I:%.*]] = getelementptr inbounds [[CLASS_D:%.*]], ptr [[TMP0]], i64 0, i32 0, i32 0, i32 1, i32 0, i32 0
+; CHECK-NEXT:    [[_REF_I:%.*]] = getelementptr inbounds i8, ptr [[TMP0]], i64 8
 ; CHECK-NEXT:    [[TMP1:%.*]] = load i32, ptr [[_REF_I]], align 4
 ; CHECK-NEXT:    [[TOBOOL_I:%.*]] = icmp eq i32 [[TMP1]], 0
 ; CHECK-NEXT:    br i1 [[TOBOOL_I]], label [[_ZN1AI1CE5DEREFEV_EXIT:%.*]], label [[DELETE_NOTNULL_I:%.*]]
@@ -297,7 +297,7 @@ define void @_ZN1BI1DEC2EPS0_(ptr nocapture %this, ptr %p1) unnamed_addr uwtable
 ; CHECK-LABEL: @_ZN1BI1DEC2EPS0_(
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    store ptr [[P1:%.*]], ptr [[THIS:%.*]], align 8
-; CHECK-NEXT:    [[_REF_I:%.*]] = getelementptr inbounds [[CLASS_D:%.*]], ptr [[P1]], i64 0, i32 0, i32 0, i32 1, i32 0, i32 0
+; CHECK-NEXT:    [[_REF_I:%.*]] = getelementptr inbounds i8, ptr [[P1]], i64 8
 ; CHECK-NEXT:    [[TMP0:%.*]] = load i32, ptr [[_REF_I]], align 4
 ; CHECK-NEXT:    [[INC_I:%.*]] = add nsw i32 [[TMP0]], 1
 ; CHECK-NEXT:    store i32 [[INC_I]], ptr [[_REF_I]], align 4

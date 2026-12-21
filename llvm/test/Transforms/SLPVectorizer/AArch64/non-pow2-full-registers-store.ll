@@ -15,12 +15,12 @@ define void @add_12xi32(ptr noalias %a, ptr noalias %b, ptr noalias %c) {
 ; POW2-ONLY-LABEL: define void @add_12xi32(
 ; POW2-ONLY-SAME: ptr noalias [[A:%.*]], ptr noalias [[B:%.*]], ptr noalias [[C:%.*]]) {
 ; POW2-ONLY-NEXT:  [[ENTRY:.*:]]
-; POW2-ONLY-NEXT:    [[A4:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 4
-; POW2-ONLY-NEXT:    [[A8:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 8
-; POW2-ONLY-NEXT:    [[B4:%.*]] = getelementptr inbounds i32, ptr [[B]], i64 4
-; POW2-ONLY-NEXT:    [[B8:%.*]] = getelementptr inbounds i32, ptr [[B]], i64 8
-; POW2-ONLY-NEXT:    [[C4:%.*]] = getelementptr inbounds i32, ptr [[C]], i64 4
-; POW2-ONLY-NEXT:    [[C8:%.*]] = getelementptr inbounds i32, ptr [[C]], i64 8
+; POW2-ONLY-NEXT:    [[A4:%.*]] = getelementptr inbounds i8, ptr [[A]], i64 16
+; POW2-ONLY-NEXT:    [[A8:%.*]] = getelementptr inbounds i8, ptr [[A]], i64 32
+; POW2-ONLY-NEXT:    [[B4:%.*]] = getelementptr inbounds i8, ptr [[B]], i64 16
+; POW2-ONLY-NEXT:    [[B8:%.*]] = getelementptr inbounds i8, ptr [[B]], i64 32
+; POW2-ONLY-NEXT:    [[C4:%.*]] = getelementptr inbounds i8, ptr [[C]], i64 16
+; POW2-ONLY-NEXT:    [[C8:%.*]] = getelementptr inbounds i8, ptr [[C]], i64 32
 ; POW2-ONLY-NEXT:    [[TMP0:%.*]] = load <4 x i32>, ptr [[A]], align 4
 ; POW2-ONLY-NEXT:    [[TMP1:%.*]] = load <4 x i32>, ptr [[B]], align 4
 ; POW2-ONLY-NEXT:    [[TMP2:%.*]] = add <4 x i32> [[TMP0]], [[TMP1]]

@@ -45,7 +45,7 @@ define void @simple(ptr %p, i64 %n) {
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  ir-bb<loop>:
 ; CHECK-NEXT:    IR   %iv = phi i64 [ 0, %entry ], [ %iv.next, %loop ] (extra operand: vp<%bc.resume.val> from scalar.ph)
-; CHECK-NEXT:    IR   %gep = getelementptr i32, ptr %p, i64 %iv
+; CHECK-NEXT:    IR   %gep = getelementptr [4 x i8], ptr %p, i64 %iv
 ; CHECK-NEXT:    IR   store i32 0, ptr %gep, align 4
 ; CHECK-NEXT:    IR   %iv.next = add i64 %iv, 1
 ; CHECK-NEXT:    IR   %cmp = icmp ult i64 %iv.next, %n

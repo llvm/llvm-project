@@ -99,8 +99,8 @@ define void @call_block_scanned_first(ptr %a, ptr %b, ptr %q) {
 ; THR5-LABEL: define void @call_block_scanned_first(
 ; THR5-SAME: ptr [[A:%.*]], ptr [[B:%.*]], ptr [[Q:%.*]]) {
 ; THR5-NEXT:  [[ENTRY:.*:]]
-; THR5-NEXT:    [[A1P:%.*]] = getelementptr double, ptr [[A]], i64 1
-; THR5-NEXT:    [[B1P:%.*]] = getelementptr double, ptr [[B]], i64 1
+; THR5-NEXT:    [[A1P:%.*]] = getelementptr i8, ptr [[A]], i64 8
+; THR5-NEXT:    [[B1P:%.*]] = getelementptr i8, ptr [[B]], i64 8
 ; THR5-NEXT:    [[W0:%.*]] = load double, ptr [[A]], align 8
 ; THR5-NEXT:    [[W1:%.*]] = load double, ptr [[A1P]], align 8
 ; THR5-NEXT:    [[V0:%.*]] = load double, ptr [[B]], align 8
@@ -116,7 +116,7 @@ define void @call_block_scanned_first(ptr %a, ptr %b, ptr %q) {
 ; THR5-NEXT:    [[T1:%.*]] = fmul double [[V1]], 9.000000e+00
 ; THR5-NEXT:    [[R0:%.*]] = fsub double [[U0]], [[T0]]
 ; THR5-NEXT:    [[R1:%.*]] = fsub double [[U1]], [[T1]]
-; THR5-NEXT:    [[Q1:%.*]] = getelementptr double, ptr [[Q]], i64 1
+; THR5-NEXT:    [[Q1:%.*]] = getelementptr i8, ptr [[Q]], i64 8
 ; THR5-NEXT:    store double [[R0]], ptr [[Q]], align 8
 ; THR5-NEXT:    store double [[R1]], ptr [[Q1]], align 8
 ; THR5-NEXT:    ret void

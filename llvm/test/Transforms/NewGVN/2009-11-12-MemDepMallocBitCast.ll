@@ -5,7 +5,7 @@
 
 define i64 @test() {
 ; CHECK-LABEL: define i64 @test() {
-; CHECK-NEXT:    [[MUL:%.*]] = mul i64 4, ptrtoint (ptr getelementptr (i64, ptr null, i64 1) to i64)
+; CHECK-NEXT:    [[MUL:%.*]] = mul i64 4, ptrtoint (ptr getelementptr (i8, ptr null, i64 8) to i64)
 ; CHECK-NEXT:    [[TMP1:%.*]] = tail call ptr @malloc(i64 [[MUL]])
 ; CHECK-NEXT:    store i8 42, ptr [[TMP1]], align 1
 ; CHECK-NEXT:    [[Y:%.*]] = load i64, ptr [[TMP1]], align 4

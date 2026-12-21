@@ -17,9 +17,9 @@ define void @fmul_reduction_extracts_free_for_fmul_users(ptr %vp, ptr %sp, ptr %
 ; CHECK-NEXT:    br label %[[LOOP:.*]]
 ; CHECK:       [[LOOP]]:
 ; CHECK-NEXT:    [[I:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[I_NEXT:%.*]], %[[LOOP]] ]
-; CHECK-NEXT:    [[VPTR:%.*]] = getelementptr <2 x double>, ptr [[VP]], i64 [[I]]
+; CHECK-NEXT:    [[VPTR:%.*]] = getelementptr [16 x i8], ptr [[VP]], i64 [[I]]
 ; CHECK-NEXT:    [[V:%.*]] = load <2 x double>, ptr [[VPTR]], align 16
-; CHECK-NEXT:    [[SPTR:%.*]] = getelementptr double, ptr [[SP]], i64 [[I]]
+; CHECK-NEXT:    [[SPTR:%.*]] = getelementptr [8 x i8], ptr [[SP]], i64 [[I]]
 ; CHECK-NEXT:    [[S:%.*]] = load double, ptr [[SPTR]], align 8
 ; CHECK-NEXT:    [[E0:%.*]] = extractelement <2 x double> [[V]], i64 0
 ; CHECK-NEXT:    [[E1:%.*]] = extractelement <2 x double> [[V]], i64 1
@@ -31,13 +31,13 @@ define void @fmul_reduction_extracts_free_for_fmul_users(ptr %vp, ptr %sp, ptr %
 ; CHECK-NEXT:    [[U0:%.*]] = fmul fast double [[E0]], [[S]]
 ; CHECK-NEXT:    [[U1:%.*]] = fmul fast double [[E1]], [[D]]
 ; CHECK-NEXT:    [[U2:%.*]] = fmul fast double [[E1]], [[S]]
-; CHECK-NEXT:    [[O0:%.*]] = getelementptr double, ptr [[OUT]], i64 [[I]]
+; CHECK-NEXT:    [[O0:%.*]] = getelementptr [8 x i8], ptr [[OUT]], i64 [[I]]
 ; CHECK-NEXT:    store double [[U0]], ptr [[O0]], align 8
 ; CHECK-NEXT:    [[I_N:%.*]] = add i64 [[I]], [[N]]
-; CHECK-NEXT:    [[O1:%.*]] = getelementptr double, ptr [[OUT]], i64 [[I_N]]
+; CHECK-NEXT:    [[O1:%.*]] = getelementptr [8 x i8], ptr [[OUT]], i64 [[I_N]]
 ; CHECK-NEXT:    store double [[U1]], ptr [[O1]], align 8
 ; CHECK-NEXT:    [[I_2N:%.*]] = add i64 [[I_N]], [[N]]
-; CHECK-NEXT:    [[O2:%.*]] = getelementptr double, ptr [[OUT]], i64 [[I_2N]]
+; CHECK-NEXT:    [[O2:%.*]] = getelementptr [8 x i8], ptr [[OUT]], i64 [[I_2N]]
 ; CHECK-NEXT:    store double [[U2]], ptr [[O2]], align 8
 ; CHECK-NEXT:    [[I_NEXT]] = add nuw i64 [[I]], 1
 ; CHECK-NEXT:    [[CMP:%.*]] = icmp ult i64 [[I_NEXT]], [[N]]
@@ -104,9 +104,9 @@ define void @fsub_reduction_extracts_credited(ptr %vp, ptr %sp, ptr %ap, ptr %bp
 ; CHECK-NEXT:    br label %[[LOOP:.*]]
 ; CHECK:       [[LOOP]]:
 ; CHECK-NEXT:    [[I:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[I_NEXT:%.*]], %[[LOOP]] ]
-; CHECK-NEXT:    [[VPTR:%.*]] = getelementptr <2 x double>, ptr [[VP]], i64 [[I]]
+; CHECK-NEXT:    [[VPTR:%.*]] = getelementptr [16 x i8], ptr [[VP]], i64 [[I]]
 ; CHECK-NEXT:    [[V:%.*]] = load <2 x double>, ptr [[VPTR]], align 16
-; CHECK-NEXT:    [[SPTR:%.*]] = getelementptr double, ptr [[SP]], i64 [[I]]
+; CHECK-NEXT:    [[SPTR:%.*]] = getelementptr [8 x i8], ptr [[SP]], i64 [[I]]
 ; CHECK-NEXT:    [[S:%.*]] = load double, ptr [[SPTR]], align 8
 ; CHECK-NEXT:    [[TMP2:%.*]] = fsub fast <2 x double> [[V]], [[TMP1]]
 ; CHECK-NEXT:    [[M2:%.*]] = fmul fast double [[S]], [[C]]

@@ -9,7 +9,7 @@
 
 define void @test(ptr %live_thread) {
 ; CHECK-LABEL: @test(
-; CHECK-NEXT:    [[NEXT_UNPROCESSED_:%.*]] = getelementptr inbounds [[CLASS_LIVETHREAD:%.*]], ptr [[LIVE_THREAD:%.*]], i64 0, i32 1
+; CHECK-NEXT:    [[NEXT_UNPROCESSED_:%.*]] = getelementptr inbounds i8, ptr [[LIVE_THREAD:%.*]], i64 8
 ; CHECK-NEXT:    br label [[LOOP:%.*]]
 ; CHECK:       loop:
 ; CHECK-NEXT:    store ptr undef, ptr [[NEXT_UNPROCESSED_]], align 8

@@ -17,11 +17,11 @@ define void @foo(ptr %p, i32 %n) nounwind {
 ; CHECK:       bb2:
 ; CHECK-NEXT:    [[I_01:%.*]] = phi i32 [ [[TMP7:%.*]], [[BB3:%.*]] ], [ 0, [[BB_NPH]] ]
 ; CHECK-NEXT:    [[TMP1:%.*]] = sext i32 [[I_01]] to i64
-; CHECK-NEXT:    [[TMP2:%.*]] = getelementptr double, ptr [[P:%.*]], i64 [[TMP1]]
+; CHECK-NEXT:    [[TMP2:%.*]] = getelementptr [8 x i8], ptr [[P:%.*]], i64 [[TMP1]]
 ; CHECK-NEXT:    [[TMP3:%.*]] = load double, ptr [[TMP2]], align 8
 ; CHECK-NEXT:    [[TMP4:%.*]] = fmul double [[TMP3]], 1.100000e+00
 ; CHECK-NEXT:    [[TMP5:%.*]] = sext i32 [[I_01]] to i64
-; CHECK-NEXT:    [[TMP6:%.*]] = getelementptr double, ptr [[P]], i64 [[TMP5]]
+; CHECK-NEXT:    [[TMP6:%.*]] = getelementptr [8 x i8], ptr [[P]], i64 [[TMP5]]
 ; CHECK-NEXT:    store double [[TMP4]], ptr [[TMP6]], align 8
 ; CHECK-NEXT:    [[TMP7]] = add nuw nsw i32 [[I_01]], 1
 ; CHECK-NEXT:    br label [[BB3]]

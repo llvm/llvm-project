@@ -14,7 +14,7 @@ target datalayout = "e-p:64:64-ni:4"
 define void @mixed_int_float_loads(ptr %ptr) {
 ; CHECK-LABEL: define void @mixed_int_float_loads(
 ; CHECK-SAME: ptr [[PTR:%.*]]) {
-; CHECK-NEXT:    [[PTR0:%.*]] = getelementptr i32, ptr [[PTR]], i32 0
+; CHECK-NEXT:    [[PTR0:%.*]] = getelementptr i8, ptr [[PTR]], i64 0
 ; CHECK-NEXT:    [[VECIINITL:%.*]] = load <2 x i32>, ptr [[PTR0]], align 4, !sandboxvec [[META0:![0-9]+]]
 ; CHECK-NEXT:    [[UNPACK:%.*]] = extractelement <2 x i32> [[VECIINITL]], i32 0, !sandboxvec [[META0]]
 ; CHECK-NEXT:    [[UNPACK1:%.*]] = extractelement <2 x i32> [[VECIINITL]], i32 1, !sandboxvec [[META0]]
@@ -34,7 +34,7 @@ define void @mixed_int_float_loads(ptr %ptr) {
 define void @mixed_ptr_int_loads(ptr %ptr) {
 ; CHECK-LABEL: define void @mixed_ptr_int_loads(
 ; CHECK-SAME: ptr [[PTR:%.*]]) {
-; CHECK-NEXT:    [[PTR0:%.*]] = getelementptr i64, ptr [[PTR]], i32 0
+; CHECK-NEXT:    [[PTR0:%.*]] = getelementptr i8, ptr [[PTR]], i64 0
 ; CHECK-NEXT:    [[VECIINITL:%.*]] = load <2 x i64>, ptr [[PTR0]], align 8, !sandboxvec [[META1:![0-9]+]]
 ; CHECK-NEXT:    [[UNPACK:%.*]] = extractelement <2 x i64> [[VECIINITL]], i32 0, !sandboxvec [[META1]]
 ; CHECK-NEXT:    [[VCAST:%.*]] = inttoptr i64 [[UNPACK]] to ptr, !sandboxvec [[META1]]
@@ -54,7 +54,7 @@ define void @mixed_ptr_int_loads(ptr %ptr) {
 define void @mixed_double_int_loads(ptr %ptr) {
 ; CHECK-LABEL: define void @mixed_double_int_loads(
 ; CHECK-SAME: ptr [[PTR:%.*]]) {
-; CHECK-NEXT:    [[PTR0:%.*]] = getelementptr i8, ptr [[PTR]], i32 0
+; CHECK-NEXT:    [[PTR0:%.*]] = getelementptr i8, ptr [[PTR]], i64 0
 ; CHECK-NEXT:    [[VECIINITL:%.*]] = load <4 x i32>, ptr [[PTR0]], align 8, !sandboxvec [[META2:![0-9]+]]
 ; CHECK-NEXT:    [[UNPACK:%.*]] = shufflevector <4 x i32> [[VECIINITL]], <4 x i32> poison, <2 x i32> <i32 0, i32 1>, !sandboxvec [[META2]]
 ; CHECK-NEXT:    [[VCAST:%.*]] = bitcast <2 x i32> [[UNPACK]] to double, !sandboxvec [[META2]]
@@ -77,7 +77,7 @@ define void @mixed_double_int_loads(ptr %ptr) {
 define void @mixed_vector_element_loads(ptr %ptr) {
 ; CHECK-LABEL: define void @mixed_vector_element_loads(
 ; CHECK-SAME: ptr [[PTR:%.*]]) {
-; CHECK-NEXT:    [[PTR0:%.*]] = getelementptr i8, ptr [[PTR]], i32 0
+; CHECK-NEXT:    [[PTR0:%.*]] = getelementptr i8, ptr [[PTR]], i64 0
 ; CHECK-NEXT:    [[VECIINITL:%.*]] = load <4 x i32>, ptr [[PTR0]], align 8, !sandboxvec [[META3:![0-9]+]]
 ; CHECK-NEXT:    [[UNPACK:%.*]] = shufflevector <4 x i32> [[VECIINITL]], <4 x i32> poison, <2 x i32> <i32 0, i32 1>, !sandboxvec [[META3]]
 ; CHECK-NEXT:    [[VCAST:%.*]] = bitcast <2 x i32> [[UNPACK]] to <2 x float>, !sandboxvec [[META3]]
@@ -99,7 +99,7 @@ define void @mixed_vector_element_loads(ptr %ptr) {
 define void @mixed_i64_v2float_loads(ptr %ptr) {
 ; CHECK-LABEL: define void @mixed_i64_v2float_loads(
 ; CHECK-SAME: ptr [[PTR:%.*]]) {
-; CHECK-NEXT:    [[PTR0:%.*]] = getelementptr i8, ptr [[PTR]], i32 0
+; CHECK-NEXT:    [[PTR0:%.*]] = getelementptr i8, ptr [[PTR]], i64 0
 ; CHECK-NEXT:    [[VECIINITL:%.*]] = load <4 x i32>, ptr [[PTR0]], align 4, !sandboxvec [[META4:![0-9]+]]
 ; CHECK-NEXT:    [[UNPACK:%.*]] = shufflevector <4 x i32> [[VECIINITL]], <4 x i32> poison, <2 x i32> <i32 0, i32 1>, !sandboxvec [[META4]]
 ; CHECK-NEXT:    [[VCAST:%.*]] = bitcast <2 x i32> [[UNPACK]] to i64, !sandboxvec [[META4]]
@@ -120,7 +120,7 @@ define void @mixed_i64_v2float_loads(ptr %ptr) {
 define void @mixed_loads_no_uses(ptr %ptr) {
 ; CHECK-LABEL: define void @mixed_loads_no_uses(
 ; CHECK-SAME: ptr [[PTR:%.*]]) {
-; CHECK-NEXT:    [[PTR0:%.*]] = getelementptr i32, ptr [[PTR]], i32 0
+; CHECK-NEXT:    [[PTR0:%.*]] = getelementptr i8, ptr [[PTR]], i64 0
 ; CHECK-NEXT:    [[VECIINITL:%.*]] = load <2 x i32>, ptr [[PTR0]], align 4, !sandboxvec [[META5:![0-9]+]]
 ; CHECK-NEXT:    ret void
 ;
@@ -135,7 +135,7 @@ define void @mixed_loads_no_uses(ptr %ptr) {
 define void @mixed_int_float_multi_use(ptr %ptr) {
 ; CHECK-LABEL: define void @mixed_int_float_multi_use(
 ; CHECK-SAME: ptr [[PTR:%.*]]) {
-; CHECK-NEXT:    [[PTR0:%.*]] = getelementptr i32, ptr [[PTR]], i32 0
+; CHECK-NEXT:    [[PTR0:%.*]] = getelementptr i8, ptr [[PTR]], i64 0
 ; CHECK-NEXT:    [[VECIINITL:%.*]] = load <2 x i32>, ptr [[PTR0]], align 4, !sandboxvec [[META6:![0-9]+]]
 ; CHECK-NEXT:    [[UNPACK:%.*]] = extractelement <2 x i32> [[VECIINITL]], i32 0, !sandboxvec [[META6]]
 ; CHECK-NEXT:    [[UNPACK1:%.*]] = extractelement <2 x i32> [[VECIINITL]], i32 1, !sandboxvec [[META6]]
@@ -157,7 +157,7 @@ define void @mixed_int_float_multi_use(ptr %ptr) {
 define void @mixed_ptr_i32_i32_loads(ptr %ptr) {
 ; CHECK-LABEL: define void @mixed_ptr_i32_i32_loads(
 ; CHECK-SAME: ptr [[PTR:%.*]]) {
-; CHECK-NEXT:    [[PTR0:%.*]] = getelementptr i8, ptr [[PTR]], i32 0
+; CHECK-NEXT:    [[PTR0:%.*]] = getelementptr i8, ptr [[PTR]], i64 0
 ; CHECK-NEXT:    [[VECIINITL:%.*]] = load <4 x i32>, ptr [[PTR0]], align 8, !sandboxvec [[META7:![0-9]+]]
 ; CHECK-NEXT:    [[UNPACK:%.*]] = shufflevector <4 x i32> [[VECIINITL]], <4 x i32> poison, <2 x i32> <i32 0, i32 1>, !sandboxvec [[META7]]
 ; CHECK-NEXT:    [[VCAST:%.*]] = bitcast <2 x i32> [[UNPACK]] to i64, !sandboxvec [[META7]]
@@ -181,7 +181,7 @@ define void @mixed_ptr_i32_i32_loads(ptr %ptr) {
 define void @mixed_double_ptr_loads(ptr %ptr) {
 ; CHECK-LABEL: define void @mixed_double_ptr_loads(
 ; CHECK-SAME: ptr [[PTR:%.*]]) {
-; CHECK-NEXT:    [[PTR0:%.*]] = getelementptr i8, ptr [[PTR]], i32 0
+; CHECK-NEXT:    [[PTR0:%.*]] = getelementptr i8, ptr [[PTR]], i64 0
 ; CHECK-NEXT:    [[VECIINITL:%.*]] = load <2 x i64>, ptr [[PTR0]], align 8, !sandboxvec [[META8:![0-9]+]]
 ; CHECK-NEXT:    [[UNPACK:%.*]] = extractelement <2 x i64> [[VECIINITL]], i32 0, !sandboxvec [[META8]]
 ; CHECK-NEXT:    [[VCAST:%.*]] = bitcast i64 [[UNPACK]] to double, !sandboxvec [[META8]]
@@ -202,7 +202,7 @@ define void @mixed_double_ptr_loads(ptr %ptr) {
 define void @mixed_v2ptr_v2i64_loads(ptr %ptr) {
 ; CHECK-LABEL: define void @mixed_v2ptr_v2i64_loads(
 ; CHECK-SAME: ptr [[PTR:%.*]]) {
-; CHECK-NEXT:    [[PTR0:%.*]] = getelementptr i8, ptr [[PTR]], i32 0
+; CHECK-NEXT:    [[PTR0:%.*]] = getelementptr i8, ptr [[PTR]], i64 0
 ; CHECK-NEXT:    [[VECIINITL:%.*]] = load <4 x i64>, ptr [[PTR0]], align 16, !sandboxvec [[META9:![0-9]+]]
 ; CHECK-NEXT:    [[UNPACK:%.*]] = shufflevector <4 x i64> [[VECIINITL]], <4 x i64> poison, <2 x i32> <i32 0, i32 1>, !sandboxvec [[META9]]
 ; CHECK-NEXT:    [[VCAST:%.*]] = inttoptr <2 x i64> [[UNPACK]] to <2 x ptr>, !sandboxvec [[META9]]
@@ -222,7 +222,7 @@ define void @mixed_v2ptr_v2i64_loads(ptr %ptr) {
 define void @mixed_i32_double_i32_loads(ptr %ptr) {
 ; CHECK-LABEL: define void @mixed_i32_double_i32_loads(
 ; CHECK-SAME: ptr [[PTR:%.*]]) {
-; CHECK-NEXT:    [[PTR0:%.*]] = getelementptr i8, ptr [[PTR]], i32 0
+; CHECK-NEXT:    [[PTR0:%.*]] = getelementptr i8, ptr [[PTR]], i64 0
 ; CHECK-NEXT:    [[VECIINITL:%.*]] = load <4 x i32>, ptr [[PTR0]], align 4, !sandboxvec [[META10:![0-9]+]]
 ; CHECK-NEXT:    [[UNPACK:%.*]] = extractelement <4 x i32> [[VECIINITL]], i32 0, !sandboxvec [[META10]]
 ; CHECK-NEXT:    [[UNPACK1:%.*]] = shufflevector <4 x i32> [[VECIINITL]], <4 x i32> poison, <2 x i32> <i32 1, i32 2>, !sandboxvec [[META10]]
@@ -245,7 +245,7 @@ define void @mixed_i32_double_i32_loads(ptr %ptr) {
 define void @mixed_i32_i16_i16_loads(ptr %ptr) {
 ; CHECK-LABEL: define void @mixed_i32_i16_i16_loads(
 ; CHECK-SAME: ptr [[PTR:%.*]]) {
-; CHECK-NEXT:    [[PTR0:%.*]] = getelementptr i8, ptr [[PTR]], i32 0
+; CHECK-NEXT:    [[PTR0:%.*]] = getelementptr i8, ptr [[PTR]], i64 0
 ; CHECK-NEXT:    [[VECIINITL:%.*]] = load <4 x i16>, ptr [[PTR0]], align 4, !sandboxvec [[META11:![0-9]+]]
 ; CHECK-NEXT:    [[UNPACK:%.*]] = shufflevector <4 x i16> [[VECIINITL]], <4 x i16> poison, <2 x i32> <i32 0, i32 1>, !sandboxvec [[META11]]
 ; CHECK-NEXT:    [[VCAST:%.*]] = bitcast <2 x i16> [[UNPACK]] to i32, !sandboxvec [[META11]]
@@ -268,7 +268,7 @@ define void @mixed_i32_i16_i16_loads(ptr %ptr) {
 define void @mixed_half_i16_loads(ptr %ptr) {
 ; CHECK-LABEL: define void @mixed_half_i16_loads(
 ; CHECK-SAME: ptr [[PTR:%.*]]) {
-; CHECK-NEXT:    [[PTR0:%.*]] = getelementptr i8, ptr [[PTR]], i32 0
+; CHECK-NEXT:    [[PTR0:%.*]] = getelementptr i8, ptr [[PTR]], i64 0
 ; CHECK-NEXT:    [[VECIINITL:%.*]] = load <2 x i16>, ptr [[PTR0]], align 2, !sandboxvec [[META12:![0-9]+]]
 ; CHECK-NEXT:    [[UNPACK:%.*]] = extractelement <2 x i16> [[VECIINITL]], i32 0, !sandboxvec [[META12]]
 ; CHECK-NEXT:    [[VCAST:%.*]] = bitcast i16 [[UNPACK]] to half, !sandboxvec [[META12]]
@@ -288,7 +288,7 @@ define void @mixed_half_i16_loads(ptr %ptr) {
 define void @mixed_v4i8_i32_loads(ptr %ptr) {
 ; CHECK-LABEL: define void @mixed_v4i8_i32_loads(
 ; CHECK-SAME: ptr [[PTR:%.*]]) {
-; CHECK-NEXT:    [[PTR0:%.*]] = getelementptr i8, ptr [[PTR]], i32 0
+; CHECK-NEXT:    [[PTR0:%.*]] = getelementptr i8, ptr [[PTR]], i64 0
 ; CHECK-NEXT:    [[VECIINITL:%.*]] = load <8 x i8>, ptr [[PTR0]], align 4, !sandboxvec [[META13:![0-9]+]]
 ; CHECK-NEXT:    [[UNPACK:%.*]] = shufflevector <8 x i8> [[VECIINITL]], <8 x i8> poison, <4 x i32> <i32 0, i32 1, i32 2, i32 3>, !sandboxvec [[META13]]
 ; CHECK-NEXT:    [[UNPACK1:%.*]] = shufflevector <8 x i8> [[VECIINITL]], <8 x i8> poison, <4 x i32> <i32 4, i32 5, i32 6, i32 7>, !sandboxvec [[META13]]
@@ -309,7 +309,7 @@ define void @mixed_v4i8_i32_loads(ptr %ptr) {
 define void @mixed_unused_double_load(ptr %ptr) {
 ; CHECK-LABEL: define void @mixed_unused_double_load(
 ; CHECK-SAME: ptr [[PTR:%.*]]) {
-; CHECK-NEXT:    [[PTR0:%.*]] = getelementptr i8, ptr [[PTR]], i32 0
+; CHECK-NEXT:    [[PTR0:%.*]] = getelementptr i8, ptr [[PTR]], i64 0
 ; CHECK-NEXT:    [[VECIINITL:%.*]] = load <4 x i32>, ptr [[PTR0]], align 8, !sandboxvec [[META14:![0-9]+]]
 ; CHECK-NEXT:    [[UNPACK:%.*]] = extractelement <4 x i32> [[VECIINITL]], i32 2, !sandboxvec [[META14]]
 ; CHECK-NEXT:    [[UNPACK1:%.*]] = extractelement <4 x i32> [[VECIINITL]], i32 3, !sandboxvec [[META14]]
@@ -331,8 +331,8 @@ define void @mixed_unused_double_load(ptr %ptr) {
 define void @mixed_non_integral_ptr_loads(ptr %ptr) {
 ; CHECK-LABEL: define void @mixed_non_integral_ptr_loads(
 ; CHECK-SAME: ptr [[PTR:%.*]]) {
-; CHECK-NEXT:    [[PTR0:%.*]] = getelementptr i64, ptr [[PTR]], i32 0
-; CHECK-NEXT:    [[PTR1:%.*]] = getelementptr i64, ptr [[PTR]], i32 1
+; CHECK-NEXT:    [[PTR0:%.*]] = getelementptr i8, ptr [[PTR]], i64 0
+; CHECK-NEXT:    [[PTR1:%.*]] = getelementptr i8, ptr [[PTR]], i64 8
 ; CHECK-NEXT:    [[LD0:%.*]] = load ptr addrspace(4), ptr [[PTR0]], align 8, !sandboxvec [[META15:![0-9]+]]
 ; CHECK-NEXT:    [[LD1:%.*]] = load i64, ptr [[PTR1]], align 4, !sandboxvec [[META15]]
 ; CHECK-NEXT:    call void @use_p4_i64(ptr addrspace(4) [[LD0]], i64 [[LD1]])
@@ -350,8 +350,8 @@ define void @mixed_non_integral_ptr_loads(ptr %ptr) {
 define void @mixed_non_integral_vec_ptr_loads(ptr %ptr) {
 ; CHECK-LABEL: define void @mixed_non_integral_vec_ptr_loads(
 ; CHECK-SAME: ptr [[PTR:%.*]]) {
-; CHECK-NEXT:    [[PTR0:%.*]] = getelementptr i8, ptr [[PTR]], i32 0
-; CHECK-NEXT:    [[PTR1:%.*]] = getelementptr i8, ptr [[PTR]], i32 16
+; CHECK-NEXT:    [[PTR0:%.*]] = getelementptr i8, ptr [[PTR]], i64 0
+; CHECK-NEXT:    [[PTR1:%.*]] = getelementptr i8, ptr [[PTR]], i64 16
 ; CHECK-NEXT:    [[LD0:%.*]] = load <2 x ptr addrspace(4)>, ptr [[PTR0]], align 16, !sandboxvec [[META16:![0-9]+]]
 ; CHECK-NEXT:    [[LD1:%.*]] = load <2 x i64>, ptr [[PTR1]], align 16, !sandboxvec [[META16]]
 ; CHECK-NEXT:    call void @use_v2p4_v2i64(<2 x ptr addrspace(4)> [[LD0]], <2 x i64> [[LD1]])

@@ -75,13 +75,13 @@ define i32 @pre_load_no_reuse_stronger_add_flags(ptr %base, i64 %p, i64 %q, ptr 
 ; CHECK-NEXT:    br label %[[JOIN:.*]]
 ; CHECK:       [[RIGHT]]:
 ; CHECK-NEXT:    [[P_1:%.*]] = add i64 [[P]], 1
-; CHECK-NEXT:    [[ADDR_R:%.*]] = getelementptr i32, ptr [[BASE]], i64 [[P_1]]
+; CHECK-NEXT:    [[ADDR_R:%.*]] = getelementptr [4 x i8], ptr [[BASE]], i64 [[P_1]]
 ; CHECK-NEXT:    store i32 0, ptr [[ADDR_R]], align 4
 ; CHECK-NEXT:    br label %[[JOIN]]
 ; CHECK:       [[JOIN]]:
 ; CHECK-NEXT:    [[I:%.*]] = phi i64 [ [[Q]], %[[LEFT]] ], [ [[P]], %[[RIGHT]] ]
 ; CHECK-NEXT:    [[I_1:%.*]] = add i64 [[I]], 1
-; CHECK-NEXT:    [[ADDR:%.*]] = getelementptr i32, ptr [[BASE]], i64 [[I_1]]
+; CHECK-NEXT:    [[ADDR:%.*]] = getelementptr [4 x i8], ptr [[BASE]], i64 [[I_1]]
 ; CHECK-NEXT:    [[V:%.*]] = load i32, ptr [[ADDR]], align 4
 ; CHECK-NEXT:    ret i32 [[V]]
 ;
@@ -92,19 +92,19 @@ define i32 @pre_load_no_reuse_stronger_add_flags(ptr %base, i64 %p, i64 %q, ptr 
 ; CHECK-ENABLED-NEXT:    store i64 [[Q_1]], ptr [[OUT]], align 8
 ; CHECK-ENABLED-NEXT:    br i1 [[C]], label %[[LEFT:.*]], label %[[RIGHT:.*]]
 ; CHECK-ENABLED:       [[LEFT]]:
-; CHECK-ENABLED-NEXT:    [[ADDR_PHI_TRANS_INSERT:%.*]] = getelementptr i32, ptr [[BASE]], i64 [[Q_1]]
+; CHECK-ENABLED-NEXT:    [[ADDR_PHI_TRANS_INSERT:%.*]] = getelementptr [4 x i8], ptr [[BASE]], i64 [[Q_1]]
 ; CHECK-ENABLED-NEXT:    [[V_PRE:%.*]] = load i32, ptr [[ADDR_PHI_TRANS_INSERT]], align 4
 ; CHECK-ENABLED-NEXT:    br label %[[JOIN:.*]]
 ; CHECK-ENABLED:       [[RIGHT]]:
 ; CHECK-ENABLED-NEXT:    [[P_1:%.*]] = add i64 [[P]], 1
-; CHECK-ENABLED-NEXT:    [[ADDR_R:%.*]] = getelementptr i32, ptr [[BASE]], i64 [[P_1]]
+; CHECK-ENABLED-NEXT:    [[ADDR_R:%.*]] = getelementptr [4 x i8], ptr [[BASE]], i64 [[P_1]]
 ; CHECK-ENABLED-NEXT:    store i32 0, ptr [[ADDR_R]], align 4
 ; CHECK-ENABLED-NEXT:    br label %[[JOIN]]
 ; CHECK-ENABLED:       [[JOIN]]:
 ; CHECK-ENABLED-NEXT:    [[V:%.*]] = phi i32 [ 0, %[[RIGHT]] ], [ [[V_PRE]], %[[LEFT]] ]
 ; CHECK-ENABLED-NEXT:    [[I_1_PRE_PHI:%.*]] = phi i64 [ [[P_1]], %[[RIGHT]] ], [ [[Q_1]], %[[LEFT]] ]
 ; CHECK-ENABLED-NEXT:    [[I:%.*]] = phi i64 [ [[Q]], %[[LEFT]] ], [ [[P]], %[[RIGHT]] ]
-; CHECK-ENABLED-NEXT:    [[ADDR:%.*]] = getelementptr i32, ptr [[BASE]], i64 [[I_1_PRE_PHI]]
+; CHECK-ENABLED-NEXT:    [[ADDR:%.*]] = getelementptr [4 x i8], ptr [[BASE]], i64 [[I_1_PRE_PHI]]
 ; CHECK-ENABLED-NEXT:    ret i32 [[V]]
 ;
 entry:

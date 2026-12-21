@@ -11,13 +11,13 @@ define void @no_combine_across_blocks(ptr %ptr, i1 %c, ptr %o1, ptr %o2) {
 ; CHECK-LABEL: define void @no_combine_across_blocks(
 ; CHECK-SAME: ptr [[PTR:%.*]], i1 [[C:%.*]], ptr [[O1:%.*]], ptr [[O2:%.*]]) {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
-; CHECK-NEXT:    [[P0:%.*]] = getelementptr inbounds float, ptr [[PTR]], i64 0
-; CHECK-NEXT:    [[P3:%.*]] = getelementptr inbounds float, ptr [[PTR]], i64 3
+; CHECK-NEXT:    [[P0:%.*]] = getelementptr inbounds i8, ptr [[PTR]], i64 0
+; CHECK-NEXT:    [[P3:%.*]] = getelementptr inbounds i8, ptr [[PTR]], i64 12
 ; CHECK-NEXT:    [[LD1:%.*]] = load <4 x float>, ptr [[P0]], align 4
 ; CHECK-NEXT:    [[LD2:%.*]] = load <4 x float>, ptr [[P3]], align 4
 ; CHECK-NEXT:    br i1 [[C]], label %[[THEN:.*]], label %[[EXIT:.*]]
 ; CHECK:       [[THEN]]:
-; CHECK-NEXT:    [[P4:%.*]] = getelementptr inbounds float, ptr [[PTR]], i64 4
+; CHECK-NEXT:    [[P4:%.*]] = getelementptr inbounds i8, ptr [[PTR]], i64 16
 ; CHECK-NEXT:    [[LD3:%.*]] = load <4 x float>, ptr [[P0]], align 4
 ; CHECK-NEXT:    [[LD4:%.*]] = load <4 x float>, ptr [[P4]], align 4
 ; CHECK-NEXT:    [[C0:%.*]] = shufflevector <4 x float> [[LD1]], <4 x float> [[LD2]], <4 x i32> <i32 0, i32 2, i32 5, i32 7>

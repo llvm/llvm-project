@@ -648,7 +648,7 @@ define void @init_array_of_ptrs_to_i24(ptr noalias %arc_ptrs, ptr %arc_new, i64 
 ; CHECK:       [[VECTOR_BODY]]:
 ; CHECK-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
 ; CHECK-NEXT:    [[VEC_LSR_PHI:%.*]] = phi <vscale x 2 x ptr> [ [[TMP2]], %[[ENTRY]] ], [ [[TMP7:%.*]], %[[VECTOR_BODY]] ]
-; CHECK-NEXT:    [[WIDE_GEP:%.*]] = getelementptr inbounds nuw i24, ptr [[ARC_NEW]], <vscale x 2 x i64> poison
+; CHECK-NEXT:    [[WIDE_GEP:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[ARC_NEW]], <vscale x 2 x i64> poison
 ; CHECK-NEXT:    [[TMP4:%.*]] = getelementptr inbounds nuw [8 x i8], ptr [[ARC_PTRS]], i64 [[INDEX]]
 ; CHECK-NEXT:    store <vscale x 2 x ptr> [[VEC_LSR_PHI]], ptr [[TMP4]], align 8
 ; CHECK-NEXT:    [[TMP5:%.*]] = tail call i64 @llvm.vscale.i64()

@@ -76,7 +76,7 @@ define i32 @test_normal_gep() {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
 ; CHECK-NEXT:    [[TMP:%.*]] = call elementtype({ i32, i32 }) ptr @llvm.structured.alloca.p0()
 ; CHECK-NEXT:    [[PTR0:%.*]] = call ptr (ptr, ...) @llvm.structured.gep.p0(ptr elementtype({ i32, i32 }) [[TMP]], i32 0)
-; CHECK-NEXT:    [[PTR1:%.*]] = getelementptr i8, ptr [[PTR0]], i32 4
+; CHECK-NEXT:    [[PTR1:%.*]] = getelementptr i8, ptr [[PTR0]], i64 4
 ; CHECK-NEXT:    store i32 0, ptr [[PTR0]], align 4
 ; CHECK-NEXT:    store i32 1, ptr [[PTR1]], align 4
 ; CHECK-NEXT:    [[A:%.*]] = load i32, ptr [[PTR0]], align 4

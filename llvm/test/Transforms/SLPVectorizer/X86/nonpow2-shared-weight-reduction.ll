@@ -19,7 +19,7 @@ define void @ship3(ptr %weights, ptr %src, i64 %bpp, ptr %dst, i32 %n) {
 ; NPOT:       loop:
 ; NPOT-NEXT:    [[IV:%.*]] = phi i64 [ 0, [[TMP0:%.*]] ], [ [[IV_NEXT:%.*]], [[LOOP]] ]
 ; NPOT-NEXT:    [[TMP1:%.*]] = phi <3 x i32> [ zeroinitializer, [[TMP0]] ], [ [[TMP7:%.*]], [[LOOP]] ]
-; NPOT-NEXT:    [[WGEP:%.*]] = getelementptr inbounds i32, ptr [[WEIGHTS:%.*]], i64 [[IV]]
+; NPOT-NEXT:    [[WGEP:%.*]] = getelementptr inbounds [4 x i8], ptr [[WEIGHTS:%.*]], i64 [[IV]]
 ; NPOT-NEXT:    [[W:%.*]] = load i32, ptr [[WGEP]], align 4
 ; NPOT-NEXT:    [[OFF:%.*]] = mul nsw i64 [[IV]], [[BPP:%.*]]
 ; NPOT-NEXT:    [[P0:%.*]] = getelementptr inbounds i8, ptr [[SRC:%.*]], i64 [[OFF]]
@@ -57,7 +57,7 @@ define void @ship3(ptr %weights, ptr %src, i64 %bpp, ptr %dst, i32 %n) {
 ; SCALAR-NEXT:    [[ACCB:%.*]] = phi i32 [ 0, [[TMP0]] ], [ [[ADDB:%.*]], [[LOOP]] ]
 ; SCALAR-NEXT:    [[ACCG:%.*]] = phi i32 [ 0, [[TMP0]] ], [ [[ADDG:%.*]], [[LOOP]] ]
 ; SCALAR-NEXT:    [[ACCR:%.*]] = phi i32 [ 0, [[TMP0]] ], [ [[ADDR:%.*]], [[LOOP]] ]
-; SCALAR-NEXT:    [[WGEP:%.*]] = getelementptr inbounds i32, ptr [[WEIGHTS:%.*]], i64 [[IV]]
+; SCALAR-NEXT:    [[WGEP:%.*]] = getelementptr inbounds [4 x i8], ptr [[WEIGHTS:%.*]], i64 [[IV]]
 ; SCALAR-NEXT:    [[W:%.*]] = load i32, ptr [[WGEP]], align 4
 ; SCALAR-NEXT:    [[OFF:%.*]] = mul nsw i64 [[IV]], [[BPP:%.*]]
 ; SCALAR-NEXT:    [[P0:%.*]] = getelementptr inbounds i8, ptr [[SRC:%.*]], i64 [[OFF]]

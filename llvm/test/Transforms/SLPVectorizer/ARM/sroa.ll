@@ -43,7 +43,7 @@ define void @SROAed(ptr noalias nocapture sret(%class.Complex) %agg.result, [4 x
 ; CHECK-NEXT:    [[ADD:%.*]] = fadd double [[TMP0]], [[TMP2]]
 ; CHECK-NEXT:    [[ADD3:%.*]] = fadd double [[TMP1]], [[TMP3]]
 ; CHECK-NEXT:    store double [[ADD]], ptr [[AGG_RESULT:%.*]], align 4
-; CHECK-NEXT:    [[IM_I_I:%.*]] = getelementptr inbounds [[CLASS_COMPLEX:%.*]], ptr [[AGG_RESULT]], i32 0, i32 1
+; CHECK-NEXT:    [[IM_I_I:%.*]] = getelementptr inbounds i8, ptr [[AGG_RESULT]], i32 8
 ; CHECK-NEXT:    store double [[ADD3]], ptr [[IM_I_I]], align 4
 ; CHECK-NEXT:    ret void
 ;

@@ -6,8 +6,8 @@ define void @foo(i64 %0) {
 ; CHECK-SAME: i64 [[TMP0:%.*]]) {
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    [[TMP1:%.*]] = insertelement <8 x i64> zeroinitializer, i64 0, i64 0
-; CHECK-NEXT:    [[TMP2:%.*]] = getelementptr i32, ptr addrspace(1) null, i64 0
-; CHECK-NEXT:    [[TMP3:%.*]] = getelementptr i32, ptr addrspace(1) null, i64 [[TMP0]]
+; CHECK-NEXT:    [[TMP2:%.*]] = getelementptr [4 x i8], ptr addrspace(1) null, i64 0
+; CHECK-NEXT:    [[TMP3:%.*]] = getelementptr [4 x i8], ptr addrspace(1) null, i64 [[TMP0]]
 ; CHECK-NEXT:    ret void
 ;
 entry:

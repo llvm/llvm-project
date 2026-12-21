@@ -5,8 +5,8 @@
 define void @load_seeds(ptr %ptrA, ptr %ptrB) {
 ; CHECK-LABEL: define void @load_seeds(
 ; CHECK-SAME: ptr [[PTRA:%.*]], ptr [[PTRB:%.*]]) {
-; CHECK-NEXT:    [[PTRA0:%.*]] = getelementptr i8, ptr [[PTRA]], i32 0
-; CHECK-NEXT:    [[PTRA1:%.*]] = getelementptr i8, ptr [[PTRA]], i32 1
+; CHECK-NEXT:    [[PTRA0:%.*]] = getelementptr i8, ptr [[PTRA]], i64 0
+; CHECK-NEXT:    [[PTRA1:%.*]] = getelementptr i8, ptr [[PTRA]], i64 1
 ; CHECK-NEXT:    [[LD0:%.*]] = load i8, ptr [[PTRA0]], align 1, !sandboxvec [[META0:![0-9]+]]
 ; CHECK-NEXT:    [[LD1:%.*]] = load i8, ptr [[PTRA1]], align 1, !sandboxvec [[META0]]
 ; CHECK-NEXT:    ret void

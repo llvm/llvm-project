@@ -25,7 +25,7 @@ define void @dep_free() {
 ; CHECK-NEXT:    [[TMP18:%.*]] = mul nsw i32 [[TMP]], [[TMP17]]
 ; CHECK-NEXT:    [[TMP19:%.*]] = trunc i64 [[INDVARS_IV107]] to i32
 ; CHECK-NEXT:    [[TMP20:%.*]] = srem i32 [[TMP18]], [[TMP19]]
-; CHECK-NEXT:    [[TMP21:%.*]] = getelementptr inbounds [1024 x i32], ptr @A, i64 0, i64 [[INDVARS_IV107]]
+; CHECK-NEXT:    [[TMP21:%.*]] = getelementptr inbounds [4 x i8], ptr @A, i64 [[INDVARS_IV107]]
 ; CHECK-NEXT:    store i32 [[TMP20]], ptr [[TMP21]], align 4
 ; CHECK-NEXT:    br label %[[BB22:.*]]
 ; CHECK:       [[BB22]]:
@@ -35,7 +35,7 @@ define void @dep_free() {
 ; CHECK-NEXT:    [[TMP31:%.*]] = mul nsw i32 [[TMP28]], [[TMP30]]
 ; CHECK-NEXT:    [[TMP32:%.*]] = trunc i64 [[INDVARS_IV75]] to i32
 ; CHECK-NEXT:    [[TMP33:%.*]] = srem i32 [[TMP31]], [[TMP32]]
-; CHECK-NEXT:    [[TMP34:%.*]] = getelementptr inbounds [1024 x i32], ptr @B, i64 0, i64 [[INDVARS_IV75]]
+; CHECK-NEXT:    [[TMP34:%.*]] = getelementptr inbounds [4 x i8], ptr @B, i64 [[INDVARS_IV75]]
 ; CHECK-NEXT:    store i32 [[TMP33]], ptr [[TMP34]], align 4
 ; CHECK-NEXT:    br label %[[BB35:.*]]
 ; CHECK:       [[BB35]]:
@@ -45,7 +45,7 @@ define void @dep_free() {
 ; CHECK-NEXT:    [[TMP44:%.*]] = mul nsw i32 [[TMP41]], [[TMP43]]
 ; CHECK-NEXT:    [[TMP45:%.*]] = trunc i64 [[INDVARS_IV43]] to i32
 ; CHECK-NEXT:    [[TMP46:%.*]] = srem i32 [[TMP44]], [[TMP45]]
-; CHECK-NEXT:    [[TMP47:%.*]] = getelementptr inbounds [1024 x i32], ptr @C, i64 0, i64 [[INDVARS_IV43]]
+; CHECK-NEXT:    [[TMP47:%.*]] = getelementptr inbounds [4 x i8], ptr @C, i64 [[INDVARS_IV43]]
 ; CHECK-NEXT:    store i32 [[TMP46]], ptr [[TMP47]], align 4
 ; CHECK-NEXT:    br label %[[BB48:.*]]
 ; CHECK:       [[BB48]]:
@@ -55,7 +55,7 @@ define void @dep_free() {
 ; CHECK-NEXT:    [[TMP57:%.*]] = mul nsw i32 [[TMP54]], [[TMP56]]
 ; CHECK-NEXT:    [[TMP58:%.*]] = trunc i64 [[INDVARS_IV1]] to i32
 ; CHECK-NEXT:    [[TMP59:%.*]] = srem i32 [[TMP57]], [[TMP58]]
-; CHECK-NEXT:    [[TMP60:%.*]] = getelementptr inbounds [1024 x i32], ptr @D, i64 0, i64 [[INDVARS_IV1]]
+; CHECK-NEXT:    [[TMP60:%.*]] = getelementptr inbounds [4 x i8], ptr @D, i64 [[INDVARS_IV1]]
 ; CHECK-NEXT:    store i32 [[TMP59]], ptr [[TMP60]], align 4
 ; CHECK-NEXT:    br label %[[BB61]]
 ; CHECK:       [[BB52:.*]]:

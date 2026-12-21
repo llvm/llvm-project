@@ -16,7 +16,7 @@ define hidden void @dont_promote_large_int(ptr %in, ptr %out) {
 ; CHECK-NEXT:    [[AND_1:%.*]] = and i144 [[LOAD]], 237684487542793012780631851008
 ; CHECK-NEXT:    [[CMP:%.*]] = icmp eq i144 [[AND_1]], 0
 ; CHECK-NEXT:    [[INDEX:%.*]] = select i1 [[CMP]], i32 0, i32 4
-; CHECK-NEXT:    [[GEP:%.*]] = getelementptr i64, ptr [[OUT:%.*]], i32 [[INDEX]]
+; CHECK-NEXT:    [[GEP:%.*]] = getelementptr [8 x i8], ptr [[OUT:%.*]], i32 [[INDEX]]
 ; CHECK-NEXT:    [[MUL:%.*]] = mul nuw i32 [[TRUNC_1]], 27
 ; CHECK-NEXT:    [[SUB:%.*]] = sub nuw i32 0, [[MUL]]
 ; CHECK-NEXT:    [[CAST_1:%.*]] = zext i32 [[SUB]] to i64

@@ -15,7 +15,7 @@ define i32 @test(i64 %v, ptr %ptr.1, ptr %ptr.2, i1 %c)  {
 ; CHECK-NEXT:    [[C_2:%.*]] = icmp eq i64 [[L_0_EXT]], 10
 ; CHECK-NEXT:    br i1 [[C_2]], label [[IF_2_END:%.*]], label [[IF_2_THEN:%.*]]
 ; CHECK:       if.2.then:
-; CHECK-NEXT:    [[GEP_1:%.*]] = getelementptr inbounds i32, ptr [[PTR_1]], i64 [[V:%.*]]
+; CHECK-NEXT:    [[GEP_1:%.*]] = getelementptr inbounds [4 x i8], ptr [[PTR_1]], i64 [[V:%.*]]
 ; CHECK-NEXT:    [[L_2:%.*]] = load i32, ptr [[GEP_1]], align 4
 ; CHECK-NEXT:    [[DOTPRE:%.*]] = zext i32 [[L_2]] to i64
 ; CHECK-NEXT:    br label [[IF_2_END]]
@@ -23,9 +23,9 @@ define i32 @test(i64 %v, ptr %ptr.1, ptr %ptr.2, i1 %c)  {
 ; CHECK-NEXT:    [[REP_0_EXT_PRE_PHI:%.*]] = phi i64 [ [[DOTPRE]], [[IF_2_THEN]] ], [ 10, [[IF_END]] ]
 ; CHECK-NEXT:    [[REP_0:%.*]] = phi i32 [ [[L_2]], [[IF_2_THEN]] ], [ [[L_0]], [[IF_END]] ]
 ; CHECK-NEXT:    [[L_3:%.*]] = load ptr, ptr [[PTR_2:%.*]], align 8
-; CHECK-NEXT:    [[GEP_2:%.*]] = getelementptr inbounds i32, ptr [[PTR_1]], i64 [[REP_0_EXT_PRE_PHI]]
+; CHECK-NEXT:    [[GEP_2:%.*]] = getelementptr inbounds [4 x i8], ptr [[PTR_1]], i64 [[REP_0_EXT_PRE_PHI]]
 ; CHECK-NEXT:    [[L_4:%.*]] = load i32, ptr [[GEP_2]], align 4
-; CHECK-NEXT:    [[GEP_3:%.*]] = getelementptr inbounds i32, ptr [[L_3]], i64 10
+; CHECK-NEXT:    [[GEP_3:%.*]] = getelementptr inbounds i8, ptr [[L_3]], i64 40
 ; CHECK-NEXT:    [[L_5:%.*]] = load i32, ptr [[GEP_3]], align 4
 ; CHECK-NEXT:    [[R:%.*]] = add i32 [[L_4]], [[L_5]]
 ; CHECK-NEXT:    ret i32 [[R]]

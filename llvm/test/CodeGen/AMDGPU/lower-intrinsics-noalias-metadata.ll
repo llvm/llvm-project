@@ -15,7 +15,7 @@ define amdgpu_kernel void @noclobber_after_barrier_lowering(ptr addrspace(1) %ar
 ; NOCLOBBER-NEXT:  bb:
 ; NOCLOBBER-NEXT:    store i32 99, ptr addrspace(3) [[LDS:%.*]], align 4, !tbaa [[TBAA0:![0-9]+]], !alias.scope [[META4:![0-9]+]], !noalias [[META7:![0-9]+]]
 ; NOCLOBBER-NEXT:    call void @llvm.amdgcn.wave.barrier(), !tbaa [[TBAA0]], !alias.scope [[META4]], !noalias [[META7]]
-; NOCLOBBER-NEXT:    [[GEP:%.*]] = getelementptr inbounds i32, ptr addrspace(1) [[ARG:%.*]], i64 1, !amdgpu.uniform [[META9:![0-9]+]]
+; NOCLOBBER-NEXT:    [[GEP:%.*]] = getelementptr inbounds i8, ptr addrspace(1) [[ARG:%.*]], i64 4, !amdgpu.uniform [[META9:![0-9]+]]
 ; NOCLOBBER-NEXT:    [[VAL:%.*]] = load i32, ptr addrspace(1) [[GEP]], align 4, !alias.scope [[META7]], !noalias [[META4]], !amdgpu.noclobber [[META9]]
 ; NOCLOBBER-NEXT:    store i32 [[VAL]], ptr addrspace(1) [[ARG]], align 4
 ; NOCLOBBER-NEXT:    ret void
@@ -24,7 +24,7 @@ define amdgpu_kernel void @noclobber_after_barrier_lowering(ptr addrspace(1) %ar
 ; GFX11-NEXT:  bb:
 ; GFX11-NEXT:    store i32 99, ptr addrspace(3) [[LDS:%.*]], align 4, !tbaa [[TBAA0:![0-9]+]], !alias.scope [[META4:![0-9]+]], !noalias [[META7:![0-9]+]]
 ; GFX11-NEXT:    call void @llvm.amdgcn.wave.barrier(), !tbaa [[TBAA0]], !alias.scope [[META4]], !noalias [[META7]]
-; GFX11-NEXT:    [[GEP:%.*]] = getelementptr inbounds i32, ptr addrspace(1) [[ARG:%.*]], i64 1
+; GFX11-NEXT:    [[GEP:%.*]] = getelementptr inbounds i8, ptr addrspace(1) [[ARG:%.*]], i64 4
 ; GFX11-NEXT:    [[VAL:%.*]] = load i32, ptr addrspace(1) [[GEP]], align 4, !alias.scope [[META7]], !noalias [[META4]]
 ; GFX11-NEXT:    store i32 [[VAL]], ptr addrspace(1) [[ARG]], align 4
 ; GFX11-NEXT:    ret void
@@ -33,7 +33,7 @@ define amdgpu_kernel void @noclobber_after_barrier_lowering(ptr addrspace(1) %ar
 ; GFX12-NEXT:  bb:
 ; GFX12-NEXT:    store i32 99, ptr addrspace(3) [[LDS:%.*]], align 4, !tbaa [[TBAA0:![0-9]+]], !alias.scope [[META4:![0-9]+]], !noalias [[META7:![0-9]+]]
 ; GFX12-NEXT:    call void @llvm.amdgcn.wave.barrier(), !tbaa [[TBAA0]], !alias.scope [[META4]], !noalias [[META7]]
-; GFX12-NEXT:    [[GEP:%.*]] = getelementptr inbounds i32, ptr addrspace(1) [[ARG:%.*]], i64 1
+; GFX12-NEXT:    [[GEP:%.*]] = getelementptr inbounds i8, ptr addrspace(1) [[ARG:%.*]], i64 4
 ; GFX12-NEXT:    [[VAL:%.*]] = load i32, ptr addrspace(1) [[GEP]], align 4, !alias.scope [[META7]], !noalias [[META4]]
 ; GFX12-NEXT:    store i32 [[VAL]], ptr addrspace(1) [[ARG]], align 4
 ; GFX12-NEXT:    ret void

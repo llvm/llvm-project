@@ -278,7 +278,7 @@ define void @switch_exiting(ptr %start) {
 ; IC1-NEXT:      i64 100, label %[[EXIT:.*]]
 ; IC1-NEXT:    ]
 ; IC1:       [[IF_THEN]]:
-; IC1-NEXT:    [[GEP:%.*]] = getelementptr inbounds i64, ptr [[START]], i64 [[IV]]
+; IC1-NEXT:    [[GEP:%.*]] = getelementptr inbounds [8 x i8], ptr [[START]], i64 [[IV]]
 ; IC1-NEXT:    store i64 42, ptr [[GEP]], align 1
 ; IC1-NEXT:    br label %[[LOOP_LATCH]]
 ; IC1:       [[LOOP_LATCH]]:
@@ -298,7 +298,7 @@ define void @switch_exiting(ptr %start) {
 ; IC2-NEXT:      i64 100, label %[[EXIT:.*]]
 ; IC2-NEXT:    ]
 ; IC2:       [[IF_THEN]]:
-; IC2-NEXT:    [[GEP:%.*]] = getelementptr inbounds i64, ptr [[START]], i64 [[IV]]
+; IC2-NEXT:    [[GEP:%.*]] = getelementptr inbounds [8 x i8], ptr [[START]], i64 [[IV]]
 ; IC2-NEXT:    store i64 42, ptr [[GEP]], align 1
 ; IC2-NEXT:    br label %[[LOOP_LATCH]]
 ; IC2:       [[LOOP_LATCH]]:
@@ -345,7 +345,7 @@ define void @switch_to_header(ptr %start) {
 ; IC1:       [[IF_THEN]]:
 ; IC1-NEXT:    br label %[[LOOP_HEADER]]
 ; IC1:       [[IF_THEN1:.*:]]
-; IC1-NEXT:    [[GEP:%.*]] = getelementptr inbounds i64, ptr [[START]], i64 poison
+; IC1-NEXT:    [[GEP:%.*]] = getelementptr inbounds [8 x i8], ptr [[START]], i64 poison
 ; IC1-NEXT:    store i64 42, ptr [[GEP]], align 1
 ; IC1-NEXT:    unreachable
 ; IC1:       [[LOOP_LATCH]]:
@@ -368,7 +368,7 @@ define void @switch_to_header(ptr %start) {
 ; IC2:       [[IF_THEN]]:
 ; IC2-NEXT:    br label %[[LOOP_HEADER]]
 ; IC2:       [[IF_THEN1:.*:]]
-; IC2-NEXT:    [[GEP:%.*]] = getelementptr inbounds i64, ptr [[START]], i64 poison
+; IC2-NEXT:    [[GEP:%.*]] = getelementptr inbounds [8 x i8], ptr [[START]], i64 poison
 ; IC2-NEXT:    store i64 42, ptr [[GEP]], align 1
 ; IC2-NEXT:    unreachable
 ; IC2:       [[LOOP_LATCH]]:
@@ -410,7 +410,7 @@ define void @switch_all_to_default(ptr %start) {
 ; IC1-NEXT:    br label %[[VECTOR_BODY:.*]]
 ; IC1:       [[VECTOR_BODY]]:
 ; IC1-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
-; IC1-NEXT:    [[TMP1:%.*]] = getelementptr inbounds i64, ptr [[START]], i64 [[INDEX]]
+; IC1-NEXT:    [[TMP1:%.*]] = getelementptr inbounds [8 x i8], ptr [[START]], i64 [[INDEX]]
 ; IC1-NEXT:    store <2 x i64> splat (i64 42), ptr [[TMP1]], align 1
 ; IC1-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], 2
 ; IC1-NEXT:    [[TMP3:%.*]] = icmp eq i64 [[INDEX_NEXT]], 100
@@ -428,7 +428,7 @@ define void @switch_all_to_default(ptr %start) {
 ; IC2-NEXT:    br label %[[VECTOR_BODY:.*]]
 ; IC2:       [[VECTOR_BODY]]:
 ; IC2-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
-; IC2-NEXT:    [[TMP2:%.*]] = getelementptr inbounds i64, ptr [[START]], i64 [[INDEX]]
+; IC2-NEXT:    [[TMP2:%.*]] = getelementptr inbounds [8 x i8], ptr [[START]], i64 [[INDEX]]
 ; IC2-NEXT:    [[TMP5:%.*]] = getelementptr inbounds i8, ptr [[TMP2]], i64 16
 ; IC2-NEXT:    store <2 x i64> splat (i64 42), ptr [[TMP2]], align 1
 ; IC2-NEXT:    store <2 x i64> splat (i64 42), ptr [[TMP5]], align 1
@@ -470,7 +470,7 @@ define void @switch_unconditional(ptr %start) {
 ; IC1-NEXT:    br label %[[VECTOR_BODY:.*]]
 ; IC1:       [[VECTOR_BODY]]:
 ; IC1-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
-; IC1-NEXT:    [[TMP1:%.*]] = getelementptr i32, ptr [[START]], i64 [[INDEX]]
+; IC1-NEXT:    [[TMP1:%.*]] = getelementptr [4 x i8], ptr [[START]], i64 [[INDEX]]
 ; IC1-NEXT:    store <2 x i32> zeroinitializer, ptr [[TMP1]], align 4
 ; IC1-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], 2
 ; IC1-NEXT:    [[TMP0:%.*]] = icmp eq i64 [[INDEX_NEXT]], 100
@@ -488,7 +488,7 @@ define void @switch_unconditional(ptr %start) {
 ; IC2-NEXT:    br label %[[VECTOR_BODY:.*]]
 ; IC2:       [[VECTOR_BODY]]:
 ; IC2-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
-; IC2-NEXT:    [[TMP2:%.*]] = getelementptr i32, ptr [[START]], i64 [[INDEX]]
+; IC2-NEXT:    [[TMP2:%.*]] = getelementptr [4 x i8], ptr [[START]], i64 [[INDEX]]
 ; IC2-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP2]], i64 8
 ; IC2-NEXT:    store <2 x i32> zeroinitializer, ptr [[TMP2]], align 4
 ; IC2-NEXT:    store <2 x i32> zeroinitializer, ptr [[TMP1]], align 4
@@ -560,7 +560,7 @@ define void @switch_unconditional_duplicate_target(ptr %start, ptr %dest) {
 ; IC1-NEXT:    br label %[[LOOP:.*]]
 ; IC1:       [[LOOP]]:
 ; IC1-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[SCALAR_PH]] ], [ [[IV_NEXT:%.*]], %[[LATCH:.*]] ]
-; IC1-NEXT:    [[GEP:%.*]] = getelementptr i32, ptr [[START]], i64 [[IV]]
+; IC1-NEXT:    [[GEP:%.*]] = getelementptr [4 x i8], ptr [[START]], i64 [[IV]]
 ; IC1-NEXT:    [[X:%.*]] = load i32, ptr [[GEP]], align 4
 ; IC1-NEXT:    [[COND:%.*]] = icmp ult i32 [[X]], 10
 ; IC1-NEXT:    br i1 [[COND]], label %[[FORWARD:.*]], label %[[LATCH]]
@@ -624,7 +624,7 @@ define void @switch_unconditional_duplicate_target(ptr %start, ptr %dest) {
 ; IC2-NEXT:    br label %[[LOOP:.*]]
 ; IC2:       [[LOOP]]:
 ; IC2-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[SCALAR_PH]] ], [ [[IV_NEXT:%.*]], %[[LATCH:.*]] ]
-; IC2-NEXT:    [[GEP:%.*]] = getelementptr i32, ptr [[START]], i64 [[IV]]
+; IC2-NEXT:    [[GEP:%.*]] = getelementptr [4 x i8], ptr [[START]], i64 [[IV]]
 ; IC2-NEXT:    [[X:%.*]] = load i32, ptr [[GEP]], align 4
 ; IC2-NEXT:    [[COND:%.*]] = icmp ult i32 [[X]], 10
 ; IC2-NEXT:    br i1 [[COND]], label %[[FORWARD:.*]], label %[[LATCH]]

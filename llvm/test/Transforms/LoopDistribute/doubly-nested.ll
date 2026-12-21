@@ -30,17 +30,17 @@ define void @doubly_nested_distributable(ptr noalias %A, ptr noalias %B, ptr noa
 ; CHECK-NEXT:    [[J_LDIST1:%.*]] = phi i64 [ 0, %[[FOR_J_PREHEADER_LDIST1]] ], [ [[J_NEXT_LDIST1:%.*]], %[[FOR_J_BODY_LDIST1]] ]
 ; CHECK-NEXT:    [[IDX_I_LDIST1:%.*]] = mul i64 [[I]], [[M]]
 ; CHECK-NEXT:    [[IDX_LDIST1:%.*]] = add i64 [[IDX_I_LDIST1]], [[J_LDIST1]]
-; CHECK-NEXT:    [[ARRAYIDXA_LDIST1:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[IDX_LDIST1]]
+; CHECK-NEXT:    [[ARRAYIDXA_LDIST1:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[IDX_LDIST1]]
 ; CHECK-NEXT:    [[LOADA_LDIST1:%.*]] = load i32, ptr [[ARRAYIDXA_LDIST1]], align 4
-; CHECK-NEXT:    [[ARRAYIDXB_LDIST1:%.*]] = getelementptr inbounds i32, ptr [[B]], i64 [[IDX_LDIST1]]
+; CHECK-NEXT:    [[ARRAYIDXB_LDIST1:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[IDX_LDIST1]]
 ; CHECK-NEXT:    [[LOADB_LDIST1:%.*]] = load i32, ptr [[ARRAYIDXB_LDIST1]], align 4
-; CHECK-NEXT:    [[ARRAYIDXC_LDIST1:%.*]] = getelementptr inbounds i32, ptr [[C]], i64 [[IDX_LDIST1]]
+; CHECK-NEXT:    [[ARRAYIDXC_LDIST1:%.*]] = getelementptr inbounds [4 x i8], ptr [[C]], i64 [[IDX_LDIST1]]
 ; CHECK-NEXT:    [[LOADC_LDIST1:%.*]] = load i32, ptr [[ARRAYIDXC_LDIST1]], align 4
 ; CHECK-NEXT:    [[ADDS1_LDIST1:%.*]] = add i32 [[LOADB_LDIST1]], [[LOADC_LDIST1]]
 ; CHECK-NEXT:    [[ADDWITHDEP_LDIST1:%.*]] = add i32 [[ADDS1_LDIST1]], [[LOADA_LDIST1]]
 ; CHECK-NEXT:    [[J_NEXT_LDIST1]] = add nuw nsw i64 [[J_LDIST1]], 1
 ; CHECK-NEXT:    [[IDX_NEXT_LDIST1:%.*]] = add i64 [[IDX_LDIST1]], 1
-; CHECK-NEXT:    [[ARRAYIDXA_NEXT_LDIST1:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[IDX_NEXT_LDIST1]]
+; CHECK-NEXT:    [[ARRAYIDXA_NEXT_LDIST1:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[IDX_NEXT_LDIST1]]
 ; CHECK-NEXT:    store i32 [[ADDWITHDEP_LDIST1]], ptr [[ARRAYIDXA_NEXT_LDIST1]], align 4
 ; CHECK-NEXT:    [[EXITCOND_J_LDIST1:%.*]] = icmp eq i64 [[J_NEXT_LDIST1]], [[M]]
 ; CHECK-NEXT:    br i1 [[EXITCOND_J_LDIST1]], label %[[FOR_J_PREHEADER:.*]], label %[[FOR_J_BODY_LDIST1]]
@@ -51,10 +51,10 @@ define void @doubly_nested_distributable(ptr noalias %A, ptr noalias %B, ptr noa
 ; CHECK-NEXT:    [[IDX_I:%.*]] = mul i64 [[I]], [[M]]
 ; CHECK-NEXT:    [[IDX:%.*]] = add i64 [[IDX_I]], [[J]]
 ; CHECK-NEXT:    [[J_NEXT]] = add nuw nsw i64 [[J]], 1
-; CHECK-NEXT:    [[ARRAYIDXD:%.*]] = getelementptr inbounds i32, ptr [[D]], i64 [[IDX]]
-; CHECK-NEXT:    [[ARRAYIDXE:%.*]] = getelementptr inbounds i32, ptr [[E]], i64 [[IDX]]
+; CHECK-NEXT:    [[ARRAYIDXD:%.*]] = getelementptr inbounds [4 x i8], ptr [[D]], i64 [[IDX]]
+; CHECK-NEXT:    [[ARRAYIDXE:%.*]] = getelementptr inbounds [4 x i8], ptr [[E]], i64 [[IDX]]
 ; CHECK-NEXT:    [[LOADE:%.*]] = load i32, ptr [[ARRAYIDXE]], align 4
-; CHECK-NEXT:    [[ARRAYIDXF:%.*]] = getelementptr inbounds i32, ptr [[F]], i64 [[IDX]]
+; CHECK-NEXT:    [[ARRAYIDXF:%.*]] = getelementptr inbounds [4 x i8], ptr [[F]], i64 [[IDX]]
 ; CHECK-NEXT:    [[LOADF:%.*]] = load i32, ptr [[ARRAYIDXF]], align 4
 ; CHECK-NEXT:    [[MULS2:%.*]] = mul i32 [[LOADE]], [[LOADF]]
 ; CHECK-NEXT:    store i32 [[MULS2]], ptr [[ARRAYIDXD]], align 4

@@ -14,8 +14,8 @@
 define void @mixed_insert_costs(ptr noalias %p, ptr noalias %out, double %x0, double %x1, double %x2) {
 ; CHECK-LABEL: define void @mixed_insert_costs(
 ; CHECK-SAME: ptr noalias [[P:%.*]], ptr noalias [[OUT:%.*]], double [[X0:%.*]], double [[X1:%.*]], double [[X2:%.*]]) {
-; CHECK-NEXT:    [[P0:%.*]] = getelementptr double, ptr [[P]], i64 0
-; CHECK-NEXT:    [[O0:%.*]] = getelementptr double, ptr [[OUT]], i64 0
+; CHECK-NEXT:    [[P0:%.*]] = getelementptr i8, ptr [[P]], i64 0
+; CHECK-NEXT:    [[O0:%.*]] = getelementptr i8, ptr [[OUT]], i64 0
 ; CHECK-NEXT:    [[TMP1:%.*]] = load <12 x double>, ptr [[P0]], align 8
 ; CHECK-NEXT:    [[TMP2:%.*]] = insertelement <4 x double> poison, double [[X1]], i64 0
 ; CHECK-NEXT:    [[TMP3:%.*]] = insertelement <4 x double> [[TMP2]], double [[X0]], i64 1

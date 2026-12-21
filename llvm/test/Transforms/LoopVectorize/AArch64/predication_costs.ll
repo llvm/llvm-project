@@ -102,7 +102,7 @@ for.end:
 ; Same as predicate_store except we use a pointer PHI to maintain the address
 ;
 ; CHECK:   Found scalar instruction:   %addr = phi ptr [ %a, %entry ], [ %addr.next, %for.inc ]
-; CHECK:   Found scalar instruction:   %addr.next = getelementptr inbounds i32, ptr %addr, i64 1
+; CHECK:   Found scalar instruction:   %addr.next = getelementptr inbounds i8, ptr %addr, i64 4
 ; CHECK:   Scalarizing and predicating: store i32 %tmp2, ptr %addr, align 4
 ; DEFAULT:    Cost of 4 for VF 2: profitable to scalarize   store i32 %tmp2, ptr %addr, align 4
 ; DEFAULT:    Precomputed costs for VF 2: 4

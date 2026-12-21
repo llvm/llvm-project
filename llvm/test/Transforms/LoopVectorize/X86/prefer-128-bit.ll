@@ -32,7 +32,7 @@ define void @test_loop(ptr noalias nocapture readonly %in, ptr noalias nocapture
 ; CHECK-PREFER-128:       [[VECTOR_BODY]]:
 ; CHECK-PREFER-128-NEXT:    [[INDEX:%.*]] = phi i32 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
 ; CHECK-PREFER-128-NEXT:    [[TMP1:%.*]] = zext i32 [[INDEX]] to i64
-; CHECK-PREFER-128-NEXT:    [[TMP2:%.*]] = getelementptr inbounds float, ptr [[IN]], i64 [[TMP1]]
+; CHECK-PREFER-128-NEXT:    [[TMP2:%.*]] = getelementptr inbounds [4 x i8], ptr [[IN]], i64 [[TMP1]]
 ; CHECK-PREFER-128-NEXT:    [[TMP3:%.*]] = getelementptr inbounds i8, ptr [[TMP2]], i64 16
 ; CHECK-PREFER-128-NEXT:    [[TMP4:%.*]] = getelementptr inbounds i8, ptr [[TMP2]], i64 32
 ; CHECK-PREFER-128-NEXT:    [[TMP5:%.*]] = getelementptr inbounds i8, ptr [[TMP2]], i64 48
@@ -48,7 +48,7 @@ define void @test_loop(ptr noalias nocapture readonly %in, ptr noalias nocapture
 ; CHECK-PREFER-128-NEXT:    [[TMP11:%.*]] = fadd <4 x float> [[TMP7]], [[BROADCAST_SPLAT3]]
 ; CHECK-PREFER-128-NEXT:    [[TMP12:%.*]] = fadd <4 x float> [[TMP8]], [[BROADCAST_SPLAT3]]
 ; CHECK-PREFER-128-NEXT:    [[TMP13:%.*]] = fadd <4 x float> [[TMP9]], [[BROADCAST_SPLAT3]]
-; CHECK-PREFER-128-NEXT:    [[TMP14:%.*]] = getelementptr inbounds float, ptr [[OUT]], i64 [[TMP1]]
+; CHECK-PREFER-128-NEXT:    [[TMP14:%.*]] = getelementptr inbounds [4 x i8], ptr [[OUT]], i64 [[TMP1]]
 ; CHECK-PREFER-128-NEXT:    [[TMP15:%.*]] = getelementptr inbounds i8, ptr [[TMP14]], i64 16
 ; CHECK-PREFER-128-NEXT:    [[TMP16:%.*]] = getelementptr inbounds i8, ptr [[TMP14]], i64 32
 ; CHECK-PREFER-128-NEXT:    [[TMP17:%.*]] = getelementptr inbounds i8, ptr [[TMP14]], i64 48
@@ -77,11 +77,11 @@ define void @test_loop(ptr noalias nocapture readonly %in, ptr noalias nocapture
 ; CHECK-PREFER-128:       [[VEC_EPILOG_VECTOR_BODY]]:
 ; CHECK-PREFER-128-NEXT:    [[INDEX12:%.*]] = phi i32 [ [[VEC_EPILOG_RESUME_VAL]], %[[VEC_EPILOG_PH]] ], [ [[INDEX_NEXT14:%.*]], %[[VEC_EPILOG_VECTOR_BODY]] ]
 ; CHECK-PREFER-128-NEXT:    [[TMP20:%.*]] = zext i32 [[INDEX12]] to i64
-; CHECK-PREFER-128-NEXT:    [[TMP21:%.*]] = getelementptr inbounds float, ptr [[IN]], i64 [[TMP20]]
+; CHECK-PREFER-128-NEXT:    [[TMP21:%.*]] = getelementptr inbounds [4 x i8], ptr [[IN]], i64 [[TMP20]]
 ; CHECK-PREFER-128-NEXT:    [[WIDE_LOAD13:%.*]] = load <4 x float>, ptr [[TMP21]], align 4
 ; CHECK-PREFER-128-NEXT:    [[TMP22:%.*]] = fmul <4 x float> [[WIDE_LOAD13]], [[BROADCAST_SPLAT9]]
 ; CHECK-PREFER-128-NEXT:    [[TMP23:%.*]] = fadd <4 x float> [[TMP22]], [[BROADCAST_SPLAT11]]
-; CHECK-PREFER-128-NEXT:    [[TMP24:%.*]] = getelementptr inbounds float, ptr [[OUT]], i64 [[TMP20]]
+; CHECK-PREFER-128-NEXT:    [[TMP24:%.*]] = getelementptr inbounds [4 x i8], ptr [[OUT]], i64 [[TMP20]]
 ; CHECK-PREFER-128-NEXT:    store <4 x float> [[TMP23]], ptr [[TMP24]], align 4
 ; CHECK-PREFER-128-NEXT:    [[INDEX_NEXT14]] = add nuw i32 [[INDEX12]], 4
 ; CHECK-PREFER-128-NEXT:    [[TMP25:%.*]] = icmp eq i32 [[INDEX_NEXT14]], [[N_VEC7]]
@@ -95,11 +95,11 @@ define void @test_loop(ptr noalias nocapture readonly %in, ptr noalias nocapture
 ; CHECK-PREFER-128:       [[LOOP]]:
 ; CHECK-PREFER-128-NEXT:    [[I:%.*]] = phi i32 [ [[I_NEXT:%.*]], %[[LOOP]] ], [ [[BC_RESUME_VAL]], %[[VEC_EPILOG_SCALAR_PH]] ]
 ; CHECK-PREFER-128-NEXT:    [[IDX:%.*]] = zext i32 [[I]] to i64
-; CHECK-PREFER-128-NEXT:    [[IN_PTR:%.*]] = getelementptr inbounds float, ptr [[IN]], i64 [[IDX]]
+; CHECK-PREFER-128-NEXT:    [[IN_PTR:%.*]] = getelementptr inbounds [4 x i8], ptr [[IN]], i64 [[IDX]]
 ; CHECK-PREFER-128-NEXT:    [[VAL:%.*]] = load float, ptr [[IN_PTR]], align 4
 ; CHECK-PREFER-128-NEXT:    [[MUL:%.*]] = fmul float [[VAL]], [[SCALE]]
 ; CHECK-PREFER-128-NEXT:    [[ADD:%.*]] = fadd float [[MUL]], [[BIAS]]
-; CHECK-PREFER-128-NEXT:    [[OUT_PTR:%.*]] = getelementptr inbounds float, ptr [[OUT]], i64 [[IDX]]
+; CHECK-PREFER-128-NEXT:    [[OUT_PTR:%.*]] = getelementptr inbounds [4 x i8], ptr [[OUT]], i64 [[IDX]]
 ; CHECK-PREFER-128-NEXT:    store float [[ADD]], ptr [[OUT_PTR]], align 4
 ; CHECK-PREFER-128-NEXT:    [[I_NEXT]] = add nuw i32 [[I]], 1
 ; CHECK-PREFER-128-NEXT:    [[COND:%.*]] = icmp eq i32 [[I_NEXT]], [[N]]
@@ -131,7 +131,7 @@ define void @test_loop(ptr noalias nocapture readonly %in, ptr noalias nocapture
 ; CHECK-PREFER-256:       [[VECTOR_BODY]]:
 ; CHECK-PREFER-256-NEXT:    [[INDEX:%.*]] = phi i32 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
 ; CHECK-PREFER-256-NEXT:    [[TMP1:%.*]] = zext i32 [[INDEX]] to i64
-; CHECK-PREFER-256-NEXT:    [[TMP2:%.*]] = getelementptr inbounds float, ptr [[IN]], i64 [[TMP1]]
+; CHECK-PREFER-256-NEXT:    [[TMP2:%.*]] = getelementptr inbounds [4 x i8], ptr [[IN]], i64 [[TMP1]]
 ; CHECK-PREFER-256-NEXT:    [[TMP3:%.*]] = getelementptr inbounds i8, ptr [[TMP2]], i64 32
 ; CHECK-PREFER-256-NEXT:    [[TMP4:%.*]] = getelementptr inbounds i8, ptr [[TMP2]], i64 64
 ; CHECK-PREFER-256-NEXT:    [[TMP5:%.*]] = getelementptr inbounds i8, ptr [[TMP2]], i64 96
@@ -147,7 +147,7 @@ define void @test_loop(ptr noalias nocapture readonly %in, ptr noalias nocapture
 ; CHECK-PREFER-256-NEXT:    [[TMP11:%.*]] = fadd <8 x float> [[TMP7]], [[BROADCAST_SPLAT3]]
 ; CHECK-PREFER-256-NEXT:    [[TMP12:%.*]] = fadd <8 x float> [[TMP8]], [[BROADCAST_SPLAT3]]
 ; CHECK-PREFER-256-NEXT:    [[TMP13:%.*]] = fadd <8 x float> [[TMP9]], [[BROADCAST_SPLAT3]]
-; CHECK-PREFER-256-NEXT:    [[TMP14:%.*]] = getelementptr inbounds float, ptr [[OUT]], i64 [[TMP1]]
+; CHECK-PREFER-256-NEXT:    [[TMP14:%.*]] = getelementptr inbounds [4 x i8], ptr [[OUT]], i64 [[TMP1]]
 ; CHECK-PREFER-256-NEXT:    [[TMP15:%.*]] = getelementptr inbounds i8, ptr [[TMP14]], i64 32
 ; CHECK-PREFER-256-NEXT:    [[TMP16:%.*]] = getelementptr inbounds i8, ptr [[TMP14]], i64 64
 ; CHECK-PREFER-256-NEXT:    [[TMP17:%.*]] = getelementptr inbounds i8, ptr [[TMP14]], i64 96
@@ -176,11 +176,11 @@ define void @test_loop(ptr noalias nocapture readonly %in, ptr noalias nocapture
 ; CHECK-PREFER-256:       [[VEC_EPILOG_VECTOR_BODY]]:
 ; CHECK-PREFER-256-NEXT:    [[INDEX12:%.*]] = phi i32 [ [[VEC_EPILOG_RESUME_VAL]], %[[VEC_EPILOG_PH]] ], [ [[INDEX_NEXT14:%.*]], %[[VEC_EPILOG_VECTOR_BODY]] ]
 ; CHECK-PREFER-256-NEXT:    [[TMP20:%.*]] = zext i32 [[INDEX12]] to i64
-; CHECK-PREFER-256-NEXT:    [[TMP21:%.*]] = getelementptr inbounds float, ptr [[IN]], i64 [[TMP20]]
+; CHECK-PREFER-256-NEXT:    [[TMP21:%.*]] = getelementptr inbounds [4 x i8], ptr [[IN]], i64 [[TMP20]]
 ; CHECK-PREFER-256-NEXT:    [[WIDE_LOAD13:%.*]] = load <4 x float>, ptr [[TMP21]], align 4
 ; CHECK-PREFER-256-NEXT:    [[TMP22:%.*]] = fmul <4 x float> [[WIDE_LOAD13]], [[BROADCAST_SPLAT9]]
 ; CHECK-PREFER-256-NEXT:    [[TMP23:%.*]] = fadd <4 x float> [[TMP22]], [[BROADCAST_SPLAT11]]
-; CHECK-PREFER-256-NEXT:    [[TMP24:%.*]] = getelementptr inbounds float, ptr [[OUT]], i64 [[TMP20]]
+; CHECK-PREFER-256-NEXT:    [[TMP24:%.*]] = getelementptr inbounds [4 x i8], ptr [[OUT]], i64 [[TMP20]]
 ; CHECK-PREFER-256-NEXT:    store <4 x float> [[TMP23]], ptr [[TMP24]], align 4
 ; CHECK-PREFER-256-NEXT:    [[INDEX_NEXT14]] = add nuw i32 [[INDEX12]], 4
 ; CHECK-PREFER-256-NEXT:    [[TMP25:%.*]] = icmp eq i32 [[INDEX_NEXT14]], [[N_VEC7]]
@@ -194,11 +194,11 @@ define void @test_loop(ptr noalias nocapture readonly %in, ptr noalias nocapture
 ; CHECK-PREFER-256:       [[LOOP]]:
 ; CHECK-PREFER-256-NEXT:    [[I:%.*]] = phi i32 [ [[I_NEXT:%.*]], %[[LOOP]] ], [ [[BC_RESUME_VAL]], %[[VEC_EPILOG_SCALAR_PH]] ]
 ; CHECK-PREFER-256-NEXT:    [[IDX:%.*]] = zext i32 [[I]] to i64
-; CHECK-PREFER-256-NEXT:    [[IN_PTR:%.*]] = getelementptr inbounds float, ptr [[IN]], i64 [[IDX]]
+; CHECK-PREFER-256-NEXT:    [[IN_PTR:%.*]] = getelementptr inbounds [4 x i8], ptr [[IN]], i64 [[IDX]]
 ; CHECK-PREFER-256-NEXT:    [[VAL:%.*]] = load float, ptr [[IN_PTR]], align 4
 ; CHECK-PREFER-256-NEXT:    [[MUL:%.*]] = fmul float [[VAL]], [[SCALE]]
 ; CHECK-PREFER-256-NEXT:    [[ADD:%.*]] = fadd float [[MUL]], [[BIAS]]
-; CHECK-PREFER-256-NEXT:    [[OUT_PTR:%.*]] = getelementptr inbounds float, ptr [[OUT]], i64 [[IDX]]
+; CHECK-PREFER-256-NEXT:    [[OUT_PTR:%.*]] = getelementptr inbounds [4 x i8], ptr [[OUT]], i64 [[IDX]]
 ; CHECK-PREFER-256-NEXT:    store float [[ADD]], ptr [[OUT_PTR]], align 4
 ; CHECK-PREFER-256-NEXT:    [[I_NEXT]] = add nuw i32 [[I]], 1
 ; CHECK-PREFER-256-NEXT:    [[COND:%.*]] = icmp eq i32 [[I_NEXT]], [[N]]

@@ -12,9 +12,9 @@ define void @variable_split_loop_bound_and_exit_cond_inc_with_sgt(i64 %a, ptr no
 ; CHECK-NEXT:    [[CMP:%.*]] = icmp ult i64 [[IV]], [[A:%.*]]
 ; CHECK-NEXT:    br i1 [[CMP]], label [[IF_THEN:%.*]], label [[IF_ELSE:%.*]]
 ; CHECK:       if.then:
-; CHECK-NEXT:    [[SRC_ARRAYIDX:%.*]] = getelementptr inbounds i64, ptr [[SRC:%.*]], i64 [[IV]]
+; CHECK-NEXT:    [[SRC_ARRAYIDX:%.*]] = getelementptr inbounds [8 x i8], ptr [[SRC:%.*]], i64 [[IV]]
 ; CHECK-NEXT:    [[VAL:%.*]] = load i64, ptr [[SRC_ARRAYIDX]], align 4
-; CHECK-NEXT:    [[DST_ARRAYIDX:%.*]] = getelementptr inbounds i64, ptr [[DST:%.*]], i64 [[IV]]
+; CHECK-NEXT:    [[DST_ARRAYIDX:%.*]] = getelementptr inbounds [8 x i8], ptr [[DST:%.*]], i64 [[IV]]
 ; CHECK-NEXT:    store i64 [[VAL]], ptr [[DST_ARRAYIDX]], align 4
 ; CHECK-NEXT:    br label [[FOR_INC]]
 ; CHECK:       if.else:
@@ -69,9 +69,9 @@ define void @umax_variable_split_loop_bound_and_exit_cond_inc_with_sgt(i64 %a, p
 ; CHECK-NEXT:    [[CMP:%.*]] = icmp ult i64 [[IV]], [[B]]
 ; CHECK-NEXT:    br i1 true, label [[IF_THEN:%.*]], label [[IF_ELSE:%.*]]
 ; CHECK:       if.then:
-; CHECK-NEXT:    [[SRC_ARRAYIDX:%.*]] = getelementptr inbounds i64, ptr [[SRC:%.*]], i64 [[IV]]
+; CHECK-NEXT:    [[SRC_ARRAYIDX:%.*]] = getelementptr inbounds [8 x i8], ptr [[SRC:%.*]], i64 [[IV]]
 ; CHECK-NEXT:    [[VAL:%.*]] = load i64, ptr [[SRC_ARRAYIDX]], align 4
-; CHECK-NEXT:    [[DST_ARRAYIDX:%.*]] = getelementptr inbounds i64, ptr [[DST:%.*]], i64 [[IV]]
+; CHECK-NEXT:    [[DST_ARRAYIDX:%.*]] = getelementptr inbounds [8 x i8], ptr [[DST:%.*]], i64 [[IV]]
 ; CHECK-NEXT:    store i64 [[VAL]], ptr [[DST_ARRAYIDX]], align 4
 ; CHECK-NEXT:    br label [[FOR_INC]]
 ; CHECK:       if.else:
@@ -93,9 +93,9 @@ define void @umax_variable_split_loop_bound_and_exit_cond_inc_with_sgt(i64 %a, p
 ; CHECK:       if.else.split:
 ; CHECK-NEXT:    br label [[FOR_INC_SPLIT]]
 ; CHECK:       if.then.split:
-; CHECK-NEXT:    [[SRC_ARRAYIDX_SPLIT:%.*]] = getelementptr inbounds i64, ptr [[SRC]], i64 [[IV_SPLIT]]
+; CHECK-NEXT:    [[SRC_ARRAYIDX_SPLIT:%.*]] = getelementptr inbounds [8 x i8], ptr [[SRC]], i64 [[IV_SPLIT]]
 ; CHECK-NEXT:    [[VAL_SPLIT:%.*]] = load i64, ptr [[SRC_ARRAYIDX_SPLIT]], align 4
-; CHECK-NEXT:    [[DST_ARRAYIDX_SPLIT:%.*]] = getelementptr inbounds i64, ptr [[DST]], i64 [[IV_SPLIT]]
+; CHECK-NEXT:    [[DST_ARRAYIDX_SPLIT:%.*]] = getelementptr inbounds [8 x i8], ptr [[DST]], i64 [[IV_SPLIT]]
 ; CHECK-NEXT:    store i64 [[VAL_SPLIT]], ptr [[DST_ARRAYIDX_SPLIT]], align 4
 ; CHECK-NEXT:    br label [[FOR_INC_SPLIT]]
 ; CHECK:       for.inc.split:
@@ -150,9 +150,9 @@ define void @constant_split_loop_bound_and_exit_cond_inc_with_sgt(ptr noalias %s
 ; CHECK-NEXT:    [[CMP:%.*]] = icmp ult i64 [[IV]], 10
 ; CHECK-NEXT:    br i1 true, label [[IF_THEN:%.*]], label [[IF_ELSE:%.*]]
 ; CHECK:       if.then:
-; CHECK-NEXT:    [[SRC_ARRAYIDX:%.*]] = getelementptr inbounds i64, ptr [[SRC:%.*]], i64 [[IV]]
+; CHECK-NEXT:    [[SRC_ARRAYIDX:%.*]] = getelementptr inbounds [8 x i8], ptr [[SRC:%.*]], i64 [[IV]]
 ; CHECK-NEXT:    [[VAL:%.*]] = load i64, ptr [[SRC_ARRAYIDX]], align 4
-; CHECK-NEXT:    [[DST_ARRAYIDX:%.*]] = getelementptr inbounds i64, ptr [[DST:%.*]], i64 [[IV]]
+; CHECK-NEXT:    [[DST_ARRAYIDX:%.*]] = getelementptr inbounds [8 x i8], ptr [[DST:%.*]], i64 [[IV]]
 ; CHECK-NEXT:    store i64 [[VAL]], ptr [[DST_ARRAYIDX]], align 4
 ; CHECK-NEXT:    br label [[FOR_INC]]
 ; CHECK:       if.else:
@@ -174,9 +174,9 @@ define void @constant_split_loop_bound_and_exit_cond_inc_with_sgt(ptr noalias %s
 ; CHECK:       if.else.split:
 ; CHECK-NEXT:    br label [[FOR_INC_SPLIT]]
 ; CHECK:       if.then.split:
-; CHECK-NEXT:    [[SRC_ARRAYIDX_SPLIT:%.*]] = getelementptr inbounds i64, ptr [[SRC]], i64 [[IV_SPLIT]]
+; CHECK-NEXT:    [[SRC_ARRAYIDX_SPLIT:%.*]] = getelementptr inbounds [8 x i8], ptr [[SRC]], i64 [[IV_SPLIT]]
 ; CHECK-NEXT:    [[VAL_SPLIT:%.*]] = load i64, ptr [[SRC_ARRAYIDX_SPLIT]], align 4
-; CHECK-NEXT:    [[DST_ARRAYIDX_SPLIT:%.*]] = getelementptr inbounds i64, ptr [[DST]], i64 [[IV_SPLIT]]
+; CHECK-NEXT:    [[DST_ARRAYIDX_SPLIT:%.*]] = getelementptr inbounds [8 x i8], ptr [[DST]], i64 [[IV_SPLIT]]
 ; CHECK-NEXT:    store i64 [[VAL_SPLIT]], ptr [[DST_ARRAYIDX_SPLIT]], align 4
 ; CHECK-NEXT:    br label [[FOR_INC_SPLIT]]
 ; CHECK:       for.inc.split:
@@ -224,9 +224,9 @@ define void @variable_split_loop_bound_and_exit_cond_inc_with_eq(i64 %a, ptr noa
 ; CHECK-NEXT:    [[CMP:%.*]] = icmp ult i64 [[IV]], [[A:%.*]]
 ; CHECK-NEXT:    br i1 [[CMP]], label [[IF_THEN:%.*]], label [[IF_ELSE:%.*]]
 ; CHECK:       if.then:
-; CHECK-NEXT:    [[SRC_ARRAYIDX:%.*]] = getelementptr inbounds i64, ptr [[SRC:%.*]], i64 [[IV]]
+; CHECK-NEXT:    [[SRC_ARRAYIDX:%.*]] = getelementptr inbounds [8 x i8], ptr [[SRC:%.*]], i64 [[IV]]
 ; CHECK-NEXT:    [[VAL:%.*]] = load i64, ptr [[SRC_ARRAYIDX]], align 4
-; CHECK-NEXT:    [[DST_ARRAYIDX:%.*]] = getelementptr inbounds i64, ptr [[DST:%.*]], i64 [[IV]]
+; CHECK-NEXT:    [[DST_ARRAYIDX:%.*]] = getelementptr inbounds [8 x i8], ptr [[DST:%.*]], i64 [[IV]]
 ; CHECK-NEXT:    store i64 [[VAL]], ptr [[DST_ARRAYIDX]], align 4
 ; CHECK-NEXT:    br label [[FOR_INC]]
 ; CHECK:       if.else:
@@ -278,9 +278,9 @@ define void @constant_split_loop_bound_and_exit_cond_inc_with_eq(ptr noalias %sr
 ; CHECK-NEXT:    [[CMP:%.*]] = icmp ult i64 [[IV]], 10
 ; CHECK-NEXT:    br i1 true, label [[IF_THEN:%.*]], label [[IF_ELSE:%.*]]
 ; CHECK:       if.then:
-; CHECK-NEXT:    [[SRC_ARRAYIDX:%.*]] = getelementptr inbounds i64, ptr [[SRC:%.*]], i64 [[IV]]
+; CHECK-NEXT:    [[SRC_ARRAYIDX:%.*]] = getelementptr inbounds [8 x i8], ptr [[SRC:%.*]], i64 [[IV]]
 ; CHECK-NEXT:    [[VAL:%.*]] = load i64, ptr [[SRC_ARRAYIDX]], align 4
-; CHECK-NEXT:    [[DST_ARRAYIDX:%.*]] = getelementptr inbounds i64, ptr [[DST:%.*]], i64 [[IV]]
+; CHECK-NEXT:    [[DST_ARRAYIDX:%.*]] = getelementptr inbounds [8 x i8], ptr [[DST:%.*]], i64 [[IV]]
 ; CHECK-NEXT:    store i64 [[VAL]], ptr [[DST_ARRAYIDX]], align 4
 ; CHECK-NEXT:    br label [[FOR_INC]]
 ; CHECK:       if.else:
@@ -302,9 +302,9 @@ define void @constant_split_loop_bound_and_exit_cond_inc_with_eq(ptr noalias %sr
 ; CHECK:       if.else.split:
 ; CHECK-NEXT:    br label [[FOR_INC_SPLIT]]
 ; CHECK:       if.then.split:
-; CHECK-NEXT:    [[SRC_ARRAYIDX_SPLIT:%.*]] = getelementptr inbounds i64, ptr [[SRC]], i64 [[IV_SPLIT]]
+; CHECK-NEXT:    [[SRC_ARRAYIDX_SPLIT:%.*]] = getelementptr inbounds [8 x i8], ptr [[SRC]], i64 [[IV_SPLIT]]
 ; CHECK-NEXT:    [[VAL_SPLIT:%.*]] = load i64, ptr [[SRC_ARRAYIDX_SPLIT]], align 4
-; CHECK-NEXT:    [[DST_ARRAYIDX_SPLIT:%.*]] = getelementptr inbounds i64, ptr [[DST]], i64 [[IV_SPLIT]]
+; CHECK-NEXT:    [[DST_ARRAYIDX_SPLIT:%.*]] = getelementptr inbounds [8 x i8], ptr [[DST]], i64 [[IV_SPLIT]]
 ; CHECK-NEXT:    store i64 [[VAL_SPLIT]], ptr [[DST_ARRAYIDX_SPLIT]], align 4
 ; CHECK-NEXT:    br label [[FOR_INC_SPLIT]]
 ; CHECK:       for.inc.split:
@@ -352,9 +352,9 @@ define void @variable_split_loop_bound_and_exit_cond_inc_with_sge(i64 %a, ptr no
 ; CHECK-NEXT:    [[CMP:%.*]] = icmp ult i64 [[IV]], [[A:%.*]]
 ; CHECK-NEXT:    br i1 [[CMP]], label [[IF_THEN:%.*]], label [[IF_ELSE:%.*]]
 ; CHECK:       if.then:
-; CHECK-NEXT:    [[SRC_ARRAYIDX:%.*]] = getelementptr inbounds i64, ptr [[SRC:%.*]], i64 [[IV]]
+; CHECK-NEXT:    [[SRC_ARRAYIDX:%.*]] = getelementptr inbounds [8 x i8], ptr [[SRC:%.*]], i64 [[IV]]
 ; CHECK-NEXT:    [[VAL:%.*]] = load i64, ptr [[SRC_ARRAYIDX]], align 4
-; CHECK-NEXT:    [[DST_ARRAYIDX:%.*]] = getelementptr inbounds i64, ptr [[DST:%.*]], i64 [[IV]]
+; CHECK-NEXT:    [[DST_ARRAYIDX:%.*]] = getelementptr inbounds [8 x i8], ptr [[DST:%.*]], i64 [[IV]]
 ; CHECK-NEXT:    store i64 [[VAL]], ptr [[DST_ARRAYIDX]], align 4
 ; CHECK-NEXT:    br label [[FOR_INC]]
 ; CHECK:       if.else:
@@ -407,9 +407,9 @@ define void @constant_split_loop_bound_and_exit_cond_inc_with_sge(ptr noalias %s
 ; CHECK-NEXT:    [[CMP:%.*]] = icmp ult i64 [[IV]], 10
 ; CHECK-NEXT:    br i1 true, label [[IF_THEN:%.*]], label [[IF_ELSE:%.*]]
 ; CHECK:       if.then:
-; CHECK-NEXT:    [[SRC_ARRAYIDX:%.*]] = getelementptr inbounds i64, ptr [[SRC:%.*]], i64 [[IV]]
+; CHECK-NEXT:    [[SRC_ARRAYIDX:%.*]] = getelementptr inbounds [8 x i8], ptr [[SRC:%.*]], i64 [[IV]]
 ; CHECK-NEXT:    [[VAL:%.*]] = load i64, ptr [[SRC_ARRAYIDX]], align 4
-; CHECK-NEXT:    [[DST_ARRAYIDX:%.*]] = getelementptr inbounds i64, ptr [[DST:%.*]], i64 [[IV]]
+; CHECK-NEXT:    [[DST_ARRAYIDX:%.*]] = getelementptr inbounds [8 x i8], ptr [[DST:%.*]], i64 [[IV]]
 ; CHECK-NEXT:    store i64 [[VAL]], ptr [[DST_ARRAYIDX]], align 4
 ; CHECK-NEXT:    br label [[FOR_INC]]
 ; CHECK:       if.else:
@@ -431,9 +431,9 @@ define void @constant_split_loop_bound_and_exit_cond_inc_with_sge(ptr noalias %s
 ; CHECK:       if.else.split:
 ; CHECK-NEXT:    br label [[FOR_INC_SPLIT]]
 ; CHECK:       if.then.split:
-; CHECK-NEXT:    [[SRC_ARRAYIDX_SPLIT:%.*]] = getelementptr inbounds i64, ptr [[SRC]], i64 [[IV_SPLIT]]
+; CHECK-NEXT:    [[SRC_ARRAYIDX_SPLIT:%.*]] = getelementptr inbounds [8 x i8], ptr [[SRC]], i64 [[IV_SPLIT]]
 ; CHECK-NEXT:    [[VAL_SPLIT:%.*]] = load i64, ptr [[SRC_ARRAYIDX_SPLIT]], align 4
-; CHECK-NEXT:    [[DST_ARRAYIDX_SPLIT:%.*]] = getelementptr inbounds i64, ptr [[DST]], i64 [[IV_SPLIT]]
+; CHECK-NEXT:    [[DST_ARRAYIDX_SPLIT:%.*]] = getelementptr inbounds [8 x i8], ptr [[DST]], i64 [[IV_SPLIT]]
 ; CHECK-NEXT:    store i64 [[VAL_SPLIT]], ptr [[DST_ARRAYIDX_SPLIT]], align 4
 ; CHECK-NEXT:    br label [[FOR_INC_SPLIT]]
 ; CHECK:       for.inc.split:
@@ -481,9 +481,9 @@ define void @variable_split_loop_bound_and_exit_cond_inc_with_step_is_not_one(i6
 ; CHECK-NEXT:    [[CMP:%.*]] = icmp ult i64 [[IV]], [[A:%.*]]
 ; CHECK-NEXT:    br i1 [[CMP]], label [[IF_THEN:%.*]], label [[IF_ELSE:%.*]]
 ; CHECK:       if.then:
-; CHECK-NEXT:    [[SRC_ARRAYIDX:%.*]] = getelementptr inbounds i64, ptr [[SRC:%.*]], i64 [[IV]]
+; CHECK-NEXT:    [[SRC_ARRAYIDX:%.*]] = getelementptr inbounds [8 x i8], ptr [[SRC:%.*]], i64 [[IV]]
 ; CHECK-NEXT:    [[VAL:%.*]] = load i64, ptr [[SRC_ARRAYIDX]], align 4
-; CHECK-NEXT:    [[DST_ARRAYIDX:%.*]] = getelementptr inbounds i64, ptr [[DST:%.*]], i64 [[IV]]
+; CHECK-NEXT:    [[DST_ARRAYIDX:%.*]] = getelementptr inbounds [8 x i8], ptr [[DST:%.*]], i64 [[IV]]
 ; CHECK-NEXT:    store i64 [[VAL]], ptr [[DST_ARRAYIDX]], align 4
 ; CHECK-NEXT:    br label [[FOR_INC]]
 ; CHECK:       if.else:
@@ -536,9 +536,9 @@ define void @constant_split_loop_bound_and_exit_cond_inc_with_step_is_not_one(pt
 ; CHECK-NEXT:    [[CMP:%.*]] = icmp ult i64 [[IV]], 10
 ; CHECK-NEXT:    br i1 true, label [[IF_THEN:%.*]], label [[IF_ELSE:%.*]]
 ; CHECK:       if.then:
-; CHECK-NEXT:    [[SRC_ARRAYIDX:%.*]] = getelementptr inbounds i64, ptr [[SRC:%.*]], i64 [[IV]]
+; CHECK-NEXT:    [[SRC_ARRAYIDX:%.*]] = getelementptr inbounds [8 x i8], ptr [[SRC:%.*]], i64 [[IV]]
 ; CHECK-NEXT:    [[VAL:%.*]] = load i64, ptr [[SRC_ARRAYIDX]], align 4
-; CHECK-NEXT:    [[DST_ARRAYIDX:%.*]] = getelementptr inbounds i64, ptr [[DST:%.*]], i64 [[IV]]
+; CHECK-NEXT:    [[DST_ARRAYIDX:%.*]] = getelementptr inbounds [8 x i8], ptr [[DST:%.*]], i64 [[IV]]
 ; CHECK-NEXT:    store i64 [[VAL]], ptr [[DST_ARRAYIDX]], align 4
 ; CHECK-NEXT:    br label [[FOR_INC]]
 ; CHECK:       if.else:
@@ -560,9 +560,9 @@ define void @constant_split_loop_bound_and_exit_cond_inc_with_step_is_not_one(pt
 ; CHECK:       if.else.split:
 ; CHECK-NEXT:    br label [[FOR_INC_SPLIT]]
 ; CHECK:       if.then.split:
-; CHECK-NEXT:    [[SRC_ARRAYIDX_SPLIT:%.*]] = getelementptr inbounds i64, ptr [[SRC]], i64 [[IV_SPLIT]]
+; CHECK-NEXT:    [[SRC_ARRAYIDX_SPLIT:%.*]] = getelementptr inbounds [8 x i8], ptr [[SRC]], i64 [[IV_SPLIT]]
 ; CHECK-NEXT:    [[VAL_SPLIT:%.*]] = load i64, ptr [[SRC_ARRAYIDX_SPLIT]], align 4
-; CHECK-NEXT:    [[DST_ARRAYIDX_SPLIT:%.*]] = getelementptr inbounds i64, ptr [[DST]], i64 [[IV_SPLIT]]
+; CHECK-NEXT:    [[DST_ARRAYIDX_SPLIT:%.*]] = getelementptr inbounds [8 x i8], ptr [[DST]], i64 [[IV_SPLIT]]
 ; CHECK-NEXT:    store i64 [[VAL_SPLIT]], ptr [[DST_ARRAYIDX_SPLIT]], align 4
 ; CHECK-NEXT:    br label [[FOR_INC_SPLIT]]
 ; CHECK:       for.inc.split:
@@ -610,9 +610,9 @@ define void @variable_split_loop_bound_and_exit_cond_inc_with_ne(i64 %a, ptr noa
 ; CHECK-NEXT:    [[CMP:%.*]] = icmp ult i64 [[IV]], [[A:%.*]]
 ; CHECK-NEXT:    br i1 [[CMP]], label [[IF_THEN:%.*]], label [[FOR_INC]]
 ; CHECK:       if.then:
-; CHECK-NEXT:    [[SRC_ARRAYIDX:%.*]] = getelementptr inbounds i64, ptr [[SRC:%.*]], i64 [[IV]]
+; CHECK-NEXT:    [[SRC_ARRAYIDX:%.*]] = getelementptr inbounds [8 x i8], ptr [[SRC:%.*]], i64 [[IV]]
 ; CHECK-NEXT:    [[VAL:%.*]] = load i64, ptr [[SRC_ARRAYIDX]], align 4
-; CHECK-NEXT:    [[DST_ARRAYIDX:%.*]] = getelementptr inbounds i64, ptr [[DST:%.*]], i64 [[IV]]
+; CHECK-NEXT:    [[DST_ARRAYIDX:%.*]] = getelementptr inbounds [8 x i8], ptr [[DST:%.*]], i64 [[IV]]
 ; CHECK-NEXT:    store i64 [[VAL]], ptr [[DST_ARRAYIDX]], align 4
 ; CHECK-NEXT:    br label [[FOR_INC]]
 ; CHECK:       for.inc:
@@ -655,9 +655,9 @@ define void @constant_split_loop_bound_and_exit_cond_inc_with_ne(ptr noalias %sr
 ; CHECK-NEXT:    [[CMP:%.*]] = icmp ult i64 [[IV]], 10
 ; CHECK-NEXT:    br i1 [[CMP]], label [[IF_THEN:%.*]], label [[FOR_INC]]
 ; CHECK:       if.then:
-; CHECK-NEXT:    [[SRC_ARRAYIDX:%.*]] = getelementptr inbounds i64, ptr [[SRC:%.*]], i64 [[IV]]
+; CHECK-NEXT:    [[SRC_ARRAYIDX:%.*]] = getelementptr inbounds [8 x i8], ptr [[SRC:%.*]], i64 [[IV]]
 ; CHECK-NEXT:    [[VAL:%.*]] = load i64, ptr [[SRC_ARRAYIDX]], align 4
-; CHECK-NEXT:    [[DST_ARRAYIDX:%.*]] = getelementptr inbounds i64, ptr [[DST:%.*]], i64 [[IV]]
+; CHECK-NEXT:    [[DST_ARRAYIDX:%.*]] = getelementptr inbounds [8 x i8], ptr [[DST:%.*]], i64 [[IV]]
 ; CHECK-NEXT:    store i64 [[VAL]], ptr [[DST_ARRAYIDX]], align 4
 ; CHECK-NEXT:    br label [[FOR_INC]]
 ; CHECK:       for.inc:
@@ -700,9 +700,9 @@ define void @varialbe_split_loop_bound_and_exit_cond_dec_with_slt(i64 %a, ptr no
 ; CHECK-NEXT:    [[CMP:%.*]] = icmp ult i64 [[IV]], [[A:%.*]]
 ; CHECK-NEXT:    br i1 [[CMP]], label [[IF_THEN:%.*]], label [[FOR_DEC]]
 ; CHECK:       if.then:
-; CHECK-NEXT:    [[SRC_ARRAYIDX:%.*]] = getelementptr inbounds i64, ptr [[SRC:%.*]], i64 [[IV]]
+; CHECK-NEXT:    [[SRC_ARRAYIDX:%.*]] = getelementptr inbounds [8 x i8], ptr [[SRC:%.*]], i64 [[IV]]
 ; CHECK-NEXT:    [[VAL:%.*]] = load i64, ptr [[SRC_ARRAYIDX]], align 4
-; CHECK-NEXT:    [[DST_ARRAYIDX:%.*]] = getelementptr inbounds i64, ptr [[DST:%.*]], i64 [[IV]]
+; CHECK-NEXT:    [[DST_ARRAYIDX:%.*]] = getelementptr inbounds [8 x i8], ptr [[DST:%.*]], i64 [[IV]]
 ; CHECK-NEXT:    store i64 [[VAL]], ptr [[DST_ARRAYIDX]], align 4
 ; CHECK-NEXT:    br label [[FOR_DEC]]
 ; CHECK:       for.dec:
@@ -745,9 +745,9 @@ define void @constant_split_loop_bound_and_exit_cond_dec_with_slt(ptr noalias %s
 ; CHECK-NEXT:    [[CMP:%.*]] = icmp ult i64 [[IV]], 10
 ; CHECK-NEXT:    br i1 [[CMP]], label [[IF_THEN:%.*]], label [[FOR_DEC]]
 ; CHECK:       if.then:
-; CHECK-NEXT:    [[SRC_ARRAYIDX:%.*]] = getelementptr inbounds i64, ptr [[SRC:%.*]], i64 [[IV]]
+; CHECK-NEXT:    [[SRC_ARRAYIDX:%.*]] = getelementptr inbounds [8 x i8], ptr [[SRC:%.*]], i64 [[IV]]
 ; CHECK-NEXT:    [[VAL:%.*]] = load i64, ptr [[SRC_ARRAYIDX]], align 4
-; CHECK-NEXT:    [[DST_ARRAYIDX:%.*]] = getelementptr inbounds i64, ptr [[DST:%.*]], i64 [[IV]]
+; CHECK-NEXT:    [[DST_ARRAYIDX:%.*]] = getelementptr inbounds [8 x i8], ptr [[DST:%.*]], i64 [[IV]]
 ; CHECK-NEXT:    store i64 [[VAL]], ptr [[DST_ARRAYIDX]], align 4
 ; CHECK-NEXT:    br label [[FOR_DEC]]
 ; CHECK:       for.dec:
@@ -790,9 +790,9 @@ define void @variable_split_loop_bound_and_exit_cond_dec_with_sle(i64 %a, ptr no
 ; CHECK-NEXT:    [[CMP:%.*]] = icmp ult i64 [[IV]], [[A:%.*]]
 ; CHECK-NEXT:    br i1 [[CMP]], label [[IF_THEN:%.*]], label [[FOR_DEC]]
 ; CHECK:       if.then:
-; CHECK-NEXT:    [[SRC_ARRAYIDX:%.*]] = getelementptr inbounds i64, ptr [[SRC:%.*]], i64 [[IV]]
+; CHECK-NEXT:    [[SRC_ARRAYIDX:%.*]] = getelementptr inbounds [8 x i8], ptr [[SRC:%.*]], i64 [[IV]]
 ; CHECK-NEXT:    [[VAL:%.*]] = load i64, ptr [[SRC_ARRAYIDX]], align 4
-; CHECK-NEXT:    [[DST_ARRAYIDX:%.*]] = getelementptr inbounds i64, ptr [[DST:%.*]], i64 [[IV]]
+; CHECK-NEXT:    [[DST_ARRAYIDX:%.*]] = getelementptr inbounds [8 x i8], ptr [[DST:%.*]], i64 [[IV]]
 ; CHECK-NEXT:    store i64 [[VAL]], ptr [[DST_ARRAYIDX]], align 4
 ; CHECK-NEXT:    br label [[FOR_DEC]]
 ; CHECK:       for.dec:
@@ -835,9 +835,9 @@ define void @constant_split_loop_bound_and_exit_cond_dec_with_sle(ptr noalias %s
 ; CHECK-NEXT:    [[CMP:%.*]] = icmp ult i64 [[IV]], 10
 ; CHECK-NEXT:    br i1 [[CMP]], label [[IF_THEN:%.*]], label [[FOR_DEC]]
 ; CHECK:       if.then:
-; CHECK-NEXT:    [[SRC_ARRAYIDX:%.*]] = getelementptr inbounds i64, ptr [[SRC:%.*]], i64 [[IV]]
+; CHECK-NEXT:    [[SRC_ARRAYIDX:%.*]] = getelementptr inbounds [8 x i8], ptr [[SRC:%.*]], i64 [[IV]]
 ; CHECK-NEXT:    [[VAL:%.*]] = load i64, ptr [[SRC_ARRAYIDX]], align 4
-; CHECK-NEXT:    [[DST_ARRAYIDX:%.*]] = getelementptr inbounds i64, ptr [[DST:%.*]], i64 [[IV]]
+; CHECK-NEXT:    [[DST_ARRAYIDX:%.*]] = getelementptr inbounds [8 x i8], ptr [[DST:%.*]], i64 [[IV]]
 ; CHECK-NEXT:    store i64 [[VAL]], ptr [[DST_ARRAYIDX]], align 4
 ; CHECK-NEXT:    br label [[FOR_DEC]]
 ; CHECK:       for.dec:
@@ -886,9 +886,9 @@ define void @constant_split_loop_bound_and_exit_cond_inc_with_sgt_and_is_not_sce
 ; CHECK-NEXT:    [[CMP:%.*]] = icmp ult i64 [[IV]], 10
 ; CHECK-NEXT:    br i1 true, label [[IF_THEN:%.*]], label [[IF_ELSE:%.*]]
 ; CHECK:       if.then:
-; CHECK-NEXT:    [[SRC_ARRAYIDX:%.*]] = getelementptr inbounds i64, ptr [[SRC:%.*]], i64 [[IV]]
+; CHECK-NEXT:    [[SRC_ARRAYIDX:%.*]] = getelementptr inbounds [8 x i8], ptr [[SRC:%.*]], i64 [[IV]]
 ; CHECK-NEXT:    [[VAL:%.*]] = load i64, ptr [[SRC_ARRAYIDX]], align 4
-; CHECK-NEXT:    [[DST_ARRAYIDX:%.*]] = getelementptr inbounds i64, ptr [[DST:%.*]], i64 [[IV]]
+; CHECK-NEXT:    [[DST_ARRAYIDX:%.*]] = getelementptr inbounds [8 x i8], ptr [[DST:%.*]], i64 [[IV]]
 ; CHECK-NEXT:    store i64 [[VAL]], ptr [[DST_ARRAYIDX]], align 4
 ; CHECK-NEXT:    br label [[FOR_INC]]
 ; CHECK:       if.else:
@@ -912,9 +912,9 @@ define void @constant_split_loop_bound_and_exit_cond_inc_with_sgt_and_is_not_sce
 ; CHECK:       if.else.split:
 ; CHECK-NEXT:    br label [[FOR_INC_SPLIT]]
 ; CHECK:       if.then.split:
-; CHECK-NEXT:    [[SRC_ARRAYIDX_SPLIT:%.*]] = getelementptr inbounds i64, ptr [[SRC]], i64 [[IV_SPLIT]]
+; CHECK-NEXT:    [[SRC_ARRAYIDX_SPLIT:%.*]] = getelementptr inbounds [8 x i8], ptr [[SRC]], i64 [[IV_SPLIT]]
 ; CHECK-NEXT:    [[VAL_SPLIT:%.*]] = load i64, ptr [[SRC_ARRAYIDX_SPLIT]], align 4
-; CHECK-NEXT:    [[DST_ARRAYIDX_SPLIT:%.*]] = getelementptr inbounds i64, ptr [[DST]], i64 [[IV_SPLIT]]
+; CHECK-NEXT:    [[DST_ARRAYIDX_SPLIT:%.*]] = getelementptr inbounds [8 x i8], ptr [[DST]], i64 [[IV_SPLIT]]
 ; CHECK-NEXT:    store i64 [[VAL_SPLIT]], ptr [[DST_ARRAYIDX_SPLIT]], align 4
 ; CHECK-NEXT:    br label [[FOR_INC_SPLIT]]
 ; CHECK:       for.inc.split:

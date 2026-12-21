@@ -12,9 +12,9 @@ define void @lut_i8_index(ptr %dst, ptr %src, ptr %lut, i64 %n) {
 ; CHECK-NEXT:    [[GEP_SRC:%.*]] = getelementptr inbounds nuw i8, ptr [[SRC]], i64 [[IV]]
 ; CHECK-NEXT:    [[L_SRC:%.*]] = load i8, ptr [[GEP_SRC]], align 1
 ; CHECK-NEXT:    [[IDX:%.*]] = zext i8 [[L_SRC]] to i64
-; CHECK-NEXT:    [[GEP_LUT:%.*]] = getelementptr inbounds nuw float, ptr [[LUT]], i64 [[IDX]]
+; CHECK-NEXT:    [[GEP_LUT:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[LUT]], i64 [[IDX]]
 ; CHECK-NEXT:    [[L_LUT:%.*]] = load float, ptr [[GEP_LUT]], align 4
-; CHECK-NEXT:    [[GEP_DST:%.*]] = getelementptr inbounds nuw float, ptr [[DST]], i64 [[IV]]
+; CHECK-NEXT:    [[GEP_DST:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[DST]], i64 [[IV]]
 ; CHECK-NEXT:    store float [[L_LUT]], ptr [[GEP_DST]], align 4
 ; CHECK-NEXT:    [[IV_NEXT]] = add nuw nsw i64 [[IV]], 1
 ; CHECK-NEXT:    [[EC:%.*]] = icmp eq i64 [[IV_NEXT]], [[N]]

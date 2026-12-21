@@ -20,9 +20,9 @@ entry:
 %struct.S1 = type { i32, i32, i32 }
 
 ; CHECK-DAG: @S = global %struct.S1 { i32 31, i32 32, i32 33 }
-; CHECK-DAG: @Salias = alias i32, getelementptr inbounds (%struct.S1, ptr @S, i32 0, i32 1)
-; CHECK-DAG: @Salias2 = alias i32, getelementptr inbounds (%struct.S1, ptr @S, i32 0, i32 1)
-; CHECK-DAG: @Salias3 = alias i32, getelementptr inbounds (%struct.S1, ptr @S, i32 0, i32 1)
+; CHECK-DAG: @Salias = alias i32, getelementptr inbounds (i8, ptr @S, i64 4)
+; CHECK-DAG: @Salias2 = alias i32, getelementptr inbounds (i8, ptr @S, i64 4)
+; CHECK-DAG: @Salias3 = alias i32, getelementptr inbounds (i8, ptr @S, i64 4)
 
 @S = global %struct.S1 { i32 31, i32 32, i32 33 }, align 4
 @Salias = alias i32, getelementptr inbounds (%struct.S1, ptr @S, i32 0, i32 1)
@@ -30,7 +30,7 @@ entry:
 @Salias3 = alias i32, ptr @Salias2
 
 ; CHECK-DAG: @Salias4 = alias %struct.S1, ptr @S
-; CHECK-DAG: @Salias5 = alias i32, getelementptr inbounds (%struct.S1, ptr @S, i32 0, i32 1)
+; CHECK-DAG: @Salias5 = alias i32, getelementptr inbounds (i8, ptr @S, i64 4)
 
 @Salias4 = alias %struct.S1, ptr @S
 @Salias5 = alias i32, getelementptr inbounds (%struct.S1, ptr @Salias4, i32 0, i32 1)

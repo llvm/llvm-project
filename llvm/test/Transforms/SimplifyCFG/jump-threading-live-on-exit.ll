@@ -50,8 +50,8 @@ define void @testB(ptr %ptrA, ptr %ptrB, i64 %a, i64 %b, i64 %c) {
 ; CHECK:       [[IFA]]:
 ; CHECK-NEXT:    [[TMP0:%.*]] = load i64, ptr [[PTRA]], align 4
 ; CHECK-NEXT:    [[COND2:%.*]] = icmp slt i64 [[A]], [[C]]
-; CHECK-NEXT:    [[PTR_ARM1:%.*]] = getelementptr i64, ptr [[PTRB]], i64 8
-; CHECK-NEXT:    [[PTR_ARM2:%.*]] = getelementptr i64, ptr [[PTRB]], i64 16
+; CHECK-NEXT:    [[PTR_ARM1:%.*]] = getelementptr i8, ptr [[PTRB]], i64 64
+; CHECK-NEXT:    [[PTR_ARM2:%.*]] = getelementptr i8, ptr [[PTRB]], i64 128
 ; CHECK-NEXT:    [[PTRC:%.*]] = select i1 [[COND2]], ptr [[PTR_ARM1]], ptr [[PTR_ARM2]]
 ; CHECK-NEXT:    store i64 [[TMP0]], ptr [[PTRC]], align 4
 ; CHECK-NEXT:    br label %[[MAINC]]
@@ -150,8 +150,8 @@ define void @testB_negative(ptr %ptrA, ptr %ptrB, ptr %ptrD, i64 %a, i64 %b, i64
 ; CHECK-NEXT:    br i1 [[COND]], label %[[IFB:.*]], label %[[MAINC:.*]]
 ; CHECK:       [[IFB]]:
 ; CHECK-NEXT:    [[COND2:%.*]] = icmp slt i64 [[A]], [[C]]
-; CHECK-NEXT:    [[PTR_ARM1:%.*]] = getelementptr i64, ptr [[PTRB]], i64 8
-; CHECK-NEXT:    [[PTR_ARM2:%.*]] = getelementptr i64, ptr [[PTRB]], i64 16
+; CHECK-NEXT:    [[PTR_ARM1:%.*]] = getelementptr i8, ptr [[PTRB]], i64 64
+; CHECK-NEXT:    [[PTR_ARM2:%.*]] = getelementptr i8, ptr [[PTRB]], i64 128
 ; CHECK-NEXT:    [[PTRC:%.*]] = select i1 [[COND2]], ptr [[PTR_ARM1]], ptr [[PTR_ARM2]]
 ; CHECK-NEXT:    store i64 [[VALUE]], ptr [[PTRC]], align 4
 ; CHECK-NEXT:    br label %[[MAINC]]

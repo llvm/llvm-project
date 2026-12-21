@@ -59,7 +59,7 @@ entry:
 ; NO-GLOBALS: call i32 @f(ptr @G)
 
 ; NO-GLOBALS-LABEL: define i32 @h2()
-; NO-GLOBALS: call i32 @f(ptr getelementptr inbounds (i32, ptr @G, i64 1))
+; NO-GLOBALS: call i32 @f(ptr getelementptr inbounds (i8, ptr @G, i64 4))
 
 ; Check if specialisation on the address of a non-const global variable
 ; is allowed, then it is performed where possible.

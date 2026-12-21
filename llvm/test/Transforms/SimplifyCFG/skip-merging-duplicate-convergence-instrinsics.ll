@@ -21,7 +21,7 @@ define void @nested(i32 %tidx, i32 %tidy, ptr %array) #0 {
 ; CHECK-NEXT:    br i1 [[OR_COND_I]], label [[IF_THEN_I:%.*]], label [[FOR_COND1_I]]
 ; CHECK:       if.then.i:
 ; CHECK-NEXT:    [[TEST_VAL:%.*]] = call spir_func i32 @func_test(i32 0) [ "convergencectrl"(token [[TMP3]]) ]
-; CHECK-NEXT:    [[TMP4:%.*]] = getelementptr inbounds i32, ptr [[ARRAY:%.*]], i32 0
+; CHECK-NEXT:    [[TMP4:%.*]] = getelementptr inbounds i8, ptr [[ARRAY:%.*]], i64 0
 ; CHECK-NEXT:    store i32 [[TEST_VAL]], ptr [[TMP4]], align 4
 ; CHECK-NEXT:    br label [[EXIT]]
 ; CHECK:       exit:

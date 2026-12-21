@@ -35,7 +35,7 @@ for.body3:                                        ; preds = %for.body, %for.body
 ; CHECK: for.body3:
 ; CHECK:   %j.017 = phi i32 [ 0, %for.body ]
 ; CHECK:   %add = add nuw nsw i32 %j.017, %mul
-; CHECK:   %arrayidx = getelementptr inbounds i16, ptr %A, i32 %i.018
+; CHECK:   %arrayidx = getelementptr inbounds [2 x i8], ptr %A, i32 %i.018
 ; CHECK:   %0 = load i16, ptr %arrayidx, align 2
 ; CHECK:   %conv16 = zext i16 %0 to i32
 ; CHECK:   %add4 = add i32 %conv16, %val
@@ -97,7 +97,7 @@ for.body6.us:                                     ; preds = %for.body.us, %for.b
 ; CHECK: for.body6.us:
 ; CHECK:   %j.025.us = phi i32 [ 0, %for.body.us ]
 ; CHECK:   %add.us = add nuw nsw i32 %j.025.us, %mul.us
-; CHECK:   %arrayidx.us = getelementptr inbounds i16, ptr %A, i32 %i.027.us
+; CHECK:   %arrayidx.us = getelementptr inbounds [2 x i8], ptr %A, i32 %i.027.us
 ; CHECK:   %0 = load i16, ptr %arrayidx.us, align 2
 ; CHECK:   %conv823.us = zext i16 %0 to i32
 ; CHECK:   %add9.us = add i32 %conv823.us, %val
@@ -162,7 +162,7 @@ for.body3.us:                                     ; preds = %for.body.us, %for.b
 ; CHECK: for.body3.us:
 ; CHECK:   %j.020.us = phi i32 [ 0, %for.body.us ]
 ; CHECK:   %add.us = add i32 %j.020.us, %mul.us
-; CHECK:   %arrayidx.us = getelementptr inbounds i16, ptr %A, i32 %i.022.us
+; CHECK:   %arrayidx.us = getelementptr inbounds [2 x i8], ptr %A, i32 %i.022.us
 ; CHECK:   %0 = load i16, ptr %arrayidx.us, align 2
 ; CHECK:   %conv18.us = zext i16 %0 to i32
 ; CHECK:   %add4.us = add i32 %conv18.us, %val
@@ -220,10 +220,10 @@ for.body7.us:                                     ; preds = %for.body.us, %for.b
   %j.029.us = phi i32 [ 0, %for.body.us ], [ %inc.us, %for.body7.us ]
   %add.us = add nuw nsw i32 %j.029.us, %mul.us
   %arrayidx.us = getelementptr inbounds i32, ptr %A, i32 %add.us
-; CHECK: getelementptr inbounds i32, ptr %A, i32 %[[OUTER_IV]]
+; CHECK: getelementptr inbounds [4 x i8], ptr %A, i32 %[[OUTER_IV]]
   %0 = load i32, ptr %arrayidx.us, align 4
   %mul9.us = mul nsw i32 %0, %scale
-; CHECK: getelementptr inbounds i32, ptr %C, i32 %[[OUTER_IV]]
+; CHECK: getelementptr inbounds [4 x i8], ptr %C, i32 %[[OUTER_IV]]
   %arrayidx13.us = getelementptr inbounds i32, ptr %C, i32 %add.us
   store i32 %mul9.us, ptr %arrayidx13.us, align 4
   %inc.us = add nuw nsw i32 %j.029.us, 1
@@ -462,7 +462,7 @@ for.body3.us:                                     ; preds = %for.body.us, %if.en
 ; CHECK:   %prev.138.us = phi i32 [ %prev.045.us, %for.body.us ]
 ; CHECK:   %tmp.137.us = phi i32 [ %tmp.044.us, %for.body.us ]
 ; CHECK:   %add.us = add i32 %j.040.us, %mul.us
-; CHECK:   %arrayidx.us = getelementptr inbounds i32, ptr %C, i32 %i.047.us
+; CHECK:   %arrayidx.us = getelementptr inbounds [4 x i8], ptr %C, i32 %i.047.us
 ; CHECK:   %0 = load i32, ptr %arrayidx.us, align 4
 ; CHECK:   %add4.us = add nsw i32 %0, %tmp.137.us
 ; CHECK:   %cmp5.us = icmp sgt i32 %add4.us, %conv
@@ -563,7 +563,7 @@ for.body3:                                        ; preds = %for.body, %for.body
 ; CHECK: for.body3:
 ; CHECK:   %j.017 = phi i32 [ 0, %for.body ]
 ; CHECK:   %add = add nuw nsw i32 %j.017, %mul
-; CHECK:   %arrayidx = getelementptr inbounds i16, ptr %A, i32 %i.018
+; CHECK:   %arrayidx = getelementptr inbounds [2 x i8], ptr %A, i32 %i.018
 ; CHECK:   %0 = load i16, ptr %arrayidx, align 2
 ; CHECK:   %conv16 = zext i16 %0 to i32
 ; CHECK:   %add4 = add i32 %conv16, %val
@@ -629,7 +629,7 @@ for.body4:
 ; CHECK: for.body4
 ; CHECK:   %j.016 = phi i32 [ 0, %for.cond1.preheader ]
 ; CHECK:   %add = add i32 %j.016, %mul
-; CHECK:   %arrayidx = getelementptr inbounds i32, ptr %A, i32 %i.017
+; CHECK:   %arrayidx = getelementptr inbounds [4 x i8], ptr %A, i32 %i.017
 ; CHECK:   store i32 30, ptr %arrayidx, align 4
 ; CHECK:   %inc = add nuw nsw i32 %j.016, 1
 ; CHECK:   %cmp2 = icmp ult i32 %j.016, 19

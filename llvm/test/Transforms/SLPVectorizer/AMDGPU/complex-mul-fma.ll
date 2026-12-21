@@ -14,7 +14,7 @@ define void @cmul_store(ptr addrspace(1) %out, float %xr, float %xi, float %wr, 
 ; CHECK-NEXT:    [[XR_WI:%.*]] = fmul contract float [[XR]], [[WI]]
 ; CHECK-NEXT:    [[IM:%.*]] = fadd contract float [[XI_WR]], [[XR_WI]]
 ; CHECK-NEXT:    store float [[RE]], ptr addrspace(1) [[OUT]], align 8
-; CHECK-NEXT:    [[OUT_IM:%.*]] = getelementptr inbounds float, ptr addrspace(1) [[OUT]], i64 1
+; CHECK-NEXT:    [[OUT_IM:%.*]] = getelementptr inbounds i8, ptr addrspace(1) [[OUT]], i64 4
 ; CHECK-NEXT:    store float [[IM]], ptr addrspace(1) [[OUT_IM]], align 4
 ; CHECK-NEXT:    ret void
 ;

@@ -45,10 +45,10 @@ define void @main() {
 ; CHECK: Entering function: main
 ; CHECK-NEXT:   call void @llvm.experimental.vp.strided.store.v4i32.p0.i64(<4 x i32> <i32 1, i32 2, i32 3, i32 4>, ptr @a, i64 8, <4 x i1> <i1 true, i1 false, i1 true, i1 true>, i32 3)
 ; CHECK-NEXT:   %after_partial = load <8 x i32>, ptr @a, align 4 => { i32 1, i32 0, i32 0, i32 0, i32 3, i32 0, i32 0, i32 0 }
-; CHECK-NEXT:   %end = getelementptr i32, ptr @a, i64 7 => ptr 0x2C [@a + 28]
+; CHECK-NEXT:   %end = getelementptr i8, ptr @a, i64 28 => ptr 0x2C [@a + 28]
 ; CHECK-NEXT:   call void @llvm.experimental.vp.strided.store.v4i32.p0.i64(<4 x i32> <i32 10, i32 11, i32 12, i32 13>, ptr %end, i64 -4, <4 x i1> splat (i1 true), i32 4)
 ; CHECK-NEXT:   %after_reverse = load <8 x i32>, ptr @a, align 4 => { i32 1, i32 0, i32 0, i32 0, i32 13, i32 12, i32 11, i32 10 }
-; CHECK-NEXT:   %p1 = getelementptr i32, ptr @a, i64 1 => ptr 0x14 [@a + 4]
+; CHECK-NEXT:   %p1 = getelementptr i8, ptr @a, i64 4 => ptr 0x14 [@a + 4]
 ; CHECK-NEXT:   call void @llvm.experimental.vp.strided.store.v4i32.p0.i64(<4 x i32> <i32 20, i32 21, i32 22, i32 23>, ptr %p1, i64 0, <4 x i1> splat (i1 true), i32 4)
 ; CHECK-NEXT:   %after_splat = load <8 x i32>, ptr @a, align 4 => { i32 1, i32 23, i32 0, i32 0, i32 13, i32 12, i32 11, i32 10 }
 ; CHECK-NEXT:   call void @llvm.experimental.vp.strided.store.v4i32.p0.i64(<4 x i32> splat (i32 30), ptr %end, i64 4, <4 x i1> <i1 true, i1 poison, i1 poison, i1 poison>, i32 1)

@@ -21,7 +21,7 @@ define dso_local noundef i32 @_ZN4llvm18ConvertUTF8toUTF16EPPKhS1_PPtS3_NS_15Con
 ; CHECK-NEXT:    [[I2:%.*]] = load i8, ptr [[SOURCE_0184]], align 1
 ; CHECK-NEXT:    [[TMP0:%.*]] = zext i8 [[I2]] to i32
 ; CHECK-NEXT:    [[IDXPROM:%.*]] = zext i32 [[TMP0]] to i64
-; CHECK-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds [256 x i8], ptr @_ZN4llvmL20trailingBytesForUTF8E, i64 0, i64 [[IDXPROM]]
+; CHECK-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds i8, ptr @_ZN4llvmL20trailingBytesForUTF8E, i64 [[IDXPROM]]
 ; CHECK-NEXT:    [[I3:%.*]] = load i8, ptr [[ARRAYIDX]], align 1
 ; CHECK-NEXT:    [[CONV1:%.*]] = zext i8 [[I3]] to i64
 ; CHECK-NEXT:    [[SUB_PTR_RHS_CAST:%.*]] = ptrtoint ptr [[SOURCE_0184]] to i64
@@ -126,7 +126,7 @@ define dso_local noundef i32 @_ZN4llvm18ConvertUTF8toUTF16EPPKhS1_PPtS3_NS_15Con
 ; CHECK:       sw.epilog:
 ; CHECK-NEXT:    [[SOURCE_6]] = phi ptr [ [[SOURCE_0184]], [[IF_END5]] ], [ [[INCDEC_PTR30]], [[SW_BB29]] ]
 ; CHECK-NEXT:    [[CH_5:%.*]] = phi i32 [ 0, [[IF_END5]] ], [ [[ADD32]], [[SW_BB29]] ]
-; CHECK-NEXT:    [[ARRAYIDX34:%.*]] = getelementptr inbounds [6 x i32], ptr @_ZN4llvmL15offsetsFromUTF8E, i64 0, i64 [[CONV1]]
+; CHECK-NEXT:    [[ARRAYIDX34:%.*]] = getelementptr inbounds [4 x i8], ptr @_ZN4llvmL15offsetsFromUTF8E, i64 [[CONV1]]
 ; CHECK-NEXT:    [[I16:%.*]] = load i32, ptr [[ARRAYIDX34]], align 4
 ; CHECK-NEXT:    [[SUB:%.*]] = sub i32 [[CH_5]], [[I16]]
 ; CHECK-NEXT:    [[CMP35_NOT:%.*]] = icmp ult ptr [[TARGET_0186]], [[TARGETEND:%.*]]
@@ -151,12 +151,12 @@ define dso_local noundef i32 @_ZN4llvm18ConvertUTF8toUTF16EPPKhS1_PPtS3_NS_15Con
 ; CHECK-NEXT:    [[ADD_PTR51:%.*]] = getelementptr inbounds i8, ptr [[SOURCE_6]], i64 [[IDX_NEG50]]
 ; CHECK-NEXT:    br label [[WHILE_END]]
 ; CHECK:       if.else:
-; CHECK-NEXT:    [[INCDEC_PTR52:%.*]] = getelementptr inbounds i16, ptr [[TARGET_0186]], i64 1
+; CHECK-NEXT:    [[INCDEC_PTR52:%.*]] = getelementptr inbounds i8, ptr [[TARGET_0186]], i64 2
 ; CHECK-NEXT:    store i16 -3, ptr [[TARGET_0186]], align 2
 ; CHECK-NEXT:    br label [[CLEANUP]]
 ; CHECK:       if.else54:
 ; CHECK-NEXT:    [[CONV55:%.*]] = trunc i32 [[SUB]] to i16
-; CHECK-NEXT:    [[INCDEC_PTR56:%.*]] = getelementptr inbounds i16, ptr [[TARGET_0186]], i64 1
+; CHECK-NEXT:    [[INCDEC_PTR56:%.*]] = getelementptr inbounds i8, ptr [[TARGET_0186]], i64 2
 ; CHECK-NEXT:    store i16 [[CONV55]], ptr [[TARGET_0186]], align 2
 ; CHECK-NEXT:    br label [[CLEANUP]]
 ; CHECK:       if.else58:
@@ -170,11 +170,11 @@ define dso_local noundef i32 @_ZN4llvm18ConvertUTF8toUTF16EPPKhS1_PPtS3_NS_15Con
 ; CHECK-NEXT:    [[ADD_PTR67:%.*]] = getelementptr inbounds i8, ptr [[SOURCE_6]], i64 [[IDX_NEG66]]
 ; CHECK-NEXT:    br label [[WHILE_END]]
 ; CHECK:       if.else68:
-; CHECK-NEXT:    [[INCDEC_PTR69:%.*]] = getelementptr inbounds i16, ptr [[TARGET_0186]], i64 1
+; CHECK-NEXT:    [[INCDEC_PTR69:%.*]] = getelementptr inbounds i8, ptr [[TARGET_0186]], i64 2
 ; CHECK-NEXT:    store i16 -3, ptr [[TARGET_0186]], align 2
 ; CHECK-NEXT:    br label [[CLEANUP]]
 ; CHECK:       if.else71:
-; CHECK-NEXT:    [[ADD_PTR72:%.*]] = getelementptr inbounds i16, ptr [[TARGET_0186]], i64 1
+; CHECK-NEXT:    [[ADD_PTR72:%.*]] = getelementptr inbounds i8, ptr [[TARGET_0186]], i64 2
 ; CHECK-NEXT:    [[CMP73_NOT:%.*]] = icmp ult ptr [[ADD_PTR72]], [[TARGETEND]]
 ; CHECK-NEXT:    br i1 [[CMP73_NOT]], label [[IF_END80:%.*]], label [[IF_THEN74:%.*]]
 ; CHECK:       if.then74:
@@ -191,7 +191,7 @@ define dso_local noundef i32 @_ZN4llvm18ConvertUTF8toUTF16EPPKhS1_PPtS3_NS_15Con
 ; CHECK-NEXT:    [[I20:%.*]] = trunc i32 [[SUB]] to i16
 ; CHECK-NEXT:    [[I21:%.*]] = and i16 [[I20]], 1023
 ; CHECK-NEXT:    [[CONV86:%.*]] = or i16 [[I21]], -9216
-; CHECK-NEXT:    [[INCDEC_PTR87:%.*]] = getelementptr inbounds i16, ptr [[TARGET_0186]], i64 2
+; CHECK-NEXT:    [[INCDEC_PTR87:%.*]] = getelementptr inbounds i8, ptr [[TARGET_0186]], i64 4
 ; CHECK-NEXT:    store i16 [[CONV86]], ptr [[ADD_PTR72]], align 2
 ; CHECK-NEXT:    br label [[CLEANUP]]
 ; CHECK:       cleanup:

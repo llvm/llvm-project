@@ -26,7 +26,7 @@ define amdgpu_kernel void @softmax_scale_splat(ptr addrspace(3) %in, ptr addrspa
 ; GFX900-NEXT:    [[R0:%.*]] = fsub <4 x float> [[X0]], [[S0]]
 ; GFX900-NEXT:    [[R1:%.*]] = fsub <4 x float> [[X1]], [[S1]]
 ; GFX900-NEXT:    store <4 x float> [[R0]], ptr addrspace(3) [[OUT]], align 16
-; GFX900-NEXT:    [[O1:%.*]] = getelementptr inbounds <4 x float>, ptr addrspace(3) [[OUT]], i32 1
+; GFX900-NEXT:    [[O1:%.*]] = getelementptr inbounds i8, ptr addrspace(3) [[OUT]], i32 16
 ; GFX900-NEXT:    store <4 x float> [[R1]], ptr addrspace(3) [[O1]], align 16
 ; GFX900-NEXT:    ret void
 ;
@@ -44,7 +44,7 @@ define amdgpu_kernel void @softmax_scale_splat(ptr addrspace(3) %in, ptr addrspa
 ; GFX950-NEXT:    [[R0:%.*]] = fsub <4 x float> [[X0]], [[S0]]
 ; GFX950-NEXT:    [[R1:%.*]] = fsub <4 x float> [[X1]], [[S1]]
 ; GFX950-NEXT:    store <4 x float> [[R0]], ptr addrspace(3) [[OUT]], align 16
-; GFX950-NEXT:    [[O1:%.*]] = getelementptr inbounds <4 x float>, ptr addrspace(3) [[OUT]], i32 1
+; GFX950-NEXT:    [[O1:%.*]] = getelementptr inbounds i8, ptr addrspace(3) [[OUT]], i32 16
 ; GFX950-NEXT:    store <4 x float> [[R1]], ptr addrspace(3) [[O1]], align 16
 ; GFX950-NEXT:    ret void
 ;
@@ -62,7 +62,7 @@ define amdgpu_kernel void @softmax_scale_splat(ptr addrspace(3) %in, ptr addrspa
 ; GFX1250-NEXT:    [[R0:%.*]] = fsub <4 x float> [[X0]], [[S0]]
 ; GFX1250-NEXT:    [[R1:%.*]] = fsub <4 x float> [[X1]], [[S1]]
 ; GFX1250-NEXT:    store <4 x float> [[R0]], ptr addrspace(3) [[OUT]], align 16
-; GFX1250-NEXT:    [[O1:%.*]] = getelementptr inbounds <4 x float>, ptr addrspace(3) [[OUT]], i32 1
+; GFX1250-NEXT:    [[O1:%.*]] = getelementptr inbounds i8, ptr addrspace(3) [[OUT]], i32 16
 ; GFX1250-NEXT:    store <4 x float> [[R1]], ptr addrspace(3) [[O1]], align 16
 ; GFX1250-NEXT:    ret void
 ;

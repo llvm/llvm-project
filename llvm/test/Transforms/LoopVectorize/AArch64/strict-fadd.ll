@@ -254,7 +254,7 @@ for.end:
 define void @fadd_strict_interleave(ptr noalias nocapture readonly %a, ptr noalias nocapture readonly %b, i64 %n) {
 ; CHECK-ORDERED-LABEL: @fadd_strict_interleave
 ; CHECK-ORDERED: entry
-; CHECK-ORDERED: %[[ARRAYIDX:.*]] = getelementptr inbounds float, ptr %a, i64 1
+; CHECK-ORDERED: %[[ARRAYIDX:.*]] = getelementptr inbounds i8, ptr %a, i64 4
 ; CHECK-ORDERED: %[[LOAD1:.*]] = load float, ptr %a
 ; CHECK-ORDERED: %[[LOAD2:.*]] = load float, ptr %[[ARRAYIDX]]
 ; CHECK-ORDERED: vector.body
@@ -269,7 +269,7 @@ define void @fadd_strict_interleave(ptr noalias nocapture readonly %a, ptr noali
 ; CHECK-ORDERED: ret void
 
 ; CHECK-UNORDERED-LABEL: @fadd_strict_interleave
-; CHECK-UNORDERED: %[[ARRAYIDX:.*]] = getelementptr inbounds float, ptr %a, i64 1
+; CHECK-UNORDERED: %[[ARRAYIDX:.*]] = getelementptr inbounds i8, ptr %a, i64 4
 ; CHECK-UNORDERED: %[[LOADA1:.*]] = load float, ptr %a
 ; CHECK-UNORDERED: %[[LOADA2:.*]] = load float, ptr %[[ARRAYIDX]]
 ; CHECK-UNORDERED: vector.ph
@@ -1354,7 +1354,7 @@ for.end:
 define void @reduction_store_to_invariant_address(ptr %dst, ptr readonly %src) {
 ; CHECK-ORDERED-LABEL: @reduction_store_to_invariant_address(
 ; CHECK-ORDERED: entry
-; CHECK-ORDERED: %[[DEST_PTR:.*]] = getelementptr inbounds float, ptr %dst, i64 42
+; CHECK-ORDERED: %[[DEST_PTR:.*]] = getelementptr inbounds i8, ptr %dst, i64 168
 ; CHECK-ORDERED: vector.body
 ; CHECK-ORDERED: %[[VEC_PHI:.*]] = phi float [ 0.000000e+00, %vector.ph ], [ %[[RDX:.*]], %vector.body ]
 ; CHECK-ORDERED: %[[LOAD_VEC:.*]] = load <8 x float>, ptr
@@ -1368,7 +1368,7 @@ define void @reduction_store_to_invariant_address(ptr %dst, ptr readonly %src) {
 
 ; CHECK-UNORDERED-LABEL: @reduction_store_to_invariant_address(
 ; CHECK-UNORDERED: entry
-; CHECK-UNORDERED: %[[DEST_PTR:.*]] = getelementptr inbounds float, ptr %dst, i64 42
+; CHECK-UNORDERED: %[[DEST_PTR:.*]] = getelementptr inbounds i8, ptr %dst, i64 168
 ; CHECK-UNORDERED: vector.body
 ; CHECK-UNORDERED: %[[VEC_PHI:.*]] = phi <8 x float> [ <float 0.000000e+00, float -0.000000e+00, float -0.000000e+00, float -0.000000e+00, float -0.000000e+00, float -0.000000e+00, float -0.000000e+00, float -0.000000e+00>, %vector.ph ], [ %[[FADD_VEC:.*]], %vector.body ]
 ; CHECK-UNORDERED: %[[LOAD_VEC:.*]] = load <8 x float>, ptr

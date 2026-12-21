@@ -149,13 +149,13 @@ define i64 @lshr_exact(i64 %x, i64 %y) {
 }
 
 define ptr @gep_nw(ptr %p, i64 %x) {
-; CHECK: %z = getelementptr inbounds i64, ptr %p, i64 %x
+; CHECK: %z = getelementptr inbounds [8 x i8], ptr %p, i64 %x
 	%z = getelementptr inbounds i64, ptr %p, i64 %x
         ret ptr %z
 }
 
 define ptr @gep_plain(ptr %p, i64 %x) {
-; CHECK: %z = getelementptr i64, ptr %p, i64 %x
+; CHECK: %z = getelementptr [8 x i8], ptr %p, i64 %x
 	%z = getelementptr i64, ptr %p, i64 %x
         ret ptr %z
 }
@@ -171,7 +171,7 @@ define i64 @sub_both_ce() {
 }
 
 define ptr @gep_nw_ce() {
-; CHECK: ret ptr getelementptr inbounds (i64, ptr @addr, i64 171)
+; CHECK: ret ptr getelementptr inbounds (i8, ptr @addr, i64 1368)
         ret ptr getelementptr inbounds (i64, ptr @addr, i64 171)
 }
 
@@ -186,7 +186,7 @@ define i64 @sub_plain_ce() {
 }
 
 define ptr @gep_plain_ce() {
-; CHECK: ret ptr getelementptr (i64, ptr @addr, i64 171)
+; CHECK: ret ptr getelementptr (i8, ptr @addr, i64 1368)
         ret ptr getelementptr (i64, ptr @addr, i64 171)
 }
 

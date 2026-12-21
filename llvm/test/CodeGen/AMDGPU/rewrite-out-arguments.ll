@@ -476,7 +476,7 @@ attributes #2 = { alwaysinline nounwind }
 ;
 ; CHECK-LABEL: define {{[^@]+}}@skip_store_gep
 ; CHECK-SAME: (ptr addrspace(5) [[VAL:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    [[GEP:%.*]] = getelementptr inbounds i32, ptr addrspace(5) [[VAL]], i32 1
+; CHECK-NEXT:    [[GEP:%.*]] = getelementptr inbounds i8, ptr addrspace(5) [[VAL]], i32 4
 ; CHECK-NEXT:    store i32 0, ptr addrspace(5) [[GEP]], align 4
 ; CHECK-NEXT:    ret void
 ;

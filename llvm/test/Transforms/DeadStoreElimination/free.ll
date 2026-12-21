@@ -88,8 +88,8 @@ bb:
 define void @delete_field_after(ptr %ptr) {
 ;
 ; CHECK-LABEL: @delete_field_after(
-; CHECK-NEXT:    [[PTR_F0:%.*]] = getelementptr [[STRUCT:%.*]], ptr [[PTR:%.*]], i32 1
-; CHECK-NEXT:    [[PTR_F1:%.*]] = getelementptr [[STRUCT]], ptr [[PTR]], i32 0, i32 1
+; CHECK-NEXT:    [[PTR_F0:%.*]] = getelementptr i8, ptr [[PTR:%.*]], i64 8
+; CHECK-NEXT:    [[PTR_F1:%.*]] = getelementptr i8, ptr [[PTR]], i64 4
 ; CHECK-NEXT:    store i32 0, ptr [[PTR_F1]], align 4
 ; CHECK-NEXT:    call void @free(ptr [[PTR_F0]])
 ; CHECK-NEXT:    ret void

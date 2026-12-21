@@ -9,15 +9,15 @@ define void @ordered_rdx_of_loads(ptr %p, ptr %q, i64 %n) {
 ; CHECK:       [[LOOP]]:
 ; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ 1, %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
 ; CHECK-NEXT:    [[IV_NEXT]] = add nuw nsw i64 [[IV]], 1
-; CHECK-NEXT:    [[GEP:%.*]] = getelementptr inbounds double, ptr [[P]], i64 [[IV]]
+; CHECK-NEXT:    [[GEP:%.*]] = getelementptr inbounds [8 x i8], ptr [[P]], i64 [[IV]]
 ; CHECK-NEXT:    [[GEP_PREV:%.*]] = getelementptr inbounds i8, ptr [[GEP]], i64 -8
 ; CHECK-NEXT:    [[L0:%.*]] = load double, ptr [[GEP_PREV]], align 8
 ; CHECK-NEXT:    [[L1:%.*]] = load double, ptr [[GEP]], align 8
 ; CHECK-NEXT:    [[ADD0:%.*]] = fadd double [[L0]], [[L1]]
-; CHECK-NEXT:    [[GEP_NEXT:%.*]] = getelementptr inbounds double, ptr [[P]], i64 [[IV_NEXT]]
+; CHECK-NEXT:    [[GEP_NEXT:%.*]] = getelementptr inbounds [8 x i8], ptr [[P]], i64 [[IV_NEXT]]
 ; CHECK-NEXT:    [[L2:%.*]] = load double, ptr [[GEP_NEXT]], align 8
 ; CHECK-NEXT:    [[ADD1:%.*]] = fadd double [[ADD0]], [[L2]]
-; CHECK-NEXT:    [[GEP_Q:%.*]] = getelementptr inbounds double, ptr [[Q]], i64 [[IV]]
+; CHECK-NEXT:    [[GEP_Q:%.*]] = getelementptr inbounds [8 x i8], ptr [[Q]], i64 [[IV]]
 ; CHECK-NEXT:    store double [[ADD1]], ptr [[GEP_Q]], align 8
 ; CHECK-NEXT:    [[CMP:%.*]] = icmp eq i64 [[IV_NEXT]], [[N]]
 ; CHECK-NEXT:    br i1 [[CMP]], label %[[EXIT:.*]], label %[[LOOP]]

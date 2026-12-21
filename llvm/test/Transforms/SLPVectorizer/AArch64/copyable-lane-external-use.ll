@@ -16,8 +16,8 @@ define void @copyable_mask_lane(ptr %r, ptr %x, ptr %y, i32 %n, ptr %out) {
 ; CHECK-NEXT:    [[TMP3:%.*]] = phi <4 x float> [ [[TMP20:%.*]], %[[LOOP]] ], [ zeroinitializer, %[[ENTRY]] ]
 ; CHECK-NEXT:    [[TMP11:%.*]] = phi <4 x float> [ [[TMP23:%.*]], %[[LOOP]] ], [ zeroinitializer, %[[ENTRY]] ]
 ; CHECK-NEXT:    [[PR0:%.*]] = getelementptr inbounds nuw i8, ptr [[R]], i64 [[IV]]
-; CHECK-NEXT:    [[PX0:%.*]] = getelementptr inbounds nuw float, ptr [[X]], i64 [[IV]]
-; CHECK-NEXT:    [[PY0:%.*]] = getelementptr inbounds nuw float, ptr [[Y]], i64 [[IV]]
+; CHECK-NEXT:    [[PX0:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[X]], i64 [[IV]]
+; CHECK-NEXT:    [[PY0:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[Y]], i64 [[IV]]
 ; CHECK-NEXT:    [[TMP4:%.*]] = insertelement <4 x i64> <i64 0, i64 poison, i64 poison, i64 poison>, i64 [[IV]], i64 1
 ; CHECK-NEXT:    [[TMP5:%.*]] = shufflevector <4 x i64> [[TMP4]], <4 x i64> poison, <4 x i32> <i32 0, i32 1, i32 1, i32 1>
 ; CHECK-NEXT:    [[TMP6:%.*]] = or disjoint <4 x i64> <i64 0, i64 1, i64 2, i64 3>, [[TMP5]]
@@ -144,8 +144,8 @@ define void @copyable_mask_lane_no_other_extracts(ptr %r, ptr %x, ptr %y, i32 %n
 ; CHECK-NEXT:    [[TMP2:%.*]] = phi <4 x float> [ [[TMP17:%.*]], %[[LOOP]] ], [ zeroinitializer, %[[ENTRY]] ]
 ; CHECK-NEXT:    [[TMP3:%.*]] = phi <4 x float> [ [[TMP20:%.*]], %[[LOOP]] ], [ zeroinitializer, %[[ENTRY]] ]
 ; CHECK-NEXT:    [[PR0:%.*]] = getelementptr inbounds nuw i8, ptr [[R]], i64 [[IV]]
-; CHECK-NEXT:    [[PX0:%.*]] = getelementptr inbounds nuw float, ptr [[X]], i64 [[IV]]
-; CHECK-NEXT:    [[PY0:%.*]] = getelementptr inbounds nuw float, ptr [[Y]], i64 [[IV]]
+; CHECK-NEXT:    [[PX0:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[X]], i64 [[IV]]
+; CHECK-NEXT:    [[PY0:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[Y]], i64 [[IV]]
 ; CHECK-NEXT:    [[TMP4:%.*]] = insertelement <4 x i64> <i64 0, i64 poison, i64 poison, i64 poison>, i64 [[IV]], i64 1
 ; CHECK-NEXT:    [[TMP5:%.*]] = shufflevector <4 x i64> [[TMP4]], <4 x i64> poison, <4 x i32> <i32 0, i32 1, i32 1, i32 1>
 ; CHECK-NEXT:    [[TMP6:%.*]] = or disjoint <4 x i64> <i64 0, i64 1, i64 2, i64 3>, [[TMP5]]

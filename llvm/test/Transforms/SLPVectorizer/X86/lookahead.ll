@@ -20,9 +20,9 @@
 define void @lookahead_basic(ptr %array) {
 ; CHECK-LABEL: @lookahead_basic(
 ; CHECK-NEXT:  entry:
-; CHECK-NEXT:    [[IDX2:%.*]] = getelementptr inbounds double, ptr [[ARRAY:%.*]], i64 2
-; CHECK-NEXT:    [[IDX4:%.*]] = getelementptr inbounds double, ptr [[ARRAY]], i64 4
-; CHECK-NEXT:    [[IDX6:%.*]] = getelementptr inbounds double, ptr [[ARRAY]], i64 6
+; CHECK-NEXT:    [[IDX2:%.*]] = getelementptr inbounds i8, ptr [[ARRAY:%.*]], i64 16
+; CHECK-NEXT:    [[IDX4:%.*]] = getelementptr inbounds i8, ptr [[ARRAY]], i64 32
+; CHECK-NEXT:    [[IDX6:%.*]] = getelementptr inbounds i8, ptr [[ARRAY]], i64 48
 ; CHECK-NEXT:    [[TMP0:%.*]] = load <2 x double>, ptr [[ARRAY]], align 8
 ; CHECK-NEXT:    [[TMP1:%.*]] = load <2 x double>, ptr [[IDX2]], align 8
 ; CHECK-NEXT:    [[TMP2:%.*]] = load <2 x double>, ptr [[IDX4]], align 8
@@ -80,11 +80,11 @@ entry:
 define void @lookahead_alt1(ptr %array) {
 ; CHECK-LABEL: @lookahead_alt1(
 ; CHECK-NEXT:  entry:
-; CHECK-NEXT:    [[IDX2:%.*]] = getelementptr inbounds double, ptr [[ARRAY:%.*]], i64 2
-; CHECK-NEXT:    [[IDX4:%.*]] = getelementptr inbounds double, ptr [[ARRAY]], i64 4
-; CHECK-NEXT:    [[IDX5:%.*]] = getelementptr inbounds double, ptr [[ARRAY]], i64 5
-; CHECK-NEXT:    [[IDX6:%.*]] = getelementptr inbounds double, ptr [[ARRAY]], i64 6
-; CHECK-NEXT:    [[IDX7:%.*]] = getelementptr inbounds double, ptr [[ARRAY]], i64 7
+; CHECK-NEXT:    [[IDX2:%.*]] = getelementptr inbounds i8, ptr [[ARRAY:%.*]], i64 16
+; CHECK-NEXT:    [[IDX4:%.*]] = getelementptr inbounds i8, ptr [[ARRAY]], i64 32
+; CHECK-NEXT:    [[IDX5:%.*]] = getelementptr inbounds i8, ptr [[ARRAY]], i64 40
+; CHECK-NEXT:    [[IDX6:%.*]] = getelementptr inbounds i8, ptr [[ARRAY]], i64 48
+; CHECK-NEXT:    [[IDX7:%.*]] = getelementptr inbounds i8, ptr [[ARRAY]], i64 56
 ; CHECK-NEXT:    [[TMP0:%.*]] = load <2 x double>, ptr [[ARRAY]], align 8
 ; CHECK-NEXT:    [[TMP1:%.*]] = load <2 x double>, ptr [[IDX2]], align 8
 ; CHECK-NEXT:    [[TMP2:%.*]] = fsub fast <2 x double> [[TMP0]], [[TMP1]]
@@ -136,9 +136,9 @@ entry:
 define void @lookahead_alt2(ptr %array) {
 ; CHECK-LABEL: @lookahead_alt2(
 ; CHECK-NEXT:  entry:
-; CHECK-NEXT:    [[IDX2:%.*]] = getelementptr inbounds double, ptr [[ARRAY:%.*]], i64 2
-; CHECK-NEXT:    [[IDX4:%.*]] = getelementptr inbounds double, ptr [[ARRAY]], i64 4
-; CHECK-NEXT:    [[IDX6:%.*]] = getelementptr inbounds double, ptr [[ARRAY]], i64 6
+; CHECK-NEXT:    [[IDX2:%.*]] = getelementptr inbounds i8, ptr [[ARRAY:%.*]], i64 16
+; CHECK-NEXT:    [[IDX4:%.*]] = getelementptr inbounds i8, ptr [[ARRAY]], i64 32
+; CHECK-NEXT:    [[IDX6:%.*]] = getelementptr inbounds i8, ptr [[ARRAY]], i64 48
 ; CHECK-NEXT:    [[TMP0:%.*]] = load <2 x double>, ptr [[ARRAY]], align 8
 ; CHECK-NEXT:    [[TMP1:%.*]] = load <2 x double>, ptr [[IDX2]], align 8
 ; CHECK-NEXT:    [[TMP2:%.*]] = load <2 x double>, ptr [[IDX4]], align 8
@@ -201,10 +201,10 @@ entry:
 define void @lookahead_external_uses(ptr %A, ptr %B, ptr %C, ptr %D, ptr %S, ptr %Ext1, ptr %Ext2) {
 ; CHECK-LABEL: @lookahead_external_uses(
 ; CHECK-NEXT:  entry:
-; CHECK-NEXT:    [[IDXA1:%.*]] = getelementptr inbounds double, ptr [[A:%.*]], i64 1
-; CHECK-NEXT:    [[IDXB2:%.*]] = getelementptr inbounds double, ptr [[B:%.*]], i64 2
-; CHECK-NEXT:    [[IDXA2:%.*]] = getelementptr inbounds double, ptr [[A]], i64 2
-; CHECK-NEXT:    [[IDXB1:%.*]] = getelementptr inbounds double, ptr [[B]], i64 1
+; CHECK-NEXT:    [[IDXA1:%.*]] = getelementptr inbounds i8, ptr [[A:%.*]], i64 8
+; CHECK-NEXT:    [[IDXB2:%.*]] = getelementptr inbounds i8, ptr [[B:%.*]], i64 16
+; CHECK-NEXT:    [[IDXA2:%.*]] = getelementptr inbounds i8, ptr [[A]], i64 16
+; CHECK-NEXT:    [[IDXB1:%.*]] = getelementptr inbounds i8, ptr [[B]], i64 8
 ; CHECK-NEXT:    [[A0:%.*]] = load double, ptr [[A]], align 8
 ; CHECK-NEXT:    [[B0:%.*]] = load double, ptr [[B]], align 8
 ; CHECK-NEXT:    [[C0:%.*]] = load double, ptr [[C:%.*]], align 8
@@ -219,7 +219,7 @@ define void @lookahead_external_uses(ptr %A, ptr %B, ptr %C, ptr %D, ptr %S, ptr
 ; CHECK-NEXT:    [[SUBA2B1:%.*]] = fsub fast double [[A2]], [[B1]]
 ; CHECK-NEXT:    [[ADD0:%.*]] = fadd fast double [[SUBA0B0]], [[SUBC0D0]]
 ; CHECK-NEXT:    [[ADD1:%.*]] = fadd fast double [[SUBA1B2]], [[SUBA2B1]]
-; CHECK-NEXT:    [[IDXS1:%.*]] = getelementptr inbounds double, ptr [[S:%.*]], i64 1
+; CHECK-NEXT:    [[IDXS1:%.*]] = getelementptr inbounds i8, ptr [[S:%.*]], i64 8
 ; CHECK-NEXT:    store double [[ADD0]], ptr [[S]], align 8
 ; CHECK-NEXT:    store double [[ADD1]], ptr [[IDXS1]], align 8
 ; CHECK-NEXT:    store double [[A1]], ptr [[EXT1:%.*]], align 8
@@ -279,10 +279,10 @@ entry:
 define void @lookahead_limit_users_budget(ptr %A, ptr %B, ptr %C, ptr %D, ptr %S, ptr %Ext1, ptr %Ext2, ptr %Ext3, ptr %Ext4, ptr %Ext5) {
 ; CHECK-LABEL: @lookahead_limit_users_budget(
 ; CHECK-NEXT:  entry:
-; CHECK-NEXT:    [[IDXA1:%.*]] = getelementptr inbounds double, ptr [[A:%.*]], i64 1
-; CHECK-NEXT:    [[IDXB2:%.*]] = getelementptr inbounds double, ptr [[B:%.*]], i64 2
-; CHECK-NEXT:    [[IDXA2:%.*]] = getelementptr inbounds double, ptr [[A]], i64 2
-; CHECK-NEXT:    [[IDXB1:%.*]] = getelementptr inbounds double, ptr [[B]], i64 1
+; CHECK-NEXT:    [[IDXA1:%.*]] = getelementptr inbounds i8, ptr [[A:%.*]], i64 8
+; CHECK-NEXT:    [[IDXB2:%.*]] = getelementptr inbounds i8, ptr [[B:%.*]], i64 16
+; CHECK-NEXT:    [[IDXA2:%.*]] = getelementptr inbounds i8, ptr [[A]], i64 16
+; CHECK-NEXT:    [[IDXB1:%.*]] = getelementptr inbounds i8, ptr [[B]], i64 8
 ; CHECK-NEXT:    [[A0:%.*]] = load double, ptr [[A]], align 8
 ; CHECK-NEXT:    [[B0:%.*]] = load double, ptr [[B]], align 8
 ; CHECK-NEXT:    [[C0:%.*]] = load double, ptr [[C:%.*]], align 8
@@ -297,7 +297,7 @@ define void @lookahead_limit_users_budget(ptr %A, ptr %B, ptr %C, ptr %D, ptr %S
 ; CHECK-NEXT:    [[SUBA2B1:%.*]] = fsub fast double [[A2]], [[B1]]
 ; CHECK-NEXT:    [[ADD0:%.*]] = fadd fast double [[SUBA0B0]], [[SUBC0D0]]
 ; CHECK-NEXT:    [[ADD1:%.*]] = fadd fast double [[SUBA1B2]], [[SUBA2B1]]
-; CHECK-NEXT:    [[IDXS1:%.*]] = getelementptr inbounds double, ptr [[S:%.*]], i64 1
+; CHECK-NEXT:    [[IDXS1:%.*]] = getelementptr inbounds i8, ptr [[S:%.*]], i64 8
 ; CHECK-NEXT:    store double [[ADD0]], ptr [[S]], align 8
 ; CHECK-NEXT:    store double [[ADD1]], ptr [[IDXS1]], align 8
 ; CHECK-NEXT:    store double [[A1]], ptr [[EXT1:%.*]], align 8
@@ -399,7 +399,7 @@ define void @ChecksExtractScores(ptr %storeArray, ptr %array, ptr %vecPtr1, ptr 
 ; SSE-NEXT:    ret void
 ;
 ; AVX-LABEL: @ChecksExtractScores(
-; AVX-NEXT:    [[IDX1:%.*]] = getelementptr inbounds double, ptr [[ARRAY:%.*]], i64 1
+; AVX-NEXT:    [[IDX1:%.*]] = getelementptr inbounds i8, ptr [[ARRAY:%.*]], i64 8
 ; AVX-NEXT:    [[LOADVEC:%.*]] = load <2 x double>, ptr [[VECPTR1:%.*]], align 4
 ; AVX-NEXT:    [[LOADVEC2:%.*]] = load <2 x double>, ptr [[VECPTR2:%.*]], align 4
 ; AVX-NEXT:    [[LOADA0:%.*]] = load double, ptr [[ARRAY]], align 4
@@ -547,7 +547,7 @@ define void @ChecksExtractScores_different_vectors(ptr %storeArray, ptr %array, 
 ; SSE-NEXT:    ret void
 ;
 ; AVX-LABEL: @ChecksExtractScores_different_vectors(
-; AVX-NEXT:    [[IDX1:%.*]] = getelementptr inbounds double, ptr [[ARRAY1:%.*]], i64 1
+; AVX-NEXT:    [[IDX1:%.*]] = getelementptr inbounds i8, ptr [[ARRAY1:%.*]], i64 8
 ; AVX-NEXT:    [[LOADVEC2:%.*]] = load <2 x double>, ptr [[VECPTR2:%.*]], align 4
 ; AVX-NEXT:    [[LOADVEC3:%.*]] = load <2 x double>, ptr [[VECPTR3:%.*]], align 4
 ; AVX-NEXT:    [[LOADVEC4:%.*]] = load <2 x double>, ptr [[VECPTR4:%.*]], align 4
@@ -612,10 +612,10 @@ define double @splat_loads(ptr %array1, ptr %array2, ptr %ptrA, ptr %ptrB) {
 ;
 ; AVX-LABEL: @splat_loads(
 ; AVX-NEXT:  entry:
-; AVX-NEXT:    [[GEP_2_1:%.*]] = getelementptr inbounds double, ptr [[ARRAY2:%.*]], i64 1
+; AVX-NEXT:    [[GEP_2_1:%.*]] = getelementptr inbounds i8, ptr [[ARRAY2:%.*]], i64 8
 ; AVX-NEXT:    [[LD_2_0:%.*]] = load double, ptr [[ARRAY2]], align 8
 ; AVX-NEXT:    [[LD_2_1:%.*]] = load double, ptr [[GEP_2_1]], align 8
-; AVX-NEXT:    [[GEP_2_2:%.*]] = getelementptr inbounds double, ptr [[ARRAY3:%.*]], i64 1
+; AVX-NEXT:    [[GEP_2_2:%.*]] = getelementptr inbounds i8, ptr [[ARRAY3:%.*]], i64 8
 ; AVX-NEXT:    [[LD_2_2:%.*]] = load double, ptr [[ARRAY3]], align 8
 ; AVX-NEXT:    [[LD_2_3:%.*]] = load double, ptr [[GEP_2_2]], align 8
 ; AVX-NEXT:    [[TMP8:%.*]] = fmul double [[LD_2_0]], [[LD_2_2]]
@@ -667,10 +667,10 @@ define double @splat_loads_with_internal_uses(ptr %array1, ptr %array2, ptr %ptr
 ;
 ; AVX-LABEL: @splat_loads_with_internal_uses(
 ; AVX-NEXT:  entry:
-; AVX-NEXT:    [[GEP_2_1:%.*]] = getelementptr inbounds double, ptr [[ARRAY2:%.*]], i64 1
+; AVX-NEXT:    [[GEP_2_1:%.*]] = getelementptr inbounds i8, ptr [[ARRAY2:%.*]], i64 8
 ; AVX-NEXT:    [[LD_2_0:%.*]] = load double, ptr [[ARRAY2]], align 8
 ; AVX-NEXT:    [[LD_2_1:%.*]] = load double, ptr [[GEP_2_1]], align 8
-; AVX-NEXT:    [[GEP_2_2:%.*]] = getelementptr inbounds double, ptr [[ARRAY3:%.*]], i64 1
+; AVX-NEXT:    [[GEP_2_2:%.*]] = getelementptr inbounds i8, ptr [[ARRAY3:%.*]], i64 8
 ; AVX-NEXT:    [[LD_2_2:%.*]] = load double, ptr [[ARRAY3]], align 8
 ; AVX-NEXT:    [[LD_2_3:%.*]] = load double, ptr [[GEP_2_2]], align 8
 ; AVX-NEXT:    [[TMP9:%.*]] = fmul double [[LD_2_0]], [[LD_2_2]]

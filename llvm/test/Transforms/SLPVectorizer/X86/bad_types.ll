@@ -9,9 +9,9 @@ define i8 @test3(ptr %addr) {
 ;
 ; CHECK-LABEL: @test3(
 ; CHECK-NEXT:  entry:
-; CHECK-NEXT:    [[A1:%.*]] = getelementptr inbounds i2, ptr [[ADDR:%.*]], i64 1
-; CHECK-NEXT:    [[A2:%.*]] = getelementptr inbounds i2, ptr [[ADDR]], i64 2
-; CHECK-NEXT:    [[A3:%.*]] = getelementptr inbounds i2, ptr [[ADDR]], i64 3
+; CHECK-NEXT:    [[A1:%.*]] = getelementptr inbounds i8, ptr [[ADDR:%.*]], i64 1
+; CHECK-NEXT:    [[A2:%.*]] = getelementptr inbounds i8, ptr [[ADDR]], i64 2
+; CHECK-NEXT:    [[A3:%.*]] = getelementptr inbounds i8, ptr [[ADDR]], i64 3
 ; CHECK-NEXT:    [[L0:%.*]] = load i2, ptr [[ADDR]], align 1
 ; CHECK-NEXT:    [[L1:%.*]] = load i2, ptr [[A1]], align 1
 ; CHECK-NEXT:    [[L2:%.*]] = load i2, ptr [[A2]], align 1
@@ -51,9 +51,9 @@ define void @test4(i32 %a, ptr %ptr) {
 ; CHECK-LABEL: @test4(
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    [[TRUNC:%.*]] = trunc i32 [[A:%.*]] to i28
-; CHECK-NEXT:    [[GEP1:%.*]] = getelementptr i28, ptr [[PTR:%.*]], i32 1
-; CHECK-NEXT:    [[GEP2:%.*]] = getelementptr i28, ptr [[PTR]], i32 2
-; CHECK-NEXT:    [[GEP3:%.*]] = getelementptr i28, ptr [[PTR]], i32 3
+; CHECK-NEXT:    [[GEP1:%.*]] = getelementptr i8, ptr [[PTR:%.*]], i64 4
+; CHECK-NEXT:    [[GEP2:%.*]] = getelementptr i8, ptr [[PTR]], i64 8
+; CHECK-NEXT:    [[GEP3:%.*]] = getelementptr i8, ptr [[PTR]], i64 12
 ; CHECK-NEXT:    store i28 [[TRUNC]], ptr [[PTR]], align 4
 ; CHECK-NEXT:    store i28 [[TRUNC]], ptr [[GEP1]], align 4
 ; CHECK-NEXT:    store i28 [[TRUNC]], ptr [[GEP2]], align 4

@@ -487,7 +487,7 @@ define void @constants_f64_ptrtoint(ptr %ptr0) {
 define void @constants_f64_gep(ptr %ptr0) {
 ; CHECK-LABEL: define void @constants_f64_gep(
 ; CHECK-SAME: ptr [[PTR0:%.*]]) {
-; CHECK-NEXT:    store <2 x i64> <i64 4607182418800017408, i64 ptrtoint (ptr getelementptr (i32, ptr @arr, i64 2) to i64)>, ptr [[PTR0]], align 8, !sandboxvec [[META25:![0-9]+]]
+; CHECK-NEXT:    store <2 x i64> <i64 4607182418800017408, i64 ptrtoint (ptr getelementptr (i8, ptr @arr, i64 8) to i64)>, ptr [[PTR0]], align 8, !sandboxvec [[META25:![0-9]+]]
 ; CHECK-NEXT:    ret void
 ;
   %ptr1 = getelementptr i8, ptr %ptr0, i64 8
@@ -730,7 +730,7 @@ define void @constants_i32_i64_ptrtoint-gep-wider(ptr %ptr0) {
 ; CHECK-SAME: ptr [[PTR0:%.*]]) {
 ; CHECK-NEXT:    [[PTR1:%.*]] = getelementptr i8, ptr [[PTR0]], i64 4
 ; CHECK-NEXT:    store i32 1, ptr [[PTR0]], align 4
-; CHECK-NEXT:    store i64 ptrtoint (ptr getelementptr (i32, ptr @arr, i64 2) to i64), ptr [[PTR1]], align 4
+; CHECK-NEXT:    store i64 ptrtoint (ptr getelementptr (i8, ptr @arr, i64 8) to i64), ptr [[PTR1]], align 4
 ; CHECK-NEXT:    ret void
 ;
   %ptr1 = getelementptr i8, ptr %ptr0, i64 4
@@ -760,7 +760,7 @@ define void @constants_i32_i32_ptr-gep(ptr %ptr0) {
 ; CHECK-SAME: ptr [[PTR0:%.*]]) {
 ; CHECK-NEXT:    [[PTR2:%.*]] = getelementptr i8, ptr [[PTR0]], i64 8
 ; CHECK-NEXT:    store <2 x i32> <i32 1, i32 2>, ptr [[PTR0]], align 4, !sandboxvec [[META44:![0-9]+]]
-; CHECK-NEXT:    store ptr getelementptr (i32, ptr @arr, i64 2), ptr [[PTR2]], align 8, !sandboxvec [[META45:![0-9]+]]
+; CHECK-NEXT:    store ptr getelementptr (i8, ptr @arr, i64 8), ptr [[PTR2]], align 8, !sandboxvec [[META45:![0-9]+]]
 ; CHECK-NEXT:    ret void
 ;
   %ptr1 = getelementptr i8, ptr %ptr0, i64 4

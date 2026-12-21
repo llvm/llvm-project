@@ -7,10 +7,10 @@ define void @butterfly_trim_extract_tie(ptr %x, float %cos, float %sin, i64 %k, 
 ; CHECK-LABEL: define void @butterfly_trim_extract_tie(
 ; CHECK-SAME: ptr [[X:%.*]], float [[COS:%.*]], float [[SIN:%.*]], i64 [[K:%.*]], i64 [[L:%.*]]) #[[ATTR0:[0-9]+]] {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
-; CHECK-NEXT:    [[XL0_PTR:%.*]] = getelementptr float, ptr [[X]], i64 [[L]]
-; CHECK-NEXT:    [[XL1_PTR:%.*]] = getelementptr float, ptr [[XL0_PTR]], i64 1
-; CHECK-NEXT:    [[XK0_PTR:%.*]] = getelementptr float, ptr [[X]], i64 [[K]]
-; CHECK-NEXT:    [[XK1_PTR:%.*]] = getelementptr float, ptr [[XK0_PTR]], i64 1
+; CHECK-NEXT:    [[XL0_PTR:%.*]] = getelementptr [4 x i8], ptr [[X]], i64 [[L]]
+; CHECK-NEXT:    [[XL1_PTR:%.*]] = getelementptr i8, ptr [[XL0_PTR]], i64 4
+; CHECK-NEXT:    [[XK0_PTR:%.*]] = getelementptr [4 x i8], ptr [[X]], i64 [[K]]
+; CHECK-NEXT:    [[XK1_PTR:%.*]] = getelementptr i8, ptr [[XK0_PTR]], i64 4
 ; CHECK-NEXT:    [[XK0_A:%.*]] = load float, ptr [[XK0_PTR]], align 4
 ; CHECK-NEXT:    [[XL0:%.*]] = load float, ptr [[XL0_PTR]], align 4
 ; CHECK-NEXT:    [[XL1:%.*]] = load float, ptr [[XL1_PTR]], align 4
@@ -70,17 +70,17 @@ define void @butterfly_trim_extract_tie_loop(ptr %x, ptr %trg, ptr %out, i64 %k0
 ; CHECK-NEXT:    [[I:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[I_NEXT:%.*]], %[[LOOP]] ]
 ; CHECK-NEXT:    [[K:%.*]] = phi i64 [ [[K0]], %[[ENTRY]] ], [ [[K_NEXT:%.*]], %[[LOOP]] ]
 ; CHECK-NEXT:    [[L:%.*]] = phi i64 [ [[L0]], %[[ENTRY]] ], [ [[L_NEXT:%.*]], %[[LOOP]] ]
-; CHECK-NEXT:    [[T0_PTR:%.*]] = getelementptr inbounds nuw float, ptr [[TRG]], i64 [[I]]
+; CHECK-NEXT:    [[T0_PTR:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[TRG]], i64 [[I]]
 ; CHECK-NEXT:    [[COS:%.*]] = load float, ptr [[T0_PTR]], align 4
 ; CHECK-NEXT:    [[T1_IDX:%.*]] = sub i64 [[N]], [[I]]
-; CHECK-NEXT:    [[T1_PTR:%.*]] = getelementptr inbounds nuw float, ptr [[TRG]], i64 [[T1_IDX]]
+; CHECK-NEXT:    [[T1_PTR:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[TRG]], i64 [[T1_IDX]]
 ; CHECK-NEXT:    [[SIN:%.*]] = load float, ptr [[T1_PTR]], align 4
 ; CHECK-NEXT:    [[EXTRA:%.*]] = fadd fast float [[COS]], [[SIN]]
 ; CHECK-NEXT:    store float [[EXTRA]], ptr [[OUT]], align 4
-; CHECK-NEXT:    [[XL0_PTR:%.*]] = getelementptr float, ptr [[X]], i64 [[L]]
-; CHECK-NEXT:    [[XL1_PTR:%.*]] = getelementptr float, ptr [[XL0_PTR]], i64 1
-; CHECK-NEXT:    [[XK0_PTR:%.*]] = getelementptr float, ptr [[X]], i64 [[K]]
-; CHECK-NEXT:    [[XK1_PTR:%.*]] = getelementptr float, ptr [[XK0_PTR]], i64 1
+; CHECK-NEXT:    [[XL0_PTR:%.*]] = getelementptr [4 x i8], ptr [[X]], i64 [[L]]
+; CHECK-NEXT:    [[XL1_PTR:%.*]] = getelementptr i8, ptr [[XL0_PTR]], i64 4
+; CHECK-NEXT:    [[XK0_PTR:%.*]] = getelementptr [4 x i8], ptr [[X]], i64 [[K]]
+; CHECK-NEXT:    [[XK1_PTR:%.*]] = getelementptr i8, ptr [[XK0_PTR]], i64 4
 ; CHECK-NEXT:    [[XK0_A:%.*]] = load float, ptr [[XK0_PTR]], align 4
 ; CHECK-NEXT:    [[XL0:%.*]] = load float, ptr [[XL0_PTR]], align 4
 ; CHECK-NEXT:    [[XL1:%.*]] = load float, ptr [[XL1_PTR]], align 4
@@ -164,17 +164,17 @@ define void @gathered_load_per_lane_scale(ptr noalias %p, ptr noalias %x, ptr no
 ; CHECK-LABEL: define void @gathered_load_per_lane_scale(
 ; CHECK-SAME: ptr noalias [[P:%.*]], ptr noalias [[X:%.*]], ptr noalias [[Y:%.*]], ptr noalias [[OUT:%.*]], i64 [[N:%.*]]) #[[ATTR0]] {
 ; CHECK-NEXT:  [[ENTRY:.*]]:
-; CHECK-NEXT:    [[P1:%.*]] = getelementptr inbounds i64, ptr [[P]], i64 1
+; CHECK-NEXT:    [[P1:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 8
 ; CHECK-NEXT:    [[L0:%.*]] = load i64, ptr [[P]], align 8
 ; CHECK-NEXT:    [[L1:%.*]] = load i64, ptr [[P1]], align 8
 ; CHECK-NEXT:    [[TMP0:%.*]] = insertelement <2 x i64> poison, i64 [[L1]], i64 1
 ; CHECK-NEXT:    br label %[[LOOP:.*]]
 ; CHECK:       [[LOOP]]:
 ; CHECK-NEXT:    [[I:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[I_NEXT:%.*]], %[[LOOP]] ]
-; CHECK-NEXT:    [[X0_PTR:%.*]] = getelementptr inbounds i64, ptr [[X]], i64 [[I]]
-; CHECK-NEXT:    [[X1_PTR:%.*]] = getelementptr inbounds i64, ptr [[X0_PTR]], i64 1
-; CHECK-NEXT:    [[Y0_PTR:%.*]] = getelementptr inbounds i64, ptr [[Y]], i64 [[I]]
-; CHECK-NEXT:    [[O0_PTR:%.*]] = getelementptr inbounds i64, ptr [[OUT]], i64 [[I]]
+; CHECK-NEXT:    [[X0_PTR:%.*]] = getelementptr inbounds [8 x i8], ptr [[X]], i64 [[I]]
+; CHECK-NEXT:    [[X1_PTR:%.*]] = getelementptr inbounds i8, ptr [[X0_PTR]], i64 8
+; CHECK-NEXT:    [[Y0_PTR:%.*]] = getelementptr inbounds [8 x i8], ptr [[Y]], i64 [[I]]
+; CHECK-NEXT:    [[O0_PTR:%.*]] = getelementptr inbounds [8 x i8], ptr [[OUT]], i64 [[I]]
 ; CHECK-NEXT:    [[X0:%.*]] = load i64, ptr [[X0_PTR]], align 8
 ; CHECK-NEXT:    [[X1:%.*]] = load i64, ptr [[X1_PTR]], align 8
 ; CHECK-NEXT:    [[TMP1:%.*]] = load <2 x i64>, ptr [[Y0_PTR]], align 8

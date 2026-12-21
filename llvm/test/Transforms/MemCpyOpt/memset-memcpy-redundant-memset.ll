@@ -224,7 +224,7 @@ define i8 @test_intermediate_read(ptr noalias %a, ptr %b) #0 {
 define void @test_intermediate_write(ptr %b) #0 {
 ; CHECK-LABEL: @test_intermediate_write(
 ; CHECK-NEXT:    [[A:%.*]] = alloca [[STRUCT:%.*]], align 8
-; CHECK-NEXT:    [[A1:%.*]] = getelementptr [[STRUCT]], ptr [[A]], i32 0, i32 1, i32 0
+; CHECK-NEXT:    [[A1:%.*]] = getelementptr i8, ptr [[A]], i64 8
 ; CHECK-NEXT:    call void @llvm.memset.p0.i64(ptr [[A]], i8 0, i64 16, i1 false)
 ; CHECK-NEXT:    store i8 1, ptr [[A1]], align 1
 ; CHECK-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr [[A]], ptr [[B:%.*]], i64 8, i1 false)

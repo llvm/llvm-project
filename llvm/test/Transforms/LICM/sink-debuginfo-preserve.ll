@@ -17,7 +17,7 @@
 ; }
 
 ; CHECK: bb22:
-; CHECK-NEXT: store i32 0, ptr getelementptr inbounds ([2 x i32], ptr @g_390, i64 0, i64 1), align 4, !dbg [[storeLocation:![0-9]+]]
+; CHECK-NEXT: store i32 0, ptr getelementptr inbounds (i8, ptr @g_390, i64 4), align 4, !dbg [[storeLocation:![0-9]+]]
 ; CHECK: [[storeLocation]] = !DILocation(line: 0
 
 target datalayout = "e-m:o-p270:32:32-p271:32:32-p272:64:64-i64:64-f80:128-n8:16:32:64-S128"

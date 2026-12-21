@@ -18,7 +18,7 @@ define void @store_chains(ptr %x) {
 ; MAX128-NEXT:    [[TMP3:%.*]] = fadd <2 x double> [[TMP2]], [[TMP2]]
 ; MAX128-NEXT:    [[TMP4:%.*]] = fadd <2 x double> [[TMP3]], [[TMP2]]
 ; MAX128-NEXT:    store <2 x double> [[TMP4]], ptr [[X]], align 8
-; MAX128-NEXT:    [[TMP6:%.*]] = getelementptr inbounds double, ptr [[X]], i64 2
+; MAX128-NEXT:    [[TMP6:%.*]] = getelementptr inbounds i8, ptr [[X]], i64 16
 ; MAX128-NEXT:    [[TMP8:%.*]] = load <2 x double>, ptr [[TMP6]], align 8
 ; MAX128-NEXT:    [[TMP9:%.*]] = fadd <2 x double> [[TMP8]], [[TMP8]]
 ; MAX128-NEXT:    [[TMP10:%.*]] = fadd <2 x double> [[TMP9]], [[TMP8]]
@@ -53,7 +53,7 @@ define void @store_chains_prefer_width_attr(ptr %x) #0 {
 ; ANY-NEXT:    [[TMP3:%.*]] = fadd <2 x double> [[TMP2]], [[TMP2]]
 ; ANY-NEXT:    [[TMP4:%.*]] = fadd <2 x double> [[TMP3]], [[TMP2]]
 ; ANY-NEXT:    store <2 x double> [[TMP4]], ptr [[X]], align 8
-; ANY-NEXT:    [[TMP6:%.*]] = getelementptr inbounds double, ptr [[X]], i64 2
+; ANY-NEXT:    [[TMP6:%.*]] = getelementptr inbounds i8, ptr [[X]], i64 16
 ; ANY-NEXT:    [[TMP8:%.*]] = load <2 x double>, ptr [[TMP6]], align 8
 ; ANY-NEXT:    [[TMP9:%.*]] = fadd <2 x double> [[TMP8]], [[TMP8]]
 ; ANY-NEXT:    [[TMP10:%.*]] = fadd <2 x double> [[TMP9]], [[TMP8]]

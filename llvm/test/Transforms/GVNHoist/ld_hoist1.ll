@@ -15,7 +15,7 @@ for.body.lr.ph:                                   ; preds = %entry
 
 ; CHECK-LABEL: for.body
 ; CHECK: load
-; CHECK:  %2 = getelementptr inbounds i32, ptr %in, i64 %indvars.iv
+; CHECK:  %2 = getelementptr inbounds [4 x i8], ptr %in, i64 %indvars.iv
 ; CHECK:  %3 = load i32, ptr %2, align 4
 
 for.body:                                         ; preds = %for.body.lr.ph, %for.inc

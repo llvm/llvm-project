@@ -37,7 +37,7 @@ end:
 }
 ; Make sure we don't lose writes to the frame.
 ; CHECK-LABEL: define { ptr, ptr } @f(ptr %buffer) {
-; CHECK:  [[PROJ2:%.*]] = getelementptr inbounds { i64, i64 }, ptr %buffer, i64 0, i32 1
+; CHECK:  [[PROJ2:%.*]] = getelementptr inbounds i8, ptr %buffer, i64 8
 ; CHECK:  store i64 0, ptr %buffer
 ; CHECK:  store i64 0, ptr [[PROJ2]]
 ; CHECK:  [[ESCAPED_ADDR:%.*]] = ptrtoint ptr %buffer to i64

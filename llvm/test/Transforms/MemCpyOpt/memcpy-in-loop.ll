@@ -5,11 +5,11 @@ define void @test_copy_uninit(ptr %arg) {
 ; CHECK-LABEL: @test_copy_uninit(
 ; CHECK-NEXT:  start:
 ; CHECK-NEXT:    [[ALLOCA:%.*]] = alloca [1000 x i32], align 4
-; CHECK-NEXT:    [[END:%.*]] = getelementptr inbounds [1000 x [1000 x i32]], ptr [[ARG:%.*]], i64 0, i64 1000
+; CHECK-NEXT:    [[END:%.*]] = getelementptr inbounds i8, ptr [[ARG:%.*]], i64 4000000
 ; CHECK-NEXT:    br label [[LOOP:%.*]]
 ; CHECK:       loop:
 ; CHECK-NEXT:    [[CURRENT:%.*]] = phi ptr [ [[ARG]], [[START:%.*]] ], [ [[NEXT:%.*]], [[LOOP]] ]
-; CHECK-NEXT:    [[NEXT]] = getelementptr inbounds [1000 x i32], ptr [[CURRENT]], i64 1
+; CHECK-NEXT:    [[NEXT]] = getelementptr inbounds i8, ptr [[CURRENT]], i64 4000
 ; CHECK-NEXT:    [[COND:%.*]] = icmp eq ptr [[NEXT]], [[END]]
 ; CHECK-NEXT:    br i1 [[COND]], label [[EXIT:%.*]], label [[LOOP]]
 ; CHECK:       exit:
@@ -36,12 +36,12 @@ define void @test_copy_zero(ptr %arg) {
 ; CHECK-NEXT:  start:
 ; CHECK-NEXT:    [[ALLOCA:%.*]] = alloca [1000 x i32], align 4
 ; CHECK-NEXT:    call void @llvm.memset.p0.i64(ptr nonnull align 4 dereferenceable(4000) [[ALLOCA]], i8 0, i64 4000, i1 false)
-; CHECK-NEXT:    [[END:%.*]] = getelementptr inbounds [1000 x [1000 x i32]], ptr [[ARG:%.*]], i64 0, i64 1000
+; CHECK-NEXT:    [[END:%.*]] = getelementptr inbounds i8, ptr [[ARG:%.*]], i64 4000000
 ; CHECK-NEXT:    br label [[LOOP:%.*]]
 ; CHECK:       loop:
 ; CHECK-NEXT:    [[CURRENT:%.*]] = phi ptr [ [[ARG]], [[START:%.*]] ], [ [[NEXT:%.*]], [[LOOP]] ]
 ; CHECK-NEXT:    call void @llvm.memset.p0.i64(ptr align 4 [[CURRENT]], i8 0, i64 4000, i1 false)
-; CHECK-NEXT:    [[NEXT]] = getelementptr inbounds [1000 x i32], ptr [[CURRENT]], i64 1
+; CHECK-NEXT:    [[NEXT]] = getelementptr inbounds i8, ptr [[CURRENT]], i64 4000
 ; CHECK-NEXT:    [[COND:%.*]] = icmp eq ptr [[NEXT]], [[END]]
 ; CHECK-NEXT:    br i1 [[COND]], label [[EXIT:%.*]], label [[LOOP]]
 ; CHECK:       exit:

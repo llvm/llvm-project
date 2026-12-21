@@ -178,9 +178,9 @@ entry:
 define void @PR51436(ptr nocapture %a) {
 ; SSE-LABEL: @PR51436(
 ; SSE-NEXT:  entry:
-; SSE-NEXT:    [[GEP2:%.*]] = getelementptr inbounds i64, ptr [[A:%.*]], i64 2
-; SSE-NEXT:    [[GEP4:%.*]] = getelementptr inbounds i64, ptr [[A]], i64 4
-; SSE-NEXT:    [[GEP6:%.*]] = getelementptr inbounds i64, ptr [[A]], i64 6
+; SSE-NEXT:    [[GEP2:%.*]] = getelementptr inbounds i8, ptr [[A:%.*]], i64 16
+; SSE-NEXT:    [[GEP4:%.*]] = getelementptr inbounds i8, ptr [[A]], i64 32
+; SSE-NEXT:    [[GEP6:%.*]] = getelementptr inbounds i8, ptr [[A]], i64 48
 ; SSE-NEXT:    [[TMP1:%.*]] = load <2 x i64>, ptr [[A]], align 8
 ; SSE-NEXT:    [[TMP2:%.*]] = mul <2 x i64> [[TMP1]], splat (i64 -17592186044416)
 ; SSE-NEXT:    [[TMP3:%.*]] = add <2 x i64> [[TMP2]], splat (i64 -17592186044416)
@@ -201,7 +201,7 @@ define void @PR51436(ptr nocapture %a) {
 ;
 ; AVX-LABEL: @PR51436(
 ; AVX-NEXT:  entry:
-; AVX-NEXT:    [[GEP4:%.*]] = getelementptr inbounds i64, ptr [[A:%.*]], i64 4
+; AVX-NEXT:    [[GEP4:%.*]] = getelementptr inbounds i8, ptr [[A:%.*]], i64 32
 ; AVX-NEXT:    [[TMP1:%.*]] = load <4 x i64>, ptr [[A]], align 8
 ; AVX-NEXT:    [[TMP2:%.*]] = mul <4 x i64> [[TMP1]], splat (i64 -17592186044416)
 ; AVX-NEXT:    [[TMP3:%.*]] = add <4 x i64> [[TMP2]], splat (i64 -17592186044416)

@@ -9,19 +9,19 @@ define dso_local void @dotvariable_laa(ptr nocapture readonly nonnull %Base1, pt
 ; CHECK-NEXT:      Run-time memory checks:
 ; CHECK-NEXT:      Check 0:
 ; CHECK-NEXT:        Comparing group GRP0:
-; CHECK-NEXT:          %1 = getelementptr inbounds double, ptr %Dest, i64 %indvars.iv
+; CHECK-NEXT:          %1 = getelementptr inbounds [8 x i8], ptr %Dest, i64 %indvars.iv
 ; CHECK-NEXT:        Against group GRP1:
-; CHECK-NEXT:          %arrayidx = getelementptr inbounds i32, ptr %Preds, i64 %indvars.iv
+; CHECK-NEXT:          %arrayidx = getelementptr inbounds [4 x i8], ptr %Preds, i64 %indvars.iv
 ; CHECK-NEXT:      Check 1:
 ; CHECK-NEXT:        Comparing group GRP0:
-; CHECK-NEXT:          %1 = getelementptr inbounds double, ptr %Dest, i64 %indvars.iv
+; CHECK-NEXT:          %1 = getelementptr inbounds [8 x i8], ptr %Dest, i64 %indvars.iv
 ; CHECK-NEXT:        Against group GRP2:
-; CHECK-NEXT:          %.sink.in = getelementptr inbounds double, ptr %spec.select, i64 %indvars.iv
+; CHECK-NEXT:          %.sink.in = getelementptr inbounds [8 x i8], ptr %spec.select, i64 %indvars.iv
 ; CHECK-NEXT:      Check 2:
 ; CHECK-NEXT:        Comparing group GRP0:
-; CHECK-NEXT:          %1 = getelementptr inbounds double, ptr %Dest, i64 %indvars.iv
+; CHECK-NEXT:          %1 = getelementptr inbounds [8 x i8], ptr %Dest, i64 %indvars.iv
 ; CHECK-NEXT:        Against group GRP3:
-; CHECK-NEXT:          %.sink.in = getelementptr inbounds double, ptr %spec.select, i64 %indvars.iv
+; CHECK-NEXT:          %.sink.in = getelementptr inbounds [8 x i8], ptr %spec.select, i64 %indvars.iv
 ; CHECK-NEXT:      Grouped accesses:
 ; CHECK-NEXT:        Group GRP0:
 ; CHECK-NEXT:          (Low: %Dest High: (800 + %Dest))

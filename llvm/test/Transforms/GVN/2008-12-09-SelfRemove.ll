@@ -27,7 +27,7 @@ return:		; preds = %entry
 
 ; CHECK: define void @d_print_mod_list(ptr %dpi, ptr %mods, i32 %suffix) #0 {
 ; CHECK: entry:
-; CHECK:   %0 = getelementptr %struct.d_print_info, ptr %dpi, i32 0, i32 1
+; CHECK:   %0 = getelementptr i8, ptr %dpi, i32 4
 ; CHECK:   br i1 false, label %return, label %bb
 ; CHECK: bb:
 ; CHECK:   br label %bb21

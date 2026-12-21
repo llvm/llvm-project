@@ -147,7 +147,7 @@ define void @test_writeback_lifetimes() {
 ; CHECK-NOMEMSSA-NEXT:  entry:
 ; CHECK-NOMEMSSA-NEXT:    [[P:%.*]] = alloca i64, align 8
 ; CHECK-NOMEMSSA-NEXT:    call void @llvm.lifetime.start.p0(ptr [[P]])
-; CHECK-NOMEMSSA-NEXT:    [[Q:%.*]] = getelementptr i32, ptr [[P]], i64 1
+; CHECK-NOMEMSSA-NEXT:    [[Q:%.*]] = getelementptr i8, ptr [[P]], i64 4
 ; CHECK-NOMEMSSA-NEXT:    [[PV:%.*]] = load i32, ptr [[P]], align 4
 ; CHECK-NOMEMSSA-NEXT:    [[QV:%.*]] = load i32, ptr [[Q]], align 4
 ; CHECK-NOMEMSSA-NEXT:    call void @llvm.lifetime.end.p0(ptr [[P]])
@@ -160,7 +160,7 @@ define void @test_writeback_lifetimes() {
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    [[P:%.*]] = alloca i64, align 8
 ; CHECK-NEXT:    call void @llvm.lifetime.start.p0(ptr [[P]])
-; CHECK-NEXT:    [[Q:%.*]] = getelementptr i32, ptr [[P]], i64 1
+; CHECK-NEXT:    [[Q:%.*]] = getelementptr i8, ptr [[P]], i64 4
 ; CHECK-NEXT:    [[PV:%.*]] = load i32, ptr [[P]], align 4
 ; CHECK-NEXT:    [[QV:%.*]] = load i32, ptr [[Q]], align 4
 ; CHECK-NEXT:    call void @llvm.lifetime.end.p0(ptr [[P]])

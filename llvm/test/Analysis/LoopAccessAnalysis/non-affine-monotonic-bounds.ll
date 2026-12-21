@@ -409,9 +409,9 @@ define void @bitset_i64_word(ptr %words, ptr %out, i64 %N) {
 ; CHECK-NEXT:      Run-time memory checks:
 ; CHECK-NEXT:      Check 0:
 ; CHECK-NEXT:        Comparing group GRP0:
-; CHECK-NEXT:          %gep.out = getelementptr inbounds i64, ptr %out, i64 %iv
+; CHECK-NEXT:          %gep.out = getelementptr inbounds [8 x i8], ptr %out, i64 %iv
 ; CHECK-NEXT:        Against group GRP1:
-; CHECK-NEXT:          %gep.words = getelementptr inbounds i64, ptr %words, i64 %div
+; CHECK-NEXT:          %gep.words = getelementptr inbounds [8 x i8], ptr %words, i64 %div
 ; CHECK-NEXT:      Grouped accesses:
 ; CHECK-NEXT:        Group GRP0:
 ; CHECK-NEXT:          (Low: %out High: ((8 * %N) + %out))
@@ -451,9 +451,9 @@ define void @scaled_const_udiv(ptr %a, ptr %b, i64 %N) {
 ; CHECK-NEXT:      Run-time memory checks:
 ; CHECK-NEXT:      Check 0:
 ; CHECK-NEXT:        Comparing group GRP0:
-; CHECK-NEXT:          %gep.b = getelementptr inbounds i32, ptr %b, i64 %iv
+; CHECK-NEXT:          %gep.b = getelementptr inbounds [4 x i8], ptr %b, i64 %iv
 ; CHECK-NEXT:        Against group GRP1:
-; CHECK-NEXT:          %gep.a = getelementptr inbounds i32, ptr %a, i64 %scaled
+; CHECK-NEXT:          %gep.a = getelementptr inbounds [4 x i8], ptr %a, i64 %scaled
 ; CHECK-NEXT:      Grouped accesses:
 ; CHECK-NEXT:        Group GRP0:
 ; CHECK-NEXT:          (Low: %b High: ((4 * %N) + %b))

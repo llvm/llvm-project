@@ -8,8 +8,8 @@ define void @store_reverse(ptr %p3) {
 ; RV64-LABEL: define void @store_reverse(
 ; RV64-SAME: ptr [[P3:%.*]]) #[[ATTR0:[0-9]+]] {
 ; RV64-NEXT:  [[ENTRY:.*:]]
-; RV64-NEXT:    [[ARRAYIDX1:%.*]] = getelementptr inbounds i64, ptr [[P3]], i64 8
-; RV64-NEXT:    [[ARRAYIDX2:%.*]] = getelementptr inbounds i64, ptr [[P3]], i64 7
+; RV64-NEXT:    [[ARRAYIDX1:%.*]] = getelementptr inbounds i8, ptr [[P3]], i64 64
+; RV64-NEXT:    [[ARRAYIDX2:%.*]] = getelementptr inbounds i8, ptr [[P3]], i64 56
 ; RV64-NEXT:    [[TMP0:%.*]] = load <4 x i64>, ptr [[P3]], align 8
 ; RV64-NEXT:    [[TMP1:%.*]] = load <4 x i64>, ptr [[ARRAYIDX1]], align 8
 ; RV64-NEXT:    [[TMP2:%.*]] = shl <4 x i64> [[TMP0]], [[TMP1]]
@@ -19,8 +19,8 @@ define void @store_reverse(ptr %p3) {
 ; RV32-LABEL: define void @store_reverse(
 ; RV32-SAME: ptr [[P3:%.*]]) #[[ATTR0:[0-9]+]] {
 ; RV32-NEXT:  [[ENTRY:.*:]]
-; RV32-NEXT:    [[ARRAYIDX1:%.*]] = getelementptr inbounds i64, ptr [[P3]], i64 8
-; RV32-NEXT:    [[ARRAYIDX2:%.*]] = getelementptr inbounds i64, ptr [[P3]], i64 7
+; RV32-NEXT:    [[ARRAYIDX1:%.*]] = getelementptr inbounds i8, ptr [[P3]], i32 64
+; RV32-NEXT:    [[ARRAYIDX2:%.*]] = getelementptr inbounds i8, ptr [[P3]], i32 56
 ; RV32-NEXT:    [[TMP0:%.*]] = load <4 x i64>, ptr [[P3]], align 8
 ; RV32-NEXT:    [[TMP1:%.*]] = load <4 x i64>, ptr [[ARRAYIDX1]], align 8
 ; RV32-NEXT:    [[TMP2:%.*]] = shl <4 x i64> [[TMP0]], [[TMP1]]

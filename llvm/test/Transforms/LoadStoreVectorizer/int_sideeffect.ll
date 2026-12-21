@@ -74,9 +74,9 @@ define void @test_inaccessiblememonly_nounwind_willreturn(ptr %p) {
 
 define void @test_inaccessiblememonly_not_willreturn(ptr %p) {
 ; CHECK-LABEL: @test_inaccessiblememonly_not_willreturn(
-; CHECK-NEXT:    [[P1:%.*]] = getelementptr float, ptr [[P:%.*]], i64 1
-; CHECK-NEXT:    [[P2:%.*]] = getelementptr float, ptr [[P]], i64 2
-; CHECK-NEXT:    [[P3:%.*]] = getelementptr float, ptr [[P]], i64 3
+; CHECK-NEXT:    [[P1:%.*]] = getelementptr i8, ptr [[P:%.*]], i64 4
+; CHECK-NEXT:    [[P2:%.*]] = getelementptr i8, ptr [[P]], i64 8
+; CHECK-NEXT:    [[P3:%.*]] = getelementptr i8, ptr [[P]], i64 12
 ; CHECK-NEXT:    [[L0:%.*]] = load float, ptr [[P]], align 16
 ; CHECK-NEXT:    call void @foo() #[[ATTR2:[0-9]+]]
 ; CHECK-NEXT:    [[L1:%.*]] = load float, ptr [[P1]], align 4
@@ -107,9 +107,9 @@ define void @test_inaccessiblememonly_not_willreturn(ptr %p) {
 
 define void @test_inaccessiblememonly_not_nounwind(ptr %p) {
 ; CHECK-LABEL: @test_inaccessiblememonly_not_nounwind(
-; CHECK-NEXT:    [[P1:%.*]] = getelementptr float, ptr [[P:%.*]], i64 1
-; CHECK-NEXT:    [[P2:%.*]] = getelementptr float, ptr [[P]], i64 2
-; CHECK-NEXT:    [[P3:%.*]] = getelementptr float, ptr [[P]], i64 3
+; CHECK-NEXT:    [[P1:%.*]] = getelementptr i8, ptr [[P:%.*]], i64 4
+; CHECK-NEXT:    [[P2:%.*]] = getelementptr i8, ptr [[P]], i64 8
+; CHECK-NEXT:    [[P3:%.*]] = getelementptr i8, ptr [[P]], i64 12
 ; CHECK-NEXT:    [[L0:%.*]] = load float, ptr [[P]], align 16
 ; CHECK-NEXT:    call void @foo() #[[ATTR3:[0-9]+]]
 ; CHECK-NEXT:    [[L1:%.*]] = load float, ptr [[P1]], align 4

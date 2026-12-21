@@ -18,7 +18,7 @@ define signext i32 @ham(ptr %arg, ptr %arg1) {
 ; CHECK-NEXT:    [[TMP5:%.*]] = icmp ne i8 [[TMP4]], 0
 ; CHECK-NEXT:    br i1 [[TMP5]], label [[BB6:%.*]], label [[BB23:%.*]]
 ; CHECK:       bb6:
-; CHECK-NEXT:    [[TMP7]] = getelementptr inbounds i8, ptr [[TMP3]], i32 1
+; CHECK-NEXT:    [[TMP7]] = getelementptr inbounds i8, ptr [[TMP3]], i64 1
 ; CHECK-NEXT:    [[TMP9:%.*]] = zext i8 [[TMP4]] to i32
 ; CHECK-NEXT:    switch i32 [[TMP9]], label [[BB22]] [
 ; CHECK-NEXT:      i32 115, label [[BB10:%.*]]

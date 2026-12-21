@@ -10,7 +10,7 @@ target triple = "aarch64-unknown-linux-gnu"
 define hidden void @func(i64 %idx) local_unnamed_addr {
 ; CHECK-LABEL: 'func'
 ; CHECK-NEXT:  Classifying expressions for: @func
-; CHECK-NEXT:    %arrayidx = getelementptr inbounds [32 x i32], ptr @glob, i64 0, i64 %idx
+; CHECK-NEXT:    %arrayidx = getelementptr inbounds [4 x i8], ptr @glob, i64 %idx
 ; CHECK-NEXT:    --> ((4 * %idx) + @glob) U: [0,-1) S: [-9223372036854775808,9223372036854775807)
 ; CHECK-NEXT:  Determining loop execution counts for: @func
 ;

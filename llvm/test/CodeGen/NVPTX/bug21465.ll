@@ -13,7 +13,7 @@ entry:
 ; CHECK-LABEL: @_Z11TakesStruct1SPi
 ; CHECK-SAME: ptr addrspace(101) readonly byval(%struct.S) align 4 captures(none) %input
 ; PTX-LABEL: .visible .entry _Z11TakesStruct1SPi(
-; CHECK: getelementptr inbounds %struct.S, ptr addrspace(101) %input, i64 0, i32 1
+; CHECK: getelementptr inbounds i8, ptr addrspace(101) %input, i64 4
 ; CHECK: load i32, ptr addrspace(101)
   %b = getelementptr inbounds %struct.S, ptr %input, i64 0, i32 1
   %0 = load i32, ptr %b, align 4

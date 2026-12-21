@@ -99,7 +99,7 @@ define i64 @call1(ptr %obj) {
   ret i64 %result
   ; ABI32: [[VTGEP:%[^ ]*]] = getelementptr i8, ptr %vtable, i32 8
   ; ABI32-NEXT: [[VTLOAD:%[^ ]*]] = load i64, ptr [[VTGEP]]
-  ; ABI64: [[VTGEP:%[^ ]*]] = getelementptr [3 x ptr], ptr %vtable, i32 0, i32 1
+  ; ABI64: [[VTGEP:%[^ ]*]] = getelementptr i8, ptr %vtable, i32 4
   ; ABI64-NEXT: [[FUNC:%[^ ]*]] = load ptr, ptr [[VTGEP]], align 4
   ; ABI64-NEXT: [[VTLOAD:%[^ ]*]] = call i64 [[FUNC]](ptr %obj)
   ; COMMON-NEXT: ret i64 [[VTLOAD]]

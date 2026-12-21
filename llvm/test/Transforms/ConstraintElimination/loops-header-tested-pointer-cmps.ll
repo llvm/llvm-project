@@ -678,16 +678,16 @@ define void @test_ptr_need_one_upper_check(ptr readonly %src, ptr %dst, i32 %n) 
 ; CHECK-NEXT:    br i1 [[CMP]], label [[LOOP_CHECK_1:%.*]], label [[EXIT:%.*]]
 ; CHECK:       loop.check.1:
 ; CHECK-NEXT:    [[TMP0:%.*]] = zext i32 [[N]] to i64
-; CHECK-NEXT:    [[SRC_UPPER:%.*]] = getelementptr inbounds i32, ptr [[SRC:%.*]], i64 [[TMP0]]
+; CHECK-NEXT:    [[SRC_UPPER:%.*]] = getelementptr inbounds [4 x i8], ptr [[SRC:%.*]], i64 [[TMP0]]
 ; CHECK-NEXT:    [[ADD]] = add nuw nsw i32 [[I_0]], 2
 ; CHECK-NEXT:    [[IDXPROM:%.*]] = zext i32 [[ADD]] to i64
-; CHECK-NEXT:    [[SRC_IDX:%.*]] = getelementptr inbounds i32, ptr [[SRC]], i64 [[IDXPROM]]
+; CHECK-NEXT:    [[SRC_IDX:%.*]] = getelementptr inbounds [4 x i8], ptr [[SRC]], i64 [[IDXPROM]]
 ; CHECK-NEXT:    [[CMP_SRC_IDX_UPPER:%.*]] = icmp ult ptr [[SRC_IDX]], [[SRC_UPPER]]
 ; CHECK-NEXT:    call void @use(i1 [[CMP_SRC_IDX_UPPER]])
 ; CHECK-NEXT:    br i1 [[CMP_SRC_IDX_UPPER]], label [[LOOP_LATCH:%.*]], label [[EXIT]]
 ; CHECK:       loop.latch:
-; CHECK-NEXT:    [[DST_UPPER:%.*]] = getelementptr inbounds i32, ptr [[DST:%.*]], i64 [[TMP0]]
-; CHECK-NEXT:    [[DST_IDX:%.*]] = getelementptr inbounds i32, ptr [[DST]], i64 [[IDXPROM]]
+; CHECK-NEXT:    [[DST_UPPER:%.*]] = getelementptr inbounds [4 x i8], ptr [[DST:%.*]], i64 [[TMP0]]
+; CHECK-NEXT:    [[DST_IDX:%.*]] = getelementptr inbounds [4 x i8], ptr [[DST]], i64 [[IDXPROM]]
 ; CHECK-NEXT:    call void @use(i1 true)
 ; CHECK-NEXT:    br i1 true, label [[LOOP_LATCH_2]], label [[EXIT]]
 ; CHECK:       loop.latch.2:
@@ -738,16 +738,16 @@ define void @test_ptr_need_one_upper_check_no_inbounds(ptr readonly %src, ptr %d
 ; CHECK-NEXT:    br i1 [[CMP]], label [[LOOP_CHECK_1:%.*]], label [[EXIT:%.*]]
 ; CHECK:       loop.check.1:
 ; CHECK-NEXT:    [[TMP0:%.*]] = zext i32 [[N]] to i64
-; CHECK-NEXT:    [[SRC_UPPER:%.*]] = getelementptr i32, ptr [[SRC:%.*]], i64 [[TMP0]]
+; CHECK-NEXT:    [[SRC_UPPER:%.*]] = getelementptr [4 x i8], ptr [[SRC:%.*]], i64 [[TMP0]]
 ; CHECK-NEXT:    [[ADD]] = add nuw nsw i32 [[I_0]], 2
 ; CHECK-NEXT:    [[IDXPROM:%.*]] = zext i32 [[ADD]] to i64
-; CHECK-NEXT:    [[SRC_IDX:%.*]] = getelementptr inbounds i32, ptr [[SRC]], i64 [[IDXPROM]]
+; CHECK-NEXT:    [[SRC_IDX:%.*]] = getelementptr inbounds [4 x i8], ptr [[SRC]], i64 [[IDXPROM]]
 ; CHECK-NEXT:    [[CMP_SRC_IDX_UPPER:%.*]] = icmp ult ptr [[SRC_IDX]], [[SRC_UPPER]]
 ; CHECK-NEXT:    call void @use(i1 [[CMP_SRC_IDX_UPPER]])
 ; CHECK-NEXT:    br i1 [[CMP_SRC_IDX_UPPER]], label [[LOOP_LATCH:%.*]], label [[EXIT]]
 ; CHECK:       loop.latch:
-; CHECK-NEXT:    [[DST_UPPER:%.*]] = getelementptr i32, ptr [[DST:%.*]], i64 [[TMP0]]
-; CHECK-NEXT:    [[DST_IDX:%.*]] = getelementptr inbounds i32, ptr [[DST]], i64 [[IDXPROM]]
+; CHECK-NEXT:    [[DST_UPPER:%.*]] = getelementptr [4 x i8], ptr [[DST:%.*]], i64 [[TMP0]]
+; CHECK-NEXT:    [[DST_IDX:%.*]] = getelementptr inbounds [4 x i8], ptr [[DST]], i64 [[IDXPROM]]
 ; CHECK-NEXT:    [[CMP_DST_IDX_UPPER:%.*]] = icmp ult ptr [[DST_IDX]], [[DST_UPPER]]
 ; CHECK-NEXT:    call void @use(i1 [[CMP_DST_IDX_UPPER]])
 ; CHECK-NEXT:    br i1 [[CMP_DST_IDX_UPPER]], label [[LOOP_LATCH_2]], label [[EXIT]]
@@ -792,11 +792,11 @@ exit:
 define void @test_only_some_new_variables_may_be_0(ptr %A, ptr %start) {
 ; CHECK-LABEL: @test_only_some_new_variables_may_be_0(
 ; CHECK-NEXT:  entry:
-; CHECK-NEXT:    [[A_10:%.*]] = getelementptr inbounds i32, ptr [[A:%.*]], i64 10
+; CHECK-NEXT:    [[A_10:%.*]] = getelementptr inbounds i8, ptr [[A:%.*]], i64 40
 ; CHECK-NEXT:    br label [[HEADER:%.*]]
 ; CHECK:       header:
 ; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ 0, [[ENTRY:%.*]] ], [ [[IV_NEXT:%.*]], [[LATCH:%.*]] ]
-; CHECK-NEXT:    [[A_IV:%.*]] = getelementptr i32, ptr [[A]], i64 [[IV]]
+; CHECK-NEXT:    [[A_IV:%.*]] = getelementptr [4 x i8], ptr [[A]], i64 [[IV]]
 ; CHECK-NEXT:    [[C_1:%.*]] = icmp ult ptr [[A_IV]], [[A_10]]
 ; CHECK-NEXT:    [[C_2:%.*]] = icmp uge ptr [[A_IV]], [[START:%.*]]
 ; CHECK-NEXT:    [[AND:%.*]] = and i1 [[C_1]], [[C_2]]

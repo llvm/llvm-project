@@ -13,7 +13,7 @@ define i64 @align_unknown(ptr %p) {
 ; CHECK:       [[LOOP]]:
 ; CHECK-NEXT:    [[I:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[INC:%.*]], %[[LOOP]] ]
 ; CHECK-NEXT:    [[INC]] = add i64 [[I]], 1
-; CHECK-NEXT:    [[P_I:%.*]] = getelementptr i32, ptr [[P]], i64 [[I]]
+; CHECK-NEXT:    [[P_I:%.*]] = getelementptr [4 x i8], ptr [[P]], i64 [[I]]
 ; CHECK-NEXT:    [[CH:%.*]] = load i32, ptr [[P_I]], align 1
 ; CHECK-NEXT:    [[CMP:%.*]] = icmp eq i32 [[CH]], 0
 ; CHECK-NEXT:    br i1 [[CMP]], label %[[EXIT:.*]], label %[[LOOP]]
@@ -46,7 +46,7 @@ define i64 @aligned_base(ptr align 4 %p) {
 ; CHECK:       [[LOOP]]:
 ; CHECK-NEXT:    [[I:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[INC:%.*]], %[[LOOP]] ]
 ; CHECK-NEXT:    [[INC]] = add i64 [[I]], 1
-; CHECK-NEXT:    [[P_I:%.*]] = getelementptr i32, ptr [[P]], i64 [[I]]
+; CHECK-NEXT:    [[P_I:%.*]] = getelementptr [4 x i8], ptr [[P]], i64 [[I]]
 ; CHECK-NEXT:    [[CH:%.*]] = load i32, ptr [[P_I]], align 1
 ; CHECK-NEXT:    [[CMP:%.*]] = icmp eq i32 [[CH]], 0
 ; CHECK-NEXT:    br i1 true, label %[[EXIT:.*]], label %[[LOOP]]
@@ -80,7 +80,7 @@ define i64 @aligned_base_ptr_phi(ptr align 4 %p) {
 ; CHECK-NEXT:    [[I:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[INC:%.*]], %[[LOOP]] ]
 ; CHECK-NEXT:    [[P_I:%.*]] = phi ptr [ [[P]], %[[ENTRY]] ], [ [[P_NEXT:%.*]], %[[LOOP]] ]
 ; CHECK-NEXT:    [[INC]] = add i64 [[I]], 1
-; CHECK-NEXT:    [[P_NEXT]] = getelementptr i32, ptr [[P_I]], i64 1
+; CHECK-NEXT:    [[P_NEXT]] = getelementptr i8, ptr [[P_I]], i64 4
 ; CHECK-NEXT:    [[CH:%.*]] = load i32, ptr [[P_I]], align 1
 ; CHECK-NEXT:    [[CMP:%.*]] = icmp eq i32 [[CH]], 0
 ; CHECK-NEXT:    br i1 true, label %[[EXIT:.*]], label %[[LOOP]]
@@ -115,7 +115,7 @@ define i64 @aligned_load(ptr %p) {
 ; CHECK:       [[LOOP]]:
 ; CHECK-NEXT:    [[I:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[INC:%.*]], %[[LOOP]] ]
 ; CHECK-NEXT:    [[INC]] = add i64 [[I]], 1
-; CHECK-NEXT:    [[P_I:%.*]] = getelementptr i32, ptr [[P]], i64 [[I]]
+; CHECK-NEXT:    [[P_I:%.*]] = getelementptr [4 x i8], ptr [[P]], i64 [[I]]
 ; CHECK-NEXT:    [[CH:%.*]] = load i32, ptr [[P_I]], align 4
 ; CHECK-NEXT:    [[CMP:%.*]] = icmp eq i32 [[CH]], 0
 ; CHECK-NEXT:    br i1 true, label %[[EXIT:.*]], label %[[LOOP]]
@@ -147,7 +147,7 @@ define i64 @misaligned_offset(ptr align 4 %p) {
 ; CHECK:       [[LOOP]]:
 ; CHECK-NEXT:    [[I:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[INC:%.*]], %[[LOOP]] ]
 ; CHECK-NEXT:    [[INC]] = add i64 [[I]], 1
-; CHECK-NEXT:    [[P_I:%.*]] = getelementptr i32, ptr [[BASE]], i64 [[I]]
+; CHECK-NEXT:    [[P_I:%.*]] = getelementptr [4 x i8], ptr [[BASE]], i64 [[I]]
 ; CHECK-NEXT:    [[CH:%.*]] = load i32, ptr [[P_I]], align 1
 ; CHECK-NEXT:    [[CMP:%.*]] = icmp eq i32 [[CH]], 0
 ; CHECK-NEXT:    br i1 [[CMP]], label %[[EXIT:.*]], label %[[LOOP]]
@@ -186,7 +186,7 @@ define i64 @aligned_by_guard(ptr %p) {
 ; CHECK:       [[LOOP]]:
 ; CHECK-NEXT:    [[I:%.*]] = phi i64 [ [[INC:%.*]], %[[LOOP]] ], [ 0, %[[LOOP_PREHEADER]] ]
 ; CHECK-NEXT:    [[INC]] = add i64 [[I]], 1
-; CHECK-NEXT:    [[P_I:%.*]] = getelementptr i32, ptr [[P]], i64 [[I]]
+; CHECK-NEXT:    [[P_I:%.*]] = getelementptr [4 x i8], ptr [[P]], i64 [[I]]
 ; CHECK-NEXT:    [[CH:%.*]] = load i32, ptr [[P_I]], align 1
 ; CHECK-NEXT:    [[CMP:%.*]] = icmp eq i32 [[CH]], 0
 ; CHECK-NEXT:    br i1 [[CMP]], label %[[EXIT_LOOPEXIT:.*]], label %[[LOOP]]

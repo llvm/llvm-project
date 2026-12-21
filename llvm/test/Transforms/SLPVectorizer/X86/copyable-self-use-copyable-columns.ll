@@ -5,7 +5,7 @@ define i64 @test(ptr %p, ptr %q) {
 ; CHECK-LABEL: define i64 @test(
 ; CHECK-SAME: ptr [[P:%.*]], ptr [[Q:%.*]]) #[[ATTR0:[0-9]+]] {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
-; CHECK-NEXT:    [[V14:%.*]] = getelementptr i64, ptr [[P]], i64 8
+; CHECK-NEXT:    [[V14:%.*]] = getelementptr i8, ptr [[P]], i64 64
 ; CHECK-NEXT:    [[TMP0:%.*]] = load <2 x i64>, ptr [[V14]], align 8
 ; CHECK-NEXT:    [[V646:%.*]] = load volatile i64, ptr [[Q]], align 8
 ; CHECK-NEXT:    [[V686:%.*]] = load i64, ptr [[P]], align 8

@@ -11,7 +11,7 @@ define void @exit_block_trunc_cond(i1 %c, ptr %p) {
 ; CHECK-NEXT:    [[I:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[INC:%.*]], %[[LATCH:.*]] ]
 ; CHECK-NEXT:    br i1 [[C]], label %[[BODY:.*]], label %[[EXIT:.*]]
 ; CHECK:       [[BODY]]:
-; CHECK-NEXT:    [[GEP:%.*]] = getelementptr i32, ptr [[BASE]], i64 [[I]]
+; CHECK-NEXT:    [[GEP:%.*]] = getelementptr [4 x i8], ptr [[BASE]], i64 [[I]]
 ; CHECK-NEXT:    [[V:%.*]] = load i32, ptr [[GEP]], align 4
 ; CHECK-NEXT:    [[T:%.*]] = trunc i32 [[V]] to i1
 ; CHECK-NEXT:    br i1 [[T]], label %[[LATCH]], label %[[EXIT]]

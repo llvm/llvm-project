@@ -82,11 +82,11 @@ define void @fmuladd_4f64() #0 {
 ; SSE-NEXT:    [[TMP3:%.*]] = load <2 x double>, ptr @srcC64, align 8
 ; SSE-NEXT:    [[TMP4:%.*]] = call <2 x double> @llvm.fmuladd.v2f64(<2 x double> [[TMP1]], <2 x double> [[TMP2]], <2 x double> [[TMP3]])
 ; SSE-NEXT:    store <2 x double> [[TMP4]], ptr @dst64, align 8
-; SSE-NEXT:    [[TMP5:%.*]] = load <2 x double>, ptr getelementptr inbounds ([8 x double], ptr @srcA64, i32 0, i64 2), align 8
-; SSE-NEXT:    [[TMP6:%.*]] = load <2 x double>, ptr getelementptr inbounds ([8 x double], ptr @srcB64, i32 0, i64 2), align 8
-; SSE-NEXT:    [[TMP7:%.*]] = load <2 x double>, ptr getelementptr inbounds ([8 x double], ptr @srcC64, i32 0, i64 2), align 8
+; SSE-NEXT:    [[TMP5:%.*]] = load <2 x double>, ptr getelementptr inbounds (i8, ptr @srcA64, i64 16), align 8
+; SSE-NEXT:    [[TMP6:%.*]] = load <2 x double>, ptr getelementptr inbounds (i8, ptr @srcB64, i64 16), align 8
+; SSE-NEXT:    [[TMP7:%.*]] = load <2 x double>, ptr getelementptr inbounds (i8, ptr @srcC64, i64 16), align 8
 ; SSE-NEXT:    [[TMP8:%.*]] = call <2 x double> @llvm.fmuladd.v2f64(<2 x double> [[TMP5]], <2 x double> [[TMP6]], <2 x double> [[TMP7]])
-; SSE-NEXT:    store <2 x double> [[TMP8]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 2), align 8
+; SSE-NEXT:    store <2 x double> [[TMP8]], ptr getelementptr inbounds (i8, ptr @dst64, i64 16), align 8
 ; SSE-NEXT:    ret void
 ;
 ; AVX128-LABEL: @fmuladd_4f64(
@@ -95,11 +95,11 @@ define void @fmuladd_4f64() #0 {
 ; AVX128-NEXT:    [[TMP3:%.*]] = load <2 x double>, ptr @srcC64, align 8
 ; AVX128-NEXT:    [[TMP4:%.*]] = call <2 x double> @llvm.fmuladd.v2f64(<2 x double> [[TMP1]], <2 x double> [[TMP2]], <2 x double> [[TMP3]])
 ; AVX128-NEXT:    store <2 x double> [[TMP4]], ptr @dst64, align 8
-; AVX128-NEXT:    [[TMP5:%.*]] = load <2 x double>, ptr getelementptr inbounds ([8 x double], ptr @srcA64, i32 0, i64 2), align 8
-; AVX128-NEXT:    [[TMP6:%.*]] = load <2 x double>, ptr getelementptr inbounds ([8 x double], ptr @srcB64, i32 0, i64 2), align 8
-; AVX128-NEXT:    [[TMP7:%.*]] = load <2 x double>, ptr getelementptr inbounds ([8 x double], ptr @srcC64, i32 0, i64 2), align 8
+; AVX128-NEXT:    [[TMP5:%.*]] = load <2 x double>, ptr getelementptr inbounds (i8, ptr @srcA64, i64 16), align 8
+; AVX128-NEXT:    [[TMP6:%.*]] = load <2 x double>, ptr getelementptr inbounds (i8, ptr @srcB64, i64 16), align 8
+; AVX128-NEXT:    [[TMP7:%.*]] = load <2 x double>, ptr getelementptr inbounds (i8, ptr @srcC64, i64 16), align 8
 ; AVX128-NEXT:    [[TMP8:%.*]] = call <2 x double> @llvm.fmuladd.v2f64(<2 x double> [[TMP5]], <2 x double> [[TMP6]], <2 x double> [[TMP7]])
-; AVX128-NEXT:    store <2 x double> [[TMP8]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 2), align 8
+; AVX128-NEXT:    store <2 x double> [[TMP8]], ptr getelementptr inbounds (i8, ptr @dst64, i64 16), align 8
 ; AVX128-NEXT:    ret void
 ;
 ; AVX256-LABEL: @fmuladd_4f64(
@@ -148,21 +148,21 @@ define void @fmuladd_8f64() #0 {
 ; SSE-NEXT:    [[TMP3:%.*]] = load <2 x double>, ptr @srcC64, align 4
 ; SSE-NEXT:    [[TMP4:%.*]] = call <2 x double> @llvm.fmuladd.v2f64(<2 x double> [[TMP1]], <2 x double> [[TMP2]], <2 x double> [[TMP3]])
 ; SSE-NEXT:    store <2 x double> [[TMP4]], ptr @dst64, align 4
-; SSE-NEXT:    [[TMP5:%.*]] = load <2 x double>, ptr getelementptr inbounds ([8 x double], ptr @srcA64, i32 0, i64 2), align 4
-; SSE-NEXT:    [[TMP6:%.*]] = load <2 x double>, ptr getelementptr inbounds ([8 x double], ptr @srcB64, i32 0, i64 2), align 4
-; SSE-NEXT:    [[TMP7:%.*]] = load <2 x double>, ptr getelementptr inbounds ([8 x double], ptr @srcC64, i32 0, i64 2), align 4
+; SSE-NEXT:    [[TMP5:%.*]] = load <2 x double>, ptr getelementptr inbounds (i8, ptr @srcA64, i64 16), align 4
+; SSE-NEXT:    [[TMP6:%.*]] = load <2 x double>, ptr getelementptr inbounds (i8, ptr @srcB64, i64 16), align 4
+; SSE-NEXT:    [[TMP7:%.*]] = load <2 x double>, ptr getelementptr inbounds (i8, ptr @srcC64, i64 16), align 4
 ; SSE-NEXT:    [[TMP8:%.*]] = call <2 x double> @llvm.fmuladd.v2f64(<2 x double> [[TMP5]], <2 x double> [[TMP6]], <2 x double> [[TMP7]])
-; SSE-NEXT:    store <2 x double> [[TMP8]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 2), align 4
-; SSE-NEXT:    [[TMP9:%.*]] = load <2 x double>, ptr getelementptr inbounds ([8 x double], ptr @srcA64, i32 0, i64 4), align 4
-; SSE-NEXT:    [[TMP10:%.*]] = load <2 x double>, ptr getelementptr inbounds ([8 x double], ptr @srcB64, i32 0, i64 4), align 4
-; SSE-NEXT:    [[TMP11:%.*]] = load <2 x double>, ptr getelementptr inbounds ([8 x double], ptr @srcC64, i32 0, i64 4), align 4
+; SSE-NEXT:    store <2 x double> [[TMP8]], ptr getelementptr inbounds (i8, ptr @dst64, i64 16), align 4
+; SSE-NEXT:    [[TMP9:%.*]] = load <2 x double>, ptr getelementptr inbounds (i8, ptr @srcA64, i64 32), align 4
+; SSE-NEXT:    [[TMP10:%.*]] = load <2 x double>, ptr getelementptr inbounds (i8, ptr @srcB64, i64 32), align 4
+; SSE-NEXT:    [[TMP11:%.*]] = load <2 x double>, ptr getelementptr inbounds (i8, ptr @srcC64, i64 32), align 4
 ; SSE-NEXT:    [[TMP12:%.*]] = call <2 x double> @llvm.fmuladd.v2f64(<2 x double> [[TMP9]], <2 x double> [[TMP10]], <2 x double> [[TMP11]])
-; SSE-NEXT:    store <2 x double> [[TMP12]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 4), align 4
-; SSE-NEXT:    [[TMP13:%.*]] = load <2 x double>, ptr getelementptr inbounds ([8 x double], ptr @srcA64, i32 0, i64 6), align 4
-; SSE-NEXT:    [[TMP14:%.*]] = load <2 x double>, ptr getelementptr inbounds ([8 x double], ptr @srcB64, i32 0, i64 6), align 4
-; SSE-NEXT:    [[TMP15:%.*]] = load <2 x double>, ptr getelementptr inbounds ([8 x double], ptr @srcC64, i32 0, i64 6), align 4
+; SSE-NEXT:    store <2 x double> [[TMP12]], ptr getelementptr inbounds (i8, ptr @dst64, i64 32), align 4
+; SSE-NEXT:    [[TMP13:%.*]] = load <2 x double>, ptr getelementptr inbounds (i8, ptr @srcA64, i64 48), align 4
+; SSE-NEXT:    [[TMP14:%.*]] = load <2 x double>, ptr getelementptr inbounds (i8, ptr @srcB64, i64 48), align 4
+; SSE-NEXT:    [[TMP15:%.*]] = load <2 x double>, ptr getelementptr inbounds (i8, ptr @srcC64, i64 48), align 4
 ; SSE-NEXT:    [[TMP16:%.*]] = call <2 x double> @llvm.fmuladd.v2f64(<2 x double> [[TMP13]], <2 x double> [[TMP14]], <2 x double> [[TMP15]])
-; SSE-NEXT:    store <2 x double> [[TMP16]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 6), align 4
+; SSE-NEXT:    store <2 x double> [[TMP16]], ptr getelementptr inbounds (i8, ptr @dst64, i64 48), align 4
 ; SSE-NEXT:    ret void
 ;
 ; AVX128-LABEL: @fmuladd_8f64(
@@ -171,21 +171,21 @@ define void @fmuladd_8f64() #0 {
 ; AVX128-NEXT:    [[TMP3:%.*]] = load <2 x double>, ptr @srcC64, align 4
 ; AVX128-NEXT:    [[TMP4:%.*]] = call <2 x double> @llvm.fmuladd.v2f64(<2 x double> [[TMP1]], <2 x double> [[TMP2]], <2 x double> [[TMP3]])
 ; AVX128-NEXT:    store <2 x double> [[TMP4]], ptr @dst64, align 4
-; AVX128-NEXT:    [[TMP5:%.*]] = load <2 x double>, ptr getelementptr inbounds ([8 x double], ptr @srcA64, i32 0, i64 2), align 4
-; AVX128-NEXT:    [[TMP6:%.*]] = load <2 x double>, ptr getelementptr inbounds ([8 x double], ptr @srcB64, i32 0, i64 2), align 4
-; AVX128-NEXT:    [[TMP7:%.*]] = load <2 x double>, ptr getelementptr inbounds ([8 x double], ptr @srcC64, i32 0, i64 2), align 4
+; AVX128-NEXT:    [[TMP5:%.*]] = load <2 x double>, ptr getelementptr inbounds (i8, ptr @srcA64, i64 16), align 4
+; AVX128-NEXT:    [[TMP6:%.*]] = load <2 x double>, ptr getelementptr inbounds (i8, ptr @srcB64, i64 16), align 4
+; AVX128-NEXT:    [[TMP7:%.*]] = load <2 x double>, ptr getelementptr inbounds (i8, ptr @srcC64, i64 16), align 4
 ; AVX128-NEXT:    [[TMP8:%.*]] = call <2 x double> @llvm.fmuladd.v2f64(<2 x double> [[TMP5]], <2 x double> [[TMP6]], <2 x double> [[TMP7]])
-; AVX128-NEXT:    store <2 x double> [[TMP8]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 2), align 4
-; AVX128-NEXT:    [[TMP9:%.*]] = load <2 x double>, ptr getelementptr inbounds ([8 x double], ptr @srcA64, i32 0, i64 4), align 4
-; AVX128-NEXT:    [[TMP10:%.*]] = load <2 x double>, ptr getelementptr inbounds ([8 x double], ptr @srcB64, i32 0, i64 4), align 4
-; AVX128-NEXT:    [[TMP11:%.*]] = load <2 x double>, ptr getelementptr inbounds ([8 x double], ptr @srcC64, i32 0, i64 4), align 4
+; AVX128-NEXT:    store <2 x double> [[TMP8]], ptr getelementptr inbounds (i8, ptr @dst64, i64 16), align 4
+; AVX128-NEXT:    [[TMP9:%.*]] = load <2 x double>, ptr getelementptr inbounds (i8, ptr @srcA64, i64 32), align 4
+; AVX128-NEXT:    [[TMP10:%.*]] = load <2 x double>, ptr getelementptr inbounds (i8, ptr @srcB64, i64 32), align 4
+; AVX128-NEXT:    [[TMP11:%.*]] = load <2 x double>, ptr getelementptr inbounds (i8, ptr @srcC64, i64 32), align 4
 ; AVX128-NEXT:    [[TMP12:%.*]] = call <2 x double> @llvm.fmuladd.v2f64(<2 x double> [[TMP9]], <2 x double> [[TMP10]], <2 x double> [[TMP11]])
-; AVX128-NEXT:    store <2 x double> [[TMP12]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 4), align 4
-; AVX128-NEXT:    [[TMP13:%.*]] = load <2 x double>, ptr getelementptr inbounds ([8 x double], ptr @srcA64, i32 0, i64 6), align 4
-; AVX128-NEXT:    [[TMP14:%.*]] = load <2 x double>, ptr getelementptr inbounds ([8 x double], ptr @srcB64, i32 0, i64 6), align 4
-; AVX128-NEXT:    [[TMP15:%.*]] = load <2 x double>, ptr getelementptr inbounds ([8 x double], ptr @srcC64, i32 0, i64 6), align 4
+; AVX128-NEXT:    store <2 x double> [[TMP12]], ptr getelementptr inbounds (i8, ptr @dst64, i64 32), align 4
+; AVX128-NEXT:    [[TMP13:%.*]] = load <2 x double>, ptr getelementptr inbounds (i8, ptr @srcA64, i64 48), align 4
+; AVX128-NEXT:    [[TMP14:%.*]] = load <2 x double>, ptr getelementptr inbounds (i8, ptr @srcB64, i64 48), align 4
+; AVX128-NEXT:    [[TMP15:%.*]] = load <2 x double>, ptr getelementptr inbounds (i8, ptr @srcC64, i64 48), align 4
 ; AVX128-NEXT:    [[TMP16:%.*]] = call <2 x double> @llvm.fmuladd.v2f64(<2 x double> [[TMP13]], <2 x double> [[TMP14]], <2 x double> [[TMP15]])
-; AVX128-NEXT:    store <2 x double> [[TMP16]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 6), align 4
+; AVX128-NEXT:    store <2 x double> [[TMP16]], ptr getelementptr inbounds (i8, ptr @dst64, i64 48), align 4
 ; AVX128-NEXT:    ret void
 ;
 ; AVX256-LABEL: @fmuladd_8f64(
@@ -194,11 +194,11 @@ define void @fmuladd_8f64() #0 {
 ; AVX256-NEXT:    [[TMP3:%.*]] = load <4 x double>, ptr @srcC64, align 4
 ; AVX256-NEXT:    [[TMP4:%.*]] = call <4 x double> @llvm.fmuladd.v4f64(<4 x double> [[TMP1]], <4 x double> [[TMP2]], <4 x double> [[TMP3]])
 ; AVX256-NEXT:    store <4 x double> [[TMP4]], ptr @dst64, align 4
-; AVX256-NEXT:    [[TMP5:%.*]] = load <4 x double>, ptr getelementptr inbounds ([8 x double], ptr @srcA64, i32 0, i64 4), align 4
-; AVX256-NEXT:    [[TMP6:%.*]] = load <4 x double>, ptr getelementptr inbounds ([8 x double], ptr @srcB64, i32 0, i64 4), align 4
-; AVX256-NEXT:    [[TMP7:%.*]] = load <4 x double>, ptr getelementptr inbounds ([8 x double], ptr @srcC64, i32 0, i64 4), align 4
+; AVX256-NEXT:    [[TMP5:%.*]] = load <4 x double>, ptr getelementptr inbounds (i8, ptr @srcA64, i64 32), align 4
+; AVX256-NEXT:    [[TMP6:%.*]] = load <4 x double>, ptr getelementptr inbounds (i8, ptr @srcB64, i64 32), align 4
+; AVX256-NEXT:    [[TMP7:%.*]] = load <4 x double>, ptr getelementptr inbounds (i8, ptr @srcC64, i64 32), align 4
 ; AVX256-NEXT:    [[TMP8:%.*]] = call <4 x double> @llvm.fmuladd.v4f64(<4 x double> [[TMP5]], <4 x double> [[TMP6]], <4 x double> [[TMP7]])
-; AVX256-NEXT:    store <4 x double> [[TMP8]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 4), align 4
+; AVX256-NEXT:    store <4 x double> [[TMP8]], ptr getelementptr inbounds (i8, ptr @dst64, i64 32), align 4
 ; AVX256-NEXT:    ret void
 ;
 ; AVX512-LABEL: @fmuladd_8f64(
@@ -291,11 +291,11 @@ define void @fmuladd_8f32() #0 {
 ; SSE-NEXT:    [[TMP3:%.*]] = load <4 x float>, ptr @srcC32, align 4
 ; SSE-NEXT:    [[TMP4:%.*]] = call <4 x float> @llvm.fmuladd.v4f32(<4 x float> [[TMP1]], <4 x float> [[TMP2]], <4 x float> [[TMP3]])
 ; SSE-NEXT:    store <4 x float> [[TMP4]], ptr @dst32, align 4
-; SSE-NEXT:    [[TMP5:%.*]] = load <4 x float>, ptr getelementptr inbounds ([16 x float], ptr @srcA32, i32 0, i64 4), align 4
-; SSE-NEXT:    [[TMP6:%.*]] = load <4 x float>, ptr getelementptr inbounds ([16 x float], ptr @srcB32, i32 0, i64 4), align 4
-; SSE-NEXT:    [[TMP7:%.*]] = load <4 x float>, ptr getelementptr inbounds ([16 x float], ptr @srcC32, i32 0, i64 4), align 4
+; SSE-NEXT:    [[TMP5:%.*]] = load <4 x float>, ptr getelementptr inbounds (i8, ptr @srcA32, i64 16), align 4
+; SSE-NEXT:    [[TMP6:%.*]] = load <4 x float>, ptr getelementptr inbounds (i8, ptr @srcB32, i64 16), align 4
+; SSE-NEXT:    [[TMP7:%.*]] = load <4 x float>, ptr getelementptr inbounds (i8, ptr @srcC32, i64 16), align 4
 ; SSE-NEXT:    [[TMP8:%.*]] = call <4 x float> @llvm.fmuladd.v4f32(<4 x float> [[TMP5]], <4 x float> [[TMP6]], <4 x float> [[TMP7]])
-; SSE-NEXT:    store <4 x float> [[TMP8]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 4), align 4
+; SSE-NEXT:    store <4 x float> [[TMP8]], ptr getelementptr inbounds (i8, ptr @dst32, i64 16), align 4
 ; SSE-NEXT:    ret void
 ;
 ; AVX128-LABEL: @fmuladd_8f32(
@@ -304,11 +304,11 @@ define void @fmuladd_8f32() #0 {
 ; AVX128-NEXT:    [[TMP3:%.*]] = load <4 x float>, ptr @srcC32, align 4
 ; AVX128-NEXT:    [[TMP4:%.*]] = call <4 x float> @llvm.fmuladd.v4f32(<4 x float> [[TMP1]], <4 x float> [[TMP2]], <4 x float> [[TMP3]])
 ; AVX128-NEXT:    store <4 x float> [[TMP4]], ptr @dst32, align 4
-; AVX128-NEXT:    [[TMP5:%.*]] = load <4 x float>, ptr getelementptr inbounds ([16 x float], ptr @srcA32, i32 0, i64 4), align 4
-; AVX128-NEXT:    [[TMP6:%.*]] = load <4 x float>, ptr getelementptr inbounds ([16 x float], ptr @srcB32, i32 0, i64 4), align 4
-; AVX128-NEXT:    [[TMP7:%.*]] = load <4 x float>, ptr getelementptr inbounds ([16 x float], ptr @srcC32, i32 0, i64 4), align 4
+; AVX128-NEXT:    [[TMP5:%.*]] = load <4 x float>, ptr getelementptr inbounds (i8, ptr @srcA32, i64 16), align 4
+; AVX128-NEXT:    [[TMP6:%.*]] = load <4 x float>, ptr getelementptr inbounds (i8, ptr @srcB32, i64 16), align 4
+; AVX128-NEXT:    [[TMP7:%.*]] = load <4 x float>, ptr getelementptr inbounds (i8, ptr @srcC32, i64 16), align 4
 ; AVX128-NEXT:    [[TMP8:%.*]] = call <4 x float> @llvm.fmuladd.v4f32(<4 x float> [[TMP5]], <4 x float> [[TMP6]], <4 x float> [[TMP7]])
-; AVX128-NEXT:    store <4 x float> [[TMP8]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 4), align 4
+; AVX128-NEXT:    store <4 x float> [[TMP8]], ptr getelementptr inbounds (i8, ptr @dst32, i64 16), align 4
 ; AVX128-NEXT:    ret void
 ;
 ; AVX256-LABEL: @fmuladd_8f32(
@@ -377,21 +377,21 @@ define void @fmuladd_16f32() #0 {
 ; SSE-NEXT:    [[TMP3:%.*]] = load <4 x float>, ptr @srcC32, align 4
 ; SSE-NEXT:    [[TMP4:%.*]] = call <4 x float> @llvm.fmuladd.v4f32(<4 x float> [[TMP1]], <4 x float> [[TMP2]], <4 x float> [[TMP3]])
 ; SSE-NEXT:    store <4 x float> [[TMP4]], ptr @dst32, align 4
-; SSE-NEXT:    [[TMP5:%.*]] = load <4 x float>, ptr getelementptr inbounds ([16 x float], ptr @srcA32, i32 0, i64 4), align 4
-; SSE-NEXT:    [[TMP6:%.*]] = load <4 x float>, ptr getelementptr inbounds ([16 x float], ptr @srcB32, i32 0, i64 4), align 4
-; SSE-NEXT:    [[TMP7:%.*]] = load <4 x float>, ptr getelementptr inbounds ([16 x float], ptr @srcC32, i32 0, i64 4), align 4
+; SSE-NEXT:    [[TMP5:%.*]] = load <4 x float>, ptr getelementptr inbounds (i8, ptr @srcA32, i64 16), align 4
+; SSE-NEXT:    [[TMP6:%.*]] = load <4 x float>, ptr getelementptr inbounds (i8, ptr @srcB32, i64 16), align 4
+; SSE-NEXT:    [[TMP7:%.*]] = load <4 x float>, ptr getelementptr inbounds (i8, ptr @srcC32, i64 16), align 4
 ; SSE-NEXT:    [[TMP8:%.*]] = call <4 x float> @llvm.fmuladd.v4f32(<4 x float> [[TMP5]], <4 x float> [[TMP6]], <4 x float> [[TMP7]])
-; SSE-NEXT:    store <4 x float> [[TMP8]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 4), align 4
-; SSE-NEXT:    [[TMP9:%.*]] = load <4 x float>, ptr getelementptr inbounds ([16 x float], ptr @srcA32, i32 0, i64 8), align 4
-; SSE-NEXT:    [[TMP10:%.*]] = load <4 x float>, ptr getelementptr inbounds ([16 x float], ptr @srcB32, i32 0, i64 8), align 4
-; SSE-NEXT:    [[TMP11:%.*]] = load <4 x float>, ptr getelementptr inbounds ([16 x float], ptr @srcC32, i32 0, i64 8), align 4
+; SSE-NEXT:    store <4 x float> [[TMP8]], ptr getelementptr inbounds (i8, ptr @dst32, i64 16), align 4
+; SSE-NEXT:    [[TMP9:%.*]] = load <4 x float>, ptr getelementptr inbounds (i8, ptr @srcA32, i64 32), align 4
+; SSE-NEXT:    [[TMP10:%.*]] = load <4 x float>, ptr getelementptr inbounds (i8, ptr @srcB32, i64 32), align 4
+; SSE-NEXT:    [[TMP11:%.*]] = load <4 x float>, ptr getelementptr inbounds (i8, ptr @srcC32, i64 32), align 4
 ; SSE-NEXT:    [[TMP12:%.*]] = call <4 x float> @llvm.fmuladd.v4f32(<4 x float> [[TMP9]], <4 x float> [[TMP10]], <4 x float> [[TMP11]])
-; SSE-NEXT:    store <4 x float> [[TMP12]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 8), align 4
-; SSE-NEXT:    [[TMP13:%.*]] = load <4 x float>, ptr getelementptr inbounds ([16 x float], ptr @srcA32, i32 0, i64 12), align 4
-; SSE-NEXT:    [[TMP14:%.*]] = load <4 x float>, ptr getelementptr inbounds ([16 x float], ptr @srcB32, i32 0, i64 12), align 4
-; SSE-NEXT:    [[TMP15:%.*]] = load <4 x float>, ptr getelementptr inbounds ([16 x float], ptr @srcC32, i32 0, i64 12), align 4
+; SSE-NEXT:    store <4 x float> [[TMP12]], ptr getelementptr inbounds (i8, ptr @dst32, i64 32), align 4
+; SSE-NEXT:    [[TMP13:%.*]] = load <4 x float>, ptr getelementptr inbounds (i8, ptr @srcA32, i64 48), align 4
+; SSE-NEXT:    [[TMP14:%.*]] = load <4 x float>, ptr getelementptr inbounds (i8, ptr @srcB32, i64 48), align 4
+; SSE-NEXT:    [[TMP15:%.*]] = load <4 x float>, ptr getelementptr inbounds (i8, ptr @srcC32, i64 48), align 4
 ; SSE-NEXT:    [[TMP16:%.*]] = call <4 x float> @llvm.fmuladd.v4f32(<4 x float> [[TMP13]], <4 x float> [[TMP14]], <4 x float> [[TMP15]])
-; SSE-NEXT:    store <4 x float> [[TMP16]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 12), align 4
+; SSE-NEXT:    store <4 x float> [[TMP16]], ptr getelementptr inbounds (i8, ptr @dst32, i64 48), align 4
 ; SSE-NEXT:    ret void
 ;
 ; AVX128-LABEL: @fmuladd_16f32(
@@ -400,21 +400,21 @@ define void @fmuladd_16f32() #0 {
 ; AVX128-NEXT:    [[TMP3:%.*]] = load <4 x float>, ptr @srcC32, align 4
 ; AVX128-NEXT:    [[TMP4:%.*]] = call <4 x float> @llvm.fmuladd.v4f32(<4 x float> [[TMP1]], <4 x float> [[TMP2]], <4 x float> [[TMP3]])
 ; AVX128-NEXT:    store <4 x float> [[TMP4]], ptr @dst32, align 4
-; AVX128-NEXT:    [[TMP5:%.*]] = load <4 x float>, ptr getelementptr inbounds ([16 x float], ptr @srcA32, i32 0, i64 4), align 4
-; AVX128-NEXT:    [[TMP6:%.*]] = load <4 x float>, ptr getelementptr inbounds ([16 x float], ptr @srcB32, i32 0, i64 4), align 4
-; AVX128-NEXT:    [[TMP7:%.*]] = load <4 x float>, ptr getelementptr inbounds ([16 x float], ptr @srcC32, i32 0, i64 4), align 4
+; AVX128-NEXT:    [[TMP5:%.*]] = load <4 x float>, ptr getelementptr inbounds (i8, ptr @srcA32, i64 16), align 4
+; AVX128-NEXT:    [[TMP6:%.*]] = load <4 x float>, ptr getelementptr inbounds (i8, ptr @srcB32, i64 16), align 4
+; AVX128-NEXT:    [[TMP7:%.*]] = load <4 x float>, ptr getelementptr inbounds (i8, ptr @srcC32, i64 16), align 4
 ; AVX128-NEXT:    [[TMP8:%.*]] = call <4 x float> @llvm.fmuladd.v4f32(<4 x float> [[TMP5]], <4 x float> [[TMP6]], <4 x float> [[TMP7]])
-; AVX128-NEXT:    store <4 x float> [[TMP8]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 4), align 4
-; AVX128-NEXT:    [[TMP9:%.*]] = load <4 x float>, ptr getelementptr inbounds ([16 x float], ptr @srcA32, i32 0, i64 8), align 4
-; AVX128-NEXT:    [[TMP10:%.*]] = load <4 x float>, ptr getelementptr inbounds ([16 x float], ptr @srcB32, i32 0, i64 8), align 4
-; AVX128-NEXT:    [[TMP11:%.*]] = load <4 x float>, ptr getelementptr inbounds ([16 x float], ptr @srcC32, i32 0, i64 8), align 4
+; AVX128-NEXT:    store <4 x float> [[TMP8]], ptr getelementptr inbounds (i8, ptr @dst32, i64 16), align 4
+; AVX128-NEXT:    [[TMP9:%.*]] = load <4 x float>, ptr getelementptr inbounds (i8, ptr @srcA32, i64 32), align 4
+; AVX128-NEXT:    [[TMP10:%.*]] = load <4 x float>, ptr getelementptr inbounds (i8, ptr @srcB32, i64 32), align 4
+; AVX128-NEXT:    [[TMP11:%.*]] = load <4 x float>, ptr getelementptr inbounds (i8, ptr @srcC32, i64 32), align 4
 ; AVX128-NEXT:    [[TMP12:%.*]] = call <4 x float> @llvm.fmuladd.v4f32(<4 x float> [[TMP9]], <4 x float> [[TMP10]], <4 x float> [[TMP11]])
-; AVX128-NEXT:    store <4 x float> [[TMP12]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 8), align 4
-; AVX128-NEXT:    [[TMP13:%.*]] = load <4 x float>, ptr getelementptr inbounds ([16 x float], ptr @srcA32, i32 0, i64 12), align 4
-; AVX128-NEXT:    [[TMP14:%.*]] = load <4 x float>, ptr getelementptr inbounds ([16 x float], ptr @srcB32, i32 0, i64 12), align 4
-; AVX128-NEXT:    [[TMP15:%.*]] = load <4 x float>, ptr getelementptr inbounds ([16 x float], ptr @srcC32, i32 0, i64 12), align 4
+; AVX128-NEXT:    store <4 x float> [[TMP12]], ptr getelementptr inbounds (i8, ptr @dst32, i64 32), align 4
+; AVX128-NEXT:    [[TMP13:%.*]] = load <4 x float>, ptr getelementptr inbounds (i8, ptr @srcA32, i64 48), align 4
+; AVX128-NEXT:    [[TMP14:%.*]] = load <4 x float>, ptr getelementptr inbounds (i8, ptr @srcB32, i64 48), align 4
+; AVX128-NEXT:    [[TMP15:%.*]] = load <4 x float>, ptr getelementptr inbounds (i8, ptr @srcC32, i64 48), align 4
 ; AVX128-NEXT:    [[TMP16:%.*]] = call <4 x float> @llvm.fmuladd.v4f32(<4 x float> [[TMP13]], <4 x float> [[TMP14]], <4 x float> [[TMP15]])
-; AVX128-NEXT:    store <4 x float> [[TMP16]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 12), align 4
+; AVX128-NEXT:    store <4 x float> [[TMP16]], ptr getelementptr inbounds (i8, ptr @dst32, i64 48), align 4
 ; AVX128-NEXT:    ret void
 ;
 ; AVX256-LABEL: @fmuladd_16f32(
@@ -423,11 +423,11 @@ define void @fmuladd_16f32() #0 {
 ; AVX256-NEXT:    [[TMP3:%.*]] = load <8 x float>, ptr @srcC32, align 4
 ; AVX256-NEXT:    [[TMP4:%.*]] = call <8 x float> @llvm.fmuladd.v8f32(<8 x float> [[TMP1]], <8 x float> [[TMP2]], <8 x float> [[TMP3]])
 ; AVX256-NEXT:    store <8 x float> [[TMP4]], ptr @dst32, align 4
-; AVX256-NEXT:    [[TMP5:%.*]] = load <8 x float>, ptr getelementptr inbounds ([16 x float], ptr @srcA32, i32 0, i64 8), align 4
-; AVX256-NEXT:    [[TMP6:%.*]] = load <8 x float>, ptr getelementptr inbounds ([16 x float], ptr @srcB32, i32 0, i64 8), align 4
-; AVX256-NEXT:    [[TMP7:%.*]] = load <8 x float>, ptr getelementptr inbounds ([16 x float], ptr @srcC32, i32 0, i64 8), align 4
+; AVX256-NEXT:    [[TMP5:%.*]] = load <8 x float>, ptr getelementptr inbounds (i8, ptr @srcA32, i64 32), align 4
+; AVX256-NEXT:    [[TMP6:%.*]] = load <8 x float>, ptr getelementptr inbounds (i8, ptr @srcB32, i64 32), align 4
+; AVX256-NEXT:    [[TMP7:%.*]] = load <8 x float>, ptr getelementptr inbounds (i8, ptr @srcC32, i64 32), align 4
 ; AVX256-NEXT:    [[TMP8:%.*]] = call <8 x float> @llvm.fmuladd.v8f32(<8 x float> [[TMP5]], <8 x float> [[TMP6]], <8 x float> [[TMP7]])
-; AVX256-NEXT:    store <8 x float> [[TMP8]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 8), align 4
+; AVX256-NEXT:    store <8 x float> [[TMP8]], ptr getelementptr inbounds (i8, ptr @dst32, i64 32), align 4
 ; AVX256-NEXT:    ret void
 ;
 ; AVX512-LABEL: @fmuladd_16f32(

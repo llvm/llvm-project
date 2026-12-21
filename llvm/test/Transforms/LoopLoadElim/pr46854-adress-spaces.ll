@@ -17,9 +17,9 @@ target triple = "amdgpu6.00-amd-amdhsa"
 define protected amdgpu_kernel void @widget(i32 %arg, i32 %arg1) #0 {
 ; CHECK-LABEL: @widget(
 ; CHECK-NEXT:  bb:
-; CHECK-NEXT:    [[TMP:%.*]] = getelementptr inbounds [4000 x float], ptr addrspace(3) @global.1, i32 0, i32 [[ARG:%.*]]
-; CHECK-NEXT:    [[TMP2:%.*]] = load ptr, ptr addrspace(4) getelementptr inbounds (%struct.foo, ptr addrspace(4) @global, i64 0, i32 0, i32 3), align 8
-; CHECK-NEXT:    [[TMP3:%.*]] = getelementptr inbounds [[STRUCT_WOMBAT:%.*]], ptr [[TMP2]], i64 undef, i32 0
+; CHECK-NEXT:    [[TMP:%.*]] = getelementptr inbounds [4 x i8], ptr addrspace(3) @global.1, i32 [[ARG:%.*]]
+; CHECK-NEXT:    [[TMP2:%.*]] = load ptr, ptr addrspace(4) getelementptr inbounds (i8, ptr addrspace(4) @global, i64 16), align 8
+; CHECK-NEXT:    [[TMP3:%.*]] = getelementptr inbounds [8 x i8], ptr [[TMP2]], i64 undef
 ; CHECK-NEXT:    br label [[BB5:%.*]]
 ; CHECK:       bb5.loopexit:
 ; CHECK-NEXT:    br label [[BB5]]
@@ -30,11 +30,11 @@ define protected amdgpu_kernel void @widget(i32 %arg, i32 %arg1) #0 {
 ; CHECK-NEXT:    [[TMP8:%.*]] = mul nsw i32 [[TMP7]], undef
 ; CHECK-NEXT:    [[TMP9:%.*]] = add i32 [[TMP8]], undef
 ; CHECK-NEXT:    [[TMP10:%.*]] = sext i32 [[TMP9]] to i64
-; CHECK-NEXT:    [[TMP11:%.*]] = getelementptr inbounds [[STRUCT_WOMBAT]], ptr [[TMP2]], i64 [[TMP10]]
+; CHECK-NEXT:    [[TMP11:%.*]] = getelementptr inbounds [8 x i8], ptr [[TMP2]], i64 [[TMP10]]
 ; CHECK-NEXT:    [[TMP13:%.*]] = load i64, ptr [[TMP11]], align 8
 ; CHECK-NEXT:    [[TMP14:%.*]] = srem i32 1, [[ARG1:%.*]]
 ; CHECK-NEXT:    [[TMP15:%.*]] = add nuw nsw i32 [[TMP14]], 1
-; CHECK-NEXT:    [[TMP16:%.*]] = getelementptr inbounds [4000 x float], ptr addrspace(3) @global.1, i32 0, i32 [[TMP15]]
+; CHECK-NEXT:    [[TMP16:%.*]] = getelementptr inbounds [4 x i8], ptr addrspace(3) @global.1, i32 [[TMP15]]
 ; CHECK-NEXT:    [[TMP17:%.*]] = load float, ptr addrspace(3) [[TMP16]], align 4
 ; CHECK-NEXT:    [[TMP18:%.*]] = load float, ptr addrspace(3) [[TMP]], align 4
 ; CHECK-NEXT:    store i64 [[TMP13]], ptr [[TMP3]], align 8

@@ -18,20 +18,20 @@ define i32 @test(i32 %i) nounwind {
 ; CHECK-NEXT:    br i1 [[TMP1]], label [[BB1:%.*]], label [[BB:%.*]]
 ; CHECK:       bb:
 ; CHECK-NEXT:    [[TMP2:%.*]] = tail call i32 (...) @bar() #[[ATTR0]]
-; CHECK-NEXT:    [[TMP3:%.*]] = getelementptr [100 x i32], ptr @H, i32 0, i32 [[I:%.*]]
+; CHECK-NEXT:    [[TMP3:%.*]] = getelementptr [4 x i8], ptr @H, i32 [[I:%.*]]
 ; CHECK-NEXT:    [[TMP4:%.*]] = load i32, ptr [[TMP3]], align 4
 ; CHECK-NEXT:    store i32 [[TMP4]], ptr @G, align 4
 ; CHECK-NEXT:    br label [[BB3:%.*]]
 ; CHECK:       bb1:
 ; CHECK-NEXT:    [[TMP5:%.*]] = tail call i32 (...) @baz() #[[ATTR0]]
-; CHECK-NEXT:    [[TMP6:%.*]] = getelementptr [100 x i32], ptr @H, i32 0, i32 [[I]]
+; CHECK-NEXT:    [[TMP6:%.*]] = getelementptr [4 x i8], ptr @H, i32 [[I]]
 ; CHECK-NEXT:    [[TMP7:%.*]] = load i32, ptr [[TMP6]], align 4
 ; CHECK-NEXT:    store i32 [[TMP7]], ptr @G, align 4
 ; CHECK-NEXT:    [[TMP8:%.*]] = icmp eq i32 [[TMP7]], 0
 ; CHECK-NEXT:    br i1 [[TMP8]], label [[BB3]], label [[BB4:%.*]]
 ; CHECK:       bb3:
 ; CHECK-NEXT:    [[DEAD:%.*]] = phi i32 [ 0, [[BB1]] ], [ [[TMP4]], [[BB]] ]
-; CHECK-NEXT:    [[TMP9:%.*]] = getelementptr [100 x i32], ptr @H, i32 0, i32 [[I]]
+; CHECK-NEXT:    [[TMP9:%.*]] = getelementptr [4 x i8], ptr @H, i32 [[I]]
 ; CHECK-NEXT:    ret i32 [[DEAD]]
 ; CHECK:       bb4:
 ; CHECK-NEXT:    ret i32 0

@@ -436,8 +436,8 @@ define float @dot8_ordered_loop(ptr addrspace(1) noalias readonly align 4 %a0, p
 ; CHECK-NEXT:    [[I:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[I_NEXT:%.*]], %[[LOOP]] ]
 ; CHECK-NEXT:    [[ACC:%.*]] = phi float [ [[ACC0]], %[[ENTRY]] ], [ [[R7:%.*]], %[[LOOP]] ]
 ; CHECK-NEXT:    [[OFF:%.*]] = shl i64 [[I]], 3
-; CHECK-NEXT:    [[A:%.*]] = getelementptr inbounds float, ptr addrspace(1) [[A0]], i64 [[OFF]]
-; CHECK-NEXT:    [[B:%.*]] = getelementptr inbounds float, ptr addrspace(1) [[B0]], i64 [[OFF]]
+; CHECK-NEXT:    [[A:%.*]] = getelementptr inbounds [4 x i8], ptr addrspace(1) [[A0]], i64 [[OFF]]
+; CHECK-NEXT:    [[B:%.*]] = getelementptr inbounds [4 x i8], ptr addrspace(1) [[B0]], i64 [[OFF]]
 ; CHECK-NEXT:    [[TMP0:%.*]] = load <8 x float>, ptr addrspace(1) [[A]], align 4
 ; CHECK-NEXT:    [[TMP1:%.*]] = load <8 x float>, ptr addrspace(1) [[B]], align 4
 ; CHECK-NEXT:    [[TMP2:%.*]] = fmul contract <8 x float> [[TMP0]], [[TMP1]]
@@ -533,8 +533,8 @@ define float @dot8_ordered_lds_a16(ptr addrspace(3) %a, ptr addrspace(3) %b, flo
 ; CHECK-LABEL: define float @dot8_ordered_lds_a16(
 ; CHECK-SAME: ptr addrspace(3) [[A:%.*]], ptr addrspace(3) [[B:%.*]], float [[ACC:%.*]]) {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
-; CHECK-NEXT:    [[PA0:%.*]] = getelementptr inbounds float, ptr addrspace(3) [[A]], i32 0
-; CHECK-NEXT:    [[PB0:%.*]] = getelementptr inbounds float, ptr addrspace(3) [[B]], i32 0
+; CHECK-NEXT:    [[PA0:%.*]] = getelementptr inbounds i8, ptr addrspace(3) [[A]], i32 0
+; CHECK-NEXT:    [[PB0:%.*]] = getelementptr inbounds i8, ptr addrspace(3) [[B]], i32 0
 ; CHECK-NEXT:    [[TMP0:%.*]] = load <8 x float>, ptr addrspace(3) [[PA0]], align 16
 ; CHECK-NEXT:    [[TMP1:%.*]] = load <8 x float>, ptr addrspace(3) [[PB0]], align 16
 ; CHECK-NEXT:    [[TMP2:%.*]] = fmul contract <8 x float> [[TMP0]], [[TMP1]]
@@ -619,8 +619,8 @@ define float @dot8_ordered_noacc(ptr addrspace(1) noalias readonly align 4 %a, p
 ; CHECK-LABEL: define float @dot8_ordered_noacc(
 ; CHECK-SAME: ptr addrspace(1) noalias readonly align 4 [[A:%.*]], ptr addrspace(1) noalias readonly align 4 [[B:%.*]]) {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
-; CHECK-NEXT:    [[PA0:%.*]] = getelementptr inbounds float, ptr addrspace(1) [[A]], i64 0
-; CHECK-NEXT:    [[PB0:%.*]] = getelementptr inbounds float, ptr addrspace(1) [[B]], i64 0
+; CHECK-NEXT:    [[PA0:%.*]] = getelementptr inbounds i8, ptr addrspace(1) [[A]], i64 0
+; CHECK-NEXT:    [[PB0:%.*]] = getelementptr inbounds i8, ptr addrspace(1) [[B]], i64 0
 ; CHECK-NEXT:    [[TMP0:%.*]] = load <8 x float>, ptr addrspace(1) [[PA0]], align 4
 ; CHECK-NEXT:    [[TMP1:%.*]] = load <8 x float>, ptr addrspace(1) [[PB0]], align 4
 ; CHECK-NEXT:    [[TMP2:%.*]] = fmul contract <8 x float> [[TMP0]], [[TMP1]]
@@ -700,8 +700,8 @@ define float @dot8_sitofp_i16(ptr addrspace(1) noalias readonly align 16 %a, ptr
 ; CHECK-LABEL: define float @dot8_sitofp_i16(
 ; CHECK-SAME: ptr addrspace(1) noalias readonly align 16 [[A:%.*]], ptr addrspace(1) noalias readonly align 16 [[B:%.*]]) {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
-; CHECK-NEXT:    [[PA0:%.*]] = getelementptr inbounds i16, ptr addrspace(1) [[A]], i64 0
-; CHECK-NEXT:    [[PB0:%.*]] = getelementptr inbounds i16, ptr addrspace(1) [[B]], i64 0
+; CHECK-NEXT:    [[PA0:%.*]] = getelementptr inbounds i8, ptr addrspace(1) [[A]], i64 0
+; CHECK-NEXT:    [[PB0:%.*]] = getelementptr inbounds i8, ptr addrspace(1) [[B]], i64 0
 ; CHECK-NEXT:    [[TMP0:%.*]] = load <8 x i16>, ptr addrspace(1) [[PA0]], align 16
 ; CHECK-NEXT:    [[TMP1:%.*]] = sitofp <8 x i16> [[TMP0]] to <8 x float>
 ; CHECK-NEXT:    [[TMP2:%.*]] = load <8 x i16>, ptr addrspace(1) [[PB0]], align 16

@@ -5,7 +5,7 @@ define void @fma_zero_and_var_lanes(ptr noalias %pa, ptr noalias %pb, ptr noalia
 ; CHECK-LABEL: define void @fma_zero_and_var_lanes(
 ; CHECK-SAME: ptr noalias [[PA:%.*]], ptr noalias [[PB:%.*]], ptr noalias [[PC:%.*]], ptr noalias [[Q:%.*]]) #[[ATTR0:[0-9]+]] {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
-; CHECK-NEXT:    [[PC3:%.*]] = getelementptr inbounds double, ptr [[PC]], i64 3
+; CHECK-NEXT:    [[PC3:%.*]] = getelementptr inbounds i8, ptr [[PC]], i64 24
 ; CHECK-NEXT:    [[TMP0:%.*]] = load <2 x double>, ptr [[PA]], align 8
 ; CHECK-NEXT:    [[TMP1:%.*]] = load <2 x double>, ptr [[PB]], align 8
 ; CHECK-NEXT:    [[X:%.*]] = load double, ptr [[PC3]], align 8

@@ -16,7 +16,7 @@ define dso_local void @test(i8 %inc) local_unnamed_addr {
 ; CHECK:       for.cond3:
 ; CHECK-NEXT:    [[H_0:%.*]] = phi i8 [ 0, [[ENTRY:%.*]] ], [ [[ADD:%.*]], [[COND_END_FOR_COND_CLEANUP_LOOPEXIT_CRIT_EDGE:%.*]] ]
 ; CHECK-NEXT:    [[IDXPROM11:%.*]] = sext i8 [[H_0]] to i64
-; CHECK-NEXT:    [[ARRAYIDX27:%.*]] = getelementptr inbounds [1 x i32], ptr @a, i64 0, i64 [[IDXPROM11]]
+; CHECK-NEXT:    [[ARRAYIDX27:%.*]] = getelementptr inbounds [4 x i8], ptr @a, i64 [[IDXPROM11]]
 ; CHECK-NEXT:    br label [[FOR_BODY:%.*]]
 ; CHECK:       cond.end.for.cond.cleanup.loopexit_crit_edge:
 ; CHECK-NEXT:    [[ADD]] = add i8 [[H_0]], [[INC:%.*]]

@@ -11,14 +11,14 @@
 define i32 @ray_sphere(ptr nocapture noundef readonly %sph, ptr nocapture noundef readonly byval(%struct.ray) align 8 %ray, ptr nocapture noundef readnone %sp) {
 ; SSE2-LABEL: @ray_sphere(
 ; SSE2-NEXT:  entry:
-; SSE2-NEXT:    [[DIR:%.*]] = getelementptr inbounds [[STRUCT_RAY:%.*]], ptr [[RAY:%.*]], i64 0, i32 1
-; SSE2-NEXT:    [[Z:%.*]] = getelementptr inbounds [[STRUCT_RAY]], ptr [[RAY]], i64 0, i32 1, i32 2
+; SSE2-NEXT:    [[DIR:%.*]] = getelementptr inbounds i8, ptr [[RAY:%.*]], i64 24
+; SSE2-NEXT:    [[Z:%.*]] = getelementptr inbounds i8, ptr [[RAY]], i64 40
 ; SSE2-NEXT:    [[TMP5:%.*]] = load double, ptr [[RAY]], align 8
 ; SSE2-NEXT:    [[TMP6:%.*]] = load double, ptr [[SPH:%.*]], align 8
 ; SSE2-NEXT:    [[SUB:%.*]] = fsub double [[TMP5]], [[TMP6]]
-; SSE2-NEXT:    [[Y19:%.*]] = getelementptr inbounds [[STRUCT_VEC3:%.*]], ptr [[RAY]], i64 0, i32 1
+; SSE2-NEXT:    [[Y19:%.*]] = getelementptr inbounds i8, ptr [[RAY]], i64 8
 ; SSE2-NEXT:    [[TMP7:%.*]] = load double, ptr [[Y19]], align 8
-; SSE2-NEXT:    [[Y21:%.*]] = getelementptr inbounds [[STRUCT_VEC3]], ptr [[SPH]], i64 0, i32 1
+; SSE2-NEXT:    [[Y21:%.*]] = getelementptr inbounds i8, ptr [[SPH]], i64 8
 ; SSE2-NEXT:    [[TMP8:%.*]] = load double, ptr [[Y21]], align 8
 ; SSE2-NEXT:    [[SUB22:%.*]] = fsub double [[TMP7]], [[TMP8]]
 ; SSE2-NEXT:    [[TMP39:%.*]] = load <2 x double>, ptr [[DIR]], align 8
@@ -30,9 +30,9 @@ define i32 @ray_sphere(ptr nocapture noundef readonly %sph, ptr nocapture nounde
 ; SSE2-NEXT:    [[TMP45:%.*]] = fmul <2 x double> [[TMP43]], [[TMP44]]
 ; SSE2-NEXT:    [[TMP46:%.*]] = insertelement <2 x double> [[TMP40]], double [[SUB]], i64 1
 ; SSE2-NEXT:    [[TMP47:%.*]] = call <2 x double> @llvm.fmuladd.v2f64(<2 x double> [[TMP41]], <2 x double> [[TMP46]], <2 x double> [[TMP45]])
-; SSE2-NEXT:    [[Z28:%.*]] = getelementptr inbounds [[STRUCT_VEC3]], ptr [[RAY]], i64 0, i32 2
+; SSE2-NEXT:    [[Z28:%.*]] = getelementptr inbounds i8, ptr [[RAY]], i64 16
 ; SSE2-NEXT:    [[TMP10:%.*]] = load double, ptr [[Z28]], align 8
-; SSE2-NEXT:    [[Z30:%.*]] = getelementptr inbounds [[STRUCT_VEC3]], ptr [[SPH]], i64 0, i32 2
+; SSE2-NEXT:    [[Z30:%.*]] = getelementptr inbounds i8, ptr [[SPH]], i64 16
 ; SSE2-NEXT:    [[TMP11:%.*]] = load double, ptr [[Z30]], align 8
 ; SSE2-NEXT:    [[SUB31:%.*]] = fsub double [[TMP10]], [[TMP11]]
 ; SSE2-NEXT:    [[TMP48:%.*]] = load double, ptr [[Z]], align 8
@@ -54,7 +54,7 @@ define i32 @ray_sphere(ptr nocapture noundef readonly %sph, ptr nocapture nounde
 ; SSE2-NEXT:    [[NEG78:%.*]] = fneg double [[TMP11]]
 ; SSE2-NEXT:    [[TMP20:%.*]] = tail call double @llvm.fmuladd.f64(double [[NEG78]], double [[TMP10]], double [[TMP19]])
 ; SSE2-NEXT:    [[TMP21:%.*]] = tail call double @llvm.fmuladd.f64(double [[TMP20]], double 2.000000e+00, double [[TMP17]])
-; SSE2-NEXT:    [[RAD:%.*]] = getelementptr inbounds [[STRUCT_SPHERE:%.*]], ptr [[SPH]], i64 0, i32 1
+; SSE2-NEXT:    [[RAD:%.*]] = getelementptr inbounds i8, ptr [[SPH]], i64 24
 ; SSE2-NEXT:    [[TMP22:%.*]] = load double, ptr [[RAD]], align 8
 ; SSE2-NEXT:    [[NEG82:%.*]] = fneg double [[TMP22]]
 ; SSE2-NEXT:    [[TMP23:%.*]] = tail call double @llvm.fmuladd.f64(double [[NEG82]], double [[TMP22]], double [[TMP21]])
@@ -96,13 +96,13 @@ define i32 @ray_sphere(ptr nocapture noundef readonly %sph, ptr nocapture nounde
 ;
 ; AVX-LABEL: @ray_sphere(
 ; AVX-NEXT:  entry:
-; AVX-NEXT:    [[DIR:%.*]] = getelementptr inbounds [[STRUCT_RAY:%.*]], ptr [[RAY:%.*]], i64 0, i32 1
+; AVX-NEXT:    [[DIR:%.*]] = getelementptr inbounds i8, ptr [[RAY:%.*]], i64 24
 ; AVX-NEXT:    [[TMP0:%.*]] = load double, ptr [[DIR]], align 8
-; AVX-NEXT:    [[Y:%.*]] = getelementptr inbounds [[STRUCT_RAY]], ptr [[RAY]], i64 0, i32 1, i32 1
+; AVX-NEXT:    [[Y:%.*]] = getelementptr inbounds i8, ptr [[RAY]], i64 32
 ; AVX-NEXT:    [[TMP1:%.*]] = load double, ptr [[Y]], align 8
 ; AVX-NEXT:    [[MUL6:%.*]] = fmul double [[TMP1]], [[TMP1]]
 ; AVX-NEXT:    [[TMP2:%.*]] = tail call double @llvm.fmuladd.f64(double [[TMP0]], double [[TMP0]], double [[MUL6]])
-; AVX-NEXT:    [[Z:%.*]] = getelementptr inbounds [[STRUCT_RAY]], ptr [[RAY]], i64 0, i32 1, i32 2
+; AVX-NEXT:    [[Z:%.*]] = getelementptr inbounds i8, ptr [[RAY]], i64 40
 ; AVX-NEXT:    [[TMP3:%.*]] = load double, ptr [[Z]], align 8
 ; AVX-NEXT:    [[TMP4:%.*]] = tail call double @llvm.fmuladd.f64(double [[TMP3]], double [[TMP3]], double [[TMP2]])
 ; AVX-NEXT:    [[MUL:%.*]] = fmul double [[TMP0]], 2.000000e+00
@@ -110,17 +110,17 @@ define i32 @ray_sphere(ptr nocapture noundef readonly %sph, ptr nocapture nounde
 ; AVX-NEXT:    [[TMP6:%.*]] = load double, ptr [[SPH:%.*]], align 8
 ; AVX-NEXT:    [[SUB:%.*]] = fsub double [[TMP5]], [[TMP6]]
 ; AVX-NEXT:    [[MUL17:%.*]] = fmul double [[TMP1]], 2.000000e+00
-; AVX-NEXT:    [[Y19:%.*]] = getelementptr inbounds [[STRUCT_VEC3:%.*]], ptr [[RAY]], i64 0, i32 1
+; AVX-NEXT:    [[Y19:%.*]] = getelementptr inbounds i8, ptr [[RAY]], i64 8
 ; AVX-NEXT:    [[TMP7:%.*]] = load double, ptr [[Y19]], align 8
-; AVX-NEXT:    [[Y21:%.*]] = getelementptr inbounds [[STRUCT_VEC3]], ptr [[SPH]], i64 0, i32 1
+; AVX-NEXT:    [[Y21:%.*]] = getelementptr inbounds i8, ptr [[SPH]], i64 8
 ; AVX-NEXT:    [[TMP8:%.*]] = load double, ptr [[Y21]], align 8
 ; AVX-NEXT:    [[SUB22:%.*]] = fsub double [[TMP7]], [[TMP8]]
 ; AVX-NEXT:    [[MUL23:%.*]] = fmul double [[MUL17]], [[SUB22]]
 ; AVX-NEXT:    [[TMP9:%.*]] = tail call double @llvm.fmuladd.f64(double [[MUL]], double [[SUB]], double [[MUL23]])
 ; AVX-NEXT:    [[MUL26:%.*]] = fmul double [[TMP3]], 2.000000e+00
-; AVX-NEXT:    [[Z28:%.*]] = getelementptr inbounds [[STRUCT_VEC3]], ptr [[RAY]], i64 0, i32 2
+; AVX-NEXT:    [[Z28:%.*]] = getelementptr inbounds i8, ptr [[RAY]], i64 16
 ; AVX-NEXT:    [[TMP10:%.*]] = load double, ptr [[Z28]], align 8
-; AVX-NEXT:    [[Z30:%.*]] = getelementptr inbounds [[STRUCT_VEC3]], ptr [[SPH]], i64 0, i32 2
+; AVX-NEXT:    [[Z30:%.*]] = getelementptr inbounds i8, ptr [[SPH]], i64 16
 ; AVX-NEXT:    [[TMP11:%.*]] = load double, ptr [[Z30]], align 8
 ; AVX-NEXT:    [[SUB31:%.*]] = fsub double [[TMP10]], [[TMP11]]
 ; AVX-NEXT:    [[TMP12:%.*]] = tail call double @llvm.fmuladd.f64(double [[MUL26]], double [[SUB31]], double [[TMP9]])
@@ -137,7 +137,7 @@ define i32 @ray_sphere(ptr nocapture noundef readonly %sph, ptr nocapture nounde
 ; AVX-NEXT:    [[NEG78:%.*]] = fneg double [[TMP11]]
 ; AVX-NEXT:    [[TMP20:%.*]] = tail call double @llvm.fmuladd.f64(double [[NEG78]], double [[TMP10]], double [[TMP19]])
 ; AVX-NEXT:    [[TMP21:%.*]] = tail call double @llvm.fmuladd.f64(double [[TMP20]], double 2.000000e+00, double [[TMP17]])
-; AVX-NEXT:    [[RAD:%.*]] = getelementptr inbounds [[STRUCT_SPHERE:%.*]], ptr [[SPH]], i64 0, i32 1
+; AVX-NEXT:    [[RAD:%.*]] = getelementptr inbounds i8, ptr [[SPH]], i64 24
 ; AVX-NEXT:    [[TMP22:%.*]] = load double, ptr [[RAD]], align 8
 ; AVX-NEXT:    [[NEG82:%.*]] = fneg double [[TMP22]]
 ; AVX-NEXT:    [[TMP23:%.*]] = tail call double @llvm.fmuladd.f64(double [[NEG82]], double [[TMP22]], double [[TMP21]])
@@ -177,13 +177,13 @@ define i32 @ray_sphere(ptr nocapture noundef readonly %sph, ptr nocapture nounde
 ;
 ; AVX2-LABEL: @ray_sphere(
 ; AVX2-NEXT:  entry:
-; AVX2-NEXT:    [[DIR:%.*]] = getelementptr inbounds [[STRUCT_RAY:%.*]], ptr [[RAY:%.*]], i64 0, i32 1
+; AVX2-NEXT:    [[DIR:%.*]] = getelementptr inbounds i8, ptr [[RAY:%.*]], i64 24
 ; AVX2-NEXT:    [[TMP0:%.*]] = load double, ptr [[DIR]], align 8
-; AVX2-NEXT:    [[Y:%.*]] = getelementptr inbounds [[STRUCT_RAY]], ptr [[RAY]], i64 0, i32 1, i32 1
+; AVX2-NEXT:    [[Y:%.*]] = getelementptr inbounds i8, ptr [[RAY]], i64 32
 ; AVX2-NEXT:    [[TMP1:%.*]] = load double, ptr [[Y]], align 8
 ; AVX2-NEXT:    [[MUL6:%.*]] = fmul double [[TMP1]], [[TMP1]]
 ; AVX2-NEXT:    [[TMP2:%.*]] = tail call double @llvm.fmuladd.f64(double [[TMP0]], double [[TMP0]], double [[MUL6]])
-; AVX2-NEXT:    [[Z:%.*]] = getelementptr inbounds [[STRUCT_RAY]], ptr [[RAY]], i64 0, i32 1, i32 2
+; AVX2-NEXT:    [[Z:%.*]] = getelementptr inbounds i8, ptr [[RAY]], i64 40
 ; AVX2-NEXT:    [[TMP3:%.*]] = load double, ptr [[Z]], align 8
 ; AVX2-NEXT:    [[TMP4:%.*]] = tail call double @llvm.fmuladd.f64(double [[TMP3]], double [[TMP3]], double [[TMP2]])
 ; AVX2-NEXT:    [[MUL:%.*]] = fmul double [[TMP0]], 2.000000e+00
@@ -191,17 +191,17 @@ define i32 @ray_sphere(ptr nocapture noundef readonly %sph, ptr nocapture nounde
 ; AVX2-NEXT:    [[TMP6:%.*]] = load double, ptr [[SPH:%.*]], align 8
 ; AVX2-NEXT:    [[SUB:%.*]] = fsub double [[TMP5]], [[TMP6]]
 ; AVX2-NEXT:    [[MUL17:%.*]] = fmul double [[TMP1]], 2.000000e+00
-; AVX2-NEXT:    [[Y19:%.*]] = getelementptr inbounds [[STRUCT_VEC3:%.*]], ptr [[RAY]], i64 0, i32 1
+; AVX2-NEXT:    [[Y19:%.*]] = getelementptr inbounds i8, ptr [[RAY]], i64 8
 ; AVX2-NEXT:    [[TMP7:%.*]] = load double, ptr [[Y19]], align 8
-; AVX2-NEXT:    [[Y21:%.*]] = getelementptr inbounds [[STRUCT_VEC3]], ptr [[SPH]], i64 0, i32 1
+; AVX2-NEXT:    [[Y21:%.*]] = getelementptr inbounds i8, ptr [[SPH]], i64 8
 ; AVX2-NEXT:    [[TMP8:%.*]] = load double, ptr [[Y21]], align 8
 ; AVX2-NEXT:    [[SUB22:%.*]] = fsub double [[TMP7]], [[TMP8]]
 ; AVX2-NEXT:    [[MUL23:%.*]] = fmul double [[MUL17]], [[SUB22]]
 ; AVX2-NEXT:    [[TMP9:%.*]] = tail call double @llvm.fmuladd.f64(double [[MUL]], double [[SUB]], double [[MUL23]])
 ; AVX2-NEXT:    [[MUL26:%.*]] = fmul double [[TMP3]], 2.000000e+00
-; AVX2-NEXT:    [[Z28:%.*]] = getelementptr inbounds [[STRUCT_VEC3]], ptr [[RAY]], i64 0, i32 2
+; AVX2-NEXT:    [[Z28:%.*]] = getelementptr inbounds i8, ptr [[RAY]], i64 16
 ; AVX2-NEXT:    [[TMP10:%.*]] = load double, ptr [[Z28]], align 8
-; AVX2-NEXT:    [[Z30:%.*]] = getelementptr inbounds [[STRUCT_VEC3]], ptr [[SPH]], i64 0, i32 2
+; AVX2-NEXT:    [[Z30:%.*]] = getelementptr inbounds i8, ptr [[SPH]], i64 16
 ; AVX2-NEXT:    [[TMP11:%.*]] = load double, ptr [[Z30]], align 8
 ; AVX2-NEXT:    [[SUB31:%.*]] = fsub double [[TMP10]], [[TMP11]]
 ; AVX2-NEXT:    [[TMP12:%.*]] = tail call double @llvm.fmuladd.f64(double [[MUL26]], double [[SUB31]], double [[TMP9]])
@@ -218,7 +218,7 @@ define i32 @ray_sphere(ptr nocapture noundef readonly %sph, ptr nocapture nounde
 ; AVX2-NEXT:    [[NEG78:%.*]] = fneg double [[TMP11]]
 ; AVX2-NEXT:    [[TMP20:%.*]] = tail call double @llvm.fmuladd.f64(double [[NEG78]], double [[TMP10]], double [[TMP19]])
 ; AVX2-NEXT:    [[TMP21:%.*]] = tail call double @llvm.fmuladd.f64(double [[TMP20]], double 2.000000e+00, double [[TMP17]])
-; AVX2-NEXT:    [[RAD:%.*]] = getelementptr inbounds [[STRUCT_SPHERE:%.*]], ptr [[SPH]], i64 0, i32 1
+; AVX2-NEXT:    [[RAD:%.*]] = getelementptr inbounds i8, ptr [[SPH]], i64 24
 ; AVX2-NEXT:    [[TMP22:%.*]] = load double, ptr [[RAD]], align 8
 ; AVX2-NEXT:    [[NEG82:%.*]] = fneg double [[TMP22]]
 ; AVX2-NEXT:    [[TMP23:%.*]] = tail call double @llvm.fmuladd.f64(double [[NEG82]], double [[TMP22]], double [[TMP21]])

@@ -23,7 +23,7 @@ define void @pred_call_with_variant(ptr readonly %src, ptr noalias %dest, i64 %N
 ; VF2-NEXT:    br label %[[VECTOR_BODY:.*]]
 ; VF2:       [[VECTOR_BODY]]:
 ; VF2-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[PRED_STORE_CONTINUE2:.*]] ]
-; VF2-NEXT:    [[TMP0:%.*]] = getelementptr inbounds i64, ptr [[SRC]], i64 [[INDEX]]
+; VF2-NEXT:    [[TMP0:%.*]] = getelementptr inbounds [8 x i8], ptr [[SRC]], i64 [[INDEX]]
 ; VF2-NEXT:    [[WIDE_LOAD:%.*]] = load <2 x i64>, ptr [[TMP0]], align 8
 ; VF2-NEXT:    [[TMP1:%.*]] = icmp ult <2 x i64> [[WIDE_LOAD]], splat (i64 5)
 ; VF2-NEXT:    [[TMP2:%.*]] = extractelement <2 x i1> [[TMP1]], i64 0
@@ -31,7 +31,7 @@ define void @pred_call_with_variant(ptr readonly %src, ptr noalias %dest, i64 %N
 ; VF2:       [[PRED_STORE_IF]]:
 ; VF2-NEXT:    [[TMP3:%.*]] = extractelement <2 x i64> [[WIDE_LOAD]], i64 0
 ; VF2-NEXT:    [[TMP4:%.*]] = call i64 @foo(i64 [[TMP3]]) #[[ATTR0:[0-9]+]]
-; VF2-NEXT:    [[TMP5:%.*]] = getelementptr inbounds i64, ptr [[DEST]], i64 [[TMP3]]
+; VF2-NEXT:    [[TMP5:%.*]] = getelementptr inbounds [8 x i8], ptr [[DEST]], i64 [[TMP3]]
 ; VF2-NEXT:    store i64 [[TMP4]], ptr [[TMP5]], align 8
 ; VF2-NEXT:    br label %[[PRED_STORE_CONTINUE]]
 ; VF2:       [[PRED_STORE_CONTINUE]]:
@@ -40,7 +40,7 @@ define void @pred_call_with_variant(ptr readonly %src, ptr noalias %dest, i64 %N
 ; VF2:       [[PRED_STORE_IF1]]:
 ; VF2-NEXT:    [[TMP7:%.*]] = extractelement <2 x i64> [[WIDE_LOAD]], i64 1
 ; VF2-NEXT:    [[TMP8:%.*]] = call i64 @foo(i64 [[TMP7]]) #[[ATTR0]]
-; VF2-NEXT:    [[TMP9:%.*]] = getelementptr inbounds i64, ptr [[DEST]], i64 [[TMP7]]
+; VF2-NEXT:    [[TMP9:%.*]] = getelementptr inbounds [8 x i8], ptr [[DEST]], i64 [[TMP7]]
 ; VF2-NEXT:    store i64 [[TMP8]], ptr [[TMP9]], align 8
 ; VF2-NEXT:    br label %[[PRED_STORE_CONTINUE2]]
 ; VF2:       [[PRED_STORE_CONTINUE2]]:
@@ -55,13 +55,13 @@ define void @pred_call_with_variant(ptr readonly %src, ptr noalias %dest, i64 %N
 ; VF2-NEXT:    br label %[[FOR_BODY:.*]]
 ; VF2:       [[FOR_BODY]]:
 ; VF2-NEXT:    [[IV:%.*]] = phi i64 [ [[BC_RESUME_VAL]], %[[SCALAR_PH]] ], [ [[IV_NEXT:%.*]], %[[FOR_LOOP:.*]] ]
-; VF2-NEXT:    [[LD_ADDR:%.*]] = getelementptr inbounds i64, ptr [[SRC]], i64 [[IV]]
+; VF2-NEXT:    [[LD_ADDR:%.*]] = getelementptr inbounds [8 x i8], ptr [[SRC]], i64 [[IV]]
 ; VF2-NEXT:    [[IDX:%.*]] = load i64, ptr [[LD_ADDR]], align 8
 ; VF2-NEXT:    [[IFCOND:%.*]] = icmp ult i64 [[IDX]], 5
 ; VF2-NEXT:    br i1 [[IFCOND]], label %[[IF_THEN:.*]], label %[[FOR_LOOP]]
 ; VF2:       [[IF_THEN]]:
 ; VF2-NEXT:    [[FOO_RET:%.*]] = call i64 @foo(i64 [[IDX]]) #[[ATTR0]]
-; VF2-NEXT:    [[ST_ADDR:%.*]] = getelementptr inbounds i64, ptr [[DEST]], i64 [[IDX]]
+; VF2-NEXT:    [[ST_ADDR:%.*]] = getelementptr inbounds [8 x i8], ptr [[DEST]], i64 [[IDX]]
 ; VF2-NEXT:    store i64 [[FOO_RET]], ptr [[ST_ADDR]], align 8
 ; VF2-NEXT:    br label %[[FOR_LOOP]]
 ; VF2:       [[FOR_LOOP]]:
@@ -82,7 +82,7 @@ define void @pred_call_with_variant(ptr readonly %src, ptr noalias %dest, i64 %N
 ; VF8-NEXT:    br label %[[VECTOR_BODY:.*]]
 ; VF8:       [[VECTOR_BODY]]:
 ; VF8-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[PRED_STORE_CONTINUE14:.*]] ]
-; VF8-NEXT:    [[TMP0:%.*]] = getelementptr inbounds i64, ptr [[SRC]], i64 [[INDEX]]
+; VF8-NEXT:    [[TMP0:%.*]] = getelementptr inbounds [8 x i8], ptr [[SRC]], i64 [[INDEX]]
 ; VF8-NEXT:    [[WIDE_LOAD:%.*]] = load <8 x i64>, ptr [[TMP0]], align 8
 ; VF8-NEXT:    [[TMP1:%.*]] = icmp ult <8 x i64> [[WIDE_LOAD]], splat (i64 5)
 ; VF8-NEXT:    [[TMP2:%.*]] = call <8 x i64> @vector_foo_8(<8 x i64> [[WIDE_LOAD]], <8 x i1> [[TMP1]])
@@ -90,7 +90,7 @@ define void @pred_call_with_variant(ptr readonly %src, ptr noalias %dest, i64 %N
 ; VF8-NEXT:    br i1 [[TMP3]], label %[[PRED_STORE_IF:.*]], label %[[PRED_STORE_CONTINUE:.*]]
 ; VF8:       [[PRED_STORE_IF]]:
 ; VF8-NEXT:    [[TMP4:%.*]] = extractelement <8 x i64> [[WIDE_LOAD]], i64 0
-; VF8-NEXT:    [[TMP5:%.*]] = getelementptr inbounds i64, ptr [[DEST]], i64 [[TMP4]]
+; VF8-NEXT:    [[TMP5:%.*]] = getelementptr inbounds [8 x i8], ptr [[DEST]], i64 [[TMP4]]
 ; VF8-NEXT:    [[TMP6:%.*]] = extractelement <8 x i64> [[TMP2]], i64 0
 ; VF8-NEXT:    store i64 [[TMP6]], ptr [[TMP5]], align 8
 ; VF8-NEXT:    br label %[[PRED_STORE_CONTINUE]]
@@ -99,7 +99,7 @@ define void @pred_call_with_variant(ptr readonly %src, ptr noalias %dest, i64 %N
 ; VF8-NEXT:    br i1 [[TMP7]], label %[[PRED_STORE_IF1:.*]], label %[[PRED_STORE_CONTINUE2:.*]]
 ; VF8:       [[PRED_STORE_IF1]]:
 ; VF8-NEXT:    [[TMP8:%.*]] = extractelement <8 x i64> [[WIDE_LOAD]], i64 1
-; VF8-NEXT:    [[TMP9:%.*]] = getelementptr inbounds i64, ptr [[DEST]], i64 [[TMP8]]
+; VF8-NEXT:    [[TMP9:%.*]] = getelementptr inbounds [8 x i8], ptr [[DEST]], i64 [[TMP8]]
 ; VF8-NEXT:    [[TMP10:%.*]] = extractelement <8 x i64> [[TMP2]], i64 1
 ; VF8-NEXT:    store i64 [[TMP10]], ptr [[TMP9]], align 8
 ; VF8-NEXT:    br label %[[PRED_STORE_CONTINUE2]]
@@ -108,7 +108,7 @@ define void @pred_call_with_variant(ptr readonly %src, ptr noalias %dest, i64 %N
 ; VF8-NEXT:    br i1 [[TMP11]], label %[[PRED_STORE_IF3:.*]], label %[[PRED_STORE_CONTINUE4:.*]]
 ; VF8:       [[PRED_STORE_IF3]]:
 ; VF8-NEXT:    [[TMP12:%.*]] = extractelement <8 x i64> [[WIDE_LOAD]], i64 2
-; VF8-NEXT:    [[TMP13:%.*]] = getelementptr inbounds i64, ptr [[DEST]], i64 [[TMP12]]
+; VF8-NEXT:    [[TMP13:%.*]] = getelementptr inbounds [8 x i8], ptr [[DEST]], i64 [[TMP12]]
 ; VF8-NEXT:    [[TMP14:%.*]] = extractelement <8 x i64> [[TMP2]], i64 2
 ; VF8-NEXT:    store i64 [[TMP14]], ptr [[TMP13]], align 8
 ; VF8-NEXT:    br label %[[PRED_STORE_CONTINUE4]]
@@ -117,7 +117,7 @@ define void @pred_call_with_variant(ptr readonly %src, ptr noalias %dest, i64 %N
 ; VF8-NEXT:    br i1 [[TMP15]], label %[[PRED_STORE_IF5:.*]], label %[[PRED_STORE_CONTINUE6:.*]]
 ; VF8:       [[PRED_STORE_IF5]]:
 ; VF8-NEXT:    [[TMP16:%.*]] = extractelement <8 x i64> [[WIDE_LOAD]], i64 3
-; VF8-NEXT:    [[TMP17:%.*]] = getelementptr inbounds i64, ptr [[DEST]], i64 [[TMP16]]
+; VF8-NEXT:    [[TMP17:%.*]] = getelementptr inbounds [8 x i8], ptr [[DEST]], i64 [[TMP16]]
 ; VF8-NEXT:    [[TMP18:%.*]] = extractelement <8 x i64> [[TMP2]], i64 3
 ; VF8-NEXT:    store i64 [[TMP18]], ptr [[TMP17]], align 8
 ; VF8-NEXT:    br label %[[PRED_STORE_CONTINUE6]]
@@ -126,7 +126,7 @@ define void @pred_call_with_variant(ptr readonly %src, ptr noalias %dest, i64 %N
 ; VF8-NEXT:    br i1 [[TMP19]], label %[[PRED_STORE_IF7:.*]], label %[[PRED_STORE_CONTINUE8:.*]]
 ; VF8:       [[PRED_STORE_IF7]]:
 ; VF8-NEXT:    [[TMP20:%.*]] = extractelement <8 x i64> [[WIDE_LOAD]], i64 4
-; VF8-NEXT:    [[TMP21:%.*]] = getelementptr inbounds i64, ptr [[DEST]], i64 [[TMP20]]
+; VF8-NEXT:    [[TMP21:%.*]] = getelementptr inbounds [8 x i8], ptr [[DEST]], i64 [[TMP20]]
 ; VF8-NEXT:    [[TMP22:%.*]] = extractelement <8 x i64> [[TMP2]], i64 4
 ; VF8-NEXT:    store i64 [[TMP22]], ptr [[TMP21]], align 8
 ; VF8-NEXT:    br label %[[PRED_STORE_CONTINUE8]]
@@ -135,7 +135,7 @@ define void @pred_call_with_variant(ptr readonly %src, ptr noalias %dest, i64 %N
 ; VF8-NEXT:    br i1 [[TMP23]], label %[[PRED_STORE_IF9:.*]], label %[[PRED_STORE_CONTINUE10:.*]]
 ; VF8:       [[PRED_STORE_IF9]]:
 ; VF8-NEXT:    [[TMP24:%.*]] = extractelement <8 x i64> [[WIDE_LOAD]], i64 5
-; VF8-NEXT:    [[TMP25:%.*]] = getelementptr inbounds i64, ptr [[DEST]], i64 [[TMP24]]
+; VF8-NEXT:    [[TMP25:%.*]] = getelementptr inbounds [8 x i8], ptr [[DEST]], i64 [[TMP24]]
 ; VF8-NEXT:    [[TMP26:%.*]] = extractelement <8 x i64> [[TMP2]], i64 5
 ; VF8-NEXT:    store i64 [[TMP26]], ptr [[TMP25]], align 8
 ; VF8-NEXT:    br label %[[PRED_STORE_CONTINUE10]]
@@ -144,7 +144,7 @@ define void @pred_call_with_variant(ptr readonly %src, ptr noalias %dest, i64 %N
 ; VF8-NEXT:    br i1 [[TMP27]], label %[[PRED_STORE_IF11:.*]], label %[[PRED_STORE_CONTINUE12:.*]]
 ; VF8:       [[PRED_STORE_IF11]]:
 ; VF8-NEXT:    [[TMP28:%.*]] = extractelement <8 x i64> [[WIDE_LOAD]], i64 6
-; VF8-NEXT:    [[TMP29:%.*]] = getelementptr inbounds i64, ptr [[DEST]], i64 [[TMP28]]
+; VF8-NEXT:    [[TMP29:%.*]] = getelementptr inbounds [8 x i8], ptr [[DEST]], i64 [[TMP28]]
 ; VF8-NEXT:    [[TMP30:%.*]] = extractelement <8 x i64> [[TMP2]], i64 6
 ; VF8-NEXT:    store i64 [[TMP30]], ptr [[TMP29]], align 8
 ; VF8-NEXT:    br label %[[PRED_STORE_CONTINUE12]]
@@ -153,7 +153,7 @@ define void @pred_call_with_variant(ptr readonly %src, ptr noalias %dest, i64 %N
 ; VF8-NEXT:    br i1 [[TMP31]], label %[[PRED_STORE_IF13:.*]], label %[[PRED_STORE_CONTINUE14]]
 ; VF8:       [[PRED_STORE_IF13]]:
 ; VF8-NEXT:    [[TMP32:%.*]] = extractelement <8 x i64> [[WIDE_LOAD]], i64 7
-; VF8-NEXT:    [[TMP33:%.*]] = getelementptr inbounds i64, ptr [[DEST]], i64 [[TMP32]]
+; VF8-NEXT:    [[TMP33:%.*]] = getelementptr inbounds [8 x i8], ptr [[DEST]], i64 [[TMP32]]
 ; VF8-NEXT:    [[TMP34:%.*]] = extractelement <8 x i64> [[TMP2]], i64 7
 ; VF8-NEXT:    store i64 [[TMP34]], ptr [[TMP33]], align 8
 ; VF8-NEXT:    br label %[[PRED_STORE_CONTINUE14]]
@@ -169,13 +169,13 @@ define void @pred_call_with_variant(ptr readonly %src, ptr noalias %dest, i64 %N
 ; VF8-NEXT:    br label %[[FOR_BODY:.*]]
 ; VF8:       [[FOR_BODY]]:
 ; VF8-NEXT:    [[IV:%.*]] = phi i64 [ [[BC_RESUME_VAL]], %[[SCALAR_PH]] ], [ [[IV_NEXT:%.*]], %[[FOR_LOOP:.*]] ]
-; VF8-NEXT:    [[LD_ADDR:%.*]] = getelementptr inbounds i64, ptr [[SRC]], i64 [[IV]]
+; VF8-NEXT:    [[LD_ADDR:%.*]] = getelementptr inbounds [8 x i8], ptr [[SRC]], i64 [[IV]]
 ; VF8-NEXT:    [[IDX:%.*]] = load i64, ptr [[LD_ADDR]], align 8
 ; VF8-NEXT:    [[IFCOND:%.*]] = icmp ult i64 [[IDX]], 5
 ; VF8-NEXT:    br i1 [[IFCOND]], label %[[IF_THEN:.*]], label %[[FOR_LOOP]]
 ; VF8:       [[IF_THEN]]:
 ; VF8-NEXT:    [[FOO_RET:%.*]] = call i64 @foo(i64 [[IDX]]) #[[ATTR0:[0-9]+]]
-; VF8-NEXT:    [[ST_ADDR:%.*]] = getelementptr inbounds i64, ptr [[DEST]], i64 [[IDX]]
+; VF8-NEXT:    [[ST_ADDR:%.*]] = getelementptr inbounds [8 x i8], ptr [[DEST]], i64 [[IDX]]
 ; VF8-NEXT:    store i64 [[FOO_RET]], ptr [[ST_ADDR]], align 8
 ; VF8-NEXT:    br label %[[FOR_LOOP]]
 ; VF8:       [[FOR_LOOP]]:

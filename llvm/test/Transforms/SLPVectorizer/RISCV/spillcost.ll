@@ -8,7 +8,7 @@ define void @f0(i1 %c, ptr %p, ptr %q) {
 ; CHECK-LABEL: define void @f0(
 ; CHECK-SAME: i1 [[C:%.*]], ptr [[P:%.*]], ptr [[Q:%.*]]) #[[ATTR0:[0-9]+]] {
 ; CHECK-NEXT:    [[X0:%.*]] = load i64, ptr [[P]], align 8
-; CHECK-NEXT:    [[P1:%.*]] = getelementptr i64, ptr [[P]], i64 1
+; CHECK-NEXT:    [[P1:%.*]] = getelementptr i8, ptr [[P]], i64 8
 ; CHECK-NEXT:    [[X1:%.*]] = load i64, ptr [[P1]], align 8
 ; CHECK-NEXT:    br i1 [[C]], label %[[FOO:.*]], label %[[BAR:.*]]
 ; CHECK:       [[FOO]]:
@@ -23,7 +23,7 @@ define void @f0(i1 %c, ptr %p, ptr %q) {
 ; CHECK-NEXT:    br label %[[BAZ]]
 ; CHECK:       [[BAZ]]:
 ; CHECK-NEXT:    store i64 [[X0]], ptr [[Q]], align 8
-; CHECK-NEXT:    [[Q1:%.*]] = getelementptr i64, ptr [[Q]], i64 1
+; CHECK-NEXT:    [[Q1:%.*]] = getelementptr i8, ptr [[Q]], i64 8
 ; CHECK-NEXT:    store i64 [[X1]], ptr [[Q1]], align 8
 ; CHECK-NEXT:    ret void
 ;
@@ -99,7 +99,7 @@ define void @f11(i1 %c, ptr %p, ptr %q, ptr %r) {
 ; CHECK-SAME: i1 [[C:%.*]], ptr [[P:%.*]], ptr [[Q:%.*]], ptr [[R:%.*]]) #[[ATTR0]] {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
 ; CHECK-NEXT:    [[X0:%.*]] = load i64, ptr [[P]], align 8
-; CHECK-NEXT:    [[P1:%.*]] = getelementptr i64, ptr [[P]], i64 1
+; CHECK-NEXT:    [[P1:%.*]] = getelementptr i8, ptr [[P]], i64 8
 ; CHECK-NEXT:    [[X1:%.*]] = load i64, ptr [[P1]], align 8
 ; CHECK-NEXT:    br i1 [[C]], label %[[FOO:.*]], label %[[BAR:.*]]
 ; CHECK:       [[FOO]]:
@@ -113,7 +113,7 @@ define void @f11(i1 %c, ptr %p, ptr %q, ptr %r) {
 ; CHECK-NEXT:    [[PHI0:%.*]] = phi i64 [ 0, %[[FOO]] ], [ [[X0]], %[[BAR]] ]
 ; CHECK-NEXT:    [[PHI1:%.*]] = phi i64 [ 1, %[[FOO]] ], [ [[X1]], %[[BAR]] ]
 ; CHECK-NEXT:    store i64 [[PHI0]], ptr [[Q]], align 8
-; CHECK-NEXT:    [[Q1:%.*]] = getelementptr i64, ptr [[Q]], i64 1
+; CHECK-NEXT:    [[Q1:%.*]] = getelementptr i8, ptr [[Q]], i64 8
 ; CHECK-NEXT:    store i64 [[PHI1]], ptr [[Q1]], align 8
 ; CHECK-NEXT:    ret void
 ;
@@ -198,9 +198,9 @@ define void @f3(i64 %n, double %f0, double %f1, ptr %q) {
 ; CHECK-NEXT:    [[DONE:%.*]] = icmp eq i64 [[IV_NEXT]], [[N]]
 ; CHECK-NEXT:    br i1 [[DONE]], label %[[EXIT:.*]], label %[[LOOP]]
 ; CHECK:       [[EXIT]]:
-; CHECK-NEXT:    [[Q_GEP0:%.*]] = getelementptr i64, ptr [[Q]], i64 [[IV]]
+; CHECK-NEXT:    [[Q_GEP0:%.*]] = getelementptr [8 x i8], ptr [[Q]], i64 [[IV]]
 ; CHECK-NEXT:    store double [[X0]], ptr [[Q_GEP0]], align 8
-; CHECK-NEXT:    [[Q_GEP1:%.*]] = getelementptr i64, ptr [[Q_GEP0]], i64 1
+; CHECK-NEXT:    [[Q_GEP1:%.*]] = getelementptr i8, ptr [[Q_GEP0]], i64 8
 ; CHECK-NEXT:    store double [[X1]], ptr [[Q_GEP1]], align 8
 ; CHECK-NEXT:    ret void
 ;
@@ -339,7 +339,7 @@ define void @f6(i1 %c, ptr %p, ptr %q, ptr %r) {
 ; CHECK-NEXT:    br i1 [[C]], label %[[FOO:.*]], label %[[BAR:.*]]
 ; CHECK:       [[FOO]]:
 ; CHECK-NEXT:    [[X0:%.*]] = load i64, ptr [[P]], align 8
-; CHECK-NEXT:    [[P1:%.*]] = getelementptr i64, ptr [[P]], i64 1
+; CHECK-NEXT:    [[P1:%.*]] = getelementptr i8, ptr [[P]], i64 8
 ; CHECK-NEXT:    [[X1:%.*]] = load i64, ptr [[P1]], align 8
 ; CHECK-NEXT:    br label %[[BAR]]
 ; CHECK:       [[BAR]]:
@@ -351,7 +351,7 @@ define void @f6(i1 %c, ptr %p, ptr %q, ptr %r) {
 ; CHECK-NEXT:    br label %[[BAZ:.*]]
 ; CHECK:       [[BAZ]]:
 ; CHECK-NEXT:    store i64 [[PHI0]], ptr [[Q]], align 8
-; CHECK-NEXT:    [[Q1:%.*]] = getelementptr i64, ptr [[Q]], i64 1
+; CHECK-NEXT:    [[Q1:%.*]] = getelementptr i8, ptr [[Q]], i64 8
 ; CHECK-NEXT:    store i64 [[PHI1]], ptr [[Q1]], align 8
 ; CHECK-NEXT:    ret void
 ;

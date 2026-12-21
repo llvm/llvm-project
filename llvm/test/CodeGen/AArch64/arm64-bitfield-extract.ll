@@ -16,7 +16,7 @@ define void @foo(ptr nocapture %x, ptr nocapture %y) nounwind optsize ssp {
 ; LLC-NEXT:    ret
 ; OPT-LABEL: @foo(
 ; OPT-NEXT:    [[TMP1:%.*]] = load i32, ptr [[X:%.*]], align 4
-; OPT-NEXT:    [[B:%.*]] = getelementptr inbounds [[STRUCT_Y:%.*]], ptr [[Y:%.*]], i64 0, i32 1
+; OPT-NEXT:    [[B:%.*]] = getelementptr inbounds i8, ptr [[Y:%.*]], i64 4
 ; OPT-NEXT:    [[BF_CLEAR:%.*]] = lshr i32 [[TMP1]], 3
 ; OPT-NEXT:    [[BF_CLEAR_LOBIT:%.*]] = and i32 [[BF_CLEAR]], 1
 ; OPT-NEXT:    [[FROMBOOL:%.*]] = trunc i32 [[BF_CLEAR_LOBIT]] to i8
@@ -830,7 +830,7 @@ define i32 @fct19(i64 %arg1) nounwind readonly ssp  {
 ; OPT-NEXT:    [[TOBOOL:%.*]] = icmp eq i64 [[X_SROA_5_0_EXTRACT_SHIFT]], 0
 ; OPT-NEXT:    br i1 [[TOBOOL]], label [[IF_END:%.*]], label [[IF_THEN:%.*]]
 ; OPT:       if.then:
-; OPT-NEXT:    [[ARRAYIDX3:%.*]] = getelementptr inbounds [65536 x i8], ptr @first_ones, i64 0, i64 [[X_SROA_5_0_EXTRACT_SHIFT]]
+; OPT-NEXT:    [[ARRAYIDX3:%.*]] = getelementptr inbounds i8, ptr @first_ones, i64 [[X_SROA_5_0_EXTRACT_SHIFT]]
 ; OPT-NEXT:    [[TMP0:%.*]] = load i8, ptr [[ARRAYIDX3]], align 1
 ; OPT-NEXT:    [[CONV:%.*]] = zext i8 [[TMP0]] to i32
 ; OPT-NEXT:    br label [[RETURN:%.*]]
@@ -842,7 +842,7 @@ define i32 @fct19(i64 %arg1) nounwind readonly ssp  {
 ; OPT:       if.then7:
 ; OPT-NEXT:    [[TMP2:%.*]] = lshr i64 [[ARG1]], 32
 ; OPT-NEXT:    [[IDXPROM10:%.*]] = and i64 [[TMP2]], 65535
-; OPT-NEXT:    [[ARRAYIDX11:%.*]] = getelementptr inbounds [65536 x i8], ptr @first_ones, i64 0, i64 [[IDXPROM10]]
+; OPT-NEXT:    [[ARRAYIDX11:%.*]] = getelementptr inbounds i8, ptr @first_ones, i64 [[IDXPROM10]]
 ; OPT-NEXT:    [[TMP3:%.*]] = load i8, ptr [[ARRAYIDX11]], align 1
 ; OPT-NEXT:    [[CONV12:%.*]] = zext i8 [[TMP3]] to i32
 ; OPT-NEXT:    [[ADD:%.*]] = add nsw i32 [[CONV12]], 16
@@ -855,7 +855,7 @@ define i32 @fct19(i64 %arg1) nounwind readonly ssp  {
 ; OPT:       if.then17:
 ; OPT-NEXT:    [[TMP6:%.*]] = lshr i64 [[ARG1]], 16
 ; OPT-NEXT:    [[IDXPROM20:%.*]] = and i64 [[TMP6]], 65535
-; OPT-NEXT:    [[ARRAYIDX21:%.*]] = getelementptr inbounds [65536 x i8], ptr @first_ones, i64 0, i64 [[IDXPROM20]]
+; OPT-NEXT:    [[ARRAYIDX21:%.*]] = getelementptr inbounds i8, ptr @first_ones, i64 [[IDXPROM20]]
 ; OPT-NEXT:    [[TMP7:%.*]] = load i8, ptr [[ARRAYIDX21]], align 1
 ; OPT-NEXT:    [[CONV22:%.*]] = zext i8 [[TMP7]] to i32
 ; OPT-NEXT:    [[ADD23:%.*]] = add nsw i32 [[CONV22]], 32
@@ -973,7 +973,7 @@ define i64 @fct21(i64 %x) {
 ; OPT-NEXT:  entry:
 ; OPT-NEXT:    [[SHR:%.*]] = lshr i64 [[X:%.*]], 4
 ; OPT-NEXT:    [[AND:%.*]] = and i64 [[SHR]], 15
-; OPT-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds [8 x [64 x i64]], ptr @arr, i64 0, i64 0, i64 [[AND]]
+; OPT-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds [8 x i8], ptr @arr, i64 [[AND]]
 ; OPT-NEXT:    [[TMP0:%.*]] = load i64, ptr [[ARRAYIDX]], align 8
 ; OPT-NEXT:    ret i64 [[TMP0]]
 ;

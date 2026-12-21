@@ -100,10 +100,10 @@ define void @main() {
 ; CHECK-NEXT:   %match = call <4 x i1> @llvm.experimental.vector.match.v4i8.v3i8(<4 x i8> <i8 1, i8 2, i8 3, i8 4>, <3 x i8> <i8 4, i8 2, i8 9>, <4 x i1> <i1 true, i1 true, i1 false, i1 true>) => { F, T, F, T }
 ; CHECK-NEXT:   %match_poison_needles = call <4 x i1> @llvm.experimental.vector.match.v4i8.v3i8(<4 x i8> <i8 1, i8 2, i8 3, i8 4>, <3 x i8> <i8 poison, i8 3, i8 9>, <4 x i1> <i1 true, i1 true, i1 true, i1 false>) => { poison, poison, poison, F }
 ; CHECK-NEXT:   %buckets = alloca [8 x i32], align 4 => ptr 0x8 [buckets]
-; CHECK-NEXT:   %b0 = getelementptr inbounds [8 x i32], ptr %buckets, i64 0, i64 0 => ptr 0x8 [buckets]
-; CHECK-NEXT:   %b1 = getelementptr inbounds [8 x i32], ptr %buckets, i64 0, i64 1 => ptr 0xC [buckets + 4]
-; CHECK-NEXT:   %b2 = getelementptr inbounds [8 x i32], ptr %buckets, i64 0, i64 2 => ptr 0x10 [buckets + 8]
-; CHECK-NEXT:   %b3 = getelementptr inbounds [8 x i32], ptr %buckets, i64 0, i64 3 => ptr 0x14 [buckets + 12]
+; CHECK-NEXT:   %b0 = getelementptr inbounds i8, ptr %buckets, i64 0 => ptr 0x8 [buckets]
+; CHECK-NEXT:   %b1 = getelementptr inbounds i8, ptr %buckets, i64 4 => ptr 0xC [buckets + 4]
+; CHECK-NEXT:   %b2 = getelementptr inbounds i8, ptr %buckets, i64 8 => ptr 0x10 [buckets + 8]
+; CHECK-NEXT:   %b3 = getelementptr inbounds i8, ptr %buckets, i64 12 => ptr 0x14 [buckets + 12]
 ; CHECK-NEXT:   store i32 10, ptr %b0, align 4
 ; CHECK-NEXT:   store i32 20, ptr %b1, align 4
 ; CHECK-NEXT:   store i32 30, ptr %b2, align 4
@@ -137,7 +137,7 @@ define void @main() {
 ; CHECK-NEXT:   %min1 = load i32, ptr %b1, align 4 => i32 20
 ; CHECK-NEXT:   %overlap = alloca [8 x i8], align 1 => ptr 0x29 [overlap]
 ; CHECK-NEXT:   store i64 0, ptr %overlap, align 1
-; CHECK-NEXT:   %overlap_p0 = getelementptr inbounds [8 x i8], ptr %overlap, i64 0, i64 0 => ptr 0x29 [overlap]
+; CHECK-NEXT:   %overlap_p0 = getelementptr inbounds i8, ptr %overlap, i64 0 => ptr 0x29 [overlap]
 ; CHECK-NEXT:   %overlap_p2 = getelementptr inbounds i8, ptr %overlap_p0, i64 2 => ptr 0x2B [overlap + 2]
 ; CHECK-NEXT:   %overlap_ptrs0 = insertelement <2 x ptr> poison, ptr %overlap_p0, i32 0 => { ptr 0x29 [overlap], poison }
 ; CHECK-NEXT:   %overlap_ptrs1 = insertelement <2 x ptr> %overlap_ptrs0, ptr %overlap_p2, i32 1 => { ptr 0x29 [overlap], ptr 0x2B [overlap + 2] }

@@ -110,9 +110,9 @@ define void @test_i16_add(ptr noalias %a, ptr noalias %b, ptr noalias %c, i32 %n
 ; CHECK-V68-NEXT:    br label %[[VECTOR_BODY:.*]]
 ; CHECK-V68:       [[VECTOR_BODY]]:
 ; CHECK-V68-NEXT:    [[INDEX:%.*]] = phi i32 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
-; CHECK-V68-NEXT:    [[TMP0:%.*]] = getelementptr inbounds i16, ptr [[A]], i32 [[INDEX]]
-; CHECK-V68-NEXT:    [[TMP1:%.*]] = getelementptr inbounds i16, ptr [[B]], i32 [[INDEX]]
-; CHECK-V68-NEXT:    [[TMP2:%.*]] = getelementptr inbounds i16, ptr [[C]], i32 [[INDEX]]
+; CHECK-V68-NEXT:    [[TMP0:%.*]] = getelementptr inbounds [2 x i8], ptr [[A]], i32 [[INDEX]]
+; CHECK-V68-NEXT:    [[TMP1:%.*]] = getelementptr inbounds [2 x i8], ptr [[B]], i32 [[INDEX]]
+; CHECK-V68-NEXT:    [[TMP2:%.*]] = getelementptr inbounds [2 x i8], ptr [[C]], i32 [[INDEX]]
 ; CHECK-V68-NEXT:    [[WIDE_LOAD:%.*]] = load <4 x i16>, ptr [[TMP0]], align 2
 ; CHECK-V68-NEXT:    [[WIDE_LOAD1:%.*]] = load <4 x i16>, ptr [[TMP1]], align 2
 ; CHECK-V68-NEXT:    [[TMP3:%.*]] = add <4 x i16> [[WIDE_LOAD]], [[WIDE_LOAD1]]
@@ -133,9 +133,9 @@ define void @test_i16_add(ptr noalias %a, ptr noalias %b, ptr noalias %c, i32 %n
 ; CHECK-V83-NEXT:    br label %[[VECTOR_BODY:.*]]
 ; CHECK-V83:       [[VECTOR_BODY]]:
 ; CHECK-V83-NEXT:    [[INDEX:%.*]] = phi i32 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
-; CHECK-V83-NEXT:    [[TMP0:%.*]] = getelementptr inbounds i16, ptr [[A]], i32 [[INDEX]]
-; CHECK-V83-NEXT:    [[TMP1:%.*]] = getelementptr inbounds i16, ptr [[B]], i32 [[INDEX]]
-; CHECK-V83-NEXT:    [[TMP2:%.*]] = getelementptr inbounds i16, ptr [[C]], i32 [[INDEX]]
+; CHECK-V83-NEXT:    [[TMP0:%.*]] = getelementptr inbounds [2 x i8], ptr [[A]], i32 [[INDEX]]
+; CHECK-V83-NEXT:    [[TMP1:%.*]] = getelementptr inbounds [2 x i8], ptr [[B]], i32 [[INDEX]]
+; CHECK-V83-NEXT:    [[TMP2:%.*]] = getelementptr inbounds [2 x i8], ptr [[C]], i32 [[INDEX]]
 ; CHECK-V83-NEXT:    [[WIDE_LOAD:%.*]] = load <4 x i16>, ptr [[TMP0]], align 2
 ; CHECK-V83-NEXT:    [[WIDE_LOAD1:%.*]] = load <4 x i16>, ptr [[TMP1]], align 2
 ; CHECK-V83-NEXT:    [[TMP3:%.*]] = add <4 x i16> [[WIDE_LOAD]], [[WIDE_LOAD1]]
@@ -156,9 +156,9 @@ define void @test_i16_add(ptr noalias %a, ptr noalias %b, ptr noalias %c, i32 %n
 ; CHECK-V83-AUDIO-NEXT:    br label %[[VECTOR_BODY:.*]]
 ; CHECK-V83-AUDIO:       [[VECTOR_BODY]]:
 ; CHECK-V83-AUDIO-NEXT:    [[INDEX:%.*]] = phi i32 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
-; CHECK-V83-AUDIO-NEXT:    [[TMP0:%.*]] = getelementptr inbounds i16, ptr [[A]], i32 [[INDEX]]
-; CHECK-V83-AUDIO-NEXT:    [[TMP1:%.*]] = getelementptr inbounds i16, ptr [[B]], i32 [[INDEX]]
-; CHECK-V83-AUDIO-NEXT:    [[TMP2:%.*]] = getelementptr inbounds i16, ptr [[C]], i32 [[INDEX]]
+; CHECK-V83-AUDIO-NEXT:    [[TMP0:%.*]] = getelementptr inbounds [2 x i8], ptr [[A]], i32 [[INDEX]]
+; CHECK-V83-AUDIO-NEXT:    [[TMP1:%.*]] = getelementptr inbounds [2 x i8], ptr [[B]], i32 [[INDEX]]
+; CHECK-V83-AUDIO-NEXT:    [[TMP2:%.*]] = getelementptr inbounds [2 x i8], ptr [[C]], i32 [[INDEX]]
 ; CHECK-V83-AUDIO-NEXT:    [[WIDE_LOAD:%.*]] = load <4 x i16>, ptr [[TMP0]], align 2
 ; CHECK-V83-AUDIO-NEXT:    [[WIDE_LOAD1:%.*]] = load <4 x i16>, ptr [[TMP1]], align 2
 ; CHECK-V83-AUDIO-NEXT:    [[TMP3:%.*]] = add <4 x i16> [[WIDE_LOAD]], [[WIDE_LOAD1]]
@@ -201,9 +201,9 @@ define void @test_i32_add(ptr noalias %a, ptr noalias %b, ptr noalias %c, i32 %n
 ; CHECK-V68-NEXT:    br label %[[VECTOR_BODY:.*]]
 ; CHECK-V68:       [[VECTOR_BODY]]:
 ; CHECK-V68-NEXT:    [[INDEX:%.*]] = phi i32 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
-; CHECK-V68-NEXT:    [[TMP0:%.*]] = getelementptr inbounds i32, ptr [[A]], i32 [[INDEX]]
-; CHECK-V68-NEXT:    [[TMP1:%.*]] = getelementptr inbounds i32, ptr [[B]], i32 [[INDEX]]
-; CHECK-V68-NEXT:    [[TMP2:%.*]] = getelementptr inbounds i32, ptr [[C]], i32 [[INDEX]]
+; CHECK-V68-NEXT:    [[TMP0:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i32 [[INDEX]]
+; CHECK-V68-NEXT:    [[TMP1:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i32 [[INDEX]]
+; CHECK-V68-NEXT:    [[TMP2:%.*]] = getelementptr inbounds [4 x i8], ptr [[C]], i32 [[INDEX]]
 ; CHECK-V68-NEXT:    [[WIDE_LOAD:%.*]] = load <2 x i32>, ptr [[TMP0]], align 4
 ; CHECK-V68-NEXT:    [[WIDE_LOAD1:%.*]] = load <2 x i32>, ptr [[TMP1]], align 4
 ; CHECK-V68-NEXT:    [[TMP3:%.*]] = add <2 x i32> [[WIDE_LOAD]], [[WIDE_LOAD1]]
@@ -224,9 +224,9 @@ define void @test_i32_add(ptr noalias %a, ptr noalias %b, ptr noalias %c, i32 %n
 ; CHECK-V83-NEXT:    br label %[[VECTOR_BODY:.*]]
 ; CHECK-V83:       [[VECTOR_BODY]]:
 ; CHECK-V83-NEXT:    [[INDEX:%.*]] = phi i32 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
-; CHECK-V83-NEXT:    [[TMP0:%.*]] = getelementptr inbounds i32, ptr [[A]], i32 [[INDEX]]
-; CHECK-V83-NEXT:    [[TMP1:%.*]] = getelementptr inbounds i32, ptr [[B]], i32 [[INDEX]]
-; CHECK-V83-NEXT:    [[TMP2:%.*]] = getelementptr inbounds i32, ptr [[C]], i32 [[INDEX]]
+; CHECK-V83-NEXT:    [[TMP0:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i32 [[INDEX]]
+; CHECK-V83-NEXT:    [[TMP1:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i32 [[INDEX]]
+; CHECK-V83-NEXT:    [[TMP2:%.*]] = getelementptr inbounds [4 x i8], ptr [[C]], i32 [[INDEX]]
 ; CHECK-V83-NEXT:    [[WIDE_LOAD:%.*]] = load <2 x i32>, ptr [[TMP0]], align 4
 ; CHECK-V83-NEXT:    [[WIDE_LOAD1:%.*]] = load <2 x i32>, ptr [[TMP1]], align 4
 ; CHECK-V83-NEXT:    [[TMP3:%.*]] = add <2 x i32> [[WIDE_LOAD]], [[WIDE_LOAD1]]
@@ -247,9 +247,9 @@ define void @test_i32_add(ptr noalias %a, ptr noalias %b, ptr noalias %c, i32 %n
 ; CHECK-V83-AUDIO-NEXT:    br label %[[VECTOR_BODY:.*]]
 ; CHECK-V83-AUDIO:       [[VECTOR_BODY]]:
 ; CHECK-V83-AUDIO-NEXT:    [[INDEX:%.*]] = phi i32 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
-; CHECK-V83-AUDIO-NEXT:    [[TMP0:%.*]] = getelementptr inbounds i32, ptr [[A]], i32 [[INDEX]]
-; CHECK-V83-AUDIO-NEXT:    [[TMP1:%.*]] = getelementptr inbounds i32, ptr [[B]], i32 [[INDEX]]
-; CHECK-V83-AUDIO-NEXT:    [[TMP2:%.*]] = getelementptr inbounds i32, ptr [[C]], i32 [[INDEX]]
+; CHECK-V83-AUDIO-NEXT:    [[TMP0:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i32 [[INDEX]]
+; CHECK-V83-AUDIO-NEXT:    [[TMP1:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i32 [[INDEX]]
+; CHECK-V83-AUDIO-NEXT:    [[TMP2:%.*]] = getelementptr inbounds [4 x i8], ptr [[C]], i32 [[INDEX]]
 ; CHECK-V83-AUDIO-NEXT:    [[WIDE_LOAD:%.*]] = load <2 x i32>, ptr [[TMP0]], align 4
 ; CHECK-V83-AUDIO-NEXT:    [[WIDE_LOAD1:%.*]] = load <2 x i32>, ptr [[TMP1]], align 4
 ; CHECK-V83-AUDIO-NEXT:    [[TMP3:%.*]] = add <2 x i32> [[WIDE_LOAD]], [[WIDE_LOAD1]]
@@ -292,9 +292,9 @@ define void @test_i16_mul(ptr noalias %a, ptr noalias %b, ptr noalias %c, i32 %n
 ; CHECK-V68-NEXT:    br label %[[VECTOR_BODY:.*]]
 ; CHECK-V68:       [[VECTOR_BODY]]:
 ; CHECK-V68-NEXT:    [[INDEX:%.*]] = phi i32 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
-; CHECK-V68-NEXT:    [[TMP0:%.*]] = getelementptr inbounds i16, ptr [[A]], i32 [[INDEX]]
-; CHECK-V68-NEXT:    [[TMP1:%.*]] = getelementptr inbounds i16, ptr [[B]], i32 [[INDEX]]
-; CHECK-V68-NEXT:    [[TMP2:%.*]] = getelementptr inbounds i16, ptr [[C]], i32 [[INDEX]]
+; CHECK-V68-NEXT:    [[TMP0:%.*]] = getelementptr inbounds [2 x i8], ptr [[A]], i32 [[INDEX]]
+; CHECK-V68-NEXT:    [[TMP1:%.*]] = getelementptr inbounds [2 x i8], ptr [[B]], i32 [[INDEX]]
+; CHECK-V68-NEXT:    [[TMP2:%.*]] = getelementptr inbounds [2 x i8], ptr [[C]], i32 [[INDEX]]
 ; CHECK-V68-NEXT:    [[WIDE_LOAD:%.*]] = load <4 x i16>, ptr [[TMP0]], align 2
 ; CHECK-V68-NEXT:    [[WIDE_LOAD1:%.*]] = load <4 x i16>, ptr [[TMP1]], align 2
 ; CHECK-V68-NEXT:    [[TMP3:%.*]] = mul <4 x i16> [[WIDE_LOAD]], [[WIDE_LOAD1]]
@@ -315,9 +315,9 @@ define void @test_i16_mul(ptr noalias %a, ptr noalias %b, ptr noalias %c, i32 %n
 ; CHECK-V83-NEXT:    br label %[[VECTOR_BODY:.*]]
 ; CHECK-V83:       [[VECTOR_BODY]]:
 ; CHECK-V83-NEXT:    [[INDEX:%.*]] = phi i32 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
-; CHECK-V83-NEXT:    [[TMP0:%.*]] = getelementptr inbounds i16, ptr [[A]], i32 [[INDEX]]
-; CHECK-V83-NEXT:    [[TMP1:%.*]] = getelementptr inbounds i16, ptr [[B]], i32 [[INDEX]]
-; CHECK-V83-NEXT:    [[TMP2:%.*]] = getelementptr inbounds i16, ptr [[C]], i32 [[INDEX]]
+; CHECK-V83-NEXT:    [[TMP0:%.*]] = getelementptr inbounds [2 x i8], ptr [[A]], i32 [[INDEX]]
+; CHECK-V83-NEXT:    [[TMP1:%.*]] = getelementptr inbounds [2 x i8], ptr [[B]], i32 [[INDEX]]
+; CHECK-V83-NEXT:    [[TMP2:%.*]] = getelementptr inbounds [2 x i8], ptr [[C]], i32 [[INDEX]]
 ; CHECK-V83-NEXT:    [[WIDE_LOAD:%.*]] = load <4 x i16>, ptr [[TMP0]], align 2
 ; CHECK-V83-NEXT:    [[WIDE_LOAD1:%.*]] = load <4 x i16>, ptr [[TMP1]], align 2
 ; CHECK-V83-NEXT:    [[TMP3:%.*]] = mul <4 x i16> [[WIDE_LOAD]], [[WIDE_LOAD1]]
@@ -338,9 +338,9 @@ define void @test_i16_mul(ptr noalias %a, ptr noalias %b, ptr noalias %c, i32 %n
 ; CHECK-V83-AUDIO-NEXT:    br label %[[VECTOR_BODY:.*]]
 ; CHECK-V83-AUDIO:       [[VECTOR_BODY]]:
 ; CHECK-V83-AUDIO-NEXT:    [[INDEX:%.*]] = phi i32 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
-; CHECK-V83-AUDIO-NEXT:    [[TMP0:%.*]] = getelementptr inbounds i16, ptr [[A]], i32 [[INDEX]]
-; CHECK-V83-AUDIO-NEXT:    [[TMP1:%.*]] = getelementptr inbounds i16, ptr [[B]], i32 [[INDEX]]
-; CHECK-V83-AUDIO-NEXT:    [[TMP2:%.*]] = getelementptr inbounds i16, ptr [[C]], i32 [[INDEX]]
+; CHECK-V83-AUDIO-NEXT:    [[TMP0:%.*]] = getelementptr inbounds [2 x i8], ptr [[A]], i32 [[INDEX]]
+; CHECK-V83-AUDIO-NEXT:    [[TMP1:%.*]] = getelementptr inbounds [2 x i8], ptr [[B]], i32 [[INDEX]]
+; CHECK-V83-AUDIO-NEXT:    [[TMP2:%.*]] = getelementptr inbounds [2 x i8], ptr [[C]], i32 [[INDEX]]
 ; CHECK-V83-AUDIO-NEXT:    [[WIDE_LOAD:%.*]] = load <4 x i16>, ptr [[TMP0]], align 2
 ; CHECK-V83-AUDIO-NEXT:    [[WIDE_LOAD1:%.*]] = load <4 x i16>, ptr [[TMP1]], align 2
 ; CHECK-V83-AUDIO-NEXT:    [[TMP3:%.*]] = mul <4 x i16> [[WIDE_LOAD]], [[WIDE_LOAD1]]
@@ -381,9 +381,9 @@ define void @test_f32_add(ptr noalias %a, ptr noalias %b, ptr noalias %c, i32 %n
 ; CHECK-V68-NEXT:    br label %[[FOR_BODY:.*]]
 ; CHECK-V68:       [[FOR_BODY]]:
 ; CHECK-V68-NEXT:    [[I:%.*]] = phi i32 [ 0, %[[ENTRY]] ], [ [[I_NEXT:%.*]], %[[FOR_BODY]] ]
-; CHECK-V68-NEXT:    [[ARRAYIDX_A:%.*]] = getelementptr inbounds float, ptr [[A]], i32 [[I]]
-; CHECK-V68-NEXT:    [[ARRAYIDX_B:%.*]] = getelementptr inbounds float, ptr [[B]], i32 [[I]]
-; CHECK-V68-NEXT:    [[ARRAYIDX_C:%.*]] = getelementptr inbounds float, ptr [[C]], i32 [[I]]
+; CHECK-V68-NEXT:    [[ARRAYIDX_A:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i32 [[I]]
+; CHECK-V68-NEXT:    [[ARRAYIDX_B:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i32 [[I]]
+; CHECK-V68-NEXT:    [[ARRAYIDX_C:%.*]] = getelementptr inbounds [4 x i8], ptr [[C]], i32 [[I]]
 ; CHECK-V68-NEXT:    [[VAL_A:%.*]] = load float, ptr [[ARRAYIDX_A]], align 4
 ; CHECK-V68-NEXT:    [[VAL_B:%.*]] = load float, ptr [[ARRAYIDX_B]], align 4
 ; CHECK-V68-NEXT:    [[SUM:%.*]] = fadd float [[VAL_A]], [[VAL_B]]
@@ -400,9 +400,9 @@ define void @test_f32_add(ptr noalias %a, ptr noalias %b, ptr noalias %c, i32 %n
 ; CHECK-V83-NEXT:    br label %[[FOR_BODY:.*]]
 ; CHECK-V83:       [[FOR_BODY]]:
 ; CHECK-V83-NEXT:    [[I:%.*]] = phi i32 [ 0, %[[ENTRY]] ], [ [[I_NEXT:%.*]], %[[FOR_BODY]] ]
-; CHECK-V83-NEXT:    [[ARRAYIDX_A:%.*]] = getelementptr inbounds float, ptr [[A]], i32 [[I]]
-; CHECK-V83-NEXT:    [[ARRAYIDX_B:%.*]] = getelementptr inbounds float, ptr [[B]], i32 [[I]]
-; CHECK-V83-NEXT:    [[ARRAYIDX_C:%.*]] = getelementptr inbounds float, ptr [[C]], i32 [[I]]
+; CHECK-V83-NEXT:    [[ARRAYIDX_A:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i32 [[I]]
+; CHECK-V83-NEXT:    [[ARRAYIDX_B:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i32 [[I]]
+; CHECK-V83-NEXT:    [[ARRAYIDX_C:%.*]] = getelementptr inbounds [4 x i8], ptr [[C]], i32 [[I]]
 ; CHECK-V83-NEXT:    [[VAL_A:%.*]] = load float, ptr [[ARRAYIDX_A]], align 4
 ; CHECK-V83-NEXT:    [[VAL_B:%.*]] = load float, ptr [[ARRAYIDX_B]], align 4
 ; CHECK-V83-NEXT:    [[SUM:%.*]] = fadd float [[VAL_A]], [[VAL_B]]
@@ -421,9 +421,9 @@ define void @test_f32_add(ptr noalias %a, ptr noalias %b, ptr noalias %c, i32 %n
 ; CHECK-V83-AUDIO-NEXT:    br label %[[VECTOR_BODY:.*]]
 ; CHECK-V83-AUDIO:       [[VECTOR_BODY]]:
 ; CHECK-V83-AUDIO-NEXT:    [[INDEX:%.*]] = phi i32 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
-; CHECK-V83-AUDIO-NEXT:    [[TMP0:%.*]] = getelementptr inbounds float, ptr [[A]], i32 [[INDEX]]
-; CHECK-V83-AUDIO-NEXT:    [[TMP1:%.*]] = getelementptr inbounds float, ptr [[B]], i32 [[INDEX]]
-; CHECK-V83-AUDIO-NEXT:    [[TMP2:%.*]] = getelementptr inbounds float, ptr [[C]], i32 [[INDEX]]
+; CHECK-V83-AUDIO-NEXT:    [[TMP0:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i32 [[INDEX]]
+; CHECK-V83-AUDIO-NEXT:    [[TMP1:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i32 [[INDEX]]
+; CHECK-V83-AUDIO-NEXT:    [[TMP2:%.*]] = getelementptr inbounds [4 x i8], ptr [[C]], i32 [[INDEX]]
 ; CHECK-V83-AUDIO-NEXT:    [[WIDE_LOAD:%.*]] = load <2 x float>, ptr [[TMP0]], align 4
 ; CHECK-V83-AUDIO-NEXT:    [[WIDE_LOAD1:%.*]] = load <2 x float>, ptr [[TMP1]], align 4
 ; CHECK-V83-AUDIO-NEXT:    [[TMP3:%.*]] = fadd <2 x float> [[WIDE_LOAD]], [[WIDE_LOAD1]]

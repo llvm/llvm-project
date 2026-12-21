@@ -26,8 +26,8 @@ define void @partial_overlap_loads(ptr %x, ptr %y, ptr %q, i32 %z) {
 ; CHECK-LABEL: define void @partial_overlap_loads(
 ; CHECK-SAME: ptr [[X:%.*]], ptr [[Y:%.*]], ptr [[Q:%.*]], i32 [[Z:%.*]]) #[[ATTR0:[0-9]+]] {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
-; CHECK-NEXT:    [[X2P:%.*]] = getelementptr inbounds i32, ptr [[X]], i64 2
-; CHECK-NEXT:    [[Y2P:%.*]] = getelementptr inbounds i32, ptr [[Y]], i64 2
+; CHECK-NEXT:    [[X2P:%.*]] = getelementptr inbounds i8, ptr [[X]], i64 8
+; CHECK-NEXT:    [[Y2P:%.*]] = getelementptr inbounds i8, ptr [[Y]], i64 8
 ; CHECK-NEXT:    [[TMP0:%.*]] = load <4 x i32>, ptr [[X]], align 4
 ; CHECK-NEXT:    [[TMP1:%.*]] = load <4 x i32>, ptr [[X2P]], align 4
 ; CHECK-NEXT:    [[TMP2:%.*]] = load <4 x i32>, ptr [[Y]], align 4
@@ -176,8 +176,8 @@ define void @blend_without_inserts(ptr noalias %p, ptr noalias %q, ptr noalias %
 ; CHECK-LABEL: define void @blend_without_inserts(
 ; CHECK-SAME: ptr noalias [[P:%.*]], ptr noalias [[Q:%.*]], ptr noalias [[OUT:%.*]]) #[[ATTR0]] {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
-; CHECK-NEXT:    [[P3:%.*]] = getelementptr inbounds double, ptr [[P]], i64 3
-; CHECK-NEXT:    [[P4:%.*]] = getelementptr inbounds double, ptr [[P]], i64 4
+; CHECK-NEXT:    [[P3:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 24
+; CHECK-NEXT:    [[P4:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 32
 ; CHECK-NEXT:    [[TMP0:%.*]] = load <4 x double>, ptr [[P]], align 8
 ; CHECK-NEXT:    [[TMP1:%.*]] = load <4 x double>, ptr [[P3]], align 8
 ; CHECK-NEXT:    [[TMP2:%.*]] = load <4 x double>, ptr [[P4]], align 8

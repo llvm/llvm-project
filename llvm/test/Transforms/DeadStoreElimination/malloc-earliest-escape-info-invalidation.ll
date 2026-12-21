@@ -64,9 +64,9 @@ define void @widget(ptr %a) {
 ; CHECK-NEXT:    [[GETELEMENTPTR37:%.*]] = getelementptr i8, ptr [[PHI30]], i64 12
 ; CHECK-NEXT:    br label [[BB38:%.*]]
 ; CHECK:       bb38:
-; CHECK-NEXT:    [[GETELEMENTPTR39:%.*]] = getelementptr [0 x i32], ptr [[GETELEMENTPTR34]], i64 0, i64 0
+; CHECK-NEXT:    [[GETELEMENTPTR39:%.*]] = getelementptr i8, ptr [[GETELEMENTPTR34]], i64 0
 ; CHECK-NEXT:    [[LOAD40:%.*]] = load i32, ptr [[CALL1]], align 4
-; CHECK-NEXT:    [[GETELEMENTPTR41:%.*]] = getelementptr [0 x i32], ptr [[GETELEMENTPTR37]], i64 0, i64 0
+; CHECK-NEXT:    [[GETELEMENTPTR41:%.*]] = getelementptr i8, ptr [[GETELEMENTPTR37]], i64 0
 ; CHECK-NEXT:    [[LOAD42:%.*]] = load i32, ptr [[CALL1]], align 4
 ; CHECK-NEXT:    br label [[BB38]]
 ; CHECK:       bb43:
@@ -117,9 +117,9 @@ define void @widget(ptr %a) {
 ; CHECK-NEXT:    [[LOAD75:%.*]] = load i8, ptr [[CALL1]], align 4
 ; CHECK-NEXT:    [[GETELEMENTPTR76:%.*]] = getelementptr i8, ptr [[PHI72]], i64 12
 ; CHECK-NEXT:    [[GETELEMENTPTR77:%.*]] = getelementptr i8, ptr [[GETELEMENTPTR57]], i64 12
-; CHECK-NEXT:    [[GETELEMENTPTR78:%.*]] = getelementptr [0 x i32], ptr [[GETELEMENTPTR76]], i64 0, i64 0
+; CHECK-NEXT:    [[GETELEMENTPTR78:%.*]] = getelementptr i8, ptr [[GETELEMENTPTR76]], i64 0
 ; CHECK-NEXT:    [[LOAD79:%.*]] = load i32, ptr [[CALL1]], align 4
-; CHECK-NEXT:    [[GETELEMENTPTR80:%.*]] = getelementptr [0 x i32], ptr [[GETELEMENTPTR77]], i64 0, i64 0
+; CHECK-NEXT:    [[GETELEMENTPTR80:%.*]] = getelementptr i8, ptr [[GETELEMENTPTR77]], i64 0
 ; CHECK-NEXT:    store i32 0, ptr [[CALL1]], align 4
 ; CHECK-NEXT:    [[LOAD81:%.*]] = load i8, ptr [[CALL1]], align 4
 ; CHECK-NEXT:    [[GETELEMENTPTR82:%.*]] = getelementptr i8, ptr [[GETELEMENTPTR57]], i64 8
@@ -132,9 +132,9 @@ define void @widget(ptr %a) {
 ; CHECK-NEXT:    store i32 0, ptr [[CALL1]], align 4
 ; CHECK-NEXT:    br label [[BB53]]
 ; CHECK:       bb86:
-; CHECK-NEXT:    [[GETELEMENTPTR87:%.*]] = getelementptr [0 x i32], ptr [[GETELEMENTPTR34]], i64 0, i64 0
+; CHECK-NEXT:    [[GETELEMENTPTR87:%.*]] = getelementptr i8, ptr [[GETELEMENTPTR34]], i64 0
 ; CHECK-NEXT:    [[LOAD88:%.*]] = load i32, ptr [[CALL1]], align 4
-; CHECK-NEXT:    [[GETELEMENTPTR89:%.*]] = getelementptr [0 x i32], ptr [[GETELEMENTPTR35]], i64 0, i64 0
+; CHECK-NEXT:    [[GETELEMENTPTR89:%.*]] = getelementptr i8, ptr [[GETELEMENTPTR35]], i64 0
 ; CHECK-NEXT:    store i32 0, ptr [[CALL1]], align 4
 ; CHECK-NEXT:    br label [[BB86]]
 ;

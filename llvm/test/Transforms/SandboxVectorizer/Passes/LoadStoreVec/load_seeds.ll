@@ -4,15 +4,15 @@
 
 define void @load_store_vec_trivial_load_defuse_store(ptr %ptr, ptr %ptr2) {
 ; LOADS-LABEL: @load_store_vec_trivial_load_defuse_store(
-; LOADS-NEXT:    [[PTR0:%.*]] = getelementptr i8, ptr [[PTR:%.*]], i32 0
+; LOADS-NEXT:    [[PTR0:%.*]] = getelementptr i8, ptr [[PTR:%.*]], i64 0
 ; LOADS-NEXT:    [[VECIINITL:%.*]] = load <2 x i8>, ptr [[PTR0]], align 1, !sandboxvec [[META0:![0-9]+]]
-; LOADS-NEXT:    [[PTRS0:%.*]] = getelementptr i8, ptr [[PTR2:%.*]], i32 0
+; LOADS-NEXT:    [[PTRS0:%.*]] = getelementptr i8, ptr [[PTR2:%.*]], i64 0
 ; LOADS-NEXT:    store <2 x i8> [[VECIINITL]], ptr [[PTRS0]], align 1, !sandboxvec [[META0]]
 ; LOADS-NEXT:    ret void
 ;
 ; STORES-LABEL: @load_store_vec_trivial_load_defuse_store(
-; STORES-NEXT:    [[PTR0:%.*]] = getelementptr i8, ptr [[PTR:%.*]], i32 0
-; STORES-NEXT:    [[PTRS0:%.*]] = getelementptr i8, ptr [[PTR2:%.*]], i32 0
+; STORES-NEXT:    [[PTR0:%.*]] = getelementptr i8, ptr [[PTR:%.*]], i64 0
+; STORES-NEXT:    [[PTRS0:%.*]] = getelementptr i8, ptr [[PTR2:%.*]], i64 0
 ; STORES-NEXT:    [[VECIINITL:%.*]] = load <2 x i8>, ptr [[PTR0]], align 1, !sandboxvec [[META0:![0-9]+]]
 ; STORES-NEXT:    store <2 x i8> [[VECIINITL]], ptr [[PTRS0]], align 1, !sandboxvec [[META0]]
 ; STORES-NEXT:    ret void
@@ -30,13 +30,13 @@ define void @load_store_vec_trivial_load_defuse_store(ptr %ptr, ptr %ptr2) {
 
 define void @vectorize_loads_no_uses(ptr %ptr) {
 ; LOADS-LABEL: @vectorize_loads_no_uses(
-; LOADS-NEXT:    [[PTR0:%.*]] = getelementptr i8, ptr [[PTR:%.*]], i32 0
+; LOADS-NEXT:    [[PTR0:%.*]] = getelementptr i8, ptr [[PTR:%.*]], i64 0
 ; LOADS-NEXT:    [[VECIINITL:%.*]] = load <2 x i8>, ptr [[PTR0]], align 1, !sandboxvec [[META1:![0-9]+]]
 ; LOADS-NEXT:    ret void
 ;
 ; STORES-LABEL: @vectorize_loads_no_uses(
-; STORES-NEXT:    [[PTR0:%.*]] = getelementptr i8, ptr [[PTR:%.*]], i32 0
-; STORES-NEXT:    [[PTR1:%.*]] = getelementptr i8, ptr [[PTR]], i32 1
+; STORES-NEXT:    [[PTR0:%.*]] = getelementptr i8, ptr [[PTR:%.*]], i64 0
+; STORES-NEXT:    [[PTR1:%.*]] = getelementptr i8, ptr [[PTR]], i64 1
 ; STORES-NEXT:    [[LD0:%.*]] = load i8, ptr [[PTR0]], align 1
 ; STORES-NEXT:    [[LD1:%.*]] = load i8, ptr [[PTR1]], align 1
 ; STORES-NEXT:    ret void
@@ -50,14 +50,14 @@ define void @vectorize_loads_no_uses(ptr %ptr) {
 
 define i8 @vectorize_loads_single_use(ptr %ptr) {
 ; LOADS-LABEL: @vectorize_loads_single_use(
-; LOADS-NEXT:    [[PTR0:%.*]] = getelementptr i8, ptr [[PTR:%.*]], i32 0
+; LOADS-NEXT:    [[PTR0:%.*]] = getelementptr i8, ptr [[PTR:%.*]], i64 0
 ; LOADS-NEXT:    [[VECIINITL:%.*]] = load <2 x i8>, ptr [[PTR0]], align 1, !sandboxvec [[META2:![0-9]+]]
 ; LOADS-NEXT:    [[UNPACK:%.*]] = extractelement <2 x i8> [[VECIINITL]], i32 0, !sandboxvec [[META2]]
 ; LOADS-NEXT:    ret i8 [[UNPACK]]
 ;
 ; STORES-LABEL: @vectorize_loads_single_use(
-; STORES-NEXT:    [[PTR0:%.*]] = getelementptr i8, ptr [[PTR:%.*]], i32 0
-; STORES-NEXT:    [[PTR1:%.*]] = getelementptr i8, ptr [[PTR]], i32 1
+; STORES-NEXT:    [[PTR0:%.*]] = getelementptr i8, ptr [[PTR:%.*]], i64 0
+; STORES-NEXT:    [[PTR1:%.*]] = getelementptr i8, ptr [[PTR]], i64 1
 ; STORES-NEXT:    [[LD0:%.*]] = load i8, ptr [[PTR0]], align 1
 ; STORES-NEXT:    [[LD1:%.*]] = load i8, ptr [[PTR1]], align 1
 ; STORES-NEXT:    ret i8 [[LD0]]
@@ -71,7 +71,7 @@ define i8 @vectorize_loads_single_use(ptr %ptr) {
 
 define i8 @vectorize_loads_general_uses(ptr %ptr) {
 ; LOADS-LABEL: @vectorize_loads_general_uses(
-; LOADS-NEXT:    [[PTR0:%.*]] = getelementptr i8, ptr [[PTR:%.*]], i32 0
+; LOADS-NEXT:    [[PTR0:%.*]] = getelementptr i8, ptr [[PTR:%.*]], i64 0
 ; LOADS-NEXT:    [[VECIINITL:%.*]] = load <2 x i8>, ptr [[PTR0]], align 1, !sandboxvec [[META3:![0-9]+]]
 ; LOADS-NEXT:    [[UNPACK:%.*]] = extractelement <2 x i8> [[VECIINITL]], i32 0, !sandboxvec [[META3]]
 ; LOADS-NEXT:    [[UNPACK1:%.*]] = extractelement <2 x i8> [[VECIINITL]], i32 1, !sandboxvec [[META3]]
@@ -79,8 +79,8 @@ define i8 @vectorize_loads_general_uses(ptr %ptr) {
 ; LOADS-NEXT:    ret i8 [[SUM]]
 ;
 ; STORES-LABEL: @vectorize_loads_general_uses(
-; STORES-NEXT:    [[PTR0:%.*]] = getelementptr i8, ptr [[PTR:%.*]], i32 0
-; STORES-NEXT:    [[PTR1:%.*]] = getelementptr i8, ptr [[PTR]], i32 1
+; STORES-NEXT:    [[PTR0:%.*]] = getelementptr i8, ptr [[PTR:%.*]], i64 0
+; STORES-NEXT:    [[PTR1:%.*]] = getelementptr i8, ptr [[PTR]], i64 1
 ; STORES-NEXT:    [[LD0:%.*]] = load i8, ptr [[PTR0]], align 1
 ; STORES-NEXT:    [[LD1:%.*]] = load i8, ptr [[PTR1]], align 1
 ; STORES-NEXT:    [[SUM:%.*]] = add i8 [[LD0]], [[LD1]]
@@ -99,7 +99,7 @@ define i8 @vectorize_loads_general_uses(ptr %ptr) {
 ; the other tests here.
 define <2 x i8> @vectorize_loads_vector_typed(ptr %ptr) {
 ; LOADS-LABEL: @vectorize_loads_vector_typed(
-; LOADS-NEXT:    [[PTR0:%.*]] = getelementptr i8, ptr [[PTR:%.*]], i32 0
+; LOADS-NEXT:    [[PTR0:%.*]] = getelementptr i8, ptr [[PTR:%.*]], i64 0
 ; LOADS-NEXT:    [[VECIINITL:%.*]] = load <4 x i8>, ptr [[PTR0]], align 2, !sandboxvec [[META4:![0-9]+]]
 ; LOADS-NEXT:    [[UNPACK:%.*]] = shufflevector <4 x i8> [[VECIINITL]], <4 x i8> poison, <2 x i32> <i32 0, i32 1>, !sandboxvec [[META4]]
 ; LOADS-NEXT:    [[UNPACK1:%.*]] = shufflevector <4 x i8> [[VECIINITL]], <4 x i8> poison, <2 x i32> <i32 2, i32 3>, !sandboxvec [[META4]]
@@ -107,8 +107,8 @@ define <2 x i8> @vectorize_loads_vector_typed(ptr %ptr) {
 ; LOADS-NEXT:    ret <2 x i8> [[SUM]]
 ;
 ; STORES-LABEL: @vectorize_loads_vector_typed(
-; STORES-NEXT:    [[PTR0:%.*]] = getelementptr i8, ptr [[PTR:%.*]], i32 0
-; STORES-NEXT:    [[PTR1:%.*]] = getelementptr i8, ptr [[PTR]], i32 2
+; STORES-NEXT:    [[PTR0:%.*]] = getelementptr i8, ptr [[PTR:%.*]], i64 0
+; STORES-NEXT:    [[PTR1:%.*]] = getelementptr i8, ptr [[PTR]], i64 2
 ; STORES-NEXT:    [[LD0:%.*]] = load <2 x i8>, ptr [[PTR0]], align 2
 ; STORES-NEXT:    [[LD1:%.*]] = load <2 x i8>, ptr [[PTR1]], align 2
 ; STORES-NEXT:    [[SUM:%.*]] = add <2 x i8> [[LD0]], [[LD1]]
@@ -125,8 +125,8 @@ define <2 x i8> @vectorize_loads_vector_typed(ptr %ptr) {
 ; TODO: Following should be vectorized
 define i32 @vectorize_loads_mixed_types_not_vectorized(ptr %ptr) {
 ; CHECK-LABEL: @vectorize_loads_mixed_types_not_vectorized(
-; CHECK-NEXT:    [[PTR0:%.*]] = getelementptr i8, ptr [[PTR:%.*]], i32 0
-; CHECK-NEXT:    [[PTR1:%.*]] = getelementptr i8, ptr [[PTR]], i32 4
+; CHECK-NEXT:    [[PTR0:%.*]] = getelementptr i8, ptr [[PTR:%.*]], i64 0
+; CHECK-NEXT:    [[PTR1:%.*]] = getelementptr i8, ptr [[PTR]], i64 4
 ; CHECK-NEXT:    [[LD0:%.*]] = load i32, ptr [[PTR0]], align 4
 ; CHECK-NEXT:    [[LD1:%.*]] = load i16, ptr [[PTR1]], align 2
 ; CHECK-NEXT:    [[EXT:%.*]] = zext i16 [[LD1]] to i32
@@ -146,16 +146,16 @@ define i32 @vectorize_loads_mixed_types_not_vectorized(ptr %ptr) {
 ; one bundle and must not be vectorized.
 define void @vectorize_loads_cant_schedule(ptr %ptr) {
 ; LOADS-LABEL: @vectorize_loads_cant_schedule(
-; LOADS-NEXT:    [[PTR0:%.*]] = getelementptr i32, ptr [[PTR:%.*]], i32 0
-; LOADS-NEXT:    [[PTR1:%.*]] = getelementptr i32, ptr [[PTR]], i32 1
+; LOADS-NEXT:    [[PTR0:%.*]] = getelementptr i8, ptr [[PTR:%.*]], i64 0
+; LOADS-NEXT:    [[PTR1:%.*]] = getelementptr i8, ptr [[PTR]], i64 4
 ; LOADS-NEXT:    [[LD0:%.*]] = load i32, ptr [[PTR0]], align 4, !sandboxvec [[META5:![0-9]+]]
 ; LOADS-NEXT:    store i32 [[LD0]], ptr [[PTR1]], align 4
 ; LOADS-NEXT:    [[LD1:%.*]] = load i32, ptr [[PTR1]], align 4, !sandboxvec [[META5]]
 ; LOADS-NEXT:    ret void
 ;
 ; STORES-LABEL: @vectorize_loads_cant_schedule(
-; STORES-NEXT:    [[PTR0:%.*]] = getelementptr i32, ptr [[PTR:%.*]], i32 0
-; STORES-NEXT:    [[PTR1:%.*]] = getelementptr i32, ptr [[PTR]], i32 1
+; STORES-NEXT:    [[PTR0:%.*]] = getelementptr i8, ptr [[PTR:%.*]], i64 0
+; STORES-NEXT:    [[PTR1:%.*]] = getelementptr i8, ptr [[PTR]], i64 4
 ; STORES-NEXT:    [[LD0:%.*]] = load i32, ptr [[PTR0]], align 4
 ; STORES-NEXT:    store i32 [[LD0]], ptr [[PTR1]], align 4
 ; STORES-NEXT:    [[LD1:%.*]] = load i32, ptr [[PTR1]], align 4

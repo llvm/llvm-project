@@ -15,7 +15,7 @@ define void @test1() nounwind uwtable ssp {
 ; CHECK-LABEL: @test1(
 ; CHECK-NEXT:    [[X:%.*]] = alloca [101 x i32], align 16
 ; CHECK-NEXT:    call void @llvm.memset.p0.i64(ptr align 16 [[X]], i8 0, i64 400, i1 false)
-; CHECK-NEXT:    [[GEP1:%.*]] = getelementptr inbounds [101 x i32], ptr [[X]], i32 0, i32 100
+; CHECK-NEXT:    [[GEP1:%.*]] = getelementptr inbounds i8, ptr [[X]], i64 400
 ; CHECK-NEXT:    store atomic i32 0, ptr [[GEP1]] unordered, align 4
 ; CHECK-NEXT:    call void @otherf(ptr [[X]])
 ; CHECK-NEXT:    ret void

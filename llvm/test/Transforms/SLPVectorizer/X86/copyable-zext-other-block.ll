@@ -15,7 +15,7 @@ define void @zext_lanes_from_different_blocks(ptr %p, i32 %a, i32 %b, i1 %c) {
 ; CHECK-NEXT:    [[ADD1:%.*]] = add i64 [[Z1]], 1
 ; CHECK-NEXT:    [[ADD2:%.*]] = add i64 [[Z2]], 2
 ; CHECK-NEXT:    store i64 [[ADD1]], ptr [[P]], align 8
-; CHECK-NEXT:    [[G:%.*]] = getelementptr i64, ptr [[P]], i64 1
+; CHECK-NEXT:    [[G:%.*]] = getelementptr i8, ptr [[P]], i64 8
 ; CHECK-NEXT:    store i64 [[ADD2]], ptr [[G]], align 8
 ; CHECK-NEXT:    br label %[[EXIT]]
 ; CHECK:       [[EXIT]]:
@@ -52,11 +52,11 @@ define void @zext_lanes_from_different_blocks_and_constants(ptr %p, i32 %a, i32 
 ; CHECK-NEXT:    [[ADD3:%.*]] = add i64 [[Z3]], 3
 ; CHECK-NEXT:    [[ADD4:%.*]] = add i64 5, 4
 ; CHECK-NEXT:    store i64 [[ADD1]], ptr [[P]], align 8
-; CHECK-NEXT:    [[G1:%.*]] = getelementptr i64, ptr [[P]], i64 1
+; CHECK-NEXT:    [[G1:%.*]] = getelementptr i8, ptr [[P]], i64 8
 ; CHECK-NEXT:    store i64 [[ADD2]], ptr [[G1]], align 8
-; CHECK-NEXT:    [[G2:%.*]] = getelementptr i64, ptr [[P]], i64 2
+; CHECK-NEXT:    [[G2:%.*]] = getelementptr i8, ptr [[P]], i64 16
 ; CHECK-NEXT:    store i64 [[ADD3]], ptr [[G2]], align 8
-; CHECK-NEXT:    [[G3:%.*]] = getelementptr i64, ptr [[P]], i64 3
+; CHECK-NEXT:    [[G3:%.*]] = getelementptr i8, ptr [[P]], i64 24
 ; CHECK-NEXT:    store i64 [[ADD4]], ptr [[G3]], align 8
 ; CHECK-NEXT:    br label %[[EXIT]]
 ; CHECK:       [[EXIT]]:

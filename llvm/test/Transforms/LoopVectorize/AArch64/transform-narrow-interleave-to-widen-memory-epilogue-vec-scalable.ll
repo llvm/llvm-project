@@ -35,10 +35,10 @@ define void @narrowed_scalable_epilogue_when_remaining_iters_cover_effective_vf(
 ; CHECK-NEXT:    [[TMP11:%.*]] = shl nsw i64 [[TMP3]], 1
 ; CHECK-NEXT:    [[TMP12:%.*]] = shl nsw i64 [[TMP6]], 1
 ; CHECK-NEXT:    [[TMP13:%.*]] = shl nsw i64 [[TMP9]], 1
-; CHECK-NEXT:    [[TMP14:%.*]] = getelementptr inbounds i64, ptr [[P]], i64 [[TMP10]]
-; CHECK-NEXT:    [[TMP15:%.*]] = getelementptr inbounds i64, ptr [[P]], i64 [[TMP11]]
-; CHECK-NEXT:    [[TMP16:%.*]] = getelementptr inbounds i64, ptr [[P]], i64 [[TMP12]]
-; CHECK-NEXT:    [[TMP17:%.*]] = getelementptr inbounds i64, ptr [[P]], i64 [[TMP13]]
+; CHECK-NEXT:    [[TMP14:%.*]] = getelementptr inbounds [8 x i8], ptr [[P]], i64 [[TMP10]]
+; CHECK-NEXT:    [[TMP15:%.*]] = getelementptr inbounds [8 x i8], ptr [[P]], i64 [[TMP11]]
+; CHECK-NEXT:    [[TMP16:%.*]] = getelementptr inbounds [8 x i8], ptr [[P]], i64 [[TMP12]]
+; CHECK-NEXT:    [[TMP17:%.*]] = getelementptr inbounds [8 x i8], ptr [[P]], i64 [[TMP13]]
 ; CHECK-NEXT:    store <vscale x 2 x i64> splat (i64 1), ptr [[TMP14]], align 8
 ; CHECK-NEXT:    store <vscale x 2 x i64> splat (i64 1), ptr [[TMP15]], align 8
 ; CHECK-NEXT:    store <vscale x 2 x i64> splat (i64 1), ptr [[TMP16]], align 8
@@ -61,7 +61,7 @@ define void @narrowed_scalable_epilogue_when_remaining_iters_cover_effective_vf(
 ; CHECK:       [[VEC_EPILOG_VECTOR_BODY]]:
 ; CHECK-NEXT:    [[INDEX1:%.*]] = phi i64 [ [[VEC_EPILOG_RESUME_VAL]], %[[VEC_EPILOG_PH]] ], [ [[INDEX_NEXT2:%.*]], %[[VEC_EPILOG_VECTOR_BODY]] ]
 ; CHECK-NEXT:    [[TMP19:%.*]] = shl nsw i64 [[INDEX1]], 1
-; CHECK-NEXT:    [[TMP20:%.*]] = getelementptr inbounds i64, ptr [[P]], i64 [[TMP19]]
+; CHECK-NEXT:    [[TMP20:%.*]] = getelementptr inbounds [8 x i8], ptr [[P]], i64 [[TMP19]]
 ; CHECK-NEXT:    store <vscale x 2 x i64> splat (i64 1), ptr [[TMP20]], align 8
 ; CHECK-NEXT:    [[INDEX_NEXT2]] = add nuw i64 [[INDEX1]], [[TMP24]]
 ; CHECK-NEXT:    [[TMP21:%.*]] = icmp eq i64 [[INDEX_NEXT2]], [[N_VEC2]]
@@ -75,8 +75,8 @@ define void @narrowed_scalable_epilogue_when_remaining_iters_cover_effective_vf(
 ; CHECK:       [[LOOP]]:
 ; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ [[BC_RESUME_VAL]], %[[VEC_EPILOG_SCALAR_PH]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
 ; CHECK-NEXT:    [[IDX:%.*]] = shl nsw i64 [[IV]], 1
-; CHECK-NEXT:    [[P0:%.*]] = getelementptr inbounds i64, ptr [[P]], i64 [[IDX]]
-; CHECK-NEXT:    [[P1:%.*]] = getelementptr inbounds i64, ptr [[P0]], i64 1
+; CHECK-NEXT:    [[P0:%.*]] = getelementptr inbounds [8 x i8], ptr [[P]], i64 [[IDX]]
+; CHECK-NEXT:    [[P1:%.*]] = getelementptr inbounds i8, ptr [[P0]], i64 8
 ; CHECK-NEXT:    store i64 1, ptr [[P0]], align 8
 ; CHECK-NEXT:    store i64 1, ptr [[P1]], align 8
 ; CHECK-NEXT:    [[IV_NEXT]] = add nuw nsw i64 [[IV]], 1

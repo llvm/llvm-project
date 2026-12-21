@@ -10,7 +10,7 @@
 
 define void @foo(ptr noalias nocapture %A, ptr noalias nocapture %B, float %T) {
 ; NON-POW2-LABEL: @foo(
-; NON-POW2-NEXT:    [[TMP1:%.*]] = getelementptr inbounds float, ptr [[B:%.*]], i64 10
+; NON-POW2-NEXT:    [[TMP1:%.*]] = getelementptr inbounds i8, ptr [[B:%.*]], i64 40
 ; NON-POW2-NEXT:    [[TMP2:%.*]] = getelementptr inbounds i8, ptr [[A:%.*]], i64 1
 ; NON-POW2-NEXT:    [[TMP3:%.*]] = load <3 x float>, ptr [[TMP1]], align 4
 ; NON-POW2-NEXT:    [[TMP4:%.*]] = insertelement <3 x float> poison, float [[T:%.*]], i64 0
@@ -29,14 +29,14 @@ define void @foo(ptr noalias nocapture %A, ptr noalias nocapture %B, float %T) {
 ; NON-POW2-NEXT:    ret void
 ;
 ; POW2-ONLY-LABEL: @foo(
-; POW2-ONLY-NEXT:    [[TMP1:%.*]] = getelementptr inbounds float, ptr [[B:%.*]], i64 10
+; POW2-ONLY-NEXT:    [[TMP1:%.*]] = getelementptr inbounds i8, ptr [[B:%.*]], i64 40
 ; POW2-ONLY-NEXT:    [[TMP2:%.*]] = load float, ptr [[TMP1]], align 4
 ; POW2-ONLY-NEXT:    [[TMP3:%.*]] = fmul float [[TMP2]], [[T:%.*]]
 ; POW2-ONLY-NEXT:    [[TMP4:%.*]] = fpext float [[TMP3]] to double
 ; POW2-ONLY-NEXT:    [[TMP5:%.*]] = fadd double [[TMP4]], 4.000000e+00
 ; POW2-ONLY-NEXT:    [[TMP6:%.*]] = fptosi double [[TMP5]] to i8
 ; POW2-ONLY-NEXT:    store i8 [[TMP6]], ptr [[A:%.*]], align 1
-; POW2-ONLY-NEXT:    [[TMP7:%.*]] = getelementptr inbounds float, ptr [[B]], i64 11
+; POW2-ONLY-NEXT:    [[TMP7:%.*]] = getelementptr inbounds i8, ptr [[B]], i64 44
 ; POW2-ONLY-NEXT:    [[TMP8:%.*]] = getelementptr inbounds i8, ptr [[A]], i64 1
 ; POW2-ONLY-NEXT:    [[TMP9:%.*]] = load <2 x float>, ptr [[TMP7]], align 4
 ; POW2-ONLY-NEXT:    [[TMP10:%.*]] = insertelement <2 x float> poison, float [[T]], i64 0
@@ -96,7 +96,7 @@ define void @test_v4f32_v2f32_store(<4 x float> %f, ptr %p){
 define void @test_v4f32_v2f32_splat_store(<4 x float> %f, ptr %p){
 ; CHECK-LABEL: @test_v4f32_v2f32_splat_store(
 ; CHECK-NEXT:    [[X0:%.*]] = extractelement <4 x float> [[F:%.*]], i64 0
-; CHECK-NEXT:    [[P1:%.*]] = getelementptr inbounds float, ptr [[P:%.*]], i64 1
+; CHECK-NEXT:    [[P1:%.*]] = getelementptr inbounds i8, ptr [[P:%.*]], i64 4
 ; CHECK-NEXT:    store float [[X0]], ptr [[P]], align 4
 ; CHECK-NEXT:    store float [[X0]], ptr [[P1]], align 4
 ; CHECK-NEXT:    ret void
@@ -116,7 +116,7 @@ define void @test_v4f32_v3f32_store(<4 x float> %f, ptr %p){
 ;
 ; POW2-ONLY-LABEL: @test_v4f32_v3f32_store(
 ; POW2-ONLY-NEXT:    [[X2:%.*]] = extractelement <4 x float> [[F:%.*]], i64 2
-; POW2-ONLY-NEXT:    [[P2:%.*]] = getelementptr inbounds float, ptr [[P:%.*]], i64 2
+; POW2-ONLY-NEXT:    [[P2:%.*]] = getelementptr inbounds i8, ptr [[P:%.*]], i64 8
 ; POW2-ONLY-NEXT:    [[TMP1:%.*]] = shufflevector <4 x float> [[F]], <4 x float> poison, <2 x i32> <i32 0, i32 1>
 ; POW2-ONLY-NEXT:    store <2 x float> [[TMP1]], ptr [[P]], align 4
 ; POW2-ONLY-NEXT:    store float [[X2]], ptr [[P2]], align 4
@@ -136,8 +136,8 @@ define void @test_v4f32_v3f32_store(<4 x float> %f, ptr %p){
 define void @test_v4f32_v3f32_splat_store(<4 x float> %f, ptr %p){
 ; CHECK-LABEL: @test_v4f32_v3f32_splat_store(
 ; CHECK-NEXT:    [[X0:%.*]] = extractelement <4 x float> [[F:%.*]], i64 0
-; CHECK-NEXT:    [[P1:%.*]] = getelementptr inbounds float, ptr [[P:%.*]], i64 1
-; CHECK-NEXT:    [[P2:%.*]] = getelementptr inbounds float, ptr [[P]], i64 2
+; CHECK-NEXT:    [[P1:%.*]] = getelementptr inbounds i8, ptr [[P:%.*]], i64 4
+; CHECK-NEXT:    [[P2:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 8
 ; CHECK-NEXT:    store float [[X0]], ptr [[P]], align 4
 ; CHECK-NEXT:    store float [[X0]], ptr [[P1]], align 4
 ; CHECK-NEXT:    store float [[X0]], ptr [[P2]], align 4

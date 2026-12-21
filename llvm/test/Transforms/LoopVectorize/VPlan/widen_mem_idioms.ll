@@ -51,10 +51,10 @@ define void @simple_histogram(ptr noalias %buckets, ptr readonly %indices, i64 %
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  ir-bb<for.body>:
 ; CHECK-NEXT:    IR   %iv = phi i64 [ 0, %entry ], [ %iv.next, %for.body ] (extra operand: vp<%bc.resume.val> from scalar.ph)
-; CHECK-NEXT:    IR   %gep.indices = getelementptr inbounds i32, ptr %indices, i64 %iv
+; CHECK-NEXT:    IR   %gep.indices = getelementptr inbounds [4 x i8], ptr %indices, i64 %iv
 ; CHECK-NEXT:    IR   %l.idx = load i32, ptr %gep.indices, align 4
 ; CHECK-NEXT:    IR   %idxprom1 = zext i32 %l.idx to i64
-; CHECK-NEXT:    IR   %gep.bucket = getelementptr inbounds i32, ptr %buckets, i64 %idxprom1
+; CHECK-NEXT:    IR   %gep.bucket = getelementptr inbounds [4 x i8], ptr %buckets, i64 %idxprom1
 ; CHECK-NEXT:    IR   %l.bucket = load i32, ptr %gep.bucket, align 4
 ; CHECK-NEXT:    IR   %inc = add nsw i32 %l.bucket, 1
 ; CHECK-NEXT:    IR   store i32 %inc, ptr %gep.bucket, align 4
@@ -92,7 +92,7 @@ define void @reduc_store_inside_unrolled(ptr noalias %dst, ptr noalias readonly 
 ; CHECK-NEXT:  Live-in ir<500> = original trip-count
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  ir-bb<entry>:
-; CHECK-NEXT:    IR   %gep.dst = getelementptr inbounds i32, ptr %dst, i64 42
+; CHECK-NEXT:    IR   %gep.dst = getelementptr inbounds i8, ptr %dst, i64 168
 ; CHECK-NEXT:  Successor(s): scalar.ph, vector.ph
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  vector.ph:
@@ -139,12 +139,12 @@ define void @reduc_store_inside_unrolled(ptr noalias %dst, ptr noalias readonly 
 ; CHECK-NEXT:  ir-bb<for.body>:
 ; CHECK-NEXT:    IR   %iv = phi i64 [ 0, %entry ], [ %iv.next, %for.body ] (extra operand: vp<%bc.resume.val> from scalar.ph)
 ; CHECK-NEXT:    IR   %sum = phi i32 [ 0, %entry ], [ %sum.2, %for.body ] (extra operand: vp<%bc.merge.rdx> from scalar.ph)
-; CHECK-NEXT:    IR   %gep.src = getelementptr inbounds i32, ptr %src, i64 %iv
+; CHECK-NEXT:    IR   %gep.src = getelementptr inbounds [4 x i8], ptr %src, i64 %iv
 ; CHECK-NEXT:    IR   %0 = load i32, ptr %gep.src, align 4
 ; CHECK-NEXT:    IR   %sum.1 = add nsw i32 %0, %sum
 ; CHECK-NEXT:    IR   store i32 %sum.1, ptr %gep.dst, align 4
 ; CHECK-NEXT:    IR   %1 = or disjoint i64 %iv, 1
-; CHECK-NEXT:    IR   %gep.src.1 = getelementptr inbounds i32, ptr %src, i64 %1
+; CHECK-NEXT:    IR   %gep.src.1 = getelementptr inbounds [4 x i8], ptr %src, i64 %1
 ; CHECK-NEXT:    IR   %2 = load i32, ptr %gep.src.1, align 4
 ; CHECK-NEXT:    IR   %sum.2 = add nsw i32 %2, %sum.1
 ; CHECK-NEXT:    IR   store i32 %sum.2, ptr %gep.dst, align 4

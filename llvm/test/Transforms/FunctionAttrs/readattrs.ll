@@ -573,13 +573,13 @@ define void @alloca_recphi() {
 ; FNATTRS-SAME: () #[[ATTR12:[0-9]+]] {
 ; FNATTRS-NEXT:  entry:
 ; FNATTRS-NEXT:    [[A:%.*]] = alloca [8 x i32], align 4
-; FNATTRS-NEXT:    [[A_END:%.*]] = getelementptr i32, ptr [[A]], i64 8
+; FNATTRS-NEXT:    [[A_END:%.*]] = getelementptr i8, ptr [[A]], i64 32
 ; FNATTRS-NEXT:    br label [[LOOP:%.*]]
 ; FNATTRS:       loop:
 ; FNATTRS-NEXT:    [[P:%.*]] = phi ptr [ [[A]], [[ENTRY:%.*]] ], [ [[P_NEXT:%.*]], [[LOOP]] ]
 ; FNATTRS-NEXT:    store i32 0, ptr [[P]], align 4
 ; FNATTRS-NEXT:    [[TMP0:%.*]] = load i32, ptr [[P]], align 4
-; FNATTRS-NEXT:    [[P_NEXT]] = getelementptr i32, ptr [[P]], i64 1
+; FNATTRS-NEXT:    [[P_NEXT]] = getelementptr i8, ptr [[P]], i64 4
 ; FNATTRS-NEXT:    [[C:%.*]] = icmp ne ptr [[P_NEXT]], [[A_END]]
 ; FNATTRS-NEXT:    br i1 [[C]], label [[LOOP]], label [[EXIT:%.*]]
 ; FNATTRS:       exit:
@@ -590,13 +590,13 @@ define void @alloca_recphi() {
 ; ATTRIBUTOR-SAME: () #[[ATTR10:[0-9]+]] {
 ; ATTRIBUTOR-NEXT:  entry:
 ; ATTRIBUTOR-NEXT:    [[A:%.*]] = alloca [8 x i32], align 4
-; ATTRIBUTOR-NEXT:    [[A_END:%.*]] = getelementptr i32, ptr [[A]], i64 8
+; ATTRIBUTOR-NEXT:    [[A_END:%.*]] = getelementptr i8, ptr [[A]], i64 32
 ; ATTRIBUTOR-NEXT:    br label [[LOOP:%.*]]
 ; ATTRIBUTOR:       loop:
 ; ATTRIBUTOR-NEXT:    [[P:%.*]] = phi ptr [ [[A]], [[ENTRY:%.*]] ], [ [[P_NEXT:%.*]], [[LOOP]] ]
 ; ATTRIBUTOR-NEXT:    store i32 0, ptr [[P]], align 4
 ; ATTRIBUTOR-NEXT:    [[TMP0:%.*]] = load i32, ptr [[P]], align 4
-; ATTRIBUTOR-NEXT:    [[P_NEXT]] = getelementptr i32, ptr [[P]], i64 1
+; ATTRIBUTOR-NEXT:    [[P_NEXT]] = getelementptr i8, ptr [[P]], i64 4
 ; ATTRIBUTOR-NEXT:    [[C:%.*]] = icmp ne ptr [[P_NEXT]], [[A_END]]
 ; ATTRIBUTOR-NEXT:    br i1 [[C]], label [[LOOP]], label [[EXIT:%.*]]
 ; ATTRIBUTOR:       exit:
@@ -607,13 +607,13 @@ define void @alloca_recphi() {
 ; ATTRIBUTOR-CGSCC-SAME: () #[[ATTR1]] {
 ; ATTRIBUTOR-CGSCC-NEXT:  entry:
 ; ATTRIBUTOR-CGSCC-NEXT:    [[A:%.*]] = alloca [8 x i32], align 4
-; ATTRIBUTOR-CGSCC-NEXT:    [[A_END:%.*]] = getelementptr i32, ptr [[A]], i64 8
+; ATTRIBUTOR-CGSCC-NEXT:    [[A_END:%.*]] = getelementptr i8, ptr [[A]], i64 32
 ; ATTRIBUTOR-CGSCC-NEXT:    br label [[LOOP:%.*]]
 ; ATTRIBUTOR-CGSCC:       loop:
 ; ATTRIBUTOR-CGSCC-NEXT:    [[P:%.*]] = phi ptr [ [[A]], [[ENTRY:%.*]] ], [ [[P_NEXT:%.*]], [[LOOP]] ]
 ; ATTRIBUTOR-CGSCC-NEXT:    store i32 0, ptr [[P]], align 4
 ; ATTRIBUTOR-CGSCC-NEXT:    [[TMP0:%.*]] = load i32, ptr [[P]], align 4
-; ATTRIBUTOR-CGSCC-NEXT:    [[P_NEXT]] = getelementptr i32, ptr [[P]], i64 1
+; ATTRIBUTOR-CGSCC-NEXT:    [[P_NEXT]] = getelementptr i8, ptr [[P]], i64 4
 ; ATTRIBUTOR-CGSCC-NEXT:    [[C:%.*]] = icmp ne ptr [[P_NEXT]], [[A_END]]
 ; ATTRIBUTOR-CGSCC-NEXT:    br i1 [[C]], label [[LOOP]], label [[EXIT:%.*]]
 ; ATTRIBUTOR-CGSCC:       exit:

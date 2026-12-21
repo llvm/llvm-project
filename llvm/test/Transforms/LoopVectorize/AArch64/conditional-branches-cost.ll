@@ -18,7 +18,7 @@ define void @invar_cond_gep_store(ptr %dst, i32 %0) {
 ; COMMON-NEXT:    [[CMP9:%.*]] = icmp eq i32 [[TMP0]], 0
 ; COMMON-NEXT:    br i1 [[CMP9]], label %[[THEN:.*]], label %[[LOOP_LATCH]]
 ; COMMON:       [[THEN]]:
-; COMMON-NEXT:    [[GEP:%.*]] = getelementptr i32, ptr [[DST]], i64 [[IV_NEXT]]
+; COMMON-NEXT:    [[GEP:%.*]] = getelementptr [4 x i8], ptr [[DST]], i64 [[IV_NEXT]]
 ; COMMON-NEXT:    store i32 1, ptr [[GEP]], align 4
 ; COMMON-NEXT:    br label %[[LOOP_LATCH]]
 ; COMMON:       [[LOOP_LATCH]]:
@@ -57,7 +57,7 @@ define void @loop_dependent_cond(ptr %src, ptr noalias %dst, i64 %N) {
 ; VPLAN_NOPRED-NEXT:    br label %[[LOOP_HEADER:.*]]
 ; VPLAN_NOPRED:       [[LOOP_HEADER]]:
 ; VPLAN_NOPRED-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LOOP_LATCH:.*]] ]
-; VPLAN_NOPRED-NEXT:    [[GEP:%.*]] = getelementptr double, ptr [[SRC]], i64 [[IV]]
+; VPLAN_NOPRED-NEXT:    [[GEP:%.*]] = getelementptr [8 x i8], ptr [[SRC]], i64 [[IV]]
 ; VPLAN_NOPRED-NEXT:    [[L:%.*]] = load double, ptr [[GEP]], align 8
 ; VPLAN_NOPRED-NEXT:    [[ABS:%.*]] = tail call double @llvm.fabs.f64(double [[L]])
 ; VPLAN_NOPRED-NEXT:    [[CMP:%.*]] = fcmp ogt double [[ABS]], 1.000000e+00
@@ -84,7 +84,7 @@ define void @loop_dependent_cond(ptr %src, ptr noalias %dst, i64 %N) {
 ; DEFAULT_NOPRED-NEXT:    br label %[[VECTOR_BODY:.*]]
 ; DEFAULT_NOPRED:       [[VECTOR_BODY]]:
 ; DEFAULT_NOPRED-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[PRED_STORE_CONTINUE7:.*]] ]
-; DEFAULT_NOPRED-NEXT:    [[TMP2:%.*]] = getelementptr double, ptr [[SRC]], i64 [[INDEX]]
+; DEFAULT_NOPRED-NEXT:    [[TMP2:%.*]] = getelementptr [8 x i8], ptr [[SRC]], i64 [[INDEX]]
 ; DEFAULT_NOPRED-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr [[TMP2]], i64 16
 ; DEFAULT_NOPRED-NEXT:    [[WIDE_LOAD:%.*]] = load <2 x double>, ptr [[TMP2]], align 8
 ; DEFAULT_NOPRED-NEXT:    [[WIDE_LOAD1:%.*]] = load <2 x double>, ptr [[TMP3]], align 8
@@ -130,7 +130,7 @@ define void @loop_dependent_cond(ptr %src, ptr noalias %dst, i64 %N) {
 ; COMMON_PRED-NEXT:    br label %[[LOOP_HEADER:.*]]
 ; COMMON_PRED:       [[LOOP_HEADER]]:
 ; COMMON_PRED-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LOOP_LATCH:.*]] ]
-; COMMON_PRED-NEXT:    [[GEP:%.*]] = getelementptr double, ptr [[SRC]], i64 [[IV]]
+; COMMON_PRED-NEXT:    [[GEP:%.*]] = getelementptr [8 x i8], ptr [[SRC]], i64 [[IV]]
 ; COMMON_PRED-NEXT:    [[L:%.*]] = load double, ptr [[GEP]], align 8
 ; COMMON_PRED-NEXT:    [[ABS:%.*]] = tail call double @llvm.fabs.f64(double [[L]])
 ; COMMON_PRED-NEXT:    [[CMP:%.*]] = fcmp ogt double [[ABS]], 1.000000e+00
@@ -432,7 +432,7 @@ define i32 @header_mask_and_invariant_compare(ptr %A, ptr %B, ptr %C, ptr %D, pt
 ; VPLAN_NOPRED-NEXT:    br label %[[VECTOR_BODY:.*]]
 ; VPLAN_NOPRED:       [[VECTOR_BODY]]:
 ; VPLAN_NOPRED-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
-; VPLAN_NOPRED-NEXT:    [[TMP16:%.*]] = getelementptr i32, ptr [[D]], i64 [[INDEX]]
+; VPLAN_NOPRED-NEXT:    [[TMP16:%.*]] = getelementptr [4 x i8], ptr [[D]], i64 [[INDEX]]
 ; VPLAN_NOPRED-NEXT:    call void @llvm.masked.scatter.nxv4i32.nxv4p0(<vscale x 4 x i32> [[BROADCAST_SPLAT54]], <vscale x 4 x ptr> align 4 [[BROADCAST_SPLAT]], <vscale x 4 x i1> [[BROADCAST_SPLAT52]]), !alias.scope [[META13:![0-9]+]], !noalias [[META15:![0-9]+]]
 ; VPLAN_NOPRED-NEXT:    call void @llvm.masked.store.nxv4i32.p0(<vscale x 4 x i32> zeroinitializer, ptr align 4 [[TMP16]], <vscale x 4 x i1> [[BROADCAST_SPLAT52]]), !alias.scope [[META17:![0-9]+]], !noalias [[META18:![0-9]+]]
 ; VPLAN_NOPRED-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], [[TMP2]]
@@ -505,7 +505,7 @@ define i32 @header_mask_and_invariant_compare(ptr %A, ptr %B, ptr %C, ptr %D, pt
 ; DEFAULT_NOPRED-NEXT:    br label %[[VECTOR_BODY:.*]]
 ; DEFAULT_NOPRED:       [[VECTOR_BODY]]:
 ; DEFAULT_NOPRED-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
-; DEFAULT_NOPRED-NEXT:    [[TMP16:%.*]] = getelementptr i32, ptr [[D]], i64 [[INDEX]]
+; DEFAULT_NOPRED-NEXT:    [[TMP16:%.*]] = getelementptr [4 x i8], ptr [[D]], i64 [[INDEX]]
 ; DEFAULT_NOPRED-NEXT:    call void @llvm.masked.scatter.nxv4i32.nxv4p0(<vscale x 4 x i32> [[BROADCAST_SPLAT54]], <vscale x 4 x ptr> align 4 [[BROADCAST_SPLAT]], <vscale x 4 x i1> [[BROADCAST_SPLAT52]]), !alias.scope [[META15:![0-9]+]], !noalias [[META17:![0-9]+]]
 ; DEFAULT_NOPRED-NEXT:    call void @llvm.masked.store.nxv4i32.p0(<vscale x 4 x i32> zeroinitializer, ptr align 4 [[TMP16]], <vscale x 4 x i1> [[BROADCAST_SPLAT52]]), !alias.scope [[META19:![0-9]+]], !noalias [[META20:![0-9]+]]
 ; DEFAULT_NOPRED-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], [[TMP2]]
@@ -578,7 +578,7 @@ define i32 @header_mask_and_invariant_compare(ptr %A, ptr %B, ptr %C, ptr %D, pt
 ; COMMON_PRED-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
 ; COMMON_PRED-NEXT:    [[ACTIVE_LANE_MASK:%.*]] = phi <vscale x 4 x i1> [ [[ACTIVE_LANE_MASK_ENTRY]], %[[VECTOR_PH]] ], [ [[ACTIVE_LANE_MASK_NEXT:%.*]], %[[VECTOR_BODY]] ]
 ; COMMON_PRED-NEXT:    [[TMP15:%.*]] = select <vscale x 4 x i1> [[ACTIVE_LANE_MASK]], <vscale x 4 x i1> [[BROADCAST_SPLAT52]], <vscale x 4 x i1> zeroinitializer
-; COMMON_PRED-NEXT:    [[TMP16:%.*]] = getelementptr i32, ptr [[D]], i64 [[INDEX]]
+; COMMON_PRED-NEXT:    [[TMP16:%.*]] = getelementptr [4 x i8], ptr [[D]], i64 [[INDEX]]
 ; COMMON_PRED-NEXT:    call void @llvm.masked.scatter.nxv4i32.nxv4p0(<vscale x 4 x i32> [[BROADCAST_SPLAT54]], <vscale x 4 x ptr> align 4 [[BROADCAST_SPLAT]], <vscale x 4 x i1> [[TMP15]]), !alias.scope [[META7:![0-9]+]], !noalias [[META9:![0-9]+]]
 ; COMMON_PRED-NEXT:    call void @llvm.masked.store.nxv4i32.p0(<vscale x 4 x i32> zeroinitializer, ptr align 4 [[TMP16]], <vscale x 4 x i1> [[TMP15]]), !alias.scope [[META11:![0-9]+]], !noalias [[META12:![0-9]+]]
 ; COMMON_PRED-NEXT:    [[ACTIVE_LANE_MASK_NEXT]] = call <vscale x 4 x i1> @llvm.get.active.lane.mask.nxv4i1.i64(i64 [[INDEX]], i64 [[TRIP_COUNT_MINUS_VF]])
@@ -1451,7 +1451,7 @@ define double @test_cond_intrinsics(ptr %A, i1 %c) {
 ; COMMON-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LOOP_LATCH:.*]] ]
 ; COMMON-NEXT:    br i1 [[C]], label %[[THEN:.*]], label %[[LOOP_LATCH]]
 ; COMMON:       [[THEN]]:
-; COMMON-NEXT:    [[GEP:%.*]] = getelementptr inbounds double, ptr [[A]], i64 [[IV]]
+; COMMON-NEXT:    [[GEP:%.*]] = getelementptr inbounds [8 x i8], ptr [[A]], i64 [[IV]]
 ; COMMON-NEXT:    [[L:%.*]] = load double, ptr [[GEP]], align 8
 ; COMMON-NEXT:    [[POW:%.*]] = tail call double @llvm.pow.f64(double 2.000000e+00, double [[L]])
 ; COMMON-NEXT:    store double [[POW]], ptr [[GEP]], align 8
@@ -1810,7 +1810,7 @@ define void @predicated_store(ptr %A, ptr noalias %B, ptr noalias %C, ptr %D, pt
 ; VPLAN_NOPRED-NEXT:    br label %[[VECTOR_BODY:.*]]
 ; VPLAN_NOPRED:       [[VECTOR_BODY]]:
 ; VPLAN_NOPRED-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[PRED_STORE_CONTINUE22:.*]] ]
-; VPLAN_NOPRED-NEXT:    [[TMP6:%.*]] = getelementptr double, ptr [[B]], i64 [[INDEX]]
+; VPLAN_NOPRED-NEXT:    [[TMP6:%.*]] = getelementptr [8 x i8], ptr [[B]], i64 [[INDEX]]
 ; VPLAN_NOPRED-NEXT:    [[TMP7:%.*]] = load double, ptr [[B]], align 8
 ; VPLAN_NOPRED-NEXT:    [[BROADCAST_SPLATINSERT17:%.*]] = insertelement <2 x double> poison, double [[TMP7]], i64 0
 ; VPLAN_NOPRED-NEXT:    [[BROADCAST_SPLAT18:%.*]] = shufflevector <2 x double> [[BROADCAST_SPLATINSERT17]], <2 x double> poison, <2 x i32> zeroinitializer
@@ -1883,7 +1883,7 @@ define void @predicated_store(ptr %A, ptr noalias %B, ptr noalias %C, ptr %D, pt
 ; DEFAULT_NOPRED-NEXT:    br label %[[VECTOR_BODY:.*]]
 ; DEFAULT_NOPRED:       [[VECTOR_BODY]]:
 ; DEFAULT_NOPRED-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[PRED_STORE_CONTINUE22:.*]] ]
-; DEFAULT_NOPRED-NEXT:    [[TMP6:%.*]] = getelementptr double, ptr [[B]], i64 [[INDEX]]
+; DEFAULT_NOPRED-NEXT:    [[TMP6:%.*]] = getelementptr [8 x i8], ptr [[B]], i64 [[INDEX]]
 ; DEFAULT_NOPRED-NEXT:    [[TMP7:%.*]] = load double, ptr [[B]], align 8
 ; DEFAULT_NOPRED-NEXT:    [[BROADCAST_SPLATINSERT17:%.*]] = insertelement <2 x double> poison, double [[TMP7]], i64 0
 ; DEFAULT_NOPRED-NEXT:    [[BROADCAST_SPLAT18:%.*]] = shufflevector <2 x double> [[BROADCAST_SPLATINSERT17]], <2 x double> poison, <2 x i32> zeroinitializer
@@ -1931,7 +1931,7 @@ define void @predicated_store(ptr %A, ptr noalias %B, ptr noalias %C, ptr %D, pt
 ; COMMON_PRED-NEXT:    br label %[[LOOP_HEADER:.*]]
 ; COMMON_PRED:       [[LOOP_HEADER]]:
 ; COMMON_PRED-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LOOP_LATCH:.*]] ]
-; COMMON_PRED-NEXT:    [[GEP_B:%.*]] = getelementptr double, ptr [[B]], i64 [[IV]]
+; COMMON_PRED-NEXT:    [[GEP_B:%.*]] = getelementptr [8 x i8], ptr [[B]], i64 [[IV]]
 ; COMMON_PRED-NEXT:    [[FIRST_VAL:%.*]] = load double, ptr [[B]], align 8
 ; COMMON_PRED-NEXT:    store double 0.000000e+00, ptr [[D]], align 8
 ; COMMON_PRED-NEXT:    [[COEFF:%.*]] = load double, ptr [[C]], align 8

@@ -22,7 +22,7 @@ define void @test(ptr noundef align 8 dereferenceable_or_null(16) %arr) #0 {
 ; CHECK-NEXT:    br i1 [[ICMP17]], label [[BB18:%.*]], label [[BB6]], !prof [[PROF0:![0-9]+]]
 ; CHECK:       bb18:
 ; CHECK-NEXT:    [[OR:%.*]] = or disjoint i64 [[IV]], 1
-; CHECK-NEXT:    [[GETELEMENTPTR19:%.*]] = getelementptr inbounds i64, ptr [[ARR]], i64 [[OR]]
+; CHECK-NEXT:    [[GETELEMENTPTR19:%.*]] = getelementptr inbounds [8 x i8], ptr [[ARR]], i64 [[OR]]
 ; CHECK-NEXT:    store i64 1, ptr [[GETELEMENTPTR19]], align 8
 ; CHECK-NEXT:    br label [[BB6]]
 ; CHECK:       loop.latch:

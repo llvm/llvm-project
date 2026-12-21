@@ -6,7 +6,7 @@ target triple = "nvptx64-nvidia-cuda"
 
 define i32 @foo(ptr %ptr) {
 ; CHECK-LABEL: @foo(
-; CHECK-NEXT:    [[PTR1:%.*]] = getelementptr i32, ptr [[PTR:%.*]], i32 1
+; CHECK-NEXT:    [[PTR1:%.*]] = getelementptr i8, ptr [[PTR:%.*]], i64 4
 ; CHECK-NEXT:    [[P1:%.*]] = addrspacecast ptr [[PTR1]] to ptr addrspace(1)
 ; CHECK-NEXT:    [[TMP1:%.*]] = load <2 x i32>, ptr [[PTR]], align 8, !invariant.load [[META0:![0-9]+]]
 ; CHECK-NEXT:    [[V01:%.*]] = extractelement <2 x i32> [[TMP1]], i64 0

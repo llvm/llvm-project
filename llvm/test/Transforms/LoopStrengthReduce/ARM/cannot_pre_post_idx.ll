@@ -121,7 +121,7 @@ define i32 @has_load_bad_addr(ptr %p, i32 %n) {
 ; CHECK-NEXT:    [[IDX:%.*]] = phi i32 [ 0, [[ENTRY:%.*]] ], [ [[IDX_NEXT:%.*]], [[LOOP]] ]
 ; CHECK-NEXT:    [[ACC:%.*]] = phi i32 [ 0, [[ENTRY]] ], [ [[ADD:%.*]], [[LOOP]] ]
 ; CHECK-NEXT:    [[AND:%.*]] = and i32 [[IDX]], 64
-; CHECK-NEXT:    [[GEP:%.*]] = getelementptr i32, ptr [[P]], i32 [[AND]]
+; CHECK-NEXT:    [[GEP:%.*]] = getelementptr [4 x i8], ptr [[P]], i32 [[AND]]
 ; CHECK-NEXT:    [[LOAD:%.*]] = load i32, ptr [[GEP]], align 4
 ; CHECK-NEXT:    [[ADD]] = add i32 [[ACC]], [[LOAD]]
 ; CHECK-NEXT:    [[IDX_NEXT]] = add nuw i32 [[IDX]], 1

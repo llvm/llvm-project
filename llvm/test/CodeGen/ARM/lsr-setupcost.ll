@@ -8,20 +8,20 @@ target datalayout = "e-m:e-p:32:32-i64:64-v128:64:128-a:0:32-n32-S64"
 define i32 @arm_mat_add_q15(ptr nocapture readonly %pSrcA, ptr nocapture readonly %pSrcB, ptr nocapture readonly %pDst)  {
 ; CHECK-LABEL: @arm_mat_add_q15(
 ; CHECK-NEXT:  entry:
-; CHECK-NEXT:    [[NUMROWS:%.*]] = getelementptr inbounds [[STRUCT_ARM_MATRIX_INSTANCE_Q15:%.*]], ptr [[PSRCA:%.*]], i32 0, i32 0
+; CHECK-NEXT:    [[NUMROWS:%.*]] = getelementptr inbounds i8, ptr [[PSRCA:%.*]], i32 0
 ; CHECK-NEXT:    [[I0:%.*]] = load i16, ptr [[NUMROWS]], align 4
-; CHECK-NEXT:    [[NUMCOLS:%.*]] = getelementptr inbounds [[STRUCT_ARM_MATRIX_INSTANCE_Q15]], ptr [[PSRCA]], i32 0, i32 1
+; CHECK-NEXT:    [[NUMCOLS:%.*]] = getelementptr inbounds i8, ptr [[PSRCA]], i32 2
 ; CHECK-NEXT:    [[I1:%.*]] = load i16, ptr [[NUMCOLS]], align 2
 ; CHECK-NEXT:    [[MUL:%.*]] = mul i16 [[I1]], [[I0]]
 ; CHECK-NEXT:    [[CMP22:%.*]] = icmp eq i16 [[MUL]], 0
 ; CHECK-NEXT:    br i1 [[CMP22]], label [[WHILE_END:%.*]], label [[WHILE_BODY_PREHEADER:%.*]]
 ; CHECK:       while.body.preheader:
 ; CHECK-NEXT:    [[CONV5:%.*]] = zext i16 [[MUL]] to i32
-; CHECK-NEXT:    [[PDATA2:%.*]] = getelementptr inbounds [[STRUCT_ARM_MATRIX_INSTANCE_Q15]], ptr [[PDST:%.*]], i32 0, i32 2
+; CHECK-NEXT:    [[PDATA2:%.*]] = getelementptr inbounds i8, ptr [[PDST:%.*]], i32 4
 ; CHECK-NEXT:    [[I2:%.*]] = load ptr, ptr [[PDATA2]], align 4
-; CHECK-NEXT:    [[PDATA1:%.*]] = getelementptr inbounds [[STRUCT_ARM_MATRIX_INSTANCE_Q15]], ptr [[PSRCB:%.*]], i32 0, i32 2
+; CHECK-NEXT:    [[PDATA1:%.*]] = getelementptr inbounds i8, ptr [[PSRCB:%.*]], i32 4
 ; CHECK-NEXT:    [[I3:%.*]] = load ptr, ptr [[PDATA1]], align 4
-; CHECK-NEXT:    [[PDATA:%.*]] = getelementptr inbounds [[STRUCT_ARM_MATRIX_INSTANCE_Q15]], ptr [[PSRCA]], i32 0, i32 2
+; CHECK-NEXT:    [[PDATA:%.*]] = getelementptr inbounds i8, ptr [[PSRCA]], i32 4
 ; CHECK-NEXT:    [[I4:%.*]] = load ptr, ptr [[PDATA]], align 4
 ; CHECK-NEXT:    br label [[WHILE_BODY:%.*]]
 ; CHECK:       while.body:
@@ -29,10 +29,10 @@ define i32 @arm_mat_add_q15(ptr nocapture readonly %pSrcA, ptr nocapture readonl
 ; CHECK-NEXT:    [[BLKCNT_025:%.*]] = phi i32 [ [[DEC:%.*]], [[WHILE_BODY]] ], [ [[CONV5]], [[WHILE_BODY_PREHEADER]] ]
 ; CHECK-NEXT:    [[PINB_024:%.*]] = phi ptr [ [[INCDEC_PTR8:%.*]], [[WHILE_BODY]] ], [ [[I3]], [[WHILE_BODY_PREHEADER]] ]
 ; CHECK-NEXT:    [[POUT_023:%.*]] = phi ptr [ [[INCDEC_PTR11:%.*]], [[WHILE_BODY]] ], [ [[I2]], [[WHILE_BODY_PREHEADER]] ]
-; CHECK-NEXT:    [[INCDEC_PTR]] = getelementptr inbounds i16, ptr [[PINA_026]], i32 1
+; CHECK-NEXT:    [[INCDEC_PTR]] = getelementptr inbounds i8, ptr [[PINA_026]], i32 2
 ; CHECK-NEXT:    [[I5:%.*]] = load i16, ptr [[PINA_026]], align 2
 ; CHECK-NEXT:    [[CONV7:%.*]] = sext i16 [[I5]] to i32
-; CHECK-NEXT:    [[INCDEC_PTR8]] = getelementptr inbounds i16, ptr [[PINB_024]], i32 1
+; CHECK-NEXT:    [[INCDEC_PTR8]] = getelementptr inbounds i8, ptr [[PINB_024]], i32 2
 ; CHECK-NEXT:    [[I6:%.*]] = load i16, ptr [[PINB_024]], align 2
 ; CHECK-NEXT:    [[CONV9:%.*]] = sext i16 [[I6]] to i32
 ; CHECK-NEXT:    [[ADD:%.*]] = add nsw i32 [[CONV9]], [[CONV7]]
@@ -41,7 +41,7 @@ define i32 @arm_mat_add_q15(ptr nocapture readonly %pSrcA, ptr nocapture readonl
 ; CHECK-NEXT:    [[I8:%.*]] = icmp slt i32 [[SPEC_SELECT_I]], 32767
 ; CHECK-NEXT:    [[CALL21:%.*]] = select i1 [[I8]], i32 [[SPEC_SELECT_I]], i32 32767
 ; CHECK-NEXT:    [[CONV10:%.*]] = trunc i32 [[CALL21]] to i16
-; CHECK-NEXT:    [[INCDEC_PTR11]] = getelementptr inbounds i16, ptr [[POUT_023]], i32 1
+; CHECK-NEXT:    [[INCDEC_PTR11]] = getelementptr inbounds i8, ptr [[POUT_023]], i32 2
 ; CHECK-NEXT:    store i16 [[CONV10]], ptr [[POUT_023]], align 2
 ; CHECK-NEXT:    [[DEC]] = add nsw i32 [[BLKCNT_025]], -1
 ; CHECK-NEXT:    [[CMP:%.*]] = icmp eq i32 [[DEC]], 0

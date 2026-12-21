@@ -685,10 +685,10 @@ define ptx_kernel void @test_phi(ptr byval(%struct.S) align 4 %input1, ptr byval
 ; SM_60-NEXT:    call void @llvm.memcpy.p0.p101.i64(ptr align 4 [[INPUT1]], ptr addrspace(101) align 4 [[INPUT11]], i64 8, i1 false)
 ; SM_60-NEXT:    br i1 [[COND]], label %[[FIRST:.*]], label %[[SECOND:.*]]
 ; SM_60:       [[FIRST]]:
-; SM_60-NEXT:    [[PTR1:%.*]] = getelementptr inbounds [[STRUCT_S]], ptr [[INPUT1]], i32 0, i32 0
+; SM_60-NEXT:    [[PTR1:%.*]] = getelementptr inbounds i8, ptr [[INPUT1]], i64 0
 ; SM_60-NEXT:    br label %[[MERGE:.*]]
 ; SM_60:       [[SECOND]]:
-; SM_60-NEXT:    [[PTR2:%.*]] = getelementptr inbounds [[STRUCT_S]], ptr [[INPUT13]], i32 0, i32 1
+; SM_60-NEXT:    [[PTR2:%.*]] = getelementptr inbounds i8, ptr [[INPUT13]], i64 4
 ; SM_60-NEXT:    br label %[[MERGE]]
 ; SM_60:       [[MERGE]]:
 ; SM_60-NEXT:    [[PTRNEW:%.*]] = phi ptr [ [[PTR1]], %[[FIRST]] ], [ [[PTR2]], %[[SECOND]] ]
@@ -703,10 +703,10 @@ define ptx_kernel void @test_phi(ptr byval(%struct.S) align 4 %input1, ptr byval
 ; SM_70-NEXT:    [[INPUT1_PARAM_GEN:%.*]] = addrspacecast ptr addrspace(101) [[INPUT1]] to ptr
 ; SM_70-NEXT:    br i1 [[COND]], label %[[FIRST:.*]], label %[[SECOND:.*]]
 ; SM_70:       [[FIRST]]:
-; SM_70-NEXT:    [[PTR1:%.*]] = getelementptr inbounds [[STRUCT_S]], ptr [[INPUT1_PARAM_GEN]], i32 0, i32 0
+; SM_70-NEXT:    [[PTR1:%.*]] = getelementptr inbounds i8, ptr [[INPUT1_PARAM_GEN]], i64 0
 ; SM_70-NEXT:    br label %[[MERGE:.*]]
 ; SM_70:       [[SECOND]]:
-; SM_70-NEXT:    [[PTR2:%.*]] = getelementptr inbounds [[STRUCT_S]], ptr [[INPUT2_PARAM_GEN]], i32 0, i32 1
+; SM_70-NEXT:    [[PTR2:%.*]] = getelementptr inbounds i8, ptr [[INPUT2_PARAM_GEN]], i64 4
 ; SM_70-NEXT:    br label %[[MERGE]]
 ; SM_70:       [[MERGE]]:
 ; SM_70-NEXT:    [[PTRNEW:%.*]] = phi ptr [ [[PTR1]], %[[FIRST]] ], [ [[PTR2]], %[[SECOND]] ]
@@ -723,10 +723,10 @@ define ptx_kernel void @test_phi(ptr byval(%struct.S) align 4 %input1, ptr byval
 ; COPY-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 4 [[INPUT11]], ptr align 4 [[INPUT1]], i64 8, i1 false)
 ; COPY-NEXT:    br i1 [[COND]], label %[[FIRST:.*]], label %[[SECOND:.*]]
 ; COPY:       [[FIRST]]:
-; COPY-NEXT:    [[PTR1:%.*]] = getelementptr inbounds [[STRUCT_S]], ptr [[INPUT11]], i32 0, i32 0
+; COPY-NEXT:    [[PTR1:%.*]] = getelementptr inbounds i8, ptr [[INPUT11]], i64 0
 ; COPY-NEXT:    br label %[[MERGE:.*]]
 ; COPY:       [[SECOND]]:
-; COPY-NEXT:    [[PTR2:%.*]] = getelementptr inbounds [[STRUCT_S]], ptr [[INPUT23]], i32 0, i32 1
+; COPY-NEXT:    [[PTR2:%.*]] = getelementptr inbounds i8, ptr [[INPUT23]], i64 4
 ; COPY-NEXT:    br label %[[MERGE]]
 ; COPY:       [[MERGE]]:
 ; COPY-NEXT:    [[PTRNEW:%.*]] = phi ptr [ [[PTR1]], %[[FIRST]] ], [ [[PTR2]], %[[SECOND]] ]
@@ -805,10 +805,10 @@ define ptx_kernel void @test_phi_write(ptr byval(%struct.S) align 4 %input1, ptr
 ; LOWER-ARGS-NEXT:    call void @llvm.memcpy.p0.p101.i64(ptr align 4 [[INPUT1]], ptr addrspace(101) align 4 [[INPUT11]], i64 8, i1 false)
 ; LOWER-ARGS-NEXT:    br i1 [[COND]], label %[[FIRST:.*]], label %[[SECOND:.*]]
 ; LOWER-ARGS:       [[FIRST]]:
-; LOWER-ARGS-NEXT:    [[PTR1:%.*]] = getelementptr inbounds [[STRUCT_S]], ptr [[INPUT1]], i32 0, i32 0
+; LOWER-ARGS-NEXT:    [[PTR1:%.*]] = getelementptr inbounds i8, ptr [[INPUT1]], i64 0
 ; LOWER-ARGS-NEXT:    br label %[[MERGE:.*]]
 ; LOWER-ARGS:       [[SECOND]]:
-; LOWER-ARGS-NEXT:    [[PTR2:%.*]] = getelementptr inbounds [[STRUCT_S]], ptr [[INPUT2]], i32 0, i32 1
+; LOWER-ARGS-NEXT:    [[PTR2:%.*]] = getelementptr inbounds i8, ptr [[INPUT2]], i64 4
 ; LOWER-ARGS-NEXT:    br label %[[MERGE]]
 ; LOWER-ARGS:       [[MERGE]]:
 ; LOWER-ARGS-NEXT:    [[PTRNEW:%.*]] = phi ptr [ [[PTR1]], %[[FIRST]] ], [ [[PTR2]], %[[SECOND]] ]
@@ -824,10 +824,10 @@ define ptx_kernel void @test_phi_write(ptr byval(%struct.S) align 4 %input1, ptr
 ; COPY-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 4 [[INPUT11]], ptr align 4 [[INPUT1]], i64 8, i1 false)
 ; COPY-NEXT:    br i1 [[COND]], label %[[FIRST:.*]], label %[[SECOND:.*]]
 ; COPY:       [[FIRST]]:
-; COPY-NEXT:    [[PTR1:%.*]] = getelementptr inbounds [[STRUCT_S]], ptr [[INPUT11]], i32 0, i32 0
+; COPY-NEXT:    [[PTR1:%.*]] = getelementptr inbounds i8, ptr [[INPUT11]], i64 0
 ; COPY-NEXT:    br label %[[MERGE:.*]]
 ; COPY:       [[SECOND]]:
-; COPY-NEXT:    [[PTR2:%.*]] = getelementptr inbounds [[STRUCT_S]], ptr [[INPUT22]], i32 0, i32 1
+; COPY-NEXT:    [[PTR2:%.*]] = getelementptr inbounds i8, ptr [[INPUT22]], i64 4
 ; COPY-NEXT:    br label %[[MERGE]]
 ; COPY:       [[MERGE]]:
 ; COPY-NEXT:    [[PTRNEW:%.*]] = phi ptr [ [[PTR1]], %[[FIRST]] ], [ [[PTR2]], %[[SECOND]] ]

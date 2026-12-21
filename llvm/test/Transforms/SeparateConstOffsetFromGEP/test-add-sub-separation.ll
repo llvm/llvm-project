@@ -11,7 +11,7 @@ define void @matchingExtensions(ptr %ap, ptr %bp, ptr %result) {
 ; CHECK-NEXT:    [[EA:%.*]] = sext i32 [[A]] to i64
 ; CHECK-NEXT:    [[ADDEAEB:%.*]] = add nsw i64 [[EA]], [[EB]]
 ; CHECK-NEXT:    [[EXTSUB:%.*]] = sext i32 [[SUBAB]] to i64
-; CHECK-NEXT:    [[IDX:%.*]] = getelementptr i32, ptr [[AP]], i64 [[EXTSUB]]
+; CHECK-NEXT:    [[IDX:%.*]] = getelementptr [4 x i8], ptr [[AP]], i64 [[EXTSUB]]
 ; CHECK-NEXT:    store i64 [[ADDEAEB]], ptr [[RESULT:%.*]]
 ; CHECK-NEXT:    store i32 [[SUBAB]], ptr [[IDX]]
 ; CHECK-NEXT:    ret void

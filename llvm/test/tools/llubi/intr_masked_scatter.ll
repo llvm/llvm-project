@@ -40,24 +40,24 @@ define void @main() {
   ret void
 }
 ; CHECK: Entering function: main
-; CHECK-NEXT:   %ptrs = getelementptr i32, ptr @a, <4 x i64> <i64 3, i64 0, i64 2, i64 1> => { ptr 0x14 [@a + 12], ptr 0x8 [@a], ptr 0x10 [@a + 8], ptr 0xC [@a + 4] }
+; CHECK-NEXT:   %ptrs = getelementptr [4 x i8], ptr @a, <4 x i64> <i64 3, i64 0, i64 2, i64 1> => { ptr 0x14 [@a + 12], ptr 0x8 [@a], ptr 0x10 [@a + 8], ptr 0xC [@a + 4] }
 ; CHECK-NEXT:   call void @llvm.masked.scatter.v4i32.v4p0(<4 x i32> <i32 10, i32 poison, i32 12, i32 poison>, <4 x ptr> align 4 %ptrs, <4 x i1> <i1 true, i1 false, i1 true, i1 false>)
 ; CHECK-NEXT:   %after_scatter = load <4 x i32>, ptr @a, align 4 => { i32 0, i32 1, i32 12, i32 10 }
 ; CHECK-NEXT:   call void @llvm.masked.scatter.v4i32.v4p0(<4 x i32> poison, <4 x ptr> align 4 <ptr poison, ptr null, ptr getelementptr (i8, ptr @a, i64 18), ptr @c>, <4 x i1> zeroinitializer)
-; CHECK-NEXT:   %ptrs_dup = getelementptr i32, ptr @a, <4 x i64> <i64 0, i64 1, i64 0, i64 1> => { ptr 0x8 [@a], ptr 0xC [@a + 4], ptr 0x8 [@a], ptr 0xC [@a + 4] }
+; CHECK-NEXT:   %ptrs_dup = getelementptr [4 x i8], ptr @a, <4 x i64> <i64 0, i64 1, i64 0, i64 1> => { ptr 0x8 [@a], ptr 0xC [@a + 4], ptr 0x8 [@a], ptr 0xC [@a + 4] }
 ; CHECK-NEXT:   call void @llvm.masked.scatter.v4i32.v4p0(<4 x i32> <i32 20, i32 21, i32 22, i32 23>, <4 x ptr> align 4 %ptrs_dup, <4 x i1> <i1 true, i1 true, i1 true, i1 false>)
 ; CHECK-NEXT:   %after_dup = load <4 x i32>, ptr @a, align 4 => { i32 22, i32 21, i32 12, i32 10 }
 ; CHECK-NEXT:   %ptrs_d = getelementptr i8, ptr @d, <2 x i64> <i64 1, i64 0> => { ptr 0x46 [@d + 1], ptr 0x45 [@d] }
 ; CHECK-NEXT:   call void @llvm.masked.scatter.v2i4.v2p0(<2 x i4> <i4 1, i4 2>, <2 x ptr> align 1 %ptrs_d, <2 x i1> splat (i1 true))
 ; CHECK-NEXT:   %d0 = load i4, ptr @d, align 1 => i4 2
 ; CHECK-NEXT:   %d1 = load i4, ptr getelementptr (i8, ptr @d, i64 1), align 1 => i4 1
-; CHECK-NEXT:   %ptrs_b = getelementptr ptr, ptr @b, <2 x i64> <i64 1, i64 0> => { ptr 0x28 [@b + 8], ptr 0x20 [@b] }
+; CHECK-NEXT:   %ptrs_b = getelementptr [8 x i8], ptr @b, <2 x i64> <i64 1, i64 0> => { ptr 0x28 [@b + 8], ptr 0x20 [@b] }
 ; CHECK-NEXT:   call void @llvm.masked.scatter.v2p0.v2p0(<2 x ptr> <ptr @a, ptr poison>, <2 x ptr> align 8 %ptrs_b, <2 x i1> <i1 true, i1 false>)
 ; CHECK-NEXT:   %ptr = load ptr, ptr getelementptr (i8, ptr @b, i64 8), align 8 => ptr 0x8 [@a]
 ; CHECK-NEXT:   %deref = load i32, ptr %ptr, align 4 => i32 22
 ; CHECK-NEXT:   %step = call <vscale x 2 x i64> @llvm.stepvector.nxv2i64() => { i64 0, i64 1, i64 2, i64 3 }
 ; CHECK-NEXT:   %mask = icmp ult <vscale x 2 x i64> %step, splat (i64 3) => { T, T, T, F }
-; CHECK-NEXT:   %ptrs_scalable = getelementptr i32, ptr @a, <vscale x 2 x i64> %step => { ptr 0x8 [@a], ptr 0xC [@a + 4], ptr 0x10 [@a + 8], ptr 0x14 [@a + 12] }
+; CHECK-NEXT:   %ptrs_scalable = getelementptr [4 x i8], ptr @a, <vscale x 2 x i64> %step => { ptr 0x8 [@a], ptr 0xC [@a + 4], ptr 0x10 [@a + 8], ptr 0x14 [@a + 12] }
 ; CHECK-NEXT:   call void @llvm.masked.scatter.nxv2i32.nxv2p0(<vscale x 2 x i32> splat (i32 50), <vscale x 2 x ptr> align 4 %ptrs_scalable, <vscale x 2 x i1> %mask)
 ; CHECK-NEXT:   %after_scalable = load <4 x i32>, ptr @a, align 4 => { i32 50, i32 50, i32 50, i32 10 }
 ; CHECK-NEXT:   ret void

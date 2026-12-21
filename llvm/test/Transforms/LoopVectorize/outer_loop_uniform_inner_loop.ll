@@ -533,7 +533,7 @@ define void @inner_latch_ptr_iv(ptr noalias %A, ptr %begin, ptr %end, i64 %N) {
 ; CHECK-NEXT:    [[TMP3:%.*]] = extractelement <4 x i1> [[TMP2]], i64 0
 ; CHECK-NEXT:    br i1 [[TMP3]], label %[[OUTER_LATCH6]], label %[[INNER_BODY3]]
 ; CHECK:       [[OUTER_LATCH6]]:
-; CHECK-NEXT:    [[TMP4:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[INDEX]]
+; CHECK-NEXT:    [[TMP4:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[INDEX]]
 ; CHECK-NEXT:    store <4 x float> [[TMP1]], ptr [[TMP4]], align 4
 ; CHECK-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], 4
 ; CHECK-NEXT:    [[TMP5:%.*]] = icmp eq i64 [[INDEX_NEXT]], [[N_VEC]]
@@ -583,7 +583,7 @@ define void @inner_latch_fp_cmp(ptr %A, i64 %N, float %X) {
 ; CHECK-NEXT:    br label %[[OUTER_HEADER:.*]]
 ; CHECK:       [[OUTER_HEADER]]:
 ; CHECK-NEXT:    [[OUTER_IV:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[OUTER_IV_NEXT:%.*]], %[[OUTER_LATCH:.*]] ]
-; CHECK-NEXT:    [[A_PTR:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[OUTER_IV]]
+; CHECK-NEXT:    [[A_PTR:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[OUTER_IV]]
 ; CHECK-NEXT:    br label %[[INNER_BODY:.*]]
 ; CHECK:       [[INNER_BODY]]:
 ; CHECK-NEXT:    [[INNER_IV:%.*]] = phi float [ 0.000000e+00, %[[OUTER_HEADER]] ], [ [[INNER_IV_NEXT:%.*]], %[[INNER_BODY]] ]
@@ -643,7 +643,7 @@ define void @inner_start_and_bound_shift_with_outer(ptr noalias %A, ptr noalias 
 ; CHECK:       [[INNER_BODY]]:
 ; CHECK-NEXT:    [[INNER_IV:%.*]] = phi i64 [ [[OUTER_IV]], %[[OUTER_HEADER]] ], [ [[INNER_IV_NEXT:%.*]], %[[INNER_BODY]] ]
 ; CHECK-NEXT:    [[S:%.*]] = phi float [ 0.000000e+00, %[[OUTER_HEADER]] ], [ [[S_NEXT:%.*]], %[[INNER_BODY]] ]
-; CHECK-NEXT:    [[B_PTR:%.*]] = getelementptr inbounds float, ptr [[B]], i64 [[INNER_IV]]
+; CHECK-NEXT:    [[B_PTR:%.*]] = getelementptr inbounds [4 x i8], ptr [[B]], i64 [[INNER_IV]]
 ; CHECK-NEXT:    [[B_VAL:%.*]] = load float, ptr [[B_PTR]], align 4
 ; CHECK-NEXT:    [[S_NEXT]] = fadd float [[S]], [[B_VAL]]
 ; CHECK-NEXT:    [[INNER_IV_NEXT]] = add nsw i64 [[INNER_IV]], 1
@@ -651,7 +651,7 @@ define void @inner_start_and_bound_shift_with_outer(ptr noalias %A, ptr noalias 
 ; CHECK-NEXT:    br i1 [[INNER_CMP]], label %[[OUTER_LATCH]], label %[[INNER_BODY]]
 ; CHECK:       [[OUTER_LATCH]]:
 ; CHECK-NEXT:    [[S_LCSSA:%.*]] = phi float [ [[S_NEXT]], %[[INNER_BODY]] ]
-; CHECK-NEXT:    [[A_PTR:%.*]] = getelementptr inbounds float, ptr [[A]], i64 [[OUTER_IV]]
+; CHECK-NEXT:    [[A_PTR:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[OUTER_IV]]
 ; CHECK-NEXT:    store float [[S_LCSSA]], ptr [[A_PTR]], align 4
 ; CHECK-NEXT:    [[OUTER_IV_NEXT]] = add nuw nsw i64 [[OUTER_IV]], 1
 ; CHECK-NEXT:    [[OUTER_CMP:%.*]] = icmp eq i64 [[OUTER_IV_NEXT]], [[N]]

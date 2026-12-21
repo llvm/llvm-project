@@ -28,29 +28,29 @@ declare  i8 @llvm.ctlz.i8(i8, i1)
 define void @ctlz_2i64() #0 {
 ; SSE-LABEL: @ctlz_2i64(
 ; SSE-NEXT:    [[LD0:%.*]] = load i64, ptr @src64, align 8
-; SSE-NEXT:    [[LD1:%.*]] = load i64, ptr getelementptr inbounds ([4 x i64], ptr @src64, i32 0, i64 1), align 8
+; SSE-NEXT:    [[LD1:%.*]] = load i64, ptr getelementptr inbounds (i8, ptr @src64, i64 8), align 8
 ; SSE-NEXT:    [[CTLZ0:%.*]] = call i64 @llvm.ctlz.i64(i64 [[LD0]], i1 false)
 ; SSE-NEXT:    [[CTLZ1:%.*]] = call i64 @llvm.ctlz.i64(i64 [[LD1]], i1 false)
 ; SSE-NEXT:    store i64 [[CTLZ0]], ptr @dst64, align 8
-; SSE-NEXT:    store i64 [[CTLZ1]], ptr getelementptr inbounds ([4 x i64], ptr @dst64, i32 0, i64 1), align 8
+; SSE-NEXT:    store i64 [[CTLZ1]], ptr getelementptr inbounds (i8, ptr @dst64, i64 8), align 8
 ; SSE-NEXT:    ret void
 ;
 ; AVX1-LABEL: @ctlz_2i64(
 ; AVX1-NEXT:    [[LD0:%.*]] = load i64, ptr @src64, align 8
-; AVX1-NEXT:    [[LD1:%.*]] = load i64, ptr getelementptr inbounds ([4 x i64], ptr @src64, i32 0, i64 1), align 8
+; AVX1-NEXT:    [[LD1:%.*]] = load i64, ptr getelementptr inbounds (i8, ptr @src64, i64 8), align 8
 ; AVX1-NEXT:    [[CTLZ0:%.*]] = call i64 @llvm.ctlz.i64(i64 [[LD0]], i1 false)
 ; AVX1-NEXT:    [[CTLZ1:%.*]] = call i64 @llvm.ctlz.i64(i64 [[LD1]], i1 false)
 ; AVX1-NEXT:    store i64 [[CTLZ0]], ptr @dst64, align 8
-; AVX1-NEXT:    store i64 [[CTLZ1]], ptr getelementptr inbounds ([4 x i64], ptr @dst64, i32 0, i64 1), align 8
+; AVX1-NEXT:    store i64 [[CTLZ1]], ptr getelementptr inbounds (i8, ptr @dst64, i64 8), align 8
 ; AVX1-NEXT:    ret void
 ;
 ; AVX2-LABEL: @ctlz_2i64(
 ; AVX2-NEXT:    [[LD0:%.*]] = load i64, ptr @src64, align 8
-; AVX2-NEXT:    [[LD1:%.*]] = load i64, ptr getelementptr inbounds ([4 x i64], ptr @src64, i32 0, i64 1), align 8
+; AVX2-NEXT:    [[LD1:%.*]] = load i64, ptr getelementptr inbounds (i8, ptr @src64, i64 8), align 8
 ; AVX2-NEXT:    [[CTLZ0:%.*]] = call i64 @llvm.ctlz.i64(i64 [[LD0]], i1 false)
 ; AVX2-NEXT:    [[CTLZ1:%.*]] = call i64 @llvm.ctlz.i64(i64 [[LD1]], i1 false)
 ; AVX2-NEXT:    store i64 [[CTLZ0]], ptr @dst64, align 8
-; AVX2-NEXT:    store i64 [[CTLZ1]], ptr getelementptr inbounds ([4 x i64], ptr @dst64, i32 0, i64 1), align 8
+; AVX2-NEXT:    store i64 [[CTLZ1]], ptr getelementptr inbounds (i8, ptr @dst64, i64 8), align 8
 ; AVX2-NEXT:    ret void
 ;
 ; AVX512-LABEL: @ctlz_2i64(
@@ -71,47 +71,47 @@ define void @ctlz_2i64() #0 {
 define void @ctlz_4i64() #0 {
 ; SSE-LABEL: @ctlz_4i64(
 ; SSE-NEXT:    [[LD0:%.*]] = load i64, ptr @src64, align 4
-; SSE-NEXT:    [[LD1:%.*]] = load i64, ptr getelementptr inbounds ([4 x i64], ptr @src64, i64 0, i64 1), align 4
-; SSE-NEXT:    [[LD2:%.*]] = load i64, ptr getelementptr inbounds ([4 x i64], ptr @src64, i64 0, i64 2), align 4
-; SSE-NEXT:    [[LD3:%.*]] = load i64, ptr getelementptr inbounds ([4 x i64], ptr @src64, i64 0, i64 3), align 4
+; SSE-NEXT:    [[LD1:%.*]] = load i64, ptr getelementptr inbounds (i8, ptr @src64, i64 8), align 4
+; SSE-NEXT:    [[LD2:%.*]] = load i64, ptr getelementptr inbounds (i8, ptr @src64, i64 16), align 4
+; SSE-NEXT:    [[LD3:%.*]] = load i64, ptr getelementptr inbounds (i8, ptr @src64, i64 24), align 4
 ; SSE-NEXT:    [[CTLZ0:%.*]] = call i64 @llvm.ctlz.i64(i64 [[LD0]], i1 false)
 ; SSE-NEXT:    [[CTLZ1:%.*]] = call i64 @llvm.ctlz.i64(i64 [[LD1]], i1 false)
 ; SSE-NEXT:    [[CTLZ2:%.*]] = call i64 @llvm.ctlz.i64(i64 [[LD2]], i1 false)
 ; SSE-NEXT:    [[CTLZ3:%.*]] = call i64 @llvm.ctlz.i64(i64 [[LD3]], i1 false)
 ; SSE-NEXT:    store i64 [[CTLZ0]], ptr @dst64, align 4
-; SSE-NEXT:    store i64 [[CTLZ1]], ptr getelementptr inbounds ([4 x i64], ptr @dst64, i64 0, i64 1), align 4
-; SSE-NEXT:    store i64 [[CTLZ2]], ptr getelementptr inbounds ([4 x i64], ptr @dst64, i64 0, i64 2), align 4
-; SSE-NEXT:    store i64 [[CTLZ3]], ptr getelementptr inbounds ([4 x i64], ptr @dst64, i64 0, i64 3), align 4
+; SSE-NEXT:    store i64 [[CTLZ1]], ptr getelementptr inbounds (i8, ptr @dst64, i64 8), align 4
+; SSE-NEXT:    store i64 [[CTLZ2]], ptr getelementptr inbounds (i8, ptr @dst64, i64 16), align 4
+; SSE-NEXT:    store i64 [[CTLZ3]], ptr getelementptr inbounds (i8, ptr @dst64, i64 24), align 4
 ; SSE-NEXT:    ret void
 ;
 ; AVX1-LABEL: @ctlz_4i64(
 ; AVX1-NEXT:    [[LD0:%.*]] = load i64, ptr @src64, align 4
-; AVX1-NEXT:    [[LD1:%.*]] = load i64, ptr getelementptr inbounds ([4 x i64], ptr @src64, i64 0, i64 1), align 4
-; AVX1-NEXT:    [[LD2:%.*]] = load i64, ptr getelementptr inbounds ([4 x i64], ptr @src64, i64 0, i64 2), align 4
-; AVX1-NEXT:    [[LD3:%.*]] = load i64, ptr getelementptr inbounds ([4 x i64], ptr @src64, i64 0, i64 3), align 4
+; AVX1-NEXT:    [[LD1:%.*]] = load i64, ptr getelementptr inbounds (i8, ptr @src64, i64 8), align 4
+; AVX1-NEXT:    [[LD2:%.*]] = load i64, ptr getelementptr inbounds (i8, ptr @src64, i64 16), align 4
+; AVX1-NEXT:    [[LD3:%.*]] = load i64, ptr getelementptr inbounds (i8, ptr @src64, i64 24), align 4
 ; AVX1-NEXT:    [[CTLZ0:%.*]] = call i64 @llvm.ctlz.i64(i64 [[LD0]], i1 false)
 ; AVX1-NEXT:    [[CTLZ1:%.*]] = call i64 @llvm.ctlz.i64(i64 [[LD1]], i1 false)
 ; AVX1-NEXT:    [[CTLZ2:%.*]] = call i64 @llvm.ctlz.i64(i64 [[LD2]], i1 false)
 ; AVX1-NEXT:    [[CTLZ3:%.*]] = call i64 @llvm.ctlz.i64(i64 [[LD3]], i1 false)
 ; AVX1-NEXT:    store i64 [[CTLZ0]], ptr @dst64, align 4
-; AVX1-NEXT:    store i64 [[CTLZ1]], ptr getelementptr inbounds ([4 x i64], ptr @dst64, i64 0, i64 1), align 4
-; AVX1-NEXT:    store i64 [[CTLZ2]], ptr getelementptr inbounds ([4 x i64], ptr @dst64, i64 0, i64 2), align 4
-; AVX1-NEXT:    store i64 [[CTLZ3]], ptr getelementptr inbounds ([4 x i64], ptr @dst64, i64 0, i64 3), align 4
+; AVX1-NEXT:    store i64 [[CTLZ1]], ptr getelementptr inbounds (i8, ptr @dst64, i64 8), align 4
+; AVX1-NEXT:    store i64 [[CTLZ2]], ptr getelementptr inbounds (i8, ptr @dst64, i64 16), align 4
+; AVX1-NEXT:    store i64 [[CTLZ3]], ptr getelementptr inbounds (i8, ptr @dst64, i64 24), align 4
 ; AVX1-NEXT:    ret void
 ;
 ; AVX2-LABEL: @ctlz_4i64(
 ; AVX2-NEXT:    [[LD0:%.*]] = load i64, ptr @src64, align 4
-; AVX2-NEXT:    [[LD1:%.*]] = load i64, ptr getelementptr inbounds ([4 x i64], ptr @src64, i64 0, i64 1), align 4
-; AVX2-NEXT:    [[LD2:%.*]] = load i64, ptr getelementptr inbounds ([4 x i64], ptr @src64, i64 0, i64 2), align 4
-; AVX2-NEXT:    [[LD3:%.*]] = load i64, ptr getelementptr inbounds ([4 x i64], ptr @src64, i64 0, i64 3), align 4
+; AVX2-NEXT:    [[LD1:%.*]] = load i64, ptr getelementptr inbounds (i8, ptr @src64, i64 8), align 4
+; AVX2-NEXT:    [[LD2:%.*]] = load i64, ptr getelementptr inbounds (i8, ptr @src64, i64 16), align 4
+; AVX2-NEXT:    [[LD3:%.*]] = load i64, ptr getelementptr inbounds (i8, ptr @src64, i64 24), align 4
 ; AVX2-NEXT:    [[CTLZ0:%.*]] = call i64 @llvm.ctlz.i64(i64 [[LD0]], i1 false)
 ; AVX2-NEXT:    [[CTLZ1:%.*]] = call i64 @llvm.ctlz.i64(i64 [[LD1]], i1 false)
 ; AVX2-NEXT:    [[CTLZ2:%.*]] = call i64 @llvm.ctlz.i64(i64 [[LD2]], i1 false)
 ; AVX2-NEXT:    [[CTLZ3:%.*]] = call i64 @llvm.ctlz.i64(i64 [[LD3]], i1 false)
 ; AVX2-NEXT:    store i64 [[CTLZ0]], ptr @dst64, align 4
-; AVX2-NEXT:    store i64 [[CTLZ1]], ptr getelementptr inbounds ([4 x i64], ptr @dst64, i64 0, i64 1), align 4
-; AVX2-NEXT:    store i64 [[CTLZ2]], ptr getelementptr inbounds ([4 x i64], ptr @dst64, i64 0, i64 2), align 4
-; AVX2-NEXT:    store i64 [[CTLZ3]], ptr getelementptr inbounds ([4 x i64], ptr @dst64, i64 0, i64 3), align 4
+; AVX2-NEXT:    store i64 [[CTLZ1]], ptr getelementptr inbounds (i8, ptr @dst64, i64 8), align 4
+; AVX2-NEXT:    store i64 [[CTLZ2]], ptr getelementptr inbounds (i8, ptr @dst64, i64 16), align 4
+; AVX2-NEXT:    store i64 [[CTLZ3]], ptr getelementptr inbounds (i8, ptr @dst64, i64 24), align 4
 ; AVX2-NEXT:    ret void
 ;
 ; AVX512-LABEL: @ctlz_4i64(
@@ -138,32 +138,32 @@ define void @ctlz_4i64() #0 {
 define void @ctlz_4i32() #0 {
 ; SSE-LABEL: @ctlz_4i32(
 ; SSE-NEXT:    [[LD0:%.*]] = load i32, ptr @src32, align 4
-; SSE-NEXT:    [[LD1:%.*]] = load i32, ptr getelementptr inbounds ([8 x i32], ptr @src32, i32 0, i64 1), align 4
-; SSE-NEXT:    [[LD2:%.*]] = load i32, ptr getelementptr inbounds ([8 x i32], ptr @src32, i32 0, i64 2), align 4
-; SSE-NEXT:    [[LD3:%.*]] = load i32, ptr getelementptr inbounds ([8 x i32], ptr @src32, i32 0, i64 3), align 4
+; SSE-NEXT:    [[LD1:%.*]] = load i32, ptr getelementptr inbounds (i8, ptr @src32, i64 4), align 4
+; SSE-NEXT:    [[LD2:%.*]] = load i32, ptr getelementptr inbounds (i8, ptr @src32, i64 8), align 4
+; SSE-NEXT:    [[LD3:%.*]] = load i32, ptr getelementptr inbounds (i8, ptr @src32, i64 12), align 4
 ; SSE-NEXT:    [[CTLZ0:%.*]] = call i32 @llvm.ctlz.i32(i32 [[LD0]], i1 false)
 ; SSE-NEXT:    [[CTLZ1:%.*]] = call i32 @llvm.ctlz.i32(i32 [[LD1]], i1 false)
 ; SSE-NEXT:    [[CTLZ2:%.*]] = call i32 @llvm.ctlz.i32(i32 [[LD2]], i1 false)
 ; SSE-NEXT:    [[CTLZ3:%.*]] = call i32 @llvm.ctlz.i32(i32 [[LD3]], i1 false)
 ; SSE-NEXT:    store i32 [[CTLZ0]], ptr @dst32, align 4
-; SSE-NEXT:    store i32 [[CTLZ1]], ptr getelementptr inbounds ([8 x i32], ptr @dst32, i32 0, i64 1), align 4
-; SSE-NEXT:    store i32 [[CTLZ2]], ptr getelementptr inbounds ([8 x i32], ptr @dst32, i32 0, i64 2), align 4
-; SSE-NEXT:    store i32 [[CTLZ3]], ptr getelementptr inbounds ([8 x i32], ptr @dst32, i32 0, i64 3), align 4
+; SSE-NEXT:    store i32 [[CTLZ1]], ptr getelementptr inbounds (i8, ptr @dst32, i64 4), align 4
+; SSE-NEXT:    store i32 [[CTLZ2]], ptr getelementptr inbounds (i8, ptr @dst32, i64 8), align 4
+; SSE-NEXT:    store i32 [[CTLZ3]], ptr getelementptr inbounds (i8, ptr @dst32, i64 12), align 4
 ; SSE-NEXT:    ret void
 ;
 ; AVX1-LABEL: @ctlz_4i32(
 ; AVX1-NEXT:    [[LD0:%.*]] = load i32, ptr @src32, align 4
-; AVX1-NEXT:    [[LD1:%.*]] = load i32, ptr getelementptr inbounds ([8 x i32], ptr @src32, i32 0, i64 1), align 4
-; AVX1-NEXT:    [[LD2:%.*]] = load i32, ptr getelementptr inbounds ([8 x i32], ptr @src32, i32 0, i64 2), align 4
-; AVX1-NEXT:    [[LD3:%.*]] = load i32, ptr getelementptr inbounds ([8 x i32], ptr @src32, i32 0, i64 3), align 4
+; AVX1-NEXT:    [[LD1:%.*]] = load i32, ptr getelementptr inbounds (i8, ptr @src32, i64 4), align 4
+; AVX1-NEXT:    [[LD2:%.*]] = load i32, ptr getelementptr inbounds (i8, ptr @src32, i64 8), align 4
+; AVX1-NEXT:    [[LD3:%.*]] = load i32, ptr getelementptr inbounds (i8, ptr @src32, i64 12), align 4
 ; AVX1-NEXT:    [[CTLZ0:%.*]] = call i32 @llvm.ctlz.i32(i32 [[LD0]], i1 false)
 ; AVX1-NEXT:    [[CTLZ1:%.*]] = call i32 @llvm.ctlz.i32(i32 [[LD1]], i1 false)
 ; AVX1-NEXT:    [[CTLZ2:%.*]] = call i32 @llvm.ctlz.i32(i32 [[LD2]], i1 false)
 ; AVX1-NEXT:    [[CTLZ3:%.*]] = call i32 @llvm.ctlz.i32(i32 [[LD3]], i1 false)
 ; AVX1-NEXT:    store i32 [[CTLZ0]], ptr @dst32, align 4
-; AVX1-NEXT:    store i32 [[CTLZ1]], ptr getelementptr inbounds ([8 x i32], ptr @dst32, i32 0, i64 1), align 4
-; AVX1-NEXT:    store i32 [[CTLZ2]], ptr getelementptr inbounds ([8 x i32], ptr @dst32, i32 0, i64 2), align 4
-; AVX1-NEXT:    store i32 [[CTLZ3]], ptr getelementptr inbounds ([8 x i32], ptr @dst32, i32 0, i64 3), align 4
+; AVX1-NEXT:    store i32 [[CTLZ1]], ptr getelementptr inbounds (i8, ptr @dst32, i64 4), align 4
+; AVX1-NEXT:    store i32 [[CTLZ2]], ptr getelementptr inbounds (i8, ptr @dst32, i64 8), align 4
+; AVX1-NEXT:    store i32 [[CTLZ3]], ptr getelementptr inbounds (i8, ptr @dst32, i64 12), align 4
 ; AVX1-NEXT:    ret void
 ;
 ; AVX2-LABEL: @ctlz_4i32(
@@ -196,13 +196,13 @@ define void @ctlz_4i32() #0 {
 define void @ctlz_8i32() #0 {
 ; SSE-LABEL: @ctlz_8i32(
 ; SSE-NEXT:    [[LD0:%.*]] = load i32, ptr @src32, align 2
-; SSE-NEXT:    [[LD1:%.*]] = load i32, ptr getelementptr inbounds ([8 x i32], ptr @src32, i32 0, i64 1), align 2
-; SSE-NEXT:    [[LD2:%.*]] = load i32, ptr getelementptr inbounds ([8 x i32], ptr @src32, i32 0, i64 2), align 2
-; SSE-NEXT:    [[LD3:%.*]] = load i32, ptr getelementptr inbounds ([8 x i32], ptr @src32, i32 0, i64 3), align 2
-; SSE-NEXT:    [[LD4:%.*]] = load i32, ptr getelementptr inbounds ([8 x i32], ptr @src32, i32 0, i64 4), align 2
-; SSE-NEXT:    [[LD5:%.*]] = load i32, ptr getelementptr inbounds ([8 x i32], ptr @src32, i32 0, i64 5), align 2
-; SSE-NEXT:    [[LD6:%.*]] = load i32, ptr getelementptr inbounds ([8 x i32], ptr @src32, i32 0, i64 6), align 2
-; SSE-NEXT:    [[LD7:%.*]] = load i32, ptr getelementptr inbounds ([8 x i32], ptr @src32, i32 0, i64 7), align 2
+; SSE-NEXT:    [[LD1:%.*]] = load i32, ptr getelementptr inbounds (i8, ptr @src32, i64 4), align 2
+; SSE-NEXT:    [[LD2:%.*]] = load i32, ptr getelementptr inbounds (i8, ptr @src32, i64 8), align 2
+; SSE-NEXT:    [[LD3:%.*]] = load i32, ptr getelementptr inbounds (i8, ptr @src32, i64 12), align 2
+; SSE-NEXT:    [[LD4:%.*]] = load i32, ptr getelementptr inbounds (i8, ptr @src32, i64 16), align 2
+; SSE-NEXT:    [[LD5:%.*]] = load i32, ptr getelementptr inbounds (i8, ptr @src32, i64 20), align 2
+; SSE-NEXT:    [[LD6:%.*]] = load i32, ptr getelementptr inbounds (i8, ptr @src32, i64 24), align 2
+; SSE-NEXT:    [[LD7:%.*]] = load i32, ptr getelementptr inbounds (i8, ptr @src32, i64 28), align 2
 ; SSE-NEXT:    [[CTLZ0:%.*]] = call i32 @llvm.ctlz.i32(i32 [[LD0]], i1 false)
 ; SSE-NEXT:    [[CTLZ1:%.*]] = call i32 @llvm.ctlz.i32(i32 [[LD1]], i1 false)
 ; SSE-NEXT:    [[CTLZ2:%.*]] = call i32 @llvm.ctlz.i32(i32 [[LD2]], i1 false)
@@ -212,24 +212,24 @@ define void @ctlz_8i32() #0 {
 ; SSE-NEXT:    [[CTLZ6:%.*]] = call i32 @llvm.ctlz.i32(i32 [[LD6]], i1 false)
 ; SSE-NEXT:    [[CTLZ7:%.*]] = call i32 @llvm.ctlz.i32(i32 [[LD7]], i1 false)
 ; SSE-NEXT:    store i32 [[CTLZ0]], ptr @dst32, align 2
-; SSE-NEXT:    store i32 [[CTLZ1]], ptr getelementptr inbounds ([8 x i32], ptr @dst32, i32 0, i64 1), align 2
-; SSE-NEXT:    store i32 [[CTLZ2]], ptr getelementptr inbounds ([8 x i32], ptr @dst32, i32 0, i64 2), align 2
-; SSE-NEXT:    store i32 [[CTLZ3]], ptr getelementptr inbounds ([8 x i32], ptr @dst32, i32 0, i64 3), align 2
-; SSE-NEXT:    store i32 [[CTLZ4]], ptr getelementptr inbounds ([8 x i32], ptr @dst32, i32 0, i64 4), align 2
-; SSE-NEXT:    store i32 [[CTLZ5]], ptr getelementptr inbounds ([8 x i32], ptr @dst32, i32 0, i64 5), align 2
-; SSE-NEXT:    store i32 [[CTLZ6]], ptr getelementptr inbounds ([8 x i32], ptr @dst32, i32 0, i64 6), align 2
-; SSE-NEXT:    store i32 [[CTLZ7]], ptr getelementptr inbounds ([8 x i32], ptr @dst32, i32 0, i64 7), align 2
+; SSE-NEXT:    store i32 [[CTLZ1]], ptr getelementptr inbounds (i8, ptr @dst32, i64 4), align 2
+; SSE-NEXT:    store i32 [[CTLZ2]], ptr getelementptr inbounds (i8, ptr @dst32, i64 8), align 2
+; SSE-NEXT:    store i32 [[CTLZ3]], ptr getelementptr inbounds (i8, ptr @dst32, i64 12), align 2
+; SSE-NEXT:    store i32 [[CTLZ4]], ptr getelementptr inbounds (i8, ptr @dst32, i64 16), align 2
+; SSE-NEXT:    store i32 [[CTLZ5]], ptr getelementptr inbounds (i8, ptr @dst32, i64 20), align 2
+; SSE-NEXT:    store i32 [[CTLZ6]], ptr getelementptr inbounds (i8, ptr @dst32, i64 24), align 2
+; SSE-NEXT:    store i32 [[CTLZ7]], ptr getelementptr inbounds (i8, ptr @dst32, i64 28), align 2
 ; SSE-NEXT:    ret void
 ;
 ; AVX1-LABEL: @ctlz_8i32(
 ; AVX1-NEXT:    [[LD0:%.*]] = load i32, ptr @src32, align 2
-; AVX1-NEXT:    [[LD1:%.*]] = load i32, ptr getelementptr inbounds ([8 x i32], ptr @src32, i32 0, i64 1), align 2
-; AVX1-NEXT:    [[LD2:%.*]] = load i32, ptr getelementptr inbounds ([8 x i32], ptr @src32, i32 0, i64 2), align 2
-; AVX1-NEXT:    [[LD3:%.*]] = load i32, ptr getelementptr inbounds ([8 x i32], ptr @src32, i32 0, i64 3), align 2
-; AVX1-NEXT:    [[LD4:%.*]] = load i32, ptr getelementptr inbounds ([8 x i32], ptr @src32, i32 0, i64 4), align 2
-; AVX1-NEXT:    [[LD5:%.*]] = load i32, ptr getelementptr inbounds ([8 x i32], ptr @src32, i32 0, i64 5), align 2
-; AVX1-NEXT:    [[LD6:%.*]] = load i32, ptr getelementptr inbounds ([8 x i32], ptr @src32, i32 0, i64 6), align 2
-; AVX1-NEXT:    [[LD7:%.*]] = load i32, ptr getelementptr inbounds ([8 x i32], ptr @src32, i32 0, i64 7), align 2
+; AVX1-NEXT:    [[LD1:%.*]] = load i32, ptr getelementptr inbounds (i8, ptr @src32, i64 4), align 2
+; AVX1-NEXT:    [[LD2:%.*]] = load i32, ptr getelementptr inbounds (i8, ptr @src32, i64 8), align 2
+; AVX1-NEXT:    [[LD3:%.*]] = load i32, ptr getelementptr inbounds (i8, ptr @src32, i64 12), align 2
+; AVX1-NEXT:    [[LD4:%.*]] = load i32, ptr getelementptr inbounds (i8, ptr @src32, i64 16), align 2
+; AVX1-NEXT:    [[LD5:%.*]] = load i32, ptr getelementptr inbounds (i8, ptr @src32, i64 20), align 2
+; AVX1-NEXT:    [[LD6:%.*]] = load i32, ptr getelementptr inbounds (i8, ptr @src32, i64 24), align 2
+; AVX1-NEXT:    [[LD7:%.*]] = load i32, ptr getelementptr inbounds (i8, ptr @src32, i64 28), align 2
 ; AVX1-NEXT:    [[CTLZ0:%.*]] = call i32 @llvm.ctlz.i32(i32 [[LD0]], i1 false)
 ; AVX1-NEXT:    [[CTLZ1:%.*]] = call i32 @llvm.ctlz.i32(i32 [[LD1]], i1 false)
 ; AVX1-NEXT:    [[CTLZ2:%.*]] = call i32 @llvm.ctlz.i32(i32 [[LD2]], i1 false)
@@ -239,13 +239,13 @@ define void @ctlz_8i32() #0 {
 ; AVX1-NEXT:    [[CTLZ6:%.*]] = call i32 @llvm.ctlz.i32(i32 [[LD6]], i1 false)
 ; AVX1-NEXT:    [[CTLZ7:%.*]] = call i32 @llvm.ctlz.i32(i32 [[LD7]], i1 false)
 ; AVX1-NEXT:    store i32 [[CTLZ0]], ptr @dst32, align 2
-; AVX1-NEXT:    store i32 [[CTLZ1]], ptr getelementptr inbounds ([8 x i32], ptr @dst32, i32 0, i64 1), align 2
-; AVX1-NEXT:    store i32 [[CTLZ2]], ptr getelementptr inbounds ([8 x i32], ptr @dst32, i32 0, i64 2), align 2
-; AVX1-NEXT:    store i32 [[CTLZ3]], ptr getelementptr inbounds ([8 x i32], ptr @dst32, i32 0, i64 3), align 2
-; AVX1-NEXT:    store i32 [[CTLZ4]], ptr getelementptr inbounds ([8 x i32], ptr @dst32, i32 0, i64 4), align 2
-; AVX1-NEXT:    store i32 [[CTLZ5]], ptr getelementptr inbounds ([8 x i32], ptr @dst32, i32 0, i64 5), align 2
-; AVX1-NEXT:    store i32 [[CTLZ6]], ptr getelementptr inbounds ([8 x i32], ptr @dst32, i32 0, i64 6), align 2
-; AVX1-NEXT:    store i32 [[CTLZ7]], ptr getelementptr inbounds ([8 x i32], ptr @dst32, i32 0, i64 7), align 2
+; AVX1-NEXT:    store i32 [[CTLZ1]], ptr getelementptr inbounds (i8, ptr @dst32, i64 4), align 2
+; AVX1-NEXT:    store i32 [[CTLZ2]], ptr getelementptr inbounds (i8, ptr @dst32, i64 8), align 2
+; AVX1-NEXT:    store i32 [[CTLZ3]], ptr getelementptr inbounds (i8, ptr @dst32, i64 12), align 2
+; AVX1-NEXT:    store i32 [[CTLZ4]], ptr getelementptr inbounds (i8, ptr @dst32, i64 16), align 2
+; AVX1-NEXT:    store i32 [[CTLZ5]], ptr getelementptr inbounds (i8, ptr @dst32, i64 20), align 2
+; AVX1-NEXT:    store i32 [[CTLZ6]], ptr getelementptr inbounds (i8, ptr @dst32, i64 24), align 2
+; AVX1-NEXT:    store i32 [[CTLZ7]], ptr getelementptr inbounds (i8, ptr @dst32, i64 28), align 2
 ; AVX1-NEXT:    ret void
 ;
 ; AVX2-LABEL: @ctlz_8i32(
@@ -326,9 +326,9 @@ define void @ctlz_16i16() #0 {
 ; SSE-NEXT:    [[TMP1:%.*]] = load <8 x i16>, ptr @src16, align 2
 ; SSE-NEXT:    [[TMP2:%.*]] = call <8 x i16> @llvm.ctlz.v8i16(<8 x i16> [[TMP1]], i1 false)
 ; SSE-NEXT:    store <8 x i16> [[TMP2]], ptr @dst16, align 2
-; SSE-NEXT:    [[TMP3:%.*]] = load <8 x i16>, ptr getelementptr inbounds ([16 x i16], ptr @src16, i16 0, i64 8), align 2
+; SSE-NEXT:    [[TMP3:%.*]] = load <8 x i16>, ptr getelementptr inbounds (i8, ptr @src16, i64 16), align 2
 ; SSE-NEXT:    [[TMP4:%.*]] = call <8 x i16> @llvm.ctlz.v8i16(<8 x i16> [[TMP3]], i1 false)
-; SSE-NEXT:    store <8 x i16> [[TMP4]], ptr getelementptr inbounds ([16 x i16], ptr @dst16, i16 0, i64 8), align 2
+; SSE-NEXT:    store <8 x i16> [[TMP4]], ptr getelementptr inbounds (i8, ptr @dst16, i64 16), align 2
 ; SSE-NEXT:    ret void
 ;
 ; AVX-LABEL: @ctlz_16i16(
@@ -451,9 +451,9 @@ define void @ctlz_32i8() #0 {
 ; SSE-NEXT:    [[TMP1:%.*]] = load <16 x i8>, ptr @src8, align 1
 ; SSE-NEXT:    [[TMP2:%.*]] = call <16 x i8> @llvm.ctlz.v16i8(<16 x i8> [[TMP1]], i1 false)
 ; SSE-NEXT:    store <16 x i8> [[TMP2]], ptr @dst8, align 1
-; SSE-NEXT:    [[TMP3:%.*]] = load <16 x i8>, ptr getelementptr inbounds ([32 x i8], ptr @src8, i8 0, i64 16), align 1
+; SSE-NEXT:    [[TMP3:%.*]] = load <16 x i8>, ptr getelementptr inbounds (i8, ptr @src8, i64 16), align 1
 ; SSE-NEXT:    [[TMP4:%.*]] = call <16 x i8> @llvm.ctlz.v16i8(<16 x i8> [[TMP3]], i1 false)
-; SSE-NEXT:    store <16 x i8> [[TMP4]], ptr getelementptr inbounds ([32 x i8], ptr @dst8, i8 0, i64 16), align 1
+; SSE-NEXT:    store <16 x i8> [[TMP4]], ptr getelementptr inbounds (i8, ptr @dst8, i64 16), align 1
 ; SSE-NEXT:    ret void
 ;
 ; AVX-LABEL: @ctlz_32i8(
@@ -568,29 +568,29 @@ define void @ctlz_32i8() #0 {
 define void @ctlz_poison_2i64() #0 {
 ; SSE-LABEL: @ctlz_poison_2i64(
 ; SSE-NEXT:    [[LD0:%.*]] = load i64, ptr @src64, align 8
-; SSE-NEXT:    [[LD1:%.*]] = load i64, ptr getelementptr inbounds ([4 x i64], ptr @src64, i32 0, i64 1), align 8
+; SSE-NEXT:    [[LD1:%.*]] = load i64, ptr getelementptr inbounds (i8, ptr @src64, i64 8), align 8
 ; SSE-NEXT:    [[CTLZ0:%.*]] = call i64 @llvm.ctlz.i64(i64 [[LD0]], i1 true)
 ; SSE-NEXT:    [[CTLZ1:%.*]] = call i64 @llvm.ctlz.i64(i64 [[LD1]], i1 true)
 ; SSE-NEXT:    store i64 [[CTLZ0]], ptr @dst64, align 8
-; SSE-NEXT:    store i64 [[CTLZ1]], ptr getelementptr inbounds ([4 x i64], ptr @dst64, i32 0, i64 1), align 8
+; SSE-NEXT:    store i64 [[CTLZ1]], ptr getelementptr inbounds (i8, ptr @dst64, i64 8), align 8
 ; SSE-NEXT:    ret void
 ;
 ; AVX1-LABEL: @ctlz_poison_2i64(
 ; AVX1-NEXT:    [[LD0:%.*]] = load i64, ptr @src64, align 8
-; AVX1-NEXT:    [[LD1:%.*]] = load i64, ptr getelementptr inbounds ([4 x i64], ptr @src64, i32 0, i64 1), align 8
+; AVX1-NEXT:    [[LD1:%.*]] = load i64, ptr getelementptr inbounds (i8, ptr @src64, i64 8), align 8
 ; AVX1-NEXT:    [[CTLZ0:%.*]] = call i64 @llvm.ctlz.i64(i64 [[LD0]], i1 true)
 ; AVX1-NEXT:    [[CTLZ1:%.*]] = call i64 @llvm.ctlz.i64(i64 [[LD1]], i1 true)
 ; AVX1-NEXT:    store i64 [[CTLZ0]], ptr @dst64, align 8
-; AVX1-NEXT:    store i64 [[CTLZ1]], ptr getelementptr inbounds ([4 x i64], ptr @dst64, i32 0, i64 1), align 8
+; AVX1-NEXT:    store i64 [[CTLZ1]], ptr getelementptr inbounds (i8, ptr @dst64, i64 8), align 8
 ; AVX1-NEXT:    ret void
 ;
 ; AVX2-LABEL: @ctlz_poison_2i64(
 ; AVX2-NEXT:    [[LD0:%.*]] = load i64, ptr @src64, align 8
-; AVX2-NEXT:    [[LD1:%.*]] = load i64, ptr getelementptr inbounds ([4 x i64], ptr @src64, i32 0, i64 1), align 8
+; AVX2-NEXT:    [[LD1:%.*]] = load i64, ptr getelementptr inbounds (i8, ptr @src64, i64 8), align 8
 ; AVX2-NEXT:    [[CTLZ0:%.*]] = call i64 @llvm.ctlz.i64(i64 [[LD0]], i1 true)
 ; AVX2-NEXT:    [[CTLZ1:%.*]] = call i64 @llvm.ctlz.i64(i64 [[LD1]], i1 true)
 ; AVX2-NEXT:    store i64 [[CTLZ0]], ptr @dst64, align 8
-; AVX2-NEXT:    store i64 [[CTLZ1]], ptr getelementptr inbounds ([4 x i64], ptr @dst64, i32 0, i64 1), align 8
+; AVX2-NEXT:    store i64 [[CTLZ1]], ptr getelementptr inbounds (i8, ptr @dst64, i64 8), align 8
 ; AVX2-NEXT:    ret void
 ;
 ; AVX512-LABEL: @ctlz_poison_2i64(
@@ -611,47 +611,47 @@ define void @ctlz_poison_2i64() #0 {
 define void @ctlz_poison_4i64() #0 {
 ; SSE-LABEL: @ctlz_poison_4i64(
 ; SSE-NEXT:    [[LD0:%.*]] = load i64, ptr @src64, align 4
-; SSE-NEXT:    [[LD1:%.*]] = load i64, ptr getelementptr inbounds ([4 x i64], ptr @src64, i64 0, i64 1), align 4
-; SSE-NEXT:    [[LD2:%.*]] = load i64, ptr getelementptr inbounds ([4 x i64], ptr @src64, i64 0, i64 2), align 4
-; SSE-NEXT:    [[LD3:%.*]] = load i64, ptr getelementptr inbounds ([4 x i64], ptr @src64, i64 0, i64 3), align 4
+; SSE-NEXT:    [[LD1:%.*]] = load i64, ptr getelementptr inbounds (i8, ptr @src64, i64 8), align 4
+; SSE-NEXT:    [[LD2:%.*]] = load i64, ptr getelementptr inbounds (i8, ptr @src64, i64 16), align 4
+; SSE-NEXT:    [[LD3:%.*]] = load i64, ptr getelementptr inbounds (i8, ptr @src64, i64 24), align 4
 ; SSE-NEXT:    [[CTLZ0:%.*]] = call i64 @llvm.ctlz.i64(i64 [[LD0]], i1 true)
 ; SSE-NEXT:    [[CTLZ1:%.*]] = call i64 @llvm.ctlz.i64(i64 [[LD1]], i1 true)
 ; SSE-NEXT:    [[CTLZ2:%.*]] = call i64 @llvm.ctlz.i64(i64 [[LD2]], i1 true)
 ; SSE-NEXT:    [[CTLZ3:%.*]] = call i64 @llvm.ctlz.i64(i64 [[LD3]], i1 true)
 ; SSE-NEXT:    store i64 [[CTLZ0]], ptr @dst64, align 4
-; SSE-NEXT:    store i64 [[CTLZ1]], ptr getelementptr inbounds ([4 x i64], ptr @dst64, i64 0, i64 1), align 4
-; SSE-NEXT:    store i64 [[CTLZ2]], ptr getelementptr inbounds ([4 x i64], ptr @dst64, i64 0, i64 2), align 4
-; SSE-NEXT:    store i64 [[CTLZ3]], ptr getelementptr inbounds ([4 x i64], ptr @dst64, i64 0, i64 3), align 4
+; SSE-NEXT:    store i64 [[CTLZ1]], ptr getelementptr inbounds (i8, ptr @dst64, i64 8), align 4
+; SSE-NEXT:    store i64 [[CTLZ2]], ptr getelementptr inbounds (i8, ptr @dst64, i64 16), align 4
+; SSE-NEXT:    store i64 [[CTLZ3]], ptr getelementptr inbounds (i8, ptr @dst64, i64 24), align 4
 ; SSE-NEXT:    ret void
 ;
 ; AVX1-LABEL: @ctlz_poison_4i64(
 ; AVX1-NEXT:    [[LD0:%.*]] = load i64, ptr @src64, align 4
-; AVX1-NEXT:    [[LD1:%.*]] = load i64, ptr getelementptr inbounds ([4 x i64], ptr @src64, i64 0, i64 1), align 4
-; AVX1-NEXT:    [[LD2:%.*]] = load i64, ptr getelementptr inbounds ([4 x i64], ptr @src64, i64 0, i64 2), align 4
-; AVX1-NEXT:    [[LD3:%.*]] = load i64, ptr getelementptr inbounds ([4 x i64], ptr @src64, i64 0, i64 3), align 4
+; AVX1-NEXT:    [[LD1:%.*]] = load i64, ptr getelementptr inbounds (i8, ptr @src64, i64 8), align 4
+; AVX1-NEXT:    [[LD2:%.*]] = load i64, ptr getelementptr inbounds (i8, ptr @src64, i64 16), align 4
+; AVX1-NEXT:    [[LD3:%.*]] = load i64, ptr getelementptr inbounds (i8, ptr @src64, i64 24), align 4
 ; AVX1-NEXT:    [[CTLZ0:%.*]] = call i64 @llvm.ctlz.i64(i64 [[LD0]], i1 true)
 ; AVX1-NEXT:    [[CTLZ1:%.*]] = call i64 @llvm.ctlz.i64(i64 [[LD1]], i1 true)
 ; AVX1-NEXT:    [[CTLZ2:%.*]] = call i64 @llvm.ctlz.i64(i64 [[LD2]], i1 true)
 ; AVX1-NEXT:    [[CTLZ3:%.*]] = call i64 @llvm.ctlz.i64(i64 [[LD3]], i1 true)
 ; AVX1-NEXT:    store i64 [[CTLZ0]], ptr @dst64, align 4
-; AVX1-NEXT:    store i64 [[CTLZ1]], ptr getelementptr inbounds ([4 x i64], ptr @dst64, i64 0, i64 1), align 4
-; AVX1-NEXT:    store i64 [[CTLZ2]], ptr getelementptr inbounds ([4 x i64], ptr @dst64, i64 0, i64 2), align 4
-; AVX1-NEXT:    store i64 [[CTLZ3]], ptr getelementptr inbounds ([4 x i64], ptr @dst64, i64 0, i64 3), align 4
+; AVX1-NEXT:    store i64 [[CTLZ1]], ptr getelementptr inbounds (i8, ptr @dst64, i64 8), align 4
+; AVX1-NEXT:    store i64 [[CTLZ2]], ptr getelementptr inbounds (i8, ptr @dst64, i64 16), align 4
+; AVX1-NEXT:    store i64 [[CTLZ3]], ptr getelementptr inbounds (i8, ptr @dst64, i64 24), align 4
 ; AVX1-NEXT:    ret void
 ;
 ; AVX2-LABEL: @ctlz_poison_4i64(
 ; AVX2-NEXT:    [[LD0:%.*]] = load i64, ptr @src64, align 4
-; AVX2-NEXT:    [[LD1:%.*]] = load i64, ptr getelementptr inbounds ([4 x i64], ptr @src64, i64 0, i64 1), align 4
-; AVX2-NEXT:    [[LD2:%.*]] = load i64, ptr getelementptr inbounds ([4 x i64], ptr @src64, i64 0, i64 2), align 4
-; AVX2-NEXT:    [[LD3:%.*]] = load i64, ptr getelementptr inbounds ([4 x i64], ptr @src64, i64 0, i64 3), align 4
+; AVX2-NEXT:    [[LD1:%.*]] = load i64, ptr getelementptr inbounds (i8, ptr @src64, i64 8), align 4
+; AVX2-NEXT:    [[LD2:%.*]] = load i64, ptr getelementptr inbounds (i8, ptr @src64, i64 16), align 4
+; AVX2-NEXT:    [[LD3:%.*]] = load i64, ptr getelementptr inbounds (i8, ptr @src64, i64 24), align 4
 ; AVX2-NEXT:    [[CTLZ0:%.*]] = call i64 @llvm.ctlz.i64(i64 [[LD0]], i1 true)
 ; AVX2-NEXT:    [[CTLZ1:%.*]] = call i64 @llvm.ctlz.i64(i64 [[LD1]], i1 true)
 ; AVX2-NEXT:    [[CTLZ2:%.*]] = call i64 @llvm.ctlz.i64(i64 [[LD2]], i1 true)
 ; AVX2-NEXT:    [[CTLZ3:%.*]] = call i64 @llvm.ctlz.i64(i64 [[LD3]], i1 true)
 ; AVX2-NEXT:    store i64 [[CTLZ0]], ptr @dst64, align 4
-; AVX2-NEXT:    store i64 [[CTLZ1]], ptr getelementptr inbounds ([4 x i64], ptr @dst64, i64 0, i64 1), align 4
-; AVX2-NEXT:    store i64 [[CTLZ2]], ptr getelementptr inbounds ([4 x i64], ptr @dst64, i64 0, i64 2), align 4
-; AVX2-NEXT:    store i64 [[CTLZ3]], ptr getelementptr inbounds ([4 x i64], ptr @dst64, i64 0, i64 3), align 4
+; AVX2-NEXT:    store i64 [[CTLZ1]], ptr getelementptr inbounds (i8, ptr @dst64, i64 8), align 4
+; AVX2-NEXT:    store i64 [[CTLZ2]], ptr getelementptr inbounds (i8, ptr @dst64, i64 16), align 4
+; AVX2-NEXT:    store i64 [[CTLZ3]], ptr getelementptr inbounds (i8, ptr @dst64, i64 24), align 4
 ; AVX2-NEXT:    ret void
 ;
 ; AVX512-LABEL: @ctlz_poison_4i64(
@@ -678,32 +678,32 @@ define void @ctlz_poison_4i64() #0 {
 define void @ctlz_poison_4i32() #0 {
 ; SSE-LABEL: @ctlz_poison_4i32(
 ; SSE-NEXT:    [[LD0:%.*]] = load i32, ptr @src32, align 4
-; SSE-NEXT:    [[LD1:%.*]] = load i32, ptr getelementptr inbounds ([8 x i32], ptr @src32, i32 0, i64 1), align 4
-; SSE-NEXT:    [[LD2:%.*]] = load i32, ptr getelementptr inbounds ([8 x i32], ptr @src32, i32 0, i64 2), align 4
-; SSE-NEXT:    [[LD3:%.*]] = load i32, ptr getelementptr inbounds ([8 x i32], ptr @src32, i32 0, i64 3), align 4
+; SSE-NEXT:    [[LD1:%.*]] = load i32, ptr getelementptr inbounds (i8, ptr @src32, i64 4), align 4
+; SSE-NEXT:    [[LD2:%.*]] = load i32, ptr getelementptr inbounds (i8, ptr @src32, i64 8), align 4
+; SSE-NEXT:    [[LD3:%.*]] = load i32, ptr getelementptr inbounds (i8, ptr @src32, i64 12), align 4
 ; SSE-NEXT:    [[CTLZ0:%.*]] = call i32 @llvm.ctlz.i32(i32 [[LD0]], i1 true)
 ; SSE-NEXT:    [[CTLZ1:%.*]] = call i32 @llvm.ctlz.i32(i32 [[LD1]], i1 true)
 ; SSE-NEXT:    [[CTLZ2:%.*]] = call i32 @llvm.ctlz.i32(i32 [[LD2]], i1 true)
 ; SSE-NEXT:    [[CTLZ3:%.*]] = call i32 @llvm.ctlz.i32(i32 [[LD3]], i1 true)
 ; SSE-NEXT:    store i32 [[CTLZ0]], ptr @dst32, align 4
-; SSE-NEXT:    store i32 [[CTLZ1]], ptr getelementptr inbounds ([8 x i32], ptr @dst32, i32 0, i64 1), align 4
-; SSE-NEXT:    store i32 [[CTLZ2]], ptr getelementptr inbounds ([8 x i32], ptr @dst32, i32 0, i64 2), align 4
-; SSE-NEXT:    store i32 [[CTLZ3]], ptr getelementptr inbounds ([8 x i32], ptr @dst32, i32 0, i64 3), align 4
+; SSE-NEXT:    store i32 [[CTLZ1]], ptr getelementptr inbounds (i8, ptr @dst32, i64 4), align 4
+; SSE-NEXT:    store i32 [[CTLZ2]], ptr getelementptr inbounds (i8, ptr @dst32, i64 8), align 4
+; SSE-NEXT:    store i32 [[CTLZ3]], ptr getelementptr inbounds (i8, ptr @dst32, i64 12), align 4
 ; SSE-NEXT:    ret void
 ;
 ; AVX1-LABEL: @ctlz_poison_4i32(
 ; AVX1-NEXT:    [[LD0:%.*]] = load i32, ptr @src32, align 4
-; AVX1-NEXT:    [[LD1:%.*]] = load i32, ptr getelementptr inbounds ([8 x i32], ptr @src32, i32 0, i64 1), align 4
-; AVX1-NEXT:    [[LD2:%.*]] = load i32, ptr getelementptr inbounds ([8 x i32], ptr @src32, i32 0, i64 2), align 4
-; AVX1-NEXT:    [[LD3:%.*]] = load i32, ptr getelementptr inbounds ([8 x i32], ptr @src32, i32 0, i64 3), align 4
+; AVX1-NEXT:    [[LD1:%.*]] = load i32, ptr getelementptr inbounds (i8, ptr @src32, i64 4), align 4
+; AVX1-NEXT:    [[LD2:%.*]] = load i32, ptr getelementptr inbounds (i8, ptr @src32, i64 8), align 4
+; AVX1-NEXT:    [[LD3:%.*]] = load i32, ptr getelementptr inbounds (i8, ptr @src32, i64 12), align 4
 ; AVX1-NEXT:    [[CTLZ0:%.*]] = call i32 @llvm.ctlz.i32(i32 [[LD0]], i1 true)
 ; AVX1-NEXT:    [[CTLZ1:%.*]] = call i32 @llvm.ctlz.i32(i32 [[LD1]], i1 true)
 ; AVX1-NEXT:    [[CTLZ2:%.*]] = call i32 @llvm.ctlz.i32(i32 [[LD2]], i1 true)
 ; AVX1-NEXT:    [[CTLZ3:%.*]] = call i32 @llvm.ctlz.i32(i32 [[LD3]], i1 true)
 ; AVX1-NEXT:    store i32 [[CTLZ0]], ptr @dst32, align 4
-; AVX1-NEXT:    store i32 [[CTLZ1]], ptr getelementptr inbounds ([8 x i32], ptr @dst32, i32 0, i64 1), align 4
-; AVX1-NEXT:    store i32 [[CTLZ2]], ptr getelementptr inbounds ([8 x i32], ptr @dst32, i32 0, i64 2), align 4
-; AVX1-NEXT:    store i32 [[CTLZ3]], ptr getelementptr inbounds ([8 x i32], ptr @dst32, i32 0, i64 3), align 4
+; AVX1-NEXT:    store i32 [[CTLZ1]], ptr getelementptr inbounds (i8, ptr @dst32, i64 4), align 4
+; AVX1-NEXT:    store i32 [[CTLZ2]], ptr getelementptr inbounds (i8, ptr @dst32, i64 8), align 4
+; AVX1-NEXT:    store i32 [[CTLZ3]], ptr getelementptr inbounds (i8, ptr @dst32, i64 12), align 4
 ; AVX1-NEXT:    ret void
 ;
 ; AVX2-LABEL: @ctlz_poison_4i32(
@@ -736,13 +736,13 @@ define void @ctlz_poison_4i32() #0 {
 define void @ctlz_poison_8i32() #0 {
 ; SSE-LABEL: @ctlz_poison_8i32(
 ; SSE-NEXT:    [[LD0:%.*]] = load i32, ptr @src32, align 2
-; SSE-NEXT:    [[LD1:%.*]] = load i32, ptr getelementptr inbounds ([8 x i32], ptr @src32, i32 0, i64 1), align 2
-; SSE-NEXT:    [[LD2:%.*]] = load i32, ptr getelementptr inbounds ([8 x i32], ptr @src32, i32 0, i64 2), align 2
-; SSE-NEXT:    [[LD3:%.*]] = load i32, ptr getelementptr inbounds ([8 x i32], ptr @src32, i32 0, i64 3), align 2
-; SSE-NEXT:    [[LD4:%.*]] = load i32, ptr getelementptr inbounds ([8 x i32], ptr @src32, i32 0, i64 4), align 2
-; SSE-NEXT:    [[LD5:%.*]] = load i32, ptr getelementptr inbounds ([8 x i32], ptr @src32, i32 0, i64 5), align 2
-; SSE-NEXT:    [[LD6:%.*]] = load i32, ptr getelementptr inbounds ([8 x i32], ptr @src32, i32 0, i64 6), align 2
-; SSE-NEXT:    [[LD7:%.*]] = load i32, ptr getelementptr inbounds ([8 x i32], ptr @src32, i32 0, i64 7), align 2
+; SSE-NEXT:    [[LD1:%.*]] = load i32, ptr getelementptr inbounds (i8, ptr @src32, i64 4), align 2
+; SSE-NEXT:    [[LD2:%.*]] = load i32, ptr getelementptr inbounds (i8, ptr @src32, i64 8), align 2
+; SSE-NEXT:    [[LD3:%.*]] = load i32, ptr getelementptr inbounds (i8, ptr @src32, i64 12), align 2
+; SSE-NEXT:    [[LD4:%.*]] = load i32, ptr getelementptr inbounds (i8, ptr @src32, i64 16), align 2
+; SSE-NEXT:    [[LD5:%.*]] = load i32, ptr getelementptr inbounds (i8, ptr @src32, i64 20), align 2
+; SSE-NEXT:    [[LD6:%.*]] = load i32, ptr getelementptr inbounds (i8, ptr @src32, i64 24), align 2
+; SSE-NEXT:    [[LD7:%.*]] = load i32, ptr getelementptr inbounds (i8, ptr @src32, i64 28), align 2
 ; SSE-NEXT:    [[CTLZ0:%.*]] = call i32 @llvm.ctlz.i32(i32 [[LD0]], i1 true)
 ; SSE-NEXT:    [[CTLZ1:%.*]] = call i32 @llvm.ctlz.i32(i32 [[LD1]], i1 true)
 ; SSE-NEXT:    [[CTLZ2:%.*]] = call i32 @llvm.ctlz.i32(i32 [[LD2]], i1 true)
@@ -752,24 +752,24 @@ define void @ctlz_poison_8i32() #0 {
 ; SSE-NEXT:    [[CTLZ6:%.*]] = call i32 @llvm.ctlz.i32(i32 [[LD6]], i1 true)
 ; SSE-NEXT:    [[CTLZ7:%.*]] = call i32 @llvm.ctlz.i32(i32 [[LD7]], i1 true)
 ; SSE-NEXT:    store i32 [[CTLZ0]], ptr @dst32, align 2
-; SSE-NEXT:    store i32 [[CTLZ1]], ptr getelementptr inbounds ([8 x i32], ptr @dst32, i32 0, i64 1), align 2
-; SSE-NEXT:    store i32 [[CTLZ2]], ptr getelementptr inbounds ([8 x i32], ptr @dst32, i32 0, i64 2), align 2
-; SSE-NEXT:    store i32 [[CTLZ3]], ptr getelementptr inbounds ([8 x i32], ptr @dst32, i32 0, i64 3), align 2
-; SSE-NEXT:    store i32 [[CTLZ4]], ptr getelementptr inbounds ([8 x i32], ptr @dst32, i32 0, i64 4), align 2
-; SSE-NEXT:    store i32 [[CTLZ5]], ptr getelementptr inbounds ([8 x i32], ptr @dst32, i32 0, i64 5), align 2
-; SSE-NEXT:    store i32 [[CTLZ6]], ptr getelementptr inbounds ([8 x i32], ptr @dst32, i32 0, i64 6), align 2
-; SSE-NEXT:    store i32 [[CTLZ7]], ptr getelementptr inbounds ([8 x i32], ptr @dst32, i32 0, i64 7), align 2
+; SSE-NEXT:    store i32 [[CTLZ1]], ptr getelementptr inbounds (i8, ptr @dst32, i64 4), align 2
+; SSE-NEXT:    store i32 [[CTLZ2]], ptr getelementptr inbounds (i8, ptr @dst32, i64 8), align 2
+; SSE-NEXT:    store i32 [[CTLZ3]], ptr getelementptr inbounds (i8, ptr @dst32, i64 12), align 2
+; SSE-NEXT:    store i32 [[CTLZ4]], ptr getelementptr inbounds (i8, ptr @dst32, i64 16), align 2
+; SSE-NEXT:    store i32 [[CTLZ5]], ptr getelementptr inbounds (i8, ptr @dst32, i64 20), align 2
+; SSE-NEXT:    store i32 [[CTLZ6]], ptr getelementptr inbounds (i8, ptr @dst32, i64 24), align 2
+; SSE-NEXT:    store i32 [[CTLZ7]], ptr getelementptr inbounds (i8, ptr @dst32, i64 28), align 2
 ; SSE-NEXT:    ret void
 ;
 ; AVX1-LABEL: @ctlz_poison_8i32(
 ; AVX1-NEXT:    [[LD0:%.*]] = load i32, ptr @src32, align 2
-; AVX1-NEXT:    [[LD1:%.*]] = load i32, ptr getelementptr inbounds ([8 x i32], ptr @src32, i32 0, i64 1), align 2
-; AVX1-NEXT:    [[LD2:%.*]] = load i32, ptr getelementptr inbounds ([8 x i32], ptr @src32, i32 0, i64 2), align 2
-; AVX1-NEXT:    [[LD3:%.*]] = load i32, ptr getelementptr inbounds ([8 x i32], ptr @src32, i32 0, i64 3), align 2
-; AVX1-NEXT:    [[LD4:%.*]] = load i32, ptr getelementptr inbounds ([8 x i32], ptr @src32, i32 0, i64 4), align 2
-; AVX1-NEXT:    [[LD5:%.*]] = load i32, ptr getelementptr inbounds ([8 x i32], ptr @src32, i32 0, i64 5), align 2
-; AVX1-NEXT:    [[LD6:%.*]] = load i32, ptr getelementptr inbounds ([8 x i32], ptr @src32, i32 0, i64 6), align 2
-; AVX1-NEXT:    [[LD7:%.*]] = load i32, ptr getelementptr inbounds ([8 x i32], ptr @src32, i32 0, i64 7), align 2
+; AVX1-NEXT:    [[LD1:%.*]] = load i32, ptr getelementptr inbounds (i8, ptr @src32, i64 4), align 2
+; AVX1-NEXT:    [[LD2:%.*]] = load i32, ptr getelementptr inbounds (i8, ptr @src32, i64 8), align 2
+; AVX1-NEXT:    [[LD3:%.*]] = load i32, ptr getelementptr inbounds (i8, ptr @src32, i64 12), align 2
+; AVX1-NEXT:    [[LD4:%.*]] = load i32, ptr getelementptr inbounds (i8, ptr @src32, i64 16), align 2
+; AVX1-NEXT:    [[LD5:%.*]] = load i32, ptr getelementptr inbounds (i8, ptr @src32, i64 20), align 2
+; AVX1-NEXT:    [[LD6:%.*]] = load i32, ptr getelementptr inbounds (i8, ptr @src32, i64 24), align 2
+; AVX1-NEXT:    [[LD7:%.*]] = load i32, ptr getelementptr inbounds (i8, ptr @src32, i64 28), align 2
 ; AVX1-NEXT:    [[CTLZ0:%.*]] = call i32 @llvm.ctlz.i32(i32 [[LD0]], i1 true)
 ; AVX1-NEXT:    [[CTLZ1:%.*]] = call i32 @llvm.ctlz.i32(i32 [[LD1]], i1 true)
 ; AVX1-NEXT:    [[CTLZ2:%.*]] = call i32 @llvm.ctlz.i32(i32 [[LD2]], i1 true)
@@ -779,13 +779,13 @@ define void @ctlz_poison_8i32() #0 {
 ; AVX1-NEXT:    [[CTLZ6:%.*]] = call i32 @llvm.ctlz.i32(i32 [[LD6]], i1 true)
 ; AVX1-NEXT:    [[CTLZ7:%.*]] = call i32 @llvm.ctlz.i32(i32 [[LD7]], i1 true)
 ; AVX1-NEXT:    store i32 [[CTLZ0]], ptr @dst32, align 2
-; AVX1-NEXT:    store i32 [[CTLZ1]], ptr getelementptr inbounds ([8 x i32], ptr @dst32, i32 0, i64 1), align 2
-; AVX1-NEXT:    store i32 [[CTLZ2]], ptr getelementptr inbounds ([8 x i32], ptr @dst32, i32 0, i64 2), align 2
-; AVX1-NEXT:    store i32 [[CTLZ3]], ptr getelementptr inbounds ([8 x i32], ptr @dst32, i32 0, i64 3), align 2
-; AVX1-NEXT:    store i32 [[CTLZ4]], ptr getelementptr inbounds ([8 x i32], ptr @dst32, i32 0, i64 4), align 2
-; AVX1-NEXT:    store i32 [[CTLZ5]], ptr getelementptr inbounds ([8 x i32], ptr @dst32, i32 0, i64 5), align 2
-; AVX1-NEXT:    store i32 [[CTLZ6]], ptr getelementptr inbounds ([8 x i32], ptr @dst32, i32 0, i64 6), align 2
-; AVX1-NEXT:    store i32 [[CTLZ7]], ptr getelementptr inbounds ([8 x i32], ptr @dst32, i32 0, i64 7), align 2
+; AVX1-NEXT:    store i32 [[CTLZ1]], ptr getelementptr inbounds (i8, ptr @dst32, i64 4), align 2
+; AVX1-NEXT:    store i32 [[CTLZ2]], ptr getelementptr inbounds (i8, ptr @dst32, i64 8), align 2
+; AVX1-NEXT:    store i32 [[CTLZ3]], ptr getelementptr inbounds (i8, ptr @dst32, i64 12), align 2
+; AVX1-NEXT:    store i32 [[CTLZ4]], ptr getelementptr inbounds (i8, ptr @dst32, i64 16), align 2
+; AVX1-NEXT:    store i32 [[CTLZ5]], ptr getelementptr inbounds (i8, ptr @dst32, i64 20), align 2
+; AVX1-NEXT:    store i32 [[CTLZ6]], ptr getelementptr inbounds (i8, ptr @dst32, i64 24), align 2
+; AVX1-NEXT:    store i32 [[CTLZ7]], ptr getelementptr inbounds (i8, ptr @dst32, i64 28), align 2
 ; AVX1-NEXT:    ret void
 ;
 ; AVX2-LABEL: @ctlz_poison_8i32(
@@ -866,9 +866,9 @@ define void @ctlz_poison_16i16() #0 {
 ; SSE-NEXT:    [[TMP1:%.*]] = load <8 x i16>, ptr @src16, align 2
 ; SSE-NEXT:    [[TMP2:%.*]] = call <8 x i16> @llvm.ctlz.v8i16(<8 x i16> [[TMP1]], i1 true)
 ; SSE-NEXT:    store <8 x i16> [[TMP2]], ptr @dst16, align 2
-; SSE-NEXT:    [[TMP3:%.*]] = load <8 x i16>, ptr getelementptr inbounds ([16 x i16], ptr @src16, i16 0, i64 8), align 2
+; SSE-NEXT:    [[TMP3:%.*]] = load <8 x i16>, ptr getelementptr inbounds (i8, ptr @src16, i64 16), align 2
 ; SSE-NEXT:    [[TMP4:%.*]] = call <8 x i16> @llvm.ctlz.v8i16(<8 x i16> [[TMP3]], i1 true)
-; SSE-NEXT:    store <8 x i16> [[TMP4]], ptr getelementptr inbounds ([16 x i16], ptr @dst16, i16 0, i64 8), align 2
+; SSE-NEXT:    store <8 x i16> [[TMP4]], ptr getelementptr inbounds (i8, ptr @dst16, i64 16), align 2
 ; SSE-NEXT:    ret void
 ;
 ; AVX-LABEL: @ctlz_poison_16i16(
@@ -991,9 +991,9 @@ define void @ctlz_poison_32i8() #0 {
 ; SSE-NEXT:    [[TMP1:%.*]] = load <16 x i8>, ptr @src8, align 1
 ; SSE-NEXT:    [[TMP2:%.*]] = call <16 x i8> @llvm.ctlz.v16i8(<16 x i8> [[TMP1]], i1 true)
 ; SSE-NEXT:    store <16 x i8> [[TMP2]], ptr @dst8, align 1
-; SSE-NEXT:    [[TMP3:%.*]] = load <16 x i8>, ptr getelementptr inbounds ([32 x i8], ptr @src8, i8 0, i64 16), align 1
+; SSE-NEXT:    [[TMP3:%.*]] = load <16 x i8>, ptr getelementptr inbounds (i8, ptr @src8, i64 16), align 1
 ; SSE-NEXT:    [[TMP4:%.*]] = call <16 x i8> @llvm.ctlz.v16i8(<16 x i8> [[TMP3]], i1 true)
-; SSE-NEXT:    store <16 x i8> [[TMP4]], ptr getelementptr inbounds ([32 x i8], ptr @dst8, i8 0, i64 16), align 1
+; SSE-NEXT:    store <16 x i8> [[TMP4]], ptr getelementptr inbounds (i8, ptr @dst8, i64 16), align 1
 ; SSE-NEXT:    ret void
 ;
 ; AVX-LABEL: @ctlz_poison_32i8(

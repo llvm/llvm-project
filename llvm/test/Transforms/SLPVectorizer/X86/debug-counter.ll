@@ -8,7 +8,7 @@ define void @blam(ptr %arg, double %load2, i1 %fcmp3) {
 ; COUNT0-LABEL: define void @blam
 ; COUNT0-SAME: (ptr [[ARG:%.*]], double [[LOAD2:%.*]], i1 [[FCMP3:%.*]]) {
 ; COUNT0-NEXT:  bb:
-; COUNT0-NEXT:    [[GETELEMENTPTR13:%.*]] = getelementptr double, ptr [[ARG]], i64 3
+; COUNT0-NEXT:    [[GETELEMENTPTR13:%.*]] = getelementptr i8, ptr [[ARG]], i64 24
 ; COUNT0-NEXT:    [[TMP0:%.*]] = load <2 x double>, ptr [[ARG]], align 8
 ; COUNT0-NEXT:    [[TMP1:%.*]] = insertelement <2 x i1> poison, i1 [[FCMP3]], i64 0
 ; COUNT0-NEXT:    [[TMP2:%.*]] = shufflevector <2 x i1> [[TMP1]], <2 x i1> poison, <2 x i32> zeroinitializer
@@ -36,15 +36,15 @@ define void @blam(ptr %arg, double %load2, i1 %fcmp3) {
 ; COUNT1-LABEL: define void @blam
 ; COUNT1-SAME: (ptr [[ARG:%.*]], double [[LOAD2:%.*]], i1 [[FCMP3:%.*]]) {
 ; COUNT1-NEXT:  bb:
-; COUNT1-NEXT:    [[GETELEMENTPTR:%.*]] = getelementptr double, ptr [[ARG]], i64 1
+; COUNT1-NEXT:    [[GETELEMENTPTR:%.*]] = getelementptr i8, ptr [[ARG]], i64 8
 ; COUNT1-NEXT:    [[LOAD:%.*]] = load double, ptr [[GETELEMENTPTR]], align 8
 ; COUNT1-NEXT:    [[FCMP:%.*]] = fcmp olt double [[LOAD]], 0.000000e+00
 ; COUNT1-NEXT:    [[SELECT3:%.*]] = select i1 [[FCMP]], double 0.000000e+00, double [[LOAD]]
 ; COUNT1-NEXT:    [[SELECT4:%.*]] = select i1 [[FCMP3]], double 0.000000e+00, double [[LOAD]]
 ; COUNT1-NEXT:    [[LOAD7:%.*]] = load double, ptr [[ARG]], align 8
 ; COUNT1-NEXT:    [[SELECT10:%.*]] = select i1 [[FCMP3]], double 0.000000e+00, double [[LOAD7]]
-; COUNT1-NEXT:    [[GETELEMENTPTR13:%.*]] = getelementptr double, ptr [[ARG]], i64 3
-; COUNT1-NEXT:    [[GETELEMENTPTR21:%.*]] = getelementptr double, ptr [[ARG]], i64 4
+; COUNT1-NEXT:    [[GETELEMENTPTR13:%.*]] = getelementptr i8, ptr [[ARG]], i64 24
+; COUNT1-NEXT:    [[GETELEMENTPTR21:%.*]] = getelementptr i8, ptr [[ARG]], i64 32
 ; COUNT1-NEXT:    [[FCMP23:%.*]] = fcmp olt double [[SELECT10]], 0.000000e+00
 ; COUNT1-NEXT:    [[SELECT24:%.*]] = select i1 [[FCMP23]], double 0.000000e+00, double 1.000000e+00
 ; COUNT1-NEXT:    [[TMP0:%.*]] = insertelement <2 x double> poison, double [[LOAD2]], i64 1
@@ -78,8 +78,8 @@ define void @blam(ptr %arg, double %load2, i1 %fcmp3) {
 ; COUNT2-SAME: (ptr [[ARG:%.*]], double [[LOAD2:%.*]], i1 [[FCMP3:%.*]]) {
 ; COUNT2-NEXT:  bb:
 ; COUNT2-NEXT:    [[FCMP11:%.*]] = fcmp olt double [[LOAD2]], 0.000000e+00
-; COUNT2-NEXT:    [[GETELEMENTPTR13:%.*]] = getelementptr double, ptr [[ARG]], i64 3
-; COUNT2-NEXT:    [[GETELEMENTPTR21:%.*]] = getelementptr double, ptr [[ARG]], i64 4
+; COUNT2-NEXT:    [[GETELEMENTPTR13:%.*]] = getelementptr i8, ptr [[ARG]], i64 24
+; COUNT2-NEXT:    [[GETELEMENTPTR21:%.*]] = getelementptr i8, ptr [[ARG]], i64 32
 ; COUNT2-NEXT:    [[TMP0:%.*]] = load <2 x double>, ptr [[ARG]], align 8
 ; COUNT2-NEXT:    [[TMP1:%.*]] = extractelement <2 x double> [[TMP0]], i64 1
 ; COUNT2-NEXT:    [[SELECT4:%.*]] = select i1 [[FCMP3]], double 0.000000e+00, double [[TMP1]]
@@ -117,7 +117,7 @@ define void @blam(ptr %arg, double %load2, i1 %fcmp3) {
 ; COUNT-1-LABEL: define void @blam
 ; COUNT-1-SAME: (ptr [[ARG:%.*]], double [[LOAD2:%.*]], i1 [[FCMP3:%.*]]) {
 ; COUNT-1-NEXT:  bb:
-; COUNT-1-NEXT:    [[GETELEMENTPTR13:%.*]] = getelementptr double, ptr [[ARG]], i64 3
+; COUNT-1-NEXT:    [[GETELEMENTPTR13:%.*]] = getelementptr i8, ptr [[ARG]], i64 24
 ; COUNT-1-NEXT:    [[TMP0:%.*]] = load <2 x double>, ptr [[ARG]], align 8
 ; COUNT-1-NEXT:    [[TMP1:%.*]] = insertelement <2 x i1> poison, i1 [[FCMP3]], i64 0
 ; COUNT-1-NEXT:    [[TMP2:%.*]] = shufflevector <2 x i1> [[TMP1]], <2 x i1> poison, <2 x i32> zeroinitializer

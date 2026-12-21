@@ -368,7 +368,7 @@ define i64 @combined(ptr nocapture noundef readonly %src) {
 ; AVX512-NEXT:    [[TMP1:%.*]] = icmp ne <8 x i64> [[TMP0]], zeroinitializer
 ; AVX512-NEXT:    [[TMP2:%.*]] = bitcast <8 x i1> [[TMP1]] to i8
 ; AVX512-NEXT:    [[TMP3:%.*]] = zext i8 [[TMP2]] to i64
-; AVX512-NEXT:    [[ARRAYIDX_8:%.*]] = getelementptr inbounds i64, ptr [[SRC]], i64 8
+; AVX512-NEXT:    [[ARRAYIDX_8:%.*]] = getelementptr inbounds i8, ptr [[SRC]], i64 64
 ; AVX512-NEXT:    [[TMP4:%.*]] = load <4 x i64>, ptr [[ARRAYIDX_8]], align 2
 ; AVX512-NEXT:    [[TMP5:%.*]] = icmp eq <4 x i64> [[TMP4]], zeroinitializer
 ; AVX512-NEXT:    [[TMP6:%.*]] = shufflevector <4 x i64> [[TMP4]], <4 x i64> poison, <4 x i32> <i32 0, i32 1, i32 2, i32 2>

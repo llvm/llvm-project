@@ -23,7 +23,7 @@ define ptr @select_addresses(i32 %x) {
 ; CHECK-NEXT:    [[SWITCH_SELECTCMP:%.*]] = icmp eq i32 [[X]], 1
 ; CHECK-NEXT:    [[SWITCH_SELECT:%.*]] = select i1 [[SWITCH_SELECTCMP]], ptr @b, ptr @c
 ; CHECK-NEXT:    [[SWITCH_SELECTCMP1:%.*]] = icmp eq i32 [[X]], 0
-; CHECK-NEXT:    [[SWITCH_SELECT2:%.*]] = select i1 [[SWITCH_SELECTCMP1]], ptr getelementptr inbounds ([4 x i32], ptr @a, i32 0, i32 1), ptr [[SWITCH_SELECT]]
+; CHECK-NEXT:    [[SWITCH_SELECT2:%.*]] = select i1 [[SWITCH_SELECTCMP1]], ptr getelementptr inbounds (i8, ptr @a, i32 4), ptr [[SWITCH_SELECT]]
 ; CHECK-NEXT:    ret ptr [[SWITCH_SELECT2]]
 ;
 entry:

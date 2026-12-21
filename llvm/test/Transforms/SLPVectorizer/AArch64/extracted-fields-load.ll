@@ -308,7 +308,7 @@ define void @add_2_bytes_of_load_i16(ptr %src, ptr %dst) {
 ; CHECK-NEXT:    [[R0:%.*]] = add i32 [[Z0]], 1
 ; CHECK-NEXT:    [[R1:%.*]] = add i32 [[Z1]], 2
 ; CHECK-NEXT:    store i32 [[R0]], ptr [[DST]], align 4
-; CHECK-NEXT:    [[D1:%.*]] = getelementptr inbounds i32, ptr [[DST]], i64 1
+; CHECK-NEXT:    [[D1:%.*]] = getelementptr inbounds i8, ptr [[DST]], i64 4
 ; CHECK-NEXT:    store i32 [[R1]], ptr [[D1]], align 4
 ; CHECK-NEXT:    ret void
 ;

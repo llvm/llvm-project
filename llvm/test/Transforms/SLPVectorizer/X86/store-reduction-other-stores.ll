@@ -5,11 +5,11 @@ define void @arg_store(ptr %p, i32 %v) {
 ; CHECK-LABEL: define void @arg_store(
 ; CHECK-SAME: ptr [[P:%.*]], i32 [[V:%.*]]) {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
-; CHECK-NEXT:    [[G8:%.*]] = getelementptr inbounds i32, ptr [[P]], i64 8
+; CHECK-NEXT:    [[G8:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 32
 ; CHECK-NEXT:    store i32 [[V]], ptr [[G8]], align 4
 ; CHECK-NEXT:    [[TMP0:%.*]] = load <8 x i32>, ptr [[P]], align 4
 ; CHECK-NEXT:    [[TMP1:%.*]] = call i32 @llvm.vector.reduce.add.v8i32(<8 x i32> [[TMP0]])
-; CHECK-NEXT:    [[G9:%.*]] = getelementptr inbounds i32, ptr [[P]], i64 9
+; CHECK-NEXT:    [[G9:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 36
 ; CHECK-NEXT:    store i32 [[TMP1]], ptr [[G9]], align 4
 ; CHECK-NEXT:    ret void
 ;
@@ -48,14 +48,14 @@ define void @load_store(ptr %p, ptr %q, i32 %v) {
 ; CHECK-SAME: ptr [[P:%.*]], ptr [[Q:%.*]], i32 [[V:%.*]]) {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
 ; CHECK-NEXT:    [[LQ:%.*]] = load i32, ptr [[Q]], align 4
-; CHECK-NEXT:    [[G10:%.*]] = getelementptr inbounds i32, ptr [[P]], i64 10
+; CHECK-NEXT:    [[G10:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 40
 ; CHECK-NEXT:    store i32 [[LQ]], ptr [[G10]], align 4
-; CHECK-NEXT:    [[G8:%.*]] = getelementptr inbounds i32, ptr [[P]], i64 8
+; CHECK-NEXT:    [[G8:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 32
 ; CHECK-NEXT:    store i32 [[V]], ptr [[G8]], align 4
 ; CHECK-NEXT:    [[TMP0:%.*]] = load <8 x i32>, ptr [[P]], align 4
 ; CHECK-NEXT:    [[TMP1:%.*]] = call i32 @llvm.vector.reduce.add.v8i32(<8 x i32> [[TMP0]])
 ; CHECK-NEXT:    [[SUB:%.*]] = sub i32 100, [[TMP1]]
-; CHECK-NEXT:    [[G9:%.*]] = getelementptr inbounds i32, ptr [[P]], i64 9
+; CHECK-NEXT:    [[G9:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 36
 ; CHECK-NEXT:    store i32 [[SUB]], ptr [[G9]], align 4
 ; CHECK-NEXT:    ret void
 ;

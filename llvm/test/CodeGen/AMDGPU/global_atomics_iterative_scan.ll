@@ -13,9 +13,9 @@ define amdgpu_kernel void @uniform_value(ptr addrspace(1), ptr addrspace(1) %val
 ; IR-NEXT:    [[VALUE_ADDRESS:%.*]] = inttoptr i64 [[VAL_LOAD2]] to ptr addrspace(1)
 ; IR-NEXT:    [[LANE:%.*]] = tail call i32 @llvm.amdgcn.workgroup.id.x()
 ; IR-NEXT:    [[IDXPROM:%.*]] = sext i32 [[LANE]] to i64
-; IR-NEXT:    [[ELE:%.*]] = getelementptr i32, ptr addrspace(1) [[VALUE_ADDRESS]], i64 [[IDXPROM]]
+; IR-NEXT:    [[ELE:%.*]] = getelementptr [4 x i8], ptr addrspace(1) [[VALUE_ADDRESS]], i64 [[IDXPROM]]
 ; IR-NEXT:    [[VALUE:%.*]] = load i32, ptr addrspace(1) [[ELE]], align 4
-; IR-NEXT:    [[GEP:%.*]] = getelementptr i32, ptr addrspace(1) [[MEM_LOCATION]], i32 4
+; IR-NEXT:    [[GEP:%.*]] = getelementptr i8, ptr addrspace(1) [[MEM_LOCATION]], i64 16
 ; IR-NEXT:    [[TMP1:%.*]] = call i64 @llvm.amdgcn.ballot.i64(i1 true)
 ; IR-NEXT:    [[TMP2:%.*]] = trunc i64 [[TMP1]] to i32
 ; IR-NEXT:    [[TMP3:%.*]] = lshr i64 [[TMP1]], 32
@@ -60,9 +60,9 @@ define amdgpu_kernel void @divergent_value(ptr addrspace(1) %out, ptr addrspace(
 ; IR-NEXT:    [[VALUE_ADDRESS:%.*]] = inttoptr i64 [[VAL_LOAD2]] to ptr addrspace(1)
 ; IR-NEXT:    [[LANE:%.*]] = tail call i32 @llvm.amdgcn.workitem.id.x()
 ; IR-NEXT:    [[IDXPROM:%.*]] = sext i32 [[LANE]] to i64
-; IR-NEXT:    [[ELE:%.*]] = getelementptr i32, ptr addrspace(1) [[VALUE_ADDRESS]], i64 [[IDXPROM]]
+; IR-NEXT:    [[ELE:%.*]] = getelementptr [4 x i8], ptr addrspace(1) [[VALUE_ADDRESS]], i64 [[IDXPROM]]
 ; IR-NEXT:    [[VALUE:%.*]] = load i32, ptr addrspace(1) [[ELE]], align 4
-; IR-NEXT:    [[GEP:%.*]] = getelementptr i32, ptr addrspace(1) [[MEM_LOCATION]], i32 4
+; IR-NEXT:    [[GEP:%.*]] = getelementptr i8, ptr addrspace(1) [[MEM_LOCATION]], i64 16
 ; IR-NEXT:    [[TMP0:%.*]] = call i64 @llvm.amdgcn.ballot.i64(i1 true)
 ; IR-NEXT:    [[TMP1:%.*]] = trunc i64 [[TMP0]] to i32
 ; IR-NEXT:    [[TMP2:%.*]] = lshr i64 [[TMP0]], 32

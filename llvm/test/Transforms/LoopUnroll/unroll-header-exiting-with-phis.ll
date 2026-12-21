@@ -18,7 +18,7 @@ define i16 @full_unroll(ptr %A) {
 ; CHECK:       for.cond.cleanup3:
 ; CHECK-NEXT:    br label [[FOR_COND_CLEANUP3_1:%.*]]
 ; CHECK:       for.cond.cleanup3.1:
-; CHECK-NEXT:    [[PTR_2:%.*]] = getelementptr inbounds i16, ptr [[A:%.*]], i64 2
+; CHECK-NEXT:    [[PTR_2:%.*]] = getelementptr inbounds [2 x i8], ptr [[A:%.*]], i64 2
 ; CHECK-NEXT:    [[TMP2_2]] = load i16, ptr [[PTR_2]], align 2
 ; CHECK-NEXT:    br label [[FOR_COND_CLEANUP3_2]]
 ; CHECK:       for.cond.cleanup3.2:
@@ -61,7 +61,7 @@ define i16 @partial_unroll(ptr %A) {
 ; CHECK-NEXT:    ret i16 0
 ; CHECK:       for.cond.cleanup3:
 ; CHECK-NEXT:    [[INC9:%.*]] = add nuw nsw i64 [[I_0]], 1
-; CHECK-NEXT:    [[PTR_1:%.*]] = getelementptr inbounds i16, ptr [[A:%.*]], i64 [[INC9]]
+; CHECK-NEXT:    [[PTR_1:%.*]] = getelementptr inbounds [2 x i8], ptr [[A:%.*]], i64 [[INC9]]
 ; CHECK-NEXT:    [[TMP2_1]] = load i16, ptr [[PTR_1]], align 2
 ; CHECK-NEXT:    br label [[FOR_COND_CLEANUP3_1]]
 ; CHECK:       for.cond.cleanup3.1:

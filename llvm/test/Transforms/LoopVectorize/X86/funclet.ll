@@ -21,7 +21,7 @@ define void @test1(ptr %p) #0 personality ptr @__CxxFrameHandler3 {
 ; CHECK-NEXT:    br label %[[LOOP:.*]]
 ; CHECK:       [[LOOP]]:
 ; CHECK-NEXT:    [[IV:%.*]] = phi i32 [ 0, %[[CATCH]] ], [ [[INC:%.*]], %[[LOOP]] ]
-; CHECK-NEXT:    [[GEP:%.*]] = getelementptr double, ptr [[P]], i32 [[IV]]
+; CHECK-NEXT:    [[GEP:%.*]] = getelementptr [8 x i8], ptr [[P]], i32 [[IV]]
 ; CHECK-NEXT:    [[X:%.*]] = load double, ptr [[GEP]], align 8
 ; CHECK-NEXT:    [[CALL:%.*]] = call double @floor(double [[X]]) #[[ATTR1:[0-9]+]] [ "funclet"(token [[TMP1]]) ]
 ; CHECK-NEXT:    [[INC]] = add nuw nsw i32 [[IV]], 1

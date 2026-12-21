@@ -6,7 +6,7 @@ define amdgpu_kernel void @test_with_wmma( ptr addrspace(1) %input, ptr addrspac
 ; GCN-SAME: ptr addrspace(1) [[INPUT:%.*]], ptr addrspace(1) [[OUTPUT:%.*]], float [[SCALED_MAX:%.*]], <16 x i32> [[A:%.*]], <16 x i32> [[B:%.*]], i32 [[SCALE_IDX:%.*]]) {
 ; GCN-NEXT:  [[ENTRY:.*:]]
 ; GCN-NEXT:    [[IN0:%.*]] = load float, ptr addrspace(1) [[INPUT]], align 4
-; GCN-NEXT:    [[PTR1:%.*]] = getelementptr float, ptr addrspace(1) [[INPUT]], i64 1
+; GCN-NEXT:    [[PTR1:%.*]] = getelementptr i8, ptr addrspace(1) [[INPUT]], i64 4
 ; GCN-NEXT:    [[IN1:%.*]] = load float, ptr addrspace(1) [[PTR1]], align 4
 ; GCN-NEXT:    [[MUL0:%.*]] = fmul contract float [[IN0]], f0x3E0293EE
 ; GCN-NEXT:    [[MUL1:%.*]] = fmul contract float [[IN1]], f0x3E0293EE
@@ -221,8 +221,8 @@ define amdgpu_kernel void @wider_exp2_f32(ptr addrspace(1) %input, ptr addrspace
 ; GCN-LABEL: define amdgpu_kernel void @wider_exp2_f32(
 ; GCN-SAME: ptr addrspace(1) [[INPUT:%.*]], ptr addrspace(1) [[SCALES:%.*]], ptr addrspace(1) [[OUTPUT:%.*]]) {
 ; GCN-NEXT:  [[ENTRY:.*:]]
-; GCN-NEXT:    [[PTR2:%.*]] = getelementptr float, ptr addrspace(1) [[INPUT]], i64 2
-; GCN-NEXT:    [[SPTR2:%.*]] = getelementptr float, ptr addrspace(1) [[SCALES]], i64 2
+; GCN-NEXT:    [[PTR2:%.*]] = getelementptr i8, ptr addrspace(1) [[INPUT]], i64 8
+; GCN-NEXT:    [[SPTR2:%.*]] = getelementptr i8, ptr addrspace(1) [[SCALES]], i64 8
 ; GCN-NEXT:    [[TMP0:%.*]] = load <2 x float>, ptr addrspace(1) [[INPUT]], align 4
 ; GCN-NEXT:    [[TMP1:%.*]] = load <2 x float>, ptr addrspace(1) [[SCALES]], align 4
 ; GCN-NEXT:    [[TMP2:%.*]] = fmul contract <2 x float> [[TMP0]], splat (float f0x3E0293EE)
@@ -289,8 +289,8 @@ define amdgpu_kernel void @wider_exp2_half(ptr addrspace(1) %input, ptr addrspac
 ; GCN-LABEL: define amdgpu_kernel void @wider_exp2_half(
 ; GCN-SAME: ptr addrspace(1) [[INPUT:%.*]], ptr addrspace(1) [[SCALES:%.*]], ptr addrspace(1) [[OUTPUT:%.*]]) {
 ; GCN-NEXT:  [[ENTRY:.*:]]
-; GCN-NEXT:    [[PTR2:%.*]] = getelementptr half, ptr addrspace(1) [[INPUT]], i64 2
-; GCN-NEXT:    [[SPTR2:%.*]] = getelementptr half, ptr addrspace(1) [[SCALES]], i64 2
+; GCN-NEXT:    [[PTR2:%.*]] = getelementptr i8, ptr addrspace(1) [[INPUT]], i64 4
+; GCN-NEXT:    [[SPTR2:%.*]] = getelementptr i8, ptr addrspace(1) [[SCALES]], i64 4
 ; GCN-NEXT:    [[TMP0:%.*]] = load <2 x half>, ptr addrspace(1) [[INPUT]], align 2
 ; GCN-NEXT:    [[TMP1:%.*]] = load <2 x half>, ptr addrspace(1) [[SCALES]], align 2
 ; GCN-NEXT:    [[TMP2:%.*]] = fmul contract <2 x half> [[TMP0]], splat (half 1.519530e+00)
@@ -359,9 +359,9 @@ define amdgpu_kernel void @kernel_div_scale(ptr addrspace(1) %num, ptr addrspace
 ; GCN-LABEL: define amdgpu_kernel void @kernel_div_scale(
 ; GCN-SAME: ptr addrspace(1) [[NUM:%.*]], ptr addrspace(1) [[DEN:%.*]], ptr addrspace(1) [[OUTPUT:%.*]]) {
 ; GCN-NEXT:  [[ENTRY:.*:]]
-; GCN-NEXT:    [[NPTR2:%.*]] = getelementptr float, ptr addrspace(1) [[NUM]], i64 2
+; GCN-NEXT:    [[NPTR2:%.*]] = getelementptr i8, ptr addrspace(1) [[NUM]], i64 8
 ; GCN-NEXT:    [[N2:%.*]] = load float, ptr addrspace(1) [[NPTR2]], align 4
-; GCN-NEXT:    [[DPTR2:%.*]] = getelementptr float, ptr addrspace(1) [[DEN]], i64 2
+; GCN-NEXT:    [[DPTR2:%.*]] = getelementptr i8, ptr addrspace(1) [[DEN]], i64 8
 ; GCN-NEXT:    [[D2:%.*]] = load float, ptr addrspace(1) [[DPTR2]], align 4
 ; GCN-NEXT:    [[TMP0:%.*]] = load <2 x float>, ptr addrspace(1) [[NUM]], align 4
 ; GCN-NEXT:    [[TMP1:%.*]] = fmul <2 x float> [[TMP0]], splat (float 2.000000e+00)
@@ -417,9 +417,9 @@ define amdgpu_kernel void @kernel_fmed3(ptr addrspace(1) %a, ptr addrspace(1) %b
 ; GCN-LABEL: define amdgpu_kernel void @kernel_fmed3(
 ; GCN-SAME: ptr addrspace(1) [[A:%.*]], ptr addrspace(1) [[B:%.*]], ptr addrspace(1) [[OUTPUT:%.*]]) {
 ; GCN-NEXT:  [[ENTRY:.*:]]
-; GCN-NEXT:    [[APTR2:%.*]] = getelementptr float, ptr addrspace(1) [[A]], i64 2
+; GCN-NEXT:    [[APTR2:%.*]] = getelementptr i8, ptr addrspace(1) [[A]], i64 8
 ; GCN-NEXT:    [[A2:%.*]] = load float, ptr addrspace(1) [[APTR2]], align 4
-; GCN-NEXT:    [[BPTR2:%.*]] = getelementptr float, ptr addrspace(1) [[B]], i64 2
+; GCN-NEXT:    [[BPTR2:%.*]] = getelementptr i8, ptr addrspace(1) [[B]], i64 8
 ; GCN-NEXT:    [[B2:%.*]] = load float, ptr addrspace(1) [[BPTR2]], align 4
 ; GCN-NEXT:    [[TMP0:%.*]] = load <2 x float>, ptr addrspace(1) [[A]], align 4
 ; GCN-NEXT:    [[TMP1:%.*]] = load <2 x float>, ptr addrspace(1) [[B]], align 4
@@ -467,18 +467,18 @@ define amdgpu_kernel void @kernel_fmed3_1(ptr addrspace(1) %a, ptr addrspace(1) 
 ; GCN-SAME: ptr addrspace(1) [[A:%.*]], ptr addrspace(1) [[B:%.*]], ptr addrspace(1) [[OUTPUT:%.*]]) {
 ; GCN-NEXT:  [[ENTRY:.*:]]
 ; GCN-NEXT:    [[A0:%.*]] = load float, ptr addrspace(1) [[A]], align 4
-; GCN-NEXT:    [[APTR1:%.*]] = getelementptr float, ptr addrspace(1) [[A]], i64 1
+; GCN-NEXT:    [[APTR1:%.*]] = getelementptr i8, ptr addrspace(1) [[A]], i64 4
 ; GCN-NEXT:    [[A1:%.*]] = load float, ptr addrspace(1) [[APTR1]], align 4
-; GCN-NEXT:    [[APTR2:%.*]] = getelementptr float, ptr addrspace(1) [[A]], i64 2
+; GCN-NEXT:    [[APTR2:%.*]] = getelementptr i8, ptr addrspace(1) [[A]], i64 8
 ; GCN-NEXT:    [[A2:%.*]] = load float, ptr addrspace(1) [[APTR2]], align 4
-; GCN-NEXT:    [[APTR3:%.*]] = getelementptr float, ptr addrspace(1) [[A]], i64 3
+; GCN-NEXT:    [[APTR3:%.*]] = getelementptr i8, ptr addrspace(1) [[A]], i64 12
 ; GCN-NEXT:    [[A3:%.*]] = load float, ptr addrspace(1) [[APTR3]], align 4
 ; GCN-NEXT:    [[B0:%.*]] = load float, ptr addrspace(1) [[B]], align 4
-; GCN-NEXT:    [[BPTR1:%.*]] = getelementptr float, ptr addrspace(1) [[B]], i64 1
+; GCN-NEXT:    [[BPTR1:%.*]] = getelementptr i8, ptr addrspace(1) [[B]], i64 4
 ; GCN-NEXT:    [[B1:%.*]] = load float, ptr addrspace(1) [[BPTR1]], align 4
-; GCN-NEXT:    [[BPTR2:%.*]] = getelementptr float, ptr addrspace(1) [[B]], i64 2
+; GCN-NEXT:    [[BPTR2:%.*]] = getelementptr i8, ptr addrspace(1) [[B]], i64 8
 ; GCN-NEXT:    [[B2:%.*]] = load float, ptr addrspace(1) [[BPTR2]], align 4
-; GCN-NEXT:    [[BPTR3:%.*]] = getelementptr float, ptr addrspace(1) [[B]], i64 3
+; GCN-NEXT:    [[BPTR3:%.*]] = getelementptr i8, ptr addrspace(1) [[B]], i64 12
 ; GCN-NEXT:    [[B3:%.*]] = load float, ptr addrspace(1) [[BPTR3]], align 4
 ; GCN-NEXT:    [[ADD0:%.*]] = fadd float 5.000000e+00, [[B0]]
 ; GCN-NEXT:    [[ADD1:%.*]] = fadd float 5.000000e+00, [[B1]]
@@ -541,7 +541,7 @@ define amdgpu_kernel void @test_single_exp_hreduction(
 ; GCN-LABEL: define amdgpu_kernel void @test_single_exp_hreduction(
 ; GCN-SAME: ptr addrspace(1) [[INPUT:%.*]], ptr addrspace(1) [[OUTPUT:%.*]]) {
 ; GCN-NEXT:  [[ENTRY:.*:]]
-; GCN-NEXT:    [[P0:%.*]] = getelementptr float, ptr addrspace(1) [[INPUT]], i64 0
+; GCN-NEXT:    [[P0:%.*]] = getelementptr i8, ptr addrspace(1) [[INPUT]], i64 0
 ; GCN-NEXT:    [[TMP0:%.*]] = load <4 x float>, ptr addrspace(1) [[P0]], align 4
 ; GCN-NEXT:    [[TMP1:%.*]] = call fast float @llvm.vector.reduce.fadd.v4f32(float 0.000000e+00, <4 x float> [[TMP0]])
 ; GCN-NEXT:    [[EXP0:%.*]] = tail call float @llvm.amdgcn.exp2.f32(float [[TMP1]])
@@ -573,8 +573,8 @@ define amdgpu_kernel void @test_hreduction_into_exp(
 ; GCN-LABEL: define amdgpu_kernel void @test_hreduction_into_exp(
 ; GCN-SAME: ptr addrspace(1) [[INPUT:%.*]], ptr addrspace(1) [[OUTPUT:%.*]], <16 x i32> [[A:%.*]], <16 x i32> [[B:%.*]], i32 [[SCALE_IDX:%.*]]) {
 ; GCN-NEXT:  [[ENTRY:.*:]]
-; GCN-NEXT:    [[P0:%.*]] = getelementptr float, ptr addrspace(1) [[INPUT]], i64 0
-; GCN-NEXT:    [[P4:%.*]] = getelementptr float, ptr addrspace(1) [[INPUT]], i64 4
+; GCN-NEXT:    [[P0:%.*]] = getelementptr i8, ptr addrspace(1) [[INPUT]], i64 0
+; GCN-NEXT:    [[P4:%.*]] = getelementptr i8, ptr addrspace(1) [[INPUT]], i64 16
 ; GCN-NEXT:    [[TMP0:%.*]] = load <4 x float>, ptr addrspace(1) [[P0]], align 4
 ; GCN-NEXT:    [[TMP1:%.*]] = load <4 x float>, ptr addrspace(1) [[P4]], align 4
 ; GCN-NEXT:    [[TMP2:%.*]] = call fast float @llvm.vector.reduce.fadd.v4f32(float 0.000000e+00, <4 x float> [[TMP0]])
@@ -647,14 +647,14 @@ define amdgpu_kernel void @kernel_alternate(ptr addrspace(1) %a, ptr addrspace(1
 ; GCN-SAME: ptr addrspace(1) [[A:%.*]], ptr addrspace(1) [[B:%.*]], ptr addrspace(1) [[OUTPUT:%.*]]) {
 ; GCN-NEXT:  [[ENTRY:.*:]]
 ; GCN-NEXT:    [[A0:%.*]] = load float, ptr addrspace(1) [[A]], align 4
-; GCN-NEXT:    [[APTR1:%.*]] = getelementptr float, ptr addrspace(1) [[A]], i64 1
+; GCN-NEXT:    [[APTR1:%.*]] = getelementptr i8, ptr addrspace(1) [[A]], i64 4
 ; GCN-NEXT:    [[A1:%.*]] = load float, ptr addrspace(1) [[APTR1]], align 4
-; GCN-NEXT:    [[APTR2:%.*]] = getelementptr float, ptr addrspace(1) [[A]], i64 2
+; GCN-NEXT:    [[APTR2:%.*]] = getelementptr i8, ptr addrspace(1) [[A]], i64 8
 ; GCN-NEXT:    [[A2:%.*]] = load float, ptr addrspace(1) [[APTR2]], align 4
 ; GCN-NEXT:    [[B0:%.*]] = load float, ptr addrspace(1) [[B]], align 4
-; GCN-NEXT:    [[BPTR1:%.*]] = getelementptr float, ptr addrspace(1) [[B]], i64 1
+; GCN-NEXT:    [[BPTR1:%.*]] = getelementptr i8, ptr addrspace(1) [[B]], i64 4
 ; GCN-NEXT:    [[B1:%.*]] = load float, ptr addrspace(1) [[BPTR1]], align 4
-; GCN-NEXT:    [[BPTR2:%.*]] = getelementptr float, ptr addrspace(1) [[B]], i64 2
+; GCN-NEXT:    [[BPTR2:%.*]] = getelementptr i8, ptr addrspace(1) [[B]], i64 8
 ; GCN-NEXT:    [[B2:%.*]] = load float, ptr addrspace(1) [[BPTR2]], align 4
 ; GCN-NEXT:    [[ADD0:%.*]] = fadd float [[A0]], [[B0]]
 ; GCN-NEXT:    [[SUB0:%.*]] = fsub float [[A0]], [[B0]]
@@ -668,12 +668,12 @@ define amdgpu_kernel void @kernel_alternate(ptr addrspace(1) %a, ptr addrspace(1
 ; GCN-NEXT:    [[E3:%.*]] = call float @llvm.amdgcn.log.f32(float [[SUB1]])
 ; GCN-NEXT:    [[E4:%.*]] = call float @llvm.amdgcn.exp2.f32(float [[ADD2]])
 ; GCN-NEXT:    [[E5:%.*]] = call float @llvm.amdgcn.exp2.f32(float [[SUB2]])
-; GCN-NEXT:    [[OPTR0:%.*]] = getelementptr float, ptr addrspace(1) [[OUTPUT]], i64 0
-; GCN-NEXT:    [[OPTR1:%.*]] = getelementptr float, ptr addrspace(1) [[OUTPUT]], i64 1
-; GCN-NEXT:    [[OPTR2:%.*]] = getelementptr float, ptr addrspace(1) [[OUTPUT]], i64 2
-; GCN-NEXT:    [[OPTR3:%.*]] = getelementptr float, ptr addrspace(1) [[OUTPUT]], i64 3
-; GCN-NEXT:    [[OPTR4:%.*]] = getelementptr float, ptr addrspace(1) [[OUTPUT]], i64 4
-; GCN-NEXT:    [[OPTR5:%.*]] = getelementptr float, ptr addrspace(1) [[OUTPUT]], i64 5
+; GCN-NEXT:    [[OPTR0:%.*]] = getelementptr i8, ptr addrspace(1) [[OUTPUT]], i64 0
+; GCN-NEXT:    [[OPTR1:%.*]] = getelementptr i8, ptr addrspace(1) [[OUTPUT]], i64 4
+; GCN-NEXT:    [[OPTR2:%.*]] = getelementptr i8, ptr addrspace(1) [[OUTPUT]], i64 8
+; GCN-NEXT:    [[OPTR3:%.*]] = getelementptr i8, ptr addrspace(1) [[OUTPUT]], i64 12
+; GCN-NEXT:    [[OPTR4:%.*]] = getelementptr i8, ptr addrspace(1) [[OUTPUT]], i64 16
+; GCN-NEXT:    [[OPTR5:%.*]] = getelementptr i8, ptr addrspace(1) [[OUTPUT]], i64 20
 ; GCN-NEXT:    store float [[E0]], ptr addrspace(1) [[OPTR0]], align 4
 ; GCN-NEXT:    store float [[E1]], ptr addrspace(1) [[OPTR1]], align 4
 ; GCN-NEXT:    store float [[E2]], ptr addrspace(1) [[OPTR2]], align 4
@@ -739,7 +739,7 @@ define void @affine_phis_constant_offset(ptr addrspace(1) %out, i32 %n) {
 ; GCN-NEXT:    [[E0:%.*]] = call float @llvm.amdgcn.exp2.f32(float [[F0]])
 ; GCN-NEXT:    [[F1:%.*]] = extractelement <2 x float> [[TMP1]], i64 1
 ; GCN-NEXT:    [[E1:%.*]] = call float @llvm.amdgcn.exp2.f32(float [[F1]])
-; GCN-NEXT:    [[P1:%.*]] = getelementptr float, ptr addrspace(1) [[OUT]], i32 1
+; GCN-NEXT:    [[P1:%.*]] = getelementptr i8, ptr addrspace(1) [[OUT]], i64 4
 ; GCN-NEXT:    store float [[E0]], ptr addrspace(1) [[OUT]], align 4
 ; GCN-NEXT:    store float [[E1]], ptr addrspace(1) [[P1]], align 4
 ; GCN-NEXT:    [[TMP4]] = add <2 x i32> [[TMP0]], splat (i32 64)
@@ -828,7 +828,7 @@ define void @affine_phis_unknown_offset(ptr addrspace(1) %out, i32 %n, i32 %s0, 
 ; GCN-NEXT:    [[E0:%.*]] = call float @llvm.amdgcn.exp2.f32(float [[TMP4]])
 ; GCN-NEXT:    [[TMP5:%.*]] = extractelement <2 x float> [[TMP3]], i64 1
 ; GCN-NEXT:    [[E1:%.*]] = call float @llvm.amdgcn.exp2.f32(float [[TMP5]])
-; GCN-NEXT:    [[P1:%.*]] = getelementptr float, ptr addrspace(1) [[OUT]], i32 1
+; GCN-NEXT:    [[P1:%.*]] = getelementptr i8, ptr addrspace(1) [[OUT]], i64 4
 ; GCN-NEXT:    store float [[E0]], ptr addrspace(1) [[OUT]], align 4
 ; GCN-NEXT:    store float [[E1]], ptr addrspace(1) [[P1]], align 4
 ; GCN-NEXT:    [[TMP6]] = add <2 x i32> [[TMP2]], splat (i32 64)

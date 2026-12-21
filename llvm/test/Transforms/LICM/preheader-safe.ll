@@ -82,7 +82,7 @@ define void @throw_header_after_nonfirst(ptr %xp, ptr %yp, ptr %cond) {
 ; CHECK-NEXT:    br label %[[LOOP:.*]]
 ; CHECK:       [[LOOP]]:
 ; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[DIV:%.*]], %[[LOOP]] ]
-; CHECK-NEXT:    [[GEP:%.*]] = getelementptr i64, ptr [[XP]], i64 [[IV]]
+; CHECK-NEXT:    [[GEP:%.*]] = getelementptr [8 x i8], ptr [[XP]], i64 [[IV]]
 ; CHECK-NEXT:    [[X:%.*]] = load i64, ptr [[GEP]], align 4
 ; CHECK-NEXT:    [[DIV]] = udiv i64 [[X]], [[Y]]
 ; CHECK-NEXT:    call void @use(i64 [[DIV]]) #[[ATTR1]]

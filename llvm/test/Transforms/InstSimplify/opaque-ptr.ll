@@ -11,7 +11,7 @@ define ptr @gep_zero_indices(ptr %p) {
 
 define ptr @gep_non_zero_indices1(ptr %p) {
 ; CHECK-LABEL: @gep_non_zero_indices1(
-; CHECK-NEXT:    [[P2:%.*]] = getelementptr { i64, i64 }, ptr [[P:%.*]], i64 0, i32 1
+; CHECK-NEXT:    [[P2:%.*]] = getelementptr i8, ptr [[P:%.*]], i64 8
 ; CHECK-NEXT:    ret ptr [[P2]]
 ;
   %p2 = getelementptr { i64, i64 }, ptr %p, i64 0, i32 1
@@ -20,7 +20,7 @@ define ptr @gep_non_zero_indices1(ptr %p) {
 
 define ptr @gep_non_zero_indices2(ptr %p) {
 ; CHECK-LABEL: @gep_non_zero_indices2(
-; CHECK-NEXT:    [[P2:%.*]] = getelementptr { i64, i64 }, ptr [[P:%.*]], i64 1, i32 0
+; CHECK-NEXT:    [[P2:%.*]] = getelementptr i8, ptr [[P:%.*]], i64 16
 ; CHECK-NEXT:    ret ptr [[P2]]
 ;
   %p2 = getelementptr { i64, i64 }, ptr %p, i64 1, i32 0
@@ -29,7 +29,7 @@ define ptr @gep_non_zero_indices2(ptr %p) {
 
 define <2 x ptr> @scalar_base_vector_index(ptr %p) {
 ; CHECK-LABEL: @scalar_base_vector_index(
-; CHECK-NEXT:    [[G:%.*]] = getelementptr { i64, i64 }, ptr [[P:%.*]], <2 x i64> zeroinitializer, i32 0
+; CHECK-NEXT:    [[G:%.*]] = getelementptr [16 x i8], ptr [[P:%.*]], <2 x i64> zeroinitializer
 ; CHECK-NEXT:    ret <2 x ptr> [[G]]
 ;
   %g = getelementptr { i64, i64 }, ptr %p, <2 x i64> zeroinitializer, i32 0

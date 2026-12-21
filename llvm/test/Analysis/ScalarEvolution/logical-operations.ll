@@ -412,7 +412,7 @@ define ptr @tautological_select() {
 ; CHECK-NEXT:  Classifying expressions for: @tautological_select
 ; CHECK-NEXT:    %s = select i1 true, ptr @constant, ptr @another_constant
 ; CHECK-NEXT:    --> @constant U: [0,-3) S: [-9223372036854775808,9223372036854775805)
-; CHECK-NEXT:    %r = getelementptr i8, ptr %s
+; CHECK-NEXT:    %r = getelementptr i8, ptr %s, i64 0
 ; CHECK-NEXT:    --> @constant U: [0,-3) S: [-9223372036854775808,9223372036854775805)
 ; CHECK-NEXT:  Determining loop execution counts for: @tautological_select
 ;

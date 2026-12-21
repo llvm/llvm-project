@@ -264,7 +264,7 @@ define i32 @test4(ptr %a, i32 %b, ptr %c, i32 %d) nounwind {
 ; CHECK-NEXT:    br i1 [[TOBOOL]], label [[IF_ELSE:%.*]], label [[IF_THEN:%.*]]
 ; CHECK:       if.then:
 ; CHECK-NEXT:    tail call void @bar() #[[ATTR0]]
-; CHECK-NEXT:    [[GEP:%.*]] = getelementptr i32, ptr [[A]], i32 10
+; CHECK-NEXT:    [[GEP:%.*]] = getelementptr i8, ptr [[A]], i64 40
 ; CHECK-NEXT:    [[TMP9:%.*]] = load i32, ptr [[GEP]], align 4
 ; CHECK-NEXT:    [[TMP10:%.*]] = or i32 [[TMP9]], 1
 ; CHECK-NEXT:    store i32 [[TMP10]], ptr [[GEP]], align 4
@@ -318,7 +318,7 @@ define i32 @test4_no_null_opt(ptr %a, i32 %b, ptr %c, i32 %d) nounwind #0 {
 ; CHECK-NEXT:    br label [[IF_END7]]
 ; CHECK:       if.end7:
 ; CHECK-NEXT:    [[X_0:%.*]] = phi ptr [ [[A]], [[IF_THEN]] ], [ null, [[IF_THEN4]] ], [ null, [[IF_ELSE]] ]
-; CHECK-NEXT:    [[GEP:%.*]] = getelementptr i32, ptr [[X_0]], i32 10
+; CHECK-NEXT:    [[GEP:%.*]] = getelementptr i8, ptr [[X_0]], i64 40
 ; CHECK-NEXT:    [[TMP9:%.*]] = load i32, ptr [[GEP]], align 4
 ; CHECK-NEXT:    [[TMP10:%.*]] = or i32 [[TMP9]], 1
 ; CHECK-NEXT:    store i32 [[TMP10]], ptr [[GEP]], align 4

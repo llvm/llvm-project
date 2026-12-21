@@ -80,21 +80,21 @@ define void @irregular_load_between_store_group_members(ptr %a, ptr noalias %dst
 ; CHECK-NEXT:    [[TMP2:%.*]] = shl nuw nsw <2 x i64> [[VEC_IND]], splat (i64 1)
 ; CHECK-NEXT:    [[TMP4:%.*]] = or disjoint <2 x i64> [[TMP2]], splat (i64 1)
 ; CHECK-NEXT:    [[TMP5:%.*]] = extractelement <2 x i64> [[TMP4]], i64 0
-; CHECK-NEXT:    [[TMP6:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[TMP5]]
+; CHECK-NEXT:    [[TMP6:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP5]]
 ; CHECK-NEXT:    [[TMP7:%.*]] = extractelement <2 x i64> [[TMP4]], i64 1
-; CHECK-NEXT:    [[TMP8:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[TMP7]]
+; CHECK-NEXT:    [[TMP8:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP7]]
 ; CHECK-NEXT:    store i32 3, ptr [[TMP6]], align 4
 ; CHECK-NEXT:    store i32 3, ptr [[TMP8]], align 4
 ; CHECK-NEXT:    [[TMP9:%.*]] = load i24, ptr [[TMP6]], align 4
 ; CHECK-NEXT:    [[TMP10:%.*]] = load i24, ptr [[TMP8]], align 4
-; CHECK-NEXT:    [[TMP11:%.*]] = getelementptr inbounds i24, ptr [[DST]], i64 [[INDEX]]
-; CHECK-NEXT:    [[TMP12:%.*]] = getelementptr inbounds i24, ptr [[DST]], i64 [[TMP1]]
+; CHECK-NEXT:    [[TMP11:%.*]] = getelementptr inbounds [4 x i8], ptr [[DST]], i64 [[INDEX]]
+; CHECK-NEXT:    [[TMP12:%.*]] = getelementptr inbounds [4 x i8], ptr [[DST]], i64 [[TMP1]]
 ; CHECK-NEXT:    store i24 [[TMP9]], ptr [[TMP11]], align 4
 ; CHECK-NEXT:    store i24 [[TMP10]], ptr [[TMP12]], align 4
 ; CHECK-NEXT:    [[TMP3:%.*]] = extractelement <2 x i64> [[TMP2]], i64 0
-; CHECK-NEXT:    [[TMP13:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[TMP3]]
+; CHECK-NEXT:    [[TMP13:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP3]]
 ; CHECK-NEXT:    [[TMP16:%.*]] = extractelement <2 x i64> [[TMP2]], i64 1
-; CHECK-NEXT:    [[TMP15:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[TMP16]]
+; CHECK-NEXT:    [[TMP15:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[TMP16]]
 ; CHECK-NEXT:    store i32 2, ptr [[TMP13]], align 4
 ; CHECK-NEXT:    store i32 2, ptr [[TMP15]], align 4
 ; CHECK-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], 2
@@ -202,8 +202,8 @@ define void @irregular_store_noalias_between_group_members(ptr noalias %a, ptr n
 ; CHECK-NEXT:    [[WIDE_VEC:%.*]] = load <4 x i8>, ptr [[TMP5]], align 1
 ; CHECK-NEXT:    [[STRIDED_VEC:%.*]] = shufflevector <4 x i8> [[WIDE_VEC]], <4 x i8> poison, <2 x i32> <i32 0, i32 2>
 ; CHECK-NEXT:    [[STRIDED_VEC1:%.*]] = shufflevector <4 x i8> [[WIDE_VEC]], <4 x i8> poison, <2 x i32> <i32 1, i32 3>
-; CHECK-NEXT:    [[TMP6:%.*]] = getelementptr inbounds i1, ptr [[C]], i64 [[INDEX]]
-; CHECK-NEXT:    [[TMP7:%.*]] = getelementptr inbounds i1, ptr [[C]], i64 [[TMP1]]
+; CHECK-NEXT:    [[TMP6:%.*]] = getelementptr inbounds i8, ptr [[C]], i64 [[INDEX]]
+; CHECK-NEXT:    [[TMP7:%.*]] = getelementptr inbounds i8, ptr [[C]], i64 [[TMP1]]
 ; CHECK-NEXT:    store i1 false, ptr [[TMP6]], align 1
 ; CHECK-NEXT:    store i1 false, ptr [[TMP7]], align 1
 ; CHECK-NEXT:    [[TMP8:%.*]] = getelementptr inbounds i8, ptr [[B]], i64 [[TMP2]]

@@ -60,9 +60,9 @@ define i32 @find_last_with_select(ptr noalias %a, ptr noalias %b) {
 ; CHECK-NEXT:  ir-bb<loop>:
 ; CHECK-NEXT:    IR   %iv = phi i64 [ 0, %entry ], [ %iv.next, %loop ] (extra operand: vp<%bc.resume.val> from scalar.ph)
 ; CHECK-NEXT:    IR   %rdx = phi i32 [ 1, %entry ], [ %sel, %loop ] (extra operand: vp<%bc.merge.rdx> from scalar.ph)
-; CHECK-NEXT:    IR   %gep.a = getelementptr inbounds i32, ptr %a, i64 %iv
+; CHECK-NEXT:    IR   %gep.a = getelementptr inbounds [4 x i8], ptr %a, i64 %iv
 ; CHECK-NEXT:    IR   %load.a = load i32, ptr %gep.a, align 4
-; CHECK-NEXT:    IR   %gep.b = getelementptr inbounds i32, ptr %b, i64 %iv
+; CHECK-NEXT:    IR   %gep.b = getelementptr inbounds [4 x i8], ptr %b, i64 %iv
 ; CHECK-NEXT:    IR   %load.b = load i32, ptr %gep.b, align 4
 ; CHECK-NEXT:    IR   %cmp = icmp slt i32 %load.a, %load.b
 ; CHECK-NEXT:    IR   %sel = select i1 %cmp, i32 %rdx, i32 %load.a

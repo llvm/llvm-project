@@ -63,10 +63,10 @@ define void @vector_reverse_i64(ptr nocapture noundef writeonly %A, ptr nocaptur
 ; CHECK-NEXT:    IR   %i.0.in8 = phi i32 [ %n, %entry ], [ %i.0, %for.body ] (extra operand: ir<%n> from scalar.ph)
 ; CHECK-NEXT:    IR   %i.0 = add nsw i32 %i.0.in8, -1
 ; CHECK-NEXT:    IR   %idxprom = zext i32 %i.0 to i64
-; CHECK-NEXT:    IR   %arrayidx = getelementptr inbounds i32, ptr %B, i64 %idxprom
+; CHECK-NEXT:    IR   %arrayidx = getelementptr inbounds [4 x i8], ptr %B, i64 %idxprom
 ; CHECK-NEXT:    IR   %0 = load i32, ptr %arrayidx, align 4
 ; CHECK-NEXT:    IR   %add9 = add i32 %0, 1
-; CHECK-NEXT:    IR   %arrayidx3 = getelementptr inbounds i32, ptr %A, i64 %idxprom
+; CHECK-NEXT:    IR   %arrayidx3 = getelementptr inbounds [4 x i8], ptr %A, i64 %idxprom
 ; CHECK-NEXT:    IR   store i32 %add9, ptr %arrayidx3, align 4
 ; CHECK-NEXT:    IR   %cmp = icmp ugt i32 %indvars.iv, 1
 ; CHECK-NEXT:    IR   %indvars.iv.next = add nsw i32 %indvars.iv, -1

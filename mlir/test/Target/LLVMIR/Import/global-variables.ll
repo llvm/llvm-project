@@ -1,5 +1,5 @@
-; RUN: mlir-translate -import-llvm -split-input-file %s | FileCheck %s
-; RUN: mlir-translate -import-llvm -split-input-file %s -o /dev/null 2>&1 | FileCheck %s --check-prefix=WARN
+; RUN: mlir-translate -irparser-canonicalize-geps=false -import-llvm -split-input-file %s | FileCheck %s
+; RUN: mlir-translate -irparser-canonicalize-geps=false -import-llvm -split-input-file %s -o /dev/null 2>&1 | FileCheck %s --check-prefix=WARN
 
 %sub_struct = type {}
 %my_struct = type { %sub_struct, i64 }

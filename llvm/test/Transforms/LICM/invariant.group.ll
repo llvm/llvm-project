@@ -8,7 +8,7 @@ define void @test(ptr %arg, ptr %arg1) {
 ; CHECK-NEXT:    br label [[BB5:%.*]]
 ; CHECK:       bb5:
 ; CHECK-NEXT:    [[TMP6:%.*]] = phi i64 [ 0, [[BB2:%.*]] ], [ [[TMP10:%.*]], [[BB5]] ]
-; CHECK-NEXT:    [[TMP7:%.*]] = getelementptr inbounds i32, ptr [[ARG:%.*]], i64 [[TMP6]]
+; CHECK-NEXT:    [[TMP7:%.*]] = getelementptr inbounds [4 x i8], ptr [[ARG:%.*]], i64 [[TMP6]]
 ; CHECK-NEXT:    store i32 [[TMP3]], ptr [[TMP7]], align 8
 ; CHECK-NEXT:    [[TMP10]] = add nuw nsw i64 [[TMP6]], 1
 ; CHECK-NEXT:    [[TMP11:%.*]] = icmp eq i64 [[TMP10]], 200
@@ -41,7 +41,7 @@ define void @test_fail(ptr %arg, ptr %arg1) {
 ; CHECK-NEXT:    [[TMP6:%.*]] = phi i64 [ 0, [[BB2:%.*]] ], [ [[TMP10:%.*]], [[BB5]] ]
 ; CHECK-NEXT:    store i32 3, ptr [[ARG1:%.*]], align 4
 ; CHECK-NEXT:    [[TMP3:%.*]] = load i32, ptr [[ARG1]], align 4, !invariant.group !0
-; CHECK-NEXT:    [[TMP7:%.*]] = getelementptr inbounds i32, ptr [[ARG:%.*]], i64 [[TMP6]]
+; CHECK-NEXT:    [[TMP7:%.*]] = getelementptr inbounds [4 x i8], ptr [[ARG:%.*]], i64 [[TMP6]]
 ; CHECK-NEXT:    store i32 [[TMP3]], ptr [[TMP7]], align 8
 ; CHECK-NEXT:    [[TMP10]] = add nuw nsw i64 [[TMP6]], 1
 ; CHECK-NEXT:    [[TMP11:%.*]] = icmp eq i64 [[TMP10]], 200

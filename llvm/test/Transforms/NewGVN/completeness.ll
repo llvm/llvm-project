@@ -233,9 +233,9 @@ define i64 @test5(i64 %arg) {
 ; CHECK-NEXT:    [[TMP18:%.*]] = phi i64 [ [[TMP20:%.*]], [[BB15]] ], [ 0, [[BB14]] ]
 ; CHECK-NEXT:    store i64 [[PHIOFOPS]], ptr [[TMP]], align 8
 ; CHECK-NEXT:    [[TMP20]] = add nuw nsw i64 [[TMP18]], 1
-; CHECK-NEXT:    [[TMP21:%.*]] = getelementptr inbounds [100 x i64], ptr @global, i64 0, i64 [[TMP20]]
+; CHECK-NEXT:    [[TMP21:%.*]] = getelementptr inbounds [8 x i8], ptr @global, i64 [[TMP20]]
 ; CHECK-NEXT:    [[TMP22]] = load i64, ptr [[TMP21]], align 8
-; CHECK-NEXT:    [[TMP23:%.*]] = getelementptr inbounds [100 x i64], ptr @global.1, i64 0, i64 [[TMP20]]
+; CHECK-NEXT:    [[TMP23:%.*]] = getelementptr inbounds [8 x i8], ptr @global.1, i64 [[TMP20]]
 ; CHECK-NEXT:    [[TMP24]] = load i64, ptr [[TMP23]], align 8
 ; CHECK-NEXT:    [[TMP25]] = mul nsw i64 [[TMP24]], [[TMP22]]
 ; CHECK-NEXT:    [[TMP26:%.*]] = icmp eq i64 [[TMP20]], [[TMP25]]
@@ -432,7 +432,7 @@ define void @test10(i1 %arg) {
 ; CHECK-NEXT:    br label [[G:%.*]]
 ; CHECK:       g:
 ; CHECK-NEXT:    [[N:%.*]] = phi ptr [ [[H:%.*]], [[I:%.*]] ], [ null, [[B:%.*]] ]
-; CHECK-NEXT:    [[H]] = getelementptr i32, ptr [[N]], i64 1
+; CHECK-NEXT:    [[H]] = getelementptr i8, ptr [[N]], i64 4
 ; CHECK-NEXT:    [[J:%.*]] = icmp eq ptr [[H]], inttoptr (i64 32 to ptr)
 ; CHECK-NEXT:    br i1 [[J]], label [[C:%.*]], label [[I]]
 ; CHECK:       i:

@@ -80,7 +80,7 @@ exit:
 define void @two_non_local_loads(ptr %ptr1) {
 ; CHECK-LABEL: @two_non_local_loads(
 ; CHECK-NEXT:  entry:
-; CHECK-NEXT:    [[PTR2:%.*]] = getelementptr inbounds i32, ptr [[PTR1:%.*]], i64 1
+; CHECK-NEXT:    [[PTR2:%.*]] = getelementptr inbounds i8, ptr [[PTR1:%.*]], i64 4
 ; CHECK-NEXT:    store i32 0, ptr [[PTR1]], align 4
 ; CHECK-NEXT:    store i32 0, ptr [[PTR2]], align 4
 ; CHECK-NEXT:    br label [[LOOP:%.*]]

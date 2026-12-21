@@ -36,7 +36,7 @@ exit:
 ; Check that loop is unrolled for local memory references
 
 ; CHECK-LABEL: @local_memory
-; CHECK: getelementptr i32, ptr addrspace(1) %out, i32 128
+; CHECK: getelementptr [4 x i8], ptr addrspace(1) %out, i64 128
 ; CHECK-NEXT: store
 ; CHECK-NEXT: ret
 define amdgpu_kernel void @local_memory(ptr addrspace(1) %out, ptr addrspace(3) %lds) {

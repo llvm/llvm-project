@@ -20,7 +20,7 @@ define double @_Z3fooRdS_S_S_(ptr dereferenceable(8) %x, ptr dereferenceable(8) 
 ; CHECK:       if.else:
 ; CHECK-NEXT:    [[MUL1:%.*]] = fmul fast double [[TMP1]], [[TMP2]]
 ; CHECK-NEXT:    [[SUB1:%.*]] = fsub fast double [[MUL1]], [[TMP0]]
-; CHECK-NEXT:    [[GEP1:%.*]] = getelementptr double, ptr [[Y]], i32 1
+; CHECK-NEXT:    [[GEP1:%.*]] = getelementptr i8, ptr [[Y]], i64 8
 ; CHECK-NEXT:    store double [[SUB1]], ptr [[GEP1]], align 8
 ; CHECK-NEXT:    br label [[IF_END]]
 ; CHECK:       if.end:

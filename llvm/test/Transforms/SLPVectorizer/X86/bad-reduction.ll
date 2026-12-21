@@ -528,7 +528,7 @@ define void @load_combine_constant_expression(ptr %t1) {
 ; CHECK-NEXT:    [[SHL1:%.*]] = shl i64 [[EXT1]], 32
 ; CHECK-NEXT:    [[OR1:%.*]] = or i64 [[SHL1]], [[EXT2]]
 ; CHECK-NEXT:    store i64 [[OR1]], ptr [[T1:%.*]], align 4
-; CHECK-NEXT:    [[T3:%.*]] = getelementptr i64, ptr [[T1]], i64 1
+; CHECK-NEXT:    [[T3:%.*]] = getelementptr i8, ptr [[T1]], i64 8
 ; CHECK-NEXT:    [[SHL2:%.*]] = shl i64 [[EXT1]], 32
 ; CHECK-NEXT:    [[OR2:%.*]] = or i64 [[SHL2]], [[EXT2]]
 ; CHECK-NEXT:    store i64 [[OR2]], ptr [[T3]], align 4

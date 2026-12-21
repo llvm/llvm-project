@@ -18,8 +18,8 @@ define i32 @zext_difference_not_preserved(ptr %base, i32 %x, i32 %y) {
 ; CHECK-NEXT:    [[NEXT:%.*]] = add nuw i8 [[IDX]], -1
 ; CHECK-NEXT:    [[EXTB:%.*]] = zext i8 [[IDX]] to i64
 ; CHECK-NEXT:    [[EXTB1:%.*]] = zext i8 [[NEXT]] to i64
-; CHECK-NEXT:    [[PB:%.*]] = getelementptr i32, ptr [[BASE]], i64 [[EXTB]]
-; CHECK-NEXT:    [[PB1:%.*]] = getelementptr i32, ptr [[BASE]], i64 [[EXTB1]]
+; CHECK-NEXT:    [[PB:%.*]] = getelementptr [4 x i8], ptr [[BASE]], i64 [[EXTB]]
+; CHECK-NEXT:    [[PB1:%.*]] = getelementptr [4 x i8], ptr [[BASE]], i64 [[EXTB1]]
 ; CHECK-NEXT:    [[VA2:%.*]] = load i32, ptr [[PB]], align 4
 ; CHECK-NEXT:    [[VB1:%.*]] = load i32, ptr [[PB1]], align 8
 ; CHECK-NEXT:    [[R:%.*]] = add i32 [[VA2]], [[VB1]]
@@ -48,7 +48,7 @@ define i32 @zext_difference_preserved(ptr %base, i32 %x, i32 %y) {
 ; CHECK-NEXT:    [[SUM:%.*]] = add i32 [[MUL]], [[X]]
 ; CHECK-NEXT:    [[IDX:%.*]] = trunc i32 [[SUM]] to i8
 ; CHECK-NEXT:    [[EXTA:%.*]] = zext i8 [[IDX]] to i64
-; CHECK-NEXT:    [[PA:%.*]] = getelementptr i32, ptr [[BASE]], i64 [[EXTA]]
+; CHECK-NEXT:    [[PA:%.*]] = getelementptr [4 x i8], ptr [[BASE]], i64 [[EXTA]]
 ; CHECK-NEXT:    [[TMP1:%.*]] = load <2 x i32>, ptr [[PA]], align 8
 ; CHECK-NEXT:    [[VA1:%.*]] = extractelement <2 x i32> [[TMP1]], i64 0
 ; CHECK-NEXT:    [[VB2:%.*]] = extractelement <2 x i32> [[TMP1]], i64 1
@@ -79,8 +79,8 @@ define i32 @sext_difference_not_preserved(ptr %base, i8 %x) {
 ; CHECK-NEXT:    [[B:%.*]] = add nsw i8 [[X]], 20
 ; CHECK-NEXT:    [[EXTB:%.*]] = sext i8 [[A]] to i64
 ; CHECK-NEXT:    [[EXTB1:%.*]] = sext i8 [[B]] to i64
-; CHECK-NEXT:    [[PB:%.*]] = getelementptr i32, ptr [[BASE]], i64 [[EXTB]]
-; CHECK-NEXT:    [[PB1:%.*]] = getelementptr i32, ptr [[BASE]], i64 [[EXTB1]]
+; CHECK-NEXT:    [[PB:%.*]] = getelementptr [4 x i8], ptr [[BASE]], i64 [[EXTB]]
+; CHECK-NEXT:    [[PB1:%.*]] = getelementptr [4 x i8], ptr [[BASE]], i64 [[EXTB1]]
 ; CHECK-NEXT:    [[VA2:%.*]] = load i32, ptr [[PB]], align 4
 ; CHECK-NEXT:    [[VB1:%.*]] = load i32, ptr [[PB1]], align 8
 ; CHECK-NEXT:    [[R:%.*]] = add i32 [[VA2]], [[VB1]]
@@ -108,7 +108,7 @@ define i32 @sext_difference_preserved(ptr %base, i32 %x, i32 %y) {
 ; CHECK-NEXT:    [[IDX:%.*]] = trunc i32 [[SUM]] to i8
 ; CHECK-NEXT:    [[NEXT:%.*]] = add nsw i8 [[IDX]], -1
 ; CHECK-NEXT:    [[EXTB:%.*]] = sext i8 [[NEXT]] to i64
-; CHECK-NEXT:    [[PB:%.*]] = getelementptr i32, ptr [[BASE]], i64 [[EXTB]]
+; CHECK-NEXT:    [[PB:%.*]] = getelementptr [4 x i8], ptr [[BASE]], i64 [[EXTB]]
 ; CHECK-NEXT:    [[TMP1:%.*]] = load <2 x i32>, ptr [[PB]], align 8
 ; CHECK-NEXT:    [[VB1:%.*]] = extractelement <2 x i32> [[TMP1]], i64 0
 ; CHECK-NEXT:    [[VA2:%.*]] = extractelement <2 x i32> [[TMP1]], i64 1
@@ -144,8 +144,8 @@ define i32 @zext_nested_difference_not_preserved(
 ; CHECK-NEXT:    [[B1:%.*]] = add nuw i8 [[X]], [[Y_NEXT]]
 ; CHECK-NEXT:    [[EXTB:%.*]] = zext i8 [[B]] to i64
 ; CHECK-NEXT:    [[EXTB1:%.*]] = zext i8 [[B1]] to i64
-; CHECK-NEXT:    [[PB_BASE:%.*]] = getelementptr i32, ptr [[BASE]], i64 [[EXTB]]
-; CHECK-NEXT:    [[PB_BASE1:%.*]] = getelementptr i32, ptr [[BASE]], i64 [[EXTB1]]
+; CHECK-NEXT:    [[PB_BASE:%.*]] = getelementptr [4 x i8], ptr [[BASE]], i64 [[EXTB]]
+; CHECK-NEXT:    [[PB_BASE1:%.*]] = getelementptr [4 x i8], ptr [[BASE]], i64 [[EXTB1]]
 ; CHECK-NEXT:    [[PB:%.*]] = getelementptr inbounds i8, ptr [[PB_BASE1]], i64 260
 ; CHECK-NEXT:    [[VA1:%.*]] = load i32, ptr [[PB_BASE]], align 8
 ; CHECK-NEXT:    [[VB2:%.*]] = load i32, ptr [[PB]], align 4
@@ -184,9 +184,9 @@ define i32 @zext_nested_reverse_difference_not_preserved(
 ; CHECK-NEXT:    [[B1:%.*]] = add nuw i8 [[X]], [[Y]]
 ; CHECK-NEXT:    [[EXTB:%.*]] = zext i8 [[B]] to i64
 ; CHECK-NEXT:    [[EXTB1:%.*]] = zext i8 [[B1]] to i64
-; CHECK-NEXT:    [[PB:%.*]] = getelementptr i32, ptr [[BASE]], i64 [[EXTB]]
+; CHECK-NEXT:    [[PB:%.*]] = getelementptr [4 x i8], ptr [[BASE]], i64 [[EXTB]]
 ; CHECK-NEXT:    [[PA:%.*]] = getelementptr inbounds i8, ptr [[PB]], i64 260
-; CHECK-NEXT:    [[PB1:%.*]] = getelementptr i32, ptr [[BASE]], i64 [[EXTB1]]
+; CHECK-NEXT:    [[PB1:%.*]] = getelementptr [4 x i8], ptr [[BASE]], i64 [[EXTB1]]
 ; CHECK-NEXT:    [[VA2:%.*]] = load i32, ptr [[PA]], align 4
 ; CHECK-NEXT:    [[VB1:%.*]] = load i32, ptr [[PB1]], align 8
 ; CHECK-NEXT:    [[R:%.*]] = add i32 [[VA2]], [[VB1]]
@@ -224,9 +224,9 @@ define i32 @zext_nested_constants_difference_not_preserved(
 ; CHECK-NEXT:    [[B1:%.*]] = add nuw i8 [[X]], [[Y_B]]
 ; CHECK-NEXT:    [[EXTB:%.*]] = zext i8 [[B]] to i64
 ; CHECK-NEXT:    [[EXTB1:%.*]] = zext i8 [[B1]] to i64
-; CHECK-NEXT:    [[PB:%.*]] = getelementptr i32, ptr [[BASE]], i64 [[EXTB]]
+; CHECK-NEXT:    [[PB:%.*]] = getelementptr [4 x i8], ptr [[BASE]], i64 [[EXTB]]
 ; CHECK-NEXT:    [[PA:%.*]] = getelementptr inbounds i8, ptr [[PB]], i64 260
-; CHECK-NEXT:    [[PB1:%.*]] = getelementptr i32, ptr [[BASE]], i64 [[EXTB1]]
+; CHECK-NEXT:    [[PB1:%.*]] = getelementptr [4 x i8], ptr [[BASE]], i64 [[EXTB1]]
 ; CHECK-NEXT:    [[VA2:%.*]] = load i32, ptr [[PA]], align 4
 ; CHECK-NEXT:    [[VB1:%.*]] = load i32, ptr [[PB1]], align 8
 ; CHECK-NEXT:    [[R:%.*]] = add i32 [[VA2]], [[VB1]]

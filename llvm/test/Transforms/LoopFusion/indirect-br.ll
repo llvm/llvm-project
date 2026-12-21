@@ -19,7 +19,7 @@ define i32 @foo(ptr nocapture readonly %p) {
 ; CHECK:       [[INDIRECT_PREHEADER]]:
 ; CHECK-NEXT:    [[RAW:%.*]] = load i8, ptr [[NEXT]], align 1
 ; CHECK-NEXT:    [[IDX:%.*]] = sext i8 [[RAW]] to i64
-; CHECK-NEXT:    [[SLOT:%.*]] = getelementptr inbounds <2 x ptr>, ptr [[TBL]], i64 0, i64 [[IDX]]
+; CHECK-NEXT:    [[SLOT:%.*]] = getelementptr inbounds [8 x i8], ptr [[TBL]], i64 [[IDX]]
 ; CHECK-NEXT:    [[DEST:%.*]] = load ptr, ptr [[SLOT]], align 8
 ; CHECK-NEXT:    br label %[[INDIRECT]]
 ; CHECK:       [[INDIRECT]]:

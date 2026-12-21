@@ -18,7 +18,7 @@ define i32 @f() {
 
 define i32 @g() {
 ; CHECK-LABEL: @g(
-; CHECK-NEXT:    [[A:%.*]] = load i32, ptr getelementptr (i32, ptr @a2, i64 1), align 4
+; CHECK-NEXT:    [[A:%.*]] = load i32, ptr getelementptr (i8, ptr @a2, i64 4), align 4
 ; CHECK-NEXT:    ret i32 [[A]]
 ;
   %a = load i32, ptr getelementptr (i32, ptr @a2, i64 1)
@@ -27,7 +27,7 @@ define i32 @g() {
 
 define i32 @h() {
 ; CHECK-LABEL: @h(
-; CHECK-NEXT:    [[A:%.*]] = load i32, ptr getelementptr (i32, ptr @c, i64 1), align 4
+; CHECK-NEXT:    [[A:%.*]] = load i32, ptr getelementptr (i8, ptr @c, i64 4), align 4
 ; CHECK-NEXT:    ret i32 [[A]]
 ;
   %a = load i32, ptr getelementptr (i32, ptr @c, i64 1)

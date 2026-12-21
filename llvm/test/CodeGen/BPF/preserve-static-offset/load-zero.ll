@@ -32,7 +32,7 @@ entry:
 }
 
 ; CHECK:      entry:
-; CHECK-NEXT:   %[[a:.*]] = getelementptr inbounds %struct.foo, ptr %[[p:.*]], i32 0, i32 0
+; CHECK-NEXT:   %[[a:.*]] = getelementptr inbounds i8, ptr %[[p:.*]], i64 0
 ; CHECK-NEXT:   %[[v2:.*]] = load i32, ptr %[[a]], align 4, !tbaa
 ; CHECK-NEXT:   call void @consume(i32 noundef %[[v2]])
 

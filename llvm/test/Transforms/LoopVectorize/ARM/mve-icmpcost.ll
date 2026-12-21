@@ -8,13 +8,13 @@ target triple = "thumbv8.1m.main-arm-none-eabi"
 define void @expensive_icmp(ptr noalias nocapture %d, ptr nocapture readonly %s, i32 %n, i16 zeroext %m) #0 {
 ; CHECK-LABEL: 'expensive_icmp'
 ; CHECK:  LV: Found an estimated cost of 0 for VF 1 For instruction: %i.016 = phi i32 [ 0, %for.body.lr.ph ], [ %inc, %for.inc ]
-; CHECK:  LV: Found an estimated cost of 0 for VF 1 For instruction: %arrayidx = getelementptr inbounds i16, ptr %s, i32 %i.016
+; CHECK:  LV: Found an estimated cost of 0 for VF 1 For instruction: %arrayidx = getelementptr inbounds [2 x i8], ptr %s, i32 %i.016
 ; CHECK:  LV: Found an estimated cost of 1 for VF 1 For instruction: %1 = load i16, ptr %arrayidx, align 2
 ; CHECK:  LV: Found an estimated cost of 0 for VF 1 For instruction: %conv = sext i16 %1 to i32
 ; CHECK:  LV: Found an estimated cost of 1 for VF 1 For instruction: %cmp2 = icmp sgt i32 %conv, %conv1
 ; CHECK:  LV: Found an estimated cost of 0 for VF 1 For instruction: br i1 %cmp2, label %if.then, label %for.inc
 ; CHECK:  LV: Found an estimated cost of 1 for VF 1 For instruction: %conv6 = add i16 %1, %0
-; CHECK:  LV: Found an estimated cost of 0 for VF 1 For instruction: %arrayidx7 = getelementptr inbounds i16, ptr %d, i32 %i.016
+; CHECK:  LV: Found an estimated cost of 0 for VF 1 For instruction: %arrayidx7 = getelementptr inbounds [2 x i8], ptr %d, i32 %i.016
 ; CHECK:  LV: Found an estimated cost of 1 for VF 1 For instruction: store i16 %conv6, ptr %arrayidx7, align 2
 ; CHECK:  LV: Found an estimated cost of 0 for VF 1 For instruction: br label %for.inc
 ; CHECK:  LV: Found an estimated cost of 1 for VF 1 For instruction: %inc = add nuw nsw i32 %i.016, 1
@@ -38,7 +38,7 @@ define void @expensive_icmp(ptr noalias nocapture %d, ptr nocapture readonly %s,
 ; CHECK:  Cost of 0 for VF 2: IR %0 = trunc i32 %n to i16
 ; CHECK:  Cost of 0 for VF 2: EMIT-SCALAR vp<%bc.resume.val> = phi [ vp<[[VP2]]>, middle.block ], [ ir<0>, ir-bb<for.body.lr.ph> ]
 ; CHECK:  Cost of 0 for VF 2: IR %i.016 = phi i32 [ 0, %for.body.lr.ph ], [ %inc, %for.inc ] (extra operand: vp<%bc.resume.val> from scalar.ph)
-; CHECK:  Cost of 0 for VF 2: IR %arrayidx = getelementptr inbounds i16, ptr %s, i32 %i.016
+; CHECK:  Cost of 0 for VF 2: IR %arrayidx = getelementptr inbounds [2 x i8], ptr %s, i32 %i.016
 ; CHECK:  Cost of 0 for VF 2: IR %1 = load i16, ptr %arrayidx, align 2
 ; CHECK:  Cost of 0 for VF 2: IR %conv = sext i16 %1 to i32
 ; CHECK:  Cost of 0 for VF 2: IR %cmp2 = icmp sgt i32 %conv, %conv1
@@ -63,7 +63,7 @@ define void @expensive_icmp(ptr noalias nocapture %d, ptr nocapture readonly %s,
 ; CHECK:  Cost of 0 for VF 4: IR %0 = trunc i32 %n to i16
 ; CHECK:  Cost of 0 for VF 4: EMIT-SCALAR vp<%bc.resume.val> = phi [ vp<[[VP2]]>, middle.block ], [ ir<0>, ir-bb<for.body.lr.ph> ]
 ; CHECK:  Cost of 0 for VF 4: IR %i.016 = phi i32 [ 0, %for.body.lr.ph ], [ %inc, %for.inc ] (extra operand: vp<%bc.resume.val> from scalar.ph)
-; CHECK:  Cost of 0 for VF 4: IR %arrayidx = getelementptr inbounds i16, ptr %s, i32 %i.016
+; CHECK:  Cost of 0 for VF 4: IR %arrayidx = getelementptr inbounds [2 x i8], ptr %s, i32 %i.016
 ; CHECK:  Cost of 0 for VF 4: IR %1 = load i16, ptr %arrayidx, align 2
 ; CHECK:  Cost of 0 for VF 4: IR %conv = sext i16 %1 to i32
 ; CHECK:  Cost of 0 for VF 4: IR %cmp2 = icmp sgt i32 %conv, %conv1
@@ -88,7 +88,7 @@ define void @expensive_icmp(ptr noalias nocapture %d, ptr nocapture readonly %s,
 ; CHECK:  Cost of 0 for VF 8: IR %0 = trunc i32 %n to i16
 ; CHECK:  Cost of 0 for VF 8: EMIT-SCALAR vp<%bc.resume.val> = phi [ vp<[[VP2]]>, middle.block ], [ ir<0>, ir-bb<for.body.lr.ph> ]
 ; CHECK:  Cost of 0 for VF 8: IR %i.016 = phi i32 [ 0, %for.body.lr.ph ], [ %inc, %for.inc ] (extra operand: vp<%bc.resume.val> from scalar.ph)
-; CHECK:  Cost of 0 for VF 8: IR %arrayidx = getelementptr inbounds i16, ptr %s, i32 %i.016
+; CHECK:  Cost of 0 for VF 8: IR %arrayidx = getelementptr inbounds [2 x i8], ptr %s, i32 %i.016
 ; CHECK:  Cost of 0 for VF 8: IR %1 = load i16, ptr %arrayidx, align 2
 ; CHECK:  Cost of 0 for VF 8: IR %conv = sext i16 %1 to i32
 ; CHECK:  Cost of 0 for VF 8: IR %cmp2 = icmp sgt i32 %conv, %conv1
@@ -406,9 +406,9 @@ define void @floatcmp(ptr nocapture readonly %pSrc, ptr nocapture %pDst, i32 %bl
 ; CHECK:  LV: Found an estimated cost of 1 for VF 1 For instruction: %cmp1 = fcmp fast olt float %0, 0.000000e+00
 ; CHECK:  LV: Found an estimated cost of 1 for VF 1 For instruction: %cond = select nnan ninf nsz i1 %cmp1, float 1.000000e+01, float %0
 ; CHECK:  LV: Found an estimated cost of 1 for VF 1 For instruction: %conv = fptosi float %cond to i32
-; CHECK:  LV: Found an estimated cost of 0 for VF 1 For instruction: %incdec.ptr = getelementptr inbounds i32, ptr %pDst.addr.08, i32 1
+; CHECK:  LV: Found an estimated cost of 0 for VF 1 For instruction: %incdec.ptr = getelementptr inbounds i8, ptr %pDst.addr.08, i32 4
 ; CHECK:  LV: Found an estimated cost of 1 for VF 1 For instruction: store i32 %conv, ptr %pDst.addr.08, align 4
-; CHECK:  LV: Found an estimated cost of 0 for VF 1 For instruction: %incdec.ptr2 = getelementptr inbounds float, ptr %pSrc.addr.010, i32 1
+; CHECK:  LV: Found an estimated cost of 0 for VF 1 For instruction: %incdec.ptr2 = getelementptr inbounds i8, ptr %pSrc.addr.010, i32 4
 ; CHECK:  LV: Found an estimated cost of 1 for VF 1 For instruction: %dec = add i32 %blockSize.addr.09, -1
 ; CHECK:  LV: Found an estimated cost of 1 for VF 1 For instruction: %cmp.not = icmp eq i32 %dec, 0
 ; CHECK:  LV: Found an estimated cost of 0 for VF 1 For instruction: br i1 %cmp.not, label %while.end.loopexit, label %while.body
@@ -437,9 +437,9 @@ define void @floatcmp(ptr nocapture readonly %pSrc, ptr nocapture %pDst, i32 %bl
 ; CHECK:  Cost of 0 for VF 2: IR %cmp1 = fcmp fast olt float %0, 0.000000e+00
 ; CHECK:  Cost of 0 for VF 2: IR %cond = select nnan ninf nsz i1 %cmp1, float 1.000000e+01, float %0
 ; CHECK:  Cost of 0 for VF 2: IR %conv = fptosi float %cond to i32
-; CHECK:  Cost of 0 for VF 2: IR %incdec.ptr = getelementptr inbounds i32, ptr %pDst.addr.08, i32 1
+; CHECK:  Cost of 0 for VF 2: IR %incdec.ptr = getelementptr inbounds i8, ptr %pDst.addr.08, i32 4
 ; CHECK:  Cost of 0 for VF 2: IR store i32 %conv, ptr %pDst.addr.08, align 4
-; CHECK:  Cost of 0 for VF 2: IR %incdec.ptr2 = getelementptr inbounds float, ptr %pSrc.addr.010, i32 1
+; CHECK:  Cost of 0 for VF 2: IR %incdec.ptr2 = getelementptr inbounds i8, ptr %pSrc.addr.010, i32 4
 ; CHECK:  Cost of 0 for VF 2: IR %dec = add i32 %blockSize.addr.09, -1
 ; CHECK:  Cost of 0 for VF 2: IR %cmp.not = icmp eq i32 %dec, 0
 ; CHECK:  Cost of 0 for VF 2: vp<[[VP3]]> = DERIVED-IV ir<%pSrc> + vp<[[VP2]]> * ir<4>
@@ -473,9 +473,9 @@ define void @floatcmp(ptr nocapture readonly %pSrc, ptr nocapture %pDst, i32 %bl
 ; CHECK:  Cost of 0 for VF 4: IR %cmp1 = fcmp fast olt float %0, 0.000000e+00
 ; CHECK:  Cost of 0 for VF 4: IR %cond = select nnan ninf nsz i1 %cmp1, float 1.000000e+01, float %0
 ; CHECK:  Cost of 0 for VF 4: IR %conv = fptosi float %cond to i32
-; CHECK:  Cost of 0 for VF 4: IR %incdec.ptr = getelementptr inbounds i32, ptr %pDst.addr.08, i32 1
+; CHECK:  Cost of 0 for VF 4: IR %incdec.ptr = getelementptr inbounds i8, ptr %pDst.addr.08, i32 4
 ; CHECK:  Cost of 0 for VF 4: IR store i32 %conv, ptr %pDst.addr.08, align 4
-; CHECK:  Cost of 0 for VF 4: IR %incdec.ptr2 = getelementptr inbounds float, ptr %pSrc.addr.010, i32 1
+; CHECK:  Cost of 0 for VF 4: IR %incdec.ptr2 = getelementptr inbounds i8, ptr %pSrc.addr.010, i32 4
 ; CHECK:  Cost of 0 for VF 4: IR %dec = add i32 %blockSize.addr.09, -1
 ; CHECK:  Cost of 0 for VF 4: IR %cmp.not = icmp eq i32 %dec, 0
 ; CHECK:  Cost of 0 for VF 4: vp<[[VP3]]> = DERIVED-IV ir<%pSrc> + vp<[[VP2]]> * ir<4>

@@ -50,7 +50,7 @@ define void @splat_store_i16(ptr %dest, ptr %p) {
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    [[E0:%.*]] = load i16, ptr [[P:%.*]], align 4
 ; CHECK-NEXT:    store i16 [[E0]], ptr [[DEST:%.*]], align 4
-; CHECK-NEXT:    [[INC2:%.*]] = getelementptr inbounds i16, ptr [[DEST]], i64 1
+; CHECK-NEXT:    [[INC2:%.*]] = getelementptr inbounds i8, ptr [[DEST]], i64 2
 ; CHECK-NEXT:    store i16 [[E0]], ptr [[INC2]], align 2
 ; CHECK-NEXT:    ret void
 ;
@@ -68,7 +68,7 @@ define void @splat_store_i64(ptr %dest, ptr %p) {
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    [[E0:%.*]] = load i64, ptr [[P:%.*]], align 4
 ; CHECK-NEXT:    store i64 [[E0]], ptr [[DEST:%.*]], align 4
-; CHECK-NEXT:    [[INC2:%.*]] = getelementptr inbounds i64, ptr [[DEST]], i64 1
+; CHECK-NEXT:    [[INC2:%.*]] = getelementptr inbounds i8, ptr [[DEST]], i64 8
 ; CHECK-NEXT:    store i64 [[E0]], ptr [[INC2]], align 2
 ; CHECK-NEXT:    ret void
 ;
@@ -85,7 +85,7 @@ define void @splat_store_i64_zero(ptr %dest) {
 ; CHECK-LABEL: @splat_store_i64_zero(
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    store i64 0, ptr [[DEST:%.*]], align 4
-; CHECK-NEXT:    [[INC2:%.*]] = getelementptr inbounds i64, ptr [[DEST]], i64 1
+; CHECK-NEXT:    [[INC2:%.*]] = getelementptr inbounds i8, ptr [[DEST]], i64 8
 ; CHECK-NEXT:    store i64 0, ptr [[INC2]], align 2
 ; CHECK-NEXT:    ret void
 ;
@@ -100,7 +100,7 @@ define void @splat_store_i64_one(ptr %dest) {
 ; CHECK-LABEL: @splat_store_i64_one(
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    store i64 1, ptr [[DEST:%.*]], align 4
-; CHECK-NEXT:    [[INC2:%.*]] = getelementptr inbounds i64, ptr [[DEST]], i64 1
+; CHECK-NEXT:    [[INC2:%.*]] = getelementptr inbounds i8, ptr [[DEST]], i64 8
 ; CHECK-NEXT:    store i64 1, ptr [[INC2]], align 2
 ; CHECK-NEXT:    ret void
 ;
@@ -149,11 +149,11 @@ define void @store_stepvector_i32(ptr %dest) {
 ; CHECK-LABEL: @store_stepvector_i32(
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    store i32 0, ptr [[DEST:%.*]], align 4
-; CHECK-NEXT:    [[INC1:%.*]] = getelementptr inbounds i32, ptr [[DEST]], i64 1
+; CHECK-NEXT:    [[INC1:%.*]] = getelementptr inbounds i8, ptr [[DEST]], i64 4
 ; CHECK-NEXT:    store i32 1, ptr [[INC1]], align 2
-; CHECK-NEXT:    [[INC2:%.*]] = getelementptr inbounds i32, ptr [[DEST]], i64 2
+; CHECK-NEXT:    [[INC2:%.*]] = getelementptr inbounds i8, ptr [[DEST]], i64 8
 ; CHECK-NEXT:    store i32 2, ptr [[INC2]], align 2
-; CHECK-NEXT:    [[INC3:%.*]] = getelementptr inbounds i32, ptr [[DEST]], i64 3
+; CHECK-NEXT:    [[INC3:%.*]] = getelementptr inbounds i8, ptr [[DEST]], i64 12
 ; CHECK-NEXT:    store i32 3, ptr [[INC3]], align 2
 ; CHECK-NEXT:    ret void
 ;
@@ -172,11 +172,11 @@ define void @store_arbitrary_constant_i32(ptr %dest) {
 ; CHECK-LABEL: @store_arbitrary_constant_i32(
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    store i32 0, ptr [[DEST:%.*]], align 4
-; CHECK-NEXT:    [[INC1:%.*]] = getelementptr inbounds i32, ptr [[DEST]], i64 1
+; CHECK-NEXT:    [[INC1:%.*]] = getelementptr inbounds i8, ptr [[DEST]], i64 4
 ; CHECK-NEXT:    store i32 -33, ptr [[INC1]], align 2
-; CHECK-NEXT:    [[INC2:%.*]] = getelementptr inbounds i32, ptr [[DEST]], i64 2
+; CHECK-NEXT:    [[INC2:%.*]] = getelementptr inbounds i8, ptr [[DEST]], i64 8
 ; CHECK-NEXT:    store i32 44, ptr [[INC2]], align 2
-; CHECK-NEXT:    [[INC3:%.*]] = getelementptr inbounds i32, ptr [[DEST]], i64 3
+; CHECK-NEXT:    [[INC3:%.*]] = getelementptr inbounds i8, ptr [[DEST]], i64 12
 ; CHECK-NEXT:    store i32 77, ptr [[INC3]], align 2
 ; CHECK-NEXT:    ret void
 ;
@@ -194,8 +194,8 @@ entry:
 define void @shared-chain-ordering(ptr %dest, ptr %p, i64 %offset) {
 ; CHECK-LABEL: @shared-chain-ordering(
 ; CHECK-NEXT:  entry:
-; CHECK-NEXT:    [[INC:%.*]] = getelementptr inbounds i16, ptr [[P:%.*]], i64 1
-; CHECK-NEXT:    [[INCS0:%.*]] = getelementptr inbounds i16, ptr [[DEST:%.*]], i64 [[OFFSET:%.*]]
+; CHECK-NEXT:    [[INC:%.*]] = getelementptr inbounds i8, ptr [[P:%.*]], i64 2
+; CHECK-NEXT:    [[INCS0:%.*]] = getelementptr inbounds [2 x i8], ptr [[DEST:%.*]], i64 [[OFFSET:%.*]]
 ; CHECK-NEXT:    [[TMP0:%.*]] = load <4 x i16>, ptr [[P]], align 4
 ; CHECK-NEXT:    [[E1:%.*]] = load i16, ptr [[INC]], align 2
 ; CHECK-NEXT:    store <4 x i16> [[TMP0]], ptr [[INCS0]], align 4

@@ -35,7 +35,7 @@ define void @test(i32 %Num, ptr %Array) {
 ; CHECK-NEXT:    [[REG117:%.*]] = phi i32 [ [[REG118:%.*]], [[BB4]] ], [ 0, [[BB3]] ]
 ; CHECK-NEXT:    [[REG113:%.*]] = add i32 [[REG116]], [[REG115]]
 ; CHECK-NEXT:    [[REG114:%.*]] = add i32 [[REG113]], [[REG117]]
-; CHECK-NEXT:    [[CAST227:%.*]] = getelementptr [4 x i8], ptr @.LC0, i64 0, i64 0
+; CHECK-NEXT:    [[CAST227:%.*]] = getelementptr i8, ptr @.LC0, i64 0
 ; CHECK-NEXT:    [[TMP0:%.*]] = call i32 (ptr, ...) @printf(ptr [[CAST227]], i32 [[REG114]])
 ; CHECK-NEXT:    [[REG118]] = add i32 [[REG117]], 1
 ; CHECK-NEXT:    [[COND224:%.*]] = icmp ne i32 [[REG118]], [[NUM]]

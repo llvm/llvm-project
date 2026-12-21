@@ -6,13 +6,13 @@ define i32 @main() {
 ; CHECK-NEXT:  bb:
 ; CHECK-NEXT:    [[T:%.*]] = alloca <8 x i32>, align 32
 ; CHECK-NEXT:    [[T2:%.*]] = alloca i32, align 4
-; CHECK-NEXT:    [[T5:%.*]] = getelementptr inbounds [8 x i32], ptr [[T]], i64 0, i64 1
-; CHECK-NEXT:    [[T6:%.*]] = getelementptr inbounds [8 x i32], ptr [[T]], i64 0, i64 2
-; CHECK-NEXT:    [[T7:%.*]] = getelementptr inbounds [8 x i32], ptr [[T]], i64 0, i64 3
-; CHECK-NEXT:    [[T8:%.*]] = getelementptr inbounds [8 x i32], ptr [[T]], i64 0, i64 4
-; CHECK-NEXT:    [[T9:%.*]] = getelementptr inbounds [8 x i32], ptr [[T]], i64 0, i64 6
-; CHECK-NEXT:    [[T10:%.*]] = getelementptr inbounds [8 x i32], ptr [[T]], i64 0, i64 5
-; CHECK-NEXT:    [[T11:%.*]] = getelementptr inbounds [8 x i32], ptr [[T]], i64 0, i64 7
+; CHECK-NEXT:    [[T5:%.*]] = getelementptr inbounds i8, ptr [[T]], i64 4
+; CHECK-NEXT:    [[T6:%.*]] = getelementptr inbounds i8, ptr [[T]], i64 8
+; CHECK-NEXT:    [[T7:%.*]] = getelementptr inbounds i8, ptr [[T]], i64 12
+; CHECK-NEXT:    [[T8:%.*]] = getelementptr inbounds i8, ptr [[T]], i64 16
+; CHECK-NEXT:    [[T9:%.*]] = getelementptr inbounds i8, ptr [[T]], i64 24
+; CHECK-NEXT:    [[T10:%.*]] = getelementptr inbounds i8, ptr [[T]], i64 20
+; CHECK-NEXT:    [[T11:%.*]] = getelementptr inbounds i8, ptr [[T]], i64 28
 ; CHECK-NEXT:    store <8 x i32> <i32 -221320154, i32 -756426931, i32 563883532, i32 382683935, i32 144890241, i32 -1052877364, i32 -1052877364, i32 -1016007675>, ptr [[T]], align 32
 ; CHECK-NEXT:    [[T13:%.*]] = load i32, ptr [[T]], align 32
 ; CHECK-NEXT:    [[T14:%.*]] = load i32, ptr [[T5]], align 4

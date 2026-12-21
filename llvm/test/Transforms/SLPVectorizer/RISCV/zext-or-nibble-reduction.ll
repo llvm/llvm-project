@@ -130,7 +130,7 @@ define i64 @test_add_rdx(ptr %p, i64 %y, i64 %w) {
 ; CHECK-LABEL: @test_add_rdx(
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    [[X0:%.*]] = load i32, ptr [[P:%.*]], align 4
-; CHECK-NEXT:    [[P1:%.*]] = getelementptr i32, ptr [[P]], i64 1
+; CHECK-NEXT:    [[P1:%.*]] = getelementptr i8, ptr [[P]], i64 4
 ; CHECK-NEXT:    [[X1:%.*]] = load i32, ptr [[P1]], align 4
 ; CHECK-NEXT:    [[A:%.*]] = add i32 [[X0]], [[X1]]
 ; CHECK-NEXT:    [[Z:%.*]] = zext i32 [[A]] to i64

@@ -5,7 +5,7 @@ define i32 @test_normal_gep() {
 ; CHECK-LABEL: define i32 @test_normal_gep() {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
 ; CHECK-NEXT:    [[TMP:%.*]] = call elementtype({ i32, i32 }) ptr @llvm.structured.alloca.p0()
-; CHECK-NEXT:    [[TMP0:%.*]] = getelementptr i8, ptr [[TMP]], i32 0
+; CHECK-NEXT:    [[TMP0:%.*]] = getelementptr i8, ptr [[TMP]], i64 0
 ; CHECK-NEXT:    [[TMP1:%.*]] = call ptr (ptr, ...) @llvm.structured.gep.p0(ptr elementtype({ i32, i32 }) [[TMP]], i32 1)
 ; CHECK-NEXT:    store i32 0, ptr [[TMP0]], align 4
 ; CHECK-NEXT:    store i32 1, ptr [[TMP1]], align 4

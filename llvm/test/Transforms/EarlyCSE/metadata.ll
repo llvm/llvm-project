@@ -9,7 +9,7 @@ define i32 @indirect_call_value_profile_preserved(ptr %x, i32 %a, i32 %b, i32 %c
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    [[CALL:%.*]] = tail call ptr @_Z10createTypei(i32 [[C]])
 ; CHECK-NEXT:    [[VTABLE:%.*]] = load ptr, ptr [[CALL]], align 8
-; CHECK-NEXT:    [[VFN:%.*]] = getelementptr inbounds ptr, ptr [[VTABLE]], i64 1
+; CHECK-NEXT:    [[VFN:%.*]] = getelementptr inbounds i8, ptr [[VTABLE]], i64 8
 ; CHECK-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[VFN]], align 8
 ; CHECK-NEXT:    [[CALL1:%.*]] = tail call i32 [[TMP0]](ptr [[CALL]], i32 [[A]], i32 [[B]]), !prof [[PROF0:![0-9]+]]
 ; CHECK-NEXT:    store i32 [[CALL1]], ptr [[X]], align 4

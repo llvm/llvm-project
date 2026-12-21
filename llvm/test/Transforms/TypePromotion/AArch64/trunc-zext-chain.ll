@@ -23,7 +23,7 @@ define i64 @zext_trunc_i8_i16_i32_i64() {
 ; CHECK-NEXT:    [[VAR6:%.*]] = phi i32 [ [[VAR21:%.*]], [[LATCH]] ], [ 0, [[PREHEADER]] ]
 ; CHECK-NEXT:    br label [[MIDBLOCK:%.*]]
 ; CHECK:       midblock:
-; CHECK-NEXT:    [[VAR15:%.*]] = getelementptr inbounds [[STRUCT_WOBBLE:%.*]], ptr [[VAR5]], i64 9
+; CHECK-NEXT:    [[VAR15:%.*]] = getelementptr inbounds i8, ptr [[VAR5]], i64 72
 ; CHECK-NEXT:    [[VAR17:%.*]] = load i16, ptr [[VAR15]], align 8
 ; CHECK-NEXT:    [[TMP0:%.*]] = zext i16 [[VAR17]] to i32
 ; CHECK-NEXT:    [[VAR18:%.*]] = icmp eq i32 [[TMP0]], 0
@@ -40,10 +40,10 @@ define i64 @zext_trunc_i8_i16_i32_i64() {
 ; CHECK-NEXT:    [[VAR30]] = or i64 [[VAR29]], [[VAR27]]
 ; CHECK-NEXT:    br label [[LATCH]]
 ; CHECK:       latch:
-; CHECK-NEXT:    [[VAR34:%.*]] = getelementptr inbounds [[STRUCT_WOBBLE]], ptr [[VAR5]], i64 1, i32 0
+; CHECK-NEXT:    [[VAR34:%.*]] = getelementptr inbounds i8, ptr [[VAR5]], i64 8
 ; CHECK-NEXT:    [[VAR35:%.*]] = load ptr, ptr [[VAR34]], align 8
 ; CHECK-NEXT:    [[VAR36:%.*]] = icmp eq ptr [[VAR35]], null
-; CHECK-NEXT:    [[VAR37:%.*]] = getelementptr inbounds [[STRUCT_ZOT:%.*]], ptr [[VAR35]], i64 0, i32 2
+; CHECK-NEXT:    [[VAR37:%.*]] = getelementptr inbounds i8, ptr [[VAR35]], i64 16
 ; CHECK-NEXT:    [[VAR38]] = load ptr, ptr [[VAR37]], align 8
 ; CHECK-NEXT:    br i1 [[VAR36]], label [[EXIT:%.*]], label [[HEADER]]
 ; CHECK:       exit:
@@ -105,7 +105,7 @@ define i64 @with_undef() {
 ; CHECK-NEXT:    [[VAR6:%.*]] = phi i32 [ [[VAR21:%.*]], [[LATCH]] ], [ 0, [[PREHEADER]] ]
 ; CHECK-NEXT:    br label [[MIDBLOCK:%.*]]
 ; CHECK:       midblock:
-; CHECK-NEXT:    [[VAR15:%.*]] = getelementptr inbounds [[STRUCT_WOBBLE:%.*]], ptr [[VAR5]], i64 9
+; CHECK-NEXT:    [[VAR15:%.*]] = getelementptr inbounds i8, ptr [[VAR5]], i64 72
 ; CHECK-NEXT:    [[VAR17:%.*]] = load i16, ptr [[VAR15]], align 8
 ; CHECK-NEXT:    [[TMP0:%.*]] = zext i16 [[VAR17]] to i32
 ; CHECK-NEXT:    [[VAR18:%.*]] = icmp eq i32 [[TMP0]], 0
@@ -122,10 +122,10 @@ define i64 @with_undef() {
 ; CHECK-NEXT:    [[VAR30]] = or i64 [[VAR29]], [[VAR27]]
 ; CHECK-NEXT:    br label [[LATCH]]
 ; CHECK:       latch:
-; CHECK-NEXT:    [[VAR34:%.*]] = getelementptr inbounds [[STRUCT_WOBBLE]], ptr [[VAR5]], i64 1, i32 0
+; CHECK-NEXT:    [[VAR34:%.*]] = getelementptr inbounds i8, ptr [[VAR5]], i64 8
 ; CHECK-NEXT:    [[VAR35:%.*]] = load ptr, ptr [[VAR34]], align 8
 ; CHECK-NEXT:    [[VAR36:%.*]] = icmp eq ptr [[VAR35]], null
-; CHECK-NEXT:    [[VAR37:%.*]] = getelementptr inbounds [[STRUCT_ZOT:%.*]], ptr [[VAR35]], i64 0, i32 2
+; CHECK-NEXT:    [[VAR37:%.*]] = getelementptr inbounds i8, ptr [[VAR35]], i64 16
 ; CHECK-NEXT:    [[VAR38]] = load ptr, ptr [[VAR37]], align 8
 ; CHECK-NEXT:    br i1 [[VAR36]], label [[EXIT:%.*]], label [[HEADER]]
 ; CHECK:       exit:

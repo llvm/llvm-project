@@ -27,7 +27,7 @@ define i32 @add_redc(ptr %src, i64 %n) {
 ; CHECK-FIXED-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
 ; CHECK-FIXED-NEXT:    [[VEC_PHI:%.*]] = phi <16 x i32> [ zeroinitializer, %[[VECTOR_PH]] ], [ [[TMP4:%.*]], %[[VECTOR_BODY]] ]
 ; CHECK-FIXED-NEXT:    [[VEC_PHI1:%.*]] = phi <16 x i32> [ zeroinitializer, %[[VECTOR_PH]] ], [ [[TMP5:%.*]], %[[VECTOR_BODY]] ]
-; CHECK-FIXED-NEXT:    [[TMP2:%.*]] = getelementptr inbounds i32, ptr [[SRC]], i64 [[INDEX]]
+; CHECK-FIXED-NEXT:    [[TMP2:%.*]] = getelementptr inbounds [4 x i8], ptr [[SRC]], i64 [[INDEX]]
 ; CHECK-FIXED-NEXT:    [[TMP3:%.*]] = getelementptr inbounds i8, ptr [[TMP2]], i64 64
 ; CHECK-FIXED-NEXT:    [[WIDE_LOAD:%.*]] = load <16 x i32>, ptr [[TMP2]], align 1
 ; CHECK-FIXED-NEXT:    [[WIDE_LOAD2:%.*]] = load <16 x i32>, ptr [[TMP3]], align 1
@@ -55,7 +55,7 @@ define i32 @add_redc(ptr %src, i64 %n) {
 ; CHECK-FIXED-NEXT:    [[ACTIVE_LANE_MASK:%.*]] = phi <8 x i1> [ [[ACTIVE_LANE_MASK_ENTRY]], %[[VEC_EPILOG_PH]] ], [ [[ACTIVE_LANE_MASK_NEXT:%.*]], %[[VEC_EPILOG_VECTOR_BODY]] ]
 ; CHECK-FIXED-NEXT:    [[VEC_PHI4:%.*]] = phi <8 x i32> [ [[TMP8]], %[[VEC_EPILOG_PH]] ], [ [[TMP12:%.*]], %[[VEC_EPILOG_VECTOR_BODY]] ]
 ; CHECK-FIXED-NEXT:    [[TMP9:%.*]] = add i64 [[INDEX3]], [[VEC_EPILOG_RESUME_VAL]]
-; CHECK-FIXED-NEXT:    [[TMP10:%.*]] = getelementptr inbounds i32, ptr [[SRC]], i64 [[TMP9]]
+; CHECK-FIXED-NEXT:    [[TMP10:%.*]] = getelementptr inbounds [4 x i8], ptr [[SRC]], i64 [[TMP9]]
 ; CHECK-FIXED-NEXT:    [[WIDE_MASKED_LOAD:%.*]] = call <8 x i32> @llvm.masked.load.v8i32.p0(ptr align 1 [[TMP10]], <8 x i1> [[ACTIVE_LANE_MASK]], <8 x i32> poison)
 ; CHECK-FIXED-NEXT:    [[TMP11:%.*]] = add <8 x i32> [[WIDE_MASKED_LOAD]], [[VEC_PHI4]]
 ; CHECK-FIXED-NEXT:    [[TMP12]] = select <8 x i1> [[ACTIVE_LANE_MASK]], <8 x i32> [[TMP11]], <8 x i32> [[VEC_PHI4]]
@@ -72,7 +72,7 @@ define i32 @add_redc(ptr %src, i64 %n) {
 ; CHECK-FIXED:       [[LOOP]]:
 ; CHECK-FIXED-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[VEC_EPILOG_SCALAR_PH]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
 ; CHECK-FIXED-NEXT:    [[RED:%.*]] = phi i32 [ 0, %[[VEC_EPILOG_SCALAR_PH]] ], [ [[ADD:%.*]], %[[LOOP]] ]
-; CHECK-FIXED-NEXT:    [[GEP:%.*]] = getelementptr inbounds i32, ptr [[SRC]], i64 [[IV]]
+; CHECK-FIXED-NEXT:    [[GEP:%.*]] = getelementptr inbounds [4 x i8], ptr [[SRC]], i64 [[IV]]
 ; CHECK-FIXED-NEXT:    [[LOAD:%.*]] = load i32, ptr [[GEP]], align 1
 ; CHECK-FIXED-NEXT:    [[ADD]] = add i32 [[LOAD]], [[RED]]
 ; CHECK-FIXED-NEXT:    [[IV_NEXT]] = add i64 [[IV]], 1
@@ -101,7 +101,7 @@ define i32 @add_redc(ptr %src, i64 %n) {
 ; CHECK-SCALABLE-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
 ; CHECK-SCALABLE-NEXT:    [[VEC_PHI:%.*]] = phi <vscale x 16 x i32> [ zeroinitializer, %[[VECTOR_PH]] ], [ [[TMP6:%.*]], %[[VECTOR_BODY]] ]
 ; CHECK-SCALABLE-NEXT:    [[VEC_PHI1:%.*]] = phi <vscale x 16 x i32> [ zeroinitializer, %[[VECTOR_PH]] ], [ [[TMP7:%.*]], %[[VECTOR_BODY]] ]
-; CHECK-SCALABLE-NEXT:    [[TMP4:%.*]] = getelementptr inbounds i32, ptr [[SRC]], i64 [[INDEX]]
+; CHECK-SCALABLE-NEXT:    [[TMP4:%.*]] = getelementptr inbounds [4 x i8], ptr [[SRC]], i64 [[INDEX]]
 ; CHECK-SCALABLE-NEXT:    [[TMP5:%.*]] = getelementptr inbounds [4 x i8], ptr [[TMP4]], i64 [[TMP3]]
 ; CHECK-SCALABLE-NEXT:    [[WIDE_LOAD:%.*]] = load <vscale x 16 x i32>, ptr [[TMP4]], align 1
 ; CHECK-SCALABLE-NEXT:    [[WIDE_LOAD2:%.*]] = load <vscale x 16 x i32>, ptr [[TMP5]], align 1
@@ -131,7 +131,7 @@ define i32 @add_redc(ptr %src, i64 %n) {
 ; CHECK-SCALABLE-NEXT:    [[ACTIVE_LANE_MASK:%.*]] = phi <vscale x 8 x i1> [ [[ACTIVE_LANE_MASK_ENTRY]], %[[VEC_EPILOG_PH]] ], [ [[ACTIVE_LANE_MASK_NEXT:%.*]], %[[VEC_EPILOG_VECTOR_BODY]] ]
 ; CHECK-SCALABLE-NEXT:    [[VEC_PHI4:%.*]] = phi <vscale x 8 x i32> [ [[TMP12]], %[[VEC_EPILOG_PH]] ], [ [[TMP16:%.*]], %[[VEC_EPILOG_VECTOR_BODY]] ]
 ; CHECK-SCALABLE-NEXT:    [[TMP13:%.*]] = add i64 [[INDEX3]], [[VEC_EPILOG_RESUME_VAL]]
-; CHECK-SCALABLE-NEXT:    [[TMP14:%.*]] = getelementptr inbounds i32, ptr [[SRC]], i64 [[TMP13]]
+; CHECK-SCALABLE-NEXT:    [[TMP14:%.*]] = getelementptr inbounds [4 x i8], ptr [[SRC]], i64 [[TMP13]]
 ; CHECK-SCALABLE-NEXT:    [[WIDE_MASKED_LOAD:%.*]] = call <vscale x 8 x i32> @llvm.masked.load.nxv8i32.p0(ptr align 1 [[TMP14]], <vscale x 8 x i1> [[ACTIVE_LANE_MASK]], <vscale x 8 x i32> poison)
 ; CHECK-SCALABLE-NEXT:    [[TMP15:%.*]] = add <vscale x 8 x i32> [[WIDE_MASKED_LOAD]], [[VEC_PHI4]]
 ; CHECK-SCALABLE-NEXT:    [[TMP16]] = select <vscale x 8 x i1> [[ACTIVE_LANE_MASK]], <vscale x 8 x i32> [[TMP15]], <vscale x 8 x i32> [[VEC_PHI4]]
@@ -148,7 +148,7 @@ define i32 @add_redc(ptr %src, i64 %n) {
 ; CHECK-SCALABLE:       [[LOOP]]:
 ; CHECK-SCALABLE-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[VEC_EPILOG_SCALAR_PH]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
 ; CHECK-SCALABLE-NEXT:    [[RED:%.*]] = phi i32 [ 0, %[[VEC_EPILOG_SCALAR_PH]] ], [ [[ADD:%.*]], %[[LOOP]] ]
-; CHECK-SCALABLE-NEXT:    [[GEP:%.*]] = getelementptr inbounds i32, ptr [[SRC]], i64 [[IV]]
+; CHECK-SCALABLE-NEXT:    [[GEP:%.*]] = getelementptr inbounds [4 x i8], ptr [[SRC]], i64 [[IV]]
 ; CHECK-SCALABLE-NEXT:    [[LOAD:%.*]] = load i32, ptr [[GEP]], align 1
 ; CHECK-SCALABLE-NEXT:    [[ADD]] = add i32 [[LOAD]], [[RED]]
 ; CHECK-SCALABLE-NEXT:    [[IV_NEXT]] = add i64 [[IV]], 1
@@ -190,7 +190,7 @@ define float @fp_add_redc(ptr %src, i64 %n) {
 ; CHECK-FIXED:       [[VECTOR_BODY]]:
 ; CHECK-FIXED-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
 ; CHECK-FIXED-NEXT:    [[VEC_PHI:%.*]] = phi float [ 1.000000e+01, %[[VECTOR_PH]] ], [ [[TMP4:%.*]], %[[VECTOR_BODY]] ]
-; CHECK-FIXED-NEXT:    [[TMP1:%.*]] = getelementptr inbounds float, ptr [[SRC]], i64 [[INDEX]]
+; CHECK-FIXED-NEXT:    [[TMP1:%.*]] = getelementptr inbounds [4 x i8], ptr [[SRC]], i64 [[INDEX]]
 ; CHECK-FIXED-NEXT:    [[TMP2:%.*]] = getelementptr inbounds i8, ptr [[TMP1]], i64 64
 ; CHECK-FIXED-NEXT:    [[WIDE_LOAD:%.*]] = load <16 x float>, ptr [[TMP1]], align 4
 ; CHECK-FIXED-NEXT:    [[WIDE_LOAD1:%.*]] = load <16 x float>, ptr [[TMP2]], align 4
@@ -215,7 +215,7 @@ define float @fp_add_redc(ptr %src, i64 %n) {
 ; CHECK-FIXED-NEXT:    [[ACTIVE_LANE_MASK:%.*]] = phi <8 x i1> [ [[ACTIVE_LANE_MASK_ENTRY]], %[[VEC_EPILOG_PH]] ], [ [[ACTIVE_LANE_MASK_NEXT:%.*]], %[[VEC_EPILOG_VECTOR_BODY]] ]
 ; CHECK-FIXED-NEXT:    [[VEC_PHI3:%.*]] = phi float [ [[BC_MERGE_RDX]], %[[VEC_EPILOG_PH]] ], [ [[TMP9:%.*]], %[[VEC_EPILOG_VECTOR_BODY]] ]
 ; CHECK-FIXED-NEXT:    [[TMP6:%.*]] = add i64 [[INDEX2]], [[VEC_EPILOG_RESUME_VAL]]
-; CHECK-FIXED-NEXT:    [[TMP7:%.*]] = getelementptr inbounds float, ptr [[SRC]], i64 [[TMP6]]
+; CHECK-FIXED-NEXT:    [[TMP7:%.*]] = getelementptr inbounds [4 x i8], ptr [[SRC]], i64 [[TMP6]]
 ; CHECK-FIXED-NEXT:    [[WIDE_MASKED_LOAD:%.*]] = call <8 x float> @llvm.masked.load.v8f32.p0(ptr align 4 [[TMP7]], <8 x i1> [[ACTIVE_LANE_MASK]], <8 x float> poison)
 ; CHECK-FIXED-NEXT:    [[TMP8:%.*]] = select <8 x i1> [[ACTIVE_LANE_MASK]], <8 x float> [[WIDE_MASKED_LOAD]], <8 x float> splat (float -0.000000e+00)
 ; CHECK-FIXED-NEXT:    [[TMP9]] = call float @llvm.vector.reduce.fadd.v8f32(float [[VEC_PHI3]], <8 x float> [[TMP8]])
@@ -231,7 +231,7 @@ define float @fp_add_redc(ptr %src, i64 %n) {
 ; CHECK-FIXED:       [[LOOP]]:
 ; CHECK-FIXED-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[VEC_EPILOG_SCALAR_PH]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
 ; CHECK-FIXED-NEXT:    [[SUM:%.*]] = phi float [ 1.000000e+01, %[[VEC_EPILOG_SCALAR_PH]] ], [ [[ADD:%.*]], %[[LOOP]] ]
-; CHECK-FIXED-NEXT:    [[GEP:%.*]] = getelementptr inbounds float, ptr [[SRC]], i64 [[IV]]
+; CHECK-FIXED-NEXT:    [[GEP:%.*]] = getelementptr inbounds [4 x i8], ptr [[SRC]], i64 [[IV]]
 ; CHECK-FIXED-NEXT:    [[LOAD:%.*]] = load float, ptr [[GEP]], align 4
 ; CHECK-FIXED-NEXT:    [[ADD]] = fadd float [[SUM]], [[LOAD]]
 ; CHECK-FIXED-NEXT:    [[IV_NEXT]] = add i64 [[IV]], 1
@@ -258,7 +258,7 @@ define float @fp_add_redc(ptr %src, i64 %n) {
 ; CHECK-SCALABLE:       [[VECTOR_BODY]]:
 ; CHECK-SCALABLE-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
 ; CHECK-SCALABLE-NEXT:    [[VEC_PHI:%.*]] = phi float [ 1.000000e+01, %[[VECTOR_PH]] ], [ [[TMP6:%.*]], %[[VECTOR_BODY]] ]
-; CHECK-SCALABLE-NEXT:    [[TMP3:%.*]] = getelementptr inbounds float, ptr [[SRC]], i64 [[INDEX]]
+; CHECK-SCALABLE-NEXT:    [[TMP3:%.*]] = getelementptr inbounds [4 x i8], ptr [[SRC]], i64 [[INDEX]]
 ; CHECK-SCALABLE-NEXT:    [[TMP4:%.*]] = getelementptr inbounds [4 x i8], ptr [[TMP3]], i64 [[TMP2]]
 ; CHECK-SCALABLE-NEXT:    [[WIDE_LOAD:%.*]] = load <vscale x 16 x float>, ptr [[TMP3]], align 4
 ; CHECK-SCALABLE-NEXT:    [[WIDE_LOAD1:%.*]] = load <vscale x 16 x float>, ptr [[TMP4]], align 4
@@ -285,7 +285,7 @@ define float @fp_add_redc(ptr %src, i64 %n) {
 ; CHECK-SCALABLE-NEXT:    [[ACTIVE_LANE_MASK:%.*]] = phi <vscale x 8 x i1> [ [[ACTIVE_LANE_MASK_ENTRY]], %[[VEC_EPILOG_PH]] ], [ [[ACTIVE_LANE_MASK_NEXT:%.*]], %[[VEC_EPILOG_VECTOR_BODY]] ]
 ; CHECK-SCALABLE-NEXT:    [[VEC_PHI3:%.*]] = phi float [ [[BC_MERGE_RDX]], %[[VEC_EPILOG_PH]] ], [ [[TMP13:%.*]], %[[VEC_EPILOG_VECTOR_BODY]] ]
 ; CHECK-SCALABLE-NEXT:    [[TMP10:%.*]] = add i64 [[INDEX2]], [[VEC_EPILOG_RESUME_VAL]]
-; CHECK-SCALABLE-NEXT:    [[TMP11:%.*]] = getelementptr inbounds float, ptr [[SRC]], i64 [[TMP10]]
+; CHECK-SCALABLE-NEXT:    [[TMP11:%.*]] = getelementptr inbounds [4 x i8], ptr [[SRC]], i64 [[TMP10]]
 ; CHECK-SCALABLE-NEXT:    [[WIDE_MASKED_LOAD:%.*]] = call <vscale x 8 x float> @llvm.masked.load.nxv8f32.p0(ptr align 4 [[TMP11]], <vscale x 8 x i1> [[ACTIVE_LANE_MASK]], <vscale x 8 x float> poison)
 ; CHECK-SCALABLE-NEXT:    [[TMP12:%.*]] = select <vscale x 8 x i1> [[ACTIVE_LANE_MASK]], <vscale x 8 x float> [[WIDE_MASKED_LOAD]], <vscale x 8 x float> splat (float -0.000000e+00)
 ; CHECK-SCALABLE-NEXT:    [[TMP13]] = call float @llvm.vector.reduce.fadd.nxv8f32(float [[VEC_PHI3]], <vscale x 8 x float> [[TMP12]])
@@ -301,7 +301,7 @@ define float @fp_add_redc(ptr %src, i64 %n) {
 ; CHECK-SCALABLE:       [[LOOP]]:
 ; CHECK-SCALABLE-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[VEC_EPILOG_SCALAR_PH]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
 ; CHECK-SCALABLE-NEXT:    [[SUM:%.*]] = phi float [ 1.000000e+01, %[[VEC_EPILOG_SCALAR_PH]] ], [ [[ADD:%.*]], %[[LOOP]] ]
-; CHECK-SCALABLE-NEXT:    [[GEP:%.*]] = getelementptr inbounds float, ptr [[SRC]], i64 [[IV]]
+; CHECK-SCALABLE-NEXT:    [[GEP:%.*]] = getelementptr inbounds [4 x i8], ptr [[SRC]], i64 [[IV]]
 ; CHECK-SCALABLE-NEXT:    [[LOAD:%.*]] = load float, ptr [[GEP]], align 4
 ; CHECK-SCALABLE-NEXT:    [[ADD]] = fadd float [[SUM]], [[LOAD]]
 ; CHECK-SCALABLE-NEXT:    [[IV_NEXT]] = add i64 [[IV]], 1
@@ -345,7 +345,7 @@ define i32 @max_redc(ptr %src, i64 %n) {
 ; CHECK-FIXED-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
 ; CHECK-FIXED-NEXT:    [[VEC_PHI:%.*]] = phi <16 x i32> [ zeroinitializer, %[[VECTOR_PH]] ], [ [[TMP4:%.*]], %[[VECTOR_BODY]] ]
 ; CHECK-FIXED-NEXT:    [[VEC_PHI1:%.*]] = phi <16 x i32> [ zeroinitializer, %[[VECTOR_PH]] ], [ [[TMP5:%.*]], %[[VECTOR_BODY]] ]
-; CHECK-FIXED-NEXT:    [[TMP2:%.*]] = getelementptr inbounds i32, ptr [[SRC]], i64 [[INDEX]]
+; CHECK-FIXED-NEXT:    [[TMP2:%.*]] = getelementptr inbounds [4 x i8], ptr [[SRC]], i64 [[INDEX]]
 ; CHECK-FIXED-NEXT:    [[TMP3:%.*]] = getelementptr inbounds i8, ptr [[TMP2]], i64 64
 ; CHECK-FIXED-NEXT:    [[WIDE_LOAD:%.*]] = load <16 x i32>, ptr [[TMP2]], align 1
 ; CHECK-FIXED-NEXT:    [[WIDE_LOAD2:%.*]] = load <16 x i32>, ptr [[TMP3]], align 1
@@ -374,7 +374,7 @@ define i32 @max_redc(ptr %src, i64 %n) {
 ; CHECK-FIXED-NEXT:    [[ACTIVE_LANE_MASK:%.*]] = phi <8 x i1> [ [[ACTIVE_LANE_MASK_ENTRY]], %[[VEC_EPILOG_PH]] ], [ [[ACTIVE_LANE_MASK_NEXT:%.*]], %[[VEC_EPILOG_VECTOR_BODY]] ]
 ; CHECK-FIXED-NEXT:    [[VEC_PHI4:%.*]] = phi <8 x i32> [ [[BROADCAST_SPLAT]], %[[VEC_EPILOG_PH]] ], [ [[TMP11:%.*]], %[[VEC_EPILOG_VECTOR_BODY]] ]
 ; CHECK-FIXED-NEXT:    [[TMP8:%.*]] = add i64 [[INDEX3]], [[VEC_EPILOG_RESUME_VAL]]
-; CHECK-FIXED-NEXT:    [[TMP9:%.*]] = getelementptr inbounds i32, ptr [[SRC]], i64 [[TMP8]]
+; CHECK-FIXED-NEXT:    [[TMP9:%.*]] = getelementptr inbounds [4 x i8], ptr [[SRC]], i64 [[TMP8]]
 ; CHECK-FIXED-NEXT:    [[WIDE_MASKED_LOAD:%.*]] = call <8 x i32> @llvm.masked.load.v8i32.p0(ptr align 1 [[TMP9]], <8 x i1> [[ACTIVE_LANE_MASK]], <8 x i32> poison)
 ; CHECK-FIXED-NEXT:    [[TMP10:%.*]] = call <8 x i32> @llvm.umax.v8i32(<8 x i32> [[WIDE_MASKED_LOAD]], <8 x i32> [[VEC_PHI4]])
 ; CHECK-FIXED-NEXT:    [[TMP11]] = select <8 x i1> [[ACTIVE_LANE_MASK]], <8 x i32> [[TMP10]], <8 x i32> [[VEC_PHI4]]
@@ -391,7 +391,7 @@ define i32 @max_redc(ptr %src, i64 %n) {
 ; CHECK-FIXED:       [[LOOP]]:
 ; CHECK-FIXED-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[VEC_EPILOG_SCALAR_PH]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
 ; CHECK-FIXED-NEXT:    [[RED:%.*]] = phi i32 [ 0, %[[VEC_EPILOG_SCALAR_PH]] ], [ [[MAX:%.*]], %[[LOOP]] ]
-; CHECK-FIXED-NEXT:    [[GEP:%.*]] = getelementptr inbounds i32, ptr [[SRC]], i64 [[IV]]
+; CHECK-FIXED-NEXT:    [[GEP:%.*]] = getelementptr inbounds [4 x i8], ptr [[SRC]], i64 [[IV]]
 ; CHECK-FIXED-NEXT:    [[LOAD:%.*]] = load i32, ptr [[GEP]], align 1
 ; CHECK-FIXED-NEXT:    [[MAX]] = call i32 @llvm.umax.i32(i32 [[LOAD]], i32 [[RED]])
 ; CHECK-FIXED-NEXT:    [[IV_NEXT]] = add i64 [[IV]], 1
@@ -420,7 +420,7 @@ define i32 @max_redc(ptr %src, i64 %n) {
 ; CHECK-SCALABLE-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
 ; CHECK-SCALABLE-NEXT:    [[VEC_PHI:%.*]] = phi <vscale x 16 x i32> [ zeroinitializer, %[[VECTOR_PH]] ], [ [[TMP6:%.*]], %[[VECTOR_BODY]] ]
 ; CHECK-SCALABLE-NEXT:    [[VEC_PHI1:%.*]] = phi <vscale x 16 x i32> [ zeroinitializer, %[[VECTOR_PH]] ], [ [[TMP7:%.*]], %[[VECTOR_BODY]] ]
-; CHECK-SCALABLE-NEXT:    [[TMP4:%.*]] = getelementptr inbounds i32, ptr [[SRC]], i64 [[INDEX]]
+; CHECK-SCALABLE-NEXT:    [[TMP4:%.*]] = getelementptr inbounds [4 x i8], ptr [[SRC]], i64 [[INDEX]]
 ; CHECK-SCALABLE-NEXT:    [[TMP5:%.*]] = getelementptr inbounds [4 x i8], ptr [[TMP4]], i64 [[TMP3]]
 ; CHECK-SCALABLE-NEXT:    [[WIDE_LOAD:%.*]] = load <vscale x 16 x i32>, ptr [[TMP4]], align 1
 ; CHECK-SCALABLE-NEXT:    [[WIDE_LOAD2:%.*]] = load <vscale x 16 x i32>, ptr [[TMP5]], align 1
@@ -451,7 +451,7 @@ define i32 @max_redc(ptr %src, i64 %n) {
 ; CHECK-SCALABLE-NEXT:    [[ACTIVE_LANE_MASK:%.*]] = phi <vscale x 8 x i1> [ [[ACTIVE_LANE_MASK_ENTRY]], %[[VEC_EPILOG_PH]] ], [ [[ACTIVE_LANE_MASK_NEXT:%.*]], %[[VEC_EPILOG_VECTOR_BODY]] ]
 ; CHECK-SCALABLE-NEXT:    [[VEC_PHI4:%.*]] = phi <vscale x 8 x i32> [ [[BROADCAST_SPLAT]], %[[VEC_EPILOG_PH]] ], [ [[TMP15:%.*]], %[[VEC_EPILOG_VECTOR_BODY]] ]
 ; CHECK-SCALABLE-NEXT:    [[TMP12:%.*]] = add i64 [[INDEX3]], [[VEC_EPILOG_RESUME_VAL]]
-; CHECK-SCALABLE-NEXT:    [[TMP13:%.*]] = getelementptr inbounds i32, ptr [[SRC]], i64 [[TMP12]]
+; CHECK-SCALABLE-NEXT:    [[TMP13:%.*]] = getelementptr inbounds [4 x i8], ptr [[SRC]], i64 [[TMP12]]
 ; CHECK-SCALABLE-NEXT:    [[WIDE_MASKED_LOAD:%.*]] = call <vscale x 8 x i32> @llvm.masked.load.nxv8i32.p0(ptr align 1 [[TMP13]], <vscale x 8 x i1> [[ACTIVE_LANE_MASK]], <vscale x 8 x i32> poison)
 ; CHECK-SCALABLE-NEXT:    [[TMP14:%.*]] = call <vscale x 8 x i32> @llvm.umax.nxv8i32(<vscale x 8 x i32> [[WIDE_MASKED_LOAD]], <vscale x 8 x i32> [[VEC_PHI4]])
 ; CHECK-SCALABLE-NEXT:    [[TMP15]] = select <vscale x 8 x i1> [[ACTIVE_LANE_MASK]], <vscale x 8 x i32> [[TMP14]], <vscale x 8 x i32> [[VEC_PHI4]]
@@ -468,7 +468,7 @@ define i32 @max_redc(ptr %src, i64 %n) {
 ; CHECK-SCALABLE:       [[LOOP]]:
 ; CHECK-SCALABLE-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[VEC_EPILOG_SCALAR_PH]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
 ; CHECK-SCALABLE-NEXT:    [[RED:%.*]] = phi i32 [ 0, %[[VEC_EPILOG_SCALAR_PH]] ], [ [[MAX:%.*]], %[[LOOP]] ]
-; CHECK-SCALABLE-NEXT:    [[GEP:%.*]] = getelementptr inbounds i32, ptr [[SRC]], i64 [[IV]]
+; CHECK-SCALABLE-NEXT:    [[GEP:%.*]] = getelementptr inbounds [4 x i8], ptr [[SRC]], i64 [[IV]]
 ; CHECK-SCALABLE-NEXT:    [[LOAD:%.*]] = load i32, ptr [[GEP]], align 1
 ; CHECK-SCALABLE-NEXT:    [[MAX]] = call i32 @llvm.umax.i32(i32 [[LOAD]], i32 [[RED]])
 ; CHECK-SCALABLE-NEXT:    [[IV_NEXT]] = add i64 [[IV]], 1

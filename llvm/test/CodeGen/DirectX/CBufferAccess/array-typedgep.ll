@@ -1,4 +1,4 @@
-; RUN: opt -S -dxil-cbuffer-access -mtriple=dxil--shadermodel6.3-library %s | FileCheck %s
+; RUN: opt -irparser-canonicalize-geps=false -S -dxil-cbuffer-access -mtriple=dxil--shadermodel6.3-library %s | FileCheck %s
 
 ; cbuffer CB : register(b0) {
 ;   float a1[3];

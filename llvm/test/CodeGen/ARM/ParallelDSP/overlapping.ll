@@ -4,8 +4,8 @@
 define i32 @overlap_1(ptr %a, ptr %b, i32 %acc) {
 ; CHECK-LABEL: @overlap_1(
 ; CHECK-NEXT:  entry:
-; CHECK-NEXT:    [[ADDR_A_1:%.*]] = getelementptr i16, ptr [[A:%.*]], i32 1
-; CHECK-NEXT:    [[ADDR_B_1:%.*]] = getelementptr i16, ptr [[B:%.*]], i32 1
+; CHECK-NEXT:    [[ADDR_A_1:%.*]] = getelementptr i8, ptr [[A:%.*]], i32 2
+; CHECK-NEXT:    [[ADDR_B_1:%.*]] = getelementptr i8, ptr [[B:%.*]], i32 2
 ; CHECK-NEXT:    [[LD_A_0:%.*]] = load i16, ptr [[A]], align 2
 ; CHECK-NEXT:    [[TMP1:%.*]] = load i32, ptr [[A]], align 2
 ; CHECK-NEXT:    [[TMP2:%.*]] = trunc i32 [[TMP1]] to i16
@@ -42,8 +42,8 @@ define i32 @overlap_1(ptr %a, ptr %b, i32 %acc) {
 ; CHECK-NEXT:    [[SEXT_B_0:%.*]] = sext i16 [[LD_B_0]] to i32
 ; CHECK-NEXT:    [[MUL_0:%.*]] = mul i32 [[TMP3]], [[TMP11]]
 ; CHECK-NEXT:    [[MUL_1:%.*]] = mul i32 [[TMP6]], [[TMP14]]
-; CHECK-NEXT:    [[ADDR_A_2:%.*]] = getelementptr i16, ptr [[A]], i32 2
-; CHECK-NEXT:    [[ADDR_B_2:%.*]] = getelementptr i16, ptr [[B]], i32 2
+; CHECK-NEXT:    [[ADDR_A_2:%.*]] = getelementptr i8, ptr [[A]], i32 4
+; CHECK-NEXT:    [[ADDR_B_2:%.*]] = getelementptr i8, ptr [[B]], i32 4
 ; CHECK-NEXT:    [[LD_A_2:%.*]] = load i16, ptr [[ADDR_A_2]], align 2
 ; CHECK-NEXT:    [[LD_B_2:%.*]] = load i16, ptr [[ADDR_B_2]], align 2
 ; CHECK-NEXT:    [[SEXT_A_2:%.*]] = sext i16 [[LD_A_2]] to i32
@@ -87,8 +87,8 @@ entry:
 define i64 @overlap_64_1(ptr %a, ptr %b, i64 %acc) {
 ; CHECK-LABEL: @overlap_64_1(
 ; CHECK-NEXT:  entry:
-; CHECK-NEXT:    [[ADDR_A_1:%.*]] = getelementptr i16, ptr [[A:%.*]], i32 1
-; CHECK-NEXT:    [[ADDR_B_1:%.*]] = getelementptr i16, ptr [[B:%.*]], i32 1
+; CHECK-NEXT:    [[ADDR_A_1:%.*]] = getelementptr i8, ptr [[A:%.*]], i32 2
+; CHECK-NEXT:    [[ADDR_B_1:%.*]] = getelementptr i8, ptr [[B:%.*]], i32 2
 ; CHECK-NEXT:    [[LD_A_0:%.*]] = load i16, ptr [[A]], align 2
 ; CHECK-NEXT:    [[TMP1:%.*]] = load i32, ptr [[A]], align 2
 ; CHECK-NEXT:    [[TMP2:%.*]] = trunc i32 [[TMP1]] to i16
@@ -125,8 +125,8 @@ define i64 @overlap_64_1(ptr %a, ptr %b, i64 %acc) {
 ; CHECK-NEXT:    [[SEXT_B_0:%.*]] = sext i16 [[LD_B_0]] to i32
 ; CHECK-NEXT:    [[MUL_0:%.*]] = mul i32 [[TMP3]], [[TMP11]]
 ; CHECK-NEXT:    [[MUL_1:%.*]] = mul i32 [[TMP6]], [[TMP14]]
-; CHECK-NEXT:    [[ADDR_A_2:%.*]] = getelementptr i16, ptr [[A]], i32 2
-; CHECK-NEXT:    [[ADDR_B_2:%.*]] = getelementptr i16, ptr [[B]], i32 2
+; CHECK-NEXT:    [[ADDR_A_2:%.*]] = getelementptr i8, ptr [[A]], i32 4
+; CHECK-NEXT:    [[ADDR_B_2:%.*]] = getelementptr i8, ptr [[B]], i32 4
 ; CHECK-NEXT:    [[LD_A_2:%.*]] = load i16, ptr [[ADDR_A_2]], align 2
 ; CHECK-NEXT:    [[LD_B_2:%.*]] = load i16, ptr [[ADDR_B_2]], align 2
 ; CHECK-NEXT:    [[SEXT_A_2:%.*]] = sext i16 [[LD_A_2]] to i32
@@ -172,8 +172,8 @@ entry:
 define i32 @overlap_2(ptr %a, ptr %b, i32 %acc) {
 ; CHECK-LABEL: @overlap_2(
 ; CHECK-NEXT:  entry:
-; CHECK-NEXT:    [[ADDR_A_1:%.*]] = getelementptr i16, ptr [[A:%.*]], i32 1
-; CHECK-NEXT:    [[ADDR_B_1:%.*]] = getelementptr i16, ptr [[B:%.*]], i32 1
+; CHECK-NEXT:    [[ADDR_A_1:%.*]] = getelementptr i8, ptr [[A:%.*]], i32 2
+; CHECK-NEXT:    [[ADDR_B_1:%.*]] = getelementptr i8, ptr [[B:%.*]], i32 2
 ; CHECK-NEXT:    [[LD_A_0:%.*]] = load i16, ptr [[A]], align 2
 ; CHECK-NEXT:    [[TMP1:%.*]] = load i32, ptr [[A]], align 2
 ; CHECK-NEXT:    [[TMP2:%.*]] = trunc i32 [[TMP1]] to i16
@@ -197,8 +197,8 @@ define i32 @overlap_2(ptr %a, ptr %b, i32 %acc) {
 ; CHECK-NEXT:    [[MUL_0:%.*]] = mul i32 [[TMP3]], [[TMP10]]
 ; CHECK-NEXT:    [[MUL_1:%.*]] = mul i32 [[TMP6]], [[TMP13]]
 ; CHECK-NEXT:    [[TMP14:%.*]] = add i32 [[MUL_1]], [[ACC:%.*]]
-; CHECK-NEXT:    [[ADDR_A_2:%.*]] = getelementptr i16, ptr [[A]], i32 2
-; CHECK-NEXT:    [[ADDR_B_2:%.*]] = getelementptr i16, ptr [[B]], i32 2
+; CHECK-NEXT:    [[ADDR_A_2:%.*]] = getelementptr i8, ptr [[A]], i32 4
+; CHECK-NEXT:    [[ADDR_B_2:%.*]] = getelementptr i8, ptr [[B]], i32 4
 ; CHECK-NEXT:    [[LD_A_2:%.*]] = load i16, ptr [[ADDR_A_2]], align 2
 ; CHECK-NEXT:    [[LD_B_2:%.*]] = load i16, ptr [[ADDR_B_2]], align 2
 ; CHECK-NEXT:    [[SEXT_A_2:%.*]] = sext i16 [[LD_A_2]] to i32
@@ -242,8 +242,8 @@ entry:
 define i32 @overlap_3(ptr %a, ptr %b, i32 %acc) {
 ; CHECK-LABEL: @overlap_3(
 ; CHECK-NEXT:  entry:
-; CHECK-NEXT:    [[ADDR_A_1:%.*]] = getelementptr i16, ptr [[A:%.*]], i32 1
-; CHECK-NEXT:    [[ADDR_B_1:%.*]] = getelementptr i16, ptr [[B:%.*]], i32 1
+; CHECK-NEXT:    [[ADDR_A_1:%.*]] = getelementptr i8, ptr [[A:%.*]], i32 2
+; CHECK-NEXT:    [[ADDR_B_1:%.*]] = getelementptr i8, ptr [[B:%.*]], i32 2
 ; CHECK-NEXT:    [[LD_A_0:%.*]] = load i16, ptr [[A]], align 2
 ; CHECK-NEXT:    [[TMP1:%.*]] = load i32, ptr [[A]], align 2
 ; CHECK-NEXT:    [[TMP2:%.*]] = trunc i32 [[TMP1]] to i16
@@ -273,9 +273,9 @@ define i32 @overlap_3(ptr %a, ptr %b, i32 %acc) {
 ; CHECK-NEXT:    [[SEXT_B_0:%.*]] = sext i16 [[LD_B_0]] to i32
 ; CHECK-NEXT:    [[MUL_0:%.*]] = mul i32 [[TMP3]], [[TMP11]]
 ; CHECK-NEXT:    [[MUL_1:%.*]] = mul i32 [[TMP6]], [[TMP14]]
-; CHECK-NEXT:    [[ADDR_A_2:%.*]] = getelementptr i16, ptr [[A]], i32 2
-; CHECK-NEXT:    [[ADDR_B_2:%.*]] = getelementptr i16, ptr [[B]], i32 2
-; CHECK-NEXT:    [[ADDR_A_3:%.*]] = getelementptr i16, ptr [[A]], i32 3
+; CHECK-NEXT:    [[ADDR_A_2:%.*]] = getelementptr i8, ptr [[A]], i32 4
+; CHECK-NEXT:    [[ADDR_B_2:%.*]] = getelementptr i8, ptr [[B]], i32 4
+; CHECK-NEXT:    [[ADDR_A_3:%.*]] = getelementptr i8, ptr [[A]], i32 6
 ; CHECK-NEXT:    [[LD_A_2:%.*]] = load i16, ptr [[ADDR_A_2]], align 2
 ; CHECK-NEXT:    [[TMP23:%.*]] = load i32, ptr [[ADDR_A_2]], align 2
 ; CHECK-NEXT:    [[TMP24:%.*]] = trunc i32 [[TMP23]] to i16
@@ -331,8 +331,8 @@ entry:
 define i32 @overlap_4(ptr %a, ptr %b, i32 %acc) {
 ; CHECK-LABEL: @overlap_4(
 ; CHECK-NEXT:  entry:
-; CHECK-NEXT:    [[ADDR_A_1:%.*]] = getelementptr i16, ptr [[A:%.*]], i32 1
-; CHECK-NEXT:    [[ADDR_B_1:%.*]] = getelementptr i16, ptr [[B:%.*]], i32 1
+; CHECK-NEXT:    [[ADDR_A_1:%.*]] = getelementptr i8, ptr [[A:%.*]], i32 2
+; CHECK-NEXT:    [[ADDR_B_1:%.*]] = getelementptr i8, ptr [[B:%.*]], i32 2
 ; CHECK-NEXT:    [[LD_A_0:%.*]] = load i16, ptr [[A]], align 2
 ; CHECK-NEXT:    [[TMP1:%.*]] = load i32, ptr [[A]], align 2
 ; CHECK-NEXT:    [[TMP2:%.*]] = trunc i32 [[TMP1]] to i16
@@ -362,9 +362,9 @@ define i32 @overlap_4(ptr %a, ptr %b, i32 %acc) {
 ; CHECK-NEXT:    [[SEXT_B_0:%.*]] = sext i16 [[LD_B_0]] to i32
 ; CHECK-NEXT:    [[MUL_0:%.*]] = mul i32 [[TMP3]], [[TMP11]]
 ; CHECK-NEXT:    [[MUL_1:%.*]] = mul i32 [[TMP6]], [[TMP14]]
-; CHECK-NEXT:    [[ADDR_A_2:%.*]] = getelementptr i16, ptr [[A]], i32 2
-; CHECK-NEXT:    [[ADDR_B_2:%.*]] = getelementptr i16, ptr [[B]], i32 2
-; CHECK-NEXT:    [[ADDR_A_3:%.*]] = getelementptr i16, ptr [[A]], i32 3
+; CHECK-NEXT:    [[ADDR_A_2:%.*]] = getelementptr i8, ptr [[A]], i32 4
+; CHECK-NEXT:    [[ADDR_B_2:%.*]] = getelementptr i8, ptr [[B]], i32 4
+; CHECK-NEXT:    [[ADDR_A_3:%.*]] = getelementptr i8, ptr [[A]], i32 6
 ; CHECK-NEXT:    [[LD_A_2:%.*]] = load i16, ptr [[ADDR_A_2]], align 2
 ; CHECK-NEXT:    [[TMP23:%.*]] = load i32, ptr [[ADDR_A_2]], align 2
 ; CHECK-NEXT:    [[TMP24:%.*]] = trunc i32 [[TMP23]] to i16

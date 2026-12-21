@@ -32,11 +32,11 @@ declare float @llvm.trunc.f32(float %p)
 define void @ceil_2f64() #0 {
 ; SSE2-LABEL: @ceil_2f64(
 ; SSE2-NEXT:    [[LD0:%.*]] = load double, ptr @src64, align 8
-; SSE2-NEXT:    [[LD1:%.*]] = load double, ptr getelementptr inbounds ([8 x double], ptr @src64, i32 0, i64 1), align 8
+; SSE2-NEXT:    [[LD1:%.*]] = load double, ptr getelementptr inbounds (i8, ptr @src64, i64 8), align 8
 ; SSE2-NEXT:    [[CEIL0:%.*]] = call double @llvm.ceil.f64(double [[LD0]])
 ; SSE2-NEXT:    [[CEIL1:%.*]] = call double @llvm.ceil.f64(double [[LD1]])
 ; SSE2-NEXT:    store double [[CEIL0]], ptr @dst64, align 8
-; SSE2-NEXT:    store double [[CEIL1]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 1), align 8
+; SSE2-NEXT:    store double [[CEIL1]], ptr getelementptr inbounds (i8, ptr @dst64, i64 8), align 8
 ; SSE2-NEXT:    ret void
 ;
 ; SSE41-LABEL: @ceil_2f64(
@@ -63,26 +63,26 @@ define void @ceil_2f64() #0 {
 define void @ceil_4f64() #0 {
 ; SSE2-LABEL: @ceil_4f64(
 ; SSE2-NEXT:    [[LD0:%.*]] = load double, ptr @src64, align 8
-; SSE2-NEXT:    [[LD1:%.*]] = load double, ptr getelementptr inbounds ([8 x double], ptr @src64, i32 0, i64 1), align 8
-; SSE2-NEXT:    [[LD2:%.*]] = load double, ptr getelementptr inbounds ([8 x double], ptr @src64, i32 0, i64 2), align 8
-; SSE2-NEXT:    [[LD3:%.*]] = load double, ptr getelementptr inbounds ([8 x double], ptr @src64, i32 0, i64 3), align 8
+; SSE2-NEXT:    [[LD1:%.*]] = load double, ptr getelementptr inbounds (i8, ptr @src64, i64 8), align 8
+; SSE2-NEXT:    [[LD2:%.*]] = load double, ptr getelementptr inbounds (i8, ptr @src64, i64 16), align 8
+; SSE2-NEXT:    [[LD3:%.*]] = load double, ptr getelementptr inbounds (i8, ptr @src64, i64 24), align 8
 ; SSE2-NEXT:    [[CEIL0:%.*]] = call double @llvm.ceil.f64(double [[LD0]])
 ; SSE2-NEXT:    [[CEIL1:%.*]] = call double @llvm.ceil.f64(double [[LD1]])
 ; SSE2-NEXT:    [[CEIL2:%.*]] = call double @llvm.ceil.f64(double [[LD2]])
 ; SSE2-NEXT:    [[CEIL3:%.*]] = call double @llvm.ceil.f64(double [[LD3]])
 ; SSE2-NEXT:    store double [[CEIL0]], ptr @dst64, align 8
-; SSE2-NEXT:    store double [[CEIL1]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 1), align 8
-; SSE2-NEXT:    store double [[CEIL2]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 2), align 8
-; SSE2-NEXT:    store double [[CEIL3]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 3), align 8
+; SSE2-NEXT:    store double [[CEIL1]], ptr getelementptr inbounds (i8, ptr @dst64, i64 8), align 8
+; SSE2-NEXT:    store double [[CEIL2]], ptr getelementptr inbounds (i8, ptr @dst64, i64 16), align 8
+; SSE2-NEXT:    store double [[CEIL3]], ptr getelementptr inbounds (i8, ptr @dst64, i64 24), align 8
 ; SSE2-NEXT:    ret void
 ;
 ; SSE41-LABEL: @ceil_4f64(
 ; SSE41-NEXT:    [[TMP1:%.*]] = load <2 x double>, ptr @src64, align 8
 ; SSE41-NEXT:    [[TMP2:%.*]] = call <2 x double> @llvm.ceil.v2f64(<2 x double> [[TMP1]])
 ; SSE41-NEXT:    store <2 x double> [[TMP2]], ptr @dst64, align 8
-; SSE41-NEXT:    [[TMP3:%.*]] = load <2 x double>, ptr getelementptr inbounds ([8 x double], ptr @src64, i32 0, i64 2), align 8
+; SSE41-NEXT:    [[TMP3:%.*]] = load <2 x double>, ptr getelementptr inbounds (i8, ptr @src64, i64 16), align 8
 ; SSE41-NEXT:    [[TMP4:%.*]] = call <2 x double> @llvm.ceil.v2f64(<2 x double> [[TMP3]])
-; SSE41-NEXT:    store <2 x double> [[TMP4]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 2), align 8
+; SSE41-NEXT:    store <2 x double> [[TMP4]], ptr getelementptr inbounds (i8, ptr @dst64, i64 16), align 8
 ; SSE41-NEXT:    ret void
 ;
 ; AVX-LABEL: @ceil_4f64(
@@ -109,13 +109,13 @@ define void @ceil_4f64() #0 {
 define void @ceil_8f64() #0 {
 ; SSE2-LABEL: @ceil_8f64(
 ; SSE2-NEXT:    [[LD0:%.*]] = load double, ptr @src64, align 8
-; SSE2-NEXT:    [[LD1:%.*]] = load double, ptr getelementptr inbounds ([8 x double], ptr @src64, i32 0, i64 1), align 8
-; SSE2-NEXT:    [[LD2:%.*]] = load double, ptr getelementptr inbounds ([8 x double], ptr @src64, i32 0, i64 2), align 8
-; SSE2-NEXT:    [[LD3:%.*]] = load double, ptr getelementptr inbounds ([8 x double], ptr @src64, i32 0, i64 3), align 8
-; SSE2-NEXT:    [[LD4:%.*]] = load double, ptr getelementptr inbounds ([8 x double], ptr @src64, i32 0, i64 4), align 8
-; SSE2-NEXT:    [[LD5:%.*]] = load double, ptr getelementptr inbounds ([8 x double], ptr @src64, i32 0, i64 5), align 8
-; SSE2-NEXT:    [[LD6:%.*]] = load double, ptr getelementptr inbounds ([8 x double], ptr @src64, i32 0, i64 6), align 8
-; SSE2-NEXT:    [[LD7:%.*]] = load double, ptr getelementptr inbounds ([8 x double], ptr @src64, i32 0, i64 7), align 8
+; SSE2-NEXT:    [[LD1:%.*]] = load double, ptr getelementptr inbounds (i8, ptr @src64, i64 8), align 8
+; SSE2-NEXT:    [[LD2:%.*]] = load double, ptr getelementptr inbounds (i8, ptr @src64, i64 16), align 8
+; SSE2-NEXT:    [[LD3:%.*]] = load double, ptr getelementptr inbounds (i8, ptr @src64, i64 24), align 8
+; SSE2-NEXT:    [[LD4:%.*]] = load double, ptr getelementptr inbounds (i8, ptr @src64, i64 32), align 8
+; SSE2-NEXT:    [[LD5:%.*]] = load double, ptr getelementptr inbounds (i8, ptr @src64, i64 40), align 8
+; SSE2-NEXT:    [[LD6:%.*]] = load double, ptr getelementptr inbounds (i8, ptr @src64, i64 48), align 8
+; SSE2-NEXT:    [[LD7:%.*]] = load double, ptr getelementptr inbounds (i8, ptr @src64, i64 56), align 8
 ; SSE2-NEXT:    [[CEIL0:%.*]] = call double @llvm.ceil.f64(double [[LD0]])
 ; SSE2-NEXT:    [[CEIL1:%.*]] = call double @llvm.ceil.f64(double [[LD1]])
 ; SSE2-NEXT:    [[CEIL2:%.*]] = call double @llvm.ceil.f64(double [[LD2]])
@@ -125,46 +125,46 @@ define void @ceil_8f64() #0 {
 ; SSE2-NEXT:    [[CEIL6:%.*]] = call double @llvm.ceil.f64(double [[LD6]])
 ; SSE2-NEXT:    [[CEIL7:%.*]] = call double @llvm.ceil.f64(double [[LD7]])
 ; SSE2-NEXT:    store double [[CEIL0]], ptr @dst64, align 8
-; SSE2-NEXT:    store double [[CEIL1]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 1), align 8
-; SSE2-NEXT:    store double [[CEIL2]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 2), align 8
-; SSE2-NEXT:    store double [[CEIL3]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 3), align 8
-; SSE2-NEXT:    store double [[CEIL4]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 4), align 8
-; SSE2-NEXT:    store double [[CEIL5]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 5), align 8
-; SSE2-NEXT:    store double [[CEIL6]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 6), align 8
-; SSE2-NEXT:    store double [[CEIL7]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 7), align 8
+; SSE2-NEXT:    store double [[CEIL1]], ptr getelementptr inbounds (i8, ptr @dst64, i64 8), align 8
+; SSE2-NEXT:    store double [[CEIL2]], ptr getelementptr inbounds (i8, ptr @dst64, i64 16), align 8
+; SSE2-NEXT:    store double [[CEIL3]], ptr getelementptr inbounds (i8, ptr @dst64, i64 24), align 8
+; SSE2-NEXT:    store double [[CEIL4]], ptr getelementptr inbounds (i8, ptr @dst64, i64 32), align 8
+; SSE2-NEXT:    store double [[CEIL5]], ptr getelementptr inbounds (i8, ptr @dst64, i64 40), align 8
+; SSE2-NEXT:    store double [[CEIL6]], ptr getelementptr inbounds (i8, ptr @dst64, i64 48), align 8
+; SSE2-NEXT:    store double [[CEIL7]], ptr getelementptr inbounds (i8, ptr @dst64, i64 56), align 8
 ; SSE2-NEXT:    ret void
 ;
 ; SSE41-LABEL: @ceil_8f64(
 ; SSE41-NEXT:    [[TMP1:%.*]] = load <2 x double>, ptr @src64, align 8
 ; SSE41-NEXT:    [[TMP2:%.*]] = call <2 x double> @llvm.ceil.v2f64(<2 x double> [[TMP1]])
 ; SSE41-NEXT:    store <2 x double> [[TMP2]], ptr @dst64, align 8
-; SSE41-NEXT:    [[TMP3:%.*]] = load <2 x double>, ptr getelementptr inbounds ([8 x double], ptr @src64, i32 0, i64 2), align 8
+; SSE41-NEXT:    [[TMP3:%.*]] = load <2 x double>, ptr getelementptr inbounds (i8, ptr @src64, i64 16), align 8
 ; SSE41-NEXT:    [[TMP4:%.*]] = call <2 x double> @llvm.ceil.v2f64(<2 x double> [[TMP3]])
-; SSE41-NEXT:    store <2 x double> [[TMP4]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 2), align 8
-; SSE41-NEXT:    [[TMP5:%.*]] = load <2 x double>, ptr getelementptr inbounds ([8 x double], ptr @src64, i32 0, i64 4), align 8
+; SSE41-NEXT:    store <2 x double> [[TMP4]], ptr getelementptr inbounds (i8, ptr @dst64, i64 16), align 8
+; SSE41-NEXT:    [[TMP5:%.*]] = load <2 x double>, ptr getelementptr inbounds (i8, ptr @src64, i64 32), align 8
 ; SSE41-NEXT:    [[TMP6:%.*]] = call <2 x double> @llvm.ceil.v2f64(<2 x double> [[TMP5]])
-; SSE41-NEXT:    store <2 x double> [[TMP6]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 4), align 8
-; SSE41-NEXT:    [[TMP7:%.*]] = load <2 x double>, ptr getelementptr inbounds ([8 x double], ptr @src64, i32 0, i64 6), align 8
+; SSE41-NEXT:    store <2 x double> [[TMP6]], ptr getelementptr inbounds (i8, ptr @dst64, i64 32), align 8
+; SSE41-NEXT:    [[TMP7:%.*]] = load <2 x double>, ptr getelementptr inbounds (i8, ptr @src64, i64 48), align 8
 ; SSE41-NEXT:    [[TMP8:%.*]] = call <2 x double> @llvm.ceil.v2f64(<2 x double> [[TMP7]])
-; SSE41-NEXT:    store <2 x double> [[TMP8]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 6), align 8
+; SSE41-NEXT:    store <2 x double> [[TMP8]], ptr getelementptr inbounds (i8, ptr @dst64, i64 48), align 8
 ; SSE41-NEXT:    ret void
 ;
 ; AVX1-LABEL: @ceil_8f64(
 ; AVX1-NEXT:    [[TMP1:%.*]] = load <4 x double>, ptr @src64, align 8
 ; AVX1-NEXT:    [[TMP2:%.*]] = call <4 x double> @llvm.ceil.v4f64(<4 x double> [[TMP1]])
 ; AVX1-NEXT:    store <4 x double> [[TMP2]], ptr @dst64, align 8
-; AVX1-NEXT:    [[TMP3:%.*]] = load <4 x double>, ptr getelementptr inbounds ([8 x double], ptr @src64, i32 0, i64 4), align 8
+; AVX1-NEXT:    [[TMP3:%.*]] = load <4 x double>, ptr getelementptr inbounds (i8, ptr @src64, i64 32), align 8
 ; AVX1-NEXT:    [[TMP4:%.*]] = call <4 x double> @llvm.ceil.v4f64(<4 x double> [[TMP3]])
-; AVX1-NEXT:    store <4 x double> [[TMP4]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 4), align 8
+; AVX1-NEXT:    store <4 x double> [[TMP4]], ptr getelementptr inbounds (i8, ptr @dst64, i64 32), align 8
 ; AVX1-NEXT:    ret void
 ;
 ; AVX2-LABEL: @ceil_8f64(
 ; AVX2-NEXT:    [[TMP1:%.*]] = load <4 x double>, ptr @src64, align 8
 ; AVX2-NEXT:    [[TMP2:%.*]] = call <4 x double> @llvm.ceil.v4f64(<4 x double> [[TMP1]])
 ; AVX2-NEXT:    store <4 x double> [[TMP2]], ptr @dst64, align 8
-; AVX2-NEXT:    [[TMP3:%.*]] = load <4 x double>, ptr getelementptr inbounds ([8 x double], ptr @src64, i32 0, i64 4), align 8
+; AVX2-NEXT:    [[TMP3:%.*]] = load <4 x double>, ptr getelementptr inbounds (i8, ptr @src64, i64 32), align 8
 ; AVX2-NEXT:    [[TMP4:%.*]] = call <4 x double> @llvm.ceil.v4f64(<4 x double> [[TMP3]])
-; AVX2-NEXT:    store <4 x double> [[TMP4]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 4), align 8
+; AVX2-NEXT:    store <4 x double> [[TMP4]], ptr getelementptr inbounds (i8, ptr @dst64, i64 32), align 8
 ; AVX2-NEXT:    ret void
 ;
 ; AVX512-LABEL: @ceil_8f64(
@@ -203,11 +203,11 @@ define void @ceil_8f64() #0 {
 define void @floor_2f64() #0 {
 ; SSE2-LABEL: @floor_2f64(
 ; SSE2-NEXT:    [[LD0:%.*]] = load double, ptr @src64, align 8
-; SSE2-NEXT:    [[LD1:%.*]] = load double, ptr getelementptr inbounds ([8 x double], ptr @src64, i32 0, i64 1), align 8
+; SSE2-NEXT:    [[LD1:%.*]] = load double, ptr getelementptr inbounds (i8, ptr @src64, i64 8), align 8
 ; SSE2-NEXT:    [[FLOOR0:%.*]] = call double @llvm.floor.f64(double [[LD0]])
 ; SSE2-NEXT:    [[FLOOR1:%.*]] = call double @llvm.floor.f64(double [[LD1]])
 ; SSE2-NEXT:    store double [[FLOOR0]], ptr @dst64, align 8
-; SSE2-NEXT:    store double [[FLOOR1]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 1), align 8
+; SSE2-NEXT:    store double [[FLOOR1]], ptr getelementptr inbounds (i8, ptr @dst64, i64 8), align 8
 ; SSE2-NEXT:    ret void
 ;
 ; SSE41-LABEL: @floor_2f64(
@@ -234,26 +234,26 @@ define void @floor_2f64() #0 {
 define void @floor_4f64() #0 {
 ; SSE2-LABEL: @floor_4f64(
 ; SSE2-NEXT:    [[LD0:%.*]] = load double, ptr @src64, align 8
-; SSE2-NEXT:    [[LD1:%.*]] = load double, ptr getelementptr inbounds ([8 x double], ptr @src64, i32 0, i64 1), align 8
-; SSE2-NEXT:    [[LD2:%.*]] = load double, ptr getelementptr inbounds ([8 x double], ptr @src64, i32 0, i64 2), align 8
-; SSE2-NEXT:    [[LD3:%.*]] = load double, ptr getelementptr inbounds ([8 x double], ptr @src64, i32 0, i64 3), align 8
+; SSE2-NEXT:    [[LD1:%.*]] = load double, ptr getelementptr inbounds (i8, ptr @src64, i64 8), align 8
+; SSE2-NEXT:    [[LD2:%.*]] = load double, ptr getelementptr inbounds (i8, ptr @src64, i64 16), align 8
+; SSE2-NEXT:    [[LD3:%.*]] = load double, ptr getelementptr inbounds (i8, ptr @src64, i64 24), align 8
 ; SSE2-NEXT:    [[FLOOR0:%.*]] = call double @llvm.floor.f64(double [[LD0]])
 ; SSE2-NEXT:    [[FLOOR1:%.*]] = call double @llvm.floor.f64(double [[LD1]])
 ; SSE2-NEXT:    [[FLOOR2:%.*]] = call double @llvm.floor.f64(double [[LD2]])
 ; SSE2-NEXT:    [[FLOOR3:%.*]] = call double @llvm.floor.f64(double [[LD3]])
 ; SSE2-NEXT:    store double [[FLOOR0]], ptr @dst64, align 8
-; SSE2-NEXT:    store double [[FLOOR1]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 1), align 8
-; SSE2-NEXT:    store double [[FLOOR2]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 2), align 8
-; SSE2-NEXT:    store double [[FLOOR3]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 3), align 8
+; SSE2-NEXT:    store double [[FLOOR1]], ptr getelementptr inbounds (i8, ptr @dst64, i64 8), align 8
+; SSE2-NEXT:    store double [[FLOOR2]], ptr getelementptr inbounds (i8, ptr @dst64, i64 16), align 8
+; SSE2-NEXT:    store double [[FLOOR3]], ptr getelementptr inbounds (i8, ptr @dst64, i64 24), align 8
 ; SSE2-NEXT:    ret void
 ;
 ; SSE41-LABEL: @floor_4f64(
 ; SSE41-NEXT:    [[TMP1:%.*]] = load <2 x double>, ptr @src64, align 8
 ; SSE41-NEXT:    [[TMP2:%.*]] = call <2 x double> @llvm.floor.v2f64(<2 x double> [[TMP1]])
 ; SSE41-NEXT:    store <2 x double> [[TMP2]], ptr @dst64, align 8
-; SSE41-NEXT:    [[TMP3:%.*]] = load <2 x double>, ptr getelementptr inbounds ([8 x double], ptr @src64, i32 0, i64 2), align 8
+; SSE41-NEXT:    [[TMP3:%.*]] = load <2 x double>, ptr getelementptr inbounds (i8, ptr @src64, i64 16), align 8
 ; SSE41-NEXT:    [[TMP4:%.*]] = call <2 x double> @llvm.floor.v2f64(<2 x double> [[TMP3]])
-; SSE41-NEXT:    store <2 x double> [[TMP4]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 2), align 8
+; SSE41-NEXT:    store <2 x double> [[TMP4]], ptr getelementptr inbounds (i8, ptr @dst64, i64 16), align 8
 ; SSE41-NEXT:    ret void
 ;
 ; AVX-LABEL: @floor_4f64(
@@ -280,13 +280,13 @@ define void @floor_4f64() #0 {
 define void @floor_8f64() #0 {
 ; SSE2-LABEL: @floor_8f64(
 ; SSE2-NEXT:    [[LD0:%.*]] = load double, ptr @src64, align 8
-; SSE2-NEXT:    [[LD1:%.*]] = load double, ptr getelementptr inbounds ([8 x double], ptr @src64, i32 0, i64 1), align 8
-; SSE2-NEXT:    [[LD2:%.*]] = load double, ptr getelementptr inbounds ([8 x double], ptr @src64, i32 0, i64 2), align 8
-; SSE2-NEXT:    [[LD3:%.*]] = load double, ptr getelementptr inbounds ([8 x double], ptr @src64, i32 0, i64 3), align 8
-; SSE2-NEXT:    [[LD4:%.*]] = load double, ptr getelementptr inbounds ([8 x double], ptr @src64, i32 0, i64 4), align 8
-; SSE2-NEXT:    [[LD5:%.*]] = load double, ptr getelementptr inbounds ([8 x double], ptr @src64, i32 0, i64 5), align 8
-; SSE2-NEXT:    [[LD6:%.*]] = load double, ptr getelementptr inbounds ([8 x double], ptr @src64, i32 0, i64 6), align 8
-; SSE2-NEXT:    [[LD7:%.*]] = load double, ptr getelementptr inbounds ([8 x double], ptr @src64, i32 0, i64 7), align 8
+; SSE2-NEXT:    [[LD1:%.*]] = load double, ptr getelementptr inbounds (i8, ptr @src64, i64 8), align 8
+; SSE2-NEXT:    [[LD2:%.*]] = load double, ptr getelementptr inbounds (i8, ptr @src64, i64 16), align 8
+; SSE2-NEXT:    [[LD3:%.*]] = load double, ptr getelementptr inbounds (i8, ptr @src64, i64 24), align 8
+; SSE2-NEXT:    [[LD4:%.*]] = load double, ptr getelementptr inbounds (i8, ptr @src64, i64 32), align 8
+; SSE2-NEXT:    [[LD5:%.*]] = load double, ptr getelementptr inbounds (i8, ptr @src64, i64 40), align 8
+; SSE2-NEXT:    [[LD6:%.*]] = load double, ptr getelementptr inbounds (i8, ptr @src64, i64 48), align 8
+; SSE2-NEXT:    [[LD7:%.*]] = load double, ptr getelementptr inbounds (i8, ptr @src64, i64 56), align 8
 ; SSE2-NEXT:    [[FLOOR0:%.*]] = call double @llvm.floor.f64(double [[LD0]])
 ; SSE2-NEXT:    [[FLOOR1:%.*]] = call double @llvm.floor.f64(double [[LD1]])
 ; SSE2-NEXT:    [[FLOOR2:%.*]] = call double @llvm.floor.f64(double [[LD2]])
@@ -296,46 +296,46 @@ define void @floor_8f64() #0 {
 ; SSE2-NEXT:    [[FLOOR6:%.*]] = call double @llvm.floor.f64(double [[LD6]])
 ; SSE2-NEXT:    [[FLOOR7:%.*]] = call double @llvm.floor.f64(double [[LD7]])
 ; SSE2-NEXT:    store double [[FLOOR0]], ptr @dst64, align 8
-; SSE2-NEXT:    store double [[FLOOR1]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 1), align 8
-; SSE2-NEXT:    store double [[FLOOR2]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 2), align 8
-; SSE2-NEXT:    store double [[FLOOR3]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 3), align 8
-; SSE2-NEXT:    store double [[FLOOR4]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 4), align 8
-; SSE2-NEXT:    store double [[FLOOR5]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 5), align 8
-; SSE2-NEXT:    store double [[FLOOR6]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 6), align 8
-; SSE2-NEXT:    store double [[FLOOR7]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 7), align 8
+; SSE2-NEXT:    store double [[FLOOR1]], ptr getelementptr inbounds (i8, ptr @dst64, i64 8), align 8
+; SSE2-NEXT:    store double [[FLOOR2]], ptr getelementptr inbounds (i8, ptr @dst64, i64 16), align 8
+; SSE2-NEXT:    store double [[FLOOR3]], ptr getelementptr inbounds (i8, ptr @dst64, i64 24), align 8
+; SSE2-NEXT:    store double [[FLOOR4]], ptr getelementptr inbounds (i8, ptr @dst64, i64 32), align 8
+; SSE2-NEXT:    store double [[FLOOR5]], ptr getelementptr inbounds (i8, ptr @dst64, i64 40), align 8
+; SSE2-NEXT:    store double [[FLOOR6]], ptr getelementptr inbounds (i8, ptr @dst64, i64 48), align 8
+; SSE2-NEXT:    store double [[FLOOR7]], ptr getelementptr inbounds (i8, ptr @dst64, i64 56), align 8
 ; SSE2-NEXT:    ret void
 ;
 ; SSE41-LABEL: @floor_8f64(
 ; SSE41-NEXT:    [[TMP1:%.*]] = load <2 x double>, ptr @src64, align 8
 ; SSE41-NEXT:    [[TMP2:%.*]] = call <2 x double> @llvm.floor.v2f64(<2 x double> [[TMP1]])
 ; SSE41-NEXT:    store <2 x double> [[TMP2]], ptr @dst64, align 8
-; SSE41-NEXT:    [[TMP3:%.*]] = load <2 x double>, ptr getelementptr inbounds ([8 x double], ptr @src64, i32 0, i64 2), align 8
+; SSE41-NEXT:    [[TMP3:%.*]] = load <2 x double>, ptr getelementptr inbounds (i8, ptr @src64, i64 16), align 8
 ; SSE41-NEXT:    [[TMP4:%.*]] = call <2 x double> @llvm.floor.v2f64(<2 x double> [[TMP3]])
-; SSE41-NEXT:    store <2 x double> [[TMP4]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 2), align 8
-; SSE41-NEXT:    [[TMP5:%.*]] = load <2 x double>, ptr getelementptr inbounds ([8 x double], ptr @src64, i32 0, i64 4), align 8
+; SSE41-NEXT:    store <2 x double> [[TMP4]], ptr getelementptr inbounds (i8, ptr @dst64, i64 16), align 8
+; SSE41-NEXT:    [[TMP5:%.*]] = load <2 x double>, ptr getelementptr inbounds (i8, ptr @src64, i64 32), align 8
 ; SSE41-NEXT:    [[TMP6:%.*]] = call <2 x double> @llvm.floor.v2f64(<2 x double> [[TMP5]])
-; SSE41-NEXT:    store <2 x double> [[TMP6]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 4), align 8
-; SSE41-NEXT:    [[TMP7:%.*]] = load <2 x double>, ptr getelementptr inbounds ([8 x double], ptr @src64, i32 0, i64 6), align 8
+; SSE41-NEXT:    store <2 x double> [[TMP6]], ptr getelementptr inbounds (i8, ptr @dst64, i64 32), align 8
+; SSE41-NEXT:    [[TMP7:%.*]] = load <2 x double>, ptr getelementptr inbounds (i8, ptr @src64, i64 48), align 8
 ; SSE41-NEXT:    [[TMP8:%.*]] = call <2 x double> @llvm.floor.v2f64(<2 x double> [[TMP7]])
-; SSE41-NEXT:    store <2 x double> [[TMP8]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 6), align 8
+; SSE41-NEXT:    store <2 x double> [[TMP8]], ptr getelementptr inbounds (i8, ptr @dst64, i64 48), align 8
 ; SSE41-NEXT:    ret void
 ;
 ; AVX1-LABEL: @floor_8f64(
 ; AVX1-NEXT:    [[TMP1:%.*]] = load <4 x double>, ptr @src64, align 8
 ; AVX1-NEXT:    [[TMP2:%.*]] = call <4 x double> @llvm.floor.v4f64(<4 x double> [[TMP1]])
 ; AVX1-NEXT:    store <4 x double> [[TMP2]], ptr @dst64, align 8
-; AVX1-NEXT:    [[TMP3:%.*]] = load <4 x double>, ptr getelementptr inbounds ([8 x double], ptr @src64, i32 0, i64 4), align 8
+; AVX1-NEXT:    [[TMP3:%.*]] = load <4 x double>, ptr getelementptr inbounds (i8, ptr @src64, i64 32), align 8
 ; AVX1-NEXT:    [[TMP4:%.*]] = call <4 x double> @llvm.floor.v4f64(<4 x double> [[TMP3]])
-; AVX1-NEXT:    store <4 x double> [[TMP4]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 4), align 8
+; AVX1-NEXT:    store <4 x double> [[TMP4]], ptr getelementptr inbounds (i8, ptr @dst64, i64 32), align 8
 ; AVX1-NEXT:    ret void
 ;
 ; AVX2-LABEL: @floor_8f64(
 ; AVX2-NEXT:    [[TMP1:%.*]] = load <4 x double>, ptr @src64, align 8
 ; AVX2-NEXT:    [[TMP2:%.*]] = call <4 x double> @llvm.floor.v4f64(<4 x double> [[TMP1]])
 ; AVX2-NEXT:    store <4 x double> [[TMP2]], ptr @dst64, align 8
-; AVX2-NEXT:    [[TMP3:%.*]] = load <4 x double>, ptr getelementptr inbounds ([8 x double], ptr @src64, i32 0, i64 4), align 8
+; AVX2-NEXT:    [[TMP3:%.*]] = load <4 x double>, ptr getelementptr inbounds (i8, ptr @src64, i64 32), align 8
 ; AVX2-NEXT:    [[TMP4:%.*]] = call <4 x double> @llvm.floor.v4f64(<4 x double> [[TMP3]])
-; AVX2-NEXT:    store <4 x double> [[TMP4]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 4), align 8
+; AVX2-NEXT:    store <4 x double> [[TMP4]], ptr getelementptr inbounds (i8, ptr @dst64, i64 32), align 8
 ; AVX2-NEXT:    ret void
 ;
 ; AVX512-LABEL: @floor_8f64(
@@ -374,11 +374,11 @@ define void @floor_8f64() #0 {
 define void @nearbyint_2f64() #0 {
 ; SSE2-LABEL: @nearbyint_2f64(
 ; SSE2-NEXT:    [[LD0:%.*]] = load double, ptr @src64, align 8
-; SSE2-NEXT:    [[LD1:%.*]] = load double, ptr getelementptr inbounds ([8 x double], ptr @src64, i32 0, i64 1), align 8
+; SSE2-NEXT:    [[LD1:%.*]] = load double, ptr getelementptr inbounds (i8, ptr @src64, i64 8), align 8
 ; SSE2-NEXT:    [[NEARBYINT0:%.*]] = call double @llvm.nearbyint.f64(double [[LD0]])
 ; SSE2-NEXT:    [[NEARBYINT1:%.*]] = call double @llvm.nearbyint.f64(double [[LD1]])
 ; SSE2-NEXT:    store double [[NEARBYINT0]], ptr @dst64, align 8
-; SSE2-NEXT:    store double [[NEARBYINT1]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 1), align 8
+; SSE2-NEXT:    store double [[NEARBYINT1]], ptr getelementptr inbounds (i8, ptr @dst64, i64 8), align 8
 ; SSE2-NEXT:    ret void
 ;
 ; SSE41-LABEL: @nearbyint_2f64(
@@ -405,26 +405,26 @@ define void @nearbyint_2f64() #0 {
 define void @nearbyint_4f64() #0 {
 ; SSE2-LABEL: @nearbyint_4f64(
 ; SSE2-NEXT:    [[LD0:%.*]] = load double, ptr @src64, align 8
-; SSE2-NEXT:    [[LD1:%.*]] = load double, ptr getelementptr inbounds ([8 x double], ptr @src64, i32 0, i64 1), align 8
-; SSE2-NEXT:    [[LD2:%.*]] = load double, ptr getelementptr inbounds ([8 x double], ptr @src64, i32 0, i64 2), align 8
-; SSE2-NEXT:    [[LD3:%.*]] = load double, ptr getelementptr inbounds ([8 x double], ptr @src64, i32 0, i64 3), align 8
+; SSE2-NEXT:    [[LD1:%.*]] = load double, ptr getelementptr inbounds (i8, ptr @src64, i64 8), align 8
+; SSE2-NEXT:    [[LD2:%.*]] = load double, ptr getelementptr inbounds (i8, ptr @src64, i64 16), align 8
+; SSE2-NEXT:    [[LD3:%.*]] = load double, ptr getelementptr inbounds (i8, ptr @src64, i64 24), align 8
 ; SSE2-NEXT:    [[NEARBYINT0:%.*]] = call double @llvm.nearbyint.f64(double [[LD0]])
 ; SSE2-NEXT:    [[NEARBYINT1:%.*]] = call double @llvm.nearbyint.f64(double [[LD1]])
 ; SSE2-NEXT:    [[NEARBYINT2:%.*]] = call double @llvm.nearbyint.f64(double [[LD2]])
 ; SSE2-NEXT:    [[NEARBYINT3:%.*]] = call double @llvm.nearbyint.f64(double [[LD3]])
 ; SSE2-NEXT:    store double [[NEARBYINT0]], ptr @dst64, align 8
-; SSE2-NEXT:    store double [[NEARBYINT1]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 1), align 8
-; SSE2-NEXT:    store double [[NEARBYINT2]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 2), align 8
-; SSE2-NEXT:    store double [[NEARBYINT3]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 3), align 8
+; SSE2-NEXT:    store double [[NEARBYINT1]], ptr getelementptr inbounds (i8, ptr @dst64, i64 8), align 8
+; SSE2-NEXT:    store double [[NEARBYINT2]], ptr getelementptr inbounds (i8, ptr @dst64, i64 16), align 8
+; SSE2-NEXT:    store double [[NEARBYINT3]], ptr getelementptr inbounds (i8, ptr @dst64, i64 24), align 8
 ; SSE2-NEXT:    ret void
 ;
 ; SSE41-LABEL: @nearbyint_4f64(
 ; SSE41-NEXT:    [[TMP1:%.*]] = load <2 x double>, ptr @src64, align 8
 ; SSE41-NEXT:    [[TMP2:%.*]] = call <2 x double> @llvm.nearbyint.v2f64(<2 x double> [[TMP1]])
 ; SSE41-NEXT:    store <2 x double> [[TMP2]], ptr @dst64, align 8
-; SSE41-NEXT:    [[TMP3:%.*]] = load <2 x double>, ptr getelementptr inbounds ([8 x double], ptr @src64, i32 0, i64 2), align 8
+; SSE41-NEXT:    [[TMP3:%.*]] = load <2 x double>, ptr getelementptr inbounds (i8, ptr @src64, i64 16), align 8
 ; SSE41-NEXT:    [[TMP4:%.*]] = call <2 x double> @llvm.nearbyint.v2f64(<2 x double> [[TMP3]])
-; SSE41-NEXT:    store <2 x double> [[TMP4]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 2), align 8
+; SSE41-NEXT:    store <2 x double> [[TMP4]], ptr getelementptr inbounds (i8, ptr @dst64, i64 16), align 8
 ; SSE41-NEXT:    ret void
 ;
 ; AVX-LABEL: @nearbyint_4f64(
@@ -451,13 +451,13 @@ define void @nearbyint_4f64() #0 {
 define void @nearbyint_8f64() #0 {
 ; SSE2-LABEL: @nearbyint_8f64(
 ; SSE2-NEXT:    [[LD0:%.*]] = load double, ptr @src64, align 8
-; SSE2-NEXT:    [[LD1:%.*]] = load double, ptr getelementptr inbounds ([8 x double], ptr @src64, i32 0, i64 1), align 8
-; SSE2-NEXT:    [[LD2:%.*]] = load double, ptr getelementptr inbounds ([8 x double], ptr @src64, i32 0, i64 2), align 8
-; SSE2-NEXT:    [[LD3:%.*]] = load double, ptr getelementptr inbounds ([8 x double], ptr @src64, i32 0, i64 3), align 8
-; SSE2-NEXT:    [[LD4:%.*]] = load double, ptr getelementptr inbounds ([8 x double], ptr @src64, i32 0, i64 4), align 8
-; SSE2-NEXT:    [[LD5:%.*]] = load double, ptr getelementptr inbounds ([8 x double], ptr @src64, i32 0, i64 5), align 8
-; SSE2-NEXT:    [[LD6:%.*]] = load double, ptr getelementptr inbounds ([8 x double], ptr @src64, i32 0, i64 6), align 8
-; SSE2-NEXT:    [[LD7:%.*]] = load double, ptr getelementptr inbounds ([8 x double], ptr @src64, i32 0, i64 7), align 8
+; SSE2-NEXT:    [[LD1:%.*]] = load double, ptr getelementptr inbounds (i8, ptr @src64, i64 8), align 8
+; SSE2-NEXT:    [[LD2:%.*]] = load double, ptr getelementptr inbounds (i8, ptr @src64, i64 16), align 8
+; SSE2-NEXT:    [[LD3:%.*]] = load double, ptr getelementptr inbounds (i8, ptr @src64, i64 24), align 8
+; SSE2-NEXT:    [[LD4:%.*]] = load double, ptr getelementptr inbounds (i8, ptr @src64, i64 32), align 8
+; SSE2-NEXT:    [[LD5:%.*]] = load double, ptr getelementptr inbounds (i8, ptr @src64, i64 40), align 8
+; SSE2-NEXT:    [[LD6:%.*]] = load double, ptr getelementptr inbounds (i8, ptr @src64, i64 48), align 8
+; SSE2-NEXT:    [[LD7:%.*]] = load double, ptr getelementptr inbounds (i8, ptr @src64, i64 56), align 8
 ; SSE2-NEXT:    [[NEARBYINT0:%.*]] = call double @llvm.nearbyint.f64(double [[LD0]])
 ; SSE2-NEXT:    [[NEARBYINT1:%.*]] = call double @llvm.nearbyint.f64(double [[LD1]])
 ; SSE2-NEXT:    [[NEARBYINT2:%.*]] = call double @llvm.nearbyint.f64(double [[LD2]])
@@ -467,46 +467,46 @@ define void @nearbyint_8f64() #0 {
 ; SSE2-NEXT:    [[NEARBYINT6:%.*]] = call double @llvm.nearbyint.f64(double [[LD6]])
 ; SSE2-NEXT:    [[NEARBYINT7:%.*]] = call double @llvm.nearbyint.f64(double [[LD7]])
 ; SSE2-NEXT:    store double [[NEARBYINT0]], ptr @dst64, align 8
-; SSE2-NEXT:    store double [[NEARBYINT1]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 1), align 8
-; SSE2-NEXT:    store double [[NEARBYINT2]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 2), align 8
-; SSE2-NEXT:    store double [[NEARBYINT3]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 3), align 8
-; SSE2-NEXT:    store double [[NEARBYINT4]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 4), align 8
-; SSE2-NEXT:    store double [[NEARBYINT5]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 5), align 8
-; SSE2-NEXT:    store double [[NEARBYINT6]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 6), align 8
-; SSE2-NEXT:    store double [[NEARBYINT7]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 7), align 8
+; SSE2-NEXT:    store double [[NEARBYINT1]], ptr getelementptr inbounds (i8, ptr @dst64, i64 8), align 8
+; SSE2-NEXT:    store double [[NEARBYINT2]], ptr getelementptr inbounds (i8, ptr @dst64, i64 16), align 8
+; SSE2-NEXT:    store double [[NEARBYINT3]], ptr getelementptr inbounds (i8, ptr @dst64, i64 24), align 8
+; SSE2-NEXT:    store double [[NEARBYINT4]], ptr getelementptr inbounds (i8, ptr @dst64, i64 32), align 8
+; SSE2-NEXT:    store double [[NEARBYINT5]], ptr getelementptr inbounds (i8, ptr @dst64, i64 40), align 8
+; SSE2-NEXT:    store double [[NEARBYINT6]], ptr getelementptr inbounds (i8, ptr @dst64, i64 48), align 8
+; SSE2-NEXT:    store double [[NEARBYINT7]], ptr getelementptr inbounds (i8, ptr @dst64, i64 56), align 8
 ; SSE2-NEXT:    ret void
 ;
 ; SSE41-LABEL: @nearbyint_8f64(
 ; SSE41-NEXT:    [[TMP1:%.*]] = load <2 x double>, ptr @src64, align 8
 ; SSE41-NEXT:    [[TMP2:%.*]] = call <2 x double> @llvm.nearbyint.v2f64(<2 x double> [[TMP1]])
 ; SSE41-NEXT:    store <2 x double> [[TMP2]], ptr @dst64, align 8
-; SSE41-NEXT:    [[TMP3:%.*]] = load <2 x double>, ptr getelementptr inbounds ([8 x double], ptr @src64, i32 0, i64 2), align 8
+; SSE41-NEXT:    [[TMP3:%.*]] = load <2 x double>, ptr getelementptr inbounds (i8, ptr @src64, i64 16), align 8
 ; SSE41-NEXT:    [[TMP4:%.*]] = call <2 x double> @llvm.nearbyint.v2f64(<2 x double> [[TMP3]])
-; SSE41-NEXT:    store <2 x double> [[TMP4]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 2), align 8
-; SSE41-NEXT:    [[TMP5:%.*]] = load <2 x double>, ptr getelementptr inbounds ([8 x double], ptr @src64, i32 0, i64 4), align 8
+; SSE41-NEXT:    store <2 x double> [[TMP4]], ptr getelementptr inbounds (i8, ptr @dst64, i64 16), align 8
+; SSE41-NEXT:    [[TMP5:%.*]] = load <2 x double>, ptr getelementptr inbounds (i8, ptr @src64, i64 32), align 8
 ; SSE41-NEXT:    [[TMP6:%.*]] = call <2 x double> @llvm.nearbyint.v2f64(<2 x double> [[TMP5]])
-; SSE41-NEXT:    store <2 x double> [[TMP6]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 4), align 8
-; SSE41-NEXT:    [[TMP7:%.*]] = load <2 x double>, ptr getelementptr inbounds ([8 x double], ptr @src64, i32 0, i64 6), align 8
+; SSE41-NEXT:    store <2 x double> [[TMP6]], ptr getelementptr inbounds (i8, ptr @dst64, i64 32), align 8
+; SSE41-NEXT:    [[TMP7:%.*]] = load <2 x double>, ptr getelementptr inbounds (i8, ptr @src64, i64 48), align 8
 ; SSE41-NEXT:    [[TMP8:%.*]] = call <2 x double> @llvm.nearbyint.v2f64(<2 x double> [[TMP7]])
-; SSE41-NEXT:    store <2 x double> [[TMP8]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 6), align 8
+; SSE41-NEXT:    store <2 x double> [[TMP8]], ptr getelementptr inbounds (i8, ptr @dst64, i64 48), align 8
 ; SSE41-NEXT:    ret void
 ;
 ; AVX1-LABEL: @nearbyint_8f64(
 ; AVX1-NEXT:    [[TMP1:%.*]] = load <4 x double>, ptr @src64, align 8
 ; AVX1-NEXT:    [[TMP2:%.*]] = call <4 x double> @llvm.nearbyint.v4f64(<4 x double> [[TMP1]])
 ; AVX1-NEXT:    store <4 x double> [[TMP2]], ptr @dst64, align 8
-; AVX1-NEXT:    [[TMP3:%.*]] = load <4 x double>, ptr getelementptr inbounds ([8 x double], ptr @src64, i32 0, i64 4), align 8
+; AVX1-NEXT:    [[TMP3:%.*]] = load <4 x double>, ptr getelementptr inbounds (i8, ptr @src64, i64 32), align 8
 ; AVX1-NEXT:    [[TMP4:%.*]] = call <4 x double> @llvm.nearbyint.v4f64(<4 x double> [[TMP3]])
-; AVX1-NEXT:    store <4 x double> [[TMP4]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 4), align 8
+; AVX1-NEXT:    store <4 x double> [[TMP4]], ptr getelementptr inbounds (i8, ptr @dst64, i64 32), align 8
 ; AVX1-NEXT:    ret void
 ;
 ; AVX2-LABEL: @nearbyint_8f64(
 ; AVX2-NEXT:    [[TMP1:%.*]] = load <4 x double>, ptr @src64, align 8
 ; AVX2-NEXT:    [[TMP2:%.*]] = call <4 x double> @llvm.nearbyint.v4f64(<4 x double> [[TMP1]])
 ; AVX2-NEXT:    store <4 x double> [[TMP2]], ptr @dst64, align 8
-; AVX2-NEXT:    [[TMP3:%.*]] = load <4 x double>, ptr getelementptr inbounds ([8 x double], ptr @src64, i32 0, i64 4), align 8
+; AVX2-NEXT:    [[TMP3:%.*]] = load <4 x double>, ptr getelementptr inbounds (i8, ptr @src64, i64 32), align 8
 ; AVX2-NEXT:    [[TMP4:%.*]] = call <4 x double> @llvm.nearbyint.v4f64(<4 x double> [[TMP3]])
-; AVX2-NEXT:    store <4 x double> [[TMP4]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 4), align 8
+; AVX2-NEXT:    store <4 x double> [[TMP4]], ptr getelementptr inbounds (i8, ptr @dst64, i64 32), align 8
 ; AVX2-NEXT:    ret void
 ;
 ; AVX512-LABEL: @nearbyint_8f64(
@@ -545,11 +545,11 @@ define void @nearbyint_8f64() #0 {
 define void @rint_2f64() #0 {
 ; SSE2-LABEL: @rint_2f64(
 ; SSE2-NEXT:    [[LD0:%.*]] = load double, ptr @src64, align 8
-; SSE2-NEXT:    [[LD1:%.*]] = load double, ptr getelementptr inbounds ([8 x double], ptr @src64, i32 0, i64 1), align 8
+; SSE2-NEXT:    [[LD1:%.*]] = load double, ptr getelementptr inbounds (i8, ptr @src64, i64 8), align 8
 ; SSE2-NEXT:    [[RINT0:%.*]] = call double @llvm.rint.f64(double [[LD0]])
 ; SSE2-NEXT:    [[RINT1:%.*]] = call double @llvm.rint.f64(double [[LD1]])
 ; SSE2-NEXT:    store double [[RINT0]], ptr @dst64, align 8
-; SSE2-NEXT:    store double [[RINT1]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 1), align 8
+; SSE2-NEXT:    store double [[RINT1]], ptr getelementptr inbounds (i8, ptr @dst64, i64 8), align 8
 ; SSE2-NEXT:    ret void
 ;
 ; SSE41-LABEL: @rint_2f64(
@@ -576,26 +576,26 @@ define void @rint_2f64() #0 {
 define void @rint_4f64() #0 {
 ; SSE2-LABEL: @rint_4f64(
 ; SSE2-NEXT:    [[LD0:%.*]] = load double, ptr @src64, align 8
-; SSE2-NEXT:    [[LD1:%.*]] = load double, ptr getelementptr inbounds ([8 x double], ptr @src64, i32 0, i64 1), align 8
-; SSE2-NEXT:    [[LD2:%.*]] = load double, ptr getelementptr inbounds ([8 x double], ptr @src64, i32 0, i64 2), align 8
-; SSE2-NEXT:    [[LD3:%.*]] = load double, ptr getelementptr inbounds ([8 x double], ptr @src64, i32 0, i64 3), align 8
+; SSE2-NEXT:    [[LD1:%.*]] = load double, ptr getelementptr inbounds (i8, ptr @src64, i64 8), align 8
+; SSE2-NEXT:    [[LD2:%.*]] = load double, ptr getelementptr inbounds (i8, ptr @src64, i64 16), align 8
+; SSE2-NEXT:    [[LD3:%.*]] = load double, ptr getelementptr inbounds (i8, ptr @src64, i64 24), align 8
 ; SSE2-NEXT:    [[RINT0:%.*]] = call double @llvm.rint.f64(double [[LD0]])
 ; SSE2-NEXT:    [[RINT1:%.*]] = call double @llvm.rint.f64(double [[LD1]])
 ; SSE2-NEXT:    [[RINT2:%.*]] = call double @llvm.rint.f64(double [[LD2]])
 ; SSE2-NEXT:    [[RINT3:%.*]] = call double @llvm.rint.f64(double [[LD3]])
 ; SSE2-NEXT:    store double [[RINT0]], ptr @dst64, align 8
-; SSE2-NEXT:    store double [[RINT1]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 1), align 8
-; SSE2-NEXT:    store double [[RINT2]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 2), align 8
-; SSE2-NEXT:    store double [[RINT3]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 3), align 8
+; SSE2-NEXT:    store double [[RINT1]], ptr getelementptr inbounds (i8, ptr @dst64, i64 8), align 8
+; SSE2-NEXT:    store double [[RINT2]], ptr getelementptr inbounds (i8, ptr @dst64, i64 16), align 8
+; SSE2-NEXT:    store double [[RINT3]], ptr getelementptr inbounds (i8, ptr @dst64, i64 24), align 8
 ; SSE2-NEXT:    ret void
 ;
 ; SSE41-LABEL: @rint_4f64(
 ; SSE41-NEXT:    [[TMP1:%.*]] = load <2 x double>, ptr @src64, align 8
 ; SSE41-NEXT:    [[TMP2:%.*]] = call <2 x double> @llvm.rint.v2f64(<2 x double> [[TMP1]])
 ; SSE41-NEXT:    store <2 x double> [[TMP2]], ptr @dst64, align 8
-; SSE41-NEXT:    [[TMP3:%.*]] = load <2 x double>, ptr getelementptr inbounds ([8 x double], ptr @src64, i32 0, i64 2), align 8
+; SSE41-NEXT:    [[TMP3:%.*]] = load <2 x double>, ptr getelementptr inbounds (i8, ptr @src64, i64 16), align 8
 ; SSE41-NEXT:    [[TMP4:%.*]] = call <2 x double> @llvm.rint.v2f64(<2 x double> [[TMP3]])
-; SSE41-NEXT:    store <2 x double> [[TMP4]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 2), align 8
+; SSE41-NEXT:    store <2 x double> [[TMP4]], ptr getelementptr inbounds (i8, ptr @dst64, i64 16), align 8
 ; SSE41-NEXT:    ret void
 ;
 ; AVX-LABEL: @rint_4f64(
@@ -622,13 +622,13 @@ define void @rint_4f64() #0 {
 define void @rint_8f64() #0 {
 ; SSE2-LABEL: @rint_8f64(
 ; SSE2-NEXT:    [[LD0:%.*]] = load double, ptr @src64, align 8
-; SSE2-NEXT:    [[LD1:%.*]] = load double, ptr getelementptr inbounds ([8 x double], ptr @src64, i32 0, i64 1), align 8
-; SSE2-NEXT:    [[LD2:%.*]] = load double, ptr getelementptr inbounds ([8 x double], ptr @src64, i32 0, i64 2), align 8
-; SSE2-NEXT:    [[LD3:%.*]] = load double, ptr getelementptr inbounds ([8 x double], ptr @src64, i32 0, i64 3), align 8
-; SSE2-NEXT:    [[LD4:%.*]] = load double, ptr getelementptr inbounds ([8 x double], ptr @src64, i32 0, i64 4), align 8
-; SSE2-NEXT:    [[LD5:%.*]] = load double, ptr getelementptr inbounds ([8 x double], ptr @src64, i32 0, i64 5), align 8
-; SSE2-NEXT:    [[LD6:%.*]] = load double, ptr getelementptr inbounds ([8 x double], ptr @src64, i32 0, i64 6), align 8
-; SSE2-NEXT:    [[LD7:%.*]] = load double, ptr getelementptr inbounds ([8 x double], ptr @src64, i32 0, i64 7), align 8
+; SSE2-NEXT:    [[LD1:%.*]] = load double, ptr getelementptr inbounds (i8, ptr @src64, i64 8), align 8
+; SSE2-NEXT:    [[LD2:%.*]] = load double, ptr getelementptr inbounds (i8, ptr @src64, i64 16), align 8
+; SSE2-NEXT:    [[LD3:%.*]] = load double, ptr getelementptr inbounds (i8, ptr @src64, i64 24), align 8
+; SSE2-NEXT:    [[LD4:%.*]] = load double, ptr getelementptr inbounds (i8, ptr @src64, i64 32), align 8
+; SSE2-NEXT:    [[LD5:%.*]] = load double, ptr getelementptr inbounds (i8, ptr @src64, i64 40), align 8
+; SSE2-NEXT:    [[LD6:%.*]] = load double, ptr getelementptr inbounds (i8, ptr @src64, i64 48), align 8
+; SSE2-NEXT:    [[LD7:%.*]] = load double, ptr getelementptr inbounds (i8, ptr @src64, i64 56), align 8
 ; SSE2-NEXT:    [[RINT0:%.*]] = call double @llvm.rint.f64(double [[LD0]])
 ; SSE2-NEXT:    [[RINT1:%.*]] = call double @llvm.rint.f64(double [[LD1]])
 ; SSE2-NEXT:    [[RINT2:%.*]] = call double @llvm.rint.f64(double [[LD2]])
@@ -638,46 +638,46 @@ define void @rint_8f64() #0 {
 ; SSE2-NEXT:    [[RINT6:%.*]] = call double @llvm.rint.f64(double [[LD6]])
 ; SSE2-NEXT:    [[RINT7:%.*]] = call double @llvm.rint.f64(double [[LD7]])
 ; SSE2-NEXT:    store double [[RINT0]], ptr @dst64, align 8
-; SSE2-NEXT:    store double [[RINT1]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 1), align 8
-; SSE2-NEXT:    store double [[RINT2]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 2), align 8
-; SSE2-NEXT:    store double [[RINT3]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 3), align 8
-; SSE2-NEXT:    store double [[RINT4]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 4), align 8
-; SSE2-NEXT:    store double [[RINT5]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 5), align 8
-; SSE2-NEXT:    store double [[RINT6]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 6), align 8
-; SSE2-NEXT:    store double [[RINT7]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 7), align 8
+; SSE2-NEXT:    store double [[RINT1]], ptr getelementptr inbounds (i8, ptr @dst64, i64 8), align 8
+; SSE2-NEXT:    store double [[RINT2]], ptr getelementptr inbounds (i8, ptr @dst64, i64 16), align 8
+; SSE2-NEXT:    store double [[RINT3]], ptr getelementptr inbounds (i8, ptr @dst64, i64 24), align 8
+; SSE2-NEXT:    store double [[RINT4]], ptr getelementptr inbounds (i8, ptr @dst64, i64 32), align 8
+; SSE2-NEXT:    store double [[RINT5]], ptr getelementptr inbounds (i8, ptr @dst64, i64 40), align 8
+; SSE2-NEXT:    store double [[RINT6]], ptr getelementptr inbounds (i8, ptr @dst64, i64 48), align 8
+; SSE2-NEXT:    store double [[RINT7]], ptr getelementptr inbounds (i8, ptr @dst64, i64 56), align 8
 ; SSE2-NEXT:    ret void
 ;
 ; SSE41-LABEL: @rint_8f64(
 ; SSE41-NEXT:    [[TMP1:%.*]] = load <2 x double>, ptr @src64, align 8
 ; SSE41-NEXT:    [[TMP2:%.*]] = call <2 x double> @llvm.rint.v2f64(<2 x double> [[TMP1]])
 ; SSE41-NEXT:    store <2 x double> [[TMP2]], ptr @dst64, align 8
-; SSE41-NEXT:    [[TMP3:%.*]] = load <2 x double>, ptr getelementptr inbounds ([8 x double], ptr @src64, i32 0, i64 2), align 8
+; SSE41-NEXT:    [[TMP3:%.*]] = load <2 x double>, ptr getelementptr inbounds (i8, ptr @src64, i64 16), align 8
 ; SSE41-NEXT:    [[TMP4:%.*]] = call <2 x double> @llvm.rint.v2f64(<2 x double> [[TMP3]])
-; SSE41-NEXT:    store <2 x double> [[TMP4]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 2), align 8
-; SSE41-NEXT:    [[TMP5:%.*]] = load <2 x double>, ptr getelementptr inbounds ([8 x double], ptr @src64, i32 0, i64 4), align 8
+; SSE41-NEXT:    store <2 x double> [[TMP4]], ptr getelementptr inbounds (i8, ptr @dst64, i64 16), align 8
+; SSE41-NEXT:    [[TMP5:%.*]] = load <2 x double>, ptr getelementptr inbounds (i8, ptr @src64, i64 32), align 8
 ; SSE41-NEXT:    [[TMP6:%.*]] = call <2 x double> @llvm.rint.v2f64(<2 x double> [[TMP5]])
-; SSE41-NEXT:    store <2 x double> [[TMP6]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 4), align 8
-; SSE41-NEXT:    [[TMP7:%.*]] = load <2 x double>, ptr getelementptr inbounds ([8 x double], ptr @src64, i32 0, i64 6), align 8
+; SSE41-NEXT:    store <2 x double> [[TMP6]], ptr getelementptr inbounds (i8, ptr @dst64, i64 32), align 8
+; SSE41-NEXT:    [[TMP7:%.*]] = load <2 x double>, ptr getelementptr inbounds (i8, ptr @src64, i64 48), align 8
 ; SSE41-NEXT:    [[TMP8:%.*]] = call <2 x double> @llvm.rint.v2f64(<2 x double> [[TMP7]])
-; SSE41-NEXT:    store <2 x double> [[TMP8]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 6), align 8
+; SSE41-NEXT:    store <2 x double> [[TMP8]], ptr getelementptr inbounds (i8, ptr @dst64, i64 48), align 8
 ; SSE41-NEXT:    ret void
 ;
 ; AVX1-LABEL: @rint_8f64(
 ; AVX1-NEXT:    [[TMP1:%.*]] = load <4 x double>, ptr @src64, align 8
 ; AVX1-NEXT:    [[TMP2:%.*]] = call <4 x double> @llvm.rint.v4f64(<4 x double> [[TMP1]])
 ; AVX1-NEXT:    store <4 x double> [[TMP2]], ptr @dst64, align 8
-; AVX1-NEXT:    [[TMP3:%.*]] = load <4 x double>, ptr getelementptr inbounds ([8 x double], ptr @src64, i32 0, i64 4), align 8
+; AVX1-NEXT:    [[TMP3:%.*]] = load <4 x double>, ptr getelementptr inbounds (i8, ptr @src64, i64 32), align 8
 ; AVX1-NEXT:    [[TMP4:%.*]] = call <4 x double> @llvm.rint.v4f64(<4 x double> [[TMP3]])
-; AVX1-NEXT:    store <4 x double> [[TMP4]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 4), align 8
+; AVX1-NEXT:    store <4 x double> [[TMP4]], ptr getelementptr inbounds (i8, ptr @dst64, i64 32), align 8
 ; AVX1-NEXT:    ret void
 ;
 ; AVX2-LABEL: @rint_8f64(
 ; AVX2-NEXT:    [[TMP1:%.*]] = load <4 x double>, ptr @src64, align 8
 ; AVX2-NEXT:    [[TMP2:%.*]] = call <4 x double> @llvm.rint.v4f64(<4 x double> [[TMP1]])
 ; AVX2-NEXT:    store <4 x double> [[TMP2]], ptr @dst64, align 8
-; AVX2-NEXT:    [[TMP3:%.*]] = load <4 x double>, ptr getelementptr inbounds ([8 x double], ptr @src64, i32 0, i64 4), align 8
+; AVX2-NEXT:    [[TMP3:%.*]] = load <4 x double>, ptr getelementptr inbounds (i8, ptr @src64, i64 32), align 8
 ; AVX2-NEXT:    [[TMP4:%.*]] = call <4 x double> @llvm.rint.v4f64(<4 x double> [[TMP3]])
-; AVX2-NEXT:    store <4 x double> [[TMP4]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 4), align 8
+; AVX2-NEXT:    store <4 x double> [[TMP4]], ptr getelementptr inbounds (i8, ptr @dst64, i64 32), align 8
 ; AVX2-NEXT:    ret void
 ;
 ; AVX512-LABEL: @rint_8f64(
@@ -716,11 +716,11 @@ define void @rint_8f64() #0 {
 define void @trunc_2f64() #0 {
 ; SSE2-LABEL: @trunc_2f64(
 ; SSE2-NEXT:    [[LD0:%.*]] = load double, ptr @src64, align 8
-; SSE2-NEXT:    [[LD1:%.*]] = load double, ptr getelementptr inbounds ([8 x double], ptr @src64, i32 0, i64 1), align 8
+; SSE2-NEXT:    [[LD1:%.*]] = load double, ptr getelementptr inbounds (i8, ptr @src64, i64 8), align 8
 ; SSE2-NEXT:    [[TRUNC0:%.*]] = call double @llvm.trunc.f64(double [[LD0]])
 ; SSE2-NEXT:    [[TRUNC1:%.*]] = call double @llvm.trunc.f64(double [[LD1]])
 ; SSE2-NEXT:    store double [[TRUNC0]], ptr @dst64, align 8
-; SSE2-NEXT:    store double [[TRUNC1]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 1), align 8
+; SSE2-NEXT:    store double [[TRUNC1]], ptr getelementptr inbounds (i8, ptr @dst64, i64 8), align 8
 ; SSE2-NEXT:    ret void
 ;
 ; SSE41-LABEL: @trunc_2f64(
@@ -747,26 +747,26 @@ define void @trunc_2f64() #0 {
 define void @trunc_4f64() #0 {
 ; SSE2-LABEL: @trunc_4f64(
 ; SSE2-NEXT:    [[LD0:%.*]] = load double, ptr @src64, align 8
-; SSE2-NEXT:    [[LD1:%.*]] = load double, ptr getelementptr inbounds ([8 x double], ptr @src64, i32 0, i64 1), align 8
-; SSE2-NEXT:    [[LD2:%.*]] = load double, ptr getelementptr inbounds ([8 x double], ptr @src64, i32 0, i64 2), align 8
-; SSE2-NEXT:    [[LD3:%.*]] = load double, ptr getelementptr inbounds ([8 x double], ptr @src64, i32 0, i64 3), align 8
+; SSE2-NEXT:    [[LD1:%.*]] = load double, ptr getelementptr inbounds (i8, ptr @src64, i64 8), align 8
+; SSE2-NEXT:    [[LD2:%.*]] = load double, ptr getelementptr inbounds (i8, ptr @src64, i64 16), align 8
+; SSE2-NEXT:    [[LD3:%.*]] = load double, ptr getelementptr inbounds (i8, ptr @src64, i64 24), align 8
 ; SSE2-NEXT:    [[TRUNC0:%.*]] = call double @llvm.trunc.f64(double [[LD0]])
 ; SSE2-NEXT:    [[TRUNC1:%.*]] = call double @llvm.trunc.f64(double [[LD1]])
 ; SSE2-NEXT:    [[TRUNC2:%.*]] = call double @llvm.trunc.f64(double [[LD2]])
 ; SSE2-NEXT:    [[TRUNC3:%.*]] = call double @llvm.trunc.f64(double [[LD3]])
 ; SSE2-NEXT:    store double [[TRUNC0]], ptr @dst64, align 8
-; SSE2-NEXT:    store double [[TRUNC1]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 1), align 8
-; SSE2-NEXT:    store double [[TRUNC2]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 2), align 8
-; SSE2-NEXT:    store double [[TRUNC3]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 3), align 8
+; SSE2-NEXT:    store double [[TRUNC1]], ptr getelementptr inbounds (i8, ptr @dst64, i64 8), align 8
+; SSE2-NEXT:    store double [[TRUNC2]], ptr getelementptr inbounds (i8, ptr @dst64, i64 16), align 8
+; SSE2-NEXT:    store double [[TRUNC3]], ptr getelementptr inbounds (i8, ptr @dst64, i64 24), align 8
 ; SSE2-NEXT:    ret void
 ;
 ; SSE41-LABEL: @trunc_4f64(
 ; SSE41-NEXT:    [[TMP1:%.*]] = load <2 x double>, ptr @src64, align 8
 ; SSE41-NEXT:    [[TMP2:%.*]] = call <2 x double> @llvm.trunc.v2f64(<2 x double> [[TMP1]])
 ; SSE41-NEXT:    store <2 x double> [[TMP2]], ptr @dst64, align 8
-; SSE41-NEXT:    [[TMP3:%.*]] = load <2 x double>, ptr getelementptr inbounds ([8 x double], ptr @src64, i32 0, i64 2), align 8
+; SSE41-NEXT:    [[TMP3:%.*]] = load <2 x double>, ptr getelementptr inbounds (i8, ptr @src64, i64 16), align 8
 ; SSE41-NEXT:    [[TMP4:%.*]] = call <2 x double> @llvm.trunc.v2f64(<2 x double> [[TMP3]])
-; SSE41-NEXT:    store <2 x double> [[TMP4]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 2), align 8
+; SSE41-NEXT:    store <2 x double> [[TMP4]], ptr getelementptr inbounds (i8, ptr @dst64, i64 16), align 8
 ; SSE41-NEXT:    ret void
 ;
 ; AVX-LABEL: @trunc_4f64(
@@ -793,13 +793,13 @@ define void @trunc_4f64() #0 {
 define void @trunc_8f64() #0 {
 ; SSE2-LABEL: @trunc_8f64(
 ; SSE2-NEXT:    [[LD0:%.*]] = load double, ptr @src64, align 8
-; SSE2-NEXT:    [[LD1:%.*]] = load double, ptr getelementptr inbounds ([8 x double], ptr @src64, i32 0, i64 1), align 8
-; SSE2-NEXT:    [[LD2:%.*]] = load double, ptr getelementptr inbounds ([8 x double], ptr @src64, i32 0, i64 2), align 8
-; SSE2-NEXT:    [[LD3:%.*]] = load double, ptr getelementptr inbounds ([8 x double], ptr @src64, i32 0, i64 3), align 8
-; SSE2-NEXT:    [[LD4:%.*]] = load double, ptr getelementptr inbounds ([8 x double], ptr @src64, i32 0, i64 4), align 8
-; SSE2-NEXT:    [[LD5:%.*]] = load double, ptr getelementptr inbounds ([8 x double], ptr @src64, i32 0, i64 5), align 8
-; SSE2-NEXT:    [[LD6:%.*]] = load double, ptr getelementptr inbounds ([8 x double], ptr @src64, i32 0, i64 6), align 8
-; SSE2-NEXT:    [[LD7:%.*]] = load double, ptr getelementptr inbounds ([8 x double], ptr @src64, i32 0, i64 7), align 8
+; SSE2-NEXT:    [[LD1:%.*]] = load double, ptr getelementptr inbounds (i8, ptr @src64, i64 8), align 8
+; SSE2-NEXT:    [[LD2:%.*]] = load double, ptr getelementptr inbounds (i8, ptr @src64, i64 16), align 8
+; SSE2-NEXT:    [[LD3:%.*]] = load double, ptr getelementptr inbounds (i8, ptr @src64, i64 24), align 8
+; SSE2-NEXT:    [[LD4:%.*]] = load double, ptr getelementptr inbounds (i8, ptr @src64, i64 32), align 8
+; SSE2-NEXT:    [[LD5:%.*]] = load double, ptr getelementptr inbounds (i8, ptr @src64, i64 40), align 8
+; SSE2-NEXT:    [[LD6:%.*]] = load double, ptr getelementptr inbounds (i8, ptr @src64, i64 48), align 8
+; SSE2-NEXT:    [[LD7:%.*]] = load double, ptr getelementptr inbounds (i8, ptr @src64, i64 56), align 8
 ; SSE2-NEXT:    [[TRUNC0:%.*]] = call double @llvm.trunc.f64(double [[LD0]])
 ; SSE2-NEXT:    [[TRUNC1:%.*]] = call double @llvm.trunc.f64(double [[LD1]])
 ; SSE2-NEXT:    [[TRUNC2:%.*]] = call double @llvm.trunc.f64(double [[LD2]])
@@ -809,46 +809,46 @@ define void @trunc_8f64() #0 {
 ; SSE2-NEXT:    [[TRUNC6:%.*]] = call double @llvm.trunc.f64(double [[LD6]])
 ; SSE2-NEXT:    [[TRUNC7:%.*]] = call double @llvm.trunc.f64(double [[LD7]])
 ; SSE2-NEXT:    store double [[TRUNC0]], ptr @dst64, align 8
-; SSE2-NEXT:    store double [[TRUNC1]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 1), align 8
-; SSE2-NEXT:    store double [[TRUNC2]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 2), align 8
-; SSE2-NEXT:    store double [[TRUNC3]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 3), align 8
-; SSE2-NEXT:    store double [[TRUNC4]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 4), align 8
-; SSE2-NEXT:    store double [[TRUNC5]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 5), align 8
-; SSE2-NEXT:    store double [[TRUNC6]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 6), align 8
-; SSE2-NEXT:    store double [[TRUNC7]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 7), align 8
+; SSE2-NEXT:    store double [[TRUNC1]], ptr getelementptr inbounds (i8, ptr @dst64, i64 8), align 8
+; SSE2-NEXT:    store double [[TRUNC2]], ptr getelementptr inbounds (i8, ptr @dst64, i64 16), align 8
+; SSE2-NEXT:    store double [[TRUNC3]], ptr getelementptr inbounds (i8, ptr @dst64, i64 24), align 8
+; SSE2-NEXT:    store double [[TRUNC4]], ptr getelementptr inbounds (i8, ptr @dst64, i64 32), align 8
+; SSE2-NEXT:    store double [[TRUNC5]], ptr getelementptr inbounds (i8, ptr @dst64, i64 40), align 8
+; SSE2-NEXT:    store double [[TRUNC6]], ptr getelementptr inbounds (i8, ptr @dst64, i64 48), align 8
+; SSE2-NEXT:    store double [[TRUNC7]], ptr getelementptr inbounds (i8, ptr @dst64, i64 56), align 8
 ; SSE2-NEXT:    ret void
 ;
 ; SSE41-LABEL: @trunc_8f64(
 ; SSE41-NEXT:    [[TMP1:%.*]] = load <2 x double>, ptr @src64, align 8
 ; SSE41-NEXT:    [[TMP2:%.*]] = call <2 x double> @llvm.trunc.v2f64(<2 x double> [[TMP1]])
 ; SSE41-NEXT:    store <2 x double> [[TMP2]], ptr @dst64, align 8
-; SSE41-NEXT:    [[TMP3:%.*]] = load <2 x double>, ptr getelementptr inbounds ([8 x double], ptr @src64, i32 0, i64 2), align 8
+; SSE41-NEXT:    [[TMP3:%.*]] = load <2 x double>, ptr getelementptr inbounds (i8, ptr @src64, i64 16), align 8
 ; SSE41-NEXT:    [[TMP4:%.*]] = call <2 x double> @llvm.trunc.v2f64(<2 x double> [[TMP3]])
-; SSE41-NEXT:    store <2 x double> [[TMP4]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 2), align 8
-; SSE41-NEXT:    [[TMP5:%.*]] = load <2 x double>, ptr getelementptr inbounds ([8 x double], ptr @src64, i32 0, i64 4), align 8
+; SSE41-NEXT:    store <2 x double> [[TMP4]], ptr getelementptr inbounds (i8, ptr @dst64, i64 16), align 8
+; SSE41-NEXT:    [[TMP5:%.*]] = load <2 x double>, ptr getelementptr inbounds (i8, ptr @src64, i64 32), align 8
 ; SSE41-NEXT:    [[TMP6:%.*]] = call <2 x double> @llvm.trunc.v2f64(<2 x double> [[TMP5]])
-; SSE41-NEXT:    store <2 x double> [[TMP6]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 4), align 8
-; SSE41-NEXT:    [[TMP7:%.*]] = load <2 x double>, ptr getelementptr inbounds ([8 x double], ptr @src64, i32 0, i64 6), align 8
+; SSE41-NEXT:    store <2 x double> [[TMP6]], ptr getelementptr inbounds (i8, ptr @dst64, i64 32), align 8
+; SSE41-NEXT:    [[TMP7:%.*]] = load <2 x double>, ptr getelementptr inbounds (i8, ptr @src64, i64 48), align 8
 ; SSE41-NEXT:    [[TMP8:%.*]] = call <2 x double> @llvm.trunc.v2f64(<2 x double> [[TMP7]])
-; SSE41-NEXT:    store <2 x double> [[TMP8]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 6), align 8
+; SSE41-NEXT:    store <2 x double> [[TMP8]], ptr getelementptr inbounds (i8, ptr @dst64, i64 48), align 8
 ; SSE41-NEXT:    ret void
 ;
 ; AVX1-LABEL: @trunc_8f64(
 ; AVX1-NEXT:    [[TMP1:%.*]] = load <4 x double>, ptr @src64, align 8
 ; AVX1-NEXT:    [[TMP2:%.*]] = call <4 x double> @llvm.trunc.v4f64(<4 x double> [[TMP1]])
 ; AVX1-NEXT:    store <4 x double> [[TMP2]], ptr @dst64, align 8
-; AVX1-NEXT:    [[TMP3:%.*]] = load <4 x double>, ptr getelementptr inbounds ([8 x double], ptr @src64, i32 0, i64 4), align 8
+; AVX1-NEXT:    [[TMP3:%.*]] = load <4 x double>, ptr getelementptr inbounds (i8, ptr @src64, i64 32), align 8
 ; AVX1-NEXT:    [[TMP4:%.*]] = call <4 x double> @llvm.trunc.v4f64(<4 x double> [[TMP3]])
-; AVX1-NEXT:    store <4 x double> [[TMP4]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 4), align 8
+; AVX1-NEXT:    store <4 x double> [[TMP4]], ptr getelementptr inbounds (i8, ptr @dst64, i64 32), align 8
 ; AVX1-NEXT:    ret void
 ;
 ; AVX2-LABEL: @trunc_8f64(
 ; AVX2-NEXT:    [[TMP1:%.*]] = load <4 x double>, ptr @src64, align 8
 ; AVX2-NEXT:    [[TMP2:%.*]] = call <4 x double> @llvm.trunc.v4f64(<4 x double> [[TMP1]])
 ; AVX2-NEXT:    store <4 x double> [[TMP2]], ptr @dst64, align 8
-; AVX2-NEXT:    [[TMP3:%.*]] = load <4 x double>, ptr getelementptr inbounds ([8 x double], ptr @src64, i32 0, i64 4), align 8
+; AVX2-NEXT:    [[TMP3:%.*]] = load <4 x double>, ptr getelementptr inbounds (i8, ptr @src64, i64 32), align 8
 ; AVX2-NEXT:    [[TMP4:%.*]] = call <4 x double> @llvm.trunc.v4f64(<4 x double> [[TMP3]])
-; AVX2-NEXT:    store <4 x double> [[TMP4]], ptr getelementptr inbounds ([8 x double], ptr @dst64, i32 0, i64 4), align 8
+; AVX2-NEXT:    store <4 x double> [[TMP4]], ptr getelementptr inbounds (i8, ptr @dst64, i64 32), align 8
 ; AVX2-NEXT:    ret void
 ;
 ; AVX512-LABEL: @trunc_8f64(
@@ -887,17 +887,17 @@ define void @trunc_8f64() #0 {
 define void @ceil_4f32() #0 {
 ; SSE2-LABEL: @ceil_4f32(
 ; SSE2-NEXT:    [[LD0:%.*]] = load float, ptr @src32, align 4
-; SSE2-NEXT:    [[LD1:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 1), align 4
-; SSE2-NEXT:    [[LD2:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 2), align 4
-; SSE2-NEXT:    [[LD3:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 3), align 4
+; SSE2-NEXT:    [[LD1:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @src32, i64 4), align 4
+; SSE2-NEXT:    [[LD2:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @src32, i64 8), align 4
+; SSE2-NEXT:    [[LD3:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @src32, i64 12), align 4
 ; SSE2-NEXT:    [[CEIL0:%.*]] = call float @llvm.ceil.f32(float [[LD0]])
 ; SSE2-NEXT:    [[CEIL1:%.*]] = call float @llvm.ceil.f32(float [[LD1]])
 ; SSE2-NEXT:    [[CEIL2:%.*]] = call float @llvm.ceil.f32(float [[LD2]])
 ; SSE2-NEXT:    [[CEIL3:%.*]] = call float @llvm.ceil.f32(float [[LD3]])
 ; SSE2-NEXT:    store float [[CEIL0]], ptr @dst32, align 4
-; SSE2-NEXT:    store float [[CEIL1]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 1), align 4
-; SSE2-NEXT:    store float [[CEIL2]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 2), align 4
-; SSE2-NEXT:    store float [[CEIL3]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 3), align 4
+; SSE2-NEXT:    store float [[CEIL1]], ptr getelementptr inbounds (i8, ptr @dst32, i64 4), align 4
+; SSE2-NEXT:    store float [[CEIL2]], ptr getelementptr inbounds (i8, ptr @dst32, i64 8), align 4
+; SSE2-NEXT:    store float [[CEIL3]], ptr getelementptr inbounds (i8, ptr @dst32, i64 12), align 4
 ; SSE2-NEXT:    ret void
 ;
 ; SSE41-LABEL: @ceil_4f32(
@@ -930,13 +930,13 @@ define void @ceil_4f32() #0 {
 define void @ceil_8f32() #0 {
 ; SSE2-LABEL: @ceil_8f32(
 ; SSE2-NEXT:    [[LD0:%.*]] = load float, ptr @src32, align 4
-; SSE2-NEXT:    [[LD1:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 1), align 4
-; SSE2-NEXT:    [[LD2:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 2), align 4
-; SSE2-NEXT:    [[LD3:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 3), align 4
-; SSE2-NEXT:    [[LD4:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 4), align 4
-; SSE2-NEXT:    [[LD5:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 5), align 4
-; SSE2-NEXT:    [[LD6:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 6), align 4
-; SSE2-NEXT:    [[LD7:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 7), align 4
+; SSE2-NEXT:    [[LD1:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @src32, i64 4), align 4
+; SSE2-NEXT:    [[LD2:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @src32, i64 8), align 4
+; SSE2-NEXT:    [[LD3:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @src32, i64 12), align 4
+; SSE2-NEXT:    [[LD4:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @src32, i64 16), align 4
+; SSE2-NEXT:    [[LD5:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @src32, i64 20), align 4
+; SSE2-NEXT:    [[LD6:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @src32, i64 24), align 4
+; SSE2-NEXT:    [[LD7:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @src32, i64 28), align 4
 ; SSE2-NEXT:    [[CEIL0:%.*]] = call float @llvm.ceil.f32(float [[LD0]])
 ; SSE2-NEXT:    [[CEIL1:%.*]] = call float @llvm.ceil.f32(float [[LD1]])
 ; SSE2-NEXT:    [[CEIL2:%.*]] = call float @llvm.ceil.f32(float [[LD2]])
@@ -946,22 +946,22 @@ define void @ceil_8f32() #0 {
 ; SSE2-NEXT:    [[CEIL6:%.*]] = call float @llvm.ceil.f32(float [[LD6]])
 ; SSE2-NEXT:    [[CEIL7:%.*]] = call float @llvm.ceil.f32(float [[LD7]])
 ; SSE2-NEXT:    store float [[CEIL0]], ptr @dst32, align 4
-; SSE2-NEXT:    store float [[CEIL1]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 1), align 4
-; SSE2-NEXT:    store float [[CEIL2]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 2), align 4
-; SSE2-NEXT:    store float [[CEIL3]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 3), align 4
-; SSE2-NEXT:    store float [[CEIL4]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 4), align 4
-; SSE2-NEXT:    store float [[CEIL5]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 5), align 4
-; SSE2-NEXT:    store float [[CEIL6]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 6), align 4
-; SSE2-NEXT:    store float [[CEIL7]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 7), align 4
+; SSE2-NEXT:    store float [[CEIL1]], ptr getelementptr inbounds (i8, ptr @dst32, i64 4), align 4
+; SSE2-NEXT:    store float [[CEIL2]], ptr getelementptr inbounds (i8, ptr @dst32, i64 8), align 4
+; SSE2-NEXT:    store float [[CEIL3]], ptr getelementptr inbounds (i8, ptr @dst32, i64 12), align 4
+; SSE2-NEXT:    store float [[CEIL4]], ptr getelementptr inbounds (i8, ptr @dst32, i64 16), align 4
+; SSE2-NEXT:    store float [[CEIL5]], ptr getelementptr inbounds (i8, ptr @dst32, i64 20), align 4
+; SSE2-NEXT:    store float [[CEIL6]], ptr getelementptr inbounds (i8, ptr @dst32, i64 24), align 4
+; SSE2-NEXT:    store float [[CEIL7]], ptr getelementptr inbounds (i8, ptr @dst32, i64 28), align 4
 ; SSE2-NEXT:    ret void
 ;
 ; SSE41-LABEL: @ceil_8f32(
 ; SSE41-NEXT:    [[TMP1:%.*]] = load <4 x float>, ptr @src32, align 4
 ; SSE41-NEXT:    [[TMP2:%.*]] = call <4 x float> @llvm.ceil.v4f32(<4 x float> [[TMP1]])
 ; SSE41-NEXT:    store <4 x float> [[TMP2]], ptr @dst32, align 4
-; SSE41-NEXT:    [[TMP3:%.*]] = load <4 x float>, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 4), align 4
+; SSE41-NEXT:    [[TMP3:%.*]] = load <4 x float>, ptr getelementptr inbounds (i8, ptr @src32, i64 16), align 4
 ; SSE41-NEXT:    [[TMP4:%.*]] = call <4 x float> @llvm.ceil.v4f32(<4 x float> [[TMP3]])
-; SSE41-NEXT:    store <4 x float> [[TMP4]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 4), align 4
+; SSE41-NEXT:    store <4 x float> [[TMP4]], ptr getelementptr inbounds (i8, ptr @dst32, i64 16), align 4
 ; SSE41-NEXT:    ret void
 ;
 ; AVX-LABEL: @ceil_8f32(
@@ -1000,21 +1000,21 @@ define void @ceil_8f32() #0 {
 define void @ceil_16f32() #0 {
 ; SSE2-LABEL: @ceil_16f32(
 ; SSE2-NEXT:    [[LD0:%.*]] = load float, ptr @src32, align 4
-; SSE2-NEXT:    [[LD1:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 1), align 4
-; SSE2-NEXT:    [[LD2:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 2), align 4
-; SSE2-NEXT:    [[LD3:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 3), align 4
-; SSE2-NEXT:    [[LD4:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 4), align 4
-; SSE2-NEXT:    [[LD5:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 5), align 4
-; SSE2-NEXT:    [[LD6:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 6), align 4
-; SSE2-NEXT:    [[LD7:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 7), align 4
-; SSE2-NEXT:    [[LD8:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 8), align 4
-; SSE2-NEXT:    [[LD9:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 9), align 4
-; SSE2-NEXT:    [[LD10:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 10), align 4
-; SSE2-NEXT:    [[LD11:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 11), align 4
-; SSE2-NEXT:    [[LD12:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 12), align 4
-; SSE2-NEXT:    [[LD13:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 13), align 4
-; SSE2-NEXT:    [[LD14:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 14), align 4
-; SSE2-NEXT:    [[LD15:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 15), align 4
+; SSE2-NEXT:    [[LD1:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @src32, i64 4), align 4
+; SSE2-NEXT:    [[LD2:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @src32, i64 8), align 4
+; SSE2-NEXT:    [[LD3:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @src32, i64 12), align 4
+; SSE2-NEXT:    [[LD4:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @src32, i64 16), align 4
+; SSE2-NEXT:    [[LD5:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @src32, i64 20), align 4
+; SSE2-NEXT:    [[LD6:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @src32, i64 24), align 4
+; SSE2-NEXT:    [[LD7:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @src32, i64 28), align 4
+; SSE2-NEXT:    [[LD8:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @src32, i64 32), align 4
+; SSE2-NEXT:    [[LD9:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @src32, i64 36), align 4
+; SSE2-NEXT:    [[LD10:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @src32, i64 40), align 4
+; SSE2-NEXT:    [[LD11:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @src32, i64 44), align 4
+; SSE2-NEXT:    [[LD12:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @src32, i64 48), align 4
+; SSE2-NEXT:    [[LD13:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @src32, i64 52), align 4
+; SSE2-NEXT:    [[LD14:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @src32, i64 56), align 4
+; SSE2-NEXT:    [[LD15:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @src32, i64 60), align 4
 ; SSE2-NEXT:    [[CEIL0:%.*]] = call float @llvm.ceil.f32(float [[LD0]])
 ; SSE2-NEXT:    [[CEIL1:%.*]] = call float @llvm.ceil.f32(float [[LD1]])
 ; SSE2-NEXT:    [[CEIL2:%.*]] = call float @llvm.ceil.f32(float [[LD2]])
@@ -1032,54 +1032,54 @@ define void @ceil_16f32() #0 {
 ; SSE2-NEXT:    [[CEIL14:%.*]] = call float @llvm.ceil.f32(float [[LD14]])
 ; SSE2-NEXT:    [[CEIL15:%.*]] = call float @llvm.ceil.f32(float [[LD15]])
 ; SSE2-NEXT:    store float [[CEIL0]], ptr @dst32, align 4
-; SSE2-NEXT:    store float [[CEIL1]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 1), align 4
-; SSE2-NEXT:    store float [[CEIL2]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 2), align 4
-; SSE2-NEXT:    store float [[CEIL3]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 3), align 4
-; SSE2-NEXT:    store float [[CEIL4]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 4), align 4
-; SSE2-NEXT:    store float [[CEIL5]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 5), align 4
-; SSE2-NEXT:    store float [[CEIL6]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 6), align 4
-; SSE2-NEXT:    store float [[CEIL7]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 7), align 4
-; SSE2-NEXT:    store float [[CEIL8]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 8), align 4
-; SSE2-NEXT:    store float [[CEIL9]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 9), align 4
-; SSE2-NEXT:    store float [[CEIL10]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 10), align 4
-; SSE2-NEXT:    store float [[CEIL11]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 11), align 4
-; SSE2-NEXT:    store float [[CEIL12]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 12), align 4
-; SSE2-NEXT:    store float [[CEIL13]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 13), align 4
-; SSE2-NEXT:    store float [[CEIL14]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 14), align 4
-; SSE2-NEXT:    store float [[CEIL15]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 15), align 4
+; SSE2-NEXT:    store float [[CEIL1]], ptr getelementptr inbounds (i8, ptr @dst32, i64 4), align 4
+; SSE2-NEXT:    store float [[CEIL2]], ptr getelementptr inbounds (i8, ptr @dst32, i64 8), align 4
+; SSE2-NEXT:    store float [[CEIL3]], ptr getelementptr inbounds (i8, ptr @dst32, i64 12), align 4
+; SSE2-NEXT:    store float [[CEIL4]], ptr getelementptr inbounds (i8, ptr @dst32, i64 16), align 4
+; SSE2-NEXT:    store float [[CEIL5]], ptr getelementptr inbounds (i8, ptr @dst32, i64 20), align 4
+; SSE2-NEXT:    store float [[CEIL6]], ptr getelementptr inbounds (i8, ptr @dst32, i64 24), align 4
+; SSE2-NEXT:    store float [[CEIL7]], ptr getelementptr inbounds (i8, ptr @dst32, i64 28), align 4
+; SSE2-NEXT:    store float [[CEIL8]], ptr getelementptr inbounds (i8, ptr @dst32, i64 32), align 4
+; SSE2-NEXT:    store float [[CEIL9]], ptr getelementptr inbounds (i8, ptr @dst32, i64 36), align 4
+; SSE2-NEXT:    store float [[CEIL10]], ptr getelementptr inbounds (i8, ptr @dst32, i64 40), align 4
+; SSE2-NEXT:    store float [[CEIL11]], ptr getelementptr inbounds (i8, ptr @dst32, i64 44), align 4
+; SSE2-NEXT:    store float [[CEIL12]], ptr getelementptr inbounds (i8, ptr @dst32, i64 48), align 4
+; SSE2-NEXT:    store float [[CEIL13]], ptr getelementptr inbounds (i8, ptr @dst32, i64 52), align 4
+; SSE2-NEXT:    store float [[CEIL14]], ptr getelementptr inbounds (i8, ptr @dst32, i64 56), align 4
+; SSE2-NEXT:    store float [[CEIL15]], ptr getelementptr inbounds (i8, ptr @dst32, i64 60), align 4
 ; SSE2-NEXT:    ret void
 ;
 ; SSE41-LABEL: @ceil_16f32(
 ; SSE41-NEXT:    [[TMP1:%.*]] = load <4 x float>, ptr @src32, align 4
 ; SSE41-NEXT:    [[TMP2:%.*]] = call <4 x float> @llvm.ceil.v4f32(<4 x float> [[TMP1]])
 ; SSE41-NEXT:    store <4 x float> [[TMP2]], ptr @dst32, align 4
-; SSE41-NEXT:    [[TMP3:%.*]] = load <4 x float>, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 4), align 4
+; SSE41-NEXT:    [[TMP3:%.*]] = load <4 x float>, ptr getelementptr inbounds (i8, ptr @src32, i64 16), align 4
 ; SSE41-NEXT:    [[TMP4:%.*]] = call <4 x float> @llvm.ceil.v4f32(<4 x float> [[TMP3]])
-; SSE41-NEXT:    store <4 x float> [[TMP4]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 4), align 4
-; SSE41-NEXT:    [[TMP5:%.*]] = load <4 x float>, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 8), align 4
+; SSE41-NEXT:    store <4 x float> [[TMP4]], ptr getelementptr inbounds (i8, ptr @dst32, i64 16), align 4
+; SSE41-NEXT:    [[TMP5:%.*]] = load <4 x float>, ptr getelementptr inbounds (i8, ptr @src32, i64 32), align 4
 ; SSE41-NEXT:    [[TMP6:%.*]] = call <4 x float> @llvm.ceil.v4f32(<4 x float> [[TMP5]])
-; SSE41-NEXT:    store <4 x float> [[TMP6]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 8), align 4
-; SSE41-NEXT:    [[TMP7:%.*]] = load <4 x float>, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 12), align 4
+; SSE41-NEXT:    store <4 x float> [[TMP6]], ptr getelementptr inbounds (i8, ptr @dst32, i64 32), align 4
+; SSE41-NEXT:    [[TMP7:%.*]] = load <4 x float>, ptr getelementptr inbounds (i8, ptr @src32, i64 48), align 4
 ; SSE41-NEXT:    [[TMP8:%.*]] = call <4 x float> @llvm.ceil.v4f32(<4 x float> [[TMP7]])
-; SSE41-NEXT:    store <4 x float> [[TMP8]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 12), align 4
+; SSE41-NEXT:    store <4 x float> [[TMP8]], ptr getelementptr inbounds (i8, ptr @dst32, i64 48), align 4
 ; SSE41-NEXT:    ret void
 ;
 ; AVX1-LABEL: @ceil_16f32(
 ; AVX1-NEXT:    [[TMP1:%.*]] = load <8 x float>, ptr @src32, align 4
 ; AVX1-NEXT:    [[TMP2:%.*]] = call <8 x float> @llvm.ceil.v8f32(<8 x float> [[TMP1]])
 ; AVX1-NEXT:    store <8 x float> [[TMP2]], ptr @dst32, align 4
-; AVX1-NEXT:    [[TMP3:%.*]] = load <8 x float>, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 8), align 4
+; AVX1-NEXT:    [[TMP3:%.*]] = load <8 x float>, ptr getelementptr inbounds (i8, ptr @src32, i64 32), align 4
 ; AVX1-NEXT:    [[TMP4:%.*]] = call <8 x float> @llvm.ceil.v8f32(<8 x float> [[TMP3]])
-; AVX1-NEXT:    store <8 x float> [[TMP4]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 8), align 4
+; AVX1-NEXT:    store <8 x float> [[TMP4]], ptr getelementptr inbounds (i8, ptr @dst32, i64 32), align 4
 ; AVX1-NEXT:    ret void
 ;
 ; AVX2-LABEL: @ceil_16f32(
 ; AVX2-NEXT:    [[TMP1:%.*]] = load <8 x float>, ptr @src32, align 4
 ; AVX2-NEXT:    [[TMP2:%.*]] = call <8 x float> @llvm.ceil.v8f32(<8 x float> [[TMP1]])
 ; AVX2-NEXT:    store <8 x float> [[TMP2]], ptr @dst32, align 4
-; AVX2-NEXT:    [[TMP3:%.*]] = load <8 x float>, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 8), align 4
+; AVX2-NEXT:    [[TMP3:%.*]] = load <8 x float>, ptr getelementptr inbounds (i8, ptr @src32, i64 32), align 4
 ; AVX2-NEXT:    [[TMP4:%.*]] = call <8 x float> @llvm.ceil.v8f32(<8 x float> [[TMP3]])
-; AVX2-NEXT:    store <8 x float> [[TMP4]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 8), align 4
+; AVX2-NEXT:    store <8 x float> [[TMP4]], ptr getelementptr inbounds (i8, ptr @dst32, i64 32), align 4
 ; AVX2-NEXT:    ret void
 ;
 ; AVX512-LABEL: @ceil_16f32(
@@ -1142,17 +1142,17 @@ define void @ceil_16f32() #0 {
 define void @floor_4f32() #0 {
 ; SSE2-LABEL: @floor_4f32(
 ; SSE2-NEXT:    [[LD0:%.*]] = load float, ptr @src32, align 4
-; SSE2-NEXT:    [[LD1:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 1), align 4
-; SSE2-NEXT:    [[LD2:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 2), align 4
-; SSE2-NEXT:    [[LD3:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 3), align 4
+; SSE2-NEXT:    [[LD1:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @src32, i64 4), align 4
+; SSE2-NEXT:    [[LD2:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @src32, i64 8), align 4
+; SSE2-NEXT:    [[LD3:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @src32, i64 12), align 4
 ; SSE2-NEXT:    [[FLOOR0:%.*]] = call float @llvm.floor.f32(float [[LD0]])
 ; SSE2-NEXT:    [[FLOOR1:%.*]] = call float @llvm.floor.f32(float [[LD1]])
 ; SSE2-NEXT:    [[FLOOR2:%.*]] = call float @llvm.floor.f32(float [[LD2]])
 ; SSE2-NEXT:    [[FLOOR3:%.*]] = call float @llvm.floor.f32(float [[LD3]])
 ; SSE2-NEXT:    store float [[FLOOR0]], ptr @dst32, align 4
-; SSE2-NEXT:    store float [[FLOOR1]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 1), align 4
-; SSE2-NEXT:    store float [[FLOOR2]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 2), align 4
-; SSE2-NEXT:    store float [[FLOOR3]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 3), align 4
+; SSE2-NEXT:    store float [[FLOOR1]], ptr getelementptr inbounds (i8, ptr @dst32, i64 4), align 4
+; SSE2-NEXT:    store float [[FLOOR2]], ptr getelementptr inbounds (i8, ptr @dst32, i64 8), align 4
+; SSE2-NEXT:    store float [[FLOOR3]], ptr getelementptr inbounds (i8, ptr @dst32, i64 12), align 4
 ; SSE2-NEXT:    ret void
 ;
 ; SSE41-LABEL: @floor_4f32(
@@ -1185,13 +1185,13 @@ define void @floor_4f32() #0 {
 define void @floor_8f32() #0 {
 ; SSE2-LABEL: @floor_8f32(
 ; SSE2-NEXT:    [[LD0:%.*]] = load float, ptr @src32, align 4
-; SSE2-NEXT:    [[LD1:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 1), align 4
-; SSE2-NEXT:    [[LD2:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 2), align 4
-; SSE2-NEXT:    [[LD3:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 3), align 4
-; SSE2-NEXT:    [[LD4:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 4), align 4
-; SSE2-NEXT:    [[LD5:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 5), align 4
-; SSE2-NEXT:    [[LD6:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 6), align 4
-; SSE2-NEXT:    [[LD7:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 7), align 4
+; SSE2-NEXT:    [[LD1:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @src32, i64 4), align 4
+; SSE2-NEXT:    [[LD2:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @src32, i64 8), align 4
+; SSE2-NEXT:    [[LD3:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @src32, i64 12), align 4
+; SSE2-NEXT:    [[LD4:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @src32, i64 16), align 4
+; SSE2-NEXT:    [[LD5:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @src32, i64 20), align 4
+; SSE2-NEXT:    [[LD6:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @src32, i64 24), align 4
+; SSE2-NEXT:    [[LD7:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @src32, i64 28), align 4
 ; SSE2-NEXT:    [[FLOOR0:%.*]] = call float @llvm.floor.f32(float [[LD0]])
 ; SSE2-NEXT:    [[FLOOR1:%.*]] = call float @llvm.floor.f32(float [[LD1]])
 ; SSE2-NEXT:    [[FLOOR2:%.*]] = call float @llvm.floor.f32(float [[LD2]])
@@ -1201,22 +1201,22 @@ define void @floor_8f32() #0 {
 ; SSE2-NEXT:    [[FLOOR6:%.*]] = call float @llvm.floor.f32(float [[LD6]])
 ; SSE2-NEXT:    [[FLOOR7:%.*]] = call float @llvm.floor.f32(float [[LD7]])
 ; SSE2-NEXT:    store float [[FLOOR0]], ptr @dst32, align 4
-; SSE2-NEXT:    store float [[FLOOR1]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 1), align 4
-; SSE2-NEXT:    store float [[FLOOR2]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 2), align 4
-; SSE2-NEXT:    store float [[FLOOR3]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 3), align 4
-; SSE2-NEXT:    store float [[FLOOR4]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 4), align 4
-; SSE2-NEXT:    store float [[FLOOR5]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 5), align 4
-; SSE2-NEXT:    store float [[FLOOR6]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 6), align 4
-; SSE2-NEXT:    store float [[FLOOR7]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 7), align 4
+; SSE2-NEXT:    store float [[FLOOR1]], ptr getelementptr inbounds (i8, ptr @dst32, i64 4), align 4
+; SSE2-NEXT:    store float [[FLOOR2]], ptr getelementptr inbounds (i8, ptr @dst32, i64 8), align 4
+; SSE2-NEXT:    store float [[FLOOR3]], ptr getelementptr inbounds (i8, ptr @dst32, i64 12), align 4
+; SSE2-NEXT:    store float [[FLOOR4]], ptr getelementptr inbounds (i8, ptr @dst32, i64 16), align 4
+; SSE2-NEXT:    store float [[FLOOR5]], ptr getelementptr inbounds (i8, ptr @dst32, i64 20), align 4
+; SSE2-NEXT:    store float [[FLOOR6]], ptr getelementptr inbounds (i8, ptr @dst32, i64 24), align 4
+; SSE2-NEXT:    store float [[FLOOR7]], ptr getelementptr inbounds (i8, ptr @dst32, i64 28), align 4
 ; SSE2-NEXT:    ret void
 ;
 ; SSE41-LABEL: @floor_8f32(
 ; SSE41-NEXT:    [[TMP1:%.*]] = load <4 x float>, ptr @src32, align 4
 ; SSE41-NEXT:    [[TMP2:%.*]] = call <4 x float> @llvm.floor.v4f32(<4 x float> [[TMP1]])
 ; SSE41-NEXT:    store <4 x float> [[TMP2]], ptr @dst32, align 4
-; SSE41-NEXT:    [[TMP3:%.*]] = load <4 x float>, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 4), align 4
+; SSE41-NEXT:    [[TMP3:%.*]] = load <4 x float>, ptr getelementptr inbounds (i8, ptr @src32, i64 16), align 4
 ; SSE41-NEXT:    [[TMP4:%.*]] = call <4 x float> @llvm.floor.v4f32(<4 x float> [[TMP3]])
-; SSE41-NEXT:    store <4 x float> [[TMP4]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 4), align 4
+; SSE41-NEXT:    store <4 x float> [[TMP4]], ptr getelementptr inbounds (i8, ptr @dst32, i64 16), align 4
 ; SSE41-NEXT:    ret void
 ;
 ; AVX-LABEL: @floor_8f32(
@@ -1255,21 +1255,21 @@ define void @floor_8f32() #0 {
 define void @floor_16f32() #0 {
 ; SSE2-LABEL: @floor_16f32(
 ; SSE2-NEXT:    [[LD0:%.*]] = load float, ptr @src32, align 4
-; SSE2-NEXT:    [[LD1:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 1), align 4
-; SSE2-NEXT:    [[LD2:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 2), align 4
-; SSE2-NEXT:    [[LD3:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 3), align 4
-; SSE2-NEXT:    [[LD4:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 4), align 4
-; SSE2-NEXT:    [[LD5:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 5), align 4
-; SSE2-NEXT:    [[LD6:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 6), align 4
-; SSE2-NEXT:    [[LD7:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 7), align 4
-; SSE2-NEXT:    [[LD8:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 8), align 4
-; SSE2-NEXT:    [[LD9:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 9), align 4
-; SSE2-NEXT:    [[LD10:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 10), align 4
-; SSE2-NEXT:    [[LD11:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 11), align 4
-; SSE2-NEXT:    [[LD12:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 12), align 4
-; SSE2-NEXT:    [[LD13:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 13), align 4
-; SSE2-NEXT:    [[LD14:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 14), align 4
-; SSE2-NEXT:    [[LD15:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 15), align 4
+; SSE2-NEXT:    [[LD1:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @src32, i64 4), align 4
+; SSE2-NEXT:    [[LD2:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @src32, i64 8), align 4
+; SSE2-NEXT:    [[LD3:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @src32, i64 12), align 4
+; SSE2-NEXT:    [[LD4:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @src32, i64 16), align 4
+; SSE2-NEXT:    [[LD5:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @src32, i64 20), align 4
+; SSE2-NEXT:    [[LD6:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @src32, i64 24), align 4
+; SSE2-NEXT:    [[LD7:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @src32, i64 28), align 4
+; SSE2-NEXT:    [[LD8:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @src32, i64 32), align 4
+; SSE2-NEXT:    [[LD9:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @src32, i64 36), align 4
+; SSE2-NEXT:    [[LD10:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @src32, i64 40), align 4
+; SSE2-NEXT:    [[LD11:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @src32, i64 44), align 4
+; SSE2-NEXT:    [[LD12:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @src32, i64 48), align 4
+; SSE2-NEXT:    [[LD13:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @src32, i64 52), align 4
+; SSE2-NEXT:    [[LD14:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @src32, i64 56), align 4
+; SSE2-NEXT:    [[LD15:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @src32, i64 60), align 4
 ; SSE2-NEXT:    [[FLOOR0:%.*]] = call float @llvm.floor.f32(float [[LD0]])
 ; SSE2-NEXT:    [[FLOOR1:%.*]] = call float @llvm.floor.f32(float [[LD1]])
 ; SSE2-NEXT:    [[FLOOR2:%.*]] = call float @llvm.floor.f32(float [[LD2]])
@@ -1287,54 +1287,54 @@ define void @floor_16f32() #0 {
 ; SSE2-NEXT:    [[FLOOR14:%.*]] = call float @llvm.floor.f32(float [[LD14]])
 ; SSE2-NEXT:    [[FLOOR15:%.*]] = call float @llvm.floor.f32(float [[LD15]])
 ; SSE2-NEXT:    store float [[FLOOR0]], ptr @dst32, align 4
-; SSE2-NEXT:    store float [[FLOOR1]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 1), align 4
-; SSE2-NEXT:    store float [[FLOOR2]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 2), align 4
-; SSE2-NEXT:    store float [[FLOOR3]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 3), align 4
-; SSE2-NEXT:    store float [[FLOOR4]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 4), align 4
-; SSE2-NEXT:    store float [[FLOOR5]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 5), align 4
-; SSE2-NEXT:    store float [[FLOOR6]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 6), align 4
-; SSE2-NEXT:    store float [[FLOOR7]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 7), align 4
-; SSE2-NEXT:    store float [[FLOOR8]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 8), align 4
-; SSE2-NEXT:    store float [[FLOOR9]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 9), align 4
-; SSE2-NEXT:    store float [[FLOOR10]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 10), align 4
-; SSE2-NEXT:    store float [[FLOOR11]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 11), align 4
-; SSE2-NEXT:    store float [[FLOOR12]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 12), align 4
-; SSE2-NEXT:    store float [[FLOOR13]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 13), align 4
-; SSE2-NEXT:    store float [[FLOOR14]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 14), align 4
-; SSE2-NEXT:    store float [[FLOOR15]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 15), align 4
+; SSE2-NEXT:    store float [[FLOOR1]], ptr getelementptr inbounds (i8, ptr @dst32, i64 4), align 4
+; SSE2-NEXT:    store float [[FLOOR2]], ptr getelementptr inbounds (i8, ptr @dst32, i64 8), align 4
+; SSE2-NEXT:    store float [[FLOOR3]], ptr getelementptr inbounds (i8, ptr @dst32, i64 12), align 4
+; SSE2-NEXT:    store float [[FLOOR4]], ptr getelementptr inbounds (i8, ptr @dst32, i64 16), align 4
+; SSE2-NEXT:    store float [[FLOOR5]], ptr getelementptr inbounds (i8, ptr @dst32, i64 20), align 4
+; SSE2-NEXT:    store float [[FLOOR6]], ptr getelementptr inbounds (i8, ptr @dst32, i64 24), align 4
+; SSE2-NEXT:    store float [[FLOOR7]], ptr getelementptr inbounds (i8, ptr @dst32, i64 28), align 4
+; SSE2-NEXT:    store float [[FLOOR8]], ptr getelementptr inbounds (i8, ptr @dst32, i64 32), align 4
+; SSE2-NEXT:    store float [[FLOOR9]], ptr getelementptr inbounds (i8, ptr @dst32, i64 36), align 4
+; SSE2-NEXT:    store float [[FLOOR10]], ptr getelementptr inbounds (i8, ptr @dst32, i64 40), align 4
+; SSE2-NEXT:    store float [[FLOOR11]], ptr getelementptr inbounds (i8, ptr @dst32, i64 44), align 4
+; SSE2-NEXT:    store float [[FLOOR12]], ptr getelementptr inbounds (i8, ptr @dst32, i64 48), align 4
+; SSE2-NEXT:    store float [[FLOOR13]], ptr getelementptr inbounds (i8, ptr @dst32, i64 52), align 4
+; SSE2-NEXT:    store float [[FLOOR14]], ptr getelementptr inbounds (i8, ptr @dst32, i64 56), align 4
+; SSE2-NEXT:    store float [[FLOOR15]], ptr getelementptr inbounds (i8, ptr @dst32, i64 60), align 4
 ; SSE2-NEXT:    ret void
 ;
 ; SSE41-LABEL: @floor_16f32(
 ; SSE41-NEXT:    [[TMP1:%.*]] = load <4 x float>, ptr @src32, align 4
 ; SSE41-NEXT:    [[TMP2:%.*]] = call <4 x float> @llvm.floor.v4f32(<4 x float> [[TMP1]])
 ; SSE41-NEXT:    store <4 x float> [[TMP2]], ptr @dst32, align 4
-; SSE41-NEXT:    [[TMP3:%.*]] = load <4 x float>, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 4), align 4
+; SSE41-NEXT:    [[TMP3:%.*]] = load <4 x float>, ptr getelementptr inbounds (i8, ptr @src32, i64 16), align 4
 ; SSE41-NEXT:    [[TMP4:%.*]] = call <4 x float> @llvm.floor.v4f32(<4 x float> [[TMP3]])
-; SSE41-NEXT:    store <4 x float> [[TMP4]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 4), align 4
-; SSE41-NEXT:    [[TMP5:%.*]] = load <4 x float>, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 8), align 4
+; SSE41-NEXT:    store <4 x float> [[TMP4]], ptr getelementptr inbounds (i8, ptr @dst32, i64 16), align 4
+; SSE41-NEXT:    [[TMP5:%.*]] = load <4 x float>, ptr getelementptr inbounds (i8, ptr @src32, i64 32), align 4
 ; SSE41-NEXT:    [[TMP6:%.*]] = call <4 x float> @llvm.floor.v4f32(<4 x float> [[TMP5]])
-; SSE41-NEXT:    store <4 x float> [[TMP6]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 8), align 4
-; SSE41-NEXT:    [[TMP7:%.*]] = load <4 x float>, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 12), align 4
+; SSE41-NEXT:    store <4 x float> [[TMP6]], ptr getelementptr inbounds (i8, ptr @dst32, i64 32), align 4
+; SSE41-NEXT:    [[TMP7:%.*]] = load <4 x float>, ptr getelementptr inbounds (i8, ptr @src32, i64 48), align 4
 ; SSE41-NEXT:    [[TMP8:%.*]] = call <4 x float> @llvm.floor.v4f32(<4 x float> [[TMP7]])
-; SSE41-NEXT:    store <4 x float> [[TMP8]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 12), align 4
+; SSE41-NEXT:    store <4 x float> [[TMP8]], ptr getelementptr inbounds (i8, ptr @dst32, i64 48), align 4
 ; SSE41-NEXT:    ret void
 ;
 ; AVX1-LABEL: @floor_16f32(
 ; AVX1-NEXT:    [[TMP1:%.*]] = load <8 x float>, ptr @src32, align 4
 ; AVX1-NEXT:    [[TMP2:%.*]] = call <8 x float> @llvm.floor.v8f32(<8 x float> [[TMP1]])
 ; AVX1-NEXT:    store <8 x float> [[TMP2]], ptr @dst32, align 4
-; AVX1-NEXT:    [[TMP3:%.*]] = load <8 x float>, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 8), align 4
+; AVX1-NEXT:    [[TMP3:%.*]] = load <8 x float>, ptr getelementptr inbounds (i8, ptr @src32, i64 32), align 4
 ; AVX1-NEXT:    [[TMP4:%.*]] = call <8 x float> @llvm.floor.v8f32(<8 x float> [[TMP3]])
-; AVX1-NEXT:    store <8 x float> [[TMP4]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 8), align 4
+; AVX1-NEXT:    store <8 x float> [[TMP4]], ptr getelementptr inbounds (i8, ptr @dst32, i64 32), align 4
 ; AVX1-NEXT:    ret void
 ;
 ; AVX2-LABEL: @floor_16f32(
 ; AVX2-NEXT:    [[TMP1:%.*]] = load <8 x float>, ptr @src32, align 4
 ; AVX2-NEXT:    [[TMP2:%.*]] = call <8 x float> @llvm.floor.v8f32(<8 x float> [[TMP1]])
 ; AVX2-NEXT:    store <8 x float> [[TMP2]], ptr @dst32, align 4
-; AVX2-NEXT:    [[TMP3:%.*]] = load <8 x float>, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 8), align 4
+; AVX2-NEXT:    [[TMP3:%.*]] = load <8 x float>, ptr getelementptr inbounds (i8, ptr @src32, i64 32), align 4
 ; AVX2-NEXT:    [[TMP4:%.*]] = call <8 x float> @llvm.floor.v8f32(<8 x float> [[TMP3]])
-; AVX2-NEXT:    store <8 x float> [[TMP4]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 8), align 4
+; AVX2-NEXT:    store <8 x float> [[TMP4]], ptr getelementptr inbounds (i8, ptr @dst32, i64 32), align 4
 ; AVX2-NEXT:    ret void
 ;
 ; AVX512-LABEL: @floor_16f32(
@@ -1397,17 +1397,17 @@ define void @floor_16f32() #0 {
 define void @nearbyint_4f32() #0 {
 ; SSE2-LABEL: @nearbyint_4f32(
 ; SSE2-NEXT:    [[LD0:%.*]] = load float, ptr @src32, align 4
-; SSE2-NEXT:    [[LD1:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 1), align 4
-; SSE2-NEXT:    [[LD2:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 2), align 4
-; SSE2-NEXT:    [[LD3:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 3), align 4
+; SSE2-NEXT:    [[LD1:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @src32, i64 4), align 4
+; SSE2-NEXT:    [[LD2:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @src32, i64 8), align 4
+; SSE2-NEXT:    [[LD3:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @src32, i64 12), align 4
 ; SSE2-NEXT:    [[NEARBYINT0:%.*]] = call float @llvm.nearbyint.f32(float [[LD0]])
 ; SSE2-NEXT:    [[NEARBYINT1:%.*]] = call float @llvm.nearbyint.f32(float [[LD1]])
 ; SSE2-NEXT:    [[NEARBYINT2:%.*]] = call float @llvm.nearbyint.f32(float [[LD2]])
 ; SSE2-NEXT:    [[NEARBYINT3:%.*]] = call float @llvm.nearbyint.f32(float [[LD3]])
 ; SSE2-NEXT:    store float [[NEARBYINT0]], ptr @dst32, align 4
-; SSE2-NEXT:    store float [[NEARBYINT1]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 1), align 4
-; SSE2-NEXT:    store float [[NEARBYINT2]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 2), align 4
-; SSE2-NEXT:    store float [[NEARBYINT3]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 3), align 4
+; SSE2-NEXT:    store float [[NEARBYINT1]], ptr getelementptr inbounds (i8, ptr @dst32, i64 4), align 4
+; SSE2-NEXT:    store float [[NEARBYINT2]], ptr getelementptr inbounds (i8, ptr @dst32, i64 8), align 4
+; SSE2-NEXT:    store float [[NEARBYINT3]], ptr getelementptr inbounds (i8, ptr @dst32, i64 12), align 4
 ; SSE2-NEXT:    ret void
 ;
 ; SSE41-LABEL: @nearbyint_4f32(
@@ -1440,13 +1440,13 @@ define void @nearbyint_4f32() #0 {
 define void @nearbyint_8f32() #0 {
 ; SSE2-LABEL: @nearbyint_8f32(
 ; SSE2-NEXT:    [[LD0:%.*]] = load float, ptr @src32, align 4
-; SSE2-NEXT:    [[LD1:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 1), align 4
-; SSE2-NEXT:    [[LD2:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 2), align 4
-; SSE2-NEXT:    [[LD3:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 3), align 4
-; SSE2-NEXT:    [[LD4:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 4), align 4
-; SSE2-NEXT:    [[LD5:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 5), align 4
-; SSE2-NEXT:    [[LD6:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 6), align 4
-; SSE2-NEXT:    [[LD7:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 7), align 4
+; SSE2-NEXT:    [[LD1:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @src32, i64 4), align 4
+; SSE2-NEXT:    [[LD2:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @src32, i64 8), align 4
+; SSE2-NEXT:    [[LD3:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @src32, i64 12), align 4
+; SSE2-NEXT:    [[LD4:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @src32, i64 16), align 4
+; SSE2-NEXT:    [[LD5:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @src32, i64 20), align 4
+; SSE2-NEXT:    [[LD6:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @src32, i64 24), align 4
+; SSE2-NEXT:    [[LD7:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @src32, i64 28), align 4
 ; SSE2-NEXT:    [[NEARBYINT0:%.*]] = call float @llvm.nearbyint.f32(float [[LD0]])
 ; SSE2-NEXT:    [[NEARBYINT1:%.*]] = call float @llvm.nearbyint.f32(float [[LD1]])
 ; SSE2-NEXT:    [[NEARBYINT2:%.*]] = call float @llvm.nearbyint.f32(float [[LD2]])
@@ -1456,22 +1456,22 @@ define void @nearbyint_8f32() #0 {
 ; SSE2-NEXT:    [[NEARBYINT6:%.*]] = call float @llvm.nearbyint.f32(float [[LD6]])
 ; SSE2-NEXT:    [[NEARBYINT7:%.*]] = call float @llvm.nearbyint.f32(float [[LD7]])
 ; SSE2-NEXT:    store float [[NEARBYINT0]], ptr @dst32, align 4
-; SSE2-NEXT:    store float [[NEARBYINT1]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 1), align 4
-; SSE2-NEXT:    store float [[NEARBYINT2]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 2), align 4
-; SSE2-NEXT:    store float [[NEARBYINT3]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 3), align 4
-; SSE2-NEXT:    store float [[NEARBYINT4]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 4), align 4
-; SSE2-NEXT:    store float [[NEARBYINT5]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 5), align 4
-; SSE2-NEXT:    store float [[NEARBYINT6]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 6), align 4
-; SSE2-NEXT:    store float [[NEARBYINT7]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 7), align 4
+; SSE2-NEXT:    store float [[NEARBYINT1]], ptr getelementptr inbounds (i8, ptr @dst32, i64 4), align 4
+; SSE2-NEXT:    store float [[NEARBYINT2]], ptr getelementptr inbounds (i8, ptr @dst32, i64 8), align 4
+; SSE2-NEXT:    store float [[NEARBYINT3]], ptr getelementptr inbounds (i8, ptr @dst32, i64 12), align 4
+; SSE2-NEXT:    store float [[NEARBYINT4]], ptr getelementptr inbounds (i8, ptr @dst32, i64 16), align 4
+; SSE2-NEXT:    store float [[NEARBYINT5]], ptr getelementptr inbounds (i8, ptr @dst32, i64 20), align 4
+; SSE2-NEXT:    store float [[NEARBYINT6]], ptr getelementptr inbounds (i8, ptr @dst32, i64 24), align 4
+; SSE2-NEXT:    store float [[NEARBYINT7]], ptr getelementptr inbounds (i8, ptr @dst32, i64 28), align 4
 ; SSE2-NEXT:    ret void
 ;
 ; SSE41-LABEL: @nearbyint_8f32(
 ; SSE41-NEXT:    [[TMP1:%.*]] = load <4 x float>, ptr @src32, align 4
 ; SSE41-NEXT:    [[TMP2:%.*]] = call <4 x float> @llvm.nearbyint.v4f32(<4 x float> [[TMP1]])
 ; SSE41-NEXT:    store <4 x float> [[TMP2]], ptr @dst32, align 4
-; SSE41-NEXT:    [[TMP3:%.*]] = load <4 x float>, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 4), align 4
+; SSE41-NEXT:    [[TMP3:%.*]] = load <4 x float>, ptr getelementptr inbounds (i8, ptr @src32, i64 16), align 4
 ; SSE41-NEXT:    [[TMP4:%.*]] = call <4 x float> @llvm.nearbyint.v4f32(<4 x float> [[TMP3]])
-; SSE41-NEXT:    store <4 x float> [[TMP4]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 4), align 4
+; SSE41-NEXT:    store <4 x float> [[TMP4]], ptr getelementptr inbounds (i8, ptr @dst32, i64 16), align 4
 ; SSE41-NEXT:    ret void
 ;
 ; AVX-LABEL: @nearbyint_8f32(
@@ -1510,21 +1510,21 @@ define void @nearbyint_8f32() #0 {
 define void @nearbyint_16f32() #0 {
 ; SSE2-LABEL: @nearbyint_16f32(
 ; SSE2-NEXT:    [[LD0:%.*]] = load float, ptr @src32, align 4
-; SSE2-NEXT:    [[LD1:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 1), align 4
-; SSE2-NEXT:    [[LD2:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 2), align 4
-; SSE2-NEXT:    [[LD3:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 3), align 4
-; SSE2-NEXT:    [[LD4:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 4), align 4
-; SSE2-NEXT:    [[LD5:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 5), align 4
-; SSE2-NEXT:    [[LD6:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 6), align 4
-; SSE2-NEXT:    [[LD7:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 7), align 4
-; SSE2-NEXT:    [[LD8:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 8), align 4
-; SSE2-NEXT:    [[LD9:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 9), align 4
-; SSE2-NEXT:    [[LD10:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 10), align 4
-; SSE2-NEXT:    [[LD11:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 11), align 4
-; SSE2-NEXT:    [[LD12:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 12), align 4
-; SSE2-NEXT:    [[LD13:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 13), align 4
-; SSE2-NEXT:    [[LD14:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 14), align 4
-; SSE2-NEXT:    [[LD15:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 15), align 4
+; SSE2-NEXT:    [[LD1:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @src32, i64 4), align 4
+; SSE2-NEXT:    [[LD2:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @src32, i64 8), align 4
+; SSE2-NEXT:    [[LD3:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @src32, i64 12), align 4
+; SSE2-NEXT:    [[LD4:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @src32, i64 16), align 4
+; SSE2-NEXT:    [[LD5:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @src32, i64 20), align 4
+; SSE2-NEXT:    [[LD6:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @src32, i64 24), align 4
+; SSE2-NEXT:    [[LD7:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @src32, i64 28), align 4
+; SSE2-NEXT:    [[LD8:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @src32, i64 32), align 4
+; SSE2-NEXT:    [[LD9:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @src32, i64 36), align 4
+; SSE2-NEXT:    [[LD10:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @src32, i64 40), align 4
+; SSE2-NEXT:    [[LD11:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @src32, i64 44), align 4
+; SSE2-NEXT:    [[LD12:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @src32, i64 48), align 4
+; SSE2-NEXT:    [[LD13:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @src32, i64 52), align 4
+; SSE2-NEXT:    [[LD14:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @src32, i64 56), align 4
+; SSE2-NEXT:    [[LD15:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @src32, i64 60), align 4
 ; SSE2-NEXT:    [[NEARBYINT0:%.*]] = call float @llvm.nearbyint.f32(float [[LD0]])
 ; SSE2-NEXT:    [[NEARBYINT1:%.*]] = call float @llvm.nearbyint.f32(float [[LD1]])
 ; SSE2-NEXT:    [[NEARBYINT2:%.*]] = call float @llvm.nearbyint.f32(float [[LD2]])
@@ -1542,54 +1542,54 @@ define void @nearbyint_16f32() #0 {
 ; SSE2-NEXT:    [[NEARBYINT14:%.*]] = call float @llvm.nearbyint.f32(float [[LD14]])
 ; SSE2-NEXT:    [[NEARBYINT15:%.*]] = call float @llvm.nearbyint.f32(float [[LD15]])
 ; SSE2-NEXT:    store float [[NEARBYINT0]], ptr @dst32, align 4
-; SSE2-NEXT:    store float [[NEARBYINT1]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 1), align 4
-; SSE2-NEXT:    store float [[NEARBYINT2]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 2), align 4
-; SSE2-NEXT:    store float [[NEARBYINT3]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 3), align 4
-; SSE2-NEXT:    store float [[NEARBYINT4]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 4), align 4
-; SSE2-NEXT:    store float [[NEARBYINT5]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 5), align 4
-; SSE2-NEXT:    store float [[NEARBYINT6]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 6), align 4
-; SSE2-NEXT:    store float [[NEARBYINT7]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 7), align 4
-; SSE2-NEXT:    store float [[NEARBYINT8]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 8), align 4
-; SSE2-NEXT:    store float [[NEARBYINT9]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 9), align 4
-; SSE2-NEXT:    store float [[NEARBYINT10]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 10), align 4
-; SSE2-NEXT:    store float [[NEARBYINT11]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 11), align 4
-; SSE2-NEXT:    store float [[NEARBYINT12]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 12), align 4
-; SSE2-NEXT:    store float [[NEARBYINT13]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 13), align 4
-; SSE2-NEXT:    store float [[NEARBYINT14]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 14), align 4
-; SSE2-NEXT:    store float [[NEARBYINT15]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 15), align 4
+; SSE2-NEXT:    store float [[NEARBYINT1]], ptr getelementptr inbounds (i8, ptr @dst32, i64 4), align 4
+; SSE2-NEXT:    store float [[NEARBYINT2]], ptr getelementptr inbounds (i8, ptr @dst32, i64 8), align 4
+; SSE2-NEXT:    store float [[NEARBYINT3]], ptr getelementptr inbounds (i8, ptr @dst32, i64 12), align 4
+; SSE2-NEXT:    store float [[NEARBYINT4]], ptr getelementptr inbounds (i8, ptr @dst32, i64 16), align 4
+; SSE2-NEXT:    store float [[NEARBYINT5]], ptr getelementptr inbounds (i8, ptr @dst32, i64 20), align 4
+; SSE2-NEXT:    store float [[NEARBYINT6]], ptr getelementptr inbounds (i8, ptr @dst32, i64 24), align 4
+; SSE2-NEXT:    store float [[NEARBYINT7]], ptr getelementptr inbounds (i8, ptr @dst32, i64 28), align 4
+; SSE2-NEXT:    store float [[NEARBYINT8]], ptr getelementptr inbounds (i8, ptr @dst32, i64 32), align 4
+; SSE2-NEXT:    store float [[NEARBYINT9]], ptr getelementptr inbounds (i8, ptr @dst32, i64 36), align 4
+; SSE2-NEXT:    store float [[NEARBYINT10]], ptr getelementptr inbounds (i8, ptr @dst32, i64 40), align 4
+; SSE2-NEXT:    store float [[NEARBYINT11]], ptr getelementptr inbounds (i8, ptr @dst32, i64 44), align 4
+; SSE2-NEXT:    store float [[NEARBYINT12]], ptr getelementptr inbounds (i8, ptr @dst32, i64 48), align 4
+; SSE2-NEXT:    store float [[NEARBYINT13]], ptr getelementptr inbounds (i8, ptr @dst32, i64 52), align 4
+; SSE2-NEXT:    store float [[NEARBYINT14]], ptr getelementptr inbounds (i8, ptr @dst32, i64 56), align 4
+; SSE2-NEXT:    store float [[NEARBYINT15]], ptr getelementptr inbounds (i8, ptr @dst32, i64 60), align 4
 ; SSE2-NEXT:    ret void
 ;
 ; SSE41-LABEL: @nearbyint_16f32(
 ; SSE41-NEXT:    [[TMP1:%.*]] = load <4 x float>, ptr @src32, align 4
 ; SSE41-NEXT:    [[TMP2:%.*]] = call <4 x float> @llvm.nearbyint.v4f32(<4 x float> [[TMP1]])
 ; SSE41-NEXT:    store <4 x float> [[TMP2]], ptr @dst32, align 4
-; SSE41-NEXT:    [[TMP3:%.*]] = load <4 x float>, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 4), align 4
+; SSE41-NEXT:    [[TMP3:%.*]] = load <4 x float>, ptr getelementptr inbounds (i8, ptr @src32, i64 16), align 4
 ; SSE41-NEXT:    [[TMP4:%.*]] = call <4 x float> @llvm.nearbyint.v4f32(<4 x float> [[TMP3]])
-; SSE41-NEXT:    store <4 x float> [[TMP4]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 4), align 4
-; SSE41-NEXT:    [[TMP5:%.*]] = load <4 x float>, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 8), align 4
+; SSE41-NEXT:    store <4 x float> [[TMP4]], ptr getelementptr inbounds (i8, ptr @dst32, i64 16), align 4
+; SSE41-NEXT:    [[TMP5:%.*]] = load <4 x float>, ptr getelementptr inbounds (i8, ptr @src32, i64 32), align 4
 ; SSE41-NEXT:    [[TMP6:%.*]] = call <4 x float> @llvm.nearbyint.v4f32(<4 x float> [[TMP5]])
-; SSE41-NEXT:    store <4 x float> [[TMP6]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 8), align 4
-; SSE41-NEXT:    [[TMP7:%.*]] = load <4 x float>, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 12), align 4
+; SSE41-NEXT:    store <4 x float> [[TMP6]], ptr getelementptr inbounds (i8, ptr @dst32, i64 32), align 4
+; SSE41-NEXT:    [[TMP7:%.*]] = load <4 x float>, ptr getelementptr inbounds (i8, ptr @src32, i64 48), align 4
 ; SSE41-NEXT:    [[TMP8:%.*]] = call <4 x float> @llvm.nearbyint.v4f32(<4 x float> [[TMP7]])
-; SSE41-NEXT:    store <4 x float> [[TMP8]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 12), align 4
+; SSE41-NEXT:    store <4 x float> [[TMP8]], ptr getelementptr inbounds (i8, ptr @dst32, i64 48), align 4
 ; SSE41-NEXT:    ret void
 ;
 ; AVX1-LABEL: @nearbyint_16f32(
 ; AVX1-NEXT:    [[TMP1:%.*]] = load <8 x float>, ptr @src32, align 4
 ; AVX1-NEXT:    [[TMP2:%.*]] = call <8 x float> @llvm.nearbyint.v8f32(<8 x float> [[TMP1]])
 ; AVX1-NEXT:    store <8 x float> [[TMP2]], ptr @dst32, align 4
-; AVX1-NEXT:    [[TMP3:%.*]] = load <8 x float>, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 8), align 4
+; AVX1-NEXT:    [[TMP3:%.*]] = load <8 x float>, ptr getelementptr inbounds (i8, ptr @src32, i64 32), align 4
 ; AVX1-NEXT:    [[TMP4:%.*]] = call <8 x float> @llvm.nearbyint.v8f32(<8 x float> [[TMP3]])
-; AVX1-NEXT:    store <8 x float> [[TMP4]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 8), align 4
+; AVX1-NEXT:    store <8 x float> [[TMP4]], ptr getelementptr inbounds (i8, ptr @dst32, i64 32), align 4
 ; AVX1-NEXT:    ret void
 ;
 ; AVX2-LABEL: @nearbyint_16f32(
 ; AVX2-NEXT:    [[TMP1:%.*]] = load <8 x float>, ptr @src32, align 4
 ; AVX2-NEXT:    [[TMP2:%.*]] = call <8 x float> @llvm.nearbyint.v8f32(<8 x float> [[TMP1]])
 ; AVX2-NEXT:    store <8 x float> [[TMP2]], ptr @dst32, align 4
-; AVX2-NEXT:    [[TMP3:%.*]] = load <8 x float>, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 8), align 4
+; AVX2-NEXT:    [[TMP3:%.*]] = load <8 x float>, ptr getelementptr inbounds (i8, ptr @src32, i64 32), align 4
 ; AVX2-NEXT:    [[TMP4:%.*]] = call <8 x float> @llvm.nearbyint.v8f32(<8 x float> [[TMP3]])
-; AVX2-NEXT:    store <8 x float> [[TMP4]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 8), align 4
+; AVX2-NEXT:    store <8 x float> [[TMP4]], ptr getelementptr inbounds (i8, ptr @dst32, i64 32), align 4
 ; AVX2-NEXT:    ret void
 ;
 ; AVX512-LABEL: @nearbyint_16f32(
@@ -1652,17 +1652,17 @@ define void @nearbyint_16f32() #0 {
 define void @rint_4f32() #0 {
 ; SSE2-LABEL: @rint_4f32(
 ; SSE2-NEXT:    [[LD0:%.*]] = load float, ptr @src32, align 4
-; SSE2-NEXT:    [[LD1:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 1), align 4
-; SSE2-NEXT:    [[LD2:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 2), align 4
-; SSE2-NEXT:    [[LD3:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 3), align 4
+; SSE2-NEXT:    [[LD1:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @src32, i64 4), align 4
+; SSE2-NEXT:    [[LD2:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @src32, i64 8), align 4
+; SSE2-NEXT:    [[LD3:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @src32, i64 12), align 4
 ; SSE2-NEXT:    [[RINT0:%.*]] = call float @llvm.rint.f32(float [[LD0]])
 ; SSE2-NEXT:    [[RINT1:%.*]] = call float @llvm.rint.f32(float [[LD1]])
 ; SSE2-NEXT:    [[RINT2:%.*]] = call float @llvm.rint.f32(float [[LD2]])
 ; SSE2-NEXT:    [[RINT3:%.*]] = call float @llvm.rint.f32(float [[LD3]])
 ; SSE2-NEXT:    store float [[RINT0]], ptr @dst32, align 4
-; SSE2-NEXT:    store float [[RINT1]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 1), align 4
-; SSE2-NEXT:    store float [[RINT2]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 2), align 4
-; SSE2-NEXT:    store float [[RINT3]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 3), align 4
+; SSE2-NEXT:    store float [[RINT1]], ptr getelementptr inbounds (i8, ptr @dst32, i64 4), align 4
+; SSE2-NEXT:    store float [[RINT2]], ptr getelementptr inbounds (i8, ptr @dst32, i64 8), align 4
+; SSE2-NEXT:    store float [[RINT3]], ptr getelementptr inbounds (i8, ptr @dst32, i64 12), align 4
 ; SSE2-NEXT:    ret void
 ;
 ; SSE41-LABEL: @rint_4f32(
@@ -1695,13 +1695,13 @@ define void @rint_4f32() #0 {
 define void @rint_8f32() #0 {
 ; SSE2-LABEL: @rint_8f32(
 ; SSE2-NEXT:    [[LD0:%.*]] = load float, ptr @src32, align 4
-; SSE2-NEXT:    [[LD1:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 1), align 4
-; SSE2-NEXT:    [[LD2:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 2), align 4
-; SSE2-NEXT:    [[LD3:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 3), align 4
-; SSE2-NEXT:    [[LD4:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 4), align 4
-; SSE2-NEXT:    [[LD5:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 5), align 4
-; SSE2-NEXT:    [[LD6:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 6), align 4
-; SSE2-NEXT:    [[LD7:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 7), align 4
+; SSE2-NEXT:    [[LD1:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @src32, i64 4), align 4
+; SSE2-NEXT:    [[LD2:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @src32, i64 8), align 4
+; SSE2-NEXT:    [[LD3:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @src32, i64 12), align 4
+; SSE2-NEXT:    [[LD4:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @src32, i64 16), align 4
+; SSE2-NEXT:    [[LD5:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @src32, i64 20), align 4
+; SSE2-NEXT:    [[LD6:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @src32, i64 24), align 4
+; SSE2-NEXT:    [[LD7:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @src32, i64 28), align 4
 ; SSE2-NEXT:    [[RINT0:%.*]] = call float @llvm.rint.f32(float [[LD0]])
 ; SSE2-NEXT:    [[RINT1:%.*]] = call float @llvm.rint.f32(float [[LD1]])
 ; SSE2-NEXT:    [[RINT2:%.*]] = call float @llvm.rint.f32(float [[LD2]])
@@ -1711,22 +1711,22 @@ define void @rint_8f32() #0 {
 ; SSE2-NEXT:    [[RINT6:%.*]] = call float @llvm.rint.f32(float [[LD6]])
 ; SSE2-NEXT:    [[RINT7:%.*]] = call float @llvm.rint.f32(float [[LD7]])
 ; SSE2-NEXT:    store float [[RINT0]], ptr @dst32, align 4
-; SSE2-NEXT:    store float [[RINT1]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 1), align 4
-; SSE2-NEXT:    store float [[RINT2]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 2), align 4
-; SSE2-NEXT:    store float [[RINT3]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 3), align 4
-; SSE2-NEXT:    store float [[RINT4]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 4), align 4
-; SSE2-NEXT:    store float [[RINT5]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 5), align 4
-; SSE2-NEXT:    store float [[RINT6]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 6), align 4
-; SSE2-NEXT:    store float [[RINT7]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 7), align 4
+; SSE2-NEXT:    store float [[RINT1]], ptr getelementptr inbounds (i8, ptr @dst32, i64 4), align 4
+; SSE2-NEXT:    store float [[RINT2]], ptr getelementptr inbounds (i8, ptr @dst32, i64 8), align 4
+; SSE2-NEXT:    store float [[RINT3]], ptr getelementptr inbounds (i8, ptr @dst32, i64 12), align 4
+; SSE2-NEXT:    store float [[RINT4]], ptr getelementptr inbounds (i8, ptr @dst32, i64 16), align 4
+; SSE2-NEXT:    store float [[RINT5]], ptr getelementptr inbounds (i8, ptr @dst32, i64 20), align 4
+; SSE2-NEXT:    store float [[RINT6]], ptr getelementptr inbounds (i8, ptr @dst32, i64 24), align 4
+; SSE2-NEXT:    store float [[RINT7]], ptr getelementptr inbounds (i8, ptr @dst32, i64 28), align 4
 ; SSE2-NEXT:    ret void
 ;
 ; SSE41-LABEL: @rint_8f32(
 ; SSE41-NEXT:    [[TMP1:%.*]] = load <4 x float>, ptr @src32, align 4
 ; SSE41-NEXT:    [[TMP2:%.*]] = call <4 x float> @llvm.rint.v4f32(<4 x float> [[TMP1]])
 ; SSE41-NEXT:    store <4 x float> [[TMP2]], ptr @dst32, align 4
-; SSE41-NEXT:    [[TMP3:%.*]] = load <4 x float>, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 4), align 4
+; SSE41-NEXT:    [[TMP3:%.*]] = load <4 x float>, ptr getelementptr inbounds (i8, ptr @src32, i64 16), align 4
 ; SSE41-NEXT:    [[TMP4:%.*]] = call <4 x float> @llvm.rint.v4f32(<4 x float> [[TMP3]])
-; SSE41-NEXT:    store <4 x float> [[TMP4]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 4), align 4
+; SSE41-NEXT:    store <4 x float> [[TMP4]], ptr getelementptr inbounds (i8, ptr @dst32, i64 16), align 4
 ; SSE41-NEXT:    ret void
 ;
 ; AVX-LABEL: @rint_8f32(
@@ -1765,21 +1765,21 @@ define void @rint_8f32() #0 {
 define void @rint_16f32() #0 {
 ; SSE2-LABEL: @rint_16f32(
 ; SSE2-NEXT:    [[LD0:%.*]] = load float, ptr @src32, align 4
-; SSE2-NEXT:    [[LD1:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 1), align 4
-; SSE2-NEXT:    [[LD2:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 2), align 4
-; SSE2-NEXT:    [[LD3:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 3), align 4
-; SSE2-NEXT:    [[LD4:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 4), align 4
-; SSE2-NEXT:    [[LD5:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 5), align 4
-; SSE2-NEXT:    [[LD6:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 6), align 4
-; SSE2-NEXT:    [[LD7:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 7), align 4
-; SSE2-NEXT:    [[LD8:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 8), align 4
-; SSE2-NEXT:    [[LD9:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 9), align 4
-; SSE2-NEXT:    [[LD10:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 10), align 4
-; SSE2-NEXT:    [[LD11:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 11), align 4
-; SSE2-NEXT:    [[LD12:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 12), align 4
-; SSE2-NEXT:    [[LD13:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 13), align 4
-; SSE2-NEXT:    [[LD14:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 14), align 4
-; SSE2-NEXT:    [[LD15:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 15), align 4
+; SSE2-NEXT:    [[LD1:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @src32, i64 4), align 4
+; SSE2-NEXT:    [[LD2:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @src32, i64 8), align 4
+; SSE2-NEXT:    [[LD3:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @src32, i64 12), align 4
+; SSE2-NEXT:    [[LD4:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @src32, i64 16), align 4
+; SSE2-NEXT:    [[LD5:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @src32, i64 20), align 4
+; SSE2-NEXT:    [[LD6:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @src32, i64 24), align 4
+; SSE2-NEXT:    [[LD7:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @src32, i64 28), align 4
+; SSE2-NEXT:    [[LD8:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @src32, i64 32), align 4
+; SSE2-NEXT:    [[LD9:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @src32, i64 36), align 4
+; SSE2-NEXT:    [[LD10:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @src32, i64 40), align 4
+; SSE2-NEXT:    [[LD11:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @src32, i64 44), align 4
+; SSE2-NEXT:    [[LD12:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @src32, i64 48), align 4
+; SSE2-NEXT:    [[LD13:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @src32, i64 52), align 4
+; SSE2-NEXT:    [[LD14:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @src32, i64 56), align 4
+; SSE2-NEXT:    [[LD15:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @src32, i64 60), align 4
 ; SSE2-NEXT:    [[RINT0:%.*]] = call float @llvm.rint.f32(float [[LD0]])
 ; SSE2-NEXT:    [[RINT1:%.*]] = call float @llvm.rint.f32(float [[LD1]])
 ; SSE2-NEXT:    [[RINT2:%.*]] = call float @llvm.rint.f32(float [[LD2]])
@@ -1797,54 +1797,54 @@ define void @rint_16f32() #0 {
 ; SSE2-NEXT:    [[RINT14:%.*]] = call float @llvm.rint.f32(float [[LD14]])
 ; SSE2-NEXT:    [[RINT15:%.*]] = call float @llvm.rint.f32(float [[LD15]])
 ; SSE2-NEXT:    store float [[RINT0]], ptr @dst32, align 4
-; SSE2-NEXT:    store float [[RINT1]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 1), align 4
-; SSE2-NEXT:    store float [[RINT2]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 2), align 4
-; SSE2-NEXT:    store float [[RINT3]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 3), align 4
-; SSE2-NEXT:    store float [[RINT4]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 4), align 4
-; SSE2-NEXT:    store float [[RINT5]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 5), align 4
-; SSE2-NEXT:    store float [[RINT6]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 6), align 4
-; SSE2-NEXT:    store float [[RINT7]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 7), align 4
-; SSE2-NEXT:    store float [[RINT8]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 8), align 4
-; SSE2-NEXT:    store float [[RINT9]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 9), align 4
-; SSE2-NEXT:    store float [[RINT10]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 10), align 4
-; SSE2-NEXT:    store float [[RINT11]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 11), align 4
-; SSE2-NEXT:    store float [[RINT12]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 12), align 4
-; SSE2-NEXT:    store float [[RINT13]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 13), align 4
-; SSE2-NEXT:    store float [[RINT14]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 14), align 4
-; SSE2-NEXT:    store float [[RINT15]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 15), align 4
+; SSE2-NEXT:    store float [[RINT1]], ptr getelementptr inbounds (i8, ptr @dst32, i64 4), align 4
+; SSE2-NEXT:    store float [[RINT2]], ptr getelementptr inbounds (i8, ptr @dst32, i64 8), align 4
+; SSE2-NEXT:    store float [[RINT3]], ptr getelementptr inbounds (i8, ptr @dst32, i64 12), align 4
+; SSE2-NEXT:    store float [[RINT4]], ptr getelementptr inbounds (i8, ptr @dst32, i64 16), align 4
+; SSE2-NEXT:    store float [[RINT5]], ptr getelementptr inbounds (i8, ptr @dst32, i64 20), align 4
+; SSE2-NEXT:    store float [[RINT6]], ptr getelementptr inbounds (i8, ptr @dst32, i64 24), align 4
+; SSE2-NEXT:    store float [[RINT7]], ptr getelementptr inbounds (i8, ptr @dst32, i64 28), align 4
+; SSE2-NEXT:    store float [[RINT8]], ptr getelementptr inbounds (i8, ptr @dst32, i64 32), align 4
+; SSE2-NEXT:    store float [[RINT9]], ptr getelementptr inbounds (i8, ptr @dst32, i64 36), align 4
+; SSE2-NEXT:    store float [[RINT10]], ptr getelementptr inbounds (i8, ptr @dst32, i64 40), align 4
+; SSE2-NEXT:    store float [[RINT11]], ptr getelementptr inbounds (i8, ptr @dst32, i64 44), align 4
+; SSE2-NEXT:    store float [[RINT12]], ptr getelementptr inbounds (i8, ptr @dst32, i64 48), align 4
+; SSE2-NEXT:    store float [[RINT13]], ptr getelementptr inbounds (i8, ptr @dst32, i64 52), align 4
+; SSE2-NEXT:    store float [[RINT14]], ptr getelementptr inbounds (i8, ptr @dst32, i64 56), align 4
+; SSE2-NEXT:    store float [[RINT15]], ptr getelementptr inbounds (i8, ptr @dst32, i64 60), align 4
 ; SSE2-NEXT:    ret void
 ;
 ; SSE41-LABEL: @rint_16f32(
 ; SSE41-NEXT:    [[TMP1:%.*]] = load <4 x float>, ptr @src32, align 4
 ; SSE41-NEXT:    [[TMP2:%.*]] = call <4 x float> @llvm.rint.v4f32(<4 x float> [[TMP1]])
 ; SSE41-NEXT:    store <4 x float> [[TMP2]], ptr @dst32, align 4
-; SSE41-NEXT:    [[TMP3:%.*]] = load <4 x float>, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 4), align 4
+; SSE41-NEXT:    [[TMP3:%.*]] = load <4 x float>, ptr getelementptr inbounds (i8, ptr @src32, i64 16), align 4
 ; SSE41-NEXT:    [[TMP4:%.*]] = call <4 x float> @llvm.rint.v4f32(<4 x float> [[TMP3]])
-; SSE41-NEXT:    store <4 x float> [[TMP4]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 4), align 4
-; SSE41-NEXT:    [[TMP5:%.*]] = load <4 x float>, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 8), align 4
+; SSE41-NEXT:    store <4 x float> [[TMP4]], ptr getelementptr inbounds (i8, ptr @dst32, i64 16), align 4
+; SSE41-NEXT:    [[TMP5:%.*]] = load <4 x float>, ptr getelementptr inbounds (i8, ptr @src32, i64 32), align 4
 ; SSE41-NEXT:    [[TMP6:%.*]] = call <4 x float> @llvm.rint.v4f32(<4 x float> [[TMP5]])
-; SSE41-NEXT:    store <4 x float> [[TMP6]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 8), align 4
-; SSE41-NEXT:    [[TMP7:%.*]] = load <4 x float>, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 12), align 4
+; SSE41-NEXT:    store <4 x float> [[TMP6]], ptr getelementptr inbounds (i8, ptr @dst32, i64 32), align 4
+; SSE41-NEXT:    [[TMP7:%.*]] = load <4 x float>, ptr getelementptr inbounds (i8, ptr @src32, i64 48), align 4
 ; SSE41-NEXT:    [[TMP8:%.*]] = call <4 x float> @llvm.rint.v4f32(<4 x float> [[TMP7]])
-; SSE41-NEXT:    store <4 x float> [[TMP8]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 12), align 4
+; SSE41-NEXT:    store <4 x float> [[TMP8]], ptr getelementptr inbounds (i8, ptr @dst32, i64 48), align 4
 ; SSE41-NEXT:    ret void
 ;
 ; AVX1-LABEL: @rint_16f32(
 ; AVX1-NEXT:    [[TMP1:%.*]] = load <8 x float>, ptr @src32, align 4
 ; AVX1-NEXT:    [[TMP2:%.*]] = call <8 x float> @llvm.rint.v8f32(<8 x float> [[TMP1]])
 ; AVX1-NEXT:    store <8 x float> [[TMP2]], ptr @dst32, align 4
-; AVX1-NEXT:    [[TMP3:%.*]] = load <8 x float>, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 8), align 4
+; AVX1-NEXT:    [[TMP3:%.*]] = load <8 x float>, ptr getelementptr inbounds (i8, ptr @src32, i64 32), align 4
 ; AVX1-NEXT:    [[TMP4:%.*]] = call <8 x float> @llvm.rint.v8f32(<8 x float> [[TMP3]])
-; AVX1-NEXT:    store <8 x float> [[TMP4]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 8), align 4
+; AVX1-NEXT:    store <8 x float> [[TMP4]], ptr getelementptr inbounds (i8, ptr @dst32, i64 32), align 4
 ; AVX1-NEXT:    ret void
 ;
 ; AVX2-LABEL: @rint_16f32(
 ; AVX2-NEXT:    [[TMP1:%.*]] = load <8 x float>, ptr @src32, align 4
 ; AVX2-NEXT:    [[TMP2:%.*]] = call <8 x float> @llvm.rint.v8f32(<8 x float> [[TMP1]])
 ; AVX2-NEXT:    store <8 x float> [[TMP2]], ptr @dst32, align 4
-; AVX2-NEXT:    [[TMP3:%.*]] = load <8 x float>, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 8), align 4
+; AVX2-NEXT:    [[TMP3:%.*]] = load <8 x float>, ptr getelementptr inbounds (i8, ptr @src32, i64 32), align 4
 ; AVX2-NEXT:    [[TMP4:%.*]] = call <8 x float> @llvm.rint.v8f32(<8 x float> [[TMP3]])
-; AVX2-NEXT:    store <8 x float> [[TMP4]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 8), align 4
+; AVX2-NEXT:    store <8 x float> [[TMP4]], ptr getelementptr inbounds (i8, ptr @dst32, i64 32), align 4
 ; AVX2-NEXT:    ret void
 ;
 ; AVX512-LABEL: @rint_16f32(
@@ -1907,17 +1907,17 @@ define void @rint_16f32() #0 {
 define void @trunc_4f32() #0 {
 ; SSE2-LABEL: @trunc_4f32(
 ; SSE2-NEXT:    [[LD0:%.*]] = load float, ptr @src32, align 4
-; SSE2-NEXT:    [[LD1:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 1), align 4
-; SSE2-NEXT:    [[LD2:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 2), align 4
-; SSE2-NEXT:    [[LD3:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 3), align 4
+; SSE2-NEXT:    [[LD1:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @src32, i64 4), align 4
+; SSE2-NEXT:    [[LD2:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @src32, i64 8), align 4
+; SSE2-NEXT:    [[LD3:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @src32, i64 12), align 4
 ; SSE2-NEXT:    [[TRUNC0:%.*]] = call float @llvm.trunc.f32(float [[LD0]])
 ; SSE2-NEXT:    [[TRUNC1:%.*]] = call float @llvm.trunc.f32(float [[LD1]])
 ; SSE2-NEXT:    [[TRUNC2:%.*]] = call float @llvm.trunc.f32(float [[LD2]])
 ; SSE2-NEXT:    [[TRUNC3:%.*]] = call float @llvm.trunc.f32(float [[LD3]])
 ; SSE2-NEXT:    store float [[TRUNC0]], ptr @dst32, align 4
-; SSE2-NEXT:    store float [[TRUNC1]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 1), align 4
-; SSE2-NEXT:    store float [[TRUNC2]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 2), align 4
-; SSE2-NEXT:    store float [[TRUNC3]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 3), align 4
+; SSE2-NEXT:    store float [[TRUNC1]], ptr getelementptr inbounds (i8, ptr @dst32, i64 4), align 4
+; SSE2-NEXT:    store float [[TRUNC2]], ptr getelementptr inbounds (i8, ptr @dst32, i64 8), align 4
+; SSE2-NEXT:    store float [[TRUNC3]], ptr getelementptr inbounds (i8, ptr @dst32, i64 12), align 4
 ; SSE2-NEXT:    ret void
 ;
 ; SSE41-LABEL: @trunc_4f32(
@@ -1950,13 +1950,13 @@ define void @trunc_4f32() #0 {
 define void @trunc_8f32() #0 {
 ; SSE2-LABEL: @trunc_8f32(
 ; SSE2-NEXT:    [[LD0:%.*]] = load float, ptr @src32, align 4
-; SSE2-NEXT:    [[LD1:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 1), align 4
-; SSE2-NEXT:    [[LD2:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 2), align 4
-; SSE2-NEXT:    [[LD3:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 3), align 4
-; SSE2-NEXT:    [[LD4:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 4), align 4
-; SSE2-NEXT:    [[LD5:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 5), align 4
-; SSE2-NEXT:    [[LD6:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 6), align 4
-; SSE2-NEXT:    [[LD7:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 7), align 4
+; SSE2-NEXT:    [[LD1:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @src32, i64 4), align 4
+; SSE2-NEXT:    [[LD2:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @src32, i64 8), align 4
+; SSE2-NEXT:    [[LD3:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @src32, i64 12), align 4
+; SSE2-NEXT:    [[LD4:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @src32, i64 16), align 4
+; SSE2-NEXT:    [[LD5:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @src32, i64 20), align 4
+; SSE2-NEXT:    [[LD6:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @src32, i64 24), align 4
+; SSE2-NEXT:    [[LD7:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @src32, i64 28), align 4
 ; SSE2-NEXT:    [[TRUNC0:%.*]] = call float @llvm.trunc.f32(float [[LD0]])
 ; SSE2-NEXT:    [[TRUNC1:%.*]] = call float @llvm.trunc.f32(float [[LD1]])
 ; SSE2-NEXT:    [[TRUNC2:%.*]] = call float @llvm.trunc.f32(float [[LD2]])
@@ -1966,22 +1966,22 @@ define void @trunc_8f32() #0 {
 ; SSE2-NEXT:    [[TRUNC6:%.*]] = call float @llvm.trunc.f32(float [[LD6]])
 ; SSE2-NEXT:    [[TRUNC7:%.*]] = call float @llvm.trunc.f32(float [[LD7]])
 ; SSE2-NEXT:    store float [[TRUNC0]], ptr @dst32, align 4
-; SSE2-NEXT:    store float [[TRUNC1]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 1), align 4
-; SSE2-NEXT:    store float [[TRUNC2]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 2), align 4
-; SSE2-NEXT:    store float [[TRUNC3]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 3), align 4
-; SSE2-NEXT:    store float [[TRUNC4]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 4), align 4
-; SSE2-NEXT:    store float [[TRUNC5]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 5), align 4
-; SSE2-NEXT:    store float [[TRUNC6]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 6), align 4
-; SSE2-NEXT:    store float [[TRUNC7]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 7), align 4
+; SSE2-NEXT:    store float [[TRUNC1]], ptr getelementptr inbounds (i8, ptr @dst32, i64 4), align 4
+; SSE2-NEXT:    store float [[TRUNC2]], ptr getelementptr inbounds (i8, ptr @dst32, i64 8), align 4
+; SSE2-NEXT:    store float [[TRUNC3]], ptr getelementptr inbounds (i8, ptr @dst32, i64 12), align 4
+; SSE2-NEXT:    store float [[TRUNC4]], ptr getelementptr inbounds (i8, ptr @dst32, i64 16), align 4
+; SSE2-NEXT:    store float [[TRUNC5]], ptr getelementptr inbounds (i8, ptr @dst32, i64 20), align 4
+; SSE2-NEXT:    store float [[TRUNC6]], ptr getelementptr inbounds (i8, ptr @dst32, i64 24), align 4
+; SSE2-NEXT:    store float [[TRUNC7]], ptr getelementptr inbounds (i8, ptr @dst32, i64 28), align 4
 ; SSE2-NEXT:    ret void
 ;
 ; SSE41-LABEL: @trunc_8f32(
 ; SSE41-NEXT:    [[TMP1:%.*]] = load <4 x float>, ptr @src32, align 4
 ; SSE41-NEXT:    [[TMP2:%.*]] = call <4 x float> @llvm.trunc.v4f32(<4 x float> [[TMP1]])
 ; SSE41-NEXT:    store <4 x float> [[TMP2]], ptr @dst32, align 4
-; SSE41-NEXT:    [[TMP3:%.*]] = load <4 x float>, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 4), align 4
+; SSE41-NEXT:    [[TMP3:%.*]] = load <4 x float>, ptr getelementptr inbounds (i8, ptr @src32, i64 16), align 4
 ; SSE41-NEXT:    [[TMP4:%.*]] = call <4 x float> @llvm.trunc.v4f32(<4 x float> [[TMP3]])
-; SSE41-NEXT:    store <4 x float> [[TMP4]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 4), align 4
+; SSE41-NEXT:    store <4 x float> [[TMP4]], ptr getelementptr inbounds (i8, ptr @dst32, i64 16), align 4
 ; SSE41-NEXT:    ret void
 ;
 ; AVX-LABEL: @trunc_8f32(
@@ -2020,21 +2020,21 @@ define void @trunc_8f32() #0 {
 define void @trunc_16f32() #0 {
 ; SSE2-LABEL: @trunc_16f32(
 ; SSE2-NEXT:    [[LD0:%.*]] = load float, ptr @src32, align 4
-; SSE2-NEXT:    [[LD1:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 1), align 4
-; SSE2-NEXT:    [[LD2:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 2), align 4
-; SSE2-NEXT:    [[LD3:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 3), align 4
-; SSE2-NEXT:    [[LD4:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 4), align 4
-; SSE2-NEXT:    [[LD5:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 5), align 4
-; SSE2-NEXT:    [[LD6:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 6), align 4
-; SSE2-NEXT:    [[LD7:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 7), align 4
-; SSE2-NEXT:    [[LD8:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 8), align 4
-; SSE2-NEXT:    [[LD9:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 9), align 4
-; SSE2-NEXT:    [[LD10:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 10), align 4
-; SSE2-NEXT:    [[LD11:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 11), align 4
-; SSE2-NEXT:    [[LD12:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 12), align 4
-; SSE2-NEXT:    [[LD13:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 13), align 4
-; SSE2-NEXT:    [[LD14:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 14), align 4
-; SSE2-NEXT:    [[LD15:%.*]] = load float, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 15), align 4
+; SSE2-NEXT:    [[LD1:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @src32, i64 4), align 4
+; SSE2-NEXT:    [[LD2:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @src32, i64 8), align 4
+; SSE2-NEXT:    [[LD3:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @src32, i64 12), align 4
+; SSE2-NEXT:    [[LD4:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @src32, i64 16), align 4
+; SSE2-NEXT:    [[LD5:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @src32, i64 20), align 4
+; SSE2-NEXT:    [[LD6:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @src32, i64 24), align 4
+; SSE2-NEXT:    [[LD7:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @src32, i64 28), align 4
+; SSE2-NEXT:    [[LD8:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @src32, i64 32), align 4
+; SSE2-NEXT:    [[LD9:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @src32, i64 36), align 4
+; SSE2-NEXT:    [[LD10:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @src32, i64 40), align 4
+; SSE2-NEXT:    [[LD11:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @src32, i64 44), align 4
+; SSE2-NEXT:    [[LD12:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @src32, i64 48), align 4
+; SSE2-NEXT:    [[LD13:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @src32, i64 52), align 4
+; SSE2-NEXT:    [[LD14:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @src32, i64 56), align 4
+; SSE2-NEXT:    [[LD15:%.*]] = load float, ptr getelementptr inbounds (i8, ptr @src32, i64 60), align 4
 ; SSE2-NEXT:    [[TRUNC0:%.*]] = call float @llvm.trunc.f32(float [[LD0]])
 ; SSE2-NEXT:    [[TRUNC1:%.*]] = call float @llvm.trunc.f32(float [[LD1]])
 ; SSE2-NEXT:    [[TRUNC2:%.*]] = call float @llvm.trunc.f32(float [[LD2]])
@@ -2052,54 +2052,54 @@ define void @trunc_16f32() #0 {
 ; SSE2-NEXT:    [[TRUNC14:%.*]] = call float @llvm.trunc.f32(float [[LD14]])
 ; SSE2-NEXT:    [[TRUNC15:%.*]] = call float @llvm.trunc.f32(float [[LD15]])
 ; SSE2-NEXT:    store float [[TRUNC0]], ptr @dst32, align 4
-; SSE2-NEXT:    store float [[TRUNC1]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 1), align 4
-; SSE2-NEXT:    store float [[TRUNC2]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 2), align 4
-; SSE2-NEXT:    store float [[TRUNC3]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 3), align 4
-; SSE2-NEXT:    store float [[TRUNC4]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 4), align 4
-; SSE2-NEXT:    store float [[TRUNC5]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 5), align 4
-; SSE2-NEXT:    store float [[TRUNC6]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 6), align 4
-; SSE2-NEXT:    store float [[TRUNC7]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 7), align 4
-; SSE2-NEXT:    store float [[TRUNC8]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 8), align 4
-; SSE2-NEXT:    store float [[TRUNC9]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 9), align 4
-; SSE2-NEXT:    store float [[TRUNC10]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 10), align 4
-; SSE2-NEXT:    store float [[TRUNC11]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 11), align 4
-; SSE2-NEXT:    store float [[TRUNC12]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 12), align 4
-; SSE2-NEXT:    store float [[TRUNC13]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 13), align 4
-; SSE2-NEXT:    store float [[TRUNC14]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 14), align 4
-; SSE2-NEXT:    store float [[TRUNC15]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 15), align 4
+; SSE2-NEXT:    store float [[TRUNC1]], ptr getelementptr inbounds (i8, ptr @dst32, i64 4), align 4
+; SSE2-NEXT:    store float [[TRUNC2]], ptr getelementptr inbounds (i8, ptr @dst32, i64 8), align 4
+; SSE2-NEXT:    store float [[TRUNC3]], ptr getelementptr inbounds (i8, ptr @dst32, i64 12), align 4
+; SSE2-NEXT:    store float [[TRUNC4]], ptr getelementptr inbounds (i8, ptr @dst32, i64 16), align 4
+; SSE2-NEXT:    store float [[TRUNC5]], ptr getelementptr inbounds (i8, ptr @dst32, i64 20), align 4
+; SSE2-NEXT:    store float [[TRUNC6]], ptr getelementptr inbounds (i8, ptr @dst32, i64 24), align 4
+; SSE2-NEXT:    store float [[TRUNC7]], ptr getelementptr inbounds (i8, ptr @dst32, i64 28), align 4
+; SSE2-NEXT:    store float [[TRUNC8]], ptr getelementptr inbounds (i8, ptr @dst32, i64 32), align 4
+; SSE2-NEXT:    store float [[TRUNC9]], ptr getelementptr inbounds (i8, ptr @dst32, i64 36), align 4
+; SSE2-NEXT:    store float [[TRUNC10]], ptr getelementptr inbounds (i8, ptr @dst32, i64 40), align 4
+; SSE2-NEXT:    store float [[TRUNC11]], ptr getelementptr inbounds (i8, ptr @dst32, i64 44), align 4
+; SSE2-NEXT:    store float [[TRUNC12]], ptr getelementptr inbounds (i8, ptr @dst32, i64 48), align 4
+; SSE2-NEXT:    store float [[TRUNC13]], ptr getelementptr inbounds (i8, ptr @dst32, i64 52), align 4
+; SSE2-NEXT:    store float [[TRUNC14]], ptr getelementptr inbounds (i8, ptr @dst32, i64 56), align 4
+; SSE2-NEXT:    store float [[TRUNC15]], ptr getelementptr inbounds (i8, ptr @dst32, i64 60), align 4
 ; SSE2-NEXT:    ret void
 ;
 ; SSE41-LABEL: @trunc_16f32(
 ; SSE41-NEXT:    [[TMP1:%.*]] = load <4 x float>, ptr @src32, align 4
 ; SSE41-NEXT:    [[TMP2:%.*]] = call <4 x float> @llvm.trunc.v4f32(<4 x float> [[TMP1]])
 ; SSE41-NEXT:    store <4 x float> [[TMP2]], ptr @dst32, align 4
-; SSE41-NEXT:    [[TMP3:%.*]] = load <4 x float>, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 4), align 4
+; SSE41-NEXT:    [[TMP3:%.*]] = load <4 x float>, ptr getelementptr inbounds (i8, ptr @src32, i64 16), align 4
 ; SSE41-NEXT:    [[TMP4:%.*]] = call <4 x float> @llvm.trunc.v4f32(<4 x float> [[TMP3]])
-; SSE41-NEXT:    store <4 x float> [[TMP4]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 4), align 4
-; SSE41-NEXT:    [[TMP5:%.*]] = load <4 x float>, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 8), align 4
+; SSE41-NEXT:    store <4 x float> [[TMP4]], ptr getelementptr inbounds (i8, ptr @dst32, i64 16), align 4
+; SSE41-NEXT:    [[TMP5:%.*]] = load <4 x float>, ptr getelementptr inbounds (i8, ptr @src32, i64 32), align 4
 ; SSE41-NEXT:    [[TMP6:%.*]] = call <4 x float> @llvm.trunc.v4f32(<4 x float> [[TMP5]])
-; SSE41-NEXT:    store <4 x float> [[TMP6]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 8), align 4
-; SSE41-NEXT:    [[TMP7:%.*]] = load <4 x float>, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 12), align 4
+; SSE41-NEXT:    store <4 x float> [[TMP6]], ptr getelementptr inbounds (i8, ptr @dst32, i64 32), align 4
+; SSE41-NEXT:    [[TMP7:%.*]] = load <4 x float>, ptr getelementptr inbounds (i8, ptr @src32, i64 48), align 4
 ; SSE41-NEXT:    [[TMP8:%.*]] = call <4 x float> @llvm.trunc.v4f32(<4 x float> [[TMP7]])
-; SSE41-NEXT:    store <4 x float> [[TMP8]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 12), align 4
+; SSE41-NEXT:    store <4 x float> [[TMP8]], ptr getelementptr inbounds (i8, ptr @dst32, i64 48), align 4
 ; SSE41-NEXT:    ret void
 ;
 ; AVX1-LABEL: @trunc_16f32(
 ; AVX1-NEXT:    [[TMP1:%.*]] = load <8 x float>, ptr @src32, align 4
 ; AVX1-NEXT:    [[TMP2:%.*]] = call <8 x float> @llvm.trunc.v8f32(<8 x float> [[TMP1]])
 ; AVX1-NEXT:    store <8 x float> [[TMP2]], ptr @dst32, align 4
-; AVX1-NEXT:    [[TMP3:%.*]] = load <8 x float>, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 8), align 4
+; AVX1-NEXT:    [[TMP3:%.*]] = load <8 x float>, ptr getelementptr inbounds (i8, ptr @src32, i64 32), align 4
 ; AVX1-NEXT:    [[TMP4:%.*]] = call <8 x float> @llvm.trunc.v8f32(<8 x float> [[TMP3]])
-; AVX1-NEXT:    store <8 x float> [[TMP4]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 8), align 4
+; AVX1-NEXT:    store <8 x float> [[TMP4]], ptr getelementptr inbounds (i8, ptr @dst32, i64 32), align 4
 ; AVX1-NEXT:    ret void
 ;
 ; AVX2-LABEL: @trunc_16f32(
 ; AVX2-NEXT:    [[TMP1:%.*]] = load <8 x float>, ptr @src32, align 4
 ; AVX2-NEXT:    [[TMP2:%.*]] = call <8 x float> @llvm.trunc.v8f32(<8 x float> [[TMP1]])
 ; AVX2-NEXT:    store <8 x float> [[TMP2]], ptr @dst32, align 4
-; AVX2-NEXT:    [[TMP3:%.*]] = load <8 x float>, ptr getelementptr inbounds ([16 x float], ptr @src32, i32 0, i64 8), align 4
+; AVX2-NEXT:    [[TMP3:%.*]] = load <8 x float>, ptr getelementptr inbounds (i8, ptr @src32, i64 32), align 4
 ; AVX2-NEXT:    [[TMP4:%.*]] = call <8 x float> @llvm.trunc.v8f32(<8 x float> [[TMP3]])
-; AVX2-NEXT:    store <8 x float> [[TMP4]], ptr getelementptr inbounds ([16 x float], ptr @dst32, i32 0, i64 8), align 4
+; AVX2-NEXT:    store <8 x float> [[TMP4]], ptr getelementptr inbounds (i8, ptr @dst32, i64 32), align 4
 ; AVX2-NEXT:    ret void
 ;
 ; AVX512-LABEL: @trunc_16f32(

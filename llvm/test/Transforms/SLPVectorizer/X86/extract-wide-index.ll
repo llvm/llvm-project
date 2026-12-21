@@ -26,7 +26,7 @@ define void @same_vector(<4 x float> %v, float %s, float %t, ptr %p) {
 ; CHECK-NEXT:    [[X0:%.*]] = fadd float [[A]], [[S]]
 ; CHECK-NEXT:    [[X1:%.*]] = fadd float [[B]], [[T]]
 ; CHECK-NEXT:    store float [[X0]], ptr [[P]], align 4
-; CHECK-NEXT:    [[P1:%.*]] = getelementptr float, ptr [[P]], i64 1
+; CHECK-NEXT:    [[P1:%.*]] = getelementptr i8, ptr [[P]], i64 4
 ; CHECK-NEXT:    store float [[X1]], ptr [[P1]], align 4
 ; CHECK-NEXT:    ret void
 ;
@@ -52,7 +52,7 @@ define void @same_scalable_vector(<vscale x 4 x float> %v, float %s, float %t, f
 ; CHECK-NEXT:    [[X0:%.*]] = fmul float [[Y0]], [[U]]
 ; CHECK-NEXT:    [[X1:%.*]] = fmul float [[W]], [[Y1]]
 ; CHECK-NEXT:    store float [[X0]], ptr [[P]], align 4
-; CHECK-NEXT:    [[P1:%.*]] = getelementptr float, ptr [[P]], i64 1
+; CHECK-NEXT:    [[P1:%.*]] = getelementptr i8, ptr [[P]], i64 4
 ; CHECK-NEXT:    store float [[X1]], ptr [[P1]], align 4
 ; CHECK-NEXT:    ret void
 ;

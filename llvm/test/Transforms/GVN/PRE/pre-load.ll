@@ -69,20 +69,20 @@ block4:
 define i32 @test3(ptr %p, ptr %q, ptr %Hack, i1 %C) {
 ; CHECK-LABEL: @test3(
 ; CHECK-NEXT:  block1:
-; CHECK-NEXT:    [[B:%.*]] = getelementptr i32, ptr [[Q:%.*]], i32 1
+; CHECK-NEXT:    [[B:%.*]] = getelementptr i8, ptr [[Q:%.*]], i64 4
 ; CHECK-NEXT:    store ptr [[B]], ptr [[HACK:%.*]], align 8
 ; CHECK-NEXT:    br i1 [[C:%.*]], label [[BLOCK2:%.*]], label [[BLOCK3:%.*]]
 ; CHECK:       block2:
 ; CHECK-NEXT:    [[PRE_PRE:%.*]] = load i32, ptr [[B]], align 4
 ; CHECK-NEXT:    br label [[BLOCK4:%.*]]
 ; CHECK:       block3:
-; CHECK-NEXT:    [[A:%.*]] = getelementptr i32, ptr [[P:%.*]], i32 1
+; CHECK-NEXT:    [[A:%.*]] = getelementptr i8, ptr [[P:%.*]], i64 4
 ; CHECK-NEXT:    store i32 0, ptr [[A]], align 4
 ; CHECK-NEXT:    br label [[BLOCK4]]
 ; CHECK:       block4:
 ; CHECK-NEXT:    [[PRE:%.*]] = phi i32 [ 0, [[BLOCK3]] ], [ [[PRE_PRE]], [[BLOCK2]] ]
 ; CHECK-NEXT:    [[P2:%.*]] = phi ptr [ [[P]], [[BLOCK3]] ], [ [[Q]], [[BLOCK2]] ]
-; CHECK-NEXT:    [[P3:%.*]] = getelementptr i32, ptr [[P2]], i32 1
+; CHECK-NEXT:    [[P3:%.*]] = getelementptr i8, ptr [[P2]], i64 4
 ; CHECK-NEXT:    ret i32 [[PRE]]
 ;
 block1:
@@ -112,19 +112,19 @@ define i32 @test4(ptr %p, ptr %q, ptr %Hack, i1 %C) {
 ; CHECK-NEXT:  block1:
 ; CHECK-NEXT:    br i1 [[C:%.*]], label [[BLOCK2:%.*]], label [[BLOCK3:%.*]]
 ; CHECK:       block2:
-; CHECK-NEXT:    [[P3_PHI_TRANS_INSERT:%.*]] = getelementptr i32, ptr [[Q:%.*]], i32 1
+; CHECK-NEXT:    [[P3_PHI_TRANS_INSERT:%.*]] = getelementptr i8, ptr [[Q:%.*]], i64 4
 ; CHECK-NEXT:    [[PRE_PRE:%.*]] = load i32, ptr [[P3_PHI_TRANS_INSERT]], align 4
 ; CHECK-NEXT:    br label [[BLOCK4:%.*]]
 ; CHECK:       block3:
-; CHECK-NEXT:    [[B:%.*]] = getelementptr i32, ptr [[Q]], i32 1
+; CHECK-NEXT:    [[B:%.*]] = getelementptr i8, ptr [[Q]], i64 4
 ; CHECK-NEXT:    store ptr [[B]], ptr [[HACK:%.*]], align 8
-; CHECK-NEXT:    [[A:%.*]] = getelementptr i32, ptr [[P:%.*]], i32 1
+; CHECK-NEXT:    [[A:%.*]] = getelementptr i8, ptr [[P:%.*]], i64 4
 ; CHECK-NEXT:    store i32 0, ptr [[A]], align 4
 ; CHECK-NEXT:    br label [[BLOCK4]]
 ; CHECK:       block4:
 ; CHECK-NEXT:    [[PRE:%.*]] = phi i32 [ 0, [[BLOCK3]] ], [ [[PRE_PRE]], [[BLOCK2]] ]
 ; CHECK-NEXT:    [[P2:%.*]] = phi ptr [ [[P]], [[BLOCK3]] ], [ [[Q]], [[BLOCK2]] ]
-; CHECK-NEXT:    [[P3:%.*]] = getelementptr i32, ptr [[P2]], i32 1
+; CHECK-NEXT:    [[P3:%.*]] = getelementptr i8, ptr [[P2]], i64 4
 ; CHECK-NEXT:    ret i32 [[PRE]]
 ;
 block1:
@@ -154,19 +154,19 @@ define i32 @test4_nuw(ptr %p, ptr %q, ptr %Hack, i1 %C) {
 ; CHECK-NEXT:  block1:
 ; CHECK-NEXT:    br i1 [[C:%.*]], label [[BLOCK2:%.*]], label [[BLOCK3:%.*]]
 ; CHECK:       block2:
-; CHECK-NEXT:    [[P3_PHI_TRANS_INSERT:%.*]] = getelementptr nuw i32, ptr [[Q:%.*]], i32 1
+; CHECK-NEXT:    [[P3_PHI_TRANS_INSERT:%.*]] = getelementptr nuw i8, ptr [[Q:%.*]], i64 4
 ; CHECK-NEXT:    [[PRE_PRE:%.*]] = load i32, ptr [[P3_PHI_TRANS_INSERT]], align 4
 ; CHECK-NEXT:    br label [[BLOCK4:%.*]]
 ; CHECK:       block3:
-; CHECK-NEXT:    [[B:%.*]] = getelementptr i32, ptr [[Q]], i32 1
+; CHECK-NEXT:    [[B:%.*]] = getelementptr i8, ptr [[Q]], i64 4
 ; CHECK-NEXT:    store ptr [[B]], ptr [[HACK:%.*]], align 8
-; CHECK-NEXT:    [[A:%.*]] = getelementptr i32, ptr [[P:%.*]], i32 1
+; CHECK-NEXT:    [[A:%.*]] = getelementptr i8, ptr [[P:%.*]], i64 4
 ; CHECK-NEXT:    store i32 0, ptr [[A]], align 4
 ; CHECK-NEXT:    br label [[BLOCK4]]
 ; CHECK:       block4:
 ; CHECK-NEXT:    [[PRE:%.*]] = phi i32 [ 0, [[BLOCK3]] ], [ [[PRE_PRE]], [[BLOCK2]] ]
 ; CHECK-NEXT:    [[P2:%.*]] = phi ptr [ [[P]], [[BLOCK3]] ], [ [[Q]], [[BLOCK2]] ]
-; CHECK-NEXT:    [[P3:%.*]] = getelementptr nuw i32, ptr [[P2]], i32 1
+; CHECK-NEXT:    [[P3:%.*]] = getelementptr nuw i8, ptr [[P2]], i64 4
 ; CHECK-NEXT:    ret i32 [[PRE]]
 ;
 block1:
@@ -210,8 +210,8 @@ define void @test5(i32 %N, ptr nocapture %G) nounwind ssp {
 ; CHECK-NEXT:    [[TMP2:%.*]] = phi double [ [[DOTPRE]], [[BB_NPH]] ], [ [[TMP3:%.*]], [[BB]] ]
 ; CHECK-NEXT:    [[INDVAR:%.*]] = phi i64 [ 0, [[BB_NPH]] ], [ [[TMP6:%.*]], [[BB]] ]
 ; CHECK-NEXT:    [[TMP6]] = add i64 [[INDVAR]], 1
-; CHECK-NEXT:    [[SCEVGEP:%.*]] = getelementptr double, ptr [[G]], i64 [[TMP6]]
-; CHECK-NEXT:    [[SCEVGEP7:%.*]] = getelementptr double, ptr [[G]], i64 [[INDVAR]]
+; CHECK-NEXT:    [[SCEVGEP:%.*]] = getelementptr [8 x i8], ptr [[G]], i64 [[TMP6]]
+; CHECK-NEXT:    [[SCEVGEP7:%.*]] = getelementptr [8 x i8], ptr [[G]], i64 [[INDVAR]]
 ; CHECK-NEXT:    [[TMP3]] = load double, ptr [[SCEVGEP]], align 8
 ; CHECK-NEXT:    [[TMP4:%.*]] = fadd double [[TMP2]], [[TMP3]]
 ; CHECK-NEXT:    store double [[TMP4]], ptr [[SCEVGEP7]], align 8
@@ -268,8 +268,8 @@ define void @test6(i32 %N, ptr nocapture %G) nounwind ssp {
 ; CHECK-NEXT:    [[TMP2:%.*]] = phi double [ [[DOTPRE]], [[BB_NPH]] ], [ [[TMP4:%.*]], [[BB]] ]
 ; CHECK-NEXT:    [[INDVAR:%.*]] = phi i64 [ 0, [[BB_NPH]] ], [ [[TMP6:%.*]], [[BB]] ]
 ; CHECK-NEXT:    [[TMP6]] = add i64 [[INDVAR]], 1
-; CHECK-NEXT:    [[SCEVGEP:%.*]] = getelementptr double, ptr [[G]], i64 [[TMP6]]
-; CHECK-NEXT:    [[SCEVGEP7:%.*]] = getelementptr double, ptr [[G]], i64 [[INDVAR]]
+; CHECK-NEXT:    [[SCEVGEP:%.*]] = getelementptr [8 x i8], ptr [[G]], i64 [[TMP6]]
+; CHECK-NEXT:    [[SCEVGEP7:%.*]] = getelementptr [8 x i8], ptr [[G]], i64 [[INDVAR]]
 ; CHECK-NEXT:    [[TMP3:%.*]] = load double, ptr [[SCEVGEP]], align 8
 ; CHECK-NEXT:    [[TMP4]] = fadd double [[TMP2]], [[TMP3]]
 ; CHECK-NEXT:    store double [[TMP4]], ptr [[SCEVGEP]], align 8
@@ -317,7 +317,7 @@ return:
 define void @test7(i32 %N, ptr nocapture %G) nounwind ssp {
 ; CHECK-LABEL: @test7(
 ; CHECK-NEXT:  entry:
-; CHECK-NEXT:    [[TMP0:%.*]] = getelementptr double, ptr [[G:%.*]], i64 1
+; CHECK-NEXT:    [[TMP0:%.*]] = getelementptr i8, ptr [[G:%.*]], i64 8
 ; CHECK-NEXT:    store double 1.000000e+00, ptr [[TMP0]], align 8
 ; CHECK-NEXT:    [[TMP1:%.*]] = add i32 [[N:%.*]], -1
 ; CHECK-NEXT:    [[TMP2:%.*]] = icmp sgt i32 [[TMP1]], 1
@@ -330,9 +330,9 @@ define void @test7(i32 %N, ptr nocapture %G) nounwind ssp {
 ; CHECK-NEXT:    [[TMP3:%.*]] = phi double [ 1.000000e+00, [[BB_NPH]] ], [ [[TMP5:%.*]], [[BB]] ]
 ; CHECK-NEXT:    [[INDVAR:%.*]] = phi i64 [ 0, [[BB_NPH]] ], [ [[TMP9:%.*]], [[BB]] ]
 ; CHECK-NEXT:    [[TMP8:%.*]] = add i64 [[INDVAR]], 2
-; CHECK-NEXT:    [[SCEVGEP:%.*]] = getelementptr double, ptr [[G]], i64 [[TMP8]]
+; CHECK-NEXT:    [[SCEVGEP:%.*]] = getelementptr [8 x i8], ptr [[G]], i64 [[TMP8]]
 ; CHECK-NEXT:    [[TMP9]] = add i64 [[INDVAR]], 1
-; CHECK-NEXT:    [[SCEVGEP10:%.*]] = getelementptr double, ptr [[G]], i64 [[TMP9]]
+; CHECK-NEXT:    [[SCEVGEP10:%.*]] = getelementptr [8 x i8], ptr [[G]], i64 [[TMP9]]
 ; CHECK-NEXT:    [[TMP4:%.*]] = load double, ptr [[SCEVGEP]], align 8
 ; CHECK-NEXT:    [[TMP5]] = fadd double [[TMP3]], [[TMP4]]
 ; CHECK-NEXT:    store double [[TMP5]], ptr [[SCEVGEP]], align 8
@@ -379,17 +379,17 @@ define i32 @test8(ptr %p, ptr %q, ptr %Hack, i1 %C) {
 ; CHECK-NEXT:  block1:
 ; CHECK-NEXT:    br i1 [[C:%.*]], label [[BLOCK2:%.*]], label [[BLOCK3:%.*]]
 ; CHECK:       block2:
-; CHECK-NEXT:    [[P3_PHI_TRANS_INSERT:%.*]] = getelementptr i32, ptr [[Q:%.*]], i32 1
+; CHECK-NEXT:    [[P3_PHI_TRANS_INSERT:%.*]] = getelementptr i8, ptr [[Q:%.*]], i64 4
 ; CHECK-NEXT:    [[PRE_PRE:%.*]] = load i32, ptr [[P3_PHI_TRANS_INSERT]], align 4
 ; CHECK-NEXT:    br label [[BLOCK4:%.*]]
 ; CHECK:       block3:
-; CHECK-NEXT:    [[A:%.*]] = getelementptr i32, ptr [[P:%.*]], i32 1
+; CHECK-NEXT:    [[A:%.*]] = getelementptr i8, ptr [[P:%.*]], i64 4
 ; CHECK-NEXT:    store i32 0, ptr [[A]], align 4
 ; CHECK-NEXT:    br label [[BLOCK4]]
 ; CHECK:       block4:
 ; CHECK-NEXT:    [[PRE:%.*]] = phi i32 [ 0, [[BLOCK3]] ], [ [[PRE_PRE]], [[BLOCK2]] ]
 ; CHECK-NEXT:    [[P2:%.*]] = phi ptr [ [[P]], [[BLOCK3]] ], [ [[Q]], [[BLOCK2]] ]
-; CHECK-NEXT:    [[P3:%.*]] = getelementptr i32, ptr [[P2]], i32 1
+; CHECK-NEXT:    [[P3:%.*]] = getelementptr i8, ptr [[P2]], i64 4
 ; CHECK-NEXT:    ret i32 [[PRE]]
 ;
 block1:
@@ -426,16 +426,16 @@ define void @test9(i32 %N, ptr nocapture %G) nounwind ssp {
 ; CHECK:       bb.nph:
 ; CHECK-NEXT:    [[TMP:%.*]] = sext i32 [[TMP0]] to i64
 ; CHECK-NEXT:    [[TMP7:%.*]] = add i64 [[TMP]], -1
-; CHECK-NEXT:    [[SCEVGEP10_PHI_TRANS_INSERT:%.*]] = getelementptr double, ptr [[G:%.*]], i64 1
+; CHECK-NEXT:    [[SCEVGEP10_PHI_TRANS_INSERT:%.*]] = getelementptr [8 x i8], ptr [[G:%.*]], i64 1
 ; CHECK-NEXT:    [[DOTPRE:%.*]] = load double, ptr [[SCEVGEP10_PHI_TRANS_INSERT]], align 8
 ; CHECK-NEXT:    br label [[BB:%.*]]
 ; CHECK:       bb:
 ; CHECK-NEXT:    [[TMP2:%.*]] = phi double [ [[DOTPRE]], [[BB_NPH]] ], [ [[TMP4:%.*]], [[BB]] ]
 ; CHECK-NEXT:    [[INDVAR:%.*]] = phi i64 [ 0, [[BB_NPH]] ], [ [[TMP9:%.*]], [[BB]] ]
 ; CHECK-NEXT:    [[TMP8:%.*]] = add i64 [[INDVAR]], 2
-; CHECK-NEXT:    [[SCEVGEP:%.*]] = getelementptr double, ptr [[G]], i64 [[TMP8]]
+; CHECK-NEXT:    [[SCEVGEP:%.*]] = getelementptr [8 x i8], ptr [[G]], i64 [[TMP8]]
 ; CHECK-NEXT:    [[TMP9]] = add i64 [[INDVAR]], 1
-; CHECK-NEXT:    [[SCEVGEP10:%.*]] = getelementptr double, ptr [[G]], i64 [[TMP9]]
+; CHECK-NEXT:    [[SCEVGEP10:%.*]] = getelementptr [8 x i8], ptr [[G]], i64 [[TMP9]]
 ; CHECK-NEXT:    [[TMP3:%.*]] = load double, ptr [[SCEVGEP]], align 8
 ; CHECK-NEXT:    [[TMP4]] = fadd double [[TMP2]], [[TMP3]]
 ; CHECK-NEXT:    store double [[TMP4]], ptr [[SCEVGEP]], align 8
@@ -491,7 +491,7 @@ define void @test10(i32 %N, ptr nocapture %G) nounwind ssp {
 ; CHECK:       bb.nph:
 ; CHECK-NEXT:    [[TMP:%.*]] = sext i32 [[TMP0]] to i64
 ; CHECK-NEXT:    [[TMP8:%.*]] = add i64 [[TMP]], -1
-; CHECK-NEXT:    [[SCEVGEP12_PHI_TRANS_INSERT:%.*]] = getelementptr double, ptr [[G:%.*]], i64 1
+; CHECK-NEXT:    [[SCEVGEP12_PHI_TRANS_INSERT:%.*]] = getelementptr [8 x i8], ptr [[G:%.*]], i64 1
 ; CHECK-NEXT:    [[DOTPRE:%.*]] = load double, ptr [[SCEVGEP12_PHI_TRANS_INSERT]], align 8
 ; CHECK-NEXT:    [[DOTPRE1:%.*]] = load double, ptr [[G]], align 8
 ; CHECK-NEXT:    br label [[BB:%.*]]
@@ -499,11 +499,11 @@ define void @test10(i32 %N, ptr nocapture %G) nounwind ssp {
 ; CHECK-NEXT:    [[TMP2:%.*]] = phi double [ [[DOTPRE1]], [[BB_NPH]] ], [ [[TMP6:%.*]], [[BB]] ]
 ; CHECK-NEXT:    [[TMP3:%.*]] = phi double [ [[DOTPRE]], [[BB_NPH]] ], [ [[TMP4:%.*]], [[BB]] ]
 ; CHECK-NEXT:    [[INDVAR:%.*]] = phi i64 [ 0, [[BB_NPH]] ], [ [[TMP11:%.*]], [[BB]] ]
-; CHECK-NEXT:    [[SCEVGEP:%.*]] = getelementptr double, ptr [[G]], i64 [[INDVAR]]
+; CHECK-NEXT:    [[SCEVGEP:%.*]] = getelementptr [8 x i8], ptr [[G]], i64 [[INDVAR]]
 ; CHECK-NEXT:    [[TMP9:%.*]] = add i64 [[INDVAR]], 2
-; CHECK-NEXT:    [[SCEVGEP10:%.*]] = getelementptr double, ptr [[G]], i64 [[TMP9]]
+; CHECK-NEXT:    [[SCEVGEP10:%.*]] = getelementptr [8 x i8], ptr [[G]], i64 [[TMP9]]
 ; CHECK-NEXT:    [[TMP11]] = add i64 [[INDVAR]], 1
-; CHECK-NEXT:    [[SCEVGEP12:%.*]] = getelementptr double, ptr [[G]], i64 [[TMP11]]
+; CHECK-NEXT:    [[SCEVGEP12:%.*]] = getelementptr [8 x i8], ptr [[G]], i64 [[TMP11]]
 ; CHECK-NEXT:    [[TMP4]] = load double, ptr [[SCEVGEP10]], align 8
 ; CHECK-NEXT:    [[TMP5:%.*]] = fadd double [[TMP3]], [[TMP4]]
 ; CHECK-NEXT:    [[TMP6]] = fadd double [[TMP5]], [[TMP2]]
@@ -1184,20 +1184,20 @@ if.end:
 define i32 @pre_load_no_reuse_stronger_gep_flags(ptr %p, ptr %q, ptr %out, i1 %c) {
 ; CHECK-LABEL: @pre_load_no_reuse_stronger_gep_flags(
 ; CHECK-NEXT:  entry:
-; CHECK-NEXT:    [[Q_1:%.*]] = getelementptr i32, ptr [[Q:%.*]], i64 1
+; CHECK-NEXT:    [[Q_1:%.*]] = getelementptr i8, ptr [[Q:%.*]], i64 4
 ; CHECK-NEXT:    store ptr [[Q_1]], ptr [[OUT:%.*]], align 8
 ; CHECK-NEXT:    br i1 [[C:%.*]], label [[LEFT:%.*]], label [[RIGHT:%.*]]
 ; CHECK:       left:
 ; CHECK-NEXT:    [[V_PRE:%.*]] = load i32, ptr [[Q_1]], align 4
 ; CHECK-NEXT:    br label [[JOIN:%.*]]
 ; CHECK:       right:
-; CHECK-NEXT:    [[P_1:%.*]] = getelementptr i32, ptr [[P:%.*]], i64 1
+; CHECK-NEXT:    [[P_1:%.*]] = getelementptr i8, ptr [[P:%.*]], i64 4
 ; CHECK-NEXT:    store i32 0, ptr [[P_1]], align 4
 ; CHECK-NEXT:    br label [[JOIN]]
 ; CHECK:       join:
 ; CHECK-NEXT:    [[V:%.*]] = phi i32 [ [[V_PRE]], [[LEFT]] ], [ 0, [[RIGHT]] ]
 ; CHECK-NEXT:    [[PTR:%.*]] = phi ptr [ [[Q]], [[LEFT]] ], [ [[P]], [[RIGHT]] ]
-; CHECK-NEXT:    [[PTR_1:%.*]] = getelementptr i32, ptr [[PTR]], i64 1
+; CHECK-NEXT:    [[PTR_1:%.*]] = getelementptr i8, ptr [[PTR]], i64 4
 ; CHECK-NEXT:    ret i32 [[V]]
 ;
 entry:

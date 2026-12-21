@@ -9,17 +9,17 @@ declare noalias ptr @malloc(i64) nounwind allocsize(0)
 define void @f() nounwind {
 ; CHECK-LABEL: @f(
 ; CHECK-NEXT:    [[TMP1:%.*]] = tail call ptr @malloc(i64 32)
-; CHECK-NEXT:    [[IDX:%.*]] = getelementptr inbounds i32, ptr [[TMP1]], i64 8
+; CHECK-NEXT:    [[IDX:%.*]] = getelementptr inbounds i8, ptr [[TMP1]], i64 32
 ; CHECK-NEXT:    br label [[TRAP:%.*]]
 ; CHECK:       2:
 ; CHECK-NEXT:    store i32 3, ptr [[IDX]], align 4
 ; CHECK-NEXT:    [[TMP3:%.*]] = tail call ptr @malloc(i64 32)
-; CHECK-NEXT:    [[IDX2:%.*]] = getelementptr inbounds i32, ptr [[TMP3]], i64 8
+; CHECK-NEXT:    [[IDX2:%.*]] = getelementptr inbounds i8, ptr [[TMP3]], i64 32
 ; CHECK-NEXT:    br label [[TRAP1:%.*]]
 ; CHECK:       4:
 ; CHECK-NEXT:    store i32 3, ptr [[IDX2]], align 4
 ; CHECK-NEXT:    [[TMP5:%.*]] = tail call ptr @malloc(i64 32)
-; CHECK-NEXT:    [[IDX3:%.*]] = getelementptr inbounds i32, ptr [[TMP5]], i64 8
+; CHECK-NEXT:    [[IDX3:%.*]] = getelementptr inbounds i8, ptr [[TMP5]], i64 32
 ; CHECK-NEXT:    br label [[TRAP2:%.*]]
 ; CHECK:       6:
 ; CHECK-NEXT:    store i32 3, ptr [[IDX3]], align 4

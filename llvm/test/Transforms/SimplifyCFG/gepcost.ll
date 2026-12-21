@@ -11,7 +11,7 @@ define void @f(i1 %c) {
 ; CHECK-NEXT:  entr:
 ; CHECK-NEXT:    br i1 [[C:%.*]], label [[NEXT:%.*]], label [[EXIT:%.*]]
 ; CHECK:       next:
-; CHECK-NEXT:    [[PAT:%.*]] = getelementptr [16 x i8], ptr @glob
+; CHECK-NEXT:    [[PAT:%.*]] = getelementptr i8, ptr @glob, i32 0
 ; CHECK-NEXT:    br label [[EXIT]]
 ; CHECK:       exit:
 ; CHECK-NEXT:    ret void

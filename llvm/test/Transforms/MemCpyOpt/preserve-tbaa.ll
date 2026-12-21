@@ -94,9 +94,9 @@ define void @memcpy_to_memset_neg_offset_aggregate_tbaa(ptr noalias %dst) {
 define void @merge_stores_same_tbaa(ptr %p) {
 ; CHECK-LABEL: define void @merge_stores_same_tbaa(
 ; CHECK-SAME: ptr [[P:%.*]]) {
-; CHECK-NEXT:    [[P1:%.*]] = getelementptr inbounds float, ptr [[P]], i64 1
-; CHECK-NEXT:    [[P2:%.*]] = getelementptr inbounds float, ptr [[P]], i64 2
-; CHECK-NEXT:    [[P3:%.*]] = getelementptr inbounds float, ptr [[P]], i64 3
+; CHECK-NEXT:    [[P1:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 4
+; CHECK-NEXT:    [[P2:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 8
+; CHECK-NEXT:    [[P3:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 12
 ; CHECK-NEXT:    call void @llvm.memset.p0.i64(ptr align 4 [[P]], i8 0, i64 16, i1 false), !tbaa [[TBAA14]], !alias.scope [[META4]], !noalias [[META7]]
 ; CHECK-NEXT:    ret void
 ;

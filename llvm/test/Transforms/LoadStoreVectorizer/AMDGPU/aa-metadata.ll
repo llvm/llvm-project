@@ -14,7 +14,7 @@ define amdgpu_kernel void @vectorize_alias_scope(ptr addrspace(1) nocapture %a, 
 ;
 ; NOSCOPE-LABEL: @vectorize_alias_scope(
 ; NOSCOPE-NEXT:  entry:
-; NOSCOPE-NEXT:    [[A_IDX_1:%.*]] = getelementptr inbounds float, ptr addrspace(1) [[A:%.*]], i64 1
+; NOSCOPE-NEXT:    [[A_IDX_1:%.*]] = getelementptr inbounds i8, ptr addrspace(1) [[A:%.*]], i64 4
 ; NOSCOPE-NEXT:    store float 0.000000e+00, ptr addrspace(1) [[A]], align 4, !noalias !0
 ; NOSCOPE-NEXT:    [[LD_C:%.*]] = load float, ptr addrspace(1) [[C:%.*]], align 4, !alias.scope !0
 ; NOSCOPE-NEXT:    store float 0.000000e+00, ptr addrspace(1) [[A_IDX_1]], align 4, !noalias !0

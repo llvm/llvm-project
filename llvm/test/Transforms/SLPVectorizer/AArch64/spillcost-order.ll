@@ -13,7 +13,7 @@ define void @test(ptr %ptr, ptr noalias %res) {
 ; CHECK-NEXT:    br label [[FOR_BODY:%.*]]
 ; CHECK:       for.body:
 ; CHECK-NEXT:    [[CALL_I_I:%.*]] = call ptr @get_ptr()
-; CHECK-NEXT:    [[GEP_1:%.*]] = getelementptr i32, ptr [[CALL_I_I]], i32 2
+; CHECK-NEXT:    [[GEP_1:%.*]] = getelementptr i8, ptr [[CALL_I_I]], i64 8
 ; CHECK-NEXT:    [[TMP1:%.*]] = load <2 x i32>, ptr [[CALL_I_I]], align 2
 ; CHECK-NEXT:    [[TMP3:%.*]] = load <2 x i32>, ptr [[GEP_1]], align 2
 ; CHECK-NEXT:    [[TMP4:%.*]] = zext <2 x i32> [[TMP1]] to <2 x i64>

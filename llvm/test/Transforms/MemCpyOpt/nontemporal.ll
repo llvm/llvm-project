@@ -9,19 +9,19 @@ define void @nontemporal_stores_1(ptr nocapture %dst) {
 ; CHECK-LABEL: @nontemporal_stores_1(
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    store <4 x float> zeroinitializer, ptr [[DST:%.*]], align 16, !nontemporal !0
-; CHECK-NEXT:    [[PTR1:%.*]] = getelementptr inbounds <4 x float>, ptr [[DST]], i64 1
+; CHECK-NEXT:    [[PTR1:%.*]] = getelementptr inbounds i8, ptr [[DST]], i64 16
 ; CHECK-NEXT:    store <4 x float> zeroinitializer, ptr [[PTR1]], align 16, !nontemporal !0
-; CHECK-NEXT:    [[PTR2:%.*]] = getelementptr inbounds <4 x float>, ptr [[DST]], i64 2
+; CHECK-NEXT:    [[PTR2:%.*]] = getelementptr inbounds i8, ptr [[DST]], i64 32
 ; CHECK-NEXT:    store <4 x float> zeroinitializer, ptr [[PTR2]], align 16, !nontemporal !0
-; CHECK-NEXT:    [[PTR3:%.*]] = getelementptr inbounds <4 x float>, ptr [[DST]], i64 3
+; CHECK-NEXT:    [[PTR3:%.*]] = getelementptr inbounds i8, ptr [[DST]], i64 48
 ; CHECK-NEXT:    store <4 x float> zeroinitializer, ptr [[PTR3]], align 16, !nontemporal !0
-; CHECK-NEXT:    [[PTR4:%.*]] = getelementptr inbounds <4 x float>, ptr [[DST]], i64 4
+; CHECK-NEXT:    [[PTR4:%.*]] = getelementptr inbounds i8, ptr [[DST]], i64 64
 ; CHECK-NEXT:    store <4 x float> zeroinitializer, ptr [[PTR4]], align 16, !nontemporal !0
-; CHECK-NEXT:    [[PTR5:%.*]] = getelementptr inbounds <4 x float>, ptr [[DST]], i64 5
+; CHECK-NEXT:    [[PTR5:%.*]] = getelementptr inbounds i8, ptr [[DST]], i64 80
 ; CHECK-NEXT:    store <4 x float> zeroinitializer, ptr [[PTR5]], align 16, !nontemporal !0
-; CHECK-NEXT:    [[PTR6:%.*]] = getelementptr inbounds <4 x float>, ptr [[DST]], i64 6
+; CHECK-NEXT:    [[PTR6:%.*]] = getelementptr inbounds i8, ptr [[DST]], i64 96
 ; CHECK-NEXT:    store <4 x float> zeroinitializer, ptr [[PTR6]], align 16, !nontemporal !0
-; CHECK-NEXT:    [[PTR7:%.*]] = getelementptr inbounds <4 x float>, ptr [[DST]], i64 7
+; CHECK-NEXT:    [[PTR7:%.*]] = getelementptr inbounds i8, ptr [[DST]], i64 112
 ; CHECK-NEXT:    store <4 x float> zeroinitializer, ptr [[PTR7]], align 16, !nontemporal !0
 ; CHECK-NEXT:    ret void
 ;
@@ -48,7 +48,7 @@ define void @nontemporal_stores_2(ptr nocapture %dst) {
 ; CHECK-LABEL: @nontemporal_stores_2(
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    store <4 x float> zeroinitializer, ptr [[DST:%.*]], align 16, !nontemporal !0
-; CHECK-NEXT:    [[PTR1:%.*]] = getelementptr inbounds <4 x float>, ptr [[DST]], i64 1
+; CHECK-NEXT:    [[PTR1:%.*]] = getelementptr inbounds i8, ptr [[DST]], i64 16
 ; CHECK-NEXT:    store <4 x float> zeroinitializer, ptr [[PTR1]], align 16, !nontemporal !0
 ; CHECK-NEXT:    ret void
 ;

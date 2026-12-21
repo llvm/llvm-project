@@ -88,7 +88,7 @@ define void @sext.nsuw.nw.pre.inc(ptr %buf, i32 %n) mustprogress {
 ; CHECK-NEXT:    --> {1,+,-2}<nw><%loop> U: full-set S: full-set Exits: <<Unknown>> LoopDispositions: { %loop: Computable }
 ; CHECK-NEXT:    %idx = sext i32 %j to i64
 ; CHECK-NEXT:    --> (1 + (sext i32 {0,+,-2}<nw><%loop> to i64))<nuw><nsw> U: [1,0) S: [-2147483647,2147483648) Exits: <<Unknown>> LoopDispositions: { %loop: Computable }
-; CHECK-NEXT:    %gep = getelementptr inbounds i64, ptr %buf, i64 %idx
+; CHECK-NEXT:    %gep = getelementptr inbounds [8 x i8], ptr %buf, i64 %idx
 ; CHECK-NEXT:    --> (8 + (8 * (sext i32 {0,+,-2}<nw><%loop> to i64))<nsw> + %buf) U: full-set S: full-set Exits: <<Unknown>> LoopDispositions: { %loop: Computable }
 ; CHECK-NEXT:  Determining loop execution counts for: @sext.nsuw.nw.pre.inc
 ; CHECK-NEXT:  Loop %loop: Unpredictable backedge-taken count.

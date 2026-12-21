@@ -115,7 +115,7 @@ define void @storechain_1fmul(ptr %dst, ptr %srcB, float %p, float %q, float %r,
 ; ENABLED-NEXT:    [[TMP5:%.*]] = fadd <2 x float> [[TMP1]], [[TMP3]]
 ; ENABLED-NEXT:    [[TMP6:%.*]] = shufflevector <2 x float> [[TMP4]], <2 x float> [[TMP5]], <2 x i32> <i32 0, i32 3>
 ; ENABLED-NEXT:    [[B0:%.*]] = load float, ptr [[SRCB]], align 4
-; ENABLED-NEXT:    [[GEPB1:%.*]] = getelementptr float, ptr [[SRCB]], i32 1
+; ENABLED-NEXT:    [[GEPB1:%.*]] = getelementptr i8, ptr [[SRCB]], i64 4
 ; ENABLED-NEXT:    [[TMP7:%.*]] = insertelement <4 x float> poison, float [[U]], i64 0
 ; ENABLED-NEXT:    [[TMP8:%.*]] = insertelement <4 x float> [[TMP7]], float [[P]], i64 1
 ; ENABLED-NEXT:    [[TMP9:%.*]] = insertelement <4 x float> [[TMP8]], float [[R]], i64 2
@@ -157,17 +157,17 @@ define void @storechain_1fmul(ptr %dst, ptr %srcB, float %p, float %q, float %r,
 ; DISABLED-NEXT:    [[TMP10:%.*]] = fsub <2 x float> [[TMP6]], [[TMP8]]
 ; DISABLED-NEXT:    [[TMP11:%.*]] = shufflevector <2 x float> [[TMP9]], <2 x float> [[TMP10]], <2 x i32> <i32 0, i32 3>
 ; DISABLED-NEXT:    [[C2:%.*]] = fadd float [[K]], [[L]]
-; DISABLED-NEXT:    [[GEPB2:%.*]] = getelementptr float, ptr [[SRCB]], i32 2
+; DISABLED-NEXT:    [[GEPB2:%.*]] = getelementptr i8, ptr [[SRCB]], i64 8
 ; DISABLED-NEXT:    [[B2:%.*]] = load float, ptr [[GEPB2]], align 4
 ; DISABLED-NEXT:    [[A2:%.*]] = extractelement <2 x float> [[TMP18]], i64 0
 ; DISABLED-NEXT:    [[FMA2:%.*]] = call float @llvm.fmuladd.f32(float [[A2]], float [[B2]], float [[C2]])
-; DISABLED-NEXT:    [[D1:%.*]] = getelementptr float, ptr [[DST]], i32 1
+; DISABLED-NEXT:    [[D1:%.*]] = getelementptr i8, ptr [[DST]], i64 4
 ; DISABLED-NEXT:    [[TMP12:%.*]] = load <2 x float>, ptr [[SRCB]], align 4
 ; DISABLED-NEXT:    [[TMP13:%.*]] = call <2 x float> @llvm.fmuladd.v2f32(<2 x float> [[TMP4]], <2 x float> [[TMP12]], <2 x float> [[TMP11]])
 ; DISABLED-NEXT:    [[X:%.*]] = extractelement <2 x float> [[TMP18]], i64 1
 ; DISABLED-NEXT:    store float [[X]], ptr [[DST]], align 4
 ; DISABLED-NEXT:    store <2 x float> [[TMP13]], ptr [[D1]], align 4
-; DISABLED-NEXT:    [[D3:%.*]] = getelementptr float, ptr [[DST]], i32 3
+; DISABLED-NEXT:    [[D3:%.*]] = getelementptr i8, ptr [[DST]], i64 12
 ; DISABLED-NEXT:    store float [[FMA2]], ptr [[D3]], align 4
 ; DISABLED-NEXT:    ret void
 ;
@@ -184,17 +184,17 @@ define void @storechain_1fmul(ptr %dst, ptr %srcB, float %p, float %q, float %r,
 ; COST-NEXT:    [[C0:%.*]] = fadd float [[E]], [[F]]
 ; COST-NEXT:    [[C1:%.*]] = fsub float [[G]], [[H]]
 ; COST-NEXT:    [[C2:%.*]] = fadd float [[K]], [[L]]
-; COST-NEXT:    [[GEPB2:%.*]] = getelementptr float, ptr [[SRCB]], i32 2
+; COST-NEXT:    [[GEPB2:%.*]] = getelementptr i8, ptr [[SRCB]], i64 8
 ; COST-NEXT:    [[B2:%.*]] = load float, ptr [[GEPB2]], align 4
 ; COST-NEXT:    [[FMA2:%.*]] = call float @llvm.fmuladd.f32(float [[A2]], float [[B2]], float [[C2]])
-; COST-NEXT:    [[D1:%.*]] = getelementptr float, ptr [[DST]], i32 1
+; COST-NEXT:    [[D1:%.*]] = getelementptr i8, ptr [[DST]], i64 4
 ; COST-NEXT:    [[TMP5:%.*]] = load <2 x float>, ptr [[SRCB]], align 4
 ; COST-NEXT:    [[TMP6:%.*]] = insertelement <2 x float> poison, float [[C0]], i64 0
 ; COST-NEXT:    [[TMP7:%.*]] = insertelement <2 x float> [[TMP6]], float [[C1]], i64 1
 ; COST-NEXT:    [[TMP8:%.*]] = call <2 x float> @llvm.fmuladd.v2f32(<2 x float> [[TMP4]], <2 x float> [[TMP5]], <2 x float> [[TMP7]])
 ; COST-NEXT:    store float [[X]], ptr [[DST]], align 4
 ; COST-NEXT:    store <2 x float> [[TMP8]], ptr [[D1]], align 4
-; COST-NEXT:    [[D3:%.*]] = getelementptr float, ptr [[DST]], i32 3
+; COST-NEXT:    [[D3:%.*]] = getelementptr i8, ptr [[DST]], i64 12
 ; COST-NEXT:    store float [[FMA2]], ptr [[D3]], align 4
 ; COST-NEXT:    ret void
 ;

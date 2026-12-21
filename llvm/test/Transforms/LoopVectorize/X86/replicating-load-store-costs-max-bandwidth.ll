@@ -263,7 +263,7 @@ define void @replicating_store_with_phi_addr2(ptr noalias %array, ptr noalias %b
 ; CHECK-NEXT:    [[EC:%.*]] = icmp ne i64 [[IV]], 99
 ; CHECK-NEXT:    br i1 [[EC]], label %[[LOOP_BODY:.*]], label %[[EXIT:.*]]
 ; CHECK:       [[LOOP_BODY]]:
-; CHECK-NEXT:    [[GEP_ARRAY:%.*]] = getelementptr i32, ptr [[ARRAY]], i64 [[IV]]
+; CHECK-NEXT:    [[GEP_ARRAY:%.*]] = getelementptr [4 x i8], ptr [[ARRAY]], i64 [[IV]]
 ; CHECK-NEXT:    [[L:%.*]] = load i32, ptr [[GEP_ARRAY]], align 8
 ; CHECK-NEXT:    [[L_PTR:%.*]] = load ptr, ptr [[BASE]], align 4
 ; CHECK-NEXT:    [[VAL:%.*]] = load i32, ptr [[L_PTR]], align 4

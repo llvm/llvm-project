@@ -11,7 +11,7 @@ declare i32 @llvm.smax.i32(i32, i32)
 define i32 @smax_v2i32(i32) {
 ; CHECK-LABEL: @smax_v2i32(
 ; CHECK-NEXT:    [[TMP2:%.*]] = load i32, ptr @arr, align 16
-; CHECK-NEXT:    [[TMP3:%.*]] = load i32, ptr getelementptr inbounds ([32 x i32], ptr @arr, i64 0, i64 1), align 4
+; CHECK-NEXT:    [[TMP3:%.*]] = load i32, ptr getelementptr inbounds (i8, ptr @arr, i64 4), align 4
 ; CHECK-NEXT:    [[TMP4:%.*]] = call i32 @llvm.smax.i32(i32 [[TMP2]], i32 [[TMP3]])
 ; CHECK-NEXT:    ret i32 [[TMP4]]
 ;

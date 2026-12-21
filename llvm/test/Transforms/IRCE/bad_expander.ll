@@ -76,7 +76,7 @@ define void @test_02(ptr %p1, ptr %p2, i1 %maybe_exit) {
 ; CHECK-NEXT:    [[RC:%.*]] = icmp slt i64 [[IV_NEXT]], [[DIV_RESULT]]
 ; CHECK-NEXT:    br i1 [[RC]], label %[[GUARDED]], label %[[EXIT]]
 ; CHECK:       [[GUARDED]]:
-; CHECK-NEXT:    [[GEP:%.*]] = getelementptr i64, ptr [[P1]], i64 [[IV_NEXT]]
+; CHECK-NEXT:    [[GEP:%.*]] = getelementptr [8 x i8], ptr [[P1]], i64 [[IV_NEXT]]
 ; CHECK-NEXT:    [[LOADED:%.*]] = load i64, ptr [[GEP]], align 4
 ; CHECK-NEXT:    [[TMP7:%.*]] = icmp slt i64 [[IV_NEXT]], 1000
 ; CHECK-NEXT:    br i1 [[TMP7]], label %[[LOOP]], label %[[EXIT]]
@@ -132,7 +132,7 @@ define void @test_03(ptr %p1, ptr %p2, i1 %maybe_exit) {
 ; CHECK-NEXT:    [[OR_COND:%.*]] = select i1 [[MAYBE_EXIT]], i1 true, i1 false
 ; CHECK-NEXT:    br i1 [[OR_COND]], label %[[GUARDED]], label %[[EXIT_LOOPEXIT1]]
 ; CHECK:       [[GUARDED]]:
-; CHECK-NEXT:    [[GEP:%.*]] = getelementptr i64, ptr [[P1]], i64 [[IV_NEXT]]
+; CHECK-NEXT:    [[GEP:%.*]] = getelementptr [8 x i8], ptr [[P1]], i64 [[IV_NEXT]]
 ; CHECK-NEXT:    [[LOADED:%.*]] = load i64, ptr [[GEP]], align 4
 ; CHECK-NEXT:    [[TMP7:%.*]] = icmp slt i64 [[IV_NEXT]], 1000
 ; CHECK-NEXT:    [[TMP2:%.*]] = icmp slt i64 [[IV_NEXT]], [[EXIT_MAINLOOP_AT]]
@@ -154,7 +154,7 @@ define void @test_03(ptr %p1, ptr %p2, i1 %maybe_exit) {
 ; CHECK-NEXT:    [[OR_COND_POSTLOOP:%.*]] = select i1 [[MAYBE_EXIT]], i1 [[RC_POSTLOOP]], i1 false
 ; CHECK-NEXT:    br i1 [[OR_COND_POSTLOOP]], label %[[GUARDED_POSTLOOP]], label %[[EXIT_LOOPEXIT]]
 ; CHECK:       [[GUARDED_POSTLOOP]]:
-; CHECK-NEXT:    [[GEP_POSTLOOP:%.*]] = getelementptr i64, ptr [[P1]], i64 [[IV_NEXT_POSTLOOP]]
+; CHECK-NEXT:    [[GEP_POSTLOOP:%.*]] = getelementptr [8 x i8], ptr [[P1]], i64 [[IV_NEXT_POSTLOOP]]
 ; CHECK-NEXT:    [[LOADED_POSTLOOP:%.*]] = load i64, ptr [[GEP_POSTLOOP]], align 4
 ; CHECK-NEXT:    [[TMP7_POSTLOOP:%.*]] = icmp slt i64 [[IV_NEXT_POSTLOOP]], 1000
 ; CHECK-NEXT:    br i1 [[TMP7_POSTLOOP]], label %[[LOOP_POSTLOOP]], label %[[EXIT_LOOPEXIT]], !llvm.loop [[LOOP1:![0-9]+]], !loop_constrainer.loop.clone [[META6:![0-9]+]]

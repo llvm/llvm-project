@@ -5,10 +5,10 @@
 ; CHECK: [[GEP:%[0-9]+]] = getelementptr inbounds [256 x i8], ptr addrspace(3) @branch_ptr_var_same_alloca.alloca, i32 %{{[0-9]+}}
 
 ; CHECK: if:
-; CHECK: %arrayidx0 = getelementptr inbounds [64 x i32], ptr addrspace(3) [[GEP]], i32 0, i32 %a
+; CHECK: %arrayidx0 = getelementptr inbounds [4 x i8], ptr addrspace(3) [[GEP]], i32 %a
 
 ; CHECK: else:
-; CHECK: %arrayidx1 = getelementptr inbounds [64 x i32], ptr addrspace(3) [[GEP]], i32 0, i32 %b
+; CHECK: %arrayidx1 = getelementptr inbounds [4 x i8], ptr addrspace(3) [[GEP]], i32 %b
 
 ; CHECK: endif:
 ; CHECK: %phi.ptr = phi ptr addrspace(3) [ %arrayidx0, %if ], [ %arrayidx1, %else ]
@@ -68,7 +68,7 @@ endif:
 
 ; CHECK-LABEL: @one_phi_value(
 ; CHECK: [[GEP0:%[0-9]+]] = getelementptr inbounds [256 x i8], ptr addrspace(3) @one_phi_value.alloca, i32 %{{[0-9]+}}
-; CHECK:  %arrayidx0 = getelementptr inbounds [64 x i32], ptr addrspace(3) [[GEP0]], i32 0, i32 %a
+; CHECK:  %arrayidx0 = getelementptr inbounds [4 x i8], ptr addrspace(3) [[GEP0]], i32 %a
 
 ; CHECK: br label %exit
 ; CHECK: %phi.ptr = phi ptr addrspace(3) [ %arrayidx0, %entry ]
@@ -89,7 +89,7 @@ exit:
 ; CHECK: %alloca = alloca [64 x i32], align 4
 
 ; CHECK: if:
-; CHECK: %arrayidx0 = getelementptr inbounds [64 x i32], ptr addrspace(5) %alloca, i32 0, i32 %a
+; CHECK: %arrayidx0 = getelementptr inbounds [4 x i8], ptr addrspace(5) %alloca, i32 %a
 
 ; CHECK: else:
 ; CHECK: %arrayidx1 = call ptr addrspace(5) @get_unknown_pointer()

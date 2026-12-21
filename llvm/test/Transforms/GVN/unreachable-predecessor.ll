@@ -7,7 +7,7 @@ define void @test1(ptr %ptr1, ptr %ptr2) {
 ; CHECK-LABEL: define void @test1(
 ; CHECK-SAME: ptr [[PTR1:%.*]], ptr [[PTR2:%.*]]) {
 ; CHECK-NEXT:  [[ENTRY:.*]]:
-; CHECK-NEXT:    [[GEP1:%.*]] = getelementptr inbounds i32, ptr [[PTR1]], i64 1
+; CHECK-NEXT:    [[GEP1:%.*]] = getelementptr inbounds i8, ptr [[PTR1]], i64 4
 ; CHECK-NEXT:    [[VAL1_PRE:%.*]] = load i32, ptr [[GEP1]], align 4
 ; CHECK-NEXT:    br label %[[LOOP:.*]]
 ; CHECK:       [[LOOP]]:
@@ -16,7 +16,7 @@ define void @test1(ptr %ptr1, ptr %ptr2) {
 ; CHECK:       [[LOOP_LOOP_THEN_CRIT_EDGE]]:
 ; CHECK-NEXT:    br label %[[LOOP_THEN]]
 ; CHECK:       [[LOOP_IF]]:
-; CHECK-NEXT:    [[GEP2:%.*]] = getelementptr inbounds i32, ptr [[GEP1]], i64 1
+; CHECK-NEXT:    [[GEP2:%.*]] = getelementptr inbounds i8, ptr [[GEP1]], i64 4
 ; CHECK-NEXT:    [[VAL2:%.*]] = load i32, ptr [[GEP2]], align 4
 ; CHECK-NEXT:    [[CMP:%.*]] = icmp slt i32 [[VAL1_PRE]], [[VAL2]]
 ; CHECK-NEXT:    br label %[[LOOP_THEN]]

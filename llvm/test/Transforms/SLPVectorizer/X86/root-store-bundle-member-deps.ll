@@ -12,12 +12,12 @@ define i32 @test(ptr %p, ptr noalias %q, ptr noalias %r, ptr noalias %s) {
 ; CHECK-LABEL: define i32 @test(
 ; CHECK-SAME: ptr [[P:%.*]], ptr noalias [[Q:%.*]], ptr noalias [[R:%.*]], ptr noalias [[S:%.*]]) #[[ATTR0:[0-9]+]] {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
-; CHECK-NEXT:    [[S1:%.*]] = getelementptr inbounds i32, ptr [[S]], i64 1
-; CHECK-NEXT:    [[S3:%.*]] = getelementptr inbounds i32, ptr [[S]], i64 3
+; CHECK-NEXT:    [[S1:%.*]] = getelementptr inbounds i8, ptr [[S]], i64 4
+; CHECK-NEXT:    [[S3:%.*]] = getelementptr inbounds i8, ptr [[S]], i64 12
 ; CHECK-NEXT:    [[V0:%.*]] = load i32, ptr [[S]], align 4
 ; CHECK-NEXT:    [[V3:%.*]] = load i32, ptr [[S3]], align 4
-; CHECK-NEXT:    [[P1:%.*]] = getelementptr inbounds i32, ptr [[P]], i64 1
-; CHECK-NEXT:    [[P3:%.*]] = getelementptr inbounds i32, ptr [[P]], i64 3
+; CHECK-NEXT:    [[P1:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 4
+; CHECK-NEXT:    [[P3:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 12
 ; CHECK-NEXT:    store i32 [[V0]], ptr [[P]], align 4
 ; CHECK-NEXT:    call void @ext()
 ; CHECK-NEXT:    call void @ext()

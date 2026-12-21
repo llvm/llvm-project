@@ -17,10 +17,10 @@ define void @merge_read_write_pointer(ptr %a, ptr %b) {
 ; CHECK-NEXT:      Run-time memory checks:
 ; CHECK-NEXT:      Check 0:
 ; CHECK-NEXT:        Comparing group GRP0:
-; CHECK-NEXT:          %a1 = getelementptr i32, ptr %a, i64 %offset
-; CHECK-NEXT:          %a0 = getelementptr i32, ptr %a, i64 %iv
+; CHECK-NEXT:          %a1 = getelementptr [4 x i8], ptr %a, i64 %offset
+; CHECK-NEXT:          %a0 = getelementptr [4 x i8], ptr %a, i64 %iv
 ; CHECK-NEXT:        Against group GRP1:
-; CHECK-NEXT:          %bp = getelementptr i32, ptr %b, i64 %iv
+; CHECK-NEXT:          %bp = getelementptr [4 x i8], ptr %b, i64 %iv
 ; CHECK-NEXT:      Grouped accesses:
 ; CHECK-NEXT:        Group GRP0:
 ; CHECK-NEXT:          (Low: %a High: (384 + %a))

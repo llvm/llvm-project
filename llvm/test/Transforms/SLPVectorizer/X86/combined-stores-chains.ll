@@ -3,12 +3,12 @@
 
 define void @foo(ptr %v0, ptr readonly %v1) {
 ; CHECK-LABEL: @foo(
-; CHECK-NEXT:    [[T14:%.*]] = getelementptr inbounds i32, ptr [[V1:%.*]], i64 4
-; CHECK-NEXT:    [[T142:%.*]] = getelementptr inbounds i64, ptr [[V1]], i64 8
-; CHECK-NEXT:    [[T222:%.*]] = getelementptr inbounds i64, ptr [[V1]], i64 10
-; CHECK-NEXT:    [[T21:%.*]] = getelementptr inbounds i32, ptr [[V0:%.*]], i64 4
-; CHECK-NEXT:    [[T212:%.*]] = getelementptr inbounds i64, ptr [[V0]], i64 8
-; CHECK-NEXT:    [[T292:%.*]] = getelementptr inbounds i64, ptr [[V0]], i64 10
+; CHECK-NEXT:    [[T14:%.*]] = getelementptr inbounds i8, ptr [[V1:%.*]], i64 16
+; CHECK-NEXT:    [[T142:%.*]] = getelementptr inbounds i8, ptr [[V1]], i64 64
+; CHECK-NEXT:    [[T222:%.*]] = getelementptr inbounds i8, ptr [[V1]], i64 80
+; CHECK-NEXT:    [[T21:%.*]] = getelementptr inbounds i8, ptr [[V0:%.*]], i64 16
+; CHECK-NEXT:    [[T212:%.*]] = getelementptr inbounds i8, ptr [[V0]], i64 64
+; CHECK-NEXT:    [[T292:%.*]] = getelementptr inbounds i8, ptr [[V0]], i64 80
 ; CHECK-NEXT:    [[TMP1:%.*]] = load <4 x i32>, ptr [[T14]], align 4
 ; CHECK-NEXT:    [[TMP2:%.*]] = add nsw <4 x i32> [[TMP1]], <i32 4, i32 4, i32 6, i32 7>
 ; CHECK-NEXT:    [[TMP3:%.*]] = load <2 x i64>, ptr [[T142]], align 8

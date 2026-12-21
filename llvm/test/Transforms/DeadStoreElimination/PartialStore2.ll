@@ -9,7 +9,7 @@
 define void @test1(ptr %p) {
 ; CHECK-LABEL: @test1(
 ; CHECK-NEXT:    [[A:%.*]] = alloca i32
-; CHECK-NEXT:    [[C1:%.*]] = getelementptr inbounds { i16, i16 }, ptr [[A]], i32 0, i32 1
+; CHECK-NEXT:    [[C1:%.*]] = getelementptr inbounds i8, ptr [[A]], i64 2
 ; CHECK-NEXT:    store i28 10, ptr [[A]]
 ; CHECK-NEXT:    store i16 20, ptr [[C1]]
 ; CHECK-NEXT:    call void @test1(ptr [[A]])

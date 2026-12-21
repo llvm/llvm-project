@@ -6,8 +6,8 @@
 
 define void @PR62969(ptr dereferenceable(16) %out, ptr dereferenceable(16) %in) {
 ; CHECK-LABEL: @PR62969(
-; CHECK-NEXT:    [[IN0:%.*]] = getelementptr inbounds [2 x i64], ptr [[IN:%.*]], i64 0, i64 0
-; CHECK-NEXT:    [[OUT0:%.*]] = getelementptr inbounds [2 x i64], ptr [[OUT:%.*]], i64 0, i64 0
+; CHECK-NEXT:    [[IN0:%.*]] = getelementptr inbounds i8, ptr [[IN:%.*]], i64 0
+; CHECK-NEXT:    [[OUT0:%.*]] = getelementptr inbounds i8, ptr [[OUT:%.*]], i64 0
 ; CHECK-NEXT:    [[TMP1:%.*]] = load <2 x i64>, ptr [[IN0]], align 8
 ; CHECK-NEXT:    [[TMP2:%.*]] = and <2 x i64> [[TMP1]], splat (i64 4294967295)
 ; CHECK-NEXT:    [[TMP3:%.*]] = lshr <2 x i64> [[TMP1]], splat (i64 32)

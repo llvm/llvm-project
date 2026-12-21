@@ -58,7 +58,7 @@ define internal x86_fp80 @UseLongDoubleSafelyNoPromotion(ptr byval(%union.u) ali
 ; CHECK-NEXT:    [[IDX_SLOT:%.*]] = alloca i64, align 8
 ; CHECK-NEXT:    store i64 0, ptr [[IDX_SLOT]], align 8
 ; CHECK-NEXT:    [[IDX:%.*]] = load i64, ptr [[IDX_SLOT]], align 8
-; CHECK-NEXT:    [[GEP_IDX:%.*]] = getelementptr inbounds [[UNION_U]], ptr [[ARG]], i64 [[IDX]], i32 0
+; CHECK-NEXT:    [[GEP_IDX:%.*]] = getelementptr inbounds [16 x i8], ptr [[ARG]], i64 [[IDX]]
 ; CHECK-NEXT:    [[FP80:%.*]] = load x86_fp80, ptr [[ARG]], align 16
 ; CHECK-NEXT:    ret x86_fp80 [[FP80]]
 ;

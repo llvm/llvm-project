@@ -10,8 +10,8 @@ define i1 @test_no_known_facts(ptr %dst) {
 ; CHECK: remark: <unknown>:0:0: module; ModuleID = 'test_no_known_facts'
 ; CHECK-LABEL: define i1 @"{{.+}}test_no_known_factsrepro"(ptr %dst)
 ; CHECK-NEXT:  entry:
-; CHECK-NEXT:    %dst.0 = getelementptr inbounds ptr, ptr %dst, i64 0
-; CHECK-NEXT:    %upper = getelementptr inbounds ptr, ptr %dst, i64 2
+; CHECK-NEXT:    %dst.0 = getelementptr inbounds i8, ptr %dst, i64 0
+; CHECK-NEXT:    %upper = getelementptr inbounds i8, ptr %dst, i64 16
 ; CHECK-NEXT:    %c = icmp ult ptr %dst.0, %upper
 ; CHECK-NEXT:    ret i1 %c
 ; CHECK-NEXT:  }
@@ -238,7 +238,7 @@ exit:
 define <2 x i1> @vector_cmp(<2 x ptr> %vec) {
 ; CHECK-LABEL: define <2 x i1> @"{{.+}}vector_cmprepro"(<2 x ptr> %vec) {
 ; CHECK-NEXT: entry:
-; CHECK-NEXT:   %gep.1 = getelementptr inbounds i32, <2 x ptr> %vec, i64 1
+; CHECK-NEXT:   %gep.1 = getelementptr inbounds i8, <2 x ptr> %vec, i64 4
 ; CHECK-NEXT:   %t.1 = icmp ult <2 x ptr> %vec, %gep.1
 ; CHECK-NEXT:   ret <2 x i1> %t.1
 ; CHECK-NEXT: }

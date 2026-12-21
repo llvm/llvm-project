@@ -23,7 +23,7 @@ define void @non_outermost_loop_hcfg_construction(i64 %n, ptr %a) {
 ; CHECK-NEXT:    br label %[[OUTERMOST_LOOP:.*]]
 ; CHECK:       [[OUTERMOST_LOOP]]:
 ; CHECK-NEXT:    [[K:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[K_NEXT:%.*]], %[[OUTERMOST_LOOP_LATCH:.*]] ]
-; CHECK-NEXT:    [[ARRAYIDX_US:%.*]] = getelementptr inbounds ptr, ptr [[A]], i64 [[K]]
+; CHECK-NEXT:    [[ARRAYIDX_US:%.*]] = getelementptr inbounds [8 x i8], ptr [[A]], i64 [[K]]
 ; CHECK-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[ARRAYIDX_US]], align 8
 ; CHECK-NEXT:    store i32 0, ptr [[TMP0]], align 4
 ; CHECK-NEXT:    [[TMP1:%.*]] = trunc i64 [[K]] to i32
@@ -40,7 +40,7 @@ define void @non_outermost_loop_hcfg_construction(i64 %n, ptr %a) {
 ; CHECK-NEXT:    br label %[[VECTOR_BODY:.*]]
 ; CHECK:       [[VECTOR_BODY]]:
 ; CHECK-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[MIDDLE_LOOP_LATCH4:.*]] ]
-; CHECK-NEXT:    [[TMP8:%.*]] = getelementptr inbounds ptr, ptr [[A]], i64 [[INDEX]]
+; CHECK-NEXT:    [[TMP8:%.*]] = getelementptr inbounds [8 x i8], ptr [[A]], i64 [[INDEX]]
 ; CHECK-NEXT:    [[WIDE_MASKED_GATHER:%.*]] = load <4 x ptr>, ptr [[TMP8]], align 8
 ; CHECK-NEXT:    br label %[[INNERMOST_LOOP3:.*]]
 ; CHECK:       [[INNERMOST_LOOP3]]:
@@ -63,12 +63,12 @@ define void @non_outermost_loop_hcfg_construction(i64 %n, ptr %a) {
 ; CHECK-NEXT:    br label %[[MIDDLE_LOOP:.*]]
 ; CHECK:       [[MIDDLE_LOOP]]:
 ; CHECK-NEXT:    [[I:%.*]] = phi i64 [ [[I_NEXT:%.*]], %[[MIDDLE_LOOP_LATCH:.*]] ], [ [[BC_RESUME_VAL]], %[[SCALAR_PH]] ]
-; CHECK-NEXT:    [[ARRAYIDX11_US_US:%.*]] = getelementptr inbounds ptr, ptr [[A]], i64 [[I]]
+; CHECK-NEXT:    [[ARRAYIDX11_US_US:%.*]] = getelementptr inbounds [8 x i8], ptr [[A]], i64 [[I]]
 ; CHECK-NEXT:    [[TMP11:%.*]] = load ptr, ptr [[ARRAYIDX11_US_US]], align 8
 ; CHECK-NEXT:    br label %[[INNERMOST_LOOP:.*]]
 ; CHECK:       [[INNERMOST_LOOP]]:
 ; CHECK-NEXT:    [[J:%.*]] = phi i64 [ [[J_NEXT:%.*]], %[[INNERMOST_LOOP]] ], [ 0, %[[MIDDLE_LOOP]] ]
-; CHECK-NEXT:    [[ARRAYIDX13_US_US:%.*]] = getelementptr inbounds i32, ptr [[TMP11]], i64 [[J]]
+; CHECK-NEXT:    [[ARRAYIDX13_US_US:%.*]] = getelementptr inbounds [4 x i8], ptr [[TMP11]], i64 [[J]]
 ; CHECK-NEXT:    store i32 [[TMP2]], ptr [[ARRAYIDX13_US_US]], align 4
 ; CHECK-NEXT:    [[J_NEXT]] = add nuw nsw i64 [[J]], 1
 ; CHECK-NEXT:    [[EXITCOND_NOT:%.*]] = icmp eq i64 [[J_NEXT]], [[N]]
@@ -159,14 +159,14 @@ define void @non_outermost_loop_hcfg_construction_other_loops_at_same_level(i64 
 ; CHECK-NEXT:    ret void
 ; CHECK:       [[OUTERMOST_LOOP_K]]:
 ; CHECK-NEXT:    [[K:%.*]] = phi i64 [ [[K_NEXT:%.*]], %[[OUTERMOST_LOOP_K_CLEANUP:.*]] ], [ 0, %[[ENTRY]] ]
-; CHECK-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds ptr, ptr [[A]], i64 [[K]]
+; CHECK-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds [8 x i8], ptr [[A]], i64 [[K]]
 ; CHECK-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[ARRAYIDX]], align 8
 ; CHECK-NEXT:    store i32 0, ptr [[TMP0]], align 4
 ; CHECK-NEXT:    [[ADD:%.*]] = add nuw nsw i64 [[K]], 2
 ; CHECK-NEXT:    br label %[[MIDDLE_LOOP_I:.*]]
 ; CHECK:       [[MIDDLE_LOOP_I]]:
 ; CHECK-NEXT:    [[I:%.*]] = phi i64 [ 0, %[[OUTERMOST_LOOP_K]] ], [ [[I_NEXT:%.*]], %[[MIDDLE_LOOP_I_CLEANUP:.*]] ]
-; CHECK-NEXT:    [[INVARIANT_GEP:%.*]] = getelementptr ptr, ptr [[A]], i64 [[I]]
+; CHECK-NEXT:    [[INVARIANT_GEP:%.*]] = getelementptr [8 x i8], ptr [[A]], i64 [[I]]
 ; CHECK-NEXT:    [[MIN_ITERS_CHECK:%.*]] = icmp ult i64 [[N]], 4
 ; CHECK-NEXT:    br i1 [[MIN_ITERS_CHECK]], label %[[SCALAR_PH:.*]], label %[[VECTOR_PH:.*]]
 ; CHECK:       [[VECTOR_PH]]:
@@ -222,9 +222,9 @@ define void @non_outermost_loop_hcfg_construction_other_loops_at_same_level(i64 
 ; CHECK-NEXT:    [[X:%.*]] = phi i64 [ 0, %[[MIDDLE_LOOP_J0_PH]] ], [ [[X_NEXT:%.*]], %[[INNERMOST_LOOP]] ]
 ; CHECK-NEXT:    [[ADD14:%.*]] = add nuw nsw i64 [[ADD]], [[X]]
 ; CHECK-NEXT:    [[CONV:%.*]] = trunc i64 [[ADD14]] to i32
-; CHECK-NEXT:    [[GEP:%.*]] = getelementptr ptr, ptr [[INVARIANT_GEP]], i64 [[X]]
+; CHECK-NEXT:    [[GEP:%.*]] = getelementptr [8 x i8], ptr [[INVARIANT_GEP]], i64 [[X]]
 ; CHECK-NEXT:    [[TMP12:%.*]] = load ptr, ptr [[GEP]], align 8
-; CHECK-NEXT:    [[ARRAYIDX17:%.*]] = getelementptr inbounds i32, ptr [[TMP12]], i64 [[J0]]
+; CHECK-NEXT:    [[ARRAYIDX17:%.*]] = getelementptr inbounds [4 x i8], ptr [[TMP12]], i64 [[J0]]
 ; CHECK-NEXT:    store i32 [[CONV]], ptr [[ARRAYIDX17]], align 4
 ; CHECK-NEXT:    [[X_NEXT]] = add nuw nsw i64 [[X]], 1
 ; CHECK-NEXT:    [[EXITCOND_NOT:%.*]] = icmp eq i64 [[X_NEXT]], [[N]]
@@ -235,7 +235,7 @@ define void @non_outermost_loop_hcfg_construction_other_loops_at_same_level(i64 
 ; CHECK-NEXT:    br i1 [[EXITCOND70_NOT]], label %[[OUTERMOST_LOOP_K_CLEANUP]], label %[[MIDDLE_LOOP_I]]
 ; CHECK:       [[INNERMOST_LOOP_J1]]:
 ; CHECK-NEXT:    [[J21_064:%.*]] = phi i64 [ [[N]], %[[INNERMOST_LOOP_J1_LR_PH]] ], [ [[DEC:%.*]], %[[INNERMOST_LOOP_J1]] ]
-; CHECK-NEXT:    [[ARRAYIDX28:%.*]] = getelementptr inbounds i32, ptr [[TMP11]], i64 [[J21_064]]
+; CHECK-NEXT:    [[ARRAYIDX28:%.*]] = getelementptr inbounds [4 x i8], ptr [[TMP11]], i64 [[J21_064]]
 ; CHECK-NEXT:    [[TMP13:%.*]] = load i32, ptr [[ARRAYIDX28]], align 4
 ; CHECK-NEXT:    [[TMP14:%.*]] = and i64 [[J21_064]], 1
 ; CHECK-NEXT:    [[DOTNOT:%.*]] = icmp eq i64 [[TMP14]], 0

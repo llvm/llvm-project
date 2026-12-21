@@ -3,8 +3,8 @@
 
 define float @jacobi(ptr %p, float %x, float %y, float %z) {
 ; CHECK-LABEL: @jacobi(
-; CHECK-NEXT:    [[GEP1:%.*]] = getelementptr float, ptr [[P:%.*]], i64 1
-; CHECK-NEXT:    [[GEP2:%.*]] = getelementptr float, ptr [[P]], i64 2
+; CHECK-NEXT:    [[GEP1:%.*]] = getelementptr i8, ptr [[P:%.*]], i64 4
+; CHECK-NEXT:    [[GEP2:%.*]] = getelementptr i8, ptr [[P]], i64 8
 ; CHECK-NEXT:    [[P1:%.*]] = load float, ptr [[GEP1]], align 4
 ; CHECK-NEXT:    [[P2:%.*]] = load float, ptr [[GEP2]], align 4
 ; CHECK-NEXT:    [[MUL1:%.*]] = fmul float [[P1]], [[X:%.*]]

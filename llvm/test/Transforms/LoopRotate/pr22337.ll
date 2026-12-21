@@ -5,7 +5,7 @@
 
 define void @f(i1 %arg) {
 ; CHECK-LABEL: define void @f(
-; CHECK: getelementptr i8, ptr @a, i32 1
+; CHECK: getelementptr i8, ptr @a, i64 1
 entry:
   br label %for.preheader
 

@@ -256,9 +256,9 @@ entry:
 define void @supernode_scheduling_cross_block(ptr %Aarray, ptr %Barray, ptr %Sarray) {
 ; ENABLED-LABEL: @supernode_scheduling_cross_block(
 ; ENABLED-NEXT:  entry:
-; ENABLED-NEXT:    [[IDXA1:%.*]] = getelementptr inbounds double, ptr [[AARRAY:%.*]], i64 1
-; ENABLED-NEXT:    [[IDXB1:%.*]] = getelementptr inbounds double, ptr [[BARRAY:%.*]], i64 1
-; ENABLED-NEXT:    [[IDXS1:%.*]] = getelementptr inbounds double, ptr [[SARRAY:%.*]], i64 1
+; ENABLED-NEXT:    [[IDXA1:%.*]] = getelementptr inbounds i8, ptr [[AARRAY:%.*]], i64 8
+; ENABLED-NEXT:    [[IDXB1:%.*]] = getelementptr inbounds i8, ptr [[BARRAY:%.*]], i64 8
+; ENABLED-NEXT:    [[IDXS1:%.*]] = getelementptr inbounds i8, ptr [[SARRAY:%.*]], i64 8
 ; ENABLED-NEXT:    [[A0:%.*]] = load double, ptr [[AARRAY]], align 8
 ; ENABLED-NEXT:    [[B1:%.*]] = load double, ptr [[IDXB1]], align 8
 ; ENABLED-NEXT:    [[TMP0:%.*]] = fadd fast double [[A0]], 2.000000e+00

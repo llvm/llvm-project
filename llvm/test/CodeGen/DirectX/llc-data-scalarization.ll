@@ -1,5 +1,5 @@
-; RUN: llc -mtriple=dxil-pc-shadermodel6.8-library -O0 -stop-after=dxil-data-scalarization %s -o - | FileCheck %s --check-prefixes=CHECK,SCALAR
-; RUN: llc -mtriple=dxil-pc-shadermodel6.9-library -O0 -stop-before=dxil-flatten-arrays %s -o - | FileCheck %s --check-prefixes=CHECK,VECTOR
+; RUN: llc -irparser-canonicalize-geps=false -mtriple=dxil-pc-shadermodel6.8-library -O0 -stop-after=dxil-data-scalarization %s -o - | FileCheck %s --check-prefixes=CHECK,SCALAR
+; RUN: llc -irparser-canonicalize-geps=false -mtriple=dxil-pc-shadermodel6.9-library -O0 -stop-before=dxil-flatten-arrays %s -o - | FileCheck %s --check-prefixes=CHECK,VECTOR
 
 ; Check that codegen scalarizes vector data only before SM 6.9.
 ; On SM 6.9 the pass is skipped, so stop before array flattening instead.

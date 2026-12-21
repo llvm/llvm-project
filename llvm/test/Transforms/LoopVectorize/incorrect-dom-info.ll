@@ -53,7 +53,7 @@ define void @Perl_pp_quotemeta(i1 %arg) {
 ; CHECK-NEXT:    [[TMP10:%.*]] = phi i64 [ 0, %[[DOTLR_PH21_PREHEADER]] ], [ [[DOTBE]], %[[DOTLR_PH21_BACKEDGE]] ]
 ; CHECK-NEXT:    br i1 [[ARG]], label %[[TMP11]], label %[[BB22:.*]]
 ; CHECK:       [[TMP11]]:
-; CHECK-NEXT:    [[TMP12:%.*]] = getelementptr inbounds [0 x i8], ptr @PL_utf8skip, i64 0, i64 0
+; CHECK-NEXT:    [[TMP12:%.*]] = getelementptr inbounds i8, ptr @PL_utf8skip, i64 0
 ; CHECK-NEXT:    [[TMP13:%.*]] = load i8, ptr [[TMP12]], align 1
 ; CHECK-NEXT:    [[TMP14:%.*]] = zext i8 [[TMP13]] to i64
 ; CHECK-NEXT:    [[TMP15:%.*]] = icmp ugt i64 [[TMP14]], [[TMP10]]

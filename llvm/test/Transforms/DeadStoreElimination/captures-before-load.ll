@@ -797,10 +797,10 @@ define void @test_memset_not_captured_before_load() {
 ; CHECK-NEXT:    [[A:%.*]] = alloca [2 x i32], align 4
 ; CHECK-NEXT:    [[LV_1:%.*]] = load ptr, ptr @global, align 8
 ; CHECK-NEXT:    store i32 1, ptr [[A]], align 4
-; CHECK-NEXT:    [[GEP_LV:%.*]] = getelementptr inbounds [10 x i16], ptr [[LV_1]], i64 0, i32 1
+; CHECK-NEXT:    [[GEP_LV:%.*]] = getelementptr inbounds i8, ptr [[LV_1]], i64 2
 ; CHECK-NEXT:    [[LV_2:%.*]] = load i16, ptr [[GEP_LV]], align 2
 ; CHECK-NEXT:    [[EXT_LV_2:%.*]] = zext i16 [[LV_2]] to i32
-; CHECK-NEXT:    [[GEP_A_1:%.*]] = getelementptr inbounds [2 x i32], ptr [[A]], i32 0, i32 1
+; CHECK-NEXT:    [[GEP_A_1:%.*]] = getelementptr inbounds i8, ptr [[A]], i64 4
 ; CHECK-NEXT:    store i32 [[EXT_LV_2]], ptr [[GEP_A_1]], align 4
 ; CHECK-NEXT:    call void @escape_and_clobber(ptr [[A]])
 ; CHECK-NEXT:    ret void
@@ -825,7 +825,7 @@ define void @test_test_not_captured_before_load(i1 %c.1) {
 ; CHECK-NEXT:    [[TMP0:%.*]] = getelementptr inbounds i8, ptr [[A]], i64 4
 ; CHECK-NEXT:    call void @llvm.memset.p0.i32(ptr align 1 [[TMP0]], i8 0, i32 4, i1 false)
 ; CHECK-NEXT:    [[LV_1:%.*]] = load ptr, ptr @global, align 8
-; CHECK-NEXT:    [[GEP_LV:%.*]] = getelementptr inbounds [10 x i16], ptr [[LV_1]], i64 0, i32 1
+; CHECK-NEXT:    [[GEP_LV:%.*]] = getelementptr inbounds i8, ptr [[LV_1]], i64 2
 ; CHECK-NEXT:    [[LV_2:%.*]] = load i16, ptr [[GEP_LV]], align 2
 ; CHECK-NEXT:    store i32 1, ptr [[A]], align 4
 ; CHECK-NEXT:    br i1 [[C_1:%.*]], label [[THEN:%.*]], label [[ELSE:%.*]]
@@ -836,7 +836,7 @@ define void @test_test_not_captured_before_load(i1 %c.1) {
 ; CHECK-NEXT:    br label [[EXIT]]
 ; CHECK:       exit:
 ; CHECK-NEXT:    [[EXT_LV_2:%.*]] = zext i16 [[LV_2]] to i32
-; CHECK-NEXT:    [[GEP_A_1:%.*]] = getelementptr inbounds [2 x i32], ptr [[A]], i32 0, i32 1
+; CHECK-NEXT:    [[GEP_A_1:%.*]] = getelementptr inbounds i8, ptr [[A]], i64 4
 ; CHECK-NEXT:    store i32 [[EXT_LV_2]], ptr [[GEP_A_1]], align 4
 ; CHECK-NEXT:    call void @escape_and_clobber(ptr [[A]])
 ; CHECK-NEXT:    ret void

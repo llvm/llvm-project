@@ -159,7 +159,7 @@ define i32 @test5_base_case_load(ptr nocapture %A, i32 %n) local_unnamed_addr {
 ; CHECK-NEXT:    ret i32 [[ACCUMULATOR_RET_TR]]
 ; CHECK:       if.end:
 ; CHECK-NEXT:    [[IDXPROM:%.*]] = zext i32 [[N_TR]] to i64
-; CHECK-NEXT:    [[ARRAYIDX1:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[IDXPROM]]
+; CHECK-NEXT:    [[ARRAYIDX1:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[IDXPROM]]
 ; CHECK-NEXT:    [[LOAD:%.*]] = load i32, ptr [[ARRAYIDX1]], align 4
 ; CHECK-NEXT:    [[SUB]] = add i32 [[N_TR]], -1
 ; CHECK-NEXT:    [[ACCUMULATE]] = add i32 [[ACCUMULATOR_TR]], [[LOAD]]
@@ -304,7 +304,7 @@ define i32 @test_non_associative_sadd_sat(ptr %a) local_unnamed_addr {
 ; CHECK-NEXT:    ret i32 -1
 ; CHECK:       if.end:
 ; CHECK-NEXT:    [[TMP0:%.*]] = load i32, ptr [[A]], align 4
-; CHECK-NEXT:    [[NEXT:%.*]] = getelementptr inbounds [[STRUCT_LISTNODE:%.*]], ptr [[A]], i64 0, i32 1
+; CHECK-NEXT:    [[NEXT:%.*]] = getelementptr inbounds i8, ptr [[A]], i64 8
 ; CHECK-NEXT:    [[TMP1:%.*]] = load ptr, ptr [[NEXT]], align 8
 ; CHECK-NEXT:    [[CALL:%.*]] = tail call i32 @test_non_associative_sadd_sat(ptr [[TMP1]])
 ; CHECK-NEXT:    [[DOTSROA_SPECULATED:%.*]] = tail call i32 @llvm.sadd.sat.i32(i32 [[TMP0]], i32 [[CALL]])
@@ -421,7 +421,7 @@ define <4 x i32> @test_vector_add_accumulator(ptr %a) local_unnamed_addr {
 ; CHECK-NEXT:    ret <4 x i32> [[ACCUMULATOR_RET_TR]]
 ; CHECK:       if.end:
 ; CHECK-NEXT:    [[TMP0:%.*]] = load <4 x i32>, ptr [[A_TR]], align 16
-; CHECK-NEXT:    [[NEXT:%.*]] = getelementptr inbounds [[STRUCT_VECLISTNODE:%.*]], ptr [[A_TR]], i64 0, i32 1
+; CHECK-NEXT:    [[NEXT:%.*]] = getelementptr inbounds i8, ptr [[A_TR]], i64 16
 ; CHECK-NEXT:    [[TMP1]] = load ptr, ptr [[NEXT]], align 8
 ; CHECK-NEXT:    [[ADD]] = add <4 x i32> [[TMP0]], [[ACCUMULATOR_TR]]
 ; CHECK-NEXT:    br label [[TAILRECURSE]]
@@ -455,7 +455,7 @@ define <4 x i32> @test_non_associative_sadd_sat_vector(ptr %a) local_unnamed_add
 ; CHECK-NEXT:    ret <4 x i32> zeroinitializer
 ; CHECK:       if.end:
 ; CHECK-NEXT:    [[TMP0:%.*]] = load <4 x i32>, ptr [[A]], align 16
-; CHECK-NEXT:    [[NEXT:%.*]] = getelementptr inbounds [[STRUCT_VECLISTNODE:%.*]], ptr [[A]], i64 0, i32 1
+; CHECK-NEXT:    [[NEXT:%.*]] = getelementptr inbounds i8, ptr [[A]], i64 16
 ; CHECK-NEXT:    [[TMP1:%.*]] = load ptr, ptr [[NEXT]], align 8
 ; CHECK-NEXT:    [[CALL:%.*]] = tail call <4 x i32> @test_non_associative_sadd_sat_vector(ptr [[TMP1]])
 ; CHECK-NEXT:    [[SAT:%.*]] = tail call <4 x i32> @llvm.sadd.sat.v4i32(<4 x i32> [[TMP0]], <4 x i32> [[CALL]])

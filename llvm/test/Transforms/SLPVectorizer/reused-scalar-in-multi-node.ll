@@ -9,8 +9,8 @@ define void @test(ptr %u) {
 ; CHECK-SAME: ptr [[U:%.*]]) {
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    [[TMP0:%.*]] = load i32, ptr null, align 4
-; CHECK-NEXT:    [[IDX:%.*]] = getelementptr [[STRUCT_UFP:%.*]], ptr [[U]], i64 0, i32 3, i64 3
-; CHECK-NEXT:    [[IDX1:%.*]] = getelementptr [[STRUCT_UFP]], ptr [[U]], i64 0, i32 3, i64 2
+; CHECK-NEXT:    [[IDX:%.*]] = getelementptr i8, ptr [[U]], i64 24
+; CHECK-NEXT:    [[IDX1:%.*]] = getelementptr i8, ptr [[U]], i64 20
 ; CHECK-NEXT:    [[IDX2:%.*]] = load i32, ptr [[IDX]], align 4
 ; CHECK-NEXT:    [[IDX3:%.*]] = load i32, ptr [[IDX1]], align 4
 ; CHECK-NEXT:    br label [[WHILE:%.*]]

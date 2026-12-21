@@ -25,7 +25,7 @@ define fastcc void @rec(ptr %0, i64 %1) {
 !1 = !{i32 7, !"openmp-device", i32 50}
 ; MODULE-LABEL: define {{[^@]+}}@rec
 ; MODULE-SAME: (ptr [[TMP0:%.*]], i64 [[TMP1:%.*]]) {
-; MODULE-NEXT:    [[TMP3:%.*]] = getelementptr i32, ptr [[TMP0]], i64 [[TMP1]]
+; MODULE-NEXT:    [[TMP3:%.*]] = getelementptr [4 x i8], ptr [[TMP0]], i64 [[TMP1]]
 ; MODULE-NEXT:    store i32 0, ptr [[TMP3]], align 4
 ; MODULE-NEXT:    call fastcc void @rec(ptr [[TMP0]], i64 0)
 ; MODULE-NEXT:    ret void
@@ -39,7 +39,7 @@ define fastcc void @rec(ptr %0, i64 %1) {
 ;
 ; CGSCC-LABEL: define {{[^@]+}}@rec
 ; CGSCC-SAME: (ptr writeonly captures(none) [[TMP0:%.*]], i64 [[TMP1:%.*]]) #[[ATTR0:[0-9]+]] {
-; CGSCC-NEXT:    [[TMP3:%.*]] = getelementptr i32, ptr [[TMP0]], i64 [[TMP1]]
+; CGSCC-NEXT:    [[TMP3:%.*]] = getelementptr [4 x i8], ptr [[TMP0]], i64 [[TMP1]]
 ; CGSCC-NEXT:    store i32 0, ptr [[TMP3]], align 4
 ; CGSCC-NEXT:    call fastcc void @rec(ptr writeonly captures(none) [[TMP0]], i64 0) #[[ATTR1:[0-9]+]]
 ; CGSCC-NEXT:    ret void

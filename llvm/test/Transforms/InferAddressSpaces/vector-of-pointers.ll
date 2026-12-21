@@ -19,8 +19,8 @@ define void @double_gep(ptr addrspace(3) %input, <4 x i64> %i, i64 %j) {
 ; CHECK-LABEL: define void @double_gep
 ; CHECK-SAME: (ptr addrspace(3) [[INPUT:%.*]], <4 x i64> [[I:%.*]], i64 [[J:%.*]]) {
 ; CHECK-NEXT:  entry:
-; CHECK-NEXT:    [[TMP1:%.*]] = getelementptr float, ptr addrspace(3) [[INPUT]], <4 x i64> [[I]]
-; CHECK-NEXT:    [[TMP2:%.*]] = getelementptr float, <4 x ptr addrspace(3)> [[TMP1]], i64 [[J]]
+; CHECK-NEXT:    [[TMP1:%.*]] = getelementptr [4 x i8], ptr addrspace(3) [[INPUT]], <4 x i64> [[I]]
+; CHECK-NEXT:    [[TMP2:%.*]] = getelementptr [4 x i8], <4 x ptr addrspace(3)> [[TMP1]], i64 [[J]]
 ; CHECK-NEXT:    call void @use(<4 x ptr addrspace(3)> [[TMP2]])
 ; CHECK-NEXT:    ret void
 ;
@@ -39,7 +39,7 @@ define void @inferas_phi(<4 x ptr addrspace(3)> %input, i1 %cond) {
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    br i1 [[COND]], label [[INC:%.*]], label [[END:%.*]]
 ; CHECK:       inc:
-; CHECK-NEXT:    [[TMP1:%.*]] = getelementptr float, <4 x ptr addrspace(3)> [[INPUT]], i64 1
+; CHECK-NEXT:    [[TMP1:%.*]] = getelementptr i8, <4 x ptr addrspace(3)> [[INPUT]], i64 4
 ; CHECK-NEXT:    br label [[END]]
 ; CHECK:       end:
 ; CHECK-NEXT:    [[TMP2:%.*]] = phi <4 x ptr addrspace(3)> [ [[INPUT]], [[ENTRY:%.*]] ], [ [[TMP1]], [[INC]] ]
@@ -85,7 +85,7 @@ define void @inferas_loop(<4 x ptr addrspace(3)> %begin, <4 x ptr addrspace(3)> 
 ; CHECK:       loop:
 ; CHECK-NEXT:    [[NOW:%.*]] = phi <4 x ptr addrspace(3)> [ [[BEGIN]], [[ENTRY:%.*]] ], [ [[NEXT:%.*]], [[LOOP]] ]
 ; CHECK-NEXT:    call void @use(<4 x ptr addrspace(3)> [[NOW]])
-; CHECK-NEXT:    [[NEXT]] = getelementptr float, <4 x ptr addrspace(3)> [[NOW]], i64 1
+; CHECK-NEXT:    [[NEXT]] = getelementptr i8, <4 x ptr addrspace(3)> [[NOW]], i64 4
 ; CHECK-NEXT:    [[VEQ:%.*]] = icmp eq <4 x ptr addrspace(3)> [[NEXT]], [[END]]
 ; CHECK-NEXT:    [[MASK:%.*]] = bitcast <4 x i1> [[VEQ]] to i4
 ; CHECK-NEXT:    [[COND:%.*]] = icmp eq i4 [[MASK]], 0

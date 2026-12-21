@@ -9,9 +9,9 @@ define void @clmul_loop(ptr %a, ptr %b, ptr %c, i64 %n) {
 ; CHECK-NEXT:    br label %[[FOR_BODY:.*]]
 ; CHECK:       [[FOR_BODY]]:
 ; CHECK-NEXT:    [[I:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[I_NEXT:%.*]], %[[FOR_BODY]] ]
-; CHECK-NEXT:    [[PA:%.*]] = getelementptr i64, ptr [[A]], i64 [[I]]
-; CHECK-NEXT:    [[PB:%.*]] = getelementptr i64, ptr [[B]], i64 [[I]]
-; CHECK-NEXT:    [[PC:%.*]] = getelementptr i64, ptr [[C]], i64 [[I]]
+; CHECK-NEXT:    [[PA:%.*]] = getelementptr [8 x i8], ptr [[A]], i64 [[I]]
+; CHECK-NEXT:    [[PB:%.*]] = getelementptr [8 x i8], ptr [[B]], i64 [[I]]
+; CHECK-NEXT:    [[PC:%.*]] = getelementptr [8 x i8], ptr [[C]], i64 [[I]]
 ; CHECK-NEXT:    [[VA:%.*]] = load i64, ptr [[PA]], align 8
 ; CHECK-NEXT:    [[VB:%.*]] = load i64, ptr [[PB]], align 8
 ; CHECK-NEXT:    [[R:%.*]] = call i64 @llvm.clmul.i64(i64 [[VA]], i64 [[VB]])

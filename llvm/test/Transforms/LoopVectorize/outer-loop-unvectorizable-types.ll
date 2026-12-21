@@ -14,7 +14,7 @@ define void @vector_typed_load_phi_store(ptr noalias %A, ptr noalias %B, i64 %N,
 ; CHECK:       [[INNER]]:
 ; CHECK-NEXT:    [[INNER_IV:%.*]] = phi i64 [ 0, %[[OUTER_HEADER]] ], [ [[INNER_IV_NEXT:%.*]], %[[INNER]] ]
 ; CHECK-NEXT:    [[RED:%.*]] = phi <2 x i32> [ zeroinitializer, %[[OUTER_HEADER]] ], [ [[RED_NEXT:%.*]], %[[INNER]] ]
-; CHECK-NEXT:    [[GEP_B:%.*]] = getelementptr inbounds <2 x i32>, ptr [[B]], i64 [[INNER_IV]]
+; CHECK-NEXT:    [[GEP_B:%.*]] = getelementptr inbounds [8 x i8], ptr [[B]], i64 [[INNER_IV]]
 ; CHECK-NEXT:    [[L_B:%.*]] = load <2 x i32>, ptr [[GEP_B]], align 8
 ; CHECK-NEXT:    [[RED_NEXT]] = add <2 x i32> [[RED]], [[L_B]]
 ; CHECK-NEXT:    [[INNER_IV_NEXT]] = add nuw nsw i64 [[INNER_IV]], 1
@@ -22,7 +22,7 @@ define void @vector_typed_load_phi_store(ptr noalias %A, ptr noalias %B, i64 %N,
 ; CHECK-NEXT:    br i1 [[INNER_EC]], label %[[OUTER_LATCH]], label %[[INNER]]
 ; CHECK:       [[OUTER_LATCH]]:
 ; CHECK-NEXT:    [[RED_LCSSA:%.*]] = phi <2 x i32> [ [[RED_NEXT]], %[[INNER]] ]
-; CHECK-NEXT:    [[GEP_A:%.*]] = getelementptr inbounds <2 x i32>, ptr [[A]], i64 [[OUTER_IV]]
+; CHECK-NEXT:    [[GEP_A:%.*]] = getelementptr inbounds [8 x i8], ptr [[A]], i64 [[OUTER_IV]]
 ; CHECK-NEXT:    store <2 x i32> [[RED_LCSSA]], ptr [[GEP_A]], align 8
 ; CHECK-NEXT:    [[OUTER_IV_NEXT]] = add nuw nsw i64 [[OUTER_IV]], 1
 ; CHECK-NEXT:    [[OUTER_EC:%.*]] = icmp eq i64 [[OUTER_IV_NEXT]], [[N]]
@@ -73,7 +73,7 @@ define void @store_vector_live_in(ptr noalias %A, <2 x i32> %v, i64 %N, i64 %M) 
 ; CHECK-NEXT:    [[INNER_EC:%.*]] = icmp eq i64 [[INNER_IV_NEXT]], [[M]]
 ; CHECK-NEXT:    br i1 [[INNER_EC]], label %[[OUTER_LATCH]], label %[[INNER]]
 ; CHECK:       [[OUTER_LATCH]]:
-; CHECK-NEXT:    [[GEP_A:%.*]] = getelementptr inbounds <2 x i32>, ptr [[A]], i64 [[OUTER_IV]]
+; CHECK-NEXT:    [[GEP_A:%.*]] = getelementptr inbounds [8 x i8], ptr [[A]], i64 [[OUTER_IV]]
 ; CHECK-NEXT:    store <2 x i32> [[V]], ptr [[GEP_A]], align 8
 ; CHECK-NEXT:    [[OUTER_IV_NEXT]] = add nuw nsw i64 [[OUTER_IV]], 1
 ; CHECK-NEXT:    [[OUTER_EC:%.*]] = icmp eq i64 [[OUTER_IV_NEXT]], [[N]]
@@ -121,7 +121,7 @@ define void @extractelement_live_in(ptr noalias %A, <2 x i32> %v, i64 %N, i64 %M
 ; CHECK:       [[OUTER_LATCH]]:
 ; CHECK-NEXT:    [[IDX:%.*]] = and i64 [[OUTER_IV]], 1
 ; CHECK-NEXT:    [[EXT:%.*]] = extractelement <2 x i32> [[V]], i64 [[IDX]]
-; CHECK-NEXT:    [[GEP_A:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[OUTER_IV]]
+; CHECK-NEXT:    [[GEP_A:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[OUTER_IV]]
 ; CHECK-NEXT:    store i32 [[EXT]], ptr [[GEP_A]], align 4
 ; CHECK-NEXT:    [[OUTER_IV_NEXT]] = add nuw nsw i64 [[OUTER_IV]], 1
 ; CHECK-NEXT:    [[OUTER_EC:%.*]] = icmp eq i64 [[OUTER_IV_NEXT]], [[N]]
@@ -171,7 +171,7 @@ define void @cast_from_vector_live_in(ptr noalias %A, <2 x i32> %v, i64 %N, i64 
 ; CHECK-NEXT:    [[INNER_EC:%.*]] = icmp eq i64 [[INNER_IV_NEXT]], [[M]]
 ; CHECK-NEXT:    br i1 [[INNER_EC]], label %[[OUTER_LATCH]], label %[[INNER]]
 ; CHECK:       [[OUTER_LATCH]]:
-; CHECK-NEXT:    [[GEP_A:%.*]] = getelementptr inbounds i64, ptr [[A]], i64 [[OUTER_IV]]
+; CHECK-NEXT:    [[GEP_A:%.*]] = getelementptr inbounds [8 x i8], ptr [[A]], i64 [[OUTER_IV]]
 ; CHECK-NEXT:    store i64 [[ADD]], ptr [[GEP_A]], align 8
 ; CHECK-NEXT:    [[OUTER_IV_NEXT]] = add nuw nsw i64 [[OUTER_IV]], 1
 ; CHECK-NEXT:    [[OUTER_EC:%.*]] = icmp eq i64 [[OUTER_IV_NEXT]], [[N]]
@@ -212,7 +212,7 @@ define void @struct_typed_load(ptr noalias %A, ptr noalias %B, i64 %N, i64 %M) {
 ; CHECK-NEXT:    br label %[[OUTER_HEADER:.*]]
 ; CHECK:       [[OUTER_HEADER]]:
 ; CHECK-NEXT:    [[OUTER_IV:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[OUTER_IV_NEXT:%.*]], %[[OUTER_LATCH:.*]] ]
-; CHECK-NEXT:    [[GEP_B:%.*]] = getelementptr inbounds { i32, i32 }, ptr [[B]], i64 [[OUTER_IV]]
+; CHECK-NEXT:    [[GEP_B:%.*]] = getelementptr inbounds [8 x i8], ptr [[B]], i64 [[OUTER_IV]]
 ; CHECK-NEXT:    [[L_B:%.*]] = load { i32, i32 }, ptr [[GEP_B]], align 4
 ; CHECK-NEXT:    [[EXT:%.*]] = extractvalue { i32, i32 } [[L_B]], 1
 ; CHECK-NEXT:    br label %[[INNER:.*]]
@@ -222,7 +222,7 @@ define void @struct_typed_load(ptr noalias %A, ptr noalias %B, i64 %N, i64 %M) {
 ; CHECK-NEXT:    [[INNER_EC:%.*]] = icmp eq i64 [[INNER_IV_NEXT]], [[M]]
 ; CHECK-NEXT:    br i1 [[INNER_EC]], label %[[OUTER_LATCH]], label %[[INNER]]
 ; CHECK:       [[OUTER_LATCH]]:
-; CHECK-NEXT:    [[GEP_A:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[OUTER_IV]]
+; CHECK-NEXT:    [[GEP_A:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[OUTER_IV]]
 ; CHECK-NEXT:    store i32 [[EXT]], ptr [[GEP_A]], align 4
 ; CHECK-NEXT:    [[OUTER_IV_NEXT]] = add nuw nsw i64 [[OUTER_IV]], 1
 ; CHECK-NEXT:    [[OUTER_EC:%.*]] = icmp eq i64 [[OUTER_IV_NEXT]], [[N]]
@@ -274,7 +274,7 @@ define void @struct_returning_intrinsic(ptr noalias %A, i32 %x, i64 %N, i64 %M) 
 ; CHECK-NEXT:    [[TRUNC:%.*]] = trunc i64 [[OUTER_IV]] to i32
 ; CHECK-NEXT:    [[SADD:%.*]] = call { i32, i1 } @llvm.sadd.with.overflow.i32(i32 [[TRUNC]], i32 [[X]])
 ; CHECK-NEXT:    [[EXT:%.*]] = extractvalue { i32, i1 } [[SADD]], 0
-; CHECK-NEXT:    [[GEP_A:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[OUTER_IV]]
+; CHECK-NEXT:    [[GEP_A:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[OUTER_IV]]
 ; CHECK-NEXT:    store i32 [[EXT]], ptr [[GEP_A]], align 4
 ; CHECK-NEXT:    [[OUTER_IV_NEXT]] = add nuw nsw i64 [[OUTER_IV]], 1
 ; CHECK-NEXT:    [[OUTER_EC:%.*]] = icmp eq i64 [[OUTER_IV_NEXT]], [[N]]

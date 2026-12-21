@@ -7,7 +7,7 @@ define void @illegal_memset(ptr %p) {
 ; CHECK-LABEL: @illegal_memset(
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    call void @llvm.memset.p0.i64(ptr [[P:%.*]], i8 0, i64 8, i1 false)
-; CHECK-NEXT:    [[GEP:%.*]] = getelementptr ptr addrspace(1), ptr [[P]], i64 1
+; CHECK-NEXT:    [[GEP:%.*]] = getelementptr i8, ptr [[P]], i64 8
 ; CHECK-NEXT:    store ptr addrspace(1) null, ptr [[GEP]], align 8
 ; CHECK-NEXT:    ret void
 ;

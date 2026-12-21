@@ -10,7 +10,7 @@ define i32 @test1() nounwind {
 ; CHECK-LABEL:  @test1
 ; CHECK:        %const = bitcast i32 12345678 to i32
 ; CHECK:        %1 = inttoptr i32 %const to ptr
-; CHECK:        %addr1 = getelementptr %T, ptr %1, i32 0, i32 1
+; CHECK:        %addr1 = getelementptr i8, ptr %1, i64 4
   %addr1 = getelementptr %T, ptr inttoptr (i32 12345678 to ptr), i32 0, i32 1
   %tmp1 = load i32, ptr %addr1
   %addr2 = getelementptr %T, ptr inttoptr (i32 12345678 to ptr), i32 0, i32 2

@@ -238,8 +238,8 @@ define void @multi_pred_loop_invariant_scale(ptr %in, ptr %out, double %a, doubl
 ; CHECK-NEXT:    br label %[[LOOP]]
 ; CHECK:       [[LOOP]]:
 ; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ 1, %[[ALT]] ], [ [[NEXT:%.*]], %[[LOOP]] ]
-; CHECK-NEXT:    [[P0:%.*]] = getelementptr inbounds double, ptr [[IN]], i64 [[IV]]
-; CHECK-NEXT:    [[Q0:%.*]] = getelementptr inbounds double, ptr [[OUT]], i64 [[IV]]
+; CHECK-NEXT:    [[P0:%.*]] = getelementptr inbounds [8 x i8], ptr [[IN]], i64 [[IV]]
+; CHECK-NEXT:    [[Q0:%.*]] = getelementptr inbounds [8 x i8], ptr [[OUT]], i64 [[IV]]
 ; CHECK-NEXT:    [[TMP0:%.*]] = load <2 x double>, ptr [[P0]], align 8
 ; CHECK-NEXT:    [[TMP1:%.*]] = insertelement <2 x double> poison, double [[A]], i64 0
 ; CHECK-NEXT:    [[TMP2:%.*]] = insertelement <2 x double> [[TMP1]], double [[B]], i64 1
@@ -295,8 +295,8 @@ define void @wide_alt(<4 x i64> %a, <4 x i64> %b, ptr %out, i64 %n) {
 ; DEFAULT-NEXT:    br label %[[LOOP:.*]]
 ; DEFAULT:       [[LOOP]]:
 ; DEFAULT-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[NEXT:%.*]], %[[LOOP]] ]
-; DEFAULT-NEXT:    [[Q:%.*]] = getelementptr i64, ptr [[OUT]], i64 [[IV]]
-; DEFAULT-NEXT:    [[Q2:%.*]] = getelementptr i64, ptr [[Q]], i64 2
+; DEFAULT-NEXT:    [[Q:%.*]] = getelementptr [8 x i8], ptr [[OUT]], i64 [[IV]]
+; DEFAULT-NEXT:    [[Q2:%.*]] = getelementptr i8, ptr [[Q]], i64 16
 ; DEFAULT-NEXT:    store <2 x i64> [[TMP4]], ptr [[Q]], align 8
 ; DEFAULT-NEXT:    store <2 x i64> [[TMP9]], ptr [[Q2]], align 8
 ; DEFAULT-NEXT:    [[NEXT]] = add i64 [[IV]], 4
@@ -314,7 +314,7 @@ define void @wide_alt(<4 x i64> %a, <4 x i64> %b, ptr %out, i64 %n) {
 ; REVEC-NEXT:    br label %[[LOOP:.*]]
 ; REVEC:       [[LOOP]]:
 ; REVEC-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[NEXT:%.*]], %[[LOOP]] ]
-; REVEC-NEXT:    [[Q:%.*]] = getelementptr i64, ptr [[OUT]], i64 [[IV]]
+; REVEC-NEXT:    [[Q:%.*]] = getelementptr [8 x i8], ptr [[OUT]], i64 [[IV]]
 ; REVEC-NEXT:    store <4 x i64> [[TMP2]], ptr [[Q]], align 8
 ; REVEC-NEXT:    [[NEXT]] = add i64 [[IV]], 4
 ; REVEC-NEXT:    [[DONE:%.*]] = icmp uge i64 [[NEXT]], [[N]]
@@ -382,7 +382,7 @@ define void @call_before_reduction(ptr %p, ptr %q, ptr %out, i64 %n, i1 %again, 
 ; CHECK:       [[LOOP]]:
 ; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[PH]] ], [ [[NEXT:%.*]], %[[LOOP]] ]
 ; CHECK-NEXT:    [[TMP6:%.*]] = phi <2 x double> [ [[TMP5]], %[[PH]] ], [ [[TMP10:%.*]], %[[LOOP]] ]
-; CHECK-NEXT:    [[Q0:%.*]] = getelementptr double, ptr [[Q]], i64 [[IV]]
+; CHECK-NEXT:    [[Q0:%.*]] = getelementptr [8 x i8], ptr [[Q]], i64 [[IV]]
 ; CHECK-NEXT:    [[TMP7:%.*]] = load <2 x double>, ptr [[Q0]], align 8
 ; CHECK-NEXT:    [[TMP8:%.*]] = shufflevector <2 x double> [[TMP7]], <2 x double> poison, <2 x i32> <i32 1, i32 0>
 ; CHECK-NEXT:    [[TMP9:%.*]] = fsub <2 x double> [[TMP1]], [[TMP8]]
@@ -566,9 +566,9 @@ define void @high_pressure_hoisted_wide_gather(
 ; CHECK-NEXT:    br label %[[INNER:.*]]
 ; CHECK:       [[INNER]]:
 ; CHECK-NEXT:    [[J:%.*]] = phi i64 [ 0, %[[OUTER]] ], [ [[J_NEXT:%.*]], %[[INNER]] ]
-; CHECK-NEXT:    [[P:%.*]] = getelementptr inbounds double, ptr [[IN]], i64 [[J]]
+; CHECK-NEXT:    [[P:%.*]] = getelementptr inbounds [8 x i8], ptr [[IN]], i64 [[J]]
 ; CHECK-NEXT:    [[X:%.*]] = load double, ptr [[P]], align 8
-; CHECK-NEXT:    [[Q0:%.*]] = getelementptr inbounds double, ptr [[OUT]], i64 [[J]]
+; CHECK-NEXT:    [[Q0:%.*]] = getelementptr inbounds [8 x i8], ptr [[OUT]], i64 [[J]]
 ; CHECK-NEXT:    [[TMP3:%.*]] = insertelement <4 x double> <double 0.000000e+00, double poison, double poison, double poison>, double [[X]], i64 1
 ; CHECK-NEXT:    [[TMP4:%.*]] = shufflevector <4 x double> [[TMP3]], <4 x double> poison, <4 x i32> <i32 0, i32 1, i32 1, i32 1>
 ; CHECK-NEXT:    [[TMP5:%.*]] = fmul fast <4 x double> [[TMP4]], [[TMP2]]
@@ -608,7 +608,7 @@ define void @high_pressure_hoisted_wide_gather(
 ; CHECK-NEXT:    [[S30:%.*]] = fadd double [[S29]], [[D30]]
 ; CHECK-NEXT:    [[S31:%.*]] = fadd double [[S30]], [[D31]]
 ; CHECK-NEXT:    [[S32:%.*]] = fadd double [[S31]], [[D32]]
-; CHECK-NEXT:    [[EP:%.*]] = getelementptr inbounds double, ptr [[EXTRA]], i64 4
+; CHECK-NEXT:    [[EP:%.*]] = getelementptr inbounds i8, ptr [[EXTRA]], i64 32
 ; CHECK-NEXT:    store double [[S32]], ptr [[EP]], align 8
 ; CHECK-NEXT:    [[J_NEXT]] = add nuw nsw i64 [[J]], 4
 ; CHECK-NEXT:    [[J_DONE:%.*]] = icmp uge i64 [[J_NEXT]], [[N]]
@@ -720,9 +720,9 @@ define void @low_pressure_hoisted_wide_gather(
 ; CHECK-NEXT:    br label %[[INNER:.*]]
 ; CHECK:       [[INNER]]:
 ; CHECK-NEXT:    [[J:%.*]] = phi i64 [ 0, %[[OUTER]] ], [ [[J_NEXT:%.*]], %[[INNER]] ]
-; CHECK-NEXT:    [[P:%.*]] = getelementptr inbounds double, ptr [[IN]], i64 [[J]]
+; CHECK-NEXT:    [[P:%.*]] = getelementptr inbounds [8 x i8], ptr [[IN]], i64 [[J]]
 ; CHECK-NEXT:    [[X:%.*]] = load double, ptr [[P]], align 8
-; CHECK-NEXT:    [[Q0:%.*]] = getelementptr inbounds double, ptr [[OUT]], i64 [[J]]
+; CHECK-NEXT:    [[Q0:%.*]] = getelementptr inbounds [8 x i8], ptr [[OUT]], i64 [[J]]
 ; CHECK-NEXT:    [[TMP3:%.*]] = insertelement <4 x double> <double 0.000000e+00, double poison, double poison, double poison>, double [[X]], i64 1
 ; CHECK-NEXT:    [[TMP4:%.*]] = shufflevector <4 x double> [[TMP3]], <4 x double> poison, <4 x i32> <i32 0, i32 1, i32 1, i32 1>
 ; CHECK-NEXT:    [[TMP5:%.*]] = fmul fast <4 x double> [[TMP4]], [[TMP2]]

@@ -121,7 +121,7 @@ define i64 @vla_pointer_size_mismatch(i42 %x) {
 ; CHECK-NEXT:    [[TMP1:%.*]] = zext i42 [[X:%.*]] to i64
 ; CHECK-NEXT:    [[TMP2:%.*]] = mul i64 [[TMP1]], 1
 ; CHECK-NEXT:    [[A:%.*]] = alloca i8, i42 [[X]], align 1
-; CHECK-NEXT:    [[G1:%.*]] = getelementptr i8, ptr [[A]], i8 17
+; CHECK-NEXT:    [[G1:%.*]] = getelementptr i8, ptr [[A]], i64 17
 ; CHECK-NEXT:    [[TMP3:%.*]] = sub i64 [[TMP2]], 17
 ; CHECK-NEXT:    [[TMP4:%.*]] = icmp ult i64 [[TMP2]], 17
 ; CHECK-NEXT:    [[TMP5:%.*]] = select i1 [[TMP4]], i64 0, i64 [[TMP3]]
@@ -186,7 +186,7 @@ define i32 @promote_with_objectsize_nullunknown_true() {
 define i64 @out_of_bound_gep() {
 ; CHECK-LABEL: @out_of_bound_gep(
 ; CHECK-NEXT:    [[OBJ:%.*]] = alloca i8, i32 4, align 1
-; CHECK-NEXT:    [[SLIDE:%.*]] = getelementptr i8, ptr [[OBJ]], i8 8
+; CHECK-NEXT:    [[SLIDE:%.*]] = getelementptr i8, ptr [[OBJ]], i64 8
 ; CHECK-NEXT:    ret i64 0
 ;
   %obj = alloca i8, i32 4
@@ -268,7 +268,7 @@ define i64 @large_malloc() {
 define i64 @out_of_bound_negative_gep(i1 %c) {
 ; CHECK-LABEL: @out_of_bound_negative_gep(
 ; CHECK-NEXT:    [[OBJ:%.*]] = alloca i8, i32 4, align 1
-; CHECK-NEXT:    [[SLIDE:%.*]] = getelementptr i8, ptr [[OBJ]], i8 -8
+; CHECK-NEXT:    [[SLIDE:%.*]] = getelementptr i8, ptr [[OBJ]], i64 -8
 ; CHECK-NEXT:    ret i64 -1
 ;
   %obj = alloca i8, i32 4

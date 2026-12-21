@@ -69,7 +69,7 @@ define i1 @inttoptr(i32 %B) {
 
 define i1 @ptrtoint(ptr %B) {
 ; CHECK-LABEL: @ptrtoint(
-; CHECK-NEXT:    [[A:%.*]] = getelementptr inbounds i32, ptr [[B:%.*]], i32 1
+; CHECK-NEXT:    [[A:%.*]] = getelementptr inbounds i8, ptr [[B:%.*]], i64 4
 ; CHECK-NEXT:    [[A_CAST:%.*]] = ptrtoint ptr [[A]] to i32
 ; CHECK-NEXT:    [[B_CAST:%.*]] = ptrtoint ptr [[B]] to i32
 ; CHECK-NEXT:    [[CMP:%.*]] = icmp eq i32 [[A_CAST]], [[B_CAST]]

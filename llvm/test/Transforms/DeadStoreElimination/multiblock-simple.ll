@@ -119,7 +119,7 @@ bb3:
 define void @overlapping_read(ptr %P) {
 ; CHECK-LABEL: @overlapping_read(
 ; CHECK-NEXT:    store i32 0, ptr [[P:%.*]], align 4
-; CHECK-NEXT:    [[P_1:%.*]] = getelementptr i32, ptr [[P]], i32 1
+; CHECK-NEXT:    [[P_1:%.*]] = getelementptr i8, ptr [[P]], i32 4
 ; CHECK-NEXT:    store i32 1, ptr [[P_1]], align 4
 ; CHECK-NEXT:    [[LV:%.*]] = load i64, ptr [[P]], align 8
 ; CHECK-NEXT:    br i1 true, label [[BB1:%.*]], label [[BB2:%.*]]

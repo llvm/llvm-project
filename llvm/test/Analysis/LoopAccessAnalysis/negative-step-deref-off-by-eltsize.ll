@@ -23,9 +23,9 @@ define void @reverse_reaches_base(ptr dereferenceable(16) %A, ptr dereferenceabl
 ; CHECK-NEXT:      Run-time memory checks:
 ; CHECK-NEXT:      Check 0:
 ; CHECK-NEXT:        Comparing group GRP0:
-; CHECK-NEXT:          %gep.B = getelementptr inbounds i32, ptr %B, i64 %iv
+; CHECK-NEXT:          %gep.B = getelementptr inbounds [4 x i8], ptr %B, i64 %iv
 ; CHECK-NEXT:        Against group GRP1:
-; CHECK-NEXT:          %gep.A = getelementptr inbounds i32, ptr %A, i64 %iv
+; CHECK-NEXT:          %gep.A = getelementptr inbounds [4 x i8], ptr %A, i64 %iv
 ; CHECK-NEXT:      Grouped accesses:
 ; CHECK-NEXT:        Group GRP0:
 ; CHECK-NEXT:          (Low: %B High: (16 + %B)<nuw>)
@@ -82,9 +82,9 @@ define void @reverse_one_below_base(ptr dereferenceable(16) %A, ptr dereferencea
 ; CHECK-NEXT:      Run-time memory checks:
 ; CHECK-NEXT:      Check 0:
 ; CHECK-NEXT:        Comparing group GRP0:
-; CHECK-NEXT:          %gep.B = getelementptr i32, ptr %B, i64 %iv
+; CHECK-NEXT:          %gep.B = getelementptr [4 x i8], ptr %B, i64 %iv
 ; CHECK-NEXT:        Against group GRP1:
-; CHECK-NEXT:          %gep.A = getelementptr i32, ptr %A, i64 %iv
+; CHECK-NEXT:          %gep.A = getelementptr [4 x i8], ptr %A, i64 %iv
 ; CHECK-NEXT:      Grouped accesses:
 ; CHECK-NEXT:        Group GRP0:
 ; CHECK-NEXT:          (Low: null High: (16 + %B)<nuw>)
@@ -211,9 +211,9 @@ define void @reverse_inner_start_is_outer_addrec(ptr dereferenceable(64) %A, ptr
 ; CHECK-NEXT:      Run-time memory checks:
 ; CHECK-NEXT:      Check 0:
 ; CHECK-NEXT:        Comparing group GRP0:
-; CHECK-NEXT:          %gep.B = getelementptr inbounds i32, ptr %B, i64 %iv
+; CHECK-NEXT:          %gep.B = getelementptr inbounds [4 x i8], ptr %B, i64 %iv
 ; CHECK-NEXT:        Against group GRP1:
-; CHECK-NEXT:          %gep.A = getelementptr inbounds i32, ptr %base, i64 %iv
+; CHECK-NEXT:          %gep.A = getelementptr inbounds [4 x i8], ptr %base, i64 %iv
 ; CHECK-NEXT:      Grouped accesses:
 ; CHECK-NEXT:        Group GRP0:
 ; CHECK-NEXT:          (Low: null High: (64 + %B))
@@ -289,9 +289,9 @@ define void @reverse_symbolic_start(ptr dereferenceable(32) %A, ptr dereferencea
 ; CHECK-NEXT:      Run-time memory checks:
 ; CHECK-NEXT:      Check 0:
 ; CHECK-NEXT:        Comparing group GRP0:
-; CHECK-NEXT:          %gep.B = getelementptr inbounds i32, ptr %B, i64 %iv
+; CHECK-NEXT:          %gep.B = getelementptr inbounds [4 x i8], ptr %B, i64 %iv
 ; CHECK-NEXT:        Against group GRP1:
-; CHECK-NEXT:          %gep.A = getelementptr inbounds i32, ptr %A, i64 %iv
+; CHECK-NEXT:          %gep.A = getelementptr inbounds [4 x i8], ptr %A, i64 %iv
 ; CHECK-NEXT:      Grouped accesses:
 ; CHECK-NEXT:        Group GRP0:
 ; CHECK-NEXT:          (Low: %B High: (4 + (4 * (zext i3 %n to i64))<nuw><nsw> + %B))
@@ -350,9 +350,9 @@ define void @reverse_guarded_start(ptr dereferenceable(32) %A, ptr dereferenceab
 ; CHECK-NEXT:      Run-time memory checks:
 ; CHECK-NEXT:      Check 0:
 ; CHECK-NEXT:        Comparing group GRP0:
-; CHECK-NEXT:          %gep.B = getelementptr inbounds i32, ptr %B, i64 %iv
+; CHECK-NEXT:          %gep.B = getelementptr inbounds [4 x i8], ptr %B, i64 %iv
 ; CHECK-NEXT:        Against group GRP1:
-; CHECK-NEXT:          %gep.A = getelementptr inbounds i32, ptr %A, i64 %iv
+; CHECK-NEXT:          %gep.A = getelementptr inbounds [4 x i8], ptr %A, i64 %iv
 ; CHECK-NEXT:      Grouped accesses:
 ; CHECK-NEXT:        Group GRP0:
 ; CHECK-NEXT:          (Low: %B High: (4 + (4 * %n) + %B))
@@ -415,9 +415,9 @@ define void @reverse_array_guarded_length(ptr %A, ptr %B, i32 %n) {
 ; CHECK-NEXT:      Run-time memory checks:
 ; CHECK-NEXT:      Check 0:
 ; CHECK-NEXT:        Comparing group GRP0:
-; CHECK-NEXT:          %gep.B = getelementptr inbounds i32, ptr %B, i64 %iv.dec
+; CHECK-NEXT:          %gep.B = getelementptr inbounds [4 x i8], ptr %B, i64 %iv.dec
 ; CHECK-NEXT:        Against group GRP1:
-; CHECK-NEXT:          %gep.A = getelementptr inbounds nuw i32, ptr %data, i64 %iv.dec
+; CHECK-NEXT:          %gep.A = getelementptr inbounds nuw [4 x i8], ptr %data, i64 %iv.dec
 ; CHECK-NEXT:      Grouped accesses:
 ; CHECK-NEXT:        Group GRP0:
 ; CHECK-NEXT:          (Low: null High: ((4 * (zext i32 %n to i64))<nuw><nsw> + %B))
@@ -490,9 +490,9 @@ define void @reverse_deref_size_lower_guard(ptr %A, ptr %B, i64 %d) {
 ; CHECK-NEXT:      Run-time memory checks:
 ; CHECK-NEXT:      Check 0:
 ; CHECK-NEXT:        Comparing group GRP0:
-; CHECK-NEXT:          %gep.B = getelementptr inbounds i32, ptr %B, i64 %iv
+; CHECK-NEXT:          %gep.B = getelementptr inbounds [4 x i8], ptr %B, i64 %iv
 ; CHECK-NEXT:        Against group GRP1:
-; CHECK-NEXT:          %gep.A = getelementptr inbounds i32, ptr %A, i64 %iv
+; CHECK-NEXT:          %gep.A = getelementptr inbounds [4 x i8], ptr %A, i64 %iv
 ; CHECK-NEXT:      Grouped accesses:
 ; CHECK-NEXT:        Group GRP0:
 ; CHECK-NEXT:          (Low: %B High: (32 + %B))

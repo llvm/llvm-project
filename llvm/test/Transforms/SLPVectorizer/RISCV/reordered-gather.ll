@@ -8,10 +8,10 @@ define void @reordered_gather(ptr %in, ptr %out, i64 %a, i64 %b, i64 %c) #0 {
 ; CHECK-LABEL: define void @reordered_gather(
 ; CHECK-SAME: ptr [[IN:%.*]], ptr [[OUT:%.*]], i64 [[A:%.*]], i64 [[B:%.*]], i64 [[C:%.*]]) #[[ATTR0:[0-9]+]] {
 ; CHECK-NEXT:  entry:
-; CHECK-NEXT:    [[P0:%.*]] = getelementptr i64, ptr [[IN]], i64 0
-; CHECK-NEXT:    [[P1:%.*]] = getelementptr i64, ptr [[IN]], i64 1
-; CHECK-NEXT:    [[P2:%.*]] = getelementptr i64, ptr [[IN]], i64 2
-; CHECK-NEXT:    [[P3:%.*]] = getelementptr i64, ptr [[IN]], i64 3
+; CHECK-NEXT:    [[P0:%.*]] = getelementptr i8, ptr [[IN]], i64 0
+; CHECK-NEXT:    [[P1:%.*]] = getelementptr i8, ptr [[IN]], i64 8
+; CHECK-NEXT:    [[P2:%.*]] = getelementptr i8, ptr [[IN]], i64 16
+; CHECK-NEXT:    [[P3:%.*]] = getelementptr i8, ptr [[IN]], i64 24
 ; CHECK-NEXT:    [[V4:%.*]] = load i64, ptr [[P0]], align 4
 ; CHECK-NEXT:    [[V1:%.*]] = load i64, ptr [[P1]], align 4
 ; CHECK-NEXT:    [[V2:%.*]] = load i64, ptr [[P2]], align 4
@@ -24,10 +24,10 @@ define void @reordered_gather(ptr %in, ptr %out, i64 %a, i64 %b, i64 %c) #0 {
 ; CHECK-NEXT:    [[A1:%.*]] = add i64 [[V1]], [[S0]]
 ; CHECK-NEXT:    [[A2:%.*]] = add i64 [[V2]], [[V0]]
 ; CHECK-NEXT:    [[A3:%.*]] = add i64 [[V3]], [[S1]]
-; CHECK-NEXT:    [[O0:%.*]] = getelementptr i64, ptr [[OUT]], i64 0
-; CHECK-NEXT:    [[O1:%.*]] = getelementptr i64, ptr [[OUT]], i64 1
-; CHECK-NEXT:    [[O2:%.*]] = getelementptr i64, ptr [[OUT]], i64 2
-; CHECK-NEXT:    [[O3:%.*]] = getelementptr i64, ptr [[OUT]], i64 3
+; CHECK-NEXT:    [[O0:%.*]] = getelementptr i8, ptr [[OUT]], i64 0
+; CHECK-NEXT:    [[O1:%.*]] = getelementptr i8, ptr [[OUT]], i64 8
+; CHECK-NEXT:    [[O2:%.*]] = getelementptr i8, ptr [[OUT]], i64 16
+; CHECK-NEXT:    [[O3:%.*]] = getelementptr i8, ptr [[OUT]], i64 24
 ; CHECK-NEXT:    store i64 [[A0]], ptr [[O0]], align 4
 ; CHECK-NEXT:    store i64 [[A1]], ptr [[O1]], align 4
 ; CHECK-NEXT:    store i64 [[A2]], ptr [[O2]], align 4

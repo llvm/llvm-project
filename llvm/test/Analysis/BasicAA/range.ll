@@ -261,7 +261,7 @@ join:
 
 
 ; CHECK-LABEL: Function: select_in_gep
-; CHECK: NoAlias: i32* %arrayidx, i32* getelementptr inbounds ([10 x i32], ptr @G, i64 0, i64 3)
+; CHECK: NoAlias: i32* %arrayidx, i32* getelementptr inbounds (i8, ptr @G, i64 12)
 define i32 @select_in_gep(i1 %c)  {
 entry:
   %select_ = select i1 %c, i64 2, i64 1

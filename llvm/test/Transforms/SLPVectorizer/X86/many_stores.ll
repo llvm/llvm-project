@@ -5,66 +5,66 @@ define i32 @test(ptr %p) {
 ; CHECK-LABEL: define i32 @test
 ; CHECK-SAME: (ptr [[P:%.*]]) {
 ; CHECK-NEXT:  entry:
-; CHECK-NEXT:    [[IDX4:%.*]] = getelementptr i32, ptr [[P]], i64 8
+; CHECK-NEXT:    [[IDX4:%.*]] = getelementptr i8, ptr [[P]], i64 32
 ; CHECK-NEXT:    store i32 0, ptr [[IDX4]], align 4
-; CHECK-NEXT:    [[IDX5:%.*]] = getelementptr i32, ptr [[P]], i64 10
+; CHECK-NEXT:    [[IDX5:%.*]] = getelementptr i8, ptr [[P]], i64 40
 ; CHECK-NEXT:    store i32 0, ptr [[IDX5]], align 4
-; CHECK-NEXT:    [[IDX6:%.*]] = getelementptr i32, ptr [[P]], i64 12
+; CHECK-NEXT:    [[IDX6:%.*]] = getelementptr i8, ptr [[P]], i64 48
 ; CHECK-NEXT:    store i32 0, ptr [[IDX6]], align 4
-; CHECK-NEXT:    [[IDX7:%.*]] = getelementptr i32, ptr [[P]], i64 14
+; CHECK-NEXT:    [[IDX7:%.*]] = getelementptr i8, ptr [[P]], i64 56
 ; CHECK-NEXT:    store i32 0, ptr [[IDX7]], align 4
-; CHECK-NEXT:    [[IDX8:%.*]] = getelementptr i32, ptr [[P]], i64 16
+; CHECK-NEXT:    [[IDX8:%.*]] = getelementptr i8, ptr [[P]], i64 64
 ; CHECK-NEXT:    store i32 0, ptr [[IDX8]], align 4
-; CHECK-NEXT:    [[IDX9:%.*]] = getelementptr i32, ptr [[P]], i64 18
+; CHECK-NEXT:    [[IDX9:%.*]] = getelementptr i8, ptr [[P]], i64 72
 ; CHECK-NEXT:    store i32 0, ptr [[IDX9]], align 4
-; CHECK-NEXT:    [[IDX10:%.*]] = getelementptr i32, ptr [[P]], i64 20
+; CHECK-NEXT:    [[IDX10:%.*]] = getelementptr i8, ptr [[P]], i64 80
 ; CHECK-NEXT:    store i32 0, ptr [[IDX10]], align 4
-; CHECK-NEXT:    [[IDX11:%.*]] = getelementptr i32, ptr [[P]], i64 22
+; CHECK-NEXT:    [[IDX11:%.*]] = getelementptr i8, ptr [[P]], i64 88
 ; CHECK-NEXT:    store i32 0, ptr [[IDX11]], align 4
-; CHECK-NEXT:    [[IDX12:%.*]] = getelementptr i32, ptr [[P]], i64 24
+; CHECK-NEXT:    [[IDX12:%.*]] = getelementptr i8, ptr [[P]], i64 96
 ; CHECK-NEXT:    store i32 0, ptr [[IDX12]], align 4
-; CHECK-NEXT:    [[IDX13:%.*]] = getelementptr i32, ptr [[P]], i64 26
+; CHECK-NEXT:    [[IDX13:%.*]] = getelementptr i8, ptr [[P]], i64 104
 ; CHECK-NEXT:    store i32 0, ptr [[IDX13]], align 4
-; CHECK-NEXT:    [[IDX14:%.*]] = getelementptr i32, ptr [[P]], i64 28
+; CHECK-NEXT:    [[IDX14:%.*]] = getelementptr i8, ptr [[P]], i64 112
 ; CHECK-NEXT:    store i32 0, ptr [[IDX14]], align 4
-; CHECK-NEXT:    [[IDX15:%.*]] = getelementptr i32, ptr [[P]], i64 30
+; CHECK-NEXT:    [[IDX15:%.*]] = getelementptr i8, ptr [[P]], i64 120
 ; CHECK-NEXT:    store i32 0, ptr [[IDX15]], align 4
-; CHECK-NEXT:    [[IDX16:%.*]] = getelementptr i32, ptr [[P]], i64 32
+; CHECK-NEXT:    [[IDX16:%.*]] = getelementptr i8, ptr [[P]], i64 128
 ; CHECK-NEXT:    store i32 0, ptr [[IDX16]], align 4
-; CHECK-NEXT:    [[IDX18:%.*]] = getelementptr i32, ptr [[P]], i64 36
+; CHECK-NEXT:    [[IDX18:%.*]] = getelementptr i8, ptr [[P]], i64 144
 ; CHECK-NEXT:    store i32 0, ptr [[IDX18]], align 4
-; CHECK-NEXT:    [[IDX19:%.*]] = getelementptr i32, ptr [[P]], i64 38
+; CHECK-NEXT:    [[IDX19:%.*]] = getelementptr i8, ptr [[P]], i64 152
 ; CHECK-NEXT:    store i32 0, ptr [[IDX19]], align 4
-; CHECK-NEXT:    [[IDX20:%.*]] = getelementptr i32, ptr [[P]], i64 40
+; CHECK-NEXT:    [[IDX20:%.*]] = getelementptr i8, ptr [[P]], i64 160
 ; CHECK-NEXT:    store i32 0, ptr [[IDX20]], align 4
-; CHECK-NEXT:    [[IDX21:%.*]] = getelementptr i32, ptr [[P]], i64 42
+; CHECK-NEXT:    [[IDX21:%.*]] = getelementptr i8, ptr [[P]], i64 168
 ; CHECK-NEXT:    store i32 0, ptr [[IDX21]], align 4
-; CHECK-NEXT:    [[IDX22:%.*]] = getelementptr i32, ptr [[P]], i64 44
+; CHECK-NEXT:    [[IDX22:%.*]] = getelementptr i8, ptr [[P]], i64 176
 ; CHECK-NEXT:    store i32 0, ptr [[IDX22]], align 4
-; CHECK-NEXT:    [[IDX23:%.*]] = getelementptr i32, ptr [[P]], i64 46
+; CHECK-NEXT:    [[IDX23:%.*]] = getelementptr i8, ptr [[P]], i64 184
 ; CHECK-NEXT:    store i32 0, ptr [[IDX23]], align 4
-; CHECK-NEXT:    [[IDX24:%.*]] = getelementptr i32, ptr [[P]], i64 48
+; CHECK-NEXT:    [[IDX24:%.*]] = getelementptr i8, ptr [[P]], i64 192
 ; CHECK-NEXT:    store i32 0, ptr [[IDX24]], align 4
-; CHECK-NEXT:    [[IDX25:%.*]] = getelementptr i32, ptr [[P]], i64 50
+; CHECK-NEXT:    [[IDX25:%.*]] = getelementptr i8, ptr [[P]], i64 200
 ; CHECK-NEXT:    store i32 0, ptr [[IDX25]], align 4
-; CHECK-NEXT:    [[IDX26:%.*]] = getelementptr i32, ptr [[P]], i64 52
+; CHECK-NEXT:    [[IDX26:%.*]] = getelementptr i8, ptr [[P]], i64 208
 ; CHECK-NEXT:    store i32 0, ptr [[IDX26]], align 4
-; CHECK-NEXT:    [[IDX27:%.*]] = getelementptr i32, ptr [[P]], i64 54
+; CHECK-NEXT:    [[IDX27:%.*]] = getelementptr i8, ptr [[P]], i64 216
 ; CHECK-NEXT:    store i32 0, ptr [[IDX27]], align 4
-; CHECK-NEXT:    [[IDX28:%.*]] = getelementptr i32, ptr [[P]], i64 56
+; CHECK-NEXT:    [[IDX28:%.*]] = getelementptr i8, ptr [[P]], i64 224
 ; CHECK-NEXT:    store i32 0, ptr [[IDX28]], align 4
-; CHECK-NEXT:    [[IDX29:%.*]] = getelementptr i32, ptr [[P]], i64 58
+; CHECK-NEXT:    [[IDX29:%.*]] = getelementptr i8, ptr [[P]], i64 232
 ; CHECK-NEXT:    store i32 0, ptr [[IDX29]], align 4
-; CHECK-NEXT:    [[IDX30:%.*]] = getelementptr i32, ptr [[P]], i64 60
+; CHECK-NEXT:    [[IDX30:%.*]] = getelementptr i8, ptr [[P]], i64 240
 ; CHECK-NEXT:    store i32 0, ptr [[IDX30]], align 4
-; CHECK-NEXT:    [[IDX31:%.*]] = getelementptr i32, ptr [[P]], i64 62
+; CHECK-NEXT:    [[IDX31:%.*]] = getelementptr i8, ptr [[P]], i64 248
 ; CHECK-NEXT:    store i32 0, ptr [[IDX31]], align 4
-; CHECK-NEXT:    [[IDX32:%.*]] = getelementptr i32, ptr [[P]], i64 64
+; CHECK-NEXT:    [[IDX32:%.*]] = getelementptr i8, ptr [[P]], i64 256
 ; CHECK-NEXT:    store i32 0, ptr [[IDX32]], align 4
-; CHECK-NEXT:    [[IDX33:%.*]] = getelementptr i32, ptr [[P]], i64 66
+; CHECK-NEXT:    [[IDX33:%.*]] = getelementptr i8, ptr [[P]], i64 264
 ; CHECK-NEXT:    store i32 0, ptr [[IDX33]], align 4
 ; CHECK-NEXT:    store i32 0, ptr [[P]], align 4
-; CHECK-NEXT:    [[IDX0:%.*]] = getelementptr i32, ptr [[P]], i64 3
+; CHECK-NEXT:    [[IDX0:%.*]] = getelementptr i8, ptr [[P]], i64 12
 ; CHECK-NEXT:    store <4 x i32> zeroinitializer, ptr [[IDX0]], align 4
 ; CHECK-NEXT:    ret i32 0
 ;

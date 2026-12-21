@@ -7,7 +7,7 @@ define ptr addrspace(1) @test(ptr addrspace(1) %base_obj, i1 %runtime_condition)
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    br i1 [[RUNTIME_CONDITION:%.*]], label [[MERGE:%.*]], label [[THERE:%.*]]
 ; CHECK:       there:
-; CHECK-NEXT:    [[DERIVED_OBJ:%.*]] = getelementptr i64, ptr addrspace(1) [[BASE_OBJ:%.*]], i32 1
+; CHECK-NEXT:    [[DERIVED_OBJ:%.*]] = getelementptr i8, ptr addrspace(1) [[BASE_OBJ:%.*]], i64 8
 ; CHECK-NEXT:    br label [[MERGE]]
 ; CHECK:       merge:
 ; CHECK-NEXT:    [[MERGED_VALUE:%.*]] = phi ptr addrspace(1) [ [[BASE_OBJ]], [[ENTRY:%.*]] ], [ [[DERIVED_OBJ]], [[THERE]] ]

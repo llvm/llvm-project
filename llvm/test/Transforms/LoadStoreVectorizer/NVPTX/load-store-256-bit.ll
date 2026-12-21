@@ -268,8 +268,8 @@ define void @int8x32(ptr addrspace(1) %ptr) {
 define void @int16x16(ptr addrspace(1) %ptr) {
 ; SM90-LABEL: define void @int16x16(
 ; SM90-SAME: ptr addrspace(1) [[PTR:%.*]]) #[[ATTR0]] {
-; SM90-NEXT:    [[PTR0:%.*]] = getelementptr i16, ptr addrspace(1) [[PTR]], i64 0
-; SM90-NEXT:    [[PTR8:%.*]] = getelementptr i16, ptr addrspace(1) [[PTR]], i64 8
+; SM90-NEXT:    [[PTR0:%.*]] = getelementptr i8, ptr addrspace(1) [[PTR]], i64 0
+; SM90-NEXT:    [[PTR8:%.*]] = getelementptr i8, ptr addrspace(1) [[PTR]], i64 16
 ; SM90-NEXT:    [[TMP1:%.*]] = load <8 x i16>, ptr addrspace(1) [[PTR0]], align 32
 ; SM90-NEXT:    [[L01:%.*]] = extractelement <8 x i16> [[TMP1]], i64 0
 ; SM90-NEXT:    [[L12:%.*]] = extractelement <8 x i16> [[TMP1]], i64 1
@@ -310,7 +310,7 @@ define void @int16x16(ptr addrspace(1) %ptr) {
 ;
 ; SM100-LABEL: define void @int16x16(
 ; SM100-SAME: ptr addrspace(1) [[PTR:%.*]]) #[[ATTR0]] {
-; SM100-NEXT:    [[PTR0:%.*]] = getelementptr i16, ptr addrspace(1) [[PTR]], i64 0
+; SM100-NEXT:    [[PTR0:%.*]] = getelementptr i8, ptr addrspace(1) [[PTR]], i64 0
 ; SM100-NEXT:    [[TMP1:%.*]] = load <16 x i16>, ptr addrspace(1) [[PTR0]], align 32
 ; SM100-NEXT:    [[L01:%.*]] = extractelement <16 x i16> [[TMP1]], i64 0
 ; SM100-NEXT:    [[L12:%.*]] = extractelement <16 x i16> [[TMP1]], i64 1
@@ -405,8 +405,8 @@ define void @int16x16(ptr addrspace(1) %ptr) {
 define void @int32x8(ptr addrspace(1) %ptr) {
 ; SM90-LABEL: define void @int32x8(
 ; SM90-SAME: ptr addrspace(1) [[PTR:%.*]]) #[[ATTR0]] {
-; SM90-NEXT:    [[PTR0:%.*]] = getelementptr i32, ptr addrspace(1) [[PTR]], i64 0
-; SM90-NEXT:    [[PTR4:%.*]] = getelementptr i32, ptr addrspace(1) [[PTR]], i64 4
+; SM90-NEXT:    [[PTR0:%.*]] = getelementptr i8, ptr addrspace(1) [[PTR]], i64 0
+; SM90-NEXT:    [[PTR4:%.*]] = getelementptr i8, ptr addrspace(1) [[PTR]], i64 16
 ; SM90-NEXT:    [[TMP1:%.*]] = load <4 x i32>, ptr addrspace(1) [[PTR0]], align 32
 ; SM90-NEXT:    [[L01:%.*]] = extractelement <4 x i32> [[TMP1]], i64 0
 ; SM90-NEXT:    [[L12:%.*]] = extractelement <4 x i32> [[TMP1]], i64 1
@@ -431,7 +431,7 @@ define void @int32x8(ptr addrspace(1) %ptr) {
 ;
 ; SM100-LABEL: define void @int32x8(
 ; SM100-SAME: ptr addrspace(1) [[PTR:%.*]]) #[[ATTR0]] {
-; SM100-NEXT:    [[PTR0:%.*]] = getelementptr i32, ptr addrspace(1) [[PTR]], i64 0
+; SM100-NEXT:    [[PTR0:%.*]] = getelementptr i8, ptr addrspace(1) [[PTR]], i64 0
 ; SM100-NEXT:    [[TMP1:%.*]] = load <8 x i32>, ptr addrspace(1) [[PTR0]], align 32
 ; SM100-NEXT:    [[L01:%.*]] = extractelement <8 x i32> [[TMP1]], i64 0
 ; SM100-NEXT:    [[L12:%.*]] = extractelement <8 x i32> [[TMP1]], i64 1
@@ -486,8 +486,8 @@ define void @int32x8(ptr addrspace(1) %ptr) {
 define void @int64x4(ptr addrspace(1) %ptr) {
 ; SM90-LABEL: define void @int64x4(
 ; SM90-SAME: ptr addrspace(1) [[PTR:%.*]]) #[[ATTR0]] {
-; SM90-NEXT:    [[PTR0:%.*]] = getelementptr i64, ptr addrspace(1) [[PTR]], i64 0
-; SM90-NEXT:    [[PTR2:%.*]] = getelementptr i64, ptr addrspace(1) [[PTR]], i64 2
+; SM90-NEXT:    [[PTR0:%.*]] = getelementptr i8, ptr addrspace(1) [[PTR]], i64 0
+; SM90-NEXT:    [[PTR2:%.*]] = getelementptr i8, ptr addrspace(1) [[PTR]], i64 16
 ; SM90-NEXT:    [[TMP1:%.*]] = load <2 x i64>, ptr addrspace(1) [[PTR0]], align 32
 ; SM90-NEXT:    [[L01:%.*]] = extractelement <2 x i64> [[TMP1]], i64 0
 ; SM90-NEXT:    [[L12:%.*]] = extractelement <2 x i64> [[TMP1]], i64 1
@@ -504,7 +504,7 @@ define void @int64x4(ptr addrspace(1) %ptr) {
 ;
 ; SM100-LABEL: define void @int64x4(
 ; SM100-SAME: ptr addrspace(1) [[PTR:%.*]]) #[[ATTR0]] {
-; SM100-NEXT:    [[PTR0:%.*]] = getelementptr i64, ptr addrspace(1) [[PTR]], i64 0
+; SM100-NEXT:    [[PTR0:%.*]] = getelementptr i8, ptr addrspace(1) [[PTR]], i64 0
 ; SM100-NEXT:    [[TMP1:%.*]] = load <4 x i64>, ptr addrspace(1) [[PTR0]], align 32
 ; SM100-NEXT:    [[L01:%.*]] = extractelement <4 x i64> [[TMP1]], i64 0
 ; SM100-NEXT:    [[L12:%.*]] = extractelement <4 x i64> [[TMP1]], i64 1
@@ -539,8 +539,8 @@ define void @int64x4(ptr addrspace(1) %ptr) {
 define void @float32x8(ptr addrspace(1) %ptr) {
 ; SM90-LABEL: define void @float32x8(
 ; SM90-SAME: ptr addrspace(1) [[PTR:%.*]]) #[[ATTR0]] {
-; SM90-NEXT:    [[PTR0:%.*]] = getelementptr float, ptr addrspace(1) [[PTR]], i64 0
-; SM90-NEXT:    [[PTR4:%.*]] = getelementptr float, ptr addrspace(1) [[PTR]], i64 4
+; SM90-NEXT:    [[PTR0:%.*]] = getelementptr i8, ptr addrspace(1) [[PTR]], i64 0
+; SM90-NEXT:    [[PTR4:%.*]] = getelementptr i8, ptr addrspace(1) [[PTR]], i64 16
 ; SM90-NEXT:    [[TMP1:%.*]] = load <4 x float>, ptr addrspace(1) [[PTR0]], align 32
 ; SM90-NEXT:    [[L01:%.*]] = extractelement <4 x float> [[TMP1]], i64 0
 ; SM90-NEXT:    [[L12:%.*]] = extractelement <4 x float> [[TMP1]], i64 1
@@ -565,7 +565,7 @@ define void @float32x8(ptr addrspace(1) %ptr) {
 ;
 ; SM100-LABEL: define void @float32x8(
 ; SM100-SAME: ptr addrspace(1) [[PTR:%.*]]) #[[ATTR0]] {
-; SM100-NEXT:    [[PTR0:%.*]] = getelementptr float, ptr addrspace(1) [[PTR]], i64 0
+; SM100-NEXT:    [[PTR0:%.*]] = getelementptr i8, ptr addrspace(1) [[PTR]], i64 0
 ; SM100-NEXT:    [[TMP1:%.*]] = load <8 x float>, ptr addrspace(1) [[PTR0]], align 32
 ; SM100-NEXT:    [[L01:%.*]] = extractelement <8 x float> [[TMP1]], i64 0
 ; SM100-NEXT:    [[L12:%.*]] = extractelement <8 x float> [[TMP1]], i64 1
@@ -620,8 +620,8 @@ define void @float32x8(ptr addrspace(1) %ptr) {
 define void @float64x4(ptr addrspace(1) %ptr) {
 ; SM90-LABEL: define void @float64x4(
 ; SM90-SAME: ptr addrspace(1) [[PTR:%.*]]) #[[ATTR0]] {
-; SM90-NEXT:    [[PTR0:%.*]] = getelementptr double, ptr addrspace(1) [[PTR]], i64 0
-; SM90-NEXT:    [[PTR2:%.*]] = getelementptr double, ptr addrspace(1) [[PTR]], i64 2
+; SM90-NEXT:    [[PTR0:%.*]] = getelementptr i8, ptr addrspace(1) [[PTR]], i64 0
+; SM90-NEXT:    [[PTR2:%.*]] = getelementptr i8, ptr addrspace(1) [[PTR]], i64 16
 ; SM90-NEXT:    [[TMP1:%.*]] = load <2 x double>, ptr addrspace(1) [[PTR0]], align 32
 ; SM90-NEXT:    [[L01:%.*]] = extractelement <2 x double> [[TMP1]], i64 0
 ; SM90-NEXT:    [[L12:%.*]] = extractelement <2 x double> [[TMP1]], i64 1
@@ -638,7 +638,7 @@ define void @float64x4(ptr addrspace(1) %ptr) {
 ;
 ; SM100-LABEL: define void @float64x4(
 ; SM100-SAME: ptr addrspace(1) [[PTR:%.*]]) #[[ATTR0]] {
-; SM100-NEXT:    [[PTR0:%.*]] = getelementptr double, ptr addrspace(1) [[PTR]], i64 0
+; SM100-NEXT:    [[PTR0:%.*]] = getelementptr i8, ptr addrspace(1) [[PTR]], i64 0
 ; SM100-NEXT:    [[TMP1:%.*]] = load <4 x double>, ptr addrspace(1) [[PTR0]], align 32
 ; SM100-NEXT:    [[L01:%.*]] = extractelement <4 x double> [[TMP1]], i64 0
 ; SM100-NEXT:    [[L12:%.*]] = extractelement <4 x double> [[TMP1]], i64 1
@@ -673,8 +673,8 @@ define void @float64x4(ptr addrspace(1) %ptr) {
 define void @int32x8_non_global(ptr %ptr) {
 ; CHECK-LABEL: define void @int32x8_non_global(
 ; CHECK-SAME: ptr [[PTR:%.*]]) #[[ATTR0:[0-9]+]] {
-; CHECK-NEXT:    [[PTR0:%.*]] = getelementptr i32, ptr [[PTR]], i64 0
-; CHECK-NEXT:    [[PTR4:%.*]] = getelementptr i32, ptr [[PTR]], i64 4
+; CHECK-NEXT:    [[PTR0:%.*]] = getelementptr i8, ptr [[PTR]], i64 0
+; CHECK-NEXT:    [[PTR4:%.*]] = getelementptr i8, ptr [[PTR]], i64 16
 ; CHECK-NEXT:    [[TMP1:%.*]] = load <4 x i32>, ptr [[PTR0]], align 32
 ; CHECK-NEXT:    [[L01:%.*]] = extractelement <4 x i32> [[TMP1]], i64 0
 ; CHECK-NEXT:    [[L12:%.*]] = extractelement <4 x i32> [[TMP1]], i64 1

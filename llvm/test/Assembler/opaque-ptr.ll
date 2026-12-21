@@ -1,5 +1,5 @@
-; RUN: llvm-as < %s | llvm-dis | llvm-as | llvm-dis | FileCheck %s
-; RUN: verify-uselistorder %s
+; RUN: llvm-as -irparser-canonicalize-geps=false < %s | llvm-dis | llvm-as -irparser-canonicalize-geps=false | llvm-dis | FileCheck %s
+; RUN: verify-uselistorder -irparser-canonicalize-geps=false %s
 
 ; CHECK: @global = external global ptr
 @global = external global ptr

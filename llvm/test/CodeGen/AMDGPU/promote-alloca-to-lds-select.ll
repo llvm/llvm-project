@@ -33,8 +33,8 @@ define amdgpu_kernel void @lds_promote_alloca_select_two_derived_pointers(i32 %a
 ; CHECK-NEXT:    [[TMP13:%.*]] = add i32 [[TMP11]], [[TMP12]]
 ; CHECK-NEXT:    [[TMP14:%.*]] = add i32 [[TMP13]], [[TMP9]]
 ; CHECK-NEXT:    [[TMP15:%.*]] = getelementptr inbounds [64 x i8], ptr addrspace(3) @lds_promote_alloca_select_two_derived_pointers.alloca, i32 [[TMP14]]
-; CHECK-NEXT:    [[PTR0:%.*]] = getelementptr inbounds [16 x i32], ptr addrspace(3) [[TMP15]], i32 0, i32 [[A]]
-; CHECK-NEXT:    [[PTR1:%.*]] = getelementptr inbounds [16 x i32], ptr addrspace(3) [[TMP15]], i32 0, i32 [[B]]
+; CHECK-NEXT:    [[PTR0:%.*]] = getelementptr inbounds [4 x i8], ptr addrspace(3) [[TMP15]], i32 [[A]]
+; CHECK-NEXT:    [[PTR1:%.*]] = getelementptr inbounds [4 x i8], ptr addrspace(3) [[TMP15]], i32 [[B]]
 ; CHECK-NEXT:    [[SELECT:%.*]] = select i1 poison, ptr addrspace(3) [[PTR0]], ptr addrspace(3) [[PTR1]]
 ; CHECK-NEXT:    store i32 0, ptr addrspace(3) [[SELECT]], align 4
 ; CHECK-NEXT:    ret void
@@ -54,8 +54,8 @@ define amdgpu_kernel void @lds_promote_alloca_select_two_allocas(i32 %a, i32 %b)
 ; CHECK-SAME: i32 [[A:%.*]], i32 [[B:%.*]]) #[[ATTR0]] {
 ; CHECK-NEXT:    [[ALLOCA0:%.*]] = alloca i32, i32 16, align 4, addrspace(5)
 ; CHECK-NEXT:    [[ALLOCA1:%.*]] = alloca i32, i32 16, align 4, addrspace(5)
-; CHECK-NEXT:    [[PTR0:%.*]] = getelementptr inbounds i32, ptr addrspace(5) [[ALLOCA0]], i32 [[A]]
-; CHECK-NEXT:    [[PTR1:%.*]] = getelementptr inbounds i32, ptr addrspace(5) [[ALLOCA1]], i32 [[B]]
+; CHECK-NEXT:    [[PTR0:%.*]] = getelementptr inbounds [4 x i8], ptr addrspace(5) [[ALLOCA0]], i32 [[A]]
+; CHECK-NEXT:    [[PTR1:%.*]] = getelementptr inbounds [4 x i8], ptr addrspace(5) [[ALLOCA1]], i32 [[B]]
 ; CHECK-NEXT:    [[SELECT:%.*]] = select i1 poison, ptr addrspace(5) [[PTR0]], ptr addrspace(5) [[PTR1]]
 ; CHECK-NEXT:    store i32 0, ptr addrspace(5) [[SELECT]], align 4
 ; CHECK-NEXT:    ret void
@@ -88,8 +88,8 @@ define amdgpu_kernel void @lds_promote_alloca_select_two_derived_constant_pointe
 ; CHECK-NEXT:    [[TMP13:%.*]] = add i32 [[TMP11]], [[TMP12]]
 ; CHECK-NEXT:    [[TMP14:%.*]] = add i32 [[TMP13]], [[TMP9]]
 ; CHECK-NEXT:    [[TMP15:%.*]] = getelementptr inbounds [64 x i8], ptr addrspace(3) @lds_promote_alloca_select_two_derived_constant_pointers.alloca, i32 [[TMP14]]
-; CHECK-NEXT:    [[PTR0:%.*]] = getelementptr inbounds [16 x i32], ptr addrspace(3) [[TMP15]], i32 0, i32 1
-; CHECK-NEXT:    [[PTR1:%.*]] = getelementptr inbounds [16 x i32], ptr addrspace(3) [[TMP15]], i32 0, i32 3
+; CHECK-NEXT:    [[PTR0:%.*]] = getelementptr inbounds i8, ptr addrspace(3) [[TMP15]], i32 4
+; CHECK-NEXT:    [[PTR1:%.*]] = getelementptr inbounds i8, ptr addrspace(3) [[TMP15]], i32 12
 ; CHECK-NEXT:    [[SELECT:%.*]] = select i1 poison, ptr addrspace(3) [[PTR0]], ptr addrspace(3) [[PTR1]]
 ; CHECK-NEXT:    store i32 0, ptr addrspace(3) [[SELECT]], align 4
 ; CHECK-NEXT:    ret void
@@ -109,9 +109,9 @@ define amdgpu_kernel void @lds_promoted_alloca_select_input_select(i32 %a, i32 %
 ; CHECK-LABEL: define amdgpu_kernel void @lds_promoted_alloca_select_input_select(
 ; CHECK-SAME: i32 [[A:%.*]], i32 [[B:%.*]], i32 [[C:%.*]], i1 [[C1:%.*]], i1 [[C2:%.*]]) #[[ATTR0]] {
 ; CHECK-NEXT:    [[ALLOCA:%.*]] = alloca [16 x i32], align 4, addrspace(5)
-; CHECK-NEXT:    [[PTR0:%.*]] = getelementptr inbounds [16 x i32], ptr addrspace(5) [[ALLOCA]], i32 0, i32 [[A]]
-; CHECK-NEXT:    [[PTR1:%.*]] = getelementptr inbounds [16 x i32], ptr addrspace(5) [[ALLOCA]], i32 0, i32 [[B]]
-; CHECK-NEXT:    [[PTR2:%.*]] = getelementptr inbounds [16 x i32], ptr addrspace(5) [[ALLOCA]], i32 0, i32 [[C]]
+; CHECK-NEXT:    [[PTR0:%.*]] = getelementptr inbounds [4 x i8], ptr addrspace(5) [[ALLOCA]], i32 [[A]]
+; CHECK-NEXT:    [[PTR1:%.*]] = getelementptr inbounds [4 x i8], ptr addrspace(5) [[ALLOCA]], i32 [[B]]
+; CHECK-NEXT:    [[PTR2:%.*]] = getelementptr inbounds [4 x i8], ptr addrspace(5) [[ALLOCA]], i32 [[C]]
 ; CHECK-NEXT:    [[SELECT0:%.*]] = select i1 [[C1]], ptr addrspace(5) [[PTR0]], ptr addrspace(5) [[PTR1]]
 ; CHECK-NEXT:    [[SELECT1:%.*]] = select i1 [[C2]], ptr addrspace(5) [[SELECT0]], ptr addrspace(5) [[PTR2]]
 ; CHECK-NEXT:    store i32 0, ptr addrspace(5) [[SELECT1]], align 4
@@ -132,12 +132,12 @@ define amdgpu_kernel void @lds_promoted_alloca_select_input_phi(i32 %a, i32 %b, 
 ; CHECK-SAME: i32 [[A:%.*]], i32 [[B:%.*]], i32 [[C:%.*]], i1 [[C0:%.*]]) #[[ATTR0]] {
 ; CHECK-NEXT:  [[ENTRY:.*]]:
 ; CHECK-NEXT:    [[ALLOCA:%.*]] = alloca [16 x i32], align 4, addrspace(5)
-; CHECK-NEXT:    [[PTR0:%.*]] = getelementptr inbounds [16 x i32], ptr addrspace(5) [[ALLOCA]], i32 0, i32 [[A]]
-; CHECK-NEXT:    [[PTR1:%.*]] = getelementptr inbounds [16 x i32], ptr addrspace(5) [[ALLOCA]], i32 0, i32 [[B]]
+; CHECK-NEXT:    [[PTR0:%.*]] = getelementptr inbounds [4 x i8], ptr addrspace(5) [[ALLOCA]], i32 [[A]]
+; CHECK-NEXT:    [[PTR1:%.*]] = getelementptr inbounds [4 x i8], ptr addrspace(5) [[ALLOCA]], i32 [[B]]
 ; CHECK-NEXT:    store i32 0, ptr addrspace(5) [[PTR0]], align 4
 ; CHECK-NEXT:    br i1 [[C0]], label %[[BB1:.*]], label %[[BB2:.*]]
 ; CHECK:       [[BB1]]:
-; CHECK-NEXT:    [[PTR2:%.*]] = getelementptr inbounds [16 x i32], ptr addrspace(5) [[ALLOCA]], i32 0, i32 [[C]]
+; CHECK-NEXT:    [[PTR2:%.*]] = getelementptr inbounds [4 x i8], ptr addrspace(5) [[ALLOCA]], i32 [[C]]
 ; CHECK-NEXT:    [[SELECT0:%.*]] = select i1 poison, ptr addrspace(5) poison, ptr addrspace(5) [[PTR2]]
 ; CHECK-NEXT:    store i32 0, ptr addrspace(5) [[PTR1]], align 4
 ; CHECK-NEXT:    br label %[[BB2]]

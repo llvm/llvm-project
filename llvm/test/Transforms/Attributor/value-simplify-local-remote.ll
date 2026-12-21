@@ -33,7 +33,7 @@ define i64 @t1(ptr %first, ptr %first.addr, ptr %0) {
 ; CGSCC-NEXT:    br label [[IF_END:%.*]]
 ; CGSCC:       if.end:
 ; CGSCC-NEXT:    [[CALL:%.*]] = call ptr @foo.4(ptr nofree noundef nonnull writeonly align 8 dereferenceable(8) [[FIRST]]) #[[ATTR6:[0-9]+]]
-; CGSCC-NEXT:    [[ADD_PTR:%.*]] = getelementptr inbounds double, ptr [[CALL]], i64 -1
+; CGSCC-NEXT:    [[ADD_PTR:%.*]] = getelementptr inbounds i8, ptr [[CALL]], i64 -8
 ; CGSCC-NEXT:    ret i64 0
 ;
 entry:

@@ -5,8 +5,8 @@ define void @mixed_cond_types(ptr %p, <4 x i1> %c0, i1 %c1, <4 x i1> %c2, ptr %q
 ; CHECK-LABEL: define void @mixed_cond_types(
 ; CHECK-SAME: ptr [[P:%.*]], <4 x i1> [[C0:%.*]], i1 [[C1:%.*]], <4 x i1> [[C2:%.*]], ptr [[Q:%.*]]) #[[ATTR0:[0-9]+]] {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
-; CHECK-NEXT:    [[P1:%.*]] = getelementptr <4 x i32>, ptr [[P]], i64 1
-; CHECK-NEXT:    [[P2:%.*]] = getelementptr <4 x i32>, ptr [[P]], i64 2
+; CHECK-NEXT:    [[P1:%.*]] = getelementptr i8, ptr [[P]], i64 16
+; CHECK-NEXT:    [[P2:%.*]] = getelementptr i8, ptr [[P]], i64 32
 ; CHECK-NEXT:    [[A0:%.*]] = load <4 x i32>, ptr [[P]], align 16
 ; CHECK-NEXT:    [[A1:%.*]] = load <4 x i32>, ptr [[P1]], align 16
 ; CHECK-NEXT:    [[D1:%.*]] = add <4 x i32> [[A1]], splat (i32 2)
@@ -55,8 +55,8 @@ define void @mixed_cond_types_scalar_first(ptr %p, <4 x i1> %c0, i1 %c1, <4 x i1
 ; CHECK-LABEL: define void @mixed_cond_types_scalar_first(
 ; CHECK-SAME: ptr [[P:%.*]], <4 x i1> [[C0:%.*]], i1 [[C1:%.*]], <4 x i1> [[C2:%.*]], ptr [[Q:%.*]]) #[[ATTR0]] {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
-; CHECK-NEXT:    [[P1:%.*]] = getelementptr <4 x i32>, ptr [[P]], i64 1
-; CHECK-NEXT:    [[P2:%.*]] = getelementptr <4 x i32>, ptr [[P]], i64 2
+; CHECK-NEXT:    [[P1:%.*]] = getelementptr i8, ptr [[P]], i64 16
+; CHECK-NEXT:    [[P2:%.*]] = getelementptr i8, ptr [[P]], i64 32
 ; CHECK-NEXT:    [[A0:%.*]] = load <4 x i32>, ptr [[P]], align 16
 ; CHECK-NEXT:    [[A1:%.*]] = load <4 x i32>, ptr [[P1]], align 16
 ; CHECK-NEXT:    [[D0:%.*]] = add <4 x i32> [[A0]], splat (i32 1)

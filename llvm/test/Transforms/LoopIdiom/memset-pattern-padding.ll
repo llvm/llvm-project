@@ -45,7 +45,7 @@ define void @i16_alloc_size_stride(ptr %p, i64 %n) {
 ; CHECK-NEXT:    br label %[[LOOP:.*]]
 ; CHECK:       [[LOOP]]:
 ; CHECK-NEXT:    [[I:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[I_NEXT:%.*]], %[[LOOP]] ]
-; CHECK-NEXT:    [[A:%.*]] = getelementptr inbounds i16, ptr [[P]], i64 [[I]]
+; CHECK-NEXT:    [[A:%.*]] = getelementptr inbounds [4 x i8], ptr [[P]], i64 [[I]]
 ; CHECK-NEXT:    store i16 2571, ptr [[A]], align 4
 ; CHECK-NEXT:    [[I_NEXT]] = add nuw nsw i64 [[I]], 1
 ; CHECK-NEXT:    [[DONE:%.*]] = icmp eq i64 [[I_NEXT]], [[N]]
@@ -77,7 +77,7 @@ define void @i32_no_padding(ptr %p, i64 %n) {
 ; CHECK-NEXT:    br label %[[LOOP:.*]]
 ; CHECK:       [[LOOP]]:
 ; CHECK-NEXT:    [[I:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[I_NEXT:%.*]], %[[LOOP]] ]
-; CHECK-NEXT:    [[A:%.*]] = getelementptr inbounds i32, ptr [[P]], i64 [[I]]
+; CHECK-NEXT:    [[A:%.*]] = getelementptr inbounds [4 x i8], ptr [[P]], i64 [[I]]
 ; CHECK-NEXT:    [[I_NEXT]] = add nuw nsw i64 [[I]], 1
 ; CHECK-NEXT:    [[DONE:%.*]] = icmp eq i64 [[I_NEXT]], [[N]]
 ; CHECK-NEXT:    br i1 [[DONE]], label %[[EXIT:.*]], label %[[LOOP]]

@@ -25,7 +25,7 @@ use:                                              ; preds = %joint
 joint2:                                           ; preds = %use, %joint
 ; CHECK-LABEL: joint2:
 ; CHECK: %phi2 = phi ptr addrspace(1) [ %obj.relocated, %use ], [ %obj2.relocated, %joint ]
-; CHECK: %obj3 = getelementptr i64, ptr addrspace(1) %obj2.relocated, i32 1
+; CHECK: %obj3 = getelementptr i8, ptr addrspace(1) %obj2.relocated, i64 8
   %phi2 = phi ptr addrspace(1) [ %obj, %use ], [ %obj2, %joint ]
   %obj3 = getelementptr i64, ptr addrspace(1) %obj2, i32 1
   br label %joint

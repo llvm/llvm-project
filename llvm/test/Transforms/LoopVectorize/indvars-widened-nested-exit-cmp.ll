@@ -40,7 +40,7 @@ define void @fmax_no_fmf_optsize(ptr %dst) optsize {
 ; CHECK:       [[OUTER_LATCH]]:
 ; CHECK-NEXT:    [[RED_MIDDLE_LCSSA:%.*]] = phi float [ [[RED_MIDDLE]], %[[MIDDLE_LOOP]] ]
 ; CHECK-NEXT:    [[INDVARS_IV_NEXT]] = add nuw nsw i64 [[INDVARS_IV]], 1
-; CHECK-NEXT:    [[GEP:%.*]] = getelementptr float, ptr [[DST]], i64 [[INDVARS_IV]]
+; CHECK-NEXT:    [[GEP:%.*]] = getelementptr [4 x i8], ptr [[DST]], i64 [[INDVARS_IV]]
 ; CHECK-NEXT:    store float [[RED_MIDDLE_LCSSA]], ptr [[GEP]], align 4
 ; CHECK-NEXT:    [[EC_OUTER:%.*]] = icmp eq i64 [[INDVARS_IV]], 100
 ; CHECK-NEXT:    br i1 [[EC_OUTER]], label %[[EXIT:.*]], label %[[OUTER_LOOP]]
@@ -138,7 +138,7 @@ define void @fadd_fast(ptr %dst) {
 ; CHECK:       [[OUTER_LATCH]]:
 ; CHECK-NEXT:    [[RED_MIDDLE_LCSSA:%.*]] = phi float [ [[RED_MIDDLE]], %[[MIDDLE_LOOP]] ]
 ; CHECK-NEXT:    [[INDVARS_IV_NEXT]] = add nuw nsw i64 [[INDVARS_IV]], 1
-; CHECK-NEXT:    [[GEP:%.*]] = getelementptr float, ptr [[DST]], i64 [[INDVARS_IV]]
+; CHECK-NEXT:    [[GEP:%.*]] = getelementptr [4 x i8], ptr [[DST]], i64 [[INDVARS_IV]]
 ; CHECK-NEXT:    store float [[RED_MIDDLE_LCSSA]], ptr [[GEP]], align 4
 ; CHECK-NEXT:    [[EC_OUTER:%.*]] = icmp eq i64 [[INDVARS_IV]], 100
 ; CHECK-NEXT:    br i1 [[EC_OUTER]], label %[[EXIT:.*]], label %[[OUTER_LOOP]]
@@ -227,7 +227,7 @@ define void @fadd_fast_optsize(ptr %dst) optsize {
 ; CHECK:       [[OUTER_LATCH]]:
 ; CHECK-NEXT:    [[RED_MIDDLE_LCSSA:%.*]] = phi float [ [[RED_MIDDLE]], %[[MIDDLE_LOOP]] ]
 ; CHECK-NEXT:    [[INDVARS_IV_NEXT]] = add nuw nsw i64 [[INDVARS_IV]], 1
-; CHECK-NEXT:    [[GEP:%.*]] = getelementptr float, ptr [[DST]], i64 [[INDVARS_IV]]
+; CHECK-NEXT:    [[GEP:%.*]] = getelementptr [4 x i8], ptr [[DST]], i64 [[INDVARS_IV]]
 ; CHECK-NEXT:    store float [[RED_MIDDLE_LCSSA]], ptr [[GEP]], align 4
 ; CHECK-NEXT:    [[EC_OUTER:%.*]] = icmp eq i64 [[INDVARS_IV]], 100
 ; CHECK-NEXT:    br i1 [[EC_OUTER]], label %[[EXIT:.*]], label %[[OUTER_LOOP]]

@@ -2,7 +2,7 @@
 ; spirv-emit-intrinsics, so we chain both passes and check the ptrcast is
 ; rewritten into a sequence of typed loads + gep/extractelt.
 ;
-; RUN: opt -S -passes='spirv-emit-intrinsics,function(spirv-legalize-pointer-cast)' -mtriple=spirv-unknown-vulkan-compute < %s | FileCheck %s
+; RUN: opt -irparser-canonicalize-geps=false -S -passes='spirv-emit-intrinsics,function(spirv-legalize-pointer-cast)' -mtriple=spirv-unknown-vulkan-compute < %s | FileCheck %s
 
 @M = internal addrspace(10) global [4 x <2 x float>] zeroinitializer, align 4
 @OUT = internal addrspace(10) global float zeroinitializer, align 4

@@ -70,7 +70,7 @@ define void @add_nsw_zext_fold_results_in_sext_known_positive(i32 %mask, ptr %sr
 ; CHECK-NEXT:    [[TMP2:%.*]] = add nuw nsw i64 [[TMP1]], 1
 ; CHECK-NEXT:    br label %[[LOOP:.*]]
 ; CHECK:       [[LOOP]]:
-; CHECK-NEXT:    [[GEP:%.*]] = getelementptr i32, ptr [[SRC]], i64 [[TMP2]]
+; CHECK-NEXT:    [[GEP:%.*]] = getelementptr [4 x i8], ptr [[SRC]], i64 [[TMP2]]
 ; CHECK-NEXT:    [[L:%.*]] = load i32, ptr [[GEP]], align 1
 ; CHECK-NEXT:    call void @foo(i32 [[L]])
 ; CHECK-NEXT:    br label %[[LOOP]]

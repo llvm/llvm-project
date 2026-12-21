@@ -9,7 +9,7 @@ define void @test(i1 %c, ptr noalias %q, ptr noalias %p, double %z0, double %z1)
 ; CHECK-NEXT:    [[TMP1:%.*]] = insertelement <2 x double> [[TMP0]], double [[Z1]], i64 1
 ; CHECK-NEXT:    [[TMP2:%.*]] = call { <2 x double>, <2 x double> } @llvm.sincos.v2f64(<2 x double> [[TMP1]])
 ; CHECK-NEXT:    [[TMP3:%.*]] = extractvalue { <2 x double>, <2 x double> } [[TMP2]], 0
-; CHECK-NEXT:    [[H0:%.*]] = getelementptr inbounds double, ptr [[Q]], i64 0
+; CHECK-NEXT:    [[H0:%.*]] = getelementptr inbounds i8, ptr [[Q]], i64 0
 ; CHECK-NEXT:    [[TMP4:%.*]] = load <4 x double>, ptr [[H0]], align 8
 ; CHECK-NEXT:    br i1 [[C]], label %[[BB1:.*]], label %[[BB2:.*]]
 ; CHECK:       [[BB1]]:
@@ -23,7 +23,7 @@ define void @test(i1 %c, ptr noalias %q, ptr noalias %p, double %z0, double %z1)
 ; CHECK-NEXT:    br label %[[EXIT]]
 ; CHECK:       [[EXIT]]:
 ; CHECK-NEXT:    [[TMP10:%.*]] = phi <4 x double> [ [[TMP6]], %[[BB1]] ], [ [[TMP9]], %[[BB2]] ]
-; CHECK-NEXT:    [[G0:%.*]] = getelementptr inbounds double, ptr [[P]], i64 0
+; CHECK-NEXT:    [[G0:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 0
 ; CHECK-NEXT:    store <4 x double> [[TMP10]], ptr [[G0]], align 8
 ; CHECK-NEXT:    ret void
 ;
