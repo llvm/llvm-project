@@ -601,7 +601,8 @@ void ModFileWriter::PutSymbol(
             if (symbol.owner().IsDerivedType()) {
               // generic binding
               for (const Symbol &proc : x.specificProcs()) {
-                PutGenericName(typeBindings << "generic::", symbol)
+                PutAttrs(typeBindings << "generic", symbol.attrs());
+                PutGenericName(typeBindings << "::", symbol)
                     << "=>" << proc.name() << '\n';
               }
             } else {
@@ -1546,7 +1547,7 @@ void ModFileWriter::PutUserReduction(
   // The module content for a OpenMP Declare Reduction is the OpenMP
   // declaration. There may be multiple declarations.
   // Decls are pointers, so do not use a reference.
-  for (const auto *decl : details.GetDeclList()) {
+  for (const auto *decl : details.GetSortedDirectives(context_)) {
     Unparse(os, *decl, context_.langOptions());
   }
   // Emit a Fortran accessibility statement for the reduction identifier
@@ -1669,7 +1670,17 @@ llvm::raw_ostream &PutAttr(llvm::raw_ostream &os, Attr attr) {
 
 llvm::raw_ostream &PutType(llvm::raw_ostream &os, const DeclTypeSpec &type) {
   CheckWritableType(type);
-  return PutLower(os, type.AsFortran());
+  // Character literals in type parameter values keep their case.
+  // AsFortran() writes them with parser::QuoteCharacterLiteral(), which
+  // quotes them with '"' and doubles each '"' within them.
+  bool inLiteral{false};
+  for (char c : type.AsFortran()) {
+    if (c == '"') {
+      inLiteral = !inLiteral;
+    }
+    os << (inLiteral ? c : parser::ToLowerCaseLetter(c));
+  }
+  return os;
 }
 
 llvm::raw_ostream &PutLower(llvm::raw_ostream &os, std::string_view str) {

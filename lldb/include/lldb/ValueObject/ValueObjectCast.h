@@ -26,7 +26,7 @@ class ValueObjectCast : public ValueObject {
 public:
   ~ValueObjectCast() override;
 
-  static lldb::ValueObjectSP Create(ValueObject &parent, llvm::StringRef name,
+  static lldb::ValueObjectSP Create(ValueObject &parent, std::string name,
                                     const CompilerType &cast_type);
 
   llvm::Expected<uint64_t> GetByteSize() override;
@@ -52,7 +52,7 @@ public:
   }
 
 protected:
-  ValueObjectCast(ValueObject &parent, llvm::StringRef name,
+  ValueObjectCast(ValueObject &parent, std::string name,
                   const CompilerType &cast_type);
 
   bool UpdateValue() override;

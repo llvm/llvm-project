@@ -359,9 +359,6 @@ module LLVM_Transforms {
 
   module * { export * }
 
-  // Requires DEBUG_TYPE to be defined by including file.
-  exclude header "llvm/Transforms/Utils/InstructionWorklist.h"
-
   // Not a normal header: it is read as a string at build time and embedded
   // into the instrumentor runtime.
   exclude header "llvm/Transforms/IPO/InstrumentorRuntimeHelper.h"
@@ -444,6 +441,7 @@ module LLVM_Utils {
     textual header "llvm/TargetParser/X86TargetParser.def"
     textual header "llvm/TargetParser/LoongArchTargetParser.def"
     textual header "llvm/TargetParser/NVPTXTargetParser.def"
+    textual header "llvm/TargetParser/PISATargetParser.def"
     textual header "llvm/TargetParser/PPCTargetParser.def"
     textual header "llvm/TargetParser/TripleName.def"
     textual header "llvm/TargetParser/XtensaTargetParser.def"

@@ -284,6 +284,9 @@ public:
 
   template <__span_compatible_range<element_type> _Range>
   constexpr explicit span(_Range&& __r) : __data_{ranges::data(__r)} {
+    if constexpr (requires { typename bool_constant<ranges::size(__r) == _Extent>; })
+      static_assert(bool_constant<ranges::size(__r) == _Extent>::value, "size mismatch in span's constructor (range)");
+
     _LIBCPP_ASSERT_VALID_ELEMENT_ACCESS(ranges::size(__r) == _Extent, "size mismatch in span's constructor (range)");
   }
 

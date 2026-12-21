@@ -65,11 +65,6 @@
 ! CHECK:           %[[CONSTANT_5:.*]] = arith.constant 6 : index
 ! CHECK:           %[[CONSTANT_6:.*]] = arith.constant true
 ! CHECK:           %[[SHAPE_0:.*]] = fir.shape %[[CONSTANT_5]] : (index) -> !fir.shape<1>
-! CHECK:           %[[CONSTANT_7:.*]] = arith.constant 0 : index
-! CHECK:           %[[BOX_DIMS_0:.*]]:3 = fir.box_dims %[[VAL_0]], %[[CONSTANT_7]] : (!fir.box<!fir.array<?xi32>>, index) -> (index, index, index)
-! CHECK:           %[[ADDI_0:.*]] = arith.addi %[[BOX_DIMS_0]]#0, %[[CONSTANT_1]] : index
-! CHECK:           %[[ADDI_1:.*]] = arith.addi %[[BOX_DIMS_0]]#0, %[[CONSTANT_2]] : index
-! CHECK:           %[[DESIGNATE_0:.*]] = hlfir.designate %[[VAL_0]] (%[[ADDI_0]]:%[[ADDI_1]]:%[[CONSTANT_0]])  shape %[[SHAPE_0]] : (!fir.box<!fir.array<?xi32>>, index, index, index, !fir.shape<1>) -> !fir.box<!fir.array<6xi32>>
 ! CHECK:           %[[CONSTANT_8:.*]] = arith.constant 0 : index
 ! CHECK:           %[[BOX_DIMS_1:.*]]:3 = fir.box_dims %[[VAL_0]], %[[CONSTANT_8]] : (!fir.box<!fir.array<?xi32>>, index) -> (index, index, index)
 ! CHECK:           %[[CONSTANT_9:.*]] = arith.constant 0 : index
@@ -293,10 +288,6 @@
 ! CHECK:           %[[CONSTANT_5:.*]] = arith.constant 50 : index
 ! CHECK:           %[[CONSTANT_6:.*]] = arith.constant true
 ! CHECK:           %[[SHAPE_0:.*]] = fir.shape %[[CONSTANT_5]] : (index) -> !fir.shape<1>
-! CHECK:           %[[CONSTANT_7:.*]] = arith.constant 1 : index
-! CHECK:           %[[CONSTANT_8:.*]] = arith.constant 51 : index
-! CHECK:           %[[CONSTANT_9:.*]] = arith.constant 100 : index
-! CHECK:           %[[DESIGNATE_0:.*]] = hlfir.designate %[[VAL_0]] (%[[CONSTANT_8]]:%[[CONSTANT_9]]:%[[CONSTANT_0]])  shape %[[SHAPE_0]] : (!fir.ref<!fir.array<100xf32>>, index, index, index, !fir.shape<1>) -> !fir.ref<!fir.array<50xf32>>
 ! CHECK:           %[[CONSTANT_10:.*]] = arith.constant 1 : index
 ! CHECK:           %[[CONSTANT_11:.*]] = arith.constant 100 : index
 ! CHECK:           %[[CONVERT_0:.*]] = fir.convert %[[ALLOCA_0]] : (!fir.ref<!fir.array<50xf32>>) -> !fir.ref<!fir.array<100xf32>>
@@ -361,10 +352,6 @@
 ! CHECK:           %[[CONSTANT_4:.*]] = arith.constant 50 : index
 ! CHECK:           %[[CONSTANT_5:.*]] = arith.constant true
 ! CHECK:           %[[SHAPE_0:.*]] = fir.shape %[[CONSTANT_4]] : (index) -> !fir.shape<1>
-! CHECK:           %[[CONSTANT_6:.*]] = arith.constant 1 : index
-! CHECK:           %[[CONSTANT_7:.*]] = arith.constant 1 : index
-! CHECK:           %[[CONSTANT_8:.*]] = arith.constant 50 : index
-! CHECK:           %[[DESIGNATE_0:.*]] = hlfir.designate %[[VAL_0]] (%[[CONSTANT_7]]:%[[CONSTANT_8]]:%[[CONSTANT_0]])  shape %[[SHAPE_0]] : (!fir.ref<!fir.array<100xf32>>, index, index, index, !fir.shape<1>) -> !fir.ref<!fir.array<50xf32>>
 ! CHECK:           %[[CONSTANT_9:.*]] = arith.constant 1 : index
 ! CHECK:           %[[CONSTANT_10:.*]] = arith.constant 100 : index
 ! CHECK:           %[[CONVERT_0:.*]] = fir.convert %[[ALLOCA_0]] : (!fir.ref<!fir.array<50xf32>>) -> !fir.ref<!fir.array<100xf32>>
