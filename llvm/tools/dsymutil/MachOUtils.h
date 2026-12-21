@@ -19,23 +19,9 @@ class MCStreamer;
 class raw_fd_ostream;
 namespace dsymutil {
 class DebugMap;
+class LinkDiagnostics;
 struct LinkOptions;
 namespace MachOUtils {
-
-struct ArchAndFile {
-  std::string Arch;
-  std::string Path;
-  int FD = -1;
-
-  llvm::Error createTempFile();
-  llvm::StringRef getPath() const;
-  int getFD() const;
-
-  ArchAndFile(StringRef Arch) : Arch(std::string(Arch)) {}
-  ArchAndFile(ArchAndFile &&A) = default;
-  ArchAndFile &operator=(ArchAndFile &&A) = default;
-  ~ArchAndFile();
-};
 
 struct DwarfRelocationApplicationInfo {
   // The position in the stream that should be patched, starting from the
@@ -52,15 +38,15 @@ struct DwarfRelocationApplicationInfo {
         ShouldSubtractDwarfVM(ShouldSubtractDwarfVM) {}
 };
 
-bool generateUniversalBinary(SmallVectorImpl<ArchAndFile> &ArchFiles,
-                             StringRef OutputFileName, const LinkOptions &,
-                             StringRef SDKPath, bool Fat64 = false);
+Error generateUniversalBinary(ArrayRef<std::string> Files, StringRef OutputFile,
+                              const LinkOptions &Options,
+                              LinkDiagnostics &Diagnostics);
 bool generateDsymCompanion(
     llvm::IntrusiveRefCntPtr<llvm::vfs::FileSystem> VFS, const DebugMap &DM,
     MCStreamer &MS, raw_fd_ostream &OutFile,
     const std::vector<MachOUtils::DwarfRelocationApplicationInfo>
         &RelocationsToApply,
-    bool AllowSectionHeaderOffsetOverflow);
+    bool AllowSectionHeaderOffsetOverflow, LinkDiagnostics &Diagnostics);
 
 std::string getArchName(StringRef Arch);
 } // namespace MachOUtils

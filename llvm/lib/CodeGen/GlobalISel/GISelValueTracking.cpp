@@ -1478,11 +1478,11 @@ void GISelValueTracking::computeKnownFPClass(Register R,
     KnownFPClass Known2;
     computeKnownFPClass(LHS, DemandedElts, InterestedClasses & FilterLHS, Known,
                         Depth + 1);
-    Known.setKnownFPClasses(Known.getKnownFPClasses() & FilterLHS);
+    Known.knownNot(~FilterLHS);
 
     computeKnownFPClass(RHS, DemandedElts, InterestedClasses & FilterRHS,
                         Known2, Depth + 1);
-    Known2.setKnownFPClasses(Known2.getKnownFPClasses() & FilterRHS);
+    Known2.knownNot(~FilterRHS);
 
     Known |= Known2;
     break;
@@ -1502,83 +1502,118 @@ void GISelValueTracking::computeKnownFPClass(Register R,
   }
   case TargetOpcode::G_FMA:
   case TargetOpcode::G_FMAD: {
-    if ((InterestedClasses & (fcNegative | fcNan)) == fcNone)
-      break;
-
     const bool IsFMA = Opcode == TargetOpcode::G_FMA;
 
     Register A = MI.getOperand(1).getReg();
     Register B = MI.getOperand(2).getReg();
     Register C = MI.getOperand(3).getReg();
 
+    // Match (-x) * x or x * (-x).
+    Register NegSrc;
+    if (mi_match(A, MRI, m_GFNeg(m_SpecificReg(B))))
+      NegSrc = B;
+    else if (mi_match(B, MRI, m_GFNeg(m_SpecificReg(A))))
+      NegSrc = A;
+
+    // Result is non-positive or NaN.
+    if (NegSrc.isValid() &&
+        (InterestedClasses & (fcPositive | fcNan)) == fcNone) {
+      break;
+    }
+
+    // For x * x, result is positive or NaN.
+    if (!NegSrc.isValid() &&
+        (InterestedClasses & (fcNegative | fcNan)) == fcNone) {
+      break;
+    }
+
     DenormalMode Mode =
         MF->getDenormalMode(getFltSemanticForLLT(DstTy.getScalarType()));
 
-    if (A == B && isGuaranteedNotToBeUndef(A, MRI, Depth + 1)) {
-      FPClassTest InterestedSquared = InterestedClasses;
-      FPClassTest InterestedAddend = InterestedClasses;
-      // Only fma(+inf, +inf, -inf) and fma(-inf, -inf, -inf) produce NaN when
-      // squaring.
-      if (InterestedClasses & fcQNan) {
-        InterestedSquared |= fcSNan | fcInf;
-        InterestedAddend |= fcSNan | fcNegInf;
-      }
+    FPClassTest InterestedSquared = InterestedClasses;
+    FPClassTest InterestedAddend = InterestedClasses;
 
+    if (InterestedClasses & fcQNan) {
+      InterestedSquared |= fcSNan | fcInf;
+      InterestedAddend |= fcSNan | (NegSrc.isValid() ? fcPosInf : fcNegInf);
+    }
+
+    if ((A == B && isGuaranteedNotToBeUndef(A, MRI, Depth + 1)) ||
+        (NegSrc.isValid() &&
+         isGuaranteedNotToBeUndef(NegSrc, MRI, Depth + 1))) {
+      Register Src = NegSrc.isValid() ? NegSrc : A;
       KnownFPClass KnownSrc, KnownAddend;
+
       computeKnownFPClass(C, DemandedElts, InterestedAddend, KnownAddend,
                           Depth + 1);
-      computeKnownFPClass(A, DemandedElts, InterestedSquared, KnownSrc,
+      computeKnownFPClass(Src, DemandedElts, InterestedSquared, KnownSrc,
                           Depth + 1);
+
       if (KnownNotFromFlags) {
         KnownSrc.knownNot(KnownNotFromFlags);
         KnownAddend.knownNot(KnownNotFromFlags);
       }
-      Known = IsFMA ? KnownFPClass::fma_square(KnownSrc, KnownAddend, Mode)
+
+      if (NegSrc.isValid()) {
+        Known =
+            IsFMA
+                ? KnownFPClass::fma_neg_square(KnownSrc, KnownAddend, Mode)
+                : KnownFPClass::fmuladd_neg_square(KnownSrc, KnownAddend, Mode);
+      } else {
+        Known = IsFMA
+                    ? KnownFPClass::fma_square(KnownSrc, KnownAddend, Mode)
                     : KnownFPClass::fmuladd_square(KnownSrc, KnownAddend, Mode);
-    } else {
-      KnownFPClass KnownSrc[3];
-      computeKnownFPClass(A, DemandedElts, InterestedClasses, KnownSrc[0],
-                          Depth + 1);
-      if (KnownSrc[0].isUnknown())
-        break;
-      computeKnownFPClass(B, DemandedElts, InterestedClasses, KnownSrc[1],
-                          Depth + 1);
-      if (KnownSrc[1].isUnknown())
-        break;
-      computeKnownFPClass(C, DemandedElts, InterestedClasses, KnownSrc[2],
-                          Depth + 1);
-      if (KnownSrc[2].isUnknown())
-        break;
-      if (KnownNotFromFlags) {
-        KnownSrc[0].knownNot(KnownNotFromFlags);
-        KnownSrc[1].knownNot(KnownNotFromFlags);
-        KnownSrc[2].knownNot(KnownNotFromFlags);
       }
-      Known =
-          IsFMA ? KnownFPClass::fma(KnownSrc[0], KnownSrc[1], KnownSrc[2], Mode)
+
+      break;
+    }
+
+    KnownFPClass KnownSrc[3];
+    computeKnownFPClass(A, DemandedElts, InterestedClasses, KnownSrc[0],
+                        Depth + 1);
+    if (KnownSrc[0].isUnknown())
+      break;
+    computeKnownFPClass(B, DemandedElts, InterestedClasses, KnownSrc[1],
+                        Depth + 1);
+    if (KnownSrc[1].isUnknown())
+      break;
+    computeKnownFPClass(C, DemandedElts, InterestedClasses, KnownSrc[2],
+                        Depth + 1);
+    if (KnownSrc[2].isUnknown())
+      break;
+    if (KnownNotFromFlags) {
+      for (KnownFPClass &K : KnownSrc)
+        K.knownNot(KnownNotFromFlags);
+    }
+    Known = IsFMA
+                ? KnownFPClass::fma(KnownSrc[0], KnownSrc[1], KnownSrc[2], Mode)
                 : KnownFPClass::fmuladd(KnownSrc[0], KnownSrc[1], KnownSrc[2],
                                         Mode);
-    }
     break;
   }
   case TargetOpcode::G_FSQRT:
   case TargetOpcode::G_STRICT_FSQRT: {
+    DenormalMode Mode =
+        MF->getDenormalMode(getFltSemanticForLLT(DstTy.getScalarType()));
+
+    const bool HasNSZ = MI.getFlag(MachineInstr::MIFlag::FmNsz);
+
     KnownFPClass KnownSrc;
     FPClassTest InterestedSrcs = InterestedClasses;
     if (InterestedClasses & fcQNan)
       InterestedSrcs |= KnownFPClass::OrderedLessThanZeroMask | fcSNan;
-    // Subnormals may flush to zero.
-    if (InterestedClasses & fcZero)
-      InterestedSrcs |= fcSubnormal;
+    // Subnormals may flush to zero, and the NSZ flag may demand the other zero.
+    if (InterestedClasses & fcZero) {
+      if (Mode.inputsMayBeZero())
+        InterestedSrcs |= fcSubnormal;
+      if (HasNSZ)
+        InterestedSrcs |= fcZero;
+    }
 
     Register Val = MI.getOperand(1).getReg();
     computeKnownFPClass(Val, DemandedElts, InterestedSrcs, KnownSrc, Depth + 1);
 
-    DenormalMode Mode =
-        MF->getDenormalMode(getFltSemanticForLLT(DstTy.getScalarType()));
-    Known = KnownFPClass::sqrt(KnownSrc, Mode);
-    if (MI.getFlag(MachineInstr::MIFlag::FmNsz))
-      Known.knownNot(fcNegZero);
+    Known = KnownFPClass::sqrt(KnownSrc, Mode, HasNSZ);
     break;
   }
   case TargetOpcode::G_FABS: {
@@ -1671,7 +1706,8 @@ void GISelValueTracking::computeKnownFPClass(Register R,
     KnownFPClass KnownSrc;
     computeKnownFPClass(Val, DemandedElts, InterestedClasses, KnownSrc,
                         Depth + 1);
-    Known = KnownFPClass::tan(KnownSrc);
+    LLT Ty = MRI.getType(Val).getScalarType();
+    Known = KnownFPClass::tan(KnownSrc, getFltSemanticForLLT(Ty));
     break;
   }
   case TargetOpcode::G_FSIN:
@@ -1766,12 +1802,17 @@ void GISelValueTracking::computeKnownFPClass(Register R,
     Register Val = MI.getOperand(1).getReg();
     // reduce min/max will choose an element from one of the vector elements,
     // so we can infer and class information that is common to all elements.
-
-    Known =
+    KnownFPClass KnownSrc =
         computeKnownFPClass(Val, MI.getFlags(), InterestedClasses, Depth + 1);
-    // Can only propagate sign if output is never NaN.
-    if (!Known.isKnownNeverNaN())
-      Known.setSignBit(std::nullopt);
+
+    DenormalMode Mode =
+        MF->getDenormalMode(getFltSemanticForLLT(DstTy.getScalarType()));
+
+    // NSZ is not applicable here.
+    KnownSrc = KnownFPClass::applyInputDenormalMode(KnownSrc, Mode);
+    Known = KnownSrc | fcNan;
+    Known.propagateNonNaN(KnownSrc);
+    Known = KnownFPClass::applyOutputDenormalMode(Known, Mode);
     break;
   }
   case TargetOpcode::G_FFLOOR:
@@ -1936,14 +1977,10 @@ void GISelValueTracking::computeKnownFPClass(Register R,
                         Depth + 1);
 
     // Can refine inf/zero handling based on the exponent operand.
-    const FPClassTest ExpInfoMask = fcZero | fcSubnormal | fcInf;
-    KnownBits ExpBits;
-    if ((KnownSrc.getKnownFPClasses() & ExpInfoMask) != fcNone) {
-      Register ExpReg = MI.getOperand(2).getReg();
-      LLT ExpTy = MRI.getType(ExpReg);
-      ExpBits = getKnownBits(
-          ExpReg, ExpTy.isVector() ? DemandedElts : APInt(1, 1), Depth + 1);
-    }
+    Register ExpReg = MI.getOperand(2).getReg();
+    LLT ExpTy = MRI.getType(ExpReg);
+    KnownBits ExpBits = getKnownBits(
+        ExpReg, ExpTy.isVector() ? DemandedElts : APInt(1, 1), Depth + 1);
 
     LLT ScalarTy = DstTy.getScalarType();
     const fltSemantics &Flt = getFltSemanticForLLT(ScalarTy);
@@ -2024,6 +2061,21 @@ void GISelValueTracking::computeKnownFPClass(Register R,
       computeKnownFPClass(LHS, DemandedElts, fcAllFlags, KnownSrc, Depth + 1);
       Known = KnownFPClass::square(KnownSrc, Mode);
     } else {
+      // -X * X and X * -X cases.
+      Register Src;
+      if (mi_match(LHS, MRI, m_GFNeg(m_SpecificReg(RHS)))) {
+        Src = RHS;
+      } else if (mi_match(RHS, MRI, m_GFNeg(m_SpecificReg(LHS)))) {
+        Src = LHS;
+      }
+
+      if (Src.isValid() && isGuaranteedNotToBeUndef(Src, MRI, Depth + 1)) {
+        KnownFPClass KnownSrc;
+        computeKnownFPClass(Src, DemandedElts, fcAllFlags, KnownSrc, Depth + 1);
+        Known = KnownFPClass::neg_square(KnownSrc, Mode);
+        break;
+      }
+
       // If RHS is a scalar constant, use the more precise APFloat overload.
       auto RHSCst = GFConstant::getConstant(RHS, MRI);
       if (RHSCst && RHSCst->getKind() == GFConstant::GFConstantKind::Scalar) {
@@ -2055,21 +2107,6 @@ void GISelValueTracking::computeKnownFPClass(Register R,
 
     DenormalMode Mode =
         MF->getDenormalMode(getFltSemanticForLLT(DstTy.getScalarType()));
-
-    if (LHS == RHS && isGuaranteedNotToBeUndef(LHS, MRI, Depth + 1)) {
-      // X / X is always exactly 1.0 or a NaN.
-      Known.setKnownFPClasses(fcPosNormal | fcNan);
-
-      if (!WantNan)
-        break;
-
-      KnownFPClass KnownSrc;
-      computeKnownFPClass(LHS, DemandedElts,
-                          fcNan | fcInf | fcZero | fcSubnormal, KnownSrc,
-                          Depth + 1);
-      Known = KnownFPClass::fdiv_self(KnownSrc, Mode);
-      break;
-    }
 
     const bool WantNegative = (InterestedClasses & fcNegative) != fcNone;
     const bool WantPositive = (InterestedClasses & fcPositive) != fcNone;
@@ -2121,17 +2158,6 @@ void GISelValueTracking::computeKnownFPClass(Register R,
 
     DenormalMode Mode =
         MF->getDenormalMode(getFltSemanticForLLT(DstTy.getScalarType()));
-
-    if (LHS == RHS && isGuaranteedNotToBeUndef(LHS, MRI, Depth + 1)) {
-      // X % X is always exactly [+-]0.0 or a NaN.
-      FPClassTest InterestedSrcs = InterestedLHS | InterestedRHS;
-      KnownFPClass KnownSrc;
-      if (InterestedSrcs != fcNone)
-        computeKnownFPClass(LHS, DemandedElts, InterestedSrcs, KnownSrc,
-                            Depth + 1);
-      Known = KnownFPClass::frem_self(KnownSrc, Mode);
-      break;
-    }
 
     KnownFPClass KnownLHS;
     if (InterestedLHS != fcNone)
@@ -2467,9 +2493,9 @@ KnownFPClass GISelValueTracking::computeKnownFPClass(
       computeKnownFPClass(R, DemandedElts, InterestedClasses, Depth);
 
   if (Flags & MachineInstr::MIFlag::FmNoNans)
-    Result.setKnownFPClasses(Result.getKnownFPClasses() & ~fcNan);
+    Result.knownNot(fcNan);
   if (Flags & MachineInstr::MIFlag::FmNoInfs)
-    Result.setKnownFPClasses(Result.getKnownFPClasses() & ~fcInf);
+    Result.knownNot(fcInf);
   return Result;
 }
 
@@ -2481,7 +2507,8 @@ KnownFPClass GISelValueTracking::computeKnownFPClass(
   return computeKnownFPClass(R, DemandedElts, Flags, InterestedClasses, Depth);
 }
 
-bool GISelValueTracking::isKnownNeverNaN(Register Val, bool SNaN) {
+bool GISelValueTracking::isKnownNeverNaN(Register Val, bool SNaN,
+                                         unsigned Depth) {
   const MachineInstr *DefMI = MRI.getVRegDef(Val);
   if (!DefMI)
     return false;
@@ -2555,10 +2582,20 @@ bool GISelValueTracking::isKnownNeverNaN(Register Val, bool SNaN) {
     case TargetOpcode::G_FMINIMUMNUM:
     case TargetOpcode::G_FMAXIMUMNUM:
       return true;
+    case TargetOpcode::G_BUILD_VECTOR:
+    case TargetOpcode::G_CONCAT_VECTORS: {
+      // A vector is never sNaN if none of its elements is.
+      if (Depth >= MaxAnalysisRecursionDepth)
+        break;
+      const GMergeLikeInstr &Merge = cast<GMergeLikeInstr>(*DefMI);
+      return all_of(seq(Merge.getNumSources()), [&](unsigned I) {
+        return isKnownNeverNaN(Merge.getSourceReg(I), SNaN, Depth + 1);
+      });
+    }
     }
   }
 
-  KnownFPClass FPClass = computeKnownFPClass(Val, SNaN ? fcSNan : fcNan);
+  KnownFPClass FPClass = computeKnownFPClass(Val, SNaN ? fcSNan : fcNan, Depth);
 
   if (SNaN)
     return FPClass.isKnownNever(fcSNan);

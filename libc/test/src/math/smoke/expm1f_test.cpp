@@ -13,6 +13,8 @@
 
 #include "hdr/errno_macros.h"
 #include "hdr/fenv_macros.h"
+#include "hdr/math_macros.h"
+#include "src/__support/FPUtil/FEnvImpl.h"
 #include "src/__support/FPUtil/FPBits.h"
 #include "src/math/expm1f.h"
 #include "test/UnitTest/FPMatcher.h"
@@ -62,6 +64,36 @@ TEST_F(LlvmLibcExpm1fTest, Overflow) {
   EXPECT_FP_EQ_WITH_EXCEPTION(
       inf, LIBC_NAMESPACE::expm1f(FPBits(0x42d00008U).get_val()), FE_OVERFLOW);
   EXPECT_MATH_ERRNO(ERANGE);
+}
+
+TEST_F(LlvmLibcExpm1fTest, UnderflowBoundary) {
+#ifndef LIBC_MATH_HAS_NO_EXCEPT
+  constexpr int IEEE_EXCEPT =
+      FE_INVALID | FE_DIVBYZERO | FE_OVERFLOW | FE_UNDERFLOW | FE_INEXACT;
+#endif // !LIBC_MATH_HAS_NO_EXCEPT
+  libc_errno = 0;
+  LIBC_NAMESPACE::fputil::clear_except(FE_ALL_EXCEPT);
+  EXPECT_FP_EQ(min_normal, LIBC_NAMESPACE::expm1f(min_normal));
+#ifndef LIBC_MATH_HAS_NO_EXCEPT
+  if (math_errhandling & MATH_ERREXCEPT) {
+    EXPECT_EQ(LIBC_NAMESPACE::fputil::test_except(IEEE_EXCEPT), FE_INEXACT);
+  }
+#endif // !LIBC_MATH_HAS_NO_EXCEPT
+  EXPECT_MATH_ERRNO(0);
+
+  libc_errno = 0;
+  LIBC_NAMESPACE::fputil::clear_except(FE_ALL_EXCEPT);
+  EXPECT_FP_EQ(-min_normal, LIBC_NAMESPACE::expm1f(-min_normal));
+#ifndef LIBC_MATH_HAS_NO_EXCEPT
+  if (math_errhandling & MATH_ERREXCEPT) {
+    int expected_exc = LIBC_NAMESPACE::fputil::UNDERFLOW_AFTER_ROUNDING
+                           ? FE_INEXACT
+                           : (FE_UNDERFLOW | FE_INEXACT);
+    EXPECT_EQ(LIBC_NAMESPACE::fputil::test_except(IEEE_EXCEPT), expected_exc);
+  }
+#endif // !LIBC_MATH_HAS_NO_EXCEPT
+  EXPECT_MATH_ERRNO(LIBC_NAMESPACE::fputil::UNDERFLOW_AFTER_ROUNDING ? 0
+                                                                     : ERANGE);
 }
 
 #ifdef LIBC_TEST_FTZ_DAZ

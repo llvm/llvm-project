@@ -214,24 +214,24 @@ cir.func @has_attrs() attributes {foo, baz = 5, floof = "flop"} {
 // CHECK:   cir.return
 // CHECK: }
 
-cir.func alignment(3) @has_alignment() {
+cir.func alignment(2) @has_alignment() {
   cir.return
 }
-// CHECK: cir.func alignment(3) @has_alignment() {
+// CHECK: cir.func alignment(2) @has_alignment() {
 // CHECK:   cir.return
 // CHECK: }
 
-cir.func comdat alignment(3) @has_alignment2() {
+cir.func comdat alignment(2) @has_alignment2() {
   cir.return
 }
-// CHECK: cir.func comdat alignment(3) @has_alignment2() {
+// CHECK: cir.func comdat alignment(2) @has_alignment2() {
 // CHECK:   cir.return
 // CHECK: }
 
-cir.func comdat alignment(3) preferred_alignment(4) @has_alignment3() {
+cir.func comdat alignment(2) preferred_alignment(4) @has_alignment3() {
   cir.return
 }
-// CHECK: cir.func comdat alignment(3) preferred_alignment(4) @has_alignment3() {
+// CHECK: cir.func comdat alignment(2) preferred_alignment(4) @has_alignment3() {
 // CHECK:   cir.return
 // CHECK: }
 
@@ -239,5 +239,12 @@ cir.func comdat("some_other_symbol") @has_named_comdat() {
   cir.return
 }
 // CHECK: cir.func comdat("some_other_symbol") @has_named_comdat() {
+// CHECK:   cir.return
+// CHECK: }
+
+cir.func @partitioned() attributes {partition = "part1"} {
+  cir.return
+}
+// CHECK: cir.func @partitioned() attributes {partition = "part1"} {
 // CHECK:   cir.return
 // CHECK: }

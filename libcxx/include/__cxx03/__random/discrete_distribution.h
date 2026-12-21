@@ -135,12 +135,12 @@ template <class _IntType>
 void discrete_distribution<_IntType>::param_type::__init() {
   if (!__p_.empty()) {
     if (__p_.size() > 1) {
-      double __s = std::accumulate(__p_.begin(), __p_.end(), 0.0);
+      // Compute the cumulative weights in place, then normalize them by the total weight __s.
+      std::partial_sum(__p_.begin(), __p_.end(), __p_.begin());
+      double __s = __p_.back();
+      __p_.pop_back();
       for (vector<double>::iterator __i = __p_.begin(), __e = __p_.end(); __i < __e; ++__i)
         *__i /= __s;
-      vector<double> __t(__p_.size() - 1);
-      std::partial_sum(__p_.begin(), __p_.end() - 1, __t.begin());
-      swap(__p_, __t);
     } else {
       __p_.clear();
       __p_.shrink_to_fit();

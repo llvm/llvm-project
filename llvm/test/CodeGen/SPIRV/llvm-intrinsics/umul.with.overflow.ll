@@ -4,33 +4,33 @@
 ; RUN: llc -verify-machineinstrs -O0 -mtriple=spirv64-unknown-unknown %s -o - | FileCheck %s
 ; RUN: %if spirv-tools %{ llc -O0 -mtriple=spirv64-unknown-unknown %s -o - -filetype=obj | spirv-val %}
 
-; CHECK-DAG: %[[Char:.*]] = OpTypeInt 8 0
-; CHECK-DAG: %[[Void:.*]] = OpTypeVoid
-; CHECK-DAG: %[[PtrChar:.*]] = OpTypePointer Function %[[Char]]
-; CHECK-DAG: %[[StructChar:.*]] = OpTypeStruct %[[Char]] %[[Char]]
-; CHECK-DAG: %[[NullChar:.*]] = OpConstantNull %[[Char]]
-; CHECK-DAG: %[[Int:.*]] = OpTypeInt 32 0
-; CHECK-DAG: %[[PtrInt:.*]] = OpTypePointer Function %[[Int]]
-; CHECK-DAG: %[[StructInt:.*]] = OpTypeStruct %[[Int]] %[[Int]]
-; CHECK-DAG: %[[NullInt:.*]] = OpConstantNull %[[Int]]
-; CHECK-DAG: %[[Bool:.*]] = OpTypeBool
-; CHECK-DAG: %[[V2Bool:.*]] = OpTypeVector %[[Bool]] 2
-; CHECK-DAG: %[[Long:.*]] = OpTypeInt 64 0
-; CHECK-DAG: %[[V2Long:.*]] = OpTypeVector %[[Long]] 2
-; CHECK-DAG: %[[PtrV2Long:.*]] = OpTypePointer Function %[[V2Long]]
-; CHECK-DAG: %[[StructV2Long:.*]] = OpTypeStruct %[[V2Long]] %[[V2Long]]
-; CHECK-DAG: %[[ZeroV2Long:.*]] = OpConstantNull %[[V2Long]]
+; CHECK-DAG: %[[#Char:]] = OpTypeInt 8 0
+; CHECK-DAG: %[[#Void:]] = OpTypeVoid
+; CHECK-DAG: %[[#PtrChar:]] = OpTypePointer Function %[[#Char]]
+; CHECK-DAG: %[[#StructChar:]] = OpTypeStruct %[[#Char]] %[[#Char]]
+; CHECK-DAG: %[[#NullChar:]] = OpConstantNull %[[#Char]]
+; CHECK-DAG: %[[#Int:]] = OpTypeInt 32 0
+; CHECK-DAG: %[[#PtrInt:]] = OpTypePointer Function %[[#Int]]
+; CHECK-DAG: %[[#StructInt:]] = OpTypeStruct %[[#Int]] %[[#Int]]
+; CHECK-DAG: %[[#NullInt:]] = OpConstantNull %[[#Int]]
+; CHECK-DAG: %[[#Bool:]] = OpTypeBool
+; CHECK-DAG: %[[#V2Bool:]] = OpTypeVector %[[#Bool]] 2
+; CHECK-DAG: %[[#Long:]] = OpTypeInt 64 0
+; CHECK-DAG: %[[#V2Long:]] = OpTypeVector %[[#Long]] 2
+; CHECK-DAG: %[[#PtrV2Long:]] = OpTypePointer Function %[[#V2Long]]
+; CHECK-DAG: %[[#StructV2Long:]] = OpTypeStruct %[[#V2Long]] %[[#V2Long]]
+; CHECK-DAG: %[[#ZeroV2Long:]] = OpConstantNull %[[#V2Long]]
 
 ; CHECK: OpFunction
-; CHECK: %[[A:.*]] = OpFunctionParameter %[[Char]]
-; CHECK: %[[B:.*]] = OpFunctionParameter %[[Char]]
-; CHECK: %[[Ptr:.*]] = OpFunctionParameter %[[PtrChar]]
-; CHECK: %[[Struct:.*]] = OpUMulExtended %[[StructChar]] %[[A]] %[[B]]
-; CHECK: %[[Val:.*]] = OpCompositeExtract %[[Char]] %[[Struct]] 0
-; CHECK: %[[Over:.*]] = OpCompositeExtract %[[Char]] %[[Struct]] 1
-; CHECK: %[[IsOver:.*]] = OpINotEqual %[[Bool]] %[[Over]] %[[NullChar]]
-; CHECK: %[[Res:.*]] = OpSelect %[[Char]] %[[IsOver]] %[[NullChar]] %[[Val]]
-; CHECK: OpStore %[[Ptr]] %[[Res]] Aligned 1
+; CHECK: %[[#A:]] = OpFunctionParameter %[[#Char]]
+; CHECK: %[[#B:]] = OpFunctionParameter %[[#Char]]
+; CHECK: %[[#Ptr:]] = OpFunctionParameter %[[#PtrChar]]
+; CHECK: %[[#Struct:]] = OpUMulExtended %[[#StructChar]] %[[#A]] %[[#B]]
+; CHECK: %[[#Val:]] = OpCompositeExtract %[[#Char]] %[[#Struct]] 0
+; CHECK: %[[#Over:]] = OpCompositeExtract %[[#Char]] %[[#Struct]] 1
+; CHECK: %[[#IsOver:]] = OpINotEqual %[[#Bool]] %[[#Over]] %[[#NullChar]]
+; CHECK: %[[#Res:]] = OpSelect %[[#Char]] %[[#IsOver]] %[[#NullChar]] %[[#Val]]
+; CHECK: OpStore %[[#Ptr]] %[[#Res]] Aligned 1
 ; CHECK: OpReturn
 define dso_local spir_func void @umulo_i8(i8 zeroext %a, i8 zeroext %b, ptr nocapture %c) local_unnamed_addr {
 entry:
@@ -43,15 +43,15 @@ entry:
 }
 
 ; CHECK: OpFunction
-; CHECK: %[[A2:.*]] = OpFunctionParameter %[[Int]]
-; CHECK: %[[B2:.*]] = OpFunctionParameter %[[Int]]
-; CHECK: %[[Ptr2:.*]] = OpFunctionParameter %[[PtrInt]]
-; CHECK: %[[Struct2:.*]] = OpUMulExtended %[[StructInt]] %[[B2]] %[[A2]]
-; CHECK: %[[Val2:.*]] = OpCompositeExtract %[[Int]] %[[Struct2]] 0
-; CHECK: %[[Over2:.*]] = OpCompositeExtract %[[Int]] %[[Struct2]] 1
-; CHECK: %[[IsOver2:.*]] = OpINotEqual %[[Bool]] %[[Over2]] %[[NullInt]]
-; CHECK: %[[Res2:.*]] = OpSelect %[[Int]] %[[IsOver2]] %[[NullInt]] %[[Val2]]
-; CHECK: OpStore %[[Ptr2]] %[[Res2]] Aligned 4
+; CHECK: %[[#A2:]] = OpFunctionParameter %[[#Int]]
+; CHECK: %[[#B2:]] = OpFunctionParameter %[[#Int]]
+; CHECK: %[[#Ptr2:]] = OpFunctionParameter %[[#PtrInt]]
+; CHECK: %[[#Struct2:]] = OpUMulExtended %[[#StructInt]] %[[#B2]] %[[#A2]]
+; CHECK: %[[#Val2:]] = OpCompositeExtract %[[#Int]] %[[#Struct2]] 0
+; CHECK: %[[#Over2:]] = OpCompositeExtract %[[#Int]] %[[#Struct2]] 1
+; CHECK: %[[#IsOver2:]] = OpINotEqual %[[#Bool]] %[[#Over2]] %[[#NullInt]]
+; CHECK: %[[#Res2:]] = OpSelect %[[#Int]] %[[#IsOver2]] %[[#NullInt]] %[[#Val2]]
+; CHECK: OpStore %[[#Ptr2]] %[[#Res2]] Aligned 4
 ; CHECK: OpReturn
 define dso_local spir_func void @umulo_i32(i32 %a, i32 %b, ptr nocapture %c) local_unnamed_addr {
 entry:
@@ -64,15 +64,15 @@ entry:
 }
 
 ; CHECK: OpFunction
-; CHECK: %[[A3:.*]] = OpFunctionParameter %[[V2Long]]
-; CHECK: %[[B3:.*]] = OpFunctionParameter %[[V2Long]]
-; CHECK: %[[Ptr3:.*]] = OpFunctionParameter %[[PtrV2Long]]
-; CHECK: %[[Struct3:.*]] = OpUMulExtended %[[StructV2Long]] %[[A3]] %[[B3]]
-; CHECK: %[[Val3:.*]] = OpCompositeExtract %[[V2Long]] %[[Struct3]] 0
-; CHECK: %[[Over3:.*]] = OpCompositeExtract %[[V2Long]] %[[Struct3]] 1
-; CHECK: %[[IsOver3:.*]] = OpINotEqual %[[V2Bool]] %[[Over3]] %[[ZeroV2Long]]
-; CHECK: %[[Res3:.*]] = OpSelect %[[V2Long]] %[[IsOver3]] %[[ZeroV2Long]] %[[Val3]]
-; CHECK: OpStore %[[Ptr3]] %[[Res3]] Aligned 16
+; CHECK: %[[#A3:]] = OpFunctionParameter %[[#V2Long]]
+; CHECK: %[[#B3:]] = OpFunctionParameter %[[#V2Long]]
+; CHECK: %[[#Ptr3:]] = OpFunctionParameter %[[#PtrV2Long]]
+; CHECK: %[[#Struct3:]] = OpUMulExtended %[[#StructV2Long]] %[[#A3]] %[[#B3]]
+; CHECK: %[[#Val3:]] = OpCompositeExtract %[[#V2Long]] %[[#Struct3]] 0
+; CHECK: %[[#Over3:]] = OpCompositeExtract %[[#V2Long]] %[[#Struct3]] 1
+; CHECK: %[[#IsOver3:]] = OpINotEqual %[[#V2Bool]] %[[#Over3]] %[[#ZeroV2Long]]
+; CHECK: %[[#Res3:]] = OpSelect %[[#V2Long]] %[[#IsOver3]] %[[#ZeroV2Long]] %[[#Val3]]
+; CHECK: OpStore %[[#Ptr3]] %[[#Res3]] Aligned 16
 ; CHECK: OpReturn
 define dso_local spir_func void @umulo_v2i64(<2 x i64> %a, <2 x i64> %b, ptr %p) nounwind {
   %umul = call {<2 x i64>, <2 x i1>} @llvm.umul.with.overflow.v2i64(<2 x i64> %a, <2 x i64> %b)
@@ -87,7 +87,7 @@ define dso_local spir_func void @umulo_v2i64(<2 x i64> %a, <2 x i64> %b, ptr %p)
 ; CHECK: OpFunction
 ; CHECK: OpBranchConditional
 ; CHECK: OpLabel
-; CHECK: OpUMulExtended %[[StructChar]]
+; CHECK: OpUMulExtended %[[#StructChar]]
 ; CHECK: OpReturnValue
 define spir_func i8 @non_entry(i8 %a, i8 %b, i1 %c) {
 entry:

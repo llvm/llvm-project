@@ -97,6 +97,23 @@ TYPE_PARSER(sourced(construct<AccGangArg>(construct<AccGangArg::Static>(
 TYPE_PARSER(
     construct<AccGangArgList>(many(maybe(","_tok) >> Parser<AccGangArg>{})))
 
+// 2.9 vector-arg is one of :
+//   [length:]int-expr
+//   static:size-expr
+//   unroll:size-expr
+TYPE_PARSER(sourced(construct<AccVectorArg>(construct<AccVectorArg::Static>(
+                        "STATIC :" >> Parser<AccSizeExpr>{})) ||
+    construct<AccVectorArg>(
+        construct<AccVectorArg::Unroll>("UNROLL :" >> Parser<AccSizeExpr>{})) ||
+    construct<AccVectorArg>(construct<AccVectorArg::Length>(
+        maybe("LENGTH :"_tok) >> scalarIntExpr))))
+
+// 2.9 vector-arg-list
+TYPE_PARSER(construct<AccVectorArgList>(nonemptyList(Parser<AccVectorArg>{})))
+
+// 2.9.5 seq unroll argument
+TYPE_PARSER(construct<AccSeqArg>("UNROLL :" >> Parser<AccSizeExpr>{}))
+
 // 2.9.1 collapse
 TYPE_PARSER(construct<AccCollapseArg>(
     "FORCE :"_tok >> pure(true) || pure(false), scalarIntConstantExpr))
@@ -303,6 +320,11 @@ TYPE_PARSER(sourced(
     construct<OpenACCCacheConstruct>(sourced(construct<Verbatim>("CACHE"_tok)),
         parenthesized(Parser<AccObjectListWithModifier>{}))))
 
+// TR26-1, s2.11 Prefetch directive
+TYPE_PARSER(sourced(construct<OpenACCPrefetchConstruct>(
+    sourced(construct<Verbatim>("PREFETCH"_tok)),
+    parenthesized(Parser<AccObjectList>{}))))
+
 // 2.11 Combined constructs
 TYPE_PARSER(sourced(construct<AccBeginCombinedDirective>(
     Parser<AccCombinedDirective>{}, Parser<AccClauseList>{})))
@@ -419,6 +441,7 @@ TYPE_CONTEXT_PARSER("OpenACC construct"_en_US,
                 construct<OpenACCConstruct>(
                     Parser<OpenACCStandaloneConstruct>{}),
                 construct<OpenACCConstruct>(Parser<OpenACCCacheConstruct>{}),
+                construct<OpenACCConstruct>(Parser<OpenACCPrefetchConstruct>{}),
                 construct<OpenACCConstruct>(Parser<OpenACCWaitConstruct>{}),
                 construct<OpenACCConstruct>(Parser<OpenACCAtomicConstruct>{}),
                 construct<OpenACCConstruct>(Parser<OpenACCEndConstruct>{}))))

@@ -22,6 +22,7 @@
 #include "llvm/Support/Error.h"
 #include <cstdint>
 #include <string>
+#include <tuple>
 
 namespace llvm {
 class LLVMContext;
@@ -86,16 +87,14 @@ public:
   }
 
   friend bool operator<(const Slice &Lhs, const Slice &Rhs) {
-    if (Lhs.CPUType == Rhs.CPUType)
-      return Lhs.CPUSubType < Rhs.CPUSubType;
-    // force arm64-family to follow after all other slices for
-    // compatibility with cctools lipo
-    if (Lhs.CPUType == MachO::CPU_TYPE_ARM64)
-      return false;
-    if (Rhs.CPUType == MachO::CPU_TYPE_ARM64)
-      return true;
-    // Sort by alignment to minimize file size
-    return Lhs.P2Alignment < Rhs.P2Alignment;
+    // Force arm64-family to follow after all other slices for compatibility
+    // with cctools lipo, then sort by alignment to minimize file size, and
+    // finally by CPU type and subtype for a strict weak ordering.
+    auto Key = [](const Slice &S) {
+      return std::make_tuple(S.CPUType == MachO::CPU_TYPE_ARM64, S.P2Alignment,
+                             S.CPUType, S.CPUSubType);
+    };
+    return Key(Lhs) < Key(Rhs);
   }
 };
 

@@ -123,6 +123,7 @@
 ; O3-NEXT:     machine-scheduler
 ; O3-NEXT:     greedy<all>
 ; O3-NEXT:     virt-reg-rewriter
+; O3-NEXT:     regalloc-scoring
 ; O3-NEXT:     stack-slot-coloring
 ; O3-NEXT:     systemz-post-rewrite
 ; O3-NEXT:     machine-cp
@@ -145,7 +146,7 @@
 ; O3-NEXT:     systemz-shorten-inst
 ; O3-NEXT:     systemz-elim-compare
 ; O3-NEXT:     systemz-long-branch
-; O3-NEXT:     postmisched
+; O3-NEXT:     post-mi-sched
 ; O3-NEXT:     funclet-layout
 ; O3-NEXT:     remove-loads-into-fake-uses
 ; O3-NEXT:     stackmap-liveness
