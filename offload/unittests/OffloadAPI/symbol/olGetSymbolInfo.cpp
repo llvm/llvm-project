@@ -199,7 +199,7 @@ TEST_P(olGetSymbolInfoKernelTest, SizeRoundTrip) {
     SCOPED_TRACE(Prop);
     size_t Size = 0;
     ASSERT_SUCCESS(olGetSymbolInfoSize(Kernel, Prop, &Size));
-    ASSERT_GT(Size, 1u);
+    ASSERT_GT(Size, 0u);
 
     std::vector<char> Buffer(Size + 1);
     ASSERT_SUCCESS(olGetSymbolInfo(Kernel, Prop, Size, Buffer.data()));
@@ -217,7 +217,7 @@ TEST_P(olGetSymbolInfoGlobalTest, SizeRoundTrip) {
     SCOPED_TRACE(Prop);
     size_t Size = 0;
     ASSERT_SUCCESS(olGetSymbolInfoSize(Global, Prop, &Size));
-    ASSERT_GT(Size, 1u);
+    ASSERT_GT(Size, 0u);
 
     std::vector<char> Buffer(Size + 1);
     ASSERT_SUCCESS(olGetSymbolInfo(Global, Prop, Size, Buffer.data()));

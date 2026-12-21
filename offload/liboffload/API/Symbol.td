@@ -76,7 +76,7 @@ def olIterateSymbols : Function {
         Param<"ol_program_handle_t", "Program", "program that contains the symbols", PARAM_IN>,
         Param<"ol_symbol_kind_t", "Kind", "kind of the symbols to iterate over", PARAM_IN>,
         Param<"ol_symbol_iterate_cb_t", "Callback", "function called for each symbol", PARAM_IN>,
-        Param<"void*", "UserData", "passed to `Callback` unchanged", PARAM_IN_OPTIONAL>
+        Param<"void*", "UserData", "opaque data pointer passed to `Callback` unchanged", PARAM_IN_OPTIONAL>
     ];
     let returns = [
       Return<"OL_ERRC_INVALID_ENUMERATION", [
