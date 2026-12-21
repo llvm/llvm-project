@@ -961,10 +961,10 @@ vxorps            (%rax){1to8}, %ymm17, %ymm19 {z}{k1}
 # CHECK-NEXT:  1      1     0.33                        vpmovm2q	%k0, %xmm0
 # CHECK-NEXT:  1      1     0.50                        vpmovm2d	%k0, %ymm0
 # CHECK-NEXT:  1      1     0.50                        vpmovm2q	%k0, %ymm0
-# CHECK-NEXT:  1      1     0.33                        vpmovd2m	%xmm0, %k0
-# CHECK-NEXT:  1      1     0.33                        vpmovq2m	%xmm0, %k0
-# CHECK-NEXT:  1      1     0.33                        vpmovd2m	%ymm0, %k0
-# CHECK-NEXT:  1      1     0.33                        vpmovq2m	%ymm0, %k0
+# CHECK-NEXT:  1      2     1.00                        vpmovd2m	%xmm0, %k0
+# CHECK-NEXT:  1      2     1.00                        vpmovq2m	%xmm0, %k0
+# CHECK-NEXT:  1      2     1.00                        vpmovd2m	%ymm0, %k0
+# CHECK-NEXT:  1      2     1.00                        vpmovq2m	%ymm0, %k0
 # CHECK-NEXT:  1      1     1.00                        vorpd	%xmm16, %xmm17, %xmm19
 # CHECK-NEXT:  2      7     1.00    *                   vorpd	(%rax), %xmm17, %xmm19
 # CHECK-NEXT:  2      7     1.00    *                   vorpd	(%rax){1to2}, %xmm17, %xmm19
@@ -1134,7 +1134,7 @@ vxorps            (%rax){1to8}, %ymm17, %ymm19 {z}{k1}
 
 # CHECK:      Resource pressure per iteration:
 # CHECK-NEXT: [0]    [1]    [2]    [3]    [4]    [5]    [6.0]  [6.1]
-# CHECK-NEXT:  -      -     15.00  315.50 4.00   295.50 167.50 167.50
+# CHECK-NEXT:  -      -     17.67  314.17 4.00   294.17 167.50 167.50
 
 # CHECK:      Resource pressure by instruction:
 # CHECK-NEXT: [0]    [1]    [2]    [3]    [4]    [5]    [6.0]  [6.1]  Instructions:
@@ -1500,10 +1500,10 @@ vxorps            (%rax){1to8}, %ymm17, %ymm19 {z}{k1}
 # CHECK-NEXT:  -      -     0.33   0.33    -     0.33    -      -     vpmovm2q	%k0, %xmm0
 # CHECK-NEXT:  -      -     0.50    -      -     0.50    -      -     vpmovm2d	%k0, %ymm0
 # CHECK-NEXT:  -      -     0.50    -      -     0.50    -      -     vpmovm2q	%k0, %ymm0
-# CHECK-NEXT:  -      -     0.33   0.33    -     0.33    -      -     vpmovd2m	%xmm0, %k0
-# CHECK-NEXT:  -      -     0.33   0.33    -     0.33    -      -     vpmovq2m	%xmm0, %k0
-# CHECK-NEXT:  -      -     0.33   0.33    -     0.33    -      -     vpmovd2m	%ymm0, %k0
-# CHECK-NEXT:  -      -     0.33   0.33    -     0.33    -      -     vpmovq2m	%ymm0, %k0
+# CHECK-NEXT:  -      -     1.00    -      -      -      -      -     vpmovd2m	%xmm0, %k0
+# CHECK-NEXT:  -      -     1.00    -      -      -      -      -     vpmovq2m	%xmm0, %k0
+# CHECK-NEXT:  -      -     1.00    -      -      -      -      -     vpmovd2m	%ymm0, %k0
+# CHECK-NEXT:  -      -     1.00    -      -      -      -      -     vpmovq2m	%ymm0, %k0
 # CHECK-NEXT:  -      -      -      -      -     1.00    -      -     vorpd	%xmm16, %xmm17, %xmm19
 # CHECK-NEXT:  -      -      -      -      -     1.00   0.50   0.50   vorpd	(%rax), %xmm17, %xmm19
 # CHECK-NEXT:  -      -      -      -      -     1.00   0.50   0.50   vorpd	(%rax){1to2}, %xmm17, %xmm19

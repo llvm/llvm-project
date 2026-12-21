@@ -10576,11 +10576,12 @@ defm VPMOVM2W : cvt_mask_by_elt_width<0x28, avx512vl_i16_info, "vpmovm2", HasBWI
 defm VPMOVM2D : cvt_mask_by_elt_width<0x38, avx512vl_i32_info, "vpmovm2", HasDQI>;
 defm VPMOVM2Q : cvt_mask_by_elt_width<0x38, avx512vl_i64_info, "vpmovm2", HasDQI> , REX_W;
 
-multiclass convert_vector_to_mask_common<bits<8> opc, X86VectorVTInfo _, string OpcodeStr > {
+multiclass convert_vector_to_mask_common<bits<8> opc, X86VectorVTInfo _,
+                                         string OpcodeStr, SchedWrite Sched> {
     def kr : AVX512XS8I<opc, MRMSrcReg, (outs _.KRC:$dst), (ins _.RC:$src),
                         !strconcat(OpcodeStr, "\t{$src, $dst|$dst, $src}"),
                         [(set _.KRC:$dst, (X86pcmpgtm _.ImmAllZerosV, (_.VT _.RC:$src)))]>,
-                        EVEX, Sched<[WriteMove]>;
+                        EVEX, Sched<[Sched]>;
 }
 
 // Use 512bit version to implement 128/256 bit in case NoVLX.
@@ -10599,13 +10600,16 @@ multiclass convert_vector_to_mask_lowering<X86VectorVTInfo ExtendInfo,
 multiclass avx512_convert_vector_to_mask<bits<8> opc, string OpcodeStr,
                                    AVX512VLVectorVTInfo VTInfo, Predicate prd> {
   let Predicates = [prd] in
-    defm Z : convert_vector_to_mask_common <opc, VTInfo.info512, OpcodeStr>,
+    defm Z : convert_vector_to_mask_common <opc, VTInfo.info512, OpcodeStr,
+                                            WriteMaskMoveToGprZ>,
                                             EVEX_V512;
 
   let Predicates = [prd, HasVLX] in {
-    defm Z256 : convert_vector_to_mask_common<opc, VTInfo.info256, OpcodeStr>,
+    defm Z256 : convert_vector_to_mask_common<opc, VTInfo.info256, OpcodeStr,
+                                              WriteMaskMoveToGprY>,
                                               EVEX_V256;
-    defm Z128 : convert_vector_to_mask_common<opc, VTInfo.info128, OpcodeStr>,
+    defm Z128 : convert_vector_to_mask_common<opc, VTInfo.info128, OpcodeStr,
+                                              WriteMaskMoveToGprX>,
                                                EVEX_V128;
   }
   let Predicates = [prd, NoVLX] in {

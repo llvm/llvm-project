@@ -370,6 +370,7 @@ defm : X86WriteRes<WriteVecMoveY,        [SKXPort015], 1, [1], 1>;
 defm : X86WriteRes<WriteVecMoveZ,        [SKXPort05],  1, [1], 1>;
 defm : X86WriteRes<WriteVecMoveToGpr,    [SKXPort0], 2, [1], 1>;
 defm : X86WriteRes<WriteVecMoveFromGpr,  [SKXPort5], 1, [1], 1>;
+defm : X86WriteRes<WriteMaskMoveToGprX, [SKXPort0], 3, [1], 1>;
 
 defm : SKXWriteResPair<WriteVecALU,   [SKXPort05], 1, [1], 1, 5>; // Vector integer ALU op, no logicals.
 defm : SKXWriteResPair<WriteVecALUX,  [SKXPort01], 1, [1], 1, 6>;
@@ -654,11 +655,7 @@ def: InstRW<[SKXWriteResGroup1], (instregex "KAND(B|D|Q|W)kk",
                                             "MMX_P(MAX|MIN)SWrr",
                                             "MMX_P(MAX|MIN)UBrr",
                                             "MMX_PSUBS(B|W)rr",
-                                            "MMX_PSUBUS(B|W)rr",
-                                            "VPMOVB2M(Z|Z128|Z256)kr",
-                                            "VPMOVD2M(Z|Z128|Z256)kr",
-                                            "VPMOVQ2M(Z|Z128|Z256)kr",
-                                            "VPMOVW2M(Z|Z128|Z256)kr")>;
+                                            "MMX_PSUBUS(B|W)rr")>;
 
 def SKXWriteResGroup3 : SchedWriteRes<[SKXPort5]> {
   let Latency = 1;

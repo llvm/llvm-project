@@ -1008,6 +1008,9 @@ defm : Zn4WriteResYMM<WriteVecMaskedStore64Y, [Zn4FPSt, Zn4Store], Znver4Model.S
 
 defm : Zn4WriteResXMM<WriteVecMoveToGpr, [Zn4FPLd01], 1, [2], 1>;
 defm : Zn4WriteResXMM<WriteVecMoveFromGpr, [Zn4FPLd01], 1, [2], 1>;
+defm : Zn4WriteResXMM<WriteMaskMoveToGprX, [Zn4FPFMisc01], 3, [1], 1>;
+defm : Zn4WriteResYMM<WriteMaskMoveToGprY, [Zn4FPFMisc01], 4, [1], 1>;
+defm : Zn4WriteResZMM<WriteMaskMoveToGprZ, [Zn4FPFMisc01], 5, [2], 1>;
 
 def Zn4WriteMOVMMX : SchedWriteRes<[Zn4FPLd01, Zn4FPFMisc0123]> {
   let Latency = 1;

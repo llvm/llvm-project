@@ -369,6 +369,7 @@ defm : X86WriteRes<WriteVecMoveY,        [ICXPort015], 1, [1], 1>;
 defm : X86WriteRes<WriteVecMoveZ,        [ICXPort05],  1, [1], 1>;
 defm : X86WriteRes<WriteVecMoveToGpr,    [ICXPort0], 2, [1], 1>;
 defm : X86WriteRes<WriteVecMoveFromGpr,  [ICXPort5], 1, [1], 1>;
+defm : X86WriteRes<WriteMaskMoveToGprX, [ICXPort0], 3, [1], 1>;
 
 defm : ICXWriteResPair<WriteVecALU,   [ICXPort05], 1, [1], 1, 5>; // Vector integer ALU op, no logicals.
 defm : ICXWriteResPair<WriteVecALUX,  [ICXPort01], 1, [1], 1, 6>;
@@ -651,12 +652,7 @@ def: InstRW<[ICXWriteResGroup1], (instregex "KAND(B|D|Q|W)kk",
                                             "MMX_P(MAX|MIN)SWrr",
                                             "MMX_P(MAX|MIN)UBrr",
                                             "MMX_PSUBS(B|W)rr",
-                                            "MMX_PSUBUS(B|W)rr",
-                                            "VPMOVB2M(Z|Z128|Z256)kr",
-                                            "VPMOVD2M(Z|Z128|Z256)kr",
-                                            "VPMOVQ2M(Z|Z128|Z256)kr",
-                                            "VPMOVW2M(Z|Z128|Z256)kr")>;
-
+                                            "MMX_PSUBUS(B|W)rr")>;
 def ICXWriteResGroup3 : SchedWriteRes<[ICXPort5]> {
   let Latency = 1;
   let NumMicroOps = 1;

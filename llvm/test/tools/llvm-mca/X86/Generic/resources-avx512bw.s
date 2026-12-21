@@ -908,8 +908,8 @@ vpunpcklwd        (%rax), %zmm17, %zmm19 {z}{k1}
 # CHECK-NEXT:  2      8     0.50    *                   vpminuw	(%rax), %zmm17, %zmm19 {%k1}
 # CHECK-NEXT:  1      1     0.50                        vpminuw	%zmm16, %zmm17, %zmm19 {%k1} {z}
 # CHECK-NEXT:  2      8     0.50    *                   vpminuw	(%rax), %zmm17, %zmm19 {%k1} {z}
-# CHECK-NEXT:  1      1     0.33                        vpmovb2m	%zmm0, %k0
-# CHECK-NEXT:  1      1     0.33                        vpmovw2m	%zmm0, %k0
+# CHECK-NEXT:  1      2     1.00                        vpmovb2m	%zmm0, %k0
+# CHECK-NEXT:  1      2     1.00                        vpmovw2m	%zmm0, %k0
 # CHECK-NEXT:  1      1     0.50                        vpmovm2b	%k0, %zmm0
 # CHECK-NEXT:  1      1     0.50                        vpmovm2w	%k0, %zmm0
 # CHECK-NEXT:  1      1     1.00                        vpmovsxbw	%ymm16, %zmm19
@@ -1130,7 +1130,7 @@ vpunpcklwd        (%rax), %zmm17, %zmm19 {z}{k1}
 
 # CHECK:      Resource pressure per iteration:
 # CHECK-NEXT: [0]    [1]    [2]    [3]    [4]    [5]    [6.0]  [6.1]
-# CHECK-NEXT:  -      -     118.00 130.00 8.00   275.00 117.00 117.00
+# CHECK-NEXT:  -      -     119.33 129.33 8.00   274.33 117.00 117.00
 
 # CHECK:      Resource pressure by instruction:
 # CHECK-NEXT: [0]    [1]    [2]    [3]    [4]    [5]    [6.0]  [6.1]  Instructions:
@@ -1428,8 +1428,8 @@ vpunpcklwd        (%rax), %zmm17, %zmm19 {z}{k1}
 # CHECK-NEXT:  -      -      -     0.50    -     0.50   0.50   0.50   vpminuw	(%rax), %zmm17, %zmm19 {%k1}
 # CHECK-NEXT:  -      -      -     0.50    -     0.50    -      -     vpminuw	%zmm16, %zmm17, %zmm19 {%k1} {z}
 # CHECK-NEXT:  -      -      -     0.50    -     0.50   0.50   0.50   vpminuw	(%rax), %zmm17, %zmm19 {%k1} {z}
-# CHECK-NEXT:  -      -     0.33   0.33    -     0.33    -      -     vpmovb2m	%zmm0, %k0
-# CHECK-NEXT:  -      -     0.33   0.33    -     0.33    -      -     vpmovw2m	%zmm0, %k0
+# CHECK-NEXT:  -      -     1.00    -      -      -      -      -     vpmovb2m	%zmm0, %k0
+# CHECK-NEXT:  -      -     1.00    -      -      -      -      -     vpmovw2m	%zmm0, %k0
 # CHECK-NEXT:  -      -     0.50    -      -     0.50    -      -     vpmovm2b	%k0, %zmm0
 # CHECK-NEXT:  -      -     0.50    -      -     0.50    -      -     vpmovm2w	%k0, %zmm0
 # CHECK-NEXT:  -      -      -      -      -     1.00    -      -     vpmovsxbw	%ymm16, %zmm19
