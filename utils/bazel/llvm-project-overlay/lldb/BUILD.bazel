@@ -8,11 +8,13 @@ load("@bazel_skylib//rules:expand_template.bzl", "expand_template")
 load("@bazel_skylib//rules:run_binary.bzl", "run_binary")
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@build_bazel_apple_support//rules:apple_genrule.bzl", "apple_genrule")
-load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_import", "cc_library", "objc_library")
+load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_import", "cc_library", "cc_shared_library", "objc_library")
 load("@rules_python//python:defs.bzl", "py_binary")
 load("//:vars.bzl", "LLVM_VERSION_MAJOR", "LLVM_VERSION_MINOR", "LLVM_VERSION_PATCH", "LLVM_VERSION_SUFFIX", "PACKAGE_VERSION")
 load("//lldb/source/Plugins:plugin_config.bzl", "DEFAULT_PLUGINS", "DEFAULT_SCRIPT_PLUGINS", "FALLBACK_PLUGINS", "OBJCPP_COPTS")
+load("//llvm:dylib.bzl", "llvm_dylib_deps", "llvm_libxml2_exports")
 load("//mlir:tblgen.bzl", "gentbl_cc_library", "td_library")
+load(":liblldb.bzl", "liblldb_deps", "liblldb_dynamic_deps")
 
 package(
     default_visibility = ["//visibility:public"],
@@ -26,6 +28,7 @@ licenses(["notice"])
 
 exports_files([
     "LICENSE.TXT",
+    "docs/man/lldb.md",
     "scripts/framework-header-fix.py",
     "scripts/version-header-fix.py",
     "source/API/liblldb-private.exports",
@@ -135,6 +138,8 @@ expand_template(
     name = "ConfigHeader",
     out = "include/lldb/Host/Config.h",
     substitutions = {
+        "#cmakedefine LLDB_CONFIGURATION_DEBUG": "/* #undef LLDB_CONFIGURATION_DEBUG */",
+        "#cmakedefine01 HAVE_CLOSE_RANGE": "#define HAVE_CLOSE_RANGE 0",
         "#cmakedefine01 HAVE_GETEXECPATH": "#define HAVE_GETEXECPATH 0",
         "#cmakedefine01 HAVE_PTSNAME_R": "#define HAVE_PTSNAME_R 1",
         "#cmakedefine01 LLDB_ENABLE_TERMIOS": "#define LLDB_ENABLE_TERMIOS 1",
@@ -206,13 +211,6 @@ expand_template(
             "#cmakedefine01 LLDB_ENABLE_POSIX": "#define LLDB_ENABLE_POSIX 0",
             "#cmakedefine01 LLDB_ENABLE_TERMIOS": "#define LLDB_ENABLE_TERMIOS 0",
             "#cmakedefine01 LLDB_HAVE_EL_RFUNC_T": "#define LLDB_HAVE_EL_RFUNC_T 0",
-        },
-    }) | select({
-        "//third-party:llvm_libxml2_enabled": {
-            "#cmakedefine01 LLDB_ENABLE_LIBXML2": "#define LLDB_ENABLE_LIBXML2 1",
-        },
-        "//conditions:default": {
-            "#cmakedefine01 LLDB_ENABLE_LIBXML2": "#define LLDB_ENABLE_LIBXML2 0",
         },
     }) | select({
         ":curses_enabled": {
@@ -514,7 +512,6 @@ cc_library(
         "//llvm:Support",
         "//llvm:TargetParser",
         "//llvm:config",
-        "//third-party:libxml2",
     ] + select({
         "@platforms//os:macos": [
             ":HostMacOSXObjCXX",
@@ -705,12 +702,7 @@ cc_library(
         "//llvm:Support",
         "//llvm:TargetParser",
         "//llvm:Telemetry",
-    ] + select({
-        "//third-party:llvm_libxml2_enabled": [
-            "//third-party:libxml2",
-        ],
-        "//conditions:default": [],
-    }),
+    ],
 )
 
 cc_library(
@@ -777,6 +769,28 @@ EOF
     cmd_bat = ">$(OUTS) echo {&& >>$(OUTS) echo   global:&& (for /f \"usebackq delims=\" %l in (\"$(SRCS)\") do @>>$(OUTS) echo     %l;)&& >>$(OUTS) echo };",
 )
 
+# A version script for the static-mode liblldb that exports only the SB API,
+# like CMake's default LLDB_EXPORT_ALL_SYMBOLS=OFF. liblldb's copies of
+# lldb_private and LLVM stay local, so executables that also link those
+# statically, like lldb-dap and the SB API unit tests, can't interpose on them.
+# The cc_shared_library keeps the private list: its dependents get lldb_private
+# from it rather than linking their own copies.
+genrule(
+    name = "gen_sbapi_exports_file_linux",
+    srcs = [":source/API/liblldb.exports"],
+    outs = ["sbapi_exports_linux.txt"],
+    cmd = """
+cat > $(OUTS) <<EOF
+{
+  global:
+    $$(sed 's/$$/;/g' $(SRCS))
+  local: *;
+};
+EOF
+""",
+    cmd_bat = ">$(OUTS) echo {&& >>$(OUTS) echo   global:&& (for /f \"usebackq delims=\" %l in (\"$(SRCS)\") do @>>$(OUTS) echo     %l;)&& >>$(OUTS) echo   local: *;&& >>$(OUTS) echo };",
+)
+
 genrule(
     name = "gen_exports_file_macos",
     srcs = [":source/API/liblldb-private.exports"],
@@ -785,11 +799,7 @@ genrule(
     cmd_bat = "(for /f \"usebackq delims=\" %l in (\"$(SRCS)\") do @>>$(OUTS) echo _%l)",
 )
 
-# Create a shared library using linkshared=True for liblldb. This uses
-# cc_binary instead of cc_shared_library since the latter expects you to
-# re-export all transitive dependencies vs them being relinked into other
-# binaries.
-cc_binary(
+cc_shared_library(
     name = "lldb{}".format(PACKAGE_VERSION),
     additional_linker_inputs = select({
         "@platforms//os:linux": [
@@ -800,28 +810,105 @@ cc_binary(
         ],
         "//conditions:default": [],
     }),
-    linkopts = select({
+    dynamic_deps = llvm_dylib_deps(),
+    # Dependents link lldb's libraries from here rather than their own copies.
+    # Without libLLVM.so, the source-built libxml2 is linked into liblldb and
+    # must be exported so dependents (lldb-dap, ...) can use it from there.
+    exports_filter = ["//lldb:__subpackages__"] + llvm_libxml2_exports(),
+    user_link_flags = select({
         "@platforms//os:linux": [
-            "-Wl,--export-dynamic-symbol-list=$(location :gen_exports_file_linux)",
+            "-Wl,--version-script=$(location :gen_exports_file_linux)",
         ],
         "@platforms//os:macos": [
             "-Wl,-exported_symbols_list,$(location :gen_exports_file_macos)",
         ],
         "//conditions:default": [],
     }),
-    linkshared = True,
     deps = [
         ":API",
+        ":Host",
         ":Interpreter",
+        ":ProtocolMCP",
+        ":Utility",
+        ":Version",
+        "//clang:analysis",
+        "//clang:apinotes",
+        "//clang:ast",
+        "//clang:ast_matchers",
+        "//clang:basic",
+        "//clang:dependency_scanning",
+        "//clang:driver",
+        "//clang:edit",
+        "//clang:format",
+        "//clang:frontend",
+        "//clang:lex",
+        "//clang:options",
+        "//clang:parse",
+        "//clang:rewrite",
+        "//clang:scalable_static_analysis_analyses",
+        "//clang:scalable_static_analysis_core",
+        "//clang:scalable_static_analysis_frontend",
+        "//clang:scalable_static_analysis_source_transformation",
+        "//clang:sema",
+        "//clang:serialization",
+        "//clang:support",
+        "//clang:tooling_core",
+        "//clang:tooling_inclusions",
+        "//clang:unified_symbol_resolution",
     ],
 )
 
-# cc_binary targets using linkshared=True to build a shared library cannot be
-# imported directly and instead need to be referenced indirectly through
-# cc_import
+# The previous form of liblldb, kept for backwards compatibility.
+# A linkshared cc_binary names its file after its target, so there is one
+# target per extension and :liblldb picks the one for the platform.
+alias(
+    name = "liblldb",
+    actual = select({
+        "@platforms//os:macos": ":liblldb.dylib",
+        "//conditions:default": ":liblldb.so",
+    }),
+)
+
+[
+    cc_binary(
+        name = "liblldb" + extension,
+        additional_linker_inputs = select({
+            "@platforms//os:linux": [
+                ":gen_sbapi_exports_file_linux",
+            ],
+            "@platforms//os:macos": [
+                ":gen_exports_file_macos",
+            ],
+            "//conditions:default": [],
+        }),
+        linkopts = select({
+            "@platforms//os:linux": [
+                "-Wl,--version-script=$(location :gen_sbapi_exports_file_linux)",
+            ],
+            "@platforms//os:macos": [
+                "-Wl,-exported_symbols_list,$(location :gen_exports_file_macos)",
+            ],
+            "//conditions:default": [],
+        }),
+        linkshared = True,
+        # Only one of the two is wanted on any platform, :liblldb is the correct target to build.
+        tags = ["manual"],
+        deps = [
+            ":API",
+            ":Interpreter",
+        ],
+    )
+    for extension in [
+        ".dylib",
+        ".so",
+    ]
+]
+
+# A linkshared cc_binary provides nothing to link against, so tools reach the
+# old library through this.
 cc_import(
-    name = "liblldb.wrapper",
-    shared_library = "lldb{}".format(PACKAGE_VERSION),
+    name = "liblldb.import",
+    shared_library = ":liblldb",
 )
 
 gentbl_cc_library(
@@ -847,13 +934,17 @@ cc_binary(
         "tools/driver/*.cpp",
         "tools/driver/*.h",
     ]),
+    dynamic_deps = liblldb_dynamic_deps() + llvm_dylib_deps(),
+    # Like CMake, link the Host and Utility code the driver uses beyond the SB
+    # API statically, since liblldb only exports the SB API.
     deps = [
         ":Headers",
-        ":liblldb.wrapper",
+        ":Host",
+        ":Utility",
         ":lldb_options_inc_gen",
         "//llvm:Option",
         "//llvm:Support",
-    ],
+    ] + liblldb_deps(),
 )
 
 cc_library(
@@ -979,10 +1070,42 @@ apple_genrule(
     ],
 )
 
+# The launcher behind `process launch --tty` on macOS.
+cc_binary(
+    name = "darwin-debug",
+    srcs = ["tools/darwin-debug/darwin-debug.cpp"],
+    # Like CMake, add an ExecExtraSuspend segment. debugserver looks for it to
+    # know that this process execs a target that starts suspended, so it must
+    # resume twice.
+    linkopts = ["-Wl,-sectcreate,ExecExtraSuspend,ExecExtraSuspend,/dev/null"],
+    target_compatible_with = select({
+        "@platforms//os:macos": [],
+        "//conditions:default": ["@platforms//:incompatible"],
+    }),
+)
+
 cc_binary(
     name = "lldb-argdumper",
     srcs = glob(["tools/argdumper/*.cpp"]),
     deps = ["//llvm:Support"],
+)
+
+# A developer tool that rewrites SB API sources in place to add the
+# LLDB_INSTRUMENT macros to their methods.
+cc_binary(
+    name = "lldb-instr",
+    srcs = ["tools/lldb-instr/Instrument.cpp"],
+    deps = [
+        "//clang:ast",
+        "//clang:basic",
+        "//clang:codegen",
+        "//clang:frontend",
+        "//clang:lex",
+        "//clang:rewrite",
+        "//clang:serialization",
+        "//clang:tooling",
+        "//llvm:Support",
+    ],
 )
 
 gentbl_cc_library(
@@ -1048,6 +1171,18 @@ cc_binary(
     }),
 )
 
+# Reports the host CPU's features, which the Shell tests' lit config turns
+# into native-cpu-* features.
+cc_binary(
+    name = "lit-cpuid",
+    testonly = True,
+    srcs = ["utils/lit-cpuid/lit-cpuid.cpp"],
+    deps = [
+        "//llvm:Support",
+        "//llvm:TargetParser",
+    ],
+)
+
 # A test driver for the lit Shell tests. Like CMake, link in every plugin.
 cc_binary(
     name = "lldb-test",
@@ -1076,6 +1211,21 @@ cc_binary(
     ],
 )
 
+# Generates Mach-O corefiles from YAML descriptions for the API tests.
+cc_binary(
+    name = "yaml2macho-core",
+    testonly = True,
+    srcs = glob([
+        "tools/yaml2macho-core/*.cpp",
+        "tools/yaml2macho-core/*.h",
+    ]),
+    deps = [
+        ":Utility",
+        "//llvm:BinaryFormat",
+        "//llvm:Support",
+    ],
+)
+
 expand_template(
     name = "lldb-dap-plist",
     out = "lldb-dap-Info.plist",
@@ -1094,16 +1244,35 @@ gentbl_cc_library(
     deps = ["//llvm:OptParserTdFiles"],
 )
 
+# The lldb-dap implementation, shared by the lldb-dap tool and DAPTests like
+# CMake's lldbDAP library.
+cc_library(
+    name = "lldbDAP",
+    srcs = glob(
+        ["tools/lldb-dap/**/*.cpp"],
+        exclude = ["tools/lldb-dap/tool/**"],
+    ),
+    hdrs = glob(
+        ["tools/lldb-dap/**/*.h"],
+        exclude = ["tools/lldb-dap/tool/**"],
+    ),
+    includes = ["tools/lldb-dap"],
+    deps = [
+        ":Headers",
+        ":Host",
+        ":Utility",
+        "//llvm:Support",
+        "//llvm:Telemetry",
+    ] + liblldb_deps(),
+)
+
 cc_binary(
     name = "lldb-dap",
-    srcs = glob([
-        "tools/lldb-dap/**/*.cpp",
-        "tools/lldb-dap/**/*.h",
-    ]),
+    srcs = ["tools/lldb-dap/tool/lldb-dap.cpp"],
     additional_linker_inputs = [
         ":lldb-dap-plist",
     ],
-    includes = ["tools/lldb-dap"],
+    dynamic_deps = liblldb_dynamic_deps() + llvm_dylib_deps(),
     linkopts = select({
         "@platforms//os:macos": [
             "-Wl,-sectcreate,__TEXT,__info_plist,$(location :lldb-dap-plist)",
@@ -1114,13 +1283,12 @@ cc_binary(
         ":Headers",
         ":Host",
         ":Utility",
-        ":liblldb.wrapper",
+        ":lldbDAP",
         ":lldb_dap_opts_gen",
         "//llvm:Option",
         "//llvm:Support",
-        "//llvm:Telemetry",
         "//llvm:config",
-    ],
+    ] + liblldb_deps(),
 )
 
 expand_template(
@@ -1132,16 +1300,26 @@ expand_template(
     template = "tools/lldb-mcp/lldb-mcp-Info.plist.in",
 )
 
+# Shared by lldb-mcp and LLDBMCPTests, which CMake builds from the same source.
+cc_library(
+    name = "lldbMCPMultiplexer",
+    srcs = ["tools/lldb-mcp/Multiplexer.cpp"],
+    hdrs = ["tools/lldb-mcp/Multiplexer.h"],
+    includes = ["tools/lldb-mcp"],
+    deps = [
+        ":Headers",
+        ":ProtocolMCP",
+        "//llvm:Support",
+    ],
+)
+
 cc_binary(
     name = "lldb-mcp",
-    srcs = glob([
-        "tools/lldb-mcp/**/*.cpp",
-        "tools/lldb-mcp/**/*.h",
-    ]),
+    srcs = ["tools/lldb-mcp/lldb-mcp.cpp"],
     additional_linker_inputs = [
         ":lldb-mcp-plist",
     ],
-    includes = ["tools/lldb-mcp"],
+    dynamic_deps = liblldb_dynamic_deps() + llvm_dylib_deps(),
     linkopts = select({
         "@platforms//os:macos": [
             "-Wl,-sectcreate,__TEXT,__info_plist,$(location :lldb-mcp-plist)",
@@ -1153,9 +1331,9 @@ cc_binary(
         ":Host",
         ":ProtocolMCP",
         ":Utility",
-        ":liblldb.wrapper",
+        ":lldbMCPMultiplexer",
         "//llvm:Option",
         "//llvm:Support",
         "//llvm:config",
-    ],
+    ] + liblldb_deps(),
 )

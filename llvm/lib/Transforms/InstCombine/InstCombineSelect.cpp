@@ -44,12 +44,12 @@
 #include "llvm/Support/KnownBits.h"
 #include "llvm/Support/MathExtras.h"
 #include "llvm/Transforms/InstCombine/InstCombiner.h"
+#include "llvm/Transforms/Utils/InstructionWorklist.h"
 #include <cassert>
 #include <optional>
 #include <utility>
 
 #define DEBUG_TYPE "instcombine"
-#include "llvm/Transforms/Utils/InstructionWorklist.h"
 
 using namespace llvm;
 using namespace PatternMatch;
@@ -775,18 +775,24 @@ static Value *foldSelectICmpMinMax(const ICmpInst *Cmp, Value *TVal,
   if (Pred == CmpInst::ICMP_SGT &&
       match(FVal, m_NSWAdd(m_Specific(CmpRHS), m_One()))) {
     cast<Instruction>(FVal)->setHasNoUnsignedWrap(false);
+    cast<Instruction>(FVal)->setOperand(1,
+                                        ConstantInt::get(CmpRHS->getType(), 1));
     return Builder.CreateBinaryIntrinsic(Intrinsic::smax, TVal, FVal);
   }
 
   if (Pred == CmpInst::ICMP_SLT &&
       match(FVal, m_NSWAdd(m_Specific(CmpRHS), m_AllOnes()))) {
     cast<Instruction>(FVal)->setHasNoUnsignedWrap(false);
+    cast<Instruction>(FVal)->setOperand(
+        1, ConstantInt::getAllOnesValue(CmpRHS->getType()));
     return Builder.CreateBinaryIntrinsic(Intrinsic::smin, TVal, FVal);
   }
 
   if (Pred == CmpInst::ICMP_UGT &&
       match(FVal, m_NUWAdd(m_Specific(CmpRHS), m_One()))) {
     cast<Instruction>(FVal)->setHasNoSignedWrap(false);
+    cast<Instruction>(FVal)->setOperand(1,
+                                        ConstantInt::get(CmpRHS->getType(), 1));
     return Builder.CreateBinaryIntrinsic(Intrinsic::umax, TVal, FVal);
   }
 
@@ -797,6 +803,8 @@ static Value *foldSelectICmpMinMax(const ICmpInst *Cmp, Value *TVal,
       isKnownNonZero(CmpRHS, SQ)) {
     cast<Instruction>(FVal)->setHasNoSignedWrap(false);
     cast<Instruction>(FVal)->setHasNoUnsignedWrap(false);
+    cast<Instruction>(FVal)->setOperand(
+        1, ConstantInt::getAllOnesValue(CmpRHS->getType()));
     return Builder.CreateBinaryIntrinsic(Intrinsic::umin, TVal, FVal);
   }
 
@@ -1861,31 +1869,6 @@ Instruction *InstCombinerImpl::foldSelectValueEquivalence(SelectInst &Sel,
   auto *FalseInst = dyn_cast<Instruction>(FalseVal);
   if (!FalseInst)
     return nullptr;
-
-  // InstSimplify already performed this fold if it was possible subject to
-  // current poison-generating flags. Check whether dropping poison-generating
-  // flags enables the transform.
-
-  // Try each equivalence substitution possibility.
-  // We have an 'EQ' comparison, so the select's false value will propagate.
-  // Example:
-  // (X == 42) ? 43 : (X + 1) --> (X == 42) ? (X + 1) : (X + 1) --> X + 1
-  SmallVector<Instruction *> DropFlags;
-  if ((CanReplaceCmpLHSWithRHS &&
-       simplifyWithOpReplaced(FalseVal, CmpLHS, CmpRHS, SQ,
-                              /* AllowRefinement */ false,
-                              &DropFlags) == TrueVal) ||
-      (CanReplaceCmpRHSWithLHS &&
-       simplifyWithOpReplaced(FalseVal, CmpRHS, CmpLHS, SQ,
-                              /* AllowRefinement */ false,
-                              &DropFlags) == TrueVal)) {
-    for (Instruction *I : DropFlags) {
-      I->dropPoisonGeneratingAnnotations();
-      Worklist.add(I);
-    }
-
-    return replaceInstUsesWith(Sel, FalseVal);
-  }
 
   Constant *CmpC;
   if (FalseVal->getType()->isIntOrIntVectorTy(1) &&
@@ -4312,6 +4295,11 @@ static Instruction *foldBitCeil(SelectInst &SI, IRBuilderBase &Builder,
 // Into ucmp/scmp(x, y), where signedness is determined by the signedness
 // of the comparison in the original sequence.
 Instruction *InstCombinerImpl::foldSelectToCmp(SelectInst &SI) {
+  // If this is a vector select, we need a vector compare: ucmp/scmp operate
+  // per element, so their operands cannot be scalars if the result is a vector.
+  if (SI.getCondition()->getType()->isVectorTy() != SI.getType()->isVectorTy())
+    return nullptr;
+
   Value *TV = SI.getTrueValue();
   Value *FV = SI.getFalseValue();
 
@@ -4747,9 +4735,16 @@ Instruction *InstCombinerImpl::visitSelectInst(SelectInst &SI) {
   if (auto *FPMO = dyn_cast_if_present<FPMathOperator>(&SI))
     FMF = FPMO->getFastMathFlags();
 
-  if (Value *V = simplifySelectInst(CondVal, TrueVal, FalseVal, FMF,
-                                    SQ.getWithInstruction(&SI)))
+  SmallVector<Instruction *> DropAnnotations;
+  if (Value *V =
+          simplifySelectInst(CondVal, TrueVal, FalseVal, FMF,
+                             SQ.getWithInstruction(&SI), &DropAnnotations)) {
+    for (Instruction *I : DropAnnotations) {
+      I->dropPoisonGeneratingAnnotations();
+      addToWorklist(I);
+    }
     return replaceInstUsesWith(SI, V);
+  }
 
   if (Instruction *I = canonicalizeSelectToShuffle(SI))
     return I;

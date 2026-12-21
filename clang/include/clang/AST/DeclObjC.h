@@ -2946,15 +2946,6 @@ ObjCInterfaceDecl::filtered_category_iterator<Filter>::operator++() {
   return *this;
 }
 
-inline bool ObjCInterfaceDecl::isVisibleCategory(ObjCCategoryDecl *Cat) {
-  return !Cat->isInvalidDecl() && Cat->isUnconditionallyVisible();
-}
-
-inline bool ObjCInterfaceDecl::isVisibleExtension(ObjCCategoryDecl *Cat) {
-  return !Cat->isInvalidDecl() && Cat->IsClassExtension() &&
-         Cat->isUnconditionallyVisible();
-}
-
 inline bool ObjCInterfaceDecl::isKnownExtension(ObjCCategoryDecl *Cat) {
   return !Cat->isInvalidDecl() && Cat->IsClassExtension();
 }

@@ -256,11 +256,11 @@ let AdditionalPredicates = [NotInMicroMips],
   def LL64 : LLBase<"ll", GPR32Opnd>,
              LW_FM<0x30>,
              PTR_64,
-             ISA_MIPS2_NOT_32R6_64R6_R5900;
+             ISA_LLSC_NOT_32R6_64R6;
   def SC64 : SCBase<"sc", GPR32Opnd>,
              LW_FM<0x38>,
              PTR_64,
-             ISA_MIPS2_NOT_32R6_64R6_R5900;
+             ISA_LLSC_NOT_32R6_64R6;
   def JR64 : IndirectBranch<"jr", GPR64Opnd>, MTLO_FM<8>, PTR_64;
 }
 
@@ -342,9 +342,9 @@ def MTHI64 : MoveToLOHI<"mthi", GPR64Opnd, [HI0_64]>, MTLO_FM<0x11>,
              ISA_MIPS3_NOT_32R6_64R6;
 def MTLO64 : MoveToLOHI<"mtlo", GPR64Opnd, [LO0_64]>, MTLO_FM<0x13>,
              ISA_MIPS3_NOT_32R6_64R6;
-def MFHI64 : MoveFromLOHI<"mfhi", GPR64Opnd, AC0_64>, MFLO_FM<0x10>,
+def MFHI64 : MoveFromLOHI<"mfhi", GPR64Opnd, HI0_64>, MFLO_FM<0x10>,
              ISA_MIPS3_NOT_32R6_64R6;
-def MFLO64 : MoveFromLOHI<"mflo", GPR64Opnd, AC0_64>, MFLO_FM<0x12>,
+def MFLO64 : MoveFromLOHI<"mflo", GPR64Opnd, LO0_64>, MFLO_FM<0x12>,
              ISA_MIPS3_NOT_32R6_64R6;
 def PseudoMFHI64 : PseudoMFLOHI<GPR64, ACC128, MipsMFHI>,
                    ISA_MIPS3_NOT_32R6_64R6;

@@ -7819,11 +7819,14 @@ MachineInstr *X86InstrInfo::foldMemoryOperandImpl(
     if (MI.getOperand(0).getSubReg())
       return nullptr;
 
-    // Bail out if dst has been assigned a physical register. Otherwise, we
-    // cannot update LiveRegMatrix properly.
+    // If dst differs from the source, folding may insert a COPY that defines
+    // dst. Bail out if dst has been assigned a physical register; otherwise,
+    // we cannot update LiveRegMatrix properly. Also bail out if dst was
+    // created by splitting or spilling: the COPY would make dst live where its
+    // original register is not.
     Register Dst = MI.getOperand(0).getReg();
     if (VRM && Dst != MI.getOperand(1).getReg() &&
-        (!Dst.isVirtual() || VRM->getPhys(Dst)))
+        (!Dst.isVirtual() || VRM->getPhys(Dst) || VRM->getOriginal(Dst) != Dst))
       return nullptr;
   }
 
@@ -10746,7 +10749,6 @@ enum MachineOutlinerClass { MachineOutlinerDefault, MachineOutlinerTailCall };
 
 std::optional<std::unique_ptr<outliner::OutlinedFunction>>
 X86InstrInfo::getOutliningCandidateInfo(
-    const MachineModuleInfo &MMI,
     std::vector<outliner::Candidate> &RepeatedSequenceLocs,
     unsigned MinRepeats) const {
   unsigned SequenceSize = 0;
@@ -10824,10 +10826,9 @@ bool X86InstrInfo::isFunctionSafeToOutlineFrom(
   return true;
 }
 
-outliner::InstrType
-X86InstrInfo::getOutliningTypeImpl(const MachineModuleInfo &MMI,
-                                   MachineBasicBlock::iterator &MIT,
-                                   unsigned Flags) const {
+outliner::InstrType X86InstrInfo::getOutliningTypeImpl(
+    function_ref<MachineFunction *(const Function &)> GetMF,
+    MachineBasicBlock::iterator &MIT, unsigned Flags) const {
   MachineInstr &MI = *MIT;
 
   // Is this a terminator for a basic block?

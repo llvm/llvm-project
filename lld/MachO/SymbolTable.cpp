@@ -22,24 +22,25 @@ using namespace lld;
 using namespace lld::macho;
 
 Symbol *SymbolTable::find(CachedHashStringRef cachedName) {
-  auto it = symMap.find(cachedName);
-  if (it == symMap.end())
-    return nullptr;
-  return symVector[it->second];
+  const Shard &shard = shardFor(cachedName);
+  auto it = shard.map.find(cachedName);
+  return it == shard.map.end() ? nullptr : it->second;
 }
 
 std::pair<Symbol *, bool> SymbolTable::insert(CachedHashStringRef name,
                                               const InputFile *file) {
-  auto p = symMap.insert({name, (int)symVector.size()});
+  Shard &shard = shardFor(name);
+  auto p = shard.map.insert({name, nullptr});
 
   Symbol *sym;
   if (!p.second) {
     // Name already present in the symbol table.
-    sym = symVector[p.first->second];
+    sym = p.first->second;
   } else {
     // Name is a new symbol.
-    sym = reinterpret_cast<Symbol *>(make<SymbolUnion>());
+    sym = reinterpret_cast<Symbol *>(makeThreadLocal<SymbolUnion>());
     symVector.push_back(sym);
+    p.first->second = sym;
   }
 
   sym->isUsedInRegularObj |= !file || isa<ObjFile>(file);
@@ -68,10 +69,10 @@ static void transplantSymbolsAtOffset(InputSection *fromIsec,
   auto symSucceedsOff = [](uint64_t off, const Symbol *s) {
     return cast<Defined>(s)->value > off;
   };
-  assert(std::is_partitioned(toIsec->symbols.begin(), toIsec->symbols.end(),
-                             [symSucceedsOff, toOff](const Symbol *s) {
-                               return !symSucceedsOff(toOff, s);
-                             }) &&
+  [[maybe_unused]] auto symPrecedesOrAtOff = [&](const Symbol *s) {
+    return !symSucceedsOff(toOff, s);
+  };
+  assert(llvm::is_partitioned(toIsec->symbols, symPrecedesOrAtOff) &&
          "Symbols in toIsec must be partitioned by toOff.");
   auto insertIt = llvm::upper_bound(toIsec->symbols, toOff, symSucceedsOff);
   llvm::erase_if(fromIsec->symbols, [&](Symbol *s) {
@@ -126,9 +127,9 @@ Defined *SymbolTable::addDefined(CachedHashStringRef hashedName,
           concatIsec->wasCoalesced = true;
           // Any local symbols that alias the coalesced symbol should be moved
           // into the prevailing section. Note that we have sorted the symbols
-          // in ObjFile::parseSymbols() such that extern weak symbols appear
-          // last, so we don't need to worry about subsequent symbols being
-          // added to an already-coalesced section.
+          // in ObjFile::parseSymbolsPrepare() such that extern weak symbols
+          // appear last, so we don't need to worry about subsequent symbols
+          // being added to an already-coalesced section.
           if (defined->isec())
             transplantSymbolsAtOffset(concatIsec, defined->isec(),
                                       /*skip=*/nullptr, value, defined->value);
@@ -226,15 +227,15 @@ Symbol *SymbolTable::addUndefined(CachedHashStringRef name, InputFile *file,
                                   bool isWeakRef) {
   auto [s, wasInserted] = insert(name, file);
 
+  // Notify loadInputs() of references that don't come from an input file.
+  if (!file)
+    referenceSymbol(name.val());
+
   RefState refState = isWeakRef ? RefState::Weak : RefState::Strong;
 
   if (wasInserted)
     replaceSymbol<Undefined>(s, name.val(), file, refState,
                              /*wasBitcodeSymbol=*/false);
-  else if (auto *lazy = dyn_cast<LazyArchive>(s))
-    lazy->fetchArchiveMember();
-  else if (isa<LazyObject>(s))
-    extract(*s->getFile(), s->getName());
   else if (auto *dynsym = dyn_cast<DylibSymbol>(s))
     dynsym->reference(refState);
   else if (auto *undefined = dyn_cast<Undefined>(s))
@@ -263,8 +264,8 @@ Symbol *SymbolTable::addCommon(CachedHashStringRef name, InputFile *file,
   return s;
 }
 
-Symbol *SymbolTable::addDylib(StringRef name, DylibFile *file, bool isWeakDef,
-                              bool isTlv) {
+Symbol *SymbolTable::addDylib(CachedHashStringRef name, DylibFile *file,
+                              bool isWeakDef, bool isTlv) {
   auto [s, wasInserted] = insert(name, file);
 
   RefState refState = RefState::Unreferenced;
@@ -286,7 +287,7 @@ Symbol *SymbolTable::addDylib(StringRef name, DylibFile *file, bool isWeakDef,
         (!isDynamicLookup && cast<DylibSymbol>(s)->isDynamicLookup())))) {
     if (auto *dynsym = dyn_cast<DylibSymbol>(s))
       dynsym->unreference();
-    replaceSymbol<DylibSymbol>(s, file, name, isWeakDef, refState, isTlv);
+    replaceSymbol<DylibSymbol>(s, file, name.val(), isWeakDef, refState, isTlv);
   }
 
   return s;
@@ -294,43 +295,6 @@ Symbol *SymbolTable::addDylib(StringRef name, DylibFile *file, bool isWeakDef,
 
 Symbol *SymbolTable::addDynamicLookup(StringRef name) {
   return addDylib(name, /*file=*/nullptr, /*isWeakDef=*/false, /*isTlv=*/false);
-}
-
-Symbol *SymbolTable::addLazyArchive(StringRef name, ArchiveFile *file,
-                                    const object::Archive::Symbol &sym) {
-  auto [s, wasInserted] = insert(name, file);
-
-  if (wasInserted) {
-    replaceSymbol<LazyArchive>(s, file, sym);
-  } else if (isa<Undefined>(s)) {
-    file->fetch(sym);
-  } else if (auto *dysym = dyn_cast<DylibSymbol>(s)) {
-    if (dysym->isWeakDef()) {
-      if (dysym->getRefState() != RefState::Unreferenced)
-        file->fetch(sym);
-      else
-        replaceSymbol<LazyArchive>(s, file, sym);
-    }
-  }
-  return s;
-}
-
-Symbol *SymbolTable::addLazyObject(CachedHashStringRef name, InputFile &file) {
-  auto [s, wasInserted] = insert(name, &file);
-
-  if (wasInserted) {
-    replaceSymbol<LazyObject>(s, file, name.val());
-  } else if (isa<Undefined>(s)) {
-    extract(file, name.val());
-  } else if (auto *dysym = dyn_cast<DylibSymbol>(s)) {
-    if (dysym->isWeakDef()) {
-      if (dysym->getRefState() != RefState::Unreferenced)
-        extract(file, name.val());
-      else
-        replaceSymbol<LazyObject>(s, file, name.val());
-    }
-  }
-  return s;
 }
 
 Defined *SymbolTable::addSynthetic(StringRef name, InputSection *isec,

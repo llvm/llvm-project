@@ -184,7 +184,8 @@ static const Expr *LookThroughExpr(const Expr *E) {
 static void AddLiveExpr(LiveVariables::SetTy<const Expr *> &Set,
                         LiveVariables::SetTy<const Expr *>::Factory &F,
                         const Expr *E) {
-  Set = F.add(Set, LookThroughExpr(E));
+  if (E)
+    Set = F.add(Set, LookThroughExpr(E));
 }
 
 /// Add as a live expression all individual conditions in a logical expression.

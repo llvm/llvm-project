@@ -170,6 +170,10 @@ struct SCEVUseT : private PointerIntPair<SCEVPtrT, 2> {
   /// Returns a pair of expression and use-specific flags respectively.
   SCEVFlagsPair getNoWrapFlagsPair() const;
 
+  /// Returns the flags safe to propagate in folds established based on the
+  /// flags in \p CheckedFlags.
+  SCEVFlagsPair getFlagsToPropagate(SCEVFlags CheckedFlags) const;
+
   bool operator==(const SCEVUseT &RHS) const {
     return getOpaqueValue() == RHS.getOpaqueValue();
   }
@@ -225,27 +229,6 @@ struct SCEVFlagsPair {
 
   /// Returns the combination of the expression and use-specific flags.
   SCEVFlags getCombinedFlags() const { return ExprFlags | UseFlags; }
-
-  /// Returns true if the expression or use-specific flags contain nuw.
-  bool hasNoUnsignedWrap() const {
-    return (getCombinedFlags() & SCEVFlags::FlagNUW) != SCEVFlags::FlagNone;
-  }
-
-  /// Returns true if the expression or use-specific flags contain nsw.
-  bool hasNoSignedWrap() const {
-    return (getCombinedFlags() & SCEVFlags::FlagNSW) != SCEVFlags::FlagNone;
-  }
-
-  /// Returns the flags safe to propagate in folds established based on the
-  /// flags in \p CheckedFlags.
-  SCEVFlagsPair getFlagsToPropagate(SCEVFlags CheckedFlags) const {
-    assert((getCombinedFlags() & CheckedFlags) == CheckedFlags &&
-           "Expected flag pair to contain CheckedFlags");
-    // Drop global flags if only the use-specific flags contain CheckedFlags.
-    if ((ExprFlags & CheckedFlags) != CheckedFlags)
-      return {SCEVFlags::FlagNone, UseFlags};
-    return {ExprFlags, UseFlags};
-  }
 };
 
 /// Provide PointerLikeTypeTraits for SCEVUse, so it can be used with
@@ -2228,8 +2211,7 @@ private:
   /// to use a minimal set of SCEV predicates in order to return an exact
   /// answer.
   ExitLimit computeExitLimitFromICmp(const Loop *L, ICmpInst *ExitCond,
-                                     bool ExitIfTrue,
-                                     bool IsSubExpr,
+                                     bool ExitIfTrue, bool ControlsOnlyExit,
                                      bool AllowPredicates = false);
 
   /// Variant of previous which takes the components representing an ICmp
@@ -2237,7 +2219,8 @@ private:
   /// return more precise results in some cases and is preferred when caller
   /// has a materialized ICmp.
   ExitLimit computeExitLimitFromICmp(const Loop *L, CmpPredicate Pred,
-                                     SCEVUse LHS, SCEVUse RHS, bool IsSubExpr,
+                                     SCEVUse LHS, SCEVUse RHS,
+                                     bool ControlsOnlyExit,
                                      bool AllowPredicates = false);
 
   /// Compute the number of times the backedge of the specified loop will
@@ -2246,7 +2229,7 @@ private:
   ExitLimit computeExitLimitFromSingleExitSwitch(const Loop *L,
                                                  SwitchInst *Switch,
                                                  BasicBlock *ExitingBB,
-                                                 bool IsSubExpr);
+                                                 bool ControlsOnlyExit);
 
   /// Compute the exit limit of a loop that is controlled by a
   /// "(IV >> 1) != 0" type comparison.  We cannot compute the exact trip
@@ -2270,7 +2253,7 @@ private:
   /// value to zero will execute.  If not computable, return CouldNotCompute.
   /// If AllowPredicates is set, this call will try to use a minimal set of
   /// SCEV predicates in order to return an exact answer.
-  ExitLimit howFarToZero(const SCEV *V, const Loop *L, bool IsSubExpr,
+  ExitLimit howFarToZero(const SCEV *V, const Loop *L, bool ControlsOnlyExit,
                          bool AllowPredicates = false);
 
   /// Return the number of times an exit condition checking the specified
@@ -2292,8 +2275,9 @@ private:
   ///
   /// If \p AllowPredicates is set, this call will try to use a minimal set of
   /// SCEV predicates in order to return an exact answer.
-  ExitLimit howManyLessThans(const SCEV *LHS, const SCEV *RHS, const Loop *L,
-                             bool IsSigned, bool Invert, bool ControlsOnlyExit,
+  ExitLimit howManyLessThans(const SCEV *LHS, SCEVUse RHS, const Loop *L,
+                             LoopGuards &Guards, bool IsSigned, bool Invert,
+                             bool ControlsOnlyExit,
                              bool AllowPredicates = false);
 
   /// Return a predecessor of BB (which may not be an immediate predecessor)
@@ -2480,10 +2464,6 @@ private:
   /// Insert V to S mapping into ValueExprMap and ExprValueMap.
   void insertValueToMap(Value *V, const SCEV *S);
 
-  /// Return false iff given SCEV contains a SCEVUnknown with NULL value-
-  /// pointer.
-  bool checkValidity(const SCEV *S) const;
-
   /// Return true if `ExtendOpTy`({`Start`,+,`Step`}) can be proved to be
   /// equal to {`ExtendOpTy`(`Start`),+,`ExtendOpTy`(`Step`)}.  This is
   /// equivalent to proving no signed (resp. unsigned) wrap in
@@ -2638,9 +2618,10 @@ private:
   void getReachableBlocks(SmallPtrSetImpl<BasicBlock *> &Reachable,
                           Function &F);
 
-  /// Return the given SCEV expression with a new set of operands.
-  /// This preserves the origial nowrap flags.
-  const SCEV *getWithOperands(const SCEV *S, SmallVectorImpl<SCEVUse> &NewOps);
+  /// Return \p S rebuilt with \p NewOps. If \p KeepFlagsAsUseFlags, the flags
+  /// of \p S are set as use-flags instead of adding them to \p S directly.
+  SCEVUse getWithOperands(const SCEV *S, SmallVectorImpl<SCEVUse> &NewOps,
+                          bool KeepFlagsAsUseFlags);
 
   FoldingSet<SCEV> UniqueSCEVs;
   FoldingSet<SCEVPredicate> UniquePreds;

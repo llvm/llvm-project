@@ -128,6 +128,10 @@ template<class F, class... Is>
 template<indirectly_readable I, indirectly_regular_unary_invocable<I> Proj>
   struct projected;                                        // since C++20
 
+template<indirectly_readable I, indirectly_regular_unary_invocable<I> Proj>
+  using projected_value_t =
+    remove_cvref_t<invoke_result_t<Proj&, iter_value_t<I>&>>; // since C++26
+
 template<weakly_incrementable I, indirectly_regular_unary_invocable<I> Proj>
   struct incrementable_traits<projected<I, Proj>>;         // since C++20
 

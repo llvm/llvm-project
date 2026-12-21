@@ -3,7 +3,7 @@
 ; RUN: llc -enable-new-pm -mtriple=loongarch32 -print-pipeline-passes=tree < %s 2>&1 \
 ; RUN:   | FileCheck %s --check-prefix=O2
 ; RUN: llc -enable-new-pm -mtriple=loongarch64 -print-pipeline-passes=tree < %s 2>&1 \
-; RUN:   | FileCheck %s --check-prefix=O2
+; RUN:   | FileCheck %s --check-prefix=O2,O2-64
 
 ; O0: require<MachineModuleAnalysis>
 ; O0-NEXT: require<profile-summary>
@@ -28,11 +28,13 @@
 ; O0-NEXT:   safe-stack
 ; O0-NEXT:   stack-protector
 ; O0-NEXT:   verify
+; O0-NEXT: loongarch-asm-printer-begin
 ; O0-NEXT: function
 ; O0-NEXT:   machine-function
 ; O0-NEXT:     loongarch-isel
 ; O0-NEXT:     finalize-isel
 ; O0-NEXT:     localstackalloc
+; O0-NEXT:     loongarch-pre-ra-expand-pseudo
 ; O0-NEXT:     phi-node-elimination
 ; O0-NEXT:     regallocfast
 ; O0-NEXT:     remove-redundant-debug-values
@@ -45,12 +47,16 @@
 ; O0-NEXT:     branch-relaxation
 ; O0-NEXT:     funclet-layout
 ; O0-NEXT:     remove-loads-into-fake-uses
-; O0-NEXT:     StackMapLivenessPass
+; O0-NEXT:     stackmap-liveness
 ; O0-NEXT:     live-debug-values
 ; O0-NEXT:     machine-sanmd
 ; O0-NEXT:     stack-frame-layout
+; O0-NEXT:     loongarch-expand-pseudo
+; O0-NEXT:     loongarch-expand-atomic-pseudo
 ; O0-NEXT:     verify
+; O0-NEXT:     loongarch-asm-printer
 ; O0-NEXT:   free-machine-function
+; O0-NEXT: loongarch-asm-printer-end
 
 ; O2: require<MachineModuleAnalysis>
 ; O2-NEXT: require<profile-summary>
@@ -86,10 +92,12 @@
 ; O2-NEXT:   safe-stack
 ; O2-NEXT:   stack-protector
 ; O2-NEXT:   verify
+; O2-NEXT: loongarch-asm-printer-begin
 ; O2-NEXT: function
 ; O2-NEXT:   machine-function
 ; O2-NEXT:     loongarch-isel
 ; O2-NEXT:     finalize-isel
+; O2-NEXT:     loongarch-fold-mem-offset
 ; O2-NEXT:     early-tailduplication
 ; O2-NEXT:     opt-phis
 ; O2-NEXT:     stack-coloring
@@ -101,6 +109,9 @@
 ; O2-NEXT:     machine-sink
 ; O2-NEXT:     peephole-opt
 ; O2-NEXT:     dead-mi-elimination
+; O2-64-NEXT:  loongarch-opt-w-instrs
+; O2-NEXT:     loongarch-pre-ra-expand-pseudo
+; O2-NEXT:     loongarch-merge-base-offset
 ; O2-NEXT:     detect-dead-lanes
 ; O2-NEXT:     init-undef
 ; O2-NEXT:     process-implicit-defs
@@ -112,8 +123,10 @@
 ; O2-NEXT:     register-coalescer
 ; O2-NEXT:     rename-independent-subregs
 ; O2-NEXT:     machine-scheduler
+; O2-NEXT:     loongarch-dead-register-definitions
 ; O2-NEXT:     greedy<all>
 ; O2-NEXT:     virt-reg-rewriter
+; O2-NEXT:     regalloc-scoring
 ; O2-NEXT:     stack-slot-coloring
 ; O2-NEXT:     machine-cp
 ; O2-NEXT:     machinelicm
@@ -122,6 +135,7 @@
 ; O2-NEXT:     postra-machine-sink
 ; O2-NEXT:     shrink-wrap
 ; O2-NEXT:     prolog-epilog
+; O2-NEXT:     loongarch-late-branch-opt
 ; O2-NEXT:     machine-latecleanup
 ; O2-NEXT:     branch-folder
 ; O2-NEXT:     tailduplication
@@ -132,12 +146,20 @@
 ; O2-NEXT:     fentry-insert
 ; O2-NEXT:     xray-instrumentation
 ; O2-NEXT:     patchable-function
+; O2-NEXT:     machine-cp
+; O2-NEXT:     loongarch-late-branch-opt
+; O2-NEXT:     loongarch-post-ra-fold-load-offset
 ; O2-NEXT:     branch-relaxation
 ; O2-NEXT:     funclet-layout
 ; O2-NEXT:     remove-loads-into-fake-uses
-; O2-NEXT:     StackMapLivenessPass
+; O2-NEXT:     stackmap-liveness
 ; O2-NEXT:     live-debug-values
 ; O2-NEXT:     machine-sanmd
 ; O2-NEXT:     stack-frame-layout
+; O2-NEXT:     loongarch-expand-pseudo
+; O2-NEXT:     loongarch-expand-atomic-pseudo
+; O2-NEXT:     loongarch-memory-barrier-opt
 ; O2-NEXT:     verify
+; O2-NEXT:     loongarch-asm-printer
 ; O2-NEXT:   free-machine-function
+; O2-NEXT: loongarch-asm-printer-end
