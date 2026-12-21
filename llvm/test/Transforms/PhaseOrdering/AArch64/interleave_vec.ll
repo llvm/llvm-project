@@ -661,8 +661,8 @@ define void @same_op6(ptr noalias noundef %a, ptr noundef %b, ptr noundef %c) {
 ; CHECK-SAME: ptr noalias nofree noundef captures(none) [[A:%.*]], ptr nofree noundef readonly captures(none) [[B:%.*]], ptr nofree noundef readonly captures(none) [[C:%.*]]) local_unnamed_addr #[[ATTR0]] {
 ; CHECK-NEXT:  [[ENTRY:.*]]:
 ; CHECK-NEXT:    [[TMP11:%.*]] = tail call i64 @llvm.vscale.i64()
-; CHECK-NEXT:    [[TMP12:%.*]] = shl nuw i64 [[TMP11]], 1
-; CHECK-NEXT:    [[MIN_ITERS_CHECK:%.*]] = icmp ugt i64 [[TMP11]], 96
+; CHECK-NEXT:    [[TMP12:%.*]] = shl nuw i64 [[TMP11]], 2
+; CHECK-NEXT:    [[MIN_ITERS_CHECK:%.*]] = icmp ugt i64 [[TMP11]], 48
 ; CHECK-NEXT:    br i1 [[MIN_ITERS_CHECK]], label %[[FOR_COND1_PREHEADER_PREHEADER:.*]], label %[[VECTOR_PH:.*]]
 ; CHECK:       [[VECTOR_PH]]:
 ; CHECK-NEXT:    [[N_MOD_VF:%.*]] = urem i64 192, [[TMP12]]
@@ -673,14 +673,14 @@ define void @same_op6(ptr noalias noundef %a, ptr noundef %b, ptr noundef %c) {
 ; CHECK-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[FOR_COND1_PREHEADER]] ]
 ; CHECK-NEXT:    [[INDVARS_IV:%.*]] = mul nuw i64 [[INDEX]], 6
 ; CHECK-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[C]], i64 [[INDVARS_IV]]
-; CHECK-NEXT:    [[WIDE_VEC:%.*]] = load <vscale x 12 x float>, ptr [[ARRAYIDX]], align 4
+; CHECK-NEXT:    [[WIDE_VEC:%.*]] = load <vscale x 24 x float>, ptr [[ARRAYIDX]], align 4
 ; CHECK-NEXT:    [[ARRAYIDX6:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[B]], i64 [[INDVARS_IV]]
-; CHECK-NEXT:    [[WIDE_VEC14:%.*]] = load <vscale x 12 x float>, ptr [[ARRAYIDX6]], align 4
+; CHECK-NEXT:    [[WIDE_VEC14:%.*]] = load <vscale x 24 x float>, ptr [[ARRAYIDX6]], align 4
 ; CHECK-NEXT:    [[ARRAYIDX9:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[A]], i64 [[INDVARS_IV]]
-; CHECK-NEXT:    [[WIDE_VEC16:%.*]] = load <vscale x 12 x float>, ptr [[ARRAYIDX9]], align 4
-; CHECK-NEXT:    [[TMP14:%.*]] = fmul fast <vscale x 12 x float> [[WIDE_VEC14]], [[WIDE_VEC]]
-; CHECK-NEXT:    [[INTERLEAVED_VEC:%.*]] = fadd fast <vscale x 12 x float> [[WIDE_VEC16]], [[TMP14]]
-; CHECK-NEXT:    store <vscale x 12 x float> [[INTERLEAVED_VEC]], ptr [[ARRAYIDX9]], align 4
+; CHECK-NEXT:    [[WIDE_VEC16:%.*]] = load <vscale x 24 x float>, ptr [[ARRAYIDX9]], align 4
+; CHECK-NEXT:    [[TMP14:%.*]] = fmul fast <vscale x 24 x float> [[WIDE_VEC14]], [[WIDE_VEC]]
+; CHECK-NEXT:    [[INTERLEAVED_VEC:%.*]] = fadd fast <vscale x 24 x float> [[WIDE_VEC16]], [[TMP14]]
+; CHECK-NEXT:    store <vscale x 24 x float> [[INTERLEAVED_VEC]], ptr [[ARRAYIDX9]], align 4
 ; CHECK-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], [[TMP12]]
 ; CHECK-NEXT:    [[TMP15:%.*]] = icmp eq i64 [[INDEX_NEXT]], [[N_VEC]]
 ; CHECK-NEXT:    br i1 [[TMP15]], label %[[MIDDLE_BLOCK:.*]], label %[[FOR_COND1_PREHEADER]], !llvm.loop [[LOOP8:![0-9]+]]
@@ -798,26 +798,26 @@ define void @same_op6_splat(ptr noalias noundef %a, ptr noundef %b, ptr noundef 
 ; CHECK-NEXT:  [[ENTRY:.*]]:
 ; CHECK-NEXT:    [[TMP0:%.*]] = load float, ptr [[C]], align 4
 ; CHECK-NEXT:    [[TMP1:%.*]] = tail call i64 @llvm.vscale.i64()
-; CHECK-NEXT:    [[TMP2:%.*]] = shl nuw i64 [[TMP1]], 1
-; CHECK-NEXT:    [[MIN_ITERS_CHECK:%.*]] = icmp ugt i64 [[TMP1]], 96
+; CHECK-NEXT:    [[TMP2:%.*]] = shl nuw i64 [[TMP1]], 2
+; CHECK-NEXT:    [[MIN_ITERS_CHECK:%.*]] = icmp ugt i64 [[TMP1]], 48
 ; CHECK-NEXT:    br i1 [[MIN_ITERS_CHECK]], label %[[FOR_COND1_PREHEADER_PREHEADER:.*]], label %[[VECTOR_PH:.*]]
 ; CHECK:       [[VECTOR_PH]]:
 ; CHECK-NEXT:    [[N_MOD_VF:%.*]] = urem i64 192, [[TMP2]]
 ; CHECK-NEXT:    [[N_VEC:%.*]] = sub nuw nsw i64 192, [[N_MOD_VF]]
 ; CHECK-NEXT:    [[TMP3:%.*]] = mul nuw nsw i64 [[N_VEC]], 6
-; CHECK-NEXT:    [[DOTSPLATINSERT:%.*]] = insertelement <vscale x 12 x float> poison, float [[TMP0]], i64 0
-; CHECK-NEXT:    [[DOTSPLAT:%.*]] = shufflevector <vscale x 12 x float> [[DOTSPLATINSERT]], <vscale x 12 x float> poison, <vscale x 12 x i32> zeroinitializer
+; CHECK-NEXT:    [[DOTSPLATINSERT:%.*]] = insertelement <vscale x 24 x float> poison, float [[TMP0]], i64 0
+; CHECK-NEXT:    [[DOTSPLAT:%.*]] = shufflevector <vscale x 24 x float> [[DOTSPLATINSERT]], <vscale x 24 x float> poison, <vscale x 24 x i32> zeroinitializer
 ; CHECK-NEXT:    br label %[[FOR_COND1_PREHEADER:.*]]
 ; CHECK:       [[FOR_COND1_PREHEADER]]:
 ; CHECK-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[FOR_COND1_PREHEADER]] ]
 ; CHECK-NEXT:    [[TMP9:%.*]] = mul nuw i64 [[INDEX]], 6
 ; CHECK-NEXT:    [[ARRAYIDX4_4:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[B]], i64 [[TMP9]]
-; CHECK-NEXT:    [[WIDE_VEC:%.*]] = load <vscale x 12 x float>, ptr [[ARRAYIDX4_4]], align 4
+; CHECK-NEXT:    [[WIDE_VEC:%.*]] = load <vscale x 24 x float>, ptr [[ARRAYIDX4_4]], align 4
 ; CHECK-NEXT:    [[ARRAYIDX7_4:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[A]], i64 [[TMP9]]
-; CHECK-NEXT:    [[WIDE_VEC12:%.*]] = load <vscale x 12 x float>, ptr [[ARRAYIDX7_4]], align 4
-; CHECK-NEXT:    [[TMP7:%.*]] = fmul fast <vscale x 12 x float> [[WIDE_VEC]], [[DOTSPLAT]]
-; CHECK-NEXT:    [[INTERLEAVED_VEC:%.*]] = fadd fast <vscale x 12 x float> [[WIDE_VEC12]], [[TMP7]]
-; CHECK-NEXT:    store <vscale x 12 x float> [[INTERLEAVED_VEC]], ptr [[ARRAYIDX7_4]], align 4
+; CHECK-NEXT:    [[WIDE_VEC12:%.*]] = load <vscale x 24 x float>, ptr [[ARRAYIDX7_4]], align 4
+; CHECK-NEXT:    [[TMP7:%.*]] = fmul fast <vscale x 24 x float> [[WIDE_VEC]], [[DOTSPLAT]]
+; CHECK-NEXT:    [[INTERLEAVED_VEC:%.*]] = fadd fast <vscale x 24 x float> [[WIDE_VEC12]], [[TMP7]]
+; CHECK-NEXT:    store <vscale x 24 x float> [[INTERLEAVED_VEC]], ptr [[ARRAYIDX7_4]], align 4
 ; CHECK-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], [[TMP2]]
 ; CHECK-NEXT:    [[TMP8:%.*]] = icmp eq i64 [[INDEX_NEXT]], [[N_VEC]]
 ; CHECK-NEXT:    br i1 [[TMP8]], label %[[FOR_END11:.*]], label %[[FOR_COND1_PREHEADER]], !llvm.loop [[LOOP10:![0-9]+]]

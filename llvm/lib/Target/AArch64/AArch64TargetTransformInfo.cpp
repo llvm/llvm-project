@@ -6241,12 +6241,17 @@ InstructionCost AArch64TTIImpl::getInterleavedMemoryOpCost(
   // Scalable VFs emit vector.[de]interleave intrinsics, for which the target
   // supports factors up to the maximum supported interleave factor.
   ElementCount EC = VecVTy->getElementCount();
-  auto *SubVecTy = VectorType::get(VecVTy->getElementType(),
-                                 EC.divideCoefficientBy(Factor));
+  auto *SubVecTy =
+      VectorType::get(VecVTy->getElementType(), EC.divideCoefficientBy(Factor));
   if (VecTy->isScalableTy()) {
     if (Factor > TLI->getMaxSupportedInterleaveFactor()) {
       if (Factor != 6 && Factor != 8)
         return InstructionCost::getInvalid();
+
+      if (UseMaskForCond)
+        return BaseT::getInterleavedMemoryOpCost(
+            Opcode, VecTy, Factor, Indices, Alignment, AddressSpace, CostKind,
+            UseMaskForCond, UseMaskForGaps);
 
       // Scalable VF's can use SVE STx/LDx instructions. For even factors
       // greater than 4, and divisible by already existing LDx/STx instructions,
@@ -6254,9 +6259,12 @@ InstructionCost AArch64TTIImpl::getInterleavedMemoryOpCost(
       // instructions are used to fulfill the operation of larger factor
       // interleave groups.
       unsigned HalfFactor = Factor / 2;
+      Type *HalfVecTy = VectorType::get(
+          VecTy->getScalarType(), EC.divideCoefficientBy(2).getKnownMinValue(),
+          VecTy->isScalableTy());
       InstructionCost HalfFactorInterleaveCost = getInterleavedMemoryOpCost(
-          Opcode, VecTy, HalfFactor, Indices.take_front(HalfFactor), Alignment,
-          AddressSpace, CostKind);
+          Opcode, HalfVecTy, HalfFactor, Indices.take_front(HalfFactor),
+          Alignment, AddressSpace, CostKind);
       std::pair<InstructionCost, MVT> LT = getTypeLegalizationCost(SubVecTy);
       return (2 * HalfFactorInterleaveCost) + (Factor * (2 * LT.first));
     }
