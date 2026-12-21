@@ -308,6 +308,26 @@ config.available_features.add(config.target_os.lower())
 if config.target_triple.startswith("ppc") or config.target_triple.startswith("powerpc"):
     config.available_features.add("ppc")
 
+# Whether the default long double is IEEE binary128.
+if config.target_os == "Linux" and config.target_triple.startswith(
+    ("powerpc64le", "ppc64le")
+):
+    _ppc_cmd = subprocess.Popen(
+        [config.clang.strip(), f"--target={config.target_triple}"]
+        + shlex.split(config.target_cflags)
+        + ["-xc", "-", "-dM", "-E"],
+        stdout=subprocess.PIPE,
+        stdin=subprocess.PIPE,
+        stderr=subprocess.DEVNULL,
+        env={"LANG": "C"},
+    )
+    try:
+        _ppc_out, _ = _ppc_cmd.communicate(b"")
+        if b"__LONG_DOUBLE_IEEE128__" in _ppc_out:
+            config.available_features.add("ppc-ieee128-default")
+    except:
+        pass
+
 if re.match(r"^x86_64.*-linux", config.target_triple):
     config.available_features.add("x86_64-linux")
 
@@ -790,6 +810,7 @@ if config.target_os == "Linux" and not config.android:
             (2, 28),
             (2, 30),
             (2, 31),
+            (2, 32),
             (2, 33),
             (2, 34),
             (2, 36),
