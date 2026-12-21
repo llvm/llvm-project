@@ -258,8 +258,7 @@ ProgramStateRef setErrnoStdMustBeChecked(ProgramStateRef State,
   const MemRegion *ErrnoR = State->get<ErrnoRegion>();
   if (!ErrnoR)
     return State;
-  State = State->invalidateRegions(ErrnoR, Elem, C.blockCount(),
-                                   C.getStackFrame(), false);
+  State = State->invalidateRegions(ErrnoR, C.getStackFrame(), false);
   if (!State)
     return nullptr;
   return setErrnoState(State, MustBeChecked);

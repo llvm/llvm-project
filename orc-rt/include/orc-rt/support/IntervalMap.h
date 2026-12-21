@@ -81,6 +81,26 @@ public:
     return const_cast<IntervalMapBase<KeyT, ValT> *>(this)->find(K);
   }
 
+  /// Returns true if [KS, KE) is wholly contained within a single range in
+  /// the map.
+  ///
+  /// An empty range [K, K) is contained in any range [S, E) where
+  /// S <= K <= E. A point shared by two adjacent ranges is contained in both.
+  ///
+  /// Note that for empty ranges, contains is inclusive of endpoints while
+  /// overlaps is exclusive of them: [S, S) and [E, E) are contained in
+  /// [S, E), but do not overlap it.
+  bool contains(KeyT KS, KeyT KE) const noexcept {
+    assert(KS <= KE && "Invalid range");
+
+    // Find the last range starting at or before KS. By construction that
+    // range's start is <= KS, so [KS, KE) is contained iff KE <= its end.
+    auto I = Impl.upper_bound(KS);
+    if (I == Impl.begin())
+      return false;
+    return KE <= std::prev(I)->first.second;
+  }
+
   /// Returns true if [KS, KE) overlaps any range(s) in the map.
   bool overlaps(KeyT KS, KeyT KE) const noexcept {
     // Use lower_bound so that a range starting at KS is the following range.

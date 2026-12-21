@@ -302,7 +302,6 @@ static constexpr IntrinsicHandler handlers[]{
        {"boundary", asBox, handleDynamicOptional},
        {"dim", asValue, handleDynamicOptional}}},
      /*isElemental=*/false},
-    {"erfc_scaled", &I::genErfcScaled},
     {"etime",
      &I::genEtime,
      {{{"values", asBox}, {"time", asBox}}},
@@ -1377,6 +1376,14 @@ static constexpr MathOperation mathOperations[] = {
     {"erfc", "erfc", genFuncType<Ty::Real<8>, Ty::Real<8>>,
      genMathOp<mlir::math::ErfcOp>},
     {"erfc", RTNAME_STRING(ErfcF128), FuncTypeReal16Real16, genLibF128Call},
+    {"erfc_scaled", RTNAME_STRING(ErfcScaled4),
+     genFuncType<Ty::Real<4>, Ty::Real<4>>, genLibCall},
+    {"erfc_scaled", RTNAME_STRING(ErfcScaled8),
+     genFuncType<Ty::Real<8>, Ty::Real<8>>, genLibCall},
+    {"erfc_scaled", RTNAME_STRING(ErfcScaled10),
+     genFuncType<Ty::Real<10>, Ty::Real<10>>, genLibCall},
+    {"erfc_scaled", RTNAME_STRING(ErfcScaled16), FuncTypeReal16Real16,
+     genLibF128Call},
     {"exp", "expf", genFuncType<Ty::Real<4>, Ty::Real<4>>,
      genMathOp<mlir::math::ExpOp>},
     {"exp", "exp", genFuncType<Ty::Real<8>, Ty::Real<8>>,
@@ -7978,16 +7985,6 @@ mlir::Value IntrinsicLibrary::genRRSpacing(mlir::Type resultType,
   return builder.createConvert(
       loc, resultType,
       fir::runtime::genRRSpacing(builder, loc, fir::getBase(args[0])));
-}
-
-// ERFC_SCALED
-mlir::Value IntrinsicLibrary::genErfcScaled(mlir::Type resultType,
-                                            llvm::ArrayRef<mlir::Value> args) {
-  assert(args.size() == 1);
-
-  return builder.createConvert(
-      loc, resultType,
-      fir::runtime::genErfcScaled(builder, loc, fir::getBase(args[0])));
 }
 
 // SAME_TYPE_AS

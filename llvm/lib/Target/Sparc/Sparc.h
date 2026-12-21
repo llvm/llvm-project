@@ -62,6 +62,19 @@ public:
 
 FunctionPass *createSparcFPWARRenameLegacyPass();
 
+class SparcLeon5LoopAlignPass
+    : public OptionalPassInfoMixin<SparcLeon5LoopAlignPass> {
+public:
+  PreservedAnalyses run(MachineFunction &MF,
+                        MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setNoVRegs();
+  }
+};
+
+FunctionPass *createSparcLeon5LoopAlignLegacyPass();
+
 class SparcErrataWorkaroundPass
     : public RequiredPassInfoMixin<SparcErrataWorkaroundPass> {
 public:
@@ -73,6 +86,7 @@ void initializeSparcAsmPrinterPass(PassRegistry &);
 void initializeSparcDAGToDAGISelLegacyPass(PassRegistry &);
 void initializeSparcErrataWorkaroundLegacyPass(PassRegistry &);
 void initializeSparcFPWARRenameLegacyPass(PassRegistry &);
+void initializeSparcLeon5LoopAlignLegacyPass(PassRegistry &);
 } // namespace llvm
 
 namespace llvm {

@@ -573,6 +573,17 @@ def TuneNeoverseN3 : SubtargetFeature<"neoversen3", "ARMProcFamily", "NeoverseN3
                                       FeatureEnableSelectOptimize,
                                       FeaturePredictableSelectIsExpensive]>;
 
+def TuneNeoverseN4 : SubtargetFeature<"neoversen4", "ARMProcFamily", "NeoverseN4",
+                                      "Neoverse N4 ARM processors", [
+                                      FeatureFuseAES,
+                                      FeaturePostRAScheduler,
+                                      FeatureALULSLFast,
+                                      FeatureFuseAdrpAdd,
+                                      FeatureFuseCmpCSel,
+                                      FeatureFuseCmpCSet,
+                                      FeatureEnableSelectOptimize,
+                                      FeaturePredictableSelectIsExpensive]>;
+
 def TuneNeoverse512TVB : SubtargetFeature<"neoverse512tvb", "ARMProcFamily", "Neoverse512TVB",
                                       "Neoverse 512-TVB ARM processors", [
                                       FeatureFuseAES,
@@ -1206,6 +1217,18 @@ def ProcessorFeatures {
                                       FeatureCRC, FeatureDotProd, FeatureFPARMv8, FeatureMatMulInt8,
                                       FeatureJS, FeatureLSE, FeatureRAS, FeatureRCPC, FeatureRDM,
                                       FeatureNEON, FeatureFPAC];
+  list<SubtargetFeature> NeoverseN4 = [HasV9_3aOps, FeatureBRBE, FeatureCCIDX,
+                                      FeatureCHK, FeatureCLRBHB, FeatureCSSC,
+                                      FeatureETE, FeatureF8F32MM,
+                                      FeatureFAMINMAX, FeatureFP16FML,
+                                      FeatureFP8DOT4, FeatureFP8FMA, FeatureFPAC,
+                                      FeatureLS64, FeatureLUT, FeatureMEC,
+                                      FeatureMTE, FeaturePerfMon,
+                                      FeaturePRFM_SLC, FeatureRandGen,
+                                      FeatureRASv2, FeatureRCPC3, FeatureSPE,
+                                      FeatureSPE_EEF, FeatureSPECRES2,
+                                      FeatureSSBS, FeatureSVE2,
+                                      FeatureSVEBitPerm];
   list<SubtargetFeature> Neoverse512TVB = [HasV8_4aOps, FeatureBF16, FeatureCacheDeepPersist,
                                            FeatureSHA2, FeatureAES, FeatureFPARMv8, FeatureFP16FML,
                                            FeatureFullFP16, FeatureMatMulInt8, FeatureNEON,
@@ -1439,6 +1462,8 @@ def : ProcessorModel<"neoverse-n2", NeoverseN2Model,
 def : ProcessorAlias<"cobalt-100", "neoverse-n2">;
 def : ProcessorModel<"neoverse-n3", NeoverseN3Model,
                      ProcessorFeatures.NeoverseN3, [TuneNeoverseN3]>;
+def : ProcessorModel<"neoverse-n4", NeoverseN3Model,
+                     ProcessorFeatures.NeoverseN4, [TuneNeoverseN4]>;
 def : ProcessorModel<"neoverse-512tvb", NeoverseV1Model,
                      ProcessorFeatures.Neoverse512TVB, [TuneNeoverse512TVB]>;
 def : ProcessorModel<"neoverse-v1", NeoverseV1Model,

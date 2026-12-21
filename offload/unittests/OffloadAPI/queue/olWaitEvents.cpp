@@ -208,7 +208,7 @@ TEST_P(olWaitEventsTest, SuccessPendingEvents) {
 }
 
 TEST_P(olWaitEventsTest, InvalidNullQueue) {
-  ol_event_handle_t Event;
+  ol_event_handle_t Event = nullptr;
   ASSERT_ERROR(OL_ERRC_INVALID_NULL_HANDLE, olWaitEvents(nullptr, &Event, 1));
 }
 
