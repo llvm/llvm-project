@@ -1238,8 +1238,8 @@ public:
 
   /// Changes the flags that the Bloom filter's cache file recorded, as in a
   /// filter that is out of date. Bit 0 is whether there is a debug map, bit 1
-  /// whether there are source files, bit 2 whether function starts are missing
-  /// and bit 3 whether a symbol contains the entry point, see
+  /// whether there are source files, bit 2 whether there are function starts
+  /// and bit 3 whether a non-synthetic symbol contains the entry point, see
   /// kSymtabFlagHasDebugMap and the others in Symtab.cpp.
   llvm::Error SetRecordedFlags(uint32_t flags) const {
     return EditBloomFilterFile([&](std::string &bytes) -> llvm::Error {
@@ -1744,9 +1744,10 @@ TEST_F(SymtabTest, TestUndecodableBloomFilterIsReplaced) {
 }
 
 // While loading is deferred, the flags that the Bloom filter's cache file
-// recorded answer HasDebugMap(), HasSourceFiles() and
-// HasFunctionStarts(). Like the number of symbols, they are checked when
-// the symbols are loaded, and a filter whose flags don't match is replaced.
+// recorded answer HasDebugMap(), HasSourceFiles(), HasFunctionStarts() and
+// EntryPointHasNonSyntheticSymbol(). Like the number of symbols, they are
+// checked when the symbols are loaded, and a filter whose flags don't match
+// is replaced.
 TEST_F(SymtabTest, TestBloomFilterWithWrongFlagsIsReplaced) {
   DeferredSymbolsFile file;
   ASSERT_THAT_ERROR(file.Create(10), llvm::Succeeded());
