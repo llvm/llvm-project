@@ -662,10 +662,8 @@ public:
     shared_lock_guard(shared_lock_guard const^) = delete;
 
     ~shared_lock_guard() safe {
-      // TODO: it seems hard to get implementations to trigger tools like helgrind, drd
-      // here, even with assertions enabled in libstdc++
-      // this was mistakenly a call to `->unlock()` which is incorrect
-      // we need some method of verifying we get a failure here if we call the wrong thing
+      // unlock_shared, not unlock. Neither the sanitizers nor libstdc++'s
+      // assertions report the wrong one, so no test catches it.
       unsafe {
         m_->mtx_->get()&->unlock_shared();
         detail::lock_released(m_->mtx_->get());
@@ -864,8 +862,10 @@ class thread
   std::thread unsafe t_;
 
   template<class F, class ...Args>
+  // The bounds are the constructor's, so that a function that needs its
+  // arguments to be /static can be called with them.
   static
-  void call((F, (Args...,))* p_tup) safe
+  void call/(where F: static, Args...: static)((F, (Args...,))* p_tup) safe
   {
     unsafe { box<(F, (Args...,))> p = p_tup; }
 
@@ -886,14 +886,12 @@ public:
     safe(mut f(rel args...)))
     : unsafe t_()
   {
-    static_assert(!__is_lambda(F), "lambdas in std2::thread not yet supported by toolchain");
     using tuple_type = (F, (Args...,));
 
     box<tuple_type> p{(rel f, (rel args... ,))};
-    // TODO: have the thread constructor throw here somehow
-    // must catch the case where a clever stdlib dev thinks they can
-    // replace p.get() with `p rel.leak()` here, which causes a memory
-    // leak upon `std::thread::thread` throwing
+    // p.get(), not p rel.leak(): if std::thread's constructor throws, p
+    // still owns the function and arguments and frees them. Once the thread
+    // has started, it owns them.
     unsafe { t_ = std::thread(&call<F, Args...>, p.get()); }
     forget(rel p);
   }
@@ -905,8 +903,7 @@ public:
   void join(self) safe {
     mut self.t_.join();
 
-    // TODO: this line will someday be _required_ once ABI issues are worked out
-    // and dropping through a relocated function parameter works
+    // The destructor detaches, which a joined std::thread can't do.
     forget(rel self);
   }
 };

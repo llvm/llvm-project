@@ -4526,6 +4526,9 @@ struct TemplateArgLifetimeOrigin {
   /// every other position the parameter fills. Null otherwise.
   const Type *Param;
   unsigned Sub;
+  /// For an element of a pack expansion written in a template argument list
+  /// (Args... in (F, (Args...,))), which element it is; ~0u otherwise.
+  unsigned PackIndex = ~0u;
 };
 } // namespace
 
@@ -4635,19 +4638,56 @@ static void collectTemplateArgsLifetimeOrigins(
     const ASTContext &Ctx, ArrayRef<TemplateArgument> OldArgs,
     ArrayRef<TemplateArgument> NewArgs,
     SmallVectorImpl<TemplateArgLifetimeOrigin> &Origins, bool &Failed) {
-  if (OldArgs.size() != NewArgs.size()) {
+  // A specialization of a variadic class template holds its trailing
+  // arguments as one pack, while the written type lists them, one of them
+  // perhaps a pack expansion: compare the flattened lists.
+  auto Flatten = [](ArrayRef<TemplateArgument> Args,
+                    SmallVectorImpl<TemplateArgument> &Out) {
+    for (const TemplateArgument &A : Args) {
+      if (A.getKind() == TemplateArgument::Pack)
+        Out.append(A.pack_begin(), A.pack_end());
+      else
+        Out.push_back(A);
+    }
+  };
+  SmallVector<TemplateArgument, 8> FlatOld, FlatNew;
+  Flatten(OldArgs, FlatOld);
+  Flatten(NewArgs, FlatNew);
+  auto IsExpansion = [](const TemplateArgument &A) {
+    return A.getKind() == TemplateArgument::Type &&
+           isa<PackExpansionType>(A.getAsType().getCanonicalType());
+  };
+  unsigned NumExpansions = llvm::count_if(FlatOld, IsExpansion);
+  if (NumExpansions > 1 ||
+      (NumExpansions == 0 && FlatOld.size() != FlatNew.size()) ||
+      (NumExpansions == 1 && FlatNew.size() + 1 < FlatOld.size())) {
     Failed = true;
     return;
   }
-  for (unsigned I = 0; I != OldArgs.size() && !Failed; ++I) {
-    const TemplateArgument &Old = OldArgs[I], &New = NewArgs[I];
-    if (Old.getKind() == TemplateArgument::Pack ||
-        New.getKind() == TemplateArgument::Pack ||
-        (Old.getKind() == TemplateArgument::Type &&
-         isa<PackExpansionType>(Old.getAsType().getCanonicalType()))) {
-      Failed = true;
-      return;
+  unsigned NumExpanded =
+      NumExpansions ? FlatNew.size() + 1 - FlatOld.size() : 0;
+  unsigned NewIndex = 0;
+  for (unsigned I = 0; I != FlatOld.size() && !Failed; ++I) {
+    const TemplateArgument &Old = FlatOld[I];
+    if (IsExpansion(Old)) {
+      QualType Pattern =
+          cast<PackExpansionType>(Old.getAsType().getCanonicalType())
+              ->getPattern();
+      for (unsigned K = 0; K != NumExpanded && !Failed; ++K) {
+        const TemplateArgument &New = FlatNew[NewIndex++];
+        if (New.getKind() != TemplateArgument::Type) {
+          Failed = true;
+          return;
+        }
+        unsigned Mark = Origins.size();
+        collectTypeLifetimeOrigins(Ctx, Pattern, New.getAsType(), Origins,
+                                   Failed);
+        for (unsigned J = Mark; J != Origins.size(); ++J)
+          Origins[J].PackIndex = K;
+      }
+      continue;
     }
+    const TemplateArgument &New = FlatNew[NewIndex++];
     if (New.getKind() != TemplateArgument::Type)
       continue;
     if (Old.getKind() != TemplateArgument::Type) {
@@ -4805,11 +4845,13 @@ const FunctionLifetimeInfo *ASTContext::normalizeFunctionLifetimeInfo(
           const TemplateArgLifetimeOrigin &O = Origins[J];
           if (!O.FromParam)
             continue;
+          unsigned PackIndex =
+              O.PackIndex != ~0u ? O.PackIndex : PackIndexOf[Slot];
           Shared[NewBegin + J] =
               O.Param ? SharedKey{canonicalLifetimeKey(*this, O.Param),
-                                  PackIndexOf[Slot], O.Sub}
+                                  PackIndex, O.Sub}
                       : SharedKey{canonicalLifetimeKey(*this, Leaf),
-                                  PackIndexOf[Slot], J - OldLen};
+                                  PackIndex, J - OldLen};
         }
       }
     }
