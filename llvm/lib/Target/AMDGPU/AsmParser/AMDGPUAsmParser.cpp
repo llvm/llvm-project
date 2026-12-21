@@ -9545,14 +9545,15 @@ bool AMDGPUAsmParser::parseStructuredValue(const MCExpr *&Res, SMLoc &EndLoc) {
 
     // In SP3, the last value for the field wins, but it's not clear yet if we
     // have a justifying use case for that, so let's make it an error for now.
-    if (Fields.contains(Name))
+    const MCExpr *&Field = Fields[Name];
+    if (Field)
       return Error(NameLoc, "duplicate field");
 
     const MCExpr *Value;
     if (getParser().parseExpression(Value))
       return true;
 
-    Fields[Name] =
+    Field =
         AMDGPUMCExpr::createStructuredField(Name, NameLoc, Value, getContext());
   }
 
