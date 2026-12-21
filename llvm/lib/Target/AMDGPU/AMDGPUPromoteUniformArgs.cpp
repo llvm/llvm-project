@@ -72,9 +72,8 @@ static bool collectDirectCallSites(Function &F,
   // requires F's ABI-impacting parameter attributes to agree positionally with
   // its callee's, so F cannot be promoted on its own. Promoting both in
   // lockstep is left for later.
-  return none_of(F, [](const BasicBlock &BB) {
-    return BB.getTerminatingMustTailCall();
-  });
+  return none_of(
+      F, [](const BasicBlock &BB) { return BB.getTerminatingMustTailCall(); });
 }
 
 static bool promoteImpl(Module &M) {
