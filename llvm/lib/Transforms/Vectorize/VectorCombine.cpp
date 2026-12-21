@@ -37,15 +37,16 @@
 #include "llvm/IR/ProfDataUtils.h"
 #include "llvm/Support/KnownBits.h"
 #include "llvm/Support/MathExtras.h"
+#include "llvm/Transforms/Utils/InstructionWorklist.h"
 #include "llvm/Transforms/Utils/Local.h"
 #include "llvm/Transforms/Utils/LoopUtils.h"
+#include "llvm/Transforms/Utils/MetadataUtils.h"
 #include <numeric>
 #include <optional>
 #include <queue>
 #include <set>
 
 #define DEBUG_TYPE "vector-combine"
-#include "llvm/Transforms/Utils/InstructionWorklist.h"
 
 using namespace llvm;
 using namespace llvm::PatternMatch;
@@ -77,7 +78,7 @@ public:
                 })),
         TTI(TTI), DT(DT), AA(AA), DL(DL), CostKind(CostKind),
         SQ(*DL, /*TLI=*/nullptr, &DT, &AC),
-        TryEarlyFoldsOnly(TryEarlyFoldsOnly) {}
+        TryEarlyFoldsOnly(TryEarlyFoldsOnly), Worklist(F, DEBUG_TYPE) {}
 
   bool run();
 
@@ -133,6 +134,7 @@ private:
   bool scalarizeLoadExtract(LoadInst *LI, VectorType *VecTy, Value *Ptr);
   bool scalarizeLoadBitcast(LoadInst *LI, VectorType *VecTy, Value *Ptr);
   bool scalarizeExtExtract(Instruction &I);
+  bool foldFDivToUDiv(Instruction &I);
   bool foldConcatOfBoolMasks(Instruction &I);
   bool foldPermuteOfBinops(Instruction &I);
   bool foldShuffleOfBinops(Instruction &I);
@@ -326,10 +328,12 @@ bool VectorCombine::vectorizeLoadInsert(Instruction &I) {
   unsigned AS = Load->getPointerAddressSpace();
   InstructionCost OldCost =
       TTI.getMemoryOpCost(Instruction::Load, LoadTy, Alignment, AS, CostKind);
-  APInt DemandedElts = APInt::getOneBitSet(MinVecNumElts, 0);
-  OldCost +=
-      TTI.getScalarizationOverhead(MinVecTy, DemandedElts,
-                                   /* Insert */ true, HasExtract, CostKind);
+
+  auto *InsertEltTy = cast<FixedVectorType>(I.getType());
+  unsigned InsertEltNumEls = InsertEltTy->getNumElements();
+  APInt DemandedElts = APInt::getOneBitSet(InsertEltNumEls, 0);
+  OldCost += TTI.getScalarizationOverhead(
+      InsertEltTy, DemandedElts, /*Insert=*/true, HasExtract, CostKind);
 
   // New pattern: load VecPtr
   InstructionCost NewCost =
@@ -352,6 +356,8 @@ bool VectorCombine::vectorizeLoadInsert(Instruction &I) {
 
   // We can aggressively convert to the vector form because the backend can
   // invert this transform if it does not result in a performance win.
+  LLVM_DEBUG(dbgs() << "vectorizeLoadInsert: OldCost: " << OldCost
+                    << " vs NewCost: " << NewCost << '\n');
   if (OldCost < NewCost || !NewCost.isValid())
     return false;
 
@@ -534,6 +540,14 @@ bool VectorCombine::isExtractExtractCheap(ExtractElementInst *Ext0,
   unsigned BestInsIndex = Extract0Cost > Extract1Cost ? Ext1Index : Ext0Index;
   InstructionCost CheapExtractCost = std::min(Extract0Cost, Extract1Cost);
 
+  // The new extract reads from the result of the vector op. For compares, that
+  // is a vector of i1, which can be much more expensive to extract from.
+  InstructionCost NewExtractCost =
+      IsBinOp ? CheapExtractCost
+              : TTI.getVectorInstrCost(Instruction::ExtractElement,
+                                       CmpInst::makeCmpResultType(VecTy),
+                                       CostKind, BestInsIndex);
+
   // Extra uses of the extracts mean that we include those costs in the
   // vector total because those instructions will not be eliminated.
   InstructionCost OldCost, NewCost;
@@ -545,12 +559,12 @@ bool VectorCombine::isExtractExtractCheap(ExtractElementInst *Ext0,
     bool HasUseTax = Ext0 == Ext1 ? !Ext0->hasNUses(2)
                                   : !Ext0->hasOneUse() || !Ext1->hasOneUse();
     OldCost = CheapExtractCost + ScalarOpCost;
-    NewCost = VectorOpCost + CheapExtractCost + HasUseTax * CheapExtractCost;
+    NewCost = VectorOpCost + NewExtractCost + HasUseTax * CheapExtractCost;
   } else {
     // Handle the general case. Each extract is actually a different value:
     // opcode (extelt V0, C0), (extelt V1, C1) --> extelt (opcode V0, V1), C
     OldCost = Extract0Cost + Extract1Cost + ScalarOpCost;
-    NewCost = VectorOpCost + CheapExtractCost +
+    NewCost = VectorOpCost + NewExtractCost +
               !Ext0->hasOneUse() * Extract0Cost +
               !Ext1->hasOneUse() * Extract1Cost;
   }
@@ -1105,9 +1119,10 @@ bool VectorCombine::foldBitcastShuffle(Instruction &I) {
   if (!DestTy || !SrcTy)
     return false;
 
-  unsigned DestEltSize = DestTy->getScalarSizeInBits();
-  unsigned SrcEltSize = SrcTy->getScalarSizeInBits();
-  if (SrcTy->getPrimitiveSizeInBits() % DestEltSize != 0)
+  unsigned DestEltSize = DL->getTypeSizeInBits(DestTy->getScalarType());
+  unsigned SrcEltSize = DL->getTypeSizeInBits(SrcTy->getScalarType());
+  uint64_t SrcSize = DL->getTypeSizeInBits(SrcTy);
+  if (SrcSize % DestEltSize != 0)
     return false;
 
   bool IsUnary = isa<UndefValue>(V1);
@@ -1142,9 +1157,25 @@ bool VectorCombine::foldBitcastShuffle(Instruction &I) {
 
   // Bitcast the shuffle src - keep its original width but using the destination
   // scalar type.
-  unsigned NumSrcElts = SrcTy->getPrimitiveSizeInBits() / DestEltSize;
+  unsigned NumSrcElts = SrcSize / DestEltSize;
   auto *NewShuffleTy =
       FixedVectorType::get(DestTy->getScalarType(), NumSrcElts);
+  // Look through an operand bitcast only if its source can be bitcast to the
+  // new type (an integer can't be bitcast to a pointer). If that leaves no
+  // operand looked through, don't fold: the new bitcast of a bitcast can be
+  // turned back into the original form by foldShuffleToIdentity.
+  Value *Src0 = peekThroughBitcasts(V0);
+  Value *Src1 = peekThroughBitcasts(V1);
+  bool Invalid0 =
+      !CastInst::castIsValid(Instruction::BitCast, Src0, NewShuffleTy);
+  bool Invalid1 =
+      !CastInst::castIsValid(Instruction::BitCast, Src1, NewShuffleTy);
+  if (Invalid0)
+    Src0 = V0;
+  if (Invalid1)
+    Src1 = V1;
+  if ((Invalid0 || Invalid1) && Src0 == V0 && Src1 == V1)
+    return false;
   auto *OldShuffleTy =
       FixedVectorType::get(SrcTy->getScalarType(), Mask.size());
   unsigned NumOps = IsUnary ? 1 : 2;
@@ -1173,8 +1204,8 @@ bool VectorCombine::foldBitcastShuffle(Instruction &I) {
 
   // bitcast (shuf V0, V1, MaskC) --> shuf (bitcast V0), (bitcast V1), MaskC'
   ++NumShufOfBitcast;
-  Value *CastV0 = Builder.CreateBitCast(peekThroughBitcasts(V0), NewShuffleTy);
-  Value *CastV1 = Builder.CreateBitCast(peekThroughBitcasts(V1), NewShuffleTy);
+  Value *CastV0 = Builder.CreateBitCast(Src0, NewShuffleTy);
+  Value *CastV1 = Builder.CreateBitCast(Src1, NewShuffleTy);
   Value *Shuf = Builder.CreateShuffleVector(CastV0, CastV1, NewMask);
   replaceValue(I, *Shuf);
   return true;
@@ -2492,6 +2523,90 @@ bool VectorCombine::scalarizeExtExtract(Instruction &I) {
     Value *And = Builder.CreateAnd(LShr, Mask);
     U->replaceAllUsesWith(And);
   }
+  return true;
+}
+
+/// Try to fold fptoui(fdiv(x,y)) to udiv(x,y), where x & y are either uitofp
+/// instructions or fp-constants that exactly represent integers.
+bool VectorCombine::foldFDivToUDiv(Instruction &I) {
+  const DataLayout &DL = I.getDataLayout();
+  Value *X, *Y;
+  if (!match(&I, m_FPToUI(m_OneUse(m_FDiv(m_Value(X), m_Value(Y))))))
+    return false;
+
+  Type *IntTy = I.getType();
+
+  auto MatchConstOrInst = [&](Value *V) -> Value * {
+    Value *Src;
+    // Match uitofp with the same integer type as the fptoui result.
+    // Exact representability is checked separately below.
+    if (match(V, m_OneUse(m_UIToFP(m_SpecificType(IntTy, Src))))) {
+      if (Src->getType() != IntTy)
+        return nullptr;
+      return Src;
+    }
+    // match FP constants that survive FP->integer->FP casts.
+    Constant *C;
+    if (match(V, m_Constant(C))) {
+      Constant *IntC =
+          ConstantFoldCastOperand(Instruction::FPToUI, C, IntTy, DL);
+      if (!IntC)
+        return nullptr;
+      Constant *FloatC =
+          ConstantFoldCastOperand(Instruction::UIToFP, IntC, C->getType(), DL);
+      if (C != FloatC)
+        return nullptr;
+      return IntC;
+    }
+    return nullptr;
+  };
+
+  Value *SrcX = MatchConstOrInst(X);
+  if (!SrcX)
+    return false;
+  Value *SrcY = MatchConstOrInst(Y);
+  if (!SrcY)
+    return false;
+
+  SimplifyQuery S = SQ.getWithInstruction(&I);
+
+  TTI::OperandValueInfo OpSrcX = TTI::getOperandInfo(SrcX);
+  TTI::OperandValueInfo OpSrcY = TTI::getOperandInfo(SrcY);
+
+  Type *FloatTy = X->getType();
+  unsigned Precision =
+      APFloat::semanticsPrecision(FloatTy->getScalarType()->getFltSemantics());
+  // Use known bits so values narrower than their integer type can be accepted.
+  if (computeKnownBits(SrcX, S).countMaxActiveBits() > Precision ||
+      computeKnownBits(SrcY, S).countMaxActiveBits() > Precision)
+    return false;
+
+  // Integer division by zero is UB. We must prove the divisor
+  // is known non-zero to safely transform fdiv into udiv.
+  if (!isKnownNonZero(SrcY, S))
+    return false;
+
+  InstructionCost OldCost =
+      TTI.getInstructionCost(&I, CostKind) +
+      TTI.getArithmeticInstrCost(Instruction::FDiv, FloatTy, CostKind);
+  // Add cost if the src is an uitofp instruction.
+  if (auto *InstX = dyn_cast<Instruction>(X))
+    OldCost += TTI.getInstructionCost(InstX, CostKind);
+  if (auto *InstY = dyn_cast<Instruction>(Y))
+    OldCost += TTI.getInstructionCost(InstY, CostKind);
+  // NewCost = udiv
+  InstructionCost NewCost = TTI.getArithmeticInstrCost(
+      Instruction::UDiv, IntTy, CostKind, OpSrcX, OpSrcY, {SrcX, SrcY});
+
+  LLVM_DEBUG(dbgs() << "Found division of vector float to unsigned integer: "
+                    << I << "\n  OldCost: " << OldCost
+                    << " vs NewCost: " << NewCost << "\n");
+
+  if (NewCost > OldCost)
+    return false;
+
+  Value *NewInst = Builder.CreateUDiv(SrcX, SrcY);
+  replaceValue(I, *NewInst);
   return true;
 }
 
@@ -5323,9 +5438,7 @@ static bool isKnownNonPositive(const Value *V, const SimplifyQuery &SQ,
   if (Depth > MaxLocalDepth)
     return false;
 
-  auto NumSignBits = [&](const Value *X) {
-    return ComputeNumSignBits(X, SQ.DL, SQ.AC, SQ.CtxI, SQ.DT);
-  };
+  auto NumSignBits = [&](const Value *X) { return computeNumSignBits(X, SQ); };
   if (NumSignBits(V) == V->getType()->getScalarSizeInBits())
     return true;
 
@@ -5364,7 +5477,7 @@ bool VectorCombine::foldReduceAddCmpZero(Instruction &I) {
   // Summing NumElts lanes can consume up to log2(NumElts) sign bits. Require
   // strictly more headroom than that so the sum cannot wrap to zero.
   unsigned NumElts = VecTy->getNumElements();
-  unsigned NumSignBits = ComputeNumSignBits(Vec, *DL, SQ.AC, &I, &DT);
+  unsigned NumSignBits = computeNumSignBits(Vec, SQ);
   if (Log2_32(NumElts) >= NumSignBits)
     return false;
 
@@ -5510,6 +5623,12 @@ bool VectorCombine::foldSelectShuffle(Instruction &I, bool FromReduction) {
       checkSVNonOpUses(SVI1A) || checkSVNonOpUses(SVI1B))
     return false;
 
+  // The new shuffles are inserted after the binop operands. A callbr result
+  // has no single insertion point after its definition.
+  if (any_of(InputShuffles,
+             [](Instruction *I) { return !I->getInsertionPointAfterDef(); }))
+    return false;
+
   // Collect all the uses that are shuffles that we can transform together. We
   // may not have a single shuffle, but a group that can all be transformed
   // together profitably.
@@ -5635,6 +5754,8 @@ bool VectorCombine::foldSelectShuffle(Instruction &I, bool FromReduction) {
     auto *SV = dyn_cast<ShuffleVectorInst>(I);
     if (!SV)
       return M;
+    if (SV->getMaskValue(M) < 0)
+      return SV->getMaskValue(M);
     if (isa<UndefValue>(SV->getOperand(1)))
       if (auto *SSV = dyn_cast<ShuffleVectorInst>(SV->getOperand(0)))
         if (InputShuffles.contains(SSV))
@@ -6251,12 +6372,16 @@ static SmallVector<Value *, 8> getInstrOperandsAtIdx(ArrayRef<Value *> Members,
 /// can be rebuilt at the interleaved width.
 static bool canWidenDeinterleavedOperations(
     const VectorizeOptions &Opts, ArrayRef<Value *> Members,
-    DenseSet<Value *> &Visited, SmallPtrSetImpl<User *> &UndroppableUsers) {
+    DenseSet<Value *> &Visited,
+    DenseSet<SmallVector<Value *, 8>> &VisitedGroups,
+    SmallPtrSetImpl<User *> &UndroppableUsers) {
   unsigned Factor = Members.size();
   if (getCommonDeinterleavedSource(Members))
     return true;
 
-  if (all_of(Members, [&](Value *V) { return Visited.count(V); }))
+  // A value may have been visited as part of a different operand group.
+  SmallVector<Value *, 8> Group(Members);
+  if (VisitedGroups.contains(Group))
     return true;
 
   if (Visited.size() + Factor > Opts.vector_combine_max_scan_instrs)
@@ -6290,10 +6415,11 @@ static bool canWidenDeinterleavedOperations(
   for (unsigned Op = 0, E = getNumDataOperands(FirstInst); Op != E; ++Op) {
     SmallVector<Value *, 8> Operands = getInstrOperandsAtIdx(Members, Op);
     if (!getCommonSplatValue(Operands) &&
-        !canWidenDeinterleavedOperations(Opts, Operands, Visited,
+        !canWidenDeinterleavedOperations(Opts, Operands, Visited, VisitedGroups,
                                          UndroppableUsers))
       return false;
   }
+  VisitedGroups.insert(std::move(Group));
   return true;
 }
 
@@ -6363,7 +6489,7 @@ static Value *widenDeinterleavedOperations(
       createWideInstruction(NarrowInst, NewOperands, WideResultTy, Builder);
   if (auto *NewInst = dyn_cast<Instruction>(NewValue)) {
     propagateIRFlags(NewInst, Members);
-    propagateMetadata(NewInst, Members);
+    propagateMetadataForVectorization(NewInst, Members);
   }
   WideValueCache[Members] = NewValue;
   return NewValue;
@@ -6417,8 +6543,9 @@ bool VectorCombine::foldInterleaveOfDeinterleaveChains(Instruction &I) {
   SmallVector<Value *, 8> RootMembers(Interleave->args());
   SmallPtrSet<User *, 4> UndroppableUsers;
   DenseSet<Value *> Visited;
+  DenseSet<SmallVector<Value *, 8>> VisitedGroups;
   if (!canWidenDeinterleavedOperations(Opts, RootMembers, Visited,
-                                       UndroppableUsers))
+                                       VisitedGroups, UndroppableUsers))
     return false;
   // Every users should be in the tree.
   if (!set_is_subset(UndroppableUsers, Visited))
@@ -6632,8 +6759,7 @@ bool VectorCombine::foldBitcastOfVPLoad(Instruction &I) {
     return false;
 
   VectorType *OrigVecTy = cast<VectorType>(II->getType());
-  Align OrigAlign =
-      DL.getValueOrABITypeAlignment(II->getPointerAlignment(), OrigVecTy);
+  Align OrigAlign = II->getPointerAlignment().valueOrOne();
   ElementCount OrigVecCnt = OrigVecTy->getElementCount();
   VectorType *NewVecTy = cast<VectorType>(Cast->getDestTy());
   ElementCount NewVecCnt = NewVecTy->getElementCount();
@@ -7308,6 +7434,9 @@ bool VectorCombine::run() {
         return true;
     if (Opcode == Instruction::BitCast)
       if (foldBitOrderReverseAndSwap(I))
+        return true;
+    if (Opcode == Instruction::FPToUI)
+      if (foldFDivToUDiv(I))
         return true;
 
     // Otherwise, try folds that improve codegen but may interfere with

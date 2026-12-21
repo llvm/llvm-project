@@ -46,10 +46,10 @@ public:
     EXPECT_FP_EQ_ALL_ROUNDING(inf, func(neg_inf));
     EXPECT_MATH_ERRNO(0);
 
-    EXPECT_FP_EQ_ALL_ROUNDING(1.0, func(0.0));
+    EXPECT_FP_EQ_WITH_EXCEPTION_ALL_ROUNDING(1.0, func(0.0), 0);
     EXPECT_MATH_ERRNO(0);
 
-    EXPECT_FP_EQ_ALL_ROUNDING(1.0, func(-0.0));
+    EXPECT_FP_EQ_WITH_EXCEPTION_ALL_ROUNDING(1.0, func(-0.0), 0);
     EXPECT_MATH_ERRNO(0);
   }
 
@@ -74,14 +74,18 @@ public:
   }
 
   void test_tiny(double (*func)(double)) {
-    EXPECT_FP_EQ(1.0, func(min_denormal));
-    EXPECT_MATH_ERRNO(0);
-
-    EXPECT_FP_EQ(1.0, func(-min_denormal));
-    EXPECT_MATH_ERRNO(0);
-
-    EXPECT_FP_EQ(1.0, func(0x1.0p-27));
-    EXPECT_MATH_ERRNO(0);
+    [[maybe_unused]] constexpr double ONE_PLUS_ULP = 0x1.0000000000001p+0;
+    const double inputs[4] = {min_denormal, -min_denormal, 0x1.0p-27,
+                              -0x1.0p-27};
+    for (double x : inputs) {
+      EXPECT_FP_EQ_WITH_EXCEPTION_ROUNDING_NEAREST(1.0, func(x), FE_INEXACT);
+      EXPECT_FP_EQ_WITH_EXCEPTION_ROUNDING_UPWARD(ONE_PLUS_ULP, func(x),
+                                                  FE_INEXACT);
+      EXPECT_FP_EQ_WITH_EXCEPTION_ROUNDING_DOWNWARD(1.0, func(x), FE_INEXACT);
+      EXPECT_FP_EQ_WITH_EXCEPTION_ROUNDING_TOWARD_ZERO(1.0, func(x),
+                                                       FE_INEXACT);
+      EXPECT_MATH_ERRNO(0);
+    }
   }
 
 #ifdef LIBC_TEST_FTZ_DAZ

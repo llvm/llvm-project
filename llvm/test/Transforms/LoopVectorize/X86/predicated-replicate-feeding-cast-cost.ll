@@ -5,7 +5,7 @@
 ; %sdiv is only used via blend %p by single-scalar %trunc.
 define i8 @predicated_replicate_feeding_cast(i16 %a, i8 %b, i1 %c.0, i1 %c.1, i16 %n) {
 ; CHECK-LABEL: 'predicated_replicate_feeding_cast'
-; CHECK:  Cost of 2 for VF 2: BLEND ir<%p> = ir<0> vp<%5>/ir<%c.0>
+; CHECK:  Cost of 1 for VF 2: BLEND ir<%p> = ir<0> vp<%5>/ir<%c.0>
 ;
 entry:
   br label %loop.header

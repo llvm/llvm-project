@@ -266,9 +266,8 @@ struct ModuleInfo {
 
 // An LLVMContext with the library options of the command line.
 struct ToolContext : LLVMContext {
-  explicit ToolContext(const cl::LibraryOptionsContext &LibraryOptions) {
-    getLibraryOptions().assign(LibraryOptions);
-  }
+  explicit ToolContext(const cl::LibraryOptionsContext &LibraryOptions)
+      : LLVMContext(&LibraryOptions) {}
 };
 
 } // end anonymous namespace

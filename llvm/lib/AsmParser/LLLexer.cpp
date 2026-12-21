@@ -680,6 +680,7 @@ lltok::Kind LLLexer::LexIdentifier() {
   KEYWORD(ptx_device);
   KEYWORD(spir_kernel);
   KEYWORD(spir_func);
+  KEYWORD(pisa_kernel);
   KEYWORD(intel_ocl_bicc);
   KEYWORD(x86_64_sysvcc);
   KEYWORD(win64cc);
@@ -917,6 +918,8 @@ lltok::Kind LLLexer::LexIdentifier() {
   KEYWORD(memProf);
   KEYWORD(notcold);
   KEYWORD(ambiguous);
+  KEYWORD(sectionInfo);
+  KEYWORD(outputSectionName);
 
 #undef KEYWORD
 

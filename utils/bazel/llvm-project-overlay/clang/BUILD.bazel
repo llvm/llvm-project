@@ -1678,6 +1678,7 @@ cc_library(
         "//llvm:Option",
         "//llvm:Support",
         "//llvm:TargetParser",
+        "//llvm:config",
     ],
 )
 
@@ -2045,7 +2046,8 @@ builtin_headers = glob(
     "lib/Headers/cuda_wrappers/algorithm",
     "lib/Headers/cuda_wrappers/complex",
     "lib/Headers/cuda_wrappers/new",
-    "lib/Headers/meta",
+    "lib/Headers/cxx/meta",
+    "lib/Headers/cxx/module.modulemap",
     "lib/Headers/module.modulemap",
     "lib/Headers/openmp_wrappers/cmath",
     "lib/Headers/openmp_wrappers/complex",
@@ -2455,6 +2457,7 @@ cc_library(
     ] + select({
         ":cir_enabled": [
             ":cir_frontend_action",
+            ":cir_lowering_common",
             ":cir_transforms",
             "//mlir:IR",
             "//mlir:Pass",
@@ -2560,9 +2563,6 @@ cc_binary(
         "tools/c-index-test/c-index-test.c",
         "tools/c-index-test/core_main.cpp",
     ],
-    copts = [
-        "-Wno-uninitialized",
-    ],
     local_defines = select({
         "//third-party:llvm_libxml2_enabled": ["CLANG_HAVE_LIBXML=1"],
         "//conditions:default": [],
@@ -2627,6 +2627,15 @@ cc_binary(
     ],
 )
 
+gentbl_cc_library(
+    name = "ClangImportTestOptsTableGen",
+    strip_include_prefix = "tools/clang-import-test",
+    tbl_outs = {"tools/clang-import-test/Opts.inc": ["-gen-opt-parser-defs"]},
+    tblgen = "//llvm:llvm-tblgen",
+    td_file = "tools/clang-import-test/Opts.td",
+    deps = ["//llvm:OptParserTdFiles"],
+)
+
 cc_binary(
     name = "clang-import-test",
     testonly = True,
@@ -2635,6 +2644,7 @@ cc_binary(
     ]),
     stamp = 0,
     deps = [
+        ":ClangImportTestOptsTableGen",
         ":ast",
         ":basic",
         ":codegen",
@@ -2643,6 +2653,7 @@ cc_binary(
         ":lex",
         ":parse",
         "//llvm:Core",
+        "//llvm:Option",
         "//llvm:Support",
         "//llvm:TargetParser",
     ],
@@ -2832,6 +2843,15 @@ cc_binary(
     ],
 )
 
+gentbl_cc_library(
+    name = "offload_bundler_opts_gen",
+    strip_include_prefix = "tools/clang-offload-bundler",
+    tbl_outs = {"tools/clang-offload-bundler/Opts.inc": ["-gen-opt-parser-defs"]},
+    tblgen = "//llvm:llvm-tblgen",
+    td_file = "tools/clang-offload-bundler/Opts.td",
+    deps = ["//llvm:OptParserTdFiles"],
+)
+
 cc_binary(
     name = "clang-offload-bundler",
     srcs = glob(["tools/clang-offload-bundler/*.cpp"]),
@@ -2839,10 +2859,12 @@ cc_binary(
     deps = [
         ":basic",
         ":driver",
+        ":offload_bundler_opts_gen",
         ":tooling",
         "//llvm:BitWriter",
         "//llvm:Core",
         "//llvm:Object",
+        "//llvm:Option",
         "//llvm:Support",
         "//llvm:TargetParser",
     ],
@@ -2911,6 +2933,15 @@ cc_binary(
     ],
 )
 
+gentbl_cc_library(
+    name = "repl_opts_gen",
+    strip_include_prefix = "tools/clang-repl",
+    tbl_outs = {"tools/clang-repl/Opts.inc": ["-gen-opt-parser-defs"]},
+    tblgen = "//llvm:llvm-tblgen",
+    td_file = "tools/clang-repl/Opts.td",
+    deps = ["//llvm:OptParserTdFiles"],
+)
+
 cc_binary(
     name = "clang-repl",
     srcs = glob(["tools/clang-repl/*.cpp"]),
@@ -2918,9 +2949,11 @@ cc_binary(
     deps = [
         ":basic",
         ":config",
+        ":driver",
         ":frontend",
         ":interpreter",
         ":lex",
+        ":repl_opts_gen",
         ":sema",
         ":tooling",
         "//llvm:Core",
@@ -3188,6 +3221,7 @@ cc_library(
         "//llvm:Support",
         "//mlir:CallOpInterfaces",
         "//mlir:ControlFlowInterfaces",
+        "//mlir:DataLayoutInterfaces",
         "//mlir:IR",
         "//mlir:LoopLikeInterface",
         "//mlir:Support",
@@ -3253,9 +3287,12 @@ cc_library(
     deps = [
         ":MLIRCIRTypeConstraintsIncGen",
         ":cir_dialect",
+        "//llvm:Support",
+        "//mlir:DataLayoutInterfaces",
         "//mlir:IR",
         "//mlir:OpenACCDialect",
         "//mlir:OpenACCOpsIncGen",
+        "//mlir:OpenACCUtils",
     ],
 )
 
@@ -3300,6 +3337,7 @@ cc_library(
         ":cir_dialect",
         "//llvm:Support",
         "//mlir:Analysis",
+        "//mlir:ControlFlowInterfaces",
         "//mlir:DataLayoutInterfaces",
         "//mlir:IR",
         "//mlir:SideEffectInterfaces",
@@ -3507,6 +3545,7 @@ cc_library(
         "//mlir:DataLayoutInterfaces",
         "//mlir:FuncDialect",
         "//mlir:FuncToLLVM",
+        "//mlir:FunctionInterfaces",
         "//mlir:IR",
         "//mlir:LLVMCommonConversion",
         "//mlir:LLVMDialect",
@@ -3540,6 +3579,7 @@ cc_library(
         ":ast",
         ":basic",
         ":cir_all_dialects",
+        ":cir_analysis",
         ":cir_codegen",
         ":cir_dialect",
         ":cir_headers",
@@ -3548,6 +3588,7 @@ cc_library(
         ":codegen",
         ":codegen_utils",
         ":frontend",
+        ":sema",
         "//llvm:Core",
         "//llvm:FrontendOffloading",
         "//llvm:IPO",

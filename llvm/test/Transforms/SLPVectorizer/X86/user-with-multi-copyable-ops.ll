@@ -23,7 +23,7 @@ define void @test(ptr %this, ptr %0, double %1) {
 ; CHECK-NEXT:    [[TMP14:%.*]] = shufflevector <3 x double> [[TMP9]], <3 x double> poison, <4 x i32> <i32 2, i32 0, i32 1, i32 1>
 ; CHECK-NEXT:    [[TMP15:%.*]] = fmul <4 x double> [[TMP14]], <double 1.000000e+00, double 1.000000e+00, double 1.000000e+00, double 0.000000e+00>
 ; CHECK-NEXT:    [[TMP32:%.*]] = shufflevector <4 x double> [[TMP15]], <4 x double> [[TMP14]], <4 x i32> <i32 4, i32 5, i32 6, i32 3>
-; CHECK-NEXT:    [[TMP16:%.*]] = insertelement <4 x double> <double 1.000000e+00, double 1.000000e+00, double poison, double 1.000000e+00>, double [[TMP4]], i64 2
+; CHECK-NEXT:    [[TMP16:%.*]] = shufflevector <4 x double> [[TMP10]], <4 x double> <double 1.000000e+00, double 1.000000e+00, double poison, double 1.000000e+00>, <4 x i32> <i32 4, i32 5, i32 1, i32 7>
 ; CHECK-NEXT:    [[TMP17:%.*]] = fmul <4 x double> zeroinitializer, [[TMP16]]
 ; CHECK-NEXT:    [[TMP18:%.*]] = fneg <4 x double> [[TMP30]]
 ; CHECK-NEXT:    [[TMP19:%.*]] = fneg <4 x double> [[TMP32]]
