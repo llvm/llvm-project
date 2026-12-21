@@ -8,17 +8,20 @@
 //
 // This pass breaks small memcpy-like load/store pairs (LD_D/ST_D, FLD_D/FST_D,
 // VLD/VST and XVLD/XVST) into smaller copies when the load is likely to read
-// data from in-flight narrower stores. Store-to-load forwarding fails when the
-// load is wider than the store, which delays the load by several cycles.
+// data from in-flight stores that cannot be forwarded to it. Store-to-load
+// forwarding only succeeds when a single store writes all the loaded bytes;
+// otherwise the load is delayed by several cycles.
 //
 // A store blocks a copy if it is executed shortly before the copy's load and
 // either:
-// - is narrower than the load and writes inside the loaded bytes through the
-//   same base register or frame index. The copy is broken around it.
-// - belongs to the previous loop iteration, is at least 8 bytes wide and may
-//   write the same underlying object, as in LZ77 back-reference copies:
+// - is at a known distance from the load, in the same or in a previous loop
+//   iteration, and writes some but not all of the loaded bytes. The copy is
+//   broken around the written bytes.
+// - belongs to the previous loop iteration, is at an unknown distance, is at
+//   least 8 bytes wide and may write the same underlying object, as in LZ77
+//   back-reference copies:
 //     do { memcpy(dst, dst - offset, 16); dst += 16; } while (dst < end);
-//   The copy is broken into 8-byte pieces.
+//   The copy is broken into pieces of at most 8 bytes.
 //
 // All partial loads are emitted before all partial stores, so overlapping
 // copies (memmove) remain correct.
@@ -39,6 +42,7 @@
 #include "llvm/CodeGen/MachineRegisterInfo.h"
 #include "llvm/InitializePasses.h"
 #include <map>
+#include <optional>
 
 using namespace llvm;
 
@@ -72,19 +76,44 @@ private:
       BlockedLoadsStoresPairs;
   SmallVector<MachineInstr *, 2> ForRemoval;
 
-  /// A store that may block a load, and whether it was reached through a
-  /// loop back edge (i.e. it belongs to a previous iteration).
+  /// An instruction executed before a load, whether it was reached through a
+  /// loop back edge (i.e. it belongs to a previous iteration), and the number
+  /// of instructions between them.
   struct PotentialBlocker {
     MachineInstr *MI;
     bool ViaBackEdge;
+    unsigned Distance;
+  };
+
+  /// An address as a root register or frame index plus a constant offset.
+  struct DecomposedAddr {
+    Register Reg;
+    int FI = 0;
+    int64_t Offset = 0;
+
+    bool hasSameRoot(const DecomposedAddr &Other) const {
+      return Reg == Other.Reg && FI == Other.FI;
+    }
   };
 
   /// Returns couples of Load then Store to memory which look like a memcpy.
   void findPotentiallyBlockedCopies(MachineFunction &MF);
   SmallVector<PotentialBlocker, 4>
   findPotentialBlockers(MachineInstr *LoadInst);
+  DecomposedAddr decomposeReg(Register Reg) const;
+  DecomposedAddr decomposeAddr(MachineInstr *MI) const;
+  std::optional<int64_t> getStepPerIteration(const DecomposedAddr &Addr,
+                                             const MachineLoop *L) const;
+  unsigned getSingleBlockLoopSize(const MachineLoop *L) const;
+  /// Record the bytes of the load that the store writes in the same or in
+  /// previous iterations, if they block the load. Return false if the distance
+  /// between them is unknown.
+  bool addKnownBlockingStore(DisplacementSizeMap &BlockingStoresDispSizeMap,
+                             MachineInstr *LoadInst,
+                             const PotentialBlocker &Blocker) const;
   bool mayAliasAcrossIterations(const MachineMemOperand &LdMMO,
                                 const MachineMemOperand &StMMO) const;
+  bool isReadBeforeWritten(const MachineInstr &StoreInst) const;
   /// Break the memcpy's load and store into smaller copies such that each
   /// memory load that was blocked by a smaller store would now be copied
   /// separately.
@@ -155,15 +184,23 @@ static bool isPotentialBlockedMemCpyPair(unsigned LdOpcode, unsigned StOpcode) {
   }
 }
 
-static bool isPotentialBlockingStoreInst(unsigned Opcode, unsigned LoadOpcode) {
-  bool PBlock = false;
-  PBlock |= Opcode == LoongArch::ST_D || Opcode == LoongArch::ST_W ||
-            Opcode == LoongArch::ST_H || Opcode == LoongArch::ST_B ||
-            Opcode == LoongArch::STPTR_D || Opcode == LoongArch::STPTR_W ||
-            Opcode == LoongArch::FST_D || Opcode == LoongArch::FST_S;
-  if (LoadOpcode == LoongArch::XVLD)
-    PBlock |= Opcode == LoongArch::VST;
-  return PBlock;
+// Stores using the (reg, base, imm) operand layout.
+static bool isBaseDispStore(unsigned Opcode) {
+  switch (Opcode) {
+  case LoongArch::ST_B:
+  case LoongArch::ST_H:
+  case LoongArch::ST_W:
+  case LoongArch::ST_D:
+  case LoongArch::STPTR_W:
+  case LoongArch::STPTR_D:
+  case LoongArch::FST_S:
+  case LoongArch::FST_D:
+  case LoongArch::VST:
+  case LoongArch::XVST:
+    return true;
+  default:
+    return false;
+  }
 }
 
 static const int MOV256SZ = 32;
@@ -219,6 +256,8 @@ LoongArchAvoidSFBImpl::findPotentialBlockers(MachineInstr *LoadInst) {
   MachineLoop *L = MLI->getLoopFor(MBB);
   unsigned InspectionLimit = CLOpts->sfb_inspection_limit;
 
+  // Number of instructions between the scanned range and LoadInst.
+  unsigned BaseDistance = 0;
   // Scan a range of instructions backwards; return false on a call.
   auto ScanBackwards = [&](auto Begin, auto End, unsigned Limit,
                            bool ViaBackEdge, unsigned &Count) {
@@ -229,7 +268,7 @@ LoongArchAvoidSFBImpl::findPotentialBlockers(MachineInstr *LoadInst) {
         break;
       if (I->isCall())
         return false;
-      PotentialBlockers.push_back({&*I, ViaBackEdge});
+      PotentialBlockers.push_back({&*I, ViaBackEdge, BaseDistance + Count});
     }
     return true;
   };
@@ -242,6 +281,7 @@ LoongArchAvoidSFBImpl::findPotentialBlockers(MachineInstr *LoadInst) {
   if (BlockCount >= InspectionLimit)
     return PotentialBlockers;
   unsigned LimitLeft = InspectionLimit - BlockCount;
+  BaseDistance = BlockCount;
 
   if (L) {
     unsigned Count = 0;
@@ -257,6 +297,113 @@ LoongArchAvoidSFBImpl::findPotentialBlockers(MachineInstr *LoadInst) {
     ScanBackwards(PMBB->rbegin(), PMBB->rend(), LimitLeft, ViaBackEdge, Count);
   }
   return PotentialBlockers;
+}
+
+// Look through copies and additions of constants.
+LoongArchAvoidSFBImpl::DecomposedAddr
+LoongArchAvoidSFBImpl::decomposeReg(Register Reg) const {
+  DecomposedAddr Addr;
+  while (Reg.isVirtual()) {
+    const MachineInstr *Def = MRI->getVRegDef(Reg);
+    if (!Def)
+      break;
+    if (Def->getOpcode() == LoongArch::ADDI_D && Def->getOperand(1).isReg() &&
+        Def->getOperand(2).isImm() && Def->getOperand(1).getReg().isVirtual()) {
+      Addr.Offset += Def->getOperand(2).getImm();
+      Reg = Def->getOperand(1).getReg();
+      continue;
+    }
+    if (Def->isFullCopy() && Def->getOperand(1).getReg().isVirtual()) {
+      Reg = Def->getOperand(1).getReg();
+      continue;
+    }
+    break;
+  }
+  Addr.Reg = Reg;
+  return Addr;
+}
+
+LoongArchAvoidSFBImpl::DecomposedAddr
+LoongArchAvoidSFBImpl::decomposeAddr(MachineInstr *MI) const {
+  const MachineOperand &Base = getBaseOperand(MI);
+  DecomposedAddr Addr;
+  if (Base.isReg())
+    Addr = decomposeReg(Base.getReg());
+  else
+    Addr.FI = Base.getIndex();
+  Addr.Offset += getDispOperand(MI).getImm();
+  return Addr;
+}
+
+// Return how much the address advances in each iteration of L, if constant.
+std::optional<int64_t>
+LoongArchAvoidSFBImpl::getStepPerIteration(const DecomposedAddr &Addr,
+                                           const MachineLoop *L) const {
+  // Frame indices and registers defined outside the loop are invariant.
+  if (!Addr.Reg)
+    return 0;
+  if (!Addr.Reg.isVirtual())
+    return std::nullopt;
+  const MachineInstr *Def = MRI->getVRegDef(Addr.Reg);
+  if (!Def)
+    return std::nullopt;
+  if (!L->contains(Def->getParent()))
+    return 0;
+  if (!Def->isPHI() || Def->getParent() != L->getHeader())
+    return std::nullopt;
+
+  std::optional<int64_t> Step;
+  for (unsigned I = 1, E = Def->getNumOperands(); I != E; I += 2) {
+    if (!L->contains(Def->getOperand(I + 1).getMBB()))
+      continue;
+    DecomposedAddr Next = decomposeReg(Def->getOperand(I).getReg());
+    if (Next.Reg != Addr.Reg || (Step && *Step != Next.Offset))
+      return std::nullopt;
+    Step = Next.Offset;
+  }
+  return Step;
+}
+
+// Return the number of instructions in an iteration of L if it is less than the
+// inspection limit and L is a single block without calls, otherwise the limit.
+unsigned
+LoongArchAvoidSFBImpl::getSingleBlockLoopSize(const MachineLoop *L) const {
+  unsigned Limit = CLOpts->sfb_inspection_limit;
+  if (L->getNumBlocks() != 1)
+    return Limit;
+  unsigned Size = 0;
+  for (const MachineInstr &MI : *L->getHeader()) {
+    if (MI.isMetaInstruction())
+      continue;
+    if (MI.isCall() || ++Size >= Limit)
+      return Limit;
+  }
+  return Size;
+}
+
+// Whether the bytes written by the store are read shortly before it in the same
+// iteration, as in swaps and in-place updates.
+bool LoongArchAvoidSFBImpl::isReadBeforeWritten(
+    const MachineInstr &StoreInst) const {
+  if (StoreInst.getNumExplicitOperands() != 3)
+    return false;
+  LocationSize StSize = (*StoreInst.memoperands_begin())->getSize();
+  unsigned Count = 0;
+  for (const MachineInstr &MI : make_range(
+           std::next(MachineBasicBlock::const_reverse_iterator(StoreInst)),
+           StoreInst.getParent()->rend())) {
+    if (MI.isMetaInstruction())
+      continue;
+    if (++Count >= CLOpts->sfb_inspection_limit)
+      break;
+    if (MI.mayLoad() && !MI.mayStore() && MI.getNumExplicitOperands() == 3 &&
+        MI.hasOneMemOperand() &&
+        (*MI.memoperands_begin())->getSize() == StSize &&
+        MI.getOperand(1).isIdenticalTo(StoreInst.getOperand(1)) &&
+        MI.getOperand(2).isIdenticalTo(StoreInst.getOperand(2)))
+      return true;
+  }
+  return false;
 }
 
 // Whether the store may write bytes that the load reads in a later iteration.
@@ -415,23 +562,6 @@ void LoongArchAvoidSFBImpl::breakBlockedCopies(
   buildCopies(Size3, LoadInst, LdDisp1, StoreInst, StDisp1, Offset);
 }
 
-static bool hasSameBaseOpValue(MachineInstr *LoadInst,
-                               MachineInstr *StoreInst) {
-  const MachineOperand &LoadBase = getBaseOperand(LoadInst);
-  const MachineOperand &StoreBase = getBaseOperand(StoreInst);
-  if (LoadBase.isReg() != StoreBase.isReg())
-    return false;
-  if (LoadBase.isReg())
-    return LoadBase.getReg() == StoreBase.getReg();
-  return LoadBase.getIndex() == StoreBase.getIndex();
-}
-
-static bool isBlockingStore(int64_t LoadDispImm, unsigned LoadSize,
-                            int64_t StoreDispImm, unsigned StoreSize) {
-  return ((StoreDispImm >= LoadDispImm) &&
-          (StoreDispImm <= LoadDispImm + (LoadSize - StoreSize)));
-}
-
 // Keep track of all stores blocking a load
 static void
 updateBlockingStoresDispSizeMap(DisplacementSizeMap &BlockingStoresDispSizeMap,
@@ -466,6 +596,92 @@ removeRedundantBlockingStores(DisplacementSizeMap &BlockingStoresDispSizeMap) {
     BlockingStoresDispSizeMap.insert(Disp);
 }
 
+bool LoongArchAvoidSFBImpl::addKnownBlockingStore(
+    DisplacementSizeMap &BlockingStoresDispSizeMap, MachineInstr *LoadInst,
+    const PotentialBlocker &Blocker) const {
+  MachineInstr *StoreInst = Blocker.MI;
+  if (!isBaseDispStore(StoreInst->getOpcode()) ||
+      !isRelevantAddressingMode(StoreInst))
+    return false;
+  DecomposedAddr LdAddr = decomposeAddr(LoadInst);
+  DecomposedAddr StAddr = decomposeAddr(StoreInst);
+  if (!LdAddr.hasSameRoot(StAddr))
+    return false;
+
+  const MachineLoop *L = MLI->getLoopFor(LoadInst->getParent());
+  std::optional<int64_t> Step;
+  if (L)
+    Step = getStepPerIteration(StAddr, L);
+  if (Blocker.ViaBackEdge && !Step)
+    return false;
+
+  int64_t LdDispImm = getDispOperand(LoadInst).getImm();
+  int64_t LdSize = getRegSizeInBytes(LoadInst);
+  int64_t StSize = (*StoreInst->memoperands_begin())->getSize().getValue();
+  // Displacement of the store relative to the base of the load.
+  int64_t StDisp = LdDispImm + StAddr.Offset - LdAddr.Offset;
+  if (Blocker.ViaBackEdge)
+    StDisp -= *Step;
+
+  // The store of a vector copy may be broken too, usually into 8-byte pieces,
+  // in particular when a copy reads its own output. Use the same pieces for the
+  // load. This also pays off if the store would be forwarded, as forwarding
+  // takes 7 cycles between GPR accesses and 10 cycles between vector ones.
+  Register StoredReg = StoreInst->getOperand(0).getReg();
+  const MachineInstr *StoredDef =
+      StoredReg.isVirtual() ? MRI->getVRegDef(StoredReg) : nullptr;
+  bool IsVectorCopy = LdSize > MOV64SZ && StSize > MOV64SZ && StoredDef &&
+                      isPotentialBlockedMemCpyPair(StoredDef->getOpcode(),
+                                                   StoreInst->getOpcode());
+  bool IsCarried = Blocker.ViaBackEdge;
+
+  // In a small loop, also look at the stores of earlier iterations.
+  unsigned Limit = CLOpts->sfb_inspection_limit;
+  bool VisitEarlierIterations =
+      Step && *Step != 0 &&
+      (Blocker.ViaBackEdge || StoreInst->getParent() == LoadInst->getParent());
+  unsigned LoopSize =
+      VisitEarlierIterations ? getSingleBlockLoopSize(L) : Limit;
+  for (unsigned Distance = Blocker.Distance; Distance < Limit;
+       Distance += LoopSize) {
+    int64_t Begin = std::max(LdDispImm, StDisp);
+    int64_t End = std::min(LdDispImm + LdSize, StDisp + StSize);
+    if (Begin < End) {
+      if (IsCarried && IsVectorCopy) {
+        for (; Begin < End; Begin += MOV64SZ)
+          updateBlockingStoresDispSizeMap(
+              BlockingStoresDispSizeMap, Begin,
+              std::min<int64_t>(End - Begin, MOV64SZ));
+      } else if (End - Begin < LdSize) {
+        // A store that writes all the loaded bytes is forwarded.
+        updateBlockingStoresDispSizeMap(BlockingStoresDispSizeMap, Begin,
+                                        End - Begin);
+      }
+    }
+    IsCarried = true;
+    if (VisitEarlierIterations)
+      StDisp -= *Step;
+  }
+  return true;
+}
+
+// Break the parts of the load without a known blocking store into 8-byte
+// pieces.
+static void
+addUnknownBlockingStore(DisplacementSizeMap &BlockingStoresDispSizeMap,
+                        int64_t LdDispImm, unsigned LdSize) {
+  DisplacementSizeMap Pieces;
+  for (int64_t Disp = LdDispImm, E = LdDispImm + LdSize; Disp < E;
+       Disp += MOV64SZ)
+    if (none_of(BlockingStoresDispSizeMap, [Disp](const auto &Known) {
+          return Disp < Known.first + Known.second &&
+                 Known.first < Disp + MOV64SZ;
+        }))
+      Pieces[Disp] = MOV64SZ;
+  for (const auto &[Disp, Size] : Pieces)
+    updateBlockingStoresDispSizeMap(BlockingStoresDispSizeMap, Disp, Size);
+}
+
 bool LoongArchAvoidSFBImpl::run(MachineFunction &MF) {
   if (MF.getFunction().hasOptSize())
     return false;
@@ -485,43 +701,34 @@ bool LoongArchAvoidSFBImpl::run(MachineFunction &MF) {
 
   bool Changed = false;
   for (auto [LoadInst, StoreInst] : BlockedLoadsStoresPairs) {
-    int64_t LdDispImm = getDispOperand(LoadInst).getImm();
     unsigned LdSize = getRegSizeInBytes(LoadInst);
     const MachineMemOperand &LMMO = **LoadInst->memoperands_begin();
     DisplacementSizeMap BlockingStoresDispSizeMap;
     bool LoopCarriedBlock = false;
 
-    for (auto [PBInst, ViaBackEdge] : findPotentialBlockers(LoadInst)) {
+    for (const PotentialBlocker &Blocker : findPotentialBlockers(LoadInst)) {
+      const MachineInstr *PBInst = Blocker.MI;
       if (!PBInst->mayStore() || !PBInst->hasOneMemOperand())
         continue;
       const MachineMemOperand &PBMMO = **PBInst->memoperands_begin();
-      if (isPotentialBlockingStoreInst(PBInst->getOpcode(),
-                                       LoadInst->getOpcode()) &&
-          isRelevantAddressingMode(PBInst) &&
-          hasSameBaseOpValue(LoadInst, PBInst)) {
-        // Known displacement: a narrower store inside the loaded bytes.
-        int64_t PBstDispImm = getDispOperand(PBInst).getImm();
-        unsigned PBstSize = PBMMO.getSize().getValue();
-        if (!ViaBackEdge && PBstSize < LdSize &&
-            isBlockingStore(LdDispImm, LdSize, PBstDispImm, PBstSize))
-          updateBlockingStoresDispSizeMap(BlockingStoresDispSizeMap,
-                                          PBstDispImm, PBstSize);
+      if (!PBMMO.getSize().hasValue() ||
+          addKnownBlockingStore(BlockingStoresDispSizeMap, LoadInst, Blocker))
         continue;
-      }
-      // Unknown displacement: a store of the previous iteration to the same
-      // object, wide enough to forward to 8-byte pieces.
-      if (ViaBackEdge && LdSize > MOV64SZ && PBMMO.getSize().hasValue() &&
+      // Unknown distance: a store of the previous iteration to the same object,
+      // wide enough to forward to 8-byte pieces. If the loop also reads the
+      // bytes it overwrites (e.g. it swaps two ranges of an array), the ranges
+      // are unlikely to overlap.
+      if (Blocker.ViaBackEdge && LdSize > MOV64SZ &&
           PBMMO.getSize().getValue() >= MOV64SZ &&
-          mayAliasAcrossIterations(LMMO, PBMMO))
+          mayAliasAcrossIterations(LMMO, PBMMO) &&
+          !isReadBeforeWritten(*PBInst))
         LoopCarriedBlock = true;
     }
 
-    if (LoopCarriedBlock) {
-      // The store may hit any part of the load: copy 8 bytes at a time.
-      BlockingStoresDispSizeMap.clear();
-      for (unsigned I = 0; I < LdSize; I += MOV64SZ)
-        BlockingStoresDispSizeMap[LdDispImm + I] = MOV64SZ;
-    }
+    // The store may hit any part of the load: copy at most 8 bytes at a time.
+    if (LoopCarriedBlock)
+      addUnknownBlockingStore(BlockingStoresDispSizeMap,
+                              getDispOperand(LoadInst).getImm(), LdSize);
 
     if (BlockingStoresDispSizeMap.empty())
       continue;

@@ -965,8 +965,10 @@ define void @loop_narrow_store(ptr %buf, ptr noalias %out, i64 %n, i64 %val) {
 ; LSX-NEXT:    .p2align 4, , 16
 ; LSX-NEXT:  .LBB17_1: # %loop
 ; LSX-NEXT:    # =>This Inner Loop Header: Depth=1
-; LSX-NEXT:    vld $vr0, $a0, -16
-; LSX-NEXT:    vst $vr0, $a1, 0
+; LSX-NEXT:    ld.d $a5, $a0, -16
+; LSX-NEXT:    ld.d $a6, $a0, -8
+; LSX-NEXT:    st.d $a5, $a1, 0
+; LSX-NEXT:    st.d $a6, $a1, 8
 ; LSX-NEXT:    st.d $a3, $a0, 0
 ; LSX-NEXT:    addi.d $a1, $a1, 16
 ; LSX-NEXT:    addi.d $a4, $a4, 1
@@ -981,8 +983,10 @@ define void @loop_narrow_store(ptr %buf, ptr noalias %out, i64 %n, i64 %val) {
 ; LASX-NEXT:    .p2align 4, , 16
 ; LASX-NEXT:  .LBB17_1: # %loop
 ; LASX-NEXT:    # =>This Inner Loop Header: Depth=1
-; LASX-NEXT:    vld $vr0, $a0, -16
-; LASX-NEXT:    vst $vr0, $a1, 0
+; LASX-NEXT:    ld.d $a5, $a0, -16
+; LASX-NEXT:    ld.d $a6, $a0, -8
+; LASX-NEXT:    st.d $a5, $a1, 0
+; LASX-NEXT:    st.d $a6, $a1, 8
 ; LASX-NEXT:    st.d $a3, $a0, 0
 ; LASX-NEXT:    addi.d $a1, $a1, 16
 ; LASX-NEXT:    addi.d $a4, $a4, 1
@@ -1033,9 +1037,13 @@ define void @loop_narrow_store_before_load(ptr %buf, ptr noalias %out, i64 %n, i
 ; LSX-NEXT:    .p2align 4, , 16
 ; LSX-NEXT:  .LBB18_1: # %loop
 ; LSX-NEXT:    # =>This Inner Loop Header: Depth=1
-; LSX-NEXT:    vld $vr0, $a0, 0
+; LSX-NEXT:    ld.d $a5, $a0, 0
+; LSX-NEXT:    ld.w $a6, $a0, 8
+; LSX-NEXT:    ld.w $a7, $a0, 12
 ; LSX-NEXT:    st.w $a3, $a0, 24
-; LSX-NEXT:    vst $vr0, $a1, 0
+; LSX-NEXT:    st.d $a5, $a1, 0
+; LSX-NEXT:    st.w $a6, $a1, 8
+; LSX-NEXT:    st.w $a7, $a1, 12
 ; LSX-NEXT:    addi.d $a0, $a0, 16
 ; LSX-NEXT:    addi.d $a4, $a4, 1
 ; LSX-NEXT:    addi.d $a1, $a1, 16
@@ -1048,9 +1056,13 @@ define void @loop_narrow_store_before_load(ptr %buf, ptr noalias %out, i64 %n, i
 ; LASX-NEXT:    .p2align 4, , 16
 ; LASX-NEXT:  .LBB18_1: # %loop
 ; LASX-NEXT:    # =>This Inner Loop Header: Depth=1
-; LASX-NEXT:    vld $vr0, $a0, 0
+; LASX-NEXT:    ld.d $a5, $a0, 0
+; LASX-NEXT:    ld.w $a6, $a0, 8
+; LASX-NEXT:    ld.w $a7, $a0, 12
 ; LASX-NEXT:    st.w $a3, $a0, 24
-; LASX-NEXT:    vst $vr0, $a1, 0
+; LASX-NEXT:    st.d $a5, $a1, 0
+; LASX-NEXT:    st.w $a6, $a1, 8
+; LASX-NEXT:    st.w $a7, $a1, 12
 ; LASX-NEXT:    addi.d $a0, $a0, 16
 ; LASX-NEXT:    addi.d $a4, $a4, 1
 ; LASX-NEXT:    addi.d $a1, $a1, 16
@@ -1102,10 +1114,8 @@ define void @loop_forwarded_store(ptr %buf, ptr noalias %out, i64 %n, <2 x i64> 
 ; LSX-NEXT:    .p2align 4, , 16
 ; LSX-NEXT:  .LBB19_1: # %loop
 ; LSX-NEXT:    # =>This Inner Loop Header: Depth=1
-; LSX-NEXT:    ld.d $a4, $a0, -16
-; LSX-NEXT:    ld.d $a5, $a0, -8
-; LSX-NEXT:    st.d $a4, $a1, 0
-; LSX-NEXT:    st.d $a5, $a1, 8
+; LSX-NEXT:    vld $vr1, $a0, -16
+; LSX-NEXT:    vst $vr1, $a1, 0
 ; LSX-NEXT:    vst $vr0, $a0, 0
 ; LSX-NEXT:    addi.d $a1, $a1, 16
 ; LSX-NEXT:    addi.d $a3, $a3, 1
@@ -1120,10 +1130,8 @@ define void @loop_forwarded_store(ptr %buf, ptr noalias %out, i64 %n, <2 x i64> 
 ; LASX-NEXT:    .p2align 4, , 16
 ; LASX-NEXT:  .LBB19_1: # %loop
 ; LASX-NEXT:    # =>This Inner Loop Header: Depth=1
-; LASX-NEXT:    ld.d $a4, $a0, -16
-; LASX-NEXT:    ld.d $a5, $a0, -8
-; LASX-NEXT:    st.d $a4, $a1, 0
-; LASX-NEXT:    st.d $a5, $a1, 8
+; LASX-NEXT:    vld $vr1, $a0, -16
+; LASX-NEXT:    vst $vr1, $a1, 0
 ; LASX-NEXT:    vst $vr0, $a0, 0
 ; LASX-NEXT:    addi.d $a1, $a1, 16
 ; LASX-NEXT:    addi.d $a3, $a3, 1
@@ -1240,10 +1248,12 @@ define void @loop_narrow_and_wide_stores(ptr %buf, ptr %end, i32 %val) {
 ; LSX-NEXT:  .LBB21_1: # %loop
 ; LSX-NEXT:    # =>This Inner Loop Header: Depth=1
 ; LSX-NEXT:    st.w $a2, $a0, 4
-; LSX-NEXT:    ld.d $a3, $a0, 0
-; LSX-NEXT:    ld.d $a4, $a0, 8
-; LSX-NEXT:    st.d $a3, $a0, 24
-; LSX-NEXT:    st.d $a4, $a0, 32
+; LSX-NEXT:    ld.w $a3, $a0, 0
+; LSX-NEXT:    ld.w $a4, $a0, 4
+; LSX-NEXT:    ld.d $a5, $a0, 8
+; LSX-NEXT:    st.w $a3, $a0, 24
+; LSX-NEXT:    st.w $a4, $a0, 28
+; LSX-NEXT:    st.d $a5, $a0, 32
 ; LSX-NEXT:    addi.d $a0, $a0, 16
 ; LSX-NEXT:    bltu $a0, $a1, .LBB21_1
 ; LSX-NEXT:  # %bb.2: # %exit
@@ -1254,10 +1264,12 @@ define void @loop_narrow_and_wide_stores(ptr %buf, ptr %end, i32 %val) {
 ; LASX-NEXT:  .LBB21_1: # %loop
 ; LASX-NEXT:    # =>This Inner Loop Header: Depth=1
 ; LASX-NEXT:    st.w $a2, $a0, 4
-; LASX-NEXT:    ld.d $a3, $a0, 0
-; LASX-NEXT:    ld.d $a4, $a0, 8
-; LASX-NEXT:    st.d $a3, $a0, 24
-; LASX-NEXT:    st.d $a4, $a0, 32
+; LASX-NEXT:    ld.w $a3, $a0, 0
+; LASX-NEXT:    ld.w $a4, $a0, 4
+; LASX-NEXT:    ld.d $a5, $a0, 8
+; LASX-NEXT:    st.w $a3, $a0, 24
+; LASX-NEXT:    st.w $a4, $a0, 28
+; LASX-NEXT:    st.d $a5, $a0, 32
 ; LASX-NEXT:    addi.d $a0, $a0, 16
 ; LASX-NEXT:    bltu $a0, $a1, .LBB21_1
 ; LASX-NEXT:  # %bb.2: # %exit
@@ -1302,10 +1314,12 @@ define void @loop_narrow_and_unknown_stores(ptr %dst, i64 %diff0, i32 %val) {
 ; LSX-NEXT:  .LBB22_1: # %loop
 ; LSX-NEXT:    # =>This Inner Loop Header: Depth=1
 ; LSX-NEXT:    st.w $a2, $a3, 4
-; LSX-NEXT:    ld.d $a5, $a3, 0
-; LSX-NEXT:    ld.d $a6, $a3, 8
-; LSX-NEXT:    st.d $a5, $a0, 0
-; LSX-NEXT:    st.d $a6, $a0, 8
+; LSX-NEXT:    ld.w $a5, $a3, 0
+; LSX-NEXT:    ld.w $a6, $a3, 4
+; LSX-NEXT:    ld.d $a7, $a3, 8
+; LSX-NEXT:    st.w $a5, $a0, 0
+; LSX-NEXT:    st.w $a6, $a0, 4
+; LSX-NEXT:    st.d $a7, $a0, 8
 ; LSX-NEXT:    add.d $a0, $a0, $a1
 ; LSX-NEXT:    sub.d $a1, $a0, $a3
 ; LSX-NEXT:    bltu $a1, $a4, .LBB22_1
@@ -1319,10 +1333,12 @@ define void @loop_narrow_and_unknown_stores(ptr %dst, i64 %diff0, i32 %val) {
 ; LASX-NEXT:  .LBB22_1: # %loop
 ; LASX-NEXT:    # =>This Inner Loop Header: Depth=1
 ; LASX-NEXT:    st.w $a2, $a3, 4
-; LASX-NEXT:    ld.d $a5, $a3, 0
-; LASX-NEXT:    ld.d $a6, $a3, 8
-; LASX-NEXT:    st.d $a5, $a0, 0
-; LASX-NEXT:    st.d $a6, $a0, 8
+; LASX-NEXT:    ld.w $a5, $a3, 0
+; LASX-NEXT:    ld.w $a6, $a3, 4
+; LASX-NEXT:    ld.d $a7, $a3, 8
+; LASX-NEXT:    st.w $a5, $a0, 0
+; LASX-NEXT:    st.w $a6, $a0, 4
+; LASX-NEXT:    st.d $a7, $a0, 8
 ; LASX-NEXT:    add.d $a0, $a0, $a1
 ; LASX-NEXT:    sub.d $a1, $a0, $a3
 ; LASX-NEXT:    bltu $a1, $a4, .LBB22_1
@@ -1378,17 +1394,13 @@ define void @loop_swap(ptr %base, i64 %x, i64 %y, i64 %n) {
 ; LSX-NEXT:    .p2align 4, , 16
 ; LSX-NEXT:  .LBB23_1: # %loop
 ; LSX-NEXT:    # =>This Inner Loop Header: Depth=1
-; LSX-NEXT:    ld.d $a3, $a2, 0
-; LSX-NEXT:    ld.d $a5, $a2, 8
-; LSX-NEXT:    ld.d $a6, $a4, 0
-; LSX-NEXT:    ld.d $a7, $a4, 8
-; LSX-NEXT:    st.d $a3, $a4, 0
-; LSX-NEXT:    st.d $a5, $a4, 8
+; LSX-NEXT:    vld $vr0, $a2, 0
+; LSX-NEXT:    vld $vr1, $a4, 0
+; LSX-NEXT:    vst $vr0, $a4, 0
 ; LSX-NEXT:    addi.d $a4, $a4, 16
-; LSX-NEXT:    st.d $a6, $a2, 0
 ; LSX-NEXT:    addi.d $a3, $a2, 16
 ; LSX-NEXT:    addi.d $a0, $a0, -1
-; LSX-NEXT:    st.d $a7, $a2, 8
+; LSX-NEXT:    vst $vr1, $a2, 0
 ; LSX-NEXT:    move $a2, $a3
 ; LSX-NEXT:    blt $a1, $a0, .LBB23_1
 ; LSX-NEXT:  # %bb.2: # %exit
@@ -1402,17 +1414,13 @@ define void @loop_swap(ptr %base, i64 %x, i64 %y, i64 %n) {
 ; LASX-NEXT:    .p2align 4, , 16
 ; LASX-NEXT:  .LBB23_1: # %loop
 ; LASX-NEXT:    # =>This Inner Loop Header: Depth=1
-; LASX-NEXT:    ld.d $a3, $a2, 0
-; LASX-NEXT:    ld.d $a5, $a2, 8
-; LASX-NEXT:    ld.d $a6, $a4, 0
-; LASX-NEXT:    ld.d $a7, $a4, 8
-; LASX-NEXT:    st.d $a3, $a4, 0
-; LASX-NEXT:    st.d $a5, $a4, 8
+; LASX-NEXT:    vld $vr0, $a2, 0
+; LASX-NEXT:    vld $vr1, $a4, 0
+; LASX-NEXT:    vst $vr0, $a4, 0
 ; LASX-NEXT:    addi.d $a4, $a4, 16
-; LASX-NEXT:    st.d $a6, $a2, 0
 ; LASX-NEXT:    addi.d $a3, $a2, 16
 ; LASX-NEXT:    addi.d $a0, $a0, -1
-; LASX-NEXT:    st.d $a7, $a2, 8
+; LASX-NEXT:    vst $vr1, $a2, 0
 ; LASX-NEXT:    move $a2, $a3
 ; LASX-NEXT:    blt $a1, $a0, .LBB23_1
 ; LASX-NEXT:  # %bb.2: # %exit
@@ -1468,14 +1476,10 @@ define void @loop_in_place(ptr %buf, i64 %n) {
 ; LSX-NEXT:    .p2align 4, , 16
 ; LSX-NEXT:  .LBB24_1: # %loop
 ; LSX-NEXT:    # =>This Inner Loop Header: Depth=1
-; LSX-NEXT:    ld.d $a3, $a0, 16
-; LSX-NEXT:    ld.d $a4, $a0, 24
-; LSX-NEXT:    ld.d $a5, $a0, 0
-; LSX-NEXT:    ld.d $a6, $a0, 8
-; LSX-NEXT:    st.d $a3, $a0, 0
-; LSX-NEXT:    st.d $a4, $a0, 8
-; LSX-NEXT:    st.d $a5, $a0, 16
-; LSX-NEXT:    st.d $a6, $a0, 24
+; LSX-NEXT:    vld $vr0, $a0, 16
+; LSX-NEXT:    vld $vr1, $a0, 0
+; LSX-NEXT:    vst $vr0, $a0, 0
+; LSX-NEXT:    vst $vr1, $a0, 16
 ; LSX-NEXT:    addi.d $a2, $a2, 1
 ; LSX-NEXT:    addi.d $a0, $a0, 32
 ; LSX-NEXT:    bltu $a2, $a1, .LBB24_1
@@ -1487,14 +1491,10 @@ define void @loop_in_place(ptr %buf, i64 %n) {
 ; LASX-NEXT:    .p2align 4, , 16
 ; LASX-NEXT:  .LBB24_1: # %loop
 ; LASX-NEXT:    # =>This Inner Loop Header: Depth=1
-; LASX-NEXT:    ld.d $a3, $a0, 16
-; LASX-NEXT:    ld.d $a4, $a0, 24
-; LASX-NEXT:    ld.d $a5, $a0, 0
-; LASX-NEXT:    ld.d $a6, $a0, 8
-; LASX-NEXT:    st.d $a3, $a0, 0
-; LASX-NEXT:    st.d $a4, $a0, 8
-; LASX-NEXT:    st.d $a5, $a0, 16
-; LASX-NEXT:    st.d $a6, $a0, 24
+; LASX-NEXT:    vld $vr0, $a0, 16
+; LASX-NEXT:    vld $vr1, $a0, 0
+; LASX-NEXT:    vst $vr0, $a0, 0
+; LASX-NEXT:    vst $vr1, $a0, 16
 ; LASX-NEXT:    addi.d $a2, $a2, 1
 ; LASX-NEXT:    addi.d $a0, $a0, 32
 ; LASX-NEXT:    bltu $a2, $a1, .LBB24_1
