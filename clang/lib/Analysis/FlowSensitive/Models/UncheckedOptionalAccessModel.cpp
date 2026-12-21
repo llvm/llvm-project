@@ -117,18 +117,6 @@ static bool isSupportedOptionalType(QualType Ty) {
   return Optional != nullptr;
 }
 
-static bool isAssertionResultType(QualType Type) {
-  if (Type.isNull())
-    return false;
-
-  if (auto *RD = Type->getAsRecordDecl())
-    if (RD->getName() == "AssertionResult")
-      if (const auto *N = dyn_cast_or_null<NamespaceDecl>(RD->getDeclContext()))
-        return isFullyQualifiedNamespaceEqualTo(*N, "testing");
-
-  return false;
-}
-
 namespace {
 
 using namespace ::clang::ast_matchers;
@@ -329,19 +317,6 @@ auto isStdSwapCall() {
                   argumentCountIs(2),
                   hasArgument(0, hasOptionalOrDerivedType()),
                   hasArgument(1, hasOptionalOrDerivedType()));
-}
-
-auto isAssertionResultOperatorBoolCall() {
-  return cxxMemberCallExpr(
-      on(expr(unless(cxxThisExpr()))),
-      callee(cxxMethodDecl(hasName("operator bool"),
-                           ofClass(hasName("testing::AssertionResult")))));
-}
-
-auto isAssertionResultConstructFromBoolCall() {
-  return cxxConstructExpr(
-      hasType(recordDecl(hasName("testing::AssertionResult"))),
-      hasArgument(0, hasType(booleanType())));
 }
 
 auto isAssertionResultConstructFromOptionalCall() {
@@ -955,31 +930,6 @@ void transferOptionalAndNulloptCmp(const clang::CXXOperatorCallExpr *CmpExpr,
   }
 }
 
-void transferAssertionResultOperatorBoolCall(const CXXMemberCallExpr *Expr,
-                                             const MatchFinder::MatchResult &,
-                                             LatticeTransferState &State) {
-  auto *AssertResultLoc = getImplicitObjectLocation(*Expr, State.Env);
-  if (AssertResultLoc == nullptr)
-    return;
-
-  if (BoolValue *SuccessVal = State.Env.get<BoolValue>(
-          locForAssertResultSuccess(*AssertResultLoc))) {
-    State.Env.setValue(*Expr, *SuccessVal);
-  }
-}
-
-void transferAssertionResultConstructFromBoolCall(
-    const CXXConstructExpr *ConstructExpr, const MatchFinder::MatchResult &,
-    LatticeTransferState &State) {
-  assert(ConstructExpr->getNumArgs() > 0);
-  const Expr *Arg = ConstructExpr->getArg(0)->IgnoreImplicit();
-
-  if (BoolValue *SuccessVal = State.Env.get<BoolValue>(*Arg)) {
-    auto &ResultLoc = State.Env.getResultObjectLocation(*ConstructExpr);
-    State.Env.setValue(locForAssertResultSuccess(ResultLoc), *SuccessVal);
-  }
-}
-
 void transferAssertionResultConstructFromOptionalCall(
     const CXXConstructExpr *ConstructExpr, const MatchFinder::MatchResult &,
     LatticeTransferState &State) {
@@ -1231,8 +1181,13 @@ auto buildTransferMatchSwitch() {
           })
 
       // gtest
-      .CaseOfCFGStmt<CXXMemberCallExpr>(isAssertionResultOperatorBoolCall(),
-                                        transferAssertionResultOperatorBoolCall)
+      .CaseOfCFGStmt<CXXMemberCallExpr>(
+          gtest::isAssertionResultOperatorBoolCall(),
+          [](const CXXMemberCallExpr *Expr, const MatchFinder::MatchResult &,
+             LatticeTransferState &State) {
+            gtest::transferAssertionResultOperatorBoolCall(
+                Expr, State.Env, locForAssertResultSuccess);
+          })
       .CaseOfCFGStmt<CXXMemberCallExpr>(
           gtest::isAssertionResultExpectationOperatorBoolCall(),
           [](const CXXMemberCallExpr *Expr, const MatchFinder::MatchResult &,
@@ -1241,8 +1196,12 @@ auto buildTransferMatchSwitch() {
                 Expr, State.Env, locForAssertResultSuccess);
           })
       .CaseOfCFGStmt<CXXConstructExpr>(
-          isAssertionResultConstructFromBoolCall(),
-          transferAssertionResultConstructFromBoolCall)
+          gtest::isAssertionResultConstructFromBoolCall(),
+          [](const CXXConstructExpr *Expr, const MatchFinder::MatchResult &,
+             LatticeTransferState &State) {
+            gtest::transferAssertionResultConstructFromBoolCall(
+                Expr, State.Env, locForAssertResultSuccess);
+          })
       .CaseOfCFGStmt<CXXConstructExpr>(
           isAssertionResultConstructFromOptionalCall(),
           transferAssertionResultConstructFromOptionalCall)
@@ -1336,7 +1295,7 @@ UncheckedOptionalAccessModel::UncheckedOptionalAccessModel(ASTContext &Ctx,
       TransferMatchSwitch(buildTransferMatchSwitch()) {
   Env.getDataflowAnalysisContext().setSyntheticFieldCallback(
       [&Ctx](QualType Ty) -> llvm::StringMap<QualType> {
-        if (isAssertionResultType(Ty))
+        if (gtest::isAssertionResultType(Ty))
           return {{"success", Ctx.BoolTy}};
 
         const CXXRecordDecl *Optional =
