@@ -4918,7 +4918,8 @@ static SDValue insert1BitVector(SDValue Op, SelectionDAG &DAG,
   if (SubVec.isUndef())
     return Vec;
 
-  if (IdxVal == 0 && Vec.isUndef()) // the operation is legal
+  // the operation is legal
+  if (IdxVal == 0 && (Vec.isUndef() || ISD::isFreezeUndef(Vec)))
     return Op;
 
   MVT OpVT = Op.getSimpleValueType();
