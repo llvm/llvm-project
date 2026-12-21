@@ -10775,7 +10775,10 @@ X86InstrInfo::getOutliningCandidateInfo(
   // outline them all for correctness. If we do not, the address offsets will be
   // incorrect between the two sections of the program.
   for (outliner::Candidate &C : RepeatedSequenceLocs) {
-    if (CFICount && CFICount != C.getMF()->getFrameInstructions().size())
+    const std::vector<MCCFIInstruction> &CFIInstructions =
+        C.getMF()->getFrameInstructions();
+
+    if (CFICount > 0 && CFICount != CFIInstructions.size())
       return std::nullopt;
   }
 
