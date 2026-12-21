@@ -2434,11 +2434,10 @@ InstructionCost GCNTTIImpl::getConstantOffsetIVsLSRBenefit(
       getArithmeticInstrCost(Instruction::Add, Ty, CostKind);
   InstructionCost VecAddCost = getArithmeticInstrCost(
       Instruction::Add, FixedVectorType::get(Ty, 2), CostKind);
-  // If this subtarget has a packed integer add for Ty, fall back to the generic
-  // GEP-folding check so packed SIMD wins are not suppressed.
+  // If this subtarget has a packed integer add for Ty, do not penalize
+  // vectorization so packed SIMD wins are not suppressed.
   if (VecAddCost < 2 * AddCost)
-    return BaseT::getConstantOffsetIVsLSRBenefit(Ty, OffsetPHIs, Latch,
-                                                 CostKind);
+    return TTI::TCC_Free;
   // Without packed integer adds, vectorizing constant-offset affine PHIs saves
   // no integer add instructions while preventing LSR from collapsing them into
   // a single loop-carried VGPR plus short-lived immediate offsets.
