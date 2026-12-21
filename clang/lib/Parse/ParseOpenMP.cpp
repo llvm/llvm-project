@@ -4763,7 +4763,12 @@ bool Parser::parseMapTypeModifiers(SemaOpenMP::OpenMPVarListDataTy &Data) {
                                          : 0)
           << getLangOpts().OpenMPExtensions
           << (getLangOpts().OpenMP >= 60 ? 1 : 0);
-      ConsumeToken();
+      // Skip the unknown modifier and any argument list it has, such as
+      // 'iterator(...)' outside the leading position.
+      ConsumeAnyToken();
+      SkipUntil({tok::identifier, tok::kw_delete, tok::comma, tok::colon,
+                 tok::r_paren, tok::annot_pragma_openmp_end},
+                StopBeforeMatch);
     }
     if (getCurToken().is(tok::comma))
       ConsumeToken();
@@ -4771,7 +4776,8 @@ bool Parser::parseMapTypeModifiers(SemaOpenMP::OpenMPVarListDataTy &Data) {
   if (getLangOpts().OpenMP >= 60 && !HasMapType) {
     if (!Tok.is(tok::colon)) {
       Diag(Tok, diag::err_omp_unknown_map_type);
-      ConsumeToken();
+      SkipUntil(tok::colon, tok::r_paren, tok::annot_pragma_openmp_end,
+                StopBeforeMatch);
     } else {
       Data.ExtraModifier = OMPC_MAP_unknown;
     }
@@ -4806,8 +4812,12 @@ static void parseMapType(Parser &P, SemaOpenMP::OpenMPVarListDataTy &Data) {
     return;
   }
   Data.ExtraModifier = isMapType(P);
-  if (Data.ExtraModifier == OMPC_MAP_unknown)
+  if (Data.ExtraModifier == OMPC_MAP_unknown) {
     P.Diag(Tok, diag::err_omp_unknown_map_type);
+    P.SkipUntil(tok::colon, tok::r_paren, tok::annot_pragma_openmp_end,
+                Parser::StopBeforeMatch);
+    return;
+  }
   P.ConsumeToken();
 }
 
