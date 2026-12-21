@@ -537,6 +537,10 @@ cc_library(
     ],
     copts = llvm_copts,
     features = ["-parse_headers"],
+    implementation_deps = [
+        "//libc/shared:math_headers_for_apfloat",
+        "//third-party/siphash",
+    ],
     includes = ["include"],
     linkopts = select({
         ":is_windows_clang_mingw": [
@@ -598,7 +602,6 @@ cc_library(
     deps = [
         ":config",
         ":Demangle",
-        "//third-party/siphash",
         # We unconditionally depend on the custom LLVM zlib wrapper. This will
         # be an empty library unless zlib is enabled, in which case it will
         # both provide the necessary dependencies and configuration defines.
@@ -611,7 +614,6 @@ cc_library(
         # provides the configuration define unless lzma is enabled, in which
         # case it also links the system liblzma.
         "//third-party:lzma",
-        "//libc/shared:math_headers_for_apfloat",
     ],
 )
 
@@ -5141,6 +5143,7 @@ cc_library(
         "include/llvm/Passes/*.inc",
     ]) + ["include/llvm-c/Transforms/PassBuilder.h"],
     copts = llvm_copts,
+    implementation_deps = [":pass_registry_def"],
     deps = [
         ":AggressiveInstCombine",
         ":Analysis",
@@ -5165,7 +5168,6 @@ cc_library(
         ":Vectorize",
         ":common_transforms",
         ":config",
-        ":pass_registry_def",
     ],
 )
 
@@ -5654,10 +5656,10 @@ cc_library(
         "include/llvm/WindowsManifest/*.h",
     ]),
     copts = llvm_copts,
+    implementation_deps = ["//third-party:libxml2"],
     deps = [
         ":Support",
         ":config",
-        "//third-party:libxml2",
     ],
 )
 

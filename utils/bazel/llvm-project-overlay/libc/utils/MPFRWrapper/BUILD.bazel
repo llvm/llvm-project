@@ -78,9 +78,11 @@ libc_test_library(
             "//libc:mpfr_system": ["-layering_check"],
         },
     ),
-    deps = [
+    implementation_deps = [
         ":mp_common",
         ":mpfr_impl",
+    ],
+    deps = [
         "//libc/hdr:math_macros",
         "//libc/hdr:stdint_proxy",
         "//libc/src/__support:common",

@@ -102,14 +102,12 @@ cc_library(
         "include/profile/*.h",
         "include/profile/*.inc",
     ]),
+    implementation_deps = [":config"],
     includes = [
         "include",
     ],
     linkstatic = True,
-    deps = [
-        ":config",
-        ":interception",
-    ],
+    deps = [":interception"],
 )
 
 cc_library(
@@ -182,12 +180,10 @@ cc_library(
         ],
     }),
     hdrs = glob(["include/orc_rt/*.h"]),
+    implementation_deps = [":orc_rt_common_headers"],
     linkstatic = True,
     # Workaround duplicate tsan_interface.h with include scanning
     strip_include_prefix = "include",
-    deps = [
-        ":orc_rt_common_headers",
-    ],
 )
 
 cc_library(

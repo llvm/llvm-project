@@ -377,10 +377,8 @@ cc_library(
             "-mgeneral-regs-only",
         ],
     }),
+    implementation_deps = [":bolt_rt_config"],
     linkstatic = True,
-    deps = [
-        ":bolt_rt_config",
-    ],
 )
 
 cc_library(
@@ -406,10 +404,8 @@ cc_library(
             "-mgeneral-regs-only",
         ],
     }),
+    implementation_deps = [":bolt_rt_config"],
     linkstatic = True,
-    deps = [
-        ":bolt_rt_config",
-    ],
 )
 
 cc_library(
