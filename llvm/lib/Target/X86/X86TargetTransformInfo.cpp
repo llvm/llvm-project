@@ -7771,10 +7771,18 @@ bool X86TTIImpl::areTypesABICompatible(const Function *Caller,
                                        const Function *Callee,
                                        ArrayRef<Type *> Types) const {
   const TargetMachine &TM = getTLI()->getTargetMachine();
-  const TargetLowering *CallerTLI =
-      TM.getSubtargetImpl(*Caller)->getTargetLowering();
-  const TargetLowering *CalleeTLI =
-      TM.getSubtargetImpl(*Callee)->getTargetLowering();
+  const X86Subtarget &CallerST = TM.getSubtarget<X86Subtarget>(*Caller);
+  const X86Subtarget &CalleeST = TM.getSubtarget<X86Subtarget>(*Callee);
+  const TargetLowering *CallerTLI = CallerST.getTargetLowering();
+  const TargetLowering *CalleeTLI = CalleeST.getTargetLowering();
+
+  // The calling conventions choose between XMM registers, x87 registers, GPRs
+  // and stack slots for scalar floating-point values based on these features,
+  // which is not visible in the register type: e.g. the register type of f64
+  // is f64 both with and without SSE2.
+  bool SameScalarFPFeatures = CallerST.hasX87() == CalleeST.hasX87() &&
+                              CallerST.hasSSE1() == CalleeST.hasSSE1() &&
+                              CallerST.hasSSE2() == CalleeST.hasSSE2();
 
   LLVMContext &Ctx = Caller->getContext();
   const DataLayout &DL = Caller->getDataLayout();
@@ -7783,8 +7791,11 @@ bool X86TTIImpl::areTypesABICompatible(const Function *Caller,
     SmallVector<EVT> VTs;
     ComputeValueVTs(*CallerTLI, DL, Ty, VTs);
     return all_of(VTs, [&](EVT VT) {
-      return CallerTLI->getRegisterTypeForCallingConv(Ctx, CC, VT) ==
-             CalleeTLI->getRegisterTypeForCallingConv(Ctx, CC, VT);
+      MVT RegVT = CallerTLI->getRegisterTypeForCallingConv(Ctx, CC, VT);
+      if (RegVT != CalleeTLI->getRegisterTypeForCallingConv(Ctx, CC, VT))
+        return false;
+      return SameScalarFPFeatures || !RegVT.isFloatingPoint() ||
+             RegVT.isVector();
     });
   });
 }
