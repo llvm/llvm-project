@@ -232,6 +232,13 @@ dropRedundantMaskingOfLeftShiftInput(BinaryOperator *OuterShift,
   auto MaskD =
       m_LShr(m_Shl(m_AllOnes(), m_Value(MaskShAmt)), m_Deferred(MaskShAmt));
 
+  auto ReplaceUndefsWithPoison = [](Constant *C) -> Constant * {
+    if (match(C, m_Undef()))
+      return PoisonValue::get(C->getType());
+    return Constant::replaceUndefsWith(
+        C, PoisonValue::get(C->getType()->getScalarType()));
+  };
+
   Value *X;
   Constant *NewMask;
 
@@ -253,12 +260,9 @@ dropRedundantMaskingOfLeftShiftInput(BinaryOperator *OuterShift,
     // that shall remain in the root value (OuterShift).
 
     // An extend of an undef value becomes zero because the high bits are never
-    // completely unknown. Replace the `undef` shift amounts with final
-    // shift bitwidth to ensure that the value remains undef when creating the
-    // subsequent shift op.
-    SumOfShAmts = Constant::replaceUndefsWith(
-        SumOfShAmts, ConstantInt::get(SumOfShAmts->getType()->getScalarType(),
-                                      ExtendedTy->getScalarSizeInBits()));
+    // completely unknown. Replace `undef` shift amounts with `poison` before
+    // extending so that undef lanes remain poison in the subsequent shift op.
+    SumOfShAmts = ReplaceUndefsWithPoison(SumOfShAmts);
     auto *ExtendedSumOfShAmts = ConstantFoldCastOperand(
         Instruction::ZExt, SumOfShAmts, ExtendedTy, Q.DL);
     if (!ExtendedSumOfShAmts)
@@ -291,22 +295,28 @@ dropRedundantMaskingOfLeftShiftInput(BinaryOperator *OuterShift,
     // In this pattern ShAmtsDiff correlates with the number of high bits that
     // shall be unset in the root value (OuterShift).
 
-    // An extend of an undef value becomes zero because the high bits are never
-    // completely unknown. Replace the `undef` shift amounts with negated
-    // bitwidth of innermost shift to ensure that the value remains undef when
-    // creating the subsequent shift op.
     unsigned WidestTyBitWidth = WidestTy->getScalarSizeInBits();
-    ShAmtsDiff = Constant::replaceUndefsWith(
-        ShAmtsDiff,
-        ConstantInt::getSigned(ShAmtsDiff->getType()->getScalarType(),
-                               -(int)WidestTyBitWidth));
-    auto *ExtendedNumHighBitsToClear = ConstantFoldCastOperand(
-        Instruction::ZExt,
-        ConstantExpr::getSub(ConstantInt::get(ShAmtsDiff->getType(),
-                                              WidestTyBitWidth,
-                                              /*isSigned=*/false),
-                             ShAmtsDiff),
-        ExtendedTy, Q.DL);
+    unsigned NarrowestTyBitWidth = NarrowestTy->getScalarSizeInBits();
+    unsigned DiffBitWidth = ShAmtsDiff->getType()->getScalarSizeInBits();
+    // Ensure every valid difference (ShiftShAmt - MaskShAmt) in
+    // [-(WidestTyBitWidth - 1), NarrowestTyBitWidth - 1] is representable as
+    // a signed integer in ShAmtsDiff's type before sign-extending.
+    if (DiffBitWidth < 64 &&
+        (!isIntN(DiffBitWidth, -static_cast<int64_t>(WidestTyBitWidth - 1)) ||
+         !isIntN(DiffBitWidth, static_cast<int64_t>(NarrowestTyBitWidth - 1))))
+      return nullptr;
+
+    // An extend of an undef value becomes zero because the high bits are never
+    // completely unknown. Replace `undef` shift amounts with `poison` before
+    // extending so that undef lanes remain poison in the subsequent shift op.
+    ShAmtsDiff = ReplaceUndefsWithPoison(ShAmtsDiff);
+    auto *ExtendedShAmtsDiff = ConstantFoldCastOperand(
+        Instruction::SExt, ShAmtsDiff, ExtendedTy, Q.DL);
+    if (!ExtendedShAmtsDiff)
+      return nullptr;
+    auto *ExtendedNumHighBitsToClear = ConstantFoldBinaryOpOperands(
+        Instruction::Sub, ConstantInt::get(ExtendedTy, WidestTyBitWidth),
+        ExtendedShAmtsDiff, Q.DL);
     if (!ExtendedNumHighBitsToClear)
       return nullptr;
 
