@@ -345,7 +345,7 @@ void AMDGPUPromoteAllocaImpl::setFunctionLimits(const Function &F) {
           IsAMDGCN ? 32 : R600MaxVectorRegs));
   DivergentSelectRatio = CLOpts.promote_alloca_to_vector_select_ratio.value_or(
       F.getFnAttributeAsParsedInteger(
-          "amdgpu-promote-alloca-to-vector-select-ratio", 8));
+          "amdgpu-promote-alloca-to-vector-select-ratio", 16));
   VGPRBudgetRatio = CLOpts.promote_alloca_to_vector_vgpr_ratio.value_or(
       F.getFnAttributeAsParsedInteger(
           "amdgpu-promote-alloca-to-vector-vgpr-ratio", 4));

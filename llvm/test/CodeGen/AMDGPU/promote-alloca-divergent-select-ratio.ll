@@ -3,15 +3,16 @@
 ; RUN: opt -S -mtriple=amdgpu-amd-amdhsa -passes=amdgpu-promote-alloca -amdgpu-promote-alloca-to-lds=0 -amdgpu-promote-alloca-to-vector-limit=512 -amdgpu-promote-alloca-to-vector-select-ratio=1 < %s | FileCheck --check-prefixes=BASE,RATIO1 %s
 ; RUN: opt -S -mtriple=amdgpu-amd-amdhsa -passes=amdgpu-promote-alloca -amdgpu-promote-alloca-to-lds=0 -amdgpu-promote-alloca-to-vector-limit=512 -amdgpu-promote-alloca-to-vector-select-ratio=32 < %s | FileCheck --check-prefixes=BASE,RATIO32 %s
 
-; 16 registers, 2 accesses: chain 16 vs benefit 16, promoted.
+; 16 registers, 2 divergent accesses: chain 32 vs benefit 32, promoted.
 
 define void @i32_16_elements(ptr addrspace(1) %in, ptr %out) #0 {
 ; DEFAULT-LABEL: define void @i32_16_elements(
 ; DEFAULT-SAME: ptr addrspace(1) [[IN:%.*]], ptr [[OUT:%.*]]) #[[ATTR0:[0-9]+]] {
 ; DEFAULT-NEXT:    [[ID:%.*]] = tail call i32 @llvm.amdgcn.workitem.id.x()
-; DEFAULT-NEXT:    [[VEC:%.*]] = load <16 x i32>, ptr addrspace(1) [[IN]], align 64
+; DEFAULT-NEXT:    [[ID_Y:%.*]] = tail call i32 @llvm.amdgcn.workitem.id.y()
 ; DEFAULT-NEXT:    [[ALLOCA:%.*]] = freeze <16 x i32> poison
-; DEFAULT-NEXT:    [[TMP1:%.*]] = freeze <16 x i32> [[VEC]]
+; DEFAULT-NEXT:    [[V0:%.*]] = load i32, ptr addrspace(1) [[IN]], align 4
+; DEFAULT-NEXT:    [[TMP1:%.*]] = insertelement <16 x i32> [[ALLOCA]], i32 [[V0]], i32 [[ID_Y]]
 ; DEFAULT-NEXT:    [[TMP2:%.*]] = extractelement <16 x i32> [[TMP1]], i32 [[ID]]
 ; DEFAULT-NEXT:    store i32 [[TMP2]], ptr [[OUT]], align 4
 ; DEFAULT-NEXT:    ret void
@@ -19,9 +20,11 @@ define void @i32_16_elements(ptr addrspace(1) %in, ptr %out) #0 {
 ; RATIO1-LABEL: define void @i32_16_elements(
 ; RATIO1-SAME: ptr addrspace(1) [[IN:%.*]], ptr [[OUT:%.*]]) #[[ATTR0:[0-9]+]] {
 ; RATIO1-NEXT:    [[ID:%.*]] = tail call i32 @llvm.amdgcn.workitem.id.x()
-; RATIO1-NEXT:    [[VEC:%.*]] = load <16 x i32>, ptr addrspace(1) [[IN]], align 64
+; RATIO1-NEXT:    [[ID_Y:%.*]] = tail call i32 @llvm.amdgcn.workitem.id.y()
 ; RATIO1-NEXT:    [[ALLOCA:%.*]] = alloca [16 x i32], align 16, addrspace(5)
-; RATIO1-NEXT:    store <16 x i32> [[VEC]], ptr addrspace(5) [[ALLOCA]], align 64
+; RATIO1-NEXT:    [[V0:%.*]] = load i32, ptr addrspace(1) [[IN]], align 4
+; RATIO1-NEXT:    [[GEP_Y:%.*]] = getelementptr inbounds [16 x i32], ptr addrspace(5) [[ALLOCA]], i32 0, i32 [[ID_Y]]
+; RATIO1-NEXT:    store i32 [[V0]], ptr addrspace(5) [[GEP_Y]], align 4
 ; RATIO1-NEXT:    [[GEP:%.*]] = getelementptr inbounds [16 x i32], ptr addrspace(5) [[ALLOCA]], i32 0, i32 [[ID]]
 ; RATIO1-NEXT:    [[LOAD:%.*]] = load i32, ptr addrspace(5) [[GEP]], align 4
 ; RATIO1-NEXT:    store i32 [[LOAD]], ptr [[OUT]], align 4
@@ -30,32 +33,37 @@ define void @i32_16_elements(ptr addrspace(1) %in, ptr %out) #0 {
 ; RATIO32-LABEL: define void @i32_16_elements(
 ; RATIO32-SAME: ptr addrspace(1) [[IN:%.*]], ptr [[OUT:%.*]]) #[[ATTR0:[0-9]+]] {
 ; RATIO32-NEXT:    [[ID:%.*]] = tail call i32 @llvm.amdgcn.workitem.id.x()
-; RATIO32-NEXT:    [[VEC:%.*]] = load <16 x i32>, ptr addrspace(1) [[IN]], align 64
+; RATIO32-NEXT:    [[ID_Y:%.*]] = tail call i32 @llvm.amdgcn.workitem.id.y()
 ; RATIO32-NEXT:    [[ALLOCA:%.*]] = freeze <16 x i32> poison
-; RATIO32-NEXT:    [[TMP1:%.*]] = freeze <16 x i32> [[VEC]]
+; RATIO32-NEXT:    [[V0:%.*]] = load i32, ptr addrspace(1) [[IN]], align 4
+; RATIO32-NEXT:    [[TMP1:%.*]] = insertelement <16 x i32> [[ALLOCA]], i32 [[V0]], i32 [[ID_Y]]
 ; RATIO32-NEXT:    [[TMP2:%.*]] = extractelement <16 x i32> [[TMP1]], i32 [[ID]]
 ; RATIO32-NEXT:    store i32 [[TMP2]], ptr [[OUT]], align 4
 ; RATIO32-NEXT:    ret void
 ;
   %id = tail call i32 @llvm.amdgcn.workitem.id.x()
-  %vec = load <16 x i32>, ptr addrspace(1) %in
+  %id.y = tail call i32 @llvm.amdgcn.workitem.id.y()
   %alloca = alloca [16 x i32], align 16, addrspace(5)
-  store <16 x i32> %vec, ptr addrspace(5) %alloca
+  %v0 = load i32, ptr addrspace(1) %in
+  %gep.y = getelementptr inbounds [16 x i32], ptr addrspace(5) %alloca, i32 0, i32 %id.y
+  store i32 %v0, ptr addrspace(5) %gep.y
   %gep = getelementptr inbounds [16 x i32], ptr addrspace(5) %alloca, i32 0, i32 %id
   %load = load i32, ptr addrspace(5) %gep
   store i32 %load, ptr %out
   ret void
 }
 
-; 17 registers, 2 accesses: chain 17 vs benefit 16, rejected.
+; 17 registers, 2 divergent accesses: chain 34 vs benefit 32, rejected.
 
 define void @i32_17_elements(ptr addrspace(1) %in, ptr %out) #0 {
 ; DEFAULT-LABEL: define void @i32_17_elements(
 ; DEFAULT-SAME: ptr addrspace(1) [[IN:%.*]], ptr [[OUT:%.*]]) #[[ATTR0]] {
 ; DEFAULT-NEXT:    [[ID:%.*]] = tail call i32 @llvm.amdgcn.workitem.id.x()
-; DEFAULT-NEXT:    [[VEC:%.*]] = load <17 x i32>, ptr addrspace(1) [[IN]], align 128
+; DEFAULT-NEXT:    [[ID_Y:%.*]] = tail call i32 @llvm.amdgcn.workitem.id.y()
 ; DEFAULT-NEXT:    [[ALLOCA:%.*]] = alloca [17 x i32], align 16, addrspace(5)
-; DEFAULT-NEXT:    store <17 x i32> [[VEC]], ptr addrspace(5) [[ALLOCA]], align 128
+; DEFAULT-NEXT:    [[V0:%.*]] = load i32, ptr addrspace(1) [[IN]], align 4
+; DEFAULT-NEXT:    [[GEP_Y:%.*]] = getelementptr inbounds [17 x i32], ptr addrspace(5) [[ALLOCA]], i32 0, i32 [[ID_Y]]
+; DEFAULT-NEXT:    store i32 [[V0]], ptr addrspace(5) [[GEP_Y]], align 4
 ; DEFAULT-NEXT:    [[GEP:%.*]] = getelementptr inbounds [17 x i32], ptr addrspace(5) [[ALLOCA]], i32 0, i32 [[ID]]
 ; DEFAULT-NEXT:    [[LOAD:%.*]] = load i32, ptr addrspace(5) [[GEP]], align 4
 ; DEFAULT-NEXT:    store i32 [[LOAD]], ptr [[OUT]], align 4
@@ -64,9 +72,11 @@ define void @i32_17_elements(ptr addrspace(1) %in, ptr %out) #0 {
 ; RATIO1-LABEL: define void @i32_17_elements(
 ; RATIO1-SAME: ptr addrspace(1) [[IN:%.*]], ptr [[OUT:%.*]]) #[[ATTR0]] {
 ; RATIO1-NEXT:    [[ID:%.*]] = tail call i32 @llvm.amdgcn.workitem.id.x()
-; RATIO1-NEXT:    [[VEC:%.*]] = load <17 x i32>, ptr addrspace(1) [[IN]], align 128
+; RATIO1-NEXT:    [[ID_Y:%.*]] = tail call i32 @llvm.amdgcn.workitem.id.y()
 ; RATIO1-NEXT:    [[ALLOCA:%.*]] = alloca [17 x i32], align 16, addrspace(5)
-; RATIO1-NEXT:    store <17 x i32> [[VEC]], ptr addrspace(5) [[ALLOCA]], align 128
+; RATIO1-NEXT:    [[V0:%.*]] = load i32, ptr addrspace(1) [[IN]], align 4
+; RATIO1-NEXT:    [[GEP_Y:%.*]] = getelementptr inbounds [17 x i32], ptr addrspace(5) [[ALLOCA]], i32 0, i32 [[ID_Y]]
+; RATIO1-NEXT:    store i32 [[V0]], ptr addrspace(5) [[GEP_Y]], align 4
 ; RATIO1-NEXT:    [[GEP:%.*]] = getelementptr inbounds [17 x i32], ptr addrspace(5) [[ALLOCA]], i32 0, i32 [[ID]]
 ; RATIO1-NEXT:    [[LOAD:%.*]] = load i32, ptr addrspace(5) [[GEP]], align 4
 ; RATIO1-NEXT:    store i32 [[LOAD]], ptr [[OUT]], align 4
@@ -75,78 +85,191 @@ define void @i32_17_elements(ptr addrspace(1) %in, ptr %out) #0 {
 ; RATIO32-LABEL: define void @i32_17_elements(
 ; RATIO32-SAME: ptr addrspace(1) [[IN:%.*]], ptr [[OUT:%.*]]) #[[ATTR0]] {
 ; RATIO32-NEXT:    [[ID:%.*]] = tail call i32 @llvm.amdgcn.workitem.id.x()
-; RATIO32-NEXT:    [[VEC:%.*]] = load <17 x i32>, ptr addrspace(1) [[IN]], align 128
+; RATIO32-NEXT:    [[ID_Y:%.*]] = tail call i32 @llvm.amdgcn.workitem.id.y()
 ; RATIO32-NEXT:    [[ALLOCA:%.*]] = freeze <17 x i32> poison
-; RATIO32-NEXT:    [[TMP1:%.*]] = freeze <17 x i32> [[VEC]]
+; RATIO32-NEXT:    [[V0:%.*]] = load i32, ptr addrspace(1) [[IN]], align 4
+; RATIO32-NEXT:    [[TMP1:%.*]] = insertelement <17 x i32> [[ALLOCA]], i32 [[V0]], i32 [[ID_Y]]
 ; RATIO32-NEXT:    [[TMP2:%.*]] = extractelement <17 x i32> [[TMP1]], i32 [[ID]]
 ; RATIO32-NEXT:    store i32 [[TMP2]], ptr [[OUT]], align 4
 ; RATIO32-NEXT:    ret void
 ;
   %id = tail call i32 @llvm.amdgcn.workitem.id.x()
-  %vec = load <17 x i32>, ptr addrspace(1) %in
+  %id.y = tail call i32 @llvm.amdgcn.workitem.id.y()
   %alloca = alloca [17 x i32], align 16, addrspace(5)
-  store <17 x i32> %vec, ptr addrspace(5) %alloca
+  %v0 = load i32, ptr addrspace(1) %in
+  %gep.y = getelementptr inbounds [17 x i32], ptr addrspace(5) %alloca, i32 0, i32 %id.y
+  store i32 %v0, ptr addrspace(5) %gep.y
   %gep = getelementptr inbounds [17 x i32], ptr addrspace(5) %alloca, i32 0, i32 %id
   %load = load i32, ptr addrspace(5) %gep
   store i32 %load, ptr %out
   ret void
 }
 
-; 32 elements in 16 registers, one select per element: chain 32 vs benefit 16,
-; rejected.
+; 16 elements in 8 registers, one select per element: chain 32 vs benefit 32,
+; promoted.
 
-define void @i16_32_elements(ptr addrspace(1) %in, ptr %out) #0 {
-; DEFAULT-LABEL: define void @i16_32_elements(
+define void @i16_16_elements(ptr addrspace(1) %in, ptr %out) #0 {
+; DEFAULT-LABEL: define void @i16_16_elements(
 ; DEFAULT-SAME: ptr addrspace(1) [[IN:%.*]], ptr [[OUT:%.*]]) #[[ATTR0]] {
 ; DEFAULT-NEXT:    [[ID:%.*]] = tail call i32 @llvm.amdgcn.workitem.id.x()
-; DEFAULT-NEXT:    [[VEC:%.*]] = load <32 x i16>, ptr addrspace(1) [[IN]], align 64
-; DEFAULT-NEXT:    [[ALLOCA:%.*]] = alloca [32 x i16], align 16, addrspace(5)
-; DEFAULT-NEXT:    store <32 x i16> [[VEC]], ptr addrspace(5) [[ALLOCA]], align 64
-; DEFAULT-NEXT:    [[GEP:%.*]] = getelementptr inbounds [32 x i16], ptr addrspace(5) [[ALLOCA]], i32 0, i32 [[ID]]
-; DEFAULT-NEXT:    [[TMP2:%.*]] = load i16, ptr addrspace(5) [[GEP]], align 2
+; DEFAULT-NEXT:    [[ID_Y:%.*]] = tail call i32 @llvm.amdgcn.workitem.id.y()
+; DEFAULT-NEXT:    [[ALLOCA:%.*]] = freeze <16 x i16> poison
+; DEFAULT-NEXT:    [[V0:%.*]] = load i16, ptr addrspace(1) [[IN]], align 2
+; DEFAULT-NEXT:    [[TMP1:%.*]] = insertelement <16 x i16> [[ALLOCA]], i16 [[V0]], i32 [[ID_Y]]
+; DEFAULT-NEXT:    [[TMP2:%.*]] = extractelement <16 x i16> [[TMP1]], i32 [[ID]]
 ; DEFAULT-NEXT:    store i16 [[TMP2]], ptr [[OUT]], align 2
 ; DEFAULT-NEXT:    ret void
 ;
-; RATIO1-LABEL: define void @i16_32_elements(
+; RATIO1-LABEL: define void @i16_16_elements(
 ; RATIO1-SAME: ptr addrspace(1) [[IN:%.*]], ptr [[OUT:%.*]]) #[[ATTR0]] {
 ; RATIO1-NEXT:    [[ID:%.*]] = tail call i32 @llvm.amdgcn.workitem.id.x()
-; RATIO1-NEXT:    [[VEC:%.*]] = load <32 x i16>, ptr addrspace(1) [[IN]], align 64
-; RATIO1-NEXT:    [[ALLOCA:%.*]] = alloca [32 x i16], align 16, addrspace(5)
-; RATIO1-NEXT:    store <32 x i16> [[VEC]], ptr addrspace(5) [[ALLOCA]], align 64
-; RATIO1-NEXT:    [[GEP:%.*]] = getelementptr inbounds [32 x i16], ptr addrspace(5) [[ALLOCA]], i32 0, i32 [[ID]]
+; RATIO1-NEXT:    [[ID_Y:%.*]] = tail call i32 @llvm.amdgcn.workitem.id.y()
+; RATIO1-NEXT:    [[ALLOCA:%.*]] = alloca [16 x i16], align 16, addrspace(5)
+; RATIO1-NEXT:    [[V0:%.*]] = load i16, ptr addrspace(1) [[IN]], align 2
+; RATIO1-NEXT:    [[GEP_Y:%.*]] = getelementptr inbounds [16 x i16], ptr addrspace(5) [[ALLOCA]], i32 0, i32 [[ID_Y]]
+; RATIO1-NEXT:    store i16 [[V0]], ptr addrspace(5) [[GEP_Y]], align 2
+; RATIO1-NEXT:    [[GEP:%.*]] = getelementptr inbounds [16 x i16], ptr addrspace(5) [[ALLOCA]], i32 0, i32 [[ID]]
 ; RATIO1-NEXT:    [[LOAD:%.*]] = load i16, ptr addrspace(5) [[GEP]], align 2
 ; RATIO1-NEXT:    store i16 [[LOAD]], ptr [[OUT]], align 2
 ; RATIO1-NEXT:    ret void
 ;
-; RATIO32-LABEL: define void @i16_32_elements(
+; RATIO32-LABEL: define void @i16_16_elements(
 ; RATIO32-SAME: ptr addrspace(1) [[IN:%.*]], ptr [[OUT:%.*]]) #[[ATTR0]] {
 ; RATIO32-NEXT:    [[ID:%.*]] = tail call i32 @llvm.amdgcn.workitem.id.x()
-; RATIO32-NEXT:    [[VEC:%.*]] = load <32 x i16>, ptr addrspace(1) [[IN]], align 64
-; RATIO32-NEXT:    [[ALLOCA:%.*]] = freeze <32 x i16> poison
-; RATIO32-NEXT:    [[TMP1:%.*]] = freeze <32 x i16> [[VEC]]
-; RATIO32-NEXT:    [[TMP2:%.*]] = extractelement <32 x i16> [[TMP1]], i32 [[ID]]
+; RATIO32-NEXT:    [[ID_Y:%.*]] = tail call i32 @llvm.amdgcn.workitem.id.y()
+; RATIO32-NEXT:    [[ALLOCA:%.*]] = freeze <16 x i16> poison
+; RATIO32-NEXT:    [[V0:%.*]] = load i16, ptr addrspace(1) [[IN]], align 2
+; RATIO32-NEXT:    [[TMP1:%.*]] = insertelement <16 x i16> [[ALLOCA]], i16 [[V0]], i32 [[ID_Y]]
+; RATIO32-NEXT:    [[TMP2:%.*]] = extractelement <16 x i16> [[TMP1]], i32 [[ID]]
 ; RATIO32-NEXT:    store i16 [[TMP2]], ptr [[OUT]], align 2
 ; RATIO32-NEXT:    ret void
 ;
   %id = tail call i32 @llvm.amdgcn.workitem.id.x()
-  %vec = load <32 x i16>, ptr addrspace(1) %in
-  %alloca = alloca [32 x i16], align 16, addrspace(5)
-  store <32 x i16> %vec, ptr addrspace(5) %alloca
-  %gep = getelementptr inbounds [32 x i16], ptr addrspace(5) %alloca, i32 0, i32 %id
+  %id.y = tail call i32 @llvm.amdgcn.workitem.id.y()
+  %alloca = alloca [16 x i16], align 16, addrspace(5)
+  %v0 = load i16, ptr addrspace(1) %in
+  %gep.y = getelementptr inbounds [16 x i16], ptr addrspace(5) %alloca, i32 0, i32 %id.y
+  store i16 %v0, ptr addrspace(5) %gep.y
+  %gep = getelementptr inbounds [16 x i16], ptr addrspace(5) %alloca, i32 0, i32 %id
   %load = load i16, ptr addrspace(5) %gep
   store i16 %load, ptr %out
   ret void
 }
 
-; 9 elements, two selects per element: chain 18 vs benefit 16, rejected.
+; 17 elements in 9 registers, one select per element: chain 34 vs benefit 32,
+; rejected.
+
+define void @i16_17_elements(ptr addrspace(1) %in, ptr %out) #0 {
+; DEFAULT-LABEL: define void @i16_17_elements(
+; DEFAULT-SAME: ptr addrspace(1) [[IN:%.*]], ptr [[OUT:%.*]]) #[[ATTR0]] {
+; DEFAULT-NEXT:    [[ID:%.*]] = tail call i32 @llvm.amdgcn.workitem.id.x()
+; DEFAULT-NEXT:    [[ID_Y:%.*]] = tail call i32 @llvm.amdgcn.workitem.id.y()
+; DEFAULT-NEXT:    [[ALLOCA:%.*]] = alloca [17 x i16], align 16, addrspace(5)
+; DEFAULT-NEXT:    [[V0:%.*]] = load i16, ptr addrspace(1) [[IN]], align 2
+; DEFAULT-NEXT:    [[GEP_Y:%.*]] = getelementptr inbounds [17 x i16], ptr addrspace(5) [[ALLOCA]], i32 0, i32 [[ID_Y]]
+; DEFAULT-NEXT:    store i16 [[V0]], ptr addrspace(5) [[GEP_Y]], align 2
+; DEFAULT-NEXT:    [[GEP:%.*]] = getelementptr inbounds [17 x i16], ptr addrspace(5) [[ALLOCA]], i32 0, i32 [[ID]]
+; DEFAULT-NEXT:    [[LOAD:%.*]] = load i16, ptr addrspace(5) [[GEP]], align 2
+; DEFAULT-NEXT:    store i16 [[LOAD]], ptr [[OUT]], align 2
+; DEFAULT-NEXT:    ret void
+;
+; RATIO1-LABEL: define void @i16_17_elements(
+; RATIO1-SAME: ptr addrspace(1) [[IN:%.*]], ptr [[OUT:%.*]]) #[[ATTR0]] {
+; RATIO1-NEXT:    [[ID:%.*]] = tail call i32 @llvm.amdgcn.workitem.id.x()
+; RATIO1-NEXT:    [[ID_Y:%.*]] = tail call i32 @llvm.amdgcn.workitem.id.y()
+; RATIO1-NEXT:    [[ALLOCA:%.*]] = alloca [17 x i16], align 16, addrspace(5)
+; RATIO1-NEXT:    [[V0:%.*]] = load i16, ptr addrspace(1) [[IN]], align 2
+; RATIO1-NEXT:    [[GEP_Y:%.*]] = getelementptr inbounds [17 x i16], ptr addrspace(5) [[ALLOCA]], i32 0, i32 [[ID_Y]]
+; RATIO1-NEXT:    store i16 [[V0]], ptr addrspace(5) [[GEP_Y]], align 2
+; RATIO1-NEXT:    [[GEP:%.*]] = getelementptr inbounds [17 x i16], ptr addrspace(5) [[ALLOCA]], i32 0, i32 [[ID]]
+; RATIO1-NEXT:    [[LOAD:%.*]] = load i16, ptr addrspace(5) [[GEP]], align 2
+; RATIO1-NEXT:    store i16 [[LOAD]], ptr [[OUT]], align 2
+; RATIO1-NEXT:    ret void
+;
+; RATIO32-LABEL: define void @i16_17_elements(
+; RATIO32-SAME: ptr addrspace(1) [[IN:%.*]], ptr [[OUT:%.*]]) #[[ATTR0]] {
+; RATIO32-NEXT:    [[ID:%.*]] = tail call i32 @llvm.amdgcn.workitem.id.x()
+; RATIO32-NEXT:    [[ID_Y:%.*]] = tail call i32 @llvm.amdgcn.workitem.id.y()
+; RATIO32-NEXT:    [[ALLOCA:%.*]] = freeze <17 x i16> poison
+; RATIO32-NEXT:    [[V0:%.*]] = load i16, ptr addrspace(1) [[IN]], align 2
+; RATIO32-NEXT:    [[TMP1:%.*]] = insertelement <17 x i16> [[ALLOCA]], i16 [[V0]], i32 [[ID_Y]]
+; RATIO32-NEXT:    [[TMP2:%.*]] = extractelement <17 x i16> [[TMP1]], i32 [[ID]]
+; RATIO32-NEXT:    store i16 [[TMP2]], ptr [[OUT]], align 2
+; RATIO32-NEXT:    ret void
+;
+  %id = tail call i32 @llvm.amdgcn.workitem.id.x()
+  %id.y = tail call i32 @llvm.amdgcn.workitem.id.y()
+  %alloca = alloca [17 x i16], align 16, addrspace(5)
+  %v0 = load i16, ptr addrspace(1) %in
+  %gep.y = getelementptr inbounds [17 x i16], ptr addrspace(5) %alloca, i32 0, i32 %id.y
+  store i16 %v0, ptr addrspace(5) %gep.y
+  %gep = getelementptr inbounds [17 x i16], ptr addrspace(5) %alloca, i32 0, i32 %id
+  %load = load i16, ptr addrspace(5) %gep
+  store i16 %load, ptr %out
+  ret void
+}
+
+; 8 elements, two selects per element: chain 32 vs benefit 32, promoted.
+
+define void @i64_8_elements(ptr addrspace(1) %in, ptr %out) #0 {
+; DEFAULT-LABEL: define void @i64_8_elements(
+; DEFAULT-SAME: ptr addrspace(1) [[IN:%.*]], ptr [[OUT:%.*]]) #[[ATTR0]] {
+; DEFAULT-NEXT:    [[ID:%.*]] = tail call i32 @llvm.amdgcn.workitem.id.x()
+; DEFAULT-NEXT:    [[ID_Y:%.*]] = tail call i32 @llvm.amdgcn.workitem.id.y()
+; DEFAULT-NEXT:    [[ALLOCA:%.*]] = freeze <8 x i64> poison
+; DEFAULT-NEXT:    [[V0:%.*]] = load i64, ptr addrspace(1) [[IN]], align 8
+; DEFAULT-NEXT:    [[TMP1:%.*]] = insertelement <8 x i64> [[ALLOCA]], i64 [[V0]], i32 [[ID_Y]]
+; DEFAULT-NEXT:    [[TMP2:%.*]] = extractelement <8 x i64> [[TMP1]], i32 [[ID]]
+; DEFAULT-NEXT:    store i64 [[TMP2]], ptr [[OUT]], align 8
+; DEFAULT-NEXT:    ret void
+;
+; RATIO1-LABEL: define void @i64_8_elements(
+; RATIO1-SAME: ptr addrspace(1) [[IN:%.*]], ptr [[OUT:%.*]]) #[[ATTR0]] {
+; RATIO1-NEXT:    [[ID:%.*]] = tail call i32 @llvm.amdgcn.workitem.id.x()
+; RATIO1-NEXT:    [[ID_Y:%.*]] = tail call i32 @llvm.amdgcn.workitem.id.y()
+; RATIO1-NEXT:    [[ALLOCA:%.*]] = alloca [8 x i64], align 16, addrspace(5)
+; RATIO1-NEXT:    [[V0:%.*]] = load i64, ptr addrspace(1) [[IN]], align 8
+; RATIO1-NEXT:    [[GEP_Y:%.*]] = getelementptr inbounds [8 x i64], ptr addrspace(5) [[ALLOCA]], i32 0, i32 [[ID_Y]]
+; RATIO1-NEXT:    store i64 [[V0]], ptr addrspace(5) [[GEP_Y]], align 8
+; RATIO1-NEXT:    [[GEP:%.*]] = getelementptr inbounds [8 x i64], ptr addrspace(5) [[ALLOCA]], i32 0, i32 [[ID]]
+; RATIO1-NEXT:    [[LOAD:%.*]] = load i64, ptr addrspace(5) [[GEP]], align 8
+; RATIO1-NEXT:    store i64 [[LOAD]], ptr [[OUT]], align 8
+; RATIO1-NEXT:    ret void
+;
+; RATIO32-LABEL: define void @i64_8_elements(
+; RATIO32-SAME: ptr addrspace(1) [[IN:%.*]], ptr [[OUT:%.*]]) #[[ATTR0]] {
+; RATIO32-NEXT:    [[ID:%.*]] = tail call i32 @llvm.amdgcn.workitem.id.x()
+; RATIO32-NEXT:    [[ID_Y:%.*]] = tail call i32 @llvm.amdgcn.workitem.id.y()
+; RATIO32-NEXT:    [[ALLOCA:%.*]] = freeze <8 x i64> poison
+; RATIO32-NEXT:    [[V0:%.*]] = load i64, ptr addrspace(1) [[IN]], align 8
+; RATIO32-NEXT:    [[TMP1:%.*]] = insertelement <8 x i64> [[ALLOCA]], i64 [[V0]], i32 [[ID_Y]]
+; RATIO32-NEXT:    [[TMP2:%.*]] = extractelement <8 x i64> [[TMP1]], i32 [[ID]]
+; RATIO32-NEXT:    store i64 [[TMP2]], ptr [[OUT]], align 8
+; RATIO32-NEXT:    ret void
+;
+  %id = tail call i32 @llvm.amdgcn.workitem.id.x()
+  %id.y = tail call i32 @llvm.amdgcn.workitem.id.y()
+  %alloca = alloca [8 x i64], align 16, addrspace(5)
+  %v0 = load i64, ptr addrspace(1) %in
+  %gep.y = getelementptr inbounds [8 x i64], ptr addrspace(5) %alloca, i32 0, i32 %id.y
+  store i64 %v0, ptr addrspace(5) %gep.y
+  %gep = getelementptr inbounds [8 x i64], ptr addrspace(5) %alloca, i32 0, i32 %id
+  %load = load i64, ptr addrspace(5) %gep
+  store i64 %load, ptr %out
+  ret void
+}
+
+; 9 elements, two selects per element: chain 36 vs benefit 32, rejected.
 
 define void @i64_9_elements(ptr addrspace(1) %in, ptr %out) #0 {
 ; DEFAULT-LABEL: define void @i64_9_elements(
 ; DEFAULT-SAME: ptr addrspace(1) [[IN:%.*]], ptr [[OUT:%.*]]) #[[ATTR0]] {
 ; DEFAULT-NEXT:    [[ID:%.*]] = tail call i32 @llvm.amdgcn.workitem.id.x()
-; DEFAULT-NEXT:    [[VEC:%.*]] = load <9 x i64>, ptr addrspace(1) [[IN]], align 128
+; DEFAULT-NEXT:    [[ID_Y:%.*]] = tail call i32 @llvm.amdgcn.workitem.id.y()
 ; DEFAULT-NEXT:    [[ALLOCA:%.*]] = alloca [9 x i64], align 16, addrspace(5)
-; DEFAULT-NEXT:    store <9 x i64> [[VEC]], ptr addrspace(5) [[ALLOCA]], align 128
+; DEFAULT-NEXT:    [[V0:%.*]] = load i64, ptr addrspace(1) [[IN]], align 8
+; DEFAULT-NEXT:    [[GEP_Y:%.*]] = getelementptr inbounds [9 x i64], ptr addrspace(5) [[ALLOCA]], i32 0, i32 [[ID_Y]]
+; DEFAULT-NEXT:    store i64 [[V0]], ptr addrspace(5) [[GEP_Y]], align 8
 ; DEFAULT-NEXT:    [[GEP:%.*]] = getelementptr inbounds [9 x i64], ptr addrspace(5) [[ALLOCA]], i32 0, i32 [[ID]]
 ; DEFAULT-NEXT:    [[LOAD:%.*]] = load i64, ptr addrspace(5) [[GEP]], align 8
 ; DEFAULT-NEXT:    store i64 [[LOAD]], ptr [[OUT]], align 8
@@ -155,9 +278,11 @@ define void @i64_9_elements(ptr addrspace(1) %in, ptr %out) #0 {
 ; RATIO1-LABEL: define void @i64_9_elements(
 ; RATIO1-SAME: ptr addrspace(1) [[IN:%.*]], ptr [[OUT:%.*]]) #[[ATTR0]] {
 ; RATIO1-NEXT:    [[ID:%.*]] = tail call i32 @llvm.amdgcn.workitem.id.x()
-; RATIO1-NEXT:    [[VEC:%.*]] = load <9 x i64>, ptr addrspace(1) [[IN]], align 128
+; RATIO1-NEXT:    [[ID_Y:%.*]] = tail call i32 @llvm.amdgcn.workitem.id.y()
 ; RATIO1-NEXT:    [[ALLOCA:%.*]] = alloca [9 x i64], align 16, addrspace(5)
-; RATIO1-NEXT:    store <9 x i64> [[VEC]], ptr addrspace(5) [[ALLOCA]], align 128
+; RATIO1-NEXT:    [[V0:%.*]] = load i64, ptr addrspace(1) [[IN]], align 8
+; RATIO1-NEXT:    [[GEP_Y:%.*]] = getelementptr inbounds [9 x i64], ptr addrspace(5) [[ALLOCA]], i32 0, i32 [[ID_Y]]
+; RATIO1-NEXT:    store i64 [[V0]], ptr addrspace(5) [[GEP_Y]], align 8
 ; RATIO1-NEXT:    [[GEP:%.*]] = getelementptr inbounds [9 x i64], ptr addrspace(5) [[ALLOCA]], i32 0, i32 [[ID]]
 ; RATIO1-NEXT:    [[LOAD:%.*]] = load i64, ptr addrspace(5) [[GEP]], align 8
 ; RATIO1-NEXT:    store i64 [[LOAD]], ptr [[OUT]], align 8
@@ -166,17 +291,20 @@ define void @i64_9_elements(ptr addrspace(1) %in, ptr %out) #0 {
 ; RATIO32-LABEL: define void @i64_9_elements(
 ; RATIO32-SAME: ptr addrspace(1) [[IN:%.*]], ptr [[OUT:%.*]]) #[[ATTR0]] {
 ; RATIO32-NEXT:    [[ID:%.*]] = tail call i32 @llvm.amdgcn.workitem.id.x()
-; RATIO32-NEXT:    [[VEC:%.*]] = load <9 x i64>, ptr addrspace(1) [[IN]], align 128
+; RATIO32-NEXT:    [[ID_Y:%.*]] = tail call i32 @llvm.amdgcn.workitem.id.y()
 ; RATIO32-NEXT:    [[ALLOCA:%.*]] = freeze <9 x i64> poison
-; RATIO32-NEXT:    [[TMP1:%.*]] = freeze <9 x i64> [[VEC]]
+; RATIO32-NEXT:    [[V0:%.*]] = load i64, ptr addrspace(1) [[IN]], align 8
+; RATIO32-NEXT:    [[TMP1:%.*]] = insertelement <9 x i64> [[ALLOCA]], i64 [[V0]], i32 [[ID_Y]]
 ; RATIO32-NEXT:    [[TMP2:%.*]] = extractelement <9 x i64> [[TMP1]], i32 [[ID]]
 ; RATIO32-NEXT:    store i64 [[TMP2]], ptr [[OUT]], align 8
 ; RATIO32-NEXT:    ret void
 ;
   %id = tail call i32 @llvm.amdgcn.workitem.id.x()
-  %vec = load <9 x i64>, ptr addrspace(1) %in
+  %id.y = tail call i32 @llvm.amdgcn.workitem.id.y()
   %alloca = alloca [9 x i64], align 16, addrspace(5)
-  store <9 x i64> %vec, ptr addrspace(5) %alloca
+  %v0 = load i64, ptr addrspace(1) %in
+  %gep.y = getelementptr inbounds [9 x i64], ptr addrspace(5) %alloca, i32 0, i32 %id.y
+  store i64 %v0, ptr addrspace(5) %gep.y
   %gep = getelementptr inbounds [9 x i64], ptr addrspace(5) %alloca, i32 0, i32 %id
   %load = load i64, ptr addrspace(5) %gep
   store i64 %load, ptr %out
@@ -204,7 +332,7 @@ define void @uniform_index_24_elements(ptr addrspace(1) %in, ptr %out, i32 inreg
   ret void
 }
 
-; 32 registers, 5 accesses (4 constant, 1 divergent): chain 32 vs benefit 40,
+; 32 registers, 5 accesses (4 constant, 1 divergent): chain 32 vs benefit 80,
 ; promoted.
 
 define void @divergent_with_many_constant_accesses(ptr addrspace(1) %in, ptr %out) #0 {
@@ -291,7 +419,7 @@ define void @divergent_shared_index(ptr addrspace(1) %in, ptr %out) #0 {
   ret void
 }
 
-; Two distinct divergent indices cost two select chains: 32 vs benefit 16,
+; Two distinct divergent indices cost two select chains: 64 vs benefit 32,
 ; rejected.
 
 define void @two_divergent_indices(ptr addrspace(1) %in, ptr %out) #0 {
@@ -299,9 +427,9 @@ define void @two_divergent_indices(ptr addrspace(1) %in, ptr %out) #0 {
 ; DEFAULT-SAME: ptr addrspace(1) [[IN:%.*]], ptr [[OUT:%.*]]) #[[ATTR0]] {
 ; DEFAULT-NEXT:    [[ID:%.*]] = tail call i32 @llvm.amdgcn.workitem.id.x()
 ; DEFAULT-NEXT:    [[ID2:%.*]] = tail call i32 @llvm.amdgcn.workitem.id.y()
-; DEFAULT-NEXT:    [[ALLOCA:%.*]] = alloca [16 x i32], align 16, addrspace(5)
-; DEFAULT-NEXT:    [[GEP:%.*]] = getelementptr inbounds [16 x i32], ptr addrspace(5) [[ALLOCA]], i32 0, i32 [[ID]]
-; DEFAULT-NEXT:    [[GEP2:%.*]] = getelementptr inbounds [16 x i32], ptr addrspace(5) [[ALLOCA]], i32 0, i32 [[ID2]]
+; DEFAULT-NEXT:    [[ALLOCA:%.*]] = alloca [32 x i32], align 16, addrspace(5)
+; DEFAULT-NEXT:    [[GEP:%.*]] = getelementptr inbounds [32 x i32], ptr addrspace(5) [[ALLOCA]], i32 0, i32 [[ID]]
+; DEFAULT-NEXT:    [[GEP2:%.*]] = getelementptr inbounds [32 x i32], ptr addrspace(5) [[ALLOCA]], i32 0, i32 [[ID2]]
 ; DEFAULT-NEXT:    [[V0:%.*]] = load i32, ptr addrspace(1) [[IN]], align 4
 ; DEFAULT-NEXT:    store i32 [[V0]], ptr addrspace(5) [[GEP]], align 4
 ; DEFAULT-NEXT:    [[LOAD:%.*]] = load i32, ptr addrspace(5) [[GEP2]], align 4
@@ -312,9 +440,9 @@ define void @two_divergent_indices(ptr addrspace(1) %in, ptr %out) #0 {
 ; RATIO1-SAME: ptr addrspace(1) [[IN:%.*]], ptr [[OUT:%.*]]) #[[ATTR0]] {
 ; RATIO1-NEXT:    [[ID:%.*]] = tail call i32 @llvm.amdgcn.workitem.id.x()
 ; RATIO1-NEXT:    [[ID2:%.*]] = tail call i32 @llvm.amdgcn.workitem.id.y()
-; RATIO1-NEXT:    [[ALLOCA:%.*]] = alloca [16 x i32], align 16, addrspace(5)
-; RATIO1-NEXT:    [[GEP:%.*]] = getelementptr inbounds [16 x i32], ptr addrspace(5) [[ALLOCA]], i32 0, i32 [[ID]]
-; RATIO1-NEXT:    [[GEP2:%.*]] = getelementptr inbounds [16 x i32], ptr addrspace(5) [[ALLOCA]], i32 0, i32 [[ID2]]
+; RATIO1-NEXT:    [[ALLOCA:%.*]] = alloca [32 x i32], align 16, addrspace(5)
+; RATIO1-NEXT:    [[GEP:%.*]] = getelementptr inbounds [32 x i32], ptr addrspace(5) [[ALLOCA]], i32 0, i32 [[ID]]
+; RATIO1-NEXT:    [[GEP2:%.*]] = getelementptr inbounds [32 x i32], ptr addrspace(5) [[ALLOCA]], i32 0, i32 [[ID2]]
 ; RATIO1-NEXT:    [[V0:%.*]] = load i32, ptr addrspace(1) [[IN]], align 4
 ; RATIO1-NEXT:    store i32 [[V0]], ptr addrspace(5) [[GEP]], align 4
 ; RATIO1-NEXT:    [[LOAD:%.*]] = load i32, ptr addrspace(5) [[GEP2]], align 4
@@ -325,18 +453,18 @@ define void @two_divergent_indices(ptr addrspace(1) %in, ptr %out) #0 {
 ; RATIO32-SAME: ptr addrspace(1) [[IN:%.*]], ptr [[OUT:%.*]]) #[[ATTR0]] {
 ; RATIO32-NEXT:    [[ID:%.*]] = tail call i32 @llvm.amdgcn.workitem.id.x()
 ; RATIO32-NEXT:    [[ID2:%.*]] = tail call i32 @llvm.amdgcn.workitem.id.y()
-; RATIO32-NEXT:    [[ALLOCA:%.*]] = freeze <16 x i32> poison
+; RATIO32-NEXT:    [[ALLOCA:%.*]] = freeze <32 x i32> poison
 ; RATIO32-NEXT:    [[V0:%.*]] = load i32, ptr addrspace(1) [[IN]], align 4
-; RATIO32-NEXT:    [[TMP1:%.*]] = insertelement <16 x i32> [[ALLOCA]], i32 [[V0]], i32 [[ID]]
-; RATIO32-NEXT:    [[TMP2:%.*]] = extractelement <16 x i32> [[TMP1]], i32 [[ID2]]
+; RATIO32-NEXT:    [[TMP1:%.*]] = insertelement <32 x i32> [[ALLOCA]], i32 [[V0]], i32 [[ID]]
+; RATIO32-NEXT:    [[TMP2:%.*]] = extractelement <32 x i32> [[TMP1]], i32 [[ID2]]
 ; RATIO32-NEXT:    store i32 [[TMP2]], ptr [[OUT]], align 4
 ; RATIO32-NEXT:    ret void
 ;
   %id = tail call i32 @llvm.amdgcn.workitem.id.x()
   %id2 = tail call i32 @llvm.amdgcn.workitem.id.y()
-  %alloca = alloca [16 x i32], align 16, addrspace(5)
-  %gep = getelementptr inbounds [16 x i32], ptr addrspace(5) %alloca, i32 0, i32 %id
-  %gep2 = getelementptr inbounds [16 x i32], ptr addrspace(5) %alloca, i32 0, i32 %id2
+  %alloca = alloca [32 x i32], align 16, addrspace(5)
+  %gep = getelementptr inbounds [32 x i32], ptr addrspace(5) %alloca, i32 0, i32 %id
+  %gep2 = getelementptr inbounds [32 x i32], ptr addrspace(5) %alloca, i32 0, i32 %id2
   %v0 = load i32, ptr addrspace(1) %in
   store i32 %v0, ptr addrspace(5) %gep
   %load = load i32, ptr addrspace(5) %gep2
@@ -344,7 +472,8 @@ define void @two_divergent_indices(ptr addrspace(1) %in, ptr %out) #0 {
   ret void
 }
 
-; 32 registers, 2 accesses with temporal divergence, rejected.
+; 32 registers, 3 accesses (1 constant, 2 with temporal divergence): chain 64
+; vs benefit 48, rejected.
 
 define void @temporal_divergent_index(ptr addrspace(1) %in, ptr %out) #0 {
 ; DEFAULT-LABEL: define void @temporal_divergent_index(
@@ -362,9 +491,12 @@ define void @temporal_divergent_index(ptr addrspace(1) %in, ptr %out) #0 {
 ; DEFAULT-NEXT:    [[COND:%.*]] = icmp ult i32 [[I_NEXT]], [[ID]]
 ; DEFAULT-NEXT:    br i1 [[COND]], label %[[LOOP]], label %[[EXIT:.*]]
 ; DEFAULT:       [[EXIT]]:
-; DEFAULT-NEXT:    [[GEP:%.*]] = getelementptr inbounds [32 x i32], ptr addrspace(5) [[ALLOCA]], i32 0, i32 [[I_NEXT]]
-; DEFAULT-NEXT:    [[LOAD:%.*]] = load i32, ptr addrspace(5) [[GEP]], align 4
-; DEFAULT-NEXT:    store i32 [[LOAD]], ptr [[OUT]], align 4
+; DEFAULT-NEXT:    [[GEP:%.*]] = getelementptr inbounds [32 x i32], ptr addrspace(5) [[ALLOCA]], i32 0, i32 [[I]]
+; DEFAULT-NEXT:    [[GEP_NEXT:%.*]] = getelementptr inbounds [32 x i32], ptr addrspace(5) [[ALLOCA]], i32 0, i32 [[I_NEXT]]
+; DEFAULT-NEXT:    [[L0:%.*]] = load i32, ptr addrspace(5) [[GEP]], align 4
+; DEFAULT-NEXT:    [[L1:%.*]] = load i32, ptr addrspace(5) [[GEP_NEXT]], align 4
+; DEFAULT-NEXT:    [[SUM:%.*]] = add i32 [[L0]], [[L1]]
+; DEFAULT-NEXT:    store i32 [[SUM]], ptr [[OUT]], align 4
 ; DEFAULT-NEXT:    ret void
 ;
 ; RATIO1-LABEL: define void @temporal_divergent_index(
@@ -382,9 +514,12 @@ define void @temporal_divergent_index(ptr addrspace(1) %in, ptr %out) #0 {
 ; RATIO1-NEXT:    [[COND:%.*]] = icmp ult i32 [[I_NEXT]], [[ID]]
 ; RATIO1-NEXT:    br i1 [[COND]], label %[[LOOP]], label %[[EXIT:.*]]
 ; RATIO1:       [[EXIT]]:
-; RATIO1-NEXT:    [[GEP:%.*]] = getelementptr inbounds [32 x i32], ptr addrspace(5) [[ALLOCA]], i32 0, i32 [[I_NEXT]]
-; RATIO1-NEXT:    [[LOAD:%.*]] = load i32, ptr addrspace(5) [[GEP]], align 4
-; RATIO1-NEXT:    store i32 [[LOAD]], ptr [[OUT]], align 4
+; RATIO1-NEXT:    [[GEP:%.*]] = getelementptr inbounds [32 x i32], ptr addrspace(5) [[ALLOCA]], i32 0, i32 [[I]]
+; RATIO1-NEXT:    [[GEP_NEXT:%.*]] = getelementptr inbounds [32 x i32], ptr addrspace(5) [[ALLOCA]], i32 0, i32 [[I_NEXT]]
+; RATIO1-NEXT:    [[L0:%.*]] = load i32, ptr addrspace(5) [[GEP]], align 4
+; RATIO1-NEXT:    [[L1:%.*]] = load i32, ptr addrspace(5) [[GEP_NEXT]], align 4
+; RATIO1-NEXT:    [[SUM:%.*]] = add i32 [[L0]], [[L1]]
+; RATIO1-NEXT:    store i32 [[SUM]], ptr [[OUT]], align 4
 ; RATIO1-NEXT:    ret void
 ;
 ; RATIO32-LABEL: define void @temporal_divergent_index(
@@ -401,8 +536,10 @@ define void @temporal_divergent_index(ptr addrspace(1) %in, ptr %out) #0 {
 ; RATIO32-NEXT:    [[COND:%.*]] = icmp ult i32 [[I_NEXT]], [[ID]]
 ; RATIO32-NEXT:    br i1 [[COND]], label %[[LOOP]], label %[[EXIT:.*]]
 ; RATIO32:       [[EXIT]]:
-; RATIO32-NEXT:    [[TMP1:%.*]] = extractelement <32 x i32> [[TMP0]], i32 [[I_NEXT]]
-; RATIO32-NEXT:    store i32 [[TMP1]], ptr [[OUT]], align 4
+; RATIO32-NEXT:    [[TMP1:%.*]] = extractelement <32 x i32> [[TMP0]], i32 [[I]]
+; RATIO32-NEXT:    [[TMP2:%.*]] = extractelement <32 x i32> [[TMP0]], i32 [[I_NEXT]]
+; RATIO32-NEXT:    [[SUM:%.*]] = add i32 [[TMP1]], [[TMP2]]
+; RATIO32-NEXT:    store i32 [[SUM]], ptr [[OUT]], align 4
 ; RATIO32-NEXT:    ret void
 ;
 entry:
@@ -420,25 +557,28 @@ loop:
   br i1 %cond, label %loop, label %exit
 
 exit:
-  %gep = getelementptr inbounds [32 x i32], ptr addrspace(5) %alloca, i32 0, i32 %i.next
-  %load = load i32, ptr addrspace(5) %gep
-  store i32 %load, ptr %out
+  %gep = getelementptr inbounds [32 x i32], ptr addrspace(5) %alloca, i32 0, i32 %i
+  %gep.next = getelementptr inbounds [32 x i32], ptr addrspace(5) %alloca, i32 0, i32 %i.next
+  %l0 = load i32, ptr addrspace(5) %gep
+  %l1 = load i32, ptr addrspace(5) %gep.next
+  %sum = add i32 %l0, %l1
+  store i32 %sum, ptr %out
   ret void
 }
 
 ; Every divergent access needs its own select chain, even through the same
-; index, unless they fold against each other. 16 registers, 5 accesses (1
-; constant, 4 divergent): chain 4 * 16 vs benefit 40, rejected.
+; index, unless they fold against each other. 32 registers, 5 accesses (1
+; constant, 4 divergent): chain 4 * 32 vs benefit 80, rejected.
 
 define void @many_divergent_accesses(ptr addrspace(1) %in, ptr %out) #0 {
 ; DEFAULT-LABEL: define void @many_divergent_accesses(
 ; DEFAULT-SAME: ptr addrspace(1) [[IN:%.*]], ptr [[OUT:%.*]]) #[[ATTR0]] {
 ; DEFAULT-NEXT:    [[ID:%.*]] = tail call i32 @llvm.amdgcn.workitem.id.x()
-; DEFAULT-NEXT:    [[ALLOCA:%.*]] = alloca [16 x i32], align 16, addrspace(5)
+; DEFAULT-NEXT:    [[ALLOCA:%.*]] = alloca [32 x i32], align 16, addrspace(5)
 ; DEFAULT-NEXT:    [[V0:%.*]] = load i32, ptr addrspace(1) [[IN]], align 4
-; DEFAULT-NEXT:    [[GEP0:%.*]] = getelementptr inbounds [16 x i32], ptr addrspace(5) [[ALLOCA]], i32 0, i32 0
+; DEFAULT-NEXT:    [[GEP0:%.*]] = getelementptr inbounds [32 x i32], ptr addrspace(5) [[ALLOCA]], i32 0, i32 0
 ; DEFAULT-NEXT:    store i32 [[V0]], ptr addrspace(5) [[GEP0]], align 4
-; DEFAULT-NEXT:    [[GEP:%.*]] = getelementptr inbounds [16 x i32], ptr addrspace(5) [[ALLOCA]], i32 0, i32 [[ID]]
+; DEFAULT-NEXT:    [[GEP:%.*]] = getelementptr inbounds [32 x i32], ptr addrspace(5) [[ALLOCA]], i32 0, i32 [[ID]]
 ; DEFAULT-NEXT:    [[L0:%.*]] = load i32, ptr addrspace(5) [[GEP]], align 4
 ; DEFAULT-NEXT:    [[L1:%.*]] = load i32, ptr addrspace(5) [[GEP]], align 4
 ; DEFAULT-NEXT:    [[L2:%.*]] = load i32, ptr addrspace(5) [[GEP]], align 4
@@ -452,11 +592,11 @@ define void @many_divergent_accesses(ptr addrspace(1) %in, ptr %out) #0 {
 ; RATIO1-LABEL: define void @many_divergent_accesses(
 ; RATIO1-SAME: ptr addrspace(1) [[IN:%.*]], ptr [[OUT:%.*]]) #[[ATTR0]] {
 ; RATIO1-NEXT:    [[ID:%.*]] = tail call i32 @llvm.amdgcn.workitem.id.x()
-; RATIO1-NEXT:    [[ALLOCA:%.*]] = alloca [16 x i32], align 16, addrspace(5)
+; RATIO1-NEXT:    [[ALLOCA:%.*]] = alloca [32 x i32], align 16, addrspace(5)
 ; RATIO1-NEXT:    [[V0:%.*]] = load i32, ptr addrspace(1) [[IN]], align 4
-; RATIO1-NEXT:    [[GEP0:%.*]] = getelementptr inbounds [16 x i32], ptr addrspace(5) [[ALLOCA]], i32 0, i32 0
+; RATIO1-NEXT:    [[GEP0:%.*]] = getelementptr inbounds [32 x i32], ptr addrspace(5) [[ALLOCA]], i32 0, i32 0
 ; RATIO1-NEXT:    store i32 [[V0]], ptr addrspace(5) [[GEP0]], align 4
-; RATIO1-NEXT:    [[GEP:%.*]] = getelementptr inbounds [16 x i32], ptr addrspace(5) [[ALLOCA]], i32 0, i32 [[ID]]
+; RATIO1-NEXT:    [[GEP:%.*]] = getelementptr inbounds [32 x i32], ptr addrspace(5) [[ALLOCA]], i32 0, i32 [[ID]]
 ; RATIO1-NEXT:    [[L0:%.*]] = load i32, ptr addrspace(5) [[GEP]], align 4
 ; RATIO1-NEXT:    [[L1:%.*]] = load i32, ptr addrspace(5) [[GEP]], align 4
 ; RATIO1-NEXT:    [[L2:%.*]] = load i32, ptr addrspace(5) [[GEP]], align 4
@@ -470,13 +610,13 @@ define void @many_divergent_accesses(ptr addrspace(1) %in, ptr %out) #0 {
 ; RATIO32-LABEL: define void @many_divergent_accesses(
 ; RATIO32-SAME: ptr addrspace(1) [[IN:%.*]], ptr [[OUT:%.*]]) #[[ATTR0]] {
 ; RATIO32-NEXT:    [[ID:%.*]] = tail call i32 @llvm.amdgcn.workitem.id.x()
-; RATIO32-NEXT:    [[ALLOCA:%.*]] = freeze <16 x i32> poison
+; RATIO32-NEXT:    [[ALLOCA:%.*]] = freeze <32 x i32> poison
 ; RATIO32-NEXT:    [[V0:%.*]] = load i32, ptr addrspace(1) [[IN]], align 4
-; RATIO32-NEXT:    [[TMP1:%.*]] = insertelement <16 x i32> [[ALLOCA]], i32 [[V0]], i32 0
-; RATIO32-NEXT:    [[TMP2:%.*]] = extractelement <16 x i32> [[TMP1]], i32 [[ID]]
-; RATIO32-NEXT:    [[TMP3:%.*]] = extractelement <16 x i32> [[TMP1]], i32 [[ID]]
-; RATIO32-NEXT:    [[TMP4:%.*]] = extractelement <16 x i32> [[TMP1]], i32 [[ID]]
-; RATIO32-NEXT:    [[TMP5:%.*]] = extractelement <16 x i32> [[TMP1]], i32 [[ID]]
+; RATIO32-NEXT:    [[TMP1:%.*]] = insertelement <32 x i32> [[ALLOCA]], i32 [[V0]], i32 0
+; RATIO32-NEXT:    [[TMP2:%.*]] = extractelement <32 x i32> [[TMP1]], i32 [[ID]]
+; RATIO32-NEXT:    [[TMP3:%.*]] = extractelement <32 x i32> [[TMP1]], i32 [[ID]]
+; RATIO32-NEXT:    [[TMP4:%.*]] = extractelement <32 x i32> [[TMP1]], i32 [[ID]]
+; RATIO32-NEXT:    [[TMP5:%.*]] = extractelement <32 x i32> [[TMP1]], i32 [[ID]]
 ; RATIO32-NEXT:    [[S0:%.*]] = add i32 [[TMP2]], [[TMP3]]
 ; RATIO32-NEXT:    [[S1:%.*]] = add i32 [[TMP4]], [[TMP5]]
 ; RATIO32-NEXT:    [[S2:%.*]] = add i32 [[S0]], [[S1]]
@@ -484,11 +624,11 @@ define void @many_divergent_accesses(ptr addrspace(1) %in, ptr %out) #0 {
 ; RATIO32-NEXT:    ret void
 ;
   %id = tail call i32 @llvm.amdgcn.workitem.id.x()
-  %alloca = alloca [16 x i32], align 16, addrspace(5)
+  %alloca = alloca [32 x i32], align 16, addrspace(5)
   %v0 = load i32, ptr addrspace(1) %in
-  %gep0 = getelementptr inbounds [16 x i32], ptr addrspace(5) %alloca, i32 0, i32 0
+  %gep0 = getelementptr inbounds [32 x i32], ptr addrspace(5) %alloca, i32 0, i32 0
   store i32 %v0, ptr addrspace(5) %gep0
-  %gep = getelementptr inbounds [16 x i32], ptr addrspace(5) %alloca, i32 0, i32 %id
+  %gep = getelementptr inbounds [32 x i32], ptr addrspace(5) %alloca, i32 0, i32 %id
   %l0 = load i32, ptr addrspace(5) %gep
   %l1 = load i32, ptr addrspace(5) %gep
   %l2 = load i32, ptr addrspace(5) %gep
@@ -501,7 +641,7 @@ define void @many_divergent_accesses(ptr addrspace(1) %in, ptr %out) #0 {
 }
 
 ; The same variable index with different constant offsets is not a shared
-; index. 32 registers, 3 divergent accesses: chain 96 vs benefit 24, rejected.
+; index. 32 registers, 3 divergent accesses: chain 96 vs benefit 48, rejected.
 
 define void @divergent_same_var_index_different_offsets(ptr addrspace(1) %in, ptr %out) #0 {
 ; DEFAULT-LABEL: define void @divergent_same_var_index_different_offsets(
@@ -568,9 +708,9 @@ define void @same_divergent_index_loop(ptr addrspace(1) %out, i32 %n) #0 {
 ; DEFAULT-SAME: ptr addrspace(1) [[OUT:%.*]], i32 [[N:%.*]]) #[[ATTR0]] {
 ; DEFAULT-NEXT:  [[ENTRY:.*]]:
 ; DEFAULT-NEXT:    [[ID:%.*]] = tail call i32 @llvm.amdgcn.workitem.id.x()
-; DEFAULT-NEXT:    [[IDX:%.*]] = and i32 [[ID]], 15
-; DEFAULT-NEXT:    [[ALLOCA:%.*]] = alloca [16 x i32], align 4, addrspace(5)
-; DEFAULT-NEXT:    [[GEP:%.*]] = getelementptr inbounds [16 x i32], ptr addrspace(5) [[ALLOCA]], i32 0, i32 [[IDX]]
+; DEFAULT-NEXT:    [[IDX:%.*]] = and i32 [[ID]], 31
+; DEFAULT-NEXT:    [[ALLOCA:%.*]] = alloca [32 x i32], align 4, addrspace(5)
+; DEFAULT-NEXT:    [[GEP:%.*]] = getelementptr inbounds [32 x i32], ptr addrspace(5) [[ALLOCA]], i32 0, i32 [[IDX]]
 ; DEFAULT-NEXT:    store i32 0, ptr addrspace(5) [[GEP]], align 4
 ; DEFAULT-NEXT:    br label %[[LOOP:.*]]
 ; DEFAULT:       [[LOOP]]:
@@ -590,9 +730,9 @@ define void @same_divergent_index_loop(ptr addrspace(1) %out, i32 %n) #0 {
 ; RATIO1-SAME: ptr addrspace(1) [[OUT:%.*]], i32 [[N:%.*]]) #[[ATTR0]] {
 ; RATIO1-NEXT:  [[ENTRY:.*]]:
 ; RATIO1-NEXT:    [[ID:%.*]] = tail call i32 @llvm.amdgcn.workitem.id.x()
-; RATIO1-NEXT:    [[IDX:%.*]] = and i32 [[ID]], 15
-; RATIO1-NEXT:    [[ALLOCA:%.*]] = alloca [16 x i32], align 4, addrspace(5)
-; RATIO1-NEXT:    [[GEP:%.*]] = getelementptr inbounds [16 x i32], ptr addrspace(5) [[ALLOCA]], i32 0, i32 [[IDX]]
+; RATIO1-NEXT:    [[IDX:%.*]] = and i32 [[ID]], 31
+; RATIO1-NEXT:    [[ALLOCA:%.*]] = alloca [32 x i32], align 4, addrspace(5)
+; RATIO1-NEXT:    [[GEP:%.*]] = getelementptr inbounds [32 x i32], ptr addrspace(5) [[ALLOCA]], i32 0, i32 [[IDX]]
 ; RATIO1-NEXT:    store i32 0, ptr addrspace(5) [[GEP]], align 4
 ; RATIO1-NEXT:    br label %[[LOOP:.*]]
 ; RATIO1:       [[LOOP]]:
@@ -612,29 +752,29 @@ define void @same_divergent_index_loop(ptr addrspace(1) %out, i32 %n) #0 {
 ; RATIO32-SAME: ptr addrspace(1) [[OUT:%.*]], i32 [[N:%.*]]) #[[ATTR0]] {
 ; RATIO32-NEXT:  [[ENTRY:.*]]:
 ; RATIO32-NEXT:    [[ID:%.*]] = tail call i32 @llvm.amdgcn.workitem.id.x()
-; RATIO32-NEXT:    [[IDX:%.*]] = and i32 [[ID]], 15
-; RATIO32-NEXT:    [[ALLOCA:%.*]] = freeze <16 x i32> poison
-; RATIO32-NEXT:    [[TMP0:%.*]] = insertelement <16 x i32> [[ALLOCA]], i32 0, i32 [[IDX]]
+; RATIO32-NEXT:    [[IDX:%.*]] = and i32 [[ID]], 31
+; RATIO32-NEXT:    [[ALLOCA:%.*]] = freeze <32 x i32> poison
+; RATIO32-NEXT:    [[TMP0:%.*]] = insertelement <32 x i32> [[ALLOCA]], i32 0, i32 [[IDX]]
 ; RATIO32-NEXT:    br label %[[LOOP:.*]]
 ; RATIO32:       [[LOOP]]:
-; RATIO32-NEXT:    [[PROMOTEALLOCA:%.*]] = phi <16 x i32> [ [[TMP0]], %[[ENTRY]] ], [ [[TMP2:%.*]], %[[LOOP]] ]
+; RATIO32-NEXT:    [[PROMOTEALLOCA:%.*]] = phi <32 x i32> [ [[TMP0]], %[[ENTRY]] ], [ [[TMP2:%.*]], %[[LOOP]] ]
 ; RATIO32-NEXT:    [[I:%.*]] = phi i32 [ 0, %[[ENTRY]] ], [ [[I_NEXT:%.*]], %[[LOOP]] ]
-; RATIO32-NEXT:    [[TMP1:%.*]] = extractelement <16 x i32> [[PROMOTEALLOCA]], i32 [[IDX]]
+; RATIO32-NEXT:    [[TMP1:%.*]] = extractelement <32 x i32> [[PROMOTEALLOCA]], i32 [[IDX]]
 ; RATIO32-NEXT:    [[V2:%.*]] = add i32 [[TMP1]], [[I]]
-; RATIO32-NEXT:    [[TMP2]] = insertelement <16 x i32> [[PROMOTEALLOCA]], i32 [[V2]], i32 [[IDX]]
+; RATIO32-NEXT:    [[TMP2]] = insertelement <32 x i32> [[PROMOTEALLOCA]], i32 [[V2]], i32 [[IDX]]
 ; RATIO32-NEXT:    [[I_NEXT]] = add i32 [[I]], 1
 ; RATIO32-NEXT:    [[C:%.*]] = icmp ult i32 [[I_NEXT]], [[N]]
 ; RATIO32-NEXT:    br i1 [[C]], label %[[LOOP]], label %[[EXIT:.*]]
 ; RATIO32:       [[EXIT]]:
-; RATIO32-NEXT:    [[TMP3:%.*]] = extractelement <16 x i32> [[TMP2]], i32 [[IDX]]
+; RATIO32-NEXT:    [[TMP3:%.*]] = extractelement <32 x i32> [[TMP2]], i32 [[IDX]]
 ; RATIO32-NEXT:    store i32 [[TMP3]], ptr addrspace(1) [[OUT]], align 4
 ; RATIO32-NEXT:    ret void
 ;
 entry:
   %id = tail call i32 @llvm.amdgcn.workitem.id.x()
-  %idx = and i32 %id, 15
-  %alloca = alloca [16 x i32], align 4, addrspace(5)
-  %gep = getelementptr inbounds [16 x i32], ptr addrspace(5) %alloca, i32 0, i32 %idx
+  %idx = and i32 %id, 31
+  %alloca = alloca [32 x i32], align 4, addrspace(5)
+  %gep = getelementptr inbounds [32 x i32], ptr addrspace(5) %alloca, i32 0, i32 %idx
   store i32 0, ptr addrspace(5) %gep
   br label %loop
 
@@ -660,9 +800,9 @@ define void @same_divergent_index_self_loop(ptr addrspace(1) %out, i32 %n) #0 {
 ; DEFAULT-SAME: ptr addrspace(1) [[OUT:%.*]], i32 [[N:%.*]]) #[[ATTR0]] {
 ; DEFAULT-NEXT:  [[ENTRY:.*]]:
 ; DEFAULT-NEXT:    [[ID:%.*]] = tail call i32 @llvm.amdgcn.workitem.id.x()
-; DEFAULT-NEXT:    [[IDX:%.*]] = and i32 [[ID]], 15
-; DEFAULT-NEXT:    [[ALLOCA:%.*]] = alloca [16 x i32], align 4, addrspace(5)
-; DEFAULT-NEXT:    [[GEP:%.*]] = getelementptr inbounds [16 x i32], ptr addrspace(5) [[ALLOCA]], i32 0, i32 [[IDX]]
+; DEFAULT-NEXT:    [[IDX:%.*]] = and i32 [[ID]], 31
+; DEFAULT-NEXT:    [[ALLOCA:%.*]] = alloca [32 x i32], align 4, addrspace(5)
+; DEFAULT-NEXT:    [[GEP:%.*]] = getelementptr inbounds [32 x i32], ptr addrspace(5) [[ALLOCA]], i32 0, i32 [[IDX]]
 ; DEFAULT-NEXT:    br label %[[LOOP:.*]]
 ; DEFAULT:       [[LOOP]]:
 ; DEFAULT-NEXT:    [[I:%.*]] = phi i32 [ 0, %[[ENTRY]] ], [ [[I_NEXT:%.*]], %[[LOOP]] ]
@@ -679,9 +819,9 @@ define void @same_divergent_index_self_loop(ptr addrspace(1) %out, i32 %n) #0 {
 ; RATIO1-SAME: ptr addrspace(1) [[OUT:%.*]], i32 [[N:%.*]]) #[[ATTR0]] {
 ; RATIO1-NEXT:  [[ENTRY:.*]]:
 ; RATIO1-NEXT:    [[ID:%.*]] = tail call i32 @llvm.amdgcn.workitem.id.x()
-; RATIO1-NEXT:    [[IDX:%.*]] = and i32 [[ID]], 15
-; RATIO1-NEXT:    [[ALLOCA:%.*]] = alloca [16 x i32], align 4, addrspace(5)
-; RATIO1-NEXT:    [[GEP:%.*]] = getelementptr inbounds [16 x i32], ptr addrspace(5) [[ALLOCA]], i32 0, i32 [[IDX]]
+; RATIO1-NEXT:    [[IDX:%.*]] = and i32 [[ID]], 31
+; RATIO1-NEXT:    [[ALLOCA:%.*]] = alloca [32 x i32], align 4, addrspace(5)
+; RATIO1-NEXT:    [[GEP:%.*]] = getelementptr inbounds [32 x i32], ptr addrspace(5) [[ALLOCA]], i32 0, i32 [[IDX]]
 ; RATIO1-NEXT:    br label %[[LOOP:.*]]
 ; RATIO1:       [[LOOP]]:
 ; RATIO1-NEXT:    [[I:%.*]] = phi i32 [ 0, %[[ENTRY]] ], [ [[I_NEXT:%.*]], %[[LOOP]] ]
@@ -698,15 +838,15 @@ define void @same_divergent_index_self_loop(ptr addrspace(1) %out, i32 %n) #0 {
 ; RATIO32-SAME: ptr addrspace(1) [[OUT:%.*]], i32 [[N:%.*]]) #[[ATTR0]] {
 ; RATIO32-NEXT:  [[ENTRY:.*]]:
 ; RATIO32-NEXT:    [[ID:%.*]] = tail call i32 @llvm.amdgcn.workitem.id.x()
-; RATIO32-NEXT:    [[IDX:%.*]] = and i32 [[ID]], 15
-; RATIO32-NEXT:    [[ALLOCA:%.*]] = freeze <16 x i32> poison
+; RATIO32-NEXT:    [[IDX:%.*]] = and i32 [[ID]], 31
+; RATIO32-NEXT:    [[ALLOCA:%.*]] = freeze <32 x i32> poison
 ; RATIO32-NEXT:    br label %[[LOOP:.*]]
 ; RATIO32:       [[LOOP]]:
-; RATIO32-NEXT:    [[PROMOTEALLOCA:%.*]] = phi <16 x i32> [ [[ALLOCA]], %[[ENTRY]] ], [ [[TMP1:%.*]], %[[LOOP]] ]
+; RATIO32-NEXT:    [[PROMOTEALLOCA:%.*]] = phi <32 x i32> [ [[ALLOCA]], %[[ENTRY]] ], [ [[TMP1:%.*]], %[[LOOP]] ]
 ; RATIO32-NEXT:    [[I:%.*]] = phi i32 [ 0, %[[ENTRY]] ], [ [[I_NEXT:%.*]], %[[LOOP]] ]
-; RATIO32-NEXT:    [[TMP0:%.*]] = extractelement <16 x i32> [[PROMOTEALLOCA]], i32 [[IDX]]
+; RATIO32-NEXT:    [[TMP0:%.*]] = extractelement <32 x i32> [[PROMOTEALLOCA]], i32 [[IDX]]
 ; RATIO32-NEXT:    [[V2:%.*]] = add i32 [[TMP0]], [[I]]
-; RATIO32-NEXT:    [[TMP1]] = insertelement <16 x i32> [[PROMOTEALLOCA]], i32 [[V2]], i32 [[IDX]]
+; RATIO32-NEXT:    [[TMP1]] = insertelement <32 x i32> [[PROMOTEALLOCA]], i32 [[V2]], i32 [[IDX]]
 ; RATIO32-NEXT:    [[I_NEXT]] = add i32 [[I]], 1
 ; RATIO32-NEXT:    [[C:%.*]] = icmp ult i32 [[I_NEXT]], [[N]]
 ; RATIO32-NEXT:    br i1 [[C]], label %[[LOOP]], label %[[EXIT:.*]]
@@ -715,9 +855,9 @@ define void @same_divergent_index_self_loop(ptr addrspace(1) %out, i32 %n) #0 {
 ;
 entry:
   %id = tail call i32 @llvm.amdgcn.workitem.id.x()
-  %idx = and i32 %id, 15
-  %alloca = alloca [16 x i32], align 4, addrspace(5)
-  %gep = getelementptr inbounds [16 x i32], ptr addrspace(5) %alloca, i32 0, i32 %idx
+  %idx = and i32 %id, 31
+  %alloca = alloca [32 x i32], align 4, addrspace(5)
+  %gep = getelementptr inbounds [32 x i32], ptr addrspace(5) %alloca, i32 0, i32 %idx
   br label %loop
 
 loop:

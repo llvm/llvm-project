@@ -25,7 +25,6 @@ define void @divergent_index_small(ptr addrspace(1) %in, ptr %out) #0 {
 ; LLC-NEXT:    flat_store_b32 v[2:3], v4
 ; LLC-NEXT:    s_wait_dscnt 0x0
 ; LLC-NEXT:    s_set_pc_i64 s[30:31]
-
 ; OPT-LABEL: define void @divergent_index_small(
 ; OPT-SAME: ptr addrspace(1) [[IN:%.*]], ptr [[OUT:%.*]]) #[[ATTR0:[0-9]+]] {
 ; OPT-NEXT:    [[ID:%.*]] = tail call i32 @llvm.amdgcn.workitem.id.x()
@@ -35,7 +34,6 @@ define void @divergent_index_small(ptr addrspace(1) %in, ptr %out) #0 {
 ; OPT-NEXT:    [[TMP2:%.*]] = extractelement <4 x i32> [[TMP1]], i32 [[ID]]
 ; OPT-NEXT:    store i32 [[TMP2]], ptr [[OUT]], align 4
 ; OPT-NEXT:    ret void
-;
   %id = tail call i32 @llvm.amdgcn.workitem.id.x()
   %vec = load <4 x i32>, ptr addrspace(1) %in
   %alloca = alloca [4 x i32], align 4, addrspace(5)
@@ -46,7 +44,7 @@ define void @divergent_index_small(ptr addrspace(1) %in, ptr %out) #0 {
   ret void
 }
 
-; A single divergent dynamic index into a large vector.
+; Two divergent dynamic indices into a large vector.
 
 define void @divergent_index_large(ptr addrspace(1) %in, ptr %out) #0 {
 ; LLC-LABEL: divergent_index_large:
@@ -64,7 +62,9 @@ define void @divergent_index_large(ptr addrspace(1) %in, ptr %out) #0 {
 ; LLC-NEXT:    global_load_b128 v[24:27], v[0:1], off offset:32
 ; LLC-NEXT:    global_load_b128 v[32:35], v[0:1], off offset:16
 ; LLC-NEXT:    global_load_b128 v[36:39], v[0:1], off
-; LLC-NEXT:    v_and_b32_e32 v28, 0x3ff, v31
+; LLC-NEXT:    s_mov_b32 s0, 0x3ff
+; LLC-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; LLC-NEXT:    v_dual_lshrrev_b32 v28, 8, v31 :: v_dual_bitop2_b32 v29, s0, v31 bitop3:0x40
 ; LLC-NEXT:    s_wait_loadcnt 0x7
 ; LLC-NEXT:    scratch_store_b128 off, v[4:7], s32 offset:112
 ; LLC-NEXT:    s_wait_loadcnt 0x6
@@ -80,38 +80,47 @@ define void @divergent_index_large(ptr addrspace(1) %in, ptr %out) #0 {
 ; LLC-NEXT:    s_wait_loadcnt 0x1
 ; LLC-NEXT:    scratch_store_b128 off, v[32:35], s32 offset:16
 ; LLC-NEXT:    s_wait_loadcnt 0x0
-; LLC-NEXT:    s_clause 0x1
 ; LLC-NEXT:    scratch_store_b128 off, v[36:39], s32
-; LLC-NEXT:    scratch_load_b32 v28, v28, s32 scale_offset
+; LLC-NEXT:    v_and_b32_e32 v28, 0xffc, v28
+; LLC-NEXT:    s_clause 0x1
+; LLC-NEXT:    scratch_load_b32 v29, v29, s32 scale_offset
+; LLC-NEXT:    scratch_load_b32 v28, v28, s32
 ; LLC-NEXT:    s_wait_loadcnt 0x0
-; LLC-NEXT:    flat_store_b32 v[2:3], v28
+; LLC-NEXT:    v_add_nc_u32_e32 v30, v29, v28
+; LLC-NEXT:    flat_store_b32 v[2:3], v30
 ; LLC-NEXT:    s_wait_dscnt 0x0
 ; LLC-NEXT:    s_set_pc_i64 s[30:31]
-
 ; OPT-LABEL: define void @divergent_index_large(
 ; OPT-SAME: ptr addrspace(1) [[IN:%.*]], ptr [[OUT:%.*]]) #[[ATTR0]] {
 ; OPT-NEXT:    [[ID:%.*]] = tail call i32 @llvm.amdgcn.workitem.id.x()
+; OPT-NEXT:    [[ID_Y:%.*]] = tail call i32 @llvm.amdgcn.workitem.id.y()
 ; OPT-NEXT:    [[VEC:%.*]] = load <32 x i32>, ptr addrspace(1) [[IN]], align 128
 ; OPT-NEXT:    [[ALLOCA:%.*]] = alloca [32 x i32], align 16, addrspace(5)
 ; OPT-NEXT:    store <32 x i32> [[VEC]], ptr addrspace(5) [[ALLOCA]], align 128
-; OPT-NEXT:    [[GEP:%.*]] = getelementptr inbounds [32 x i32], ptr addrspace(5) [[ALLOCA]], i32 0, i32 [[ID]]
-; OPT-NEXT:    [[LOAD:%.*]] = load i32, ptr addrspace(5) [[GEP]], align 4
-; OPT-NEXT:    store i32 [[LOAD]], ptr [[OUT]], align 4
+; OPT-NEXT:    [[GEP0:%.*]] = getelementptr inbounds [32 x i32], ptr addrspace(5) [[ALLOCA]], i32 0, i32 [[ID]]
+; OPT-NEXT:    [[GEP1:%.*]] = getelementptr inbounds [32 x i32], ptr addrspace(5) [[ALLOCA]], i32 0, i32 [[ID_Y]]
+; OPT-NEXT:    [[L0:%.*]] = load i32, ptr addrspace(5) [[GEP0]], align 4
+; OPT-NEXT:    [[L1:%.*]] = load i32, ptr addrspace(5) [[GEP1]], align 4
+; OPT-NEXT:    [[SUM:%.*]] = add i32 [[L0]], [[L1]]
+; OPT-NEXT:    store i32 [[SUM]], ptr [[OUT]], align 4
 ; OPT-NEXT:    ret void
-;
   %id = tail call i32 @llvm.amdgcn.workitem.id.x()
+  %id.y = tail call i32 @llvm.amdgcn.workitem.id.y()
   %vec = load <32 x i32>, ptr addrspace(1) %in
   %alloca = alloca [32 x i32], align 16, addrspace(5)
   store <32 x i32> %vec, ptr addrspace(5) %alloca
-  %gep = getelementptr inbounds [32 x i32], ptr addrspace(5) %alloca, i32 0, i32 %id
-  %load = load i32, ptr addrspace(5) %gep
-  store i32 %load, ptr %out
+  %gep0 = getelementptr inbounds [32 x i32], ptr addrspace(5) %alloca, i32 0, i32 %id
+  %gep1 = getelementptr inbounds [32 x i32], ptr addrspace(5) %alloca, i32 0, i32 %id.y
+  %l0 = load i32, ptr addrspace(5) %gep0
+  %l1 = load i32, ptr addrspace(5) %gep1
+  %sum = add i32 %l0, %l1
+  store i32 %sum, ptr %out
   ret void
 }
 
-; A uniform dynamic index into the same large vector.
+; Two uniform dynamic indices into the same large vector.
 
-define void @uniform_index_large(ptr addrspace(1) %in, ptr %out, i32 inreg %idx) #0 {
+define void @uniform_index_large(ptr addrspace(1) %in, ptr %out, i32 inreg %idx0, i32 inreg %idx1) #0 {
 ; LLC-LABEL: uniform_index_large:
 ; LLC:       ; %bb.0:
 ; LLC-NEXT:    s_wait_loadcnt_dscnt 0x0
@@ -129,29 +138,37 @@ define void @uniform_index_large(ptr addrspace(1) %in, ptr %out, i32 inreg %idx)
 ; LLC-NEXT:    global_load_b128 v[4:7], v[0:1], off
 ; LLC-NEXT:    s_mov_b32 m0, s0
 ; LLC-NEXT:    s_wait_loadcnt 0x0
+; LLC-NEXT:    v_movrels_b32_e32 v36, v4
+; LLC-NEXT:    s_mov_b32 m0, s1
 ; LLC-NEXT:    v_movrels_b32_e32 v4, v4
+; LLC-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; LLC-NEXT:    v_add_nc_u32_e32 v4, v36, v4
 ; LLC-NEXT:    flat_store_b32 v[2:3], v4
 ; LLC-NEXT:    s_wait_dscnt 0x0
 ; LLC-NEXT:    s_set_pc_i64 s[30:31]
-
 ; OPT-LABEL: define void @uniform_index_large(
-; OPT-SAME: ptr addrspace(1) [[IN:%.*]], ptr [[OUT:%.*]], i32 inreg [[IDX:%.*]]) #[[ATTR0]] {
+; OPT-SAME: ptr addrspace(1) [[IN:%.*]], ptr [[OUT:%.*]], i32 inreg [[IDX0:%.*]], i32 inreg [[IDX1:%.*]]) #[[ATTR0]] {
 ; OPT-NEXT:    [[VEC:%.*]] = load <32 x i32>, ptr addrspace(1) [[IN]], align 128
 ; OPT-NEXT:    [[ALLOCA:%.*]] = freeze <32 x i32> poison
 ; OPT-NEXT:    [[TMP1:%.*]] = freeze <32 x i32> [[VEC]]
-; OPT-NEXT:    [[LOAD:%.*]] = extractelement <32 x i32> [[TMP1]], i32 [[IDX]]
-; OPT-NEXT:    store i32 [[LOAD]], ptr [[OUT]], align 4
+; OPT-NEXT:    [[TMP2:%.*]] = extractelement <32 x i32> [[TMP1]], i32 [[IDX0]]
+; OPT-NEXT:    [[TMP3:%.*]] = extractelement <32 x i32> [[TMP1]], i32 [[IDX1]]
+; OPT-NEXT:    [[SUM:%.*]] = add i32 [[TMP2]], [[TMP3]]
+; OPT-NEXT:    store i32 [[SUM]], ptr [[OUT]], align 4
 ; OPT-NEXT:    ret void
-;
   %vec = load <32 x i32>, ptr addrspace(1) %in
   %alloca = alloca [32 x i32], align 16, addrspace(5)
   store <32 x i32> %vec, ptr addrspace(5) %alloca
-  %gep = getelementptr inbounds [32 x i32], ptr addrspace(5) %alloca, i32 0, i32 %idx
-  %load = load i32, ptr addrspace(5) %gep
-  store i32 %load, ptr %out
+  %gep0 = getelementptr inbounds [32 x i32], ptr addrspace(5) %alloca, i32 0, i32 %idx0
+  %gep1 = getelementptr inbounds [32 x i32], ptr addrspace(5) %alloca, i32 0, i32 %idx1
+  %l0 = load i32, ptr addrspace(5) %gep0
+  %l1 = load i32, ptr addrspace(5) %gep1
+  %sum = add i32 %l0, %l1
+  store i32 %sum, ptr %out
   ret void
 }
 
 declare i32 @llvm.amdgcn.workitem.id.x()
+declare i32 @llvm.amdgcn.workitem.id.y()
 
 attributes #0 = { nounwind alwaysinline "amdgpu-flat-work-group-size"="64,64" }
