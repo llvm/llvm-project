@@ -14,9 +14,12 @@ include "mlir/IR/DialectBase.td"
 def LLVM_Dialect : Dialect {
   let name = "llvm";
   let cppNamespace = "::mlir::LLVM";
+  let useDefaultOperationRegistration = 1;
 
   let hasConstantMaterializer = 1;
-  let useDefaultAttributePrinterParser = 1;
+  let hasAttributes = 1;
+  let hasTypes = 1;
+  let useDefaultTypePrinterParser = 0;
   let hasRegionArgAttrVerify = 1;
   let hasRegionResultAttrVerify = 1;
   let hasOperationAttrVerify = 1;
@@ -48,6 +51,7 @@ def LLVM_Dialect : Dialect {
     static StringRef getAllocatedPointerAttrName() { return "llvm.allocptr"; }
     static StringRef getByValAttrName() { return "llvm.byval"; }
     static StringRef getByRefAttrName() { return "llvm.byref"; }
+    static StringRef getCapturesAttrName() { return "llvm.captures"; }
     static StringRef getNoUndefAttrName() { return "llvm.noundef"; }
     static StringRef getDereferenceableAttrName() { return "llvm.dereferenceable"; }
     static StringRef getDereferenceableOrNullAttrName() { return "llvm.dereferenceable_or_null"; }
@@ -56,7 +60,8 @@ def LLVM_Dialect : Dialect {
     static StringRef getInRegAttrName() { return "llvm.inreg"; }
     static StringRef getNestAttrName() { return "llvm.nest"; }
     static StringRef getNoAliasAttrName() { return "llvm.noalias"; }
-    static StringRef getNoCaptureAttrName() { return "llvm.nocapture"; }
+    [[deprecated("use getCapturesAttrName() with CapturesAttr instead")]]
+    static StringRef getNoCaptureAttrName() { return LLVM::detail::kNoCaptureAttrName; }
     static StringRef getNoExtAttrName() { return "llvm.noext"; }
     static StringRef getNoFreeAttrName() { return "llvm.nofree"; }
     static StringRef getNoFreeObjAttrName() { return "llvm.nofreeobj"; }
@@ -125,16 +130,10 @@ def LLVM_Dialect : Dialect {
                                            Type paramType,
                                            NamedAttribute paramAttr);
 
-    /// Register all types.
-    void registerTypes();
-
     /// A cache storing compatible LLVM types that have been verified. This
     /// can save us lots of verification time if there are many occurrences
     /// of some deeply-nested aggregate types in the program.
     ThreadLocalCache<DenseSet<Type>> compatibleTypes;
-
-    /// Register the attributes of this dialect.
-    void registerAttributes();
   }];
 }
 

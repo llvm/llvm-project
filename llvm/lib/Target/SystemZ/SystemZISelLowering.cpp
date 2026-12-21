@@ -19,13 +19,13 @@
 #include "llvm/CodeGen/ISDOpcodes.h"
 #include "llvm/CodeGen/MachineInstrBuilder.h"
 #include "llvm/CodeGen/TargetLoweringObjectFileImpl.h"
+#include "llvm/IR/DiagnosticInfo.h"
 #include "llvm/IR/GlobalAlias.h"
 #include "llvm/IR/IntrinsicInst.h"
 #include "llvm/IR/Intrinsics.h"
 #include "llvm/IR/IntrinsicsS390.h"
 #include "llvm/IR/Module.h"
 #include "llvm/IR/PatternMatch.h"
-#include "llvm/Support/CommandLine.h"
 #include "llvm/Support/ErrorHandling.h"
 #include "llvm/Support/KnownBits.h"
 #include "llvm/Target/TargetMachine.h"
@@ -35,13 +35,6 @@
 using namespace llvm;
 
 #define DEBUG_TYPE "systemz-lower"
-
-// Temporarily let this be disabled by default until all known problems
-// related to argument extensions are fixed.
-static cl::opt<bool> EnableIntArgExtCheck(
-    "argext-abi-check", cl::init(false),
-    cl::desc("Verify that narrow int args are properly extended per the "
-             "SystemZ ABI."));
 
 namespace {
 // Represents information about a comparison.
@@ -205,6 +198,10 @@ SystemZTargetLowering::SystemZTargetLowering(const TargetMachine &TM,
       setOperationAction(ISD::SADDO, VT, Custom);
       setOperationAction(ISD::SSUBO, VT, Custom);
 
+      // Support multiplication with overflow (MSC, MSGC, MSRKC, MSGRKC).
+      if (Subtarget.hasMiscellaneousExtensions2())
+        setOperationAction(ISD::SMULO, VT, Custom);
+
       // Support addition/subtraction with carry.
       setOperationAction(ISD::UADDO, VT, Custom);
       setOperationAction(ISD::USUBO, VT, Custom);
@@ -297,6 +294,8 @@ SystemZTargetLowering::SystemZTargetLowering(const TargetMachine &TM,
 
       setOperationAction({ISD::SMIN, ISD::UMIN, ISD::SMAX, ISD::UMAX},
                          MVT::i128, Legal);
+
+      setOperationAction({ISD::AVGCEILS, ISD::AVGCEILU}, MVT::i128, Legal);
     }
   }
 
@@ -326,13 +325,13 @@ SystemZTargetLowering::SystemZTargetLowering(const TargetMachine &TM,
   setOperationAction(ISD::ATOMIC_LOAD, MVT::f128, Custom);
   setOperationAction(ISD::ATOMIC_STORE, MVT::f128, Custom);
 
-  // Mark sign/zero extending atomic loads as legal, which will make
+  // Mark extending atomic loads as legal, which will make
   // DAGCombiner fold extensions into atomic loads if possible.
-  setAtomicLoadExtAction({ISD::SEXTLOAD, ISD::ZEXTLOAD}, MVT::i64,
+  setAtomicLoadExtAction({ISD::EXTLOAD, ISD::SEXTLOAD, ISD::ZEXTLOAD}, MVT::i64,
                          {MVT::i8, MVT::i16, MVT::i32}, Legal);
-  setAtomicLoadExtAction({ISD::SEXTLOAD, ISD::ZEXTLOAD}, MVT::i32,
+  setAtomicLoadExtAction({ISD::EXTLOAD, ISD::SEXTLOAD, ISD::ZEXTLOAD}, MVT::i32,
                          {MVT::i8, MVT::i16}, Legal);
-  setAtomicLoadExtAction({ISD::SEXTLOAD, ISD::ZEXTLOAD}, MVT::i16,
+  setAtomicLoadExtAction({ISD::EXTLOAD, ISD::SEXTLOAD, ISD::ZEXTLOAD}, MVT::i16,
                          MVT::i8, Legal);
 
   // We can use the CC result of compare-and-swap to implement
@@ -351,11 +350,13 @@ SystemZTargetLowering::SystemZTargetLowering(const TargetMachine &TM,
   setOperationAction(ISD::CTLZ_ZERO_POISON, MVT::i32, Promote);
   setOperationAction(ISD::CTLZ, MVT::i64, Legal);
 
-  // On z17 we have native support for a 64-bit CTTZ.
+  // On z17 we have native support for a 64-bit CTTZ, PDEP, and PEXT.
   if (Subtarget.hasMiscellaneousExtensions4()) {
     setOperationAction(ISD::CTTZ, MVT::i32, Promote);
     setOperationAction(ISD::CTTZ_ZERO_POISON, MVT::i32, Promote);
     setOperationAction(ISD::CTTZ, MVT::i64, Legal);
+    setOperationAction({ISD::PDEP, ISD::PEXT}, MVT::i32, Promote);
+    setOperationAction({ISD::PDEP, ISD::PEXT}, MVT::i64, Custom);
   }
 
   // On z15 we have native support for a 64-bit CTPOP.
@@ -509,6 +510,7 @@ SystemZTargetLowering::SystemZTargetLowering(const TargetMachine &TM,
 
       setOperationAction({ISD::SMIN, ISD::UMIN, ISD::SMAX, ISD::UMAX}, VT,
                          Legal);
+      setOperationAction({ISD::AVGCEILS, ISD::AVGCEILU}, VT, Legal);
     }
   }
 
@@ -861,11 +863,16 @@ SystemZTargetLowering::getPreferredVectorAction(MVT VT) const {
   //     type (v2i64).
 
   // Expand (narrow) f16 vectors during type legalization to avoid
-  // operations for all elements as with expansion after widening. Without
-  // vector support, v2i64 is only legal as a GR128 pair, so do not widen or
-  // promote to it.
+  // operations for all elements as with expansion after widening.
+  // However, common code does not fully handle splitting vector
+  // types with a non-power-of-type number of elements, so keep
+  // widening in those cases.
+  //
+  // Without vector support, v2i64 is only legal as a GR128 pair,
+  // so do not widen or promote to it.
   if (!Subtarget.hasVector() || VT.getScalarType() == MVT::f16)
     return VT.getVectorElementCount().isScalar() ? TypeScalarizeVector
+           : !VT.isPow2VectorType()              ? TypeWidenVector
                                                  : TypeSplitVector;
   if (VT.getScalarSizeInBits() % 8 == 0)
     return TypeWidenVector;
@@ -1446,7 +1453,7 @@ supportedAddressingMode(Instruction *I, bool HasVector) {
   }
 
   if (isa<LoadInst>(I) && I->hasOneUse()) {
-    auto *SingleUser = cast<Instruction>(*I->user_begin());
+    auto *SingleUser = *I->user_begin();
     if (SingleUser->getParent() == I->getParent()) {
       if (isa<ICmpInst>(SingleUser)) {
         if (auto *C = dyn_cast<ConstantInt>(SingleUser->getOperand(1)))
@@ -1894,7 +1901,8 @@ SDValue SystemZTargetLowering::LowerAsmOutputForConstraint(
     Chain = Glue.getValue(1);
   } else
     Glue = DAG.getCopyFromReg(Chain, DL, SystemZ::CC, MVT::i32);
-  return getCCResult(DAG, Glue);
+  // The CC value is computed as i32, so convert it to the output type.
+  return DAG.getZExtOrTrunc(getCCResult(DAG, Glue), DL, OpInfo.ConstraintVT);
 }
 
 void SystemZTargetLowering::LowerAsmOperandForConstraint(
@@ -2132,10 +2140,28 @@ static Register getOrCreateADAVirtualRegister(MachineFunction &MF) {
   return ADAvReg;
 }
 
+// Passing or returning vector types or i128 in XPLINK64 is only supported if
+// the vector facility is available. Report an error otherwise.
+template <typename ArgT>
+static void diagnoseXPLINK64VectorWithoutVF(const SystemZSubtarget &Subtarget,
+                                            SelectionDAG &DAG,
+                                            const SmallVectorImpl<ArgT> &Args) {
+  if (!Subtarget.isTargetXPLINK64() || Subtarget.hasVector())
+    return;
+  if (any_of(Args, [](const ArgT &Arg) {
+        return Arg.ArgVT.isVector() || Arg.ArgVT == MVT::i128;
+      }))
+    DAG.getContext()->diagnose(DiagnosticInfoUnsupported(
+        DAG.getMachineFunction().getFunction(),
+        "vector and i128 types without vector facility are not yet supported "
+        "in XPLINK64"));
+}
+
 SDValue SystemZTargetLowering::LowerFormalArguments(
     SDValue Chain, CallingConv::ID CallConv, bool IsVarArg,
     const SmallVectorImpl<ISD::InputArg> &Ins, const SDLoc &DL,
     SelectionDAG &DAG, SmallVectorImpl<SDValue> &InVals) const {
+  diagnoseXPLINK64VectorWithoutVF(Subtarget, DAG, Ins);
   MachineFunction &MF = DAG.getMachineFunction();
   MachineFrameInfo &MFI = MF.getFrameInfo();
   MachineRegisterInfo &MRI = MF.getRegInfo();
@@ -2186,6 +2212,9 @@ SDValue SystemZTargetLowering::LowerFormalArguments(
       case MVT::f128:
         NumFixedFPRs += 2;
         RC = &SystemZ::FP128BitRegClass;
+        break;
+      case MVT::i128:
+        RC = &SystemZ::VR128BitRegClass;
         break;
       case MVT::v16i8:
       case MVT::v8i16:
@@ -2449,6 +2478,9 @@ SystemZTargetLowering::LowerCall(CallLoweringInfo &CLI,
   LLVMContext &Ctx = *DAG.getContext();
   SystemZCallingConventionRegisters *Regs = Subtarget.getSpecialRegisters();
 
+  diagnoseXPLINK64VectorWithoutVF(Subtarget, DAG, Outs);
+  diagnoseXPLINK64VectorWithoutVF(Subtarget, DAG, Ins);
+
   // FIXME: z/OS support to be added in later.
   if (Subtarget.isTargetXPLINK64()) {
     if (CLI.CB && CLI.CB->isMustTailCall())
@@ -2525,10 +2557,11 @@ SystemZTargetLowering::LowerCall(CallLoweringInfo &CLI,
       ArgValue = convertValVTToLocVT(DAG, DL, VA, ArgValue);
 
     if (VA.isRegLoc()) {
-      // In XPLINK64, for the 128-bit vararg case, ArgValue is bitcasted to a
-      // MVT::i128 type. We decompose the 128-bit type to a pair of its high
-      // and low values.
-      if (VA.getLocVT() == MVT::i128)
+      // i128 in a GR128 register pair (e.g. R2Q) must be decomposed into
+      // hi/lo GPR halves. i128 assigned to a VR128 vector register (V24-V31)
+      // is passed directly — do not decompose in that case.
+      if (VA.getLocVT() == MVT::i128 &&
+          !SystemZ::VR128BitRegClass.contains(VA.getLocReg()))
         ArgValue = lowerI128ToGR128(DAG, ArgValue);
       // Queue up the argument copies and emit them at the end.
       RegsToPass.push_back(std::make_pair(VA.getLocReg(), ArgValue));
@@ -2702,9 +2735,10 @@ bool SystemZTargetLowering::CanLowerReturn(
     const Type *RetTy) const {
   // Special case that we cannot easily detect in RetCC_SystemZ since
   // i128 may not be a legal type.
-  for (auto &Out : Outs)
-    if (Out.ArgVT.isScalarInteger() && Out.ArgVT.getSizeInBits() > 64)
-      return false;
+  if (!Subtarget.isTargetzOS())
+    for (auto &Out : Outs)
+      if (Out.ArgVT.isScalarInteger() && Out.ArgVT.getSizeInBits() > 64)
+        return false;
 
   SmallVector<CCValAssign, 16> RetLocs;
   CCState RetCCInfo(CallConv, IsVarArg, MF, RetLocs, Context);
@@ -2718,6 +2752,8 @@ SystemZTargetLowering::LowerReturn(SDValue Chain, CallingConv::ID CallConv,
                                    const SmallVectorImpl<SDValue> &OutVals,
                                    const SDLoc &DL, SelectionDAG &DAG) const {
   MachineFunction &MF = DAG.getMachineFunction();
+
+  diagnoseXPLINK64VectorWithoutVF(Subtarget, DAG, Outs);
 
   // Integer args <=32 bits should have an extension attribute.
   verifyNarrowIntegerArgs_Ret(CallConv, Outs, &MF.getFunction());
@@ -4334,6 +4370,10 @@ SDValue SystemZTargetLowering::lowerGlobalTLSAddress(GlobalAddressSDNode *Node,
                                                      SelectionDAG &DAG) const {
   if (DAG.getTarget().useEmulatedTLS())
     return LowerToTLSEmulatedModel(Node, DAG);
+
+  if (Subtarget.isTargetzOS())
+    return lowerGlobalTLSAddresszOS(Node, DAG);
+
   SDLoc DL(Node);
   const GlobalValue *GV = Node->getGlobal();
   EVT PtrVT = getPointerTy(DAG.getDataLayout());
@@ -4421,6 +4461,92 @@ SDValue SystemZTargetLowering::lowerGlobalTLSAddress(GlobalAddressSDNode *Node,
 
   // Add the base and offset together.
   return DAG.getNode(ISD::ADD, DL, PtrVT, TP, Offset);
+}
+
+SDValue
+SystemZTargetLowering::lowerGlobalTLSAddresszOS(GlobalAddressSDNode *Node,
+                                                SelectionDAG &DAG) const {
+  SDLoc DL(Node);
+  EVT PtrVT = getPointerTy(DAG.getDataLayout());
+  SDValue Chain = DAG.getEntryNode();
+
+  if (!Subtarget.isTargetXPLINK64())
+    reportFatalUsageError("32-bit z/OS TLS is not yet supported");
+
+  // Load the descriptor address from the ADA. The descriptor has the same
+  // name as the original GV.
+  SDValue DescriptorPtr = getADAEntry(DAG, Node->getGlobal(), DL, PtrVT);
+
+  // Load pointer to LE Anchor Area, PSALAA. In 64bit, this is __ptr32.
+  // The sequence with AND is matched into LLGT instruction.
+  SDValue PSA = DAG.getIntPtrConstant(1208, DL);
+  SDValue LAAPtr = DAG.getNode(
+      ISD::AND, DL, MVT::i64,
+      DAG.getZExtOrTrunc(DAG.getLoad(MVT::i32, DL, Chain, PSA,
+                                     MachinePointerInfo(), MaybeAlign(4),
+                                     MachineMemOperand::MODereferenceable |
+                                         MachineMemOperand::MOInvariant),
+                         DL, MVT::i64),
+      DAG.getConstant(0x7fffffff, DL, MVT::i64));
+
+  // Load pointer to LE Library Control Area.
+  SDValue LLCAPtr = DAG.getLoad(
+      PtrVT, DL, Chain,
+      DAG.getMemBasePlusOffset(LAAPtr, TypeSize::getFixed(88), DL),
+      MachinePointerInfo(), MaybeAlign(4),
+      MachineMemOperand::MODereferenceable | MachineMemOperand::MOInvariant);
+
+  // Load pointer to LE Common Anchor Area.
+  SDValue LCAAPtr = DAG.getLoad(
+      PtrVT, DL, Chain,
+      DAG.getMemBasePlusOffset(LLCAPtr, TypeSize::getFixed(8), DL),
+      MachinePointerInfo(), MaybeAlign(4),
+      MachineMemOperand::MODereferenceable | MachineMemOperand::MOInvariant);
+
+  // Load pointer to fast vector.
+  SDValue FastVecPtr =
+      DAG.getZExtOrTrunc(DAG.getLoad(MVT::i32, DL, DAG.getEntryNode(),
+                                     DAG.getMemBasePlusOffset(
+                                         LCAAPtr, TypeSize::getFixed(1096), DL),
+                                     MachinePointerInfo(), MaybeAlign(4),
+                                     MachineMemOperand::MODereferenceable |
+                                         MachineMemOperand::MOInvariant),
+                         DL, MVT::i64);
+
+  // Add offset to __tls_get_addr.
+  SDValue TLSGetAddr = DAG.getNode(ISD::ADD, DL, PtrVT, FastVecPtr,
+                                   DAG.getConstant(128, DL, PtrVT));
+
+  // Call __tls_get_addr() via the function pointer.
+  auto &Regs = Subtarget.getSpecialRegisters<SystemZXPLINK64Registers>();
+  SDValue Callee = TLSGetAddr;
+  SDValue ADA;
+  getzOSCalleeAndADA(DAG, Callee, ADA, DL, Chain);
+
+  Chain = DAG.getCALLSEQ_START(Chain, 0, 0, DL);
+  SDValue Glue;
+  Chain = DAG.getCopyToReg(Chain, DL, Regs.getAddressOfCalleeRegister(), Callee,
+                           Glue);
+  Glue = Chain.getValue(1);
+  Chain = DAG.getCopyToReg(Chain, DL, SystemZ::R1D, DescriptorPtr, Glue);
+  Glue = Chain.getValue(1);
+  Chain = DAG.getCopyToReg(Chain, DL, Regs.getADARegister(), ADA, Glue);
+  Glue = Chain.getValue(1);
+
+  const uint32_t *Mask = Subtarget.getRegisterInfo()->getCallPreservedMask(
+      DAG.getMachineFunction(), CallingConv::C);
+  SDValue Ops[] = {Chain,
+                   DAG.getRegister(Regs.getAddressOfCalleeRegister(), PtrVT),
+                   DAG.getRegister(SystemZ::R1D, PtrVT),
+                   DAG.getRegister(Regs.getADARegister(), PtrVT),
+                   DAG.getRegisterMask(Mask),
+                   Glue};
+  Chain = DAG.getNode(SystemZISD::CALL, DL,
+                      DAG.getVTList(MVT::Other, MVT::Glue), Ops);
+  Glue = Chain.getValue(1);
+  Chain = DAG.getCALLSEQ_END(Chain, 0, 0, Glue, DL);
+  Glue = Chain.getValue(1);
+  return DAG.getCopyFromReg(Chain, DL, SystemZ::R3D, PtrVT, Glue);
 }
 
 SDValue SystemZTargetLowering::lowerBlockAddress(BlockAddressSDNode *Node,
@@ -4987,7 +5113,7 @@ SDValue SystemZTargetLowering::lowerOR(SDValue Op, SelectionDAG &DAG) const {
                                    MVT::i64, HighOp, Low32);
 }
 
-// Lower SADDO/SSUBO/UADDO/USUBO nodes.
+// Lower SADDO/SSUBO/SMULO/UADDO/USUBO nodes.
 SDValue SystemZTargetLowering::lowerXALUO(SDValue Op,
                                           SelectionDAG &DAG) const {
   SDNode *N = Op.getNode();
@@ -5035,6 +5161,11 @@ SDValue SystemZTargetLowering::lowerXALUO(SDValue Op,
     break;
   case ISD::SSUBO:
     BaseOp = SystemZISD::SSUBO;
+    CCValid = SystemZ::CCMASK_ARITH;
+    CCMask = SystemZ::CCMASK_ARITH_OVERFLOW;
+    break;
+  case ISD::SMULO:
+    BaseOp = SystemZISD::SMULO;
     CCValid = SystemZ::CCMASK_ARITH;
     CCMask = SystemZ::CCMASK_ARITH_OVERFLOW;
     break;
@@ -5160,6 +5291,64 @@ SDValue SystemZTargetLowering::lowerUADDSUBO_CARRY(SDValue Op,
     SetCC = DAG.getNode(ISD::TRUNCATE, DL, MVT::i1, SetCC);
 
   return DAG.getNode(ISD::MERGE_VALUES, DL, N->getVTList(), Result, SetCC);
+}
+
+SDValue SystemZTargetLowering::lowerPDEP(SDValue Op, SelectionDAG &DAG) const {
+  SDLoc DL(Op);
+  assert(Op.getValueType() == MVT::i64 && "Expected i64 PDEP");
+  SDValue Val = Op.getOperand(0);
+  SDValue Mask = Op.getOperand(1);
+
+  if (auto *MaskC = dyn_cast<ConstantSDNode>(Mask)) {
+    unsigned PopCount = MaskC->getAPIntValue().popcount();
+    if (PopCount == 0)
+      return DAG.getConstant(0, DL, MVT::i64);
+    if (PopCount == 64)
+      return Val;
+    SDValue ShiftedVal =
+        DAG.getNode(ISD::SHL, DL, MVT::i64, Val,
+                    DAG.getConstant(64 - PopCount, DL, MVT::i64));
+    return DAG.getNode(
+        ISD::INTRINSIC_WO_CHAIN, DL, MVT::i64,
+        DAG.getTargetConstant(Intrinsic::s390_bdepg, DL, MVT::i32), ShiftedVal,
+        Mask);
+  }
+
+  SDValue PopCount = DAG.getNode(ISD::CTPOP, DL, MVT::i64, Mask);
+  SDValue ShiftAmt = DAG.getNode(ISD::AND, DL, MVT::i64,
+                                 DAG.getNegative(PopCount, DL, MVT::i64),
+                                 DAG.getConstant(63, DL, MVT::i64));
+  SDValue ShiftedVal = DAG.getNode(ISD::SHL, DL, MVT::i64, Val, ShiftAmt);
+  return DAG.getNode(ISD::INTRINSIC_WO_CHAIN, DL, MVT::i64,
+                     DAG.getTargetConstant(Intrinsic::s390_bdepg, DL, MVT::i32),
+                     ShiftedVal, Mask);
+}
+
+SDValue SystemZTargetLowering::lowerPEXT(SDValue Op, SelectionDAG &DAG) const {
+  SDLoc DL(Op);
+  assert(Op.getValueType() == MVT::i64 && "Expected i64 PEXT");
+  SDValue Val = Op.getOperand(0);
+  SDValue Mask = Op.getOperand(1);
+
+  SDValue Bext = DAG.getNode(
+      ISD::INTRINSIC_WO_CHAIN, DL, MVT::i64,
+      DAG.getTargetConstant(Intrinsic::s390_bextg, DL, MVT::i32), Val, Mask);
+
+  if (auto *MaskC = dyn_cast<ConstantSDNode>(Mask)) {
+    unsigned PopCount = MaskC->getAPIntValue().popcount();
+    if (PopCount == 0)
+      return DAG.getConstant(0, DL, MVT::i64);
+    if (PopCount == 64)
+      return Val;
+    return DAG.getNode(ISD::SRL, DL, MVT::i64, Bext,
+                       DAG.getConstant(64 - PopCount, DL, MVT::i64));
+  }
+
+  SDValue PopCount = DAG.getNode(ISD::CTPOP, DL, MVT::i64, Mask);
+  SDValue ShiftAmt = DAG.getNode(ISD::AND, DL, MVT::i64,
+                                 DAG.getNegative(PopCount, DL, MVT::i64),
+                                 DAG.getConstant(63, DL, MVT::i64));
+  return DAG.getNode(ISD::SRL, DL, MVT::i64, Bext, ShiftAmt);
 }
 
 SDValue SystemZTargetLowering::lowerCTPOP(SDValue Op,
@@ -5678,6 +5867,21 @@ SystemZTargetLowering::lowerINTRINSIC_WO_CHAIN(SDValue Op,
   case Intrinsic::s390_vmlhg:
   case Intrinsic::s390_vmlhq:
     return DAG.getNode(ISD::MULHU, SDLoc(Op), Op.getValueType(),
+                       Op.getOperand(1), Op.getOperand(2));
+
+  case Intrinsic::s390_vavgb:
+  case Intrinsic::s390_vavgh:
+  case Intrinsic::s390_vavgf:
+  case Intrinsic::s390_vavgg:
+  case Intrinsic::s390_vavgq:
+    return DAG.getNode(ISD::AVGCEILS, SDLoc(Op), Op.getValueType(),
+                       Op.getOperand(1), Op.getOperand(2));
+  case Intrinsic::s390_vavglb:
+  case Intrinsic::s390_vavglh:
+  case Intrinsic::s390_vavglf:
+  case Intrinsic::s390_vavglg:
+  case Intrinsic::s390_vavglq:
+    return DAG.getNode(ISD::AVGCEILU, SDLoc(Op), Op.getValueType(),
                        Op.getOperand(1), Op.getOperand(2));
 
   case Intrinsic::s390_vmahb:
@@ -6798,7 +7002,7 @@ static SDValue convertToF16(SDValue Op, SelectionDAG &DAG) {
                              DAG.getConstant(48, DL, MVT::i64));
   SDValue BCast = DAG.getNode(ISD::BITCAST, DL, MVT::f64, Shft);
   SDValue F16Val =
-      DAG.getTargetExtractSubreg(SystemZ::subreg_h16, DL, MVT::f16, BCast);
+      DAG.getTargetExtractSubreg(SystemZ::subreg_hh16, DL, MVT::f16, BCast);
   return F16Val;
 }
 
@@ -6807,7 +7011,7 @@ static SDValue convertFromF16(SDValue Op, SDLoc DL, SelectionDAG &DAG) {
   assert(Op.getSimpleValueType() == MVT::f16 &&
          "Expected to convert f16 to i64.");
   SDNode *U32 = DAG.getMachineNode(TargetOpcode::IMPLICIT_DEF, DL, MVT::f64);
-  SDValue In64 = DAG.getTargetInsertSubreg(SystemZ::subreg_h16, DL, MVT::f64,
+  SDValue In64 = DAG.getTargetInsertSubreg(SystemZ::subreg_hh16, DL, MVT::f64,
                                            SDValue(U32, 0), Op);
   SDValue BCast = DAG.getNode(ISD::BITCAST, DL, MVT::i64, In64);
   SDValue Shft = DAG.getNode(ISD::SRL, DL, MVT::i64, BCast,
@@ -7368,6 +7572,7 @@ SDValue SystemZTargetLowering::LowerOperation(SDValue Op,
     return lowerUDIVREM(Op, DAG);
   case ISD::SADDO:
   case ISD::SSUBO:
+  case ISD::SMULO:
   case ISD::UADDO:
   case ISD::USUBO:
     return lowerXALUO(Op, DAG);
@@ -7378,6 +7583,10 @@ SDValue SystemZTargetLowering::LowerOperation(SDValue Op,
     return lowerOR(Op, DAG);
   case ISD::CTPOP:
     return lowerCTPOP(Op, DAG);
+  case ISD::PDEP:
+    return lowerPDEP(Op, DAG);
+  case ISD::PEXT:
+    return lowerPEXT(Op, DAG);
   case ISD::VECREDUCE_ADD:
     return lowerVECREDUCE_ADD(Op, DAG);
   case ISD::ATOMIC_FENCE:
@@ -7763,23 +7972,24 @@ SDValue SystemZTargetLowering::combineExtract(const SDLoc &DL, EVT ResVT,
       if (End % OpBytesPerElement != 0)
         break;
       // We're extracting the low part of one operand of the BUILD_VECTOR.
-      Op = Op.getOperand(End / OpBytesPerElement - 1);
-      EVT ResIntVT = MVT::getIntegerVT(ResVT.getSizeInBits());
-      if (!isTypeLegal(ResIntVT))
-        break;
-      if (!Op.getValueType().isInteger()) {
-        EVT OpIntVT = MVT::getIntegerVT(Op.getValueSizeInBits());
-        if (!isTypeLegal(OpIntVT))
+      SDValue Res = Op.getOperand(End / OpBytesPerElement - 1);
+      if (Res.getValueSizeInBits() != ResVT.getSizeInBits()) {
+        EVT ResIntVT = MVT::getIntegerVT(ResVT.getSizeInBits());
+        if (!isTypeLegal(ResIntVT))
           break;
-        Op = DAG.getNode(ISD::BITCAST, DL, OpIntVT, Op);
-        DCI.AddToWorklist(Op.getNode());
+        if (!Res.getValueType().isInteger()) {
+          EVT OpIntVT = MVT::getIntegerVT(Res.getValueSizeInBits());
+          if (!isTypeLegal(OpIntVT))
+            break;
+          Res = DAG.getNode(ISD::BITCAST, DL, OpIntVT, Res);
+          DCI.AddToWorklist(Res.getNode());
+        }
+        Res = DAG.getNode(ISD::TRUNCATE, DL, ResIntVT, Res);
+        DCI.AddToWorklist(Res.getNode());
       }
-      Op = DAG.getNode(ISD::TRUNCATE, DL, ResIntVT, Op);
-      if (ResIntVT != ResVT) {
-        DCI.AddToWorklist(Op.getNode());
-        Op = DAG.getNode(ISD::BITCAST, DL, ResVT, Op);
-      }
-      return Op;
+      if (Res.getValueType() != ResVT)
+        Res = DAG.getNode(ISD::BITCAST, DL, ResVT, Res);
+      return Res;
     } else if ((Opcode == ISD::SIGN_EXTEND_VECTOR_INREG ||
                 Opcode == ISD::ZERO_EXTEND_VECTOR_INREG ||
                 Opcode == ISD::ANY_EXTEND_VECTOR_INREG) &&
@@ -8527,17 +8737,22 @@ SDValue SystemZTargetLowering::combineEXTRACT_VECTOR_ELT(
 
   // Pull BSWAP out of a vector extraction.
   if (Op.getOpcode() == ISD::BSWAP && Op.hasOneUse()) {
-    EVT VecVT = Op.getValueType();
-    EVT EltVT = VecVT.getVectorElementType();
-    Op = DAG.getNode(ISD::EXTRACT_VECTOR_ELT, SDLoc(N), EltVT,
-                     Op.getOperand(0), N->getOperand(1));
-    DCI.AddToWorklist(Op.getNode());
-    Op = DAG.getNode(ISD::BSWAP, SDLoc(N), EltVT, Op);
-    if (EltVT != N->getValueType(0)) {
+    // Only handle the case where the element is not extended to
+    // avoid potentially re-introducing illegal type operations.
+    if (N->getValueType(0) ==
+        N->getOperand(0).getValueType().getVectorElementType()) {
+      EVT VecVT = Op.getValueType();
+      EVT EltVT = VecVT.getVectorElementType();
+      Op = DAG.getNode(ISD::EXTRACT_VECTOR_ELT, SDLoc(N), EltVT,
+                       Op.getOperand(0), N->getOperand(1));
       DCI.AddToWorklist(Op.getNode());
-      Op = DAG.getNode(ISD::BITCAST, SDLoc(N), N->getValueType(0), Op);
+      Op = DAG.getNode(ISD::BSWAP, SDLoc(N), EltVT, Op);
+      if (EltVT != N->getValueType(0)) {
+        DCI.AddToWorklist(Op.getNode());
+        Op = DAG.getNode(ISD::BITCAST, SDLoc(N), N->getValueType(0), Op);
+      }
+      return Op;
     }
-    return Op;
   }
 
   // Try to simplify a vector extraction.
@@ -8809,22 +9024,26 @@ SDValue SystemZTargetLowering::combineBSWAP(
         Elt.getOpcode() == ISD::BSWAP || Elt.isUndef() ||
         (canLoadStoreByteSwapped(N->getValueType(0)) &&
          ISD::isNON_EXTLoad(Elt.getNode()) && Elt.hasOneUse())) {
-      EVT VecVT = N->getValueType(0);
-      EVT EltVT = N->getValueType(0).getVectorElementType();
-      if (VecVT != Vec.getValueType()) {
-        Vec = DAG.getNode(ISD::BITCAST, SDLoc(N), VecVT, Vec);
+      // Only handle the case where the element is not truncated to
+      // avoid potentially re-introducing illegal type operations.
+      if (Vec.getValueType().getVectorElementType() == Elt.getValueType()) {
+        EVT VecVT = N->getValueType(0);
+        EVT EltVT = N->getValueType(0).getVectorElementType();
+        if (VecVT != Vec.getValueType()) {
+          Vec = DAG.getNode(ISD::BITCAST, SDLoc(N), VecVT, Vec);
+          DCI.AddToWorklist(Vec.getNode());
+        }
+        if (EltVT != Elt.getValueType()) {
+          Elt = DAG.getNode(ISD::BITCAST, SDLoc(N), EltVT, Elt);
+          DCI.AddToWorklist(Elt.getNode());
+        }
+        Vec = DAG.getNode(ISD::BSWAP, SDLoc(N), VecVT, Vec);
         DCI.AddToWorklist(Vec.getNode());
-      }
-      if (EltVT != Elt.getValueType()) {
-        Elt = DAG.getNode(ISD::BITCAST, SDLoc(N), EltVT, Elt);
+        Elt = DAG.getNode(ISD::BSWAP, SDLoc(N), EltVT, Elt);
         DCI.AddToWorklist(Elt.getNode());
+        return DAG.getNode(ISD::INSERT_VECTOR_ELT, SDLoc(N), VecVT, Vec, Elt,
+                           Idx);
       }
-      Vec = DAG.getNode(ISD::BSWAP, SDLoc(N), VecVT, Vec);
-      DCI.AddToWorklist(Vec.getNode());
-      Elt = DAG.getNode(ISD::BSWAP, SDLoc(N), EltVT, Elt);
-      DCI.AddToWorklist(Elt.getNode());
-      return DAG.getNode(ISD::INSERT_VECTOR_ELT, SDLoc(N), VecVT,
-                         Vec, Elt, Idx);
     }
   }
 
@@ -11557,8 +11776,8 @@ bool SystemZTargetLowering::enableNarrowIntArgsVerification() const {
   if (!Subtarget.isTargetELF())
     return false;
 
-  if (EnableIntArgExtCheck.getNumOccurrences())
-    return EnableIntArgExtCheck;
+  if (auto V = toOptional(Subtarget.getCLOpts().argext_abi_check))
+    return *V;
 
 #ifdef NDEBUG
   return false;

@@ -13,11 +13,9 @@ class TestFrameVarDILArithmetic(TestBase):
 
     def test_arithmetic(self):
         self.build()
-        (target, process, thread, bkpt) = lldbutil.run_to_source_breakpoint(
+        target, process, thread, bkpt = lldbutil.run_to_source_breakpoint(
             self, "Set a breakpoint here", lldb.SBFileSpec("main.cpp")
         )
-
-        self.runCmd("settings set target.experimental.use-DIL true")
 
         # Check unary results and integral promotion
         self.expect_var_path("+0", value="0")

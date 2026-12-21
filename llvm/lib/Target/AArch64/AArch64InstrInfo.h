@@ -197,6 +197,8 @@ public:
     return &AArch64::GPR64spRegClass;
   }
 
+  bool canOccurInTerminatorSequence(const MachineInstr &MI) const override;
+
   unsigned getInstSizeInBytes(const MachineInstr &MI) const override;
 
   bool isAsCheapAsAMove(const MachineInstr &MI) const override;
@@ -488,6 +490,9 @@ public:
   /// into a destination register.
   bool isAccumulationOpcode(unsigned Opcode) const override;
 
+  std::optional<FMAChainLinkInfo>
+  getFMAChainLinkInfo(const MachineInstr &MI) const override;
+
   /// Returns an opcode which defines the accumulator used by \P Opcode.
   unsigned getAccumulationStartOpcode(unsigned Opcode) const override;
 
@@ -520,14 +525,14 @@ public:
                                    bool OutlineFromLinkOnceODRs) const override;
   std::optional<std::unique_ptr<outliner::OutlinedFunction>>
   getOutliningCandidateInfo(
-      const MachineModuleInfo &MMI,
       std::vector<outliner::Candidate> &RepeatedSequenceLocs,
       unsigned MinRepeats) const override;
   void mergeOutliningCandidateAttributes(
       Function &F, std::vector<outliner::Candidate> &Candidates) const override;
-  outliner::InstrType getOutliningTypeImpl(const MachineModuleInfo &MMI,
-                                           MachineBasicBlock::iterator &MIT,
-                                           unsigned Flags) const override;
+  outliner::InstrType
+  getOutliningTypeImpl(function_ref<MachineFunction *(const Function &)> GetMF,
+                       MachineBasicBlock::iterator &MIT,
+                       unsigned Flags) const override;
   SmallVector<
       std::pair<MachineBasicBlock::iterator, MachineBasicBlock::iterator>>
   getOutlinableRanges(MachineBasicBlock &MBB, unsigned &Flags) const override;
@@ -557,6 +562,10 @@ public:
   /// Return true if the instructions is a SEH instruction used for unwinding
   /// on Windows.
   static bool isSEHInstruction(const MachineInstr &MI);
+
+  void getTailMergeBlockGroups(
+      const MachineFunction &MF,
+      DenseMap<const MachineBasicBlock *, unsigned> &Groups) const override;
 
   std::optional<RegImmPair> isAddImmediate(const MachineInstr &MI,
                                            Register Reg) const override;

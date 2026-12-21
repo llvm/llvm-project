@@ -35,6 +35,7 @@
 #include "mlir/Transforms/GreedyPatternRewriteDriver.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/SmallPtrSet.h"
+#include "llvm/ADT/bit.h"
 #include "llvm/Support/FormatVariadic.h"
 
 #include "mlir/IR/BuiltinTypes.h"
@@ -44,10 +45,8 @@
 
 #include <string>
 
-namespace mlir {
 #define GEN_PASS_DEF_CONVERTXEGPUTOXEVMPASS
 #include "mlir/Conversion/Passes.h.inc"
-} // namespace mlir
 
 using namespace mlir;
 
@@ -549,6 +548,8 @@ class LoadStorePrefetchNdToXeVMPattern : public OpConversionPattern<OpType> {
     auto elemBitSize = elemType.getIntOrFloatBitWidth();
     bool isSubByte = elemBitSize < 8;
     uint64_t wScaleFactor = 1;
+    // Set for a one-row sub byte load that is lowered to a 1D block read.
+    bool useBlockLoad1D = false;
 
     if (!isSubByte && (elemBitSize % 8 != 0))
       return rewriter.notifyMatchFailure(
@@ -559,9 +560,12 @@ class LoadStorePrefetchNdToXeVMPattern : public OpConversionPattern<OpType> {
       if (elemBitSize != 4)
         return rewriter.notifyMatchFailure(
             op, "Only sub byte types of 4bits are supported.");
-      if (tileRank != 2)
+      // Each leading (batch) dim of the descriptor is 1, as checked above.
+      // Batch strides are stored in rows, so the width scaling below does not
+      // change the batch row offsets.
+      if (tileRank < 2)
         return rewriter.notifyMatchFailure(
-            op, "Sub byte types are only supported for 2D tensor descriptors.");
+            op, "Sub byte types need a tensor descriptor of rank 2 or more.");
       auto subByteFactor = 8 / elemBitSize;
       auto tileH = tdescTy.getDimSize(0);
       // Handle special case for packed load.
@@ -578,9 +582,45 @@ class LoadStorePrefetchNdToXeVMPattern : public OpConversionPattern<OpType> {
             tileW = executionSize;
             wScaleFactor = subByteFactor;
           }
+        } else if (tdescTy.getDimSize(tileRank - 2) == 1 &&
+                   tileW == executionSize * subByteFactor) {
+          // Usage case for a one-row tile with one byte per lane, such as a
+          // row of per-column quantization parameters. The row is 16 bytes.
+          // Plain 2D block loads of 8 or 4 bit elements need rows of 32
+          // bytes, so this row is read with a 1D block read below. A 1D block
+          // read has no boundary check and reads a single block. Only the
+          // load changes. On a known target, create_nd_tdesc still checks a
+          // static surface width and pitch against the 2D block limits.
+          if (tdescTy.getBoundaryCheck() || tdescTy.getArrayLength() != 1 ||
+              op.getTranspose())
+            return rewriter.notifyMatchFailure(
+                op, "A one-row sub byte load needs a single block, no "
+                    "transpose and no boundary check.");
+          if (cast<VectorType>(op.getValue().getType()).getNumElements() !=
+              subByteFactor)
+            return rewriter.notifyMatchFailure(
+                op, "A one-row sub byte load needs one byte per lane.");
+          // The 1D block read needs a 4 byte aligned address. The surface
+          // base and pitch are the caller's contract, as for 2D block ops.
+          // The load adds the column offset, so that is checked here. A
+          // static column offset must be a multiple of 4 bytes, which also
+          // rules out an odd i4 column. A dynamic one is assumed to be
+          // aligned, as in the rank-1 load_nd lowering.
+          constexpr int64_t blockReadAlignBytes = 4;
+          std::optional<int64_t> offsetWElems =
+              getConstantIntValue(mixedOffsets[tileRank - 1]);
+          if (offsetWElems &&
+              *offsetWElems % (blockReadAlignBytes * subByteFactor) != 0)
+            return rewriter.notifyMatchFailure(
+                op, "A one-row sub byte load needs a column offset that is a "
+                    "multiple of 4 bytes.");
+          elemType = rewriter.getIntegerType(8);
+          tileW = executionSize;
+          wScaleFactor = subByteFactor;
+          useBlockLoad1D = true;
         }
       }
-      // If not handled by packed load case above, handle other cases.
+      // If not handled by the cases above, handle other cases.
       if (wScaleFactor == 1) {
         auto sub16BitFactor = subByteFactor * 2;
         if (tileW == executionSize * sub16BitFactor) {
@@ -672,6 +712,41 @@ class LoadStorePrefetchNdToXeVMPattern : public OpConversionPattern<OpType> {
       auto tileH = tdescTy.getDimSize(tileRank - 2);
       // Get vblocks from the tensor descriptor type.
       int32_t vblocks = tdescTy.getArrayLength();
+      if constexpr (std::is_same_v<OpType, xegpu::LoadNdOp>) {
+        if (useBlockLoad1D) {
+          // offsetH counts rows. The pitch and offsetW are in bytes here.
+          // Lane i reads byte i of the row at basePtr + offsetH * pitch +
+          // offsetW. The 1D block read needs this address to be 4 byte
+          // aligned.
+          Type i64Ty = rewriter.getI64Type();
+          Value rowOffset = arith::MulIOp::create(
+              rewriter, loc,
+              arith::ExtSIOp::create(rewriter, loc, i64Ty, offsetH),
+              arith::ExtSIOp::create(rewriter, loc, i64Ty, basePitchBytes));
+          Value byteOffset = arith::AddIOp::create(
+              rewriter, loc, rowOffset,
+              arith::ExtSIOp::create(rewriter, loc, i64Ty, offsetW));
+          Value addr =
+              arith::AddIOp::create(rewriter, loc, basePtr, byteOffset);
+          Value ptr =
+              LLVM::IntToPtrOp::create(rewriter, loc, ptrTypeLLVM, addr);
+          auto loadCacheControl =
+              translateLoadXeGPUCacheHint(op.getL1Hint(), op.getL3Hint());
+          Type i8Ty = rewriter.getI8Type();
+          Value byte = xevm::BlockLoadOp::create(
+              rewriter, loc, i8Ty, ptr,
+              xevm::LoadCacheControlAttr::get(ctxt, loadCacheControl));
+          VectorType byteVecTy = VectorType::get(1, i8Ty);
+          Value result =
+              vector::FromElementsOp::create(rewriter, loc, byteVecTy, byte);
+          VectorType dstVecTy = cast<VectorType>(op.getValue().getType());
+          result = vector::BitCastOp::create(
+              rewriter, loc,
+              encodeVectorTypeTo(byteVecTy, dstVecTy.getElementType()), result);
+          rewriter.replaceOp(op, result);
+          return success();
+        }
+      }
       if constexpr (std::is_same_v<OpType, xegpu::StoreNdOp>) {
         Value src = adaptor.getValue();
         // If store value is a scalar, get value from op instead of adaptor.
@@ -1916,6 +1991,235 @@ public:
   }
 };
 
+// Moves an `xegpu.lane_shuffle` above the integer extension that feeds it, so
+// that the shuffle moves the narrow value. The shuffle only moves elements
+// between lanes, and the extension acts on each element, so
+// shuffle(ext(x)) == ext(shuffle(x)). A narrow fragment (the vector that one
+// lane holds) has fewer bits. A wide one can be over the 64-bit limit of the
+// lowering below: four i4 values extended to i32 are 128 bits.
+//
+// - The lowering takes only 8, 16, 32 or 64-bit elements. So the narrow
+//   width is the source width rounded up to a power of two, and at least 8.
+//   If that is not narrower than the result, the pattern does nothing. If the
+//   source is narrower than it, the source is first extended to it.
+// - Data-movement ops between the extension and the shuffle are rebuilt on
+//   the narrow value.
+// - The extension and each of those ops must have one use.
+//
+// HoistI4ExtensionAboveLaneShuffle handles the other order: an i4 extension
+// after a shuffle. It moves only the i4-to-i8 step above the shuffle.
+template <typename ExtOp>
+class ShuffleBeforeExtension final : public OpRewritePattern<ExtOp> {
+public:
+  using OpRewritePattern<ExtOp>::OpRewritePattern;
+
+  LogicalResult matchAndRewrite(ExtOp ext,
+                                PatternRewriter &rewriter) const override {
+    auto srcTy = dyn_cast<VectorType>(ext.getIn().getType());
+    auto dstTy = dyn_cast<VectorType>(ext.getType());
+    if (!srcTy || !dstTy || !srcTy.getElementType().isInteger())
+      return failure();
+    unsigned narrowBits = std::max<unsigned>(
+        llvm::PowerOf2Ceil(srcTy.getElementTypeBitWidth()), 8);
+    if (narrowBits >= dstTy.getElementTypeBitWidth())
+      return failure();
+
+    auto isMover = [](Operation *op) {
+      return isa<vector::ShapeCastOp, vector::ExtractStridedSliceOp,
+                 vector::ExtractOp, vector::BroadcastOp, vector::TransposeOp>(
+          op);
+    };
+    // Walk forward from the extension through single-use movers to a shuffle.
+    SmallVector<Operation *> movers;
+    Value value = ext.getResult();
+    xegpu::LaneShuffleOp shuffle;
+    while (value.hasOneUse()) {
+      Operation *user = *value.getUsers().begin();
+      if ((shuffle = dyn_cast<xegpu::LaneShuffleOp>(user)))
+        break;
+      if (!isMover(user) || user->getNumResults() != 1 ||
+          user->getOperand(0) != value)
+        return failure();
+      movers.push_back(user);
+      value = user->getResult(0);
+    }
+    if (!shuffle)
+      return failure();
+
+    Type narrowElemTy = rewriter.getIntegerType(narrowBits);
+    Value narrow = ext.getIn();
+    rewriter.setInsertionPoint(ext);
+    if (srcTy.getElementTypeBitWidth() < narrowBits)
+      narrow = ExtOp::create(rewriter, ext.getLoc(), srcTy.clone(narrowElemTy),
+                             narrow);
+    IRMapping mapping;
+    mapping.map(ext.getResult(), narrow);
+    for (Operation *mover : movers) {
+      rewriter.setInsertionPoint(mover);
+      Operation *clone = rewriter.clone(*mover, mapping);
+      auto vectorTy = dyn_cast<VectorType>(mover->getResult(0).getType());
+      clone->getResult(0).setType(vectorTy ? Type(vectorTy.clone(narrowElemTy))
+                                           : narrowElemTy);
+    }
+    Value narrowSrc = mapping.lookup(shuffle.getSource());
+    rewriter.setInsertionPoint(shuffle);
+    Value moved = xegpu::LaneShuffleOp::create(rewriter, shuffle.getLoc(),
+                                               narrowSrc.getType(), narrowSrc,
+                                               shuffle.getMode());
+    rewriter.replaceOpWithNewOp<ExtOp>(shuffle, shuffle.getType(), moved);
+    for (Operation *mover : llvm::reverse(movers))
+      rewriter.eraseOp(mover);
+    rewriter.eraseOp(ext);
+    return success();
+  }
+};
+
+// Extends i4 elements that a `vector.bitcast` took from a vector of wider
+// integers, by masking and shifting the wide elements. Element 2 * q of the i4
+// vector is the low nibble of byte q, and element 2 * q + 1 is its high
+// nibble. The generic rewrite first bitcasts the source to i8 and works on
+// single bytes. Here each mask and shift handles all lanes of a wide element
+// at once.
+//
+// An unsigned extension first puts each nibble in its own byte lane. Then it
+// splits each 16-bit lane into its two bytes, each 32-bit lane into its two
+// 16-bit halves, and so on. It stops at the widest power of two that is not
+// wider than the result elements or the wide elements. A bitcast then gives
+// one element per lane, an extension follows if the result is wider, and
+// interleaves restore the element order. For example (nibble k of an i32
+// element is nk),
+//
+//   %n = vector.bitcast %w : vector<8xi32> to vector<64xi4>
+//   %e = arith.extui %n : vector<64xi4> to vector<64xi16>
+//
+// becomes
+//
+//   %c4 = arith.constant dense<4> : vector<8xi32>
+//   %m4 = arith.constant dense<0x0F0F0F0F> : vector<8xi32>
+//   %s = arith.shrui %w, %c4 : vector<8xi32>
+//   %lo = arith.andi %w, %m4 : vector<8xi32>     // bytes: n0 n2 n4 n6
+//   %hi = arith.andi %s, %m4 : vector<8xi32>     // bytes: n1 n3 n5 n7
+//   %c8 = arith.constant dense<8> : vector<8xi32>
+//   %m8 = arith.constant dense<0x00FF00FF> : vector<8xi32>
+//   %los = arith.shrui %lo, %c8 : vector<8xi32>
+//   %ll = arith.andi %lo, %m8 : vector<8xi32>    // 16-bit lanes: n0 n4
+//   %lh = arith.andi %los, %m8 : vector<8xi32>   // 16-bit lanes: n2 n6
+//   %his = arith.shrui %hi, %c8 : vector<8xi32>
+//   %hl = arith.andi %hi, %m8 : vector<8xi32>    // 16-bit lanes: n1 n5
+//   %hh = arith.andi %his, %m8 : vector<8xi32>   // 16-bit lanes: n3 n7
+//   %b0 = vector.bitcast %ll : vector<8xi32> to vector<16xi16>
+//   %b1 = vector.bitcast %lh : vector<8xi32> to vector<16xi16>
+//   %b2 = vector.bitcast %hl : vector<8xi32> to vector<16xi16>
+//   %b3 = vector.bitcast %hh : vector<8xi32> to vector<16xi16>
+//   %l = vector.interleave %b0, %b1 : vector<16xi16> -> vector<32xi16>
+//   %h = vector.interleave %b2, %b3 : vector<16xi16> -> vector<32xi16>
+//   %e = vector.interleave %l, %h : vector<32xi16> -> vector<64xi16>
+//
+// A signed extension moves each nibble into the high half of its byte, so that
+// an arithmetic right shift of the byte gives the signed i8 value. The bytes
+// are extended if the result is wider than i8.
+template <typename ExtOp>
+class ExtendI4FromWideBitcast final : public OpRewritePattern<ExtOp> {
+public:
+  using OpRewritePattern<ExtOp>::OpRewritePattern;
+
+  LogicalResult matchAndRewrite(ExtOp op,
+                                PatternRewriter &rewriter) const override {
+    constexpr bool isSigned = std::is_same_v<ExtOp, arith::ExtSIOp>;
+    auto srcTy = dyn_cast<VectorType>(op.getIn().getType());
+    auto dstTy = dyn_cast<VectorType>(op.getType());
+    if (!srcTy || !dstTy || srcTy.getRank() != 1 || srcTy.isScalable() ||
+        !srcTy.getElementType().isSignlessInteger(4) ||
+        dstTy.getElementTypeBitWidth() < 8)
+      return rewriter.notifyMatchFailure(op, "not a 1-D i4 extension");
+    auto bitcast = op.getIn().template getDefiningOp<vector::BitCastOp>();
+    if (!bitcast)
+      return rewriter.notifyMatchFailure(op, "source is not a bitcast");
+    Value wide = bitcast.getSource();
+    auto wideTy = cast<VectorType>(wide.getType());
+    unsigned width = wideTy.getElementTypeBitWidth();
+    // Leave i8 sources to the generic rewrite. Limit the wide arithmetic to
+    // i16, i32 and i64, which the backend supports.
+    if (wideTy.getRank() != 1 || !wideTy.getElementType().isSignlessInteger() ||
+        (width != 16 && width != 32 && width != 64))
+      return rewriter.notifyMatchFailure(op, "source is not a wide integer");
+
+    Location loc = op.getLoc();
+    auto splat = [&](VectorType ty, const APInt &value) -> Value {
+      return arith::ConstantOp::create(rewriter, loc,
+                                       DenseElementsAttr::get(ty, value));
+    };
+    Value four = splat(wideTy, APInt(width, 4));
+    unsigned dstWidth = dstTy.getElementTypeBitWidth();
+    // Each split replaces a part with its low and high halves, in that order,
+    // so interleaving neighbors level by level restores the element order.
+    unsigned laneWidth = 8;
+    SmallVector<Value> parts;
+    if (isSigned) {
+      Value highNibbles = splat(wideTy, APInt::getSplat(width, APInt(8, 0xF0)));
+      Value shifted = arith::ShLIOp::create(rewriter, loc, wide, four);
+      Value lo = arith::AndIOp::create(rewriter, loc, shifted, highNibbles);
+      Value hi = arith::AndIOp::create(rewriter, loc, wide, highNibbles);
+      auto byteTy =
+          VectorType::get({srcTy.getNumElements() / 2}, rewriter.getI8Type());
+      Value loBytes = vector::BitCastOp::create(rewriter, loc, byteTy, lo);
+      Value hiBytes = vector::BitCastOp::create(rewriter, loc, byteTy, hi);
+      Value byteFour = splat(byteTy, APInt(8, 4));
+      parts.push_back(arith::ShRSIOp::create(rewriter, loc, loBytes, byteFour));
+      parts.push_back(arith::ShRSIOp::create(rewriter, loc, hiBytes, byteFour));
+    } else {
+      Value lowNibbles = splat(wideTy, APInt::getSplat(width, APInt(8, 0x0F)));
+      Value shifted = arith::ShRUIOp::create(rewriter, loc, wide, four);
+      parts.push_back(arith::AndIOp::create(rewriter, loc, wide, lowNibbles));
+      parts.push_back(
+          arith::AndIOp::create(rewriter, loc, shifted, lowNibbles));
+      // Stop at the widest power of two that is not wider than the result
+      // elements or the wide elements.
+      laneWidth = llvm::bit_floor(std::min(dstWidth, width));
+      for (unsigned lane = 8; lane < laneWidth; lane *= 2) {
+        Value shift = splat(wideTy, APInt(width, lane));
+        // Keeps the low half of each 2 * lane-bit lane.
+        Value mask =
+            splat(wideTy,
+                  APInt::getSplat(width, APInt::getLowBitsSet(2 * lane, lane)));
+        SmallVector<Value> halves;
+        for (Value part : parts) {
+          Value high = arith::ShRUIOp::create(rewriter, loc, part, shift);
+          halves.push_back(arith::AndIOp::create(rewriter, loc, part, mask));
+          // In the widest lanes, the shift already cleared the upper half.
+          if (2 * lane != width)
+            high = arith::AndIOp::create(rewriter, loc, high, mask);
+          halves.push_back(high);
+        }
+        parts = std::move(halves);
+      }
+      auto laneTy =
+          VectorType::get({wideTy.getNumElements() * width / laneWidth},
+                          rewriter.getIntegerType(laneWidth));
+      for (Value &part : parts)
+        if (part.getType() != laneTy)
+          part = vector::BitCastOp::create(rewriter, loc, laneTy, part);
+    }
+    if (dstWidth > laneWidth) {
+      auto partTy = VectorType::get(
+          {cast<VectorType>(parts.front().getType()).getNumElements()},
+          dstTy.getElementType());
+      for (Value &part : parts)
+        part = ExtOp::create(rewriter, loc, partTy, part);
+    }
+    // Interleave neighbors until one value is left.
+    while (parts.size() > 1) {
+      SmallVector<Value> merged;
+      for (size_t i = 0; i < parts.size(); i += 2)
+        merged.push_back(vector::InterleaveOp::create(rewriter, loc, parts[i],
+                                                      parts[i + 1]));
+      parts = std::move(merged);
+    }
+    rewriter.replaceOp(op, parts.front());
+    return success();
+  }
+};
+
 // Lowers `xegpu.lane_shuffle` to `xevm.bitcast_shuffle`.
 //
 // `xevm.bitcast_shuffle` concatenates the components of its operand across the
@@ -2002,7 +2306,9 @@ struct ConvertXeGPUToXeVMPass
     {
       RewritePatternSet patterns(context);
       patterns.add<HoistI4ExtensionAboveLaneShuffle<arith::ExtUIOp>,
-                   HoistI4ExtensionAboveLaneShuffle<arith::ExtSIOp>>(context);
+                   HoistI4ExtensionAboveLaneShuffle<arith::ExtSIOp>,
+                   ShuffleBeforeExtension<arith::ExtUIOp>,
+                   ShuffleBeforeExtension<arith::ExtSIOp>>(context);
       SmallVector<Operation *> extensions;
       getOperation()->walk([&](Operation *op) {
         if (isa<arith::ExtUIOp, arith::ExtSIOp>(op))
@@ -2012,10 +2318,16 @@ struct ConvertXeGPUToXeVMPass
               applyOpPatternsGreedily(extensions, std::move(patterns), config)))
         return signalPassFailure();
     }
-    // Expand the new i4-to-i8 casts into byte-level masks and shifts before
-    // lowering. LLVM extensions on i4 vectors are not legal in the backend.
+    // Expand i4 extensions into masks and shifts before lowering: on the wide
+    // source when there is one, on bytes otherwise. LLVM extensions on i4
+    // vectors are not legal in the backend.
     {
       RewritePatternSet patterns(context);
+      // Above the aligned (benefit 2) and general (benefit 1) narrow-type
+      // rewrites.
+      patterns.add<ExtendI4FromWideBitcast<arith::ExtUIOp>,
+                   ExtendI4FromWideBitcast<arith::ExtSIOp>>(context,
+                                                            /*benefit=*/3);
       vector::populateVectorNarrowTypeRewritePatterns(patterns);
       vector::populateVectorInterleaveToShufflePatterns(patterns);
       vector::populateVectorDeinterleaveToShufflePatterns(patterns);

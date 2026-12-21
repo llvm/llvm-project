@@ -42,7 +42,7 @@ public:
 
   void setOffset(uint64_t offset);
   Defined *addSymbol(StringRef name, uint8_t type, uint64_t value,
-                     InputSectionBase &section);
+                     InputSection &section);
 
   // Some Thunks must be placed immediately before their Target as they elide
   // a branch and fall through to the first Symbol in the Target.

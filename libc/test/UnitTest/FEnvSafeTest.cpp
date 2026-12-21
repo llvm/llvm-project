@@ -8,6 +8,7 @@
 
 #include "FEnvSafeTest.h"
 
+#include "hdr/fenv_macros.h"
 #include "src/__support/FPUtil/FEnvImpl.h"
 #include "src/__support/libc_errno.h"
 #include "src/__support/macros/config.h"
@@ -23,8 +24,20 @@ void FEnvSafeTest::PreserveFEnv::check() {
   test.expect_fenv_eq(before, after);
 }
 
+void FEnvSafeTest::SetUp() {
+  ErrnoCheckingTest::SetUp();
+  ASSERT_EQ(
+      LIBC_NAMESPACE::fputil::clear_except(static_cast<int>(FE_ALL_EXCEPT)), 0);
+  get_fenv(before);
+}
+
 void FEnvSafeTest::TearDown() {
-  if (!should_be_unchanged) {
+  if (should_be_unchanged) {
+    fenv_t after;
+    get_fenv(after);
+    restore_fenv();
+    expect_fenv_eq(before, after);
+  } else {
     restore_fenv();
   }
   // TODO (PR 135320): Remove this override once all FEnvSafeTest instances are

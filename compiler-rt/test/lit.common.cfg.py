@@ -23,6 +23,7 @@ def get_path_from_clang(args, allow_failure):
     path = lit_config.run_command_cached(clang_cmd, allow_failure, text=True)
     return path.strip(), clang_cmd
 
+
 def find_compiler_libdir():
     """
     Returns the path to library resource directory used
@@ -433,11 +434,26 @@ elif config.target_os == "Darwin" and not config.apple_target_is_host:
     if ios_or_iossim == "iossim":
         config.available_features.add("iossim")
         if device_id_env not in os.environ:
-            lit_config.fatal(
-                "{} must be set in the environment when running iossim tests".format(
-                    device_id_env
+            # Pick the first available numbered iPhone simulator (e.g.
+            # "iPhone 17") rather than requiring a hardcoded device name,
+            # since the set of simulator devices changes across Xcode releases.
+            sim_output = subprocess.check_output(
+                ["xcrun", "simctl", "list", "devices", "available", "iPhone"]
+            ).decode()
+            ios_sim_devices = re.findall(
+                r"^\s*(iPhone \d+) \([0-9A-F-]+\)", sim_output, re.MULTILINE
+            )
+            if not ios_sim_devices:
+                lit_config.fatal(
+                    "No available iPhone simulator devices found; set {} in the "
+                    "environment to select which simulator to use".format(device_id_env)
+                )
+            lit_config.note(
+                "{} not set, using simulator device '{}'".format(
+                    device_id_env, ios_sim_devices[0]
                 )
             )
+            os.environ[device_id_env] = ios_sim_devices[0]
     if config.apple_platform != "ios" and config.apple_platform != "iossim":
         config.available_features.add(config.apple_platform)
 
@@ -773,14 +789,16 @@ if config.target_os == "Linux" and not config.android:
             (2, 27),
             (2, 28),
             (2, 30),
+            (2, 31),
             (2, 33),
             (2, 34),
+            (2, 36),
             (2, 37),
             (2, 38),
             (2, 40),
         ]:
             if (major, minor) >= required:
-                (required_major, required_minor) = required
+                required_major, required_minor = required
                 config.available_features.add(
                     f"glibc-{required_major}.{required_minor}"
                 )
@@ -789,6 +807,13 @@ if config.target_os == "Linux" and not config.android:
                 config.available_features.add("glibc")
     except:
         pass
+
+if "glibc" in config.available_features and (major, minor) >= (2, 36):
+    config.available_features.add("have-uchar-c8")
+elif config.target_os == "NetBSD":
+    ver = [int(x) for x in re.findall(r"\d+", platform.release())[:2]]
+    if ver >= [10, 1]:
+        config.available_features.add("have-uchar-c8")
 
 sancovcc_path = os.path.join(config.llvm_tools_dir, "sancov")
 if os.path.exists(sancovcc_path):
@@ -1011,16 +1036,14 @@ def target_page_size():
         )
         # UNIX (except WASI) and Windows can use mmap.PAGESIZE,
         # attempt to use os.sysconf for other targets.
-        out, err = proc.communicate(
-            b"""
+        out, err = proc.communicate(b"""
 try:
     from mmap import PAGESIZE
     print(PAGESIZE)
 except ImportError:
     from os import sysconf
     print(sysconf("SC_PAGESIZE"))
-"""
-        )
+""")
         return int(out)
     except:
         return 4096

@@ -464,22 +464,10 @@ AsmPrinter::AsmPrinter(TargetMachine &tm, std::unique_ptr<MCStreamer> Streamer,
   EmitStackMaps = [this](Module &M) {
     GCModuleInfo *MI = getAnalysisIfAvailable<GCModuleInfo>();
     assert(MI && "AsmPrinter didn't require GCModuleInfo?");
-    bool NeedsDefault = false;
-    if (MI->begin() == MI->end())
-      // No GC strategy, use the default format.
-      NeedsDefault = true;
-    else
-      for (const auto &I : *MI) {
-        if (GCMetadataPrinter *MP = getOrCreateGCPrinter(*I))
-          if (MP->emitStackMaps(SM, *this))
-            continue;
-        // The strategy doesn't have printer or doesn't emit custom stack maps.
-        // Use the default format.
-        NeedsDefault = true;
-      }
-
-    if (NeedsDefault)
-      SM.serializeToStackMapSection();
+    SmallVector<GCStrategy *, 1> Strategies;
+    for (const auto &I : *MI)
+      Strategies.push_back(I.get());
+    emitStackMapsForGCStrategies(Strategies);
   };
   AssertDebugEHFinalized = [&]() {
     assert(!DD && Handlers.size() == NumUserHandlers &&
@@ -3104,10 +3092,12 @@ bool AsmPrinter::doFinalization(Module &M) {
   if (Target.isOSBinFormatELF()) {
     MachineModuleInfoELF &MMIELF = MMI->getObjFileInfo<MachineModuleInfoELF>();
 
-    // Output stubs for external and common global variables.
+    // Output stubs for external and common global variables. A stub is only
+    // ever written by the dynamic linker's relocation of the address it
+    // holds, so it can be read-only after relocation.
     MachineModuleInfoELF::SymbolListTy Stubs = MMIELF.GetGVStubList();
     if (!Stubs.empty()) {
-      OutStreamer->switchSection(TLOF.getDataSection());
+      OutStreamer->switchSection(TLOF.getDataRelROSection());
       const DataLayout &DL = M.getDataLayout();
 
       emitAlignment(Align(DL.getPointerSize()));
@@ -3252,12 +3242,14 @@ bool AsmPrinter::doFinalization(Module &M) {
 
   // If we don't have any trampolines, then we don't require stack memory
   // to be executable. Some targets have a directive to declare this.
-  Function *InitTrampolineIntrinsic = M.getFunction("llvm.init.trampoline");
-  bool HasTrampolineUses =
-      InitTrampolineIntrinsic && !InitTrampolineIntrinsic->use_empty();
-  MCSection *S = MAI.getStackSection(OutContext, /*Exec=*/HasTrampolineUses);
-  if (S)
-    OutStreamer->switchSection(S);
+  if (MAI.emitELFStackSection()) {
+    Function *InitTrampolineIntrinsic = M.getFunction("llvm.init.trampoline");
+    bool HasTrampolineUses =
+        InitTrampolineIntrinsic && !InitTrampolineIntrinsic->use_empty();
+    OutStreamer->switchSection(
+        OutContext.getELFSection(".note.GNU-stack", ELF::SHT_PROGBITS,
+                                 HasTrampolineUses ? ELF::SHF_EXECINSTR : 0U));
+  }
 
   if (TM.Options.EmitAddrsig && MAI.hasAddrsigDirective()) {
     // Emit address-significance attributes for all globals.
@@ -4692,7 +4684,19 @@ static void emitGlobalConstantImpl(const DataLayout &DL, const Constant *CV,
   if (isa<ConstantPointerNull>(CV)) {
     if (isa<VectorType>(CV->getType()))
       return emitGlobalConstantVector(DL, CV, AP, AliasList);
-    AP.OutStreamer->emitIntValue(0, Size);
+
+    // The data layout only allows a null pointer with all bits zero or all
+    // bits one. Some pointers can be wider than 64 bits.
+    bool AllOnes =
+        !DL.getNullPtrValue(CV->getType()->getPointerAddressSpace()).isZero();
+    const uint64_t StoreSize = DL.getTypeStoreSize(CV->getType());
+    if (StoreSize <= 8)
+      AP.OutStreamer->emitIntValue(AllOnes ? -1 : 0, StoreSize);
+    else
+      AP.OutStreamer->emitFill(StoreSize, AllOnes ? 0xFF : 0);
+    // Emit tail padding if needed.
+    if (Size != StoreSize)
+      AP.OutStreamer->emitZeros(Size - StoreSize);
     return;
   }
 
@@ -4945,8 +4949,9 @@ void AsmPrinter::emitBasicBlockStart(const MachineBasicBlock &MBB) {
   for (auto &Handler : Handlers)
     Handler->beginCodeAlignment(MBB);
 
-  // Emit an alignment directive for this block, if needed.
-  const Align Alignment = MBB.getAlignment();
+  // Emit an alignment directive for this block, if needed. Block alignment is
+  // clamped to the largest alignment assemblers accept.
+  const Align Alignment = std::min(MBB.getAlignment(), Align(1ULL << 31));
   if (Alignment != Align(1))
     emitAlignment(Alignment, nullptr, MBB.getMaxBytesForAlignment());
 
@@ -5100,6 +5105,27 @@ isBlockOnlyReachableByFallthrough(const MachineBasicBlock *MBB) const {
   }
 
   return true;
+}
+
+void AsmPrinter::emitStackMapsForGCStrategies(
+    ArrayRef<GCStrategy *> Strategies) {
+  bool NeedsDefault = false;
+  if (Strategies.empty())
+    // No GC strategy, use the default format.
+    NeedsDefault = true;
+  else {
+    for (GCStrategy *S : Strategies) {
+      if (GCMetadataPrinter *MP = getOrCreateGCPrinter(*S))
+        if (MP->emitStackMaps(SM, *this))
+          continue;
+      // The strategy doesn't have printer or doesn't emit custom stack maps.
+      // Use the default format.
+      NeedsDefault = true;
+    }
+  }
+
+  if (NeedsDefault)
+    SM.serializeToStackMapSection();
 }
 
 GCMetadataPrinter *AsmPrinter::getOrCreateGCPrinter(GCStrategy &S) {
@@ -5494,7 +5520,12 @@ void setupModuleAsmPrinter(Module &M, ModuleAnalysisManager &MAM,
   // TODO(boomanaiden154): Get GC working with the new pass manager.
   AsmPrinter.BeginGCAssembly = [](Module &M) {};
   AsmPrinter.FinishGCAssembly = [](Module &M) {};
-  AsmPrinter.EmitStackMaps = [](Module &M) {};
+  AsmPrinter.EmitStackMaps = [&MAM, &AsmPrinter](Module &M) {
+    SmallVector<GCStrategy *, 1> Strategies;
+    for (auto &[Name, S] : MAM.getResult<CollectorMetadataAnalysis>(M))
+      Strategies.push_back(S.get());
+    AsmPrinter.emitStackMapsForGCStrategies(Strategies);
+  };
   AsmPrinter.AssertDebugEHFinalized = []() {};
 }
 
@@ -5535,7 +5566,13 @@ void setupMachineFunctionAsmPrinter(MachineFunctionAnalysisManager &MFAM,
   // TODO(boomanaiden154): Get GC working with the new pass manager.
   AsmPrinter.BeginGCAssembly = [](Module &M) {};
   AsmPrinter.FinishGCAssembly = [](Module &M) {};
-  AsmPrinter.EmitStackMaps = [](Module &M) {};
+  AsmPrinter.EmitStackMaps = [&MAMProxy, &AsmPrinter](Module &M) {
+    SmallVector<GCStrategy *, 1> Strategies;
+    if (auto *Map = MAMProxy.getCachedResult<CollectorMetadataAnalysis>(M))
+      for (auto &[Name, S] : *Map)
+        Strategies.push_back(S.get());
+    AsmPrinter.emitStackMapsForGCStrategies(Strategies);
+  };
   AsmPrinter.AssertDebugEHFinalized = []() {};
 }
 

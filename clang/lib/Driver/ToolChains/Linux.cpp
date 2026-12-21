@@ -182,7 +182,7 @@ static StringRef getOSLibDir(const llvm::Triple &Triple, const ArgList &Args) {
     // lib32 directory has a special meaning on MIPS targets.
     // It contains N32 ABI binaries. Use this folder if produce
     // code for N32 ABI only.
-    if (tools::mips::hasMipsAbiArg(Args, "n32"))
+    if (Triple.isABIN32() || tools::mips::hasMipsAbiArg(Args, "n32"))
       return "lib32";
     return Triple.isArch32Bit() ? "lib" : "lib64";
   }
@@ -613,7 +613,7 @@ std::string Linux::getDynamicLinker(const ArgList &Args) const {
         ArchName = "mips64";
       else
         ArchName = "mips";
-      // CPUNames as defined in MipsTargetInfo::getISARev()
+      // CPUs that implement MIPS R6.
       if (CPUName == "mips32r6" || CPUName == "mips64r6" ||
           CPUName == "i6400" || CPUName == "i6500")
         ArchName += "r6";
@@ -904,6 +904,11 @@ void Linux::AddHIPIncludeArgs(const ArgList &DriverArgs,
   RocmInstallation->AddHIPIncludeArgs(DriverArgs, CC1Args);
 }
 
+void Linux::AddHIPIncludeArgsLate(const ArgList &DriverArgs,
+                                  ArgStringList &CC1Args) const {
+  RocmInstallation->AddHIPIncludeArgsLate(DriverArgs, CC1Args);
+}
+
 void Linux::addOffloadRTLibs(unsigned ActiveKinds, const ArgList &Args,
                              ArgStringList &CmdArgs) const {
   if (!Args.hasFlag(options::OPT_offloadlib, options::OPT_no_offloadlib,
@@ -978,6 +983,8 @@ bool Linux::IsAArch64OutlineAtomicsDefault(const ArgList &Args) const {
   // and libgcc since 9.3.1
   assert(getTriple().isAArch64() && "expected AArch64 target!");
   ToolChain::RuntimeLibType RtLib = GetRuntimeLibType(Args);
+  if (RtLib == ToolChain::RLT_None)
+    return false;
   if (RtLib == ToolChain::RLT_CompilerRT)
     return true;
   assert(RtLib == ToolChain::RLT_Libgcc && "unexpected runtime library type!");

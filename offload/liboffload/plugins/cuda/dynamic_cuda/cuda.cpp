@@ -51,6 +51,7 @@ DLWRAP(cuMemAllocManaged, 3)
 DLWRAP(cuMemAllocAsync, 3)
 
 DLWRAP(cuMemcpyAsync, 4)
+DLWRAP(cuMemcpy3DAsync, 2)
 DLWRAP(cuMemcpyDtoDAsync, 4)
 DLWRAP(cuMemcpyDtoH, 3)
 DLWRAP(cuMemcpyDtoHAsync, 4)
@@ -117,9 +118,12 @@ DLWRAP(cuMemGetAllocationGranularity, 3)
 
 DLWRAP_FINALIZE()
 
-#ifndef DYNAMIC_CUDA_PATH
-#define DYNAMIC_CUDA_PATH "libcuda.so"
+// Prefer the versioned name. Some systems do not ship the libcuda.so symlink.
+static constexpr const char *CudaLibs[] = {
+#ifdef DYNAMIC_CUDA_PATH
+    DYNAMIC_CUDA_PATH,
 #endif
+    "libcuda.so.1", "libcuda.so"};
 
 #ifndef TARGET_NAME
 #define TARGET_NAME CUDA
@@ -138,6 +142,7 @@ static bool resolveSymbols(llvm::sys::DynamicLibrary &Lib, const char *Name) {
       {"cuStreamDestroy", "cuStreamDestroy_v2"},
       {"cuModuleGetGlobal", "cuModuleGetGlobal_v2"},
       {"cuMemcpyAsync", "cuMemcpyAsync_v2"},
+      {"cuMemcpy3DAsync", "cuMemcpy3DAsync_v2"},
       {"cuMemcpyDtoHAsync", "cuMemcpyDtoHAsync_v2"},
       {"cuMemcpyDtoDAsync", "cuMemcpyDtoDAsync_v2"},
       {"cuMemcpyHtoDAsync", "cuMemcpyHtoDAsync_v2"},
@@ -181,17 +186,19 @@ static bool checkForCUDA() {
   if (resolveSymbols(Process, "<process>"))
     return true;
 
-  const char *CudaLib = DYNAMIC_CUDA_PATH;
-  std::string ErrMsg;
-  auto DynlibHandle = std::make_unique<llvm::sys::DynamicLibrary>(
-      llvm::sys::DynamicLibrary::getPermanentLibrary(CudaLib, &ErrMsg));
-  if (!DynlibHandle->isValid()) {
-    ODBG(OLDT_Init) << "Unable to load library ' " << CudaLib << "': " << ErrMsg
-                    << "!";
-    return false;
+  for (const char *CudaLib : CudaLibs) {
+    ODBG(OLDT_Init) << "Trying to load library '" << CudaLib << "'...";
+    std::string ErrMsg;
+    auto DynlibHandle = std::make_unique<llvm::sys::DynamicLibrary>(
+        llvm::sys::DynamicLibrary::getPermanentLibrary(CudaLib, &ErrMsg));
+    if (!DynlibHandle->isValid()) {
+      ODBG(OLDT_Init) << "Unable to load library '" << CudaLib
+                      << "': " << ErrMsg << "!";
+      continue;
+    }
+    return resolveSymbols(Process, CudaLib);
   }
-
-  return resolveSymbols(Process, CudaLib);
+  return false;
 }
 
 CUresult cuInit(unsigned X) {

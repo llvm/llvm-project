@@ -736,6 +736,8 @@ AMDGPULegalizerInfo::AMDGPULegalizerInfo(const GCNSubtarget &ST_,
   const LLT I32 = LLT::integer(32);
   const LLT I64 = LLT::integer(64);
   const LLT V2I16 = LLT::fixed_vector(2, I16);
+  const LLT V4I16 = LLT::fixed_vector(4, I16);
+  const LLT V2I32 = LLT::fixed_vector(2, I32);
 
   getActionDefinitionsBuilder(G_BR).alwaysLegal();
 
@@ -908,7 +910,7 @@ AMDGPULegalizerInfo::AMDGPULegalizerInfo(const GCNSubtarget &ST_,
   // Report legal for any types we can handle anywhere. For the cases only legal
   // on the SALU, RegBankSelect will be able to re-legalize.
   getActionDefinitionsBuilder({G_AND, G_OR, G_XOR})
-      .legalFor({S32, S1, S64, V2S32, S16, V2S16, V4S16})
+      .legalFor({I32, I1, I64, V2I32, I16, V2I16, V4I16})
       .clampScalar(0, S32, S64)
       .moreElementsIf(isSmallOddVector(0), oneMoreElement(0))
       .fewerElementsIf(
@@ -950,7 +952,8 @@ AMDGPULegalizerInfo::AMDGPULegalizerInfo(const GCNSubtarget &ST_,
       .moreElementsIf(isSmallOddVector(0), oneMoreElement(0))
       .clampScalarOrElt(0, S32, MaxScalar)
       .widenScalarToNextPow2(0, 32)
-      .clampMaxNumElements(0, S32, 16);
+      .clampMaxNumElements(0, S32, 16)
+      .scalarize(0);
 
   // An alloca in the VGPR ("as memory") address space is diagnosed; see
   // legalizeFrameIndexVGPR.
@@ -989,6 +992,10 @@ AMDGPULegalizerInfo::AMDGPULegalizerInfo(const GCNSubtarget &ST_,
   auto &TrigActions =
       getActionDefinitionsBuilder({G_FSIN, G_FCOS}).customFor({F32, F64});
   auto &FDIVActions = getActionDefinitionsBuilder(G_FDIV).customFor({F32, F64});
+
+  // There is no sincos instruction; always split it into separate sin and cos,
+  // which are then legalized by the rules for G_FSIN/G_FCOS above.
+  getActionDefinitionsBuilder(G_FSINCOS).scalarize(0).lower();
 
   if (ST.has16BitInsts()) {
     if (ST.hasVOP3PInsts()) {
@@ -3452,7 +3459,7 @@ bool AMDGPULegalizerInfo::legalizeGlobalValue(
     // We ignore the initializer for now and legalize it to allow selection.
     // The initializer will anyway get errored out during assembly emission.
     const SITargetLowering *TLI = ST.getTargetLowering();
-    if (!TLI->shouldUseLDSConstAddress(GV)) {
+    if (AS == AMDGPUAS::LOCAL_ADDRESS && !TLI->shouldUseLDSConstAddress(GV)) {
       MI.getOperand(1).setTargetFlags(SIInstrInfo::MO_ABS32_LO);
       return true; // Leave in place;
     }
@@ -5165,6 +5172,19 @@ void AMDGPULegalizerInfo::buildLoadInputValue(Register DstReg,
   }
 }
 
+// Read the cluster ID field of IB_STS2. It is 0 if and only if clusters are
+// disabled.
+static Register readClusterIdField(MachineIRBuilder &B) {
+  using namespace AMDGPU::Hwreg;
+  MachineRegisterInfo &MRI = *B.getMRI();
+  Register ClusterId = MRI.createGenericVirtualRegister(LLT::integer(32));
+  MRI.setRegClass(ClusterId, &AMDGPU::SReg_32RegClass);
+  B.buildInstr(AMDGPU::S_GETREG_B32_const)
+      .addDef(ClusterId)
+      .addImm(HwregEncoding::encode(ID_IB_STS2, 6, 4));
+  return ClusterId;
+}
+
 bool AMDGPULegalizerInfo::legalizeWorkGroupId(
     MachineInstr &MI, MachineIRBuilder &B,
     AMDGPUFunctionArgInfo::PreloadedValue WorkGroupIdPV,
@@ -5214,13 +5234,7 @@ bool AMDGPULegalizerInfo::legalizeWorkGroupId(
     return true;
   }
   case AMDGPU::ClusterDimsAttr::Kind::Unknown: {
-    using namespace AMDGPU::Hwreg;
-    unsigned ClusterIdField = HwregEncoding::encode(ID_IB_STS2, 6, 4);
-    Register ClusterId = MRI.createGenericVirtualRegister(I32);
-    MRI.setRegClass(ClusterId, &AMDGPU::SReg_32RegClass);
-    B.buildInstr(AMDGPU::S_GETREG_B32_const)
-        .addDef(ClusterId)
-        .addImm(ClusterIdField);
+    Register ClusterId = readClusterIdField(B);
     auto Zero = B.buildConstant(I32, 0);
     auto NoClusters =
         B.buildICmp(CmpInst::ICMP_EQ, LLT::scalar(1), ClusterId, Zero);
@@ -5231,6 +5245,44 @@ bool AMDGPULegalizerInfo::legalizeWorkGroupId(
   }
 
   llvm_unreachable("nothing should reach here");
+}
+
+bool AMDGPULegalizerInfo::legalizeClusterWorkGroupValue(
+    MachineInstr &MI, MachineIRBuilder &B,
+    AMDGPUFunctionArgInfo::PreloadedValue PV) const {
+  if (!ST.hasClusters())
+    return false;
+
+  // TTMP6 holds these values only if cluster is enabled. The programming model
+  // treats a launch without clusters as an implicit 1x1x1 cluster, so all of
+  // these values are 0.
+  Register DstReg = MI.getOperand(0).getReg();
+  const SIMachineFunctionInfo *MFI = B.getMF().getInfo<SIMachineFunctionInfo>();
+  switch (MFI->getClusterDims().getKind()) {
+  case AMDGPU::ClusterDimsAttr::Kind::FixedDims:
+  case AMDGPU::ClusterDimsAttr::Kind::VariableDims:
+    if (!loadInputValue(DstReg, B, PV))
+      return false;
+    break;
+  case AMDGPU::ClusterDimsAttr::Kind::NoCluster:
+    B.buildConstant(DstReg, 0);
+    break;
+  case AMDGPU::ClusterDimsAttr::Kind::Unknown: {
+    const LLT I32 = LLT::integer(32);
+    Register Value = B.getMRI()->createGenericVirtualRegister(I32);
+    if (!loadInputValue(Value, B, PV))
+      return false;
+    Register ClusterId = readClusterIdField(B);
+    auto Zero = B.buildConstant(I32, 0);
+    auto NoClusters =
+        B.buildICmp(CmpInst::ICMP_EQ, LLT::integer(1), ClusterId, Zero);
+    B.buildSelect(DstReg, NoClusters, Zero, Value);
+    break;
+  }
+  }
+
+  MI.eraseFromParent();
+  return true;
 }
 
 bool AMDGPULegalizerInfo::loadInputValue(
@@ -5337,6 +5389,10 @@ bool AMDGPULegalizerInfo::loadInputValue(
       ArgTy = LLT::integer(32);
       break;
     case AMDGPUFunctionArgInfo::CLUSTER_WORKGROUP_MAX_FLAT_ID:
+      if (HasFixedDims) {
+        const std::array<unsigned, 3> &Dims = ClusterDims.getDims();
+        return LoadConstant(Dims[0] * Dims[1] * Dims[2] - 1);
+      }
       Arg = &ClusterWorkGroupMaxFlatID;
       ArgRC = &AMDGPU::SReg_32RegClass;
       ArgTy = LLT::integer(32);
@@ -6778,9 +6834,12 @@ bool AMDGPULegalizerInfo::legalizeIsAddrSpace(MachineInstr &MI,
 // The raw.(t)buffer and struct.(t)buffer intrinsics have two offset args:
 // offset (the offset that is included in bounds checking and swizzling, to be
 // split between the instruction's voffset and immoffset fields) and soffset
-// (the offset that is excluded from bounds checking and swizzling, to go in
-// the instruction's soffset field).  This function takes the first kind of
-// offset and figures out how to split it between voffset and immoffset.
+// (the offset that goes in the instruction's soffset field). In GFX9 raw mode,
+// the address is out of bounds if:
+//   zext(voffset) + immoffset >= usub_sat(num_records, soffset)
+// The addition is 33-bit and the comparison is unsigned; usub_sat is unsigned
+// subtraction clamped at zero. This function splits the first kind of offset
+// between voffset and immoffset.
 std::pair<Register, unsigned>
 AMDGPULegalizerInfo::splitBufferOffsets(MachineIRBuilder &B,
                                         Register OrigOffset) const {
@@ -8423,17 +8482,19 @@ bool AMDGPULegalizerInfo::legalizeStackSave(MachineInstr &MI,
   return true;
 }
 
-bool AMDGPULegalizerInfo::legalizeWaveID(MachineInstr &MI,
-                                         MachineIRBuilder &B) const {
-  // With architected SGPRs, waveIDinGroup is in TTMP8[29:25].
+bool AMDGPULegalizerInfo::legalizeArchitectedSGPRRead(MachineInstr &MI,
+                                                      MachineIRBuilder &B,
+                                                      Register Reg,
+                                                      unsigned LowBit,
+                                                      unsigned Width) const {
   if (!ST.hasArchitectedSGPRs())
     return false;
   LLT I32 = LLT::integer(32);
   Register DstReg = MI.getOperand(0).getReg();
-  auto TTMP8 = B.buildCopy(I32, Register(AMDGPU::TTMP8));
-  auto LSB = B.buildConstant(I32, 25);
-  auto Width = B.buildConstant(I32, 5);
-  B.buildUbfx(DstReg, TTMP8, LSB, Width);
+  auto ArchReg = B.buildCopy(I32, Reg);
+  auto LSBConst = B.buildConstant(I32, LowBit);
+  auto WidthConst = B.buildConstant(I32, Width);
+  B.buildUbfx(DstReg, ArchReg, LSBConst, WidthConst);
   MI.eraseFromParent();
   return true;
 }
@@ -8742,39 +8803,33 @@ bool AMDGPULegalizerInfo::legalizeIntrinsic(LegalizerHelper &Helper,
            legalizePreloadedArgIntrin(MI, MRI, B,
                                       AMDGPUFunctionArgInfo::WORKGROUP_ID_Z);
   case Intrinsic::amdgcn_cluster_workgroup_id_x:
-    return ST.hasClusters() &&
-           legalizePreloadedArgIntrin(
-               MI, MRI, B, AMDGPUFunctionArgInfo::CLUSTER_WORKGROUP_ID_X);
+    return legalizeClusterWorkGroupValue(
+        MI, B, AMDGPUFunctionArgInfo::CLUSTER_WORKGROUP_ID_X);
   case Intrinsic::amdgcn_cluster_workgroup_id_y:
-    return ST.hasClusters() &&
-           legalizePreloadedArgIntrin(
-               MI, MRI, B, AMDGPUFunctionArgInfo::CLUSTER_WORKGROUP_ID_Y);
+    return legalizeClusterWorkGroupValue(
+        MI, B, AMDGPUFunctionArgInfo::CLUSTER_WORKGROUP_ID_Y);
   case Intrinsic::amdgcn_cluster_workgroup_id_z:
-    return ST.hasClusters() &&
-           legalizePreloadedArgIntrin(
-               MI, MRI, B, AMDGPUFunctionArgInfo::CLUSTER_WORKGROUP_ID_Z);
+    return legalizeClusterWorkGroupValue(
+        MI, B, AMDGPUFunctionArgInfo::CLUSTER_WORKGROUP_ID_Z);
   case Intrinsic::amdgcn_cluster_workgroup_flat_id:
     return ST.hasClusters() &&
            legalizeConstHwRegRead(MI, B, AMDGPU::Hwreg::ID_IB_STS2, 21, 4);
   case Intrinsic::amdgcn_cluster_workgroup_max_id_x:
-    return ST.hasClusters() &&
-           legalizePreloadedArgIntrin(
-               MI, MRI, B, AMDGPUFunctionArgInfo::CLUSTER_WORKGROUP_MAX_ID_X);
+    return legalizeClusterWorkGroupValue(
+        MI, B, AMDGPUFunctionArgInfo::CLUSTER_WORKGROUP_MAX_ID_X);
   case Intrinsic::amdgcn_cluster_workgroup_max_id_y:
-    return ST.hasClusters() &&
-           legalizePreloadedArgIntrin(
-               MI, MRI, B, AMDGPUFunctionArgInfo::CLUSTER_WORKGROUP_MAX_ID_Y);
+    return legalizeClusterWorkGroupValue(
+        MI, B, AMDGPUFunctionArgInfo::CLUSTER_WORKGROUP_MAX_ID_Y);
   case Intrinsic::amdgcn_cluster_workgroup_max_id_z:
-    return ST.hasClusters() &&
-           legalizePreloadedArgIntrin(
-               MI, MRI, B, AMDGPUFunctionArgInfo::CLUSTER_WORKGROUP_MAX_ID_Z);
+    return legalizeClusterWorkGroupValue(
+        MI, B, AMDGPUFunctionArgInfo::CLUSTER_WORKGROUP_MAX_ID_Z);
   case Intrinsic::amdgcn_cluster_workgroup_max_flat_id:
-    return ST.hasClusters() &&
-           legalizePreloadedArgIntrin(
-               MI, MRI, B,
-               AMDGPUFunctionArgInfo::CLUSTER_WORKGROUP_MAX_FLAT_ID);
+    return legalizeClusterWorkGroupValue(
+        MI, B, AMDGPUFunctionArgInfo::CLUSTER_WORKGROUP_MAX_FLAT_ID);
   case Intrinsic::amdgcn_wave_id:
-    return legalizeWaveID(MI, B);
+    return legalizeArchitectedSGPRRead(MI, B, AMDGPU::TTMP8, 25, 5);
+  case Intrinsic::amdgcn_dispatch_index:
+    return legalizeArchitectedSGPRRead(MI, B, AMDGPU::TTMP8, 0, 25);
   case Intrinsic::amdgcn_lds_kernel_id:
     return legalizePreloadedArgIntrin(MI, MRI, B,
                                       AMDGPUFunctionArgInfo::LDS_KERNEL_ID);
@@ -8984,6 +9039,38 @@ bool AMDGPULegalizerInfo::legalizeIntrinsic(LegalizerHelper &Helper,
         .addMemOperand(*MI.memoperands_begin());
     MI.eraseFromParent();
     return true;
+  case Intrinsic::amdgcn_global_load_async_to_lds_b8:
+  case Intrinsic::amdgcn_global_load_async_to_lds_b32:
+  case Intrinsic::amdgcn_global_load_async_to_lds_b64:
+  case Intrinsic::amdgcn_global_load_async_to_lds_b128:
+  case Intrinsic::amdgcn_cluster_load_async_to_lds_b8:
+  case Intrinsic::amdgcn_cluster_load_async_to_lds_b32:
+  case Intrinsic::amdgcn_cluster_load_async_to_lds_b64:
+  case Intrinsic::amdgcn_cluster_load_async_to_lds_b128:
+  case Intrinsic::amdgcn_global_store_async_from_lds_b8:
+  case Intrinsic::amdgcn_global_store_async_from_lds_b32:
+  case Intrinsic::amdgcn_global_store_async_from_lds_b64:
+  case Intrinsic::amdgcn_global_store_async_from_lds_b128: {
+    // The LDS address gets only the low 16 bits of the instruction offset,
+    // so fold any other offset into both addresses.
+    int64_t Offset = MI.getOperand(3).getImm();
+    if (isUInt<16>(Offset))
+      return true;
+    B.setInstrAndDebugLoc(MI);
+    Register NewPtrs[2];
+    for (unsigned I : {0, 1}) {
+      Register Ptr = MI.getOperand(I + 1).getReg();
+      LLT PtrTy = MRI.getType(Ptr);
+      auto Off = B.buildConstant(LLT::integer(PtrTy.getSizeInBits()), Offset);
+      NewPtrs[I] = B.buildPtrAdd(PtrTy, Ptr, Off).getReg(0);
+    }
+    Helper.Observer.changingInstr(MI);
+    MI.getOperand(1).setReg(NewPtrs[0]);
+    MI.getOperand(2).setReg(NewPtrs[1]);
+    MI.getOperand(3).setImm(0);
+    Helper.Observer.changedInstr(MI);
+    return true;
+  }
   default: {
     if (const AMDGPU::ImageDimIntrinsicInfo *ImageDimIntr =
             AMDGPU::getImageDimIntrinsicInfo(IntrID))
