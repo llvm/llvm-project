@@ -61,10 +61,10 @@ install(TARGETS acctarget LIBRARY COMPONENT offload DESTINATION "${OFFLOAD_INSTA
 configure_file(${CMAKE_CURRENT_SOURCE_DIR}/include/openacc.h
                ${CMAKE_CURRENT_BINARY_DIR}/API/openacc.h COPYONLY)
 install(FILES ${CMAKE_CURRENT_BINARY_DIR}/API/openacc.h
-  DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}"
+  DESTINATION "${RUNTIMES_INSTALL_RESOURCE_PATH}/include"
   COMPONENT acctarget-headers)
 install(FILES ${CMAKE_CURRENT_BINARY_DIR}/API/openacc/AccCEnums.inc
-  DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/openacc"
+  DESTINATION "${RUNTIMES_INSTALL_RESOURCE_PATH}/include/openacc"
   COMPONENT acctarget-headers)
 add_custom_target(install-acctarget-headers
   DEPENDS AccAPITableGen

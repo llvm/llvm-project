@@ -1829,7 +1829,7 @@ def err_constexpr_if_condition_expression_is_not_constant : Error<
   "constexpr if condition is not a constant expression">;
 def err_static_assert_failed : Error<"static assertion failed%select{: %1|}0">;
 def err_static_assert_requirement_failed : Error<
-  "static assertion failed due to requirement '%0'%select{: %2|}1">;
+  "static assertion failed due to requirement %q0%select{: %2|}1">;
 def note_expr_evaluates_to : Note<
   "expression evaluates to '%0 %1 %2'">;
 
@@ -3243,7 +3243,7 @@ def err_template_arg_list_constraints_not_satisfied : Error<
   "constraints not satisfied for %select{class template|function template|variable template|alias template|"
   "template template parameter|template}0 %1 %2">;
 def note_substituted_constraint_expr_is_ill_formed : Note<
-  "because substituted constraint expression is ill-formed%0">;
+  "because substituted constraint expression is ill-formed: %0">;
 def note_constraint_references_error
     : Note<"constraint depends on a previously diagnosed expression">;
 def note_atomic_constraint_evaluated_to_false
@@ -3286,7 +3286,7 @@ def note_type_requirement_substitution_error : Note<
 def note_type_requirement_unknown_substitution_error : Note<
   "%select{and|because}0 '%1' would be invalid">;
 def note_nested_requirement_substitution_error : Note<
-  "%select{and|because}0 '%1' would be invalid%2">;
+  "%select{and|because}0 '%1' would be invalid: %2">;
 def note_nested_requirement_unknown_substitution_error : Note<
   "%select{and|because}0 '%1' would be invalid">;
 def note_ambiguous_atomic_constraints : Note<
@@ -5361,7 +5361,7 @@ def note_ovl_candidate_substitution_failure : Note<
 def note_ovl_candidate_disabled_by_enable_if : Note<
     "candidate template ignored: disabled by %0%1">;
 def note_ovl_candidate_disabled_by_requirement : Note<
-    "candidate template ignored: requirement '%0' was not satisfied%1">;
+    "candidate template ignored: requirement %q0 was not satisfied%1">;
 def note_ovl_candidate_has_pass_object_size_params: Note<
     "candidate address cannot be taken because parameter %0 has "
     "pass_object_size attribute">;
@@ -6267,7 +6267,7 @@ def err_typename_nested_not_found_enable_if : Error<
   "no type named 'type' in %0; 'enable_if' cannot be used to disable "
   "this declaration">;
 def err_typename_nested_not_found_requirement : Error<
-  "failed requirement '%0'; 'enable_if' cannot be used to disable this "
+  "failed requirement %q0; 'enable_if' cannot be used to disable this "
   "declaration">;
 def err_typename_nested_not_type : Error<
     "typename specifier refers to non-type member %0 in %1">;
@@ -14064,6 +14064,9 @@ def err_hlsl_rootsignature_entry: Error<
 def err_hlsl_operator_unsupported : Error<
   "the '%select{&|*|->}0' operator is unsupported in HLSL">;
 
+def ext_hlsl_non_member_operator : ExtWarn<
+  "non-member operator overloading is an HLSL 202x extension">,
+  InGroup<HLSL202x>;
 def ext_hlsl_groupshared_202x : ExtWarn<
   "'groupshared' parameter annotation is an HLSL 202x extension">,
   InGroup<HLSL202x>;

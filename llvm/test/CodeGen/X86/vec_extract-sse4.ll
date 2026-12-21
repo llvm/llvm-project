@@ -73,3 +73,37 @@ define i32 @t4(ptr %P1) nounwind {
   %tmp = extractelement <4 x i32> %X, i32 3
   ret i32 %tmp
 }
+
+; PR247134: Keep a second use so we extract the low dword instead of using PEXTRB.
+define i16 @pr247134_i8_multiuse(<8 x i16> %x, ptr %p) nounwind {
+; X86-LABEL: pr247134_i8_multiuse:
+; X86:       # %bb.0:
+; X86-NEXT:    movl {{[0-9]+}}(%esp), %eax
+; X86-NEXT:    movdqa %xmm0, %xmm1
+; X86-NEXT:    psrlw $8, %xmm1
+; X86-NEXT:    psubb %xmm0, %xmm1
+; X86-NEXT:    movd %xmm1, %ecx
+; X86-NEXT:    movb %cl, (%eax)
+; X86-NEXT:    movzbl %cl, %eax
+; X86-NEXT:    # kill: def $ax killed $ax killed $eax
+; X86-NEXT:    retl
+;
+; X64-LABEL: pr247134_i8_multiuse:
+; X64:       # %bb.0:
+; X64-NEXT:    movdqa %xmm0, %xmm1
+; X64-NEXT:    psrlw $8, %xmm1
+; X64-NEXT:    psubb %xmm0, %xmm1
+; X64-NEXT:    movd %xmm1, %eax
+; X64-NEXT:    movb %al, (%rdi)
+; X64-NEXT:    movzbl %al, %eax
+; X64-NEXT:    # kill: def $ax killed $ax killed $eax
+; X64-NEXT:    retq
+  %shr = lshr <8 x i16> %x, splat (i16 8)
+  %lhs = bitcast <8 x i16> %shr to <16 x i8>
+  %rhs = bitcast <8 x i16> %x to <16 x i8>
+  %diff = sub nuw <16 x i8> %lhs, %rhs
+  %elt = extractelement <16 x i8> %diff, i64 0
+  store i8 %elt, ptr %p
+  %ext = zext i8 %elt to i16
+  ret i16 %ext
+}

@@ -4393,15 +4393,6 @@ const SCEV *ScalarEvolution::getCouldNotCompute() {
   return CouldNotCompute.get();
 }
 
-bool ScalarEvolution::checkValidity(const SCEV *S) const {
-  bool ContainsNulls = SCEVExprContains(S, [](const SCEV *S) {
-    auto *SU = dyn_cast<SCEVUnknown>(S);
-    return SU && SU->getValue() == nullptr;
-  });
-
-  return !ContainsNulls;
-}
-
 bool ScalarEvolution::containsAddRecurrence(const SCEV *S) {
   auto [I, Inserted] = HasRecMap.try_emplace(S);
   if (Inserted)
@@ -4456,7 +4447,7 @@ const SCEV *ScalarEvolution::getExistingSCEV(Value *V) {
   ValueExprMapType::iterator I = ValueExprMap.find_as(V);
   if (I != ValueExprMap.end()) {
     const SCEV *S = I->second;
-    assert(checkValidity(S) &&
+    assert(!containsErasedValue(S) &&
            "existing SCEV has not been properly invalidated");
     return S;
   }
@@ -8918,6 +8909,15 @@ ScalarEvolution::BackedgeTakenInfo::BackedgeTakenInfo(
          "No point in having a non-constant max backedge taken count!");
 }
 
+/// Returns true if every successor of \p BB outside \p L only contains
+/// `unreachable`.
+static bool allLoopExitSuccessorsAreUnreachable(const BasicBlock *BB,
+                                                const Loop *L) {
+  return all_of(successors(BB), [L](const BasicBlock *Succ) {
+    return L->contains(Succ) || isa<UnreachableInst>(Succ->front());
+  });
+}
+
 /// Compute the number of times the backedge of the specified loop will execute.
 ScalarEvolution::BackedgeTakenInfo
 ScalarEvolution::computeBackedgeTakenCount(const Loop *L,
@@ -8950,6 +8950,12 @@ ScalarEvolution::computeBackedgeTakenCount(const Loop *L,
       }
 
     ExitLimit EL = computeExitLimit(L, ExitBB, IsOnlyExit, AllowPredicates);
+
+    // We can skip switches where the only exit-case successors are unreachable,
+    // as they can never be taken without triggering undefined behavior.
+    if (!EL.hasAnyInfo() && isa<SwitchInst>(ExitBB->getTerminator()) &&
+        allLoopExitSuccessorsAreUnreachable(ExitBB, L))
+      continue;
 
     assert((AllowPredicates || EL.Predicates.empty()) &&
            "Predicated exit limit when predicates are not allowed!");
@@ -13652,7 +13658,7 @@ ScalarEvolution::ExitLimit ScalarEvolution::howManyLessThans(
     assert(!Invert && "RHS must be loop-invariant for Invert");
     const auto *RHSAddRec = dyn_cast<SCEVAddRecExpr>(RHS);
     if (PositiveStride && RHSAddRec != nullptr && RHSAddRec->getLoop() == L &&
-        any(RHSAddRec->getNoWrapFlags())) {
+        hasFlags(RHSAddRec->getNoWrapFlags(), WrapType)) {
       // The structure of loop we are trying to calculate backedge count of:
       //
       //  left = left_start

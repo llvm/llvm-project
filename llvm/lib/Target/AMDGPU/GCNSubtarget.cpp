@@ -463,6 +463,26 @@ bool GCNSubtarget::hasMadF16() const {
   return InstrInfo.pseudoToMCOpcode(AMDGPU::V_MAD_F16_e64) != -1;
 }
 
+bool GCNSubtarget::hasNonBitOp3Equivalent(uint8_t TTbl) const {
+  constexpr uint8_t S0 = AMDGPU::BitOp3SrcBits[0];
+  constexpr uint8_t S1 = AMDGPU::BitOp3SrcBits[1];
+  constexpr uint8_t S2 = AMDGPU::BitOp3SrcBits[2];
+
+  switch (TTbl) {
+  case S0 ^ S1 ^ S2: // xor3
+    return hasXor3Insts();
+  case (S0 ^ S1) ^ 0xff: // xnor
+    return hasDLInsts();
+  case S0 | S1 | S2:   // or3
+  case (S0 & S1) | S2: // and_or
+  case (S0 & S2) | S1:
+  case (S1 & S2) | S0:
+    return true;
+  default:
+    return false;
+  }
+}
+
 bool GCNSubtarget::useVGPRIndexMode() const {
   return hasVGPRIndexMode() && (!hasMovrel() || getCLOpts().vgpr_index_mode);
 }
