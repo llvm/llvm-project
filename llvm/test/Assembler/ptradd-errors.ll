@@ -12,6 +12,7 @@
 ; RUN: not llvm-as -disable-output %t/constexpr-base-not-ptr.ll 2>&1 | FileCheck %t/constexpr-base-not-ptr.ll
 ; RUN: not llvm-as -disable-output %t/constexpr-no-scale.ll 2>&1 | FileCheck %t/constexpr-no-scale.ll
 ; RUN: not llvm-as -disable-output %t/constexpr-offset-not-int.ll 2>&1 | FileCheck %t/constexpr-offset-not-int.ll
+; RUN: not llvm-as -disable-output %t/constexpr-too-many-operands.ll 2>&1 | FileCheck %t/constexpr-too-many-operands.ll
 ; RUN: not llvm-as -disable-output %t/constexpr-offset-wrong-size.ll 2>&1 | FileCheck %t/constexpr-offset-wrong-size.ll
 
 ;--- base-not-ptr.ll
