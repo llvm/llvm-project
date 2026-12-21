@@ -844,9 +844,9 @@ define i64 @bzhi64_32_e4_shifted_val(i64 %val, i32 %numlowbits) nounwind {
 ; CHECK:       // %bb.0:
 ; CHECK-NEXT:    mov x8, #-1 // =0xffffffffffffffff
 ; CHECK-NEXT:    // kill: def $w1 killed $w1 def $x1
-; CHECK-NEXT:    lsr x9, x0, #40
 ; CHECK-NEXT:    lsl x8, x8, x1
-; CHECK-NEXT:    bic x0, x9, x8
+; CHECK-NEXT:    mvn w8, w8
+; CHECK-NEXT:    and x0, x8, x0, lsr #40
 ; CHECK-NEXT:    ret
   %shifted = lshr i64 %val, 40
   %notmask = shl i32 -1, %numlowbits
