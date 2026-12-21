@@ -56,7 +56,7 @@ StringRef LinkerScript::getOutputSectionName(const InputSection *s) const {
       OutputSection *out = rel->getOutputSection();
       if (!out) {
         assert(ctx.arg.relocatable && (rel->flags & SHF_LINK_ORDER));
-        return s->name;
+        return s->name();
       }
       StringSaver &ss = ctx.saver;
       if (s->type == SHT_CREL)
@@ -68,16 +68,16 @@ StringRef LinkerScript::getOutputSectionName(const InputSection *s) const {
     // Use default LLD behavior for the embedded unoptimized dynamic debugging
     // relocatable link.
     if (ctx.arg.relocatable && !ctx.dynDbgRelocatable)
-      return s->name;
+      return s->name();
   }
 
   // A BssSection created for a common symbol is identified as "COMMON" in
   // linker scripts. It should go to .bss section.
-  if (s->name == "COMMON")
+  if (s->name() == "COMMON")
     return ".bss";
 
   if (hasSectionsCommand)
-    return s->name;
+    return s->name();
 
   // When no SECTIONS is specified, emulate GNU ld's internal linker scripts
   // by grouping sections with certain prefixes.
@@ -96,19 +96,19 @@ StringRef LinkerScript::getOutputSectionName(const InputSection *s) const {
   // cold parts in .text.split instead of .text.unlikely mitigates against poor
   // profile inaccuracy. Techniques such as hugepage remapping can make
   // conservative decisions at the section granularity.
-  if (isSectionPrefix(".text", s->name)) {
+  if (isSectionPrefix(".text", s->name())) {
     if (ctx.arg.zKeepTextSectionPrefix)
       for (StringRef v : {".text.hot", ".text.unknown", ".text.unlikely",
                           ".text.startup", ".text.exit", ".text.split"})
-        if (isSectionPrefix(v.substr(5), s->name.substr(5)))
+        if (isSectionPrefix(v.substr(5), s->name().substr(5)))
           return v;
     return ".text";
   }
-  if (isSectionPrefix(".ltext", s->name)) {
+  if (isSectionPrefix(".ltext", s->name())) {
     if (ctx.arg.zKeepTextSectionPrefix)
       for (StringRef v : {".ltext.hot", ".ltext.unknown", ".ltext.unlikely",
                           ".ltext.startup", ".ltext.exit", ".ltext.split"})
-        if (isSectionPrefix(v.substr(6), s->name.substr(6)))
+        if (isSectionPrefix(v.substr(6), s->name().substr(6)))
           return v;
     return ".ltext";
   }
@@ -134,7 +134,7 @@ StringRef LinkerScript::getOutputSectionName(const InputSection *s) const {
   // how `.data.rel.ro` should be processed before seeing the `.data` prefix.
   if (ctx.arg.zKeepDataSectionPrefix)
     for (auto [index, v] : llvm::enumerate(dataSectionPrefixes)) {
-      StringRef secName = s->name;
+      StringRef secName = s->name();
       // If v is the prefix, trim it from secName. Otherwise just continue to
       // try the next prefix.
       if (!secName.consume_front(v))
@@ -146,17 +146,17 @@ StringRef LinkerScript::getOutputSectionName(const InputSection *s) const {
       // (trailing dot required) to not map a C variable named `unlikely` to a
       // unlikely variant.
       if (secName.starts_with(".hot."))
-        return s->name.substr(0, v.size() + 4);
+        return s->name().substr(0, v.size() + 4);
       if (secName.starts_with(".unlikely."))
-        return s->name.substr(0, v.size() + 9);
+        return s->name().substr(0, v.size() + 9);
       if (index == 2) {
         // Place input .rodata.str<N>.hot. or .rodata.cst<N>.hot. into the
         // .rodata.hot section.
-        if (s->name.ends_with(".hot."))
+        if (s->name().ends_with(".hot."))
           return ".rodata.hot";
         // Place input .rodata.str<N>.hot. or .rodata.cst<N>.unlikely. into
         // the .rodata.unlikely section.
-        if (s->name.ends_with(".unlikely."))
+        if (s->name().ends_with(".unlikely."))
           return ".rodata.unlikely";
       }
     }
@@ -168,10 +168,10 @@ StringRef LinkerScript::getOutputSectionName(const InputSection *s) const {
                       ".tdata",       ".ARM.exidx",  ".ARM.extab",
                       ".ctors",       ".dtors",      ".sbss",
                       ".sdata",       ".srodata",    ".gnu.build.attributes"})
-    if (isSectionPrefix(v, s->name))
+    if (isSectionPrefix(v, s->name()))
       return v;
 
-  return s->name;
+  return s->name();
 }
 
 uint64_t ExprValue::getValue() const {
@@ -474,14 +474,13 @@ bool InputSectionDescription::matchesFile(const InputFile &file) const {
     return true;
 
   if (!matchesFileCache || matchesFileCache->first != &file) {
-    if (matchType == MatchType::WholeArchive) {
-      matchesFileCache.emplace(&file, filePat.match(file.archiveName));
-    } else {
-      if (matchType == MatchType::ArchivesExcluded && !file.archiveName.empty())
-        matchesFileCache.emplace(&file, false);
-      else
-        matchesFileCache.emplace(&file, filePat.match(file.getNameForScript()));
-    }
+    bool matched;
+    if (matchType == MatchType::WholeArchive)
+      matched = filePat.match(file.archiveName);
+    else
+      matched = (matchType == MatchType::Trivial || file.archiveName.empty()) &&
+                filePat.match(file.getNameForScript());
+    matchesFileCache.emplace(&file, matched);
   }
 
   return matchesFileCache->second;
@@ -502,7 +501,7 @@ bool LinkerScript::shouldKeep(InputSection *s) {
   for (InputSectionDescription *id : keptSections)
     if (id->matchesFile(*s->file))
       for (SectionPattern &p : id->sectionPatterns)
-        if (p.sectionPat.match(s->name) &&
+        if (p.sectionPat.match(s->name()) &&
             (s->flags & id->withFlags) == id->withFlags &&
             (s->flags & id->withoutFlags) == 0)
           return true;
@@ -531,10 +530,10 @@ static void sortSections(MutableArrayRef<InputSection *> vec,
     return a->p2align > b->p2align;
   };
   auto nameComparator = [](InputSection *a, InputSection *b) {
-    return a->name < b->name;
+    return a->name() < b->name();
   };
   auto priorityComparator = [](InputSection *a, InputSection *b) {
-    return getPriority(a->name) < getPriority(b->name);
+    return getPriority(a->name()) < getPriority(b->name());
   };
 
   switch (k) {
@@ -633,7 +632,7 @@ LinkerScript::computeInputSections(const InputSectionDescription *cmd,
           continue;
 
         // Check the name early to improve performance in the common case.
-        if (!cands && !pat.sectionPat.match(sec->name))
+        if (!cands && !pat.sectionPat.match(sec->name()))
           continue;
 
         if (!cmd->matchesFile(*sec->file) || pat.excludesFile(*sec->file) ||
@@ -701,7 +700,7 @@ LinkerScript::computeInputSections(const InputSectionDescription *cmd,
           continue;
         bool isSpill = sec->parent && !sec->parent->isClass;
         if (!sec->parent || (isSpill && outCmd.name == "/DISCARD/")) {
-          Err(ctx) << "section '" << sec->name
+          Err(ctx) << "section '" << sec->name()
                    << "' cannot spill from/to /DISCARD/";
           continue;
         }
@@ -740,12 +739,17 @@ LinkerScript::computeInputSections(const InputSectionDescription *cmd,
 
 void LinkerScript::discard(InputSection &s) {
   if (&s == ctx.in.shStrTab.get())
-    ErrAlways(ctx) << "discarding " << s.name << " section is not allowed";
+    ErrAlways(ctx) << "discarding " << s.name() << " section is not allowed";
 
   s.markDead();
   s.parent = nullptr;
-  for (InputSection *sec : s.dependentSections)
+  for (InputSection *sec : s.dependentSections())
     discard(*sec);
+  // Discarding the synthetic .eh_frame discards its input sections' dependents.
+  if (&s == ctx.in.ehFrame.get())
+    for (EhInputSection *eh : ctx.in.ehFrame->sections)
+      for (InputSection *sec : eh->dependentSections())
+        discard(*sec);
 }
 
 void LinkerScript::discardSynthetic(OutputSection &outCmd) {
@@ -802,9 +806,9 @@ void LinkerScript::collectSectionCandidates() {
   for (auto [i, sec] : llvm::enumerate(ctx.inputSections)) {
     if (!sec->isLive())
       continue;
-    for (auto &[prefix, pats] : matchers.find_prefixes(sec->name))
+    for (auto &[prefix, pats] : matchers.find_prefixes(sec->name()))
       for (auto [pat, p] : pats)
-        if (p->match(sec->name))
+        if (p->match(sec->name()))
           candidates[pat].push_back(i);
   }
 }
@@ -915,7 +919,7 @@ void LinkerScript::processSectionCommands() {
         for (InputSection *isec : isd->sectionBases)
           if (isa<PotentialSpillSection>(isec) ||
               potentialSpillLists.contains(isec))
-            Err(ctx) << "section '" << isec->name
+            Err(ctx) << "section '" << isec->name()
                      << "' cannot spill from/to INSERT section '" << os->name
                      << "'";
       }
@@ -1150,7 +1154,7 @@ void LinkerScript::addOrphanSections() {
 
     add(isec, names[i]);
     if (LLVM_UNLIKELY(relocatable))
-      for (InputSection *depSec : isec->dependentSections)
+      for (InputSection *depSec : isec->dependentSections())
         if (depSec->flags & SHF_LINK_ORDER)
           add(depSec);
   }

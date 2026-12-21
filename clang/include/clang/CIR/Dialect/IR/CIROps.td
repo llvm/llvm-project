@@ -2103,7 +2103,7 @@ def CIR_GotoOp : CIR_Op<"goto", [Terminator]> {
       cir.unreachable
   ```
   }];
-  let arguments = (ins StrAttr:$label);
+  let arguments = (ins CIR_LabelAttr:$label);
   let assemblyFormat = [{ $label attr-dict }];
 
   let hasLLVMLowering = false;
@@ -2148,7 +2148,7 @@ def CIR_LabelOp : CIR_Op<"label", [AlwaysSpeculatable]> {
   let description = [{
     An identifier which may be referred by cir.goto operation
   }];
-  let arguments = (ins StrAttr:$label);
+  let arguments = (ins CIR_LabelAttr:$label);
   let assemblyFormat = [{ $label attr-dict }];
   let hasVerifier = 1;
 
@@ -3736,6 +3736,7 @@ def CIR_TLSModelAttr: CIR_EnumAttr<CIR_TLSModel, "tls_model"> {
 def CIR_GlobalOp : CIR_RegionBranchOpBase<"global", [
   SymbolName, SymbolVisibility,
   DeclareOpInterfaceMethods<CIRGlobalValueInterface>,
+  DeclareOpInterfaceMethods<SymbolUserOpInterface>,
   NoRegionArguments
 ]> {
   let summary = "Declare or define a global variable";

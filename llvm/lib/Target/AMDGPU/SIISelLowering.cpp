@@ -11775,7 +11775,7 @@ SDValue SITargetLowering::LowerINTRINSIC_WO_CHAIN(SDValue Op,
                        Op.getOperand(2), Op.getOperand(3), Op.getOperand(4));
   case Intrinsic::amdgcn_fmul_legacy:
     return DAG.getNode(AMDGPUISD::FMUL_LEGACY, DL, VT, Op.getOperand(1),
-                       Op.getOperand(2));
+                       Op.getOperand(2), Op->getFlags());
   case Intrinsic::amdgcn_sbfe:
   case Intrinsic::amdgcn_ubfe:
     return lowerBFEIntrinsic(Op, DAG, IntrinsicID);
@@ -18607,6 +18607,49 @@ SITargetLowering::splitPackedMathWithFAbsSource(SDNode *N,
   return DCI.DAG.UnrollVectorOp(N);
 }
 
+// Try to fuse (fadd or fsub (fmul_legacy x, y), z) into amdgcn.fma.legacy.
+// NegMul negates x and NegAcc negates z, which covers the fsub forms. The
+// fused multiply has no intermediate rounding, so both nodes must carry the
+// contract fast math flag.
+SDValue SITargetLowering::fuseFMulLegacyToFMALegacy(SDNode *N, SDValue Mul,
+                                                    SDValue Add,
+                                                    DAGCombinerInfo &DCI,
+                                                    bool NegMul,
+                                                    bool NegAcc) const {
+  if (!Subtarget->hasFmaLegacy32Insts())
+    return SDValue();
+
+  SDValue X, Y;
+  if (!sd_match(Mul, m_OneUse(m_BinOp(AMDGPUISD::FMUL_LEGACY, m_Value(X),
+                                      m_Value(Y)))))
+    return SDValue();
+
+  if (!N->getFlags().hasAllowContract() || !Mul->getFlags().hasAllowContract())
+    return SDValue();
+
+  // A legacy multiply returns positive zero whenever either operand is zero,
+  // so negating a multiplicand cannot produce the negative zero that negating
+  // the product would. The NegMul form therefore needs no signed zeros on the
+  // subtraction.
+  if (NegMul && !N->getFlags().hasNoSignedZeros())
+    return SDValue();
+
+  SelectionDAG &DAG = DCI.DAG;
+  SDLoc SL(N);
+  EVT VT = N->getValueType(0);
+
+  if (NegMul)
+    X = DAG.getNode(ISD::FNEG, SL, VT, X);
+  if (NegAcc)
+    Add = DAG.getNode(ISD::FNEG, SL, VT, Add);
+
+  SDNodeFlags Flags = N->getFlags() & Mul->getFlags();
+  return DAG.getNode(
+      ISD::INTRINSIC_WO_CHAIN, SL, VT,
+      DAG.getTargetConstant(Intrinsic::amdgcn_fma_legacy, SL, MVT::i32), X, Y,
+      Add, Flags);
+}
+
 SDValue SITargetLowering::performFAddCombine(SDNode *N,
                                              DAGCombinerInfo &DCI) const {
   if (DCI.getDAGCombineLevel() < AfterLegalizeDAG)
@@ -18645,6 +18688,18 @@ SDValue SITargetLowering::performFAddCombine(SDNode *N,
       }
     }
   }
+
+  // fadd (fmul_legacy x, y), z -> fma_legacy x, y, z
+  if (SDValue R = fuseFMulLegacyToFMALegacy(N, LHS, RHS, DCI,
+                                            /*NegMul=*/false,
+                                            /*NegAcc=*/false))
+    return R;
+
+  // fadd z, (fmul_legacy x, y) -> fma_legacy x, y, z
+  if (SDValue R = fuseFMulLegacyToFMALegacy(N, RHS, LHS, DCI,
+                                            /*NegMul=*/false,
+                                            /*NegAcc=*/false))
+    return R;
 
   return SDValue();
 }
@@ -18692,6 +18747,18 @@ SDValue SITargetLowering::performFSubCombine(SDNode *N,
       }
     }
   }
+
+  // fsub (fmul_legacy x, y), z -> fma_legacy x, y, (fneg z)
+  if (SDValue R = fuseFMulLegacyToFMALegacy(N, LHS, RHS, DCI,
+                                            /*NegMul=*/false,
+                                            /*NegAcc=*/true))
+    return R;
+
+  // fsub z, (fmul_legacy x, y) -> fma_legacy (fneg x), y, z
+  if (SDValue R = fuseFMulLegacyToFMALegacy(N, RHS, LHS, DCI,
+                                            /*NegMul=*/true,
+                                            /*NegAcc=*/false))
+    return R;
 
   return SDValue();
 }
@@ -21030,7 +21097,7 @@ static void knownBitsForSBFE(const MachineInstr &MI, GISelValueTracking &VT,
   // Width is always [22:16].
   const unsigned Offset =
       Src1Cst & maskTrailingOnes<unsigned>((BFEWidth == 32) ? 5 : 6);
-  const unsigned Width = (Src1Cst >> 16) & maskTrailingOnes<unsigned>(6);
+  const unsigned Width = (Src1Cst >> 16) & maskTrailingOnes<unsigned>(7);
 
   if (Width >= BFEWidth) // Ill-formed.
     return;
@@ -21038,7 +21105,9 @@ static void knownBitsForSBFE(const MachineInstr &MI, GISelValueTracking &VT,
   VT.computeKnownBitsImpl(MI.getOperand(1).getReg(), Known, DemandedElts,
                           Depth + 1);
 
-  Known = Known.extractBits(Width, Offset);
+  // The field can run past the top of the source. The bits past it are zero, or
+  // copies of the sign bit for SExt, so extend the bits that exist.
+  Known = Known.extractBits(std::min(Width, BFEWidth - Offset), Offset);
 
   if (SExt)
     Known = Known.sext(BFEWidth);
