@@ -39,6 +39,13 @@ class TestInlineStepping(TestBase):
         self.build()
         self.virtual_inline_stepping()
 
+    @add_test_categories(["pyapi"])
+    def test_virtual_inline_instruction_steps(self):
+        """Test stepping over and out with fast stepping off, starting at an
+        inlined call whose frame is hidden."""
+        self.build()
+        self.virtual_inline_instruction_steps()
+
     def setUp(self):
         # Call super's setUp().
         TestBase.setUp(self)
@@ -389,3 +396,71 @@ class TestInlineStepping(TestBase):
             4,
             "After caller_trivial_inline_3",
         )
+
+    def step_into_caller_trivial_inline_1(self):
+        """Stop at a breakpoint on main's call of caller_trivial_inline_1,
+        delete the breakpoint, and step into the call. Return the process and
+        the thread.
+
+        caller_trivial_inline_1 begins by calling caller_trivial_inline_2,
+        which begins by calling caller_trivial_inline_3, and all three are
+        inlined, so all three calls begin at the same address. After the step,
+        the thread is in caller_trivial_inline_1 at that address, and lldb
+        hides the frames of caller_trivial_inline_2 and
+        caller_trivial_inline_3.
+
+        The breakpoint is deleted because a step that starts at a breakpoint
+        first steps past it, and the steps this test checks have to start with
+        an instruction step of their own."""
+        target, process, thread, bkpt = lldbutil.run_to_line_breakpoint(
+            self,
+            self.main_source_spec,
+            line_number(self.main_source, "At caller_trivial_inline_1."),
+        )
+        target.BreakpointDelete(bkpt.GetID())
+        thread.StepInto()
+        frame_0 = thread.frame[0]
+        self.assertEqual(
+            frame_0.line_entry.line,
+            line_number(self.main_source, "In caller_trivial_inline_1."),
+            "Stepped into caller_trivial_inline_1",
+        )
+        # The line table gives the line of the innermost code at the pc. If
+        # that is not caller_trivial_inline_3's line, the three calls don't all
+        # begin at the pc, so skip the test.
+        if frame_0.addr.GetLineEntry().line != line_number(
+            self.main_source, "In caller_trivial_inline_3."
+        ):
+            self.skipTest(
+                "caller_trivial_inline_1 does not start with the code of "
+                "caller_trivial_inline_3"
+            )
+        return process, thread
+
+    def virtual_inline_instruction_steps(self):
+        """Step over and step out from the first line of
+        caller_trivial_inline_1, where its call of caller_trivial_inline_2
+        begins. Step over should stop at the line after the call, and step out
+        should return to main. Fast stepping is off, so that both steps start
+        with an instruction step."""
+        self.runCmd("settings set target.use-fast-stepping false")
+
+        process, thread = self.step_into_caller_trivial_inline_1()
+        thread.StepOver()
+        self.assertStopReason(thread.GetStopReason(), lldb.eStopReasonPlanComplete)
+        self.assertEqual(
+            thread.frame[0].line_entry.line,
+            line_number(self.main_source, "After caller_trivial_inline_2"),
+            "Stepped over caller_trivial_inline_2",
+        )
+        process.Kill()
+
+        process, thread = self.step_into_caller_trivial_inline_1()
+        thread.StepOut()
+        self.assertStopReason(thread.GetStopReason(), lldb.eStopReasonPlanComplete)
+        self.assertEqual(
+            thread.frame[0].line_entry.line,
+            line_number(self.main_source, "About to return from main."),
+            "Stepped out of caller_trivial_inline_1 to main",
+        )
+        process.Kill()
