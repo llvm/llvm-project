@@ -1606,7 +1606,7 @@ static bool IsStructurallyEquivalent(StructuralEquivalenceContext &Context,
 
 static bool IsStructurallyEquivalent(StructuralEquivalenceContext &Context,
                                      VarDecl *D1, VarDecl *D2) {
-  if (!(D1->isConstexpr() && D2->isConstexpr())) {
+  if (!D1->isConstexpr() || !D2->isConstexpr()) {
     IdentifierInfo *Name1 = D1->getIdentifier();
     IdentifierInfo *Name2 = D2->getIdentifier();
     if (!::IsStructurallyEquivalent(Name1, Name2))

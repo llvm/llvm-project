@@ -1168,6 +1168,7 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   file in an operand of a `#if` expression whose value is not used, such as the
   right-hand side of `0 &&`, matching GCC. A file that is never used no longer
   ends up in the dependency output. (#GH120891)
+- Fixed an issue where two `constexpr` variables with the same value and type were considered non-equivalent (#GH232741, #GH232742, #GH232745)
 
 #### Bug Fixes to Compiler Builtins
 
