@@ -313,8 +313,8 @@ Error DataAccessProfData::deserializeSymbolsAndFilenames(
     ++StringCnt;
     return Error::success();
   };
-  if (Error E = readAndDecodeStrings(StringRef((const char *)Ptr, Len),
-                                     addName, &Allocator))
+  if (Error E = readAndDecodeStrings(StringRef((const char *)Ptr, Len), addName,
+                                     &Allocator))
     return E;
 
   Ptr += alignTo(Len, 8);
