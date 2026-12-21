@@ -717,3 +717,36 @@ latch:
 exit:
   ret i32 %int.iv.next
 }
+
+; Evaluating loop `for (float i = 0; i < 499; i += .49999f) ++rv;`
+; Trip count: 999.
+define i32 @test_fp_simulate_tc_rounded_fadd() {
+; CHECK-LABEL: @test_fp_simulate_tc_rounded_fadd(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    br label [[LOOP:%.*]]
+; CHECK:       loop:
+; CHECK-NEXT:    [[I:%.*]] = phi float [ 0.000000e+00, [[ENTRY:%.*]] ], [ [[NEXT:%.*]], [[LOOP]] ]
+; CHECK-NEXT:    [[RV:%.*]] = phi i32 [ 0, [[ENTRY]] ], [ [[RV_NEXT:%.*]], [[LOOP]] ]
+; CHECK-NEXT:    [[RV_NEXT]] = add i32 [[RV]], 1
+; CHECK-NEXT:    [[NEXT]] = fadd float [[I]], 4.999900e-01
+; CHECK-NEXT:    [[CMP:%.*]] = fcmp olt float [[NEXT]], 4.990000e+02
+; CHECK-NEXT:    br i1 [[CMP]], label [[LOOP]], label [[EXIT:%.*]]
+; CHECK:       exit:
+; CHECK-NEXT:    [[PHI:%.*]] = phi i32 [ [[RV_NEXT]], [[LOOP]] ]
+; CHECK-NEXT:    ret i32 [[PHI]]
+;
+entry:
+  br label %loop
+
+loop:
+  %i = phi float [ 0.0, %entry ], [ %next, %loop ]
+  %rv = phi i32 [ 0, %entry ], [ %rv.next, %loop ]
+  %rv.next = add i32 %rv, 1
+  %next = fadd float %i, 0x3FDFFFD600000000
+  %cmp = fcmp olt float %next, 499.0
+  br i1 %cmp, label %loop, label %exit
+
+exit:
+  %phi = phi i32 [ %rv.next, %loop ]
+  ret i32 %phi
+}
