@@ -4979,6 +4979,39 @@ const FunctionLifetimeInfo *ASTContext::normalizeFunctionLifetimeInfo(
         (ParamTys[*Only]->isBorrowType() || SlotSize(*Only) == 1))
       ElideFrom = SlotBegins[*Only];
   }
+  // In a member of a class template specialization (not an impl method,
+  // whose template parameters are the impl's), a lifetime that a template
+  // parameter of the class brought into the return type is the class's
+  // invented lifetime for it, where it is in self's slot: the item type of
+  // an adaptor that holds an iterator I has I's lifetimes.
+  auto FromSelfClass = [&](const SharedKey &Key) -> std::optional<unsigned> {
+    if (!FirstParamIsSelf || SelfIsImplSubject || ParamTys.empty() ||
+        Key.PackIndex != ~0u)
+      return std::nullopt;
+    QualType SelfTy = ParamTys.front();
+    bool SelfIsBorrow = false;
+    if (const auto *BT = SelfTy->getAs<BorrowType>()) {
+      SelfTy = BT->getPointeeType();
+      SelfIsBorrow = true;
+    }
+    const auto *Spec = dyn_cast_or_null<ClassTemplateSpecializationDecl>(
+        SelfTy->getAsCXXRecordDecl());
+    const auto *TTP = dyn_cast_or_null<TemplateTypeParmType>(Key.Leaf);
+    if (!Spec || !TTP || TTP->isParameterPack())
+      return std::nullopt;
+    const ClassTemplateDecl *CTD = Spec->getSpecializedTemplate();
+    if (TTP->getDepth() != CTD->getTemplateParameters()->getDepth())
+      return std::nullopt;
+    std::optional<unsigned> Base =
+        getInventedClassLifetimeBase(Spec, TTP->getIndex());
+    if (!Base)
+      return std::nullopt;
+    unsigned Pos = SlotBegins[0] + (SelfIsBorrow ? 1 : 0) + *Base + Key.Sub;
+    if (Pos >= SlotBegins[1] ||
+        Args[Pos].getKind() != LifetimeArg::FunctionParam)
+      return std::nullopt;
+    return Pos;
+  };
   for (unsigned I = ReturnBegin; I != Args.size(); ++I) {
     if (!NeedsElision(Args[I]))
       continue;
@@ -4998,6 +5031,12 @@ const FunctionLifetimeInfo *ASTContext::normalizeFunctionLifetimeInfo(
       unsigned From = *ReturnsSelfFrom + (I - ReturnBegin);
       Args[I] = Args[From];
       if (Assigned.test(From))
+        Assigned.set(I);
+    } else if (std::optional<unsigned> From =
+                   Shared[I] && !SharedWithParam ? FromSelfClass(*Shared[I])
+                                                 : std::nullopt) {
+      Args[I] = Args[*From];
+      if (Assigned.test(*From))
         Assigned.set(I);
     } else if (Shared[I] && !SharedWithParam && ElideFromSelfClass &&
         Args[*ElideFromSelfClass].getKind() == LifetimeArg::FunctionParam) {
@@ -5293,6 +5332,41 @@ ASTContext::getClassLifetimeParams(const CXXRecordDecl *RD) const {
   return std::nullopt;
 }
 
+/// For a decltype type \p T in a member of the class template specialization
+/// \p RD whose lifetimes are all elided, the index of the one template
+/// argument of \p RD that has lifetimes, if it has as many as \p T;
+/// otherwise none.
+static std::optional<unsigned>
+getDecltypeLifetimeSource(const ASTContext &Ctx, QualType T,
+                             const CXXRecordDecl *RD) {
+  const auto *Spec = dyn_cast<ClassTemplateSpecializationDecl>(RD);
+  if (!Spec)
+    return std::nullopt;
+  SmallVector<LifetimeArg, 4> Own;
+  Ctx.collectLifetimeArgs(T.getCanonicalType(), Own);
+  if (Own.empty() || !llvm::all_of(Own, [](LifetimeArg A) {
+        return A.isUnbound() || A.getKind() == LifetimeArg::Placeholder;
+      }))
+    return std::nullopt;
+  std::optional<unsigned> Found;
+  ArrayRef<TemplateArgument> TArgs = Spec->getTemplateArgs().asArray();
+  SmallVector<LifetimeArg, 4> Scratch;
+  for (unsigned I = 0; I != TArgs.size(); ++I) {
+    if (TArgs[I].getKind() == TemplateArgument::Pack)
+      return std::nullopt;
+    if (TArgs[I].getKind() != TemplateArgument::Type)
+      continue;
+    Scratch.clear();
+    Ctx.collectLifetimeArgs(TArgs[I].getAsType().getCanonicalType(), Scratch);
+    if (Scratch.empty())
+      continue;
+    if (Found || Scratch.size() != Own.size())
+      return std::nullopt;
+    Found = I;
+  }
+  return Found;
+}
+
 void ASTContext::collectLifetimeArgs(QualType T,
                                      SmallVectorImpl<LifetimeArg> &Args,
                                      const CXXRecordDecl *SubstClass) const {
@@ -5335,6 +5409,26 @@ void ASTContext::collectLifetimeArgs(QualType T,
             Args.push_back(LifetimeArg::getClassParam(Base + K, nullptr));
           return;
         }
+      }
+    }
+    // A decltype in a member of a class template specialization, such as
+    // the type of f(item) for template arguments F and I: substitution
+    // leaves no sugar on it to trace. Its lifetimes are those of the one
+    // template argument of SubstClass that has any, when it has as many
+    // (Rust's elision gives map's result the item's lifetime). The
+    // instantiated bodies are borrow-checked against the result, so a
+    // wrong match is an error, not a hole.
+    if (isa<DecltypeType>(T.getTypePtr()) && SubstClass) {
+      std::optional<unsigned> Source =
+          getDecltypeLifetimeSource(*this, T, SubstClass);
+      if (std::optional<unsigned> Base =
+              Source ? getInventedClassLifetimeBase(SubstClass, *Source)
+                     : std::nullopt) {
+        SmallVector<LifetimeArg, 4> Own;
+        collectLifetimeArgs(T.getCanonicalType(), Own);
+        for (unsigned K = 0; K != Own.size(); ++K)
+          Args.push_back(LifetimeArg::getClassParam(*Base + K, nullptr));
+        return;
       }
     }
     if (const auto *LBT = dyn_cast<LifetimeBoundType>(T.getTypePtr())) {

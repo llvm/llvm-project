@@ -6887,7 +6887,76 @@ concat_iterator<I> concat(I a, I b) safe {
   return concat_iterator<I>(rel a, rel b);
 }
 
+// The items of an iterator that stays where it is, through a mutable borrow
+// of it (Rust's Iterator::by_ref): what this takes is gone from the source,
+// which can be stepped further after the borrow ends.
+template<class I>
+class by_ref_iterator/(a)
+{
+  I^/a it_;
+
+public:
+  using item_type = typename impl<I, iterator>::item_type;
+
+  explicit by_ref_iterator(I^/a it) safe
+    : it_(it)
+  {
+  }
+
+  optional<item_type> next(self^) safe {
+    return impl<I, iterator>::next(^*self->it_);
+  }
+};
+
+template<iterator I>
+by_ref_iterator<I> by_ref(I^ it) safe {
+  return by_ref_iterator<I>(it);
+}
+
+namespace detail {
+
+// A copy of a view, for iterating a view that is named rather than
+// relocated. A view over mutable borrows can't be copied: two copies would
+// yield the same element twice.
+template<class V>
+V copy_view(const V^ v) safe {
+  static_assert(std::is_copy_constructible_v<V>,
+                "a view over mutable borrows can't be copied: iterate it "
+                "with 'rel v', or with 'views::by_ref(^v)' to keep it");
+  return *v;
+}
+
+} // namespace detail
+
 } // namespace views
+
+template<class I>
+impl views::by_ref_iterator<I>: iterator
+{
+  using item_type = typename impl<I, iterator>::item_type;
+
+  optional<item_type> next(self^) safe override {
+    return self.next();
+  }
+};
+
+template<class I>
+impl views::by_ref_iterator<I>: make_iter {
+  using iter_type = views::by_ref_iterator<I>;
+  using iter_mut_type = views::by_ref_iterator<I>;
+  using into_iter_type = views::by_ref_iterator<I>;
+
+  iter_type iter(const self^) safe override {
+    static_assert(!__is_same(I, I), "a by_ref view holds a mutable borrow and "
+                                    "can't be iterated through a shared borrow");
+    return *self;
+  }
+  iter_mut_type iter(self^) safe override {
+    static_assert(!__is_same(I, I), "iterate a by_ref view by value");
+    return *self;
+  }
+  into_iter_type iter(self) safe override { return self; }
+};
 
 template<class A, class B>
 impl views::zip_iterator<A, B>: iterator
@@ -6907,8 +6976,8 @@ impl views::zip_iterator<A, B>: make_iter {
   using iter_mut_type = views::zip_iterator<A, B>;
   using into_iter_type = views::zip_iterator<A, B>;
 
-  iter_type      iter(const self^) safe override { return *self; }
-  iter_mut_type  iter(self^) safe override { return *self; }
+  iter_type      iter(const self^) safe override { return views::detail::copy_view(self); }
+  iter_mut_type  iter(self^) safe override { return views::detail::copy_view(^const *self); }
   into_iter_type iter(self) safe override { return self; }
 };
 
@@ -6928,8 +6997,8 @@ impl views::concat_iterator<I>: make_iter {
   using iter_mut_type = views::concat_iterator<I>;
   using into_iter_type = views::concat_iterator<I>;
 
-  iter_type      iter(const self^) safe override { return *self; }
-  iter_mut_type  iter(self^) safe override { return *self; }
+  iter_type      iter(const self^) safe override { return views::detail::copy_view(self); }
+  iter_mut_type  iter(self^) safe override { return views::detail::copy_view(^const *self); }
   into_iter_type iter(self) safe override { return self; }
 };
 
@@ -6949,8 +7018,8 @@ impl views::transform_iterator<I, F>: make_iter {
   using iter_mut_type = views::transform_iterator<I, F>;
   using into_iter_type = views::transform_iterator<I, F>;
 
-  iter_type      iter(const self^) safe override { return *self; }
-  iter_mut_type  iter(self^) safe override { return *self; }
+  iter_type      iter(const self^) safe override { return views::detail::copy_view(self); }
+  iter_mut_type  iter(self^) safe override { return views::detail::copy_view(^const *self); }
   into_iter_type iter(self) safe override { return self; }
 };
 
@@ -6970,8 +7039,8 @@ impl views::filter_iterator<I, P>: make_iter {
   using iter_mut_type = views::filter_iterator<I, P>;
   using into_iter_type = views::filter_iterator<I, P>;
 
-  iter_type      iter(const self^) safe override { return *self; }
-  iter_mut_type  iter(self^) safe override { return *self; }
+  iter_type      iter(const self^) safe override { return views::detail::copy_view(self); }
+  iter_mut_type  iter(self^) safe override { return views::detail::copy_view(^const *self); }
   into_iter_type iter(self) safe override { return self; }
 };
 
@@ -6991,8 +7060,8 @@ impl views::enumerate_iterator<I>: make_iter {
   using iter_mut_type = views::enumerate_iterator<I>;
   using into_iter_type = views::enumerate_iterator<I>;
 
-  iter_type      iter(const self^) safe override { return *self; }
-  iter_mut_type  iter(self^) safe override { return *self; }
+  iter_type      iter(const self^) safe override { return views::detail::copy_view(self); }
+  iter_mut_type  iter(self^) safe override { return views::detail::copy_view(^const *self); }
   into_iter_type iter(self) safe override { return self; }
 };
 
@@ -7012,8 +7081,8 @@ impl views::take_iterator<I>: make_iter {
   using iter_mut_type = views::take_iterator<I>;
   using into_iter_type = views::take_iterator<I>;
 
-  iter_type      iter(const self^) safe override { return *self; }
-  iter_mut_type  iter(self^) safe override { return *self; }
+  iter_type      iter(const self^) safe override { return views::detail::copy_view(self); }
+  iter_mut_type  iter(self^) safe override { return views::detail::copy_view(^const *self); }
   into_iter_type iter(self) safe override { return self; }
 };
 
@@ -7033,8 +7102,8 @@ impl views::drop_iterator<I>: make_iter {
   using iter_mut_type = views::drop_iterator<I>;
   using into_iter_type = views::drop_iterator<I>;
 
-  iter_type      iter(const self^) safe override { return *self; }
-  iter_mut_type  iter(self^) safe override { return *self; }
+  iter_type      iter(const self^) safe override { return views::detail::copy_view(self); }
+  iter_mut_type  iter(self^) safe override { return views::detail::copy_view(^const *self); }
   into_iter_type iter(self) safe override { return self; }
 };
 
