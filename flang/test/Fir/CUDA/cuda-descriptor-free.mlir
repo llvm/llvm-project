@@ -14,11 +14,11 @@ func.func private @c_sub(!fir.box<!fir.array<10xf32>> {cuf.data_attr = #cuf.cuda
 // CHECK-LABEL: llvm.func @bindc_call
 // CHECK: %[[DESC:.*]] = llvm.call @_FortranACUFAllocDescriptor
 // CHECK: llvm.call @c_sub(%[[DESC]])
-// CHECK-NEXT: llvm.call @cudadevicesynchronize_() : () -> i32
+// CHECK-NEXT: llvm.call @_FortranACUFCleanupSynchronize() : () -> ()
 // CHECK: llvm.call @_FortranACUFFreeDescriptor(%[[DESC]], %{{.*}}, %{{.*}}) : (!llvm.ptr, !llvm.ptr, i32) -> ()
 // CUSTOM-LABEL: llvm.func @bindc_call
 // CUSTOM: %[[DESC:.*]] = llvm.call @custom_alloc_desc
-// CUSTOM: llvm.call @cudadevicesynchronize_() : () -> i32
+// CUSTOM: llvm.call @_FortranACUFCleanupSynchronize() : () -> ()
 // CUSTOM: llvm.call @custom_free_desc(%[[DESC]], %{{.*}}, %{{.*}})
 
 // -----
@@ -61,7 +61,7 @@ module attributes {dlti.dl_spec = #dlti.dl_spec<#dlti.dl_entry<i64, dense<64> : 
 // CHECK-LABEL: llvm.func @_QPlaunch
 // CHECK: %[[DESC:.*]] = llvm.call @_FortranACUFAllocDescriptor
 // CHECK: gpu.launch_func
-// CHECK-NEXT: llvm.call @cudadevicesynchronize_() : () -> i32
+// CHECK-NEXT: llvm.call @_FortranACUFCleanupSynchronize() : () -> ()
 // CHECK: llvm.call @_FortranACUFFreeDescriptor(%[[DESC]], %{{.*}}, %{{.*}}) : (!llvm.ptr, !llvm.ptr, i32) -> ()
 
 // -----

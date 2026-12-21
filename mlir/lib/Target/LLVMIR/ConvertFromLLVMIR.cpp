@@ -11,7 +11,6 @@
 //
 //===----------------------------------------------------------------------===//
 
-#include "mlir/Dialect/DLTI/DLTI.h"
 #include "mlir/IR/BuiltinOps.h"
 #include "mlir/Target/LLVMIR/Dialect/All.h"
 #include "mlir/Target/LLVMIR/Import.h"
@@ -64,8 +63,7 @@ void registerFromLLVMIRTranslation() {
       [](llvm::SourceMgr &sourceMgr,
          MLIRContext *context) -> OwningOpRef<Operation *> {
         llvm::SMDiagnostic err;
-        llvm::LLVMContext llvmContext;
-        llvmContext.getLibraryOptions().assign(getTranslationLibraryOptions());
+        llvm::LLVMContext llvmContext(&getTranslationLibraryOptions());
         std::unique_ptr<llvm::Module> llvmModule =
             llvm::parseIR(*sourceMgr.getMemoryBuffer(sourceMgr.getMainFileID()),
                           err, llvmContext);
@@ -90,9 +88,6 @@ void registerFromLLVMIRTranslation() {
             preferUnregisteredIntrinsics, importStructsAsLiterals);
       },
       [](DialectRegistry &registry) {
-        // Register the DLTI dialect used to express the data layout
-        // specification of the imported module.
-        registry.insert<DLTIDialect>();
         // Register all dialects that implement the LLVMImportDialectInterface
         // including the LLVM dialect.
         registerAllFromLLVMIRTranslations(registry);

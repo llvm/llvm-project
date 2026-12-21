@@ -82,6 +82,7 @@ public:
   bool VisitExpr(const Expr *Node);
   bool VisitDeclRefExpr(const DeclRefExpr *DRE);
   bool VisitCXXThisExpr(const CXXThisExpr *ThisE);
+  bool VisitTemplateParameters(ArrayRef<NamedDecl *> Parameters);
   bool VisitLambdaExpr(const LambdaExpr *Lambda);
   bool VisitPseudoObjectExpr(const PseudoObjectExpr *POE);
   bool VisitCoawaitExpr(const CoawaitExpr *E);
@@ -165,13 +166,33 @@ bool CheckDefaultArgumentVisitor::VisitPseudoObjectExpr(
   return Invalid;
 }
 
+bool CheckDefaultArgumentVisitor::VisitTemplateParameters(
+    ArrayRef<NamedDecl *> Parameters) {
+  bool Invalid = false;
+  for (NamedDecl *P : Parameters) {
+    if (const auto *NTTP = dyn_cast<NonTypeTemplateParmDecl>(P)) {
+      if (NTTP->hasDefaultArgument()) {
+        const TemplateArgument &Arg = NTTP->getDefaultArgument().getArgument();
+        if (Arg.getKind() == TemplateArgument::Expression)
+          Invalid |= Visit(Arg.getAsExpr());
+      }
+    } else if (const auto *TTP = dyn_cast<TemplateTemplateParmDecl>(P)) {
+      Invalid |=
+          VisitTemplateParameters(TTP->getTemplateParameters()->asArray());
+    }
+  }
+  return Invalid;
+}
+
 bool CheckDefaultArgumentVisitor::VisitLambdaExpr(const LambdaExpr *Lambda) {
+  bool Invalid =
+      VisitTemplateParameters(Lambda->getExplicitTemplateParameters());
+
   // [expr.prim.lambda.capture]p9
   // a lambda-expression appearing in a default argument cannot implicitly or
   // explicitly capture any local entity. Such a lambda-expression can still
   // have an init-capture if any full-expression in its initializer satisfies
   // the constraints of an expression appearing in a default argument.
-  bool Invalid = false;
   for (const LambdaCapture &LC : Lambda->captures()) {
     if (!Lambda->isInitCapture(&LC))
       return S.Diag(LC.getLocation(), diag::err_lambda_capture_default_arg);
@@ -703,8 +724,7 @@ bool Sema::MergeCXXFunctionDecl(FunctionDecl *New, FunctionDecl *Old,
         << static_cast<int>(Old->getConstexprKind());
     Diag(Old->getLocation(), diag::note_previous_declaration);
     Invalid = true;
-  } else if (!Old->getMostRecentDecl()->isInlined() && New->isInlined() &&
-             Old->isDefined(Def) &&
+  } else if (New->isInlined() && Old->isDefined(Def) && !Def->isInlined() &&
              // If a friend function is inlined but does not have 'inline'
              // specifier, it is a definition. Do not report attribute conflict
              // in this case, redefinition will be diagnosed later.
@@ -2668,7 +2688,9 @@ void Sema::DiagnoseImmediateEscalatingReason(FunctionDecl *FD) {
       ShouldVisitLambdaBody = false;
     }
 
-    void Diag(const Expr *E, const FunctionDecl *Fn, bool IsCall) {
+    enum Reason { AddressOf, NonConstantCall };
+
+    void Diag(const Expr *E, const FunctionDecl *Fn, Reason R) {
       SourceLocation Loc = E->getBeginLoc();
       SourceRange Range = E->getSourceRange();
       if (CurrentConstructor && CurrentInit) {
@@ -2680,31 +2702,26 @@ void Sema::DiagnoseImmediateEscalatingReason(FunctionDecl *FD) {
       FieldDecl* InitializedField = CurrentInit ? CurrentInit->getAnyMember() : nullptr;
 
       SemaRef.Diag(Loc, diag::note_immediate_function_reason)
-          << ImmediateFn << Fn << Fn->isConsteval() << IsCall
+          << ImmediateFn << Fn << Fn->isConsteval() << R
           << isa<CXXConstructorDecl>(Fn) << ImmediateFnIsConstructor
           << (InitializedField != nullptr)
-          << (CurrentInit && !CurrentInit->isWritten())
-          << InitializedField << Range;
+          << (CurrentInit && !CurrentInit->isWritten()) << InitializedField
+          << Range;
     }
     bool TraverseCallExpr(CallExpr *E) override {
       if (const auto *DR =
               dyn_cast<DeclRefExpr>(E->getCallee()->IgnoreImplicit());
           DR && DR->isImmediateEscalating()) {
-        Diag(E, E->getDirectCallee(), /*IsCall=*/true);
+        Diag(E, E->getDirectCallee(), NonConstantCall);
         return false;
       }
-
-      for (Expr *A : E->arguments())
-        if (!TraverseStmt(A))
-          return false;
-
-      return true;
+      return DynamicRecursiveASTVisitor::TraverseCallExpr(E);
     }
 
     bool VisitDeclRefExpr(DeclRefExpr *E) override {
       if (const auto *ReferencedFn = dyn_cast<FunctionDecl>(E->getDecl());
           ReferencedFn && E->isImmediateEscalating()) {
-        Diag(E, ReferencedFn, /*IsCall=*/false);
+        Diag(E, ReferencedFn, AddressOf);
         return false;
       }
 
@@ -2714,7 +2731,7 @@ void Sema::DiagnoseImmediateEscalatingReason(FunctionDecl *FD) {
     bool VisitCXXConstructExpr(CXXConstructExpr *E) override {
       CXXConstructorDecl *D = E->getConstructor();
       if (E->isImmediateEscalating()) {
-        Diag(E, D, /*IsCall=*/true);
+        Diag(E, D, NonConstantCall);
         return false;
       }
       return true;
@@ -3003,6 +3020,14 @@ bool Sema::AttachBaseSpecifiers(CXXRecordDecl *Class,
   // Copy non-redundant base specifiers into permanent storage.
   unsigned NumGoodBases = 0;
   bool Invalid = false;
+
+  if (getLangOpts().HLSL && Bases.size() > 1) {
+    Diag(Bases[1]->getBeginLoc(), diag::err_hlsl_mult_inheritance);
+    // To prevent producing error messages about the additional base classes
+    Bases = Bases.take_front();
+    Invalid = true;
+  }
+
   for (unsigned idx = 0; idx < Bases.size(); ++idx) {
     QualType NewBaseType
       = Context.getCanonicalType(Bases[idx]->getType());
@@ -3407,6 +3432,15 @@ bool Sema::CheckIfOverriddenFunctionIsMarkedFinal(const CXXMethodDecl *New,
   return true;
 }
 
+static bool InitializationHasSideEffects(const FieldDecl &FD) {
+  const Type *T = FD.getType()->getBaseElementTypeUnsafe();
+  // FIXME: Destruction of ObjC lifetime types has side-effects.
+  if (const CXXRecordDecl *RD = T->getAsCXXRecordDecl())
+    return !RD->isCompleteDefinition() || !RD->hasTrivialDefaultConstructor() ||
+           !RD->hasTrivialDestructor();
+  return false;
+}
+
 void Sema::CheckShadowInheritedFields(const SourceLocation &Loc,
                                       DeclarationName FieldName,
                                       const CXXRecordDecl *RD,
@@ -3455,6 +3489,29 @@ void Sema::CheckShadowInheritedFields(const SourceLocation &Loc,
       Bases.erase(It);
     }
   }
+}
+
+template <typename AttrType>
+inline static bool HasAttribute(const QualType &T) {
+  if (const TagDecl *TD = T->getAsTagDecl())
+    return TD->hasAttr<AttrType>();
+  if (const TypedefType *TDT = T->getAs<TypedefType>())
+    return TDT->getDecl()->hasAttr<AttrType>();
+  return false;
+}
+
+static bool IsUnusedPrivateField(const FieldDecl *FD) {
+  if (FD->getAccess() == AS_private && FD->getDeclName()) {
+    QualType FieldType = FD->getType();
+    if (HasAttribute<WarnUnusedAttr>(FieldType))
+      return true;
+
+    return !FD->isImplicit() && !FD->hasAttr<UnusedAttr>() &&
+           !FD->getParent()->isDependentContext() &&
+           !HasAttribute<UnusedAttr>(FieldType) &&
+           !InitializationHasSideEffects(*FD);
+  }
+  return false;
 }
 
 NamedDecl *
@@ -3750,7 +3807,7 @@ Sema::ActOnCXXMemberDeclarator(Scope *S, AccessSpecifier AS, Declarator &D,
     FieldCollector->Add(FD);
 
     if (!Diags.isIgnored(diag::warn_unused_private_field, FD->getLocation()) &&
-        FD->isUnusedPrivateField()) {
+        IsUnusedPrivateField(FD)) {
       // Remember all explicit private FieldDecls that have a name, no side
       // effects and are not part of a dependent type declaration.
       UnusedPrivateFields.insert(FD);
@@ -4119,7 +4176,7 @@ namespace {
     llvm::SmallPtrSet<ValueDecl*, 4> UninitializedFields;
 
     // At the beginning, all fields are uninitialized.
-    for (auto *I : RD->decls()) {
+    for (auto *I : RD->direct_or_indirect_fields()) {
       if (auto *FD = dyn_cast<FieldDecl>(I)) {
         UninitializedFields.insert(FD);
       } else if (auto *IFD = dyn_cast<IndirectFieldDecl>(I)) {
@@ -5593,7 +5650,7 @@ bool Sema::SetCtorInitializers(CXXConstructorDecl *Constructor, bool AnyErrors,
   }
 
   // Fields.
-  for (auto *Mem : ClassDecl->decls()) {
+  for (auto *Mem : ClassDecl->direct_or_indirect_fields()) {
     if (auto *F = dyn_cast<FieldDecl>(Mem)) {
       // C++ [class.bit]p2:
       //   A declaration for a bit-field that omits the identifier declares an
@@ -11350,7 +11407,8 @@ void Sema::ActOnFinishCXXMemberSpecification(
   AdjustDeclIfTemplate(TagDecl);
 
   for (const ParsedAttr &AL : AttrList) {
-    if (AL.getKind() != ParsedAttr::AT_Visibility)
+    if (AL.getKind() != ParsedAttr::AT_Visibility &&
+        AL.getKind() != ParsedAttr::AT_StructuralType)
       continue;
     AL.setInvalid();
     Diag(AL.getLoc(), diag::warn_attribute_after_definition_ignored) << AL;
@@ -12143,6 +12201,10 @@ void Sema::CheckConversionDeclarator(Declarator &D, QualType &R,
   // return type.
   if (D.isInvalidType())
     R = Context.getFunctionType(ConvType, {}, Proto->getExtProtoInfo());
+
+  if (!D.isInvalidType() && getLangOpts().HLSL &&
+      getLangOpts().getHLSLVersion() < LangOptions::HLSL_202x)
+    Diag(D.getIdentifierLoc(), diag::ext_hlsl_user_defined_conversion);
 
   // C++0x explicit conversion operators.
   if (DS.hasExplicitSpecifier())
@@ -16888,6 +16950,10 @@ void Sema::DefineImplicitLambdaToFunctionPointerConversion(
   }
 
   // Construct the body of the conversion function { return __invoke; }.
+  EnterExpressionEvaluationContext BodyContext(
+      *this, ExpressionEvaluationContext::ImmediateFunctionContext, nullptr,
+      ExpressionEvaluationContextRecord::EK_Other,
+      /*ShouldEnter=*/Conv->isImmediateFunction());
   Expr *FunctionRef = BuildDeclRefExpr(Invoker, Invoker->getType(), VK_LValue,
                                        Conv->getLocation());
   assert(FunctionRef && "Can't refer to __invoke function?");
@@ -17556,6 +17622,11 @@ bool Sema::CheckOverloadedOperatorDeclaration(FunctionDecl *FnDecl) {
                << FnDecl;
     }
   } else {
+    if (getLangOpts().HLSL &&
+        getLangOpts().getHLSLVersion() < LangOptions::HLSL_202x &&
+        !inTemplateInstantiation())
+      Diag(FnDecl->getLocation(), diag::ext_hlsl_non_member_operator);
+
     bool ClassOrEnumParam = false;
     for (auto *Param : FnDecl->parameters()) {
       QualType ParamType = Param->getType().getNonReferenceType();
@@ -18640,10 +18711,7 @@ Decl *Sema::BuildStaticAssertDeclaration(SourceLocation StaticAssertLoc,
                      !Str.empty();
         Msg << Str;
       }
-      Expr *InnerCond = nullptr;
-      std::string InnerCondDescription;
-      std::tie(InnerCond, InnerCondDescription) =
-        findFailedBooleanCondition(Converted.get());
+      Expr *InnerCond = findFailedBooleanCondition(Converted.get());
       if (const auto *ConceptIDExpr =
               dyn_cast_or_null<ConceptSpecializationExpr>(InnerCond)) {
         const ASTConstraintSatisfaction &Satisfaction =
@@ -18659,7 +18727,7 @@ Decl *Sema::BuildStaticAssertDeclaration(SourceLocation StaticAssertLoc,
                  !isa<IntegerLiteral>(InnerCond)) {
         Diag(InnerCond->getBeginLoc(),
              diag::err_static_assert_requirement_failed)
-            << InnerCondDescription << !HasMessage << Msg.str()
+            << InnerCond << !HasMessage << Msg.str()
             << InnerCond->getSourceRange();
         DiagnoseStaticAssertDetails(InnerCond);
       } else {
@@ -19984,7 +20052,7 @@ void Sema::LoadExternalVTableUses() {
 }
 
 void Sema::MarkVTableUsed(SourceLocation Loc, CXXRecordDecl *Class,
-                          bool DefinitionRequired) {
+                          bool DefinitionRequired, bool ForOpenMPOffload) {
   // Ignore any vtable uses in unevaluated operands or for classes that do
   // not have a vtable.
   if (!Class->isDynamicClass() || Class->isDependentContext() ||
@@ -19993,7 +20061,7 @@ void Sema::MarkVTableUsed(SourceLocation Loc, CXXRecordDecl *Class,
   // Do not mark as used if compiling for the device outside of the target
   // region.
   if (TUKind != TU_Prefix && LangOpts.OpenMP && LangOpts.OpenMPIsTargetDevice &&
-      !OpenMP().isInOpenMPDeclareTargetContext() &&
+      !ForOpenMPOffload && !OpenMP().isInOpenMPDeclareTargetContext() &&
       !OpenMP().isInOpenMPTargetExecutionDirective()) {
     if (!DefinitionRequired)
       MarkVirtualMembersReferenced(Loc, Class);
@@ -20022,7 +20090,7 @@ void Sema::MarkVTableUsed(SourceLocation Loc, CXXRecordDecl *Class,
     // destructor definition as in the Itanium ABI.
     if (Context.getTargetInfo().getCXXABI().isMicrosoft()) {
       CXXDestructorDecl *DD = Class->getDestructor();
-      if (DD && DD->isVirtual() && !DD->isDeleted()) {
+      if (DD && DD->isVirtual() && !DD->isDeleted() && !DD->isPureVirtual()) {
         if (Class->hasUserDeclaredDestructor() && !DD->isDefined()) {
           // If this is an out-of-line declaration, marking it referenced will
           // not do anything. Manually call CheckDestructor to look up operator

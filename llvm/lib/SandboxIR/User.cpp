@@ -36,6 +36,12 @@ UserUseIterator &UserUseIterator::operator++() {
   return *this;
 }
 
+UserUseIterator UserUseIterator::operator++(int) {
+  auto Copy = *this;
+  ++(*this);
+  return Copy;
+}
+
 OperandUseIterator OperandUseIterator::operator+(unsigned Num) const {
   sandboxir::Use U = Use.getUser()->getOperandUseInternal(
       Use.getOperandNo() + Num, /*Verify=*/true);
@@ -104,8 +110,7 @@ bool User::replaceUsesOfWith(Value *FromV, Value *ToV) {
     auto Use = getOperandUse(OpIdx);
     if (Use.get() == FromV) {
       Ctx.runSetUseCallbacks(Use, ToV);
-      if (Tracker.isTracking())
-        Tracker.emplaceIfTracking<UseSet>(Use);
+      Tracker.emplaceIfTracking<UseSet>(Use);
     }
   }
   // We are delegating RUOW to LLVM IR's RUOW.

@@ -77,8 +77,8 @@ def repl_mode
 
 def pre_init_command: S<"pre-init-command">,
   MetaVarName<"<command>">,
-  HelpText<"A command to execute before the DAP initialization request and "
-    "right after a Debugger has been created.">;
+  HelpText<"A command to execute when the debugger is created, before any "
+    "'.lldbinit' files and 'initCommands' are run.">;
 def: Separate<["-"], "c">,
   Alias<pre_init_command>,
   HelpText<"Alias for --pre-init-command">;

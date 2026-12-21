@@ -38,7 +38,6 @@
 #include "llvm/Support/VirtualFileSystem.h"
 #include "llvm/Support/raw_ostream.h"
 #include <cassert>
-#include <cstring>
 #include <optional>
 #include <string>
 #include <system_error>
@@ -1435,7 +1434,7 @@ void ModuleMap::resolveHeaderDirectives(const FileEntry *File) const {
 void ModuleMap::resolveHeaderDirectives(
     Module *Mod, std::optional<const FileEntry *> File) const {
   bool NeedsFramework = false;
-  SmallVector<Module::UnresolvedHeaderDirective, 1> NewHeaders;
+  SmallVector<Module::UnresolvedHeaderDirective, 0> NewHeaders;
   const auto Size = File ? (*File)->getSize() : 0;
   const auto ModTime = File ? (*File)->getModificationTime() : 0;
 
@@ -1780,8 +1779,6 @@ class ModuleMapLoader {
   /// is used with implicit module maps. Warn when private modules are written
   /// in other ways (FooPrivate and Foo.Private), providing notes and fixits.
   void diagnosePrivateModules(SourceLocation StartLoc);
-
-  using Attributes = ModuleMap::Attributes;
 
 public:
   ModuleMapLoader(SourceManager &SourceMgr, DiagnosticsEngine &Diags,

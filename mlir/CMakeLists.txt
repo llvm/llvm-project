@@ -1,13 +1,5 @@
 # MLIR project.
-cmake_minimum_required(VERSION 3.20.0)
-if("${CMAKE_VERSION}" VERSION_LESS "3.31.0")
-  message(WARNING
-    "Your CMake version is ${CMAKE_VERSION}. Starting with LLVM 24, the "
-    "minimum version of CMake required to build LLVM will become 3.31.0, and "
-    "using an older CMake will become an error. Please upgrade your CMake to "
-    "at least 3.31.0 now to avoid issues in the future.")
-endif()
-
+cmake_minimum_required(VERSION 3.31.0)
 set(LLVM_SUBPROJECT_TITLE "MLIR")
 
 if(NOT DEFINED LLVM_COMMON_CMAKE_UTILS)
@@ -119,6 +111,8 @@ set_target_properties(mlir-generic-headers PROPERTIES FOLDER "MLIR/Resources")
 # mlir-headers may be dialect-dependent.
 add_custom_target(mlir-headers)
 set_target_properties(mlir-headers PROPERTIES FOLDER "MLIR/Resources")
+set_target_properties(mlir-headers mlir-generic-headers PROPERTIES
+  LLVM_GENERATED_HEADER_TARGET FALSE)
 add_dependencies(mlir-headers mlir-generic-headers)
 add_custom_target(mlir-doc)
 set_target_properties(mlir-doc PROPERTIES FOLDER "MLIR/Docs")

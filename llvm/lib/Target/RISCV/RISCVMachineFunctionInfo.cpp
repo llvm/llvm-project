@@ -41,7 +41,8 @@ RISCVMachineFunctionInfo::RISCVMachineFunctionInfo(const Function &F,
     ProbeSize = F.getFnAttributeAsParsedInteger("stack-probe-size");
   else if (const auto *PS = mdconst::extract_or_null<ConstantInt>(
                F.getParent()->getModuleFlag("stack-probe-size")))
-    ProbeSize = PS->getZExtValue();
+    if (PS->getZExtValue())
+      ProbeSize = PS->getZExtValue();
   assert(int64_t(ProbeSize) > 0 && "Invalid stack probe size");
 
   // Round down to the stack alignment.
@@ -54,9 +55,8 @@ RISCVMachineFunctionInfo::RISCVMachineFunctionInfo(const Function &F,
   else if (const auto *PS = dyn_cast_or_null<MDString>(
                F.getParent()->getModuleFlag("probe-stack")))
     ProbeKind = PS->getString();
-  if (ProbeKind.size()) {
+  if (ProbeKind == "inline-asm")
     StackProbeSize = ProbeSize;
-  }
 }
 
 RISCVMachineFunctionInfo::InterruptStackKind
@@ -73,6 +73,15 @@ RISCVMachineFunctionInfo::getInterruptStackKind(
 
   return StringSwitch<RISCVMachineFunctionInfo::InterruptStackKind>(
              InterruptVal)
+      .Case("machine-preemptible", InterruptStackKind::ACLICPreemptible)
+      .Case("supervisor-preemptible",
+            InterruptStackKind::ACLICSupervisorPreemptible)
+      .Case("machine-push-pop", InterruptStackKind::ACLICPushPop)
+      .Case("supervisor-push-pop", InterruptStackKind::ACLICSupervisorPushPop)
+      .Case("machine-preemptible-push-pop",
+            InterruptStackKind::ACLICPreemptiblePushPop)
+      .Case("supervisor-preemptible-push-pop",
+            InterruptStackKind::ACLICSupervisorPreemptiblePushPop)
       .Case("qci-nest", InterruptStackKind::QCINest)
       .Case("qci-nonest", InterruptStackKind::QCINoNest)
       .Case("SiFive-CLIC-preemptible",
@@ -115,6 +124,11 @@ RISCVMachineFunctionInfo::getPushPopKind(const MachineFunction &MF) const {
 
   // SiFive interrupts are not compatible with push/pop.
   if (useSiFiveInterrupt(MF))
+    return PushPopKind::None;
+
+  // ACLIC push-pop uses a separate hardware frame restored by
+  // mipopret/sipopret.
+  if (isACLICPushPopInterrupt(MF))
     return PushPopKind::None;
 
   // Zcmp is not compatible with the frame pointer convention.

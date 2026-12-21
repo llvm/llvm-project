@@ -567,3 +567,200 @@ noov:
 exit:
   ret void
 }
+
+define void @sadd_branch_on_not_overflow(i32 %x) {
+; CHECK-LABEL: define void @sadd_branch_on_not_overflow(
+; CHECK-SAME: i32 [[X:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[WO:%.*]] = call { i32, i1 } @llvm.sadd.with.overflow.i32(i32 [[X]], i32 1)
+; CHECK-NEXT:    [[OV:%.*]] = extractvalue { i32, i1 } [[WO]], 1
+; CHECK-NEXT:    [[NO_OV:%.*]] = xor i1 [[OV]], true
+; CHECK-NEXT:    br i1 [[NO_OV]], label %[[THEN:.*]], label %[[EXIT:.*]]
+; CHECK:       [[THEN]]:
+; CHECK-NEXT:    [[U:%.*]] = extractvalue { i32, i1 } [[WO]], 0
+; CHECK-NEXT:    [[C:%.*]] = icmp sgt i32 [[U]], [[X]]
+; CHECK-NEXT:    call void @use(i1 [[C]])
+; CHECK-NEXT:    ret void
+; CHECK:       [[EXIT]]:
+; CHECK-NEXT:    ret void
+;
+entry:
+  %wo = call { i32, i1 } @llvm.sadd.with.overflow.i32(i32 %x, i32 1)
+  %ov = extractvalue { i32, i1 } %wo, 1
+  %no.ov = xor i1 %ov, true
+  br i1 %no.ov, label %then, label %exit
+
+then:
+  %u = extractvalue { i32, i1 } %wo, 0
+  %c = icmp sgt i32 %u, %x
+  call void @use(i1 %c)
+  ret void
+
+exit:
+  ret void
+}
+
+define void @sadd_branch_same_successors(i32 %x) {
+; CHECK-LABEL: define void @sadd_branch_same_successors(
+; CHECK-SAME: i32 [[X:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[WO:%.*]] = call { i32, i1 } @llvm.sadd.with.overflow.i32(i32 [[X]], i32 1)
+; CHECK-NEXT:    [[OV:%.*]] = extractvalue { i32, i1 } [[WO]], 1
+; CHECK-NEXT:    br i1 [[OV]], label %[[THEN:.*]], label %[[THEN]]
+; CHECK:       [[THEN]]:
+; CHECK-NEXT:    [[U:%.*]] = extractvalue { i32, i1 } [[WO]], 0
+; CHECK-NEXT:    [[C:%.*]] = icmp sgt i32 [[U]], [[X]]
+; CHECK-NEXT:    call void @use(i1 [[C]])
+; CHECK-NEXT:    ret void
+;
+entry:
+  %wo = call { i32, i1 } @llvm.sadd.with.overflow.i32(i32 %x, i32 1)
+  %ov = extractvalue { i32, i1 } %wo, 1
+  br i1 %ov, label %then, label %then
+
+then:
+  %u = extractvalue { i32, i1 } %wo, 0
+  %c = icmp sgt i32 %u, %x
+  call void @use(i1 %c)
+  ret void
+}
+
+define void @sadd_i1_result_guarded(i1 %a, i1 %b) {
+; CHECK-LABEL: define void @sadd_i1_result_guarded(
+; CHECK-SAME: i1 [[A:%.*]], i1 [[B:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[WO:%.*]] = call { i1, i1 } @llvm.sadd.with.overflow.i1(i1 [[A]], i1 [[B]])
+; CHECK-NEXT:    [[OV:%.*]] = extractvalue { i1, i1 } [[WO]], 1
+; CHECK-NEXT:    br i1 [[OV]], label %[[EXIT:.*]], label %[[NO_OV:.*]]
+; CHECK:       [[NO_OV]]:
+; CHECK-NEXT:    [[U:%.*]] = extractvalue { i1, i1 } [[WO]], 0
+; CHECK-NEXT:    [[C:%.*]] = icmp sle i1 [[U]], [[A]]
+; CHECK-NEXT:    call void @use(i1 [[C]])
+; CHECK-NEXT:    ret void
+; CHECK:       [[EXIT]]:
+; CHECK-NEXT:    ret void
+;
+entry:
+  %wo = call { i1, i1 } @llvm.sadd.with.overflow.i1(i1 %a, i1 %b)
+  %ov = extractvalue { i1, i1 } %wo, 1
+  br i1 %ov, label %exit, label %no.ov
+
+no.ov:
+  %u = extractvalue { i1, i1 } %wo, 0
+  %c = icmp sle i1 %u, %a
+  call void @use(i1 %c)
+  ret void
+
+exit:
+  ret void
+}
+
+define void @sadd_positive_constant_lhs(i64 %x) {
+; CHECK-LABEL: define void @sadd_positive_constant_lhs(
+; CHECK-SAME: i64 [[X:%.*]]) {
+; CHECK-NEXT:    [[C:%.*]] = icmp slt i64 [[X]], 0
+; CHECK-NEXT:    call void @llvm.assume(i1 [[C]])
+; CHECK-NEXT:    call void @use(i1 false)
+; CHECK-NEXT:    ret void
+;
+  %c = icmp slt i64 %x, 0
+  call void @llvm.assume(i1 %c)
+  %s = call { i64, i1 } @llvm.sadd.with.overflow.i64(i64 3, i64 %x)
+  %o = extractvalue { i64, i1 } %s, 1
+  call void @use(i1 %o)
+  ret void
+}
+
+define void @sadd_negative_constant_lhs(i64 %x) {
+; CHECK-LABEL: define void @sadd_negative_constant_lhs(
+; CHECK-SAME: i64 [[X:%.*]]) {
+; CHECK-NEXT:    [[C:%.*]] = icmp sge i64 [[X]], 0
+; CHECK-NEXT:    call void @llvm.assume(i1 [[C]])
+; CHECK-NEXT:    call void @use(i1 false)
+; CHECK-NEXT:    ret void
+;
+  %c = icmp sge i64 %x, 0
+  call void @llvm.assume(i1 %c)
+  %s = call { i64, i1 } @llvm.sadd.with.overflow.i64(i64 -3, i64 %x)
+  %o = extractvalue { i64, i1 } %s, 1
+  call void @use(i1 %o)
+  ret void
+}
+
+define void @sadd_opposite_signs_known_non_positive(i64 %v, i64 %w) {
+; CHECK-LABEL: define void @sadd_opposite_signs_known_non_positive(
+; CHECK-SAME: i64 [[V:%.*]], i64 [[W:%.*]]) {
+; CHECK-NEXT:    [[A:%.*]] = lshr i64 [[V]], 1
+; CHECK-NEXT:    [[B:%.*]] = and i64 [[W]], -9223372036854775808
+; CHECK-NEXT:    call void @use(i1 false)
+; CHECK-NEXT:    ret void
+;
+  %a = lshr i64 %v, 1
+  %b = and i64 %w, -9223372036854775808
+  %r = call { i64, i1 } @llvm.sadd.with.overflow.i64(i64 %a, i64 %b)
+  %ov = extractvalue { i64, i1 } %r, 1
+  call void @use(i1 %ov)
+  ret void
+}
+
+define void @sadd_opposite_signs(i64 %v, i64 %s) {
+; CHECK-LABEL: define void @sadd_opposite_signs(
+; CHECK-SAME: i64 [[V:%.*]], i64 [[S:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[A:%.*]] = lshr i64 [[V]], 1
+; CHECK-NEXT:    [[C:%.*]] = icmp sge i64 [[S]], 0
+; CHECK-NEXT:    call void @llvm.assume(i1 [[C]])
+; CHECK-NEXT:    [[N:%.*]] = xor i64 [[S]], -1
+; CHECK-NEXT:    call void @use(i1 false)
+; CHECK-NEXT:    ret void
+;
+entry:
+  %a = lshr i64 %v, 1
+  %c = icmp sge i64 %s, 0
+  call void @llvm.assume(i1 %c)
+  %n = xor i64 %s, -1
+  %r = call { i64, i1 } @llvm.sadd.with.overflow.i64(i64 %a, i64 %n)
+  %ov = extractvalue { i64, i1 } %r, 1
+  call void @use(i1 %ov)
+  ret void
+}
+
+define void @sadd_same_signs(i64 %v, i64 %s) {
+; CHECK-LABEL: define void @sadd_same_signs(
+; CHECK-SAME: i64 [[V:%.*]], i64 [[S:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[A:%.*]] = lshr i64 [[V]], 1
+; CHECK-NEXT:    [[C:%.*]] = icmp sge i64 [[S]], 0
+; CHECK-NEXT:    call void @llvm.assume(i1 [[C]])
+; CHECK-NEXT:    [[R:%.*]] = call { i64, i1 } @llvm.sadd.with.overflow.i64(i64 [[A]], i64 [[S]])
+; CHECK-NEXT:    [[OV:%.*]] = extractvalue { i64, i1 } [[R]], 1
+; CHECK-NEXT:    call void @use(i1 [[OV]])
+; CHECK-NEXT:    ret void
+;
+entry:
+  %a = lshr i64 %v, 1
+  %c = icmp sge i64 %s, 0
+  call void @llvm.assume(i1 %c)
+  %r = call { i64, i1 } @llvm.sadd.with.overflow.i64(i64 %a, i64 %s)
+  %ov = extractvalue { i64, i1 } %r, 1
+  call void @use(i1 %ov)
+  ret void
+}
+
+define void @sadd_opposite_signs_known_negative(i8 %v, i8 %w) {
+; CHECK-LABEL: define void @sadd_opposite_signs_known_negative(
+; CHECK-SAME: i8 [[V:%.*]], i8 [[W:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[A:%.*]] = lshr i8 [[V]], 1
+; CHECK-NEXT:    [[B:%.*]] = or i8 [[W]], -128
+; CHECK-NEXT:    call void @use(i1 false)
+; CHECK-NEXT:    ret void
+;
+entry:
+  %a = lshr i8 %v, 1
+  %b = or i8 %w, -128
+  %r = call { i8, i1 } @llvm.sadd.with.overflow.i8(i8 %a, i8 %b)
+  %ov = extractvalue { i8, i1 } %r, 1
+  call void @use(i1 %ov)
+  ret void
+}

@@ -85,7 +85,7 @@ void CodeGenModule::EmitSYCLKernelCaller(const FunctionDecl *KernelEntryPointFn,
                     SourceLocation(), SourceLocation());
   CGF.EmitFunctionBody(OutlinedFnDecl->getBody());
   setDSOLocal(Fn);
-  SetLLVMFunctionAttributesForDefinition(cast<Decl>(OutlinedFnDecl), Fn);
+  SetLLVMFunctionAttributesForDefinition(GlobalDecl(OutlinedFnDecl), Fn);
   CGF.FinishFunction();
 }
 
@@ -101,8 +101,7 @@ llvm::Function *CodeGenModule::embedSYCLDeviceBinary() {
   if (llvm::Error Err = llvm::offloading::wrapSYCLBinaries(
           getModule(),
           ArrayRef<char>(Buffer->getBufferStart(), Buffer->getBufferSize()),
-          llvm::offloading::SYCLJITOptions(), /*IsFinalizedImage=*/true,
-          &RegistrationFunc)) {
+          /*IsFinalizedImage=*/true, &RegistrationFunc)) {
     getDiags().Report(diag::err_fe_error_backend)
         << llvm::toString(std::move(Err));
     return nullptr;

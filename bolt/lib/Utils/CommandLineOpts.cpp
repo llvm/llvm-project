@@ -104,6 +104,11 @@ cl::opt<unsigned>
                    cl::desc("number of entries per line (default 256)"),
                    cl::init(256), cl::cat(HeatmapCategory));
 
+cl::opt<bool> CloneConstantIsland("clone-constant-island",
+                                  cl::desc("clone constant islands"),
+                                  cl::Hidden, cl::init(true),
+                                  cl::cat(BoltCategory));
+
 cl::opt<bool>
     CompactCodeModel("compact-code-model",
                      cl::desc("generate code for binaries <128MB on AArch64"),
@@ -135,6 +140,14 @@ llvm::cl::opt<bool> ForcePatch(
 
 cl::opt<bool> RemoveSymtab("remove-symtab", cl::desc("Remove .symtab section"),
                            cl::cat(BoltCategory));
+
+// LEGACY-HEADER-TO-REMOVE
+// Option to force legacy profile headers to be emitted.
+cl::opt<bool> LegacyProfileHeaders(
+    "legacy-profile-headers",
+    cl::desc("Emit legacy profile labels (no_lbr and lbr) for compatibility "
+             "with older BOLT tools"),
+    cl::init(false), cl::cat(BoltOutputCategory));
 
 cl::opt<unsigned>
 ExecutionCountThreshold("execution-count-threshold",
@@ -282,6 +295,8 @@ cl::opt<bool>
     Instrument("instrument",
                cl::desc("instrument code to generate accurate profile data"),
                cl::cat(BoltOptCategory));
+
+cl::LibraryOptionsContext LibraryOptionsCtx;
 
 cl::opt<bool> LargeCodeModel(
     "large-code-model",

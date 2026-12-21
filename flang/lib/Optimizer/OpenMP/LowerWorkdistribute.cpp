@@ -23,8 +23,10 @@
 #include "flang/Optimizer/Dialect/FIRDialect.h"
 #include "flang/Optimizer/Dialect/FIROps.h"
 #include "flang/Optimizer/Dialect/FIRType.h"
-#include "flang/Optimizer/Transforms/Passes.h"
+#include "flang/Optimizer/OpenMP/Passes.h"
 #include "mlir/Analysis/SliceAnalysis.h"
+#include "mlir/Dialect/LLVMIR/LLVMConstantOps.h"
+#include "mlir/Dialect/LLVMIR/LLVMMemoryOps.h"
 #include "mlir/Dialect/OpenMP/OpenMPDialect.h"
 #include "mlir/IR/Builders.h"
 #include "mlir/IR/Value.h"
@@ -44,10 +46,8 @@
 #include <mlir/Support/LLVM.h>
 #include <optional>
 
-namespace flangomp {
 #define GEN_PASS_DEF_LOWERWORKDISTRIBUTE
 #include "flang/Optimizer/OpenMP/Passes.h.inc"
-} // namespace flangomp
 
 #define DEBUG_TYPE "lower-workdistribute"
 

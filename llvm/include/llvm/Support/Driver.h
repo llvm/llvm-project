@@ -35,6 +35,7 @@ struct CallableTool {
 /// Describes how a tool was invoked and provides access to its host session.
 class ToolContext {
   ToolSession *Session = nullptr;
+  StringRef ToolName;
 
   friend class ToolSession;
 
@@ -50,6 +51,10 @@ public:
 
   ToolContext(const char *Path, const char *PrependArg, bool NeedsPrependArg)
       : Path(Path), PrependArg(PrependArg), NeedsPrependArg(NeedsPrependArg) {}
+
+  /// Returns true if running the executable at \p ExecPath would not dispatch
+  /// to this tool, so PrependArg is needed to reinvoke it.
+  LLVM_ABI bool needsPrependArgFor(StringRef ExecPath) const;
 
   /// Finds a tool registered with the session that owns this context.
   LLVM_ABI ErrorOr<CallableTool> getCallableTool(StringRef Name) const;

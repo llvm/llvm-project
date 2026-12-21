@@ -30,16 +30,15 @@
 #include "llvm/Support/Endian.h"
 #include "llvm/Support/ErrorHandling.h"
 #include "llvm/Support/MemoryBuffer.h"
-#include "llvm/Support/Path.h"
 #include "llvm/Support/VirtualFileSystem.h"
 #include "llvm/Support/raw_ostream.h"
 #include <algorithm>
 #include <cassert>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <memory>
 #include <optional>
-#include <string>
 #include <tuple>
 #include <utility>
 #include <vector>
@@ -715,18 +714,22 @@ SourceManager::createExpansionLocImpl(const ExpansionInfo &Info,
     return SourceLocation::getMacroLoc(LoadedOffset);
   }
   assert(LocalSLocEntryTable.size() == LocalLocOffsetTable.size());
-  LocalSLocEntryTable.push_back(SLocEntry::get(NextLocalOffset, Info));
-  LocalLocOffsetTable.push_back(NextLocalOffset);
   if (NextLocalOffset + Length + 1 <= NextLocalOffset ||
       NextLocalOffset + Length + 1 > CurrentLoadedOffset) {
-    Diag.Report(diag::err_sloc_space_too_large);
-    // FIXME: call `noteSLocAddressSpaceUsage` to report details to users and
-    // use a source location from `Info` to point at an error.
-    // Currently, both cause Clang to run indefinitely, this needs to be fixed.
-    // FIXME: return an error instead of crashing. Returning invalid source
-    // locations causes compiler to run indefinitely.
-    llvm::report_fatal_error("ran out of source locations");
+    SourceLocation Loc = Info.getExpansionLocStart();
+    if (Loc.isInvalid())
+      Loc = Info.getSpellingLoc();
+    Diag.Report(Loc, diag::err_sloc_space_too_large);
+    noteSLocAddressSpaceUsage(Diag);
+    // FIXME: return an error instead of exiting. Returning an invalid source
+    // location causes the compiler to run indefinitely, so keep exiting, but
+    // report the diagnostic and usage notes first and skip the crash
+    // diagnostic files (exit status 1 instead of 70).
+    llvm::report_fatal_error("ran out of source locations",
+                             /*GenCrashDiag=*/false);
   }
+  LocalSLocEntryTable.push_back(SLocEntry::get(NextLocalOffset, Info));
+  LocalLocOffsetTable.push_back(NextLocalOffset);
   // See createFileID for that +1.
   NextLocalOffset += Length + 1;
   updateSlocUsageStats();
@@ -916,6 +919,20 @@ FileID SourceManager::getFileIDLoaded(SourceLocation::UIntTy SLocOffset) const {
   }
 
   return FileID::get(ExternalSLocEntries->getSLocEntryID(SLocOffset));
+}
+
+FileIDAndOffset
+SourceManager::getDecomposedLocSlow(SourceLocation::UIntTy SLocOffset) const {
+  FileID FID = getFileIDSlow(SLocOffset);
+  if (FID.ID > 0) {
+    assert(LastFileIDLookup == FID &&
+           LastLookupStartOffset == LocalLocOffsetTable[FID.ID]);
+    return std::make_pair(FID, SLocOffset - LastLookupStartOffset);
+  }
+  auto *Entry = getSLocEntryOrNull(FID);
+  if (!Entry)
+    return std::make_pair(FileID(), 0);
+  return std::make_pair(FID, SLocOffset - Entry->getOffset());
 }
 
 SourceLocation SourceManager::
@@ -1115,11 +1132,12 @@ const char *SourceManager::getCharacterData(SourceLocation SL,
                                             bool *Invalid) const {
   // Note that this is a hot function in the getSpelling() path, which is
   // heavily used by -E mode.
-  FileIDAndOffset LocInfo = getDecomposedSpellingLoc(SL);
+  SL = getSpellingLoc(SL);
+  FileID FID = getFileID(SL);
 
   // Note that calling 'getBuffer()' may lazily page in a source file.
   bool CharDataInvalid = false;
-  const SLocEntry &Entry = getSLocEntry(LocInfo.first, &CharDataInvalid);
+  const SLocEntry &Entry = getSLocEntry(FID, &CharDataInvalid);
   if (CharDataInvalid || !Entry.isFile()) {
     if (Invalid)
       *Invalid = true;
@@ -1131,8 +1149,9 @@ const char *SourceManager::getCharacterData(SourceLocation SL,
                                                         SourceLocation());
   if (Invalid)
     *Invalid = !Buffer;
-  return Buffer ? Buffer->getBufferStart() + LocInfo.second
-                : "<<<<INVALID BUFFER>>>>";
+  return Buffer
+             ? Buffer->getBufferStart() + (SL.getOffset() - Entry.getOffset())
+             : "<<<<INVALID BUFFER>>>>";
 }
 
 /// getColumnNumber - Return the column # for the specified file position.
@@ -1418,8 +1437,9 @@ unsigned SourceManager::getPresumedLineNumber(SourceLocation Loc,
 SrcMgr::CharacteristicKind
 SourceManager::getFileCharacteristic(SourceLocation Loc) const {
   assert(Loc.isValid() && "Can't get file characteristic of invalid loc!");
-  FileIDAndOffset LocInfo = getDecomposedExpansionLoc(Loc);
-  const SLocEntry *SEntry = getSLocEntryForFile(LocInfo.first);
+  Loc = getExpansionLoc(Loc);
+  FileID FID = getFileID(Loc);
+  const SLocEntry *SEntry = getSLocEntryForFile(FID);
   if (!SEntry)
     return C_User;
 
@@ -1432,8 +1452,8 @@ SourceManager::getFileCharacteristic(SourceLocation Loc) const {
 
   assert(LineTable && "Can't have linetable entries without a LineTable!");
   // See if there is a #line directive before the location.
-  const LineEntry *Entry =
-    LineTable->FindNearestLineEntry(LocInfo.first, LocInfo.second);
+  const LineEntry *Entry = LineTable->FindNearestLineEntry(
+      FID, Loc.getOffset() - SEntry->getOffset());
 
   // If this is before the first line marker, use the file characteristic.
   if (!Entry)
@@ -1516,7 +1536,12 @@ PresumedLoc SourceManager::getPresumedLoc(SourceLocation Loc,
       // physical line numbers from the query point and the line marker to the
       // total.
       unsigned MarkerLineNo = getLineNumber(LocInfo.first, Entry->FileOffset);
-      LineNo = Entry->LineNo + (LineNo-MarkerLineNo-1);
+      // Compute in int64_t and clamp to unsigned to avoid wraparound on
+      // extreme #line directives; presumed line numbers saturate at UINT_MAX.
+      int64_t PresumedLineNo =
+          int64_t{Entry->LineNo} + int64_t{LineNo} - int64_t{MarkerLineNo} - 1;
+      LineNo = static_cast<unsigned>(std::clamp<int64_t>(
+          PresumedLineNo, 0, std::numeric_limits<unsigned>::max()));
 
       // Note that column numbers are not molested by line markers.
 
@@ -1542,9 +1567,9 @@ bool SourceManager::isInMainFile(SourceLocation Loc) const {
   if (Loc.isInvalid()) return false;
 
   // Presumed locations are always for expansion points.
-  FileIDAndOffset LocInfo = getDecomposedExpansionLoc(Loc);
-
-  const SLocEntry *Entry = getSLocEntryForFile(LocInfo.first);
+  Loc = getExpansionLoc(Loc);
+  FileID FID = getFileID(Loc);
+  const SLocEntry *Entry = getSLocEntryForFile(FID);
   if (!Entry)
     return false;
 
@@ -1552,9 +1577,9 @@ bool SourceManager::isInMainFile(SourceLocation Loc) const {
 
   // Check if there is a line directive for this location.
   if (FI.hasLineDirectives())
-    if (const LineEntry *Entry =
-            LineTable->FindNearestLineEntry(LocInfo.first, LocInfo.second))
-      if (Entry->IncludeOffset)
+    if (const LineEntry *LineEnt = LineTable->FindNearestLineEntry(
+            FID, Loc.getOffset() - Entry->getOffset()))
+      if (LineEnt->IncludeOffset)
         return false;
 
   return FI.getIncludeLoc().isInvalid();
@@ -1710,6 +1735,12 @@ void SourceManager::computeMacroArgsCache(MacroArgsMap &MacroArgsCache,
   // Initially no macro argument chunk is present.
   MacroArgsCache.try_emplace(0);
 
+  // Macro arguments are often passed through other macros, so a macro argument
+  // expansion is often spelled in another one. Resolving each expansion once
+  // keeps the cost linear in the number of expansions instead of quadratic in
+  // the depth of such chains.
+  MacroArgFileChunksMap ChunksByFileID;
+
   int ID = FID.ID;
   while (true) {
     ++ID;
@@ -1762,89 +1793,113 @@ void SourceManager::computeMacroArgsCache(MacroArgsMap &MacroArgsCache,
     if (!ExpInfo.isMacroArgExpansion())
       continue;
 
-    associateFileChunkWithMacroArgExp(MacroArgsCache, FID,
-                                 ExpInfo.getSpellingLoc(),
-                                 SourceLocation::getMacroLoc(Entry.getOffset()),
-                                 getFileIDSize(FileID::get(ID)));
+    SourceLocation ExpansionLoc =
+        SourceLocation::getMacroLoc(Entry.getOffset());
+    for (const MacroArgFileChunk &Chunk :
+         getMacroArgFileChunks(ChunksByFileID, FID, FileID::get(ID))) {
+      unsigned BeginOffs = Chunk.FileOffset;
+      unsigned EndOffs = BeginOffs + Chunk.Length;
+
+      // Add a new chunk for this macro argument. A previous macro argument
+      // chunk may have been lexed again, so e.g. if the map is
+      //     0   -> SourceLocation()
+      //     100 -> Expanded loc #1
+      //     110 -> SourceLocation()
+      // and we found a new macro FileID that lexed from offset 105 with length
+      // 3, the new map will be:
+      //     0   -> SourceLocation()
+      //     100 -> Expanded loc #1
+      //     105 -> Expanded loc #2
+      //     108 -> Expanded loc #1
+      //     110 -> SourceLocation()
+      //
+      // Since re-lexed macro chunks will always be the same size or less of
+      // previous chunks, we only need to find where the ending of the new macro
+      // chunk is mapped to and update the map with new begin/end mappings.
+      MacroArgsMap::iterator I = MacroArgsCache.upper_bound(EndOffs);
+      --I;
+      SourceLocation EndOffsMappedLoc = I->second;
+      MacroArgsCache[BeginOffs] =
+          ExpansionLoc.getLocWithOffset(Chunk.ExpansionOffset);
+      MacroArgsCache[EndOffs] = EndOffsMappedLoc;
+    }
   }
 }
 
-void SourceManager::associateFileChunkWithMacroArgExp(
-                                         MacroArgsMap &MacroArgsCache,
-                                         FileID FID,
-                                         SourceLocation SpellLoc,
-                                         SourceLocation ExpansionLoc,
-                                         unsigned ExpansionLength) const {
-  if (!SpellLoc.isFileID()) {
-    SourceLocation::UIntTy SpellBeginOffs = SpellLoc.getOffset();
-    SourceLocation::UIntTy SpellEndOffs = SpellBeginOffs + ExpansionLength;
+const SourceManager::MacroArgFileChunks &
+SourceManager::getMacroArgFileChunks(MacroArgFileChunksMap &ChunksByFileID,
+                                     FileID FID, FileID MacroArgFID) const {
+  auto It = ChunksByFileID.find(MacroArgFID.ID);
+  if (It != ChunksByFileID.end())
+    return It->second;
 
-    // The spelling range for this macro argument expansion can span multiple
-    // consecutive FileID entries. Go through each entry contained in the
-    // spelling range and if one is itself a macro argument expansion, recurse
-    // and associate the file chunk that it represents.
+  // The tokens of a macro argument expansion are a copy of its spelling range.
+  MacroArgFileChunks Chunks = computeMacroArgFileChunks(
+      ChunksByFileID, FID,
+      getSLocEntry(MacroArgFID).getExpansion().getSpellingLoc(),
+      getFileIDSize(MacroArgFID));
+  return ChunksByFileID.try_emplace(MacroArgFID.ID, std::move(Chunks))
+      .first->second;
+}
 
-    // Current FileID in the spelling range.
-    auto [SpellFID, SpellRelativeOffs] = getDecomposedLoc(SpellLoc);
-    while (true) {
-      const SLocEntry &Entry = getSLocEntry(SpellFID);
-      SourceLocation::UIntTy SpellFIDBeginOffs = Entry.getOffset();
-      unsigned SpellFIDSize = getFileIDSize(SpellFID);
-      SourceLocation::UIntTy SpellFIDEndOffs = SpellFIDBeginOffs + SpellFIDSize;
-      const ExpansionInfo &Info = Entry.getExpansion();
-      if (Info.isMacroArgExpansion()) {
-        unsigned CurrSpellLength;
-        if (SpellFIDEndOffs < SpellEndOffs)
-          CurrSpellLength = SpellFIDSize - SpellRelativeOffs;
-        else
-          CurrSpellLength = ExpansionLength;
-        associateFileChunkWithMacroArgExp(MacroArgsCache, FID,
-                      Info.getSpellingLoc().getLocWithOffset(SpellRelativeOffs),
-                      ExpansionLoc, CurrSpellLength);
-      }
-
-      if (SpellFIDEndOffs >= SpellEndOffs)
-        return; // we covered all FileID entries in the spelling range.
-
-      // Move to the next FileID entry in the spelling range.
-      unsigned advance = SpellFIDSize - SpellRelativeOffs + 1;
-      ExpansionLoc = ExpansionLoc.getLocWithOffset(advance);
-      ExpansionLength -= advance;
-      ++SpellFID.ID;
-      SpellRelativeOffs = 0;
-    }
+SourceManager::MacroArgFileChunks
+SourceManager::computeMacroArgFileChunks(MacroArgFileChunksMap &ChunksByFileID,
+                                         FileID FID, SourceLocation SpellLoc,
+                                         unsigned Length) const {
+  MacroArgFileChunks Chunks;
+  if (SpellLoc.isFileID()) {
+    unsigned FileOffset;
+    if (isInFileID(SpellLoc, FID, &FileOffset))
+      Chunks.push_back({/*ExpansionOffset=*/0, FileOffset, Length});
+    return Chunks;
   }
 
-  assert(SpellLoc.isFileID());
+  SourceLocation::UIntTy SpellBeginOffs = SpellLoc.getOffset();
+  SourceLocation::UIntTy SpellEndOffs = SpellBeginOffs + Length;
 
-  unsigned BeginOffs;
-  if (!isInFileID(SpellLoc, FID, &BeginOffs))
-    return;
+  // The spelling range for this macro argument expansion can span multiple
+  // consecutive FileID entries. Go through each entry contained in the
+  // spelling range and if one is itself a macro argument expansion, take the
+  // file chunks of the part of it that is in the spelling range.
 
-  unsigned EndOffs = BeginOffs + ExpansionLength;
+  // Current FileID in the spelling range, and its offset from SpellLoc.
+  auto [SpellFID, SpellRelativeOffs] = getDecomposedLoc(SpellLoc);
+  unsigned ExpansionOffset = 0;
+  while (true) {
+    const SLocEntry &Entry = getSLocEntry(SpellFID);
+    SourceLocation::UIntTy SpellFIDBeginOffs = Entry.getOffset();
+    unsigned SpellFIDSize = getFileIDSize(SpellFID);
+    SourceLocation::UIntTy SpellFIDEndOffs = SpellFIDBeginOffs + SpellFIDSize;
+    if (Entry.getExpansion().isMacroArgExpansion()) {
+      unsigned CurrSpellLength;
+      if (SpellFIDEndOffs < SpellEndOffs)
+        CurrSpellLength = SpellFIDSize - SpellRelativeOffs;
+      else
+        CurrSpellLength = Length;
+      unsigned RangeBegin = SpellRelativeOffs;
+      unsigned RangeEnd = SpellRelativeOffs + CurrSpellLength;
+      for (const MacroArgFileChunk &Chunk :
+           getMacroArgFileChunks(ChunksByFileID, FID, SpellFID)) {
+        unsigned Begin = std::max(Chunk.ExpansionOffset, RangeBegin);
+        unsigned End = std::min(Chunk.ExpansionOffset + Chunk.Length, RangeEnd);
+        if (Begin >= End)
+          continue;
+        Chunks.push_back({ExpansionOffset + (Begin - RangeBegin),
+                          Chunk.FileOffset + (Begin - Chunk.ExpansionOffset),
+                          End - Begin});
+      }
+    }
 
-  // Add a new chunk for this macro argument. A previous macro argument chunk
-  // may have been lexed again, so e.g. if the map is
-  //     0   -> SourceLocation()
-  //     100 -> Expanded loc #1
-  //     110 -> SourceLocation()
-  // and we found a new macro FileID that lexed from offset 105 with length 3,
-  // the new map will be:
-  //     0   -> SourceLocation()
-  //     100 -> Expanded loc #1
-  //     105 -> Expanded loc #2
-  //     108 -> Expanded loc #1
-  //     110 -> SourceLocation()
-  //
-  // Since re-lexed macro chunks will always be the same size or less of
-  // previous chunks, we only need to find where the ending of the new macro
-  // chunk is mapped to and update the map with new begin/end mappings.
+    if (SpellFIDEndOffs >= SpellEndOffs)
+      return Chunks; // we covered all FileID entries in the spelling range.
 
-  MacroArgsMap::iterator I = MacroArgsCache.upper_bound(EndOffs);
-  --I;
-  SourceLocation EndOffsMappedLoc = I->second;
-  MacroArgsCache[BeginOffs] = ExpansionLoc;
-  MacroArgsCache[EndOffs] = EndOffsMappedLoc;
+    // Move to the next FileID entry in the spelling range.
+    unsigned advance = SpellFIDSize - SpellRelativeOffs + 1;
+    ExpansionOffset += advance;
+    Length -= advance;
+    ++SpellFID.ID;
+    SpellRelativeOffs = 0;
+  }
 }
 
 void SourceManager::updateSlocUsageStats() const {

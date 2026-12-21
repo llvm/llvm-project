@@ -192,3 +192,102 @@ gpu.func @pack_shared_extsi(%a: vector<2xi8>) -> (vector<4xi8>, vector<4xi32>) {
   gpu.return %r0, %r1 : vector<4xi8>, vector<4xi32>
 }
 }
+
+// -----
+
+// Nibbles bitcast from i32 elements are masked and shifted as i32 values. The
+// first mask puts each nibble in a byte of its own. The second mask splits each
+// i32 element into two 16-bit lanes with one nibble each. Bitcasts to i16 and
+// interleaves then give the elements in order, with no extension.
+gpu.module @test {
+// CHECK-LABEL: gpu.func @extui_from_i32
+// CHECK-SAME: %[[SRC:.*]]: vector<2xi32>
+// CHECK-DAG: %[[FOUR:.*]] = arith.constant dense<4> : vector<2xi32>
+// CHECK-DAG: %[[MASK4:.*]] = arith.constant dense<[[#0x0F0F0F0F]]> : vector<2xi32>
+// CHECK: %[[SHIFTED:.*]] = arith.shrui %[[SRC]], %[[FOUR]] : vector<2xi32>
+// CHECK: %[[LOW:.*]] = arith.andi %[[SRC]], %[[MASK4]] : vector<2xi32>
+// CHECK: %[[HIGH:.*]] = arith.andi %[[SHIFTED]], %[[MASK4]] : vector<2xi32>
+// CHECK-DAG: %[[EIGHT:.*]] = arith.constant dense<8> : vector<2xi32>
+// CHECK-DAG: %[[MASK8:.*]] = arith.constant dense<[[#0x00FF00FF]]> : vector<2xi32>
+// CHECK: %[[LOW_SHIFTED:.*]] = arith.shrui %[[LOW]], %[[EIGHT]] : vector<2xi32>
+// CHECK-NEXT: %[[LL:.*]] = arith.andi %[[LOW]], %[[MASK8]] : vector<2xi32>
+// CHECK-NEXT: %[[LH:.*]] = arith.andi %[[LOW_SHIFTED]], %[[MASK8]] : vector<2xi32>
+// CHECK-NEXT: %[[HIGH_SHIFTED:.*]] = arith.shrui %[[HIGH]], %[[EIGHT]] : vector<2xi32>
+// CHECK-NEXT: %[[HL:.*]] = arith.andi %[[HIGH]], %[[MASK8]] : vector<2xi32>
+// CHECK-NEXT: %[[HH:.*]] = arith.andi %[[HIGH_SHIFTED]], %[[MASK8]] : vector<2xi32>
+// CHECK-NEXT: %[[B0:.*]] = vector.bitcast %[[LL]] : vector<2xi32> to vector<4xi16>
+// CHECK-NEXT: %[[B1:.*]] = vector.bitcast %[[LH]] : vector<2xi32> to vector<4xi16>
+// CHECK-NEXT: %[[B2:.*]] = vector.bitcast %[[HL]] : vector<2xi32> to vector<4xi16>
+// CHECK-NEXT: %[[B3:.*]] = vector.bitcast %[[HH]] : vector<2xi32> to vector<4xi16>
+// CHECK-NEXT: %[[L:.*]] = vector.shuffle %[[B0]], %[[B1]] [0, 4, 1, 5, 2, 6, 3, 7] : vector<4xi16>, vector<4xi16>
+// CHECK-NEXT: %[[H:.*]] = vector.shuffle %[[B2]], %[[B3]] [0, 4, 1, 5, 2, 6, 3, 7] : vector<4xi16>, vector<4xi16>
+// CHECK-NEXT: %[[RES:.*]] = vector.shuffle %[[L]], %[[H]] [0, 8, 1, 9, 2, 10, 3, 11, 4, 12, 5, 13, 6, 14, 7, 15] : vector<8xi16>, vector<8xi16>
+// CHECK-NEXT: gpu.return %[[RES]] : vector<16xi16>
+gpu.func @extui_from_i32(%a: vector<2xi32>) -> vector<16xi16> {
+  %nibbles = vector.bitcast %a : vector<2xi32> to vector<16xi4>
+  %res = arith.extui %nibbles : vector<16xi4> to vector<16xi16>
+  gpu.return %res : vector<16xi16>
+}
+}
+
+// -----
+
+// With an i16 source, the 16-bit lanes are whole elements. The shift by 8 alone
+// gives the high byte, and no bitcast is needed. The i32 result is wider than
+// the lanes, so each part is extended before the interleaves.
+gpu.module @test {
+// CHECK-LABEL: gpu.func @extui_from_i16_to_i32
+// CHECK-SAME: %[[SRC:.*]]: vector<1xi16>
+// CHECK-DAG: %[[FOUR:.*]] = arith.constant dense<4> : vector<1xi16>
+// CHECK-DAG: %[[MASK4:.*]] = arith.constant dense<[[#0x0F0F]]> : vector<1xi16>
+// CHECK: %[[SHIFTED:.*]] = arith.shrui %[[SRC]], %[[FOUR]] : vector<1xi16>
+// CHECK: %[[LOW:.*]] = arith.andi %[[SRC]], %[[MASK4]] : vector<1xi16>
+// CHECK: %[[HIGH:.*]] = arith.andi %[[SHIFTED]], %[[MASK4]] : vector<1xi16>
+// CHECK-DAG: %[[EIGHT:.*]] = arith.constant dense<8> : vector<1xi16>
+// CHECK-DAG: %[[MASK8:.*]] = arith.constant dense<[[#0x00FF]]> : vector<1xi16>
+// CHECK: %[[LH:.*]] = arith.shrui %[[LOW]], %[[EIGHT]] : vector<1xi16>
+// CHECK-NEXT: %[[LL:.*]] = arith.andi %[[LOW]], %[[MASK8]] : vector<1xi16>
+// CHECK-NEXT: %[[HH:.*]] = arith.shrui %[[HIGH]], %[[EIGHT]] : vector<1xi16>
+// CHECK-NEXT: %[[HL:.*]] = arith.andi %[[HIGH]], %[[MASK8]] : vector<1xi16>
+// CHECK-NEXT: %[[E0:.*]] = arith.extui %[[LL]] : vector<1xi16> to vector<1xi32>
+// CHECK-NEXT: %[[E1:.*]] = arith.extui %[[LH]] : vector<1xi16> to vector<1xi32>
+// CHECK-NEXT: %[[E2:.*]] = arith.extui %[[HL]] : vector<1xi16> to vector<1xi32>
+// CHECK-NEXT: %[[E3:.*]] = arith.extui %[[HH]] : vector<1xi16> to vector<1xi32>
+// CHECK-NEXT: %[[L:.*]] = vector.shuffle %[[E0]], %[[E1]] [0, 1] : vector<1xi32>, vector<1xi32>
+// CHECK-NEXT: %[[H:.*]] = vector.shuffle %[[E2]], %[[E3]] [0, 1] : vector<1xi32>, vector<1xi32>
+// CHECK-NEXT: %[[RES:.*]] = vector.shuffle %[[L]], %[[H]] [0, 2, 1, 3] : vector<2xi32>, vector<2xi32>
+// CHECK-NEXT: gpu.return %[[RES]] : vector<4xi32>
+gpu.func @extui_from_i16_to_i32(%a: vector<1xi16>) -> vector<4xi32> {
+  %nibbles = vector.bitcast %a : vector<1xi16> to vector<4xi4>
+  %res = arith.extui %nibbles : vector<4xi4> to vector<4xi32>
+  gpu.return %res : vector<4xi32>
+}
+}
+
+// -----
+
+// The signed form moves each nibble to the high half of its byte, so that an
+// arithmetic shift of the byte sign-extends it. An i8 result needs no
+// extension after the split. The printer writes the mask 0xF0F0 as -3856, so
+// its check subtracts 2^16.
+gpu.module @test {
+// CHECK-LABEL: gpu.func @extsi_from_i16
+// CHECK-SAME: %[[SRC:.*]]: vector<1xi16>
+// CHECK-DAG: %[[FOUR:.*]] = arith.constant dense<4> : vector<1xi16>
+// CHECK-DAG: %[[MASK:.*]] = arith.constant dense<[[#%d,0xF0F0 - 0x10000]]> : vector<1xi16>
+// CHECK: %[[UP:.*]] = arith.shli %[[SRC]], %[[FOUR]] : vector<1xi16>
+// CHECK: %[[LOW:.*]] = arith.andi %[[UP]], %[[MASK]] : vector<1xi16>
+// CHECK: %[[HIGH:.*]] = arith.andi %[[SRC]], %[[MASK]] : vector<1xi16>
+// CHECK: %[[LOWB:.*]] = vector.bitcast %[[LOW]] : vector<1xi16> to vector<2xi8>
+// CHECK: %[[HIGHB:.*]] = vector.bitcast %[[HIGH]] : vector<1xi16> to vector<2xi8>
+// CHECK: %[[BFOUR:.*]] = arith.constant dense<4> : vector<2xi8>
+// CHECK: %[[LOWS:.*]] = arith.shrsi %[[LOWB]], %[[BFOUR]] : vector<2xi8>
+// CHECK: %[[HIGHS:.*]] = arith.shrsi %[[HIGHB]], %[[BFOUR]] : vector<2xi8>
+// CHECK-NEXT: %[[RES:.*]] = vector.shuffle %[[LOWS]], %[[HIGHS]] [0, 2, 1, 3] : vector<2xi8>, vector<2xi8>
+// CHECK-NEXT: gpu.return %[[RES]] : vector<4xi8>
+gpu.func @extsi_from_i16(%a: vector<1xi16>) -> vector<4xi8> {
+  %nibbles = vector.bitcast %a : vector<1xi16> to vector<4xi4>
+  %res = arith.extsi %nibbles : vector<4xi4> to vector<4xi8>
+  gpu.return %res : vector<4xi8>
+}
+}

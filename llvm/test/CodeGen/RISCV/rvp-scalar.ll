@@ -3256,6 +3256,85 @@ define i64 @wsuba_sext_chain_rev(i64 %acc, i32 %a, i32 %b) nounwind {
   ret i64 %sum
 }
 
+define i64 @waddau_zero_acc(i32 %a, i32 %b) nounwind {
+; RV32-LABEL: waddau_zero_acc:
+; RV32:       # %bb.0:
+; RV32-NEXT:    li a2, 0
+; RV32-NEXT:    li a3, 0
+; RV32-NEXT:    waddau a2, a0, a1
+; RV32-NEXT:    mvd a0, a2
+; RV32-NEXT:    ret
+;
+; RV64-LABEL: waddau_zero_acc:
+; RV64:       # %bb.0:
+; RV64-NEXT:    zext.w a0, a0
+; RV64-NEXT:    pm2adda.w a0, zero, zero
+; RV64-NEXT:    add.uw a0, a1, a0
+; RV64-NEXT:    ret
+  %za = zext i32 %a to i64
+  %zb = zext i32 %b to i64
+  %m = call i64 @llvm.riscv.pm2adda.i64.v2i32(i64 %za, <2 x i32> zeroinitializer, <2 x i32> zeroinitializer)
+  %r = add i64 %m, %zb
+  ret i64 %r
+}
+
+define i64 @wsubau_zero_acc() nounwind {
+; RV32-LABEL: wsubau_zero_acc:
+; RV32:       # %bb.0:
+; RV32-NEXT:    li a0, 0
+; RV32-NEXT:    li a2, 2
+; RV32-NEXT:    li a1, 0
+; RV32-NEXT:    wsubau a0, a2, zero
+; RV32-NEXT:    ret
+;
+; RV64-LABEL: wsubau_zero_acc:
+; RV64:       # %bb.0:
+; RV64-NEXT:    li a0, 2
+; RV64-NEXT:    pm2suba.w a0, zero, zero
+; RV64-NEXT:    ret
+  %r = call i64 @llvm.riscv.pm2suba.i64.v2i32(i64 2, <2 x i32> zeroinitializer, <2 x i32> zeroinitializer)
+  ret i64 %r
+}
+
+define i64 @wadda_zero_acc(i32 %a) nounwind {
+; RV32-LABEL: wadda_zero_acc:
+; RV32:       # %bb.0:
+; RV32-NEXT:    li a2, 0
+; RV32-NEXT:    li a3, 0
+; RV32-NEXT:    wadda a2, a0, zero
+; RV32-NEXT:    wsubau a2, zero, zero
+; RV32-NEXT:    mvd a0, a2
+; RV32-NEXT:    ret
+;
+; RV64-LABEL: wadda_zero_acc:
+; RV64:       # %bb.0:
+; RV64-NEXT:    sext.w a0, a0
+; RV64-NEXT:    pm2suba.w a0, zero, zero
+; RV64-NEXT:    ret
+  %sa = sext i32 %a to i64
+  %r = call i64 @llvm.riscv.pm2suba.i64.v2i32(i64 %sa, <2 x i32> zeroinitializer, <2 x i32> zeroinitializer)
+  ret i64 %r
+}
+
+define i64 @wsuba_zero_acc(i32 %a) nounwind {
+; RV32-LABEL: wsuba_zero_acc:
+; RV32:       # %bb.0:
+; RV32-NEXT:    li a2, 0
+; RV32-NEXT:    li a3, 0
+; RV32-NEXT:    wsuba a2, zero, a0
+; RV32-NEXT:    mvd a0, a2
+; RV32-NEXT:    ret
+;
+; RV64-LABEL: wsuba_zero_acc:
+; RV64:       # %bb.0:
+; RV64-NEXT:    sext.w a0, a0
+; RV64-NEXT:    neg a0, a0
+; RV64-NEXT:    ret
+  %sa = sext i32 %a to i64
+  %r = sub i64 0, %sa
+  ret i64 %r
+}
+
 define i64 @waddu(i32 %a, i32 %b) nounwind {
 ; RV32-LABEL: waddu:
 ; RV32:       # %bb.0:
@@ -4231,6 +4310,52 @@ define i32 @test_sshlr_u32_negimm(i32 %a) {
 ; RV64-NEXT:    psshlr.ws a0, a0, a1
 ; RV64-NEXT:    ret
   %res = call i32 @llvm.riscv.sshlr.u32(i32 %a, i32 -3)
+  ret i32 %res
+}
+
+define i32 @test_ssha_i32_negimm_too_large(i32 %a) {
+; RV32-LABEL: test_ssha_i32_negimm_too_large:
+; RV32:       # %bb.0:
+; RV32-NEXT:    srai a0, a0, 31
+; RV32-NEXT:    ret
+;
+; RV64-LABEL: test_ssha_i32_negimm_too_large:
+; RV64:       # %bb.0:
+; RV64-NEXT:    psrai.w a0, a0, 31
+; RV64-NEXT:    ret
+  %res = call i32 @llvm.riscv.ssha.i32(i32 %a, i32 -32)
+  ret i32 %res
+}
+
+define i32 @test_sshar_i32_negimm_too_large(i32 %a) {
+; CHECK-LABEL: test_sshar_i32_negimm_too_large:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    li a0, 0
+; CHECK-NEXT:    ret
+  %res = call i32 @llvm.riscv.sshar.i32(i32 %a, i32 -32)
+  ret i32 %res
+}
+
+define i32 @test_sshl_u32_negimm_too_large(i32 %a) {
+; CHECK-LABEL: test_sshl_u32_negimm_too_large:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    li a0, 0
+; CHECK-NEXT:    ret
+  %res = call i32 @llvm.riscv.sshl.u32(i32 %a, i32 -32)
+  ret i32 %res
+}
+
+define i32 @test_sshlr_u32_negimm_too_large(i32 %a) {
+; RV32-LABEL: test_sshlr_u32_negimm_too_large:
+; RV32:       # %bb.0:
+; RV32-NEXT:    srli a0, a0, 31
+; RV32-NEXT:    ret
+;
+; RV64-LABEL: test_sshlr_u32_negimm_too_large:
+; RV64:       # %bb.0:
+; RV64-NEXT:    psrli.w a0, a0, 31
+; RV64-NEXT:    ret
+  %res = call i32 @llvm.riscv.sshlr.u32(i32 %a, i32 -32)
   ret i32 %res
 }
 
@@ -5290,6 +5415,165 @@ declare i32 @llvm.riscv.mseq.u32(i32, i32)
 declare i32 @llvm.riscv.mslt.i32(i32, i32)
 declare i32 @llvm.riscv.msltu.u32(i32, i32)
 
+define i32 @mask_eq(i32 %a, i32 %b) {
+; RV32-LABEL: mask_eq:
+; RV32:       # %bb.0:
+; RV32-NEXT:    mseq a0, a0, a1
+; RV32-NEXT:    ret
+;
+; RV64-LABEL: mask_eq:
+; RV64:       # %bb.0:
+; RV64-NEXT:    sext.w a1, a1
+; RV64-NEXT:    sext.w a0, a0
+; RV64-NEXT:    xor a0, a0, a1
+; RV64-NEXT:    snez a0, a0
+; RV64-NEXT:    addi a0, a0, -1
+; RV64-NEXT:    ret
+  %cmp = icmp eq i32 %a, %b
+  %mask = sext i1 %cmp to i32
+  ret i32 %mask
+}
+
+define i32 @mask_slt(i32 %a, i32 %b) {
+; RV32-LABEL: mask_slt:
+; RV32:       # %bb.0:
+; RV32-NEXT:    mslt a0, a0, a1
+; RV32-NEXT:    ret
+;
+; RV64-LABEL: mask_slt:
+; RV64:       # %bb.0:
+; RV64-NEXT:    sext.w a1, a1
+; RV64-NEXT:    sext.w a0, a0
+; RV64-NEXT:    slt a0, a0, a1
+; RV64-NEXT:    neg a0, a0
+; RV64-NEXT:    ret
+  %cmp = icmp slt i32 %a, %b
+  %mask = sext i1 %cmp to i32
+  ret i32 %mask
+}
+
+define i32 @mask_ult(i32 %a, i32 %b) {
+; RV32-LABEL: mask_ult:
+; RV32:       # %bb.0:
+; RV32-NEXT:    msltu a0, a0, a1
+; RV32-NEXT:    ret
+;
+; RV64-LABEL: mask_ult:
+; RV64:       # %bb.0:
+; RV64-NEXT:    sext.w a1, a1
+; RV64-NEXT:    sext.w a0, a0
+; RV64-NEXT:    sltu a0, a0, a1
+; RV64-NEXT:    neg a0, a0
+; RV64-NEXT:    ret
+  %cmp = icmp ult i32 %a, %b
+  %mask = sext i1 %cmp to i32
+  ret i32 %mask
+}
+
+define i32 @mask_eq_multiuse(i32 %a, ptr %p) {
+; RV32-LABEL: mask_eq_multiuse:
+; RV32:       # %bb.0:
+; RV32-NEXT:    addi a0, a0, -42
+; RV32-NEXT:    snez a2, a0
+; RV32-NEXT:    addi a0, a2, -1
+; RV32-NEXT:    sw a2, 0(a1)
+; RV32-NEXT:    ret
+;
+; RV64-LABEL: mask_eq_multiuse:
+; RV64:       # %bb.0:
+; RV64-NEXT:    addiw a0, a0, -42
+; RV64-NEXT:    snez a2, a0
+; RV64-NEXT:    addi a0, a2, -1
+; RV64-NEXT:    sw a2, 0(a1)
+; RV64-NEXT:    ret
+  %cmp = icmp ne i32 %a, 42
+  %z = zext i1 %cmp to i32
+  %mask = add i32 %z, -1
+  store i32 %z, ptr %p
+  ret i32 %mask
+}
+
+define i32 @mask_slt_multiuse(i32 %a, ptr %p) {
+; RV32-LABEL: mask_slt_multiuse:
+; RV32:       # %bb.0:
+; RV32-NEXT:    slti a2, a0, 42
+; RV32-NEXT:    neg a0, a2
+; RV32-NEXT:    sw a2, 0(a1)
+; RV32-NEXT:    ret
+;
+; RV64-LABEL: mask_slt_multiuse:
+; RV64:       # %bb.0:
+; RV64-NEXT:    sext.w a0, a0
+; RV64-NEXT:    slti a2, a0, 42
+; RV64-NEXT:    neg a0, a2
+; RV64-NEXT:    sw a2, 0(a1)
+; RV64-NEXT:    ret
+  %cmp = icmp slt i32 %a, 42
+  %mask = sext i1 %cmp to i32
+  %z = zext i1 %cmp to i32
+  store i32 %z, ptr %p
+  ret i32 %mask
+}
+
+define i32 @mask_ult_multiuse(i32 %a, ptr %p) {
+; RV32-LABEL: mask_ult_multiuse:
+; RV32:       # %bb.0:
+; RV32-NEXT:    sltiu a2, a0, 42
+; RV32-NEXT:    neg a0, a2
+; RV32-NEXT:    sw a2, 0(a1)
+; RV32-NEXT:    ret
+;
+; RV64-LABEL: mask_ult_multiuse:
+; RV64:       # %bb.0:
+; RV64-NEXT:    sext.w a0, a0
+; RV64-NEXT:    sltiu a2, a0, 42
+; RV64-NEXT:    neg a0, a2
+; RV64-NEXT:    sw a2, 0(a1)
+; RV64-NEXT:    ret
+  %cmp = icmp ult i32 %a, 42
+  %mask = sext i1 %cmp to i32
+  %z = zext i1 %cmp to i32
+  store i32 %z, ptr %p
+  ret i32 %mask
+}
+
+define i32 @mask_sgt(i32 %a, i32 %b) {
+; RV32-LABEL: mask_sgt:
+; RV32:       # %bb.0:
+; RV32-NEXT:    mslt a0, a1, a0
+; RV32-NEXT:    ret
+;
+; RV64-LABEL: mask_sgt:
+; RV64:       # %bb.0:
+; RV64-NEXT:    sext.w a0, a0
+; RV64-NEXT:    sext.w a1, a1
+; RV64-NEXT:    slt a0, a1, a0
+; RV64-NEXT:    neg a0, a0
+; RV64-NEXT:    ret
+  %cmp = icmp sgt i32 %a, %b
+  %mask = sext i1 %cmp to i32
+  ret i32 %mask
+}
+
+define i32 @mask_ugt(i32 %a, i32 %b) {
+; RV32-LABEL: mask_ugt:
+; RV32:       # %bb.0:
+; RV32-NEXT:    msltu a0, a1, a0
+; RV32-NEXT:    ret
+;
+; RV64-LABEL: mask_ugt:
+; RV64:       # %bb.0:
+; RV64-NEXT:    sext.w a0, a0
+; RV64-NEXT:    sext.w a1, a1
+; RV64-NEXT:    sltu a0, a1, a0
+; RV64-NEXT:    neg a0, a0
+; RV64-NEXT:    ret
+  %cmp = icmp ugt i32 %a, %b
+  %z = zext i1 %cmp to i32
+  %mask = sub i32 0, %z
+  ret i32 %mask
+}
+
 define i32 @mseq_i32_u32(i32 %a, i32 %b) nounwind {
 ; RV32-LABEL: mseq_i32_u32:
 ; RV32:       # %bb.0:
@@ -5474,4 +5758,69 @@ define i32 @msleu_u32(i32 %a, i32 %b) nounwind {
   %c = call i32 @llvm.riscv.msltu.u32(i32 %b, i32 %a)
   %r = xor i32 %c, -1
   ret i32 %r
+}
+
+define i32 @test_sshlr_u32_negimm_beyond_width(i32 %a) {
+; CHECK-LABEL: test_sshlr_u32_negimm_beyond_width:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    li a0, 0
+; CHECK-NEXT:    ret
+  %res = call i32 @llvm.riscv.sshlr.u32(i32 %a, i32 -33)
+  ret i32 %res
+}
+
+define i32 @test_ssha_i32_imm_too_large(i32 %a) {
+; RV32-LABEL: test_ssha_i32_imm_too_large:
+; RV32:       # %bb.0:
+; RV32-NEXT:    sslai a0, a0, 31
+; RV32-NEXT:    ret
+;
+; RV64-LABEL: test_ssha_i32_imm_too_large:
+; RV64:       # %bb.0:
+; RV64-NEXT:    psslai.w a0, a0, 31
+; RV64-NEXT:    ret
+  %res = call i32 @llvm.riscv.ssha.i32(i32 %a, i32 32)
+  ret i32 %res
+}
+
+define i32 @test_sshar_i32_imm_too_large(i32 %a) {
+; RV32-LABEL: test_sshar_i32_imm_too_large:
+; RV32:       # %bb.0:
+; RV32-NEXT:    sslai a0, a0, 31
+; RV32-NEXT:    ret
+;
+; RV64-LABEL: test_sshar_i32_imm_too_large:
+; RV64:       # %bb.0:
+; RV64-NEXT:    psslai.w a0, a0, 31
+; RV64-NEXT:    ret
+  %res = call i32 @llvm.riscv.sshar.i32(i32 %a, i32 32)
+  ret i32 %res
+}
+
+define i32 @test_sshl_u32_imm_too_large(i32 %a) {
+; RV32-LABEL: test_sshl_u32_imm_too_large:
+; RV32:       # %bb.0:
+; RV32-NEXT:    msnez a0, a0
+; RV32-NEXT:    ret
+;
+; RV64-LABEL: test_sshl_u32_imm_too_large:
+; RV64:       # %bb.0:
+; RV64-NEXT:    pmsnez.w a0, a0
+; RV64-NEXT:    ret
+  %res = call i32 @llvm.riscv.sshl.u32(i32 %a, i32 32)
+  ret i32 %res
+}
+
+define i32 @test_sshlr_u32_imm_too_large(i32 %a) {
+; RV32-LABEL: test_sshlr_u32_imm_too_large:
+; RV32:       # %bb.0:
+; RV32-NEXT:    msnez a0, a0
+; RV32-NEXT:    ret
+;
+; RV64-LABEL: test_sshlr_u32_imm_too_large:
+; RV64:       # %bb.0:
+; RV64-NEXT:    pmsnez.w a0, a0
+; RV64-NEXT:    ret
+  %res = call i32 @llvm.riscv.sshlr.u32(i32 %a, i32 32)
+  ret i32 %res
 }

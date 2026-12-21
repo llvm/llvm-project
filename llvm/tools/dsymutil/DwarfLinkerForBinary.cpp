@@ -9,6 +9,7 @@
 #include "DwarfLinkerForBinary.h"
 #include "BinaryHolder.h"
 #include "DebugMap.h"
+#include "LinkDiagnostics.h"
 #include "MachOUtils.h"
 #include "PseudoProbeLinker.h"
 #include "SwiftModule.h"
@@ -56,11 +57,12 @@
 #include "llvm/Support/ErrorOr.h"
 #include "llvm/Support/FileSystem.h"
 #include "llvm/Support/Format.h"
+#include "llvm/Support/JSON.h"
 #include "llvm/Support/LEB128.h"
 #include "llvm/Support/MathExtras.h"
 #include "llvm/Support/MemoryBuffer.h"
 #include "llvm/Support/Path.h"
-#include "llvm/Support/WithColor.h"
+#include "llvm/Support/VirtualFileSystem.h"
 #include "llvm/Support/raw_ostream.h"
 #include "llvm/Target/TargetOptions.h"
 #include "llvm/TargetParser/Triple.h"
@@ -83,40 +85,6 @@ namespace llvm {
 using namespace dwarf_linker;
 
 namespace dsymutil {
-
-static void dumpDIE(const DWARFDie *DIE, bool Verbose) {
-  if (!DIE || !Verbose)
-    return;
-
-  DIDumpOptions DumpOpts;
-  DumpOpts.ChildRecurseDepth = 0;
-  DumpOpts.Verbose = Verbose;
-
-  WithColor::note() << "    in DIE:\n";
-  DIE->dump(errs(), 6 /* Indent */, DumpOpts);
-}
-
-/// Report a warning to the user, optionally including information about a
-/// specific \p DIE related to the warning.
-void DwarfLinkerForBinary::reportWarning(Twine Warning, Twine Context,
-                                         const DWARFDie *DIE) const {
-  // FIXME: implement warning logging which does not block other threads.
-  if (ErrorHandlerMutex.try_lock()) {
-    warn(Warning, Context);
-    dumpDIE(DIE, Options.Verbose);
-    ErrorHandlerMutex.unlock();
-  }
-}
-
-void DwarfLinkerForBinary::reportError(Twine Error, Twine Context,
-                                       const DWARFDie *DIE) const {
-  // FIXME: implement error logging which does not block other threads.
-  if (ErrorHandlerMutex.try_lock()) {
-    error(Error, Context);
-    dumpDIE(DIE, Options.Verbose);
-    ErrorHandlerMutex.unlock();
-  }
-}
 
 ErrorOr<const object::ObjectFile &>
 DwarfLinkerForBinary::loadObject(const DebugMapObject &Obj,
@@ -173,26 +141,54 @@ Error DwarfLinkerForBinary::emitRelocations(
   if (!Options.ResourceDir)
     return Error::success();
 
-  RelocationMap RM(DM.getTriple(), DM.getBinaryPath());
-  for (auto &Obj : ObjectsForLinking) {
-    if (!Obj.OutRelocs->isInitialized())
-      continue;
-    Obj.OutRelocs->addValidRelocs(RM);
+  StringRef ArchName = Triple::getArchName(DM.getTriple().getArch(),
+                                           DM.getTriple().getSubArch());
+  std::string FileName =
+      (sys::path::filename(DM.getBinaryPath()) + ".yml").str();
+
+  // A dSYM being updated has no relocations, its addresses being final, so it
+  // keeps the relocation map it has.
+  SmallString<128> InputPath;
+  if (Options.Update) {
+    InputPath =
+        sys::path::parent_path(sys::path::parent_path(DM.getBinaryPath()));
+    sys::path::append(InputPath, "Relocations", ArchName, FileName);
+    if (!sys::fs::exists(InputPath))
+      return Error::success();
   }
 
   SmallString<128> Path;
   // Create the "Relocations" directory in the "Resources" directory, and
   // create an architecture-specific directory in the "Relocations" directory.
-  StringRef ArchName = Triple::getArchName(RM.getTriple().getArch(),
-                                           RM.getTriple().getSubArch());
   sys::path::append(Path, *Options.ResourceDir, "Relocations", ArchName);
   if (std::error_code EC = sys::fs::create_directories(Path.str(), true,
                                                        sys::fs::perms::all_all))
     return errorCodeToError(EC);
 
   // Append the file name.
-  sys::path::append(Path, sys::path::filename(DM.getBinaryPath()));
-  Path.append(".yml");
+  sys::path::append(Path, FileName);
+
+  if (Options.Update) {
+    bool IsInput = false;
+    if (sys::fs::exists(Path) &&
+        !sys::fs::equivalent(InputPath, Path, IsInput) && IsInput)
+      return Error::success();
+    return errorCodeToError(sys::fs::copy_file(InputPath, Path));
+  }
+
+  RelocationMap RM(DM.getTriple(), DM.getBinaryPath());
+  for (auto &Obj : ObjectsForLinking) {
+    if (!Obj.OutRelocs->isInitialized())
+      continue;
+    size_t NumSaved = Obj.OutRelocs->addValidRelocs(RM);
+    // A valid relocation is against a symbol of the binary, whose DIE is kept
+    // along with the relocation, so saving none means they were lost.
+    if (NumSaved == 0 && Obj.OutRelocs->getNumInputRelocs() != 0)
+      reportWarning("none of the " + Twine(Obj.OutRelocs->getNumInputRelocs()) +
+                        " valid relocations was saved to the relocation map, "
+                        "so merging the library would drop this debug info",
+                    Obj.Object->FileName);
+  }
 
   std::error_code EC;
   raw_fd_ostream OS(Path.str(), EC, sys::fs::OF_Text);
@@ -200,7 +196,7 @@ Error DwarfLinkerForBinary::emitRelocations(
     return errorCodeToError(EC);
 
   RM.print(OS);
-  return Error::success();
+  return finishOutput(OS, Path);
 }
 
 static Error emitRemarks(const LinkOptions &Options, StringRef BinaryPath,
@@ -234,10 +230,9 @@ static Error emitRemarks(const LinkOptions &Options, StringRef BinaryPath,
   if (EC)
     return errorCodeToError(EC);
 
-  if (Error E = RL.serialize(OS, Options.RemarksFormat))
-    return E;
-
-  return Error::success();
+  Error E = RL.serialize(OS, Options.RemarksFormat);
+  return joinErrors(std::move(E),
+                    finishOutput(OS, Options.NoOutput ? "-" : Path.str()));
 }
 
 ErrorOr<std::unique_ptr<DWARFFile>> DwarfLinkerForBinary::loadObject(
@@ -253,7 +248,7 @@ ErrorOr<std::unique_ptr<DWARFFile>> DwarfLinkerForBinary::loadObject(
         "",
         [&](Error Err) {
           handleAllErrors(std::move(Err), [&](ErrorInfoBase &Info) {
-            reportError(Info.message());
+            Diagnostics.error(Info.message());
           });
         },
         [&](Error Warning) {
@@ -266,6 +261,11 @@ ErrorOr<std::unique_ptr<DWARFFile>> DwarfLinkerForBinary::loadObject(
         Obj.getObjectFilename(), std::move(Context),
         std::make_unique<AddressManager>(*this, *ErrorOrObj, Obj, DLBRM),
         [&](StringRef FileName) { BinHolder.eraseObjectEntry(FileName); });
+    Res->UnitOffsetsFunc = [DLBRM](uint64_t UnitOffset,
+                                   uint64_t DebugInfoOffset,
+                                   uint64_t DebugAddrOffset) {
+      DLBRM->setUnitOffsets(UnitOffset, DebugInfoOffset, DebugAddrOffset);
+    };
 
     if (Error E = PL.collect(*ErrorOrObj))
       reportWarning(toString(std::move(E)), Obj.getObjectFilename());
@@ -480,6 +480,54 @@ void DwarfLinkerForBinary::collectRelocationsToApplyToSwiftReflectionSections(
   }
 }
 
+std::shared_ptr<PrefixMapper>
+DwarfLinkerForBinary::findCompilationPrefixMap(StringRef ObjectPath) {
+  // With compilation caching, the compiler can prefix map the paths it sees,
+  // so that cache keys don't depend on where the build happens. The build
+  // system then records the mapping in compilation-prefix-map.json in a parent
+  // directory of the object files, as a JSON object from each remapped prefix
+  // to the original one.
+  StringRef ObjectDir = sys::path::parent_path(ObjectPath);
+  auto [It, Inserted] = CompilationPrefixMaps.try_emplace(ObjectDir);
+  if (!Inserted)
+    return It->second;
+
+  std::optional<std::string> Path = vfs::findFileInParentDirectories(
+      *Options.VFS, ObjectDir, {"compilation-prefix-map.json"});
+  if (!Path)
+    return nullptr;
+
+  if (Options.Verbose)
+    outs() << "found compilation prefix map " << *Path << '\n';
+  auto BufferOrErr = Options.VFS->getBufferForFile(*Path);
+  if (!BufferOrErr) {
+    reportWarning("cannot read compilation prefix map: " +
+                      BufferOrErr.getError().message(),
+                  *Path);
+    return nullptr;
+  }
+  Expected<json::Value> Root = json::parse((*BufferOrErr)->getBuffer());
+  if (!Root) {
+    reportWarning("cannot parse compilation prefix map: " +
+                      toString(Root.takeError()),
+                  *Path);
+    return nullptr;
+  }
+  const json::Object *Entries = Root->getAsObject();
+  if (!Entries) {
+    reportWarning("cannot parse compilation prefix map: expected a JSON "
+                  "object",
+                  *Path);
+    return nullptr;
+  }
+  auto PrefixMap = std::make_shared<PrefixMapper>();
+  for (const auto &Entry : *Entries)
+    if (std::optional<StringRef> Original = Entry.second.getAsString())
+      PrefixMap->add(MappedPrefix(Entry.first, *Original));
+  PrefixMap->sort();
+  return It->second = std::move(PrefixMap);
+}
+
 Error DwarfLinkerForBinary::copySwiftInterfaces(StringRef Architecture) const {
   std::error_code EC;
   SmallString<128> InputPath;
@@ -675,26 +723,18 @@ bool DwarfLinkerForBinary::linkImpl(
   DebugMap DebugMap(Map.getTriple(), Map.getBinaryPath());
 
   std::unique_ptr<Linker> GeneralLinker = Linker::createLinker(
-      [&](const Twine &Error, StringRef Context, const DWARFDie *DIE) {
-        reportError(Error, Context, DIE);
-      },
-      [&](const Twine &Warning, StringRef Context, const DWARFDie *DIE) {
-        reportWarning(Warning, Context, DIE);
-      });
+      Diagnostics.ErrorHandler, Diagnostics.WarningHandler);
 
   std::unique_ptr<classic::DwarfStreamer> Streamer;
   if (!Options.NoOutput) {
     if (Expected<std::unique_ptr<classic::DwarfStreamer>> StreamerOrErr =
-            classic::DwarfStreamer::createStreamer(
-                Map.getTriple(), ObjectType, OutFile,
-                [&](const Twine &Warning, StringRef Context,
-                    const DWARFDie *DIE) {
-                  reportWarning(Warning, Context, DIE);
-                }))
+            classic::DwarfStreamer::createStreamer(Map.getTriple(), ObjectType,
+                                                   OutFile,
+                                                   Diagnostics.WarningHandler))
       Streamer = std::move(*StreamerOrErr);
     else {
       handleAllErrors(StreamerOrErr.takeError(), [&](const ErrorInfoBase &EI) {
-        reportError(EI.message(), "dwarf streamer init");
+        Diagnostics.error(EI.message(), "dwarf streamer init");
       });
       return false;
     }
@@ -728,10 +768,7 @@ bool DwarfLinkerForBinary::linkImpl(
   GeneralLinker->setThreadPool(ThreadPool);
   GeneralLinker->setInputVerificationHandler(
       [&](const DWARFFile &File, llvm::StringRef Output) {
-        std::lock_guard<std::mutex> Guard(ErrorHandlerMutex);
-        if (Options.Verbose)
-          errs() << Output;
-        warn("input verification failed", File.FileName);
+        Diagnostics.inputVerificationFailed(File.FileName, Output);
         HasVerificationErrors = true;
       });
   auto Loader = [&](StringRef ContainerName,
@@ -758,10 +795,9 @@ bool DwarfLinkerForBinary::linkImpl(
           // adventurous dsymutil would invoke clang to rebuild the module
           // now.
           if (!ModuleCacheHintDisplayed) {
-            WithColor::note()
-                << "The clang module cache may have expired since "
-                   "this object file was built. Rebuilding the "
-                   "object file will rebuild the module cache.\n";
+            Diagnostics.note("The clang module cache may have expired since "
+                             "this object file was built. Rebuilding the "
+                             "object file will rebuild the module cache.");
             ModuleCacheHintDisplayed = true;
           }
         } else if (IsArchive) {
@@ -771,13 +807,12 @@ bool DwarfLinkerForBinary::linkImpl(
           // to discourage module debugging for convenience libraries within
           // a project though.
           if (!ArchiveHintDisplayed) {
-            WithColor::note()
-                << "Linking a static library that was built with "
-                   "-gmodules, but the module cache was not found.  "
-                   "Redistributable static libraries should never be "
-                   "built with module debugging enabled.  The debug "
-                   "experience will be degraded due to incomplete "
-                   "debug information.\n";
+            Diagnostics.note("Linking a static library that was built with "
+                             "-gmodules, but the module cache was not found.  "
+                             "Redistributable static libraries should never be "
+                             "built with module debugging enabled.  The debug "
+                             "experience will be degraded due to incomplete "
+                             "debug information.");
             ArchiveHintDisplayed = true;
           }
         }
@@ -856,8 +891,11 @@ bool DwarfLinkerForBinary::linkImpl(
         if (EC)
           reportWarning("could not open '" + CASConfigsPath +
                         "': " + EC.message());
-        else
+        else {
           OS << CASConfigs;
+          if (Error E = finishOutput(OS, CASConfigsPath))
+            return Diagnostics.error(toString(std::move(E)));
+        }
       }
     }
   }
@@ -908,11 +946,9 @@ bool DwarfLinkerForBinary::linkImpl(
                 Stat.getLastModificationTime());
         if (Obj->getTimestamp() != sys::TimePoint<>() &&
             ModificationTime != Obj->getTimestamp()) {
-          // Not using the helper here as we can easily stream TimePoint<>.
-          WithColor::warning()
-              << File << ": timestamp mismatch between swift interface file ("
-              << sys::TimePoint<>(ModificationTime) << ") and debug map ("
-              << sys::TimePoint<>(Obj->getTimestamp()) << ")\n";
+          Diagnostics.warnTimestampMismatch(File, "swift interface file",
+                                            ModificationTime,
+                                            Obj->getTimestamp());
           continue;
         }
       }
@@ -927,6 +963,8 @@ bool DwarfLinkerForBinary::linkImpl(
     auto DLBRelocMap = std::make_shared<DwarfLinkerForBinaryRelocationMap>();
     if (ErrorOr<std::unique_ptr<DWARFFile>> ErrorOrObj =
             loadObject(*Obj, Map, RL, PL, DLBRelocMap)) {
+      (*ErrorOrObj)->PrefixMap =
+          findCompilationPrefixMap(Obj->getObjectFilename());
       ObjectsForLinking.emplace_back(std::move(*ErrorOrObj), DLBRelocMap);
       GeneralLinker->addObjectFile(*ObjectsForLinking.back().Object, Loader,
                                    OnCUDieLoaded);
@@ -944,36 +982,36 @@ bool DwarfLinkerForBinary::linkImpl(
     MaxDWARFVersion = 3;
 
   if (Error E = GeneralLinker->setTargetDWARFVersion(MaxDWARFVersion))
-    return error(toString(std::move(E)));
+    return Diagnostics.error(toString(std::move(E)));
 
   setAcceleratorTables<Linker>(*GeneralLinker, Options.TheAccelTableKind,
                                MaxDWARFVersion);
 
   // link debug info for loaded object files.
   if (Error E = GeneralLinker->link())
-    return error(toString(std::move(E)));
+    return Diagnostics.error(toString(std::move(E)));
 
   StringRef ArchName = Map.getTriple().getArchName();
   if (Error E = emitRemarks(Options, Map.getBinaryPath(), ArchName, RL))
-    return error(toString(std::move(E)));
+    return Diagnostics.error(toString(std::move(E)));
 
   if (Error E = PL.emit(Map.getTriple()))
-    return error(toString(std::move(E)));
+    return Diagnostics.error(toString(std::move(E)));
 
   if (Options.NoOutput)
     return true;
 
   if (Error E = emitRelocations(Map, ObjectsForLinking))
-    return error(toString(std::move(E)));
+    return Diagnostics.error(toString(std::move(E)));
 
   if (Options.ResourceDir && !ParseableSwiftInterfaces.empty()) {
     StringRef ArchName = Triple::getArchTypeName(Map.getTriple().getArch());
     if (auto E = copySwiftInterfaces(ArchName))
-      return error(toString(std::move(E)));
+      return Diagnostics.error(toString(std::move(E)));
   }
 
   if (auto E = copyEmbeddedResources())
-    return error(toString(std::move(E)));
+    return Diagnostics.error(toString(std::move(E)));
 
   auto MapTriple = Map.getTriple();
   if ((MapTriple.isOSDarwin() || MapTriple.isOSBinFormatMachO()) &&
@@ -981,7 +1019,8 @@ bool DwarfLinkerForBinary::linkImpl(
       ObjectType == Linker::OutputFileType::Object)
     return MachOUtils::generateDsymCompanion(
         Options.VFS, Map, *Streamer->getAsmPrinter().OutStreamer, OutFile,
-        RelocationsToApply, Options.AllowSectionHeaderOffsetOverflow);
+        RelocationsToApply, Options.AllowSectionHeaderOffsetOverflow,
+        Diagnostics);
 
   Streamer->finish();
   return true;
@@ -1017,8 +1056,8 @@ void DwarfLinkerForBinary::AddressManager::findValidRelocsMachO(
     object::DataRefImpl RelocDataRef = Reloc.getRawDataRefImpl();
     MachO::any_relocation_info MachOReloc = Obj.getRelocation(RelocDataRef);
 
-    if (object::MachOObjectFile::isMachOPairedReloc(Obj.getAnyRelocationType(MachOReloc),
-                           Obj.getArch())) {
+    if (object::MachOObjectFile::isMachOPairedReloc(
+            Obj.getAnyRelocationType(MachOReloc), Obj.getArch())) {
       SkipNext = true;
       Linker.reportWarning("unsupported relocation in " + *Section.getName() +
                                " section.",
@@ -1137,7 +1176,16 @@ std::vector<ValidReloc> DwarfLinkerForBinary::AddressManager::getRelocations(
 
   while (CurReloc != Relocs.end() && CurReloc->Offset >= StartPos &&
          (uint64_t)CurReloc->Offset < EndPos) {
-    Res.push_back(*CurReloc);
+    // A relocation running past the range does not describe its content.
+    // Rejecting it for every lookup keeps the content from counting as
+    // relocated, and applyValidRelocs() from writing past its DIE.
+    if (CurReloc->Size > EndPos - CurReloc->Offset)
+      Linker.reportWarning("ignoring relocation at offset 0x" +
+                               Twine::utohexstr(CurReloc->Offset) +
+                               ", which runs past the data it relocates",
+                           SrcFileName);
+    else
+      Res.push_back(*CurReloc);
     CurReloc++;
   }
 
@@ -1279,22 +1327,19 @@ DwarfLinkerForBinary::AddressManager::relocate(const ValidReloc &Reloc) const {
   return Reloc.SymbolMapping.BinaryAddress + Reloc.Addend;
 }
 
-void DwarfLinkerForBinary::AddressManager::updateAndSaveValidRelocs(
-    bool IsDWARF5, uint64_t OriginalUnitOffset, int64_t LinkedOffset,
-    uint64_t StartOffset, uint64_t EndOffset) {
-  std::vector<ValidReloc> InRelocs =
-      getRelocations(ValidDebugInfoRelocs, StartOffset, EndOffset);
-  if (IsDWARF5)
-    InRelocs = getRelocations(ValidDebugAddrRelocs, StartOffset, EndOffset);
+bool DwarfLinkerForBinary::AddressManager::updateAndSaveValidRelocs(
+    RelocSectionKind InSection, RelocSectionKind OutSection,
+    uint64_t OriginalUnitOffset, int64_t LinkedOffset, uint64_t StartOffset,
+    uint64_t EndOffset) {
+  std::vector<ValidReloc> InRelocs = getRelocations(
+      InSection == RelocSectionKind::DebugAddr ? ValidDebugAddrRelocs
+                                               : ValidDebugInfoRelocs,
+      StartOffset, EndOffset);
   DwarfLinkerRelocMap->updateAndSaveValidRelocs(
-      IsDWARF5, InRelocs, OriginalUnitOffset, LinkedOffset);
+      OutSection, InRelocs, OriginalUnitOffset, LinkedOffset);
+  return !InRelocs.empty();
 }
 
-void DwarfLinkerForBinary::AddressManager::updateRelocationsWithUnitOffset(
-    uint64_t OriginalUnitOffset, uint64_t OutputUnitOffset) {
-  DwarfLinkerRelocMap->updateRelocationsWithUnitOffset(OriginalUnitOffset,
-                                                       OutputUnitOffset);
-}
 /// Apply the valid relocations found by findValidRelocs() to
 /// the buffer \p Data, taking into account that Data is at \p BaseOffset
 /// in the debug_info section.
@@ -1326,38 +1371,52 @@ bool DwarfLinkerForBinary::AddressManager::applyValidRelocs(
 
 void DwarfLinkerForBinaryRelocationMap::init(DWARFContext &Context) {
   for (const std::unique_ptr<DWARFUnit> &CU : Context.compile_units())
-    StoredValidDebugInfoRelocsMap.insert(
-        std::make_pair(CU->getOffset(), std::vector<ValidReloc>()));
-  // FIXME: Support relocations debug_addr (DWARF5).
+    Units.try_emplace(CU->getOffset());
 }
 
-void DwarfLinkerForBinaryRelocationMap::addValidRelocs(RelocationMap &RM) {
-  for (const auto &DebugInfoRelocs : StoredValidDebugInfoRelocsMap) {
-    for (const auto &InfoReloc : DebugInfoRelocs.second)
-      RM.addRelocationMapEntry(InfoReloc);
+size_t DwarfLinkerForBinaryRelocationMap::addValidRelocs(RelocationMap &RM) {
+  std::vector<ValidReloc> DebugInfoRelocs;
+  std::vector<ValidReloc> DebugAddrRelocs;
+  for (const auto &[UnitOffset, Relocs] : Units) {
+    auto [DebugInfoBase, DebugAddrBase] =
+        Relocs.Offsets.value_or(std::pair<uint64_t, uint64_t>(0, 0));
+    for (ValidReloc R : Relocs.DebugInfo) {
+      R.Offset = R.Offset + DebugInfoBase;
+      DebugInfoRelocs.push_back(R);
+    }
+    for (ValidReloc R : Relocs.DebugAddr) {
+      R.Offset = R.Offset + DebugAddrBase;
+      DebugAddrRelocs.push_back(R);
+    }
   }
-  // FIXME: Support relocations debug_addr (DWARF5).
+
+  // The units are unordered.
+  llvm::stable_sort(DebugInfoRelocs);
+  llvm::stable_sort(DebugAddrRelocs);
+  for (const ValidReloc &R : DebugInfoRelocs)
+    RM.addDebugInfoRelocationMapEntry(R);
+  for (const ValidReloc &R : DebugAddrRelocs)
+    RM.addDebugAddrRelocationMapEntry(R);
+  return DebugInfoRelocs.size() + DebugAddrRelocs.size();
 }
 
-void DwarfLinkerForBinaryRelocationMap::updateRelocationsWithUnitOffset(
-    uint64_t OriginalUnitOffset, uint64_t OutputUnitOffset) {
-  std::vector<ValidReloc> &StoredValidDebugInfoRelocs =
-      StoredValidDebugInfoRelocsMap[OriginalUnitOffset];
-  for (ValidReloc &R : StoredValidDebugInfoRelocs) {
-    R.Offset = (uint64_t)R.Offset + OutputUnitOffset;
-  }
-  // FIXME: Support relocations debug_addr (DWARF5).
+void DwarfLinkerForBinaryRelocationMap::setUnitOffsets(
+    uint64_t UnitOffset, uint64_t DebugInfoOffset, uint64_t DebugAddrOffset) {
+  auto It = Units.find(UnitOffset);
+  assert(It != Units.end() && "unit placed before init()");
+  It->second.Offsets.emplace(DebugInfoOffset, DebugAddrOffset);
 }
 
 void DwarfLinkerForBinaryRelocationMap::updateAndSaveValidRelocs(
-    bool IsDWARF5, std::vector<ValidReloc> &InRelocs, uint64_t UnitOffset,
-    int64_t LinkedOffset) {
-  std::vector<ValidReloc> &OutRelocs =
-      StoredValidDebugInfoRelocsMap[UnitOffset];
-  if (IsDWARF5)
-    OutRelocs = StoredValidDebugAddrRelocsMap[UnitOffset];
+    RelocSectionKind OutSection, const std::vector<ValidReloc> &InRelocs,
+    uint64_t UnitOffset, int64_t LinkedOffset) {
+  auto It = Units.find(UnitOffset);
+  assert(It != Units.end() && "relocations saved before init()");
+  std::vector<ValidReloc> &OutRelocs = OutSection == RelocSectionKind::DebugAddr
+                                           ? It->second.DebugAddr
+                                           : It->second.DebugInfo;
 
-  for (ValidReloc &R : InRelocs) {
+  for (const ValidReloc &R : InRelocs) {
     OutRelocs.emplace_back(R.Offset + LinkedOffset, R.Size, R.Addend,
                            R.SymbolName, R.SymbolMapping);
   }

@@ -5,11 +5,13 @@
 
 ---
 name: si-lower-control-flow
-tracksRegLiveness: false
 body: |
   bb.0:
+    liveins: $sgpr4_sgpr5
     ; GCN-LABEL: name: si-lower-control-flow
-    ; GCN: [[COPY:%[0-9]+]]:sgpr_64 = COPY $sgpr4_sgpr5
+    ; GCN: liveins: $sgpr4_sgpr5
+    ; GCN-NEXT: {{  $}}
+    ; GCN-NEXT: [[COPY:%[0-9]+]]:sgpr_64 = COPY $sgpr4_sgpr5
     ; GCN-NEXT: [[S_LOAD_DWORD_IMM:%[0-9]+]]:sreg_32_xm0_xexec = S_LOAD_DWORD_IMM [[COPY]], 16, 0
     ; GCN-NEXT: [[S_AND_B32_:%[0-9]+]]:sreg_32_xm0 = S_AND_B32 [[S_LOAD_DWORD_IMM]], 255, implicit-def $scc
     ; GCN-NEXT: dead [[S_AND_B32_1:%[0-9]+]]:sreg_32_xm0 = S_AND_B32 65535, [[S_AND_B32_]], implicit-def $scc
@@ -23,7 +25,6 @@ body: |
 
 ---
 name: preserve_undef_flag_si_if_src
-tracksRegLiveness: true
 body:             |
   ; GCN-LABEL: name: preserve_undef_flag_si_if_src
   ; GCN: bb.0:
@@ -58,7 +59,6 @@ body:             |
 # We need to split the block for SI_END_CF, but
 ---
 name: end_cf_split_block_end
-tracksRegLiveness: true
 body:             |
   ; GCN-LABEL: name: end_cf_split_block_end
   ; GCN: bb.0:
@@ -107,7 +107,6 @@ body:             |
 
 ---
 name: end_cf_split_block_physreg_livein
-tracksRegLiveness: true
 body:             |
   ; GCN-LABEL: name: end_cf_split_block_physreg_livein
   ; GCN: bb.0:
@@ -169,7 +168,6 @@ body:             |
 
 ---
 name: end_cf_split_block_physreg_livein_liveout
-tracksRegLiveness: true
 body:             |
   ; GCN-LABEL: name: end_cf_split_block_physreg_livein_liveout
   ; GCN: bb.0:
@@ -232,7 +230,6 @@ body:             |
 
 ---
 name: end_cf_split_block_physreg_liveout
-tracksRegLiveness: true
 body:             |
   ; GCN-LABEL: name: end_cf_split_block_physreg_liveout
   ; GCN: bb.0:
@@ -292,7 +289,6 @@ body:             |
 
 ---
 name: end_cf_split_block_physreg_live_across_split
-tracksRegLiveness: true
 body:             |
   ; GCN-LABEL: name: end_cf_split_block_physreg_live_across_split
   ; GCN: bb.0:
@@ -357,7 +353,6 @@ body:             |
 
 ---
 name: end_cf_split_block_process_next_inst
-tracksRegLiveness: true
 body:             |
   ; GCN-LABEL: name: end_cf_split_block_process_next_inst
   ; GCN: bb.0:

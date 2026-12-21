@@ -10,7 +10,6 @@
 #define LLDB_SOURCE_PLUGINS_ABI_AARCH64_ABIMACOSX_ARM64_H
 
 #include "Plugins/ABI/AArch64/ABIAArch64.h"
-#include "lldb/Utility/ConstString.h"
 #include "lldb/lldb-private.h"
 
 class ABIMacOSX_arm64 : public ABIAArch64 {

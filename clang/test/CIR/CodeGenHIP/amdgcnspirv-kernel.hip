@@ -7,6 +7,10 @@
 // RUN:            -fcuda-is-device -emit-llvm %s -o %t.ll
 // RUN: FileCheck --check-prefixes=LLVM,LLVM-DEFAULT %s --input-file=%t.ll
 
+// RUN: %clang_cc1 -triple spirv64-amd-amdhsa -x hip \
+// RUN:            -fcuda-is-device -emit-llvm %s -o %t.ogcg.ll
+// RUN: FileCheck --check-prefixes=LLVM,LLVM-DEFAULT %s --input-file=%t.ogcg.ll
+
 // RUN: %clang_cc1 -triple spirv64-amd-amdhsa -x hip -fclangir \
 // RUN:            --gpu-max-threads-per-block=256 \
 // RUN:            -fcuda-is-device -emit-cir %s -o %t.max256.cir
@@ -17,6 +21,11 @@
 // RUN:            -fcuda-is-device -emit-llvm %s -o %t.max256.ll
 // RUN: FileCheck --check-prefixes=LLVM,LLVM-MAX256 %s --input-file=%t.max256.ll
 
+// RUN: %clang_cc1 -triple spirv64-amd-amdhsa -x hip \
+// RUN:            --gpu-max-threads-per-block=256 \
+// RUN:            -fcuda-is-device -emit-llvm %s -o %t.max256.ogcg.ll
+// RUN: FileCheck --check-prefixes=LLVM,LLVM-MAX256 %s --input-file=%t.max256.ogcg.ll
+
 // RUN: %clang_cc1 -triple spirv64 -x hip -fclangir \
 // RUN:            -fcuda-is-device -emit-cir %s -o %t.noamd.cir
 // RUN: FileCheck --check-prefix=NOAMD %s --input-file=%t.noamd.cir
@@ -24,6 +33,10 @@
 // RUN: %clang_cc1 -triple spirv64 -x hip -fclangir \
 // RUN:            -fcuda-is-device -emit-llvm %s -o %t.noamd.ll
 // RUN: FileCheck --check-prefix=NOAMD %s --input-file=%t.noamd.ll
+
+// RUN: %clang_cc1 -triple spirv64 -x hip \
+// RUN:            -fcuda-is-device -emit-llvm %s -o %t.noamd.ogcg.ll
+// RUN: FileCheck --check-prefix=NOAMD %s --input-file=%t.noamd.ogcg.ll
 
 // RUN: %clang_cc1 -triple spir64-amd-unknown -x hip -fclangir \
 // RUN:            -fcuda-is-device -emit-cir %s -o %t.spir.cir

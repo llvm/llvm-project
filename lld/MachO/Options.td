@@ -86,11 +86,12 @@ def print_dylib_search: Flag<["--"], "print-dylib-search">,
     Group<grp_lld>;
 def icf_eq: Joined<["--"], "icf=">,
     HelpText<"Set level for identical code folding (default: none). Possible values:\n"
-            "  none        - Disable ICF\n"
-            "  safe        - Only folds non-address significant functions (as described by `__addrsig` section)\n"
-            "  safe_thunks - Like safe, but replaces address-significant functions with thunks\n"
-            "  all         - Fold all identical functions">,
-    MetaVarName<"[none,safe,safe_thunks,all]">,
+            "  none           - Disable ICF\n"
+            "  safe           - Only folds non-address significant functions (as described by `__addrsig` section)\n"
+            "  safe_thunks    - Like safe, but replaces address-significant functions with thunks\n"
+            "  relaxed_thunks - Like safe_thunks, but allows direct callers to bypass thunks and branch directly to the function body\n"
+            "  all            - Fold all identical functions">,
+    MetaVarName<"[none,safe,safe_thunks,relaxed_thunks,all]">,
     Group<grp_lld>;
 def keep_icf_stabs: Joined<["--"], "keep-icf-stabs">,
     HelpText<"Generate STABS entries for symbols folded by ICF. These entries can then be used by dsymutil to discover the address range where folded symbols are located.">,
@@ -186,9 +187,9 @@ def ignore_auto_link_option_eq : Joined<["--"], "ignore-auto-link-option=">,
 def strict_auto_link : Flag<["--"], "strict-auto-link">,
     HelpText<"Always warn for missing frameworks or libraries if they are loaded via LC_LINKER_OPTIONS">,
     Group<grp_lld>;
-def check_category_conflicts : Flag<["--"], "check-category-conflicts">,
-    HelpText<"Check for conflicts between category & class methods">,
-    Group<grp_lld>;
+defm check_category_conflicts : BB<"check-category-conflicts",
+    "Check for conflicts between category & class methods",
+    "Do not check for conflicts between category & class methods">, Group<grp_lld>;
 def objc_category_merging : Flag<["-"], "objc_category_merging">,
     HelpText<"Merge Objective-C categories that share the same base class">,
     Group<grp_lld>;
@@ -205,6 +206,10 @@ def load_pass_plugins : Separate<["--"], "load-pass-plugin">, Group<grp_lld>;
 def load_pass_plugins_eq : Joined<["--"], "load-pass-plugin=">,
     Alias<!cast<Separate>(load_pass_plugins)>,
     HelpText<"Load passes from plugin library">, Group<grp_lld>;
+def pass_plugin_arg : Separate<["--"], "pass-plugin-arg">, Group<grp_lld>;
+def pass_plugin_arg_eq : Joined<["--"], "pass-plugin-arg=">,
+    Alias<!cast<Separate>(pass_plugin_arg)>, MetaVarName<"<plugin>,<arg>">,
+    HelpText<"Pass <arg> to the pass plugin named <plugin>">, Group<grp_lld>;
 def codegen_data_generate_path : Separate<["--"], "codegen-data-generate-path">, Group<grp_lld>;
 def codegen_data_generate_path_eq : Joined<["--"], "codegen-data-generate-path=">,
     Alias<!cast<Separate>(codegen_data_generate_path)>, MetaVarName<"<cgdata>">,
@@ -937,8 +942,7 @@ def headerpad_max_install_names : Flag<["-"], "headerpad_max_install_names">,
     HelpText<"Allocate extra space so all load-command paths can expand to MAXPATHLEN via install_name_tool">,
     Group<grp_rare>;
 def bind_at_load : Flag<["-"], "bind_at_load">,
-    HelpText<"Tell dyld to bind all symbols at load time, rather than lazily">,
-    Flags<[HelpHidden]>,
+    HelpText<"Bind all symbols at load time rather than lazily; no effect with chained fixups (the default when targeting macOS 13+)">,
     Group<grp_rare>;
 def force_flat_namespace : Flag<["-"], "force_flat_namespace">,
     HelpText<"Tell dyld to use a flat namespace on this executable and all its dependent dylibs & bundles">,

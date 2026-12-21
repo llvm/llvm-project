@@ -549,3 +549,52 @@ module attributes {transform.with_named_sequence} {
     transform.yield
   }
 }
+
+// -----
+
+// CHECK-LABEL: func.func @test_transfer_read_op_masked
+// CHECK-SAME: %[[BASE:.*]]: memref<?x?xf32>, %[[I:.*]]: index, %[[J:.*]]: index, %[[M:.*]]: vector<4xi1>
+// CHECK: %[[SUBVIEW:.*]] = memref.subview %[[BASE]][%[[I]], %[[J]]]
+// CHECK: vector.mask %[[M]] {
+// CHECK-SAME: vector.transfer_read %[[SUBVIEW]][%{{.*}}, %{{.*}}]
+// CHECK-SAME: }
+
+func.func @test_transfer_read_op_masked(%base: memref<?x?xf32>, %i: index, %j: index,
+                       %m: vector<4xi1>, %pad :  f32) -> vector<4xf32> {
+  %r = vector.mask %m { vector.transfer_read %base[%i, %j], %pad : memref<?x?xf32>, vector<4xf32> } : vector<4xi1> -> vector<4xf32>
+  return %r : vector<4xf32>
+}
+
+module attributes {transform.with_named_sequence} {
+  transform.named_sequence @__transform_main(%arg1: !transform.any_op {transform.readonly}) {
+    %0 = transform.structured.match ops{["func.func"]} in %arg1 : (!transform.any_op) -> !transform.any_op
+    transform.apply_patterns to %0 {
+      transform.apply_patterns.memref.extract_address_computations
+    } : !transform.any_op
+    transform.yield
+  }
+}
+
+// -----
+
+// CHECK-LABEL: func.func @test_transfer_write_op_masked
+// CHECK: %[[SUBVIEW:.*]] = memref.subview
+// CHECK: vector.mask %{{[^{]*}} {
+// CHECK-SAME: vector.transfer_write %{{[^,]*}}, %[[SUBVIEW]]
+// CHECK-SAME: }
+
+func.func @test_transfer_write_op_masked(%v: vector<4xf32>, %base: memref<?x?xf32>,
+                        %i: index, %j: index, %m: vector<4xi1>) {
+  vector.mask %m { vector.transfer_write %v, %base[%i, %j] : vector<4xf32>, memref<?x?xf32> } : vector<4xi1>
+  return
+}
+
+module attributes {transform.with_named_sequence} {
+  transform.named_sequence @__transform_main(%arg1: !transform.any_op {transform.readonly}) {
+    %0 = transform.structured.match ops{["func.func"]} in %arg1 : (!transform.any_op) -> !transform.any_op
+    transform.apply_patterns to %0 {
+      transform.apply_patterns.memref.extract_address_computations
+    } : !transform.any_op
+    transform.yield
+  }
+}

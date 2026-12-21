@@ -1,6 +1,7 @@
 include(ExternalProject)
 include(CompilerRTUtils)
 include(HandleCompilerRT)
+include(LLVMLinkBitcode)
 include(LLVMVersion)
 
 function(set_target_output_directories target output_dir)
@@ -41,6 +42,11 @@ function(add_compiler_rt_windows_version_resource_file OUT_VAR RESOURCE_VAR name
 endfunction()
 
 function(set_compiler_rt_windows_version_resource_properties name resource_file)
+  cmake_parse_arguments(ARG "" "FILE_DESCRIPTION" "" ${ARGN})
+  if(NOT DEFINED ARG_FILE_DESCRIPTION OR "${ARG_FILE_DESCRIPTION}" STREQUAL "")
+    set(ARG_FILE_DESCRIPTION "compiler-rt runtime")
+  endif()
+
   if(DEFINED PACKAGE_VERSION AND NOT "${PACKAGE_VERSION}" STREQUAL "")
     set(version_string "${PACKAGE_VERSION}")
   else()
@@ -58,6 +64,9 @@ function(set_compiler_rt_windows_version_resource_properties name resource_file)
                "RC_VERSION_FIELD_4=0"
                "RC_FILE_VERSION=\"${version_string}\""
                "RC_INTERNAL_NAME=\"${name}\""
+               "RC_FILE_DESCRIPTION=\"${ARG_FILE_DESCRIPTION}\""
+               "RC_COPYRIGHT=\"Copyright (c) LLVM contributors.\""
+               "RC_ORIGINAL_FILENAME=\"$<TARGET_FILE_NAME:${name}>\""
                "RC_PRODUCT_NAME=\"compiler-rt\""
                "RC_PRODUCT_VERSION=\"${version_string}\"")
 endfunction()
@@ -205,7 +214,8 @@ endmacro()
 #                         PARENT_TARGET <convenience parent target>
 #                         ADDITIONAL_HEADERS <header files>
 #                         C_STANDARD <version>
-#                         CXX_STANDARD <version>)
+#                         CXX_STANDARD <version>
+#                         FILE_DESCRIPTION <description>)
 function(add_compiler_rt_runtime name type)
   if(NOT type MATCHES "^(OBJECT|STATIC|SHARED|MODULE)$")
     message(FATAL_ERROR
@@ -214,7 +224,7 @@ function(add_compiler_rt_runtime name type)
   endif()
   cmake_parse_arguments(LIB
     ""
-    "PARENT_TARGET;C_STANDARD;CXX_STANDARD"
+    "PARENT_TARGET;C_STANDARD;CXX_STANDARD;FILE_DESCRIPTION"
     "OS;ARCHS;SOURCES;CFLAGS;LINK_FLAGS;DEFS;DEPS;LINK_LIBS;OBJECT_LIBS;ADDITIONAL_HEADERS"
     ${ARGN})
   set(libnames)
@@ -409,7 +419,7 @@ function(add_compiler_rt_runtime name type)
       add_library(${libname} ${type} ${sources_${libname}})
       if(windows_resource_file)
         set_compiler_rt_windows_version_resource_properties(${libname}
-          ${windows_resource_file})
+          ${windows_resource_file} FILE_DESCRIPTION "${LIB_FILE_DESCRIPTION}")
       endif()
       set_target_compile_flags(${libname} ${extra_cflags_${libname}})
       set_target_link_flags(${libname} ${extra_link_flags_${libname}})
@@ -773,7 +783,8 @@ macro(add_custom_libcxx name prefix)
                -DLLVM_INCLUDE_TESTS=OFF
                -DLLVM_INCLUDE_DOCS=OFF
                ${LIBCXX_CMAKE_ARGS}
-    STEP_TARGETS configure build
+    STEP_TARGETS configure build install
+    INSTALL_BYPRODUCTS "${prefix}/lib/libc++.a" "${prefix}/lib/libc++abi.a"
     BUILD_ALWAYS 1
     USES_TERMINAL_CONFIGURE 1
     USES_TERMINAL_BUILD 1
@@ -781,22 +792,6 @@ macro(add_custom_libcxx name prefix)
     LIST_SEPARATOR |
     EXCLUDE_FROM_ALL TRUE
     )
-
-  # Once we depend on CMake 3.26, we can use the INSTALL_BYPRODUCTS argument
-  # instead of having to fall back to ExternalProject_Add_Step()
-  # Note: We can't use the normal name "install" here since that interferes
-  # with the default ExternalProject_Add() logic and causes errors.
-  ExternalProject_Add_Step(${name} install-cmake326-workaround
-    # Ensure that DESTDIR=... set in the out environment does not affect this
-    # target (we always need to install to the build directory).
-    COMMAND env DESTDIR= ${CMAKE_COMMAND} --build ${prefix}/build --target install
-    COMMENT "Installing ${name}..."
-    BYPRODUCTS "${prefix}/lib/libc++.a" "${prefix}/lib/libc++abi.a"
-    DEPENDEES build
-    EXCLUDE_FROM_MAIN 1
-    USES_TERMINAL 1
-  )
-  ExternalProject_Add_StepTargets(${name} install-cmake326-workaround)
 
   if (CMAKE_GENERATOR MATCHES "Make")
     set(run_clean "$(MAKE)" "-C" "${prefix}" "clean")
@@ -874,4 +869,31 @@ function(configure_compiler_rt_lit_site_cfg input output)
   string(REPLACE ${CMAKE_CFG_INTDIR} ${LLVM_BUILD_MODE} COMPILER_RT_RESOLVED_LIBRARY_OUTPUT_DIR ${output_dir})
 
   configure_lit_site_cfg(${input} ${output})
+endfunction()
+
+# Link the static archive <target>-<arch> into a single LLVM bitcode file
+# lib<target>.bc with llvm-link, and install it next to the archive. This is
+# needed for targets such as spirv64 where -mlink-builtin-bitcode expects raw
+# LLVM IR and cannot unpack a static archive.
+# add_compiler_rt_bitcode_library(<target> <arch> <parent_target>)
+function(add_compiler_rt_bitcode_library target arch parent_target)
+  get_compiler_rt_output_dir(${arch} BC_OUTPUT_DIR)
+  set_output_name(BC_OUTPUT_NAME ${target} ${arch})
+  set(BC_PATH "${BC_OUTPUT_DIR}/lib${BC_OUTPUT_NAME}.bc")
+  llvm_link_bitcode(${target}-${arch}-bc
+    OUTPUT "${BC_PATH}"
+    INPUTS "$<TARGET_FILE:${target}-${arch}>"
+    DEPENDS ${target}-${arch})
+  add_dependencies(${parent_target} ${target}-${arch}-bc)
+
+  get_compiler_rt_install_component(${target}-${arch} ${parent_target}
+    BC_TARGET_COMPONENT)
+  get_compiler_rt_install_dir(${arch} BC_INSTALL_DIR)
+  install(FILES "${BC_PATH}"
+    DESTINATION "${BC_INSTALL_DIR}"
+    COMPONENT ${BC_TARGET_COMPONENT})
+  add_dependencies(install-${BC_TARGET_COMPONENT}
+    ${target}-${arch}-bc)
+  add_dependencies(install-${BC_TARGET_COMPONENT}-stripped
+    ${target}-${arch}-bc)
 endfunction()

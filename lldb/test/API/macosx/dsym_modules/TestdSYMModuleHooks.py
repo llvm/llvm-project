@@ -21,6 +21,10 @@ class TestdSYMModuleHooks(TestBase):
         "failing_hooks_inits",
         "read_header_runs",
         "read_header_magic",
+        "initial_stop_hook_runs",
+        "initial_stop_hook_options",
+        "initial_stop_hook_added",
+        "initial_stop_hook_from_init",
     )
     MH_MAGIC_64 = 0xFEEDFACF
 
@@ -127,6 +131,57 @@ class TestdSYMModuleHooks(TestBase):
         self.assertGreater(inits, 1)
         self.assertGreater(targets, 1)
 
+    def run_without_scripts(self, load_style):
+        """Run to the breakpoint with target.load-script-from-symbol-file set to
+        load_style, which doesn't load the unsigned dSYM's script, and return the
+        target."""
+        self.runCmd("settings set target.load-script-from-symbol-file " + load_style)
+        self.build_dsym("has_hooks", "module_hooks.py")
+        target, _, _, _ = lldbutil.run_to_source_breakpoint(
+            self,
+            "Set a breakpoint here",
+            lldb.SBFileSpec("main.c"),
+            exe_name="has_hooks",
+        )
+        self.assertEqual(self.counts(), (0, 0))
+        return target
+
+    @no_debug_info_test
+    def test_setting_true_from_trusted_runs_scripts(self):
+        """Setting target.load-script-from-symbol-file to true from its trusted
+        default runs the scripts the target couldn't, the same way LLDB does
+        when it adds a module, and only once."""
+        target = self.run_without_scripts("trusted")
+        self.runCmd("settings set target.load-script-from-symbol-file true")
+        self.assertEqual(self.counts(), (1, 1))
+        self.assertEqual(lldb.module_hooks_added_targets, [target])
+
+        # Turning it off and on again doesn't run them a second time.
+        self.runCmd("settings set target.load-script-from-symbol-file trusted")
+        self.runCmd("settings set target.load-script-from-symbol-file true")
+        self.assertEqual(self.counts(), (1, 1))
+
+    @no_debug_info_test
+    def test_setting_true_from_false_runs_scripts(self):
+        """Setting target.load-script-from-symbol-file to true from false runs
+        the scripts too."""
+        target = self.run_without_scripts("false")
+        self.runCmd("settings set target.load-script-from-symbol-file true")
+        self.assertEqual(self.counts(), (1, 1))
+        self.assertEqual(lldb.module_hooks_added_targets, [target])
+
+    @no_debug_info_test
+    def test_auto_load_scripts_for_module_runs_scripts(self):
+        """Adding the module to target.auto-load-scripts-for-modules, which the
+        warning suggests to run only this module's script, runs it right away."""
+        self.addTearDownHook(
+            lambda: self.runCmd("settings clear target.auto-load-scripts-for-modules")
+        )
+        target = self.run_without_scripts("false")
+        self.runCmd("settings set target.auto-load-scripts-for-modules has_hooks=true")
+        self.assertEqual(self.counts(), (1, 1))
+        self.assertEqual(lldb.module_hooks_added_targets, [target])
+
     @no_debug_info_test
     def test_failing_script_runs_once_per_target(self):
         """We record the module before loading its script, so a script that
@@ -156,6 +211,66 @@ class TestdSYMModuleHooks(TestBase):
         )
         self.assertEqual(getattr(lldb, "read_header_magic", None), self.MH_MAGIC_64)
         self.expect("target stop-hook list", substrs=["No stop hooks."])
+
+    @no_debug_info_test
+    def test_initial_stop_hook_runs_when_script_returns(self):
+        """A stop hook that __lldb_module_added_to_target adds with
+        --at-initial-stop while the process is stopped runs when the script
+        returns, rather than at the next stop."""
+        lldb.initial_stop_hook_options = "--at-initial-stop true"
+        process = self.stop_then_load_script()
+        self.assertEqual(getattr(lldb, "initial_stop_hook_runs", 0), 1)
+
+        # From then on, it runs at every stop.
+        process.Continue()
+        self.assertState(process.GetState(), lldb.eStateStopped)
+        self.assertEqual(lldb.initial_stop_hook_runs, 2)
+
+    @no_debug_info_test
+    def test_stop_hook_added_by_script_waits_for_next_stop(self):
+        """Without --at-initial-stop, a stop hook that
+        __lldb_module_added_to_target adds while the process is stopped first
+        runs at the next stop."""
+        process = self.stop_then_load_script()
+        self.assertEqual(getattr(lldb, "initial_stop_hook_runs", 0), 0)
+
+        process.Continue()
+        self.assertState(process.GetState(), lldb.eStateStopped)
+        self.assertEqual(lldb.initial_stop_hook_runs, 1)
+
+    @no_debug_info_test
+    def test_initial_stop_hook_from_init_module_waits_for_next_stop(self):
+        """Only __lldb_module_added_to_target's stop hooks run when it returns:
+        one that __lldb_init_module adds with --at-initial-stop while the
+        process is stopped first runs at the next stop."""
+        lldb.initial_stop_hook_options = "--at-initial-stop true"
+        lldb.initial_stop_hook_from_init = True
+        process = self.stop_then_load_script()
+        self.assertEqual(getattr(lldb, "initial_stop_hook_runs", 0), 0)
+
+        process.Continue()
+        self.assertState(process.GetState(), lldb.eStateStopped)
+        self.assertEqual(lldb.initial_stop_hook_runs, 1)
+
+    def stop_then_load_script(self):
+        """Stop at the first breakpoint without running the module's script,
+        then run it the way LLDB's warning suggests, and set a second
+        breakpoint to continue to."""
+        self.build_dsym("initial_stop", "initial_stop_hook.py")
+        self.runCmd("settings set target.load-script-from-symbol-file warn")
+        target, process, _, _ = lldbutil.run_to_source_breakpoint(
+            self,
+            "Set a breakpoint here",
+            lldb.SBFileSpec("main.c"),
+            exe_name="initial_stop",
+        )
+        self.assertFalse(hasattr(lldb, "initial_stop_hook_added"))
+        target.BreakpointCreateBySourceRegex(
+            "return global_test_var", lldb.SBFileSpec("main.c")
+        )
+        self.runCmd("settings set target.load-script-from-symbol-file true")
+        self.assertTrue(getattr(lldb, "initial_stop_hook_added", False))
+        return process
 
     def enable_script_log(self):
         log = self.getBuildArtifact("script.log")

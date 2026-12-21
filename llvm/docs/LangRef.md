@@ -379,7 +379,7 @@ added in the future:
     the [High-Performance Erlang
     (HiPE)](http://www.it.uu.se/research/group/hipe/) compiler, *the*
     native code compiler of the [Ericsson's Open Source Erlang/OTP
-    system](http://www.erlang.org/download.shtml). It uses more
+    system](https://www.erlang.org/downloads). It uses more
     registers for argument passing than the ordinary C calling
     convention and defines no callee-saved registers. The calling
     convention properly supports {ref}`tail call optimization <tail call section>` but requires
@@ -416,9 +416,11 @@ added in the future:
     - On AArch64 the callee preserves all general purpose registers, except
       X0-X8 and X16-X18. Not allowed with `nest`.
 
-    - On RISC-V the callee preserves x8-x31 except the x28 register.
+    - On RISC-V the callee preserves x8-x31 except the x28 register and the
+      return registers, if any.
 
-    - On LoongArch the callee preserves r4-r31 except r12-r15 and r20-r21 registers.
+    - On LoongArch the callee preserves r4-r31 except r12-r15 and r20-r21
+      registers and the return registers, if any.
 
     The idea behind this convention is to support calls to runtime functions
     that have a hot path and a cold path. The hot path is usually a small piece
@@ -832,10 +834,8 @@ accessed through pointers.
 
 Global variables can be marked with `unnamed_addr` which indicates that
 the address is not significant, only the content. Constants marked like
-this can be merged with other constants if they have the same initializer,
-and can also be duplicated. Note that a constant with significant address
-*can* be merged with a `unnamed_addr` constant, the result being a
-constant whose address is significant.
+this can be merged with other constants marked `unnamed_addr` if they 
+have the same initializer, and can also be duplicated.
 
 :::{warning}
 Constant duplication currently makes it unsound to compare pointers
@@ -1071,7 +1071,8 @@ generally be set to a value somewhere between the minimum alignment and
 the preferred alignment.
 
 If the `unnamed_addr` attribute is given, the address is known to not
-be significant and two identical functions can be merged.
+be significant and two identical functions can be merged, assuming
+both are `unnamed_addr`.
 
 If the `local_unnamed_addr` attribute is given, the address is known to
 not be significant within the module.
@@ -1320,11 +1321,17 @@ that affect how values are passed to/from functions, like `zeroext`,
 additional optimization guarantees, like `noalias`, `nonnull` and
 `dereferenceable`.
 
-ABI attributes must be specified *both* at the function declaration/definition
-and call-site, otherwise the behavior may be undefined. ABI attributes cannot
-be safely dropped. Optimization attributes do not have to match between
-call-site and function: The intersection of their implied semantics applies.
-Optimization attributes can also be freely dropped.
+Optimization attributes do not have to match between call-site and function:
+The intersection of their implied semantics applies. Optimization attributes
+can also be freely dropped.
+
+ABI attributes should match between the function declaration/definition and the
+call-site, and generally cannot be safely dropped. Similar to a mismatch
+in function types, a mismatch in ABI attributes between caller and callee will
+often result in undefined behavior, but can be well-defined if the effective
+ABI after lowering is compatible. As this depends on target-specific lowering
+details that may change, the use of matching function types and ABI attributes
+is recommended.
 
 If an integer argument to a function is not marked signext/zeroext/noext, the
 kind of extension used is target-specific. Some targets depend for
@@ -1333,15 +1340,18 @@ correctness on the kind of extension to be explicitly specified.
 Currently, only the following parameter attributes are defined:
 
 `zeroext`
-:   This indicates to the code generator that the parameter or return
-    value should be zero-extended to the extent required by the target's
-    ABI by the caller (for a parameter) or the callee (for a return value).
+:   On a call-site argument or function return value, this indicates to the
+    code generator that the value should be zero-extended to the extent
+    required by the target's ABI. On a function argument or call-site return
+    value it indicates that the value is assumed to be zero-extended to that
+    extent, otherwise the behavior is undefined.
 
 `signext`
-:   This indicates to the code generator that the parameter or return
-    value should be sign-extended to the extent required by the target's
-    ABI (which is usually 32-bits) by the caller (for a parameter) or
-    the callee (for a return value).
+:   On a call-site argument or function return value, this indicates to the
+    code generator that the value should be sign-extended to the extent
+    required by the target's ABI. On a function argument or call-site return
+    value it indicates that the value is assumed to be sign-extended to that
+    extent, otherwise the behavior is undefined.
 
 `noext`
 :   This indicates to the code generator that the parameter or return
@@ -1556,7 +1566,9 @@ Currently, only the following parameter attributes are defined:
 
     Additionally, it is possible to specify that some components are only
     captured in certain locations. Currently only the return value (`ret`)
-    and other (default) locations are supported.
+    and other (default) locations are supported. Components that are captured
+    only through the return value require the function's return type to be a
+    pointer.
 
     The {ref}`pointer capture section <pointercapture>` discusses these semantics
     in more detail.
@@ -1635,10 +1647,12 @@ Currently, only the following parameter attributes are defined:
 (attr_nonnull)=
 
 `nonnull`
-:   This indicates that the parameter or return pointer is not null. This
-    attribute may only be applied to pointer-typed parameters. This is not
-    checked or enforced by LLVM; if the parameter or return pointer is null,
-    {ref}`poison value <poisonvalues>` is returned or passed instead.
+:   This indicates that the parameter or return pointer (or vector of pointers)
+    is not null. This attribute may only be applied to pointer or vector of
+    pointer parameters and return values. This is not checked or enforced by
+    LLVM; if the parameter or return pointer is null,
+    {ref}`poison value <poisonvalues>` is returned or passed instead. If applied
+    to a vector of pointers, the attribute applies lane-wise.
     The `nonnull` attribute only refers to the address bits of the pointers.
     If all the address bits are zero, the result will be a poison value, even
     if the pointer has non-zero non-address bits or non-zero external state.
@@ -2118,6 +2132,17 @@ define void @f() "no-sse" { ... }
     Specify the desired alignment, which must be a power of two, in
     parentheses.
 
+`"align-loops"="<n>"`
+:   This attribute sets the preferred alignment, in bytes, of loops in the
+    function, replacing the target's default preferred loop alignment. The
+    value is a base 10 integer which must be a power of two. A value of 1
+    requests no loop alignment. Per-loop `llvm.loop.align` metadata may still
+    raise the alignment of an individual loop, and a target may still prefer a
+    different alignment for particular loops. The backend may choose not to
+    align loops it considers cold, does not align loops in `minsize`
+    functions or, on most targets, `optsize` functions, and may limit the
+    alignment to what the object format or assembler supports.
+
 `"alloc-family"="FAMILY"`
 :   This indicates which "family" an allocator function is part of. To avoid
     collisions, the family name should match the mangled name of the primary
@@ -2138,7 +2163,9 @@ define void @f() "no-sse" { ... }
       will match that of the `allocptr` argument and the `allocptr`
       argument is invalidated, even if the function returns the same address.
     * "free": the function frees the block of memory specified by `allocptr`.
-      Functions marked as "free" `allockind` must return void.
+      Functions marked as "free" `allockind` must return void or an integer.
+      When it returns an integer, calling the function on the pointer returned
+      by an "alloc" `allockind` call of the matching `alloc-family` must return 0.
     * "uninitialized": Any newly-allocated memory (either a new block from
       a "alloc" function or the enlarged capacity from a "realloc" function)
       will be uninitialized.
@@ -2171,14 +2198,17 @@ define void @f() "no-sse" { ... }
     the same `alloc-family`, and take exactly the same arguments.
 
 `allocsize(<EltSizeParam>[, <NumEltsParam>])`
-:   This attribute indicates that the annotated function will always return at
-    least a given number of bytes (or null). Its arguments are zero-indexed
-    parameter numbers; if one argument is provided, then it's assumed that at
-    least `CallSite.Args[EltSizeParam]` bytes will be available at the
-    returned pointer. If two are provided, then it's assumed that
+:   This attribute indicates that the annotated function will always return an
+    allocation of *exactly* the specified size starting at the returned pointer
+    (or null). Its arguments are zero-indexed parameter numbers; if one argument
+    is provided, then it's assumed that exactly `CallSite.Args[EltSizeParam]`
+    bytes will be available at the returned pointer. If two are provided, then
+    it's assumed that exactly
     `CallSite.Args[EltSizeParam] * CallSite.Args[NumEltsParam]` bytes are
     available. The referenced parameters must be integer types. No assumptions
-    are made about the contents of the returned block of memory.
+    are made about the contents of the returned block of memory. Reads or writes
+    through this pointer that fall outside the returned block of memory (before
+    or after) are undefined behavior.
 
 `alwaysinline`
 :   This attribute indicates that the inliner should attempt to inline
@@ -2306,6 +2336,24 @@ define void @f() "no-sse" { ... }
     optimizations, and furthermore it must not be relied upon for correctness,
     as the function may still be referenced from another module.
 
+`"linker_output_section"`
+:   This attribute is set by the linker during LTO to indicate optimization
+    boundaries. Globals are grouped based on the value of this attribute.
+    Full interprocedural optimizations are allowed across globals with the
+    same value for this attribute. Optimizations are limited for globals with
+    different values. Operations with side-effects cannot be moved between
+    functions with different values. Constants with the same value can be
+    merged; constants with different values cannot be merged. This grouping
+    overrides the normal rules for optimizing globals with an explicit section
+    marking.
+
+    The values of this attribute have no inherent meaning; they can only be
+    compared for equality.
+
+    When linking with GNU-style linker scripts, the linker will usually set
+    this based on the output sections specified in the linker script. The name
+    of the attribute comes from this usage.
+
 `memory(...)`
 :   This attribute specifies the possible memory effects of the call-site or
     function. It allows specifying the possible access kinds (`none`,
@@ -2419,6 +2467,12 @@ define void @f() "no-sse" { ... }
     divergence even if its inputs are uniform. A call with no further information
     would normally be considered a source of divergence; setting this attribute
     on a function means that a call to it is not a source of divergence.
+
+`alwaysuniform`
+:   Setting this attribute on a function means that a call to it always returns
+    a {ref}`uniform <convergence-uniformity>` result regardless of the uniformity
+    of the inputs.  If a call to a function with this attribute returns a value
+    that is not uniform, the behavior is undefined.
 
 `noduplicate`
 :   This attribute indicates that calls to the function cannot be
@@ -3676,7 +3730,8 @@ as follows:
 
 `n<size1>:<size2>:<size3>...`
 :   This specifies a set of native integer widths for the target CPU in
-    bits. For example, it might contain `n32` for 32-bit PowerPC,
+    bits. Each width must be in the range [1,2^24).
+    For example, it might contain `n32` for 32-bit PowerPC,
     `n32:64` for PowerPC 64, or `n8:16:32:64` for X86-64. Elements of
     this set are considered to support most general arithmetic operations
     efficiently.
@@ -3813,6 +3868,14 @@ keeping the same base address, but increasing their size) while maintaining the
 validity of existing pointers, as long as they always satisfy the properties
 described above. Allocated objects are not permitted to grow to the left or to
 shrink, nor can they have holes.
+
+Allocations created based on types (such as for `alloca`, `byval`, or globals)
+use the "allocation size" of the type, which is the size of the type rounded
+up to the ABI alignment of the type. Additionally, allocations may have an
+explicitly specified minimum alignment requirement. However, this alignment has
+no impact on the allocation size. In particular, if the explicit alignment is
+larger than the allocation size, accessing an offset larger than the size but
+smaller than the alignment still causes undefined behavior.
 
 (objectlifetime)=
 
@@ -6162,6 +6225,7 @@ AMDGPU:
 - `C`: A 32-bit unsigned integer constant or an integer inline constant in the range from -16 to 64.
 - `DA`: A 64-bit constant that can be split into two "A" constants.
 - `DB`: A 64-bit constant that can be split into two "B" constants.
+- `RF`: A flat memory address operand, for use with `flat_*` instructions.
 
 All ARM modes:
 
@@ -7937,10 +8001,23 @@ Example (assuming 64-bit pointers):
 
 #### '`callees`' Metadata
 
-`callees` metadata may be attached to indirect call sites. If `callees`
-metadata is attached to a call site, and any callee is not among the set of
-functions provided by the metadata, the behavior is undefined. The intent of
-this metadata is to facilitate optimizations such as indirect-call promotion.
+`callees` metadata may be attached to call sites. If `callees` metadata is
+attached to a call site, and any callee is not among the set of functions
+provided by the metadata, the behavior is undefined. The order and duplication
+of operands are not significant. Whether the called operand is a constant does
+not matter: a direct call to a function outside the set has undefined behavior,
+and if the direct target is in the set the metadata is redundant and may be
+dropped. The intent of this metadata is to facilitate optimizations such as
+indirect-call promotion.
+
+An empty node denotes an empty set, so executing the call has undefined
+behavior.
+
+If any operand does not refer to a `Function`, the entire attachment provides
+no information and must be ignored. This includes null operands left behind
+when a function referenced only through metadata is deleted. `callees`
+metadata is not allowed on inline assembly calls.
+
 For example, in the code below, the call instruction may only target the
 `add` or `sub` functions:
 
@@ -8280,6 +8357,24 @@ node has a single operand containing the name string:
 ```llvm
 !0 = !{!"llvm.loop.vectorize.enable"}
 !1 = !{!"llvm.loop.vectorize.disable"}
+```
+
+When `llvm.loop.vectorize.enable` is present, the Loop Vectorizer is also
+permitted to apply floating-point transforms that may change the computed
+result by default (equivalent to the behaviour of
+`#pragma clang loop vectorize(enable)`). This default can be overridden
+per-loop using `llvm.loop.vectorize.fp_unsafe.enable` /
+`llvm.loop.vectorize.fp_unsafe.disable` (see below).
+
+#### '`llvm.loop.vectorize.fp_unsafe.enable`' and '`llvm.loop.vectorize.fp_unsafe.disable`' Metadata
+
+This metadata gives the Loop Vectorizer an explicit per-loop instruction about
+whether floating-point transforms that may change the computed result are
+permitted. Each node has a single operand containing the name string:
+
+```llvm
+!0 = !{!"llvm.loop.vectorize.fp_unsafe.enable"}   ; allowed
+!1 = !{!"llvm.loop.vectorize.fp_unsafe.disable"}  ; suppressed
 ```
 
 #### '`llvm.loop.vectorize.predicate.enable`' and '`llvm.loop.vectorize.predicate.disable`' Metadata
@@ -8801,8 +8896,9 @@ For example:
 !0 = !{!"llvm.loop.align", i32 64}
 ```
 
-The backend aligns the loop to the maximum of this value and the target's
-preferred loop alignment. This corresponds to the Clang `[[clang::code_align(N)]]`
+The backend aligns the loop to the maximum of this value and the preferred loop
+alignment, which is the target's default unless the function has the
+`"align-loops"` attribute. This corresponds to the Clang `[[clang::code_align(N)]]`
 statement attribute.
 
 #### '`irr_loop`' Metadata
@@ -8961,7 +9057,7 @@ metadata objects (See the {ref}`metadata_callgraph` section) with each
 
 While `!callee_type` and `!callgraph` are private to the Call Graph Section
 pipeline and contain no offsets, LLVM's
-[Control Flow Integrity (CFI)](https://clang.org/docs/ControlFlowIntegrity.html)
+[Control Flow Integrity (CFI)](https://clang.llvm.org/docs/ControlFlowIntegrity.html)
 uses a structurally similar `!type` metadata in its implementation (See
 {doc}`TypeMetadata`), which shares the same type identifier format but includes a
 leading offset for vtable compatibility.
@@ -9011,7 +9107,7 @@ identifier as `MDString`.
 
 While `!callgraph` metadata is structurally similar to LLVM's `!type` metadata
 (which is used by [Control Flow Integrity
-(CFI)](https://clang.org/docs/ControlFlowIntegrity.html) and Whole Program
+(CFI)](https://clang.llvm.org/docs/ControlFlowIntegrity.html) and Whole Program
 Devirtualization), they serve different purposes:
 
 - `!type` (CFI): Contains an offset (e.g., `!{i64 0, !"_ZTSFvvE.generalized"}`)
@@ -9348,6 +9444,13 @@ call ptr @malloc(i64 64), !alloc_token !1
 !1 = !{!"<type-name>", i1 <contains-pointer>, !"<function-name>"}
 ```
 
+The metadata may also be attached to a call to an allocation wrapper, i.e. a
+function that returns the result of a call to a memory allocation function,
+either as a pointer or as a whole aggregate such as a `{pointer, size}` pair.
+When such a call is inlined, the metadata is propagated to the calls in the
+inlined body whose result is returned, unless they already carry `alloc_token`
+metadata with a non-empty type name.
+
 #### '`stack-protector`' Metadata
 
 The `stack-protector` metadata may be attached to alloca instructions.  An
@@ -9444,6 +9547,23 @@ Example:
 
 This defines a global with type `SHT_LLVM_CFI_JUMP_TABLE` and entry
 size 8.
+
+#### '`llvm.slp.disable`' Metadata
+
+The `llvm.slp.disable` metadata may be attached to a function definition. It
+indicates that the SLP vectorizer should not vectorize the code of that
+function. The metadata node has no operands:
+
+```llvm
+define void @f(ptr %p) !llvm.slp.disable !0 {
+  ...
+}
+
+!0 = !{}
+```
+
+The metadata only applies to the function it is attached to. Code inlined from
+that function into a function without the metadata may be vectorized.
 
 
 (module-flags-metadata)=
@@ -11752,7 +11872,7 @@ value if it shifts out any bits that disagree with the resultant sign bit.
 <result> = shl i32 4, %var   ; yields i32: 4 << %var
 <result> = shl i32 4, 2      ; yields i32: 16
 <result> = shl i32 1, 10     ; yields i32: 1024
-<result> = shl i32 1, 32     ; undefined
+<result> = shl i32 1, 32     ; yields i32: poison
 <result> = shl <2 x i32> < i32 1, i32 1>, < i32 1, i32 2>   ; yields: result=<2 x i32> < i32 2, i32 4>
 ```
 
@@ -11797,7 +11917,7 @@ a poison value if any of the bits shifted out are non-zero.
 <result> = lshr i32 4, 2   ; yields i32:result = 1
 <result> = lshr i8  4, 3   ; yields i8:result = 0
 <result> = lshr i8 -2, 1   ; yields i8:result = 0x7F
-<result> = lshr i32 1, 32  ; undefined
+<result> = lshr i32 1, 32  ; yields i32:result = poison
 <result> = lshr <2 x i32> < i32 -2, i32 4>, < i32 1, i32 2>   ; yields: result=<2 x i32> < i32 0x7FFFFFFF, i32 1>
 ```
 
@@ -11842,7 +11962,7 @@ a poison value if any of the bits shifted out are non-zero.
 <result> = ashr i32 4, 2   ; yields i32:result = 1
 <result> = ashr i8  4, 3   ; yields i8:result = 0
 <result> = ashr i8 -2, 1   ; yields i8:result = -1
-<result> = ashr i32 1, 32  ; undefined
+<result> = ashr i32 1, 32  ; yields i32:result = poison
 <result> = ashr <2 x i32> < i32 -2, i32 4>, < i32 1, i32 3>   ; yields: result=<2 x i32> < i32 -1, i32 0>
 ```
 
@@ -16987,8 +17107,8 @@ external functions.
 ##### Syntax:
 
 This is an overloaded intrinsic. You can use
-`llvm.experimental.memset.pattern` on any sized type and for different
-address spaces.
+`llvm.experimental.memset.pattern` on any sized type with a non-zero store
+size that equals its allocation size, and for different address spaces.
 
 ```
 declare void @llvm.experimental.memset.pattern.p0.i128.i64(ptr <dest>, i128 <val>,
@@ -17008,6 +17128,9 @@ The first argument is a pointer to the destination to fill, the second
 is the value with which to fill it, the third argument is an integer
 argument specifying the number of times to fill the value, and the fourth is a
 boolean indicating a volatile access.
+
+The type of the value must be sized, and its store size must be non-zero and
+equal to its allocation size.
 
 The {ref}`align <attr_align>` parameter attribute can be provided
 for the first argument.
@@ -20968,9 +21091,10 @@ The '`llvm.vector.reduce.fmaximum.*`' intrinsics do a floating-point
 `MAX` reduction of a vector, returning the result as a scalar. The return type
 matches the element-type of the vector input.
 
-This instruction has the same comparison semantics as the '`llvm.maximum.*`'
-intrinsic. That is, this intrinsic propagates NaNs and +0.0 is considered
-greater than -0.0. If any element of the vector is a NaN, the result is NaN.
+This instruction has the same comparison and `nsz` semantics as the
+'`llvm.maximum.*`' intrinsic. That is, this intrinsic propagates NaNs and +0.0
+is considered greater than -0.0. If any element of the vector is a NaN, the
+result is NaN.
 
 ##### Arguments:
 The argument to this intrinsic must be a vector of floating-point values.
@@ -20993,9 +21117,10 @@ The '`llvm.vector.reduce.fminimum.*`' intrinsics do a floating-point
 `MIN` reduction of a vector, returning the result as a scalar. The return type
 matches the element-type of the vector input.
 
-This instruction has the same comparison semantics as the '`llvm.minimum.*`'
-intrinsic. That is, this intrinsic propagates NaNs and -0.0 is considered less
-than +0.0. If any element of the vector is a NaN, the result is NaN.
+This instruction has the same comparison and `nsz` semantics as the
+'`llvm.minimum.*`' intrinsic. That is, this intrinsic propagates NaNs and -0.0
+is considered less than +0.0. If any element of the vector is a NaN, the result
+is NaN.
 
 ##### Arguments:
 The argument to this intrinsic must be a vector of floating-point values.
@@ -23752,19 +23877,15 @@ vector of boolean values with the same number of elements as the return type.
 The third is the explicit vector length of the operation. The return type and
 underlying type of the base pointer are the same vector types.
 
-The {ref}`align <attr_align>` parameter attribute can be provided for the first
-argument.
+The alignment of the base pointer can be specified using the `align` attribute on the first argument.
 
 ##### Semantics:
 
 The '`llvm.vp.load`' intrinsic reads a vector from memory in the same way as
 the '`llvm.masked.load`' intrinsic, where the mask is taken from the
 combination of the '`mask`' and '`evl`' arguments in the usual VP way.
-Certain '`llvm.masked.load`' arguments do not have corresponding arguments in
-'`llvm.vp.load`': the '`passthru`' argument is implicitly `poison`; the
-'`alignment`' argument is taken as the `align` parameter attribute, if
-provided. The default alignment is taken as the ABI alignment of the return
-type as specified by the {ref}`datalayout string<langref_datalayout>`.
+The '`passthru`' argument of '`llvm.masked.load`' does not have a
+corresponding argument in '`llvm.vp.load`': it is implicitly `poison`.
 
 ##### Examples:
 
@@ -23802,8 +23923,7 @@ vector of boolean values with the same number of elements as the first return
 type.  The third is the explicit vector length of the operation. The first
 return type and underlying type of the base pointer are the same vector types.
 
-The {ref}`align <attr_align>` parameter attribute can be provided for the first
-argument.
+The alignment of the base pointer can be specified using the `align` attribute on the first argument.
 
 ##### Semantics:
 
@@ -23846,9 +23966,6 @@ valid to look for the null terminator. If the terminator is not found, the
 pointer should be advanced by the number of elements in the second result and
 the intrinsic called again.
 
-The default alignment is taken as the ABI alignment of the first return
-type as specified by the {ref}`datalayout string<langref_datalayout>`.
-
 ##### Examples:
 
 ```text
@@ -23882,18 +23999,13 @@ the value argument. The third argument is a vector of boolean values with the
 same number of elements as the return type. The fourth is the explicit vector
 length of the operation.
 
-The {ref}`align <attr_align>` parameter attribute can be provided for the
-second argument.
+The alignment of the base pointer can be specified using the `align` attribute on the second argument.
 
 ##### Semantics:
 
 The '`llvm.vp.store`' intrinsic reads a vector from memory in the same way as
 the '`llvm.masked.store`' intrinsic, where the mask is taken from the
-combination of the '`mask`' and '`evl`' arguments in the usual VP way. The
-alignment of the operation (corresponding to the '`alignment`' argument of
-'`llvm.masked.store`') is specified by the `align` parameter attribute (see
-above). If it is not provided then the ABI alignment of the type of the
-'`value`' argument as specified by the {ref}`datalayout string<langref_datalayout>` is used instead.
+combination of the '`mask`' and '`evl`' arguments in the usual VP way.
 
 ##### Examples:
 
@@ -23901,7 +24013,7 @@ above). If it is not provided then the ABI alignment of the type of the
 call void @llvm.vp.store.v8i8.p0(<8 x i8> %val, ptr align 4 %ptr, <8 x i1> %mask, i32 %evl)
 ;; For all lanes below %evl, the call above is lane-wise equivalent to the call below.
 
-call void @llvm.masked.store.v8i8.p0(<8 x i8> %val, ptr %ptr, i32 4, <8 x i1> %mask)
+call void @llvm.masked.store.v8i8.p0(<8 x i8> %val, ptr align 4 %ptr, <8 x i1> %mask)
 ```
 
 (int_experimental_vp_strided_load)=
@@ -23943,17 +24055,18 @@ where the vector of pointers is in the form:
 with '`ptr`' previously casted to a pointer '`i8`', '`stride`' always interpreted as a signed
 integer and all arithmetic occurring in the pointer type.
 
+All lanes are performed with an alignment of 1, but the
+{ref}`align <attr_align>` parameter attribute still applies to '`ptr`'.
+
 ##### Examples:
 
 ```text
-%r = call <8 x i64> @llvm.experimental.vp.strided.load.v8i64.i64(i64* %ptr, i64 %stride, <8 x i64> %mask, i32 %evl)
+%r = call <8 x i64> @llvm.experimental.vp.strided.load.v8i64.p0.i64(ptr %ptr, i64 %stride, <8 x i1> %mask, i32 %evl)
 ;; The operation can also be expressed like this:
 
-%addr = bitcast i64* %ptr to i8*
-;; Create a vector of pointers %addrs in the form:
-;; %addrs = <%addr, %addr + %stride, %addr + 2 * %stride, ...>
-%ptrs = bitcast <8 x i8* > %addrs to <8 x i64* >
-%also.r = call <8 x i64> @llvm.vp.gather.v8i64.v8p0i64(<8 x i64* > %ptrs, <8 x i64> %mask, i32 %evl)
+;; %offsets = <0, %stride, 2 * %stride, ...>
+%ptrs = getelementptr i8, ptr %ptr, <8 x i64> %offsets
+%also.r = call <8 x i64> @llvm.vp.gather.v8i64.v8p0(<8 x ptr> align 1 %ptrs, <8 x i1> %mask, i32 %evl)
 ```
 
 
@@ -23998,17 +24111,18 @@ where the vector of pointers is in the form:
 with '`ptr`' previously casted to a pointer '`i8`', '`stride`' always interpreted as a signed
 integer and all arithmetic occurring in the pointer type.
 
+All lanes are performed with an alignment of 1, but the
+{ref}`align <attr_align>` parameter attribute still applies to '`ptr`'.
+
 ##### Examples:
 
 ```text
-call void @llvm.experimental.vp.strided.store.v8i64.i64(<8 x i64> %val, i64* %ptr, i64 %stride, <8 x i1> %mask, i32 %evl)
+call void @llvm.experimental.vp.strided.store.v8i64.p0.i64(<8 x i64> %val, ptr %ptr, i64 %stride, <8 x i1> %mask, i32 %evl)
 ;; The operation can also be expressed like this:
 
-%addr = bitcast i64* %ptr to i8*
-;; Create a vector of pointers %addrs in the form:
-;; %addrs = <%addr, %addr + %stride, %addr + 2 * %stride, ...>
-%ptrs = bitcast <8 x i8* > %addrs to <8 x i64* >
-call void @llvm.vp.scatter.v8i64.v8p0i64(<8 x i64> %val, <8 x i64*> %ptrs, <8 x i1> %mask, i32 %evl)
+;; %offsets = <0, %stride, 2 * %stride, ...>
+%ptrs = getelementptr i8, ptr %ptr, <8 x i64> %offsets
+call void @llvm.vp.scatter.v8i64.v8p0(<8 x i64> %val, <8 x ptr> align 1 %ptrs, <8 x i1> %mask, i32 %evl)
 ```
 
 
@@ -24039,19 +24153,15 @@ elements as the return type. The third is the explicit vector length of the
 operation. The return type and underlying type of the vector of pointers are
 the same vector types.
 
-The {ref}`align <attr_align>` parameter attribute can be provided for the first
-argument.
+The alignment of the pointers can be specified using the `align` attribute on the first argument.
 
 ##### Semantics:
 
 The '`llvm.vp.gather`' intrinsic reads multiple scalar values from memory in
 the same way as the '`llvm.masked.gather`' intrinsic, where the mask is taken
 from the combination of the '`mask`' and '`evl`' arguments in the usual VP
-way. Certain '`llvm.masked.gather`' arguments do not have corresponding
-arguments in '`llvm.vp.gather`': the '`passthru`' argument is implicitly
-`poison`; the '`alignment`' argument is taken as the `align` parameter, if
-provided. The default alignment is taken as the ABI alignment of the source
-addresses as specified by the {ref}`datalayout string<langref_datalayout>`.
+way. The '`passthru`' argument of '`llvm.masked.gather`' does not have a
+corresponding argument in '`llvm.vp.gather`': it is implicitly `poison`.
 
 ##### Examples:
 
@@ -24089,19 +24199,14 @@ The third argument is a vector of boolean values with the same number of
 elements as the return type. The fourth is the explicit vector length of the
 operation.
 
-The {ref}`align <attr_align>` parameter attribute can be provided for the
-second argument.
+The alignment of the pointers can be specified using the `align` attribute on the second argument.
 
 ##### Semantics:
 
 The '`llvm.vp.scatter`' intrinsic writes multiple scalar values to memory in
 the same way as the '`llvm.masked.scatter`' intrinsic, where the mask is
 taken from the combination of the '`mask`' and '`evl`' arguments in the
-usual VP way. The '`alignment`' argument of the '`llvm.masked.scatter`' does
-not have a corresponding argument in '`llvm.vp.scatter`': it is instead
-provided via the optional `align` parameter attribute on the
-vector-of-pointers argument. Otherwise it is taken as the ABI alignment of the
-destination addresses as specified by the {ref}`datalayout string<langref_datalayout>`.
+usual VP way.
 
 ##### Examples:
 

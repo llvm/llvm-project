@@ -10,40 +10,40 @@
 define void @evl_too_large() {
 ; EVL: Entering function: evl_too_large
 ; EVL-NEXT: Stacktrace:
-; EVL-NEXT: #0   %r = call <4 x i32> @llvm.vp.load.v4i32.p0(ptr @a, <4 x i1> splat (i1 true), i32 5) at @evl_too_large <stdin>:{{[0-9]+}}
+; EVL-NEXT: #0   %r = call <4 x i32> @llvm.vp.load.v4i32.p0(ptr align 4 @a, <4 x i1> splat (i1 true), i32 5) at @evl_too_large <stdin>:{{[0-9]+}}
 ; EVL-NEXT: Immediate UB detected: llvm.vp.load with explicit vector length 5 greater than the number of elements 4.
 ; EVL-NEXT: error: Execution of function 'evl_too_large' failed.
-  %r = call <4 x i32> @llvm.vp.load(ptr @a, <4 x i1> splat (i1 true), i32 5)
+  %r = call <4 x i32> @llvm.vp.load(ptr align 4 @a, <4 x i1> splat (i1 true), i32 5)
   ret void
 }
 
 define void @evl_too_large_scalable() {
 ; EVL-SCALABLE: Entering function: evl_too_large_scalable
 ; EVL-SCALABLE-NEXT: Stacktrace:
-; EVL-SCALABLE-NEXT: #0   %r = call <vscale x 2 x i32> @llvm.vp.load.nxv2i32.p0(ptr @a, <vscale x 2 x i1> splat (i1 true), i32 5) at @evl_too_large_scalable <stdin>:{{[0-9]+}}
+; EVL-SCALABLE-NEXT: #0   %r = call <vscale x 2 x i32> @llvm.vp.load.nxv2i32.p0(ptr align 4 @a, <vscale x 2 x i1> splat (i1 true), i32 5) at @evl_too_large_scalable <stdin>:{{[0-9]+}}
 ; EVL-SCALABLE-NEXT: Immediate UB detected: llvm.vp.load with explicit vector length 5 greater than the number of elements 4.
 ; EVL-SCALABLE-NEXT: error: Execution of function 'evl_too_large_scalable' failed.
-  %r = call <vscale x 2 x i32> @llvm.vp.load(ptr @a, <vscale x 2 x i1> splat (i1 true), i32 5)
+  %r = call <vscale x 2 x i32> @llvm.vp.load(ptr align 4 @a, <vscale x 2 x i1> splat (i1 true), i32 5)
   ret void
 }
 
 define void @poison_evl() {
 ; POISON-EVL: Entering function: poison_evl
 ; POISON-EVL-NEXT: Stacktrace:
-; POISON-EVL-NEXT: #0   %r = call <4 x i32> @llvm.vp.load.v4i32.p0(ptr @a, <4 x i1> splat (i1 true), i32 poison) at @poison_evl <stdin>:{{[0-9]+}}
+; POISON-EVL-NEXT: #0   %r = call <4 x i32> @llvm.vp.load.v4i32.p0(ptr align 4 @a, <4 x i1> splat (i1 true), i32 poison) at @poison_evl <stdin>:{{[0-9]+}}
 ; POISON-EVL-NEXT: Immediate UB detected: llvm.vp.load with poison explicit vector length.
 ; POISON-EVL-NEXT: error: Execution of function 'poison_evl' failed.
-  %r = call <4 x i32> @llvm.vp.load(ptr @a, <4 x i1> splat (i1 true), i32 poison)
+  %r = call <4 x i32> @llvm.vp.load(ptr align 4 @a, <4 x i1> splat (i1 true), i32 poison)
   ret void
 }
 
 define void @poison_mask_lane() {
 ; POISON-MASK-LANE: Entering function: poison_mask_lane
 ; POISON-MASK-LANE-NEXT: Stacktrace:
-; POISON-MASK-LANE-NEXT: #0   %r = call <4 x i32> @llvm.vp.load.v4i32.p0(ptr @a, <4 x i1> <i1 true, i1 poison, i1 false, i1 false>, i32 2) at @poison_mask_lane <stdin>:{{[0-9]+}}
+; POISON-MASK-LANE-NEXT: #0   %r = call <4 x i32> @llvm.vp.load.v4i32.p0(ptr align 4 @a, <4 x i1> <i1 true, i1 poison, i1 false, i1 false>, i32 2) at @poison_mask_lane <stdin>:{{[0-9]+}}
 ; POISON-MASK-LANE-NEXT: Immediate UB detected: Poison mask lane in llvm.vp.load.
 ; POISON-MASK-LANE-NEXT: error: Execution of function 'poison_mask_lane' failed.
-  %r = call <4 x i32> @llvm.vp.load(ptr @a, <4 x i1> <i1 true, i1 poison, i1 false, i1 false>, i32 2)
+  %r = call <4 x i32> @llvm.vp.load(ptr align 4 @a, <4 x i1> <i1 true, i1 poison, i1 false, i1 false>, i32 2)
   ret void
 }
 
@@ -59,16 +59,15 @@ define void @out_of_bounds() {
   ret void
 }
 
-; Without an align attribute the pointer must have the ABI alignment of
-; <2 x i32>, so the misaligned pointer is poison.
+; The pointer violates its align attribute, so it is poison.
 define void @misaligned() {
 ; MISALIGNED: Entering function: misaligned
 ; MISALIGNED-NEXT:   %p = getelementptr i32, ptr @a, i64 1 => ptr 0x14 [@a + 4]
 ; MISALIGNED-NEXT: Stacktrace:
-; MISALIGNED-NEXT: #0   %r = call <2 x i32> @llvm.vp.load.v2i32.p0(ptr %p, <2 x i1> splat (i1 true), i32 1) at @misaligned <stdin>:{{[0-9]+}}
+; MISALIGNED-NEXT: #0   %r = call <2 x i32> @llvm.vp.load.v2i32.p0(ptr align 8 %p, <2 x i1> splat (i1 true), i32 1) at @misaligned <stdin>:{{[0-9]+}}
 ; MISALIGNED-NEXT: Immediate UB detected: Invalid memory access with a poison pointer.
 ; MISALIGNED-NEXT: error: Execution of function 'misaligned' failed.
   %p = getelementptr i32, ptr @a, i64 1
-  %r = call <2 x i32> @llvm.vp.load(ptr %p, <2 x i1> splat (i1 true), i32 1)
+  %r = call <2 x i32> @llvm.vp.load(ptr align 8 %p, <2 x i1> splat (i1 true), i32 1)
   ret void
 }

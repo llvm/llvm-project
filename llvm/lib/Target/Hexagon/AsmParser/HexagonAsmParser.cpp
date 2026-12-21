@@ -139,7 +139,7 @@ class HexagonAsmParser : public MCTargetAsmParser {
                                uint64_t &ErrorInfo,
                                bool MatchingInlineAsm) override;
 
-  unsigned validateTargetOperandClass(MCParsedAsmOperand &Op,
+  unsigned validateTargetOperandClass(const MCParsedAsmOperand &Op,
                                       unsigned Kind) override;
   bool OutOfRange(SMLoc IDLoc, long long Val, long long Max);
   int processInstruction(MCInst &Inst, OperandVector const &Operands,
@@ -607,10 +607,12 @@ bool HexagonAsmParser::matchOneInstruction(MCInst &MCI, SMLoc IDLoc,
 void HexagonAsmParser::eatToEndOfPacket() {
   assert(InBrackets);
   AsmLexer &Lexer = getLexer();
-  while (!Lexer.is(AsmToken::RCurly))
+  while (Lexer.isNot(AsmToken::RCurly) && Lexer.isNot(AsmToken::Eof))
     Lexer.Lex();
-  Lexer.Lex();
-  InBrackets = false;
+  if (Lexer.is(AsmToken::RCurly)) {
+    Lexer.Lex();
+    InBrackets = false;
+  }
 }
 
 bool HexagonAsmParser::matchAndEmitInstruction(SMLoc IDLoc, unsigned &Opcode,
@@ -894,6 +896,22 @@ static bool previousEqual(OperandVector &Operands, size_t Index,
     return false;
   return static_cast<HexagonOperand &>(Operand).getToken().equals_insensitive(
       String);
+}
+
+// Returns true if the last operand is a token consisting only of digits that
+// ends exactly where Next begins in the source, with nothing in between.
+static bool lastIsAdjacentDigits(OperandVector const &Operands,
+                                 StringRef Next) {
+  if (Operands.empty())
+    return false;
+
+  HexagonOperand const &Op =
+      static_cast<HexagonOperand const &>(*Operands.back());
+  if (!Op.isToken())
+    return false;
+  StringRef Digits = Op.getToken();
+  return !Digits.empty() && llvm::all_of(Digits, isdigit) &&
+         Digits.end() == Next.begin();
 }
 
 static bool previousIsLoop(OperandVector &Operands, size_t Index) {
@@ -1203,6 +1221,28 @@ bool HexagonAsmParser::parseInstruction(OperandVector &Operands) {
       Lex();
       continue;
     }
+    case AsmToken::Identifier: {
+      // Merge a digit token immediately followed by an "xN" identifier, such
+      // as "2" "x1", into a single token, such as "2x1", that the matcher
+      // expects. Both tokens must be contiguous in the source, so that input
+      // like "2 x1" or "2,x1" is not accepted.
+      StringRef XNStr = Token.getString();
+      bool IsXN = XNStr.starts_with_insensitive("x") &&
+                  llvm::all_of(XNStr.drop_front(), isdigit);
+
+      if (IsXN && lastIsAdjacentDigits(Operands, XNStr)) {
+        auto &DigOp = static_cast<HexagonOperand &>(*Operands.back());
+        SMLoc DigLoc = DigOp.getStartLoc();
+        StringRef DigStr = DigOp.getToken();
+        StringRef Combined(DigStr.data(), DigStr.size() + XNStr.size());
+        Operands.pop_back();
+        Operands.push_back(
+            HexagonOperand::CreateToken(getContext(), Combined, DigLoc));
+        Lex();
+        continue;
+      }
+      break;
+    }
     case AsmToken::Hash: {
       bool MustNotExtend = false;
       bool ImplicitExpression = implicitExpressionLocation(Operands);
@@ -1302,9 +1342,10 @@ static MCInst makeCombineInst(int opCode, MCOperand &Rdd, MCOperand &MO1,
 
 // Define this matcher function after the auto-generated include so we
 // have the match class enum definitions.
-unsigned HexagonAsmParser::validateTargetOperandClass(MCParsedAsmOperand &AsmOp,
-                                                      unsigned Kind) {
-  HexagonOperand *Op = static_cast<HexagonOperand *>(&AsmOp);
+unsigned
+HexagonAsmParser::validateTargetOperandClass(const MCParsedAsmOperand &AsmOp,
+                                             unsigned Kind) {
+  const HexagonOperand *Op = static_cast<const HexagonOperand *>(&AsmOp);
 
   switch (Kind) {
   case MCK_0: {

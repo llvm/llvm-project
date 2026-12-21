@@ -37,6 +37,7 @@ add_llvm_component_library(LLVMCore
   EHPersonalities.cpp
   FPEnv.cpp
   Function.cpp
+  FunctionLocalMetadata.cpp
   GCStrategy.cpp
   GVMaterializer.cpp
   Globals.cpp
@@ -69,6 +70,7 @@ add_llvm_component_library(LLVMCore
   PassManager.cpp
   PassRegistry.cpp
   PassTimingInfo.cpp
+  PISAIntrinsicUtils.cpp
   PrintPasses.cpp
   ProfDataUtils.cpp
   SafepointIRVerifier.cpp
