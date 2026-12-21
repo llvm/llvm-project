@@ -57,3 +57,26 @@ module {
 // CHECK: llvm.module_flags [
 // CHECK-SAME: #llvm.mlir.module_flag<require, "shared-require", 0 : i32>,
 // CHECK-SAME: #llvm.mlir.module_flag<require, "shared-require", 1 : i32>]
+
+// -----
+
+// Integer values keep their type. Untyped integer literals are i32, and `true`
+// and `false` are i1.
+module {
+  llvm.module_flags [#llvm.mlir.module_flag<error, "untyped", 4>,
+                     #llvm.mlir.module_flag<error, "negative", -1>,
+                     #llvm.mlir.module_flag<error, "bool", true>,
+                     #llvm.mlir.module_flag<error, "bool-i32", true : i32>,
+                     #llvm.mlir.module_flag<error, "Large Data Threshold", 65536 : i64>,
+                     #llvm.mlir.module_flag<error, "i8", 255 : i8>,
+                     #llvm.mlir.module_flag<error, "i1", 1 : i1>]
+}
+
+// CHECK: llvm.module_flags [
+// CHECK-SAME: #llvm.mlir.module_flag<error, "untyped", 4 : i32>,
+// CHECK-SAME: #llvm.mlir.module_flag<error, "negative", -1 : i32>,
+// CHECK-SAME: #llvm.mlir.module_flag<error, "bool", true : i1>,
+// CHECK-SAME: #llvm.mlir.module_flag<error, "bool-i32", 1 : i32>,
+// CHECK-SAME: #llvm.mlir.module_flag<error, "Large Data Threshold", 65536 : i64>,
+// CHECK-SAME: #llvm.mlir.module_flag<error, "i8", -1 : i8>,
+// CHECK-SAME: #llvm.mlir.module_flag<error, "i1", true : i1>]

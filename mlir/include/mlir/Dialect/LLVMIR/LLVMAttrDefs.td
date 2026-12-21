@@ -1821,7 +1821,9 @@ def ModuleFlagAttr
     flag described by `ModFlagBehaviorAttr`, the second is a string ID
     and third is the value of the flag. Supported keys and values include:
       - Arbitrary `key`s holding integer constants, integer-like dialect
-        attributes, strings, or non-empty string arrays.
+        attributes, strings, or non-empty string arrays. Integer constants
+        keep their bit width in LLVM IR; integer literals without a type
+        are i32, and `true` and `false` are i1.
       - Domain specific keys (e.g "CG Profile"), holding lists of supported
         module flag values (e.g. `llvm.cgprofile_entry`).
 
@@ -1829,6 +1831,7 @@ def ModuleFlagAttr
     ```mlir
       llvm.module_flags [
           #llvm.mlir.module_flag<error, "wchar_size", 4>,
+          #llvm.mlir.module_flag<error, "Large Data Threshold", 65536 : i64>,
           #llvm.mlir.module_flag<error, "probe-stack", "inline-asm">,
           #llvm.mlir.module_flag<append, "CG Profile", [
             #llvm.cgprofile_entry<from = @from, to = @to, count = 222>,
@@ -1841,7 +1844,8 @@ def ModuleFlagAttr
   let parameters = (ins "ModFlagBehavior":$behavior,
                         "StringAttr":$key,
                         "Attribute":$value);
-  let assemblyFormat = "`<` $behavior `,` $key `,` $value `>`";
+  let assemblyFormat =
+      "`<` $behavior `,` $key `,` custom<ModuleFlagValue>($value) `>`";
   let genVerifyDecl = 1;
 }
 

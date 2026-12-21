@@ -1095,7 +1095,9 @@ LogicalResult ModuleImport::convertModuleFlagsMetadata() {
   for (const auto [behavior, key, val] : llvmModuleFlags) {
     Attribute valAttr = nullptr;
     if (auto *constInt = llvm::mdconst::dyn_extract<llvm::ConstantInt>(val)) {
-      valAttr = builder.getI32IntegerAttr(constInt->getZExtValue());
+      valAttr = builder.getIntegerAttr(
+          builder.getIntegerType(constInt->getBitWidth()),
+          constInt->getValue());
     } else if (auto *mdString = dyn_cast<llvm::MDString>(val)) {
       valAttr = builder.getStringAttr(mdString->getString());
     } else if (auto *mdTuple = dyn_cast<llvm::MDTuple>(val)) {

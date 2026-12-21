@@ -437,8 +437,8 @@ static void convertModuleFlagsOp(ArrayAttr flags, llvm::IRBuilderBase &builder,
                                  LLVM::ModuleTranslation &moduleTranslation) {
   llvm::Module *llvmModule = moduleTranslation.getLLVMModule();
   auto convertIntegerAttr = [&](IntegerAttr intAttr) -> llvm::Metadata * {
-    return llvm::ConstantAsMetadata::get(llvm::ConstantInt::get(
-        llvm::Type::getInt32Ty(builder.getContext()), intAttr.getInt()));
+    return llvm::ConstantAsMetadata::get(
+        llvm::ConstantInt::get(builder.getContext(), intAttr.getValue()));
   };
   for (auto flagAttr : flags.getAsRange<ModuleFlagAttrInterface>()) {
     llvm::Metadata *valueMetadata =

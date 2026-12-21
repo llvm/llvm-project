@@ -674,9 +674,10 @@ def LLVM_ModuleFlagAttrInterface :
     and metadata value. This lets target dialects define richer, target-specific
     module flag attributes while still sharing `llvm.module_flags` as the common
     operation container. Values returned by this interface must use a shape that
-    can be exported to LLVM IR: integer attributes (exported as i32 constants),
-    string attributes, attributes implementing `IntrinsicIntegerAttrInterface`,
-    supported array values, or `ModuleFlagProfileSummaryAttr`.
+    can be exported to LLVM IR: integer attributes (exported as constants of
+    the same bit width), string attributes, attributes implementing
+    `IntrinsicIntegerAttrInterface`, supported array values, or
+    `ModuleFlagProfileSummaryAttr`.
   }];
   let cppNamespace = "::mlir::LLVM";
   let methods = [
