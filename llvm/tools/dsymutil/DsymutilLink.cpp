@@ -6,20 +6,32 @@
 //
 //===----------------------------------------------------------------------===//
 
+#include "BinaryHolder.h"
 #include "CFBundle.h"
+#include "DebugMap.h"
+#include "DwarfLinkerForBinary.h"
 #include "LinkDiagnostics.h"
 #include "LinkJob.h"
 #include "LinkUtils.h"
+#include "MachOUtils.h"
+#include "dsymutil.h"
+#include "llvm/ADT/ScopeExit.h"
 #include "llvm/ADT/SmallString.h"
+#include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/StringExtras.h"
 #include "llvm/ADT/StringRef.h"
+#include "llvm/ADT/StringSet.h"
 #include "llvm/DebugInfo/DIContext.h"
 #include "llvm/DebugInfo/DWARF/DWARFContext.h"
 #include "llvm/Object/Binary.h"
 #include "llvm/Object/MachO.h"
 #include "llvm/Support/FileSystem.h"
+#include "llvm/Support/MemoryBuffer.h"
 #include "llvm/Support/Path.h"
+#include "llvm/Support/ThreadPool.h"
+#include "llvm/Support/YAMLTraits.h"
 #include "llvm/Support/raw_ostream.h"
+#include "llvm/TargetParser/Triple.h"
 #include <cstdint>
 #include <string>
 #include <system_error>
@@ -105,8 +117,8 @@ static Error createBundleDir(StringRef BundleBase) {
   return Error::success();
 }
 
-bool llvm::dsymutil::verifyOutput(StringRef OutputFile, StringRef Arch,
-                                  LinkJob Options, LinkDiagnostics &Messages) {
+static bool verifyOutput(StringRef OutputFile, StringRef Arch, LinkJob Options,
+                         LinkDiagnostics &Messages) {
 
   if (OutputFile == "-") {
     if (!Options.LinkOpts.Quiet)
@@ -153,9 +165,21 @@ bool llvm::dsymutil::verifyOutput(StringRef OutputFile, StringRef Arch,
   return false;
 }
 
-Expected<OutputLocation>
-llvm::dsymutil::getOutputFileName(StringRef InputFile, const LinkJob &Options,
-                                  LinkDiagnostics &Diagnostics) {
+namespace {
+struct OutputLocation {
+  OutputLocation(std::string DWARFFile,
+                 std::optional<std::string> ResourceDir = {})
+      : DWARFFile(DWARFFile), ResourceDir(ResourceDir) {}
+  /// This method is a workaround for older compilers.
+  std::optional<std::string> getResourceDir() const { return ResourceDir; }
+  std::string DWARFFile;
+  std::optional<std::string> ResourceDir;
+};
+} // namespace
+
+static Expected<OutputLocation>
+getOutputFileName(StringRef InputFile, const LinkJob &Options,
+                  LinkDiagnostics &Diagnostics) {
   if (Options.OutputFile == "-")
     return OutputLocation(Options.OutputFile);
 
@@ -204,4 +228,236 @@ llvm::dsymutil::getOutputFileName(StringRef InputFile, const LinkJob &Options,
   std::string ResourceDir = std::string(Path);
   sys::path::append(Path, "DWARF", sys::path::filename(DwarfFile));
   return OutputLocation(std::string(Path), ResourceDir);
+}
+
+Error llvm::dsymutil::linkInput(StringRef InputFile, LinkJob &Options,
+                                raw_ostream &Diagnostics,
+                                function_ref<bool(function_ref<void()>)> Run,
+                                function_ref<Error(StringRef)> AfterLink) {
+  // Shared a single binary holder for all the link steps.
+  LinkDiagnostics Messages(Diagnostics, Options.LinkOpts.Verbose);
+  BinaryHolder::Options BinOpts{Messages, Options.LinkOpts.Verbose,
+                                !Options.NoObjectTimestamp};
+  BinaryHolder BinHolder(Options.LinkOpts.VFS, BinOpts);
+
+  // Dump the symbol table for each input file and requested arch
+  if (Options.DumpStab) {
+    if (!dumpStab(BinHolder, InputFile, Options.Archs,
+                  Options.LinkOpts.DSYMSearchPaths,
+                  Options.LinkOpts.PrependPath,
+                  Options.LinkOpts.BuildVariantSuffix))
+      return createStringError("could not dump symbol table for %s",
+                               InputFile.str().c_str());
+    return Error::success();
+  }
+
+  // Parse allow/disallow object list YAML files if specified.
+  std::optional<StringSet<>> ObjectFilter;
+  enum ObjectFilterType ObjectFilterType = Allow;
+
+  auto ParseAllowDisallowFile =
+      [&](const std::string &FilePath) -> Expected<StringSet<>> {
+    auto BufOrErr = MemoryBuffer::getFile(FilePath, /*IsText=*/true);
+    if (!BufOrErr)
+      return make_error<StringError>(
+          Twine("cannot open allow/disallow file '") + FilePath +
+              "': " + BufOrErr.getError().message(),
+          BufOrErr.getError());
+
+    StringSet<> Result;
+    StringRef Content = (*BufOrErr)->getBuffer();
+    if (!Content.trim().empty()) {
+      yaml::Input YAMLIn(Content);
+      std::unique_ptr<DebugMapFilter> DebugMapFilter;
+      YAMLIn >> DebugMapFilter;
+      if (YAMLIn.error())
+        return make_error<StringError>(
+            Twine("cannot parse allow/disallow file '") + FilePath + "'",
+            YAMLIn.error());
+      for (const auto &Entry : *DebugMapFilter) {
+        SmallString<80> Path(Options.LinkOpts.PrependPath);
+        sys::path::append(Path, Entry->getObjectFilename());
+        Result.insert(Path);
+      }
+    }
+    return Result;
+  };
+
+  if (!Options.AllowFile.empty()) {
+    auto AllowedOrErr = ParseAllowDisallowFile(Options.AllowFile);
+    if (!AllowedOrErr)
+      return AllowedOrErr.takeError();
+    ObjectFilter = std::move(*AllowedOrErr);
+    ObjectFilterType = Allow;
+  }
+
+  if (!Options.DisallowFile.empty()) {
+    auto DisallowedOrErr = ParseAllowDisallowFile(Options.DisallowFile);
+    if (!DisallowedOrErr)
+      return DisallowedOrErr.takeError();
+    ObjectFilter = std::move(*DisallowedOrErr);
+    ObjectFilterType = Disallow;
+  }
+
+  auto DebugMapPtrsOrErr = parseDebugMap(
+      BinHolder, InputFile, Options.Archs, Options.LinkOpts.DSYMSearchPaths,
+      Options.LinkOpts.PrependPath, Options.LinkOpts.BuildVariantSuffix,
+      Options.LinkOpts.Verbose, Options.InputIsYAMLDebugMap, ObjectFilter,
+      ObjectFilterType);
+
+  if (auto EC = DebugMapPtrsOrErr.getError())
+    return createStringError(EC, "cannot parse the debug map for '%s': %s",
+                             InputFile.str().c_str(), EC.message().c_str());
+
+  // Remember the number of debug maps that are being processed to decide how
+  // to name the remark files.
+  Options.LinkOpts.NumDebugMaps = DebugMapPtrsOrErr->size();
+
+  if (Options.LinkOpts.Update) {
+    // The debug map should be empty. Add one object file corresponding to
+    // the input file.
+    for (auto &Map : *DebugMapPtrsOrErr)
+      Map->addDebugMapObject(InputFile, sys::TimePoint<std::chrono::seconds>());
+  }
+
+  // Ensure that the debug map is not empty (anymore).
+  if (DebugMapPtrsOrErr->empty())
+    return createStringError("no architecture to link");
+
+  // Compute the output location and update the resource directory.
+  Expected<OutputLocation> OutputLocationOrErr =
+      getOutputFileName(InputFile, Options, Messages);
+  if (!OutputLocationOrErr)
+    return OutputLocationOrErr.takeError();
+  Options.LinkOpts.ResourceDir = OutputLocationOrErr->getResourceDir();
+
+  // Use a single thread for --statistics and --verbose (which forces one
+  // thread) so the per-architecture link output is emitted in order.
+  DefaultThreadPool ThreadPool(hardware_concurrency(
+      Options.LinkOpts.Statistics ? 1 : Options.LinkOpts.Threads));
+
+  // If there is more than one link to execute, we need to generate
+  // temporary files.
+  const bool NeedsTempFiles =
+      !Options.DumpDebugMap && (Options.OutputFile != "-") &&
+      (DebugMapPtrsOrErr->size() != 1 || Options.LinkOpts.Update);
+
+  std::atomic_char AllOK(1);
+  SmallVector<std::string, 4> TempFiles;
+  scope_exit Cleanup([&] {
+    for (const auto &Path : TempFiles)
+      sys::fs::remove(Path);
+  });
+
+  const bool Completed = Run([&]() {
+    for (auto &Map : *DebugMapPtrsOrErr) {
+      if (Options.DumpDebugMap) {
+        Map->print(outs());
+        continue;
+      }
+
+      if (Map->begin() == Map->end() && !Options.LinkOpts.Quiet)
+        Messages.warning(
+            "no debug symbols in executable (-arch " +
+            MachOUtils::getArchName(Map->getTriple().getArchName()) + ")");
+
+      // Using a std::shared_ptr rather than std::unique_ptr because move-only
+      // types don't work with std::bind in the ThreadPool implementation.
+      std::shared_ptr<raw_fd_ostream> OS;
+
+      std::string OutputFile = OutputLocationOrErr->DWARFFile;
+      if (NeedsTempFiles) {
+        int FD;
+        SmallString<128> Path;
+        if (std::error_code EC =
+                sys::fs::createTemporaryFile("dsym", "dwarf", FD, Path)) {
+          Messages.error(EC.message());
+          AllOK = false;
+          break;
+        }
+        OS = std::make_shared<raw_fd_ostream>(FD, /*shouldClose=*/true);
+        OutputFile = TempFiles.emplace_back(Path.str());
+      } else {
+        std::error_code EC;
+        OS = std::make_shared<raw_fd_ostream>(
+            Options.LinkOpts.NoOutput ? "-" : OutputFile, EC, sys::fs::OF_None);
+        if (EC) {
+          Messages.error(OutputFile + ": " + EC.message());
+          AllOK.fetch_and(false);
+          break;
+        }
+      }
+
+      auto LinkLambda = [&,
+                         OutputFile](std::shared_ptr<raw_fd_ostream> Stream) {
+        // Print the debug map here, on the thread that links it, so verbose
+        // output stays interleaved per architecture.
+        if (Options.LinkOpts.Verbose)
+          Map->print(outs());
+        DwarfLinkerForBinary Linker(*Stream, BinHolder, Options.LinkOpts,
+                                    Messages, &ThreadPool);
+        AllOK.fetch_and(Linker.link(*Map));
+        StringRef StreamPath = Options.LinkOpts.NoOutput && !NeedsTempFiles
+                                   ? "-"
+                                   : StringRef(OutputFile);
+        if (Error E = finishOutput(*Stream, StreamPath)) {
+          Messages.error(toString(std::move(E)));
+          AllOK = false;
+          return;
+        }
+        if (flagIsSet(Options.Verify, DWARFVerify::Output) ||
+            (flagIsSet(Options.Verify, DWARFVerify::OutputOnValidInput) &&
+             !Linker.InputVerificationFailed())) {
+          AllOK.fetch_and(verifyOutput(
+              OutputFile, Map->getTriple().getArchName(), Options, Messages));
+        }
+      };
+
+      ThreadPool.async(LinkLambda, OS);
+    }
+
+    ThreadPool.wait();
+    if (AllOK && NeedsTempFiles) {
+      if (auto E = MachOUtils::generateUniversalBinary(
+              TempFiles, OutputLocationOrErr->DWARFFile, Options.LinkOpts,
+              Messages)) {
+        Messages.error(toString(std::move(E)));
+        AllOK = false;
+      }
+    }
+  });
+
+  if (!Completed || !AllOK)
+    return createStringError("failed to link debug information for %s",
+                             InputFile.str().c_str());
+
+  if (Error E = AfterLink(OutputLocationOrErr->DWARFFile))
+    return E;
+
+  // Bump the .dSYM bundle directory's mtime so macOS Spotlight reimports
+  // the (possibly new) UUID. Rewriting the inner DWARF file alone leaves
+  // the bundle directory mtime frozen, and Spotlight keeps serving the
+  // previous build's UUID, falling through to slow dsymForUUID lookups.
+  {
+    StringRef DWARFFile = OutputLocationOrErr->DWARFFile;
+    // Walk components from the right: the innermost match is the bundle
+    // itself, even when a parent directory is also named *.dSYM.
+    StringRef BundlePath;
+    for (auto I = sys::path::rbegin(DWARFFile), E = sys::path::rend(DWARFFile);
+         I != E; ++I) {
+      StringRef Component = *I;
+      if (sys::path::extension(Component) == ".dSYM") {
+        BundlePath = DWARFFile.substr(0, Component.end() - DWARFFile.begin());
+        break;
+      }
+    }
+    if (!BundlePath.empty()) {
+      auto Now = std::chrono::system_clock::now();
+      if (auto EC = sys::fs::setLastAccessAndModificationTime(BundlePath, Now))
+        Messages.warning("could not update mtime of " + BundlePath + ": " +
+                         EC.message());
+    }
+  }
+
+  return Error::success();
 }

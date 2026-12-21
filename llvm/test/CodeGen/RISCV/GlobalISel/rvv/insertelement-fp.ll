@@ -5,6 +5,10 @@
 ; RUN:   -verify-machineinstrs < %s | FileCheck -check-prefixes=CHECK,RV64 %s
 ; RUN: llc -mtriple=riscv64 -mattr=+zve64x,+zvl128b,+d,+zfhmin -target-abi=lp64d \
 ; RUN:   -global-isel -verify-machineinstrs < %s | FileCheck -check-prefixes=NOVFP %s
+; RUN: llc -mtriple=riscv32 -mattr=+zve64x,+zvl128b,+d,+zfhmin -target-abi=ilp32d \
+; RUN:   -global-isel -verify-machineinstrs < %s | FileCheck -check-prefixes=NOVFP32 %s
+; RUN: llc -mtriple=riscv32 -mattr=+zve64x,+zvl128b \
+; RUN:   -global-isel -verify-machineinstrs < %s | FileCheck -check-prefixes=NOFP32 %s
 
 define void @insertelt_nxv4f16_0(ptr %p, half %elt) {
 ; CHECK-LABEL: insertelt_nxv4f16_0:
@@ -23,6 +27,23 @@ define void @insertelt_nxv4f16_0(ptr %p, half %elt) {
 ; NOVFP-NEXT:    vmv.s.x v8, a1
 ; NOVFP-NEXT:    vs1r.v v8, (a0)
 ; NOVFP-NEXT:    ret
+;
+; NOVFP32-LABEL: insertelt_nxv4f16_0:
+; NOVFP32:       # %bb.0:
+; NOVFP32-NEXT:    fmv.x.h a1, fa0
+; NOVFP32-NEXT:    vl1re16.v v8, (a0)
+; NOVFP32-NEXT:    vsetvli a2, zero, e16, m1, tu, ma
+; NOVFP32-NEXT:    vmv.s.x v8, a1
+; NOVFP32-NEXT:    vs1r.v v8, (a0)
+; NOVFP32-NEXT:    ret
+;
+; NOFP32-LABEL: insertelt_nxv4f16_0:
+; NOFP32:       # %bb.0:
+; NOFP32-NEXT:    vl1re16.v v8, (a0)
+; NOFP32-NEXT:    vsetvli a2, zero, e16, m1, tu, ma
+; NOFP32-NEXT:    vmv.s.x v8, a1
+; NOFP32-NEXT:    vs1r.v v8, (a0)
+; NOFP32-NEXT:    ret
   %v = load <vscale x 4 x half>, ptr %p
   %r = insertelement <vscale x 4 x half> %v, half %elt, i32 0
   store <vscale x 4 x half> %r, ptr %p
@@ -48,6 +69,25 @@ define void @insertelt_nxv4f16_imm(ptr %p, half %elt) {
 ; NOVFP-NEXT:    vslideup.vi v9, v8, 3
 ; NOVFP-NEXT:    vs1r.v v9, (a0)
 ; NOVFP-NEXT:    ret
+;
+; NOVFP32-LABEL: insertelt_nxv4f16_imm:
+; NOVFP32:       # %bb.0:
+; NOVFP32-NEXT:    fmv.x.h a1, fa0
+; NOVFP32-NEXT:    vsetivli zero, 4, e16, m1, tu, ma
+; NOVFP32-NEXT:    vmv.s.x v8, a1
+; NOVFP32-NEXT:    vl1re16.v v9, (a0)
+; NOVFP32-NEXT:    vslideup.vi v9, v8, 3
+; NOVFP32-NEXT:    vs1r.v v9, (a0)
+; NOVFP32-NEXT:    ret
+;
+; NOFP32-LABEL: insertelt_nxv4f16_imm:
+; NOFP32:       # %bb.0:
+; NOFP32-NEXT:    vsetivli zero, 4, e16, m1, tu, ma
+; NOFP32-NEXT:    vmv.s.x v8, a1
+; NOFP32-NEXT:    vl1re16.v v9, (a0)
+; NOFP32-NEXT:    vslideup.vi v9, v8, 3
+; NOFP32-NEXT:    vs1r.v v9, (a0)
+; NOFP32-NEXT:    ret
   %v = load <vscale x 4 x half>, ptr %p
   %r = insertelement <vscale x 4 x half> %v, half %elt, i32 3
   store <vscale x 4 x half> %r, ptr %p
@@ -92,6 +132,29 @@ define void @insertelt_nxv4f16_idx(ptr %p, half %elt, i32 %idx) {
 ; NOVFP-NEXT:    vslideup.vx v9, v8, a1
 ; NOVFP-NEXT:    vs1r.v v9, (a0)
 ; NOVFP-NEXT:    ret
+;
+; NOVFP32-LABEL: insertelt_nxv4f16_idx:
+; NOVFP32:       # %bb.0:
+; NOVFP32-NEXT:    fmv.x.h a2, fa0
+; NOVFP32-NEXT:    vsetvli a3, zero, e16, m1, ta, ma
+; NOVFP32-NEXT:    vmv.s.x v8, a2
+; NOVFP32-NEXT:    vl1re16.v v9, (a0)
+; NOVFP32-NEXT:    addi a2, a1, 1
+; NOVFP32-NEXT:    vsetvli zero, a2, e16, m1, tu, ma
+; NOVFP32-NEXT:    vslideup.vx v9, v8, a1
+; NOVFP32-NEXT:    vs1r.v v9, (a0)
+; NOVFP32-NEXT:    ret
+;
+; NOFP32-LABEL: insertelt_nxv4f16_idx:
+; NOFP32:       # %bb.0:
+; NOFP32-NEXT:    vsetvli a3, zero, e16, m1, ta, ma
+; NOFP32-NEXT:    vmv.s.x v8, a1
+; NOFP32-NEXT:    vl1re16.v v9, (a0)
+; NOFP32-NEXT:    addi a1, a2, 1
+; NOFP32-NEXT:    vsetvli zero, a1, e16, m1, tu, ma
+; NOFP32-NEXT:    vslideup.vx v9, v8, a2
+; NOFP32-NEXT:    vs1r.v v9, (a0)
+; NOFP32-NEXT:    ret
   %v = load <vscale x 4 x half>, ptr %p
   %r = insertelement <vscale x 4 x half> %v, half %elt, i32 %idx
   store <vscale x 4 x half> %r, ptr %p
@@ -115,6 +178,23 @@ define void @insertelt_nxv2f32_0(ptr %p, float %elt) {
 ; NOVFP-NEXT:    vmv.s.x v8, a1
 ; NOVFP-NEXT:    vs1r.v v8, (a0)
 ; NOVFP-NEXT:    ret
+;
+; NOVFP32-LABEL: insertelt_nxv2f32_0:
+; NOVFP32:       # %bb.0:
+; NOVFP32-NEXT:    fmv.x.w a1, fa0
+; NOVFP32-NEXT:    vl1re32.v v8, (a0)
+; NOVFP32-NEXT:    vsetvli a2, zero, e32, m1, tu, ma
+; NOVFP32-NEXT:    vmv.s.x v8, a1
+; NOVFP32-NEXT:    vs1r.v v8, (a0)
+; NOVFP32-NEXT:    ret
+;
+; NOFP32-LABEL: insertelt_nxv2f32_0:
+; NOFP32:       # %bb.0:
+; NOFP32-NEXT:    vl1re32.v v8, (a0)
+; NOFP32-NEXT:    vsetvli a2, zero, e32, m1, tu, ma
+; NOFP32-NEXT:    vmv.s.x v8, a1
+; NOFP32-NEXT:    vs1r.v v8, (a0)
+; NOFP32-NEXT:    ret
   %v = load <vscale x 2 x float>, ptr %p
   %r = insertelement <vscale x 2 x float> %v, float %elt, i32 0
   store <vscale x 2 x float> %r, ptr %p
@@ -140,6 +220,25 @@ define void @insertelt_nxv2f32_imm(ptr %p, float %elt) {
 ; NOVFP-NEXT:    vslideup.vi v9, v8, 1
 ; NOVFP-NEXT:    vs1r.v v9, (a0)
 ; NOVFP-NEXT:    ret
+;
+; NOVFP32-LABEL: insertelt_nxv2f32_imm:
+; NOVFP32:       # %bb.0:
+; NOVFP32-NEXT:    fmv.x.w a1, fa0
+; NOVFP32-NEXT:    vsetivli zero, 2, e32, m1, tu, ma
+; NOVFP32-NEXT:    vmv.s.x v8, a1
+; NOVFP32-NEXT:    vl1re32.v v9, (a0)
+; NOVFP32-NEXT:    vslideup.vi v9, v8, 1
+; NOVFP32-NEXT:    vs1r.v v9, (a0)
+; NOVFP32-NEXT:    ret
+;
+; NOFP32-LABEL: insertelt_nxv2f32_imm:
+; NOFP32:       # %bb.0:
+; NOFP32-NEXT:    vsetivli zero, 2, e32, m1, tu, ma
+; NOFP32-NEXT:    vmv.s.x v8, a1
+; NOFP32-NEXT:    vl1re32.v v9, (a0)
+; NOFP32-NEXT:    vslideup.vi v9, v8, 1
+; NOFP32-NEXT:    vs1r.v v9, (a0)
+; NOFP32-NEXT:    ret
   %v = load <vscale x 2 x float>, ptr %p
   %r = insertelement <vscale x 2 x float> %v, float %elt, i32 1
   store <vscale x 2 x float> %r, ptr %p
@@ -184,6 +283,29 @@ define void @insertelt_nxv2f32_idx(ptr %p, float %elt, i32 %idx) {
 ; NOVFP-NEXT:    vslideup.vx v9, v8, a1
 ; NOVFP-NEXT:    vs1r.v v9, (a0)
 ; NOVFP-NEXT:    ret
+;
+; NOVFP32-LABEL: insertelt_nxv2f32_idx:
+; NOVFP32:       # %bb.0:
+; NOVFP32-NEXT:    fmv.x.w a2, fa0
+; NOVFP32-NEXT:    vsetvli a3, zero, e32, m1, ta, ma
+; NOVFP32-NEXT:    vmv.s.x v8, a2
+; NOVFP32-NEXT:    vl1re32.v v9, (a0)
+; NOVFP32-NEXT:    addi a2, a1, 1
+; NOVFP32-NEXT:    vsetvli zero, a2, e32, m1, tu, ma
+; NOVFP32-NEXT:    vslideup.vx v9, v8, a1
+; NOVFP32-NEXT:    vs1r.v v9, (a0)
+; NOVFP32-NEXT:    ret
+;
+; NOFP32-LABEL: insertelt_nxv2f32_idx:
+; NOFP32:       # %bb.0:
+; NOFP32-NEXT:    vsetvli a3, zero, e32, m1, ta, ma
+; NOFP32-NEXT:    vmv.s.x v8, a1
+; NOFP32-NEXT:    vl1re32.v v9, (a0)
+; NOFP32-NEXT:    addi a1, a2, 1
+; NOFP32-NEXT:    vsetvli zero, a1, e32, m1, tu, ma
+; NOFP32-NEXT:    vslideup.vx v9, v8, a2
+; NOFP32-NEXT:    vs1r.v v9, (a0)
+; NOFP32-NEXT:    ret
   %v = load <vscale x 2 x float>, ptr %p
   %r = insertelement <vscale x 2 x float> %v, float %elt, i32 %idx
   store <vscale x 2 x float> %r, ptr %p
@@ -209,6 +331,25 @@ define void @insertelt_nxv8f32_imm(ptr %p, float %elt) {
 ; NOVFP-NEXT:    vslideup.vi v8, v12, 3
 ; NOVFP-NEXT:    vs4r.v v8, (a0)
 ; NOVFP-NEXT:    ret
+;
+; NOVFP32-LABEL: insertelt_nxv8f32_imm:
+; NOVFP32:       # %bb.0:
+; NOVFP32-NEXT:    fmv.x.w a1, fa0
+; NOVFP32-NEXT:    vl4re32.v v8, (a0)
+; NOVFP32-NEXT:    vsetivli zero, 4, e32, m1, tu, ma
+; NOVFP32-NEXT:    vmv.s.x v12, a1
+; NOVFP32-NEXT:    vslideup.vi v8, v12, 3
+; NOVFP32-NEXT:    vs4r.v v8, (a0)
+; NOVFP32-NEXT:    ret
+;
+; NOFP32-LABEL: insertelt_nxv8f32_imm:
+; NOFP32:       # %bb.0:
+; NOFP32-NEXT:    vl4re32.v v8, (a0)
+; NOFP32-NEXT:    vsetivli zero, 4, e32, m1, tu, ma
+; NOFP32-NEXT:    vmv.s.x v12, a1
+; NOFP32-NEXT:    vslideup.vi v8, v12, 3
+; NOFP32-NEXT:    vs4r.v v8, (a0)
+; NOFP32-NEXT:    ret
   %v = load <vscale x 8 x float>, ptr %p
   %r = insertelement <vscale x 8 x float> %v, float %elt, i32 3
   store <vscale x 8 x float> %r, ptr %p
@@ -232,6 +373,31 @@ define void @insertelt_nxv1f64_0(ptr %p, double %elt) {
 ; NOVFP-NEXT:    vmv.s.x v8, a1
 ; NOVFP-NEXT:    vs1r.v v8, (a0)
 ; NOVFP-NEXT:    ret
+;
+; NOVFP32-LABEL: insertelt_nxv1f64_0:
+; NOVFP32:       # %bb.0:
+; NOVFP32-NEXT:    addi sp, sp, -16
+; NOVFP32-NEXT:    .cfi_def_cfa_offset 16
+; NOVFP32-NEXT:    vl1re64.v v8, (a0)
+; NOVFP32-NEXT:    fsd fa0, 8(sp)
+; NOVFP32-NEXT:    lw a1, 8(sp)
+; NOVFP32-NEXT:    lw a2, 12(sp)
+; NOVFP32-NEXT:    vsetivli zero, 2, e32, m1, tu, ma
+; NOVFP32-NEXT:    vslide1down.vx v8, v8, a1
+; NOVFP32-NEXT:    vslide1down.vx v8, v8, a2
+; NOVFP32-NEXT:    vs1r.v v8, (a0)
+; NOVFP32-NEXT:    addi sp, sp, 16
+; NOVFP32-NEXT:    .cfi_def_cfa_offset 0
+; NOVFP32-NEXT:    ret
+;
+; NOFP32-LABEL: insertelt_nxv1f64_0:
+; NOFP32:       # %bb.0:
+; NOFP32-NEXT:    vl1re64.v v8, (a0)
+; NOFP32-NEXT:    vsetivli zero, 2, e32, m1, tu, ma
+; NOFP32-NEXT:    vslide1down.vx v8, v8, a1
+; NOFP32-NEXT:    vslide1down.vx v8, v8, a2
+; NOFP32-NEXT:    vs1r.v v8, (a0)
+; NOFP32-NEXT:    ret
   %v = load <vscale x 1 x double>, ptr %p
   %r = insertelement <vscale x 1 x double> %v, double %elt, i32 0
   store <vscale x 1 x double> %r, ptr %p
@@ -257,6 +423,35 @@ define void @insertelt_nxv1f64_imm(ptr %p, double %elt) {
 ; NOVFP-NEXT:    vslideup.vi v9, v8, 1
 ; NOVFP-NEXT:    vs1r.v v9, (a0)
 ; NOVFP-NEXT:    ret
+;
+; NOVFP32-LABEL: insertelt_nxv1f64_imm:
+; NOVFP32:       # %bb.0:
+; NOVFP32-NEXT:    addi sp, sp, -16
+; NOVFP32-NEXT:    .cfi_def_cfa_offset 16
+; NOVFP32-NEXT:    vl1re64.v v8, (a0)
+; NOVFP32-NEXT:    fsd fa0, 8(sp)
+; NOVFP32-NEXT:    lw a1, 8(sp)
+; NOVFP32-NEXT:    lw a2, 12(sp)
+; NOVFP32-NEXT:    vsetivli zero, 2, e32, m1, ta, ma
+; NOVFP32-NEXT:    vslide1down.vx v9, v8, a1
+; NOVFP32-NEXT:    vslide1down.vx v9, v9, a2
+; NOVFP32-NEXT:    vsetivli zero, 2, e64, m1, tu, ma
+; NOVFP32-NEXT:    vslideup.vi v8, v9, 1
+; NOVFP32-NEXT:    vs1r.v v8, (a0)
+; NOVFP32-NEXT:    addi sp, sp, 16
+; NOVFP32-NEXT:    .cfi_def_cfa_offset 0
+; NOVFP32-NEXT:    ret
+;
+; NOFP32-LABEL: insertelt_nxv1f64_imm:
+; NOFP32:       # %bb.0:
+; NOFP32-NEXT:    vl1re64.v v8, (a0)
+; NOFP32-NEXT:    vsetivli zero, 2, e32, m1, ta, ma
+; NOFP32-NEXT:    vslide1down.vx v9, v8, a1
+; NOFP32-NEXT:    vslide1down.vx v9, v9, a2
+; NOFP32-NEXT:    vsetivli zero, 2, e64, m1, tu, ma
+; NOFP32-NEXT:    vslideup.vi v8, v9, 1
+; NOFP32-NEXT:    vs1r.v v8, (a0)
+; NOFP32-NEXT:    ret
   %v = load <vscale x 1 x double>, ptr %p
   %r = insertelement <vscale x 1 x double> %v, double %elt, i32 1
   store <vscale x 1 x double> %r, ptr %p
@@ -301,6 +496,37 @@ define void @insertelt_nxv1f64_idx(ptr %p, double %elt, i32 %idx) {
 ; NOVFP-NEXT:    vslideup.vx v9, v8, a1
 ; NOVFP-NEXT:    vs1r.v v9, (a0)
 ; NOVFP-NEXT:    ret
+;
+; NOVFP32-LABEL: insertelt_nxv1f64_idx:
+; NOVFP32:       # %bb.0:
+; NOVFP32-NEXT:    addi sp, sp, -16
+; NOVFP32-NEXT:    .cfi_def_cfa_offset 16
+; NOVFP32-NEXT:    vl1re64.v v8, (a0)
+; NOVFP32-NEXT:    fsd fa0, 8(sp)
+; NOVFP32-NEXT:    lw a2, 8(sp)
+; NOVFP32-NEXT:    lw a3, 12(sp)
+; NOVFP32-NEXT:    vsetivli zero, 2, e32, m1, ta, ma
+; NOVFP32-NEXT:    vslide1down.vx v9, v8, a2
+; NOVFP32-NEXT:    vslide1down.vx v9, v9, a3
+; NOVFP32-NEXT:    addi a2, a1, 1
+; NOVFP32-NEXT:    vsetvli zero, a2, e64, m1, tu, ma
+; NOVFP32-NEXT:    vslideup.vx v8, v9, a1
+; NOVFP32-NEXT:    vs1r.v v8, (a0)
+; NOVFP32-NEXT:    addi sp, sp, 16
+; NOVFP32-NEXT:    .cfi_def_cfa_offset 0
+; NOVFP32-NEXT:    ret
+;
+; NOFP32-LABEL: insertelt_nxv1f64_idx:
+; NOFP32:       # %bb.0:
+; NOFP32-NEXT:    vl1re64.v v8, (a0)
+; NOFP32-NEXT:    vsetivli zero, 2, e32, m1, ta, ma
+; NOFP32-NEXT:    vslide1down.vx v9, v8, a1
+; NOFP32-NEXT:    vslide1down.vx v9, v9, a2
+; NOFP32-NEXT:    addi a1, a3, 1
+; NOFP32-NEXT:    vsetvli zero, a1, e64, m1, tu, ma
+; NOFP32-NEXT:    vslideup.vx v8, v9, a3
+; NOFP32-NEXT:    vs1r.v v8, (a0)
+; NOFP32-NEXT:    ret
   %v = load <vscale x 1 x double>, ptr %p
   %r = insertelement <vscale x 1 x double> %v, double %elt, i32 %idx
   store <vscale x 1 x double> %r, ptr %p

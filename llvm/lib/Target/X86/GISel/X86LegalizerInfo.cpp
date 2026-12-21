@@ -46,6 +46,7 @@ X86LegalizerInfo::X86LegalizerInfo(const X86Subtarget &STI,
   bool HasAVX512 = Subtarget.hasAVX512();
   bool HasDQI = Subtarget.hasAVX512() && Subtarget.hasDQI();
   bool HasBWI = Subtarget.hasAVX512() && Subtarget.hasBWI();
+  bool HasCDI = Subtarget.hasCDI();
   bool UseX87 = !Subtarget.useSoftFloat() && Subtarget.hasX87();
   bool HasPOPCNT = Subtarget.hasPOPCNT();
   bool HasLZCNT = Subtarget.hasLZCNT();
@@ -254,6 +255,11 @@ X86LegalizerInfo::X86LegalizerInfo(const X86Subtarget &STI,
   getActionDefinitionsBuilder({G_SMULH, G_UMULH})
       .legalFor({s8, s16, s32})
       .legalFor(Is64Bit, {s64})
+      .legalFor(HasSSE2, {v8s16})
+      .legalFor(HasAVX2, {v16s16})
+      .legalFor(HasBWI, {v32s16})
+      .clampMinNumElements(0, s16, 8)
+      .clampMaxNumElements(0, s16, HasBWI ? 32 : (HasAVX2 ? 16 : 8))
       .widenScalarToNextPow2(0, /*Min=*/32)
       .clampScalar(0, s8, sMaxScalar)
       .scalarize(0);
@@ -334,6 +340,12 @@ X86LegalizerInfo::X86LegalizerInfo(const X86Subtarget &STI,
   getActionDefinitionsBuilder(G_CTLZ)
       .legalFor(HasLZCNT, {{s16, s16}, {s32, s32}})
       .legalFor(HasLZCNT && Is64Bit, {{s64, s64}})
+      .legalFor(HasCDI, {{v4s32, v4s32},
+                         {v8s32, v8s32},
+                         {v16s32, v16s32},
+                         {v2s64, v2s64},
+                         {v4s64, v4s64},
+                         {v8s64, v8s64}})
       .widenScalarToNextPow2(1, /*Min=*/16)
       .clampScalar(1, s16, sMaxScalar)
       .scalarSameSizeAs(0, 1);
