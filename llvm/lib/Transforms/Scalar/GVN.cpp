@@ -76,6 +76,7 @@
 #include "llvm/Transforms/Utils/AssumeBundleBuilder.h"
 #include "llvm/Transforms/Utils/BasicBlockUtils.h"
 #include "llvm/Transforms/Utils/Local.h"
+#include "llvm/Transforms/Utils/MetadataUtils.h"
 #include "llvm/Transforms/Utils/SSAUpdater.h"
 #include "llvm/Transforms/Utils/VNCoercion.h"
 #include <algorithm>
@@ -326,6 +327,12 @@ private:
     const Value *SelTrueAddr = nullptr;
     const Value *SelFalseAddr = nullptr;
 
+    bool isSameSelect(const ReachingMemVal &Other) const {
+      return Kind == DepKind::Select && Other.Kind == DepKind::Select &&
+             Sel == Other.Sel && SelTrueAddr == Other.SelTrueAddr &&
+             SelFalseAddr == Other.SelFalseAddr;
+    }
+
     static ReachingMemVal getUnknown(BasicBlock *BB, const Value *Addr,
                                      Instruction *Inst = nullptr) {
       return {DepKind::Other, BB, Addr, Inst, -1};
@@ -363,10 +370,11 @@ private:
 
   using DependencyBlockSet = DenseMap<BasicBlock *, DependencyBlockInfo>;
 
-  std::optional<GVNPassImpl::ReachingMemVal> scanMemoryAccessesUsers(
-      const MemoryLocation &Loc, bool IsInvariantLoad, BasicBlock *BB,
-      const SmallVectorImpl<MemoryAccess *> &ClobbersList, MemorySSA &MSSA,
-      BatchAAResults &AA, LoadInst *L = nullptr);
+  std::optional<GVNPassImpl::ReachingMemVal>
+  scanMemoryAccessesUsers(const MemoryLocation &Loc, bool IsInvariantLoad,
+                          BasicBlock *BB, ArrayRef<MemoryAccess *> ClobbersList,
+                          MemorySSA &MSSA, BatchAAResults &AA,
+                          LoadInst *L = nullptr);
 
   std::optional<GVNPassImpl::ReachingMemVal>
   accessMayModifyLocation(MemoryAccess *ClobberMA, const MemoryLocation &Loc,
@@ -464,7 +472,7 @@ private:
 /// implicitly associated with a rematerialization point which is the
 /// location of the instruction from which it was formed.
 struct GVNPassImpl::AvailableValue {
-  enum class ValType {
+  enum class ValType : uint8_t {
     SimpleVal, // A simple offsetted value that is accessed.
     LoadVal,   // A value produced by a load.
     MemIntrin, // A memory intrinsic which is loaded from.
@@ -478,6 +486,9 @@ struct GVNPassImpl::AvailableValue {
   Value *Val;
   /// Kind of the live-out value.
   ValType Kind;
+  /// Whether V1/V2 is the result of a dominating load from the select's
+  /// address (as opposed to a value forwarded from a store).
+  bool V1IsLoad = false, V2IsLoad = false;
 
   /// Offset - The byte offset in Val that is interesting for the load query.
   unsigned Offset = 0;
@@ -516,13 +527,16 @@ struct GVNPassImpl::AvailableValue {
     return Res;
   }
 
-  static AvailableValue getSelect(SelectInst *Sel, Value *V1, Value *V2) {
+  static AvailableValue getSelect(SelectInst *Sel, Value *V1, Value *V2,
+                                  bool V1IsLoad, bool V2IsLoad) {
     AvailableValue Res;
     Res.Val = Sel;
     Res.Kind = ValType::SelectVal;
     Res.Offset = 0;
     Res.V1 = V1;
     Res.V2 = V2;
+    Res.V1IsLoad = V1IsLoad;
+    Res.V2IsLoad = V2IsLoad;
     return Res;
   }
 
@@ -729,12 +743,9 @@ void GVNValueTable::add(Value *V, uint32_t Num) {
     NumberingPhi[Num] = PN;
 }
 
-/// Include the incoming memory state into the hash of the expression for the
-/// given instruction. If the incoming memory state is:
-/// * LiveOnEntry, add the value number of the entry block,
-/// * a MemoryPhi, add the value number of the basic block corresponding to that
-/// MemoryPhi,
-/// * a MemoryDef, add the value number of the memory setting instruction.
+/// Append the memory state ID for the given instruction to the expression.
+/// That memory state ID is associated with the MemorySSA clobbering access for
+/// the instruction.
 void GVNValueTable::addMemoryStateToExp(Instruction *I, Expression &Exp) {
   assert(MSSA && "addMemoryStateToExp should not be called without MemorySSA");
   assert(MSSA->getMemoryAccess(I) && "Instruction does not access memory");
@@ -883,7 +894,7 @@ uint32_t GVNValueTable::lookupOrAddCall(CallInst *C) {
 }
 
 /// Returns the value number for the specified load or store instruction.
-uint32_t GVNValueTable::computeLoadStoreVN(Instruction *I) {
+uint32_t GVNValueTable::computeLoadStoreVN(Instruction *I, bool IsLoad) {
   if (!MSSA || !IsMSSAEnabled) {
     ValueNumbering[I] = NextValueNumber;
     return NextValueNumber++;
@@ -894,7 +905,8 @@ uint32_t GVNValueTable::computeLoadStoreVN(Instruction *I) {
   Exp.Opcode = I->getOpcode();
   for (Use &Op : I->operands())
     Exp.VarArgs.push_back(lookupOrAdd(Op));
-  addMemoryStateToExp(I, Exp);
+  if (IsLoad)
+    addMemoryStateToExp(I, Exp);
 
   auto [V, _] = assignExpNewValueNum(Exp);
   ValueNumbering[I] = V;
@@ -906,10 +918,24 @@ bool GVNValueTable::exists(Value *V) const {
   return ValueNumbering.contains(V);
 }
 
+/// Retrieves or creates a unique ID to represent the memory state associated
+/// with the specified memory access. Allocates the memory state ID from the
+/// same set as value numbers and records it in a map keyed as follows:
+/// * If the memory access is live-on-entry or a MemoryPhi, the key
+///   is the associated basic block.
+/// * Otherwise, the key is the memory instruction associated with the access.
 uint32_t GVNValueTable::lookupOrAdd(MemoryAccess *MA) {
-  return MSSA->isLiveOnEntryDef(MA) || isa<MemoryPhi>(MA)
-             ? lookupOrAdd(MA->getBlock())
-             : lookupOrAdd(cast<MemoryUseOrDef>(MA)->getMemoryInst());
+  Value *Key = nullptr;
+
+  if (MSSA->isLiveOnEntryDef(MA) || isa<MemoryPhi>(MA))
+    Key = MA->getBlock();
+  else
+    Key = cast<MemoryUseOrDef>(MA)->getMemoryInst();
+
+  auto [It, Inserted] = MemoryStateID.try_emplace(Key, NextValueNumber);
+  if (Inserted)
+    ++NextValueNumber;
+  return It->second;
 }
 
 /// lookupOrAdd - Returns the value number for the specified value, assigning
@@ -922,8 +948,6 @@ uint32_t GVNValueTable::lookupOrAdd(Value *V) {
   auto *I = dyn_cast<Instruction>(V);
   if (!I) {
     ValueNumbering[V] = NextValueNumber;
-    if (isa<BasicBlock>(V))
-      NumberingBB[NextValueNumber] = cast<BasicBlock>(V);
     return NextValueNumber++;
   }
 
@@ -970,6 +994,8 @@ uint32_t GVNValueTable::lookupOrAdd(Value *V) {
     case Instruction::InsertElement:
     case Instruction::ShuffleVector:
     case Instruction::InsertValue:
+    case Instruction::BitExtract:
+    case Instruction::BitInsert:
       Exp = createExpr(I);
       break;
     case Instruction::ICmp:
@@ -988,8 +1014,9 @@ uint32_t GVNValueTable::lookupOrAdd(Value *V) {
       NumberingPhi[NextValueNumber] = cast<PHINode>(V);
       return NextValueNumber++;
     case Instruction::Load:
+      return computeLoadStoreVN(I, /*IsLoad=*/true);
     case Instruction::Store:
-      return computeLoadStoreVN(I);
+      return computeLoadStoreVN(I, /*IsLoad=*/false);
     default:
       ValueNumbering[V] = NextValueNumber;
       return NextValueNumber++;
@@ -1041,7 +1068,7 @@ void GVNValueTable::clear() {
   ValueNumbering.clear();
   ExpressionNumbering.clear();
   NumberingPhi.clear();
-  NumberingBB.clear();
+  MemoryStateID.clear();
   PhiTranslateTable.clear();
   NextValueNumber = 1;
   Expressions.clear();
@@ -1053,17 +1080,16 @@ void GVNValueTable::clear() {
 void GVNValueTable::erase(Value *V) {
   uint32_t Num = ValueNumbering.lookup(V);
   ValueNumbering.erase(V);
+  MemoryStateID.erase(V);
   // If V is PHINode, V <--> value number is an one-to-one mapping.
   if (isa<PHINode>(V))
     NumberingPhi.erase(Num);
-  else if (isa<BasicBlock>(V))
-    NumberingBB.erase(Num);
 }
 
 /// verifyRemoved - Verify that the value is removed from all internal data
 /// structures.
 void GVNValueTable::verifyRemoved(const Value *V) const {
-  assert(!ValueNumbering.contains(V) &&
+  assert(!ValueNumbering.contains(V) && !MemoryStateID.contains(V) &&
          "Inst still occurs in value numbering map!");
 }
 
@@ -1482,6 +1508,10 @@ Value *AvailableValue::MaterializeAdjustedValue(LoadInst *Load,
     // Introduce a new value select for a load from an eligible pointer select.
     SelectInst *Sel = getSelectInstr();
     assert(V1 && V2 && "both value operands of the select must be present");
+    if (V1IsLoad)
+      combineMetadataForCSE(cast<LoadInst>(V1), Load, /*DoesKMove=*/false);
+    if (V2IsLoad)
+      combineMetadataForCSE(cast<LoadInst>(V2), Load, /*DoesKMove=*/false);
     Res = SelectInst::Create(Sel->getCondition(), V1, V2, "",
                              InsertPt->getIterator(),
                              ProfcheckDisableMetadataFixes ? nullptr : Sel);
@@ -1589,9 +1619,11 @@ static void reportMayClobberedLoad(LoadInst *Load, Instruction *DepInst,
 // Find a dominating value for Loc memory location in the extended basic block
 // (chain of basic blocks with single predecessors) starting From instruction.
 // Returns the value from a matching load or a simple store to the same pointer.
+// IsLoad is set to whether the value is the result of a matching load.
 static Value *findDominatingValue(const ScalarOptions &Opts,
                                   const MemoryLocation &Loc, Type *LoadTy,
-                                  Instruction *From, AAResults *AA) {
+                                  Instruction *From, AAResults *AA,
+                                  bool &IsLoad) {
   uint32_t NumVisitedInsts = 0;
   BasicBlock *FromBB = From->getParent();
   BatchAAResults BatchAA(*AA);
@@ -1610,8 +1642,10 @@ static Value *findDominatingValue(const ScalarOptions &Opts,
         return nullptr;
       }
       if (auto *LI = dyn_cast<LoadInst>(Inst))
-        if (LI->getPointerOperand() == Loc.Ptr && LI->getType() == LoadTy)
+        if (LI->getPointerOperand() == Loc.Ptr && LI->getType() == LoadTy) {
+          IsLoad = true;
           return LI;
+        }
     }
   return nullptr;
 }
@@ -1624,19 +1658,24 @@ GVNPassImpl::analyzeSelectAvailability(LoadInst *Load, SelectInst *Sel,
          "Invalid address type of true side of select dependency");
   assert(FalseAddr->getType() == Load->getPointerOperandType() &&
          "Invalid address type of false side of select dependency");
+  if (Load->isAtomic())
+    return std::nullopt;
   // We can convert a load through a select address into a select of the two
   // loaded values only if both sides have a dominating, non-clobbered value of
   // the right type in the extended basic block ending at From.
   auto Loc = MemoryLocation::get(Load);
-  Value *V1 = findDominatingValue(*Opts, Loc.getWithNewPtr(TrueAddr),
-                                  Load->getType(), From, getAliasAnalysis());
+  bool V1IsLoad = false, V2IsLoad = false;
+  Value *V1 =
+      findDominatingValue(*Opts, Loc.getWithNewPtr(TrueAddr), Load->getType(),
+                          From, getAliasAnalysis(), V1IsLoad);
   if (!V1)
     return std::nullopt;
-  Value *V2 = findDominatingValue(*Opts, Loc.getWithNewPtr(FalseAddr),
-                                  Load->getType(), From, getAliasAnalysis());
+  Value *V2 =
+      findDominatingValue(*Opts, Loc.getWithNewPtr(FalseAddr), Load->getType(),
+                          From, getAliasAnalysis(), V2IsLoad);
   if (!V2)
     return std::nullopt;
-  return AvailableValue::getSelect(Sel, V1, V2);
+  return AvailableValue::getSelect(Sel, V1, V2, V1IsLoad, V2IsLoad);
 }
 
 std::optional<AvailableValue>
@@ -1728,8 +1767,7 @@ GVNPassImpl::analyzeLoadAvailability(LoadInst *Load, const ReachingMemVal &Dep,
   if (isa<AllocaInst>(DepInst) || isLifetimeStart(DepInst))
     return AvailableValue::get(UndefValue::get(Load->getType()));
 
-  if (Constant *InitVal =
-          getInitialValueOfAllocation(DepInst, TLI, Load->getType()))
+  if (Constant *InitVal = getInitialValueOfAllocation(DepInst, Load->getType()))
     return AvailableValue::get(InitVal);
 
   if (StoreInst *S = dyn_cast<StoreInst>(DepInst)) {
@@ -2553,9 +2591,9 @@ static void patchAndReplaceAllUsesWith(Instruction *I, Value *Repl) {
   I->replaceAllUsesWith(Repl);
 }
 
-/// If a load has !invariant.group, try to find the most-dominating instruction
-/// with the same metadata and equivalent pointer (modulo bitcasts and zero
-/// GEPs). If one is found that dominates the load, its value can be reused.
+/// If a load has !invariant.group, try to find the most-dominating load or
+/// store with !invariant.group whose pointer operand is the load's pointer
+/// operand after stripPointerCasts(). If one is found, its value can be reused.
 static Instruction *findInvariantGroupValue(LoadInst *L, DominatorTree &DT) {
   Value *PointerOperand = L->getPointerOperand()->stripPointerCasts();
 
@@ -2566,39 +2604,20 @@ static Instruction *findInvariantGroupValue(LoadInst *L, DominatorTree &DT) {
   if (isa<Constant>(PointerOperand))
     return nullptr;
 
-  // Queue to process all pointers that are equivalent to load operand.
-  SmallVector<Value *, 8> PointerUsesQueue;
-  PointerUsesQueue.push_back(PointerOperand);
-
   Instruction *MostDominatingInstruction = L;
 
   // FIXME: This loop is potentially O(n^2) due to repeated dominates checks.
-  while (!PointerUsesQueue.empty()) {
-    Value *Ptr = PointerUsesQueue.pop_back_val();
-    assert(Ptr && !isa<GlobalValue>(Ptr) &&
-           "Null or GlobalValue should not be inserted");
+  for (User *U : PointerOperand->users()) {
+    auto *I = dyn_cast<Instruction>(U);
+    if (!I || I == L || !DT.dominates(I, MostDominatingInstruction))
+      continue;
 
-    for (User *U : Ptr->users()) {
-      auto *I = dyn_cast<Instruction>(U);
-      if (!I || I == L || !DT.dominates(I, MostDominatingInstruction))
-        continue;
-
-      // Add bitcasts and zero GEPs to queue.
-      // TODO: Should drop bitcast?
-      if (isa<BitCastInst>(I) ||
-          (isa<GetElementPtrInst>(I) &&
-           cast<GetElementPtrInst>(I)->hasAllZeroIndices())) {
-        PointerUsesQueue.push_back(I);
-        continue;
-      }
-
-      // If we hit a load/store with an invariant.group metadata and the same
-      // pointer operand, we can assume that value pointed to by the pointer
-      // operand didn't change.
-      if (I->hasMetadata(LLVMContext::MD_invariant_group) &&
-          Ptr == getLoadStorePointerOperand(I) && !I->isVolatile())
-        MostDominatingInstruction = I;
-    }
+    // If we hit a load/store with an invariant.group metadata and the same
+    // pointer operand, we can assume that value pointed to by the pointer
+    // operand didn't change.
+    if (I->hasMetadata(LLVMContext::MD_invariant_group) &&
+        PointerOperand == getLoadStorePointerOperand(I) && !I->isVolatile())
+      MostDominatingInstruction = I;
   }
 
   return MostDominatingInstruction != L ? MostDominatingInstruction : nullptr;
@@ -2639,8 +2658,8 @@ maybeLoadStoreLocation(Instruction *I, bool AllowStores,
 /// load.
 std::optional<GVNPassImpl::ReachingMemVal> GVNPassImpl::scanMemoryAccessesUsers(
     const MemoryLocation &Loc, bool IsInvariantLoad, BasicBlock *BB,
-    const SmallVectorImpl<MemoryAccess *> &ClobbersList, MemorySSA &MSSA,
-    BatchAAResults &AA, LoadInst *L) {
+    ArrayRef<MemoryAccess *> ClobbersList, MemorySSA &MSSA, BatchAAResults &AA,
+    LoadInst *L) {
 
   // Prefer a candidate that is closer to the load within the same block.
   auto UpdateChoice = [&](std::optional<ReachingMemVal> &Choice,
@@ -2757,7 +2776,7 @@ std::optional<GVNPassImpl::ReachingMemVal> GVNPassImpl::accessMayModifyLocation(
     }
 
     // Skip over volatile loads (the original load is non-volatile, non-atomic).
-    if (!ClobberI->isAtomic() && isa<LoadInst>(ClobberI))
+    if (auto *LI = dyn_cast<LoadInst>(ClobberI); LI && !LI->isAtomic())
       return std::nullopt;
 
     // A store that writes back a value already at the memory location leaves
@@ -2782,9 +2801,13 @@ std::optional<GVNPassImpl::ReachingMemVal> GVNPassImpl::accessMayModifyLocation(
   if (auto *II = dyn_cast<IntrinsicInst>(ClobberI)) {
     if (II->getIntrinsicID() == Intrinsic::lifetime_start) {
       MemoryLocation IIObjLoc = MemoryLocation::getForArgument(II, 0, TLI);
-      if (AA.isMustAlias(IIObjLoc, Loc))
+      AliasResult AR = AA.alias(IIObjLoc, Loc);
+      if (AR == AliasResult::MustAlias || AR == AliasResult::PartialAlias)
         return ReachingMemVal::getDef(Loc.Ptr, ClobberI);
-      return std::nullopt;
+      if (AR == AliasResult::NoAlias)
+        return std::nullopt;
+      // Treat lifetime.start that may overlap the location as a clobber.
+      return ReachingMemVal::getClobber(Loc.Ptr, ClobberI);
     }
   }
 
@@ -2814,6 +2837,32 @@ std::optional<GVNPassImpl::ReachingMemVal> GVNPassImpl::accessMayModifyLocation(
   return ReachingMemVal::getClobber(Loc.Ptr, ClobberI);
 }
 
+/// To enable load through select redundant elimination, we let the load's
+/// dependency be a select instruction (rather than a usual memory instruction),
+/// by having the MSSA backward walk report a select. For this to be correct,
+/// the select must come after the nearest access (ClobberMA) that may write the
+/// location we load from, thus ensuring nothing clobbers the memory location
+/// between the select and the load.
+static SelectInst *getSelectAddrDependency(Value *Addr, const BasicBlock *BB,
+                                           const MemoryAccess *ClobberMA,
+                                           const MemorySSA &MSSA) {
+  // The select must live in the block the walk is deciding a dependency for.
+  auto *Select = dyn_cast<SelectInst>(Addr);
+  if (!Select || Select->getParent() != BB)
+    return nullptr;
+  // If the nearest clobbering access lives in a predecessor, or it lies at the
+  // beginning of the block, we have determined it is reached before the select.
+  if (ClobberMA->getBlock() != BB || isa<MemoryPhi>(ClobberMA) ||
+      MSSA.isLiveOnEntryDef(ClobberMA))
+    return Select;
+  // If the nearest access and the select live in the same block, and the former
+  // comes before the latter, report the select.
+  auto *ClobberI = cast<MemoryUseOrDef>(ClobberMA)->getMemoryInst();
+  if (ClobberI->comesBefore(Select))
+    return Select;
+  return nullptr;
+}
+
 /// Collect the predecessors of block, while doing phi-translation of the memory
 /// address and the memory clobber. Return false if the block should be marked
 /// as clobbering the memory location in an unknown way.
@@ -2837,9 +2886,18 @@ bool GVNPassImpl::collectPredecessors(BasicBlock *BB, const PHITransAddr &Addr,
     if (llvm::any_of(Preds, [Pred](const auto &P) { return P.first == Pred; }))
       continue;
 
+    std::optional<ReachingMemVal> SelectVal;
     PHITransAddr TransAddr = Addr;
-    if (TransAddr.needsPHITranslationFromBlock(BB))
+    if (TransAddr.needsPHITranslationFromBlock(BB)) {
       TransAddr.translateValue(BB, Pred, DT, false);
+      // On the chance that the translation failed because the address depends
+      // on a select, try translating the original address per each select arm.
+      if (auto SelAddrs = Addr.translateSelectArms(TransAddr, BB, Pred, DT)) {
+        auto [Select, Addrs] = SelAddrs->getSelectAndAddrs();
+        SelectVal =
+            ReachingMemVal::getSelect(Pred, Select, Addrs.first, Addrs.second);
+      }
+    }
 
     auto It = Blocks.find(Pred);
     if (It != Blocks.end()) {
@@ -2848,14 +2906,34 @@ bool GVNPassImpl::collectPredecessors(BasicBlock *BB, const PHITransAddr &Addr,
       // (by returning false).
       if (It->second.Addr.getAddr() != TransAddr.getAddr())
         return false;
+
+      // At this point, the earlier translated address and the current one are
+      // equal, so a null one means that the translation failed on both
+      // visits. If we happen to handle a dependency on a select (recorded on
+      // the earlier visit), the latter is only valid for the current path if
+      // this visit found the same select dependency.
+      if (!TransAddr.getAddr()) {
+        const auto &MaybePrevSelectVal = It->second.MemVal;
+        assert((!MaybePrevSelectVal ||
+                MaybePrevSelectVal->Kind == DepKind::Select) &&
+               "Block with a failed translation may only carry a select "
+               "dependency.");
+        if (MaybePrevSelectVal) {
+          bool IsSameSelect =
+              SelectVal && MaybePrevSelectVal->isSameSelect(*SelectVal);
+          if (!IsSameSelect)
+            return false;
+        }
+      }
+
       // Otherwise, just stop the traversal.
       continue;
     }
 
-    Preds.emplace_back(
-        Pred, DependencyBlockInfo(TransAddr,
-                                  MPhi ? MPhi->getIncomingValueForBlock(Pred)
-                                       : ClobberMA));
+    DependencyBlockInfo Info(
+        TransAddr, MPhi ? MPhi->getIncomingValueForBlock(Pred) : ClobberMA);
+    Info.MemVal = SelectVal;
+    Preds.emplace_back(Pred, std::move(Info));
   }
 
   // We collected the predecessors and stored them in Preds. Now, populate the
@@ -2949,9 +3027,8 @@ bool GVNPassImpl::findReachingValuesForLoad(
   // block (as the load may be visited from a backedge).
   for (;;) {
     // Scan users of the clobbering memory access.
-    if (auto RMV = scanMemoryAccessesUsers(
-            Loc, IsInvariantLoad, StartBlock,
-            SmallVector<MemoryAccess *, 1>{ClobberMA}, MSSA, AA, L)) {
+    if (auto RMV = scanMemoryAccessesUsers(Loc, IsInvariantLoad, StartBlock,
+                                           ClobberMA, MSSA, AA, L)) {
       Values.emplace_back(*RMV);
       return true;
     }
@@ -2965,6 +3042,12 @@ bool GVNPassImpl::findReachingValuesForLoad(
     if (auto RMV =
             accessMayModifyLocation(ClobberMA, Loc, L->getAlign(),
                                     IsInvariantLoad, StartBlock, MSSA, AA)) {
+      // If the clobbering access is found above a select that computes the
+      // address (thus nothing between the select and the load modifies the
+      // location), report the select as a dependency instead.
+      if (SelectInst *Select = getSelectAddrDependency(
+              L->getPointerOperand(), StartBlock, ClobberMA, MSSA))
+        RMV = ReachingMemVal::getDef(Loc.Ptr, Select);
       Values.emplace_back(*RMV);
       return true;
     }
@@ -2972,6 +3055,30 @@ bool GVNPassImpl::findReachingValuesForLoad(
     // It may happen that the clobbering memory access does not actually
     // clobber our load location, transition to its defining memory access.
     ClobberMA = cast<MemoryUseOrDef>(ClobberMA)->getDefiningAccess();
+  }
+
+  // Phase 1 stops at a MemoryPhi or a non-local clobber, but the walker may
+  // find the actual clobber further up, whose users in this block can still
+  // provide the value.
+  if (MemoryAccess *WalkerClobberMA =
+          MSSA.getWalker()->getClobberingMemoryAccess(L, AA);
+      WalkerClobberMA != ClobberMA) {
+    if (auto RMV = scanMemoryAccessesUsers(Loc, IsInvariantLoad, StartBlock,
+                                           WalkerClobberMA, MSSA, AA, L);
+        RMV && RMV->Kind != DepKind::Other) {
+      Values.emplace_back(*RMV);
+      return true;
+    }
+  }
+
+  // If the load address is a select, and nothing between the select and the
+  // load modifies the location, report the select as a dependency, so that
+  // the load may be simplified as a select of the values being loaded at each
+  // address.
+  if (SelectInst *Select = getSelectAddrDependency(
+          L->getPointerOperand(), StartBlock, ClobberMA, MSSA)) {
+    Values.emplace_back(ReachingMemVal::getDef(Loc.Ptr, Select));
+    return true;
   }
 
   // Non-local speculations are not allowed under ASan.
@@ -3002,7 +3109,7 @@ bool GVNPassImpl::findReachingValuesForLoad(
     auto *BB = Worklist.pop_back_val();
     DependencyBlockInfo &Info = Blocks.find(BB)->second;
 
-    // Phi-translation may have failed.
+    // Phi-translation may have failed, explore the other predecessors.
     if (!Info.Addr.getAddr())
       continue;
 
@@ -3015,6 +3122,12 @@ bool GVNPassImpl::findReachingValuesForLoad(
       if (auto RMV =
               accessMayModifyLocation(Info.ClobberMA, BBLoc, L->getAlign(),
                                       IsInvariantLoad, BB, MSSA, AA)) {
+        // If the clobbering access is found above a select that computes the
+        // address (thus nothing between the select and the end of this block
+        // modifies the location), report the select as a dependency instead.
+        if (auto *Select = getSelectAddrDependency(Info.Addr.getAddr(), BB,
+                                                   Info.ClobberMA, MSSA))
+          RMV = ReachingMemVal::getDef(Info.Addr.getAddr(), Select);
         Info.MemVal = RMV;
         continue;
       }
@@ -3027,6 +3140,15 @@ bool GVNPassImpl::findReachingValuesForLoad(
       Info.ClobberMA =
           cast<MemoryUseOrDef>(Info.ClobberMA)->getDefiningAccess();
       Worklist.emplace_back(BB);
+      continue;
+    }
+
+    // If the load's address, possibly phi-translated, is computed by a select
+    // in this predecessor block, and the location of the load is not modified
+    // between the select and this block, record the select as a dependency.
+    if (auto *Select = getSelectAddrDependency(Info.Addr.getAddr(), BB,
+                                               Info.ClobberMA, MSSA)) {
+      Info.MemVal = ReachingMemVal::getDef(Info.Addr.getAddr(), Select);
       continue;
     }
 
@@ -3063,9 +3185,11 @@ bool GVNPassImpl::findReachingValuesForLoad(
     DependencyBlockInfo &Info = Blocks.find(BB)->second;
 
     // If phi-translation failed, assume the memory location is modified in
-    // unknown way.
+    // an unknown way, unless the address could be translated for both arms of a
+    // select it may depend upon.
     if (!Info.Addr.getAddr()) {
-      Values.push_back(ReachingMemVal::getUnknown(BB, nullptr));
+      auto RMV = Info.MemVal.value_or(ReachingMemVal::getUnknown(BB, nullptr));
+      Values.push_back(RMV);
       continue;
     }
 
@@ -3324,23 +3448,14 @@ uint32_t GVNValueTable::phiTranslateImpl(const BasicBlock *Pred,
     return Num;
   }
 
-  if (BasicBlock *BB = NumberingBB[Num]) {
-    assert(MSSA && "NumberingBB is non-empty only when using MemorySSA");
-    // Value numbers of basic blocks are used to represent memory state in
-    // load/store instructions and read-only function calls when said state is
-    // set by a MemoryPhi.
-    if (BB != PhiBlock)
-      return Num;
-    MemoryPhi *MPhi = MSSA->getMemoryAccess(BB);
+  if (auto It = MemoryStateID.find(PhiBlock);
+      It != MemoryStateID.end() && It->second == Num) {
+    assert(MSSA && "MemoryStateID is non-empty only when using MemorySSA");
+    MemoryPhi *MPhi = MSSA->getMemoryAccess(PhiBlock);
     for (unsigned i = 0, N = MPhi->getNumIncomingValues(); i != N; ++i) {
       if (MPhi->getIncomingBlock(i) != Pred)
         continue;
-      MemoryAccess *MA = MPhi->getIncomingValue(i);
-      if (auto *PredPhi = dyn_cast<MemoryPhi>(MA))
-        return lookupOrAdd(PredPhi->getBlock());
-      if (MSSA->isLiveOnEntryDef(MA))
-        return lookupOrAdd(&BB->getParent()->getEntryBlock());
-      return lookupOrAdd(cast<MemoryUseOrDef>(MA)->getMemoryInst());
+      return lookupOrAdd(MPhi->getIncomingValue(i));
     }
     llvm_unreachable(
         "CFG/MemorySSA mismatch: predecessor not found among incoming blocks");
@@ -3380,7 +3495,12 @@ uint32_t GVNValueTable::phiTranslateImpl(const BasicBlock *Pred,
   }
 
   if (uint32_t NewNum = ExpressionNumbering[Exp]) {
-    if (Exp.Opcode == Instruction::Call && NewNum != Num)
+    // The memory that two calls read requires to be compared only under MDA.
+    // With MSSA, the memory state of a read-only call (i.e., its clobbering
+    // memory access) is already embedded in its VN expression. So, when such a
+    // call is phi-translated into a predecessor, and matches an existing call,
+    // the two are known to read the same memory state, and thus to be equal.
+    if (!IsMSSAEnabled && Exp.Opcode == Instruction::Call && NewNum != Num)
       return areCallValsEqual(Num, NewNum, Pred, PhiBlock, LeaderTable) ? NewNum
                                                                         : Num;
     return NewNum;
@@ -3548,10 +3668,22 @@ bool GVNPassImpl::propagateEquality(
 
     // Now try to deduce additional equalities from this one. For example, if
     // the known equality was "(A != B)" == "false" then it follows that A and B
-    // are equal in the scope. Only boolean equalities with an explicit true or
-    // false RHS are currently supported.
+    // are equal in the scope.
+
+    // If a bitwise OR is zero, both operands are zero. If a bitwise AND is
+    // all ones, both operands are all ones.
+    Value *A, *B;
+    if ((match(RHS, m_ZeroInt()) && match(LHS, m_Or(m_Value(A), m_Value(B)))) ||
+        (match(RHS, m_AllOnes()) &&
+         match(LHS, m_And(m_Value(A), m_Value(B))))) {
+      Worklist.emplace_back(A, RHS);
+      Worklist.emplace_back(B, RHS);
+      continue;
+    }
+
+    // The remaining deductions require a boolean equality with an explicit
+    // true or false RHS.
     if (!RHS->getType()->isIntegerTy(1))
-      // Not a boolean equality - bail out.
       continue;
     ConstantInt *CI = dyn_cast<ConstantInt>(RHS);
     if (!CI)
@@ -3563,7 +3695,6 @@ bool GVNPassImpl::propagateEquality(
 
     // If "A && B" is known true then both A and B are known true.  If "A || B"
     // is known false then both A and B are known false.
-    Value *A, *B;
     if ((IsKnownTrue && match(LHS, m_LogicalAnd(m_Value(A), m_Value(B)))) ||
         (IsKnownFalse && match(LHS, m_LogicalOr(m_Value(A), m_Value(B))))) {
       Worklist.push_back(std::make_pair(A, RHS));
@@ -3987,7 +4118,6 @@ bool GVNPassImpl::performScalarPREInsertion(Instruction *Instr,
 
   Instr->insertBefore(Pred->getTerminator()->getIterator());
   Instr->setName(Instr->getName() + ".pre");
-  Instr->setDebugLoc(Instr->getDebugLoc());
 
   ICF->insertInstructionTo(Instr, Pred);
 

@@ -30,6 +30,7 @@
 #include "llvm/Support/raw_ostream.h"
 #include "llvm/Target/TargetMachine.h"
 #include <cassert>
+#include <cinttypes>
 #include <cstdint>
 #include <iterator>
 #include <memory>
@@ -54,21 +55,21 @@ class BranchRelaxation {
     /// of this basic block.
     ///
     /// The offset is always aligned as required by the basic block.
-    unsigned Offset = 0;
+    uint64_t Offset = 0;
 
     /// Size - Size of the basic block in bytes.  If the block contains
     /// inline assembly, this is a worst case estimate.
     ///
     /// The size does not include any alignment padding whether from the
     /// beginning of the block, or from an aligned jump table at the end.
-    unsigned Size = 0;
+    uint64_t Size = 0;
 
     BasicBlockInfo() = default;
 
     /// Compute the offset immediately following this block. \p MBB is the next
     /// block.
-    unsigned postOffset(const MachineBasicBlock &MBB) const {
-      const unsigned PO = Offset + Size;
+    uint64_t postOffset(const MachineBasicBlock &MBB) const {
+      const uint64_t PO = Offset + Size;
       const Align Alignment = MBB.getAlignment();
       const Align ParentAlign = MBB.getParent()->getAlignment();
       if (Alignment <= ParentAlign)
@@ -115,7 +116,7 @@ class BranchRelaxation {
   bool fixupConditionalBranch(MachineInstr &MI);
   bool fixupUnconditionalBranch(MachineInstr &MI);
   uint64_t computeBlockSize(const MachineBasicBlock &MBB) const;
-  unsigned getInstrOffset(const MachineInstr &MI) const;
+  uint64_t getInstrOffset(const MachineInstr &MI) const;
   void dumpBBs();
   void verify();
 
@@ -177,8 +178,9 @@ void BranchRelaxation::verify() {
 LLVM_DUMP_METHOD void BranchRelaxation::dumpBBs() {
   for (auto &MBB : *MF) {
     const BasicBlockInfo &BBI = BlockInfo[MBB.getNumber()];
-    dbgs() << format("%%bb.%u\toffset=%08x\t", MBB.getNumber(), BBI.Offset)
-           << format("size=%#x\n", BBI.Size);
+    dbgs() << format("%%bb.%u\toffset=%08" PRIx64 "\t", MBB.getNumber(),
+                     BBI.Offset)
+           << format("size=%#" PRIx64 "\n", BBI.Size);
   }
 }
 #endif
@@ -225,13 +227,13 @@ BranchRelaxation::computeBlockSize(const MachineBasicBlock &MBB) const {
 /// getInstrOffset - Return the current offset of the specified machine
 /// instruction from the start of the function.  This offset changes as stuff is
 /// moved around inside the function.
-unsigned BranchRelaxation::getInstrOffset(const MachineInstr &MI) const {
+uint64_t BranchRelaxation::getInstrOffset(const MachineInstr &MI) const {
   const MachineBasicBlock *MBB = MI.getParent();
 
   // The offset is composed of two things: the sum of the sizes of all MBB's
   // before this instruction's block, and the offset from the start of the block
   // it is in.
-  unsigned Offset = BlockInfo[MBB->getNumber()].Offset;
+  uint64_t Offset = BlockInfo[MBB->getNumber()].Offset;
 
   // Sum instructions before MI in MBB.
   for (MachineBasicBlock::const_iterator I = MBB->begin(); &*I != &MI; ++I) {
@@ -388,7 +390,7 @@ bool BranchRelaxation::fixupConditionalBranch(MachineInstr &MI) {
 
   auto insertUncondBranch = [&](MachineBasicBlock *MBB,
                                 MachineBasicBlock *DestBB) {
-    unsigned &BBSize = BlockInfo[MBB->getNumber()].Size;
+    uint64_t &BBSize = BlockInfo[MBB->getNumber()].Size;
     int NewBrSize = 0;
     TII->insertUnconditionalBranch(*MBB, DestBB, DL, &NewBrSize);
     BBSize += NewBrSize;
@@ -396,13 +398,13 @@ bool BranchRelaxation::fixupConditionalBranch(MachineInstr &MI) {
   auto insertBranch = [&](MachineBasicBlock *MBB, MachineBasicBlock *TBB,
                           MachineBasicBlock *FBB,
                           SmallVectorImpl<MachineOperand> &Cond) {
-    unsigned &BBSize = BlockInfo[MBB->getNumber()].Size;
+    uint64_t &BBSize = BlockInfo[MBB->getNumber()].Size;
     int NewBrSize = 0;
     TII->insertBranch(*MBB, TBB, FBB, Cond, DL, &NewBrSize);
     BBSize += NewBrSize;
   };
   auto removeBranch = [&](MachineBasicBlock *MBB) {
-    unsigned &BBSize = BlockInfo[MBB->getNumber()].Size;
+    uint64_t &BBSize = BlockInfo[MBB->getNumber()].Size;
     int RemovedSize = 0;
     TII->removeBranch(*MBB, &RemovedSize);
     BBSize -= RemovedSize;

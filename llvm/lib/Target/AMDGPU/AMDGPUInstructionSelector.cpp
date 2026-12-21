@@ -15,6 +15,7 @@
 #include "AMDGPU.h"
 #include "AMDGPUGlobalISelUtils.h"
 #include "AMDGPUInstrInfo.h"
+#include "AMDGPULaneMaskUtils.h"
 #include "AMDGPURegisterBankInfo.h"
 #include "SIMachineFunctionInfo.h"
 #include "Utils/AMDGPUBaseInfo.h"
@@ -1282,6 +1283,8 @@ bool AMDGPUInstructionSelector::selectG_INTRINSIC(MachineInstr &I) const {
     return selectDivScale(I);
   case Intrinsic::amdgcn_ballot:
     return selectBallot(I);
+  case Intrinsic::amdgcn_wqm_vote:
+    return selectWQMVote(I);
   case Intrinsic::amdgcn_reloc_constant:
     return selectRelocConstant(I);
   case Intrinsic::amdgcn_groupstaticsize:
@@ -1724,6 +1727,53 @@ bool AMDGPUInstructionSelector::selectBallot(MachineInstr &I) const {
         .addReg(HiReg)
         .addImm(AMDGPU::sub1);
   }
+
+  I.eraseFromParent();
+  return true;
+}
+
+bool AMDGPUInstructionSelector::selectWQMVote(MachineInstr &I) const {
+  MachineBasicBlock *BB = I.getParent();
+  const DebugLoc &DL = I.getDebugLoc();
+  Register DstReg = I.getOperand(0).getReg();
+  Register SrcReg = I.getOperand(2).getReg();
+  const AMDGPU::LaneMaskConstants &LMC = AMDGPU::LaneMaskConstants::get(STI);
+
+  Register ConstReg = SrcReg;
+  MachineInstr *SrcDef = MRI->getVRegDef(SrcReg);
+
+  // Check for constant i1 input to wqm_vote
+  if (SrcDef && SrcDef->getOpcode() == AMDGPU::G_AMDGPU_COPY_VCC_SCC)
+    ConstReg = SrcDef->getOperand(1).getReg();
+  std::optional<ValueAndVReg> Arg =
+      getIConstantVRegValWithLookThrough(ConstReg, *MRI);
+
+  if (Arg) {
+    // Constant false can be simplified to 0
+    if (Arg->Value.isZero()) {
+      // DstReg = S_MOV 0
+      auto Mov = BuildMI(*BB, &I, DL, TII.get(LMC.MovOpc), DstReg).addImm(0);
+      constrainSelectedInstRegOperands(*Mov, TII, TRI, RBI);
+      I.eraseFromParent();
+      return true;
+    }
+
+    // SrcReg = EXEC for constant true
+    SrcReg = LMC.ExecReg;
+  } else {
+    // SrcReg = S_AND SrcReg, EXEC
+    Register MaskedSrc = MRI->createVirtualRegister(TRI.getBoolRC());
+    auto And = BuildMI(*BB, &I, DL, TII.get(LMC.AndOpc), MaskedSrc)
+                   .addReg(SrcReg)
+                   .addReg(LMC.ExecReg)
+                   .setOperandDead(3);
+    constrainSelectedInstRegOperands(*And, TII, TRI, RBI);
+    SrcReg = MaskedSrc;
+  }
+
+  auto Vote = BuildMI(*BB, &I, DL, TII.get(LMC.WQMOpc), DstReg);
+  Vote.addReg(SrcReg);
+  constrainSelectedInstRegOperands(*Vote, TII, TRI, RBI);
 
   I.eraseFromParent();
   return true;
@@ -2415,6 +2465,11 @@ bool AMDGPUInstructionSelector::selectDSBvhStackIntrinsic(
 bool AMDGPUInstructionSelector::selectG_INTRINSIC_W_SIDE_EFFECTS(
     MachineInstr &I) const {
   Intrinsic::ID IntrinsicID = cast<GIntrinsic>(I).getIntrinsicID();
+  if (const AMDGPU::BufferIntrinsicInfo *BufInfo =
+          AMDGPU::lookupBufferIntrinsic(IntrinsicID);
+      BufInfo && BufInfo->Kind == AMDGPU::BufferKindLoadToLDS)
+    return selectBufferLoadLds(I, *BufInfo);
+
   switch (IntrinsicID) {
   case Intrinsic::amdgcn_end_cf:
     return selectEndCfIntrinsic(I);
@@ -2434,19 +2489,8 @@ bool AMDGPUInstructionSelector::selectG_INTRINSIC_W_SIDE_EFFECTS(
     return selectDSAppendConsume(I, false);
   case Intrinsic::amdgcn_init_whole_wave:
     return selectInitWholeWave(I);
-  case Intrinsic::amdgcn_raw_buffer_load_lds:
-  case Intrinsic::amdgcn_raw_buffer_load_async_lds:
-  case Intrinsic::amdgcn_raw_ptr_buffer_load_lds:
-  case Intrinsic::amdgcn_raw_ptr_buffer_load_async_lds:
-  case Intrinsic::amdgcn_struct_buffer_load_lds:
-  case Intrinsic::amdgcn_struct_buffer_load_async_lds:
-  case Intrinsic::amdgcn_struct_ptr_buffer_load_lds:
-  case Intrinsic::amdgcn_struct_ptr_buffer_load_async_lds:
-    return selectBufferLoadLds(I);
-  // Until we can store both the address space of the global and the LDS
-  // arguments by having tto MachineMemOperands on an intrinsic, we just trust
-  // that the argument is a global pointer (buffer pointers have been handled by
-  // a LLVM IR-level lowering).
+  // Buffer sources are lowered in IR. Generic sources must point into global
+  // memory.
   case Intrinsic::amdgcn_load_to_lds:
   case Intrinsic::amdgcn_load_async_to_lds:
   case Intrinsic::amdgcn_global_load_lds:
@@ -3548,11 +3592,10 @@ bool AMDGPUInstructionSelector::selectG_INSERT_VECTOR_ELT(
 }
 
 static bool isAsyncLDSDMA(Intrinsic::ID Intr) {
+  if (const AMDGPU::BufferIntrinsicInfo *BufInfo =
+          AMDGPU::lookupBufferIntrinsic(Intr))
+    return BufInfo->IsAsync;
   switch (Intr) {
-  case Intrinsic::amdgcn_raw_buffer_load_async_lds:
-  case Intrinsic::amdgcn_raw_ptr_buffer_load_async_lds:
-  case Intrinsic::amdgcn_struct_buffer_load_async_lds:
-  case Intrinsic::amdgcn_struct_ptr_buffer_load_async_lds:
   case Intrinsic::amdgcn_load_async_to_lds:
   case Intrinsic::amdgcn_global_load_async_lds:
     return true;
@@ -3560,23 +3603,23 @@ static bool isAsyncLDSDMA(Intrinsic::ID Intr) {
   return false;
 }
 
-bool AMDGPUInstructionSelector::selectBufferLoadLds(MachineInstr &MI) const {
+bool AMDGPUInstructionSelector::selectBufferLoadLds(
+    MachineInstr &MI, const AMDGPU::BufferIntrinsicInfo &Info) const {
   if (!Subtarget->hasVMemToLDSLoad())
     return false;
+  auto GetArg = [&](unsigned Arg) -> MachineOperand & {
+    return MI.getOperand(AMDGPU::getMIROperandIdx(MI, Arg));
+  };
   unsigned Opc;
-  unsigned Size = static_cast<unsigned>(MI.getOperand(3).getImm());
-  Intrinsic::ID IntrinsicID = cast<GIntrinsic>(MI).getIntrinsicID();
+  unsigned Size = static_cast<unsigned>(GetArg(*Info.getSizeArg()).getImm());
 
-  // The struct intrinsic variants add one additional operand over raw.
-  const bool HasVIndex = MI.getNumOperands() == 9;
+  std::optional<unsigned> VIndexArg = Info.getVIndexArg();
+  const bool HasVIndex = VIndexArg.has_value();
   Register VIndex;
-  int OpOffset = 0;
-  if (HasVIndex) {
-    VIndex = MI.getOperand(4).getReg();
-    OpOffset = 1;
-  }
+  if (HasVIndex)
+    VIndex = GetArg(*VIndexArg).getReg();
 
-  Register VOffset = MI.getOperand(4 + OpOffset).getReg();
+  Register VOffset = GetArg(*Info.getVOffsetArg()).getReg();
   std::optional<ValueAndVReg> MaybeVOffset =
       getIConstantVRegValWithLookThrough(VOffset, *MRI);
   const bool HasVOffset = !MaybeVOffset || MaybeVOffset->Value.getZExtValue();
@@ -3625,7 +3668,7 @@ bool AMDGPUInstructionSelector::selectBufferLoadLds(MachineInstr &MI) const {
   MachineBasicBlock *MBB = MI.getParent();
   const DebugLoc &DL = MI.getDebugLoc();
   BuildMI(*MBB, &MI, DL, TII.get(AMDGPU::COPY), AMDGPU::M0)
-    .add(MI.getOperand(2));
+      .add(GetArg(*Info.getLDSPtrArg()));
 
   auto MIB = BuildMI(*MBB, &MI, DL, TII.get(Opc));
 
@@ -3644,18 +3687,18 @@ bool AMDGPUInstructionSelector::selectBufferLoadLds(MachineInstr &MI) const {
     MIB.addReg(VOffset);
   }
 
-  MIB.add(MI.getOperand(1));            // rsrc
-  MIB.add(MI.getOperand(5 + OpOffset)); // soffset
-  MIB.add(MI.getOperand(6 + OpOffset)); // imm offset
+  MIB.add(GetArg(Info.RsrcArg));
+  MIB.add(GetArg(*Info.getSOffsetArg()));
+  MIB.add(GetArg(*Info.getImmOffsetArg()));
   bool IsGFX12Plus = AMDGPU::isGFX12Plus(STI);
-  int64_t Aux = MI.getOperand(7 + OpOffset).getImm();
+  int64_t Aux = GetArg(*Info.getAuxArg()).getImm();
   MIB.addImm(Aux & (IsGFX12Plus ? AMDGPU::CPol::ALL
                                 : AMDGPU::CPol::ALL_pregfx12)); // cpol
   MIB.addImm(
       Aux & (IsGFX12Plus ? AMDGPU::CPol::SWZ : AMDGPU::CPol::SWZ_pregfx12)
           ? 1
           : 0); // swz
-  MIB.addImm(isAsyncLDSDMA(IntrinsicID));
+  MIB.addImm(Info.IsAsync);
 
   MachineMemOperand *LoadMMO = *MI.memoperands_begin();
   // Don't set the offset value here because the pointer points to the base of
@@ -4241,13 +4284,13 @@ static std::pair<unsigned, uint8_t> BitOp3_Op(Register R,
     //                          1     0     1
     //                          1     1     0
     //                          1     1     1
-    const uint8_t SrcBits[3] = { 0xf0, 0xcc, 0xaa };
+    ArrayRef<uint8_t> SrcBits = AMDGPU::BitOp3SrcBits;
 
-    if (mi_match(Op, MRI, m_AllOnesInt())) {
+    if (mi_match(Op, MRI, m_SpecificICstOrSplat(-1))) {
       Bits = 0xff;
       return true;
     }
-    if (mi_match(Op, MRI, m_ZeroInt())) {
+    if (mi_match(Op, MRI, m_SpecificICstOrSplat(0))) {
       Bits = 0;
       return true;
     }
@@ -4325,7 +4368,9 @@ static std::pair<unsigned, uint8_t> BitOp3_Op(Register R,
     uint8_t LHSBitsOrig = LHSBits;
     uint8_t RHSBitsOrig = RHSBits;
 
-    auto LHSOp = BitOp3_Op(LHS, Src, MRI);
+    // Only fold an operand if this is its only user.
+    auto LHSOp = MRI.hasOneNonDBGUser(LHS) ? BitOp3_Op(LHS, Src, MRI)
+                                           : std::pair<unsigned, uint8_t>();
     if (LHSOp.first) {
       NumOpcodes += LHSOp.first;
       LHSBits = LHSOp.second;
@@ -4333,7 +4378,8 @@ static std::pair<unsigned, uint8_t> BitOp3_Op(Register R,
 
     SmallVector<Register, 3> SrcAfterLHS(Src.begin(), Src.end());
 
-    auto RHSOp = BitOp3_Op(RHS, Src, MRI);
+    auto RHSOp = MRI.hasOneNonDBGUser(RHS) ? BitOp3_Op(RHS, Src, MRI)
+                                           : std::pair<unsigned, uint8_t>();
     if (RHSOp.first) {
       NumOpcodes += RHSOp.first;
       RHSBits = RHSOp.second;
@@ -4456,20 +4502,11 @@ bool AMDGPUInstructionSelector::selectBITOP3(MachineInstr &MI) const {
   unsigned Size = MRI->getType(DstReg).getSizeInBits();
   assert((Size == 16 || Size == 32) && "unexpected VALU logic op size");
   const bool IsB32 = Size == 32;
-  if (NumOpcodes == 2 && IsB32) {
-    // Avoid using BITOP3 for OR3, XOR3, AND_OR. This is not faster but makes
-    // asm more readable. This cannot be modeled with AddedComplexity because
-    // selector does not know how many operations did we match.
-    if (mi_match(MI, *MRI, m_GXor(m_GXor(m_Reg(), m_Reg()), m_Reg())) ||
-        mi_match(MI, *MRI, m_GOr(m_GOr(m_Reg(), m_Reg()), m_Reg())) ||
-        mi_match(MI, *MRI, m_GOr(m_GAnd(m_Reg(), m_Reg()), m_Reg())))
-      return false;
-  } else if (NumOpcodes < 4) {
-    // For a uniform case threshold should be higher to account for moves
-    // between VGPRs and SGPRs. It needs one operand in a VGPR, rest two can be
-    // in SGPRs and a readtfirstlane after.
+  // Avoid using BITOP3 for OR3, XOR3, AND_OR, XNOR. This is not faster but
+  // makes asm more readable. This cannot be modeled with AddedComplexity
+  // because selector does not know how many operations did we match.
+  if (NumOpcodes == 2 && IsB32 && STI.hasNonBitOp3Equivalent(TTbl))
     return false;
-  }
 
   unsigned Opc = IsB32 ? AMDGPU::V_BITOP3_B32_e64 : AMDGPU::V_BITOP3_B16_e64;
   if (!IsB32 && STI.hasTrue16BitInsts())
@@ -4946,6 +4983,14 @@ AMDGPUInstructionSelector::selectVOP3NoMods(MachineOperand &Root) const {
   return {{
       [=](MachineInstrBuilder &MIB) { MIB.addReg(Reg); },
   }};
+}
+
+InstructionSelector::ComplexRendererFns
+AMDGPUInstructionSelector::selectVOP3NoOpSelMods(MachineOperand &Root) const {
+  Register Unused;
+  if (isExtractHiElt(*MRI, Root.getReg(), Unused))
+    return {};
+  return selectVOP3NoMods(Root);
 }
 
 enum class SrcStatus {
@@ -7466,6 +7511,19 @@ bool AMDGPUInstructionSelector::selectSGetBarrierState(
   return true;
 }
 
+/// Return the barrier ID for \p BarOp if it's statically known, mapping poison
+/// to 0 and masking off the high bits, since they're ignored as reserved.
+static std::optional<uint32_t>
+getConstantNamedBarrierNumber(const MachineOperand &BarOp,
+                              const MachineRegisterInfo &MRI) {
+  Register BarReg = BarOp.getReg();
+  if (std::optional<int64_t> BarValImm = getIConstantVRegSExtVal(BarReg, MRI))
+    return *BarValImm & 0x3F;
+  if (getOpcodeDef(AMDGPU::G_IMPLICIT_DEF, BarReg, MRI))
+    return 0;
+  return std::nullopt;
+}
+
 unsigned getNamedBarrierOp(bool HasInlineConst, Intrinsic::ID IntrID) {
   if (HasInlineConst) {
     switch (IntrID) {
@@ -7505,12 +7563,9 @@ bool AMDGPUInstructionSelector::selectNamedBarrierInit(
     std::optional<int64_t> CntImm =
         getIConstantVRegSExtVal(CntOp.getReg(), *MRI);
     if (CntImm && *CntImm == 0) {
-      std::optional<int64_t> BarValImm =
-          getIConstantVRegSExtVal(BarOp.getReg(), *MRI);
-      if (BarValImm) {
-        uint32_t BarID = *BarValImm & 0x3F;
+      if (auto BarID = getConstantNamedBarrierNumber(BarOp, *MRI)) {
         BuildMI(*MBB, &I, DL, TII.get(AMDGPU::S_BARRIER_SIGNAL_IMM))
-            .addImm(BarID);
+            .addImm(*BarID);
         I.eraseFromParent();
         return true;
       }
@@ -7567,8 +7622,8 @@ bool AMDGPUInstructionSelector::selectNamedBarrierInst(
   MachineOperand BarOp = IntrID == Intrinsic::amdgcn_s_get_named_barrier_state
                              ? I.getOperand(2)
                              : I.getOperand(1);
-  std::optional<int64_t> BarValImm =
-      getIConstantVRegSExtVal(BarOp.getReg(), *MRI);
+  std::optional<uint32_t> BarValImm =
+      getConstantNamedBarrierNumber(BarOp, *MRI);
 
   if (!BarValImm) {
     // BarID = BarOp & 0x3F
@@ -7596,10 +7651,8 @@ bool AMDGPUInstructionSelector::selectNamedBarrierInst(
     MIB.addDef(DstReg);
   }
 
-  if (BarValImm) {
-    uint32_t BarId = *BarValImm & 0x3F;
-    MIB.addImm(BarId);
-  }
+  if (BarValImm)
+    MIB.addImm(*BarValImm);
 
   I.eraseFromParent();
   return true;

@@ -111,10 +111,10 @@ public:
   // bits are zero extended.
   bool matchCombine_s_mul_u64(MachineInstr &MI, unsigned &NewOpcode) const;
 
-  /// Check if register is carry-out (operand 1) of a carry-producing add/sub
-  bool isCarryOut(Register Reg) const;
-
-  bool shouldFoldCarryIntoAdd(Register Src) const;
+  bool matchCombineNarrowShlTo32(MachineInstr &MI, unsigned &C,
+                                 unsigned &Flags) const;
+  void applyCombineNarrowShlTo32(MachineInstr &MI, unsigned C,
+                                 unsigned Flags) const;
 
 private:
 #define GET_GICOMBINER_CLASS_MEMBERS
@@ -398,33 +398,37 @@ bool AMDGPUPostLegalizerCombinerImpl::matchCombine_s_mul_u64(
   return false;
 }
 
-bool AMDGPUPostLegalizerCombinerImpl::isCarryOut(Register Reg) const {
-  const MachineInstr *Def = MRI.getVRegDef(Reg);
-  if (!Def)
+bool AMDGPUPostLegalizerCombinerImpl::matchCombineNarrowShlTo32(
+    MachineInstr &MI, unsigned &C, unsigned &Flags) const {
+  Register LHS = MI.getOperand(1).getReg();
+  Register RHS = MI.getOperand(2).getReg();
+
+  auto MaybeShiftAmtVal = getIConstantVRegValWithLookThrough(RHS, MRI);
+  if (!MaybeShiftAmtVal)
+    return false;
+  int64_t ShiftAmt = MaybeShiftAmtVal->Value.getSExtValue();
+  if (ShiftAmt < 0 || ShiftAmt >= 32)
     return false;
 
-  switch (Def->getOpcode()) {
-  case TargetOpcode::G_UADDO:
-  case TargetOpcode::G_UADDE:
-  case TargetOpcode::G_USUBO:
-  case TargetOpcode::G_USUBE:
-    return Def->getOperand(1).getReg() == Reg;
-  default:
+  unsigned LeadingZeros = VT->getKnownBits(LHS).countMinLeadingZeros();
+  if (LeadingZeros < ShiftAmt + 32)
     return false;
-  }
+
+  C = ShiftAmt;
+  Flags = MI.getFlags();
+  // Drop nsw: result fits in unsigned i32, but may still set the i32 sign bit.
+  if (ShiftAmt != 0 && LeadingZeros < ShiftAmt + 33)
+    Flags &= ~MachineInstr::NoSWrap;
+  return true;
 }
 
-bool AMDGPUPostLegalizerCombinerImpl::shouldFoldCarryIntoAdd(
-    Register Src) const {
-  // Let right_identity_zero combine delete this instead.
-  if (mi_match(Src, MRI, m_SpecificICst(0)))
-    return false;
-
-  // When both operands are a carry only the right hand one is folded, so that
-  // the two carries never have to be live at the same time.
-  Register Carry;
-  return !mi_match(Src, MRI, m_GZExt(m_Reg(Carry))) ||
-         !MRI.hasOneNonDBGUse(Src) || !isCarryOut(Carry);
+void AMDGPUPostLegalizerCombinerImpl::applyCombineNarrowShlTo32(
+    MachineInstr &MI, unsigned C, unsigned Flags) const {
+  const LLT I32 = LLT::integer(32);
+  auto NarrowShift = B.buildShl(I32, B.buildTrunc(I32, MI.getOperand(1)),
+                                B.buildConstant(I32, C), Flags);
+  B.buildZExt(MI.getOperand(0), NarrowShift);
+  MI.eraseFromParent();
 }
 
 // Pass boilerplate

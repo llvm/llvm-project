@@ -100,7 +100,7 @@ static lto::Config createConfig(Ctx &ctx) {
   c.Options.UniqueBasicBlockSectionNames =
       ctx.arg.ltoUniqueBasicBlockSectionNames;
 
-  if (auto relocModel = getRelocModelFromCMModel())
+  if (auto relocModel = getRelocModelFromCMModel(ctx.arg.libraryOptions))
     c.RelocModel = *relocModel;
   else if (ctx.arg.relocatable)
     c.RelocModel = std::nullopt;
@@ -109,12 +109,12 @@ static lto::Config createConfig(Ctx &ctx) {
   else
     c.RelocModel = Reloc::Static;
 
-  c.CodeModel = getCodeModelFromCMModel();
+  c.CodeModel = getCodeModelFromCMModel(ctx.arg.libraryOptions);
   c.DisableVerify = ctx.arg.disableVerify;
   c.DiagHandler = diagnosticHandler;
   c.OptLevel = ctx.arg.ltoo;
-  c.CPU = getCPUStr();
-  c.MAttrs = getMAttrs();
+  c.CPU = getCPUStr(ctx.arg.libraryOptions);
+  c.MAttrs = getMAttrs(ctx.arg.libraryOptions);
   c.CGOptLevel = ctx.arg.ltoCgo;
 
   c.PTO.LoopVectorization = c.OptLevel > 1;
@@ -137,6 +137,8 @@ static lto::Config createConfig(Ctx &ctx) {
   c.SampleProfile = std::string(ctx.arg.ltoSampleProfile);
   for (StringRef pluginFn : ctx.arg.passPlugins)
     c.PassPluginFilenames.push_back(std::string(pluginFn));
+  for (StringRef arg : ctx.arg.passPluginArgs)
+    c.PassPluginArgs.push_back(std::string(arg));
   c.DebugPassManager = ctx.arg.ltoDebugPassManager;
   c.DwoDir = std::string(ctx.arg.dwoDir);
 
@@ -352,7 +354,11 @@ SmallVector<std::unique_ptr<InputFile>, 0> BitcodeCompiler::compile() {
                              createAddBufferFn(files, filenames),
                              !ctx.arg.dtltoDistributor.empty()));
 
-  if (!ctx.bitcodeFiles.empty())
+  if (!ctx.bitcodeFiles.empty()) {
+    // --lto-emit-llvm relies on PreCodeGenModuleHook, which is skipped on a
+    // partition cache hit.
+    bool cacheLTOPartitions =
+        ctx.arg.ltoPartitionsUseThinLTOCache && !ctx.arg.emitLLVM;
     checkError(ctx.e, ltoObj->run(
                           [&](size_t task, const Twine &moduleName) {
                             buf[task].first = moduleName.str();
@@ -360,7 +366,8 @@ SmallVector<std::unique_ptr<InputFile>, 0> BitcodeCompiler::compile() {
                                 std::make_unique<raw_svector_ostream>(
                                     buf[task].second));
                           },
-                          cache));
+                          cache, cacheLTOPartitions));
+  }
 
   // Emit empty index files for non-indexed files but not in single-module mode.
   if (ctx.arg.thinLTOModulesToCompile.empty()) {
@@ -438,7 +445,7 @@ SmallVector<std::unique_ptr<InputFile>, 0> BitcodeCompiler::compile() {
       ltoObjName = ctx.saver.save(path.str());
     }
     if (savePrelink || ctx.arg.ltoEmitAsm)
-      saveBuffer(buf[i].second, ltoObjName);
+      saveBuffer(objBuf, ltoObjName);
     if (!ctx.arg.ltoEmitAsm)
       ret.push_back(createObjFile(ctx, MemoryBufferRef(objBuf, ltoObjName)));
   }

@@ -15,6 +15,7 @@
 #include "IROptions.h"
 #include "LLVMContextImpl.h"
 #include "llvm/ADT/SmallBitVector.h"
+#include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/Twine.h"
 #include "llvm/IR/Attributes.h"
@@ -27,6 +28,7 @@
 #include "llvm/IR/Function.h"
 #include "llvm/IR/InstrTypes.h"
 #include "llvm/IR/Instruction.h"
+#include "llvm/IR/IntrinsicInst.h"
 #include "llvm/IR/Intrinsics.h"
 #include "llvm/IR/LLVMContext.h"
 #include "llvm/IR/MDBuilder.h"
@@ -338,6 +340,22 @@ bool CallBase::isIndirectCall() const {
   return !isInlineAsm();
 }
 
+bool CallBase::getCalleesMetadata(SmallVectorImpl<Function *> &Callees) const {
+  const MDNode *MD = getMetadata(LLVMContext::MD_callees);
+  if (!MD || !all_of(MD->operands(), [](const MDOperand &Op) {
+        return mdconst::dyn_extract_or_null<Function>(Op);
+      }))
+    return false;
+
+  SmallPtrSet<Function *, 4> Seen;
+  for (const MDOperand &Op : MD->operands()) {
+    auto *Callee = mdconst::extract<Function>(Op);
+    if (Seen.insert(Callee).second)
+      Callees.push_back(Callee);
+  }
+  return true;
+}
+
 /// Tests if this call site must be tail call optimized. Only a CallInst can
 /// be tail call optimized.
 bool CallBase::isMustTailCall() const {
@@ -442,8 +460,8 @@ bool CallBase::paramHasAttr(unsigned ArgNo, Attribute::AttrKind Kind) const {
 
 bool CallBase::paramHasNonNullAttr(unsigned ArgNo,
                                    bool AllowUndefOrPoison) const {
-  assert(getArgOperand(ArgNo)->getType()->isPointerTy() &&
-         "Argument must be a pointer");
+  assert(getArgOperand(ArgNo)->getType()->isPtrOrPtrVectorTy() &&
+         "Argument must be a pointer or pointer vector");
   if (paramHasAttr(ArgNo, Attribute::NonNull) &&
       (AllowUndefOrPoison || paramHasAttr(ArgNo, Attribute::NoUndef)))
     return true;
@@ -655,6 +673,21 @@ bool CallBase::hasClobberingOperandBundles() const {
               LLVMContext::OB_convergencectrl,
               LLVMContext::OB_deactivation_symbol}) &&
          getIntrinsicID() != Intrinsic::assume;
+}
+
+bool CallBase::isVolatile() const {
+  // There are a very limited number of intrinsics with volatile flags.
+  if (const auto *MI = dyn_cast<MemIntrinsic>(this))
+    return MI->isVolatile();
+
+  switch (getIntrinsicID()) {
+  case Intrinsic::matrix_column_major_load:
+    return cast<ConstantInt>(getArgOperand(2))->isOne();
+  case Intrinsic::matrix_column_major_store:
+    return cast<ConstantInt>(getArgOperand(3))->isOne();
+  default:
+    return false;
+  }
 }
 
 MemoryEffects CallBase::getMemoryEffects() const {
@@ -2138,6 +2171,8 @@ bool ShuffleVectorInst::isExtractSubvectorMask(ArrayRef<int> Mask,
     if (M < 0)
       continue;
     int Offset = (M % NumSrcElts) - i;
+    if (Offset < 0)
+      return false;
     if (0 <= SubIndex && SubIndex != Offset)
       return false;
     SubIndex = Offset;
@@ -3379,6 +3414,11 @@ bool CastInst::isBitOrNoopPointerCastable(Type *SrcTy, Type *DestTy,
       return (IntTy->getBitWidth() == DL.getPointerTypeSizeInBits(PtrTy) &&
               !DL.isNonIntegralPointerType(PtrTy));
 
+  // Bytes and pointers of the same size can be bitcast to each other.
+  if ((SrcTy->isByteOrByteVectorTy() && DestTy->isPtrOrPtrVectorTy()) ||
+      (SrcTy->isPtrOrPtrVectorTy() && DestTy->isByteOrByteVectorTy()))
+    return DL.getTypeSizeInBits(SrcTy) == DL.getTypeSizeInBits(DestTy);
+
   return isBitCastable(SrcTy, DestTy);
 }
 
@@ -4032,7 +4072,10 @@ bool ICmpInst::compare(const APInt &LHS, const APInt &RHS,
 
 bool FCmpInst::compare(const APFloat &LHS, const APFloat &RHS,
                        FCmpInst::Predicate Pred) {
-  APFloat::cmpResult R = LHS.compare(RHS);
+  return compare(LHS.compare(RHS), Pred);
+}
+
+bool FCmpInst::compare(APFloat::cmpResult R, FCmpInst::Predicate Pred) {
   switch (Pred) {
   default:
     llvm_unreachable("Invalid FCmp Predicate");

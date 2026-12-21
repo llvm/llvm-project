@@ -22,7 +22,6 @@
 #include "clang/AST/ExprObjC.h"
 #include "clang/AST/NestedNameSpecifier.h"
 #include "clang/AST/OperationKinds.h"
-#include "clang/AST/QualTypeNames.h"
 #include "clang/AST/Type.h"
 #include "clang/Basic/AttributeCommonInfo.h"
 #include "clang/Basic/CharInfo.h"
@@ -210,10 +209,6 @@ private:
   /// The completion context in which we are gathering results.
   CodeCompletionContext CompletionContext;
 
-  /// If we are in an instance method definition, the \@implementation
-  /// object.
-  ObjCImplementationDecl *ObjCImplementation;
-
   void AdjustResultPriorityForDecl(Result &R);
 
   void MaybeAddConstructorResults(Result R);
@@ -226,26 +221,7 @@ public:
       : SemaRef(SemaRef), Allocator(Allocator), CCTUInfo(CCTUInfo),
         Filter(Filter), AllowNestedNameSpecifiers(false),
         HasObjectTypeQualifiers(false), IsExplicitObjectMemberFunction(false),
-        CompletionContext(CompletionContext), ObjCImplementation(nullptr) {
-    // If this is an Objective-C instance method definition, dig out the
-    // corresponding implementation.
-    switch (CompletionContext.getKind()) {
-    case CodeCompletionContext::CCC_Expression:
-    case CodeCompletionContext::CCC_ObjCMessageReceiver:
-    case CodeCompletionContext::CCC_ParenthesizedExpression:
-    case CodeCompletionContext::CCC_Statement:
-    case CodeCompletionContext::CCC_TopLevelOrExpression:
-    case CodeCompletionContext::CCC_Recovery:
-      if (ObjCMethodDecl *Method = SemaRef.getCurMethodDecl())
-        if (Method->isInstanceMethod())
-          if (ObjCInterfaceDecl *Interface = Method->getClassInterface())
-            ObjCImplementation = Interface->getImplementation();
-      break;
-
-    default:
-      break;
-    }
-  }
+        CompletionContext(CompletionContext) {}
 
   /// Determine the priority for a reference to the given declaration.
   unsigned getBasePriority(const NamedDecl *D);
@@ -8543,7 +8519,7 @@ void SemaCodeCompletion::CodeCompleteObjCSuperMessage(
       id.setIdentifier(Super, SuperLoc);
       ExprResult SuperExpr =
           SemaRef.ActOnIdExpression(S, SS, TemplateKWLoc, id,
-                                    /*HasTrailingLParen=*/false,
+                                    /*IsCall=*/false,
                                     /*IsAddressOfOperand=*/false);
       return CodeCompleteObjCInstanceMessage(S, (Expr *)SuperExpr.get(),
                                              SelIdents, AtArgumentExpression);

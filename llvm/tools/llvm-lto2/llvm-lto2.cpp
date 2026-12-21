@@ -37,8 +37,6 @@
 using namespace llvm;
 using namespace lto;
 
-static codegen::RegisterCodeGenFlags CGF;
-
 static cl::opt<char>
     OptLevel("O",
              cl::desc("Optimization level. [-O0, -O1, -O2, or -O3] "
@@ -59,6 +57,15 @@ static cl::opt<std::string> OutputFilename("o", cl::Required,
 
 static cl::opt<std::string> CacheDir("cache-dir", cl::desc("Cache Directory"),
                                      cl::value_desc("directory"));
+
+static cl::opt<unsigned> LTOPartitions(
+    "lto-partitions", cl::init(1),
+    cl::desc("Number of regular LTO parallel codegen partitions"));
+
+static cl::opt<bool> CacheLTOPartitions(
+    "cache-lto-partitions",
+    cl::desc("Also use the cache directory (-cache-dir) to cache the regular "
+             "LTO parallel codegen partitions"));
 
 static cl::opt<std::string> OptPipeline("opt-pipeline",
                                         cl::desc("Optimizer Pipeline"),
@@ -235,6 +242,10 @@ static cl::opt<bool>
     AllVtablesHaveTypeInfos("all-vtables-have-type-infos", cl::Hidden,
                             cl::desc("All vtables have type infos"));
 
+static cl::opt<bool>
+    IncludeLocalSymbols("include-local-symbols", cl::Hidden,
+                        cl::desc("Expose local symbols to symbol resolution"));
+
 // Specifying a symbol here states that it is a library symbol that had a
 // definition in bitcode, but was not extracted. Such symbols cannot safely
 // be referenced, since they have already lost their opportunity to be defined.
@@ -333,7 +344,10 @@ static int run(int argc, char **argv) {
         Res.VisibleToRegularObj = true;
       else if (C == 'r')
         Res.LinkerRedefined = true;
-      else {
+      else if (C == 'o') {
+        Res.OutputSectionName = Rest.split("o").second;
+        break;
+      } else {
         llvm::errs() << "invalid character " << C << " in resolution: " << R
                      << '\n';
         return 1;
@@ -351,12 +365,12 @@ static int run(int argc, char **argv) {
     Conf.TimeTraceEnabled = TimeTrace;
     Conf.TimeTraceGranularity = TimeTraceGranularity;
   }
-  Conf.CPU = codegen::getMCPU();
+  Conf.CPU = codegen::getMCPU(LibraryOptions);
   Conf.Options = codegen::getTargetOptions(LibraryOptions, Triple());
-  Conf.MAttrs = codegen::getMAttrs();
-  if (auto RM = codegen::getExplicitRelocModel())
+  Conf.MAttrs = codegen::getMAttrs(LibraryOptions);
+  if (auto RM = codegen::getExplicitRelocModel(LibraryOptions))
     Conf.RelocModel = *RM;
-  Conf.CodeModel = codegen::getExplicitCodeModel();
+  Conf.CodeModel = codegen::getExplicitCodeModel(LibraryOptions);
 
   Conf.DebugPassManager = DebugPassManager;
 
@@ -402,7 +416,7 @@ static int run(int argc, char **argv) {
     return 1;
   }
 
-  if (auto FT = codegen::getExplicitFileType())
+  if (auto FT = codegen::getExplicitFileType(LibraryOptions))
     Conf.CGFileType = *FT;
 
   Conf.OverrideTriple = OverrideTriple;
@@ -487,14 +501,14 @@ static int run(int argc, char **argv) {
         DTLTODistributorArgsSV, DTLTOCompiler, DTLTOCompilerPrependArgsSV,
         DTLTOCompilerArgsSV, AddBuffer, SaveTemps);
   } else {
-    Lto =
-        std::make_unique<LTO>(std::move(Conf), std::move(Backend), 1, LTOMode);
+    Lto = std::make_unique<LTO>(std::move(Conf), std::move(Backend),
+                                LTOPartitions, LTOMode);
   }
 
   for (std::string F : InputFilenames) {
     std::unique_ptr<MemoryBuffer> MB = check(MemoryBuffer::getFile(F), F);
     std::unique_ptr<InputFile> Input =
-        check(InputFile::create(MB->getMemBufferRef()), F);
+        check(InputFile::create(MB->getMemBufferRef(), IncludeLocalSymbols), F);
 
     std::vector<SymbolResolution> Res;
     for (const InputFile::Symbol &Sym : Input->symbols()) {
@@ -551,7 +565,7 @@ static int run(int argc, char **argv) {
                              !DTLTODistributor.empty()),
                   "failed to create cache");
 
-  check(Lto->run(AddStream, Cache), "LTO::run failed");
+  check(Lto->run(AddStream, Cache, CacheLTOPartitions), "LTO::run failed");
   Lto->waitForCleanup();
   return static_cast<int>(HasErrors);
 }

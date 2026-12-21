@@ -2069,22 +2069,25 @@ static Instruction *foldComplexAndOrPatterns(BinaryOperator &I,
       (Opcode == Instruction::And) ? Instruction::Or : Instruction::And;
 
   Value *Op0 = I.getOperand(0), *Op1 = I.getOperand(1);
-  Value *A, *B, *C, *X, *Y, *Dummy;
+  Value *A, *B, *C, *Inner, *X, *Y, *Dummy;
 
   // Match following expressions:
   // (~(A | B) & C)
   // (~(A & B) | C)
-  // Captures X = ~(A | B) or ~(A & B)
+  // Captures Inner = (A | B) or (A & B)
   const auto matchNotOrAnd =
       [Opcode, FlippedOpcode](Value *Op, auto m_A, auto m_B, auto m_C,
-                              Value *&X, bool CountUses = false) -> bool {
+                              Value *&Inner, bool CountUses = false) -> bool {
     if (CountUses && !Op->hasOneUse())
       return false;
 
+    Value *Not;
     if (match(Op,
               m_c_BinOp(FlippedOpcode,
-                        m_Value(X, m_Not(m_c_BinOp(Opcode, m_A, m_B))), m_C)))
-      return !CountUses || X->hasOneUse();
+                        m_Value(Not, m_Not(m_Value(
+                                         Inner, m_c_BinOp(Opcode, m_A, m_B)))),
+                        m_C)))
+      return !CountUses || Not->hasOneUse();
 
     return false;
   };
@@ -2094,7 +2097,7 @@ static Instruction *foldComplexAndOrPatterns(BinaryOperator &I,
   // TODO: One use checks are conservative. We just need to check that a total
   //       number of multiple used values does not exceed reduction
   //       in operations.
-  if (matchNotOrAnd(Op0, m_Value(A), m_Value(B), m_Value(C), X)) {
+  if (matchNotOrAnd(Op0, m_Value(A), m_Value(B), m_Value(C), Inner)) {
     // (~(A | B) & C) | (~(A | C) & B) --> (B ^ C) & ~A
     // (~(A & B) | C) & (~(A & C) | B) --> ~((B ^ C) & A)
     if (matchNotOrAnd(Op1, m_Specific(A), m_Specific(C), m_Specific(B), Dummy,
@@ -2138,10 +2141,9 @@ static Instruction *foldComplexAndOrPatterns(BinaryOperator &I,
               m_OneUse(m_Not(m_Value(
                   Y, m_c_BinOp(Opcode, m_Specific(C),
                                m_c_Xor(m_Specific(A), m_Specific(B)))))))) {
-      // X = ~(A | B)
-      // Y = (C | (A ^ B)
-      Value *Or = cast<BinaryOperator>(X)->getOperand(0);
-      return BinaryOperator::CreateNot(Builder.CreateAnd(Or, Y));
+      // Inner = (A | B)
+      // Y = (C | (A ^ B))
+      return BinaryOperator::CreateNot(Builder.CreateAnd(Inner, Y));
     }
   }
 
@@ -3338,7 +3340,7 @@ Value *InstCombinerImpl::getSelectCondition(Value *A, Value *B,
     // original code.
     A = peekThroughBitcast(A);
     if (A->getType()->isIntOrIntVectorTy()) {
-      unsigned NumSignBits = ComputeNumSignBits(A);
+      unsigned NumSignBits = computeNumSignBits(A);
       if (NumSignBits == A->getType()->getScalarSizeInBits() &&
           NumSignBits <= Ty->getScalarSizeInBits())
         return Builder.CreateTrunc(A, CmpInst::makeCmpResultType(A->getType()));
@@ -3354,7 +3356,7 @@ Value *InstCombinerImpl::getSelectCondition(Value *A, Value *B,
   Constant *AConst, *BConst;
   if (match(A, m_Constant(AConst)) && match(B, m_Constant(BConst)))
     if (AConst == ConstantExpr::getNot(BConst) &&
-        ComputeNumSignBits(A) == Ty->getScalarSizeInBits())
+        computeNumSignBits(A) == Ty->getScalarSizeInBits())
       return Builder.CreateZExtOrTrunc(A, CmpInst::makeCmpResultType(Ty));
 
   // Look for more complex patterns. The 'not' op may be hidden behind various
@@ -4144,20 +4146,15 @@ Instruction *InstCombinerImpl::FoldOrOfLogicalAnds(Value *Op0, Value *Op1) {
                                m_Not(m_Specific(SelOp0->getTrueValue())));
     if (MayNeedFreeze)
       C = Builder.CreateFreeze(C);
-    if (!ProfcheckDisableMetadataFixes) {
-      Value *C2 = nullptr, *A2 = nullptr, *B2 = nullptr;
-      if (match(Op0, m_LogicalAnd(m_Specific(C), m_Value(A2))) && SelOp0) {
-        return SelectInst::Create(C, A, B, "", nullptr, SelOp0);
-      } else if (match(Op1, m_LogicalAnd(m_Not(m_Value(C2)), m_Value(B2))) &&
-                 SelOp1) {
-        SelectInst *NewSI = SelectInst::Create(C, A, B, "", nullptr, SelOp1);
-        NewSI->swapProfMetadata();
-        return NewSI;
-      } else {
-        return createSelectInstWithUnknownProfile(C, A, B);
-      }
+    Value *C2 = nullptr, *A2 = nullptr, *B2 = nullptr;
+    if (match(Op0, m_LogicalAnd(m_Specific(C), m_Value(A2))) && SelOp0)
+      return SelectInst::Create(C, A, B, "", nullptr, SelOp0);
+    if (match(Op1, m_LogicalAnd(m_Not(m_Value(C2)), m_Value(B2))) && SelOp1) {
+      SelectInst *NewSI = SelectInst::Create(C, A, B, "", nullptr, SelOp1);
+      NewSI->swapProfMetadata();
+      return NewSI;
     }
-    return SelectInst::Create(C, A, B);
+    return createSelectInstWithUnknownProfile(C, A, B);
   }
 
   // (!C && A) || (C && B)
@@ -4175,20 +4172,15 @@ Instruction *InstCombinerImpl::FoldOrOfLogicalAnds(Value *Op0, Value *Op1) {
                                m_Not(m_Specific(SelOp1->getTrueValue())));
     if (MayNeedFreeze)
       C = Builder.CreateFreeze(C);
-    if (!ProfcheckDisableMetadataFixes) {
-      Value *C2 = nullptr, *A2 = nullptr, *B2 = nullptr;
-      if (match(Op0, m_LogicalAnd(m_Not(m_Value(C2)), m_Value(A2))) && SelOp0) {
-        SelectInst *NewSI = SelectInst::Create(C, B, A, "", nullptr, SelOp0);
-        NewSI->swapProfMetadata();
-        return NewSI;
-      } else if (match(Op1, m_LogicalAnd(m_Specific(C), m_Value(B2))) &&
-                 SelOp1) {
-        return SelectInst::Create(C, B, A, "", nullptr, SelOp1);
-      } else {
-        return createSelectInstWithUnknownProfile(C, B, A);
-      }
+    Value *C2 = nullptr, *A2 = nullptr, *B2 = nullptr;
+    if (match(Op0, m_LogicalAnd(m_Not(m_Value(C2)), m_Value(A2))) && SelOp0) {
+      SelectInst *NewSI = SelectInst::Create(C, B, A, "", nullptr, SelOp0);
+      NewSI->swapProfMetadata();
+      return NewSI;
     }
-    return SelectInst::Create(C, B, A);
+    if (match(Op1, m_LogicalAnd(m_Specific(C), m_Value(B2))) && SelOp1)
+      return SelectInst::Create(C, B, A, "", nullptr, SelOp1);
+    return createSelectInstWithUnknownProfile(C, B, A);
   }
 
   return nullptr;

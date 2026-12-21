@@ -41,15 +41,18 @@ static lto::Config createConfig() {
   c.LibraryOptions = &config->libraryOptions;
   c.Options = getTargetOptions(config->libraryOptions);
   c.Options.EmitAddrsig = config->icfLevel == ICFLevel::safe ||
-                          config->icfLevel == ICFLevel::safe_thunks;
+                          config->icfLevel == ICFLevel::safe_thunks ||
+                          config->icfLevel == ICFLevel::relaxed_thunks;
   for (StringRef C : config->mllvmOpts)
     c.MllvmArgs.emplace_back(C.str());
   for (StringRef pluginFn : config->passPlugins)
     c.PassPluginFilenames.push_back(std::string(pluginFn));
+  for (StringRef arg : config->passPluginArgs)
+    c.PassPluginArgs.push_back(std::string(arg));
   c.OptPipeline = std::string(config->ltoNewPmPasses);
-  c.CodeModel = getCodeModelFromCMModel();
-  c.CPU = getCPUStr();
-  c.MAttrs = getMAttrs();
+  c.CodeModel = getCodeModelFromCMModel(config->libraryOptions);
+  c.CPU = getCPUStr(config->libraryOptions);
+  c.MAttrs = getMAttrs(config->libraryOptions);
   c.DiagHandler = diagnosticHandler;
 
   c.AlwaysEmitRegularLTOObj = !config->ltoObjPath.empty();
@@ -325,6 +328,9 @@ std::vector<ObjFile *> BitcodeCompiler::compile() {
                                 /*archiveName=*/"", /*lazy=*/false,
                                 /*forceHidden=*/false, /*compatArch=*/true,
                                 /*builtFromBitcode=*/true));
+    // Load and parse before the next LTO object so SymbolTable::addDefined()
+    // catches late bitcode loads.
+    loadInputs();
   }
 
   return ret;
