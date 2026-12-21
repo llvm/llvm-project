@@ -15915,15 +15915,17 @@ void Sema::CheckUnsequencedOperations(const Expr *E) {
 
 void Sema::CheckCompletedExpr(Expr *E, SourceLocation CheckLoc,
                               bool IsConstexpr) {
-  clang::runWithSufficientStackSpace([] {}, [&] {
-    llvm::SaveAndRestore ConstantContext(isConstantEvaluatedOverride,
-                                         IsConstexpr || isa<ConstantExpr>(E));
-    CheckImplicitConversions(E, CheckLoc);
-    if (!E->isInstantiationDependent())
-      CheckUnsequencedOperations(E);
-    if (!IsConstexpr && !E->isValueDependent() && !isa<ConstantExpr>(E))
-      CheckForIntOverflow(E);
-  });
+  clang::runWithSufficientStackSpace(
+      [] {},
+      [&] {
+        llvm::SaveAndRestore ConstantContext(
+            isConstantEvaluatedOverride, IsConstexpr || isa<ConstantExpr>(E));
+        CheckImplicitConversions(E, CheckLoc);
+        if (!E->isInstantiationDependent())
+          CheckUnsequencedOperations(E);
+        if (!IsConstexpr && !E->isValueDependent() && !isa<ConstantExpr>(E))
+          CheckForIntOverflow(E);
+      });
 }
 
 void Sema::CheckBitFieldInitialization(SourceLocation InitLoc,
