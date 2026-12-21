@@ -27,8 +27,12 @@ if (CMAKE_Fortran_COMPILER_ID STREQUAL "GNU")
 endif ()
 
 if (LIBOMP_TARGET_IS_GPU)
+  set(_gpu_lto_flag "")
+  if (NOT LLVM_ENABLE_LTO)
+    set(_gpu_lto_flag -flto)
+  endif ()
   target_compile_options(libomp-mod PRIVATE
-    $<$<COMPILE_LANGUAGE:Fortran>:-nogpulib ${RUNTIMES_LTO_FLAG}>
+    $<$<COMPILE_LANGUAGE:Fortran>:-nogpulib ${_gpu_lto_flag}>
   )
 endif ()
 

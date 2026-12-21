@@ -196,12 +196,18 @@ if(LIBCLC_TARGET_ARCH IN_LIST LIBCLC_ARCHS_AMDGPU OR LIBCLC_TARGET_ARCH IN_LIST 
   list(APPEND target_compile_flags "SHELL:-Xclang -fapply-global-visibility-to-externs")
 endif()
 
-# Common compile options shared by CLC and OpenCL libraries.
-if(NOT DEFINED RUNTIMES_LTO_FLAG)
-  set(RUNTIMES_LTO_FLAG -flto)
+string(TOUPPER "${LLVM_ENABLE_LTO}" uppercase_LLVM_ENABLE_LTO)
+if(uppercase_LLVM_ENABLE_LTO STREQUAL "THIN")
+  set(lto_flag -flto=thin)
+elseif(uppercase_LLVM_ENABLE_LTO STREQUAL "FULL")
+  set(lto_flag -flto=full)
+else()
+  set(lto_flag -flto)
 endif()
+
+# Common compile options shared by CLC and OpenCL libraries.
 set(compile_flags
-  ${RUNTIMES_LTO_FLAG}
+  ${lto_flag}
   --target=${clang_triple}
   -nostdlib
   -nostdlibinc
