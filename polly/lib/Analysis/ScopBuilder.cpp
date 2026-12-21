@@ -143,19 +143,45 @@ static cl::opt<bool> DisableMultiplicativeReductions(
     cl::desc("Disable multiplicative reductions"), cl::Hidden,
     cl::cat(PollyCategory));
 
-enum class GranularityChoice { BasicBlocks, ScalarIndependence, Stores };
+/// Default is not selectable on the command line; it means scalar-indep, or
+/// auto with -polly-optimize-for-vectorization (see getStmtGranularity()).
+enum class GranularityChoice {
+  Default,
+  BasicBlocks,
+  ScalarIndependence,
+  Stores,
+  Auto
+};
 
 static cl::opt<GranularityChoice> StmtGranularity(
     "polly-stmt-granularity",
     cl::desc(
         "Algorithm to use for splitting basic blocks into multiple statements"),
-    cl::values(clEnumValN(GranularityChoice::BasicBlocks, "bb",
-                          "One statement per basic block"),
-               clEnumValN(GranularityChoice::ScalarIndependence, "scalar-indep",
-                          "Scalar independence heuristic"),
-               clEnumValN(GranularityChoice::Stores, "store",
-                          "Store-level granularity")),
-    cl::init(GranularityChoice::ScalarIndependence), cl::cat(PollyCategory));
+    cl::values(
+        clEnumValN(GranularityChoice::BasicBlocks, "bb",
+                   "One statement per basic block"),
+        clEnumValN(GranularityChoice::ScalarIndependence, "scalar-indep",
+                   "Scalar independence heuristic"),
+        clEnumValN(GranularityChoice::Stores, "store",
+                   "Store-level granularity"),
+        clEnumValN(GranularityChoice::Auto, "auto",
+                   "Use scalar-indep, but keep a basic block as a single "
+                   "statement if splitting it cannot enable loop "
+                   "distribution")),
+    cl::init(GranularityChoice::Default), cl::cat(PollyCategory));
+
+STATISTIC(NumAutoGranularityBBStmts,
+          "Number of basic blocks kept as a single statement by "
+          "-polly-stmt-granularity=auto");
+
+/// Return the granularity to use. Without an explicit
+/// -polly-stmt-granularity, -polly-optimize-for-vectorization selects 'auto'.
+static GranularityChoice getStmtGranularity() {
+  if (StmtGranularity != GranularityChoice::Default)
+    return StmtGranularity;
+  return PollyOptimizeForVectorization ? GranularityChoice::Auto
+                                       : GranularityChoice::ScalarIndependence;
+}
 
 /// Helper to treat non-affine regions and basic blocks the same.
 ///
@@ -2046,7 +2072,132 @@ static void joinOrderedPHIs(EquivalenceClasses<Instruction *> &UnionFind,
   }
 }
 
-void ScopBuilder::buildEqivClassBlockStmts(BasicBlock *BB) {
+namespace {
+/// A load or store considered by -polly-stmt-granularity=auto.
+struct AutoGranularityAccess {
+  Instruction *Inst;
+  Instruction *Leader;
+  const SCEVAddRecExpr *Ptr;
+  int64_t Size;
+  bool IsRead;
+};
+} // anonymous namespace
+
+/// Can @p A and @p B access overlapping bytes in *different* iterations of
+/// their loop? Both are affine recurrences of the same loop with the same base
+/// pointer. Returns true when unsure.
+static bool mayOverlapAcrossIterations(const AutoGranularityAccess &A,
+                                       const AutoGranularityAccess &B,
+                                       ScalarEvolution &SE) {
+  auto *Diff = dyn_cast<SCEVConstant>(SE.getMinusSCEV(A.Ptr, B.Ptr));
+  auto *StepA = dyn_cast<SCEVConstant>(A.Ptr->getStepRecurrence(SE));
+  auto *StepB = dyn_cast<SCEVConstant>(B.Ptr->getStepRecurrence(SE));
+  if (!Diff || !StepA || !StepB || StepA != StepB)
+    return true;
+  if (Diff->getAPInt().getSignificantBits() > 32 ||
+      StepA->getAPInt().getSignificantBits() > 32)
+    return true;
+  int64_t D = Diff->getAPInt().getSExtValue();
+  int64_t St = std::abs(StepA->getAPInt().getSExtValue());
+  if (St == 0)
+    return true;
+
+  // Instance k iterations apart: A covers [D + k*St, D + k*St + A.Size) while
+  // B covers [0, B.Size). They overlap iff -A.Size < D + k*St < B.Size.
+  // Check whether such a k != 0 exists (iteration-domain bounds are ignored,
+  // which is conservative).
+  int64_t KMin = divideFloorSigned(-A.Size - D, St) + 1;
+  int64_t KMax = divideCeilSigned(B.Size - D, St) - 1;
+  if (KMin > KMax)
+    return false;
+  // Overlap only at k == 0 (same iteration) is not loop-carried.
+  return !(KMin == 0 && KMax == 0);
+}
+
+/// For -polly-stmt-granularity=auto: decide whether splitting a basic block
+/// into the statements given by @p UnionFind can be useful. Splitting only
+/// helps if the scheduler can distribute statements that are linked by a
+/// loop-carried dependence (e.g. to break a dependence that prevents
+/// vectorization). If no pair of statements can touch the same memory in
+/// different iterations, splitting only invites useless loop fission (e.g.
+/// turning unit-stride accesses into strided ones), so the block should stay
+/// one statement.
+///
+/// Conservatively returns true (keep splitting) whenever the analysis is
+/// unsure.
+static bool splitMayEnableDistribution(
+    Loop *L, const Region &R, ArrayRef<Instruction *> ModeledInsts,
+    EquivalenceClasses<Instruction *> &UnionFind, ScalarEvolution &SE,
+    const DataLayout &DL, std::string &Reason) {
+  if (!L || !R.contains(L)) {
+    Reason = "block is not in a loop of the SCoP";
+    return true;
+  }
+
+  SmallVector<AutoGranularityAccess, 16> Accesses;
+  for (Instruction *Inst : ModeledInsts) {
+    if (!Inst->mayReadOrWriteMemory())
+      continue;
+    Value *Ptr = getLoadStorePointerOperand(Inst);
+    if (!Ptr) {
+      Reason = "block contains a non-load/store memory instruction";
+      return true;
+    }
+    auto *LI = dyn_cast<LoadInst>(Inst);
+    auto *SI = dyn_cast<StoreInst>(Inst);
+    if ((LI && !LI->isSimple()) || (SI && !SI->isSimple())) {
+      Reason = "block contains a volatile or atomic access";
+      return true;
+    }
+    Type *Ty = LI ? LI->getType() : SI->getValueOperand()->getType();
+    TypeSize Size = DL.getTypeStoreSize(Ty);
+    if (Size.isScalable()) {
+      Reason = "block contains a scalable-vector access";
+      return true;
+    }
+    const SCEV *PtrSCEV = SE.getSCEV(Ptr);
+    if (!isa<SCEVUnknown>(SE.getPointerBase(PtrSCEV))) {
+      Reason = "unknown pointer base";
+      return true;
+    }
+    auto *AddRec = dyn_cast<SCEVAddRecExpr>(PtrSCEV);
+    // Accesses that are invariant in L are seen by every iteration; treat them
+    // as unknown unless they cannot alias anything (checked pairwise below).
+    Accesses.push_back(
+        {Inst, UnionFind.getLeaderValue(Inst),
+         (AddRec && AddRec->getLoop() == L && AddRec->isAffine()) ? AddRec
+                                                                  : nullptr,
+         static_cast<int64_t>(Size.getFixedValue()), LI != nullptr});
+  }
+
+  for (size_t I = 0; I < Accesses.size(); ++I) {
+    for (size_t J = I + 1; J < Accesses.size(); ++J) {
+      const AutoGranularityAccess &A = Accesses[I];
+      const AutoGranularityAccess &B = Accesses[J];
+      if (A.Leader == B.Leader || (A.IsRead && B.IsRead))
+        continue;
+      Value *PA = getLoadStorePointerOperand(A.Inst);
+      Value *PB = getLoadStorePointerOperand(B.Inst);
+      // Distinct base pointers are distinct arrays in Polly's model.
+      if (SE.getPointerBase(SE.getSCEV(PA)) !=
+          SE.getPointerBase(SE.getSCEV(PB)))
+        continue;
+      if (!A.Ptr || !B.Ptr || mayOverlapAcrossIterations(A, B, SE)) {
+        raw_string_ostream OS(Reason);
+        OS << "accesses in different statements may overlap across "
+              "iterations: "
+           << (A.IsRead ? "load from " : "store to ");
+        PA->printAsOperand(OS, false);
+        OS << " / " << (B.IsRead ? "load from " : "store to ");
+        PB->printAsOperand(OS, false);
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+void ScopBuilder::buildEqivClassBlockStmts(BasicBlock *BB, bool Auto) {
   Loop *L = LI.getLoopFor(BB);
 
   // Extracting out modeled instructions saves us from checking
@@ -2106,6 +2257,45 @@ void ScopBuilder::buildEqivClassBlockStmts(BasicBlock *BB) {
     InstList.push_back(Inst);
   }
 
+  // With -polly-stmt-granularity=auto, keep the block as a single statement
+  // (like -polly-stmt-granularity=bb) if splitting cannot enable a useful
+  // loop distribution. Only statements with ordered instructions (memory
+  // accesses or side effects) can be linked by a memory dependence.
+  unsigned NumOrderedStmts = 0;
+  if (Auto)
+    NumOrderedStmts = count_if(LeaderToInstList, [](const auto &Entry) {
+      return any_of(Entry.second, isOrderedInstruction);
+    });
+  if (NumOrderedStmts > 1) {
+    std::string Reason;
+    bool KeepSplit = splitMayEnableDistribution(
+        L, scop->getRegion(), ModeledInsts, UnionFind, SE, DL, Reason);
+    Instruction *Loc = MainInst ? MainInst : BB->getTerminator();
+    if (KeepSplit) {
+      POLLY_DEBUG(dbgs() << "auto granularity: splitting " << BB->getName()
+                         << " into " << NumOrderedStmts << " statements ("
+                         << Reason << ")\n");
+      ORE.emit(OptimizationRemarkAnalysis(DEBUG_TYPE, "AutoGranularitySplit",
+                                          Loc->getDebugLoc(), BB)
+               << "auto statement granularity: split basic block into "
+               << ore::NV("NumStmts", NumOrderedStmts) << " statements ("
+               << Reason << ")");
+    } else {
+      POLLY_DEBUG(dbgs() << "auto granularity: keeping " << BB->getName()
+                         << " as one statement instead of " << NumOrderedStmts
+                         << "\n");
+      ORE.emit(OptimizationRemarkAnalysis(DEBUG_TYPE, "AutoGranularityBB",
+                                          Loc->getDebugLoc(), BB)
+               << "auto statement granularity: kept basic block as one "
+                  "statement instead of "
+               << ore::NV("NumStmts", NumOrderedStmts)
+               << " (no loop-carried overlap between them)");
+      ++NumAutoGranularityBBStmts;
+      buildSequentialBlockStmts(BB);
+      return;
+    }
+  }
+
   // Finally build the statements.
   int Count = 0;
   long BBIdx = scop->getNextStmtIdx();
@@ -2149,7 +2339,7 @@ void ScopBuilder::buildStmts(Region &SR) {
       buildStmts(*I->getNodeAs<Region>());
     else {
       BasicBlock *BB = I->getNodeAs<BasicBlock>();
-      switch (StmtGranularity) {
+      switch (getStmtGranularity()) {
       case GranularityChoice::BasicBlocks:
         buildSequentialBlockStmts(BB);
         break;
@@ -2159,6 +2349,11 @@ void ScopBuilder::buildStmts(Region &SR) {
       case GranularityChoice::Stores:
         buildSequentialBlockStmts(BB, true);
         break;
+      case GranularityChoice::Auto:
+        buildEqivClassBlockStmts(BB, /*Auto=*/true);
+        break;
+      case GranularityChoice::Default:
+        llvm_unreachable("Resolved by getStmtGranularity()");
       }
     }
 }

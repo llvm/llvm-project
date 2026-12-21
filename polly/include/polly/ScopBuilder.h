@@ -480,7 +480,12 @@ class ScopBuilder final {
   ///
   /// Instructions of a basic block that belong to the same equivalence class
   /// are added to the same statement.
-  void buildEqivClassBlockStmts(BasicBlock *BB);
+  ///
+  /// If @p Auto is set (-polly-stmt-granularity=auto), the block is kept as a
+  /// single statement instead when no two of these statements can access the
+  /// same memory in different loop iterations, i.e. when splitting cannot
+  /// enable a useful loop distribution.
+  void buildEqivClassBlockStmts(BasicBlock *BB, bool Auto = false);
 
   /// Create ScopStmt for all BBs and non-affine subregions of @p SR.
   ///

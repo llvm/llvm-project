@@ -16,7 +16,6 @@
 ; profitability check.
 ; VECTORIZED-LABEL: define{{.*}} @scalar_loop(
 ; VECTORIZED: polly.stmt.for.body:
-; VECTORIZED: polly.stmt.for.body1:
 ; VECTORIZED: br {{.*}} !llvm.loop [[POLLY_LOOP:![0-9]+]]
 ; VECTORIZED-DAG: [[POLLY_LOOP]] = distinct !{[[POLLY_LOOP]], {{.*}}[[ENABLE:![0-9]+]]}
 ; VECTORIZED-DAG: [[ENABLE]] = !{!"llvm.loop.vectorize.enable"}
