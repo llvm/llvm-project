@@ -76,9 +76,12 @@ def generate_compiler_cmd(is_cpp=True, fuzzer_enabled=True, msan_enabled=False):
     # https://learn.microsoft.com/en-us/cpp/sanitizers/error-container-overflow?view=msvc-170
     # Avoids linker error:
     #   /failifmismatch: mismatch detected for 'annotate_string'
+    # The STL of Visual Studio 2026 also annotates std::optional.
     if "windows" in config.available_features:
         extra_cmd = (
-            extra_cmd + " -D_DISABLE_VECTOR_ANNOTATION -D_DISABLE_STRING_ANNOTATION"
+            extra_cmd
+            + " -D_DISABLE_VECTOR_ANNOTATION -D_DISABLE_STRING_ANNOTATION"
+            + " -D_DISABLE_OPTIONAL_ANNOTATION"
         )
 
     if "darwin" in config.available_features and getattr(
