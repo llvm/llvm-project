@@ -53,6 +53,7 @@
 #include "clang/Basic/SourceLocation.h"
 #include "clang/Basic/SourceManager.h"
 #include "clang/Basic/Specifiers.h"
+#include "clang/Basic/Stack.h"
 #include "clang/Basic/SyncScope.h"
 #include "clang/Basic/TargetInfo.h"
 #include "clang/Lex/Lexer.h" // TODO: Extract static functions to fix layering.
@@ -14961,6 +14962,16 @@ void Sema::CheckForIntOverflow (const Expr *E) {
     const Expr *OriginalE = Exprs.pop_back_val();
     const Expr *E = OriginalE->IgnoreParenCasts();
 
+    // A comma operator cannot overflow, and evaluating a long left-associated
+    // comma expression recursively can exhaust the stack. Check each operand
+    // separately using the work list instead.
+    if (const auto *BO = dyn_cast<BinaryOperator>(E);
+        BO && BO->getOpcode() == BO_Comma) {
+      Exprs.push_back(BO->getLHS());
+      Exprs.push_back(BO->getRHS());
+      continue;
+    }
+
     if (isa<BinaryOperator>(E) ||
         (isa<UnaryOperator>(E) && cast<UnaryOperator>(E)->canOverflow())) {
       E->EvaluateForOverflow(Context);
@@ -15890,19 +15901,29 @@ void Sema::CheckUnsequencedOperations(const Expr *E) {
   WorkList.push_back(E);
   while (!WorkList.empty()) {
     const Expr *Item = WorkList.pop_back_val();
+    if (const auto *BO = dyn_cast<BinaryOperator>(Item);
+        BO && BO->getOpcode() == BO_Comma) {
+      // Operands of a comma are sequenced and cannot conflict with each other.
+      // Process them independently to avoid recursing through a deep chain.
+      WorkList.push_back(BO->getLHS());
+      WorkList.push_back(BO->getRHS());
+      continue;
+    }
     SequenceChecker(*this, Item, WorkList);
   }
 }
 
 void Sema::CheckCompletedExpr(Expr *E, SourceLocation CheckLoc,
                               bool IsConstexpr) {
-  llvm::SaveAndRestore ConstantContext(isConstantEvaluatedOverride,
-                                       IsConstexpr || isa<ConstantExpr>(E));
-  CheckImplicitConversions(E, CheckLoc);
-  if (!E->isInstantiationDependent())
-    CheckUnsequencedOperations(E);
-  if (!IsConstexpr && !E->isValueDependent() && !isa<ConstantExpr>(E))
-    CheckForIntOverflow(E);
+  clang::runWithSufficientStackSpace([] {}, [&] {
+    llvm::SaveAndRestore ConstantContext(isConstantEvaluatedOverride,
+                                         IsConstexpr || isa<ConstantExpr>(E));
+    CheckImplicitConversions(E, CheckLoc);
+    if (!E->isInstantiationDependent())
+      CheckUnsequencedOperations(E);
+    if (!IsConstexpr && !E->isValueDependent() && !isa<ConstantExpr>(E))
+      CheckForIntOverflow(E);
+  });
 }
 
 void Sema::CheckBitFieldInitialization(SourceLocation InitLoc,
