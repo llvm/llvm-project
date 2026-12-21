@@ -402,7 +402,8 @@ LogicalResult LoadNdOp::verifyPrepackedVnniTile(ArrayRef<int64_t> tile) {
 
   auto offsets = getMixedOffsets();
   if (offsets.size() != 2)
-    return emitOpError("Mismatched ranks between offsets and tensor descriptor");
+    return emitOpError(
+        "Mismatched ranks between offsets and tensor descriptor");
   auto k = getConstantIntValue(offsets[0]);
   auto n = getConstantIntValue(offsets[1]);
   if (k) {

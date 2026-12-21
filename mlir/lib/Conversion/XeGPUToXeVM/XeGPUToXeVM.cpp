@@ -815,17 +815,19 @@ class LoadStorePrefetchNdToXeVMPattern : public OpConversionPattern<OpType> {
             Value n = offsetW;
             if (tileW == 16)
               offsetW = arith::AndIOp::create(rewriter, loc, n, constant(~31));
-            offsetW = arith::ShRSIOp::create(rewriter, loc, offsetW, constant(1));
+            offsetW =
+                arith::ShRSIOp::create(rewriter, loc, offsetW, constant(1));
             if (tileH != 32) {
-              Value panel = arith::AndIOp::create(rewriter, loc, offsetH,
-                                                 constant(~31));
-              Value row = arith::AndIOp::create(rewriter, loc, offsetH,
-                                               constant(31));
+              Value panel =
+                  arith::AndIOp::create(rewriter, loc, offsetH, constant(~31));
+              Value row =
+                  arith::AndIOp::create(rewriter, loc, offsetH, constant(31));
               row = arith::ShRSIOp::create(rewriter, loc, row, constant(1));
               offsetH = arith::AddIOp::create(rewriter, loc, panel, row);
             }
             if (tileW == 16) {
-              Value half = arith::AndIOp::create(rewriter, loc, n, constant(16));
+              Value half =
+                  arith::AndIOp::create(rewriter, loc, n, constant(16));
               offsetH = arith::AddIOp::create(rewriter, loc, offsetH, half);
             }
             tileH = tileH / 2 * (tileW / 16);

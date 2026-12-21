@@ -150,7 +150,8 @@ public:
     // A prepacked panel uses array_length for register ordering, not for
     // the number of hardware blocks. Both N16 halves still use one message.
     if (tdescType.hasPrepackedVnni() &&
-        (subgroupSize != 16 || tdescType.getShape() != ArrayRef<int64_t>({32, 32})))
+        (subgroupSize != 16 ||
+         tdescType.getShape() != ArrayRef<int64_t>({32, 32})))
       return failure();
 
     // A transpose lane layout marks this descriptor as a candidate for the

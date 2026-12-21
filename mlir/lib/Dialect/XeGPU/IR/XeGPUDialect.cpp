@@ -1632,11 +1632,11 @@ TensorDescType TensorDescType::get(llvm::ArrayRef<int64_t> shape,
   return Base::get(context, shape, elementType, attr, layout);
 }
 
-TensorDescType
-TensorDescType::withShapeAndArrayLength(ArrayRef<int64_t> shape,
-                                      int64_t length) const {
+TensorDescType TensorDescType::withShapeAndArrayLength(ArrayRef<int64_t> shape,
+                                                       int64_t length) const {
   auto block = getBlockAttr();
-  auto arrayLength = IntegerAttr::get(IntegerType::get(getContext(), 64), length);
+  auto arrayLength =
+      IntegerAttr::get(IntegerType::get(getContext(), 64), length);
   auto encoding = BlockTensorDescAttr::get(
       getContext(), block.getMemorySpace(), arrayLength,
       block.getBoundaryCheck(), block.getPrepackedVnni());
@@ -1663,10 +1663,11 @@ TensorDescType::verify(llvm::function_ref<InFlightDiagnostic()> emitError,
       return emitError() << "SLM is only supported for 1D block tensor";
     if (blockAttr.getPrepackedVnni().getValue()) {
       if (rank != 2 || !elementType.isBF16())
-        return emitError() << "prepacked_vnni requires a rank-2 bf16 descriptor";
+        return emitError()
+               << "prepacked_vnni requires a rank-2 bf16 descriptor";
       int64_t arrayLength = blockAttr.getArrayLength().getInt();
-      if (arrayLength != 1 && !(arrayLength == 2 && shape[0] == 32 &&
-                                shape[1] == 16))
+      if (arrayLength != 1 &&
+          !(arrayLength == 2 && shape[0] == 32 && shape[1] == 16))
         return emitError() << "prepacked_vnni requires array_length = 1 or "
                               "two 32x16 blocks of one panel";
     }
