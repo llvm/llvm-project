@@ -1747,6 +1747,28 @@ static std::optional<uint64_t> getVectorSHLImm(LLT SrcTy, Register Reg,
   return Imm;
 }
 
+static bool getLaneCopyOpcodeFPRtoGPR(unsigned &CopyOpc, const unsigned EltSize,
+                                      bool Idx0 = false) {
+  switch (EltSize) {
+  case 8:
+    CopyOpc = Idx0 ? AArch64::UMOVvi8_idx0 : AArch64::UMOVvi8;
+    break;
+  case 16:
+    CopyOpc = Idx0 ? AArch64::UMOVvi16_idx0 : AArch64::UMOVvi16;
+    break;
+  case 32:
+    CopyOpc = Idx0 ? AArch64::UMOVvi32_idx0 : AArch64::UMOVvi32;
+    break;
+  case 64:
+    CopyOpc = Idx0 ? AArch64::UMOVvi64_idx0 : AArch64::UMOVvi64;
+    break;
+  default:
+    LLVM_DEBUG(dbgs() << "Elt size '" << EltSize << "' unsupported.\n");
+    return false;
+  }
+  return true;
+}
+
 bool AArch64InstructionSelector::selectVectorSHL(MachineInstr &I,
                                                  MachineRegisterInfo &MRI) {
   assert(I.getOpcode() == TargetOpcode::G_SHL);
@@ -3180,22 +3202,8 @@ bool AArch64InstructionSelector::select(MachineInstr &I) {
       if (SrcTy.isVector() || SrcTy.getSizeInBits() != 128)
         return false;
       unsigned Opcode;
-      switch (DstTy.getScalarSizeInBits()) {
-      case 8:
-        Opcode = AArch64::UMOVvi8_idx0;
-        break;
-      case 16:
-        Opcode = AArch64::UMOVvi16_idx0;
-        break;
-      case 32:
-        Opcode = AArch64::UMOVvi32_idx0;
-        break;
-      case 64:
-        Opcode = AArch64::UMOVvi64_idx0;
-        break;
-      default:
+      if (!getLaneCopyOpcodeFPRtoGPR(Opcode, DstTy.getScalarSizeInBits(), true))
         return false;
-      }
       I.setDesc(TII.get(Opcode));
       I.addOperand(MachineOperand::CreateImm(0));
       constrainSelectedInstRegOperands(I, TII, TRI, RBI);
@@ -4056,28 +4064,6 @@ static bool getLaneCopyOpcode(unsigned &CopyOpc, unsigned &ExtractSubReg,
   return true;
 }
 
-static bool getLaneCopyOpcodeFPRtoGPR(unsigned &CopyOpc, const unsigned EltSize,
-                                      bool Idx0 = false) {
-  switch (EltSize) {
-  case 8:
-    CopyOpc = Idx0 ? AArch64::UMOVvi8_idx0 : AArch64::UMOVvi8;
-    break;
-  case 16:
-    CopyOpc = Idx0 ? AArch64::UMOVvi16_idx0 : AArch64::UMOVvi16;
-    break;
-  case 32:
-    CopyOpc = Idx0 ? AArch64::UMOVvi32_idx0 : AArch64::UMOVvi32;
-    break;
-  case 64:
-    CopyOpc = Idx0 ? AArch64::UMOVvi64_idx0 : AArch64::UMOVvi64;
-    break;
-  default:
-    LLVM_DEBUG(dbgs() << "Elt size '" << EltSize << "' unsupported.\n");
-    return false;
-  }
-  return true;
-}
-
 MachineInstr *AArch64InstructionSelector::emitExtractVectorElt(
     std::optional<Register> DstReg, const RegisterBank &DstRB, LLT ScalarTy,
     Register VecReg, unsigned LaneIdx, MachineIRBuilder &MIRBuilder) const {
@@ -4163,22 +4149,8 @@ bool AArch64InstructionSelector::selectExtractElt(MachineInstr &I,
   const RegisterBank &DstRB = *RBI.getRegBank(DstReg, MRI, TRI);
   if (DstRB.getID() == AArch64::GPRRegBankID) {
     unsigned Opcode;
-    switch (WideTy.getScalarSizeInBits()) {
-    case 8:
-      Opcode = AArch64::UMOVvi8;
-      break;
-    case 16:
-      Opcode = AArch64::UMOVvi16;
-      break;
-    case 32:
-      Opcode = AArch64::UMOVvi32;
-      break;
-    case 64:
-      Opcode = AArch64::UMOVvi64;
-      break;
-    default:
+    if (!getLaneCopyOpcodeFPRtoGPR(Opcode, WideTy.getScalarSizeInBits()))
       return false;
-    }
 
     if (WideTy.getSizeInBits() != 128) {
       MachineInstr *ScalarToVector = emitScalarToVector(
