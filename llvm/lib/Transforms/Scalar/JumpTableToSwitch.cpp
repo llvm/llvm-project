@@ -58,8 +58,6 @@ static std::optional<JumpTable> parseJumpTable(const ScalarOptions &Opts,
   std::optional<ConstGlobalLoad> GlobalLoad = ConstGlobalLoad::fromLoadInst(LI);
   if (!GlobalLoad)
     return std::nullopt;
-  if (GlobalLoad->getStartIdx() != 0)
-    return std::nullopt; // temporary
 
   ++NumEligibleJumpTables;
 

@@ -128,8 +128,6 @@ Instruction *InstCombinerImpl::foldCmpLoadFromIndexedGlobal(
   std::optional<ConstGlobalLoad> GlobalLoad = ConstGlobalLoad::fromLoadInst(LI);
   if (!GlobalLoad)
     return nullptr;
-  if (GlobalLoad->getStartIdx() != 0)
-    return nullptr; // temporary
 
   // Don't blow up on huge arrays.
   const uint64_t ArrayElementCount = GlobalLoad->getElementCount();

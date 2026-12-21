@@ -96,7 +96,21 @@ define i32 @offset_equal_to_stride(i64 %idx) {
 ; CHECK-SAME: i64 [[IDX:%.*]]) {
 ; CHECK-NEXT:    [[P:%.*]] = getelementptr inbounds [[STRUCT2:%.*]], ptr @table2, i64 0, i32 1, i64 [[IDX]]
 ; CHECK-NEXT:    [[F:%.*]] = load ptr, ptr [[P]], align 8
-; CHECK-NEXT:    [[RES:%.*]] = call i32 [[F]]()
+; CHECK-NEXT:    [[TMP1:%.*]] = add i64 [[IDX]], 1
+; CHECK-NEXT:    switch i64 [[TMP1]], label %[[DEFAULT_SWITCH_CASE_UNREACHABLE:.*]] [
+; CHECK-NEXT:      i64 1, label %[[CALL_1:.*]]
+; CHECK-NEXT:      i64 2, label %[[CALL_2:.*]]
+; CHECK-NEXT:    ], !prof [[PROF0]]
+; CHECK:       [[DEFAULT_SWITCH_CASE_UNREACHABLE]]:
+; CHECK-NEXT:    unreachable
+; CHECK:       [[CALL_1]]:
+; CHECK-NEXT:    [[TMP2:%.*]] = call i32 @func0()
+; CHECK-NEXT:    br label %[[DOTTAIL:.*]]
+; CHECK:       [[CALL_2]]:
+; CHECK-NEXT:    [[TMP3:%.*]] = call i32 @func1()
+; CHECK-NEXT:    br label %[[DOTTAIL]]
+; CHECK:       [[DOTTAIL]]:
+; CHECK-NEXT:    [[RES:%.*]] = phi i32 [ [[TMP2]], %[[CALL_1]] ], [ [[TMP3]], %[[CALL_2]] ]
 ; CHECK-NEXT:    ret i32 [[RES]]
 ;
   %p = getelementptr inbounds %struct2, ptr @table2, i64 0, i32 1, i64 %idx
