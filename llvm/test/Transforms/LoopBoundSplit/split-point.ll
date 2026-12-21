@@ -229,17 +229,17 @@ exit:
   ret i64 %iv
 }
 
-; With n = 8 the first iteration always exits. Expanding the backedge
-; count as s - umin(s, n) could use different values of s and incorrectly
-; enter the post-loop, even though the pre-loop exit count is zero.
-define i32 @undef_exit_start(i32 noundef %n) {
+; If %choice is undef and n = 8, the first iteration always exits.
+; Expanding s - umin(s, n) can use different values of s and enter the
+; post-loop even though the pre-loop exit count is zero.
+define i32 @undef_exit_start(i32 noundef %n, i1 %choice) {
 ; CHECK-LABEL: @undef_exit_start(
 ; CHECK-NOT:   @llvm.umin
 ; CHECK:       br i1 %cond, label %yes, label %no
 ; CHECK:       br i1 %cont, label %loop, label %exit
 ; CHECK:       ret i32
 entry:
-  %s = select i1 undef, i32 5, i32 7
+  %s = select i1 %choice, i32 5, i32 7
   br label %loop
 loop:
   %i = phi i32 [ 0, %entry ], [ %next, %latch ]
@@ -262,19 +262,25 @@ exit:
 ; The exit count n + 1 can reuse %start, whose SCEV folds u - u to
 ; zero. Its two IR uses of u can differ. With n = 0, entering the post-loop
 ; is necessary even when %start happens to be zero.
-define i32 @reused_exit_count(i1 noundef %arg) {
+define i32 @reused_exit_count(i1 noundef %arg, i1 %choice) {
 ; CHECK-LABEL: @reused_exit_count(
 ; CHECK:       %start = add i32 %n, %tmp
+; CHECK-NEXT:  %in.range = icmp ult i32 %start, 4
+; CHECK-NEXT:  call void @llvm.assume(i1 %in.range)
 ; CHECK-NEXT:  br label %loop
 ; CHECK:       br i1 %cond, label %yes, label %no
 ; CHECK:       br i1 %cont, label %loop, label %exit
 ; CHECK:       ret i32
 entry:
   %n = zext i1 %arg to i32
-  %u = select i1 undef, i32 5, i32 6
+  %u = select i1 %choice, i32 5, i32 6
   %d = sub i32 %u, %u
   %tmp = add i32 %d, 1
   %start = add i32 %n, %tmp
+  ; Rule out poison so SCEV can reuse %start. All choices for %u keep
+  ; %start in [0, 3], even when the two uses disagree.
+  %in.range = icmp ult i32 %start, 4
+  call void @llvm.assume(i1 %in.range)
   br label %loop
 loop:
   %i = phi i32 [ %n, %entry ], [ %next, %latch ]

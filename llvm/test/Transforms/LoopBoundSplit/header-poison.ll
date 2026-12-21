@@ -135,16 +135,18 @@ exit:
   ret void
 }
 
-; The new header test observes %k before the call for i = 1. Here %k
-; cannot be poison, but the result of comparing it with 1 can be undef.
-define void @undef_header() {
+; The new header test observes %k before the call for i = 1. The assume
+; rules out poison but still allows %k to be either 1 or 2 on each use.
+define void @undef_header(i1 %choice) {
 ; CHECK-LABEL: @undef_header(
 ; CHECK:       [[END:%.*]] = freeze i32 %k
 ; CHECK:       [[CONT:%.*]] = icmp ne i32 %i, [[END]]
 ; CHECK-NEXT:  br i1 [[CONT]], label %body,
 ; CHECK:       icmp ne i32 [[END]], 8
 entry:
-  %k = select i1 undef, i32 1, i32 2
+  %k = select i1 %choice, i32 1, i32 2
+  %in.range = icmp ult i32 %k, 3
+  call void @llvm.assume(i1 %in.range)
   br label %loop
 loop:
   %i = phi i32 [ 0, %entry ], [ %next, %latch ]
