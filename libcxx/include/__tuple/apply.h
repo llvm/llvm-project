@@ -17,9 +17,18 @@
 #  pragma GCC system_header
 #endif
 
-#if _LIBCPP_STD_VER >= 17
+#ifndef _LIBCPP_CXX03_LANG
 
 _LIBCPP_BEGIN_NAMESPACE_STD
+
+template <class _Func, class _Tuple, class _UnqualTuple = __remove_cvref_t<_Tuple>>
+constexpr auto __apply(_Func&& __func, _Tuple&& __tuple) noexcept(
+    noexcept(_UnqualTuple::__apply(std::forward<_Tuple>(__tuple), std::forward<_Func>(__func))))
+    -> decltype(_UnqualTuple::__apply(std::forward<_Tuple>(__tuple), std::forward<_Func>(__func))) {
+  return _UnqualTuple::__apply(std::forward<_Tuple>(__tuple), std::forward<_Func>(__func));
+}
+
+#  if _LIBCPP_STD_VER >= 17
 
 template <class _Func, class _Tuple, class _UnqualTuple = __remove_cvref_t<_Tuple>>
 constexpr decltype(auto) apply(_Func&& __func, _Tuple&& __tuple) noexcept(
@@ -27,8 +36,10 @@ constexpr decltype(auto) apply(_Func&& __func, _Tuple&& __tuple) noexcept(
   return _UnqualTuple::__apply(std::forward<_Tuple>(__tuple), std::forward<_Func>(__func));
 }
 
+#  endif // _LIBCPP_STD_VER >= 17
+
 _LIBCPP_END_NAMESPACE_STD
 
-#endif // _LIBCPP_STD_VER >= 17
+#endif // _LIBCPP_CXX03_LANG
 
 #endif // _LIBCPP___TUPLE_APPLY_H
