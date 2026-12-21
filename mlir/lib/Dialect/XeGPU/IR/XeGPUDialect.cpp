@@ -1632,11 +1632,11 @@ TensorDescType TensorDescType::get(llvm::ArrayRef<int64_t> shape,
   return Base::get(context, shape, elementType, attr, layout);
 }
 
-TensorDescType
-TensorDescType::withShapeAndArrayLength(ArrayRef<int64_t> shape,
-                                      int64_t length) const {
+TensorDescType TensorDescType::withShapeAndArrayLength(ArrayRef<int64_t> shape,
+                                                       int64_t length) const {
   auto block = getBlockAttr();
-  auto arrayLength = IntegerAttr::get(IntegerType::get(getContext(), 64), length);
+  auto arrayLength =
+      IntegerAttr::get(IntegerType::get(getContext(), 64), length);
   auto encoding = BlockTensorDescAttr::get(
       getContext(), block.getMemorySpace(), arrayLength,
       block.getBoundaryCheck(), block.getPrepackedVnni());
