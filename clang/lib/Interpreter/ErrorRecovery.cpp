@@ -93,42 +93,6 @@ private:
       resetRedeclLink(Latest, Survivor);
   }
 
-  /// Remove D from its DeclContext lookup map and restore the previous
-  /// declaration if it was replaced.
-  void removeFromDCLookup(NamedDecl *ND) {
-    // No need to repair the lexical chain if LexicalDC is discarded.
-    DeclContext *LexicalDC = ND->getLexicalDeclContext();
-    if (!isDiscarded(LexicalDC) && LexicalDC->containsDecl(ND))
-      repairLexicalChain(LexicalDC, ND);
-
-    // Find any declaration from the previous PTU in the redecl chain that may
-    // have been replaced by this declaration.
-    if (!ND->getDeclName())
-      return;
-
-    NamedDecl *Survivor = findSurvivor(ND);
-    DeclarationName Name = ND->getDeclName();
-
-    DeclContext *DC = ND->getDeclContext();
-    do {
-      DeclContext *Primary = DC->getPrimaryContext();
-      if (StoredDeclsMap *Map = Primary->getLookupPtr()) {
-        auto Pos = Map->find(Name);
-        if (Pos != Map->end()) {
-          StoredDeclsList &List = Pos->second;
-          List.remove(ND);
-
-          if (Survivor) {
-            List.addOrReplaceDecl(Survivor);
-          }
-          if (List.isNull())
-            Map->erase(Pos);
-        }
-      }
-    } while ((DC->isTransparentContext() || DC->isInlineNamespace()) &&
-             (DC = DC->getParent()));
-  }
-
   /// Remove entry from "C"'s lookup tables
   void removeFromLookups(NamedDecl *D) {
     if (D->getDeclName().isEmpty())
@@ -149,31 +113,6 @@ private:
   void detachDefData(CXXRecordDecl *RD) {
     for (auto *I : RD->redecls())
       cast<CXXRecordDecl>(I)->DefinitionData = nullptr;
-  }
-
-  void repairLexicalChain(DeclContext *DC, Decl *D) {
-    Decl *Next = D->getNextDeclInContext();
-    if (D == DC->FirstDecl) {
-      if (D == DC->LastDecl)
-        DC->FirstDecl = DC->LastDecl = nullptr;
-      else
-        DC->FirstDecl = Next;
-    } else {
-      Decl *Prev = DC->FirstDecl;
-
-      while (Prev && Prev->getNextDeclInContext() != D)
-        Prev = Prev->getNextDeclInContext();
-
-      if (!Prev)
-        return;
-
-      Prev->NextInContextAndBits.setPointer(Next);
-
-      if (D == DC->LastDecl)
-        DC->LastDecl = Prev;
-    }
-
-    D->NextInContextAndBits.setPointer(nullptr);
   }
 
   class ScopedMutationRecord {
@@ -277,7 +216,9 @@ public:
     DeclContext *DC = ND->getLexicalDeclContext();
     if (!DC->containsDecl(ND))
       return;
-    removeFromDCLookup(ND);
+    DC->removeDecl(ND);
+    if (NamedDecl *Survivor = findSurvivor(ND))
+      Survivor->getDeclContext()->makeDeclVisibleInContext(Survivor);
     removeFromLookups(ND);
   }
 
@@ -819,7 +760,7 @@ void ASTDeclUnmerger::VisitCXXRecordDecl(CXXRecordDecl *RD) {
     if (const ClassSpecializationFootprint *Restored =
             Tracker.getFootprints().mostRecent<ClassSpecializationFootprint>(
                 Spec, MutationKind::SpecInfo)) {
-      repairLexicalChain(Spec->getLexicalDeclContext(), Spec);
+      Spec->getLexicalDeclContext()->removeDecl(Spec);
       restoreFootprint<ClassSpecializationFootprint>(*Restored, *Spec);
     }
     Actions.trackForSweep(Spec, uint32_t(MutationKind::SpecInfo));
@@ -844,11 +785,8 @@ void ASTDeclUnmerger::VisitFunctionDecl(FunctionDecl *FD) {
            "SpecInfoChanged on a function with no specialization info");
     if (const auto *Restored =
             Tracker.getFootprints().mostRecent<FunctionSpecializationFootprint>(
-                FD, MutationKind::SpecInfo)) {
-      repairLexicalChain(FD->getLexicalDeclContext(), FD);
+                FD, MutationKind::SpecInfo))
       restoreFootprint<FunctionSpecializationFootprint>(*Restored, *FD);
-    }
-    FD->setInstantiationIsPending(false);
     Actions.trackForSweep(FD, uint32_t(MutationKind::SpecInfo));
   }
 }
@@ -1106,7 +1044,11 @@ template <typename TemplateT, typename SpecT>
 void PTUMutationRecorder::noteTemplateDeclMutation(const TemplateT *TD,
                                                    const SpecT *Spec) {
   PTUStateInfo &Cur = Tracker.current();
-  Cur.ImplicitlyGeneratedDecls.insert(Spec);
+  // Add Spec to ImplicitlyGeneratedDecls so it can be registered for tracking,
+  // as implicitly instantiated declarations are not covered by the current PTU.
+  if (Spec->getTemplateSpecializationKind() == TSK_ImplicitInstantiation ||
+      Spec->getTemplateSpecializationKind() == TSK_Undeclared)
+    Cur.ImplicitlyGeneratedDecls.insert(Spec);
   if (Tracker.isFromThisPTU(TD, Cur.ID))
     return;
 
