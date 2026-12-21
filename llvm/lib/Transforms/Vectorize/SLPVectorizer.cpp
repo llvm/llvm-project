@@ -28167,6 +28167,7 @@ void BoUpSLP::versionBlocksForRuntimeChecks() {
     SE->forgetValue(I);
     PHINode *Merge = PHINode::Create(I->getType(), 2, I->getName() + ".rtmerge",
                                      Tail->getFirstNonPHIIt());
+    Merge->setDebugLoc(I->getDebugLoc());
     I->replaceUsesOutsideBlock(Merge, VecBB);
     Merge->addIncoming(I, VecBB);
     Merge->addIncoming(VMap.lookup(I), ScalarBB);
