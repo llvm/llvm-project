@@ -150,8 +150,6 @@ class ASTDeclReader : public DeclVisitor<ASTDeclReader, void> {
   const GlobalDeclID ThisDeclID;
   const SourceLocation ThisDeclLoc;
 
-  using RecordData = ASTReader::RecordData;
-
   TypeID DeferredTypeID = 0;
   unsigned AnonymousDeclNumber = 0;
   GlobalDeclID NamedDeclForTagDecl = GlobalDeclID();
