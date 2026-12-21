@@ -293,6 +293,9 @@ infrastructure are described first, followed by tool-specific sections.
     available. This leads to faster analysis, but the trade-off is more false
     positives (when has value checks involve correlated variables or ORs).
 
+  - Fixed a crash and false positives when `ASSERT_TRUE` or `ASSERT_FALSE` is
+    given a temporary optional, such as `ASSERT_TRUE(std::optional<int>(opt))`.
+
 - Fixed false positives in {doc}`concurrency-mt-unsafe
   <clang-tidy/checks/concurrency/mt-unsafe>` when calling functions with
   internal linkage (such as those in anonymous namespaces or declared `static`)
