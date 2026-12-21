@@ -1140,15 +1140,15 @@ std::optional<ConstGlobalLoad> ConstGlobalLoad::fromLoadInst(LoadInst *LI) {
 
   int64_t StrideZeroExt = Stride.getZExtValue();
   int64_t ExprOffset = Expr.Offset.getSExtValue();
-  int64_t StartIdx = divideFloorSigned(ExprOffset, StrideZeroExt);
-  int64_t Offset = ExprOffset - (StartIdx * StrideZeroExt);
+  int64_t OffsetIdx = divideFloorSigned(ExprOffset, StrideZeroExt);
+  int64_t Offset = ExprOffset - (OffsetIdx * StrideZeroExt);
 
   // Count number of Is satisfying:
-  //   0 <= ((StartIdx + I) * Stride) + Offset <= GlobalSize - LoadSize
+  //   0 <= ((OffsetIdx + I) * Stride) + Offset <= GlobalSize - LoadSize
   // or
-  //   -Offset <= (StartIdx + I) * Stride <= GlobalSize - LoadSize - Offset
-  //   (-Offset).sdivUp(Stride) <= StartIdx + I <= (GlobalSize - LoadSize - Offset).sdivDown(Stride)
-  //   (-Offset).sdivUp(Stride) - StartIdx <= I <= (GlobalSize - LoadSize - Offset).sdivDown(Stride) - StartIdx
+  //   -Offset <= (OffsetIdx + I) * Stride <= GlobalSize - LoadSize - Offset
+  //   (-Offset).sdivUp(Stride) <= OffsetIdx + I <= (GlobalSize - LoadSize - Offset).sdivDown(Stride)
+  //   (-Offset).sdivUp(Stride) - OffsetIdx <= I <= (GlobalSize - LoadSize - Offset).sdivDown(Stride) - OffsetIdx
   // So the count is:
   //   (GlobalSize - LoadSize - Offset).sdivDown(Stride) - (-Offset).sdivUp(Stride) + 1
   // `Offset` is smaller than `Stride`, so this simplifies to:
@@ -1168,6 +1168,7 @@ std::optional<ConstGlobalLoad> ConstGlobalLoad::fromLoadInst(LoadInst *LI) {
   // outs() << "I1=" << I1 << "\n";
   // outs() << "I2=" << I2 << "\n";
 
+  int64_t StartIdx = -OffsetIdx;
   int64_t EndIdx = StartIdx + ElementCount;
 
   // outs() << "ElementCount=" << ElementCount << "\n";
