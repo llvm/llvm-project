@@ -131,6 +131,13 @@ def getLocalConfig(ts, path_in_suite, litConfig, cache):
 def getTests(path, litConfig, testSuiteCache, localConfigCache):
     # Find the test suite for this input and its relative path.
     ts, path_in_suite = getTestSuite(path, litConfig, testSuiteCache)
+    # An input under the execution root may exist only in the source tree.
+    if not os.path.exists(path) and (
+        ts is None or not os.path.exists(ts.getSourcePath(path_in_suite))
+    ):
+        litConfig.error("input %r does not exist" % path)
+        return (), ()
+
     if ts is None:
         litConfig.warning("unable to find test suite for %r" % path)
         return (), ()
@@ -262,15 +269,11 @@ def find_tests_for_inputs(lit_config, inputs):
     local_config_cache = {}
     for input in inputs:
         prev = len(tests)
-        tests.extend(
-            getTests(
-                input,
-                lit_config,
-                test_suite_cache,
-                local_config_cache,
-            )[1]
+        suite, discovered = getTests(
+            input, lit_config, test_suite_cache, local_config_cache
         )
-        if prev == len(tests):
+        tests.extend(discovered)
+        if suite and prev == len(tests):
             lit_config.warning("input %r contained no tests" % input)
 
     # This data is no longer needed but keeping it around causes awful
