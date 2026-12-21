@@ -2318,8 +2318,9 @@ struct ConvertXeGPUToXeVMPass
               applyOpPatternsGreedily(extensions, std::move(patterns), config)))
         return signalPassFailure();
     }
-    // Expand i4 extensions into masks and shifts before lowering: on the wide
-    // source when there is one, on bytes otherwise. LLVM extensions on i4
+    // Expand i4 extensions and conversions to float into masks and shifts
+    // before lowering. Extensions use the wide bitcast source when there is
+    // one, bytes otherwise. LLVM extensions and conversions to float on i4
     // vectors are not legal in the backend.
     {
       RewritePatternSet patterns(context);
@@ -2334,7 +2335,7 @@ struct ConvertXeGPUToXeVMPass
       SmallVector<Operation *> casts;
       getOperation()->walk([&](Operation *op) {
         if (isa<arith::ExtUIOp, arith::ExtSIOp, arith::TruncIOp,
-                vector::BitCastOp>(op))
+                arith::UIToFPOp, arith::SIToFPOp, vector::BitCastOp>(op))
           casts.push_back(op);
       });
       if (failed(applyOpPatternsGreedily(casts, std::move(patterns), config)))
