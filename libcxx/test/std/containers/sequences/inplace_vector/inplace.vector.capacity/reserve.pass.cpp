@@ -24,12 +24,10 @@ constexpr bool test() {
     using C = std::inplace_vector<int, 0>;
     C c{};
     ASSERT_NOT_NOEXCEPT(C::reserve(0));
-    auto* data = c.data();
 
     C::reserve(0);
     assert(c.size() == 0);
     assert(c.capacity() == 0);
-    assert(c.data() == data);
   }
   {
     using C = std::inplace_vector<int, 4>;

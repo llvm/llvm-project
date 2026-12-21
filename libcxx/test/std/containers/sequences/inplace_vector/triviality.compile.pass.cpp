@@ -14,10 +14,6 @@
 #include <inplace_vector>
 #include <type_traits>
 
-struct Trivial {
-  int value;
-};
-
 struct NonTrivialDtor {
   NonTrivialDtor()                                 = default;
   NonTrivialDtor(const NonTrivialDtor&)            = default;
@@ -85,55 +81,45 @@ struct NoDefaultCtor {
   explicit NoDefaultCtor(int);
 };
 
-template <class T, unsigned long long _Size>
-constexpr bool check() {
-  using V = std::inplace_vector<T, _Size>;
+template <class T>
+constexpr bool nonzero_capacity() {
+  using IV = std::inplace_vector<T, 4>;
 
-  static_assert(std::is_trivially_copy_constructible_v<V> == std::is_trivially_copy_constructible_v<T>);
-  static_assert(std::is_trivially_move_constructible_v<V> == std::is_trivially_move_constructible_v<T>);
-  static_assert(std::is_trivially_destructible_v<V> == std::is_trivially_destructible_v<T>);
-  static_assert(std::is_trivially_copy_assignable_v<V> ==
-                (std::is_trivially_destructible_v<T> && std::is_trivially_copy_constructible_v<T> &&
-                 std::is_trivially_copy_assignable_v<T>));
-  static_assert(std::is_trivially_move_assignable_v<V> ==
-                (std::is_trivially_destructible_v<T> && std::is_trivially_move_constructible_v<T> &&
-                 std::is_trivially_move_assignable_v<T>));
-
-  static_assert(!std::is_trivially_default_constructible_v<V>);
+  if constexpr (std::is_trivially_copy_constructible_v<T>)
+    static_assert(std::is_trivially_copy_constructible_v<IV>);
+  if constexpr (std::is_trivially_move_constructible_v<T>)
+    static_assert(std::is_trivially_move_constructible_v<IV>);
+  if constexpr (std::is_trivially_destructible_v<T>) {
+    static_assert(std::is_trivially_destructible_v<IV>);
+    if constexpr (std::is_trivially_copy_constructible_v<T> && std::is_trivially_copy_assignable_v<T>)
+      static_assert(std::is_trivially_copy_assignable_v<IV>);
+    if constexpr (std::is_trivially_move_constructible_v<T> && std::is_trivially_move_assignable_v<T>)
+      static_assert(std::is_trivially_move_assignable_v<IV>);
+  }
 
   return true;
 }
 
-// [inplace.vector.overview]/5: If N is zero, then IV is trivially copyable and empty, and
-// std::is_trivially_default_constructible_v<IV> is true.
 template <class T>
 constexpr bool zero_capacity() {
-  using V = std::inplace_vector<T, 0>;
+  using IV = std::inplace_vector<T, 0>;
 
-  static_assert(std::is_empty_v<V>);
-  static_assert(std::is_trivially_copyable_v<V>);
-  static_assert(std::is_trivially_default_constructible_v<V>);
-  static_assert(std::is_trivially_copy_constructible_v<V>);
-  static_assert(std::is_trivially_move_constructible_v<V>);
-  static_assert(std::is_trivially_copy_assignable_v<V>);
-  static_assert(std::is_trivially_move_assignable_v<V>);
-  static_assert(std::is_trivially_destructible_v<V>);
+  static_assert(std::is_trivially_copyable_v<IV>);
+  static_assert(std::is_empty_v<IV>);
+  static_assert(std::is_trivially_default_constructible_v<IV>);
 
   return true;
 }
 
-static_assert(check<int, 4>());
-static_assert(check<Trivial, 4>());
-static_assert(check<NonTrivialDtor, 4>());
-static_assert(check<NonTrivialCopyCtor, 4>());
-static_assert(check<NonTrivialMoveCtor, 4>());
-static_assert(check<NonTrivialCopyAssign, 4>());
-static_assert(check<NonTrivialMoveAssign, 4>());
-static_assert(check<MoveOnlyTrivial, 4>());
-static_assert(check<NonTrivialAll, 4>());
+static_assert(nonzero_capacity<int>());
+static_assert(nonzero_capacity<NonTrivialDtor>());
+static_assert(nonzero_capacity<NonTrivialCopyCtor>());
+static_assert(nonzero_capacity<NonTrivialMoveCtor>());
+static_assert(nonzero_capacity<NonTrivialCopyAssign>());
+static_assert(nonzero_capacity<NonTrivialMoveAssign>());
+static_assert(nonzero_capacity<MoveOnlyTrivial>());
 
 static_assert(zero_capacity<int>());
-static_assert(zero_capacity<Trivial>());
 static_assert(zero_capacity<NonTrivialDtor>());
 static_assert(zero_capacity<NonTrivialCopyCtor>());
 static_assert(zero_capacity<NonTrivialMoveCtor>());

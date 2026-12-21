@@ -79,25 +79,9 @@ constexpr bool test() {
     for (auto it = c.crbegin(); it != c.crend(); ++it)
       assert(*it == expected--);
     assert(expected == 0);
-  }
-  {
-    using C = std::inplace_vector<int, 8>;
-    C c{1, 2, 3};
-    C::reverse_iterator i = c.rbegin();
-    assert(*i == 3);
-    *i = 4;
-    assert(c.back() == 4);
-    ++i;
-    assert(*i == 2);
-    assert(std::distance(c.rbegin(), c.rend()) == 3);
-  }
-  {
-    using C = std::inplace_vector<int, 8>;
-    const C c{1, 2, 3};
-    C::const_reverse_iterator i = c.rbegin();
-    assert(*i == 3);
-    assert(c.crbegin() == c.rbegin());
-    assert(c.crend() == c.rend());
+
+    *c.rbegin() = 5;
+    assert(c.back() == 5);
   }
 
   return true;

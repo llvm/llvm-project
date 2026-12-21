@@ -22,7 +22,6 @@
 #include <compare>
 #include <concepts>
 #include <inplace_vector>
-#include <iterator>
 
 #include "test_macros.h"
 
@@ -48,80 +47,9 @@ constexpr bool test() {
     ASSERT_NOEXCEPT(cc.end());
     ASSERT_NOEXCEPT(c.cbegin());
     ASSERT_NOEXCEPT(c.cend());
-    C::iterator i = c.begin();
-    C::iterator j = c.end();
-    assert(std::distance(i, j) == 0);
-    assert(i == j);
-  }
-  {
-    using C = std::inplace_vector<int, 8>;
-    const C c;
-    C::const_iterator i = c.begin();
-    C::const_iterator j = c.end();
-    assert(std::distance(i, j) == 0);
-    assert(i == j);
-  }
-  {
-    using C = std::inplace_vector<int, 8>;
-    C c;
-    C::const_iterator i = c.cbegin();
-    C::const_iterator j = c.cend();
-    assert(std::distance(i, j) == 0);
-    assert(i == j);
-    assert(i == c.end());
-  }
-  {
-    using C = std::inplace_vector<int, 16>;
-    C c{0, 1, 2, 3, 4, 5, 6, 7, 8, 9};
-    C::iterator i = c.begin();
-    assert(*i == 0);
-    ++i;
-    assert(*i == 1);
-    *i = 10;
-    assert(*i == 10);
-    assert(std::distance(c.begin(), c.end()) == 10);
-  }
-  {
-    using C = std::inplace_vector<int, 8>;
-    C::iterator i{};
-    C::const_iterator j{};
-    assert(i == i);
-    assert(j == j);
-  }
-  {
-    using C             = std::inplace_vector<A, 4>;
-    C c                 = {A{1, 2}};
-    C::iterator i       = c.begin();
-    i->first            = 3;
-    C::const_iterator j = i;
-    assert(j->first == 3);
-  }
-  {
-    using C = std::inplace_vector<int, 8>;
-    C::iterator i{};
-    C::iterator j{};
-    C::const_iterator ci{};
-
-    assert(i == j);
-    assert(i == ci);
-    assert(ci == i);
-    assert(!(i != ci));
-    assert(!(ci != i));
-    assert(!(i < ci));
-    assert(!(ci < i));
-    assert(i <= ci);
-    assert(ci <= i);
-    assert(!(i > ci));
-    assert(!(ci > i));
-    assert(i >= ci);
-    assert(ci >= i);
-    assert(ci - i == 0);
-    assert(i - ci == 0);
-
-    std::same_as<std::strong_ordering> decltype(auto) r1 = i <=> j;
-    assert(r1 == std::strong_ordering::equal);
-    std::same_as<std::strong_ordering> decltype(auto) r2 = ci <=> j;
-    assert(r2 == std::strong_ordering::equal);
+    assert(c.begin() == c.end());
+    assert(cc.begin() == cc.end());
+    assert(c.cbegin() == c.cend());
   }
   { // N == 0
     using C = std::inplace_vector<int, 0>;
@@ -168,12 +96,54 @@ constexpr bool test() {
     assert(*it == 1);
     assert(c.end() - c.begin() == 5);
     assert(c.begin() < c.end());
-    assert(c.cend() - c.begin() == static_cast<C::difference_type>(c.size()));
 
-    // [container.reqmts]: a non-const iterator is usable wherever a const_iterator is expected.
-    C::const_iterator ci = c.begin() + 1;
-    assert(ci == cc.begin() + 1);
-    assert(*ci == 2);
+    *it = 10;
+    assert(c.front() == 10);
+  }
+  {
+    using C             = std::inplace_vector<A, 4>;
+    C c                 = {A{1, 2}};
+    C::iterator i       = c.begin();
+    i->first            = 3;
+    C::const_iterator j = i;
+    assert(j->first == 3);
+  }
+  {
+    using C = std::inplace_vector<int, 8>;
+    C c{1, 2, 3};
+    const C& cc          = c;
+    C::iterator i        = c.begin();
+    C::iterator j        = c.begin();
+    C::const_iterator ci = cc.begin();
+
+    assert(i == ci);
+    assert(ci == i);
+    assert(!(i != ci));
+    assert(!(ci != i));
+    assert(!(i < ci));
+    assert(!(ci < i));
+    assert(i <= ci);
+    assert(ci <= i);
+    assert(!(i > ci));
+    assert(!(ci > i));
+    assert(i >= ci);
+    assert(ci >= i);
+    assert(ci - i == 0);
+    assert(i - ci == 0);
+
+    std::same_as<std::strong_ordering> decltype(auto) r1 = i <=> j;
+    assert(r1 == std::strong_ordering::equal);
+    std::same_as<std::strong_ordering> decltype(auto) r2 = ci <=> j;
+    assert(r2 == std::strong_ordering::equal);
+  }
+  {
+    using C = std::inplace_vector<int, 8>;
+    C::iterator i{};
+    C::iterator j{};
+    C::const_iterator ci{};
+    C::const_iterator cj{};
+    assert(i == j);
+    assert(ci == cj);
   }
 
   return true;

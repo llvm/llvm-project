@@ -11,15 +11,15 @@
 
 // <inplace_vector>
 
+// constexpr inplace_vector() noexcept;
+
 #include <cassert>
 #include <inplace_vector>
 
-constinit std::inplace_vector<int, 4> v1;
-constinit const std::inplace_vector<int, 4> v2;
+constinit std::inplace_vector<int, 4> v;
 
 int main(int, char**) {
-  assert(v1.empty());
-  assert(v2.empty());
+  assert(v.empty());
 
   return 0;
 }

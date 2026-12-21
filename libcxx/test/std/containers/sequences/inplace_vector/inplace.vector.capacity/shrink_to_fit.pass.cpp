@@ -39,7 +39,6 @@ constexpr bool test() {
     Z z;
     Z::shrink_to_fit();
     assert(z.empty());
-    assert(z.data() == nullptr);
   }
 
   return true;

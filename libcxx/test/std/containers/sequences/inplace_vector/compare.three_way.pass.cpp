@@ -11,9 +11,8 @@
 
 // <inplace_vector>
 
-// template<class T, size_t N>
-//   constexpr synth-three-way-result<T>
-//     operator<=>(const inplace_vector<T, N>& x, const inplace_vector<T, N>& y);
+// friend constexpr auto operator<=>(const inplace_vector& x, const inplace_vector& y)
+//   requires requires(const T t) { synth-three-way(t, t); };
 
 #include <cassert>
 #include <compare>
@@ -76,6 +75,7 @@ constexpr bool test() {
     std::inplace_vector<int, 8> c2{1, 2, 3};
     std::inplace_vector<int, 8> c3{1, 2, 4};
     std::inplace_vector<int, 8> c4{1, 2};
+    std::inplace_vector<int, 8> c5{3};
 
     std::same_as<std::strong_ordering> decltype(auto) result = c1 <=> c2;
     assert(result == std::strong_ordering::equal);
@@ -83,6 +83,7 @@ constexpr bool test() {
     assert((c3 <=> c1) == std::strong_ordering::greater);
     assert((c4 <=> c1) == std::strong_ordering::less);
     assert((c1 <=> c4) == std::strong_ordering::greater);
+    assert((c1 <=> c5) == std::strong_ordering::less);
   }
 
   {

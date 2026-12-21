@@ -18,8 +18,6 @@
 #include <cstddef>
 #include <inplace_vector>
 #include <ranges>
-#include <span>
-#include <string>
 #include <utility>
 
 #include "../common.h"
@@ -32,11 +30,10 @@ constexpr bool test() {
       std::inplace_vector<int, 5> c(std::from_range, std::views::iota(1, size + 1));
       c.resize(sz, 100);
 
-      std::span<const int> s(c);
       int kept = std::min(size, sz);
-      assert(std::cmp_equal(sz, s.size()));
-      assert(std::ranges::equal(s.first(kept), std::views::iota(1, kept + 1)));
-      assert(std::ranges::all_of(s.subspan(kept), [](int v) { return v == 100; }));
+      assert(std::cmp_equal(c.size(), sz));
+      assert(std::ranges::equal(std::ranges::subrange(c.begin(), c.begin() + kept), std::views::iota(1, kept + 1)));
+      assert(std::ranges::all_of(std::ranges::subrange(c.begin() + kept, c.end()), [](int v) { return v == 100; }));
     }
   }
 
