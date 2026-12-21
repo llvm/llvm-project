@@ -17,7 +17,6 @@
 #include "llvm/ADT/iterator_range.h"
 #include "llvm/Support/Debug.h"
 #include "llvm/Support/raw_ostream.h"
-#include <algorithm>
 #include <vector>
 
 #define GEN_PASS_DEF_SHARDINGPROPAGATION
@@ -251,21 +250,17 @@ static FailureOr<ShardingOption> selectShardingOption(
     return ShardingOption::makeEmpty();
   }
 
-  std::partial_sort(
-      shardingOptionsAndReshardingRequirements.begin(),
-      shardingOptionsAndReshardingRequirements.begin() + 1,
-      shardingOptionsAndReshardingRequirements.end(),
-      [](const std::tuple<ShardingOption, ReshardingRquirementKind> &a,
-         const std::tuple<ShardingOption, ReshardingRquirementKind> &b) {
-        return std::get<ReshardingRquirementKind>(a) <
-               std::get<ReshardingRquirementKind>(b);
-      });
-
   LLVM_DEBUG(DBGS() << "shardingOptionsAndReshardingRequirements = "
                     << shardingOptionsAndReshardingRequirements << "\n";);
 
-  return std::get<ShardingOption>(
-      shardingOptionsAndReshardingRequirements.front());
+  // Prefer the first combination on ties. Optional annotations are
+  // considered before the alternatives that drop them.
+  auto best = llvm::min_element(
+      shardingOptionsAndReshardingRequirements, [](const auto &a, const auto &b) {
+        return std::get<ReshardingRquirementKind>(a) <
+               std::get<ReshardingRquirementKind>(b);
+      });
+  return std::get<ShardingOption>(*best);
 }
 
 // For each operation that implements the ShardingInterface, infer the sharding
