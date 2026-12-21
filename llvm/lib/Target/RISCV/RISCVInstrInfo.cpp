@@ -2634,7 +2634,8 @@ bool RISCVInstrInfo::areRVVInstsReassociable(const MachineInstr &Root,
           MI.getOperand(Info->MaskOpIdx + MI.getNumExplicitDefs()).getReg();
       while (Reg.isVirtual()) {
         const MachineInstr *Def = MRI->getVRegDef(Reg);
-        if (!Def || !Def->isFullCopy() || !Def->getOperand(1).getReg().isVirtual())
+        if (!Def || !Def->isFullCopy() ||
+            !Def->getOperand(1).getReg().isVirtual())
           break;
         Reg = Def->getOperand(1).getReg();
       }
