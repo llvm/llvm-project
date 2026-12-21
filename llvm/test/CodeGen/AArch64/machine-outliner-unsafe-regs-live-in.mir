@@ -1,0 +1,78 @@
+# RUN: llc -mtriple=aarch64-apple-darwin -run-pass=machine-outliner %s -o - | FileCheck %s
+
+# The loads differ, so the repeated suffix starts at the ADD that reads W16.
+# Keep the ADD in the caller, but outline the whole suffix after it, including
+# the compare and its use of NZCV. Debug instructions don't separate ranges.
+# CHECK-LABEL: name: x16_a
+# CHECK:       ADDWrs $w16
+# CHECK:       TCRETURNdi @OUTLINED_FUNCTION_[[X:[0-9]+]]
+# CHECK-LABEL: name: x16_b
+# CHECK:       ADDWrs $w16
+# CHECK-NEXT:  DBG_VALUE
+# CHECK-NEXT:  TCRETURNdi @OUTLINED_FUNCTION_[[X]]
+---
+name: x16_a
+machineFunctionInfo: { hasRedZone: false }
+body: |
+  bb.0:
+    liveins: $w0, $x1
+    $w0 = ADDWri $w0, 1, 0
+    $w16 = LDRBBui $x1, 0
+    $w0 = ADDWrs $w16, $w0, 0
+    DBG_VALUE $w0, 0
+    $w0 = UBFMWri $w0, 1, 31
+    $wzr = SUBSWri $w0, 7, 0, implicit-def $nzcv
+    $w0 = CSINCWr $wzr, $wzr, 0, implicit $nzcv
+    $w0 = ADDWri $w0, 1, 0
+    RET undef $lr, implicit $w0
+...
+---
+name: x16_b
+machineFunctionInfo: { hasRedZone: false }
+body: |
+  bb.0:
+    liveins: $w0, $x1
+    $w0 = ADDWri $w0, 1, 0
+    $w16 = LDRBBui $x1, 1
+    $w0 = ADDWrs $w16, $w0, 0
+    DBG_VALUE $w0, 0
+    $w0 = UBFMWri $w0, 1, 31
+    $wzr = SUBSWri $w0, 7, 0, implicit-def $nzcv
+    $w0 = CSINCWr $wzr, $wzr, 0, implicit $nzcv
+    $w0 = ADDWri $w0, 1, 0
+    RET undef $lr, implicit $w0
+...
+
+# Here the compares differ. Don't start the helper at the use of NZCV.
+# CHECK-LABEL: name: nzcv_a
+# CHECK:       CSINCWr {{.*}}$nzcv
+# CHECK-NEXT:  TCRETURNdi @OUTLINED_FUNCTION_[[F:[0-9]+]]
+# CHECK-LABEL: name: nzcv_b
+# CHECK:       CSINCWr {{.*}}$nzcv
+# CHECK-NEXT:  TCRETURNdi @OUTLINED_FUNCTION_[[F]]
+---
+name: nzcv_a
+machineFunctionInfo: { hasRedZone: false }
+body: |
+  bb.0:
+    liveins: $x0
+    $x0 = ADDXri $x0, 1, 0
+    $xzr = SUBSXri $x0, 1, 0, implicit-def $nzcv
+    $w0 = CSINCWr $wzr, $wzr, 0, implicit $nzcv
+    $w0 = UBFMWri $w0, 2, 31
+    $w0 = ADDWri $w0, 2, 0
+    RET undef $lr, implicit $w0
+...
+---
+name: nzcv_b
+machineFunctionInfo: { hasRedZone: false }
+body: |
+  bb.0:
+    liveins: $x0
+    $x0 = ADDXri $x0, 1, 0
+    $xzr = SUBSXri $x0, 2, 0, implicit-def $nzcv
+    $w0 = CSINCWr $wzr, $wzr, 0, implicit $nzcv
+    $w0 = UBFMWri $w0, 2, 31
+    $w0 = ADDWri $w0, 2, 0
+    RET undef $lr, implicit $w0
+...
