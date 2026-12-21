@@ -7827,9 +7827,9 @@ TargetLowering::prepareUREMEqFold(EVT SETCCVT, SDValue REMNode,
 }
 
 /// Given an ISD::SREM used only by an ISD::SETEQ or ISD::SETNE
-/// where the divisor is constant and the comparison target is zero,
+/// where the divisor and comparison target are constants,
 /// return a DAG expression that will generate the same comparison result
-/// using only multiplications, additions and shifts/rotations.
+/// using only multiplications, additions/subtractions and shifts/rotations.
 /// Ref: "Hacker's Delight" 10-17.
 SDValue TargetLowering::buildSREMEqFold(EVT SETCCVT, SDValue REMNode,
                                         SDValue CompTargetNode,
@@ -7875,6 +7875,13 @@ TargetLowering::prepareSREMEqFold(EVT SETCCVT, SDValue REMNode,
   // | -> No offset needed. We're effectively treating it the same as urem.
   // - Q = 2^(W-K) - 1
   // |-> Test that the top K bits are zero after rotation
+  //
+  // For non-zero C (|C| < |D|):
+  // - C > 0: (setule/ugt (rotr (mul (sub N, C), P), K), Q)
+  //   with Q = floor((INT_MAX - C) / |D|)
+  // - C < 0: (setule/ugt (rotr (mul (sub N, C), -P), K), Q)
+  //   with Q = floor((C - INT_MIN) / |D|)
+  // Mixed zero/non-zero vectors unify via post-add A = -(C * (+/-P)).
   assert((Cond == ISD::SETEQ || Cond == ISD::SETNE) &&
          "Only applicable for (in)equality comparisons.");
 
@@ -7890,31 +7897,32 @@ TargetLowering::prepareSREMEqFold(EVT SETCCVT, SDValue REMNode,
   if (!DCI.isBeforeLegalizeOps() && !isOperationLegalOrCustom(ISD::MUL, VT))
     return SDValue();
 
-  // TODO: Could support comparing with non-zero too.
-  ConstantSDNode *CompTarget = isConstOrConstSplat(CompTargetNode);
-  if (!CompTarget || !CompTarget->isZero())
-    return SDValue();
-
-  bool HadOneDivisor = false;
-  bool AllDivisorsAreOnes = true;
+  bool HadTautologicalLanes = false;
+  bool AllLanesAreTautological = true;
+  bool HadTautologicalInvertedLanes = false;
+  bool ComparingWithAnyZero = false;
   bool HadEvenDivisor = false;
   bool AllDivisorsArePowerOfTwo = true;
   SmallVector<SDValue, 16> PAmts, AAmts, KAmts, QAmts;
 
-  auto BuildSREMPattern = [&](ConstantSDNode *C) {
+  auto BuildSREMPattern = [&](ConstantSDNode *CDiv, ConstantSDNode *CCmp) {
     // Division by 0 is UB. Leave it to be constant-folded elsewhere.
-    if (C->isZero())
+    if (CDiv->isZero())
       return false;
 
-    // FIXME: we don't fold `rem %X, -C` to `rem %X, C` in DAGCombine.
-
-    // WARNING: this fold is only valid for positive divisors!
     // `rem %X, -C` is equivalent to `rem %X, C`
-    APInt D = C->getAPIntValue().abs();
+    APInt D = CDiv->getAPIntValue().abs();
+    const APInt &Cmp = CCmp->getAPIntValue();
 
-    // If all divisors are ones, we will prefer to avoid the fold.
-    HadOneDivisor |= D.isOne();
-    AllDivisorsAreOnes &= D.isOne();
+    // |srem(N, D)| < |D| always; if |Cmp| >= |D|, equality is always false.
+    bool TautologicalInvertedLane = Cmp.abs().uge(D);
+    bool TautologicalLane = D.isOne() || TautologicalInvertedLane;
+    HadTautologicalLanes |= TautologicalLane;
+    HadTautologicalInvertedLanes |= TautologicalInvertedLane;
+    AllLanesAreTautological &= TautologicalLane;
+
+    if (!TautologicalLane && Cmp.isZero())
+      ComparingWithAnyZero = true;
 
     // Decompose D into D0 * 2^K
     unsigned K = D.countr_zero();
@@ -7922,53 +7930,53 @@ TargetLowering::prepareSREMEqFold(EVT SETCCVT, SDValue REMNode,
     APInt D0 = D.lshr(K);
 
     // D is even if it has trailing zeros.
-    HadEvenDivisor |= (K != 0);
+    HadEvenDivisor |= (!TautologicalLane && K != 0);
 
     // D is a power-of-two if D0 is one. This includes INT_MIN.
     // If all divisors are power-of-two, we will prefer to avoid the fold.
     AllDivisorsArePowerOfTwo &= D0.isOne();
 
     // P = inv(D0, 2^W)
-    // 2^W requires W + 1 bits, so we have to extend and then truncate.
     unsigned W = D.getBitWidth();
     APInt P = D0.multiplicativeInverse();
     assert((D0 * P).isOne() && "Multiplicative inverse basic check failed.");
 
-    // A = floor((2^(W - 1) - 1) / D0) & -2^K
-    APInt A = APInt::getSignedMaxValue(W).udiv(D0);
-    A.clearLowBits(K);
+    APInt Q(W, 0);
 
-    // Q = floor((2 * A) / (2^K))
-    APInt Q = (2 * A).udiv(APInt::getOneBitSet(W, K));
-
-    assert(APInt::getAllOnes(SVT.getSizeInBits()).ugt(A) &&
-           "We are expecting that A is always less than all-ones for SVT");
-    assert(APInt::getAllOnes(ShSVT.getSizeInBits()).ugt(K) &&
-           "We are expecting that K is always less than all-ones for ShSVT");
-
-    // If D was a power of two, apply the alternate constant derivation.
-    if (D0.isOne()) {
-      // A = 0
-      A = APInt(W, 0);
-      // - Q = 2^(W-K) - 1
-      Q = APInt::getLowBitsSet(W, W - K);
-    }
-
-    // If the divisor is 1 the result can be constant-folded.
-    if (D.isOne()) {
-      // Set P, A and K to a bogus values so we can try to splat them.
+    if (TautologicalLane) {
+      // Use sentinel values for P, A, and K so we can try to splat them.
       P = 0;
-      A.setAllBits();
+      AAmts.push_back(DAG.getUNDEF(SVT));
       KAmts.push_back(DAG.getAllOnesConstant(DL, ShSVT));
-
-      // x ?% 1 == 0  <-->  true  <-->  x u<= -1
+      // x s% 1 == 0  <-->  true  <-->  x u<= -1
       Q.setAllBits();
     } else {
+      APInt A(W, 0);
+      if (Cmp.isZero()) {
+        if (D0.isOne()) {
+          Q = APInt::getLowBitsSet(W, W - K);
+        } else {
+          A = APInt::getSignedMaxValue(W).udiv(D0);
+          A.clearLowBits(K);
+          Q = (2 * A).udiv(APInt::getOneBitSet(W, K));
+        }
+      } else if (Cmp.isStrictlyPositive()) {
+        // C > 0: rotr((N - C) * P, K) <=u floor((INT_MAX - C) / |D|)
+        Q = (APInt::getSignedMaxValue(W) - Cmp).udiv(D);
+        A = -(Cmp * P);
+      } else {
+        // C < 0: rotr((N - C) * (-P), K) <=u floor((C - INT_MIN) / |D|)
+        P = -P;
+        Q = (Cmp - APInt::getSignedMinValue(W)).udiv(D);
+        A = -(Cmp * P);
+      }
+      assert(APInt::getAllOnes(ShSVT.getSizeInBits()).ugt(K) &&
+             "We are expecting that K is always less than all-ones for ShSVT");
+      AAmts.push_back(DAG.getConstant(A, DL, SVT));
       KAmts.push_back(DAG.getConstant(K, DL, ShSVT));
     }
 
     PAmts.push_back(DAG.getConstant(P, DL, SVT));
-    AAmts.push_back(DAG.getConstant(A, DL, SVT));
     QAmts.push_back(DAG.getConstant(Q, DL, SVT));
     return true;
   };
@@ -7977,11 +7985,12 @@ TargetLowering::prepareSREMEqFold(EVT SETCCVT, SDValue REMNode,
   SDValue D = REMNode.getOperand(1);
 
   // Collect the values from each element.
-  if (!ISD::matchUnaryPredicate(D, BuildSREMPattern))
+  if (!ISD::matchBinaryPredicate(D, CompTargetNode, BuildSREMPattern))
     return SDValue();
 
-  // If this is a srem by a one, avoid the fold since it can be constant-folded.
-  if (AllDivisorsAreOnes)
+  // Leave tautological comparisons (or mixed inverted vector lanes) to other
+  // constant-folding passes.
+  if (AllLanesAreTautological || HadTautologicalInvertedLanes)
     return SDValue();
 
   // If this is a srem by a powers-of-two (including INT_MIN), avoid the fold
@@ -7989,67 +7998,77 @@ TargetLowering::prepareSREMEqFold(EVT SETCCVT, SDValue REMNode,
   if (AllDivisorsArePowerOfTwo)
     return SDValue();
 
+  // Prefer (N - C) * P for all-nonzero lanes to avoid materializing A.
+  bool UsePreSub = !ComparingWithAnyZero;
+  if (!DCI.isBeforeLegalizeOps()) {
+    if (UsePreSub && !isOperationLegalOrCustom(ISD::SUB, VT))
+      return SDValue();
+    if (!UsePreSub && !isOperationLegalOrCustom(ISD::ADD, VT))
+      return SDValue();
+    if (HadEvenDivisor && !isOperationLegalOrCustom(ISD::ROTR, VT))
+      return SDValue();
+  }
+
   SDValue PVal, AVal, KVal, QVal;
   if (D.getOpcode() == ISD::BUILD_VECTOR) {
-    if (HadOneDivisor) {
-      // Try to turn PAmts into a splat, since we don't care about the values
-      // that are currently '0'. If we can't, just keep '0'`s.
+    if (HadTautologicalLanes) {
       turnVectorIntoSplatVector(PAmts, isNullConstant);
-      // Try to turn AAmts into a splat, since we don't care about the
-      // values that are currently '-1'. If we can't, change them to '0'`s.
-      turnVectorIntoSplatVector(AAmts, isAllOnesConstant,
-                                DAG.getConstant(0, DL, SVT));
-      // Try to turn KAmts into a splat, since we don't care about the values
-      // that are currently '-1'. If we can't, change them to '0'`s.
-      turnVectorIntoSplatVector(KAmts, isAllOnesConstant,
-                                DAG.getConstant(0, DL, ShSVT));
+      if (!UsePreSub)
+        turnVectorIntoSplatVector(
+            AAmts, [](SDValue V) { return V.isUndef(); },
+            DAG.getConstant(0, DL, SVT));
+      if (HadEvenDivisor)
+        turnVectorIntoSplatVector(KAmts, isAllOnesConstant,
+                                  DAG.getConstant(0, DL, ShSVT));
     }
 
     PVal = DAG.getBuildVector(VT, DL, PAmts);
-    AVal = DAG.getBuildVector(VT, DL, AAmts);
-    KVal = DAG.getBuildVector(ShVT, DL, KAmts);
+    if (!UsePreSub)
+      AVal = DAG.getBuildVector(VT, DL, AAmts);
+    if (HadEvenDivisor)
+      KVal = DAG.getBuildVector(ShVT, DL, KAmts);
     QVal = DAG.getBuildVector(VT, DL, QAmts);
   } else if (D.getOpcode() == ISD::SPLAT_VECTOR) {
     assert(PAmts.size() == 1 && AAmts.size() == 1 && KAmts.size() == 1 &&
            QAmts.size() == 1 &&
-           "Expected matchUnaryPredicate to return one element for scalable "
+           "Expected matchBinaryPredicate to return one element for scalable "
            "vectors");
     PVal = DAG.getSplatVector(VT, DL, PAmts[0]);
-    AVal = DAG.getSplatVector(VT, DL, AAmts[0]);
-    KVal = DAG.getSplatVector(ShVT, DL, KAmts[0]);
+    if (!UsePreSub)
+      AVal = DAG.getSplatVector(VT, DL, AAmts[0]);
+    if (HadEvenDivisor)
+      KVal = DAG.getSplatVector(ShVT, DL, KAmts[0]);
     QVal = DAG.getSplatVector(VT, DL, QAmts[0]);
   } else {
     assert(isa<ConstantSDNode>(D) && "Expected a constant");
     PVal = PAmts[0];
-    AVal = AAmts[0];
-    KVal = KAmts[0];
+    if (!UsePreSub)
+      AVal = AAmts[0];
+    if (HadEvenDivisor)
+      KVal = KAmts[0];
     QVal = QAmts[0];
   }
 
-  // (mul N, P)
+  if (UsePreSub) {
+    N = DAG.getNode(ISD::SUB, DL, VT, N, CompTargetNode);
+    Created.push_back(N.getNode());
+  }
+
   SDValue Op0 = DAG.getNode(ISD::MUL, DL, VT, N, PVal);
   Created.push_back(Op0.getNode());
 
-  // We need ADD to do this.
-  if (!DCI.isBeforeLegalizeOps() && !isOperationLegalOrCustom(ISD::ADD, VT))
-    return SDValue();
-
-  // (add (mul N, P), A)
-  Op0 = DAG.getNode(ISD::ADD, DL, VT, Op0, AVal);
-  Created.push_back(Op0.getNode());
+  if (!UsePreSub) {
+    Op0 = DAG.getNode(ISD::ADD, DL, VT, Op0, AVal);
+    Created.push_back(Op0.getNode());
+  }
 
   // Rotate right only if any divisor was even. We avoid rotates for all-odd
   // divisors as a performance improvement, since rotating by 0 is a no-op.
   if (HadEvenDivisor) {
-    // We need ROTR to do this.
-    if (!DCI.isBeforeLegalizeOps() && !isOperationLegalOrCustom(ISD::ROTR, VT))
-      return SDValue();
-    // SREM: (rotr (add (mul N, P), A), K)
     Op0 = DAG.getNode(ISD::ROTR, DL, VT, Op0, KVal);
     Created.push_back(Op0.getNode());
   }
 
-  // SREM: (setule/setugt (rotr (add (mul N, P), A), K), Q)
   return DAG.getSetCC(DL, SETCCVT, Op0, QVal,
                       (Cond == ISD::SETEQ) ? ISD::SETULE : ISD::SETUGT);
 }

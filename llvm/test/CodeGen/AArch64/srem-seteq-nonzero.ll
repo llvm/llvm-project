@@ -4,15 +4,14 @@
 define i1 @srem_odd_pos_eq(i32 %x) nounwind {
 ; CHECK-LABEL: srem_odd_pos_eq:
 ; CHECK:       // %bb.0:
-; CHECK-NEXT:    mov w8, #21846 // =0x5556
-; CHECK-NEXT:    movk w8, #21845, lsl #16
-; CHECK-NEXT:    smull x8, w0, w8
-; CHECK-NEXT:    lsr x9, x8, #32
-; CHECK-NEXT:    add x8, x9, x8, lsr #63
-; CHECK-NEXT:    add w8, w8, w8, lsl #1
-; CHECK-NEXT:    sub w8, w0, w8
-; CHECK-NEXT:    cmp w8, #2
-; CHECK-NEXT:    cset w0, eq
+; CHECK-NEXT:    mov w8, #43691 // =0xaaab
+; CHECK-NEXT:    mov w9, #-1431655766 // =0xaaaaaaaa
+; CHECK-NEXT:    movk w8, #43690, lsl #16
+; CHECK-NEXT:    madd w8, w0, w8, w9
+; CHECK-NEXT:    mov w9, #43690 // =0xaaaa
+; CHECK-NEXT:    movk w9, #10922, lsl #16
+; CHECK-NEXT:    cmp w8, w9
+; CHECK-NEXT:    cset w0, lo
 ; CHECK-NEXT:    ret
   %r = srem i32 %x, 3
   %c = icmp eq i32 %r, 2
@@ -22,15 +21,13 @@ define i1 @srem_odd_pos_eq(i32 %x) nounwind {
 define i1 @srem_odd_neg_ne(i32 %x) nounwind {
 ; CHECK-LABEL: srem_odd_neg_ne:
 ; CHECK:       // %bb.0:
-; CHECK-NEXT:    mov w8, #26215 // =0x6667
-; CHECK-NEXT:    movk w8, #26214, lsl #16
-; CHECK-NEXT:    smull x8, w0, w8
-; CHECK-NEXT:    asr x9, x8, #33
-; CHECK-NEXT:    add x8, x9, x8, lsr #63
-; CHECK-NEXT:    add w8, w8, w8, lsl #2
-; CHECK-NEXT:    sub w8, w0, w8
-; CHECK-NEXT:    cmn w8, #2
-; CHECK-NEXT:    cset w0, ne
+; CHECK-NEXT:    mov w8, #858993459 // =0x33333333
+; CHECK-NEXT:    mov w9, #1717986918 // =0x66666666
+; CHECK-NEXT:    madd w8, w0, w8, w9
+; CHECK-NEXT:    mov w9, #39321 // =0x9999
+; CHECK-NEXT:    movk w9, #6553, lsl #16
+; CHECK-NEXT:    cmp w8, w9
+; CHECK-NEXT:    cset w0, hi
 ; CHECK-NEXT:    ret
   %r = srem i32 %x, 5
   %c = icmp ne i32 %r, -2
@@ -41,14 +38,14 @@ define i1 @srem_even_pos_eq(i32 %x) nounwind {
 ; CHECK-LABEL: srem_even_pos_eq:
 ; CHECK:       // %bb.0:
 ; CHECK-NEXT:    mov w8, #43691 // =0xaaab
-; CHECK-NEXT:    movk w8, #10922, lsl #16
-; CHECK-NEXT:    smull x8, w0, w8
-; CHECK-NEXT:    lsr x9, x8, #32
-; CHECK-NEXT:    add x8, x9, x8, lsr #63
-; CHECK-NEXT:    mov w9, #6 // =0x6
-; CHECK-NEXT:    msub w8, w8, w9, w0
-; CHECK-NEXT:    cmp w8, #1
-; CHECK-NEXT:    cset w0, eq
+; CHECK-NEXT:    mov w9, #1431655765 // =0x55555555
+; CHECK-NEXT:    movk w8, #43690, lsl #16
+; CHECK-NEXT:    madd w8, w0, w8, w9
+; CHECK-NEXT:    mov w9, #21846 // =0x5556
+; CHECK-NEXT:    movk w9, #5461, lsl #16
+; CHECK-NEXT:    ror w8, w8, #1
+; CHECK-NEXT:    cmp w8, w9
+; CHECK-NEXT:    cset w0, lo
 ; CHECK-NEXT:    ret
   %r = srem i32 %x, 6
   %c = icmp eq i32 %r, 1
@@ -58,15 +55,14 @@ define i1 @srem_even_pos_eq(i32 %x) nounwind {
 define i1 @srem_even_neg_eq(i32 %x) nounwind {
 ; CHECK-LABEL: srem_even_neg_eq:
 ; CHECK:       // %bb.0:
-; CHECK-NEXT:    mov w8, #43691 // =0xaaab
-; CHECK-NEXT:    movk w8, #10922, lsl #16
-; CHECK-NEXT:    smull x8, w0, w8
-; CHECK-NEXT:    lsr x9, x8, #32
-; CHECK-NEXT:    add x8, x9, x8, lsr #63
-; CHECK-NEXT:    mov w9, #6 // =0x6
-; CHECK-NEXT:    msub w8, w8, w9, w0
-; CHECK-NEXT:    cmn w8, #5
-; CHECK-NEXT:    cset w0, eq
+; CHECK-NEXT:    mov w8, #1431655765 // =0x55555555
+; CHECK-NEXT:    add w9, w0, #5
+; CHECK-NEXT:    mul w8, w9, w8
+; CHECK-NEXT:    mov w9, #21845 // =0x5555
+; CHECK-NEXT:    movk w9, #5461, lsl #16
+; CHECK-NEXT:    ror w8, w8, #1
+; CHECK-NEXT:    cmp w8, w9
+; CHECK-NEXT:    cset w0, lo
 ; CHECK-NEXT:    ret
   %r = srem i32 %x, 6
   %c = icmp eq i32 %r, -5
@@ -76,14 +72,14 @@ define i1 @srem_even_neg_eq(i32 %x) nounwind {
 define i1 @srem_neg_div_eq(i32 %x) nounwind {
 ; CHECK-LABEL: srem_neg_div_eq:
 ; CHECK:       // %bb.0:
-; CHECK-NEXT:    mov w8, #-1717986919 // =0x99999999
-; CHECK-NEXT:    smull x8, w0, w8
-; CHECK-NEXT:    asr x9, x8, #33
-; CHECK-NEXT:    add x8, x9, x8, lsr #63
-; CHECK-NEXT:    add w8, w8, w8, lsl #2
-; CHECK-NEXT:    add w8, w0, w8
-; CHECK-NEXT:    cmp w8, #2
-; CHECK-NEXT:    cset w0, eq
+; CHECK-NEXT:    mov w8, #52429 // =0xcccd
+; CHECK-NEXT:    mov w9, #1717986918 // =0x66666666
+; CHECK-NEXT:    movk w8, #52428, lsl #16
+; CHECK-NEXT:    madd w8, w0, w8, w9
+; CHECK-NEXT:    mov w9, #39322 // =0x999a
+; CHECK-NEXT:    movk w9, #6553, lsl #16
+; CHECK-NEXT:    cmp w8, w9
+; CHECK-NEXT:    cset w0, lo
 ; CHECK-NEXT:    ret
   %r = srem i32 %x, -5
   %c = icmp eq i32 %r, 2
@@ -93,15 +89,14 @@ define i1 @srem_neg_div_eq(i32 %x) nounwind {
 define i1 @srem_i64_even_neg_eq(i64 %x) nounwind {
 ; CHECK-LABEL: srem_i64_even_neg_eq:
 ; CHECK:       // %bb.0:
-; CHECK-NEXT:    mov x8, #7378697629483820646 // =0x6666666666666666
-; CHECK-NEXT:    movk x8, #26215
-; CHECK-NEXT:    smulh x8, x0, x8
-; CHECK-NEXT:    asr x9, x8, #2
-; CHECK-NEXT:    add x8, x9, x8, lsr #63
-; CHECK-NEXT:    mov w9, #10 // =0xa
-; CHECK-NEXT:    msub x8, x8, x9, x0
-; CHECK-NEXT:    cmn x8, #3
-; CHECK-NEXT:    cset w0, eq
+; CHECK-NEXT:    mov x8, #3689348814741910323 // =0x3333333333333333
+; CHECK-NEXT:    mov x9, #-7378697629483820647 // =0x9999999999999999
+; CHECK-NEXT:    madd x8, x0, x8, x9
+; CHECK-NEXT:    mov x9, #-3689348814741910324 // =0xcccccccccccccccc
+; CHECK-NEXT:    eor x9, x9, #0xc000000000000001
+; CHECK-NEXT:    ror x8, x8, #1
+; CHECK-NEXT:    cmp x8, x9
+; CHECK-NEXT:    cset w0, lo
 ; CHECK-NEXT:    ret
   %r = srem i64 %x, 10
   %c = icmp eq i64 %r, -3
@@ -165,20 +160,21 @@ define <4 x i1> @srem_vec_nonzero(<4 x i32> %x) nounwind {
 ; CHECK-LABEL: srem_vec_nonzero:
 ; CHECK:       // %bb.0:
 ; CHECK-NEXT:    adrp x8, .LCPI9_0
+; CHECK-NEXT:    adrp x9, .LCPI9_3
 ; CHECK-NEXT:    ldr q1, [x8, :lo12:.LCPI9_0]
 ; CHECK-NEXT:    adrp x8, .LCPI9_1
-; CHECK-NEXT:    smull2 v2.2d, v0.4s, v1.4s
-; CHECK-NEXT:    smull v1.2d, v0.2s, v1.2s
-; CHECK-NEXT:    uzp2 v1.4s, v1.4s, v2.4s
-; CHECK-NEXT:    ldr q2, [x8, :lo12:.LCPI9_1]
+; CHECK-NEXT:    ldr q2, [x9, :lo12:.LCPI9_3]
+; CHECK-NEXT:    sub v0.4s, v0.4s, v1.4s
+; CHECK-NEXT:    ldr q1, [x8, :lo12:.LCPI9_1]
 ; CHECK-NEXT:    adrp x8, .LCPI9_2
-; CHECK-NEXT:    sshl v2.4s, v1.4s, v2.4s
-; CHECK-NEXT:    usra v2.4s, v1.4s, #31
+; CHECK-NEXT:    mul v0.4s, v0.4s, v1.4s
 ; CHECK-NEXT:    ldr q1, [x8, :lo12:.LCPI9_2]
-; CHECK-NEXT:    adrp x8, .LCPI9_3
-; CHECK-NEXT:    mls v0.4s, v2.4s, v1.4s
-; CHECK-NEXT:    ldr q1, [x8, :lo12:.LCPI9_3]
-; CHECK-NEXT:    cmeq v0.4s, v0.4s, v1.4s
+; CHECK-NEXT:    adrp x8, .LCPI9_4
+; CHECK-NEXT:    ushl v1.4s, v0.4s, v1.4s
+; CHECK-NEXT:    ushl v0.4s, v0.4s, v2.4s
+; CHECK-NEXT:    orr v0.16b, v0.16b, v1.16b
+; CHECK-NEXT:    ldr q1, [x8, :lo12:.LCPI9_4]
+; CHECK-NEXT:    cmhs v0.4s, v1.4s, v0.4s
 ; CHECK-NEXT:    xtn v0.4h, v0.4s
 ; CHECK-NEXT:    ret
   %r = srem <4 x i32> %x, <i32 3, i32 3, i32 -5, i32 6>
@@ -190,20 +186,13 @@ define <4 x i1> @srem_vec_mixed_zero(<4 x i32> %x) nounwind {
 ; CHECK-LABEL: srem_vec_mixed_zero:
 ; CHECK:       // %bb.0:
 ; CHECK-NEXT:    adrp x8, .LCPI10_0
+; CHECK-NEXT:    adrp x9, .LCPI10_1
 ; CHECK-NEXT:    ldr q1, [x8, :lo12:.LCPI10_0]
-; CHECK-NEXT:    adrp x8, .LCPI10_1
-; CHECK-NEXT:    smull2 v2.2d, v0.4s, v1.4s
-; CHECK-NEXT:    smull v1.2d, v0.2s, v1.2s
-; CHECK-NEXT:    uzp2 v1.4s, v1.4s, v2.4s
-; CHECK-NEXT:    ldr q2, [x8, :lo12:.LCPI10_1]
+; CHECK-NEXT:    ldr q2, [x9, :lo12:.LCPI10_1]
 ; CHECK-NEXT:    adrp x8, .LCPI10_2
-; CHECK-NEXT:    sshl v2.4s, v1.4s, v2.4s
-; CHECK-NEXT:    usra v2.4s, v1.4s, #31
-; CHECK-NEXT:    ldr q1, [x8, :lo12:.LCPI10_2]
-; CHECK-NEXT:    adrp x8, .LCPI10_3
-; CHECK-NEXT:    mls v0.4s, v2.4s, v1.4s
-; CHECK-NEXT:    ldr q1, [x8, :lo12:.LCPI10_3]
-; CHECK-NEXT:    cmeq v0.4s, v0.4s, v1.4s
+; CHECK-NEXT:    mla v2.4s, v0.4s, v1.4s
+; CHECK-NEXT:    ldr q0, [x8, :lo12:.LCPI10_2]
+; CHECK-NEXT:    cmhs v0.4s, v0.4s, v2.4s
 ; CHECK-NEXT:    xtn v0.4h, v0.4s
 ; CHECK-NEXT:    ret
   %r = srem <4 x i32> %x, <i32 3, i32 3, i32 5, i32 5>

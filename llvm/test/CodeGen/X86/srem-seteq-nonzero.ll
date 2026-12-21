@@ -4,16 +4,10 @@
 define i1 @srem_odd_pos_eq(i32 %x) nounwind {
 ; CHECK-LABEL: srem_odd_pos_eq:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    movslq %edi, %rax
-; CHECK-NEXT:    imulq $1431655766, %rax, %rcx # imm = 0x55555556
-; CHECK-NEXT:    movq %rcx, %rdx
-; CHECK-NEXT:    shrq $63, %rdx
-; CHECK-NEXT:    shrq $32, %rcx
-; CHECK-NEXT:    addl %edx, %ecx
-; CHECK-NEXT:    leal (%rcx,%rcx,2), %ecx
-; CHECK-NEXT:    subl %ecx, %eax
-; CHECK-NEXT:    cmpl $2, %eax
-; CHECK-NEXT:    sete %al
+; CHECK-NEXT:    imull $-1431655765, %edi, %eax # imm = 0xAAAAAAAB
+; CHECK-NEXT:    addl $-1431655766, %eax # imm = 0xAAAAAAAA
+; CHECK-NEXT:    cmpl $715827882, %eax # imm = 0x2AAAAAAA
+; CHECK-NEXT:    setb %al
 ; CHECK-NEXT:    retq
   %r = srem i32 %x, 3
   %c = icmp eq i32 %r, 2
@@ -23,16 +17,10 @@ define i1 @srem_odd_pos_eq(i32 %x) nounwind {
 define i1 @srem_odd_neg_ne(i32 %x) nounwind {
 ; CHECK-LABEL: srem_odd_neg_ne:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    movslq %edi, %rax
-; CHECK-NEXT:    imulq $1717986919, %rax, %rcx # imm = 0x66666667
-; CHECK-NEXT:    movq %rcx, %rdx
-; CHECK-NEXT:    shrq $63, %rdx
-; CHECK-NEXT:    sarq $33, %rcx
-; CHECK-NEXT:    addl %edx, %ecx
-; CHECK-NEXT:    leal (%rcx,%rcx,4), %ecx
-; CHECK-NEXT:    subl %ecx, %eax
-; CHECK-NEXT:    cmpl $-2, %eax
-; CHECK-NEXT:    setne %al
+; CHECK-NEXT:    imull $858993459, %edi, %eax # imm = 0x33333333
+; CHECK-NEXT:    addl $1717986918, %eax # imm = 0x66666666
+; CHECK-NEXT:    cmpl $429496730, %eax # imm = 0x1999999A
+; CHECK-NEXT:    setae %al
 ; CHECK-NEXT:    retq
   %r = srem i32 %x, 5
   %c = icmp ne i32 %r, -2
@@ -42,17 +30,11 @@ define i1 @srem_odd_neg_ne(i32 %x) nounwind {
 define i1 @srem_even_pos_eq(i32 %x) nounwind {
 ; CHECK-LABEL: srem_even_pos_eq:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    movslq %edi, %rax
-; CHECK-NEXT:    imulq $715827883, %rax, %rcx # imm = 0x2AAAAAAB
-; CHECK-NEXT:    movq %rcx, %rdx
-; CHECK-NEXT:    shrq $63, %rdx
-; CHECK-NEXT:    shrq $32, %rcx
-; CHECK-NEXT:    addl %edx, %ecx
-; CHECK-NEXT:    addl %ecx, %ecx
-; CHECK-NEXT:    leal (%rcx,%rcx,2), %ecx
-; CHECK-NEXT:    subl %ecx, %eax
-; CHECK-NEXT:    cmpl $1, %eax
-; CHECK-NEXT:    sete %al
+; CHECK-NEXT:    imull $-1431655765, %edi, %eax # imm = 0xAAAAAAAB
+; CHECK-NEXT:    addl $1431655765, %eax # imm = 0x55555555
+; CHECK-NEXT:    rorl %eax
+; CHECK-NEXT:    cmpl $357913942, %eax # imm = 0x15555556
+; CHECK-NEXT:    setb %al
 ; CHECK-NEXT:    retq
   %r = srem i32 %x, 6
   %c = icmp eq i32 %r, 1
@@ -62,17 +44,11 @@ define i1 @srem_even_pos_eq(i32 %x) nounwind {
 define i1 @srem_even_neg_eq(i32 %x) nounwind {
 ; CHECK-LABEL: srem_even_neg_eq:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    movslq %edi, %rax
-; CHECK-NEXT:    imulq $715827883, %rax, %rcx # imm = 0x2AAAAAAB
-; CHECK-NEXT:    movq %rcx, %rdx
-; CHECK-NEXT:    shrq $63, %rdx
-; CHECK-NEXT:    shrq $32, %rcx
-; CHECK-NEXT:    addl %edx, %ecx
-; CHECK-NEXT:    addl %ecx, %ecx
-; CHECK-NEXT:    leal (%rcx,%rcx,2), %ecx
-; CHECK-NEXT:    subl %ecx, %eax
-; CHECK-NEXT:    cmpl $-5, %eax
-; CHECK-NEXT:    sete %al
+; CHECK-NEXT:    imull $1431655765, %edi, %eax # imm = 0x55555555
+; CHECK-NEXT:    addl $-1431655767, %eax # imm = 0xAAAAAAA9
+; CHECK-NEXT:    rorl %eax
+; CHECK-NEXT:    cmpl $357913941, %eax # imm = 0x15555555
+; CHECK-NEXT:    setb %al
 ; CHECK-NEXT:    retq
   %r = srem i32 %x, 6
   %c = icmp eq i32 %r, -5
@@ -82,16 +58,10 @@ define i1 @srem_even_neg_eq(i32 %x) nounwind {
 define i1 @srem_neg_div_eq(i32 %x) nounwind {
 ; CHECK-LABEL: srem_neg_div_eq:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    movslq %edi, %rax
-; CHECK-NEXT:    imulq $-1717986919, %rax, %rcx # imm = 0x99999999
-; CHECK-NEXT:    movq %rcx, %rdx
-; CHECK-NEXT:    shrq $63, %rdx
-; CHECK-NEXT:    sarq $33, %rcx
-; CHECK-NEXT:    addl %edx, %ecx
-; CHECK-NEXT:    leal (%rcx,%rcx,4), %ecx
-; CHECK-NEXT:    addl %ecx, %eax
-; CHECK-NEXT:    cmpl $2, %eax
-; CHECK-NEXT:    sete %al
+; CHECK-NEXT:    imull $-858993459, %edi, %eax # imm = 0xCCCCCCCD
+; CHECK-NEXT:    addl $1717986918, %eax # imm = 0x66666666
+; CHECK-NEXT:    cmpl $429496730, %eax # imm = 0x1999999A
+; CHECK-NEXT:    setb %al
 ; CHECK-NEXT:    retq
   %r = srem i32 %x, -5
   %c = icmp eq i32 %r, 2
@@ -101,18 +71,14 @@ define i1 @srem_neg_div_eq(i32 %x) nounwind {
 define i1 @srem_i64_even_neg_eq(i64 %x) nounwind {
 ; CHECK-LABEL: srem_i64_even_neg_eq:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    movabsq $7378697629483820647, %rcx # imm = 0x6666666666666667
-; CHECK-NEXT:    movq %rdi, %rax
-; CHECK-NEXT:    imulq %rcx
-; CHECK-NEXT:    movq %rdx, %rax
-; CHECK-NEXT:    shrq $63, %rax
-; CHECK-NEXT:    sarq $2, %rdx
-; CHECK-NEXT:    addq %rax, %rdx
-; CHECK-NEXT:    addq %rdx, %rdx
-; CHECK-NEXT:    leaq (%rdx,%rdx,4), %rax
-; CHECK-NEXT:    subq %rax, %rdi
-; CHECK-NEXT:    cmpq $-3, %rdi
-; CHECK-NEXT:    sete %al
+; CHECK-NEXT:    movabsq $3689348814741910323, %rax # imm = 0x3333333333333333
+; CHECK-NEXT:    imulq %rdi, %rax
+; CHECK-NEXT:    movabsq $-7378697629483820647, %rcx # imm = 0x9999999999999999
+; CHECK-NEXT:    addq %rax, %rcx
+; CHECK-NEXT:    rorq %rcx
+; CHECK-NEXT:    movabsq $922337203685477581, %rax # imm = 0xCCCCCCCCCCCCCCD
+; CHECK-NEXT:    cmpq %rax, %rcx
+; CHECK-NEXT:    setb %al
 ; CHECK-NEXT:    retq
   %r = srem i64 %x, 10
   %c = icmp eq i64 %r, -3
@@ -179,19 +145,18 @@ define i1 @srem_pow2_nonzero(i32 %x) nounwind {
 define <4 x i1> @srem_vec_nonzero(<4 x i32> %x) nounwind {
 ; CHECK-LABEL: srem_vec_nonzero:
 ; CHECK:       # %bb.0:
+; CHECK-NEXT:    psubd {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0 # [1,4294967294,2,4294967291]
+; CHECK-NEXT:    pmulld {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0 # [2863311531,1431655765,3435973837,1431655765]
 ; CHECK-NEXT:    pshufd {{.*#+}} xmm1 = xmm0[1,1,3,3]
-; CHECK-NEXT:    pmuldq {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm1 # [1431655766,1431655766,715827883,715827883]
-; CHECK-NEXT:    movdqa {{.*#+}} xmm2 = [1431655766,1431655766,2576980377,715827883]
-; CHECK-NEXT:    pmuldq %xmm0, %xmm2
-; CHECK-NEXT:    pshufd {{.*#+}} xmm2 = xmm2[1,1,3,3]
-; CHECK-NEXT:    pblendw {{.*#+}} xmm1 = xmm2[0,1],xmm1[2,3],xmm2[4,5],xmm1[6,7]
-; CHECK-NEXT:    psrad $1, %xmm2
-; CHECK-NEXT:    pblendw {{.*#+}} xmm2 = xmm1[0,1,2,3],xmm2[4,5],xmm1[6,7]
-; CHECK-NEXT:    psrld $31, %xmm1
-; CHECK-NEXT:    paddd %xmm2, %xmm1
-; CHECK-NEXT:    pmulld {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm1 # [3,3,4294967291,6]
-; CHECK-NEXT:    psubd %xmm1, %xmm0
-; CHECK-NEXT:    pcmpeqd {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0
+; CHECK-NEXT:    pmuludq {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm1 # [1,1,2147483648,2147483648]
+; CHECK-NEXT:    pxor %xmm2, %xmm2
+; CHECK-NEXT:    pblendw {{.*#+}} xmm2 = xmm2[0,1],xmm1[2,3],xmm2[4,5],xmm1[6,7]
+; CHECK-NEXT:    pshufd {{.*#+}} xmm1 = xmm1[0,0,2,2]
+; CHECK-NEXT:    pblendw {{.*#+}} xmm0 = xmm0[0,1],xmm1[2,3],xmm0[4,5],xmm1[6,7]
+; CHECK-NEXT:    por %xmm2, %xmm0
+; CHECK-NEXT:    movdqa {{.*#+}} xmm1 = [715827882,715827882,429496729,357913940]
+; CHECK-NEXT:    pminud %xmm0, %xmm1
+; CHECK-NEXT:    pcmpeqd %xmm1, %xmm0
 ; CHECK-NEXT:    retq
   %r = srem <4 x i32> %x, <i32 3, i32 3, i32 -5, i32 6>
   %c = icmp eq <4 x i32> %r, <i32 1, i32 -2, i32 2, i32 -5>
@@ -201,20 +166,11 @@ define <4 x i1> @srem_vec_nonzero(<4 x i32> %x) nounwind {
 define <4 x i1> @srem_vec_mixed_zero(<4 x i32> %x) nounwind {
 ; CHECK-LABEL: srem_vec_mixed_zero:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    pshufd {{.*#+}} xmm1 = xmm0[1,1,3,3]
-; CHECK-NEXT:    movdqa {{.*#+}} xmm2 = [1431655766,1431655766,1717986919,1717986919]
-; CHECK-NEXT:    pmuldq %xmm2, %xmm1
-; CHECK-NEXT:    pmuldq %xmm0, %xmm2
-; CHECK-NEXT:    pshufd {{.*#+}} xmm2 = xmm2[1,1,3,3]
-; CHECK-NEXT:    pblendw {{.*#+}} xmm2 = xmm2[0,1],xmm1[2,3],xmm2[4,5],xmm1[6,7]
-; CHECK-NEXT:    movdqa %xmm2, %xmm1
-; CHECK-NEXT:    psrad $1, %xmm1
-; CHECK-NEXT:    pblendw {{.*#+}} xmm1 = xmm2[0,1,2,3],xmm1[4,5,6,7]
-; CHECK-NEXT:    psrld $31, %xmm2
-; CHECK-NEXT:    paddd %xmm1, %xmm2
-; CHECK-NEXT:    pmulld {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm2 # [3,3,5,5]
-; CHECK-NEXT:    psubd %xmm2, %xmm0
-; CHECK-NEXT:    pcmpeqd {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0
+; CHECK-NEXT:    pmulld {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0 # [2863311531,2863311531,3435973837,858993459]
+; CHECK-NEXT:    paddd {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0 # [715827882,1431655765,429496729,1717986918]
+; CHECK-NEXT:    movdqa {{.*#+}} xmm1 = [1431655764,715827882,858993458,429496729]
+; CHECK-NEXT:    pminud %xmm0, %xmm1
+; CHECK-NEXT:    pcmpeqd %xmm1, %xmm0
 ; CHECK-NEXT:    retq
   %r = srem <4 x i32> %x, <i32 3, i32 3, i32 5, i32 5>
   %c = icmp eq <4 x i32> %r, <i32 0, i32 1, i32 0, i32 -2>
@@ -248,24 +204,16 @@ define <4 x i1> @srem_vec_tautological(<4 x i32> %x) nounwind {
 define <4 x i1> @srem_vec_tautological_one_and_a_allones(<4 x i32> %x) nounwind {
 ; CHECK-LABEL: srem_vec_tautological_one_and_a_allones:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    pxor %xmm1, %xmm1
-; CHECK-NEXT:    pxor %xmm2, %xmm2
-; CHECK-NEXT:    pblendw {{.*#+}} xmm2 = xmm0[0,1],xmm2[2,3,4,5,6,7]
-; CHECK-NEXT:    pshufd {{.*#+}} xmm3 = xmm0[1,1,3,3]
-; CHECK-NEXT:    pmuldq {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm3 # [1431655766,1431655766,1717986919,1717986919]
-; CHECK-NEXT:    movdqa {{.*#+}} xmm4 = [0,1431655766,715827883,1717986919]
-; CHECK-NEXT:    pmuldq %xmm0, %xmm4
-; CHECK-NEXT:    pshufd {{.*#+}} xmm4 = xmm4[1,1,3,3]
-; CHECK-NEXT:    pblendw {{.*#+}} xmm4 = xmm4[0,1],xmm3[2,3],xmm4[4,5],xmm3[6,7]
-; CHECK-NEXT:    paddd %xmm4, %xmm2
-; CHECK-NEXT:    psrad $1, %xmm3
-; CHECK-NEXT:    pblendw {{.*#+}} xmm3 = xmm2[0,1,2,3,4,5],xmm3[6,7]
-; CHECK-NEXT:    psrld $31, %xmm4
-; CHECK-NEXT:    pblendw {{.*#+}} xmm4 = xmm1[0,1],xmm4[2,3,4,5,6,7]
-; CHECK-NEXT:    paddd %xmm3, %xmm4
-; CHECK-NEXT:    pmulld {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm4 # [1,3,6,5]
-; CHECK-NEXT:    psubd %xmm4, %xmm0
-; CHECK-NEXT:    pcmpeqd {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0
+; CHECK-NEXT:    pmulld {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0 # [0,2863311531,2863311531,3435973837]
+; CHECK-NEXT:    paddd {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0 # [0,715827882,4294967295,429496729]
+; CHECK-NEXT:    movdqa {{.*#+}} xmm1 = [1,1,2147483648,1]
+; CHECK-NEXT:    pmuludq %xmm0, %xmm1
+; CHECK-NEXT:    pblendw {{.*#+}} xmm0 = xmm1[0,1],xmm0[2,3],xmm1[4,5],xmm0[6,7]
+; CHECK-NEXT:    psrlq $32, %xmm1
+; CHECK-NEXT:    por %xmm1, %xmm0
+; CHECK-NEXT:    movdqa {{.*#+}} xmm1 = [4294967295,1431655764,357913940,858993458]
+; CHECK-NEXT:    pminud %xmm0, %xmm1
+; CHECK-NEXT:    pcmpeqd %xmm1, %xmm0
 ; CHECK-NEXT:    retq
   %r = srem <4 x i32> %x, <i32 1, i32 3, i32 6, i32 5>
   %c = icmp eq <4 x i32> %r, <i32 0, i32 0, i32 3, i32 0>
