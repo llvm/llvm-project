@@ -12,36 +12,51 @@
 // <inplace_vector>
 
 // constexpr void pop_back();
+//
+// Preconditions: !empty().
+// Effects: Destroys the last element; invalidates iterators and references at or after it.
 
 #include <cassert>
 #include <inplace_vector>
+#include <ranges>
 
 #include "../common.h"
+#include "MoveOnly.h"
 #include "test_macros.h"
 
 constexpr bool test() {
-  {
-    std::inplace_vector<int, 1> c{1};
+  for (int size = 1; size <= 5; ++size) {
+    std::inplace_vector<int, 5> c(std::from_range, std::views::iota(0, size));
+    ASSERT_SAME_TYPE(void, decltype(c.pop_back()));
+    int* data = c.data();
     c.pop_back();
-    assert(c.empty());
+    assert_inplace_vector_equal(c, std::views::iota(0, size - 1));
+    if (size > 1) // references to the elements before the erased one are not invalidated
+      assert(c.data() == data);
   }
 
-  {
-    std::inplace_vector<int, 2> c{1, 2};
-    c.pop_back();
-    assert_inplace_vector_equal(c, {1});
-    c.pop_back();
-    assert(c.empty());
-  }
-
-  {
-    std::inplace_vector<int, 4> c{1, 2, 3};
-    c.pop_back();
-    assert_inplace_vector_equal(c, {1, 2});
-    c.pop_back();
-    assert_inplace_vector_equal(c, {1});
-    c.pop_back();
-    assert(c.empty());
+  if (!TEST_IS_CONSTANT_EVALUATED || TEST_INPLACE_VECTOR_NONTRIVIAL_CONSTEXPR) {
+    {
+      int alive = 0;
+      std::inplace_vector<AliveTracker, 3> c;
+      c.emplace_back(alive, 1);
+      c.emplace_back(alive, 2);
+      c.emplace_back(alive, 3);
+      assert(alive == 3);
+      c.pop_back();
+      assert(alive == 2);
+      assert_inplace_vector_equal(c, {1, 2});
+      c.pop_back();
+      c.pop_back();
+      assert(alive == 0);
+    }
+    {
+      std::inplace_vector<MoveOnly, 2> c;
+      c.emplace_back(1);
+      c.emplace_back(2);
+      c.pop_back();
+      assert(c.size() == 1 && c[0].get() == 1);
+    }
   }
 
   return true;

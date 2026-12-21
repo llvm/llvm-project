@@ -17,26 +17,36 @@
 #include <cassert>
 #include <concepts>
 #include <inplace_vector>
+#include <ranges>
 #include <utility>
 
 #include "../common.h"
-
 #include "copy_move_types.h"
 #include "MoveOnly.h"
 #include "test_macros.h"
 
 constexpr bool test() {
-  {
-    std::inplace_vector<int, 3> c;
-    int value = 1;
+  for (int size = 0; size < 5; ++size) {
+    { // const T&
+      std::inplace_vector<int, 5> c(std::from_range, std::views::iota(0, size));
+      const int value                     = 100;
+      std::same_as<int&> decltype(auto) r = c.unchecked_push_back(value);
+      assert(&r == &c.back());
 
-    std::same_as<int&> decltype(auto) r1 = c.unchecked_push_back(value);
-    assert(&r1 == &c.back());
+      assert(std::cmp_equal(c.size(), size + 1));
+      assert(std::ranges::equal(std::ranges::subrange(c.begin(), c.begin() + size), std::views::iota(0, size)));
+      assert(c[size] == 100);
+    }
 
-    std::same_as<int&> decltype(auto) r2 = c.unchecked_push_back(2);
-    assert(&r2 == &c.back());
+    { // T&&
+      std::inplace_vector<int, 5> c(std::from_range, std::views::iota(0, size));
+      std::same_as<int&> decltype(auto) r = c.unchecked_push_back(100);
+      assert(&r == &c.back());
 
-    assert_inplace_vector_equal(c, {1, 2});
+      assert(std::cmp_equal(c.size(), size + 1));
+      assert(std::ranges::equal(std::ranges::subrange(c.begin(), c.begin() + size), std::views::iota(0, size)));
+      assert(c[size] == 100);
+    }
   }
 
   if (!TEST_IS_CONSTANT_EVALUATED || TEST_INPLACE_VECTOR_NONTRIVIAL_CONSTEXPR) {
@@ -49,57 +59,59 @@ constexpr bool test() {
 
     {
       TracedCopyMove tracer{};
-      std::inplace_vector<TracedCopyMove, 4> c;
+      std::inplace_vector<TracedCopyMove, 3> c;
 
       std::same_as<TracedCopyMove&> decltype(auto) r = c.unchecked_push_back(tracer);
       assert(r.constCopy == 1);
 
+      // the argument may refer to an element of the container itself
       std::same_as<TracedCopyMove&> decltype(auto) r2 = c.unchecked_push_back(r);
       assert(r2.constCopy == 2);
 
-      // T&& overload
       std::same_as<TracedCopyMove&> decltype(auto) r3 = c.unchecked_push_back(std::move(tracer));
       assert(r3.nonConstMove == 1);
-
-      std::same_as<TracedCopyMove&> decltype(auto) r4 = c.unchecked_push_back(std::move(r3));
-      assert(r4.nonConstMove == 2);
     }
   }
 
   return true;
 }
 
+#ifndef TEST_HAS_NO_EXCEPTIONS
+void test_exceptions() {
+  { // const T&
+    const ThrowingValue value(100);
+    std::inplace_vector<ThrowingValue, 5> c{ThrowingValue(0), ThrowingValue(1), ThrowingValue(2), ThrowingValue(3)};
+    ThrowingValue::throw_after = 0;
+    try {
+      (void)c.unchecked_push_back(value);
+      assert(false);
+    } catch (int) {
+    }
+    ThrowingValue::throw_after = -1;
+    assert_inplace_vector_equal(c, {0, 1, 2, 3});
+  }
+
+  { // T&&
+    ThrowingValue value(100);
+    std::inplace_vector<ThrowingValue, 5> c{ThrowingValue(0), ThrowingValue(1), ThrowingValue(2), ThrowingValue(3)};
+    ThrowingValue::throw_after = 0;
+    try {
+      (void)c.unchecked_push_back(std::move(value));
+      assert(false);
+    } catch (int) {
+    }
+    ThrowingValue::throw_after = -1;
+    assert_inplace_vector_equal(c, {0, 1, 2, 3});
+  }
+}
+#endif
+
 int main(int, char**) {
   test();
   static_assert(test());
 
 #ifndef TEST_HAS_NO_EXCEPTIONS
-  ThrowingValue::reset();
-  {
-    std::inplace_vector<ThrowingValue, 4> c{ThrowingValue(1)};
-
-    ThrowingValue::throw_after = 0;
-    try {
-      (void)c.unchecked_push_back(ThrowingValue(2));
-      assert(false);
-    } catch (int) {
-      ThrowingValue::throw_after = -1;
-      assert_inplace_vector_equal(c, {ThrowingValue(1)});
-    }
-
-    try {
-      ThrowingValue val(2);
-      ThrowingValue::throw_after = 0;
-      (void)c.unchecked_push_back(std::move(val));
-      assert(false);
-    } catch (int) {
-      ThrowingValue::throw_after = -1;
-      assert_inplace_vector_equal(c, {ThrowingValue(1)});
-    }
-  }
-
-  assert(ThrowingValue::alive == 0);
-  ThrowingValue::reset();
+  test_exceptions();
 #endif
 
   return 0;

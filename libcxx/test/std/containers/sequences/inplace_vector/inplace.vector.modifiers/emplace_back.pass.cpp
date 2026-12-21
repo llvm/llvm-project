@@ -17,8 +17,12 @@
 #include <cassert>
 #include <concepts>
 #include <inplace_vector>
+#include <ranges>
+#include <string>
+#include <utility>
 
 #include "../common.h"
+#include "MoveOnly.h"
 #include "test_macros.h"
 
 struct A {
@@ -30,7 +34,21 @@ struct A {
   constexpr bool operator==(const A& other) const = default;
 };
 
+struct DefaultValue {
+  int value = 42;
+};
+
 constexpr bool test() {
+  for (int size = 0; size < 5; ++size) {
+    std::inplace_vector<int, 5> c(std::from_range, std::views::iota(0, size));
+    std::same_as<int&> decltype(auto) r = c.emplace_back(100);
+    assert(&r == &c.back());
+
+    assert(std::cmp_equal(c.size(), size + 1));
+    assert(std::ranges::equal(std::ranges::subrange(c.begin(), c.begin() + size), std::views::iota(0, size)));
+    assert(c[size] == 100);
+  }
+
   {
     std::inplace_vector<A, 1> c{};
     std::same_as<A&> decltype(auto) r = c.emplace_back(2, 4);
@@ -38,66 +56,74 @@ constexpr bool test() {
     assert(&r == &c.back());
     assert(c[0] == A(2, 4));
   }
-  {
-    A first(0, 0);
-    std::inplace_vector<A, 5> c{first};
 
-    for (int i = 1; i < static_cast<int>(c.capacity()); i++) {
-      std::same_as<A&> decltype(auto) r = c.emplace_back(i, i * 2);
+  { // the argument may refer to an element of the container itself
+    std::inplace_vector<int, 4> c{1, 2, 3};
+    c.emplace_back(c[0]);
+    assert_inplace_vector_equal(c, {1, 2, 3, 1});
+  }
+
+  if (!TEST_IS_CONSTANT_EVALUATED || TEST_INPLACE_VECTOR_NONTRIVIAL_CONSTEXPR) {
+    {
+      std::inplace_vector<DefaultValue, 2> c;
+      DefaultValue& r = c.emplace_back();
       assert(&r == &c.back());
-      assert(c.front() == first);
-      assert(c.back().i == i);
-      assert(c.back().j == i * 2);
+      assert(r.value == 42);
     }
 
-    assert_inplace_vector_equal(c, {A{0, 0}, A{1, 2}, A{2, 4}, A{3, 6}, A{4, 8}});
+    {
+      std::inplace_vector<std::string, 3> c;
+      c.emplace_back(3, 'a');
+      c.emplace_back("bb");
+      c.emplace_back(c[0]);
+      assert_inplace_vector_equal(c, {"aaa", "bb", "aaa"});
+    }
+
+    {
+      std::inplace_vector<MoveOnly, 2> c;
+      c.emplace_back(1);
+      c.emplace_back(MoveOnly(2));
+      assert(c[0].get() == 1 && c[1].get() == 2);
+    }
   }
 
   return true;
 }
+
+#ifndef TEST_HAS_NO_EXCEPTIONS
+void test_exceptions() {
+  {
+    std::inplace_vector<int, 5> c{0, 1, 2, 3, 4};
+    assert_throws_bad_alloc([&] { c.emplace_back(100); });
+    assert_inplace_vector_equal(c, {0, 1, 2, 3, 4});
+  }
+
+  {
+    std::inplace_vector<int, 0> c;
+    assert_throws_bad_alloc([&] { c.emplace_back(100); });
+    assert(c.empty());
+  }
+
+  {
+    std::inplace_vector<ThrowingValue, 5> c{ThrowingValue(0), ThrowingValue(1), ThrowingValue(2), ThrowingValue(3)};
+    ThrowingValue::throw_after = 0;
+    try {
+      c.emplace_back(100);
+      assert(false);
+    } catch (int) {
+    }
+    ThrowingValue::throw_after = -1;
+    assert_inplace_vector_equal(c, {0, 1, 2, 3});
+  }
+}
+#endif
 
 int main(int, char**) {
   test();
   static_assert(test());
 
 #ifndef TEST_HAS_NO_EXCEPTIONS
-  {
-    std::inplace_vector<int, 0> c;
-    assert_throws_bad_alloc([&] { c.emplace_back(1); });
-  }
-  {
-    std::inplace_vector<int, 2> c{1, 2};
-    assert_throws_bad_alloc([&] { c.emplace_back(3); });
-    assert_inplace_vector_equal(c, {1, 2});
-  }
-
-  ThrowingValue::reset();
-  {
-    std::inplace_vector<ThrowingValue, 1> c;
-
-    ThrowingValue::throw_after = 0;
-    try {
-      (void)c.emplace_back(2);
-      assert(false);
-    } catch (int) {
-      ThrowingValue::reset();
-      assert(c.size() == 0);
-    }
-  }
-
-  ThrowingValue::reset();
-  {
-    std::inplace_vector<ThrowingValue, 2> c{ThrowingValue(1)};
-
-    ThrowingValue::throw_after = 0;
-    try {
-      (void)c.emplace_back(2);
-      assert(false);
-    } catch (int) {
-      ThrowingValue::reset();
-      assert_inplace_vector_equal(c, {ThrowingValue(1)});
-    }
-  }
+  test_exceptions();
 #endif
 
   return 0;
