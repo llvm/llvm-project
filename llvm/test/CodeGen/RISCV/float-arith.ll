@@ -375,12 +375,7 @@ define float @fmin_s(float %a, float %b) nounwind {
 ;
 ; RV64I-LABEL: fmin_s:
 ; RV64I:       # %bb.0:
-; RV64I-NEXT:    addi sp, sp, -16
-; RV64I-NEXT:    sd ra, 8(sp) # 8-byte Folded Spill
-; RV64I-NEXT:    call fminf
-; RV64I-NEXT:    ld ra, 8(sp) # 8-byte Folded Reload
-; RV64I-NEXT:    addi sp, sp, 16
-; RV64I-NEXT:    ret
+; RV64I-NEXT:    tail fminf
   %1 = call float @llvm.minnum.f32(float %a, float %b)
   ret float %1
 }
@@ -402,12 +397,7 @@ define float @fmax_s(float %a, float %b) nounwind {
 ;
 ; RV64I-LABEL: fmax_s:
 ; RV64I:       # %bb.0:
-; RV64I-NEXT:    addi sp, sp, -16
-; RV64I-NEXT:    sd ra, 8(sp) # 8-byte Folded Spill
-; RV64I-NEXT:    call fmaxf
-; RV64I-NEXT:    ld ra, 8(sp) # 8-byte Folded Reload
-; RV64I-NEXT:    addi sp, sp, 16
-; RV64I-NEXT:    ret
+; RV64I-NEXT:    tail fmaxf
   %1 = call float @llvm.maxnum.f32(float %a, float %b)
   ret float %1
 }

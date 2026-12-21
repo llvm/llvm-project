@@ -414,12 +414,7 @@ define double @fmin_d(double %a, double %b) nounwind {
 ;
 ; RV32I-LABEL: fmin_d:
 ; RV32I:       # %bb.0:
-; RV32I-NEXT:    addi sp, sp, -16
-; RV32I-NEXT:    sw ra, 12(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    call fmin
-; RV32I-NEXT:    lw ra, 12(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    addi sp, sp, 16
-; RV32I-NEXT:    ret
+; RV32I-NEXT:    tail fmin
 ;
 ; RV64I-LABEL: fmin_d:
 ; RV64I:       # %bb.0:
@@ -446,12 +441,7 @@ define double @fmax_d(double %a, double %b) nounwind {
 ;
 ; RV32I-LABEL: fmax_d:
 ; RV32I:       # %bb.0:
-; RV32I-NEXT:    addi sp, sp, -16
-; RV32I-NEXT:    sw ra, 12(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    call fmax
-; RV32I-NEXT:    lw ra, 12(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    addi sp, sp, 16
-; RV32I-NEXT:    ret
+; RV32I-NEXT:    tail fmax
 ;
 ; RV64I-LABEL: fmax_d:
 ; RV64I:       # %bb.0:

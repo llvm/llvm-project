@@ -581,8 +581,7 @@ private:
   SDValue SoftenFloatRes_FATAN(SDNode *N);
   SDValue SoftenFloatRes_FATAN2(SDNode *N);
   SDValue SoftenFloatRes_FCANONICALIZE(SDNode *N);
-  SDValue SoftenFloatRes_FMINNUM(SDNode *N, SDValue Root);
-  SDValue SoftenFloatRes_FMAXNUM(SDNode *N, SDValue Root);
+  SDValue SoftenFloatRes_FMINNUM_FMAXNUM(SDNode *N, SDValue Root);
   SDValue SoftenFloatRes_FMINIMUMNUM(SDNode *N);
   SDValue SoftenFloatRes_FMAXIMUMNUM(SDNode *N);
   SDValue SoftenFloatRes_FMINIMUM(SDNode *N);

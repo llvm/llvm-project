@@ -80,9 +80,9 @@ void DAGTypeLegalizer::SoftenFloatResult(SDNode *N, unsigned ResNo,
     case ISD::FCANONICALIZE:
       R = SoftenFloatRes_FCANONICALIZE(N); break;
     case ISD::STRICT_FMINNUM:
-    case ISD::FMINNUM:     R = SoftenFloatRes_FMINNUM(N, Root); break;
+    case ISD::FMINNUM:
     case ISD::STRICT_FMAXNUM:
-    case ISD::FMAXNUM:     R = SoftenFloatRes_FMAXNUM(N, Root); break;
+    case ISD::FMAXNUM: R = SoftenFloatRes_FMINNUM_FMAXNUM(N, Root); break;
     case ISD::FMINIMUMNUM:    R = SoftenFloatRes_FMINIMUMNUM(N); break;
     case ISD::FMAXIMUMNUM:    R = SoftenFloatRes_FMAXIMUMNUM(N); break;
     case ISD::FMINIMUM:    R = SoftenFloatRes_FMINIMUM(N); break;
@@ -382,16 +382,15 @@ SDValue DAGTypeLegalizer::SoftenFloatRes_FCANONICALIZE(SDNode *N) {
   return BitConvertToInteger(Mul);
 }
 
-SDValue DAGTypeLegalizer::SoftenFloatRes_FMINNUM(SDNode *N, SDValue Root) {
+SDValue DAGTypeLegalizer::SoftenFloatRes_FMINNUM_FMAXNUM(SDNode *N,
+                                                         SDValue Root) {
   if (SDValue SelCC = TLI.createSelectForFMINNUM_FMAXNUM(N, DAG))
     return SoftenFloatRes_SELECT_CC(SelCC.getNode());
-  return SoftenFloatRes_Binary(N, RTLIB::getFMIN(N->getValueType(0)), Root);
-}
-
-SDValue DAGTypeLegalizer::SoftenFloatRes_FMAXNUM(SDNode *N, SDValue Root) {
-  if (SDValue SelCC = TLI.createSelectForFMINNUM_FMAXNUM(N, DAG))
-    return SoftenFloatRes_SELECT_CC(SelCC.getNode());
-  return SoftenFloatRes_Binary(N, RTLIB::getFMAX(N->getValueType(0)), Root);
+  EVT VT = N->getValueType(0);
+  bool IsMin =
+      N->getOpcode() == ISD::FMINNUM || N->getOpcode() == ISD::STRICT_FMINNUM;
+  return SoftenFloatRes_Binary(
+      N, IsMin ? RTLIB::getFMIN(VT) : RTLIB::getFMAX(VT), Root);
 }
 
 SDValue DAGTypeLegalizer::SoftenFloatRes_FMINIMUMNUM(SDNode *N) {

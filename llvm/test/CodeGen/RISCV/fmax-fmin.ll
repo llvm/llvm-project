@@ -13,12 +13,7 @@ define float @maxnum_f32(float %x, float %y) nounwind {
 ;
 ; R64-LABEL: maxnum_f32:
 ; R64:       # %bb.0:
-; R64-NEXT:    addi sp, sp, -16
-; R64-NEXT:    sd ra, 8(sp) # 8-byte Folded Spill
-; R64-NEXT:    call fmaxf
-; R64-NEXT:    ld ra, 8(sp) # 8-byte Folded Reload
-; R64-NEXT:    addi sp, sp, 16
-; R64-NEXT:    ret
+; R64-NEXT:    tail fmaxf
 ;
 ; ILP32F-LABEL: maxnum_f32:
 ; ILP32F:       # %bb.0:
@@ -110,12 +105,7 @@ define float @maxnum_f32_fast(float %x, float %y) nounwind {
 define double @maxnum_f64(double %x, double %y) nounwind {
 ; R32-LABEL: maxnum_f64:
 ; R32:       # %bb.0:
-; R32-NEXT:    addi sp, sp, -16
-; R32-NEXT:    sw ra, 12(sp) # 4-byte Folded Spill
-; R32-NEXT:    call fmax
-; R32-NEXT:    lw ra, 12(sp) # 4-byte Folded Reload
-; R32-NEXT:    addi sp, sp, 16
-; R32-NEXT:    ret
+; R32-NEXT:    tail fmax
 ;
 ; R64-LABEL: maxnum_f64:
 ; R64:       # %bb.0:
@@ -123,12 +113,7 @@ define double @maxnum_f64(double %x, double %y) nounwind {
 ;
 ; ILP32F-LABEL: maxnum_f64:
 ; ILP32F:       # %bb.0:
-; ILP32F-NEXT:    addi sp, sp, -16
-; ILP32F-NEXT:    sw ra, 12(sp) # 4-byte Folded Spill
-; ILP32F-NEXT:    call fmax
-; ILP32F-NEXT:    lw ra, 12(sp) # 4-byte Folded Reload
-; ILP32F-NEXT:    addi sp, sp, 16
-; ILP32F-NEXT:    ret
+; ILP32F-NEXT:    tail fmax
 ;
 ; LP64F-LABEL: maxnum_f64:
 ; LP64F:       # %bb.0:
@@ -282,12 +267,7 @@ define float @minnum_f32(float %x, float %y) nounwind {
 ;
 ; R64-LABEL: minnum_f32:
 ; R64:       # %bb.0:
-; R64-NEXT:    addi sp, sp, -16
-; R64-NEXT:    sd ra, 8(sp) # 8-byte Folded Spill
-; R64-NEXT:    call fminf
-; R64-NEXT:    ld ra, 8(sp) # 8-byte Folded Reload
-; R64-NEXT:    addi sp, sp, 16
-; R64-NEXT:    ret
+; R64-NEXT:    tail fminf
 ;
 ; ILP32F-LABEL: minnum_f32:
 ; ILP32F:       # %bb.0:
@@ -379,12 +359,7 @@ define float @minnum_f32_nnan(float %x, float %y) nounwind {
 define double @minnum_f64(double %x, double %y) nounwind {
 ; R32-LABEL: minnum_f64:
 ; R32:       # %bb.0:
-; R32-NEXT:    addi sp, sp, -16
-; R32-NEXT:    sw ra, 12(sp) # 4-byte Folded Spill
-; R32-NEXT:    call fmin
-; R32-NEXT:    lw ra, 12(sp) # 4-byte Folded Reload
-; R32-NEXT:    addi sp, sp, 16
-; R32-NEXT:    ret
+; R32-NEXT:    tail fmin
 ;
 ; R64-LABEL: minnum_f64:
 ; R64:       # %bb.0:
@@ -392,12 +367,7 @@ define double @minnum_f64(double %x, double %y) nounwind {
 ;
 ; ILP32F-LABEL: minnum_f64:
 ; ILP32F:       # %bb.0:
-; ILP32F-NEXT:    addi sp, sp, -16
-; ILP32F-NEXT:    sw ra, 12(sp) # 4-byte Folded Spill
-; ILP32F-NEXT:    call fmin
-; ILP32F-NEXT:    lw ra, 12(sp) # 4-byte Folded Reload
-; ILP32F-NEXT:    addi sp, sp, 16
-; ILP32F-NEXT:    ret
+; ILP32F-NEXT:    tail fmin
 ;
 ; LP64F-LABEL: minnum_f64:
 ; LP64F:       # %bb.0:
@@ -549,17 +519,9 @@ define double @minnum_f64_fast(double %x, double %y) nounwind {
 define double @minnum_f64_after_store(double %x, double %y, ptr %p) nounwind {
 ; R32-LABEL: minnum_f64_after_store:
 ; R32:       # %bb.0:
-; R32-NEXT:    addi sp, sp, -16
-; R32-NEXT:    sw ra, 12(sp) # 4-byte Folded Spill
-; R32-NEXT:    sw s0, 8(sp) # 4-byte Folded Spill
-; R32-NEXT:    mv s0, a4
-; R32-NEXT:    call fmin
-; R32-NEXT:    li a2, 42
-; R32-NEXT:    sw a2, 0(s0)
-; R32-NEXT:    lw ra, 12(sp) # 4-byte Folded Reload
-; R32-NEXT:    lw s0, 8(sp) # 4-byte Folded Reload
-; R32-NEXT:    addi sp, sp, 16
-; R32-NEXT:    ret
+; R32-NEXT:    li a5, 42
+; R32-NEXT:    sw a5, 0(a4)
+; R32-NEXT:    tail fmin
 ;
 ; R64-LABEL: minnum_f64_after_store:
 ; R64:       # %bb.0:
@@ -569,17 +531,9 @@ define double @minnum_f64_after_store(double %x, double %y, ptr %p) nounwind {
 ;
 ; ILP32F-LABEL: minnum_f64_after_store:
 ; ILP32F:       # %bb.0:
-; ILP32F-NEXT:    addi sp, sp, -16
-; ILP32F-NEXT:    sw ra, 12(sp) # 4-byte Folded Spill
-; ILP32F-NEXT:    sw s0, 8(sp) # 4-byte Folded Spill
-; ILP32F-NEXT:    mv s0, a4
-; ILP32F-NEXT:    call fmin
-; ILP32F-NEXT:    li a2, 42
-; ILP32F-NEXT:    sw a2, 0(s0)
-; ILP32F-NEXT:    lw ra, 12(sp) # 4-byte Folded Reload
-; ILP32F-NEXT:    lw s0, 8(sp) # 4-byte Folded Reload
-; ILP32F-NEXT:    addi sp, sp, 16
-; ILP32F-NEXT:    ret
+; ILP32F-NEXT:    li a5, 42
+; ILP32F-NEXT:    sw a5, 0(a4)
+; ILP32F-NEXT:    tail fmin
 ;
 ; LP64F-LABEL: minnum_f64_after_store:
 ; LP64F:       # %bb.0:
