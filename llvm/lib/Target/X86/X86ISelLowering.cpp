@@ -60374,7 +60374,7 @@ static SDValue combineConcatVectorOps(const SDLoc &DL, MVT VT,
       unsigned NumSubElts0 = Src0.getValueType().getVectorNumElements();
       if (Src0.getOperand(0) == Src1.getOperand(0) &&
           (SrcIdx0 == 0 || SrcIdx0 == (NumSrcElts0 / 2)) &&
-          SrcIdx1 == (SrcIdx0 + NumSubElts0)) {
+          SrcIdx1 == (SrcIdx0 + NumSubElts0) && TLI.isTypeLegal(SrcVT0)) {
         return DAG.getBitcast(VT,
                               extractSubVector(Src0.getOperand(0),
                                                Src0.getConstantOperandVal(1),
