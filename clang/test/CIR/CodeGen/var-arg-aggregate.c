@@ -541,7 +541,7 @@ long varargs_aggregate_lvalue(int count, ...) {
 // LLVM-LABEL: define dso_local i64 @varargs_aggregate_lvalue(i32 noundef %{{.*}}, ...)
 // LLVM:         %[[REF_TMP:.+]] = alloca %struct.LongPair
 // LLVM:         call void @llvm.memcpy.p0.p0.i64(ptr align 8 %[[REF_TMP]], ptr align 8 %{{.+}}, i64 16, i1 false)
-// LLVM:         %[[MEM:.+]] = getelementptr inbounds nuw %struct.LongPair, ptr %[[REF_TMP]], i32 0, i32 0
+// LLVM:         %[[MEM:.+]] = getelementptr inbounds nuw i8, ptr %[[REF_TMP]], i64 0
 // LLVM:         %{{.+}} = load i64, ptr %[[MEM]], align 8
 
 typedef int IntArr[4];
@@ -565,7 +565,7 @@ int varargs_array_lvalue(int count, ...) {
 // LLVM-LABEL: define dso_local i32 @varargs_array_lvalue(i32 noundef %{{.*}}, ...)
 // LLVM:         %[[AGG_TMP:.+]] = alloca [4 x i32], align 4
 // LLVM:         call void @llvm.memcpy.p0.p0.i64(ptr align 4 %[[AGG_TMP]], ptr align 4 %{{.+}}, i64 16, i1 false)
-// LLVM:         %[[ELEM:.+]] = getelementptr inbounds [4 x i32], ptr %[[AGG_TMP]], i64 0, i64 0
+// LLVM:         %[[ELEM:.+]] = getelementptr inbounds i8, ptr %[[AGG_TMP]], i64 0
 // LLVM:         %{{.+}} = load i32, ptr %[[ELEM]], align 4
 
 void varargs_aggregate_ignored(int count, ...) {
