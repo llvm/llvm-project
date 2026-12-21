@@ -6567,6 +6567,8 @@ mlir::LogicalResult SimplifyIsContiguousBoxOp::matchAndRewrite(
     return mlir::success();
   }
 
+  // TODO: Use contiguity analysis to fold more cases, e.g. when the box
+  // is defined by a fir.rebox or fir.convert that preserves contiguity.
   return mlir::failure();
 }
 
