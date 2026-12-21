@@ -24,6 +24,9 @@
 
 namespace llvm {
 
+/// LSR is not APInt-clean and does not handle integer types wider than 64 bits.
+inline constexpr uint64_t MaxLSRIntWidth = 64;
+
 class DominatorTree;
 class InductionDescriptor;
 class LoopInfo;

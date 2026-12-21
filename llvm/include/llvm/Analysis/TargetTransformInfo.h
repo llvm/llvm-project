@@ -62,6 +62,7 @@ class IntrinsicInst;
 class LoadInst;
 class Loop;
 class LoopInfo;
+class PHINode;
 class LoopVectorizationLegality;
 class ProfileSummaryInfo;
 class RecurrenceDescriptor;
@@ -909,14 +910,14 @@ public:
   /// \returns true if LSR should not optimize a chain that includes \p I.
   LLVM_ABI bool isProfitableLSRChainElement(Instruction *I) const;
 
-  /// \returns the estimated per-iteration cost saved by LSR when a group of
-  /// scalar induction variables of type \p Ty, which differ from the first
-  /// one only by the constant \p Offsets (one offset per additional IV), is
-  /// rewritten in terms of a single induction variable. This benefit is lost
-  /// if the induction variables are combined into a vector PHI, since SCEV
-  /// does not model vector values.
+  /// \returns the estimated per-iteration cost saved by LSR when each PHI in
+  /// \p OffsetPHIs of type \p Ty, differing from a base IV in the loop with
+  /// latch \p Latch by its paired constant offset, is rewritten in terms of
+  /// that single IV. This benefit is lost if the recurrences become hidden
+  /// from SCEV by vectorization.
   LLVM_ABI InstructionCost getConstantOffsetIVsLSRBenefit(
-      Type *Ty, ArrayRef<int64_t> Offsets, TargetCostKind CostKind) const;
+      Type *Ty, ArrayRef<std::pair<const PHINode *, int64_t>> OffsetPHIs,
+      const BasicBlock *Latch, TargetCostKind CostKind) const;
 
   /// Return true if the target can fuse a compare and branch.
   /// Loop-strength-reduction (LSR) uses that knowledge to adjust its cost

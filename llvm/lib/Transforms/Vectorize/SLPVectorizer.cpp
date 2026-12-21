@@ -2507,7 +2507,7 @@ private:
   /// as a gather and \p TE and entries in \p ErasedNodes are treated as no
   /// longer vectorized.
   InstructionCost getLostLSRBenefit(const TreeEntry &TE, bool AsGather = false,
-                                    ArrayRef<unsigned> ErasedNodes = {}) const;
+                                    ArrayRef<unsigned> ErasedNodes = {});
 
   /// Checks if \p I is not deleted, not part of the tree and not used by the
   /// ignored users of the tree. A copyable lane is also the operand of its
@@ -17777,9 +17777,8 @@ BoUpSLP::getGatherNodeCost(const TreeEntry *E, Type *ScalarTy,
   return Cost;
 }
 
-InstructionCost
-BoUpSLP::getLostLSRBenefit(const TreeEntry &TE, bool AsGather,
-                           ArrayRef<unsigned> ErasedNodes) const {
+InstructionCost BoUpSLP::getLostLSRBenefit(const TreeEntry &TE, bool AsGather,
+                                           ArrayRef<unsigned> ErasedNodes) {
   if (!TE.hasState() || TE.getOpcode() != Instruction::PHI ||
       TE.getMainOp()->getNumOperands() > MaxPHINumOperands)
     return InstructionCost::getInvalid();
@@ -17788,41 +17787,64 @@ BoUpSLP::getLostLSRBenefit(const TreeEntry &TE, bool AsGather,
   if (!Latch || !L->isInnermost() ||
       L->getHeader() != TE.getMainOp()->getParent())
     return InstructionCost::getInvalid();
-  SmallVector<int64_t> Offsets =
+  SmallVector<std::pair<const PHINode *, int64_t>> PHIs =
       getConstantOffsetAffinePHIOffsets(TE.Scalars, *L, *SE);
-  if (Offsets.empty())
+  if (PHIs.empty())
     return InstructionCost::getInvalid();
-  // A PHI node turned into a gather still loses the benefit, if its backedge
-  // values are vectorized and become extracts. If the PHIs are vectorized in
-  // another node, the benefit is accounted there.
-  if (AsGather || TE.isGather() ||
-      Shared.TransformedToGatherNodes.contains(&TE)) {
-    const TreeEntry *IgnoredTE = AsGather ? &TE : nullptr;
-    auto IsVectorized = [&](Value *V) {
-      return isa<Instruction>(V) && isVectorized(V, IgnoredTE, ErasedNodes);
-    };
-    if (!AsGather) {
-      auto IsEarlierLiveGather = [&](const TreeEntry *E) {
-        return E->Idx < TE.Idx && !Shared.DeletedNodes.contains(E) &&
-               (E->isGather() || Shared.TransformedToGatherNodes.contains(E)) &&
-               E->hasState() && E->getOpcode() == Instruction::PHI &&
-               E->isSame(TE.Scalars);
-      };
-      if (auto It = Shared.ValueToGatherNodes.find(TE.getMainOp());
-          It != Shared.ValueToGatherNodes.end() &&
-          any_of(It->second, IsEarlierLiveGather))
-        return InstructionCost::getInvalid();
-      if (any_of(getTreeEntries(TE.getMainOp()), IsEarlierLiveGather))
-        return InstructionCost::getInvalid();
-    }
-    if (any_of(make_isa_range<Instruction>(TE.Scalars), IsVectorized) ||
-        none_of(make_isa_range<PHINode>(TE.Scalars), [&](PHINode *PN) {
-          return IsVectorized(PN->getIncomingValueForBlock(Latch));
+  const bool IsGather = AsGather || TE.isGather() ||
+                        Shared.TransformedToGatherNodes.contains(&TE);
+  const TreeEntry *IgnoredTE = AsGather ? &TE : nullptr;
+  auto IsVectorized = [&](const Value *V) {
+    return isa<Instruction>(V) && isVectorized(V, IgnoredTE, ErasedNodes);
+  };
+  auto IsEarlierAffinePHINode = [&](const TreeEntry *E, bool WantGather) {
+    if (E->Idx >= TE.Idx || Shared.DeletedNodes.contains(E) || !E->hasState() ||
+        E->getOpcode() != Instruction::PHI)
+      return false;
+    const bool EGather =
+        E->isGather() || Shared.TransformedToGatherNodes.contains(E);
+    return EGather == WantGather &&
+           !getConstantOffsetAffinePHIOffsets(E->Scalars, *L, *SE).empty();
+  };
+  auto IsAlreadyAccounted = [&](const PHINode *PN) {
+    if (IsGather && IsVectorized(PN))
+      return true;
+    if (AsGather)
+      return false;
+    if (any_of(getTreeEntries(PN), [&](const TreeEntry *E) {
+          return IsEarlierAffinePHINode(E, /*WantGather=*/IsGather);
         }))
-      return InstructionCost::getInvalid();
+      return true;
+    if (!IsGather)
+      return false;
+    auto It = Shared.ValueToGatherNodes.find(PN);
+    return It != Shared.ValueToGatherNodes.end() &&
+           any_of(It->second, [&](const TreeEntry *E) {
+             return IsEarlierAffinePHINode(E, /*WantGather=*/true);
+           });
+  };
+
+  bool HasExistingBase = false;
+  SmallVector<std::pair<const PHINode *, int64_t>> LostPHIs;
+  for (const auto &[PN, Offset] : PHIs) {
+    if (IsAlreadyAccounted(PN)) {
+      HasExistingBase = true;
+      continue;
+    }
+    if (IsGather && !IsVectorized(PN->getIncomingValueForBlock(Latch))) {
+      HasExistingBase = true;
+      continue;
+    }
+    LostPHIs.emplace_back(PN, Offset);
   }
+  if (!HasExistingBase && !LostPHIs.empty())
+    LostPHIs.erase(LostPHIs.begin());
+  if (LostPHIs.empty())
+    return InstructionCost::getInvalid();
   InstructionCost Benefit = TTI->getConstantOffsetIVsLSRBenefit(
-      TE.getMainOp()->getType(), Offsets, CostKind);
+      TE.getMainOp()->getType(), LostPHIs, Latch, CostKind);
+  if (Benefit.isValid() && Benefit != 0)
+    Benefit *= getLoopNestScale(L);
   LLVM_DEBUG(dbgs() << "SLP: Lost LSR benefit " << Benefit << " for bundle "
                     << shortBundleName(TE.Scalars, TE.Idx) << ".\n");
   return Benefit;
@@ -17868,14 +17890,9 @@ BoUpSLP::getEntryCost(const TreeEntry *E, ArrayRef<Value *> VectorizedVals,
       return InstructionCost::getInvalid();
     // The fmuls of the node turned into a gather stay scalar and lose the
     // fusion with their vectorized fadd/fsub users.
-    InstructionCost Cost =
-        SpillsReloads +
-        getGatherNodeCost(E, ScalarTy, VectorizedVals, CheckedExtracts) +
-        getUnfusedFMulsPenalty(*E);
-    if (InstructionCost LSRBenefit = getLostLSRBenefit(*E);
-        LSRBenefit.isValid())
-      Cost += LSRBenefit;
-    return Cost;
+    return SpillsReloads +
+           getGatherNodeCost(E, ScalarTy, VectorizedVals, CheckedExtracts) +
+           getUnfusedFMulsPenalty(*E);
   }
   if (E->State == TreeEntry::SplitVectorize) {
     assert(E->CombinedEntriesWithIndices.size() == 2 &&
@@ -18161,11 +18178,7 @@ BoUpSLP::getEntryCost(const TreeEntry *E, ArrayRef<Value *> VectorizedVals,
                                           OpTE->Scalars.size());
     }
 
-    InstructionCost Cost = CommonCost - ScalarCost + SpillsReloads;
-    if (InstructionCost LSRBenefit = getLostLSRBenefit(*E);
-        LSRBenefit.isValid())
-      Cost += LSRBenefit;
-    return Cost;
+    return CommonCost - ScalarCost + SpillsReloads;
   }
   case Instruction::ExtractValue:
   case Instruction::ExtractElement: {
@@ -20939,6 +20952,9 @@ BoUpSLP::calculateTreeCostAndTrimNonProfitable(ArrayRef<Value *> VectorizedVals,
         PrevScale = Scale;
       }
     }
+    if (InstructionCost LSRBenefit = getLostLSRBenefit(TE);
+        LSRBenefit.isValid())
+      C += LSRBenefit;
     Cost += C;
     NodesCosts.try_emplace(&TE, C);
     LLVM_DEBUG(dbgs() << "SLP: Adding cost " << C << " for bundle "
@@ -21126,7 +21142,12 @@ BoUpSLP::calculateTreeCostAndTrimNonProfitable(ArrayRef<Value *> VectorizedVals,
     return BVCost;
   };
   auto RecostEntry = [&](const TreeEntry *TE) {
-    return ScaleCost(getEntryCost(TE, VectorizedVals, CheckedExtracts), TE);
+    InstructionCost C =
+        ScaleCost(getEntryCost(TE, VectorizedVals, CheckedExtracts), TE);
+    if (InstructionCost LSRBenefit = getLostLSRBenefit(*TE);
+        LSRBenefit.isValid())
+      C += LSRBenefit;
+    return C;
   };
   // A splat subtree pays off only if some surviving gather node reuses it and
   // its price plus the extracts of its scalars used by the remaining scalar
@@ -21424,11 +21445,11 @@ BoUpSLP::calculateTreeCostAndTrimNonProfitable(ArrayRef<Value *> VectorizedVals,
     // The fmuls, priced as fused into their vectorized fadd/fsub users, stay
     // scalar and unfused in the gathered form.
     GatherCost += getUnfusedFMulsPenalty(*TE);
+    GatherCost *= Scale;
     if (InstructionCost LSRBenefit =
             getLostLSRBenefit(*TE, /*AsGather=*/true, Nodes);
         LSRBenefit.isValid())
       GatherCost += LSRBenefit;
-    GatherCost *= Scale;
     // Erase subtree if it is non-profitable.
     // Skip, if the struct call in the subtree is still reused by the
     // extractvalue node outside of the subtree.

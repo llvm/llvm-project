@@ -1713,14 +1713,14 @@ unsigned getLoopTripCount(const Loop *L, ScalarEvolution &SE,
   return LoopAwareTripCount;
 }
 
-SmallVector<int64_t> getConstantOffsetAffinePHIOffsets(ArrayRef<Value *> VL,
-                                                       const Loop &L,
-                                                       ScalarEvolution &SE) {
+SmallVector<std::pair<const PHINode *, int64_t>>
+getConstantOffsetAffinePHIOffsets(ArrayRef<Value *> VL, const Loop &L,
+                                  ScalarEvolution &SE) {
   const SCEV *Base = nullptr;
-  SmallVector<int64_t> Offsets;
+  SmallVector<std::pair<const PHINode *, int64_t>> PHIs;
   SmallPtrSet<const PHINode *, 8> Seen;
   for (Value *V : VL) {
-    if (isa<PoisonValue>(V))
+    if (isa<UndefValue>(V))
       continue;
     auto *PN = dyn_cast<PHINode>(V);
     if (!PN || !PN->getType()->isIntegerTy() ||
@@ -1734,6 +1734,7 @@ SmallVector<int64_t> getConstantOffsetAffinePHIOffsets(ArrayRef<Value *> VL,
       if (!AR || AR->getLoop() != &L || !AR->isAffine())
         return {};
       Base = AR;
+      PHIs.emplace_back(PN, 0);
       continue;
     }
     if (S->getType() != Base->getType())
@@ -1743,9 +1744,29 @@ SmallVector<int64_t> getConstantOffsetAffinePHIOffsets(ArrayRef<Value *> VL,
         Diff ? Diff->trySExtValue() : std::optional<int64_t>();
     if (!Offset)
       return {};
-    Offsets.push_back(*Offset);
+    PHIs.emplace_back(PN, *Offset);
   }
-  return Offsets;
+  if (PHIs.size() < 2)
+    return {};
+  auto MinIt = llvm::min_element(
+      PHIs, [](const auto &A, const auto &B) { return A.second < B.second; });
+  int64_t MinOffset = MinIt->second;
+  if (MinOffset != 0) {
+    SmallVector<std::pair<const PHINode *, int64_t>> Shifted;
+    Shifted.reserve(PHIs.size());
+    bool Overflow = false;
+    for (const auto &[PN, Off] : PHIs) {
+      auto [Diff, Ovf] = SubOverflow(Off, MinOffset);
+      if (Ovf) {
+        Overflow = true;
+        break;
+      }
+      Shifted.emplace_back(PN, Diff);
+    }
+    if (!Overflow)
+      PHIs = std::move(Shifted);
+  }
+  return PHIs;
 }
 
 /// Checks if the instructions in \p Blocks (by the block numbers) use the

@@ -106,10 +106,6 @@ class IVUsers {
   SmallPtrSet<const Value *, 32> EphValues;
 
 public:
-  /// LSR is not APInt-clean and does not handle integer types wider than 64
-  /// bits.
-  static constexpr uint64_t MaxLSRIntWidth = 64;
-
   LLVM_ABI IVUsers(Loop *L, AssumptionCache *AC, LoopInfo *LI,
                    DominatorTree *DT, ScalarEvolution *SE);
 

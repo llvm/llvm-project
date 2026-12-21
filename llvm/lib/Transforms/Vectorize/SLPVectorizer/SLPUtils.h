@@ -580,11 +580,12 @@ unsigned getLoopTripCount(const Loop *L, ScalarEvolution &SE,
 /// rewrite such recurrences in terms of a single induction variable, but SCEV
 /// does not model vectors, so this is no longer possible once they form a
 /// vector PHI.
-/// \returns the constant offset of each remaining unique PHI from the first
-/// one, or an empty vector if the values do not form such a group.
-SmallVector<int64_t> getConstantOffsetAffinePHIOffsets(ArrayRef<Value *> VL,
-                                                       const Loop &L,
-                                                       ScalarEvolution &SE);
+/// \returns each unique PHI paired with its constant offset from the
+/// smallest-offset PHI (or the first PHI if normalizing overflows), or an empty
+/// vector if fewer than two unique matching PHIs exist.
+SmallVector<std::pair<const PHINode *, int64_t>>
+getConstantOffsetAffinePHIOffsets(ArrayRef<Value *> VL, const Loop &L,
+                                  ScalarEvolution &SE);
 
 /// The regions of a sibling loop (the producer) and of the sibling loops after
 /// it without the proven equal trip counts (the consumers), which use the
