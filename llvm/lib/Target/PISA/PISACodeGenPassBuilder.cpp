@@ -101,7 +101,7 @@ void PISACodeGenPassBuilder::addIRPasses(PassManagerWrapper &PMW) {
 }
 
 void PISACodeGenPassBuilder::addISelPrepare(PassManagerWrapper &PMW) {
-  // TODO(boomanaiden154): Add PISAEmitIntrinsicsPass
+  addFunctionPass(PISAEmitIntrinsicsPass(), PMW);
   Base::addISelPrepare(PMW);
 }
 
