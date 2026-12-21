@@ -1427,3 +1427,19 @@ llvm.func @matrix_multiply(%lhs: vector<6xi32>, %rhs: vector<12xi32>) -> vector<
     (vector<6xi32>, vector<12xi32>) -> vector<8xi32>
   llvm.return %0 : vector<8xi32>
 }
+
+// CHECK-LABEL: @matrix_transpose_and_column_major_access
+llvm.func @matrix_transpose_and_column_major_access(%ptr: !llvm.ptr, %stride: i64) -> vector<48xf32> {
+  // CHECK: llvm.intr.matrix.column.major.load %{{.*}}, <stride = %{{.*}}>, is_volatile = false, rows = 3, columns = 16 : vector<48xf32> from !llvm.ptr stride i64
+  %0 = llvm.intr.matrix.column.major.load %ptr, <stride=%stride>,
+    is_volatile = false, rows = 3, columns = 16 :
+    vector<48xf32> from !llvm.ptr stride i64
+  // CHECK: llvm.intr.matrix.transpose %{{.*}}, rows = 3, columns = 16 : vector<48xf32> into vector<48xf32>
+  %1 = llvm.intr.matrix.transpose %0, rows = 3, columns = 16 :
+    vector<48xf32> into vector<48xf32>
+  // CHECK: llvm.intr.matrix.column.major.store %{{.*}}, %{{.*}}, <stride = %{{.*}}>, is_volatile = false, rows = 16, columns = 3 : vector<48xf32> to !llvm.ptr stride i64
+  llvm.intr.matrix.column.major.store %1, %ptr, <stride=%stride>,
+    is_volatile = false, rows = 16, columns = 3 :
+    vector<48xf32> to !llvm.ptr stride i64
+  llvm.return %1 : vector<48xf32>
+}

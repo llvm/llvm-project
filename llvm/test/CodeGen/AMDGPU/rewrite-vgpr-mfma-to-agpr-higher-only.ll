@@ -6,11 +6,6 @@
 ; whole-wave copies to use AGPR0 and AGPR1. The rewrite must still find
 ; the higher AGPRs assigned to per-lane values and let an MFMA accumulate
 ; directly in AGPRs.
-;
-; Now that the scheduler counts AV registers, the whole-wave copies no longer
-; use AGPR0 and AGPR1 in this function.
-; rewrite-vgpr-mfma-to-agpr-higher-only.mir starts after the scheduler with
-; the schedule that still has them there.
 define amdgpu_kernel void @rewrite_with_higher_agprs(ptr addrspace(1) %out, ptr addrspace(4) %uniforms, <8 x half> %input, i32 %iterations) #0 {
 ; CHECK-LABEL: rewrite_with_higher_agprs:
 ; CHECK:    v_accvgpr_write_b32 a0, v2
