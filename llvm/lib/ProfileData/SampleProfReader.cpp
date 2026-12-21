@@ -1482,7 +1482,7 @@ std::error_code SampleProfileReaderExtBinaryBase::readImpl() {
     if (SkipFlatProf && hasSecFlag(Entry, SecCommonFlags::SecFlagFlat))
       continue;
 
-    if (SkipProfileSymbolList && Entry.Type == SecProfileSymbolList)
+    if (!ReadProfileSymbolList && Entry.Type == SecProfileSymbolList)
       continue;
 
     const uint8_t *SecStart = BufStart + Entry.Offset;

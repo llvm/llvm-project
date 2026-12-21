@@ -760,8 +760,8 @@ public:
   /// Don't read profile without context if the flag is set.
   void setSkipFlatProf(bool Skip) { SkipFlatProf = Skip; }
 
-  /// Skip reading the profile symbol list section in ExtBinary mode.
-  void setSkipProfileSymbolList(bool Skip) { SkipProfileSymbolList = Skip; }
+  /// Control whether to read the profile symbol list section in ExtBinary mode.
+  void setReadProfileSymbolList(bool Read) { ReadProfileSymbolList = Read; }
 
   /// Return whether any name in the profile contains ".__uniq." suffix.
   virtual bool hasUniqSuffix() { return false; }
@@ -886,8 +886,8 @@ protected:
   /// sections with SecFlagFlat flag in ExtBinary mode.
   bool SkipFlatProf = false;
 
-  /// If true, skip reading SecProfileSymbolList in ExtBinary mode.
-  bool SkipProfileSymbolList = false;
+  /// If true, read SecProfileSymbolList in ExtBinary mode.
+  bool ReadProfileSymbolList = true;
 };
 
 class LLVM_ABI SampleProfileReaderText : public SampleProfileReader {

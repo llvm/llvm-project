@@ -1487,10 +1487,10 @@ TEST_F(SampleProfTest, SkipProfileSymbolListExtBinary) {
   ASSERT_NE(ReadFoo, nullptr);
   EXPECT_EQ(ReadFoo->getTotalSamples(), 7711u);
 
-  // Skipping SecProfileSymbolList leaves the symbol list null while still
+  // Disabling SecProfileSymbolList leaves the symbol list null while still
   // reading function samples intact.
   readProfile(M, ProfileFile.path());
-  Reader->setSkipProfileSymbolList(true);
+  Reader->setReadProfileSymbolList(false);
   ASSERT_TRUE(NoError(Reader->read()));
   EXPECT_EQ(Reader->getProfileSymbolList(), nullptr);
   const FunctionSamples *ReadFooSkipped = Reader->getSamplesFor("foo");
