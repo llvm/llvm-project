@@ -197,8 +197,8 @@ Error zlib::decompress(ArrayRef<uint8_t> Input,
 }
 
 Error zlib::decompressStrict(ArrayRef<uint8_t> Input,
-                            SmallVectorImpl<uint8_t> &Output,
-                            size_t UncompressedSize) {
+                             SmallVectorImpl<uint8_t> &Output,
+                             size_t UncompressedSize) {
   Output.resize_for_overwrite(UncompressedSize);
   z_stream Stream{};
   int Res = ::inflateInit(&Stream);
@@ -212,7 +212,7 @@ Error zlib::decompressStrict(ArrayRef<uint8_t> Input,
   do {
     if (!Stream.avail_in && InputPos != Input.size()) {
       Stream.avail_in = std::min<size_t>(Input.size() - InputPos,
-                                       std::numeric_limits<uInt>::max());
+                                         std::numeric_limits<uInt>::max());
       Stream.next_in = const_cast<Bytef *>(Input.data() + InputPos);
       InputPos += Stream.avail_in;
     }
@@ -225,7 +225,7 @@ Error zlib::decompressStrict(ArrayRef<uint8_t> Input,
         Stream.avail_out = 1;
       } else {
         Stream.avail_out = std::min<size_t>(UncompressedSize - OutputPos,
-                                          std::numeric_limits<uInt>::max());
+                                            std::numeric_limits<uInt>::max());
         Stream.next_out = Output.data() + OutputPos;
         OutputPos += Stream.avail_out;
       }
@@ -269,8 +269,8 @@ Error zlib::decompress(ArrayRef<uint8_t> Input,
   llvm_unreachable("zlib::decompress is unavailable");
 }
 Error zlib::decompressStrict(ArrayRef<uint8_t> Input,
-                            SmallVectorImpl<uint8_t> &Output,
-                            size_t UncompressedSize) {
+                             SmallVectorImpl<uint8_t> &Output,
+                             size_t UncompressedSize) {
   llvm_unreachable("zlib::decompressStrict is unavailable");
 }
 #endif

@@ -63,7 +63,7 @@ TEST(CompressionTest, ZlibStrict) {
     if (!Input.empty())
       EXPECT_EQ("zlib error: Z_BUF_ERROR",
                 toString(zlib::decompressStrict(Compressed, Output,
-                                               Input.size() - 1)));
+                                                Input.size() - 1)));
     SmallVector<uint8_t, 0> Corrupt = Compressed;
     Corrupt.back() ^= 1;
     EXPECT_EQ("zlib error: Z_DATA_ERROR",
@@ -78,8 +78,9 @@ TEST(CompressionTest, ZlibStrict) {
         Corrupt.append(Compressed.begin(), Compressed.end());
       else
         Corrupt.push_back(0);
-      EXPECT_EQ("zlib error: trailing compressed input",
-                toString(zlib::decompressStrict(Corrupt, Output, Input.size())));
+      EXPECT_EQ(
+          "zlib error: trailing compressed input",
+          toString(zlib::decompressStrict(Corrupt, Output, Input.size())));
       EXPECT_FALSE(zlib::decompress(Corrupt, Output, Input.size()));
       EXPECT_EQ(Input, toStringRef(Output));
     }
