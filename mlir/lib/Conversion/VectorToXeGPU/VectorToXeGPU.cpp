@@ -43,8 +43,9 @@ using namespace mlir;
 namespace {
 // Returns true if `val` is a zero or poison constant, scalar or splat. An nd
 // block load fills out-of-bounds elements with zero, which either matches.
+// Floats must be +0.0: -0.0 is observable, e.g. 1 / -0.0 is -inf.
 static bool isZeroOrPoison(Value val) {
-  return matchPattern(val, m_Zero()) || matchPattern(val, m_AnyZeroFloat()) ||
+  return matchPattern(val, m_Zero()) || matchPattern(val, m_PosZeroFloat()) ||
          val.getDefiningOp<ub::PoisonOp>();
 }
 

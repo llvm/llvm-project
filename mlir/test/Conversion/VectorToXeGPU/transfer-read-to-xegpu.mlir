@@ -1300,6 +1300,30 @@ gpu.func @no_load_masked_non_zero_pad(%source: memref<64x?xf32>,
 }
 
 // -----
+// An nd load fills with +0.0, not -0.0.
+gpu.module @xevm_module {
+gpu.func @no_load_masked_neg_zero_pad(%source: memref<64x?xf32>,
+    %i: index, %j: index) -> vector<8x16xf32> {
+  %c1 = arith.constant 1 : index
+  %c8 = arith.constant 8 : index
+  %cst = arith.constant -0.0 : f32
+  %dim = memref.dim %source, %c1 : memref<64x?xf32>
+  %rem = arith.subi %dim, %j : index
+  %mask = vector.create_mask %c8, %rem : vector<8x16xi1>
+  %0 = vector.mask %mask {
+    vector.transfer_read %source[%i, %j], %cst {in_bounds = [true, true]}
+      : memref<64x?xf32>, vector<8x16xf32>
+  } : vector<8x16xi1> -> vector<8x16xf32>
+  gpu.return %0 : vector<8x16xf32>
+}
+
+// CHECK-LABEL:  @no_load_masked_neg_zero_pad(
+// CHECK-NOT:    xegpu.load_nd
+// CHECK:        vector.mask
+// CHECK:          vector.transfer_read
+}
+
+// -----
 // The masked-off lanes take the passthru, which an nd load fills with zero.
 gpu.module @xevm_module {
 gpu.func @no_load_masked_passthru(%source: memref<64x?xf32>,
