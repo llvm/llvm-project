@@ -229,8 +229,7 @@ ReOptimizeLayer::emitMUImplSymbols(ReOptMaterializationUnitState &MUState,
   MUState.getThreadSafeModule().withModuleDo([&](const Module &M) {
     MangleAndInterner Mangle(ES, M.getDataLayout());
     for (auto &GV : M.global_values())
-      if (GV.hasName() && !GV.isDeclaration() && !GV.hasLocalLinkage() &&
-          !GV.hasAvailableExternallyLinkage() && !GV.hasAppendingLinkage())
+      if (isUnitSymbol(GV))
         Symbols.insert(Mangle(GV.getName()));
   });
 

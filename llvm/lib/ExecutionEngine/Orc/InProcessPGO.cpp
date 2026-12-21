@@ -8,9 +8,12 @@
 
 #include "llvm/ExecutionEngine/Orc/InProcessPGO.h"
 #include "llvm/ADT/ArrayRef.h"
+#include "llvm/ADT/DenseSet.h"
 #include "llvm/ADT/STLFunctionalExtras.h"
+#include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/ExecutionEngine/Orc/Mangling.h"
 #include "llvm/IR/IRBuilder.h"
+#include "llvm/IR/Instructions.h"
 #include "llvm/IR/Module.h"
 #include "llvm/Passes/PassBuilder.h"
 #include "llvm/ProfileData/InstrProf.h"
@@ -18,8 +21,11 @@
 #include "llvm/Support/VirtualFileSystem.h"
 #include "llvm/Transforms/Instrumentation/InstrProfiling.h"
 #include "llvm/Transforms/Instrumentation/PGOInstrumentation.h"
+#include "llvm/Transforms/Utils/BasicBlockUtils.h"
+#include <algorithm>
 #include <atomic>
 #include <cstdint>
+#include <memory>
 
 using namespace llvm;
 using namespace llvm::orc;
@@ -33,6 +39,9 @@ struct InstrProfData {
 #define INSTR_PROF_DATA(Type, LLVMType, Name, Initializer) Type Name;
 #include "llvm/ProfileData/InstrProfData.inc"
 };
+
+// Set while a first version waits to be removed. JIT'd code tests it.
+std::atomic<uint8_t> ReleasePending{0};
 
 } // namespace
 
@@ -106,6 +115,125 @@ static std::vector<ProfileData> makeProfileDataVisible(Module &M, unsigned Id) {
 }
 
 static StringRef getProfileFileName() { return "<orc-pgo-profile>"; }
+
+static void eraseModuleFlag(Module &M, StringRef Name) {
+  auto *Flags = M.getModuleFlagsMetadata();
+  if (!Flags)
+    return;
+
+  SmallVector<MDNode *, 8> Kept;
+  for (MDNode *Flag : Flags->operands())
+    if (cast<MDString>(Flag->getOperand(1))->getString() != Name)
+      Kept.push_back(Flag);
+
+  Flags->clearOperands();
+  for (MDNode *Flag : Kept)
+    Flags->addOperand(Flag);
+}
+
+// Returns true if no thread can enter the functions of M after they were
+// replaced, and every thread leaves them before their count drops to zero.
+static bool isFirstVersionReleasable(const Module &M) {
+  auto isDirectCall = [](const Use &U) {
+    auto *CB = dyn_cast<CallBase>(U.getUser());
+    return CB && CB->getCalledOperand() == U.get();
+  };
+
+  for (auto &F : M) {
+    if (F.isDeclaration())
+      continue;
+    for (auto &U : F.uses())
+      if (!isDirectCall(U))
+        return false;
+  }
+  for (auto &A : M.aliases())
+    for (auto &U : A.uses())
+      if (!isDirectCall(U))
+        return false;
+
+  // A musttail call drops the count of the caller before the called function
+  // of the module takes it over.
+  for (auto &F : M)
+    for (auto &BB : F)
+      for (auto &I : BB)
+        if (auto *CB = dyn_cast<CallBase>(&I))
+          if (CB->isMustTailCall()) {
+            auto *Callee = dyn_cast<Function>(CB->getCalledOperand());
+            if (!Callee || !Callee->isDeclaration())
+              return false;
+          }
+  return true;
+}
+
+// Counts the calls that are running the functions of M in Counter.
+static void insertActiveCounter(Module &M, GlobalVariable &Counter) {
+  auto *One = ConstantInt::get(Counter.getValueType(), 1);
+  auto *MinusOne = ConstantInt::get(cast<IntegerType>(Counter.getValueType()),
+                                    -1, /*IsSigned=*/true);
+  auto insertRMW = [&Counter](Instruction &I, Constant *Val) {
+    IRBuilder<> Builder(&I);
+    Builder.CreateAtomicRMW(AtomicRMWInst::Add, &Counter, Val, MaybeAlign(),
+                            AtomicOrdering::Monotonic);
+  };
+
+  for (auto &F : M) {
+    if (F.isDeclaration())
+      continue;
+    insertRMW(*F.getEntryBlock().getFirstInsertionPt(), One);
+    for (auto &BB : F)
+      for (auto &I : make_early_inc_range(BB)) {
+        auto *CB = dyn_cast<CallBase>(&I);
+        if (isa<ReturnInst>(I) || isa<ResumeInst>(I) ||
+            (CB && CB->isMustTailCall()))
+          insertRMW(I, MinusOne);
+      }
+  }
+}
+
+// Makes F remove the first versions that no thread runs anymore.
+static void insertReleaseCheck(Function &F, const std::atomic<uint8_t> &Flag,
+                               void (*Release)()) {
+  auto &Ctx = F.getContext();
+  auto *IntPtrTy = F.getDataLayout().getIntPtrType(Ctx);
+  auto *IP = &*F.getEntryBlock().getFirstInsertionPt();
+  IRBuilder<> Builder(IP);
+
+  auto *FlagAddr = Builder.CreateIntToPtr(
+      ConstantInt::get(IntPtrTy, reinterpret_cast<uintptr_t>(&Flag)),
+      Builder.getPtrTy());
+  auto *Pending = Builder.CreateLoad(Type::getInt8Ty(Ctx), FlagAddr);
+  Pending->setAtomic(AtomicOrdering::Acquire);
+  Pending->setVolatile(true);
+  auto *IsPending =
+      Builder.CreateICmpNE(Pending, ConstantInt::get(Type::getInt8Ty(Ctx), 0));
+
+  auto *ThenTerm = SplitBlockAndInsertIfThen(IsPending, IP, false);
+  IRBuilder<> Then(ThenTerm);
+  Then.CreateCall(
+      FunctionType::get(Type::getVoidTy(Ctx), false),
+      Builder.CreateIntToPtr(
+          ConstantInt::get(IntPtrTy, reinterpret_cast<uintptr_t>(Release)),
+          Builder.getPtrTy()));
+}
+
+static void insertReleaseChecks(Module &M, const std::atomic<uint8_t> &Flag,
+                                void (*Release)()) {
+  SmallPtrSet<Function *, 8> Entries;
+  auto isVisible = [](const GlobalValue &GV) { return !GV.hasLocalLinkage(); };
+
+  // Only the functions that can be called from outside need the check.
+  for (auto &F : M)
+    if (!F.isDeclaration() && isVisible(F))
+      Entries.insert(&F);
+  for (auto &A : M.aliases())
+    if (isVisible(A))
+      if (auto *F = dyn_cast_or_null<Function>(A.getAliaseeObject()))
+        if (!F->isDeclaration())
+          Entries.insert(F);
+
+  for (auto *F : Entries)
+    insertReleaseCheck(*F, Flag, Release);
+}
 
 namespace llvm {
 namespace orc {
@@ -223,19 +351,153 @@ Expected<ThreadSafeModule> applyProfile(const ThreadSafeModule &TSM,
   return Copy;
 }
 
+// The state is shared between the reoptimizer and its hooks.
+struct ProfileGuidedReoptimizer::State {
+  // A first version that is removed once no thread runs it anymore.
+  struct RetiredUnit {
+    ResourceTrackerSP Tracker;
+    ExecutorAddr ActiveCounter;
+    ReOptimizeLayer::ReOptMaterializationUnitID ID;
+    unsigned NewVersion;
+  };
+
+  struct Unit {
+    std::vector<ProfileData> ProfileData;
+    // Names of the globals that the unit defines for the JITDylib.
+    std::vector<std::string> SymbolNames;
+    // Empty if the first version has to be kept.
+    std::string ActiveCounterName;
+  };
+
+  static std::shared_ptr<State> create() {
+    auto S = std::make_shared<State>();
+    std::lock_guard<std::mutex> Lock(statesMutex());
+    states().insert(S.get());
+    return S;
+  }
+
+  static DenseSet<State *> &states() {
+    static DenseSet<State *> S;
+    return S;
+  }
+  static std::mutex &statesMutex() {
+    static std::mutex M;
+    return M;
+  }
+
+  // Removes the first versions that no thread runs anymore. Called by JIT'd
+  // code.
+  static void releaseQuiescent() {
+    std::lock_guard<std::mutex> StatesLock(statesMutex());
+    bool Pending = false;
+    for (auto *S : states())
+      Pending |= S->release();
+    ReleasePending.store(Pending, std::memory_order_release);
+  }
+
+  // Removes the first versions that no thread runs anymore. Returns true
+  // while first versions still wait to be removed.
+  bool release() {
+    std::lock_guard<std::mutex> Lock(Mutex);
+    bool Pending = false;
+    auto It = std::remove_if(
+        RetiredUnits.begin(), RetiredUnits.end(), [&](RetiredUnit &U) {
+          // The new version did not replace the first one.
+          if (!Layer->isCurrentVersion(U.ID, U.NewVersion))
+            return false;
+          if (U.ActiveCounter.toPtr<std::atomic<int32_t> *>()->load() != 0) {
+            Pending = true;
+            return false;
+          }
+          if (auto Err = U.Tracker->remove())
+            ES->reportError(std::move(Err));
+          return true;
+        });
+    RetiredUnits.erase(It, RetiredUnits.end());
+    return Pending;
+  }
+
+  // Forgets the first versions of units that were removed, and returns the
+  // first versions that are still kept.
+  size_t countFirstVersions() {
+    auto IsDefunct = [](const ResourceTrackerSP &RT) {
+      return RT->isDefunct();
+    };
+    KeptFirstVersions.erase(std::remove_if(KeptFirstVersions.begin(),
+                                           KeptFirstVersions.end(), IsDefunct),
+                            KeptFirstVersions.end());
+    auto It = std::remove_if(
+        RetiredUnits.begin(), RetiredUnits.end(),
+        [&](const RetiredUnit &U) { return IsDefunct(U.Tracker); });
+    RetiredUnits.erase(It, RetiredUnits.end());
+    return KeptFirstVersions.size() + RetiredUnits.size();
+  }
+
+  ~State() {
+    std::lock_guard<std::mutex> StatesLock(statesMutex());
+    states().erase(this);
+  }
+
+  // First versions that have to be kept, as a call to them may still
+  // arrive.
+  std::vector<ResourceTrackerSP> KeptFirstVersions;
+
+  // Both are set by the hooks and live as long as they do.
+  ExecutionSession *ES = nullptr;
+  ReOptimizeLayer *Layer = nullptr;
+  std::mutex Mutex;
+  size_t NumReoptimizations = 0;
+  DenseMap<ReOptimizeLayer::ReOptMaterializationUnitID, Unit> Units;
+  std::vector<RetiredUnit> RetiredUnits;
+};
+
+ProfileGuidedReoptimizer::ProfileGuidedReoptimizer() : S(State::create()) {}
+
+ProfileGuidedReoptimizer::~ProfileGuidedReoptimizer() = default;
+
 size_t ProfileGuidedReoptimizer::getNumReoptimizations() {
-  std::lock_guard<std::mutex> Lock(Mutex);
-  return NumReoptimizations;
+  auto S = this->S.lock();
+  if (!S)
+    return 0;
+  std::lock_guard<std::mutex> Lock(S->Mutex);
+  return S->NumReoptimizations;
+}
+
+size_t ProfileGuidedReoptimizer::getNumFirstVersions() {
+  auto S = this->S.lock();
+  if (!S)
+    return 0;
+  std::lock_guard<std::mutex> Lock(S->Mutex);
+  return S->countFirstVersions();
 }
 
 ReOptimizeLayer::AddProfilerFunc ProfileGuidedReoptimizer::addProfilerFunc() {
-  return [this](ReOptimizeLayer &Parent,
-                ReOptimizeLayer::ReOptMaterializationUnitID MUID,
-                unsigned CurVersion, ThreadSafeModule &TSM) -> Error {
-    std::vector<ProfileData> Data;
+  auto S = this->S.lock();
+  if (!S)
+    this->S = S = State::create();
+  return [S = std::move(S)](ReOptimizeLayer &Parent,
+                            ReOptimizeLayer::ReOptMaterializationUnitID MUID,
+                            unsigned CurVersion,
+                            ThreadSafeModule &TSM) -> Error {
     auto &ES = Parent.getExecutionSession();
-    if (auto Err = TSM.withModuleDo([&Data, &ES](Module &M) -> Error {
-          Data = instrumentModule(ES, M);
+    State::Unit Unit;
+    if (auto Err = TSM.withModuleDo([&](Module &M) -> Error {
+          bool CanRelease = isFirstVersionReleasable(M);
+          for (auto &GV : M.global_values())
+            if (ReOptimizeLayer::isUnitSymbol(GV))
+              Unit.SymbolNames.emplace_back(GV.getName());
+          Unit.ProfileData = instrumentModule(ES, M);
+          if (CanRelease) {
+            Unit.ActiveCounterName =
+                ("__orc_active_" + Twine(getNextProfileDataId())).str();
+            auto &Counter = *new GlobalVariable(
+                M, Type::getInt32Ty(M.getContext()), false,
+                GlobalValue::ExternalLinkage,
+                ConstantInt::get(Type::getInt32Ty(M.getContext()), 0),
+                Unit.ActiveCounterName);
+            Counter.setVisibility(GlobalValue::HiddenVisibility);
+            insertActiveCounter(M, Counter);
+          }
           return Error::success();
         }))
       return Err;
@@ -246,48 +508,91 @@ ReOptimizeLayer::AddProfilerFunc ProfileGuidedReoptimizer::addProfilerFunc() {
                                                              CurVersion, TSM))
       return Err;
 
-    std::lock_guard<std::mutex> Lock(Mutex);
-    this->UnitProfileData[MUID] = std::move(Data);
+    std::lock_guard<std::mutex> Lock(S->Mutex);
+    S->Units[MUID] = std::move(Unit);
     return Error::success();
   };
 }
 
 ReOptimizeLayer::ReOptimizeFunc ProfileGuidedReoptimizer::reoptimizeFunc() {
-  return [this](ReOptimizeLayer &Parent,
-                ReOptimizeLayer::ReOptMaterializationUnitID MUID,
-                unsigned CurVersion, ResourceTrackerSP FirstVersion,
-                ThreadSafeModule &TSM) -> Error {
-    std::vector<ProfileData> Data;
+  auto S = this->S.lock();
+  if (!S)
+    this->S = S = State::create();
+  return [S = std::move(S)](ReOptimizeLayer &Parent,
+                            ReOptimizeLayer::ReOptMaterializationUnitID MUID,
+                            unsigned CurVersion, ResourceTrackerSP FirstVersion,
+                            ThreadSafeModule &TSM) -> Error {
+    auto &ES = Parent.getExecutionSession();
     {
-      std::lock_guard<std::mutex> Lock(Mutex);
-      auto I = UnitProfileData.find(MUID);
-      if (I == UnitProfileData.end())
+      std::lock_guard<std::mutex> Lock(S->Mutex);
+      S->ES = &ES;
+      S->Layer = &Parent;
+    }
+    State::releaseQuiescent();
+
+    State::Unit Unit;
+    {
+      std::lock_guard<std::mutex> Lock(S->Mutex);
+      auto I = S->Units.find(MUID);
+      if (I == S->Units.end())
         return make_error<StringError>(
             "No instrumented version for reoptimization unit " +
                 Twine(MUID).str(),
             inconvertibleErrorCode());
-      Data = std::move(I->second);
-      UnitProfileData.erase(I);
+      Unit = std::move(I->second);
+      S->Units.erase(I);
     }
 
-    auto Profile = collectProfile(Parent.getExecutionSession(),
-                                  FirstVersion->getJITDylib(), Data);
+    auto Profile =
+        collectProfile(ES, FirstVersion->getJITDylib(), Unit.ProfileData);
     if (!Profile)
       return Profile.takeError();
 
+    ExecutorAddr ActiveCounter;
+    if (!Unit.ActiveCounterName.empty()) {
+      MangleAndInterner Mangle(ES);
+      auto Counter =
+          ES.lookup({{&FirstVersion->getJITDylib(),
+                      JITDylibLookupFlags::MatchAllSymbols}},
+                    Mangle(Unit.ActiveCounterName), SymbolState::Ready);
+      if (!Counter)
+        return Counter.takeError();
+      ActiveCounter = Counter->getAddress();
+    }
+
+    bool Releasable = !Unit.ActiveCounterName.empty();
     if (auto Err = TSM.withModuleDo([&](Module &M) -> Error {
           if (auto Err = applyProfile(M, **Profile))
             return Err;
           runPipeline(M, [](PassBuilder &PB) {
             return PB.buildPerModuleDefaultPipeline(OptimizationLevel::O2);
           });
+          // The pipeline adds a call graph profile, which JITLink can not
+          // link.
+          eraseModuleFlag(M, "CG Profile");
+          // A symbol that the new version does not define keeps resolving to
+          // the first version.
+          Releasable &= all_of(Unit.SymbolNames, [&](const std::string &N) {
+            auto *GV = M.getNamedValue(N);
+            return GV && !GV->isDeclaration();
+          });
+          if (Releasable)
+            insertReleaseChecks(M, ReleasePending, State::releaseQuiescent);
           return Error::success();
         }))
       return Err;
 
-    std::lock_guard<std::mutex> Lock(Mutex);
-    FirstVersions.push_back(std::move(FirstVersion));
-    ++NumReoptimizations;
+    {
+      std::lock_guard<std::mutex> Lock(S->Mutex);
+      ++S->NumReoptimizations;
+      if (!Releasable) {
+        S->KeptFirstVersions.push_back(std::move(FirstVersion));
+        return Error::success();
+      }
+      S->RetiredUnits.push_back(
+          {std::move(FirstVersion), ActiveCounter, MUID, CurVersion});
+    }
+    ReleasePending.store(1, std::memory_order_release);
     return Error::success();
   };
 }

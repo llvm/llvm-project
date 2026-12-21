@@ -107,6 +107,21 @@ public:
   void handleTransferResources(JITDylib &JD, ResourceKey DstK,
                                ResourceKey SrcK) override;
 
+  /// Returns true if the layer makes GV redirectable for its materialization
+  /// unit.
+  static bool isUnitSymbol(const GlobalValue &GV) {
+    return GV.hasName() && !GV.isDeclaration() && !GV.hasLocalLinkage() &&
+           !GV.hasAvailableExternallyLinkage() && !GV.hasAppendingLinkage();
+  }
+
+  /// Returns true if Version is the version that the unit's symbols resolve
+  /// to, which is not the case if reoptimizing the unit failed.
+  bool isCurrentVersion(ReOptMaterializationUnitID MUID, unsigned Version) {
+    std::lock_guard<std::mutex> Lock(Mutex);
+    auto I = MUStates.find(MUID);
+    return I != MUStates.end() && I->second.getCurVersion() == Version;
+  }
+
 private:
   class ReOptMaterializationUnitState {
   public:

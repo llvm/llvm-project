@@ -10,6 +10,7 @@
 #include "OrcTestCommon.h"
 #include "llvm/Config/llvm-config.h"
 #include "llvm/ExecutionEngine/JITLink/JITLinkMemoryManager.h"
+#include "llvm/ExecutionEngine/Orc/AbsoluteSymbols.h"
 #include "llvm/ExecutionEngine/Orc/CompileUtils.h"
 #include "llvm/ExecutionEngine/Orc/IRCompileLayer.h"
 #include "llvm/ExecutionEngine/Orc/JITLinkRedirectableSymbolManager.h"
@@ -23,6 +24,7 @@
 #include "llvm/Testing/Support/Error.h"
 #include "gtest/gtest.h"
 
+#include <future>
 #include <memory>
 #include <optional>
 #include <thread>
@@ -103,16 +105,23 @@ protected:
     return lookupSum();
   }
 
-  Expected<int (*)(int)> lookupSum() { return lookupIntFunction("sum"); }
-
-  Expected<int (*)(int)> lookupIntFunction(StringRef Name) {
+  Expected<ExecutorAddr> lookupAddress(StringRef Name) {
     MangleAndInterner Mangle(*ES, *DL);
     auto Sym = ES->lookup({{JD, JITDylibLookupFlags::MatchExportedSymbolsOnly}},
                           Mangle(Name));
     if (!Sym)
       return Sym.takeError();
-    return Sym->getAddress().toPtr<int (*)(int)>();
+    return Sym->getAddress();
   }
+
+  Expected<int (*)(int)> lookupIntFunction(StringRef Name) {
+    auto Addr = lookupAddress(Name);
+    if (!Addr)
+      return Addr.takeError();
+    return Addr->toPtr<int (*)(int)>();
+  }
+
+  Expected<int (*)(int)> lookupSum() { return lookupIntFunction("sum"); }
 
   // Returns false if the target has no redirectable symbols.
   bool setUpReoptimizer(ProfileGuidedReoptimizer &PGO) {
@@ -550,3 +559,351 @@ TEST_F(InProcessPGOTest, ReoptimizerHandlesLocalFunctionsAliasesAndComdats) {
   }
   EXPECT_EQ(PGO.getNumReoptimizations(), 1u);
 }
+
+TEST_F(InProcessPGOTest, ReoptimizerRemovesFirstVersionWhenItIsNotRunning) {
+  ProfileGuidedReoptimizer PGO;
+  if (!setUpReoptimizer(PGO))
+    GTEST_SKIP() << "Redirectable symbols are not supported on this target";
+  ROLayer->setReoptimizeFunc(PGO.reoptimizeFunc());
+
+  if (auto Err = ROLayer->add(*JD, makeSumModule(*DL)))
+    ADD_FAILURE() << toString(std::move(Err));
+  auto Sum = lookupSum();
+  EXPECT_THAT_ERROR(Sum.takeError(), Succeeded());
+
+  for (unsigned I = 0; I != ReOptimizeLayer::CallCountThreshold + 1; ++I)
+    EXPECT_EQ((*Sum)(5), sum(5));
+  EXPECT_EQ(PGO.getNumReoptimizations(), 1u);
+  // Nothing has checked whether the first version is still running.
+  EXPECT_EQ(PGO.getNumFirstVersions(), 1u);
+
+  // The next call runs the new version and removes the first one.
+  EXPECT_EQ((*Sum)(5), sum(5));
+  EXPECT_EQ(PGO.getNumFirstVersions(), 0u);
+}
+
+TEST_F(InProcessPGOTest, ReoptimizerKeepsFirstVersionOfTakenFunctions) {
+  ProfileGuidedReoptimizer PGO;
+  if (!setUpReoptimizer(PGO))
+    GTEST_SKIP() << "Redirectable symbols are not supported on this target";
+  ROLayer->setReoptimizeFunc(PGO.reoptimizeFunc());
+
+  auto TSM = makeCallerModule(*DL, "a", 3);
+  TSM.withModuleDo([](Module &M) {
+    Function &Step = *M.getFunction("step");
+    auto *GetStep =
+        Function::Create(FunctionType::get(Step.getType(), false),
+                         GlobalValue::ExternalLinkage, "get_step", &M);
+    IRBuilder<> Builder(BasicBlock::Create(M.getContext(), "entry", GetStep));
+    Builder.CreateRet(&Step);
+  });
+  if (auto Err = ROLayer->add(*JD, std::move(TSM)))
+    ADD_FAILURE() << toString(std::move(Err));
+
+  auto A = lookupIntFunction("a");
+  auto GetStepAddr = lookupAddress("get_step");
+  EXPECT_THAT_ERROR(A.takeError(), Succeeded());
+  EXPECT_THAT_ERROR(GetStepAddr.takeError(), Succeeded());
+
+  for (unsigned I = 0; I != ReOptimizeLayer::CallCountThreshold + 2; ++I)
+    EXPECT_EQ((*A)(1), 7);
+  EXPECT_EQ(PGO.getNumReoptimizations(), 1u);
+
+  // The first version must stay, as its step function is still reachable
+  // through the address that get_step returned.
+  EXPECT_EQ(PGO.getNumFirstVersions(), 1u);
+  auto GetStep = GetStepAddr->toPtr<int (*(*)())(int)>();
+  int (*Step)(int) = GetStep();
+  EXPECT_EQ(Step(1), 4);
+}
+
+// Returns a module defining Name(X) = w(X), where w is a weak function that
+// adds Add.
+static ThreadSafeModule makeWeakModule(const DataLayout &DL, StringRef Name,
+                                       int Add) {
+  auto Ctx = std::make_unique<LLVMContext>();
+  auto M = std::make_unique<Module>(Name, *Ctx);
+  M->setDataLayout(DL);
+
+  auto *I32Ty = Type::getInt32Ty(*Ctx);
+  auto *FTy = FunctionType::get(I32Ty, {I32Ty}, false);
+  auto *W =
+      Function::Create(FTy, GlobalValue::LinkOnceODRLinkage, "w", M.get());
+  auto *Fn = Function::Create(FTy, GlobalValue::ExternalLinkage, Name, M.get());
+
+  IRBuilder<> Builder(BasicBlock::Create(*Ctx, "entry", W));
+  Builder.CreateRet(
+      Builder.CreateAdd(W->getArg(0), ConstantInt::get(I32Ty, Add)));
+  Builder.SetInsertPoint(BasicBlock::Create(*Ctx, "entry", Fn));
+  Builder.CreateRet(Builder.CreateCall(FTy, W, Fn->getArg(0)));
+
+  return ThreadSafeModule(std::move(M), std::move(Ctx));
+}
+
+TEST_F(InProcessPGOTest,
+       ReoptimizerKeepsFirstVersionWhenNewVersionLacksASymbol) {
+  ProfileGuidedReoptimizer PGO;
+  if (!setUpReoptimizer(PGO))
+    GTEST_SKIP() << "Redirectable symbols are not supported on this target";
+  ROLayer->setReoptimizeFunc(PGO.reoptimizeFunc());
+
+  // The pipeline inlines w into a and drops its definition, while b still
+  // calls it.
+  if (auto Err = ROLayer->add(*JD, makeWeakModule(*DL, "a", 3)))
+    ADD_FAILURE() << toString(std::move(Err));
+  auto TSM = makeWeakModule(*DL, "b", 5);
+  TSM.withModuleDo([](Module &M) {
+    auto *W = M.getFunction("w");
+    W->setName("old_w");
+    auto *Decl = Function::Create(W->getFunctionType(),
+                                  GlobalValue::ExternalLinkage, "w", &M);
+    W->replaceAllUsesWith(Decl);
+    W->eraseFromParent();
+  });
+  if (auto Err = ROLayer->add(*JD, std::move(TSM)))
+    ADD_FAILURE() << toString(std::move(Err));
+
+  auto A = lookupIntFunction("a");
+  auto B = lookupIntFunction("b");
+  ASSERT_THAT_ERROR(A.takeError(), Succeeded());
+  ASSERT_THAT_ERROR(B.takeError(), Succeeded());
+
+  for (unsigned I = 0; I != ReOptimizeLayer::CallCountThreshold + 2; ++I) {
+    // A call of a removes its first version unless w keeps it alive.
+    EXPECT_EQ((*A)(1), 4);
+    EXPECT_EQ((*B)(1), 4);
+  }
+  EXPECT_EQ(PGO.getNumReoptimizations(), 2u);
+  EXPECT_EQ(PGO.getNumFirstVersions(), 1u);
+}
+
+TEST_F(InProcessPGOTest, ReoptimizerKeepsFirstVersionBeforeMusttailCall) {
+  ProfileGuidedReoptimizer PGO;
+  if (!setUpReoptimizer(PGO))
+    GTEST_SKIP() << "Redirectable symbols are not supported on this target";
+  ROLayer->setReoptimizeFunc(PGO.reoptimizeFunc());
+
+  auto Ctx = std::make_unique<LLVMContext>();
+  auto M = std::make_unique<Module>("musttail", *Ctx);
+  M->setDataLayout(*DL);
+  auto *I32Ty = Type::getInt32Ty(*Ctx);
+  auto *FTy = FunctionType::get(I32Ty, {I32Ty}, false);
+  auto *Step =
+      Function::Create(FTy, GlobalValue::InternalLinkage, "step", M.get());
+  auto *A = Function::Create(FTy, GlobalValue::ExternalLinkage, "a", M.get());
+  IRBuilder<> Builder(BasicBlock::Create(*Ctx, "entry", Step));
+  Builder.CreateRet(
+      Builder.CreateAdd(Step->getArg(0), ConstantInt::get(I32Ty, 1)));
+  Builder.SetInsertPoint(BasicBlock::Create(*Ctx, "entry", A));
+  auto *Call = Builder.CreateCall(Step, A->getArg(0));
+  Call->setTailCallKind(llvm::CallInst::TCK_MustTail);
+  Builder.CreateRet(Call);
+  if (auto Err =
+          ROLayer->add(*JD, ThreadSafeModule(std::move(M), std::move(Ctx))))
+    ADD_FAILURE() << toString(std::move(Err));
+
+  auto Fn = lookupIntFunction("a");
+  ASSERT_THAT_ERROR(Fn.takeError(), Succeeded());
+  for (unsigned I = 0; I != ReOptimizeLayer::CallCountThreshold + 2; ++I)
+    EXPECT_EQ((*Fn)(1), 2);
+  EXPECT_EQ(PGO.getNumReoptimizations(), 1u);
+
+  // A thread hands over its count from a to step without dropping to zero.
+  EXPECT_EQ(PGO.getNumFirstVersions(), 1u);
+}
+
+TEST_F(InProcessPGOTest, ReoptimizerHooksOutliveTheReoptimizer) {
+  {
+    ProfileGuidedReoptimizer PGO;
+    if (!setUpReoptimizer(PGO))
+      GTEST_SKIP() << "Redirectable symbols are not supported on this target";
+    ROLayer->setReoptimizeFunc(PGO.reoptimizeFunc());
+  }
+
+  if (auto Err = ROLayer->add(*JD, makeSumModule(*DL)))
+    ADD_FAILURE() << toString(std::move(Err));
+  auto Sum = lookupSum();
+  EXPECT_THAT_ERROR(Sum.takeError(), Succeeded());
+
+  for (unsigned I = 0; I != ReOptimizeLayer::CallCountThreshold + 2; ++I)
+    EXPECT_EQ((*Sum)(5), sum(5));
+}
+
+TEST_F(InProcessPGOTest, ReoptimizerOutlivesTheLayer) {
+  ProfileGuidedReoptimizer PGO;
+  if (!setUpReoptimizer(PGO))
+    GTEST_SKIP() << "Redirectable symbols are not supported on this target";
+  ROLayer->setReoptimizeFunc(PGO.reoptimizeFunc());
+
+  if (auto Err = ROLayer->add(*JD, makeSumModule(*DL)))
+    ADD_FAILURE() << toString(std::move(Err));
+  auto Sum = lookupSum();
+  ASSERT_THAT_ERROR(Sum.takeError(), Succeeded());
+
+  for (unsigned I = 0; I != ReOptimizeLayer::CallCountThreshold + 1; ++I)
+    EXPECT_EQ((*Sum)(5), sum(5));
+  ASSERT_EQ(PGO.getNumReoptimizations(), 1u);
+
+  // The first version still waits to be removed.
+  ROLayer.reset();
+  EXPECT_EQ((*Sum)(5), sum(5));
+  EXPECT_EQ(PGO.getNumReoptimizations(), 0u);
+}
+
+static int addThree(int X) { return X + 3; }
+
+TEST_F(InProcessPGOTest, ReoptimizerLinksCallsToExternalFunctions) {
+  ProfileGuidedReoptimizer PGO;
+  if (!setUpReoptimizer(PGO))
+    GTEST_SKIP() << "Redirectable symbols are not supported on this target";
+  ROLayer->setReoptimizeFunc(PGO.reoptimizeFunc());
+
+  MangleAndInterner Mangle(*ES, *DL);
+  ASSERT_THAT_ERROR(
+      JD->define(absoluteSymbols(
+          {{Mangle("add_three"),
+            {ExecutorAddr::fromPtr(&addThree), JITSymbolFlags::Exported}}})),
+      Succeeded());
+
+  auto TSM = makeCallerModule(*DL, "a", 3);
+  TSM.withModuleDo([](Module &M) {
+    auto *Ext = Function::Create(M.getFunction("step")->getFunctionType(),
+                                 GlobalValue::ExternalLinkage, "add_three", &M);
+    M.getFunction("step")->replaceAllUsesWith(Ext);
+    M.getFunction("step")->eraseFromParent();
+  });
+  if (auto Err = ROLayer->add(*JD, std::move(TSM)))
+    ADD_FAILURE() << toString(std::move(Err));
+
+  auto A = lookupIntFunction("a");
+  ASSERT_THAT_ERROR(A.takeError(), Succeeded());
+  for (unsigned I = 0; I != ReOptimizeLayer::CallCountThreshold + 2; ++I)
+    EXPECT_EQ((*A)(1), 7);
+  EXPECT_EQ(PGO.getNumReoptimizations(), 1u);
+}
+
+TEST_F(InProcessPGOTest, ReoptimizerKeepsFirstVersionWhenReoptimizationFails) {
+  ProfileGuidedReoptimizer PGO;
+  if (!setUpReoptimizer(PGO))
+    GTEST_SKIP() << "Redirectable symbols are not supported on this target";
+
+  // The new version of every unit calls a function that does not exist.
+  auto Reoptimize = PGO.reoptimizeFunc();
+  ROLayer->setReoptimizeFunc(
+      [&](ReOptimizeLayer &Parent,
+          ReOptimizeLayer::ReOptMaterializationUnitID MUID, unsigned CurVersion,
+          ResourceTrackerSP OldRT, ThreadSafeModule &TSM) -> Error {
+        if (auto Err = Reoptimize(Parent, MUID, CurVersion, OldRT, TSM))
+          return Err;
+        return TSM.withModuleDo([](Module &M) -> Error {
+          auto *Missing = Function::Create(
+              FunctionType::get(Type::getVoidTy(M.getContext()), false),
+              GlobalValue::ExternalLinkage, "no_such_function", &M);
+          for (auto &F : M)
+            if (!F.isDeclaration())
+              IRBuilder<>(&*F.getEntryBlock().getFirstInsertionPt())
+                  .CreateCall(Missing);
+          return Error::success();
+        });
+      });
+
+  // Linking the new version fails, which is only reported to the session.
+  unsigned NumErrors = 0;
+  bool MissingFunctionReported = false;
+  ES->setErrorReporter([&](Error Err) {
+    ++NumErrors;
+    MissingFunctionReported |=
+        toString(std::move(Err)).find("no_such_function") != std::string::npos;
+  });
+
+  if (auto Err = ROLayer->add(*JD, makeSumModule(*DL)))
+    ADD_FAILURE() << toString(std::move(Err));
+  if (auto Err = ROLayer->add(*JD, makeCallerModule(*DL, "a", 3)))
+    ADD_FAILURE() << toString(std::move(Err));
+  auto Sum = lookupSum();
+  auto A = lookupIntFunction("a");
+  ASSERT_THAT_ERROR(Sum.takeError(), Succeeded());
+  ASSERT_THAT_ERROR(A.takeError(), Succeeded());
+
+  for (unsigned I = 0; I != ReOptimizeLayer::CallCountThreshold + 1; ++I)
+    EXPECT_EQ((*Sum)(5), sum(5));
+  EXPECT_EQ(NumErrors, 2u);
+  EXPECT_EQ(PGO.getNumReoptimizations(), 1u);
+  EXPECT_EQ(PGO.getNumFirstVersions(), 1u);
+
+  // Reoptimizing another unit must not remove the first version of sum,
+  // which is still the one that is called.
+  for (unsigned I = 0; I != ReOptimizeLayer::CallCountThreshold + 2; ++I) {
+    EXPECT_EQ((*Sum)(5), sum(5));
+    EXPECT_EQ((*A)(1), 7);
+  }
+  EXPECT_EQ(NumErrors, 4u);
+  EXPECT_TRUE(MissingFunctionReported);
+  EXPECT_EQ(PGO.getNumReoptimizations(), 2u);
+  EXPECT_EQ(PGO.getNumFirstVersions(), 2u);
+}
+
+#if LLVM_ENABLE_THREADS
+static thread_local bool BlockRequested = false;
+static std::promise<void> Blocked, Continue;
+
+static void blockIfRequested() {
+  if (!BlockRequested)
+    return;
+  Blocked.set_value();
+  Continue.get_future().wait();
+}
+
+TEST_F(InProcessPGOTest, ReoptimizerWaitsForThreadsInFirstVersion) {
+  ProfileGuidedReoptimizer PGO;
+  if (!setUpReoptimizer(PGO))
+    GTEST_SKIP() << "Redirectable symbols are not supported on this target";
+  ROLayer->setReoptimizeFunc(PGO.reoptimizeFunc());
+
+  MangleAndInterner Mangle(*ES, *DL);
+  ASSERT_THAT_ERROR(
+      JD->define(absoluteSymbols({{Mangle("block_if_requested"),
+                                   {ExecutorAddr::fromPtr(&blockIfRequested),
+                                    JITSymbolFlags::Exported}}})),
+      Succeeded());
+
+  auto Ctx = std::make_unique<LLVMContext>();
+  auto M = std::make_unique<Module>("a", *Ctx);
+  M->setDataLayout(*DL);
+  auto *Block = Function::Create(
+      FunctionType::get(Type::getVoidTy(*Ctx), false),
+      GlobalValue::ExternalLinkage, "block_if_requested", M.get());
+  auto *A = Function::Create(FunctionType::get(Type::getInt32Ty(*Ctx),
+                                               {Type::getInt32Ty(*Ctx)}, false),
+                             GlobalValue::ExternalLinkage, "a", M.get());
+  IRBuilder<> Builder(BasicBlock::Create(*Ctx, "entry", A));
+  Builder.CreateCall(Block);
+  Builder.CreateRet(A->getArg(0));
+  if (auto Err =
+          ROLayer->add(*JD, ThreadSafeModule(std::move(M), std::move(Ctx))))
+    ADD_FAILURE() << toString(std::move(Err));
+
+  auto Fn = lookupIntFunction("a");
+  ASSERT_THAT_ERROR(Fn.takeError(), Succeeded());
+  for (unsigned I = 0; I != ReOptimizeLayer::CallCountThreshold; ++I)
+    EXPECT_EQ((*Fn)(1), 1);
+
+  // The call in the thread requests the reoptimization, then stays in the
+  // first version.
+  auto Thread = std::thread([&] {
+    BlockRequested = true;
+    EXPECT_EQ((*Fn)(1), 1);
+  });
+  Blocked.get_future().wait();
+  EXPECT_EQ(PGO.getNumReoptimizations(), 1u);
+
+  EXPECT_EQ((*Fn)(1), 1);
+  EXPECT_EQ(PGO.getNumFirstVersions(), 1u);
+
+  Continue.set_value();
+  Thread.join();
+
+  EXPECT_EQ((*Fn)(1), 1);
+  EXPECT_EQ(PGO.getNumFirstVersions(), 0u);
+}
+#endif

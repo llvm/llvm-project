@@ -15,7 +15,7 @@
 #include "llvm/ExecutionEngine/Orc/ThreadSafeModule.h"
 #include "llvm/Support/Compiler.h"
 #include "llvm/Support/MemoryBuffer.h"
-#include <mutex>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -69,23 +69,30 @@ LLVM_ABI Expected<ThreadSafeModule> applyProfile(const ThreadSafeModule &TSM,
 /// once the unit has been called ReOptimizeLayer::CallCountThreshold times.
 ///
 /// Recompilation runs in the thread that makes the triggering call. The first
-/// version is kept until this object is destroyed, because other threads may
-/// still be executing it.
+/// version is removed once no thread is running it and the new version is
+/// called again, unless the module uses the address of one of its functions,
+/// makes a musttail call to a function of the module, or the recompiled
+/// module does not define all the symbols of the unit anymore.
+///
+/// The state of this object lives as long as its hooks, so the object can be
+/// destroyed while they are installed.
 class LLVM_ABI ProfileGuidedReoptimizer {
 public:
+  ProfileGuidedReoptimizer();
+  ~ProfileGuidedReoptimizer();
+
   /// Returns the number of units that have been reoptimized.
   size_t getNumReoptimizations();
+
+  /// Returns the number of first versions that are still kept.
+  size_t getNumFirstVersions();
 
   ReOptimizeLayer::AddProfilerFunc addProfilerFunc();
   ReOptimizeLayer::ReOptimizeFunc reoptimizeFunc();
 
 private:
-  std::mutex Mutex;
-  size_t NumReoptimizations = 0;
-  DenseMap<ReOptimizeLayer::ReOptMaterializationUnitID,
-           std::vector<ProfileData>>
-      UnitProfileData;
-  std::vector<ResourceTrackerSP> FirstVersions;
+  struct State;
+  std::weak_ptr<State> S;
 };
 
 } // end namespace orc
