@@ -1871,7 +1871,10 @@ static void handleAliasAttr(Sema &S, Decl *D, const ParsedAttr &AL) {
     }
   } else {
     const auto *VD = cast<VarDecl>(D);
-    if (VD->isThisDeclarationADefinition() && VD->isExternallyVisible()) {
+    // For a variable whose linkage awaits deduction, checkAliasAttr diagnoses
+    // the definition instead.
+    if (VD->isThisDeclarationADefinition() &&
+        !S.isFormalLinkagePendingDeduction(VD) && VD->isExternallyVisible()) {
       S.Diag(AL.getLoc(), diag::err_alias_is_definition) << VD << 0;
       return;
     }

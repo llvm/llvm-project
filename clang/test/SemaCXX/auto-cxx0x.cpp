@@ -26,3 +26,9 @@ void rdar47689465() {
   // expected-error@-2 {{'auto' not allowed in lambda parameter before C++14}}
 #endif
 }
+
+namespace GH22203 {
+// Merging the block-scope declaration with 'h' computes the linkage of 'h'
+// while its type is still undeduced.
+auto h = [] { extern auto h; }; // expected-error {{declaration of variable 'h' with deduced type 'auto' requires an initializer}}
+} // namespace GH22203

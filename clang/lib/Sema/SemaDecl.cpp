@@ -1666,7 +1666,27 @@ void Sema::PushOnScopeChains(NamedDecl *D, Scope *S, bool AddToContext) {
   } else {
     IdResolver.AddDecl(D);
   }
-  warnOnReservedIdentifier(D);
+  // Whether a variable is reserved can depend on its formal linkage, which
+  // may only be known once its type is deduced.
+  if (isFormalLinkagePendingDeduction(D))
+    DeferredReservedIdentifierChecks.insert(cast<VarDecl>(D));
+  else
+    warnOnReservedIdentifier(D);
+}
+
+bool Sema::isFormalLinkagePendingDeduction(const Decl *D) const {
+  const auto *VD = dyn_cast_or_null<VarDecl>(D);
+  if (!VD || !ParsingInitForAutoVars.count(VD))
+    return false;
+  // Other deductions can't change the formal linkage: a variable's type only
+  // lowers its linkage from external to unique-external, and 'auto' and class
+  // template argument deduction drop top-level const, except for a structured
+  // binding declaration, which deduces a const array type from a const array.
+  if (isa<DecompositionDecl>(VD))
+    return true;
+  const TypeSourceInfo *TSI = VD->getTypeSourceInfo();
+  const AutoType *AT = TSI ? TSI->getType()->getContainedAutoType() : nullptr;
+  return AT && AT->isDecltypeAuto();
 }
 
 bool Sema::isDeclInScope(NamedDecl *D, DeclContext *Ctx, Scope *S,
@@ -8361,7 +8381,9 @@ NamedDecl *Sema::ActOnVariableDeclarator(
 
     // Insert the asm attribute.
     NewVD->addAttr(AsmLabelAttr::Create(Context, Label, SE->getStrTokenLoc(0)));
-  } else if (!ExtnameUndeclaredIdentifiers.empty()) {
+  } else if (!ExtnameUndeclaredIdentifiers.empty() &&
+             !isFormalLinkagePendingDeduction(NewVD)) {
+    // FinalizeDeclaration handles a variable whose linkage awaits deduction.
     llvm::MapVector<IdentifierInfo *, AsmLabelAttr *>::iterator I =
         ExtnameUndeclaredIdentifiers.find(NewVD->getIdentifier());
     if (I != ExtnameUndeclaredIdentifiers.end()) {
@@ -8542,12 +8564,16 @@ NamedDecl *Sema::ActOnVariableDeclarator(
   if (!IsPlaceholderVariable && ShadowedDecl && !D.isRedeclaration())
     CheckShadow(NewVD, ShadowedDecl, Previous);
 
-  ProcessPragmaWeak(S, NewVD);
+  // Whether #pragma weak applies depends on the variable's linkage;
+  // FinalizeDeclaration handles a variable whose linkage awaits deduction.
+  if (!isFormalLinkagePendingDeduction(NewVD))
+    ProcessPragmaWeak(S, NewVD);
   ProcessPragmaExport(NewVD);
 
   // If this is the first declaration of an extern C variable, update
   // the map of such variables.
   if (NewVD->isFirstDecl() && !NewVD->isInvalidDecl() &&
+      !isFormalLinkagePendingDeduction(NewVD) &&
       isIncompleteDeclExternC(*this, NewVD))
     RegisterLocallyScopedExternCDecl(NewVD, S);
 
@@ -8716,7 +8742,8 @@ void Sema::CheckShadow(NamedDecl *D, NamedDecl *ShadowedDecl,
   }
 
   if (VarDecl *shadowedVar = dyn_cast<VarDecl>(ShadowedDecl))
-    if (shadowedVar->isExternC()) {
+    if (!isFormalLinkagePendingDeduction(shadowedVar) &&
+        shadowedVar->isExternC()) {
       // For shadowing external vars, make sure that we point to the global
       // declaration, not a locally scoped extern declaration.
       for (auto *I : shadowedVar->redecls())
@@ -13723,6 +13750,25 @@ QualType Sema::deduceVarTypeFromInitializer(VarDecl *VDecl,
   return DeducedType;
 }
 
+/// Whether the change of the linkage of \p VD from \p Stale, computed before
+/// its type was deduced, to \p Deduced is one that deduction can cause.
+[[maybe_unused]] static bool
+isExpectedLinkageChangeOnDeduction(Sema &S, const VarDecl *VD, Linkage Stale,
+                                   Linkage Deduced) {
+  // A type that is not externally visible lowers the linkage of an externally
+  // visible variable.
+  if (isExternallyVisible(Stale) &&
+      (Deduced == Linkage::UniqueExternal || Deduced == Linkage::None))
+    return true;
+  // The same holds for a variable that isn't externally visible anyway, such
+  // as a specialization of a variable template for an internal type.
+  if (!isExternallyVisible(Stale) && !isExternallyVisible(Deduced))
+    return true;
+  // A deduced const type gives the variable internal linkage. The checks that
+  // depend on its formal linkage were deferred.
+  return Deduced == Linkage::Internal && S.isFormalLinkagePendingDeduction(VD);
+}
+
 bool Sema::DeduceVariableDeclarationType(VarDecl *VDecl, bool DirectInit,
                                          Expr *Init) {
   assert(!Init || !Init->containsErrors());
@@ -13735,7 +13781,19 @@ bool Sema::DeduceVariableDeclarationType(VarDecl *VDecl, bool DirectInit,
   }
 
   VDecl->setType(DeducedType);
-  assert(VDecl->isLinkageValid());
+
+  // Lookups in the initializer can compute the linkage of the variable from
+  // its undeduced type, and deduction can change it, like linking a
+  // redeclaration does (see Redeclarable::setPreviousDecl). Discard the stale
+  // value so that it is recomputed.
+  if (!VDecl->isLinkageValid()) {
+    [[maybe_unused]] Linkage Stale = VDecl->getLinkageInternal();
+    for (VarDecl *Redecl : VDecl->redecls())
+      Redecl->invalidateCachedLinkage();
+    assert(isExpectedLinkageChangeOnDeduction(*this, VDecl, Stale,
+                                              VDecl->getLinkageInternal()) &&
+           "unexpected change of linkage on type deduction");
+  }
 
   // In ARC, infer lifetime.
   if (getLangOpts().ObjCAutoRefCount && ObjC().inferObjCARCLifetime(VDecl))
@@ -15607,11 +15665,37 @@ void Sema::CheckThreadLocalForLargeAlignment(VarDecl *VD) {
 
 void Sema::FinalizeDeclaration(Decl *ThisDecl) {
   // Note that we are no longer parsing the initializer for this declaration.
+  bool LinkageWasPending = isFormalLinkagePendingDeduction(ThisDecl);
   ParsingInitForAutoVars.erase(ThisDecl);
 
   VarDecl *VD = dyn_cast_or_null<VarDecl>(ThisDecl);
   if (!VD)
     return;
+
+  // Run the checks that depend on the variable's formal linkage, which were
+  // deferred until its type was deduced (see ActOnVariableDeclarator).
+  if (LinkageWasPending) {
+    if (DeferredReservedIdentifierChecks.erase(VD))
+      warnOnReservedIdentifier(VD);
+    if (IdentifierInfo *II = VD->getIdentifier()) {
+      auto I = ExtnameUndeclaredIdentifiers.find(II);
+      if (I != ExtnameUndeclaredIdentifiers.end() &&
+          !VD->hasAttr<AsmLabelAttr>()) {
+        if (isDeclExternC(VD)) {
+          VD->addAttr(I->second);
+          ExtnameUndeclaredIdentifiers.erase(I);
+        } else if (VD->getDeclContext()
+                       ->getRedeclContext()
+                       ->isTranslationUnit())
+          Diag(VD->getLocation(), diag::warn_redefine_extname_not_applied)
+              << /*Variable*/ 1 << VD;
+      }
+    }
+    ProcessPragmaWeak(getCurScope(), VD);
+    if (VD->isFirstDecl() && !VD->isInvalidDecl() &&
+        isIncompleteDeclExternC(*this, VD))
+      RegisterLocallyScopedExternCDecl(VD, getCurScope());
+  }
 
   // Emit any deferred warnings for the variable's initializer, even if the
   // variable is invalid
@@ -21545,7 +21629,8 @@ void Sema::ActOnPragmaRedefineExtname(IdentifierInfo* Name,
   // 1) declares a function or a variable
   // 2) has external linkage
   // already exists, add a label attribute to it.
-  if (PrevDecl && (isa<FunctionDecl>(PrevDecl) || isa<VarDecl>(PrevDecl))) {
+  if (PrevDecl && (isa<FunctionDecl>(PrevDecl) || isa<VarDecl>(PrevDecl)) &&
+      !isFormalLinkagePendingDeduction(PrevDecl)) {
     if (isDeclExternC(PrevDecl))
       PrevDecl->addAttr(Attr);
     else

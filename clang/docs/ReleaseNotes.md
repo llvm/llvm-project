@@ -1201,6 +1201,10 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   file in an operand of a `#if` expression whose value is not used, such as the
   right-hand side of `0 &&`, matching GCC. A file that is never used no longer
   ends up in the dependency output. (#GH120891)
+- Fixed an assertion failure, and wrong diagnostics such as a spurious
+  `-Wmissing-variable-declarations` warning, when the linkage of a variable
+  with a deduced type was computed before the type was deduced, e.g. for an
+  `auto` variable initialized with a lambda. (#GH22203, #GH200597)
 
 #### Bug Fixes to Compiler Builtins
 
