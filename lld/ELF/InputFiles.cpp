@@ -687,8 +687,7 @@ handleAArch64BAAndGnuProperties(ObjFile *file, Ctx &ctx,
 template <class ELFT>
 void ObjFile::readOdrTable(const Elf_Shdr &sec, StringRef name) {
   SmallVector<uint8_t, 0> odrtabflt;
-  ArrayRef<uint8_t> contents =
-      CHECK2(getSectionContents(sec), this);
+  ArrayRef<uint8_t> contents = CHECK2(getSectionContents(sec), this);
   if (contents.empty()) {
     Warn(ctx) << this << ": invalid " << name
               << " section: empty payload; skipping";
@@ -712,12 +711,12 @@ void ObjFile::readOdrTable(const Elf_Shdr &sec, StringRef name) {
                 << " section: truncated compression header; skipping";
       return;
     }
-    auto *hdr =
-        reinterpret_cast<const typename ELFT::Chdr *>(contents.data());
+    auto *hdr = reinterpret_cast<const typename ELFT::Chdr *>(contents.data());
     if (ELFT::Is64Bits &&
         support::endian::read32(contents.data() + 4, ELFT::Endianness)) {
-      Warn(ctx) << this << ": invalid " << name
-                << " section: nonzero compression header reserved field; skipping";
+      Warn(ctx)
+          << this << ": invalid " << name
+          << " section: nonzero compression header reserved field; skipping";
       return;
     }
     uint64_t alignment = hdr->ch_addralign;
@@ -752,7 +751,8 @@ void ObjFile::readOdrTable(const Elf_Shdr &sec, StringRef name) {
       return;
     }
     if (Error Err = compression::zlib::decompressStrict(
-            contents.slice(sizeof(typename ELFT::Chdr)), odrtabflt, originalSize)) {
+            contents.slice(sizeof(typename ELFT::Chdr)), odrtabflt,
+            originalSize)) {
       Warn(ctx) << this << ": failed to decompress " << name << " section "
                 << "(declared size " << originalSize
                 << "): " << toString(std::move(Err)) << "; skipping";
@@ -879,7 +879,8 @@ void ObjFile::readOdrTable(const Elf_Shdr &sec, StringRef name) {
       expandedStringBytes += entryBytes;
       sectionODRTabEntries.push_back(
           {symname, symbolName,
-           static_cast<uint32_t>(sectionSourceFiles.size() - 1), line, odrhash});
+           static_cast<uint32_t>(sectionSourceFiles.size() - 1), line,
+           odrhash});
     }
     if (parseFailed)
       break;
@@ -902,10 +903,9 @@ void ObjFile::readOdrTable(const Elf_Shdr &sec, StringRef name) {
     ctx.symtab->odrTab[entry.symName][modeIndex][entry.odrHash].push_back(
         {sourceFileIds[entry.sourceFileId], entry.line, this});
     if (ctx.arg.relocatable)
-      odrTabEntries.push_back(
-          {entry.symName.str(), entry.odrHash,
-           sectionSourceFiles[entry.sourceFileId].str(), entry.line, modeIndex,
-           entry.symbolName.str()});
+      odrTabEntries.push_back({entry.symName.str(), entry.odrHash,
+                               sectionSourceFiles[entry.sourceFileId].str(),
+                               entry.line, modeIndex, entry.symbolName.str()});
   }
 }
 
@@ -931,9 +931,8 @@ void ObjFile::parse(bool ignoreComdats) {
     if (sec.sh_type == SHT_LLVM_ODRTAB) {
       sections[i] = ctx.discardedSec;
       StringRef name = check(getSectionName(sec, shstrtab));
-      invokeOnKind(*this, [&](auto kind) {
-        readOdrTable<decltype(kind)>(sec, name);
-      });
+      invokeOnKind(*this,
+                   [&](auto kind) { readOdrTable<decltype(kind)>(sec, name); });
       continue;
     }
     if (LLVM_LIKELY(sec.sh_type == SHT_GROUP)) {

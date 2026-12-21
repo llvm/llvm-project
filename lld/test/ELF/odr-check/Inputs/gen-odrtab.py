@@ -38,7 +38,12 @@ def build(filename, items):
 
 
 def main():
-    out, fileidx, nsyms, mode = sys.argv[1], int(sys.argv[2]), int(sys.argv[3]), sys.argv[4]
+    out, fileidx, nsyms, mode = (
+        sys.argv[1],
+        int(sys.argv[2]),
+        int(sys.argv[3]),
+        sys.argv[4],
+    )
     items = []
     for k in range(nsyms):
         if mode == "unique":
@@ -61,7 +66,7 @@ def main():
         f.write('\t.file\t"file%d.cpp"\n' % fileidx)
         f.write('\t.section .llvm.odr,"0x2400000",@llvm_odrtab\n')
         for i in range(0, len(data), 8):
-            chunk = data[i:i + 8]
+            chunk = data[i : i + 8]
             f.write("\t.byte " + ", ".join("0x%02x" % b for b in chunk) + "\n")
 
 
