@@ -151,8 +151,10 @@ static bool isObjectSmallerThan(const Value *V, const Value &OtherV,
   if (!isIdentifiedObject(V))
     return false;
 
-  // This function needs to use the aligned object size because we allow
-  // reads a bit past the end given sufficient alignment.
+  // FIXME: Accessing past the size of the object is UB, even if the access is
+  // guaranteed not to trap due to higher alignment. However, SDAG currently
+  // widens loads while using precise() type sizes, so we handle this
+  // conservatively in BasicAA for now.
   std::optional<TypeSize> ObjectSize = getBaseObjectSize(V, DL, &TLI,
                                                          /*RoundToAlign=*/true);
   if (!ObjectSize)
@@ -1638,14 +1640,14 @@ AliasResult BasicAAResult::aliasCheck(const Value *V1, LocationSize V1Size,
                                   O1, dyn_cast<Instruction>(O2), /*OrAt=*/true,
                                   /*ReturnCaptures=*/false)))
       return AliasResult::NoAlias;
-  }
 
-  // If the size of one access is larger than the entire object on the other
-  // side, then we know such behavior is undefined and can assume no alias.
-  bool NullIsValidLocation = NullPointerIsDefined(&F);
-  if (isObjectSmallerThan(O2, *V1, V1Size, DL, TLI, NullIsValidLocation) ||
-      isObjectSmallerThan(O1, *V2, V2Size, DL, TLI, NullIsValidLocation))
-    return AliasResult::NoAlias;
+    // If the size of one access is larger than the entire object on the other
+    // side, then we know such behavior is undefined and can assume no alias.
+    bool NullIsValidLocation = NullPointerIsDefined(&F);
+    if (isObjectSmallerThan(O2, *V1, V1Size, DL, TLI, NullIsValidLocation) ||
+        isObjectSmallerThan(O1, *V2, V2Size, DL, TLI, NullIsValidLocation))
+      return AliasResult::NoAlias;
+  }
 
   if (Opts.basic_aa_separate_storage) {
     for (AssumptionCache::ResultElem &Elem : AC.assumptionsFor(O1)) {

@@ -18,12 +18,13 @@
 
 #if defined(__apple_build_version__)
 // Given AppleClang XX.Y.Z, _LIBCPP_APPLE_CLANG_VER is XXYZ (e.g. AppleClang 14.0.3 => 1403)
-#  define _LIBCPP_COMPILER_CLANG_BASED
+#  define _LIBCPP_COMPILER_CLANG_BASED 1
 #  define _LIBCPP_APPLE_CLANG_VER (__apple_build_version__ / 10000)
 #elif defined(__clang__)
-#  define _LIBCPP_COMPILER_CLANG_BASED
+#  define _LIBCPP_COMPILER_CLANG_BASED 1
 #  define _LIBCPP_CLANG_VER (__clang_major__ * 100 + __clang_minor__)
 #elif defined(__GNUC__)
+#  define _LIBCPP_COMPILER_CLANG_BASED 0
 #  define _LIBCPP_COMPILER_GCC
 #  define _LIBCPP_GCC_VER (__GNUC__ * 100 + __GNUC_MINOR__)
 #endif
@@ -67,7 +68,7 @@
 #    define __has_warning(...) 0
 #  endif
 
-#  if !defined(_LIBCPP_COMPILER_CLANG_BASED) && __cplusplus < 201103L
+#  if !_LIBCPP_COMPILER_CLANG_BASED && __cplusplus < 201103L
 #    error "libc++ only supports C++03 with Clang-based compilers. Please enable C++11"
 #  endif
 

@@ -1678,6 +1678,7 @@ cc_library(
         "//llvm:Option",
         "//llvm:Support",
         "//llvm:TargetParser",
+        "//llvm:config",
     ],
 )
 
@@ -2456,6 +2457,7 @@ cc_library(
     ] + select({
         ":cir_enabled": [
             ":cir_frontend_action",
+            ":cir_lowering_common",
             ":cir_transforms",
             "//mlir:IR",
             "//mlir:Pass",

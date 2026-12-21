@@ -11092,7 +11092,7 @@ AArch64InstrInfo::getOutliningCandidateInfo(
   // outline them all for correctness. If we do not, the address offsets will be
   // incorrect between the two sections of the program.
   for (outliner::Candidate &C : RepeatedSequenceLocs) {
-    std::vector<MCCFIInstruction> CFIInstructions =
+    const std::vector<MCCFIInstruction> &CFIInstructions =
         C.getMF()->getFrameInstructions();
 
     if (CFICount > 0 && CFICount != CFIInstructions.size())
@@ -11701,7 +11701,8 @@ outliner::InstrType AArch64InstrInfo::getOutliningTypeImpl(
 
     // Never outline calls to mcount.  There isn't any rule that would require
     // this, but the Linux kernel's "ftrace" feature depends on it.
-    if (Callee && Callee->getName() == "\01_mcount")
+    if (Callee &&
+        (Callee->getName() == "\01_mcount" || Callee->getName() == "_mcount"))
       return outliner::InstrType::Illegal;
 
     // If we don't know anything about the callee, assume it depends on the

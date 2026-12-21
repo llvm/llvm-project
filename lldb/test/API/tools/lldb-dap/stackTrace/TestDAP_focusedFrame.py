@@ -10,8 +10,10 @@ from lldbsuite.test.tools.lldb_dap.types import LaunchArgs
 
 
 class TestDAP_focusedFrame(DAPTestCaseBase):
+    @requireNotLinux(
+        "Does not recognise glibc assertions correctly. https://github.com/llvm/llvm-project/issues/56144"
+    )
     @requireSignals
-    @skipIf(oslist=["linux"], archs=["arm$", "aarch64"])
     def test_stopped_event_focused_frame(self):
         """Test that a stopped event reports the stopped thread's selected
         frame, with the id the stackTrace request uses. An assertion selects
