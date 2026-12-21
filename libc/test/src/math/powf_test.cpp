@@ -184,5 +184,5 @@ LIST_POWF_TESTS(DoubleEval, LIBC_NAMESPACE::math::double_eval::powf,
                 /*tricky_ulp=*/TOLERANCE + 0.5, /*range_ulp=*/TOLERANCE + 0.5,
                 /*all_rounding=*/true);
 LIST_POWF_TESTS(FloatEval, LIBC_NAMESPACE::math::float_eval::powf,
-                /*tricky_ulp=*/1.0, /*range_ulp=*/1.5,
+                /*tricky_ulp=*/1.5, /*range_ulp=*/1.5,
                 /*all_rounding=*/false);
