@@ -244,11 +244,7 @@ std::unique_ptr<ASTConsumer> clang::CreateASTDeclNodeLister() {
 
 namespace {
 class ASTViewer : public ASTConsumer {
-  ASTContext *Context = nullptr;
-
 public:
-  void Initialize(ASTContext &Context) override { this->Context = &Context; }
-
   bool HandleTopLevelDecl(DeclGroupRef D) override {
     for (DeclGroupRef::iterator I = D.begin(), E = D.end(); I != E; ++I)
       HandleTopLevelSingleDecl(*I);

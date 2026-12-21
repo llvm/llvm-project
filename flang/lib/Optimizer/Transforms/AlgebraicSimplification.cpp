@@ -18,10 +18,8 @@
 #include "mlir/IR/Matchers.h"
 #include "mlir/Transforms/GreedyPatternRewriteDriver.h"
 
-namespace fir {
 #define GEN_PASS_DEF_ALGEBRAICSIMPLIFICATION
 #include "flang/Optimizer/Transforms/Passes.h.inc"
-} // namespace fir
 
 using namespace mlir;
 

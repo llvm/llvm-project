@@ -876,7 +876,7 @@ def CIR_AllocaOp : CIR_Op<"alloca", [
     UnitAttr:$constant,
     UnitAttr:$cleanup_dest_slot,
     UnitAttr:$return_slot,
-    ConfinedAttr<I64Attr, [IntMinValue<1>]>:$alignment
+    CIR_AlignmentAttr:$alignment
   );
 
   let results = (outs Res<CIR_PointerType, "",
@@ -975,7 +975,7 @@ def CIR_LoadOp : CIR_Op<"load", [
                        UnitAttr:$isDeref,
                        UnitAttr:$is_volatile,
                        UnitAttr:$is_nontemporal,
-                       OptionalAttr<I64Attr>:$alignment,
+                       OptionalAttr<CIR_AlignmentAttr>:$alignment,
                        OptionalAttr<CIR_SyncScopeKindAttr>:$sync_scope,
                        OptionalAttr<CIR_MemOrderAttr>:$mem_order,
                        UnitAttr:$invariant,
@@ -1020,10 +1020,7 @@ def CIR_LoadOp : CIR_Op<"load", [
 // MaskLoadOp
 //===----------------------------------------------------------------------===//
 
-def CIR_VecMaskedLoadOp : CIR_Op<"vec.masked_load", [
-  TypesMatchWith<"type of 'result' must match pointee type of 'addr'",
-    "addr", "result", "mlir::cast<cir::PointerType>($_self).getPointee()">
-]> {
+def CIR_VecMaskedLoadOp : CIR_Op<"vec.masked_load"> {
   let summary = "Masked vector load from memory";
   let description = [{
     `cir.masked_load` conditionally loads elements from memory based on a mask.
@@ -1047,7 +1044,7 @@ def CIR_VecMaskedLoadOp : CIR_Op<"vec.masked_load", [
     Arg<CIR_PointerType, "base address (points to element type)", [MemRead]>:$addr,
     CIR_VectorType:$mask,
     CIR_VectorType:$pass_thru,
-    OptionalAttr<IntValidAlignment<I64Attr>>:$alignment
+    OptionalAttr<CIR_AlignmentAttr>:$alignment
   );
 
   let results = (outs CIR_AnyType:$result);
@@ -1059,6 +1056,8 @@ def CIR_VecMaskedLoadOp : CIR_Op<"vec.masked_load", [
     `->` type($result)
     attr-dict
   }];
+
+  let hasVerifier = 1;
 }
 
 //===----------------------------------------------------------------------===//
@@ -1102,7 +1101,7 @@ def CIR_StoreOp : CIR_Op<"store", [
                            [MemWrite]>:$addr,
                        UnitAttr:$is_volatile,
                        UnitAttr:$is_nontemporal,
-                       OptionalAttr<I64Attr>:$alignment,
+                       OptionalAttr<CIR_AlignmentAttr>:$alignment,
                        OptionalAttr<CIR_SyncScopeKindAttr>:$sync_scope,
                        OptionalAttr<CIR_MemOrderAttr>:$mem_order,
                        OptionalAttr<CIR_TBAATagAttr>:$tbaa);
@@ -2104,7 +2103,7 @@ def CIR_GotoOp : CIR_Op<"goto", [Terminator]> {
       cir.unreachable
   ```
   }];
-  let arguments = (ins StrAttr:$label);
+  let arguments = (ins CIR_LabelAttr:$label);
   let assemblyFormat = [{ $label attr-dict }];
 
   let hasLLVMLowering = false;
@@ -2149,7 +2148,7 @@ def CIR_LabelOp : CIR_Op<"label", [AlwaysSpeculatable]> {
   let description = [{
     An identifier which may be referred by cir.goto operation
   }];
-  let arguments = (ins StrAttr:$label);
+  let arguments = (ins CIR_LabelAttr:$label);
   let assemblyFormat = [{ $label attr-dict }];
   let hasVerifier = 1;
 
@@ -3061,6 +3060,8 @@ class CIR_BinaryOpWithOverflowFlags<string mnemonic, string llvmOpName,
     DefaultValuedEnumProp<CIR_OverflowFlags, CIR_OFNone>:$overflow_flags
   );
 
+  let hasFolder = 1;
+
   let assemblyFormat = [{
     ($overflow_flags^)? $lhs `,` $rhs `:` type($lhs) attr-dict
   }];
@@ -3209,6 +3210,9 @@ def CIR_DivOp : CIR_BinaryOp<"div", CIR_AnyIntOrVecOrMatrixOfIntType> {
     operands and the result must have the same integer or vector-of-integer
     or matrix-of-integer type.
 
+    When constant folded, division by zero, and `INT_MIN / -1` results in a
+    `cir.poison` value.
+
     Example:
 
     ```
@@ -3218,6 +3222,8 @@ def CIR_DivOp : CIR_BinaryOp<"div", CIR_AnyIntOrVecOrMatrixOfIntType> {
     %3 = cir.div %ma, %mb : !cir.matrix<3 x 3 x !s32i>
     ```
   }];
+
+  let hasFolder = 1;
 }
 
 //===----------------------------------------------------------------------===//
@@ -3231,6 +3237,9 @@ def CIR_RemOp : CIR_BinaryOp<"rem", CIR_AnyIntOrVecOfIntType> {
     operands. Both operands and the result must have the same integer or
     vector-of-integer type.
 
+    When constant folded, division by zero, and `INT_MIN % -1` results in a
+    `cir.poison` value.
+
     Example:
 
     ```
@@ -3239,6 +3248,8 @@ def CIR_RemOp : CIR_BinaryOp<"rem", CIR_AnyIntOrVecOfIntType> {
     %2 = cir.rem %va, %vb : !cir.vector<4 x !s32i>
     ```
   }];
+
+  let hasFolder = 1;
 }
 
 //===----------------------------------------------------------------------===//
@@ -3416,6 +3427,7 @@ def CIR_AndOp : CIR_BinaryOp<"and", CIR_AnyBitwiseType, [
   }];
 
   let llvmOp = "AndOp";
+  let hasFolder = 1;
 }
 
 //===----------------------------------------------------------------------===//
@@ -3439,6 +3451,7 @@ def CIR_OrOp : CIR_BinaryOp<"or", CIR_AnyBitwiseType, [
   }];
 
   let llvmOp = "OrOp";
+  let hasFolder = 1;
 }
 
 //===----------------------------------------------------------------------===//
@@ -3460,6 +3473,7 @@ def CIR_XorOp : CIR_BinaryOp<"xor", CIR_AnyBitwiseType, [Commutative]> {
   }];
 
   let llvmOp = "XOrOp";
+  let hasFolder = 1;
 }
 
 //===----------------------------------------------------------------------===//
@@ -3523,6 +3537,9 @@ def CIR_ShiftOp : CIR_Op<"shift", [Pure]> {
     the shift target is shifted by the corresponding shift amount in
     the shift amount vector.
 
+    When constant folded, negative shift amounts, or amounts greater than the bit
+    width of `lhs` result in a `cir.poison` value.
+
     ```
     %res = cir.shift(left, %lhs : !u64i, %amount : !s32i) -> !u64i
     %new_vec = cir.shift(left, %lhs : !cir.vector<2 x !s32i>, %rhs :
@@ -3546,6 +3563,7 @@ def CIR_ShiftOp : CIR_Op<"shift", [Pure]> {
     `)` `->` type($result) attr-dict
   }];
 
+  let hasFolder = 1;
   let hasVerifier = 1;
 }
 
@@ -3718,6 +3736,7 @@ def CIR_TLSModelAttr: CIR_EnumAttr<CIR_TLSModel, "tls_model"> {
 def CIR_GlobalOp : CIR_RegionBranchOpBase<"global", [
   SymbolName, SymbolVisibility,
   DeclareOpInterfaceMethods<CIRGlobalValueInterface>,
+  DeclareOpInterfaceMethods<SymbolUserOpInterface>,
   NoRegionArguments
 ]> {
   let summary = "Declare or define a global variable";
@@ -3758,6 +3777,10 @@ def CIR_GlobalOp : CIR_RegionBranchOpBase<"global", [
 
     The `sanitizer_metadata` attribute controls sanitizer instrumentation of
     the global, see `SanitizerMetadataAttr`.
+
+    The `partition` attribute contains the ELF linking partition that can be
+    used later byt he linker to split some global variables into separate
+    outputs.
   }];
 
   // Note that both sym_name and sym_visibility are tied to Symbol trait.
@@ -3779,7 +3802,7 @@ def CIR_GlobalOp : CIR_RegionBranchOpBase<"global", [
                        UnitProp:$dso_local,
                        UnitAttr:$unnamed_addr,
                        OptionalAttr<CIR_DynamicInitGuardAttr>:$dynamic_init_guard,
-                       OptionalAttr<I64Attr>:$alignment,
+                       OptionalAttr<CIR_AlignmentAttr>:$alignment,
                        OptionalAttr<ASTVarDeclInterface>:$ast,
                        OptionalAttr<CIR_DynamicInitInfoAttr>:$dynamic_init_info,
                        OptionalAttr<StrAttr>:$section,
@@ -3788,7 +3811,9 @@ def CIR_GlobalOp : CIR_RegionBranchOpBase<"global", [
                        OptionalAttr<FlatSymbolRefAttr>:$aliasee,
                        UnitAttr:$strictfp,
                        OptionalAttr<I32Attr>:$init_priority,
-                       OptionalAttr<CIR_SanitizerMetadataAttr>:$sanitizer_metadata
+                       OptionalAttr<CIR_SanitizerMetadataAttr>:$sanitizer_metadata,
+                       OptionalAttr<StrAttr>:$partition,
+                       OptionalAttr<CIR_VCallVisibilityAttr>:$vcall_visibility
                        );
 
   let regions = (region MaxSizedRegion<1>:$ctorRegion,
@@ -3818,7 +3843,9 @@ def CIR_GlobalOp : CIR_RegionBranchOpBase<"global", [
     (`strictfp` $strictfp^)?
     (`init_priority` `(` $init_priority^ `)`)?
     (`type_metadata` `(` $type_metadata^ `)`)?
+    (`vcall_visibility` `` $vcall_visibility^)?
     (`sanitizer_metadata` `` $sanitizer_metadata^)?
+    (`partition` `(` $partition^ `)`)?
     attr-dict
   }];
 
@@ -4095,6 +4122,51 @@ def CIR_VTableGetVirtualFnByOffsetOp : CIR_Op<"vtable.get_virtual_fn_by_offset",
 }
 
 //===----------------------------------------------------------------------===//
+// VTableTypeTestOp
+//===----------------------------------------------------------------------===//
+
+def CIR_VTableTypeTestOp : CIR_Op<"vtable.type_test", [Pure]> {
+  let summary = "Test whether a vtable belongs to a type";
+  let description = [{
+    The `vtable.type_test` operation returns whether the vtable pointed to by
+    `vptr` belongs to the class hierarchy that `type_id` identifies. It is
+    lowered to `llvm.type.test`.
+
+    `public` marks a type that is not known to have hidden LTO visibility. The
+    operation is then lowered to `llvm.public.type.test`, which LTO turns into
+    `llvm.type.test` only if the whole program is visible to it.
+
+    `internal` marks the type id of a class with internal linkage. Such a type
+    id is local to the module: it only matches the `internal` entries of the
+    `type_metadata` of globals with the same `type_id`. A class with internal
+    linkage has hidden LTO visibility, so `public` and `internal` are mutually
+    exclusive.
+
+    Example:
+    ```
+    %1 = cir.vtable.type_test %0, "_ZTS1A" public : !cir.vptr
+    cir.assume %1 : !cir.bool
+    %2 = cir.vtable.type_test %0, "_ZTSN12_GLOBAL__N_11BE" internal : !cir.vptr
+    ```
+  }];
+
+  let arguments = (ins
+    CIR_VPtrType:$vptr,
+    StrAttr:$type_id,
+    UnitAttr:$public_visibility,
+    UnitAttr:$internal);
+
+  let results = (outs CIR_BoolType:$result);
+
+  let assemblyFormat = [{
+    $vptr `,` $type_id (`public` $public_visibility^)? (`internal` $internal^)?
+    attr-dict `:` qualified(type($vptr))
+  }];
+
+  let hasVerifier = 1;
+}
+
+//===----------------------------------------------------------------------===//
 // VTableGetOffsetOp
 //===----------------------------------------------------------------------===//
 
@@ -4343,7 +4415,7 @@ def CIR_SetBitfieldOp : CIR_Op<"set_bitfield"> {
     Arg<CIR_PointerType, "the address to store the value", [MemWrite]>:$addr,
     CIR_AnyType:$src,
     CIR_BitfieldInfoAttr:$bitfield_info,
-    DefaultValuedOptionalAttr<I64Attr, "0">:$alignment,
+    OptionalAttr<CIR_AlignmentAttr>:$alignment,
     UnitAttr:$is_volatile
   );
 
@@ -4372,7 +4444,10 @@ def CIR_SetBitfieldOp : CIR_Op<"set_bitfield"> {
         BitfieldInfoAttr::get($_builder.getContext(),
                               name, storage_type,
                               size, offset, is_signed);
-      build($_builder, $_state, type, addr, src, info, alignment, is_volatile);
+      mlir::IntegerAttr alignAttr =
+          alignment ? $_builder.getI64IntegerAttr(alignment)
+                    : mlir::IntegerAttr{};
+      build($_builder, $_state, type, addr, src, info, alignAttr, is_volatile);
     }]>
   ];
 }
@@ -4434,7 +4509,7 @@ def CIR_GetBitfieldOp : CIR_Op<"get_bitfield", [
   let arguments = (ins
     Arg<CIR_PointerType, "the address to load from">:$addr,
     CIR_BitfieldInfoAttr:$bitfield_info,
-    DefaultValuedOptionalAttr<I64Attr, "0">:$alignment,
+    OptionalAttr<CIR_AlignmentAttr>:$alignment,
     UnitAttr:$is_volatile
     );
 
@@ -4462,7 +4537,10 @@ def CIR_GetBitfieldOp : CIR_Op<"get_bitfield", [
         BitfieldInfoAttr::get($_builder.getContext(),
                               name, storage_type,
                               size, offset, is_signed);
-      build($_builder, $_state, type, addr, info, alignment, is_volatile);
+      mlir::IntegerAttr alignAttr =
+          alignment ? $_builder.getI64IntegerAttr(alignment)
+                    : mlir::IntegerAttr{};
+      build($_builder, $_state, type, addr, info, alignAttr, is_volatile);
     }]>
   ];
 }
@@ -4620,6 +4698,76 @@ def CIR_InsertMemberOp : CIR_Op<"insert_member", [
   let assemblyFormat = [{
     $record `[` $index `]` `,` $value attr-dict
     `:` qualified(type($record)) `,` qualified(type($value))
+  }];
+
+  let hasVerifier = 1;
+}
+
+//===----------------------------------------------------------------------===//
+// TupleExtractOp
+//===----------------------------------------------------------------------===//
+
+def CIR_TupleExtractOp : CIR_Op<"tuple.extract", [
+  Pure,
+  TypesMatchWith<"type of 'result' matches vector type of 'tuple'",
+                 "tuple", "result",
+                 "mlir::cast<cir::SveTupleType>($_self).getVectorType()">
+]> {
+  let summary = "Extract a vector from an SVE tuple value";
+  let description = [{
+    The `cir.tuple.extract` operation returns the vector at position `index`
+    of an SVE tuple value. The index must be less than the number of vectors
+    in the tuple.
+
+    Example:
+
+    ```
+    !tuple = !cir.sve_tuple<!cir.vector<[4] x !s32i, sve_data> x 2>
+    %1 = cir.tuple.extract %0[1] : !tuple
+    ```
+  }];
+
+  let arguments = (ins CIR_AnySveTupleType:$tuple, I64Attr:$index);
+  let results = (outs CIR_AnyVectorType:$result);
+
+  let assemblyFormat = [{
+    $tuple `[` $index `]` attr-dict `:` qualified(type($tuple))
+  }];
+
+  let hasVerifier = 1;
+}
+
+//===----------------------------------------------------------------------===//
+// TupleInsertOp
+//===----------------------------------------------------------------------===//
+
+def CIR_TupleInsertOp : CIR_Op<"tuple.insert", [
+  Pure,
+  AllTypesMatch<["tuple", "result"]>,
+  TypesMatchWith<"type of 'value' matches vector type of 'tuple'",
+                 "tuple", "value",
+                 "mlir::cast<cir::SveTupleType>($_self).getVectorType()">
+]> {
+  let summary = "Replace a vector in an SVE tuple value";
+  let description = [{
+    The `cir.tuple.insert` operation returns a copy of an SVE tuple value with
+    the vector at position `index` replaced by `value`. The index must be less
+    than the number of vectors in the tuple.
+
+    Example:
+
+    ```
+    !tuple = !cir.sve_tuple<!cir.vector<[4] x !s32i, sve_data> x 2>
+    %2 = cir.tuple.insert %0[1], %1 : !tuple
+    ```
+  }];
+
+  let arguments = (ins CIR_AnySveTupleType:$tuple, I64Attr:$index,
+                       CIR_AnyVectorType:$value);
+  let results = (outs CIR_AnySveTupleType:$result);
+
+  let assemblyFormat = [{
+    $tuple `[` $index `]` `,` $value attr-dict `:` qualified(type($tuple))
   }];
 
   let hasVerifier = 1;
@@ -4803,6 +4951,10 @@ def CIR_FuncOp : CIR_Op<"func", [
     This attribute includes an optional 'group' name, which if not provided,
     results in the function's symbol name being used.
 
+    The `partition` attribute contains the ELF linking partition that can be
+    used later byt he linker to split some global variables into separate
+    outputs.
+
     Example:
 
     ```
@@ -4860,8 +5012,8 @@ def CIR_FuncOp : CIR_Op<"func", [
     >:$calling_conv,
     OptionalAttr<StrAttr>:$sym_visibility,
     OptionalAttr<StrAttr>:$comdat,
-    OptionalAttr<I64Attr>:$alignment,
-    OptionalAttr<I64Attr>:$preferred_alignment,
+    OptionalAttr<CIR_AlignmentAttr>:$alignment,
+    OptionalAttr<CIR_AlignmentAttr>:$preferred_alignment,
     OptionalAttr<DictArrayAttr>:$arg_attrs,
     OptionalAttr<DictArrayAttr>:$res_attrs,
     OptionalAttr<FlatSymbolRefAttr>:$aliasee,
@@ -4873,7 +5025,8 @@ def CIR_FuncOp : CIR_Op<"func", [
     OptionalAttr<CIR_AnnotationArrayAttr>:$annotations,
     OptionalAttr<CIR_UnwindTableKindAttr>:$uwtable,
     OptionalAttr<CIR_FramePointerKindAttr>:$frame_pointer,
-    OptionalAttr<CIR_VScaleRangeAttr>:$vscale_range
+    OptionalAttr<CIR_VScaleRangeAttr>:$vscale_range,
+    OptionalAttr<StrAttr>:$partition
   );
 
   let regions = (region AnyRegion:$body);
@@ -5113,6 +5266,58 @@ def CIR_LLVMIntrinsicCallOp : CIR_Op<"call_llvm_intrinsic"> {
 }
 
 //===----------------------------------------------------------------------===//
+// NewArrayOp
+//===----------------------------------------------------------------------===//
+
+def CIR_NewArrayOp : CIR_Op<"new_array", [
+  DeclareOpInterfaceMethods<SymbolUserOpInterface>
+]> {
+  let summary = "Allocate memory for an array";
+  let description = [{
+    The `cir.new_array` operation allocates memory for an array. This represents
+    a `new T[n]` expression.
+
+    The `callee` attribute specifies the operator `new` function to call. The
+    `args` are passed onto this function to perform the allocation.
+
+    The result of this operation is a pointer to the allocation.
+
+    The other attributes of this are passed directly onto the call to the
+    callee function.
+
+    Example:
+
+    ```
+    %0 = cir.new_array @_Znam(%size) : (!u64i) -> !cir.ptr<!void>
+    ```
+  }];
+
+  let arguments = (ins
+    FlatSymbolRefAttr:$callee,
+    Variadic<CIR_AnyType>:$args,
+    UnitAttr:$nothrow,
+    UnitAttr:$nounwind,
+    UnitAttr:$willreturn,
+    OptionalAttr<CIR_InlineKindAttr>:$inline_kind,
+    OptionalAttr<CIR_MemoryEffectsAttr>:$memory_effects,
+    OptionalAttr<DictArrayAttr>:$arg_attrs,
+    OptionalAttr<DictArrayAttr>:$res_attrs,
+    DefaultValuedAttr<CIR_CallingConvAttr, "cir::CallingConv::C">
+      :$calling_conv
+  );
+
+  let results = (outs CIR_PointerType:$allocation);
+
+  let assemblyFormat = [{
+    $callee `(` $args `)` `:` functional-type($args, $allocation)
+    prop-dict attr-dict
+  }];
+
+  let hasLLVMLowering = false;
+  let hasCXXABILowering = true;
+}
+
+//===----------------------------------------------------------------------===//
 // DeleteArrayOp
 //===----------------------------------------------------------------------===//
 
@@ -5132,10 +5337,10 @@ def CIR_DeleteArrayOp : CIR_Op<"delete_array"> {
     The `dtor_may_throw` unit property, when present, indicates that the
     element destructor may throw exceptions.
 
-    The `element_align` attribute gives the element type's preferred
-    alignment in bytes, which should be the same value the corresponding `new[]`
-    uses to size its array cookie. It is required when the operation has
-    an `element_dtor` or the `delete_params` takes an allocation size.
+    The `element_align` attribute gives the element type's alignment in bytes,
+    as the C++ ABI uses it to size the array cookie. It must be the same value
+    the corresponding `new[]` used. It is required when the operation has an
+    `element_dtor` or the `delete_params` takes an allocation size.
   }];
 
   let arguments = (ins
@@ -5144,7 +5349,7 @@ def CIR_DeleteArrayOp : CIR_Op<"delete_array"> {
     OptionalAttr<CIR_UsualDeleteParamsAttr>:$delete_params,
     OptionalAttr<FlatSymbolRefAttr>:$element_dtor,
     UnitProp:$dtor_may_throw,
-    OptionalAttr<I64Attr>:$element_align
+    OptionalAttr<CIR_AlignmentAttr>:$element_align
   );
 
   let extraClassDeclaration = [{
@@ -5215,7 +5420,7 @@ class CIR_CallOpBase<string mnemonic, list<Trait> extra_traits = []>
     bool $cppClass::isIndirect() { return !getCallee(); }
 
     bool $cppClass::isNoReturn() {
-      return (*this)->hasAttr(cir::CIRDialect::getNoReturnAttrName());
+      return cir::hasUnitAttr(getOperation(), cir::UnitAttrKind::NoReturn);
     }
 
     void $cppClass::setCalleeFromCallable(
@@ -6011,8 +6216,8 @@ def CIR_CopyOp : CIR_Op<"copy",[
   let arguments = (ins
       Arg<CIR_PointerType, "", [MemWrite]>:$dst,
       Arg<CIR_PointerType, "", [MemRead]>:$src,
-      OptionalAttr<I64Attr>:$dst_alignment,
-      OptionalAttr<I64Attr>:$src_alignment,
+      OptionalAttr<CIR_AlignmentAttr>:$dst_alignment,
+      OptionalAttr<CIR_AlignmentAttr>:$src_alignment,
       UnitAttr:$is_volatile,
       UnitAttr:$skip_tail_padding,
       OptionalAttr<CIR_TBAAStructFieldArrayAttr>:$tbaa_struct
@@ -6097,8 +6302,8 @@ def CIR_MemCpyOp : CIR_MemOp<"libc.memcpy"> {
 
   let arguments = !con(commonArgs, (ins
     CIR_AnyFundamentalUIntType:$len,
-    OptionalAttr<I64Attr>:$dst_alignment,
-    OptionalAttr<I64Attr>:$src_alignment
+    OptionalAttr<CIR_AlignmentAttr>:$dst_alignment,
+    OptionalAttr<CIR_AlignmentAttr>:$src_alignment
   ));
 
   let assemblyFormat = [{
@@ -6132,8 +6337,8 @@ def CIR_MemMoveOp : CIR_MemOp<"libc.memmove"> {
 
   let arguments = !con(commonArgs, (ins
     CIR_AnyFundamentalUIntType:$len,
-    OptionalAttr<I64Attr>:$dst_alignment,
-    OptionalAttr<I64Attr>:$src_alignment
+    OptionalAttr<CIR_AlignmentAttr>:$dst_alignment,
+    OptionalAttr<CIR_AlignmentAttr>:$src_alignment
   ));
 
   let assemblyFormat = [{
@@ -6171,7 +6376,7 @@ def CIR_MemSetOp : CIR_Op<"libc.memset"> {
 
   let arguments = (ins
     Arg<CIR_VoidPtrType, "", [MemWrite]>:$dst,
-    OptionalAttr<I64Attr>:$alignment,
+    OptionalAttr<CIR_AlignmentAttr>:$alignment,
     CIR_UInt8:$val,
     CIR_AnyFundamentalUIntType:$len
   );
@@ -10830,7 +11035,7 @@ def CIR_AtomicFetchOp : CIR_Op<"atomic.fetch", [
     CIR_AtomicFetchKindAttr:$binop,
     Arg<CIR_MemOrderAttr, "memory order">:$mem_order,
     Arg<CIR_SyncScopeKindAttr, "synchronization scope">:$sync_scope,
-    OptionalAttr<I64Attr>:$alignment,
+    OptionalAttr<CIR_AlignmentAttr>:$alignment,
     UnitAttr:$is_volatile,
     UnitAttr:$fetch_first
   );
@@ -10888,7 +11093,7 @@ def CIR_AtomicXchgOp : CIR_Op<"atomic.xchg", [
     CIR_AnyType:$val,
     Arg<CIR_MemOrderAttr, "memory order">:$mem_order,
     CIR_SyncScopeKindAttr:$sync_scope,
-    OptionalAttr<I64Attr>:$alignment,
+    OptionalAttr<CIR_AlignmentAttr>:$alignment,
     UnitAttr:$is_volatile
   );
 
@@ -10955,7 +11160,7 @@ def CIR_AtomicCmpXchgOp : CIR_Op<"atomic.cmpxchg", [
                        Arg<CIR_MemOrderAttr, "success memory order">:$succ_order,
                        Arg<CIR_MemOrderAttr, "failure memory order">:$fail_order,
                        CIR_SyncScopeKindAttr:$sync_scope,
-                       OptionalAttr<I64Attr>:$alignment,
+                       OptionalAttr<CIR_AlignmentAttr>:$alignment,
                        UnitAttr:$weak,
                        UnitAttr:$is_volatile);
 
@@ -10990,7 +11195,7 @@ def CIR_AtomicTestAndSetOp : CIR_Op<"atomic.test_and_set"> {
   let arguments = (ins
     Arg<CIR_PtrToType<CIR_SInt8>, "", [MemRead, MemWrite]>:$ptr,
     Arg<CIR_MemOrderAttr, "memory order">:$mem_order,
-    OptionalAttr<I64Attr>:$alignment,
+    OptionalAttr<CIR_AlignmentAttr>:$alignment,
     UnitAttr:$is_volatile
   );
 
@@ -11022,7 +11227,7 @@ def CIR_AtomicClearOp : CIR_Op<"atomic.clear"> {
   let arguments = (ins
     Arg<CIR_PtrToType<CIR_SInt8>, "", [MemRead, MemWrite]>:$ptr,
     Arg<CIR_MemOrderAttr, "memory order">:$mem_order,
-    OptionalAttr<I64Attr>:$alignment,
+    OptionalAttr<CIR_AlignmentAttr>:$alignment,
     UnitAttr:$is_volatile
   );
 
@@ -11286,7 +11491,7 @@ def CIR_ClearPaddingOp : CIR_Op<"clear_padding", []> {
 
   let arguments = (ins
       Arg<CIR_PointerType, "", [MemWrite]> : $arg,
-      ConfinedAttr<I64Attr, [IntMinValue<1>]>:$alignment,
+      CIR_AlignmentAttr:$alignment,
       CIR_TypedArrayAttrBase<CIR_OffsetPairAttr,
                              "array of padding locations">:$padding
       );

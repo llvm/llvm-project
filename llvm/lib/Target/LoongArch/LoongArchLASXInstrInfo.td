@@ -2209,6 +2209,7 @@ defm : PatShiftXrUimm<loongarch_vsrli, "XVSRLI">;
 
 // XVSRLR[I]_{B/H/W/D}
 defm : PatXrXr<loongarch_vsrlr, "XVSRLR">;
+defm : PatShiftXrXr<loongarch_vsrlr, "XVSRLR">;
 defm : PatShiftXrSplatUimm<loongarch_vsrlr, "XVSRLRI">;
 
 // XVSRA[I]_{B/H/W/D}
@@ -2218,6 +2219,7 @@ defm : PatShiftXrSplatUimm<sra, "XVSRAI">;
 
 // XVSRAR[I]_{B/H/W/D}
 defm : PatXrXr<loongarch_vsrar, "XVSRAR">;
+defm : PatShiftXrXr<loongarch_vsrar, "XVSRAR">;
 defm : PatShiftXrSplatUimm<loongarch_vsrar, "XVSRARI">;
 
 // XVROTR[I]_{B/H/W/D}
@@ -2447,6 +2449,9 @@ def : Pat<(fma_nsz (fneg v4f64:$xj), v4f64:$xk, v4f64:$xa),
 
 // XVFSQRT_{S/D}
 defm : PatXrF<fsqrt, "XVFSQRT">;
+
+// XVFLOGB_{S/D}
+defm : PatXrF<loongarch_vflogb, "XVFLOGB">;
 
 // XVRECIP_{S/D}
 def : Pat<(fdiv vsplatf32_fpimm_eq_1, v8f32:$xj),
@@ -2970,6 +2975,12 @@ def : Pat<(v4f64 (uint_to_fp v4i32:$vj)),
 def : Pat<(v8f32 (loongarch_vffint_s_l (v4i64 LASX256:$xj), (v4i64 LASX256:$xk))),
           (XVFFINT_S_L LASX256:$xj, LASX256:$xk)>;
 
+// XVFTINT_{W_S/L_D}
+foreach Op = [lrint, llrint] in {
+  def : Pat<(v8i32 (Op v8f32:$vj)), (XVFTINT_W_S v8f32:$vj)>;
+  def : Pat<(v4i64 (Op v4f64:$vj)), (XVFTINT_L_D v4f64:$vj)>;
+}
+
 // XVFTINTRZ_{W_S/L_D}
 def : Pat<(v8i32 (fp_to_sint v8f32:$vj)), (XVFTINTRZ_W_S v8f32:$vj)>;
 def : Pat<(v4i64 (fp_to_sint v4f64:$vj)), (XVFTINTRZ_L_D v4f64:$vj)>;
@@ -3093,6 +3104,12 @@ def : Pat<(loongarch_xvmskltz (v4i64 LASX256:$vj)), (PseudoXVMSKLTZ_D LASX256:$v
 def : Pat<(loongarch_xvmskgez (v32i8 LASX256:$vj)), (PseudoXVMSKGEZ_B LASX256:$vj)>;
 def : Pat<(loongarch_xvmskeqz (v32i8 LASX256:$vj)), (PseudoXVMSKEQZ_B LASX256:$vj)>;
 def : Pat<(loongarch_xvmsknez (v32i8 LASX256:$vj)), (PseudoXVMSKNEZ_B LASX256:$vj)>;
+
+defm : PatXr<loongarch_vmskltz_v, "XVMSKLTZ">;
+def : Pat<(v32i8 (loongarch_vmskgez_v (v32i8 LASX256:$xj))),
+          (XVMSKGEZ_B LASX256:$xj)>;
+def : Pat<(v32i8 (loongarch_vmsknez_v (v32i8 LASX256:$xj))),
+          (XVMSKNZ_B LASX256:$xj)>;
 
 // Subvector tricks
 // Patterns for insert_subvector/extract_subvector

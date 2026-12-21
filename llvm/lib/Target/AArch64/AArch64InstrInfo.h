@@ -197,6 +197,8 @@ public:
     return &AArch64::GPR64spRegClass;
   }
 
+  bool canOccurInTerminatorSequence(const MachineInstr &MI) const override;
+
   unsigned getInstSizeInBytes(const MachineInstr &MI) const override;
 
   bool isAsCheapAsAMove(const MachineInstr &MI) const override;

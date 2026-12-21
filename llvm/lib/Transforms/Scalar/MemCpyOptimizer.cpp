@@ -32,6 +32,7 @@
 #include "llvm/Analysis/TargetLibraryInfo.h"
 #include "llvm/Analysis/ValueTracking.h"
 #include "llvm/IR/BasicBlock.h"
+#include "llvm/IR/ConstantRange.h"
 #include "llvm/IR/Constants.h"
 #include "llvm/IR/DataLayout.h"
 #include "llvm/IR/DerivedTypes.h"
@@ -1389,8 +1390,8 @@ bool MemCpyOptPass::processMemSetMemCpyDependence(MemCpyInst *MemCpy,
   // loop if BasicAA is smart enough to understand that dst and dst + src_size
   // are still MustAlias after the transform.
   Value *SrcSize = MemCpy->getLength();
-  if (!isKnownNonZero(SrcSize,
-                      SimplifyQuery(MemCpy->getDataLayout(), DT, AC, MemCpy)))
+  SimplifyQuery SQ(MemCpy->getDataLayout(), DT, AC, MemCpy);
+  if (!isKnownNonZero(SrcSize, SQ))
     return false;
 
   // Check that src and dst of the memcpy aren't the same. While memcpy
@@ -1418,6 +1419,24 @@ bool MemCpyOptPass::processMemSetMemCpyDependence(MemCpyInst *MemCpy,
   if (DestSize == SrcSize) {
     eraseInstruction(MemSet);
     return true;
+  }
+
+  if (auto *SetLen = dyn_cast<ConstantInt>(DestSize);
+      SetLen && !MemSet->isForceInlined() && !isa<ConstantInt>(SrcSize)) {
+    APInt MinCopied =
+        computeConstantRangeIncludingKnownBits(SrcSize, /*ForSigned=*/false, SQ)
+            .getUnsignedMin();
+    if (MinCopied.isZero())
+      MinCopied = 1; // SrcSize is known nonzero.
+    unsigned Width = std::max(SetLen->getBitWidth(), MinCopied.getBitWidth());
+    if (MinCopied.zext(Width).uge(SetLen->getValue().zext(Width))) {
+      eraseInstruction(MemSet);
+      return true;
+    }
+
+    // A variable-length tail may turn a few fixed stores into branches or a
+    // library call.
+    return false;
   }
 
   // By default, create an unaligned memset.
@@ -2204,6 +2223,9 @@ bool MemCpyOptPass::processByValArgument(CallBase &CB, unsigned ArgNo) {
 /// 4. The memcpy src is not modified during the call. (ModRef check shows no
 /// Mod.)
 bool MemCpyOptPass::processImmutArgument(CallBase &CB, unsigned ArgNo) {
+  if (CB.isInAllocaArgument(ArgNo))
+    return false;
+
   BatchAAResults BAA(*AA, EEA);
   Value *ImmutArg = CB.getArgOperand(ArgNo);
 
@@ -2323,10 +2345,13 @@ bool MemCpyOptPass::iterateOnFunction(Function &F) {
       else if (auto *M = dyn_cast<MemMoveInst>(I))
         RepeatInstruction = processMemMove(M, BI);
       else if (auto *CB = dyn_cast<CallBase>(I)) {
+        bool ArgMemIsReadOnly =
+            !isModSet(CB->getMemoryEffects().getModRef(IRMemLocation::ArgMem));
         for (unsigned i = 0, e = CB->arg_size(); i != e; ++i) {
           if (CB->isByValArgument(i))
             MadeChange |= processByValArgument(*CB, i);
-          else if (CB->onlyReadsMemory(i))
+          else if (CB->getArgOperand(i)->getType()->isPointerTy() &&
+                   (CB->onlyReadsMemory(i) || ArgMemIsReadOnly))
             MadeChange |= processImmutArgument(*CB, i);
         }
       }

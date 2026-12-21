@@ -96,9 +96,9 @@ module {
 // CHECK-NEXT:   %[[TASK:.*]] = call ptr @__kmpc_omp_task_alloc(ptr @[[IDENT]], i32 %[[THREAD_NUM]], i32 1, i64 40, i64 32, ptr @test..omp_par)
 // CHECK-NEXT:   %[[TASK_DATA:.*]] = load ptr, ptr %[[TASK]], align 8
 // CHECK-NEXT:   call void @llvm.memcpy.p0.p0.i64(ptr align 1 %[[TASK_DATA]], ptr align 1 %[[STRUCT_ARG]], i64 32, i1 false)
-// CHECK-NEXT:   %[[TASK_LB_ADDR:.*]] = getelementptr { i64, i64, i64, ptr }, ptr %[[TASK_DATA]], i32 0, i32 0
-// CHECK-NEXT:   %[[TASK_UB_ADDR:.*]] = getelementptr { i64, i64, i64, ptr }, ptr %[[TASK_DATA]], i32 0, i32 1
-// CHECK-NEXT:   %[[TASK_STEP_ADDR:.*]] = getelementptr { i64, i64, i64, ptr }, ptr %[[TASK_DATA]], i32 0, i32 2
+// CHECK-NEXT:   %[[TASK_LB_ADDR:.*]] = getelementptr i8, ptr %[[TASK_DATA]], i64 0
+// CHECK-NEXT:   %[[TASK_UB_ADDR:.*]] = getelementptr i8, ptr %[[TASK_DATA]], i64 8
+// CHECK-NEXT:   %[[TASK_STEP_ADDR:.*]] = getelementptr i8, ptr %[[TASK_DATA]], i64 16
 // CHECK-NEXT:   %[[TASK_STEP:.*]] = load i64, ptr %[[TASK_STEP_ADDR]], align 4
 // CHECK-NEXT:   call void @__kmpc_taskloop(ptr @[[IDENT]], i32 %[[THREAD_NUM]], ptr %[[TASK]], i32 1, ptr %[[TASK_LB_ADDR]], ptr %[[TASK_UB_ADDR]], i64 %[[TASK_STEP]], i32 1, i32 0, i64 0, ptr @omp_taskloop_dup)
 // CHECK-NEXT:   call void @__kmpc_end_taskgroup(ptr @[[IDENT]], i32 %[[THREAD_NUM]])
@@ -189,10 +189,10 @@ module {
 // CHECK-LABEL: define internal void @omp_taskloop_dup(
 // CHECK-SAME:     ptr %[[DEST_TASK:.*]], ptr %[[SRC_TASK:.*]], i32 %[[LASTPRIVATE_FLAG:.*]]) {
 // CHECK-NEXT: entry:
-// CHECK-NEXT:   %[[DEST_TASK_DATA:.*]] = getelementptr { %struct.kmp_task_ompbuilder_t, { i64, i64, i64, ptr } }, ptr %[[DEST_TASK]], i32 0, i32 1
-// CHECK-NEXT:   %[[DEST_CONTEXT_ADDR:.*]] = getelementptr { i64, i64, i64, ptr }, ptr %[[DEST_TASK_DATA]], i32 0, i32 3
-// CHECK-NEXT:   %[[SRC_TASK_DATA:.*]] = getelementptr { %struct.kmp_task_ompbuilder_t, { i64, i64, i64, ptr } }, ptr %[[SRC_TASK]], i32 0, i32 1
-// CHECK-NEXT:   %[[SRC_CONTEXT_ADDR:.*]] = getelementptr { i64, i64, i64, ptr }, ptr %[[SRC_TASK_DATA]], i32 0, i32 3
+// CHECK-NEXT:   %[[DEST_TASK_DATA:.*]] = getelementptr i8, ptr %[[DEST_TASK]], i64 40
+// CHECK-NEXT:   %[[DEST_CONTEXT_ADDR:.*]] = getelementptr i8, ptr %[[DEST_TASK_DATA]], i64 24
+// CHECK-NEXT:   %[[SRC_TASK_DATA:.*]] = getelementptr i8, ptr %[[SRC_TASK]], i64 40
+// CHECK-NEXT:   %[[SRC_CONTEXT_ADDR:.*]] = getelementptr i8, ptr %[[SRC_TASK_DATA]], i64 24
 // CHECK-NEXT:   %[[SRC_CONTEXT:.*]] = load ptr, ptr %[[SRC_CONTEXT_ADDR]], align 8
 // CHECK-NEXT:   %[[DEST_CONTEXT:.*]] = tail call ptr @malloc(i64 16)
 // CHECK-NEXT:   store ptr %[[DEST_CONTEXT]], ptr %[[DEST_CONTEXT_ADDR]], align 8

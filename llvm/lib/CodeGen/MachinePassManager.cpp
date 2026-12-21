@@ -25,7 +25,7 @@ AnalysisKey FunctionAnalysisManagerMachineFunctionProxy::Key;
 
 namespace llvm {
 template class LLVM_EXPORT_TEMPLATE AnalysisManager<MachineFunction>;
-template class PassManager<MachineFunction>;
+template class LLVM_EXPORT_TEMPLATE PassManager<MachineFunction>;
 template class LLVM_EXPORT_TEMPLATE
     InnerAnalysisManagerProxy<MachineFunctionAnalysisManager, Module>;
 template class LLVM_EXPORT_TEMPLATE
@@ -140,25 +140,6 @@ void FunctionToMachineFunctionPassAdaptor::printPipeline(
   OS << ')';
 }
 
-template <>
-PreservedAnalyses
-PassManager<MachineFunction>::run(MachineFunction &MF,
-                                  AnalysisManager<MachineFunction> &MFAM) {
-  PassInstrumentation PI = MFAM.getResult<PassInstrumentationAnalysis>(MF);
-  PreservedAnalyses PA = PreservedAnalyses::all();
-  for (auto &Pass : Passes) {
-    if (!PI.runBeforePass<MachineFunction>(*Pass, MF))
-      continue;
-
-    PreservedAnalyses PassPA = Pass->run(MF, MFAM);
-    MFAM.invalidate(MF, PassPA);
-    PI.runAfterPass(*Pass, MF, PassPA);
-    PA.intersect(std::move(PassPA));
-  }
-  PA.preserveSet<AllAnalysesOn<MachineFunction>>();
-  return PA;
-}
-
 PreservedAnalyses llvm::getMachineFunctionPassPreservedAnalyses() {
   PreservedAnalyses PA;
   // Machine function passes are not allowed to modify the LLVM
@@ -166,4 +147,10 @@ PreservedAnalyses llvm::getMachineFunctionPassPreservedAnalyses() {
   PA.template preserveSet<AllAnalysesOn<Module>>();
   PA.template preserveSet<AllAnalysesOn<Function>>();
   return PA;
+}
+
+template <>
+void llvm::printIRUnitNameForStackTrace<MachineFunction>(
+    raw_ostream &OS, const MachineFunction &IR) {
+  OS << "machine-function \"" << IR.getName() << "\"";
 }
