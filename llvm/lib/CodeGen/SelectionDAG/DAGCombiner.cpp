@@ -134,13 +134,15 @@ static const MDNode *getCommonMemCacheHint(const RangeT &Nodes) {
     /// The worklist will not contain duplicates but may contain null entries
     /// due to nodes being deleted from the underlying DAG. For fast lookup and
     /// deduplication, the index of the node in this vector is stored in the
-    /// node in SDNode::CombinerWorklistIndex.
+    /// node, see SDNode::getCombinerWorklistIndex().
     SmallVector<SDNode *, 64> Worklist;
 
     /// This records all nodes attempted to be added to the worklist since we
-    /// considered a new worklist entry. As we keep do not add duplicate nodes
-    /// in the worklist, this is different from the tail of the worklist.
-    SmallSetVector<SDNode *, 32> PruningList;
+    /// considered a new worklist entry. As we do not add duplicate nodes
+    /// in the worklist, this is different from the tail of the worklist. For
+    /// fast deduplication, whether a node is in this list is stored in the
+    /// node, see SDNode::isInCombinerPruningList().
+    SmallVector<SDNode *, 32> PruningList;
 
     /// Map from candidate StoreNode to the pair of RootNode and count.
     /// The count is used to track how many times we have seen the StoreNode
@@ -178,6 +180,7 @@ static const MDNode *getCommonMemCacheHint(const RangeT &Nodes) {
       // Check any nodes added to the worklist to see if they are prunable.
       while (!PruningList.empty()) {
         auto *N = PruningList.pop_back_val();
+        N->setInCombinerPruningList(false);
         if (N->use_empty())
           recursivelyDeleteUnusedNodes(N);
       }
@@ -217,7 +220,10 @@ static const MDNode *getCommonMemCacheHint(const RangeT &Nodes) {
 
     void ConsiderForPruning(SDNode *N) {
       // Mark this for potential pruning.
-      PruningList.insert(N);
+      if (N->isInCombinerPruningList())
+        return;
+      N->setInCombinerPruningList(true);
+      PruningList.push_back(N);
     }
 
     /// Add to the worklist making sure its instance is at the back (next to be
@@ -246,7 +252,10 @@ static const MDNode *getCommonMemCacheHint(const RangeT &Nodes) {
 
     /// Remove all instances of N from the worklist.
     void removeFromWorklist(SDNode *N) {
-      PruningList.remove(N);
+      if (N->isInCombinerPruningList()) {
+        llvm::erase(PruningList, N);
+        N->setInCombinerPruningList(false);
+      }
       StoreRootCountMap.erase(N);
 
       int WorklistIndex = N->getCombinerWorklistIndex();
@@ -1919,6 +1928,8 @@ void DAGCombiner::Run(CombineLevel AtLevel) {
     // operands which have lost a user to the worklist.
     recursivelyDeleteUnusedNodes(N);
   }
+
+  assert(PruningList.empty() && "Nodes left marked as in the pruning list");
 
   // If the root changed (e.g. it was a dead load, update the root).
   DAG.setRoot(Dummy.getValue());

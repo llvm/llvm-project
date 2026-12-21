@@ -709,6 +709,8 @@ enum CPol {
   TH_TYPE_STORE = 1 << 28,  // TH_STORE policy
   TH_TYPE_ATOMIC = 1 << 29, // TH_ATOMIC policy
   TH_REAL_BYPASS = 1 << 30, // is TH=3 bypass policy or not
+  // A numeric TH, encoded as is.
+  TH_TYPE_RAW = TH_TYPE_LOAD | TH_TYPE_STORE | TH_TYPE_ATOMIC,
   // TH_PREFETCH policy
   TH_TYPE_PREFETCH = 1 << 26,
 
