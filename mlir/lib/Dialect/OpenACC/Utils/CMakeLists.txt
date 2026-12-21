@@ -1,6 +1,9 @@
 add_mlir_dialect_library(MLIROpenACCUtils
   OpenACCUtils.cpp
   OpenACCUtilsCG.cpp
+  OpenACCParallelNest.cpp
+  OpenACCLaunchPlan.cpp
+  OpenACCParallelPlan.cpp
   OpenACCUtilsGPU.cpp
   OpenACCUtilsLoop.cpp
   OpenACCUtilsReduction.cpp
@@ -11,20 +14,13 @@ add_mlir_dialect_library(MLIROpenACCUtils
   ADDITIONAL_HEADER_DIRS
   ${MLIR_MAIN_INCLUDE_DIR}/mlir/Dialect/OpenACC
 
-  DEPENDS
-  MLIROpenACCPassIncGen
-  MLIROpenACCOpsIncGen
-  MLIROpenACCEnumsIncGen
-  MLIROpenACCAttributesIncGen
-  MLIROpenACCMPOpsInterfacesIncGen
-  MLIROpenACCOpsInterfacesIncGen
-  MLIROpenACCTypeInterfacesIncGen
-
   LINK_LIBS PUBLIC
   MLIRArithDialect
   MLIRArithUtils
+  MLIRCallInterfaces
   MLIRComplexDialect
   MLIRDataLayoutInterfaces
+  MLIRFunctionInterfaces
   MLIRGPUDialect
   MLIRLLVMDialect
   MLIRMemRefDialect
@@ -32,6 +28,7 @@ add_mlir_dialect_library(MLIROpenACCUtils
   MLIRIR
   MLIRSCFDialect
   MLIRSCFUtils
+  MLIRSideEffectInterfaces
   MLIRSupport
   MLIRTransformUtils
 )

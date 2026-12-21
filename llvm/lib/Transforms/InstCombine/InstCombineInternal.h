@@ -31,11 +31,11 @@
 #include "llvm/Support/KnownBits.h"
 #include "llvm/Support/KnownFPClass.h"
 #include "llvm/Transforms/InstCombine/InstCombiner.h"
+#include "llvm/Transforms/Utils/InstructionWorklist.h"
 #include "llvm/Transforms/Utils/Local.h"
 #include <cassert>
 
 #define DEBUG_TYPE "instcombine"
-#include "llvm/Transforms/Utils/InstructionWorklist.h"
 
 // Let's guesstimate that most often we will end up visiting/producing
 // fairly small number of new instructions.
@@ -805,6 +805,9 @@ public:
                                    const APInt &C);
   Instruction *foldICmpAddConstant(ICmpInst &Cmp, BinaryOperator *Add,
                                    const APInt &C);
+  Instruction *foldICmpAddLikeConstant(ICmpInst &Cmp, Value *X, const APInt &C2,
+                                       bool HasNUW, bool HasNSW,
+                                       const APInt &C);
   Instruction *foldICmpAndConstConst(ICmpInst &Cmp, BinaryOperator *And,
                                      const APInt &C1);
   Instruction *foldICmpAndShift(ICmpInst &Cmp, BinaryOperator *And,

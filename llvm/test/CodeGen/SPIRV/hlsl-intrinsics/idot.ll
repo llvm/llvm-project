@@ -15,6 +15,7 @@
 
 ; CHECK-DAG: %[[#int_8:]] = OpTypeInt 8
 ; CHECK-DAG: %[[#vec4_int_8:]] = OpTypeVector %[[#int_8]] 4
+; CHECK-DAG: %[[#vec8_int_8:]] = OpTypeVector %[[#int_8]] 8
 ; CHECK-DAG: %[[#int_16:]] = OpTypeInt 16
 ; CHECK-DAG: %[[#vec2_int_16:]] = OpTypeVector %[[#int_16]] 2
 ; CHECK-DAG: %[[#vec3_int_16:]] = OpTypeVector %[[#int_16]] 3
@@ -87,6 +88,18 @@ entry:
   ret i8 %dot
 }
 
+define noundef i8 @dot_uint8_t8(<8 x i8> noundef %a, <8 x i8> noundef %b) {
+entry:
+; CHECK: %[[#arg0:]] = OpFunctionParameter %[[#vec8_int_8]]
+; CHECK: %[[#arg1:]] = OpFunctionParameter %[[#vec8_int_8]]
+
+; CHECK-DOT: %[[#dot:]] = OpUDot %[[#int_8]] %[[#arg0]] %[[#arg1]]
+
+; CHECK-EXP: %[[#mul_vec:]] = OpIMul %[[#vec8_int_8]] %[[#arg0]] %[[#arg1]]
+  %dot = call i8 @llvm.spv.udot.v8i8(<8 x i8> %a, <8 x i8> %b)
+  ret i8 %dot
+}
+
 define noundef i16 @dot_uint16_t3(<3 x i16> noundef %a, <3 x i16> noundef %b) {
 entry:
 ; CHECK: %[[#arg0:]] = OpFunctionParameter %[[#vec3_int_16]]
@@ -142,6 +155,7 @@ declare i8 @llvm.spv.sdot.v4i8(<4 x i8>, <4 x i8>)
 declare i16 @llvm.spv.sdot.v2i16(<2 x i16>, <2 x i16>)
 declare i32 @llvm.spv.sdot.v4i32(<4 x i32>, <4 x i32>)
 declare i8 @llvm.spv.udot.v4i8(<4 x i8>, <4 x i8>)
+declare i8 @llvm.spv.udot.v8i8(<8 x i8>, <8 x i8>)
 declare i16 @llvm.spv.udot.v3i32(<3 x i16>, <3 x i16>)
 declare i32 @llvm.spv.udot.v4i32(<4 x i32>, <4 x i32>)
 declare i64 @llvm.spv.udot.v2i64(<2 x i64>, <2 x i64>)

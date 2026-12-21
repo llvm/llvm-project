@@ -9,6 +9,8 @@
 #ifndef LLDB_HOST_CONFIG_H
 #define LLDB_HOST_CONFIG_H
 
+#cmakedefine LLDB_CONFIGURATION_DEBUG
+
 #cmakedefine01 LLDB_EDITLINE_USE_WCHAR
 
 #cmakedefine01 LLDB_HAVE_EL_RFUNC_T
@@ -20,6 +22,8 @@
 #cmakedefine01 HAVE_PTSNAME_R
 
 #cmakedefine01 HAVE_GETEXECPATH
+
+#cmakedefine01 HAVE_CLOSE_RANGE
 
 #cmakedefine01 HAVE_PROCESS_VM_READV
 
@@ -38,8 +42,6 @@
 #cmakedefine01 CURSES_HAVE_NCURSES_CURSES_H
 
 #cmakedefine01 LLDB_ENABLE_LIBEDIT
-
-#cmakedefine01 LLDB_ENABLE_LIBXML2
 
 #cmakedefine01 LLDB_ENABLE_LUA
 

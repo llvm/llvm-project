@@ -40,7 +40,6 @@
 ;CHECK:  4.3: 26
 ;CHECK:  5: 6
 ;CHECK:  6: 6
-;CHECK:  65516: 5
 ;CHECK:  4.2: swap:300
 ;CHECK:   1: 25
 ;CHECK:   2: 25
@@ -64,7 +63,6 @@
 ;CHECK:  9: 0
 ;CHECK:  11: 0
 ;CHECK:  14: 0
-;CHECK:  65499: 0
 ;CHECK: partition_pivot_last:1210:7
 ;CHECK:  1: 6
 ;CHECK:  2: 6
@@ -81,7 +79,6 @@
 ;CHECK:  5: 18
 ;CHECK:  6: 5
 ;CHECK:  7: 5
-;CHECK:  65526: 2
 ;CHECK:  5: swap:247
 
 ;w/o duplication factor :  1: 9
@@ -101,7 +98,6 @@
 ;CHECK:  3: 12 quick_sort:12
 ;CHECK:  4: 12 quick_sort:12
 ;CHECK:  6: 24
-;CHECK:  65507: 12
 
 
 

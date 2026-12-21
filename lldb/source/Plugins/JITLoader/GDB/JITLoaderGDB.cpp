@@ -189,13 +189,18 @@ void JITLoaderGDB::SetJITBreakpoint(lldb_private::ModuleList &module_list) {
   LLDB_LOGF(log, "JITLoaderGDB::%s looking for JIT register hook",
             __FUNCTION__);
 
-  addr_t jit_addr = GetSymbolAddress(
+  const ProcessAddress jit_addr = GetSymbolAddress(
       module_list, ConstString("__jit_debug_register_code"), eSymbolTypeCode);
-  if (jit_addr == LLDB_INVALID_ADDRESS)
+  if (jit_addr.GetValue() == LLDB_INVALID_ADDRESS)
     return;
 
-  m_jit_descriptor_addr = GetSymbolAddress(
+  // The descriptor is read as memory, which a bare address names in the
+  // default address space only.
+  const ProcessAddress jit_descriptor_addr = GetSymbolAddress(
       module_list, ConstString("__jit_debug_descriptor"), eSymbolTypeData);
+  m_jit_descriptor_addr = jit_descriptor_addr.IsInDefaultAddressSpace()
+                              ? jit_descriptor_addr.GetValue()
+                              : LLDB_INVALID_ADDRESS;
   if (m_jit_descriptor_addr == LLDB_INVALID_ADDRESS) {
     LLDB_LOGF(log, "JITLoaderGDB::%s failed to find JIT descriptor address",
               __FUNCTION__);
@@ -206,6 +211,11 @@ void JITLoaderGDB::SetJITBreakpoint(lldb_private::ModuleList &module_list) {
 
   Breakpoint *bp =
       m_process->GetTarget().CreateBreakpoint(jit_addr, true, false).get();
+  if (!bp) {
+    LLDB_LOGF(log, "JITLoaderGDB::%s failed to set JIT breakpoint",
+              __FUNCTION__);
+    return;
+  }
   bp->SetCallback(JITDebugBreakpointHit, this, true);
   bp->SetBreakpointKind("jit-debug-register");
   m_jit_break_id = bp->GetID();
@@ -448,9 +458,9 @@ bool JITLoaderGDB::DidSetJITBreakpoint() const {
   return LLDB_BREAK_ID_IS_VALID(m_jit_break_id);
 }
 
-addr_t JITLoaderGDB::GetSymbolAddress(ModuleList &module_list,
-                                      ConstString name,
-                                      SymbolType symbol_type) const {
+ProcessAddress JITLoaderGDB::GetSymbolAddress(ModuleList &module_list,
+                                              ConstString name,
+                                              SymbolType symbol_type) const {
   SymbolContextList target_symbols;
   Target &target = m_process->GetTarget();
 
@@ -465,6 +475,5 @@ addr_t JITLoaderGDB::GetSymbolAddress(ModuleList &module_list,
   if (!jit_descriptor_addr.IsValid())
     return LLDB_INVALID_ADDRESS;
 
-  const addr_t jit_addr = jit_descriptor_addr.GetLoadAddress(&target);
-  return jit_addr;
+  return jit_descriptor_addr.GetProcessAddress(&target);
 }

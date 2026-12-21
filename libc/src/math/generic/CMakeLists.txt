@@ -2912,6 +2912,16 @@ add_entrypoint_object(
 )
 
 add_entrypoint_object(
+  rsqrtbf16
+  SRCS
+    rsqrtbf16.cpp
+  HDRS
+    ../rsqrtbf16.h
+  DEPENDS
+    libc.src.__support.math.rsqrtbf16
+)
+
+add_entrypoint_object(
   remquof
   SRCS
     remquof.cpp
@@ -3330,6 +3340,16 @@ add_entrypoint_object(
     ../isnanf16.h
   DEPENDS
     libc.src.__support.math.isnanf16
+)
+
+add_entrypoint_object(
+  isnanbf16
+  SRCS
+    isnanbf16.cpp
+  HDRS
+    ../isnanbf16.h
+  DEPENDS
+    libc.src.__support.math.isnanbf16
 )
 
 add_entrypoint_object(

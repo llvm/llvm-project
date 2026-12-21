@@ -68,6 +68,17 @@ static bool isLambda(const NamedDecl *ND) {
   return Record->isLambda();
 }
 
+/// Returns the GlobalDecl to mangle when \p D is referenced from a template
+/// argument or an expression. A kernel is referenced by its own name, not by
+/// the name of its host stub, so the name is the same in host and device
+/// compilation.
+static GlobalDecl getGlobalDeclForReference(const NamedDecl *D) {
+  if (const auto *FD = dyn_cast<FunctionDecl>(D);
+      FD && FD->isReferenceableKernel())
+    return GlobalDecl(FD, KernelReferenceKind::Kernel);
+  return GlobalDecl(D);
+}
+
 static const unsigned UnknownArity = ~0U;
 
 class ItaniumMangleContextImpl : public ItaniumMangleContext {
@@ -4974,7 +4985,7 @@ void CXXNameMangler::mangleRequirement(SourceLocation RequiresExprLoc,
     const auto *TR = cast<concepts::TypeRequirement>(Req);
     if (TR->isSubstitutionFailure())
       return HandleSubstitutionFailure(
-          TR->getSubstitutionDiagnostic()->DiagLoc);
+          TR->getSubstitutionDiagnostic()->getDiagLoc());
 
     Out << 'T';
     mangleType(TR->getType()->getType());
@@ -4986,7 +4997,7 @@ void CXXNameMangler::mangleRequirement(SourceLocation RequiresExprLoc,
     const auto *ER = cast<concepts::ExprRequirement>(Req);
     if (ER->isExprSubstitutionFailure())
       return HandleSubstitutionFailure(
-          ER->getExprSubstitutionDiagnostic()->DiagLoc);
+          ER->getExprSubstitutionDiagnostic()->getDiagLoc());
 
     Out << 'X';
     mangleExpression(ER->getExpr());
@@ -4998,7 +5009,7 @@ void CXXNameMangler::mangleRequirement(SourceLocation RequiresExprLoc,
       if (ER->getReturnTypeRequirement().isSubstitutionFailure())
         return HandleSubstitutionFailure(ER->getReturnTypeRequirement()
                                              .getSubstitutionDiagnostic()
-                                             ->DiagLoc);
+                                             ->getDiagLoc());
 
       Out << 'R';
       mangleTypeConstraint(ER->getReturnTypeRequirement().getTypeConstraint());
@@ -5071,7 +5082,7 @@ void CXXNameMangler::mangleExpression(const Expr *E, unsigned Arity,
     default:
       //  <expr-primary> ::= L <mangled-name> E # external name
       Out << 'L';
-      mangle(D);
+      mangle(getGlobalDeclForReference(D));
       Out << 'E';
       break;
 
@@ -6602,7 +6613,7 @@ void CXXNameMangler::mangleTemplateArgExpr(const Expr *E) {
     const ValueDecl *D = DRE->getDecl();
     if (isa<VarDecl>(D) || isa<FunctionDecl>(D)) {
       Out << 'L';
-      mangle(D);
+      mangle(getGlobalDeclForReference(D));
       Out << 'E';
       return;
     }
@@ -7034,7 +7045,7 @@ void CXXNameMangler::mangleValueInTemplateArg(QualType T, const APValue &V,
     QualType TypeSoFar = B.getType();
     if (auto *VD = B.dyn_cast<const ValueDecl*>()) {
       Out << 'L';
-      mangle(VD);
+      mangle(getGlobalDeclForReference(VD));
       Out << 'E';
     } else if (auto *E = B.dyn_cast<const Expr*>()) {
       NotPrimaryExpr();

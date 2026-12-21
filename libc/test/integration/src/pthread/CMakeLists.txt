@@ -243,7 +243,6 @@ add_integration_test(
   SRCS
     pthread_once_test.cpp
   DEPENDS
-    libc.hdr.stdint_proxy
     libc.include.pthread
     libc.src.pthread.pthread_once
     libc.src.pthread.pthread_mutex_destroy
@@ -253,6 +252,8 @@ add_integration_test(
     libc.src.pthread.pthread_create
     libc.src.pthread.pthread_join
     libc.src.__support.CPP.atomic
+    libc.src.__support.threads.callonce
+    libc.test.integration.src.__support.threads.thread_test_support
 )
 
 add_integration_test(

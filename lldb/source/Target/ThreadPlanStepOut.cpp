@@ -75,7 +75,7 @@ ThreadPlanStepOut::ThreadPlanStepOut(
   SetFlagsToDefault();
   SetupAvoidNoDebug(step_out_avoids_code_without_debug_info);
 
-  m_step_from_insn = thread.GetRegisterContext()->GetPC(0);
+  m_step_from_insn = thread.GetRegisterContext()->GetPCProcessAddress(0);
 
   StackFrameSP return_frame_sp =
       ComputeTargetFrame(thread, frame_idx, m_stepped_past_frames);
@@ -97,7 +97,7 @@ ThreadPlanStepOut::ThreadPlanStepOut(Thread &thread, bool stop_others,
       m_immediate_step_from_function(nullptr),
       m_calculate_return_value(gather_return_value) {
   SetFlagsToDefault();
-  m_step_from_insn = thread.GetRegisterContext()->GetPC(0);
+  m_step_from_insn = thread.GetRegisterContext()->GetPCProcessAddress(0);
 
   StackFrameSP return_frame_sp = thread.GetStackFrameAtIndex(frame_idx + 1);
   StackFrameSP immediate_return_from_sp =
@@ -159,22 +159,23 @@ void ThreadPlanStepOut::SetupReturnAddress(
         }
       }
     }
-    m_return_addr = return_address.GetLoadAddress(&m_process.GetTarget());
+    m_return_addr = return_address.GetProcessAddress(&m_process.GetTarget());
 
-    if (m_return_addr == LLDB_INVALID_ADDRESS)
+    if (m_return_addr.GetValue() == LLDB_INVALID_ADDRESS)
       return;
 
     // Perform some additional validation on the return address.
     uint32_t permissions = 0;
     Log *log = GetLog(LLDBLog::Step);
     if (!m_process.GetLoadAddressPermissions(m_return_addr, permissions)) {
-      LLDB_LOGF(log, "ThreadPlanStepOut(%p): Return address (0x%" PRIx64
-                ") permissions not found.", static_cast<void *>(this),
-                m_return_addr);
+      LLDB_LOG(log,
+               "ThreadPlanStepOut({0}): Return address ({1}) permissions not "
+               "found.",
+               static_cast<void *>(this), m_return_addr);
     } else if (!(permissions & ePermissionsExecutable)) {
       m_constructor_errors.Printf("Return address (0x%" PRIx64
                                   ") did not point to executable memory.",
-                                  m_return_addr);
+                                  m_return_addr.GetValue());
       LLDB_LOGF(log, "ThreadPlanStepOut(%p): %s", static_cast<void *>(this),
                 m_constructor_errors.GetData());
       return;
@@ -259,7 +260,7 @@ void ThreadPlanStepOut::GetDescription(Stream *s,
         tmp_address.Dump(s, &m_process, Address::DumpStyleResolvedDescription,
                          Address::DumpStyleLoadAddress);
       } else {
-        s->Printf("address 0x%" PRIx64 "", (uint64_t)m_step_from_insn);
+        s->Printf("address 0x%" PRIx64 "", m_step_from_insn.GetValue());
       }
 
       // FIXME: find some useful way to present the m_return_id, since there may
@@ -271,7 +272,7 @@ void ThreadPlanStepOut::GetDescription(Stream *s,
         tmp_address.Dump(s, &m_process, Address::DumpStyleResolvedDescription,
                          Address::DumpStyleLoadAddress);
       } else {
-        s->Printf("address 0x%" PRIx64 "", (uint64_t)m_return_addr);
+        s->Printf("address 0x%" PRIx64 "", m_return_addr.GetValue());
       }
 
       if (level == eDescriptionLevelVerbose)
@@ -427,6 +428,15 @@ bool ThreadPlanStepOut::ShouldStop(Event *event_ptr) {
       CalculateReturnValue();
       SetPlanComplete();
     } else {
+      // Delete our original step out to breakpoint here, since it
+      // has served its purpose, and will just cause unnecessary stops if the
+      // function this step was returning immediately to gets called on the way
+      // out of any of the functions as lldb steps out further past.
+      if (m_return_bp_id != LLDB_INVALID_BREAK_ID) {
+        GetTarget().RemoveBreakpointByID(m_return_bp_id);
+        m_return_bp_id = LLDB_INVALID_BREAK_ID;
+      }
+
       m_step_out_further_plan_sp =
           QueueStepOutFromHerePlan(m_flags, eFrameCompareOlder, m_status);
       done = false;

@@ -133,6 +133,8 @@ class RISCVAsmParser : public MCTargetAsmParser {
   // Helper to actually emit an instruction to the MCStreamer. Also, when
   // possible, compression of the instruction is performed.
   void emitToStreamer(MCStreamer &S, const MCInst &Inst);
+  void validateInstructionPreEmit(const MCInst &Inst,
+                                  const MCSubtargetInfo &STI);
 
   // Helper to emit a combination of LUI, ADDI(W), and SLLI instructions that
   // synthesize the desired immediate value into the destination register.
@@ -1219,12 +1221,12 @@ public:
   }
 
   static std::unique_ptr<RISCVOperand>
-  createRegReg(MCRegister BaseReg, MCRegister OffsetReg, SMLoc S) {
+  createRegReg(MCRegister BaseReg, MCRegister OffsetReg, SMLoc S, SMLoc E) {
     auto Op = std::make_unique<RISCVOperand>(KindTy::RegReg);
     Op->RegReg.BaseReg = BaseReg;
     Op->RegReg.OffsetReg = OffsetReg;
     Op->StartLoc = S;
-    Op->EndLoc = S;
+    Op->EndLoc = E;
     return Op;
   }
 
@@ -1471,6 +1473,9 @@ std::string RISCVAsmParser::getCustomOperandDiag(unsigned MatchError) {
   case Match_InvalidUImm9Lsb000:
     return Range(0, (1 << 9) - 8,
                  "immediate must be a multiple of 8 bytes in the range");
+  case Match_InvalidUImm9Lsb0000:
+    return Range(0, (1 << 9) - 16,
+                 "immediate must be a multiple of 16 bytes in the range");
   case Match_InvalidSImm8PLI_B:
     return Range(-(1 << 7), (1 << 8) - 1);
   case Match_InvalidSImm10:
@@ -1482,6 +1487,9 @@ std::string RISCVAsmParser::getCustomOperandDiag(unsigned MatchError) {
   case Match_InvalidUImm10Lsb00NonZero:
     return Range(4, (1 << 10) - 4,
                  "immediate must be a multiple of 4 bytes in the range");
+  case Match_InvalidUImm10Lsb0000:
+    return Range(0, (1 << 10) - 16,
+                 "immediate must be a multiple of 16 bytes in the range");
   case Match_InvalidSImm10Lsb0000NonZero:
     return Range(
         -(1 << 9), (1 << 9) - 16,
@@ -2770,10 +2778,11 @@ ParseStatus RISCVAsmParser::parseRegReg(OperandVector &Operands) {
     return Error(getLoc(), "expected GPR register");
   getLexer().Lex();
 
+  SMLoc E = getTok().getEndLoc();
   if (parseToken(AsmToken::RParen, "expected ')'"))
     return ParseStatus::Failure;
 
-  Operands.push_back(RISCVOperand::createRegReg(BaseReg, OffsetReg, S));
+  Operands.push_back(RISCVOperand::createRegReg(BaseReg, OffsetReg, S, E));
 
   return ParseStatus::Success;
 }
@@ -3491,14 +3500,55 @@ bool RISCVAsmParser::parseDirectiveVariantCC() {
   return false;
 }
 
+void RISCVAsmParser::validateInstructionPreEmit(const MCInst &Inst,
+                                                const MCSubtargetInfo &STI) {
+  // Ensure that we don't emit instructions with missing predicates or invalid
+  // register classes.
+  // TODO: ideally this code should be shared between targets.
+  RISCV_MC::verifyInstructionPredicates(Inst.getOpcode(), STI.getFeatureBits());
+  const MCRegisterInfo *MRI = getContext().getRegisterInfo();
+  unsigned HwMode = STI.getHwMode(MCSubtargetInfo::HwMode_RegInfo);
+  const MCInstrDesc &Desc = MII.get(Inst.getOpcode());
+  for (auto [I, Op] : enumerate(Inst.getOperands())) {
+    if (I < Desc.getNumOperands() && Op.isReg() && Op.getReg().isValid()) {
+      auto RCID = MII.getOpRegClassID(Desc.operands()[I], HwMode);
+      // Some instructions don't have a valid regclass, e.g. .insn_*
+      if (RCID == -1)
+        continue;
+      const MCRegisterClass &RegClass = MRI->getRegClass(RCID);
+      if (!RegClass.contains(Op.getReg())) {
+        SMLoc Loc = Inst.getLoc().isValid() ? Inst.getLoc() : getLoc();
+        getParser().printError(
+            Loc, MII.getName(Inst.getOpcode()) + " operand " + Twine(I + 1) +
+                     " register " + MRI->getName(Op.getReg()) +
+                     " is not a member of register class " +
+                     MRI->getRegClassName(&RegClass));
+        reportFatalInternalError("Attempting to emit invalid instruction. "
+                                 "Incorrect pseudo expansion?");
+      }
+    }
+  }
+}
+
 void RISCVAsmParser::emitToStreamer(MCStreamer &S, const MCInst &Inst) {
   MCInst CInst;
   bool Res = false;
   const MCSubtargetInfo &STI = getSTI();
+#ifdef EXPENSIVE_CHECKS
+  constexpr bool VerifyByDefault = true;
+#else
+  constexpr bool VerifyByDefault = false;
+#endif
+  bool VerifyMCInst = valueOr(CLOpts.verify_mcinst, VerifyByDefault);
+  if (VerifyMCInst)
+    validateInstructionPreEmit(Inst, STI);
   if (!STI.hasFeature(RISCV::FeatureExactAssembly))
     Res = RISCVRVC::compress(CInst, Inst, STI);
-  if (Res)
+  if (Res) {
     ++RISCVNumInstrsCompressed;
+    if (VerifyMCInst)
+      validateInstructionPreEmit(CInst, STI);
+  }
   S.emitInstruction((Res ? CInst : Inst), STI);
 }
 
@@ -4084,6 +4134,37 @@ bool RISCVAsmParser::validateInstruction(MCInst &Inst,
       return true;
   }
 
+  // A vector register cannot provide source operands with more than one EEW in
+  // a single instruction, and the mask register is read with EEW=1. So if v0 is
+  // used as the mask (or carry-in), it cannot also be a source with EEW!=1.
+  int MaskIdx = RISCV::getNamedOperandIdx(Opcode, RISCV::OpName::vm);
+  if (MaskIdx >= 0 && Inst.getOperand(MaskIdx).isReg() &&
+      Inst.getOperand(MaskIdx).getReg() == RISCV::V0) {
+    // These instructions read vs2 as a mask register, so EEW=1.
+    switch (Opcode) {
+    case RISCV::VCPOP_M:
+    case RISCV::VFIRST_M:
+    case RISCV::VMSBF_M:
+    case RISCV::VMSIF_M:
+    case RISCV::VMSOF_M:
+    case RISCV::VIOTA_M:
+      break;
+    default: {
+      for (auto OpName :
+           {RISCV::OpName::vs1, RISCV::OpName::vs2, RISCV::OpName::vs3}) {
+        int Idx = RISCV::getNamedOperandIdx(Opcode, OpName);
+        if (Idx < 0 || !Inst.getOperand(Idx).isReg())
+          continue;
+        if (Inst.getOperand(Idx).getReg() == RISCV::V0)
+          return Error(Operands[1]->getStartLoc(),
+                       "a source vector register group cannot overlap the "
+                       "mask register");
+      }
+      break;
+    }
+    }
+  }
+
   const MCInstrDesc &MCID = MII.get(Opcode);
   if (!(MCID.TSFlags & RISCVII::RVVConstraintMask))
     return false;
@@ -4140,8 +4221,7 @@ bool RISCVAsmParser::validateInstruction(MCInst &Inst,
     assert(VMIdx >= 0 && "No vm operand?");
 
     if (DestReg == RISCV::V0) {
-      if (MCID.operands()[Inst.getNumOperands() - 1].OperandType !=
-          RISCVOp::OPERAND_VMASK)
+      if (MCID.operands()[VMIdx].OperandType != RISCVOp::OPERAND_VMASK)
         return Error(Loc, "the destination vector register group cannot be V0");
 
       // Regardless masked or unmasked version, the number of operands is the

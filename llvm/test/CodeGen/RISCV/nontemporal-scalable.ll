@@ -658,7 +658,7 @@ define <vscale x 2 x i64> @test_nontemporal_masked_load_nxv2i64(ptr %p, <vscale 
 ; CHECK-RV32V-NEXT:    ntl.all
 ; CHECK-RV32V-NEXT:    vle64.v v8, (a0), v0.t
 ; CHECK-RV32V-NEXT:    ret
-  %1 = call <vscale x 2 x i64> @llvm.masked.load.nxv2i64.p0(ptr %p, i32 8, <vscale x 2 x i1> %m, <vscale x 2 x i64> zeroinitializer), !nontemporal !0
+  %1 = call <vscale x 2 x i64> @llvm.masked.load.nxv2i64.p0(ptr align 8 %p, <vscale x 2 x i1> %m, <vscale x 2 x i64> zeroinitializer), !nontemporal !0
   ret <vscale x 2 x i64> %1
 }
 
@@ -678,7 +678,7 @@ define <vscale x 2 x i64> @test_nontemporal_P1_masked_load_nxv2i64(ptr %p, <vsca
 ; CHECK-RV32V-NEXT:    ntl.p1
 ; CHECK-RV32V-NEXT:    vle64.v v8, (a0), v0.t
 ; CHECK-RV32V-NEXT:    ret
-  %1 = call <vscale x 2 x i64> @llvm.masked.load.nxv2i64.p0(ptr %p, i32 8, <vscale x 2 x i1> %m, <vscale x 2 x i64> zeroinitializer), !nontemporal !0, !riscv-nontemporal-domain !1
+  %1 = call <vscale x 2 x i64> @llvm.masked.load.nxv2i64.p0(ptr align 8 %p, <vscale x 2 x i1> %m, <vscale x 2 x i64> zeroinitializer), !nontemporal !0, !riscv-nontemporal-domain !1
   ret <vscale x 2 x i64> %1
 }
 
@@ -698,7 +698,7 @@ define <vscale x 2 x i64> @test_nontemporal_PALL_masked_load_nxv2i64(ptr %p, <vs
 ; CHECK-RV32V-NEXT:    ntl.pall
 ; CHECK-RV32V-NEXT:    vle64.v v8, (a0), v0.t
 ; CHECK-RV32V-NEXT:    ret
-  %1 = call <vscale x 2 x i64> @llvm.masked.load.nxv2i64.p0(ptr %p, i32 8, <vscale x 2 x i1> %m, <vscale x 2 x i64> zeroinitializer), !nontemporal !0, !riscv-nontemporal-domain !2
+  %1 = call <vscale x 2 x i64> @llvm.masked.load.nxv2i64.p0(ptr align 8 %p, <vscale x 2 x i1> %m, <vscale x 2 x i64> zeroinitializer), !nontemporal !0, !riscv-nontemporal-domain !2
   ret <vscale x 2 x i64> %1
 }
 
@@ -718,7 +718,7 @@ define <vscale x 2 x i64> @test_nontemporal_S1_masked_load_nxv2i64(ptr %p, <vsca
 ; CHECK-RV32V-NEXT:    ntl.s1
 ; CHECK-RV32V-NEXT:    vle64.v v8, (a0), v0.t
 ; CHECK-RV32V-NEXT:    ret
-  %1 = call <vscale x 2 x i64> @llvm.masked.load.nxv2i64.p0(ptr %p, i32 8, <vscale x 2 x i1> %m, <vscale x 2 x i64> zeroinitializer), !nontemporal !0, !riscv-nontemporal-domain !3
+  %1 = call <vscale x 2 x i64> @llvm.masked.load.nxv2i64.p0(ptr align 8 %p, <vscale x 2 x i1> %m, <vscale x 2 x i64> zeroinitializer), !nontemporal !0, !riscv-nontemporal-domain !3
   ret <vscale x 2 x i64> %1
 }
 
@@ -738,7 +738,7 @@ define <vscale x 2 x i64> @test_nontemporal_ALL_masked_load_nxv2i64(ptr %p, <vsc
 ; CHECK-RV32V-NEXT:    ntl.all
 ; CHECK-RV32V-NEXT:    vle64.v v8, (a0), v0.t
 ; CHECK-RV32V-NEXT:    ret
-  %1 = call <vscale x 2 x i64> @llvm.masked.load.nxv2i64.p0(ptr %p, i32 8, <vscale x 2 x i1> %m, <vscale x 2 x i64> zeroinitializer), !nontemporal !0, !riscv-nontemporal-domain !4
+  %1 = call <vscale x 2 x i64> @llvm.masked.load.nxv2i64.p0(ptr align 8 %p, <vscale x 2 x i1> %m, <vscale x 2 x i64> zeroinitializer), !nontemporal !0, !riscv-nontemporal-domain !4
   ret <vscale x 2 x i64> %1
 }
 
@@ -756,7 +756,7 @@ define void @test_nontemporal_masked_store_nxv2i64(ptr %p, <vscale x 2 x i64> %v
 ; CHECK-RV32V-NEXT:    ntl.all
 ; CHECK-RV32V-NEXT:    vse64.v v8, (a0), v0.t
 ; CHECK-RV32V-NEXT:    ret
-  call void @llvm.masked.store.nxv2i64.p0(<vscale x 2 x i64> %v, ptr %p, i32 8, <vscale x 2 x i1> %m), !nontemporal !0
+  call void @llvm.masked.store.nxv2i64.p0(<vscale x 2 x i64> %v, ptr align 8 %p, <vscale x 2 x i1> %m), !nontemporal !0
   ret void
 }
 
@@ -774,7 +774,7 @@ define void @test_nontemporal_P1_masked_store_nxv2i64(ptr %p, <vscale x 2 x i64>
 ; CHECK-RV32V-NEXT:    ntl.p1
 ; CHECK-RV32V-NEXT:    vse64.v v8, (a0), v0.t
 ; CHECK-RV32V-NEXT:    ret
-  call void @llvm.masked.store.nxv2i64.p0(<vscale x 2 x i64> %v, ptr %p, i32 8, <vscale x 2 x i1> %m), !nontemporal !0, !riscv-nontemporal-domain !1
+  call void @llvm.masked.store.nxv2i64.p0(<vscale x 2 x i64> %v, ptr align 8 %p, <vscale x 2 x i1> %m), !nontemporal !0, !riscv-nontemporal-domain !1
   ret void
 }
 
@@ -792,7 +792,7 @@ define void @test_nontemporal_PALL_masked_store_nxv2i64(ptr %p, <vscale x 2 x i6
 ; CHECK-RV32V-NEXT:    ntl.pall
 ; CHECK-RV32V-NEXT:    vse64.v v8, (a0), v0.t
 ; CHECK-RV32V-NEXT:    ret
-  call void @llvm.masked.store.nxv2i64.p0(<vscale x 2 x i64> %v, ptr %p, i32 8, <vscale x 2 x i1> %m), !nontemporal !0, !riscv-nontemporal-domain !2
+  call void @llvm.masked.store.nxv2i64.p0(<vscale x 2 x i64> %v, ptr align 8 %p, <vscale x 2 x i1> %m), !nontemporal !0, !riscv-nontemporal-domain !2
   ret void
 }
 
@@ -810,7 +810,7 @@ define void @test_nontemporal_S1_masked_store_nxv2i64(ptr %p, <vscale x 2 x i64>
 ; CHECK-RV32V-NEXT:    ntl.s1
 ; CHECK-RV32V-NEXT:    vse64.v v8, (a0), v0.t
 ; CHECK-RV32V-NEXT:    ret
-  call void @llvm.masked.store.nxv2i64.p0(<vscale x 2 x i64> %v, ptr %p, i32 8, <vscale x 2 x i1> %m), !nontemporal !0, !riscv-nontemporal-domain !3
+  call void @llvm.masked.store.nxv2i64.p0(<vscale x 2 x i64> %v, ptr align 8 %p, <vscale x 2 x i1> %m), !nontemporal !0, !riscv-nontemporal-domain !3
   ret void
 }
 
@@ -828,7 +828,7 @@ define void @test_nontemporal_ALL_masked_store_nxv2i64(ptr %p, <vscale x 2 x i64
 ; CHECK-RV32V-NEXT:    ntl.all
 ; CHECK-RV32V-NEXT:    vse64.v v8, (a0), v0.t
 ; CHECK-RV32V-NEXT:    ret
-  call void @llvm.masked.store.nxv2i64.p0(<vscale x 2 x i64> %v, ptr %p, i32 8, <vscale x 2 x i1> %m), !nontemporal !0, !riscv-nontemporal-domain !4
+  call void @llvm.masked.store.nxv2i64.p0(<vscale x 2 x i64> %v, ptr align 8 %p, <vscale x 2 x i1> %m), !nontemporal !0, !riscv-nontemporal-domain !4
   ret void
 }
 
