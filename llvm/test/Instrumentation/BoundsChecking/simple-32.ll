@@ -4,8 +4,10 @@ target datalayout = "e-p:32:32:32-i1:8:8-i8:8:8-i16:16:16-i32:32:32-i64:32:64-f3
 
 %struct.s2_packed = type <{ i64, i32, i32, i32, i16, i8 }>
 
+; An access that is larger than the alloca allocation size, but smaller than
+; its alignment should still trap.
 ; CHECK-LABEL: @f
-; CHECK-NOT: trap
+; CHECK: call void @llvm.trap()
 define i16 @f() {
 entry:
   %packed1 = alloca %struct.s2_packed, align 8

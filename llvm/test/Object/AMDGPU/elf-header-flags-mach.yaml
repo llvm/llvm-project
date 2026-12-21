@@ -206,6 +206,10 @@
 # RUN: llvm-readobj -S --file-headers %t.o.AMDGCN_GFX1251 | FileCheck --check-prefixes=ELF-AMDGCN-ALL,ELF-AMDGCN-GFX1251 %s
 # RUN: obj2yaml %t.o.AMDGCN_GFX1251 | FileCheck --check-prefixes=YAML-AMDGCN-ALL,YAML-AMDGCN-GFX1251 %s
 
+# RUN: sed -e 's/<BITS>/64/' -e 's/<MACH>/AMDGCN_GFX1260/' %s | yaml2obj -o %t.o.AMDGCN_GFX1260
+# RUN: llvm-readobj -S --file-headers %t.o.AMDGCN_GFX1260 | FileCheck --check-prefixes=ELF-AMDGCN-ALL,ELF-AMDGCN-GFX1260 %s
+# RUN: obj2yaml %t.o.AMDGCN_GFX1260 | FileCheck --check-prefixes=YAML-AMDGCN-ALL,YAML-AMDGCN-GFX1260 %s
+
 # RUN: sed -e 's/<BITS>/64/' -e 's/<MACH>/AMDGCN_GFX1310/' %s | yaml2obj -o %t.o.AMDGCN_GFX1310
 # RUN: llvm-readobj -S --file-headers %t.o.AMDGCN_GFX1310 | FileCheck --check-prefixes=ELF-AMDGCN-ALL,ELF-AMDGCN-GFX1310 %s
 # RUN: obj2yaml %t.o.AMDGCN_GFX1310 | FileCheck --check-prefixes=YAML-AMDGCN-ALL,YAML-AMDGCN-GFX1310 %s
@@ -409,6 +413,9 @@
 
 # ELF-AMDGCN-GFX1251:   EF_AMDGPU_MACH_AMDGCN_GFX1251 (0x5A)
 # YAML-AMDGCN-GFX1251:  Flags: [ EF_AMDGPU_MACH_AMDGCN_GFX1251 ]
+
+# ELF-AMDGCN-GFX1260:   EF_AMDGPU_MACH_AMDGCN_GFX1260 (0x60)
+# YAML-AMDGCN-GFX1260:  Flags: [ EF_AMDGPU_MACH_AMDGCN_GFX1260 ]
 
 # ELF-AMDGCN-GFX1310:   EF_AMDGPU_MACH_AMDGCN_GFX1310 (0x50)
 # YAML-AMDGCN-GFX1310:  Flags: [ EF_AMDGPU_MACH_AMDGCN_GFX1310 ]

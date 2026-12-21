@@ -13,8 +13,8 @@ define i32 @f(i32 noundef %x) {
 ; CHECK:       [[SWITCH_LOOKUP]]:
 ; CHECK-NEXT:    [[TMP1:%.*]] = zext nneg i32 [[X]] to i64
 ; CHECK-NEXT:    [[SWITCH_GEP:%.*]] = getelementptr inbounds nuw i8, ptr @switch.table.g, i64 [[TMP1]]
-; CHECK-NEXT:    [[SWITCH_LOAD:%.*]] = load i8, ptr [[SWITCH_GEP]], align 1
-; CHECK-NEXT:    [[SWITCH_EXT:%.*]] = zext i8 [[SWITCH_LOAD]] to i32
+; CHECK-NEXT:    [[SWITCH_LOAD:%.*]] = load i8, ptr [[SWITCH_GEP]], align 1, !range [[RNG0:![0-9]+]], !noundef [[META1:![0-9]+]]
+; CHECK-NEXT:    [[SWITCH_EXT:%.*]] = zext nneg i8 [[SWITCH_LOAD]] to i32
 ; CHECK-NEXT:    br label %[[SW_EPILOG]]
 ; CHECK:       [[SW_EPILOG]]:
 ; CHECK-NEXT:    [[X_ADDR_0:%.*]] = phi i32 [ [[SWITCH_EXT]], %[[SWITCH_LOOKUP]] ], [ 0, %[[ENTRY]] ]
@@ -75,3 +75,7 @@ sw.epilog:                                        ; preds = %sw.default, %sw.bb
   %1 = load i32, ptr %x.addr, align 4
   ret i32 %1
 }
+;.
+; CHECK: [[RNG0]] = !{i8 0, i8 2}
+; CHECK: [[META1]] = !{}
+;.

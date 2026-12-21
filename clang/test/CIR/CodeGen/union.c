@@ -86,13 +86,10 @@ int f2(void) {
 // CIR-NEXT:   cir.return %[[RET]] : !s32i
 
 // LLVM:      define{{.*}} i32 @f2()
-// LLVM-NEXT:   %[[RETVAL:.*]] = alloca i32, align 4
 // LLVM-NEXT:   %[[U:.*]] = alloca %union.U1, align 4
 // LLVM-NEXT:   store i32 42, ptr %[[U]], align 4
 // LLVM-NEXT:   %[[N_VAL:.*]] = load i32, ptr %[[U]], align 4
-// LLVM-NEXT:   store i32 %[[N_VAL]], ptr %[[RETVAL]], align 4
-// LLVM-NEXT:   %[[RET:.*]] = load i32, ptr %[[RETVAL]], align 4
-// LLVM-NEXT:   ret i32 %[[RET]]
+// LLVM-NEXT:   ret i32 %[[N_VAL]]
 
 //      OGCG: define{{.*}} i32 @f2()
 // OGCG-NEXT: entry:
@@ -158,7 +155,7 @@ void shouldGenerateUnionAccess(union U2 u) {
 // OGCG:      define{{.*}} void @shouldGenerateUnionAccess(i64 %[[ARG:.*]])
 // OGCG-NEXT: entry:
 // OGCG-NEXT:   %[[U:.*]] = alloca %union.U2, align 8
-// OGCG-NEXT:   %[[COERCE_DIVE:.*]] = getelementptr inbounds nuw %union.U2, ptr %[[U]], i32 0, i32 0
+// OGCG-NEXT:   %[[COERCE_DIVE:.*]] = getelementptr inbounds nuw i8, ptr %[[U]], i64 0
 // OGCG-NEXT:   store i64 %[[ARG]], ptr %[[COERCE_DIVE]], align 8
 // OGCG-NEXT:   store i8 0, ptr %[[U]], align 8
 // OGCG-NEXT:   %[[B_VAL:.*]] = load i8, ptr %[[U]], align 8
@@ -192,7 +189,7 @@ void f3(union U3 u) {
 // LLVM-NEXT:   store i40 %[[ARG]], ptr %[[COERCE]], align 8
 // LLVM-NEXT:   %[[U:.*]] = alloca %union.U3, align 1
 // LLVM-NEXT:   call void @llvm.memcpy.p0.p0.i64(ptr align 1 %[[U]], ptr align 8 %[[COERCE]], i64 5, i1 false)
-// LLVM-NEXT:   %[[ELEM_PTR:.*]] = getelementptr inbounds [5 x i8], ptr %[[U]], i64 0, i64 2
+// LLVM-NEXT:   %[[ELEM_PTR:.*]] = getelementptr inbounds i8, ptr %[[U]], i64 2
 // LLVM-NEXT:   store i8 0, ptr %[[ELEM_PTR]], align 1
 // LLVM-NEXT:   ret void
 
@@ -200,7 +197,7 @@ void f3(union U3 u) {
 // OGCG-NEXT: entry:
 // OGCG-NEXT:   %[[U:.*]] = alloca %union.U3, align 1
 // OGCG-NEXT:   store i40 %[[ARG]], ptr %[[U]], align 1
-// OGCG-NEXT:   %[[ARRAYIDX:.*]] = getelementptr inbounds [5 x i8], ptr %[[U]], i64 0, i64 2
+// OGCG-NEXT:   %[[ARRAYIDX:.*]] = getelementptr inbounds i8, ptr %[[U]], i64 2
 // OGCG-NEXT:   store i8 0, ptr %[[ARRAYIDX]], align 1
 // OGCG-NEXT:   ret void
 
@@ -226,7 +223,7 @@ void f5(union U4 u) {
 // LLVM-NEXT:   store i64 %[[ARG]], ptr %[[COERCE]], align 8
 // LLVM-NEXT:   %[[U:.*]] = alloca %union.U4, align 4
 // LLVM-NEXT:   call void @llvm.memcpy.p0.p0.i64(ptr align 4 %[[U]], ptr align 8 %[[COERCE]], i64 8, i1 false)
-// LLVM-NEXT:   %[[ELEM_PTR:.*]] = getelementptr inbounds [5 x i8], ptr %[[U]], i64 0, i64 4
+// LLVM-NEXT:   %[[ELEM_PTR:.*]] = getelementptr inbounds i8, ptr %[[U]], i64 4
 // LLVM-NEXT:   store i8 65, ptr %[[ELEM_PTR]], align 4
 // LLVM-NEXT:   ret void
 
@@ -234,6 +231,6 @@ void f5(union U4 u) {
 // OGCG-NEXT: entry:
 // OGCG-NEXT:   %[[U:.*]] = alloca %union.U4, align 4
 // OGCG-NEXT:   store i64 %[[ARG]], ptr %[[U]], align 4
-// OGCG-NEXT:   %[[ARRAYIDX:.*]] = getelementptr inbounds [5 x i8], ptr %[[U]], i64 0, i64 4
+// OGCG-NEXT:   %[[ARRAYIDX:.*]] = getelementptr inbounds i8, ptr %[[U]], i64 4
 // OGCG-NEXT:   store i8 65, ptr %[[ARRAYIDX]], align 4
 // OGCG-NEXT:   ret void

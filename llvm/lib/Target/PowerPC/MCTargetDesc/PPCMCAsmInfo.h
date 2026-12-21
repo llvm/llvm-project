@@ -22,8 +22,6 @@ namespace llvm {
 class Triple;
 
 class PPCELFMCAsmInfo : public MCAsmInfoELF {
-  void anchor() override;
-
 public:
   explicit PPCELFMCAsmInfo(bool is64Bit, const Triple &,
                            const MCTargetOptions &Options);

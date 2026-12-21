@@ -29,7 +29,6 @@
 #include "llvm/IR/ConstantRange.h"
 #include "llvm/IR/Constants.h"
 #include "llvm/IR/DataLayout.h"
-#include "llvm/IR/DebugInfo.h"
 #include "llvm/IR/Dominators.h"
 #include "llvm/IR/InstrTypes.h"
 #include "llvm/IR/Instructions.h"
@@ -376,6 +375,7 @@ public:
 // The actual implementation of the lazy analysis and update.
 class LazyValueInfoImpl {
   const bool PerPredRanges;
+  const unsigned MaxUsesToInspect;
 
   /// Cached results from previous queries
   LazyValueInfoCache TheCache;
@@ -493,10 +493,7 @@ public:
                                      BasicBlock *ToBB,
                                      Instruction *CtxI = nullptr);
 
-  ValueLatticeElement
-  getValueAtUse(const Use &U,
-                SmallVectorImpl<DbgVariableRecord *> *DebugUsers = nullptr,
-                bool AssumeFrozen = false);
+  ValueLatticeElement getValueAtUse(const Use &U, bool AssumeFrozen = false);
 
   /// Complete flush all previously computed values
   void clear() {
@@ -526,6 +523,7 @@ public:
   LazyValueInfoImpl(Function *F, AssumptionCache *AC, const DataLayout &DL,
                     Function *GuardDecl)
       : PerPredRanges(getAnalysisOptions(*F).lvi_per_pred_ranges),
+        MaxUsesToInspect(getAnalysisOptions(*F).lvi_max_uses_to_inspect),
         TheCache(F, PerPredRanges), AC(AC), DL(DL), GuardDecl(GuardDecl) {}
 };
 } // namespace llvm
@@ -692,12 +690,12 @@ LazyValueInfoImpl::solveBlockValueImpl(Value *Val, BasicBlock *BB) {
   return getFromRangeMetadata(BBI);
 }
 
-static void AddNonNullPointer(Value *Ptr, NonNullPointerSet &PtrSet,
-                              bool IsDereferenced = true) {
+static void AddNonNullPointer(Value *Ptr, NonNullPointerSet &PtrSet) {
   // TODO: Use NullPointerIsDefined instead.
+  // Only look through inbounds GEPs: a non-null result of a GEP without
+  // inbounds does not imply that its base pointer is non-null.
   if (Ptr->getType()->getPointerAddressSpace() == 0)
-    PtrSet.insert(IsDereferenced ? getUnderlyingObject(Ptr)
-                                 : Ptr->stripInBoundsOffsets());
+    PtrSet.insert(Ptr->stripInBoundsOffsets());
 }
 
 static void AddNonNullPointersByInstruction(
@@ -721,7 +719,7 @@ static void AddNonNullPointersByInstruction(
       if (U->getType()->isPointerTy() &&
           CB->paramHasNonNullAttr(CB->getArgOperandNo(&U),
                                   /*AllowUndefOrPoison=*/false))
-        AddNonNullPointer(U.get(), PtrSet, /*IsDereferenced=*/false);
+        AddNonNullPointer(U.get(), PtrSet);
     }
   }
 }
@@ -1485,12 +1483,20 @@ std::optional<ValueLatticeElement> LazyValueInfoImpl::getValueFromICmpCondition(
       return ValueLatticeElement::getRange(*CR);
   }
 
-  // a - b or ptrtoint(a) - ptrtoint(b) ==/!= 0 if a ==/!= b
+  // a - b or ptrtoaddr(a) - ptrtoaddr(b) ==/!= 0 if a ==/!= b
   Value *X, *Y;
   if (ICI->isEquality() && match(Val, m_Sub(m_Value(X), m_Value(Y)))) {
-    // Peek through ptrtoints
-    match(X, m_PtrToIntSameSize(DL, m_Value(X)));
-    match(Y, m_PtrToIntSameSize(DL, m_Value(Y)));
+    // Pointer icmp only compares address bits, so equality implies equality
+    // for <= address size and inequality implies inequality for >= address
+    // size.
+    if (LHS->getType()->isPtrOrPtrVectorTy()) {
+      unsigned AddrBits = DL.getAddressSizeInBits(LHS->getType());
+      if (EdgePred == ICmpInst::ICMP_EQ ? BitWidth <= AddrBits
+                                        : BitWidth >= AddrBits) {
+        match(X, m_PtrToIntOrAddr(m_Value(X)));
+        match(Y, m_PtrToIntOrAddr(m_Value(Y)));
+      }
+    }
     if ((X == LHS && Y == RHS) || (X == RHS && Y == LHS)) {
       Constant *NullVal = Constant::getNullValue(Val->getType());
       if (EdgePred == ICmpInst::ICMP_EQ)
@@ -1623,8 +1629,8 @@ static ValueLatticeElement constantFoldUser(User *Usr, Value *Op,
   if (auto *CI = dyn_cast<CastInst>(Usr)) {
     assert(CI->getOperand(0) == Op && "Operand 0 isn't Op");
     if (auto *C = dyn_cast_or_null<ConstantInt>(
-            simplifyCastInst(CI->getOpcode(), OpConst,
-                             CI->getDestTy(), DL))) {
+            simplifyCastInst(CI->getOpcode(), OpConst, CI->getDestTy(),
+                             /*IsNonNeg=*/false, DL))) {
       return ValueLatticeElement::getRange(ConstantRange(C->getValue()));
     }
   } else if (auto *BO = dyn_cast<BinaryOperator>(Usr)) {
@@ -1889,9 +1895,8 @@ getValueOnEdge(Value *V, BasicBlock *FromBB, BasicBlock *ToBB,
   return *Result;
 }
 
-ValueLatticeElement LazyValueInfoImpl::getValueAtUse(
-    const Use &U, SmallVectorImpl<DbgVariableRecord *> *DebugUsers,
-    bool AssumeFrozen) {
+ValueLatticeElement LazyValueInfoImpl::getValueAtUse(const Use &U,
+                                                     bool AssumeFrozen) {
   Value *V = U.get();
   auto *CtxI = cast<Instruction>(U.getUser());
   ValueLatticeElement VL = getValueInBlock(V, CtxI->getParent(), CtxI);
@@ -1900,14 +1905,9 @@ ValueLatticeElement LazyValueInfoImpl::getValueAtUse(
   // Check whether the only (possibly transitive) use of the value is in a
   // position where V can be constrained by a select or branch condition.
   const Use *CurrU = &U;
-  const unsigned MaxUsesToInspect = 6;
   for (unsigned I = 0; I < MaxUsesToInspect; ++I) {
     std::optional<ValueLatticeElement> CondVal;
     auto *CurrI = cast<Instruction>(CurrU->getUser());
-
-    // Collect debug users of this value that isn't the starting value
-    if (DebugUsers && CurrU != &U)
-      findDbgUsers(CurrU->get(), *DebugUsers);
 
     // All instructions on the one-use chain between the original use and CurrI
     // are speculatable and have a single user each, so they could be sunk to
@@ -2096,11 +2096,10 @@ ConstantRange LazyValueInfo::getConstantRange(Value *V, Instruction *CtxI,
   return Result.asConstantRange(V->getType(), UndefAllowed);
 }
 
-ConstantRange LazyValueInfo::getConstantRangeAtUse(
-    const Use &U, bool UndefAllowed,
-    SmallVectorImpl<DbgVariableRecord *> *DebugUsers, bool AssumeFrozen) {
-  ValueLatticeElement Result =
-      getOrCreateImpl().getValueAtUse(U, DebugUsers, AssumeFrozen);
+ConstantRange LazyValueInfo::getConstantRangeAtUse(const Use &U,
+                                                   bool UndefAllowed,
+                                                   bool AssumeFrozen) {
+  ValueLatticeElement Result = getOrCreateImpl().getValueAtUse(U, AssumeFrozen);
   return Result.asConstantRange(U->getType(), UndefAllowed);
 }
 

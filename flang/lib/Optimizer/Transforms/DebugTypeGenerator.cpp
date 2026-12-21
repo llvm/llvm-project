@@ -826,9 +826,14 @@ DebugTypeGenerator::convertType(mlir::Type Ty, mlir::LLVM::DIFileAttr fileAttr,
   mlir::MLIRContext *context = module.getContext();
   if (Ty.isInteger()) {
     unsigned bitWidth = Ty.getIntOrFloatBitWidth();
+    bool isUnsigned = Ty.isUnsignedInteger();
+    unsigned encoding =
+        isUnsigned ? llvm::dwarf::DW_ATE_unsigned : llvm::dwarf::DW_ATE_signed;
     return genBasicType(context,
-                        getBasicTypeName(context, "integer", bitWidth / 8),
-                        bitWidth, llvm::dwarf::DW_ATE_signed);
+                        getBasicTypeName(context,
+                                         isUnsigned ? "unsigned" : "integer",
+                                         bitWidth / 8),
+                        bitWidth, encoding);
   } else if (mlir::isa<mlir::FloatType>(Ty)) {
     unsigned bitWidth = Ty.getIntOrFloatBitWidth();
     unsigned kind = fir::mlirFloatTypeToKind(Ty).value_or(bitWidth / 8);
@@ -870,7 +875,8 @@ DebugTypeGenerator::convertType(mlir::Type Ty, mlir::LLVM::DIFileAttr fileAttr,
           convertType(funcTy.getResult(0), fileAttr, scope, declOp));
 
     for (mlir::Type paramTy : funcTy.getInputs())
-      types.push_back(convertType(paramTy, fileAttr, scope, declOp));
+      types.push_back(
+          convertType(fir::unwrapRefType(paramTy), fileAttr, scope, declOp));
 
     auto subroutineTy = mlir::LLVM::DISubroutineTypeAttr::get(
         context, /*callingConvention=*/0, types);

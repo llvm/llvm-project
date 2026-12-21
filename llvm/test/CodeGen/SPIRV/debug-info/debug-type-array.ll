@@ -9,19 +9,19 @@
 ; DebugTypeArray. This is checked by --implicit-check-not=DebugTypeMatrix.
 ; If Clang starts emitting matrix types, this will fail.
 
-; CHECK-SPIRV: [[ext:%[0-9]+]] = OpExtInstImport "NonSemantic.Shader.DebugInfo.100"
-; CHECK-SPIRV-DAG: [[void:%[0-9]+]] = OpTypeVoid
-; CHECK-SPIRV-DAG: [[i32:%[0-9]+]] = OpTypeInt 32 0
-; CHECK-SPIRV-DAG: [[str_float:%[0-9]+]] = OpString "float"
-; CHECK-SPIRV-DAG: [[c0:%[0-9]+]] = OpConstant [[i32]] 0{{$}}
-; CHECK-SPIRV-DAG: [[c3:%[0-9]+]] = OpConstant [[i32]] 3{{$}}
-; CHECK-SPIRV-DAG: [[c4:%[0-9]+]] = OpConstant [[i32]] 4{{$}}
-; CHECK-SPIRV-DAG: [[basic_float:%[0-9]+]] = OpExtInst [[void]] [[ext]] DebugTypeBasic [[str_float]]
-; CHECK-SPIRV-DAG: [[vec_float3:%[0-9]+]] = OpExtInst [[void]] [[ext]] DebugTypeVector [[basic_float]] [[c3]]
-; CHECK-SPIRV-DAG: OpExtInst [[void]] [[ext]] DebugTypeArray [[basic_float]] [[c4]]{{$}}
-; CHECK-SPIRV-DAG: OpExtInst [[void]] [[ext]] DebugTypeArray [[basic_float]] [[c4]] [[c3]]{{$}}
-; CHECK-SPIRV-DAG: OpExtInst [[void]] [[ext]] DebugTypeArray [[basic_float]] [[c0]]{{$}}
-; CHECK-SPIRV-DAG: OpExtInst [[void]] [[ext]] DebugTypeArray [[vec_float3]] [[c4]]{{$}}
+; CHECK-SPIRV: %[[#ext:]] = OpExtInstImport "NonSemantic.Shader.DebugInfo.100"
+; CHECK-SPIRV-DAG: %[[#void:]] = OpTypeVoid
+; CHECK-SPIRV-DAG: %[[#i32:]] = OpTypeInt 32 0
+; CHECK-SPIRV-DAG: %[[#str_float:]] = OpString "float"
+; CHECK-SPIRV-DAG: %[[#c0:]] = OpConstant %[[#i32]] 0{{$}}
+; CHECK-SPIRV-DAG: %[[#c3:]] = OpConstant %[[#i32]] 3{{$}}
+; CHECK-SPIRV-DAG: %[[#c4:]] = OpConstant %[[#i32]] 4{{$}}
+; CHECK-SPIRV-DAG: %[[#basic_float:]] = OpExtInst %[[#void]] %[[#ext]] DebugTypeBasic %[[#str_float]]
+; CHECK-SPIRV-DAG: %[[#vec_float3:]] = OpExtInst %[[#void]] %[[#ext]] DebugTypeVector %[[#basic_float]] %[[#c3]]
+; CHECK-SPIRV-DAG: OpExtInst %[[#void]] %[[#ext]] DebugTypeArray %[[#basic_float]] %[[#c4]]{{$}}
+; CHECK-SPIRV-DAG: OpExtInst %[[#void]] %[[#ext]] DebugTypeArray %[[#basic_float]] %[[#c4]] %[[#c3]]{{$}}
+; CHECK-SPIRV-DAG: OpExtInst %[[#void]] %[[#ext]] DebugTypeArray %[[#basic_float]] %[[#c0]]{{$}}
+; CHECK-SPIRV-DAG: OpExtInst %[[#void]] %[[#ext]] DebugTypeArray %[[#vec_float3]] %[[#c4]]{{$}}
 
 define spir_func void @test() !dbg !6 {
 entry:

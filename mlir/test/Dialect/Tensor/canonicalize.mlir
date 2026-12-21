@@ -657,6 +657,29 @@ func.func @extract_from_tensor.generate_sideeffects(%idx: index, %tensor: tensor
 
 // -----
 
+// The extract must return the value read before the store.
+
+// CHECK-LABEL: func @extract_from_tensor.generate_read_before_store(
+//       CHECK: %[[SNAPSHOT:.*]] = tensor.generate
+//  CHECK-NEXT:   %[[OLD:.*]] = memref.load
+//  CHECK-NEXT:   tensor.yield %[[OLD]]
+//       CHECK: memref.store
+//   CHECK-NOT: memref.load
+//       CHECK: %[[RESULT:.*]] = tensor.extract %[[SNAPSHOT]][]
+//  CHECK-NEXT: return %[[RESULT]]
+func.func @extract_from_tensor.generate_read_before_store(
+    %buf: memref<i32>, %new: i32) -> i32 {
+  %snapshot = tensor.generate {
+    %old = memref.load %buf[] : memref<i32>
+    tensor.yield %old : i32
+  } : tensor<i32>
+  memref.store %new, %buf[] : memref<i32>
+  %result = tensor.extract %snapshot[] : tensor<i32>
+  return %result : i32
+}
+
+// -----
+
 // CHECK-LABEL: @static_tensor.generate
 // CHECK-SAME: %[[SIZE1:.*]]: index, %[[SIZE4:.*]]: index)
 func.func @static_tensor.generate(%size1: index, %size4: index) -> tensor<3x?x?x7x?xindex> {
@@ -835,6 +858,34 @@ func.func @out_of_bounds_insert_slice(%src: tensor<5xf32>, %dst: tensor<10xf32>,
   %dst2 = tensor.cast %dst : tensor<10xf32> to tensor<?xf32>
   %r = tensor.insert_slice %src into %dst2[7] [5] [1] : tensor<5xf32> into tensor<?xf32>
   return %r : tensor<?xf32>
+}
+
+// -----
+
+// The constant size makes the slice out of bounds, so the size cannot be
+// folded. Ensure the source is not cast to a static type because the op
+// would no longer verify.
+// CHECK-LABEL: func @out_of_bounds_insert_slice
+//       CHECK:   tensor.insert_slice %{{.*}} into %{{.*}}[0] [%{{.*}}] [1] : tensor<?xf32> into tensor<5xf32>
+func.func @out_of_bounds_insert_slice(%src: tensor<?xf32>, %dst: tensor<5xf32>) -> tensor<5xf32> {
+  %c10 = arith.constant 10 : index
+  %r = tensor.insert_slice %src into %dst[0] [%c10] [1] : tensor<?xf32> into tensor<5xf32>
+  return %r : tensor<5xf32>
+}
+
+// -----
+
+// Same as above for tensor.parallel_insert_slice.
+// CHECK-LABEL: func @out_of_bounds_parallel_insert_slice
+//       CHECK:   tensor.parallel_insert_slice %{{.*}} into %{{.*}}[0] [%{{.*}}] [1] : tensor<?xf32> into tensor<5xf32>
+func.func @out_of_bounds_parallel_insert_slice(%src: tensor<?xf32>, %dst: tensor<5xf32>, %n: index) -> tensor<5xf32> {
+  %c10 = arith.constant 10 : index
+  %r = scf.forall (%i) in (%n) shared_outs(%o = %dst) -> (tensor<5xf32>) {
+    scf.forall.in_parallel {
+      tensor.parallel_insert_slice %src into %o[0] [%c10] [1] : tensor<?xf32> into tensor<5xf32>
+    }
+  }
+  return %r : tensor<5xf32>
 }
 
 // -----
@@ -1287,6 +1338,19 @@ func.func @fold_extract_constant_splat() -> (tensor<4x4xi32>) {
   %cst = arith.constant dense<42> : tensor<1024x1024xi32>
   %1 = tensor.extract_slice %cst[0,0] [4,4] [1, 1] : tensor<1024x1024xi32> to tensor<4x4xi32>
   return %1 : tensor<4x4xi32>
+}
+
+// -----
+
+// CHECK-LABEL: func @fold_extract_constant_splat_string
+//       CHECK:   %[[CST:.*]] = arith.constant dense<"a"> : tensor<2x!test.test_type>
+//   CHECK-NOT:   tensor.extract_slice
+//       CHECK:   return %[[CST]]
+func.func @fold_extract_constant_splat_string() -> tensor<2x!test.test_type> {
+  %cst = arith.constant dense<"a"> : tensor<4x!test.test_type>
+  %0 = tensor.extract_slice %cst[0] [2] [1]
+      : tensor<4x!test.test_type> to tensor<2x!test.test_type>
+  return %0 : tensor<2x!test.test_type>
 }
 
 // -----
@@ -1953,6 +2017,19 @@ func.func @reshape_splat_constant_float64() -> tensor<2x4x2xf64> {
 // CHECK-LABEL: @reshape_splat_constant_float64
 //       CHECK:   %[[CST:.*]] = arith.constant dense<{{.*}}> : tensor<2x4x2xf64>
 //   CHECK-NOT:   tensor.expand_shape
+//       CHECK:   return %[[CST]]
+
+// -----
+
+func.func @reshape_string_constant() -> tensor<2x!test.test_type> {
+  %c0 = arith.constant dense<[["a", "b"]]> : tensor<1x2x!test.test_type>
+  %0 = tensor.collapse_shape %c0 [[0, 1]]
+      : tensor<1x2x!test.test_type> into tensor<2x!test.test_type>
+  return %0 : tensor<2x!test.test_type>
+}
+// CHECK-LABEL: @reshape_string_constant
+//       CHECK:   %[[CST:.*]] = arith.constant dense<["a", "b"]> : tensor<2x!test.test_type>
+//   CHECK-NOT:   tensor.collapse_shape
 //       CHECK:   return %[[CST]]
 
 // -----

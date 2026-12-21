@@ -103,6 +103,9 @@ buffer_load_b32 v5, off, s[8:11], s3 offset:4095 lds
 buffer_load_b32 v5, v0, null, s3 offen offset:4095
 // NOGFX11: :[[@LINE-1]]:25: error: invalid operand for instruction
 
+buffer_load_b32 v[1:2], off, s[4:7], s1 notfe
+// NOGFX11: :[[@LINE-1]]:41: error: invalid operand for instruction
+
 buffer_load_d16_b16 v5, v0, null, s3 offen offset:4095
 // NOGFX11: :[[@LINE-1]]:29: error: invalid operand for instruction
 

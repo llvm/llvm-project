@@ -27,6 +27,7 @@
 #include "llvm/CodeGen/GlobalISel/GenericMachineInstrs.h"
 #include "llvm/CodeGen/GlobalISel/MIPatternMatch.h"
 #include "llvm/CodeGen/GlobalISel/Utils.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineFunctionAnalysisManager.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
 #include "llvm/CodeGen/MachinePassManager.h"
@@ -104,8 +105,6 @@ const RegBankLegalizeRules &getRules(const GCNSubtarget &ST) {
   auto [It, Inserted] = CacheForRuleSet.try_emplace(ST.getGeneration());
   if (Inserted)
     It->second = std::make_unique<RegBankLegalizeRules>(ST);
-  else
-    It->second->refreshRefs(ST);
   return *It->second;
 }
 

@@ -9,5 +9,4 @@ add_lldb_library(lldbPluginTypeSystemFortran PLUGIN
     lldbSymbol
     lldbTarget
     lldbUtility
-    lldbPluginSymbolFileDWARF
 )

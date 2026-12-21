@@ -17,6 +17,8 @@
 #include "clang/StaticAnalyzer/Core/PathSensitive/CallEvent.h"
 #include "clang/StaticAnalyzer/Core/PathSensitive/DynamicType.h"
 #include "clang/StaticAnalyzer/Core/PathSensitive/ExprEngine.h"
+#include "llvm/ADT/STLExtras.h"
+#include "llvm/ADT/SmallVectorExtras.h"
 #include "llvm/Support/raw_ostream.h"
 #include <optional>
 
@@ -69,8 +71,8 @@ ProgramStateManager::ProgramStateManager(ASTContext &Ctx,
   : Eng(ExprEng), EnvMgr(alloc), GDMFactory(alloc),
     svalBuilder(createSimpleSValBuilder(alloc, Ctx, *this)),
     CallEventMgr(new CallEventManager(alloc)), Alloc(alloc) {
-  StoreMgr = (*CreateSMgr)(*this);
-  ConstraintMgr = (*CreateCMgr)(*this, ExprEng);
+  StoreMgr = CreateSMgr(*this);
+  ConstraintMgr = CreateCMgr(*this, ExprEng);
 }
 
 // Out-of-line so unique_ptr members can use forward-declared types.
@@ -129,25 +131,26 @@ ProgramStateRef ProgramState::bindDefaultZero(SVal loc,
   return Mgr.getOwningEngine().processRegionChange(State, R, SF);
 }
 
-typedef ArrayRef<const MemRegion *> RegionList;
-typedef ArrayRef<SVal> ValueList;
+using RegionList = ArrayRef<const MemRegion *>;
+using ValueList = ArrayRef<SVal>;
 
 ProgramStateRef ProgramState::invalidateRegions(
-    RegionList Regions, ConstCFGElementRef Elem, unsigned Count,
-    const StackFrame *SF, bool CausedByPointerEscape, InvalidatedSymbols *IS,
-    const CallEvent *Call, RegionAndSymbolInvalidationTraits *ITraits) const {
-  SmallVector<SVal, 8> Values;
-  for (const MemRegion *Reg : Regions)
-    Values.push_back(loc::MemRegionVal(Reg));
+    RegionList Regions, const StackFrame *SF, bool CausedByPointerEscape,
+    InvalidatedSymbols *IS, const CallEvent *Call,
+    RegionAndSymbolInvalidationTraits *ITraits) const {
+  auto ToSVal = [](const MemRegion *Reg) -> SVal {
+    return loc::MemRegionVal(Reg);
+  };
+  auto Values = llvm::map_to_vector<8>(Regions, ToSVal);
 
-  return invalidateRegions(Values, Elem, Count, SF, CausedByPointerEscape, IS,
-                           Call, ITraits);
+  return invalidateRegions(Values, SF, CausedByPointerEscape, IS, Call,
+                           ITraits);
 }
 
 ProgramStateRef ProgramState::invalidateRegions(
-    ValueList Values, ConstCFGElementRef Elem, unsigned Count,
-    const StackFrame *SF, bool CausedByPointerEscape, InvalidatedSymbols *IS,
-    const CallEvent *Call, RegionAndSymbolInvalidationTraits *ITraits) const {
+    ValueList Values, const StackFrame *SF, bool CausedByPointerEscape,
+    InvalidatedSymbols *IS, const CallEvent *Call,
+    RegionAndSymbolInvalidationTraits *ITraits) const {
 
   ProgramStateManager &Mgr = getStateManager();
   ExprEngine &Eng = Mgr.getOwningEngine();
@@ -163,8 +166,8 @@ ProgramStateRef ProgramState::invalidateRegions(
   StoreManager::InvalidatedRegions TopLevelInvalidated;
   StoreManager::InvalidatedRegions Invalidated;
   const StoreRef &NewStore = Mgr.StoreMgr->invalidateRegions(
-      getStore(), Values, Elem, Count, SF, Call, *IS, *ITraits,
-      &TopLevelInvalidated, &Invalidated);
+      getStore(), Values, SF, Call, *IS, *ITraits, &TopLevelInvalidated,
+      &Invalidated);
 
   ProgramStateRef NewState = makeWithStore(NewStore);
 
@@ -573,11 +576,7 @@ bool ScanReachableSymbols::scan(nonloc::LazyCompoundVal val) {
 }
 
 bool ScanReachableSymbols::scan(nonloc::CompoundVal val) {
-  for (SVal V : val)
-    if (!scan(V))
-      return false;
-
-  return true;
+  return llvm::all_of(val, [this](SVal V) { return scan(V); });
 }
 
 bool ScanReachableSymbols::scan(const SymExpr *sym) {
@@ -663,9 +662,6 @@ bool ProgramState::scanReachableSymbols(
     llvm::iterator_range<region_iterator> Reachable,
     SymbolVisitor &visitor) const {
   ScanReachableSymbols S(this, visitor);
-  for (const MemRegion *R : Reachable) {
-    if (!S.scan(R))
-      return false;
-  }
-  return true;
+  return llvm::all_of(Reachable,
+                      [&S](const MemRegion *R) { return S.scan(R); });
 }

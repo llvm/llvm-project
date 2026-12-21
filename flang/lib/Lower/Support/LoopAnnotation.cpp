@@ -63,18 +63,25 @@ genLoopUnrollAndJamAttr(mlir::MLIRContext *context,
                                                {}, {});
 }
 
+// Directives that force vectorization also allow the vectorizer to reorder
+// floating-point operations (e.g. to vectorize reductions).
 static mlir::LLVM::LoopVectorizeAttr
 genLoopVectorizeAttr(mlir::MLIRContext *context, mlir::BoolAttr disableAttr,
                      mlir::BoolAttr scalableEnable,
                      mlir::IntegerAttr vectorWidth) {
   mlir::LLVM::LoopVectorizeAttr va;
-  if (disableAttr)
+  if (disableAttr) {
+    mlir::BoolAttr fpUnsafeEnable;
+    if (!disableAttr.getValue())
+      fpUnsafeEnable = mlir::BoolAttr::get(context, true);
     va = mlir::LLVM::LoopVectorizeAttr::get(context,
                                             /*disable=*/disableAttr,
                                             /*predicate=*/{},
                                             /*scalableEnable=*/scalableEnable,
-                                            /*vectorWidth=*/vectorWidth, {}, {},
-                                            {});
+                                            /*vectorWidth=*/vectorWidth,
+                                            /*fpUnsafeEnable=*/fpUnsafeEnable,
+                                            {}, {}, {});
+  }
   return va;
 }
 

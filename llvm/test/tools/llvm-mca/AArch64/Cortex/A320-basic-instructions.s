@@ -785,9 +785,9 @@
 # CHECK-NEXT:  1      4     1.00    *                   ldr	w3, #0
 # CHECK-NEXT:  1      4     1.00    *                   ldr	x29, #4
 # CHECK-NEXT:  1      4     1.00    *                   ldrsw	xzr, #-4
-# CHECK-NEXT:  1      4     1.00    *                   ldr	s0, #8
-# CHECK-NEXT:  1      4     1.00    *                   ldr	d0, #1048572
-# CHECK-NEXT:  1      4     1.00    *                   ldr	q0, #-1048576
+# CHECK-NEXT:  1      5     1.00    *                   ldr	s0, #8
+# CHECK-NEXT:  1      5     1.00    *                   ldr	d0, #1048572
+# CHECK-NEXT:  1      5     1.00    *                   ldr	q0, #-1048576
 # CHECK-NEXT:  1      4     1.00                  U     prfm	pldl1strm, #0
 # CHECK-NEXT:  1      4     1.00                  U     prfm	#25, #0
 # CHECK-NEXT:  2      5     2.00    *      *      U     stxrb	w18, w8, [sp]
@@ -842,11 +842,11 @@
 # CHECK-NEXT:  1      1     1.00           *            stur	s15, [x0, #255]
 # CHECK-NEXT:  1      1     1.00           *            stur	d31, [x5, #25]
 # CHECK-NEXT:  1      1     1.00           *            stur	q9, [x5]
-# CHECK-NEXT:  1      4     1.00    *                   ldur	b3, [sp]
-# CHECK-NEXT:  1      4     1.00    *                   ldur	h5, [x4, #-256]
-# CHECK-NEXT:  1      4     1.00    *                   ldur	s7, [x12, #-1]
-# CHECK-NEXT:  1      4     1.00    *                   ldur	d11, [x19, #4]
-# CHECK-NEXT:  1      4     1.00    *                   ldur	q13, [x1, #2]
+# CHECK-NEXT:  1      5     1.00    *                   ldur	b3, [sp]
+# CHECK-NEXT:  1      5     1.00    *                   ldur	h5, [x4, #-256]
+# CHECK-NEXT:  1      5     1.00    *                   ldur	s7, [x12, #-1]
+# CHECK-NEXT:  1      5     1.00    *                   ldur	d11, [x19, #4]
+# CHECK-NEXT:  1      5     1.00    *                   ldur	q13, [x1, #2]
 # CHECK-NEXT:  2      1     1.00           *            strb	w9, [x2], #255
 # CHECK-NEXT:  2      1     1.00           *            strb	w10, [x3], #1
 # CHECK-NEXT:  2      1     1.00           *            strb	w10, [x3], #-256
@@ -898,21 +898,21 @@
 # CHECK-NEXT:  2      1     1.00           *            str	d20, [x20], #255
 # CHECK-NEXT:  2      1     1.00           *            str	d23, [x23], #1
 # CHECK-NEXT:  2      1     1.00           *            str	d25, [x0], #-256
-# CHECK-NEXT:  2      4     1.00    *                   ldr	b0, [x0], #255
-# CHECK-NEXT:  2      4     1.00    *                   ldr	b3, [x3], #1
-# CHECK-NEXT:  2      4     1.00    *                   ldr	b5, [sp], #-256
-# CHECK-NEXT:  2      4     1.00    *                   ldr	h10, [x10], #255
-# CHECK-NEXT:  2      4     1.00    *                   ldr	h13, [x23], #1
-# CHECK-NEXT:  2      4     1.00    *                   ldr	h15, [sp], #-256
-# CHECK-NEXT:  2      4     1.00    *                   ldr	s20, [x20], #255
-# CHECK-NEXT:  2      4     1.00    *                   ldr	s23, [x23], #1
-# CHECK-NEXT:  2      4     1.00    *                   ldr	s25, [x0], #-256
-# CHECK-NEXT:  2      4     1.00    *                   ldr	d20, [x20], #255
-# CHECK-NEXT:  2      4     1.00    *                   ldr	d23, [x23], #1
-# CHECK-NEXT:  2      4     1.00    *                   ldr	d25, [x0], #-256
-# CHECK-NEXT:  2      4     1.00    *                   ldr	q20, [x1], #255
-# CHECK-NEXT:  2      4     1.00    *                   ldr	q23, [x9], #1
-# CHECK-NEXT:  2      4     1.00    *                   ldr	q25, [x20], #-256
+# CHECK-NEXT:  2      5     1.00    *                   ldr	b0, [x0], #255
+# CHECK-NEXT:  2      5     1.00    *                   ldr	b3, [x3], #1
+# CHECK-NEXT:  2      5     1.00    *                   ldr	b5, [sp], #-256
+# CHECK-NEXT:  2      5     1.00    *                   ldr	h10, [x10], #255
+# CHECK-NEXT:  2      5     1.00    *                   ldr	h13, [x23], #1
+# CHECK-NEXT:  2      5     1.00    *                   ldr	h15, [sp], #-256
+# CHECK-NEXT:  2      5     1.00    *                   ldr	s20, [x20], #255
+# CHECK-NEXT:  2      5     1.00    *                   ldr	s23, [x23], #1
+# CHECK-NEXT:  2      5     1.00    *                   ldr	s25, [x0], #-256
+# CHECK-NEXT:  2      5     1.00    *                   ldr	d20, [x20], #255
+# CHECK-NEXT:  2      5     1.00    *                   ldr	d23, [x23], #1
+# CHECK-NEXT:  2      5     1.00    *                   ldr	d25, [x0], #-256
+# CHECK-NEXT:  2      5     1.00    *                   ldr	q20, [x1], #255
+# CHECK-NEXT:  2      5     1.00    *                   ldr	q23, [x9], #1
+# CHECK-NEXT:  2      5     1.00    *                   ldr	q25, [x20], #-256
 # CHECK-NEXT:  2      1     1.00           *            str	q10, [x1], #255
 # CHECK-NEXT:  2      1     1.00           *            str	q22, [sp], #1
 # CHECK-NEXT:  2      1     1.00           *            str	q21, [x20], #-256
@@ -968,21 +968,21 @@
 # CHECK-NEXT:  2      1     1.00           *            str	d20, [x20, #255]!
 # CHECK-NEXT:  2      1     1.00           *            str	d23, [x23, #1]!
 # CHECK-NEXT:  2      1     1.00           *            str	d25, [x0, #-256]!
-# CHECK-NEXT:  2      4     1.00    *                   ldr	b0, [x0, #255]!
-# CHECK-NEXT:  2      4     1.00    *                   ldr	b3, [x3, #1]!
-# CHECK-NEXT:  2      4     1.00    *                   ldr	b5, [sp, #-256]!
-# CHECK-NEXT:  2      4     1.00    *                   ldr	h10, [x10, #255]!
-# CHECK-NEXT:  2      4     1.00    *                   ldr	h13, [x23, #1]!
-# CHECK-NEXT:  2      4     1.00    *                   ldr	h15, [sp, #-256]!
-# CHECK-NEXT:  2      4     1.00    *                   ldr	s20, [x20, #255]!
-# CHECK-NEXT:  2      4     1.00    *                   ldr	s23, [x23, #1]!
-# CHECK-NEXT:  2      4     1.00    *                   ldr	s25, [x0, #-256]!
-# CHECK-NEXT:  2      4     1.00    *                   ldr	d20, [x20, #255]!
-# CHECK-NEXT:  2      4     1.00    *                   ldr	d23, [x23, #1]!
-# CHECK-NEXT:  2      4     1.00    *                   ldr	d25, [x0, #-256]!
-# CHECK-NEXT:  2      4     1.00    *                   ldr	q20, [x1, #255]!
-# CHECK-NEXT:  2      4     1.00    *                   ldr	q23, [x9, #1]!
-# CHECK-NEXT:  2      4     1.00    *                   ldr	q25, [x20, #-256]!
+# CHECK-NEXT:  2      5     1.00    *                   ldr	b0, [x0, #255]!
+# CHECK-NEXT:  2      5     1.00    *                   ldr	b3, [x3, #1]!
+# CHECK-NEXT:  2      5     1.00    *                   ldr	b5, [sp, #-256]!
+# CHECK-NEXT:  2      5     1.00    *                   ldr	h10, [x10, #255]!
+# CHECK-NEXT:  2      5     1.00    *                   ldr	h13, [x23, #1]!
+# CHECK-NEXT:  2      5     1.00    *                   ldr	h15, [sp, #-256]!
+# CHECK-NEXT:  2      5     1.00    *                   ldr	s20, [x20, #255]!
+# CHECK-NEXT:  2      5     1.00    *                   ldr	s23, [x23, #1]!
+# CHECK-NEXT:  2      5     1.00    *                   ldr	s25, [x0, #-256]!
+# CHECK-NEXT:  2      5     1.00    *                   ldr	d20, [x20, #255]!
+# CHECK-NEXT:  2      5     1.00    *                   ldr	d23, [x23, #1]!
+# CHECK-NEXT:  2      5     1.00    *                   ldr	d25, [x0, #-256]!
+# CHECK-NEXT:  2      5     1.00    *                   ldr	q20, [x1, #255]!
+# CHECK-NEXT:  2      5     1.00    *                   ldr	q23, [x9, #1]!
+# CHECK-NEXT:  2      5     1.00    *                   ldr	q25, [x20, #-256]!
 # CHECK-NEXT:  2      1     1.00           *            str	q10, [x1, #255]!
 # CHECK-NEXT:  2      1     1.00           *            str	q22, [sp, #1]!
 # CHECK-NEXT:  2      1     1.00           *            str	q21, [x20, #-256]!
@@ -1028,12 +1028,12 @@
 # CHECK-NEXT:  1      1     1.00           *            strh	w17, [sp, #8190]
 # CHECK-NEXT:  1      1     1.00           *            strb	w23, [x3, #4095]
 # CHECK-NEXT:  1      1     1.00           *            strb	wzr, [x2]
-# CHECK-NEXT:  1      4     1.00    *                   ldr	b31, [sp, #4095]
-# CHECK-NEXT:  1      4     1.00    *                   ldr	h20, [x2, #8190]
-# CHECK-NEXT:  1      4     1.00    *                   ldr	s10, [x19, #16380]
-# CHECK-NEXT:  1      4     1.00    *                   ldr	d3, [x10, #32760]
+# CHECK-NEXT:  1      5     1.00    *                   ldr	b31, [sp, #4095]
+# CHECK-NEXT:  1      5     1.00    *                   ldr	h20, [x2, #8190]
+# CHECK-NEXT:  1      5     1.00    *                   ldr	s10, [x19, #16380]
+# CHECK-NEXT:  1      5     1.00    *                   ldr	d3, [x10, #32760]
 # CHECK-NEXT:  1      1     1.00           *            str	q12, [sp, #65520]
-# CHECK-NEXT:  1      4     1.00    *                   ldr	q14, [x6, #4624]
+# CHECK-NEXT:  1      5     1.00    *                   ldr	q14, [x6, #4624]
 # CHECK-NEXT:  1      4     1.00    *                   ldrb	w3, [sp, x5]
 # CHECK-NEXT:  1      4     1.00    *                   ldrb	w9, [x27, x6]
 # CHECK-NEXT:  1      4     1.00    *                   ldrsb	w10, [x30, x7]
@@ -1057,12 +1057,12 @@
 # CHECK-NEXT:  1      4     1.00    *                   ldrh	w18, [x22, w10, sxtw]
 # CHECK-NEXT:  1      1     1.00           *            strh	w19, [x21, wzr, sxtw #1]
 # CHECK-NEXT:  1      4     1.00    *                   ldr	b25, [x21, w8, uxtw]
-# CHECK-NEXT:  1      4     1.00    *                   ldr	b8, [x30, x10]
+# CHECK-NEXT:  1      5     1.00    *                   ldr	b8, [x30, x10]
 # CHECK-NEXT:  1      1     1.00           *            str	b14, [x13, x25]
 # CHECK-NEXT:  1      1     1.00           *            str	b30, [x16, w26, uxtw]
-# CHECK-NEXT:  1      4     1.00    *                   ldr	h3, [sp, x5]
-# CHECK-NEXT:  1      4     1.00    *                   ldr	h9, [x27, x6]
-# CHECK-NEXT:  1      4     1.00    *                   ldr	h10, [x30, x7, lsl #1]
+# CHECK-NEXT:  1      5     1.00    *                   ldr	h3, [sp, x5]
+# CHECK-NEXT:  1      5     1.00    *                   ldr	h9, [x27, x6]
+# CHECK-NEXT:  1      5     1.00    *                   ldr	h10, [x30, x7, lsl #1]
 # CHECK-NEXT:  1      1     1.00           *            str	h11, [x29, x3, sxtx]
 # CHECK-NEXT:  1      1     1.00           *            str	h12, [x28, xzr, sxtx]
 # CHECK-NEXT:  1      1     1.00           *            str	h13, [x27, x5, sxtx #1]
@@ -1077,7 +1077,7 @@
 # CHECK-NEXT:  1      1     1.00           *            str	s20, [x24, w10, uxtw]
 # CHECK-NEXT:  1      1     1.00           *            str	d5, [x26, x6]
 # CHECK-NEXT:  1      4     1.00    *                   ldr	w3, [sp, x5]
-# CHECK-NEXT:  1      4     1.00    *                   ldr	s9, [x27, x6]
+# CHECK-NEXT:  1      5     1.00    *                   ldr	s9, [x27, x6]
 # CHECK-NEXT:  1      4     1.00    *                   ldr	w10, [x30, x7, lsl #2]
 # CHECK-NEXT:  1      4     1.00    *                   ldr	w11, [x29, x3, sxtx]
 # CHECK-NEXT:  1      1     1.00           *            str	s12, [x28, xzr, sxtx]
@@ -1090,7 +1090,7 @@
 # CHECK-NEXT:  1      4     1.00    *                   ldrsw	x19, [x21, wzr, sxtw #2]
 # CHECK-NEXT:  1      4     1.00    *                   ldr	x3, [sp, x5]
 # CHECK-NEXT:  1      1     1.00           *            str	x9, [x27, x6]
-# CHECK-NEXT:  1      4     1.00    *                   ldr	d10, [x30, x7, lsl #3]
+# CHECK-NEXT:  1      5     1.00    *                   ldr	d10, [x30, x7, lsl #3]
 # CHECK-NEXT:  1      1     1.00           *            str	x11, [x29, x3, sxtx]
 # CHECK-NEXT:  1      4     1.00    *                   ldr	x12, [x28, xzr, sxtx]
 # CHECK-NEXT:  1      4     1.00    *                   ldr	x13, [x27, x5, sxtx #3]
@@ -1101,9 +1101,9 @@
 # CHECK-NEXT:  1      4     1.00    *                   ldr	x17, [x23, w9, sxtw]
 # CHECK-NEXT:  1      4     1.00    *                   ldr	x18, [x22, w10, sxtw]
 # CHECK-NEXT:  1      1     1.00           *            str	d19, [x21, wzr, sxtw #3]
-# CHECK-NEXT:  1      4     1.00    *                   ldr	q3, [sp, x5]
-# CHECK-NEXT:  1      4     1.00    *                   ldr	q9, [x27, x6]
-# CHECK-NEXT:  1      4     1.00    *                   ldr	q10, [x30, x7, lsl #4]
+# CHECK-NEXT:  1      5     1.00    *                   ldr	q3, [sp, x5]
+# CHECK-NEXT:  1      5     1.00    *                   ldr	q9, [x27, x6]
+# CHECK-NEXT:  1      5     1.00    *                   ldr	q10, [x30, x7, lsl #4]
 # CHECK-NEXT:  1      1     1.00           *            str	q11, [x29, x3, sxtx]
 # CHECK-NEXT:  1      1     1.00           *            str	q12, [x28, xzr, sxtx]
 # CHECK-NEXT:  1      1     1.00           *            str	q13, [x27, x5, sxtx #4]
@@ -1123,17 +1123,17 @@
 # CHECK-NEXT:  2      4     2.00    *                   ldp	x21, x29, [x2, #504]
 # CHECK-NEXT:  2      4     2.00    *                   ldp	x22, x23, [x3, #-512]
 # CHECK-NEXT:  2      4     2.00    *                   ldp	x24, x25, [x4, #8]
-# CHECK-NEXT:  2      4     2.00    *                   ldp	s29, s28, [sp, #252]
+# CHECK-NEXT:  1      5     1.00    *                   ldp	s29, s28, [sp, #252]
 # CHECK-NEXT:  1      1     1.00           *            stp	s27, s26, [sp, #-256]
-# CHECK-NEXT:  2      4     2.00    *                   ldp	s1, s2, [x3, #44]
+# CHECK-NEXT:  1      5     1.00    *                   ldp	s1, s2, [x3, #44]
 # CHECK-NEXT:  1      1     1.00           *            stp	d3, d5, [x9, #504]
 # CHECK-NEXT:  1      1     1.00           *            stp	d7, d11, [x10, #-512]
 # CHECK-NEXT:  1      1     1.00           *            stnp	x20, x16, [x8]
 # CHECK-NEXT:  1      1     1.00           *            stp	x3, x6, [x16]
-# CHECK-NEXT:  2      4     2.00    *                   ldp	d2, d3, [x30, #-8]
+# CHECK-NEXT:  1      5     1.00    *                   ldp	d2, d3, [x30, #-8]
 # CHECK-NEXT:  1      1     1.00           *            stp	q3, q5, [sp]
 # CHECK-NEXT:  1      1     1.00           *            stp	q17, q19, [sp, #1008]
-# CHECK-NEXT:  2      4     2.00    *                   ldp	q23, q29, [x1, #-1024]
+# CHECK-NEXT:  2      5     2.00    *                   ldp	q23, q29, [x1, #-1024]
 # CHECK-NEXT:  3      4     2.00    *                   ldp	w3, w5, [sp], #0
 # CHECK-NEXT:  2      1     1.00           *            stp	wzr, w9, [sp], #252
 # CHECK-NEXT:  3      4     2.00    *                   ldp	w2, wzr, [sp], #-256
@@ -1144,15 +1144,15 @@
 # CHECK-NEXT:  3      4     2.00    *                   ldp	x21, x29, [x2], #504
 # CHECK-NEXT:  3      4     2.00    *                   ldp	x22, x23, [x3], #-512
 # CHECK-NEXT:  3      4     2.00    *                   ldp	x24, x25, [x4], #8
-# CHECK-NEXT:  3      4     2.00    *                   ldp	s29, s28, [sp], #252
+# CHECK-NEXT:  2      5     1.00    *                   ldp	s29, s28, [sp], #252
 # CHECK-NEXT:  2      1     1.00           *            stp	s27, s26, [sp], #-256
-# CHECK-NEXT:  3      4     2.00    *                   ldp	s1, s2, [x3], #44
+# CHECK-NEXT:  2      5     1.00    *                   ldp	s1, s2, [x3], #44
 # CHECK-NEXT:  2      1     1.00           *            stp	d3, d5, [x9], #504
 # CHECK-NEXT:  2      1     1.00           *            stp	d7, d11, [x10], #-512
-# CHECK-NEXT:  3      4     2.00    *                   ldp	d2, d3, [x30], #-8
+# CHECK-NEXT:  2      5     1.00    *                   ldp	d2, d3, [x30], #-8
 # CHECK-NEXT:  2      1     1.00           *            stp	q3, q5, [sp], #0
 # CHECK-NEXT:  2      1     1.00           *            stp	q17, q19, [sp], #1008
-# CHECK-NEXT:  3      4     2.00    *                   ldp	q23, q29, [x1], #-1024
+# CHECK-NEXT:  3      5     2.00    *                   ldp	q23, q29, [x1], #-1024
 # CHECK-NEXT:  3      4     2.00    *                   ldp	w3, w5, [sp, #0]!
 # CHECK-NEXT:  2      1     1.00           *            stp	wzr, w9, [sp, #252]!
 # CHECK-NEXT:  3      4     2.00    *                   ldp	w2, wzr, [sp, #-256]!
@@ -1163,15 +1163,15 @@
 # CHECK-NEXT:  3      4     2.00    *                   ldp	x21, x29, [x2, #504]!
 # CHECK-NEXT:  3      4     2.00    *                   ldp	x22, x23, [x3, #-512]!
 # CHECK-NEXT:  3      4     2.00    *                   ldp	x24, x25, [x4, #8]!
-# CHECK-NEXT:  3      4     2.00    *                   ldp	s29, s28, [sp, #252]!
+# CHECK-NEXT:  2      5     1.00    *                   ldp	s29, s28, [sp, #252]!
 # CHECK-NEXT:  2      1     1.00           *            stp	s27, s26, [sp, #-256]!
-# CHECK-NEXT:  3      4     2.00    *                   ldp	s1, s2, [x3, #44]!
+# CHECK-NEXT:  2      5     1.00    *                   ldp	s1, s2, [x3, #44]!
 # CHECK-NEXT:  2      1     1.00           *            stp	d3, d5, [x9, #504]!
 # CHECK-NEXT:  2      1     1.00           *            stp	d7, d11, [x10, #-512]!
-# CHECK-NEXT:  3      4     2.00    *                   ldp	d2, d3, [x30, #-8]!
+# CHECK-NEXT:  2      5     1.00    *                   ldp	d2, d3, [x30, #-8]!
 # CHECK-NEXT:  2      1     1.00           *            stp	q3, q5, [sp, #0]!
 # CHECK-NEXT:  2      1     1.00           *            stp	q17, q19, [sp, #1008]!
-# CHECK-NEXT:  3      4     2.00    *                   ldp	q23, q29, [x1, #-1024]!
+# CHECK-NEXT:  3      5     2.00    *                   ldp	q23, q29, [x1, #-1024]!
 # CHECK-NEXT:  2      4     2.00    *                   ldnp	w3, w5, [sp]
 # CHECK-NEXT:  1      1     1.00           *            stnp	wzr, w9, [sp, #252]
 # CHECK-NEXT:  2      4     2.00    *                   ldnp	w2, wzr, [sp, #-256]
@@ -1277,7 +1277,7 @@
 
 # CHECK:      Resource pressure per iteration:
 # CHECK-NEXT: [0]    [1]    [2]    [3]    [4]    [5]    [6]    [7]    [8]
-# CHECK-NEXT: 489.00 27.00  64.00  471.00 67.00   -     244.00 17.00  121.00
+# CHECK-NEXT: 489.00 27.00  64.00  462.00 67.00   -     244.00 17.00  121.00
 
 # CHECK:      Resource pressure by instruction:
 # CHECK-NEXT: [0]    [1]    [2]    [3]    [4]    [5]    [6]    [7]    [8]    Instructions:
@@ -2394,14 +2394,14 @@
 # CHECK-NEXT:  -      -      -     2.00    -      -      -      -      -     ldp	x21, x29, [x2, #504]
 # CHECK-NEXT:  -      -      -     2.00    -      -      -      -      -     ldp	x22, x23, [x3, #-512]
 # CHECK-NEXT:  -      -      -     2.00    -      -      -      -      -     ldp	x24, x25, [x4, #8]
-# CHECK-NEXT:  -      -      -     2.00    -      -      -      -      -     ldp	s29, s28, [sp, #252]
+# CHECK-NEXT:  -      -      -     1.00    -      -      -      -      -     ldp	s29, s28, [sp, #252]
 # CHECK-NEXT:  -      -      -     1.00    -      -      -      -      -     stp	s27, s26, [sp, #-256]
-# CHECK-NEXT:  -      -      -     2.00    -      -      -      -      -     ldp	s1, s2, [x3, #44]
+# CHECK-NEXT:  -      -      -     1.00    -      -      -      -      -     ldp	s1, s2, [x3, #44]
 # CHECK-NEXT:  -      -      -     1.00    -      -      -      -      -     stp	d3, d5, [x9, #504]
 # CHECK-NEXT:  -      -      -     1.00    -      -      -      -      -     stp	d7, d11, [x10, #-512]
 # CHECK-NEXT:  -      -      -     1.00    -      -      -      -      -     stnp	x20, x16, [x8]
 # CHECK-NEXT:  -      -      -     1.00    -      -      -      -      -     stp	x3, x6, [x16]
-# CHECK-NEXT:  -      -      -     2.00    -      -      -      -      -     ldp	d2, d3, [x30, #-8]
+# CHECK-NEXT:  -      -      -     1.00    -      -      -      -      -     ldp	d2, d3, [x30, #-8]
 # CHECK-NEXT:  -      -      -     1.00    -      -      -      -      -     stp	q3, q5, [sp]
 # CHECK-NEXT:  -      -      -     1.00    -      -      -      -      -     stp	q17, q19, [sp, #1008]
 # CHECK-NEXT:  -      -      -     2.00    -      -      -      -      -     ldp	q23, q29, [x1, #-1024]
@@ -2415,12 +2415,12 @@
 # CHECK-NEXT:  -      -      -     2.00    -      -      -      -      -     ldp	x21, x29, [x2], #504
 # CHECK-NEXT:  -      -      -     2.00    -      -      -      -      -     ldp	x22, x23, [x3], #-512
 # CHECK-NEXT:  -      -      -     2.00    -      -      -      -      -     ldp	x24, x25, [x4], #8
-# CHECK-NEXT:  -      -      -     2.00    -      -      -      -      -     ldp	s29, s28, [sp], #252
+# CHECK-NEXT:  -      -      -     1.00    -      -      -      -      -     ldp	s29, s28, [sp], #252
 # CHECK-NEXT:  -      -      -     1.00    -      -      -      -      -     stp	s27, s26, [sp], #-256
-# CHECK-NEXT:  -      -      -     2.00    -      -      -      -      -     ldp	s1, s2, [x3], #44
+# CHECK-NEXT:  -      -      -     1.00    -      -      -      -      -     ldp	s1, s2, [x3], #44
 # CHECK-NEXT:  -      -      -     1.00    -      -      -      -      -     stp	d3, d5, [x9], #504
 # CHECK-NEXT:  -      -      -     1.00    -      -      -      -      -     stp	d7, d11, [x10], #-512
-# CHECK-NEXT:  -      -      -     2.00    -      -      -      -      -     ldp	d2, d3, [x30], #-8
+# CHECK-NEXT:  -      -      -     1.00    -      -      -      -      -     ldp	d2, d3, [x30], #-8
 # CHECK-NEXT:  -      -      -     1.00    -      -      -      -      -     stp	q3, q5, [sp], #0
 # CHECK-NEXT:  -      -      -     1.00    -      -      -      -      -     stp	q17, q19, [sp], #1008
 # CHECK-NEXT:  -      -      -     2.00    -      -      -      -      -     ldp	q23, q29, [x1], #-1024
@@ -2434,12 +2434,12 @@
 # CHECK-NEXT:  -      -      -     2.00    -      -      -      -      -     ldp	x21, x29, [x2, #504]!
 # CHECK-NEXT:  -      -      -     2.00    -      -      -      -      -     ldp	x22, x23, [x3, #-512]!
 # CHECK-NEXT:  -      -      -     2.00    -      -      -      -      -     ldp	x24, x25, [x4, #8]!
-# CHECK-NEXT:  -      -      -     2.00    -      -      -      -      -     ldp	s29, s28, [sp, #252]!
+# CHECK-NEXT:  -      -      -     1.00    -      -      -      -      -     ldp	s29, s28, [sp, #252]!
 # CHECK-NEXT:  -      -      -     1.00    -      -      -      -      -     stp	s27, s26, [sp, #-256]!
-# CHECK-NEXT:  -      -      -     2.00    -      -      -      -      -     ldp	s1, s2, [x3, #44]!
+# CHECK-NEXT:  -      -      -     1.00    -      -      -      -      -     ldp	s1, s2, [x3, #44]!
 # CHECK-NEXT:  -      -      -     1.00    -      -      -      -      -     stp	d3, d5, [x9, #504]!
 # CHECK-NEXT:  -      -      -     1.00    -      -      -      -      -     stp	d7, d11, [x10, #-512]!
-# CHECK-NEXT:  -      -      -     2.00    -      -      -      -      -     ldp	d2, d3, [x30, #-8]!
+# CHECK-NEXT:  -      -      -     1.00    -      -      -      -      -     ldp	d2, d3, [x30, #-8]!
 # CHECK-NEXT:  -      -      -     1.00    -      -      -      -      -     stp	q3, q5, [sp, #0]!
 # CHECK-NEXT:  -      -      -     1.00    -      -      -      -      -     stp	q17, q19, [sp, #1008]!
 # CHECK-NEXT:  -      -      -     2.00    -      -      -      -      -     ldp	q23, q29, [x1, #-1024]!
