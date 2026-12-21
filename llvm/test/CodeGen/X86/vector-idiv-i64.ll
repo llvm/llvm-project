@@ -2648,8 +2648,9 @@ define void @test_divv_8i64_uniform_loop(ptr noalias %a, i64 %b, i64 %n) #0 {
 ; MULLQ-256-NEXT:    vpbroadcastq {{.*#+}} ymm1 = [1,1,1,1]
 ; MULLQ-256-NEXT:    vpblendmq %ymm1, %ymm0, %ymm2 {%k1}
 ; MULLQ-256-NEXT:    vcvtuqq2pd %ymm2, %ymm3
-; MULLQ-256-NEXT:    vbroadcastsd {{.*#+}} ymm4 = [1.0E+0,1.0E+0,1.0E+0,1.0E+0]
-; MULLQ-256-NEXT:    vdivpd %ymm3, %ymm4, %ymm3
+; MULLQ-256-NEXT:    vmovsd {{.*#+}} xmm4 = [1.0E+0,0.0E+0]
+; MULLQ-256-NEXT:    vdivsd %xmm3, %xmm4, %xmm3
+; MULLQ-256-NEXT:    vbroadcastsd %xmm3, %ymm3
 ; MULLQ-256-NEXT:    .p2align 4
 ; MULLQ-256-NEXT:  .LBB38_1: # %loop
 ; MULLQ-256-NEXT:    # =>This Inner Loop Header: Depth=1
@@ -2758,8 +2759,9 @@ define void @test_masked_divv_8i64_uniform_loop(ptr noalias %a, i64 %b, i64 %n, 
 ; MULLQ-256-NEXT:    vpbroadcastq {{.*#+}} ymm1 = [1,1,1,1]
 ; MULLQ-256-NEXT:    vpblendmq %ymm1, %ymm0, %ymm2 {%k1}
 ; MULLQ-256-NEXT:    vcvtuqq2pd %ymm2, %ymm3
-; MULLQ-256-NEXT:    vbroadcastsd {{.*#+}} ymm4 = [1.0E+0,1.0E+0,1.0E+0,1.0E+0]
-; MULLQ-256-NEXT:    vdivpd %ymm3, %ymm4, %ymm3
+; MULLQ-256-NEXT:    vmovsd {{.*#+}} xmm4 = [1.0E+0,0.0E+0]
+; MULLQ-256-NEXT:    vdivsd %xmm3, %xmm4, %xmm3
+; MULLQ-256-NEXT:    vbroadcastsd %xmm3, %ymm3
 ; MULLQ-256-NEXT:    .p2align 4
 ; MULLQ-256-NEXT:  .LBB39_1: # %loop
 ; MULLQ-256-NEXT:    # =>This Inner Loop Header: Depth=1
