@@ -1607,9 +1607,9 @@ cc_library(
 )
 
 copy_file(
-    name = "generate_inliner_model1_h",
+    name = "generate_inliner_model1_inc",
     src = "lib/Analysis/models/inline-oz-test-model.inc",
-    out = "include/llvm/Analysis/inliner_Model1.h",
+    out = "include/llvm/Analysis/inliner_Model1.inc",
 )
 
 write_file(
@@ -1628,13 +1628,13 @@ write_file(
 )
 
 write_file(
-    name = "generate_inliner_models_h",
-    out = "include/llvm/Analysis/InlinerModels.h",
+    name = "generate_inliner_models_inc",
+    out = "include/llvm/Analysis/InlinerModels.inc",
     content = [
         "/* Auto-generated */",
         "namespace llvm {",
         "namespace inliner_Model1_ns {",
-        "#include \"llvm/Analysis/inliner_Model1.h\"",
+        "#include \"llvm/Analysis/inliner_Model1.inc\"",
         "} // namespace inliner_Model1_ns",
         "using inliner_Model1 = inliner_Model1_ns::Model;",
         "} // namespace llvm",
@@ -1667,8 +1667,6 @@ cc_library(
         ],
     ) + [
         "include/llvm-c/Analysis.h",
-        "include/llvm/Analysis/InlinerModels.h",
-        "include/llvm/Analysis/inliner_Model1.h",
     ],
     copts = llvm_copts + select({
         ":is_windows_clang_cl": ["/fp:except"],
@@ -1681,6 +1679,8 @@ cc_library(
         "include/llvm/Analysis/*.def",
     ]) + [
         "include/llvm/Analysis/InlinerModels.def",
+        "include/llvm/Analysis/InlinerModels.inc",
+        "include/llvm/Analysis/inliner_Model1.inc",
     ],
     deps = [
         ":AnalysisOptionsTableGen",
@@ -2759,9 +2759,9 @@ gentbl_cc_library(
 )
 
 copy_file(
-    name = "generate_regalloc_model1_h",
+    name = "generate_regalloc_model1_inc",
     src = "lib/Analysis/models/regalloc-eviction-test-model.inc",
-    out = "include/llvm/CodeGen/regalloc_Model1.h",
+    out = "include/llvm/CodeGen/regalloc_Model1.inc",
 )
 
 write_file(
@@ -2780,13 +2780,13 @@ write_file(
 )
 
 write_file(
-    name = "generate_regalloc_evict_models_h",
-    out = "include/llvm/CodeGen/RegAllocEvictModels.h",
+    name = "generate_regalloc_evict_models_inc",
+    out = "include/llvm/CodeGen/RegAllocEvictModels.inc",
     content = [
         "/* Auto-generated */",
         "namespace llvm {",
         "namespace regalloc_Model1_ns {",
-        "#include \"llvm/CodeGen/regalloc_Model1.h\"",
+        "#include \"llvm/CodeGen/regalloc_Model1.inc\"",
         "} // namespace regalloc_Model1_ns",
         "using regalloc_Model1 = regalloc_Model1_ns::Model;",
         "} // namespace llvm",
@@ -2804,8 +2804,6 @@ cc_library(
         ],
     ),
     hdrs = [
-        "include/llvm/CodeGen/RegAllocEvictModels.h",
-        "include/llvm/CodeGen/regalloc_Model1.h",
         "include/llvm/LinkAllPasses.h",
     ] + glob(
         [
@@ -2818,6 +2816,8 @@ cc_library(
         "include/llvm/CodeGen/**/*.def",
     ]) + [
         "include/llvm/CodeGen/RegAllocEvictModels.def",
+        "include/llvm/CodeGen/RegAllocEvictModels.inc",
+        "include/llvm/CodeGen/regalloc_Model1.inc",
     ],
     deps = [
         ":AggressiveInstCombine",
