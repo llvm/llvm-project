@@ -483,6 +483,10 @@ public:
   template <_ContainerCompatibleRange<_Tp> _Range>
   constexpr void assign_range(_Range&& __rg) {
     static_assert(std::assignable_from<_Tp&, std::ranges::range_reference_t<_Range>>);
+    if constexpr (ranges::__static_sized_range<_Range>) {
+      static_assert(std::ranges::size(__rg) <= _Cap,
+                    "inplace_vector<Tp,N>::assign_range(Range): Statically sized range must be <= Capacity");
+    }
     __assign(std::ranges::begin(__rg), std::ranges::end(__rg));
   }
 
@@ -876,6 +880,11 @@ public:
   template <_ContainerCompatibleRange<_Tp> _Range>
   constexpr void assign_range(_Range&& __rg) {
     static_assert(std::assignable_from<_Tp&, std::ranges::range_reference_t<_Range>>);
+    if constexpr (ranges::__static_sized_range<_Range>) {
+      // [sequence.reqmts]/61
+      static_assert(
+          std::ranges::size(__rg) == 0, "inplace_vector<Tp,0>::assign_range(Range): Statically sized range must be 0");
+    }
     if (std::ranges::begin(__rg) != std::ranges::end(__rg)) {
       std::__throw_bad_alloc();
     }
