@@ -224,7 +224,7 @@ ArrayDtor arrDtor[16];
 // CIR:   cir.call @__cxa_atexit(%[[DTOR_CAST]], %[[ARR_CAST]], %[[HANDLE]]) : (!cir.ptr<!cir.func<(!cir.ptr<!void>)>>, !cir.ptr<!void>, !cir.ptr<!u8i>) -> !s32i
 
 // LLVM: define internal void @__cxx_global_array_dtor(ptr noundef %[[ARR_ARG:.*]]) #{{[0-9]+}} {
-// LLVM:   %[[BEGIN:.*]] = getelementptr i8, ptr %[[ARR_ARG]], i64 0
+// LLVM:   %[[BEGIN:.*]] = getelementptr inbounds i8, ptr %[[ARR_ARG]], i64 0
 // LLVM:   %[[END:.*]] = getelementptr inbounds i8, ptr %[[BEGIN]], i64 16
 // LLVM:   %[[CUR_ADDR:.*]] = alloca ptr
 // LLVM:   store ptr %[[END]], ptr %[[CUR_ADDR]]

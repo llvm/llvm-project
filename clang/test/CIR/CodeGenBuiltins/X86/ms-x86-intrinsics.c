@@ -104,7 +104,7 @@ void test__cpuid_with_cpu_info_as_array(int functionId) {
     // CIR: cir.cpuid [[CPU_INFO_PTR]], [[FUNCTION_ID]], [[SUB_FUNCTION_ID]] : !cir.ptr<!s32i>, !s32i, !s32i
 
     // LLVMCIR-LABEL: _cpuid_with_cpu_info_as_array
-    // LLVMCIR: [[CPU_INFO_PTR:%.*]] = getelementptr i8, ptr
+    // LLVMCIR: [[CPU_INFO_PTR:%.*]] = getelementptr inbounds i8, ptr
     // LLVMCIR: [[FUNCTION_ID:%.*]] = load i32
     // LLVMCIR: [[ASM_RESULTS:%.*]] = call { i32, i32, i32, i32 } asm "{{.*}}cpuid{{.*}}", "={ax},=r,={cx},={dx},0,2"(i32 [[FUNCTION_ID]], i32 0)
 

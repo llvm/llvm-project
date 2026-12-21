@@ -50,7 +50,7 @@ void embed_expr_on_scalar_with_non_constants() {
 
 // LLVM: %[[A_ADDR:.*]] = alloca i32, align 4
 // LLVM: %[[B_ADDR:.*]] = alloca [3 x i32], align 4
-// LLVM: %[[B_ELEM_0_PTR:.*]] = getelementptr i8, ptr %[[B_ADDR]], i64 0
+// LLVM: %[[B_ELEM_0_PTR:.*]] = getelementptr inbounds i8, ptr %[[B_ADDR]], i64 0
 // LLVM: %[[TMP_A:.*]] = load i32, ptr %[[A_ADDR]], align 4
 // LLVM: store i32 %[[TMP_A]], ptr %[[B_ELEM_0_PTR]], align 4
 // LLVM: %[[B_ELEM_1_PTR:.*]] = getelementptr inbounds i8, ptr %[[B_ELEM_0_PTR]], i64 4
