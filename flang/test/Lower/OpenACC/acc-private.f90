@@ -2,8 +2,15 @@
 
 ! RUN: bbc -fopenacc -emit-hlfir %s -o - | FileCheck %s
 ! RUN: bbc -fopenacc -emit-hlfir %s -o - | FileCheck %s --check-prefix=SECTION
-! RUN: bbc -fopenacc -emit-hlfir %s -o - | FileCheck %s --check-prefix=ELEM
 
+
+! CHECK-LABEL:   acc.firstprivate.recipe @firstprivatization_section_ext1_ref_box_ptr_Uxf64 : !fir.ref<!fir.box<!fir.ptr<!fir.array<?xf64>>>> init {
+! CHECK-NOT:       fir.allocmem
+! CHECK:           fir.alloca !fir.array<1xf64>
+
+! CHECK-LABEL:   acc.private.recipe @privatization_section_ext1_box_Uxf64 : !fir.box<!fir.array<?xf64>> init {
+! CHECK-NOT:       fir.allocmem
+! CHECK:           fir.alloca !fir.array<1xf64>
 
 ! CHECK-LABEL:   acc.private.recipe @privatization_ptr_10xf32 : !fir.ptr<!fir.array<10xf32>> init {
 ! CHECK:         ^bb0(%[[VAL_0:.*]]: !fir.ptr<!fir.array<10xf32>>):
@@ -654,13 +661,6 @@ end subroutine
 
 ! An array element with a non-constant subscript gets a one-element private
 ! copy with a static size.
-! ELEM-LABEL: acc.firstprivate.recipe @firstprivatization_section_ext1_ref_box_ptr_Uxf64 : !fir.ref<!fir.box<!fir.ptr<!fir.array<?xf64>>>> init {
-! ELEM-NOT:     fir.allocmem
-! ELEM:         fir.alloca !fir.array<1xf64>
-! ELEM-LABEL: acc.private.recipe @privatization_section_ext1_box_Uxf64 : !fir.box<!fir.array<?xf64>> init {
-! ELEM-NOT:     fir.allocmem
-! ELEM:         fir.alloca !fir.array<1xf64>
-
 subroutine acc_private_assumed_element(x, n, i)
   real(8) :: x(:)
   integer :: n, i, k
