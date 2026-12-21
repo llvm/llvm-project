@@ -129,7 +129,7 @@ public:
   void AddStructuralValue(const APValue &);
 
   static bool isSubDeclToBeProcessed(const Decl *D, const DeclContext *Parent,
-                                    HashMode Mode = HashMode::FullDefinition);
+                                     HashMode Mode = HashMode::FullDefinition);
 
 private:
   void AddDeclarationNameInfoImpl(DeclarationNameInfo NameInfo);
