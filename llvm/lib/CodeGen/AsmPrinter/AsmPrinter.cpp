@@ -2228,7 +2228,7 @@ void AsmPrinter::emitFunctionBody() {
         //  Div with variable opnds won't be the first instruction in
         //  an EH region as it must be led by at least a Load
         {
-          auto MI2 = std::next(MI.getIterator());
+          auto MI2 = next_nodbg(MachineBasicBlock::iterator(MI), MBB.end());
           if (NeedsEHaNops && MI2 != MBB.end() &&
               (MI2->mayLoadOrStore() || MI2->mayRaiseFPException()))
             emitNops(1);
