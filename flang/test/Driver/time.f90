@@ -1,3 +1,9 @@
+! This test runs the full compiler pipeline, as well as the linker. All the
+! functionality needed by `-time` is contained within the driver. 
+! It just so happens that in order to test it, we need to run the full
+! pipeline. For this reason, we keep this test here instead of moving 
+! it to `flang/test/Integration`. 
+
 ! The -time option prints timing information for the various subcommands in a
 ! format similar to that used by gfortran. When compiling and linking, this will
 ! include the time to call flang-${LLVM_VERSION_MAJOR} and the linker. Since the
