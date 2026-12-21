@@ -1131,8 +1131,9 @@ std::optional<ConstGlobalLoad> ConstGlobalLoad::fromLoadInst(LoadInst *LI) {
   //   unsigned regardless of the value.
   // - With nusw the stride is non-negative, so both signed and unsigned are the
   //   same.
-  // - Without flags the arithmetic is modulo 2^N, so e.g. 0b1000_0000 in i8
-  //   is 128 unsigned and -128 signed, and we can pick either.
+  // - Without flags the stride is 2^K, and `buildCanonicalIndex` masks the
+  //   index to [0, 2^(N-K)), so `CanonicalIdx * Stride` doesn't wrap as
+  //   unsigned.
   // We do the arithmetic in `int64_t`, so bail out if stride doesn't fit as
   // unsigned.
   if (Stride.getActiveBits() > 63)
