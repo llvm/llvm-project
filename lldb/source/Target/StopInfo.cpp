@@ -1558,7 +1558,16 @@ class StopInfoFork : public StopInfo {
 public:
   StopInfoFork(Thread &thread, lldb::pid_t child_pid, lldb::tid_t child_tid)
       : StopInfo(thread, child_pid), m_child_pid(child_pid),
-        m_child_tid(child_tid) {}
+        m_child_tid(child_tid) {
+    // Stepping plans may remove temporary sites before PerformAction runs.
+    if (ProcessSP process = thread.GetProcess()) {
+      process->GetBreakpointSiteList().ForEach([&](BreakpointSite *site) {
+        if (!site->IsHardware() &&
+            process->IsBreakpointSitePhysicallyEnabled(*site))
+          m_inherited_sites.push_back(site->shared_from_this());
+      });
+    }
+  }
 
   ~StopInfoFork() override = default;
 
@@ -1605,7 +1614,7 @@ protected:
           thread_sp->GetProcess()->GetModIDRef().IsRunningExpression() &&
           thread_sp->IsRunningCallFunctionPlan();
       thread_sp->GetProcess()->DidFork(m_child_pid, m_child_tid,
-                                       is_expression_fork);
+                                       m_inherited_sites, is_expression_fork);
     }
   }
 
@@ -1614,6 +1623,7 @@ protected:
 private:
   lldb::pid_t m_child_pid;
   lldb::tid_t m_child_tid;
+  std::vector<lldb::BreakpointSiteSP> m_inherited_sites;
 };
 
 // StopInfoVFork
