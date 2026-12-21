@@ -588,8 +588,8 @@ define void @ptr_iv_v8f16_wide_idx(ptr noalias nocapture readonly %A, ptr noalia
 ; CHECK-NEXT:    .short 28 @ 0x1c
 vector.ph:
   %y.trunc = fptrunc float %y to half
-  %broadcast.splatinsert = insertelement <8 x half> undef, half %y.trunc, i32 0
-  %broadcast.splat = shufflevector <8 x half> %broadcast.splatinsert, <8 x half> undef, <8 x i32> zeroinitializer
+  %broadcast.splatinsert = insertelement <8 x half> poison, half %y.trunc, i32 0
+  %broadcast.splat = shufflevector <8 x half> %broadcast.splatinsert, <8 x half> poison, <8 x i32> zeroinitializer
   br label %vector.body
 
 vector.body:
@@ -600,7 +600,7 @@ vector.body:
   %1 = getelementptr half, ptr %pointer.phi, <8 x i32> <i32 0, i32 4, i32 8, i32 12, i32 16, i32 20, i32 24, i32 28>
   %2 = getelementptr half, ptr %pointer.phi13, i32 32
   %3 = getelementptr half, ptr %pointer.phi13, <8 x i32> <i32 0, i32 4, i32 8, i32 12, i32 16, i32 20, i32 24, i32 28>
-  %wide.masked.gather = call <8 x half> @llvm.masked.gather.v8f16.v8p0(<8 x ptr> %1, i32 4, <8 x i1> <i1 true, i1 true, i1 true, i1 true, i1 true, i1 true, i1 true, i1 true>, <8 x half> undef)
+  %wide.masked.gather = call <8 x half> @llvm.masked.gather.v8f16.v8p0(<8 x ptr> %1, i32 4, <8 x i1> <i1 true, i1 true, i1 true, i1 true, i1 true, i1 true, i1 true, i1 true>, <8 x half> poison)
   %4 = fadd <8 x half> %wide.masked.gather, %broadcast.splat
   call void @llvm.masked.scatter.v8f16.v8p0(<8 x half> %4, <8 x ptr> %3, i32 4, <8 x i1> <i1 true, i1 true, i1 true, i1 true, i1 true, i1 true, i1 true, i1 true>)
   %index.next = add i32 %index, 4
