@@ -17,6 +17,7 @@
 #include "MCTargetDesc/PISAMCTargetDesc.h"
 #include "PISADefines.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
+#include "llvm/IR/PassManager.h"
 #include "llvm/Target/TargetMachine.h"
 
 namespace llvm {
@@ -26,10 +27,36 @@ class RegisterBankInfo;
 class PISASubtarget;
 class PISATargetMachine;
 
-ModulePass *createPISALegalizeCallsPass();
-ModulePass *createPISAVerifierPass();
+class PISALegalizeCallsPass
+    : public RequiredPassInfoMixin<PISALegalizeCallsPass> {
+public:
+  PreservedAnalyses run(Module &M, ModuleAnalysisManager &);
+};
+
+ModulePass *createPISALegalizeCallsLegacyPass();
+
+class PISAVerifierPass : public RequiredPassInfoMixin<PISAVerifierPass> {
+public:
+  PreservedAnalyses run(Module &M, ModuleAnalysisManager &);
+};
+
+ModulePass *createPISAVerifierLegacyPass();
+
+class PISAKernelByValArgsLoweringPass
+    : public RequiredPassInfoMixin<PISAKernelByValArgsLoweringPass> {
+public:
+  PreservedAnalyses run(Module &M, ModuleAnalysisManager &);
+};
+
 ModulePass *createPISAKernelByValArgsLoweringLegacyPass();
-ModulePass *createPISAPropagateNullPointersPass();
+
+class PISAPropagateNullPointersPass
+    : public RequiredPassInfoMixin<PISAPropagateNullPointersPass> {
+public:
+  PreservedAnalyses run(Module &M, ModuleAnalysisManager &);
+};
+
+ModulePass *createPISAPropagateNullPointersLegacyPass();
 
 FunctionPass *createPISAExpandIntrinsicsPass();
 FunctionPass *createPISAEmitIntrinsicsPass();
@@ -57,7 +84,7 @@ void initializePISAEmitIntrinsicsPass(PassRegistry &);
 void initializePISAExpandIntrinsicsPass(PassRegistry &);
 void initializePISAInsertLifetimeStartPass(PassRegistry &);
 void initializePISAKernelByValArgsLoweringLegacyPass(PassRegistry &);
-void initializePISALegalizeCallsPass(PassRegistry &);
+void initializePISALegalizeCallsLegacyPass(PassRegistry &);
 void initializePISALegalizeSubregAccessPass(PassRegistry &);
 void initializePISAMarkConvergentNoMergePass(PassRegistry &);
 void initializePISAOptimizeRedundantCopiesPass(PassRegistry &);
@@ -65,10 +92,10 @@ void initializePISAOptimizeSubregAccessPass(PassRegistry &);
 void initializePISALegalizePredicatesPass(PassRegistry &);
 void initializePISAPostLegalizerCombinerPass(PassRegistry &);
 void initializePISAPreLegalizerCombinerPass(PassRegistry &);
-void initializePISAPropagateNullPointersPass(PassRegistry &);
+void initializePISAPropagateNullPointersLegacyPass(PassRegistry &);
 void initializePISAReplaceIntrinsicsPass(PassRegistry &);
 void initializePISAScopeSelectorPass(PassRegistry &);
-void initializePISAVerifierPass(PassRegistry &);
+void initializePISAVerifierLegacyPass(PassRegistry &);
 void initializePISALayoutPass(PassRegistry &);
 
 namespace PISA {

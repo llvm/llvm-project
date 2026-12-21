@@ -598,6 +598,8 @@ emitCommonNeonSISDBuiltinExpr(CIRGenFunction &cgf,
   case NEON::BI__builtin_neon_vrecpes_f32:
   case NEON::BI__builtin_neon_vrsqrted_f64:
   case NEON::BI__builtin_neon_vrsqrtes_f32:
+  case NEON::BI__builtin_neon_vrsqrtsd_f64:
+  case NEON::BI__builtin_neon_vrsqrtss_f32:
     break;
   }
 
@@ -1542,7 +1544,11 @@ static mlir::Value emitCommonNeonBuiltinExpr(
   case NEON::BI__builtin_neon_vqdmulh_v:
   case NEON::BI__builtin_neon_vqdmulhq_v:
   case NEON::BI__builtin_neon_vqrdmulh_v:
-  case NEON::BI__builtin_neon_vqrdmulhq_v: {
+  case NEON::BI__builtin_neon_vqrdmulhq_v:
+  case NEON::BI__builtin_neon_vrecps_v:
+  case NEON::BI__builtin_neon_vrecpsq_v:
+  case NEON::BI__builtin_neon_vrsqrts_v:
+  case NEON::BI__builtin_neon_vrsqrtsq_v: {
     // Pick the signed/unsigned intrinsic when the builtin has both
     // (UnsignedAlts); otherwise there is a single intrinsic.
     unsigned intrinsic =
@@ -3719,10 +3725,8 @@ CIRGenFunction::emitAArch64BuiltinExpr(unsigned builtinID, const CallExpr *expr,
   }
   case NEON::BI__builtin_neon_vrecpss_f32:
   case NEON::BI__builtin_neon_vrecpsd_f64:
-    cgm.errorNYI(expr->getSourceRange(),
-                 std::string("unimplemented AArch64 builtin call: ") +
-                     getContext().BuiltinInfo.getName(builtinID));
-    return mlir::Value{};
+    return builder.emitIntrinsicCallOp(loc, "aarch64.neon.frecps",
+                                       convertType(expr->getType()), ops);
   case NEON::BI__builtin_neon_vrecpsh_f16: {
     auto halfTy = builder.getFp16Ty();
     return builder.emitIntrinsicCallOp(loc, "aarch64.neon.frecps", halfTy, ops);
