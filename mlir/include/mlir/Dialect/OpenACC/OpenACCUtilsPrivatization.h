@@ -23,54 +23,40 @@
 
 namespace mlir {
 namespace acc {
-/// Returns true if \p user passes \p operand through to some of its results,
-/// and appends those results to \p results.
-///
-/// The recognized pass-throughs are:
-///   - the `acc.yield` of an `acc.reduction_init` region that yields
-///     \p operand, passing it to the `acc.reduction_init` result.
-///   - a `ViewLikeOpInterface` whose view source is \p operand.
-///   - a complete view of \p operand through `PartialEntityAccessOpInterface`.
-///   - a data clause operation whose variable is \p operand.
-///   - an operation free of memory effects, passing \p operand to each of its
-///     pointer-like and mappable results.
+/// Returns true if \p user is known to pass \p operand through to results that
+/// refer to the same storage, such as a view of it or the result of a data
+/// clause operation on it, and appends those results to \p results. Results
+/// that do not refer to the storage, such as a size read from it, are not
+/// appended. Returns false if \p user is not known to pass \p operand through,
+/// so a caller tracking the storage must treat that use conservatively.
 bool collectPassThroughResults(Operation *user, Value operand,
                                SmallVectorImpl<Value> &results);
 
-/// Collects into \p otherAddrOfs the address-of-global operations, other than
-/// \p addrOfIface, that reference the same global as \p addrOfIface.
+/// Collects into \p otherAddrOfs every address-of-global operation, other than
+/// \p addrOfIface, that refers to the same global.
 ///
-/// Returns false when the global's address may escape: the symbol is not in
-/// \p symTab, does not implement `GlobalVariableOpInterface`, does not have
-/// local linkage, has a user other than itself that is not an
-/// address-of-global operation, or has users that cannot be determined.
-/// \p otherAddrOfs may be partially filled on a false return.
+/// Returns true only if those operations are the global's only uses, so that
+/// its address cannot be obtained any other way. This requires the global to
+/// have local linkage. \p otherAddrOfs may be partially filled on a false
+/// return.
 ///
-/// When \p symbolUsers is provided, the users of the global are read from it
-/// instead of from SymbolTable::getSymbolUses, which walks the whole symbol
-/// table on every call. The map must be built on a symbol table with no
-/// parent, so that it sees every use of a public global, and rebuilt after an
-/// operation that references a symbol is created or erased.
+/// \p symbolUsers, if provided, supplies the global's users so that \p symTab
+/// is not walked on every call. It must be built on the top-level symbol table
+/// and be up to date with the IR.
 bool collectOtherAddressOfs(
     AddressOfGlobalOpInterface addrOfIface, const SymbolTable &symTab,
     const SymbolUserMap *symbolUsers,
     SmallVectorImpl<AddressOfGlobalOpInterface> &otherAddrOfs);
 
-/// Returns the allocation that \p v is derived from, or a null value if none
-/// is found.
+/// Returns the value that allocates the storage \p v refers to, or a null
+/// value if it cannot be determined. The search follows \p v backward through
+/// operations that return another handle on the same storage, such as views,
+/// and stops at the operation that allocates it.
 ///
-/// The walk goes backward from \p v through `acc.reduction_init` to the value
-/// its region yields, through `PartialEntityAccessOpInterface` to the base
-/// entity, including from a complete view, and through `ViewLikeOpInterface`
-/// to the view source. It stops at a value whose defining operation reports a
-/// `MemoryEffects::Allocate` effect on it. A block argument, or a value
-/// defined by any other operation, ends the walk without a root.
-///
-/// When \p symTab is provided, the result of an address-of-global is also a
-/// root, provided the address-of is nested in a `FunctionOpInterface`
-/// operation, collectOtherAddressOfs succeeds for it, and all of the
-/// address-of operations it finds are nested in that same function.
-/// \p symbolUsers is passed to collectOtherAddressOfs.
+/// When \p symTab is provided, the address of a global is also treated as an
+/// allocation if, as determined by collectOtherAddressOfs, its address is only
+/// taken within a single function. \p symbolUsers is passed to
+/// collectOtherAddressOfs.
 Value findAllocationRoot(Value v, const SymbolTable *symTab = nullptr,
                          const SymbolUserMap *symbolUsers = nullptr);
 } // namespace acc
