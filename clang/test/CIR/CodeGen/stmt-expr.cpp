@@ -154,7 +154,6 @@ int test_stmt_expr_lvalue() {
 
 // LLVM-LABEL: define dso_local {{.*}}i32 @_Z21test_stmt_expr_lvaluev()
 // LLVM:         %[[REF_TMP:.*]] = alloca %struct.S
-// LLVMCIR:      %{{.*}} = alloca %struct.S
 // LLVM:         %[[S:.*]] = alloca %struct.S
 // LLVM:         call void @llvm.memcpy.p0.p0.i64(ptr align 4 %[[S]], ptr align 4 @__const._Z21test_stmt_expr_lvaluev.s, i64 4, i1 false)
 // LLVM:         call void @llvm.memcpy.p0.p0.i64(ptr align 4 %[[REF_TMP]], ptr align 4 %[[S]], i64 4, i1 false)

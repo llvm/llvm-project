@@ -549,10 +549,8 @@ mlir::LogicalResult CIRGenFunction::emitSimpleStmt(const Stmt *s,
     return emitDeclStmt(cast<DeclStmt>(*s));
   case Stmt::CompoundStmtClass:
     if (useCurrentScope)
-      return mlir::success(mlir::succeeded(
-          emitCompoundStmtWithoutScope(cast<CompoundStmt>(*s))));
-    return mlir::success(
-        mlir::succeeded(emitCompoundStmt(cast<CompoundStmt>(*s))));
+      return emitCompoundStmtWithoutScope(cast<CompoundStmt>(*s));
+    return emitCompoundStmt(cast<CompoundStmt>(*s));
   case Stmt::GotoStmtClass:
     return emitGotoStmt(cast<GotoStmt>(*s));
   case Stmt::ContinueStmtClass:
