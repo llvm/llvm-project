@@ -35,7 +35,6 @@
 namespace mlir {
 namespace xegpu {
 namespace uArch {
-
 // An enum class to represent the scope of an instruction
 enum class InstructionScope { Lane, Subgroup, Workgroup, Cluster };
 enum class InstructionKind {
@@ -190,7 +189,7 @@ struct MMAInstructionInterface {
   // Untill we have a better solution, we stick to passing context object to
   // this method.
   virtual llvm::SmallVector<Type, 8>
-  getSupportedTypes(MLIRContext &context, MMAOpndKind matrixType) = 0;
+  getSupportedTypes(MLIRContext &context, MMAOpndKind matrixType) const = 0;
 
   virtual llvm::SmallVector<uint32_t, 8> getSupportedM(Type type) const = 0;
   virtual llvm::SmallVector<uint32_t, 8> getSupportedK(Type type) const = 0;
@@ -430,8 +429,9 @@ struct SubgroupMatrixMultiplyAcc : public Instruction,
 
   llvm::SmallVector<std::pair<uint32_t, uint32_t>, 16>
   getSupportedShapes(Type dataType, MMAOpndKind matrixType) override;
-  llvm::SmallVector<Type, 8> getSupportedTypes(MLIRContext &context,
-                                               MMAOpndKind matrixType) override;
+  llvm::SmallVector<Type, 8>
+  getSupportedTypes(MLIRContext &context,
+                    MMAOpndKind matrixType) const override;
 
   llvm::SmallVector<uint32_t, 8> getSupportedM(Type type) const override;
   llvm::SmallVector<uint32_t, 8> getSupportedK(Type type) const override;
@@ -449,11 +449,11 @@ protected:
 struct SubgroupScaledMatrixMultiplyAcc : public Instruction,
                                          public MMAInstructionInterface {
   SubgroupScaledMatrixMultiplyAcc(unsigned packedFormatBitSizeA,
-                                  unsigned packedFormatBitSizeB)
+                                  unsigned packedFormatBitSizeB, bool fp4)
       : Instruction(InstructionKind::SubgroupScaledMatrixMultiplyAcc,
                     InstructionScope::Subgroup),
         packedFormatBitSizeA(packedFormatBitSizeA),
-        packedFormatBitSizeB(packedFormatBitSizeB) {}
+        packedFormatBitSizeB(packedFormatBitSizeB), fp4(fp4) {}
   static bool classof(const Instruction *B) {
     return B->getInstructionKind() ==
            InstructionKind::SubgroupScaledMatrixMultiplyAcc;
@@ -463,8 +463,9 @@ struct SubgroupScaledMatrixMultiplyAcc : public Instruction,
 
   llvm::SmallVector<std::pair<uint32_t, uint32_t>, 16>
   getSupportedShapes(Type dataType, MMAOpndKind matrixType) override;
-  llvm::SmallVector<Type, 8> getSupportedTypes(MLIRContext &context,
-                                               MMAOpndKind matrixType) override;
+  llvm::SmallVector<Type, 8>
+  getSupportedTypes(MLIRContext &context,
+                    MMAOpndKind matrixType) const override;
 
   llvm::SmallVector<uint32_t, 8> getSupportedM(Type type) const override;
   llvm::SmallVector<uint32_t, 8> getSupportedK(Type type) const override;
@@ -477,6 +478,8 @@ struct SubgroupScaledMatrixMultiplyAcc : public Instruction,
 protected:
   const unsigned packedFormatBitSizeA;
   const unsigned packedFormatBitSizeB;
+  // Controls whether A/B accept 4-bit f4E2M1FN operands in addition to FP8.
+  const bool fp4;
 };
 
 //===----------------------------------------------------------------------===//
@@ -515,7 +518,7 @@ SubgroupMatrixMultiplyAcc::getSupportedShapes(Type dataType,
 
 inline llvm::SmallVector<Type, 8>
 SubgroupMatrixMultiplyAcc::getSupportedTypes(MLIRContext &context,
-                                             MMAOpndKind matrixType) {
+                                             MMAOpndKind matrixType) const {
   Type bf16Type = BFloat16Type::get(&context);
   Type f16Type = Float16Type::get(&context);
   Type tf32Type = FloatTF32Type::get(&context);
@@ -584,18 +587,21 @@ SubgroupScaledMatrixMultiplyAcc::getSupportedShapes(Type dataType,
 }
 
 inline llvm::SmallVector<Type, 8>
-SubgroupScaledMatrixMultiplyAcc::getSupportedTypes(MLIRContext &context,
-                                                   MMAOpndKind matrixType) {
+SubgroupScaledMatrixMultiplyAcc::getSupportedTypes(
+    MLIRContext &context, MMAOpndKind matrixType) const {
   Type f8E4M3FNType = Float8E4M3FNType::get(&context);
   Type f8E5M2Type = Float8E5M2Type::get(&context);
-  Type f4E2M1FNType = Float4E2M1FNType::get(&context);
   Type bf16Type = BFloat16Type::get(&context);
   Type f32Type = Float32Type::get(&context);
 
   switch (matrixType) {
   case MMAOpndKind::MatrixA:
-  case MMAOpndKind::MatrixB:
-    return {f8E4M3FNType, f8E5M2Type, f4E2M1FNType};
+  case MMAOpndKind::MatrixB: {
+    llvm::SmallVector<Type, 8> types{f8E4M3FNType, f8E5M2Type};
+    if (fp4)
+      types.push_back(Float4E2M1FNType::get(&context));
+    return types;
+  }
   case MMAOpndKind::MatrixC:
   case MMAOpndKind::MatrixD:
     return {bf16Type, f32Type};
@@ -614,6 +620,8 @@ SubgroupScaledMatrixMultiplyAcc::getSupportedK(Type type) const {
   auto bitWidth = type.getIntOrFloatBitWidth();
   switch (bitWidth) {
   case 4:
+    if (!fp4)
+      return {};
     return {64}; // FP4: scale K by 4 (base 16-bit K=16 -> 64)
   case 8:
     return {32}; // FP8: scale K by 2 (base 16-bit K=16 -> 32)
@@ -629,7 +637,6 @@ inline llvm::SmallVector<uint32_t, 8>
 SubgroupScaledMatrixMultiplyAcc::getSupportedN(Type type) const {
   return {16};
 }
-
 } // namespace uArch
 } // namespace xegpu
 } // namespace mlir

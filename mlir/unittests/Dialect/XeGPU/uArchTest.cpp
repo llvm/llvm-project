@@ -7,8 +7,14 @@
 //===----------------------------------------------------------------------===//
 
 #include "mlir/Dialect/XeGPU/uArch/uArchCommon.h"
+#include "mlir/IR/BuiltinTypes.h"
+#include "mlir/IR/MLIRContext.h"
+#include "llvm/ADT/STLExtras.h"
+#include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/StringMap.h"
 #include "llvm/ADT/StringRef.h"
+#include "llvm/Support/Casting.h"
+#include "llvm/TargetParser/IntelGPUTargetParser.h"
 #include "gtest/gtest.h"
 
 using namespace mlir::xegpu::uArch;
@@ -51,6 +57,14 @@ TEST(XeGPUuArchTest, IPVersions) {
   EXPECT_EQ(getUArch(packIP(35, 11, 1))->getChipName(), "cri");
 }
 
+TEST(XeGPUuArchTest, GPUKind) {
+  const uArch *pvcVg = getUArch(llvm::IntelGPU::GK_XE_PVC_VG);
+  ASSERT_NE(pvcVg, nullptr);
+  EXPECT_EQ(pvcVg, getUArch("pvc-vg"));
+  EXPECT_EQ(getUArch(llvm::IntelGPU::GK_NONE), nullptr);
+  EXPECT_EQ(getUArch(llvm::IntelGPU::GK_XE_MTL_H), nullptr);
+}
+
 TEST(XeGPUuArchTest, Unsupported) {
   for (const char *name :
        {"",        "unknown", "nvl",        "xe",        "xe-hpc", "xe-hpc-vg",
@@ -71,6 +85,7 @@ TEST(XeGPUuArchTest, IntelGPUTargetParserDefCoverage) {
       {"XE_PTL_U", false},   {"XE_WCL", false},    {"XE_NVL_S", false},
       {"XE_NVL_U", false},   {"XE_NVL_P", true},   {"XE_CRI", true},
       {"XE_BMG", false},     {"XE_PTL", false}};
+  constexpr auto dpas = InstructionKind::SubgroupMatrixMultiplyAcc;
   constexpr auto dpasMx = InstructionKind::SubgroupScaledMatrixMultiplyAcc;
   llvm::StringMap<const uArch *> actualByKind;
   auto checkTarget = [&](llvm::StringRef name, llvm::StringRef kind) {
@@ -84,6 +99,8 @@ TEST(XeGPUuArchTest, IntelGPUTargetParserDefCoverage) {
     }
     ASSERT_NE(actual, nullptr) << name.str();
     EXPECT_EQ(actual->getChipName(), name);
+    EXPECT_EQ(actual->isSupportedInstruction(dpas), kind != "XE_PVC_VG")
+        << name.str();
     EXPECT_EQ(actual->isSupportedInstruction(dpasMx), it->second) << name.str();
   };
 
@@ -137,4 +154,71 @@ TEST(XeGPUuArchTest, Properties) {
   EXPECT_EQ(criMem.baseWidthAlignmentBytes, 4);
   EXPECT_EQ(criMem.minBasePitchBytes, 4);
   EXPECT_EQ(criMem.basePitchAlignmentBytes, 4);
+}
+
+TEST(XeGPUuArchTest, ProductOverrides) {
+  auto expectSameBlockIORestrictions = [](const uArch *lhs, const uArch *rhs) {
+    const BlockIOMemoryRestrictions &l = lhs->getBlockIOMemoryRestrictions();
+    const BlockIOMemoryRestrictions &r = rhs->getBlockIOMemoryRestrictions();
+    EXPECT_EQ(l.baseAddressAlignmentBytes, r.baseAddressAlignmentBytes);
+    EXPECT_EQ(l.minBaseWidthBytes, r.minBaseWidthBytes);
+    EXPECT_EQ(l.baseWidthAlignmentBytes, r.baseWidthAlignmentBytes);
+    EXPECT_EQ(l.minBasePitchBytes, r.minBasePitchBytes);
+    EXPECT_EQ(l.basePitchAlignmentBytes, r.basePitchAlignmentBytes);
+  };
+
+  constexpr auto dpas = InstructionKind::SubgroupMatrixMultiplyAcc;
+  constexpr auto dpasMx = InstructionKind::SubgroupScaledMatrixMultiplyAcc;
+
+  const uArch *pvc = getUArch("pvc");
+  const uArch *pvcVg = getUArch("pvc-vg");
+  ASSERT_NE(pvc, nullptr);
+  ASSERT_NE(pvcVg, nullptr);
+  EXPECT_NE(pvc->getInstruction(dpas), nullptr);
+  EXPECT_EQ(pvcVg->getInstruction(dpas), nullptr);
+  for (InstructionKind kind : {InstructionKind::Subgroup2DBlockLoad,
+                               InstructionKind::Subgroup2DBlockStore,
+                               InstructionKind::Subgroup2DBlockPrefetch})
+    EXPECT_EQ(pvc->getInstruction(kind), pvcVg->getInstruction(kind));
+  expectSameBlockIORestrictions(pvc, pvcVg);
+
+  const uArch *nvlP = getUArch("nvl-p");
+  const uArch *cri = getUArch("cri");
+  ASSERT_NE(nvlP, nullptr);
+  ASSERT_NE(cri, nullptr);
+  const auto *nvlPMx = llvm::dyn_cast_or_null<SubgroupScaledMatrixMultiplyAcc>(
+      nvlP->getInstruction(dpasMx));
+  const auto *criMx = llvm::dyn_cast_or_null<SubgroupScaledMatrixMultiplyAcc>(
+      cri->getInstruction(dpasMx));
+  ASSERT_NE(nvlPMx, nullptr);
+  ASSERT_NE(criMx, nullptr);
+  EXPECT_NE(nvlPMx, criMx);
+  EXPECT_NE(nvlP->getInstruction(dpas), nullptr);
+  EXPECT_EQ(nvlP->getInstruction(dpas), cri->getInstruction(dpas));
+  expectSameBlockIORestrictions(nvlP, cri);
+
+  mlir::MLIRContext ctx;
+  mlir::Type f8E5M2 = mlir::Float8E5M2Type::get(&ctx);
+  mlir::Type f8E4M3FN = mlir::Float8E4M3FNType::get(&ctx);
+  mlir::Type f4E2M1FN = mlir::Float4E2M1FNType::get(&ctx);
+
+  for (MMAOpndKind opnd : {MMAOpndKind::MatrixA, MMAOpndKind::MatrixB}) {
+    auto nvlPTypes = nvlPMx->getSupportedTypes(ctx, opnd);
+    EXPECT_TRUE(llvm::is_contained(nvlPTypes, f8E5M2));
+    EXPECT_TRUE(llvm::is_contained(nvlPTypes, f8E4M3FN));
+    EXPECT_FALSE(llvm::is_contained(nvlPTypes, f4E2M1FN));
+
+    auto criTypes = criMx->getSupportedTypes(ctx, opnd);
+    EXPECT_TRUE(llvm::is_contained(criTypes, f8E5M2));
+    EXPECT_TRUE(llvm::is_contained(criTypes, f8E4M3FN));
+    EXPECT_TRUE(llvm::is_contained(criTypes, f4E2M1FN));
+  }
+
+  EXPECT_TRUE(nvlPMx->getSupportedK(f4E2M1FN).empty());
+  EXPECT_EQ(criMx->getSupportedK(f4E2M1FN),
+            (llvm::SmallVector<uint32_t, 8>{64}));
+  for (mlir::Type f8 : {f8E5M2, f8E4M3FN}) {
+    EXPECT_EQ(nvlPMx->getSupportedK(f8), (llvm::SmallVector<uint32_t, 8>{32}));
+    EXPECT_EQ(criMx->getSupportedK(f8), (llvm::SmallVector<uint32_t, 8>{32}));
+  }
 }

@@ -360,3 +360,44 @@ gpu.module @test_kernel [#xevm.target<chip = "mtl">] {
     gpu.return %1 : vector<4xf32>
   }
 }
+
+// -----
+
+// Verify that xegpu.dpas is rejected on pvc-vg (no DPAS support).
+
+gpu.module @test_kernel [#xevm.target<chip = "pvc-vg">] {
+  func.func @dpas(%a_loaded: vector<8xf16>, %b_loaded: vector<16xf16>, %c_loaded: vector<8xf32>) -> vector<8xf32> {
+    // expected-error@+1 {{failed to legalize operation 'xegpu.dpas' that was explicitly marked illegal}}
+    %d = xegpu.dpas %a_loaded, %b_loaded, %c_loaded
+        : vector<8xf16>, vector<16xf16>, vector<8xf32> -> vector<8xf32>
+    return %d : vector<8xf32>
+  }
+}
+
+// -----
+
+// Verify that FP4 xegpu.dpas_mx is rejected on nvl-p.
+
+gpu.module @dpas_mx_e2m1 [#xevm.target<chip = "nvl-p">] {
+  gpu.func @dpas_mx_e2m1(%a: vector<32xf4E2M1FN>, %b: vector<64xf4E2M1FN>, %acc: vector<8xf32>,
+                         %scale_a: vector<2xf8E8M0FNU>, %scale_b: vector<2xf8E8M0FNU>) kernel {
+    // expected-error@+1 {{failed to legalize operation 'xegpu.dpas_mx' that was explicitly marked illegal}}
+    %res = xegpu.dpas_mx %a, %b, %acc scale_a = %scale_a scale_b = %scale_b :
+        (vector<32xf4E2M1FN>, vector<64xf4E2M1FN>, vector<8xf32>, vector<2xf8E8M0FNU>, vector<2xf8E8M0FNU>) -> vector<8xf32>
+    gpu.return
+  }
+}
+
+// -----
+
+// Verify that xegpu.dpas_mx is rejected on pvc.
+
+gpu.module @dpas_mx_bf8 [#xevm.target<chip = "pvc">] {
+  gpu.func @dpas_mx_bf8(%a: vector<16xf8E5M2>, %b: vector<32xf8E5M2>, %acc: vector<8xf32>,
+                         %scale_a: vector<1xf8E8M0FNU>, %scale_b: vector<1xf8E8M0FNU>) kernel {
+    // expected-error@+1 {{failed to legalize operation 'xegpu.dpas_mx' that was explicitly marked illegal}}
+    %res = xegpu.dpas_mx %a, %b, %acc scale_a = %scale_a scale_b = %scale_b :
+        (vector<16xf8E5M2>, vector<32xf8E5M2>, vector<8xf32>, vector<1xf8E8M0FNU>, vector<1xf8E8M0FNU>) -> vector<8xf32>
+    gpu.return
+  }
+}

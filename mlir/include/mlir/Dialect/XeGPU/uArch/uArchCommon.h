@@ -16,10 +16,15 @@
 
 #include "mlir/Dialect/XeGPU/uArch/uArchBase.h"
 #include "llvm/ADT/StringRef.h"
+#include "llvm/TargetParser/IntelGPUTargetParser.h"
 
 namespace mlir {
 namespace xegpu {
 namespace uArch {
+/// Returns the uArch capability groups of a parsed product, or nullptr for
+/// unsupported products.
+const uArch *getUArch(llvm::IntelGPU::GPUKind kind);
+
 /// Returns the uArch of an `ocloc -device` product name (e.g. "pvc", "bmg",
 /// "bmg-g21", "ptl-h", "cri"), or nullptr for unsupported targets. Matching is
 /// case-insensitive and accepts '-' or '_' separators. Aliases resolve to the
