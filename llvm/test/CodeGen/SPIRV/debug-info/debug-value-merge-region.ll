@@ -37,7 +37,7 @@
 ; CHECK: %[[#NEXT:]] = OpIAdd
 ; CHECK: OpExtInst %[[#VOID]] %[[#EXT]] DebugValue %[[#NEXTVAR]] %[[#NEXT]] %[[#EXPR]]{{ *$}}
 ; CHECK: OpLoopControlINTEL Unroll
-; CHECK-NEXT: OpBranch
+; CHECK-NEXT: OpBranchConditional
 
 target triple = "spirv64-unknown-unknown"
 
@@ -87,13 +87,13 @@ entry:
 
 header:
   %i = phi i32 [ 0, %entry ], [ %next, %body ]
+  %next = add i32 %i, 1, !dbg !22
   %cmp = icmp slt i32 %i, %n, !dbg !22
+  call void (...) @llvm.spv.loop.control.intel(i32 1), !dbg !22
+    #dbg_value(i32 %next, !23, !DIExpression(), !22)
   br i1 %cmp, label %body, label %exit, !dbg !22
 
 body:
-  %next = add i32 %i, 1, !dbg !22
-  call void (...) @llvm.spv.loop.control.intel(i32 1), !dbg !22
-    #dbg_value(i32 %next, !23, !DIExpression(), !22)
   br label %header, !dbg !22
 
 exit:
