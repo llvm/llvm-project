@@ -4635,18 +4635,24 @@ bool MasmParser::parseDirectiveComm(bool IsLocal) {
 ///              [[text]]
 ///              [[text]] delimiter [[text]]
 bool MasmParser::parseDirectiveComment(SMLoc DirectiveLoc) {
-  std::string FirstLine = parseStringTo(AsmToken::EndOfStatement);
-  size_t DelimiterEnd = FirstLine.find_first_of("\b\t\v\f\r\x1A ");
-  assert(DelimiterEnd != std::string::npos);
-  StringRef Delimiter = StringRef(FirstLine).take_front(DelimiterEnd);
-  if (Delimiter.empty())
+  // Scan the raw source rather than tokens: the comment text need not lex as
+  // valid tokens, and the delimiter may follow a ';'.
+  StringRef Buffer = SrcMgr.getMemoryBuffer(CurBuffer)->getBuffer();
+  StringRef Text =
+      Buffer.drop_front(getTok().getLoc().getPointer() - Buffer.data());
+  size_t Start = Text.find_first_not_of("\b\t\v\f\r\x1A ");
+  if (Start == StringRef::npos || Text[Start] == '\n')
     return Error(DirectiveLoc, "no delimiter in 'comment' directive");
-  do {
-    if (getTok().is(AsmToken::Eof))
-      return Error(DirectiveLoc, "unmatched delimiter in 'comment' directive");
-    Lex();  // eat end of statement
-  } while (
-      !StringRef(parseStringTo(AsmToken::EndOfStatement)).contains(Delimiter));
+
+  // The delimiter is the first non-blank character; the comment ends with the
+  // line that next contains it, which may be the first line.
+  size_t End = Text.find(Text[Start], Start + 1);
+  if (End == StringRef::npos)
+    return Error(DirectiveLoc, "unmatched delimiter in 'comment' directive");
+  End = std::min(Text.find('\n', End), Text.size());
+  jumpToLoc(SMLoc::getFromPointer(Text.data() + End), CurBuffer,
+            EndStatementAtEOFStack.back());
+  Lex();
   return parseEOL();
 }
 
