@@ -957,6 +957,15 @@ bool AMDGPUTargetLowering::isFAbsFree(EVT VT) const {
   return VT == MVT::f32 || VT == MVT::f64 || VT == MVT::f16 || VT == MVT::bf16;
 }
 
+bool AMDGPUTargetLowering::isFAbsFree(LLT Ty) const {
+  // Packed operations do not have a fabs modifier.
+  if (Ty.isVector())
+    return false;
+
+  unsigned Size = Ty.getSizeInBits();
+  return Size == 16 || Size == 32 || Size == 64;
+}
+
 bool AMDGPUTargetLowering::isFNegFree(EVT VT) const {
   assert(VT.isFloatingPoint());
   // Report this based on the end legalized type.
