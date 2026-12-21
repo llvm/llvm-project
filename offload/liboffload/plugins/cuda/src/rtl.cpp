@@ -17,6 +17,8 @@
 #include <string>
 #include <unordered_map>
 
+#include "cuda_compat.h"
+
 #include "Shared/Debug.h"
 
 #include "GlobalHandler.h"
