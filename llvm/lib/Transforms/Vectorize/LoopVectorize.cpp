@@ -2547,13 +2547,7 @@ LoopVectorizationCostModel::computeMaxVF(ElementCount UserVF, unsigned UserIC) {
       return false;
     uint64_t MaxVFtimesIC = MaxRuntimeVF * std::max<uint64_t>(UserIC, 1);
     ScalarEvolution *SE = PSE.getSE();
-    // Calling getSymbolicMaxBackedgeTakenCount enables support for loops
-    // with uncountable exits. For countable loops, the symbolic maximum must
-    // remain identical to the known back-edge taken count.
-    const SCEV *BackedgeTakenCount = PSE.getSymbolicMaxBackedgeTakenCount();
-    assert((Legal->hasUncountableEarlyExit() ||
-            BackedgeTakenCount == PSE.getBackedgeTakenCount()) &&
-           "Invalid loop count");
+    const SCEV *BackedgeTakenCount = Legal->getBackedgeTakenCount();
     const SCEV *ExitCount = SE->getAddExpr(
         BackedgeTakenCount, SE->getOne(BackedgeTakenCount->getType()));
     const SCEV *Rem = SE->getURemExpr(
@@ -6154,7 +6148,7 @@ VPlanPtr LoopVectorizationPlanner::tryToBuildVPlan1() {
   // candidates built later for specific VF ranges.
   auto VPlan0 = VPlanTransforms::buildVPlan0(
       OrigLoop, *LI, Legal->getWidestInductionType(), PSE,
-      LVer ? &*LVer : nullptr, GetBPI);
+      Legal->getBackedgeTakenCount(), LVer ? &*LVer : nullptr, GetBPI);
 
   VPDominatorTree VPDT(*VPlan0);
   if (const LoopAccessInfo *LAI = Legal->getLAI())
@@ -7919,7 +7913,8 @@ bool LoopVectorizePass::processLoop(Loop *L) {
     });
     ++LoopsEpilogueVectorized;
   } else {
-    LVP.addMinimumIterationCheck(BestPlan, BestPlan, VF.Width, IC,
+    LVP.addMinimumIterationCheck(BestPlan, BestPlan,
+                                 BestPlan.getEffectiveVF(VF.Width), IC,
                                  VF.MinProfitableTripCount);
     LVP.attachRuntimeChecks(BestPlan, Checks, VF.Width, IC, HasBranchWeights);
 
