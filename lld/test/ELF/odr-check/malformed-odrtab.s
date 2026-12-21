@@ -1,5 +1,6 @@
 # REQUIRES: zlib, x86
 
+# RUN: %python %p/Inputs/check-odr-transport.py %t.transport ld.lld
 # RUN: %python %p/Inputs/gen-malformed-odrtab.py %t.good.s good
 # RUN: %python %p/Inputs/gen-malformed-odrtab.py %t.conflict.s conflict
 # RUN: %python %p/Inputs/gen-malformed-odrtab.py %t.zlib.s corrupt-zlib
