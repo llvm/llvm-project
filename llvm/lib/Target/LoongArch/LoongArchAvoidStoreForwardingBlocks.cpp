@@ -75,6 +75,9 @@ private:
   SmallVector<std::pair<MachineInstr *, MachineInstr *>, 2>
       BlockedLoadsStoresPairs;
   SmallVector<MachineInstr *, 2> ForRemoval;
+  /// Pieces of broken copies. They are not counted when measuring distances,
+  /// as the original copies are only removed at the end.
+  SmallPtrSet<const MachineInstr *, 16> NewInsts;
 
   /// An instruction executed before a load, whether it was reached through a
   /// loop back edge (i.e. it belongs to a previous iteration), and the number
@@ -264,7 +267,7 @@ LoongArchAvoidSFBImpl::findPotentialBlockers(MachineInstr *LoadInst) {
     for (auto I = Begin; I != End; ++I) {
       if (I->isMetaInstruction())
         continue;
-      if (++Count >= Limit)
+      if (!NewInsts.contains(&*I) && ++Count >= Limit)
         break;
       if (I->isCall())
         return false;
@@ -375,6 +378,8 @@ LoongArchAvoidSFBImpl::getSingleBlockLoopSize(const MachineLoop *L) const {
   for (const MachineInstr &MI : *L->getHeader()) {
     if (MI.isMetaInstruction())
       continue;
+    if (NewInsts.contains(&MI))
+      continue;
     if (MI.isCall() || ++Size >= Limit)
       return Limit;
   }
@@ -394,7 +399,7 @@ bool LoongArchAvoidSFBImpl::isReadBeforeWritten(
            StoreInst.getParent()->rend())) {
     if (MI.isMetaInstruction())
       continue;
-    if (++Count >= CLOpts->sfb_inspection_limit)
+    if (!NewInsts.contains(&MI) && ++Count >= CLOpts->sfb_inspection_limit)
       break;
     if (MI.mayLoad() && !MI.mayStore() && MI.getNumExplicitOperands() == 3 &&
         MI.hasOneMemOperand() &&
@@ -444,20 +449,22 @@ void LoongArchAvoidSFBImpl::buildCopy(MachineInstr *LoadInst,
   Register Reg = MRI->createVirtualRegister(RC);
   // Loads go to the original load and stores to the original store, which
   // keeps overlapping copies correct.
-  [[maybe_unused]] MachineInstr *NewLoad =
+  MachineInstr *NewLoad =
       BuildMI(*MBB, LoadInst, LoadInst->getDebugLoc(), TII->get(NLoadOpcode),
               Reg)
           .add(LoadBase)
           .addImm(LoadDisp)
           .addMemOperand(MF->getMachineMemOperand(LMMO, Offset, Size));
   LLVM_DEBUG(NewLoad->dump());
-  [[maybe_unused]] MachineInstr *NewStore =
+  MachineInstr *NewStore =
       BuildMI(*MBB, StoreInst, StoreInst->getDebugLoc(), TII->get(NStoreOpcode))
           .addReg(Reg)
           .add(StoreBase)
           .addImm(StoreDisp)
           .addMemOperand(MF->getMachineMemOperand(SMMO, Offset, Size));
   LLVM_DEBUG(NewStore->dump());
+  NewInsts.insert(NewLoad);
+  NewInsts.insert(NewStore);
 }
 
 void LoongArchAvoidSFBImpl::buildCopies(int Size, MachineInstr *LoadInst,
@@ -752,6 +759,7 @@ bool LoongArchAvoidSFBImpl::run(MachineFunction &MF) {
   for (auto *RemovedInst : ForRemoval)
     RemovedInst->eraseFromParent();
   ForRemoval.clear();
+  NewInsts.clear();
   BlockedLoadsStoresPairs.clear();
   LLVM_DEBUG(dbgs() << "End LoongArchAvoidStoreForwardBlocks\n";);
 
