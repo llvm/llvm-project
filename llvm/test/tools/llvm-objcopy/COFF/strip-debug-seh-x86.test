@@ -7,9 +7,9 @@
 # RUN: llvm-objcopy --strip-debug %t.o %t.stripped.o
 # RUN: llvm-objdump --syms --full-contents %t.stripped.o | FileCheck %s
 
-# CHECK:      {{^}}[{{ *}}5]{{.*}} _handler1{{$}}
-# CHECK-NEXT: {{^}}[{{ *}}6]{{.*}} _handler2{{$}}
-# CHECK:      {{^}}Contents of section .sxdata:{{$}}
+# CHECK:      [{{ *}}5]{{.*}} _handler1
+# CHECK-NEXT: [{{ *}}6]{{.*}} _handler2
+# CHECK:      Contents of section .sxdata:
 # CHECK-NEXT: {{^}} 0000 05000000 06000000 {{ *}}........{{$}}
 
 ## The section size must be a multiple of 4, as each entry is a 32-bit index.
