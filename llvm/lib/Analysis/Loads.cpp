@@ -1154,12 +1154,14 @@ std::optional<ConstGlobalLoad> ConstGlobalLoad::fromLoadInst(LoadInst *LI) {
   //   (GlobalSize - LoadSize - Offset).sdivDown(Stride) - (-Offset).sdivUp(Stride) + 1
   // `Offset` is smaller than `Stride`, so this simplifies to:
   //   (GlobalSize - LoadSize - Offset).sdivDown(Stride) + 1
-
-  int64_t ElementCount = std::max<int64_t>(
-      0, divideFloorSigned(int64_t(GlobalSize.getFixedValue()) -
-                               int64_t(EltSize.getFixedValue()) - Offset,
-                           StrideZeroExt) +
-             1);
+  //
+  // When `Offset` is larger than `GlobalSize - LoadSize` (call it `MaxOffset`)
+  // no element can be loaded. Check for this first, as the subtraction can
+  // overflow in that case.
+  int64_t MaxOffset =
+      int64_t(GlobalSize.getFixedValue()) - int64_t(EltSize.getFixedValue());
+  int64_t ElementCount =
+      Offset > MaxOffset ? 0 : (MaxOffset - Offset) / StrideZeroExt + 1;
 
   // For defined loads, we know that the base is aligned by the global's
   // alignment, and the load address `Base + Offset` should also be aligned by
