@@ -6,7 +6,7 @@
 // declarations, or on a definition that is optnone.
 
 void ext(void);
-void f(void);
+__attribute__((nothrow)) void f(void);
 
 __attribute__((optnone, noinline)) void f(void) { ext(); }
 
@@ -38,7 +38,7 @@ size_t h(const char *s) { return strlen(s); }
 // OS-SAME: ) #[[ATTR2:[0-9]+]] {
 // OS-NEXT:  [[ENTRY:.*:]]
 // OS-NEXT:    call void @ext() #[[ATTR5]]
-// OS-NEXT:    call void @f(){{$}}
+// OS-NEXT:    call void @f() #[[ATTR6:[0-9]+]]
 // OS-NEXT:    ret void
 //
 //
@@ -49,7 +49,7 @@ size_t h(const char *s) { return strlen(s); }
 // OS-NEXT:    [[S_ADDR:%.*]] = alloca ptr, align 8
 // OS-NEXT:    store ptr [[S]], ptr [[S_ADDR]], align 8, !tbaa [[CHARPTR_TBAA6:![0-9]+]]
 // OS-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[S_ADDR]], align 8, !tbaa [[CHARPTR_TBAA6]]
-// OS-NEXT:    [[CALL:%.*]] = call i64 @strlen.inline(ptr noundef [[TMP0]]) #[[ATTR6:[0-9]+]]
+// OS-NEXT:    [[CALL:%.*]] = call i64 @strlen.inline(ptr noundef [[TMP0]]) #[[ATTR7:[0-9]+]]
 // OS-NEXT:    ret i64 [[CALL]]
 //
 //
@@ -60,7 +60,7 @@ size_t h(const char *s) { return strlen(s); }
 // OS-NEXT:    [[S_ADDR:%.*]] = alloca ptr, align 8
 // OS-NEXT:    store ptr [[S]], ptr [[S_ADDR]], align 8, !tbaa [[CHARPTR_TBAA6]]
 // OS-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[S_ADDR]], align 8, !tbaa [[CHARPTR_TBAA6]]
-// OS-NEXT:    [[CALL:%.*]] = call i64 @strlen(ptr noundef [[TMP0]]) #[[ATTR6]]
+// OS-NEXT:    [[CALL:%.*]] = call i64 @strlen(ptr noundef [[TMP0]]) #[[ATTR7]]
 // OS-NEXT:    ret i64 [[CALL]]
 //
 //
@@ -77,7 +77,7 @@ size_t h(const char *s) { return strlen(s); }
 // OZ-SAME: ) #[[ATTR2:[0-9]+]] {
 // OZ-NEXT:  [[ENTRY:.*:]]
 // OZ-NEXT:    call void @ext() #[[ATTR5]]
-// OZ-NEXT:    call void @f(){{$}}
+// OZ-NEXT:    call void @f() #[[ATTR6:[0-9]+]]
 // OZ-NEXT:    ret void
 //
 //
@@ -88,7 +88,7 @@ size_t h(const char *s) { return strlen(s); }
 // OZ-NEXT:    [[S_ADDR:%.*]] = alloca ptr, align 8
 // OZ-NEXT:    store ptr [[S]], ptr [[S_ADDR]], align 8, !tbaa [[CHARPTR_TBAA6:![0-9]+]]
 // OZ-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[S_ADDR]], align 8, !tbaa [[CHARPTR_TBAA6]]
-// OZ-NEXT:    [[CALL:%.*]] = call i64 @strlen.inline(ptr noundef [[TMP0]]) #[[ATTR6:[0-9]+]]
+// OZ-NEXT:    [[CALL:%.*]] = call i64 @strlen.inline(ptr noundef [[TMP0]]) #[[ATTR7:[0-9]+]]
 // OZ-NEXT:    ret i64 [[CALL]]
 //
 //
@@ -99,7 +99,7 @@ size_t h(const char *s) { return strlen(s); }
 // OZ-NEXT:    [[S_ADDR:%.*]] = alloca ptr, align 8
 // OZ-NEXT:    store ptr [[S]], ptr [[S_ADDR]], align 8, !tbaa [[CHARPTR_TBAA6]]
 // OZ-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[S_ADDR]], align 8, !tbaa [[CHARPTR_TBAA6]]
-// OZ-NEXT:    [[CALL:%.*]] = call i64 @strlen(ptr noundef [[TMP0]]) #[[ATTR6]]
+// OZ-NEXT:    [[CALL:%.*]] = call i64 @strlen(ptr noundef [[TMP0]]) #[[ATTR7]]
 // OZ-NEXT:    ret i64 [[CALL]]
 //
 //.
@@ -109,7 +109,8 @@ size_t h(const char *s) { return strlen(s); }
 // OS: attributes #[[ATTR3:[0-9]+]] = { nobuiltin nounwind "no-trapping-math"="true" "stack-protector-buffer-size"="8" "target-features"="+cx8,+mmx,+sse,+sse2,+x87" }
 // OS: attributes #[[ATTR4]] = { alwaysinline nobuiltin nounwind optsize "min-legal-vector-width"="0" "no-trapping-math"="true" "stack-protector-buffer-size"="8" "target-features"="+cx8,+mmx,+sse,+sse2,+x87" }
 // OS: attributes #[[ATTR5]] = { optsize }
-// OS: attributes #[[ATTR6]] = { nounwind optsize }
+// OS: attributes #[[ATTR6]] = { nounwind }
+// OS: attributes #[[ATTR7]] = { nounwind optsize }
 //.
 // OZ: attributes #[[ATTR0]] = { noinline nounwind optnone "min-legal-vector-width"="0" "no-trapping-math"="true" "stack-protector-buffer-size"="8" "target-features"="+cx8,+mmx,+sse,+sse2,+x87" }
 // OZ: attributes #[[ATTR1:[0-9]+]] = { "no-trapping-math"="true" "stack-protector-buffer-size"="8" "target-features"="+cx8,+mmx,+sse,+sse2,+x87" }
@@ -117,7 +118,8 @@ size_t h(const char *s) { return strlen(s); }
 // OZ: attributes #[[ATTR3:[0-9]+]] = { nobuiltin nounwind "no-trapping-math"="true" "stack-protector-buffer-size"="8" "target-features"="+cx8,+mmx,+sse,+sse2,+x87" }
 // OZ: attributes #[[ATTR4]] = { alwaysinline minsize nobuiltin nounwind optsize "min-legal-vector-width"="0" "no-trapping-math"="true" "stack-protector-buffer-size"="8" "target-features"="+cx8,+mmx,+sse,+sse2,+x87" }
 // OZ: attributes #[[ATTR5]] = { minsize optsize }
-// OZ: attributes #[[ATTR6]] = { minsize nounwind optsize }
+// OZ: attributes #[[ATTR6]] = { nounwind }
+// OZ: attributes #[[ATTR7]] = { minsize nounwind optsize }
 //.
 // OS: [[META0:![0-9]+]] = !{!"{{.*}}clang version {{.*}}"}
 // OS: [[META1:![0-9]+]] = !{[[META2:![0-9]+]], [[META3:![0-9]+]], i64 0}
