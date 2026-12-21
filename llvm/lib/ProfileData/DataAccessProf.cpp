@@ -19,6 +19,8 @@ namespace memprof {
 static std::pair<StringRef, uint64_t>
 saveStringToMap(DataAccessProfData::StringToIndexMap &Map,
                 llvm::UniqueStringSaver &Saver, StringRef Str) {
+  if (auto Iter = Map.find(Str); Iter != Map.end())
+    return *Iter;
   auto [Iter, Inserted] = Map.try_emplace(Saver.save(Str), Map.size());
   return *Iter;
 }
@@ -327,6 +329,7 @@ Error DataAccessProfData::deserializeRecords(const unsigned char *&Ptr) {
 
   uint64_t NumRecords =
       support::endian::readNext<uint64_t, llvm::endianness::little>(Ptr);
+  Records.reserve(Records.size() + NumRecords);
 
   for (uint64_t I = 0; I < NumRecords; ++I) {
     uint64_t ID =

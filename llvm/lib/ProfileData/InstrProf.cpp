@@ -569,16 +569,16 @@ Error readAndDecodeStrings(StringRef NameStrings,
       if (!llvm::compression::zlib::isAvailable())
         return make_error<InstrProfError>(instrprof_error::zlib_unavailable);
 
+      size_t Size = UncompressedSize;
       uint8_t *Dst;
       if (StringStorage) {
         // Decompress straight into caller-owned storage so the substrings
         // handed to the callback stay valid after we return.
-        Dst = StringStorage->Allocate<uint8_t>(UncompressedSize);
+        Dst = StringStorage->Allocate<uint8_t>(Size);
       } else {
-        UncompressedNameStrings.resize_for_overwrite(UncompressedSize);
+        UncompressedNameStrings.resize_for_overwrite(Size);
         Dst = UncompressedNameStrings.data();
       }
-      size_t Size = UncompressedSize;
       if (Error E = compression::zlib::decompress(ArrayRef(P, CompressedSize),
                                                   Dst, Size)) {
         consumeError(std::move(E));
