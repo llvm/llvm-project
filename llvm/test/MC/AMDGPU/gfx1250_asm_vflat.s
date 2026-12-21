@@ -3980,3 +3980,11 @@ flat_store_d16_hi_b8 v2, v2, s[2:3] offset:64 scale_offset
 flat_prefetch_b8 v3, s[2:3]
 // GFX12-ERR: :[[@LINE-1]]:1: error: instruction not supported on this GPU (gfx1200): flat_prefetch_b8
 // GFX1250: flat_prefetch_b8 v3, s[2:3]             ; encoding: [0x02,0x40,0x17,0xec,0x00,0x00,0x00,0x00,0x03,0x00,0x00,0x00]
+
+global_prefetch_b8 v[0:1], off th:0x7
+// GFX12-ERR: :[[@LINE-1]]:1: error: instruction not supported on this GPU (gfx1200): global_prefetch_b8
+// GFX1250: global_prefetch_b8 v[0:1], off th:0x7   ; encoding: [0x7c,0x40,0x17,0xee,0x00,0x00,0x70,0x00,0x00,0x00,0x00,0x00]
+
+flat_prefetch_b8 v[2:3] th:7 scope:SCOPE_SYS
+// GFX12-ERR: :[[@LINE-1]]:1: error: instruction not supported on this GPU (gfx1200): flat_prefetch_b8
+// GFX1250: flat_prefetch_b8 v[2:3] th:0x7 scope:SCOPE_SYS ; encoding: [0x7c,0x40,0x17,0xec,0x00,0x00,0x7c,0x00,0x02,0x00,0x00,0x00]

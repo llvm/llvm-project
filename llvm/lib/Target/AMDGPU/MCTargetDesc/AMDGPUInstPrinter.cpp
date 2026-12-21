@@ -217,18 +217,19 @@ void AMDGPUInstPrinter::printTH(const MCInst *MI, int64_t TH, int64_t Scope,
   O << " th:";
 
   if (THType == AMDGPU::CPol::TH_TYPE_ATOMIC) {
-    O << "TH_ATOMIC_";
     if (TH & AMDGPU::CPol::TH_ATOMIC_CASCADE) {
-      if (Scope >= AMDGPU::CPol::SCOPE_DEV)
-        O << "CASCADE" << (TH & AMDGPU::CPol::TH_ATOMIC_NT ? "_NT" : "_RT");
+      // Cascade has no name below device scope or with the return bit.
+      if (Scope >= AMDGPU::CPol::SCOPE_DEV &&
+          !(TH & AMDGPU::CPol::TH_ATOMIC_RETURN))
+        O << "TH_ATOMIC_CASCADE"
+          << (TH & AMDGPU::CPol::TH_ATOMIC_NT ? "_NT" : "_RT");
       else
         O << formatHex(TH);
     } else if (TH & AMDGPU::CPol::TH_ATOMIC_NT)
-      O << "NT" << (TH & AMDGPU::CPol::TH_ATOMIC_RETURN ? "_RETURN" : "");
-    else if (TH & AMDGPU::CPol::TH_ATOMIC_RETURN)
-      O << "RETURN";
+      O << "TH_ATOMIC_NT"
+        << (TH & AMDGPU::CPol::TH_ATOMIC_RETURN ? "_RETURN" : "");
     else
-      O << formatHex(TH);
+      O << "TH_ATOMIC_RETURN";
   } else {
     if (!IsStore && TH == AMDGPU::CPol::TH_RESERVED)
       O << formatHex(TH);
