@@ -1304,6 +1304,11 @@ void ObjFile::addDependent(uint32_t target, InputSection *dependent) {
   dependents[target].push_back(dependent);
 }
 
+static bool isSparcRegister(const InputFile &file, const ELF64LE::Sym &eSym) {
+  return LLVM_UNLIKELY(eSym.getType() == STT_SPARC_REGISTER) &&
+         file.emachine == EM_SPARCV9;
+}
+
 Symbol *ObjFile::insertGlobal(size_t i) {
   if (symbols[i])
     return ctx.symtab->insert(symbols[i]);
@@ -1318,13 +1323,20 @@ void ObjFile::initializeSymbols() {
   if (!symbols)
     symbols = std::make_unique<Symbol *[]>(numSymbols);
 
-  for (size_t i = firstGlobal, end = eSyms.size(); i != end; ++i)
-    symbols[i] = insertGlobal(i);
+  for (size_t i = firstGlobal, end = eSyms.size(); i != end; ++i) {
+    if (isSparcRegister(*this, eSyms[i]))
+      symbols[i] = makeThreadLocal<Undefined>(this, "", STB_LOCAL, STV_DEFAULT,
+                                              STT_NOTYPE);
+    else
+      symbols[i] = insertGlobal(i);
+  }
 
   // Perform symbol resolution on non-local symbols.
   SmallVector<unsigned, 32> undefineds;
   for (size_t i = firstGlobal, end = eSyms.size(); i != end; ++i) {
     const Elf_Sym &eSym = eSyms[i];
+    if (isSparcRegister(*this, eSym))
+      continue;
     uint32_t secIdx = eSym.st_shndx;
     if (secIdx == SHN_UNDEF) {
       undefineds.push_back(i);
@@ -1784,6 +1796,8 @@ void SharedFile::addSymbols(ArrayRef<uint16_t> versyms,
   ArrayRef<ELF64LE::Sym> syms = getGlobalELFSyms();
   for (size_t i = 0, e = syms.size(); i != e; ++i) {
     const ELF64LE::Sym &sym = syms[i];
+    if (isSparcRegister(*this, sym))
+      continue;
 
     // ELF spec requires that all local symbols precede weak or global
     // symbols in each symbol table, and the index of first non-local symbol
@@ -2134,7 +2148,7 @@ void ObjFile::parseLazy() {
   // symbol. If that happens, this function has served its purpose, and we can
   // exit from the loop early.
   for (size_t i = firstGlobal, end = eSyms.size(); i != end; ++i) {
-    if (eSyms[i].st_shndx == SHN_UNDEF)
+    if (eSyms[i].st_shndx == SHN_UNDEF || isSparcRegister(*this, eSyms[i]))
       continue;
     symbols[i] = insertGlobal(i);
     symbols[i]->resolve(ctx, LazySymbol{*this});
