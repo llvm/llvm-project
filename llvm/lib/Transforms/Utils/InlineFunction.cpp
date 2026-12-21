@@ -987,10 +987,11 @@ static void collectReturnedCalls(Value *RetVal,
 /// When inlining a call that carries !alloc_token metadata, propagate that
 /// metadata onto calls exposed by inlining the wrapper body.  Propagation is
 /// restricted to return-value producing calls, which avoids instrumenting
-/// unrelated calls in the wrapper body.
+/// unrelated calls in the wrapper body. If VMap is null, the metadata is added
+/// to the calls in the callee.
 static void
 propagateAllocTokenMetadata(Function *CalledFunc, CallBase &CB,
-                            const ValueMap<const Value *, WeakTrackingVH> &VMap,
+                            const ValueMap<const Value *, WeakTrackingVH> *VMap,
                             ClonedCodeInfo &InlinedFunctionInfo) {
   MDNode *AllocTokenMD = CB.getMetadata(LLVMContext::MD_alloc_token);
   if (!AllocTokenMD)
@@ -1003,12 +1004,17 @@ propagateAllocTokenMetadata(Function *CalledFunc, CallBase &CB,
         collectReturnedCalls(RV, AllocCalls);
 
   for (CallBase *OrigCall : AllocCalls) {
-    auto *ClonedCall = dyn_cast_or_null<CallBase>(VMap.lookup(OrigCall));
-    if (!ClonedCall)
-      continue;
-    // Skip calls simplified during inlining; propagation may be incorrect.
-    if (InlinedFunctionInfo.isSimplified(OrigCall, ClonedCall))
-      continue;
+    CallBase *ClonedCall = OrigCall;
+    if (VMap) {
+      ClonedCall = dyn_cast_or_null<CallBase>(VMap->lookup(OrigCall));
+      if (!ClonedCall)
+        continue;
+
+      // Skip calls simplified during inlining; propagation may be incorrect.
+      if (InlinedFunctionInfo.isSimplified(OrigCall, ClonedCall))
+        continue;
+    }
+
     // Fill missing only: never overwrite a more specific token the wrapper
     // already set on an internal allocation. An unknown type (empty type name
     // with function name) is not more specific.
@@ -2814,9 +2820,6 @@ static bool canMoveCalleeBody(CallBase &CB) {
   if (!MoveCalleeBody || Caller == Callee ||
       Caller->hasFnAttribute(Attribute::StrictFP))
     return false;
-  if (CB.hasMetadata(LLVMContext::MD_callsite) ||
-      CB.hasMetadata(LLVMContext::MD_alloc_token))
-    return false;
   return !EnableNoAliasConversion ||
          none_of(Callee->args(), [&](const Argument &Arg) {
            return CB.paramHasAttr(Arg.getArgNo(), Attribute::NoAlias) &&
@@ -2977,6 +2980,8 @@ void llvm::InlineFunctionImpl(CallBase &CB, InlineFunctionInfo &IFI,
       // are still those of the callee.
       AddReturnAttributes(CB, /*GetNewCall=*/nullptr);
       AddParamAndFnBasicAttributes(CB, /*GetNewCall=*/nullptr);
+      propagateAllocTokenMetadata(CalledFunc, CB, /*VMap=*/nullptr,
+                                  InlinedFunctionInfo);
       moveCalleeBody(CB, MovedArgValues, Returns, InlinedFunctionInfo,
                      UpdateCallerBFI ? IFI.CallerBFI : nullptr, IFI.CalleeBFI);
     } else {
@@ -3128,7 +3133,7 @@ void llvm::InlineFunctionImpl(CallBase &CB, InlineFunctionInfo &IFI,
 
     // Propagate an allocation wrapper's !alloc_token if necessary.
     if (!MoveBody)
-      propagateAllocTokenMetadata(CalledFunc, CB, *VMap, InlinedFunctionInfo);
+      propagateAllocTokenMetadata(CalledFunc, CB, &*VMap, InlinedFunctionInfo);
 
     // Propagate implicit ref metadata.
     if (CalledFunc->hasMetadata(LLVMContext::MD_implicit_ref)) {
