@@ -726,9 +726,8 @@ static Instruction *foldCtpop(IntrinsicInst &II, InstCombinerImpl &IC) {
   // The position of the bits doesn't matter, so look through the shift:
   // ctpop((X >> C) & M) --> ctpop(X & (M << C))
   const APInt *C, *M;
-  if (match(Op0, m_OneUse(m_And(m_OneUse(m_LShr(m_Value(X), m_APInt(C))),
-                                m_APInt(M)))) &&
-      C->ult(BitWidth))
+  if (match(Op0, m_OneUse(m_And(m_OneUse(m_LShr(m_Value(X), m_ShiftAmt(C))),
+                                m_APInt(M)))))
     return CallInst::Create(II.getCalledFunction(),
                             IC.Builder.CreateAnd(X, M->shl(*C)));
 

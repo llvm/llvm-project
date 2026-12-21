@@ -1503,8 +1503,7 @@ Instruction *InstCombinerImpl::commonIDivTransforms(BinaryOperator &I) {
 
     if ((IsSigned && match(Op0, m_NSWShl(m_Value(X), m_APInt(C1))) &&
          C1->ult(C1->getBitWidth() - 1)) ||
-        (!IsSigned && match(Op0, m_NUWShl(m_Value(X), m_APInt(C1))) &&
-         C1->ult(C1->getBitWidth()))) {
+        (!IsSigned && match(Op0, m_NUWShl(m_Value(X), m_ShiftAmt(C1))))) {
       APInt C1Shifted = APInt::getOneBitSet(
           C1->getBitWidth(), static_cast<unsigned>(C1->getZExtValue()));
 

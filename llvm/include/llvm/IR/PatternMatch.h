@@ -1016,6 +1016,37 @@ struct bind_const_intval_ty {
   }
 };
 
+struct bind_shift_amt_ty {
+  const APInt *&Res;
+
+  bind_shift_amt_ty(const APInt *&Res) : Res(Res) {}
+
+  template <typename ITy> bool match(ITy *V) const {
+    const APInt *C;
+    if (ap_match<APInt>(C, /*AllowPoison=*/false).match(V) &&
+        C->ult(C->getBitWidth())) {
+      Res = C;
+      return true;
+    }
+    return false;
+  }
+};
+
+struct bind_shift_amt_val_ty {
+  uint64_t &Res;
+
+  bind_shift_amt_val_ty(uint64_t &Res) : Res(Res) {}
+
+  template <typename ITy> bool match(ITy *V) const {
+    const APInt *C;
+    if (bind_shift_amt_ty(C).match(V)) {
+      Res = C->getZExtValue();
+      return true;
+    }
+    return false;
+  }
+};
+
 /// Match a specified integer value or vector of all elements of that
 /// value.
 template <bool AllowPoison> struct specific_intval {
@@ -1071,6 +1102,11 @@ inline specific_intval64<true> m_SpecificIntAllowPoison(uint64_t V) {
 /// Match a ConstantInt and bind to its value.  This does not match
 /// ConstantInts wider than 64-bits.
 inline bind_const_intval_ty m_ConstantInt(uint64_t &V) { return V; }
+
+/// Match an integer that is a valid shift amount (less than bit width).
+/// Does not allow poison elements in splats.
+inline bind_shift_amt_ty m_ShiftAmt(const APInt *&V) { return V; }
+inline bind_shift_amt_val_ty m_ShiftAmt(uint64_t &V) { return V; }
 
 /// Match a specified basic block value.
 struct specific_bbval {

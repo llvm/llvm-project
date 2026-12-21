@@ -3362,12 +3362,8 @@ collectBitParts(Value *V, bool MatchBSwaps, bool MatchBitReversals,
     }
 
     // If this is a logical shift by a constant, recurse then shift the result.
-    if (match(V, m_LogicalShift(m_Value(X), m_APInt(C)))) {
+    if (match(V, m_LogicalShift(m_Value(X), m_ShiftAmt(C)))) {
       const APInt &BitShift = *C;
-
-      // Ensure the shift amount is defined.
-      if (BitShift.uge(BitWidth))
-        return Result;
 
       // For bswap-only, limit shift amounts to whole bytes, for an early exit.
       if (!MatchBitReversals && (BitShift.getZExtValue() % 8) != 0)

@@ -15155,9 +15155,8 @@ BoUpSLP::computeBitPackLayout(const TreeEntry &TE) const {
     uint64_t ShlAmt = 0;
     const APInt *C;
     if (!IsCopyable(ShlTE, Idx)) {
-      if (!match(ShiftTE->Scalars[Idx], m_APInt(C)) || C->uge(BitWidth))
+      if (!match(ShiftTE->Scalars[Idx], m_ShiftAmt(ShlAmt)))
         return std::nullopt;
-      ShlAmt = C->getZExtValue();
     }
     APInt Mask = APInt::getAllOnes(BitWidth);
     if (MaskTE && !IsCopyable(&TE, Idx)) {

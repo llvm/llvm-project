@@ -3340,9 +3340,9 @@ static bool isRightShiftBitTestKnownToTerminate(Value *X, Value *BitPos,
                                                 DominatorTree *DT) {
   using namespace PatternMatch;
 
-  auto *Pos = dyn_cast<ConstantInt>(BitPos);
+  const APInt *Pos;
   unsigned Bitwidth = X->getType()->getScalarSizeInBits();
-  if (!Pos || Bitwidth == 1 || Pos->getValue().uge(Bitwidth))
+  if (Bitwidth == 1 || !match(BitPos, m_ShiftAmt(Pos)))
     return false;
 
   SimplifyQuery SQ(DL, DT, /*AC=*/nullptr, Preheader->getTerminator());

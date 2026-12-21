@@ -1491,7 +1491,7 @@ collectNarrowedLeavesImpl(Value *V, unsigned RdxOpcode, unsigned WideBW,
       unsigned BW = V->getType()->getScalarSizeInBits();
       auto *Z = dyn_cast<ZExtInst>(BO->getOperand(0));
       if (BO->getOpcode() == Instruction::Shl && Z && S.NarrowBW == 0 &&
-          match(BO->getOperand(1), m_APInt(Amt)) && Amt->ult(BW) &&
+          match(BO->getOperand(1), m_ShiftAmt(Amt)) &&
           Z->getSrcTy()->isIntegerTy() && !Z->getSrcTy()->isIntegerTy(1) &&
           (BW == WideBW ||
            Z->getSrcTy()->getIntegerBitWidth() + Amt->getZExtValue() <= BW) &&
@@ -1509,7 +1509,7 @@ collectNarrowedLeavesImpl(Value *V, unsigned RdxOpcode, unsigned WideBW,
       // both types.
       if (BW < WideBW && (S.NarrowBW == 0 || BW == S.NarrowBW)) {
         if (BO->getOpcode() == Instruction::Shl &&
-            match(BO->getOperand(1), m_APInt(Amt)) && Amt->ult(BW) &&
+            match(BO->getOperand(1), m_ShiftAmt(Amt)) &&
             S.NarrowShift + Amt->getZExtValue() < BW &&
             S.Shift + S.NarrowShift + Amt->getZExtValue() < WideBW) {
           ChainInsts.push_back(BO);
@@ -1717,9 +1717,9 @@ APInt getScalarMaxValue(const Value *V, unsigned Depth) {
   if (match(V, m_And(m_Value(L), m_Value(R))))
     return APIntOps::umin(getScalarMaxValue(L, Depth + 1),
                           getScalarMaxValue(R, Depth + 1));
-  if (match(V, m_LShr(m_Value(L), m_APInt(Amt))) && Amt->ult(BitWidth))
+  if (match(V, m_LShr(m_Value(L), m_ShiftAmt(Amt))))
     return getScalarMaxValue(L, Depth + 1).lshr(*Amt);
-  if (match(V, m_Shl(m_Value(L), m_APInt(Amt))) && Amt->ult(BitWidth)) {
+  if (match(V, m_Shl(m_Value(L), m_ShiftAmt(Amt)))) {
     APInt LMax = getScalarMaxValue(L, Depth + 1);
     return LMax.getActiveBits() + Amt->getZExtValue() <= BitWidth
                ? LMax.shl(*Amt)

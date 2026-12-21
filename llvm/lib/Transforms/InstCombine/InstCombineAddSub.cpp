@@ -2003,9 +2003,9 @@ Instruction *InstCombinerImpl::visitAdd(BinaryOperator &I) {
 
   // ctpop(A >> C) + ctpop(A & M) --> ctpop(A & (M | (-1 << C))) if M < (1 << C)
   const APInt *C, *M;
-  if (match(&I, m_c_Add(m_OneUse(m_Ctpop(m_LShr(m_Value(A), m_APInt(C)))),
+  if (match(&I, m_c_Add(m_OneUse(m_Ctpop(m_LShr(m_Value(A), m_ShiftAmt(C)))),
                         m_OneUse(m_Ctpop(m_And(m_Deferred(A), m_APInt(M)))))) &&
-      C->ult(BitWidth) && M->getActiveBits() <= C->getZExtValue()) {
+      M->getActiveBits() <= C->getZExtValue()) {
     APInt High = APInt::getHighBitsSet(BitWidth, BitWidth - C->getZExtValue());
     return replaceInstUsesWith(
         I, Builder.CreateUnaryIntrinsic(Intrinsic::ctpop,

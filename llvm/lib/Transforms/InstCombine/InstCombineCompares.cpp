@@ -2405,15 +2405,10 @@ Instruction *InstCombinerImpl::foldICmpShlConstant(ICmpInst &Cmp,
       return new ICmpInst(Pred, Shl->getOperand(0), Cmp.getOperand(1));
 
   const APInt *ShiftAmt;
-  if (!match(Shl->getOperand(1), m_APInt(ShiftAmt)))
+  if (!match(Shl->getOperand(1), m_ShiftAmt(ShiftAmt)))
     return foldICmpShlLHSC(Cmp, Shl, C);
 
-  // Check that the shift amount is in range. If not, don't perform undefined
-  // shifts. When the shift is visited, it will be simplified.
   unsigned TypeBits = C.getBitWidth();
-  if (ShiftAmt->uge(TypeBits))
-    return nullptr;
-
   Value *X = Shl->getOperand(0);
   Type *ShType = Shl->getType();
 
@@ -2593,17 +2588,11 @@ Instruction *InstCombinerImpl::foldICmpShrConstant(ICmpInst &Cmp,
     }
   }
 
-  const APInt *ShiftAmtC;
-  if (!match(Shr->getOperand(1), m_APInt(ShiftAmtC)))
+  uint64_t ShAmtVal;
+  if (!match(Shr->getOperand(1), m_ShiftAmt(ShAmtVal)) || ShAmtVal == 0)
     return nullptr;
 
-  // Check that the shift amount is in range. If not, don't perform undefined
-  // shifts. When the shift is visited it will be simplified.
   unsigned TypeBits = C.getBitWidth();
-  unsigned ShAmtVal = ShiftAmtC->getLimitedValue(TypeBits);
-  if (ShAmtVal >= TypeBits || ShAmtVal == 0)
-    return nullptr;
-
   bool IsExact = Shr->isExact();
   Type *ShrTy = Shr->getType();
   // TODO: If we could guarantee that InstSimplify would handle all of the
@@ -3251,9 +3240,8 @@ Instruction *InstCombinerImpl::foldICmpAddConstant(ICmpInst &Cmp,
   Value *A;
   unsigned BitWidth = C.getBitWidth();
   if (Pred == ICmpInst::ICMP_ULT &&
-      match(Add,
-            m_c_NUWAdd(m_Value(A), m_LShr(m_Deferred(A), m_APInt(ShAmtC)))) &&
-      ShAmtC->ult(BitWidth) &&
+      match(Add, m_c_NUWAdd(m_Value(A),
+                            m_LShr(m_Deferred(A), m_ShiftAmt(ShAmtC)))) &&
       C.ule(APInt::getOneBitSet(BitWidth, ShAmtC->getZExtValue())))
     return new ICmpInst(Pred, A, ConstantInt::get(A->getType(), C));
 
@@ -6530,24 +6518,21 @@ Instruction *InstCombinerImpl::foldICmpEquality(ICmpInst &I) {
   // "icmp (and X, mask), cst"
   uint64_t ShAmt = 0;
   if (Op0->hasOneUse() &&
-      match(Op0, m_Trunc(m_OneUse(m_LShr(m_Value(A), m_ConstantInt(ShAmt))))) &&
+      match(Op0, m_Trunc(m_OneUse(m_LShr(m_Value(A), m_ShiftAmt(ShAmt))))) &&
       match(Op1, m_ConstantInt(Cst1)) &&
       // Only do this when A has multiple uses.  This is most important to do
       // when it exposes other optimizations.
       !A->hasOneUse()) {
     unsigned ASize = cast<IntegerType>(A->getType())->getPrimitiveSizeInBits();
+    APInt MaskV =
+        APInt::getLowBitsSet(ASize, Op0->getType()->getPrimitiveSizeInBits());
+    MaskV <<= ShAmt;
 
-    if (ShAmt < ASize) {
-      APInt MaskV =
-          APInt::getLowBitsSet(ASize, Op0->getType()->getPrimitiveSizeInBits());
-      MaskV <<= ShAmt;
+    APInt CmpV = Cst1->getValue().zext(ASize);
+    CmpV <<= ShAmt;
 
-      APInt CmpV = Cst1->getValue().zext(ASize);
-      CmpV <<= ShAmt;
-
-      Value *Mask = Builder.CreateAnd(A, Builder.getInt(MaskV));
-      return new ICmpInst(Pred, Mask, Builder.getInt(CmpV));
-    }
+    Value *Mask = Builder.CreateAnd(A, Builder.getInt(MaskV));
+    return new ICmpInst(Pred, Mask, Builder.getInt(CmpV));
   }
 
   if (Instruction *ICmp = foldICmpIntrinsicWithIntrinsic(I, Builder))
@@ -8100,10 +8085,8 @@ Instruction *InstCombinerImpl::foldICmpCommutative(CmpPredicate Pred,
     // We use AShr for nsw and LShr for nuw to safely peel off the shift.
     Value *X;
     uint64_t ShAmt;
-    if (match(Op0, m_NUWShl(m_Value(X), m_ConstantInt(ShAmt))) &&
+    if (match(Op0, m_NUWShl(m_Value(X), m_ShiftAmt(ShAmt))) &&
         !CtxI.isSigned()) {
-      if (ShAmt >= X->getType()->getScalarSizeInBits())
-        return nullptr;
       if (canEvaluateShifted(Op1, ShAmt, /*IsLeftShift=*/false,
                              ShiftSemantics::Unsigned, &CtxI)) {
         Value *NewOp1 = getShiftedValue(Op1, ShAmt, /*IsLeftShift=*/false,
@@ -8112,10 +8095,8 @@ Instruction *InstCombinerImpl::foldICmpCommutative(CmpPredicate Pred,
       }
     }
 
-    if (match(Op0, m_NSWShl(m_Value(X), m_ConstantInt(ShAmt))) &&
+    if (match(Op0, m_NSWShl(m_Value(X), m_ShiftAmt(ShAmt))) &&
         !CtxI.isUnsigned()) {
-      if (ShAmt >= X->getType()->getScalarSizeInBits())
-        return nullptr;
       if (canEvaluateShifted(Op1, ShAmt, /*IsLeftShift=*/false,
                              ShiftSemantics::Signed, &CtxI)) {
         Value *NewOp1 = getShiftedValue(Op1, ShAmt, /*IsLeftShift=*/false,

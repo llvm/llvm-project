@@ -1028,8 +1028,8 @@ LinearExpression llvm::decomposeLinearExpression(const DataLayout &DL,
       bool FoundIndexScale = true;
       if (match(BO, m_Mul(m_Value(UnscaledIndex), m_APInt(Constant)))) {
         IndexScale *= *Constant;
-      } else if (match(BO, m_Shl(m_Value(UnscaledIndex), m_APInt(Constant))) &&
-                 Constant->ult(BitWidth)) {
+      } else if (match(BO,
+                       m_Shl(m_Value(UnscaledIndex), m_ShiftAmt(Constant)))) {
         IndexScale <<= *Constant;
       } else {
         FoundIndexScale = false;

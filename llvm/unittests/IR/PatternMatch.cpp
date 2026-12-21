@@ -863,6 +863,60 @@ TEST_F(PatternMatchTest, CheckedInt) {
   DoVecCheck({std::nullopt, std::nullopt, std::nullopt});
 }
 
+TEST_F(PatternMatchTest, ShiftAmt) {
+  Type *I8 = IRB.getInt8Ty();
+  Type *I128 = IRB.getInt128Ty();
+  auto *VecTy = FixedVectorType::get(I8, 2);
+
+  auto CheckMatch = [](Value *V, uint64_t Expected) {
+    const APInt *C = nullptr;
+    EXPECT_TRUE(match(V, m_ShiftAmt(C)));
+    ASSERT_NE(C, nullptr);
+    EXPECT_EQ(*C, Expected);
+
+    uint64_t Amt = ~Expected;
+    EXPECT_TRUE(match(V, m_ShiftAmt(Amt)));
+    EXPECT_EQ(Amt, Expected);
+  };
+  auto CheckNoMatch = [](Value *V) {
+    // The output must not be modified if the match fails.
+    const APInt *C = nullptr;
+    EXPECT_FALSE(match(V, m_ShiftAmt(C)));
+    EXPECT_EQ(C, nullptr);
+
+    uint64_t Amt = 42;
+    EXPECT_FALSE(match(V, m_ShiftAmt(Amt)));
+    EXPECT_EQ(Amt, 42u);
+  };
+
+  CheckMatch(ConstantInt::get(I8, 0), 0);
+  CheckMatch(ConstantInt::get(I8, 7), 7);
+  CheckNoMatch(ConstantInt::get(I8, 8));
+  CheckNoMatch(ConstantInt::get(I8, 255));
+
+  // i1 only has a single valid shift amount.
+  CheckMatch(IRB.getFalse(), 0);
+  CheckNoMatch(IRB.getTrue());
+
+  CheckMatch(ConstantInt::get(I128, 127), 127);
+  CheckNoMatch(ConstantInt::get(I128, 128));
+  // Does not fit in uint64_t.
+  CheckNoMatch(ConstantInt::get(I128, APInt::getOneBitSet(128, 64)));
+
+  // Splat vectors.
+  CheckMatch(ConstantInt::get(VecTy, 7), 7);
+  CheckNoMatch(ConstantInt::get(VecTy, 8));
+  CheckMatch(ConstantInt::get(ScalableVectorType::get(I8, 2), 7), 7);
+
+  // Non-splat vectors and splats with poison.
+  Constant *One = ConstantInt::get(I8, 1);
+  CheckNoMatch(ConstantVector::get({One, ConstantInt::get(I8, 2)}));
+  CheckNoMatch(ConstantVector::get({One, PoisonValue::get(I8)}));
+
+  // Non-constants.
+  CheckNoMatch(IRB.CreateLoad(I8, IRB.CreateAlloca(I8)));
+}
+
 TEST_F(PatternMatchTest, Power2) {
   Value *C128 = IRB.getInt32(128);
   Value *CNeg128 = ConstantExpr::getNeg(cast<Constant>(C128));

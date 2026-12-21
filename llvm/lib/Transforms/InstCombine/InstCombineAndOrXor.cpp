@@ -2574,8 +2574,7 @@ Instruction *InstCombinerImpl::visitAnd(BinaryOperator &I) {
 
     unsigned Width = Ty->getScalarSizeInBits();
     const APInt *ShiftC;
-    if (match(Op0, m_OneUse(m_SExt(m_AShr(m_Value(X), m_APInt(ShiftC))))) &&
-        ShiftC->ult(Width)) {
+    if (match(Op0, m_OneUse(m_SExt(m_AShr(m_Value(X), m_ShiftAmt(ShiftC)))))) {
       if (*C == APInt::getLowBitsSet(Width, Width - ShiftC->getZExtValue())) {
         // We are clearing high bits that were potentially set by sext+ashr:
         // and (sext (ashr X, ShiftC)), C --> lshr (sext X), ShiftC
@@ -2587,7 +2586,7 @@ Instruction *InstCombinerImpl::visitAnd(BinaryOperator &I) {
 
     // If this 'and' clears the sign-bits added by ashr, replace with lshr:
     // and (ashr X, ShiftC), C --> lshr X, ShiftC
-    if (match(Op0, m_AShr(m_Value(X), m_APInt(ShiftC))) && ShiftC->ult(Width) &&
+    if (match(Op0, m_AShr(m_Value(X), m_ShiftAmt(ShiftC))) &&
         C->isMask(Width - ShiftC->getZExtValue()))
       return BinaryOperator::CreateLShr(X, ConstantInt::get(Ty, *ShiftC));
 
@@ -2756,9 +2755,8 @@ Instruction *InstCombinerImpl::visitAnd(BinaryOperator &I) {
         match(Op0, m_OneUse(m_c_Or(
                        m_CombineAnd(m_Instruction(Shr),
                                     m_Shr(m_Sub(m_SpecificInt(*C), m_Value(X)),
-                                          m_APInt(ShAmtC))),
-                       m_Deferred(X)))) &&
-        ShAmtC->ult(Width)) {
+                                          m_ShiftAmt(ShAmtC))),
+                       m_Deferred(X))))) {
       unsigned S = C->popcount();
       unsigned ShAmt = ShAmtC->getZExtValue();
       bool IsAShr = Shr->getOpcode() == Instruction::AShr;
@@ -4376,9 +4374,8 @@ Instruction *InstCombinerImpl::visitOr(BinaryOperator &I) {
       // --> ((trunc (lshr X, S)) & (C0 | C1)) (and similar cases)
       // A = trunc (lshr X, S) B = lshr (trunc X), S
       const APInt *ShiftAmt;
-      if (match(A, m_Trunc(m_LShr(m_Value(X), m_APInt(ShiftAmt)))) &&
-          match(B, m_LShr(m_Trunc(m_Specific(X)), m_SpecificInt(*ShiftAmt))) &&
-          ShiftAmt->ult(A->getType()->getScalarSizeInBits()) &&
+      if (match(B, m_LShr(m_Trunc(m_Value(X)), m_ShiftAmt(ShiftAmt))) &&
+          match(A, m_Trunc(m_LShr(m_Specific(X), m_SpecificInt(*ShiftAmt)))) &&
           C1->isIntN(A->getType()->getScalarSizeInBits() -
                      ShiftAmt->getZExtValue())) {
         return BinaryOperator::CreateAnd(
@@ -4386,9 +4383,8 @@ Instruction *InstCombinerImpl::visitOr(BinaryOperator &I) {
       }
       // A = lshr (trunc X), S
       // B = trunc (lshr X, S)
-      if (match(B, m_Trunc(m_LShr(m_Value(X), m_APInt(ShiftAmt)))) &&
-          match(A, m_LShr(m_Trunc(m_Specific(X)), m_SpecificInt(*ShiftAmt))) &&
-          ShiftAmt->ult(A->getType()->getScalarSizeInBits()) &&
+      if (match(A, m_LShr(m_Trunc(m_Value(X)), m_ShiftAmt(ShiftAmt))) &&
+          match(B, m_Trunc(m_LShr(m_Specific(X), m_SpecificInt(*ShiftAmt)))) &&
           C0->isIntN(A->getType()->getScalarSizeInBits() -
                      ShiftAmt->getZExtValue())) {
         return BinaryOperator::CreateAnd(
