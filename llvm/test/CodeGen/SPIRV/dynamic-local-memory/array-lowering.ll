@@ -231,7 +231,7 @@ define spir_func ptr addrspace(3) @call_instruction() addrspace(9) memory(none) 
 ; SPV: %[[#KERNEL]] = OpFunction
 ; SPV-NEXT: OpFunctionParameter
 ; SPV-NEXT: OpFunctionParameter %[[#LOCALPTR]]
-; SPV: OpBranchConditional %{{[0-9]+}} %[[#INIT:]] %[[#READY:]]
+; SPV: OpBranchConditional %[[#]] %[[#INIT:]] %[[#READY:]]
 ; SPV: %[[#INIT]] = OpLabel
 ; SPV-NEXT: OpStore
 ; SPV-NEXT: OpBranch %[[#READY]]

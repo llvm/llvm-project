@@ -692,8 +692,7 @@ std::optional<lldb_private::Address> DynamicLoaderDarwin::GetStartAddress() {
   if (!dyld_sp)
     return log_err("Couldn't retrieve DYLD module. Cannot get `start` symbol.");
 
-  const Symbol *symbol =
-      dyld_sp->FindFirstSymbolWithNameAndType(ConstString("_dyld_start"));
+  const Symbol *symbol = dyld_sp->FindFirstSymbolWithNameAndType("_dyld_start");
   if (!symbol)
     return log_err("Cannot find `start` symbol in DYLD module.");
 
@@ -1098,7 +1097,9 @@ DynamicLoaderDarwin::GetStepThroughTrampolinePlan(Thread &thread,
         }
       }
       thread_plan_sp = std::make_shared<ThreadPlanRunToAddress>(
-          thread, load_addrs, stop_others);
+          thread,
+          std::vector<ProcessAddress>(load_addrs.begin(), load_addrs.end()),
+          stop_others);
     }
     // One more case we have to consider is "branch islands".  These are regular
     // TEXT symbols but their names end in .island plus maybe a .digit suffix.
@@ -1167,7 +1168,7 @@ Address DynamicLoaderDarwin::GetPthreadSetSpecificAddress() {
     ModuleSP module_sp = GetPThreadLibraryModule();
     if (module_sp) {
       lldb_private::SymbolContextList sc_list;
-      module_sp->FindSymbolsWithNameAndType(ConstString("pthread_getspecific"),
+      module_sp->FindSymbolsWithNameAndType("pthread_getspecific",
                                             eSymbolTypeCode, sc_list);
       SymbolContext sc;
       if (sc_list.GetContextAtIndex(0, sc)) {

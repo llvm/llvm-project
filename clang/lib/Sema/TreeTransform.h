@@ -1717,9 +1717,10 @@ public:
   StmtResult RebuildOMPMetaDirective(SourceLocation StartLoc,
                                      SourceLocation EndLoc,
                                      ArrayRef<OMPTraitInfo *> TraitInfos,
-                                     ArrayRef<Stmt *> Variants) {
-    return getSema().OpenMP().ActOnOpenMPMetaDirective(StartLoc, EndLoc,
-                                                       TraitInfos, Variants);
+                                     ArrayRef<Stmt *> Variants,
+                                     Stmt *SharedStmt) {
+    return getSema().OpenMP().ActOnOpenMPMetaDirective(
+        StartLoc, EndLoc, TraitInfos, Variants, SharedStmt);
   }
 
   /// Build a new OpenMP informational directive.
@@ -1947,6 +1948,17 @@ public:
                                     SourceLocation EndLoc) {
     return getSema().OpenMP().ActOnOpenMPNowaitClause(StartLoc, EndLoc,
                                                       LParenLoc, Condition);
+  }
+
+  /// Build a new OpenMP 'nogroup' clause.
+  ///
+  /// By default, performs semantic analysis to build the new OpenMP clause.
+  /// Subclasses may override this routine to provide different behavior.
+  OMPClause *RebuildOMPNogroupClause(Expr *Condition, SourceLocation StartLoc,
+                                     SourceLocation LParenLoc,
+                                     SourceLocation EndLoc) {
+    return getSema().OpenMP().ActOnOpenMPNogroupClause(StartLoc, EndLoc,
+                                                       LParenLoc, Condition);
   }
 
   /// Build a new OpenMP 'private' clause.
@@ -6228,6 +6240,7 @@ TreeTransform<Derived>::TransformDependentSizedArrayType(TypeLocBuilder &TLB,
   ExprResult sizeResult
     = getDerived().TransformExpr(origSize);
   sizeResult = SemaRef.ActOnConstantExpression(sizeResult);
+  sizeResult = SemaRef.ActOnArrayBound(sizeResult);
   if (sizeResult.isInvalid())
     return QualType();
 
@@ -7999,7 +8012,8 @@ QualType TreeTransform<Derived>::TransformCountAttributedType(
   QualType Result = TL.getType();
   if (getDerived().AlwaysRebuild() || InnerTy != OldTy->desugar() ||
       OldCount != NewCount) {
-    // Currently, CountAttributedType can only wrap incomplete array types.
+    // Currently, CountAttributedType can only wrap pointer or incomplete array
+    // types.
     Result = SemaRef.BuildCountAttributedArrayOrPointerType(
         InnerTy, NewCount, OldTy->isCountInBytes(), OldTy->isOrNull());
   }
@@ -10173,6 +10187,12 @@ TreeTransform<Derived>::TransformOMPMetaDirective(OMPMetaDirective *D) {
       return StmtError();
     Variants.push_back(NewV.get());
   }
+  StmtResult SharedStmt;
+  if (Stmt *S = D->getSharedStmt()) {
+    SharedStmt = getDerived().TransformStmt(S);
+    if (SharedStmt.isInvalid())
+      return StmtError();
+  }
 
   // Copy the trait infos and transform their score and condition expressions.
   // The implicit 'otherwise' trait info is added back by Sema.
@@ -10201,8 +10221,8 @@ TreeTransform<Derived>::TransformOMPMetaDirective(OMPMetaDirective *D) {
     TraitInfos.push_back(&TI);
   }
 
-  return getDerived().RebuildOMPMetaDirective(D->getBeginLoc(), D->getEndLoc(),
-                                              TraitInfos, Variants);
+  return getDerived().RebuildOMPMetaDirective(
+      D->getBeginLoc(), D->getEndLoc(), TraitInfos, Variants, SharedStmt.get());
 }
 
 template <typename Derived>
@@ -11575,8 +11595,14 @@ OMPClause *TreeTransform<Derived>::TransformOMPSIMDClause(OMPSIMDClause *C) {
 template <typename Derived>
 OMPClause *
 TreeTransform<Derived>::TransformOMPNogroupClause(OMPNogroupClause *C) {
-  // No need to rebuild this clause, no template-dependent parameters.
-  return C;
+  ExprResult Cond;
+  if (auto *Condition = C->getCondition()) {
+    Cond = getDerived().TransformExpr(Condition);
+    if (Cond.isInvalid())
+      return nullptr;
+  }
+  return getDerived().RebuildOMPNogroupClause(
+      Cond.get(), C->getBeginLoc(), C->getLParenLoc(), C->getEndLoc());
 }
 
 template <typename Derived>
@@ -13740,9 +13766,11 @@ StmtResult TreeTransform<Derived>::TransformOpenACCAtomicConstruct(
 
   StmtResult AssocStmt = getDerived().TransformStmt(C->getAssociatedStmt());
 
-  // DeclStmt is never valid here. Our pass through this while dependent already
+  // The associated statement can be null if it was invalid when we first
+  // processed this construct (the error was already diagnosed). DeclStmt is
+  // never valid here either, but our pass through this while dependent already
   // diagnosed it, so there is no reason to check it again.
-  if (!isa<DeclStmt>(C->getAssociatedStmt()))
+  if (C->getAssociatedStmt() && !isa<DeclStmt>(C->getAssociatedStmt()))
     AssocStmt = getSema().OpenACC().ActOnAssociatedStmt(
         C->getBeginLoc(), C->getDirectiveKind(), C->getAtomicKind(), {},
         AssocStmt);

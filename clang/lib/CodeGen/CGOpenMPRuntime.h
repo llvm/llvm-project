@@ -51,6 +51,8 @@ class OMPDeclareReductionDecl;
 
 namespace CodeGen {
 class Address;
+class CallArgList;
+class CGFunctionInfo;
 class CodeGenFunction;
 class CodeGenModule;
 
@@ -684,6 +686,12 @@ public:
     return false;
   }
 
+  /// Check whether \a S is the loop the target kernel being emitted was
+  /// promoted for, to complete the promotion to a grid-stride loop SPMD kernel.
+  virtual bool canPromoteToGridStrideLoop(const OMPLoopDirective &S) const {
+    return false;
+  }
+
   /// Get call to __kmpc_alloc_shared
   virtual std::pair<llvm::Value *, llvm::Value *>
   getKmpcAllocShared(CodeGenFunction &CGF, const VarDecl *VD) {
@@ -1140,6 +1148,7 @@ public:
   virtual void registerVTable(const OMPExecutableDirective &D);
 
   /// Emit and register VTable for the C++ class in OpenMP offload entry.
+  /// Fields and bases are visited by OMPMapClause::forEachOffloadVTable.
   /// \param CXXRecord C++ class decl.
   /// \param VD Variable decl which holds VTable.
   virtual void emitAndRegisterVTable(CodeGenModule &CGM,
@@ -1620,6 +1629,14 @@ public:
   emitOutlinedFunctionCall(CodeGenFunction &CGF, SourceLocation Loc,
                            llvm::FunctionCallee OutlinedFn,
                            ArrayRef<llvm::Value *> Args = {}) const;
+
+  /// Emits call of the outlined function \p OutlinedFn, defined with \p FnInfo,
+  /// passing \p Args in their original types through the regular call lowering
+  /// so that the target ABI (coercion, expansion, indirection) is applied.
+  void emitOutlinedFunctionCall(CodeGenFunction &CGF, SourceLocation Loc,
+                                llvm::Function *OutlinedFn,
+                                const CGFunctionInfo &FnInfo,
+                                const CallArgList &Args) const;
 
   /// Emits OpenMP-specific function prolog.
   /// Required for device constructs.

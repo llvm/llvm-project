@@ -11,7 +11,6 @@
 //===----------------------------------------------------------------------===//
 
 #include "clang/AST/ASTMutationListener.h"
-#include "clang/AST/CXXInheritance.h"
 #include "clang/AST/Expr.h"
 #include "clang/AST/ExprCXX.h"
 #include "clang/AST/StmtObjC.h"
@@ -674,89 +673,6 @@ bool Sema::CheckEquivalentExceptionSpec(const PartialDiagnostic &DiagID,
                                           New, NewLoc);
 }
 
-bool Sema::handlerCanCatch(QualType HandlerType, QualType ExceptionType) {
-  // [except.handle]p3:
-  //   A handler is a match for an exception object of type E if:
-
-  // HandlerType must be ExceptionType or derived from it, or pointer or
-  // reference to such types.
-  const ReferenceType *RefTy = HandlerType->getAs<ReferenceType>();
-  if (RefTy)
-    HandlerType = RefTy->getPointeeType();
-
-  //   -- the handler is of type cv T or cv T& and E and T are the same type
-  if (Context.hasSameUnqualifiedType(ExceptionType, HandlerType))
-    return true;
-
-  // FIXME: ObjC pointer types?
-  if (HandlerType->isPointerType() || HandlerType->isMemberPointerType()) {
-    if (RefTy && (!HandlerType.isConstQualified() ||
-                  HandlerType.isVolatileQualified()))
-      return false;
-
-    // -- the handler is of type cv T or const T& where T is a pointer or
-    //    pointer to member type and E is std::nullptr_t
-    if (ExceptionType->isNullPtrType())
-      return true;
-
-    // -- the handler is of type cv T or const T& where T is a pointer or
-    //    pointer to member type and E is a pointer or pointer to member type
-    //    that can be converted to T by one or more of
-    //    -- a qualification conversion
-    //    -- a function pointer conversion
-    bool LifetimeConv;
-    // FIXME: Should we treat the exception as catchable if a lifetime
-    // conversion is required?
-    if (IsQualificationConversion(ExceptionType, HandlerType, false,
-                                  LifetimeConv) ||
-        IsFunctionConversion(ExceptionType, HandlerType))
-      return true;
-
-    //    -- a standard pointer conversion [...]
-    if (!ExceptionType->isPointerType() || !HandlerType->isPointerType())
-      return false;
-
-    // Handle the "qualification conversion" portion.
-    Qualifiers EQuals, HQuals;
-    ExceptionType = Context.getUnqualifiedArrayType(
-        ExceptionType->getPointeeType(), EQuals);
-    HandlerType =
-        Context.getUnqualifiedArrayType(HandlerType->getPointeeType(), HQuals);
-    if (!HQuals.compatiblyIncludes(EQuals, getASTContext()))
-      return false;
-
-    if (HandlerType->isVoidType() && ExceptionType->isObjectType())
-      return true;
-
-    // The only remaining case is a derived-to-base conversion.
-  }
-
-  //   -- the handler is of type cg T or cv T& and T is an unambiguous public
-  //      base class of E
-  if (!ExceptionType->isRecordType() || !HandlerType->isRecordType())
-    return false;
-  CXXBasePaths Paths(/*FindAmbiguities=*/true, /*RecordPaths=*/true,
-                     /*DetectVirtual=*/false);
-  if (!IsDerivedFrom(SourceLocation(), ExceptionType, HandlerType, Paths) ||
-      Paths.isAmbiguous(Context.getCanonicalType(HandlerType)))
-    return false;
-
-  // Do this check from a context without privileges.
-  switch (CheckBaseClassAccess(SourceLocation(), HandlerType, ExceptionType,
-                               Paths.front(),
-                               /*Diagnostic*/ 0,
-                               /*ForceCheck*/ true,
-                               /*ForceUnprivileged*/ true)) {
-  case AR_accessible: return true;
-  case AR_inaccessible: return false;
-  case AR_dependent:
-    llvm_unreachable("access check dependent for unprivileged context");
-  case AR_delayed:
-    llvm_unreachable("access check delayed in non-declaration");
-  }
-  llvm_unreachable("unexpected access check result");
-}
-
 bool Sema::CheckExceptionSpecSubset(
     const PartialDiagnostic &DiagID, const PartialDiagnostic &NestedDiagID,
     const PartialDiagnostic &NoteID, const PartialDiagnostic &NoThrowDiagID,
@@ -843,7 +759,7 @@ bool Sema::CheckExceptionSpecSubset(
       //
       // We interpret this as meaning that a handler for some target type would
       // catch an exception of each source type.
-      if (handlerCanCatch(SuperI, SubI)) {
+      if (Context.handlerCanCatch(SuperI, SubI)) {
         Contained = true;
         break;
       }

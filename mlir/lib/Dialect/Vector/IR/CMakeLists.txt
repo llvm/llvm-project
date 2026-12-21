@@ -15,8 +15,11 @@ add_mlir_dialect_library(MLIRVectorDialect
   PRIVATE
   "$<COMPILE_ONLY:MLIRBufferizationDialect>"
   "$<COMPILE_ONLY:MLIRConvertToLLVMInterface>"
+  "$<COMPILE_ONLY:MLIRSubsetOpInterface>"
   "$<COMPILE_ONLY:MLIRTransformUtils>"
   PUBLIC
+  # VectorOps.h.inc includes AlignmentAttrInterface.h.
+  "$<COMPILE_ONLY:MLIRAlignmentAttrInterface>"
   MLIRAffineDialect
   MLIRArithDialect
   MLIRControlFlowInterfaces

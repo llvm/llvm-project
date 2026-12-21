@@ -1,5 +1,5 @@
-; RUN: llc -mtriple=riscv32-apple-macho %s -o - | FileCheck %s
-; RUN: llc -mtriple=riscv32-apple-macho -filetype=obj %s -o %t.o
+; RUN: llc -mtriple=riscv32-apple-firmware %s -o - | FileCheck %s
+; RUN: llc -mtriple=riscv32-apple-firmware -filetype=obj %s -o %t.o
 ; RUN: llvm-objdump -D %t.o | FileCheck %s --check-prefix=CHECK-OBJ
 
 ; CHECK-LABEL: _main:

@@ -2,6 +2,8 @@
 // RUN: %clang_cc1 -fopenmp -fopenmp-version=60 -x c++ -std=c++11 -triple x86_64-unknown-unknown -emit-pch -o %t %s
 // RUN: %clang_cc1 -fopenmp -fopenmp-version=60 -x c++ -triple x86_64-unknown-unknown -std=c++11 -include-pch %t -verify %s -emit-llvm -o - | FileCheck %s
 // RUN: %clang_cc1 -verify -fopenmp-simd -fopenmp-version=60 -x c++ -triple x86_64-unknown-unknown -emit-llvm %s -o - | FileCheck %s --check-prefix=SIMD
+// RUN: %clang_cc1 -verify -fopenmp -fopenmp-version=60 -x c++ -triple x86_64-unknown-unknown -fopenmp-targets=nvptx64-nvidia-cuda -emit-llvm-bc %s -o %t-host.bc
+// RUN: %clang_cc1 -verify -fopenmp -fopenmp-version=60 -x c++ -triple nvptx64-nvidia-cuda -fopenmp-targets=nvptx64-nvidia-cuda -fopenmp-is-target-device -fopenmp-host-ir-file-path %t-host.bc -emit-llvm %s -o - | FileCheck %s --check-prefix=DEV
 // expected-no-diagnostics
 
 #ifndef HEADER
@@ -98,5 +100,26 @@ int if_clause(int c) {
 
 // CHECK:       define internal void @[[OUTLINED3]](
 // CHECK:         call i32 @__kmpc_omp_task(
+
+// A taskgraph region in a target region is generated in the same way for the
+// device.
+
+// DEV-LABEL: define {{.*}}void @__omp_offloading_{{.*}}in_target{{.*}}(
+// DEV:         [[GTID:%.*]] = call i32 @__kmpc_global_thread_num(ptr @[[LOC:[0-9]+]])
+// DEV:         call void @__kmpc_taskgroup(ptr @[[LOC]], i32 [[GTID]])
+// DEV-NEXT:    call void @[[OUTLINED_DEV:taskgraph\.omp_outlined\.[.0-9]*]](ptr {{%.*}})
+// DEV-NEXT:    call void @__kmpc_end_taskgroup(ptr @[[LOC]], i32 [[GTID]])
+// DEV:         call void @__kmpc_target_deinit()
+void in_target(int x) {
+#pragma omp target map(tofrom : x)
+#pragma omp taskgraph
+  {
+#pragma omp task shared(x)
+    x++;
+  }
+}
+
+// DEV:       define internal void @[[OUTLINED_DEV]](
+// DEV:         call i32 @__kmpc_omp_task(
 
 #endif

@@ -12,7 +12,6 @@
 #include "llvm/ADT/CachedHashString.h"
 #include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/StringRef.h"
-#include "llvm/BinaryFormat/COFF.h"
 #include "llvm/Support/Alignment.h"
 #include "llvm/Support/Compiler.h"
 #include <algorithm>
@@ -53,6 +52,11 @@ private:
   void initSize();
 
 public:
+  // Size of an inline COFF symbol name. Avoid getting this from COFF.h, which
+  // has enums that conflict with windows.h IMAGE_* macro constants. Equivalence
+  // is checked out-of-line.
+  static constexpr size_t COFFNameSize = 8;
+
   LLVM_ABI StringTableBuilder(Kind K, Align Alignment = Align(1));
   LLVM_ABI ~StringTableBuilder();
 
@@ -65,7 +69,7 @@ public:
   size_t add(CachedHashStringRef S, uint8_t Priority = 0) {
     // Inline: lld calls this for every mergeable string piece.
     if (K == WinCOFF)
-      assert(S.size() > COFF::NameSize && "Short string in COFF string table!");
+      assert(S.size() > COFFNameSize && "Short string in COFF string table!");
 
     assert(!isFinalized());
     if (Priority)

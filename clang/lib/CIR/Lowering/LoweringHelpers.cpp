@@ -21,6 +21,39 @@
 #include "mlir/Interfaces/DataLayoutInterfaces.h"
 #include "clang/CIR/MissingFeatures.h"
 
+static mlir::SymbolRefAttr prependScope(mlir::StringAttr scope,
+                                        mlir::SymbolRefAttr ref) {
+  llvm::SmallVector<mlir::FlatSymbolRefAttr> nested;
+  nested.push_back(mlir::FlatSymbolRefAttr::get(ref.getRootReference()));
+  llvm::append_range(nested, ref.getNestedReferences());
+  return mlir::SymbolRefAttr::get(scope, nested);
+}
+
+mlir::SymbolRefAttr CIRPreConversionTypeMap::getKey(mlir::Operation *symbol) {
+  // Start from the flat reference and prepend the name of each enclosing
+  // symbol table, innermost first, to get @nested::@sym. Top level symbols
+  // have no scope.
+  mlir::SymbolRefAttr key = mlir::FlatSymbolRefAttr::get(symbol);
+  for (mlir::Operation *symTab =
+           mlir::SymbolTable::getNearestSymbolTable(symbol);
+       symTab && symTab->getParentOp();
+       symTab =
+           mlir::SymbolTable::getNearestSymbolTable(symTab->getParentOp())) {
+    if (auto name = symTab->getAttrOfType<mlir::StringAttr>(
+            mlir::SymbolTable::getSymbolAttrName()))
+      key = prependScope(name, key);
+  }
+  return key;
+}
+
+mlir::Type &CIRPreConversionTypeMap::operator[](mlir::Operation *symbol) {
+  return types[getKey(symbol)];
+}
+
+mlir::Type CIRPreConversionTypeMap::operator[](mlir::Operation *symbol) const {
+  return types.lookup(getKey(symbol));
+}
+
 namespace {
 /// A _BitInt(N) whose padded storage integer iM has a larger alloc size than
 /// its M/8 store size is laid out by clang as a byte array, not a plain
@@ -312,7 +345,7 @@ static bool globalViewMatchesPointerLeaf(
   if (!sourceSymbol)
     return false;
   if (auto llvmSymbol = mlir::dyn_cast<mlir::LLVM::GlobalOp>(sourceSymbol)) {
-    if (mlir::Type preType = preConversionTypes.lookup(llvmSymbol.getSymName()))
+    if (mlir::Type preType = preConversionTypes[llvmSymbol])
       sourceType = converter->convertType(preType);
     else
       sourceType = llvmSymbol.getType();
