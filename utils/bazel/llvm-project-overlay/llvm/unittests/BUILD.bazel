@@ -289,6 +289,25 @@ cc_test(
 )
 
 cc_test(
+    name = "debuginfo_gsym_tests",
+    size = "small",
+    srcs = glob(
+        ["DebugInfo/GSYM/*.cpp"],
+        allow_empty = False,
+    ),
+    deps = [
+        "//llvm:DebugInfoDWARF",
+        "//llvm:DebugInfoGSYM",
+        "//llvm:ObjectYAML",
+        "//llvm:Support",
+        "//llvm:TestingSupport",
+        "//third-party/unittest:gmock",
+        "//third-party/unittest:gtest",
+        "//third-party/unittest:gtest_main",
+    ],
+)
+
+cc_test(
     name = "debuginfo_tests",
     size = "medium",
     srcs = glob(
