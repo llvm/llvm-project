@@ -71,7 +71,7 @@ MERGE_CATS-NOT: __OBJC_$_CATEGORY_MyBaseClass_$_Category02
 
 # Check that the merged cateogry is there, in the correct format
 MERGE_CATS: __OBJC_$_CATEGORY_MyBaseClass(Category01|Category02)
-MERGE_CATS-NEXT:   name {{.*}} Category01|Category02
+MERGE_CATS-NEXT:   name {{.*}} Category01{{$}}
 MERGE_CATS:       instanceMethods
 MERGE_CATS-NEXT:  entsize 12 (relative)
 MERGE_CATS-NEXT:  count 2

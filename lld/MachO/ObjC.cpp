@@ -369,7 +369,6 @@ class ObjcCategoryMerger {
   struct InfoCategoryWriter {
     InfoWriteSection catListInfo;
     InfoWriteSection catBodyInfo;
-    InfoWriteSection catNameInfo;
     InfoWriteSection catPtrListInfo;
   };
 
@@ -410,6 +409,7 @@ class ObjcCategoryMerger {
 
     // Merged names of containers. Ex: base|firstCategory|secondCategory|...
     std::string mergedContainerName;
+    const Relocation *firstCategoryNameReloc = nullptr;
     std::string baseClassName;
     const Symbol *baseClass = nullptr;
     int64_t baseClassAddend = 0;
@@ -459,7 +459,7 @@ private:
           catListToErasedOffsets);
   void collectSectionWriteInfoFromIsec(const InputSection *isec,
                                        InfoWriteSection &catWriteInfo);
-  bool collectCategoryWriterInfoFromCategory(const InfoInputCategory &catInfo);
+  void collectCategoryWriterInfoFromCategory(const InfoInputCategory &catInfo);
   bool parseCatInfoToExtInfo(const InfoInputCategory &catInfo,
                              ClassExtensionInfo &extInfo);
   bool parseCategoriesToExtInfo(ArrayRef<InfoInputCategory> categories,
@@ -486,10 +486,10 @@ private:
   Defined *emitCatListEntrySec(const std::string &forCategoryName,
                                const std::string &forBaseClassName,
                                ObjFile *objFile);
-  Defined *emitCategoryBody(const std::string &name, const Defined *nameSym,
+  Defined *emitCategoryBody(const std::string &name,
+                            const Relocation &nameReloc,
                             const Symbol *baseClassSym, int64_t baseClassAddend,
                             const std::string &baseClassName, ObjFile *objFile);
-  Defined *emitCategoryName(const std::string &name, ObjFile *objFile);
   void createSymbolReference(Defined *refFrom, const Symbol *refTo,
                              uint32_t offset, const Relocation &relocTemplate,
                              int64_t addend = 0);
@@ -665,7 +665,7 @@ void ObjcCategoryMerger::tryEraseDefinedAtIsecOffset(
   }
 }
 
-bool ObjcCategoryMerger::collectCategoryWriterInfoFromCategory(
+void ObjcCategoryMerger::collectCategoryWriterInfoFromCategory(
     const InfoInputCategory &catInfo) {
 
   if (!infoCategoryWriter.catListInfo.valid)
@@ -674,17 +674,6 @@ bool ObjcCategoryMerger::collectCategoryWriterInfoFromCategory(
   if (!infoCategoryWriter.catBodyInfo.valid)
     collectSectionWriteInfoFromIsec(catInfo.catBodyIsec,
                                     infoCategoryWriter.catBodyInfo);
-
-  if (!infoCategoryWriter.catNameInfo.valid) {
-    const auto *isec = catInfo.catBodyIsec;
-    const Relocation *nameReloc = isec->getRelocAt(catLayout.nameOffset);
-    if (!nameReloc || !nameReloc->referent)
-      return false;
-    const InputSection *nameIsec = nameReloc->getReferentInputSection();
-    if (!nameIsec)
-      return false;
-    collectSectionWriteInfoFromIsec(nameIsec, infoCategoryWriter.catNameInfo);
-  }
 
   // Collect writer info from all the category lists (we're assuming they all
   // would provide the same info)
@@ -700,8 +689,6 @@ bool ObjcCategoryMerger::collectCategoryWriterInfoFromCategory(
       }
     }
   }
-
-  return true;
 }
 
 // Parse a protocol list that might be linked to ConcatInputSection at a given
@@ -862,15 +849,15 @@ bool ObjcCategoryMerger::parseCategoriesToExtInfo(
     if (!parseCatInfoToExtInfo(catInfo, extInfo))
       return false;
 
-  // Keep the merged name in catlist order and attribute the merged data to
-  // the first category's object file.
+  // Keep the names in generated symbols in catlist order and attribute the
+  // merged data to the first category's object file.
   for (const InfoInputCategory &catInfo : categories) {
     const auto *isec = catInfo.catBodyIsec;
     const Relocation *nameReloc = isec->getRelocAt(catLayout.nameOffset);
     if (!nameReloc || !nameReloc->referent)
       return false;
-    if (extInfo.mergedContainerName.empty()) {
-      // This is the first category
+    if (!extInfo.firstCategoryNameReloc) {
+      extInfo.firstCategoryNameReloc = nameReloc;
       extInfo.objFileForMergeData = dyn_cast_or_null<ObjFile>(isec->getFile());
     } else {
       extInfo.mergedContainerName += "|";
@@ -1029,7 +1016,7 @@ ObjcCategoryMerger::emitCatListEntrySec(const std::string &forCategoryName,
 // it. We don't link any other info yet like the protocol and class/instance
 // methods/props.
 Defined *ObjcCategoryMerger::emitCategoryBody(const std::string &name,
-                                              const Defined *nameSym,
+                                              const Relocation &nameReloc,
                                               const Symbol *baseClassSym,
                                               int64_t baseClassAddend,
                                               const std::string &baseClassName,
@@ -1059,8 +1046,7 @@ Defined *ObjcCategoryMerger::emitCategoryBody(const std::string &name,
   objFile->symbols.push_back(catBodySym);
   addInputSection(newBodySec);
 
-  createSymbolReference(catBodySym, nameSym, catLayout.nameOffset,
-                        infoCategoryWriter.catBodyInfo.relocTemplate);
+  newBodySec->relocs.emplace_back(nameReloc).offset = catLayout.nameOffset;
 
   // Create a reloc to the base class (either external or internal)
   createSymbolReference(catBodySym, baseClassSym, catLayout.klassOffset,
@@ -1070,54 +1056,17 @@ Defined *ObjcCategoryMerger::emitCategoryBody(const std::string &name,
   return catBodySym;
 }
 
-// This writes the new category name (for the merged category) into the binary
-// and returns the sybmol for it.
-Defined *ObjcCategoryMerger::emitCategoryName(const std::string &name,
-                                              ObjFile *objFile) {
-  StringRef nameStrData = newStringData(name.c_str());
-  // We use +1 below to include the null terminator
-  llvm::ArrayRef<uint8_t> nameData(
-      reinterpret_cast<const uint8_t *>(nameStrData.data()),
-      nameStrData.size() + 1);
-
-  auto *parentSection = infoCategoryWriter.catNameInfo.inputSection;
-  CStringInputSection *newStringSec = make<CStringInputSection>(
-      *infoCategoryWriter.catNameInfo.inputSection, nameData,
-      infoCategoryWriter.catNameInfo.align, /*dedupLiterals=*/true);
-
-  parentSection->subsections.push_back({0, newStringSec});
-
-  newStringSec->splitIntoPieces();
-  newStringSec->pieces[0].live = true;
-  newStringSec->parent = infoCategoryWriter.catNameInfo.outputSection;
-  in.cStringSection->addInput(newStringSec);
-  assert(newStringSec->pieces.size() == 1);
-
-  Defined *catNameSym = make<Defined>(
-      "<merged category name>", /*file=*/objFile, newStringSec,
-      /*value=*/0, nameData.size(),
-      /*isWeakDef=*/false, /*isExternal=*/false, /*isPrivateExtern=*/false,
-      /*includeInSymtab=*/false, /*isReferencedDynamically=*/false,
-      /*noDeadStrip=*/false, /*isWeakDefCanBeHidden=*/false);
-
-  catNameSym->used = true;
-  objFile->symbols.push_back(catNameSym);
-  return catNameSym;
-}
-
 // This method fully creates a new category from the given ClassExtensionInfo.
-// It creates the category name, body and method/protocol/prop lists and links
-// them all together. Then it creates a new __objc_catlist entry and adds the
-// category to it. Calling this method will fully generate a category which will
-// be available in the final binary.
+// It links the first category's name to the new body, emits the method,
+// protocol and property lists, and adds a new __objc_catlist entry.
 Defined *ObjcCategoryMerger::emitCategory(const ClassExtensionInfo &extInfo) {
-  Defined *catNameSym = emitCategoryName(extInfo.mergedContainerName,
-                                         extInfo.objFileForMergeData);
-
-  Defined *catBodySym =
-      emitCategoryBody(extInfo.mergedContainerName, catNameSym,
-                       extInfo.baseClass, extInfo.baseClassAddend,
-                       extInfo.baseClassName, extInfo.objFileForMergeData);
+  // Like ld64, reuse the first category's name to avoid emitting an extra
+  // string for each merged category.
+  assert(extInfo.firstCategoryNameReloc && "Missing first category name");
+  Defined *catBodySym = emitCategoryBody(
+      extInfo.mergedContainerName, *extInfo.firstCategoryNameReloc,
+      extInfo.baseClass, extInfo.baseClassAddend, extInfo.baseClassName,
+      extInfo.objFileForMergeData);
 
   Defined *catListSym =
       emitCatListEntrySec(extInfo.mergedContainerName, extInfo.baseClassName,
@@ -1230,8 +1179,7 @@ void ObjcCategoryMerger::collectAndValidateCategoriesData() {
           tryGetSymbolReferenceAtIsecOffset(catBodyIsec, catLayout.klassOffset);
       assert(classSym && "Category does not have a valid base class");
 
-      if (!collectCategoryWriterInfoFromCategory(catInputInfo))
-        continue;
+      collectCategoryWriterInfoFromCategory(catInputInfo);
 
       categoryMap[{classSym, classAddend}].push_back(catInputInfo);
     }
