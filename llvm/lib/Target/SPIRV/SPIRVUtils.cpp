@@ -614,9 +614,9 @@ bool isEntryPoint(const Function &F) {
 
 bool isSignedInterfaceVariable(const GlobalVariable &GV,
                                const SPIRVSubtarget &ST) {
-  // Only loads and stores through GV, or through GEPs of it, use the signed
-  // type. That suffices because Clang only loads and stores the variables it
-  // marks, and never passes their address on (call, select, phi, memcpy).
+  // Only loads, stores and memcpys through GV, or through GEPs of it, use the
+  // signed type. That suffices because Clang never passes the address of the
+  // variables it marks on (call, select, phi).
   if (!GV.hasMetadata("spirv.signed"))
     return false;
   auto SC = addressSpaceToStorageClass(GV.getAddressSpace(), ST);

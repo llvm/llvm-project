@@ -172,6 +172,9 @@ private:
 
   bool selectMemOperation(Register ResVReg, MachineInstr &I) const;
   bool selectCopyMemory(MachineInstr &I) const;
+  bool selectSignednessCastingCopy(Register DstPtr, SPIRVTypeInst DstTy,
+                                   Register SrcPtr, SPIRVTypeInst SrcTy,
+                                   MachineInstr &I) const;
 
   bool selectAtomicRMW(Register ResVReg, SPIRVTypeInst ResType, MachineInstr &I,
                        unsigned NewOpcode, unsigned NegateOpcode = 0) const;
@@ -2592,14 +2595,16 @@ bool SPIRVInstructionSelector::selectCopyMemory(MachineInstr &I) const {
   Register SrcReg = I.getOperand(1).getReg();
   const bool IsLogical = STI.isLogicalSPIRV();
   if (IsLogical) {
-    SPIRVTypeInst DstTy = GR.getSPIRVTypeForVReg(DstReg);
-    SPIRVTypeInst SrcTy = GR.getSPIRVTypeForVReg(SrcReg);
-    if (GR.getPointeeType(DstTy) != GR.getPointeeType(SrcTy))
+    SPIRVTypeInst PointeeTy = GR.getPointeeType(GR.getSPIRVTypeForVReg(DstReg));
+    SPIRVTypeInst SrcPointeeTy =
+        GR.getPointeeType(GR.getSPIRVTypeForVReg(SrcReg));
+    const Type *LLVMPointeeTy = GR.getTypeForSPIRVType(PointeeTy);
+    // Signed types are not cached, so equal types may be distinct instructions.
+    if (PointeeTy != SrcPointeeTy &&
+        LLVMPointeeTy != GR.getTypeForSPIRVType(SrcPointeeTy))
       return diagnoseUnsupported(
           I, "OpCopyMemory requires operands to have the same type");
     uint64_t CopySize = getIConstVal(I.getOperand(2).getReg(), MRI);
-    SPIRVTypeInst PointeeTy = GR.getPointeeType(DstTy);
-    const Type *LLVMPointeeTy = GR.getTypeForSPIRVType(PointeeTy);
     if (!LLVMPointeeTy)
       return diagnoseUnsupported(
           I, "Unable to determine pointee type size for OpCopyMemory");
@@ -2607,6 +2612,9 @@ bool SPIRVInstructionSelector::selectCopyMemory(MachineInstr &I) const {
     if (CopySize != DL.getTypeStoreSize(const_cast<Type *>(LLVMPointeeTy)))
       return diagnoseUnsupported(
           I, "OpCopyMemory requires the size to match the pointee type size");
+    if (GR.hasSignedIntegers(PointeeTy) != GR.hasSignedIntegers(SrcPointeeTy))
+      return selectSignednessCastingCopy(DstReg, PointeeTy, SrcReg,
+                                         SrcPointeeTy, I);
   }
 
   const unsigned Opcode =
@@ -2638,6 +2646,32 @@ bool SPIRVInstructionSelector::selectCopyMemory(MachineInstr &I) const {
     }
   }
   MIB.constrainAllUses(TII, TRI, RBI);
+  return true;
+}
+
+// OpCopyMemory requires identical types, so copies between signed and unsigned
+// memory go through a value instead.
+bool SPIRVInstructionSelector::selectSignednessCastingCopy(
+    Register DstPtr, SPIRVTypeInst DstTy, Register SrcPtr, SPIRVTypeInst SrcTy,
+    MachineInstr &I) const {
+  MachineIRBuilder MIRBuilder(I);
+  Register Val = createSelectedVReg(SrcTy, GR, MRI, *I.getMF());
+  auto Load = MIRBuilder.buildInstr(SPIRV::OpLoad)
+                  .addDef(Val)
+                  .addUse(GR.getSPIRVTypeID(SrcTy))
+                  .addUse(SrcPtr);
+  if (I.getNumMemOperands() == 2)
+    addMemoryOperands(*std::next(I.memoperands_begin()), Load, MIRBuilder, GR);
+  Load.constrainAllUses(TII, TRI, RBI);
+
+  Register CastVal = createSelectedVReg(DstTy, GR, MRI, *I.getMF());
+  castSignedness(CastVal, Val, SrcTy, DstTy, I);
+
+  auto Store =
+      MIRBuilder.buildInstr(SPIRV::OpStore).addUse(DstPtr).addUse(CastVal);
+  if (I.getNumMemOperands() == 2)
+    addMemoryOperands(*I.memoperands_begin(), Store, MIRBuilder, GR);
+  Store.constrainAllUses(TII, TRI, RBI);
   return true;
 }
 
