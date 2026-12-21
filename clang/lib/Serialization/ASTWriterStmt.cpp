@@ -517,6 +517,15 @@ addConstraintSatisfaction(ASTRecordWriter &Record,
         Record.AddString(Diag->second);
         continue;
       }
+      if (auto *PD = dyn_cast<const PartialDiagnosticAt *>(DetailRecord)) {
+        SmallString<128> DiagBuf;
+        PD->second.EmitToString(Record.getASTContext().getDiagnostics(),
+                                DiagBuf);
+        Record.push_back(/*Kind=*/0);
+        Record.AddSourceLocation(PD->first);
+        Record.AddString(DiagBuf);
+        continue;
+      }
       if (auto *E = dyn_cast<const Expr *>(DetailRecord)) {
         Record.push_back(/*Kind=*/1);
         Record.AddStmt(const_cast<Expr *>(E));
@@ -533,9 +542,11 @@ static void
 addSubstitutionDiagnostic(
     ASTRecordWriter &Record,
     const concepts::Requirement::SubstitutionDiagnostic *D) {
+  SmallString<128> DiagBuf;
   Record.AddString(D->SubstitutedEntity);
-  Record.AddSourceLocation(D->DiagLoc);
-  Record.AddString(D->DiagMessage);
+  Record.AddSourceLocation(D->getDiagLoc());
+  Record.AddString(
+      D->formatDiagMessage(Record.getASTContext().getDiagnostics(), DiagBuf));
 }
 
 void ASTStmtWriter::VisitConceptSpecializationExpr(

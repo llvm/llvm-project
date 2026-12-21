@@ -393,17 +393,19 @@ static Value getMemrefDimSize(VectorTransferOpInterface xferOp, unsigned dim,
 //
 // The element at vector position `i` along vector dimension `v` accesses memref
 // dimension `d` (the one `v` maps to) at `indices[d] + i`, so it is in bounds
-// iff `i < dim(d) - indices[d]`. Dimensions the transfer declares in-bounds are
-// skipped; non-vector dimensions are always in bounds by the op's contract. The
-// per-dimension masks are spread over the full vector shape and combined, the
-// same way `computeOffsets` spreads the per-dimension offsets.
+// iff `0 <= indices[d] + i < dim(d)`; a start index may be negative, so both
+// ends are checked, with one unsigned compare. Dimensions the transfer declares
+// in-bounds are skipped; non-vector dimensions are always in bounds by the op's
+// contract. The per-dimension masks are spread over the full vector shape and
+// combined, the same way `computeOffsets` spreads the per-dimension offsets.
 //
 // Example, for a `vector<8xf32>` read of a `memref<?xf32>` at `%off`:
 //   %dim = memref.dim %src, %c0
-//   %limit = arith.subi %dim, %off
 //   %step = vector.step : vector<8xindex>
-//   %bcast = vector.broadcast %limit : index to vector<8xindex>
-//   %mask = arith.cmpi slt, %step, %bcast : vector<8xindex>
+//   %off_v = vector.broadcast %off : index to vector<8xindex>
+//   %idx = arith.addi %step, %off_v : vector<8xindex>
+//   %dim_v = vector.broadcast %dim : index to vector<8xindex>
+//   %mask = arith.cmpi ult, %idx, %dim_v : vector<8xindex>
 static Value computeInBoundsMask(VectorTransferOpInterface xferOp,
                                  PatternRewriter &rewriter) {
   Location loc = xferOp.getLoc();
@@ -418,15 +420,15 @@ static Value computeInBoundsMask(VectorTransferOpInterface xferOp,
       continue;
     unsigned d = cast<AffineDimExpr>(map.getResult(v)).getPosition();
     Value bound = getMemrefDimSize(xferOp, d, rewriter);
-    // A negative limit masks the dimension off entirely, which is what a
-    // starting index past the end of the dimension should do.
-    Value limit = arith::SubIOp::create(rewriter, loc, bound, indices[d]);
     auto stepType = VectorType::get({vectorShape[v]}, rewriter.getIndexType());
     Value step = vector::StepOp::create(rewriter, loc, stepType);
-    Value limitVec =
-        vector::BroadcastOp::create(rewriter, loc, stepType, limit);
+    Value startVec =
+        vector::BroadcastOp::create(rewriter, loc, stepType, indices[d]);
+    Value idx = arith::AddIOp::create(rewriter, loc, step, startVec);
+    Value boundVec =
+        vector::BroadcastOp::create(rewriter, loc, stepType, bound);
     Value dimMask = arith::CmpIOp::create(
-        rewriter, loc, arith::CmpIPredicate::slt, step, limitVec);
+        rewriter, loc, arith::CmpIPredicate::ult, idx, boundVec);
     if (vectorShape.size() > 1) {
       SmallVector<int64_t> expandedShape(vectorShape.size(), 1);
       expandedShape[v] = vectorShape[v];
@@ -445,13 +447,13 @@ static Value computeInBoundsMask(VectorTransferOpInterface xferOp,
 }
 
 // Builds that mask as a scalar `i1`, for a transfer of a single element. The
-// element sits at `indices`, so `i < dim(d) - indices[d]` at `i == 0` reduces
-// to `indices[d] < dim(d)`, which needs neither the limit subtraction nor the
-// step vector. The dimensions checked are the same.
+// element sits at `indices`, so the check at `i == 0` reduces to
+// `0 <= indices[d] < dim(d)`, which needs no step vector. The dimensions
+// checked are the same.
 //
 // Example, for a `vector<1xf32>` read of a `memref<?xf32>` at `%off`:
 //   %dim = memref.dim %src, %c0
-//   %mask = arith.cmpi slt, %off, %dim : index
+//   %mask = arith.cmpi ult, %off, %dim : index
 static Value computeUnitInBoundsMask(VectorTransferOpInterface xferOp,
                                      PatternRewriter &rewriter) {
   Location loc = xferOp.getLoc();
@@ -465,7 +467,7 @@ static Value computeUnitInBoundsMask(VectorTransferOpInterface xferOp,
     unsigned d = cast<AffineDimExpr>(map.getResult(v)).getPosition();
     Value bound = getMemrefDimSize(xferOp, d, rewriter);
     Value dimMask = arith::CmpIOp::create(
-        rewriter, loc, arith::CmpIPredicate::slt, indices[d], bound);
+        rewriter, loc, arith::CmpIPredicate::ult, indices[d], bound);
     mask = mask
                ? arith::AndIOp::create(rewriter, loc, mask, dimMask).getResult()
                : dimMask;
@@ -857,6 +859,70 @@ struct LegalizeBroadcastTransferRead
   }
 };
 
+// Rewrites a transfer_read from a memref whose innermost two dims are stored
+// column-major (the second innermost dim has unit stride, the innermost does
+// not) into a transfer_read of the row-major memref.transpose view of it, with
+// the innermost two dims swapped in the permutation map, e.g.:
+//
+//   %v = vector.transfer_read %src[%i, %j], %pad
+//       : memref<?x?xf16, strided<[1, ?]>>, vector<32x256xf16>
+//
+// becomes
+//
+//   %t = memref.transpose %src (d0, d1) -> (d1, d0)
+//       : memref<?x?xf16, strided<[1, ?]>> to memref<?x?xf16, strided<[?, 1]>>
+//   %v = vector.transfer_read %t[%j, %i], %pad
+//       {permutation_map = affine_map<(d0, d1) -> (d1, d0)>}
+//       : memref<?x?xf16, strided<[?, 1]>>, vector<32x256xf16>
+//
+// Both read the same elements into the same vector. The block load needs a
+// contiguous innermost dim, so it can only fetch the tile in its memory order;
+// in the second form TransferReadLowering loads that tile and transposes it.
+struct LegalizeColumnMajorTransferRead
+    : public OpRewritePattern<vector::TransferReadOp> {
+  using Base::Base;
+
+  LogicalResult matchAndRewrite(vector::TransferReadOp readOp,
+                                PatternRewriter &rewriter) const override {
+    auto srcTy = dyn_cast<MemRefType>(readOp.getShapedType());
+    if (!srcTy || srcTy.getRank() < 2)
+      return rewriter.notifyMatchFailure(readOp, "Expects a memref of rank 2+");
+    if (readOp.getMask() || readOp.isMasked())
+      return rewriter.notifyMatchFailure(readOp,
+                                         "Masked transfer is not supported");
+    SmallVector<int64_t> strides;
+    int64_t offset;
+    if (failed(srcTy.getStridesAndOffset(strides, offset)))
+      return rewriter.notifyMatchFailure(
+          readOp, "The memref strides cannot be inferred");
+    int64_t rank = srcTy.getRank();
+    if (strides[rank - 1] == 1 || strides[rank - 2] != 1)
+      return rewriter.notifyMatchFailure(
+          readOp, "Innermost two dims are not column-major");
+
+    // Swap the innermost two memref dims, then remap the indices and the
+    // permutation map onto the swapped dims.
+    SmallVector<unsigned> perm = llvm::to_vector(llvm::seq<unsigned>(0, rank));
+    std::swap(perm[rank - 1], perm[rank - 2]);
+    AffineMap swapMap =
+        AffineMap::getPermutationMap(perm, rewriter.getContext());
+    Location loc = readOp.getLoc();
+    Value view = memref::TransposeOp::create(rewriter, loc, readOp.getBase(),
+                                             AffineMapAttr::get(swapMap));
+    SmallVector<Value> indices(readOp.getIndices());
+    std::swap(indices[rank - 1], indices[rank - 2]);
+    AffineMap permMap = readOp.getPermutationMap().compose(swapMap);
+
+    auto newRead = vector::TransferReadOp::create(
+        rewriter, loc, readOp.getVectorType(), view, indices,
+        AffineMapAttr::get(permMap), readOp.getPadding(), /*mask=*/Value(),
+        readOp.getInBoundsAttr());
+    newRead->setDiscardableAttrs(readOp->getDiscardableAttrDictionary());
+    rewriter.replaceOp(readOp, newRead.getResult());
+    return success();
+  }
+};
+
 // Returns true if the target's 2D block load can fetch the `tileShape` tile of
 // a non-SLM transfer_read: a scalar int/float element type, out-of-bounds
 // padding that matches load_nd's implicit zero padding, and a tile shape the
@@ -874,6 +940,21 @@ static bool is2DBlockLoadable(vector::TransferReadOp readOp,
   return isSupportedBlockShape(
       uArch, xegpu::uArch::InstructionKind::Subgroup2DBlockLoad, tileShape,
       readOp.getVectorType().getElementType(), hasTranspose);
+}
+
+// Returns true if the boundary check of an nd block access covers every dim
+// `xferOp` may run out of bounds along: any dim of a 2D descriptor, but only
+// the innermost of a higher-rank one, whose surface stacks all the planes.
+static bool isBoundaryCheckSufficient(VectorTransferOpInterface xferOp) {
+  int64_t memRank = xferOp.getShapedType().getRank();
+  int64_t vecRank = xferOp.getVectorType().getRank();
+  if (std::min(memRank, vecRank) <= 2)
+    return true;
+  AffineMap map = xferOp.getPermutationMap();
+  return llvm::all_of(llvm::seq<unsigned>(vecRank), [&](unsigned v) {
+    return xferOp.isDimInBounds(v) ||
+           cast<AffineDimExpr>(map.getResult(v)).getPosition() == memRank - 1;
+  });
 }
 
 // Gives a 1D transfer_read the leading unit dimension an nd block load needs
@@ -1000,10 +1081,12 @@ struct TransferReadLowering : public OpRewritePattern<vector::TransferReadOp> {
     // the target's 2D block load can access. 1D vectors use the scattered
     // xegpu.load path instead, which has a richer interface (e.g. layout
     // capabilities). Out-of-bounds reads are allowed as long as the padding
-    // matches load_nd's implicit zero padding.
+    // matches load_nd's implicit zero padding and the boundary check catches
+    // them.
     bool canLowerToLoadNd =
         loadedVecTy.getRank() > 1 &&
         (readMap.isMinorIdentity() || isTransposeLoad) &&
+        isBoundaryCheckSufficient(readOp) &&
         is2DBlockLoadable(readOp, descShape,
                           /*hasTranspose=*/needsTransposedBlockLoad);
 
@@ -1658,4 +1741,7 @@ void mlir::populateVectorToXeGPULegalizationPatterns(
   // Rewrite transfer_reads with a broadcast permutation map into a transfer of
   // the data plus the vector ops that expand it.
   patterns.add<LegalizeBroadcastTransferRead>(ctx);
+  // Rewrite transfer_reads from column-major memrefs into transposing reads of
+  // a row-major view, which the conversion patterns lower as block loads.
+  patterns.add<LegalizeColumnMajorTransferRead>(ctx);
 }

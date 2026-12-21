@@ -138,16 +138,12 @@ struct __atomic_smart_ptr_fields {
   // fallback wait polls platform_state forever (no native wake).
   void __lock() const noexcept {
     _LIBCPP_ATOMIC_SP_TSAN_PRE_LOCK(__builtin_addressof(__ctrl_));
-    uintptr_t __expected = std::__cxx_atomic_load(__builtin_addressof(__ctrl_), memory_order_relaxed);
+    uintptr_t __expected = __ctrl_.__load(memory_order_relaxed);
     for (;;) {
       if (!__atomic_smart_ptr_storage::__has_lock(__expected)) {
         uintptr_t __desired = __expected | __atomic_smart_ptr_storage::__lock_bit_;
-        if (std::__cxx_atomic_compare_exchange_weak(
-                __builtin_addressof(__ctrl_),
-                __builtin_addressof(__expected),
-                __desired,
-                memory_order_acquire,
-                memory_order_relaxed)) {
+        if (__ctrl_.__compare_exchange_weak(
+                __builtin_addressof(__expected), __desired, memory_order_acquire, memory_order_relaxed)) {
           _LIBCPP_ATOMIC_SP_TSAN_POST_LOCK(__builtin_addressof(__ctrl_));
           return;
         }
@@ -156,12 +152,8 @@ struct __atomic_smart_ptr_fields {
 
       uintptr_t __with_notify = __expected | __atomic_smart_ptr_storage::__notify_bit_;
       if (!__atomic_smart_ptr_storage::__has_notify(__expected)) {
-        if (!std::__cxx_atomic_compare_exchange_weak(
-                __builtin_addressof(__ctrl_),
-                __builtin_addressof(__expected),
-                __with_notify,
-                memory_order_relaxed,
-                memory_order_relaxed))
+        if (!__ctrl_.__compare_exchange_weak(
+                __builtin_addressof(__expected), __with_notify, memory_order_relaxed, memory_order_relaxed))
           continue;
         __expected = __with_notify;
       }
@@ -172,19 +164,19 @@ struct __atomic_smart_ptr_fields {
       const void* __address = __ctrl_address();
 #  if _LIBCPP_AVAILABILITY_HAS_NEW_SYNC
       auto __monitor_value = std::__atomic_monitor_global(__address);
-      __expected           = std::__cxx_atomic_load(__builtin_addressof(__ctrl_), memory_order_relaxed);
+      __expected           = __ctrl_.__load(memory_order_relaxed);
       if (!__atomic_smart_ptr_storage::__has_lock(__expected) || !__atomic_smart_ptr_storage::__has_notify(__expected))
         continue;
       std::__atomic_wait_global_table(__address, __monitor_value);
 #  else
       void const volatile* __volatile_address = reinterpret_cast<void const volatile*>(__address);
       auto __monitor_value                    = std::__libcpp_atomic_monitor(__volatile_address);
-      __expected = std::__cxx_atomic_load(__builtin_addressof(__ctrl_), memory_order_relaxed);
+      __expected                              = __ctrl_.__load(memory_order_relaxed);
       if (!__atomic_smart_ptr_storage::__has_lock(__expected) || !__atomic_smart_ptr_storage::__has_notify(__expected))
         continue;
       std::__libcpp_atomic_wait(__volatile_address, __monitor_value);
 #  endif
-      __expected = std::__cxx_atomic_load(__builtin_addressof(__ctrl_), memory_order_relaxed);
+      __expected = __ctrl_.__load(memory_order_relaxed);
     }
   }
 
@@ -194,7 +186,7 @@ struct __atomic_smart_ptr_fields {
   void __unlock(__shared_weak_count* __ctrl_to_publish, bool __wake_value_waiters = false) const noexcept {
     _LIBCPP_ATOMIC_SP_TSAN_PRE_UNLOCK(__builtin_addressof(__ctrl_));
     uintptr_t __new_word = __atomic_smart_ptr_storage::__encode(__ctrl_to_publish, 0);
-    uintptr_t __previous = std::__cxx_atomic_exchange(__builtin_addressof(__ctrl_), __new_word, memory_order_release);
+    uintptr_t __previous = __ctrl_.__exchange(__new_word, memory_order_release);
     if (__wake_value_waiters || __atomic_smart_ptr_storage::__has_notify(__previous))
       std::__atomic_smart_ptr_notify_all(__ctrl_address());
     _LIBCPP_ATOMIC_SP_TSAN_POST_UNLOCK(__builtin_addressof(__ctrl_));
@@ -230,8 +222,7 @@ struct atomic<shared_ptr<_Tp>> {
   atomic& operator=(const atomic&) = delete;
 
   ~atomic() {
-    if (auto* __c = __atomic_smart_ptr_storage::__decode(
-            std::__cxx_atomic_load(__builtin_addressof(__fields_.__ctrl_), memory_order_relaxed)))
+    if (auto* __c = __atomic_smart_ptr_storage::__decode(__fields_.__ctrl_.__load(memory_order_relaxed)))
       __c->__release_shared();
   }
 
@@ -250,9 +241,8 @@ struct atomic<shared_ptr<_Tp>> {
     __desired.__cntrl_               = nullptr;
 
     __fields_.__lock();
-    __shared_weak_count* __old_c = __atomic_smart_ptr_storage::__decode(
-        std::__cxx_atomic_load(__builtin_addressof(__fields_.__ctrl_), memory_order_relaxed));
-    std::__cxx_atomic_store(__builtin_addressof(__fields_.__ptr_), __desired_ptr, memory_order_relaxed);
+    __shared_weak_count* __old_c = __atomic_smart_ptr_storage::__decode(__fields_.__ctrl_.__load(memory_order_relaxed));
+    __fields_.__ptr_.__store(__desired_ptr, memory_order_relaxed);
     __fields_.__unlock(__desired_c, true);
 
     if (__old_c)
@@ -263,9 +253,8 @@ struct atomic<shared_ptr<_Tp>> {
       _LIBCPP_CHECK_LOAD_MEMORY_ORDER(__m) {
     (void)__m;
     __fields_.__lock();
-    _Tp* __ptr               = std::__cxx_atomic_load(__builtin_addressof(__fields_.__ptr_), memory_order_relaxed);
-    __shared_weak_count* __c = __atomic_smart_ptr_storage::__decode(
-        std::__cxx_atomic_load(__builtin_addressof(__fields_.__ctrl_), memory_order_relaxed));
+    _Tp* __ptr               = __fields_.__ptr_.__load(memory_order_relaxed);
+    __shared_weak_count* __c = __atomic_smart_ptr_storage::__decode(__fields_.__ctrl_.__load(memory_order_relaxed));
     if (__c)
       __c->__add_shared();
     __fields_.__unlock(__c);
@@ -280,10 +269,9 @@ struct atomic<shared_ptr<_Tp>> {
     __desired.__cntrl_               = nullptr;
 
     __fields_.__lock();
-    _Tp* __old_ptr               = std::__cxx_atomic_load(__builtin_addressof(__fields_.__ptr_), memory_order_relaxed);
-    __shared_weak_count* __old_c = __atomic_smart_ptr_storage::__decode(
-        std::__cxx_atomic_load(__builtin_addressof(__fields_.__ctrl_), memory_order_relaxed));
-    std::__cxx_atomic_store(__builtin_addressof(__fields_.__ptr_), __desired_ptr, memory_order_relaxed);
+    _Tp* __old_ptr               = __fields_.__ptr_.__load(memory_order_relaxed);
+    __shared_weak_count* __old_c = __atomic_smart_ptr_storage::__decode(__fields_.__ctrl_.__load(memory_order_relaxed));
+    __fields_.__ptr_.__store(__desired_ptr, memory_order_relaxed);
     __fields_.__unlock(__desired_c, true);
 
     return shared_ptr<_Tp>::__create_with_control_block(__old_ptr, __old_c);
@@ -295,9 +283,8 @@ struct atomic<shared_ptr<_Tp>> {
     (void)__success;
     (void)__failure;
     __fields_.__lock();
-    _Tp* __cur_ptr               = std::__cxx_atomic_load(__builtin_addressof(__fields_.__ptr_), memory_order_relaxed);
-    __shared_weak_count* __cur_c = __atomic_smart_ptr_storage::__decode(
-        std::__cxx_atomic_load(__builtin_addressof(__fields_.__ctrl_), memory_order_relaxed));
+    _Tp* __cur_ptr               = __fields_.__ptr_.__load(memory_order_relaxed);
+    __shared_weak_count* __cur_c = __atomic_smart_ptr_storage::__decode(__fields_.__ctrl_.__load(memory_order_relaxed));
 
     if (std::__atomic_smart_ptr_equivalent(__cur_ptr, __cur_c, __expected.__ptr_, __expected.__cntrl_)) {
       _Tp* __desired_ptr               = __desired.__ptr_;
@@ -305,7 +292,7 @@ struct atomic<shared_ptr<_Tp>> {
       __desired.__ptr_                 = nullptr;
       __desired.__cntrl_               = nullptr;
 
-      std::__cxx_atomic_store(__builtin_addressof(__fields_.__ptr_), __desired_ptr, memory_order_relaxed);
+      __fields_.__ptr_.__store(__desired_ptr, memory_order_relaxed);
       __fields_.__unlock(__desired_c, true);
       if (__cur_c)
         __cur_c->__release_shared();
@@ -343,11 +330,11 @@ struct atomic<shared_ptr<_Tp>> {
     __shared_weak_count* __old_c = __old.__cntrl_;
 
     std::__atomic_smart_ptr_wait_on_address(__fields_.__ctrl_address(), [&] {
-      uintptr_t __word             = std::__cxx_atomic_load(__builtin_addressof(__fields_.__ctrl_), __m);
+      uintptr_t __word             = __fields_.__ctrl_.__load(__m);
       __shared_weak_count* __cur_c = __atomic_smart_ptr_storage::__decode(__word);
       if (__cur_c != __old_c)
         return true;
-      _Tp* __cur_ptr = std::__cxx_atomic_load(__builtin_addressof(__fields_.__ptr_), __m);
+      _Tp* __cur_ptr = __fields_.__ptr_.__load(__m);
       return !std::__atomic_smart_ptr_equivalent(__cur_ptr, __cur_c, __old_ptr, __old_c);
     });
   }
@@ -375,8 +362,7 @@ struct atomic<weak_ptr<_Tp>> {
   atomic& operator=(const atomic&) = delete;
 
   ~atomic() {
-    if (auto* __c = __atomic_smart_ptr_storage::__decode(
-            std::__cxx_atomic_load(__builtin_addressof(__fields_.__ctrl_), memory_order_relaxed)))
+    if (auto* __c = __atomic_smart_ptr_storage::__decode(__fields_.__ctrl_.__load(memory_order_relaxed)))
       __c->__release_weak();
   }
 
@@ -394,9 +380,8 @@ struct atomic<weak_ptr<_Tp>> {
     __desired.__cntrl_               = nullptr;
 
     __fields_.__lock();
-    __shared_weak_count* __old_c = __atomic_smart_ptr_storage::__decode(
-        std::__cxx_atomic_load(__builtin_addressof(__fields_.__ctrl_), memory_order_relaxed));
-    std::__cxx_atomic_store(__builtin_addressof(__fields_.__ptr_), __desired_ptr, memory_order_relaxed);
+    __shared_weak_count* __old_c = __atomic_smart_ptr_storage::__decode(__fields_.__ctrl_.__load(memory_order_relaxed));
+    __fields_.__ptr_.__store(__desired_ptr, memory_order_relaxed);
     __fields_.__unlock(__desired_c, true);
 
     if (__old_c)
@@ -407,9 +392,8 @@ struct atomic<weak_ptr<_Tp>> {
       _LIBCPP_CHECK_LOAD_MEMORY_ORDER(__m) {
     (void)__m;
     __fields_.__lock();
-    _Tp* __ptr               = std::__cxx_atomic_load(__builtin_addressof(__fields_.__ptr_), memory_order_relaxed);
-    __shared_weak_count* __c = __atomic_smart_ptr_storage::__decode(
-        std::__cxx_atomic_load(__builtin_addressof(__fields_.__ctrl_), memory_order_relaxed));
+    _Tp* __ptr               = __fields_.__ptr_.__load(memory_order_relaxed);
+    __shared_weak_count* __c = __atomic_smart_ptr_storage::__decode(__fields_.__ctrl_.__load(memory_order_relaxed));
     if (__c)
       __c->__add_weak();
     __fields_.__unlock(__c);
@@ -424,10 +408,9 @@ struct atomic<weak_ptr<_Tp>> {
     __desired.__cntrl_               = nullptr;
 
     __fields_.__lock();
-    _Tp* __old_ptr               = std::__cxx_atomic_load(__builtin_addressof(__fields_.__ptr_), memory_order_relaxed);
-    __shared_weak_count* __old_c = __atomic_smart_ptr_storage::__decode(
-        std::__cxx_atomic_load(__builtin_addressof(__fields_.__ctrl_), memory_order_relaxed));
-    std::__cxx_atomic_store(__builtin_addressof(__fields_.__ptr_), __desired_ptr, memory_order_relaxed);
+    _Tp* __old_ptr               = __fields_.__ptr_.__load(memory_order_relaxed);
+    __shared_weak_count* __old_c = __atomic_smart_ptr_storage::__decode(__fields_.__ctrl_.__load(memory_order_relaxed));
+    __fields_.__ptr_.__store(__desired_ptr, memory_order_relaxed);
     __fields_.__unlock(__desired_c, true);
 
     return weak_ptr<_Tp>::__create_with_control_block(__old_ptr, __old_c);
@@ -439,9 +422,8 @@ struct atomic<weak_ptr<_Tp>> {
     (void)__success;
     (void)__failure;
     __fields_.__lock();
-    _Tp* __cur_ptr               = std::__cxx_atomic_load(__builtin_addressof(__fields_.__ptr_), memory_order_relaxed);
-    __shared_weak_count* __cur_c = __atomic_smart_ptr_storage::__decode(
-        std::__cxx_atomic_load(__builtin_addressof(__fields_.__ctrl_), memory_order_relaxed));
+    _Tp* __cur_ptr               = __fields_.__ptr_.__load(memory_order_relaxed);
+    __shared_weak_count* __cur_c = __atomic_smart_ptr_storage::__decode(__fields_.__ctrl_.__load(memory_order_relaxed));
 
     if (std::__atomic_smart_ptr_equivalent(__cur_ptr, __cur_c, __expected.__ptr_, __expected.__cntrl_)) {
       _Tp* __desired_ptr               = __desired.__ptr_;
@@ -449,7 +431,7 @@ struct atomic<weak_ptr<_Tp>> {
       __desired.__ptr_                 = nullptr;
       __desired.__cntrl_               = nullptr;
 
-      std::__cxx_atomic_store(__builtin_addressof(__fields_.__ptr_), __desired_ptr, memory_order_relaxed);
+      __fields_.__ptr_.__store(__desired_ptr, memory_order_relaxed);
       __fields_.__unlock(__desired_c, true);
       if (__cur_c)
         __cur_c->__release_weak();
@@ -487,11 +469,11 @@ struct atomic<weak_ptr<_Tp>> {
     __shared_weak_count* __old_c = __old.__cntrl_;
 
     std::__atomic_smart_ptr_wait_on_address(__fields_.__ctrl_address(), [&] {
-      uintptr_t __word             = std::__cxx_atomic_load(__builtin_addressof(__fields_.__ctrl_), __m);
+      uintptr_t __word             = __fields_.__ctrl_.__load(__m);
       __shared_weak_count* __cur_c = __atomic_smart_ptr_storage::__decode(__word);
       if (__cur_c != __old_c)
         return true;
-      _Tp* __cur_ptr = std::__cxx_atomic_load(__builtin_addressof(__fields_.__ptr_), __m);
+      _Tp* __cur_ptr = __fields_.__ptr_.__load(__m);
       return !std::__atomic_smart_ptr_equivalent(__cur_ptr, __cur_c, __old_ptr, __old_c);
     });
   }
