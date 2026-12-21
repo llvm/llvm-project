@@ -1918,6 +1918,55 @@ def SPIRV_CLUMinOp : SPIRV_CLBinaryArithmeticOp<"u_min", 159, SPIRV_Integer, [Al
 
 // -----
 
+def SPIRV_CLVloadnOp : SPIRV_CLOp<"vloadn", 171, [
+    SPIRV_StorageClassIs<"p", ["CrossWorkgroup", "Workgroup", "Function",
+                               "UniformConstant", "Generic"]>]> {
+  let summary = "Read a vector of n components from memory.";
+
+  let description = [{
+    Reads n components from the address computed as (p + (offset * n)) and
+    creates a vector result value from the n components. Behavior is
+    undefined if the computed address is not aligned to the size of the type
+    p points to.
+
+    The offset operand must be a 32-bit integer under the Physical32
+    addressing model and a 64-bit integer under Physical64.
+
+    The p operand must be a pointer to an integer or floating-point scalar,
+    in the CrossWorkgroup, Workgroup, Function, UniformConstant, or Generic
+    storage class.
+
+    Result Type must be a vector of integer or floating-point values. Its
+    component count must be equal to n and its component type must be equal
+    to the type p points to.
+
+    #### Example:
+
+    ```mlir
+    %0 = spirv.CL.vloadn %offset, %p, 4 : i64, !spirv.ptr<f32, CrossWorkgroup> -> vector<4xf32>
+    ```
+  }];
+
+  let arguments = (ins
+    SignlessOrUnsignedIntOfWidths<[32, 64]>:$offset,
+    Arg<SPIRV_AnyPtr, "", [MemRead]>:$p,
+    I32Attr:$n
+  );
+
+  let results = (outs
+    SPIRV_VectorOf<SPIRV_Numerical>:$result
+  );
+
+  let assemblyFormat = [{
+    $offset `,` $p `,` $n attr-dict `:` type($offset) `,` type($p) `->`
+    type($result)
+  }];
+
+  let hasVerifier = 1;
+}
+
+// -----
+
 def SPIRV_CLPrintfOp : SPIRV_CLOp<"printf", 184, []> {
   let summary = [{
     The printf extended instruction writes output to an implementation-

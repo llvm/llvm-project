@@ -2484,6 +2484,33 @@ LogicalResult spirv::CLRootnOp::verify() {
 }
 
 //===----------------------------------------------------------------------===//
+// spirv.CL.vloadn
+//===----------------------------------------------------------------------===//
+
+LogicalResult spirv::CLVloadnOp::verify() {
+  VectorType resultType = getType();
+  if (resultType.getNumElements() != getN())
+    return emitOpError("result component count must be equal to n");
+  if (cast<spirv::PointerType>(getP().getType()).getPointeeType() !=
+      resultType.getElementType())
+    return emitOpError("p must point to the result component type");
+
+  auto moduleOp = (*this)->getParentOfType<spirv::ModuleOp>();
+  if (!moduleOp)
+    return success();
+  spirv::AddressingModel model = moduleOp.getAddressingModel();
+  if (model != spirv::AddressingModel::Physical32 &&
+      model != spirv::AddressingModel::Physical64)
+    return emitOpError("requires Physical32 or Physical64 addressing model");
+  // offset is a size_t.
+  unsigned width = model == spirv::AddressingModel::Physical32 ? 32 : 64;
+  if (getOffset().getType().getIntOrFloatBitWidth() != width)
+    return emitOpError("offset must be ")
+           << width << "-bit for the module addressing model";
+  return success();
+}
+
+//===----------------------------------------------------------------------===//
 // spirv.ShiftLeftLogicalOp
 //===----------------------------------------------------------------------===//
 
