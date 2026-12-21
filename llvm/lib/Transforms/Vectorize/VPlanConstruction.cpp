@@ -107,10 +107,6 @@ void PlainCFGBuilder::setVPBBPredsFromBB(VPBasicBlock *VPBB, BasicBlock *BB) {
   VPBB->setPredecessors(VPBBPreds);
 }
 
-static bool isHeaderBB(BasicBlock *BB, Loop *L) {
-  return L && BB == L->getHeader();
-}
-
 // Add operands to VPInstructions representing phi nodes from the input IR.
 void PlainCFGBuilder::fixHeaderPhis() {
   for (auto *Phi : PhisToFix) {
@@ -119,7 +115,7 @@ void PlainCFGBuilder::fixHeaderPhis() {
     assert(isa<VPPhi>(VPVal) && "Expected VPPhi for phi node.");
     auto *PhiR = cast<VPPhi>(VPVal);
     assert(PhiR->getNumOperands() == 0 && "Expected VPPhi with no operands.");
-    assert(isHeaderBB(Phi->getParent(), LI->getLoopFor(Phi->getParent())) &&
+    assert(LI->isLoopHeader(Phi->getParent()) &&
            "Expected Phi in header block.");
     assert(Phi->getNumOperands() == 2 &&
            "header phi must have exactly 2 operands");
@@ -245,7 +241,7 @@ void PlainCFGBuilder::createVPInstructionsForVPBB(VPBasicBlock *VPBB,
       NewR = VPIRBuilder.createScalarPhi({}, Phi->getDebugLoc(), "vec.phi",
                                          *Phi, Phi->getType());
       NewR->setUnderlyingValue(Phi);
-      if (isHeaderBB(Phi->getParent(), LI->getLoopFor(Phi->getParent()))) {
+      if (LI->isLoopHeader(Phi->getParent())) {
         // Header phis need to be fixed after the VPBB for the latch has been
         // created.
         PhisToFix.push_back(Phi);
@@ -524,7 +520,8 @@ static void createExtractsForLiveOuts(VPlan &Plan, VPBasicBlock *MiddleVPBB) {
 }
 
 static void addInitialSkeleton(VPlan &Plan, Type *InductionTy,
-                               PredicatedScalarEvolution &PSE, Loop *TheLoop) {
+                               ScalarEvolution &SE,
+                               const SCEV *BackedgeTakenCount, Loop *TheLoop) {
   VPDominatorTree VPDT(Plan);
 
   auto *HeaderVPBB = cast<VPBasicBlock>(Plan.getEntry()->getSingleSuccessor());
@@ -560,14 +557,10 @@ static void addInitialSkeleton(VPlan &Plan, Type *InductionTy,
   }
 
   // Create SCEV and VPValue for the trip count.
-  // We use the symbolic max backedge-taken-count, which works also when
-  // vectorizing loops with uncountable early exits.
-  const SCEV *BackedgeTakenCountSCEV = PSE.getSymbolicMaxBackedgeTakenCount();
-  assert(!isa<SCEVCouldNotCompute>(BackedgeTakenCountSCEV) &&
+  assert(!isa<SCEVCouldNotCompute>(BackedgeTakenCount) &&
          "Invalid backedge-taken count");
-  ScalarEvolution &SE = *PSE.getSE();
-  const SCEV *TripCount = SE.getTripCountFromExitCount(BackedgeTakenCountSCEV,
-                                                       InductionTy, TheLoop);
+  const SCEV *TripCount =
+      SE.getTripCountFromExitCount(BackedgeTakenCount, InductionTy, TheLoop);
   Plan.setTripCount(vputils::getOrCreateVPValueForSCEVExpr(Plan, TripCount));
 
   VPBasicBlock *ScalarPH = Plan.createVPBasicBlock("scalar.ph");
@@ -614,11 +607,13 @@ static void printAfterInitialConstruction(VPlan &) {}
 
 std::unique_ptr<VPlan> VPlanTransforms::buildVPlan0(
     Loop *TheLoop, LoopInfo &LI, Type *InductionTy,
-    PredicatedScalarEvolution &PSE, LoopVersioning *LVer,
+    PredicatedScalarEvolution &PSE, const SCEV *BackedgeTakenCount,
+    LoopVersioning *LVer,
     function_ref<const BranchProbabilityInfo &()> GetBPI) {
   PlainCFGBuilder Builder(TheLoop, &LI, LVer, InductionTy, GetBPI);
   std::unique_ptr<VPlan> VPlan0 = Builder.buildPlainCFG();
-  addInitialSkeleton(*VPlan0, InductionTy, PSE, TheLoop);
+  addInitialSkeleton(*VPlan0, InductionTy, *PSE.getSE(), BackedgeTakenCount,
+                     TheLoop);
   simplifyLiveInsWithSCEV(*VPlan0, PSE);
 
   RUN_VPLAN_PASS_NO_VERIFY(printAfterInitialConstruction, *VPlan0);

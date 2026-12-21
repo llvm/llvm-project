@@ -1890,14 +1890,19 @@ Experimental extensions
     smidctrl             0.21
     smijt                0.21
     smip                 0.21
+    smlwid               0.9
+    smlwidlist           0.9
     smnip                0.21
     smpmpmt              0.6
+    smwid                0.9
+    smwiddeleg           0.9
     sscsps               0.21
     ssehv                0.21
     ssidctrl             0.21
     ssijt                0.21
     ssip                 0.21
     ssnip                0.21
+    sswid                0.9
     svukte               1.0
     xqccmi               0.2
     xqccmt               0.1

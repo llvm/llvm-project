@@ -259,6 +259,28 @@ float16_t test_vrecpxh_f16(float16_t a) {
   return vrecpxh_f16(a);
 }
 
+// LLVM-LABEL: @test_vrecpe_f16(
+// CIR-LABEL: @vrecpe_f16(
+float16x4_t test_vrecpe_f16(float16x4_t a) {
+// CIR: cir.call_llvm_intrinsic "aarch64.neon.frecpe" %{{.*}} : (!cir.vector<4 x !cir.f16>) -> !cir.vector<4 x !cir.f16>
+
+// LLVM-SAME: <4 x half>{{.*}} [[A:%.*]])
+// LLVM:  [[RES:%.*]] = call <4 x half> @llvm.aarch64.neon.frecpe.v4f16(<4 x half> {{%.*}})
+// LLVM:  ret <4 x half> [[RES]]
+  return vrecpe_f16(a);
+}
+
+// LLVM-LABEL: @test_vrecpeq_f16(
+// CIR-LABEL: @vrecpeq_f16(
+float16x8_t test_vrecpeq_f16(float16x8_t a) {
+// CIR: cir.call_llvm_intrinsic "aarch64.neon.frecpe" %{{.*}} : (!cir.vector<8 x !cir.f16>) -> !cir.vector<8 x !cir.f16>
+
+// LLVM-SAME: <8 x half>{{.*}} [[A:%.*]])
+// LLVM:  [[RES:%.*]] = call <8 x half> @llvm.aarch64.neon.frecpe.v8f16(<8 x half> {{%.*}})
+// LLVM:  ret <8 x half> [[RES]]
+  return vrecpeq_f16(a);
+}
+
 //===------------------------------------------------------===//
 // 2.5.1.2.2.  Reciprocal square-root estimate
 //===------------------------------------------------------===//
@@ -280,6 +302,28 @@ float16_t test_vrsqrtsh_f16(float16_t a, float16_t b) {
 // LLVM:  [[RSQRTS:%.*]] = call half @llvm.aarch64.neon.frsqrts.f16(half [[A]], half [[B]])
 // LLVM:  ret half [[RSQRTS]]
   return vrsqrtsh_f16(a, b);
+}
+
+// LLVM-LABEL: @test_vrsqrte_f16(
+// CIR-LABEL: @vrsqrte_f16(
+float16x4_t test_vrsqrte_f16(float16x4_t a) {
+// CIR: cir.call_llvm_intrinsic "aarch64.neon.frsqrte" %{{.*}} : (!cir.vector<4 x !cir.f16>) -> !cir.vector<4 x !cir.f16>
+
+// LLVM-SAME: <4 x half>{{.*}} [[A:%.*]])
+// LLVM:  [[RES:%.*]] = call <4 x half> @llvm.aarch64.neon.frsqrte.v4f16(<4 x half> {{%.*}})
+// LLVM:  ret <4 x half> [[RES]]
+  return vrsqrte_f16(a);
+}
+
+// LLVM-LABEL: @test_vrsqrteq_f16(
+// CIR-LABEL: @vrsqrteq_f16(
+float16x8_t test_vrsqrteq_f16(float16x8_t a) {
+// CIR: cir.call_llvm_intrinsic "aarch64.neon.frsqrte" %{{.*}} : (!cir.vector<8 x !cir.f16>) -> !cir.vector<8 x !cir.f16>
+
+// LLVM-SAME: <8 x half>{{.*}} [[A:%.*]])
+// LLVM:  [[RES:%.*]] = call <8 x half> @llvm.aarch64.neon.frsqrte.v8f16(<8 x half> {{%.*}})
+// LLVM:  ret <8 x half> [[RES]]
+  return vrsqrteq_f16(a);
 }
 
 //===------------------------------------------------------===//

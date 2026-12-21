@@ -23,16 +23,10 @@
 // Preconditions:
 //   * extents_type::index-cast(i) is a multidimensional index in extents_.
 
-// GCC warns about comma operator changing its meaning inside [] in C++23
-#if defined(__GNUC__) && !defined(__clang_major__)
-#  pragma GCC diagnostic push
-#  pragma GCC diagnostic ignored "-Wcomma-subscript"
-#endif
-
 #include <mdspan>
 #include <cassert>
 #include <cstdint>
-#include <span> // dynamic_extent
+#include <span>
 
 #include "test_macros.h"
 
@@ -61,7 +55,7 @@ constexpr void iterate(MDS mds, Args... args) {
   constexpr int r = static_cast<int>(MDS::extents_type::rank()) - 1 - static_cast<int>(sizeof...(Args));
   if constexpr (-1 == r) {
     int* ptr1 = &mds[args...];
-    int* ptr2 = &(mds.accessor().access(mds.data_handle(), mds.mapping()(args...)));
+    int* ptr2 = &(mds.accessor().access(mds.data_handle(), static_cast<std::size_t>(mds.mapping()(args...))));
     assert(ptr1 == ptr2);
 
     std::array<typename MDS::index_type, MDS::rank()> args_arr{static_cast<typename MDS::index_type>(args)...};
@@ -254,6 +248,3 @@ int main(int, char**) {
   test_large();
   return 0;
 }
-#if defined(__GNUC__) && !defined(__clang_major__)
-#  pragma GCC diagnostic pop
-#endif
