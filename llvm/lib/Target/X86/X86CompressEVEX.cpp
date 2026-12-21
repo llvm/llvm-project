@@ -662,15 +662,6 @@ static bool CompressEVEXImpl(MachineInstr &MI, MachineBasicBlock &MBB,
         IsRedundantNDD = false;
     }
 
-    // An EGPR operand can only be encoded in the legacy form with REX2, which
-    // is not available for every legacy opcode, e.g. ADCX/ADOX in map 2.
-    if (IsRedundantNDD && usesExtendedRegister(MI)) {
-      unsigned NonNDOpc = X86::getNonNDVariant(Opc);
-      if (NonNDOpc &&
-          !X86II::canUseApxExtendedReg(ST.getInstrInfo()->get(NonNDOpc)))
-        IsRedundantNDD = false;
-    }
-
     // ADDrm/mr instructions with NDD + relocation had been transformed to the
     // instructions without NDD in X86SuppressAPXForRelocation pass. That is to
     // keep backward compatibility with linkers without APX support.
@@ -717,12 +708,17 @@ static bool CompressEVEXImpl(MachineInstr &MI, MachineBasicBlock &MBB,
 
   if (!NewOpc)
     return false;
+  const MCInstrDesc &NewDesc = ST.getInstrInfo()->get(NewOpc);
+  // An EGPR operand can only be encoded in the legacy form with REX2, which
+  // is not available for every legacy opcode, e.g. ADCX/ADOX in map 2.
+  if (IsRedundantNDD && usesExtendedRegister(MI) &&
+      !X86II::canUseApxExtendedReg(NewDesc))
+    return false;
   // NF (No Flags) instructions cannot compress to VEX/legacy encoding.
   // NF_ND can still compress to NF (both remain EVEX).
   assert((IsND || !(TSFlags & X86II::EVEX_NF)) &&
          "Unexpected to compress NF instructions without ND.");
 
-  const MCInstrDesc &NewDesc = ST.getInstrInfo()->get(NewOpc);
   MI.setDesc(NewDesc);
   unsigned AsmComment;
   switch (NewDesc.TSFlags & X86II::EncodingMask) {
