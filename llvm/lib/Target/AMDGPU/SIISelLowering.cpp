@@ -21220,8 +21220,9 @@ Align SITargetLowering::computeKnownAlignForTargetInstr(
 }
 
 Align SITargetLowering::getPrefLoopAlignment(
-    MachineLoop *ML, const MachineBasicBlock *BlockToAlign) const {
-  Align PrefAlign = TargetLowering::getPrefLoopAlignment(ML);
+    const MachineFunction &MF, MachineLoop *ML,
+    const MachineBasicBlock *BlockToAlign) const {
+  Align PrefAlign = TargetLowering::getPrefLoopAlignment(MF, ML);
   if (ML) {
     // Loop rotation can make the backedge destination a block other than the
     // LoopInfo header, so prefer the block the caller is actually aligning.
@@ -21315,7 +21316,8 @@ unsigned SITargetLowering::getMaxPermittedBytesForAlignment(
   // GFX950: Limit padding to 4 bytes (one s_nop) for blocks where an 8-byte
   // instruction could be split by the 32-byte fetch window boundary.
   // See getPrefLoopAlignment() for context.
-  if (needsFetchWindowAlignment(*MBB, TargetLowering::getPrefLoopAlignment()))
+  if (needsFetchWindowAlignment(
+          *MBB, TargetLowering::getPrefLoopAlignment(*MBB->getParent())))
     return 4;
   return TargetLowering::getMaxPermittedBytesForAlignment(MBB);
 }

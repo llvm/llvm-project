@@ -7580,6 +7580,9 @@ bool X86TTIImpl::isLegalMaskedExpandLoad(Type *DataTy, Align Alignment) const {
   if (ScalarTy->isHalfTy() || ScalarTy->isBFloatTy())
     return ST->hasVBMI2();
 
+  if (ScalarTy->isPointerTy())
+    return true;
+
   if (!ScalarTy->isIntegerTy())
     return false;
 

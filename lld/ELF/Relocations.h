@@ -23,7 +23,7 @@ class Undefined;
 class Symbol;
 class InputSection;
 class OutputSection;
-class RelocationBaseSection;
+class RelocationSection;
 
 // Represents a relocation type, such as R_X86_64_PC32 or R_ARM_THM_CALL.
 struct RelType {
@@ -326,7 +326,7 @@ static inline int64_t getAddend(const typename ELFT::Crel &rel) {
   return rel.r_addend;
 }
 
-RelocationBaseSection &getIRelativeSection(Ctx &ctx);
+RelocationSection &getIRelativeSection(Ctx &ctx);
 
 // Returns true if Expr refers a GOT entry. Note that this function returns
 // false for TLS variables even though they need GOT, because TLS variables uses
