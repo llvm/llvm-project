@@ -232,7 +232,8 @@ CIRGenModule::CIRGenModule(mlir::MLIRContext &mlirContext,
           /*enable_noundef_attrs=*/cgo.EnableNoundefAttrs,
           /*no_trapping_math=*/langOpts.getDefaultExceptionMode() ==
               LangOptions::FPE_Ignore,
-          /*ssp_buffer_size=*/cgo.SSPBufferSize));
+          /*ssp_buffer_size=*/cgo.SSPBufferSize,
+          /*loop_alignment=*/cgo.LoopAlignment));
 
   if (cgo.OptimizationLevel > 0 || cgo.OptimizeSize > 0)
     getModule()->setAttr(cir::CIRDialect::getOptInfoAttrName(),
@@ -4328,6 +4329,11 @@ void CIRGenModule::release() {
     getModule()->setAttr(
         cir::CIRDialect::getModuleFramePointerAttrName(),
         cir::FramePointerKindAttr::get(&getMLIRContext(), *kind));
+
+  if (codeGenOpts.WholeProgramVTables)
+    getModule()->setAttr(
+        cir::CIRDialect::getVirtualFunctionElimAttrName(),
+        builder.getBoolAttr(codeGenOpts.VirtualFunctionElimination));
 
   // Lowered to the "Code Model" and "Large Data Threshold" module flags, which
   // classic codegen sets with setCodeModel and setLargeDataThreshold.

@@ -20,6 +20,7 @@
 #include "src/__support/CPP/limits.h"      // cpp::numeric_limits
 #include "src/__support/CPP/type_traits.h" // cpp::is_same_v
 #include "src/__support/bytes.h"
+#include "src/__support/macros/attributes.h"
 
 #if LIBC_HAS_VECTOR_TYPE
 #include "src/string/memory_utils/generic/inline_strlen.h"
@@ -85,7 +86,7 @@ namespace word {
 // be aligned to a word boundary, so it's the size we use for reading the
 // string a block at a time.
 
-LIBC_INLINE size_t string_length(const char *src) {
+LIBC_INLINE_NO_SANITIZE_OOB_ACCESS size_t string_length(const char *src) {
   using Word = unsigned int;
   const char *char_ptr = src;
   // Step 1: read 1 byte at a time to align to block size
@@ -95,10 +96,10 @@ LIBC_INLINE size_t string_length(const char *src) {
       return static_cast<size_t>(char_ptr - src);
   }
   // Step 2: read blocks
-  for (const Word *block_ptr = reinterpret_cast<const Word *>(char_ptr);
-       !has_zeroes<Word>(*block_ptr); ++block_ptr) {
-    char_ptr = reinterpret_cast<const char *>(block_ptr);
-  }
+  const Word *block_ptr = reinterpret_cast<const Word *>(char_ptr);
+  for (; !has_zeroes<Word>(*block_ptr); ++block_ptr)
+    ;
+  char_ptr = reinterpret_cast<const char *>(block_ptr);
   // Step 3: find the zero in the block
   for (; *char_ptr != '\0'; ++char_ptr) {
     ;
@@ -106,7 +107,7 @@ LIBC_INLINE size_t string_length(const char *src) {
   return static_cast<size_t>(char_ptr - src);
 }
 
-LIBC_NO_SANITIZE_OOB_ACCESS LIBC_INLINE const void *
+LIBC_INLINE_NO_SANITIZE_OOB_ACCESS const void *
 find_first_character(const unsigned char *src, unsigned char ch,
                      size_t max_strlen = cpp::numeric_limits<size_t>::max()) {
   using Word = unsigned int;

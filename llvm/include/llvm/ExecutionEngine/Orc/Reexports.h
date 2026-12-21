@@ -35,17 +35,33 @@ using SymbolAliasMap = DenseMap<SymbolStringPtr, SymbolAliasMapEntry>;
 
 /// A materialization unit for symbol aliases. Allows existing symbols to be
 /// aliased with alternate flags.
-class LLVM_ABI ReExportsMaterializationUnit : public MaterializationUnit {
+///
+/// Each alias is materialized by looking up its aliasee in the source
+/// JITDylib:
+///   - An ordinary alias resolves to its aliasee's address, with the alias's
+///     own flags. If the aliasee can't be found, or has no address because it
+///     is materialization-side-effects-only, the alias fails to materialize.
+///   - A materialization-side-effects-only alias performs a weak lookup of its
+///     aliasee: materializing the alias triggers materialization of the
+///     aliasee (if it exists), and the alias doesn't become Ready until the
+///     aliasee does. The alias itself is never resolved.
+class LLVM_ABI ReexportsMaterializationUnit : public MaterializationUnit {
 public:
   /// SourceJD is allowed to be nullptr, in which case the source JITDylib is
-  /// taken to be whatever JITDylib these definitions are materialized in (and
-  /// MatchNonExported has no effect). This is useful for defining aliases
-  /// within a JITDylib.
+  /// taken to be whatever JITDylib these definitions are materialized in. This
+  /// is useful for defining aliases within a JITDylib.
   ///
-  /// Note: Care must be taken that no sets of aliases form a cycle, as such
-  ///       a cycle will result in a deadlock when any symbol in the cycle is
-  ///       resolved.
-  ReExportsMaterializationUnit(JITDylib *SourceJD,
+  /// SourceJDLookupFlags is used when looking up aliasees in the source
+  /// JITDylib (including when SourceJD is null).
+  ///
+  /// Aliases may refer to other aliases in the same JITDylib (e.g.
+  /// Baz -> Bar -> Foo). Materializing an alias also materializes any other
+  /// aliases in this unit that it refers to, directly or indirectly. A cycle
+  /// among this unit's aliases is reported as an error when an alias on, or
+  /// leading into, the cycle is materialized. A cycle that passes through
+  /// aliases defined by another unit will deadlock when any symbol in the cycle
+  /// is resolved, so care must be taken that no such cycles are formed.
+  ReexportsMaterializationUnit(JITDylib *SourceJD,
                                JITDylibLookupFlags SourceJDLookupFlags,
                                SymbolAliasMap Aliases);
 
@@ -62,7 +78,7 @@ private:
   SymbolAliasMap Aliases;
 };
 
-/// Create a ReExportsMaterializationUnit with the given aliases.
+/// Create a ReexportsMaterializationUnit with the given aliases.
 /// Useful for defining symbol aliases.: E.g., given a JITDylib JD containing
 /// symbols "foo" and "bar", we can define aliases "baz" (for "foo") and "qux"
 /// (for "bar") with: \code{.cpp}
@@ -73,20 +89,26 @@ private:
 ///       {Qux, { Bar, JITSymbolFlags::Weak }}}))
 ///     return Err;
 /// \endcode
-inline std::unique_ptr<ReExportsMaterializationUnit>
-symbolAliases(SymbolAliasMap Aliases) {
-  return std::make_unique<ReExportsMaterializationUnit>(
-      nullptr, JITDylibLookupFlags::MatchAllSymbols, std::move(Aliases));
+///
+/// By default all symbols in the JITDylib, both hidden and exported, can be
+/// aliased. Clients can pass MatchExportedSymbolsOnly to restrict aliases to
+/// match only against the exported interface.
+inline std::unique_ptr<ReexportsMaterializationUnit>
+symbolAliases(SymbolAliasMap Aliases,
+              JITDylibLookupFlags SourceJDLookupFlags =
+                  JITDylibLookupFlags::MatchAllSymbols) {
+  return std::make_unique<ReexportsMaterializationUnit>(
+      nullptr, SourceJDLookupFlags, std::move(Aliases));
 }
 
 /// Create a materialization unit for re-exporting symbols from another JITDylib
 /// with alternative names/flags.
 /// SourceJD will be searched using the given JITDylibLookupFlags.
-inline std::unique_ptr<ReExportsMaterializationUnit>
+inline std::unique_ptr<ReexportsMaterializationUnit>
 reexports(JITDylib &SourceJD, SymbolAliasMap Aliases,
           JITDylibLookupFlags SourceJDLookupFlags =
               JITDylibLookupFlags::MatchExportedSymbolsOnly) {
-  return std::make_unique<ReExportsMaterializationUnit>(
+  return std::make_unique<ReexportsMaterializationUnit>(
       &SourceJD, SourceJDLookupFlags, std::move(Aliases));
 }
 

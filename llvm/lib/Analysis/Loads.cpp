@@ -340,28 +340,30 @@ bool llvm::isDereferenceableAndAlignedInLoop(
     const SCEV *PtrSCEV, Align Alignment, const SCEV *EltSizeSCEV, Loop *L,
     ScalarEvolution &SE, DominatorTree &DT, AssumptionCache *AC,
     SmallVectorImpl<const SCEVPredicate *> *Predicates) {
-  auto *AddRec = dyn_cast<SCEVAddRecExpr>(PtrSCEV);
+  if (!SE.isLoopInvariant(PtrSCEV, L)) {
+    auto *AddRec = dyn_cast<SCEVAddRecExpr>(PtrSCEV);
+    // Check to see if we have a repeating access pattern and it's possible
+    // to prove all accesses are well aligned.
+    if (!AddRec || AddRec->getLoop() != L || !AddRec->isAffine())
+      return false;
 
-  // Check to see if we have a repeating access pattern and it's possible
-  // to prove all accesses are well aligned.
-  if (!AddRec || AddRec->getLoop() != L || !AddRec->isAffine())
-    return false;
+    auto *Step = dyn_cast<SCEVConstant>(AddRec->getStepRecurrence(SE));
+    if (!Step)
+      return false;
 
-  auto *Step = dyn_cast<SCEVConstant>(AddRec->getStepRecurrence(SE));
-  if (!Step)
-    return false;
+    const APInt &EltSize = cast<SCEVConstant>(EltSizeSCEV)->getAPInt();
+    // For the moment, restrict ourselves to the case where the access size and
+    // step are multiples of the requested alignment. Base alignment is checked
+    // below.
+    // TODO: generalize if a case found which warrants
+    if (EltSize.urem(Alignment.value()) != 0 ||
+        Step->getAPInt().urem(Alignment.value()) != 0)
+      return false;
 
-  const APInt &EltSize = cast<SCEVConstant>(EltSizeSCEV)->getAPInt();
-  // For the moment, restrict ourselves to the case where the access size and
-  // step are multiples of the requested alignment and the base is aligned.
-  // TODO: generalize if a case found which warrants
-  if (EltSize.urem(Alignment.value()) != 0 ||
-      Step->getAPInt().urem(Alignment.value()) != 0)
-    return false;
-
-  // TODO: Handle overlapping accesses.
-  if (EltSize.ugt(Step->getAPInt().abs()))
-    return false;
+    // TODO: Handle overlapping accesses.
+    if (EltSize.ugt(Step->getAPInt().abs()))
+      return false;
+  }
 
   const SCEV *MaxBECount =
       Predicates ? SE.getPredicatedSymbolicMaxBackedgeTakenCount(L, *Predicates)
@@ -972,9 +974,9 @@ bool llvm::isReadOnlyLoop(
     SmallVectorImpl<const SCEVPredicate *> *Predicates) {
   for (BasicBlock *BB : L->blocks()) {
     for (Instruction &I : *BB) {
-      // Pseudo-probes are placeholders with side effects but
-      // no real memory access, and do not affect dereferenceability.
-      if (isa<PseudoProbeInst>(I))
+      // Pseudo-probes and assumes are modelled as having side effects but do
+      // not access memory, and do not affect dereferenceability.
+      if (isa<PseudoProbeInst, AssumeInst>(I))
         continue;
       if (auto *LI = dyn_cast<LoadInst>(&I)) {
         if (!isDereferenceableAndAlignedInLoop(LI, L, *SE, *DT, AC, Predicates))
