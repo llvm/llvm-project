@@ -162,6 +162,16 @@ def HasSlowMOVCF2GR
 def HasFastMOVCF2GR
     : Predicate<"!Subtarget->hasSlowMOVCF2GR()">;
 
+def TuneEnableSelectOptimize
+    : SubtargetFeature<"enable-select-opt", "EnableSelectOptimize", "true",
+                       "Enable the select optimize pass for select loop "
+                       "heuristics">;
+
+def TuneSlowRegRegAddrRk
+    : SubtargetFeature<"slow-reg-reg-addr-rk", "HasSlowRegRegAddrRk", "true",
+                       "RegReg load/store has higher latency for a recently "
+                       "computed rk operand">;
+
 //===----------------------------------------------------------------------===//
 // Schedule, Registers, instruction descriptions ...
 //===----------------------------------------------------------------------===//
@@ -204,7 +214,8 @@ def : ProcessorModel<"la464", LA464Model, [Feature64Bit,
                                              FeatureExtLASX,
                                              FeatureExtLVZ,
                                              FeatureExtLBT],
-                                          [TuneSlowMOVCF2GR]>;
+                                          [TuneSlowMOVCF2GR,
+                                             TuneEnableSelectOptimize]>;
 
 def : ProcessorModel<"la664", LA664Model, [Feature64Bit,
                                              FeatureUAL,
@@ -216,7 +227,9 @@ def : ProcessorModel<"la664", LA664Model, [Feature64Bit,
                                              FeatureLAMCAS,
                                              FeatureLD_SEQ_SA,
                                              FeatureDiv32,
-                                             FeatureSCQ]>;
+                                             FeatureSCQ],
+                                            [TuneEnableSelectOptimize,
+                                             TuneSlowRegRegAddrRk]>;
 
 //===----------------------------------------------------------------------===//
 // Define the LoongArch target.

@@ -454,7 +454,7 @@ public:
   }
 
   void VisitTypeTraitExpr(const TypeTraitExpr *e) {
-    assert(e->isStoredAsComparisonResult() &&
+    assert(e->isStoredAsStrongOrdering() &&
            "expected a strong_ordering type trait with a stored value");
 
     const ComparisonCategoryInfo &cmpInfo =
@@ -645,14 +645,23 @@ public:
              ctx.hasSameType(field->getType()->getPointeeType(),
                              arrayType->getElementType()) &&
              "Expected std::initializer_list second field to be const E *");
-      mlir::Value arrayEnd = builder.createPtrStride(loc, arrayStart, size);
+      mlir::Type cirArrayTy = cgf.convertTypeForMem(QualType(arrayType, 0));
+      assert(mlir::cast<cir::PointerType>(arrayStart.getType()).getPointee() ==
+                 cirArrayTy &&
+             "Expected std::initializer_list backing array of the array type");
+      mlir::Value arrayEnd = builder.getArrayElement(
+          loc, loc, arrayStart, cirArrayTy, size,
+          /*shouldDecay=*/true, cir::PtrOffsetFlags::InBounds);
       cgf.emitStoreThroughLValue(RValue::get(arrayEnd), endOrLength);
     }
   }
 
   void VisitCXXScalarValueInitExpr(CXXScalarValueInitExpr *e) {
-    cgf.cgm.errorNYI(e->getSourceRange(),
-                     "AggExprEmitter: VisitCXXScalarValueInitExpr");
+    QualType ty = e->getType();
+    mlir::Location loc = cgf.getLoc(e->getSourceRange());
+    AggValueSlot slot = ensureSlot(loc, ty);
+    emitNullInitializationToLValue(loc,
+                                   cgf.makeAddrLValue(slot.getAddress(), ty));
   }
   void VisitCXXTypeidExpr(CXXTypeidExpr *e) { emitAggLoadOfLValue(e); }
   void VisitMaterializeTemporaryExpr(MaterializeTemporaryExpr *e) {
@@ -795,7 +804,8 @@ void AggExprEmitter::emitArrayInit(Address destPtr, cir::ArrayType arrayTy,
     // Advance to the next element.
     if (i > 0) {
       one = builder.getConstantInt(loc, cgf.ptrDiffTy, i);
-      element = builder.createPtrStride(loc, begin, one);
+      element = builder.createPtrStride(loc, begin, one,
+                                        cir::PtrOffsetFlags::InBounds);
 
       // Tell the cleanup that it needs to destroy up to this element.
       if (endOfInit.isValid())
@@ -822,7 +832,7 @@ void AggExprEmitter::emitArrayInit(Address destPtr, cir::ArrayType arrayTy,
     if (numInitElements) {
       one = builder.getConstantInt(loc, cgf.ptrDiffTy, 1);
       element = cir::PtrStrideOp::create(builder, loc, cirElementPtrType,
-                                         element, one);
+                                         element, one, /*in_bounds=*/true);
 
       if (endOfInit.isValid())
         builder.createStore(loc, element, endOfInit);
@@ -838,8 +848,9 @@ void AggExprEmitter::emitArrayInit(Address destPtr, cir::ArrayType arrayTy,
     // Compute the end of array
     cir::ConstantOp numArrayElementsConst = builder.getConstInt(
         loc, mlir::cast<cir::IntType>(cgf.ptrDiffTy), numArrayElements);
-    mlir::Value end = cir::PtrStrideOp::create(builder, loc, cirElementPtrType,
-                                               begin, numArrayElementsConst);
+    mlir::Value end =
+        cir::PtrStrideOp::create(builder, loc, cirElementPtrType, begin,
+                                 numArrayElementsConst, /*in_bounds=*/true);
 
     builder.createDoWhile(
         loc,
@@ -883,8 +894,9 @@ void AggExprEmitter::emitArrayInit(Address destPtr, cir::ArrayType arrayTy,
           // Advance pointer and store them to temporary variable
           cir::ConstantOp one = builder.getConstInt(
               loc, mlir::cast<cir::IntType>(cgf.ptrDiffTy), 1);
-          auto nextElement = cir::PtrStrideOp::create(
-              builder, loc, cirElementPtrType, currentElement, one);
+          auto nextElement =
+              cir::PtrStrideOp::create(builder, loc, cirElementPtrType,
+                                       currentElement, one, /*in_bounds=*/true);
 
           // Tell the EH cleanup that we finished with the last element.
           if (endOfInit.isValid())
@@ -1426,9 +1438,14 @@ void CIRGenFunction::emitAggregateCopy(LValue dest, LValue src, QualType ty,
   // NOTE(cir): original codegen would normally convert destPtr and srcPtr to
   // i8* since memcpy operates on bytes. We don't need that in CIR because
   // cir.copy will operate on any CIR pointer that points to a sized type.
-  builder.createCopy(destPtr, srcPtr, isVolatile, skipTailPadding);
+  cir::CopyOp copy =
+      builder.createCopy(destPtr, srcPtr, isVolatile, skipTailPadding);
 
-  assert(!cir::MissingFeatures::tbaaStruct());
+  // Describe the members of the struct, in case the optimizer wishes to expand
+  // the copy into scalar memory operations.
+  if (emitTBAATags)
+    if (mlir::ArrayAttr tbaaStruct = cgm.getTBAAStructInfo(ty))
+      copy.setTbaaStructAttr(tbaaStruct);
 }
 
 // TODO(cir): This could be shared with classic codegen.

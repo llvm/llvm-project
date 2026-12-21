@@ -16,10 +16,12 @@
 #include "llvm/Analysis/Loads.h"
 #include "llvm/Analysis/OptimizationRemarkEmitter.h"
 #include "llvm/Analysis/PostDominators.h"
+#include "llvm/Analysis/ProfileSummaryInfo.h"
 #include "llvm/IR/IRBuilder.h"
 #include "llvm/IR/LLVMContext.h"
 #include "llvm/IR/ProfDataUtils.h"
 #include "llvm/ProfileData/InstrProf.h"
+#include "llvm/ProfileData/SampleProf.h"
 #include "llvm/Transforms/Utils/BasicBlockUtils.h"
 #include <limits>
 
@@ -205,7 +207,15 @@ PreservedAnalyses JumpTableToSwitchPass::run(Function &F,
   DomTreeUpdater DTU(DT, PDT, DomTreeUpdater::UpdateStrategy::Lazy);
   const ScalarOptions &Opts = getScalarOptions(F);
   bool Changed = false;
+  // Sample profiles key functions by their canonical name, without a file name
+  // prefix even for local functions, so their GUID doesn't match.
+  auto &MAMProxy = AM.getResult<ModuleAnalysisManagerFunctionProxy>(F);
+  auto *PSI = MAMProxy.getCachedResult<ProfileSummaryAnalysis>(*F.getParent());
+  const bool SampleProfile = PSI && PSI->hasSampleProfile();
   auto FuncToGuid = [&](const Function &Fct) {
+    if (SampleProfile)
+      return Function::getGUIDAssumingExternalLinkage(
+          sampleprof::FunctionSamples::getCanonicalFnName(Fct));
     if (const auto MaybeGUID = Fct.getGUIDIfAssigned(); MaybeGUID)
       return *MaybeGUID;
 

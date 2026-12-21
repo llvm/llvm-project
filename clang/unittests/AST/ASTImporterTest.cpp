@@ -15,6 +15,8 @@
 #include "clang/ASTMatchers/ASTMatchers.h"
 #include "clang/Testing/CommandLineArgs.h"
 #include "llvm/Support/SmallVectorMemoryBuffer.h"
+#include "llvm/TargetParser/Host.h"
+#include "llvm/TargetParser/Triple.h"
 
 #include "clang/AST/DeclContextInternals.h"
 #include "gtest/gtest.h"
@@ -994,6 +996,9 @@ TEST_P(ImportDecl, ImportRecordDeclInFunc) {
 }
 
 TEST_P(ImportDecl, ImportedVarDeclPreservesThreadLocalStorage) {
+  if (llvm::Triple(llvm::sys::getDefaultTargetTriple()).isOSzOS())
+    GTEST_SKIP() << "Target does not support thread-local storage";
+
   MatchVerifier<Decl> Verifier;
   testImport("thread_local int declToImport;", Lang_CXX11, "", Lang_CXX11,
              Verifier, varDecl(hasThreadStorageDuration()));
@@ -3450,6 +3455,81 @@ TEST_P(ImportExpr, ConceptNestedNonInstantiationDependentRequirement) {
   )";
   testImport(Code, Lang_CXX20, "", Lang_CXX20, Verifier,
              conceptDecl(has(requiresExpr(has(requiresExprBodyDecl())))));
+}
+
+TEST_P(ASTImporterOptionSpecificTestBase,
+       ConceptDeferredSubstitutionDiagnostic) {
+  const char *Code = R"(
+    struct S {};
+    template <typename T>
+    concept ReqType = requires { typename T::nonexistent; };
+    template <typename T>
+    concept Atomic = sizeof(typename T::nonexistent) > 0;
+    template <typename T>
+    concept Nested = requires { requires sizeof(typename T::nonexistent) > 0; };
+    constexpr bool v_req = ReqType<S>;
+    constexpr bool v_atomic = Atomic<S>;
+    constexpr bool v_nested = Nested<S>;
+  )";
+  Decl *FromTU = getTuDecl(Code, Lang_CXX20);
+  auto ImportCSE = [&](StringRef Name) -> const ConceptSpecializationExpr * {
+    auto *FromVar =
+        FirstDeclMatcher<VarDecl>().match(FromTU, varDecl(hasName(Name)));
+    auto *ToVar = Import(FromVar, Lang_CXX20);
+    if (!ToVar || !ToVar->getInit())
+      return nullptr;
+    return dyn_cast<ConceptSpecializationExpr>(
+        ToVar->getInit()->IgnoreParenImpCasts());
+  };
+  auto FindSubstDiag = [](const ASTConstraintSatisfaction &Sat)
+      -> const ConstraintSubstitutionDiagnostic * {
+    for (const UnsatisfiedConstraintRecord &Rec : Sat)
+      if (const auto *D =
+              dyn_cast<const ConstraintSubstitutionDiagnostic *>(Rec))
+        return D;
+    return nullptr;
+  };
+  auto FindRequiresExpr =
+      [](const ASTConstraintSatisfaction &Sat) -> const RequiresExpr * {
+    for (const UnsatisfiedConstraintRecord &Rec : Sat)
+      if (const auto *E = dyn_cast<const Expr *>(Rec))
+        if (const auto *RE = dyn_cast<RequiresExpr>(E->IgnoreParenImpCasts()))
+          return RE;
+    return nullptr;
+  };
+
+  constexpr StringRef ExpectedMsg = "no type named 'nonexistent' in 'S'";
+
+  const auto *ToAtomic = ImportCSE("v_atomic");
+  ASSERT_TRUE(ToAtomic);
+  const auto *AtomicDiag = FindSubstDiag(ToAtomic->getSatisfaction());
+  ASSERT_TRUE(AtomicDiag);
+  EXPECT_EQ(AtomicDiag->second, ExpectedMsg);
+
+  const auto *ToReq = ImportCSE("v_req");
+  ASSERT_TRUE(ToReq);
+  const auto *ReqRE = FindRequiresExpr(ToReq->getSatisfaction());
+  ASSERT_TRUE(ReqRE);
+  ASSERT_EQ(ReqRE->getRequirements().size(), 1u);
+  const auto *TR =
+      dyn_cast<concepts::TypeRequirement>(ReqRE->getRequirements()[0]);
+  ASSERT_TRUE(TR && TR->isSubstitutionFailure());
+  const auto *ReqDiag = dyn_cast<const ConstraintSubstitutionDiagnostic *>(
+      TR->getSubstitutionDiagnostic()->Diag);
+  ASSERT_TRUE(ReqDiag);
+  EXPECT_EQ(ReqDiag->second, ExpectedMsg);
+
+  const auto *ToNested = ImportCSE("v_nested");
+  ASSERT_TRUE(ToNested);
+  const auto *NestedRE = FindRequiresExpr(ToNested->getSatisfaction());
+  ASSERT_TRUE(NestedRE);
+  ASSERT_EQ(NestedRE->getRequirements().size(), 1u);
+  const auto *NR =
+      dyn_cast<concepts::NestedRequirement>(NestedRE->getRequirements()[0]);
+  ASSERT_TRUE(NR && NR->hasInvalidConstraint());
+  const auto *NestedDiag = FindSubstDiag(NR->getConstraintSatisfaction());
+  ASSERT_TRUE(NestedDiag);
+  EXPECT_EQ(NestedDiag->second, ExpectedMsg);
 }
 
 TEST_P(ImportExpr, ImportSubstNonTypeTemplateParmPackExpr) {

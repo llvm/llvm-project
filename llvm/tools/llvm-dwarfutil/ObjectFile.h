@@ -18,16 +18,22 @@
 namespace llvm {
 namespace dwarfutil {
 
+template <typename Type, typename Fn>
+bool tryDispatch(object::ObjectFile &File, Fn &Apply,
+                 std::optional<Error> &Result) {
+  if (auto *TypedFile = dyn_cast<Type>(&File)) {
+    Result.emplace(Apply(*TypedFile));
+    return true;
+  }
+  return false;
+}
+
+// Note: avoid folding over a lambda that names the pack; GCC 7 rejects it
+// ("parameter packs not expanded with '...'").
 template <typename... Types, typename Fn>
 Error dispatchImpl(object::ObjectFile &File, Fn &&Apply) {
   std::optional<Error> Result;
-  bool Matched = ([&] {
-    if (auto *TypedFile = dyn_cast<Types>(&File)) {
-      Result.emplace(Apply(*TypedFile));
-      return true;
-    }
-    return false;
-  }() || ...);
+  bool Matched = (tryDispatch<Types>(File, Apply, Result) || ...);
 
   if (!Matched)
     return createStringError(std::errc::invalid_argument,

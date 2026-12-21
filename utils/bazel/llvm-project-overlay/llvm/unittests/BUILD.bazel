@@ -213,6 +213,7 @@ cc_test(
     deps = [
         "//llvm:CGData",
         "//llvm:Support",
+        "//llvm:TestingSupport",
         "//third-party/unittest:gmock",
         "//third-party/unittest:gtest",
         "//third-party/unittest:gtest_main",
@@ -774,6 +775,7 @@ cc_test(
         allow_empty = False,
     ),
     deps = [
+        "//llvm:PISATargetParser",
         "//llvm:PPCTargetParser",
         "//llvm:SparcTargetParser",
         "//llvm:Support",
