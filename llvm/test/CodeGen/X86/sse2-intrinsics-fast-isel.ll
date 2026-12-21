@@ -1179,29 +1179,32 @@ define <2 x double> @test_mm_cmpunord_sd(<2 x double> %a0, <2 x double> %a1) nou
 define i32 @test_mm_comieq_sd(<2 x double> %a0, <2 x double> %a1) nounwind {
 ; SSE-LABEL: test_mm_comieq_sd:
 ; SSE:       # %bb.0:
+; SSE-NEXT:    xorl %eax, %eax # encoding: [0x31,0xc0]
+; SSE-NEXT:    xorl %ecx, %ecx # encoding: [0x31,0xc9]
 ; SSE-NEXT:    comisd %xmm1, %xmm0 # encoding: [0x66,0x0f,0x2f,0xc1]
-; SSE-NEXT:    setnp %al # encoding: [0x0f,0x9b,0xc0]
-; SSE-NEXT:    sete %cl # encoding: [0x0f,0x94,0xc1]
-; SSE-NEXT:    andb %al, %cl # encoding: [0x20,0xc1]
-; SSE-NEXT:    movzbl %cl, %eax # encoding: [0x0f,0xb6,0xc1]
+; SSE-NEXT:    setnp %cl # encoding: [0x0f,0x9b,0xc1]
+; SSE-NEXT:    sete %al # encoding: [0x0f,0x94,0xc0]
+; SSE-NEXT:    andl %ecx, %eax # encoding: [0x21,0xc8]
 ; SSE-NEXT:    ret{{[l|q]}} # encoding: [0xc3]
 ;
 ; AVX1-LABEL: test_mm_comieq_sd:
 ; AVX1:       # %bb.0:
+; AVX1-NEXT:    xorl %eax, %eax # encoding: [0x31,0xc0]
+; AVX1-NEXT:    xorl %ecx, %ecx # encoding: [0x31,0xc9]
 ; AVX1-NEXT:    vcomisd %xmm1, %xmm0 # encoding: [0xc5,0xf9,0x2f,0xc1]
-; AVX1-NEXT:    setnp %al # encoding: [0x0f,0x9b,0xc0]
-; AVX1-NEXT:    sete %cl # encoding: [0x0f,0x94,0xc1]
-; AVX1-NEXT:    andb %al, %cl # encoding: [0x20,0xc1]
-; AVX1-NEXT:    movzbl %cl, %eax # encoding: [0x0f,0xb6,0xc1]
+; AVX1-NEXT:    setnp %cl # encoding: [0x0f,0x9b,0xc1]
+; AVX1-NEXT:    sete %al # encoding: [0x0f,0x94,0xc0]
+; AVX1-NEXT:    andl %ecx, %eax # encoding: [0x21,0xc8]
 ; AVX1-NEXT:    ret{{[l|q]}} # encoding: [0xc3]
 ;
 ; AVX512-LABEL: test_mm_comieq_sd:
 ; AVX512:       # %bb.0:
+; AVX512-NEXT:    xorl %eax, %eax # encoding: [0x31,0xc0]
+; AVX512-NEXT:    xorl %ecx, %ecx # encoding: [0x31,0xc9]
 ; AVX512-NEXT:    vcomisd %xmm1, %xmm0 # EVEX TO VEX Compression encoding: [0xc5,0xf9,0x2f,0xc1]
-; AVX512-NEXT:    setnp %al # encoding: [0x0f,0x9b,0xc0]
-; AVX512-NEXT:    sete %cl # encoding: [0x0f,0x94,0xc1]
-; AVX512-NEXT:    andb %al, %cl # encoding: [0x20,0xc1]
-; AVX512-NEXT:    movzbl %cl, %eax # encoding: [0x0f,0xb6,0xc1]
+; AVX512-NEXT:    setnp %cl # encoding: [0x0f,0x9b,0xc1]
+; AVX512-NEXT:    sete %al # encoding: [0x0f,0x94,0xc0]
+; AVX512-NEXT:    andl %ecx, %eax # encoding: [0x21,0xc8]
 ; AVX512-NEXT:    ret{{[l|q]}} # encoding: [0xc3]
   %res = call i32 @llvm.x86.sse2.comieq.sd(<2 x double> %a0, <2 x double> %a1)
   ret i32 %res
@@ -1315,29 +1318,32 @@ declare i32 @llvm.x86.sse2.comilt.sd(<2 x double>, <2 x double>) nounwind readno
 define i32 @test_mm_comineq_sd(<2 x double> %a0, <2 x double> %a1) nounwind {
 ; SSE-LABEL: test_mm_comineq_sd:
 ; SSE:       # %bb.0:
+; SSE-NEXT:    xorl %eax, %eax # encoding: [0x31,0xc0]
+; SSE-NEXT:    xorl %ecx, %ecx # encoding: [0x31,0xc9]
 ; SSE-NEXT:    comisd %xmm1, %xmm0 # encoding: [0x66,0x0f,0x2f,0xc1]
-; SSE-NEXT:    setp %al # encoding: [0x0f,0x9a,0xc0]
-; SSE-NEXT:    setne %cl # encoding: [0x0f,0x95,0xc1]
-; SSE-NEXT:    orb %al, %cl # encoding: [0x08,0xc1]
-; SSE-NEXT:    movzbl %cl, %eax # encoding: [0x0f,0xb6,0xc1]
+; SSE-NEXT:    setp %cl # encoding: [0x0f,0x9a,0xc1]
+; SSE-NEXT:    setne %al # encoding: [0x0f,0x95,0xc0]
+; SSE-NEXT:    orl %ecx, %eax # encoding: [0x09,0xc8]
 ; SSE-NEXT:    ret{{[l|q]}} # encoding: [0xc3]
 ;
 ; AVX1-LABEL: test_mm_comineq_sd:
 ; AVX1:       # %bb.0:
+; AVX1-NEXT:    xorl %eax, %eax # encoding: [0x31,0xc0]
+; AVX1-NEXT:    xorl %ecx, %ecx # encoding: [0x31,0xc9]
 ; AVX1-NEXT:    vcomisd %xmm1, %xmm0 # encoding: [0xc5,0xf9,0x2f,0xc1]
-; AVX1-NEXT:    setp %al # encoding: [0x0f,0x9a,0xc0]
-; AVX1-NEXT:    setne %cl # encoding: [0x0f,0x95,0xc1]
-; AVX1-NEXT:    orb %al, %cl # encoding: [0x08,0xc1]
-; AVX1-NEXT:    movzbl %cl, %eax # encoding: [0x0f,0xb6,0xc1]
+; AVX1-NEXT:    setp %cl # encoding: [0x0f,0x9a,0xc1]
+; AVX1-NEXT:    setne %al # encoding: [0x0f,0x95,0xc0]
+; AVX1-NEXT:    orl %ecx, %eax # encoding: [0x09,0xc8]
 ; AVX1-NEXT:    ret{{[l|q]}} # encoding: [0xc3]
 ;
 ; AVX512-LABEL: test_mm_comineq_sd:
 ; AVX512:       # %bb.0:
+; AVX512-NEXT:    xorl %eax, %eax # encoding: [0x31,0xc0]
+; AVX512-NEXT:    xorl %ecx, %ecx # encoding: [0x31,0xc9]
 ; AVX512-NEXT:    vcomisd %xmm1, %xmm0 # EVEX TO VEX Compression encoding: [0xc5,0xf9,0x2f,0xc1]
-; AVX512-NEXT:    setp %al # encoding: [0x0f,0x9a,0xc0]
-; AVX512-NEXT:    setne %cl # encoding: [0x0f,0x95,0xc1]
-; AVX512-NEXT:    orb %al, %cl # encoding: [0x08,0xc1]
-; AVX512-NEXT:    movzbl %cl, %eax # encoding: [0x0f,0xb6,0xc1]
+; AVX512-NEXT:    setp %cl # encoding: [0x0f,0x9a,0xc1]
+; AVX512-NEXT:    setne %al # encoding: [0x0f,0x95,0xc0]
+; AVX512-NEXT:    orl %ecx, %eax # encoding: [0x09,0xc8]
 ; AVX512-NEXT:    ret{{[l|q]}} # encoding: [0xc3]
   %res = call i32 @llvm.x86.sse2.comineq.sd(<2 x double> %a0, <2 x double> %a1)
   ret i32 %res
@@ -7456,29 +7462,32 @@ declare <8 x i16> @llvm.usub.sat.v8i16(<8 x i16>, <8 x i16>)
 define i32 @test_mm_ucomieq_sd(<2 x double> %a0, <2 x double> %a1) nounwind {
 ; SSE-LABEL: test_mm_ucomieq_sd:
 ; SSE:       # %bb.0:
+; SSE-NEXT:    xorl %eax, %eax # encoding: [0x31,0xc0]
+; SSE-NEXT:    xorl %ecx, %ecx # encoding: [0x31,0xc9]
 ; SSE-NEXT:    ucomisd %xmm1, %xmm0 # encoding: [0x66,0x0f,0x2e,0xc1]
-; SSE-NEXT:    setnp %al # encoding: [0x0f,0x9b,0xc0]
-; SSE-NEXT:    sete %cl # encoding: [0x0f,0x94,0xc1]
-; SSE-NEXT:    andb %al, %cl # encoding: [0x20,0xc1]
-; SSE-NEXT:    movzbl %cl, %eax # encoding: [0x0f,0xb6,0xc1]
+; SSE-NEXT:    setnp %cl # encoding: [0x0f,0x9b,0xc1]
+; SSE-NEXT:    sete %al # encoding: [0x0f,0x94,0xc0]
+; SSE-NEXT:    andl %ecx, %eax # encoding: [0x21,0xc8]
 ; SSE-NEXT:    ret{{[l|q]}} # encoding: [0xc3]
 ;
 ; AVX1-LABEL: test_mm_ucomieq_sd:
 ; AVX1:       # %bb.0:
+; AVX1-NEXT:    xorl %eax, %eax # encoding: [0x31,0xc0]
+; AVX1-NEXT:    xorl %ecx, %ecx # encoding: [0x31,0xc9]
 ; AVX1-NEXT:    vucomisd %xmm1, %xmm0 # encoding: [0xc5,0xf9,0x2e,0xc1]
-; AVX1-NEXT:    setnp %al # encoding: [0x0f,0x9b,0xc0]
-; AVX1-NEXT:    sete %cl # encoding: [0x0f,0x94,0xc1]
-; AVX1-NEXT:    andb %al, %cl # encoding: [0x20,0xc1]
-; AVX1-NEXT:    movzbl %cl, %eax # encoding: [0x0f,0xb6,0xc1]
+; AVX1-NEXT:    setnp %cl # encoding: [0x0f,0x9b,0xc1]
+; AVX1-NEXT:    sete %al # encoding: [0x0f,0x94,0xc0]
+; AVX1-NEXT:    andl %ecx, %eax # encoding: [0x21,0xc8]
 ; AVX1-NEXT:    ret{{[l|q]}} # encoding: [0xc3]
 ;
 ; AVX512-LABEL: test_mm_ucomieq_sd:
 ; AVX512:       # %bb.0:
+; AVX512-NEXT:    xorl %eax, %eax # encoding: [0x31,0xc0]
+; AVX512-NEXT:    xorl %ecx, %ecx # encoding: [0x31,0xc9]
 ; AVX512-NEXT:    vucomisd %xmm1, %xmm0 # EVEX TO VEX Compression encoding: [0xc5,0xf9,0x2e,0xc1]
-; AVX512-NEXT:    setnp %al # encoding: [0x0f,0x9b,0xc0]
-; AVX512-NEXT:    sete %cl # encoding: [0x0f,0x94,0xc1]
-; AVX512-NEXT:    andb %al, %cl # encoding: [0x20,0xc1]
-; AVX512-NEXT:    movzbl %cl, %eax # encoding: [0x0f,0xb6,0xc1]
+; AVX512-NEXT:    setnp %cl # encoding: [0x0f,0x9b,0xc1]
+; AVX512-NEXT:    sete %al # encoding: [0x0f,0x94,0xc0]
+; AVX512-NEXT:    andl %ecx, %eax # encoding: [0x21,0xc8]
 ; AVX512-NEXT:    ret{{[l|q]}} # encoding: [0xc3]
   %res = call i32 @llvm.x86.sse2.ucomieq.sd(<2 x double> %a0, <2 x double> %a1)
   ret i32 %res
@@ -7592,29 +7601,32 @@ declare i32 @llvm.x86.sse2.ucomilt.sd(<2 x double>, <2 x double>) nounwind readn
 define i32 @test_mm_ucomineq_sd(<2 x double> %a0, <2 x double> %a1) nounwind {
 ; SSE-LABEL: test_mm_ucomineq_sd:
 ; SSE:       # %bb.0:
+; SSE-NEXT:    xorl %eax, %eax # encoding: [0x31,0xc0]
+; SSE-NEXT:    xorl %ecx, %ecx # encoding: [0x31,0xc9]
 ; SSE-NEXT:    ucomisd %xmm1, %xmm0 # encoding: [0x66,0x0f,0x2e,0xc1]
-; SSE-NEXT:    setp %al # encoding: [0x0f,0x9a,0xc0]
-; SSE-NEXT:    setne %cl # encoding: [0x0f,0x95,0xc1]
-; SSE-NEXT:    orb %al, %cl # encoding: [0x08,0xc1]
-; SSE-NEXT:    movzbl %cl, %eax # encoding: [0x0f,0xb6,0xc1]
+; SSE-NEXT:    setp %cl # encoding: [0x0f,0x9a,0xc1]
+; SSE-NEXT:    setne %al # encoding: [0x0f,0x95,0xc0]
+; SSE-NEXT:    orl %ecx, %eax # encoding: [0x09,0xc8]
 ; SSE-NEXT:    ret{{[l|q]}} # encoding: [0xc3]
 ;
 ; AVX1-LABEL: test_mm_ucomineq_sd:
 ; AVX1:       # %bb.0:
+; AVX1-NEXT:    xorl %eax, %eax # encoding: [0x31,0xc0]
+; AVX1-NEXT:    xorl %ecx, %ecx # encoding: [0x31,0xc9]
 ; AVX1-NEXT:    vucomisd %xmm1, %xmm0 # encoding: [0xc5,0xf9,0x2e,0xc1]
-; AVX1-NEXT:    setp %al # encoding: [0x0f,0x9a,0xc0]
-; AVX1-NEXT:    setne %cl # encoding: [0x0f,0x95,0xc1]
-; AVX1-NEXT:    orb %al, %cl # encoding: [0x08,0xc1]
-; AVX1-NEXT:    movzbl %cl, %eax # encoding: [0x0f,0xb6,0xc1]
+; AVX1-NEXT:    setp %cl # encoding: [0x0f,0x9a,0xc1]
+; AVX1-NEXT:    setne %al # encoding: [0x0f,0x95,0xc0]
+; AVX1-NEXT:    orl %ecx, %eax # encoding: [0x09,0xc8]
 ; AVX1-NEXT:    ret{{[l|q]}} # encoding: [0xc3]
 ;
 ; AVX512-LABEL: test_mm_ucomineq_sd:
 ; AVX512:       # %bb.0:
+; AVX512-NEXT:    xorl %eax, %eax # encoding: [0x31,0xc0]
+; AVX512-NEXT:    xorl %ecx, %ecx # encoding: [0x31,0xc9]
 ; AVX512-NEXT:    vucomisd %xmm1, %xmm0 # EVEX TO VEX Compression encoding: [0xc5,0xf9,0x2e,0xc1]
-; AVX512-NEXT:    setp %al # encoding: [0x0f,0x9a,0xc0]
-; AVX512-NEXT:    setne %cl # encoding: [0x0f,0x95,0xc1]
-; AVX512-NEXT:    orb %al, %cl # encoding: [0x08,0xc1]
-; AVX512-NEXT:    movzbl %cl, %eax # encoding: [0x0f,0xb6,0xc1]
+; AVX512-NEXT:    setp %cl # encoding: [0x0f,0x9a,0xc1]
+; AVX512-NEXT:    setne %al # encoding: [0x0f,0x95,0xc0]
+; AVX512-NEXT:    orl %ecx, %eax # encoding: [0x09,0xc8]
 ; AVX512-NEXT:    ret{{[l|q]}} # encoding: [0xc3]
   %res = call i32 @llvm.x86.sse2.ucomineq.sd(<2 x double> %a0, <2 x double> %a1)
   ret i32 %res

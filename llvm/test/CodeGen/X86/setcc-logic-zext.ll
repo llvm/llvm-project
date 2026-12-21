@@ -6,32 +6,33 @@
 define i32 @and_cmps(i32 %a, i32 %b) nounwind {
 ; X64-LABEL: and_cmps:
 ; X64:       # %bb.0:
+; X64-NEXT:    xorl %ecx, %ecx
 ; X64-NEXT:    testl %edi, %edi
-; X64-NEXT:    setg %al
-; X64-NEXT:    testl %esi, %esi
 ; X64-NEXT:    setg %cl
-; X64-NEXT:    andb %al, %cl
-; X64-NEXT:    movzbl %cl, %eax
+; X64-NEXT:    xorl %eax, %eax
+; X64-NEXT:    testl %esi, %esi
+; X64-NEXT:    setg %al
+; X64-NEXT:    andl %ecx, %eax
 ; X64-NEXT:    retq
 ;
 ; ZU-LABEL: and_cmps:
 ; ZU:       # %bb.0:
 ; ZU-NEXT:    testl %edi, %edi
-; ZU-NEXT:    setzug %al
-; ZU-NEXT:    testl %esi, %esi
 ; ZU-NEXT:    setzug %cl
-; ZU-NEXT:    andb %al, %cl
-; ZU-NEXT:    movzbl %cl, %eax
+; ZU-NEXT:    testl %esi, %esi
+; ZU-NEXT:    setzug %al
+; ZU-NEXT:    andl %ecx, %eax
 ; ZU-NEXT:    retq
 ;
 ; X86-LABEL: and_cmps:
 ; X86:       # %bb.0:
-; X86-NEXT:    cmpl $0, {{[0-9]+}}(%esp)
-; X86-NEXT:    setg %al
+; X86-NEXT:    xorl %ecx, %ecx
 ; X86-NEXT:    cmpl $0, {{[0-9]+}}(%esp)
 ; X86-NEXT:    setg %cl
-; X86-NEXT:    andb %al, %cl
-; X86-NEXT:    movzbl %cl, %eax
+; X86-NEXT:    xorl %eax, %eax
+; X86-NEXT:    cmpl $0, {{[0-9]+}}(%esp)
+; X86-NEXT:    setg %al
+; X86-NEXT:    andl %ecx, %eax
 ; X86-NEXT:    retl
   %c1 = icmp sgt i32 %a, 0
   %c2 = icmp sgt i32 %b, 0
@@ -43,32 +44,33 @@ define i32 @and_cmps(i32 %a, i32 %b) nounwind {
 define i32 @or_cmps(i32 %a, i32 %b) nounwind {
 ; X64-LABEL: or_cmps:
 ; X64:       # %bb.0:
+; X64-NEXT:    xorl %ecx, %ecx
 ; X64-NEXT:    testl %edi, %edi
-; X64-NEXT:    sete %al
-; X64-NEXT:    testl %esi, %esi
 ; X64-NEXT:    sete %cl
-; X64-NEXT:    orb %al, %cl
-; X64-NEXT:    movzbl %cl, %eax
+; X64-NEXT:    xorl %eax, %eax
+; X64-NEXT:    testl %esi, %esi
+; X64-NEXT:    sete %al
+; X64-NEXT:    orl %ecx, %eax
 ; X64-NEXT:    retq
 ;
 ; ZU-LABEL: or_cmps:
 ; ZU:       # %bb.0:
 ; ZU-NEXT:    testl %edi, %edi
-; ZU-NEXT:    setzue %al
-; ZU-NEXT:    testl %esi, %esi
 ; ZU-NEXT:    setzue %cl
-; ZU-NEXT:    orb %al, %cl
-; ZU-NEXT:    movzbl %cl, %eax
+; ZU-NEXT:    testl %esi, %esi
+; ZU-NEXT:    setzue %al
+; ZU-NEXT:    orl %ecx, %eax
 ; ZU-NEXT:    retq
 ;
 ; X86-LABEL: or_cmps:
 ; X86:       # %bb.0:
-; X86-NEXT:    cmpl $0, {{[0-9]+}}(%esp)
-; X86-NEXT:    sete %al
+; X86-NEXT:    xorl %ecx, %ecx
 ; X86-NEXT:    cmpl $0, {{[0-9]+}}(%esp)
 ; X86-NEXT:    sete %cl
-; X86-NEXT:    orb %al, %cl
-; X86-NEXT:    movzbl %cl, %eax
+; X86-NEXT:    xorl %eax, %eax
+; X86-NEXT:    cmpl $0, {{[0-9]+}}(%esp)
+; X86-NEXT:    sete %al
+; X86-NEXT:    orl %ecx, %eax
 ; X86-NEXT:    retl
   %c1 = icmp eq i32 %a, 0
   %c2 = icmp eq i32 %b, 0
@@ -80,22 +82,22 @@ define i32 @or_cmps(i32 %a, i32 %b) nounwind {
 define i64 @xor_cmps(i64 %a, i64 %b) nounwind {
 ; X64-LABEL: xor_cmps:
 ; X64:       # %bb.0:
+; X64-NEXT:    xorl %ecx, %ecx
 ; X64-NEXT:    cmpq $10, %rdi
-; X64-NEXT:    setb %al
+; X64-NEXT:    setb %cl
+; X64-NEXT:    xorl %eax, %eax
 ; X64-NEXT:    cmpq $21, %rsi
-; X64-NEXT:    setae %cl
-; X64-NEXT:    xorb %al, %cl
-; X64-NEXT:    movzbl %cl, %eax
+; X64-NEXT:    setae %al
+; X64-NEXT:    xorl %ecx, %eax
 ; X64-NEXT:    retq
 ;
 ; ZU-LABEL: xor_cmps:
 ; ZU:       # %bb.0:
 ; ZU-NEXT:    cmpq $10, %rdi
-; ZU-NEXT:    setzub %al
+; ZU-NEXT:    setzub %cl
 ; ZU-NEXT:    cmpq $21, %rsi
-; ZU-NEXT:    setzuae %cl
-; ZU-NEXT:    xorb %al, %cl
-; ZU-NEXT:    movzbl %cl, %eax
+; ZU-NEXT:    setzuae %al
+; ZU-NEXT:    xorl %ecx, %eax
 ; ZU-NEXT:    retq
 ;
 ; X86-LABEL: xor_cmps:
@@ -124,15 +126,17 @@ define i64 @xor_cmps(i64 %a, i64 %b) nounwind {
 define i32 @three_cmps(i32 %a, i32 %b, i32 %c) nounwind {
 ; X64-LABEL: three_cmps:
 ; X64:       # %bb.0:
+; X64-NEXT:    xorl %eax, %eax
 ; X64-NEXT:    testl %edi, %edi
 ; X64-NEXT:    setg %al
+; X64-NEXT:    xorl %ecx, %ecx
 ; X64-NEXT:    testl %esi, %esi
 ; X64-NEXT:    setg %cl
-; X64-NEXT:    andb %al, %cl
+; X64-NEXT:    andl %eax, %ecx
+; X64-NEXT:    xorl %eax, %eax
 ; X64-NEXT:    testl %edx, %edx
 ; X64-NEXT:    setg %al
-; X64-NEXT:    andb %cl, %al
-; X64-NEXT:    movzbl %al, %eax
+; X64-NEXT:    andl %ecx, %eax
 ; X64-NEXT:    retq
 ;
 ; ZU-LABEL: three_cmps:
@@ -141,24 +145,25 @@ define i32 @three_cmps(i32 %a, i32 %b, i32 %c) nounwind {
 ; ZU-NEXT:    setzug %al
 ; ZU-NEXT:    testl %esi, %esi
 ; ZU-NEXT:    setzug %cl
-; ZU-NEXT:    andb %al, %cl
+; ZU-NEXT:    andl %eax, %ecx
 ; ZU-NEXT:    testl %edx, %edx
 ; ZU-NEXT:    setzug %al
-; ZU-NEXT:    andb %cl, %al
-; ZU-NEXT:    movzbl %al, %eax
+; ZU-NEXT:    andl %ecx, %eax
 ; ZU-NEXT:    retq
 ;
 ; X86-LABEL: three_cmps:
 ; X86:       # %bb.0:
+; X86-NEXT:    xorl %eax, %eax
 ; X86-NEXT:    cmpl $0, {{[0-9]+}}(%esp)
 ; X86-NEXT:    setg %al
+; X86-NEXT:    xorl %ecx, %ecx
 ; X86-NEXT:    cmpl $0, {{[0-9]+}}(%esp)
 ; X86-NEXT:    setg %cl
-; X86-NEXT:    andb %al, %cl
+; X86-NEXT:    andl %eax, %ecx
+; X86-NEXT:    xorl %eax, %eax
 ; X86-NEXT:    cmpl $0, {{[0-9]+}}(%esp)
 ; X86-NEXT:    setg %al
-; X86-NEXT:    andb %cl, %al
-; X86-NEXT:    movzbl %al, %eax
+; X86-NEXT:    andl %ecx, %eax
 ; X86-NEXT:    retl
   %c1 = icmp sgt i32 %a, 0
   %c2 = icmp sgt i32 %b, 0
@@ -233,29 +238,30 @@ define i32 @four_cmps(i32 %a, i32 %b, i32 %c, i32 %d) nounwind {
 define i32 @comieq(<2 x double> %a, <2 x double> %b) nounwind {
 ; X64-LABEL: comieq:
 ; X64:       # %bb.0:
+; X64-NEXT:    xorl %eax, %eax
+; X64-NEXT:    xorl %ecx, %ecx
 ; X64-NEXT:    comisd %xmm1, %xmm0
-; X64-NEXT:    setnp %al
-; X64-NEXT:    sete %cl
-; X64-NEXT:    andb %al, %cl
-; X64-NEXT:    movzbl %cl, %eax
+; X64-NEXT:    setnp %cl
+; X64-NEXT:    sete %al
+; X64-NEXT:    andl %ecx, %eax
 ; X64-NEXT:    retq
 ;
 ; ZU-LABEL: comieq:
 ; ZU:       # %bb.0:
 ; ZU-NEXT:    comisd %xmm1, %xmm0
-; ZU-NEXT:    setzunp %al
-; ZU-NEXT:    setzue %cl
-; ZU-NEXT:    andb %al, %cl
-; ZU-NEXT:    movzbl %cl, %eax
+; ZU-NEXT:    setzunp %cl
+; ZU-NEXT:    setzue %al
+; ZU-NEXT:    andl %ecx, %eax
 ; ZU-NEXT:    retq
 ;
 ; X86-LABEL: comieq:
 ; X86:       # %bb.0:
+; X86-NEXT:    xorl %eax, %eax
+; X86-NEXT:    xorl %ecx, %ecx
 ; X86-NEXT:    comisd %xmm1, %xmm0
-; X86-NEXT:    setnp %al
-; X86-NEXT:    sete %cl
-; X86-NEXT:    andb %al, %cl
-; X86-NEXT:    movzbl %cl, %eax
+; X86-NEXT:    setnp %cl
+; X86-NEXT:    sete %al
+; X86-NEXT:    andl %ecx, %eax
 ; X86-NEXT:    retl
   %r = call i32 @llvm.x86.sse2.comieq.sd(<2 x double> %a, <2 x double> %b)
   ret i32 %r
@@ -368,11 +374,10 @@ define i32 @flags_def_reads_flags(i128 %a, i128 %b, i32 %c) nounwind {
 ; ZU:       # %bb.0:
 ; ZU-NEXT:    cmpq %rdx, %rdi
 ; ZU-NEXT:    sbbq %rcx, %rsi
-; ZU-NEXT:    setzul %al
+; ZU-NEXT:    setzul %cl
 ; ZU-NEXT:    testl %r8d, %r8d
-; ZU-NEXT:    setzug %cl
-; ZU-NEXT:    andb %al, %cl
-; ZU-NEXT:    movzbl %cl, %eax
+; ZU-NEXT:    setzug %al
+; ZU-NEXT:    andl %ecx, %eax
 ; ZU-NEXT:    retq
 ;
 ; X86-LABEL: flags_def_reads_flags:
@@ -539,16 +544,18 @@ define i64 @partition_loop(ptr noalias %v, ptr noalias %data, ptr noalias %t, i6
 ; X64-NEXT:    movq %rax, %r10
 ; X64-NEXT:    movq (%rdi,%r8,8), %r11
 ; X64-NEXT:    movq -8(%rsi,%r11,8), %rax
+; X64-NEXT:    xorl %ebx, %ebx
+; X64-NEXT:    xorl %ebp, %ebp
 ; X64-NEXT:    cmpq -8(%rsi,%rcx,8), %rax
-; X64-NEXT:    setge %al
-; X64-NEXT:    setg %bl
+; X64-NEXT:    setge %bl
+; X64-NEXT:    setg %bpl
+; X64-NEXT:    xorl %eax, %eax
 ; X64-NEXT:    cmpq %rcx, %r11
-; X64-NEXT:    setge %bpl
-; X64-NEXT:    orb %bl, %bpl
-; X64-NEXT:    andb %al, %bpl
+; X64-NEXT:    setge %al
+; X64-NEXT:    orl %ebp, %eax
+; X64-NEXT:    andl %ebx, %eax
 ; X64-NEXT:    movq %r8, %rbx
 ; X64-NEXT:    cmovneq %r9, %rbx
-; X64-NEXT:    movzbl %bpl, %eax
 ; X64-NEXT:    addq %r10, %rax
 ; X64-NEXT:    notq %r10
 ; X64-NEXT:    addq %rbx, %r10
@@ -573,15 +580,14 @@ define i64 @partition_loop(ptr noalias %v, ptr noalias %data, ptr noalias %t, i6
 ; ZU-NEXT:    movq (%rdi,%r8,8), %r11
 ; ZU-NEXT:    movq -8(%rsi,%r11,8), %rax
 ; ZU-NEXT:    cmpq -8(%rsi,%rcx,8), %rax
-; ZU-NEXT:    setzuge %al
-; ZU-NEXT:    setzug %bl
+; ZU-NEXT:    setzuge %bl
+; ZU-NEXT:    setzug %bpl
 ; ZU-NEXT:    cmpq %rcx, %r11
-; ZU-NEXT:    setzuge %bpl
-; ZU-NEXT:    orb %bl, %bpl
-; ZU-NEXT:    andb %al, %bpl
+; ZU-NEXT:    setzuge %al
+; ZU-NEXT:    orl %ebp, %eax
+; ZU-NEXT:    andl %ebx, %eax
 ; ZU-NEXT:    movq %r8, %rbx
 ; ZU-NEXT:    cmovneq %r9, %rbx
-; ZU-NEXT:    movzbl %bpl, %eax
 ; ZU-NEXT:    addq %r10, %rax
 ; ZU-NEXT:    notq %r10
 ; ZU-NEXT:    addq %rbx, %r10

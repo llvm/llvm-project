@@ -42,14 +42,15 @@ define void @_Z1nv() local_unnamed_addr {
 ; CHECK-NEXT:    movzwl %ax, %r10d
 ; CHECK-NEXT:    leal (%rcx,%r10,2), %ecx
 ; CHECK-NEXT:    addl %esi, %ecx
+; CHECK-NEXT:    xorl %esi, %esi
 ; CHECK-NEXT:    cmpl %r9d, %ecx
 ; CHECK-NEXT:    sete %sil
+; CHECK-NEXT:    xorl %r9d, %r9d
 ; CHECK-NEXT:    testl $33554431, %r8d # imm = 0x1FFFFFF
-; CHECK-NEXT:    sete %r8b
-; CHECK-NEXT:    orb %sil, %r8b
-; CHECK-NEXT:    movzbl %r8b, %esi
-; CHECK-NEXT:    movq e@GOTPCREL(%rip), %r8
-; CHECK-NEXT:    movw %si, (%r8)
+; CHECK-NEXT:    sete %r9b
+; CHECK-NEXT:    orl %esi, %r9d
+; CHECK-NEXT:    movq e@GOTPCREL(%rip), %rsi
+; CHECK-NEXT:    movw %r9w, (%rsi)
 ; CHECK-NEXT:    notl %ecx
 ; CHECK-NEXT:    shrl $31, %ecx
 ; CHECK-NEXT:    addl %eax, %ecx

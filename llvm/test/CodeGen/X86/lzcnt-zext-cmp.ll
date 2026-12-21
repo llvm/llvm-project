@@ -34,12 +34,13 @@ define i32 @test_zext_cmp1(i32 %a, i32 %b) {
 ;
 ; NOFASTLZCNT-LABEL: test_zext_cmp1:
 ; NOFASTLZCNT:       # %bb.0:
+; NOFASTLZCNT-NEXT:    xorl %ecx, %ecx
 ; NOFASTLZCNT-NEXT:    testl %edi, %edi
-; NOFASTLZCNT-NEXT:    sete %al
-; NOFASTLZCNT-NEXT:    testl %esi, %esi
 ; NOFASTLZCNT-NEXT:    sete %cl
-; NOFASTLZCNT-NEXT:    orb %al, %cl
-; NOFASTLZCNT-NEXT:    movzbl %cl, %eax
+; NOFASTLZCNT-NEXT:    xorl %eax, %eax
+; NOFASTLZCNT-NEXT:    testl %esi, %esi
+; NOFASTLZCNT-NEXT:    sete %al
+; NOFASTLZCNT-NEXT:    orl %ecx, %eax
 ; NOFASTLZCNT-NEXT:    retq
   %cmp = icmp eq i32 %a, 0
   %cmp1 = icmp eq i32 %b, 0
@@ -60,12 +61,13 @@ define i64 @test_zext_cmp2(i64 %a, i64 %b) {
 ;
 ; NOFASTLZCNT-LABEL: test_zext_cmp2:
 ; NOFASTLZCNT:       # %bb.0:
+; NOFASTLZCNT-NEXT:    xorl %ecx, %ecx
 ; NOFASTLZCNT-NEXT:    testq %rdi, %rdi
-; NOFASTLZCNT-NEXT:    sete %al
-; NOFASTLZCNT-NEXT:    testq %rsi, %rsi
 ; NOFASTLZCNT-NEXT:    sete %cl
-; NOFASTLZCNT-NEXT:    orb %al, %cl
-; NOFASTLZCNT-NEXT:    movzbl %cl, %eax
+; NOFASTLZCNT-NEXT:    xorl %eax, %eax
+; NOFASTLZCNT-NEXT:    testq %rsi, %rsi
+; NOFASTLZCNT-NEXT:    sete %al
+; NOFASTLZCNT-NEXT:    orl %ecx, %eax
 ; NOFASTLZCNT-NEXT:    retq
   %cmp = icmp eq i64 %a, 0
   %cmp1 = icmp eq i64 %b, 0
@@ -80,12 +82,13 @@ define i64 @test_zext_cmp2(i64 %a, i64 %b) {
 define i16 @test_zext_cmp3(i16 %a, i16 %b) {
 ; ALL-LABEL: test_zext_cmp3:
 ; ALL:       # %bb.0:
+; ALL-NEXT:    xorl %ecx, %ecx
 ; ALL-NEXT:    testw %di, %di
-; ALL-NEXT:    sete %al
-; ALL-NEXT:    testw %si, %si
 ; ALL-NEXT:    sete %cl
-; ALL-NEXT:    orb %al, %cl
-; ALL-NEXT:    movzbl %cl, %eax
+; ALL-NEXT:    xorl %eax, %eax
+; ALL-NEXT:    testw %si, %si
+; ALL-NEXT:    sete %al
+; ALL-NEXT:    orl %ecx, %eax
 ; ALL-NEXT:    # kill: def $ax killed $ax killed $eax
 ; ALL-NEXT:    retq
   %cmp = icmp eq i16 %a, 0
@@ -107,12 +110,13 @@ define i64 @test_zext_cmp4(i32 %a, i32 %b) {
 ;
 ; NOFASTLZCNT-LABEL: test_zext_cmp4:
 ; NOFASTLZCNT:       # %bb.0: # %entry
+; NOFASTLZCNT-NEXT:    xorl %ecx, %ecx
 ; NOFASTLZCNT-NEXT:    testl %edi, %edi
-; NOFASTLZCNT-NEXT:    sete %al
-; NOFASTLZCNT-NEXT:    testl %esi, %esi
 ; NOFASTLZCNT-NEXT:    sete %cl
-; NOFASTLZCNT-NEXT:    orb %al, %cl
-; NOFASTLZCNT-NEXT:    movzbl %cl, %eax
+; NOFASTLZCNT-NEXT:    xorl %eax, %eax
+; NOFASTLZCNT-NEXT:    testl %esi, %esi
+; NOFASTLZCNT-NEXT:    sete %al
+; NOFASTLZCNT-NEXT:    orl %ecx, %eax
 ; NOFASTLZCNT-NEXT:    retq
 entry:
   %cmp = icmp eq i32 %a, 0
@@ -135,12 +139,13 @@ define i32 @test_zext_cmp5(i64 %a, i64 %b) {
 ;
 ; NOFASTLZCNT-LABEL: test_zext_cmp5:
 ; NOFASTLZCNT:       # %bb.0: # %entry
+; NOFASTLZCNT-NEXT:    xorl %ecx, %ecx
 ; NOFASTLZCNT-NEXT:    testq %rdi, %rdi
-; NOFASTLZCNT-NEXT:    sete %al
-; NOFASTLZCNT-NEXT:    testq %rsi, %rsi
 ; NOFASTLZCNT-NEXT:    sete %cl
-; NOFASTLZCNT-NEXT:    orb %al, %cl
-; NOFASTLZCNT-NEXT:    movzbl %cl, %eax
+; NOFASTLZCNT-NEXT:    xorl %eax, %eax
+; NOFASTLZCNT-NEXT:    testq %rsi, %rsi
+; NOFASTLZCNT-NEXT:    sete %al
+; NOFASTLZCNT-NEXT:    orl %ecx, %eax
 ; NOFASTLZCNT-NEXT:    retq
 entry:
   %cmp = icmp eq i64 %a, 0
@@ -164,15 +169,17 @@ define i32 @test_zext_cmp6(i32 %a, i32 %b, i32 %c) {
 ;
 ; NOFASTLZCNT-LABEL: test_zext_cmp6:
 ; NOFASTLZCNT:       # %bb.0: # %entry
+; NOFASTLZCNT-NEXT:    xorl %eax, %eax
 ; NOFASTLZCNT-NEXT:    testl %edi, %edi
 ; NOFASTLZCNT-NEXT:    sete %al
+; NOFASTLZCNT-NEXT:    xorl %ecx, %ecx
 ; NOFASTLZCNT-NEXT:    testl %esi, %esi
 ; NOFASTLZCNT-NEXT:    sete %cl
-; NOFASTLZCNT-NEXT:    orb %al, %cl
+; NOFASTLZCNT-NEXT:    orl %eax, %ecx
+; NOFASTLZCNT-NEXT:    xorl %eax, %eax
 ; NOFASTLZCNT-NEXT:    testl %edx, %edx
 ; NOFASTLZCNT-NEXT:    sete %al
-; NOFASTLZCNT-NEXT:    orb %cl, %al
-; NOFASTLZCNT-NEXT:    movzbl %al, %eax
+; NOFASTLZCNT-NEXT:    orl %ecx, %eax
 ; NOFASTLZCNT-NEXT:    retq
 entry:
   %cmp = icmp eq i32 %a, 0
@@ -199,15 +206,17 @@ define i32 @test_zext_cmp7(i32 %a, i32 %b, i32 %c) {
 ;
 ; NOFASTLZCNT-LABEL: test_zext_cmp7:
 ; NOFASTLZCNT:       # %bb.0: # %entry
+; NOFASTLZCNT-NEXT:    xorl %eax, %eax
 ; NOFASTLZCNT-NEXT:    testl %edi, %edi
 ; NOFASTLZCNT-NEXT:    sete %al
+; NOFASTLZCNT-NEXT:    xorl %ecx, %ecx
 ; NOFASTLZCNT-NEXT:    testl %esi, %esi
 ; NOFASTLZCNT-NEXT:    sete %cl
-; NOFASTLZCNT-NEXT:    orb %al, %cl
+; NOFASTLZCNT-NEXT:    orl %eax, %ecx
+; NOFASTLZCNT-NEXT:    xorl %eax, %eax
 ; NOFASTLZCNT-NEXT:    testl %edx, %edx
 ; NOFASTLZCNT-NEXT:    sete %al
-; NOFASTLZCNT-NEXT:    orb %cl, %al
-; NOFASTLZCNT-NEXT:    movzbl %al, %eax
+; NOFASTLZCNT-NEXT:    orl %ecx, %eax
 ; NOFASTLZCNT-NEXT:    retq
 entry:
   %cmp = icmp eq i32 %a, 0
@@ -274,12 +283,13 @@ define i32 @test_zext_cmp9(i32 %a, i64 %b) {
 ;
 ; NOFASTLZCNT-LABEL: test_zext_cmp9:
 ; NOFASTLZCNT:       # %bb.0: # %entry
+; NOFASTLZCNT-NEXT:    xorl %ecx, %ecx
 ; NOFASTLZCNT-NEXT:    testl %edi, %edi
-; NOFASTLZCNT-NEXT:    sete %al
-; NOFASTLZCNT-NEXT:    testq %rsi, %rsi
 ; NOFASTLZCNT-NEXT:    sete %cl
-; NOFASTLZCNT-NEXT:    orb %al, %cl
-; NOFASTLZCNT-NEXT:    movzbl %cl, %eax
+; NOFASTLZCNT-NEXT:    xorl %eax, %eax
+; NOFASTLZCNT-NEXT:    testq %rsi, %rsi
+; NOFASTLZCNT-NEXT:    sete %al
+; NOFASTLZCNT-NEXT:    orl %ecx, %eax
 ; NOFASTLZCNT-NEXT:    retq
 entry:
   %cmp = icmp eq i32 %a, 0
@@ -293,12 +303,13 @@ entry:
 define i32 @test_zext_cmp10(i64 %a.coerce0, i64 %a.coerce1, i64 %b.coerce0, i64 %b.coerce1) {
 ; ALL-LABEL: test_zext_cmp10:
 ; ALL:       # %bb.0: # %entry
+; ALL-NEXT:    xorl %r8d, %r8d
 ; ALL-NEXT:    orq %rsi, %rdi
-; ALL-NEXT:    sete %al
+; ALL-NEXT:    sete %r8b
+; ALL-NEXT:    xorl %eax, %eax
 ; ALL-NEXT:    orq %rcx, %rdx
-; ALL-NEXT:    sete %cl
-; ALL-NEXT:    orb %al, %cl
-; ALL-NEXT:    movzbl %cl, %eax
+; ALL-NEXT:    sete %al
+; ALL-NEXT:    orl %r8d, %eax
 ; ALL-NEXT:    retq
 entry:
   %a.sroa.2.0.insert.ext = zext i64 %a.coerce1 to i128
@@ -352,13 +363,14 @@ define i32 @test_zext_cmp12(i32 %0, i32 %1) {
 ;
 ; NOFASTLZCNT-LABEL: test_zext_cmp12:
 ; NOFASTLZCNT:       # %bb.0:
+; NOFASTLZCNT-NEXT:    xorl %eax, %eax
 ; NOFASTLZCNT-NEXT:    testl $131072, %edi # imm = 0x20000
 ; NOFASTLZCNT-NEXT:    sete %al
+; NOFASTLZCNT-NEXT:    xorl %ecx, %ecx
 ; NOFASTLZCNT-NEXT:    testl $131072, %esi # imm = 0x20000
 ; NOFASTLZCNT-NEXT:    sete %cl
-; NOFASTLZCNT-NEXT:    orb %al, %cl
+; NOFASTLZCNT-NEXT:    orl %eax, %ecx
 ; NOFASTLZCNT-NEXT:    movl $2, %eax
-; NOFASTLZCNT-NEXT:    movzbl %cl, %ecx
 ; NOFASTLZCNT-NEXT:    subl %ecx, %eax
 ; NOFASTLZCNT-NEXT:    retq
   %3 = and i32 %0, 131072
