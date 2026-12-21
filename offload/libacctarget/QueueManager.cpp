@@ -76,14 +76,21 @@ QueueManagerTy::QueueWrapperTy QueueManagerTy::getQueue(DeviceTy &Device,
 // We always execute synchronously for now, so there is never anything to wait
 // for.
 
-void QueueManagerTy::wait(DeviceTy &Device, int64_t WaitArg) {}
+void QueueManagerTy::wait(DeviceTy &Device, int64_t WaitArg) {
+  resolve(WaitArg);
+}
 
 void QueueManagerTy::waitAsync(DeviceTy &Device, int64_t WaitArg,
-                               int64_t Async) {}
+                               int64_t Async) {
+  resolve(WaitArg);
+  resolve(Async);
+}
 
 void QueueManagerTy::waitAll(DeviceTy &Device) {}
 
-void QueueManagerTy::waitAllAsync(DeviceTy &Device, int64_t Async) {}
+void QueueManagerTy::waitAllAsync(DeviceTy &Device, int64_t Async) {
+  resolve(Async);
+}
 
 int QueueManagerTy::waitAny(DeviceTy &Device,
                             llvm::ArrayRef<int64_t> WaitArgs) {
@@ -100,6 +107,9 @@ int QueueManagerTy::waitAny(DeviceTy &Device,
   return -1;
 }
 
-bool QueueManagerTy::test(DeviceTy &Device, int64_t WaitArg) { return true; }
+bool QueueManagerTy::test(DeviceTy &Device, int64_t WaitArg) {
+  resolve(WaitArg);
+  return true;
+}
 
 bool QueueManagerTy::testAll(DeviceTy &Device) { return true; }
