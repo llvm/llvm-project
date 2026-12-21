@@ -3066,11 +3066,22 @@ static Constant *ConstantFoldScalarCall1(StringRef Name,
     if (!U.isFinite())
       return nullptr;
 
+    // The libm functions below read a denormal operand as the input denormal
+    // mode of the function says, e.g. as zero for preservesign. Don't fold if
+    // that mode is dynamic or unknown. Target intrinsics define their own
+    // denormal behavior and use the operand as is.
+    if (U.isDenormal() && !Intrinsic::isTargetIntrinsic(IntrinsicID)) {
+      DenormalMode Mode = getDenormMode(Op->getType(), Call, CtxF);
+      if (Mode.Input == DenormalMode::Dynamic)
+        return nullptr;
+      U = FlushWithDenormKind(U, Mode.Input);
+    }
+
     /// Currently APFloat versions of these functions do not exist, so we use
     /// the host native double versions.  Float versions are not called
     /// directly but for all these it is true (float)(f((double)arg)) ==
     /// f(arg).  Long double not supported yet.
-    const APFloat &APF = Op->getValueAPF();
+    const APFloat APF = U;
 
     switch (IntrinsicID) {
       default: break;
@@ -3293,8 +3304,10 @@ static Constant *ConstantFoldScalarCall1(StringRef Name,
     case LibFunc_fabs:
     case LibFunc_fabsf:
       if (TLI->has(Func)) {
-        U.clearSign();
-        return ConstantFP::get(Ty, U);
+        // fabs only clears the sign bit and does not flush denormals.
+        APFloat V = Op->getValueAPF();
+        V.clearSign();
+        return ConstantFP::get(Ty, V);
       }
       break;
     case LibFunc_floor:
