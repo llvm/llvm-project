@@ -449,6 +449,21 @@ void ComputeOffsetsHelper::DoEquivalenceSet(const EquivalenceSet &set) {
   }
 }
 
+// Check if the bounds used to compute an element offset are constant.
+// These are all bounds except the last dimension's upper bound.
+static bool HasConstantBounds(const ArraySpec &shape, std::size_t rank) {
+  if (rank > shape.size()) {
+    return false;
+  }
+  for (std::size_t i{0}; i < rank; ++i) {
+    if (!evaluate::ToInt64(shape[i].lbound().GetExplicit()) ||
+        (i + 1 < rank && !evaluate::ToInt64(shape[i].ubound().GetExplicit()))) {
+      return false;
+    }
+  }
+  return true;
+}
+
 // Offset of this equivalence object from the start of its variable.
 std::size_t ComputeOffsetsHelper::ComputeOffset(
     const EquivalenceObject &object) {
@@ -456,19 +471,24 @@ std::size_t ComputeOffsetsHelper::ComputeOffset(
   if (!object.subscripts.empty()) {
     if (const auto *details{object.symbol.detailsIf<ObjectEntityDetails>()}) {
       const ArraySpec &shape{details->shape()};
-      auto lbound{[&](std::size_t i) {
-        return *ToInt64(shape[i].lbound().GetExplicit());
-      }};
-      auto ubound{[&](std::size_t i) {
-        return *ToInt64(shape[i].ubound().GetExplicit());
-      }};
-      for (std::size_t i{object.subscripts.size() - 1};;) {
-        offset += object.subscripts[i] - lbound(i);
-        if (i == 0) {
-          break;
+      // Invalid objects, such as ALLOCATABLE or automatic arrays, may not
+      // have constant bounds. Skip them here. CheckDeclarations() reports
+      // the error later.
+      if (HasConstantBounds(shape, object.subscripts.size())) {
+        auto lbound{[&](std::size_t i) {
+          return *ToInt64(shape[i].lbound().GetExplicit());
+        }};
+        auto ubound{[&](std::size_t i) {
+          return *ToInt64(shape[i].ubound().GetExplicit());
+        }};
+        for (std::size_t i{object.subscripts.size() - 1};;) {
+          offset += object.subscripts[i] - lbound(i);
+          if (i == 0) {
+            break;
+          }
+          --i;
+          offset *= ubound(i) - lbound(i) + 1;
         }
-        --i;
-        offset *= ubound(i) - lbound(i) + 1;
       }
     }
   }

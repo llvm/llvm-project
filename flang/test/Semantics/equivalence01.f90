@@ -253,3 +253,36 @@ subroutine s19
   equivalence (e20, j)
   entry e20
 end
+
+subroutine s20(n)
+  integer :: n
+  integer, allocatable :: x(:)
+  integer :: a(n,2)
+  integer :: y
+  !CHECK: error: Allocatable variable 'x' is not allowed in an equivalence set
+  equivalence (x(1), y)
+  !CHECK: error: Automatic object 'a' is not allowed in an equivalence set
+  equivalence (a(1,1), y)
+end
+
+subroutine s21(n)
+  integer :: n
+  type t
+    sequence
+    integer :: i
+  end type
+  type(t) :: d(n), e
+  !CHECK: error: Automatic object 'd' is not allowed in an equivalence set
+  equivalence (d(2), e)
+end
+
+subroutine s22
+  type t
+    sequence
+    integer :: i
+  end type
+  type(t) :: v, w
+  pointer (p, v)
+  !CHECK: error: Cray pointee 'v' may not be a member of an EQUIVALENCE group
+  equivalence (v, w)
+end

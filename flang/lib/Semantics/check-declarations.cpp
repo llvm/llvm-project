@@ -3127,13 +3127,16 @@ void CheckHelper::CheckEquivalenceObject(const EquivalenceObject &object) {
         msg =
             "Nonsequence derived type object '%s' is not allowed in an equivalence set"_err_en_US;
       }
-    } else if (IsAutomatic(symbol)) {
-      msg =
-          "Automatic object '%s' is not allowed in an equivalence set"_err_en_US;
-    } else if (symbol.test(Symbol::Flag::CrayPointee)) {
-      messages_.Say(object.symbol.name(),
-          "Cray pointee '%s' may not be a member of an EQUIVALENCE group"_err_en_US,
-          object.symbol.name());
+    }
+    if (msg.text().empty()) {
+      if (IsAutomatic(symbol)) {
+        msg =
+            "Automatic object '%s' is not allowed in an equivalence set"_err_en_US;
+      } else if (symbol.test(Symbol::Flag::CrayPointee)) {
+        messages_.Say(object.symbol.name(),
+            "Cray pointee '%s' may not be a member of an EQUIVALENCE group"_err_en_US,
+            object.symbol.name());
+      }
     }
   }
   if (!msg.text().empty()) {
