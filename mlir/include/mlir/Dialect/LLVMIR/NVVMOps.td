@@ -1181,16 +1181,7 @@ def NVVM_MBarrierTryWaitOp : NVVM_SingleResultIntrinsicOp<"mbarrier.try_wait",
     `nvvm.mbarrier.test.wait` Op.
 
     The `phase` attribute selects the PTX `.phase_type` qualifier using the
-    same rules as `nvvm.mbarrier.test.wait`. `none` (the default) omits the
-    qualifier and checks the primary phase without report results; `primary`
-    checks the primary phase and allows returning `reportPredicate` and
-    optional `reportValue` in `!llvm.struct<(i1, i1)>` or
-    `!llvm.struct<(i1, i1, i32)>`; and `conditional` requires an `i32` phase
-    parity operand and checks the conditional phase without report results.
-    As for `nvvm.mbarrier.test.wait`, the report predicate and report value are
-    undefined when completion is `false` and are always zero for `.layout::v0`
-    mbarrier objects; for `.layout::v1`, the conditional phase advances only
-    if the payload report is zero.
+    same rules as the `nvvm.mbarrier.test.wait` operation mentioned above.
 
     The phase selection and report results require `sm_90` or higher.
 

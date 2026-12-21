@@ -219,9 +219,11 @@ static LogicalResult verifyMBarrierWaitResults(Operation *op,
 
   if (!structType.isIdentified() && !structType.isPacked()) {
     ArrayRef<Type> body = structType.getBody();
-    if ((body.size() == 2 || body.size() == 3) &&
-        body[0].isSignlessInteger(1) && body[1].isSignlessInteger(1) &&
-        (body.size() == 2 || body[2].isSignlessInteger(32)))
+    if (body.size() == 2 && body[0].isSignlessInteger(1) &&
+        body[1].isSignlessInteger(1))
+      return success();
+    if (body.size() == 3 && body[0].isSignlessInteger(1) &&
+        body[1].isSignlessInteger(1) && body[2].isSignlessInteger(32))
       return success();
   }
   return op->emitOpError(

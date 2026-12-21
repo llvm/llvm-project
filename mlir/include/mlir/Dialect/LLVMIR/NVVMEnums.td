@@ -225,8 +225,7 @@ def PrefetchCacheLevelAttr : EnumAttr<NVVM_Dialect, PrefetchCacheLevel, "prefetc
 // Mbarrier wait phase kinds.
 def NVVM_MBarrierPhaseNone : I32EnumAttrCase<"NONE", 0, "none">;
 def NVVM_MBarrierPhasePrimary : I32EnumAttrCase<"PRIMARY", 1, "primary">;
-def NVVM_MBarrierPhaseConditional :
-    I32EnumAttrCase<"CONDITIONAL", 2, "conditional">;
+def NVVM_MBarrierPhaseConditional : I32EnumAttrCase<"CONDITIONAL", 2, "conditional">;
 
 def NVVM_MBarrierPhase :
     I32EnumAttr<"MBarrierPhase", "NVVM mbarrier phase type",
