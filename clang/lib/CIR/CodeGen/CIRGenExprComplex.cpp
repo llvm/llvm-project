@@ -452,12 +452,15 @@ mlir::Value ComplexExprEmitter::emitScalarToComplexCast(mlir::Value val,
                                                         QualType srcType,
                                                         QualType destType,
                                                         SourceLocation loc) {
-  assert(srcType->isFloatingType() || srcType->isIntegerType());
-  assert(srcType == destType->castAs<ComplexType>()->getElementType());
-  cir::CastKind castKind = srcType->isFloatingType()
-                               ? cir::CastKind::float_to_complex
-                               : cir::CastKind::int_to_complex;
-  return builder.createCast(cgf.getLoc(loc), castKind, val,
+  cir::CastKind castOpKind;
+  if (srcType->isFloatingType())
+    castOpKind = cir::CastKind::float_to_complex;
+  else if (srcType->isIntegerType())
+    castOpKind = cir::CastKind::int_to_complex;
+  else
+    llvm_unreachable("unexpected src type");
+
+  return builder.createCast(cgf.getLoc(loc), castOpKind, val,
                             cgf.convertType(destType));
 }
 
@@ -909,8 +912,7 @@ LValue ComplexExprEmitter::emitCompoundAssignLValue(
   } else {
     mlir::Value lhsVal = cgf.emitLoadOfLValue(lhs, exprLoc).getValue();
     // For floating point real operands we can directly pass the scalar form
-    // to the binary operator emission and potentially get more efficient
-    // code.
+    // to the binary operator emission and potentially get more efficient code.
     if (lhsTy->isRealFloatingType()) {
       QualType promotedComplexElementTy;
       if (!promotionTypeLHS.isNull()) {
