@@ -4854,6 +4854,9 @@
 // RUN: %clang -mcpu=sparclite -E -dM %s -o - 2>&1 \
 // RUN:     -target sparc-unknown-elf \
 // RUN:   | FileCheck -match-full-lines %s -check-prefix=CHECK_SPARC_SPARCLITE
+// RUN: %clang -mcpu=f930 -E -dM %s -o - 2>&1 \
+// RUN:     -target sparc-unknown-elf \
+// RUN:   | FileCheck -match-full-lines %s -check-prefix=CHECK_SPARC_SPARCLITE
 // RUN: %clang -mcpu=f934 -E -dM %s -o - 2>&1 \
 // RUN:     -target sparc-unknown-elf \
 // RUN:   | FileCheck -match-full-lines %s -check-prefix=CHECK_SPARC_SPARCLITE

@@ -1990,6 +1990,7 @@ void OmpStructureChecker::Enter(const parser::OmpBeginDirective &x) {
   switch (x.DirId()) {
   case llvm::omp::Directive::OMPD_metadirective:
     // Delimited METADIRECTIVE
+    FindUnreachableMetadirectiveVariants(x.Clauses());
     EnterDirectiveNest(MetadirectiveNest);
     break;
   default:
@@ -6940,6 +6941,9 @@ struct NameHelper {
   }
   static const parser::Name *Visit(const parser::ArrayElement &x) {
     return Visit(x.Base());
+  }
+  static const parser::Name *Visit(const parser::StructureComponent &x) {
+    return &x.Component();
   }
   static const parser::Name *Visit(const parser::Designator &x) {
     return common::visit([](auto &&s) { return Visit(s); }, x.u);

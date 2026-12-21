@@ -8,6 +8,7 @@
 
 #include "RegisterContextELFCore_riscv64.h"
 
+#include "Register/Arch/lldb-riscv-register-enums.h"
 #include "lldb/Utility/DataBufferHeap.h"
 
 using namespace lldb_private;
@@ -62,6 +63,10 @@ bool RegisterContextELFCore_riscv64::WriteFPR() {
 
 bool RegisterContextELFCore_riscv64::ReadRegister(const RegisterInfo *reg_info,
                                                   RegisterValue &value) {
+  // x0 is hardwired to zero and has no slot in the saved GPRs.
+  if (reg_info->kinds[lldb::eRegisterKindLLDB] == gpr_x0_riscv)
+    return value.SetUInt(0, reg_info->byte_size);
+
   const uint8_t *src = nullptr;
   lldb::offset_t offset = reg_info->byte_offset;
 
