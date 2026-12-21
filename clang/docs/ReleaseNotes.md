@@ -1602,6 +1602,9 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   then included textually. Whether the error appeared depended on the import
   order. (#GH252028)
 
+- Clang no longer rejects immediate-escalating expressions in constexpr member
+  functions of class templates.
+
 #### Bug Fixes to AST Handling
 
 - `Expr::HasSideEffects` no longer crashes on a result-dependent `_Generic`
