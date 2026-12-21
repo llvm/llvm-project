@@ -8,11 +8,14 @@
 // CHECK: %"class.hlsl::RWByteAddressBuffer" = type {
 // CHECK-SAME: target("spirv.VulkanBuffer", [0 x i8], 12, 1) }
 // CHECK: %"class.hlsl::StructuredBuffer" = type {
+// CHECK-SAME: target("spirv.VulkanBuffer", [0 x i8], 12, 0) }
+// CHECK: %"class.hlsl::StructuredBuffer.0" = type {
 // CHECK-SAME: target("spirv.VulkanBuffer", [0 x i32], 12, 0) }
 
 ByteAddressBuffer ByteBuffer;
 RWByteAddressBuffer RWByteBuffer;
-StructuredBuffer<uint> Structured;
+StructuredBuffer<char> ByteStructured;
+StructuredBuffer<uint> WordStructured;
 
 [numthreads(1, 1, 1)]
 void main() {}
