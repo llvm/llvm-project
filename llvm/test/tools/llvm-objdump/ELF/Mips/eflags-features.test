@@ -8,10 +8,22 @@
 # RUN: yaml2obj %s -DFLAGS="EF_MIPS_ARCH_3, EF_MIPS_MACH_5900" -o %t.r5900
 # RUN: llvm-objdump -d --no-show-raw-insn %t.r5900 | FileCheck %s --check-prefix=R5900
 
+## The Loongson 2E and 2F are MIPS III, so they have daddiu even without
+## EF_MIPS_ARCH_3. MIPS I does not.
+# RUN: yaml2obj %s -DFLAGS="EF_MIPS_MACH_LS2E" -o %t.ls2e
+# RUN: llvm-objdump -d --no-show-raw-insn %t.ls2e | FileCheck %s --check-prefix=MIPS3
+# RUN: yaml2obj %s -DFLAGS="EF_MIPS_MACH_LS2F" -o %t.ls2f
+# RUN: llvm-objdump -d --no-show-raw-insn %t.ls2f | FileCheck %s --check-prefix=MIPS3
+# RUN: yaml2obj %s -DFLAGS="EF_MIPS_ARCH_1" -o %t.mips1
+# RUN: llvm-objdump -d --no-show-raw-insn %t.mips1 | FileCheck %s --check-prefix=MIPS1
+
 # MIPS3:      0: ll $2, 0x0($4)
 # MIPS3-NEXT: 4: addiu $2, $2, 0x1
+# MIPS3-NEXT: 8: daddiu $2, $2, 0x1
 # R5900:      0: <unknown>
-# R5900:      4: addiu $2, $2, 0x1
+# R5900-NEXT: 4: addiu $2, $2, 0x1
+# MIPS1:      4: addiu $2, $2, 0x1
+# MIPS1-NEXT: 8: <unknown>
 
 ## An EF_MIPS_MACH value with no LLVM feature.
 # RUN: yaml2obj %s -DFLAGS="EF_MIPS_ARCH_2, EF_MIPS_MACH_LS3A" -o %t.mach
@@ -34,4 +46,4 @@ Sections:
   - Name:    .text
     Type:    SHT_PROGBITS
     Flags:   [ SHF_ALLOC, SHF_EXECINSTR ]
-    Content: "000082c001004224"
+    Content: "000082c00100422401004264"

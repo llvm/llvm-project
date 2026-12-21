@@ -67,10 +67,8 @@ public:
 
 protected:
   friend class StackFrame;
-  friend class SyntheticStackFrameList;
 
   void SetPC(lldb::addr_t pc, Process *process);
-  void SetCFA(lldb::addr_t cfa, Process *process);
 
   /// The pc value for the function/symbol for this frame. This will only get
   /// used if the symbol scope is nullptr (the code where we are stopped is not

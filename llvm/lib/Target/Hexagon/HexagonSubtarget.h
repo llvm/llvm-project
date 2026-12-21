@@ -73,6 +73,7 @@ class HexagonSubtarget : public HexagonGenSubtargetInfo {
   bool UseHVXIEEEFPOps = false;
   bool UseHVXQFloatOps = false;
   bool UseHVXFloatingPoint = false;
+  bool UseScalarSIMD = false;
   bool UseCabac = false;
 
   bool HasPreV65 = false;
@@ -287,6 +288,7 @@ public:
   }
 
   bool useAudioOps() const { return UseAudioOps; }
+  bool hasV83WithAudioOps() const { return hasV83Ops() && useAudioOps(); }
   bool useCompound() const { return UseCompound; }
   bool useLongCalls() const { return UseLongCalls; }
   bool useMemops() const { return UseMemops; }
@@ -310,6 +312,10 @@ public:
     return UseHVXQFloatOps && HexagonHVXVersion >= Hexagon::ArchEnum::V68;
   }
   bool useHVXFloatingPoint() const { return UseHVXFloatingPoint; }
+  /// True when the loop and SLP vectorizers may form vectors in general
+  /// purpose registers (v4i8, v2i16, v8i8, v4i16, v2i32, and v2f32 with the
+  /// V83 audio extension) on the scalar core.
+  bool useScalarSIMD() const { return UseScalarSIMD; }
   bool useHVXOps() const {
     return HexagonHVXVersion > Hexagon::ArchEnum::NoArch;
   }

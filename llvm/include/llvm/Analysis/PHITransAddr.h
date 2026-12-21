@@ -17,6 +17,7 @@
 #include "llvm/IR/Instruction.h"
 #include "llvm/IR/Instructions.h"
 #include "llvm/Support/Compiler.h"
+#include <optional>
 
 namespace llvm {
 class AssumptionCache;
@@ -127,6 +128,14 @@ public:
                                                   const DominatorTree *DT,
                                                   Value *Cond);
 
+  /// \p Translated is the result of translating this address from \p CurBB
+  /// into \p PredBB. If that translation failed because the address depends on
+  /// a select, try translating this address for each arm of the select instead.
+  /// Returns the select with both arm addresses, if both could be translated.
+  LLVM_ABI std::optional<SelectAddr>
+  translateSelectArms(const PHITransAddr &Translated, BasicBlock *CurBB,
+                      BasicBlock *PredBB, const DominatorTree *DT) const;
+
   /// translateWithInsertion - PHI translate this value into the specified
   /// predecessor block, inserting a computation of the value if it is
   /// unavailable.
@@ -147,6 +156,12 @@ public:
   LLVM_ABI bool verify() const;
 
 private:
+  /// Recover an available address for one select arm by comparing the
+  /// translated GEP chain against available ones in decomposed form.
+  Value *findAvailableSelectArmAddr(Value *Cond, BasicBlock *CurBB,
+                                    BasicBlock *PredBB, const DominatorTree *DT,
+                                    bool CondVal) const;
+
   Value *translateSubExpr(Value *V, BasicBlock *CurBB, BasicBlock *PredBB,
                           const DominatorTree *DT, Value *Cond = nullptr,
                           bool CondVal = false);

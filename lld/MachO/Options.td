@@ -86,11 +86,12 @@ def print_dylib_search: Flag<["--"], "print-dylib-search">,
     Group<grp_lld>;
 def icf_eq: Joined<["--"], "icf=">,
     HelpText<"Set level for identical code folding (default: none). Possible values:\n"
-            "  none        - Disable ICF\n"
-            "  safe        - Only folds non-address significant functions (as described by `__addrsig` section)\n"
-            "  safe_thunks - Like safe, but replaces address-significant functions with thunks\n"
-            "  all         - Fold all identical functions">,
-    MetaVarName<"[none,safe,safe_thunks,all]">,
+            "  none           - Disable ICF\n"
+            "  safe           - Only folds non-address significant functions (as described by `__addrsig` section)\n"
+            "  safe_thunks    - Like safe, but replaces address-significant functions with thunks\n"
+            "  relaxed_thunks - Like safe_thunks, but allows direct callers to bypass thunks and branch directly to the function body\n"
+            "  all            - Fold all identical functions">,
+    MetaVarName<"[none,safe,safe_thunks,relaxed_thunks,all]">,
     Group<grp_lld>;
 def keep_icf_stabs: Joined<["--"], "keep-icf-stabs">,
     HelpText<"Generate STABS entries for symbols folded by ICF. These entries can then be used by dsymutil to discover the address range where folded symbols are located.">,
@@ -186,9 +187,9 @@ def ignore_auto_link_option_eq : Joined<["--"], "ignore-auto-link-option=">,
 def strict_auto_link : Flag<["--"], "strict-auto-link">,
     HelpText<"Always warn for missing frameworks or libraries if they are loaded via LC_LINKER_OPTIONS">,
     Group<grp_lld>;
-def check_category_conflicts : Flag<["--"], "check-category-conflicts">,
-    HelpText<"Check for conflicts between category & class methods">,
-    Group<grp_lld>;
+defm check_category_conflicts : BB<"check-category-conflicts",
+    "Check for conflicts between category & class methods",
+    "Do not check for conflicts between category & class methods">, Group<grp_lld>;
 def objc_category_merging : Flag<["-"], "objc_category_merging">,
     HelpText<"Merge Objective-C categories that share the same base class">,
     Group<grp_lld>;

@@ -1,4 +1,4 @@
-// RUN: mlir-opt -split-input-file -verify-diagnostics %s | FileCheck %s
+// RUN: mlir-opt --split-input-file --verify-diagnostics %s | FileCheck %s
 
 // This test covers the Integer Dot Product ops defined in the
 // SPV_KHR_integer_dot_product extension.
