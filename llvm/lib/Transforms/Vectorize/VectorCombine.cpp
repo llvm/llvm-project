@@ -37,6 +37,7 @@
 #include "llvm/IR/ProfDataUtils.h"
 #include "llvm/Support/KnownBits.h"
 #include "llvm/Support/MathExtras.h"
+#include "llvm/Transforms/Utils/InstructionWorklist.h"
 #include "llvm/Transforms/Utils/Local.h"
 #include "llvm/Transforms/Utils/LoopUtils.h"
 #include "llvm/Transforms/Utils/MetadataUtils.h"
@@ -46,7 +47,6 @@
 #include <set>
 
 #define DEBUG_TYPE "vector-combine"
-#include "llvm/Transforms/Utils/InstructionWorklist.h"
 
 using namespace llvm;
 using namespace llvm::PatternMatch;
@@ -78,7 +78,7 @@ public:
                 })),
         TTI(TTI), DT(DT), AA(AA), DL(DL), CostKind(CostKind),
         SQ(*DL, /*TLI=*/nullptr, &DT, &AC),
-        TryEarlyFoldsOnly(TryEarlyFoldsOnly), Worklist(F) {}
+        TryEarlyFoldsOnly(TryEarlyFoldsOnly), Worklist(F, DEBUG_TYPE) {}
 
   bool run();
 
@@ -6759,8 +6759,7 @@ bool VectorCombine::foldBitcastOfVPLoad(Instruction &I) {
     return false;
 
   VectorType *OrigVecTy = cast<VectorType>(II->getType());
-  Align OrigAlign =
-      DL.getValueOrABITypeAlignment(II->getPointerAlignment(), OrigVecTy);
+  Align OrigAlign = II->getPointerAlignment().valueOrOne();
   ElementCount OrigVecCnt = OrigVecTy->getElementCount();
   VectorType *NewVecTy = cast<VectorType>(Cast->getDestTy());
   ElementCount NewVecCnt = NewVecTy->getElementCount();

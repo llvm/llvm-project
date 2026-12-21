@@ -357,6 +357,8 @@ mlir::LogicalResult CIRGenFunction::emitStmt(const Stmt *s,
     return emitOMPTaskDirective(cast<OMPTaskDirective>(*s));
   case Stmt::OMPTaskgroupDirectiveClass:
     return emitOMPTaskgroupDirective(cast<OMPTaskgroupDirective>(*s));
+  case Stmt::OMPTaskgraphDirectiveClass:
+    return emitOMPTaskgraphDirective(cast<OMPTaskgraphDirective>(*s));
   case Stmt::OMPFlushDirectiveClass:
     return emitOMPFlushDirective(cast<OMPFlushDirective>(*s));
   case Stmt::OMPDepobjDirectiveClass:

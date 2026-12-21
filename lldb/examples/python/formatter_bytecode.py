@@ -35,7 +35,10 @@ from typing import (
     cast,
 )
 
-BINARY_VERSION = 2
+# The record format version emitted by this module. Version 3 adds a category
+# name to the record, which applies to all of the record's formatters. Version 3
+# uses the version 2 calling convention.
+BINARY_VERSION = 3
 
 # Types
 type_String = 1
@@ -225,6 +228,9 @@ class BytecodeSection:
     type_name: str
     flags: int
     signatures: list[Tuple[str, bytes]]
+    # Name of the category the record's formatters are added to. An empty name
+    # means the "default" category.
+    category: str = ""
 
     def validate(self):
         seen = set()
@@ -237,6 +243,9 @@ class BytecodeSection:
         bin = bytearray()
         bin.extend(_to_uleb(len(self.type_name)))
         bin.extend(bytes(self.type_name, encoding="utf-8"))
+        category = bytes(self.category, encoding="utf-8")
+        bin.extend(_to_uleb(len(category)))
+        bin.extend(category)
         bin.extend(_to_uleb(self.flags))
         for sig, bc in self.signatures:
             bin.extend(_to_byte(SIGNATURES[sig]))
@@ -313,6 +322,9 @@ class BytecodeSection:
         builder.emit_uleb(size, "remaining record size")
         builder.emit_uleb(len(self.type_name), "type name size")
         builder.emit_string(self.type_name, "type name")
+        builder.emit_uleb(len(self.category.encode()), "category size")
+        if self.category:
+            builder.emit_string(self.category, "category")
         builder.emit_uleb(self.flags, "flags")
         for sig, bc in self.signatures:
             builder.emit_byte(SIGNATURES[sig], f"sig_{sig}")
@@ -377,14 +389,14 @@ class BytecodeSection:
         print("#endif", file=output)  # swift(>=6.3)
 
 
-def assemble_file(type_name: str, input: TextIO) -> BytecodeSection:
+def assemble_file(type_name: str, input: TextIO, category: str = "") -> BytecodeSection:
     input_tokens = _tokenize(input.read())
     signatures = []
     for sig, tokens in _segment_by_signature(input_tokens):
         if tokens:
             signatures.append((sig, assemble_tokens(tokens)))
 
-    return BytecodeSection(type_name, flags=0, signatures=signatures)
+    return BytecodeSection(type_name, flags=0, signatures=signatures, category=category)
 
 
 def assemble(assembly: str) -> bytes:
@@ -444,7 +456,7 @@ def disassemble_file(input: BinaryIO, output: TextIO) -> None:
     stream = io.BytesIO(input.read())
 
     version = stream.read(1)[0]
-    if version != BINARY_VERSION:
+    if not (1 <= version <= BINARY_VERSION):
         raise ValueError(f"unknown binary version: {version}")
 
     record_size = _from_uleb(stream)
@@ -452,6 +464,9 @@ def disassemble_file(input: BinaryIO, output: TextIO) -> None:
 
     name_size = _from_uleb(stream)
     _type_name = stream.read(name_size).decode()
+    if version >= 3:
+        category_size = _from_uleb(stream)
+        _category = stream.read(category_size).decode()
     _flags = _from_uleb(stream)
 
     while True:
@@ -1425,6 +1440,11 @@ def _main():
     )
     parser.add_argument("-n", "--type-name", help="source type of formatter")
     parser.add_argument(
+        "--category",
+        default="",
+        help='category to add the formatter to (default: "default")',
+    )
+    parser.add_argument(
         "-o",
         "--output",
         help="output file (required for --assemble)",
@@ -1458,7 +1478,9 @@ def _main():
             print(f"{args.input}:{e.lineno}: {e}", file=sys.stderr)
             return
 
-        section = assemble_file(args.type_name, io.StringIO(assembly))
+        section = assemble_file(
+            args.type_name, io.StringIO(assembly), category=args.category
+        )
         if args.format == "binary":
             with open(args.output, "wb") as output:
                 section.write_binary(output)
@@ -1472,7 +1494,7 @@ def _main():
         if not args.output:
             parser.error("--output is required with --assemble")
         with open(args.input) as input:
-            section = assemble_file(args.type_name, input)
+            section = assemble_file(args.type_name, input, category=args.category)
         if args.format == "binary":
             with open(args.output, "wb") as output:
                 section.write_binary(output)
@@ -1630,10 +1652,12 @@ if __name__ == "__main__":
 
             self.assertIn("__attribute__((used, section(FORMATTER_SECTION)))", src)
             self.assertIn("unsigned char _Account_formatter[] =", src)
-            self.assertIn('// version\n    "\\x02"', src)  # version
-            self.assertIn('"\\x15"', src)  # record size (21)
+            self.assertIn('// version\n    "\\x03"', src)  # version
+            self.assertIn('"\\x16"', src)  # record size (22)
             self.assertIn('"\\x07"', src)  # type name size (7)
             self.assertIn('"Account"', src)  # type name
+            self.assertIn('// category size\n    "\\x00"', src)  # no category
+            self.assertNotIn("// category\n", src)
             self.assertIn('"\\x00"', src)  # flags
             self.assertIn('"\\x02"', src)  # sig_get_num_children
             self.assertIn('"\\x20\\x01"', src)  # program
@@ -1660,6 +1684,29 @@ if __name__ == "__main__":
             self.assertIn(f'"{expected}"', out3.getvalue())
             binary = io.BytesIO()
             wide.write_binary(binary)
+            binary.seek(0)
+            dis = io.StringIO()
+            disassemble_file(binary, dis)
+            self.assertEqual(dis.getvalue(), "@summary: return\n")
+
+            # The category name follows the type name.
+            categorized = BytecodeSection(
+                "T", 0, [("summary", bytes([0x13]))], category="mylib"
+            )
+            out4 = io.StringIO()
+            categorized.write_source(out4, language="c")
+            self.assertIn('// category size\n    "\\x05"', out4.getvalue())
+            self.assertIn('// category\n    "mylib"', out4.getvalue())
+            binary = io.BytesIO()
+            categorized.write_binary(binary)
+            self.assertEqual(
+                binary.getvalue(),
+                bytes([3, 12, 1])
+                + b"T"
+                + bytes([5])
+                + b"mylib"
+                + bytes([0, 0, 1, 0x13]),
+            )
             binary.seek(0)
             dis = io.StringIO()
             disassemble_file(binary, dis)
