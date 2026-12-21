@@ -165,7 +165,7 @@ RegisterContextELFCore_riscv32::GetRegisterSet(size_t set) {
 bool RegisterContextELFCore_riscv32::ReadRegister(const RegisterInfo *reg_info,
                                                   RegisterValue &value) {
   const lldb_private::RegisterInfo *dyn_reg_info;
-  const uint8_t *src = nullptr;
+  const DataExtractor *data = nullptr;
   if ((dyn_reg_info = m_reg_infos_up->GetRegisterInfo(reg_info->name))) {
     lldb::offset_t offset = dyn_reg_info->byte_offset;
     const uint32_t reg = dyn_reg_info->kinds[lldb::eRegisterKindLLDB];
@@ -192,7 +192,7 @@ bool RegisterContextELFCore_riscv32::ReadRegister(const RegisterInfo *reg_info,
       //   ..                                                           ..
       //
       // clang-format on
-      src = m_gpregset.GetDataStart();
+      data = &m_gpregset;
     } else if (IsFPR(reg)) {
       // clang-format off
       //
@@ -223,7 +223,7 @@ bool RegisterContextELFCore_riscv32::ReadRegister(const RegisterInfo *reg_info,
       //    ..                                                          ..
       //
       // clang-format on
-      src = m_fpregset.GetDataStart();
+      data = &m_fpregset;
       offset -= (g_register_infos_riscv32_gpr[0].byte_size *
                  m_reg_infos_up->GetGPRSize());
     } else if (IsCSR(reg)) {
@@ -279,7 +279,7 @@ bool RegisterContextELFCore_riscv32::ReadRegister(const RegisterInfo *reg_info,
       //    ..                                                            ..
       //
       // clang-format on
-      src = m_csregset.GetDataStart();
+      data = &m_csregset;
       offset -= ((g_register_infos_riscv32_gpr[0].byte_size *
                   m_reg_infos_up->GetGPRSize()) +
                  (g_register_infos_riscv32_fpr[0].byte_size *
@@ -290,11 +290,8 @@ bool RegisterContextELFCore_riscv32::ReadRegister(const RegisterInfo *reg_info,
       return false;
     }
 
-    Status error;
-    value.SetFromMemoryData(*dyn_reg_info, src + offset,
-                            dyn_reg_info->byte_size, lldb::eByteOrderLittle,
-                            error);
-    return error.Success();
+    return ReadRegisterFromNote(*data, offset, dyn_reg_info->byte_size,
+                                *dyn_reg_info, value);
   } else {
     return false;
   }
