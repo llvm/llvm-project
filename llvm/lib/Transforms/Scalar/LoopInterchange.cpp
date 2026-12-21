@@ -20,11 +20,9 @@
 #include "llvm/ADT/Statistic.h"
 #include "llvm/ADT/StringMap.h"
 #include "llvm/ADT/StringRef.h"
-#include "llvm/Analysis/CFG.h"
 #include "llvm/Analysis/DependenceAnalysis.h"
 #include "llvm/Analysis/LoopCacheAnalysis.h"
 #include "llvm/Analysis/LoopInfo.h"
-#include "llvm/Analysis/LoopIterator.h"
 #include "llvm/Analysis/LoopNestAnalysis.h"
 #include "llvm/Analysis/LoopPass.h"
 #include "llvm/Analysis/OptimizationRemarkEmitter.h"
@@ -420,27 +418,6 @@ static bool isComputableLoopNest(ScalarEvolution *SE,
   return true;
 }
 
-/// Return true if the loop nest rooted at \p OuterLoop contains an irreducible
-/// cycle. LoopInfo has no loop for such a cycle, so there is no backedge-taken
-/// count for isComputableLoopNest() to check, and the cycle may not terminate.
-/// Interchanging the loops could then execute iterations that the original
-/// loop nest never reaches.
-static bool containsIrreducibleCycle(Loop *OuterLoop, const LoopInfo &LI,
-                                     OptimizationRemarkEmitter &ORE) {
-  LoopBlocksRPO RPOT(OuterLoop);
-  RPOT.perform(&LI);
-  if (!containsIrreducibleCFG<const BasicBlock *>(RPOT, LI))
-    return false;
-  LLVM_DEBUG(dbgs() << "Loop nest contains irreducible control flow\n");
-  ORE.emit([&]() {
-    return OptimizationRemarkMissed(DEBUG_TYPE, "IrreducibleCFG",
-                                    OuterLoop->getStartLoc(),
-                                    OuterLoop->getHeader())
-           << "Loop nest contains irreducible control flow.";
-  });
-  return true;
-}
-
 namespace {
 
 /// LoopInterchangeLegality checks if it is legal to interchange the loop.
@@ -740,8 +717,12 @@ struct LoopInterchange {
         LLVM_DEBUG(dbgs() << "Not valid loop candidate for interchange\n");
         continue;
       }
-      if (containsIrreducibleCycle(LoopList.front(), *LI, *ORE))
+      // Check for cycles that are not loops. If one doesn't terminate,
+      // interchanging could execute iterations never reached.
+      if (!isLoopNestFinite(LoopList.front(), AR->SE, *LI)) {
+        LLVM_DEBUG(dbgs() << "Loop nest may not be finite\n");
         continue;
+      }
       Changed |= processLoopList(LoopList);
     }
     return Changed;
@@ -1552,21 +1533,15 @@ bool LoopInterchangeLegality::currentLimitations() {
 
   // Currently, we do not support loops where the outer loop header or the
   // predecessor of the outer loop preheader ends with an indirectbr. The
-  // transform makes both of them branch to a different block. For an
-  // indirectbr that only changes the destination list, not the address it
-  // jumps to. The predecessor of the preheader is only affected if the
-  // transform keeps the preheader: it inserts a new one if the preheader
-  // starts with a PHI node or doesn't have a unique predecessor.
+  // transform may make them branch to a different block. For an indirectbr
+  // that only changes the destination list, not the address it jumps to.
   auto EndsWithIndirectBr = [](const BasicBlock *BB) {
     return BB && isa<IndirectBrInst>(BB->getTerminator());
   };
   BasicBlock *OuterLoopPreHeader = OuterLoop->getLoopPreheader();
-  BasicBlock *OuterLoopPredecessor =
-      OuterLoopPreHeader && !isa<PHINode>(OuterLoopPreHeader->begin())
-          ? OuterLoopPreHeader->getUniquePredecessor()
-          : nullptr;
   if (EndsWithIndirectBr(OuterLoop->getHeader()) ||
-      EndsWithIndirectBr(OuterLoopPredecessor)) {
+      (OuterLoopPreHeader &&
+       EndsWithIndirectBr(OuterLoopPreHeader->getUniquePredecessor()))) {
     LLVM_DEBUG(dbgs() << "Indirect branch would have to be redirected.\n");
     ORE->emit([&]() {
       return OptimizationRemarkMissed(DEBUG_TYPE, "IndirectBranchRedirect",
