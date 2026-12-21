@@ -182,6 +182,13 @@ Makes programs 10x faster by doing Special New Thing.
 * The verifier now rejects a `"wchar_size"` module flag whose value is not
   positive.
 
+* The IR parser will now convert `getelementptr` instructions into a
+  ptradd-compatible representation, using a sequence of `getelementptr i8` and
+  `getelementptr [N x i8]` instructions. This behavior can be temporarily
+  disabled using the `-irparser-canonicalize-geps=false` option. The option
+  exists only to allow incremental migration of LLVM IR tests, and will be
+  removed in the near future.
+
 ### Changes to LLVM infrastructure
 
 * `cl::ParseCommandLineOptions` no longer recognizes library options declared in TableGen, which include most CodeGen, MC, and target options.
