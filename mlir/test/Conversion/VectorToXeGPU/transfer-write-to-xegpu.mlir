@@ -557,9 +557,10 @@ gpu.func @store_masked_tile(%vec: vector<8x16xf32>,
 }
 
 // -----
-// The mask disables lanes that may be in bounds, which an nd store would write.
+// The mask keeps fewer rows than are in bounds, so the store is taken over a
+// view of those rows, whose boundary check stops where the mask does.
 gpu.module @xevm_module {
-gpu.func @no_store_masked_in_bounds_lanes(%vec: vector<8x16xf32>,
+gpu.func @store_masked_in_bounds_rows(%vec: vector<8x16xf32>,
     %source: memref<64x64xf32>, %i: index, %j: index) {
   %c4 = arith.constant 4 : index
   %c16 = arith.constant 16 : index
@@ -571,10 +572,36 @@ gpu.func @no_store_masked_in_bounds_lanes(%vec: vector<8x16xf32>,
   gpu.return
 }
 
-// CHECK-LABEL:  @no_store_masked_in_bounds_lanes(
-// CHECK-NOT:    xegpu.store_nd
-// CHECK:        vector.mask
-// CHECK:          vector.transfer_write
+// CHECK-LABEL:   @store_masked_in_bounds_rows(
+// CHECK-SAME:    %[[VEC:.+]]: vector<8x16xf32>, %[[SRC:.+]]: memref<64x64xf32>, %[[I:.+]]: index, %[[J:.+]]: index
+// STORE-ND-NOT:  vector.mask
+// STORE-ND:      %[[VIEW:.+]] = memref.subview %[[SRC]][%{{.+}}, 0] [%{{.+}}, 64] [1, 1]
+// STORE-ND:      %[[DESC:.+]] = xegpu.create_nd_tdesc %[[VIEW]]
+// STORE-ND:      xegpu.store_nd %[[VEC]], %[[DESC]][0, %[[J]]]
+// STORE-SCATTER: vector.mask
+}
+
+// -----
+// A mask of a group's rows on a store, as for a read.
+gpu.module @xevm_module {
+gpu.func @store_masked_group_rows(%vec: vector<32x64xf16>,
+    %dst: memref<?x256xf16>, %start: index, %n: index, %rows: index) {
+  %c64 = arith.constant 64 : index
+  %mask = vector.create_mask %rows, %c64 : vector<32x64xi1>
+  vector.mask %mask {
+    vector.transfer_write %vec, %dst[%start, %n] {in_bounds = [true, true]}
+      : vector<32x64xf16>, memref<?x256xf16>
+  } : vector<32x64xi1>
+  gpu.return
+}
+
+// CHECK-LABEL:   @store_masked_group_rows(
+// CHECK-SAME:    %[[VEC:.+]]: vector<32x64xf16>, %[[DST:.+]]: memref<?x256xf16>, %[[START:.+]]: index, %[[N:.+]]: index, %[[ROWS:.+]]: index
+// STORE-ND-NOT:  vector.mask
+// STORE-ND:      %[[VIEW:.+]] = memref.subview %[[DST]][%{{.+}}, 0] [%{{.+}}, 256] [1, 1]
+// STORE-ND:      %[[DESC:.+]] = xegpu.create_nd_tdesc %[[VIEW]]
+// STORE-ND:      xegpu.store_nd %[[VEC]], %[[DESC]][0, %[[N]]]
+// STORE-SCATTER: vector.mask
 }
 
 // -----
