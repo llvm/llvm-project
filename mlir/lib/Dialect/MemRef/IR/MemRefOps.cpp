@@ -3914,6 +3914,34 @@ ParseResult TransposeOp::parse(OpAsmParser &parser, OperationState &result) {
   return success();
 }
 
+/// Returns true if `lhs` and `rhs` (assumed to have canonicalized strided
+/// layouts) represent the same memref type, allowing a `StridedLayoutAttr` to
+/// match a single-result `AffineMapAttr` with the exact same affine map.
+static bool hasEquivalentTransposeLayout(MemRefType lhs, MemRefType rhs) {
+  if (lhs == rhs)
+    return true;
+  if (lhs.getShape() != rhs.getShape() ||
+      lhs.getElementType() != rhs.getElementType() ||
+      lhs.getMemorySpace() != rhs.getMemorySpace())
+    return false;
+  bool lhsIsStrided = llvm::isa<StridedLayoutAttr>(lhs.getLayout());
+  bool rhsIsStrided = llvm::isa<StridedLayoutAttr>(rhs.getLayout());
+  if (lhsIsStrided == rhsIsStrided)
+    return false;
+  auto mapAttr = llvm::dyn_cast<AffineMapAttr>(lhsIsStrided ? rhs.getLayout()
+                                                            : lhs.getLayout());
+  if (!mapAttr || mapAttr.getValue().getNumResults() != 1)
+    return false;
+  AffineMap m = mapAttr.getValue();
+  AffineMap stridedMap =
+      (lhsIsStrided ? lhs.getLayout() : rhs.getLayout()).getAffineMap();
+  if (m.getNumSymbols() != stridedMap.getNumSymbols())
+    return false;
+  return simplifyAffineExpr(m.getResult(0) - stridedMap.getResult(0),
+                            m.getNumDims(), m.getNumSymbols()) ==
+         getAffineConstantExpr(0, lhs.getContext());
+}
+
 LogicalResult TransposeOp::verify() {
   if (!getPermutation().isPermutation())
     return emitOpError("expected a permutation map");
@@ -3925,7 +3953,8 @@ LogicalResult TransposeOp::verify() {
   auto canonicalResultType = inferTransposeResultType(srcType, getPermutation())
                                  .canonicalizeStridedLayout();
 
-  if (resultType.canonicalizeStridedLayout() != canonicalResultType)
+  if (!hasEquivalentTransposeLayout(resultType.canonicalizeStridedLayout(),
+                                    canonicalResultType))
     return emitOpError("result type ")
            << resultType
            << " is not equivalent to the canonical transposed input type "
@@ -3946,8 +3975,9 @@ OpFoldResult TransposeOp::fold(FoldAdaptor) {
     auto inferredType = inferTransposeResultType(
         llvm::cast<MemRefType>(otherTransposeOp.getIn().getType()),
         composedPermutation);
-    if (inferredType.canonicalizeStridedLayout() !=
-        llvm::cast<MemRefType>(getType()).canonicalizeStridedLayout())
+    if (!hasEquivalentTransposeLayout(
+            inferredType.canonicalizeStridedLayout(),
+            llvm::cast<MemRefType>(getType()).canonicalizeStridedLayout()))
       return {};
     getInMutable().assign(otherTransposeOp.getIn());
     setPermutation(composedPermutation);

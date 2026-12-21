@@ -687,3 +687,20 @@ func.func @memref_transpose_unit_dims_dynamic(%src : memref<?x?x1x1xf32>) -> mem
   %dst = memref.transpose %src (i, j, k, l) -> (i, j, l, k) : memref<?x?x1x1xf32> to memref<?x?x1x1xf32>
   return %dst : memref<?x?x1x1xf32>
 }
+
+// CHECK-LABEL: func @memref_transpose_strided_to_affine_map
+func.func @memref_transpose_strided_to_affine_map(%src : memref<?x?xf32, strided<[1, ?]>>) -> memref<?x?xf32, affine_map<(d0, d1)[s0] -> (d1 + d0 * s0)>> {
+  %dst = memref.transpose %src (i, j) -> (j, i) : memref<?x?xf32, strided<[1, ?]>> to memref<?x?xf32, affine_map<(d0, d1)[s0] -> (d1 + d0 * s0)>>
+  return %dst : memref<?x?xf32, affine_map<(d0, d1)[s0] -> (d1 + d0 * s0)>>
+}
+
+// CHECK-LABEL: func @memref_transpose_0d
+func.func @memref_transpose_0d(
+    %src0 : memref<f32>,
+    %src1 : memref<f32, strided<[], offset: 4>>,
+    %src2 : memref<f32, strided<[], offset: ?>>) {
+  %0 = memref.transpose %src1 () -> () : memref<f32, strided<[], offset: 4>> to memref<f32, affine_map<() -> (4)>>
+  %1 = memref.transpose %src2 () -> () : memref<f32, strided<[], offset: ?>> to memref<f32, affine_map<()[s0] -> (s0)>>
+  %2 = memref.transpose %src0 () -> () : memref<f32> to memref<f32, affine_map<() -> (0)>>
+  return
+}

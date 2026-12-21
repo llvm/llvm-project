@@ -398,9 +398,7 @@ static Value rankReducingSubviewDroppingUnitDims(PatternRewriter &rewriter,
                                     rewriter.getIndexAttr(1));
   MemRefType rankReducedType = memref::SubViewOp::inferRankReducedResultType(
       targetShape, inputType, offsets, sizes, strides);
-  MemRefType canonicalType = rankReducedType.canonicalizeStridedLayout();
-  MemRefType resultType =
-      canonicalType.getLayout().isIdentity() ? canonicalType : rankReducedType;
+  MemRefType resultType = rankReducedType.canonicalizeStridedLayout();
   return memref::SubViewOp::create(rewriter, loc, resultType, input, offsets,
                                    sizes, strides);
 }

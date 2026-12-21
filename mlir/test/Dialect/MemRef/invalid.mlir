@@ -142,14 +142,14 @@ func.func @transpose_bad_rank(%v : memref<?x?xf32, affine_map<(i, j)[off, M]->(o
 // -----
 
 func.func @transpose_wrong_type(%v : memref<?x?xf32, affine_map<(i, j)[off, M]->(off + M * i + j)>>) {
-  // expected-error @+1 {{result type 'memref<?x?xf32, affine_map<(d0, d1)[s0, s1] -> (d0 * s1 + s0 + d1)>>' is not equivalent to the canonical transposed input type 'memref<?x?xf32, affine_map<(d0, d1)[s0, s1] -> (d0 + s0 + d1 * s1)>>'}}
+  // expected-error @+1 {{result type 'memref<?x?xf32, affine_map<(d0, d1)[s0, s1] -> (d0 * s1 + s0 + d1)>>' is not equivalent to the canonical transposed input type 'memref<?x?xf32, strided<[1, ?], offset: ?>>'}}
   memref.transpose %v (i, j) -> (j, i) : memref<?x?xf32, affine_map<(i, j)[off, M]->(off + M * i + j)>> to memref<?x?xf32, affine_map<(i, j)[off, M]->(off + M * i + j)>>
 }
 
 // -----
 
 func.func @transpose_dynamic_stride_to_identity(%v : memref<?x?x128xf32, strided<[128, ?, 1]>>) {
-  // expected-error @+1 {{result type 'memref<?x?x128xf32>' is not equivalent to the canonical transposed input type 'memref<?x?x128xf32, affine_map<(d0, d1, d2)[s0] -> (d0 * s0 + d1 * 128 + d2)>>'}}
+  // expected-error @+1 {{result type 'memref<?x?x128xf32>' is not equivalent to the canonical transposed input type 'memref<?x?x128xf32, strided<[?, 128, 1]>>'}}
   memref.transpose %v (i, j, k) -> (j, i, k) : memref<?x?x128xf32, strided<[128, ?, 1]>> to memref<?x?x128xf32>
 }
 
@@ -163,22 +163,50 @@ func.func @transpose_identity_affine_dynamic_stride_to_identity(%v : memref<?x?x
 // -----
 
 func.func @transpose_zero_inner_dim_to_identity(%v : memref<4x0x4xf32, strided<[?, 4, 1]>>) {
-  // expected-error @+1 {{result type 'memref<4x0x4xf32>' is not equivalent to the canonical transposed input type 'memref<4x0x4xf32, affine_map<(d0, d1, d2)[s0] -> (d0 * s0 + d1 * 4 + d2)>>'}}
+  // expected-error @+1 {{result type 'memref<4x0x4xf32>' is not equivalent to the canonical transposed input type 'memref<4x0x4xf32, strided<[?, 4, 1]>>'}}
   memref.transpose %v (i, j, k) -> (i, j, k) : memref<4x0x4xf32, strided<[?, 4, 1]>> to memref<4x0x4xf32>
 }
 
 // -----
 
 func.func @transpose_overflowing_inner_dim_to_identity(%v : memref<2x4611686018427387904x4xf32, strided<[?, 4, 1]>>) {
-  // expected-error @+1 {{result type 'memref<2x4611686018427387904x4xf32>' is not equivalent to the canonical transposed input type 'memref<2x4611686018427387904x4xf32, affine_map<(d0, d1, d2)[s0] -> (d0 * s0 + d1 * 4 + d2)>>'}}
+  // expected-error @+1 {{result type 'memref<2x4611686018427387904x4xf32>' is not equivalent to the canonical transposed input type 'memref<2x4611686018427387904x4xf32, strided<[?, 4, 1]>>'}}
   memref.transpose %v (i, j, k) -> (i, j, k) : memref<2x4611686018427387904x4xf32, strided<[?, 4, 1]>> to memref<2x4611686018427387904x4xf32>
 }
 
 // -----
 
 func.func @transpose_non_identity_unit_dims_wrong_strides(%v : memref<?x?x1x1xf32, strided<[?, 4, 2, 1]>>) {
-  // expected-error @+1 {{result type 'memref<?x?x1x1xf32, strided<[?, 4, 2, 1]>>' is not equivalent to the canonical transposed input type 'memref<?x?x1x1xf32, affine_map<(d0, d1, d2, d3)[s0] -> (d0 * s0 + d1 * 4 + d2 + d3 * 2)>>'}}
+  // expected-error @+1 {{result type 'memref<?x?x1x1xf32, strided<[?, 4, 2, 1]>>' is not equivalent to the canonical transposed input type 'memref<?x?x1x1xf32, strided<[?, 4, 1, 2]>>'}}
   memref.transpose %v (i, j, k, l) -> (i, j, l, k) : memref<?x?x1x1xf32, strided<[?, 4, 2, 1]>> to memref<?x?x1x1xf32, strided<[?, 4, 2, 1]>>
+}
+
+// -----
+
+func.func @transpose_shared_symbol_keeps_affine_map(%v : memref<?x?xf32, affine_map<(d0, d1)[s0] -> (d0 * s0 + d1 * s0)>>) {
+  // expected-error @+1 {{result type 'memref<?x?xf32, strided<[?, ?]>>' is not equivalent to the canonical transposed input type 'memref<?x?xf32, affine_map<(d0, d1)[s0] -> (d0 * s0 + d1 * s0)>>'}}
+  memref.transpose %v (i, j) -> (i, j) : memref<?x?xf32, affine_map<(d0, d1)[s0] -> (d0 * s0 + d1 * s0)>> to memref<?x?xf32, strided<[?, ?]>>
+}
+
+// -----
+
+func.func @transpose_unused_symbol_preserved(%v : memref<4x8xf32, affine_map<(d0, d1)[s0] -> (d0 * 8 + d1)>>) {
+  // expected-error @+1 {{result type 'memref<4x8xf32>' is not equivalent to the canonical transposed input type 'memref<4x8xf32, affine_map<(d0, d1)[s0] -> (d0 * 8 + d1)>>'}}
+  memref.transpose %v (i, j) -> (i, j) : memref<4x8xf32, affine_map<(d0, d1)[s0] -> (d0 * 8 + d1)>> to memref<4x8xf32>
+}
+
+// -----
+
+func.func @transpose_reordered_symbols_keeps_affine_map(%v : memref<?xf32, affine_map<(d0)[s0, s1] -> (d0 * s0 + s1)>>) {
+  // expected-error @+1 {{result type 'memref<?xf32, strided<[?], offset: ?>>' is not equivalent to the canonical transposed input type 'memref<?xf32, affine_map<(d0)[s0, s1] -> (d0 * s0 + s1)>>'}}
+  memref.transpose %v (i) -> (i) : memref<?xf32, affine_map<(d0)[s0, s1] -> (d0 * s0 + s1)>> to memref<?xf32, strided<[?], offset: ?>>
+}
+
+// -----
+
+func.func @transpose_0d_offset_mismatch(%v : memref<f32, strided<[], offset: 4>>) {
+  // expected-error @+1 {{result type 'memref<f32, affine_map<() -> (8)>>' is not equivalent to the canonical transposed input type 'memref<f32, strided<[], offset: 4>>'}}
+  memref.transpose %v () -> () : memref<f32, strided<[], offset: 4>> to memref<f32, affine_map<() -> (8)>>
 }
 
 // -----
