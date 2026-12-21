@@ -581,9 +581,13 @@ void MLInlineAdvice::reportContextForRemark(
     DiagnosticInfoOptimizationBase &OR) {
   using namespace ore;
   OR << NV("Callee", Callee->getName());
-  for (size_t I = 0; I < getAdvisor()->getFeatureMap().size(); ++I)
-    OR << NV(getAdvisor()->getFeatureMap()[I].name(),
-             *getAdvisor()->getModelRunner().getTensor<int64_t>(I));
+  const std::vector<TensorSpec> &Features = getAdvisor()->getFeatureMap();
+  for (size_t I = 0; I < Features.size(); ++I)
+    OR << NV(Features[I].name(),
+             tensorValueToString(
+                 static_cast<const char *>(
+                     getAdvisor()->getModelRunner().getTensorUntyped(I)),
+                 Features[I]));
   OR << NV("ShouldInline", isInliningRecommended());
 }
 
