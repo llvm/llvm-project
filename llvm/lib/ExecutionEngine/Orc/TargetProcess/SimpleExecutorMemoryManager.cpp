@@ -49,7 +49,38 @@ SimpleExecutorMemoryManager::initialize(tpctypes::FinalizeRequest &FR) {
                                      inconvertibleErrorCode());
   }
 
+  // Compute the range covered by the segments, and validate the segments and
+  // that range before writing to memory or running finalize actions.
   ExecutorAddrRange RR(FR.Segments.front().Addr, FR.Segments.front().Addr);
+  for (auto &Seg : FR.Segments) {
+    if (LLVM_UNLIKELY(Seg.Size < Seg.Content.size()))
+      return make_error<StringError>(
+          formatv("Segment {0:x} content size ({1:x} bytes) "
+                  "exceeds segment size ({2:x} bytes)",
+                  Seg.Addr.getValue(), Seg.Content.size(), Seg.Size),
+          inconvertibleErrorCode());
+    RR.Start = std::min(RR.Start, Seg.Addr);
+    RR.End = std::max(RR.End, Seg.Addr + Seg.Size);
+  }
+
+  // Claim the region. This validates RR (see createRegionInfo), and prevents
+  // concurrent initialize calls from claiming overlapping regions while we
+  // write to memory and run finalize actions below.
+  {
+    std::lock_guard<std::mutex> Lock(M);
+    if (auto Region = createRegionInfo(RR, "In initialize"); !Region)
+      return Region.takeError();
+  }
+
+  // If initialization fails, remove the claimed region so that its range can
+  // be reused.
+  llvm::scope_exit RemoveRegion([&]() {
+    std::lock_guard<std::mutex> Lock(M);
+    if (auto Slab = getSlabInfo(RR, "In initialize"))
+      Slab->Regions.erase(RR.Start);
+    else // The slab was released concurrently, taking the region with it.
+      consumeError(Slab.takeError());
+  });
 
   std::vector<sys::MemoryBlock> MBsToReset;
   llvm::scope_exit ResetMBs([&]() {
@@ -62,24 +93,6 @@ SimpleExecutorMemoryManager::initialize(tpctypes::FinalizeRequest &FR) {
 
   // Copy content and apply permissions.
   for (auto &Seg : FR.Segments) {
-    RR.Start = std::min(RR.Start, Seg.Addr);
-    RR.End = std::max(RR.End, Seg.Addr + Seg.Size);
-
-    // Check segment ranges.
-    if (LLVM_UNLIKELY(Seg.Size < Seg.Content.size()))
-      return make_error<StringError>(
-          formatv("Segment {0:x} content size ({1:x} bytes) "
-                  "exceeds segment size ({2:x} bytes)",
-                  Seg.Addr.getValue(), Seg.Content.size(), Seg.Size),
-          inconvertibleErrorCode());
-    ExecutorAddr SegEnd = Seg.Addr + ExecutorAddrDiff(Seg.Size);
-    if (LLVM_UNLIKELY(Seg.Addr < RR.Start || SegEnd > RR.End))
-      return make_error<StringError>(
-          formatv("Segment {0:x} -- {1:x} crosses boundary of "
-                  "allocation {2:x} -- {3:x}",
-                  Seg.Addr, SegEnd, RR.Start, RR.End),
-          inconvertibleErrorCode());
-
     char *Mem = Seg.Addr.toPtr<char *>();
     if (!Seg.Content.empty())
       memcpy(Mem, Seg.Content.data(), Seg.Content.size());
@@ -101,15 +114,21 @@ SimpleExecutorMemoryManager::initialize(tpctypes::FinalizeRequest &FR) {
   if (!DeallocActions)
     return DeallocActions.takeError();
 
+  // Commit the region. Finding it can only fail if the slab was released
+  // concurrently, in which case we run the deallocation actions immediately.
   {
-    std::lock_guard<std::mutex> Lock(M);
-    auto Region = createRegionInfo(RR, "In initialize");
-    if (!Region)
-      return Region.takeError();
+    std::unique_lock<std::mutex> Lock(M);
+    auto Region = getRegionInfo(RR.Start, "In initialize");
+    if (!Region) {
+      Lock.unlock();
+      return joinErrors(Region.takeError(),
+                        runDeallocActions(*DeallocActions));
+    }
     Region->DeallocActions = std::move(*DeallocActions);
   }
 
   // Successful initialization.
+  RemoveRegion.release();
   ResetMBs.release();
 
   return RR.Start;
