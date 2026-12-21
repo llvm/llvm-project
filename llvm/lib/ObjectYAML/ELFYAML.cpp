@@ -290,6 +290,7 @@ void ScalarBitSetTraits<ELFYAML::ELF_EF>::bitset(IO &IO,
     BCaseMask(EF_MIPS_MACH_3900, EF_MIPS_MACH);
     BCaseMask(EF_MIPS_MACH_4010, EF_MIPS_MACH);
     BCaseMask(EF_MIPS_MACH_4100, EF_MIPS_MACH);
+    BCaseMask(EF_MIPS_MACH_ALLEGREX, EF_MIPS_MACH);
     BCaseMask(EF_MIPS_MACH_4650, EF_MIPS_MACH);
     BCaseMask(EF_MIPS_MACH_4120, EF_MIPS_MACH);
     BCaseMask(EF_MIPS_MACH_4111, EF_MIPS_MACH);
@@ -910,6 +911,7 @@ void ScalarEnumerationTraits<ELFYAML::MIPS_AFL_EXT>::enumeration(
   ECase(EXT_LOONGSON_2E);
   ECase(EXT_LOONGSON_2F);
   ECase(EXT_OCTEON3);
+  ECase(EXT_ALLEGREX);
 #undef ECase
 }
 

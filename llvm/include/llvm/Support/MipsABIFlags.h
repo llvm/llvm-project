@@ -67,7 +67,8 @@ enum AFL_EXT {
   AFL_EXT_5500 = 16,        // NEC VR5500 instruction
   AFL_EXT_LOONGSON_2E = 17, // ST Microelectronics Loongson 2E
   AFL_EXT_LOONGSON_2F = 18, // ST Microelectronics Loongson 2F
-  AFL_EXT_OCTEON3 = 19      // Cavium Networks Octeon3
+  AFL_EXT_OCTEON3 = 19,     // Cavium Networks Octeon3
+  AFL_EXT_ALLEGREX = 21     // Sony PSP Allegrex
 };
 
 // Values for the flags1 word of an ABI flags structure.

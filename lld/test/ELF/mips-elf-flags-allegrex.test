@@ -1,0 +1,50 @@
+# REQUIRES: mips
+## Allegrex objects can be linked with MIPS I and MIPS II objects, and the
+## output keeps the Allegrex flags. MIPS III and MIPS32 objects cannot be
+## linked with them.
+
+# RUN: yaml2obj --docnum=1 %s -o %t-allegrex.o
+# RUN: yaml2obj --docnum=2 -DARCH=EF_MIPS_ARCH_1 %s -o %t-mips1.o
+# RUN: yaml2obj --docnum=2 -DARCH=EF_MIPS_ARCH_2 %s -o %t-mips2.o
+# RUN: yaml2obj --docnum=2 -DARCH=EF_MIPS_ARCH_3 %s -o %t-mips3.o
+# RUN: yaml2obj --docnum=2 -DARCH=EF_MIPS_ARCH_32 %s -o %t-mips32.o
+
+# RUN: ld.lld -r %t-allegrex.o %t-mips1.o %t-mips2.o -o %t1.o
+# RUN: llvm-readobj -h %t1.o | FileCheck %s
+# RUN: ld.lld -r %t-mips1.o %t-mips2.o %t-allegrex.o -o %t2.o
+# RUN: llvm-readobj -h %t2.o | FileCheck %s
+
+# CHECK:      Flags [
+# CHECK-NEXT:   EF_MIPS_ABI_O32
+# CHECK-NEXT:   EF_MIPS_ARCH_2
+# CHECK-NEXT:   EF_MIPS_MACH_ALLEGREX
+# CHECK-NEXT: ]
+
+# RUN: not ld.lld -r %t-allegrex.o %t-mips3.o -o /dev/null 2>&1 \
+# RUN:   | FileCheck %s --check-prefix=MIPS3
+# RUN: not ld.lld -r %t-allegrex.o %t-mips32.o -o /dev/null 2>&1 \
+# RUN:   | FileCheck %s --check-prefix=MIPS32
+
+# MIPS3:      error: incompatible target ISA:
+# MIPS3-NEXT: >>> {{.+}}allegrex.o: mips2 (allegrex)
+# MIPS3-NEXT: >>> {{.+}}mips3.o: mips3
+
+# MIPS32:      error: incompatible target ISA:
+# MIPS32-NEXT: >>> {{.+}}allegrex.o: mips2 (allegrex)
+# MIPS32-NEXT: >>> {{.+}}mips32.o: mips32
+
+--- !ELF
+FileHeader:
+  Class:   ELFCLASS32
+  Data:    ELFDATA2LSB
+  Type:    ET_REL
+  Machine: EM_MIPS
+  Flags:   [ EF_MIPS_ABI_O32, EF_MIPS_ARCH_2, EF_MIPS_MACH_ALLEGREX ]
+
+--- !ELF
+FileHeader:
+  Class:   ELFCLASS32
+  Data:    ELFDATA2LSB
+  Type:    ET_REL
+  Machine: EM_MIPS
+  Flags:   [ EF_MIPS_ABI_O32, [[ARCH]] ]

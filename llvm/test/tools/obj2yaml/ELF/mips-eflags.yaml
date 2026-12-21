@@ -100,6 +100,8 @@ FileHeader:
 # RUN: obj2yaml %t-mach-ls2f | FileCheck %s -DMACH=EF_MIPS_MACH_LS2F --check-prefix=MACH
 # RUN: yaml2obj --docnum=23 %s -o %t-mach-ls3a
 # RUN: obj2yaml %t-mach-ls3a | FileCheck %s -DMACH=EF_MIPS_MACH_LS3A --check-prefix=MACH
+# RUN: yaml2obj --docnum=36 %s -o %t-mach-allegrex
+# RUN: obj2yaml %t-mach-allegrex | FileCheck %s -DMACH=EF_MIPS_MACH_ALLEGREX --check-prefix=MACH
 
 # MACH: Flags: [ [[MACH]], EF_MIPS_ARCH_1 ]
 
@@ -378,3 +380,12 @@ FileHeader:
   Type:    ET_REL
   Machine: EM_MIPS
   Flags:   [ EF_MIPS_ARCH_64R6 ]
+
+## EF_MIPS_MACH_ALLEGREX, for the EF_MIPS_MACH tests above.
+--- !ELF
+FileHeader:
+  Class:   ELFCLASS32
+  Data:    ELFDATA2LSB
+  Type:    ET_REL
+  Machine: EM_MIPS
+  Flags:   [ EF_MIPS_MACH_ALLEGREX ]
