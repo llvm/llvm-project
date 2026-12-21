@@ -14,7 +14,8 @@ def table(ir):
         number: (symbol, int(value))
         for number, symbol, value in re.findall(
             r'^!(\d+) = !\{!"([^"]+)", !"[^"]*", i32 \d+, i32 (-?\d+), !"[^"]*"\}',
-            ir, re.M,
+            ir,
+            re.M,
         )
     }
     records = {}
@@ -43,17 +44,17 @@ for ir in (early, late):
     assert owner in records, "type checking lost"
     assert method not in records, "member specialization compared directly"
     assert owner_method in records, "primary member template not collected"
-assert table(early)[owner_method] == table(late)[owner_method], (
-    "early/late template hash differs"
-)
+assert (
+    table(early)[owner_method] == table(late)[owner_method]
+), "early/late template hash differs"
 
 default_box = "_ZTS10DefaultBox"
 default_method = "_ZN10DefaultBox6sampleIlEEii"
 for ir in (explicit, default, default_changed):
     assert default_method not in table(ir), "member specialization compared directly"
-assert table(explicit)[default_box] == table(default)[default_box], (
-    "default use differs"
-)
-assert table(explicit)[default_box] != table(default_changed)[default_box], (
-    "default argument change ignored"
-)
+assert (
+    table(explicit)[default_box] == table(default)[default_box]
+), "default use differs"
+assert (
+    table(explicit)[default_box] != table(default_changed)[default_box]
+), "default argument change ignored"
