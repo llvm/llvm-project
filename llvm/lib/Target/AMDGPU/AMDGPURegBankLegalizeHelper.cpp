@@ -1154,17 +1154,20 @@ bool RegBankLegalizeHelper::lowerExtrVecEltToSel(MachineInstr &MI) {
   LLT VecTy = MRI.getType(Src);
   LLT ScalarTy = VecTy.getScalarType();
   unsigned NumElts = VecTy.getNumElements();
-  MachineRegisterInfo::VRegAttrs VgprRB_EltTy = {VgprRB, ScalarTy};
+  const RegisterBank *SrcRB = MRI.getRegBank(Src);
+  bool IsSGPR = SrcRB == SgprRB;
+  MachineRegisterInfo::VRegAttrs SrcRB_EltTy = {SrcRB, ScalarTy};
 
-  auto Unmerge = B.buildUnmerge(VgprRB_EltTy, Src);
+  auto Unmerge = B.buildUnmerge(SrcRB_EltTy, Src);
 
-  if (ScalarTy.getSizeInBits() == 32) {
+  if (IsSGPR || ScalarTy.getSizeInBits() == 32) {
+    MachineRegisterInfo::VRegAttrs CmpTy = IsSGPR ? SgprRB_I32 : VccRB_S1;
     Register PrevSelect = Unmerge.getReg(0);
     for (unsigned I = 1; I < NumElts; ++I) {
       auto IdxConst = B.buildConstant({SgprRB, MRI.getType(Idx)}, I);
-      auto Cmp = B.buildICmp(CmpInst::ICMP_EQ, VccRB_S1, Idx, IdxConst);
+      auto Cmp = B.buildICmp(CmpInst::ICMP_EQ, CmpTy, Idx, IdxConst);
       PrevSelect =
-          B.buildSelect(VgprRB_EltTy, Cmp, Unmerge.getReg(I), PrevSelect)
+          B.buildSelect(SrcRB_EltTy, Cmp, Unmerge.getReg(I), PrevSelect)
               .getReg(0);
     }
     B.buildCopy(Dst, PrevSelect);
