@@ -5269,17 +5269,30 @@ void ASTContext::collectLifetimeArgs(QualType T,
   while (true) {
     if (T.isNull())
       return;
+    // A template parameter of SubstClass, or of a class template
+    // specialization SubstClass is nested in, stands for that class's
+    // invented lifetime parameters, which SubstClass has too.
     if (const auto *ST = dyn_cast<SubstTemplateTypeParmType>(T.getTypePtr());
-        ST && SubstClass && ST->getAssociatedDecl() == SubstClass &&
-        !ST->getPackIndex()) {
-      if (std::optional<unsigned> Base =
-              getInventedClassLifetimeBase(SubstClass, ST->getIndex())) {
-        SmallVector<LifetimeArg, 4> Replacement;
-        collectLifetimeArgs(ST->getReplacementType().getCanonicalType(),
-                            Replacement);
-        for (unsigned K = 0; K != Replacement.size(); ++K)
-          Args.push_back(LifetimeArg::getClassParam(*Base + K, nullptr));
-        return;
+        ST && SubstClass && !ST->getPackIndex()) {
+      if (const auto *Owner =
+              dyn_cast<CXXRecordDecl>(ST->getAssociatedDecl())) {
+        std::optional<unsigned> Within =
+            getEnclosingInventedLifetimeBase(SubstClass, Owner);
+        std::optional<unsigned> InOwner =
+            Within ? getInventedClassLifetimeBase(Owner, ST->getIndex())
+                   : std::nullopt;
+        if (InOwner) {
+          unsigned OwnerNamed = 0;
+          if (auto Names = getClassLifetimeParams(Owner))
+            OwnerNamed = Names->size();
+          unsigned Base = *Within + (*InOwner - OwnerNamed);
+          SmallVector<LifetimeArg, 4> Replacement;
+          collectLifetimeArgs(ST->getReplacementType().getCanonicalType(),
+                              Replacement);
+          for (unsigned K = 0; K != Replacement.size(); ++K)
+            Args.push_back(LifetimeArg::getClassParam(Base + K, nullptr));
+          return;
+        }
       }
     }
     if (const auto *LBT = dyn_cast<LifetimeBoundType>(T.getTypePtr())) {
@@ -5294,9 +5307,12 @@ void ASTContext::collectLifetimeArgs(QualType T,
       // A class type: its written arguments, then what it has without them
       // for any parameters left unspecified.
       SmallVector<LifetimeArg, 4> Defaults;
-      if (const auto *RD = Inner->getAsCXXRecordDecl())
-        collectClassLifetimeDefaults(RD, findTemplateSpecialization(Inner),
-                                     Defaults, SubstClass);
+      if (const auto *RD = Inner->getAsCXXRecordDecl()) {
+        const TemplateSpecializationType *TST =
+            findTemplateSpecialization(Inner);
+        collectClassLifetimeDefaults(RD, TST, Defaults, SubstClass,
+                                     /*WithoutTemplateArgs=*/!TST);
+      }
       Args.append(Written.begin(), Written.end());
       for (size_t I = Written.size(); I < Defaults.size(); ++I)
         Args.push_back(Defaults[I]);
@@ -5345,7 +5361,8 @@ void ASTContext::collectLifetimeArgs(QualType T,
       continue;
     }
     if (const auto *RD = Ty->getAsCXXRecordDecl())
-      collectClassLifetimeDefaults(RD, nullptr, Args, SubstClass);
+      collectClassLifetimeDefaults(RD, nullptr, Args, SubstClass,
+                                   /*WithoutTemplateArgs=*/true);
     // Function types carry their own lifetime parameterization.
     return;
   }
@@ -5680,6 +5697,14 @@ ASTContext::findTemplateSpecialization(QualType T) const {
   return ::findTemplateSpecialization(*this, T);
 }
 
+/// Whether \p RD has the invented lifetime parameters of the class template
+/// specializations it is nested in. A record the compiler makes (a choice's
+/// storage union) or an unnamed one (an anonymous struct or union) has not:
+/// the class containing it uses the template arguments in it directly.
+static bool inheritsEnclosingLifetimes(const CXXRecordDecl *RD) {
+  return !RD->isLambda() && !RD->isImplicit() && RD->getIdentifier();
+}
+
 unsigned ASTContext::getNumClassLifetimeParams(const CXXRecordDecl *RD) const {
   // Without borrow types or classes with lifetime parameters, no class has
   // lifetime parameters. This keeps ordinary C++ code off the paths below.
@@ -5713,12 +5738,44 @@ unsigned ASTContext::getNumClassLifetimeParams(const CXXRecordDecl *RD) const {
   unsigned Num = 0;
   if (auto Named = getClassLifetimeParams(RD))
     Num = Named->size();
+  Num += getOwnInventedClassLifetimes(RD);
+  if (!inheritsEnclosingLifetimes(RD))
+    return Num;
+  for (const DeclContext *DC = RD->getDeclContext();
+       const auto *Enclosing = dyn_cast<CXXRecordDecl>(DC);
+       DC = DC->getParent())
+    Num += getOwnInventedClassLifetimes(Enclosing);
+  return Num;
+}
+
+std::optional<unsigned> ASTContext::getEnclosingInventedLifetimeBase(
+    const CXXRecordDecl *Within, const CXXRecordDecl *Enclosing) const {
+  const Decl *Target = Enclosing->getCanonicalDecl();
+  unsigned Named = 0;
+  if (auto Names = getClassLifetimeParams(Within))
+    Named = Names->size();
+  if (Within->getCanonicalDecl() == Target)
+    return Named;
+  if (!inheritsEnclosingLifetimes(Within))
+    return std::nullopt;
+  unsigned Base = Named + getOwnInventedClassLifetimes(Within);
+  for (const DeclContext *DC = Within->getDeclContext();
+       const auto *Outer = dyn_cast<CXXRecordDecl>(DC); DC = DC->getParent()) {
+    if (Outer->getCanonicalDecl() == Target)
+      return Base;
+    Base += getOwnInventedClassLifetimes(Outer);
+  }
+  return std::nullopt;
+}
+
+unsigned
+ASTContext::getOwnInventedClassLifetimes(const CXXRecordDecl *RD) const {
   const auto *Spec = dyn_cast<ClassTemplateSpecializationDecl>(RD);
   if (!Spec)
-    return Num;
+    return 0;
   auto It = SafeCxxInventedClassLifetimes.find(Spec);
   if (It != SafeCxxInventedClassLifetimes.end())
-    return Num + It->second;
+    return It->second;
   unsigned Invented = 0;
   SmallVector<LifetimeArg, 4> Scratch;
   auto Count = [&](const TemplateArgument &Arg) {
@@ -5736,22 +5793,70 @@ unsigned ASTContext::getNumClassLifetimeParams(const CXXRecordDecl *RD) const {
       Count(Arg);
   }
   SafeCxxInventedClassLifetimes[Spec] = Invented;
-  return Num + Invented;
+  return Invented;
 }
 
 void ASTContext::collectClassLifetimeDefaults(
     const CXXRecordDecl *RD, const TemplateSpecializationType *TST,
-    SmallVectorImpl<LifetimeArg> &Args,
-    const CXXRecordDecl *SubstClass) const {
+    SmallVectorImpl<LifetimeArg> &Args, const CXXRecordDecl *SubstClass,
+    bool WithoutTemplateArgs) const {
   // Without written template arguments, or without invented lifetimes to
   // hoist onto, every lifetime is unbound; the count is cached per
   // specialization. Returning here keeps the walk over written arguments,
   // which are sugared and not cached, off ordinary template code: nested
   // specializations would otherwise be visited once per path to them.
-  unsigned Total = getNumClassLifetimeParams(RD);
+  if (RD->isLambda()) {
+    Args.append(getNumClassLifetimeParams(RD), LifetimeArg::getUnbound());
+    return;
+  }
+  // Named without template arguments within the class or a class nested
+  // in it, the class is its injected class name (which instantiation turns
+  // into the specialization's type, without the arguments): the class with
+  // its own template arguments, whose invented lifetimes are those that
+  // writing the arguments out would give.
+  std::optional<unsigned> Self =
+      WithoutTemplateArgs && SubstClass
+          ? getEnclosingInventedLifetimeBase(SubstClass, RD)
+          : std::nullopt;
+  if (Self) {
+    unsigned NumNamed = 0;
+    if (auto Named = getClassLifetimeParams(RD))
+      NumNamed = Named->size();
+    Args.append(NumNamed, LifetimeArg::getUnbound());
+    for (unsigned K = 0, N = getOwnInventedClassLifetimes(RD); K != N; ++K)
+      Args.push_back(LifetimeArg::getClassParam(*Self + K, nullptr));
+  } else {
+    collectOwnClassLifetimeDefaults(RD, TST, Args, SubstClass);
+  }
+  if (!inheritsEnclosingLifetimes(RD))
+    return;
+
+  // The invented lifetimes of the class template specializations RD is
+  // nested in. Named from within one of them (or from a class nested in
+  // it), they are that class's own; otherwise they are unbound.
+  for (const DeclContext *DC = RD->getDeclContext();
+       const auto *Enclosing = dyn_cast<CXXRecordDecl>(DC);
+       DC = DC->getParent()) {
+    unsigned N = getOwnInventedClassLifetimes(Enclosing);
+    if (N == 0)
+      continue;
+    std::optional<unsigned> Base =
+        SubstClass ? getEnclosingInventedLifetimeBase(SubstClass, Enclosing)
+                   : std::nullopt;
+    for (unsigned K = 0; K != N; ++K)
+      Args.push_back(Base ? LifetimeArg::getClassParam(*Base + K, nullptr)
+                          : LifetimeArg::getUnbound());
+  }
+}
+
+void ASTContext::collectOwnClassLifetimeDefaults(
+    const CXXRecordDecl *RD, const TemplateSpecializationType *TST,
+    SmallVectorImpl<LifetimeArg> &Args,
+    const CXXRecordDecl *SubstClass) const {
   unsigned NumNamed = 0;
   if (auto Named = getClassLifetimeParams(RD))
     NumNamed = Named->size();
+  unsigned Total = NumNamed + getOwnInventedClassLifetimes(RD);
   const auto *Spec = dyn_cast<ClassTemplateSpecializationDecl>(RD);
   if (!TST || !Spec || Total == NumNamed) {
     Args.append(Total, LifetimeArg::getUnbound());

@@ -1503,11 +1503,24 @@ private:
   /// Safe C++: append the lifetime arguments of the class type \p RD with no
   /// written lifetime arguments: Unbound for each named parameter, then for
   /// each invented one the lifetime argument written on the template argument
-  /// in \p TST (if any), or Unbound.
+  /// in \p TST (if any), or Unbound; then the invented lifetimes of the
+  /// class template specializations \p RD is nested in, as \p SubstClass's
+  /// own when it is one of them or nested in one, or Unbound. With
+  /// \p WithoutTemplateArgs (the type names \p RD without template
+  /// arguments, as its injected class name does once instantiated), \p RD's
+  /// own invented lifetimes are \p SubstClass's in the same way.
   void collectClassLifetimeDefaults(const CXXRecordDecl *RD,
                                     const TemplateSpecializationType *TST,
                                     SmallVectorImpl<LifetimeArg> &Args,
-                                    const CXXRecordDecl *SubstClass) const;
+                                    const CXXRecordDecl *SubstClass,
+                                    bool WithoutTemplateArgs = false) const;
+
+  /// The part of collectClassLifetimeDefaults for \p RD's own named and
+  /// invented parameters.
+  void collectOwnClassLifetimeDefaults(const CXXRecordDecl *RD,
+                                       const TemplateSpecializationType *TST,
+                                       SmallVectorImpl<LifetimeArg> &Args,
+                                       const CXXRecordDecl *SubstClass) const;
 
   /// Safe C++: for each lifetime parameter of each class, whether it is
   /// invariant, once computed.
@@ -1541,6 +1554,18 @@ private:
   std::optional<unsigned> getInventedClassLifetimeBase(const CXXRecordDecl *RD,
                                                        unsigned Index) const;
 
+  /// Safe C++: how many lifetime parameters the class template
+  /// specialization \p RD invents for its own template arguments; 0 for a
+  /// class that is not one.
+  unsigned getOwnInventedClassLifetimes(const CXXRecordDecl *RD) const;
+
+  /// Safe C++: the index among the lifetime parameters of \p Within at
+  /// which the invented lifetime parameters of \p Enclosing start, when
+  /// \p Enclosing is \p Within or a class \p Within is nested in; or none.
+  std::optional<unsigned>
+  getEnclosingInventedLifetimeBase(const CXXRecordDecl *Within,
+                                   const CXXRecordDecl *Enclosing) const;
+
   /// The class template specialization type that \p T spells, looking
   /// through sugar, or null.
   const TemplateSpecializationType *
@@ -1571,6 +1596,9 @@ public:
   /// lifetime parameter per lifetime binder of each type template argument,
   /// in order. Lifetimes written on template arguments are not part of the
   /// specialization: they are lifetime arguments for the invented parameters.
+  /// A class nested in class template specializations then has the invented
+  /// parameters of each of them, innermost first, because its members can
+  /// name their template parameters (`ref_cell<T>::ref` holds a `T*`).
   unsigned getNumClassLifetimeParams(const CXXRecordDecl *RD) const;
 
   /// Safe C++: append the lifetime arguments on \p T to \p Args, in the order
