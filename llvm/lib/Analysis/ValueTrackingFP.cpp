@@ -264,16 +264,14 @@ computeKnownFPClassForFAddSub(const Operator *Op, const APInt &DemandedElts,
     DenormalMode Mode =
         F ? F->getDenormalMode(FltSem) : DenormalMode::getDynamic();
 
-    if (Self && IsAdd) {
-      Known = KnownFPClass::fadd_self(KnownLHS, RM, Mode, HasNSZ);
+    if (Self) {
+      Known = IsAdd ? KnownFPClass::fadd_self(KnownLHS, RM, Mode, HasNSZ)
+                    : KnownFPClass::fsub_self(KnownLHS, RM, Mode, HasNSZ);
     } else {
       // RHS is canonically cheaper to compute. Skip inspecting the LHS if
       // there's no point.
-
-      if (!Self) {
-        computeKnownFPClass(LHS, DemandedElts, InterestedSrcs, KnownLHS, Q,
-                            Depth + 1);
-      }
+      computeKnownFPClass(LHS, DemandedElts, InterestedSrcs, KnownLHS, Q,
+                          Depth + 1);
 
       if (const APFloat *CRHS; IsAdd && match(RHS, m_APFloat(CRHS))) {
         Known = KnownFPClass::fadd(KnownLHS, *CRHS, RM, Mode, HasNSZ);

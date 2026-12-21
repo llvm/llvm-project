@@ -440,6 +440,11 @@ public:
                                     RoundingMode RM, DenormalMode Mode,
                                     bool MayBeNSZ = true);
 
+  /// Report known values for fsub x, x
+  LLVM_ABI static KnownFPClass fsub_self(const KnownFPClass &Src,
+                                         RoundingMode RM, DenormalMode Mode,
+                                         bool MayBeNSZ = true);
+
   /// Report known values for fmul
   LLVM_ABI static KnownFPClass fmul(const KnownFPClass &LHS,
                                     const KnownFPClass &RHS, DenormalMode Mode);

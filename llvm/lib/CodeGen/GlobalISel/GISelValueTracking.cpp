@@ -2025,12 +2025,13 @@ void GISelValueTracking::computeKnownFPClass(Register R,
     if (HasNSZ && (InterestedSrcs & fcZero))
       InterestedSrcs |= fcZero;
 
-    // Special case fadd x, x (canonical form of fmul x, 2).
-    if (IsAdd && LHS == RHS && isGuaranteedNotToBeUndef(LHS, MRI, Depth + 1)) {
+    // Special case fadd x, x (canonical form of fmul x, 2) and fsub x, x.
+    if (LHS == RHS && isGuaranteedNotToBeUndef(LHS, MRI, Depth + 1)) {
       KnownFPClass KnownSelf;
       computeKnownFPClass(LHS, DemandedElts, InterestedSrcs, KnownSelf,
                           Depth + 1);
-      Known = KnownFPClass::fadd_self(KnownSelf, RM, Mode, HasNSZ);
+      Known = IsAdd ? KnownFPClass::fadd_self(KnownSelf, RM, Mode, HasNSZ)
+                    : KnownFPClass::fsub_self(KnownSelf, RM, Mode, HasNSZ);
       break;
     }
 
