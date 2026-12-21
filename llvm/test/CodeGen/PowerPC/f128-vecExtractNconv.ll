@@ -19,11 +19,13 @@ define void @sdwVecConv2qp(ptr nocapture %a, <2 x i64> %b) {
 ; CHECK-NEXT:    xscvsdqp v2, v2
 ; CHECK-NEXT:    stxv v2, 0(r3)
 ; CHECK-NEXT:    blr
-
+;
 ; CHECK-BE-LABEL: sdwVecConv2qp:
-; CHECK-BE:    xscvsdqp v2, v2
+; CHECK-BE:       # %bb.0: # %entry
+; CHECK-BE-NEXT:    xscvsdqp v2, v2
 ; CHECK-BE-NEXT:    stxv v2, 0(r3)
 ; CHECK-BE-NEXT:    blr
+
 entry:
   %vecext = extractelement <2 x i64> %b, i32 0
   %conv = sitofp i64 %vecext to fp128
@@ -38,13 +40,14 @@ define void @sdwVecConv2qp1(ptr nocapture %a, <2 x i64> %b) {
 ; CHECK-NEXT:    xscvsdqp v2, v2
 ; CHECK-NEXT:    stxv v2, 0(r3)
 ; CHECK-NEXT:    blr
-
+;
 ; CHECK-BE-LABEL: sdwVecConv2qp1:
 ; CHECK-BE:       # %bb.0: # %entry
 ; CHECK-BE-NEXT:    xxspltd v2, v2, 1
 ; CHECK-BE-NEXT:    xscvsdqp v2, v2
 ; CHECK-BE-NEXT:    stxv v2, 0(r3)
 ; CHECK-BE-NEXT:    blr
+
 entry:
   %vecext = extractelement <2 x i64> %b, i32 1
   %conv = sitofp i64 %vecext to fp128
@@ -62,6 +65,15 @@ define void @sdwVecConv2qp_02(ptr nocapture %a) {
 ; CHECK-NEXT:    xscvsdqp v2, v2
 ; CHECK-NEXT:    stxv v2, 0(r3)
 ; CHECK-NEXT:    blr
+;
+; CHECK-BE-LABEL: sdwVecConv2qp_02:
+; CHECK-BE:       # %bb.0: # %entry
+; CHECK-BE-NEXT:    addis r4, r2, .LC0@toc@ha
+; CHECK-BE-NEXT:    ld r4, .LC0@toc@l(r4)
+; CHECK-BE-NEXT:    lxsd v2, 0(r4)
+; CHECK-BE-NEXT:    xscvsdqp v2, v2
+; CHECK-BE-NEXT:    stxv v2, 0(r3)
+; CHECK-BE-NEXT:    blr
 entry:
   %0 = load <2 x i64>, ptr @sdwVecMem, align 16
   %vecext = extractelement <2 x i64> %0, i32 0
@@ -78,6 +90,13 @@ define void @sdwVecConv2qp1_03(ptr nocapture %a, ptr nocapture readonly %b) {
 ; CHECK-NEXT:    xscvsdqp v2, v2
 ; CHECK-NEXT:    stxv v2, 0(r3)
 ; CHECK-NEXT:    blr
+;
+; CHECK-BE-LABEL: sdwVecConv2qp1_03:
+; CHECK-BE:       # %bb.0: # %entry
+; CHECK-BE-NEXT:    lxsd v2, 8(r4)
+; CHECK-BE-NEXT:    xscvsdqp v2, v2
+; CHECK-BE-NEXT:    stxv v2, 0(r3)
+; CHECK-BE-NEXT:    blr
 entry:
   %0 = load <2 x i64>, ptr %b, align 16
   %vecext = extractelement <2 x i64> %0, i32 1
@@ -94,12 +113,13 @@ define void @udwVecConv2qp(ptr nocapture %a, <2 x i64> %b) {
 ; CHECK-NEXT:    xscvudqp v2, v2
 ; CHECK-NEXT:    stxv v2, 0(r3)
 ; CHECK-NEXT:    blr
-
+;
 ; CHECK-BE-LABEL: udwVecConv2qp:
 ; CHECK-BE:       # %bb.0: # %entry
 ; CHECK-BE-NEXT:    xscvudqp v2, v2
 ; CHECK-BE-NEXT:    stxv v2, 0(r3)
 ; CHECK-BE-NEXT:    blr
+
 entry:
   %vecext = extractelement <2 x i64> %b, i32 0
   %conv = uitofp i64 %vecext to fp128
@@ -114,13 +134,14 @@ define void @udwVecConv2qp1(ptr nocapture %a, <2 x i64> %b) {
 ; CHECK-NEXT:    xscvudqp v2, v2
 ; CHECK-NEXT:    stxv v2, 0(r3)
 ; CHECK-NEXT:    blr
-
+;
 ; CHECK-BE-LABEL: udwVecConv2qp1:
 ; CHECK-BE:       # %bb.0: # %entry
 ; CHECK-BE-NEXT:    xxspltd v2, v2, 1
 ; CHECK-BE-NEXT:    xscvudqp v2, v2
 ; CHECK-BE-NEXT:    stxv v2, 0(r3)
 ; CHECK-BE-NEXT:    blr
+
 entry:
   %vecext = extractelement <2 x i64> %b, i32 1
   %conv = uitofp i64 %vecext to fp128
@@ -138,6 +159,15 @@ define void @udwVecConv2qp1_02(ptr nocapture %a) {
 ; CHECK-NEXT:    xscvudqp v2, v2
 ; CHECK-NEXT:    stxv v2, 0(r3)
 ; CHECK-NEXT:    blr
+;
+; CHECK-BE-LABEL: udwVecConv2qp1_02:
+; CHECK-BE:       # %bb.0: # %entry
+; CHECK-BE-NEXT:    addis r4, r2, .LC1@toc@ha
+; CHECK-BE-NEXT:    ld r4, .LC1@toc@l(r4)
+; CHECK-BE-NEXT:    lxsd v2, 8(r4)
+; CHECK-BE-NEXT:    xscvudqp v2, v2
+; CHECK-BE-NEXT:    stxv v2, 0(r3)
+; CHECK-BE-NEXT:    blr
 entry:
   %0 = load <2 x i64>, ptr @udwVecMem, align 16
   %vecext = extractelement <2 x i64> %0, i32 1
@@ -154,6 +184,13 @@ define void @udwVecConv2qp_03(ptr nocapture %a, ptr nocapture readonly %b) {
 ; CHECK-NEXT:    xscvudqp v2, v2
 ; CHECK-NEXT:    stxv v2, 0(r3)
 ; CHECK-NEXT:    blr
+;
+; CHECK-BE-LABEL: udwVecConv2qp_03:
+; CHECK-BE:       # %bb.0: # %entry
+; CHECK-BE-NEXT:    lxsd v2, 0(r4)
+; CHECK-BE-NEXT:    xscvudqp v2, v2
+; CHECK-BE-NEXT:    stxv v2, 0(r3)
+; CHECK-BE-NEXT:    blr
 entry:
   %0 = load <2 x i64>, ptr %b, align 16
   %vecext = extractelement <2 x i64> %0, i32 0
@@ -173,13 +210,15 @@ define void @swVecConv2qp(ptr nocapture %a, <4 x i32> %b) {
 ; CHECK-NEXT:    xscvsdqp v2, v2
 ; CHECK-NEXT:    stxv v2, 0(r3)
 ; CHECK-NEXT:    blr
-
+;
 ; CHECK-BE-LABEL: swVecConv2qp:
-; CHECK-BE:    vspltw v2, v2, 0
+; CHECK-BE:       # %bb.0: # %entry
+; CHECK-BE-NEXT:    vspltw v2, v2, 0
 ; CHECK-BE-NEXT:    vextsw2d v2, v2
 ; CHECK-BE-NEXT:    xscvsdqp v2, v2
 ; CHECK-BE-NEXT:    stxv v2, 0(r3)
 ; CHECK-BE-NEXT:    blr
+
 entry:
   %vecext = extractelement <4 x i32> %b, i32 0
   %conv = sitofp i32 %vecext to fp128
@@ -196,12 +235,14 @@ define void @swVecConv2qp1(ptr nocapture %a, <4 x i32> %b) {
 ; CHECK-NEXT:    xscvsdqp v2, v2
 ; CHECK-NEXT:    stxv v2, 0(r3)
 ; CHECK-NEXT:    blr
-
+;
 ; CHECK-BE-LABEL: swVecConv2qp1:
-; CHECK-BE:    vextsw2d v2, v2
+; CHECK-BE:       # %bb.0: # %entry
+; CHECK-BE-NEXT:    vextsw2d v2, v2
 ; CHECK-BE-NEXT:    xscvsdqp v2, v2
 ; CHECK-BE-NEXT:    stxv v2, 0(r3)
 ; CHECK-BE-NEXT:    blr
+
 entry:
   %vecext = extractelement <4 x i32> %b, i32 1
   %conv = sitofp i32 %vecext to fp128
@@ -217,13 +258,15 @@ define void @swVecConv2qp2(ptr nocapture %a, <4 x i32> %b) {
 ; CHECK-NEXT:    xscvsdqp v2, v2
 ; CHECK-NEXT:    stxv v2, 0(r3)
 ; CHECK-NEXT:    blr
-
+;
 ; CHECK-BE-LABEL: swVecConv2qp2:
-; CHECK-BE:    vspltw v2, v2, 2
+; CHECK-BE:       # %bb.0: # %entry
+; CHECK-BE-NEXT:    vspltw v2, v2, 2
 ; CHECK-BE-NEXT:    vextsw2d v2, v2
 ; CHECK-BE-NEXT:    xscvsdqp v2, v2
 ; CHECK-BE-NEXT:    stxv v2, 0(r3)
 ; CHECK-BE-NEXT:    blr
+
 entry:
   %vecext = extractelement <4 x i32> %b, i32 2
   %conv = sitofp i32 %vecext to fp128
@@ -240,13 +283,15 @@ define void @swVecConv2qp3(ptr nocapture %a, <4 x i32> %b) {
 ; CHECK-NEXT:    xscvsdqp v2, v2
 ; CHECK-NEXT:    stxv v2, 0(r3)
 ; CHECK-NEXT:    blr
-
+;
 ; CHECK-BE-LABEL: swVecConv2qp3:
-; CHECK-BE:    vspltw v2, v2, 3
+; CHECK-BE:       # %bb.0: # %entry
+; CHECK-BE-NEXT:    vspltw v2, v2, 3
 ; CHECK-BE-NEXT:    vextsw2d v2, v2
 ; CHECK-BE-NEXT:    xscvsdqp v2, v2
 ; CHECK-BE-NEXT:    stxv v2, 0(r3)
 ; CHECK-BE-NEXT:    blr
+
 entry:
   %vecext = extractelement <4 x i32> %b, i32 3
   %conv = sitofp i32 %vecext to fp128
@@ -262,12 +307,14 @@ define void @uwVecConv2qp(ptr nocapture %a, <4 x i32> %b) {
 ; CHECK-NEXT:    xscvudqp v2, v2
 ; CHECK-NEXT:    stxv v2, 0(r3)
 ; CHECK-NEXT:    blr
-
+;
 ; CHECK-BE-LABEL: uwVecConv2qp:
-; CHECK-BE:    xxextractuw v2, v2, 0
+; CHECK-BE:       # %bb.0: # %entry
+; CHECK-BE-NEXT:    xxextractuw v2, v2, 0
 ; CHECK-BE-NEXT:    xscvudqp v2, v2
 ; CHECK-BE-NEXT:    stxv v2, 0(r3)
 ; CHECK-BE-NEXT:    blr
+
 entry:
   %vecext = extractelement <4 x i32> %b, i32 0
   %conv = uitofp i32 %vecext to fp128
@@ -283,12 +330,14 @@ define void @uwVecConv2qp1(ptr nocapture %a, <4 x i32> %b) {
 ; CHECK-NEXT:    xscvudqp v2, v2
 ; CHECK-NEXT:    stxv v2, 0(r3)
 ; CHECK-NEXT:    blr
-
+;
 ; CHECK-BE-LABEL: uwVecConv2qp1:
-; CHECK-BE:    xxextractuw v2, v2, 4
+; CHECK-BE:       # %bb.0: # %entry
+; CHECK-BE-NEXT:    xxextractuw v2, v2, 4
 ; CHECK-BE-NEXT:    xscvudqp v2, v2
 ; CHECK-BE-NEXT:    stxv v2, 0(r3)
 ; CHECK-BE-NEXT:    blr
+
 entry:
   %vecext = extractelement <4 x i32> %b, i32 1
   %conv = uitofp i32 %vecext to fp128
@@ -304,12 +353,14 @@ define void @uwVecConv2qp2(ptr nocapture %a, <4 x i32> %b) {
 ; CHECK-NEXT:    xscvudqp v2, v2
 ; CHECK-NEXT:    stxv v2, 0(r3)
 ; CHECK-NEXT:    blr
-
+;
 ; CHECK-BE-LABEL: uwVecConv2qp2:
-; CHECK-BE:    xxextractuw v2, v2, 8
+; CHECK-BE:       # %bb.0: # %entry
+; CHECK-BE-NEXT:    xxextractuw v2, v2, 8
 ; CHECK-BE-NEXT:    xscvudqp v2, v2
 ; CHECK-BE-NEXT:    stxv v2, 0(r3)
 ; CHECK-BE-NEXT:    blr
+
 entry:
   %vecext = extractelement <4 x i32> %b, i32 2
   %conv = uitofp i32 %vecext to fp128
@@ -325,12 +376,14 @@ define void @uwVecConv2qp3(ptr nocapture %a, <4 x i32> %b) {
 ; CHECK-NEXT:    xscvudqp v2, v2
 ; CHECK-NEXT:    stxv v2, 0(r3)
 ; CHECK-NEXT:    blr
-
+;
 ; CHECK-BE-LABEL: uwVecConv2qp3:
-; CHECK-BE:    xxextractuw v2, v2, 12
+; CHECK-BE:       # %bb.0: # %entry
+; CHECK-BE-NEXT:    xxextractuw v2, v2, 12
 ; CHECK-BE-NEXT:    xscvudqp v2, v2
 ; CHECK-BE-NEXT:    stxv v2, 0(r3)
 ; CHECK-BE-NEXT:    blr
+
 entry:
   %vecext = extractelement <4 x i32> %b, i32 3
   %conv = uitofp i32 %vecext to fp128

@@ -299,9 +299,6 @@ class RegionBase : public RegionNodeBase<Tr> {
   using InstT = typename Tr::InstT;
 
   using BlockTraits = GraphTraits<BlockT *>;
-  using InvBlockTraits = GraphTraits<Inverse<BlockT *>>;
-  using SuccIterTy = typename BlockTraits::ChildIteratorType;
-  using PredIterTy = typename InvBlockTraits::ChildIteratorType;
 
   // Information necessary to manage this Region.
   RegionInfoT *RI;

@@ -3565,6 +3565,10 @@ mlir::LogicalResult CIRToLLVMFuncOpLowering::matchAndRewrite(
       passthrough.push_back(rewriter.getStrArrayAttr(
           {"stack-protector-buffer-size",
            llvm::utostr(langOpts.getSspBufferSize())}));
+      if (uint32_t loopAlignment = langOpts.getLoopAlignment()) {
+        passthrough.push_back(rewriter.getStrArrayAttr(
+            {"align-loops", llvm::utostr(loopAlignment)}));
+      }
     }
   }
 
@@ -6854,6 +6858,28 @@ CIRToLLVMVTableGetVirtualFnByOffsetOpLowering::matchAndRewrite(
                                        dataLayout.getTypeABIAlignment(ptrTy));
   cir::setUnitAttr(fn, cir::UnitAttrKind::NoSanitize);
   rewriter.replaceOp(op, fn.getResult());
+  return mlir::success();
+}
+
+mlir::LogicalResult CIRToLLVMVTableTypeTestOpLowering::matchAndRewrite(
+    cir::VTableTypeTestOp op, OpAdaptor adaptor,
+    mlir::ConversionPatternRewriter &rewriter) const {
+  mlir::Type resultType = getTypeConverter()->convertType(op.getType());
+  if (!resultType)
+    return emitTypeConversionError(op, op.getType());
+
+  mlir::StringAttr typeIdName = op.getTypeIdAttr();
+  auto typeId = mlir::LLVM::MetadataAsValueOp::create(
+      rewriter, op.getLoc(),
+      mlir::LLVM::MDStringAttr::get(rewriter.getContext(), typeIdName));
+  mlir::LLVM::CallIntrinsicOp call = createCallLLVMIntrinsicOp(
+      rewriter, op.getLoc(),
+      op.getPublicVisibility() ? "llvm.public.type.test" : "llvm.type.test",
+      resultType, {adaptor.getVptr(), typeId});
+  // The distinct type id node is created when translating to LLVM IR.
+  if (op.getInternal())
+    call->setAttr(cir::CIRDialect::getInternalTypeIdAttrName(), typeIdName);
+  rewriter.replaceOp(op, call);
   return mlir::success();
 }
 

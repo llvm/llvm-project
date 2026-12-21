@@ -1762,9 +1762,9 @@ define void @foo(ptr %ptr) {
 
 TEST_F(SandboxIRTest, Value_stripAndAccumulate) {
   parseIR(C, R"IR(
-define void @foo(ptr %ptr, i32 %val) {
-  %idx = add i32 %val, 1
-  %gep = getelementptr i8, ptr %ptr, i32 %idx
+define void @foo(ptr %ptr, i64 %val) {
+  %idx = add i64 %val, 1
+  %gep = getelementptr i8, ptr %ptr, i64 %idx
   ret void
 }
 )IR");
