@@ -714,18 +714,22 @@ SourceManager::createExpansionLocImpl(const ExpansionInfo &Info,
     return SourceLocation::getMacroLoc(LoadedOffset);
   }
   assert(LocalSLocEntryTable.size() == LocalLocOffsetTable.size());
-  LocalSLocEntryTable.push_back(SLocEntry::get(NextLocalOffset, Info));
-  LocalLocOffsetTable.push_back(NextLocalOffset);
   if (NextLocalOffset + Length + 1 <= NextLocalOffset ||
       NextLocalOffset + Length + 1 > CurrentLoadedOffset) {
-    Diag.Report(diag::err_sloc_space_too_large);
-    // FIXME: call `noteSLocAddressSpaceUsage` to report details to users and
-    // use a source location from `Info` to point at an error.
-    // Currently, both cause Clang to run indefinitely, this needs to be fixed.
-    // FIXME: return an error instead of crashing. Returning invalid source
-    // locations causes compiler to run indefinitely.
-    llvm::report_fatal_error("ran out of source locations");
+    SourceLocation Loc = Info.getExpansionLocStart();
+    if (Loc.isInvalid())
+      Loc = Info.getSpellingLoc();
+    Diag.Report(Loc, diag::err_sloc_space_too_large);
+    noteSLocAddressSpaceUsage(Diag);
+    // FIXME: return an error instead of exiting. Returning an invalid source
+    // location causes the compiler to run indefinitely, so keep exiting, but
+    // report the diagnostic and usage notes first and skip the crash
+    // diagnostic files (exit status 1 instead of 70).
+    llvm::report_fatal_error("ran out of source locations",
+                             /*GenCrashDiag=*/false);
   }
+  LocalSLocEntryTable.push_back(SLocEntry::get(NextLocalOffset, Info));
+  LocalLocOffsetTable.push_back(NextLocalOffset);
   // See createFileID for that +1.
   NextLocalOffset += Length + 1;
   updateSlocUsageStats();
@@ -915,6 +919,20 @@ FileID SourceManager::getFileIDLoaded(SourceLocation::UIntTy SLocOffset) const {
   }
 
   return FileID::get(ExternalSLocEntries->getSLocEntryID(SLocOffset));
+}
+
+FileIDAndOffset
+SourceManager::getDecomposedLocSlow(SourceLocation::UIntTy SLocOffset) const {
+  FileID FID = getFileIDSlow(SLocOffset);
+  if (FID.ID > 0) {
+    assert(LastFileIDLookup == FID &&
+           LastLookupStartOffset == LocalLocOffsetTable[FID.ID]);
+    return std::make_pair(FID, SLocOffset - LastLookupStartOffset);
+  }
+  auto *Entry = getSLocEntryOrNull(FID);
+  if (!Entry)
+    return std::make_pair(FileID(), 0);
+  return std::make_pair(FID, SLocOffset - Entry->getOffset());
 }
 
 SourceLocation SourceManager::
