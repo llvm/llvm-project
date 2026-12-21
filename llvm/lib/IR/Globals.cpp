@@ -430,7 +430,7 @@ bool GlobalValue::isNoipaFnDef() const {
   const Function *F = dyn_cast<Function>(this);
   if (!F || F->isDeclaration())
     return false;
-  return F->isNoIPA();
+  return F->hasFnAttribute(Attribute::NoIPA);
 }
 
 bool GlobalValue::isDeclaration() const {

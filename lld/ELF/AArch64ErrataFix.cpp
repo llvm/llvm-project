@@ -380,7 +380,7 @@ public:
   uint64_t getLDSTAddr() const;
 
   static bool classof(const InputSection *d) {
-    return d->kind() == InputSection::Synthetic && d->name == ".text.patch";
+    return d->kind() == InputSection::Synthetic && d->name() == ".text.patch";
   }
 
   // The Section we are patching.

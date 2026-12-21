@@ -498,6 +498,11 @@ template <class Config> struct CacheInfoType {
                  MemMap.getBase() + scudo::LargeBlock::getHeaderSize(), MemMap,
                  false);
   }
+
+  void storeNewBlock(scudo::uptr Size) {
+    MemMaps.emplace_back(allocate(Size));
+    storeMemMap(MemMaps.back());
+  }
 };
 
 TEST(ScudoSecondaryTest, AllocatorCacheEntryOrder) {
@@ -956,4 +961,123 @@ TEST(ScudoSecondaryTest, AllocatorCacheReleaseOlderThanSetsZero) {
       Info.Cache->retrieve(0, PageSize, PageSize, 0, EntryHeaderPos);
   EXPECT_TRUE(Entry.isValid());
   EXPECT_TRUE(Entry.isZero());
+}
+
+TEST(ScudoSecondaryTest, AllocatorCacheLazyAllocOnInitAndSetOption) {
+  CacheInfoType<TestCacheConfig> Info;
+  using CacheConfig = CacheInfoType<TestCacheConfig>::CacheConfig;
+
+  constexpr scudo::u32 DefaultMax = CacheConfig::getDefaultMaxEntriesCount();
+  constexpr scudo::u32 ArraySize = CacheConfig::getEntriesArraySize();
+  static_assert(DefaultMax < ArraySize, "");
+
+  // No entries should be allocated after init() or setOption() calls.
+  EXPECT_EQ(Info.Cache->getAllocatedEntriesCountTestOnly(), 0U);
+  EXPECT_TRUE(Info.Cache->setOption(scudo::Option::MaxCacheEntriesCount,
+                                    static_cast<scudo::sptr>(ArraySize)));
+  EXPECT_EQ(Info.Cache->getAllocatedEntriesCountTestOnly(), 0U);
+  EXPECT_TRUE(
+      Info.Cache->setOption(scudo::Option::MaxCacheEntriesCount, 4096U));
+  EXPECT_EQ(Info.Cache->getAllocatedEntriesCountTestOnly(), 0U);
+#if SCUDO_WORDSIZE == 64U
+  // Values above UINT32_MAX must clamp to ArraySize rather than truncating to
+  // zero.
+  EXPECT_TRUE(Info.Cache->setOption(scudo::Option::MaxCacheEntriesCount,
+                                    static_cast<scudo::sptr>(1ULL << 32)));
+  EXPECT_TRUE(Info.Cache->canCache(PageSize));
+  EXPECT_EQ(Info.Cache->getAllocatedEntriesCountTestOnly(), 0U);
+#endif
+  EXPECT_TRUE(Info.Cache->setOption(scudo::Option::MaxCacheEntriesCount,
+                                    static_cast<scudo::sptr>(DefaultMax)));
+  EXPECT_EQ(Info.Cache->getAllocatedEntriesCountTestOnly(), 0U);
+}
+
+TEST(ScudoSecondaryTest, AllocatorCacheLazyAllocReuseOnRetrieve) {
+  CacheInfoType<TestCacheConfig> Info;
+
+  constexpr scudo::u32 StoredCount = 8U;
+  for (scudo::u32 I = 0; I < StoredCount; I++)
+    Info.storeNewBlock(PageSize);
+  EXPECT_EQ(Info.Cache->getAllocatedEntriesCountTestOnly(), StoredCount);
+
+  // Draining and refilling the same number of entries must reuse AvailEntries
+  // without allocating new slots.
+  for (scudo::u32 I = 0; I < StoredCount; I++) {
+    scudo::uptr EntryHeaderPos;
+    scudo::CachedBlock Entry =
+        Info.Cache->retrieve(0, PageSize, PageSize, 0, EntryHeaderPos);
+    EXPECT_TRUE(Entry.isValid());
+  }
+  for (scudo::u32 I = 0; I < StoredCount; I++)
+    Info.storeNewBlock(PageSize);
+  EXPECT_EQ(Info.Cache->getAllocatedEntriesCountTestOnly(), StoredCount);
+}
+
+TEST(ScudoSecondaryTest, AllocatorCacheLazyAllocReuseOnEvict) {
+  CacheInfoType<TestCacheConfig> Info;
+
+  constexpr scudo::u32 InitialStored = 8U;
+  for (scudo::u32 I = 0; I < InitialStored; I++)
+    Info.storeNewBlock(PageSize);
+  EXPECT_EQ(Info.Cache->getAllocatedEntriesCountTestOnly(), InitialStored);
+
+  // Shrinking MaxCacheEntriesCount and triggering evictions must reuse evicted
+  // slots without allocating new ones.
+  constexpr scudo::u32 ShrunkMax = 4U;
+  EXPECT_TRUE(Info.Cache->setOption(scudo::Option::MaxCacheEntriesCount,
+                                    static_cast<scudo::sptr>(ShrunkMax)));
+  for (scudo::u32 I = 0; I < 6U; I++)
+    Info.storeNewBlock(PageSize);
+  EXPECT_EQ(Info.Cache->getAllocatedEntriesCountTestOnly(), InitialStored);
+}
+
+TEST(ScudoSecondaryTest, AllocatorCacheLazyAllocGrowToMaxEntries) {
+  CacheInfoType<TestCacheConfig> Info;
+  using CacheConfig = CacheInfoType<TestCacheConfig>::CacheConfig;
+
+  constexpr scudo::u32 DefaultMax = CacheConfig::getDefaultMaxEntriesCount();
+  constexpr scudo::u32 ArraySize = CacheConfig::getEntriesArraySize();
+  static_assert(DefaultMax < ArraySize, "");
+
+  constexpr scudo::u32 InitialStored = 8U;
+  for (scudo::u32 I = 0; I < InitialStored; I++)
+    Info.storeNewBlock(PageSize);
+  EXPECT_EQ(Info.Cache->getAllocatedEntriesCountTestOnly(), InitialStored);
+
+  // Growing MaxCacheEntriesCount above DefaultMax must not eagerly allocate
+  // slots until concurrent stored entries exceed the previous peak.
+  constexpr scudo::u32 MidMax = DefaultMax + (ArraySize - DefaultMax) / 2;
+  EXPECT_TRUE(Info.Cache->setOption(scudo::Option::MaxCacheEntriesCount,
+                                    static_cast<scudo::sptr>(MidMax)));
+  EXPECT_EQ(Info.Cache->getAllocatedEntriesCountTestOnly(), InitialStored);
+
+  for (scudo::u32 I = InitialStored; I < MidMax; I++)
+    Info.storeNewBlock(PageSize);
+  EXPECT_EQ(Info.Cache->getAllocatedEntriesCountTestOnly(), MidMax);
+
+  // Drain, grow past ArraySize (clamped), and verify all ArraySize slots can
+  // be filled and retrieved in LIFO order.
+  for (scudo::u32 I = 0; I < MidMax; I++) {
+    scudo::uptr EntryHeaderPos;
+    scudo::CachedBlock Entry =
+        Info.Cache->retrieve(0, PageSize, PageSize, 0, EntryHeaderPos);
+    EXPECT_TRUE(Entry.isValid());
+  }
+  EXPECT_TRUE(
+      Info.Cache->setOption(scudo::Option::MaxCacheEntriesCount, 4096U));
+  EXPECT_EQ(Info.Cache->getAllocatedEntriesCountTestOnly(), MidMax);
+
+  const scudo::uptr BaseOffset = Info.MemMaps.size();
+  for (scudo::u32 I = 0; I < ArraySize; I++)
+    Info.storeNewBlock(PageSize);
+  EXPECT_EQ(Info.Cache->getAllocatedEntriesCountTestOnly(), ArraySize);
+
+  for (scudo::u32 I = ArraySize; I > 0; I--) {
+    scudo::uptr EntryHeaderPos;
+    scudo::CachedBlock Entry =
+        Info.Cache->retrieve(0, PageSize, PageSize, 0, EntryHeaderPos);
+    EXPECT_TRUE(Entry.isValid());
+    EXPECT_EQ(Entry.MemMap.getBase(),
+              Info.MemMaps[BaseOffset + I - 1].getBase());
+  }
 }
