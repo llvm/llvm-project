@@ -6474,6 +6474,7 @@ bool AMDGPUTargetLowering::isKnownNeverNaNForTargetNode(
   case AMDGPUISD::DIV_SCALE:
   case AMDGPUISD::DIV_FMAS:
   case AMDGPUISD::DIV_FIXUP:
+  case AMDGPUISD::FDOT2:
     // TODO: Refine on operands.
     return SNaN;
   case AMDGPUISD::SIN_HW:
