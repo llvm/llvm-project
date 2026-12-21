@@ -372,6 +372,14 @@ private:
                           MachineInstr &I) const;
   bool selectMaskedScatter(MachineInstr &I) const;
 
+  SPIRVTypeInst getArbitraryFPType(SPIRVTypeInst IntType,
+                                   SPIRVTypeInst FloatType, int64_t Encoding,
+                                   MachineInstr &I) const;
+  bool selectConvertToArbitraryFP(Register ResVReg, SPIRVTypeInst ResType,
+                                  MachineInstr &I) const;
+  bool selectConvertFromArbitraryFP(Register ResVReg, SPIRVTypeInst ResType,
+                                    MachineInstr &I) const;
+
   bool diagnoseUnsupported(const MachineInstr &I, const Twine &Msg) const;
 
   bool selectAbort(MachineInstr &I) const;
@@ -2479,6 +2487,100 @@ bool SPIRVInstructionSelector::selectMaskedScatter(MachineInstr &I) const {
           .addUse(MaskReg)
           .addUse(ValuesReg);
   MIB.constrainAllUses(TII, TRI, RBI);
+  return true;
+}
+
+// Returns the encoded floating-point type that has the shape of IntType, or
+// null if Encoding or the operand types are not supported.
+SPIRVTypeInst SPIRVInstructionSelector::getArbitraryFPType(
+    SPIRVTypeInst IntType, SPIRVTypeInst FloatType, int64_t Encoding,
+    MachineInstr &I) const {
+  if (Encoding != SPIRV::FPEncoding::Float8E4M3EXT &&
+      Encoding != SPIRV::FPEncoding::Float8E5M2EXT) {
+    diagnoseUnsupported(I, "unsupported floating-point encoding " +
+                               Twine(Encoding));
+    return nullptr;
+  }
+  SPIRVTypeInst IntScalarType = GR.getScalarOrVectorComponentType(IntType);
+  SPIRVTypeInst FloatScalarType = GR.getScalarOrVectorComponentType(FloatType);
+  if (!IntScalarType || IntScalarType->getOpcode() != SPIRV::OpTypeInt ||
+      IntScalarType->getOperand(1).getImm() != 8 || !FloatScalarType ||
+      FloatScalarType->getOpcode() != SPIRV::OpTypeFloat ||
+      GR.getScalarOrVectorComponentCount(IntType) !=
+          GR.getScalarOrVectorComponentCount(FloatType)) {
+    diagnoseUnsupported(I, "unsupported operand types of an 8-bit "
+                           "floating-point conversion");
+    return nullptr;
+  }
+  return GR.getOrCreateSPIRVEncodedFloatType(
+      IntType, static_cast<SPIRV::FPEncoding::FPEncoding>(Encoding), I, TII);
+}
+
+bool SPIRVInstructionSelector::selectConvertToArbitraryFP(
+    Register ResVReg, SPIRVTypeInst ResType, MachineInstr &I) const {
+  // Operands: result, intrinsic ID, source, FPEncoding, FPRoundingMode,
+  // saturation.
+  Register SrcReg = I.getOperand(2).getReg();
+  int64_t RoundingMode = I.getOperand(4).getImm();
+  bool Saturate = I.getOperand(5).getImm() != 0;
+  SPIRVTypeInst FP8Type = getArbitraryFPType(
+      ResType, GR.getSPIRVTypeForVReg(SrcReg), I.getOperand(3).getImm(), I);
+  if (!FP8Type)
+    return false;
+  if (RoundingMode < SPIRV::FPRoundingMode::RTE ||
+      RoundingMode > SPIRV::FPRoundingMode::RTN)
+    return diagnoseUnsupported(I, "unsupported rounding mode " +
+                                      Twine(RoundingMode));
+  // Round to nearest even is the default for conversions to 8-bit floats.
+  bool NeedsRoundingMode = RoundingMode != SPIRV::FPRoundingMode::RTE;
+  if (NeedsRoundingMode && STI.isShader())
+    return diagnoseUnsupported(
+        I, "rounding modes other than round to nearest even are not "
+           "supported for 8-bit floating-point conversions in shaders");
+
+  MachineBasicBlock &BB = *I.getParent();
+  Register ConvReg = createVirtualRegister(FP8Type, &GR, MRI, *I.getMF());
+  BuildMI(BB, I, I.getDebugLoc(), TII.get(SPIRV::OpFConvert))
+      .addDef(ConvReg)
+      .addUse(GR.getSPIRVTypeID(FP8Type))
+      .addUse(SrcReg)
+      .constrainAllUses(TII, TRI, RBI);
+  if (Saturate)
+    buildOpDecorate(
+        ConvReg, I, TII,
+        SPIRV::Decoration::SaturatedToLargestFloat8NormalConversionEXT, {});
+  if (NeedsRoundingMode)
+    buildOpDecorate(ConvReg, I, TII, SPIRV::Decoration::FPRoundingMode,
+                    {static_cast<uint32_t>(RoundingMode)});
+  BuildMI(BB, I, I.getDebugLoc(), TII.get(SPIRV::OpBitcast))
+      .addDef(ResVReg)
+      .addUse(GR.getSPIRVTypeID(ResType))
+      .addUse(ConvReg)
+      .constrainAllUses(TII, TRI, RBI);
+  return true;
+}
+
+bool SPIRVInstructionSelector::selectConvertFromArbitraryFP(
+    Register ResVReg, SPIRVTypeInst ResType, MachineInstr &I) const {
+  // Operands: result, intrinsic ID, source, FPEncoding.
+  Register SrcReg = I.getOperand(2).getReg();
+  SPIRVTypeInst FP8Type = getArbitraryFPType(
+      GR.getSPIRVTypeForVReg(SrcReg), ResType, I.getOperand(3).getImm(), I);
+  if (!FP8Type)
+    return false;
+
+  MachineBasicBlock &BB = *I.getParent();
+  Register CastReg = createVirtualRegister(FP8Type, &GR, MRI, *I.getMF());
+  BuildMI(BB, I, I.getDebugLoc(), TII.get(SPIRV::OpBitcast))
+      .addDef(CastReg)
+      .addUse(GR.getSPIRVTypeID(FP8Type))
+      .addUse(SrcReg)
+      .constrainAllUses(TII, TRI, RBI);
+  BuildMI(BB, I, I.getDebugLoc(), TII.get(SPIRV::OpFConvert))
+      .addDef(ResVReg)
+      .addUse(GR.getSPIRVTypeID(ResType))
+      .addUse(CastReg)
+      .constrainAllUses(TII, TRI, RBI);
   return true;
 }
 
@@ -5962,6 +6064,10 @@ bool SPIRVInstructionSelector::selectIntrinsic(Register ResVReg,
         I, "llvm.masked.scatter requires SPV_INTEL_masked_gather_scatter");
   case Intrinsic::sincospi:
     return selectSincospi(ResVReg, I);
+  case Intrinsic::spv_convert_to_arbitrary_fp:
+    return selectConvertToArbitraryFP(ResVReg, ResType, I);
+  case Intrinsic::spv_convert_from_arbitrary_fp:
+    return selectConvertFromArbitraryFP(ResVReg, ResType, I);
   case Intrinsic::returnaddress:
   case Intrinsic::frameaddress: {
     // SPIR-V does not have a stack or return address. Lower to null.

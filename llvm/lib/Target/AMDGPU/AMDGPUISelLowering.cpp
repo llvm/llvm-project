@@ -5536,6 +5536,15 @@ SDValue AMDGPUTargetLowering::performFAbsCombine(SDNode *N,
     return DAG.getNode(ISD::FP_ROUND, SL, N->getValueType(0), Abs,
                        N0.getOperand(1), N0->getFlags());
   }
+  case AMDGPUISD::FMUL_LEGACY: {
+    // fabs (fmul_legacy x, y) -> fmul_legacy (fabs x), (fabs y)
+    SDLoc SL(N);
+    EVT VT = N->getValueType(0);
+    SDValue LHS = DAG.getNode(ISD::FABS, SL, VT, N0.getOperand(0));
+    SDValue RHS = DAG.getNode(ISD::FABS, SL, VT, N0.getOperand(1));
+    return DAG.getNode(AMDGPUISD::FMUL_LEGACY, SL, VT, LHS, RHS,
+                       N0->getFlags());
+  }
   default:
     return SDValue();
   }
@@ -5712,6 +5721,13 @@ SDValue AMDGPUTargetLowering::PerformDAGCombine(SDNode *N,
 
     SDValue BitsFrom = N->getOperand(0);
     uint32_t OffsetVal = Offset->getZExtValue() & 0x1f;
+
+    // Only the low 5 bits of the offset are used.
+    if (Offset->getZExtValue() != OffsetVal) {
+      return DAG.getNode(N->getOpcode(), DL, MVT::i32, BitsFrom,
+                         DAG.getConstant(OffsetVal, DL, MVT::i32),
+                         N->getOperand(2));
+    }
 
     bool Signed = N->getOpcode() == AMDGPUISD::BFE_I32;
 

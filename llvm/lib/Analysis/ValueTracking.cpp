@@ -21,7 +21,6 @@
 #include "llvm/ADT/StringRef.h"
 #include "llvm/ADT/iterator_range.h"
 #include "llvm/Analysis/AliasAnalysis.h"
-#include "llvm/Analysis/AssumeBundleQueries.h"
 #include "llvm/Analysis/AssumptionCache.h"
 #include "llvm/Analysis/ConstantFolding.h"
 #include "llvm/Analysis/DomConditionCache.h"
@@ -56,6 +55,7 @@
 #include "llvm/IR/Intrinsics.h"
 #include "llvm/IR/IntrinsicsAArch64.h"
 #include "llvm/IR/IntrinsicsAMDGPU.h"
+#include "llvm/IR/IntrinsicsNVPTX.h"
 #include "llvm/IR/IntrinsicsRISCV.h"
 #include "llvm/IR/IntrinsicsX86.h"
 #include "llvm/IR/LLVMContext.h"
@@ -3186,7 +3186,7 @@ static bool isKnownNonNullFromDominatingCondition(const Value *V,
     const Instruction *UI = cast<Instruction>(U.getUser());
     // If the value is used as an argument to a call or invoke, then argument
     // attributes may provide an answer about null-ness.
-    if (V->getType()->isPointerTy()) {
+    if (V->getType()->isPtrOrPtrVectorTy()) {
       if (const auto *CB = dyn_cast<CallBase>(UI)) {
         if (CB->isArgOperand(&U) &&
             CB->paramHasNonNullAttr(CB->getArgOperandNo(&U),
@@ -3853,12 +3853,13 @@ static bool isKnownNonZeroFromOperator(const Operator *I,
   case Instruction::Call:
   case Instruction::Invoke: {
     const auto *Call = cast<CallBase>(I);
-    if (I->getType()->isPointerTy()) {
+    if (I->getType()->isPtrOrPtrVectorTy()) {
       if (Call->isReturnNonNull())
         return true;
-      if (const auto *RP = getArgumentAliasingToReturnedPointer(
-              Call, /*MustPreserveOffset=*/true))
-        return isKnownNonZero(RP, Q, Depth);
+      if (I->getType()->isPointerTy())
+        if (const auto *RP = getArgumentAliasingToReturnedPointer(
+                Call, /*MustPreserveOffset=*/true))
+          return isKnownNonZero(RP, Q, Depth);
     } else {
       if (MDNode *Ranges = Q.IIQ.getMetadata(Call, LLVMContext::MD_range))
         return rangeMetadataExcludesValue(Ranges, APInt::getZero(BitWidth));
@@ -3995,7 +3996,8 @@ static bool isKnownNonZeroFromOperator(const Operator *I,
 /// defined. For pointers, if the context instruction and dominator tree are
 /// specified, perform context-sensitive analysis and return true if the
 /// pointer couldn't possibly be null at the specified instruction.
-/// Supports values with integer or pointer type and vectors of integers.
+/// Supports values with integer or pointer type and vectors of integers or
+/// pointers.
 bool isKnownNonZero(const Value *V, const APInt &DemandedElts,
                     const SimplifyQuery &Q, unsigned Depth) {
   Type *Ty = V->getType();
@@ -4073,14 +4075,16 @@ bool isKnownNonZero(const Value *V, const APInt &DemandedElts,
 
   // Check for pointer simplifications.
 
-  if (PointerType *PtrTy = dyn_cast<PointerType>(Ty)) {
-    // A byval, inalloca may not be null in a non-default addres space. A
+  if (Ty->isPtrOrPtrVectorTy()) {
+    // A byval, inalloca may not be null in a non-default address space. A
     // nonnull argument is assumed never 0.
     if (const Argument *A = dyn_cast<Argument>(V)) {
-      if (((A->hasPassPointeeByValueCopyAttr() &&
-            !NullPointerIsDefined(A->getParent(), PtrTy->getAddressSpace())) ||
-           A->hasNonNullAttr()))
+      if (A->hasNonNullAttr())
         return true;
+      if (PointerType *PtrTy = dyn_cast<PointerType>(Ty))
+        if (A->hasPassPointeeByValueCopyAttr() &&
+            !NullPointerIsDefined(A->getParent(), PtrTy->getAddressSpace()))
+          return true;
     }
   }
 
@@ -6470,6 +6474,16 @@ static bool canCreateUndefOrPoison(const Operator *Op, UndefPoisonKind Kind,
             shiftAmountKnownInRange(II->getArgOperand(1)))
           return false;
         break;
+      case Intrinsic::vscale: {
+        if (!II->getParent() || !II->getFunction())
+          break;
+        std::optional<unsigned> Max =
+            II->getFunction()->getAttributes().getFnAttrs().getVScaleRangeMax();
+        // vscale is poison if it doesn't fit in the result type.
+        if (Max && isUIntN(II->getType()->getScalarSizeInBits(), *Max))
+          return false;
+        break;
+      }
       }
     }
     [[fallthrough]];
@@ -6754,10 +6768,9 @@ static bool isGuaranteedNotToBeUndefOrPoison(
       Dominator = Dominator->getIDom();
     }
 
-  if (AC && getKnowledgeValidInContext(V, {Attribute::NoUndef}, *AC, CtxI, DT))
-    return true;
-
-  return false;
+  return AC && AC->validAssumeBundlesOfKind(
+                   BundleAttr::NoUndef, V,
+                   [&](OperandBundleUse) { return true; }, CtxI, DT);
 }
 
 bool llvm::isGuaranteedNotToBeUndefOrPoison(const Value *V, AssumptionCache *AC,
@@ -6992,6 +7005,94 @@ bool llvm::intrinsicPropagatesPoison(Intrinsic::ID IID) {
   case Intrinsic::experimental_constrained_fma:
   case Intrinsic::fmuladd:
   case Intrinsic::experimental_constrained_fmuladd:
+  case Intrinsic::minnum:
+  case Intrinsic::maxnum:
+  case Intrinsic::minimum:
+  case Intrinsic::maximum:
+  case Intrinsic::minimumnum:
+  case Intrinsic::maximumnum:
+  case Intrinsic::nvvm_fmax_bf16:
+  case Intrinsic::nvvm_fmax_bf16x2:
+  case Intrinsic::nvvm_fmax_d:
+  case Intrinsic::nvvm_fmax_f:
+  case Intrinsic::nvvm_fmax_f16:
+  case Intrinsic::nvvm_fmax_f16x2:
+  case Intrinsic::nvvm_fmax_ftz_bf16:
+  case Intrinsic::nvvm_fmax_ftz_bf16x2:
+  case Intrinsic::nvvm_fmax_ftz_f:
+  case Intrinsic::nvvm_fmax_ftz_f16:
+  case Intrinsic::nvvm_fmax_ftz_f16x2:
+  case Intrinsic::nvvm_fmax_ftz_nan_bf16:
+  case Intrinsic::nvvm_fmax_ftz_nan_bf16x2:
+  case Intrinsic::nvvm_fmax_ftz_nan_f:
+  case Intrinsic::nvvm_fmax_ftz_nan_f16:
+  case Intrinsic::nvvm_fmax_ftz_nan_f16x2:
+  case Intrinsic::nvvm_fmax_ftz_nan_xorsign_abs_bf16:
+  case Intrinsic::nvvm_fmax_ftz_nan_xorsign_abs_bf16x2:
+  case Intrinsic::nvvm_fmax_ftz_nan_xorsign_abs_f:
+  case Intrinsic::nvvm_fmax_ftz_nan_xorsign_abs_f16:
+  case Intrinsic::nvvm_fmax_ftz_nan_xorsign_abs_f16x2:
+  case Intrinsic::nvvm_fmax_ftz_xorsign_abs_bf16:
+  case Intrinsic::nvvm_fmax_ftz_xorsign_abs_bf16x2:
+  case Intrinsic::nvvm_fmax_ftz_xorsign_abs_f:
+  case Intrinsic::nvvm_fmax_ftz_xorsign_abs_f16:
+  case Intrinsic::nvvm_fmax_ftz_xorsign_abs_f16x2:
+  case Intrinsic::nvvm_fmax_nan_bf16:
+  case Intrinsic::nvvm_fmax_nan_bf16x2:
+  case Intrinsic::nvvm_fmax_nan_f:
+  case Intrinsic::nvvm_fmax_nan_f16:
+  case Intrinsic::nvvm_fmax_nan_f16x2:
+  case Intrinsic::nvvm_fmax_nan_xorsign_abs_bf16:
+  case Intrinsic::nvvm_fmax_nan_xorsign_abs_bf16x2:
+  case Intrinsic::nvvm_fmax_nan_xorsign_abs_f:
+  case Intrinsic::nvvm_fmax_nan_xorsign_abs_f16:
+  case Intrinsic::nvvm_fmax_nan_xorsign_abs_f16x2:
+  case Intrinsic::nvvm_fmax_xorsign_abs_bf16:
+  case Intrinsic::nvvm_fmax_xorsign_abs_bf16x2:
+  case Intrinsic::nvvm_fmax_xorsign_abs_f:
+  case Intrinsic::nvvm_fmax_xorsign_abs_f16:
+  case Intrinsic::nvvm_fmax_xorsign_abs_f16x2:
+  case Intrinsic::nvvm_fmin_bf16:
+  case Intrinsic::nvvm_fmin_bf16x2:
+  case Intrinsic::nvvm_fmin_d:
+  case Intrinsic::nvvm_fmin_f:
+  case Intrinsic::nvvm_fmin_f16:
+  case Intrinsic::nvvm_fmin_f16x2:
+  case Intrinsic::nvvm_fmin_ftz_bf16:
+  case Intrinsic::nvvm_fmin_ftz_bf16x2:
+  case Intrinsic::nvvm_fmin_ftz_f:
+  case Intrinsic::nvvm_fmin_ftz_f16:
+  case Intrinsic::nvvm_fmin_ftz_f16x2:
+  case Intrinsic::nvvm_fmin_ftz_nan_bf16:
+  case Intrinsic::nvvm_fmin_ftz_nan_bf16x2:
+  case Intrinsic::nvvm_fmin_ftz_nan_f:
+  case Intrinsic::nvvm_fmin_ftz_nan_f16:
+  case Intrinsic::nvvm_fmin_ftz_nan_f16x2:
+  case Intrinsic::nvvm_fmin_ftz_nan_xorsign_abs_bf16:
+  case Intrinsic::nvvm_fmin_ftz_nan_xorsign_abs_bf16x2:
+  case Intrinsic::nvvm_fmin_ftz_nan_xorsign_abs_f:
+  case Intrinsic::nvvm_fmin_ftz_nan_xorsign_abs_f16:
+  case Intrinsic::nvvm_fmin_ftz_nan_xorsign_abs_f16x2:
+  case Intrinsic::nvvm_fmin_ftz_xorsign_abs_bf16:
+  case Intrinsic::nvvm_fmin_ftz_xorsign_abs_bf16x2:
+  case Intrinsic::nvvm_fmin_ftz_xorsign_abs_f:
+  case Intrinsic::nvvm_fmin_ftz_xorsign_abs_f16:
+  case Intrinsic::nvvm_fmin_ftz_xorsign_abs_f16x2:
+  case Intrinsic::nvvm_fmin_nan_bf16:
+  case Intrinsic::nvvm_fmin_nan_bf16x2:
+  case Intrinsic::nvvm_fmin_nan_f:
+  case Intrinsic::nvvm_fmin_nan_f16:
+  case Intrinsic::nvvm_fmin_nan_f16x2:
+  case Intrinsic::nvvm_fmin_nan_xorsign_abs_bf16:
+  case Intrinsic::nvvm_fmin_nan_xorsign_abs_bf16x2:
+  case Intrinsic::nvvm_fmin_nan_xorsign_abs_f:
+  case Intrinsic::nvvm_fmin_nan_xorsign_abs_f16:
+  case Intrinsic::nvvm_fmin_nan_xorsign_abs_f16x2:
+  case Intrinsic::nvvm_fmin_xorsign_abs_bf16:
+  case Intrinsic::nvvm_fmin_xorsign_abs_bf16x2:
+  case Intrinsic::nvvm_fmin_xorsign_abs_f:
+  case Intrinsic::nvvm_fmin_xorsign_abs_f16:
+  case Intrinsic::nvvm_fmin_xorsign_abs_f16x2:
   case Intrinsic::exp:
   case Intrinsic::experimental_constrained_exp:
   case Intrinsic::exp2:
@@ -7750,7 +7851,12 @@ static SelectPatternResult matchSelectPattern(CmpInst::Predicate Pred,
         m_CombineOr(CmpLHSOrSExt, m_NSWMul(CmpLHSOrSExt, m_StrictlyPositive()),
                     m_NSWShl(CmpLHSOrSExt, m_Value()));
     auto ZeroOrAllOnes = m_CombineOr(m_ZeroInt(), m_AllOnes());
-    auto ZeroOrOne = m_CombineOr(m_ZeroInt(), m_One());
+    // For i1, 1 is true, which is -1 as a signed value, so only treat 1 as +1
+    // for wider types.
+    auto IsZeroOrOne = [](Value *V) {
+      return match(V, m_ZeroInt()) ||
+             (!V->getType()->isIntOrIntVectorTy(1) && match(V, m_One()));
+    };
     if (match(TrueVal, MaybeSExtOrMulCmpLHS)) {
       // Set the return values. If the compare uses the negated value (-X >s 0),
       // swap the return values because the negated value is always 'RHS'.
@@ -7765,12 +7871,12 @@ static SelectPatternResult matchSelectPattern(CmpInst::Predicate Pred,
         return {SPF_ABS, SPNB_NA, false};
 
       // (X >=s 0) ? X : -X or (X >=s 1) ? X : -X --> ABS(X)
-      if (Pred == ICmpInst::ICMP_SGE && match(CmpRHS, ZeroOrOne))
+      if (Pred == ICmpInst::ICMP_SGE && IsZeroOrOne(CmpRHS))
         return {SPF_ABS, SPNB_NA, false};
 
       // (X <s 0) ? X : -X or (X <s 1) ? X : -X --> NABS(X)
       // (-X <s 0) ? -X : X or (-X <s 1) ? -X : X --> NABS(X)
-      if (Pred == ICmpInst::ICMP_SLT && match(CmpRHS, ZeroOrOne))
+      if (Pred == ICmpInst::ICMP_SLT && IsZeroOrOne(CmpRHS))
         return {SPF_NABS, SPNB_NA, false};
     } else if (match(FalseVal, MaybeSExtOrMulCmpLHS)) {
       // Set the return values. If the compare uses the negated value (-X >s 0),
@@ -7787,7 +7893,7 @@ static SelectPatternResult matchSelectPattern(CmpInst::Predicate Pred,
 
       // (X <s 0) ? -X : X or (X <s 1) ? -X : X --> ABS(X)
       // (-X <s 0) ? X : -X or (-X <s 1) ? X : -X --> ABS(X)
-      if (Pred == ICmpInst::ICMP_SLT && match(CmpRHS, ZeroOrOne))
+      if (Pred == ICmpInst::ICMP_SLT && IsZeroOrOne(CmpRHS))
         return {SPF_ABS, SPNB_NA, false};
     }
   }

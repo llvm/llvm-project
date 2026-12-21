@@ -45,7 +45,8 @@ static bool isSideEffectFree(const Expr *E) {
   if (isa<IntegerLiteral, FloatingLiteral, CharacterLiteral,
           CXXBoolLiteralExpr>(E))
     return true;
-  if (isa<DeclRefExpr>(E))
+  if (const auto *ICE = dyn_cast<ImplicitCastExpr>(E);
+      ICE && isa<DeclRefExpr>(ICE->getSubExpr()))
     return true;
 
   return false;
@@ -3914,9 +3915,9 @@ bool Compiler<Emitter>::VisitCXXConstructExpr(const CXXConstructExpr *E) {
   QualType T = E->getType();
   assert(!canClassify(T));
 
-  if (T->isRecordType()) {
-    const CXXConstructorDecl *Ctor = E->getConstructor();
+  const CXXConstructorDecl *Ctor = E->getConstructor();
 
+  if (T->isRecordType()) {
     // If we're discarding a construct expression, we still need
     // to allocate a variable and call the constructor and destructor.
     if (DiscardResult) {
@@ -4022,6 +4023,16 @@ bool Compiler<Emitter>::VisitCXXConstructExpr(const CXXConstructExpr *E) {
   }
 
   if (T->isArrayType()) {
+    bool ZeroInit = E->requiresZeroInitialization();
+    if (ZeroInit) {
+      if (!this->visitZeroArrayInitializer(T, E))
+        return false;
+
+      // If the constructor is trivial anyway, we're done.
+      if (Ctor->isTrivial())
+        return true;
+    }
+
     const Function *Func = getFunction(E->getConstructor());
     if (!Func)
       return false;
@@ -5999,6 +6010,9 @@ bool Compiler<Emitter>::visitAPValue(const APValue &Val, PrimType ValType,
     return this->emitConst(Val.getInt(), ValType, Info);
   if (Val.isFloat())
     return this->emitFloat(Val.getFloat(), Info);
+  if (Val.isReflection())
+    return this->emitReflectValue(Val.getReflectionOperandKind(),
+                                  Val.getReflectionOpaqueOperand(), Info);
 
   if (Val.isMemberPointer()) {
     if (const ValueDecl *MemberDecl = Val.getMemberPointerDecl()) {
@@ -8618,7 +8632,8 @@ bool Compiler<Emitter>::visitDeclRef(const ValueDecl *D, const Expr *E) {
       return this->emitGetPtrParam(It->second.Index, E);
     }
 
-    if (!Ctx.getLangOpts().CPlusPlus23 && IsReference && !Locals.contains(D))
+    if (!Ctx.getLangOpts().CPlusPlus23 && IsReference && !Locals.contains(D) &&
+        !this->hasLambdaCapture(D))
       return this->emitInvalidDeclRef(cast<DeclRefExpr>(E),
                                       /*InitializerFailed=*/false, E);
   }

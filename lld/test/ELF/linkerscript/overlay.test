@@ -137,6 +137,15 @@ SECTIONS {
   /DISCARD/ : { *(.big* .small*) }
 }
 
+#--- empty.t
+SECTIONS {
+  .text 0x1000 : { *(.text) }
+  OVERLAY : {}
+  .data : { *(.data) }
+  OVERLAY 0x3000 : {}
+  .bss : { *(.bss) }
+}
+
 #--- err1.t
 SECTIONS {
   OVERLAY 0x1000 : AT ( 0x2000 ) {
@@ -153,6 +162,13 @@ SECTIONS {
     .out.aaa { *(.aaa) } > AX AT>FLASH
   }
 }
+
+## An empty OVERLAY does not crash. Without an address, . is unchanged.
+# RUN: ld.lld a.o -T empty.t -o empty
+# RUN: llvm-readelf -S empty | FileCheck --check-prefix=EMPTY %s
+# EMPTY:      .text PROGBITS 0000000000001000
+# EMPTY-NEXT: .data PROGBITS 0000000000001001
+# EMPTY-NEXT: .bss  NOBITS   0000000000003000
 
 #--- unclosed.lds
 SECTIONS {

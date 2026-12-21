@@ -1161,9 +1161,9 @@ VariableSP SymbolFileNativePDB::CreateGlobalVariable(PdbGlobalSymId var_id) {
   bool location_is_constant_data = false;
   bool static_member = false;
   VariableSP var_sp = std::make_shared<Variable>(
-      toOpaqueUid(var_id), var_name.c_str(), mangled_name.str().c_str(),
-      type_sp, scope, comp_unit.get(), ranges, &decl, location, is_external,
-      artificial, location_is_constant_data, static_member);
+      toOpaqueUid(var_id), var_name, mangled_name, type_sp, scope,
+      comp_unit.get(), ranges, &decl, location, is_external, artificial,
+      location_is_constant_data, static_member);
 
   return var_sp;
 }
@@ -1215,10 +1215,10 @@ SymbolFileNativePDB::CreateConstantSymbol(PdbGlobalSymId var_id,
   bool location_is_constant_data = true;
   bool static_member = false;
   VariableSP var_sp = std::make_shared<Variable>(
-      toOpaqueUid(var_id), var_name.c_str(),
-      /*mangled=*/nullptr, type_sp, eValueTypeVariableGlobal, module.get(),
-      ranges, &decl, location, external, artificial, location_is_constant_data,
-      static_member);
+      toOpaqueUid(var_id), var_name,
+      /*mangled=*/llvm::StringRef(), type_sp, eValueTypeVariableGlobal,
+      module.get(), ranges, &decl, location, external, artificial,
+      location_is_constant_data, static_member);
   return var_sp;
 }
 
@@ -1575,7 +1575,8 @@ uint32_t SymbolFileNativePDB::ResolveSymbolContext(
 /// is 0 if the producer didn't provide it.
 void SymbolFileNativePDB::MarkPrologueAndEpilogue(LineSet &line_set,
                                                   lldb::addr_t func_addr,
-                                                  const ProcSym &proc) {
+                                                  const ProcSym &proc,
+                                                  bool is_arm64) {
   auto entry_containing = [&](lldb::addr_t addr) {
     auto it = line_set.upper_bound(
         LineTable::Entry(addr, 0, 0, 0, false, false, false, false, false));
@@ -1591,12 +1592,42 @@ void SymbolFileNativePDB::MarkPrologueAndEpilogue(LineSet &line_set,
     lldb::addr_t addr = func_addr + proc.DbgStart;
     auto it = entry_containing(addr);
     if (it != line_set.end()) {
-      LineTable::Entry entry = *it;
-      if (entry.file_addr == addr)
-        line_set.erase(it);
-      entry.file_addr = addr;
-      entry.is_prologue_end = true;
-      line_set.insert(entry);
+      // On x64, MSVC spills the register parameters to their home slots
+      // before DbgStart. On ARM64, DbgStart is right after the stack
+      // allocation and the parameter stores follow it, still attributed to
+      // the function's first line:
+      //
+      //   sub  sp, sp, #0x10    ; DbgStart points after this
+      //   str  w0, [sp]
+      //   str  w1, [sp, #4]
+      //   ldr  w8, [sp]         ; first line of the body
+      auto first = entry_containing(func_addr);
+      auto body = line_set.end();
+      if (is_arm64 && first != line_set.end() && it->line == first->line &&
+          it->file_idx == first->file_idx) {
+        lldb::addr_t func_end = func_addr + proc.CodeSize;
+        for (auto next = std::next(it); next != line_set.end(); ++next) {
+          if (next->is_terminal_entry || next->file_addr >= func_end)
+            break;
+          if (next->line != it->line || next->file_idx != it->file_idx) {
+            body = next;
+            break;
+          }
+        }
+      }
+      if (body != line_set.end()) {
+        LineTable::Entry entry = *body;
+        line_set.erase(body);
+        entry.is_prologue_end = true;
+        line_set.insert(entry);
+      } else {
+        LineTable::Entry entry = *it;
+        if (entry.file_addr == addr)
+          line_set.erase(it);
+        entry.file_addr = addr;
+        entry.is_prologue_end = true;
+        line_set.insert(entry);
+      }
     }
   }
 
@@ -1765,7 +1796,9 @@ bool SymbolFileNativePDB::ParseLineTable(CompileUnit &comp_unit) {
     };
     ParseSymbolArrayInScope(func_id, parse_inline_sites);
 
-    MarkPrologueAndEpilogue(line_set, file_vm_addr, proc);
+    MarkPrologueAndEpilogue(line_set, file_vm_addr, proc,
+                            m_index->dbi().getMachineType() ==
+                                PDB_Machine::Arm64);
 
     // Jump to the end of the function record.
     iter = syms.at(getScopeEndOffset(func_record));
@@ -2340,7 +2373,7 @@ void SymbolFileNativePDB::FindGlobalVariables(
     if (!var)
       continue;
     if (is_rooted || !context.empty()) {
-      llvm::StringRef var_name = var->GetName().GetStringRef();
+      llvm::StringRef var_name = var->GetName();
       if (var_name != lookup_name &&
           (is_rooted || !var_name.ends_with(scoped_suffix)))
         continue;
@@ -2687,9 +2720,9 @@ VariableSP SymbolFileNativePDB::CreateLocalVariable(PdbCompilandSymId scope_id,
   bool static_member = false;
   Variable::RangeList scope_ranges;
   VariableSP var_sp = std::make_shared<Variable>(
-      toOpaqueUid(var_id), name.c_str(), name.c_str(), sftype, var_scope, block,
-      scope_ranges, &decl, var_info.location, external, artificial,
-      location_is_constant_data, static_member);
+      toOpaqueUid(var_id), name, name, sftype, var_scope, block, scope_ranges,
+      &decl, var_info.location, external, artificial, location_is_constant_data,
+      static_member);
   if (!is_param) {
     auto ts_or_err = GetTypeSystemForLanguage(comp_unit_sp->GetLanguage());
     if (auto err = ts_or_err.takeError())
@@ -2774,7 +2807,7 @@ SymbolFileNativePDB::GetOrCreateLocalStaticVariable(PdbCompilandSymId scope_id,
   DWARFExpressionList location(module_sp, location_expr, nullptr);
   Declaration decl;
   VariableSP var_sp = std::make_shared<Variable>(
-      toOpaqueUid(var_id), name.str().c_str(), /*mangled=*/nullptr, sftype,
+      toOpaqueUid(var_id), name.str(), /*mangled=*/llvm::StringRef(), sftype,
       scope, block, Variable::RangeList(), &decl, location, /*external=*/false,
       /*artificial=*/false, /*location_is_constant_data=*/false,
       /*static_member=*/false);

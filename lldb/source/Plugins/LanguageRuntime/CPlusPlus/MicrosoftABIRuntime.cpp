@@ -97,7 +97,7 @@ TypeAndOrName MicrosoftABIRuntime::GetTypeInfo(
   if (!any_found)
     return TypeAndOrName(); // Type is not dynamic.
 
-  type_info.SetName(class_name);
+  type_info.SetName(class_name.GetString());
   if (type_sp) {
     LLDB_LOG(log,
              "static-type = '{0}' has dynamic type: uid={1:x}, type-name='{2}'",
