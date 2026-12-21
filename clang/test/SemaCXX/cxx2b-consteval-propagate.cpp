@@ -2,6 +2,7 @@
 // RUN: %clang_cc1 -std=c++2a -Wno-unused-value %s -verify -fexperimental-new-constant-interpreter
 // RUN: %clang_cc1 -std=c++2b -Wno-unused-value %s -verify
 // RUN: %clang_cc1 -std=c++2b -Wno-unused-value %s -verify -fexperimental-new-constant-interpreter
+// RUN: %clang_cc1 -std=c++2b -Wno-unused-value %s -verify -fdelayed-template-parsing
 
 consteval int id(int i) { return i; }
 constexpr char id(char c) { return c; }
@@ -579,6 +580,22 @@ int f() {
 }
 }
 
+namespace escalation_in_callee {
+consteval int f(int x) { return x; }
+consteval int g(int x) { return x; }
+
+template <typename T> constexpr int h(bool b, T x) {
+  return (b ? f : g)(x); // #escalating-callee
+}
+
+int use(bool b, int x) { // #use-b
+  return h(b, x); // expected-error {{call to immediate function 'escalation_in_callee::h<int>' is not a constant expression}} \
+                  // expected-note@#escalating-callee {{'h<int>' is an immediate function because its body evaluates the address of a consteval function 'f'}} \
+                  // expected-note {{function parameter 'b' with unknown value cannot be used in a constant expression}} \
+                  // expected-note@#use-b {{declared here}}
+}
+} // namespace escalation_in_callee
+
 #if __cplusplus >= 202302L
 namespace GH135281 {
   struct B {
@@ -650,7 +667,35 @@ struct Invalid {
   static constexpr int Other::x = plus1(1); // expected-error {{non-friend class member 'x' cannot have a qualified name}}
 };
 } // namespace static_data_member
+
+namespace GH235353 {
+consteval int id(int x) { return x; }
+
+void test() {
+  auto a = []() consteval { return 3; };
+  constexpr int b = (+a)();
+  constexpr int c = ((int (*)())a)();
+  static_assert(b == 3 && c == 3);
+
+  auto e = [](int x) { return id(x); };
+  constexpr int d = (+e)(4);
+  static_assert(d == 4);
+}
+} // namespace GH235353
 #endif
+
+namespace lambda_static_invoker {
+consteval int id(int x) { return x; }
+auto e = [](int x) { return id(x); }; // #invoker-lambda
+
+int f(int n) { // #invoker-n
+  return decltype(e)::__invoke(n); // expected-error {{'__invoke' is a private member of 'lambda_static_invoker::(lambda at}} \
+                                   // expected-note@#invoker-lambda {{implicitly declared private here}} \
+                                   // expected-error {{call to immediate function 'lambda_static_invoker::(lambda)::__invoke' is not a constant expression}} \
+                                   // expected-note {{function parameter 'n' with unknown value cannot be used in a constant expression}} \
+                                   // expected-note@#invoker-n {{declared here}}
+}
+} // namespace lambda_static_invoker
 
 namespace GH145776 {
 
@@ -763,3 +808,17 @@ void test() {
                                  // ok, (outer) call to a (non-immediate) function template instantiation
 }
 }
+
+namespace delayed_template_parsing {
+consteval void immediate() {}
+
+template <class T> void inner() {
+  [] {
+    if constexpr (false)
+      (void)&immediate;
+  }();
+}
+
+template <class T> void outer() { inner<T>(); }
+template void outer<int>();
+} // namespace delayed_template_parsing

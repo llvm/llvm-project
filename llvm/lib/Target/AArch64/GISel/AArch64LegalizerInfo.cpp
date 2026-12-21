@@ -532,27 +532,30 @@ AArch64LegalizerInfo::AArch64LegalizerInfo(const AArch64Subtarget &ST)
   for (unsigned Op : {G_SEXTLOAD, G_ZEXTLOAD}) {
     auto &Actions =  getActionDefinitionsBuilder(Op);
 
+    // Atomics have zero extending behavior.
     if (Op == G_SEXTLOAD)
       Actions.lowerIf(atomicOrderingAtLeastOrStrongerThan(0, AtomicOrdering::Unordered));
 
-    // Atomics have zero extending behavior.
     Actions
-      .legalForTypesWithMemDesc({{s32, p0, s8, 8},
-                                 {s32, p0, s16, 8},
-                                 {s32, p0, s32, 8},
-                                 {s64, p0, s8, 2},
-                                 {s64, p0, s16, 2},
-                                 {s64, p0, s32, 4},
-                                 {s64, p0, s64, 8},
-                                 {p0, p0, s64, 8},
-                                 {v2s32, p0, s64, 8}})
-      .widenScalarToNextPow2(0)
-      .clampScalar(0, s32, s64)
-      // TODO: We could support sum-of-pow2's but the lowering code doesn't know
-      //       how to do that yet.
-      .unsupportedIfMemSizeNotPow2()
-      // Lower anything left over into G_*EXT and G_LOAD
-      .lower();
+        .legalForTypesWithMemDesc({{s32, p0, s8, 8},
+                                   {s32, p0, s16, 8},
+                                   {s32, p0, s32, 8},
+                                   {s64, p0, s8, 2},
+                                   {s64, p0, s16, 2},
+                                   {s64, p0, s32, 4},
+                                   {s64, p0, s64, 8},
+                                   {p0, p0, s64, 8},
+                                   {v2s32, p0, s64, 8}})
+        .widenScalarToNextPow2(0)
+        .lowerIf([=](const LegalityQuery &Query) {
+          return Query.MMODescrs[0].MemoryTy.getSizeInBits() > 64;
+        })
+        .clampScalar(0, s32, s64)
+        // TODO: We could support sum-of-pow2's but the lowering code doesn't
+        // know how to do that yet.
+        .unsupportedIfMemSizeNotPow2()
+        // Lower anything left over into G_*EXT and G_LOAD
+        .lower();
   }
 
   auto IsPtrVecPred = [=](const LegalityQuery &Query) {
@@ -1196,17 +1199,24 @@ AArch64LegalizerInfo::AArch64LegalizerInfo(const AArch64Subtarget &ST)
     unsigned LitTyIdx = Op == G_MERGE_VALUES ? 1 : 0;
     getActionDefinitionsBuilder(Op)
         .widenScalarToNextPow2(LitTyIdx, 8)
-        // Above s64 lowered shifts narrow back to a merge and never terminate
         .lowerIf([=](const LegalityQuery &Q) {
           const LLT BigTy = Q.Types[BigTyIdx];
+          // Above s64 lowered shifts narrow back to a merge and never terminate
           return BigTy.isScalar() && !isPowerOf2_32(BigTy.getSizeInBits()) &&
                  BigTy.getSizeInBits() < 64;
         })
         .widenScalarToNextPow2(BigTyIdx, 32)
+        .lowerIf([=](const LegalityQuery &Q) {
+          const LLT BigTy = Q.Types[BigTyIdx];
+          const LLT LitTy = Q.Types[LitTyIdx];
+          return BigTy.isScalar() && LitTy.isScalar() &&
+                 LitTy.getSizeInBits() * 2 < BigTy.getSizeInBits();
+        })
         .clampScalar(LitTyIdx, s8, s64)
-        .clampScalar(BigTyIdx, s32, s128)
+        .clampScalar(BigTyIdx, s16, s128)
         .legalIf([=](const LegalityQuery &Q) {
           switch (Q.Types[BigTyIdx].getSizeInBits()) {
+          case 16:
           case 32:
           case 64:
           case 128:

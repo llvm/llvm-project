@@ -23,12 +23,8 @@
 #include "mlir/Transforms/GreedyPatternRewriteDriver.h"
 #include <type_traits>
 
-namespace mlir {
-namespace tensor {
 #define GEN_PASS_DEF_FOLDTENSORSUBSETOPSPASS
 #include "mlir/Dialect/Tensor/Transforms/Passes.h.inc"
-} // namespace tensor
-} // namespace mlir
 
 using namespace mlir;
 

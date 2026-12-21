@@ -1118,9 +1118,6 @@ public:
   sema::LambdaScopeInfo *
   getCurLambda(bool IgnoreNonLambdaCapturingScope = false);
 
-  /// Retrieve the current generic lambda info, if any.
-  sema::LambdaScopeInfo *getCurGenericLambda();
-
   /// Retrieve the current captured region, if any.
   sema::CapturedRegionScopeInfo *getCurCapturedRegion();
 
@@ -1805,21 +1802,14 @@ public:
                                           DeclAccessPair FoundDecl);
 
   /// Checks access for a hierarchy conversion.
-  ///
-  /// \param ForceCheck true if this check should be performed even if access
-  ///     control is disabled;  some things rely on this for semantics
-  /// \param ForceUnprivileged true if this check should proceed as if the
-  ///     context had no special privileges
   AccessResult CheckBaseClassAccess(SourceLocation AccessLoc, QualType Base,
                                     QualType Derived, const CXXBasePath &Path,
-                                    unsigned DiagID, bool ForceCheck = false,
-                                    bool ForceUnprivileged = false);
+                                    unsigned DiagID);
 
   AccessResult CheckBaseClassAccess(
       SourceLocation AccessLoc, CXXRecordDecl *Base, CXXRecordDecl *Derived,
       const CXXBasePath &Path, unsigned DiagID,
-      llvm::function_ref<void(PartialDiagnostic &PD)> SetupPDiag,
-      bool ForceCheck = false, bool ForceUnprivileged = false);
+      llvm::function_ref<void(PartialDiagnostic &PD)> SetupPDiag);
 
   /// Checks access to all the declarations in the given result set.
   void CheckLookupAccess(const LookupResult &R);
@@ -2584,21 +2574,42 @@ public:
                                    bool UpdateFlags = true);
 
   /// Check a counted_by-family attribute in type position and initialize
-  /// \p Flags from \p AttrKind. \p PointerNestLevel counts the pointer, array
-  /// and function declarator chunks enclosing the attribute.
+  /// \p Flags from \p AttrKind. \p PointerNestLevel counts the pointer and
+  /// array declarator chunks enclosing the attribute, up to the nearest
+  /// function declarator chunk. \p OnReturnType is true if the attribute is on
+  /// a function's return type.
   ///
   /// \returns false after diagnosing an attribute that must be dropped (see
   /// ValidateBoundsAttrTypeShape).
   bool ValidateBoundsAttrTypeForTypePosition(
       QualType Ty, AttributeCommonInfo::Kind AttrKind, SourceLocation AttrLoc,
-      SourceRange AttrRange, unsigned PointerNestLevel, BoundsAttrFlags &Flags);
+      SourceRange AttrRange, unsigned PointerNestLevel, bool OnReturnType,
+      BoundsAttrFlags &Flags);
+
+  /// Check where a counted_by-family attribute of kind \p Kind sits in its
+  /// declarator, as described by \p PointerNestLevel and \p OnReturnType (see
+  /// ValidateBoundsAttrTypeForTypePosition).
+  ///
+  /// \returns false after diagnosing an attribute in an unsupported position.
+  bool ValidateBoundsAttrPosition(BoundsAttributedType::BoundsAttrKind Kind,
+                                  SourceLocation AttrLoc, SourceRange AttrRange,
+                                  unsigned PointerNestLevel, bool OnReturnType);
 
   /// Check if applying the specified attribute variant from the "counted by"
-  /// family of attributes to FieldDecl \p FD is semantically valid. If
-  /// semantically invalid diagnostics will be emitted explaining the problems.
+  /// family of attributes to a field of \p DC, with type \p Ty, is
+  /// semantically valid.
   ///
-  /// \param FD The FieldDecl to apply the attribute to
+  /// This doesn't need the FieldDecl, so it can run while the field's type is
+  /// built, before the FieldDecl exists. That way a rejected attribute never
+  /// produces a CountAttributedType.
+  ///
+  /// \param DC The context of the field the attribute is on: the record, or the
+  ///           Objective-C container of an instance variable. This is passed
+  ///           separately because the check compares it with the context of
+  ///           the count field that \p E refers to.
+  /// \param Ty The type the attribute applies to
   /// \param E The count expression on the attribute
+  /// \param Loc, Range Where to report problems with the field itself
   /// \param CountInBytes If true the attribute is from the "sized_by" family of
   ///                     attributes. If the false the attribute is from
   ///                     "counted_by" family of attributes.
@@ -2611,6 +2622,11 @@ public:
   /// `counted_by_or_null` attribute.
   ///
   /// \returns false iff semantically valid.
+  bool CheckCountedByAttrInRecord(const DeclContext *DC, QualType Ty, Expr *E,
+                                  SourceLocation Loc, SourceRange Range,
+                                  bool CountInBytes, bool OrNull);
+
+  /// Like CheckCountedByAttrInRecord, for the field \p FD.
   bool CheckCountedByAttrOnField(FieldDecl *FD, Expr *E, bool CountInBytes,
                                  bool OrNull);
 
@@ -3676,10 +3692,6 @@ public:
 public:
   IdentifierResolver IdResolver;
 
-  /// The index of the first InventedParameterInfo that refers to the current
-  /// context.
-  unsigned InventedParameterInfosStart = 0;
-
   /// A RAII object to temporarily push a declaration context.
   class ContextRAII {
   private:
@@ -3688,22 +3700,19 @@ public:
     ProcessingContextState SavedContextState;
     QualType SavedCXXThisTypeOverride;
     unsigned SavedFunctionScopesStart;
-    unsigned SavedInventedParameterInfosStart;
 
   public:
     ContextRAII(Sema &S, DeclContext *ContextToPush, bool NewThisContext = true)
         : S(S), SavedContext(S.CurContext),
           SavedContextState(S.DelayedDiagnostics.pushUndelayed()),
           SavedCXXThisTypeOverride(S.CXXThisTypeOverride),
-          SavedFunctionScopesStart(S.FunctionScopesStart),
-          SavedInventedParameterInfosStart(S.InventedParameterInfosStart) {
+          SavedFunctionScopesStart(S.FunctionScopesStart) {
       assert(ContextToPush && "pushing null context");
       S.CurContext = ContextToPush;
       if (NewThisContext)
         S.CXXThisTypeOverride = QualType();
       // Any saved FunctionScopes do not refer to this context.
       S.FunctionScopesStart = S.FunctionScopes.size();
-      S.InventedParameterInfosStart = S.InventedParameterInfos.size();
     }
 
     void pop() {
@@ -3713,7 +3722,6 @@ public:
       S.DelayedDiagnostics.popUndelayed(SavedContextState);
       S.CXXThisTypeOverride = SavedCXXThisTypeOverride;
       S.FunctionScopesStart = SavedFunctionScopesStart;
-      S.InventedParameterInfosStart = SavedInventedParameterInfosStart;
       SavedContext = nullptr;
     }
 
@@ -6142,8 +6150,10 @@ public:
 
   /// Note that the vtable for the given class was used at the
   /// given location.
+  /// \p ForOpenMPOffload marks it even outside a device target region.
   void MarkVTableUsed(SourceLocation Loc, CXXRecordDecl *Class,
-                      bool DefinitionRequired = false);
+                      bool DefinitionRequired = false,
+                      bool ForOpenMPOffload = false);
 
   /// Mark the exception specifications of all virtual member functions
   /// in the given class as needed.
@@ -6883,7 +6893,6 @@ public:
                                     SourceLocation OldLoc,
                                     const FunctionProtoType *New,
                                     SourceLocation NewLoc);
-  bool handlerCanCatch(QualType HandlerType, QualType ExceptionType);
 
   /// CheckExceptionSpecSubset - Check whether the second function type's
   /// exception specification is a subset (or equivalent) of the first function
@@ -7038,7 +7047,7 @@ public:
 
     /// Set of DeclRefExprs referencing a consteval function when used in a
     /// context not already known to be immediately invoked.
-    llvm::SmallPtrSet<DeclRefExpr *, 4> ReferenceToConsteval;
+    llvm::SmallPtrSet<Expr *, 4> ReferenceToConsteval;
 
     /// P2718R0 - Lifetime extension in range-based for loops.
     /// MaterializeTemporaryExprs in for-range-init expressions which need to
@@ -10543,26 +10552,8 @@ public:
       CXXCastPath &BasePath, SourceLocation CheckLoc, SourceRange OpRange,
       bool IgnoreBaseAccess, MemberPointerConversionDirection Direction);
 
-  /// IsQualificationConversion - Determines whether the conversion from
-  /// an rvalue of type FromType to ToType is a qualification conversion
-  /// (C++ 4.4).
-  ///
-  /// \param ObjCLifetimeConversion Output parameter that will be set to
-  /// indicate when the qualification conversion involves a change in the
-  /// Objective-C object lifetime.
-  bool IsQualificationConversion(QualType FromType, QualType ToType,
-                                 bool CStyle, bool &ObjCLifetimeConversion);
-
-  /// Determine whether the conversion from FromType to ToType is a valid
-  /// conversion of ExtInfo/ExtProtoInfo on the nested function type.
-  /// More precisely, this method checks whether FromType can be transformed
-  /// into an exact match for ToType, by transforming its extended function
-  /// type information in legal manner (e.g. by strictly stripping "noreturn"
-  /// or "noexcept", or by stripping "noescape" for arguments).
-  bool IsFunctionConversion(QualType FromType, QualType ToType) const;
-
-  /// Same as `IsFunctionConversion`, but if this would return true, it sets
-  /// `ResultTy` to `ToType`.
+  /// Same as `ASTContext::isFunctionConversion()`, but if this would return
+  /// true, it sets `ResultTy` to `ToType`.
   bool TryFunctionConversion(QualType FromType, QualType ToType,
                              QualType &ResultTy) const;
 
@@ -11707,12 +11698,6 @@ public:
     FpPragmaStack.CurrentValue = FPO;
   }
 
-  ArrayRef<InventedTemplateParameterInfo> getInventedParameterInfos() const {
-    return llvm::ArrayRef(InventedParameterInfos.begin() +
-                              InventedParameterInfosStart,
-                          InventedParameterInfos.end());
-  }
-
   ArrayRef<sema::FunctionScopeInfo *> getFunctionScopes() const {
     return llvm::ArrayRef(FunctionScopes.begin() + FunctionScopesStart,
                           FunctionScopes.end());
@@ -12738,9 +12723,9 @@ public:
                                                  unsigned TemplateDepth,
                                                  const Expr *Constraint);
 
-  /// Find the failed Boolean condition within a given Boolean
-  /// constant expression, and describe it with a string.
-  std::pair<Expr *, std::string> findFailedBooleanCondition(Expr *Cond);
+  /// Find the failed Boolean condition within a given Boolean constant
+  /// expression.
+  Expr *findFailedBooleanCondition(Expr *Cond);
 
   void CheckDeductionGuideTemplate(FunctionTemplateDecl *TD);
 
@@ -14371,7 +14356,7 @@ public:
   using EntityPrinter = llvm::function_ref<void(llvm::raw_ostream &)>;
 
   /// \brief create a Requirement::SubstitutionDiagnostic with only a
-  /// SubstitutedEntity and DiagLoc using ASTContext's allocator.
+  /// SubstitutedEntity and diagnostic location using ASTContext's allocator.
   concepts::Requirement::SubstitutionDiagnostic *
   createSubstDiagAt(SourceLocation Location, EntityPrinter Printer);
 
@@ -15358,24 +15343,6 @@ public:
   // Calculates whether the friend function depends on an enclosing template for
   // the purposes of [temp.friend] p9.
   bool FriendConstraintsDependOnEnclosingTemplate(const FunctionDecl *FD);
-
-  /// \brief Ensure that the given template arguments satisfy the constraints
-  /// associated with the given template, emitting a diagnostic if they do not.
-  ///
-  /// \param Template The template to which the template arguments are being
-  /// provided.
-  ///
-  /// \param TemplateArgs The converted, canonicalized template arguments.
-  ///
-  /// \param TemplateIDRange The source range of the template id that
-  /// caused the constraints check.
-  ///
-  /// \returns true if the constrains are not satisfied or could not be checked
-  /// for satisfaction, false if the constraints are satisfied.
-  bool EnsureTemplateArgumentListConstraints(
-      TemplateDecl *Template,
-      const MultiLevelTemplateArgumentList &TemplateArgs,
-      SourceRange TemplateIDRange);
 
   bool CheckFunctionTemplateConstraints(SourceLocation PointOfInstantiation,
                                         FunctionDecl *Decl,

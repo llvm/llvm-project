@@ -366,7 +366,8 @@ static RecurrenceDescriptor getMinMaxRecurrence(PHINode *Phi, Loop *TheLoop,
     return RecurrenceDescriptor(
         Phi->getIncomingValueForBlock(TheLoop->getLoopPreheader()),
         /*Exit=*/nullptr, /*Store=*/nullptr, RK, FMF,
-        /*ExactFP=*/nullptr, Phi->getType(), /*IsMultiUse=*/true);
+        /*ExactFP=*/nullptr, Phi->getType(),
+        /*PhiHasUsesOutsideReductionChain=*/true);
   }
 
   // Validate chain entries and collect stores from chain entries and
@@ -856,10 +857,10 @@ bool RecurrenceDescriptor::AddReductionVar(
   // is saved as part of the RecurrenceDescriptor.
 
   // Save the description of this reduction variable.
-  RedDes =
-      RecurrenceDescriptor(RdxStart, ExitInstruction, IntermediateStore, Kind,
-                           FMF, ExactFPMathInst, RecurrenceType, IsSigned,
-                           IsOrdered, CastInsts, MinWidthCastToRecurrenceType);
+  RedDes = RecurrenceDescriptor(
+      RdxStart, ExitInstruction, IntermediateStore, Kind, FMF, ExactFPMathInst,
+      RecurrenceType, /*PhiHasUsesOutsideReductionChain=*/false, IsSigned,
+      IsOrdered, &CastInsts, MinWidthCastToRecurrenceType);
   return true;
 }
 

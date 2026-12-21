@@ -104,6 +104,7 @@ define amdgpu_ps i32 @s_fmaximum3_f32(float inreg %a, float inreg %b, float inre
 ; GFX1170-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_1)
 ; GFX1170-NEXT:    v_maximum3_f32 v0, s0, s1, v0
 ; GFX1170-NEXT:    v_readfirstlane_b32 s0, v0
+; GFX1170-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX1170-NEXT:    ; return to shader part epilog
 ;
 ; GFX942-LABEL: s_fmaximum3_f32:
@@ -1585,6 +1586,7 @@ define amdgpu_ps i32 @s_fmaximum3_f16(half inreg %a, half inreg %b, half inreg %
 ; GFX1170-TRUE16-NEXT:    v_and_b32_e32 v0, 0xffff, v0
 ; GFX1170-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1)
 ; GFX1170-TRUE16-NEXT:    v_readfirstlane_b32 s0, v0
+; GFX1170-TRUE16-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX1170-TRUE16-NEXT:    ; return to shader part epilog
 ;
 ; GFX1170-FAKE16-LABEL: s_fmaximum3_f16:
@@ -1595,6 +1597,7 @@ define amdgpu_ps i32 @s_fmaximum3_f16(half inreg %a, half inreg %b, half inreg %
 ; GFX1170-FAKE16-NEXT:    v_and_b32_e32 v0, 0xffff, v0
 ; GFX1170-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_1)
 ; GFX1170-FAKE16-NEXT:    v_readfirstlane_b32 s0, v0
+; GFX1170-FAKE16-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX1170-FAKE16-NEXT:    ; return to shader part epilog
 ;
 ; GFX942-LABEL: s_fmaximum3_f16:
@@ -3849,6 +3852,7 @@ define amdgpu_ps <2 x i32> @s_fmaximum3_f64(double inreg %a, double inreg %b, do
 ; GFX1170-NEXT:    v_readfirstlane_b32 s0, v0
 ; GFX1170-NEXT:    s_delay_alu instid0(VALU_DEP_2)
 ; GFX1170-NEXT:    v_readfirstlane_b32 s1, v1
+; GFX1170-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX1170-NEXT:    ; return to shader part epilog
 ;
 ; GFX9-LABEL: s_fmaximum3_f64:
@@ -4541,6 +4545,7 @@ define amdgpu_ps <2 x i32> @s_no_fmaximum3_f32__multi_use(float inreg %a, float 
 ; GFX1170-NEXT:    v_maximum_f32 v1, v0, s2
 ; GFX1170-NEXT:    v_readfirstlane_b32 s0, v0
 ; GFX1170-NEXT:    v_readfirstlane_b32 s1, v1
+; GFX1170-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX1170-NEXT:    ; return to shader part epilog
 ;
 ; GFX942-LABEL: s_no_fmaximum3_f32__multi_use:
@@ -4671,6 +4676,7 @@ define amdgpu_ps <2 x i32> @s_no_fmaximum3_f16__multi_use(half inreg %a, half in
 ; GFX1170-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(NEXT) | instid1(VALU_DEP_2)
 ; GFX1170-TRUE16-NEXT:    v_readfirstlane_b32 s0, v0
 ; GFX1170-TRUE16-NEXT:    v_readfirstlane_b32 s1, v1
+; GFX1170-TRUE16-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX1170-TRUE16-NEXT:    ; return to shader part epilog
 ;
 ; GFX1170-FAKE16-LABEL: s_no_fmaximum3_f16__multi_use:
@@ -4683,6 +4689,7 @@ define amdgpu_ps <2 x i32> @s_no_fmaximum3_f16__multi_use(half inreg %a, half in
 ; GFX1170-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(NEXT) | instid1(VALU_DEP_2)
 ; GFX1170-FAKE16-NEXT:    v_readfirstlane_b32 s0, v0
 ; GFX1170-FAKE16-NEXT:    v_readfirstlane_b32 s1, v1
+; GFX1170-FAKE16-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX1170-FAKE16-NEXT:    ; return to shader part epilog
 ;
 ; GFX942-LABEL: s_no_fmaximum3_f16__multi_use:

@@ -428,14 +428,28 @@ MipsTargetLowering::MipsTargetLowering(const MipsTargetMachine &TM,
   // Sink shifts into their users' blocks to expose extract patterns.
   setHasExtractBitsInsn(Subtarget.hasExtractInsert());
 
-  // MIPS I and the R5900 have no LL/SC instructions for atomic operations.
-  bool HasLLSC = Subtarget.hasMips2() && !Subtarget.isR5900();
-  if (HasLLSC && Subtarget.isGP64bit())
-    setMaxAtomicSizeInBitsSupported(64);
-  else if (HasLLSC)
-    setMaxAtomicSizeInBitsSupported(32);
-  else
-    setMaxAtomicSizeInBitsSupported(0);
+  setAtomicLoadExtAction(ISD::SEXTLOAD, MVT::i32, {MVT::i8, MVT::i16}, Legal);
+
+  // Without llsc, atomic operations are libcalls unless forced-atomics is
+  // given. The R5900 has no LLD/SCD even with llsc.
+  bool UseLLSC = Subtarget.useLLSC();
+  unsigned AtomicBits = 0;
+  if (UseLLSC && Subtarget.isR5900())
+    AtomicBits = 32;
+  else if (UseLLSC || Subtarget.hasForcedAtomics())
+    AtomicBits = Subtarget.isGP64bit() ? 64 : 32;
+  setMaxAtomicSizeInBitsSupported(AtomicBits);
+
+  if (!UseLLSC && Subtarget.hasForcedAtomics()) {
+    // Without llsc, use __sync libcalls for everything but atomic loads,
+    // stores and fences.
+    setOperationAction(
+        {ISD::ATOMIC_CMP_SWAP, ISD::ATOMIC_SWAP, ISD::ATOMIC_LOAD_ADD,
+         ISD::ATOMIC_LOAD_SUB, ISD::ATOMIC_LOAD_AND, ISD::ATOMIC_LOAD_OR,
+         ISD::ATOMIC_LOAD_XOR, ISD::ATOMIC_LOAD_NAND, ISD::ATOMIC_LOAD_MIN,
+         ISD::ATOMIC_LOAD_MAX, ISD::ATOMIC_LOAD_UMIN, ISD::ATOMIC_LOAD_UMAX},
+        {MVT::i8, MVT::i16, MVT::i32, MVT::i64}, LibCall);
+  }
 
   setMinFunctionAlignment(Subtarget.isGP64bit() ? Align(8) : Align(4));
 
@@ -447,8 +461,6 @@ MipsTargetLowering::MipsTargetLowering(const MipsTargetMachine &TM,
   setStackPointerRegisterToSaveRestore(ABI.IsN64() ? Mips::SP_64 : Mips::SP);
 
   MaxStoresPerMemcpy = 16;
-
-  isMicroMips = Subtarget.inMicroMipsMode();
 
   // Constrained FP operations are lowered explicitly instead of being mutated
   // to the non-strict ones.
@@ -3056,15 +3068,16 @@ SDValue MipsTargetLowering::lowerATOMIC_FENCE(SDValue Op,
   SyncScope::ID FenceSSID =
       static_cast<SyncScope::ID>(Op.getConstantOperandVal(2));
 
-  if (Subtarget.hasMips2() && FenceSSID == SyncScope::System)
+  // Without sync, fences are only compiler barriers, as GCC does.
+  bool UseSync = Subtarget.useSync();
+  if (UseSync && FenceSSID == SyncScope::System)
     return DAG.getNode(MipsISD::Sync, DL, MVT::Other, Op.getOperand(0),
                        DAG.getTargetConstant(SType, DL, MVT::i32));
 
   // singlethread fences only synchronize with signal handlers on the same
   // thread and thus only need to preserve instruction order, not actually
   // enforce memory ordering.
-  if ((Subtarget.hasMips1() && !Subtarget.hasMips2()) ||
-      FenceSSID == SyncScope::SingleThread) {
+  if (!UseSync || FenceSSID == SyncScope::SingleThread) {
     // MEMBARRIER is a compiler barrier; it codegens to a no-op.
     return DAG.getNode(ISD::MEMBARRIER, DL, MVT::Other, Op.getOperand(0));
   }
@@ -3826,22 +3839,19 @@ MipsTargetLowering::LowerCall(TargetLowering::CallLoweringInfo &CLI,
       CalleeIsLocal = GV->isDSOLocal();
   }
 
+  // -mips-tail-calls only controls whether other calls are turned into tail
+  // calls. A musttail call is always a tail call.
+  if (IsTailCall && !IsMustTail && !Subtarget.getCLOpts().tail_calls)
+    IsTailCall = false;
+
   if (IsTailCall) {
-    if (!Subtarget.getCLOpts().tail_calls) {
+    bool Eligible = isEligibleForTailCallOptimization(
+        CCInfo, StackSize, *MF.getInfo<MipsFunctionInfo>());
+    if (!Eligible || !CalleeIsLocal) {
       IsTailCall = false;
       if (IsMustTail)
         report_fatal_error("failed to perform tail call elimination on a call "
                            "site marked musttail");
-    } else {
-      bool Eligible = isEligibleForTailCallOptimization(
-          CCInfo, StackSize, *MF.getInfo<MipsFunctionInfo>());
-      if (!Eligible || !CalleeIsLocal) {
-        IsTailCall = false;
-        if (IsMustTail)
-          report_fatal_error(
-              "failed to perform tail call elimination on a call "
-              "site marked musttail");
-      }
     }
   }
 

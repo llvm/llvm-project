@@ -87,7 +87,10 @@ static unsigned adjustFixupValue(unsigned Kind, uint64_t Value) {
     return Value & 0x3ff;
 
   case ELF::R_SPARC_7:
-    return Value & 0x7f;
+    // A trap number resolved here fills the whole 8-bit field (see trapnum
+    // in SparcInstrInfo.td). An R_SPARC_7 relocation covers only bits 6:0,
+    // so a trap number left to the linker must be in the range [0, 127].
+    return Value & 0xff;
 
   case ELF::R_SPARC_5:
     return Value & 0x1f;
@@ -302,6 +305,14 @@ void SparcAsmBackend::applyFixup(const MCFragment &F, const MCFixup &Fixup,
     return;
   default:
     break;
+  }
+
+  // A trap number known only now, such as a label difference, is range
+  // checked like a constant one.
+  if (Fixup.getKind() == ELF::R_SPARC_7 && !isUInt<8>(Value)) {
+    getContext().reportError(Fixup.getLoc(),
+                             "trap number must be in the range [0, 255]");
+    return;
   }
 
   Value = adjustFixupValue(Fixup.getKind(), Value);
