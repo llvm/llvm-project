@@ -284,9 +284,11 @@ TEST(IntervalMapTest, OverlapsMultipleRanges) {
 }
 
 TEST(IntervalMapTest, OverlapsEmptyQuery) {
-  // Check that an empty query range [P, P) overlaps only ranges that strictly
-  // contain P (matching ExecutorAddrRange::overlaps).
+  // Check that an empty query range [P, P) overlaps a range [S, E) only if
+  // S < P < E.
   IntervalMap<unsigned, unsigned, IntervalCoalescing::Enabled> M1;
+
+  EXPECT_FALSE(M1.overlaps(7, 7)); // Empty map: no overlap.
 
   M1.insert(7, 10, 42);
 
@@ -302,6 +304,24 @@ TEST(IntervalMapTest, OverlapsEmptyQuery) {
   M2.insert(8, 9, 2);
 
   EXPECT_FALSE(M2.overlaps(8, 8));
+
+  // Check that a point strictly inside a gap overlaps nothing.
+  IntervalMap<unsigned, unsigned, IntervalCoalescing::Enabled> M3;
+
+  M3.insert(7, 8, 1);
+  M3.insert(10, 11, 2);
+
+  EXPECT_FALSE(M3.overlaps(9, 9));
+
+  // Check that overlap is determined by the ranges actually in the map:
+  // abutting ranges with equal values coalesce, so their former shared
+  // boundary is now interior to a single range.
+  IntervalMap<unsigned, unsigned, IntervalCoalescing::Enabled> M4;
+
+  M4.insert(7, 8, 1);
+  M4.insert(8, 9, 1);
+
+  EXPECT_TRUE(M4.overlaps(8, 8));
 }
 
 TEST(IntervalMapTest, ContainsEmptyMap) {
@@ -492,5 +512,9 @@ TEST(IntervalMapDeathTest, EraseInvalidRange) {
 
 TEST(IntervalMapDeathTest, ContainsInvalidRange) {
   EXPECT_DEATH(CoalescingMap().contains(10, 7), "Invalid range");
+}
+
+TEST(IntervalMapDeathTest, OverlapsInvalidRange) {
+  EXPECT_DEATH(CoalescingMap().overlaps(10, 7), "Invalid range");
 }
 #endif // NDEBUG
