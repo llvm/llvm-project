@@ -485,7 +485,8 @@ define void @do_not_shrink_one_element_vector(ptr addrspace(1) %out, ptr addrspa
 ; CHECK-LABEL: define void @do_not_shrink_one_element_vector(
 ; CHECK-SAME: ptr addrspace(1) [[OUT:%.*]], ptr addrspace(4) [[P:%.*]]) {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
-; CHECK-NEXT:    [[E:%.*]] = load i32, ptr addrspace(4) [[P]], align 4
+; CHECK-NEXT:    [[V:%.*]] = load <1 x i32>, ptr addrspace(4) [[P]], align 4
+; CHECK-NEXT:    [[E:%.*]] = extractelement <1 x i32> [[V]], i32 0
 ; CHECK-NEXT:    store i32 [[E]], ptr addrspace(1) [[OUT]], align 4
 ; CHECK-NEXT:    ret void
 ;

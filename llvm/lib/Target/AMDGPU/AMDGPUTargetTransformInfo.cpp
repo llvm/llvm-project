@@ -2328,11 +2328,15 @@ InstructionCost GCNTTIImpl::getMemoryOpCost(unsigned Opcode, Type *Src,
   }
 
   unsigned Bytes = DL.getTypeStoreSize(Src);
+  // A global load whose caller knows the pointer is uniform is assumed to be
+  // selected as a scalar load as well.
+  bool IsUniformGlobal =
+      AddressSpace == AMDGPUAS::GLOBAL_ADDRESS && OpInfo.isUniform();
   if (Opcode == Instruction::Load &&
       (AddressSpace == AMDGPUAS::CONSTANT_ADDRESS ||
-       AddressSpace == AMDGPUAS::CONSTANT_ADDRESS_32BIT) &&
+       AddressSpace == AMDGPUAS::CONSTANT_ADDRESS_32BIT || IsUniformGlobal) &&
       Alignment >= std::min(Bytes, 4u) &&
-      (AddressSpace == AMDGPUAS::CONSTANT_ADDRESS_32BIT ||
+      (AddressSpace == AMDGPUAS::CONSTANT_ADDRESS_32BIT || IsUniformGlobal ||
        hasUniformPointerOperand(I))) {
     unsigned Dwords = divideCeil(Bytes, 4);
     unsigned MaxBytes = getLoadStoreVecRegBitWidth(AddressSpace) / 8;
