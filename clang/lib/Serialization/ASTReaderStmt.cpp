@@ -879,9 +879,9 @@ readSubstitutionDiagnostic(ASTRecordReader &Record) {
   SourceLocation DiagLoc = Record.readSourceLocation();
   StringRef DiagMessage = C.backupStr(Record.readString());
 
-  return new (Record.getContext())
-      concepts::Requirement::SubstitutionDiagnostic{SubstitutedEntity, DiagLoc,
-                                                    DiagMessage};
+  return new (C) concepts::Requirement::SubstitutionDiagnostic{
+      SubstitutedEntity,
+      new (C) ConstraintSubstitutionDiagnostic{DiagLoc, DiagMessage}};
 }
 
 void ASTStmtReader::VisitRequiresExpr(RequiresExpr *E) {

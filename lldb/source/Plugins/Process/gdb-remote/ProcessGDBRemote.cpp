@@ -103,6 +103,8 @@
 #include "lldb/Host/Host.h"
 #include "lldb/Utility/StringExtractorGDBRemote.h"
 
+#include "llvm/ADT/DenseMap.h"
+#include "llvm/ADT/DenseSet.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/ScopeExit.h"
 #include "llvm/ADT/StringMap.h"
@@ -1766,36 +1768,56 @@ bool ProcessGDBRemote::DoUpdateThreadList(ThreadList &old_thread_list,
     num_thread_ids = m_thread_ids.size();
   }
 
-  ThreadList old_thread_list_copy(old_thread_list);
-  if (num_thread_ids > 0) {
-    for (size_t i = 0; i < num_thread_ids; ++i) {
-      lldb::tid_t tid = m_thread_ids[i];
-      ThreadSP thread_sp(
-          old_thread_list_copy.RemoveThreadByProtocolID(tid, false));
-      if (!thread_sp) {
-        thread_sp = CreateThread(tid);
-        LLDB_LOG_VERBOSE(log, "Making new thread: {0} for thread ID: {1:x}.",
-                         thread_sp.get(), thread_sp->GetID());
-      } else {
-        LLDB_LOG_VERBOSE(log, "Found old thread: {0} for thread ID: {1:x}.",
-                         thread_sp.get(), thread_sp->GetID());
-      }
+  // Reuse the old thread for each thread ID that the stop still reports. The
+  // stub reports protocol IDs, so index the old threads by protocol ID first,
+  // since searching the old list for each ID would take time quadratic in the
+  // number of threads.
+  llvm::DenseMap<lldb::tid_t, ThreadSP> old_threads;
+  old_threads.reserve(old_thread_list.GetSize(false));
+  for (const ThreadSP &thread_sp : old_thread_list.Threads())
+    old_threads.try_emplace(thread_sp->GetProtocolID(), thread_sp);
 
-      SetThreadPc(thread_sp, i);
-      new_thread_list.AddThreadSortedByIndexID(thread_sp);
+  std::vector<ThreadSP> threads;
+  threads.reserve(num_thread_ids);
+  llvm::DenseSet<lldb::tid_t> seen_tids;
+  seen_tids.reserve(num_thread_ids);
+  for (size_t i = 0; i < num_thread_ids; ++i) {
+    lldb::tid_t tid = m_thread_ids[i];
+    // A stub should list each thread ID once. Skip an ID that the stub
+    // repeats, so that new_thread_list gets one thread for each ID.
+    if (!seen_tids.insert(tid).second)
+      continue;
+
+    ThreadSP thread_sp;
+    auto pos = old_threads.find(tid);
+    if (pos == old_threads.end()) {
+      thread_sp = CreateThread(tid);
+      LLDB_LOG_VERBOSE(log, "Making new thread: {0} for thread ID: {1:x}.",
+                       thread_sp.get(), thread_sp->GetID());
+    } else {
+      thread_sp = pos->second;
+      old_threads.erase(pos);
+      LLDB_LOG_VERBOSE(log, "Found old thread: {0} for thread ID: {1:x}.",
+                       thread_sp.get(), thread_sp->GetID());
     }
+
+    SetThreadPc(thread_sp, i);
+    threads.push_back(std::move(thread_sp));
   }
 
-  // Whatever that is left in old_thread_list_copy are not present in
-  // new_thread_list. Remove non-existent threads from internal id table.
-  size_t old_num_thread_ids = old_thread_list_copy.GetSize(false);
-  for (size_t i = 0; i < old_num_thread_ids; i++) {
-    ThreadSP old_thread_sp(old_thread_list_copy.GetThreadAtIndex(i, false));
-    if (old_thread_sp) {
-      lldb::tid_t old_thread_id = old_thread_sp->GetProtocolID();
-      m_thread_id_to_index_id_map.erase(old_thread_id);
-    }
-  }
+  // A thread list keeps its threads in index ID order. Sort the threads once
+  // and append them, since inserting each thread in that order would shift the
+  // list for every thread that the stub does not report in index ID order.
+  llvm::stable_sort(threads, [](const ThreadSP &lhs, const ThreadSP &rhs) {
+    return lhs->GetIndexID() < rhs->GetIndexID();
+  });
+  for (const ThreadSP &thread_sp : threads)
+    new_thread_list.AddThread(thread_sp);
+
+  // The old threads that are left are not in new_thread_list. Remove them from
+  // the index ID table, which Thread's constructor keys by Thread::GetID().
+  for (const auto &entry : old_threads)
+    m_thread_id_to_index_id_map.erase(entry.second->GetID());
 
   return true;
 }
@@ -1893,7 +1915,8 @@ bool ProcessGDBRemote::CalculateThreadStopInfo(ThreadGDBRemote *thread) {
     // hasn't yet hit the breakpoint instruction), note that in the
     // Thread state so we will hit the breakpoint when we resume execution.
     if (!GetThreadStopInfoFromJSON(thread, stop_info_sp)) {
-      addr_t pc = thread->GetRegisterContext()->GetPC();
+      const ProcessAddress pc =
+          thread->GetRegisterContext()->GetPCProcessAddress();
       BreakpointSiteSP bp_site_sp =
           thread->GetProcess()->GetBreakpointSiteList().FindByAddress(pc);
       if (bp_site_sp && IsBreakpointSitePhysicallyEnabled(*bp_site_sp))
@@ -2014,7 +2037,8 @@ ThreadSP ProcessGDBRemote::SetThreadStopInfo(
   if (!thread_sp->StopInfoIsUpToDate()) {
     thread_sp->SetStopInfo(StopInfoSP());
 
-    addr_t pc = thread_sp->GetRegisterContext()->GetPC();
+    const ProcessAddress pc =
+        thread_sp->GetRegisterContext()->GetPCProcessAddress();
     BreakpointSiteSP bp_site_sp =
         thread_sp->GetProcess()->GetBreakpointSiteList().FindByAddress(pc);
     if (bp_site_sp && IsBreakpointSitePhysicallyEnabled(*bp_site_sp))
@@ -2198,8 +2222,9 @@ ThreadSP ProcessGDBRemote::SetThreadStopInfo(
 
           // Assume if we're at a BreakpointSite, we hit it.
           handled = true;
-          addr_t pc =
-              thread_sp->GetRegisterContext()->GetPC() + m_breakpoint_pc_offset;
+          const ProcessAddress pc =
+              thread_sp->GetRegisterContext()->GetPCProcessAddress() +
+              m_breakpoint_pc_offset;
           BreakpointSiteSP bp_site_sp =
               thread_sp->GetProcess()->GetBreakpointSiteList().FindByAddress(
                   pc);
@@ -2214,8 +2239,9 @@ ThreadSP ProcessGDBRemote::SetThreadStopInfo(
               thread_sp->SetThreadHitBreakpointSite();
 
             if (bp_site_sp->ValidForThisThread(*thread_sp)) {
+              // A register holds a bare address.
               if (m_breakpoint_pc_offset != 0)
-                thread_sp->GetRegisterContext()->SetPC(pc);
+                thread_sp->GetRegisterContext()->SetPC(pc.GetValue());
               thread_sp->SetStopInfo(
                   StopInfo::CreateStopReasonWithBreakpointSiteID(
                       *thread_sp, bp_site_sp->GetID()));
