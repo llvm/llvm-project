@@ -718,8 +718,6 @@ public:
   ///
   /// \param ModuleName The name of the module we're looking for.
   ///
-  /// \param ImportLoc Location of the module include/import.
-  ///
   /// \param AllowSearch Whether we are allowed to search in the various
   /// search directories to produce a module definition. If not, this lookup
   /// will only return an already-known module.
@@ -728,9 +726,7 @@ public:
   /// in subdirectories.
   ///
   /// \returns The module with the given name.
-  Module *lookupModule(StringRef ModuleName,
-                       SourceLocation ImportLoc = SourceLocation(),
-                       bool AllowSearch = true,
+  Module *lookupModule(StringRef ModuleName, bool AllowSearch = true,
                        bool AllowExtraModuleMapSearch = false);
 
   /// Try to find a module map file in the given directory, returning
@@ -831,7 +827,6 @@ private:
   ///
   /// \returns Whether the module was found.
   bool lookupModuleWithPrivateFallbacks(StringRef ModuleName,
-                                        SourceLocation ImportLoc,
                                         bool AllowExtraModuleMapSearch,
                                         bool Load);
 
@@ -844,8 +839,6 @@ private:
   /// but for compatibility with some buggy frameworks, additional attempts
   /// may be made to find the module under a related-but-different search-name.
   ///
-  /// \param ImportLoc Location of the module include/import.
-  ///
   /// \param AllowExtraModuleMapSearch Whether we allow to search modulemaps
   /// in subdirectories.
   ///
@@ -853,7 +846,6 @@ private:
   ///
   /// \returns Whether the module was found.
   bool lookupModuleImpl(StringRef ModuleName, StringRef SearchName,
-                        SourceLocation ImportLoc,
                         bool AllowExtraModuleMapSearch, bool Load);
 
   /// Retrieve the name of the (to-be-)cached module file that should

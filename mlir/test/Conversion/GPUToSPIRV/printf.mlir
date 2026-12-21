@@ -1,4 +1,4 @@
-// RUN: mlir-opt -allow-unregistered-dialect -split-input-file  -convert-gpu-to-spirv -verify-diagnostics %s | FileCheck %s
+// RUN: mlir-opt --allow-unregistered-dialect --split-input-file  --convert-gpu-to-spirv --verify-diagnostics %s | FileCheck %s
 
 module attributes {
   gpu.container_module,

@@ -148,7 +148,7 @@ void *ptr_cast_to_complete(Base *ptr) {
 // OGCG:   br i1 %[[IS_NULL]], label %[[NULL:.*]], label %[[NOT_NULL:.*]]
 // OGCG: [[NOT_NULL]]:
 // OGCG:   %[[VPTR:.*]] = load ptr, ptr %[[PTR]]
-// OGCG:   %[[BASE_OFFSET_PTR:.*]] = getelementptr inbounds i64, ptr %[[VPTR]], i64 -2
+// OGCG:   %[[BASE_OFFSET_PTR:.*]] = getelementptr inbounds i8, ptr %[[VPTR]], i64 -16
 // OGCG:   %[[BASE_OFFSET:.*]] = load i64, ptr %[[BASE_OFFSET_PTR]]
 // OGCG:   %[[RESULT:.*]] = getelementptr inbounds i8, ptr %[[PTR]], i64 %[[BASE_OFFSET]]
 // OGCG:   br label %[[DONE:.*]]

@@ -551,12 +551,7 @@ private:
   bool matchMStore(Instruction &In) const;
   Value *processMLoad(Instruction &In) const;
   Value *processMStore(Instruction &In) const;
-  std::optional<uint64_t> getAlignment(Instruction &In, Value *ptr) const;
-  std::optional<uint64_t>
-  getAlignmentImpl(Instruction &In, Value *ptr,
-                   SmallPtrSet<Value *, 16> &Visited) const;
-  std::optional<uint64_t> getPHIBaseMinAlignment(Instruction &In,
-                                                 PHINode *PN) const;
+  Align getAlignment(Instruction &In, Value *Ptr) const;
 
   // Vector manipulations for Ripple
   bool matchScatter(Instruction &In) const;
@@ -1883,6 +1878,15 @@ auto HvxIdioms::processFxpMul(Instruction &In, const FxpOp &Op) const
   auto [BitsX, SignX] = getNumSignificantBits(Op.X.Val, &In);
   auto [BitsY, SignY] = getNumSignificantBits(Op.Y.Val, &In);
 
+  // The lowering below forms the exact product and extracts the shifted result
+  // out of it. That is only the value the source shifted if the product fits
+  // in the type of the multiplication: if it does not, the source truncated it
+  // before shifting, and bits that the source dropped would be shifted into
+  // the result. This does not apply without a shift, where only the low bits
+  // of the product are used anyway.
+  if (Op.Frac != 0 && BitsX + BitsY > Op.ResTy->getScalarSizeInBits())
+    return nullptr;
+
   // TODO: Add multiplication of vectors by scalar registers (up to 4 bytes).
 
   Value *X = Op.X.Val, *Y = Op.Y.Val;
@@ -2799,115 +2803,76 @@ Value *HvxIdioms::processVGather(Instruction &In) const {
   return Gather;
 }
 
-// Go through all PHI incomming values and find minimal alignment for non GEP
-// members.
-std::optional<uint64_t> HvxIdioms::getPHIBaseMinAlignment(Instruction &In,
-                                                          PHINode *PN) const {
-  if (!PN)
-    return std::nullopt;
+// Walk back from Ptr through PHIs and GEPs, summing constant offsets. Ptr is
+// aligned to the minimum of: each base's alignment and offset, the difference
+// between two sums reaching the same value, and each variable index's known
+// trailing zeros. Facts are queried where the value is used.
+Align HvxIdioms::getAlignment(Instruction &In, Value *Ptr) const {
+  Align KnownAlign = getKnownAlignment(Ptr, HVC.DL, &In, &HVC.AC, &HVC.DT);
+  LLVM_DEBUG(dbgs() << "[getAlignment] for : " << *Ptr << "\n  VC align("
+                    << KnownAlign.value() << ")\n");
 
-  SmallVector<Value *, 16> Worklist;
-  SmallPtrSet<Value *, 16> Visited;
-  uint64_t minPHIAlignment = Value::MaximumAlignment;
-  Worklist.push_back(PN);
-
+  unsigned BW = HVC.DL.getIndexTypeSizeInBits(Ptr->getType());
+  unsigned MinTZ = Value::MaxAlignmentExponent;
+  auto LimitTo = [&](const APInt &Offset) {
+    MinTZ = std::min(MinTZ, Offset.countr_zero());
+  };
+  struct Edge {
+    Value *V;
+    Instruction *Ctx;
+    APInt Offset;
+  };
+  SmallVector<Edge, 16> Worklist = {{Ptr, &In, APInt(BW, 0)}};
+  SmallDenseMap<Value *, APInt, 16> FirstOffset;
+  bool SawBase = false;
   while (!Worklist.empty()) {
-    Value *V = Worklist.back();
-    Worklist.pop_back();
-    if (!Visited.insert(V).second)
-      continue;
+    auto [V, Ctx, Offset] = Worklist.pop_back_val();
+    // Each edge is visited once. PHIs and GEPs expand only on the first visit
+    // of V, but a base is queried on every visit: each edge has its own
+    // context instruction, and a fact may hold at one but not another.
+    auto [It, IsNew] = FirstOffset.try_emplace(V, Offset);
+    if (!IsNew)
+      LimitTo(Offset - It->second);
+    if (FirstOffset.size() > 32) // Compile-time cap.
+      return KnownAlign;
 
-    if (PHINode *PN = dyn_cast<PHINode>(V)) {
-      for (unsigned i = 0; i < PN->getNumIncomingValues(); ++i) {
-        Worklist.push_back(PN->getIncomingValue(i));
-      }
-    } else if (isa<GetElementPtrInst>(V)) {
-      // Ignore geps for now.
+    if (auto *Phi = dyn_cast<PHINode>(V)) {
+      if (IsNew)
+        for (unsigned I = 0, E = Phi->getNumIncomingValues(); I != E; ++I)
+          Worklist.push_back({Phi->getIncomingValue(I),
+                              Phi->getIncomingBlock(I)->getTerminator(),
+                              Offset});
       continue;
-    } else {
-      Align KnownAlign = getKnownAlignment(V, HVC.DL, &In, &HVC.AC, &HVC.DT);
-      if (KnownAlign.value() < minPHIAlignment)
-        minPHIAlignment = KnownAlign.value();
     }
-  }
-  if (minPHIAlignment != Value::MaximumAlignment)
-    return minPHIAlignment;
-  return std::nullopt;
-}
-
-// Helper function to discover alignment for a ptr.
-std::optional<uint64_t> HvxIdioms::getAlignment(Instruction &In,
-                                                Value *ptr) const {
-  SmallPtrSet<Value *, 16> Visited;
-  return getAlignmentImpl(In, ptr, Visited);
-}
-
-std::optional<uint64_t>
-HvxIdioms::getAlignmentImpl(Instruction &In, Value *ptr,
-                            SmallPtrSet<Value *, 16> &Visited) const {
-  LLVM_DEBUG(dbgs() << "[getAlignment] for : " << *ptr << "\n");
-  // Prevent infinite recursion
-  if (!Visited.insert(ptr).second)
-    return std::nullopt;
-  // Try AssumptionCache.
-  Align KnownAlign = getKnownAlignment(ptr, HVC.DL, &In, &HVC.AC, &HVC.DT);
-  // This is the most formal and reliable source of information.
-  if (KnownAlign.value() > 1) {
-    LLVM_DEBUG(dbgs() << "  VC align(" << KnownAlign.value() << ")\n");
-    return KnownAlign.value();
-  }
-
-  // If it is a PHI try to iterate through inputs
-  if (PHINode *PN = dyn_cast<PHINode>(ptr)) {
-    // See if we have a common base to which we know alignment.
-    auto baseAlignmentOpt = getPHIBaseMinAlignment(In, PN);
-    if (!baseAlignmentOpt)
-      return std::nullopt;
-
-    uint64_t minBaseAlignment = *baseAlignmentOpt;
-    // If it is 1, there is no point to keep on looking.
-    if (minBaseAlignment == 1)
-      return 1;
-    // No see if all other incomming phi nodes are just loop carried constants.
-    uint64_t minPHIAlignment = minBaseAlignment;
-    LLVM_DEBUG(dbgs() << "  It is a PHI with(" << PN->getNumIncomingValues()
-                      << ")nodes and min base aligned to (" << minBaseAlignment
-                      << ")\n");
-    for (unsigned i = 0; i < PN->getNumIncomingValues(); ++i) {
-      Value *IV = PN->getIncomingValue(i);
-      // We have already looked at all other values.
-      if (!isa<GetElementPtrInst>(IV))
+    if (auto *GEP = dyn_cast<GetElementPtrInst>(V)) {
+      SmallMapVector<Value *, APInt, 4> VarOffsets;
+      APInt ConstOffset(BW, 0);
+      if (GEP->collectOffset(HVC.DL, BW, VarOffsets, ConstOffset)) {
+        if (IsNew) {
+          for (auto &[Idx, Scale] : VarOffsets) {
+            KnownBits Known =
+                computeKnownBits(Idx, HVC.DL, &HVC.AC, GEP, &HVC.DT);
+            MinTZ = std::min(MinTZ, Scale.countr_zero() +
+                                        Known.countMinTrailingZeros());
+          }
+          Worklist.push_back(
+              {GEP->getPointerOperand(), GEP, Offset + ConstOffset});
+        }
         continue;
-      uint64_t MemberAlignment = Value::MaximumAlignment;
-      if (auto res = getAlignment(*PN, IV))
-        MemberAlignment = *res;
-      else
-        return std::nullopt;
-      // Adjust total PHI alignment.
-      if (minPHIAlignment > MemberAlignment)
-        minPHIAlignment = MemberAlignment;
-    }
-    LLVM_DEBUG(dbgs() << "  total PHI alignment(" << minPHIAlignment << ")\n");
-    return minPHIAlignment;
-  }
-
-  if (auto *GEP = dyn_cast<GetElementPtrInst>(ptr)) {
-    auto *GEPPtr = GEP->getPointerOperand();
-    // Only if this is the induction variable with const offset
-    // Implicit assumption is that induction variable itself is a PHI
-    if (&In == GEPPtr) {
-      APInt Offset(HVC.DL.getPointerSizeInBits(
-                       GEPPtr->getType()->getPointerAddressSpace()),
-                   0);
-      if (GEP->accumulateConstantOffset(HVC.DL, Offset)) {
-        LLVM_DEBUG(dbgs() << "  Induction GEP with const step of ("
-                          << Offset.getZExtValue() << ")\n");
-        return Offset.getZExtValue();
       }
     }
+    Align BaseAlign = getKnownAlignment(V, HVC.DL, Ctx, &HVC.AC, &HVC.DT);
+    SawBase = true;
+    MinTZ = std::min(MinTZ, unsigned(Log2(BaseAlign)));
+    LimitTo(Offset);
+    LLVM_DEBUG(dbgs() << "  base " << *V << " align(" << BaseAlign.value()
+                      << ") offset(" << Offset << ")\n");
   }
-
-  return std::nullopt;
+  if (!SawBase) // Unreachable cycle.
+    return KnownAlign;
+  Align WalkAlign(uint64_t(1) << MinTZ);
+  LLVM_DEBUG(dbgs() << "  walk align(" << WalkAlign.value() << ")\n");
+  return std::max(KnownAlign, WalkAlign);
 }
 
 Value *HvxIdioms::processMStore(Instruction &In) const {
@@ -2925,15 +2890,9 @@ Value *HvxIdioms::processMStore(Instruction &In) const {
   assert(CI && "Expected llvm.masked.store to be a call");
   Align HaveAlign = CI->getParamAlign(1).valueOrOne();
 
-  uint64_t KA = 1;
-  if (auto res = getAlignment(In, In.getOperand(1))) // ptr operand
-    KA = *res;
+  Align EffA = getAlignment(In, In.getOperand(1)); // ptr operand
   LLVM_DEBUG(dbgs() << "  HaveAlign(" << HaveAlign.value() << ") KnownAlign("
-                    << KA << ")\n");
-  // Normalize 0 -> ABI alignment of the stored value type (operand 0).
-  Type *ValTy = In.getOperand(0)->getType();
-  Align EffA =
-      (KA > 0) ? Align(KA) : Align(HVC.DL.getABITypeAlign(ValTy).value());
+                    << EffA.value() << ")\n");
 
   if (EffA < HaveAlign)
     return nullptr;
@@ -2960,19 +2919,11 @@ Value *HvxIdioms::processMLoad(Instruction &In) const {
   // The pointer is operand #0, and its param attribute index is also 0.
   Align HaveAlign = CI->getParamAlign(0).valueOrOne();
 
-  // Compute best-known alignment KA from analysis.
-  uint64_t KA = 1;
-  if (auto res = getAlignment(In, In.getOperand(0))) // ptr operand
-    KA = *res;
-
-  // Normalize 0 → ABI alignment of the loaded value type.
-  Type *ValTy = In.getType();
-  Align EffA =
-      (KA > 0) ? Align(KA) : Align(HVC.DL.getABITypeAlign(ValTy).value());
+  Align EffA = getAlignment(In, In.getOperand(0)); // ptr operand
   if (EffA < HaveAlign)
     return nullptr;
   LLVM_DEBUG(dbgs() << "  HaveAlign(" << HaveAlign.value() << ") KnownAlign("
-                    << KA << ")\n");
+                    << EffA.value() << ")\n");
 
   // Attach/replace the param attribute on pointer param #0.
   AttrBuilder AttrB(CI->getContext());
@@ -3031,6 +2982,19 @@ auto HvxIdioms::processFxpMulChopped(IRBuilderBase &Builder, Instruction &In,
     Value *ShiftAmt = ConstantInt::get(Prod32->getType(), Op.Frac);
     Value *Shifted = Op.ArithShr ? Builder.CreateAShr(Prod32, ShiftAmt, "asr")
                                  : Builder.CreateLShr(Prod32, ShiftAmt, "lsr");
+    // The product of two Width-bit values takes 2*Width bits, so the shifted
+    // product only fits back into Width-bit elements once at least Width
+    // fraction bits have been dropped. With a shorter shift, truncating here
+    // would cut off bits that belong to the result, so keep the full-precision
+    // value instead and let the caller widen it to the type of the
+    // multiplication. If even that type cannot hold the product then the
+    // multiplication in the source truncated it before shifting, and the
+    // product computed here is not the value that was shifted, so bail out.
+    if (Op.Frac < Width) {
+      if (Op.ResTy->getScalarSizeInBits() < 2 * Width)
+        return nullptr;
+      return Shifted;
+    }
     return Builder.CreateTrunc(Shifted, InpTy, "trn");
   }
 
@@ -3070,7 +3034,7 @@ auto HvxIdioms::processFxpMulChopped(IRBuilderBase &Builder, Instruction &In,
   for (int Dst = 0, End = WordP.size() - SkipWords; Dst != End; ++Dst) {
     int Src = Dst + SkipWords;
     Value *Lo = WordP[Src];
-    if (Src + 1 < End) {
+    if (Src + 1 < static_cast<int>(WordP.size())) {
       Value *Hi = WordP[Src + 1];
       WordP[Dst] = Builder.CreateIntrinsic(HvxWordTy, Intrinsic::fshr,
                                            {Hi, Lo, ShiftAmt},
@@ -3083,6 +3047,16 @@ auto HvxIdioms::processFxpMulChopped(IRBuilderBase &Builder, Instruction &In,
   }
   if (SkipWords != 0)
     WordP.resize(WordP.size() - SkipWords);
+
+  // If the shift dropped whole words, the result can need more words than are
+  // left. joinVectorElements fills the missing ones with the sign of the last
+  // word, which is what an arithmetic shift needs, but a logical shift brings
+  // in zeros, so supply them here.
+  if (!Op.ArithShr) {
+    unsigned NeedWords = Op.ResTy->getScalarSizeInBits() / 32;
+    if (WordP.size() < NeedWords)
+      WordP.resize(NeedWords, Constant::getNullValue(HvxWordTy));
+  }
 
   return HVC.joinVectorElements(Builder, WordP, Op.ResTy);
 }

@@ -12,8 +12,8 @@
 //===----------------------------------------------------------------------===//
 
 #include "BinaryHolder.h"
+#include "LinkDiagnostics.h"
 #include "llvm/Object/MachO.h"
-#include "llvm/Support/WithColor.h"
 #include "llvm/Support/raw_ostream.h"
 
 namespace llvm {
@@ -60,7 +60,7 @@ Error BinaryHolder::ArchiveEntry::load(IntrusiveRefCntPtr<vfs::FileSystem> VFS,
   MemBuffer = std::move(*ErrOrBuff);
 
   if (Opts.Verbose)
-    WithColor::note() << "loaded archive '" << ArchiveFilename << "'\n";
+    Opts.Diagnostics.note("loaded archive '" + ArchiveFilename + "'");
 
   // Load one or more archive buffers, depending on whether we're dealing with
   // a fat binary.
@@ -106,16 +106,14 @@ Error BinaryHolder::ObjectEntry::load(IntrusiveRefCntPtr<vfs::FileSystem> VFS,
       return errorCodeToError(Stat.getError());
     if (Timestamp != std::chrono::time_point_cast<std::chrono::seconds>(
                          Stat->getLastModificationTime()))
-      WithColor::warning() << Filename
-                           << ": timestamp mismatch between object file ("
-                           << Stat->getLastModificationTime()
-                           << ") and debug map (" << Timestamp << ")\n";
+      Opts.Diagnostics.warnTimestampMismatch(
+          Filename, "object file", Stat->getLastModificationTime(), Timestamp);
   }
 
   MemBuffer = std::move(*ErrOrBuff);
 
   if (Opts.Verbose)
-    WithColor::note() << "loaded object.\n";
+    Opts.Diagnostics.note("loaded object.");
 
   // Load one or more object buffers, depending on whether we're dealing with a
   // fat binary.
@@ -209,16 +207,13 @@ BinaryHolder::ArchiveEntry::getObjectEntry(StringRef Filename,
               Timestamp != std::chrono::time_point_cast<std::chrono::seconds>(
                                ModTimeOrErr.get())) {
             if (Opts.Verbose)
-              WithColor::warning()
-                  << *NameOrErr
-                  << ": timestamp mismatch between archive member ("
-                  << ModTimeOrErr.get() << ") and debug map (" << Timestamp
-                  << ")\n";
+              Opts.Diagnostics.warnTimestampMismatch(
+                  *NameOrErr, "archive member", ModTimeOrErr.get(), Timestamp);
             continue;
           }
 
           if (Opts.Verbose)
-            WithColor::note() << "found member in archive.\n";
+            Opts.Diagnostics.note("found member in archive.");
 
           auto ErrOrMem = Child.getMemoryBufferRef();
           if (!ErrOrMem)
@@ -246,7 +241,7 @@ BinaryHolder::ArchiveEntry::getObjectEntry(StringRef Filename,
 Expected<const BinaryHolder::ObjectEntry &>
 BinaryHolder::getObjectEntry(StringRef Filename, TimestampTy Timestamp) {
   if (Opts.Verbose)
-    WithColor::note() << "trying to open '" << Filename << "'\n";
+    Opts.Diagnostics.note("trying to open '" + Filename + "'");
 
   // If this is an archive, we might have either the object or the archive
   // cached. In this case we can load it without accessing the file system.
@@ -295,7 +290,7 @@ void BinaryHolder::clear() {
 
 void BinaryHolder::eraseObjectEntry(StringRef Filename) {
   if (Opts.Verbose)
-    WithColor::note() << "erasing '" << Filename << "' from cache\n";
+    Opts.Diagnostics.note("erasing '" + Filename + "' from cache");
 
   if (isArchive(Filename)) {
     StringRef ArchiveFilename = getArchiveAndObjectName(Filename).first;

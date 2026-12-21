@@ -20,14 +20,13 @@
 #include "flang/Optimizer/HLFIR/HLFIROps.h"
 #include "flang/Optimizer/HLFIR/Passes.h"
 #include "mlir/Dialect/Arith/IR/Arith.h"
+#include "mlir/Dialect/LLVMIR/LLVMMemoryIntrinsicOps.h"
 #include "mlir/IR/Location.h"
 #include "mlir/Pass/Pass.h"
 #include "mlir/Transforms/GreedyPatternRewriteDriver.h"
 
-namespace hlfir {
 #define GEN_PASS_DEF_SIMPLIFYHLFIRINTRINSICS
 #include "flang/Optimizer/HLFIR/Passes.h.inc"
-} // namespace hlfir
 
 #define DEBUG_TYPE "simplify-hlfir-intrinsics"
 
@@ -3442,7 +3441,323 @@ public:
     rewriter.replaceOp(reshape, elementalOp);
     return mlir::success();
   }
+};
 
+/// Return the size in bytes and the alignment of the storage of an object of
+/// type \p type (a scalar type or an array type) if they are compile time
+/// constants and the storage can be copied as a plain sequence of bytes.
+static std::optional<std::pair<std::uint64_t, unsigned short>>
+getTransferStorageSizeAndAlignment(mlir::Location loc,
+                                   fir::FirOpBuilder &builder,
+                                   mlir::Type type) {
+  mlir::Type elementType = fir::unwrapSequenceType(type);
+  if (auto charType = mlir::dyn_cast<fir::CharacterType>(elementType))
+    if (!charType.hasConstantLen())
+      return std::nullopt;
+  // Descriptor components are excluded: accessing their storage as bytes
+  // would not alias with descriptor accesses according to TBAA.
+  if (auto recordType = mlir::dyn_cast<fir::RecordType>(elementType))
+    if (!recordType.getLenParamList().empty() ||
+        fir::isRecordWithDescriptorMember(recordType))
+      return std::nullopt;
+  auto elementSizeAndAlign = fir::getTypeSizeAndAlignment(
+      loc, elementType, builder.getDataLayout(), builder.getKindMap());
+  // Leave types with padding in their storage, like the x87 80-bit real,
+  // to the runtime.
+  if (!elementSizeAndAlign ||
+      elementSizeAndAlign->first % elementSizeAndAlign->second != 0)
+    return std::nullopt;
+  return fir::getTypeSizeAndAlignment(loc, type, builder.getDataLayout(),
+                                      builder.getKindMap());
+}
+
+/// Return the size in bytes and the alignment of TRANSFER \p source storage
+/// if it can be inlined.
+static std::optional<std::pair<std::uint64_t, unsigned short>>
+getTransferSourceStorage(mlir::Location loc, fir::FirOpBuilder &builder,
+                         hlfir::Entity source) {
+  if (source.isPolymorphic() || fir::isa_volatile_type(source.getType()))
+    return std::nullopt;
+  if (source.isVariable()) {
+    if (source.isArray() && !source.isSimplyContiguous())
+      return std::nullopt;
+    return getTransferStorageSizeAndAlignment(
+        loc, builder, source.getElementOrSequenceType());
+  }
+  if (fir::isa_trivial(source.getType()))
+    return getTransferStorageSizeAndAlignment(loc, builder, source.getType());
+  return std::nullopt;
+}
+
+static mlir::Value genTransferSourceAddress(mlir::Location loc,
+                                            fir::FirOpBuilder &builder,
+                                            hlfir::Entity source) {
+  if (source.isVariable())
+    return hlfir::genVariableRawAddress(loc, builder, source);
+  mlir::Value temp = builder.createTemporary(loc, source.getType());
+  fir::StoreOp::create(builder, loc, source, temp);
+  return temp;
+}
+
+static mlir::Value genByteArrayView(mlir::Location loc,
+                                    fir::FirOpBuilder &builder,
+                                    mlir::Value address,
+                                    std::uint64_t numBytes) {
+  mlir::Type bytesType = fir::SequenceType::get(
+      {static_cast<fir::SequenceType::Extent>(numBytes)}, builder.getI8Type());
+  return builder.createConvert(loc, builder.getRefType(bytesType), address);
+}
+
+/// Copy the bytes of TRANSFER SOURCE into the \p resultSize bytes of the
+/// result storage at \p resultAddr. Like the runtime, set the bytes of the
+/// result that are not covered by SOURCE to zero.
+static void genTransferCopy(mlir::Location loc, fir::FirOpBuilder &builder,
+                            mlir::Value sourceAddr, std::uint64_t sourceSize,
+                            mlir::Value resultAddr, std::uint64_t resultSize) {
+  std::uint64_t copySize = std::min(sourceSize, resultSize);
+  if (copySize < resultSize) {
+    // Use a memset: LLVM SROA splits a store of a zero aggregate into a
+    // temporary into one store per byte, which is very slow for big results.
+    mlir::Value tail = genByteArrayView(loc, builder, resultAddr, resultSize);
+    mlir::Type i8Type = builder.getI8Type();
+    if (copySize != 0)
+      tail = fir::CoordinateOp::create(
+          builder, loc, builder.getRefType(i8Type), tail,
+          builder.createIntegerConstant(loc, builder.getIndexType(), copySize));
+    mlir::Value tailPtr = builder.createConvert(
+        loc, mlir::LLVM::LLVMPointerType::get(builder.getContext()), tail);
+    mlir::LLVM::MemsetOp::create(
+        builder, loc, tailPtr, builder.createIntegerConstant(loc, i8Type, 0),
+        builder.createIntegerConstant(loc, builder.getI64Type(),
+                                      resultSize - copySize),
+        /*isVolatile=*/false);
+  }
+  if (copySize == 0)
+    return;
+  mlir::Value sourceBytes =
+      genByteArrayView(loc, builder, sourceAddr, copySize);
+  mlir::Value resultBytes =
+      genByteArrayView(loc, builder, resultAddr, copySize);
+  fir::CopyOp::create(builder, loc, sourceBytes, resultBytes,
+                      /*no_overlap=*/true);
+}
+
+/// Inline TRANSFER with a scalar MOLD and no SIZE when the storage size of
+/// SOURCE is a compile time constant.
+/// Trivial results without alignment requirement are loaded from SOURCE
+/// storage when it is big enough, other trivial results are loaded from a
+/// temporary. Other results are evaluated with an hlfir.eval_in_mem, so that
+/// the storage of the LHS can be used directly when the result is assigned.
+class TransferScalarConversion
+    : public mlir::OpRewritePattern<hlfir::TransferOp> {
+public:
+  TransferScalarConversion(mlir::MLIRContext *context, bool allowNewSideEffects)
+      : OpRewritePattern(context), allowNewSideEffects{allowNewSideEffects} {}
+
+  llvm::LogicalResult
+  matchAndRewrite(hlfir::TransferOp transfer,
+                  mlir::PatternRewriter &rewriter) const override {
+    if (transfer.getSize())
+      return rewriter.notifyMatchFailure(transfer, "SIZE is present");
+    hlfir::Entity result{transfer.getResult()};
+    if (result.isArray())
+      return rewriter.notifyMatchFailure(transfer, "result is an array");
+    if (result.isPolymorphic())
+      return rewriter.notifyMatchFailure(transfer, "result is polymorphic");
+
+    mlir::Location loc = transfer.getLoc();
+    fir::FirOpBuilder builder{rewriter, transfer.getOperation()};
+    hlfir::Entity source{transfer.getSource()};
+    auto sourceStorage = getTransferSourceStorage(loc, builder, source);
+    if (!sourceStorage)
+      return rewriter.notifyMatchFailure(transfer,
+                                         "SOURCE storage size is not constant");
+    mlir::Type resultType = result.getType();
+    mlir::Type elementType = result.getFortranElementType();
+    auto resultElementStorage =
+        getTransferStorageSizeAndAlignment(loc, builder, elementType);
+    if (!resultElementStorage)
+      return rewriter.notifyMatchFailure(transfer,
+                                         "result storage size is not constant");
+    auto [sourceSize, sourceAlign] = *sourceStorage;
+    auto [resultSize, resultAlign] = *resultElementStorage;
+
+    // Numerical or logical TRANSFER result.
+    if (fir::isa_trivial(resultType)) {
+      if (!source.isVariable() && sourceSize == resultSize &&
+          source.getType().isSignlessIntOrFloat() &&
+          resultType.isSignlessIntOrFloat()) {
+        mlir::Value value = source;
+        if (source.getType() != resultType)
+          value =
+              mlir::arith::BitcastOp::create(builder, loc, resultType, value);
+        rewriter.replaceOp(transfer, value);
+        return mlir::success();
+      }
+      // Storage association can make SOURCE storage less aligned than its
+      // type.
+      bool canLoadFromSource =
+          source.isVariable() && sourceSize >= resultSize && resultAlign == 1;
+      if (!canLoadFromSource && !allowNewSideEffects)
+        return rewriter.notifyMatchFailure(transfer, "a temporary is required");
+      mlir::Value sourceAddr = genTransferSourceAddress(loc, builder, source);
+      mlir::Value resultAddr;
+      if (canLoadFromSource) {
+        resultAddr = builder.createConvert(loc, builder.getRefType(resultType),
+                                           sourceAddr);
+      } else {
+        resultAddr = builder.createTemporary(loc, resultType);
+        genTransferCopy(loc, builder, sourceAddr, sourceSize, resultAddr,
+                        resultSize);
+      }
+      rewriter.replaceOp(transfer,
+                         fir::LoadOp::create(builder, loc, resultAddr));
+      return mlir::success();
+    }
+    // Character or derived type TRANSFER result.
+
+    if (!allowNewSideEffects)
+      return rewriter.notifyMatchFailure(transfer,
+                                         "hlfir.eval_in_mem is required");
+    llvm::SmallVector<mlir::Value, 1> typeParams;
+    hlfir::genLengthParameters(loc, builder, hlfir::Entity{transfer.getMold()},
+                               typeParams);
+    mlir::Value sourceAddr = genTransferSourceAddress(loc, builder, source);
+    auto evalInMem = hlfir::EvaluateInMemoryOp::create(
+        builder, loc, resultType, /*shape=*/mlir::Value{}, typeParams);
+    builder.setInsertionPointToStart(&evalInMem.getBody().front());
+    genTransferCopy(loc, builder, sourceAddr, sourceSize, evalInMem.getMemory(),
+                    resultSize);
+    rewriter.replaceOp(transfer, evalInMem);
+    return mlir::success();
+  }
+
+private:
+  bool allowNewSideEffects;
+};
+
+/// Inline TRANSFER with an array MOLD and no SIZE as an hlfir.elemental when
+/// the element size S of SOURCE is a multiple of the element size M of MOLD.
+/// Element j of the result is made of the bytes [k*M, (k+1)*M) of element
+/// i+1 of SOURCE in array element order, where i and k are the quotient
+/// and the remainder of (j-1) divided by S/M.
+/// Trivial elements are computed by a scalar hlfir.transfer, and character
+/// elements are views of SOURCE storage.
+class TransferArrayAsElementalConversion
+    : public mlir::OpRewritePattern<hlfir::TransferOp> {
+public:
+  using mlir::OpRewritePattern<hlfir::TransferOp>::OpRewritePattern;
+
+  llvm::LogicalResult
+  matchAndRewrite(hlfir::TransferOp transfer,
+                  mlir::PatternRewriter &rewriter) const override {
+    if (transfer.getSize())
+      return rewriter.notifyMatchFailure(transfer, "SIZE is present");
+    hlfir::Entity result{transfer.getResult()};
+    if (!result.isArray())
+      return rewriter.notifyMatchFailure(transfer, "result is a scalar");
+    if (result.isPolymorphic())
+      return rewriter.notifyMatchFailure(transfer, "result is polymorphic");
+    hlfir::Entity source{transfer.getSource()};
+    if (!source.isVariable() || source.isPolymorphic() ||
+        fir::isa_volatile_type(source.getType()))
+      return rewriter.notifyMatchFailure(transfer,
+                                         "unsupported SOURCE argument");
+
+    mlir::Location loc = transfer.getLoc();
+    fir::FirOpBuilder builder{rewriter, transfer.getOperation()};
+    mlir::Type elementType = result.getFortranElementType();
+    auto sourceElementStorage = getTransferStorageSizeAndAlignment(
+        loc, builder, source.getFortranElementType());
+    auto resultElementStorage =
+        getTransferStorageSizeAndAlignment(loc, builder, elementType);
+    if (!sourceElementStorage || !resultElementStorage)
+      return rewriter.notifyMatchFailure(transfer,
+                                         "element sizes are not constant");
+    std::uint64_t sourceSize = sourceElementStorage->first;
+    unsigned short sourceAlign = sourceElementStorage->second;
+    std::uint64_t resultSize = resultElementStorage->first;
+    unsigned short resultAlign = resultElementStorage->second;
+    if (resultSize == 0 || sourceSize % resultSize != 0)
+      return rewriter.notifyMatchFailure(
+          transfer, "SOURCE element size is not a multiple of MOLD's");
+    bool isCharacter = mlir::isa<fir::CharacterType>(elementType);
+    if (!fir::isa_trivial(elementType) &&
+        !(isCharacter && resultAlign <= sourceAlign))
+      return rewriter.notifyMatchFailure(transfer,
+                                         "unsupported result element type");
+
+    builder.setIntegerOverflowFlags(mlir::arith::IntegerOverflowFlags::nsw);
+    mlir::Type indexType = builder.getIndexType();
+    std::uint64_t ratio = sourceSize / resultSize;
+    llvm::SmallVector<mlir::Value, Fortran::common::maxRank> sourceExtents;
+    if (source.isArray())
+      sourceExtents = hlfir::genExtentsVector(loc, builder, source);
+    mlir::Value resultExtent = [&]() {
+      mlir::Value sourceElements =
+          computeArraySize(loc, builder, sourceExtents);
+      LinearIndexArithScope scope{builder};
+      return mlir::arith::MulIOp::create(
+          builder, loc, sourceElements,
+          builder.createIntegerConstant(loc, indexType, ratio));
+    }();
+    mlir::Value resultShape = fir::ShapeOp::create(builder, loc, resultExtent);
+    llvm::SmallVector<mlir::Value, 1> typeParams;
+    hlfir::genLengthParameters(loc, builder, hlfir::Entity{transfer.getMold()},
+                               typeParams);
+
+    auto genKernel =
+        [&](mlir::Location loc, fir::FirOpBuilder &builder,
+            mlir::ValueRange oneBasedIndices) -> hlfir::ElementalKernelResult {
+      mlir::Value linearIndex =
+          computeLinearIndex(loc, builder, resultExtent, oneBasedIndices);
+      mlir::Value byteOffset;
+      if (ratio > 1) {
+        LinearIndexArithScope scope{builder};
+        mlir::Value ratioValue =
+            builder.createIntegerConstant(loc, indexType, ratio);
+        mlir::Value elementOffset =
+            mlir::arith::RemUIOp::create(builder, loc, linearIndex, ratioValue);
+        byteOffset = mlir::arith::MulIOp::create(
+            builder, loc, elementOffset,
+            builder.createIntegerConstant(loc, indexType, resultSize));
+        linearIndex =
+            mlir::arith::DivUIOp::create(builder, loc, linearIndex, ratioValue);
+      }
+      llvm::SmallVector<mlir::Value, Fortran::common::maxRank> sourceIndices =
+          delinearizeIndex(loc, builder, sourceExtents, linearIndex,
+                           /*wrapAround=*/false);
+      hlfir::Entity elementSource =
+          hlfir::getElementAt(loc, builder, source, sourceIndices);
+      if (byteOffset) {
+        mlir::Value sourceBytes = genByteArrayView(
+            loc, builder,
+            hlfir::genVariableRawAddress(loc, builder, elementSource),
+            sourceSize);
+        mlir::Value firstByte = fir::CoordinateOp::create(
+            builder, loc, builder.getRefType(builder.getI8Type()), sourceBytes,
+            mlir::ValueRange{byteOffset});
+        elementSource = hlfir::Entity{
+            genByteArrayView(loc, builder, firstByte, resultSize)};
+      }
+      if (isCharacter) {
+        mlir::Value view = builder.createConvert(
+            loc, builder.getRefType(elementType),
+            hlfir::genVariableRawAddress(loc, builder, elementSource));
+        return {hlfir::Entity{view}, std::nullopt};
+      }
+      mlir::Value mold = fir::ZeroOp::create(builder, loc, elementType);
+      mlir::Value element = hlfir::TransferOp::create(
+          builder, loc, elementType, elementSource, mold, /*size=*/nullptr);
+      return {hlfir::Entity{element}, std::nullopt};
+    };
+    hlfir::ElementalOp elementalOp = hlfir::genElementalOp(
+        loc, builder, elementType, resultShape, typeParams, genKernel,
+        /*isUnordered=*/true, /*polymorphicMold=*/nullptr,
+        transfer.getResult().getType());
+    rewriter.replaceOp(transfer, elementalOp);
+    return mlir::success();
+  }
 };
 
 class SimplifyHLFIRIntrinsics
@@ -3502,6 +3817,9 @@ public:
 
       patterns.insert<DotProductConversion>(context);
       patterns.insert<ReshapeAsElementalConversion>(context);
+      patterns.insert<TransferArrayAsElementalConversion>(context);
+      patterns.insert<TransferScalarConversion>(context,
+                                                this->allowNewSideEffects);
     }
 
     if (mlir::failed(mlir::applyPatternsGreedily(

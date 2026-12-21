@@ -98,10 +98,14 @@ define <64 x half> @test_0a(<64 x half> %v0, <64 x half> %v1, <64 x i16> %v2) #0
 ; CHECK-LABEL: test_0a:
 ; CHECK:       // %bb.0:
 ; CHECK-NEXT:    {
-; CHECK-NEXT:     r0 = ##16843009
+; CHECK-NEXT:     r0 = #15
+; CHECK-NEXT:     v3 = vxor(v3,v3)
 ; CHECK-NEXT:    }
 ; CHECK-NEXT:    {
-; CHECK-NEXT:     q0 = vand(v2,r0)
+; CHECK-NEXT:     v2.h = vasl(v2.h,r0)
+; CHECK-NEXT:    }
+; CHECK-NEXT:    {
+; CHECK-NEXT:     q0 = vcmp.gt(v2.uh,v3.uh)
 ; CHECK-NEXT:    }
 ; CHECK-NEXT:    {
 ; CHECK-NEXT:     q0 &= vcmp.eq(v0.h,v1.h)
@@ -121,10 +125,14 @@ define <64 x half> @test_0b(<64 x half> %v0, <64 x half> %v1, <64 x i16> %v2) #0
 ; CHECK-LABEL: test_0b:
 ; CHECK:       // %bb.0:
 ; CHECK-NEXT:    {
-; CHECK-NEXT:     r0 = ##16843009
+; CHECK-NEXT:     r0 = #15
+; CHECK-NEXT:     v3 = vxor(v3,v3)
 ; CHECK-NEXT:    }
 ; CHECK-NEXT:    {
-; CHECK-NEXT:     q0 = vand(v2,r0)
+; CHECK-NEXT:     v2.h = vasl(v2.h,r0)
+; CHECK-NEXT:    }
+; CHECK-NEXT:    {
+; CHECK-NEXT:     q0 = vcmp.gt(v2.uh,v3.uh)
 ; CHECK-NEXT:    }
 ; CHECK-NEXT:    {
 ; CHECK-NEXT:     q0 |= vcmp.eq(v0.h,v1.h)
@@ -144,10 +152,14 @@ define <64 x half> @test_0c(<64 x half> %v0, <64 x half> %v1, <64 x i16> %v2) #0
 ; CHECK-LABEL: test_0c:
 ; CHECK:       // %bb.0:
 ; CHECK-NEXT:    {
-; CHECK-NEXT:     r0 = ##16843009
+; CHECK-NEXT:     r0 = #15
+; CHECK-NEXT:     v3 = vxor(v3,v3)
 ; CHECK-NEXT:    }
 ; CHECK-NEXT:    {
-; CHECK-NEXT:     q0 = vand(v2,r0)
+; CHECK-NEXT:     v2.h = vasl(v2.h,r0)
+; CHECK-NEXT:    }
+; CHECK-NEXT:    {
+; CHECK-NEXT:     q0 = vcmp.gt(v2.uh,v3.uh)
 ; CHECK-NEXT:    }
 ; CHECK-NEXT:    {
 ; CHECK-NEXT:     q0 ^= vcmp.eq(v0.h,v1.h)
@@ -167,10 +179,14 @@ define <64 x half> @test_0d(<64 x half> %v0, <64 x half> %v1, <64 x i16> %v2) #0
 ; CHECK-LABEL: test_0d:
 ; CHECK:       // %bb.0:
 ; CHECK-NEXT:    {
-; CHECK-NEXT:     r0 = ##16843009
+; CHECK-NEXT:     r0 = #15
+; CHECK-NEXT:     v3 = vxor(v3,v3)
 ; CHECK-NEXT:    }
 ; CHECK-NEXT:    {
-; CHECK-NEXT:     q0 = vand(v2,r0)
+; CHECK-NEXT:     v2.h = vasl(v2.h,r0)
+; CHECK-NEXT:    }
+; CHECK-NEXT:    {
+; CHECK-NEXT:     q0 = vcmp.gt(v2.uh,v3.uh)
 ; CHECK-NEXT:    }
 ; CHECK-NEXT:    {
 ; CHECK-NEXT:     q0 &= vcmp.gt(v0.hf,v1.hf)
@@ -190,10 +206,14 @@ define <64 x half> @test_0e(<64 x half> %v0, <64 x half> %v1, <64 x i16> %v2) #0
 ; CHECK-LABEL: test_0e:
 ; CHECK:       // %bb.0:
 ; CHECK-NEXT:    {
-; CHECK-NEXT:     r0 = ##16843009
+; CHECK-NEXT:     r0 = #15
+; CHECK-NEXT:     v3 = vxor(v3,v3)
 ; CHECK-NEXT:    }
 ; CHECK-NEXT:    {
-; CHECK-NEXT:     q0 = vand(v2,r0)
+; CHECK-NEXT:     v2.h = vasl(v2.h,r0)
+; CHECK-NEXT:    }
+; CHECK-NEXT:    {
+; CHECK-NEXT:     q0 = vcmp.gt(v2.uh,v3.uh)
 ; CHECK-NEXT:    }
 ; CHECK-NEXT:    {
 ; CHECK-NEXT:     q0 |= vcmp.gt(v0.hf,v1.hf)
@@ -213,10 +233,14 @@ define <64 x half> @test_0f(<64 x half> %v0, <64 x half> %v1, <64 x i16> %v2) #0
 ; CHECK-LABEL: test_0f:
 ; CHECK:       // %bb.0:
 ; CHECK-NEXT:    {
-; CHECK-NEXT:     r0 = ##16843009
+; CHECK-NEXT:     r0 = #15
+; CHECK-NEXT:     v3 = vxor(v3,v3)
 ; CHECK-NEXT:    }
 ; CHECK-NEXT:    {
-; CHECK-NEXT:     q0 = vand(v2,r0)
+; CHECK-NEXT:     v2.h = vasl(v2.h,r0)
+; CHECK-NEXT:    }
+; CHECK-NEXT:    {
+; CHECK-NEXT:     q0 = vcmp.gt(v2.uh,v3.uh)
 ; CHECK-NEXT:    }
 ; CHECK-NEXT:    {
 ; CHECK-NEXT:     q0 ^= vcmp.gt(v0.hf,v1.hf)
@@ -329,10 +353,14 @@ define <32 x float> @test_1a(<32 x float> %v0, <32 x float> %v1, <32 x i32> %v2)
 ; CHECK-LABEL: test_1a:
 ; CHECK:       // %bb.0:
 ; CHECK-NEXT:    {
-; CHECK-NEXT:     r0 = ##16843009
+; CHECK-NEXT:     r0 = #31
+; CHECK-NEXT:     v3 = vxor(v3,v3)
 ; CHECK-NEXT:    }
 ; CHECK-NEXT:    {
-; CHECK-NEXT:     q0 = vand(v2,r0)
+; CHECK-NEXT:     v2.w = vasl(v2.w,r0)
+; CHECK-NEXT:    }
+; CHECK-NEXT:    {
+; CHECK-NEXT:     q0 = vcmp.gt(v2.uw,v3.uw)
 ; CHECK-NEXT:    }
 ; CHECK-NEXT:    {
 ; CHECK-NEXT:     q0 &= vcmp.eq(v0.w,v1.w)
@@ -352,10 +380,14 @@ define <32 x float> @test_1b(<32 x float> %v0, <32 x float> %v1, <32 x i32> %v2)
 ; CHECK-LABEL: test_1b:
 ; CHECK:       // %bb.0:
 ; CHECK-NEXT:    {
-; CHECK-NEXT:     r0 = ##16843009
+; CHECK-NEXT:     r0 = #31
+; CHECK-NEXT:     v3 = vxor(v3,v3)
 ; CHECK-NEXT:    }
 ; CHECK-NEXT:    {
-; CHECK-NEXT:     q0 = vand(v2,r0)
+; CHECK-NEXT:     v2.w = vasl(v2.w,r0)
+; CHECK-NEXT:    }
+; CHECK-NEXT:    {
+; CHECK-NEXT:     q0 = vcmp.gt(v2.uw,v3.uw)
 ; CHECK-NEXT:    }
 ; CHECK-NEXT:    {
 ; CHECK-NEXT:     q0 |= vcmp.eq(v0.w,v1.w)
@@ -375,10 +407,14 @@ define <32 x float> @test_1c(<32 x float> %v0, <32 x float> %v1, <32 x i32> %v2)
 ; CHECK-LABEL: test_1c:
 ; CHECK:       // %bb.0:
 ; CHECK-NEXT:    {
-; CHECK-NEXT:     r0 = ##16843009
+; CHECK-NEXT:     r0 = #31
+; CHECK-NEXT:     v3 = vxor(v3,v3)
 ; CHECK-NEXT:    }
 ; CHECK-NEXT:    {
-; CHECK-NEXT:     q0 = vand(v2,r0)
+; CHECK-NEXT:     v2.w = vasl(v2.w,r0)
+; CHECK-NEXT:    }
+; CHECK-NEXT:    {
+; CHECK-NEXT:     q0 = vcmp.gt(v2.uw,v3.uw)
 ; CHECK-NEXT:    }
 ; CHECK-NEXT:    {
 ; CHECK-NEXT:     q0 ^= vcmp.eq(v0.w,v1.w)
@@ -398,10 +434,14 @@ define <32 x float> @test_1d(<32 x float> %v0, <32 x float> %v1, <32 x i32> %v2)
 ; CHECK-LABEL: test_1d:
 ; CHECK:       // %bb.0:
 ; CHECK-NEXT:    {
-; CHECK-NEXT:     r0 = ##16843009
+; CHECK-NEXT:     r0 = #31
+; CHECK-NEXT:     v3 = vxor(v3,v3)
 ; CHECK-NEXT:    }
 ; CHECK-NEXT:    {
-; CHECK-NEXT:     q0 = vand(v2,r0)
+; CHECK-NEXT:     v2.w = vasl(v2.w,r0)
+; CHECK-NEXT:    }
+; CHECK-NEXT:    {
+; CHECK-NEXT:     q0 = vcmp.gt(v2.uw,v3.uw)
 ; CHECK-NEXT:    }
 ; CHECK-NEXT:    {
 ; CHECK-NEXT:     q0 &= vcmp.gt(v0.sf,v1.sf)
@@ -421,10 +461,14 @@ define <32 x float> @test_1e(<32 x float> %v0, <32 x float> %v1, <32 x i32> %v2)
 ; CHECK-LABEL: test_1e:
 ; CHECK:       // %bb.0:
 ; CHECK-NEXT:    {
-; CHECK-NEXT:     r0 = ##16843009
+; CHECK-NEXT:     r0 = #31
+; CHECK-NEXT:     v3 = vxor(v3,v3)
 ; CHECK-NEXT:    }
 ; CHECK-NEXT:    {
-; CHECK-NEXT:     q0 = vand(v2,r0)
+; CHECK-NEXT:     v2.w = vasl(v2.w,r0)
+; CHECK-NEXT:    }
+; CHECK-NEXT:    {
+; CHECK-NEXT:     q0 = vcmp.gt(v2.uw,v3.uw)
 ; CHECK-NEXT:    }
 ; CHECK-NEXT:    {
 ; CHECK-NEXT:     q0 |= vcmp.gt(v0.sf,v1.sf)
@@ -444,10 +488,14 @@ define <32 x float> @test_1f(<32 x float> %v0, <32 x float> %v1, <32 x i32> %v2)
 ; CHECK-LABEL: test_1f:
 ; CHECK:       // %bb.0:
 ; CHECK-NEXT:    {
-; CHECK-NEXT:     r0 = ##16843009
+; CHECK-NEXT:     r0 = #31
+; CHECK-NEXT:     v3 = vxor(v3,v3)
 ; CHECK-NEXT:    }
 ; CHECK-NEXT:    {
-; CHECK-NEXT:     q0 = vand(v2,r0)
+; CHECK-NEXT:     v2.w = vasl(v2.w,r0)
+; CHECK-NEXT:    }
+; CHECK-NEXT:    {
+; CHECK-NEXT:     q0 = vcmp.gt(v2.uw,v3.uw)
 ; CHECK-NEXT:    }
 ; CHECK-NEXT:    {
 ; CHECK-NEXT:     q0 ^= vcmp.gt(v0.sf,v1.sf)
