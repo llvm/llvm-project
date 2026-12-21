@@ -12,6 +12,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "llvm/Transforms/Scalar/Sink.h"
+#include "llvm/ADT/EquivalenceClasses.h"
 #include "llvm/ADT/MapVector.h"
 #include "llvm/ADT/Statistic.h"
 #include "llvm/Analysis/AliasAnalysis.h"
@@ -376,25 +377,51 @@ static bool processBlockLimitingLiveBits(BasicBlock &BB, DominatorTree &DT,
   if (Dest.empty())
     return false;
 
-  // Group by destination, members in program order.
-  MapVector<BasicBlock *, SmallVector<Instruction *, 16>> Groups;
-  for (Instruction &I : BB) {
-    auto It = Dest.find(&I);
-    if (It != Dest.end())
-      Groups[It->second].push_back(&I);
+  // Group the instructions with the same destination that are connected by
+  // uses or by a shared input: independent computations that happen to sink to
+  // the same block are decided separately, while instructions reading the same
+  // value are decided together, since moving only some of them does not free
+  // it. Members are in program order.
+  EquivalenceClasses<Instruction *> Connected;
+  DenseMap<std::pair<Value *, BasicBlock *>, Instruction *> FirstReader;
+  for (Instruction &Inst : BB) {
+    auto DI = Dest.find(&Inst);
+    if (DI == Dest.end())
+      continue;
+    auto [I, Target] = *DI;
+    Connected.insert(I);
+    for (Value *Op : I->operands()) {
+      if (!isa<Instruction, Argument>(Op))
+        continue;
+      if (auto *OpI = dyn_cast<Instruction>(Op)) {
+        auto It = Dest.find(OpI);
+        if (It != Dest.end() && It->second == Target) {
+          Connected.unionSets(I, OpI);
+          continue;
+        }
+      }
+      auto [It, Inserted] = FirstReader.try_emplace({Op, Target}, I);
+      if (!Inserted)
+        Connected.unionSets(I, It->second);
+    }
   }
+  MapVector<Instruction *, SmallVector<Instruction *, 16>> Groups;
+  for (Instruction &I : BB)
+    if (Dest.count(&I))
+      Groups[Connected.getLeaderValue(&I)].push_back(&I);
   // Decide the deepest destinations first: the users of a member sink at least
   // as deep as the member, so their groups are decided before the member's.
-  SmallVector<BasicBlock *, 8> Order;
-  for (auto &[Target, Members] : Groups)
-    Order.push_back(Target);
-  llvm::stable_sort(Order, [&](BasicBlock *A, BasicBlock *B) {
-    return DT.getNode(A)->getLevel() > DT.getNode(B)->getLevel();
+  SmallVector<Instruction *, 8> Order;
+  for (auto &[Leader, Members] : Groups)
+    Order.push_back(Leader);
+  llvm::stable_sort(Order, [&](Instruction *A, Instruction *B) {
+    return DT.getNode(Dest[A])->getLevel() > DT.getNode(Dest[B])->getLevel();
   });
 
   bool MadeChange = false;
-  for (BasicBlock *Target : Order) {
-    SmallVector<Instruction *, 16> &Members = Groups[Target];
+  for (Instruction *Leader : Order) {
+    BasicBlock *Target = Dest[Leader];
+    SmallVector<Instruction *, 16> &Members = Groups[Leader];
     SmallPtrSet<Instruction *, 16> InGroup(llvm::from_range, Members);
     // A member whose user stayed in BB (its group did not sink) cannot move.
     if (any_of(Members, [&](Instruction *I) {
@@ -404,7 +431,19 @@ static bool processBlockLimitingLiveBits(BasicBlock &BB, DominatorTree &DT,
           });
         }))
       continue;
-    if (liveBitsDelta(Members, InGroup, Dest, Target, DT, LI, UI) > 0) {
+    // On targets with divergent branches, an i1 is a lane mask or predicate
+    // held in scalar registers, not a per-thread register, so counting its bits
+    // does not measure what keeping it live costs. Holding mask logic above the
+    // branch keeps the masks live across the region; let it follow its users.
+    bool OnlyMasksEscape =
+        UI && all_of(Members, [&](Instruction *I) {
+          return I->getType()->isIntOrIntVectorTy(1) ||
+                 all_of(I->users(), [&](User *U) {
+                   return InGroup.contains(cast<Instruction>(U));
+                 });
+        });
+    if (!OnlyMasksEscape &&
+        liveBitsDelta(Members, InGroup, Dest, Target, DT, LI, UI) > 0) {
       LLVM_DEBUG(dbgs() << "Not sinking group of " << Members.size()
                         << " into ";
                  Target->printAsOperand(dbgs(), false);

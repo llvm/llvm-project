@@ -84,3 +84,31 @@ merge:
   store i32 %m, ptr addrspace(1) %p
   ret void
 }
+
+; An i1 is a lane mask held in scalar registers, so %cmp follows its user even
+; though its operands are divergent.
+define amdgpu_kernel void @sink_lane_mask(ptr addrspace(1) %p,
+                                          ptr addrspace(1) %q, i1 %c) {
+; CHECK-LABEL: @sink_lane_mask(
+; CHECK:         br i1 %c, label %then, label %merge
+; CHECK:       merge:
+; CHECK-NEXT:    %cmp = icmp eq i32 %a, %b
+; CHECK-NEXT:    %s = select i1 %cmp, i32 1, i32 2
+;
+entry:
+  %a = call i32 @llvm.amdgcn.workitem.id.x()
+  %b = call i32 @llvm.amdgcn.workitem.id.y()
+  %ab = add i32 %a, %b
+  store i32 %ab, ptr addrspace(1) %q
+  %cmp = icmp eq i32 %a, %b
+  br i1 %c, label %then, label %merge
+
+then:
+  store i32 0, ptr addrspace(1) %p
+  br label %merge
+
+merge:
+  %s = select i1 %cmp, i32 1, i32 2
+  store i32 %s, ptr addrspace(1) %p
+  ret void
+}

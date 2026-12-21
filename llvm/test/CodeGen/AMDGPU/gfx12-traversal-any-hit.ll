@@ -84,11 +84,11 @@ define amdgpu_cs_chain void @_cont_Traversal(i32 inreg %arg, ptr addrspace(4) in
 ; CHECK-NEXT:    v_cmpx_ne_u32_e32 -1, v35
 ; CHECK-NEXT:    s_cbranch_execz .LBB0_6
 ; CHECK-NEXT:  ; %bb.5: ; %bb73
-; CHECK-NEXT:    v_dual_mov_b32 v11, v25 :: v_dual_mov_b32 v68, v5
-; CHECK-NEXT:    v_dual_mov_b32 v25, v15 :: v_dual_mov_b32 v72, v22
-; CHECK-NEXT:    v_dual_mov_b32 v69, v6 :: v_dual_mov_b32 v70, v20
+; CHECK-NEXT:    v_dual_mov_b32 v11, v25 :: v_dual_mov_b32 v72, v22
+; CHECK-NEXT:    v_dual_mov_b32 v25, v15 :: v_dual_mov_b32 v70, v20
+; CHECK-NEXT:    v_dual_mov_b32 v71, v21 :: v_dual_mov_b32 v68, v5
+; CHECK-NEXT:    v_mov_b32_e32 v69, v6
 ; CHECK-NEXT:    v_mov_b32_e32 v67, v4
-; CHECK-NEXT:    v_mov_b32_e32 v71, v21
 ; CHECK-NEXT:    s_mov_b32 s16, 0
 ; CHECK-NEXT:    s_brev_b32 s17, 1
 ; CHECK-NEXT:    s_mov_b32 s18, s16

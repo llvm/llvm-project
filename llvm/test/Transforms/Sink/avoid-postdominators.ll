@@ -344,3 +344,66 @@ store:
 exit:
   ret void
 }
+
+; %a and %m, and the select chain, all sink to %store but share no values, so
+; they are decided separately: %a and %m keep %x live instead of %m, while the
+; chain would keep all of its inputs live.
+define void @sink_unrelated_groups_separately(
+    float %x, float %v0, float %v1, float %v2, i1 %c0, i1 %c1, i1 %c,
+    ptr %p, ptr %q) {
+; CHECK-LABEL: @sink_unrelated_groups_separately(
+; CHECK-NEXT:  entry:
+; AVOID-NEXT:    %s0 = select i1 %c0, float %v0, float %v1
+; AVOID-NEXT:    %s1 = select i1 %c1, float %s0, float %v2
+; CHECK-NEXT:    br i1 %c, label %store, label %exit
+; CHECK:       store:
+; CHECK-NEXT:    %a = fmul float %x, %x
+; DEFAULT-NEXT:  %s0 = select i1 %c0, float %v0, float %v1
+; DEFAULT-NEXT:  %s1 = select i1 %c1, float %s0, float %v2
+; CHECK-NEXT:    %m = fmul float %a, %a
+; CHECK-NEXT:    store float %s1, ptr %p
+; CHECK-NEXT:    store float %m, ptr %q
+;
+entry:
+  %a = fmul float %x, %x
+  %s0 = select i1 %c0, float %v0, float %v1
+  %s1 = select i1 %c1, float %s0, float %v2
+  %m = fmul float %a, %a
+  br i1 %c, label %store, label %exit
+
+store:
+  store float %s1, ptr %p
+  store float %m, ptr %q
+  br label %exit
+
+exit:
+  ret void
+}
+
+; Each extract on its own keeps all of %v live to free one element, but the
+; extracts read the same value, so they are decided together: moving all of
+; them keeps %v live instead of its elements.
+define float @sink_sibling_extracts(ptr %p, i1 %c) {
+; CHECK-LABEL: @sink_sibling_extracts(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    %v = load <2 x float>, ptr %p
+; CHECK-NEXT:    br i1 %c, label %then, label %merge
+; CHECK:       merge:
+; CHECK-NEXT:    %e0 = extractelement <2 x float> %v, i64 0
+; CHECK-NEXT:    %e1 = extractelement <2 x float> %v, i64 1
+; CHECK-NEXT:    %s = fadd float %e0, %e1
+;
+entry:
+  %v = load <2 x float>, ptr %p
+  %e0 = extractelement <2 x float> %v, i64 0
+  %e1 = extractelement <2 x float> %v, i64 1
+  br i1 %c, label %then, label %merge
+
+then:
+  store float 0.0, ptr %p
+  br label %merge
+
+merge:
+  %s = fadd float %e0, %e1
+  ret float %s
+}

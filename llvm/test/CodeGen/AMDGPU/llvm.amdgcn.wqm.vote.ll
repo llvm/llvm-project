@@ -204,92 +204,94 @@ main_body:
 define amdgpu_ps float @vote_before_branch(i32 %a, i32 %b, i32 %x) #1 {
 ; GFX8-SDAG-LABEL: vote_before_branch:
 ; GFX8-SDAG:       ; %bb.0: ; %entry
-; GFX8-SDAG-NEXT:    v_cmp_eq_u32_e32 vcc, v0, v1
-; GFX8-SDAG-NEXT:    v_cmp_eq_u32_e64 s[0:1], 0, v2
-; GFX8-SDAG-NEXT:    v_mov_b32_e32 v0, 0
-; GFX8-SDAG-NEXT:    s_and_saveexec_b64 s[2:3], s[0:1]
+; GFX8-SDAG-NEXT:    v_cmp_eq_u32_e32 vcc, 0, v2
+; GFX8-SDAG-NEXT:    v_mov_b32_e32 v2, 0
+; GFX8-SDAG-NEXT:    s_and_saveexec_b64 s[0:1], vcc
 ; GFX8-SDAG-NEXT:  ; %bb.1: ; %if
-; GFX8-SDAG-NEXT:    s_and_b64 s[0:1], vcc, exec
-; GFX8-SDAG-NEXT:    s_wqm_b64 s[0:1], s[0:1]
-; GFX8-SDAG-NEXT:    v_cndmask_b32_e64 v0, 2.0, 1.0, s[0:1]
+; GFX8-SDAG-NEXT:    v_cmp_eq_u32_e32 vcc, v0, v1
+; GFX8-SDAG-NEXT:    s_wqm_b64 s[2:3], vcc
+; GFX8-SDAG-NEXT:    v_cndmask_b32_e64 v2, 2.0, 1.0, s[2:3]
 ; GFX8-SDAG-NEXT:  ; %bb.2: ; %end
-; GFX8-SDAG-NEXT:    s_or_b64 exec, exec, s[2:3]
+; GFX8-SDAG-NEXT:    s_or_b64 exec, exec, s[0:1]
+; GFX8-SDAG-NEXT:    v_mov_b32_e32 v0, v2
 ; GFX8-SDAG-NEXT:    ; return to shader part epilog
 ;
 ; GFX8-GISEL-LABEL: vote_before_branch:
 ; GFX8-GISEL:       ; %bb.0: ; %entry
-; GFX8-GISEL-NEXT:    s_mov_b32 s2, 0
-; GFX8-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc, v0, v1
-; GFX8-GISEL-NEXT:    v_cmp_eq_u32_e64 s[0:1], 0, v2
-; GFX8-GISEL-NEXT:    v_mov_b32_e32 v0, s2
-; GFX8-GISEL-NEXT:    s_and_saveexec_b64 s[2:3], s[0:1]
+; GFX8-GISEL-NEXT:    s_mov_b32 s0, 0
+; GFX8-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc, 0, v2
+; GFX8-GISEL-NEXT:    v_mov_b32_e32 v2, s0
+; GFX8-GISEL-NEXT:    s_and_saveexec_b64 s[0:1], vcc
 ; GFX8-GISEL-NEXT:  ; %bb.1: ; %if
-; GFX8-GISEL-NEXT:    s_and_b64 s[0:1], vcc, exec
-; GFX8-GISEL-NEXT:    s_wqm_b64 s[0:1], s[0:1]
-; GFX8-GISEL-NEXT:    v_cndmask_b32_e64 v0, 2.0, 1.0, s[0:1]
+; GFX8-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc, v0, v1
+; GFX8-GISEL-NEXT:    s_wqm_b64 s[2:3], vcc
+; GFX8-GISEL-NEXT:    v_cndmask_b32_e64 v2, 2.0, 1.0, s[2:3]
 ; GFX8-GISEL-NEXT:  ; %bb.2: ; %end
-; GFX8-GISEL-NEXT:    s_or_b64 exec, exec, s[2:3]
+; GFX8-GISEL-NEXT:    s_or_b64 exec, exec, s[0:1]
+; GFX8-GISEL-NEXT:    v_mov_b32_e32 v0, v2
 ; GFX8-GISEL-NEXT:    ; return to shader part epilog
 ;
 ; GFX10-SDAG-LABEL: vote_before_branch:
 ; GFX10-SDAG:       ; %bb.0: ; %entry
-; GFX10-SDAG-NEXT:    v_cmp_eq_u32_e32 vcc_lo, v0, v1
-; GFX10-SDAG-NEXT:    v_cmp_eq_u32_e64 s0, 0, v2
-; GFX10-SDAG-NEXT:    v_mov_b32_e32 v0, 0
-; GFX10-SDAG-NEXT:    s_and_saveexec_b32 s1, s0
+; GFX10-SDAG-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 0, v2
+; GFX10-SDAG-NEXT:    v_mov_b32_e32 v2, 0
+; GFX10-SDAG-NEXT:    s_and_saveexec_b32 s0, vcc_lo
 ; GFX10-SDAG-NEXT:  ; %bb.1: ; %if
-; GFX10-SDAG-NEXT:    s_and_b32 s0, vcc_lo, exec_lo
-; GFX10-SDAG-NEXT:    s_wqm_b32 s0, s0
-; GFX10-SDAG-NEXT:    v_cndmask_b32_e64 v0, 2.0, 1.0, s0
+; GFX10-SDAG-NEXT:    v_cmp_eq_u32_e32 vcc_lo, v0, v1
+; GFX10-SDAG-NEXT:    s_wqm_b32 s1, vcc_lo
+; GFX10-SDAG-NEXT:    v_cndmask_b32_e64 v2, 2.0, 1.0, s1
 ; GFX10-SDAG-NEXT:  ; %bb.2: ; %end
-; GFX10-SDAG-NEXT:    s_or_b32 exec_lo, exec_lo, s1
+; GFX10-SDAG-NEXT:    s_or_b32 exec_lo, exec_lo, s0
+; GFX10-SDAG-NEXT:    v_mov_b32_e32 v0, v2
 ; GFX10-SDAG-NEXT:    ; return to shader part epilog
 ;
 ; GFX10-GISEL-LABEL: vote_before_branch:
 ; GFX10-GISEL:       ; %bb.0: ; %entry
-; GFX10-GISEL-NEXT:    s_mov_b32 s1, 0
-; GFX10-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc_lo, v0, v1
-; GFX10-GISEL-NEXT:    v_cmp_eq_u32_e64 s0, 0, v2
-; GFX10-GISEL-NEXT:    v_mov_b32_e32 v0, s1
-; GFX10-GISEL-NEXT:    s_and_saveexec_b32 s1, s0
+; GFX10-GISEL-NEXT:    s_mov_b32 s0, 0
+; GFX10-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 0, v2
+; GFX10-GISEL-NEXT:    v_mov_b32_e32 v2, s0
+; GFX10-GISEL-NEXT:    s_and_saveexec_b32 s0, vcc_lo
 ; GFX10-GISEL-NEXT:  ; %bb.1: ; %if
-; GFX10-GISEL-NEXT:    s_and_b32 s0, vcc_lo, exec_lo
-; GFX10-GISEL-NEXT:    s_wqm_b32 s0, s0
-; GFX10-GISEL-NEXT:    v_cndmask_b32_e64 v0, 2.0, 1.0, s0
+; GFX10-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc_lo, v0, v1
+; GFX10-GISEL-NEXT:    s_wqm_b32 s1, vcc_lo
+; GFX10-GISEL-NEXT:    v_cndmask_b32_e64 v2, 2.0, 1.0, s1
 ; GFX10-GISEL-NEXT:  ; %bb.2: ; %end
-; GFX10-GISEL-NEXT:    s_or_b32 exec_lo, exec_lo, s1
+; GFX10-GISEL-NEXT:    s_or_b32 exec_lo, exec_lo, s0
+; GFX10-GISEL-NEXT:    v_mov_b32_e32 v0, v2
 ; GFX10-GISEL-NEXT:    ; return to shader part epilog
 ;
 ; GFX11-SDAG-LABEL: vote_before_branch:
 ; GFX11-SDAG:       ; %bb.0: ; %entry
-; GFX11-SDAG-NEXT:    v_cmp_eq_u32_e32 vcc_lo, v0, v1
-; GFX11-SDAG-NEXT:    v_mov_b32_e32 v0, 0
-; GFX11-SDAG-NEXT:    s_mov_b32 s1, exec_lo
-; GFX11-SDAG-NEXT:    v_cmpx_eq_u32_e32 0, v2
+; GFX11-SDAG-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 0, v2
+; GFX11-SDAG-NEXT:    v_mov_b32_e32 v2, 0
+; GFX11-SDAG-NEXT:    s_and_saveexec_b32 s0, vcc_lo
 ; GFX11-SDAG-NEXT:  ; %bb.1: ; %if
-; GFX11-SDAG-NEXT:    s_and_b32 s0, vcc_lo, exec_lo
-; GFX11-SDAG-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(NEXT) | instid1(SALU_CYCLE_1)
-; GFX11-SDAG-NEXT:    s_wqm_b32 s0, s0
-; GFX11-SDAG-NEXT:    v_cndmask_b32_e64 v0, 2.0, 1.0, s0
+; GFX11-SDAG-NEXT:    v_cmp_eq_u32_e32 vcc_lo, v0, v1
+; GFX11-SDAG-NEXT:    s_wqm_b32 s1, vcc_lo
+; GFX11-SDAG-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; GFX11-SDAG-NEXT:    v_cndmask_b32_e64 v2, 2.0, 1.0, s1
 ; GFX11-SDAG-NEXT:  ; %bb.2: ; %end
-; GFX11-SDAG-NEXT:    s_or_b32 exec_lo, exec_lo, s1
+; GFX11-SDAG-NEXT:    s_or_b32 exec_lo, exec_lo, s0
+; GFX11-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; GFX11-SDAG-NEXT:    v_mov_b32_e32 v0, v2
 ; GFX11-SDAG-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-SDAG-NEXT:    ; return to shader part epilog
 ;
 ; GFX11-GISEL-LABEL: vote_before_branch:
 ; GFX11-GISEL:       ; %bb.0: ; %entry
-; GFX11-GISEL-NEXT:    s_mov_b32 s1, 0
-; GFX11-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc_lo, v0, v1
-; GFX11-GISEL-NEXT:    v_mov_b32_e32 v0, s1
-; GFX11-GISEL-NEXT:    s_mov_b32 s1, exec_lo
-; GFX11-GISEL-NEXT:    v_cmpx_eq_u32_e32 0, v2
+; GFX11-GISEL-NEXT:    s_mov_b32 s0, 0
+; GFX11-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 0, v2
+; GFX11-GISEL-NEXT:    v_mov_b32_e32 v2, s0
+; GFX11-GISEL-NEXT:    s_and_saveexec_b32 s0, vcc_lo
 ; GFX11-GISEL-NEXT:  ; %bb.1: ; %if
-; GFX11-GISEL-NEXT:    s_and_b32 s0, vcc_lo, exec_lo
-; GFX11-GISEL-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(NEXT) | instid1(SALU_CYCLE_1)
-; GFX11-GISEL-NEXT:    s_wqm_b32 s0, s0
-; GFX11-GISEL-NEXT:    v_cndmask_b32_e64 v0, 2.0, 1.0, s0
+; GFX11-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc_lo, v0, v1
+; GFX11-GISEL-NEXT:    s_wqm_b32 s1, vcc_lo
+; GFX11-GISEL-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; GFX11-GISEL-NEXT:    v_cndmask_b32_e64 v2, 2.0, 1.0, s1
 ; GFX11-GISEL-NEXT:  ; %bb.2: ; %end
-; GFX11-GISEL-NEXT:    s_or_b32 exec_lo, exec_lo, s1
+; GFX11-GISEL-NEXT:    s_or_b32 exec_lo, exec_lo, s0
+; GFX11-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; GFX11-GISEL-NEXT:    v_mov_b32_e32 v0, v2
 ; GFX11-GISEL-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-GISEL-NEXT:    ; return to shader part epilog
 entry:
