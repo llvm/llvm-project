@@ -2413,11 +2413,6 @@ bool VPlanTransforms::handleMultiUseReductions(VPlan &Plan,
         FindIVMinMaxKind != RecurKind::UMax)
       return false;
 
-    // TODO: Support cases where IVOp is the IV increment.
-    if (!match(IVOp, m_TruncOrSelf(m_VPValue(IVOp))) ||
-        !isa<VPWidenIntOrFpInductionRecipe>(IVOp))
-      return false;
-
     // Check if the predicate is compatible with the reduction kind.
     bool IsValidKindPred = [RdxKind, Pred]() {
       switch (RdxKind) {
@@ -2477,8 +2472,12 @@ bool VPlanTransforms::handleMultiUseReductions(VPlan &Plan,
 
     bool IsStrictPredicate = CmpInst::isStrictPredicate(Pred);
     if (IsStrictPredicate) {
-      if (!handleFirstArgMinOrMax(Plan, MinOrMaxPhiR, FindIVPhiR,
-                                  cast<VPWidenIntOrFpInductionRecipe>(IVOp),
+      match(IVOp, m_TruncOrSelf(m_VPValue(IVOp)));
+      auto *WideIV = dyn_cast<VPWidenIntOrFpInductionRecipe>(IVOp);
+      // TODO: Drop widened induction variable restriction on first index.
+      if (!WideIV)
+        return false;
+      if (!handleFirstArgMinOrMax(Plan, MinOrMaxPhiR, FindIVPhiR, WideIV,
                                   MinOrMaxResult, FindIVSelect, FindIVCmp,
                                   FindIVRdxResult))
         return false;
