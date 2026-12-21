@@ -255,6 +255,69 @@ subroutine test_dynamic_variant_clause(select, task_cond)
   !$omp end metadirective
 end subroutine
 
+! Symbols bound to TARGET region arguments in a dynamically selected variant
+! must not leak into the fallback body.
+! CHECK-LABEL: func.func @_QPtest_dynamic_target_body(
+! CHECK:         %[[X:.*]]:2 = hlfir.declare {{.*}}uniq_name("{{.*}}Ex")
+! CHECK:         fir.if %{{.*}} {
+! CHECK:           %[[MAP:.*]] = omp.map.info var_ptr(%[[X]]#1
+! CHECK:           omp.target {{.*}}%[[MAP]] -> %[[ARG:[a-zA-Z0-9_]+]]
+! CHECK:             %[[LOCAL:.*]]:2 = hlfir.declare %[[ARG]]
+! CHECK:             fir.load %[[LOCAL]]#0
+! CHECK:             hlfir.assign {{.*}} to %[[LOCAL]]#0
+! CHECK:             omp.terminator
+! CHECK:         } else {
+! CHECK:           fir.load %[[X]]#0
+! CHECK:           hlfir.assign {{.*}} to %[[X]]#0
+! CHECK:         }
+! CHECK:         return
+subroutine test_dynamic_target_body(select, x)
+  logical, intent(in) :: select
+  integer :: x
+  !$omp begin metadirective &
+  !$omp & when(user={condition(select)}: target) &
+#ifdef OMP_52
+  !$omp & otherwise(nothing)
+#else
+  !$omp & default(nothing)
+#endif
+  x = x + 1
+  !$omp end metadirective
+end subroutine
+
+! A later dynamic condition must also use the enclosing bindings, even when
+! the TARGET body does not reference the condition variable.
+! CHECK-LABEL: func.func @_QPtest_dynamic_target_next_condition(
+! CHECK:         %[[B:.*]]:2 = hlfir.declare {{.*}}uniq_name("{{.*}}Eb")
+! CHECK:         fir.if %{{.*}} {
+! CHECK:           omp.target
+! CHECK:             fir.call @_QPfoo()
+! CHECK:             omp.terminator
+! CHECK:         } else {
+! CHECK:           %[[LOAD:.*]] = fir.load %[[B]]#0
+! CHECK:           %[[COND:.*]] = fir.convert %[[LOAD]] : (!fir.logical<4>) -> i1
+! CHECK:           fir.if %[[COND]] {
+! CHECK:             omp.parallel
+! CHECK:               fir.call @_QPfoo()
+! CHECK:           } else {
+! CHECK:             fir.call @_QPfoo()
+! CHECK:           }
+! CHECK:         }
+! CHECK:         return
+subroutine test_dynamic_target_next_condition(a, b)
+  logical, intent(in) :: a, b
+  !$omp begin metadirective &
+  !$omp & when(user={condition(a)}: target) &
+  !$omp & when(user={condition(b)}: parallel) &
+#ifdef OMP_52
+  !$omp & otherwise(nothing)
+#else
+  !$omp & default(nothing)
+#endif
+  call foo()
+  !$omp end metadirective
+end subroutine
+
 ! A dynamic condition expression can create statement temporaries. Their
 ! cleanup must be emitted before entering the fir.if that selects a variant.
 ! CHECK-LABEL: func.func @_QPtest_dynamic_condition_cleanup_before_branch()
