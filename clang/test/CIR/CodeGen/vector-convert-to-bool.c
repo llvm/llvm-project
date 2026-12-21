@@ -61,3 +61,25 @@ float4 bool_to_float_vec(int4 a) {
 // LLVM-LABEL: @bool_to_float_vec
 // LLVM: %[[M:.*]] = icmp ne <4 x i32> %{{.+}}, zeroinitializer
 // LLVM: uitofp <4 x i1> %[[M]] to <4 x float>
+
+bool4 implicit_int_to_bool_vec(int4 a) {
+  return a;
+}
+
+// CIR-LABEL: cir.func{{.*}} @implicit_int_to_bool_vec
+// CIR: cir.cast int_to_bool %{{.+}} : !cir.vector<4 x !s32i> -> !cir.vector<4 x !cir.bool>
+
+// LLVM-LABEL: define{{.*}} i8 @implicit_int_to_bool_vec(
+// LLVM: icmp ne <4 x i32> %{{.+}}, zeroinitializer
+// LLVM: ret i8
+
+_Bool implicit_int_to_bool(int a) {
+  return a;
+}
+
+// CIR-LABEL: cir.func{{.*}} @implicit_int_to_bool
+// CIR: cir.cast int_to_bool %{{.+}} : !s32i -> !cir.bool
+
+// LLVM-LABEL: define{{.*}} i1 @implicit_int_to_bool(
+// LLVM: icmp ne i32 %{{.+}}, 0
+// LLVM: ret i1
