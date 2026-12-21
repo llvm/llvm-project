@@ -208,6 +208,49 @@ TEST_F(ReOptimizeLayerTest, BasicReOptimization) {
                           53);
 }
 
+TEST_F(ReOptimizeLayerTest, ReOptimizedModuleFailsToLink) {
+  ASSERT_THAT_ERROR(setUpReoptimization(53), Succeeded());
+
+  // The new version calls a function that does not exist. The failure is
+  // only reported to the session.
+  ROLayer->setReoptimizeFunc(
+      [](ReOptimizeLayer &, ReOptimizeLayer::ReOptMaterializationUnitID,
+         unsigned, ResourceTrackerSP, ThreadSafeModule &TSM) {
+        TSM.withModuleDo([](Module &M) {
+          auto *Missing = Function::Create(
+              FunctionType::get(Type::getVoidTy(M.getContext()), false),
+              GlobalValue::ExternalLinkage, "no_such_function", &M);
+          IRBuilder<> Builder(
+              &*M.getFunction("main")->getEntryBlock().getFirstInsertionPt());
+          Builder.CreateCall(Missing);
+        });
+        return Error::success();
+      });
+  unsigned NumErrors = 0;
+  ES->setErrorReporter([&](Error Err) {
+    ++NumErrors;
+    consumeError(std::move(Err));
+  });
+
+  auto Ctx = std::make_unique<LLVMContext>();
+  auto M = std::make_unique<Module>("<main>", *Ctx);
+  M->setTargetTriple(Triple(sys::getProcessTriple()));
+  (void)createRetFunction(M.get(), "main", 42);
+
+  MangleAndInterner Mangle(*ES, *DL);
+  EXPECT_THAT_ERROR(addIRModule(JD->getDefaultResourceTracker(),
+                                ThreadSafeModule(std::move(M), std::move(Ctx))),
+                    Succeeded());
+  auto Result = cantFail(ES->lookup({JD}, Mangle("main")));
+  auto FuncPtr = Result.getAddress().toPtr<int (*)()>();
+  for (size_t I = 0; I <= ReOptimizeLayer::CallCountThreshold; ++I)
+    EXPECT_EQ(FuncPtr(), 42);
+
+  // main must still run its first version.
+  EXPECT_EQ(NumErrors, 2u);
+  EXPECT_EQ(FuncPtr(), 42);
+}
+
 TEST_F(ReOptimizeLayerTest, ReOptimizeModuleWithLocalFunction) {
   ASSERT_THAT_ERROR(setUpReoptimization(53), Succeeded());
 

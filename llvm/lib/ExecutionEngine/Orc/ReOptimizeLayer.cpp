@@ -267,7 +267,7 @@ ReOptimizeLayer::emitMUImplSymbols(ReOptMaterializationUnitState &MUState,
 
   auto ImplSymbols =
       ES.lookup({{&JD, JITDylibLookupFlags::MatchAllSymbols}}, LookupSymbols,
-                LookupKind::Static, SymbolState::Resolved);
+                LookupKind::Static, SymbolState::Ready);
   if (auto Err = ImplSymbols.takeError())
     return Err;
 
