@@ -84,7 +84,7 @@ public:
   public:
     PersistentVariableDelegate();
     virtual ~PersistentVariableDelegate();
-    virtual ConstString GetName() = 0;
+    virtual std::string GetName() = 0;
     virtual void DidDematerialize(lldb::ExpressionVariableSP &variable) = 0;
   };
 

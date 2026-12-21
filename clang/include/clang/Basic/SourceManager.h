@@ -1286,11 +1286,11 @@ public:
   /// The first element is the FileID, the second is the offset from the
   /// start of the buffer of the location.
   FileIDAndOffset getDecomposedLoc(SourceLocation Loc) const {
-    FileID FID = getFileID(Loc);
-    auto *Entry = getSLocEntryOrNull(FID);
-    if (!Entry)
-      return std::make_pair(FileID(), 0);
-    return std::make_pair(FID, Loc.getOffset() - Entry->getOffset());
+    SourceLocation::UIntTy SLocOffset = Loc.getOffset();
+    if (SLocOffset >= LastLookupStartOffset && SLocOffset < LastLookupEndOffset)
+      return std::make_pair(LastFileIDLookup,
+                            SLocOffset - LastLookupStartOffset);
+    return getDecomposedLocSlow(SLocOffset);
   }
 
   /// Decompose the specified location into a raw FileID + Offset pair.
@@ -1990,18 +1990,33 @@ private:
   FileID getFileIDSlow(SourceLocation::UIntTy SLocOffset) const;
   FileID getFileIDLocal(SourceLocation::UIntTy SLocOffset) const;
   FileID getFileIDLoaded(SourceLocation::UIntTy SLocOffset) const;
+  FileIDAndOffset getDecomposedLocSlow(SourceLocation::UIntTy SLocOffset) const;
 
   SourceLocation getExpansionLocSlowCase(SourceLocation Loc) const;
   SourceLocation getSpellingLocSlowCase(SourceLocation Loc) const;
   SourceLocation getFileLocSlowCase(SourceLocation Loc,
                                     unsigned MaxDepth) const;
 
+  /// A chunk of a macro argument expansion that was spelled in the file whose
+  /// macro argument cache is being computed: \c Length bytes at
+  /// \c ExpansionOffset in the expansion were spelled at \c FileOffset.
+  struct MacroArgFileChunk {
+    unsigned ExpansionOffset;
+    unsigned FileOffset;
+    unsigned Length;
+  };
+  using MacroArgFileChunks = SmallVector<MacroArgFileChunk, 1>;
+  /// The file chunks of each macro argument expansion FileID, relative to the
+  /// start of the FileID, while computing one file's macro argument cache.
+  using MacroArgFileChunksMap = llvm::DenseMap<int, MacroArgFileChunks>;
+
   void computeMacroArgsCache(MacroArgsMap &MacroArgsCache, FileID FID) const;
-  void associateFileChunkWithMacroArgExp(MacroArgsMap &MacroArgsCache,
-                                         FileID FID,
-                                         SourceLocation SpellLoc,
-                                         SourceLocation ExpansionLoc,
-                                         unsigned ExpansionLength) const;
+  const MacroArgFileChunks &
+  getMacroArgFileChunks(MacroArgFileChunksMap &ChunksByFileID, FileID FID,
+                        FileID MacroArgFID) const;
+  MacroArgFileChunks
+  computeMacroArgFileChunks(MacroArgFileChunksMap &ChunksByFileID, FileID FID,
+                            SourceLocation SpellLoc, unsigned Length) const;
   void updateSlocUsageStats() const;
 };
 
@@ -2012,10 +2027,10 @@ class BeforeThanCompare;
 /// Compare two source locations.
 template<>
 class BeforeThanCompare<SourceLocation> {
-  SourceManager &SM;
+  const SourceManager &SM;
 
 public:
-  explicit BeforeThanCompare(SourceManager &SM) : SM(SM) {}
+  explicit BeforeThanCompare(const SourceManager &SM) : SM(SM) {}
 
   bool operator()(SourceLocation LHS, SourceLocation RHS) const {
     return SM.isBeforeInTranslationUnit(LHS, RHS);
@@ -2025,10 +2040,10 @@ public:
 /// Compare two non-overlapping source ranges.
 template<>
 class BeforeThanCompare<SourceRange> {
-  SourceManager &SM;
+  const SourceManager &SM;
 
 public:
-  explicit BeforeThanCompare(SourceManager &SM) : SM(SM) {}
+  explicit BeforeThanCompare(const SourceManager &SM) : SM(SM) {}
 
   bool operator()(SourceRange LHS, SourceRange RHS) const {
     return SM.isBeforeInTranslationUnit(LHS.getBegin(), RHS.getBegin());

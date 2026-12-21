@@ -516,29 +516,28 @@ nb::object PyMlirContext::attachDiagnosticHandler(nb::object callback) {
   // guaranteed to be known to pybind.
   auto handlerCallback =
       +[](MlirDiagnostic diagnostic, void *userData) -> MlirLogicalResult {
+    // Since this can be called from arbitrary C++ contexts, always get the GIL.
+    nb::gil_scoped_acquire gil;
     PyDiagnostic *pyDiagnostic = new PyDiagnostic(diagnostic);
     nb::object pyDiagnosticObject =
         nb::cast(pyDiagnostic, nb::rv_policy::take_ownership);
 
     auto *pyHandler = static_cast<PyDiagnosticHandler *>(userData);
     bool result = false;
-    {
-      // Since this can be called from arbitrary C++ contexts, always get the
-      // gil.
-      nb::gil_scoped_acquire gil;
-      try {
-        result = nb::cast<bool>(pyHandler->callback(pyDiagnostic));
-      } catch (std::exception &e) {
-        fprintf(stderr, "MLIR Python Diagnostic handler raised exception: %s\n",
-                e.what());
-        pyHandler->hadError = true;
-      }
+    try {
+      result = nb::cast<bool>(pyHandler->callback(pyDiagnostic));
+    } catch (std::exception &e) {
+      fprintf(stderr, "MLIR Python Diagnostic handler raised exception: %s\n",
+              e.what());
+      pyHandler->hadError = true;
     }
 
     pyDiagnostic->invalidate();
     return result ? mlirLogicalResultSuccess() : mlirLogicalResultFailure();
   };
   auto deleteCallback = +[](void *userData) {
+    // May run during context destruction, so always get the GIL.
+    nb::gil_scoped_acquire gil;
     auto *pyHandler = static_cast<PyDiagnosticHandler *>(userData);
     assert(pyHandler->registeredID && "handler is not registered");
     pyHandler->registeredID.reset();
@@ -564,6 +563,10 @@ MlirLogicalResult PyMlirContext::ErrorCapture::handler(MlirDiagnostic diag,
       MlirDiagnosticSeverity::MlirDiagnosticError)
     return mlirLogicalResultFailure();
 
+  // This may be invoked from a thread that is not attached to the
+  // interpreter (e.g. while PassManager.run has released the GIL),
+  // so reacquire the GIL.
+  nb::gil_scoped_acquire acquire;
   self->errors.emplace_back(PyDiagnostic(diag).getInfo());
   return mlirLogicalResultSuccess();
 }
@@ -1170,6 +1173,22 @@ bool PyOperationBase::isBeforeInBlock(PyOperationBase &other) {
   operation.checkValid();
   otherOp.checkValid();
   return mlirOperationIsBeforeInBlock(operation, otherOp);
+}
+
+bool PyOperationBase::isAncestor(PyOperationBase &other) {
+  PyOperation &operation = getOperation();
+  PyOperation &otherOp = other.getOperation();
+  operation.checkValid();
+  otherOp.checkValid();
+  return mlirOperationIsAncestor(operation, otherOp);
+}
+
+bool PyOperationBase::isProperAncestor(PyOperationBase &other) {
+  PyOperation &operation = getOperation();
+  PyOperation &otherOp = other.getOperation();
+  operation.checkValid();
+  otherOp.checkValid();
+  return mlirOperationIsProperAncestor(operation, otherOp);
 }
 
 bool PyOperationBase::verify() {
@@ -2556,8 +2575,8 @@ static MlirLogicalResult verifyTraitByMethod(MlirOperation op, void *userData,
   return success ? mlirLogicalResultSuccess() : mlirLogicalResultFailure();
 };
 
-static bool attachOpTrait(const nb::object &opName, MlirDynamicOpTrait trait,
-                          PyMlirContext &context) {
+static MlirDynamicOpDefinition
+lookupDynamicOpDefinition(const nb::object &opName, PyMlirContext &context) {
   std::string opNameStr;
   if (opName.is_type()) {
     opNameStr = nb::cast<std::string>(opName.attr("OPERATION_NAME"));
@@ -2567,8 +2586,12 @@ static bool attachOpTrait(const nb::object &opName, MlirDynamicOpTrait trait,
     throw nb::type_error("the root argument must be a type or a string");
   }
 
-  return mlirDynamicOpTraitAttach(
-      trait, MlirStringRef{opNameStr.data(), opNameStr.size()}, context.get());
+  MlirDynamicOpDefinition opDef =
+      mlirDynamicOpDefinitionLookup(toMlirStringRef(opNameStr), context.get());
+  if (mlirDynamicOpDefinitionIsNull(opDef))
+    throw nb::value_error(
+        ("expected a registered dynamic operation: " + opNameStr).c_str());
+  return opDef;
 }
 
 bool PyDynamicOpTrait::attach(const nb::object &opName,
@@ -2580,6 +2603,7 @@ bool PyDynamicOpTrait::attach(const nb::object &opName,
         "the target object must have at least one of 'verify_invariants' or "
         "'verify_region_invariants' methods");
 
+  MlirDynamicOpDefinition opDef = lookupDynamicOpDefinition(opName, context);
   MlirDynamicOpTraitCallbacks callbacks;
   callbacks.construct = [](void *userData) {
     nb::handle(static_cast<PyObject *>(userData)).inc_ref();
@@ -2606,7 +2630,7 @@ bool PyDynamicOpTrait::attach(const nb::object &opName,
   MlirDynamicOpTrait trait = mlirDynamicOpTraitCreate(
       nb::cast<PyTypeID>(target.attr(typeIDAttr)).get(), callbacks,
       static_cast<void *>(target.ptr()));
-  return attachOpTrait(opName, trait, context);
+  return mlirDynamicOpDefinitionAddTrait(opDef, trait);
 }
 
 void PyDynamicOpTrait::bind(nb::module_ &m) {
@@ -2627,8 +2651,9 @@ void PyDynamicOpTrait::bind(nb::module_ &m) {
 
 bool PyDynamicOpTraits::IsTerminator::attach(const nb::object &opName,
                                              PyMlirContext &context) {
-  MlirDynamicOpTrait trait = mlirDynamicOpTraitIsTerminatorCreate();
-  return attachOpTrait(opName, trait, context);
+  MlirDynamicOpDefinition opDef = lookupDynamicOpDefinition(opName, context);
+  return mlirDynamicOpDefinitionAddTrait(
+      opDef, mlirDynamicOpTraitIsTerminatorCreate());
 }
 
 void PyDynamicOpTraits::IsTerminator::bind(nb::module_ &m) {
@@ -2650,8 +2675,9 @@ void PyDynamicOpTraits::IsTerminator::bind(nb::module_ &m) {
 
 bool PyDynamicOpTraits::NoTerminator::attach(const nb::object &opName,
                                              PyMlirContext &context) {
-  MlirDynamicOpTrait trait = mlirDynamicOpTraitNoTerminatorCreate();
-  return attachOpTrait(opName, trait, context);
+  MlirDynamicOpDefinition opDef = lookupDynamicOpDefinition(opName, context);
+  return mlirDynamicOpDefinitionAddTrait(
+      opDef, mlirDynamicOpTraitNoTerminatorCreate());
 }
 
 void PyDynamicOpTraits::NoTerminator::bind(nb::module_ &m) {
@@ -2673,8 +2699,9 @@ void PyDynamicOpTraits::NoTerminator::bind(nb::module_ &m) {
 
 bool PyDynamicOpTraits::IsIsolatedFromAbove::attach(const nb::object &opName,
                                                     PyMlirContext &context) {
-  MlirDynamicOpTrait trait = mlirDynamicOpTraitIsIsolatedFromAboveCreate();
-  return attachOpTrait(opName, trait, context);
+  MlirDynamicOpDefinition opDef = lookupDynamicOpDefinition(opName, context);
+  return mlirDynamicOpDefinitionAddTrait(
+      opDef, mlirDynamicOpTraitIsIsolatedFromAboveCreate());
 }
 
 void PyDynamicOpTraits::IsIsolatedFromAbove::bind(nb::module_ &m) {
@@ -2698,8 +2725,9 @@ void PyDynamicOpTraits::IsIsolatedFromAbove::bind(nb::module_ &m) {
 
 bool PyDynamicOpTraits::RecursiveMemoryEffects::attach(const nb::object &opName,
                                                        PyMlirContext &context) {
-  MlirDynamicOpTrait trait = mlirDynamicOpTraitRecursiveMemoryEffectsCreate();
-  return attachOpTrait(opName, trait, context);
+  MlirDynamicOpDefinition opDef = lookupDynamicOpDefinition(opName, context);
+  return mlirDynamicOpDefinitionAddTrait(
+      opDef, mlirDynamicOpTraitRecursiveMemoryEffectsCreate());
 }
 
 void PyDynamicOpTraits::RecursiveMemoryEffects::bind(nb::module_ &m) {
@@ -3902,6 +3930,17 @@ void populateIRCore(nb::module_ &m) {
             Args:
               message: The error message to emit.)")
       .def(
+          "emit_warning",
+          [](PyLocation &self, std::string message) {
+            mlirEmitWarning(self, message.c_str());
+          },
+          "message"_a,
+          R"(
+            Emits a warning diagnostic at this location.
+
+            Args:
+              message: The warning message to emit.)")
+      .def(
           "emit_remark",
           [](PyLocation &self, PyRemarkKind kind, const std::string &remarkName,
              const std::string &category, const std::string &subCategory,
@@ -4331,6 +4370,24 @@ void populateIRCore(nb::module_ &m) {
 
              Returns:
                True if this operation is before `other` in the operation list of the parent block.)")
+      .def("is_ancestor", &PyOperationBase::isAncestor, "other"_a,
+           R"(
+             Checks if this operation is an ancestor of another operation.
+
+             Args:
+               other: Another operation.
+
+             Returns:
+               True if this operation contains `other` or is the same operation.)")
+      .def("is_proper_ancestor", &PyOperationBase::isProperAncestor, "other"_a,
+           R"(
+             Checks if this operation is a proper ancestor of another operation.
+
+             Args:
+               other: Another operation.
+
+             Returns:
+               True if this operation contains `other` and is not the same operation.)")
       .def(
           "clone",
           [](PyOperationBase &self,

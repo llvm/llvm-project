@@ -4,10 +4,14 @@
         ! CHECK: ta %icc, 82            ! encoding: [0x91,0xd0,0x20,0x52]
         ! CHECK: ta %icc, %g1 + %i2     ! encoding: [0x91,0xd0,0x40,0x1a]
         ! CHECK: ta %icc, %i5 + 41      ! encoding: [0x91,0xd7,0x60,0x29]
+        ! CHECK: ta %icc, %g1 + -64     ! encoding: [0x91,0xd0,0x60,0xc0]
+        ! CHECK: ta %xcc, %g1 + -64     ! encoding: [0x91,0xd0,0x70,0xc0]
         ta %icc, %i5
         ta %icc, 82
         ta %icc, %g1 + %i2
         ta %icc, %i5 + 41
+        ta %icc, %g1 - 0x40
+        ta %xcc, %g1 - 0x40
 
         ! CHECK: tn %icc, %i5           ! encoding: [0x81,0xd0,0x00,0x1d]
         ! CHECK: tn %icc, 82            ! encoding: [0x81,0xd0,0x20,0x52]
@@ -160,6 +164,12 @@
         ta %xcc, %g1 + %i2
         ta %xcc, %i5 + 41
 
+        !! The trap number field is 8 bits.
+        ! CHECK: ta %icc, 255           ! encoding: [0x91,0xd0,0x20,0xff]
+        ! CHECK: ta %xcc, %i5 + 128     ! encoding: [0x91,0xd7,0x70,0x80]
+        ta %icc, 255
+        ta %xcc, %i5 + 128
+
         ! CHECK: tn %xcc, %i5           ! encoding: [0x81,0xd0,0x10,0x1d]
         ! CHECK: tn %xcc, 82            ! encoding: [0x81,0xd0,0x30,0x52]
         ! CHECK: tn %xcc, %g1 + %i2     ! encoding: [0x81,0xd0,0x50,0x1a]
@@ -305,3 +315,10 @@
         ! CHECK: sir 123                ! encoding: [0x9f,0x80,0x20,0x7b]
         sir
         sir 123
+
+        !! The immediate may also go before the register, but only without a
+        !! condition code register.
+        ! CHECK: ta %g1 + 3             ! encoding: [0x91,0xd0,0x60,0x03]
+        ! CHECK: tne %g1 + 3            ! encoding: [0x93,0xd0,0x60,0x03]
+        ta 3 + %g1
+        tne 3 + %g1

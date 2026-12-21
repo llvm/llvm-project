@@ -162,12 +162,26 @@ def fold_fabs_fptrunc : GICombineRule<
          [{ return Helper.matchFoldFAbsFptrunc(*${fabs}, *${fptrunc}); }]),
   (apply [{ Helper.applyFoldFAbsFptrunc(*${fabs}, *${fptrunc}); }])>;
 
+// Utilize 24-bit v_mul instructions
+def mul24_matchdata : GIDefMatchData<"bool">;
+def mul24 : GICombineRule<
+  (defs root:$mul, mul24_matchdata:$matchinfo),
+  (match (G_MUL i32:$dst, $src0, $src1):$mul,
+         [{ return matchCombine_mul24(*${mul}, ${matchinfo}); }]),
+  (apply [{ applyCombine_mul24(*${mul}, ${matchinfo}); }])>;
+
 // Detects s_mul_u64 instructions whose higher bits are zero/sign extended.
 def smulu64 : GICombineRule<
   (defs root:$smul, unsigned_matchinfo:$matchinfo),
   (match (G_MUL $dst, $src0, $src1):$smul,
          [{ return matchCombine_s_mul_u64(*${smul}, ${matchinfo}); }]),
   (apply [{ Helper.replaceOpcodeWith(*${smul}, ${matchinfo}); }])>;
+
+def narrow_shl_to_i32 : GICombineRule<
+  (defs root:$shl, unsigned_matchinfo:$amt, unsigned_matchinfo:$flags),
+  (match (G_SHL i64:$dst, $src0, $src1):$shl,
+         [{ return matchCombineNarrowShlTo32(*${shl}, ${amt}, ${flags}); }]),
+  (apply [{ applyCombineNarrowShlTo32(*${shl}, ${amt}, ${flags}); }])>;
 
 def sign_exension_in_reg_matchdata : GIDefMatchData<"std::pair<MachineInstr *, unsigned>">;
 
@@ -222,6 +236,15 @@ def fmaximum_to_minmax3 : minmax_to_minmax3_opcodes<G_FMAXIMUM>;
 def fminimum_to_minmax3 : minmax_to_minmax3_opcodes<G_FMINIMUM>;
 def fmax_ieee_to_minmax3 : minmax_to_minmax3_opcodes<G_FMAXNUM_IEEE>;
 def fmin_ieee_to_minmax3 : minmax_to_minmax3_opcodes<G_FMINNUM_IEEE>;
+def fmaximumnum_to_minmax3 : minmax_to_minmax3_opcodes<G_FMAXIMUMNUM>;
+def fminimumnum_to_minmax3 : minmax_to_minmax3_opcodes<G_FMINIMUMNUM>;
+
+def minmax_to_minmax3_combines : GICombineGroup<[
+  smax_to_minmax3, smin_to_minmax3, umax_to_minmax3, umin_to_minmax3,
+  fmax_to_minmax3, fmin_to_minmax3, fmaximum_to_minmax3, fminimum_to_minmax3,
+  fmax_ieee_to_minmax3, fmin_ieee_to_minmax3, fmaximumnum_to_minmax3,
+  fminimumnum_to_minmax3
+]>;
 
 // (and/or i64:x, i64:y) -> i64:(merge (and/or lo_32(x), lo_32(y)), (and/or hi_32(x), hi_32(y)))
 // when either x or y is all ones in low or high parts
@@ -239,6 +262,22 @@ def combine_or_s64_with_s32_mask : combine_binop_s64_with_s32_mask<G_OR>;
 def combine_and_s64_with_s32_mask : combine_binop_s64_with_s32_mask<G_AND>;
 def binop_s64_with_s32_mask_combines : GICombineGroup<[
   combine_or_s64_with_s32_mask, combine_and_s64_with_s32_mask
+]>;
+
+// Narrow a 64-bit shift to 32-bit when the amount is KnownBits >= 32 but not constant.
+class shift_known_ge_half_width<Instruction opc> : GICombineRule<
+  (defs root:$root, build_fn_matchinfo:$matchinfo),
+  (match (opc $root, $src, $amt):$root,
+         [{ return Helper.matchShiftKnownGeHalfWidth(*${root}, ${matchinfo}); }]),
+  (apply [{ Helper.applyBuildFn(*${root}, ${matchinfo}); }])>;
+
+def shift_known_ge_half_width_shl : shift_known_ge_half_width<G_SHL>;
+def shift_known_ge_half_width_lshr : shift_known_ge_half_width<G_LSHR>;
+def shift_known_ge_half_width_ashr : shift_known_ge_half_width<G_ASHR>;
+
+def shift_known_ge_half_width_combines : GICombineGroup<[
+  shift_known_ge_half_width_shl, shift_known_ge_half_width_lshr,
+  shift_known_ge_half_width_ashr
 ]>;
 
 // (or i64:x, (zext i32:y)) -> i64:(merge (or lo_32(x), i32:y), hi_32(x))
@@ -283,25 +322,51 @@ def trunc_lshr16_to_unmerge : GICombineGroup<[
   trunc_lshr16_unmerge_bf16
 ]>;
 
-// (add x, (zext carry:i1))  -> (uadde x, 0, carry)
-// (sub x, (zext carry:i1))  -> (usube x, 0, carry)
-class fold_carry_into_addsub<dag addsubPat, Instruction carryOpcode,
-                             bit CheckRHS = 0> : GICombineRule<
+// Fold a conditional increment or decrement into an add/sub-with-carry. See
+// AMDGPUCombinerHelper::matchConditionalCarryOp for the matched forms.
+def conditional_carry_op_matchdata
+    : GIDefMatchData<"AMDGPUCombinerHelper::ConditionalCarryOp">;
+
+class fold_conditional_carry_op<dag pat> : GICombineRule<
+  (defs root:$root, conditional_carry_op_matchdata:$matchinfo),
+  (match pat:$root,
+         [{ return Helper.matchConditionalCarryOp(*${root}, ${matchinfo}); }]),
+  (apply [{ Helper.applyConditionalCarryOp(*${root}, ${matchinfo}); }])>;
+
+def fold_conditional_carry_ops : GICombineGroup<[
+  fold_conditional_carry_op<(G_ADD $dst, $a, $b)>,
+  fold_conditional_carry_op<(G_SUB $dst, $a, $b)>,
+  fold_conditional_carry_op<(G_SELECT $dst, $c, $t, $f)>
+]>;
+
+// (add x, (uadde y, 0, carry)) -> (uadde x, y, carry)
+//
+// This is not done if x is an extended carry that fold_conditional_carry_ops
+// can fold, because x would then have to be materialized.
+class fold_add_into_uadde<dag addPat> : GICombineRule<
   (defs root:$dst),
-  (match (G_ZEXT i32:$zext, i1:$carry),
-         addsubPat,
-         !strconcat(
-           [{ return MRI.hasOneNonDBGUse(${zext}.getReg()) &&
-                     isCarryOut(${carry}.getReg()) }],
-           !if(CheckRHS, [{ && shouldFoldCarryIntoAdd(${src}.getReg()) }], ""),
-           [{;}])),
-  (apply (carryOpcode $dst, GITypeOf<"$carry">:$carry_out,
-                      $src, (GITypeOf<"$dst"> 0), $carry))>;
+  (match (G_UADDE $sum, $sum_carry_out, $y, 0, $carry),
+         addPat,
+         [{ return MRI.hasOneNonDBGUse(${sum}.getReg()) &&
+                   MRI.use_nodbg_empty(${sum_carry_out}.getReg()) &&
+                   !Helper.isFoldableCarryExt(${x}.getReg()); }]),
+  (apply (G_UADDE $dst, GITypeOf<"$carry">:$carry_out, $x, $y, $carry))>;
+
+// (sub (usube x, 0, carry), y) -> (usube x, y, carry)
+def fold_sub_into_usube : GICombineRule<
+  (defs root:$dst),
+  (match (G_USUBE $diff, $diff_carry_out, $x, 0, $carry),
+         (G_SUB i32:$dst, $diff, $y),
+         [{ return MRI.hasOneNonDBGUse(${diff}.getReg()) &&
+                   MRI.use_nodbg_empty(${diff_carry_out}.getReg()) &&
+                   !Helper.isFoldableCarryExt(${y}.getReg()); }]),
+  (apply (G_USUBE $dst, GITypeOf<"$carry">:$carry_out, $x, $y, $carry))>;
 
 def fold_carry_into_addsub_combines : GICombineGroup<[
-  fold_carry_into_addsub<(G_ADD i32:$dst, i32:$src, $zext), G_UADDE>,
-  fold_carry_into_addsub<(G_ADD i32:$dst, $zext, i32:$src), G_UADDE, CheckRHS = 1>,
-  fold_carry_into_addsub<(G_SUB i32:$dst, i32:$src, $zext), G_USUBE>
+  fold_conditional_carry_ops,
+  fold_add_into_uadde<(G_ADD i32:$dst, $x, $sum)>,
+  fold_add_into_uadde<(G_ADD i32:$dst, $sum, $x)>,
+  fold_sub_into_usube
 ]>;
 
 let Predicates = [Has16BitInsts, NotHasMed3_16] in {
@@ -324,6 +389,26 @@ def expand_promoted_fmed3 : GICombineRule<
 
 } // End Predicates = [NotHasMed3_16]
 
+// Only the low 5 bits of a 32-bit bitfield extract offset are used, and the
+// low 6 bits of a 64-bit one. Replace a constant offset that is not less than
+// the bit width with its low bits.
+class bfe_constant_offset<dag pat> : GICombineRule<
+  (defs root:$bfe, build_fn_matchinfo:$matchinfo),
+  (match pat:$bfe,
+         [{ return Helper.matchBFEConstantOffset(${dst}, ${offset}, ${matchinfo}); }]),
+  (apply [{ Helper.applyBuildFnNoErase(*${bfe}, ${matchinfo}); }])>;
+
+def bfe_constant_offset_combines : GICombineGroup<[
+  bfe_constant_offset<(int_amdgcn_sbfe i32:$dst, $src, $offset, $width)>,
+  bfe_constant_offset<(int_amdgcn_ubfe i32:$dst, $src, $offset, $width)>,
+  bfe_constant_offset<(G_SBFX i32:$dst, $src, $offset, $width)>,
+  bfe_constant_offset<(G_UBFX i32:$dst, $src, $offset, $width)>,
+  bfe_constant_offset<(int_amdgcn_sbfe i64:$dst, $src, $offset, $width)>,
+  bfe_constant_offset<(int_amdgcn_ubfe i64:$dst, $src, $offset, $width)>,
+  bfe_constant_offset<(G_SBFX i64:$dst, $src, $offset, $width)>,
+  bfe_constant_offset<(G_UBFX i64:$dst, $src, $offset, $width)>
+]>;
+
 // Combines which should only apply on SI/CI
 def gfx6gfx7_combines : GICombineGroup<[fcmp_select_to_fmin_fmax_legacy]>;
 
@@ -335,7 +420,8 @@ def AMDGPUPreLegalizerCombiner: GICombiner<
   [all_combines, combine_fmul_with_select_to_fldexp, clamp_i64_to_i16,
    foldable_fneg, fold_fabs_fptrunc, combine_shuffle_vector,
    combine_shuffle_vector_to_build_vector, trunc_lshr16_to_unmerge,
-   binop_s64_with_s32_mask_combines, combine_or_s64_s32]> {
+   binop_s64_with_s32_mask_combines, combine_or_s64_s32,
+   fold_conditional_carry_ops]> {
   let CombineAllMethodName = "tryCombineAllImpl";
 }
 
@@ -344,9 +430,11 @@ def AMDGPUPostLegalizerCombiner: GICombiner<
   [all_combines, gfx6gfx7_combines, gfx8_combines, combine_fmul_with_select_to_fldexp,
    uchar_to_float, cvt_f32_ubyteN, remove_fcanonicalize, foldable_fneg,
    fold_fabs_fptrunc, rcp_sqrt_to_rsq, fdiv_by_sqrt_to_rsq_f16,
-   sign_extension_in_reg, smulu64, trunc_lshr16_to_unmerge,
+   sign_extension_in_reg, smulu64, narrow_shl_to_i32, trunc_lshr16_to_unmerge,
+   shift_known_ge_half_width_combines,
    binop_s64_with_s32_mask_combines, combine_or_s64_s32,
-   fold_carry_into_addsub_combines]> {
+   fold_carry_into_addsub_combines, simplify_demanded_bits,
+   bfe_constant_offset_combines]> {
   let CombineAllMethodName = "tryCombineAllImpl";
 }
 
@@ -357,7 +445,6 @@ def AMDGPURegBankCombiner : GICombiner<
    fp_minmax_to_clamp, fp_minmax_to_med3, fmed3_intrinsic_to_clamp,
    identity_combines, redundant_and, constant_fold_cast_op,
    cast_of_cast_combines, sext_trunc, zext_of_shift_amount_combines,
-   d16_load, smax_to_minmax3, smin_to_minmax3, umax_to_minmax3,
-   umin_to_minmax3, fmax_to_minmax3, fmin_to_minmax3, fmaximum_to_minmax3,
-   fminimum_to_minmax3, fmax_ieee_to_minmax3, fmin_ieee_to_minmax3]> {
+   d16_load, minmax_to_minmax3_combines, redundant_sext_inreg,
+   redundant_zext_sext_inreg, redundant_aext_sext_inreg, mul24]> {
 }

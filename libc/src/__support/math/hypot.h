@@ -1,21 +1,28 @@
-//===-- Implementation header for hypot -------------------------*- C++ -*-===//
+//===----------------------------------------------------------------------===//
 //
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 // See https://llvm.org/LICENSE.txt for license information.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 //
 //===----------------------------------------------------------------------===//
+///
+/// \file
+/// Implementation header for hypot.
+///
+//===----------------------------------------------------------------------===//
 
 #ifndef LLVM_LIBC_SRC___SUPPORT_MATH_HYPOT_H
 #define LLVM_LIBC_SRC___SUPPORT_MATH_HYPOT_H
 
+#include "hdr/fenv_macros.h"
+#include "hdr/stdint_proxy.h"
 #include "src/__support/FPUtil/FEnvImpl.h"
 #include "src/__support/FPUtil/FPBits.h"
 #include "src/__support/FPUtil/Hypot.h"
 #include "src/__support/FPUtil/double_double.h"
 #include "src/__support/FPUtil/multiply_add.h"
 #include "src/__support/FPUtil/sqrt.h"
-#include "src/__support/common.h"
+#include "src/__support/macros/attributes.h"
 #include "src/__support/macros/config.h"
 #include "src/__support/macros/optimization.h"
 
@@ -45,10 +52,21 @@ LIBC_INLINE double hypot_denorm(double a, double b) {
   DoubleDouble a_sq = fputil::exact_mult(a, a);
   DoubleDouble b_sq = fputil::exact_mult(b, b);
   DoubleDouble sum = fputil::exact_add(a_sq.hi, b_sq.hi);
-  sum.lo += a_sq.lo + b_sq.lo;
+  double sq_lo = a_sq.lo + b_sq.lo;
+  sum.lo += sq_lo;
 
   // |sqrt(sum.hi) - r_hi| < 2^-52.
   double r_hi = fputil::sqrt<double>(sum.hi);
+  // Near the min_normal boundary, delegate to fputil::hypot to resolve exact
+  // subnormal rounding and LIBC_MATH_UNDERFLOW_BOUNDARY. Under FE_UPWARD,
+  // sum.hi and r_hi can round up to 1.0 + 2^-52 even when a^2 + b^2 < 1.0.
+  if (LIBC_UNLIKELY(r_hi >= 0x1.ffffffffffffcp-1 &&
+                    r_hi <= 0x1.0000000000002p+0)) {
+    double a_orig = a * SCALE_BACK;
+    double b_orig = b * SCALE_BACK;
+    return fputil::hypot(a_orig, b_orig);
+  }
+
   // r_inv ~ 1 / (2 * r_hi)
   double r_inv = 0.5 / r_hi;
   // Adjust correction if needed.
@@ -63,32 +81,38 @@ LIBC_INLINE double hypot_denorm(double a, double b) {
   // r_hi^2
   DoubleDouble r_sq = fputil::exact_mult(r_hi, r_hi);
   // (hi + lo - r_hi^2)
-  double num_lo = (sum.lo - r_sq.lo) - (r_sq.hi - sum.hi);
+  double diff_lo = sum.lo - r_sq.lo;
+  double diff_hi = r_sq.hi - sum.hi;
+  double num_lo = diff_lo - diff_hi;
   // (hi + lo - r_hi^2) / (2 * r_hi)
   double r_lo = fputil::multiply_add(num_lo, r_inv, r_h.lo);
 
   constexpr double ERR = 0x1.0p-102;
 
   // Ziv's rounding test.
-  double upper = r_h.hi + (r_lo + ERR);
-  double lower = r_h.hi + (r_lo - ERR);
+  double lo_u = r_lo + ERR;
+  double lo_l = r_lo - ERR;
+  double upper = r_h.hi + lo_u;
+  double lower = r_h.hi + lo_l;
 
   if (LIBC_LIKELY(upper == lower)) {
 #ifdef LIBC_MATH_HAS_NO_EXCEPT
-    return (upper - correction) * SCALE_BACK;
+    double unscaled = upper - correction;
+    return unscaled * SCALE_BACK;
 #else
     // Check to raise underflow correctly.
     DoubleDouble r = fputil::exact_add(r_h.hi, r_lo);
     r.hi -= correction;
-    // Raise underflow if needed:
-    if ((r.hi < 1.0 && r.lo != 0.0) || (r.hi == 1.0 && r.lo < 0.0))
-      fputil::raise_except_if_required(FE_UNDERFLOW | FE_INEXACT);
+    if (r.hi < 1.0 && r.lo != 0.0)
+      fputil::raise_underflow_except_if_required<double>();
 
     return r.hi * SCALE_BACK;
 #endif // LIBC_MATH_HAS_NO_EXCEPT
   }
 
-  return fputil::hypot(a * SCALE_BACK, b * SCALE_BACK);
+  double a_orig = a * SCALE_BACK;
+  double b_orig = b * SCALE_BACK;
+  return fputil::hypot(a_orig, b_orig);
 }
 
 } // namespace hypot_internal
@@ -272,7 +296,7 @@ LIBC_INLINE double hypot(double x, double y) {
 
   // Ziv's rounding test.
   double upper = r_hi + fputil::multiply_add(r_hi, ERR, r_lo);
-  double lower = r_hi + fputil::multiply_add(r_hi, -ERR, r_lo);
+  double lower = r_hi + fputil::sub_multiply(r_lo, r_hi, ERR);
 
   if (LIBC_LIKELY(upper == lower)) {
     return upper * scale_back;

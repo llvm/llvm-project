@@ -2162,14 +2162,11 @@ void ObjectFileELF::CreateSections(SectionList &unified_section_list) {
   }
 
   ParseSectionHeaders();
-  if (m_section_headers.empty())
-    return;
 
-  for (SectionHeaderCollIter I = std::next(m_section_headers.begin());
-       I != m_section_headers.end(); ++I) {
-    const ELFSectionHeaderInfo &header = *I;
-
-    const std::string &name = I->section_name;
+  // Even without section headers, merge the segments into the module below.
+  for (size_t index = 1; index < m_section_headers.size(); ++index) {
+    const ELFSectionHeaderInfo &header = m_section_headers[index];
+    const std::string &name = header.section_name;
     const uint64_t file_size =
         header.sh_type == SHT_NOBITS ? 0 : header.sh_size;
 
@@ -2186,11 +2183,11 @@ void ObjectFileELF::CreateSections(SectionList &unified_section_list) {
 
     SectionSP section_sp = std::make_shared<Section>(
         InfoOr->Segment, GetModule(), // Module to which this section belongs.
-        this,            // ObjectFile to which this section belongs and should
-                         // read section data from.
-        SectionIndex(I), // Section ID.
-        name,            // Section name.
-        sect_type,       // Section type.
+        this,      // ObjectFile to which this section belongs and should
+                   // read section data from.
+        index,     // Section ID.
+        name,      // Section name.
+        sect_type, // Section type.
         InfoOr->Range.GetRangeBase(), // VM address.
         InfoOr->Range.GetByteSize(),  // VM size in bytes of this section.
         header.sh_offset,             // Offset of this section in the file.
@@ -2691,6 +2688,20 @@ ObjectFileELF::ParseSymbols(Symtab *symtab, user_id_t start_id,
   return {i, address_class_map};
 }
 
+/// Returns whether the table that \p header describes has a non-zero entry
+/// size, and logs that \p section is ignored if not. The number of entries in
+/// a symbol or relocation table is its size divided by its entry size, which
+/// only a corrupt file sets to 0.
+static bool HasEntrySize(const ELFSectionHeader &header,
+                         const Section &section) {
+  if (header.sh_entsize != 0)
+    return true;
+  LLDB_LOG(GetLog(LLDBLog::Modules),
+           "Ignoring {0}, whose entry size is 0. Corrupt object file?",
+           section.GetName());
+  return false;
+}
+
 std::pair<unsigned, ObjectFileELF::FileAddressToAddressClassMap>
 ObjectFileELF::ParseSymbolTable(Symtab *symbol_table, user_id_t start_id,
                                 lldb_private::Section *symtab) {
@@ -2729,7 +2740,8 @@ ObjectFileELF::ParseSymbolTable(Symtab *symbol_table, user_id_t start_id,
 
     DataExtractor symtab_data;
     DataExtractor strtab_data;
-    if (ReadSectionData(symtab, symtab_data) &&
+    if (HasEntrySize(*symtab_hdr, *symtab) &&
+        ReadSectionData(symtab, symtab_data) &&
         ReadSectionData(strtab, strtab_data)) {
       size_t num_symbols = symtab_data.GetByteSize() / symtab_hdr->sh_entsize;
 
@@ -2949,6 +2961,9 @@ ObjectFileELF::ParseTrampolineSymbols(Symtab *symbol_table, user_id_t start_id,
 
   Section *symtab = section_list->FindSectionByID(symtab_id).get();
   if (!symtab)
+    return 0;
+
+  if (!HasEntrySize(*rel_hdr, *rel_section) || !HasEntrySize(*sym_hdr, *symtab))
     return 0;
 
   // sh_link points to associated string table.
@@ -3232,7 +3247,7 @@ unsigned ObjectFileELF::RelocateDebugSections(const ELFSectionHeader *rel_hdr,
     return 0;
 
   Section *rel = section_list->FindSectionByID(rel_id).get();
-  if (!rel)
+  if (!rel || !HasEntrySize(*rel_hdr, *rel))
     return 0;
 
   Section *symtab = section_list->FindSectionByID(symtab_id).get();

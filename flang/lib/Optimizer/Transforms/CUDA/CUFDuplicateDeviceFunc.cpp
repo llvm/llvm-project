@@ -17,10 +17,8 @@
 #include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/SetVector.h"
 
-namespace fir {
 #define GEN_PASS_DEF_CUFDUPLICATEDEVICEFUNC
 #include "flang/Optimizer/Transforms/Passes.h.inc"
-} // namespace fir
 
 namespace {
 

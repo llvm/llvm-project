@@ -94,6 +94,8 @@ using TargetRegisterClass = MCRegisterClass;
     SDValue lowerFP16_TO_FP(SDValue Op, SelectionDAG &DAG) const;
     SDValue lowerFP_TO_FP16(SDValue Op, SelectionDAG &DAG) const;
 
+    MachineBasicBlock *emitTRUNC_W_M1(MachineInstr &MI, MachineBasicBlock *BB,
+                                      unsigned CvtOpc) const;
     MachineBasicBlock *emitBPOSGE32(MachineInstr &MI,
                                     MachineBasicBlock *BB) const;
     MachineBasicBlock *emitMSACBranchPseudo(MachineInstr &MI,
@@ -122,12 +124,6 @@ using TargetRegisterClass = MCRegisterClass;
     /// Emit the FILL_FD pseudo instruction
     MachineBasicBlock *emitFILL_FD(MachineInstr &MI,
                                    MachineBasicBlock *BB) const;
-    /// Emit the FEXP2_W_1 pseudo instructions.
-    MachineBasicBlock *emitFEXP2_W_1(MachineInstr &MI,
-                                     MachineBasicBlock *BB) const;
-    /// Emit the FEXP2_D_1 pseudo instructions.
-    MachineBasicBlock *emitFEXP2_D_1(MachineInstr &MI,
-                                     MachineBasicBlock *BB) const;
   };
 
 } // end namespace llvm

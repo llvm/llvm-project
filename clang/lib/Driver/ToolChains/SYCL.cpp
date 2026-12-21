@@ -130,7 +130,7 @@ void SYCLToolChain::addClangTargetOptions(
     BoundArch BA, Action::OffloadKind DeviceOffloadingKind) const {
   HostTC.addClangTargetOptions(DriverArgs, CC1Args, BA, DeviceOffloadingKind);
 
-  // Compilations that stop at or before the compile phase (-E, --precompile,
+  // Compilations that stop at or before the compile phase (e.g. -E,
   // -fsyntax-only) emit no IR, so they need no device libraries.
   if (getDriver().getFinalPhase(DriverArgs) <= phases::Compile)
     return;
@@ -225,6 +225,13 @@ VersionTuple SYCLToolChain::computeMSVCVersion(const Driver *D,
   return HostTC.computeMSVCVersion(D, Args);
 }
 
+Expected<SmallVector<std::string>>
+SYCLToolChain::getSystemGPUArchs(const ArgList &Args) const {
+  // For SYCL, list only Intel GPUs, e.g. "xe-pvc", so other vendors' GPUs on
+  // the same machine are skipped. This holds even with -foffload-via-llvm.
+  return runGPUArchTool(Args, "offload-arch", {"--only=intel"}, "Intel");
+}
+
 llvm::SmallVector<ToolChain::BitCodeLibraryInfo, 12>
 SYCLToolChain::getDeviceLibs(
     const llvm::opt::ArgList &DriverArgs, BoundArch /*BA*/,
@@ -247,7 +254,7 @@ SYCLToolChain::getDeviceLibs(
   llvm::sys::path::append(BCPath, "libclang_rt.builtins-spirv64.bc");
   if (getVFS().exists(BCPath))
     return {{std::string(BCPath), /*ShouldInternalize=*/true}};
-  getDriver().Diag(diag::err_drv_device_lib_not_found)
-      << /*compiler-rt builtins*/ 1 << BCPath;
+  // The builtins only exist if compiler-rt was built for spirv64, so a missing
+  // library is not an error, as with the OpenMP NVPTX and AMDGPU builtins.
   return {};
 }

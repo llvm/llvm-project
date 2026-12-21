@@ -1,4 +1,5 @@
 // RUN: %clang_cc1 -flax-vector-conversions=none -ffreestanding %s -triple=x86_64-unknown-unknown -target-feature +avx10.2 -emit-llvm -o - | FileCheck %s
+// RUN: %if cir-enabled %{ %clang_cc1 -fclangir -flax-vector-conversions=none -ffreestanding %s -triple=x86_64-unknown-unknown -target-feature +avx10.2 -emit-llvm -o - | FileCheck %s %}
 
 #include <immintrin.h>
 #include <stddef.h>
@@ -7,7 +8,8 @@
 
 int test_mm_cvtts_sd_i32(__m128d __A) {
   // CHECK-LABEL: @test_mm_cvtts_sd_i32
-  // CHECK: @llvm.x86.avx10.vcvttsd2sis
+  // CHECK: [[A:%.*]] = load <2 x double>, ptr
+  // CHECK: call i32 @llvm.x86.avx10.vcvttsd2sis(<2 x double> [[A]], i32 8)
   return _mm_cvtts_roundsd_i32(__A, _MM_FROUND_NO_EXC);
 }
 

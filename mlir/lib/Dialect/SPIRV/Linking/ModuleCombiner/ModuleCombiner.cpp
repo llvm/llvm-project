@@ -24,18 +24,19 @@ using namespace mlir;
 
 static constexpr unsigned maxFreeID = 1 << 20;
 
-/// Returns an unused symbol in `module` for `oldSymbolName` by trying numeric
-/// suffix in `lastUsedID`.
+/// Returns a symbol unused in both `target` and `source` for `oldSymName` by
+/// trying numeric suffix in `lastUsedID`.
 static StringAttr renameSymbol(StringRef oldSymName, unsigned &lastUsedID,
-                               spirv::ModuleOp module) {
+                               spirv::ModuleOp target, spirv::ModuleOp source) {
   SmallString<64> newSymName(oldSymName);
   newSymName.push_back('_');
 
-  MLIRContext *ctx = module->getContext();
+  MLIRContext *ctx = target->getContext();
 
   while (lastUsedID < maxFreeID) {
     auto possible = StringAttr::get(ctx, newSymName + Twine(++lastUsedID));
-    if (!SymbolTable::lookupSymbolIn(module, possible))
+    if (!SymbolTable::lookupSymbolIn(target, possible) &&
+        !SymbolTable::lookupSymbolIn(source, possible))
       return possible;
   }
 
@@ -52,7 +53,7 @@ static LogicalResult updateSymbolAndAllUses(SymbolOpInterface op,
     return success();
 
   StringRef oldSymName = op.getName();
-  StringAttr newSymName = renameSymbol(oldSymName, lastUsedID, target);
+  StringAttr newSymName = renameSymbol(oldSymName, lastUsedID, target, source);
 
   if (failed(SymbolTable::replaceAllSymbolUses(op, newSymName, target)))
     return op.emitError("unable to update all symbol uses for ")
@@ -96,12 +97,12 @@ OwningOpRef<spirv::ModuleOp> combine(ArrayRef<spirv::ModuleOp> inputModules,
 
   // First check whether there are conflicts between addressing/memory model.
   // Return early if so.
-  for (auto module : inputModules) {
-    if (module.getAddressingModel() != addressingModel ||
-        module.getMemoryModel() != memoryModel ||
-        module.getVceTriple() != vceTriple) {
-      module.emitError("input modules differ in addressing model, memory "
-                       "model, and/or VCE triple");
+  for (auto moduleOp : inputModules) {
+    if (moduleOp.getAddressingModel() != addressingModel ||
+        moduleOp.getMemoryModel() != memoryModel ||
+        moduleOp.getVceTriple() != vceTriple) {
+      moduleOp.emitError("input modules differ in addressing model, memory "
+                         "model, and/or VCE triple");
       return nullptr;
     }
   }

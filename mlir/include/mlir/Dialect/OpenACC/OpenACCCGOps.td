@@ -106,6 +106,39 @@ def OpenACC_ReductionCombineRegionOp
 }
 
 //===----------------------------------------------------------------------===//
+// acc.reduction_destroy
+//===----------------------------------------------------------------------===//
+
+def OpenACC_ReductionDestroyOp
+    : OpenACC_Op<"reduction_destroy",
+                 [RecursiveMemoryEffects,
+                  DeclareOpInterfaceMethods<RegionBranchOpInterface,
+                                            ["getRegionInvocationBounds",
+                                             "getSuccessorInputs"]>,
+                  SingleBlockImplicitTerminator<"YieldOp">]> {
+  let summary = "Destroy a private reduction variable (recipe)";
+  let description = [{
+    This operation provides materialized destroy code from an OpenACC
+    reduction recipe. The region releases the private reduction storage
+    created by `acc.reduction_init`, after it has been combined into the
+    original variable. The region is terminated by `acc.yield` with no
+    operands.
+
+    The `privateVar` operand is the private reduction variable, typically the
+    result of `acc.reduction_init`. The region has no arguments and refers to
+    the private variable directly. A transformation that removes the private
+    copy must also remove this operation.
+  }];
+  let arguments = (ins OpenACC_AnyPointerOrMappableType:$privateVar);
+  let results = (outs);
+  let regions = (region SizedRegion<1>:$region);
+  let assemblyFormat = [{
+    $privateVar `:` type($privateVar) $region attr-dict
+  }];
+  let hasVerifier = 1;
+}
+
+//===----------------------------------------------------------------------===//
 // acc.reduction_combine
 //===----------------------------------------------------------------------===//
 
@@ -193,7 +226,8 @@ def OpenACC_ReductionAccumulateOp
         par_dims(#acc<par_dims[thread_x]>) : memref<i32>
     ```
   }];
-  let arguments = (ins AnyTypeOf<[AnyInteger, AnyFloat, AnyComplex]>:$value,
+  let arguments = (ins AnyTypeOf<[AnyInteger, AnyFloat, AnyComplex,
+                                  OpenACC_ReducibleTypeInterface]>:$value,
                        Arg<OpenACC_PointerLikeType,
                            "Reduction variable to update",
                            [MemRead, MemWrite]>:$memref,
@@ -559,6 +593,7 @@ def OpenACC_GPUAsyncTokenType : Type<
 def OpenACC_ComputeRegionOp
     : OpenACC_Op<"compute_region",
                  [OffloadRegionOpInterface, AffineScope,
+                  AutomaticAllocationScope,
                   HasParallelRegion, RecursiveMemoryEffects,
                   SingleBlockImplicitTerminator<"YieldOp">,
                   IsolatedFromAbove, AttrSizedOperandSegments]> {
@@ -589,6 +624,18 @@ def OpenACC_ComputeRegionOp
     region (e.g., `"acc.parallel"`, `"acc.kernels"`). This is intended to
     be solely informational.
 
+    The `par_mapping` attribute records how much of the parallel mapping
+    inside the region is fixed by its source:
+
+    - `prescriptive` (default; e.g., `acc.parallel`, `acc.serial`,
+      `acc routine`): parallel levels and launch widths already present are
+      kept. The compiler may add further levels to a loop that already has
+      one (e.g., `vector` on a `gang` loop) and may choose missing widths.
+    - `descriptive` (e.g., `acc.kernels`): parallel levels on loops are hints
+      the compiler may replace.
+    - `explicit`: the parallel levels on a loop are final and the compiler
+      adds nothing to them. It assigns levels only to loops that have none.
+
     Canonicalization may simplify `ins` captures: duplicate `ins` operands
     (same SSA value threaded more than once) are merged by reusing the first
     block argument, and unused `ins` operands (block arguments with no uses)
@@ -618,7 +665,9 @@ def OpenACC_ComputeRegionOp
                        Optional<OpenACC_GPUAsyncTokenType>:$stream,
                        StrAttr:$origin,
                        OptionalAttr<FlatSymbolRefAttr>:$kernel_func_name,
-                       OptionalAttr<FlatSymbolRefAttr>:$kernel_module_name);
+                       OptionalAttr<FlatSymbolRefAttr>:$kernel_module_name,
+                       DefaultValuedAttr<OpenACC_ParMappingAttr,
+                         "::mlir::acc::ParMapping::prescriptive">:$par_mapping);
 
   let results = (outs Variadic<AnyType>:$results);
 
@@ -635,7 +684,9 @@ def OpenACC_ComputeRegionOp
     std::optional<mlir::Value> getKnownLaunchArg(
         ::mlir::acc::GPUParallelDimAttr parDim);
 
-    /// Get the known constant launch value for a dimension.
+    /// Get the known constant launch value for a dimension. Returns
+    /// std::nullopt when the value is not a constant or is negative, since a
+    /// negative value leaves the width to be chosen at launch.
     std::optional<uint64_t> getKnownConstantLaunchArg(
         ::mlir::acc::GPUParallelDimAttr parDim);
 
@@ -868,6 +919,88 @@ def OpenACC_MapInfoOp : OpenACC_Op<"map_info", [AttrSizedOperandSegments,
               exitLoc);
       }]>,
   ];
+
+  let hasVerifier = 1;
+}
+
+//===----------------------------------------------------------------------===//
+// acc.alloc
+//===----------------------------------------------------------------------===//
+
+def OpenACC_AllocOp : OpenACC_Op<"alloc",
+    [AttrSizedOperandSegments,
+     MemoryEffects<[MemRead<OpenACC_CurrentDeviceIdResource>]>]> {
+  let summary = "Allocate device memory";
+
+  let description = [{
+    Allocates device memory on the current OpenACC device and produces a
+    pointer to it. The op takes no device operand, so the device is the one
+    the runtime has selected. This op is not valid inside device regions. The
+    memory is released by a matching `acc.free`.
+
+    The allocation size is specified by an allocated type `allocType` with
+    optional variadic `counts` multipliers (total size is
+    `sizeof(allocType) * product(counts)`). To allocate a given number of bytes,
+    use byte-sized type such as `i8` along with the byte count in `count(...)`.
+
+    The `async` clause operand selects the queue the allocation is ordered on.
+    `asyncOnly` gives an `async` clause without a value.
+
+    Example:
+    ```mlir
+    %p0 = acc.alloc f32 async() -> !llvm.ptr
+    %p1 = acc.alloc f32 count(%n : index) async() -> !llvm.ptr
+    %p2 = acc.alloc i8 count(%bytes : i64) async() -> !llvm.ptr
+    ```
+  }];
+
+  let arguments = (ins
+      TypeAttr:$allocType,
+      Variadic<IntOrIndex>:$counts,
+      Optional<IntOrIndex>:$asyncOperand,
+      UnitAttr:$asyncOnly);
+
+  let results = (outs Res<OpenACC_PointerLikeType, "", [MemAlloc<DefaultResource>]>:$ptr);
+
+  let builders = [
+    OpBuilder<(ins "Type":$ptrType, "Value":$byteSize,
+                   CArg<"Value", "{}">:$asyncOperand,
+                   CArg<"bool", "false">:$asyncOnly), [{
+      build($_builder, $_state, ptrType, $_builder.getI8Type(),
+            ValueRange{byteSize}, asyncOperand, asyncOnly);
+    }]>
+  ];
+
+  let assemblyFormat = [{
+    $allocType (`count` `(` $counts^ `:` type($counts) `)`)?
+    `async` `(` ($asyncOperand^ `:` type($asyncOperand))? `)`
+    prop-dict attr-dict `->` type($ptr)
+  }];
+
+  let hasVerifier = 1;
+}
+
+//===----------------------------------------------------------------------===//
+// acc.free
+//===----------------------------------------------------------------------===//
+
+def OpenACC_FreeOp : OpenACC_Op<"free",
+    [MemoryEffects<[MemRead<OpenACC_CurrentDeviceIdResource>]>]> {
+  let summary = "Free device memory allocated by acc.alloc";
+
+  let description = [{
+    Releases device memory that `acc.alloc` allocated. This op is not valid
+    inside device regions. The `async` clause operand selects the queue the
+    release is ordered on, with the same meaning as for `acc.alloc`.
+  }];
+
+  let arguments = (ins Arg<OpenACC_PointerLikeType, "", [MemFree]>:$ptr,
+      Optional<IntOrIndex>:$asyncOperand, UnitAttr:$asyncOnly);
+
+  let assemblyFormat = [{
+    $ptr `async` `(` ($asyncOperand^ `:` type($asyncOperand))? `)`
+        prop-dict attr-dict `:` type($ptr)
+  }];
 
   let hasVerifier = 1;
 }

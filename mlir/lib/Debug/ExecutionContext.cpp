@@ -10,6 +10,7 @@
 
 #include "llvm/ADT/ScopeExit.h"
 #include "llvm/Support/FormatVariadic.h"
+#include "llvm/Support/Threading.h"
 
 using namespace mlir;
 using namespace mlir::tracing;
@@ -23,30 +24,35 @@ void ActionActiveStack::print(raw_ostream &os, bool withContext) const {
   const ActionActiveStack *current = this;
   int count = 0;
   while (current) {
-    llvm::errs() << llvm::formatv("#{0,3}: ", count++);
-    current->action.print(llvm::errs());
-    llvm::errs() << "\n";
+    os << llvm::formatv("#{0,3}: ", count++);
+    current->action.print(os);
+    os << "\n";
     ArrayRef<IRUnit> context = current->action.getContextIRUnits();
     if (withContext && !context.empty()) {
-      llvm::errs() << "Context:\n";
+      os << "Context:\n";
       llvm::interleave(
           current->action.getContextIRUnits(),
           [&](const IRUnit &unit) {
-            llvm::errs() << "  - ";
-            unit.print(llvm::errs());
+            os << "  - ";
+            unit.print(os);
           },
-          [&]() { llvm::errs() << "\n"; });
-      llvm::errs() << "\n";
+          [&]() { os << "\n"; });
+      os << "\n";
     }
     current = current->parent;
   }
 }
 
+#if !defined(NDEBUG) || defined(LLVM_ENABLE_DUMP)
+void ActionActiveStack::dump() const {
+  print(llvm::errs(), /*withContext=*/true);
+  llvm::errs() << "\n";
+}
+#endif
+
 //===----------------------------------------------------------------------===//
 // ExecutionContext
 //===----------------------------------------------------------------------===//
-
-static const LLVM_THREAD_LOCAL ActionActiveStack *actionStack = nullptr;
 
 void ExecutionContext::registerObserver(Observer *observer) {
   observers.push_back(observer);
@@ -54,49 +60,68 @@ void ExecutionContext::registerObserver(Observer *observer) {
 
 void ExecutionContext::operator()(llvm::function_ref<void()> transform,
                                   const Action &action) {
+  ProcessingState *state = nullptr;
+  {
+    std::lock_guard<std::mutex> lock(threadStatesMutex);
+    // Note: operator[] may cause the map to grow. The references/pointers to
+    // other objects (already used in other threads) are assumed to remain valid
+    // in this case due to std::unordered_map behavior.
+    state = &threadStates[llvm::get_threadid()];
+  }
+
   // Update the top of the stack with the current action.
   int depth = 0;
-  if (actionStack)
-    depth = actionStack->getDepth() + 1;
-  ActionActiveStack info{actionStack, action, depth};
-  actionStack = &info;
-  llvm::scope_exit raii([&]() { actionStack = info.getParent(); });
+  if (state->actionStack)
+    depth = state->actionStack->getDepth() + 1;
+  assert(depth >= 0 && "Depth is always non-negative");
+
+  ActionActiveStack info{state->actionStack, action, depth};
+  state->actionStack = &info;
+  llvm::scope_exit raii([&]() {
+    state->actionStack = info.getParent();
+    // current action stack is exhausted, reset the state to initial values:
+    if (state->actionStack == nullptr) {
+      state->depthToBreak = -1;
+      state->rerunControlStack.clear();
+    }
+  });
   Breakpoint *breakpoint = nullptr;
 
   // Invoke the callback here and handles control requests here.
   auto handleUserInput = [&]() -> bool {
     if (!onBreakpointControlExecutionCallback)
       return true;
-    auto todoNext = onBreakpointControlExecutionCallback(actionStack);
+    auto todoNext = onBreakpointControlExecutionCallback(state->actionStack);
     switch (todoNext) {
     case ExecutionContext::Apply:
-      depthToBreak = std::nullopt;
+      state->depthToBreak = -1;
       return true;
     case ExecutionContext::Skip:
-      depthToBreak = std::nullopt;
+      state->depthToBreak = -1;
       return false;
     case ExecutionContext::Step:
-      depthToBreak = depth + 1;
+      state->depthToBreak = depth + 1;
       return true;
     case ExecutionContext::Next:
-      depthToBreak = depth;
+      state->depthToBreak = depth;
       return true;
     case ExecutionContext::Finish:
-      depthToBreak = depth - 1;
+      state->depthToBreak = depth - 1;
       return true;
     case ExecutionContext::Rerun:
-      depthToBreak = std::nullopt;
-      rerunControlStack.push_back(depth);
+      state->depthToBreak = -1;
+      state->rerunControlStack.push_back(depth);
       return true;
     }
     llvm::report_fatal_error("Unknown control request");
   };
 
   auto rerunCurrentActionIfRequested = [&]() -> bool {
-    if (!rerunControlStack.empty() && rerunControlStack.back() == depth) {
+    if (!state->rerunControlStack.empty() &&
+        state->rerunControlStack.back() == depth) {
       // If the user requested to rerun this action, we do it here.
-      rerunControlStack.pop_back();
-      actionStack = info.getParent();
+      state->rerunControlStack.pop_back();
+      state->actionStack = info.getParent();
       (*this)(transform, action);
       return true;
     }
@@ -115,12 +140,13 @@ void ExecutionContext::operator()(llvm::function_ref<void()> transform,
   bool shouldExecuteAction = true;
   // If we have a breakpoint, or if `depthToBreak` was previously set and the
   // current depth matches, we invoke the user-provided callback.
-  if (breakpoint || (depthToBreak && depth <= depthToBreak))
+  if (breakpoint || (depth <= state->depthToBreak))
     shouldExecuteAction = handleUserInput();
 
   // Notify the observers about the current action.
   for (auto *observer : observers)
-    observer->beforeExecute(actionStack, breakpoint, shouldExecuteAction);
+    observer->beforeExecute(state->actionStack, breakpoint,
+                            shouldExecuteAction);
 
   if (shouldExecuteAction) {
     // Execute the action here.
@@ -128,13 +154,13 @@ void ExecutionContext::operator()(llvm::function_ref<void()> transform,
 
     // Notify the observers about completion of the action.
     for (auto *observer : observers)
-      observer->afterExecute(actionStack);
+      observer->afterExecute(state->actionStack);
   }
 
   if (rerunCurrentActionIfRequested())
     return;
 
-  if (depthToBreak && depth <= depthToBreak) {
+  if (depth <= state->depthToBreak) {
     handleUserInput();
     rerunCurrentActionIfRequested();
   }

@@ -1,32 +1,34 @@
+; RUN: llc -O0 -mtriple=spirv64-unknown-unknown --spirv-ext=+SPV_KHR_non_semantic_info -spirv-debug-lexical-block-discriminator-scope=false %s -o - | FileCheck %s
+; RUN: %if spirv-tools %{ llc --spirv-ext=+SPV_KHR_non_semantic_info -spirv-debug-lexical-block-discriminator-scope=false -O0 -mtriple=spirv64-unknown-unknown %s -o - -filetype=obj | spirv-val %}
 ; RUN: llc --verify-machineinstrs -O0 -mtriple=spirv64-unknown-unknown --spirv-ext=+SPV_KHR_non_semantic_info %s -o - | FileCheck %s
 ; RUN: %if spirv-tools %{ llc --verify-machineinstrs --spirv-ext=+SPV_KHR_non_semantic_info -O0 -mtriple=spirv64-unknown-unknown %s -o - -filetype=obj | spirv-val %}
 
-;; Verify that a DILocation whose scope is a DILexicalBlockFile resolves to the
-;; underlying DISubprogram's DebugFunction, not to the DebugCompilationUnit.
-;; DILexicalBlockFile's SPIR-V counterpart (DebugLexicalBlockDiscriminator)
-;; cannot be used as a scope, so resolveScope() must unwrap it.
-;; Also tests the nested case (DILexicalBlockFile wrapping DILexicalBlockFile).
+;; With -spirv-debug-lexical-block-discriminator-scope=false, a DILocation
+;; whose scope is a DILexicalBlockFile resolves to the underlying
+;; DISubprogram's DebugFunction, not to the DebugCompilationUnit.
+;; Also tests the nested case (DILexicalBlockFile wrapping
+;; DILexicalBlockFile).
 
-; CHECK-DAG: [[EXT:%[0-9]+]] = OpExtInstImport "NonSemantic.Shader.DebugInfo.100"
-; CHECK-DAG: [[VOID:%[0-9]+]] = OpTypeVoid
-; CHECK-DAG: [[NAME1:%[0-9]+]] = OpString "test_lbf"
-; CHECK-DAG: [[NAME2:%[0-9]+]] = OpString "test_nested_lbf"
-; CHECK-DAG: [[DF1:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugFunction [[NAME1]]
-; CHECK-DAG: [[DF2:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugFunction [[NAME2]]
+; CHECK-DAG: %[[#EXT:]] = OpExtInstImport "NonSemantic.Shader.DebugInfo.100"
+; CHECK-DAG: %[[#VOID:]] = OpTypeVoid
+; CHECK-DAG: %[[#NAME1:]] = OpString "test_lbf"
+; CHECK-DAG: %[[#NAME2:]] = OpString "test_nested_lbf"
+; CHECK-DAG: %[[#DF1:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugFunction %[[#NAME1]]
+; CHECK-DAG: %[[#DF2:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugFunction %[[#NAME2]]
 
 ;; Single DILexicalBlockFile wrapping DISubprogram.
 ; CHECK:      OpFunction
 ; CHECK:      OpLabel
-; CHECK-NEXT: OpExtInst [[VOID]] [[EXT]] DebugFunctionDefinition [[DF1]] {{%[0-9]+}}
-; CHECK-NEXT: OpExtInst [[VOID]] [[EXT]] DebugScope [[DF1]]
+; CHECK-NEXT: OpExtInst %[[#VOID]] %[[#EXT]] DebugFunctionDefinition %[[#DF1]] %[[#]]
+; CHECK-NEXT: OpExtInst %[[#VOID]] %[[#EXT]] DebugScope %[[#DF1]]
 ; CHECK:      OpReturnValue
 ; CHECK-NEXT: OpFunctionEnd
 
 ;; Nested DILexicalBlockFile (LBF wrapping LBF wrapping DISubprogram).
 ; CHECK:      OpFunction
 ; CHECK:      OpLabel
-; CHECK-NEXT: OpExtInst [[VOID]] [[EXT]] DebugFunctionDefinition [[DF2]] {{%[0-9]+}}
-; CHECK-NEXT: OpExtInst [[VOID]] [[EXT]] DebugScope [[DF2]]
+; CHECK-NEXT: OpExtInst %[[#VOID]] %[[#EXT]] DebugFunctionDefinition %[[#DF2]] %[[#]]
+; CHECK-NEXT: OpExtInst %[[#VOID]] %[[#EXT]] DebugScope %[[#DF2]]
 ; CHECK:      OpReturnValue
 ; CHECK-NEXT: OpFunctionEnd
 

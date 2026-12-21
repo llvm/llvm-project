@@ -8,6 +8,7 @@
 
 #include "../clang-tidy/ClangTidyOptions.h"
 #include "Annotations.h"
+#include "ClangTidyFeatureModule.h"
 #include "Compiler.h"
 #include "Config.h"
 #include "Diagnostics.h"
@@ -449,6 +450,22 @@ TEST(DiagnosticsTest, ClangTidyEOF) {
                 diagSource(Diag::ClangTidy), diagName("llvm-include-order")))));
 }
 
+TEST(DiagnosticsTest, ClangTidyStaticInitializationCycleInitInInclude) {
+  auto TU = TestTU::withCode(R"cpp(
+    extern int X;
+    int A = X;
+    #include "init.inc"
+  )cpp");
+  TU.AdditionalFiles["init.inc"] = "int X = A;";
+  TU.ClangTidyProvider = addTidyChecks("misc-static-initialization-cycle");
+  Config Cfg;
+  Cfg.Diagnostics.ClangTidy.FastCheckFilter = Config::FastCheckPolicy::None;
+  WithContextValue WithCfg(Config::Key, std::move(Cfg));
+  // TODO: Report the cross-file cycle X -> A -> X once the check no longer
+  // depends on ParentMapContext.
+  EXPECT_THAT(TU.build().getDiagnostics(), IsEmpty());
+}
+
 TEST(DiagnosticTest, TemplatesInHeaders) {
   // Diagnostics from templates defined in headers are placed at the expansion.
   Annotations Main(R"cpp(
@@ -847,13 +864,17 @@ TEST(DiagnosticTest, ClangTidyCompilerWarningsWithoutChecks) {
 TEST(DiagnosticTest, ClangTidyWarningOptionsBeforeBeginSourceFile) {
   auto Build = [](bool Suppress, bool ExtraArgsBefore) {
     auto TU = TestTU::withCode("int value;");
-    TU.ClangTidyProvider = [=](tidy::ClangTidyOptions &Opts, llvm::StringRef) {
-      Opts.Checks = "-*";
-      if (Suppress) {
-        auto &Args = ExtraArgsBefore ? Opts.ExtraArgsBefore : Opts.ExtraArgs;
-        Args = {"-Wno-incomplete-umbrella"};
-      }
-    };
+    FeatureModuleSet Modules;
+    Modules.add(std::make_unique<ClangTidyFeatureModule>(
+        [=](tidy::ClangTidyOptions &Opts, llvm::StringRef) {
+          Opts.Checks = "-*";
+          if (Suppress) {
+            auto &Args =
+                ExtraArgsBefore ? Opts.ExtraArgsBefore : Opts.ExtraArgs;
+            Args = {"-Wno-incomplete-umbrella"};
+          }
+        }));
+    TU.FeatureModules = &Modules;
     TU.ExtraArgs = {"-fmodules",
                     "-fmodule-map-file=" + testPath("module.modulemap")};
     TU.AdditionalFiles["module.modulemap"] =
@@ -885,11 +906,13 @@ TEST(DiagnosticTest, ClangTidyRelativeInput) {
   TU.AdditionalFiles["project/src/.clang-tidy"] =
       "Checks: '-*,modernize-use-nullptr'";
   auto Provider = provideClangTidyFiles(FS);
-  TU.ClangTidyProvider = [&](tidy::ClangTidyOptions &Opts,
-                             llvm::StringRef Filename) {
-    EXPECT_EQ(Filename, testPath(TU.Filename));
-    Provider(Opts, Filename);
-  };
+  FeatureModuleSet Modules;
+  Modules.add(std::make_unique<ClangTidyFeatureModule>(
+      [&](tidy::ClangTidyOptions &Opts, llvm::StringRef Filename) {
+        EXPECT_EQ(Filename, testPath(TU.Filename));
+        Provider(Opts, Filename);
+      }));
+  TU.FeatureModules = &Modules;
   auto Inputs = TU.inputs(FS);
   Inputs.CompileCommand.Directory = testPath("project");
   // Configuration lookup must use the requested file, not the frontend input.
