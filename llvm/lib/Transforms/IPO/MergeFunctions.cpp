@@ -427,13 +427,28 @@ static bool hasUnmergeableInstruction(const Function &F) {
   return false;
 }
 
+static bool isBorrowSanitizedFunction(const Function &F) {
+  // Post-BorrowSanitizer functions pass &F into __borsan_validate_params(&F,
+  // ...) for boundary checks; merging breaks caller/callee identity matching.
+  for (const User *U : F.users()) {
+    if (const auto *CB = dyn_cast<CallBase>(U)) {
+      if (const Function *Callee = CB->getCalledFunction()) {
+        if (Callee->getName() == "__borsan_validate_params")
+          return true;
+      }
+    }
+  }
+  return false;
+}
+
 /// Check whether \p F is eligible for function merging.
 static bool isEligibleForMerging(Function &F) {
   // Oracle functions of llvm.speculative.load may only be referenced by
   // llvm.speculative.load, so they can neither become thunks nor be called.
   return !F.isDeclaration() && !F.hasAvailableExternallyLinkage() &&
          !F.hasFnAttribute(Attribute::NoIPA) &&
-         !F.hasFnAttribute("oracle-function") && !hasUnmergeableInstruction(F);
+         !F.hasFnAttribute("oracle-function") &&
+         !hasUnmergeableInstruction(F) && !isBorrowSanitizedFunction(F);
 }
 
 inline Function *asPtr(Function *Fn) { return Fn; }
@@ -775,6 +790,8 @@ void MergeFunctions::writeThunk(Function *F, Function *G) {
     NewG = Function::Create(G->getFunctionType(), G->getLinkage(),
                             G->getAddressSpace(), "", G->getParent());
     NewG->setComdat(G->getComdat());
+    if (G->hasFnAttribute(Attribute::SanitizeBorrow))
+      NewG->addFnAttr(Attribute::SanitizeBorrow);
     BB = BasicBlock::Create(F->getContext(), "", NewG);
   }
 
