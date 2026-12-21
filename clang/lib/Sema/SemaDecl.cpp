@@ -19788,7 +19788,11 @@ FieldDecl *Sema::CheckFieldDecl(DeclarationName Name, QualType T,
   }
 
   QualType EltTy = Context.getBaseElementType(T);
-  if (!EltTy->isDependentType() && !EltTy->containsErrors()) {
+  // A Safe C++ phantom data member has no storage, so its type may be
+  // incomplete, as Rust's PhantomData<T>: box<Node> can be a member of Node.
+  bool IsPhantomData = II && II->isStr("__phantom_data") && !BitWidth;
+  if (!EltTy->isDependentType() && !EltTy->containsErrors() &&
+      !(IsPhantomData && !isCompleteType(Loc, EltTy))) {
     bool isIncomplete =
         LangOpts.HLSL // HLSL allows sizeless builtin types
             ? RequireCompleteType(Loc, EltTy, diag::err_incomplete_type)
@@ -20453,6 +20457,10 @@ void Sema::ActOnFields(Scope *S, SourceLocation RecLoc, Decl *EnclosingDecl,
         // elsewhere, after synthesized ivars are known.
       }
     } else if (!FDTy->isDependentType() &&
+               // A phantom data member's type may be incomplete; see
+               // CheckFieldDecl.
+               !(FD->isSafeCxxPhantomData() &&
+                 !isCompleteType(FD->getLocation(), FD->getType())) &&
                (LangOpts.HLSL // HLSL allows sizeless builtin types
                     ? RequireCompleteType(FD->getLocation(), FD->getType(),
                                           diag::err_incomplete_type)

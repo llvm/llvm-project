@@ -1794,6 +1794,15 @@ def err_safecxx_match_expected_fat_arrow : Error<
   "expected '=>' after a match pattern">;
 def err_safecxx_match_jump_outside_function : Error<
   "a match arm can be '%0' only inside a function">;
+def err_safecxx_match_block_outside_function : Error<
+  "a match arm can be a block only inside a function">;
+def err_safecxx_unwrap_outside_function : Error<
+  "'%0?' can be used only inside a function">;
+def err_safecxx_unwrap_dependent : Error<
+  "the operand of '%0?' must not have a dependent type">;
+def err_safecxx_unwrap_operand : Error<
+  "the operand of '%0?' has type %1, which is not a choice with a "
+  "[[safety::unwrap]] alternative">;
 def err_safecxx_match_value_parens : Error<
   "a pattern that is not a literal must be parenthesized">;
 def err_safecxx_match_unsupported_pattern : Error<

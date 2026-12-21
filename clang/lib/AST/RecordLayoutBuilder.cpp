@@ -205,6 +205,11 @@ void EmptySubobjectMap::ComputeEmptySubobjectSizes() {
 
   // Check the fields.
   for (const FieldDecl *FD : Class->fields()) {
+    // A Safe C++ phantom data member has no storage, and its type may be
+    // incomplete.
+    if (FD->isSafeCxxStorageless())
+      continue;
+
     // We only care about records.
     const auto *MemberDecl =
         Context.getBaseElementType(FD->getType())->getAsCXXRecordDecl();
@@ -425,6 +430,11 @@ EmptySubobjectMap::CanPlaceFieldSubobjectAtOffset(const FieldDecl *FD,
   if (!AnyEmptySubobjectsBeyondOffset(Offset))
     return true;
 
+  // A Safe C++ phantom data member has no storage, so it holds no empty
+  // subobject.
+  if (FD->isSafeCxxStorageless())
+    return true;
+
   QualType T = FD->getType();
   if (const CXXRecordDecl *RD = T->getAsCXXRecordDecl())
     return CanPlaceFieldSubobjectAtOffset(RD, RD, Offset);
@@ -522,6 +532,11 @@ void EmptySubobjectMap::UpdateEmptyFieldSubobjects(
 
 void EmptySubobjectMap::UpdateEmptyFieldSubobjects(
     const FieldDecl *FD, CharUnits Offset, bool PlacingOverlappingField) {
+  // A Safe C++ phantom data member has no storage, so it holds no empty
+  // subobject.
+  if (FD->isSafeCxxStorageless())
+    return;
+
   QualType T = FD->getType();
   if (const CXXRecordDecl *RD = T->getAsCXXRecordDecl()) {
     UpdateEmptyFieldSubobjects(RD, RD, Offset, PlacingOverlappingField);

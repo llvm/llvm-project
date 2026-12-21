@@ -336,14 +336,23 @@ Retry:
     SemiError = "goto";
     break;
   case tok::kw_continue:            // C99 6.8.6.2: continue-statement
+    // Safe C++: 'return?', 'break?' and 'continue?' begin expressions.
+    if (isSafeCxxUnwrapExpression())
+      return ParseExprStatement(StmtCtx);
     Res = ParseContinueStatement();
     SemiError = "continue";
     break;
   case tok::kw_break:               // C99 6.8.6.3: break-statement
+    // Safe C++: 'return?', 'break?' and 'continue?' begin expressions.
+    if (isSafeCxxUnwrapExpression())
+      return ParseExprStatement(StmtCtx);
     Res = ParseBreakStatement();
     SemiError = "break";
     break;
   case tok::kw_return:              // C99 6.8.6.4: return-statement
+    // Safe C++: 'return?', 'break?' and 'continue?' begin expressions.
+    if (isSafeCxxUnwrapExpression())
+      return ParseExprStatement(StmtCtx);
     Res = ParseReturnStatement();
     SemiError = "return";
     break;
@@ -1147,7 +1156,8 @@ StmtResult Parser::handleExprStmt(ExprResult E, ParsedStmtContext StmtCtx) {
     // Look ahead to see if the next two tokens close the statement expression;
     // if so, this expression statement is the last statement in a
     // statment expression.
-    IsStmtExprResult = Tok.is(tok::r_brace) && NextToken().is(tok::r_paren);
+    IsStmtExprResult = Tok.is(tok::r_brace) &&
+                       (NextToken().is(tok::r_paren) || SafeCxxBlockArm);
   }
 
   if (IsStmtExprResult)

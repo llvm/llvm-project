@@ -3126,7 +3126,29 @@ private:
   ///     'match' '(' expression ';' pattern ( 'if' expression )[opt] ')'
   ///   match-arm:
   ///     pattern ( 'if' expression )[opt] '=>' expression ';'
+  ///     pattern ( 'if' expression )[opt] '=>' compound-statement ';'[opt]
   ExprResult ParseSafeCxxMatchExpression();
+
+  /// Parse the braced arms of a match whose operand declaration
+  /// \p OperandStmt is built, and build the match.
+  ExprResult ParseSafeCxxMatchArms(SourceLocation MatchLoc,
+                                   SourceLocation LParenLoc, Stmt *OperandStmt,
+                                   SourceLocation RParenLoc,
+                                   SourceLocation ArrowLoc,
+                                   TypeSourceInfo *ResultType, bool Invalid);
+
+  /// Whether the current token is 'return', 'break' or 'continue' followed
+  /// by '?' where safety is on, which begins an unwrap expression.
+  bool isSafeCxxUnwrapExpression();
+
+  /// Parse an unwrap expression, Circle's spelling of Rust's '?':
+  ///   ( 'return' | 'break' | 'continue' ) '?' cast-expression
+  /// The operand is a choice with a [[safety::unwrap]] alternative. The
+  /// expression is a match on the operand: the unwrap alternative yields
+  /// its payload, and any other leaves. 'return?' returns that alternative,
+  /// with its payload, from the function; 'break?' and 'continue?' leave or
+  /// continue the loop.
+  ExprResult ParseSafeCxxUnwrapExpression();
 
   /// Parse the pattern and guard of a match arm, declaring the pattern's
   /// bindings in the current scope. \p Operand is the match's operand
@@ -3148,6 +3170,12 @@ private:
   /// Whether a Safe C++ match arm's guard is being parsed; a '=>' then ends
   /// the expression.
   bool SafeCxxMatchGuard = false;
+
+  /// Whether the body of a Safe C++ block arm, '=> { ... }', is being parsed.
+  /// An expression statement just before the closing '}' of a statement
+  /// expression's body is its value; in a block arm that '}' is followed by
+  /// the next arm rather than by ')'.
+  bool SafeCxxBlockArm = false;
 
   /// Whether the current token is the Safe C++ `rel`, `drp` or `cpy` that
   /// relocates, drops or copies its operand: the keyword where safety is

@@ -2152,6 +2152,53 @@ const Stmt *SafeCxxMatchExpr::getArmJump(const Expr *Body) {
   return nullptr;
 }
 
+/// Whether the statement \p S never completes: a return, break, continue
+/// or throw, a call to a [[noreturn]] function, a block whose last statement
+/// doesn't complete, or an if statement neither of whose branches does. A
+/// break or continue inside a loop or switch of \p S isn't looked at.
+static bool stmtDiverges(const Stmt *S) {
+  if (!S)
+    return false;
+  if (isa<ReturnStmt, BreakStmt, ContinueStmt>(S))
+    return true;
+  if (const auto *CS = dyn_cast<CompoundStmt>(S))
+    return !CS->body_empty() && stmtDiverges(CS->body_back());
+  if (const auto *US = dyn_cast<UnsafeStmt>(S))
+    return !US->body_empty() && stmtDiverges(US->body().back());
+  if (const auto *AS = dyn_cast<AttributedStmt>(S))
+    return stmtDiverges(AS->getSubStmt());
+  if (const auto *IS = dyn_cast<IfStmt>(S))
+    return IS->getElse() && !IS->isConsteval() &&
+           stmtDiverges(IS->getThen()) && stmtDiverges(IS->getElse());
+  const auto *E = dyn_cast<Expr>(S);
+  if (!E)
+    return false;
+  E = E->IgnoreParens();
+  if (const auto *EWC = dyn_cast<ExprWithCleanups>(E))
+    E = EWC->getSubExpr()->IgnoreParens();
+  if (const auto *SE = dyn_cast<StmtExpr>(E))
+    return stmtDiverges(SE->getSubStmt());
+  if (isa<CXXThrowExpr>(E))
+    return true;
+  const auto *CE = dyn_cast<CallExpr>(E);
+  if (!CE || !CE->getType()->isVoidType())
+    return false;
+  const auto *FD = dyn_cast_or_null<FunctionDecl>(CE->getCalleeDecl());
+  return FD && FD->isNoReturn();
+}
+
+const CompoundStmt *SafeCxxMatchExpr::getDivergingArmBlock(const Expr *Body) {
+  const auto *SE =
+      dyn_cast_or_null<StmtExpr>(Body ? Body->IgnoreParens() : nullptr);
+  if (!SE || getArmJump(Body) || !stmtDiverges(SE->getSubStmt()))
+    return nullptr;
+  return SE->getSubStmt();
+}
+
+bool SafeCxxMatchExpr::armDiverges(const Expr *Body) {
+  return Body && (getArmJump(Body) || stmtDiverges(Body));
+}
+
 Expr *SafeCxxMatchExpr::getWrittenOperand() const {
   if (const ParenExpr *PE = getImplicitMutMarker(getOperandVar()))
     return const_cast<Expr *>(PE->getSubExpr());

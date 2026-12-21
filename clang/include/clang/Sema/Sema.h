@@ -9573,10 +9573,14 @@ public:
   void CheckSafeCxxDefaultInitialization(SourceLocation Loc,
                                          CXXConstructorDecl *Ctor);
 
-  /// Safe C++: the number of errors reported by initialization analysis and
-  /// borrow checking. Checking stops after other uncompilable errors, but
-  /// not after these.
-  unsigned NumSafeCxxCheckErrors = 0;
+  /// Safe C++: where each error was reported, other than those of
+  /// initialization analysis and borrow checking. A function with an error
+  /// within it, its declaration included, isn't checked.
+  SmallVector<SourceLocation, 0> SafeCxxErrorLocs;
+
+  /// Safe C++: whether initialization analysis or borrow checking is
+  /// reporting; its errors aren't recorded in SafeCxxErrorLocs.
+  bool SafeCxxChecking = false;
 
   /// Safe C++: check the condition of a 'safe(expr)' specifier. Returns the
   /// condition to store in the function type when it is value-dependent, or

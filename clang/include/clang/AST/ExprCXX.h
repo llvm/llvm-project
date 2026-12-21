@@ -5013,6 +5013,15 @@ public:
   /// \p Body is ('=> return x;'), or null. Such an arm is a statement
   /// expression that holds only that statement.
   static const Stmt *getArmJump(const Expr *Body);
+  /// The block of a block arm ('=> { ... }'), a statement expression whose
+  /// last statement doesn't complete, so that the arm has no value; or
+  /// null.
+  static const CompoundStmt *getDivergingArmBlock(const Expr *Body);
+  /// Whether the arm expression \p Body never completes: a throw, a call to
+  /// a [[noreturn]] function, a jump (getArmJump) or a block arm whose last
+  /// statement doesn't complete (getDivergingArmBlock). Such an arm takes
+  /// no part in the match's result type.
+  static bool armDiverges(const Expr *Body);
   /// The variable the operand initializes.
   DecompositionDecl *getOperandVar() const;
   /// The DeclStmt declaring getOperandVar().

@@ -1899,8 +1899,13 @@ void Sema::EmitDiagnostic(unsigned DiagID, const DiagnosticBuilder &DB) {
   Context.setPrintingPolicy(getPrintingPolicy());
 
   // Emit the diagnostic.
+  unsigned ErrorsBefore = Diags.getNumErrors();
   if (!Diags.EmitDiagnostic(DB))
     return;
+  // A warning made an error by -Werror doesn't stop Safe C++ checking.
+  if (Diags.getNumErrors() > ErrorsBefore && !SafeCxxChecking &&
+      !Diags.getDiagnosticIDs()->isWarningOrExtension(DiagID))
+    SafeCxxErrorLocs.push_back(DiagInfo.getLocation());
 
   // If this is not a note, and we're in a template instantiation
   // that is different from the last template instantiation where

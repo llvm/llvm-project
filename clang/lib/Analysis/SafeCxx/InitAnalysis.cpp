@@ -44,6 +44,7 @@
 #include "clang/Analysis/Analyses/SafeCxx/InitAnalysis.h"
 #include "clang/AST/Decl.h"
 #include "clang/AST/DeclCXX.h"
+#include "clang/AST/DeclTemplate.h"
 #include "llvm/ADT/BitVector.h"
 #include "llvm/ADT/DenseSet.h"
 #include "llvm/ADT/STLExtras.h"
@@ -428,6 +429,12 @@ void InitChecker::createPaths() {
   }
 }
 
+/// Whether \p F is the implicit member `T __elems[N]` that holds the
+/// elements of an array `[T; N]`; a place in it is written without it.
+static bool isArrayElements(const FieldDecl *F) {
+  return F && F->isImplicit() && isSafeCxxArrayRecord(F->getParent());
+}
+
 std::string InitChecker::nameOf(unsigned Path) const {
   std::string Suffix;
   unsigned Cur = Path;
@@ -436,10 +443,12 @@ std::string InitChecker::nameOf(unsigned Path) const {
   while (Paths[Cur].Parent >= 0) {
     // A choice's implicit storage member is omitted: `c.b` names the
     // payload of its alternative b.
-    if (const FieldDecl *F = Paths[Cur].Field;
-        F && !F->getName().empty() &&
-        !(F->isImplicit() && F->getParent()->isChoice() &&
-          F->getType()->isUnionType()))
+    if (isArrayElements(Paths[Cur].Field)) {
+      // An array's elements member is omitted: `a[1]`.
+    } else if (const FieldDecl *F = Paths[Cur].Field;
+               F && !F->getName().empty() &&
+               !(F->isImplicit() && F->getParent()->isChoice() &&
+                 F->getType()->isUnionType()))
       Suffix = "." + F->getNameAsString() + Suffix;
     else if (Paths[Cur].IsElement)
       Suffix = "[" + std::to_string(Paths[Cur].Offset) + "]" + Suffix;
@@ -516,7 +525,10 @@ void InitChecker::usePath(const State &S, unsigned Path, SourceLocation Loc) {
   U.Decl = Member < 0 ? L.Decl
                       : declOfMember(Paths[Member].Field, Paths[Member].Base);
   U.Name = nameOf(Path);
-  U.Type = Paths[Path].Type;
+  // All the elements of an array are the array.
+  U.Type = isArrayElements(Paths[Path].Field)
+               ? Paths[Paths[Path].Parent].Type
+               : Paths[Path].Type;
   findMoves(Path, U);
   Report(U);
 }
@@ -583,6 +595,7 @@ InitChecker::Origin InitChecker::originAt(const Statement &St, unsigned Path,
       return Origin::Fresh;
     M.Loc = UO->getOperatorLoc();
     M.Dropped = true;
+    M.Name = nameOf(P);
     return Origin::Moved;
   }
   case Statement::Assign:
@@ -613,6 +626,7 @@ InitChecker::Origin InitChecker::originAt(const Statement &St, unsigned Path,
       continue;
     M.Loc = O.Origin ? O.Origin->getExprLoc() : St.Loc;
     M.Dropped = false;
+    M.Name = nameOf(P);
     return Origin::Moved;
   }
   return Origin::None;

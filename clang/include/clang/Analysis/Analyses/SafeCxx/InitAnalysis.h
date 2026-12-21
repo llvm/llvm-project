@@ -69,6 +69,9 @@ struct UninitializedUse {
   struct Move {
     SourceLocation Loc;
     bool Dropped = false;
+    /// The place moved, as written: the place used, a part of it, or an
+    /// object that contains it.
+    std::string Name;
   };
   llvm::SmallVector<Move, 2> Moves;
   /// Every path that reaches the use without a value goes through one of

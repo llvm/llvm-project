@@ -6488,6 +6488,16 @@ void CodeGenFunction::EmitSafeCxxMatch(
         EmitStmt(Jump);
         if (HaveInsertPoint())
           Builder.ClearInsertionPoint();
+      } else if (const CompoundStmt *Block =
+                     SafeCxxMatchExpr::getDivergingArmBlock(Body)) {
+        // A block arm whose last statement doesn't complete has no value
+        // (Sema left it out of the result type); its statements run as a
+        // block of their own.
+        EmitStmt(Block);
+        if (HaveInsertPoint()) {
+          Builder.CreateUnreachable();
+          Builder.ClearInsertionPoint();
+        }
       } else if (NoReturnCall) {
         // An arm that calls a [[noreturn]] function has no value (Sema
         // left it out of the result type).

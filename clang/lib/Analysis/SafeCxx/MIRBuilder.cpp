@@ -369,6 +369,15 @@ void Builder::start(LocalId L, SourceLocation Loc) {
 
 /// The operand of an expression that passes its prvalue operand through
 /// unchanged, or null.
+/// The expression whose value the statement expression \p E has, its last
+/// statement; null if \p E isn't a statement expression with a value.
+static const Expr *stmtExprValue(const Expr *E) {
+  const auto *SE = dyn_cast<StmtExpr>(E);
+  if (!SE || SE->getType()->isVoidType() || SE->getSubStmt()->body_empty())
+    return nullptr;
+  return dyn_cast<Expr>(SE->getSubStmt()->body_back());
+}
+
 static const Expr *passThrough(const Expr *E) {
   if (const auto *PE = dyn_cast<ParenExpr>(E))
     return PE->getSubExpr();
@@ -568,9 +577,7 @@ void Builder::prepare(const Stmt *S) {
         prepare(BD->getBinding());
       }
       prepare(Arm.Guard);
-      if (HasValue && Arm.Body &&
-          !isa<CXXThrowExpr>(Arm.Body->IgnoreParens()) &&
-          !SafeCxxMatchExpr::getArmJump(Arm.Body))
+      if (HasValue && Arm.Body && !SafeCxxMatchExpr::armDiverges(Arm.Body))
         MatchArms[Arm.Body->IgnoreParens()] = M;
       prepare(Arm.Body);
     }
@@ -966,6 +973,10 @@ Value Builder::lowerOpaque(const Expr *E) {
 Value Builder::lowerImpl(const Expr *E) {
   if (const Expr *Sub = passThrough(E))
     return lower(Sub);
+  // A statement expression's value is that of its last statement, an
+  // expression the CFG has already lowered.
+  if (const Expr *Last = stmtExprValue(E))
+    return lower(Last);
 
   if (isa<IntegerLiteral, FloatingLiteral, CharacterLiteral,
           CXXBoolLiteralExpr, CXXNullPtrLiteralExpr, GNUNullExpr,
@@ -2030,6 +2041,8 @@ bool clang::safecxx::mir::isModelled(const ASTContext &Ctx, const Stmt *S) {
   // value.
   if (E->isGLValue())
     return false;
+  if (stmtExprValue(E))
+    return true;
   if (isa<StmtExpr>(E)) {
     llvm::SmallVector<LifetimeArg, 4> Lifetimes;
     if (!E->getType()->isDependentType())

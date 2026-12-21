@@ -846,11 +846,16 @@ choice expected {
   [[safety::unwrap]] ok(T),
   err(E);
 
-  T unwrap(self) noexcept safe {
+  // The value; panics if this is an error (Rust's Result::unwrap).
+  T or_panic(self) noexcept safe {
     return match(self) -> T {
       .ok(t)  => rel t;
       .err(e) => panic("{} is err".format(expected~string));
     };
+  }
+
+  [[deprecated("use or_panic()")]] T unwrap(self) noexcept safe {
+    return (rel self).or_panic();
   }
 
   bool is_ok(self const^) noexcept safe {
@@ -880,12 +885,16 @@ choice expected {
     };
   }
 
-  // The error; panics if this is a value.
-  E unwrap_err(self) noexcept safe {
+  // The error; panics if this is a value (Rust's Result::unwrap_err).
+  E err_or_panic(self) noexcept safe {
     return match(rel self) -> E {
       .ok(t)  => panic("{} is ok".format(expected~string));
       .err(e) => rel e;
     };
+  }
+
+  [[deprecated("use err_or_panic()")]] E unwrap_err(self) noexcept safe {
+    return (rel self).err_or_panic();
   }
 
   // The value passed through f; an error is kept (Rust's Result::map).
@@ -968,11 +977,16 @@ choice optional
     };
   }
 
-  T unwrap(self) noexcept safe {
+  // The value; panics if this is none (Rust's Option::unwrap).
+  T or_panic(self) noexcept safe {
     return match(rel self) -> T {
       .some(t) => rel t;
       .none    => panic("{} is none".format(optional~string));
     };
+  }
+
+  [[deprecated("use or_panic()")]] T unwrap(self) noexcept safe {
+    return (rel self).or_panic();
   }
 
   T unwrap_or(self, T fallback) noexcept safe {
@@ -1049,7 +1063,7 @@ choice optional
   template<class U>
   optional<pair<T, U>> zip(self, optional<U> other) safe {
     if (self.is_none() || other.is_none()) return .none;
-    return .some(pair<T, U>((rel self).unwrap(), (rel other).unwrap()));
+    return .some(pair<T, U>((rel self).or_panic(), (rel other).or_panic()));
   }
 
   optional<T> take(self^) noexcept safe {
@@ -3049,6 +3063,28 @@ public:
     other.size_ = 0;
   }
 
+  // Appends each item of the iterator it, which yields T (Rust's
+  // Vec::extend).
+  template<iterator I>
+  void extend(self^, I it) safe
+    requires(typename impl<I, iterator>::item_type == T)
+  {
+    while (true) {
+      optional<T> x = impl<I, iterator>::next(^it);
+      if (x.is_none()) return;
+      self.push_back((rel x).or_panic());
+    }
+  }
+
+  // An iterator that takes the elements out of the vector in order (Rust's
+  // Vec::into_iter); the vector is consumed.
+  into_iterator<T> into_iter(self) noexcept safe {
+    auto p = self^.data();
+    auto len = self.size();
+    forget(rel self);
+    unsafe { return into_iterator<T>(p, p + len); }
+  }
+
   // Inserts a copy of each element of s before position i; panics if i is
   // past the end.
   void insert_range(self^, size_type i, const [value_type; dyn]^ s) safe requires(is_clone_v<T>) {
@@ -3287,6 +3323,25 @@ impl into_iterator<T>: iterator
   }
 };
 
+// An into_iterator owns the elements it has not yielded, so it is iterated
+// only by value, as Rust's vec::IntoIter is.
+template<class T>
+impl into_iterator<T>: make_iter {
+  using iter_type = into_iterator<T>;
+  using iter_mut_type = into_iterator<T>;
+  using into_iter_type = into_iterator<T>;
+
+  iter_type iter(const self^) safe override {
+    static_assert(!__is_same(T, T),
+                  "an into_iterator can be iterated only by value");
+  }
+  iter_mut_type iter(self^) safe override {
+    static_assert(!__is_same(T, T),
+                  "an into_iterator can be iterated only by value");
+  }
+  into_iter_type iter(self) safe override { return rel self; }
+};
+
 template<class T>
 impl vector<T>: make_iter {
   using iter_type = slice_iterator<T const>;
@@ -3395,8 +3450,8 @@ public:
     mut chunk.resize(4096, 0);
     for (;;) {
       expected<std::size_t, int> got = self.read(mut chunk.slice());
-      if (got.is_err()) return .err((rel got).unwrap_err());
-      std::size_t n = (rel got).unwrap();
+      if (got.is_err()) return .err((rel got).err_or_panic());
+      std::size_t n = (rel got).or_panic();
       if (n == 0) break;
       mut all.append_range(subslice(chunk.slice(), 0, n));
     }
@@ -3407,15 +3462,15 @@ public:
   // error EILSEQ.
   expected<string, int> read_to_string(self^) safe {
     expected<vector<unsigned char>, int> got = self.read_to_end();
-    if (got.is_err()) return .err((rel got).unwrap_err());
-    vector<unsigned char> bytes = (rel got).unwrap();
+    if (got.is_err()) return .err((rel got).err_or_panic());
+    vector<unsigned char> bytes = (rel got).or_panic();
     unsafe {
       const [char; dyn]^ units = slice_from_raw_parts(
         reinterpret_cast<const char*>(bytes.data()), bytes.size());
     }
     optional<string_view> text = checked_string_view(units);
     if (text.is_none()) return .err(EILSEQ);
-    return .ok(string((rel text).unwrap()));
+    return .ok(string((rel text).or_panic()));
   }
 
   // Passes buffered output to the operating system; false if that failed.
@@ -3441,7 +3496,7 @@ inline expected<optional<string>, int> read_line() safe {
     const [char; dyn]^ units = line.slice();
     optional<string_view> text = checked_string_view(units);
     if (text.is_none()) return .err(EILSEQ);
-    optional<string> some = .some(string((rel text).unwrap()));
+    optional<string> some = .some(string((rel text).or_panic()));
     return .ok(rel some);
   }
 }
@@ -4212,6 +4267,10 @@ private:
   Less less_;
 };
 
+// Rust's name for a max-heap priority queue.
+template<class T+>
+using binary_heap = priority_queue<T>;
+
 template<class T>
 struct is_clone<stack<T>> { static constexpr bool value = is_clone_v<T>; };
 
@@ -4367,6 +4426,23 @@ public:
       return .some(replace<V>(^(^self->entries_)[i].value, rel value));
     mut self->entries_.insert(i, entry_type{rel key, rel value});
     return .none;
+  }
+
+  // The value of key, after inserting value for it if the map doesn't
+  // contain the key (Rust's entry(key).or_insert(value)).
+  V^ get_or_insert(self^, K key, V value) safe {
+    size_type i = self.lower_bound(key);
+    if (!self.found(i, key))
+      mut self->entries_.insert(i, entry_type{rel key, rel value});
+    return ^(^self->entries_)[i].value;
+  }
+
+  // The value of key; panics if the map doesn't contain it (Rust's
+  // map[&key]).
+  const V^ operator[](const self^, const K^ key) safe {
+    size_type i = self.lower_bound(key);
+    if (!self.found(i, key)) panic("std2::map: key not found");
+    return ^self->entries_[i].value;
   }
 
   bool contains_key(const self^, const K^ key) safe {
@@ -4656,6 +4732,31 @@ public:
     return .none;
   }
 
+  // The value of key, after inserting value for it if the map doesn't
+  // contain the key (Rust's entry(key).or_insert(value)).
+  V^ get_or_insert(self^, K key, V value) safe {
+    if (self->size_ >= self->buckets_.size())
+      self.rehash(self->buckets_.size() == 0 ? 8 : 2 * self->buckets_.size());
+    size_type b = self.bucket_of(key);
+    size_type n = self->buckets_[b].size();
+    for (size_type i = 0; i < n; ++i) {
+      if (detail::equal_to<K>(^const self->buckets_[b][i].key, ^const key))
+        return ^(^(^self->buckets_)[b])[i].value;
+    }
+    (^self->buckets_)[b].push_back(entry_type{rel key, rel value});
+    ++self->size_;
+    return ^(^(^self->buckets_)[b])[n].value;
+  }
+
+  // The value of key; panics if the map doesn't contain it (Rust's
+  // map[&key]).
+  const V^ operator[](const self^, const K^ key) safe {
+    return match(self.get(key)) -> const V^ {
+      .some(v) => v;
+      .none => panic("std2::unordered_map: key not found");
+    };
+  }
+
   bool contains_key(const self^, const K^ key) safe {
     return self.get(key).is_some();
   }
@@ -4731,15 +4832,15 @@ private:
   void rehash(self^, size_type n) safe {
     bucket_type old_entries{};
     while (!self->buckets_.empty()) {
-      bucket_type bucket = (mut self->buckets_.pop_back()).unwrap();
+      bucket_type bucket = (mut self->buckets_.pop_back()).or_panic();
       while (!bucket.empty())
-        mut old_entries.push_back((mut bucket.pop_back()).unwrap());
+        mut old_entries.push_back((mut bucket.pop_back()).or_panic());
     }
     mut self->buckets_.reserve(n);
     for (size_type i = 0; i < n; ++i)
       mut self->buckets_.push_back(bucket_type());
     while (!old_entries.empty()) {
-      entry_type e = (mut old_entries.pop_back()).unwrap();
+      entry_type e = (mut old_entries.pop_back()).or_panic();
       size_type b = self.bucket_of(e.key);
       (^self->buckets_)[b].push_back(rel e);
     }
@@ -5886,7 +5987,7 @@ impl unordered_map<K, V> : cloneable {
     while (true) {
       optional<const map_entry<K, V>^> e = mut it.next();
       if (e.is_none()) break;
-      const map_entry<K, V>^ entry = e.unwrap();
+      const map_entry<K, V>^ entry = e.or_panic();
       mut out.insert(impl<K, cloneable>::clone(^const entry->key),
                      impl<V, cloneable>::clone(^const entry->value));
     }
@@ -5903,10 +6004,10 @@ impl unordered_map<K, V> : equal {
     while (true) {
       optional<const map_entry<K, V>^> e = mut it.next();
       if (e.is_none()) break;
-      const map_entry<K, V>^ entry = e.unwrap();
+      const map_entry<K, V>^ entry = e.or_panic();
       optional<const V^> other = rhs.get(^const entry->key);
       if (other.is_none()) return false;
-      if (!impl<V, equal>::eq(^const entry->value, other.unwrap())) return false;
+      if (!impl<V, equal>::eq(^const entry->value, other.or_panic())) return false;
     }
     return true;
   }
@@ -5925,7 +6026,7 @@ impl unordered_set<K> : cloneable {
     while (true) {
       optional<const K^> k = mut it.next();
       if (k.is_none()) break;
-      mut out.insert(impl<K, cloneable>::clone(k.unwrap()));
+      mut out.insert(impl<K, cloneable>::clone(k.or_panic()));
     }
     return rel out;
   }
@@ -5939,7 +6040,7 @@ impl unordered_set<K> : equal {
     while (true) {
       optional<const K^> k = mut it.next();
       if (k.is_none()) break;
-      if (!rhs.contains(k.unwrap())) return false;
+      if (!rhs.contains(k.or_panic())) return false;
     }
     return true;
   }
@@ -6215,7 +6316,7 @@ public:
     if (x.is_none()) return .none;
     std::size_t i = self->index_;
     ++self->index_;
-    return .some(item_type(i, (rel x).unwrap()));
+    return .some(item_type(i, (rel x).or_panic()));
   }
 };
 
@@ -6306,7 +6407,7 @@ public:
     optional<typename impl<B, iterator>::item_type> y =
         impl<B, iterator>::next(^self->b_);
     if (y.is_none()) return .none;
-    return .some(item_type((rel x).unwrap(), (rel y).unwrap()));
+    return .some(item_type((rel x).or_panic(), (rel y).or_panic()));
   }
 };
 
@@ -6506,7 +6607,7 @@ T fold_left(I it, T init, F f) safe {
     optional<typename impl<I, iterator>::item_type> x =
         impl<I, iterator>::next(^it);
     if (x.is_none()) return rel init;
-    init = mut f(rel init, (rel x).unwrap());
+    init = mut f(rel init, (rel x).or_panic());
   }
 }
 
@@ -6526,7 +6627,7 @@ bool any_of(I it, P pred) safe {
     optional<typename impl<I, iterator>::item_type> x =
         impl<I, iterator>::next(^it);
     if (x.is_none()) return false;
-    if (mut pred((rel x).unwrap())) return true;
+    if (mut pred((rel x).or_panic())) return true;
   }
 }
 
@@ -6536,7 +6637,7 @@ bool all_of(I it, P pred) safe {
     optional<typename impl<I, iterator>::item_type> x =
         impl<I, iterator>::next(^it);
     if (x.is_none()) return true;
-    if (!mut pred((rel x).unwrap())) return false;
+    if (!mut pred((rel x).or_panic())) return false;
   }
 }
 
@@ -6553,7 +6654,7 @@ vector<typename impl<I, iterator>::item_type> to_vector(I it) safe {
     optional<typename impl<I, iterator>::item_type> x =
         impl<I, iterator>::next(^it);
     if (x.is_none()) return rel out;
-    mut out.push_back((rel x).unwrap());
+    mut out.push_back((rel x).or_panic());
   }
 }
 

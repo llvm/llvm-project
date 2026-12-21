@@ -1101,17 +1101,94 @@ void Sema::CheckSafeCxxDefaultInitialization(SourceLocation Loc,
       << isa<CXXRecordDecl>(M) << M;
 }
 
+namespace {
+/// Whether \p T is, or is built from, a type an earlier error left invalid.
+bool isInvalidType(QualType T) {
+  while (!T.isNull()) {
+    if (T->containsErrors())
+      return true;
+    if (const TagDecl *TD = T->getAsTagDecl())
+      return TD->isInvalidDecl();
+    if (QualType Pointee = T->getPointeeType(); !Pointee.isNull())
+      T = Pointee;
+    else if (const ArrayType *AT = T->getAsArrayTypeUnsafe())
+      T = AT->getElementType();
+    else
+      return false;
+  }
+  return false;
+}
+
+/// Finds what an error elsewhere left behind in a function: an expression
+/// that holds an error, or a declaration or class found invalid. Such an
+/// error isn't reported again in the function that uses it.
+class InvalidCodeFinder : public RecursiveASTVisitor<InvalidCodeFinder> {
+public:
+  bool Found = false;
+
+  bool shouldVisitImplicitCode() const { return true; }
+
+  bool VisitExpr(Expr *E) {
+    Found |= E->containsErrors() || isInvalidType(E->getType());
+    return !Found;
+  }
+  bool VisitDeclRefExpr(DeclRefExpr *E) {
+    Found |= E->getDecl()->isInvalidDecl();
+    return !Found;
+  }
+  bool VisitMemberExpr(MemberExpr *E) {
+    Found |= E->getMemberDecl()->isInvalidDecl();
+    return !Found;
+  }
+  bool VisitCXXConstructExpr(CXXConstructExpr *E) {
+    Found |= E->getConstructor()->isInvalidDecl();
+    return !Found;
+  }
+  bool VisitCallExpr(CallExpr *E) {
+    const FunctionDecl *Callee = E->getDirectCallee();
+    Found |= Callee && Callee->isInvalidDecl();
+    return !Found;
+  }
+  bool VisitValueDecl(ValueDecl *D) {
+    Found |= D->isInvalidDecl() || isInvalidType(D->getType());
+    return !Found;
+  }
+};
+} // namespace
+
 void Sema::CheckSafeCxxFunctionDefinition(FunctionDecl *FD, Stmt *Body) {
-  // As in rustc, code with errors isn't checked: the body may hold
-  // unresolved expressions, and types it uses may have failed to
-  // instantiate, which the CFG builder can't handle (Clang's CFG-based
-  // warnings skip such translation units for the same reason). Errors from
-  // these checks themselves don't count.
-  bool OtherErrors = hasUncompilableErrorOccurred() &&
-                     getDiagnostics().getNumErrors() > NumSafeCxxCheckErrors;
-  if (FD->isImplicit() || OtherErrors ||
+  // As in rustc, a function with errors of its own isn't checked: its body
+  // may hold unresolved expressions, which the CFG builder can't handle.
+  // Nor is one that uses a declaration or type that an error elsewhere left
+  // invalid, such as a class whose instantiation failed. A function with
+  // no errors is checked even when others in the translation unit have
+  // some, as rustc checks each function whose types are correct.
+  if (FD->isImplicit() || FD->isInvalidDecl() ||
       (getCurFunction() && getCurFunction()->hasUnrecoverableErrorOccurred()))
     return;
+  if (hasUncompilableErrorOccurred()) {
+    // An error in the declaration, such as a return type whose lifetime
+    // can't be inferred, comes before the body's error trap.
+    SourceLocation Begin = SourceMgr.getExpansionLoc(FD->getBeginLoc());
+    SourceLocation End = SourceMgr.getExpansionLoc(FD->getEndLoc());
+    for (SourceLocation L : SafeCxxErrorLocs) {
+      if (L.isInvalid())
+        continue;
+      L = SourceMgr.getExpansionLoc(L);
+      if (!SourceMgr.isBeforeInTranslationUnit(L, Begin) &&
+          !SourceMgr.isBeforeInTranslationUnit(End, L))
+        return;
+    }
+    InvalidCodeFinder Finder;
+    Finder.Found = isInvalidType(FD->getReturnType());
+    for (ParmVarDecl *P : FD->parameters())
+      if (!Finder.Found)
+        Finder.VisitValueDecl(P);
+    if (!Finder.Found)
+      Finder.TraverseStmt(Body);
+    if (Finder.Found)
+      return;
+  }
   // A lambda's call operator is finished before its closure class is
   // complete; BuildLambdaExpr calls this again once it is.
   if (const auto *MD = dyn_cast<CXXMethodDecl>(FD);
@@ -1125,17 +1202,18 @@ void Sema::CheckSafeCxxFunctionDefinition(FunctionDecl *FD, Stmt *Body) {
     return;
   if (getLangOpts().SafeCxxDumpMIR)
     MIR->print(llvm::outs(), Context);
+  llvm::SaveAndRestore Checking(SafeCxxChecking, true);
 
   // A local variable declared without an initializer can be given one; the
   // fix is offered once per variable.
   llvm::SmallPtrSet<const VarDecl *, 4> InitFixOffered;
   safecxx::mir::checkInitialization(
       *MIR, [&](const safecxx::mir::UninitializedUse &U) {
-        ++NumSafeCxxCheckErrors;
         auto NoteMoves = [&] {
           for (const auto &M : U.Moves)
             Diag(M.Loc, diag::note_safecxx_moved_here)
-                << U.Decl->getName() << M.Dropped;
+                << (M.Name.empty() ? U.Decl->getName().str() : M.Name)
+                << M.Dropped;
         };
         if (U.S == safecxx::mir::UninitializedUse::ThisBeforeInit) {
           Diag(U.Loc, diag::err_safecxx_this_before_init);
@@ -1194,7 +1272,6 @@ void Sema::CheckSafeCxxFunctionDefinition(FunctionDecl *FD, Stmt *Body) {
   Regions.checkUniversalRegions(
       [&](const safecxx::mir::FreeRegionError &E) {
         Verdict.SubsetErrors.push_back({E.Longer, E.Shorter});
-        ++NumSafeCxxCheckErrors;
         auto Universals = Regions.getUniversalRegions();
         const auto &Longer = Universals[E.Longer];
         const auto &Shorter = Universals[E.Shorter];
@@ -1218,7 +1295,6 @@ void Sema::CheckSafeCxxFunctionDefinition(FunctionDecl *FD, Stmt *Body) {
           Verdict.LoanErrors.push_back(C.Point);
         if (C.Repeat)
           return;
-        ++NumSafeCxxCheckErrors;
         std::string Accessed = safecxx::mir::describePlace(*MIR, C.AccessPlace);
         if (C.ThroughSharedBorrow) {
           Diag(C.Loc, diag::err_safecxx_change_through_shared_borrow)
@@ -3538,19 +3614,11 @@ ExprResult Sema::BuildSafeCxxMatchExpr(
     return ExprError();
 
   // An arm that doesn't complete (a throw, a call to a [[noreturn]]
-  // function such as std2::panic, or a return, break or continue) has no
-  // value; it takes no part in the result type, as in Circle.
+  // function such as std2::panic, a return, break or continue, or a block
+  // that ends in one) has no value; it takes no part in the result type, as
+  // in Circle.
   auto IsThrow = [](const Expr *Body) {
-    const Expr *E = Body->IgnoreParens();
-    if (isa<CXXThrowExpr>(E))
-      return true;
-    if (SafeCxxMatchExpr::getArmJump(E))
-      return true;
-    const auto *CE = dyn_cast<CallExpr>(E);
-    if (!CE || !CE->getType()->isVoidType())
-      return false;
-    const auto *FD = dyn_cast_or_null<FunctionDecl>(CE->getCalleeDecl());
-    return FD && FD->isNoReturn();
+    return SafeCxxMatchExpr::armDiverges(Body);
   };
 
   if (ResultType) {

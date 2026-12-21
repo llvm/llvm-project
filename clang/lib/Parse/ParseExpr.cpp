@@ -981,6 +981,16 @@ Parser::ParseCastExpression(CastParseKind ParseKind, bool isAddressOfOperand,
     ConsumeToken();
     break;
 
+  case tok::kw_return:
+  case tok::kw_break:
+  case tok::kw_continue:
+    // Safe C++: 'return?', 'break?' or 'continue?' cast-expression
+    if (!isSafeCxxUnwrapExpression())
+      goto ExpectedExpression;
+    if (NotPrimaryExpression)
+      *NotPrimaryExpression = true;
+    Res = ParseSafeCxxUnwrapExpression();
+    break;
   case tok::kw_true:
   case tok::kw_false:
     Res = ParseCXXBoolLiteral();
@@ -4092,6 +4102,142 @@ bool Parser::isSafeCxxMatchKeyword() {
   return Tok.isOneOf(tok::l_brace, tok::arrow);
 }
 
+bool Parser::isSafeCxxUnwrapExpression() {
+  return getLangOpts().CPlusPlus &&
+         Tok.isOneOf(tok::kw_return, tok::kw_break, tok::kw_continue) &&
+         NextToken().is(tok::question) &&
+         PP.isSafeCxxFeatureEnabled(Preprocessor::SafeCxxFeature::Safety,
+                                    Tok.getLocation());
+}
+
+ExprResult Parser::ParseSafeCxxUnwrapExpression() {
+  tok::TokenKind JumpKind = Tok.getKind();
+  const char *Spelling = tok::getKeywordSpelling(JumpKind);
+  SourceLocation JumpLoc = ConsumeToken();
+  SourceLocation QuestionLoc = ConsumeToken();
+  // As in a match, the mutable context and an enclosing arm's guard don't
+  // extend into the operand.
+  SafeCxxMutContextReset MutReset(*this);
+  llvm::SaveAndRestore NotGuard(SafeCxxMatchGuard, false);
+
+  ExprResult Operand = ParseCastExpression(CastParseKind::AnyCastExpr);
+  if (Operand.isInvalid())
+    return ExprError();
+  if (!getCurScope()->getFnParent() && !getCurScope()->getBlockParent()) {
+    Diag(JumpLoc, diag::err_safecxx_unwrap_outside_function) << Spelling;
+    return ExprError();
+  }
+  // The arms are built from the operand's alternatives, which a dependent
+  // operand doesn't have yet.
+  if (Operand.get()->isTypeDependent()) {
+    Diag(QuestionLoc, diag::err_safecxx_unwrap_dependent) << Spelling;
+    return ExprError();
+  }
+  // The operand is consumed, as Rust's '?' moves it.
+  if (Operand.get()->isGLValue())
+    Operand = Actions.BuildSafeCxxRelocation(QuestionLoc, Operand.get(),
+                                             /*IsDrop=*/false);
+  if (Operand.isInvalid())
+    return ExprError();
+  QualType T = Operand.get()->getType();
+  const CXXRecordDecl *Choice = T->getAsCXXRecordDecl();
+  ChoiceAlternativeDecl *Unwrap =
+      Choice && Choice->isChoice() ? Actions.getSafeCxxUnwrapAlternative(Choice)
+                                   : nullptr;
+  if (!Unwrap) {
+    Diag(QuestionLoc, diag::err_safecxx_unwrap_operand)
+        << Spelling << T << Operand.get()->getSourceRange();
+    return ExprError();
+  }
+  StmtResult OperandStmt =
+      Actions.ActOnSafeCxxMatchOperand(JumpLoc, Operand.get());
+  if (OperandStmt.isInvalid())
+    return ExprError();
+
+  // The arms, as tokens located at the '?':
+  //   { .u(__v) => rel __v; .a(__v) => return .a(rel __v); .b => return .b; }
+  // where u is the unwrap alternative. break? and continue? leave the loop
+  // instead, dropping the payload: '.a(_) => break;'.
+  SmallVector<Token, 64> Toks;
+  auto Add = [&](tok::TokenKind K, StringRef Name = StringRef()) {
+    Token T;
+    T.startToken();
+    T.setKind(K);
+    T.setLocation(QuestionLoc);
+    T.setLength(1);
+    if (!Name.empty())
+      T.setIdentifierInfo(PP.getIdentifierInfo(Name));
+    Toks.push_back(T);
+  };
+  auto AddArrow = [&] {
+    Add(tok::equal);
+    Add(tok::greater);
+  };
+  const char *Var = "__unwrapped";
+  Add(tok::l_brace);
+  for (Decl *D : Choice->decls()) {
+    auto *Alt = dyn_cast<ChoiceAlternativeDecl>(D);
+    if (!Alt)
+      continue;
+    StringRef Name = Alt->getName();
+    Add(tok::period);
+    Add(tok::identifier, Name);
+    if (Alt == Unwrap) {
+      if (Alt->hasPayload()) {
+        Add(tok::l_paren);
+        Add(tok::identifier, Var);
+        Add(tok::r_paren);
+        AddArrow();
+        Add(tok::identifier, "rel");
+        Add(tok::identifier, Var);
+      } else {
+        AddArrow();
+        Add(tok::kw_void, "void");
+        Add(tok::l_paren);
+        Add(tok::r_paren);
+      }
+      Add(tok::semi);
+      continue;
+    }
+    if (JumpKind != tok::kw_return) {
+      if (Alt->hasPayload()) {
+        Add(tok::l_paren);
+        Add(tok::identifier, "_");
+        Add(tok::r_paren);
+      }
+      AddArrow();
+      Add(JumpKind, Spelling);
+      Add(tok::semi);
+      continue;
+    }
+    if (Alt->hasPayload()) {
+      Add(tok::l_paren);
+      Add(tok::identifier, Var);
+      Add(tok::r_paren);
+    }
+    AddArrow();
+    Add(tok::kw_return, "return");
+    Add(tok::period);
+    Add(tok::identifier, Name);
+    if (Alt->hasPayload()) {
+      Add(tok::l_paren);
+      Add(tok::identifier, "rel");
+      Add(tok::identifier, Var);
+      Add(tok::r_paren);
+    }
+    Add(tok::semi);
+  }
+  Add(tok::r_brace);
+  // The current token comes after the injected ones.
+  Toks.push_back(Tok);
+  PP.EnterTokenStream(Toks, /*DisableMacroExpansion=*/true,
+                      /*IsReinject=*/true);
+  ConsumeAnyToken();
+  return ParseSafeCxxMatchArms(JumpLoc, QuestionLoc, OperandStmt.get(),
+                               QuestionLoc, SourceLocation(),
+                               /*ResultType=*/nullptr, /*Invalid=*/false);
+}
+
 ExprResult Parser::ParseSafeCxxMatchExpression() {
   SourceLocation MatchLoc = ConsumeToken();
   BalancedDelimiterTracker Parens(*this, tok::l_paren);
@@ -4151,6 +4297,18 @@ ExprResult Parser::ParseSafeCxxMatchExpression() {
     }
   }
 
+  return ParseSafeCxxMatchArms(MatchLoc, Parens.getOpenLocation(),
+                               OperandStmt.get(), Parens.getCloseLocation(),
+                               ArrowLoc, ResultType, Invalid);
+}
+
+ExprResult Parser::ParseSafeCxxMatchArms(SourceLocation MatchLoc,
+                                         SourceLocation LParenLoc,
+                                         Stmt *OperandStmt,
+                                         SourceLocation RParenLoc,
+                                         SourceLocation ArrowLoc,
+                                         TypeSourceInfo *ResultType,
+                                         bool Invalid) {
   BalancedDelimiterTracker Braces(*this, tok::l_brace);
   if (Braces.expectAndConsume())
     return ExprError();
@@ -4165,7 +4323,7 @@ ExprResult Parser::ParseSafeCxxMatchExpression() {
       Invalid = true;
     };
     SafeCxxMatchExpr::Arm Arm{};
-    if (ParseSafeCxxMatchArmHead(OperandStmt.get(), Arm)) {
+    if (ParseSafeCxxMatchArmHead(OperandStmt, Arm)) {
       SkipArm();
       continue;
     }
@@ -4212,6 +4370,35 @@ ExprResult Parser::ParseSafeCxxMatchExpression() {
         Invalid = true;
         continue;
       }
+    } else if (Tok.is(tok::l_brace)) {
+      // A block arm, as in Rust: a statement expression, whose value is
+      // that of its last statement. The ';' after it may be left out.
+      if (!getCurScope()->getFnParent() && !getCurScope()->getBlockParent()) {
+        Diag(Tok, diag::err_safecxx_match_block_outside_function);
+        SkipUntil(tok::r_brace);
+        TryConsumeToken(tok::semi);
+        Invalid = true;
+        continue;
+      }
+      SourceLocation LBraceLoc = Tok.getLocation();
+      Actions.ActOnStartStmtExpr();
+      StmtResult Compound = [&] {
+        llvm::SaveAndRestore InBlockArm(SafeCxxBlockArm, true);
+        return ParseCompoundStatement(/*isStmtExpr=*/true);
+      }();
+      if (Compound.isInvalid()) {
+        Actions.ActOnStmtExprError();
+        TryConsumeToken(tok::semi);
+        Invalid = true;
+        continue;
+      }
+      Body = Actions.ActOnStmtExpr(getCurScope(), LBraceLoc, Compound.get(),
+                                   PrevTokLocation);
+      TryConsumeToken(tok::semi);
+      if (Body.isInvalid()) {
+        Invalid = true;
+        continue;
+      }
     } else {
       Body = ParseExpression();
       if (Body.isInvalid()) {
@@ -4230,8 +4417,7 @@ ExprResult Parser::ParseSafeCxxMatchExpression() {
     return ExprError();
 
   return Actions.BuildSafeCxxMatchExpr(
-      MatchLoc, Parens.getOpenLocation(), OperandStmt.get(),
-      Parens.getCloseLocation(), ArrowLoc, ResultType,
+      MatchLoc, LParenLoc, OperandStmt, RParenLoc, ArrowLoc, ResultType,
       Braces.getOpenLocation(), Arms, /*Concise=*/false,
       Braces.getCloseLocation());
 }

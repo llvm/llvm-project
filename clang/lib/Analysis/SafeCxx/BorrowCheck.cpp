@@ -34,6 +34,7 @@
 #include "clang/AST/Attr.h"
 #include "clang/AST/Decl.h"
 #include "clang/AST/DeclCXX.h"
+#include "clang/AST/DeclTemplate.h"
 #include "clang/AST/Expr.h"
 #include "llvm/ADT/BitVector.h"
 #include "llvm/ADT/DenseMap.h"
@@ -605,6 +606,11 @@ std::string safecxx::mir::describePlace(const Body &B, const Place &P) {
         ++PendingDerefs;
         continue;
       }
+      // The elements of an array `[T; N]` are its implicit member
+      // `T __elems[N]`; `a[i]` is written without it.
+      if (Proj.Member->isImplicit() &&
+          isSafeCxxArrayRecord(Proj.Member->getParent()))
+        continue;
       // `c.b` names the payload of a choice's alternative b, which is a
       // member of the choice's implicit storage member. A read of the tag
       // is a read of the choice.
