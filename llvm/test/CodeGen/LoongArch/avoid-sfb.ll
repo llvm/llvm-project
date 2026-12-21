@@ -1113,5 +1113,59 @@ exit:
   ret void
 }
 
+;; 64-byte overlapping copy loop: all the copies must be broken, whatever the
+;; number of instructions added by the first ones.
+define void @overlap_copy_64(ptr %buf, i64 %n) {
+; LSX-LABEL: overlap_copy_64:
+; LSX:       # %bb.0: # %entry
+; LSX-NEXT:    move $a2, $zero
+; LSX-NEXT:    .p2align 4, , 16
+; LSX-NEXT:  .LBB25_1: # %loop
+; LSX-NEXT:    # =>This Inner Loop Header: Depth=1
+; LSX-NEXT:    vld $vr0, $a0, 48
+; LSX-NEXT:    vld $vr1, $a0, 32
+; LSX-NEXT:    vld $vr2, $a0, 16
+; LSX-NEXT:    vld $vr3, $a0, 0
+; LSX-NEXT:    vst $vr0, $a0, 120
+; LSX-NEXT:    vst $vr1, $a0, 104
+; LSX-NEXT:    vst $vr2, $a0, 88
+; LSX-NEXT:    vst $vr3, $a0, 72
+; LSX-NEXT:    addi.d $a2, $a2, 1
+; LSX-NEXT:    addi.d $a0, $a0, 64
+; LSX-NEXT:    bltu $a2, $a1, .LBB25_1
+; LSX-NEXT:  # %bb.2: # %exit
+; LSX-NEXT:    ret
+; LASX-LABEL: overlap_copy_64:
+; LASX:       # %bb.0: # %entry
+; LASX-NEXT:    move $a2, $zero
+; LASX-NEXT:    .p2align 4, , 16
+; LASX-NEXT:  .LBB25_1: # %loop
+; LASX-NEXT:    # =>This Inner Loop Header: Depth=1
+; LASX-NEXT:    xvld $xr0, $a0, 32
+; LASX-NEXT:    xvld $xr1, $a0, 0
+; LASX-NEXT:    xvst $xr0, $a0, 104
+; LASX-NEXT:    xvst $xr1, $a0, 72
+; LASX-NEXT:    addi.d $a2, $a2, 1
+; LASX-NEXT:    addi.d $a0, $a0, 64
+; LASX-NEXT:    bltu $a2, $a1, .LBB25_1
+; LASX-NEXT:  # %bb.2: # %exit
+; LASX-NEXT:    ret
+entry:
+  br label %loop
+
+loop:
+  %i = phi i64 [ 0, %entry ], [ %i.next, %loop ]
+  %p = phi ptr [ %buf, %entry ], [ %p.next, %loop ]
+  %d = getelementptr inbounds i8, ptr %p, i64 72
+  call void @llvm.memcpy.p0.p0.i64(ptr align 1 %d, ptr align 1 %p, i64 64, i1 false)
+  %p.next = getelementptr inbounds nuw i8, ptr %p, i64 64
+  %i.next = add i64 %i, 1
+  %c = icmp ult i64 %i.next, %n
+  br i1 %c, label %loop, label %exit
+
+exit:
+  ret void
+}
+
 declare void @llvm.memcpy.p0.p0.i64(ptr, ptr, i64, i1)
 declare void @llvm.memmove.p0.p0.i64(ptr, ptr, i64, i1)
