@@ -17,7 +17,6 @@
 #include "llvm/ADT/CachedHashString.h"
 #include "llvm/ADT/DenseSet.h"
 #include "llvm/ADT/StringExtras.h"
-#include "llvm/ADT/TinyPtrVector.h"
 #include "llvm/Object/ELF.h"
 #include "llvm/Support/Compiler.h"
 
@@ -57,6 +56,8 @@ struct RelaxAux {
   // For relocations[i], the actual type is relocTypes[i].
   std::unique_ptr<RelType[]> relocTypes;
   SmallVector<uint32_t, 0> writes;
+  // The section size before relaxation.
+  uint64_t origSize = 0;
 
   JumpInstrMod jumpInstrMod;
 };
@@ -166,8 +167,15 @@ public:
 
   // Members above are frequently accessed and fit in a cache line.
 
-  StringRef name;
+  const char *nameData;
   uint32_t entsize;
+  uint32_t nameSize;
+
+  StringRef name() const { return {nameData, nameSize}; }
+  void setName(StringRef s) {
+    nameData = s.data();
+    nameSize = s.size();
+  }
 
   // Getter when the dynamic type is ObjFile.
   ObjFile *getFile() const;
@@ -193,22 +201,7 @@ public:
   void markLive() { partition = 1; }
   void markDead() { partition = 0; }
 
-  // Used by --optimize-bb-jumps and RISC-V linker relaxation temporarily to
-  // indicate the number of bytes which is not counted in the size. This should
-  // be reset to zero after uses.
-  uint32_t bytesDropped = 0;
-
-  void drop_back(unsigned num) {
-    assert(bytesDropped + num < 256);
-    bytesDropped += num;
-  }
-
-  void trim() {
-    if (bytesDropped) {
-      size -= bytesDropped;
-      bytesDropped = 0;
-    }
-  }
+  void drop_back(unsigned num) { size -= num; }
 
   ArrayRef<uint8_t> content() const {
     return ArrayRef<uint8_t>(content_, size);
@@ -219,19 +212,12 @@ public:
     return content();
   }
 
-  // The section index of the next member if this section is in a group, or 0.
-  // This is used by --gc-sections.
-  uint32_t nextInSectionGroup = 0;
-
   template <class ELFT> RelsOrRelas<ELFT> relsOrRelas() const;
 
   // Return the relocations of this section in the ELF64LE RELA layout: in
   // place for an ELF64LE SHT_RELA section, otherwise decoded into `storage`.
   // r_addend is 0 for SHT_REL relocations.
-  ArrayRef<Rela> relas(llvm::SmallVectorImpl<Rela> &storage) const;
-
-  // InputSections that are dependent on us (reverse dependency for GC)
-  llvm::TinyPtrVector<InputSection *> dependentSections;
+  ArrayRef<Elf_Rela> relas(llvm::SmallVectorImpl<Elf_Rela> &storage) const;
 
   // Returns the size of this section (even if this is a common or BSS.)
   size_t getSize() const;
@@ -242,6 +228,13 @@ public:
   // Null for a section without a header (e.g. a synthetic section).
   RelaxAux *relaxAux() const;
   void setRelaxAux(RelaxAux *aux);
+
+  // InputSections that are dependent on us (reverse dependency for GC)
+  ArrayRef<InputSection *> dependentSections() const;
+
+  // The next member if this section is in a group, or null. This is used by
+  // --gc-sections.
+  InputSection *nextInSectionGroup() const;
 
   InputSection *getLinkOrderDep() const;
 
@@ -307,7 +300,7 @@ public:
   void replace(InputSection *other);
 
 private:
-  template <typename ELFT> void parseCompressedHeader(Ctx &);
+  void parseCompressedHeader(Ctx &);
   void decompress() const;
 
   template <class ELFT, class RelTy> void copyRelocations(Ctx &, uint8_t *buf);
@@ -445,7 +438,7 @@ public:
 };
 
 #ifndef _WIN32
-static_assert(sizeof(InputSection) <= 120, "InputSection is too big");
+static_assert(sizeof(InputSection) <= 96, "InputSection is too big");
 #endif
 
 class SyntheticSection : public InputSection {
@@ -478,7 +471,7 @@ inline bool isStaticRelSecType(uint32_t type) {
 
 inline bool isDebugSection(const InputSection &sec) {
   return (sec.flags & llvm::ELF::SHF_ALLOC) == 0 &&
-         sec.name.starts_with(".debug");
+         sec.name().starts_with(".debug");
 }
 
 std::string toStr(elf::Ctx &, const elf::InputSection *);

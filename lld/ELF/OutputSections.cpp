@@ -139,7 +139,7 @@ void OutputSection::commitSection(InputSection *isec) {
         // https://github.com/ClangBuiltLinux/linux/issues/1597) rely on the
         // behavior. Other types get an error.
         if (type != SHT_NOBITS) {
-          Err(ctx) << "section type mismatch for " << isec->name << "\n>>> "
+          Err(ctx) << "section type mismatch for " << isec->name() << "\n>>> "
                    << isec << ": "
                    << getELFSectionTypeName(ctx.arg.emachine, isec->type)
                    << "\n>>> output section " << name << ": "
@@ -239,7 +239,7 @@ void OutputSection::finalizeInputSections() {
       });
       if (i == mergeSections.end()) {
         MergeSyntheticSection *syn = createMergeSynthetic(
-            ctx, s->name, ms->type, ms->flags, ms->addralign());
+            ctx, s->name(), ms->type, ms->flags, ms->addralign());
         mergeSections.push_back(syn);
         i = std::prev(mergeSections.end());
         syn->entsize = ms->entsize;
@@ -814,7 +814,7 @@ static bool compCtors(const InputSection *a, const InputSection *b) {
   bool endB = isCrt(b->file->getName(), "crtend");
   if (endA != endB)
     return endB;
-  return getPriority(a->name) > getPriority(b->name);
+  return getPriority(a->name()) > getPriority(b->name());
 }
 
 // Sorts input sections by the special rules for .ctors and .dtors.
@@ -876,7 +876,7 @@ elf::getInputSections(const OutputSection &os,
 // For more detail, read the section of the GCC's manual about init_priority.
 void OutputSection::sortInitFini() {
   // Sort sections by priority.
-  sort([](InputSection *s) { return getPriority(s->name); });
+  sort([](InputSection *s) { return getPriority(s->name()); });
 }
 
 std::array<uint8_t, 4> OutputSection::getFiller(Ctx &ctx) {
@@ -911,7 +911,7 @@ void OutputSection::checkDynRelAddends(Ctx &ctx) {
         !is_contained({ELF::SHT_REL, ELF::SHT_RELA, ELF::SHT_RELR},
                       sections[i]->type))
       return;
-    const auto *sec = cast<RelocationBaseSection>(sections[i]);
+    const auto *sec = cast<RelocationSection>(sections[i]);
     if (!sec)
       return;
     for (const DynamicReloc &rel : sec->relocs) {

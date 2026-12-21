@@ -280,72 +280,6 @@ KMP_PREFIX_UNDERSCORE(\proc):
 # endif
 #endif // KMP_ARCH_AARCH64 || KMP_ARCH_AARCH64_32 || KMP_ARCH_ARM
 
-.macro COMMON name, size, align_power
-#if KMP_OS_DARWIN
-	.comm \name, \size
-#elif KMP_OS_WINDOWS
-	.comm \name, \size, \align_power
-#else // !KMP_OS_DARWIN && !KMP_OS_WINDOWS
-	.comm \name, \size, (1<<(\align_power))
-#endif
-.endm
-
-// -----------------------------------------------------------------------
-// data
-// -----------------------------------------------------------------------
-
-#ifdef KMP_GOMP_COMPAT
-
-// Support for unnamed common blocks.
-//
-// Because the symbol ".gomp_critical_user_" contains a ".", we have to
-// put this stuff in assembly.
-
-# if KMP_ARCH_X86
-#  if KMP_OS_DARWIN
-        .data
-        .comm .gomp_critical_user_,32
-        .data
-        .globl ___kmp_unnamed_critical_addr
-___kmp_unnamed_critical_addr:
-        .long .gomp_critical_user_
-#  else /* Linux* OS */
-        .data
-        .comm .gomp_critical_user_,32,8
-        .data
-	ALIGN 4
-        .global __kmp_unnamed_critical_addr
-__kmp_unnamed_critical_addr:
-        .4byte .gomp_critical_user_
-        .type __kmp_unnamed_critical_addr,@object
-        .size __kmp_unnamed_critical_addr,4
-#  endif /* KMP_OS_DARWIN */
-# endif /* KMP_ARCH_X86 */
-
-# if KMP_ARCH_X86_64
-#  if KMP_OS_DARWIN
-        .data
-        .comm .gomp_critical_user_,32
-        .data
-        .globl ___kmp_unnamed_critical_addr
-___kmp_unnamed_critical_addr:
-        .quad .gomp_critical_user_
-#  else /* Linux* OS */
-        .data
-        .comm .gomp_critical_user_,32,8
-        .data
-	ALIGN 8
-        .global __kmp_unnamed_critical_addr
-__kmp_unnamed_critical_addr:
-        .8byte .gomp_critical_user_
-        .type __kmp_unnamed_critical_addr,@object
-        .size __kmp_unnamed_critical_addr,8
-#  endif /* KMP_OS_DARWIN */
-# endif /* KMP_ARCH_X86_64 */
-
-#endif /* KMP_GOMP_COMPAT */
-
-
 #if KMP_ARCH_X86
 
 // -----------------------------------------------------------------------
@@ -354,8 +288,6 @@ __kmp_unnamed_critical_addr:
 // -----------------------------------------------------------------------
 
 	.ident "Intel Corporation"
-	.data
-	ALIGN 4
 // void
 // __kmp_x86_pause( void );
 
@@ -484,11 +416,7 @@ KMP_LABEL(invoke_3):
 // mark_description "Intel Corporation";
 	.ident "Intel Corporation"
 // --	.file "z_Linux_asm.S"
-	.data
-	ALIGN 4
 
-// To prevent getting our code into .data section .text added to every routine
-// definition for x86_64.
 //------------------------------------------------------------------------
 // int
 // __kmp_invoke_microtask( void (*pkfn) (int gtid, int tid, ...),
@@ -2220,44 +2148,6 @@ __kmp_invoke_microtask:
 # undef KMP_SPARC_STPTR
 
 #endif /* KMP_ARCH_SPARC32 || KMP_ARCH_SPARC64 */
-
-#if KMP_ARCH_ARM || KMP_ARCH_MIPS || KMP_ARCH_PPC || KMP_ARCH_AARCH64_32 || KMP_ARCH_SPARC32
-#ifndef KMP_PREFIX_UNDERSCORE
-# define KMP_PREFIX_UNDERSCORE(x) x
-#endif
-    .data
-    COMMON .gomp_critical_user_, 32, 3
-    .data
-    .align 4
-    .global KMP_PREFIX_UNDERSCORE(__kmp_unnamed_critical_addr)
-KMP_PREFIX_UNDERSCORE(__kmp_unnamed_critical_addr):
-    .4byte .gomp_critical_user_
-#ifdef __ELF__
-    .type KMP_PREFIX_UNDERSCORE(__kmp_unnamed_critical_addr),%object
-    .size KMP_PREFIX_UNDERSCORE(__kmp_unnamed_critical_addr),4
-#endif
-#endif /* KMP_ARCH_ARM || KMP_ARCH_MIPS || KMP_ARCH_AARCH64_32 || KMP_ARCH_SPARC32 */
-
-#if KMP_ARCH_PPC64 || KMP_ARCH_AARCH64 || KMP_ARCH_MIPS64 ||                   \
-    KMP_ARCH_RISCV64 || KMP_ARCH_LOONGARCH64 || KMP_ARCH_VE ||                 \
-    KMP_ARCH_S390X || KMP_ARCH_SPARC64
-#ifndef KMP_PREFIX_UNDERSCORE
-# define KMP_PREFIX_UNDERSCORE(x) x
-#endif
-    .data
-    COMMON .gomp_critical_user_, 32, 3
-    .data
-    .align 8
-    .global KMP_PREFIX_UNDERSCORE(__kmp_unnamed_critical_addr)
-KMP_PREFIX_UNDERSCORE(__kmp_unnamed_critical_addr):
-    .8byte .gomp_critical_user_
-#ifdef __ELF__
-    .type KMP_PREFIX_UNDERSCORE(__kmp_unnamed_critical_addr),%object
-    .size KMP_PREFIX_UNDERSCORE(__kmp_unnamed_critical_addr),8
-#endif
-#endif /* KMP_ARCH_PPC64 || KMP_ARCH_AARCH64 || KMP_ARCH_MIPS64 ||
-          KMP_ARCH_RISCV64 || KMP_ARCH_LOONGARCH64 || KMP_ARCH_VE || 
-          KMP_ARCH_S390X || KMP_ARCH_SPARC64 */
 
 #if KMP_OS_LINUX
 # if KMP_ARCH_ARM || KMP_ARCH_AARCH64

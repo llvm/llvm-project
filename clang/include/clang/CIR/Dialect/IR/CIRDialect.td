@@ -77,6 +77,8 @@ defset list<CIR_NamedAttr> CIR_NamedAttrs = {
   def CIR_GlobalDtorsAttrName : CIR_NamedAttr<"cir.global_dtors">;
   def CIR_OffloadContainerAttrName : CIR_NamedUnitAttr<"cir.offload.container">;
   def CIR_OffloadKindAttrName : CIR_NamedAttr<"cir.offload.kind">;
+  def CIR_OffloadSourceNameAttrName
+      : CIR_NamedAttr<"cir.offload.source_name">;
   def CIR_OperandSegmentSizesAttrName : CIR_NamedAttr<"operandSegmentSizes">;
   def CIR_NoCallerSavedRegsAttrName
       : CIR_NamedUnitAttr<"no_caller_saved_registers">;

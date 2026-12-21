@@ -39,8 +39,8 @@ public:
   void writePltHeader(uint8_t *buf) const override;
   void writePlt(uint8_t *buf, const Symbol &sym,
                 uint64_t pltEntryAddr) const override;
-  void scanSectionImpl(InputSection &, ArrayRef<ELF64LE::Rela>, unsigned shard);
-  void scanSection(InputSection &, unsigned shard) override;
+  void scanSectionImpl(InputSection &, ArrayRef<Elf_Rela>,
+                       unsigned shard) override;
   RelType getDynRel(RelType type) const override;
   RelExpr getRelExpr(RelType type, const Symbol &s,
                      const uint8_t *loc) const override;
@@ -337,7 +337,7 @@ RelExpr RISCV::getRelExpr(const RelType type, const Symbol &s,
   }
 }
 
-void RISCV::scanSectionImpl(InputSection &sec, ArrayRef<ELF64LE::Rela> rels,
+void RISCV::scanSectionImpl(InputSection &sec, ArrayRef<Elf_Rela> rels,
                             unsigned shard) {
   RelocScan rs(ctx, &sec, shard);
   // Many relocations end up in sec.relocations.
@@ -497,10 +497,6 @@ void RISCV::scanSectionImpl(InputSection &sec, ArrayRef<ELF64LE::Rela> rels,
                     [](const Relocation &lhs, const Relocation &rhs) {
                       return lhs.offset < rhs.offset;
                     });
-}
-
-void RISCV::scanSection(InputSection &sec, unsigned shard) {
-  elf::scanSection1(*this, sec, shard);
 }
 
 void RISCV::relocate(uint8_t *loc, const Relocation &rel, uint64_t val) const {
@@ -859,6 +855,7 @@ void elf::initSymbolAnchors(Ctx &ctx) {
       if (!sec->shndx)
         continue;
       auto *aux = make<RelaxAux>();
+      aux->origSize = sec->size;
       sec->setRelaxAux(aux);
       if (sec->relocs().size()) {
         aux->relocDeltas = std::make_unique<uint32_t[]>(sec->relocs().size());
@@ -1115,7 +1112,7 @@ static bool relax(Ctx &ctx, int pass, InputSection &sec) {
   // Inform assignAddresses that the size has changed.
   if (!isUInt<32>(delta))
     Err(ctx) << "section size decrease is too large: " << delta;
-  sec.bytesDropped = delta;
+  sec.size = aux.origSize - delta;
   return changed;
 }
 
@@ -1146,8 +1143,8 @@ bool RISCV::relaxOnce(int pass) const {
 // If the section alignment is >= 4, advance `dot` to insert NOPs and synthesize
 // an ALIGN relocation. Otherwise, return false to use default handling.
 bool RISCV::synthesizeAlignForInput(uint64_t &dot, InputSection *sec) {
-  SmallVector<ELF64LE::Rela, 0> storage;
-  ArrayRef<ELF64LE::Rela> rels = sec->relas(storage);
+  SmallVector<Elf_Rela, 0> storage;
+  ArrayRef<Elf_Rela> rels = sec->relas(storage);
   if (!baseSec) {
     // Record the first input section with RELAX relocations. We will synthesize
     // ALIGN relocations here.
@@ -1163,7 +1160,7 @@ bool RISCV::synthesizeAlignForInput(uint64_t &dot, InputSection *sec) {
     // offset 0 from older assemblers do not suppress synthesis (e.g.
     // `.p2align 2; .option norelax; nop; .p2align 3` does not suppress
     // synthesized `.p2align 3`).
-    bool covered = llvm::any_of(rels, [&](const ELF64LE::Rela &rel) {
+    bool covered = llvm::any_of(rels, [&](const Elf_Rela &rel) {
       if (rel.r_offset != 0 || rel.getType(false) != R_RISCV_ALIGN)
         return false;
       return !sec->implicitAddends &&
@@ -1185,8 +1182,8 @@ template <class ELFT> void RISCV::finalizeSynthesizeAligns() {
   // rels is read from the file, so rewrite the relocation section in place.
   auto *f = cast<ObjFile>(baseSec->file);
   auto *relSec = f->getSections()[baseSec->relSecIdx];
-  SmallVector<ELF64LE::Rela, 0> storage;
-  ArrayRef<ELF64LE::Rela> rels = baseSec->relas(storage);
+  SmallVector<Elf_Rela, 0> storage;
+  ArrayRef<Elf_Rela> rels = baseSec->relas(storage);
   baseSec = nullptr;
 
   // Allocate buffer for original and synthesized relocations in RELA format.
@@ -1255,7 +1252,7 @@ void RISCV::finalizeRelax(int passes) const {
         continue;
 
       MutableArrayRef<Relocation> rels = sec->relocs();
-      ArrayRef<uint8_t> old = sec->content();
+      ArrayRef<uint8_t> old(sec->content_, aux.origSize);
       size_t newSize = old.size() - aux.relocDeltas[rels.size() - 1];
       size_t writesIdx = 0;
       uint8_t *p = ctx.bAlloc.Allocate<uint8_t>(newSize);
@@ -1263,7 +1260,6 @@ void RISCV::finalizeRelax(int passes) const {
       int64_t delta = 0;
       sec->content_ = p;
       sec->size = newSize;
-      sec->bytesDropped = 0;
 
       // Update section content: remove NOPs for R_RISCV_ALIGN and rewrite
       // instructions for relaxed relocations.
@@ -1408,7 +1404,7 @@ static void mergeAtomic(Ctx &ctx, DenseMap<unsigned, unsigned>::iterator it,
     return;
 
   auto reportAbiError = [&]() {
-    Err(ctx) << "atomic abi mismatch for " << oldSection->name << "\n>>> "
+    Err(ctx) << "atomic abi mismatch for " << oldSection->name() << "\n>>> "
              << oldSection << ": atomic_abi=" << static_cast<unsigned>(oldTag)
              << "\n>>> " << newSection
              << ": atomic_abi=" << static_cast<unsigned>(newTag);
@@ -1423,7 +1419,7 @@ static void mergeAtomic(Ctx &ctx, DenseMap<unsigned, unsigned>::iterator it,
     case RISCVAtomicAbiTag::A7:
       return;
     };
-    Err(ctx) << "unknown atomic abi for " << section->name << "\n>>> "
+    Err(ctx) << "unknown atomic abi for " << section->name() << "\n>>> "
              << section << ": atomic_abi=" << static_cast<unsigned>(tag);
   };
   switch (oldTag) {

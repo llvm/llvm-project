@@ -1,0 +1,162 @@
+// RUN: cir-opt %s -verify-diagnostics -split-input-file
+
+!u8i = !cir.int<u, 8>
+!rec_E = !cir.struct<"E" {pad !u8i}>
+!rec_Tmp = !cir.struct<"Tmp" {pad !u8i}>
+
+module {
+
+cir.func private @_ZN3TmpC1Ev(!cir.ptr<!rec_Tmp>)
+cir.func private @_ZN3TmpD1Ev(!cir.ptr<!rec_Tmp>) attributes {nothrow}
+cir.func private @_ZN1EC1ERKS_RK3Tmp(!cir.ptr<!rec_E>, !cir.ptr<!rec_E>, !cir.ptr<!rec_Tmp>)
+
+// A normal-only cleanup scope is allowed in a catch-copy thunk.
+cir.func linkonce_odr hidden @normal_cleanup_ok(
+    %arg0: !cir.ptr<!rec_E>, %arg1: !cir.ptr<!rec_E>)
+    attributes {cir.eh.catch_copy_thunk} {
+  %0 = cir.alloca "ref.tmp0" align(1) : !cir.ptr<!rec_Tmp>
+  cir.call @_ZN3TmpC1Ev(%0) : (!cir.ptr<!rec_Tmp>) -> ()
+  cir.cleanup.scope {
+    cir.call @_ZN1EC1ERKS_RK3Tmp(%arg0, %arg1, %0)
+        : (!cir.ptr<!rec_E>, !cir.ptr<!rec_E>, !cir.ptr<!rec_Tmp>) -> ()
+    cir.yield
+  } cleanup normal {
+    cir.call @_ZN3TmpD1Ev(%0) nothrow : (!cir.ptr<!rec_Tmp>) -> ()
+    cir.yield
+  }
+  cir.return
+}
+
+}
+
+// -----
+
+!u8i = !cir.int<u, 8>
+!rec_E = !cir.struct<"E" {pad !u8i}>
+!rec_Tmp = !cir.struct<"Tmp" {pad !u8i}>
+
+module {
+
+cir.func private @_ZN3TmpC1Ev(!cir.ptr<!rec_Tmp>)
+cir.func private @_ZN3TmpD1Ev(!cir.ptr<!rec_Tmp>) attributes {nothrow}
+cir.func private @_ZN1EC1ERKS_RK3Tmp(!cir.ptr<!rec_E>, !cir.ptr<!rec_E>, !cir.ptr<!rec_Tmp>)
+
+cir.func linkonce_odr hidden @eh_cleanup(
+    %arg0: !cir.ptr<!rec_E>, %arg1: !cir.ptr<!rec_E>)
+    attributes {cir.eh.catch_copy_thunk} {
+  %0 = cir.alloca "ref.tmp0" align(1) : !cir.ptr<!rec_Tmp>
+  cir.call @_ZN3TmpC1Ev(%0) : (!cir.ptr<!rec_Tmp>) -> ()
+  // expected-error @below {{'cir.cleanup.scope' op not allowed in a function with the 'cir.eh.catch_copy_thunk' attribute}}
+  cir.cleanup.scope {
+    cir.call @_ZN1EC1ERKS_RK3Tmp(%arg0, %arg1, %0)
+        : (!cir.ptr<!rec_E>, !cir.ptr<!rec_E>, !cir.ptr<!rec_Tmp>) -> ()
+    cir.yield
+  } cleanup all {
+    cir.call @_ZN3TmpD1Ev(%0) nothrow : (!cir.ptr<!rec_Tmp>) -> ()
+    cir.yield
+  }
+  cir.return
+}
+
+}
+
+// -----
+
+!u8i = !cir.int<u, 8>
+!rec_E = !cir.struct<"E" {pad !u8i}>
+
+module {
+
+cir.func private @_ZN1EC1ERKS_(!cir.ptr<!rec_E>, !cir.ptr<!rec_E>)
+
+cir.func linkonce_odr hidden @try_op(
+    %arg0: !cir.ptr<!rec_E>, %arg1: !cir.ptr<!rec_E>)
+    attributes {cir.eh.catch_copy_thunk} {
+  // expected-error @below {{'cir.try' op not allowed in a function with the 'cir.eh.catch_copy_thunk' attribute}}
+  cir.try {
+    cir.call @_ZN1EC1ERKS_(%arg0, %arg1)
+        : (!cir.ptr<!rec_E>, !cir.ptr<!rec_E>) -> ()
+    cir.yield
+  } catch all (%eh_token : !cir.eh_token) {
+    cir.eh.terminate %eh_token : !cir.eh_token
+  }
+  cir.return
+}
+
+}
+
+// -----
+
+!u8i = !cir.int<u, 8>
+!rec_E = !cir.struct<"E" {pad !u8i}>
+
+module {
+
+cir.func private @_ZN1EC1ERKS_(!cir.ptr<!rec_E>, !cir.ptr<!rec_E>)
+
+cir.func linkonce_odr hidden @flat_unwind_edge(
+    %arg0: !cir.ptr<!rec_E>, %arg1: !cir.ptr<!rec_E>)
+    attributes {cir.eh.catch_copy_thunk} {
+  // expected-error @below {{'cir.try_call' op not allowed in a function with the 'cir.eh.catch_copy_thunk' attribute}}
+  cir.try_call @_ZN1EC1ERKS_(%arg0, %arg1) ^bb1, ^bb2
+      : (!cir.ptr<!rec_E>, !cir.ptr<!rec_E>) -> ()
+^bb1:
+  cir.return
+^bb2:
+  %0 = cir.eh.initiate : !cir.eh_token
+  cir.eh.terminate %0 : !cir.eh_token
+}
+
+}
+
+// -----
+
+!u8i = !cir.int<u, 8>
+!rec_E = !cir.struct<"E" {pad !u8i}>
+!rec_S = !cir.struct<"S" {pad !u8i}>
+
+module {
+
+cir.func private @ctor(!cir.ptr<!rec_S>)
+cir.func private @operatorBool(!cir.ptr<!rec_S>) -> !cir.bool
+cir.func private @dtor(!cir.ptr<!rec_S>) func_info<#cir.cxx_dtor<!rec_S>>
+    attributes {nothrow}
+
+cir.func linkonce_odr hidden @loop_eh_cleanup(
+    %arg0: !cir.ptr<!rec_E>, %arg1: !cir.ptr<!rec_E>)
+    attributes {cir.eh.catch_copy_thunk} {
+  %s = cir.alloca "s" align(1) init : !cir.ptr<!rec_S>
+  // expected-error @below {{'cir.while' op not allowed in a function with the 'cir.eh.catch_copy_thunk' attribute}}
+  cir.while {
+    cir.call @ctor(%s) : (!cir.ptr<!rec_S>) -> ()
+    %cond = cir.call @operatorBool(%s) : (!cir.ptr<!rec_S>) -> !cir.bool
+    cir.condition(%cond)
+  } do {
+    cir.yield
+  } cleanup all {
+    cir.call @dtor(%s) nothrow : (!cir.ptr<!rec_S>) -> ()
+    cir.yield
+  }
+  cir.return
+}
+
+}
+
+// -----
+
+// expected-error @below {{'builtin.module' op expects 'cir.eh.catch_copy_thunk' attribute to be attached to 'cir.func'}}
+module attributes {cir.eh.catch_copy_thunk} {
+}
+
+// -----
+
+!u8i = !cir.int<u, 8>
+!rec_E = !cir.struct<"E" {pad !u8i}>
+
+module {
+
+// expected-error @below {{'cir.func' op expects 'cir.eh.catch_copy_thunk' to be a unit attribute}}
+cir.func private @not_unit(!cir.ptr<!rec_E>, !cir.ptr<!rec_E>)
+    attributes {cir.eh.catch_copy_thunk = 1 : i32}
+
+}

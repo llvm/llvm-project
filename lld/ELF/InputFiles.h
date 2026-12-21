@@ -15,6 +15,7 @@
 #include "lld/Common/LLVM.h"
 #include "lld/Common/Reproduce.h"
 #include "llvm/ADT/DenseSet.h"
+#include "llvm/ADT/TinyPtrVector.h"
 #include "llvm/BinaryFormat/Magic.h"
 #include "llvm/Object/ELF.h"
 #include "llvm/Support/MemoryBufferRef.h"
@@ -311,6 +312,10 @@ public:
 
   // Indexed by section index. Empty if no section has a RelaxAux.
   SmallVector<RelaxAux *, 0> relaxAux;
+  // Indexed by section index. Empty if no section has dependents.
+  SmallVector<llvm::TinyPtrVector<InputSection *>, 0> dependents;
+  // Indexed by section index. Empty if no group is subject to --gc-sections.
+  SmallVector<uint32_t, 0> nextInSectionGroup;
 
   void initSectionsAndLocalSyms();
   void postParse();
@@ -326,6 +331,7 @@ private:
   InputSection *getRelocTarget(uint32_t idx, uint32_t info);
   InputSection *createInputSection(uint32_t idx, const Elf_Shdr &sec,
                                    StringRef name);
+  void addDependent(uint32_t target, InputSection *dependent);
 
   bool shouldMerge(const Elf_Shdr &sec, StringRef name);
 
@@ -415,6 +421,22 @@ public:
   static bool classof(const InputFile *f) { return f->kind() == BinaryKind; }
   void parse();
 };
+
+// Call fn with the ELFType of the file's kind.
+template <class F> decltype(auto) invokeOnKind(const ELFFileBase &f, F &&fn) {
+  switch (f.ekind) {
+  case ELF32LEKind:
+    return fn(llvm::object::ELF32LE());
+  case ELF32BEKind:
+    return fn(llvm::object::ELF32BE());
+  case ELF64LEKind:
+    return fn(llvm::object::ELF64LE());
+  case ELF64BEKind:
+    return fn(llvm::object::ELF64BE());
+  default:
+    llvm_unreachable("unknown ELFKind");
+  }
+}
 
 InputFile *createInternalFile(Ctx &, StringRef name);
 std::unique_ptr<ELFFileBase> createObjFile(Ctx &, MemoryBufferRef mb,
