@@ -472,7 +472,8 @@ bool LoongArchAvoidSFBImpl::run(MachineFunction &MF) {
 
   const auto &ST = MF.getSubtarget<LoongArchSubtarget>();
   CLOpts = &ST.getCLOpts();
-  if (!CLOpts->avoid_sfb || !ST.is64Bit())
+  // The smaller copies may be less aligned than the original one.
+  if (!CLOpts->avoid_sfb || !ST.is64Bit() || !ST.hasUAL())
     return false;
 
   MRI = &MF.getRegInfo();
