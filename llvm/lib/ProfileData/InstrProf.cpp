@@ -569,28 +569,22 @@ Error readAndDecodeStrings(StringRef NameStrings,
       if (!llvm::compression::zlib::isAvailable())
         return make_error<InstrProfError>(instrprof_error::zlib_unavailable);
 
+      uint8_t *Dst;
       if (StringStorage) {
         // Decompress straight into caller-owned storage so the substrings
         // handed to the callback stay valid after we return.
-        uint8_t *Dst = StringStorage->Allocate<uint8_t>(UncompressedSize);
-        size_t Size = UncompressedSize;
-        if (Error E = compression::zlib::decompress(
-                ArrayRef(P, CompressedSize), Dst, Size)) {
-          consumeError(std::move(E));
-          return make_error<InstrProfError>(
-              instrprof_error::uncompress_failed);
-        }
-        NameStrings = StringRef(reinterpret_cast<const char *>(Dst), Size);
+        Dst = StringStorage->Allocate<uint8_t>(UncompressedSize);
       } else {
-        if (Error E = compression::zlib::decompress(
-                ArrayRef(P, CompressedSize), UncompressedNameStrings,
-                UncompressedSize)) {
-          consumeError(std::move(E));
-          return make_error<InstrProfError>(
-              instrprof_error::uncompress_failed);
-        }
-        NameStrings = toStringRef(UncompressedNameStrings);
+        UncompressedNameStrings.resize_for_overwrite(UncompressedSize);
+        Dst = UncompressedNameStrings.data();
       }
+      size_t Size = UncompressedSize;
+      if (Error E = compression::zlib::decompress(ArrayRef(P, CompressedSize),
+                                                  Dst, Size)) {
+        consumeError(std::move(E));
+        return make_error<InstrProfError>(instrprof_error::uncompress_failed);
+      }
+      NameStrings = StringRef(reinterpret_cast<const char *>(Dst), Size);
       P += CompressedSize;
     } else {
       NameStrings =

@@ -18,6 +18,7 @@
 #include "llvm/ProfileData/MemProf.h"
 #include "llvm/ProfileData/MemProfData.inc"
 #include "llvm/ProfileData/MemProfRadixTree.h"
+#include "llvm/Support/Allocator.h"
 #include "llvm/Support/Compression.h"
 #include "llvm/Support/raw_ostream.h"
 #include "llvm/Testing/Support/Error.h"
@@ -2018,6 +2019,38 @@ TEST(SymtabTest, instr_prof_symtab_module_test) {
 
     // Test that ProfSymtab returns the expected global variable
     EXPECT_EQ(GV, ProfSymtab.getGlobalVariable(GUID));
+  }
+}
+
+TEST(SymtabTest, ReadAndDecodeStringsWithStorage) {
+  const std::vector<std::string> Input = {"foo", "bar_baz", "qux"};
+  for (bool Compress : {false, true}) {
+    if (Compress && !compression::zlib::isAvailable())
+      continue;
+
+    BumpPtrAllocator Storage;
+    SmallVector<StringRef, 3> Decoded;
+    {
+      std::string Encoded;
+      ASSERT_THAT_ERROR(
+          collectGlobalObjectNameStrings(Input, Compress, Encoded),
+          Succeeded());
+      ASSERT_THAT_ERROR(readAndDecodeStrings(
+                            Encoded,
+                            [&](StringRef Name) {
+                              Decoded.push_back(Name);
+                              return Error::success();
+                            },
+                            &Storage),
+                        Succeeded());
+      // Clobber before destruction so aliasing into Encoded fails even without
+      // ASan (mainly for the uncompressed path).
+      llvm::fill(Encoded, 'x');
+    }
+
+    EXPECT_THAT(Decoded, ElementsAre("foo", "bar_baz", "qux"));
+    for (StringRef Name : Decoded)
+      EXPECT_TRUE(Storage.identifyObject(Name.data()).has_value());
   }
 }
 
