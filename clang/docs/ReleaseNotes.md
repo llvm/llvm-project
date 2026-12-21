@@ -249,6 +249,12 @@ features cannot lower the translation-unit ABI level;
   `-Xclang -faddress-space-map-mangling=yes` in the device compilation keeps
   the old names.
 
+- Clang now correctly mangles `__real__` and `__imag__` operators in template
+  definitions. Previously these operators were simply dropped from the mangled
+  expressions. This is technically an ABI break, however the specific
+  requirements needed to encounter this change are extremely unlikely to exist
+  in any real world code.
+
 ### AST Dumping Potentially Breaking Changes
 
 - The AST printer (`-ast-print`) now prints a floating-point literal as the
@@ -463,6 +469,12 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 
 - Updates Unicode Names data to Unicode 18.0 (from Unicode 18.0 Beta).
 
+- Precompiled headers and modules no longer list hidden friends of implicit
+  class template instantiations in their namespace's lookup table. These
+  friends are found through the class instead, which makes argument-dependent
+  lookup of commonly used names, such as `operator==` or `swap`, faster in
+  translation units that import large modules.
+
 - `clang-scan-deps` now reports the directories whose listing a module depends
   on, such as umbrella directories, via `directory-deps` in its
   `experimental-full` output. When the listing of one of these directories or
@@ -669,6 +681,11 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
     member `&S::mu` in C++ still matches the `mu` of any object.
 
 ### Improvements to Clang's diagnostics
+
+- The `translation unit is too large for Clang to process: ran out of source
+  locations` error now reports a source location and the per-file
+  source-location usage breakdown when the address space is exhausted by macro
+  expansion, matching the existing behavior for included files.
 
 - Errors for invalid element types during instantiation of an `ext_vector_type`
   now include a source location, including in alias templates. (#GH229300)
@@ -1064,12 +1081,24 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   through a typedef or alias, which made messages show identical types such as
   `'S3<S2<...>>'` and `'S3<S2<...>>'`. (#GH180046)
 
+- Clang now points to the backslash that continues a function-like macro
+  definition when a directive such as `#include` on the next line triggers
+  a stringization error. (#GH97482)
+
+- Fixed diagnostic source ranges for empty delimited escape sequences and
+  incomplete named universal character names.
+
 ### Improvements to Clang's time-trace
 
 ### Improvements to Coverage Mapping
 
 ### Bug Fixes in This Version
 
+- Fixed an assertion failure when parsing an `asm` label followed by a
+  parenthesized expression list in C. (#GH122120)
+- Fixed a bug in C++11 and later where token pasting (`##`) producing a
+  character or string literal with a reserved `ud-suffix` (not starting with
+  `_`) was rejected as an invalid preprocessing token. (#GH132535)
 - Fixed a bug where token pasting (`##`) producing an invalid universal
   character name (such as `\u0000`), invalid raw string literal, or other
   unknown token was not diagnosed as an invalid preprocessing token.
@@ -1172,6 +1201,8 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 - Fixed implicit modules not being rebuilt after changes to `#embed` files.
 - Fixed `clang-scan-deps` not reporting dependencies from `#embed` and `__has_embed`.
 - Fixed an assertion when encountering malformed `struct` and `enum` declarations with missing closing braces. (#GH118061)
+- Clang now normalize `\r\n` to `\n` during `-E` to avoid emitting `\r\r\n`. (#GH122070)
+- Fixed a crash in function template partial ordering during constructor signature help in a class template with a pack. (#GH226788)
 - `__has_include`, `__has_include_next` and `__has_embed` no longer look up the
   file in an operand of a `#if` expression whose value is not used, such as the
   right-hand side of `0 &&`, matching GCC. A file that is never used no longer
@@ -1570,6 +1601,12 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 - Fixed incorrect manglings and redefinition errors when a non-type template
   parameter of pointer or reference type is substituted with a pointer or
   reference to a subobject.
+
+- Fixed a spurious "inline declaration of X follows non-inline definition"
+  error when a function template or variable is declared without `inline` in
+  one imported module and defined `inline` in another, and its headers are
+  then included textually. Whether the error appeared depended on the import
+  order. (#GH252028)
 
 #### Bug Fixes to AST Handling
 
@@ -2129,6 +2166,8 @@ The `alpha.cplusplus.UseAfterLifetimeEnd` checker was renamed to `alpha.core.Use
   but not by `collapse`. (#GH199449)
 - Fixed a crash when a non-static data member appears in a `lastprivate` clause
   inside a member function template of a non-template class. (#GH144302)
+- Fixed a crash on an OpenMP directive inside the trailing return type of a
+  lambda. (#GH210261)
 - Fixed a crash when a `linear` clause with the `uval` modifier names a
   reference without an initializer, such as a reference parameter. (#GH108166)
 - Loop-transforming constructs such as `tile` and `unroll` are now allowed
@@ -2184,6 +2223,9 @@ The `alpha.cplusplus.UseAfterLifetimeEnd` checker was renamed to `alpha.core.Use
 - On a target device, a `declare variant` with `adjust_args` using
   `need_device_ptr` or `need_device_addr` is no longer used to replace a call,
   as required by OpenMP 6.0.
+- Added parsing and semantic analysis support for the optional
+  `do_not_synchronize` argument of the OpenMP 6.0 `nogroup` clause. Code
+  generation does not support the argument yet and reports an error.
 
 ### SYCL Support
 
