@@ -47,8 +47,11 @@ body:             |
     %0:gpr = COPY $x10
     %1:gpr = COPY $x11
     %2:gpr = ADDI %0, 400
+    ;; FIXME: %2 will be removed, so the following statement will refer to |x10| but not |x10 + 400|, and needs correction.
+    ;; Currently we drop the reference, but correction would be better. See also #254910.
     DBG_VALUE %2, $noreg, !8, !DIExpression(), debug-location !11
     %3:gpr = ADD %2, %1
+    ;; FIXME: %3's value will be rewritten from |x10 + x11 + 400| to |x10 + x11|, so it also needs correction.
     DBG_VALUE %3, $noreg, !9, !DIExpression(), debug-location !11
     %4:gpr = LW %3, 16
     $x10 = COPY %4
