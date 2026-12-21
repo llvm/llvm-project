@@ -45,6 +45,7 @@ def conflicts(report, expected, mode, whitelisted=False):
         assert violation["hash_mode"] == mode, report
         assert violation["whitelisted"] is whitelisted, report
         assert len(violation["hashes"]) == 2, report
+        assert len({h["hash"] for h in violation["hashes"]}) == 2, report
         assert all(h["definitions"] for h in violation["hashes"]), report
 
 
@@ -112,27 +113,31 @@ for lto in [None, "full", "thin"]:
             else:
                 assert not report["violations"], (case, mode, lto, report)
 
-# Member-only mode ignores methods, static members and enumerators. Full
-# mode uses the native AST hash, including macro-origin bodies.
+# Change only the method body in Record so its conflict tests class hashing.
+# TypeLayout ignores that body and the enumerator value.
 for lto in [None, "full", "thin"]:
     source = ("#define VALUE {value}\n"
-              "struct Record {{ static {static_type} data; "
+              "struct Record {{ static int data; "
               "int field; int method() {{ return VALUE; }} }};\n"
               "enum Color {{ Green = VALUE }};\n"
               "inline int answer() {{ return VALUE; }}\n")
     for flag, mode in [("-fodr-type-check", "TypeLayout"),
                        ("-fodr-check", "FullDefinition")]:
         name = "body-" + mode + "-" + str(lto)
-        a = compile(name + "-a", source.format(value=1, static_type="int"),
-                    flag, lto)
-        b = compile(name + "-b", source.format(value=2, static_type="double"),
-                    flag, lto)
+        a = compile(name + "-a", source.format(value=1), flag, lto)
+        b = compile(name + "-b", source.format(value=2), flag, lto)
         _, report, _ = link([a, b])
         if mode == "TypeLayout":
-            assert not report["violations"], report
+            assert report["symbols_checked"] == 2 and not report["violations"], report
         else:
-            conflicts(report, ["_ZTS6Record", "_ZTS5Color", "_Z6answerv",
-                               "_ZN6Record6methodEv"], mode)
+            conflicts(report, ["_ZTS6Record", "_ZTS5Color", "_Z6answerv"], mode)
+            for violation in report["violations"]:
+                locations = [
+                    Path(d["location"].rsplit(":", 1)[0]).stem
+                    for h in violation["hashes"]
+                    for d in h["definitions"]
+                ]
+                assert sorted(locations) == [a.stem, b.stem], report
 
 # Keep complete comparison tables across repeated partial links; a whitelist
 # at the first link must not delete records needed by the next link.
@@ -184,8 +189,8 @@ assert not report["violations"] and "mixed ODR checker hash modes" in stderr
 _, report, _ = link([partial, full_other])
 conflicts(report, ["_ZTS5Mixed"], "FullDefinition")
 
-# Repeated template instantiations are harmless, including instantiated
-# member functions whose native hash uses the originating declaration.
+# Report a changed in-class member template once through its class, even
+# when multiple specializations of the method are instantiated.
 template_source = ("struct TemplateRecord { "
                    "template<class T> int method(T) { return VALUE; } };\n"
                    "int use() { return TemplateRecord{}.method(1) + "
@@ -194,9 +199,7 @@ a = compile("template-a", template_source.replace("VALUE", "1"), "-fodr-check")
 b = compile("template-b", template_source.replace("VALUE", "2").replace(
     "int use()", "int use_other()"), "-fodr-check")
 _, report, _ = link([a, b])
-conflicts(report, ["_ZTS14TemplateRecord",
-                   "_ZN14TemplateRecord6methodIdEEiT_",
-                   "_ZN14TemplateRecord6methodIiEEiT_"], "FullDefinition")
+conflicts(report, ["_ZTS14TemplateRecord"], "FullDefinition")
 
 # Match the remote AST mangling entry point, including its C-linkage identity
 # and first-record policy for variants sharing the same checker name.
