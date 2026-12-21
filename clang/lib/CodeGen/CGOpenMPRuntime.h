@@ -1410,9 +1410,11 @@ public:
                                 const OMPTaskDataTy &Data);
 
   /// Emit code for 'taskgraph' directive.
+  /// \param D Directive to emit.
+  /// \param BodyGen Code generator for the outlined region body.
   virtual void emitTaskgraphCall(CodeGenFunction &CGF, SourceLocation Loc,
                                  const OMPExecutableDirective &D,
-                                 const Expr *IfCond);
+                                 const RegionCodeGenTy &BodyGen);
 
   /// Emit code for 'cancellation point' construct.
   /// \param CancelRegion Region kind for which the cancellation point must be
@@ -2264,12 +2266,11 @@ public:
                         const OMPTaskDataTy &Data) override;
 
   /// Emit code for 'taskgraph' directive.
-  /// \param IfCond Expression evaluated in if clause associated with the
-  /// taskgraph.
   /// \param D Directive to emit.
+  /// \param BodyGen Code generator for the outlined region body.
   void emitTaskgraphCall(CodeGenFunction &CGF, SourceLocation Loc,
                          const OMPExecutableDirective &D,
-                         const Expr *IfCond) override;
+                         const RegionCodeGenTy &BodyGen) override;
 
   /// Emit code for 'cancellation point' construct.
   /// \param CancelRegion Region kind for which the cancellation point must be

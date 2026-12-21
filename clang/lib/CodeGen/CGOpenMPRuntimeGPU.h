@@ -290,6 +290,13 @@ public:
                        OpenMPDirectiveKind Kind, bool EmitChecks = true,
                        bool ForceSimpleCall = false) override;
 
+  /// Emit code for 'taskgraph' directive.
+  /// \param D Directive to emit.
+  /// \param BodyGen Code generator for the outlined region body.
+  void emitTaskgraphCall(CodeGenFunction &CGF, SourceLocation Loc,
+                         const OMPExecutableDirective &D,
+                         const RegionCodeGenTy &BodyGen) override;
+
   /// Emits a critical region.
   /// \param CriticalName Name of the critical region.
   /// \param CriticalOpGen Generator for the statement associated with the given
