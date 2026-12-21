@@ -3756,6 +3756,12 @@ RISCVTTIImpl::getPreferredAddressingMode(const Loop *L,
   return BasicTTIImplBase::getPreferredAddressingMode(L, SE);
 }
 
+bool RISCVTTIImpl::isNumRegsMajorCostOfLSR() const {
+  // RISCVTTIImpl::isLSRCostLess prioritizes instruction count over register
+  // count, so skip IV chain collection to stay consistent.
+  return false;
+}
+
 bool RISCVTTIImpl::isLSRCostLess(const TargetTransformInfo::LSRCost &C1,
                                  const TargetTransformInfo::LSRCost &C2) const {
   // RISC-V specific here are "instruction number 1st priority".

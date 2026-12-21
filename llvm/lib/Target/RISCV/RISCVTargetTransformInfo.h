@@ -567,6 +567,8 @@ public:
     return TTI::TCC_Basic;
   }
 
+  bool isNumRegsMajorCostOfLSR() const override;
+
   bool isLSRCostLess(const TargetTransformInfo::LSRCost &C1,
                      const TargetTransformInfo::LSRCost &C2) const override;
 
