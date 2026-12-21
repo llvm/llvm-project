@@ -17,7 +17,6 @@
 #include "flang/Optimizer/Dialect/FIRType.h"
 #include "flang/Optimizer/OpenACC/Analysis/FIROpenACCSupportAnalysis.h"
 #include "flang/Optimizer/OpenACC/Passes.h"
-#include "flang/Optimizer/OpenACC/Support/FIROpenACCUtils.h"
 #include "flang/Optimizer/Transforms/FIRToMemRefTypeConverter.h"
 #include "mlir/Dialect/Arith/IR/Arith.h"
 #include "mlir/Dialect/Func/IR/FuncOps.h"
@@ -36,8 +35,7 @@ using namespace mlir;
 namespace {
 
 static bool isFirBoxRefType(Type type) {
-  return fir::isa_ref_type(type) &&
-         fir::isa_box_type(fir::unwrapRefType(type));
+  return fir::isa_ref_type(type) && fir::isa_box_type(fir::unwrapRefType(type));
 }
 
 /// Check whether a reduction operand type can be converted to a memref.
@@ -106,14 +104,6 @@ static Value convertReductionOperand(Value val, IRRewriter &rewriter,
   return fir::ConvertOp::create(rewriter, loc, tc.convertMemrefType(ty), val);
 }
 
-/// Report an operation this pass cannot convert yet through OpenACCSupport.
-/// The caller fails the pass once the walk has finished.
-static LogicalResult emitUnsupported(mlir::acc::OpenACCSupport &support,
-                                     Location loc, const Twine &message) {
-  (void)support.emitNYI(loc, message);
-  return failure();
-}
-
 /// Returns true if every user of \p v is an ACC reduction combine op.
 static bool hasOnlyCombineUsers(Value v) {
   return llvm::all_of(v.getUsers(), [](Operation *user) {
@@ -121,10 +111,10 @@ static bool hasOnlyCombineUsers(Value v) {
   });
 }
 
-static LogicalResult rewriteReductionInitOp(acc::ReductionInitOp op,
-                                            IRRewriter &rewriter,
-                                            fir::FIRToMemRefTypeConverter &tc,
-                                            mlir::acc::OpenACCSupport &support) {
+static LogicalResult
+rewriteReductionInitOp(acc::ReductionInitOp op, IRRewriter &rewriter,
+                       fir::FIRToMemRefTypeConverter &tc,
+                       mlir::acc::OpenACCSupport &support) {
   Type firType = op.getVar().getType();
   if (isa<MemRefType>(firType) || isFirBoxRefType(firType) ||
       !canConvertReductionOperand(firType, tc))
@@ -134,14 +124,15 @@ static LogicalResult rewriteReductionInitOp(acc::ReductionInitOp op,
   // A boxed result is replaced by a strided memref, which only the combine ops
   // accept as an operand.
   if (isBox && !hasOnlyCombineUsers(op.getResult()))
-    return emitUnsupported(support, op.getLoc(),
+    return support.emitNYI(op.getLoc(),
                            "boxed reduction init result used by an op other "
                            "than a reduction combine");
 
   Location loc = op.getLoc();
   rewriter.setInsertionPoint(op);
 
-  Value convertedInput = convertReductionOperand(op.getVar(), rewriter, loc, tc);
+  Value convertedInput =
+      convertReductionOperand(op.getVar(), rewriter, loc, tc);
 
   auto reductionInitOp = acc::ReductionInitOp::create(
       rewriter, loc, convertedInput, op.getBounds(),
@@ -152,7 +143,7 @@ static LogicalResult rewriteReductionInitOp(acc::ReductionInitOp op,
   if (auto varNameAttr = op->getDiscardableAttrOfType<acc::VarNameAttr>(
           acc::getVarNameAttrName())) {
     reductionInitOp->setDiscardableAttr(acc::getVarNameAttrName(), varNameAttr);
-  } else if (std::string name = fir::acc::getVariableName(op.getVar());
+  } else if (std::string name = support.getVariableName(op.getVar());
              !name.empty()) {
     reductionInitOp->setDiscardableAttr(
         acc::getVarNameAttrName(),
@@ -187,10 +178,10 @@ static LogicalResult rewriteReductionInitOp(acc::ReductionInitOp op,
   return success();
 }
 
-static LogicalResult rewriteReductionCombineOp(acc::ReductionCombineOp op,
-                                               IRRewriter &rewriter,
-                                               fir::FIRToMemRefTypeConverter &tc,
-                                               mlir::acc::OpenACCSupport &support) {
+static LogicalResult
+rewriteReductionCombineOp(acc::ReductionCombineOp op, IRRewriter &rewriter,
+                          fir::FIRToMemRefTypeConverter &tc,
+                          mlir::acc::OpenACCSupport &support) {
   Type srcTy = op.getSrcMemref().getType();
   Type destTy = op.getDestMemref().getType();
   // Ref-to-box operands are left for later descriptor legalization.
@@ -200,8 +191,8 @@ static LogicalResult rewriteReductionCombineOp(acc::ReductionCombineOp op,
     return success();
   if (!canConvertReductionOperand(srcTy, tc) ||
       !canConvertReductionOperand(destTy, tc))
-    return emitUnsupported(support, op.getLoc(),
-                           "reduction combine on a non-convertible memref type");
+    return support.emitNYI(
+        op.getLoc(), "reduction combine on a non-convertible memref type");
 
   rewriter.setInsertionPoint(op);
   Location loc = op.getLoc();
@@ -209,17 +200,15 @@ static LogicalResult rewriteReductionCombineOp(acc::ReductionCombineOp op,
   Value newDest =
       convertReductionOperand(op.getDestMemref(), rewriter, loc, tc);
 
-  rewriter.replaceOp(op, acc::ReductionCombineOp::create(
-                             rewriter, loc, newDest, newSrc,
-                             op.getReductionOperator()));
+  rewriter.replaceOp(
+      op, acc::ReductionCombineOp::create(rewriter, loc, newDest, newSrc,
+                                          op.getReductionOperator()));
   return success();
 }
 
-static LogicalResult
-rewriteReductionCombineRegionOp(acc::ReductionCombineRegionOp op,
-                                IRRewriter &rewriter,
-                                fir::FIRToMemRefTypeConverter &tc,
-                                mlir::acc::OpenACCSupport &support) {
+static LogicalResult rewriteReductionCombineRegionOp(
+    acc::ReductionCombineRegionOp op, IRRewriter &rewriter,
+    fir::FIRToMemRefTypeConverter &tc, mlir::acc::OpenACCSupport &support) {
   Type srcTy = op.getSrcVar().getType();
   Type destTy = op.getDestVar().getType();
   // Ref-to-box operands are left for later descriptor legalization.
@@ -229,8 +218,8 @@ rewriteReductionCombineRegionOp(acc::ReductionCombineRegionOp op,
     return success();
   if (!canConvertReductionOperand(srcTy, tc) ||
       !canConvertReductionOperand(destTy, tc))
-    return emitUnsupported(
-        support, op.getLoc(),
+    return support.emitNYI(
+        op.getLoc(),
         "reduction combine region on a non-convertible memref type");
 
   rewriter.setInsertionPoint(op);
