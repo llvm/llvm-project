@@ -455,7 +455,7 @@ int loadDataMemberPointerVirtual(Virtual *o, int Virtual::*memptr) {
 // CHECK:   %[[vbptr:.*]] = getelementptr inbounds i8, ptr %[[o]], i32 0
 // CHECK:   %[[vbtable:.*]] = load ptr, ptr %[[vbptr_a:.*]]
 // CHECK:   %[[memptr1_shr:.*]] = ashr exact i32 %[[memptr1]], 2
-// CHECK:   %[[v7:.*]] = getelementptr inbounds i32, ptr %[[vbtable]], i32 %[[memptr1_shr]]
+// CHECK:   %[[v7:.*]] = getelementptr inbounds [4 x i8], ptr %[[vbtable]], i32 %[[memptr1_shr]]
 // CHECK:   %[[vbase_offs:.*]] = load i32, ptr %[[v7]]
 // CHECK:   %[[v10:.*]] = getelementptr inbounds i8, ptr %[[vbptr]], i32 %[[vbase_offs]]
 // CHECK:   %[[offset:.*]] = getelementptr inbounds i8, ptr %[[v10]], i32 %[[memptr0]]
@@ -486,7 +486,7 @@ int loadDataMemberPointerUnspecified(Unspecified *o, int Unspecified::*memptr) {
 // CHECK:   %[[vbptr:.*]] = getelementptr inbounds i8, ptr %[[o]], i32 %[[memptr1]]
 // CHECK:   %[[vbtable:.*]] = load ptr, ptr %[[vbptr_a:.*]]
 // CHECK:   %[[memptr2_shr:.*]] = ashr exact i32 %[[memptr2]], 2
-// CHECK:   %[[v7:.*]] = getelementptr inbounds i32, ptr %[[vbtable]], i32 %[[memptr2_shr]]
+// CHECK:   %[[v7:.*]] = getelementptr inbounds [4 x i8], ptr %[[vbtable]], i32 %[[memptr2_shr]]
 // CHECK:   %[[vbase_offs:.*]] = load i32, ptr %[[v7]]
 // CHECK:   %[[base_adj:.*]] = getelementptr inbounds i8, ptr %[[vbptr]], i32 %[[vbase_offs]]
 //
@@ -532,7 +532,7 @@ void callMemberPointerVirtualBase(Virtual *o, void (Virtual::*memptr)()) {
 // CHECK:   %[[vbptr:.*]] = getelementptr inbounds i8, ptr %{{.*}}, i32 0
 // CHECK:   %[[vbtable:.*]] = load ptr, ptr %[[vbptr_a:.*]]
 // CHECK:   %[[memptr2_shr:.*]] = ashr exact i32 %[[memptr2]], 2
-// CHECK:   %[[v7:.*]] = getelementptr inbounds i32, ptr %[[vbtable]], i32 %[[memptr2_shr]]
+// CHECK:   %[[v7:.*]] = getelementptr inbounds [4 x i8], ptr %[[vbtable]], i32 %[[memptr2_shr]]
 // CHECK:   %[[vbase_offs:.*]] = load i32, ptr %[[v7]]
 // CHECK:   %[[v10:.*]] = getelementptr inbounds i8, ptr %[[vbptr]], i32 %[[vbase_offs]]
 // CHECK:   %[[this_adjusted:.*]] = getelementptr inbounds i8, ptr %[[v10]], i32 %[[memptr1]]
@@ -781,7 +781,7 @@ void (C::*getmp())() {
 // CHECK-LABEL: define linkonce_odr x86_thiscallcc void @"??_9C@Test4@@$BA@AE"(ptr noundef %this, ...) {{.*}} comdat
 // CHECK-NOT:  getelementptr
 // CHECK:  load ptr, ptr %{{.*}}
-// CHECK:  getelementptr inbounds ptr, ptr %{{.*}}, i64 0
+// CHECK:  getelementptr inbounds i8, ptr %{{.*}}, i32 0
 // CHECK-NOT:  getelementptr
 // CHECK:  musttail call x86_thiscallcc void (ptr, ...) %
 

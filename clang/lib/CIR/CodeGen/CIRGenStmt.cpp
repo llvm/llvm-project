@@ -755,9 +755,10 @@ mlir::LogicalResult CIRGenFunction::emitReturnStmt(const ReturnStmt &s) {
   // a shared return block. Because CIR handles branching through cleanups
   // during the CFG flattening phase, we can just emit the return statement
   // directly.
-  // TODO(cir): Eliminate this redundant load and the store above when we can.
   if (fnRetAlloca) {
-    // Load the value from the return slot and return it via `cir.return`.
+    // Load the value from the return slot and return it. Like classic
+    // codegen's EmitFunctionEpilog, the cir-forward-return-slot pass later
+    // returns the stored value directly and drops the slot.
     cir::AllocaOp retAlloca =
         mlir::cast<cir::AllocaOp>(fnRetAlloca->getDefiningOp());
     auto value = cir::LoadOp::create(builder, loc, retAlloca.getAllocaType(),
@@ -783,7 +784,7 @@ mlir::LogicalResult CIRGenFunction::emitGotoStmt(const clang::GotoStmt &s) {
   assert(!cir::MissingFeatures::generateDebugInfo());
 
   cir::GotoOp::create(builder, getLoc(s.getSourceRange()),
-                      s.getLabel()->getName());
+                      getLabelAttr(s.getLabel()));
 
   // A goto marks the end of a block, create a new one for codegen after
   // emitGotoStmt can resume building in that block.
@@ -797,7 +798,7 @@ mlir::LogicalResult
 CIRGenFunction::emitIndirectGotoStmt(const IndirectGotoStmt &s) {
   // An indirect goto with an active cleanup may leave its scope.  Determining
   // whether its dynamic destination requires cleanup is not implemented.
-  if (ehStack.stable_begin() != prologueCleanupDepth) {
+  if (ehStack.hasNormalCleanups()) {
     cgm.errorNYI(s.getSourceRange(), "indirect goto with active cleanup");
     return mlir::success();
   }
@@ -823,6 +824,22 @@ CIRGenFunction::emitContinueStmt(const clang::ContinueStmt &s) {
   return mlir::success();
 }
 
+cir::LabelAttr
+CIRGenFunction::getLabelAttr(const clang::LabelDecl *label) const {
+  auto [it, inserted] = labelAttrs.try_emplace(label);
+  if (!inserted)
+    return it->second;
+
+  mlir::MLIRContext *ctx = &cgm.getMLIRContext();
+  auto name = mlir::StringAttr::get(ctx, label->getName());
+  // No identifier contains a '.', so a suffixed name never collides.
+  if (unsigned count = labelNameCounts[name]++)
+    name =
+        mlir::StringAttr::get(ctx, name.getValue() + "." + llvm::Twine(count));
+  it->second = cir::LabelAttr::get(ctx, name);
+  return it->second;
+}
+
 mlir::LogicalResult CIRGenFunction::emitLabel(const clang::LabelDecl &d) {
   // Create a new block to tag with a label and add a branch from
   // the current one to it. If the block is empty just call attach it
@@ -839,7 +856,7 @@ mlir::LogicalResult CIRGenFunction::emitLabel(const clang::LabelDecl &d) {
   }
 
   builder.setInsertionPointToEnd(labelBlock);
-  cir::LabelOp::create(builder, getLoc(d.getSourceRange()), d.getName());
+  cir::LabelOp::create(builder, getLoc(d.getSourceRange()), getLabelAttr(&d));
   // In a coroutine, the label makes the end of the body reachable again even
   // after a co_return, so the implicit `co_return;` must not be left out.
   if (curLexScope)
@@ -1326,9 +1343,6 @@ mlir::LogicalResult CIRGenFunction::emitForStmt(const ForStmt &s,
     };
 
     if (needsCondCleanup) {
-      cir::CleanupKind cleanupKind = getLangOpts().Exceptions
-                                         ? cir::CleanupKind::All
-                                         : cir::CleanupKind::Normal;
       forOp = builder.createFor(
           getLoc(s.getSourceRange()), condBuilder, bodyBuilder, stepBuilder,
           /*cleanupBuilder=*/
@@ -1336,7 +1350,7 @@ mlir::LogicalResult CIRGenFunction::emitForStmt(const ForStmt &s,
             loopCondScope.emitIntoCleanupRegion(loc);
             builder.createYield(loc);
           },
-          cleanupKind);
+          getNormalAndEHCleanupKind());
     } else {
       forOp = builder.createFor(getLoc(s.getSourceRange()), condBuilder,
                                 bodyBuilder, stepBuilder);
@@ -1461,9 +1475,6 @@ CIRGenFunction::emitWhileStmt(const WhileStmt &s,
     };
 
     if (needsCondCleanup) {
-      cir::CleanupKind cleanupKind = getLangOpts().Exceptions
-                                         ? cir::CleanupKind::All
-                                         : cir::CleanupKind::Normal;
       whileOp = builder.createWhile(
           getLoc(s.getSourceRange()), condBuilder, bodyBuilder,
           /*cleanupBuilder=*/
@@ -1471,7 +1482,7 @@ CIRGenFunction::emitWhileStmt(const WhileStmt &s,
             loopCondScope.emitIntoCleanupRegion(loc);
             builder.createYield(loc);
           },
-          cleanupKind);
+          getNormalAndEHCleanupKind());
     } else {
       whileOp = builder.createWhile(getLoc(s.getSourceRange()), condBuilder,
                                     bodyBuilder);
@@ -1657,8 +1668,9 @@ void CIRGenFunction::emitReturnOfRValue(mlir::Location loc, RValue rv,
   // a shared return block. Because CIR handles branching through cleanups
   // during the CFG flattening phase, we can just emit the return statement
   // directly.
-  // TODO(cir): Eliminate this redundant load and the store above when we can.
-  // Load the value from the return slot and return it via `cir.return`.
+  // Load the value from the return slot and return it. Like classic
+  // codegen's EmitFunctionEpilog, the cir-forward-return-slot pass later
+  // returns the stored value directly and drops the slot.
   cir::AllocaOp retAlloca =
       mlir::cast<cir::AllocaOp>(fnRetAlloca->getDefiningOp());
   auto value = cir::LoadOp::create(builder, loc, retAlloca.getAllocaType(),

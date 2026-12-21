@@ -182,7 +182,8 @@ void SCEV::computeAndSetCanonical(ScalarEvolution &SE) {
   SmallVector<SCEVUse, 4> CanonOps(
       map_range(operands(), [](SCEVUse Op) { return Op.getCanonical(); }));
   // Rebuild the expression from the canonical operands, stripping use flags.
-  CanonicalSCEV = SE.getWithOperands(this, CanonOps);
+  CanonicalSCEV =
+      SE.getWithOperands(this, CanonOps, /*KeepFlagsAsUseFlags=*/false);
 }
 
 //===----------------------------------------------------------------------===//
@@ -459,15 +460,10 @@ void SCEVUnknown::deleted() {
   setValPtr(nullptr);
 }
 
-void SCEVUnknown::allUsesReplacedWith(Value *New) {
-  // Clear this SCEVUnknown from various maps.
+void SCEVUnknown::allUsesReplacedWith(Value *) {
+  // RAUW does not delete the original value, so keep referring to it and only
+  // drop cached results that depend on this SCEVUnknown.
   SE->forgetMemoizedResults({this});
-
-  // Remove this SCEVUnknown from the uniquing map.
-  SE->UniqueSCEVs.erase(this);
-
-  // Replace the value pointer in case someone is still using this SCEVUnknown.
-  setValPtr(New);
 }
 
 //===----------------------------------------------------------------------===//
@@ -2204,6 +2200,18 @@ bool ScalarEvolution::willNotOverflow(Instruction::BinaryOps BinOp, bool Signed,
   const SCEV *A = (this->*Extension)(Operation(LHS, RHS), WideTy, 0);
   const SCEV *LHSB = (this->*Extension)(LHS, WideTy, 0);
   const SCEV *RHSB = (this->*Extension)(RHS, WideTy, 0);
+  // Check the operand ranges before building the wide operation. The
+  // extensions are built first, because they may infer no-wrap flags for
+  // LHS op RHS, LHS and RHS.
+  ConstantRange LHSRange = Signed ? getSignedRange(LHS) : getUnsignedRange(LHS);
+  ConstantRange RHSRange = Signed ? getSignedRange(RHS) : getUnsignedRange(RHS);
+  if (ConstantRange::makeGuaranteedNoWrapRegion(
+          BinOp, RHSRange,
+          Signed ? OverflowingBinaryOperator::NoSignedWrap
+                 : OverflowingBinaryOperator::NoUnsignedWrap)
+          .contains(LHSRange))
+    return true;
+
   const SCEV *B = Operation(LHSB, RHSB);
   if (A == B)
     return true;
@@ -3724,8 +3732,10 @@ const SCEV *ScalarEvolution::getGEPExpr(SCEVUse BaseExpr,
   if (Offsets.empty())
     return BaseExpr;
 
-  // Add the offsets together, assuming nsw if inbounds.
-  const SCEV *Offset = getAddExpr(Offsets, OffsetWrap);
+  // Add the offsets successively, as the flags only hold for that order.
+  const SCEV *Offset = Offsets[0];
+  for (SCEVUse O : drop_begin(Offsets))
+    Offset = getAddExpr(Offset, O, OffsetWrap);
   // Add the base address and the offset. We cannot use the nsw flag, as the
   // base address is unsigned. However, if we know that the offset is
   // non-negative, we can use nuw.
@@ -4383,15 +4393,6 @@ const SCEV *ScalarEvolution::getCouldNotCompute() {
   return CouldNotCompute.get();
 }
 
-bool ScalarEvolution::checkValidity(const SCEV *S) const {
-  bool ContainsNulls = SCEVExprContains(S, [](const SCEV *S) {
-    auto *SU = dyn_cast<SCEVUnknown>(S);
-    return SU && SU->getValue() == nullptr;
-  });
-
-  return !ContainsNulls;
-}
-
 bool ScalarEvolution::containsAddRecurrence(const SCEV *S) {
   auto [I, Inserted] = HasRecMap.try_emplace(S);
   if (Inserted)
@@ -4446,7 +4447,7 @@ const SCEV *ScalarEvolution::getExistingSCEV(Value *V) {
   ValueExprMapType::iterator I = ValueExprMap.find_as(V);
   if (I != ValueExprMap.end()) {
     const SCEV *S = I->second;
-    assert(checkValidity(S) &&
+    assert(!containsErasedValue(S) &&
            "existing SCEV has not been properly invalidated");
     return S;
   }
@@ -6810,7 +6811,7 @@ const ConstantRange &ScalarEvolution::getRangeRef(
 
     // ValueTracking may be able to compute a tighter result for the number of
     // sign bits than for the value of those sign bits.
-    unsigned NS = ComputeNumSignBits(V, DL, &AC, nullptr, &DT);
+    unsigned NS = computeNumSignBits(V, SimplifyQuery(DL, &DT, &AC));
     if (U->getType()->isPointerTy()) {
       // NS counts the sign bits of the whole pointer; drop those above the
       // index bits.
@@ -8617,10 +8618,9 @@ void ScalarEvolution::forgetValues(ArrayRef<Value *> Values) {
   SmallVector<Instruction *, 16> Worklist;
   SmallPtrSet<Instruction *, 8> Visited;
   SmallVector<SCEVUse, 8> ToForget;
-  for (Value *V : Values)
-    if (auto *I = dyn_cast<Instruction>(V))
-      if (Visited.insert(I).second)
-        Worklist.push_back(I);
+  for (auto *I : make_isa_range<Instruction>(Values))
+    if (Visited.insert(I).second)
+      Worklist.push_back(I);
   visitAndClearUsers(Worklist, Visited, ToForget);
 
   forgetMemoizedResults(ToForget);
@@ -8909,6 +8909,15 @@ ScalarEvolution::BackedgeTakenInfo::BackedgeTakenInfo(
          "No point in having a non-constant max backedge taken count!");
 }
 
+/// Returns true if every successor of \p BB outside \p L only contains
+/// `unreachable`.
+static bool allLoopExitSuccessorsAreUnreachable(const BasicBlock *BB,
+                                                const Loop *L) {
+  return all_of(successors(BB), [L](const BasicBlock *Succ) {
+    return L->contains(Succ) || isa<UnreachableInst>(Succ->front());
+  });
+}
+
 /// Compute the number of times the backedge of the specified loop will execute.
 ScalarEvolution::BackedgeTakenInfo
 ScalarEvolution::computeBackedgeTakenCount(const Loop *L,
@@ -8941,6 +8950,12 @@ ScalarEvolution::computeBackedgeTakenCount(const Loop *L,
       }
 
     ExitLimit EL = computeExitLimit(L, ExitBB, IsOnlyExit, AllowPredicates);
+
+    // We can skip switches where the only exit-case successors are unreachable,
+    // as they can never be taken without triggering undefined behavior.
+    if (!EL.hasAnyInfo() && isa<SwitchInst>(ExitBB->getTerminator()) &&
+        allLoopExitSuccessorsAreUnreachable(ExitBB, L))
+      continue;
 
     assert((AllowPredicates || EL.Predicates.empty()) &&
            "Predicated exit limit when predicates are not allowed!");
@@ -9349,6 +9364,7 @@ ScalarEvolution::ExitLimit ScalarEvolution::computeExitLimitFromICmp(
     }
   }
 
+  LoopGuards Guards = LoopGuards::collectOnDemand(L, *this);
   switch (Pred) {
   case ICmpInst::ICMP_NE: {                     // while (X != Y)
     // Convert to: while (X-Y != 0)
@@ -9396,6 +9412,27 @@ ScalarEvolution::ExitLimit ScalarEvolution::computeExitLimitFromICmp(
       auto *OldType = dyn_cast<IntegerType>(LHS->getType());
       if (!OldType)
         break;
+      // If RHS < MAX on entry to the loop, RHS + 1 does not wrap.
+      bool IsSigned = ICmpInst::isSigned(Pred);
+      APInt Max = IsSigned ? APInt::getSignedMaxValue(OldType->getBitWidth())
+                           : APInt::getMaxValue(OldType->getBitWidth());
+      auto IsLessThanMax = [&] {
+        const SCEV *GuardedRHS = applyLoopGuards(RHS, Guards);
+        return IsSigned ? getSignedRangeMax(GuardedRHS).slt(Max)
+                        : getUnsignedRangeMax(GuardedRHS).ult(Max);
+      };
+      if (isLoopInvariant(RHS, L) && IsLessThanMax()) {
+        // The guard only holds at loop entry, so record the no-wrap fact on
+        // this use of the add instead of the shared expression.
+        SCEVUse Next = getAddExpr(
+            getOne(OldType), RHS,
+            {SCEV::FlagNone, IsSigned ? SCEV::FlagNSW : SCEV::FlagNUW});
+        ExitLimit EL = howManyLessThans(LHS, Next, L, Guards, IsSigned,
+                                        /*Invert=*/false, ControlsOnlyExit,
+                                        AllowPredicates);
+        if (EL.hasFullInfo())
+          return EL;
+      }
       // Prefer doubling the bitwidth over adding a single bit to make it more
       // likely that we use a legal type.
       auto *NewType =
@@ -9413,8 +9450,9 @@ ScalarEvolution::ExitLimit ScalarEvolution::computeExitLimitFromICmp(
   case ICmpInst::ICMP_SLT:
   case ICmpInst::ICMP_ULT: { // while (X < Y)
     bool IsSigned = ICmpInst::isSigned(Pred);
-    ExitLimit EL = howManyLessThans(LHS, RHS, L, IsSigned, /*Invert=*/false,
-                                    ControlsOnlyExit, AllowPredicates);
+    ExitLimit EL =
+        howManyLessThans(LHS, RHS, L, Guards, IsSigned,
+                         /*Invert=*/false, ControlsOnlyExit, AllowPredicates);
     if (EL.hasAnyInfo())
       return EL;
     break;
@@ -9432,8 +9470,9 @@ ScalarEvolution::ExitLimit ScalarEvolution::computeExitLimitFromICmp(
   case ICmpInst::ICMP_UGT: { // while (X > Y)
     // "X > Y" is analyzed as the equivalent "~X < ~Y".
     bool IsSigned = ICmpInst::isSigned(Pred);
-    ExitLimit EL = howManyLessThans(LHS, RHS, L, IsSigned, /*Invert=*/true,
-                                    ControlsOnlyExit, AllowPredicates);
+    ExitLimit EL =
+        howManyLessThans(LHS, RHS, L, Guards, IsSigned,
+                         /*Invert=*/true, ControlsOnlyExit, AllowPredicates);
     if (EL.hasAnyInfo())
       return EL;
     break;
@@ -10075,22 +10114,30 @@ static Constant *BuildConstantFromSCEV(const SCEV *V) {
   llvm_unreachable("Unknown SCEV kind!");
 }
 
-const SCEV *ScalarEvolution::getWithOperands(const SCEV *S,
-                                             SmallVectorImpl<SCEVUse> &NewOps) {
+SCEVUse ScalarEvolution::getWithOperands(const SCEV *S,
+                                         SmallVectorImpl<SCEVUse> &NewOps,
+                                         bool KeepFlagsAsUseFlags) {
   switch (S->getSCEVType()) {
   case scTruncate:
   case scZeroExtend:
   case scSignExtend:
   case scPtrToAddr:
     return getCastExpr(S->getSCEVType(), NewOps[0], S->getType());
-  case scAddRecExpr: {
-    auto *AddRec = cast<SCEVAddRecExpr>(S);
-    return getAddRecExpr(NewOps, AddRec->getLoop(), AddRec->getNoWrapFlags());
-  }
+  case scAddRecExpr:
+    assert(!KeepFlagsAsUseFlags &&
+           "AddRecs at scope are rebuilt by the caller");
+    return getAddRecExpr(NewOps, cast<SCEVAddRecExpr>(S)->getLoop(),
+                         SCEV::FlagNone);
   case scAddExpr:
-    return getAddExpr(NewOps, cast<SCEVAddExpr>(S)->getNoWrapFlags());
+    return getAddExpr(
+        NewOps, {SCEV::FlagNone, KeepFlagsAsUseFlags
+                                     ? cast<SCEVAddExpr>(S)->getNoWrapFlags()
+                                     : SCEV::FlagNone});
   case scMulExpr:
-    return getMulExpr(NewOps, cast<SCEVMulExpr>(S)->getNoWrapFlags());
+    return getMulExpr(
+        NewOps, {SCEV::FlagNone, KeepFlagsAsUseFlags
+                                     ? cast<SCEVMulExpr>(S)->getNoWrapFlags()
+                                     : SCEV::FlagNone});
   case scUDivExpr:
     return getUDivExpr(NewOps[0], NewOps[1]);
   case scUMaxExpr:
@@ -10193,7 +10240,7 @@ SCEVUse ScalarEvolution::computeSCEVAtScope(const SCEV *V, const Loop *L) {
           NewOps.push_back(OpAtScope);
         }
 
-        return getWithOperands(V, NewOps);
+        return getWithOperands(V, NewOps, /*KeepFlagsAsUseFlags=*/true);
       }
     }
     // If we got here, all operands are loop invariant.
@@ -10897,6 +10944,9 @@ static bool MatchBinarySub(const SCEV *S, SCEVUse &LHS, SCEVUse &RHS) {
   return false;
 }
 
+/// The largest min/max whose compare with one of its operands is simplified.
+static constexpr unsigned MaxMinMaxCmpOperands = 8;
+
 bool ScalarEvolution::SimplifyICmpOperands(CmpPredicate &Pred, SCEVUse &LHS,
                                            SCEVUse &RHS, unsigned Depth) {
   bool Changed = false;
@@ -10942,6 +10992,62 @@ bool ScalarEvolution::SimplifyICmpOperands(CmpPredicate &Pred, SCEVUse &LHS,
     std::swap(LHS, RHS);
     Pred = ICmpInst::getSwappedCmpPredicate(Pred);
     Changed = true;
+  }
+
+  // Fold a compare of a min/max M with one of its operands E. Say X is the
+  // min/max of the other operands.
+  // For a min, M <= E, so:
+  //   M <= E  ->  true          M >  E  ->  false
+  //   M <  E  ->  X <  E        M != E  ->  X <  E
+  //   M >= E  ->  X >= E        M == E  ->  X >= E
+  // For a max, reverse the order.
+  // All compares use the signedness of M. An ordered compare of the other
+  // signedness is left alone.
+  for (bool Swapped : {false, true}) {
+    auto *MinMax = dyn_cast<SCEVMinMaxExpr>(Swapped ? RHS : LHS);
+    if (!MinMax || MinMax->getNumOperands() > MaxMinMaxCmpOperands)
+      continue;
+    // Collect the operands other than E, ignoring use flags.
+    const SCEV *E = Swapped ? LHS : RHS;
+    const SCEV *CanonicalE = E->getCanonical();
+    SmallVector<SCEVUse, MaxMinMaxCmpOperands> Others;
+    for (SCEVUse Op : MinMax->operands())
+      if (Op.getCanonical() != CanonicalE)
+        Others.push_back(Op);
+
+    if (Others.size() == MinMax->getNumOperands() || Others.empty())
+      continue;
+    SCEVTypes Kind = MinMax->getSCEVType();
+    bool IsSigned = Kind == scSMinExpr || Kind == scSMaxExpr;
+    bool IsMin = Kind == scUMinExpr || Kind == scSMinExpr;
+
+    // The strict order towards the min/max (< for a min, > for a max) and its
+    // inverse.
+    ICmpInst::Predicate Strict =
+        IsMin ? ICmpInst::ICMP_ULT : ICmpInst::ICMP_UGT;
+    if (IsSigned)
+      Strict = ICmpInst::getSignedPredicate(Strict);
+    ICmpInst::Predicate NotStrict = ICmpInst::getInversePredicate(Strict);
+    // X and E need not have the same sign, so samesign is dropped.
+    ICmpInst::Predicate P = Pred;
+    if (Swapped)
+      P = ICmpInst::getSwappedPredicate(P);
+    if (P == ICmpInst::getNonStrictPredicate(Strict))
+      return TrivialCase(true);
+    if (P == ICmpInst::getStrictPredicate(NotStrict))
+      return TrivialCase(false);
+    if (P == Strict || P == ICmpInst::ICMP_NE)
+      P = Strict;
+    else if (P == NotStrict || P == ICmpInst::ICMP_EQ)
+      P = NotStrict;
+    else
+      continue;
+
+    LHS = getMinMaxExpr(Kind, Others);
+    RHS = E;
+    Pred = P;
+    Changed = true;
+    break;
   }
 
   // (K + A) pred (K + B) --> A pred B
@@ -11345,6 +11451,51 @@ bool ScalarEvolution::isKnownViaInduction(CmpPredicate Pred, SCEVUse LHS,
          isLoopEntryGuardedByCond(MDL, Pred, SplitLHS.first, SplitRHS.first);
 }
 
+/// Try to prove "LHS Pred RHS" by decomposing a min/max on either side into its
+/// operands, proving the per-operand comparisons with \p Prove. A min/max
+/// equals one of its operands, so proving the comparison for all of them
+/// proves it:
+///
+///   minmax(X0, ..., Xn) Pred RHS  if  Xi Pred RHS for all i, and
+///   LHS Pred minmax(Y0, ..., Yn)  if  LHS Pred Yi for all i.
+///
+/// For LT/LE predicates with matching signedness, one operand is sufficient:
+///
+///   min(X0, ..., Xn) Pred RHS  if  Xi Pred RHS for any i, and
+///   LHS Pred max(Y0, ..., Yn)  if  LHS Pred Yi for any i.
+///
+static bool isKnownViaMinMaxDecomposition(
+    CmpPredicate Pred, SCEVUse LHS, SCEVUse RHS,
+    function_ref<bool(CmpPredicate, SCEVUse, SCEVUse)> Prove) {
+  // Samesign holds for the original operand pair only, not for the per-operand
+  // sub-queries below.
+  CmpInst::Predicate P = Pred.dropSameSign();
+  if (ICmpInst::isEquality(P))
+    return false;
+
+  // Normalize to LT/LE, so the any-of rule only applies to a min on the LHS or
+  // a max on the RHS.
+  if (ICmpInst::isGT(P) || ICmpInst::isGE(P)) {
+    std::swap(LHS, RHS);
+    P = ICmpInst::getSwappedPredicate(P);
+  }
+
+  // A min/max of kind AnyOfKind needs one operand to hold, others all of them.
+  auto ViaOperands = [](SCEVUse S, SCEVTypes AnyOfKind, auto Holds) {
+    const auto *MinMax = dyn_cast<SCEVMinMaxExpr>(S);
+    if (!MinMax)
+      return false;
+    return MinMax->getSCEVType() == AnyOfKind
+               ? any_of(MinMax->operands(), Holds)
+               : all_of(MinMax->operands(), Holds);
+  };
+  auto HoldsForLHSOp = [&](SCEVUse Op) { return Prove(P, Op, RHS); };
+  auto HoldsForRHSOp = [&](SCEVUse Op) { return Prove(P, LHS, Op); };
+  SCEVTypes MinKind = ICmpInst::isSigned(P) ? scSMinExpr : scUMinExpr;
+  return ViaOperands(LHS, MinKind, HoldsForLHSOp) ||
+         ViaOperands(RHS, SCEVMinMaxExpr::negate(MinKind), HoldsForRHSOp);
+}
+
 /// Maximum nesting depth of recursive isKnownPredicate calls.
 static constexpr unsigned MaxKnownPredicateDepth = 4;
 
@@ -11353,12 +11504,23 @@ bool ScalarEvolution::isKnownPredicate(CmpPredicate Pred, SCEVUse LHS,
   if (Depth > MaxKnownPredicateDepth)
     return false;
 
+  // Keep the originals for min/max decomposition below, as
+  // SimplifyICmpOperands may rewrite a min/max operand into a non-min/max.
+  CmpPredicate OrigPred = Pred;
+  SCEVUse OrigLHS = LHS, OrigRHS = RHS;
+
   // Canonicalize the inputs first.
   (void)SimplifyICmpOperands(Pred, LHS, RHS);
 
-  return isKnownViaInduction(Pred, LHS, RHS) ||
-         isKnownPredicateViaSplitting(Pred, LHS, RHS, Depth) ||
-         isKnownViaNonRecursiveReasoning(Pred, LHS, RHS);
+  if (isKnownViaInduction(Pred, LHS, RHS) ||
+      isKnownPredicateViaSplitting(Pred, LHS, RHS, Depth) ||
+      isKnownViaNonRecursiveReasoning(Pred, LHS, RHS))
+    return true;
+
+  return isKnownViaMinMaxDecomposition(
+      OrigPred, OrigLHS, OrigRHS, [&](CmpPredicate P, SCEVUse A, SCEVUse B) {
+        return isKnownPredicate(P, A, B, Depth + 1);
+      });
 }
 
 std::optional<bool> ScalarEvolution::evaluatePredicate(CmpPredicate Pred,
@@ -12895,28 +13057,15 @@ static bool IsKnownPredicateViaMinOrMax(ScalarEvolution &SE, CmpPredicate Pred,
         // A <= max(A, ...)
         IsMinMaxConsistingOf<SCEVUMaxExpr>(RHS, LHS);
 
-  case ICmpInst::ICMP_UGT:
-    std::swap(LHS, RHS);
-    [[fallthrough]];
   case ICmpInst::ICMP_ULT:
-    // umin(Ops) u<= each Op, so proving Op u< RHS for any Op proves
-    // umin(Ops) u< RHS.
-    //
-    // Use computeConstantDifference instead of the more powerful
-    // isKnownPredicate to keep this check cheap: isKnownPredicateViaMinOrMax
-    // is called from isKnownViaNonRecursiveReasoning, so recursing into
-    // the full predicate prover would be expensive.
-    if (const auto *Min = dyn_cast<SCEVUMinExpr>(LHS)) {
-      for (SCEVUse Op : Min->operands()) {
-        std::optional<APInt> Diff = SE.computeConstantDifference(RHS, Op);
-        // When Op and RHS share a common base differing by a
-        // constant offset D (RHS - Op = D), Op u< RHS holds iff D != 0 and
-        // RHS >= D (unsigned), i.e. the subtraction doesn't underflow.
-        if (Diff && !Diff->isZero() && SE.getUnsignedRangeMin(RHS).uge(*Diff))
-          return true;
-      }
-    }
-    return false;
+  case ICmpInst::ICMP_UGT:
+    return isKnownViaMinMaxDecomposition(
+        Pred, LHS, RHS, [&SE](CmpPredicate P, SCEVUse A, SCEVUse B) {
+          assert(P == ICmpInst::ICMP_ULT && "UGT should be normalized to ULT");
+          std::optional<APInt> Diff = SE.computeConstantDifference(B, A);
+          return Diff && !Diff->isZero() &&
+                 SE.getUnsignedRangeMin(B).uge(*Diff);
+        });
   }
 
   llvm_unreachable("covered switch fell through?!");
@@ -13265,13 +13414,10 @@ ScalarEvolution::computeMaxBECountForLT(const SCEV *Start, const SCEV *Stride,
   return getUDivCeilSCEV(getConstant(Delta), getConstant(StrideForMaxBECount));
 }
 
-ScalarEvolution::ExitLimit
-ScalarEvolution::howManyLessThans(const SCEV *LHS, const SCEV *RHS,
-                                  const Loop *L, bool IsSigned, bool Invert,
-                                  bool ControlsOnlyExit, bool AllowPredicates) {
+ScalarEvolution::ExitLimit ScalarEvolution::howManyLessThans(
+    const SCEV *LHS, SCEVUse RHS, const Loop *L, LoopGuards &Guards,
+    bool IsSigned, bool Invert, bool ControlsOnlyExit, bool AllowPredicates) {
   SmallVector<const SCEVPredicate *> Predicates;
-
-  LoopGuards Guards = LoopGuards::collectOnDemand(L, *this);
 
   // FIXME: Extend the non-invariant RHS analysis to greater-than comparisons.
   if (Invert && !isLoopInvariant(RHS, L))
@@ -13512,7 +13658,7 @@ ScalarEvolution::howManyLessThans(const SCEV *LHS, const SCEV *RHS,
     assert(!Invert && "RHS must be loop-invariant for Invert");
     const auto *RHSAddRec = dyn_cast<SCEVAddRecExpr>(RHS);
     if (PositiveStride && RHSAddRec != nullptr && RHSAddRec->getLoop() == L &&
-        any(RHSAddRec->getNoWrapFlags())) {
+        hasFlags(RHSAddRec->getNoWrapFlags(), WrapType)) {
       // The structure of loop we are trying to calculate backedge count of:
       //
       //  left = left_start
@@ -15120,11 +15266,11 @@ public:
   const SCEV *visitUnknown(const SCEVUnknown *Expr) {
     if (Pred) {
       if (auto *U = dyn_cast<SCEVUnionPredicate>(Pred)) {
-        for (const auto *Pred : U->getPredicates())
-          if (const auto *IPred = dyn_cast<SCEVComparePredicate>(Pred))
-            if (IPred->getLHS() == Expr &&
-                IPred->getPredicate() == ICmpInst::ICMP_EQ)
-              return IPred->getRHS();
+        for (const auto *IPred :
+             make_isa_range<SCEVComparePredicate>(U->getPredicates()))
+          if (IPred->getLHS() == Expr &&
+              IPred->getPredicate() == ICmpInst::ICMP_EQ)
+            return IPred->getRHS();
       } else if (const auto *IPred = dyn_cast<SCEVComparePredicate>(Pred)) {
         if (IPred->getLHS() == Expr &&
             IPred->getPredicate() == ICmpInst::ICMP_EQ)
@@ -15853,6 +15999,19 @@ void ScalarEvolution::LoopGuards::collectFromBlock(
       Predicate = CmpInst::getSwappedPredicate(Predicate);
     }
 
+    // x != C for an extreme non-zero C is a strict comparison. x != 0 is
+    // handled below.
+    const APInt *NEC;
+    if (Predicate == CmpInst::ICMP_NE && match(RHS, m_scev_APInt(NEC)) &&
+        !NEC->isZero()) {
+      if (NEC->isMaxSignedValue())
+        Predicate = CmpInst::ICMP_SLT;
+      else if (NEC->isMaxValue())
+        Predicate = CmpInst::ICMP_ULT;
+      else if (NEC->isMinSignedValue())
+        Predicate = CmpInst::ICMP_SGT;
+    }
+
     const SCEV *RewrittenLHS = GetMaybeRewritten(LHS);
     // Apply divisibility information when computing the constant multiple.
     const APInt &DividesBy =
@@ -16040,13 +16199,22 @@ void ScalarEvolution::LoopGuards::collectFromBlock(
       continue;
     }
     VisitedBlocks.insert(Pair.second);
-    const CondBrInst *LoopEntryPredicate =
-        dyn_cast<CondBrInst>(Pair.first->getTerminator());
-    if (!LoopEntryPredicate)
-      continue;
 
-    Terms.emplace_back(LoopEntryPredicate->getCondition(),
-                       LoopEntryPredicate->getSuccessor(0) == Pair.second);
+    // Taking a switch edge implies cond != 0 if the value 0 leads to a
+    // different successor. The switch itself is queued as the term.
+    if (const auto *SI = dyn_cast<SwitchInst>(Pair.first->getTerminator())) {
+      auto *Zero =
+          ConstantInt::get(cast<IntegerType>(SI->getCondition()->getType()), 0);
+      if (SI->findCaseValue(Zero)->getCaseSuccessor() == Pair.second)
+        continue;
+      Terms.emplace_back(const_cast<SwitchInst *>(SI), false);
+    } else if (const auto *LoopEntryPredicate =
+                   dyn_cast<CondBrInst>(Pair.first->getTerminator())) {
+      Terms.emplace_back(LoopEntryPredicate->getCondition(),
+                         LoopEntryPredicate->getSuccessor(0) == Pair.second);
+    } else {
+      continue;
+    }
     NumCollectedConditions++;
 
     // If we are recursively collecting guards stop after 2
@@ -16063,6 +16231,12 @@ void ScalarEvolution::LoopGuards::collectFromBlock(
   SmallVector<std::tuple<CmpInst::Predicate, const SCEV *, const SCEV *>>
       GuardsToProcess;
   for (auto [Term, EnterIfTrue] : reverse(Terms)) {
+    if (auto *SI = dyn_cast<SwitchInst>(Term)) {
+      const SCEV *Cond = SE.getSCEV(SI->getCondition());
+      GuardsToProcess.emplace_back(CmpInst::ICMP_NE, Cond,
+                                   SE.getZero(Cond->getType()));
+      continue;
+    }
     SmallVector<Value *, 8> Worklist;
     SmallPtrSet<Value *, 8> Visited;
     Worklist.push_back(Term);
@@ -16128,10 +16302,12 @@ void ScalarEvolution::LoopGuards::collectFromBlock(
   Guards.PreserveNSW = true;
   for (const SCEV *Expr : ExprsToRewrite) {
     const SCEV *RewriteTo = Guards.RewriteMap[Expr];
+    ConstantRange URange = SE.getUnsignedRange(Expr);
     Guards.PreserveNUW &=
-        SE.getUnsignedRange(Expr).contains(SE.getUnsignedRange(RewriteTo));
+        URange.isFullSet() || URange.contains(SE.getUnsignedRange(RewriteTo));
+    ConstantRange SRange = SE.getSignedRange(Expr);
     Guards.PreserveNSW &=
-        SE.getSignedRange(Expr).contains(SE.getSignedRange(RewriteTo));
+        SRange.isFullSet() || SRange.contains(SE.getSignedRange(RewriteTo));
   }
 
   // Now that all rewrite information is collect, rewrite the collected

@@ -2302,9 +2302,7 @@ Value *LibCallSimplifier::replacePowWithExp(CallInst *Pow, IRBuilderBase &B) {
   // TODO: Handle exp10() when more targets have it available.
   CallInst *BaseFn = dyn_cast<CallInst>(Base);
   if (BaseFn && BaseFn->hasOneUse() && BaseFn->isFast() && Pow->isFast()) {
-    Function *CalleeFn = BaseFn->getCalledFunction();
-    LibFunc LibFn =
-        CalleeFn ? TLI->getLibFunc(CalleeFn->getName()) : NotLibFunc;
+    LibFunc LibFn = TLI->getLibFunc(*BaseFn);
     if (isLibFuncEmittable(M, TLI, LibFn)) {
       StringRef ExpName;
       Intrinsic::ID ID;
@@ -3075,8 +3073,7 @@ Value *LibCallSimplifier::optimizeTrigInversionPairs(CallInst *CI,
   // sinh(asinh(x)) -> x
   // asinh(sinh(x)) -> x
   // cosh(acosh(x)) -> x
-  Function *F = OpC->getCalledFunction();
-  LibFunc Func = F ? TLI->getLibFunc(F->getName()) : NotLibFunc;
+  LibFunc Func = TLI->getLibFunc(*OpC);
   if (isLibFuncEmittable(M, TLI, Func)) {
     LibFunc inverseFunc = llvm::StringSwitch<LibFunc>(Callee->getName())
                               .Case("tan", LibFunc_atan)
@@ -3133,20 +3130,26 @@ static bool insertSinCosCall(IRBuilderBase &B, Function *OrigCallee, Value *Arg,
 
   if (!isLibFuncEmittable(M, TLI, Name))
     return false;
-  LibFunc TheLibFunc = TLI->getLibFunc(Name);
-  FunctionCallee Callee = getOrInsertLibFunc(
-      M, *TLI, TheLibFunc, OrigCallee->getAttributes(), ResTy, ArgTy);
 
+  BasicBlock::iterator InsertPt;
   if (Instruction *ArgInst = dyn_cast<Instruction>(Arg)) {
     // If the argument is an instruction, it must dominate all uses so put our
-    // sincos call there.
-    B.SetInsertPoint(++ArgInst->getIterator());
+    // sincos call there. There is no such place for a callbr result.
+    std::optional<BasicBlock::iterator> IP =
+        ArgInst->getInsertionPointAfterDef();
+    if (!IP)
+      return false;
+    InsertPt = *IP;
   } else {
     // Otherwise (e.g. for a constant) the beginning of the function is as
     // good a place as any.
-    BasicBlock &EntryBB = B.GetInsertBlock()->getParent()->getEntryBlock();
-    B.SetInsertPoint(EntryBB.begin());
+    InsertPt = B.GetInsertBlock()->getParent()->getEntryBlock().begin();
   }
+
+  LibFunc TheLibFunc = TLI->getLibFunc(Name);
+  FunctionCallee Callee = getOrInsertLibFunc(
+      M, *TLI, TheLibFunc, OrigCallee->getAttributes(), ResTy, ArgTy);
+  B.SetInsertPoint(InsertPt);
 
   SinCos = B.CreateCall(Callee, Arg, "sincospi");
 

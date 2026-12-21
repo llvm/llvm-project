@@ -574,6 +574,18 @@ static bool canVectorizeOperandBundles(Instruction &I,
   return false;
 }
 
+/// Memory instructions other than loads, stores and calls are not supported.
+static bool canVectorizeMemoryInstruction(Instruction &I,
+                                          OptimizationRemarkEmitter *ORE,
+                                          Loop *TheLoop) {
+  if (!I.mayReadOrWriteMemory() || isa<LoadInst, StoreInst, CallInst>(I))
+    return true;
+  reportVectorizationFailure("Unsupported memory instruction",
+                             "instruction cannot be vectorized",
+                             "CantVectorizeInstruction", ORE, TheLoop, &I);
+  return false;
+}
+
 bool LoopVectorizationLegality::canVectorizeOuterLoop() {
   assert(!TheLoop->isInnermost() && "We are not vectorizing an outer loop.");
   // Store the result and return it at the end instead of exiting early, in case
@@ -585,11 +597,13 @@ bool LoopVectorizationLegality::canVectorizeOuterLoop() {
     // Instructions in the loop nest are widened, so the types they produce and
     // store must be widenable. Struct-returning calls are not supported yet.
     // Uses of swifterror values must remain scalar. Calls with operand bundles
-    // cannot be widened.
+    // cannot be widened. VPlan0 only supports loads, stores and calls among
+    // the instructions that access memory.
     for (Instruction &I : *BB) {
       if (canWidenTypes(I, /*AllowStructCalls=*/false, ORE, TheLoop) &&
           canVectorizeSwiftErrorUses(I, ORE, TheLoop) &&
-          canVectorizeOperandBundles(I, ORE, TheLoop))
+          canVectorizeOperandBundles(I, ORE, TheLoop) &&
+          canVectorizeMemoryInstruction(I, ORE, TheLoop))
         continue;
       if (!DoExtraAnalysis)
         return false;
@@ -1834,7 +1848,8 @@ bool LoopVectorizationLegality::isVectorizableEarlyExitLoop() {
   bool HasSideEffects = false;
   for (auto *BB : TheLoop->blocks())
     for (auto &I : *BB) {
-      if (isa<PseudoProbeInst>(I))
+      // Assumes are dropped when vectorizing early-exit loops.
+      if (isa<PseudoProbeInst, AssumeInst>(I))
         continue;
       if (I.mayWriteToMemory()) {
         if (isa<StoreInst>(&I) && cast<StoreInst>(&I)->isSimple()) {
@@ -1981,8 +1996,8 @@ bool LoopVectorizationLegality::canUncountableExitConditionLoadBeMoved(
 
       // Pseudo-probes are placeholders with no real memory
       // access, so they cannot alias the exit condition load and do not need
-      // to be masked.
-      if (isa<PseudoProbeInst>(I))
+      // to be masked. Assumes are dropped when vectorizing early-exit loops.
+      if (isa<PseudoProbeInst, AssumeInst>(I))
         continue;
 
       if (I.mayReadOrWriteMemory()) {
@@ -2043,6 +2058,7 @@ bool LoopVectorizationLegality::canVectorize(bool UseVPlanNativePath) {
     }
 
     LLVM_DEBUG(dbgs() << "LV: We can vectorize this outer loop!\n");
+    BackedgeTakenCount = PSE.getBackedgeTakenCount();
     return Result;
   }
 
@@ -2078,6 +2094,11 @@ bool LoopVectorizationLegality::canVectorize(bool UseVPlanNativePath) {
     else
       return false;
   }
+
+  // SCEV may later drop a stale cached count and compute a different one.
+  BackedgeTakenCount = hasUncountableEarlyExit()
+                           ? PSE.getSymbolicMaxBackedgeTakenCount()
+                           : PSE.getBackedgeTakenCount();
 
   // Go over each instruction and look at memory deps.
   if (!canVectorizeMemory()) {

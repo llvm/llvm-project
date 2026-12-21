@@ -142,8 +142,6 @@ public:
   void emitInstructionEnd(MCObjectStreamer &OS, const MCInst &Inst);
 
 
-  std::optional<MCFixupKind> getFixupKind(StringRef Name) const override;
-
   MCFixupKindInfo getFixupKindInfo(MCFixupKind Kind) const override;
 
   std::optional<bool> evaluateFixup(const MCFragment &, MCFixup &, MCValue &,
@@ -596,38 +594,6 @@ void X86AsmBackend::emitInstructionEnd(MCObjectStreamer &OS,
 
   // Update the maximum alignment on the current section if necessary.
   CF->getParent()->ensureMinAlignment(AlignBoundary);
-}
-
-std::optional<MCFixupKind> X86AsmBackend::getFixupKind(StringRef Name) const {
-  if (STI.getTargetTriple().isOSBinFormatELF()) {
-    unsigned Type;
-    if (STI.getTargetTriple().isX86_64()) {
-      Type = llvm::StringSwitch<unsigned>(Name)
-#define ELF_RELOC(X, Y) .Case(#X, Y)
-#include "llvm/BinaryFormat/ELFRelocs/x86_64.def"
-#undef ELF_RELOC
-                 .Case("BFD_RELOC_NONE", ELF::R_X86_64_NONE)
-                 .Case("BFD_RELOC_8", ELF::R_X86_64_8)
-                 .Case("BFD_RELOC_16", ELF::R_X86_64_16)
-                 .Case("BFD_RELOC_32", ELF::R_X86_64_32)
-                 .Case("BFD_RELOC_64", ELF::R_X86_64_64)
-                 .Default(-1u);
-    } else {
-      Type = llvm::StringSwitch<unsigned>(Name)
-#define ELF_RELOC(X, Y) .Case(#X, Y)
-#include "llvm/BinaryFormat/ELFRelocs/i386.def"
-#undef ELF_RELOC
-                 .Case("BFD_RELOC_NONE", ELF::R_386_NONE)
-                 .Case("BFD_RELOC_8", ELF::R_386_8)
-                 .Case("BFD_RELOC_16", ELF::R_386_16)
-                 .Case("BFD_RELOC_32", ELF::R_386_32)
-                 .Default(-1u);
-    }
-    if (Type == -1u)
-      return std::nullopt;
-    return static_cast<MCFixupKind>(FirstLiteralRelocationKind + Type);
-  }
-  return MCAsmBackend::getFixupKind(Name);
 }
 
 MCFixupKindInfo X86AsmBackend::getFixupKindInfo(MCFixupKind Kind) const {
@@ -1192,7 +1158,35 @@ public:
   uint8_t OSABI;
   ELFX86AsmBackend(const X86MCOptions &CLOpts, const Target &T, uint8_t OSABI,
                    const MCSubtargetInfo &STI)
-      : X86AsmBackend(CLOpts, T, STI), OSABI(OSABI) {}
+      : X86AsmBackend(CLOpts, T, STI), OSABI(OSABI) {
+    constexpr EnumStringDef<uint16_t> RelocKindDefs64[] = {
+#define ELF_RELOC(X, Y) {{#X}, Y},
+#include "llvm/BinaryFormat/ELFRelocs/x86_64.def"
+#undef ELF_RELOC
+        {{"BFD_RELOC_NONE"}, ELF::R_X86_64_NONE},
+        {{"BFD_RELOC_8"}, ELF::R_X86_64_8},
+        {{"BFD_RELOC_16"}, ELF::R_X86_64_16},
+        {{"BFD_RELOC_32"}, ELF::R_X86_64_32},
+        {{"BFD_RELOC_64"}, ELF::R_X86_64_64},
+    };
+    static constexpr auto RelocKinds64 = BUILD_ENUM_STRINGS(RelocKindDefs64);
+
+    constexpr EnumStringDef<uint16_t> RelocKindDefs[] = {
+#define ELF_RELOC(X, Y) {{#X}, Y},
+#include "llvm/BinaryFormat/ELFRelocs/i386.def"
+#undef ELF_RELOC
+        {{"BFD_RELOC_NONE"}, ELF::R_386_NONE},
+        {{"BFD_RELOC_8"}, ELF::R_386_8},
+        {{"BFD_RELOC_16"}, ELF::R_386_16},
+        {{"BFD_RELOC_32"}, ELF::R_386_32},
+    };
+    static constexpr auto RelocKinds = BUILD_ENUM_STRINGS(RelocKindDefs);
+
+    if (STI.getTargetTriple().isX86_64())
+      TargetRelocKinds = RelocKinds64;
+    else
+      TargetRelocKinds = RelocKinds;
+  }
 };
 
 class ELFX86_32AsmBackend : public ELFX86AsmBackend {
@@ -1243,14 +1237,18 @@ class WindowsX86AsmBackend : public X86AsmBackend {
 public:
   WindowsX86AsmBackend(const X86MCOptions &CLOpts, const Target &T,
                        bool is64Bit, const MCSubtargetInfo &STI)
-      : X86AsmBackend(CLOpts, T, STI), Is64Bit(is64Bit) {}
-
-  std::optional<MCFixupKind> getFixupKind(StringRef Name) const override {
-    return StringSwitch<std::optional<MCFixupKind>>(Name)
-        .Case("dir32", FK_Data_4)
-        .Case("secrel32", FK_SecRel_4)
-        .Case("secidx", FK_SecRel_2)
-        .Default(MCAsmBackend::getFixupKind(Name));
+      : X86AsmBackend(CLOpts, T, STI), Is64Bit(is64Bit) {
+    // TODO: this should probably store literal COFF relocations as well.
+    // Currently, the symbol specifier can change the relocation type; it is not
+    // clear to which extent this is intended. The COFF object writer also
+    // doesn't handle relocations right now. For now, keep this hack.
+    constexpr EnumStringDef<uint16_t> RelocKindDefs[] = {
+        {{"dir32"}, FK_Data_4 - FirstLiteralRelocationKind},
+        {{"secrel32"}, FK_SecRel_4 - FirstLiteralRelocationKind},
+        {{"secidx"}, FK_SecRel_2 - FirstLiteralRelocationKind},
+    };
+    static constexpr auto RelocKinds = BUILD_ENUM_STRINGS(RelocKindDefs);
+    TargetRelocKinds = RelocKinds;
   }
 
   std::unique_ptr<MCObjectTargetWriter>

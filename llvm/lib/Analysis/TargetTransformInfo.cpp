@@ -783,8 +783,8 @@ bool TargetTransformInfo::enableSelectOptimize() const {
 }
 
 bool TargetTransformInfo::shouldTreatInstructionLikeSelect(
-    const Instruction *I) const {
-  return TTIImpl->shouldTreatInstructionLikeSelect(I);
+    const Instruction *I, bool IsLeader) const {
+  return TTIImpl->shouldTreatInstructionLikeSelect(I, IsLeader);
 }
 
 bool TargetTransformInfo::enableInterleavedAccessVectorization() const {
@@ -1306,7 +1306,8 @@ InstructionCost TargetTransformInfo::getVectorInstrCost(
 
 InstructionCost TargetTransformInfo::getVectorInstrCost(
     unsigned Opcode, Type *Val, TTI::TargetCostKind CostKind, unsigned Index,
-    Value *Scalar, ArrayRef<std::tuple<Value *, User *, int>> ScalarUserAndIdx,
+    Value *Scalar,
+    ArrayRef<std::tuple<Value *, User *, unsigned>> ScalarUserAndIdx,
     TTI::VectorInstrContext VIC) const {
   assert((Opcode == Instruction::InsertElement ||
           Opcode == Instruction::ExtractElement) &&

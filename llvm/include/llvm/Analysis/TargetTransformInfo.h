@@ -1264,8 +1264,11 @@ public:
   /// Should the Select Optimization pass treat the given instruction like a
   /// select, potentially converting it to a conditional branch. This can
   /// include select-like instructions like or(zext(c), x) that can be converted
-  /// to selects.
-  LLVM_ABI bool shouldTreatInstructionLikeSelect(const Instruction *I) const;
+  /// to selects. \p IsLeader is false if \p I would join a group of selects
+  /// with the same condition, that is, a branch is created anyway if the
+  /// group is converted.
+  LLVM_ABI bool shouldTreatInstructionLikeSelect(const Instruction *I,
+                                                 bool IsLeader = true) const;
 
   /// Enable matching of interleaved access groups.
   LLVM_ABI bool enableInterleavedAccessVectorization() const;
@@ -1762,18 +1765,18 @@ public:
       TTI::VectorInstrContext VIC = TTI::VectorInstrContext::None) const;
 
   /// \return The expected cost of vector Insert and Extract.
-  /// Use -1 to indicate that there is no information on the index value.
   /// This is used when the instruction is not available; a typical use
   /// case is to provision the cost of vectorization/scalarization in
   /// vectorizer passes.
   /// \param ScalarUserAndIdx encodes the information about extracts from a
   /// vector with 'Scalar' being the value being extracted,'User' being the user
   /// of the extract(nullptr if user is not known before vectorization) and
-  /// 'Idx' being the extract lane.
+  /// 'Idx' being the extract lane. The Scalar and Index parameters must
+  /// correspond to at least one entry in ScalarUserAndIdx.
   LLVM_ABI InstructionCost getVectorInstrCost(
       unsigned Opcode, Type *Val, TTI::TargetCostKind CostKind, unsigned Index,
       Value *Scalar,
-      ArrayRef<std::tuple<Value *, User *, int>> ScalarUserAndIdx,
+      ArrayRef<std::tuple<Value *, User *, unsigned>> ScalarUserAndIdx,
       TTI::VectorInstrContext VIC = TTI::VectorInstrContext::None) const;
 
   /// \return The expected cost of vector Insert and Extract.

@@ -501,30 +501,6 @@ multiclass ExportPattern<Instruction ExportInst, bits<8> cf_inst> {
 
 }
 
-multiclass SteamOutputExportPattern<Instruction ExportInst,
-    bits<8> buf0inst, bits<8> buf1inst, bits<8> buf2inst, bits<8> buf3inst> {
-// Stream0
-  def : R600Pat<(int_r600_store_stream_output (v4f32 R600_Reg128:$src),
-      (i32 imm:$arraybase), (i32 0), (i32 imm:$mask)),
-      (ExportInst R600_Reg128:$src, 0, imm:$arraybase,
-      4095, imm:$mask, buf0inst, 0)>;
-// Stream1
-  def : R600Pat<(int_r600_store_stream_output (v4f32 R600_Reg128:$src),
-      (i32 imm:$arraybase), (i32 1), (i32 imm:$mask)),
-      (ExportInst $src, 0, imm:$arraybase,
-      4095, imm:$mask, buf1inst, 0)>;
-// Stream2
-  def : R600Pat<(int_r600_store_stream_output (v4f32 R600_Reg128:$src),
-      (i32 imm:$arraybase), (i32 2), (i32 imm:$mask)),
-      (ExportInst $src, 0, imm:$arraybase,
-      4095, imm:$mask, buf2inst, 0)>;
-// Stream3
-  def : R600Pat<(int_r600_store_stream_output (v4f32 R600_Reg128:$src),
-      (i32 imm:$arraybase), (i32 3), (i32 imm:$mask)),
-      (ExportInst $src, 0, imm:$arraybase,
-      4095, imm:$mask, buf3inst, 0)>;
-}
-
 // Export Instructions should not be duplicated by TailDuplication pass
 // (which assumes that duplicable instruction are affected by exec mask)
 let usesCustomInserter = 1, isNotDuplicable = 1 in {
@@ -1075,7 +1051,7 @@ multiclass CUBE_Common <bits<11> inst> {
     (outs R600_Reg128:$dst),
     (ins R600_Reg128:$src0),
     "CUBE $dst $src0",
-    [(set v4f32:$dst, (int_r600_cube v4f32:$src0))],
+    [],
     VecALU
   > {
     let isPseudo = 1;
@@ -1280,7 +1256,6 @@ let Predicates = [isR600] in {
     let Word1{30-23} = inst;
     let Word1{31} = 1; // BARRIER
   }
-  defm : SteamOutputExportPattern<R600_ExportBuf, 0x20, 0x21, 0x22, 0x23>;
 
   def CF_TC_R600 : CF_CLAUSE_R600<1, (ins i32imm:$ADDR, i32imm:$CNT),
   "TEX $CNT @$ADDR"> {
@@ -1723,12 +1698,6 @@ def : CND_INT_f32 <CNDGE_INT, SETGE>;
 def : R600Pat <
   (selectcc i32:$src0, -1, i32:$src1, i32:$src2, COND_SGT),
   (CNDGE_INT $src0, $src1, $src2)
->;
-
-// KIL Patterns
-def KIL : R600Pat <
-  (int_r600_kill f32:$src0),
-  (MASK_WRITE (KILLGT (f32 ZERO), $src0))
 >;
 
 def : Extract_Element <f32, v4f32, 0, sub0>;

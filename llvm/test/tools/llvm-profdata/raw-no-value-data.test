@@ -1,0 +1,63 @@
+// gnuwin32 printf does not work for this test because it will print \15 (CR)
+// whenever \12 (LF) is in the input string.
+// On z/OS, ebcdic output from printf is converted into utf-8 as
+// the output being redirected, causing the magic bytes to be incorrect.
+// TODO: use a builtin version of printf
+UNSUPPORTED: system-windows, system-zos
+
+// Continuous mode currently does not write value profile data, even for 
+// functions with value sites. Verify that this does not cause a profile 
+// trunction error.
+// Building this program with -fprofile-generate -fprofile-continuous and 
+// running it writes a profile with no value profile data:
+//
+//   int callee(void) { return 0; }
+//   int (*volatile fp)(void) = callee;
+//   int foo(void) { return fp(); }
+//   int main(void) { return foo(); }
+//
+// The profile of foo below ends right after the names section.
+
+// Header: version 11, 1 data record, 1 counter, 8 bytes of names.
+RUN: printf '\201rforpl\377' > %t.profraw
+RUN: printf '\013\0\0\0\0\0\0\0' >> %t.profraw
+RUN: printf '\0\0\0\0\0\0\0\0' >> %t.profraw
+RUN: printf '\1\0\0\0\0\0\0\0' >> %t.profraw
+RUN: printf '\0\0\0\0\0\0\0\0' >> %t.profraw
+RUN: printf '\1\0\0\0\0\0\0\0' >> %t.profraw
+RUN: printf '\0\0\0\0\0\0\0\0' >> %t.profraw
+RUN: printf '\0\0\0\0\0\0\0\0' >> %t.profraw
+RUN: printf '\0\0\0\0\0\0\0\0' >> %t.profraw
+RUN: printf '\0\0\0\0\0\0\0\0' >> %t.profraw
+RUN: printf '\0\0\0\0\0\0\0\0' >> %t.profraw
+RUN: printf '\0\0\0\0\0\0\0\0' >> %t.profraw
+RUN: printf '\010\0\0\0\0\0\0\0' >> %t.profraw
+RUN: printf '\0\0\4\0\1\0\0\0' >> %t.profraw
+RUN: printf '\0\0\0\0\0\0\0\0' >> %t.profraw
+RUN: printf '\0\0\4\0\2\0\0\0' >> %t.profraw
+RUN: printf '\0\0\0\0\0\0\0\0' >> %t.profraw
+RUN: printf '\0\0\0\0\0\0\0\0' >> %t.profraw
+RUN: printf '\2\0\0\0\0\0\0\0' >> %t.profraw
+
+// Data record for foo: hash 1, 1 counter, NumValueSites {1, 0, 0}.
+RUN: printf '\254\275\030\333\114\302\370\134' >> %t.profraw
+RUN: printf '\1\0\0\0\0\0\0\0' >> %t.profraw
+RUN: printf '\0\0\4\0\1\0\0\0' >> %t.profraw
+RUN: printf '\0\0\0\0\0\0\0\0' >> %t.profraw
+RUN: printf '\0\0\0\0\0\0\0\0' >> %t.profraw
+RUN: printf '\0\0\0\0\0\0\0\0' >> %t.profraw
+RUN: printf '\0\0\0\0\0\0\0\0' >> %t.profraw
+RUN: printf '\1\0\0\0\1\0\0\0' >> %t.profraw
+RUN: printf '\0\0\0\0\0\0\0\0' >> %t.profraw
+RUN: printf '\023\0\0\0\0\0\0\0' >> %t.profraw
+RUN: printf '\3\0foo\0\0\0' >> %t.profraw
+
+RUN: llvm-profdata show %t.profraw -all-functions -counts -ic-targets | FileCheck %s
+RUN: llvm-profdata merge %t.profraw -o %t.profdata
+RUN: llvm-profdata show %t.profdata -all-functions -counts -ic-targets | FileCheck %s
+
+CHECK:      foo:
+CHECK-NEXT:   Hash: 0x0000000000000001
+CHECK-NEXT:   Counters: 1
+CHECK-NEXT:   Function count: 19
+CHECK-NEXT:   Indirect Call Site Count: 1
