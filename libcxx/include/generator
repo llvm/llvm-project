@@ -65,6 +65,7 @@ namespace std {
 #  include <__type_traits/remove_reference.h>
 #  include <__utility/exchange.h>
 #  include <__utility/move.h>
+#  include <__utility/private_constructor_tag.h>
 #  include <__utility/swap.h>
 #  include <cstdint>
 #  include <version>
@@ -520,9 +521,6 @@ public:
   using value_type       = __gen_val<_Ref, _Val>;
   using difference_type  = ptrdiff_t;
 
-  explicit __iterator(coroutine_handle<__gen_promise_base<__gen_yielded<_Ref, _Val>>> __coroutine) noexcept
-      : __coroutine_{__coroutine} {}
-
   __iterator(__iterator&& __other) noexcept : __coroutine_{std::exchange(__other.__coroutine_, {})} {}
 
   __iterator& operator=(__iterator&& __other) noexcept {
@@ -544,7 +542,14 @@ public:
   friend bool operator==(const __iterator& __iter, default_sentinel_t) noexcept { return __iter.__coroutine_.done(); }
 
 private:
-  coroutine_handle<__gen_promise_base<__gen_yielded<_Ref, _Val>>> __coroutine_;
+  template <class, class, class>
+  friend class generator;
+
+  using __handle _LIBCPP_NODEBUG = coroutine_handle<__gen_promise_base<__gen_yielded<_Ref, _Val>>>;
+
+  explicit __iterator(__private_constructor_tag, __handle __coroutine) noexcept : __coroutine_{__coroutine} {}
+
+  __handle __coroutine_;
 };
 
 template <class _Ref, class _Val = void, class _Allocator = void>
@@ -569,7 +574,7 @@ public:
 
   struct promise_type : __gen_promise_base<yielded>, __gen_promise_allocator<_Allocator> {
     [[nodiscard]] generator get_return_object() noexcept {
-      return generator{coroutine_handle<promise_type>::from_promise(*this)};
+      return generator{__private_constructor_tag{}, coroutine_handle<promise_type>::from_promise(*this)};
     }
   };
 
@@ -590,13 +595,14 @@ public:
   [[nodiscard]] __gen_iter_provider<_Ref, _Val>::__iterator begin() {
     auto __coroutine = coroutine_handle<__gen_promise_base<yielded>>::from_promise(__coroutine_.promise());
     __coroutine.resume();
-    return typename __gen_iter_provider<_Ref, _Val>::__iterator{__coroutine};
+    return typename __gen_iter_provider<_Ref, _Val>::__iterator{__private_constructor_tag{}, __coroutine};
   }
 
   [[nodiscard]] default_sentinel_t end() const noexcept { return {}; }
 
 private:
-  explicit generator(coroutine_handle<promise_type> __coroutine) noexcept : __coroutine_{__coroutine} {}
+  explicit generator(__private_constructor_tag, coroutine_handle<promise_type> __coroutine) noexcept
+      : __coroutine_{__coroutine} {}
 
   coroutine_handle<promise_type> __coroutine_;
 };

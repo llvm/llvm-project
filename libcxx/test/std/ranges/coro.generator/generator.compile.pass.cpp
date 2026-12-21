@@ -16,6 +16,7 @@
 #include <generator>
 
 #include <concepts>
+#include <coroutine>
 #include <cstddef>
 #include <iterator>
 #include <memory>
@@ -25,6 +26,10 @@
 #include <type_traits>
 
 #include "MoveOnly.h"
+#include "test_macros.h"
+
+template <class T, class Handle>
+constexpr bool rejects_handle = !std::is_constructible_v<T, Handle> && !std::is_convertible_v<Handle, T>;
 
 template <class G, class V, class R, class RR>
 constexpr bool conformance() {
@@ -42,6 +47,18 @@ constexpr bool conformance() {
   static_assert(std::is_nothrow_move_constructible_v<G>);
   static_assert(std::is_nothrow_move_assignable_v<G>);
   static_assert(std::is_nothrow_destructible_v<G>);
+
+  using I      = std::ranges::iterator_t<G>;
+  using Handle = std::coroutine_handle<typename G::promise_type>;
+  static_assert(!requires { G{{}}; });
+  static_assert(!requires { I{{}}; });
+  static_assert(!std::is_constructible_v<I, std::nullptr_t>);
+  static_assert(rejects_handle<G, Handle>);
+  static_assert(rejects_handle<I, Handle>);
+  static_assert(rejects_handle<I, std::coroutine_handle<>>);
+  static_assert(rejects_handle<I, std::noop_coroutine_handle>);
+  // The iterator stores a handle shared by generators with different allocators.
+  LIBCPP_STATIC_ASSERT(rejects_handle<I, std::coroutine_handle<std::__gen_promise_base<typename G::yielded>>>);
 
   static_assert(std::same_as<std::ranges::range_value_t<G>, V>);
   static_assert(std::same_as<std::ranges::range_reference_t<G>, R>);
