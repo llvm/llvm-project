@@ -2498,8 +2498,7 @@ public:
       return callVPArithmetic(CB, Args);
 
     default:
-      if (auto Res = Handler.onUnsupportedIntrinsic(cast<IntrinsicInst>(CB),
-                                                    Args, *this))
+      if (auto Res = Handler.onUnsupportedIntrinsic(CB, Args, *this))
         return *Res;
       Handler.onUnrecognizedInstruction(CB);
       setFailed();

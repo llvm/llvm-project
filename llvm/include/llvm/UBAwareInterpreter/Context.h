@@ -214,7 +214,7 @@ public:
   /// interpreter. Return std::nullopt to fall back to
   /// `onUnrecognizedInstruction`.
   virtual std::optional<AnyValue>
-  onUnsupportedIntrinsic(IntrinsicInst &II, ArrayRef<AnyValue> Args,
+  onUnsupportedIntrinsic(CallBase &CB, ArrayRef<AnyValue> Args,
                          ExecutorBase &Exec) {
     return std::nullopt;
   }
