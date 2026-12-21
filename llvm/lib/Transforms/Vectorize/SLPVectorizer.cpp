@@ -12859,6 +12859,56 @@ BoUpSLP::getScalarsVectorizationLegality(ArrayRef<Value *> VL, unsigned Depth,
     }
   }
 
+  // Look for a scalar load whose address is computed by a single use GEP.
+  auto GetExtLoadGep = [&](Value *V) -> GetElementPtrInst * {
+    if (match(V, m_OneUse(m_ZExtOrSExt(m_Value()))))
+      V = V->user_back();
+    auto *GEP = dyn_cast<GetElementPtrInst>(V);
+    if (!GEP || !GEP->hasOneUse() || isVectorized(GEP))
+      return nullptr;
+    auto *Load = dyn_cast<LoadInst>(GEP->user_back());
+    // Same block loads can still become a single vector load.
+    if (!Load || isVectorized(Load) || Load->getParent() == BB)
+      return nullptr;
+    return GEP;
+  };
+
+  // Keep indices that feed free GEPs scalar to avoid introducing extracts
+  // on the address computation path of the scalar loads.
+  if (getCostThreshold() >= 0 && LI->getLoopFor(BB) &&
+      any_of(VL, [&](Value *V) {
+        if (!isa<Instruction>(V) || !V->getType()->isIntegerTy() ||
+            V->hasNUsesOrMore(UsesLimit))
+          return false;
+        if (auto *ICmp = dyn_cast<ICmpInst>(V)) {
+          auto *VecTy =
+              getWidenedType(ICmp->getOperand(0)->getType(), VL.size());
+          Type *ICmpTy = CmpInst::makeCmpResultType(VecTy);
+          InstructionCost VectorCost = TTI->getCmpSelInstrCost(
+              ICmp->getOpcode(), VecTy, ICmpTy, ICmp->getPredicate(), CostKind);
+          InstructionCost ScalarCost = TTI->getInstructionCost(ICmp, CostKind);
+          // Even if the indices remain scalar, SLP may still vectorize a group
+          // of comparisons together.
+          if (VectorCost > ScalarCost &&
+              any_of(ICmp->operand_values(), [&](Value *Op) {
+                if (!isa<Instruction>(Op) || Op->hasNUsesOrMore(UsesLimit))
+                  return false;
+                return any_of(Op->users(), [&](User *U) {
+                  auto *GEP = GetExtLoadGep(U);
+                  return GEP && TTI->getInstructionCost(GEP, CostKind) ==
+                                    TTI::TCC_Free;
+                });
+              }))
+            return true;
+        }
+        return any_of(V->users(), [&](User *U) {
+          auto *GEP = GetExtLoadGep(U);
+          return GEP && TTI->getInstructionCost(GEP, CostKind) == TTI::TCC_Free;
+        });
+      })) {
+    return ScalarsVectorizationLegality(S, /*IsLegal=*/false);
+  }
+
   // Only or-like selects can be both reduction operations and reduced values.
   // Model them as copyable lanes of a non-reduction select at the root.
   if (Candidate.isReductionTree() && any_of(VL, IsRdxOp)) {
@@ -22424,132 +22474,6 @@ InstructionCost BoUpSLP::getTreeCost(InstructionCost TreeCost,
     return InstructionCost::getInvalid();
 
   Cost += ExtractCost;
-
-  // Try to find a load in a sequence of the following form.
-  // EU.Scalar -> sext/zext -> GEP -> load.
-  // Later, we check if that load reaches back the EU.Scalar in a loop.
-  auto GetScalarLoad = [&](const ExternalUser &EU) -> LoadInst * {
-    Value *ExtUsr = EU.User;
-    if (ExtUsr == nullptr)
-      return nullptr;
-    // No need to check for indexes that will remain scalar.
-    if (Shared.ExternalUsesAsOriginalScalar.contains(EU.Scalar))
-      return nullptr;
-    if (match(ExtUsr, m_OneUse(m_ZExtOrSExt(m_Value()))))
-      ExtUsr = cast<Instruction>(ExtUsr)->user_back();
-    auto *GEP = dyn_cast_or_null<GetElementPtrInst>(ExtUsr);
-    if (!GEP || !GEP->hasOneUse())
-      return nullptr;
-    auto *Load = dyn_cast<LoadInst>(GEP->user_back());
-    if (!Load || Load->getType()->isVectorTy())
-      return nullptr;
-    return Load;
-  };
-
-  // This struct represents a scalar load whose address depends on a chain by
-  // scalar instructions.
-  // Cost is the sum of the instructions along that chain excluding the loads
-  // address computation.
-  struct IndexUse {
-    Instruction *Index;
-    LoadInst *Load;
-    InstructionCost Cost;
-  };
-  // Try to estimate how much the cost model overestimates scalar savings
-  // when the index calculations overlap on a loop-carried dependency.
-  auto GetOverlappingIndexCost =
-      [&](Instruction *Input, ArrayRef<IndexUse> Indices) -> InstructionCost {
-    const Loop *L = LI->getLoopFor(Input->getParent());
-    if (!L)
-      return 0;
-    BasicBlock *Header = L->getHeader();
-    SmallVector<std::pair<Instruction *, unsigned>, 16> Worklist;
-    // Count how many loopbackedges are crossed.
-    // 1, a load feeds the next iteration index's calculation
-    // 2, '' two iterations later.
-    SmallDenseMap<Value *, unsigned, 16> MinDistance;
-    Worklist.emplace_back(Input, 0);
-    MinDistance.try_emplace(Input, 0);
-    int NumUsers = 0;
-    for (unsigned I = 0; I < Worklist.size(); ++I) {
-      auto [V, Distance] = Worklist[I];
-      // Load is already recorded.
-      if (isa<LoadInst>(V))
-        continue;
-      for (Use &U : V->operands()) {
-        unsigned NextDistance = Distance;
-        auto *Op = dyn_cast<Instruction>(U.get());
-        if (!Op || !L->contains(Op->getParent()))
-          continue;
-        if (auto *Phi = dyn_cast<PHINode>(V)) {
-          BasicBlock *IncBB = Phi->getIncomingBlock(U);
-          if (Phi->getParent() == L->getHeader() && L->contains(IncBB) &&
-              L->isLoopLatch(IncBB)) {
-            // found a backedge
-            ++NextDistance;
-          }
-        }
-        if (++NumUsers > UsesLimit)
-          return false;
-        auto [It, Inserted] = MinDistance.try_emplace(Op, NextDistance);
-        if (Inserted || NextDistance < It->second) {
-          It->second = NextDistance;
-          // found a shorter distance, update Op.
-          Worklist.emplace_back(Op, NextDistance);
-        }
-      }
-    }
-    InstructionCost Sum = 0;
-    InstructionCost Longest = 0;
-    SmallPtrSet<Instruction *, 8> Counted;
-    for (const IndexUse &Use : Indices) {
-      // Apply the cost only if the next iteration's index depend on the
-      // current iteration's load result, further iterations have lower cost
-      // and don't matter that much.
-      if (MinDistance.lookup(Use.Load) != 1 ||
-          !Counted.insert(Use.Index).second)
-        continue;
-      Sum += Use.Cost;
-      Longest = std::max(Longest, Use.Cost);
-    }
-    // Assume full overlap so that only the longest scalar index chain
-    // contributes to the critical path.
-    return Sum - Longest;
-  };
-
-  SmallMapVector<Instruction *, SmallVector<IndexUse, 4>, 4> Groups;
-  if (CostKind != TTI::TCK_CodeSize) {
-    for (auto &EU : Shared.ExternalUses) {
-      LoadInst *Load = GetScalarLoad(EU);
-      if (!Load)
-        continue;
-      const Loop *L = LI->getLoopFor(Load->getParent());
-      if (!L)
-        continue;
-      InstructionCost ChainCost(0);
-      Instruction *Index = dyn_cast<Instruction>(EU.Scalar);
-      Instruction *I = Index;
-
-      // Calculate the ChainCost upward starting from the EU.Scalar.
-      // We need to stop at shared intermediate instructions otherwise
-      // we might overestimate their cost.
-      while (I && I->isBinaryOp() && L->isLoopInvariant(I->getOperand(1)) &&
-             (I == Index || I->hasOneUse())) {
-        ChainCost += TTI->getInstructionCost(I, CostKind);
-        I = dyn_cast<Instruction>(I->getOperand(0));
-      }
-      if (I)
-        Groups[I].push_back({Index, Load, ChainCost});
-    }
-
-    for (const auto &[Input, Indices] : Groups) {
-      if (Indices.size() < 2)
-        continue;
-      Cost += ScaleCost(GetOverlappingIndexCost(Input, Indices),
-                        Candidate.getRootNode());
-    }
-  }
-
   // Calculate the cost of the reshuffled vectors, if any.
   for (int I = 0, E = ShuffledInserts.size(); I < E; ++I) {
     auto *VecTy = cast<FixedVectorType>(

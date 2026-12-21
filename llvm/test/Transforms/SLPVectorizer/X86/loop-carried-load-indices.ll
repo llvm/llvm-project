@@ -14,6 +14,8 @@ define i64 @lookup_chain(ptr %obj, ptr %keys, i32 %initial.a, i32 %initial.b, i6
 ; CHECK-NEXT:    [[LENGTHADDR:%.*]] = getelementptr inbounds i8, ptr [[BOX]], i64 8
 ; CHECK-NEXT:    [[LENGTH:%.*]] = load i32, ptr [[LENGTHADDR]], align 4
 ; CHECK-NEXT:    [[TABLE:%.*]] = getelementptr inbounds i8, ptr [[BOX]], i64 16
+; CHECK-NEXT:    [[TMP0:%.*]] = insertelement <8 x i32> poison, i32 [[LENGTH]], i64 0
+; CHECK-NEXT:    [[TMP1:%.*]] = shufflevector <8 x i32> [[TMP0]], <8 x i32> poison, <8 x i32> zeroinitializer
 ; CHECK-NEXT:    br label %[[ROUND:.*]]
 ; CHECK:       [[ROUND]]:
 ; CHECK-NEXT:    [[I:%.*]] = phi i64 [ 0, %[[SETUP]] ], [ [[NEXT_I:%.*]], %[[UPDATE:.*]] ]
@@ -24,41 +26,37 @@ define i64 @lookup_chain(ptr %obj, ptr %keys, i32 %initial.a, i32 %initial.b, i6
 ; CHECK-NEXT:    [[KEY:%.*]] = load i32, ptr [[KEY_ADDR]], align 4
 ; CHECK-NEXT:    [[WORD:%.*]] = add i32 [[A]], [[KEY]]
 ; CHECK-NEXT:    [[INDEX0:%.*]] = and i32 [[WORD]], 15
-; CHECK-NEXT:    [[OK0:%.*]] = icmp samesign ult i32 [[INDEX0]], [[LENGTH]]
 ; CHECK-NEXT:    [[SHIFT1:%.*]] = lshr i32 [[WORD]], 4
 ; CHECK-NEXT:    [[NIB1:%.*]] = and i32 [[SHIFT1]], 15
 ; CHECK-NEXT:    [[TMP12:%.*]] = or disjoint i32 [[NIB1]], 16
-; CHECK-NEXT:    [[OK1:%.*]] = icmp samesign ult i32 [[TMP12]], [[LENGTH]]
-; CHECK-NEXT:    [[ALL1:%.*]] = and i1 [[OK1]], [[OK0]]
 ; CHECK-NEXT:    [[SHIFT2:%.*]] = lshr i32 [[WORD]], 8
 ; CHECK-NEXT:    [[NIB2:%.*]] = and i32 [[SHIFT2]], 15
 ; CHECK-NEXT:    [[TMP13:%.*]] = or disjoint i32 [[NIB2]], 32
-; CHECK-NEXT:    [[OK2:%.*]] = icmp samesign ult i32 [[TMP13]], [[LENGTH]]
-; CHECK-NEXT:    [[ALL2:%.*]] = and i1 [[OK2]], [[ALL1]]
 ; CHECK-NEXT:    [[SHIFT3:%.*]] = lshr i32 [[WORD]], 12
 ; CHECK-NEXT:    [[NIB3:%.*]] = and i32 [[SHIFT3]], 15
 ; CHECK-NEXT:    [[TMP14:%.*]] = or disjoint i32 [[NIB3]], 48
-; CHECK-NEXT:    [[OK3:%.*]] = icmp samesign ult i32 [[TMP14]], [[LENGTH]]
-; CHECK-NEXT:    [[ALL3:%.*]] = and i1 [[OK3]], [[ALL2]]
 ; CHECK-NEXT:    [[SHIFT4:%.*]] = lshr i32 [[WORD]], 16
 ; CHECK-NEXT:    [[NIB4:%.*]] = and i32 [[SHIFT4]], 15
 ; CHECK-NEXT:    [[TMP15:%.*]] = or disjoint i32 [[NIB4]], 64
-; CHECK-NEXT:    [[OK4:%.*]] = icmp samesign ult i32 [[TMP15]], [[LENGTH]]
-; CHECK-NEXT:    [[ALL4:%.*]] = and i1 [[OK4]], [[ALL3]]
 ; CHECK-NEXT:    [[SHIFT5:%.*]] = lshr i32 [[WORD]], 20
 ; CHECK-NEXT:    [[NIB5:%.*]] = and i32 [[SHIFT5]], 15
 ; CHECK-NEXT:    [[TMP16:%.*]] = or disjoint i32 [[NIB5]], 80
-; CHECK-NEXT:    [[OK5:%.*]] = icmp samesign ult i32 [[TMP16]], [[LENGTH]]
-; CHECK-NEXT:    [[ALL5:%.*]] = and i1 [[OK5]], [[ALL4]]
 ; CHECK-NEXT:    [[SHIFT6:%.*]] = lshr i32 [[WORD]], 24
 ; CHECK-NEXT:    [[NIB6:%.*]] = and i32 [[SHIFT6]], 15
 ; CHECK-NEXT:    [[TMP17:%.*]] = or disjoint i32 [[NIB6]], 96
-; CHECK-NEXT:    [[OK6:%.*]] = icmp samesign ult i32 [[TMP17]], [[LENGTH]]
-; CHECK-NEXT:    [[ALL6:%.*]] = and i1 [[OK6]], [[ALL5]]
 ; CHECK-NEXT:    [[SHIFT7:%.*]] = lshr i32 [[WORD]], 28
 ; CHECK-NEXT:    [[TMP18:%.*]] = or disjoint i32 [[SHIFT7]], 112
-; CHECK-NEXT:    [[OK7:%.*]] = icmp samesign ult i32 [[TMP18]], [[LENGTH]]
-; CHECK-NEXT:    [[TMP11:%.*]] = and i1 [[OK7]], [[ALL6]]
+; CHECK-NEXT:    [[TMP2:%.*]] = insertelement <8 x i32> poison, i32 [[TMP12]], i64 0
+; CHECK-NEXT:    [[TMP3:%.*]] = insertelement <8 x i32> [[TMP2]], i32 [[INDEX0]], i64 1
+; CHECK-NEXT:    [[TMP4:%.*]] = insertelement <8 x i32> [[TMP3]], i32 [[TMP13]], i64 2
+; CHECK-NEXT:    [[TMP5:%.*]] = insertelement <8 x i32> [[TMP4]], i32 [[TMP14]], i64 3
+; CHECK-NEXT:    [[TMP6:%.*]] = insertelement <8 x i32> [[TMP5]], i32 [[TMP15]], i64 4
+; CHECK-NEXT:    [[TMP7:%.*]] = insertelement <8 x i32> [[TMP6]], i32 [[TMP16]], i64 5
+; CHECK-NEXT:    [[TMP19:%.*]] = insertelement <8 x i32> [[TMP7]], i32 [[TMP17]], i64 6
+; CHECK-NEXT:    [[TMP8:%.*]] = insertelement <8 x i32> [[TMP19]], i32 [[TMP18]], i64 7
+; CHECK-NEXT:    [[TMP9:%.*]] = icmp samesign ult <8 x i32> [[TMP8]], [[TMP1]]
+; CHECK-NEXT:    [[TMP10:%.*]] = bitcast <8 x i1> [[TMP9]] to i8
+; CHECK-NEXT:    [[TMP11:%.*]] = icmp eq i8 [[TMP10]], -1
 ; CHECK-NEXT:    br i1 [[TMP11]], label %[[LOAD:.*]], label %[[UPDATE]]
 ; CHECK:       [[LOAD]]:
 ; CHECK-NEXT:    [[IDX0:%.*]] = zext nneg i32 [[INDEX0]] to i64
