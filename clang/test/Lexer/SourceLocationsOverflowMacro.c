@@ -1,18 +1,20 @@
 // RUN: export LSAN_OPTIONS=detect_leaks=0
-// RUN: not %clang -fsyntax-only %s 2>&1 | FileCheck %s
+// RUN: not %clang -fintegrated-cc1 -fsyntax-only %s 2>&1 | FileCheck %s
 //
 // G0 expands to two empty declarations separated by a long run of
 // whitespace, so its replacement list spans ~16KB of source but only
 // produces two tokens. Expanding G18 makes 2^18 copies of G0, which
 // exhausts the 31-bit source-location address space (~2.15GB) quickly
-// without building a large AST. This used to report a locationless error
-// and generate crash diagnostics; it now reports the source-location usage
-// notes at a source location and exits without crash diagnostics, matching
-// the include path.
+// without building a large AST. This used to report a locationless error and
+// crash with a backtrace; it now reports the source-location usage notes at a
+// source location and exits without a crash backtrace, matching the include
+// path.
 
-// CHECK: SourceLocationsOverflowMacro.c:[[# @LINE + 25]]:16: fatal error: translation unit is too large for Clang to process: ran out of source locations
+// CHECK: SourceLocationsOverflowMacro.c:[[# @LINE + 27]]:16: fatal error: translation unit is too large for Clang to process: ran out of source locations
 // CHECK: note: {{.*}} in local locations
 // CHECK: note: file entered {{.*}} of space plus {{.*}} for macro expansions
+// CHECK-NOT: PLEASE submit a bug report
+// CHECK-NOT: Stack dump
 // CHECK-NOT: PLEASE ATTACH THE FOLLOWING CRASH REPRODUCER FILES
 // CHECK-NOT: clang frontend command failed with exit code 70
 

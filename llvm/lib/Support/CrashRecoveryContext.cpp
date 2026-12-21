@@ -70,7 +70,14 @@ public:
     assert(!Failed && "Crash recovery context already failed!");
     Failed = true;
 
-    if (CRC->DumpStackAndCleanupOnFailure)
+    // Only print a backtrace for a genuine crash: a signal (RetCode > 128 on
+    // Unix), or an explicit crash exit that requested crash diagnostics
+    // (status 70). Graceful fatal exits such as
+    // report_fatal_error(..., /*GenCrashDiag=*/false) exit with status 1 and
+    // should not print a backtrace; report_fatal_error() already removes the
+    // files registered with RemoveFileOnSignal().
+    if (CRC->DumpStackAndCleanupOnFailure &&
+        (CrashRecoveryContext::isCrash(RetCode) || RetCode == 70))
       sys::CleanupOnSignal(Context);
 
     CRC->RetCode = RetCode;

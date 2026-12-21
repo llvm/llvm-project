@@ -684,8 +684,9 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 
 - The `translation unit is too large for Clang to process: ran out of source
   locations` error now reports a source location and the per-file
-  source-location usage breakdown when the address space is exhausted by macro
-  expansion, matching the existing behavior for included files.
+  source-location usage breakdown, and no longer prints a crash backtrace, when
+  the address space is exhausted by macro expansion, matching the existing
+  behavior for included files.
 
 - Errors for invalid element types during instantiation of an `ext_vector_type`
   now include a source location, including in alias templates. (#GH229300)

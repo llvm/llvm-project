@@ -681,8 +681,13 @@ static void LLVMErrorHandler(void *UserData, const char *Message,
 
   Diags.Report(diag::err_fe_error_backend) << Message;
 
-  // We cannot recover from llvm errors.
-  sys::Process::Exit(1);
+  // We cannot recover from llvm errors. Run the interrupt handlers first so
+  // files registered with RemoveFileOnSignal() (e.g. a partial split-DWARF
+  // output) are removed even on a graceful exit. Then exit with status 70 (an
+  // internal software error) when crash diagnostics were requested, so that the
+  // CrashRecoveryContext prints a backtrace; otherwise exit with status 1.
+  llvm::sys::RunInterruptHandlers();
+  sys::Process::Exit(GenCrashDiag ? 70 : 1);
 }
 
 int cc1as_main(ArrayRef<const char *> Argv, const char *Argv0, void *MainAddr) {
