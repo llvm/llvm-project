@@ -28,6 +28,7 @@ licenses(["notice"])
 
 exports_files([
     "LICENSE.TXT",
+    "docs/man/lldb.md",
     "scripts/framework-header-fix.py",
     "scripts/version-header-fix.py",
     "source/API/liblldb-private.exports",
@@ -138,6 +139,7 @@ expand_template(
     out = "include/lldb/Host/Config.h",
     substitutions = {
         "#cmakedefine LLDB_CONFIGURATION_DEBUG": "/* #undef LLDB_CONFIGURATION_DEBUG */",
+        "#cmakedefine01 HAVE_CLOSE_RANGE": "#define HAVE_CLOSE_RANGE 0",
         "#cmakedefine01 HAVE_GETEXECPATH": "#define HAVE_GETEXECPATH 0",
         "#cmakedefine01 HAVE_PTSNAME_R": "#define HAVE_PTSNAME_R 1",
         "#cmakedefine01 LLDB_ENABLE_TERMIOS": "#define LLDB_ENABLE_TERMIOS 1",
