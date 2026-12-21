@@ -4265,7 +4265,7 @@ def NVVM_CpAsyncBulkTensorGlobalToSharedClusterOp :
                   Variadic<I32>:$coordinates,
                   LLVM_PointerShared:$mbar,                  
                   Variadic<I16>:$im2colOffsets,
-                  Optional<I16>:$multicastMask,
+                  Optional<AnyTypeOf<[I16, I32]>>:$multicastMask,
                   Optional<I64>:$l2CacheHint,
                   DefaultValuedAttr<TMALoadModeAttr, "TMALoadMode::TILE">:$mode,
                   DefaultValuedAttr<BoolAttr, "false">:$isCTAOnly,
@@ -4279,8 +4279,8 @@ def NVVM_CpAsyncBulkTensorGlobalToSharedClusterOp :
     The `multicastMask` operand is optional. When it is present, the Op copies
     data from global memory to shared memory of multiple CTAs in the cluster.
     Operand `multicastMask` specifies the destination CTAs in the cluster such 
-    that each bit position in the 16-bit `multicastMask` operand corresponds to
-    the `nvvm.read.ptx.sreg.ctaid` of the destination CTA.     
+    that each bit position in the 16-bit or 32-bit `multicastMask` operand
+    corresponds to the `nvvm.read.ptx.sreg.ctaid` of the destination CTA.
 
     The `l2CacheHint` operand is optional, and it is used to specify cache 
     eviction policy that may be used during the memory access.
@@ -4304,7 +4304,7 @@ def NVVM_CpAsyncBulkTensorGlobalToSharedClusterOp :
       | `mode` `=` enum($mode) | `cta_only` `=` $isCTAOnly
       | `group` `=` custom<CTAGroup>($group)
     )
-    attr-dict  `:` type($dstMem) `,` type($tmaDescriptor)
+    attr-dict `:` type($dstMem) `,` type($tmaDescriptor) (`,` type($multicastMask)^)?
   }];
 
   let extraClassDefinition = [{
@@ -4315,7 +4315,9 @@ def NVVM_CpAsyncBulkTensorGlobalToSharedClusterOp :
       ptx += std::to_string(dim) + "d.";
       ptx += "shared::cluster.global.mbarrier::complete_tx::bytes";      
       if(im2colDim) ptx += ".im2col";
-      if(getMulticastMask()) ptx += ".multicast::cluster";      
+      if(Value mcMask = getMulticastMask())
+        ptx += mcMask.getType().isInteger(32) ? ".multicast::cluster::32b"
+                                              : ".multicast::cluster";
       if(getL2CacheHint()) ptx += ".L2::cache_hint";
       
       auto preg = [](int r) { return "%" + std::to_string(r); };
@@ -4800,8 +4802,8 @@ def NVVM_CpAsyncBulkGlobalToSharedClusterOp :
     destination is shared::cluster memory. When it is present, this Op copies
     data from global memory to shared memory of multiple CTAs in the cluster.
     Operand `multicastMask` specifies the destination CTAs in the cluster such
-    that each bit position in the 16-bit `multicastMask` operand corresponds to
-    the `nvvm.read.ptx.sreg.ctaid` of the destination CTA. 
+    that each bit position in the 16-bit or 32-bit `multicastMask` operand
+    corresponds to the `nvvm.read.ptx.sreg.ctaid` of the destination CTA.
 
     The `l2CacheHint` operand is optional, and it is used to specify cache
     eviction policy that may be used during the memory access.
@@ -4814,14 +4816,14 @@ def NVVM_CpAsyncBulkGlobalToSharedClusterOp :
     LLVM_PointerGlobal:$srcMem,
     LLVM_PointerShared:$mbar,
     I32:$size,
-    Optional<I16>:$multicastMask,
+    Optional<AnyTypeOf<[I16, I32]>>:$multicastMask,
     Optional<I64>:$l2CacheHint);
 
   let assemblyFormat = [{
     $dstMem `,` $srcMem `,` $mbar `,` $size
     (`multicast_mask` `=` $multicastMask^ )?
     (`l2_cache_hint` `=` $l2CacheHint^ )?
-    attr-dict  `:` type($dstMem) `,` type($srcMem)
+    attr-dict `:` type($dstMem) `,` type($srcMem) (`,` type($multicastMask)^)?
   }];
 
   let hasVerifier = 1;
