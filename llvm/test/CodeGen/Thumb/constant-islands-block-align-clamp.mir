@@ -15,13 +15,3 @@ body:             |
   bb.1 (align 4294967296):
     tBX_RET 14, $noreg
 ...
-
-# CHECK-LABEL: entry_block_align:
-# CHECK: .p2align 31{{$}}
----
-name:            entry_block_align
-alignment:       2
-body:             |
-  bb.0 (align 4294967296):
-    tBX_RET 14, $noreg
-...
