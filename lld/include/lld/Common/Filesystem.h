@@ -19,6 +19,10 @@ void unlinkAsync(StringRef path);
 std::error_code tryCreateFile(StringRef path);
 std::unique_ptr<llvm::raw_fd_ostream> openFile(StringRef file);
 std::unique_ptr<llvm::raw_fd_ostream> openLTOOutputFile(StringRef file);
+
+// Functions for host-dependent performance optimizations.
+bool hostPrefersMmapOutput();
+
 } // namespace lld
 
 #endif

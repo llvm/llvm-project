@@ -155,3 +155,22 @@ std::unique_ptr<raw_fd_ostream> lld::openLTOOutputFile(StringRef file) {
     return fs;
   return openFile(file);
 }
+
+// Linkers fill in their output from many threads at once.
+// On macOS, doing that in a memory-mapped file is dominated by page faults on
+// the shared mapping, and building the output in anonymous memory and then
+// write()ing it is faster.
+// On Linux, it's the other way round.
+// On Windows, mmap is faster for several reasons:
+// 1. write() of a "big" buffer (tens of MB) goes to disk unbuffered
+// 2. If written in small pieces, it's just a bit slower (similar to linux),
+//    but the buffers count against the dirty-page limit. So for two big
+//    back-to-back links, the second links writes are throttled to disk speed.
+//    mmapping doesn't have this problem.
+bool lld::hostPrefersMmapOutput() {
+#ifdef __APPLE__
+  return false;
+#else
+  return true;
+#endif
+}

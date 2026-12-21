@@ -25,6 +25,7 @@
 
 #include "lld/Common/Arrays.h"
 #include "lld/Common/CommonLinkerContext.h"
+#include "lld/Common/Filesystem.h"
 #include "lld/Common/Parallel.h"
 #include "llvm/BinaryFormat/MachO.h"
 #include "llvm/Config/llvm-config.h"
@@ -1368,9 +1369,16 @@ void Writer::assignAddresses(OutputSegment *seg) {
 }
 
 void Writer::openFile() {
+  unsigned flags = FileOutputBuffer::F_executable;
+  if (!hostPrefersMmapOutput()) {
+    // An in-memory buffer is written to the output path itself, not to a
+    // temporary file that then replaces it. Remove an existing output first,
+    // so that a process that is still running it is not affected.
+    unlinkAsync(config->outputFile);
+    flags |= FileOutputBuffer::F_in_memory;
+  }
   Expected<std::unique_ptr<FileOutputBuffer>> bufferOrErr =
-      FileOutputBuffer::create(config->outputFile, fileOff,
-                               FileOutputBuffer::F_executable);
+      FileOutputBuffer::create(config->outputFile, fileOff, flags);
 
   if (!bufferOrErr)
     fatal("failed to open " + config->outputFile + ": " +
@@ -1485,10 +1493,10 @@ void Writer::writeCodeSignature() {
 
 void Writer::writeOutputFile() {
   TimeTraceScope timeScope("Write output file");
-  openFile();
   reportPendingUndefinedSymbols();
   if (errorCount())
     return;
+  openFile();
   writeSections();
   applyOptimizationHints();
   buildFixupChains();
