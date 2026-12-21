@@ -13,6 +13,7 @@
 #include <mutex>
 #include <optional>
 #include <string>
+#include <variant>
 #include <vector>
 
 #include "lldb/Core/UserSettingsController.h"
@@ -65,6 +66,21 @@ public:
 
   uint64_t GetSingleThreadPlanTimeout() const;
 };
+
+/// A value a function returned.
+struct ReturnedValue {
+  lldb::ValueObjectSP valobj_sp;
+};
+
+/// An error a function threw instead of returning.
+struct ThrownError {
+  lldb::ValueObjectSP valobj_sp;
+};
+
+/// What a completed thread plan computed for the function it stepped out of or
+/// called: nothing, the value it returned, or the error it threw.
+using ThreadPlanReturnValue =
+    std::variant<std::monostate, ReturnedValue, ThrownError>;
 
 class Thread : public std::enable_shared_from_this<Thread>,
                public ThreadProperties,
@@ -135,7 +151,7 @@ public:
         register_backup_sp; // You need to restore the registers, of course...
     uint32_t current_inlined_depth;
     lldb::addr_t current_inlined_pc;
-    lldb::addr_t stopped_at_unexecuted_bp;
+    ProcessAddress stopped_at_unexecuted_bp;
   };
 
   /// Constructor
@@ -400,7 +416,7 @@ public:
   /// SetThreadHitBreakpointSite() can be called.  These two methods
   /// overwrite the same piece of state in the Thread, the last one
   /// called on a Thread wins.
-  void SetThreadStoppedAtUnexecutedBP(lldb::addr_t pc) {
+  void SetThreadStoppedAtUnexecutedBP(const ProcessAddress &pc) {
     m_stopped_at_unexecuted_bp = pc;
   }
   void SetThreadHitBreakpointSite() {
@@ -1006,7 +1022,7 @@ public:
                                  bool stop_other_threads, Status &status);
 
   virtual lldb::ThreadPlanSP QueueThreadPlanForStepUntil(
-      bool abort_other_plans, llvm::ArrayRef<lldb::addr_t> address_list,
+      bool abort_other_plans, llvm::ArrayRef<ProcessAddress> address_list,
       bool stop_others, uint32_t frame_idx, Status &status);
 
   virtual lldb::ThreadPlanSP
@@ -1050,9 +1066,9 @@ public:
   /// Gets the outer-most return value from the completed plans
   ///
   /// \return
-  ///     A ValueObjectSP, either empty if there is no return value,
-  ///     or containing the return value.
-  lldb::ValueObjectSP GetReturnValueObject() const;
+  ///     The return value, which is empty if there is none, or the error the
+  ///     function threw.
+  ThreadPlanReturnValue GetReturnValue() const;
 
   /// Gets the outer-most expression variable from the completed plans
   ///
@@ -1428,9 +1444,10 @@ protected:
   bool m_should_run_before_public_stop;  // If this thread has "stop others" 
                                          // private work to do, then it will
                                          // set this.
-  lldb::addr_t m_stopped_at_unexecuted_bp; // Set to the address of a breakpoint
-                                           // instruction that we have not yet
-                                           // hit, but will hit when we resume.
+  ProcessAddress
+      m_stopped_at_unexecuted_bp; // Set to the address of a breakpoint
+                                  // instruction that we have not yet
+                                  // hit, but will hit when we resume.
   const uint32_t m_index_id; ///< A unique 1 based index assigned to each thread
                              /// for easy UI/command line access.
   lldb::RegisterContextSP m_reg_context_sp; ///< The register context for this
@@ -1461,6 +1478,10 @@ protected:
       m_active_frame_providers_by_thread;
   lldb::StackFrameListSP m_prev_frames_sp; ///< The previous stack frames from
                                            ///the last time this thread stopped.
+  /// The unwinder frame list from the last time this thread stopped. New
+  /// unwinder frame lists take their previous frames from here rather than
+  /// from m_prev_frames_sp.
+  lldb::StackFrameListSP m_prev_unwinder_frames_sp;
   std::optional<lldb::addr_t>
       m_prev_framezero_pc; ///< Frame 0's PC the last
                            /// time this thread was stopped.

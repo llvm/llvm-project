@@ -1,0 +1,60 @@
+// RUN: cir-translate %s -cir-to-llvmir --target x86_64-unknown-linux-gnu -o - | FileCheck %s --check-prefixes=CHECK,X64
+// RUN: cir-translate %s -cir-to-llvmir --target i386-unknown-linux-gnu -o - | FileCheck %s --check-prefixes=CHECK,X86
+
+// Base and derived class adjustments lower to inbounds byte GEPs with a
+// pointer-width index.
+
+!s32i = !cir.int<s, 32>
+!rec_A = !cir.struct<"A" {data !s32i}>
+!rec_B = !cir.struct<"B" {data !s32i}>
+!rec_C = !cir.struct<"C" {data !rec_A, data !rec_B}>
+
+module {
+  cir.func @base_nonnull(%arg0: !cir.ptr<!rec_C>) -> !cir.ptr<!rec_B> {
+    %0 = cir.base_class_addr nonnull %arg0 [4] : !cir.ptr<!rec_C> -> !cir.ptr<!rec_B>
+    cir.return %0 : !cir.ptr<!rec_B>
+  }
+  // CHECK-LABEL: define {{.*}} @base_nonnull(ptr %0)
+  // X64:   %[[R:.*]] = getelementptr inbounds i8, ptr %0, i64 4
+  // X86:   %[[R:.*]] = getelementptr inbounds i8, ptr %0, i32 4
+  // CHECK: ret ptr %[[R]]
+
+  cir.func @base_nullable(%arg0: !cir.ptr<!rec_C>) -> !cir.ptr<!rec_B> {
+    %0 = cir.base_class_addr %arg0 [4] : !cir.ptr<!rec_C> -> !cir.ptr<!rec_B>
+    cir.return %0 : !cir.ptr<!rec_B>
+  }
+  // CHECK-LABEL: define {{.*}} @base_nullable(ptr %0)
+  // CHECK: %[[ISNULL:.*]] = icmp eq ptr %0, null
+  // X64:   %[[ADJ:.*]] = getelementptr inbounds i8, ptr %0, i64 4
+  // X86:   %[[ADJ:.*]] = getelementptr inbounds i8, ptr %0, i32 4
+  // CHECK: %[[R:.*]] = select i1 %[[ISNULL]], ptr %0, ptr %[[ADJ]]
+  // CHECK: ret ptr %[[R]]
+
+  cir.func @base_zero(%arg0: !cir.ptr<!rec_C>) -> !cir.ptr<!rec_A> {
+    %0 = cir.base_class_addr nonnull %arg0 [0] : !cir.ptr<!rec_C> -> !cir.ptr<!rec_A>
+    cir.return %0 : !cir.ptr<!rec_A>
+  }
+  // CHECK-LABEL: define {{.*}} @base_zero(ptr %0)
+  // CHECK-NOT: getelementptr
+  // CHECK: ret ptr %0
+
+  cir.func @derived_nonnull(%arg0: !cir.ptr<!rec_B>) -> !cir.ptr<!rec_C> {
+    %0 = cir.derived_class_addr nonnull %arg0 [4] : !cir.ptr<!rec_B> -> !cir.ptr<!rec_C>
+    cir.return %0 : !cir.ptr<!rec_C>
+  }
+  // CHECK-LABEL: define {{.*}} @derived_nonnull(ptr %0)
+  // X64:   %[[R:.*]] = getelementptr inbounds i8, ptr %0, i64 -4
+  // X86:   %[[R:.*]] = getelementptr inbounds i8, ptr %0, i32 -4
+  // CHECK: ret ptr %[[R]]
+
+  cir.func @derived_nullable(%arg0: !cir.ptr<!rec_B>) -> !cir.ptr<!rec_C> {
+    %0 = cir.derived_class_addr %arg0 [4] : !cir.ptr<!rec_B> -> !cir.ptr<!rec_C>
+    cir.return %0 : !cir.ptr<!rec_C>
+  }
+  // CHECK-LABEL: define {{.*}} @derived_nullable(ptr %0)
+  // CHECK: %[[ISNULL:.*]] = icmp eq ptr %0, null
+  // X64:   %[[ADJ:.*]] = getelementptr inbounds i8, ptr %0, i64 -4
+  // X86:   %[[ADJ:.*]] = getelementptr inbounds i8, ptr %0, i32 -4
+  // CHECK: %[[R:.*]] = select i1 %[[ISNULL]], ptr %0, ptr %[[ADJ]]
+  // CHECK: ret ptr %[[R]]
+}

@@ -12,6 +12,7 @@
 
 #include "CppGenUtilities.h"
 #include "DocGenUtilities.h"
+#include "mlir/TableGen/CodeGenHelpers.h"
 #include "mlir/TableGen/Format.h"
 #include "mlir/TableGen/GenInfo.h"
 #include "mlir/TableGen/Interfaces.h"
@@ -73,6 +74,28 @@ static void emitMethodNameAndArgs(const InterfaceMethod &method, StringRef name,
     os << " const";
 }
 
+/// Write the static overload's signature to `os`. Return the C++ identifier
+/// used for its `OperationName` parameter so the generated method body can
+/// refer to it. This is "odsOpName" with trailing underscores added as needed
+/// to avoid a collision with a declared parameter.
+static std::string emitStaticMethodSignature(const InterfaceMethod &method,
+                                             raw_ostream &os,
+                                             StringRef interfaceQualName = {}) {
+  std::string nameArg = "odsOpName";
+  while (llvm::any_of(method.getArguments(),
+                      [&](const auto &arg) { return arg.name == nameArg; }))
+    nameArg += '_';
+
+  emitCPPType(method.getReturnType(), os);
+  if (!interfaceQualName.empty())
+    os << interfaceQualName << "::";
+  os << method.getName() << "(::mlir::OperationName " << nameArg;
+  for (const auto &arg : method.getArguments())
+    emitCPPType(arg.type, os << ", ") << arg.name;
+  os << ')';
+  return nameArg;
+}
+
 /// Get an array of all OpInterface definitions but exclude those subclassing
 /// "DeclareOpInterfaceMethods".
 static std::vector<const Record *>
@@ -119,6 +142,8 @@ protected:
   StringRef valueType;
   /// The C++ base interface type.
   StringRef interfaceBaseType;
+  /// The header declaring the C++ base interface type.
+  StringRef interfaceBaseTypeInclude;
   /// The name of the typename for the value template.
   StringRef valueTemplate;
   /// The name of the substituion variable for the value.
@@ -137,6 +162,7 @@ struct AttrInterfaceGenerator : public InterfaceGenerator {
       : InterfaceGenerator(getAllInterfaceDefinitions(records, "Attr"), os) {
     valueType = "::mlir::Attribute";
     interfaceBaseType = "AttributeInterface";
+    interfaceBaseTypeInclude = "mlir/IR/Attributes.h";
     valueTemplate = "ConcreteAttr";
     substVar = "_attr";
     StringRef castCode = "(::llvm::cast<ConcreteAttr>(tablegen_opaque_val))";
@@ -152,6 +178,7 @@ struct OpInterfaceGenerator : public InterfaceGenerator {
       : InterfaceGenerator(getAllInterfaceDefinitions(records, "Op"), os) {
     valueType = "::mlir::Operation *";
     interfaceBaseType = "OpInterface";
+    interfaceBaseTypeInclude = "mlir/IR/OpDefinition.h";
     valueTemplate = "ConcreteOp";
     substVar = "_op";
     StringRef castCode = "(llvm::cast<ConcreteOp>(tablegen_opaque_val))";
@@ -171,6 +198,7 @@ struct TypeInterfaceGenerator : public InterfaceGenerator {
       : InterfaceGenerator(getAllInterfaceDefinitions(records, "Type"), os) {
     valueType = "::mlir::Type";
     interfaceBaseType = "TypeInterface";
+    interfaceBaseTypeInclude = "mlir/IR/Types.h";
     valueTemplate = "ConcreteType";
     substVar = "_type";
     StringRef castCode = "(::llvm::cast<ConcreteType>(tablegen_opaque_val))";
@@ -191,30 +219,61 @@ static void emitInterfaceMethodDoc(const InterfaceMethod &method,
   if (std::optional<StringRef> description = method.getDescription())
     tblgen::emitDescriptionComment(*description, os, prefix);
 }
+
+static void emitInterfaceMethodBody(const InterfaceMethod &method,
+                                    const Twine &implValue, raw_ostream &os,
+                                    bool isOpInterface) {
+  os << " {\n      return " << implValue << "->" << method.getUniqueName()
+     << '(';
+  if (!method.isStatic()) {
+    os << implValue << ", " << (isOpInterface ? "getOperation()" : "*this");
+    if (!method.arg_empty())
+      os << ", ";
+  }
+  llvm::interleaveComma(method.getArguments(), os,
+                        [&](const auto &arg) { os << arg.name; });
+  os << ");\n  }\n";
+}
+
 static void emitInterfaceDefMethods(StringRef interfaceQualName,
                                     const Interface &interface,
-                                    StringRef valueType, const Twine &implValue,
-                                    raw_ostream &os, bool isOpInterface) {
+                                    StringRef valueType, const Twine &baseImpl,
+                                    raw_ostream &os, bool isOpInterface,
+                                    bool isInherited = false) {
   for (auto &method : interface.getMethods()) {
+    // A declaration is defined by hand next to the interface, so nothing is
+    // emitted for the declaring interface itself. Interfaces inheriting it get
+    // a forwarding wrapper (below) so that the declaring interface's
+    // hand-written checks and dispatch also apply to them.
+    if (method.isDeclaration() && !isInherited)
+      continue;
     emitInterfaceMethodDoc(method, os);
     emitCPPType(method.getReturnType(), os);
     os << interfaceQualName << "::";
     emitMethodNameAndArgs(method, method.getName(), os, valueType,
                           /*addThisArg=*/false,
                           /*addConst=*/!isOpInterface);
-
-    // Forward to the method on the concrete operation type.
-    os << " {\n      return " << implValue << "->" << method.getUniqueName()
-       << '(';
-    if (!method.isStatic()) {
-      os << implValue << ", ";
-      os << (isOpInterface ? "getOperation()" : "*this");
-      os << (method.arg_empty() ? "" : ", ");
+    // Inherited declarations call the base wrapper so its checks also apply.
+    if (method.isDeclaration()) {
+      os << " {\n      return static_cast<" << interface.getFullyQualifiedName()
+         << ">(*this)." << method.getName() << '(';
+      llvm::interleaveComma(
+          method.getArguments(), os,
+          [&](const InterfaceMethod::Argument &arg) { os << arg.name; });
+      os << ");\n  }\n";
+      continue;
     }
-    llvm::interleaveComma(
-        method.getArguments(), os,
-        [&](const InterfaceMethod::Argument &arg) { os << arg.name; });
-    os << ");\n  }\n";
+
+    emitInterfaceMethodBody(method, "getImpl()" + baseImpl, os, isOpInterface);
+
+    if (isOpInterface && method.isStatic()) {
+      std::string nameArg =
+          emitStaticMethodSignature(method, os, interfaceQualName);
+      emitInterfaceMethodBody(method,
+                              "getInterfaceForStaticMethod(" + Twine(nameArg) +
+                                  ")" + baseImpl,
+                              os, isOpInterface);
+    }
   }
 }
 
@@ -226,14 +285,14 @@ static void emitInterfaceDef(const Interface &interface, StringRef valueType,
 
   // Insert the method definitions.
   bool isOpInterface = isa<OpInterface>(interface);
-  emitInterfaceDefMethods(interfaceQualName, interface, valueType, "getImpl()",
-                          os, isOpInterface);
+  emitInterfaceDefMethods(interfaceQualName, interface, valueType, "", os,
+                          isOpInterface);
 
   // Insert the method definitions for base classes.
   for (auto &base : interface.getBaseInterfaces()) {
     emitInterfaceDefMethods(interfaceQualName, base, valueType,
-                            "getImpl()->impl" + base.getName(), os,
-                            isOpInterface);
+                            "->impl" + base.getName(), os, isOpInterface,
+                            /*isInherited=*/true);
   }
 }
 
@@ -316,16 +375,11 @@ void InterfaceGenerator::emitModelDecl(const Interface &interface) {
     os << "  class " << modelClass << " : public Concept {\n  public:\n";
     os << "    using Interface = " << interface.getFullyQualifiedName()
        << ";\n";
-    if (StringRef(modelClass) == "Model")
-      os << "    using GeneratedModel = Model;\n";
     // The Concept's function-pointer members and these wrapper signatures are
     // named by the unique name so that overloaded interface methods stay
     // distinct here; only the forward target (the concrete model call) uses the
     // shared source name. Do not collapse these to getName().
-    os << "    ";
-    if (StringRef(modelClass) == "Model")
-      os << "constexpr ";
-    os << modelClass << "() : Concept{";
+    os << "    constexpr " << modelClass << "() : Concept{";
     llvm::interleaveComma(
         interface.getMethods(), os, [&](const InterfaceMethod &method) {
           if (StringRef(modelClass) == "Model" &&
@@ -399,7 +453,11 @@ void InterfaceGenerator::emitModelMethodsDef(const Interface &interface) {
       emitMethodNameAndArgs(method, ("shared_" + method.getUniqueName()).str(),
                             os, valueType, /*addThisArg=*/true,
                             /*addConst=*/false);
-      os << " {\n  " << tblgen::tgfmt(body.trim(), &sharedOpMethodFmt)
+      os << " {\n  "
+         << tblgen::tgfmtOrFatal(
+                tblgen::FmtOrigin::at(interface.getDef().getLoc(),
+                                      "interface template"),
+                body.trim(), sharedOpMethodFmt)
          << "\n}\n";
       continue;
     }
@@ -417,7 +475,10 @@ void InterfaceGenerator::emitModelMethodsDef(const Interface &interface) {
       if (method.isStatic())
         os << body->trim();
       else
-        os << tblgen::tgfmt(body->trim(), &nonStaticMethodFmt);
+        os << tblgen::tgfmtOrFatal(
+            tblgen::FmtOrigin::at(interface.getDef().getLoc(),
+                                  "interface template"),
+            body->trim(), nonStaticMethodFmt);
       os << "\n}\n";
       continue;
     }
@@ -426,7 +487,10 @@ void InterfaceGenerator::emitModelMethodsDef(const Interface &interface) {
     if (method.isStatic())
       os << "return " << valueTemplate << "::";
     else
-      os << tblgen::tgfmt("return $_self.", &nonStaticMethodFmt);
+      os << tblgen::tgfmtOrFatal(
+          tblgen::FmtOrigin::at(interface.getDef().getLoc(),
+                                "interface template"),
+          "return $_self.", nonStaticMethodFmt);
 
     // Add the arguments to the call.
     os << method.getName() << '(';
@@ -496,8 +560,12 @@ void InterfaceGenerator::emitModelMethodsDef(const Interface &interface) {
 
     // Use the empty context for static methods.
     tblgen::FmtContext ctx;
-    os << tblgen::tgfmt(method.getDefaultImplementation()->trim(),
-                        method.isStatic() ? &ctx : &nonStaticMethodFmt);
+    const tblgen::FmtContext &implCtx =
+        method.isStatic() ? ctx : nonStaticMethodFmt;
+    os << tblgen::tgfmtOrFatal(
+        tblgen::FmtOrigin::at(interface.getDef().getLoc(),
+                              "interface template"),
+        method.getDefaultImplementation()->trim(), implCtx);
     os << "\n}\n";
   }
 }
@@ -533,7 +601,11 @@ void InterfaceGenerator::emitInterfaceTraitDecl(const Interface &interface) {
     emitMethodNameAndArgs(method, method.getName(), os, valueType,
                           /*addThisArg=*/false,
                           /*addConst=*/!isOpInterface && !method.isStatic());
-    os << " {\n      " << tblgen::tgfmt(defaultImpl->trim(), &traitMethodFmt)
+    os << " {\n      "
+       << tblgen::tgfmtOrFatal(
+              tblgen::FmtOrigin::at(interface.getDef().getLoc(),
+                                    "interface template"),
+              defaultImpl->trim(), traitMethodFmt)
        << "\n    }\n";
   }
 
@@ -546,13 +618,25 @@ void InterfaceGenerator::emitInterfaceTraitDecl(const Interface &interface) {
               "    static ::llvm::LogicalResult {0}(::mlir::Operation *op) ",
               (interface.verifyWithRegions() ? "verifyRegionTrait"
                                              : "verifyTrait"))
-       << "{\n      " << tblgen::tgfmt(verify->trim(), &verifyCtx)
+       << "{\n      "
+       << tblgen::tgfmtOrFatal(
+              tblgen::FmtOrigin::at(interface.getDef().getLoc(),
+                                    "interface template"),
+              verify->trim(), verifyCtx)
        << "\n    }\n";
   }
   if (auto extraTraitDecls = interface.getExtraTraitClassDeclaration())
-    os << tblgen::tgfmt(*extraTraitDecls, &traitMethodFmt) << "\n";
+    os << tblgen::tgfmtOrFatal(
+              tblgen::FmtOrigin::at(interface.getDef().getLoc(),
+                                    "interface template"),
+              *extraTraitDecls, traitMethodFmt)
+       << "\n";
   if (auto extraTraitDecls = interface.getExtraSharedClassDeclaration())
-    os << tblgen::tgfmt(*extraTraitDecls, &traitMethodFmt) << "\n";
+    os << tblgen::tgfmtOrFatal(
+              tblgen::FmtOrigin::at(interface.getDef().getLoc(),
+                                    "interface template"),
+              *extraTraitDecls, traitMethodFmt)
+       << "\n";
 
   os << "  };\n";
 }
@@ -568,6 +652,10 @@ static void emitInterfaceDeclMethods(const Interface &interface,
                           /*addThisArg=*/false,
                           /*addConst=*/!isOpInterface);
     os << ";\n";
+    if (isOpInterface && method.isStatic()) {
+      emitStaticMethodSignature(method, os << "  static ");
+      os << ";\n";
+    }
   }
 
   // Emit any extra declarations.
@@ -576,7 +664,11 @@ static void emitInterfaceDeclMethods(const Interface &interface,
     os << extraDecls->rtrim() << "\n";
   if (std::optional<StringRef> extraDecls =
           interface.getExtraSharedClassDeclaration())
-    os << tblgen::tgfmt(extraDecls->rtrim(), &extraDeclsFmt) << "\n";
+    os << tblgen::tgfmtOrFatal(
+              tblgen::FmtOrigin::at(interface.getDef().getLoc(),
+                                    "interface template"),
+              extraDecls->rtrim(), extraDeclsFmt)
+       << "\n";
 }
 
 void InterfaceGenerator::forwardDeclareInterface(const Interface &interface) {
@@ -664,7 +756,11 @@ void InterfaceGenerator::emitInterfaceDecl(const Interface &interface) {
           "      return false;\n"
           "    "
        << interfaceName << " odsInterfaceInstance(base, interface);\n"
-       << "    " << tblgen::tgfmt(extraClassOf->trim(), &extraClassOfFmt)
+       << "    "
+       << tblgen::tgfmtOrFatal(
+              tblgen::FmtOrigin::at(interface.getDef().getLoc(),
+                                    "interface template"),
+              extraClassOf->trim(), extraClassOfFmt)
        << "\n  }\n";
   }
 
@@ -679,6 +775,18 @@ bool InterfaceGenerator::emitInterfaceDecls() {
   llvm::sort(sortedDefs, [](const Record *lhs, const Record *rhs) {
     return lhs->getID() < rhs->getID();
   });
+  // Include the headers declaring the C++ base interface type and the base
+  // interfaces.
+  SmallVector<StringRef> includes;
+  if (!sortedDefs.empty())
+    includes.push_back(interfaceBaseTypeInclude);
+  for (const Record *def : sortedDefs) {
+    Interface interface(def);
+    for (const Interface &base : interface.getBaseInterfaces())
+      llvm::append_range(includes, base.getCppIncludes());
+  }
+  tblgen::emitIncludes(os, includes);
+
   for (const Record *def : sortedDefs)
     forwardDeclareInterface(Interface(def));
   for (const Record *def : sortedDefs)

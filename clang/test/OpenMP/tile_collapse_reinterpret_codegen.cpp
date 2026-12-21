@@ -157,8 +157,8 @@ extern "C" void dist_collapse2_tile1d(int n) {
 // PRINT:       #pragma omp for collapse(2) ordered(2)
 // PRINT-NEXT:  #pragma omp tile sizes(5)
 // IR-LABEL: define {{.*}} @ordered_collapse2_tile1d(
-// IR:       %[[DIM1:.*]] = getelementptr inbounds [2 x %struct.kmp_dim], ptr %dims, i64 0, i64 1
-// IR:       %[[UP1:.*]] = getelementptr inbounds nuw %struct.kmp_dim, ptr %[[DIM1]], i32 0, i32 1
+// IR:       %[[DIM1:.*]] = getelementptr inbounds i8, ptr %dims, i64 24
+// IR:       %[[UP1:.*]] = getelementptr inbounds nuw i8, ptr %[[DIM1]], i64 8
 // IR-NEXT:  store i64 5, ptr %[[UP1]]
 // IR:       call void @__kmpc_doacross_init(ptr @{{[0-9]+}}, i32 %{{.*}}, i32 2, ptr %{{.*}})
 // IR:       omp.inner.for.body:

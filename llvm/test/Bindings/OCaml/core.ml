@@ -1394,10 +1394,12 @@ let test_builder () =
      * CHECK: %build_array_alloca = alloca i32, i32 %P2
      * CHECK: %build_load = load volatile i32, ptr %build_array_alloca, align 4
      * CHECK: store volatile i32 %P2, ptr %build_alloca, align 4
-     * CHECK: %build_gep = getelementptr i32, ptr %build_array_alloca, i32 %P2
-     * CHECK: %build_in_bounds_gep = getelementptr inbounds i32, ptr %build_array_alloca, i32 %P2
-     * CHECK: %build_struct_gep = getelementptr inbounds{{.*}}%build_alloca2, i32 0, i32 1
+     * CHECK: %build_gep = getelementptr i8, ptr %build_array_alloca, i32 %P2
+     * CHECK: %build_in_bounds_gep = getelementptr inbounds i8, ptr %build_array_alloca, i32 %P2
+     * CHECK: %build_struct_gep = getelementptr inbounds nuw i8, ptr %build_alloca2, i32 4
      * CHECK: %build_atomicrmw = atomicrmw xchg ptr %p, i8 42 seq_cst
+     * CHECK: %build_atomicrmw_fmaximumnum = atomicrmw fmaximumnum ptr %pf, float 1.000000e+00 seq_cst
+     * CHECK: %build_atomicrmw_fminimumnum = atomicrmw fminimumnum ptr %pf, float 1.000000e+00 seq_cst
      *)
     let alloca = build_alloca i32_type "build_alloca" b in
     let array_alloca = build_array_alloca i32_type p2 "build_array_alloca" b in
@@ -1413,8 +1415,8 @@ let test_builder () =
     ignore(set_alignment 4 store);
     insist(true = is_volatile store);
     insist(4 = alignment store);
-    ignore(build_gep i32_type array_alloca [| p2 |] "build_gep" b);
-    ignore(build_in_bounds_gep i32_type array_alloca [| p2 |]
+    ignore(build_gep i8_type array_alloca [| p2 |] "build_gep" b);
+    ignore(build_in_bounds_gep i8_type array_alloca [| p2 |]
            "build_in_bounds_gep" b);
 
     let sty = struct_type context [| i32_type; i8_type |] in
@@ -1425,6 +1427,15 @@ let test_builder () =
     ignore(build_atomicrmw AtomicRMWBinOp.Xchg p (const_int i8_type 42)
               AtomicOrdering.SequentiallyConsistent false "build_atomicrmw"
               b);
+
+    let pf = build_alloca float_type "pf" b in
+    let one = const_float float_type 1.0 in
+    ignore(build_atomicrmw AtomicRMWBinOp.FMaximumNum pf one
+              AtomicOrdering.SequentiallyConsistent false
+              "build_atomicrmw_fmaximumnum" b);
+    ignore(build_atomicrmw AtomicRMWBinOp.FMinimumNum pf one
+              AtomicOrdering.SequentiallyConsistent false
+              "build_atomicrmw_fminimumnum" b);
 
     ignore(build_unreachable b)
   end;

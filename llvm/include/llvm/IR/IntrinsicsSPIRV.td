@@ -120,6 +120,21 @@ let TargetPrefix = "spv" in {
       : Intrinsic<[], [llvm_any_ty, llvm_any_ty, llvm_i32_ty, llvm_any_ty],
                   [IntrWriteMem, IntrWillReturn, ImmArg<ArgIndex<2>>]>;
 
+  // Conversions to and from an encoded floating-point type (e.g.
+  // SPV_EXT_float8). The integer operand or result carries the bits of the
+  // encoded value. Immediate operands: FPEncoding, FPRoundingMode, saturation.
+  def int_spv_convert_to_arbitrary_fp
+      : DefaultAttrsIntrinsic<[llvm_anyint_ty],
+                              [llvm_anyfloat_ty, llvm_i32_ty, llvm_i32_ty,
+                               llvm_i1_ty],
+                              [IntrNoMem, ImmArg<ArgIndex<1>>,
+                               ImmArg<ArgIndex<2>>, ImmArg<ArgIndex<3>>]>;
+
+  def int_spv_convert_from_arbitrary_fp
+      : DefaultAttrsIntrinsic<[llvm_anyfloat_ty],
+                              [llvm_anyint_ty, llvm_i32_ty],
+                              [IntrNoMem, ImmArg<ArgIndex<1>>]>;
+
   // Expect, Assume Intrinsics
   def int_spv_assume : Intrinsic<[], [llvm_i1_ty]>;
 
@@ -383,10 +398,49 @@ let TargetPrefix = "spv" in {
                               [IntrConvergent, IntrNoMem,
                                IntrTriviallyScalarizable]>;
 
+  def int_spv_subgroup_multi_prefix_bit_and
+      : DefaultAttrsIntrinsic<[llvm_anyint_ty],
+                              [LLVMMatchType<0>, llvm_i32_ty, llvm_i32_ty,
+                               llvm_i32_ty, llvm_i32_ty],
+                              [IntrConvergent, IntrNoMem,
+                               IntrTriviallyScalarizable]>;
+
+  def int_spv_subgroup_multi_prefix_bit_or
+      : DefaultAttrsIntrinsic<[llvm_anyint_ty],
+                              [LLVMMatchType<0>, llvm_i32_ty, llvm_i32_ty,
+                               llvm_i32_ty, llvm_i32_ty],
+                              [IntrConvergent, IntrNoMem,
+                               IntrTriviallyScalarizable]>;
+
+  def int_spv_subgroup_multi_prefix_bit_xor
+      : DefaultAttrsIntrinsic<[llvm_anyint_ty],
+                              [LLVMMatchType<0>, llvm_i32_ty, llvm_i32_ty,
+                               llvm_i32_ty, llvm_i32_ty],
+                              [IntrConvergent, IntrNoMem,
+                               IntrTriviallyScalarizable]>;
+
+  def int_spv_subgroup_multi_prefix_product
+      : DefaultAttrsIntrinsic<[llvm_any_ty],
+                              [LLVMMatchType<0>, llvm_i32_ty, llvm_i32_ty,
+                               llvm_i32_ty, llvm_i32_ty],
+                              [IntrConvergent, IntrNoMem,
+                               IntrTriviallyScalarizable]>;
+
+  def int_spv_subgroup_multi_prefix_sum
+      : DefaultAttrsIntrinsic<[llvm_any_ty],
+                              [LLVMMatchType<0>, llvm_i32_ty, llvm_i32_ty,
+                               llvm_i32_ty, llvm_i32_ty],
+                              [IntrConvergent, IntrNoMem,
+                               IntrTriviallyScalarizable]>;
+
   def int_spv_wave_prefix_product
       : DefaultAttrsIntrinsic<[llvm_any_ty], [LLVMMatchType<0>],
                               [IntrConvergent, IntrNoMem,
                                IntrTriviallyScalarizable]>;
+
+  def int_spv_quad_all
+      : DefaultAttrsIntrinsic<[llvm_i1_ty], [llvm_i1_ty],
+                              [IntrConvergent, IntrNoMem]>;
 
   def int_spv_quad_read_across_x
       : DefaultAttrsIntrinsic<[llvm_any_ty], [LLVMMatchType<0>],
@@ -488,10 +542,24 @@ let TargetPrefix = "spv" in {
                                llvm_i32_ty, llvm_ptr_ty],
                               [IntrNoMem]>;
 
+  // Identical to int_spv_resource_handlefrombinding but uses string
+  // literal metadata to carry the name.
+  def int_spv_resource_handlefrombinding_mdname
+      : DefaultAttrsIntrinsic<[llvm_any_ty],
+                              [llvm_i32_ty, llvm_i32_ty, llvm_i32_ty,
+                               llvm_i32_ty, llvm_metadata_ty],
+                              [IntrNoMem]>;
+
   def int_spv_resource_handlefromimplicitbinding
       : DefaultAttrsIntrinsic<[llvm_any_ty],
                               [llvm_i32_ty, llvm_i32_ty, llvm_i32_ty,
                                llvm_i32_ty, llvm_ptr_ty],
+                              [IntrNoMem]>;
+
+  def int_spv_resource_handlefromimplicitbinding_mdname
+      : DefaultAttrsIntrinsic<[llvm_any_ty],
+                              [llvm_i32_ty, llvm_i32_ty, llvm_i32_ty,
+                               llvm_i32_ty, llvm_metadata_ty],
                               [IntrNoMem]>;
 
   def int_spv_resource_counterhandlefromimplicitbinding

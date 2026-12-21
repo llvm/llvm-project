@@ -213,6 +213,7 @@ cc_test(
     deps = [
         "//llvm:CGData",
         "//llvm:Support",
+        "//llvm:TestingSupport",
         "//third-party/unittest:gmock",
         "//third-party/unittest:gtest",
         "//third-party/unittest:gtest_main",
@@ -288,6 +289,25 @@ cc_test(
 )
 
 cc_test(
+    name = "debuginfo_gsym_tests",
+    size = "small",
+    srcs = glob(
+        ["DebugInfo/GSYM/*.cpp"],
+        allow_empty = False,
+    ),
+    deps = [
+        "//llvm:DebugInfoDWARF",
+        "//llvm:DebugInfoGSYM",
+        "//llvm:ObjectYAML",
+        "//llvm:Support",
+        "//llvm:TestingSupport",
+        "//third-party/unittest:gmock",
+        "//third-party/unittest:gtest",
+        "//third-party/unittest:gtest_main",
+    ],
+)
+
+cc_test(
     name = "debuginfo_tests",
     size = "medium",
     srcs = glob(
@@ -323,6 +343,73 @@ cc_test(
         "//llvm:TargetParser",
         "//llvm:TestingSupport",
         "//llvm:config",
+        "//third-party/unittest:gtest",
+        "//third-party/unittest:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "debuginfo_btf_tests",
+    size = "small",
+    srcs = glob(
+        ["DebugInfo/BTF/*.cpp"],
+        allow_empty = False,
+    ),
+    deps = [
+        "//llvm:DebugInfoBTF",
+        "//llvm:ObjectYAML",
+        "//llvm:Support",
+        "//llvm:TestingSupport",
+        "//third-party/unittest:gtest",
+        "//third-party/unittest:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "debuginfo_codeview_tests",
+    size = "small",
+    srcs = glob(
+        ["DebugInfo/CodeView/*.cpp"],
+        allow_empty = False,
+    ),
+    deps = [
+        "//llvm:DebugInfoCodeView",
+        "//llvm:Support",
+        "//llvm:TestingSupport",
+        "//third-party/unittest:gmock",
+        "//third-party/unittest:gtest",
+        "//third-party/unittest:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "debuginfo_msf_tests",
+    size = "small",
+    srcs = glob(
+        ["DebugInfo/MSF/*.cpp"],
+        allow_empty = False,
+    ),
+    deps = [
+        "//llvm:DebugInfoMSF",
+        "//llvm:Support",
+        "//llvm:TestingSupport",
+        "//third-party/unittest:gmock",
+        "//third-party/unittest:gtest",
+        "//third-party/unittest:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "debuginfo_symbolizer_tests",
+    size = "small",
+    srcs = glob(
+        ["DebugInfo/Symbolizer/*.cpp"],
+        allow_empty = False,
+    ),
+    deps = [
+        "//llvm:Support",
+        "//llvm:Symbolize",
+        "//third-party/unittest:gmock",
         "//third-party/unittest:gtest",
         "//third-party/unittest:gtest_main",
     ],
@@ -513,6 +600,7 @@ cc_test(
     ),
     deps = [
         "//llvm:Core",
+        "//llvm:FrontendDirective",
         "//llvm:FrontendHLSL",
         "//llvm:FrontendOffloading",
         "//llvm:FrontendOpenACC",
@@ -773,6 +861,9 @@ cc_test(
         allow_empty = False,
     ),
     deps = [
+        "//llvm:PISATargetParser",
+        "//llvm:PPCTargetParser",
+        "//llvm:SparcTargetParser",
         "//llvm:Support",
         "//llvm:TargetParser",
         "//llvm:TestingSupport",
@@ -804,7 +895,7 @@ cc_test(
     copts = [
         "$(STACK_FRAME_UNLIMITED)",
     ],
-    linkstatic = 1,
+    linkstatic = True,
     tags = [
         "no-sandbox",  # FileSystemTest.permissions not compatible with the sandbox on MacOS
     ],
@@ -829,7 +920,7 @@ cc_test(
     copts = [
         "$(STACK_FRAME_UNLIMITED)",
     ],
-    linkstatic = 1,
+    linkstatic = True,
     deps = [
         "//llvm:AllTargetsCodeGens",
         "//llvm:Support",
@@ -846,7 +937,7 @@ cc_test(
     copts = [
         "$(STACK_FRAME_UNLIMITED)",
     ],
-    linkstatic = 1,
+    linkstatic = True,
     deps = [
         "//llvm:Support",
         "//third-party/unittest:gmock",

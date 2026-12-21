@@ -336,12 +336,15 @@ void ClangExpressionSourceCode::AddLocalVariableDecls(StreamString &stream,
   assert(frame);
   TokenVerifier tokens(expr);
 
+  // Subclasses like ScriptedFrame may not have a variable list.
   lldb::VariableListSP var_list_sp = frame->GetInScopeVariableList(false, true);
+  if (!var_list_sp)
+    return;
 
   for (size_t i = 0; i < var_list_sp->GetSize(); i++) {
     lldb::VariableSP var_sp = var_list_sp->GetVariableAtIndex(i);
 
-    ConstString var_name = var_sp->GetName();
+    llvm::StringRef var_name = var_sp->GetName();
 
     if (var_name == "this" && m_wrap_kind == WrapKind::CppMemberFunction) {
       AddLambdaCaptureDecls(stream, frame, tokens);
@@ -351,10 +354,10 @@ void ClangExpressionSourceCode::AddLocalVariableDecls(StreamString &stream,
 
     // We can check for .block_descriptor w/o checking for language since this
     // is not a valid identifier in either C or C++.
-    if (!var_name || var_name == ".block_descriptor")
+    if (var_name.empty() || var_name == ".block_descriptor")
       continue;
 
-    if (!expr.empty() && !tokens.hasToken(var_name.GetStringRef()))
+    if (!expr.empty() && !tokens.hasToken(var_name))
       continue;
 
     const bool is_objc = m_wrap_kind == WrapKind::ObjCInstanceMethod ||

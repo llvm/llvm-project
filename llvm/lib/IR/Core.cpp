@@ -33,9 +33,11 @@
 #include "llvm/IR/Module.h"
 #include "llvm/InitializePasses.h"
 #include "llvm/PassRegistry.h"
+#include "llvm/Support/CommandLine.h"
 #include "llvm/Support/Debug.h"
 #include "llvm/Support/ErrorHandling.h"
 #include "llvm/Support/FileSystem.h"
+#include "llvm/Support/LibraryOptionsContext.h"
 #include "llvm/Support/ManagedStatic.h"
 #include "llvm/Support/MathExtras.h"
 #include "llvm/Support/MemoryBuffer.h"
@@ -93,7 +95,7 @@ void LLVMDisposeMessage(char *Message) {
 /*===-- Operations on contexts --------------------------------------------===*/
 
 static LLVMContext &getGlobalContext() {
-  static LLVMContext GlobalContext;
+  static LLVMContext GlobalContext(&cl::getCAPILibraryOptions());
   return GlobalContext;
 }
 
@@ -102,7 +104,8 @@ LLVMContextRef llvm::getGlobalContextForCAPI() {
 }
 
 LLVMContextRef LLVMContextCreate() {
-  return wrap(new LLVMContext());
+  auto *C = new LLVMContext(&cl::getCAPILibraryOptions());
+  return wrap(C);
 }
 
 LLVMContextRef LLVMGetGlobalContext() { return getGlobalContextForCAPI(); }
@@ -1384,6 +1387,18 @@ LLVMMetadataRef LLVMValueAsMetadata(LLVMValueRef Val) {
   if (auto *MAV = dyn_cast<MetadataAsValue>(V))
     return wrap(MAV->getMetadata());
   return wrap(ValueAsMetadata::get(V));
+}
+
+char *LLVMPrintMetadataToString(LLVMMetadataRef MD) {
+  std::string buf;
+  raw_string_ostream os(buf);
+
+  if (unwrap(MD))
+    unwrap(MD)->print(os);
+  else
+    os << "Printing <null> Metadata";
+
+  return strdup(buf.c_str());
 }
 
 const char *LLVMGetMDString(LLVMValueRef V, unsigned *Length) {
@@ -3518,7 +3533,9 @@ LLVMBuilderRef LLVMCreateBuilderInContext(LLVMContextRef C) {
 }
 
 LLVMBuilderRef LLVMCreateBuilder(void) {
+  LLVM_SUPPRESS_DEPRECATED_DECLARATIONS_PUSH
   return LLVMCreateBuilderInContext(getGlobalContextForCAPI());
+  LLVM_SUPPRESS_DEPRECATED_DECLARATIONS_POP
 }
 
 LLVMBuilderRef LLVMCreateBuilderForModule(LLVMModuleRef M) {
@@ -4323,6 +4340,22 @@ LLVMValueRef LLVMBuildStructGEP2(LLVMBuilderRef B, LLVMTypeRef Ty,
                                  const char *Name) {
   return wrap(
       unwrap(B)->CreateStructGEP(unwrap(Ty), unwrap(Pointer), Idx, Name));
+}
+
+LLVMValueRef LLVMBuildPtrAdd(LLVMBuilderRef B, LLVMValueRef Pointer,
+                             LLVMValueRef Offset, const char *Name,
+                             LLVMGEPNoWrapFlags NoWrapFlags) {
+  return wrap(unwrap(B)->CreatePtrAdd(unwrap(Pointer), unwrap(Offset), Name,
+                                      mapFromLLVMGEPNoWrapFlags(NoWrapFlags)));
+}
+
+LLVMValueRef LLVMBuildScaledPtrAdd(LLVMBuilderRef B, LLVMValueRef Pointer,
+                                   uint64_t Scale, LLVMValueRef Offset,
+                                   const char *Name,
+                                   LLVMGEPNoWrapFlags NoWrapFlags) {
+  return wrap(unwrap(B)->CreateScaledPtrAdd(
+      unwrap(Pointer), Scale, unwrap(Offset), Name,
+      mapFromLLVMGEPNoWrapFlags(NoWrapFlags)));
 }
 
 LLVMValueRef LLVMBuildGlobalString(LLVMBuilderRef B, const char *Str,

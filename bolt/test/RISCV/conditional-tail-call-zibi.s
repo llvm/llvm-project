@@ -2,13 +2,13 @@
 // function are expanded to tail-call blocks, survive block reordering,
 // and are emitted with the correct target.
 
-// RUN: llvm-mc -triple riscv64 -mattr=+experimental-zibi -filetype=obj \
+// RUN: llvm-mc -triple riscv64 -mattr=+zibi -filetype=obj \
 // RUN:   -o %t.o %s
 // RUN: ld.lld -o %t %t.o
 // RUN: llvm-bolt %t -o %t.bolt --reorder-blocks=reverse --print-cfg \
 // RUN:   --print-only=conditional_tail_calls 2>&1 | FileCheck %s
 // RUN: llvm-objdump -d --disassemble-symbols=conditional_tail_calls \
-// RUN:   --mattr=+experimental-zibi %t.bolt | FileCheck %s --check-prefix=DISASM
+// RUN:   --mattr=+zibi %t.bolt | FileCheck %s --check-prefix=DISASM
 
 // CHECK: Binary Function "conditional_tail_calls" after building cfg {
 // CHECK:      bnei a0, 0x1, .Ltmp
@@ -22,7 +22,7 @@
 // DISASM-NEXT: {{.*}} j {{.*}} <callee>
 // DISASM-NEXT: {{.*}} ret
 
-  .attribute arch, "rv64i2p1_zibi0p1"
+  .attribute arch, "rv64i2p1_zibi1p0"
   .text
 
   .globl conditional_tail_calls

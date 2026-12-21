@@ -22,7 +22,6 @@
 #include "lldb/Target/RegisterContext.h"
 #include "lldb/Target/Target.h"
 #include "lldb/Target/Thread.h"
-#include "lldb/Utility/ConstString.h"
 #include "lldb/Utility/RegisterValue.h"
 #include "lldb/Utility/Scalar.h"
 #include "lldb/Utility/Status.h"
@@ -1807,8 +1806,7 @@ ValueObjectSP ABISysV_arm::GetReturnValueObjectImpl(
       data.SetAddressByteSize(process_sp->GetAddressByteSize());
       data.SetData(data_sp);
 
-      return ValueObjectConstResult::Create(&thread, compiler_type,
-                                            ConstString(""), data);
+      return ValueObjectConstResult::Create(&thread, compiler_type, "", data);
     } else { // Some error occurred while getting values from registers
       return return_valobj_sp;
     }
@@ -1817,7 +1815,7 @@ ValueObjectSP ABISysV_arm::GetReturnValueObjectImpl(
   // If we get here, we have a valid Value, so make our ValueObject out of it:
 
   return_valobj_sp = ValueObjectConstResult::Create(
-      thread.GetStackFrameAtIndex(0).get(), value, ConstString(""));
+      thread.GetStackFrameAtIndex(0).get(), value, "");
   return return_valobj_sp;
 }
 

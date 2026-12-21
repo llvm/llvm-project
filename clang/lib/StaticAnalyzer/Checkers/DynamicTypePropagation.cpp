@@ -854,9 +854,8 @@ void DynamicTypePropagation::checkPreObjCMessage(const ObjCMethodCall &M,
   if (!TypeArgs)
     return;
 
-  for (unsigned i = 0; i < Method->param_size(); i++) {
+  for (const auto &[i, Param] : llvm::enumerate(Method->parameters())) {
     const Expr *Arg = MessageExpr->getArg(i);
-    const ParmVarDecl *Param = Method->parameters()[i];
 
     QualType OrigParamType = Param->getType();
     if (!isObjCTypeParamDependent(OrigParamType))
@@ -887,8 +886,8 @@ void DynamicTypePropagation::checkPreObjCMessage(const ObjCMethodCall &M,
     // Warn when argument is incompatible with the parameter.
     if (!ASTCtxt.canAssignObjCInterfaces(ParamObjectPtrType,
                                          ArgObjectPtrType)) {
-      ExplodedNode *N = C.generateNonFatalErrorNode(State);
-      reportGenericsBug(ArgObjectPtrType, ParamObjectPtrType, N, Sym, C, Arg);
+      if (ExplodedNode *N = C.generateNonFatalErrorNode(State))
+        reportGenericsBug(ArgObjectPtrType, ParamObjectPtrType, N, Sym, C, Arg);
       return;
     }
   }

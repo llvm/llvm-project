@@ -31,8 +31,10 @@
 #include "llvm/IR/DebugInfoMetadata.h"
 #include "llvm/IR/DerivedTypes.h"
 #include "llvm/IR/Function.h"
+#include "llvm/IR/FunctionLocalMetadata.h"
 #include "llvm/IR/GlobalIFunc.h"
 #include "llvm/IR/GlobalObject.h"
+#include "llvm/IR/IRBuilder.h"
 #include "llvm/IR/InlineAsm.h"
 #include "llvm/IR/InstIterator.h"
 #include "llvm/IR/Instructions.h"
@@ -41,6 +43,7 @@
 #include "llvm/IR/LLVMContext.h"
 #include "llvm/IR/Metadata.h"
 #include "llvm/IR/Module.h"
+#include "llvm/IR/NoFolder.h"
 #include "llvm/IR/Operator.h"
 #include "llvm/IR/Value.h"
 #include "llvm/IR/ValueSymbolTable.h"
@@ -64,6 +67,10 @@ static cl::opt<bool> AllowIncompleteIR(
     cl::desc(
         "Allow incomplete IR on a best effort basis (references to unknown "
         "metadata will be dropped)"));
+
+static cl::opt<bool> CanonicalizeGEPs(
+    "irparser-canonicalize-geps", cl::init(false), cl::Hidden,
+    cl::desc("Canonicalize getelementptr to ptradd during IR parsing"));
 
 static std::string getTypeString(Type *T) {
   std::string Result;
@@ -276,6 +283,15 @@ void LLParser::dropUnknownMetadataReferences() {
   llvm::erase_if(PendingDbgInsts,
                  [](const auto &E) { return std::get<2>(E)->isTemporary(); });
 
+  for (auto &[FLContext, TempScopes] : FLForwardRefScopes) {
+    llvm::erase_if(TempScopes,
+                   [](const auto &E) { return std::get<1>(E)->isTemporary(); });
+  }
+  for (auto &[FLContext, TempFLContexts] : FLForwardRefFLMDs) {
+    llvm::erase_if(TempFLContexts,
+                   [](const auto &E) { return std::get<1>(E)->isTemporary(); });
+  }
+
   for (const auto &[ID, Info] : make_early_inc_range(ForwardRefMDNodes)) {
     // Check whether there is only a single use left, which would be in our
     // own NumberedMetadata.
@@ -438,6 +454,17 @@ bool LLParser::validateEndOfModule(bool UpgradeDebugInfo) {
   }
   PendingDbgInsts.clear();
 
+  // Apply pending scopes/FLContext references.
+  for (auto &[FLContext, TempScopes] : FLForwardRefScopes)
+    for (auto [ScopeIdx, TempScope] : TempScopes)
+      FLContext->Scopes[ScopeIdx].Scope = dyn_cast<DILocalScope>(TempScope);
+  FLForwardRefScopes.clear();
+  for (auto &[FLContext, TempFLContexts] : FLForwardRefFLMDs)
+    for (auto [InlinedCallIdx, TempFLContext] : TempFLContexts)
+      FLContext->InlinedCalls[InlinedCallIdx].InlineeContext =
+          dyn_cast<MDFunctionLocalContext>(TempFLContext);
+  FLForwardRefFLMDs.clear();
+
   for (const auto &[Name, Info] : make_early_inc_range(ForwardRefVals)) {
     if (StringRef(Name).starts_with("llvm.")) {
       Intrinsic::ID IID = Intrinsic::lookupIntrinsicID(Name);
@@ -550,6 +577,7 @@ bool LLParser::validateEndOfModule(bool UpgradeDebugInfo) {
   UpgradeCFIFunctionsMetadata(*M);
   UpgradeNVVMAnnotations(*M);
   UpgradeSectionAttributes(*M);
+  UpgradeInstructionMetadata(*M);
   copyModuleAttrToFunctions(*M);
 
   if (!Slots)
@@ -1191,10 +1219,14 @@ bool LLParser::skipModuleSummaryEntry() {
   if (Lex.getKind() != lltok::kw_gv && Lex.getKind() != lltok::kw_module &&
       Lex.getKind() != lltok::kw_typeid &&
       Lex.getKind() != lltok::kw_typeidCompatibleVTable &&
-      Lex.getKind() != lltok::kw_flags && Lex.getKind() != lltok::kw_blockcount)
+      Lex.getKind() != lltok::kw_flags &&
+      Lex.getKind() != lltok::kw_blockcount &&
+      Lex.getKind() != lltok::kw_cfiFunctionDefs &&
+      Lex.getKind() != lltok::kw_cfiFunctionDecls)
     return tokError("Expected 'gv', 'module', 'typeid', "
-                    "'typeidCompatibleVTable', 'flags' or 'blockcount' at the "
-                    "start of summary entry");
+                    "'typeidCompatibleVTable', 'flags', 'blockcount', "
+                    "'cfiFunctionDefs' or 'cfiFunctionDecls' at the start of "
+                    "summary entry");
   if (Lex.getKind() == lltok::kw_flags)
     return parseSummaryIndexFlags();
   if (Lex.getKind() == lltok::kw_blockcount)
@@ -1262,6 +1294,10 @@ bool LLParser::parseSummaryEntry() {
     break;
   case lltok::kw_blockcount:
     result = parseBlockCount();
+    break;
+  case lltok::kw_cfiFunctionDefs:
+  case lltok::kw_cfiFunctionDecls:
+    result = parseCfiFunctions();
     break;
   default:
     result = error(Lex.getLoc(), "unexpected summary kind");
@@ -2347,6 +2383,7 @@ void LLParser::parseOptionalDLLStorageClass(unsigned &Res) {
 ///   ::= 'msp430_intrcc'
 ///   ::= 'avr_intrcc'
 ///   ::= 'avr_signalcc'
+///   ::= 'avr_builtincc'
 ///   ::= 'ptx_kernel'
 ///   ::= 'ptx_device'
 ///   ::= 'spir_func'
@@ -2413,10 +2450,14 @@ bool LLParser::parseOptionalCallingConv(unsigned &CC) {
   case lltok::kw_msp430_intrcc:  CC = CallingConv::MSP430_INTR; break;
   case lltok::kw_avr_intrcc:     CC = CallingConv::AVR_INTR; break;
   case lltok::kw_avr_signalcc:   CC = CallingConv::AVR_SIGNAL; break;
+  case lltok::kw_avr_builtincc:
+    CC = CallingConv::AVR_BUILTIN;
+    break;
   case lltok::kw_ptx_kernel:     CC = CallingConv::PTX_Kernel; break;
   case lltok::kw_ptx_device:     CC = CallingConv::PTX_Device; break;
   case lltok::kw_spir_kernel:    CC = CallingConv::SPIR_KERNEL; break;
   case lltok::kw_spir_func:      CC = CallingConv::SPIR_FUNC; break;
+  case lltok::kw_pisa_kernel:    CC = CallingConv::PISA_KERNEL; break;
   case lltok::kw_intel_ocl_bicc: CC = CallingConv::Intel_OCL_BI; break;
   case lltok::kw_x86_64_sysvcc:  CC = CallingConv::X86_64_SysV; break;
   case lltok::kw_win64cc:        CC = CallingConv::Win64; break;
@@ -4914,10 +4955,17 @@ bool LLParser::parseValID(ValID &ID, PerFunctionState *PFS, Type *ExpectedTy) {
       if (!GetElementPtrInst::getIndexedType(Ty, Indices))
         return error(ID.Loc, "invalid getelementptr indices");
 
-      LLVM_SUPPRESS_DEPRECATED_DECLARATIONS_PUSH
-      ID.ConstantVal =
-          ConstantExpr::getGetElementPtr(Ty, Elts[0], Indices, NW, InRange);
-      LLVM_SUPPRESS_DEPRECATED_DECLARATIONS_POP
+      if (CanonicalizeGEPs) {
+        ID.ConstantVal = ConstantExpr::getGetElementPtr(
+            M->getDataLayout(), Ty, Elts[0], Indices, NW, InRange);
+        if (!ID.ConstantVal)
+          return error(ID.Loc, "could not convert getelementptr to ptradd");
+      } else {
+        LLVM_SUPPRESS_DEPRECATED_DECLARATIONS_PUSH
+        ID.ConstantVal =
+            ConstantExpr::getGetElementPtr(Ty, Elts[0], Indices, NW, InRange);
+        LLVM_SUPPRESS_DEPRECATED_DECLARATIONS_POP
+      }
     } else if (Opc == Instruction::ShuffleVector) {
       if (Elts.size() != 3)
         return error(ID.Loc, "expected three operands to shufflevector");
@@ -5199,6 +5247,13 @@ struct MDField : public MDFieldImpl<Metadata *> {
   bool AllowNull;
 
   MDField(bool AllowNull = true) : ImplTy(nullptr), AllowNull(AllowNull) {}
+};
+
+// Similar to MDField, but will only accept MDNode arguments (!<num>).
+struct MDNodeField : public MDFieldImpl<MDNode *> {
+  bool AllowNull;
+
+  MDNodeField(bool AllowNull = true) : ImplTy(nullptr), AllowNull(AllowNull) {}
 };
 
 struct MDStringField : public MDFieldImpl<MDString *> {
@@ -5659,6 +5714,24 @@ bool LLParser::parseMDField(LocTy Loc, StringRef Name, MDBoolField &Result) {
 }
 
 template <>
+bool LLParser::parseMDField(LocTy Loc, StringRef Name, MDNodeField &Result) {
+  if (Lex.getKind() == lltok::kw_null) {
+    if (!Result.AllowNull)
+      return tokError("'" + Name + "' cannot be null");
+    Lex.Lex();
+    Result.assign(nullptr);
+    return false;
+  }
+
+  MDNode *MD;
+  if (parseMDNode(MD))
+    return true;
+
+  Result.assign(MD);
+  return false;
+}
+
+template <>
 bool LLParser::parseMDField(LocTy Loc, StringRef Name, MDField &Result) {
   if (Lex.getKind() == lltok::kw_null) {
     if (!Result.AllowNull)
@@ -5787,7 +5860,9 @@ bool LLParser::parseMDFieldsImplBody(ParserTy ParseField) {
 
 template <class ParserTy>
 bool LLParser::parseMDFieldsImpl(ParserTy ParseField, LocTy &ClosingLoc) {
-  assert(Lex.getKind() == lltok::MetadataVar && "Expected metadata type name");
+  assert((Lex.getKind() == lltok::MetadataVar ||
+          Lex.getKind() == lltok::FLMDType) &&
+         "Expected metadata type name");
   Lex.Lex();
 
   if (parseToken(lltok::lparen, "expected '(' here"))
@@ -5845,6 +5920,151 @@ bool LLParser::parseSpecializedMDNode(MDNode *&N, bool IsDistinct) {
   } while (false)
 #define GET_OR_DISTINCT(CLASS, ARGS)                                           \
   (IsDistinct ? CLASS::getDistinct ARGS : CLASS::get ARGS)
+
+bool LLParser::parseFLMDEntry(LocTy Loc, FLScope &Result, uint32_t Index,
+                              MDFunctionLocalContext *Context) {
+  if (Lex.getKind() != lltok::FLMDType || Lex.getStrVal() != "scope")
+    return tokError("expected !!scope");
+#define VISIT_MD_FIELDS(OPTIONAL, REQUIRED)                                    \
+  REQUIRED(scope, MDNodeField, (/* AllowNull */ false));
+  PARSE_MD_FIELDS();
+#undef VISIT_MD_FIELDS
+  // If this is a forward reference, track it elsewhere, as FLScope does not use
+  // a tracking metadata ref.
+  if (scope.Val) {
+    FLForwardRefScopes.try_emplace(Context).first->second.emplace_back(
+        Index, scope.Val);
+  }
+  Result = FLScope(nullptr);
+  return false;
+}
+
+bool LLParser::parseFLMDEntry(LocTy Loc, FLSrcLoc &Result, uint32_t Index,
+                              MDFunctionLocalContext *Context) {
+  if (Lex.getKind() != lltok::FLMDType || Lex.getStrVal() != "srcLoc")
+    return tokError("expected !!srcLoc");
+#define VISIT_MD_FIELDS(OPTIONAL, REQUIRED)                                    \
+  REQUIRED(line, LineField, );                                                 \
+  OPTIONAL(column, ColumnField, );                                             \
+  REQUIRED(scope, MDUnsignedField, (0, UINT16_MAX - 1));
+  PARSE_MD_FIELDS();
+#undef VISIT_MD_FIELDS
+  Result = FLSrcLoc(line.Val, column.Val, scope.Val);
+  return false;
+}
+
+bool LLParser::parseFLMDEntry(LocTy Loc, FLInlinedCall &Result, uint32_t Index,
+                              MDFunctionLocalContext *Context) {
+  if (Lex.getKind() != lltok::FLMDType || Lex.getStrVal() != "inlinedCall")
+    return tokError("expected !!inlinedCall");
+#define VISIT_MD_FIELDS(OPTIONAL, REQUIRED)                                    \
+  OPTIONAL(srcLoc, MDUnsignedField, (0, UINT32_MAX - 1));                      \
+  OPTIONAL(inlinedAt, MDUnsignedField, (0, UINT16_MAX - 1));                   \
+  OPTIONAL(uniquable, MDBoolField, (false));                                   \
+  REQUIRED(inlineeContext, MDNodeField, (/* AllowNull */ false));
+  PARSE_MD_FIELDS();
+#undef VISIT_MD_FIELDS
+  // There isn't a valid unsigned default value for FLIndex fields, so manually
+  // check the 'Seen' field to check whether we want to use them.
+  FLIndex<FLSrcLoc> ActualSrcLoc;
+  if (srcLoc.Seen)
+    ActualSrcLoc = FLIndex<FLSrcLoc>(srcLoc.Val);
+  FLIndex<FLInlinedCall> ActualInlinedAt;
+  if (inlinedAt.Seen)
+    ActualInlinedAt = FLIndex<FLInlinedCall>(inlinedAt.Val);
+  if (inlineeContext.Val) {
+    FLForwardRefFLMDs.try_emplace(Context).first->second.emplace_back(
+        Index, inlineeContext.Val);
+  }
+  Result = FLInlinedCall(ActualSrcLoc, ActualInlinedAt, nullptr, uniquable.Val);
+  return false;
+}
+
+template <class FLMDTy>
+bool LLParser::parseFLMDStorage(LocTy Loc, SmallVectorImpl<FLMDTy> &Result,
+                                MDFunctionLocalContext *Context) {
+  if (parseToken(lltok::lsquare, "expected '[' at FLMD storage field"))
+    return true;
+
+  // Empty storage array.
+  if (Lex.getKind() == lltok::rsquare) {
+    Lex.Lex();
+    return false;
+  }
+  uint32_t EntryIndex = 0;
+  FLMDTy NextEntry;
+  if (parseFLMDEntry(Loc, NextEntry, EntryIndex++, Context))
+    return true;
+  Result.push_back(NextEntry);
+  while (Lex.getKind() != lltok::rsquare) {
+    if (parseToken(lltok::comma, "expected ',' between FLMD storage entries"))
+      return true;
+    // For ergonomic reasons, we allow a trailing comma in storage arrays.
+    if (Lex.getKind() == lltok::rsquare)
+      break;
+    if (parseFLMDEntry(Loc, NextEntry, EntryIndex++, Context))
+      return true;
+    Result.push_back(NextEntry);
+  }
+  Lex.Lex();
+  return false;
+}
+
+/// parseMDFunctionLocalContext:
+///   ::= !MDFunctionLocalContext(nonDebug: false, scopes: [...],
+///                               srcLocs: [...], inlinedCalls: [...])
+bool LLParser::parseMDFunctionLocalContext(MDNode *&Result, bool IsDistinct) {
+  if (!IsDistinct)
+    return tokError("missing 'distinct', required for "
+                    "!MDFunctionLocalContext()");
+  // There is an awkward order of operations here: we don't have all the
+  // constructor arguments for MDFunctionLocalContext yet (missing NonDebug),
+  // but the storage field parsing logic is much simpler if we can pass a valid
+  // context to the parser, so we use a deferred approach.
+  MDFunctionLocalContext *FLMD = MDFunctionLocalContext::getDistinct(Context);
+  MDBoolField NonDebug(false);
+  bool SeenScopes = false;
+  SmallVector<FLScope> ScopesStorage;
+  bool SeenSrcLocs = false;
+  SmallVector<FLSrcLoc> SrcLocsStorage;
+  bool SeenInlinedCalls = false;
+  SmallVector<FLInlinedCall> InlinedCallsStorage;
+  auto ParseStorageField = [&](StringRef Name, bool &Seen, auto &Storage) {
+    if (Seen)
+      return tokError("field '" + Name +
+                      "' cannot be specified more than once");
+    Seen = true;
+
+    LocTy Loc = Lex.getLoc();
+    Lex.Lex();
+    return parseFLMDStorage(Loc, Storage, FLMD);
+  };
+  LocTy ClosingLoc;
+  if (parseMDFieldsImpl(
+          [&]() {
+            StringRef Label = Lex.getStrVal();
+            if (Label == "nonDebug")
+              return parseMDField("nonDebug", NonDebug);
+            if (Label == "scopes")
+              return ParseStorageField("scopes", SeenScopes, ScopesStorage);
+            if (Label == "srcLocs")
+              return ParseStorageField("srcLocs", SeenSrcLocs, SrcLocsStorage);
+            if (Label == "inlinedCalls")
+              return ParseStorageField("inlinedCalls", SeenInlinedCalls,
+                                       InlinedCallsStorage);
+            return tokError(Twine("invalid field '") + Label + "'");
+          },
+          ClosingLoc))
+    return true;
+
+  // Write to FLMD fields directly to construct it efficiently.
+  FLMD->setNonDebug(NonDebug.Val);
+  FLMD->SrcLocs.append(SrcLocsStorage);
+  FLMD->Scopes.append(ScopesStorage);
+  FLMD->InlinedCalls.append(InlinedCallsStorage);
+  Result = FLMD;
+  return false;
+}
 
 /// parseDILocationFields:
 ///   ::= !DILocation(line: 43, column: 8, scope: !5, inlinedAt: !6,
@@ -7994,7 +8214,7 @@ int LLParser::parseInstruction(Instruction *&Inst, BasicBlock *BB,
   case lltok::kw_fence:
     return parseFence(Inst, PFS);
   case lltok::kw_getelementptr:
-    return parseGetElementPtr(Inst, PFS);
+    return parseGetElementPtr(Inst, BB, PFS);
   case lltok::kw_extractvalue:
     return parseExtractValue(Inst, PFS);
   case lltok::kw_insertvalue:
@@ -9495,7 +9715,8 @@ int LLParser::parseFence(Instruction *&Inst, PerFunctionState &PFS) {
 
 /// parseGetElementPtr
 ///   ::= 'getelementptr' 'inbounds'? TypeAndValue (',' TypeAndValue)*
-int LLParser::parseGetElementPtr(Instruction *&Inst, PerFunctionState &PFS) {
+int LLParser::parseGetElementPtr(Instruction *&Inst, BasicBlock *BB,
+                                 PerFunctionState &PFS) {
   Value *Ptr = nullptr;
   Value *Val = nullptr;
   LocTy Loc, EltLoc;
@@ -9555,16 +9776,19 @@ int LLParser::parseGetElementPtr(Instruction *&Inst, PerFunctionState &PFS) {
   if (!Indices.empty() && !Ty->isSized())
     return error(Loc, "base element of getelementptr must be sized");
 
-  auto *STy = dyn_cast<StructType>(Ty);
-  if (STy && STy->isScalableTy())
-    return error(Loc, "getelementptr cannot target structure that contains "
-                      "scalable vector type");
-
   if (!GetElementPtrInst::getIndexedType(Ty, Indices))
     return error(Loc, "invalid getelementptr indices");
-  GetElementPtrInst *GEP = GetElementPtrInst::Create(Ty, Ptr, Indices);
-  Inst = GEP;
-  GEP->setNoWrapFlags(NW);
+
+  if (CanonicalizeGEPs) {
+    IRBuilder<NoFolder> Builder(BB->end());
+    Inst = cast<Instruction>(Builder.CreateGEP(Ty, Ptr, Indices, "", NW));
+    // Caller expects a non-inserted instruction.
+    Inst->removeFromParent();
+  } else {
+    GetElementPtrInst *GEP = GetElementPtrInst::Create(Ty, Ptr, Indices);
+    Inst = GEP;
+    GEP->setNoWrapFlags(NW);
+  }
   return AteExtraComma ? InstExtraComma : InstNormal;
 }
 
@@ -10047,6 +10271,9 @@ bool LLParser::parseWpdRes(WholeProgramDevirtResolution &WPDRes) {
   case lltok::kw_branchFunnel:
     WPDRes.TheKind = WholeProgramDevirtResolution::BranchFunnel;
     break;
+  case lltok::kw_speculative:
+    WPDRes.TheKind = WholeProgramDevirtResolution::Speculative;
+    break;
   default:
     return error(Lex.getLoc(), "unexpected WholeProgramDevirtResolution kind");
   }
@@ -10198,8 +10425,9 @@ static void resolveFwdRef(ValueInfo *Fwd, ValueInfo &Resolved) {
 /// Stores the given Name/GUID and associated summary into the Index.
 /// Also updates any forward references to the associated entry ID.
 bool LLParser::addGlobalValueToIndex(
-    std::string Name, GlobalValue::GUID GUID, GlobalValue::LinkageTypes Linkage,
-    unsigned ID, std::unique_ptr<GlobalValueSummary> Summary, LocTy Loc) {
+    std::string Name, GlobalValue::GUID &GUID,
+    GlobalValue::LinkageTypes Linkage, unsigned ID,
+    std::unique_ptr<GlobalValueSummary> Summary, LocTy Loc) {
   // First create the ValueInfo utilizing the Name or GUID.
   ValueInfo VI;
   if (GUID != 0) {
@@ -10299,10 +10527,46 @@ bool LLParser::parseBlockCount() {
   return false;
 }
 
+/// parseCfiFunctions
+///   ::= ('cfiFunctionDefs' | 'cfiFunctionDecls') ':' '(' CfiFunction
+///         [',' CfiFunction]* ')'
+/// CfiFunction ::= '(' 'guid' ':' UInt64 ',' 'name' ':' STRINGCONSTANT ')'
+bool LLParser::parseCfiFunctions() {
+  assert(Lex.getKind() == lltok::kw_cfiFunctionDefs ||
+         Lex.getKind() == lltok::kw_cfiFunctionDecls);
+  CfiFunctionIndex &CfiIndex = Lex.getKind() == lltok::kw_cfiFunctionDefs
+                                   ? Index->cfiFunctionDefs()
+                                   : Index->cfiFunctionDecls();
+  Lex.Lex();
+
+  if (parseToken(lltok::colon, "expected ':' here") ||
+      parseToken(lltok::lparen, "expected '(' here"))
+    return true;
+
+  do {
+    GlobalValue::GUID GUID;
+    std::string Name;
+    if (parseToken(lltok::lparen, "expected '(' here") ||
+        parseToken(lltok::kw_guid, "expected 'guid' here") ||
+        parseToken(lltok::colon, "expected ':' here") || parseUInt64(GUID) ||
+        parseToken(lltok::comma, "expected ',' here") ||
+        parseToken(lltok::kw_name, "expected 'name' here") ||
+        parseToken(lltok::colon, "expected ':' here") ||
+        parseStringConstant(Name) ||
+        parseToken(lltok::rparen, "expected ')' here"))
+      return true;
+    CfiIndex.addSymbolWithThinLTOGUID(Name, GUID);
+  } while (EatIfPresent(lltok::comma));
+
+  return parseToken(lltok::rparen, "expected ')' here");
+}
+
 /// parseGVEntry
 ///   ::= 'gv' ':' '(' ('name' ':' STRINGCONSTANT | 'guid' ':' UInt64)
-///         [',' 'summaries' ':' Summary[',' Summary]* ]? ')'
+///         [',' 'summaries' ':' Summary[',' Summary]* ]?
+///         [',' 'sectionInfo' ':' SectionInfo] ')'
 /// Summary ::= '(' (FunctionSummary | VariableSummary | AliasSummary) ')'
+/// SectionInfo ::= '(' 'outputSectionName' ':' STRINGCONSTANT ')'
 bool LLParser::parseGVEntry(unsigned ID) {
   assert(Lex.getKind() == lltok::kw_gv);
   Lex.Lex();
@@ -10331,46 +10595,86 @@ bool LLParser::parseGVEntry(unsigned ID) {
     return error(Lex.getLoc(), "expected name or guid tag");
   }
 
-  if (!EatIfPresent(lltok::comma)) {
-    // No summaries. Wrap up.
+  ModuleSummaryIndex::SectionInfo SectionInfo;
+  bool HasComma = EatIfPresent(lltok::comma);
+  bool HasSectionInfo = HasComma && Lex.getKind() == lltok::kw_sectionInfo;
+  bool HasSummaries = HasComma && !HasSectionInfo;
+  GlobalValue::GUID ResolvedGUID = GUID;
+
+  if (HasSummaries) {
+    if (parseToken(lltok::kw_summaries, "expected 'summaries' here") ||
+        parseToken(lltok::colon, "expected ':' here") ||
+        parseToken(lltok::lparen, "expected '(' here"))
+      return true;
+    const GlobalValue::GUID InputGUID = GUID;
+    do {
+      GlobalValue::GUID SummaryGUID = InputGUID;
+      switch (Lex.getKind()) {
+      case lltok::kw_function:
+        if (parseFunctionSummary(Name, SummaryGUID, ID))
+          return true;
+        break;
+      case lltok::kw_variable:
+        if (parseVariableSummary(Name, SummaryGUID, ID))
+          return true;
+        break;
+      case lltok::kw_alias:
+        if (parseAliasSummary(Name, SummaryGUID, ID))
+          return true;
+        break;
+      default:
+        return error(Lex.getLoc(), "expected summary type");
+      }
+      if (!ResolvedGUID)
+        ResolvedGUID = SummaryGUID;
+    } while (EatIfPresent(lltok::comma));
+
     if (parseToken(lltok::rparen, "expected ')' here"))
       return true;
+
+    HasSectionInfo = EatIfPresent(lltok::comma);
+  }
+
+  if (HasSectionInfo) {
+    if (parseToken(lltok::kw_sectionInfo, "expected 'sectionInfo' here") ||
+        parseToken(lltok::colon, "expected ':' here") ||
+        parseToken(lltok::lparen, "expected '(' here"))
+      return true;
+
+    do {
+      if (parseToken(lltok::kw_outputSectionName,
+                     "expected 'outputSectionName' here") ||
+          parseToken(lltok::colon, "expected ':' here"))
+        return true;
+      std::string OutputSectionName;
+      if (parseStringConstant(OutputSectionName))
+        return true;
+      SectionInfo.OutputSectionName = Index->saveString(OutputSectionName);
+    } while (EatIfPresent(lltok::comma));
+
+    if (parseToken(lltok::rparen, "expected ')' here"))
+      return true;
+  }
+
+  if (!HasSummaries) {
     // This was created for a call to an external or indirect target.
     // A GUID with no summary came from a VALUE_GUID record, dummy GUID
     // created for indirect calls with VP. A Name with no GUID came from
     // an external definition. We pass ExternalLinkage since that is only
     // used when the GUID must be computed from Name, and in that case
     // the symbol must have external linkage.
-    return addGlobalValueToIndex(Name, GUID, GlobalValue::ExternalLinkage, ID,
-                                 nullptr, Loc);
+    if (addGlobalValueToIndex(Name, ResolvedGUID, GlobalValue::ExternalLinkage,
+                              ID, nullptr, Loc))
+      return true;
   }
 
-  // Have a list of summaries
-  if (parseToken(lltok::kw_summaries, "expected 'summaries' here") ||
-      parseToken(lltok::colon, "expected ':' here") ||
-      parseToken(lltok::lparen, "expected '(' here"))
-    return true;
-  do {
-    switch (Lex.getKind()) {
-    case lltok::kw_function:
-      if (parseFunctionSummary(Name, GUID, ID))
-        return true;
-      break;
-    case lltok::kw_variable:
-      if (parseVariableSummary(Name, GUID, ID))
-        return true;
-      break;
-    case lltok::kw_alias:
-      if (parseAliasSummary(Name, GUID, ID))
-        return true;
-      break;
-    default:
-      return error(Lex.getLoc(), "expected summary type");
-    }
-  } while (EatIfPresent(lltok::comma));
+  if (HasSectionInfo) {
+    if (!ResolvedGUID)
+      return error(Lex.getLoc(), "missing GUID parsing sectionInfo");
+    Index->sectionInfos().insert_or_assign(ResolvedGUID, SectionInfo);
+  }
 
-  if (parseToken(lltok::rparen, "expected ')' here") ||
-      parseToken(lltok::rparen, "expected ')' here"))
+  if (parseToken(lltok::rparen, "expected ')' here"))
     return true;
 
   return false;
@@ -10381,7 +10685,7 @@ bool LLParser::parseGVEntry(unsigned ID) {
 ///         ',' 'insts' ':' UInt32 [',' OptionalFFlags]? [',' OptionalCalls]?
 ///         [',' OptionalTypeIdInfo]? [',' OptionalParamAccesses]?
 ///         [',' OptionalRefs]? ')'
-bool LLParser::parseFunctionSummary(std::string Name, GlobalValue::GUID GUID,
+bool LLParser::parseFunctionSummary(std::string Name, GlobalValue::GUID &GUID,
                                     unsigned ID) {
   LocTy Loc = Lex.getLoc();
   assert(Lex.getKind() == lltok::kw_function);
@@ -10469,7 +10773,7 @@ bool LLParser::parseFunctionSummary(std::string Name, GlobalValue::GUID GUID,
 /// VariableSummary
 ///   ::= 'variable' ':' '(' 'module' ':' ModuleReference ',' GVFlags
 ///         [',' OptionalRefs]? ')'
-bool LLParser::parseVariableSummary(std::string Name, GlobalValue::GUID GUID,
+bool LLParser::parseVariableSummary(std::string Name, GlobalValue::GUID &GUID,
                                     unsigned ID) {
   LocTy Loc = Lex.getLoc();
   assert(Lex.getKind() == lltok::kw_variable);
@@ -10528,7 +10832,7 @@ bool LLParser::parseVariableSummary(std::string Name, GlobalValue::GUID GUID,
 /// AliasSummary
 ///   ::= 'alias' ':' '(' 'module' ':' ModuleReference ',' GVFlags ','
 ///         'aliasee' ':' GVReference ')'
-bool LLParser::parseAliasSummary(std::string Name, GlobalValue::GUID GUID,
+bool LLParser::parseAliasSummary(std::string Name, GlobalValue::GUID &GUID,
                                  unsigned ID) {
   assert(Lex.getKind() == lltok::kw_alias);
   LocTy Loc = Lex.getLoc();
@@ -10596,6 +10900,7 @@ bool LLParser::parseFlag(unsigned &Val) {
 ///        [',' 'mayThrow' ':' Flag]? ')'
 ///        [',' 'hasUnknownCall' ':' Flag]? ')'
 ///        [',' 'mustBeUnreachable' ':' Flag]? ')'
+///        [',' 'hasEscapingBlockAddress' ':' Flag]? ')'
 
 bool LLParser::parseOptionalFFlags(FunctionSummary::FFlags &FFlags) {
   assert(Lex.getKind() == lltok::kw_funcFlags);
@@ -10667,6 +10972,12 @@ bool LLParser::parseOptionalFFlags(FunctionSummary::FFlags &FFlags) {
       if (parseToken(lltok::colon, "expected ':'") || parseFlag(Val))
         return true;
       FFlags.MustBeUnreachable = Val;
+      break;
+    case lltok::kw_hasEscapingBlockAddress:
+      Lex.Lex();
+      if (parseToken(lltok::colon, "expected ':'") || parseFlag(Val))
+        return true;
+      FFlags.HasEscapingBlockAddress = Val;
       break;
     default:
       return error(Lex.getLoc(), "expected function flag type");
@@ -11558,7 +11869,7 @@ bool LLParser::parseMemProfs(std::vector<MIBInfo> &MIBs) {
 }
 
 /// AllocType
-///   := ('none'|'notcold'|'cold'|'hot')
+///   := ('none'|'notcold'|'cold'|'hot'|'ambiguous')
 bool LLParser::parseAllocType(uint8_t &AllocType) {
   switch (Lex.getKind()) {
   case lltok::kw_none:
@@ -11566,6 +11877,12 @@ bool LLParser::parseAllocType(uint8_t &AllocType) {
     break;
   case lltok::kw_notcold:
     AllocType = (uint8_t)AllocationType::NotCold;
+    break;
+  case lltok::kw_ambiguous:
+    // Both not cold and cold: the contexts reaching the allocation could not
+    // be disambiguated.
+    AllocType =
+        (uint8_t)AllocationType::NotCold | (uint8_t)AllocationType::Cold;
     break;
   case lltok::kw_cold:
     AllocType = (uint8_t)AllocationType::Cold;

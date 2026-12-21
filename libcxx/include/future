@@ -1511,6 +1511,10 @@ template <class _Fp>
 __packaged_task_function<_Rp(_ArgTypes...)>::__packaged_task_function(_Fp&& __f) : __f_(nullptr) {
   typedef __libcpp_remove_reference_t<__decay_t<_Fp> > _FR;
   typedef __packaged_task_func<_FR, allocator<_FR>, _Rp(_ArgTypes...)> _FF;
+#    if _LIBCPP_STD_VER >= 23 && _LIBCPP_STD_VER < 26
+  static_assert(
+      !__is_invocable_r_from_temporary<_Rp, _FR&, _ArgTypes...>, "returning reference to local temporary object");
+#    endif
   if (sizeof(_FF) <= sizeof(__buf_)) {
     ::new ((void*)&__buf_) _FF(std::forward<_Fp>(__f));
     __f_ = (__base*)&__buf_;
@@ -1834,7 +1838,7 @@ class _LIBCPP_HIDDEN __async_func {
   tuple<_Fp, _Args...> __f_;
 
 public:
-  using _Rp _LIBCPP_NODEBUG = __invoke_result_t<_Fp, _Args...>;
+  using _Rp _LIBCPP_NODEBUG = __direct_invoke_result_t<_Fp, _Args...>;
 
   template <class _Gp, class... _BArgs>
   _LIBCPP_HIDE_FROM_ABI explicit __async_func(_Gp&& __g, _BArgs&&... __bargs)
@@ -1854,7 +1858,7 @@ inline _LIBCPP_HIDE_FROM_ABI bool __does_policy_contain(launch __policy, launch 
 }
 
 template <class _Fp, class... _Args>
-[[__nodiscard__]] _LIBCPP_HIDE_FROM_ABI future<__invoke_result_t<__decay_t<_Fp>, __decay_t<_Args>...> >
+[[__nodiscard__]] _LIBCPP_HIDE_FROM_ABI future<__direct_invoke_result_t<__decay_t<_Fp>, __decay_t<_Args>...> >
 async(launch __policy, _Fp&& __f, _Args&&... __args) {
   static_assert(is_constructible<__decay_t<_Fp>, _Fp>::value, "");
   static_assert(_And<is_constructible<__decay_t<_Args>, _Args>...>::value, "");
@@ -1881,7 +1885,7 @@ async(launch __policy, _Fp&& __f, _Args&&... __args) {
 }
 
 template <class _Fp, class... _Args>
-[[__nodiscard__]] inline _LIBCPP_HIDE_FROM_ABI future<__invoke_result_t<__decay_t<_Fp>, __decay_t<_Args>...> >
+[[__nodiscard__]] inline _LIBCPP_HIDE_FROM_ABI future<__direct_invoke_result_t<__decay_t<_Fp>, __decay_t<_Args>...> >
 async(_Fp&& __f, _Args&&... __args) {
   return std::async(launch::async | launch::deferred, std::forward<_Fp>(__f), std::forward<_Args>(__args)...);
 }
