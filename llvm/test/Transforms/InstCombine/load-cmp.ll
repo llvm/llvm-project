@@ -819,7 +819,6 @@ define i1 @cmp_diff_load_constant_array_messy0(i32 %x){
   ret i1 %cond
 }
 
-; Load size larger than store size currently not supported.
 define i1 @cmp_diff_load_constant_array_messy1(i32 %x){
 ; CHECK-LABEL: @cmp_diff_load_constant_array_messy1(
 ; CHECK-NEXT:    [[TMP1:%.*]] = zext nneg i32 [[X:%.*]] to i64

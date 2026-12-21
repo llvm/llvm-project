@@ -246,14 +246,10 @@ LLVM_ABI LinearExpression decomposeLinearExpression(const DataLayout &DL,
 /// allow comparing indexes with known indices, and to access the global
 /// elements with canonical index values at compile time.
 ///
-/// Currently the analysis requires constant offsets to the global to be less
-/// than the stride, so the global is always accessed with 0 as the first valid
-/// index. The stride may be smaller than the load size, in which case the
-/// loaded elements overlap.
-///
-/// Canonicalization masks the index values to handle wrapping. `getElementAt`
-/// takes canonical indices, instead of index values that may wrap around to
-/// access the global.
+/// Canonicalization offsets and masks the index values to handle wrapping.
+/// `getElementAt` takes canonical indices, instead of index values that may
+/// wrap around to access the global. Canonical indices always start at 0 and
+/// grow positively.
 class ConstGlobalLoad {
   LinearExpression Expr;
   int64_t OffsetIdx;
@@ -292,17 +288,16 @@ public:
   /// 0 means the `load` is UB.
   uint64_t getElementCount() const { return ElementCount; }
 
-  /// Build the canonicalized index that will index the global without
-  /// wrapping.
+  /// Build the canonicalized index that will index the global without wrapping.
   ///
-  /// When the offset calculations do not wrap, this returns the original index
-  /// value as-is.
+  /// When the offset calculations do not wrap and the constant offset is less
+  /// than the stride, this returns the original index value as-is.
   ///
-  /// Otherwise this masks the index value as necessary to convert it into the
-  /// canonical index.
+  /// Otherwise this offsets and masks the index value as necessary to convert
+  /// it into the canonical index.
   ///
   /// After canonicalization, the index values can be compared against known
-  /// index values of global elements.
+  /// canonical index values of global elements.
   ///
   /// When you don't need to compare canonical indices and just want to index
   /// the table, `getIndex` can be used to get original index value.
