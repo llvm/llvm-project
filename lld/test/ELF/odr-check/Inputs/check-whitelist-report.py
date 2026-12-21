@@ -1,7 +1,6 @@
 import json
 import sys
 
-
 # Validate the generated report in addition to the link exit status.
 with open(sys.argv[1]) as stream:
     report = json.load(stream)

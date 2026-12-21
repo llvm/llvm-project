@@ -200,8 +200,8 @@ void elf::checkOdrViolations(Ctx &ctx) {
     std::error_code ec;
     raw_fd_ostream os(ctx.arg.odrReport, ec, sys::fs::OF_None);
     if (ec)
-      Err(ctx) << "--odr-report=: cannot open " << ctx.arg.odrReport
-               << ": " << ec.message();
+      Err(ctx) << "--odr-report=: cannot open " << ctx.arg.odrReport << ": "
+               << ec.message();
     else {
       os << formatv("{0:2}",
                     json::Value(json::Object{
@@ -218,8 +218,8 @@ void elf::checkOdrViolations(Ctx &ctx) {
       if (os.has_error()) {
         ec = os.error();
         os.clear_error();
-        Err(ctx) << "--odr-report=: cannot write " << ctx.arg.odrReport
-                 << ": " << ec.message();
+        Err(ctx) << "--odr-report=: cannot write " << ctx.arg.odrReport << ": "
+                 << ec.message();
       }
     }
   }
