@@ -568,7 +568,7 @@ defm : Zn3WriteResInt<WriteLEA, [Zn3AGU012], 1, [1], 1>;     // LEA instructions
 // This write is used for slow LEA instructions.
 def Zn3Write3OpsLEA : SchedWriteRes<[Zn3ALU0123]> {
   let Latency = 2;
-  let ReleaseAtCycles = [1];
+  let ReleaseAtCycles = [2];
   let NumMicroOps = 2;
 }
 
