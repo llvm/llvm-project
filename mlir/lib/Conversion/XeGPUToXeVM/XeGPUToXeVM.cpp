@@ -618,9 +618,22 @@ class LoadStorePrefetchNdToXeVMPattern : public OpConversionPattern<OpType> {
           tileW = executionSize;
           wScaleFactor = subByteFactor;
           useBlockLoad1D = true;
+        } else if ((!op.getTranspose() || op.getTranspose()->front() == 0) &&
+                   tdescTy.getArrayLength() == 2 &&
+                   tileW == executionSize * subByteFactor * 2) {
+          // A K128 A tile is two K64 blocks. Keep each block 32 bytes
+          // wide so the single byte message has the reference's block order.
+          // An FP4 column offset must start on a byte boundary.
+          if (auto column = getConstantIntValue(mixedOffsets[tileRank - 1]);
+              column && *column % subByteFactor)
+            return op.emitOpError(
+                "wide FP4 load requires a byte-aligned column offset");
+          elemType = rewriter.getIntegerType(8);
+          tileW /= subByteFactor;
+          wScaleFactor = subByteFactor;
         }
       }
-      // If not handled by the cases above, handle other cases.
+      // If not handled above, use the existing 16-bit emulation.
       if (wScaleFactor == 1) {
         auto sub16BitFactor = subByteFactor * 2;
         if (tileW == executionSize * sub16BitFactor) {

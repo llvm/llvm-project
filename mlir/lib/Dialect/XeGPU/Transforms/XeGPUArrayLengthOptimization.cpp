@@ -62,7 +62,8 @@ static bool needsOptimization(xegpu::TensorDescType tdescType,
 static int64_t getArrayBlockWidth(xegpu::TensorDescType desc,
                                   int64_t subgroupSize) {
   auto layout = desc.getLayoutAttr();
-  if (!layout || desc.getRank() != 2 || desc.getElementTypeBitWidth() != 8)
+  unsigned elementBits = desc.getElementTypeBitWidth();
+  if (!layout || desc.getRank() != 2 || (elementBits != 8 && elementBits != 4))
     return subgroupSize;
 
   auto laneLayout = layout.getEffectiveLaneLayoutAsInt();
@@ -73,6 +74,11 @@ static int64_t getArrayBlockWidth(xegpu::TensorDescType desc,
 
   int64_t width = subgroupSize * laneData[1];
   if (!needsOptimization(desc, width))
+    return subgroupSize;
+
+  // The plain 4-bit lowering supports exactly two blocks, with four
+  // elements per lane in each block.
+  if (elementBits == 4 && (laneData[1] != 4 || desc.getDimSize(1) / width != 2))
     return subgroupSize;
 
   xegpu::uArch::Subgroup2DBlockLoadInstruction load;
@@ -162,12 +168,11 @@ public:
 
   LogicalResult matchAndRewrite(xegpu::CreateNdDescOp op,
                                 PatternRewriter &rewriter) const override {
-    // sub-byte type is not supported for now.
-    if (op.getType().getElementTypeBitWidth() < 8)
-      return failure();
     int64_t subgroupSize = getSubgroupSize(op);
     auto tdescType = op.getType();
     int64_t blockWidth = getArrayBlockWidth(tdescType, subgroupSize);
+    if (tdescType.getElementTypeBitWidth() < 8 && blockWidth == subgroupSize)
+      return failure();
     if (!needsOptimization(tdescType, blockWidth))
       return failure();
 

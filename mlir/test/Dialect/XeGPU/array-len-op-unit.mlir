@@ -448,3 +448,36 @@ gpu.module @test {
     return %last : vector<8x32xf8E5M2>
   }
 }
+
+// -----
+
+#layout = #xegpu.layout<lane_layout = [1, 16], lane_data = [1, 4]>
+
+gpu.module @test {
+  // CHECK-LABEL: func.func @fp4_array_width_follows_lane_data
+  func.func @fp4_array_width_follows_lane_data(%src: memref<256x256xf4E2M1FN>) -> vector<8x64xf4E2M1FN> {
+    // CHECK: %[[TD:.*]] = xegpu.create_nd_tdesc
+    // CHECK-SAME: -> !xegpu.tensor_desc<32x64xf4E2M1FN, #xegpu.block_tdesc_attr<array_length = 2 : i64>, #xegpu.layout<lane_layout = [1, 16], lane_data = [1, 4]>>
+    %td = xegpu.create_nd_tdesc %src : memref<256x256xf4E2M1FN> -> !xegpu.tensor_desc<32x128xf4E2M1FN, #layout>
+    // CHECK: %[[V:.*]] = xegpu.load_nd %[[TD]]
+    // CHECK-SAME: -> vector<64x64xf4E2M1FN>
+    %v = xegpu.load_nd %td[0, 0] <{layout = #layout}> : !xegpu.tensor_desc<32x128xf4E2M1FN, #layout> -> vector<32x128xf4E2M1FN>
+    // CHECK: vector.extract_strided_slice %[[V]] offsets = [40, 0], sizes = [8, 64]
+    %hi = vector.extract_strided_slice %v offsets = [8, 64], sizes = [8, 64], strides = [1, 1] : vector<32x128xf4E2M1FN> to vector<8x64xf4E2M1FN>
+    return %hi : vector<8x64xf4E2M1FN>
+  }
+
+  // The plain FP4 lowering supports two 64-column blocks, not four.
+  // CHECK-LABEL: func.func @fp4_unsupported_array_count
+  func.func @fp4_unsupported_array_count(%src: memref<256x256xf4E2M1FN>) -> vector<8x64xf4E2M1FN> {
+    // CHECK: %[[TD:.*]] = xegpu.create_nd_tdesc
+    // CHECK-SAME: -> !xegpu.tensor_desc<32x256xf4E2M1FN, #xegpu.layout<lane_layout = [1, 16], lane_data = [1, 4]>>
+    %td = xegpu.create_nd_tdesc %src : memref<256x256xf4E2M1FN> -> !xegpu.tensor_desc<32x256xf4E2M1FN, #layout>
+    // CHECK: %[[V:.*]] = xegpu.load_nd %[[TD]]
+    // CHECK-SAME: -> vector<32x256xf4E2M1FN>
+    %v = xegpu.load_nd %td[0, 0] <{layout = #layout}> : !xegpu.tensor_desc<32x256xf4E2M1FN, #layout> -> vector<32x256xf4E2M1FN>
+    // CHECK: vector.extract_strided_slice %[[V]] offsets = [8, 192], sizes = [8, 64]
+    %last = vector.extract_strided_slice %v offsets = [8, 192], sizes = [8, 64], strides = [1, 1] : vector<32x256xf4E2M1FN> to vector<8x64xf4E2M1FN>
+    return %last : vector<8x64xf4E2M1FN>
+  }
+}
