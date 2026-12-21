@@ -613,7 +613,7 @@ void insertChildMapInfoIntoParent(
     lower::StatementContext &stmtCtx,
     std::map<Object, OmpMapParentAndMemberData> &parentMemberIndices,
     llvm::SmallVectorImpl<mlir::Value> &mapOperands,
-    llvm::SmallVectorImpl<Object> &mapObjects) {
+    llvm::SmallVectorImpl<Object> &mapObjects, bool isTargetEnterExitData) {
   fir::FirOpBuilder &firOpBuilder = converter.getFirOpBuilder();
 
   // If any of our children have the close map type applied and our parent
@@ -706,13 +706,32 @@ void insertChildMapInfoIntoParent(
       // Create parent to emplace and bind members
       llvm::SmallVector<mlir::Value> bounds;
       std::stringstream asFortran;
-      fir::factory::AddrAndBoundsInfo info =
-          lower::gatherDataOperandAddrAndBounds<mlir::omp::MapBoundsOp,
-                                                mlir::omp::MapBoundsType>(
-              converter, firOpBuilder, semaCtx, converter.getFctCtx(),
-              *indices.first.sym(), indices.first.ref(),
-              converter.getCurrentLocation(), asFortran, bounds,
-              treatIndexAsSection);
+      fir::factory::AddrAndBoundsInfo info;
+      const auto &parentRef = indices.first.ref();
+      if (isTargetEnterExitData && parentRef && parentRef->Rank() == 0 &&
+          (evaluate::IsArrayElement(*parentRef) ||
+           semantics::IsAllocatableOrPointer(*indices.first.sym()))) {
+        // A mapping-only construct needs only the storage of the mapped
+        // components. Address the scalar record directly: treating an array
+        // element as a section would also map the containing array descriptor
+        // and the whole record when its descriptor map is expanded. Those
+        // mappings do not match a partial record map through a scalar dummy.
+        // Ordinary scalar records already use the correct storage address in
+        // the regular operand lowering below.
+        mlir::Location loc = converter.getCurrentLocation();
+        info.rawInput =
+            fir::getBase(converter.genExprAddr(loc, *parentRef, stmtCtx));
+        if (mlir::isa<fir::BaseBoxType>(info.rawInput.getType()))
+          info.rawInput =
+              fir::BoxAddrOp::create(firOpBuilder, loc, info.rawInput);
+        asFortran << parentRef->AsFortran();
+      } else {
+        info = lower::gatherDataOperandAddrAndBounds<mlir::omp::MapBoundsOp,
+                                                     mlir::omp::MapBoundsType>(
+            converter, firOpBuilder, semaCtx, converter.getFctCtx(),
+            *indices.first.sym(), parentRef, converter.getCurrentLocation(),
+            asFortran, bounds, treatIndexAsSection);
+      }
 
       mlir::omp::MapInfoOp mapOp = utils::openmp::createMapInfoOp(
           firOpBuilder, info.rawInput.getLoc(), info.rawInput,
@@ -1242,7 +1261,7 @@ findMapperIfTypeMatch(Fortran::lower::AbstractConverter &converter,
   return "__implicit_mapper";
 }
 
-static bool isHostOffloadCompilation(mlir::ModuleOp module) {
+bool isHostOffloadCompilation(mlir::ModuleOp module) {
   auto offloadModule =
       llvm::cast<mlir::omp::OffloadModuleInterface>(module.getOperation());
   return !offloadModule.getIsTargetDevice() &&
@@ -1378,10 +1397,11 @@ addImplicitMapper(Fortran::lower::AbstractConverter &converter,
       emitAllocatableMemberMaps);
 }
 
-mlir::FlatSymbolRefAttr resolveMapperId(
-    Fortran::lower::AbstractConverter &converter, mlir::Location loc,
-    const omp::Object &object, llvm::StringRef mapperIdNameRef,
-    mlir::omp::ClauseMapFlags mapTypeBits, llvm::omp::Directive directive) {
+mlir::FlatSymbolRefAttr
+resolveMapperId(Fortran::lower::AbstractConverter &converter,
+                mlir::Location loc, const omp::Object &object,
+                llvm::StringRef mapperIdNameRef,
+                mlir::omp::ClauseMapFlags mapTypeBits) {
   const semantics::DerivedTypeSpec *objectTypeSpec =
       getSymbolDerivedType(*object.sym());
   if (!objectTypeSpec)
@@ -1402,19 +1422,12 @@ mlir::FlatSymbolRefAttr resolveMapperId(
 
   if (mapperIdName == "__implicit_mapper") {
     mapperIdName = getDefaultMapperID(converter, firOpBuilder, objectTypeSpec);
-    // Currently we do not apply implicit compiler generated delcare mappers
-    // to enter, exit or update directives. However, we will syntheize one
-    // below if we're not a target enter/exit/update and no user defined
-    // implicit declare mapper has been defined and we meet the other
-    // conditions
-    // TODO/FIXME: Loosen this restriction to comply with the OpenMP
-    // specification.
+    // Synthesize an implicit compiler generated declare mapper if no user
+    // defined implicit declare mapper has been defined and the mapped object
+    // meets the other conditions below.
     auto *userDefinedDefault =
         converter.getModuleOp().lookupSymbol(mapperIdName);
-    if (!userDefinedDefault &&
-        directive != llvm::omp::Directive::OMPD_target_enter_data &&
-        directive != llvm::omp::Directive::OMPD_target_exit_data &&
-        directive != llvm::omp::Directive::OMPD_target_update) {
+    if (!userDefinedDefault) {
       bool isAllocOrPointer =
           semantics::IsAllocatableOrObjectPointer(object.sym());
       bool isPointer = semantics::IsPointer(*object.sym());
@@ -1521,41 +1534,71 @@ semantics::omp::OmpVariantMatchContext makeVariantMatchContext(
 }
 
 void collectEnclosingConstructTraits(
-    mlir::Operation *op,
-    llvm::SmallVectorImpl<llvm::omp::TraitProperty> &constructTraits,
-    bool excludeNearestDispatch) {
-  // Collect enclosing OpenMP operations so variants chosen by an outer
-  // metadirective are part of this metadirective's context. For example, an
-  // inner metadirective inside `target` and an outer-selected `parallel` must
-  // be able to match construct={target, parallel}. The final reverse yields
-  // outermost-to-innermost order as required by OMPContext.
-  //
-  // When \p excludeNearestDispatch is set, the innermost enclosing `dispatch`
-  // construct is left out of the trait set. This implements the `nocontext`
-  // clause, which removes its own dispatch construct from the OpenMP context
-  // used for variant selection.
-  bool skippedDispatch = false;
-  for (; op; op = op->getParentOp()) {
-    if (mlir::isa<mlir::omp::WsloopOp>(op))
-      constructTraits.push_back(llvm::omp::TraitProperty::construct_for_for);
-    if (mlir::isa<mlir::omp::DispatchOp>(op)) {
-      if (excludeNearestDispatch && !skippedDispatch)
-        skippedDispatch = true;
-      else
-        constructTraits.push_back(
-            llvm::omp::TraitProperty::construct_dispatch_dispatch);
-    }
-    if (mlir::isa<mlir::omp::ParallelOp>(op))
-      constructTraits.push_back(
-          llvm::omp::TraitProperty::construct_parallel_parallel);
-    if (mlir::isa<mlir::omp::TeamsOp>(op))
-      constructTraits.push_back(
-          llvm::omp::TraitProperty::construct_teams_teams);
-    if (mlir::isa<mlir::omp::TargetOp>(op))
-      constructTraits.push_back(
-          llvm::omp::TraitProperty::construct_target_target);
+    AbstractConverter &converter, const pft::Evaluation *evaluation,
+    llvm::SmallVectorImpl<llvm::omp::TraitProperty> &constructTraits) {
+  llvm::SmallVector<const OpenMPContextFrame *, 4> frames;
+  converter.getStateStack().stackWalk<OpenMPContextFrame>(
+      [&](OpenMPContextFrame &frame) {
+        // Neither the current evaluation nor the frames outside a reset frame
+        // enclose the code lowered under it.
+        if (frame.isReset()) {
+          evaluation = nullptr;
+          return mlir::WalkResult::interrupt();
+        }
+        frames.push_back(&frame);
+        return mlir::WalkResult::advance();
+      });
+  std::reverse(frames.begin(), frames.end());
+  llvm::SmallVector<bool, 4> usedFrames(frames.size(), false);
+
+  llvm::SmallVector<const pft::Evaluation *, 8> ancestors;
+  for (const pft::Evaluation *parent = evaluation ? evaluation->parentConstruct
+                                                  : nullptr;
+       parent; parent = parent->parentConstruct) {
+    ancestors.push_back(parent);
   }
-  std::reverse(constructTraits.begin(), constructTraits.end());
+  std::reverse(ancestors.begin(), ancestors.end());
+
+  auto append = [&](llvm::omp::Directive directive) {
+    semantics::omp::AppendDirectiveContextTraits(directive, constructTraits);
+  };
+  auto getDirective =
+      [&](const pft::Evaluation &eval) -> std::optional<llvm::omp::Directive> {
+    std::optional<llvm::omp::Directive> directive;
+    if (const auto *omp = eval.getIf<parser::OpenMPConstruct>()) {
+      directive = parser::omp::GetOmpDirectiveName(*omp).v;
+    } else if (const auto *decl =
+                   eval.getIf<parser::OpenMPDeclarativeConstruct>()) {
+      // A metadirective before the first executable statement is declarative.
+      if (std::holds_alternative<parser::OmpMetadirectiveDirective>(decl->u))
+        directive = llvm::omp::Directive::OMPD_metadirective;
+    }
+    if (directive == llvm::omp::Directive::OMPD_metadirective)
+      for (const OpenMPContextFrame *frame : frames)
+        if (frame->evaluation == &eval && frame->isReplacement)
+          return frame->directive;
+    return directive;
+  };
+  for (const pft::Evaluation *ancestor : ancestors) {
+    std::optional<llvm::omp::Directive> directive = getDirective(*ancestor);
+    if (!directive)
+      continue;
+    // An ancestor supplies the full source context, including constituents
+    // whose bodies also have active frames. Count each construct only once.
+    for (auto [index, frame] : llvm::enumerate(frames))
+      if (frame->evaluation == ancestor)
+        usedFrames[index] = true;
+    append(*directive);
+  }
+
+  // Frames that do not belong to an ancestor record constructs whose regions
+  // have been entered while lowering the current evaluation, for example the
+  // outer leaf constructs of a compound directive whose clauses are lowered.
+  for (auto [index, frame] : llvm::enumerate(frames)) {
+    if (usedFrames[index] || frame->isReplacement)
+      continue;
+    append(frame->directive);
+  }
 }
 
 const semantics::Symbol *
@@ -1600,9 +1643,16 @@ resolveDeclareVariantCallee(const semantics::Symbol &base,
   }
 
   llvm::SmallVector<llvm::omp::TraitProperty, 8> constructTraits;
-  collectEnclosingConstructTraits(
-      converter.getFirOpBuilder().getInsertionBlock()->getParentOp(),
-      constructTraits, excludeDispatchContext);
+  collectEnclosingConstructTraits(converter, converter.getCurrentEvaluation(),
+                                  constructTraits);
+  if (excludeDispatchContext) {
+    // NOCONTEXT leaves the innermost enclosing DISPATCH out of the context.
+    auto dispatch =
+        std::find(constructTraits.rbegin(), constructTraits.rend(),
+                  llvm::omp::TraitProperty::construct_dispatch_dispatch);
+    if (dispatch != constructTraits.rend())
+      constructTraits.erase(std::prev(dispatch.base()));
+  }
   semantics::omp::OmpVariantMatchContext ompCtx =
       makeVariantMatchContext(converter.getModuleOp(), constructTraits);
 

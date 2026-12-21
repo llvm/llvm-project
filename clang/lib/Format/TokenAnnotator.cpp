@@ -435,14 +435,16 @@ private:
       if (PrevNonComment->isAttribute()) {
         OpeningParen.setType(TT_AttributeLParen);
       } else if (PrevNonComment->isOneOf(TT_TypenameMacro, tok::kw_decltype,
-                                         tok::kw_typeof,
+                                         tok::kw_typeof, tok::kw_typeof_unqual,
 #define TRANSFORM_TYPE_TRAIT_DEF(_, Trait) tok::kw___##Trait,
 #include "clang/Basic/BuiltinTraits.inc"
                                          tok::kw__Atomic)) {
         OpeningParen.setType(TT_TypeDeclarationParen);
         // decltype() and typeof() usually contain expressions.
-        if (PrevNonComment->isOneOf(tok::kw_decltype, tok::kw_typeof))
+        if (PrevNonComment->isOneOf(tok::kw_decltype, tok::kw_typeof,
+                                    tok::kw_typeof_unqual)) {
           Contexts.back().IsExpression = true;
+        }
       }
     }
 
@@ -583,7 +585,8 @@ private:
       }
       // When we discover a 'new', we set CanBeExpression to 'false' in order to
       // parse the type correctly. Reset that after a comma.
-      if (CurrentToken->is(tok::comma)) {
+      if (CurrentToken->is(tok::comma) ||
+          Prev.is(TT_TrailingCommaVaOptRParen)) {
         if (IsStaticAssert)
           Contexts.back().InStaticAssertFirstArgument = false;
         else
@@ -737,7 +740,9 @@ private:
                  Parent->isOneOf(tok::l_brace, tok::comma)) {
         Left->setType(TT_JsComputedPropertyName);
       } else if (IsCpp && Contexts.back().ContextKind == tok::l_brace &&
-                 Parent && Parent->isOneOf(tok::l_brace, tok::comma)) {
+                 Parent &&
+                 Parent->isOneOf(tok::l_brace, tok::comma,
+                                 TT_TrailingCommaVaOptRParen)) {
         Left->setType(TT_DesignatedInitializerLSquare);
       } else if (IsCSharpAttributeSpecifier) {
         Left->setType(TT_AttributeLSquare);
@@ -879,7 +884,8 @@ private:
           Left->setType(TT_ObjCMethodExpr);
           StartsObjCMethodExpr = true;
           Contexts.back().ColonIsObjCMethodExpr = true;
-          if (Parent && Parent->is(tok::r_paren)) {
+          if (Parent && Parent->is(tok::r_paren) &&
+              !Parent->isTypeFinalized()) {
             // FIXME(bug 36976): ObjC return types shouldn't use TT_CastRParen.
             Parent->setType(TT_CastRParen);
           }
@@ -1268,11 +1274,16 @@ private:
     // inside a bracket scope).
     if (Current->is(tok::l_brace) && Current->is(BK_Block))
       ++Left->BlockParameterCount;
-    if (Current->is(tok::comma)) {
+    const FormatToken *Comma = nullptr;
+    if (Current->is(tok::comma))
+      Comma = Current;
+    else if (Current->Previous->is(TT_TrailingCommaVaOptRParen))
+      Comma = Current->Previous;
+    if (Comma) {
       ++Left->ParameterCount;
       if (!Left->Role)
         Left->Role.reset(new CommaSeparatedList(Style));
-      Left->Role->CommaFound(Current);
+      Left->Role->CommaFound(Comma);
     } else if (Left->ParameterCount == 0 && Current->isNot(tok::comment)) {
       Left->ParameterCount = 1;
     }
@@ -1414,7 +1425,8 @@ private:
             PrevPrev->is(tok::r_square) ||
             Contexts.back().LongestObjCSelectorName == 0 ||
             UnknownIdentifierInMethodDeclaration) {
-          Prev->setType(TT_SelectorName);
+          if (!Prev->isTypeFinalized())
+            Prev->setType(TT_SelectorName);
           if (!Contexts.back().FirstObjCSelectorName)
             Contexts.back().FirstObjCSelectorName = Prev;
           else if (Prev->ColumnWidth > Contexts.back().LongestObjCSelectorName)
@@ -1519,7 +1531,8 @@ private:
       // marks the first l_paren as a OverloadedOperatorLParen. Here, we make
       // the first two parens OverloadedOperators and the second l_paren an
       // OverloadedOperatorLParen.
-      if (Prev && Prev->is(tok::r_paren) && Prev->MatchingParen &&
+      if (Prev && Prev->is(tok::r_paren) && !Prev->isTypeFinalized() &&
+          Prev->MatchingParen &&
           Prev->MatchingParen->is(TT_OverloadedOperatorLParen)) {
         Prev->setType(TT_OverloadedOperator);
         Prev->MatchingParen->setType(TT_OverloadedOperator);
@@ -1879,7 +1892,7 @@ private:
         // literals.
         if (CurrentToken->isNot(tok::comment) &&
             !CurrentToken->TokenText.starts_with("//")) {
-          CurrentToken->setType(TT_ImplicitStringLiteral);
+          CurrentToken->overwriteFixedType(TT_ImplicitStringLiteral);
         }
         next();
       }
@@ -1892,7 +1905,7 @@ private:
     // warning or error.
     next();
     while (CurrentToken) {
-      CurrentToken->setType(TT_ImplicitStringLiteral);
+      CurrentToken->overwriteFixedType(TT_ImplicitStringLiteral);
       next();
     }
   }
@@ -1908,7 +1921,7 @@ private:
       next(); // Consume first token (so we fix leading whitespace).
       while (CurrentToken) {
         if (IsMarkOrRegion || CurrentToken->Previous->is(TT_BinaryOperator))
-          CurrentToken->setType(TT_ImplicitStringLiteral);
+          CurrentToken->overwriteFixedType(TT_ImplicitStringLiteral);
         next();
       }
     }
@@ -2573,7 +2586,8 @@ private:
     } else if (Current.is(tok::period)) {
       FormatToken *PreviousNoComment = Current.getPreviousNonComment();
       if (PreviousNoComment &&
-          PreviousNoComment->isOneOf(tok::comma, tok::l_brace)) {
+          PreviousNoComment->isOneOf(tok::comma, TT_TrailingCommaVaOptRParen,
+                                     tok::l_brace)) {
         Current.setType(TT_DesignatedInitializerPeriod);
       } else if (Style.isJava() && Current.Previous &&
                  Current.Previous->isOneOf(TT_JavaAnnotation,
@@ -2772,7 +2786,7 @@ private:
       // If there is a closing parenthesis left of the current
       // parentheses, look past it as these might be chained casts.
       if (LeftOfParens->is(tok::r_paren) &&
-          LeftOfParens->isNot(TT_CastRParen)) {
+          LeftOfParens->isNoneOf(TT_CastRParen, TT_TrailingCommaVaOptRParen)) {
         if (!LeftOfParens->MatchingParen ||
             !LeftOfParens->MatchingParen->Previous) {
           return false;
@@ -2998,11 +3012,12 @@ private:
     //
     // @ - It may be followed by a unary `-` in Objective-C literals. We don't
     //   know how they can be followed by a star or amp.
-    if (PrevToken->isOneOf(
-            TT_ConditionalExpr, tok::l_paren, tok::comma, tok::colon, tok::semi,
-            tok::equal, tok::question, tok::l_square, tok::l_brace,
-            tok::kw_case, tok::kw_co_await, tok::kw_co_return, tok::kw_co_yield,
-            tok::kw_delete, tok::kw_return, tok::kw_throw)) {
+    if (PrevToken->isOneOf(TT_ConditionalExpr, TT_TrailingCommaVaOptRParen,
+                           tok::l_paren, tok::comma, tok::colon, tok::semi,
+                           tok::equal, tok::question, tok::l_square,
+                           tok::l_brace, tok::kw_case, tok::kw_co_await,
+                           tok::kw_co_return, tok::kw_co_yield, tok::kw_delete,
+                           tok::kw_return, tok::kw_throw)) {
       return true;
     }
 
@@ -3202,8 +3217,10 @@ private:
   /// Determine whether ++/-- are pre- or post-increments/-decrements.
   TokenType determineIncrementUsage(const FormatToken &Tok) {
     const FormatToken *PrevToken = Tok.getPreviousNonComment();
-    if (!PrevToken || PrevToken->is(TT_CastRParen))
+    if (!PrevToken ||
+        PrevToken->isOneOf(TT_CastRParen, TT_TrailingCommaVaOptRParen)) {
       return TT_UnaryOperator;
+    }
     if (PrevToken->isOneOf(tok::r_paren, tok::r_square, tok::identifier))
       return TT_TrailingUnaryOperator;
 
@@ -3289,6 +3306,18 @@ public:
       // Consume operators with higher precedence.
       parse(Precedence + 1);
 
+      // Unwind higher-precedence levels to prec::Comma after __VA_OPT__(..., ).
+      if (TrailingCommaRParen) {
+        if (Precedence > prec::Comma)
+          break;
+        if (LatestOperator)
+          LatestOperator->NextOperator = TrailingCommaRParen;
+        LatestOperator = TrailingCommaRParen;
+        TrailingCommaRParen->OperatorIndex = OperatorIndex++;
+        TrailingCommaRParen = nullptr;
+        continue;
+      }
+
       int CurrentPrecedence = getCurrentPrecedence();
       if (CurrentPrecedence > prec::Conditional &&
           CurrentPrecedence < prec::PointerToMember) {
@@ -3347,6 +3376,8 @@ public:
           next();
           parse();
         }
+        if (Current && Current->is(TT_TrailingCommaVaOptRParen))
+          TrailingCommaRParen = Current;
         next();
       } else {
         // Operator found.
@@ -3644,6 +3675,8 @@ private:
   const AdditionalKeywords &Keywords;
   const AnnotatedLine &Line;
   FormatToken *Current;
+  // Set when a consumed scope closed with TT_TrailingCommaVaOptRParen.
+  FormatToken *TrailingCommaRParen = nullptr;
 };
 
 } // end anonymous namespace
@@ -4364,8 +4397,11 @@ void TokenAnnotator::calculateFormattingInformation(AnnotatedLine &Line) const {
           ParamTok->MustBreakBefore = true;
           ParamTok->CanBreakBefore = true;
         }
-        if (ParamTok->opensScope())
+        if (ParamTok->opensScope()) {
           ParamTok = ParamTok->MatchingParen;
+          if (!ParamTok)
+            break;
+        }
       }
     }
 
@@ -5653,6 +5689,10 @@ bool TokenAnnotator::spaceRequiredBefore(const AnnotatedLine &Line,
   }
   if (Right.is(tok::comma))
     return false;
+  if (Left.is(TT_TrailingCommaVaOptRParen) && !Right.closesScope() &&
+      Right.isNot(tok::semi)) {
+    return true;
+  }
   if (Right.is(TT_ObjCBlockLParen))
     return true;
   if (Right.is(TT_CtorInitializerColon))
@@ -6041,8 +6081,9 @@ bool TokenAnnotator::mustBreakBefore(AnnotatedLine &Line,
                  Right.MatchingParen->is(tok::l_paren)))) {
       BeforeClosingBrace = &Left;
     }
-    if (BeforeClosingBrace && (BeforeClosingBrace->is(tok::comma) ||
-                               BeforeClosingBrace->isTrailingComment())) {
+    if (BeforeClosingBrace &&
+        (BeforeClosingBrace->isOneOf(tok::comma, TT_TrailingCommaVaOptRParen) ||
+         BeforeClosingBrace->isTrailingComment())) {
       return true;
     }
   }
@@ -6749,8 +6790,9 @@ bool TokenAnnotator::canBreakBefore(const AnnotatedLine &Line,
     }
   }
 
-  return Left.isOneOf(tok::comma, tok::coloncolon, tok::semi, tok::l_brace,
-                      tok::kw_class, tok::kw_struct, tok::comment) ||
+  return Left.isOneOf(tok::comma, TT_TrailingCommaVaOptRParen, tok::coloncolon,
+                      tok::semi, tok::l_brace, tok::kw_class, tok::kw_struct,
+                      tok::comment) ||
          Right.isMemberAccess() ||
          Right.isOneOf(TT_TrailingReturnArrow, TT_LambdaArrow, tok::lessless,
                        tok::colon, tok::l_square, tok::at) ||

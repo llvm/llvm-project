@@ -40,6 +40,7 @@ end program
 ! CHECK-NEXT: 'func.func' Pipeline
 ! CHECK-NEXT:   CudaHeapAllocPromotion
 ! CHECK-NEXT:   AllocationPlacement
+! CHECK-NEXT:   AttachDeclareScope
 
 ! CHECK-NEXT: Inliner
 ! CHECK-NEXT: SimplifyRegionLite
@@ -49,6 +50,7 @@ end program
 
 ! CHECK-NEXT: 'func.func' Pipeline
 ! CHECK-NEXT:   LoopInvariantCodeMotion
+! CHECK-NEXT:   LoopIdiomRecognize
 
 ! CHECK-NEXT: PolymorphicOpConversion
 ! CHECK-NEXT: 'func.func' Pipeline

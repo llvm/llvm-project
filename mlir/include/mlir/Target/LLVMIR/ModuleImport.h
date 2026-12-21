@@ -14,7 +14,7 @@
 #ifndef MLIR_TARGET_LLVMIR_MODULEIMPORT_H
 #define MLIR_TARGET_LLVMIR_MODULEIMPORT_H
 
-#include "mlir/Dialect/LLVMIR/LLVMDialect.h"
+#include "mlir/Dialect/LLVMIR/LLVMModuleOps.h"
 #include "mlir/IR/BuiltinOps.h"
 #include "mlir/Target/LLVMIR/Import.h"
 #include "mlir/Target/LLVMIR/LLVMImportInterface.h"
@@ -34,6 +34,8 @@ class Value;
 
 namespace mlir {
 namespace LLVM {
+class CallOp;
+class InvokeOp;
 
 namespace detail {
 class DataLayoutImporter;
@@ -418,6 +420,18 @@ private:
   LogicalResult convertBranchArgs(llvm::Instruction *branch,
                                   llvm::BasicBlock *target,
                                   SmallVectorImpl<Value> &blockArguments);
+  /// Converted operand bundles, with flattened operands and one size and tag
+  /// per bundle.
+  struct OperandBundles {
+    SmallVector<Value> operands;
+    DenseI32ArrayAttr sizes;
+    ArrayAttr tags;
+  };
+
+  /// Converts operand bundles, preserving their order and empty bundles.
+  FailureOr<OperandBundles>
+  convertOperandBundles(ArrayRef<llvm::OperandBundleUse> bundles);
+
   /// Convert `callInst` operands. For indirect calls, the method additionally
   /// inserts the called function at the beginning of the returned `operands`
   /// array.  If `allowInlineAsm` is set to false (the default), it will return
@@ -497,10 +511,11 @@ private:
   /// and stores a mapping from the struct to the symbol pointing to the
   /// translated operation.
   void processComdat(const llvm::Comdat *comdat);
+  /// Returns the symbol of `global`, generating one for a nameless global.
+  FlatSymbolRefAttr getGlobalSymbolRef(llvm::GlobalValue *global);
   /// Returns a symbol name for a nameless global. MLIR, in contrast to LLVM,
   /// always requires a symbol name.
-  FlatSymbolRefAttr
-  getOrCreateNamelessSymbolName(llvm::GlobalVariable *globalVar);
+  FlatSymbolRefAttr getOrCreateNamelessSymbolName(llvm::GlobalValue *global);
   /// Returns the global insertion point for the next global operation. If the
   /// `globalInsertionOp` is set, the insertion point is placed after the
   /// specified operation. Otherwise, it defaults to the start of the module.
@@ -523,7 +538,7 @@ private:
   /// The LLVM module being imported.
   std::unique_ptr<llvm::Module> llvmModule;
   /// Nameless globals.
-  DenseMap<llvm::GlobalVariable *, FlatSymbolRefAttr> namelessGlobals;
+  DenseMap<llvm::GlobalValue *, FlatSymbolRefAttr> namelessGlobals;
   /// Counter used to assign a unique ID to each nameless global.
   unsigned namelessGlobalId = 0;
 

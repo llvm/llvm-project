@@ -69,6 +69,79 @@ bool isReductionCandidate(Instruction *I) {
   return IsBinop || IsSelect;
 }
 
+bool isOrLikeSelect(Instruction *I, const DataLayout &DL, unsigned MaxDepth,
+                    bool RequireNonUndef, AssumptionCache *AC) {
+  auto *Sel = dyn_cast<SelectInst>(I);
+  if (!Sel || !Sel->getType()->isIntegerTy() ||
+      Sel->getType()->isIntegerTy(1) || !isa<SelectInst>(Sel->getFalseValue()))
+    return false;
+
+  auto GetCmpOperand = [](Value *Cond) -> Value * {
+    Value *Op;
+    Constant *C;
+    if (!match(Cond, m_ICmp(m_Value(Op), m_Constant(C))) ||
+        !isGuaranteedNotToBeUndef(C))
+      return nullptr;
+    return Op;
+  };
+
+  Value *Cond = Sel->getCondition();
+  Value *CmpOp = GetCmpOperand(Cond);
+  if (!CmpOp || (RequireNonUndef && !isGuaranteedNotToBeUndef(CmpOp, AC)))
+    return false;
+
+  for ([[maybe_unused]] unsigned _ : seq<unsigned>(MaxDepth)) {
+    Sel = dyn_cast<SelectInst>(Sel->getFalseValue());
+    if (!Sel)
+      return false;
+    Value *InnerCond = Sel->getCondition();
+    if (GetCmpOperand(InnerCond) != CmpOp ||
+        isImpliedCondition(Cond, InnerCond, DL).value_or(true) ||
+        !impliesPoison(InnerCond, Cond))
+      return false;
+    if (match(Sel->getFalseValue(), m_Zero()))
+      return true;
+  }
+  return false;
+}
+
+bool canFreezeOrLikeChain(const Value *Root, const BasicBlock *ChainBB,
+                          ArrayRef<Value *> Candidates,
+                          const SmallPtrSetImpl<Instruction *> &Visited,
+                          ArrayRef<Value *> UnfrozenCmpOps) {
+  assert(!UnfrozenCmpOps.empty() && "Expected unfrozen compare operands.");
+  SmallPtrSet<const Value *, 4> CmpOps;
+  for (Value *CmpOp : UnfrozenCmpOps) {
+    if (isa<Constant, ExtractElementInst>(CmpOp))
+      return false;
+    if (auto *CmpOpI = dyn_cast<Instruction>(CmpOp);
+        CmpOpI && !CmpOpI->getInsertionPointAfterDef())
+      return false;
+    CmpOps.insert(CmpOp);
+  }
+  SmallPtrSet<const SelectInst *, 8> ChainSelects;
+  SmallDenseMap<ICmpInst *, unsigned, 8> SharedCmps;
+  for (Value *V : Candidates) {
+    auto *Sel = dyn_cast<SelectInst>(V);
+    if (!Sel || Sel->getParent() != ChainBB ||
+        (Sel != Root && !Sel->hasOneUse()) ||
+        (!match(Sel->getFalseValue(), m_Zero()) && !Visited.contains(Sel)) ||
+        !ChainSelects.insert(Sel).second)
+      return false;
+    assert(!Sel->getType()->isIntegerTy(1) && "Expected non-i1 select.");
+    auto *Cmp = dyn_cast<ICmpInst>(Sel->getCondition());
+    if (!Cmp || !CmpOps.contains(Cmp->getOperand(0)))
+      return false;
+    if (!Cmp->hasOneUse())
+      ++SharedCmps[Cmp];
+  }
+  // Each non-i1 select uses its compare only as the condition, so all uses
+  // stay inside the chain iff the total use count matches the chain count.
+  return all_of(SharedCmps, [](const auto &P) {
+    return P.second > 1 && P.first->hasNUses(P.second);
+  });
+}
+
 Type *getBoolReduxWideTy(RecurKind RdxKind, Type *RootTy, Type *LeafTy) {
   if ((RdxKind == RecurKind::And || RdxKind == RecurKind::Or) &&
       RootTy->isIntegerTy(1) && LeafTy->isIntegerTy() &&
@@ -248,8 +321,8 @@ bool isReductionOfConsecutiveAccumulators(Instruction *Root, const LoopInfo &LI,
   // reduced values without the shuffles in the loop.
   auto GetAccumulator = [&](Instruction *RdxVal) -> PHINode * {
     PHINode *Acc = nullptr;
-    for (User *U : RdxVal->users()) {
-      if (!L->contains(cast<Instruction>(U)))
+    for (Instruction *U : RdxVal->users()) {
+      if (!L->contains(U))
         continue;
       auto *P = dyn_cast<PHINode>(U);
       if (Acc || !P || P->getParent() != L->getHeader() || !P->hasOneUse())

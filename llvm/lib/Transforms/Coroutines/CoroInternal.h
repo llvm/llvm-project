@@ -43,9 +43,6 @@ void salvageDebugInfo(
 struct LowererBase {
   Module &TheModule;
   LLVMContext &Context;
-  PointerType *const Int8Ptr;
-  FunctionType *const ResumeFnType;
-  ConstantPointerNull *const NullPtr;
 
   LowererBase(Module &M);
   CallInst *makeSubFnCall(Value *Arg, int Index, Instruction *InsertPt);

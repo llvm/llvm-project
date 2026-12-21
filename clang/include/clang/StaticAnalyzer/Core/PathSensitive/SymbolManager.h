@@ -39,9 +39,10 @@ namespace ento {
 
 class BasicValueFactory;
 class StoreManager;
+class ExprEngine;
 
 ///A symbol representing the value stored at a MemRegion.
-class SymbolRegionValue : public SymbolData {
+class SymbolRegionValue final : public SymbolData {
   const TypedValueRegion *R;
 
   friend class SymExprAllocator;
@@ -79,7 +80,9 @@ public:
 
 /// A symbol representing the result of an expression in the case when we do
 /// not know anything about what the expression is.
-class SymbolConjured : public SymbolData {
+class SymbolConjured final : public SymbolData {
+  // May be invalid when a symbol is conjured while evaluating e.g. the
+  // terminator of the block.
   ConstCFGElementRef Elem;
   QualType T;
   unsigned Count;
@@ -95,8 +98,18 @@ class SymbolConjured : public SymbolData {
     assert(isValidTypeForSymbol(t));
   }
 
+  bool hasValidElem() const {
+    const CFGBlock *P = Elem.getParent();
+    if (P && Elem.getIndexInBlock() < P->size())
+      return true;
+    assert(Elem.getIndexInBlock() == UINT_MAX && "No other sentinel allowed!");
+    return false;
+  }
+
 public:
-  ConstCFGElementRef getCFGElementRef() const { return Elem; }
+  std::optional<ConstCFGElementRef> getCFGElementRef() const {
+    return hasValidElem() ? std::optional(Elem) : std::nullopt;
+  }
 
   // It might return null.
   const Stmt *getStmt() const;
@@ -134,7 +147,7 @@ public:
 
 /// A symbol representing the value of a MemRegion whose parent region has
 /// symbolic value.
-class SymbolDerived : public SymbolData {
+class SymbolDerived final : public SymbolData {
   SymbolRef parentSymbol;
   const TypedValueRegion *R;
 
@@ -179,7 +192,7 @@ public:
 /// SymbolExtent - Represents the extent (size in bytes) of a bounded region.
 ///  Clients should not ask the SymbolManager for a region's extent. Always use
 ///  SubRegion::getExtent instead -- the value returned may not be a symbol.
-class SymbolExtent : public SymbolData {
+class SymbolExtent final : public SymbolData {
   const SubRegion *R;
 
   friend class SymExprAllocator;
@@ -217,7 +230,7 @@ public:
 ///  Metadata symbols remain live as long as they are marked as in use before
 ///  dead-symbol sweeping AND their associated regions are still alive.
 ///  Intended for use by checkers.
-class SymbolMetadata : public SymbolData {
+class SymbolMetadata final : public SymbolData {
   const MemRegion* R;
   const Stmt *S;
   QualType T;
@@ -283,7 +296,7 @@ class SymbolMetadata : public SymbolData {
 };
 
 /// Represents a cast expression.
-class SymbolCast : public SymExpr {
+class SymbolCast final : public SymExpr {
   const SymExpr *Operand;
 
   /// Type of the operand.
@@ -334,15 +347,17 @@ public:
 };
 
 /// Represents a symbolic expression involving a unary operator.
-class UnarySymExpr : public SymExpr {
+class UnarySymExpr final : public SymExpr {
+  // Declared first so that it can use the tail padding of SymExpr.
+  LLVM_PREFERRED_TYPE(UnaryOperatorKind)
+  unsigned Op : 8;
   const SymExpr *Operand;
-  UnaryOperator::Opcode Op;
   QualType T;
 
   friend class SymExprAllocator;
   UnarySymExpr(SymbolID Sym, const SymExpr *In, UnaryOperator::Opcode Op,
                QualType T)
-      : SymExpr(ClassKind, Sym), Operand(In), Op(Op), T(T) {
+      : SymExpr(ClassKind, Sym), Op(Op), Operand(In), T(T) {
     // Note, some unary operators are modeled as a binary operator. E.g. ++x is
     // modeled as x + 1.
     assert((Op == UO_Minus || Op == UO_Not) && "non-supported unary expression");
@@ -361,7 +376,9 @@ public:
   }
 
   const SymExpr *getOperand() const { return Operand; }
-  UnaryOperator::Opcode getOpcode() const { return Op; }
+  UnaryOperator::Opcode getOpcode() const {
+    return static_cast<UnaryOperator::Opcode>(Op);
+  }
   QualType getType() const override { return T; }
 
   void dumpToStream(raw_ostream &os) const override;
@@ -375,7 +392,7 @@ public:
   }
 
   void Profile(llvm::FoldingSetNodeID &ID) override {
-    Profile(ID, Operand, Op, T);
+    Profile(ID, Operand, getOpcode(), T);
   }
 
   // Implement isa<T> support.
@@ -386,7 +403,9 @@ public:
 
 /// Represents a symbolic expression involving a binary operator
 class BinarySymExpr : public SymExpr {
-  BinaryOperator::Opcode Op;
+  // Uses the tail padding of SymExpr.
+  LLVM_PREFERRED_TYPE(BinaryOperatorKind)
+  unsigned Op : 8;
   QualType T;
 
 protected:
@@ -404,7 +423,9 @@ public:
   // generation of virtual functions.
   QualType getType() const override { return T; }
 
-  BinaryOperator::Opcode getOpcode() const { return Op; }
+  BinaryOperator::Opcode getOpcode() const {
+    return static_cast<BinaryOperator::Opcode>(Op);
+  }
 
   // Implement isa<T> support.
   static bool classof(const SymExpr *SE) { return classof(SE->getKind()); }
@@ -430,7 +451,7 @@ protected:
 
 /// Template implementation for all binary symbolic expressions
 template <class LHSTYPE, class RHSTYPE, SymExpr::Kind ClassK>
-class BinarySymExprImpl : public BinarySymExpr {
+class BinarySymExprImpl final : public BinarySymExpr {
   LHSTYPE LHS;
   RHSTYPE RHS;
 
@@ -505,6 +526,19 @@ private:
   SymbolID nextID() { return NextSymbolID++; }
 };
 
+/// To conjure symbols, the SymbolManager needs to query the canonical
+/// identifiers of the current analysis step from the ExprEngine (which gets
+/// the visit count from the BlockCounter of the current WorkList).
+class AccessToCurrAnalysisStep {
+  const ExprEngine &EE;
+
+public:
+  AccessToCurrAnalysisStep(const ExprEngine &EE) : EE(EE) {}
+  const StackFrame *getCurrStackFrame() const;
+  ConstCFGElementRef getCFGElementRef() const;
+  unsigned getNumVisitedCurrent() const;
+};
+
 class SymbolManager {
   using DataSetTy = llvm::FoldingSet<SymExpr>;
   using SymbolDependTy =
@@ -520,10 +554,13 @@ class SymbolManager {
   BasicValueFactory &BV;
   ASTContext &Ctx;
 
+  AccessToCurrAnalysisStep CurrStep;
+
 public:
   SymbolManager(ASTContext &ctx, BasicValueFactory &bv,
-                llvm::BumpPtrAllocator &bpalloc)
-      : SymbolDependencies(16), Alloc(bpalloc), BV(bv), Ctx(ctx) {}
+                llvm::BumpPtrAllocator &bpalloc, const ExprEngine &EE)
+      : SymbolDependencies(16), Alloc(bpalloc), BV(bv), Ctx(ctx), CurrStep(EE) {
+  }
 
   static bool canSymbolicate(QualType T);
 
@@ -537,8 +574,26 @@ public:
                                       const StackFrame *SF, QualType T,
                                       unsigned VisitCount,
                                       const void *SymbolTag = nullptr) {
+    // SymbolConjured symbols are distinguished by the CFG element, stack frame
+    // and visit count which together identify the analysis step where the
+    // symbol was conjured. Traditionally these values were passed arounds as
+    // parameters of many different functions, but now `CurrStep` lets us
+    // directly access the canonically correct values.
+    // FIXME: Replace use of this method with its overload that only takes `T`
+    // and `SymbolTag` as arugments and recursively remove all parameter
+    // passing which feeds `Elem`, `SF` and `VisitCount` into this method.
+    assert(Elem == CurrStep.getCFGElementRef());
+    assert(SF == CurrStep.getCurrStackFrame());
+    assert(VisitCount == CurrStep.getNumVisitedCurrent());
 
     return acquire<SymbolConjured>(Elem, SF, T, VisitCount, SymbolTag);
+  }
+
+  const SymbolConjured *conjureSymbol(QualType T,
+                                      const void *SymbolTag = nullptr) {
+    return conjureSymbol(CurrStep.getCFGElementRef(),
+                         CurrStep.getCurrStackFrame(), T,
+                         CurrStep.getNumVisitedCurrent(), SymbolTag);
   }
 
   QualType getType(const SymExpr *SE) const {
@@ -597,7 +652,7 @@ public:
   /// It might return null.
   const StackFrame *getStackFrame() const { return SF; }
 
-  bool isLive(SymbolRef sym);
+  bool isLive(SymbolRef Sym);
   bool isLiveRegion(const MemRegion *region);
   bool isLive(const Expr *ExprVal, const StackFrame *SF) const;
   bool isLive(const VarRegion *VR, bool includeStoreBindings = false) const;
@@ -607,7 +662,7 @@ public:
   /// This should never be
   /// used by checkers, only by the state infrastructure such as the store and
   /// environment. Checkers should instead use metadata symbols and markInUse.
-  void markLive(SymbolRef sym);
+  void markLive(SymbolRef Sym);
 
   /// Marks a symbol as important to a checker.
   ///
@@ -636,7 +691,7 @@ public:
 
   /// Set to the value of the symbolic store after
   /// StoreManager::removeDeadBindings has been called.
-  void setReapedStore(StoreRef st) { reapedStore = st; }
+  void setReapedStore(StoreRef st) { reapedStore = std::move(st); }
 
 private:
   bool isLazilyCopiedRegion(const MemRegion *region) const;
@@ -645,8 +700,8 @@ private:
   // is readable.
   bool isReadableRegion(const MemRegion *region);
 
-  /// Mark the symbols dependent on the input symbol as live.
-  void markDependentsLive(SymbolRef sym);
+  /// Mark the symbols dependent on the live symbol \p LI as live.
+  void markDependentsLive(SymbolMapTy::iterator LI);
 };
 
 class SymbolVisitor {

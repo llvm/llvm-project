@@ -178,6 +178,7 @@ for dirs in tool_dirs:
     llvm_config.with_environment("PATH", dirs, append_path=True)
 
 tools = [
+    "llvm-objdump",
     "llvm-strings",
     "mlir-tblgen",
     "mlir-translate",
@@ -341,7 +342,15 @@ llvm_config.add_tool_substitutions(tools, tool_dirs)
 # FileCheck -enable-var-scope is enabled by default in MLIR test
 # This option avoids to accidentally reuse variable across -LABEL match,
 # it can be explicitly opted-in by prefixing the variable name with $
-config.environment["FILECHECK_OPTS"] = "-enable-var-scope --allow-unused-prefixes=false"
+filecheck_opts = ["-enable-var-scope", "--allow-unused-prefixes=false"]
+# lit captures the output of the tests, so FileCheck cannot detect the terminal
+# by itself.
+if sys.stdout.isatty():
+    filecheck_opts.append("-color")
+# Last one wins, so the user can override the defaults.
+if "FILECHECK_OPTS" in config.environment:
+    filecheck_opts.append(config.environment["FILECHECK_OPTS"])
+config.environment["FILECHECK_OPTS"] = " ".join(filecheck_opts)
 
 # Add the python path for both the source and binary tree.
 # Note that presently, the python sources come from the source tree and the
@@ -360,6 +369,10 @@ if config.enable_bindings_python:
 
 config.available_features.add("host-byteorder-" + sys.byteorder + "-endian")
 
+# Expose the LLVM targets that were built as "<arch>-registered-target".
+for arch in config.targets_to_build.split():
+    config.available_features.add(arch.lower() + "-registered-target")
+
 if config.enable_assertions:
     config.available_features.add("asserts")
 else:
@@ -370,6 +383,7 @@ if config.enable_python_stable_abi:
 
 if config.expensive_checks:
     config.available_features.add("expensive_checks")
+
 
 def have_host_jit_feature_support(feature_name):
     mlir_runner_exe = lit.util.which("mlir-runner", config.mlir_tools_dir)
@@ -394,15 +408,6 @@ def have_host_jit_feature_support(feature_name):
 
 if have_host_jit_feature_support("jit"):
     config.available_features.add("host-supports-jit")
-
-if config.run_nvptx_tests:
-    config.available_features.add("host-supports-nvptx")
-
-if config.run_rocm_tests:
-    config.available_features.add("host-supports-amdgpu")
-
-if config.run_xevm_tests:
-    config.available_features.add("host-supports-spirv")
 
 if config.arm_emulator_executable:
     config.available_features.add("arm-emulator")

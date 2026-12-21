@@ -50,7 +50,6 @@
 #include "Plugins/ExpressionParser/Clang/ClangUtil.h"
 #include "Plugins/SymbolFile/DWARF/DWARFDebugInfoEntry.h"
 #include "Plugins/SymbolFile/DWARF/SymbolFileWasm.h"
-#include "Plugins/TypeSystem/Clang/TypeSystemClang.h"
 #include "lldb/Symbol/Block.h"
 #include "lldb/Symbol/CompileUnit.h"
 #include "lldb/Symbol/CompilerDecl.h"
@@ -69,6 +68,7 @@
 #include "AppleDWARFIndex.h"
 #include "DWARFASTParser.h"
 #include "DWARFASTParserClang.h"
+#include "DWARFASTParserFortran.h"
 #include "DWARFCompileUnit.h"
 #include "DWARFDebugAranges.h"
 #include "DWARFDebugInfo.h"
@@ -222,7 +222,7 @@ GetFileByIndex(const llvm::DWARFDebugLine::Prologue &prologue, size_t idx,
 }
 
 static void ParseSupportFilesFromPrologue(
-    SupportFileList &support_files, const lldb::ModuleSP &module,
+    SupportFileList &support_files, SymbolFileDWARF &symfile,
     const llvm::DWARFDebugLine::Prologue &prologue, FileSpec::Style style,
     llvm::StringRef compile_dir = {}) {
   // Handle the case where there are no files first to avoid having to special
@@ -291,7 +291,7 @@ static void ParseSupportFilesFromPrologue(
           continue;
         }
       }
-      if (auto remapped = module->RemapSourceFile(llvm::StringRef(*file_path)))
+      if (auto remapped = symfile.RemapSourceFile(llvm::StringRef(*file_path)))
         remapped_file = *remapped;
       else
         remapped_file = std::move(*file_path);
@@ -478,7 +478,7 @@ StandaloneDWARFLineTableInfo::ParseCompileUnitAtIndex(uint32_t cu_idx) {
 
   SupportFileList support_files;
   ParseSupportFilesFromPrologue(
-      support_files, m_symfile.m_objfile_sp->GetModule(), *prologue,
+      support_files, m_symfile, *prologue,
       m_symfile.m_objfile_sp->GetFileSpec().GetPathStyle());
 
   // DWARF v5 guarantees that file index zero names the primary source file.
@@ -540,6 +540,8 @@ uint32_t StandaloneDWARFLineTableInfo::ResolveSymbolContext(
 
 void SymbolFileDWARF::Initialize() {
   LogChannelDWARF::Initialize();
+  DWARFASTParser::RegisterPlugin(DWARFASTParserClang::CreateInstance);
+  DWARFASTParser::RegisterPlugin(DWARFASTParserFortran::CreateInstance);
   PluginManager::RegisterPlugin(GetPluginNameStatic(),
                                 GetPluginDescriptionStatic(), CreateInstance,
                                 DebuggerInitialize);
@@ -559,6 +561,8 @@ void SymbolFileDWARF::DebuggerInitialize(Debugger &debugger) {
 void SymbolFileDWARF::Terminate() {
   SymbolFileDWARFDebugMap::Terminate();
   PluginManager::UnregisterPlugin(CreateInstance);
+  DWARFASTParser::UnregisterPlugin(DWARFASTParserFortran::CreateInstance);
+  DWARFASTParser::UnregisterPlugin(DWARFASTParserClang::CreateInstance);
   LogChannelDWARF::Terminate();
 }
 
@@ -956,7 +960,7 @@ llvm::DWARFDebugAbbrev *SymbolFileDWARF::DebugAbbrev() {
   if (debug_abbrev_data.GetByteSize() == 0)
     return nullptr;
 
-  ElapsedTime elapsed(m_parse_time);
+  ElapsedTime elapsed(GetDebugInfoParseTimeRef());
   auto abbr =
       std::make_unique<llvm::DWARFDebugAbbrev>(debug_abbrev_data.GetAsLLVM());
   llvm::Error error = abbr->parse();
@@ -1015,10 +1019,10 @@ DWARFCompileUnit *SymbolFileDWARF::GetDWARFCompileUnit(CompileUnit *comp_unit) {
   return llvm::cast_or_null<DWARFCompileUnit>(dwarf_cu);
 }
 
-/// Make an absolute path out of \p file_spec and remap it using the
-/// module's source remapping dictionary.
+/// Make an absolute path out of \p file_spec and remap it with the source
+/// mappings of \p symfile.
 static void MakeAbsoluteAndRemap(FileSpec &file_spec, DWARFUnit &dwarf_cu,
-                                 const ModuleSP &module_sp) {
+                                 SymbolFileDWARF &symfile) {
   if (!file_spec)
     return;
   // If we have a full path to the compile unit, we don't need to
@@ -1026,7 +1030,7 @@ static void MakeAbsoluteAndRemap(FileSpec &file_spec, DWARFUnit &dwarf_cu,
   // files are NFS mounted.
   file_spec.MakeAbsolute(dwarf_cu.GetCompilationDirectory());
 
-  if (auto remapped_file = module_sp->RemapSourceFile(file_spec.GetPath()))
+  if (auto remapped_file = symfile.RemapSourceFile(file_spec.GetPath()))
     file_spec.SetFile(*remapped_file, FileSpec::Style::native);
 }
 
@@ -1089,7 +1093,7 @@ lldb::CompUnitSP SymbolFileDWARF::ParseCompileUnit(DWARFCompileUnit &dwarf_cu) {
           // allows us to avoid loading the non-skeleton unit,
           // which may be in a separate DWO file.
           SupportFileList support_files;
-          if (!ParseSupportFiles(dwarf_cu, module_sp, support_files))
+          if (!ParseSupportFiles(dwarf_cu, support_files))
             return false;
           if (support_files.GetSize() == 0)
             return false;
@@ -1110,7 +1114,7 @@ lldb::CompUnitSP SymbolFileDWARF::ParseCompileUnit(DWARFCompileUnit &dwarf_cu) {
 
             // Path needs to be remapped in this case. In the support files
             // case ParseSupportFiles takes care of the remapping.
-            MakeAbsoluteAndRemap(cu_file_spec, dwarf_cu, module_sp);
+            MakeAbsoluteAndRemap(cu_file_spec, dwarf_cu, *this);
 
             initialize_cu(std::make_shared<SupportFile>(cu_file_spec),
                           cu_language);
@@ -1185,7 +1189,7 @@ Function *SymbolFileDWARF::ParseFunction(CompileUnit &comp_unit,
   auto ts = *type_system_or_err;
   if (!ts)
     return nullptr;
-  DWARFASTParser *dwarf_ast = ts->GetDWARFParser();
+  DWARFASTParser *dwarf_ast = DWARFASTParser::GetParser(*ts);
   if (!dwarf_ast)
     return nullptr;
 
@@ -1233,7 +1237,7 @@ SymbolFileDWARF::ConstructFunctionDemangledName(const DWARFDIE &die) {
     LLDB_LOG(GetLog(LLDBLog::Symbols), "Type system no longer live");
     return ConstString();
   }
-  DWARFASTParser *dwarf_ast = ts->GetDWARFParser();
+  DWARFASTParser *dwarf_ast = DWARFASTParser::GetParser(*ts);
   if (!dwarf_ast)
     return ConstString();
 
@@ -1355,30 +1359,39 @@ bool SymbolFileDWARF::ParseSupportFiles(CompileUnit &comp_unit,
   if (!dwarf_cu)
     return false;
 
-  if (!ParseSupportFiles(*dwarf_cu, comp_unit.GetModule(), support_files))
+  if (!ParseSupportFiles(*dwarf_cu, support_files))
     return false;
 
   return true;
 }
 
 bool SymbolFileDWARF::ParseSupportFiles(DWARFUnit &dwarf_cu,
-                                        const ModuleSP &module,
                                         SupportFileList &support_files) {
 
   dw_offset_t offset = dwarf_cu.GetLineTableOffset();
   if (offset == DW_INVALID_OFFSET)
     return false;
 
-  ElapsedTime elapsed(m_parse_time);
+  ElapsedTime elapsed(GetDebugInfoParseTimeRef());
   llvm::DWARFDebugLine::Prologue prologue;
   if (!ParseLLVMLineTablePrologue(m_context, prologue, offset,
                                   dwarf_cu.GetOffset()))
     return false;
 
   std::string comp_dir = dwarf_cu.GetCompilationDirectory().GetPath();
-  ParseSupportFilesFromPrologue(support_files, module, prologue,
+  ParseSupportFilesFromPrologue(support_files, *this, prologue,
                                 dwarf_cu.GetPathStyle(), comp_dir);
   return true;
+}
+
+std::optional<std::string>
+SymbolFileDWARF::RemapSourceFile(llvm::StringRef path) {
+  if (ModuleSP module_sp = m_objfile_sp->GetModule())
+    if (auto remapped = module_sp->RemapSourceFile(path))
+      return remapped;
+  if (ModuleSP debug_map_module_sp = m_debug_map_module_wp.lock())
+    return debug_map_module_sp->RemapSourceFile(path);
+  return std::nullopt;
 }
 
 FileSpec SymbolFileDWARF::GetFile(DWARFUnit &unit, size_t file_idx) {
@@ -1419,13 +1432,12 @@ SymbolFileDWARF::GetTypeUnitSupportFiles(DWARFTypeUnit &tu) {
                      "SymbolFileDWARF::GetTypeUnitSupportFiles failed to parse "
                      "the line table prologue: {0}");
     };
-    ElapsedTime elapsed(m_parse_time);
+    ElapsedTime elapsed(GetDebugInfoParseTimeRef());
     llvm::Error error = prologue.parse(data, &line_table_offset, report, ctx);
     if (error)
       report(std::move(error));
     else
-      ParseSupportFilesFromPrologue(*list, GetObjectFile()->GetModule(),
-                                    prologue, tu.GetPathStyle());
+      ParseSupportFilesFromPrologue(*list, *this, prologue, tu.GetPathStyle());
   }
   return list.get();
 }
@@ -1488,8 +1500,7 @@ bool SymbolFileDWARF::ParseImportedModules(
       std::reverse(module.path.begin(), module.path.end());
       if (include_path) {
         FileSpec include_spec(include_path, dwarf_cu->GetPathStyle());
-        MakeAbsoluteAndRemap(include_spec, *dwarf_cu,
-                             m_objfile_sp->GetModule());
+        MakeAbsoluteAndRemap(include_spec, *dwarf_cu, *this);
         module.search_path = ConstString(include_spec.GetPath());
       }
       if (const char *sysroot = dwarf_cu->DIE().GetAttributeValueAsString(
@@ -1517,7 +1528,7 @@ bool SymbolFileDWARF::ParseLineTable(CompileUnit &comp_unit) {
   if (offset == DW_INVALID_OFFSET)
     return false;
 
-  ElapsedTime elapsed(m_parse_time);
+  ElapsedTime elapsed(GetDebugInfoParseTimeRef());
   llvm::DWARFDebugLine line;
   const llvm::DWARFDebugLine::LineTable *line_table =
       ParseLLVMLineTable(m_context, line, offset, dwarf_cu->GetOffset());
@@ -1547,7 +1558,7 @@ SymbolFileDWARF::ParseDebugMacros(lldb::offset_t *offset) {
   if (iter != m_debug_macros_map.end())
     return iter->second;
 
-  ElapsedTime elapsed(m_parse_time);
+  ElapsedTime elapsed(GetDebugInfoParseTimeRef());
   const DWARFDataExtractor &debug_macro_data = m_context.getOrLoadMacroData();
   if (debug_macro_data.GetByteSize() == 0)
     return DebugMacrosSP();
@@ -1674,9 +1685,10 @@ bool SymbolFileDWARF::ClassOrStructIsVirtual(const DWARFDIE &parent_die) {
 
 void SymbolFileDWARF::ParseDeclsForContext(CompilerDeclContext decl_ctx) {
   auto *type_system = decl_ctx.GetTypeSystem();
-  if (type_system != nullptr)
-    type_system->GetDWARFParser()->EnsureAllDIEsInDeclContextHaveBeenParsed(
-        decl_ctx);
+  if (!type_system)
+    return;
+  if (DWARFASTParser *dwarf_ast = DWARFASTParser::GetParser(*type_system))
+    dwarf_ast->EnsureAllDIEsInDeclContextHaveBeenParsed(decl_ctx);
 }
 
 DWARFDIE
@@ -1805,23 +1817,20 @@ bool SymbolFileDWARF::HasForwardDeclForCompilerType(
           compiler_type_no_qualifiers.GetOpaqueQualType())) {
     return true;
   }
-  auto clang_type_system = compiler_type.GetTypeSystem<TypeSystemClang>();
-  if (!clang_type_system)
+  auto type_system = compiler_type.GetTypeSystem();
+  if (!type_system)
     return false;
-  auto *ast_parser =
-      llvm::cast<DWARFASTParserClang>(clang_type_system->GetDWARFParser());
-  return ast_parser->GetClangASTImporter().CanImport(compiler_type);
+  auto *ast_parser = DWARFASTParser::GetParser(*type_system.GetSharedPointer());
+  return ast_parser && ast_parser->CanCompleteTypeFromImporter(compiler_type);
 }
 
 bool SymbolFileDWARF::CompleteType(CompilerType &compiler_type) {
   std::lock_guard<std::recursive_mutex> guard(GetModuleMutex());
-  auto clang_type_system = compiler_type.GetTypeSystem<TypeSystemClang>();
-  if (clang_type_system) {
+  if (auto type_system = compiler_type.GetTypeSystem()) {
     auto *ast_parser =
-        llvm::cast<DWARFASTParserClang>(clang_type_system->GetDWARFParser());
-    if (ast_parser &&
-        ast_parser->GetClangASTImporter().CanImport(compiler_type))
-      return ast_parser->GetClangASTImporter().CompleteType(compiler_type);
+        DWARFASTParser::GetParser(*type_system.GetSharedPointer());
+    if (ast_parser && ast_parser->CanCompleteTypeFromImporter(compiler_type))
+      return ast_parser->CompleteTypeFromImporter(compiler_type);
   }
 
   // We have a struct/union/class/enum that needs to be fully resolved.
@@ -1862,8 +1871,7 @@ bool SymbolFileDWARF::CompleteType(CompilerType &compiler_type) {
 
   if (decl_die != def_die) {
     GetDIEToType()[def_die.GetDIE()] = type;
-    auto *ast_parser = llvm::cast<DWARFASTParserClang>(dwarf_ast);
-    ast_parser->MapDeclDIEToDefDIE(decl_die, def_die);
+    dwarf_ast->MapDeclDIEToDefDIE(decl_die, def_die);
   }
 
   Log *log = GetLog(DWARFLog::DebugInfo | DWARFLog::TypeCompletion);
@@ -1871,7 +1879,7 @@ bool SymbolFileDWARF::CompleteType(CompilerType &compiler_type) {
     GetObjectFile()->GetModule()->LogMessageVerboseBacktrace(
         log, "{0:x8}: {1} ({2}) '{3}' resolving forward declaration...",
         def_die.GetID(), DW_TAG_value_to_name(def_die.Tag()), def_die.Tag(),
-        type->GetName().GetStringRef());
+        type->GetName());
   assert(compiler_type);
   return dwarf_ast->CompleteTypeFromDWARF(def_die, type, compiler_type);
 }
@@ -1918,6 +1926,7 @@ SymbolFileDWARF::GetCompUnitForDWARFCompUnit(DWARFCompileUnit &dwarf_cu) {
 void SymbolFileDWARF::GetObjCMethods(
     ConstString class_name,
     llvm::function_ref<IterationAction(DWARFDIE die)> callback) {
+  std::lock_guard<std::recursive_mutex> guard(GetModuleMutex());
   m_index->GetObjCMethods(class_name, callback);
 }
 
@@ -2206,11 +2215,13 @@ void SymbolFileDWARF::UpdateExternalModuleListIfNeeded() {
   m_fetched_external_modules = true;
   DWARFDebugInfo &debug_info = DebugInfo();
 
-  // Follow DWO skeleton unit breadcrumbs.
-  const uint32_t num_compile_units = GetNumCompileUnits();
-  for (uint32_t cu_idx = 0; cu_idx < num_compile_units; ++cu_idx) {
+  // Follow DWO skeleton unit breadcrumbs. Count the DWARF units, not the
+  // lldb compile units. A file with .debug_line and no .debug_info has
+  // compile units made from its line tables and no DWARF unit behind them.
+  const size_t num_units = debug_info.GetNumUnits();
+  for (size_t unit_idx = 0; unit_idx < num_units; ++unit_idx) {
     auto *dwarf_cu =
-        llvm::dyn_cast<DWARFCompileUnit>(debug_info.GetUnitAtIndex(cu_idx));
+        llvm::dyn_cast<DWARFCompileUnit>(debug_info.GetUnitAtIndex(unit_idx));
     if (!dwarf_cu)
       continue;
 
@@ -2638,8 +2649,7 @@ void SymbolFileDWARF::FindGlobalVariables(
     ParseAndAppendGlobalVariable(sc, die, variables);
     while (pruned_idx < variables.GetSize()) {
       VariableSP var_sp = variables.GetVariableAtIndex(pruned_idx);
-      if (name_is_mangled ||
-          var_sp->GetName().GetStringRef().contains(name.GetStringRef()))
+      if (name_is_mangled || var_sp->GetName().contains(name.GetStringRef()))
         ++pruned_idx;
       else
         variables.RemoveVariableAtIndex(pruned_idx);
@@ -2808,8 +2818,7 @@ SymbolFileDWARF::FindFunctionDefinition(const FunctionCallLabel &label,
   auto do_lookup = [this](llvm::StringRef lookup_name) -> DWARFDIE {
     DWARFDIE found;
     auto lookup_infos = Module::LookupInfo::MakeLookupInfos(
-        ConstString(lookup_name), lldb::eFunctionNameTypeFull,
-        lldb::eLanguageTypeUnknown);
+        lookup_name, lldb::eFunctionNameTypeFull, lldb::eLanguageTypeUnknown);
 
     m_index->GetFunctions(lookup_infos, *this, {}, [&](DWARFDIE entry) {
       if (entry.GetAttributeValueAsUnsigned(llvm::dwarf::DW_AT_declaration, 0))
@@ -2948,7 +2957,7 @@ void SymbolFileDWARF::FindFunctions(const Module::LookupInfo &lookup_info,
                                     bool include_inlines,
                                     SymbolContextList &sc_list) {
   std::lock_guard<std::recursive_mutex> guard(GetModuleMutex());
-  ConstString name = lookup_info.GetLookupName();
+  llvm::StringRef name = lookup_info.GetLookupName();
   FunctionNameType name_type_mask = lookup_info.GetNameTypeMask();
 
   // eFunctionNameTypeAuto should be pre-resolved by a call to
@@ -2962,14 +2971,14 @@ void SymbolFileDWARF::FindFunctions(const Module::LookupInfo &lookup_info,
         log,
         "SymbolFileDWARF::FindFunctions (name=\"{0}\", name_type_mask={1:x}, "
         "sc_list)",
-        name.GetCString(), name_type_mask);
+        name, name_type_mask);
   }
 
   if (!DeclContextMatchesThisSymbolFile(parent_decl_ctx))
     return;
 
   // If name is empty then we won't find anything.
-  if (name.IsEmpty())
+  if (name.empty())
     return;
 
   // Remember how many sc_list are in the list before we search in case we are
@@ -2988,13 +2997,13 @@ void SymbolFileDWARF::FindFunctions(const Module::LookupInfo &lookup_info,
   // contain the template parameters. Try again stripping '<' and anything
   // after, filtering out entries with template parameters that don't match.
   {
-    const llvm::StringRef name_ref = name.GetStringRef();
+    const llvm::StringRef name_ref = name;
     auto it = name_ref.find('<');
     if (it != llvm::StringRef::npos) {
       const llvm::StringRef name_no_template_params = name_ref.slice(0, it);
 
-      Module::LookupInfo no_tp_lookup_info(
-          lookup_info, ConstString(name_no_template_params));
+      Module::LookupInfo no_tp_lookup_info(lookup_info,
+                                           name_no_template_params.str());
       m_index->GetFunctions(no_tp_lookup_info, *this, parent_decl_ctx,
                             [&](DWARFDIE die) {
                               if (resolved_dies.insert(die.GetDIE()).second)
@@ -3012,7 +3021,7 @@ void SymbolFileDWARF::FindFunctions(const Module::LookupInfo &lookup_info,
         log,
         "SymbolFileDWARF::FindFunctions (name=\"{0}\", "
         "name_type_mask={1:x}, include_inlines={2:d}, sc_list) => {3}",
-        name.GetCString(), name_type_mask, include_inlines, num_matches);
+        name, name_type_mask, include_inlines, num_matches);
   }
 }
 
@@ -3145,7 +3154,7 @@ void SymbolFileDWARF::FindTypes(const TypeQuery &query, TypeResults &results) {
         // inserting the type in the results.
         auto CompilerTypeBasename =
             matching_type->GetForwardCompilerType().GetTypeName(true);
-        if (CompilerTypeBasename != query.GetTypeBasename())
+        if (CompilerTypeBasename != query.GetTypeBasename().GetStringRef())
           return IterationAction::Continue;
       }
       have_index_match = true;
@@ -3260,6 +3269,7 @@ SymbolFileDWARF::FindNamespace(ConstString name,
   });
 
   if (log && namespace_decl_ctx) {
+    std::string decl_ctx_name = namespace_decl_ctx.GetName();
     GetObjectFile()->GetModule()->LogMessage(
         log,
         "SymbolFileDWARF::FindNamespace (sc, name=\"{0}\") => "
@@ -3267,7 +3277,7 @@ SymbolFileDWARF::FindNamespace(ConstString name,
         name.GetCString(),
         static_cast<const void *>(namespace_decl_ctx.GetTypeSystem()),
         static_cast<const void *>(namespace_decl_ctx.GetOpaqueDeclContext()),
-        namespace_decl_ctx.GetName().AsCString("<NULL>"));
+        decl_ctx_name.empty() ? "<NULL>" : decl_ctx_name);
   }
 
   return namespace_decl_ctx;
@@ -3371,6 +3381,7 @@ Symbol *SymbolFileDWARF::GetObjCClassSymbol(ConstString objc_class_name) {
 // DIE and we want to try and find a type that has the complete definition.
 TypeSP SymbolFileDWARF::FindCompleteObjCDefinitionTypeForDIE(
     const DWARFDIE &die, ConstString type_name, bool must_be_implementation) {
+  std::lock_guard<std::recursive_mutex> guard(GetModuleMutex());
 
   TypeSP type_sp;
 
@@ -3454,7 +3465,7 @@ SymbolFileDWARF::FindDefinitionDIE(const DWARFDIE &die) {
   std::vector<std::string> template_params;
   DWARFDeclContext die_dwarf_decl_ctx;
   DWARFASTParser *dwarf_ast =
-      type_system ? type_system->GetDWARFParser() : nullptr;
+      type_system ? DWARFASTParser::GetParser(*type_system) : nullptr;
   for (DWARFDIE ctx_die = die; ctx_die && !isUnitType(ctx_die.Tag());
        ctx_die = ctx_die.GetParentDeclContextDIE()) {
     die_dwarf_decl_ctx.AppendDeclContext(ctx_die.Tag(), ctx_die.GetName());
@@ -3541,16 +3552,15 @@ TypeSP SymbolFileDWARF::ParseType(const SymbolContext &sc, const DWARFDIE &die,
   if (!ts)
     return {};
 
-  DWARFASTParser *dwarf_ast = ts->GetDWARFParser();
+  DWARFASTParser *dwarf_ast = DWARFASTParser::GetParser(*ts);
   if (!dwarf_ast)
     return {};
 
   TypeSP type_sp = dwarf_ast->ParseTypeFromDWARF(sc, die, type_is_new_ptr);
   if (type_sp) {
     if (die.Tag() == DW_TAG_subprogram) {
-      std::string scope_qualified_name(GetDeclContextForUID(die.GetID())
-                                           .GetScopeQualifiedName()
-                                           .AsCString(""));
+      std::string scope_qualified_name =
+          GetDeclContextForUID(die.GetID()).GetScopeQualifiedName();
       if (scope_qualified_name.size()) {
         m_function_scope_qualified_name_map[scope_qualified_name].insert(
             *die.GetDIERef());
@@ -4076,6 +4086,10 @@ VariableSP SymbolFileDWARF::ParseVariableDIE(const SymbolContext &sc,
       if (sc.function) {
         symbol_context_scope =
             sc.function->GetBlock(true).FindBlockByID(sc_parent_die.GetID());
+        // An abstract parent has no block. The variable belongs to the
+        // instance being parsed.
+        if (symbol_context_scope == nullptr)
+          symbol_context_scope = sc.block;
         if (symbol_context_scope == nullptr)
           symbol_context_scope = sc.function;
       }
@@ -4121,9 +4135,10 @@ VariableSP SymbolFileDWARF::ParseVariableDIE(const SymbolContext &sc,
   }
 
   return std::make_shared<Variable>(
-      die.GetID(), name, mangled, type_sp, scope, symbol_context_scope,
-      scope_ranges, &decl, location_list, is_external, is_artificial,
-      location_is_const_value_data, is_static_member, tag_offset);
+      die.GetID(), llvm::StringRef(name).str(), mangled, type_sp, scope,
+      symbol_context_scope, scope_ranges, &decl, location_list, is_external,
+      is_artificial, location_is_const_value_data, is_static_member,
+      tag_offset);
 }
 
 DWARFDIE
@@ -4301,6 +4316,32 @@ SymbolFileDWARF::MergeBlockAbstractParameters(const DWARFDIE &block_die,
   return merged;
 }
 
+/// Appends the variables that only the abstract origin of \p block_die
+/// describes, with a location or a constant value. Such a variable is the same
+/// in every instance of the block, so compilers may describe it only there.
+static void AppendAbstractVariables(const DWARFDIE &block_die,
+                                    DIEArray &variable_dies) {
+  DWARFDIE abstract_die = block_die.GetReferencedDIE(DW_AT_abstract_origin);
+  if (!abstract_die)
+    return;
+
+  // A concrete variable inherits the attributes of its abstract origin.
+  llvm::SmallPtrSet<DWARFDebugInfoEntry *, 8> concrete_origins;
+  for (const DIERef &die_ref : variable_dies)
+    concrete_origins.insert(block_die.GetDWARF()
+                                ->GetDIE(die_ref)
+                                .GetReferencedDIE(DW_AT_abstract_origin)
+                                .GetDIE());
+
+  for (DWARFDIE child : abstract_die.children()) {
+    const dw_tag_t tag = child.Tag();
+    if ((tag == DW_TAG_variable || tag == DW_TAG_constant) &&
+        (child.find(DW_AT_location) || child.find(DW_AT_const_value)) &&
+        !concrete_origins.contains(child.GetDIE()))
+      variable_dies.push_back(*child.GetDIERef());
+  }
+}
+
 size_t SymbolFileDWARF::ParseVariablesInFunctionContext(
     const SymbolContext &sc, const DWARFDIE &die,
     const lldb::addr_t func_low_pc) {
@@ -4368,7 +4409,10 @@ size_t SymbolFileDWARF::ParseVariablesInFunctionContextRecursive(
     }
     block_variables =
         MergeBlockAbstractParameters(die, std::move(block_variables));
-    vars_added += PopulateBlockVariableList(*block_variable_list_sp, sc,
+    AppendAbstractVariables(die, block_variables);
+    SymbolContext block_sc = sc;
+    block_sc.block = block;
+    vars_added += PopulateBlockVariableList(*block_variable_list_sp, block_sc,
                                             block_variables, func_low_pc);
     break;
   }
@@ -4627,10 +4671,9 @@ void SymbolFileDWARF::DumpClangAST(Stream &s, llvm::StringRef filter,
   if (!ts_or_err)
     return;
   auto ts = *ts_or_err;
-  TypeSystemClang *clang = llvm::dyn_cast_or_null<TypeSystemClang>(ts.get());
-  if (!clang)
+  if (!ts)
     return;
-  clang->Dump(s.AsRawOstream(), filter, show_color);
+  ts->Dump(s.AsRawOstream(), filter, show_color);
 }
 
 lldb_private::ModuleSpecList SymbolFileDWARF::GetSeparateDebugInfoFiles() {
@@ -4840,7 +4883,7 @@ DWARFASTParser *SymbolFileDWARF::GetDWARFParser(DWARFUnit &unit) {
     return nullptr;
   }
   if (auto ts = *type_system_or_err)
-    return ts->GetDWARFParser();
+    return DWARFASTParser::GetParser(*ts);
   return nullptr;
 }
 

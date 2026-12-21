@@ -196,6 +196,25 @@ void test_builtin_elementwise_atan2(float f, double d, vfloat4 vf4,
   vd4 = __builtin_elementwise_atan2(vd4, vd4);
 }
 
+void test_builtin_elementwise_copysign(float f1, float f2,
+                                       double d1, double d2,
+                                       vfloat4 vf1, vfloat4 vf2) {
+  // CIR-LABEL: test_builtin_elementwise_copysign
+  // LLVM-LABEL: test_builtin_elementwise_copysign
+
+  // CIR: cir.copysign %{{.*}}, %{{.*}} : !cir.float
+  // LLVM: call float @llvm.copysign.f32(float %{{.*}}, float %{{.*}})
+  f1 = __builtin_elementwise_copysign(f1, f2);
+
+  // CIR: cir.copysign %{{.*}}, %{{.*}} : !cir.double
+  // LLVM: call double @llvm.copysign.f64(double %{{.*}}, double %{{.*}})
+  d1 = __builtin_elementwise_copysign(d1, d2);
+
+  // CIR: cir.copysign %{{.*}}, %{{.*}} : !cir.vector<4 x !cir.float>
+  // LLVM: call <4 x float> @llvm.copysign.v4f32(<4 x float> %{{.*}}, <4 x float> %{{.*}})
+  vf1 = __builtin_elementwise_copysign(vf1, vf2);
+}
+
 void test_builtin_elementwise_exp(float f, double d, vfloat4 vf4,
                                   vdouble4  vd4) {
   // CIR-LABEL: test_builtin_elementwise_exp
@@ -1372,4 +1391,44 @@ void test_builtin_elementwise_maximum(float f1, float f2, double d1, double d2,
   // LLVM-NEXT: [[CVF1:%.+]] = load <4 x float>, ptr %[[ADDR_CVF1]], align 16
   // LLVM-NEXT: call <4 x float> @llvm.maximum.v4f32(<4 x float> [[VF2]], <4 x float> [[CVF1]])
   vf1 = __builtin_elementwise_maximum(vf2, cvf1);
+}
+
+void test_builtin_elementwise_ctzg_clzg(unsigned u, int s, int fallback,
+                                        vuint4 vu4, vint4 vi4,
+                                        vint4 vfallback,
+                                        unsigned _BitInt(31) bi31) {
+  // CIR-LABEL: test_builtin_elementwise_ctzg_clzg
+  // LLVM-LABEL: test_builtin_elementwise_ctzg_clzg
+
+  // CIR: cir.ctz %{{.+}} poison_zero : !u32i
+  // LLVM: call i32 @llvm.cttz.i32(i32 %{{.+}}, i1 true)
+  u = __builtin_elementwise_ctzg(u);
+
+  // CIR: %[[U:.+]] = cir.cast integral %{{.+}} : !s32i -> !u32i
+  // CIR: %[[CTZ:.+]] = cir.ctz %[[U]] poison_zero : !u32i
+  // CIR: %[[RES:.+]] = cir.cast integral %[[CTZ]] : !u32i -> !s32i
+  // CIR: %[[CMP:.+]] = cir.cmp eq %[[U]], %{{.+}} : !u32i
+  // CIR: cir.select if %[[CMP]] then %{{.+}} else %[[RES]] : (!cir.bool, !s32i, !s32i) -> !s32i
+  // LLVM: %[[CTZ:.+]] = call i32 @llvm.cttz.i32(i32 %{{.+}}, i1 true)
+  // LLVM: %[[ISZERO:.+]] = icmp eq i32 %{{.+}}, 0
+  // LLVM: select i1 %[[ISZERO]], i32 %{{.+}}, i32 %[[CTZ]]
+  s = __builtin_elementwise_ctzg(s, fallback);
+
+  // CIR: cir.ctz %{{.+}} poison_zero : !cir.vector<4 x !u32i>
+  // LLVM: call <4 x i32> @llvm.cttz.v4i32(<4 x i32> %{{.+}}, i1 true)
+  vu4 = __builtin_elementwise_ctzg(vu4);
+
+  // CIR: %[[UV:.+]] = cir.cast integral %{{.+}} : !cir.vector<4 x !s32i> -> !cir.vector<4 x !u32i>
+  // CIR: %[[CLZ:.+]] = cir.clz %[[UV]] poison_zero : !cir.vector<4 x !u32i>
+  // CIR: %[[VRES:.+]] = cir.cast integral %[[CLZ]] : !cir.vector<4 x !u32i> -> !cir.vector<4 x !s32i>
+  // CIR: %[[VCMP:.+]] = cir.vec.cmp(eq, %[[UV]], %{{.+}}) : !cir.vector<4 x !u32i>, !cir.vector<4 x !cir.bool>
+  // CIR: cir.select if %[[VCMP]] then %{{.+}} else %[[VRES]] : (!cir.vector<4 x !cir.bool>, !cir.vector<4 x !s32i>, !cir.vector<4 x !s32i>) -> !cir.vector<4 x !s32i>
+  // LLVM: %[[VCLZ:.+]] = call <4 x i32> @llvm.ctlz.v4i32(<4 x i32> %{{.+}}, i1 true)
+  // LLVM: %[[VISZERO:.+]] = icmp eq <4 x i32> %{{.+}}, zeroinitializer
+  // LLVM: select <4 x i1> %[[VISZERO]], <4 x i32> %{{.+}}, <4 x i32> %[[VCLZ]]
+  vi4 = __builtin_elementwise_clzg(vi4, vfallback);
+
+  // CIR: cir.ctz %{{.+}} poison_zero : !cir.int<u, 31, bitint>
+  // LLVM: call i31 @llvm.cttz.i31(i31 %{{.+}}, i1 true)
+  bi31 = __builtin_elementwise_ctzg(bi31);
 }

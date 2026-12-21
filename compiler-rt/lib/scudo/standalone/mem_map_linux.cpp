@@ -150,8 +150,11 @@ s64 MemMapLinux::getResidentPagesImpl(uptr From, uptr Size) {
     }
     if (mincore(reinterpret_cast<void *>(CurrentAddress), Length, PageData) ==
         -1) {
+      const int Err = errno;
       ScopedString Str;
-      Str.append("mincore failed: %s\n", strerror(errno));
+      Str.append("mincore failed ");
+      appendErrorDescription(&Str, Err);
+      Str.append("\n");
       Str.output();
       return -1;
     }
@@ -170,6 +173,34 @@ bool ReservedMemoryLinux::createImpl(uptr Addr, uptr Size, const char *Name,
   ReservedMemoryLinux::MemMapT MemMap;
   if (!MemMap.map(Addr, Size, Name, Flags | MAP_NOACCESS))
     return false;
+
+  MapBase = MemMap.getBase();
+  MapCapacity = MemMap.getCapacity();
+
+  return true;
+}
+
+bool ReservedMemoryLinux::createAlignedImpl(uptr Addr, uptr Size,
+                                            uptr Alignment, const char *Name,
+                                            uptr Flags) {
+  const uptr PageSize = getPageSizeCached();
+  if (Addr != 0 || Alignment <= PageSize)
+    return createImpl(Addr, Size, Name, Flags);
+
+  DCHECK(isAligned(Size, PageSize));
+  ReservedMemoryLinux::MemMapT MemMap;
+  const uptr MapSize = Size + Alignment;
+  if (!MemMap.map(Addr, MapSize, Name, Flags | MAP_NOACCESS))
+    return false;
+  uptr Offset = MemMap.getBase() & (Alignment - 1);
+  if (Offset != 0) {
+    Offset = Alignment - Offset;
+    MemMap.unmap(MemMap.getBase(), Offset);
+  }
+  MemMap.unmap(MemMap.getBase() + Size, MemMap.getCapacity() - Size);
+
+  DCHECK(isAligned(MemMap.getBase(), Alignment));
+  DCHECK_EQ(MemMap.getCapacity(), Size);
 
   MapBase = MemMap.getBase();
   MapCapacity = MemMap.getCapacity();

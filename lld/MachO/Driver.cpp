@@ -266,13 +266,14 @@ struct ArchiveFileInfo {
 static DenseMap<StringRef, ArchiveFileInfo> loadedArchives;
 
 static void saveThinArchiveToRepro(ArchiveFile const *file) {
-  assert(tar && file->getArchive().isThin());
+  assert(macho::tar && file->getArchive().isThin());
 
   Error e = Error::success();
   for (const object::Archive::Child &c : file->getArchive().children(e)) {
     MemoryBufferRef mb = CHECK(c.getMemoryBufferRef(),
                                toString(file) + ": failed to get buffer");
-    tar->append(relativeToRoot(CHECK(c.getFullName(), file)), mb.getBuffer());
+    macho::tar->append(relativeToRoot(CHECK(c.getFullName(), file)),
+                       mb.getBuffer());
   }
   if (e)
     error(toString(file) +
@@ -436,7 +437,7 @@ static InputFile *processFile(std::optional<MemoryBufferRef> buffer,
 
       file = make<ArchiveFile>(std::move(archive), isForceHidden);
 
-      if (tar && file->getArchive().isThin())
+      if (macho::tar && file->getArchive().isThin())
         saveThinArchiveToRepro(file);
     } else {
       file = entry->second.file;
@@ -491,7 +492,7 @@ static InputFile *processFile(std::optional<MemoryBufferRef> buffer,
       if (readFile(path)) {
         Error e = Error::success();
         for (const object::Archive::Child &c : file->getArchive().children(e)) {
-          Expected<MemoryBufferRef> mb = c.getMemoryBufferRef();
+          Expected<MemoryBufferRef> mb = file->getCachedMemberBuffer(c);
           if (!mb) {
             // We used to create broken repro tarballs that only included those
             // object files from thin archives that ended up being used.
@@ -517,7 +518,7 @@ static InputFile *processFile(std::optional<MemoryBufferRef> buffer,
       }
     }
     if (!archiveContents || archiveContents->empty())
-      file->addLazySymbols();
+      file->addLazyMembers();
     loadedArchives[path] = ArchiveFileInfo{file, isCommandLineLoad};
     newFile = file;
     break;
@@ -549,14 +550,10 @@ static InputFile *processFile(std::optional<MemoryBufferRef> buffer,
   }
   if (newFile && !isa<DylibFile>(newFile)) {
     if ((isa<ObjFile>(newFile) || isa<BitcodeFile>(newFile)) && newFile->lazy &&
-        config->forceLoadObjC) {
-      for (Symbol *sym : newFile->symbols)
-        if (sym && sym->getName().starts_with(objc::symbol_names::klass)) {
-          extract(*newFile, "-ObjC");
-          break;
-        }
-      if (newFile->lazy && hasObjCSection(mbref))
-        extract(*newFile, "-ObjC");
+        config->forceLoadObjC &&
+        (definesObjCClass(newFile) || hasObjCSection(mbref))) {
+      newFile->lazy = false;
+      printArchiveMemberLoad("-ObjC", newFile);
     }
 
     // printArchiveMemberLoad() prints both .a and .o names, so no need to
@@ -744,6 +741,8 @@ void macho::resolveLCLinkerOptions() {
                          file.isReexport);
       checkAndCacheFramework(inputFile, file.path);
     }
+
+    loadInputs();
   }
 }
 
@@ -1037,11 +1036,15 @@ static ICFLevel getICFLevel(const ArgList &args) {
                       .Cases({"none", ""}, ICFLevel::none)
                       .Case("safe", ICFLevel::safe)
                       .Case("safe_thunks", ICFLevel::safe_thunks)
+                      .Case("relaxed_thunks", ICFLevel::relaxed_thunks)
                       .Case("all", ICFLevel::all)
                       .Default(ICFLevel::unknown);
 
-  if ((icfLevel == ICFLevel::safe_thunks) && (config->arch() != AK_arm64)) {
-    error("--icf=safe_thunks is only supported on arm64 targets");
+  if ((icfLevel == ICFLevel::safe_thunks ||
+       icfLevel == ICFLevel::relaxed_thunks) &&
+      config->arch() != AK_arm64) {
+    error("--icf=" + icfLevelStr + " is only supported on arm64 targets");
+    return ICFLevel::none;
   }
 
   if (icfLevel == ICFLevel::unknown) {
@@ -1362,12 +1365,9 @@ static uint16_t getChainedFixupsPointerFormat() {
 }
 
 static bool shouldEmitRelativeMethodLists(const InputArgList &args) {
-  const Arg *arg = args.getLastArg(OPT_objc_relative_method_lists,
-                                   OPT_no_objc_relative_method_lists);
-  if (arg && arg->getOption().getID() == OPT_objc_relative_method_lists)
-    return true;
-  if (arg && arg->getOption().getID() == OPT_no_objc_relative_method_lists)
-    return false;
+  if (const Arg *arg = args.getLastArg(OPT_objc_relative_method_lists,
+                                       OPT_no_objc_relative_method_lists))
+    return arg->getOption().matches(OPT_objc_relative_method_lists);
 
   // If no flag is specified, enable this on newer versions by default.
   // The min versions is taken from
@@ -1545,7 +1545,7 @@ static void createFiles(const InputArgList &args) {
       checkAndCacheFramework(inputFile, file.path);
 
       if (ArchiveFile *archive = dyn_cast<ArchiveFile>(inputFile))
-        archive->addLazySymbols();
+        archive->addLazyMembers();
     }
 
     if (!archiveContents.empty())
@@ -1556,9 +1556,28 @@ static void createFiles(const InputArgList &args) {
 #endif
 }
 
-static void gatherInputSections() {
-  TimeTraceScope timeScope("Gathering input sections");
-  for (const InputFile *file : inputFiles) {
+namespace {
+struct SecSpan {
+  uint32_t end;
+  uint32_t osecId;
+};
+
+struct GatherChunk {
+  std::vector<ConcatInputSection *> concats;
+  std::vector<SecSpan> spans;
+  std::vector<ConcatInputSection *> osecExemplars;
+  std::vector<ConcatOutputSection *> osecs;
+  std::vector<std::pair<InputSection *, uint32_t>> otherSecs;
+  std::vector<const InputFile *> objcImageFiles;
+  size_t dstOffset = 0;
+  uint32_t orderBase = 0;
+  uint32_t localOrder = 0;
+};
+} // namespace
+
+static void gatherChunk(ArrayRef<InputFile *> files, GatherChunk &chunk) {
+  DenseMap<NamePair, uint32_t> nameToId;
+  for (const InputFile *file : files) {
     for (const Section *section : file->sections) {
       // Compact unwind entries require special handling elsewhere. (In
       // contrast, EH frames are handled like regular ConcatInputSections.)
@@ -1567,12 +1586,100 @@ static void gatherInputSections() {
       // Addrsig sections contain metadata only needed at link time.
       if (section->name == section_names::addrSig)
         continue;
-      for (const Subsection &subsection : section->subsections)
-        addInputSection(subsection.isec);
+      if (section->subsections.empty())
+        continue;
+      if (isa<ConcatInputSection>(section->subsections[0].isec)) {
+        uint32_t spanBegin = chunk.concats.size();
+        for (const Subsection &subsection : section->subsections) {
+          auto *isec = cast<ConcatInputSection>(subsection.isec);
+          switch (classifyConcatInputSection(isec)) {
+          case ConcatInputRouting::CoalescedWeak:
+            continue;
+          case ConcatInputRouting::ObjCMethList:
+            chunk.otherSecs.push_back({isec, chunk.localOrder++});
+            continue;
+          case ConcatInputRouting::InitOffsets:
+            chunk.otherSecs.push_back({isec, chunk.localOrder});
+            continue;
+          case ConcatInputRouting::ConcatOutput:
+            isec->outSecOff = chunk.localOrder++;
+            chunk.concats.push_back(isec);
+            break;
+          }
+        }
+        uint32_t spanEnd = chunk.concats.size();
+        if (spanEnd > spanBegin) {
+          ConcatInputSection *first = chunk.concats[spanBegin];
+          auto [it, inserted] = nameToId.try_emplace(
+              {first->getSegName(), first->getName()},
+              static_cast<uint32_t>(chunk.osecExemplars.size()));
+          if (inserted)
+            chunk.osecExemplars.push_back(first);
+          chunk.spans.push_back({spanEnd, it->second});
+        }
+      } else {
+        for (const Subsection &subsection : section->subsections)
+          chunk.otherSecs.push_back({subsection.isec, chunk.localOrder++});
+      }
     }
     if (!file->objCImageInfo.empty())
-      in.objCImageInfo->addFile(file);
+      chunk.objcImageFiles.push_back(file);
   }
+}
+
+// Parallel equivalent of calling addInputSection() (in InputSection.cpp) for
+// every section in inputFiles. Keep in sync with addInputSection().
+static void gatherInputSections() {
+  TimeTraceScope timeScope("Gathering input sections");
+  ArrayRef<InputFile *> files = inputFiles.getArrayRef();
+
+  // Over-partition (2x thread count) to load-balance uneven input file sizes
+  // while keeping per-chunk merge overhead small.
+  size_t numChunks = std::min<size_t>(
+      files.size(), parallel::strategy.compute_thread_count() * 2);
+  std::vector<GatherChunk> chunks(numChunks);
+  parallelFor(0, numChunks, [&](size_t c) {
+    size_t begin = files.size() * c / numChunks;
+    size_t end = files.size() * (c + 1) / numChunks;
+    gatherChunk(files.slice(begin, end - begin), chunks[c]);
+  });
+
+  size_t totalConcats = 0;
+  for (GatherChunk &chunk : chunks) {
+    uint32_t orderBase = inputSectionsOrder;
+    chunk.dstOffset = inputSections.size() + totalConcats;
+    chunk.orderBase = orderBase;
+    chunk.osecs.resize(chunk.osecExemplars.size());
+    for (size_t k = 0, ke = chunk.osecExemplars.size(); k < ke; ++k)
+      chunk.osecs[k] =
+          ConcatOutputSection::getOrCreateForInput(chunk.osecExemplars[k]);
+    for (auto [isec, off] : chunk.otherSecs) {
+      inputSectionsOrder = orderBase + off;
+      addInputSection(isec);
+    }
+    for (const InputFile *file : chunk.objcImageFiles)
+      in.objCImageInfo->addFile(file);
+    totalConcats += chunk.concats.size();
+    inputSectionsOrder = orderBase + chunk.localOrder;
+  }
+  assert(inputSectionsOrder <= UnspecifiedInputOrder);
+
+  inputSections.resize(inputSections.size() + totalConcats);
+  parallelFor(0, numChunks, [&](size_t c) {
+    const GatherChunk &chunk = chunks[c];
+    size_t dst = chunk.dstOffset;
+    uint32_t orderBase = chunk.orderBase;
+    uint32_t j = 0;
+    for (const SecSpan &span : chunk.spans) {
+      ConcatOutputSection *osec = chunk.osecs[span.osecId];
+      for (; j < span.end; ++j) {
+        ConcatInputSection *isec = chunk.concats[j];
+        isec->outSecOff += orderBase;
+        isec->parent = osec;
+        inputSections[dst + j] = isec;
+      }
+    }
+  });
 }
 
 static void codegenDataGenerate() {
@@ -1588,7 +1695,10 @@ static void codegenDataGenerate() {
       OutlinedHashTreeRecord localOutlineRecord;
       // Use a pointer to allow modification by the function.
       auto *data = isec->data.data();
-      localOutlineRecord.deserialize(data);
+      if (Error e = localOutlineRecord.deserialize(data, isec->data.end())) {
+        error(toString(isec) + ": " + toString(std::move(e)));
+        continue;
+      }
 
       // Merge it to the global hash tree.
       globalOutlineRecord.merge(localOutlineRecord);
@@ -1657,16 +1767,16 @@ static void prepareObjCStubs() {
     os << names->selectorName << '\0';
 
     Symbol *classSym = symtab->find(names->classSymbolName);
-    bool needsEarlyUndefinedClassRef =
-        !classSym || isa<LazyArchive>(classSym) || isa<LazyObject>(classSym);
-    // Missing symbols need a placeholder for diagnostics, and lazy symbols need
-    // extraction before markLive(). Do not call addUndefined() for DylibSymbol
-    // here: live stubs reference them later in ObjCStubsSection::addEntry(),
-    // and adding them here would mark real dylib symbols referenced before dead
-    // stripping.
-    if (needsEarlyUndefinedClassRef)
+    // Missing symbols need a placeholder for diagnostics, and a class that is
+    // defined in a lazy file needs that file loaded before markLive(). Do not
+    // call addUndefined() for DylibSymbol here: live stubs reference them later
+    // in ObjCStubsSection::addEntry(), and adding them here would mark real
+    // dylib symbols referenced before dead stripping.
+    if (!classSym) {
       classSym = symtab->addUndefined(names->classSymbolName, /*file=*/nullptr,
                                       /*isWeakRef=*/false);
+      loadInputs();
+    }
     in.objcStubs->recordClassSymbol(sym, classSym);
   }
 
@@ -1693,7 +1803,8 @@ static void referenceStubBinder() {
   bool needsStubHelper = config->outputType == MH_DYLIB ||
                          config->outputType == MH_EXECUTE ||
                          config->outputType == MH_BUNDLE;
-  if (!needsStubHelper || !symtab->find("dyld_stub_binder"))
+  if (!needsStubHelper ||
+      !(symtab->find("dyld_stub_binder") || hasDefinition("dyld_stub_binder")))
     return;
 
   // dyld_stub_binder is used by dyld to resolve lazy bindings. This code here
@@ -1704,6 +1815,7 @@ static void referenceStubBinder() {
   // StubHelperSection::setUp() adds a reference and errors out if
   // dyld_stub_binder doesn't exist in case it is actually needed.
   symtab->addUndefined("dyld_stub_binder", /*file=*/nullptr, /*isWeak=*/false);
+  loadInputs();
 }
 
 static void createAliases() {
@@ -1823,7 +1935,7 @@ static SmallVector<StringRef, 0> getAllowableClients(opt::InputArgList &args) {
 static void computeColdness() {
   TimeTraceScope timeScope("Compute coldness");
   for (InputSection *isec : inputSections) {
-    if (!isCodeSection(isec))
+    if (!isCodeSection(*isec))
       continue;
     isec->isCold =
         llvm::any_of(isec->symbols, [](Defined *sym) { return sym->isCold(); });
@@ -1855,10 +1967,11 @@ bool link(ArrayRef<const char *> argsArr, llvm::raw_ostream &stdoutOS,
     ObjCSelRefsHelper::cleanup();
 
     firstTLVDataSection = nullptr;
-    tar = nullptr;
+    macho::tar = nullptr;
     in = InStruct();
 
     resetLoadedDylibs();
+    resetLoading();
     resetOutputSegments();
     resetWriter();
     InputFile::resetIdCount();
@@ -1970,9 +2083,9 @@ bool link(ArrayRef<const char *> argsArr, llvm::raw_ostream &stdoutOS,
     Expected<std::unique_ptr<TarWriter>> errOrWriter =
         TarWriter::create(path, path::stem(path));
     if (errOrWriter) {
-      tar = std::move(*errOrWriter);
-      tar->append("response.txt", createResponseFile(args));
-      tar->append("version.txt", getLLDVersion() + "\n");
+      macho::tar = std::move(*errOrWriter);
+      macho::tar->append("response.txt", createResponseFile(args));
+      macho::tar->append("version.txt", getLLDVersion() + "\n");
     } else {
       error("--reproduce: " + toString(errOrWriter.takeError()));
     }
@@ -2100,6 +2213,7 @@ bool link(ArrayRef<const char *> argsArr, llvm::raw_ostream &stdoutOS,
       args.hasFlag(OPT_data_in_code_info, OPT_no_data_in_code_info, true);
   config->emitChainedFixups = shouldEmitChainedFixups(args);
   config->chainedFixupsPointerFormat = getChainedFixupsPointerFormat();
+  config->bindAtLoad = args.hasArg(OPT_bind_at_load);
   config->emitInitOffsets =
       (config->emitChainedFixups && !config->noFixupChainsIgnored) ||
       args.hasArg(OPT_init_offsets);
@@ -2305,6 +2419,7 @@ bool link(ArrayRef<const char *> argsArr, llvm::raw_ostream &stdoutOS,
 
   if (const Arg *arg = args.getLastArg(OPT_static, OPT_dynamic))
     config->staticLink = (arg->getOption().getID() == OPT_static);
+  config->preload = args.hasArg(OPT_preload);
 
   if (const Arg *arg =
           args.getLastArg(OPT_flat_namespace, OPT_twolevel_namespace))
@@ -2483,6 +2598,7 @@ bool link(ArrayRef<const char *> argsArr, llvm::raw_ostream &stdoutOS,
 
     initLLVM(); // must be run before any call to addFile()
     createFiles(args);
+    loadInputs();
 
     // Now that all dylibs have been loaded, search for those that should be
     // re-exported.
@@ -2504,8 +2620,6 @@ bool link(ArrayRef<const char *> argsArr, llvm::raw_ostream &stdoutOS,
         reexportHandler(arg, extensions);
     }
 
-    cl::ResetAllOptionOccurrences();
-
     // Parse LTO options.
     if (const Arg *arg = args.getLastArg(OPT_mcpu))
       parseClangOption(saver().save("-mcpu=" + StringRef(arg->getValue())),
@@ -2517,6 +2631,7 @@ bool link(ArrayRef<const char *> argsArr, llvm::raw_ostream &stdoutOS,
     }
 
     config->passPlugins = args::getStrings(args, OPT_load_pass_plugins);
+    config->passPluginArgs = args::getStrings(args, OPT_pass_plugin_arg);
 
     createSyntheticSections();
     createSyntheticSymbols();
@@ -2528,6 +2643,7 @@ bool link(ArrayRef<const char *> argsArr, llvm::raw_ostream &stdoutOS,
     handleExplicitExports();
 
     bool didCompileBitcodeFiles = compileBitcodeFiles();
+    loadInputs();
 
     resolveLCLinkerOptions();
 
@@ -2552,6 +2668,7 @@ bool link(ArrayRef<const char *> argsArr, llvm::raw_ostream &stdoutOS,
       priorityBuilder.parseOrderFile(orderFile);
 
     referenceStubBinder();
+    finishLoading();
 
     // FIXME: should terminate the link early based on errors encountered so
     // far?
@@ -2589,15 +2706,18 @@ bool link(ArrayRef<const char *> argsArr, llvm::raw_ostream &stdoutOS,
     if (config->emitInitOffsets)
       eraseInitializerSymbols();
 
+    bool mergeCategories = args.hasFlag(OPT_objc_category_merging,
+                                        OPT_no_objc_category_merging, false);
+
     // Categories are not subject to dead-strip. The __objc_catlist section is
     // marked as NO_DEAD_STRIP and that propagates into all category data.
-    if (args.hasArg(OPT_check_category_conflicts))
+    if (args.hasFlag(OPT_check_category_conflicts,
+                     OPT_no_check_category_conflicts, mergeCategories))
       objc::checkCategories();
 
     // Category merging uses "->live = false" to erase old category data, so
     // it has to run after dead-stripping (markLive).
-    if (args.hasFlag(OPT_objc_category_merging, OPT_no_objc_category_merging,
-                     false)) {
+    if (mergeCategories) {
       // FIXME: Merge arm64e categories too, as ld64 does by default. Merging
       // doesn't preserve the signing schemas in arm64e category data yet.
       if (config->arch() == AK_arm64e)
@@ -2613,7 +2733,8 @@ bool link(ArrayRef<const char *> argsArr, llvm::raw_ostream &stdoutOS,
     foldIdenticalLiterals();
     if (config->icfLevel != ICFLevel::none) {
       if (config->icfLevel == ICFLevel::safe ||
-          config->icfLevel == ICFLevel::safe_thunks)
+          config->icfLevel == ICFLevel::safe_thunks ||
+          config->icfLevel == ICFLevel::relaxed_thunks)
         markAddrSigSymbols();
       foldIdenticalSections(/*onlyCfStrings=*/false);
     } else if (config->dedupStrings) {

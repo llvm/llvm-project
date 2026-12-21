@@ -53,7 +53,7 @@ jobs:
     timeout-minutes: 20
     runs-on: ubuntu-26.04
     container:
-      image: 'ghcr.io/llvm/libc-ubuntu-26.04:latest@sha256:589c2eae73af31daa0b82b074da719f7fe8ffa87ea0b58f128770a826a16619d'
+      image: 'ghcr.io/llvm/libc-ubuntu-26.04:latest@sha256:3e1b8bb36de5fd67099023a1ef19cd4028dc78bb8162cc7cd30838deebc46c72'
     strategy:
       fail-fast: false # If one arch fails, let the other finish
       matrix:
@@ -126,7 +126,7 @@ jobs:
     timeout-minutes: 20
     runs-on: ubuntu-26.04
     container:
-      image: 'ghcr.io/llvm/libc-ubuntu-26.04:latest@sha256:589c2eae73af31daa0b82b074da719f7fe8ffa87ea0b58f128770a826a16619d'
+      image: 'ghcr.io/llvm/libc-ubuntu-26.04:latest@sha256:3e1b8bb36de5fd67099023a1ef19cd4028dc78bb8162cc7cd30838deebc46c72'
     strategy:
       fail-fast: false # If one arch fails, let the other finish
       matrix:

@@ -390,11 +390,11 @@ void memset_address_of_operator() {
   memset(&i, 0, sizeof i);
   memset(&(i), 0, sizeof(i));
   memset(&(i), 0, sizeof i);
+  memset(&i, 0, sizeof(int));
 
   // memory-safe but considered unsafe by the check
   memset(&i, 0, 0); // expected-warning{{function 'memset' is unsafe}}
   memset(&i, 0, 1); // expected-warning{{function 'memset' is unsafe}}
-  memset(&i, 0, sizeof(int)); // expected-warning{{function 'memset' is unsafe}}
   memset(&(++i), 0, sizeof(i)); // expected-warning{{function 'memset' is unsafe}}
 
   // unsafe
@@ -410,15 +410,118 @@ void memset_address_of_function() {
   memset(std::addressof(i), 0, sizeof i);
   memset(std::addressof((i)), 0, sizeof(i));
   memset(std::addressof((i)), 0, sizeof i);
+  memset(std::addressof(i), 0, sizeof(int));
 
   // memory-safe but considered unsafe by the check
   memset(std::addressof(i), 0, 0); // expected-warning{{function 'memset' is unsafe}}
   memset(std::addressof(i), 0, 1); // expected-warning{{function 'memset' is unsafe}}
-  memset(std::addressof(i), 0, sizeof(int)); // expected-warning{{function 'memset' is unsafe}}
   memset(std::addressof(++i), 0, sizeof(i)); // expected-warning{{function 'memset' is unsafe}}
 
   // unsafe
   memset(std::addressof(i), 0, 10); // expected-warning{{function 'memset' is unsafe}}
+}
+
+struct MemsetStruct {
+  int a;
+  char b;
+};
+
+struct OtherMemsetStruct {
+  int a;
+  char b;
+};
+
+void memset_sizeof_type() {
+  int i = 0;
+  MemsetStruct s;
+  int arr[4];
+  int mat[2][3];
+  int *p = &i;
+  const int *cp = &i;
+
+  // memory-safe and considered safe by the check
+  memset(&i, 0, sizeof(int));
+  memset(&i, 0xff, (sizeof(int)));
+  memset(&i, 0, sizeof(const int));
+  memset(&i, 0, sizeof(int &));
+  memset(&i, 0, sizeof(decltype(i)));
+  memset(&i, 0, sizeof(decltype((i))));
+  memset(&s, 0, sizeof(MemsetStruct));
+  memset(&s, 0, sizeof(const MemsetStruct));
+  memset(&arr, 0, sizeof(int[4]));
+  memset(&arr, 0, sizeof(const int[4]));
+  memset(&arr, 0, sizeof(const int (&)[4]));
+  memset(&mat, 0, sizeof(int[2][3]));
+  memset(&mat, 0, sizeof(const int[2][3]));
+  memset(&p, 0, sizeof(int *));
+  memset(&p, 0, sizeof(int *const));
+  memset(&cp, 0, sizeof(const int *));
+
+  // type mismatches and other forms considered unsafe by the check
+  memset(&i, 0, sizeof(unsigned int)); // expected-warning{{function 'memset' is unsafe}}
+  memset(&s, 0, sizeof(OtherMemsetStruct)); // expected-warning{{function 'memset' is unsafe}}
+  memset(&arr, 0, sizeof(int[2])); // expected-warning{{function 'memset' is unsafe}}
+  memset(&mat, 0, sizeof(int[2][4])); // expected-warning{{function 'memset' is unsafe}}
+  memset(p, 0, sizeof(int)); // expected-warning{{function 'memset' is unsafe}}
+  memset(&p, 0, sizeof(int)); // expected-warning{{function 'memset' is unsafe}}
+  memset(&(*p), 0, sizeof(int)); // expected-warning{{function 'memset' is unsafe}}
+  memset(&p, 0, sizeof(const int *)); // expected-warning{{function 'memset' is unsafe}}
+  memset(&(++i), 0, sizeof(int)); // expected-warning{{function 'memset' is unsafe}}
+}
+
+void memset_sizeof_type_alias() {
+  using MyInt = int;
+  typedef const int &ConstIntRef;
+  typedef struct MemsetStruct MemsetStructAlias;
+  int i = 0;
+  MyInt m = 0;
+  MemsetStruct s;
+
+  memset(&m, 0, sizeof(int));
+  memset(&i, 0, sizeof(MyInt));
+  memset(&i, 0, sizeof(ConstIntRef));
+  memset(&s, 0, sizeof(MemsetStructAlias));
+}
+
+void memset_sizeof_type_ref(MemsetStruct &ref) {
+  memset(&ref, 0, sizeof(MemsetStruct));
+  memset(&ref, 0, sizeof(MemsetStruct &));
+  memset(&ref, 0, sizeof(const MemsetStruct &));
+  memset(&ref, 0, sizeof(OtherMemsetStruct)); // expected-warning{{function 'memset' is unsafe}}
+}
+
+void memset_sizeof_type_decayed_param(int arr[4]) {
+  memset(&arr, 0, sizeof(int *));
+  memset(&arr, 0, sizeof(int[4])); // expected-warning{{function 'memset' is unsafe}}
+}
+
+template <typename T, typename U = T>
+void memset_sizeof_type_tmpl(T &ref) {
+  T local;
+  memset(&local, 0, sizeof(T));
+  memset(&local, 0, sizeof(U)); // expected-warning{{function 'memset' is unsafe}}
+  memset(&ref, 0, sizeof(U)); // expected-warning{{function 'memset' is unsafe}}
+  memset(&local, 0, sizeof(const U &)); // expected-warning{{function 'memset' is unsafe}}
+}
+
+void memset_sizeof_type_tmpl_inst() {
+  int i = 0;
+  MemsetStruct s;
+  memset_sizeof_type_tmpl(i);
+  memset_sizeof_type_tmpl(s);
+  memset_sizeof_type_tmpl<int, unsigned int>(i); // expected-note{{in instantiation of function template specialization 'memset_sizeof_type_tmpl<int, unsigned int>' requested here}}
+}
+
+void memset_sizeof_type_dependent() {
+  // Inside an uninstantiated generic lambda in a non-dependent function, the
+  // `sizeof` type arguments (`T` and `int[N]`) are dependent types and are
+  // therefore considered unsafe.
+  auto generic_lambda = []<typename T, size_t N>() {
+    int i = 0;
+    int arr[4];
+    memset(&i, 0, sizeof(T)); // expected-warning{{function 'memset' is unsafe}}
+    memset(&arr, 0, sizeof(int[N])); // expected-warning{{function 'memset' is unsafe}}
+  };
 }
 
 // Unknown `memset`s with more or less parameters.
@@ -439,11 +542,13 @@ void builtin_memset() {
 
   // memory-safe and considered safe by the check
   __builtin_memset(&i, 0, sizeof(i));
+  __builtin_memset(&i, 0, sizeof(int));
 
   // may be memory-safe but considered unsafe by the check
   __builtin_memset(&i, 0 , 4); // expected-warning{{function '__builtin_memset' is unsafe}}
   __builtin___memset_chk(&i, 0 , 4, 4); // expected-warning{{function '__builtin___memset_chk' is unsafe}}
   __builtin___memset_chk(&i, 0 , sizeof(i), sizeof(i)); // expected-warning{{function '__builtin___memset_chk' is unsafe}}
+  __builtin___memset_chk(&i, 0, sizeof(int), sizeof(int)); // expected-warning{{function '__builtin___memset_chk' is unsafe}}
 }
 
 namespace ms {
@@ -473,6 +578,7 @@ void qualified_std_memset() {
 
   // memory-safe and considered safe by the check
   std::memset(&i, 0, sizeof(i));
+  std::memset(&i, 0, sizeof(int));
 
   // unsafe
   std::memset(&i, 0 , 10); // expected-warning{{function 'memset' is unsafe}}
