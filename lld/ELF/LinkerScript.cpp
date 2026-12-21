@@ -474,14 +474,13 @@ bool InputSectionDescription::matchesFile(const InputFile &file) const {
     return true;
 
   if (!matchesFileCache || matchesFileCache->first != &file) {
-    if (matchType == MatchType::WholeArchive) {
-      matchesFileCache.emplace(&file, filePat.match(file.archiveName));
-    } else {
-      if (matchType == MatchType::ArchivesExcluded && !file.archiveName.empty())
-        matchesFileCache.emplace(&file, false);
-      else
-        matchesFileCache.emplace(&file, filePat.match(file.getNameForScript()));
-    }
+    bool matched;
+    if (matchType == MatchType::WholeArchive)
+      matched = filePat.match(file.archiveName);
+    else
+      matched = (matchType == MatchType::Trivial || file.archiveName.empty()) &&
+                filePat.match(file.getNameForScript());
+    matchesFileCache.emplace(&file, matched);
   }
 
   return matchesFileCache->second;
