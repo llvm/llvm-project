@@ -1059,6 +1059,35 @@ exit:                                             ; preds = %loop
   ret void
 }
 
+; Make sure we drop the poison-generating flags on the phi.
+define void @fold_phi_drop_phi_flags(float %init, float %n) {
+; CHECK-LABEL: define void @fold_phi_drop_phi_flags(
+; CHECK-SAME: float [[INIT:%.*]], float [[N:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*]]:
+; CHECK-NEXT:    [[INIT_FR:%.*]] = freeze float [[INIT]]
+; CHECK-NEXT:    br label %[[LOOP:.*]]
+; CHECK:       [[LOOP]]:
+; CHECK-NEXT:    [[I:%.*]] = phi nnan ninf float [ [[INIT_FR]], %[[ENTRY]] ], [ [[I_NEXT:%.*]], %[[LOOP]] ]
+; CHECK-NEXT:    [[I_NEXT]] = fadd float [[I]], 1.000000e+00
+; CHECK-NEXT:    [[COND:%.*]] = fcmp oeq float [[I_NEXT]], [[N]]
+; CHECK-NEXT:    br i1 [[COND]], label %[[LOOP]], label %[[EXIT:.*]]
+; CHECK:       [[EXIT]]:
+; CHECK-NEXT:    ret void
+;
+entry:
+  br label %loop
+
+loop:
+  %i = phi nnan ninf float [ %init, %entry ], [ %i.next, %loop ]
+  %i.fr = freeze float %i
+  %i.next = fadd nnan ninf float %i.fr, 1.0
+  %cond = fcmp oeq float %i.next, %n
+  br i1 %cond, label %loop, label %exit
+
+exit:
+  ret void
+}
+
 define void @fold_phi_non_add(i32 %init, i32 %n) {
 ; CHECK-LABEL: define void @fold_phi_non_add(
 ; CHECK-SAME: i32 [[INIT:%.*]], i32 [[N:%.*]]) {
