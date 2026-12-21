@@ -3064,6 +3064,15 @@ libc_math_function(
 )
 
 libc_math_function(
+    name = "roundf80",
+    additional_deps = [
+        "//libc/src/__support/CPP:bit",
+        "//libc/src/__support/FPUtil:float80",
+        "//libc/src/__support/math:roundf80",
+    ],
+)
+
+libc_math_function(
     name = "roundeven",
     additional_deps = [
         "//libc/src/__support/math:roundeven",

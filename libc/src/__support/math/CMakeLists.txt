@@ -6,7 +6,7 @@ add_header_library(
     acos.h
   DEPENDS
     .asin_utils
-    libc.src.__support.FPUtil.double_double
+    libc.src.__support.PUtil.double_double
     libc.src.__support.FPUtil.dyadic_float
     libc.src.__support.FPUtil.fenv_impl
     libc.src.__support.FPUtil.fp_bits
@@ -2741,6 +2741,16 @@ add_header_library(
     libc.src.__support.macros.config
   FLAGS
     ROUND_OPT
+)
+
+add_header_library(
+  roundf80
+  HDRS
+    roundf80.h
+  DEPENDS
+    libc.src.__support.FPUtil.float80
+    libc.src.__support.FPUtil.nearest_integer_operations
+    libc.src.__support.macros.config
 )
 
 add_header_library(

@@ -2996,6 +2996,16 @@ libc_support_library(
 )
 
 libc_support_library(
+    name = "roundf80",
+    hdrs = ["roundf80.h"],
+    deps = [
+        "//libc/src/__support/FPUtil:float80",
+        "//libc/src/__support/FPUtil:nearest_integer_operations",
+        "//libc/src/__support/macros:config",
+    ],
+)
+
+libc_support_library(
     name = "roundl",
     hdrs = ["roundl.h"],
     deps = [

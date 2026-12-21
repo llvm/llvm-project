@@ -728,6 +728,7 @@ TEST(LlvmLibcSharedMathTest, AllFloat80) {
                                  Float80(0.0), Float80(0.0)));
   EXPECT_FP_EQ(Float80(0.0),
                LIBC_NAMESPACE::shared::fdimf80(Float80(0.0), Float80(0.0)));
+  EXPECT_FP_EQ(Float80(0.0), LIBC_NAMESPACE::shared::roundf80(Float80(0.0)));
   Float80 totalorderf80_x = Float80(0.0);
   Float80 totalorderf80_y = Float80(0.0);
   EXPECT_EQ(1, LIBC_NAMESPACE::shared::totalorderf80(&totalorderf80_x,

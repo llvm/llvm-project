@@ -751,6 +751,17 @@ add_entrypoint_object(
 )
 
 add_entrypoint_object(
+  roundf80
+  SRCS
+    roundf80.cpp
+  HDRS
+    ../roundf80.h
+  DEPENDS
+    libc.src.__support.CPP.bit
+    libc.src.__support.math.roundf80
+)
+
+add_entrypoint_object(
   roundf16
   SRCS
     roundf16.cpp

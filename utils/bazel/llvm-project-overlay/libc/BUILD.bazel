@@ -936,6 +936,7 @@ alias(
         "roundl",
         "roundf128",
         "roundf16",
+        "roundf80",
         "roundeven",
         "roundevenf",
         "roundevenl",

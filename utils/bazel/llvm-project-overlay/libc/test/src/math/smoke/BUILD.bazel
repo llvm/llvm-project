@@ -2263,6 +2263,14 @@ math_test(
 )
 
 math_test(
+    name = "roundf80",
+    hdrs = ["RoundTest.h"],
+    deps = [
+        "//libc/src/__support/FPUtil:float80",
+    ],
+)
+
+math_test(
     name = "scalbn",
     hdrs = [
         "LdExpTest.h",

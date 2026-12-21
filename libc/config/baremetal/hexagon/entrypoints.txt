@@ -573,6 +573,7 @@ set(TARGET_LIBM_ENTRYPOINTS
     libc.src.math.roundevenf
     libc.src.math.roundevenl
     libc.src.math.roundf
+    libc.src.math.roundf80
     libc.src.math.roundl
     libc.src.math.scalbln
     libc.src.math.scalblnf

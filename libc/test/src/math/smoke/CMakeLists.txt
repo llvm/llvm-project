@@ -919,6 +919,20 @@ add_fp_unittest(
 )
 
 add_fp_unittest(
+  roundf80_test
+  SUITE
+    libc-math-smoke-tests
+  SRCS
+    roundf80_test.cpp
+  HDRS
+    RoundTest.h
+  DEPENDS
+    libc.src.math.roundf80
+    libc.src.__support.FPUtil.float80
+    libc.src.__support.FPUtil.fp_bits
+)
+
+add_fp_unittest(
   roundbf16_test
   SUITE
     libc-math-smoke-tests
