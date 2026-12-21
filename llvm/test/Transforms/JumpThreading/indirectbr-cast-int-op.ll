@@ -69,3 +69,38 @@ bb2:
 bb3:
   ret void
 }
+
+; The known block address is found through an addrspacecast, so it has a
+; different type than the indirectbr operand and can't replace its other uses.
+define void @addrspacecast_blockaddress(i1 %b, ptr addrspace(1) %out) {
+; CHECK-LABEL: @addrspacecast_blockaddress(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    br i1 [[B:%.*]], label [[BB:%.*]], label [[BB_THREAD:%.*]]
+; CHECK:       bb.thread:
+; CHECK-NEXT:    store ptr addrspace(1) addrspacecast (ptr blockaddress(@addrspacecast_blockaddress, [[BB1:%.*]]) to ptr addrspace(1)), ptr addrspace(1) [[OUT:%.*]], align 8
+; CHECK-NEXT:    br label [[BB1]]
+; CHECK:       bb:
+; CHECK-NEXT:    [[NOT:%.*]] = xor i1 true, true
+; CHECK-NEXT:    [[SEL:%.*]] = select i1 [[NOT]], ptr addrspace(1) addrspacecast (ptr blockaddress(@addrspacecast_blockaddress, [[BB1]]) to ptr addrspace(1)), ptr addrspace(1) addrspacecast (ptr blockaddress(@addrspacecast_blockaddress, [[BB2:%.*]]) to ptr addrspace(1))
+; CHECK-NEXT:    store ptr addrspace(1) [[SEL]], ptr addrspace(1) [[OUT]], align 8
+; CHECK-NEXT:    br label [[BB2]]
+; CHECK:       bb1:
+; CHECK-NEXT:    ret void
+; CHECK:       bb2:
+; CHECK-NEXT:    ret void
+;
+entry:
+  br i1 %b, label %pred, label %bb
+pred:
+  br label %bb
+bb:
+  %phi = phi i1 [ true, %pred ], [ false, %entry ]
+  %not = xor i1 %phi, true
+  %sel = select i1 %not, ptr addrspace(1) addrspacecast (ptr blockaddress(@addrspacecast_blockaddress, %bb1) to ptr addrspace(1)), ptr addrspace(1) addrspacecast (ptr blockaddress(@addrspacecast_blockaddress, %bb2) to ptr addrspace(1))
+  store ptr addrspace(1) %sel, ptr addrspace(1) %out
+  indirectbr ptr addrspace(1) %sel, [label %bb1, label %bb2]
+bb1:
+  ret void
+bb2:
+  ret void
+}
