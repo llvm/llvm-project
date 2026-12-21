@@ -1159,14 +1159,15 @@ std::optional<ConstGlobalLoad> ConstGlobalLoad::fromLoadInst(LoadInst *LI) {
   // outs() << "Offset=" << Offset << "\n";
   // outs() << "Stride=" << Stride << "\n";
 
-  int64_t I1 = divideFloorSigned(int64_t(GlobalSize.getFixedValue()) -
-                                     int64_t(EltSize.getFixedValue()) - Offset,
-                                 StrideZeroExt);
+  int64_t ElementCount = std::max<int64_t>(
+      0, divideFloorSigned(int64_t(GlobalSize.getFixedValue()) -
+                               int64_t(EltSize.getFixedValue()) - Offset,
+                           StrideZeroExt) +
+             1);
 
   // outs() << "I1=" << I1 << "\n";
   // outs() << "I2=" << I2 << "\n";
 
-  int64_t ElementCount = std::max<int64_t>(0, I1 + 1);
   int64_t EndIdx = StartIdx + ElementCount;
 
   // outs() << "ElementCount=" << ElementCount << "\n";
