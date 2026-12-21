@@ -881,6 +881,10 @@ SPIRVTypeInst SPIRVGlobalRegistry::getOpTypeVectorImpl(
            "Invalid vector element type");
   }
 
+  // OpTypeVectorIdEXT requires a scalar Component Type.
+  if (ElemType.isPointer())
+    IsLongVectorEXT = false;
+
   return createConstOrTypeAtFunctionEntry(
       MIRBuilder, [&](MachineIRBuilder &MIRBuilder) {
         unsigned Op =
