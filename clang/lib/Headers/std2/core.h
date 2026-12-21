@@ -2904,6 +2904,79 @@ bool less_than(const T^ a, const T^ b) safe {
 } // namespace detail
 
 ////////////////////////////////////////////////////////////////////////////////
+// Lossy decoding
+
+// The code units as UTF-8 text, with each maximal subpart of an ill-formed
+// sequence replaced by U+FFFD, the Unicode standard's recommended practice
+// (Rust's String::from_utf8_lossy). A truncated sequence is one replacement;
+// a byte that can't start or continue one is one replacement each.
+template<class CharT>
+requires(sizeof(CharT) == 1)
+basic_string<CharT> string_from_utf8_lossy(const [CharT; dyn]^ units) safe {
+  using no_utf_check = typename basic_string_view<CharT>::no_utf_check;
+  basic_string<CharT> out{};
+  std::size_t n = (*units)~length;
+  std::size_t i = 0;
+  // The start of the well-formed units not yet appended.
+  std::size_t run = 0;
+  while (i < n) {
+    unsigned b = static_cast<unsigned char>(units[i]);
+    if (b < 0x80) {
+      ++i;
+      continue;
+    }
+    // The length of the sequence b starts, and the range its second unit
+    // must be in (which excludes overlong forms, surrogates and values
+    // above U+10FFFF); 0 if b can't start one.
+    std::size_t len = 0;
+    unsigned lo = 0x80, hi = 0xBF;
+    if (b >= 0xC2 && b <= 0xDF) {
+      len = 2;
+    } else if (b >= 0xE0 && b <= 0xEF) {
+      len = 3;
+      if (b == 0xE0) lo = 0xA0;
+      if (b == 0xED) hi = 0x9F;
+    } else if (b >= 0xF0 && b <= 0xF4) {
+      len = 4;
+      if (b == 0xF0) lo = 0x90;
+      if (b == 0xF4) hi = 0x8F;
+    }
+    std::size_t j = 1;
+    if (len != 0 && i + 1 < n) {
+      unsigned second = static_cast<unsigned char>(units[i + 1]);
+      if (second >= lo && second <= hi) {
+        j = 2;
+        while (j < len && i + j < n &&
+               (static_cast<unsigned char>(units[i + j]) & 0xC0) == 0x80)
+          ++j;
+      }
+    }
+    if (len != 0 && j == len) {
+      i += len;
+      continue;
+    }
+    if (i > run) {
+      unsafe {
+        mut out.append(basic_string_view<CharT>(
+          slice_from_raw_parts((*units)~as_pointer + run, i - run),
+          no_utf_check{}));
+      }
+    }
+    mut out.push(char32_t(0xFFFD));
+    i += j;
+    run = i;
+  }
+  if (n > run) {
+    unsafe {
+      mut out.append(basic_string_view<CharT>(
+        slice_from_raw_parts((*units)~as_pointer + run, n - run),
+        no_utf_check{}));
+    }
+  }
+  return out;
+}
+
+////////////////////////////////////////////////////////////////////////////////
 // vector.h
 
 

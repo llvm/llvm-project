@@ -40,13 +40,148 @@
 
 #include <std2/core.h>
 
+#include <span>
 #include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
 
 namespace std2 {
 
-// Prints a std::string and a line feed.
+// Prints a std::string and a line feed. All of its bytes are written,
+// including any null bytes.
 inline void println(const std::string^ s) noexcept safe {
-  unsafe { printf("%s\n", s->c_str()); }
+  unsafe {
+    std::fwrite(s->data(), 1, s->size(), stdout);
+    std::fputc('\n', stdout);
+  }
+}
+
+////////////////////////////////////////////////////////////////////////////////
+// Text
+//
+// A std2 string always holds well-formed UTF; a std::string holds any code
+// units. Converting into std2 checks them, or replaces what is ill-formed;
+// converting out of std2 never fails.
+
+// A copy of the text if it is well-formed UTF, or none (Rust's
+// String::from_utf8). A borrow of a live std::string is always valid to
+// read, so this is safe.
+template<class CharT>
+optional<basic_string<CharT>> from_std(const std::basic_string<CharT>^ s) safe {
+  unsafe {
+    const [CharT; dyn]^ units = slice_from_raw_parts(s->data(), s->size());
+  }
+  optional<basic_string_view<CharT>> text = checked_string_view(units);
+  if (text.is_none()) return .none;
+  return .some(basic_string<CharT>((rel text).or_panic()));
+}
+
+// The same for a std::basic_string_view. Not safe: a std::string_view has
+// no lifetime, so nothing shows that the text it points to still exists.
+// Precondition: the view's characters are alive and not being written.
+template<class CharT>
+optional<basic_string<CharT>> from_std(std::basic_string_view<CharT> s) {
+  const [CharT; dyn]^ units = slice_from_raw_parts(s.data(), s.size());
+  optional<basic_string_view<CharT>> text = checked_string_view(units);
+  if (text.is_none()) return .none;
+  return .some(basic_string<CharT>((rel text).or_panic()));
+}
+
+// A copy of the text with each ill-formed part replaced by U+FFFD (Rust's
+// String::from_utf8_lossy). UTF-8 only.
+template<class CharT>
+requires(sizeof(CharT) == 1)
+basic_string<CharT> from_std_lossy(const std::basic_string<CharT>^ s) safe {
+  unsafe {
+    const [CharT; dyn]^ units = slice_from_raw_parts(s->data(), s->size());
+  }
+  return string_from_utf8_lossy(units);
+}
+
+// A std::basic_string holding a copy of the text.
+template<class CharT>
+std::basic_string<CharT> to_std(const basic_string<CharT>^ s) safe {
+  unsafe { return std::basic_string<CharT>(s->data(), s->size()); }
+}
+
+template<class CharT>
+std::basic_string<CharT> to_std(basic_string_view<CharT> s) safe {
+  unsafe { return std::basic_string<CharT>(s.data(), s.size()); }
+}
+
+// A std::basic_string_view of the same text. Making it is safe, as making
+// a raw pointer is; it carries no lifetime, so using it is not, and it
+// must not be used after the text is changed or destroyed.
+template<class CharT>
+std::basic_string_view<CharT> to_std_view(basic_string_view<CharT> s) safe {
+  unsafe { return std::basic_string_view<CharT>(s.data(), s.size()); }
+}
+
+////////////////////////////////////////////////////////////////////////////////
+// Vectors
+//
+// The elements are moved with T's move constructor, which std::vector
+// requires of its elements anyway; a type that only relocates, such as a
+// std2 container, can't be an element of a std::vector.
+
+// The elements of v, moved out in order. v is left empty, with its
+// capacity.
+template<class T>
+vector<T> from_std(std::vector<T>^ v) safe {
+  unsafe {
+    std::size_t n = v->size();
+    vector<T> out = vector<T>::with_capacity(n);
+    for (std::size_t i = 0; i < n; ++i)
+      mut out.push_back(T(std::move((*v)[i])));
+    mut v->clear();
+    return out;
+  }
+}
+
+// The elements of v, moved into a std::vector in order.
+template<class T>
+std::vector<T> to_std(vector<T> v) safe {
+  unsafe {
+    std::vector<T> out;
+    mut out.reserve(v.size());
+    for (T t : rel v)
+      mut out.push_back(std::move(t));
+    return out;
+  }
+}
+
+////////////////////////////////////////////////////////////////////////////////
+// Spans
+
+// A std::span of the elements. Making it is safe, as making a raw pointer
+// is; it carries no lifetime, so using it is not, and it must not be used
+// after the elements are moved or destroyed, or while a mutable borrow of
+// them is in use elsewhere.
+template<class T>
+std::span<const T> to_std(const [T; dyn]^ s) safe {
+  unsafe { return std::span<const T>((*s)~as_pointer, (*s)~length); }
+}
+
+template<class T>
+requires(!__is_const(T))
+std::span<T> to_std([T; dyn]^ s) safe {
+  unsafe { return std::span<T>((*s)~as_pointer, (*s)~length); }
+}
+
+// A slice of the span's elements, borrowed for /a. Not safe, as
+// slice_from_raw_parts isn't. Preconditions: the elements are alive and
+// initialized for the whole of /a, and nothing else writes them during /a
+// (for the mutable form, nothing else reads them either).
+template<class T>
+auto from_std/(a)(std::span<const T> s) -> const [T; dyn]^/a {
+  return slice_from_raw_parts(s.data(), s.size());
+}
+
+template<class T>
+requires(!__is_const(T))
+auto from_std/(a)(std::span<T> s) -> [T; dyn]^/a {
+  return slice_from_raw_parts(s.data(), s.size());
 }
 
 } // namespace std2
