@@ -256,18 +256,18 @@ LLVM_ABI LinearExpression decomposeLinearExpression(const DataLayout &DL,
 /// access the global.
 class ConstGlobalLoad {
   LinearExpression Expr;
-  int64_t StartIdx;
-  int64_t EndIdx;
+  int64_t OffsetIdx;
+  int64_t ElementCount;
   Type *EltTy;
 
   /// The load is UB at offsets to the global that are not a multiple of this.
   Align OffsetAlign;
 
-  ConstGlobalLoad(const DataLayout &DL, LinearExpression Expr, int64_t StartIdx,
-                  int64_t EndIdx, GlobalVariable *GV, Type *EltTy,
-                  Align OffsetAlign)
-      : Expr(std::move(Expr)), StartIdx(StartIdx), EndIdx(EndIdx), EltTy(EltTy),
-        OffsetAlign(OffsetAlign) {}
+  ConstGlobalLoad(const DataLayout &DL, LinearExpression Expr,
+                  int64_t OffsetIdx, int64_t ElementCount, GlobalVariable *GV,
+                  Type *EltTy, Align OffsetAlign)
+      : Expr(std::move(Expr)), OffsetIdx(OffsetIdx), ElementCount(ElementCount),
+        EltTy(EltTy), OffsetAlign(OffsetAlign) {}
 
 public:
   /// Analyze a load instruction to a linear expression that loads from a
@@ -286,15 +286,11 @@ public:
   /// the load size, e.g. when the global is indexed with byte offsets.
   LLVM_ABI Constant *getElementAt(uint64_t Idx) const;
 
-  int64_t getStartIdx() const { return StartIdx; }
-
-  int64_t getEndIdx() const { return EndIdx; }
-
   /// Number of elements that can be read from the global, including the
   /// misaligned ones that `getElementAt` returns poison for.
   ///
   /// 0 means the `load` is UB.
-  uint64_t getElementCount() const { return EndIdx - StartIdx; }
+  uint64_t getElementCount() const { return ElementCount; }
 
   /// Build the canonicalized index that will index the global without
   /// wrapping.

@@ -1169,9 +1169,6 @@ std::optional<ConstGlobalLoad> ConstGlobalLoad::fromLoadInst(LoadInst *LI) {
   // outs() << "I1=" << I1 << "\n";
   // outs() << "I2=" << I2 << "\n";
 
-  int64_t StartIdx = -OffsetIdx;
-  int64_t EndIdx = StartIdx + ElementCount;
-
   // outs() << "ElementCount=" << ElementCount << "\n";
   // outs() << "EndIdx=" << EndIdx << "\n";
 
@@ -1189,12 +1186,12 @@ std::optional<ConstGlobalLoad> ConstGlobalLoad::fromLoadInst(LoadInst *LI) {
   // that may be defined.
   Align OffsetAlign = std::min(LI->getAlign(), GV->getPointerAlignment(DL));
 
-  return ConstGlobalLoad(DL, Expr, StartIdx, EndIdx, GV, EltTy,
+  return ConstGlobalLoad(DL, Expr, OffsetIdx, ElementCount, GV, EltTy,
                          OffsetAlign);
 }
 
 Constant *ConstGlobalLoad::getElementAt(uint64_t Idx) const {
-  APInt Offset = Expr.Offset + (Expr.Scale * Idx);
+  APInt Offset = Expr.Offset + ((int64_t(Idx) - OffsetIdx) * Expr.Scale);
   if (!isAligned(OffsetAlign, Offset.getZExtValue()))
     return PoisonValue::get(EltTy);
   GlobalVariable *GV = cast<GlobalVariable>(Expr.BasePtr);
@@ -1214,6 +1211,9 @@ Value *ConstGlobalLoad::buildCanonicalIndex(IRBuilderBase &Builder) const {
   // `countr_zero(Stride)` bits of `Idx`. Since `fromLoadInst` only accepts
   // power-of-two strides in this case, `CanonicalIdx * Stride` doesn't wrap.
   Value *Idx = Expr.Index;
+  if (OffsetIdx != 0)
+    Idx = Builder.CreateAdd(Idx,
+                            ConstantInt::getSigned(Idx->getType(), OffsetIdx));
   unsigned Shift = Expr.Scale.countr_zero();
   if (Expr.Flags.hasNoUnsignedWrap() || Expr.Flags.hasNoUnsignedSignedWrap() ||
       Shift == 0)
