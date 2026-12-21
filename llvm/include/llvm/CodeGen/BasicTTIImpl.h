@@ -601,6 +601,8 @@ public:
     });
     if (NumFoldable == 0)
       return TTI::TCC_Free;
+    // Each foldable recurrence lets LSR eliminate its per-iteration backedge
+    // increment (a scalar add of type Ty).
     return thisT()->getArithmeticInstrCost(Instruction::Add, Ty, CostKind) *
            NumFoldable;
   }
