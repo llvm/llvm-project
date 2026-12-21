@@ -1183,3 +1183,146 @@ join:
   %s0 = select i1 %c0, i8 %u0, i8 %s1
   ret i8 %s0
 }
+
+define i32 @unflattened_fallback_with_leftover(ptr readonly %mode) {
+; CHECK-LABEL: define i32 @unflattened_fallback_with_leftover(
+; CHECK-SAME: ptr readonly [[MODE:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[TMP0:%.*]] = load <4 x i32>, ptr [[MODE]], align 4
+; CHECK-NEXT:    [[V0:%.*]] = load i32, ptr [[MODE]], align 4
+; CHECK-NEXT:    [[TMP1:%.*]] = icmp eq <4 x i32> [[TMP0]], splat (i32 1)
+; CHECK-NEXT:    [[TMP2:%.*]] = icmp eq <4 x i32> [[TMP0]], splat (i32 2)
+; CHECK-NEXT:    [[TMP3:%.*]] = select <4 x i1> [[TMP2]], <4 x i32> <i32 16, i32 32, i32 64, i32 128>, <4 x i32> zeroinitializer
+; CHECK-NEXT:    [[TMP4:%.*]] = select <4 x i1> [[TMP1]], <4 x i32> <i32 1, i32 2, i32 4, i32 8>, <4 x i32> [[TMP3]]
+; CHECK-NEXT:    [[CMP3:%.*]] = icmp eq i32 [[V0]], 3
+; CHECK-NEXT:    [[EXTRA:%.*]] = select i1 [[CMP3]], i32 256, i32 0
+; CHECK-NEXT:    [[TMP5:%.*]] = call i32 @llvm.vector.reduce.or.v4i32(<4 x i32> [[TMP4]])
+; CHECK-NEXT:    [[OP_RDX:%.*]] = or disjoint i32 [[TMP5]], [[EXTRA]]
+; CHECK-NEXT:    ret i32 [[OP_RDX]]
+;
+entry:
+  %v0 = load i32, ptr %mode, align 4
+  %cmp1.0 = icmp eq i32 %v0, 1
+  %cmp2.0 = icmp eq i32 %v0, 2
+  %inner.0 = select i1 %cmp2.0, i32 16, i32 0
+  %outer.0 = select i1 %cmp1.0, i32 1, i32 %inner.0
+  %p1 = getelementptr inbounds nuw i8, ptr %mode, i64 4
+  %v1 = load i32, ptr %p1, align 4
+  %cmp1.1 = icmp eq i32 %v1, 1
+  %cmp2.1 = icmp eq i32 %v1, 2
+  %inner.1 = select i1 %cmp2.1, i32 32, i32 0
+  %outer.1 = select i1 %cmp1.1, i32 2, i32 %inner.1
+  %or.1 = or disjoint i32 %outer.1, %outer.0
+  %p2 = getelementptr inbounds nuw i8, ptr %mode, i64 8
+  %v2 = load i32, ptr %p2, align 4
+  %cmp1.2 = icmp eq i32 %v2, 1
+  %cmp2.2 = icmp eq i32 %v2, 2
+  %inner.2 = select i1 %cmp2.2, i32 64, i32 0
+  %outer.2 = select i1 %cmp1.2, i32 4, i32 %inner.2
+  %or.2 = or disjoint i32 %outer.2, %or.1
+  %p3 = getelementptr inbounds nuw i8, ptr %mode, i64 12
+  %v3 = load i32, ptr %p3, align 4
+  %cmp1.3 = icmp eq i32 %v3, 1
+  %cmp2.3 = icmp eq i32 %v3, 2
+  %inner.3 = select i1 %cmp2.3, i32 128, i32 0
+  %outer.3 = select i1 %cmp1.3, i32 8, i32 %inner.3
+  %or.3 = or disjoint i32 %outer.3, %or.2
+  %cmp3 = icmp eq i32 %v0, 3
+  %extra = select i1 %cmp3, i32 256, i32 0
+  %or.4 = or disjoint i32 %extra, %or.3
+  ret i32 %or.4
+}
+
+define i32 @unflattened_fallback_unprofitable(ptr readonly %mode) {
+; CHECK-LABEL: define i32 @unflattened_fallback_unprofitable(
+; CHECK-SAME: ptr readonly [[MODE:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[TMP0:%.*]] = load <4 x i32>, ptr [[MODE]], align 4
+; CHECK-NEXT:    [[TMP1:%.*]] = icmp eq <4 x i32> [[TMP0]], splat (i32 1)
+; CHECK-NEXT:    [[TMP2:%.*]] = icmp eq <4 x i32> [[TMP0]], splat (i32 2)
+; CHECK-NEXT:    [[TMP3:%.*]] = select <4 x i1> [[TMP2]], <4 x i32> <i32 16, i32 32, i32 64, i32 128>, <4 x i32> zeroinitializer
+; CHECK-NEXT:    [[TMP4:%.*]] = select <4 x i1> [[TMP1]], <4 x i32> <i32 1, i32 2, i32 4, i32 8>, <4 x i32> [[TMP3]]
+; CHECK-NEXT:    [[TMP5:%.*]] = call i32 @llvm.vector.reduce.or.v4i32(<4 x i32> [[TMP4]])
+; CHECK-NEXT:    ret i32 [[TMP5]]
+;
+entry:
+  %v0 = load i32, ptr %mode, align 4
+  %cmp1.0 = icmp eq i32 %v0, 1
+  %cmp2.0 = icmp eq i32 %v0, 2
+  %inner.0 = select i1 %cmp2.0, i32 16, i32 0
+  %outer.0 = select i1 %cmp1.0, i32 1, i32 %inner.0
+  %p1 = getelementptr inbounds nuw i8, ptr %mode, i64 4
+  %v1 = load i32, ptr %p1, align 4
+  %cmp1.1 = icmp eq i32 %v1, 1
+  %cmp2.1 = icmp eq i32 %v1, 2
+  %inner.1 = select i1 %cmp2.1, i32 32, i32 0
+  %outer.1 = select i1 %cmp1.1, i32 2, i32 %inner.1
+  %or.1 = or disjoint i32 %outer.1, %outer.0
+  %p2 = getelementptr inbounds nuw i8, ptr %mode, i64 8
+  %v2 = load i32, ptr %p2, align 4
+  %cmp1.2 = icmp eq i32 %v2, 1
+  %cmp2.2 = icmp eq i32 %v2, 2
+  %inner.2 = select i1 %cmp2.2, i32 64, i32 0
+  %outer.2 = select i1 %cmp1.2, i32 4, i32 %inner.2
+  %or.2 = or disjoint i32 %outer.2, %or.1
+  %p3 = getelementptr inbounds nuw i8, ptr %mode, i64 12
+  %v3 = load i32, ptr %p3, align 4
+  %cmp1.3 = icmp eq i32 %v3, 1
+  %cmp2.3 = icmp eq i32 %v3, 2
+  %inner.3 = select i1 %cmp2.3, i32 128, i32 0
+  %outer.3 = select i1 %cmp1.3, i32 8, i32 %inner.3
+  %or.3 = or disjoint i32 %outer.3, %or.2
+  ret i32 %or.3
+}
+
+define i32 @or_root_inner_subchain(ptr %a, i32 %idx) {
+; CHECK-LABEL: define i32 @or_root_inner_subchain(
+; CHECK-SAME: ptr [[A:%.*]], i32 [[IDX:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[P1:%.*]] = getelementptr inbounds nuw i8, ptr [[A]], i64 4
+; CHECK-NEXT:    [[P2:%.*]] = getelementptr inbounds nuw i8, ptr [[A]], i64 8
+; CHECK-NEXT:    [[P3:%.*]] = getelementptr inbounds nuw i8, ptr [[A]], i64 12
+; CHECK-NEXT:    [[P4:%.*]] = getelementptr inbounds nuw i8, ptr [[A]], i64 16
+; CHECK-NEXT:    [[V0:%.*]] = load i32, ptr [[A]], align 4
+; CHECK-NEXT:    [[V1:%.*]] = load i32, ptr [[P1]], align 4
+; CHECK-NEXT:    [[V2:%.*]] = load i32, ptr [[P2]], align 4
+; CHECK-NEXT:    [[V3:%.*]] = load i32, ptr [[P3]], align 4
+; CHECK-NEXT:    [[V4:%.*]] = load i32, ptr [[P4]], align 4
+; CHECK-NEXT:    [[C0:%.*]] = icmp eq i32 [[IDX]], 0
+; CHECK-NEXT:    [[C1:%.*]] = icmp eq i32 [[IDX]], 1
+; CHECK-NEXT:    [[C2:%.*]] = icmp eq i32 [[IDX]], 2
+; CHECK-NEXT:    [[C3:%.*]] = icmp eq i32 [[IDX]], 3
+; CHECK-NEXT:    [[C4:%.*]] = icmp eq i32 [[IDX]], 4
+; CHECK-NEXT:    [[S1:%.*]] = select i1 [[C1]], i32 [[V1]], i32 0
+; CHECK-NEXT:    [[TMP5:%.*]] = select i1 [[C0]], i32 [[V0]], i32 [[S1]]
+; CHECK-NEXT:    [[S3:%.*]] = select i1 [[C3]], i32 [[V3]], i32 0
+; CHECK-NEXT:    [[S4:%.*]] = select i1 [[C2]], i32 [[V2]], i32 [[S3]]
+; CHECK-NEXT:    [[O2:%.*]] = or i32 [[TMP5]], [[S4]]
+; CHECK-NEXT:    [[S5:%.*]] = select i1 [[C4]], i32 [[V4]], i32 0
+; CHECK-NEXT:    [[O3:%.*]] = or i32 [[O2]], [[S5]]
+; CHECK-NEXT:    ret i32 [[O3]]
+;
+entry:
+  %p1 = getelementptr inbounds nuw i8, ptr %a, i64 4
+  %p2 = getelementptr inbounds nuw i8, ptr %a, i64 8
+  %p3 = getelementptr inbounds nuw i8, ptr %a, i64 12
+  %p4 = getelementptr inbounds nuw i8, ptr %a, i64 16
+  %v0 = load i32, ptr %a, align 4
+  %v1 = load i32, ptr %p1, align 4
+  %v2 = load i32, ptr %p2, align 4
+  %v3 = load i32, ptr %p3, align 4
+  %v4 = load i32, ptr %p4, align 4
+  %c0 = icmp eq i32 %idx, 0
+  %c1 = icmp eq i32 %idx, 1
+  %c2 = icmp eq i32 %idx, 2
+  %c3 = icmp eq i32 %idx, 3
+  %c4 = icmp eq i32 %idx, 4
+  %s1 = select i1 %c1, i32 %v1, i32 0
+  %s0 = select i1 %c0, i32 %v0, i32 %s1
+  %s3 = select i1 %c3, i32 %v3, i32 0
+  %s2 = select i1 %c2, i32 %v2, i32 %s3
+  %o1 = or i32 %s0, %s2
+  %s4 = select i1 %c4, i32 %v4, i32 0
+  %o2 = or i32 %o1, %s4
+  ret i32 %o2
+}

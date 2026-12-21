@@ -10,17 +10,19 @@
 // RUN: %clang --target=sparc-linux-gnu -### -fintegrated-as -c %s -Wa,-Av8 2>&1 | \
 // RUN:   FileCheck -check-prefix=V8 %s
 // RUN: %clang --target=sparc-linux-gnu -### -fintegrated-as -c %s -Wa,-Asparclite 2>&1 | \
-// RUN:   FileCheck -check-prefix=V8 %s
+// RUN:   FileCheck -check-prefixes=V8,SPARCLITE %s
 // RUN: %clang --target=sparc-linux-gnu -### -fintegrated-as -c %s -Wa,-Asparclet 2>&1 | \
-// RUN:   FileCheck -check-prefix=V8 %s
+// RUN:   FileCheck -check-prefixes=V8,SPARCLET %s
 // RUN: %clang --target=sparc-linux-gnu -### -fintegrated-as -c %s -Wa,-Av8a 2>&1 | \
 // RUN:   FileCheck -check-prefix=V8 %s
 // RUN: %clang --target=sparc-linux-gnu -### -fintegrated-as -c %s -Wa,-Asparc86x 2>&1 | \
-// RUN:   FileCheck -check-prefix=V8 %s
+// RUN:   FileCheck -check-prefixes=V8,SPARCLITE %s
 // V8: -cc1as
 // V8: "-target-feature" "-v8plus"
 // V8: "-target-feature" "-v9"
 // V8: "-target-feature" "+v8"
+// SPARCLITE: "-target-feature" "+sparclite"
+// SPARCLET: "-target-feature" "+sparclet"
 
 // RUN: %clang --target=sparc-linux-gnu -### -fintegrated-as -c %s -Wa,-Aleon 2>&1 | \
 // RUN:   FileCheck -check-prefix=LEON %s

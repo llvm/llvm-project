@@ -23,11 +23,14 @@ class InputSection;
 
 struct LLDDWARFSection final : public llvm::DWARFSection {
   InputSectionBase *sec = nullptr;
+  // The relocations of sec, decoded once because find looks up each value.
+  llvm::SmallVector<Rela, 0> relaStorage;
+  ArrayRef<Rela> relas;
 };
 
-template <class ELFT> class LLDDwarfObj final : public llvm::DWARFObject {
+class LLDDwarfObj final : public llvm::DWARFObject {
 public:
-  explicit LLDDwarfObj(ObjFile<ELFT> *obj);
+  explicit LLDDwarfObj(ObjFile *obj);
 
   void forEachInfoSections(
       llvm::function_ref<void(const llvm::DWARFSection &)> f) const override {
@@ -72,19 +75,13 @@ public:
   StringRef getStrSection() const override { return strSection; }
   StringRef getLineStrSection() const override { return lineStrSection; }
 
-  bool isLittleEndian() const override {
-    return ELFT::Endianness == llvm::endianness::little;
-  }
+  bool isLittleEndian() const override { return isLE; }
 
   std::optional<llvm::RelocAddrEntry> find(const llvm::DWARFSection &sec,
                                            uint64_t pos) const override;
 
 private:
-  template <class RelTy>
-  std::optional<llvm::RelocAddrEntry> findAux(const InputSectionBase &sec,
-                                              uint64_t pos,
-                                              ArrayRef<RelTy> rels) const;
-
+  bool isLE;
   LLDDWARFSection addrSection;
   LLDDWARFSection gnuPubnamesSection;
   LLDDWARFSection gnuPubtypesSection;
@@ -99,7 +96,6 @@ private:
   StringRef lineStrSection;
   StringRef strSection;
 };
-
 } // namespace lld::elf
 
 #endif

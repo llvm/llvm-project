@@ -25,7 +25,6 @@ class InputSection;
 class InputSectionBase;
 class OutputSection;
 class RelocationBaseSection;
-class SectionBase;
 
 // Represents a relocation type, such as R_X86_64_PC32 or R_ARM_THM_CALL.
 struct RelType {
@@ -35,6 +34,9 @@ struct RelType {
 };
 
 using JumpModType = uint32_t;
+
+// The record InputSectionBase::relas returns, whatever the input's ELFT.
+using Rela = llvm::object::ELF64LE::Rela;
 
 // List of target-independent relocation types. Relocations read
 // from files are converted to these types so that the main code
@@ -143,7 +145,7 @@ void printLocation(ELFSyncStream &s, InputSectionBase &sec, const Symbol &sym,
 // Call reportUndefinedSymbols() after calling scanRelocations() to emit
 // the diagnostics.
 void scanRelocations(Ctx &ctx);
-template <class ELFT> void checkNoCrossRefs(Ctx &ctx);
+void checkNoCrossRefs(Ctx &ctx);
 void reportUndefinedSymbols(Ctx &);
 bool maybeReportUndefined(Ctx &, Undefined &sym, InputSectionBase &sec,
                           uint64_t offset);
@@ -195,7 +197,7 @@ private:
   // a relocation back to its original non-Thunk target, and restore the
   // original addend, so we cannot fold offset + addend. A nested pair is used
   // because DenseMapInfo is not specialized for std::tuple.
-  llvm::DenseMap<std::pair<std::pair<SectionBase *, uint64_t>, int64_t>,
+  llvm::DenseMap<std::pair<std::pair<InputSectionBase *, uint64_t>, int64_t>,
                  SmallVector<std::unique_ptr<Thunk>, 0>>
       thunkedSymbolsBySectionAndAddend;
   llvm::DenseMap<std::pair<Symbol *, int64_t>,
@@ -217,7 +219,7 @@ private:
   // Landling pads are alternative entry points for destinations that need
   // to be reached via thunks that use indirect branches. A destination
   // needs at most one landing pad as that can be reused by all callers.
-  llvm::DenseMap<std::pair<std::pair<SectionBase *, uint64_t>, int64_t>,
+  llvm::DenseMap<std::pair<std::pair<InputSectionBase *, uint64_t>, int64_t>,
                  std::unique_ptr<Thunk>>
       landingPadsBySectionAndAddend;
 

@@ -896,6 +896,53 @@ TEST_F(OpenMPContextTest, ISANamesInStrictSubset) {
   EXPECT_EQ(Best(AVX, SSE), 0);
 }
 
+TEST_F(OpenMPContextTest, OrderedVariantMatchGroups) {
+  OMPContext Context(false, Triple("x86_64-unknown-linux"), Triple(), -1);
+  APInt Three(64, 3);
+  VariantMatchInfo Plain, Vendor, NoMatch, Scored;
+  Plain.addTrait(TraitProperty::user_condition_true, "");
+  Vendor.addTrait(TraitProperty::user_condition_true, "");
+  Vendor.addTrait(TraitProperty::implementation_vendor_llvm, "");
+  NoMatch.addTrait(TraitProperty::user_condition_false, "");
+  Scored.addTrait(TraitProperty::implementation_vendor_llvm, "", &Three);
+
+  // Scored has the highest score, so it is alone in the first group. Plain and
+  // Vendor tie and keep their order, even though Plain is a strict subset of
+  // Vendor. NoMatch is dropped.
+  SmallVector<VariantMatchInfo, 4> Candidates{Plain, Vendor, NoMatch, Scored};
+  EXPECT_EQ(getOrderedVariantMatchGroupsForContext(Candidates, Context),
+            (SmallVector<SmallVector<unsigned>>{{3}, {0, 1}}));
+}
+
+TEST_F(OpenMPContextTest, StrictSubsetWithUserCondition) {
+  VariantMatchInfo Plain, Vendor;
+  Plain.addTrait(TraitProperty::user_condition_true, "");
+  Vendor.addTrait(TraitProperty::user_condition_true, "");
+  Vendor.addTrait(TraitProperty::implementation_vendor_llvm, "");
+
+  // Same runtime condition: Plain is a strict subset of Vendor.
+  Plain.UserCondition = "a";
+  Vendor.UserCondition = "a";
+  EXPECT_TRUE(isStrictSubset(Plain, Vendor));
+  EXPECT_FALSE(isStrictSubset(Vendor, Plain));
+  // Different runtime conditions: no subset.
+  Vendor.UserCondition = "b";
+  EXPECT_FALSE(isStrictSubset(Plain, Vendor));
+  // A runtime condition and a constant one are different: no subset.
+  Vendor.UserCondition = "";
+  EXPECT_FALSE(isStrictSubset(Plain, Vendor));
+
+  // Without a condition, a selector can be a subset of one with a runtime
+  // condition.
+  VariantMatchInfo NoCond, VendorCond;
+  NoCond.addTrait(TraitProperty::implementation_vendor_llvm, "");
+  VendorCond.addTrait(TraitProperty::implementation_vendor_llvm, "");
+  VendorCond.addTrait(TraitProperty::user_condition_true, "");
+  VendorCond.UserCondition = "a";
+  EXPECT_TRUE(isStrictSubset(NoCond, VendorCond));
+  EXPECT_FALSE(isStrictSubset(VendorCond, NoCond));
+}
+
 TEST_F(OpenMPContextTest, GetConstructTraits) {
   using TP = TraitProperty;
   // Leaves appear in source order. DISTRIBUTE has no selector property, so a

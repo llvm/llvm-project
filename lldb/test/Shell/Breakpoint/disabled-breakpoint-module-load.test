@@ -1,0 +1,30 @@
+# UNSUPPORTED: system-windows
+
+# A location added to a disabled breakpoint must not get a breakpoint site.
+
+# RUN: split-file %s %t
+# RUN: %clang_host -shared %t/lib.c -o %t/libfoo.dylib
+# RUN: %clang_host %t/main.c %t/libfoo.dylib -o %t/a.out
+# RUN: %lldb -b \
+# RUN:       -o "target create --no-dependents %t/a.out" \
+# RUN:       -o "breakpoint set -n foo" \
+# RUN:       -o "breakpoint disable 1" \
+# RUN:       -o "breakpoint set -n main" \
+# RUN:       -o "run" \
+# RUN:       -o "breakpoint list 1" \
+# RUN:       -o "breakpoint delete 1" \
+# RUN:       -o "continue" | FileCheck %s
+
+# CHECK: Breakpoint 1: no locations (pending).
+# CHECK: 1.1: {{.*}} unresolved, hit count = 0
+# CHECK: Process {{[0-9]+}} exited with status = 0
+
+#--- main.c
+extern void foo(void);
+int main(void) {
+  foo();
+  return 0;
+}
+
+#--- lib.c
+void foo(void) {}

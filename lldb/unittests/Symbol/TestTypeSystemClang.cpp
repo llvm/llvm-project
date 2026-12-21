@@ -339,7 +339,7 @@ TEST_F(TestTypeSystemClang, TestBuiltinTypeForEmptyTriple) {
 
   // This test only makes sense if the builtin ASTContext types were
   // not initialized.
-  ASSERT_TRUE(ast.getASTContext().VoidPtrTy.isNull());
+  ASSERT_FALSE(TypeSystemClang::IsValidAST(ast.getASTContext()));
 
   EXPECT_FALSE(ast.GetBuiltinTypeByName(ConstString("int")).IsValid());
   EXPECT_FALSE(ast.GetBuiltinTypeForDWARFEncodingAndBitSize(
@@ -352,6 +352,14 @@ TEST_F(TestTypeSystemClang, TestBuiltinTypeForEmptyTriple) {
   EXPECT_FALSE(ast.GetPointerDiffType(/*is_signed=*/true));
   EXPECT_FALSE(ast.GetPointerDiffType(/*is_signed=*/false));
   EXPECT_FALSE(ast.GetSizeType());
+  EXPECT_FALSE(ast.GetBasicType(lldb::eBasicTypeObjCID));
+  EXPECT_FALSE(ast.GetBasicType(lldb::eBasicTypeObjCClass));
+  EXPECT_FALSE(ast.GetBasicType(lldb::eBasicTypeObjCSel));
+  EXPECT_FALSE(ast.GetBasicType(lldb::eBasicTypeDoubleComplex));
+  EXPECT_FALSE(ast.GetCStringType(/*is_const=*/false));
+  EXPECT_FALSE(ast.CreateGenericFunctionPrototype());
+  EXPECT_EQ(&ast.GetFloatTypeSemantics(4, lldb::eFormatFloat),
+            &llvm::APFloatBase::Bogus());
 
   CompilerType record_type =
       ast.CreateRecordType(nullptr, OptionalClangModuleID(), "Record",

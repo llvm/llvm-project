@@ -189,8 +189,8 @@ RISCVLegalizerInfo::RISCVLegalizerInfo(const RISCVSubtarget &ST)
       .clampScalar(0, sXLen, sXLen);
 
   getActionDefinitionsBuilder({G_ZEXT, G_SEXT, G_ANYEXT})
-      .legalFor({{s32, s16}})
-      .legalFor(ST.is64Bit(), {{s64, s16}, {s64, s32}})
+      .legalFor({{s16, s8}, {s32, s8}, {s32, s16}})
+      .legalFor(ST.is64Bit(), {{s64, s8}, {s64, s16}, {s64, s32}})
       .legalIf(all(typeIsLegalIntOrFPVec(0, IntOrFPVecTys, ST),
                    typeIsLegalIntOrFPVec(1, IntOrFPVecTys, ST)))
       .customIf(typeIsLegalBoolVec(1, BoolVecTys, ST))
@@ -386,14 +386,16 @@ RISCVLegalizerInfo::RISCVLegalizerInfo(const RISCVSubtarget &ST)
   };
 
   LoadActions.legalForTypesWithMemDesc(
-      {{s16, p0, s8, getScalarMemAlign(8)},
+      {{s8, p0, s8, getScalarMemAlign(8)},
+       {s16, p0, s8, getScalarMemAlign(8)},
        {s32, p0, s8, getScalarMemAlign(8)},
        {s16, p0, s16, getScalarMemAlign(16)},
        {s32, p0, s16, getScalarMemAlign(16)},
        {s32, p0, s32, getScalarMemAlign(32)},
        {p0, p0, sXLen, getScalarMemAlign(XLen)}});
   StoreActions.legalForTypesWithMemDesc(
-      {{s16, p0, s8, getScalarMemAlign(8)},
+      {{s8, p0, s8, getScalarMemAlign(8)},
+       {s16, p0, s8, getScalarMemAlign(8)},
        {s32, p0, s8, getScalarMemAlign(8)},
        {s16, p0, s16, getScalarMemAlign(16)},
        {s32, p0, s16, getScalarMemAlign(16)},
@@ -494,10 +496,9 @@ RISCVLegalizerInfo::RISCVLegalizerInfo(const RISCVSubtarget &ST)
 
   LoadActions.widenScalarToNextPow2(0, /* MinSize = */ 8)
       .lowerIfMemSizeNotByteSizePow2()
-      .clampScalar(0, s16, sXLen)
+      .clampScalar(0, s8, sXLen)
       .lower();
-  StoreActions
-      .clampScalar(0, s16, sXLen)
+  StoreActions.clampScalar(0, s8, sXLen)
       .lowerIfMemSizeNotByteSizePow2()
       .lower();
 
@@ -934,21 +935,28 @@ RISCVLegalizerInfo::RISCVLegalizerInfo(const RISCVSubtarget &ST)
     LLT EltTy = Query.Types[1];
     return VecTy.getElementType() == EltTy;
   };
-  // Integer elements that fit in a GPR are inserted with vmv.s.x and vslideup.
-  LegalityPredicate InsertIntVectorEltPred = [=](const LegalityQuery &Query) {
-    LLT EltTy = Query.Types[1];
-    return Query.Types[0].isScalableVector() && EltTy.isInteger() &&
-           EltTy.getSizeInBits() <= XLen;
-  };
+  // Elements that fit in a GPR or an FPR are inserted with vmv.s.x or vfmv.s.f
+  // and vslideup. A 64-bit FP element on RV32 is inserted from an FPR. 64-bit
+  // integer elements on RV32 are not handled yet.
+  LegalityPredicate InsertVectorEltScalarPred =
+      [=, &ST](const LegalityQuery &Query) {
+        LLT EltTy = Query.Types[1];
+        if (!Query.Types[0].isScalableVector() ||
+            !(EltTy.isInteger() || EltTy.isFloat()))
+          return false;
+        if (EltTy.getSizeInBits() <= XLen)
+          return true;
+        return EltTy.isFloat() && ST.hasStdExtD() && ST.hasVInstructionsF64();
+      };
 
   getActionDefinitionsBuilder(G_INSERT_VECTOR_ELT)
       .customIf(all(typeIsLegalIntOrFPVec(0, IntOrFPVecTys, ST),
-                    InsertVectorEltPred, InsertIntVectorEltPred,
+                    InsertVectorEltPred, InsertVectorEltScalarPred,
                     typeIs(2, sXLen)))
       .legalIf(all(typeIsLegalIntOrFPVec(0, IntOrFPVecTys, ST),
                    InsertVectorEltPred, typeIs(2, sXLen)))
-      .legalIf(all(typeIsLegalBoolVec(0, BoolVecTys, ST), InsertVectorEltPred,
-                   typeIs(2, sXLen)));
+      .customIf(all(typeIsLegalBoolVec(0, BoolVecTys, ST), InsertVectorEltPred,
+                    typeIs(2, sXLen)));
 
   LegalityPredicate ExtractVectorEltPred = [=,
                                             &ST](const LegalityQuery &Query) {
@@ -1740,6 +1748,21 @@ bool RISCVLegalizerInfo::legalizeInsertVectorElt(MachineInstr &MI,
   const LLT XLenTy = LLT::integer(STI.getXLen());
   std::optional<int64_t> IdxC = getIConstantVRegSExtVal(Idx, MRI);
 
+  // Insert into a mask vector by zero extending it to an i8 vector, inserting
+  // into that and truncating it back to a mask, as SelectionDAG does. Only the
+  // low bit of the inserted element is defined, so the truncate is done as an
+  // and with 1 and a compare with 0.
+  if (VecTy.getScalarSizeInBits() == 1) {
+    LLT WideTy = VecTy.changeElementType(LLT::integer(8));
+    auto WideVec = MIB.buildZExt(WideTy, Vec);
+    auto Elt = MIB.buildAnyExt(LLT::integer(8), IVE.getElementReg());
+    auto Ins = MIB.buildInsertVectorElement(WideTy, WideVec, Elt, Idx);
+    auto And = MIB.buildAnd(WideTy, Ins, MIB.buildConstant(WideTy, 1));
+    MIB.buildICmp(CmpInst::ICMP_NE, Dst, And, MIB.buildConstant(WideTy, 0));
+    MI.eraseFromParent();
+    return true;
+  }
+
   // If the index is a constant that is known to be in the first one, two or
   // four registers of a register group, only insert into those registers, and
   // insert them back into the vector afterwards.
@@ -1753,12 +1776,10 @@ bool RISCVLegalizerInfo::legalizeInsertVectorElt(MachineInstr &MI,
   }
   Register Res = SmallerTy ? MRI.createGenericVirtualRegister(VecTy) : Dst;
 
-  // vmv.s.x reads an XLEN-wide scalar and writes element 0. It is only selected
-  // for types that fit in one vector register, so for a register group it is
-  // done on the low LMUL=1 part.
+  // vmv.s.x and vfmv.s.f write element 0. They are only selected for types
+  // that fit in one vector register, so for a register group it is done on the
+  // low LMUL=1 part. RegBankSelect picks GPR or FPR for the scalar.
   Register Elt = IVE.getElementReg();
-  if (MRI.getType(Elt).getSizeInBits() < STI.getXLen())
-    Elt = MIB.buildAnyExt(XLenTy, Elt).getReg(0);
   LLT LMUL1Ty = getLMUL1Ty(VecTy);
   bool IsLMUL1 =
       !TypeSize::isKnownGT(VecTy.getSizeInBits(), LMUL1Ty.getSizeInBits());

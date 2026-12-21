@@ -127,8 +127,8 @@ CallGraphSort::CallGraphSort(Ctx &ctx) : ctx(ctx) {
 
   // Create the graph.
   for (std::pair<SectionPair, uint64_t> &c : profile) {
-    const auto *fromSB = cast<InputSectionBase>(c.first.first);
-    const auto *toSB = cast<InputSectionBase>(c.first.second);
+    const auto *fromSB = c.first.first;
+    const auto *toSB = c.first.second;
     uint64_t weight = c.second;
 
     // Ignore edges between input sections belonging to different output
@@ -298,8 +298,8 @@ computeCacheDirectedSortOrder(Ctx &ctx) {
 
   // Create the graph.
   for (std::pair<SectionPair, uint64_t> &c : ctx.arg.callGraphProfile) {
-    const InputSectionBase *fromSB = cast<InputSectionBase>(c.first.first);
-    const InputSectionBase *toSB = cast<InputSectionBase>(c.first.second);
+    const InputSectionBase *fromSB = c.first.first;
+    const InputSectionBase *toSB = c.first.second;
     // Ignore edges between input sections belonging to different sections.
     if (fromSB->getOutputSection() != toSB->getOutputSection())
       continue;

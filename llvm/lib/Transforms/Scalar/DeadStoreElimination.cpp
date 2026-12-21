@@ -138,13 +138,9 @@ static std::optional<TypeSize> getPointerSize(const Value *V,
                                               const DataLayout &DL,
                                               const TargetLibraryInfo &TLI,
                                               const Function *F) {
-  uint64_t Size;
   ObjectSizeOpts Opts;
   Opts.NullIsUnknownSize = NullPointerIsDefined(F);
-
-  if (getObjectSize(V, Size, DL, &TLI, Opts))
-    return TypeSize::getFixed(Size);
-  return std::nullopt;
+  return getBaseObjectSize(V, DL, &TLI, Opts);
 }
 
 namespace {

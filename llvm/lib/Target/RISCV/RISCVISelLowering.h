@@ -98,6 +98,11 @@ public:
                                             unsigned SelectOpcode, SDValue X,
                                             SDValue Y) const override;
 
+  AndOrSETCCFoldKind
+  isDesirableToCombineLogicOpOfSETCC(const SDNode *LogicOp,
+                                     const SDNode *SETCC0,
+                                     const SDNode *SETCC1) const override;
+
   /// Return true if the given shuffle mask can be codegen'd directly, or if it
   /// should be stack expanded.
   bool isShuffleMaskLegal(ArrayRef<int> M, EVT VT) const override;

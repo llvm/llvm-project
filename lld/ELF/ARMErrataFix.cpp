@@ -78,7 +78,7 @@ public:
   // Get the virtual address of the branch instruction at patcheeOffset.
   uint64_t getBranchAddr() const;
 
-  static bool classof(const SectionBase *d) {
+  static bool classof(const InputSectionBase *d) {
     return d->kind() == InputSectionBase::Synthetic && d->name ==".text.patch";
   }
 

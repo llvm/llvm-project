@@ -740,8 +740,9 @@ def CUFAllocationConversion : OptTransformPass<"cuf-allocation-convert", "mlir::
     Option<"descriptorFreeFunction", "descriptor-free-function",
            "std::string", /*default=*/"",
            "Name of the function to call to free CUDA Fortran descriptors. "
-           "Must have the same signature as CUFFreeDescriptor. "
-           "Defaults to CUFFreeDescriptor.">
+           "Must have the same signature as CUFFreeDescriptor and, like it, "
+           "keep a descriptor freed during a stream capture until the "
+           "captured graphs are destroyed. Defaults to CUFFreeDescriptor.">
   ];
 }
 

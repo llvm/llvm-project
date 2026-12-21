@@ -84,6 +84,15 @@ page](https://llvm.org/releases/).
   the same length.
   ([#220377](https://github.com/llvm/llvm-project/pull/220377))
 
+- Fixed `selected_real_kind` and `ieee_selected_real_kind` to return the kind
+  with the smallest decimal precision when more than one enabled REAL kind
+  satisfies the request, as required by F'2023 16.9.183. Flang previously
+  returned the first qualifying kind in kind-number order. For example, with
+  both IEEE half precision (kind 2, precision 3) and bfloat16 (kind 3,
+  precision 2) enabled, `selected_real_kind(1)` now returns 3 instead of 2.
+  Programs and module files that depend on the old result must be recompiled.
+  ([#248855](https://github.com/llvm/llvm-project/pull/248855))
+
 
 ## Non-comprehensive list of changes in this release
 
@@ -200,6 +209,15 @@ page](https://llvm.org/releases/).
   error that accumulates when adding array elements. The option is disabled
   by default.
 
+- While not new, the `-std=` flag now accepts `f2023` and `f2028` in addition
+  to the already accepted `f2018` flag. These standard flags are not strict,
+  and do not disable any features. These standard flags will, on a best-effort
+  basis, issue warnings when features not in the specified standard are used.
+  The first implemented difference between the standard flags is that
+  `-std=f2018` will disable warnings about `SYSTEM_CLOCK` argument
+  restrictions, which were introduced in F2023 and are not present in F2018.
+  (See below for more details on `SYSTEM_CLOCK` arugment restrictions.)
+
 ## Windows Support
 
 ## Fortran Language Changes in Flang
@@ -238,6 +256,18 @@ page](https://llvm.org/releases/).
     function with either name now requires an EXTERNAL declaration or an
     explicit interface.  A CALL to an external subroutine with either name is
     unaffected.
+
+- Arguments to the `SYSTEM_CLOCK` intrinsic function have two new restrictions
+  matching F2023 16.9.202:
+  - All integer arguments must have a kind parameter no smaller than that of the
+    default integer (F2023 16.9.202 p3).
+  - In a single `SYSTEM_CLOCK` call, all integer arguments must have the same
+    kind (F2023 16.9.202 p4).
+  By default, violations of the above restrictions will issue warnings but
+  otherwise the code will be accepted. `-Werror` will, of course, cause these
+  warnings to become errors.  `-w`, `-std=f2018`, and `-Wno-system-clock-strict`
+  warnings to become errors.  Any of `-w`, `-std=f2018`, or `-Wno-system-clock-strict`
+  will disable these warnings.
 
 ## Build System Changes
 

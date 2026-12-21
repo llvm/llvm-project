@@ -68,7 +68,7 @@ static uint64_t getSymVA(Ctx &ctx, const Symbol &sym, int64_t addend) {
   switch (sym.kind()) {
   case Symbol::DefinedKind: {
     auto &d = cast<Defined>(sym);
-    SectionBase *isec = d.section;
+    InputSectionBase *isec = d.section;
 
     // This is an absolute symbol.
     if (!isec)
@@ -335,7 +335,7 @@ void elf::maybeWarnUnorderableSymbol(Ctx &ctx, const Symbol *sym) {
   if (auto *d = dyn_cast<Defined>(sym)) {
     if (!d->section)
       report(": unable to order absolute symbol: ");
-    else if (isa<OutputSection>(d->section))
+    else if (d->section->kind() == InputSectionBase::Anchor)
       report(": unable to order synthetic symbol: ");
     else if (!d->section->isLive())
       report(": unable to order discarded symbol: ");
@@ -578,7 +578,7 @@ void elf::reportDuplicate(Ctx &ctx, const Symbol &sym, const InputFile *newFile,
   //   >>>            bar.o (/home/alice/src/bar.o)
   //   >>> defined at baz.c:563
   //   >>>            baz.o in archive libbaz.a
-  auto *sec1 = cast<InputSectionBase>(d->section);
+  auto *sec1 = d->section;
   auto diag = Err(ctx);
   diag << "duplicate symbol: " << &sym << "\n>>> defined at ";
   auto tell = diag.tell();
@@ -595,9 +595,7 @@ void elf::reportDuplicate(Ctx &ctx, const Symbol &sym, const InputFile *newFile,
 
 void Symbol::checkDuplicate(Ctx &ctx, const Defined &other) const {
   if (!isWeak() && !other.isWeak())
-    reportDuplicate(ctx, *this, other.file,
-                    dyn_cast_or_null<InputSectionBase>(other.section),
-                    other.value);
+    reportDuplicate(ctx, *this, other.file, other.section, other.value);
 }
 
 void Symbol::resolve(Ctx &ctx, const CommonSymbol &other) {

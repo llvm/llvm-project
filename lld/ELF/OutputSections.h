@@ -33,18 +33,24 @@ struct CompressedData {
 // It is composed of multiple InputSections.
 // The writer creates multiple OutputSections and assign them unique,
 // non-overlapping file offsets and VAs.
-class OutputSection final : public SectionBase {
+class OutputSection final {
 public:
   OutputSection(Ctx &, StringRef name, uint32_t type, uint64_t flags);
-
-  static bool classof(const SectionBase *s) {
-    return s->kind() == SectionBase::Output;
-  }
 
   uint64_t getLMA() const;
   template <typename ELFT> void writeHeaderTo(typename ELFT::Shdr *sHdr);
 
   Ctx &ctx;
+  StringRef name;
+
+  // These correspond to the fields in Elf_Shdr.
+  uint64_t flags;
+  uint32_t type;
+  uint32_t link = 0;
+  uint32_t info = 0;
+  uint32_t addralign = 1;
+  uint32_t entsize = 0;
+
   uint32_t sectionIndex = UINT32_MAX;
   unsigned sortRank;
 
@@ -109,6 +115,9 @@ public:
   // that wasn't needed). This is needed for orphan placement.
   bool hasInputSections = false;
 
+  // SectionClassDesc::placeholder.
+  bool isClass = false;
+
   // The output section description is specified between DATA_SEGMENT_ALIGN and
   // DATA_RELRO_END.
   bool relro = false;
@@ -131,6 +140,10 @@ public:
   // --compress-sections.
   CompressedData compressed;
 
+  // A section at offset 0 that is in no input section list. Symbols relative to
+  // the output section are defined in it; offset -1 is the end.
+  InputSectionBase anchor;
+
 private:
   SmallVector<InputSection *, 0> storage;
 };
@@ -148,19 +161,16 @@ struct OutputDesc final : SectionCommand {
 // This represents a CLASS(class_name) { ... } that can be referenced by output
 // section descriptions. If referenced more than once, the sections can be
 // spilled to the next reference like --enable-non-contiguous-regions.
-struct SectionClass final : public SectionBase {
+struct SectionClassDesc final : SectionCommand {
+  // The parent of input sections that no output section has taken yet.
+  OutputSection placeholder;
   SmallVector<InputSectionDescription *, 0> commands;
   bool assigned = false;
 
-  SectionClass(StringRef name)
-      : SectionBase(Class, nullptr, name, 0, 0, 0, 0, 0, 0) {}
-  static bool classof(const SectionBase *s) { return s->kind() == Class; }
-};
-
-struct SectionClassDesc : SectionCommand {
-  SectionClass sc;
-
-  SectionClassDesc(StringRef name) : SectionCommand(ClassKind), sc(name) {}
+  SectionClassDesc(Ctx &ctx, StringRef name)
+      : SectionCommand(ClassKind), placeholder(ctx, name, 0, 0) {
+    placeholder.isClass = true;
+  }
 
   static bool classof(const SectionCommand *c) { return c->kind == ClassKind; }
 };

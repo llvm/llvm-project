@@ -5591,27 +5591,26 @@ static bool getTargetConstantBitsFromNode(SDValue Op, unsigned EltSizeInBits,
                              CFP->getValueAPF().bitcastToAPInt());
       return true;
     }
-    if (auto *CDS = dyn_cast<ConstantDataSequential>(Cst)) {
-      Type *Ty = CDS->getType();
-      if (Ty->isVectorTy()) {
-        Mask = APInt::getZero(Ty->getPrimitiveSizeInBits());
-        Type *EltTy = CDS->getElementType();
-        bool IsInteger = EltTy->isIntegerTy();
-        bool IsFP =
-            EltTy->isHalfTy() || EltTy->isFloatTy() || EltTy->isDoubleTy();
-        if (!IsInteger && !IsFP)
-          return false;
-        unsigned EltBits = EltTy->getPrimitiveSizeInBits();
-        for (unsigned I = 0, E = CDS->getNumElements(); I != E; ++I)
-          if (IsInteger)
-            Mask.insertBits(CDS->getElementAsAPInt(I), I * EltBits);
-          else
-            Mask.insertBits(CDS->getElementAsAPFloat(I).bitcastToAPInt(),
-                            I * EltBits);
-        return true;
-      }
+    if (auto *CDV = dyn_cast<ConstantDataVector>(Cst)) {
+      Mask = APInt::getZero(CDV->getType()->getPrimitiveSizeInBits());
+      unsigned EltBits = CDV->getElementType()->getPrimitiveSizeInBits();
+      for (unsigned I = 0, E = CDV->getNumElements(); I != E; ++I)
+        Mask.insertBits(CDV->getElementAsAPInt(I), I * EltBits);
+      return true;
     }
     return false;
+  };
+
+  // Collect the bits of element Idx of the constant vector Cst, reading
+  // ConstantDataSequential elements without a Constant lookup for each.
+  auto CollectElementBits = [&](const Constant *Cst, unsigned Idx, APInt &Mask,
+                                APInt &Undefs) {
+    if (auto *CDS = dyn_cast<ConstantDataSequential>(Cst)) {
+      Mask = CDS->getElementAsAPInt(Idx);
+      return true;
+    }
+    return CollectConstantBits(Cst->getAggregateElement(Idx), Mask, Undefs,
+                               Idx);
   };
 
   // Handle UNDEFs.
@@ -5663,8 +5662,7 @@ static bool getTargetConstantBitsFromNode(SDValue Op, unsigned EltSizeInBits,
     APInt UndefSrcElts(NumSrcElts, 0);
     SmallVector<APInt, 64> SrcEltBits(NumSrcElts, APInt(SrcEltSizeInBits, 0));
     for (unsigned i = 0; i != NumSrcElts; ++i)
-      if (!CollectConstantBits(Cst->getAggregateElement(i), SrcEltBits[i],
-                               UndefSrcElts, i))
+      if (!CollectElementBits(Cst, i, SrcEltBits[i], UndefSrcElts))
         return false;
 
     return CastBitData(UndefSrcElts, SrcEltBits);
@@ -5715,8 +5713,7 @@ static bool getTargetConstantBitsFromNode(SDValue Op, unsigned EltSizeInBits,
       SmallVector<APInt, 64> SubEltBits(NumSubElts * NumSubVecs,
                                         APInt(CstEltSizeInBits, 0));
       for (unsigned i = 0; i != NumSubElts; ++i) {
-        if (!CollectConstantBits(Cst->getAggregateElement(i), SubEltBits[i],
-                                 UndefSubElts, i))
+        if (!CollectElementBits(Cst, i, SubEltBits[i], UndefSubElts))
           return false;
         for (unsigned j = 1; j != NumSubVecs; ++j)
           SubEltBits[i + (j * NumSubElts)] = SubEltBits[i];
@@ -8734,6 +8731,38 @@ static int getUnderlyingExtractedFromVec(SDValue &ExtractedFromVec,
   return Idx;
 }
 
+/// Returns true if element \p Idx of vector \p V is known to be UNDEF/POISON.
+static bool isUndefVectorElt(SDValue V, unsigned Idx, unsigned Depth = 0) {
+  if (V.isUndef())
+    return true;
+  if (Depth >= SelectionDAG::MaxRecursionDepth)
+    return false;
+  switch (V.getOpcode()) {
+  case ISD::SCALAR_TO_VECTOR:
+    return Idx != 0;
+  case ISD::INSERT_VECTOR_ELT: {
+    auto *InsIdx = dyn_cast<ConstantSDNode>(V.getOperand(2));
+    if (!InsIdx)
+      return false;
+    if (InsIdx->getAPIntValue() == Idx)
+      return V.getOperand(1).isUndef();
+    return isUndefVectorElt(V.getOperand(0), Idx, Depth + 1);
+  }
+  case ISD::BITCAST: {
+    // An element of a bitcast from wider elements is a part of one of them.
+    EVT SrcVT = V.getOperand(0).getValueType();
+    unsigned NumElts = V.getValueType().getVectorNumElements();
+    if (!SrcVT.isFixedLengthVector() ||
+        NumElts % SrcVT.getVectorNumElements() != 0)
+      return false;
+    unsigned Scale = NumElts / SrcVT.getVectorNumElements();
+    return isUndefVectorElt(V.getOperand(0), Idx / Scale, Depth + 1);
+  }
+  default:
+    return false;
+  }
+}
+
 static SDValue buildFromShuffleMostly(SDValue Op, const SDLoc &DL,
                                       SelectionDAG &DAG) {
   MVT VT = Op.getSimpleValueType();
@@ -8771,6 +8800,10 @@ static SDValue buildFromShuffleMostly(SDValue Op, const SDLoc &DL,
     if (!isa<ConstantSDNode>(ExtIdx))
       return SDValue();
     int Idx = getUnderlyingExtractedFromVec(ExtractedFromVec, ExtIdx);
+
+    // An UNDEF/POISON element needs neither a shuffle source nor an insert.
+    if (Idx >= 0 && isUndefVectorElt(ExtractedFromVec, Idx))
+      continue;
 
     // Quit if extracted from vector of different type.
     if (ExtractedFromVec.getValueType() != VT)
@@ -9932,7 +9965,12 @@ X86TargetLowering::LowerBUILD_VECTOR(SDValue Op, SelectionDAG &DAG) const {
     return SDValue();
   }
 
-  // If element VT is < 32 bits, convert it to inserts into a zero vector.
+  // If element VT is < 32 bits, convert it to a shuffle with few inserts or to
+  // inserts into a zero vector.
+  if ((EVTBits == 8 && NumElems == 16) || (EltVT == MVT::i16 && NumElems == 8))
+    if (SDValue Sh = buildFromShuffleMostly(Op, dl, DAG))
+      return Sh;
+
   if (EVTBits == 8 && NumElems == 16)
     if (SDValue V = LowerBuildVectorv16i8(Op, dl, NonZeroMask, NumNonZero,
                                           NumZero, DAG, Subtarget))
@@ -22712,6 +22750,9 @@ X86TargetLowering::LowerFP_TO_INT_SAT(SDValue Op, SelectionDAG &DAG) const {
   MVT DstVT = Op.getSimpleValueType();
   MVT TmpVT = DstVT;
   EVT SatVT = cast<VTSDNode>(Op.getOperand(1))->getVT();
+  unsigned SatWidth = SatVT.getScalarSizeInBits();
+  unsigned DstWidth = DstVT.getScalarSizeInBits();
+  unsigned TmpWidth = TmpVT.getScalarSizeInBits();
 
   if (Subtarget.hasAVX10_2() && SrcVT.isVector() &&
       SrcVT.getVectorElementType() == MVT::bf16 && SatVT == MVT::i8) {
@@ -22721,16 +22762,76 @@ X86TargetLowering::LowerFP_TO_INT_SAT(SDValue Op, SelectionDAG &DAG) const {
     return DAG.getNode(ISD::TRUNCATE, dl, DstVT, Res);
   }
 
+  if (!IsSigned && Subtarget.hasAVX512() && SatWidth <= 64) {
+    if (SrcVT == MVT::bf16 || (SrcVT == MVT::f16 && !Subtarget.hasFP16()))
+      return DAG.getNode(Op.getOpcode(), dl, DstVT,
+                         DAG.getNode(ISD::FP_EXTEND, dl, MVT::f32, Src),
+                         Op.getOperand(1));
+  }
+
   // This code is only for floats and doubles. Fall back to generic code for
   // anything else.
   if (!isScalarFPTypeInSSEReg(SrcVT) || isBF16orSoftF16(SrcVT, Subtarget))
     return SDValue();
 
-  unsigned SatWidth = SatVT.getScalarSizeInBits();
-  unsigned DstWidth = DstVT.getScalarSizeInBits();
-  unsigned TmpWidth = TmpVT.getScalarSizeInBits();
   assert(SatWidth <= DstWidth && SatWidth <= TmpWidth &&
          "Expected saturation width smaller than result width");
+
+  // For unsigned saturating conversions with AVX-512, clamp negative numbers
+  // and NaN to +0.0 via non-commutative PSEUDO_FMAX.
+  if (!IsSigned && Subtarget.hasAVX512() && SatWidth <= 64) {
+    SDValue ZeroFP = DAG.getConstantFP(0.0, dl, SrcVT);
+    SDValue Clamped = DAG.getNode(ISD::PSEUDO_FMAX, dl, SrcVT, Src, ZeroFP);
+    MVT VecSrcVT = SrcVT == MVT::f16   ? MVT::v8f16
+                   : SrcVT == MVT::f64 ? MVT::v2f64
+                                       : MVT::v4f32;
+    SDValue VecSrc = DAG.getNode(ISD::SCALAR_TO_VECTOR, dl, VecSrcVT, Clamped);
+
+    // On AVX-512, VCVTT*2USI natively saturates values >= UINT_MAX to UINT_MAX.
+    if (SatWidth == 32 || (SatWidth == 64 && Subtarget.is64Bit())) {
+      MVT SatIntVT = MVT::getIntegerVT(SatWidth);
+      SDValue Cvt = DAG.getNode(X86ISD::CVTTS2UI, dl, SatIntVT, VecSrc);
+      return DAG.getZExtOrTrunc(Cvt, dl, DstVT);
+    }
+
+    // For SatWidth < 32 or 32 < SatWidth < 64, use vector conversion and
+    // saturating truncation (VTRUNCUS) or unsigned min (UMIN) with VLX.
+    if (Subtarget.hasVLX()) {
+      bool IsFP16 = SrcVT == MVT::f16 && Subtarget.hasFP16();
+      bool IsDQI =
+          (SrcVT == MVT::f32 || SrcVT == MVT::f64) && Subtarget.hasDQI();
+      if (IsFP16 || IsDQI) {
+        MVT CvtVT = MVT::Other;
+        bool UseVTruncUS = false;
+        if (IsFP16 && SatWidth <= 16) {
+          CvtVT = MVT::v8i16;
+          UseVTruncUS = SatWidth == 8 && Subtarget.hasBWI();
+        } else if (SatWidth < 32) {
+          CvtVT = MVT::v4i32;
+          UseVTruncUS = IsDQI && (SatWidth == 8 || SatWidth == 16);
+        } else if (SatWidth < 64 && Subtarget.is64Bit()) {
+          CvtVT = MVT::v2i64;
+        }
+
+        if (CvtVT != MVT::Other) {
+          SDValue Val = DAG.getNode(X86ISD::CVTTP2UI, dl, CvtVT, VecSrc);
+          MVT EltVT = CvtVT.getVectorElementType();
+          if (UseVTruncUS) {
+            EltVT = MVT::getIntegerVT(SatWidth);
+            MVT TruncVT = MVT::getVectorVT(EltVT, 128 / SatWidth);
+            Val = DAG.getNode(X86ISD::VTRUNCUS, dl, TruncVT, Val);
+          } else if (SatWidth < EltVT.getSizeInBits()) {
+            APInt MaxVal =
+                APInt::getLowBitsSet(EltVT.getSizeInBits(), SatWidth);
+            Val = DAG.getNode(ISD::UMIN, dl, CvtVT, Val,
+                              DAG.getConstant(MaxVal, dl, CvtVT));
+          }
+          SDValue Res = DAG.getExtractVectorElt(dl, EltVT, Val, 0);
+          return DAG.getZExtOrTrunc(Res, dl, DstVT);
+        }
+      }
+    }
+  }
 
   // Promote result of FP_TO_*INT to at least 32 bits.
   if (TmpWidth < 32) {
@@ -45424,6 +45525,19 @@ bool X86TargetLowering::SimplifyDemandedVectorEltsForTargetNode(
     }
     break;
   }
+  case X86ISD::PINSRB:
+  case X86ISD::PINSRW: {
+    // The inserted element is not taken from the vector operand.
+    unsigned Idx = Op.getConstantOperandVal(2);
+    assert(Idx < DemandedElts.getBitWidth() && "Out of range insertion index");
+    APInt DemandedVecElts = DemandedElts;
+    DemandedVecElts.clearBit(Idx);
+    APInt VecUndef, VecZero;
+    if (SimplifyDemandedVectorElts(Op.getOperand(0), DemandedVecElts, VecUndef,
+                                   VecZero, TLO, Depth + 1))
+      return true;
+    break;
+  }
   case X86ISD::PSADBW: {
     APInt LHSUndef, LHSZero;
     APInt RHSUndef, RHSZero;
@@ -47328,6 +47442,9 @@ bool X86TargetLowering::canCreateUndefOrPoisonForTargetNode(
     return false;
   // SSE target shuffles.
   case X86ISD::INSERTPS:
+  case X86ISD::MOVSHDUP:
+  case X86ISD::MOVSLDUP:
+  case X86ISD::MOVDDUP:
   case X86ISD::MOVSH:
   case X86ISD::MOVSD:
   case X86ISD::MOVSS:
@@ -58276,16 +58393,32 @@ static SDValue combineBITREVERSE(SDNode *N, SelectionDAG &DAG,
 
 static SDValue combineCTPOP(SDNode *N, SelectionDAG &DAG,
                             const X86Subtarget &Subtarget) {
-  // CTPOP(MOVMSK(SHUFFLE(X))) -> CTPOP(MOVMSK(X))
-  // iff every element is referenced.
   SDValue N0 = N->getOperand(0);
   if (N0.getOpcode() == X86ISD::MOVMSK && N0.hasOneUse()) {
     SDValue Src = N0.getOperand(0);
+    // CTPOP(MOVMSK(SHUFFLE(X))) -> CTPOP(MOVMSK(X))
+    // iff every element is referenced.
     if (SDValue NewSrc = peekThroughCompletePermute(Src, DAG)) {
       SDLoc DL(N);
       NewSrc = DAG.getBitcast(Src.getValueType(), NewSrc);
       NewSrc = DAG.getNode(X86ISD::MOVMSK, DL, MVT::i32, NewSrc);
       return DAG.getNode(ISD::CTPOP, DL, MVT::i32, NewSrc);
+    }
+    // CTPOP(MOVMSK(TRUNCATE8(X))) -> SRL(CTPOP(MOVMSK(TRUNCATE16(X)),1)
+    if (Subtarget.hasInt256() && Src.getOpcode() == ISD::TRUNCATE &&
+        Src.getValueType() == MVT::v16i8 && Src.hasOneUse()) {
+      SDValue TruncSrc = Src.getOperand(0);
+      unsigned TruncSrcBits = TruncSrc.getScalarValueSizeInBits();
+      if (TruncSrcBits >= 16 &&
+          DAG.ComputeNumSignBits(TruncSrc) == TruncSrcBits) {
+        SDLoc DL(N);
+        SDValue Result = DAG.getSExtOrTrunc(TruncSrc, DL, MVT::v16i16);
+        Result = DAG.getBitcast(MVT::v32i8, Result);
+        Result = DAG.getNode(X86ISD::MOVMSK, DL, MVT::i32, Result);
+        Result = DAG.getNode(ISD::CTPOP, DL, MVT::i32, Result);
+        return DAG.getNode(ISD::SRL, DL, MVT::i32, Result,
+                           DAG.getConstant(1, DL, MVT::i32));
+      }
     }
   }
   return SDValue();

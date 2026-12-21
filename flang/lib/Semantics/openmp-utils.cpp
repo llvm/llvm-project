@@ -381,6 +381,15 @@ const Symbol *GetHostSymbol(const Symbol &sym) {
   return nullptr;
 }
 
+llvm::ArrayRef<llvm::StringRef> GetAllowedReductionFunctions() {
+  static llvm::StringRef names[]{"max", "min", "iand", "ieor", "ior"};
+  return names;
+}
+
+bool IsAllowedReductionFunction(llvm::StringRef name) {
+  return llvm::is_contained(GetAllowedReductionFunctions(), name);
+}
+
 bool IsMapEnteringType(parser::OmpMapType::Value type) {
   switch (type) {
   case parser::OmpMapType::Value::Alloc:

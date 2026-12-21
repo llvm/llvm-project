@@ -2119,9 +2119,10 @@ bool AArch64InstructionSelector::preISelLower(MachineInstr &I) {
     MRI.setRegBank(FPRDst, RBI.getRegBank(AArch64::FPRRegBankID));
     I.getOperand(0).setReg(FPRDst);
 
-    BuildMI(MBB, std::next(I.getIterator()), MIMetadata(I),
-            TII.get(TargetOpcode::COPY), DstReg)
-        .addReg(FPRDst);
+    auto Copy = BuildMI(MBB, std::next(I.getIterator()), MIMetadata(I),
+                        TII.get(TargetOpcode::COPY), DstReg)
+                    .addReg(FPRDst);
+    selectCopy(*Copy, TII, MRI, TRI, RBI);
     return true;
   }
   case TargetOpcode::G_SPLAT_VECTOR: {
@@ -6973,8 +6974,8 @@ bool AArch64InstructionSelector::selectIntrinsic(MachineInstr &I,
 //   Load a signed pointer for symbol 'sym' from a stub slot named
 //   'sym$auth_ptr$key$disc' filled by dynamic linker during relocation
 //   resolving. This usually lowers to adrp+ldr, but also emits an entry into
-//   .data with an
-//   @AUTH relocation. See LowerLOADauthptrstatic.
+//   .data.rel.ro on ELF (or __DATA,__auth_ptr on MachO) with an @AUTH
+//   relocation. See LowerLOADauthptrstatic.
 //
 // All 3 are pseudos that are expand late to longer sequences: this lets us
 // provide integrity guarantees on the to-be-signed intermediate values.

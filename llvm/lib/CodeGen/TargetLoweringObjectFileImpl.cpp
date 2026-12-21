@@ -420,9 +420,14 @@ void TargetLoweringObjectFileELF::emitPersonalityValue(
       static_cast<MCSymbolELF *>(getContext().getOrCreateSymbol(NameData));
   Streamer.emitSymbolAttribute(Label, MCSA_Hidden);
   Streamer.emitSymbolAttribute(Label, MCSA_Weak);
-  unsigned Flags = ELF::SHF_ALLOC | ELF::SHF_WRITE | ELF::SHF_GROUP;
-  MCSection *Sec = getContext().getELFNamedSection(".data", Label->getName(),
-                                                   ELF::SHT_PROGBITS, Flags, 0);
+  // The stub is only ever written by the dynamic linker's relocation of the
+  // personality address, so it can be read-only after relocation.
+  const auto *RelRO = static_cast<const MCSectionELF *>(DataRelROSection);
+  MCSection *Sec = getContext().getELFSection(
+      TM->getUniqueSectionNames() ? RelRO->getName() + "." + Label->getName()
+                                  : RelRO->getName(),
+      RelRO->getType(), RelRO->getFlags() | ELF::SHF_GROUP, /*EntrySize=*/0,
+      Label->getName(), /*IsComdat=*/true);
   unsigned Size = DL.getPointerSize();
   Streamer.switchSection(Sec);
   Streamer.emitValueToAlignment(DL.getPointerABIAlignment(0));

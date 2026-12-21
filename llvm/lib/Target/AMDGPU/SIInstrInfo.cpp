@@ -5358,6 +5358,11 @@ bool SIInstrInfo::hasUnwantedEffectsWhenEXECEmpty(const MachineInstr &MI) const 
   if (MI.isCall() || MI.isInlineAsm())
     return true; // conservative assumption
 
+  // Tensor instructions are not performed per-lane and ignore EXEC: they are
+  // issued even when EXEC = 0 and would perform their memory transfer.
+  if (usesTENSOR_CNT(MI))
+    return true;
+
   // V_PERM_PK16 must issue with EXEC != 0 so its follower (or an inserted
   // V_NOP) actually runs on the VALU pipe. Returning true here keeps the
   // s_cbranch_execz that skips this region when EXEC is empty.

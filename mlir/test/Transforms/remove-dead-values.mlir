@@ -639,7 +639,8 @@ func.func private @keep_region_branch_operands_valid(%arg0: memref<f64>) {
   %1 = scf.if %false -> (memref<f64>) {
     scf.yield %arg0 : memref<f64>
   } else {
-    %2 = bufferization.clone %arg0 : memref<f64> to memref<f64>
+    %2 = memref.alloc() : memref<f64>
+    memref.copy %arg0, %2 : memref<f64> to memref<f64>
     scf.yield %2 : memref<f64>
   }
   %true = arith.constant true

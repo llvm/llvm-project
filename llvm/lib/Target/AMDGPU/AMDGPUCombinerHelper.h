@@ -55,6 +55,14 @@ public:
   /// is strictly better than narrowing.
   bool matchBinopWith32BitMask(Register X, Register Y) const;
 
+  /// Match the offset operand of a 32-bit or 64-bit bitfield extract (G_SBFX,
+  /// G_UBFX, or the amdgcn sbfe and ubfe intrinsics) if it is a constant that
+  /// is not less than the bit width of \p Dst. The hardware uses only the low 5
+  /// bits of a 32-bit offset and the low 6 bits of a 64-bit offset, so
+  /// \p MatchInfo replaces the operand with those bits.
+  bool matchBFEConstantOffset(MachineOperand &Dst, MachineOperand &Offset,
+                              BuildFnTy &MatchInfo) const;
+
   /// fmin_legacy/fmax_legacy select s1 on NaN, and on a +0.0/-0.0 tie (s1 for
   /// min, s0 for max). Returns true if that tie cannot be observed: nsz on
   /// \p MI, or a known non-logical-zero \p LHS or \p RHS.

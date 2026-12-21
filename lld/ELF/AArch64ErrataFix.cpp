@@ -379,7 +379,7 @@ public:
 
   uint64_t getLDSTAddr() const;
 
-  static bool classof(const SectionBase *d) {
+  static bool classof(const InputSectionBase *d) {
     return d->kind() == InputSectionBase::Synthetic && d->name == ".text.patch";
   }
 

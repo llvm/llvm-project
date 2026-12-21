@@ -638,7 +638,7 @@ convertDirectArgInfo(const llvm::abi::ArgInfo &info, MLIRContext *ctx,
   auto passCoerced = [&](mlir::Type coerced, unsigned coercedOffset) {
     ArgClassification classified =
         ArgClassification::getDirect(coerced, coercedOffset, align);
-    classified.canFlatten = info.getCanBeFlattened();
+    classified.setCanFlatten(info.getCanBeFlattened());
     return classified;
   };
 
@@ -869,12 +869,11 @@ CIRABIClassifierCommon::classifySignature(
     // names no coerce type when it passes that member as its own type.  The
     // union is then left unchanged or coerced to itself above.
     auto recTy = dyn_cast<cir::RecordType>(origArg);
-    if (ac->kind == ArgKind::Direct && recTy &&
-        (!ac->coercedType || ac->coercedType == recTy) &&
+    if (ac->getKind() == ArgKind::Direct && recTy &&
+        (!ac->getCoercedType() || ac->getCoercedType() == recTy) &&
         recordIsTransparentUnion(modOp, recTy))
-      ac->coercedType = recTy.getMembers().front();
-    ac->neededIntRegs = argInfo.getNeededIntRegs();
-    ac->neededSseRegs = argInfo.getNeededSseRegs();
+      ac->setCoercedType(recTy.getMembers().front());
+    ac->setNeededRegs(argInfo.getNeededIntRegs(), argInfo.getNeededSseRegs());
     fc.argInfos.push_back(*ac);
   }
   return fc;

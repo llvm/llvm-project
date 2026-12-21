@@ -3092,10 +3092,12 @@ bool AsmPrinter::doFinalization(Module &M) {
   if (Target.isOSBinFormatELF()) {
     MachineModuleInfoELF &MMIELF = MMI->getObjFileInfo<MachineModuleInfoELF>();
 
-    // Output stubs for external and common global variables.
+    // Output stubs for external and common global variables. A stub is only
+    // ever written by the dynamic linker's relocation of the address it
+    // holds, so it can be read-only after relocation.
     MachineModuleInfoELF::SymbolListTy Stubs = MMIELF.GetGVStubList();
     if (!Stubs.empty()) {
-      OutStreamer->switchSection(TLOF.getDataSection());
+      OutStreamer->switchSection(TLOF.getDataRelROSection());
       const DataLayout &DL = M.getDataLayout();
 
       emitAlignment(Align(DL.getPointerSize()));
