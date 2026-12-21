@@ -28627,10 +28627,13 @@ void BoUpSLP::versionBlocksForRuntimeChecks() {
   // with the guard branch.
   Term->removeFromParent();
   Term->insertInto(Tail, Tail->end());
-  UncondBrInst::Create(Tail, VecBB);
-  UncondBrInst::Create(Tail, ScalarBB);
+  UncondBrInst *UBI1 = UncondBrInst::Create(Tail, VecBB);
+  UncondBrInst *UBI2 = UncondBrInst::Create(Tail, ScalarBB);
+  UBI1->setDebugLoc(Term->getDebugLoc());
+  UBI2->setDebugLoc(Term->getDebugLoc());
   ChkBuilder.SetInsertPoint(BB);
   CondBrInst *Guard = ChkBuilder.CreateCondBr(Cond, ScalarBB, VecBB);
+  Guard->setDebugLoc(Term->getDebugLoc());
   // The scalar fallback is taken only when the runtime alias check detects a
   // conflict, which is expected to be rare, so bias the guard towards the
   // vector path.
