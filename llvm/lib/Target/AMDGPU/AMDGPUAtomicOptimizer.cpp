@@ -255,8 +255,9 @@ void AMDGPUAtomicOptimizerImpl::visitAtomicRMWInst(AtomicRMWInst &I) {
           TargetLowering::AtomicExpansionKind::None)
     return;
 
-  // Sub 1 reduces to the lane count without a multiply.
-  if (Op == AtomicRMWInst::Add && match(I.getOperand(ValIdx), m_AllOnes())) {
+  // Use sub 1 to skip the multiply. Global sub may expand to a cmpxchg loop.
+  if (IsLDS && Op == AtomicRMWInst::Add &&
+      match(I.getOperand(ValIdx), m_AllOnes())) {
     Op = AtomicRMWInst::Sub;
     I.setOperation(Op);
     I.setOperand(ValIdx, ConstantInt::get(I.getType(), 1));
