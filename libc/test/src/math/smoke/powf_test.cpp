@@ -241,6 +241,21 @@ public:
              0x1.d76f38p+126f, 0x1.d76f38p+126f},
             {0x1.07ffdap+0f, 0x1.088644p-1f, 0x1.041a28p+0f, 0x1.041a28p+0f,
              0x1.041a26p+0f, 0x1.041a26p+0f},
+            // Ziv bound, normal outputs, directed rounding modes:
+            {0x1.033f5p+0f, 0x1.6046d6p+12f, 0x1.69f9bcp+102f, 0x1.69f9bep+102f,
+             0x1.69f9bcp+102f, 0x1.69f9bcp+102f},
+            {0x1.fc82cp-1f, -0x1.21d544p+13f, 0x1.69f5f2p+91f, 0x1.69f5f4p+91f,
+             0x1.69f5f2p+91f, 0x1.69f5f2p+91f},
+            // Ziv bound, denormal outputs, with FMA:
+            {0x1.076d1p+0f, -0x1.7f6684p+11f, 0x1.6172ap-127f, 0x1.6172ap-127f,
+             0x1.61729cp-127f, 0x1.61729cp-127f},
+            {0x1.034e48p+0f, -0x1.ab44fep+12f, 0x1.5f2004p-127f,
+             0x1.5f2008p-127f, 0x1.5f2004p-127f, 0x1.5f2004p-127f},
+            // Ziv bound, denormal outputs, without FMA:
+            {0x1.03a794p+0f, -0x1.829d22p+12f, 0x1.6a0d7p-127f, 0x1.6a0d7p-127f,
+             0x1.6a0d6cp-127f, 0x1.6a0d6cp-127f},
+            {0x1.038072p+0f, -0x1.968f44p+12f, 0x1.6a1d6p-128f,
+             0x1.6a1d68p-128f, 0x1.6a1d6p-128f, 0x1.6a1d6p-128f},
         };
         for (const auto &c : CASES) {
           volatile float vx = c.x;

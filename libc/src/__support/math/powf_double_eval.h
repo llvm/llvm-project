@@ -408,11 +408,12 @@ LIBC_INLINE float powf(float x, float y) {
     double r_d = pp * exp2_k;
     return static_cast<float>(r_d);
 #else // !LIBC_MATH_HAS_SKIP_ACCURATE_PASS
-    // Combined fast-pass error on 2^f is < 1.9 * 2^-39; use 0x1.8p-38
-    // (= 3 * 2^-39) for Ziv's rounding test. Pre-scaling by signed exp2_k
+    // Combined fast-pass error on 2^f is < 1.68 * 2^-39 for all rounding modes
+    // (the denormal path with FMA is the largest); use 0x1.cp-39
+    // (= 1.75 * 2^-39) for Ziv's rounding test. Pre-scaling by signed exp2_k
     // ensures the rounding test accounts for sign under directed rounding and
     // overlaps with the polynomial evaluation.
-    constexpr double ERR = 0x1.8p-38;
+    constexpr double ERR = 0x1.cp-39;
     constexpr double C_HI = 1.0 + ERR;
     constexpr double C_LO = 1.0 - ERR;
     double f_scaled = f * exp2_k;
@@ -477,7 +478,7 @@ LIBC_INLINE float powf(float x, float y) {
   // rounding according to the current rounding mode.
   double denorm_bias = cpp::bit_cast<double>(0x39e0'0000'0000'0000ULL | sign);
 
-  constexpr double ERR = 0x1.8p-38;
+  constexpr double ERR = 0x1.cp-39;
 
 #ifdef LIBC_TARGET_CPU_HAS_FMA
   // Absorbing +-ERR into 1.0 computes both bounds using two parallel FMAs.
