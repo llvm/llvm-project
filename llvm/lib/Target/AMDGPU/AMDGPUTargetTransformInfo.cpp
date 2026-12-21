@@ -1538,11 +1538,13 @@ bool GCNTTIImpl::isAlwaysUniform(const Value *V) const {
   // size is a power of 2. Note, however, if the X dimension's maximum
   // size is a power of 2 < the wavefront size, division by the wavefront
   // size is guaranteed to yield 0, so this is also a no-reset case.
-  bool XDimDoesntResetWithinWaves = false;
-  if (auto *I = dyn_cast<Instruction>(V)) {
-    const Function *F = I->getFunction();
-    XDimDoesntResetWithinWaves = ST->hasWavefrontsEvenlySplittingXDim(*F);
-  }
+  //
+  // Only query this lazily: it does a metadata lookup and this function is
+  // called for every value by uniformity analysis.
+  auto XDimDoesntResetWithinWaves = [&]() {
+    const auto *I = dyn_cast<Instruction>(V);
+    return I && ST->hasWavefrontsEvenlySplittingXDim(*I->getFunction());
+  };
   using namespace llvm::PatternMatch;
   uint64_t C;
   auto MatchTidXCall = m_Intrinsic<Intrinsic::amdgcn_workitem_id_x>();
@@ -1552,7 +1554,7 @@ bool GCNTTIImpl::isAlwaysUniform(const Value *V) const {
   auto MaybeMaskedCastTidX =
       m_CombineOr(m_c_And(MaybeCastTidX, m_Constant()), MaybeCastTidX);
   if (match(V, m_LShr(MaybeMaskedCastTidX, m_ConstantInt(C))))
-    return C >= ST->getWavefrontSizeLog2() && XDimDoesntResetWithinWaves;
+    return C >= ST->getWavefrontSizeLog2() && XDimDoesntResetWithinWaves();
 
   Constant *Mask;
   if (match(V, m_c_And(
@@ -1560,7 +1562,7 @@ bool GCNTTIImpl::isAlwaysUniform(const Value *V) const {
                    m_Constant(Mask)))) {
     return computeKnownBits(Mask, DL).countMinTrailingZeros() >=
                ST->getWavefrontSizeLog2() &&
-           XDimDoesntResetWithinWaves;
+           XDimDoesntResetWithinWaves();
   }
 
   const ExtractValueInst *ExtValue = dyn_cast<ExtractValueInst>(V);
@@ -1849,6 +1851,18 @@ InstructionCost GCNTTIImpl::getShuffleCost(
                                SubTp);
 }
 
+/// Whether \p Op is a value plus a constant that selection folds into the
+/// 16-bit offset of a ds_bpermute/ds_permute. \p Scale is 4 for a wave shuffle
+/// lane index, which is multiplied by 4 to form the address, and 1 otherwise.
+static bool isFoldableDSPermuteIndex(Value *Op, unsigned Scale) {
+  using namespace PatternMatch;
+  const APInt *C;
+  if (!match(Op, m_AddLike(m_Value(), m_APInt(C))))
+    return false;
+  // The offset is unsigned, so this also rejects negative constants.
+  return C->ule(UINT16_MAX / Scale);
+}
+
 /// Whether it is profitable to sink the operands of an
 /// Instruction I to the basic block of I.
 /// This helps using several modifiers (like abs and neg) more often.
@@ -1865,6 +1879,29 @@ bool GCNTTIImpl::isProfitableToSinkOperands(Instruction *I,
     const Instruction *FMul = getFusedFMul(*TLI, I->getType(), I);
     if (FMul && FMul->getParent() != I->getParent())
       Ops.push_back(&I->getOperandUse(I->getOperand(0) == FMul ? 0 : 1));
+  }
+
+  // ds_bpermute/ds_permute fold a constant offset from their address, but
+  // selection only sees it in the same block. Sink "value + constant" indices,
+  // e.g. ones that LICM hoisted out of a loop.
+  if (auto *II = dyn_cast<IntrinsicInst>(I)) {
+    switch (II->getIntrinsicID()) {
+    case Intrinsic::amdgcn_wave_shuffle:
+      // Lowered to ds_bpermute with the lane index times 4 as the address,
+      // unless the wave64 lowering through permlane64 is needed.
+      if (ST->supportsWaveWideBPermute() &&
+          isFoldableDSPermuteIndex(II->getArgOperand(1), 4))
+        Ops.push_back(&II->getArgOperandUse(1));
+      break;
+    case Intrinsic::amdgcn_ds_bpermute:
+    case Intrinsic::amdgcn_ds_permute:
+    case Intrinsic::amdgcn_ds_bpermute_fi_b32:
+      if (isFoldableDSPermuteIndex(II->getArgOperand(0), 1))
+        Ops.push_back(&II->getArgOperandUse(0));
+      break;
+    default:
+      break;
+    }
   }
 
   for (auto &Op : I->operands()) {

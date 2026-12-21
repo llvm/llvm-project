@@ -1815,7 +1815,10 @@ void PDBLinker::addFixupSubstream() {
   for (OutputSection *os : ctx.outputSections) {
     for (Chunk *c : os->chunks) {
       if (auto *synthetic = dyn_cast<NonSectionChunk>(c)) {
+        size_t first = records.size();
         synthetic->getFixups(ctx, records);
+        for (FixupRecord &r : MutableArrayRef(records).drop_front(first))
+          r.Rva = remapPdataSite(r.Rva);
         continue;
       }
       auto *sc = cast<SectionChunk>(c);

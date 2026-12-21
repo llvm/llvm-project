@@ -193,3 +193,55 @@ TEST_F(HLFIRToolsTest, testArrayCharBoxRoundTrip) {
   EXPECT_TRUE(arrayCharEntity.isVariable());
   EXPECT_FALSE(arrayCharEntity.isValue());
 }
+
+// A fir.shape_shift whose origins are all the constant 1 describes the default
+// lower bounds (e.g. an assumed-shape dummy argument).
+TEST_F(HLFIRToolsTest, testMayHaveNonDefaultLowerBoundsShapeShift) {
+  auto &builder = getBuilder();
+  mlir::Location loc = getLoc();
+  mlir::Type seqf32Type = builder.getVarLenSeqTy(builder.getF32Type(), 2);
+  mlir::Type arrayf32Type = builder.getRefType(seqf32Type);
+  llvm::SmallVector<mlir::Value> extents{
+      createConstant(20), createConstant(30)};
+  auto mayHaveNonDefaultLowerBounds = [&](llvm::ArrayRef<mlir::Value> lbounds) {
+    mlir::Value addr = fir::UndefOp::create(builder, loc, arrayf32Type);
+    fir::ArrayBoxValue array{addr, extents, lbounds};
+    hlfir::Entity entity{createDeclare(array)};
+    EXPECT_TRUE(mlir::isa<fir::ShapeShiftType>(
+        entity.getIfVariableInterface().getShape().getType()));
+    return entity.mayHaveNonDefaultLowerBounds();
+  };
+  mlir::Value one = createConstant(1);
+  EXPECT_FALSE(mayHaveNonDefaultLowerBounds({one, createConstant(1)}));
+  EXPECT_TRUE(mayHaveNonDefaultLowerBounds({one, createConstant(2)}));
+  EXPECT_TRUE(mayHaveNonDefaultLowerBounds({createConstant(-1), one}));
+  // A lower bound that is not a constant may not be one.
+  mlir::Value unknown =
+      fir::UndefOp::create(builder, loc, builder.getIndexType());
+  EXPECT_TRUE(mayHaveNonDefaultLowerBounds({one, unknown}));
+}
+
+// A fir.shift whose origins are all the constant 1 describes the default lower
+// bounds (e.g. a descriptor whose extents are only known at runtime).
+TEST_F(HLFIRToolsTest, testMayHaveNonDefaultLowerBoundsShift) {
+  auto &builder = getBuilder();
+  mlir::Location loc = getLoc();
+  mlir::Type seqf32Type = builder.getVarLenSeqTy(builder.getF32Type(), 2);
+  mlir::Type boxType = fir::BoxType::get(seqf32Type);
+  auto mayHaveNonDefaultLowerBounds = [&](llvm::ArrayRef<mlir::Value> lbounds) {
+    mlir::Value box = fir::UndefOp::create(builder, loc, boxType);
+    fir::BoxValue array{box, lbounds, /*explicitTypeParams=*/{}};
+    hlfir::Entity entity{createDeclare(array)};
+    EXPECT_TRUE(mlir::isa<fir::ShiftType>(
+        entity.getIfVariableInterface().getShape().getType()));
+    return entity.mayHaveNonDefaultLowerBounds();
+  };
+  mlir::Value one = createConstant(1);
+  EXPECT_FALSE(mayHaveNonDefaultLowerBounds({one, createConstant(1)}));
+  EXPECT_TRUE(mayHaveNonDefaultLowerBounds({one, createConstant(2)}));
+  EXPECT_TRUE(mayHaveNonDefaultLowerBounds({createConstant(-1), one}));
+  // A lower bound that is not a constant may not be one.
+  mlir::Value unknown =
+      fir::UndefOp::create(builder, loc, builder.getIndexType());
+  EXPECT_TRUE(mayHaveNonDefaultLowerBounds({one, unknown}));
+}
