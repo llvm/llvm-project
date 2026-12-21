@@ -691,14 +691,6 @@ public:
   /// Do not optimize this function (-O0).
   bool hasOptNone() const { return hasFnAttribute(Attribute::OptimizeNone); }
 
-  /// Determine if interprocedural analysis and optimization based on this
-  /// function's definition is disabled. This is the case if the function has
-  /// the noipa attribute, or the optnone attribute (which implies noipa).
-  /// Prefer this over querying Attribute::NoIPA directly.
-  bool isNoIPA() const {
-    return hasFnAttribute(Attribute::NoIPA) || hasOptNone();
-  }
-
   /// Determine if this function should not be inlined. This is the case if the
   /// function has the noinline attribute, or the optnone attribute (which
   /// implies noinline unless the function is also alwaysinline, which takes
@@ -711,7 +703,8 @@ public:
   /// Determine whether interprocedural transforms may rewrite this function's
   /// signature.
   bool canChangeSignature() const {
-    return !hasFnAttribute(Attribute::Naked) && !isNoIPA();
+    return !hasFnAttribute(Attribute::Naked) &&
+           !hasFnAttribute(Attribute::NoIPA) && !hasOptNone();
   }
 
   /// Optimize this function for minimum size (-Oz).
@@ -1011,7 +1004,7 @@ public:
   /// hasAddressTaken - returns true if there are any uses of this function
   /// other than direct calls or invokes to it, or blockaddress expressions.
   /// Optionally passes back an offending user for diagnostic purposes,
-  /// ignores callback uses, assume like pointer annotation calls, references in
+  /// ignores callback uses, uses in llvm.assume calls, references in
   /// llvm.used and llvm.compiler.used variables, operand bundle
   /// "clang.arc.attachedcall", and direct calls with a different call site
   /// signature (the function is implicitly casted).

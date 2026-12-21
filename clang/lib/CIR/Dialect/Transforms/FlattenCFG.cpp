@@ -25,7 +25,7 @@
 #include "clang/CIR/Dialect/Passes.h"
 #include "clang/CIR/Dialect/Transforms/CIRTransformUtils.h"
 #include "clang/CIR/MissingFeatures.h"
-#include "llvm/ADT/StringMap.h"
+#include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/TypeSwitch.h"
 
 using namespace mlir;
@@ -953,7 +953,7 @@ collectReachableBlocks(mlir::Region &region) {
     return reachable;
 
   // Map labels to their blocks for goto edge resolution.
-  llvm::StringMap<mlir::Block *> labelBlocks;
+  llvm::DenseMap<cir::LabelAttr, mlir::Block *> labelBlocks;
   for (mlir::Block &block : region)
     for (cir::LabelOp labelOp : block.getOps<cir::LabelOp>())
       labelBlocks[labelOp.getLabel()] = &block;
@@ -1042,7 +1042,7 @@ public:
   // treat it as exiting the region.
   static bool gotoTargetsLabelInRegion(cir::GotoOp gotoOp,
                                        mlir::Region &region) {
-    llvm::StringRef targetLabel = gotoOp.getLabel();
+    cir::LabelAttr targetLabel = gotoOp.getLabel();
     return region
         .walk([&](cir::LabelOp labelOp) {
           if (labelOp.getLabel() == targetLabel)

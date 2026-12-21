@@ -45,6 +45,11 @@
 ; POSTLINK-LABEL: @an_entrypoint
 ; POSTLINK-SAME:    !prof ![[AN_ENTRYPOINT_EP:[0-9]+]]
 ; POSTLINK:          br i1 %t, label %yes, label %common.ret, !prof ![[AN_ENTRYPOINT_BW:[0-9]+]]
+; POSTLINK-LABEL: @cold_fn
+; POSTLINK-SAME:    !prof ![[COLD_EP:[0-9]+]]
+; POSTLINK-LABEL: define void @presplit_coro()
+; POSTLINK-NOT:     !prof
+; POSTLINK-SAME:    {
 
 ; The postlink summary is restricted to the stuff under the root - including the
 ; "unhandled" data.
@@ -68,6 +73,7 @@
 ; POSTLINK:       ![[FOO_BW]] = !{!"branch_weights", i32 12500, i32 1500} 
 ; POSTLINK:       ![[AN_ENTRYPOINT_EP]] = !{!"function_entry_count", i64 10000}
 ; POSTLINK:       ![[AN_ENTRYPOINT_BW]] = !{!"branch_weights", i32 4000, i32 6000} 
+; POSTLINK:       ![[COLD_EP]] = !{!"function_entry_count", i64 0}
 
 ;--- profile.yaml
 Contexts:
@@ -114,6 +120,18 @@ no:
   ret void
 }
 
+define void @cold_fn() !guid !2 {
+  call void @bar()
+  ret void
+}
+
+define void @presplit_coro() presplitcoroutine !guid !3 {
+  call void @bar()
+  ret void
+}
+
 attributes #0 = { noinline }
 !0 = !{ i64 11872291593386833696 }
 !1 = !{i64 4909520559318251808}
+!2 = !{i64 1000}
+!3 = !{i64 2000}

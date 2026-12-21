@@ -32,7 +32,7 @@ struct BPOrdererELF : lld::BPOrderer<BPOrdererELF> {
   static bool isCodeSection(const Section &sec) {
     return sec.flags & ELF::SHF_EXECINSTR;
   }
-  static StringRef getSectionName(const Section &sec) { return sec.name; }
+  static StringRef getSectionName(const Section &sec) { return sec.name(); }
   ArrayRef<Defined *> getSymbols(const Section &sec) {
     auto it = secToSym.find(&sec);
     if (it == secToSym.end())
