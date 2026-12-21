@@ -137,12 +137,12 @@ bool Token::isSimpleTypeSpecifier(const LangOptions &LangOpts) const {
 
 void Lexer::anchor() {}
 
-void Lexer::InitLexer(const char *BufStart, const char *BufPtr,
-                      const char *BufEnd) {
-  BufferStart = BufStart;
-  BufferPtr = BufPtr;
-  BufferEnd = BufEnd;
-
+Lexer::Lexer(Preprocessor *PP, FileID FID, SourceLocation fileloc,
+             const LangOptions &langOpts, const char *BufStart,
+             const char *BufPtr, const char *BufEnd, bool IsFirstIncludeOfFile)
+    : PreprocessorLexer(PP, FID), BufferStart(BufStart), BufferEnd(BufEnd),
+      FileLoc(fileloc), LangOpts(langOpts), LineComment(LangOpts.LineComment),
+      BufferPtr(BufPtr), IsFirstTimeLexingFile(IsFirstIncludeOfFile) {
   assert(BufEnd[0] == 0 &&
          "We assume that the input buffer has a null character at the end"
          " to simplify lexing!");
@@ -168,13 +168,10 @@ void Lexer::InitLexer(const char *BufStart, const char *BufPtr,
 /// outlive it, so it doesn't take ownership of either of them.
 Lexer::Lexer(FileID FID, const llvm::MemoryBufferRef &InputFile,
              Preprocessor &PP, bool IsFirstIncludeOfFile)
-    : PreprocessorLexer(&PP, FID),
-      FileLoc(PP.getSourceManager().getLocForStartOfFile(FID)),
-      LangOpts(PP.getLangOpts()), LineComment(LangOpts.LineComment),
-      IsFirstTimeLexingFile(IsFirstIncludeOfFile) {
-  InitLexer(InputFile.getBufferStart(), InputFile.getBufferStart(),
-            InputFile.getBufferEnd());
-
+    : Lexer(&PP, FID, PP.getSourceManager().getLocForStartOfFile(FID),
+            PP.getLangOpts(), InputFile.getBufferStart(),
+            InputFile.getBufferStart(), InputFile.getBufferEnd(),
+            IsFirstIncludeOfFile) {
   resetExtendedTokenMode();
 }
 
@@ -184,10 +181,8 @@ Lexer::Lexer(FileID FID, const llvm::MemoryBufferRef &InputFile,
 Lexer::Lexer(SourceLocation fileloc, const LangOptions &langOpts,
              const char *BufStart, const char *BufPtr, const char *BufEnd,
              bool IsFirstIncludeOfFile)
-    : FileLoc(fileloc), LangOpts(langOpts), LineComment(LangOpts.LineComment),
-      IsFirstTimeLexingFile(IsFirstIncludeOfFile) {
-  InitLexer(BufStart, BufPtr, BufEnd);
-
+    : Lexer(nullptr, FileID(), fileloc, langOpts, BufStart, BufPtr, BufEnd,
+            IsFirstIncludeOfFile) {
   // We *are* in raw mode.
   LexingRawMode = true;
 }

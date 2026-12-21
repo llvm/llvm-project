@@ -161,7 +161,9 @@ class Lexer : public PreprocessorLexer {
   /// next token to use from the current dependency directive.
   unsigned NextDepDirectiveTokenIndex = 0;
 
-  void InitLexer(const char *BufStart, const char *BufPtr, const char *BufEnd);
+  Lexer(Preprocessor *PP, FileID FID, SourceLocation FileLoc,
+        const LangOptions &LangOpts, const char *BufStart, const char *BufPtr,
+        const char *BufEnd, bool IsFirstIncludeOfFile);
 
 public:
   /// Lexer constructor - Create a new lexer object for the specified buffer
