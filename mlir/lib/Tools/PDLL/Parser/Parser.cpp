@@ -26,7 +26,9 @@
 #include "llvm/ADT/StringExtras.h"
 #include "llvm/ADT/StringMap.h"
 #include "llvm/ADT/TypeSwitch.h"
+#include "llvm/Support/FileSystem.h"
 #include "llvm/Support/FormatVariadic.h"
+#include "llvm/Support/MemoryBuffer.h"
 #include "llvm/Support/SaveAndRestore.h"
 #include "llvm/Support/ScopedPrinter.h"
 #include "llvm/Support/VirtualFileSystem.h"
@@ -843,9 +845,18 @@ LogicalResult Parser::parseTdInclude(StringRef filename, llvm::SMRange fileLoc,
   if (!includeBuffer)
     return emitError(fileLoc, "unable to open include file `" + filename + "`");
 
+  // The buffer identifier of the included file is used to build file URIs,
+  // which require an absolute path, but it may be relative if the include
+  // resolved against the working directory.
+  llvm::SmallString<256> normalizedPath(includedFile);
+  llvm::sys::fs::make_absolute(normalizedPath);
+
   // Setup the source manager for parsing the tablegen file.
   llvm::SourceMgr tdSrcMgr;
-  tdSrcMgr.AddNewSourceBuffer(std::move(*includeBuffer), SMLoc());
+  tdSrcMgr.AddNewSourceBuffer(
+      llvm::MemoryBuffer::getMemBufferCopy((*includeBuffer)->getBuffer(),
+                                           normalizedPath),
+      SMLoc());
   tdSrcMgr.setIncludeDirs(parserSrcMgr.getIncludeDirs());
   tdSrcMgr.setVirtualFileSystem(llvm::vfs::getRealFileSystem());
 
@@ -870,7 +881,8 @@ LogicalResult Parser::parseTdInclude(StringRef filename, llvm::SMRange fileLoc,
 
   // Parse the tablegen file.
   llvm::RecordKeeper tdRecords;
-  if (llvm::TableGenParseFile(tdSrcMgr, tdRecords))
+  if (llvm::TableGenParseFile(tdSrcMgr, tdRecords,
+                              /*TrackReferenceLocs=*/false))
     return failure();
 
   // Record processing can diagnose immediately at a TableGen definition. Its

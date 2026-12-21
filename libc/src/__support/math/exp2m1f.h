@@ -1,9 +1,14 @@
-//===-- Implementation header for exp2m1f ------------------------*- C++-*-===//
+//===----------------------------------------------------------------------===//
 //
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 // See https://llvm.org/LICENSE.txt for license information.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 //
+//===----------------------------------------------------------------------===//
+///
+/// \file
+/// Implementation header for exp2m1f.
+///
 //===----------------------------------------------------------------------===//
 
 #ifndef LLVM_LIBC_SRC___SUPPORT_MATH_EXP2M1F_H
@@ -12,6 +17,7 @@
 #include "hdr/errno_macros.h"
 #include "src/__support/FPUtil/FEnvImpl.h"
 #include "src/__support/FPUtil/FPBits.h"
+#include "src/__support/FPUtil/cast.h"
 #include "src/__support/FPUtil/except_value_utils.h"
 #include "src/__support/FPUtil/multiply_add.h"
 #include "src/__support/FPUtil/polyeval.h"
@@ -90,7 +96,8 @@ LIBC_INLINE LIBC_CONSTEXPR_DEFAULT float exp2m1f(float x) {
       double c1 = fputil::multiply_add(xd, COEFFS[3], COEFFS[2]);
       double c2 = fputil::multiply_add(xd, COEFFS[5], COEFFS[4]);
       double p = fputil::polyeval(xsq, c0, c1, c2);
-      return static_cast<float>(p * xd);
+      double r = p * xd;
+      return fputil::cast<float>(r);
     }
 
     // x >= 128, or x is nan

@@ -1,15 +1,19 @@
-//===-- Implementation header for atanf -------------------------*- C++ -*-===//
+//===----------------------------------------------------------------------===//
 //
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 // See https://llvm.org/LICENSE.txt for license information.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 //
 //===----------------------------------------------------------------------===//
+///
+/// \file
+/// Implementation header for atanf.
+///
+//===----------------------------------------------------------------------===//
 
 #ifndef LLVM_LIBC_SRC___SUPPORT_MATH_ATANF_H
 #define LLVM_LIBC_SRC___SUPPORT_MATH_ATANF_H
 
-#include "atan_utils.h"
 #include "src/__support/FPUtil/FPBits.h"
 #include "src/__support/FPUtil/except_value_utils.h"
 #include "src/__support/FPUtil/multiply_add.h"
@@ -17,12 +21,13 @@
 #include "src/__support/FPUtil/polyeval.h"
 #include "src/__support/macros/config.h"
 #include "src/__support/macros/optimization.h" // LIBC_UNLIKELY
+#include "src/__support/math/atan_utils.h"
 
 #if defined(LIBC_MATH_HAS_SKIP_ACCURATE_PASS) &&                               \
     defined(LIBC_MATH_HAS_INTERMEDIATE_COMP_IN_FLOAT)
 
 // We use float-float implementation to reduce size.
-#include "atanf_float.h"
+#include "src/__support/math/atanf_float.h"
 
 #else
 
@@ -60,17 +65,9 @@ LIBC_INLINE LIBC_CONSTEXPR_DEFAULT float atanf(float x) {
       x_d = -1.0 / x_d;
       const_term = SIGNED_PI_OVER_2[sign.is_neg()];
     }
-    // 0 <= x < 1/16;
-    if (LIBC_UNLIKELY(x_bits.is_zero()))
-      return x;
-    // x <= 2^-12;
-    if (LIBC_UNLIKELY(x_abs < 0x3980'0000)) {
-#if defined(LIBC_TARGET_CPU_HAS_FMA_FLOAT)
-      return fputil::sub_multiply(x, x, 0x1.0p-25f);
-#else
-      return static_cast<float>(fputil::sub_multiply(x_d, x_d, 0x1.0p-25));
-#endif // LIBC_TARGET_CPU_HAS_FMA_FLOAT
-    }
+    // |x| < 2^-12: 0 <= (|x| - |atan(x)|) / |x| ~ x^2 / 3 < 2^-25.
+    if (LIBC_UNLIKELY(x_abs < 0x3980'0000))
+      return fputil::round_small_toward_zero(x);
     // Use Taylor polynomial:
     //   atan(x) ~ x * (1 - x^2 / 3 + x^4 / 5 - x^6 / 7 + x^8 / 9 - x^10 / 11).
     constexpr double ATAN_TAYLOR[6] = {

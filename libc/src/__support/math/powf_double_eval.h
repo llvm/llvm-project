@@ -18,6 +18,7 @@
 #include "src/__support/CPP/optional.h"
 #include "src/__support/FPUtil/FEnvImpl.h"
 #include "src/__support/FPUtil/FPBits.h"
+#include "src/__support/FPUtil/cast.h"
 #include "src/__support/FPUtil/double_double.h"
 #include "src/__support/FPUtil/except_value_utils.h"
 #include "src/__support/FPUtil/multiply_add.h"
@@ -229,7 +230,7 @@ check_exact_boundary(float x, float y, uint64_t sign,
          << DoubleBits::FRACTION_LEN) |
         sign);
     double exact_d = static_cast<double>(exact_m) * scale;
-    return static_cast<float>(exact_d);
+    return fputil::cast<float>(exact_d);
   }
   return cpp::nullopt;
 }
@@ -500,27 +501,39 @@ LIBC_INLINE LIBC_CONSTEXPR_DEFAULT float powf(float x, float y) {
     if (LIBC_UNLIKELY(u_hi == denorm_bias))
       return fputil::set_underflow<float>(out_sign);
 
-    float res = static_cast<float>(u_hi - denorm_bias);
+    double u_unbiased = u_hi - denorm_bias;
+    float res = static_cast<float>(u_unbiased);
     if (LIBC_UNLIKELY(FloatBits(res).is_normal())) {
-#ifdef LIBC_TARGET_CPU_HAS_FMA
-      double pp = fputil::multiply_add(f, poly, 1.0);
-#endif // LIBC_TARGET_CPU_HAS_FMA
-      if (static_cast<float>(pp) < 1.0f)
-        fputil::raise_underflow_except_if_required<float>();
+      // Only |res| == min_normal (2^-126) can have an exact value below
+      // min_normal; fall through to powf_accurate to resolve signed 24-bit
+      // (after-rounding) and exact (before-rounding) underflow boundaries.
+      if (FloatBits(res).abs().uintval() > FloatBits::min_normal().uintval())
+        return res;
+    } else {
+      fputil::set_errno_if_required(ERANGE);
+      fputil::raise_underflow_except_if_required<float>();
       return res;
     }
-
-    fputil::set_errno_if_required(ERANGE);
-    fputil::raise_underflow_except_if_required<float>();
-    return res;
   }
 
   // Ziv's test failed for denormal input, fall back to accurate pass.
   double r_dd = powf_accurate(x, y, e_x, sign);
-  float res = static_cast<float>(r_dd);
+  float res = fputil::cast<float>(r_dd);
   if (LIBC_UNLIKELY(FloatBits(res).is_normal())) {
-    if (static_cast<float>(r_dd * 0x1.0p126) < 1.0f)
+    // res rounded up to min_normal (2^-126); check 24-bit unbounded rounding
+    // (after-rounding) vs exact value < 2^-126 (before-rounding):
+    bool underflow;
+    if constexpr (fputil::UNDERFLOW_AFTER_ROUNDING) {
+      double r_scaled = r_dd * 0x1.0p126;
+      float r_scaled_f = static_cast<float>(r_scaled);
+      underflow = (FloatBits(r_scaled_f).abs().get_val() < 1.0f);
+    } else {
+      underflow = (DoubleBits(r_dd).abs().get_val() < 0x1.0p-126);
+    }
+    if (underflow) {
+      fputil::set_errno_if_required(ERANGE);
       fputil::raise_underflow_except_if_required<float>();
+    }
     return res;
   }
   fputil::set_errno_if_required(ERANGE);

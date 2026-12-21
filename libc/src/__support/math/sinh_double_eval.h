@@ -65,9 +65,9 @@ LIBC_INLINE_VAR constexpr double SINH_SMALL_P_COEFFS[6] = {
 
 // Evaluate sinh(x) for |x| < SMALL_BOUND (2^-26 + ulp(2^-26) when
 // LIBC_MATH_HAS_SKIP_ACCURATE_PASS is defined, or 2^-2 otherwise):
-LIBC_INLINE LIBC_CONSTEXPR_DEFAULT double sinh_small_eval(double x,
-                                                          uint64_t x_abs) {
-  // Tiny and subnormal range: |x| <= 2^-26.
+LIBC_INLINE LIBC_CONSTEXPR_DEFAULT double
+sinh_small_eval(double x, [[maybe_unused]] uint64_t x_abs) {
+  // Small and subnormal range: |x| <= 2^-26.
   // For 0 < |x| <= 2^-26:
   //   0 < (sinh(|x|) - |x|) / |x| ~ x^2 / 6 < 2^-54 < 2^-1 * ulp(x),
   // so sinh(x) rounds to:
@@ -75,24 +75,12 @@ LIBC_INLINE LIBC_CONSTEXPR_DEFAULT double sinh_small_eval(double x,
   //   - nextafter(x, -inf) when x < 0 and rounding mode is FE_DOWNWARD,
   //   - x otherwise, with FE_INEXACT raised for all x != 0 and FE_UNDERFLOW +
   //     errno = ERANGE raised when |x| < 2^-1022.
-#ifndef LIBC_MATH_HAS_SKIP_ACCURATE_PASS
-  if (LIBC_UNLIKELY(x_abs <= 0x3e50'0000'0000'0000ULL))
-#endif // !LIBC_MATH_HAS_SKIP_ACCURATE_PASS
-  {
-    if (LIBC_UNLIKELY(x_abs == 0))
-      return x;
-    if (LIBC_UNLIKELY(x_abs < 0x0010'0000'0000'0000ULL)) {
-      fputil::set_errno_if_required(ERANGE);
-      return fputil::multiply_add(x, 0x1.0p-55, x);
-    }
-#ifdef LIBC_TARGET_CPU_HAS_FMA_DOUBLE
-    return fputil::multiply_add(x, 0x1.0p-55, x);
+#ifdef LIBC_MATH_HAS_SKIP_ACCURATE_PASS
+  return fputil::round_small_away_from_zero(x);
 #else
-    // Avoid spurious FE_UNDERFLOW on x * 2^-55 when 2^-1022 <= |x| < 2^-967:
-    double x_scaled = fputil::multiply_add(x, 0x1.0p55, x);
-    return x_scaled * 0x1.0p-55;
-#endif // LIBC_TARGET_CPU_HAS_FMA_DOUBLE
-  }
+  if (LIBC_UNLIKELY(x_abs <= 0x3e50'0000'0000'0000ULL))
+    return fputil::round_small_away_from_zero(x);
+#endif // LIBC_MATH_HAS_SKIP_ACCURATE_PASS
 
 #ifndef LIBC_MATH_HAS_SKIP_ACCURATE_PASS
   // 2^-26 < |x| < 2^-2:

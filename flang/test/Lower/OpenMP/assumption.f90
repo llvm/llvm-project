@@ -637,7 +637,6 @@ module conditional_true
   !$omp assumes no_parallelism(enabled)
   interface
     subroutine interface_condition()
-      !$omp assumes no_parallelism(.false.)
     end subroutine
   end interface
   parameter (enabled = .true.)

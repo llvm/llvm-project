@@ -1,23 +1,28 @@
-//===-- Implementation header for atan --------------------------*- C++ -*-===//
+//===----------------------------------------------------------------------===//
 //
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 // See https://llvm.org/LICENSE.txt for license information.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 //
 //===----------------------------------------------------------------------===//
+///
+/// \file
+/// Implementation header for atan.
+///
+//===----------------------------------------------------------------------===//
 
 #ifndef LLVM_LIBC_SRC___SUPPORT_MATH_ATAN_H
 #define LLVM_LIBC_SRC___SUPPORT_MATH_ATAN_H
 
-#include "atan_utils.h"
 #include "src/__support/FPUtil/FEnvImpl.h"
 #include "src/__support/FPUtil/FPBits.h"
 #include "src/__support/FPUtil/double_double.h"
+#include "src/__support/FPUtil/except_value_utils.h"
 #include "src/__support/FPUtil/multiply_add.h"
 #include "src/__support/FPUtil/nearest_integer.h"
 #include "src/__support/macros/config.h"
 #include "src/__support/macros/optimization.h" // LIBC_UNLIKELY
-#include "src/__support/macros/properties/cpu_features.h"
+#include "src/__support/math/atan_utils.h"
 
 namespace LIBC_NAMESPACE_DECL {
 
@@ -77,22 +82,7 @@ LIBC_INLINE LIBC_CONSTEXPR_DEFAULT double atan(double x) {
 #ifdef LIBC_MATH_HAS_SKIP_ACCURATE_PASS
       return x;
 #else
-      if (x == 0.0)
-        return x;
-      // |x| < 2^-26
-#ifdef LIBC_TARGET_CPU_HAS_FMA_DOUBLE
-      return fputil::sub_multiply(x, 0x1.0p-54, x);
-#else
-      // Without FMA, scale by 2^55 before subtracting x so all subnormals
-      // normalize (2^-1074 * 2^55 = 2^-1019) and |x| < ulp(x * 2^55)/2,
-      // avoiding subnormal-product ties and spurious FE_UNDERFLOW.
-      double x_scaled = fputil::multiply_sub(x, 0x1.0p55, x);
-      double res = x_scaled * 0x1.0p-55;
-      // Restore FE_UNDERFLOW.
-      if (LIBC_UNLIKELY(x_exp == -FPBits::EXP_BIAS))
-        fputil::raise_underflow_except_if_required<double>();
-      return res;
-#endif // LIBC_TARGET_CPU_HAS_FMA_DOUBLE
+      return fputil::round_small_toward_zero(x);
 #endif // LIBC_MATH_HAS_SKIP_ACCURATE_PASS
     }
 

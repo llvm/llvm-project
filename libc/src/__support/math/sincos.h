@@ -1,32 +1,36 @@
-//===-- Implementation header for sincos ------------------------*- C++ -*-===//
+//===----------------------------------------------------------------------===//
 //
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 // See https://llvm.org/LICENSE.txt for license information.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 //
 //===----------------------------------------------------------------------===//
+///
+/// \file
+/// Implementation header for sincos.
+///
+//===----------------------------------------------------------------------===//
 
 #ifndef LLVM_LIBC_SRC___SUPPORT_MATH_SINCOS_H
 #define LLVM_LIBC_SRC___SUPPORT_MATH_SINCOS_H
 
 #include "hdr/errno_macros.h"
-#include "range_reduction_double_common.h"
-#include "sincos_eval.h"
 #include "src/__support/FPUtil/FEnvImpl.h"
 #include "src/__support/FPUtil/FPBits.h"
 #include "src/__support/FPUtil/double_double.h"
 #include "src/__support/FPUtil/dyadic_float.h"
 #include "src/__support/FPUtil/except_value_utils.h"
-#include "src/__support/FPUtil/multiply_add.h"
 #include "src/__support/common.h"
 #include "src/__support/macros/config.h"
 #include "src/__support/macros/optimization.h"            // LIBC_UNLIKELY
 #include "src/__support/macros/properties/cpu_features.h" // LIBC_TARGET_CPU_HAS_FMA
+#include "src/__support/math/range_reduction_double_common.h"
+#include "src/__support/math/sincos_eval.h"
 
 #ifdef LIBC_TARGET_CPU_HAS_FMA_DOUBLE
-#include "range_reduction_double_fma.h"
+#include "src/__support/math/range_reduction_double_fma.h"
 #else
-#include "range_reduction_double_nofma.h"
+#include "src/__support/math/range_reduction_double_nofma.h"
 #endif // LIBC_TARGET_CPU_HAS_FMA_DOUBLE
 
 namespace LIBC_NAMESPACE_DECL {
@@ -50,30 +54,15 @@ LIBC_INLINE LIBC_CONSTEXPR_DEFAULT void sincos(double x, double *sin_x,
   if (LIBC_LIKELY(x_e < FPBits::EXP_BIAS + FAST_PASS_EXPONENT)) {
     // |x| < 2^-7
     if (LIBC_UNLIKELY(x_e < FPBits::EXP_BIAS - 7)) {
-      // |x| < 2^-27
+      // |x| < 2^-27: max(|sin(x) - x|, |cos(x) - 1|) < ulp(x) / 2.
       if (LIBC_UNLIKELY(x_e < FPBits::EXP_BIAS - 27)) {
-        // Signed zeros.
         if (LIBC_UNLIKELY(x == 0.0)) {
-          *sin_x = x;
+          *sin_x = x + x;
           *cos_x = 1.0;
           return;
         }
-
-        // For |x| < 2^-27, max(|sin(x) - x|, |cos(x) - 1|) < ulp(x)/2.
-#ifdef LIBC_TARGET_CPU_HAS_FMA_DOUBLE
-        *sin_x = fputil::sub_multiply(x, x, 0x1.0p-54);
-        *cos_x = fputil::sub_multiply(1.0, x, x);
-#else
+        *sin_x = fputil::round_small_toward_zero(x);
         *cos_x = fputil::round_result_slightly_down(1.0);
-        // Without FMA, scale by 2^55 before subtracting x so all subnormals
-        // normalize (2^-1074 * 2^55 = 2^-1019) and |x| < ulp(x * 2^55)/2,
-        // avoiding subnormal-product ties and spurious FE_UNDERFLOW.
-        double x_scaled = fputil::multiply_sub(x, 0x1.0p55, x);
-        *sin_x = x_scaled * 0x1.0p-55;
-        // Restore FE_UNDERFLOW.
-        if (LIBC_UNLIKELY(x_e == 0))
-          fputil::raise_underflow_except_if_required<double>();
-#endif // LIBC_TARGET_CPU_HAS_FMA_DOUBLE
         return;
       }
       // No range reduction needed.

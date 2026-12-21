@@ -22,6 +22,7 @@
 #include "ClangDocExecutor.h"
 #include "Generators.h"
 #include "Representation.h"
+#include "ThreadSafeDiagnosticsEngine.h"
 #include "support/Utils.h"
 #include "clang/Basic/Diagnostic.h"
 #include "clang/Basic/DiagnosticOptions.h"
@@ -311,7 +312,8 @@ Example usage for a project using a compile commands database:
     TextDiagnosticPrinter *DiagClient =
         new TextDiagnosticPrinter(llvm::errs(), *DiagOpts);
     IntrusiveRefCntPtr<DiagnosticIDs> DiagID(new DiagnosticIDs());
-    DiagnosticsEngine Diags(DiagID, *DiagOpts, DiagClient);
+    clang::doc::ThreadSafeDiagnosticsEngine Diags(DiagID, *DiagOpts,
+                                                  DiagClient);
 
     clang::doc::ClangDocContext CDCtx(
         Executor->getExecutionContext(), ProjectName, PublicOnly, OutDirectory,
@@ -354,7 +356,6 @@ Example usage for a project using a compile commands database:
     std::atomic<bool> Error;
     Error = false;
     llvm::sys::Mutex IndexMutex;
-    llvm::sys::Mutex DiagMutex;
     unsigned DiagIDBitcodeReading = Diags.getCustomDiagID(
         DiagnosticsEngine::Error, "error reading bitcode: %0");
     unsigned DiagIDBitcodeMerging = Diags.getCustomDiagID(
@@ -366,7 +367,7 @@ Example usage for a project using a compile commands database:
         StringRef Key = Group.getKey();
         std::vector<StringRef> Bitcodes = Group.getValue();
         Pool.spawn([Key, Bitcodes, &CDCtx, &Diags, &USRToInfo, &USRToInfoMutex,
-                    &IndexMutex, &DiagMutex, &Error, DiagIDBitcodeReading,
+                    &IndexMutex, &Error, DiagIDBitcodeReading,
                     DiagIDBitcodeMerging]() {
           bool InitTimeTrace =
               CDCtx.FTimeTrace && !llvm::getTimeTraceProfilerInstance();
@@ -388,8 +389,6 @@ Example usage for a project using a compile commands database:
               doc::ClangDocBitcodeReader Reader(Stream, Diags);
               auto ReadInfos = Reader.readBitcode();
               if (!ReadInfos) {
-                std::lock_guard<llvm::sys::Mutex> Guard(DiagMutex);
-
                 Diags.Report(DiagIDBitcodeReading)
                     << toString(ReadInfos.takeError());
                 Error = true;
@@ -399,7 +398,6 @@ Example usage for a project using a compile commands database:
                 if (auto Err = doc::mergeSingleInfo(
                         Reduced, std::move(I),
                         clang::doc::getPersistentArena())) {
-                  std::lock_guard<llvm::sys::Mutex> Guard(DiagMutex);
                   Diags.Report(DiagIDBitcodeMerging)
                       << toString(std::move(Err));
                   return;

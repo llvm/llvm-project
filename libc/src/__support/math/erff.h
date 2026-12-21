@@ -1,15 +1,21 @@
-//===-- Implementation header for erff --------------------------*- C++ -*-===//
+//===----------------------------------------------------------------------===//
 //
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 // See https://llvm.org/LICENSE.txt for license information.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 //
 //===----------------------------------------------------------------------===//
+///
+/// \file
+/// Implementation header for erff.
+///
+//===----------------------------------------------------------------------===//
 
 #ifndef LLVM_LIBC_SRC___SUPPORT_MATH_ERFF_H
 #define LLVM_LIBC_SRC___SUPPORT_MATH_ERFF_H
 
 #include "src/__support/FPUtil/FPBits.h"
+#include "src/__support/FPUtil/cast.h"
 #include "src/__support/FPUtil/except_value_utils.h"
 #include "src/__support/FPUtil/multiply_add.h"
 #include "src/__support/macros/attributes.h"
@@ -188,8 +194,10 @@ LIBC_INLINE LIBC_CONSTEXPR_DEFAULT float erff(float x) {
   double x8 = x4 * x4;
   double p0 = fputil::multiply_add(x4, c1, c0);
   double p1 = fputil::multiply_add(x4, c3, c2);
+  double p = fputil::multiply_add(x8, p1, p0);
+  double r = xd * p;
 
-  return static_cast<float>(xd * fputil::multiply_add(x8, p1, p0));
+  return fputil::cast<float>(r);
 }
 
 } // namespace math

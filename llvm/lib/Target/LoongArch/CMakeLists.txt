@@ -23,10 +23,12 @@ add_public_tablegen_target(LoongArchCommonTableGen)
 
 add_llvm_target(LoongArchCodeGen
   LoongArchAsmPrinter.cpp
+  LoongArchAvoidStoreForwardingBlocks.cpp
   LoongArchCodeGenPassBuilder.cpp
   LoongArchDeadRegisterDefinitions.cpp
   LoongArchExpandAtomicPseudoInsts.cpp
   LoongArchExpandPseudoInsts.cpp
+  LoongArchFoldMemOffset.cpp
   LoongArchFrameLowering.cpp
   LoongArchInstrInfo.cpp
   LoongArchISelDAGToDAG.cpp
@@ -36,6 +38,7 @@ add_llvm_target(LoongArchCodeGen
   LoongArchMemoryBarrierOpt.cpp
   LoongArchMergeBaseOffset.cpp
   LoongArchOptWInstrs.cpp
+  LoongArchPostRAFoldLoadOffset.cpp
   LoongArchRegisterInfo.cpp
   LoongArchSelectionDAGInfo.cpp
   LoongArchSubtarget.cpp
