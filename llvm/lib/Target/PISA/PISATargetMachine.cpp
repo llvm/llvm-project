@@ -37,7 +37,7 @@
 
 using namespace llvm;
 
-static cl::opt<bool>
+cl::opt<bool>
     EnableLoadStoreVectorizer("pisa-load-store-vectorizer",
                               cl::desc("Enable load store vectorizer"),
                               cl::init(true), cl::Hidden);
