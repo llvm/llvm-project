@@ -412,3 +412,23 @@ func.func @test_compatible_layouts(%arg0: memref<4096x4096xf16>)
   return %e : vector<16x16xf16>
 }
 }
+
+// -----
+
+#layout = #xegpu.layout<lane_layout = [1, 16], lane_data = [8, 1]>
+#prepacked = #xegpu.block_tdesc_attr<prepacked_vnni = true>
+
+gpu.module @test {
+  // CHECK-LABEL: func.func @fp4_prepacked_array
+  func.func @fp4_prepacked_array(%src: memref<128x128xf4E2M1FN>) -> vector<64x16xf4E2M1FN> {
+    // CHECK: %[[TD:.*]] = xegpu.create_nd_tdesc
+    // CHECK-SAME: -> !xegpu.tensor_desc<64x16xf4E2M1FN, #xegpu.block_tdesc_attr<array_length = 4 : i64, prepacked_vnni = true>, #xegpu.layout<lane_layout = [1, 16], lane_data = [8, 1]>>
+    %td = xegpu.create_nd_tdesc %src : memref<128x128xf4E2M1FN> -> !xegpu.tensor_desc<64x64xf4E2M1FN, #prepacked, #layout>
+    // CHECK: %[[V:.*]] = xegpu.load_nd %[[TD]]
+    // CHECK-SAME: -> vector<256x16xf4E2M1FN>
+    %v = xegpu.load_nd %td[0, 0] <{layout = #layout}> : !xegpu.tensor_desc<64x64xf4E2M1FN, #prepacked, #layout> -> vector<64x64xf4E2M1FN>
+    // CHECK: vector.extract_strided_slice %[[V]] offsets = [192, 0], sizes = [64, 16]
+    %band = vector.extract_strided_slice %v offsets = [0, 48], sizes = [64, 16], strides = [1, 1] : vector<64x64xf4E2M1FN> to vector<64x16xf4E2M1FN>
+    return %band : vector<64x16xf4E2M1FN>
+  }
+}

@@ -292,7 +292,7 @@ LogicalResult CreateNdDescOp::verify() {
   if (getType().hasPrepackedVnni()) {
     if (rank != 2)
       return emitOpError("prepacked_vnni requires a rank-2 source");
-    int64_t panelHeight = TensorDescType::prepackedVnniPanelHeight;
+    int64_t panelHeight = getType().getPrepackedVnniPanelHeight();
     int64_t panelWidth = getType().getPrepackedVnniPanelWidth();
     SmallVector<std::optional<int64_t>, 2> sizes;
     if (srcMemrefTy) {
@@ -305,6 +305,8 @@ LogicalResult CreateNdDescOp::verify() {
       if (failed(srcMemrefTy.getStridesAndOffset(strides, offset)) ||
           (!ShapedType::isDynamic(strides.back()) && strides.back() != 1))
         return emitOpError("prepacked_vnni requires a unit inner stride");
+      if (isa<Float4E2M1FNType>(getElementType()) && offset != 0)
+        return emitOpError("prepacked FP4 requires a zero-offset memref");
     } else {
       for (OpFoldResult size : getMixedSizes())
         sizes.push_back(getConstantIntValue(size));
@@ -396,7 +398,7 @@ void LoadNdOp::build(OpBuilder &builder, OperationState &state, Type retType,
 
 LogicalResult LoadNdOp::verifyPrepackedVnniTile(ArrayRef<int64_t> tile) {
   auto desc = getTensorDescType();
-  int64_t panelHeight = TensorDescType::prepackedVnniPanelHeight;
+  int64_t panelHeight = desc.getPrepackedVnniPanelHeight();
   int64_t bandWidth = TensorDescType::prepackedVnniBandWidth;
   int64_t pack = desc.getPrepackedVnniFactor();
   int64_t panelWidth = desc.getPrepackedVnniPanelWidth();

@@ -1784,7 +1784,7 @@ struct NarrowExtractElement : OpRewritePattern<LLVM::ExtractElementOp> {
   }
 };
 
-// Slice narrowing can expose a byte -> sub-byte -> byte round trip. Fold it
+// Slice narrowing can expose a round trip through an i4 vector. Fold it
 // explicitly so sub-byte vectors do not reach SPIR-V, without enabling general
 // folding (which can remove operations carrying temporary metadata).
 struct FoldSubByteBitcastRoundTrip : OpRewritePattern<LLVM::BitcastOp> {
@@ -1792,14 +1792,18 @@ struct FoldSubByteBitcastRoundTrip : OpRewritePattern<LLVM::BitcastOp> {
 
   LogicalResult matchAndRewrite(LLVM::BitcastOp op,
                                 PatternRewriter &rewriter) const override {
-    auto inner = op.getArg().getDefiningOp<LLVM::BitcastOp>();
-    if (!inner || inner.getArg().getType() != op.getType())
-      return failure();
-    auto packed = dyn_cast<VectorType>(inner.getType());
-    if (!packed || !packed.getElementType().isInteger(4))
-      return failure();
-    rewriter.replaceOp(op, inner.getArg());
-    return success();
+    bool throughSubByte = false;
+    Value source = op.getArg();
+    while (auto inner = source.getDefiningOp<LLVM::BitcastOp>()) {
+      if (auto vector = dyn_cast<VectorType>(source.getType()))
+        throughSubByte |= vector.getElementType().isInteger(4);
+      source = inner.getArg();
+      if (throughSubByte && source.getType() == op.getType()) {
+        rewriter.replaceOp(op, source);
+        return success();
+      }
+    }
+    return failure();
   }
 };
 

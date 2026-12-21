@@ -297,8 +297,11 @@ class CreateNdDescToXeVMPattern
       pitchElems = getConstantIntValue(op.getMixedStrides()[rank - 2]);
     }
 
-    unsigned elemBitSize =
-        op.getType().getElementType().getIntOrFloatBitWidth();
+    auto tdescTy = op.getType();
+    unsigned elemBitSize = tdescTy.getElementTypeBitWidth();
+    if (tdescTy.hasPrepackedVnni())
+      elemBitSize *= xegpu::TensorDescType::getPrepackedVnniRowScale(
+          tdescTy.getElementType());
     // The restrictions are expressed in bytes, but a sub-byte element type can
     // leave the width or the pitch on a fraction of a byte, so the comparisons
     // are done in bits. Such a size meets no byte alignment at all and is
@@ -563,6 +566,9 @@ class LoadStorePrefetchNdToXeVMPattern : public OpConversionPattern<OpType> {
     auto elemType = tdescTy.getElementType();
     auto elemBitSize = elemType.getIntOrFloatBitWidth();
     bool isSubByte = elemBitSize < 8;
+    int64_t prepackedRowScale =
+        prepacked ? xegpu::TensorDescType::getPrepackedVnniRowScale(elemType)
+                  : 1;
     uint64_t wScaleFactor = 1;
     // Set for a one-row sub byte load that is lowered to a 1D block read.
     bool useBlockLoad1D = false;
@@ -572,7 +578,7 @@ class LoadStorePrefetchNdToXeVMPattern : public OpConversionPattern<OpType> {
           op, "Expected element type bit width to be multiple of 8.");
     auto tileW = tdescTy.getDimSize(tileRank - 1);
     // For sub byte types, only 4bits are currently supported.
-    if (isSubByte) {
+    if (isSubByte && !prepacked) {
       if (elemBitSize != 4)
         return rewriter.notifyMatchFailure(
             op, "Only sub byte types of 4bits are supported.");
@@ -659,9 +665,10 @@ class LoadStorePrefetchNdToXeVMPattern : public OpConversionPattern<OpType> {
     auto ptrTypeLLVM = LLVM::LLVMPointerType::get(
         ctxt, getNumericXeVMAddrSpace(tdescTy.getMemorySpace()));
     if (tileRank >= 2) {
-      // Compute element byte size.
-      Value elemByteSize = arith::ConstantIntOp::create(
-          rewriter, loc, rewriter.getI32Type(), elemBitSize / 8);
+      // FP4 prepacked rows each occupy two logical rows' worth of bytes.
+      Value elemByteSize =
+          arith::ConstantIntOp::create(rewriter, loc, rewriter.getI32Type(),
+                                       elemBitSize * prepackedRowScale / 8);
       VectorType payloadI64Ty = VectorType::get(4, rewriter.getI64Type());
       Value payLoadAsI64 =
           vector::BitCastOp::create(rewriter, loc, payloadI64Ty, tdesc);
@@ -672,6 +679,12 @@ class LoadStorePrefetchNdToXeVMPattern : public OpConversionPattern<OpType> {
           rewriter, loc, tdesc, static_cast<int>(NdTdescOffset::BaseShapeW));
       Value baseShapeH = vector::ExtractOp::create(
           rewriter, loc, tdesc, static_cast<int>(NdTdescOffset::BaseShapeH));
+      if (prepackedRowScale > 1) {
+        Value shift =
+            arith::ConstantIntOp::create(rewriter, loc, rewriter.getI32Type(),
+                                         llvm::Log2_64(prepackedRowScale));
+        baseShapeH = arith::ShRUIOp::create(rewriter, loc, baseShapeH, shift);
+      }
       Value basePitch = vector::ExtractOp::create(
           rewriter, loc, tdesc, static_cast<int>(NdTdescOffset::BasePitch));
 
@@ -804,8 +817,7 @@ class LoadStorePrefetchNdToXeVMPattern : public OpConversionPattern<OpType> {
           if (prepacked) {
             tileW *= vblocks;
             vblocks = 1;
-            constexpr int32_t panelH =
-                xegpu::TensorDescType::prepackedVnniPanelHeight;
+            int32_t panelH = tdescTy.getPrepackedVnniPanelHeight();
             constexpr int32_t bandW =
                 xegpu::TensorDescType::prepackedVnniBandWidth;
             int32_t panelW = tdescTy.getPrepackedVnniPanelWidth();
@@ -815,32 +827,41 @@ class LoadStorePrefetchNdToXeVMPattern : public OpConversionPattern<OpType> {
               return arith::ConstantIntOp::create(rewriter, loc,
                                                   rewriter.getI32Type(), value);
             };
-            // The surface keeps its height, byte width and byte pitch. At
-            // an aligned N-band origin the message coordinates are:
+            // At an aligned N-band origin the physical message coordinates are:
             //   x = floor(n / panelW) * bandW
-            //   y = floor(k / panelH) * panelH + (k % panelH) / pack
+            //   y = floor(k / panelH) * 32 + (k % panelH) / pack
             //       + ((n % panelW) / bandW) * (panelH / pack)
             Value n = offsetW;
             if (tileW < panelW)
               offsetW = arith::AndIOp::create(rewriter, loc, n,
                                               constant(~(panelW - 1)));
-            offsetW = arith::ShRSIOp::create(rewriter, loc, offsetW,
-                                             constant(packLog2));
+            offsetW =
+                arith::ShRSIOp::create(rewriter, loc, offsetW,
+                                       constant(llvm::Log2_32(panelW / bandW)));
+            Value panel = offsetH;
+            Value row;
             if (tileH != panelH) {
-              Value panel = arith::AndIOp::create(rewriter, loc, offsetH,
-                                                  constant(~(panelH - 1)));
-              Value row = arith::AndIOp::create(rewriter, loc, offsetH,
-                                                constant(panelH - 1));
+              panel = arith::AndIOp::create(rewriter, loc, offsetH,
+                                            constant(~(panelH - 1)));
+              row = arith::AndIOp::create(rewriter, loc, offsetH,
+                                          constant(panelH - 1));
               row = arith::ShRSIOp::create(rewriter, loc, row,
                                            constant(packLog2));
-              offsetH = arith::AddIOp::create(rewriter, loc, panel, row);
             }
+            if (prepackedRowScale > 1)
+              panel = arith::ShRSIOp::create(
+                  rewriter, loc, panel,
+                  constant(llvm::Log2_64(prepackedRowScale)));
+            offsetH = row ? arith::AddIOp::create(rewriter, loc, panel, row)
+                                .getResult()
+                          : panel;
             if (tileW < panelW) {
               Value bandRow = arith::AndIOp::create(rewriter, loc, n,
                                                     constant(panelW - bandW));
-              if (packLog2 > 1)
+              int32_t bandShift = llvm::Log2_32(bandW / (panelH / pack));
+              if (bandShift)
                 bandRow = arith::ShRSIOp::create(rewriter, loc, bandRow,
-                                                 constant(packLog2 - 1));
+                                                 constant(bandShift));
               offsetH = arith::AddIOp::create(rewriter, loc, offsetH, bandRow);
             }
             tileH = tileH / pack * (tileW / bandW);

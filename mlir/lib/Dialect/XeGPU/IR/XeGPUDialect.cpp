@@ -1662,17 +1662,20 @@ TensorDescType::verify(llvm::function_ref<InFlightDiagnostic()> emitError,
         memorySpaceAttr.getValue() == MemorySpace::SLM)
       return emitError() << "SLM is only supported for 1D block tensor";
     if (blockAttr.getPrepackedVnni().getValue()) {
-      if (rank != 2 || !(elementType.isBF16() || elementType.isF8E5M2() ||
-                         elementType.isF8E4M3FN()))
-        return emitError()
-               << "prepacked_vnni requires a rank-2 bf16 or fp8 descriptor";
-      int64_t bands = 32 / elementType.getIntOrFloatBitWidth();
+      if (rank != 2 ||
+          !(elementType.isBF16() || elementType.isF8E5M2() ||
+            elementType.isF8E4M3FN() || isa<Float4E2M1FNType>(elementType)))
+        return emitError() << "prepacked_vnni requires a rank-2 bf16, fp8, or "
+                              "fp4 descriptor";
+      int64_t rowScale = getPrepackedVnniRowScale(elementType);
+      int64_t bands = 32 / elementType.getIntOrFloatBitWidth() / rowScale;
       int64_t arrayLength = blockAttr.getArrayLength().getInt();
-      if (arrayLength != 1 && !(arrayLength > 1 && bands % arrayLength == 0 &&
-                                shape[0] == prepackedVnniPanelHeight &&
-                                shape[1] == prepackedVnniBandWidth))
+      if (arrayLength != 1 &&
+          !(arrayLength > 1 && bands % arrayLength == 0 &&
+            shape[0] == prepackedVnniPhysicalHeight * rowScale &&
+            shape[1] == prepackedVnniBandWidth))
         return emitError() << "prepacked_vnni requires array_length = 1 or "
-                              "whole 32x16 bands within one panel";
+                              "whole N16 bands within one panel";
     }
   }
 

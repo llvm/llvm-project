@@ -164,15 +164,25 @@ def XeGPU_TensorDesc: XeGPUTypeDef<"TensorDesc", "tensor_desc",
     TensorDescType withShapeAndArrayLength(ArrayRef<int64_t> shape, int64_t length) const;
 
     /// Prepacked panels stack SIMD16 bands of K groups in dword form.
-    static constexpr int64_t prepackedVnniPanelHeight = 32;
+    static constexpr int64_t prepackedVnniPhysicalHeight = 32;
     static constexpr int64_t prepackedVnniBandWidth = 16;
+
+    static int64_t getPrepackedVnniRowScale(Type elementType) {
+      // FP4 uses the FP8 panel format on bytes containing pairs of K codes.
+      return isa<Float4E2M1FNType>(elementType) ? 2 : 1;
+    }
+
+    int64_t getPrepackedVnniPanelHeight() const {
+      return prepackedVnniPhysicalHeight * getPrepackedVnniRowScale(getElementType());
+    }
 
     int64_t getPrepackedVnniFactor() const {
       return 32 / getElementTypeBitWidth();
     }
 
     int64_t getPrepackedVnniPanelWidth() const {
-      return prepackedVnniBandWidth * getPrepackedVnniFactor();
+      return prepackedVnniBandWidth * getPrepackedVnniFactor() /
+             getPrepackedVnniRowScale(getElementType());
     }
 
     bool hasPrepackedVnni() const {

@@ -105,7 +105,7 @@ func.func @store(%desc: !desc, %value: vector<32x32xbf16>) {
 
 // -----
 
-// expected-error @+1 {{prepacked_vnni requires a rank-2 bf16 or fp8 descriptor}}
+// expected-error @+1 {{prepacked_vnni requires a rank-2 bf16, fp8, or fp4 descriptor}}
 func.func private @invalid_element_type(!xegpu.tensor_desc<32x32xf16, #xegpu.block_tdesc_attr<prepacked_vnni = true>>)
 
 // -----
@@ -159,3 +159,16 @@ func.func @unaligned_fp8_band_pair(%desc: !desc) {
   %0 = xegpu.load_nd %desc[0, 16] <{layout = #xegpu.layout<inst_data = [32, 32]>}> : !desc -> vector<32x32xf8E4M3FN>
   return
 }
+
+// -----
+
+func.func @prepacked_fp4_offset(%src: memref<64x64xf4E2M1FN, strided<[64, 1], offset: 2>>) {
+  // expected-error @+1 {{prepacked FP4 requires a zero-offset memref}}
+  %0 = xegpu.create_nd_tdesc %src : memref<64x64xf4E2M1FN, strided<[64, 1], offset: 2>> -> !xegpu.tensor_desc<64x64xf4E2M1FN, #xegpu.block_tdesc_attr<prepacked_vnni = true>>
+  return
+}
+
+// -----
+
+// expected-error @+1 {{prepacked_vnni requires array_length = 1 or whole N16 bands within one panel}}
+func.func private @bad_prepacked_fp4_height(!xegpu.tensor_desc<32x16xf4E2M1FN, #xegpu.block_tdesc_attr<array_length = 4, prepacked_vnni = true>>)

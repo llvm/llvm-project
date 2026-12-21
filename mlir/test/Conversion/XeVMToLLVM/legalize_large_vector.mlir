@@ -322,3 +322,15 @@ llvm.func @narrow_sub_byte_round_trip(%ptr: !llvm.ptr) -> vector<16xi8> {
   %res = llvm.bitcast %slice : vector<32xi4> to vector<16xi8>
   llvm.return %res : vector<16xi8>
 }
+
+// -----
+
+// BDPAS re-encodes the bytes as dwords after the intermediate i4 cast.
+// CHECK-LABEL: llvm.func @sub_byte_dword_round_trip
+// CHECK-NEXT:  llvm.return %arg0 : vector<8xi32>
+llvm.func @sub_byte_dword_round_trip(%word: vector<8xi32>) -> vector<8xi32> {
+  %nibbles = llvm.bitcast %word : vector<8xi32> to vector<64xi4>
+  %bytes = llvm.bitcast %nibbles : vector<64xi4> to vector<32xi8>
+  %result = llvm.bitcast %bytes : vector<32xi8> to vector<8xi32>
+  llvm.return %result : vector<8xi32>
+}

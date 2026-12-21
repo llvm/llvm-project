@@ -58,17 +58,18 @@ def XeGPU_BlockTensorDescAttr: XeGPU_TensorDescAttr<"BlockTensorDesc", "block_td
         8x32. Its default value is 1.
     3. `boundary_check`: It is used to indicates the hardware whether to do
         out-of-boundary check. The default value is true.
-    4. `prepacked_vnni`: The buffer stores prepacked BF16 or FP8 panels rather
-        than row-major data. FP8 panels support f8E5M2 and f8E4M3FN. Shapes
-        and offsets are still logical [K, N]. Each panel is 32 logical rows
-        high and holds 16 columns per N band. The number of bands equals
-        the number of K elements per dword (2 for BF16, 4 for FP8). In each
-        band, adjacent K elements at each N form a dword. The bands are
-        stacked vertically in memory in increasing N order, and a
-        lane-level load returns consecutive dwords of each requested band.
-        The default value is false. Sources must have complete panels (both
-        surface dimensions are multiples of the corresponding panel extent)
-        and a unit inner stride.
+    4. `prepacked_vnni`: The buffer stores prepacked BF16, FP8, or FP4 panels
+        rather than row-major data. FP8 supports f8E5M2 and f8E4M3FN. Shapes
+        and offsets remain logical [K, N].
+        Each dword holds consecutive K values (2 for BF16, 4 for FP8, 8 for
+        FP4). N16 bands are stacked vertically in memory. Logical panels are
+        32x32 for BF16, 32x64 for FP8 and 64x64 for FP4. All occupy 32 physical
+        rows of 16 dwords. A lane-level load returns consecutive dwords from
+        each requested band. The default value is false. Sources must have
+        complete panels and a unit inner stride. FP4 uses the FP8 panel format
+        on bytes containing pairs of K codes, so its physical surface has
+        K/2 rows and N bytes per row. A prepacked FP4 memref must have zero
+        offset.
         Dynamic dimensions, strides and load offsets must satisfy the same
         constraints as their static counterparts.
   }];

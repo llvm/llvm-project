@@ -140,19 +140,17 @@ public:
 
   LogicalResult matchAndRewrite(xegpu::CreateNdDescOp op,
                                 PatternRewriter &rewriter) const override {
-    // sub-byte type is not supported for now.
-    if (op.getType().getElementTypeBitWidth() < 8)
+    auto tdescType = op.getType();
+    if (tdescType.getElementTypeBitWidth() < 8 && !tdescType.hasPrepackedVnni())
       return failure();
     int64_t subgroupSize = getSubgroupSize(op);
-    auto tdescType = op.getType();
     if (!needsOptimization(tdescType, subgroupSize))
       return failure();
     // A prepacked panel uses array_length for register ordering, not for
     // the number of hardware blocks. The selected bands use one message.
     if (tdescType.hasPrepackedVnni() &&
         (subgroupSize != xegpu::TensorDescType::prepackedVnniBandWidth ||
-         tdescType.getDimSize(0) !=
-             xegpu::TensorDescType::prepackedVnniPanelHeight ||
+         tdescType.getDimSize(0) != tdescType.getPrepackedVnniPanelHeight() ||
          tdescType.getPrepackedVnniPanelWidth() % tdescType.getDimSize(1)))
       return failure();
 
