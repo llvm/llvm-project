@@ -283,6 +283,11 @@ features cannot lower the translation-unit ABI level;
   `-Wgcc-install-dir-libstdcxx` is deprecated and will be removed in a future
   version of Clang.
 
+- `-flto=`, `-flto`, and `-fno-lto` now apply to both the host and the device
+  in offloading compilations. Use `-Xarch_host` or `-Xarch_device` to control
+  LTO for one side only, e.g. `-flto=thin -Xarch_device -flto=full`. CUDA
+  compilations without `-fgpu-rdc` ignore `-flto` on the device.
+
 ### Clang Python Bindings Potentially Breaking Changes
 
 - `CompletionChunkKind` instance's `__str__` representation has been adapted to be consistent with other enums in the library.

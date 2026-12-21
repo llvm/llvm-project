@@ -2259,7 +2259,7 @@ llvm::opt::DerivedArgList *ToolChain::TranslateXarchArgs(
 
   bool IsDevice = OFK != Action::OFK_None && OFK != Action::OFK_Host;
   for (Arg *A : Args) {
-    // Handle the legacy '-foffload-lto' option as a device-only LTO.
+    // '-foffload-lto' is an alias of '-Xarch_device -flto'.
     if (const Arg *Alias = A->getAlias();
         Alias && (Alias->getOption().getID() == options::OPT_foffload_lto ||
                   Alias->getOption().getID() == options::OPT_foffload_lto_EQ ||
@@ -2267,16 +2267,6 @@ llvm::opt::DerivedArgList *ToolChain::TranslateXarchArgs(
       Modified = true;
       if (IsDevice)
         DAL->append(A);
-      continue;
-    }
-
-    // Handle the legacy '-flto' option as host-only LTO.
-    if (IsDevice &&
-        (A->getOption().matches(options::OPT_flto_EQ) ||
-         A->getOption().matches(options::OPT_fno_lto)) &&
-        (A->getBaseArg().getOption().matches(options::OPT_flto_EQ) ||
-         A->getBaseArg().getOption().matches(options::OPT_fno_lto))) {
-      Modified = true;
       continue;
     }
 

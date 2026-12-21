@@ -193,3 +193,14 @@
 // RUN:        -foffload-lto --offload-arch=sm_70 --offload-arch=sm_52 -c %s 2>&1 \
 // RUN: | FileCheck -check-prefix=LTO-NO-RDC %s
 // LTO-NO-RDC: error: unsupported option '-foffload-lto' for language mode '-fno-gpu-rdc'
+
+//
+// Check that '-flto' only applies to the host when not operating in RDC-mode.
+//
+// RUN: %clang -### --target=powerpc64le-ibm-linux-gnu -fno-gpu-rdc -flto=thin \
+// RUN:        --offload-arch=sm_70 -c --cuda-path=%S/Inputs/CUDA_111/usr/local/cuda %s 2>&1 \
+// RUN: | FileCheck -check-prefix=HOST-LTO-NO-RDC %s
+// HOST-LTO-NO-RDC-NOT: error:
+// HOST-LTO-NO-RDC: "-cc1" "-triple" "nvptx64-nvidia-cuda"
+// HOST-LTO-NO-RDC-NOT: "-flto=thin"
+// HOST-LTO-NO-RDC: "-cc1" "-triple" "powerpc64le-ibm-linux-gnu"{{.*}}"-flto=thin"

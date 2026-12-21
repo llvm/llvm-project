@@ -417,12 +417,30 @@
 // RUN:     -Xarch_device -flto=thin -nogpulib -nogpuinc %s 2>&1 \
 // RUN:   | FileCheck --check-prefix=DEVICE-LTO %s
 // RUN:   %clang -### --target=x86_64-unknown-linux-gnu -fopenmp=libomp \
-// RUN:     --offload-arch=sm_52 -foffload-lto=thin -fno-lto \
+// RUN:     --offload-arch=sm_52 -flto=thin -Xarch_host -fno-lto \
 // RUN:     -nogpulib -nogpuinc %s 2>&1 \
 // RUN:   | FileCheck --check-prefix=DEVICE-LTO %s
 // DEVICE-LTO: "-cc1" "-triple" "x86_64-unknown-linux-gnu"
 // DEVICE-LTO-NOT: "-flto=thin"
 // DEVICE-LTO: "-cc1" "-triple" "nvptx64-nvidia-cuda"{{.*}}"-flto=thin"
+
+// RUN:   %clang -### --target=x86_64-unknown-linux-gnu -fopenmp=libomp \
+// RUN:     --offload-arch=sm_52 -flto=thin -nogpulib -nogpuinc %s 2>&1 \
+// RUN:   | FileCheck --check-prefix=BOTH-LTO-SM52 %s
+// BOTH-LTO-SM52: "-cc1" "-triple" "x86_64-unknown-linux-gnu"{{.*}}"-flto=thin"
+// BOTH-LTO-SM52: "-cc1" "-triple" "nvptx64-nvidia-cuda"{{.*}}"-flto=thin"
+// BOTH-LTO-SM52: clang-linker-wrapper{{.*}}"--device-compiler=nvptx64-nvidia-cuda=-flto=thin"
+// BOTH-LTO-SM52-NOT: "--device-compiler=nvptx64-nvidia-cuda=-flto=thin"
+// BOTH-LTO-SM52-SAME: "-plugin-opt=thinlto"
+
+// RUN:   %clang -### --target=x86_64-unknown-linux-gnu -fopenmp=libomp \
+// RUN:     --offload-arch=gfx906 -flto=thin -nogpulib -nogpuinc %s 2>&1 \
+// RUN:   | FileCheck --check-prefix=BOTH-LTO-GFX906 %s
+// BOTH-LTO-GFX906: "-cc1" "-triple" "x86_64-unknown-linux-gnu"{{.*}}"-flto=thin"
+// BOTH-LTO-GFX906: "-cc1" "-triple" "amdgpu{{.*}}-amd-amdhsa"{{.*}}"-flto=thin"
+// BOTH-LTO-GFX906: clang-linker-wrapper{{.*}}"--device-compiler=amdgpu-amd-amdhsa=-flto=thin"
+// BOTH-LTO-GFX906-NOT: "--device-compiler=amdgpu-amd-amdhsa=-flto=full"
+// BOTH-LTO-GFX906-SAME: "-plugin-opt=thinlto"
 
 // RUN:   %clang -### --target=x86_64-unknown-linux-gnu -fopenmp=libomp \
 // RUN:     --offload-arch=sm_52 -flto=thin -fno-offload-lto \
