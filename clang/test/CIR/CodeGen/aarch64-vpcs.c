@@ -53,3 +53,15 @@ struct pair __attribute__((aarch64_vector_pcs)) def_pair(struct pair p) {
 
 // CIR: cir.func private @pair_fn({{.*}}) -> !rec_pair cc(aarch64_vector_pcs)
 // LLVM: declare aarch64_vector_pcs %struct.pair @pair_fn([2 x <4 x float>] alignstack(16))
+
+struct incomplete;
+struct incomplete __attribute__((aarch64_vector_pcs))
+incomplete_fn(struct incomplete);
+
+// CIR-LABEL: cir.func {{.*}}@address_of_incomplete_fn(
+// CIR:         cir.get_global @incomplete_fn
+// LLVM-LABEL: define dso_local ptr @address_of_incomplete_fn(
+// LLVM:         ret ptr @incomplete_fn
+void *address_of_incomplete_fn(void) { return (void *)incomplete_fn; }
+
+// CIR: cir.func private @incomplete_fn(!rec_incomplete) -> !rec_incomplete cc(aarch64_vector_pcs)

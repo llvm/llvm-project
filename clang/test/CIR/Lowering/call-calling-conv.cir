@@ -53,4 +53,76 @@ module attributes {cir.triple = "x86_64-unknown-linux-gnu"} {
   // CHECK-NEXT: llvm.call tail @c_callee() : () -> ()
   // CHECK-NEXT: llvm.call musttail @c_callee() : () -> ()
   // CHECK-NEXT: llvm.call notail @c_callee() : () -> ()
+
+  cir.func private @win64_callee(!s32i) -> !s32i cc(win64)
+  cir.func private @sysv_callee(!s32i) -> !s32i cc(x86_64_sysv)
+  cir.func private @vectorcall_callee(!s32i) -> !s32i cc(x86_vectorcall)
+  cir.func private @aarch64_vec_callee(!s32i) -> !s32i cc(aarch64_vector_pcs)
+  cir.func private @pmost_callee(!s32i) -> !s32i cc(preserve_most)
+  cir.func private @pall_callee(!s32i) -> !s32i cc(preserve_all)
+  cir.func private @pnone_callee(!s32i) -> !s32i cc(preserve_none)
+
+  cir.func @direct_windows_and_preserve(%arg0: !s32i) -> !s32i {
+    %0 = cir.call @win64_callee(%arg0) cc(win64) : (!s32i) -> !s32i
+    %1 = cir.call @sysv_callee(%0) cc(x86_64_sysv) : (!s32i) -> !s32i
+    %2 = cir.call @vectorcall_callee(%1) cc(x86_vectorcall) : (!s32i) -> !s32i
+    %3 = cir.call @aarch64_vec_callee(%2) cc(aarch64_vector_pcs) : (!s32i) -> !s32i
+    %4 = cir.call @pmost_callee(%3) cc(preserve_most) : (!s32i) -> !s32i
+    %5 = cir.call @pall_callee(%4) cc(preserve_all) : (!s32i) -> !s32i
+    %6 = cir.call @pnone_callee(%5) cc(preserve_none) : (!s32i) -> !s32i
+    cir.return %6 : !s32i
+  }
+
+  // CHECK: llvm.func @direct_windows_and_preserve(
+  // CHECK:   llvm.call win64cc @win64_callee(%{{.*}}) : (i32) -> i32
+  // CHECK:   llvm.call x86_64_sysvcc @sysv_callee(%{{.*}}) : (i32) -> i32
+  // CHECK:   llvm.call x86_vectorcallcc @vectorcall_callee(%{{.*}}) : (i32) -> i32
+  // CHECK:   llvm.call aarch64_vectorcallcc @aarch64_vec_callee(%{{.*}}) : (i32) -> i32
+  // CHECK:   llvm.call preserve_mostcc @pmost_callee(%{{.*}}) : (i32) -> i32
+  // CHECK:   llvm.call preserve_allcc @pall_callee(%{{.*}}) : (i32) -> i32
+  // CHECK:   llvm.call preserve_nonecc @pnone_callee(%{{.*}}) : (i32) -> i32
+
+  cir.func @indirect_windows_and_preserve(%fn: !cir.ptr<!cir.func<(!s32i) -> !s32i>>, %arg0: !s32i) -> !s32i {
+    %0 = cir.call %fn(%arg0) cc(win64) : (!cir.ptr<!cir.func<(!s32i) -> !s32i>>, !s32i) -> !s32i
+    %1 = cir.call %fn(%0) cc(x86_64_sysv) : (!cir.ptr<!cir.func<(!s32i) -> !s32i>>, !s32i) -> !s32i
+    %2 = cir.call %fn(%1) cc(x86_vectorcall) : (!cir.ptr<!cir.func<(!s32i) -> !s32i>>, !s32i) -> !s32i
+    %3 = cir.call %fn(%2) cc(aarch64_vector_pcs) : (!cir.ptr<!cir.func<(!s32i) -> !s32i>>, !s32i) -> !s32i
+    %4 = cir.call %fn(%3) cc(preserve_most) : (!cir.ptr<!cir.func<(!s32i) -> !s32i>>, !s32i) -> !s32i
+    %5 = cir.call %fn(%4) cc(preserve_all) : (!cir.ptr<!cir.func<(!s32i) -> !s32i>>, !s32i) -> !s32i
+    %6 = cir.call %fn(%5) cc(preserve_none) : (!cir.ptr<!cir.func<(!s32i) -> !s32i>>, !s32i) -> !s32i
+    cir.return %6 : !s32i
+  }
+
+  // CHECK: llvm.func @indirect_windows_and_preserve(
+  // CHECK:   llvm.call win64cc %{{.*}}(%{{.*}}) : !llvm.ptr, (i32) -> i32
+  // CHECK:   llvm.call x86_64_sysvcc %{{.*}}(%{{.*}}) : !llvm.ptr, (i32) -> i32
+  // CHECK:   llvm.call x86_vectorcallcc %{{.*}}(%{{.*}}) : !llvm.ptr, (i32) -> i32
+  // CHECK:   llvm.call aarch64_vectorcallcc %{{.*}}(%{{.*}}) : !llvm.ptr, (i32) -> i32
+  // CHECK:   llvm.call preserve_mostcc %{{.*}}(%{{.*}}) : !llvm.ptr, (i32) -> i32
+  // CHECK:   llvm.call preserve_allcc %{{.*}}(%{{.*}}) : !llvm.ptr, (i32) -> i32
+  // CHECK:   llvm.call preserve_nonecc %{{.*}}(%{{.*}}) : !llvm.ptr, (i32) -> i32
+
+  cir.func private @lowered_sysv_vararg(!s32i, ...) -> !s32i cc(x86_64_sysv)
+
+  cir.func @unlowered_caller_to_lowered_callee(%a: !s32i, %b: !s32i) -> !s32i requires_call_conv_lowering {
+    %0 = cir.call @lowered_sysv_vararg(%a, %b) cc(x86_64_sysv) : (!s32i, !s32i) -> !s32i
+    cir.return %0 : !s32i
+  }
+
+  // CHECK: llvm.func @unlowered_caller_to_lowered_callee(
+  // CHECK:   llvm.call x86_64_sysvcc @lowered_sysv_vararg(%{{.*}}, %{{.*}}) vararg(!llvm.func<i32 (i32, ...)>) : (i32, i32) -> i32
+
+  cir.func private @nested_sysv_vararg(!s32i, ...) -> !s32i requires_call_conv_lowering
+
+  module {
+    cir.func private @nested_sysv_vararg(!s32i, ...) -> !s32i cc(x86_64_sysv)
+
+    cir.func @nested_caller(%a: !s32i, %b: !s32i) -> !s32i requires_call_conv_lowering {
+      %0 = cir.call @nested_sysv_vararg(%a, %b) cc(x86_64_sysv) : (!s32i, !s32i) -> !s32i
+      cir.return %0 : !s32i
+    }
+  }
+
+  // CHECK: llvm.func @nested_caller(
+  // CHECK:   llvm.call x86_64_sysvcc @nested_sysv_vararg(%{{.*}}, %{{.*}}) vararg(!llvm.func<i32 (i32, ...)>) : (i32, i32) -> i32
 }

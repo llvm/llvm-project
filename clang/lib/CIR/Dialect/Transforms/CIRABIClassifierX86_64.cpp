@@ -16,6 +16,7 @@
 #include "clang/CIR/Dialect/IR/CIRDialect.h"
 #include "clang/CIR/MissingFeatures.h"
 #include "llvm/ADT/StringExtras.h"
+#include "llvm/TargetParser/Triple.h"
 
 #include <algorithm>
 #include <array>
@@ -49,6 +50,32 @@ static llvm::abi::X86AVXABILevel funcAvxLevel(cir::FuncOp func,
   return avx ? std::max(base, llvm::abi::X86AVXABILevel::AVX) : base;
 }
 
+static bool isNarrowPromotableInt(mlir::Type ty) {
+  if (auto intTy = mlir::dyn_cast<cir::IntType>(ty))
+    return intTy.getWidth() < 32;
+  return false;
+}
+
+static bool isWin64DirectScalar(mlir::Type ty) {
+  if (auto intTy = mlir::dyn_cast<cir::IntType>(ty)) {
+    if (intTy.isBitInt())
+      return false;
+    unsigned width = intTy.getWidth();
+    return width == 8 || width == 16 || width == 32 || width == 64;
+  }
+  return mlir::isa<cir::SingleType, cir::DoubleType, cir::PointerType>(ty);
+}
+
+static FunctionClassification
+buildDirectClassification(mlir::Type retCIR, mlir::TypeRange inputs) {
+  FunctionClassification fc;
+  fc.returnsVoid = mlir::isa<cir::VoidType>(retCIR);
+  fc.returnInfo = fc.returnsVoid ? ArgClassification::getIgnore()
+                                 : ArgClassification::getDirect();
+  fc.argInfos.assign(inputs.size(), ArgClassification::getDirect());
+  return fc;
+}
+
 namespace {
 
 class X86_64ABIClassifier final : public CIRABIClassifierCommon {
@@ -57,7 +84,11 @@ public:
                       const ABIClassifierOptions &options)
       : CIRABIClassifierCommon(dl, modOp), baseAvxLevel(options.x86AvxAbiLevel),
         allowsTargetAttrAvx(options.allowsX86TargetAttrAvx),
-        abiCompat(options.x86AbiCompat) {}
+        abiCompat(options.x86AbiCompat) {
+    if (auto tripleAttr = modOp->getAttrOfType<mlir::StringAttr>(
+            cir::CIRDialect::getTripleAttrName()))
+      isDarwin = llvm::Triple(tripleAttr.getValue()).isOSDarwin();
+  }
 
   /// cir.va_arg is expanded into the SysV register-save-area / overflow-area
   /// sequence, which reads the fetched type's classification as an unnamed
@@ -77,6 +108,12 @@ protected:
 
   bool hasSseUpClass() const override { return true; }
 
+  mlir::FailureOr<FunctionClassification> classifySignature(
+      mlir::Type retCIR, mlir::TypeRange inputs,
+      llvm::abi::RequiredArgs required, const llvm::abi::TargetInfo &targetInfo,
+      llvm::CallingConv::ID callConv,
+      llvm::function_ref<mlir::InFlightDiagnostic()> emitError) override;
+
 private:
   /// One library classifier per AVX level, built on first use.  A
   /// per-function target attribute can raise the level above the module's.
@@ -86,6 +123,7 @@ private:
 
   llvm::abi::X86AVXABILevel baseAvxLevel;
   bool allowsTargetAttrAvx;
+  bool isDarwin = false;
 
   /// The x86_64 flags whose value depends on the target and the requested ABI
   /// compatibility version.
@@ -107,6 +145,41 @@ X86_64ABIClassifier::getTargetInfo(cir::FuncOp featureSource) {
         llvm::abi::createX86_64TargetInfo(typeMapper.getTypeBuilder(), level,
                                           /*Has64BitPointers=*/true, abiCompat);
   return *slot;
+}
+
+mlir::FailureOr<FunctionClassification> X86_64ABIClassifier::classifySignature(
+    mlir::Type retCIR, mlir::TypeRange inputs, llvm::abi::RequiredArgs required,
+    const llvm::abi::TargetInfo &targetInfo, llvm::CallingConv::ID callConv,
+    llvm::function_ref<mlir::InFlightDiagnostic()> emitError) {
+  switch (callConv) {
+  case llvm::CallingConv::C:
+    return CIRABIClassifierCommon::classifySignature(
+        retCIR, inputs, required, targetInfo, callConv, emitError);
+  case llvm::CallingConv::X86_64_SysV:
+  case llvm::CallingConv::PreserveMost:
+  case llvm::CallingConv::PreserveAll:
+  case llvm::CallingConv::PreserveNone:
+  case llvm::CallingConv::X86_VectorCall:
+    if (isDarwin && isNarrowPromotableInt(retCIR)) {
+      emitError() << "calling convention not yet implemented for this "
+                     "signature in X86_64 CallConvLowering";
+      return mlir::failure();
+    }
+    return CIRABIClassifierCommon::classifySignature(
+        retCIR, inputs, required, targetInfo, llvm::CallingConv::C, emitError);
+  case llvm::CallingConv::Win64:
+    if (!required.allowsOptionalArgs() &&
+        (mlir::isa<cir::VoidType>(retCIR) || isWin64DirectScalar(retCIR)) &&
+        llvm::all_of(inputs, isWin64DirectScalar))
+      return buildDirectClassification(retCIR, inputs);
+    emitError() << "calling convention not yet implemented for this signature "
+                   "in X86_64 CallConvLowering";
+    return mlir::failure();
+  default:
+    emitError() << "calling convention not yet implemented in X86_64 "
+                   "CallConvLowering";
+    return mlir::failure();
+  }
 }
 
 } // namespace

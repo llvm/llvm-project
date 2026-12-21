@@ -137,21 +137,21 @@ protected:
   classifyVarArgType(mlir::Type ty, const llvm::abi::TargetInfo &targetInfo,
                      llvm::function_ref<mlir::InFlightDiagnostic()> emitError);
 
-  const mlir::DataLayout &dl;
-  mlir::ModuleOp modOp;
-  cir::CIRDataLayout cirDataLayout;
-  mlir::abi::ABITypeMapper typeMapper;
-
-private:
   /// Classify a signature returning \p retCIR and taking \p inputs, whose
   /// first \p required entries are declared parameters, under \p callConv.
-  mlir::FailureOr<mlir::abi::FunctionClassification>
+  virtual mlir::FailureOr<mlir::abi::FunctionClassification>
   classifySignature(mlir::Type retCIR, mlir::TypeRange inputs,
                     llvm::abi::RequiredArgs required,
                     const llvm::abi::TargetInfo &targetInfo,
                     llvm::CallingConv::ID callConv,
                     llvm::function_ref<mlir::InFlightDiagnostic()> emitError);
 
+  const mlir::DataLayout &dl;
+  mlir::ModuleOp modOp;
+  cir::CIRDataLayout cirDataLayout;
+  mlir::abi::ABITypeMapper typeMapper;
+
+private:
   /// Classify \p call, which passes more operands than \p calleeTy declares,
   /// from the call's operands.
   mlir::FailureOr<mlir::abi::FunctionClassification>
@@ -197,7 +197,7 @@ createAArch64ABIClassifier(const mlir::DataLayout &dl, mlir::ModuleOp modOp,
                            const llvm::abi::AArch64ABIOptions &opts);
 
 /// Map a CIR calling convention to the llvm::CallingConv the ABI classifier
-/// uses.  Conventions the classifier does not distinguish fall back to C.
+/// uses.
 llvm::CallingConv::ID convertCallingConv(cir::CallingConv cc);
 
 } // namespace cir
