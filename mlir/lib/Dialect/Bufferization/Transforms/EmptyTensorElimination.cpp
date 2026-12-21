@@ -93,6 +93,9 @@ Value mlir::bufferization::buildSubsetExtraction(RewriterBase &rewriter,
                                                  SubsetInsertionOpInterface op,
                                                  tensor::EmptyOp emptyTensorOp,
                                                  Operation *user) {
+  // Skip before moving any values if the replacement cannot be built.
+  if (!op.canBuildSubsetExtraction())
+    return {};
 
   mlir::OpBuilder::InsertionGuard guard(rewriter);
   // All values that are needed to create the replacement op.
@@ -122,6 +125,10 @@ LogicalResult mlir::bufferization::eliminateEmptyTensors(
   OpBuilder::InsertionGuard g(rewriter);
   llvm::DenseSet<OpOperand *> visitedOpOperands;
   op->walk([&](SubsetInsertionOpInterface op) {
+    // Skip ops for which no replacement can be built.
+    if (!op.canBuildSubsetExtraction())
+      return WalkResult::skip();
+
     visitedOpOperands.clear();
     OpOperand &source = op.getSourceOperand();
     // Skip operands that do not bufferize inplace. "tensor.empty" could still
@@ -164,6 +171,13 @@ LogicalResult mlir::bufferization::eliminateEmptyTensors(
 
       assert(!usesForReplacement.empty() && "could not find any use");
       for (OpOperand *useToBeReplaced : usesForReplacement) {
+        // A previous replacement may have modified `op` such that no further
+        // replacements can be built. This check is needed because a custom
+        // `subsetsExtractionFn` might mutate the IR before checking whether a
+        // subset extraction can be built.
+        if (!op.canBuildSubsetExtraction())
+          return WalkResult::advance();
+
         Operation *user = useToBeReplaced->getOwner();
 
         auto replacement =

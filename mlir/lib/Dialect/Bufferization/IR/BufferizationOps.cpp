@@ -429,24 +429,27 @@ LogicalResult MaterializeInDestinationOp::reifyResultShapes(
   return success();
 }
 
+bool MaterializeInDestinationOp::canBuildSubsetExtraction() {
+  // In case of a memref destination, the "restrict" attribute is transferred
+  // from this op to the newly created to_tensor op. If this op does not have
+  // the "restrict" attribute, the subset extraction cannot be built because
+  // there is no guarantee that there is no pre-existing "restrict" to_tensor op
+  // with the same/an aliasing destination.
+  return isa<TensorType>(getDest().getType()) || getRestrict();
+}
+
 Value MaterializeInDestinationOp::buildSubsetExtraction(OpBuilder &builder,
                                                         Location loc) {
+  if (!canBuildSubsetExtraction())
+    return {};
+
   if (isa<TensorType>(getDest().getType())) {
     // The subset is the entire destination tensor.
     return getDest();
   }
 
-  // The "restrict" attribute is transferred from this op to the newly created
-  // to_tensor op. If this op does not the "restrict" attribute, the subset
-  // extraction cannot be built because there is no guarantee that there is no
-  // pre-existing "restrict" to_tensor op with the same/an aliasing destination.
-  if (!getRestrict())
-    return {};
-
   // Build a bufferization.to_tensor op.
   assert(isa<BaseMemRefType>(getDest().getType()) && "expected memref type");
-  assert(getRestrict() &&
-         "expected that ops with memrefs dest have 'restrict'");
   setRestrict(false);
   return ToTensorOp::create(
       builder, loc, memref::getTensorTypeFromMemRefType(getDest().getType()),

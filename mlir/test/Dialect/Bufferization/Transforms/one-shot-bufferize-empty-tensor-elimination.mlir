@@ -383,6 +383,84 @@ func.func @multiple_materialize_in_destination_buffer(%m: memref<5xf32>, %f: f32
 
 // -----
 
+// The first replacement consumes the "restrict" attribute, so the second
+// tensor.empty cannot be eliminated. Make sure that the memref.subview is not
+// moved in an attempt to do so.
+
+// CHECK-ELIM-LABEL: func @multiple_empty_restrict_consumed(
+//  CHECK-ELIM-SAME:     %[[m:.*]]: memref<8xf32>
+//  CHECK-ELIM-NEXT:   %[[empty:.*]] = tensor.empty()
+//  CHECK-ELIM-NEXT:   linalg.fill {{.*}} outs(%[[empty]]
+//  CHECK-ELIM-NEXT:   %[[sv:.*]] = memref.subview %[[m]]
+//  CHECK-ELIM-NEXT:   %[[dest:.*]] = bufferization.to_tensor %[[sv]] restrict writable
+//       CHECK-ELIM:   linalg.fill {{.*}} outs(%[[dest]]
+//       CHECK-ELIM:   bufferization.materialize_in_destination {{.*}} in writable %[[sv]]
+func.func @multiple_empty_restrict_consumed(%m: memref<8xf32>, %c: i1, %f: f32, %f2: f32) {
+  %0 = tensor.empty() : tensor<4xf32>
+  %filled = linalg.fill ins(%f : f32) outs(%0 : tensor<4xf32>) -> tensor<4xf32>
+  %sv = memref.subview %m[0][4][1] : memref<8xf32> to memref<4xf32>
+  %1 = tensor.empty() : tensor<4xf32>
+  %filled2 = linalg.fill ins(%f2 : f32) outs(%1 : tensor<4xf32>) -> tensor<4xf32>
+  %selected = arith.select %c, %filled, %filled2 : tensor<4xf32>
+  bufferization.materialize_in_destination %selected in restrict writable %sv : (tensor<4xf32>, memref<4xf32>) -> ()
+  return
+}
+
+// -----
+
+// The tensor.empty cannot be eliminated without "restrict". Make sure that the
+// bufferization.to_buffer is not moved before the second linalg.fill. That
+// would hide a RaW conflict and the function would return a tensor filled with
+// %f instead of %f2.
+
+//      CHECK-LABEL: func @no_restrict_to_buffer_not_moved(
+//       CHECK-SAME:     %[[t:.*]]: memref<4xf32, strided<[?], offset: ?>>, %[[f:.*]]: f32, %[[f2:.*]]: f32
+//            CHECK:   %[[src:.*]] = memref.alloc()
+//            CHECK:   linalg.fill ins(%[[f]] : f32) outs(%[[src]]
+//            CHECK:   %[[ret:.*]] = memref.alloc()
+//            CHECK:   linalg.fill ins(%[[f2]] : f32) outs(%[[ret]]
+//            CHECK:   memref.copy %[[src]], %[[t]]
+//            CHECK:   return %[[ret]]
+// CHECK-ELIM-LABEL: func @no_restrict_to_buffer_not_moved(
+//  CHECK-ELIM-NEXT:   tensor.empty
+//  CHECK-ELIM-NEXT:   linalg.fill
+//  CHECK-ELIM-NEXT:   linalg.fill
+//  CHECK-ELIM-NEXT:   bufferization.to_buffer
+//  CHECK-ELIM-NEXT:   bufferization.materialize_in_destination
+func.func @no_restrict_to_buffer_not_moved(%t: tensor<4xf32>, %f: f32, %f2: f32) -> tensor<4xf32> {
+  %0 = tensor.empty() : tensor<4xf32>
+  %filled = linalg.fill ins(%f : f32) outs(%0 : tensor<4xf32>) -> tensor<4xf32>
+  %filled2 = linalg.fill ins(%f2 : f32) outs(%t : tensor<4xf32>) -> tensor<4xf32>
+  %m = bufferization.to_buffer %t : tensor<4xf32> to memref<4xf32, strided<[?], offset: ?>>
+  bufferization.materialize_in_destination %filled in writable %m
+      : (tensor<4xf32>, memref<4xf32, strided<[?], offset: ?>>) -> ()
+  return %filled2 : tensor<4xf32>
+}
+
+// -----
+
+// The tensor.empty cannot be eliminated without "restrict". Make sure that the
+// memref.subview is not moved out of the scf.if.
+
+// CHECK-ELIM-LABEL: func @no_restrict_subview_not_moved(
+//  CHECK-ELIM-NEXT:   tensor.empty
+//  CHECK-ELIM-NEXT:   linalg.fill
+//  CHECK-ELIM-NEXT:   scf.if
+//  CHECK-ELIM-NEXT:     memref.subview
+//  CHECK-ELIM-NEXT:     bufferization.materialize_in_destination
+func.func @no_restrict_subview_not_moved(%m: memref<8xf32>, %idx: index, %c: i1, %f: f32) {
+  %0 = tensor.empty() : tensor<4xf32>
+  %filled = linalg.fill ins(%f : f32) outs(%0 : tensor<4xf32>) -> tensor<4xf32>
+  scf.if %c {
+    %sv = memref.subview %m[%idx][4][1] : memref<8xf32> to memref<4xf32, strided<[1], offset: ?>>
+    bufferization.materialize_in_destination %filled in writable %sv
+        : (tensor<4xf32>, memref<4xf32, strided<[1], offset: ?>>) -> ()
+  }
+  return
+}
+
+// -----
+
 // CHECK-LABEL:   func.func @eliminate_all_empty_tensors
 func.func @eliminate_all_empty_tensors() -> tensor<5x6x128xf32> {
   %cst_1 = arith.constant 1.0 : f32

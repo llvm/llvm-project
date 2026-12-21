@@ -168,7 +168,8 @@ def Bufferization_MaterializeInDestinationOp
             ["operatesOnEquivalentSubset", "operatesOnDisjointSubset"]>,
          DeclareOpInterfaceMethods<SubsetInsertionOpInterface,
             ["getSourceOperand", "getValuesNeededToBuildSubsetExtraction",
-             "buildSubsetExtraction", "isEquivalentSubset"]>,
+             "canBuildSubsetExtraction", "buildSubsetExtraction",
+             "isEquivalentSubset"]>,
          DeclareOpInterfaceMethods<MemoryEffectsOpInterface, ["getEffects"]>]> {
   let summary = "copy a tensor";
 
