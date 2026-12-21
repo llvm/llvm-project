@@ -65,6 +65,33 @@ public:
   NVPTXABIInfo(CIRGenTypes &cgt) : ABIInfo(cgt) {}
 };
 
+static bool isGlobalSurfaceAddress(mlir::Value ptr) {
+  if (ptr.getDefiningOp<cir::GetGlobalOp>())
+    return true;
+
+  if (auto castOp = ptr.getDefiningOp<cir::CastOp>()) {
+    if (castOp.getKind() == cir::CastKind::address_space)
+      return isGlobalSurfaceAddress(castOp.getSrc());
+  }
+
+  if (auto ternaryOp = ptr.getDefiningOp<cir::TernaryOp>()) {
+    for (mlir::Region *region :
+         {&ternaryOp.getTrueRegion(), &ternaryOp.getFalseRegion()}) {
+      for (mlir::Block &block : *region) {
+        if (auto yieldOp =
+                mlir::dyn_cast<cir::YieldOp>(block.getTerminator())) {
+          for (mlir::Value value : yieldOp.getArgs()) {
+            if (isGlobalSurfaceAddress(value))
+              return true;
+          }
+        }
+      }
+    }
+  }
+
+  return false;
+}
+
 class NVPTXTargetCIRGenInfo : public TargetCIRGenInfo {
 public:
   NVPTXTargetCIRGenInfo(CIRGenTypes &cgt)
@@ -130,16 +157,8 @@ public:
 
     mlir::Location loc = srcPtr.getPointer().getLoc();
 
-    // Look through address space casts to identify global surfaces.
-    mlir::Value ptr = srcPtr.getPointer();
-    while (auto castOp = ptr.getDefiningOp<cir::CastOp>()) {
-      if (castOp.getKind() != cir::CastKind::address_space)
-        break;
-      ptr = castOp.getSrc();
-    }
-
     // Global surfaces require target-specific handle extraction.
-    if (ptr.getDefiningOp<cir::GetGlobalOp>()) {
+    if (isGlobalSurfaceAddress(srcPtr.getPointer())) {
       cgf.cgm.errorNYI(loc, "CUDA device global surface copy");
       return true;
     }
