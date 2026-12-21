@@ -305,3 +305,20 @@ llvm.func @unsupported_wide_users(%src: !llvm.ptr, %index: i32, %dst: !llvm.ptr)
   llvm.store %slice, %dst : vector<2xi8>, !llvm.ptr
   llvm.return %byte : i8
 }
+
+// -----
+
+// Narrowing the slice exposes an i8 -> i4 -> i8 round trip. SPIR-V must only
+// see the byte-vector load, even with general folding disabled.
+// CHECK-LABEL: llvm.func @narrow_sub_byte_round_trip
+// CHECK-NOT:   llvm.bitcast
+// CHECK:       %[[ADDR:.*]] = llvm.getelementptr %arg0[16] : (!llvm.ptr) -> !llvm.ptr, i8
+// CHECK-NEXT:  %[[SLICE:.*]] = llvm.load %[[ADDR]] : !llvm.ptr -> vector<16xi8>
+// CHECK-NEXT:  llvm.return %[[SLICE]] : vector<16xi8>
+llvm.func @narrow_sub_byte_round_trip(%ptr: !llvm.ptr) -> vector<16xi8> {
+  %bytes = llvm.load %ptr : !llvm.ptr -> vector<32xi8>
+  %nibbles = llvm.bitcast %bytes : vector<32xi8> to vector<64xi4>
+  %slice = llvm.shufflevector %nibbles, %nibbles [32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63] : vector<64xi4>
+  %res = llvm.bitcast %slice : vector<32xi4> to vector<16xi8>
+  llvm.return %res : vector<16xi8>
+}

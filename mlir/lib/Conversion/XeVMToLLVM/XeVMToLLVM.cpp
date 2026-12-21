@@ -1784,6 +1784,25 @@ struct NarrowExtractElement : OpRewritePattern<LLVM::ExtractElementOp> {
   }
 };
 
+// Slice narrowing can expose a byte -> sub-byte -> byte round trip. Fold it
+// explicitly so sub-byte vectors do not reach SPIR-V, without enabling general
+// folding (which can remove operations carrying temporary metadata).
+struct FoldSubByteBitcastRoundTrip : OpRewritePattern<LLVM::BitcastOp> {
+  using OpRewritePattern::OpRewritePattern;
+
+  LogicalResult matchAndRewrite(LLVM::BitcastOp op,
+                                PatternRewriter &rewriter) const override {
+    auto inner = op.getArg().getDefiningOp<LLVM::BitcastOp>();
+    if (!inner || inner.getArg().getType() != op.getType())
+      return failure();
+    auto packed = dyn_cast<VectorType>(inner.getType());
+    if (!packed || !packed.getElementType().isInteger(4))
+      return failure();
+    rewriter.replaceOp(op, inner.getArg());
+    return success();
+  }
+};
+
 // Clones `op` with new operands and result types, preserving its attributes
 // and properties (e.g. an `icmp` predicate or fastmath flags). Same idiom used
 // by the Vector dialect's unroll patterns.
@@ -2044,8 +2063,8 @@ struct ConvertXeVMToLLVMPass
     // Apply in-dialect lowerings to handle illegal vectors
     {
       RewritePatternSet vectorPatterns(&getContext());
-      vectorPatterns.add<HandleVectorExtractPattern, NarrowExtractElement>(
-          &getContext());
+      vectorPatterns.add<HandleVectorExtractPattern, NarrowExtractElement,
+                         FoldSubByteBitcastRoundTrip>(&getContext());
       GreedyRewriteConfig config{};
       // folding can remove ops with temporary attributes used to
       // represent LLVM metadata, so disable it here.
