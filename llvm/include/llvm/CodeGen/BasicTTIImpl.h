@@ -566,8 +566,38 @@ public:
     uint64_t Width = DL.getTypeSizeInBits(Ty);
     if (Width > MaxLSRIntWidth || !DL.isLegalInteger(Width))
       return TTI::TCC_Free;
+    auto *IntTy = cast<IntegerType>(Ty);
+    auto FoldsOffset = [&](const PHINode *PN, int64_t Offset) {
+      if (Offset == 0)
+        return true;
+      const Value *BackedgeVal = PN->getIncomingValueForBlock(Latch);
+      bool HasNonLatchUser = false;
+      for (const User *U : PN->users()) {
+        if (U == BackedgeVal)
+          continue;
+        HasNonLatchUser = true;
+        const auto *GEP = dyn_cast<GetElementPtrInst>(U);
+        if (!GEP || GEP->getType()->isVectorTy() || GEP->getNumIndices() != 1 ||
+            GEP->getOperand(1) != PN || !GEP->hasOneUse())
+          return false;
+        Type *AccessTy = nullptr;
+        if (const auto *LI = dyn_cast<LoadInst>(GEP->user_back()))
+          AccessTy = LI->getType();
+        else if (const auto *SI = dyn_cast<StoreInst>(GEP->user_back());
+                 SI && SI->getPointerOperand() == GEP)
+          AccessTy = SI->getValueOperand()->getType();
+        if (!AccessTy)
+          return false;
+        const Value *ConstOff = ConstantInt::getSigned(IntTy, Offset);
+        if (thisT()->getGEPCost(GEP->getSourceElementType(),
+                                PoisonValue::get(GEP->getPointerOperandType()),
+                                ConstOff, CostKind, AccessTy) != TTI::TCC_Free)
+          return false;
+      }
+      return HasNonLatchUser;
+    };
     unsigned NumFoldable = count_if(OffsetPHIs, [&](const auto &P) {
-      return P.second == 0 || thisT()->isLegalAddImmediate(P.second);
+      return FoldsOffset(P.first, P.second);
     });
     if (NumFoldable == 0)
       return TTI::TCC_Free;

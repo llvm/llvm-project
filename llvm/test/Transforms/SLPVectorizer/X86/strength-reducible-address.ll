@@ -709,13 +709,10 @@ define void @iv2_i64_foldable_offset(ptr %out, i64 %n) {
 ; CHECK-NEXT:  [[ENTRY:.*]]:
 ; CHECK-NEXT:    br label %[[LOOP:.*]]
 ; CHECK:       [[LOOP]]:
-; CHECK-NEXT:    [[I0:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[N0:%.*]], %[[LOOP]] ]
-; CHECK-NEXT:    [[I1:%.*]] = phi i64 [ 1, %[[ENTRY]] ], [ [[N1:%.*]], %[[LOOP]] ]
-; CHECK-NEXT:    [[P1:%.*]] = getelementptr i64, ptr [[OUT]], i64 1
-; CHECK-NEXT:    store i64 [[I0]], ptr [[OUT]], align 8
-; CHECK-NEXT:    store i64 [[I1]], ptr [[P1]], align 8
-; CHECK-NEXT:    [[N0]] = add i64 [[I0]], 64
-; CHECK-NEXT:    [[N1]] = add i64 [[I1]], 64
+; CHECK-NEXT:    [[TMP0:%.*]] = phi <2 x i64> [ <i64 0, i64 1>, %[[ENTRY]] ], [ [[TMP1:%.*]], %[[LOOP]] ]
+; CHECK-NEXT:    store <2 x i64> [[TMP0]], ptr [[OUT]], align 8
+; CHECK-NEXT:    [[TMP1]] = add <2 x i64> [[TMP0]], splat (i64 64)
+; CHECK-NEXT:    [[N0:%.*]] = extractelement <2 x i64> [[TMP1]], i64 0
 ; CHECK-NEXT:    [[C:%.*]] = icmp slt i64 [[N0]], [[N]]
 ; CHECK-NEXT:    br i1 [[C]], label %[[LOOP]], label %[[EXIT:.*]]
 ; CHECK:       [[EXIT]]:
