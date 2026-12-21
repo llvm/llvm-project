@@ -36,7 +36,6 @@
 #include "llvm/CodeGen/CalcSpillWeights.h"
 #include "llvm/CodeGen/MachineBasicBlock.h"
 #include "llvm/CodeGen/MachineBlockFrequencyInfo.h"
-#include "llvm/CodeGen/MachineFrameInfo.h"
 #include "llvm/CodeGen/MachineInstrBundle.h"
 #include "llvm/CodeGen/MachineOperand.h"
 #include "llvm/CodeGen/RegisterPressure.h"
@@ -2314,10 +2313,6 @@ static void clearLastUse(MachineInstr &MI, const SIInstrInfo &TII) {
 // load moved above a load of the same memory, as it may drop that memory from
 // the cache.
 void GCNPostScheduleDAGMILive::dropMovedLastUseHints() {
-  // Last use hints are only set on loads from stack objects.
-  if (!MF.getFrameInfo().hasStackObjects())
-    return;
-
   const SIInstrInfo &SII = *static_cast<const SIInstrInfo *>(TII);
   SmallVector<std::pair<MachineInstr *, unsigned>, 4> LastUses;
 

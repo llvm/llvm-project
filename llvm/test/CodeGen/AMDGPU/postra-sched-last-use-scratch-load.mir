@@ -308,3 +308,49 @@ body: |
     $vgpr5 = V_ADD_U32_e32 $vgpr12, $vgpr4, implicit $exec
     S_ENDPGM 0, implicit $vgpr5
 ...
+
+# Last use hints from IR metadata can be set on loads through a private pointer
+# in a function without stack objects.
+---
+name: last_use_ir_hint_no_stack_objects
+tracksRegLiveness: true
+machineFunctionInfo:
+  stackPtrOffsetReg: '$sgpr32'
+body: |
+  bb.0:
+    liveins: $vgpr2, $vgpr10, $vgpr20
+
+    ; CHECK-LABEL: name: last_use_ir_hint_no_stack_objects
+    ; CHECK: liveins: $vgpr2, $vgpr10, $vgpr20
+    ; CHECK-NEXT: {{  $}}
+    ; CHECK-NEXT: $vgpr11 = V_ADD_U32_e32 $vgpr2, killed $vgpr10, implicit $exec
+    ; CHECK-NEXT: $vgpr3 = SCRATCH_LOAD_DWORD $vgpr20, 0, 0, implicit $exec, implicit $flat_scr :: (load (s32), addrspace 5)
+    ; CHECK-NEXT: $vgpr11 = V_ADD_U32_e32 killed $vgpr11, $vgpr2, implicit $exec
+    ; CHECK-NEXT: $vgpr11 = V_ADD_U32_e32 killed $vgpr11, $vgpr2, implicit $exec
+    ; CHECK-NEXT: $vgpr11 = V_ADD_U32_e32 killed $vgpr11, killed $vgpr2, implicit $exec
+    ; CHECK-NEXT: $vgpr2 = SCRATCH_LOAD_DWORD killed $vgpr20, 0, 0, implicit $exec, implicit $flat_scr :: (load (s32), addrspace 5)
+    ; CHECK-NEXT: $vgpr4 = V_ADD_U32_e32 $vgpr3, $vgpr3, implicit $exec
+    ; CHECK-NEXT: $vgpr4 = V_ADD_U32_e32 killed $vgpr4, $vgpr3, implicit $exec
+    ; CHECK-NEXT: $vgpr4 = V_ADD_U32_e32 killed $vgpr4, $vgpr3, implicit $exec
+    ; CHECK-NEXT: $vgpr12 = V_ADD_U32_e32 killed $vgpr2, killed $vgpr11, implicit $exec
+    ; CHECK-NEXT: $vgpr4 = V_ADD_U32_e32 killed $vgpr4, $vgpr3, implicit $exec
+    ; CHECK-NEXT: $vgpr4 = V_ADD_U32_e32 killed $vgpr4, $vgpr3, implicit $exec
+    ; CHECK-NEXT: $vgpr4 = V_ADD_U32_e32 killed $vgpr4, killed $vgpr3, implicit $exec
+    ; CHECK-NEXT: $vgpr5 = V_ADD_U32_e32 killed $vgpr12, killed $vgpr4, implicit $exec
+    ; CHECK-NEXT: S_ENDPGM 0, implicit killed $vgpr5
+    $vgpr11 = V_ADD_U32_e32 $vgpr2, $vgpr10, implicit $exec
+    $vgpr11 = V_ADD_U32_e32 $vgpr11, $vgpr2, implicit $exec
+    $vgpr11 = V_ADD_U32_e32 $vgpr11, $vgpr2, implicit $exec
+    $vgpr11 = V_ADD_U32_e32 $vgpr11, $vgpr2, implicit $exec
+    $vgpr2 = SCRATCH_LOAD_DWORD $vgpr20, 0, 0, implicit $exec, implicit $flat_scr :: (load (s32), addrspace 5)
+    $vgpr12 = V_ADD_U32_e32 $vgpr2, $vgpr11, implicit $exec
+    $vgpr3 = SCRATCH_LOAD_DWORD $vgpr20, 0, 0, implicit $exec, implicit $flat_scr :: ("amdgpu-last-use" load (s32), addrspace 5)
+    $vgpr4 = V_ADD_U32_e32 $vgpr3, $vgpr3, implicit $exec
+    $vgpr4 = V_ADD_U32_e32 $vgpr4, $vgpr3, implicit $exec
+    $vgpr4 = V_ADD_U32_e32 $vgpr4, $vgpr3, implicit $exec
+    $vgpr4 = V_ADD_U32_e32 $vgpr4, $vgpr3, implicit $exec
+    $vgpr4 = V_ADD_U32_e32 $vgpr4, $vgpr3, implicit $exec
+    $vgpr4 = V_ADD_U32_e32 $vgpr4, $vgpr3, implicit $exec
+    $vgpr5 = V_ADD_U32_e32 $vgpr12, $vgpr4, implicit $exec
+    S_ENDPGM 0, implicit $vgpr5
+...
