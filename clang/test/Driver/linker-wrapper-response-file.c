@@ -22,10 +22,10 @@
 // RUN:   | FileCheck %s \
 // RUN:   --check-prefix=%if system-windows %{WINDOWS%} %else %{GNU%}
 
-// WINDOWS: clang-linker-wrapper{{.*}} "@
+// WINDOWS: clang-linker-wrapper{{.*}}@
 // WINDOWS-NEXT: Arguments passed via response file:
 // WINDOWS-NEXT: -rpath "\\server\share\x.lib" -fillera
 
-// GNU: clang-linker-wrapper{{.*}} "@
+// GNU: clang-linker-wrapper{{.*}}@
 // GNU-NEXT: Arguments passed via response file:
 // GNU-NEXT: "-rpath" "\\\\server\\share\\x.lib" "-fillera
