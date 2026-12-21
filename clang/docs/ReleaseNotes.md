@@ -1799,6 +1799,14 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 
 - Enabled PAC and BTI by default for AArch64 Android targets.
 
+#### Fuchsia Support
+
+- Clang no longer passes `-z max-page-size=4096` to the linker by default on
+  Fuchsia targets, deferring to the linker's default for the target (for
+  `ld.lld`: 64 KiB on AArch64 and Arm, and 4 KiB on x86-64 and RISC-V). Pass
+  `-Wl,-z,max-page-size=4096` explicitly to restore the previous 4 KiB
+  `PT_LOAD` alignment.
+
 #### Windows Support
 
 - `clang-cl` now supports `/std:c++23` in accordance with the release of MSVC
