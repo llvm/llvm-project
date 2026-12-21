@@ -483,8 +483,7 @@ Instruction *InstCombinerImpl::foldPHIArgBinOpIntoPHI(PHINode &PN) {
 
     for (Value *V : drop_begin(PN.incoming_values())) {
       auto *I = cast<Instruction>(V);
-      NewPN->applyMergedLocation(NewPN->getDebugLoc(),
-                                I->getDebugLoc());
+      NewPN->applyMergedLocation(NewPN->getDebugLoc(), I->getDebugLoc());
     }
   };
 
