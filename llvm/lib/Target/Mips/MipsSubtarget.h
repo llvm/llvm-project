@@ -151,6 +151,9 @@ class MipsSubtarget : public MipsGenSubtargetInfo {
   // IsR5900 - CPU is R5900 (PlayStation 2 Emotion Engine).
   bool IsR5900;
 
+  // IsAllegrex - CPU is the Allegrex (PlayStation Portable).
+  bool IsAllegrex = false;
+
   // IsLoongson2E/IsLoongson2F - CPU is a Loongson 2E or 2F.
   bool IsLoongson2E = false;
   bool IsLoongson2F = false;
@@ -338,6 +341,7 @@ public:
   bool hasCnMips() const { return HasCnMips; }
   bool hasCnMipsP() const { return HasCnMipsP; }
   bool isR5900() const { return IsR5900; }
+  bool isAllegrex() const { return IsAllegrex; }
   bool isLoongson2E() const { return IsLoongson2E; }
   bool isLoongson2F() const { return IsLoongson2F; }
   bool useLLSC() const { return UseLLSC; }

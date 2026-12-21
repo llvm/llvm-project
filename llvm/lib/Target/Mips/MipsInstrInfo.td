@@ -268,6 +268,10 @@ def IsR5900 : Predicate<"Subtarget->isR5900()">,
               AssemblerPredicate<(all_of FeatureR5900)>;
 def NotR5900 : Predicate<"!Subtarget->isR5900()">,
                AssemblerPredicate<(none_of FeatureR5900)>;
+def NotAllegrex : Predicate<"!Subtarget->isAllegrex()">,
+                  AssemblerPredicate<(none_of FeatureAllegrex)>;
+// MIPS I and the Allegrex have no trap instructions.
+def NoTraps : Predicate<"!Subtarget->hasMips2() || Subtarget->isAllegrex()">;
 // llsc allows ll and sc on MIPS I and the R5900, and sync, which llsc implies,
 // allows sync on MIPS I.
 def HasMips2OrLLSC : Predicate<"Subtarget->hasMips2() || Subtarget->useLLSC()">,
@@ -335,6 +339,15 @@ class ISA_MIPS1_NOT_32R6_64R6_R5900 {
   list<Predicate> InsnPredicates = [NotMips32r6, NotMips64r6, NotR5900];
   list<Predicate> EncodingPredicates = [HasStdEnc];
 }
+class ISA_MIPS1_NOT_32R6_64R6_R5900_ALLEGREX {
+  list<Predicate> InsnPredicates = [NotMips32r6, NotMips64r6, NotR5900,
+                                    NotAllegrex];
+  list<Predicate> EncodingPredicates = [HasStdEnc];
+}
+class ISA_NO_TRAPS {
+  list<Predicate> InsnPredicates = [NoTraps];
+  list<Predicate> EncodingPredicates = [HasStdEnc];
+}
 class ISA_MIPS2 {
   list<Predicate> InsnPredicates = [HasMips2];
   list<Predicate> EncodingPredicates = [HasStdEnc];
@@ -343,8 +356,21 @@ class ISA_MIPS2_NOT_R5900 {
   list<Predicate> InsnPredicates = [HasMips2, NotR5900];
   list<Predicate> EncodingPredicates = [HasStdEnc];
 }
+class ISA_MIPS2_NOT_R5900_ALLEGREX {
+  list<Predicate> InsnPredicates = [HasMips2, NotR5900, NotAllegrex];
+  list<Predicate> EncodingPredicates = [HasStdEnc];
+}
+class ISA_MIPS2_NOT_ALLEGREX {
+  list<Predicate> InsnPredicates = [HasMips2, NotAllegrex];
+  list<Predicate> EncodingPredicates = [HasStdEnc];
+}
 class ISA_MIPS2_NOT_32R6_64R6 {
   list<Predicate> InsnPredicates = [HasMips2, NotMips32r6, NotMips64r6];
+  list<Predicate> EncodingPredicates = [HasStdEnc];
+}
+class ISA_MIPS2_NOT_32R6_64R6_ALLEGREX {
+  list<Predicate> InsnPredicates = [HasMips2, NotMips32r6, NotMips64r6,
+                                    NotAllegrex];
   list<Predicate> EncodingPredicates = [HasStdEnc];
 }
 // sync, which the sync feature allows on MIPS I.
@@ -2249,27 +2275,27 @@ def LWC2 : StdMMR6Rel, LW_FT2<"lwc2", COP2Opnd, load>, LW_FM<0x32>,
 def SWC2 : StdMMR6Rel, SW_FT2<"swc2", COP2Opnd, store>,
            LW_FM<0x3a>, ISA_MIPS1_NOT_32R6_64R6;
 def LDC2 : StdMMR6Rel, LW_FT2<"ldc2", COP2Opnd, load>, LW_FM<0x36>,
-           ISA_MIPS2_NOT_32R6_64R6;
+           ISA_MIPS2_NOT_32R6_64R6_ALLEGREX;
 def SDC2 : StdMMR6Rel, SW_FT2<"sdc2", COP2Opnd, store>,
-           LW_FM<0x3e>, ISA_MIPS2_NOT_32R6_64R6;
+           LW_FM<0x3e>, ISA_MIPS2_NOT_32R6_64R6_ALLEGREX;
 
 // COP3 Memory Instructions
 let DecoderNamespace = "COP3_" in {
   def LWC3 : LW_FT3<"lwc3", COP3Opnd, load>,
              LW_FM<0x33>,
-             ISA_MIPS1_NOT_32R6_64R6_R5900,
+             ISA_MIPS1_NOT_32R6_64R6_R5900_ALLEGREX,
              NOT_ASE_CNMIPS;
   def SWC3 : SW_FT3<"swc3", COP3Opnd, store>,
              LW_FM<0x3b>,
-             ISA_MIPS1_NOT_32R6_64R6_R5900,
+             ISA_MIPS1_NOT_32R6_64R6_R5900_ALLEGREX,
              NOT_ASE_CNMIPS;
   def LDC3 : LW_FT3<"ldc3", COP3Opnd, load>,
              LW_FM<0x37>,
-             ISA_MIPS2_NOT_R5900,
+             ISA_MIPS2_NOT_R5900_ALLEGREX,
              NOT_ASE_CNMIPS;
   def SDC3 : SW_FT3<"sdc3", COP3Opnd, store>,
              LW_FM<0x3f>,
-             ISA_MIPS2_NOT_R5900,
+             ISA_MIPS2_NOT_R5900_ALLEGREX,
              NOT_ASE_CNMIPS;
 }
 
@@ -2286,38 +2312,38 @@ let DecoderNamespace = "COP3_" in {
 
 let AdditionalPredicates = [NotInMicroMips] in {
   def TEQ : MMRel, TEQ_FT<"teq", GPR32Opnd, uimm10>, TEQ_FM<0x34>,
-            ISA_MIPS2;
-  def TRAP_TEQ : TrapTEQBase<TEQ>, ISA_MIPS2;
+            ISA_MIPS2_NOT_ALLEGREX;
+  def TRAP_TEQ : TrapTEQBase<TEQ>, ISA_MIPS2_NOT_ALLEGREX;
   def TGE : MMRel, TEQ_FT<"tge", GPR32Opnd, uimm10>, TEQ_FM<0x30>,
-            ISA_MIPS2;
+            ISA_MIPS2_NOT_ALLEGREX;
   def TGEU : MMRel, TEQ_FT<"tgeu", GPR32Opnd, uimm10>, TEQ_FM<0x31>,
-             ISA_MIPS2;
+             ISA_MIPS2_NOT_ALLEGREX;
   def TLT : MMRel, TEQ_FT<"tlt", GPR32Opnd, uimm10>, TEQ_FM<0x32>,
-            ISA_MIPS2;
+            ISA_MIPS2_NOT_ALLEGREX;
   def TLTU : MMRel, TEQ_FT<"tltu", GPR32Opnd, uimm10>, TEQ_FM<0x33>,
-            ISA_MIPS2;
+            ISA_MIPS2_NOT_ALLEGREX;
   def TNE : MMRel, TEQ_FT<"tne", GPR32Opnd, uimm10>, TEQ_FM<0x36>,
-            ISA_MIPS2;
+            ISA_MIPS2_NOT_ALLEGREX;
 
   def TEQI : MMRel, TEQI_FT<"teqi", GPR32Opnd>, TEQI_FM<0xc>,
-             ISA_MIPS2_NOT_32R6_64R6;
+             ISA_MIPS2_NOT_32R6_64R6_ALLEGREX;
   def TGEI : MMRel, TEQI_FT<"tgei", GPR32Opnd>, TEQI_FM<0x8>,
-             ISA_MIPS2_NOT_32R6_64R6;
+             ISA_MIPS2_NOT_32R6_64R6_ALLEGREX;
   def TGEIU : MMRel, TEQI_FT<"tgeiu", GPR32Opnd>, TEQI_FM<0x9>,
-              ISA_MIPS2_NOT_32R6_64R6;
+              ISA_MIPS2_NOT_32R6_64R6_ALLEGREX;
   def TLTI : MMRel, TEQI_FT<"tlti", GPR32Opnd>, TEQI_FM<0xa>,
-             ISA_MIPS2_NOT_32R6_64R6;
+             ISA_MIPS2_NOT_32R6_64R6_ALLEGREX;
   def TTLTIU : MMRel, TEQI_FT<"tltiu", GPR32Opnd>, TEQI_FM<0xb>,
-               ISA_MIPS2_NOT_32R6_64R6;
+               ISA_MIPS2_NOT_32R6_64R6_ALLEGREX;
   def TNEI : MMRel, TEQI_FT<"tnei", GPR32Opnd>, TEQI_FM<0xe>,
-             ISA_MIPS2_NOT_32R6_64R6;
+             ISA_MIPS2_NOT_32R6_64R6_ALLEGREX;
 }
 
 let AdditionalPredicates = [NotInMicroMips] in {
   def BREAK : MMRel, StdMMR6Rel, BRK_FT<"break">, BRK_FM<0xd>, ISA_MIPS1;
   def SYSCALL : MMRel, SYS_FT<"syscall", uimm20>, SYS_FM<0xc>,
                 ISA_MIPS1;
-  def TRAP : TrapBase<BREAK>, ISA_MIPS1_NOT_MIPS2;
+  def TRAP : TrapBase<BREAK>, ISA_NO_TRAPS;
   def SDBBP : MMRel, SYS_FT<"sdbbp", uimm20>, SDBBP_FM,
               ISA_MIPS32_NOT_32R6_64R6;
 
@@ -2980,17 +3006,23 @@ let AdditionalPredicates = [NotInMicroMips, NotNanoMips] in {
   def : MipsInstAlias<"di", (DI R0), 1>, ISA_MIPS32R2;
 
   def : MipsInstAlias<"teq $rs, $rt",
-                      (TEQ GPR32Opnd:$rs, GPR32Opnd:$rt, 0), 1>, ISA_MIPS2;
+                      (TEQ GPR32Opnd:$rs, GPR32Opnd:$rt, 0), 1>,
+        ISA_MIPS2_NOT_ALLEGREX;
   def : MipsInstAlias<"tge $rs, $rt",
-                      (TGE GPR32Opnd:$rs, GPR32Opnd:$rt, 0), 1>, ISA_MIPS2;
+                      (TGE GPR32Opnd:$rs, GPR32Opnd:$rt, 0), 1>,
+        ISA_MIPS2_NOT_ALLEGREX;
   def : MipsInstAlias<"tgeu $rs, $rt",
-                      (TGEU GPR32Opnd:$rs, GPR32Opnd:$rt, 0), 1>, ISA_MIPS2;
+                      (TGEU GPR32Opnd:$rs, GPR32Opnd:$rt, 0), 1>,
+        ISA_MIPS2_NOT_ALLEGREX;
   def : MipsInstAlias<"tlt $rs, $rt",
-                      (TLT GPR32Opnd:$rs, GPR32Opnd:$rt, 0), 1>, ISA_MIPS2;
+                      (TLT GPR32Opnd:$rs, GPR32Opnd:$rt, 0), 1>,
+        ISA_MIPS2_NOT_ALLEGREX;
   def : MipsInstAlias<"tltu $rs, $rt",
-                      (TLTU GPR32Opnd:$rs, GPR32Opnd:$rt, 0), 1>, ISA_MIPS2;
+                      (TLTU GPR32Opnd:$rs, GPR32Opnd:$rt, 0), 1>,
+        ISA_MIPS2_NOT_ALLEGREX;
   def : MipsInstAlias<"tne $rs, $rt",
-                      (TNE GPR32Opnd:$rs, GPR32Opnd:$rt, 0), 1>, ISA_MIPS2;
+                      (TNE GPR32Opnd:$rs, GPR32Opnd:$rt, 0), 1>,
+        ISA_MIPS2_NOT_ALLEGREX;
   def : MipsInstAlias<"rdhwr $rt, $rs",
                       (RDHWR GPR32Opnd:$rt, HWRegsOpnd:$rs, 0), 1>, ISA_MIPS1;
 

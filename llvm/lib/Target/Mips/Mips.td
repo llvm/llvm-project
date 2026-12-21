@@ -204,6 +204,11 @@ def FeatureR5900 : SubtargetFeature<"r5900", "IsR5900", "true",
                                     [FeatureMips3, FeatureSingleFloat,
                                      FeatureFixR5900]>;
 
+// The Allegrex has no trap instructions, ldc2, sdc2 or COP3 instructions.
+def FeatureAllegrex : SubtargetFeature<"allegrex", "IsAllegrex", "true",
+                                       "Sony PSP Allegrex Support",
+                                       [FeatureMips2, FeatureSingleFloat]>;
+
 def FeatureLoongson2E : SubtargetFeature<"loongson2e", "IsLoongson2E", "true",
                                          "Loongson 2E Support",
                                          [FeatureMips3]>;
@@ -334,6 +339,7 @@ def : Proc<"r2000", [FeatureMips1]>;
 def : Proc<"r3000", [FeatureMips1]>;
 def : Proc<"mips2", [FeatureMips2, FeatureLLSC]>;
 def : Proc<"r6000", [FeatureMips2, FeatureLLSC]>;
+def : Proc<"allegrex", [FeatureAllegrex, FeatureLLSC]>;
 def : Proc<"mips32", [FeatureMips32, FeatureLLSC]>;
 def : Proc<"4kc", [FeatureMips32, FeatureLLSC]>;
 def : Proc<"4km", [FeatureMips32, FeatureLLSC]>;

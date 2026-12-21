@@ -153,6 +153,9 @@ SubtargetFeatures ELFObjectFileBase::getMIPSFeatures() const {
     Features.AddFeature("r5900");
     Features.AddFeature("llsc", false);
     break;
+  case ELF::EF_MIPS_MACH_ALLEGREX:
+    Features.AddFeature("allegrex");
+    break;
   case ELF::EF_MIPS_MACH_LS2E:
     Features.AddFeature("loongson2e");
     break;

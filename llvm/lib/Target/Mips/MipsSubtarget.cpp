@@ -288,16 +288,16 @@ MipsSubtarget::initializeSubtargetDependencies(StringRef CPU, StringRef FS,
 
   // Before MIPS32, single-precision arithmetic can only use the even FPRs
   // when the FPRs are 32 bits wide. The odd FPRs only hold the upper half of
-  // a double. The R5900 has 32 single-precision FPRs. Like GCC, an explicit
-  // -nooddspreg (-modd-spreg in Clang) still allows them.
+  // a double. The R5900 and the Allegrex have 32 single-precision FPRs. Like
+  // GCC, an explicit -nooddspreg (-modd-spreg in Clang) still allows them.
   bool OddSPRegGiven = false;
   for (StringRef Feature : llvm::split(FS, ','))
     if (Feature == "-nooddspreg")
       OddSPRegGiven = true;
     else if (Feature == "+nooddspreg")
       OddSPRegGiven = false;
-  if (isABI_O32() && !IsR5900 && hasMips1() && !hasMips32() && !isFP64bit() &&
-      !OddSPRegGiven)
+  if (isABI_O32() && !IsR5900 && !IsAllegrex && hasMips1() && !hasMips32() &&
+      !isFP64bit() && !OddSPRegGiven)
     UseOddSPReg = false;
 
   if (InMips16Mode && !IsSoftFloat)
