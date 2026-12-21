@@ -1780,6 +1780,8 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   - `__builtin_amdgcn_fcmp`
   - `__builtin_amdgcn_fcmpf`
 
+- Added `__builtin_amdgcn_s_wait_xcnt` and the `llvm.amdgcn.s.wait.xcnt`
+  intrinsic.
 - Removed support for the `r600` target (TeraScale GPUs), including the
   `__R600__` predefined macro and the `__builtin_r600_*` builtins.
 

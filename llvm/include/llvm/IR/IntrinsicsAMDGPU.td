@@ -334,6 +334,10 @@ def int_amdgcn_s_wait_loadcnt        : AMDGPUWaitIntrinsic;
 def int_amdgcn_s_wait_samplecnt      : AMDGPUWaitIntrinsic;
 def int_amdgcn_s_wait_storecnt       : AMDGPUWaitIntrinsic;
 
+let TargetFeatures = "wait-xcnt" in
+def int_amdgcn_s_wait_xcnt :
+  ClangBuiltin<"__builtin_amdgcn_s_wait_xcnt">, AMDGPUWaitIntrinsic;
+
 // Request the hardware to allocate the given number of VGPRs. The actual number
 // of allocated VGPRs may be rounded up to match hardware block boundaries.
 // It is the responsibility of the calling code to ensure it does not allocate

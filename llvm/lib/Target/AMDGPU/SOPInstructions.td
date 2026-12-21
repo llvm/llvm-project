@@ -1919,7 +1919,8 @@ let SubtargetPredicate = isGFX1250Plus, hasSideEffects = 1 in {
 
 let SubtargetPredicate = HasWaitXcnt, hasSideEffects = 1 in {
   def S_WAIT_XCNT :
-    SOPP_Pseudo<"s_wait_xcnt", (ins s16imm:$simm16), "$simm16">;
+    SOPP_Pseudo<"s_wait_xcnt", (ins s16imm:$simm16), "$simm16",
+                [(int_amdgcn_s_wait_xcnt timm:$simm16)]>;
 } // End SubtargetPredicate = hasWaitXcnt, hasSideEffects = 1
 
 let SubtargetPredicate = HasVGPRMSBs in {
