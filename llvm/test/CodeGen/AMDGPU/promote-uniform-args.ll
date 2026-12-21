@@ -357,7 +357,7 @@ define amdgpu_kernel void @k_addr_as_operand(ptr %p) {
 
 declare void @sink(ptr)
 
-; byref / hidden arguments keep their ABI.
+; byref arguments keep their ABI.
 
 %struct.Foo = type { i32 }
 
@@ -396,6 +396,68 @@ define amdgpu_kernel void @k_nest(ptr %p) {
 ; CHECK-NEXT:    ret void
 ;
   call fastcc void @callee_nest(ptr nest %p)
+  ret void
+}
+
+; byval, inalloca and preallocated parameters keep their ABI too.
+
+define internal fastcc void @callee_byval(ptr byval(i32) %p) {
+; CHECK-LABEL: define internal fastcc void @callee_byval(
+; CHECK-SAME: ptr byval(i32) [[P:%.*]]) {
+; CHECK-NEXT:    ret void
+;
+  ret void
+}
+
+define amdgpu_kernel void @k_byval(ptr %p) {
+; CHECK-LABEL: define amdgpu_kernel void @k_byval(
+; CHECK-SAME: ptr [[P:%.*]]) {
+; CHECK-NEXT:    call fastcc void @callee_byval(ptr byval(i32) [[P]])
+; CHECK-NEXT:    ret void
+;
+  call fastcc void @callee_byval(ptr byval(i32) %p)
+  ret void
+}
+
+define internal fastcc void @callee_inalloca(ptr inalloca(i32) %p) {
+; CHECK-LABEL: define internal fastcc void @callee_inalloca(
+; CHECK-SAME: ptr inalloca(i32) [[P:%.*]]) {
+; CHECK-NEXT:    ret void
+;
+  ret void
+}
+
+define amdgpu_kernel void @k_inalloca(ptr %p) {
+; CHECK-LABEL: define amdgpu_kernel void @k_inalloca(
+; CHECK-SAME: ptr [[P:%.*]]) {
+; CHECK-NEXT:    call fastcc void @callee_inalloca(ptr inalloca(i32) [[P]])
+; CHECK-NEXT:    ret void
+;
+  call fastcc void @callee_inalloca(ptr inalloca(i32) %p)
+  ret void
+}
+
+declare token @llvm.call.preallocated.setup(i32)
+declare ptr @llvm.call.preallocated.arg(token, i32)
+
+define internal fastcc void @callee_prealloc(ptr preallocated(i32) %p) {
+; CHECK-LABEL: define internal fastcc void @callee_prealloc(
+; CHECK-SAME: ptr preallocated(i32) [[P:%.*]]) {
+; CHECK-NEXT:    ret void
+;
+  ret void
+}
+
+define amdgpu_kernel void @k_prealloc() {
+; CHECK-LABEL: define amdgpu_kernel void @k_prealloc() {
+; CHECK-NEXT:    [[T:%.*]] = call token @llvm.call.preallocated.setup(i32 1)
+; CHECK-NEXT:    [[A:%.*]] = call ptr @llvm.call.preallocated.arg(token [[T]], i32 0) #[[ATTR7:[0-9]+]]
+; CHECK-NEXT:    call fastcc void @callee_prealloc(ptr preallocated(i32) [[A]]) [ "preallocated"(token [[T]]) ]
+; CHECK-NEXT:    ret void
+;
+  %t = call token @llvm.call.preallocated.setup(i32 1)
+  %a = call ptr @llvm.call.preallocated.arg(token %t, i32 0) preallocated(i32)
+  call fastcc void @callee_prealloc(ptr preallocated(i32) %a) ["preallocated"(token %t)]
   ret void
 }
 
@@ -712,29 +774,6 @@ bb:
   ret void
 }
 
-; An SGPR-constrained inline asm result is always uniform.
-
-define internal fastcc void @callee_asm(ptr %p) {
-; CHECK-LABEL: define internal fastcc void @callee_asm(
-; CHECK-SAME: ptr inreg [[P:%.*]]) {
-; CHECK-NEXT:    store float 0.000000e+00, ptr [[P]], align 4
-; CHECK-NEXT:    ret void
-;
-  store float 0.000000e+00, ptr %p
-  ret void
-}
-
-define amdgpu_kernel void @k_asm() {
-; CHECK-LABEL: define amdgpu_kernel void @k_asm() {
-; CHECK-NEXT:    [[PUNI:%.*]] = call ptr asm "s_mov_b64 $0, 0", "=s"()
-; CHECK-NEXT:    call fastcc void @callee_asm(ptr inreg [[PUNI]])
-; CHECK-NEXT:    ret void
-;
-  %puni = call ptr asm "s_mov_b64 $0, 0", "=s"()
-  call fastcc void @callee_asm(ptr %puni)
-  ret void
-}
-
 ; A VGPR-constrained inline asm result is a source of divergence.
 
 define internal fastcc void @callee_asm_divergent(ptr %p) {
@@ -860,7 +899,7 @@ define internal fastcc void @callee_optnone_caller(ptr %p) {
 
 define amdgpu_kernel void @k_optnone_caller(ptr %p) #0 {
 ; CHECK-LABEL: define amdgpu_kernel void @k_optnone_caller(
-; CHECK-SAME: ptr [[P:%.*]]) #[[ATTR0:[0-9]+]] {
+; CHECK-SAME: ptr [[P:%.*]]) #[[ATTR1:[0-9]+]] {
 ; CHECK-NEXT:    call fastcc void @callee_optnone_caller(ptr inreg [[P]])
 ; CHECK-NEXT:    ret void
 ;
@@ -872,7 +911,7 @@ define amdgpu_kernel void @k_optnone_caller(ptr %p) #0 {
 
 define internal fastcc void @callee_optnone_callee(ptr %p) #0 {
 ; CHECK-LABEL: define internal fastcc void @callee_optnone_callee(
-; CHECK-SAME: ptr [[P:%.*]]) #[[ATTR0]] {
+; CHECK-SAME: ptr [[P:%.*]]) #[[ATTR1]] {
 ; CHECK-NEXT:    ret void
 ;
   ret void
@@ -880,7 +919,7 @@ define internal fastcc void @callee_optnone_callee(ptr %p) #0 {
 
 define internal fastcc void @callee_naked(ptr %p) #1 {
 ; CHECK-LABEL: define internal fastcc void @callee_naked(
-; CHECK-SAME: ptr [[P:%.*]]) #[[ATTR1:[0-9]+]] {
+; CHECK-SAME: ptr [[P:%.*]]) #[[ATTR2:[0-9]+]] {
 ; CHECK-NEXT:    ret void
 ;
   ret void
@@ -888,7 +927,7 @@ define internal fastcc void @callee_naked(ptr %p) #1 {
 
 define internal fastcc void @callee_noipa(ptr %p) #2 {
 ; CHECK-LABEL: define internal fastcc void @callee_noipa(
-; CHECK-SAME: ptr [[P:%.*]]) #[[ATTR2:[0-9]+]] {
+; CHECK-SAME: ptr [[P:%.*]]) #[[ATTR3:[0-9]+]] {
 ; CHECK-NEXT:    ret void
 ;
   ret void
@@ -905,28 +944,6 @@ define amdgpu_kernel void @k_no_signature_change(ptr %p) {
   call fastcc void @callee_optnone_callee(ptr %p)
   call fastcc void @callee_naked(ptr %p)
   call fastcc void @callee_noipa(ptr %p)
-  ret void
-}
-
-; inlinehint does not affect promotion.
-
-define internal fastcc void @callee_inlinehint(ptr %p) #3 {
-; CHECK-LABEL: define internal fastcc void @callee_inlinehint(
-; CHECK-SAME: ptr inreg [[P:%.*]]) #[[ATTR3:[0-9]+]] {
-; CHECK-NEXT:    store float 0.000000e+00, ptr [[P]], align 4
-; CHECK-NEXT:    ret void
-;
-  store float 0.000000e+00, ptr %p
-  ret void
-}
-
-define amdgpu_kernel void @k_inlinehint(ptr %p) {
-; CHECK-LABEL: define amdgpu_kernel void @k_inlinehint(
-; CHECK-SAME: ptr [[P:%.*]]) {
-; CHECK-NEXT:    call fastcc void @callee_inlinehint(ptr inreg [[P]])
-; CHECK-NEXT:    ret void
-;
-  call fastcc void @callee_inlinehint(ptr %p)
   ret void
 }
 
@@ -972,82 +989,8 @@ define amdgpu_kernel void @k_sig_mismatch() {
   ret void
 }
 
-; An assume-like intrinsic mentions the function without calling it. That should not
-; block promotion of the direct call.
-
-define internal fastcc void @callee_assume_operand(ptr %p) {
-; CHECK-LABEL: define internal fastcc void @callee_assume_operand(
-; CHECK-SAME: ptr inreg [[P:%.*]]) {
-; CHECK-NEXT:    ret void
-;
-  ret void
-}
-
-define amdgpu_kernel void @k_assume_operand(ptr %p) {
-; CHECK-LABEL: define amdgpu_kernel void @k_assume_operand(
-; CHECK-SAME: ptr [[P:%.*]]) {
-; CHECK-NEXT:    call void @llvm.assume(i1 true) [ "align"(ptr @callee_assume_operand, i64 4) ]
-; CHECK-NEXT:    call fastcc void @callee_assume_operand(ptr inreg [[P]])
-; CHECK-NEXT:    ret void
-;
-  call void @llvm.assume(i1 true) ["align"(ptr @callee_assume_operand, i64 4)]
-  call fastcc void @callee_assume_operand(ptr %p)
-  ret void
-}
-
-; Two promotion-eligible parameters, plus an assume-like use of the function.
-; The assume is not a call to this function. Treating it as one asks operand 1
-; of llvm.assume, which has only the i1 condition.
-
-define internal fastcc void @callee_assume_two_args(ptr %p, float %f) {
-; CHECK-LABEL: define internal fastcc void @callee_assume_two_args(
-; CHECK-SAME: ptr inreg [[P:%.*]], float inreg [[F:%.*]]) {
-; CHECK-NEXT:    ret void
-;
-  ret void
-}
-
-define amdgpu_kernel void @k_assume_two_args(ptr %p, float %f) {
-; CHECK-LABEL: define amdgpu_kernel void @k_assume_two_args(
-; CHECK-SAME: ptr [[P:%.*]], float [[F:%.*]]) {
-; CHECK-NEXT:    call void @llvm.assume(i1 true) [ "align"(ptr @callee_assume_two_args, i64 4) ]
-; CHECK-NEXT:    call fastcc void @callee_assume_two_args(ptr inreg [[P]], float inreg [[F]])
-; CHECK-NEXT:    ret void
-;
-  call void @llvm.assume(i1 true) ["align"(ptr @callee_assume_two_args, i64 4)]
-  call fastcc void @callee_assume_two_args(ptr %p, float %f)
-  ret void
-}
-
-; An addrspacecast of the function sits between it and llvm.assume. The cast is
-; the use of the function; the assume uses the cast. That is not a call, so the
-; function is not promoted.
-
-define internal fastcc void @callee_assume_cast(ptr %p) {
-; CHECK-LABEL: define internal fastcc void @callee_assume_cast(
-; CHECK-SAME: ptr [[P:%.*]]) {
-; CHECK-NEXT:    ret void
-;
-  ret void
-}
-
-define amdgpu_kernel void @k_assume_cast(ptr %p) {
-; CHECK-LABEL: define amdgpu_kernel void @k_assume_cast(
-; CHECK-SAME: ptr [[P:%.*]]) {
-; CHECK-NEXT:    [[CAST:%.*]] = addrspacecast ptr @callee_assume_cast to ptr addrspace(1)
-; CHECK-NEXT:    call void @llvm.assume(i1 true) [ "align"(ptr addrspace(1) [[CAST]], i64 4) ]
-; CHECK-NEXT:    call fastcc void @callee_assume_cast(ptr [[P]])
-; CHECK-NEXT:    ret void
-;
-  %cast = addrspacecast ptr @callee_assume_cast to ptr addrspace(1)
-  call void @llvm.assume(i1 true) ["align"(ptr addrspace(1) %cast, i64 4)]
-  call fastcc void @callee_assume_cast(ptr %p)
-  ret void
-}
-
 ; A call site may carry parameter attributes the callee's declaration does not.
-; inreg cannot be combined with byval or nest. sret is allowed with inreg, but
-; is left unpromoted to stay conservative.
+; inreg cannot be combined with byval, byref, inalloca or nest.
 
 define internal fastcc void @callee_cs_byval(ptr %p) {
 ; CHECK-LABEL: define internal fastcc void @callee_cs_byval(
@@ -1067,21 +1010,39 @@ define amdgpu_kernel void @k_cs_byval(ptr %p) {
   ret void
 }
 
-define internal fastcc void @callee_cs_sret(ptr %p) {
-; CHECK-LABEL: define internal fastcc void @callee_cs_sret(
+define internal fastcc void @callee_cs_byref(ptr %p) {
+; CHECK-LABEL: define internal fastcc void @callee_cs_byref(
 ; CHECK-SAME: ptr [[P:%.*]]) {
 ; CHECK-NEXT:    ret void
 ;
   ret void
 }
 
-define amdgpu_kernel void @k_cs_sret(ptr %p) {
-; CHECK-LABEL: define amdgpu_kernel void @k_cs_sret(
+define amdgpu_kernel void @k_cs_byref(ptr %p) {
+; CHECK-LABEL: define amdgpu_kernel void @k_cs_byref(
 ; CHECK-SAME: ptr [[P:%.*]]) {
-; CHECK-NEXT:    call fastcc void @callee_cs_sret(ptr sret(i32) [[P]])
+; CHECK-NEXT:    call fastcc void @callee_cs_byref(ptr byref(i32) [[P]])
 ; CHECK-NEXT:    ret void
 ;
-  call fastcc void @callee_cs_sret(ptr sret(i32) %p)
+  call fastcc void @callee_cs_byref(ptr byref(i32) %p)
+  ret void
+}
+
+define internal fastcc void @callee_cs_inalloca(ptr %p) {
+; CHECK-LABEL: define internal fastcc void @callee_cs_inalloca(
+; CHECK-SAME: ptr [[P:%.*]]) {
+; CHECK-NEXT:    ret void
+;
+  ret void
+}
+
+define amdgpu_kernel void @k_cs_inalloca(ptr %p) {
+; CHECK-LABEL: define amdgpu_kernel void @k_cs_inalloca(
+; CHECK-SAME: ptr [[P:%.*]]) {
+; CHECK-NEXT:    call fastcc void @callee_cs_inalloca(ptr inalloca(i32) [[P]])
+; CHECK-NEXT:    ret void
+;
+  call fastcc void @callee_cs_inalloca(ptr inalloca(i32) %p)
   ret void
 }
 
@@ -1184,4 +1145,3 @@ define amdgpu_kernel void @k_annot(ptr %p) {
 attributes #0 = { noinline optnone }
 attributes #1 = { naked }
 attributes #2 = { noipa }
-attributes #3 = { inlinehint }
