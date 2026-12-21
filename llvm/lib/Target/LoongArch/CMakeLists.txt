@@ -27,6 +27,7 @@ add_llvm_target(LoongArchCodeGen
   LoongArchDeadRegisterDefinitions.cpp
   LoongArchExpandAtomicPseudoInsts.cpp
   LoongArchExpandPseudoInsts.cpp
+  LoongArchFoldMemOffset.cpp
   LoongArchFrameLowering.cpp
   LoongArchInstrInfo.cpp
   LoongArchISelDAGToDAG.cpp
@@ -36,6 +37,7 @@ add_llvm_target(LoongArchCodeGen
   LoongArchMemoryBarrierOpt.cpp
   LoongArchMergeBaseOffset.cpp
   LoongArchOptWInstrs.cpp
+  LoongArchPostRAFoldLoadOffset.cpp
   LoongArchRegisterInfo.cpp
   LoongArchSelectionDAGInfo.cpp
   LoongArchSubtarget.cpp

@@ -332,7 +332,8 @@ Makes programs 10x faster by doing Special New Thing.
 
 ### Changes to the AArch64 Backend
 
-* Added support for C2-Pro and C2-Ultra CPUs.
+* Added support for C2-Pro, C2-Ultra and Neoverse N4 CPUs.
+
 * Added support for hardening return address signing against PACMAN attacks.
   Functions with the `"sign-return-address-harden"="load-return-address"`
   attribute perform a load from the return address before returning, reducing the
@@ -451,10 +452,14 @@ Makes programs 10x faster by doing Special New Thing.
 * Added `-mcpu=xt-c9101fdt`, `-mcpu=xt-c9202fdt`, `-mcpu=xt-c9202fdvt`, `-mcpu=xt-c9203fd`, `-mcpu=xt-c9203fdt`, `-mcpu=xt-c9203fdv` and `-mcpu=xt-c9203fdvt` for the XuanTie C910/C920 processor.
 * Added `-mcpu=xt-c9081t`, `-mcpu=xt-c9081fdt`, `-mcpu=xt-c9081fdvt`, `-mcpu=xt-c9081fdt-rv32`, `-mcpu=xt-c9081fdvt-rv32`, `-mcpu=xt-c9082`, `-mcpu=xt-c9082t`, `-mcpu=xt-c9082fd`, `-mcpu=xt-c9082fdt`, `-mcpu=xt-c9082fdv`, `-mcpu=xt-c9082fdvk`, `-mcpu=xt-c9082fdvt`, `-mcpu=xt-c9082fdvkt`, `-mcpu=xt-c9082fd-rv32`, `-mcpu=xt-c9082fdt-rv32`, `-mcpu=xt-c9082fdv-rv32`, `-mcpu=xt-c9082fdvk-rv32`, `-mcpu=xt-c9082fdvt-rv32` and `-mcpu=xt-c9082fdvkt-rv32` for the XuanTie C908 processor.
 * Added `-mcpu=xt-c908x1fdv` and `-mcpu=xt-c908x1fdvt` for the XuanTie C908X processor.
+* Added `-mcpu=xt-c9061t` and `-mcpu=xt-c9061fdt` for the XuanTie C906 processor.
+* Added `-mcpu=xt-c9071t`, `-mcpu=xt-c9071fdt`, `-mcpu=xt-c9071fdvt`, `-mcpu=xt-c9071t-rv32`, `-mcpu=xt-c9071fdt-rv32` and `-mcpu=xt-c9071fdvt-rv32` for the XuanTie C907 processor.
 * `-mcpu=xt-c910v2` and `-mcpu=xt-c920v2` are deprecated in favor of `-mcpu=xt-c9202fdt` and `-mcpu=xt-c9202fdvt`; they are retained as aliases.
 * Added experimental MC support for the ACLIC v0.21 extensions: `Smidctrl`,
   `Ssidctrl`, `Smnip`, `Ssnip`, `Smijt`, `Ssijt`, `Smehv`, `Ssehv`, `Smcsps`,
   `Sscsps`, `Smip`, and `Ssip`.
+* Added experimental MC support for the Worlds extensions: `Smwid`,
+  `Smlwid`, `Smlwidlist`, `Smwiddeleg`, and `Sswid`.
 * Adds experimental assembler/CodeGen support for the `Zilx` (Indexed Integer
   Load) extension.
 * Bump Svukte extension to 1.0.
@@ -565,6 +570,15 @@ Makes programs 10x faster by doing Special New Thing.
   integer offset, and the latter using a data layout, base type and index
   sequence. The latter API may fail if the indices cannot be converted into
   ptradd representation.
+
+* Added `LLVMBuildPtrAdd()` and `LLVMBuildScaledPtrAdd()`, which can be used
+  to create `ptradd` instructions. These are currently represented using
+  `getelementptr i8` and `getelementptr [Scale x i8]`.
+
+* `LLVMBuildGEP2()`, `LLVMBuildInBoundsGEP2()`, `LLVMBuildGEPWithNoWrapFlags()`,
+  and `LLVMBuildStructGEP2()` will now convert the GEP into a ptradd-compatible
+  representation, using a sequence of `getelementptr i8` and
+  `getelementptr [N x i8]` instructions.
 
 * Added `LLVMIsDSOLocal()` and `LLVMSetDSOLocal()` to query and set the
   `dso_local` runtime preemption specifier on global values (global variables,
@@ -704,6 +718,8 @@ Makes programs 10x faster by doing Special New Thing.
   memory maps and library lists from GDB remote stubs, no longer depend on how
   LLDB was built. The `LLDB_ENABLE_LIBXML2` and `LLDB_LIBXML2_VERSION` CMake
   options have been removed and are now ignored.
+* LLDB now supports native user-space debugging on OpenBSD for i386, x86_64,
+  ARM, AArch64, PPC, PPC64 and RISCV64.
 
 #### SBAPI
 

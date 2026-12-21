@@ -10765,10 +10765,104 @@ static SDValue combineGuardedVectorDiv(SDNode *N, SelectionDAG &DAG) {
                      SDLoc(N), VT, A, B);
 }
 
+// Match the open-coded [x]vflogb.{s/d}, where bits is the integer
+// representation of x, and mag is that of fabs(x):
+//
+//   exp = mag >> MantBits
+//   e = exp == 0 ? (EltBits - MantBits - Bias) - ctlz(mag) : exp - Bias
+//   mag == 0 ? -inf : bits >=u inf ? sqrt(x) : sitofp(e)
+//
+// The square root is +inf for +inf, and NaN for NaNs and negative numbers. The
+// NaN returned by the instruction is one of those allowed for the square root:
+// the quieted input if it is a NaN, and the default NaN otherwise.
+static SDValue combineVectorFLogB(SDNode *N, SelectionDAG &DAG) {
+  using namespace SDPatternMatch;
+
+  EVT VT = N->getValueType(0);
+  if (!VT.isVector() || !VT.isFloatingPoint() ||
+      !DAG.getTargetLoweringInfo().isTypeLegal(VT))
+    return SDValue();
+
+  EVT EltVT = VT.getVectorElementType();
+  if (EltVT != MVT::f32 && EltVT != MVT::f64)
+    return SDValue();
+
+  const fltSemantics &Sem = EltVT.getFltSemantics();
+  unsigned EltBits = EltVT.getSizeInBits();
+  unsigned MantBits = APFloat::semanticsPrecision(Sem) - 1;
+  int Bias = APFloat::semanticsMaxExponent(Sem);
+  APInt Inf = APFloat::getInf(Sem).bitcastToAPInt();
+
+  // The splat found may be wider than an element, reject it in that case.
+  auto IsSplat = [&](SDValue V, const APInt &C) {
+    APInt SplatVal;
+    return isConstantSplatVector(V, SplatVal, EltBits) &&
+           SplatVal.getBitWidth() == EltBits && SplatVal == C;
+  };
+  auto IsSplatInt = [&](SDValue V, int64_t C) {
+    return IsSplat(V, APInt(EltBits, C, /*isSigned=*/true));
+  };
+
+  // Match the selects of the special values.
+  SDValue Mag, Bits, Zero, InfMinus1, NegInf, X, E;
+  if (!sd_match(
+          N, m_VSelect(m_SpecificSetCC(ISD::SETEQ, m_Value(Mag), m_Value(Zero)),
+                       m_Value(NegInf),
+                       m_VSelect(m_SpecificSetCC(ISD::SETUGT, m_Value(Bits),
+                                                 m_Value(InfMinus1)),
+                                 m_UnaryOp(ISD::FSQRT, m_Value(X)),
+                                 m_UnaryOp(ISD::SINT_TO_FP, m_Value(E))))))
+    return SDValue();
+
+  EVT IntVT = VT.changeVectorElementTypeToInteger();
+  if (Bits.getValueType() != IntVT || Mag.getValueType() != IntVT ||
+      E.getValueType() != IntVT)
+    return SDValue();
+
+  // The comparison with infinity is canonicalized to bits >u (inf - 1).
+  if (!IsSplatInt(Zero, 0) || !IsSplat(InfMinus1, Inf - 1) ||
+      !IsSplat(NegInf,
+               APFloat::getInf(Sem, /*Negative=*/true).bitcastToAPInt()))
+    return SDValue();
+
+  // Bits must be those of X, and Mag the same with the sign bits cleared.
+  if (peekThroughBitcasts(Bits) != peekThroughBitcasts(X))
+    return SDValue();
+  SDValue Abs = peekThroughBitcasts(Mag);
+  if (Abs.getOpcode() == ISD::FABS) {
+    if (Abs.getValueType() != VT)
+      return SDValue();
+  } else if (Abs.getOpcode() != ISD::AND || Abs.getValueType() != IntVT ||
+             !IsSplat(Abs.getOperand(1), APInt::getSignedMaxValue(EltBits))) {
+    return SDValue();
+  }
+  if (peekThroughBitcasts(Abs.getOperand(0)) != peekThroughBitcasts(X))
+    return SDValue();
+
+  // Match the exponent of normals and subnormals.
+  SDValue Exp, Zero1, MantShift, SubBias, NormBias;
+  if (!sd_match(E, m_VSelect(m_SpecificSetCC(ISD::SETEQ, m_Value(Exp),
+                                             m_Value(Zero1)),
+                             m_Sub(m_Value(SubBias), m_Ctlz(m_Specific(Mag))),
+                             m_Add(m_Deferred(Exp), m_Value(NormBias)))) ||
+      !sd_match(Exp, m_Srl(m_Specific(Mag), m_Value(MantShift))))
+    return SDValue();
+
+  if (!IsSplatInt(Zero1, 0) || !IsSplatInt(MantShift, MantBits) ||
+      !IsSplatInt(NormBias, -Bias) ||
+      !IsSplatInt(SubBias, (int)(EltBits - MantBits) - Bias))
+    return SDValue();
+
+  return DAG.getNode(LoongArchISD::VFLOGB, SDLoc(N), VT, X);
+}
+
 static SDValue performVSELECTCombine(SDNode *N, SelectionDAG &DAG,
                                      TargetLowering::DAGCombinerInfo &DCI,
                                      const LoongArchSubtarget &Subtarget) {
   if (SDValue V = combineGuardedVectorDiv(N, DAG))
+    return V;
+
+  if (SDValue V = combineVectorFLogB(N, DAG))
     return V;
 
   if (DCI.isBeforeLegalizeOps())

@@ -87,4 +87,27 @@ for.body:                                         ; preds = %for.body.preheader1
   br i1 %exitcond.not, label %for.cond.cleanup, label %for.body
 }
 
+; The "align-loops" attribute sets the alignment, and the padding is still
+; limited by the CPU's maximum.
+define void @align_loops_attr(i32 %n) "align-loops"="64" {
+; CHECK-LABEL:      align_loops_attr:
+; CHECK-DEFAULT:    .p2align 6{{$}}
+; CHECK-8:          .p2align 6, , 8
+; CHECK-16:         .p2align 6, , 16
+; CHECK-NEXT:       .LBB1_1: // %loop
+entry:
+  br label %loop
+
+loop:
+  %iv = phi i32 [ 0, %entry ], [ %iv.next, %loop ]
+  call void @foo()
+  %iv.next = add i32 %iv, 1
+  %cond = icmp ne i32 %iv.next, %n
+  br i1 %cond, label %loop, label %exit
+
+exit:
+  ret void
+}
+
+declare void @foo()
 declare i32 @llvm.vector.reduce.add.v4i32(<4 x i32>)

@@ -13,7 +13,7 @@ define void @test(ptr %ptr) {
   %pair = cmpxchg ptr %ptr, i8 0, i8 1 acquire acquire,   !mmra !1
   %ld.atomic = load atomic i8, ptr %ptr acquire, align 4, !mmra !1
   store atomic i8 1, ptr %ptr release, align 4,           !mmra !2
-  %mld = call <2 x i64> @llvm.vp.load.v2i64.p0(ptr undef, <2 x i1> undef, i32 undef), !mmra !2
+  %mld = call <2 x i64> @llvm.vp.load.v2i64.p0(ptr align 8 undef, <2 x i1> undef, i32 undef), !mmra !2
   ; TODO: barrier
   ret void
 }
