@@ -2352,11 +2352,16 @@ namespace detail {
 // The reading of one of the operating system's clocks, in nanoseconds. The
 // clocks are read directly, not through <chrono>, which is among the most
 // expensive standard headers to include.
+// A reading outside the nanosecond range (a wall clock set past the year
+// 2262) panics.
 inline std::int64_t clock_now(clockid_t clock) noexcept {
   timespec ts{};
   clock_gettime(clock, &ts);
-  return static_cast<std::int64_t>(ts.tv_sec) * 1000000000 +
-         static_cast<std::int64_t>(ts.tv_nsec);
+  std::int64_t ns = 0;
+  if (__builtin_mul_overflow(static_cast<std::int64_t>(ts.tv_sec), std::int64_t(1000000000), &ns) ||
+      __builtin_add_overflow(ns, static_cast<std::int64_t>(ts.tv_nsec), &ns))
+    panic("clock reading out of the range of chrono::duration");
+  return ns;
 }
 
 } // namespace detail
@@ -2433,13 +2438,34 @@ inline void eprintln(string_view sv) noexcept safe
   unsafe { detail::write_text(true, sv, true); }
 }
 
+namespace detail {
+
+template<class T>
+concept character_type =
+  std::is_same_v<T, char> || std::is_same_v<T, wchar_t> || std::is_same_v<T, char8_t> ||
+  std::is_same_v<T, char16_t> || std::is_same_v<T, char32_t>;
+
+} // namespace detail
+
+// A character would print as its number (println('a') as 97), so the plain
+// print forms reject the character types; the format forms print them as
+// text.
+template<class T> requires detail::character_type<T>
+void print(T) safe = delete("print a character with std2::print(\"{}\", c) from <std2/format.h>");
+template<class T> requires detail::character_type<T>
+void println(T) safe = delete("print a character with std2::println(\"{}\", c) from <std2/format.h>");
+template<class T> requires detail::character_type<T>
+void eprint(T) safe = delete("print a character with std2::eprint(\"{}\", c) from <std2/format.h>");
+template<class T> requires detail::character_type<T>
+void eprintln(T) safe = delete("print a character with std2::eprintln(\"{}\", c) from <std2/format.h>");
+
 inline void print(string_constant<char> sc) noexcept safe { print(string_view(sc)); }
 inline void eprint(string_constant<char> sc) noexcept safe { eprint(string_view(sc)); }
 inline void eprintln(string_constant<char> sc) noexcept safe { eprintln(string_view(sc)); }
 
 template<class T>
 void print(T x) safe
-requires(std::is_integral_v<T> && !std::is_same_v<T, bool> && !std::is_same_v<T, char>)
+requires(std::is_integral_v<T> && !std::is_same_v<T, bool> && !detail::character_type<T>)
 {
   string s = to_string(x);
   print(s.str());
@@ -2447,7 +2473,7 @@ requires(std::is_integral_v<T> && !std::is_same_v<T, bool> && !std::is_same_v<T,
 
 template<class T>
 void eprint(T x) safe
-requires(std::is_integral_v<T> && !std::is_same_v<T, bool> && !std::is_same_v<T, char>)
+requires(std::is_integral_v<T> && !std::is_same_v<T, bool> && !detail::character_type<T>)
 {
   string s = to_string(x);
   eprint(s.str());
@@ -2455,7 +2481,7 @@ requires(std::is_integral_v<T> && !std::is_same_v<T, bool> && !std::is_same_v<T,
 
 template<class T>
 void eprintln(T x) safe
-requires(std::is_integral_v<T> && !std::is_same_v<T, bool> && !std::is_same_v<T, char>)
+requires(std::is_integral_v<T> && !std::is_same_v<T, bool> && !detail::character_type<T>)
 {
   string s = to_string(x);
   eprintln(s.str());
@@ -2486,6 +2512,12 @@ inline void println(string_constant<char> sc) noexcept safe
 {
   println(sc.text());
 }
+
+// A bool prints as "true" or "false".
+inline void print(bool b) noexcept safe { print(b ? string_view("true") : string_view("false")); }
+inline void println(bool b) noexcept safe { println(b ? string_view("true") : string_view("false")); }
+inline void eprint(bool b) noexcept safe { eprint(b ? string_view("true") : string_view("false")); }
+inline void eprintln(bool b) noexcept safe { eprintln(b ? string_view("true") : string_view("false")); }
 
 inline void println(signed char x) noexcept safe
 {
@@ -3532,13 +3564,46 @@ impl vector<T>: make_iter {
 // An open file, closed when the object is dropped. Operations that can fail
 // return an expected whose error is the C library's errno value. It stands
 // for std::FILE* and the file streams.
+//
+// The C library makes it undefined to read straight after a write, or to
+// write straight after a read that didn't reach the end of the file,
+// without a flush or a seek between them. The file remembers which it did
+// last and puts that call in.
 class [[unsafe::send]] file
 {
+  enum class op : unsigned char { none, input, output };
+
   std::FILE* unsafe f_;
+  op last_;
 
   explicit file(std::FILE* f) noexcept
-    : f_(f)
+    : f_(f), last_(op::none)
   {
+  }
+
+  // Readies the stream for a read; nonzero is the errno of a failed flush.
+  int begin_input(self^) noexcept safe {
+    unsafe {
+      errno = 0;
+      if (self->last_ == op::output && std::fflush(self->f_) != 0)
+        return errno != 0 ? errno : EIO;
+      self->last_ = op::input;
+      std::clearerr(self->f_);
+    }
+    return 0;
+  }
+
+  // Readies the stream for a write; nonzero is the errno of a failed seek.
+  int begin_output(self^) noexcept safe {
+    unsafe {
+      errno = 0;
+      if (self->last_ == op::input && !std::feof(self->f_) &&
+          std::fseek(self->f_, 0, SEEK_CUR) != 0)
+        return errno != 0 ? errno : EIO;
+      self->last_ = op::output;
+      std::clearerr(self->f_);
+    }
+    return 0;
   }
 
 public:
@@ -3576,6 +3641,8 @@ public:
   expected<std::size_t, int> read(self^, [unsigned char; dyn]^ buffer) safe {
     std::size_t want = (*buffer)~length;
     if (want == 0) return .ok(std::size_t(0));
+    int e = self.begin_input();
+    if (e != 0) return .err(e);
     unsafe {
       std::size_t n = std::fread((*buffer)~as_pointer, 1, want, self->f_);
       if (n < want && std::ferror(self->f_)) return .err(errno != 0 ? errno : EIO);
@@ -3587,6 +3654,8 @@ public:
   expected<std::size_t, int> write(self^, const [unsigned char; dyn]^ data) safe {
     std::size_t want = (*data)~length;
     if (want == 0) return .ok(std::size_t(0));
+    int e = self.begin_output();
+    if (e != 0) return .err(e);
     unsafe {
       std::size_t n = std::fwrite((*data)~as_pointer, 1, want, self->f_);
       if (n < want) return .err(errno != 0 ? errno : EIO);
@@ -3598,6 +3667,8 @@ public:
   expected<std::size_t, int> write_text(self^, string_view text) safe {
     std::size_t want = text.size();
     if (want == 0) return .ok(std::size_t(0));
+    int e = self.begin_output();
+    if (e != 0) return .err(e);
     unsafe {
       std::size_t n = std::fwrite(text.data(), 1, want, self->f_);
       if (n < want) return .err(errno != 0 ? errno : EIO);
@@ -3636,21 +3707,31 @@ public:
   }
 
   // Passes buffered output to the operating system; false if that failed.
+  // After anything but a write there is nothing to pass, and it returns true.
   bool flush(self^) noexcept safe {
-    unsafe { return std::fflush(self->f_) == 0; }
+    if (self->last_ != op::output) return true;
+    unsafe {
+      if (std::fflush(self->f_) != 0) return false;
+    }
+    self->last_ = op::none;
+    return true;
   }
 };
 
 // The next line of standard input without its line ending: none at the end
-// of input, and the error EILSEQ for a line that isn't well-formed UTF-8.
+// of input, the error EILSEQ for a line that isn't well-formed UTF-8, and
+// the C library's errno when reading fails, even part way through a line
+// (the part already read is lost).
 inline expected<optional<string>, int> read_line() safe {
   unsafe {
     vector<char> line{};
     int c;
+    errno = 0;
+    std::clearerr(stdin);
     while ((c = std::fgetc(stdin)) != EOF && c != '\n')
       mut line.push_back(static_cast<char>(c));
+    if (c == EOF && std::ferror(stdin)) return .err(errno != 0 ? errno : EIO);
     if (c == EOF && line.empty()) {
-      if (std::ferror(stdin)) return .err(errno != 0 ? errno : EIO);
       optional<string> none = .none;
       return .ok(rel none);
     }
