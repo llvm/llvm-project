@@ -2657,7 +2657,7 @@ class ref_cell
     }
 
     T const^ operator*(self const^) noexcept safe {
-      unsafe { return *self->value_; }
+      unsafe { return ^*self->value_; }
     }
   };
 

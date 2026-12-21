@@ -5483,6 +5483,12 @@ ASTContext::getClassLifetimeVariance(const CXXRecordDecl *RD) const {
             Fail = true;
             return;
           }
+          // A mutable member can be written through a shared borrow of the
+          // object (unsafe_cell and the cells built on it), so every
+          // lifetime in it is invariant, as in Rust's UnsafeCell<T>.
+          // Otherwise a shared borrow of a cell of a long borrow could be
+          // passed as one of a short borrow and the short borrow stored.
+          bool MutableMember = F->isMutable();
           for (size_t K = 0; K != Args.size(); ++K) {
             if (Args[K].getKind() == LifetimeArg::Static)
               continue;
@@ -5491,7 +5497,7 @@ ASTContext::getClassLifetimeVariance(const CXXRecordDecl *RD) const {
               Fail = true;
               return;
             }
-            Result[Args[K].getIndex()] |= Inv[K];
+            Result[Args[K].getIndex()] |= Inv[K] || MutableMember;
           }
         }
       };
