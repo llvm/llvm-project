@@ -2944,7 +2944,8 @@ X86TargetLowering::X86TargetLowering(const X86TargetMachine &TM,
   MaxLoadsPerMemcmp = 2;
   MaxLoadsPerMemcmpOptSize = 2;
 
-  // Default loop alignment, which can be overridden by -align-loops.
+  // Default loop alignment, which can be replaced by -align-loops or the
+  // "align-loops" function attribute and raised by llvm.loop.align metadata.
   setPrefLoopAlignment(Align(16));
 
   // An out-of-order CPU can speculatively execute past a predictable branch,
@@ -62300,7 +62301,7 @@ static SDValue combineConcatVectorOps(const SDLoc &DL, MVT VT,
       unsigned NumSubElts0 = Src0.getValueType().getVectorNumElements();
       if (Src0.getOperand(0) == Src1.getOperand(0) &&
           (SrcIdx0 == 0 || SrcIdx0 == (NumSrcElts0 / 2)) &&
-          SrcIdx1 == (SrcIdx0 + NumSubElts0)) {
+          SrcIdx1 == (SrcIdx0 + NumSubElts0) && TLI.isTypeLegal(SrcVT0)) {
         return DAG.getBitcast(VT,
                               extractSubVector(Src0.getOperand(0),
                                                Src0.getConstantOperandVal(1),
@@ -66770,10 +66771,11 @@ X86TargetLowering::getStackProbeSize(const MachineFunction &MF) const {
 }
 
 Align X86TargetLowering::getPrefLoopAlignment(
-    MachineLoop *ML, const MachineBasicBlock *BlockToAlign) const {
+    const MachineFunction &MF, MachineLoop *ML,
+    const MachineBasicBlock *BlockToAlign) const {
   std::optional<int> InnermostAlign =
       Subtarget.getCLOpts().experimental_pref_innermost_loop_alignment;
   if (ML && ML->isInnermost() && InnermostAlign)
     return Align::fromLog2(*InnermostAlign);
-  return TargetLowering::getPrefLoopAlignment();
+  return TargetLowering::getPrefLoopAlignment(MF);
 }
