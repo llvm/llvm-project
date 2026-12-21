@@ -9987,8 +9987,9 @@ SDValue DAGCombiner::MatchRotate(SDValue LHS, SDValue RHS, const SDLoc &DL,
 ///                 LOAD
 ///
 /// *ExtractVectorElement
+using SDByteProvider = ByteProvider<SDValue>;
 
-static std::optional<ByteProvider>
+static std::optional<SDByteProvider>
 calculateByteProvider(SDValue Op, unsigned Index, unsigned Depth,
                       std::optional<uint64_t> VectorIndex,
                       unsigned StartingIndex = 0, uint8_t *ByteMask = nullptr) {
@@ -10021,7 +10022,7 @@ calculateByteProvider(SDValue Op, unsigned Index, unsigned Depth,
 
   switch (Op.getOpcode()) {
   case ISD::OR: {
-    std::optional<ByteProvider> LHS = Recurse(Op.getOperand(0), Index);
+    std::optional<SDByteProvider> LHS = Recurse(Op.getOperand(0), Index);
     if (!LHS)
       return std::nullopt;
     return selectOrByteProvider(LHS, Recurse(Op.getOperand(1), Index));
@@ -10041,7 +10042,7 @@ calculateByteProvider(SDValue Op, unsigned Index, unsigned Depth,
     // provide, then do not provide anything. Otherwise, subtract the index by
     // the amount we shifted by.
     return Index < ByteShift
-               ? ByteProvider::getConstantZero()
+               ? SDByteProvider::getConstantZero()
                : calculateByteProvider(Op->getOperand(0), Index - ByteShift,
                                        Depth + 1, VectorIndex, Index, ByteMask);
   }
@@ -10054,7 +10055,7 @@ calculateByteProvider(SDValue Op, unsigned Index, unsigned Depth,
     case NarrowByteAction::Unknown:
       return std::nullopt;
     case NarrowByteAction::ConstantZero:
-      return ByteProvider::getConstantZero();
+      return SDByteProvider::getConstantZero();
     case NarrowByteAction::FromNarrow:
       return Recurse(NarrowOp, Index);
     }
@@ -10073,7 +10074,7 @@ calculateByteProvider(SDValue Op, unsigned Index, unsigned Depth,
         MaskOp->getAPIntValue().extractBitsAsZExtValue(8, Index * 8);
 
     if (MaskByte == 0x00)
-      return ByteProvider::getConstantZero();
+      return SDByteProvider::getConstantZero();
 
     auto Result = Recurse(Op->getOperand(0), Index);
     if (!Result)
@@ -10127,9 +10128,9 @@ calculateByteProvider(SDValue Op, unsigned Index, unsigned Depth,
     case NarrowByteAction::Unknown:
       return std::nullopt;
     case NarrowByteAction::ConstantZero:
-      return ByteProvider::getConstantZero();
+      return SDByteProvider::getConstantZero();
     case NarrowByteAction::FromNarrow:
-      return ByteProvider::getSrc(Op, Index, VectorIndex.value_or(0U));
+      return SDByteProvider::getSrc(Op, Index, VectorIndex.value_or(0U));
     }
     llvm_unreachable("fully handled switch");
   }
@@ -10444,9 +10445,9 @@ SDValue DAGCombiner::MatchLoadCombine(SDNode *N) {
   unsigned ByteWidth = VT.getSizeInBits() / 8;
 
   bool IsBigEndianTarget = DAG.getDataLayout().isBigEndian();
-  auto MemoryByteOffset = [&](ByteProvider P) {
+  auto MemoryByteOffset = [&](SDByteProvider P) {
     assert(P.hasSrc() && "Must be a memory byte provider");
-    auto *Load = cast<LoadSDNode>(P.Src);
+    auto *Load = cast<LoadSDNode>(P.Src.value());
 
     unsigned LoadBitWidth = Load->getMemoryVT().getScalarSizeInBits();
 
@@ -10461,7 +10462,7 @@ SDValue DAGCombiner::MatchLoadCombine(SDNode *N) {
   SDValue Chain;
 
   SmallPtrSet<LoadSDNode *, 8> Loads;
-  std::optional<ByteProvider> FirstByteProvider;
+  std::optional<SDByteProvider> FirstByteProvider;
   int64_t FirstOffset = INT64_MAX;
   uint64_t ByteOffsetInFirstLoad = 0;
 
@@ -10485,7 +10486,7 @@ SDValue DAGCombiner::MatchLoadCombine(SDNode *N) {
       continue;
     }
     assert(P->hasSrc() && "provenance should either be memory or zero");
-    auto *L = cast<LoadSDNode>(P->Src);
+    auto *L = cast<LoadSDNode>(P->Src.value());
 
     // All loads must share the same chain
     SDValue LChain = L->getChain();
@@ -10557,7 +10558,7 @@ SDValue DAGCombiner::MatchLoadCombine(SDNode *N) {
 
   assert(FirstByteProvider && "must be set");
 
-  auto *FirstLoad = cast<LoadSDNode>(FirstByteProvider->Src);
+  auto *FirstLoad = cast<LoadSDNode>(FirstByteProvider->Src.value());
   Align FirstAlign =
       commonAlignment(FirstLoad->getAlign(), ByteOffsetInFirstLoad);
 

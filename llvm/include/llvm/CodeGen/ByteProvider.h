@@ -15,8 +15,10 @@
 #ifndef LLVM_CODEGEN_BYTEPROVIDER_H
 #define LLVM_CODEGEN_BYTEPROVIDER_H
 
-#include "llvm/CodeGen/SelectionDAGNodes.h"
+#include "llvm/ADT/STLExtras.h"
+#include "llvm/Support/DataTypes.h"
 #include <optional>
+#include <type_traits>
 
 namespace llvm {
 
@@ -25,42 +27,58 @@ namespace llvm {
 /// some other productive instruction (e.g. arithmetic instructions).
 /// Bit manipulation instructions like shifts are not ByteProviders, rather
 /// are used to extract Bytes.
-class ByteProvider {
+template <typename ISelOp> class ByteProvider {
 private:
-  ByteProvider(SDValue Src, int64_t DestOffset, int64_t SrcOffset)
+  ByteProvider(std::optional<ISelOp> Src, int64_t DestOffset, int64_t SrcOffset)
       : Src(Src), DestOffset(DestOffset), SrcOffset(SrcOffset) {}
 
+  // TODO -- use constraint in c++20
+  // Does this type correspond with an operation in selection DAG
+  // Only allow classes with member function getOpcode
+  template <typename U>
+  using check_has_getOpcode =
+      decltype(std::declval<std::remove_pointer_t<U> &>().getOpcode());
+
+  template <typename U>
+  static constexpr bool has_getOpcode =
+      is_detected<check_has_getOpcode, U>::value;
+
 public:
-  // For constant zero providers Src is null. For actual providers Src is the
-  // value which originally produced the relevant bits.
-  SDValue Src;
+  // For constant zero providers Src is set to nullopt. For actual providers
+  // Src represents the node which originally produced the relevant bits.
+  std::optional<ISelOp> Src = std::nullopt;
   int64_t DestOffset = 0; // Load byte in DAGCombiner, unused in AMDGPU.
   int64_t SrcOffset = 0;  // Vector lane in DAGCombiner, byte in Src in AMDGPU.
 
   ByteProvider() = default;
 
-  static ByteProvider getSrc(SDValue Val, int64_t ByteOffset,
+  static ByteProvider getSrc(std::optional<ISelOp> Val, int64_t ByteOffset,
                              int64_t VectorOffset) {
+    static_assert(has_getOpcode<ISelOp>,
+                  "ByteProviders must contain an operation in selection DAG.");
     return ByteProvider(Val, ByteOffset, VectorOffset);
   }
 
-  static ByteProvider getConstantZero() { return ByteProvider(); }
+  static ByteProvider getConstantZero() {
+    return ByteProvider<ISelOp>(std::nullopt, 0, 0);
+  }
   bool isConstantZero() const { return !Src; }
 
-  bool hasSrc() const { return static_cast<bool>(Src); }
+  bool hasSrc() const { return Src.has_value(); }
 
   bool hasSameSrc(const ByteProvider &Other) const { return Other.Src == Src; }
 
   bool operator==(const ByteProvider &Other) const {
-    return hasSameSrc(Other) && Other.DestOffset == DestOffset &&
+    return Other.Src == Src && Other.DestOffset == DestOffset &&
            Other.SrcOffset == SrcOffset;
   }
 };
 
 /// In a well formed or, one of the two byte providers is constant zero.
-inline std::optional<ByteProvider>
-selectOrByteProvider(const std::optional<ByteProvider> &LHS,
-                     const std::optional<ByteProvider> &RHS) {
+template <typename ISelOp>
+std::optional<ByteProvider<ISelOp>>
+selectOrByteProvider(const std::optional<ByteProvider<ISelOp>> &LHS,
+                     const std::optional<ByteProvider<ISelOp>> &RHS) {
   if (!LHS || !RHS)
     return std::nullopt;
   if (LHS->isConstantZero())
