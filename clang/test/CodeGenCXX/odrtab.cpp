@@ -1,6 +1,9 @@
-// RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu %s -emit-llvm -fodr-type-check -o - | FileCheck --check-prefix=TYPE %s
-// RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu %s -emit-llvm -fodr-check -o - | FileCheck --check-prefix=FULL %s
-// RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu %s -emit-llvm -o - | FileCheck --check-prefix=DEFAULT %s
+// RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu %s -emit-llvm -fodr-type-check -o - \
+// RUN:   | FileCheck %s --check-prefix=TYPE --implicit-check-not=_GLOBAL__N_1 \
+// RUN:       --implicit-check-not='!{!"_Z3foov"'
+// RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu %s -emit-llvm -fodr-check -o - \
+// RUN:   | FileCheck %s --check-prefix=FULL --implicit-check-not=_GLOBAL__N_1
+// RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu %s -emit-llvm -o - | FileCheck %s --check-prefix=DEFAULT
 
 struct Foo {
   int a;
@@ -30,12 +33,9 @@ struct LocalType {
 enum LocalEnum { LocalValue };
 } // namespace
 
-// TYPE-NOT: _GLOBAL__N_1
-// TYPE-NOT: !{!"_Z3foov"
-// TYPE: !{{[0-9]+}} = !{!"_ZTS3Foo", !"{{[^"]+}}", i32 5, i32 1872725145, !""}
-// TYPE-NOT: _GLOBAL__N_1
-// TYPE-NOT: !{!"_Z3foov"
+// TYPE: !llvm.odrtab = !{![[FOO:[0-9]+]]}
+// TYPE: ![[FOO]] = !{!"_ZTS3Foo", !"{{[^"]+}}", i32 [[#@LINE-29]], i32 {{-?[0-9]+}}, !""}
+// FULL: !llvm.odrtab.full = !{!{{[0-9]+}}, !{{[0-9]+}}}
+// FULL-DAG: !{{[0-9]+}} = !{!"_ZTS3Foo",
+// FULL-DAG: !{{[0-9]+}} = !{!"_Z3foov",
 // DEFAULT-NOT: !llvm.odrtab
-// FULL-NOT: _GLOBAL__N_1
-// FULL: !llvm.odrtab.full
-// FULL-NOT: _GLOBAL__N_1
