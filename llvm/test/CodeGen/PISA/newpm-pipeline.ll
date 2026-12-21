@@ -11,6 +11,8 @@
 ; O0-NEXT: pre-isel-intrinsic-lowering
 ; O0-NEXT: function
 ; O0-NEXT:   expand-ir-insts<O0>
+; O0-NEXT: pisa-verifier
+; O0-NEXT: function
 ; O0-NEXT:   atomic-expand
 ; O0-NEXT:   verify
 ; O0-NEXT:   unreachableblockelim
@@ -57,6 +59,8 @@
 ; O2-NEXT: pre-isel-intrinsic-lowering
 ; O2-NEXT: function
 ; O2-NEXT:   expand-ir-insts<O2>
+; O2-NEXT: pisa-verifier
+; O2-NEXT: function
 ; O2-NEXT:   atomic-expand
 ; O2-NEXT:   verify
 ; O2-NEXT:   loop
