@@ -116,8 +116,7 @@ class TestDAP_variables(DAPTestCaseBase):
             pt_match = auto_summary_pattern(["x:11", "y:22", r"buffer:\{\.\.\.\}"])
 
             buf_children = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10"]
-            buf_children.append(r"\.\.\.")
-            buf_match = auto_summary_pattern(buf_children)
+            buf_match = auto_summary_pattern(buf_children, has_more_children=True)
         else:
             # Verify that without a summary the value is empty.
             pt_match = "^$"
