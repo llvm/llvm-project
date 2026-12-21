@@ -49,7 +49,14 @@ public:
 };
 
 ModulePass *createPISAKernelByValArgsLoweringLegacyPass();
-ModulePass *createPISAPropagateNullPointersPass();
+
+class PISAPropagateNullPointersPass
+    : public RequiredPassInfoMixin<PISAPropagateNullPointersPass> {
+public:
+  PreservedAnalyses run(Module &M, ModuleAnalysisManager &);
+};
+
+ModulePass *createPISAPropagateNullPointersLegacyPass();
 
 FunctionPass *createPISAExpandIntrinsicsPass();
 FunctionPass *createPISAEmitIntrinsicsPass();
@@ -85,7 +92,7 @@ void initializePISAOptimizeSubregAccessPass(PassRegistry &);
 void initializePISALegalizePredicatesPass(PassRegistry &);
 void initializePISAPostLegalizerCombinerPass(PassRegistry &);
 void initializePISAPreLegalizerCombinerPass(PassRegistry &);
-void initializePISAPropagateNullPointersPass(PassRegistry &);
+void initializePISAPropagateNullPointersLegacyPass(PassRegistry &);
 void initializePISAReplaceIntrinsicsPass(PassRegistry &);
 void initializePISAScopeSelectorPass(PassRegistry &);
 void initializePISAVerifierLegacyPass(PassRegistry &);

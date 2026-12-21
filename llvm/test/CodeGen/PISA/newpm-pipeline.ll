@@ -19,6 +19,7 @@
 ; O0-NEXT:   ee-instrument<post-inline>
 ; O0-NEXT:   scalarize-masked-mem-intrin
 ; O0-NEXT:   expand-reductions
+; O0-NEXT: pisa-propagate-null-pointers
 ; O0-NEXT: pisa-kernel-byval-args-lowering
 ; O0-NEXT: pisa-legalize-calls
 ; O0-NEXT: function
@@ -73,6 +74,7 @@
 ; O2-NEXT:   ee-instrument<post-inline>
 ; O2-NEXT:   scalarize-masked-mem-intrin
 ; O2-NEXT:   expand-reductions
+; O2-NEXT: pisa-propagate-null-pointers
 ; O2-NEXT: pisa-kernel-byval-args-lowering
 ; O2-NEXT: pisa-legalize-calls
 ; O2-NEXT: function
