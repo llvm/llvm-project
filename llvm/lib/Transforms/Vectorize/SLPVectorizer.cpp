@@ -17782,6 +17782,11 @@ InstructionCost BoUpSLP::getLostLSRBenefit(const TreeEntry &TE, bool AsGather,
   if (!TE.hasState() || TE.getOpcode() != Instruction::PHI ||
       TE.getMainOp()->getNumOperands() > MaxPHINumOperands)
     return InstructionCost::getInvalid();
+  const bool IsGather = AsGather || TE.isGather() ||
+                        Shared.TransformedToGatherNodes.contains(&TE);
+  if (!IsGather && (TE.State == TreeEntry::SplitVectorize ||
+                    TE.State == TreeEntry::CombinedVectorize))
+    return InstructionCost::getInvalid();
   const Loop *L = LI->getLoopFor(TE.getMainOp()->getParent());
   BasicBlock *Latch = L ? L->getLoopLatch() : nullptr;
   if (!Latch || !L->isInnermost() ||
@@ -17791,20 +17796,27 @@ InstructionCost BoUpSLP::getLostLSRBenefit(const TreeEntry &TE, bool AsGather,
       getConstantOffsetAffinePHIOffsets(TE.Scalars, *L, *SE);
   if (PHIs.empty())
     return InstructionCost::getInvalid();
-  const bool IsGather = AsGather || TE.isGather() ||
-                        Shared.TransformedToGatherNodes.contains(&TE);
   const TreeEntry *IgnoredTE = AsGather ? &TE : nullptr;
   auto IsVectorized = [&](const Value *V) {
     return isa<Instruction>(V) && isVectorized(V, IgnoredTE, ErasedNodes);
   };
+  SmallDenseMap<const TreeEntry *, bool, 4> EarlierAffineCache;
   auto IsEarlierAffinePHINode = [&](const TreeEntry *E, bool WantGather) {
     if (E->Idx >= TE.Idx || Shared.DeletedNodes.contains(E) || !E->hasState() ||
         E->getOpcode() != Instruction::PHI)
       return false;
     const bool EGather =
         E->isGather() || Shared.TransformedToGatherNodes.contains(E);
-    return EGather == WantGather &&
-           !getConstantOffsetAffinePHIOffsets(E->Scalars, *L, *SE).empty();
+    if (!EGather && (E->State == TreeEntry::SplitVectorize ||
+                     E->State == TreeEntry::CombinedVectorize))
+      return false;
+    if (EGather != WantGather)
+      return false;
+    auto [It, Inserted] = EarlierAffineCache.try_emplace(E);
+    if (Inserted)
+      It->second =
+          !getConstantOffsetAffinePHIOffsets(E->Scalars, *L, *SE).empty();
+    return It->second;
   };
   auto IsAlreadyAccounted = [&](const PHINode *PN) {
     if (IsGather && IsVectorized(PN))
@@ -17817,6 +17829,12 @@ InstructionCost BoUpSLP::getLostLSRBenefit(const TreeEntry &TE, bool AsGather,
       return true;
     if (!IsGather)
       return false;
+    if (auto SIt = Shared.ScalarsInSplitNodes.find(PN);
+        SIt != Shared.ScalarsInSplitNodes.end() &&
+        any_of(SIt->second, [&](const TreeEntry *E) {
+          return IsEarlierAffinePHINode(E, /*WantGather=*/true);
+        }))
+      return true;
     auto It = Shared.ValueToGatherNodes.find(PN);
     return It != Shared.ValueToGatherNodes.end() &&
            any_of(It->second, [&](const TreeEntry *E) {
@@ -17824,27 +17842,37 @@ InstructionCost BoUpSLP::getLostLSRBenefit(const TreeEntry &TE, bool AsGather,
            });
   };
 
-  bool HasExistingBase = false;
-  SmallVector<std::pair<const PHINode *, int64_t>> LostPHIs;
+  std::optional<int64_t> ExistingBaseOffset;
+  SmallVector<int64_t> LostOffsets;
   for (const auto &[PN, Offset] : PHIs) {
-    if (IsAlreadyAccounted(PN)) {
-      HasExistingBase = true;
+    if (IsAlreadyAccounted(PN) ||
+        (IsGather && !IsVectorized(PN->getIncomingValueForBlock(Latch)))) {
+      ExistingBaseOffset =
+          ExistingBaseOffset ? std::min(*ExistingBaseOffset, Offset) : Offset;
       continue;
     }
-    if (IsGather && !IsVectorized(PN->getIncomingValueForBlock(Latch))) {
-      HasExistingBase = true;
-      continue;
-    }
-    LostPHIs.emplace_back(PN, Offset);
+    LostOffsets.push_back(Offset);
   }
-  if (!HasExistingBase && !LostPHIs.empty())
-    LostPHIs.erase(LostPHIs.begin());
-  if (LostPHIs.empty())
+  if (!ExistingBaseOffset) {
+    if (LostOffsets.size() < 2)
+      return InstructionCost::getInvalid();
+    LostOffsets.erase(LostOffsets.begin());
+  } else if (*ExistingBaseOffset != 0) {
+    llvm::erase_if(LostOffsets, [&](int64_t &Offset) {
+      auto [Diff, Ovf] = SubOverflow(Offset, *ExistingBaseOffset);
+      if (Ovf)
+        return true;
+      Offset = Diff;
+      return false;
+    });
+  }
+  if (LostOffsets.empty())
     return InstructionCost::getInvalid();
   InstructionCost Benefit = TTI->getConstantOffsetIVsLSRBenefit(
-      TE.getMainOp()->getType(), LostPHIs, Latch, CostKind);
-  if (Benefit.isValid() && Benefit != 0)
-    Benefit *= getLoopNestScale(L);
+      TE.getMainOp()->getType(), LostOffsets, CostKind);
+  if (!Benefit.isValid() || Benefit == 0)
+    return InstructionCost::getInvalid();
+  Benefit *= getLoopNestScale(L);
   LLVM_DEBUG(dbgs() << "SLP: Lost LSR benefit " << Benefit << " for bundle "
                     << shortBundleName(TE.Scalars, TE.Idx) << ".\n");
   return Benefit;
@@ -21714,7 +21742,8 @@ BoUpSLP::calculateTreeCostAndTrimNonProfitable(ArrayRef<Value *> VectorizedVals,
     // Gather costs depend on the set of vectorized nodes available for
     // reuse, which changes during trimming, so recalculate them for all
     // gather nodes, not just for the transformed ones.
-    if (TE->isGather() || !NodesCosts.contains(TE.get()))
+    if (TE->isGather() || !NodesCosts.contains(TE.get()) ||
+        (TE->hasState() && TE->getOpcode() == Instruction::PHI))
       NodesCosts[TE.get()] = RecostEntry(TE.get());
   }
 

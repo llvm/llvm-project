@@ -1748,23 +1748,14 @@ getConstantOffsetAffinePHIOffsets(ArrayRef<Value *> VL, const Loop &L,
   }
   if (PHIs.size() < 2)
     return {};
-  auto MinIt = llvm::min_element(
-      PHIs, [](const auto &A, const auto &B) { return A.second < B.second; });
+  auto [MinIt, MaxIt] = std::minmax_element(
+      PHIs.begin(), PHIs.end(),
+      [](const auto &A, const auto &B) { return A.second < B.second; });
   int64_t MinOffset = MinIt->second;
-  if (MinOffset != 0) {
-    SmallVector<std::pair<const PHINode *, int64_t>> Shifted;
-    Shifted.reserve(PHIs.size());
-    bool Overflow = false;
-    for (const auto &[PN, Off] : PHIs) {
-      auto [Diff, Ovf] = SubOverflow(Off, MinOffset);
-      if (Ovf) {
-        Overflow = true;
-        break;
-      }
-      Shifted.emplace_back(PN, Diff);
-    }
-    if (!Overflow)
-      PHIs = std::move(Shifted);
+  if (MinOffset != 0 && !SubOverflow(MaxIt->second, MinOffset).second) {
+    for (auto &[PN, Off] : PHIs)
+      Off -= MinOffset;
+    std::iter_swap(PHIs.begin(), MinIt);
   }
   return PHIs;
 }

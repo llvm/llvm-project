@@ -2422,10 +2422,10 @@ InstructionCost GCNTTIImpl::getScalingFactorCost(Type *Ty, GlobalValue *BaseGV,
                                      AddrSpace);
 }
 
-InstructionCost GCNTTIImpl::getConstantOffsetIVsLSRBenefit(
-    Type *Ty, ArrayRef<std::pair<const PHINode *, int64_t>> OffsetPHIs,
-    const BasicBlock *Latch, TTI::TargetCostKind CostKind) const {
-  if (!Ty->isIntegerTy() || OffsetPHIs.empty())
+InstructionCost
+GCNTTIImpl::getConstantOffsetIVsLSRBenefit(Type *Ty, ArrayRef<int64_t> Offsets,
+                                           TTI::TargetCostKind CostKind) const {
+  if (!Ty->isIntegerTy() || Offsets.empty())
     return TTI::TCC_Free;
   uint64_t Width = DL.getTypeSizeInBits(Ty);
   if (Width > MaxLSRIntWidth || !DL.isLegalInteger(Width))
@@ -2441,8 +2441,8 @@ InstructionCost GCNTTIImpl::getConstantOffsetIVsLSRBenefit(
   // Without packed integer adds, vectorizing constant-offset affine PHIs saves
   // no integer add instructions while preventing LSR from collapsing them into
   // a single loop-carried VGPR plus short-lived immediate offsets.
-  unsigned NumFoldable = count_if(OffsetPHIs, [&](const auto &P) {
-    return P.second == 0 || isLegalAddImmediate(P.second);
+  unsigned NumFoldable = count_if(Offsets, [&](int64_t Offset) {
+    return Offset == 0 || isLegalAddImmediate(Offset);
   });
   if (NumFoldable == 0)
     return TTI::TCC_Free;

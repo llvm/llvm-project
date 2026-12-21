@@ -464,10 +464,8 @@ bool TargetTransformInfo::isProfitableLSRChainElement(Instruction *I) const {
 }
 
 InstructionCost TargetTransformInfo::getConstantOffsetIVsLSRBenefit(
-    Type *Ty, ArrayRef<std::pair<const PHINode *, int64_t>> OffsetPHIs,
-    const BasicBlock *Latch, TargetCostKind CostKind) const {
-  return TTIImpl->getConstantOffsetIVsLSRBenefit(Ty, OffsetPHIs, Latch,
-                                                 CostKind);
+    Type *Ty, ArrayRef<int64_t> Offsets, TargetCostKind CostKind) const {
+  return TTIImpl->getConstantOffsetIVsLSRBenefit(Ty, Offsets, CostKind);
 }
 
 bool TargetTransformInfo::canMacroFuseCmp() const {

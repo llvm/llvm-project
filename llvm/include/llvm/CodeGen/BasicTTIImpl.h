@@ -556,13 +556,6 @@ public:
     return TargetTransformInfoImplBase::isProfitableLSRChainElement(I);
   }
 
-  InstructionCost getConstantOffsetIVsLSRBenefit(
-      Type *Ty, ArrayRef<std::pair<const PHINode *, int64_t>> OffsetPHIs,
-      const BasicBlock *Latch, TTI::TargetCostKind CostKind) const override {
-    return TargetTransformInfoImplBase::getConstantOffsetIVsLSRBenefit(
-        Ty, OffsetPHIs, Latch, CostKind);
-  }
-
   InstructionCost getScalingFactorCost(Type *Ty, GlobalValue *BaseGV,
                                        StackOffset BaseOffset, bool HasBaseReg,
                                        int64_t Scale,

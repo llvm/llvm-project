@@ -574,7 +574,7 @@ const Loop *findInnermostNonInvariantLoop(const Loop *L, ArrayRef<Value *> VL);
 unsigned getLoopTripCount(const Loop *L, ScalarEvolution &SE,
                           unsigned LoopAwareTripCount);
 
-/// Checks if all non-poison values in \p VL are integer PHIs in the header of
+/// Checks if all non-undef values in \p VL are integer PHIs in the header of
 /// \p L whose SCEVs are affine recurrences of \p L that differ from each other
 /// only by constants, e.g. {0,+,64} and {1,+,64}. Loop strength reduction can
 /// rewrite such recurrences in terms of a single induction variable, but SCEV

@@ -350,9 +350,9 @@ public:
     return false;
   }
 
-  virtual InstructionCost getConstantOffsetIVsLSRBenefit(
-      Type *Ty, ArrayRef<std::pair<const PHINode *, int64_t>> OffsetPHIs,
-      const BasicBlock *Latch, TTI::TargetCostKind CostKind) const {
+  virtual InstructionCost
+  getConstantOffsetIVsLSRBenefit(Type *Ty, ArrayRef<int64_t> Offsets,
+                                 TTI::TargetCostKind CostKind) const {
     return TTI::TCC_Free;
   }
 
