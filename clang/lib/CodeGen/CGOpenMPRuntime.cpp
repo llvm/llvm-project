@@ -2296,13 +2296,20 @@ void CGOpenMPRuntime::emitTaskgraphCall(CodeGenFunction &CGF,
   };
   RegionCodeGenTy RCG(CodeGen);
 
-  // A taskgraph region is also a taskgroup region, unless the nogroup clause
-  // is present.  FIXME: At the moment we're not parsing the nogroup argument.
-  // When we do, it needs to be handled here.
-  if (D.getSingleClause<OMPNogroupClause>())
-    RCG(CGF);
-  else
+  auto &&TaskgroupCodeGen = [&](CodeGenFunction &CGF, PrePostActionTy &) {
     emitTaskgroupRegion(CGF, RCG, Loc);
+  };
+
+  // A taskgraph region is also a taskgroup region, unless the nogroup clause
+  // is present and its argument, which need not be constant, evaluates to
+  // true.  A nogroup clause without an argument acts as if it were true.
+  const auto *NogroupClause = D.getSingleClause<OMPNogroupClause>();
+  if (!NogroupClause)
+    emitTaskgroupRegion(CGF, RCG, Loc);
+  else if (const Expr *Cond = NogroupClause->getCondition())
+    emitIfClause(CGF, Cond, RCG, TaskgroupCodeGen);
+  else
+    RCG(CGF);
 }
 
 void CGOpenMPRuntime::emitTaskgroupRegion(CodeGenFunction &CGF,
