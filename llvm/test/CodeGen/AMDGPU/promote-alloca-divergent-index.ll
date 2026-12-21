@@ -25,6 +25,7 @@ define void @divergent_index_small(ptr addrspace(1) %in, ptr %out) #0 {
 ; LLC-NEXT:    flat_store_b32 v[2:3], v4
 ; LLC-NEXT:    s_wait_dscnt 0x0
 ; LLC-NEXT:    s_set_pc_i64 s[30:31]
+
 ; OPT-LABEL: define void @divergent_index_small(
 ; OPT-SAME: ptr addrspace(1) [[IN:%.*]], ptr [[OUT:%.*]]) #[[ATTR0:[0-9]+]] {
 ; OPT-NEXT:    [[ID:%.*]] = tail call i32 @llvm.amdgcn.workitem.id.x()
@@ -34,6 +35,7 @@ define void @divergent_index_small(ptr addrspace(1) %in, ptr %out) #0 {
 ; OPT-NEXT:    [[TMP2:%.*]] = extractelement <4 x i32> [[TMP1]], i32 [[ID]]
 ; OPT-NEXT:    store i32 [[TMP2]], ptr [[OUT]], align 4
 ; OPT-NEXT:    ret void
+;
   %id = tail call i32 @llvm.amdgcn.workitem.id.x()
   %vec = load <4 x i32>, ptr addrspace(1) %in
   %alloca = alloca [4 x i32], align 4, addrspace(5)
@@ -90,6 +92,7 @@ define void @divergent_index_large(ptr addrspace(1) %in, ptr %out) #0 {
 ; LLC-NEXT:    flat_store_b32 v[2:3], v30
 ; LLC-NEXT:    s_wait_dscnt 0x0
 ; LLC-NEXT:    s_set_pc_i64 s[30:31]
+
 ; OPT-LABEL: define void @divergent_index_large(
 ; OPT-SAME: ptr addrspace(1) [[IN:%.*]], ptr [[OUT:%.*]]) #[[ATTR0]] {
 ; OPT-NEXT:    [[ID:%.*]] = tail call i32 @llvm.amdgcn.workitem.id.x()
