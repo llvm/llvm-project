@@ -474,6 +474,20 @@ Instruction *InstCombinerImpl::foldPHIArgBinOpIntoPHI(PHINode &PN) {
 
   // Otherwise, this is safe to transform!
 
+  auto SetMergedOperandDebugLoc = [&](PHINode *NewPN) {
+    if (!NewPN)
+      return;
+
+    auto *First = cast<Instruction>(PN.getIncomingValue(0));
+    NewPN->setDebugLoc(First->getDebugLoc());
+
+    for (Value *V : drop_begin(PN.incoming_values())) {
+      auto *I = cast<Instruction>(V);
+      NewPN->applyMergedLocation(NewPN->getDebugLoc(),
+                                I->getDebugLoc());
+    }
+  };
+
   Value *InLHS = FirstInst->getOperand(0);
   Value *InRHS = FirstInst->getOperand(1);
   PHINode *NewLHS = nullptr, *NewRHS = nullptr;
@@ -482,6 +496,7 @@ Instruction *InstCombinerImpl::foldPHIArgBinOpIntoPHI(PHINode &PN) {
                              FirstInst->getOperand(0)->getName() + ".pn");
     NewLHS->addIncoming(InLHS, PN.getIncomingBlock(0));
     InsertNewInstBefore(NewLHS, PN.getIterator());
+    SetMergedOperandDebugLoc(NewLHS);
     LHSVal = NewLHS;
   }
 
@@ -490,6 +505,7 @@ Instruction *InstCombinerImpl::foldPHIArgBinOpIntoPHI(PHINode &PN) {
                              FirstInst->getOperand(1)->getName() + ".pn");
     NewRHS->addIncoming(InRHS, PN.getIncomingBlock(0));
     InsertNewInstBefore(NewRHS, PN.getIterator());
+    SetMergedOperandDebugLoc(NewLHS);
     RHSVal = NewRHS;
   }
 
