@@ -9781,9 +9781,25 @@ int LLParser::parseGetElementPtr(Instruction *&Inst, BasicBlock *BB,
 
   if (CanonicalizeGEPs) {
     IRBuilder<NoFolder> Builder(BB->end());
+    Function *LastFn = !M->empty() ? &*std::prev(M->end()) : nullptr;
     Inst = cast<Instruction>(Builder.CreateGEP(Ty, Ptr, Indices, "", NW));
     // Caller expects a non-inserted instruction.
     Inst->removeFromParent();
+    // We may have inserted an llvm.vscale declaration. Treat it like a
+    // forward reference.
+    Function *NewFn = !M->empty() ? &*std::prev(M->end()) : nullptr;
+    if (LastFn != NewFn) {
+      assert(NewFn->getIntrinsicID() == Intrinsic::vscale &&
+             "Only llvm.vscale intrinsics should have been inserted");
+      std::string Name = NewFn->getName().str();
+      NewFn->setName("");
+      auto Res = ForwardRefVals.try_emplace(Name, NewFn, Loc);
+      if (!Res.second) {
+        // If there already is a forward reference, use it.
+        NewFn->replaceAllUsesWith(Res.first->second.first);
+        NewFn->eraseFromParent();
+      }
+    }
   } else {
     GetElementPtrInst *GEP = GetElementPtrInst::Create(Ty, Ptr, Indices);
     Inst = GEP;
