@@ -15,14 +15,7 @@
 ; RUN: opt -passes=lower-expect -S %s | llc -mtriple=amdgpu11.50-amd-amdhsa -mcpu=gfx1150 -stop-after=finalize-isel | FileCheck %s --check-prefix=MIR
 ; RUN: opt -passes=lower-expect -S %s | llc -mtriple=amdgpu11.50-amd-amdhsa -mcpu=gfx1150 -global-isel -stop-after=finalize-isel | FileCheck %s --check-prefix=MIR
 
-declare noundef i1 @llvm.is.debugging.enabled()
-declare i1 @llvm.expect.i1(i1, i1 immarg)
-declare void @llvm.debugtrap()
-declare void @llvm.trap()
-declare i32 @llvm.amdgcn.ballot.i32(i1)
-declare i32 @llvm.amdgcn.workgroup.id.x()
-declare i32 @llvm.amdgcn.workitem.id.x()
-
+; Check that the folded branch retains the debug location of the IR branch
 define amdgpu_kernel void @direct_true_first(ptr addrspace(1) %out) !dbg !4 {
 entry:
   %enabled = call i1 @llvm.is.debugging.enabled(), !dbg !7
