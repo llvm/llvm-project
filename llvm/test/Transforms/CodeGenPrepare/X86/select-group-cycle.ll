@@ -47,18 +47,18 @@ loop:
   br label %loop
 }
 
-; A select of the group is sunk into the new block before the phis are built.
+; A select of the group uses another select of the group.
 define <4 x i64> @sunk(i1 %c, <4 x i64> %p, <4 x i64> %q, <4 x i64> %b) {
 ; CHECK-LABEL: define <4 x i64> @sunk(
 ; CHECK-SAME: i1 [[C:%.*]], <4 x i64> [[P:%.*]], <4 x i64> [[Q:%.*]], <4 x i64> [[B:%.*]]) {
 ; CHECK-NEXT:  [[ENTRY:.*]]:
 ; CHECK-NEXT:    [[X_FROZEN:%.*]] = freeze i1 [[C]]
-; CHECK-NEXT:    br i1 [[X_FROZEN]], label %[[SELECT_TRUE_SINK:.*]], label %[[SELECT_END:.*]], !prof [[PROF0]]
-; CHECK:       [[SELECT_TRUE_SINK]]:
+; CHECK-NEXT:    br i1 [[X_FROZEN]], label %[[SELECT_END:.*]], label %[[SELECT_FALSE:.*]], !prof [[PROF0]]
+; CHECK:       [[SELECT_FALSE]]:
 ; CHECK-NEXT:    br label %[[SELECT_END]]
 ; CHECK:       [[SELECT_END]]:
-; CHECK-NEXT:    [[X:%.*]] = phi <4 x i64> [ [[P]], %[[SELECT_TRUE_SINK]] ], [ [[Q]], %[[ENTRY]] ]
-; CHECK-NEXT:    [[Y:%.*]] = phi <4 x i64> [ [[P]], %[[SELECT_TRUE_SINK]] ], [ [[B]], %[[ENTRY]] ]
+; CHECK-NEXT:    [[X:%.*]] = phi <4 x i64> [ [[P]], %[[ENTRY]] ], [ [[Q]], %[[SELECT_FALSE]] ]
+; CHECK-NEXT:    [[Y:%.*]] = phi <4 x i64> [ [[P]], %[[ENTRY]] ], [ [[B]], %[[SELECT_FALSE]] ]
 ; CHECK-NEXT:    ret <4 x i64> [[Y]]
 ;
 entry:
@@ -73,11 +73,11 @@ define <4 x i64> @sunk_cycle(i1 %c, <4 x i64> %q) {
 ; CHECK-SAME: i1 [[C:%.*]], <4 x i64> [[Q:%.*]]) {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
 ; CHECK-NEXT:    ret <4 x i64> zeroinitializer
-; CHECK:       [[SELECT_TRUE_SINK:.*]]:
+; CHECK:       [[SELECT_FALSE:.*]]:
 ; CHECK-NEXT:    br label %[[SELECT_END:.*]]
 ; CHECK:       [[SELECT_END]]:
 ; CHECK-NEXT:    [[X_FROZEN:%.*]] = freeze i1 [[C]]
-; CHECK-NEXT:    br i1 [[X_FROZEN]], label %[[SELECT_TRUE_SINK]], label %[[SELECT_END]], !prof [[PROF0]]
+; CHECK-NEXT:    br i1 [[X_FROZEN]], label %[[SELECT_END]], label %[[SELECT_FALSE]], !prof [[PROF0]]
 ;
 entry:
   ret <4 x i64> zeroinitializer
