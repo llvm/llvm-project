@@ -77,6 +77,7 @@ static cl::opt<bool> UseBlockFreqInfo(
 STATISTIC(NumSunk, "Number of machine instructions sunk");
 STATISTIC(NumCycleSunk, "Number of machine instructions sunk into a cycle");
 STATISTIC(NumSplit, "Number of critical edges split");
+STATISTIC(NumCommonExits, "Number of common loop exits created for sinking");
 STATISTIC(NumCoalesces, "Number of copies coalesced");
 STATISTIC(NumPostRACopySink, "Number of copies sunk after RA");
 
@@ -118,6 +119,9 @@ class MachineSinking {
   // will be split.
   SetVector<std::pair<MachineBasicBlock *, MachineBasicBlock *>> ToSplit;
 
+  // Single definitions used on several edges of a PHI. Recheck these once
+  // ordinary sinking and single-edge splitting have reached a fixed point.
+  SmallVector<Register, 4> PHIExitCandidates;
 
   using AllSuccsCache =
       SmallDenseMap<MachineBasicBlock *, SmallVector<MachineBasicBlock *, 4>>;
@@ -176,6 +180,7 @@ public:
 
 private:
   bool ProcessBlock(MachineBasicBlock &MBB);
+  bool trySplitPHIExit(Register Reg, MachineDomTreeUpdater &MDTU);
   void ProcessDbgInst(MachineInstr &MI);
   bool isLegalToBreakCriticalEdge(MachineInstr &MI, MachineBasicBlock *From,
                                   MachineBasicBlock *To, bool BreakPHIEdge);
@@ -788,6 +793,7 @@ bool MachineSinking::run(MachineFunction &MF) {
     CEBCandidates.clear();
     CEMergeCandidates.clear();
     ToSplit.clear();
+    PHIExitCandidates.clear();
     for (auto &MBB : MF)
       MadeChange |= ProcessBlock(MBB);
 
@@ -803,7 +809,7 @@ bool MachineSinking::run(MachineFunction &MF) {
                           << printMBBReference(*NewSucc) << " -- "
                           << printMBBReference(*Pair.second) << '\n');
         if (MBFI)
-          MBFI->onEdgeSplit(*Pair.first, *NewSucc, *MBPI);
+          MBFI->onEdgeSplit(*NewSucc, *MBPI);
 
         MadeChange = true;
         ++NumSplit;
@@ -811,6 +817,12 @@ bool MachineSinking::run(MachineFunction &MF) {
       } else
         LLVM_DEBUG(dbgs() << " *** Not legal to break critical edge\n");
     }
+    // Ordinary splits may have changed PHI inputs. Only process candidates
+    // from a stable iteration, then let the next iteration sink into the exits.
+    if (!MadeChange)
+      for (Register Reg : PHIExitCandidates)
+        MadeChange |= trySplitPHIExit(Reg, MDTU);
+
     // If this iteration over the code changed anything, keep iterating.
     if (!MadeChange)
       break;
@@ -1124,6 +1136,121 @@ bool MachineSinking::PostponeSplitCriticalEdge(MachineInstr &MI,
   return Status;
 }
 
+/// Given a PHI [Reg, A], [Reg, B], [Other, C], split A and B off together.
+/// This gives Reg a single use on the edge from the new block to the PHI.
+/// Splitting each edge independently would leave two uses of Reg.
+bool MachineSinking::trySplitPHIExit(Register Reg,
+                                     MachineDomTreeUpdater &MDTU) {
+  MachineInstr &MI = *MRI->getVRegDef(Reg);
+  MachineBasicBlock *From = MI.getParent();
+  MachineInstr &Phi = *MRI->use_nodbg_begin(Reg)->getParent();
+  MachineBasicBlock *To = Phi.getParent();
+  CycleRef C = CI->getCycle(From);
+  CycleRef DestC = CI->getCycle(To);
+  if (!CI->isReducible(C) || C == DestC ||
+      (DestC && (!CI->contains(DestC, C) || CI->isEntry(DestC, To))) ||
+      llvm::shouldOptimizeForSize(From, PSI, MBFI) ||
+      !TII->isSafeToSink(MI, To, CI))
+    return false;
+
+  // FindSuccToSinkTo stopped at the virtual def. Check the remaining
+  // operands before changing the CFG, including dead flag definitions.
+  for (const MachineOperand &MO : MI.operands()) {
+    if (!MO.isReg() || !MO.getReg() || MO.getReg() == Reg)
+      continue;
+    Register R = MO.getReg();
+    if (MO.isDef()) {
+      if (R.isVirtual() || !MO.isDead() || To->isLiveIn(R))
+        return false;
+    } else if (R.isPhysical() && !MRI->isConstantPhysReg(R) &&
+               !TII->isIgnorableUse(MI, MI.getOperandNo(&MO)))
+      return false;
+  }
+
+  SmallSetVector<MachineBasicBlock *, 4> Preds;
+  BlockFrequency Freq;
+  for (const MachineOperand &MO : MRI->use_nodbg_operands(Reg)) {
+    MachineBasicBlock *Pred = Phi.getOperand(MO.getOperandNo() + 1).getMBB();
+    if (CI->getCycle(Pred) != C || !DT->dominates(From, Pred) ||
+        !Pred->isSuccessor(To) || !Preds.insert(Pred))
+      return false;
+    Freq += MBFI->getBlockFreq(Pred) * MBPI->getEdgeProbability(Pred, To);
+  }
+
+  // Require a cold, proper subset of the predecessors. Use the layout
+  // predecessor to avoid an extra jump from the new exit to To.
+  MachineBasicBlock *Anchor = To->getPrevNode();
+  BlockFrequency Limit =
+      MBFI->getBlockFreq(From) *
+      BranchProbability(Opts.machine_sink_split_probability_threshold, 100);
+  if (Preds.size() < 2 || Preds.size() == To->pred_size() ||
+      !Preds.contains(From) || !Preds.contains(Anchor) ||
+      !Limit.getFrequency() || Freq > Limit)
+    return false;
+
+  // All other edges must be explicit branches that we can retarget in
+  // place. SplitCriticalEdge handles the layout predecessor's fallthrough.
+  for (MachineBasicBlock *Pred : Preds) {
+    if (Pred == Anchor)
+      continue;
+    MachineBasicBlock *TBB = nullptr, *FBB = nullptr;
+    SmallVector<MachineOperand, 4> Cond;
+    if (TII->analyzeBranch(*Pred, TBB, FBB, Cond) || TBB == FBB ||
+        (TBB != To && FBB != To))
+      return false;
+  }
+
+  // Avoid introducing new PHIs in the common exit. Check every PHI before
+  // making any CFG changes, including subregisters and undef operands.
+  for (MachineInstr &PN : To->phis()) {
+    const MachineOperand *First = nullptr;
+    unsigned Count = 0;
+    for (unsigned I = 1, E = PN.getNumOperands(); I < E; I += 2) {
+      if (!Preds.contains(PN.getOperand(I + 1).getMBB()))
+        continue;
+      const MachineOperand &MO = PN.getOperand(I);
+      if (MO.isUndef() || (First && !MO.isIdenticalTo(*First)))
+        return false;
+      First = &MO;
+      ++Count;
+    }
+    if (Count != Preds.size())
+      return false;
+  }
+
+  // All redirected edges leave the same cycle. The loop placement, live-ins
+  // and PHI entries for the anchor are also correct for the combined exit.
+  MachineBasicBlock *Exit = Anchor->SplitCriticalEdge(
+      To, {/*LIS=*/nullptr, /*SI=*/nullptr, MLI}, /*MDTU=*/nullptr);
+  if (!Exit)
+    return false;
+
+  SmallVector<MachineDominatorTree::UpdateType, 8> Updates;
+  Updates.push_back({MachineDominatorTree::Insert, Exit, To});
+  for (MachineBasicBlock *Pred : Preds) {
+    if (Pred != Anchor)
+      Pred->ReplaceUsesOfBlockWith(To, Exit);
+    Updates.push_back({MachineDominatorTree::Insert, Pred, Exit});
+    Updates.push_back({MachineDominatorTree::Delete, Pred, To});
+  }
+  for (MachineInstr &PN : To->phis()) {
+    for (unsigned I = PN.getNumOperands() - 1; I > 0; I -= 2) {
+      if (!Preds.contains(PN.getOperand(I).getMBB()))
+        continue;
+      PN.removeOperand(I);
+      PN.removeOperand(I - 1);
+    }
+  }
+
+  MDTU.applyUpdates(Updates);
+  CI->splitCriticalEdge(Anchor, To, Exit);
+  MBFI->onEdgeSplit(*Exit, *MBPI);
+  LLVM_DEBUG(dbgs() << "Created common exit " << printMBBReference(*Exit)
+                    << " for " << MI);
+  ++NumCommonExits;
+  return true;
+}
+
 std::vector<unsigned> &
 MachineSinking::getBBRegisterPressure(const MachineBasicBlock &MBB,
                                       bool UseCache) {
@@ -1409,9 +1536,19 @@ MachineSinking::FindSuccToSinkTo(MachineInstr &MI, MachineBasicBlock *MBB,
           return nullptr;
       }
 
-      // If we couldn't find a block to sink to, ignore this instruction.
-      if (!SuccToSinkTo)
+      if (!SuccToSinkTo) {
+        // A single edge cannot cover several uses of Reg on different
+        // incoming edges of the same PHI. Don't queue speculative searches
+        // performed by isProfitableToSinkTo.
+        if (MBB == MI.getParent() && Opts.machine_sink_split && MBFI &&
+            !MRI->use_nodbg_empty(Reg) &&
+            MRI->use_nodbg_begin(Reg)->getParent()->isPHI() &&
+            !MRI->hasOneNonDBGUse(Reg) && MRI->hasOneNonDBGUser(Reg) &&
+            MI.getNumExplicitDefs() == 1 && !MI.isBundled() &&
+            !MI.isCopyLike() && !MI.mayLoadOrStore() && CI->getCycle(MBB))
+          PHIExitCandidates.push_back(Reg);
         return nullptr;
+      }
       if (!isProfitableToSinkTo(Reg, MI, MBB, SuccToSinkTo, AllSuccessors))
         return nullptr;
     }

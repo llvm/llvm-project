@@ -1,0 +1,133 @@
+# RUN: llc -mtriple=riscv64 -run-pass=machine-sink -verify-machineinstrs %s -o - | FileCheck %s
+# RUN: llc -mtriple=riscv64 -passes=machine-sink -verify-machineinstrs %s -o - | FileCheck %s
+# RUN: llc -mtriple=riscv64 -passes='machine-sink,print<machine-block-freq>' \
+# RUN:   -filetype=null %s 2>&1 | FileCheck %s --check-prefix=FREQ
+
+# Merge three cold exits. The other PHI also needs to lose its redundant
+# incoming operands. The value from bb.0 must bypass the new block.
+#
+# Each exit contributes 1/32 of its predecessor's frequency.
+# FREQ-LABEL: block-frequency-info: three_exits
+# FREQ: BB1: {{.*}}int = [[#B1:]]
+# FREQ: BB2: {{.*}}int = [[#B2:]]
+# FREQ: BB3: {{.*}}int = [[#B3:]]
+# FREQ: BB5: {{.*}}int = [[#div(B1,32)+div(B2,32)+div(B3,32)]]{{$}}
+---
+name: three_exits
+body: |
+  ; CHECK-LABEL: name: three_exits
+  ; CHECK: bb.1:
+  ; CHECK-NOT: XOR
+  ; CHECK: BEQ %2, %1, %bb.[[EXIT:[0-9]+]]
+  ; CHECK: bb.2:
+  ; CHECK: BLT %2, $x0, %bb.[[EXIT]]
+  ; CHECK: bb.3:
+  ; CHECK: BNE %2, $x0, %bb.1
+  ; CHECK: bb.[[EXIT]]:
+  ; CHECK: %3:gpr = XOR %2, %1
+  ; CHECK: bb.4:
+  ; CHECK: %4:gpr = PHI %0, %bb.0, %3, %bb.[[EXIT]]{{$}}
+  ; CHECK: %5:gpr = PHI %1, %bb.0, %2, %bb.[[EXIT]]{{$}}
+  bb.0:
+    liveins: $x10, $x11
+    %0:gpr = COPY $x10
+    %1:gpr = COPY $x11
+    BEQ %0, $x0, %bb.4
+    PseudoBR %bb.1
+
+  bb.1:
+    successors: %bb.4(0x04000000), %bb.2(0x7c000000)
+    %2:gpr = LW %0, 0
+    %3:gpr = XOR %2, %1
+    BEQ %2, %1, %bb.4
+    PseudoBR %bb.2
+
+  bb.2:
+    successors: %bb.4(0x04000000), %bb.3(0x7c000000)
+    BLT %2, $x0, %bb.4
+    PseudoBR %bb.3
+
+  bb.3:
+    successors: %bb.4(0x04000000), %bb.1(0x7c000000)
+    BNE %2, $x0, %bb.1
+    PseudoBR %bb.4
+
+  bb.4:
+    %4:gpr = PHI %0, %bb.0, %3, %bb.1, %3, %bb.2, %3, %bb.3
+    %5:gpr = PHI %1, %bb.0, %2, %bb.1, %2, %bb.2, %2, %bb.3
+    $x10 = ADD %4, %5
+    PseudoRET implicit $x10
+...
+
+# The second PHI distinguishes the two exit edges.
+---
+name: conflicting_phi
+body: |
+  ; CHECK-LABEL: name: conflicting_phi
+  ; CHECK: bb.1:
+  ; CHECK: %3:gpr = XOR %2, %1
+  ; CHECK: BEQ %2, %1, %bb.3
+  ; CHECK: bb.3:
+  ; CHECK: %4:gpr = PHI %0, %bb.0, %3, %bb.1, %3, %bb.2
+  ; CHECK: %5:gpr = PHI %1, %bb.0, %2, %bb.1, %0, %bb.2
+  bb.0:
+    liveins: $x10, $x11
+    %0:gpr = COPY $x10
+    %1:gpr = COPY $x11
+    BEQ %0, $x0, %bb.3
+    PseudoBR %bb.1
+
+  bb.1:
+    successors: %bb.3(0x04000000), %bb.2(0x7c000000)
+    %2:gpr = LW %0, 0
+    %3:gpr = XOR %2, %1
+    BEQ %2, %1, %bb.3
+    PseudoBR %bb.2
+
+  bb.2:
+    successors: %bb.3(0x04000000), %bb.1(0x7c000000)
+    BNE %2, $x0, %bb.1
+    PseudoBR %bb.3
+
+  bb.3:
+    %4:gpr = PHI %0, %bb.0, %3, %bb.1, %3, %bb.2
+    %5:gpr = PHI %1, %bb.0, %2, %bb.1, %0, %bb.2
+    $x10 = ADD %4, %5
+    PseudoRET implicit $x10
+...
+
+# Both individual probabilities are below 40%, but the combined exit
+# frequency is over 40% of the frequency of bb.1.
+---
+name: hot_exit
+body: |
+  ; CHECK-LABEL: name: hot_exit
+  ; CHECK: bb.1:
+  ; CHECK: %3:gpr = XOR %2, %1
+  ; CHECK: BEQ %2, %1, %bb.3
+  ; CHECK: bb.3:
+  ; CHECK: %4:gpr = PHI %0, %bb.0, %3, %bb.1, %3, %bb.2
+  bb.0:
+    liveins: $x10, $x11
+    %0:gpr = COPY $x10
+    %1:gpr = COPY $x11
+    BEQ %0, $x0, %bb.3
+    PseudoBR %bb.1
+
+  bb.1:
+    successors: %bb.3(0x30000000), %bb.2(0x50000000)
+    %2:gpr = LW %0, 0
+    %3:gpr = XOR %2, %1
+    BEQ %2, %1, %bb.3
+    PseudoBR %bb.2
+
+  bb.2:
+    successors: %bb.3(0x30000000), %bb.1(0x50000000)
+    BNE %2, $x0, %bb.1
+    PseudoBR %bb.3
+
+  bb.3:
+    %4:gpr = PHI %0, %bb.0, %3, %bb.1, %3, %bb.2
+    $x10 = COPY %4
+    PseudoRET implicit $x10
+...

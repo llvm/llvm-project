@@ -825,7 +825,7 @@ bool PHIEliminationImpl::SplitPHIEdges(MachineFunction &MF,
       // Patch up MBFI after split if it is available.
       if (MBFI) {
         assert(MBPI);
-        MBFI->onEdgeSplit(*PreMBB, *NewBB, *MBPI);
+        MBFI->onEdgeSplit(*NewBB, *MBPI);
       }
 
       Changed = true;

@@ -278,14 +278,13 @@ MachineBlockFrequencyInfo::getProfileCountFromFreq(BlockFrequency Freq) const {
 }
 
 void MachineBlockFrequencyInfo::onEdgeSplit(
-    const MachineBasicBlock &NewPredecessor,
-    const MachineBasicBlock &NewSuccessor,
+    const MachineBasicBlock &NewBlock,
     const MachineBranchProbabilityInfo &MBPI) {
   assert(MBFI && "Expected analysis to be available");
-  auto NewSuccFreq = MBFI->getBlockFreq(&NewPredecessor) *
-                     MBPI.getEdgeProbability(&NewPredecessor, &NewSuccessor);
-
-  MBFI->setBlockFreq(&NewSuccessor, NewSuccFreq);
+  BlockFrequency Freq;
+  for (const MachineBasicBlock *Pred : NewBlock.predecessors())
+    Freq += MBFI->getBlockFreq(Pred) * MBPI.getEdgeProbability(Pred, &NewBlock);
+  MBFI->setBlockFreq(&NewBlock, Freq);
 }
 
 const MachineFunction *MachineBlockFrequencyInfo::getFunction() const {
