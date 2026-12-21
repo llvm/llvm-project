@@ -10,14 +10,17 @@
 #define FORTRAN_OPTIMIZER_TRANSFORMS_DOCONCURRENTFORWARDING_H
 
 namespace mlir {
+class Region;
 class RewriterBase;
 } // namespace mlir
 
 namespace fir {
-class DoConcurrentOp;
 
-/// Replaces each load in the body of `doConcurrent` whose value is known from
-/// earlier in the same iteration with that value.
+/// Replaces each load in `body` whose value is known from earlier in the same
+/// iteration with that value. `body` is the body of a `do concurrent` loop:
+/// the region of its `fir.do_concurrent.loop`, or of the loop it has been
+/// converted to, e.g. an `omp.loop_nest`. Each execution of `body` is one
+/// iteration.
 ///
 /// In a `do concurrent` loop, a variable with unspecified locality may be
 /// defined by several iterations, as long as an iteration that references it
@@ -25,8 +28,8 @@ class DoConcurrentOp;
 /// When the loop is turned into a parallel loop in which such a variable is
 /// shared, e.g. an independent `acc.loop` or an OpenMP worksharing loop, a
 /// load in one iteration may see another iteration's store, while the Fortran
-/// program can only see its own. Call this before such a conversion so that
-/// an iteration does not read back a value it stored itself.
+/// program can only see its own. Call this before or after such a conversion
+/// so that an iteration does not read back a value it stored itself.
 ///
 /// The forwarding is best effort: it removes only the loads whose value it can
 /// show was stored or loaded earlier in the same iteration. A load is kept,
@@ -36,7 +39,7 @@ class DoConcurrentOp;
 /// same time. That does not change the result of a conforming program: a
 /// variable defined by more than one iteration becomes undefined when the
 /// loop terminates.
-void forwardStoredValuesInDoConcurrent(DoConcurrentOp doConcurrent,
+void forwardStoredValuesInDoConcurrent(mlir::Region &body,
                                        mlir::RewriterBase &rewriter);
 } // namespace fir
 

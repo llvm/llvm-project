@@ -14,7 +14,8 @@
 using namespace mlir;
 
 namespace {
-/// Calls fir::forwardStoredValuesInDoConcurrent on every fir.do_concurrent.
+/// Calls fir::forwardStoredValuesInDoConcurrent on the body of every
+/// fir.do_concurrent.loop.
 struct TestDoConcurrentForwardingPass
     : public PassWrapper<TestDoConcurrentForwardingPass, OperationPass<>> {
   MLIR_DEFINE_EXPLICIT_INTERNAL_INLINE_TYPE_ID(TestDoConcurrentForwardingPass)
@@ -27,12 +28,12 @@ struct TestDoConcurrentForwardingPass
   }
 
   void runOnOperation() override {
-    SmallVector<fir::DoConcurrentOp> loops;
+    SmallVector<fir::DoConcurrentLoopOp> loops;
     getOperation()->walk(
-        [&](fir::DoConcurrentOp loop) { loops.push_back(loop); });
+        [&](fir::DoConcurrentLoopOp loop) { loops.push_back(loop); });
     IRRewriter rewriter(&getContext());
-    for (fir::DoConcurrentOp loop : loops)
-      fir::forwardStoredValuesInDoConcurrent(loop, rewriter);
+    for (fir::DoConcurrentLoopOp loop : loops)
+      fir::forwardStoredValuesInDoConcurrent(loop.getRegion(), rewriter);
   }
 };
 } // namespace

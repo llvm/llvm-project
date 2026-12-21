@@ -69,19 +69,14 @@ struct IterationState {
 //   fir.store %val_i to %p1
 //   fir.store %val_i to %flux_i
 //
-// TODO Nothing here is specific to `do concurrent`: expose the forwarding as
-// a FIR utility that takes a region, with forwardStoredValuesInDoConcurrent
-// as a wrapper around it. It could then also back a general FIR forwarding
-// pass in place of fir-memref-dataflow-opt.
+// TODO Nothing here is specific to `do concurrent`: the forwarding could also
+// back a general FIR forwarding pass in place of fir-memref-dataflow-opt.
 class IterationLocalForwarding {
 public:
-  IterationLocalForwarding(fir::DoConcurrentOp doConcurrent,
-                           mlir::RewriterBase &rewriter)
-      : loop(mlir::cast<fir::DoConcurrentLoopOp>(
-            doConcurrent.getRegion().back().getTerminator())),
-        rewriter(rewriter) {}
+  IterationLocalForwarding(mlir::Region &body, mlir::RewriterBase &rewriter)
+      : body(body), rewriter(rewriter) {}
 
-  void run() { forwardInBlock(*loop.getBody(), IterationState{}); }
+  void run() { forwardInRegion(body, IterationState{}); }
 
 private:
   // Forwards within `block`, starting from `state`, and returns what is known
@@ -157,25 +152,27 @@ private:
     // be merged with those before `op` and those of the entry block, which
     // dominate it. Nothing learned inside a region is kept after `op`.
     if (op->getNumRegions() != 0 &&
-        !op->hasTrait<mlir::OpTrait::IsIsolatedFromAbove>()) {
-      for (mlir::Region &region : op->getRegions()) {
-        if (region.empty())
-          continue;
-        IterationState otherBlockState;
-        otherBlockState.pureOps = forwardInBlock(region.front(), state).pureOps;
-        for (mlir::Block &block : llvm::drop_begin(region))
-          forwardInBlock(block, otherBlockState);
-      }
-    }
+        !op->hasTrait<mlir::OpTrait::IsIsolatedFromAbove>())
+      for (mlir::Region &region : op->getRegions())
+        forwardInRegion(region, state);
   }
 
-  fir::DoConcurrentLoopOp loop;
+  void forwardInRegion(mlir::Region &region, const IterationState &state) {
+    if (region.empty())
+      return;
+    IterationState otherBlockState;
+    otherBlockState.pureOps = forwardInBlock(region.front(), state).pureOps;
+    for (mlir::Block &block : llvm::drop_begin(region))
+      forwardInBlock(block, otherBlockState);
+  }
+
+  mlir::Region &body;
   mlir::RewriterBase &rewriter;
   fir::AliasAnalysis aa;
 };
 } // namespace
 
-void fir::forwardStoredValuesInDoConcurrent(fir::DoConcurrentOp doConcurrent,
+void fir::forwardStoredValuesInDoConcurrent(mlir::Region &body,
                                             mlir::RewriterBase &rewriter) {
-  IterationLocalForwarding(doConcurrent, rewriter).run();
+  IterationLocalForwarding(body, rewriter).run();
 }
