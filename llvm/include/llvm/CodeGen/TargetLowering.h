@@ -2236,13 +2236,15 @@ public:
   /// Return the preferred function alignment.
   Align getPrefFunctionAlignment() const { return PrefFunctionAlignment; }
 
-  /// Return the preferred loop alignment. \p BlockToAlign, when non-null, is
-  /// the block that will actually be aligned; after loop rotation this need not
-  /// be the LoopInfo header. Targets whose alignment depends on the block
-  /// contents should use it. Callers that are not aligning a particular block,
-  /// such as llvm-exegesis and ARM constant islands, leave it null.
+  /// Return the preferred loop alignment for loops in \p MF. The "align-loops"
+  /// function attribute replaces the target's default. \p BlockToAlign, when
+  /// non-null, is the block that will actually be aligned; after loop rotation
+  /// this need not be the LoopInfo header. Targets whose alignment depends on
+  /// the block contents should use it. Callers that are not aligning a
+  /// particular block, such as llvm-exegesis and ARM constant islands, leave it
+  /// null.
   virtual Align
-  getPrefLoopAlignment(MachineLoop *ML = nullptr,
+  getPrefLoopAlignment(const MachineFunction &MF, MachineLoop *ML = nullptr,
                        const MachineBasicBlock *BlockToAlign = nullptr) const;
 
   /// Return the maximum amount of bytes allowed to be emitted when padding for
@@ -5289,10 +5291,11 @@ public:
     bool IsReturnValueUsed : 1;
     bool IsPostTypeLegalization : 1;
     bool IsSoften : 1;
+    bool IsTailCall : 1;
 
     MakeLibCallOptions()
         : IsSigned(false), DoesNotReturn(false), IsReturnValueUsed(true),
-          IsPostTypeLegalization(false), IsSoften(false) {}
+          IsPostTypeLegalization(false), IsSoften(false), IsTailCall(false) {}
 
     MakeLibCallOptions &setIsSigned(bool Value = true) {
       IsSigned = Value;
@@ -5840,6 +5843,11 @@ public:
   /// \returns The expansion if successful, SDValue() otherwise
   SDValue expandPDEP(SDNode *N, SelectionDAG &DAG) const;
 
+  /// Expand parallel bit deposit when the source has one set bit per lane.
+  /// \param N Node to expand
+  /// \returns The expansion if successful, SDValue() otherwise
+  SDValue expandSingleBitPDEP(SDNode *N, SelectionDAG &DAG) const;
+
   /// Expand rotations.
   /// \param N Node to expand
   /// \param AllowVectorOps expand vector rotate, this should only be performed
@@ -5897,6 +5905,10 @@ public:
   /// \returns The expansion result
   SDValue expandRoundInexactToOdd(EVT ResultVT, SDValue Op, const SDLoc &DL,
                                   SelectionDAG &DAG) const;
+
+  /// Expand LRINT/LLRINT with freeze(fp_to_sint(frint)). Vector nodes are only
+  /// expanded if FRINT and FP_TO_SINT are legal or custom.
+  SDValue expandXRINT(SDNode *Node, SelectionDAG &DAG) const;
 
   /// Expand round(fp) to fp conversion
   /// \param N Node to expand

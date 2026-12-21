@@ -10704,8 +10704,10 @@ ASTRecordReader::readNestedNameSpecifierLoc() {
       break;
     }
 
-    case NestedNameSpecifier::Kind::Null:
-      llvm_unreachable("unexpected null nested name specifier");
+    default:
+      // Null is not valid here, and any other value is not a kind at all;
+      // either means the AST file is malformed.
+      reportFatalError("invalid serialized NestedNameSpecifier::Kind");
     }
   }
 
@@ -12508,7 +12510,11 @@ void OMPClauseReader::VisitOMPThreadsClause(OMPThreadsClause *) {}
 
 void OMPClauseReader::VisitOMPSIMDClause(OMPSIMDClause *) {}
 
-void OMPClauseReader::VisitOMPNogroupClause(OMPNogroupClause *) {}
+void OMPClauseReader::VisitOMPNogroupClause(OMPNogroupClause *C) {
+  VisitOMPClauseWithPreInit(C);
+  C->setCondition(Record.readSubExpr());
+  C->setLParenLoc(Record.readSourceLocation());
+}
 
 void OMPClauseReader::VisitOMPInitClause(OMPInitClause *C) {
   unsigned NumVars = C->varlist_size();

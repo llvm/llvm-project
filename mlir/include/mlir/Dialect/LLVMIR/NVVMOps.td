@@ -1873,7 +1873,7 @@ def NVVM_CpAsyncMBarrierArriveOp : NVVM_VoidIntrinsicOp<"cp.async.mbarrier.arriv
 //===----------------------------------------------------------------------===//
 
 let partition = NVVM_ConvertPartition in {
-def NVVM_ConvertFloatToTF32Op : NVVM_Op<"convert.float.to.tf32"> {
+def NVVM_ConvertFloatToTF32Op : NVVM_Op<"convert.float.to.tf32", [Pure]> {
   let summary = "Convert the given float input to TF32";
   let description = [{
     This Op converts the given f32 input to tf32.
@@ -1911,7 +1911,7 @@ def NVVM_ConvertFloatToTF32Op : NVVM_Op<"convert.float.to.tf32"> {
   }];
 }
 
-def NVVM_ConvertF32x2ToF4x2Op : NVVM_Op<"convert.f32x2.to.f4x2"> {
+def NVVM_ConvertF32x2ToF4x2Op : NVVM_Op<"convert.f32x2.to.f4x2", [Pure]> {
   let summary = "Convert a pair of float inputs to f4x2";
   let description = [{
     This Op converts each of the given float inputs to the specified fp4 type.
@@ -1958,7 +1958,7 @@ def NVVM_ConvertF32x2ToF4x2Op : NVVM_Op<"convert.f32x2.to.f4x2"> {
 }
 
 class NVVM_ConvertFPx2ToF4x2Op<string srcType>
-    : NVVM_Op<"convert."#!tolower(srcType)#"x2.to.f4x2"> {
+    : NVVM_Op<"convert."#!tolower(srcType)#"x2.to.f4x2", [Pure]> {
   let summary = "Convert an " # !tolower(srcType) # "x2 input to f4x2";
   let description = [{
     This Op converts each of the given }]#srcType#[{ inputs in an }]#!tolower
@@ -2007,7 +2007,7 @@ class NVVM_ConvertFPx2ToF4x2Op<string srcType>
 def NVVM_ConvertF16x2ToF4x2Op : NVVM_ConvertFPx2ToF4x2Op<"F16">;
 def NVVM_ConvertBF16x2ToF4x2Op : NVVM_ConvertFPx2ToF4x2Op<"BF16">;
 
-def NVVM_ConvertF32x2ToF6x2Op : NVVM_Op<"convert.f32x2.to.f6x2"> {
+def NVVM_ConvertF32x2ToF6x2Op : NVVM_Op<"convert.f32x2.to.f6x2", [Pure]> {
   let summary = "Convert a pair of float inputs to f6x2";
   let description = [{
     This Op converts each of the given float inputs to the specified fp6 type.
@@ -2067,7 +2067,7 @@ def NVVM_ConvertF32x2ToF6x2Op : NVVM_Op<"convert.f32x2.to.f6x2"> {
 }
 
 class NVVM_ConvertFPx2ToF6x2Op<string srcType>
-    : NVVM_Op<"convert."#!tolower(srcType)#"x2.to.f6x2"> {
+    : NVVM_Op<"convert."#!tolower(srcType)#"x2.to.f6x2", [Pure]> {
   let summary = "Convert an " # !tolower(srcType) # "x2 input to f6x2";
   let description = [{
     This Op converts each of the given }]#srcType#[{ inputs in an }]#!tolower
@@ -2125,7 +2125,7 @@ class NVVM_ConvertFPx2ToF6x2Op<string srcType>
 def NVVM_ConvertF16x2ToF6x2Op : NVVM_ConvertFPx2ToF6x2Op<"F16">;
 def NVVM_ConvertBF16x2ToF6x2Op : NVVM_ConvertFPx2ToF6x2Op<"BF16">;
 
-def NVVM_ConvertF32x2ToF8x2Op : NVVM_Op<"convert.f32x2.to.f8x2"> {
+def NVVM_ConvertF32x2ToF8x2Op : NVVM_Op<"convert.f32x2.to.f8x2", [Pure]> {
   let summary = "Convert a pair of float inputs to f8x2";
   let description = [{
     This Op converts each of the given float inputs to the specified fp8 type.
@@ -2182,7 +2182,7 @@ def NVVM_ConvertF32x2ToF8x2Op : NVVM_Op<"convert.f32x2.to.f8x2"> {
   }];
 }
 
-def NVVM_ConvertF16x2ToF8x2Op : NVVM_Op<"convert.f16x2.to.f8x2"> {
+def NVVM_ConvertF16x2ToF8x2Op : NVVM_Op<"convert.f16x2.to.f8x2", [Pure]> {
   let summary = "Convert an f16x2 input to f8x2";
   let description = [{
     This Op converts the given f16 inputs in an f16x2 vector to the specified 
@@ -2241,7 +2241,8 @@ def NVVM_ConvertF16x2ToF8x2Op : NVVM_Op<"convert.f16x2.to.f8x2"> {
   }];
 }
 
-def NVVM_ConvertBF16x2ToF8x2Op : NVVM_Op<"convert.bf16x2.to.f8x2"> {
+def NVVM_ConvertBF16x2ToF8x2Op
+    : NVVM_Op<"convert.bf16x2.to.f8x2", [Pure]> {
   let summary = "Convert a pair of bf16 inputs to f8x2";
   let description = [{
     This Op converts the given bf16 inputs in a bf16x2 vector to the specified 
@@ -2307,7 +2308,7 @@ def SaturationModeSatfiniteOrNone :
                 [SaturationModeNone, SaturationModeFinite]>]>;
 
 class NVVM_ConvertToFP16x2Op_Base <string srcTypeStr, Type srcStorageType, string dstTypeStr, list<Type> supportedTypes, int needVerify = 0>
-: NVVM_SingleResultIntrinsicOp<"convert." # !tolower(srcTypeStr) # "x2.to." # !tolower(dstTypeStr) # "x2", [], "$dst"> {
+: NVVM_SingleResultIntrinsicOp<"convert." # !tolower(srcTypeStr) # "x2.to." # !tolower(dstTypeStr) # "x2", [Pure], "$dst"> {
   let summary = "Convert a pair of " # !tolower(srcTypeStr) # " inputs to " # !tolower(dstTypeStr) # "x2";
   let description = [{
     This Op converts the given }] # !tolower(srcTypeStr) # [{ inputs in a }] #
@@ -2428,7 +2429,8 @@ def NVVM_ConvertF4x2ToBF16x2Op :
   }];
 }
 
-def NVVM_ConvertF32x2ToS2F6x2Op : NVVM_Op<"convert.f32x2.to.s2f6x2"> {
+def NVVM_ConvertF32x2ToS2F6x2Op
+    : NVVM_Op<"convert.f32x2.to.s2f6x2", [Pure]> {
   let summary = "Convert a pair of f32 inputs to S2F6x2";
   let description = [{
     This Op converts each of the given f32 inputs to the
@@ -2471,7 +2473,8 @@ def NVVM_ConvertF32x2ToS2F6x2Op : NVVM_Op<"convert.f32x2.to.s2f6x2"> {
   }];
 }
 
-def NVVM_ConvertBF16x2ToS2F6x2Op : NVVM_Op<"convert.bf16x2.to.s2f6x2"> {
+def NVVM_ConvertBF16x2ToS2F6x2Op
+    : NVVM_Op<"convert.bf16x2.to.s2f6x2", [Pure]> {
   let summary = "Convert a pair of BF16 inputs to S2F6x2";
   let description = [{
     This Op converts each of the given BF16 inputs in a bf16x2 vector to the
@@ -2516,7 +2519,7 @@ def NVVM_ConvertBF16x2ToS2F6x2Op : NVVM_Op<"convert.bf16x2.to.s2f6x2"> {
   }];
 }
 
-def NVVM_ConvertS2F6x2ToBF16x2Op : NVVM_SingleResultIntrinsicOp<"convert.s2f6x2.to.bf16x2", [], "$dst"> {
+def NVVM_ConvertS2F6x2ToBF16x2Op : NVVM_SingleResultIntrinsicOp<"convert.s2f6x2.to.bf16x2", [Pure], "$dst"> {
   let summary = "Convert s2f6x2 to bf16x2";
   let description = [{
     This Op converts a pair of s2f6x2 inputs to bf16x2 type. The result `dst` 
@@ -5513,7 +5516,7 @@ def NVVM_Tcgen05CpOp : NVVM_Op<"tcgen05.cp", [NVVMRequiresSM<[SM100f, SM110f]>]>
 def NVVM_Tcgen05MmaSmemDescOp : NVVM_Op<"tcgen05.mma_smem_desc", []> {
   let summary = "Constructs a Shared Memory descriptor for MMA Operands A or B";
   let description = [{
-    The `nvvm.tcgen05_mma_smem_desc` constructs a Shared Memory descriptor
+    The `nvvm.tcgen05.mma_smem_desc` constructs a Shared Memory descriptor
     for tcgen05.mma. This descriptor is a 64-bit value which describes the
     properties of multiplicand matrix in shared memory including its location
     in the shared memory of the current CTA.
@@ -5522,10 +5525,10 @@ def NVVM_Tcgen05MmaSmemDescOp : NVVM_Op<"tcgen05.mma_smem_desc", []> {
     +-----------+------+------------------------------------------------------+
     | Bit-field | Size | Description                                          |
     +-----------+------+------------------------------------------------------+
-    | 0-13      | 14   | Matrix start address                                 |
-    | 14-15     | 2    | Reserved                                             |
-    | 16-29     | 14   | Leading dim relative-offset (or) absolute-address    |
-    | 30-31     | 2    | Reserved                                             |
+    | 0-14      | 15   | Matrix start address                                 |
+    | 15        | 1    | Reserved                                             |
+    | 16-30     | 15   | Leading dim relative-offset (or) absolute-address    |
+    | 31        | 1    | Reserved                                             |
     | 32-45     | 14   | Stride dimension byte offset                         |
     | 46-48     | 3    | Fixed constant value of 0b001                        |
     | 49-51     | 3    | Matrix base offset                                   |
@@ -5543,6 +5546,14 @@ def NVVM_Tcgen05MmaSmemDescOp : NVVM_Op<"tcgen05.mma_smem_desc", []> {
     +-----------+------+------------------------------------------------------+    
     ```
 
+    The start, leading, and stride operands are encoded values in 16-byte
+    units; the four lowest bits of the byte address are omitted. The two
+    address-bearing fields preserve 15 bits independently of the
+    compilation target for family portability across targets with more
+    than 256 KiB of shared memory. On Blackwell, bits 14 and 30 are
+    reserved, but valid addresses leave them clear, so the emitted
+    descriptors are unchanged.
+
     Example:
     ```mlir
       %desc = nvvm.tcgen05.mma_smem_desc (%startAddr, %leadingDimOffset, %strideDimOffset,
@@ -5552,8 +5563,8 @@ def NVVM_Tcgen05MmaSmemDescOp : NVVM_Op<"tcgen05.mma_smem_desc", []> {
   }];
 
   let arguments = (ins
-      I32:$startAddr,        // Matrix A or B start address (bits 13-0)
-      I32:$leadingDimOffset, // Matrix A or B leading dim byte offset (bits 29-16)
+      I32:$startAddr,        // Encoded matrix A or B start address (bits 14-0)
+      I32:$leadingDimOffset, // Encoded matrix A or B leading dim relative-offset (or) absolute-address (bits 30-16)
       I32:$strideDimOffset,  // Matrix A or B stride  dim byte offset (bits 45-32)
       I8:$baseOffset,        // Matrix A or B base offset (bits 51-49)
       I1:$leadingDimMode,    // Matrix A or B leading dim mode (bit 52)
@@ -5953,7 +5964,8 @@ def NVVM_Tcgen05StOp : NVVM_Op<"tcgen05.st", [NVVMRequiresSM<[SM100f, SM110f]>]>
 //===----------------------------------------------------------------------===//
 
 let partition = NVVM_ArithPartition in {
-def NVVM_DotAccumulate4WayOp : NVVM_SingleResultIntrinsicOp<"dot.accumulate.4way"> {
+def NVVM_DotAccumulate4WayOp
+    : NVVM_SingleResultIntrinsicOp<"dot.accumulate.4way", [Pure]> {
   let summary = "Four-way byte dot product-accumulate instruction";
   let description = [{
     Performs a four-way byte dot-product which is accumulated in a 32-bit
@@ -5987,7 +5999,8 @@ def NVVM_DotAccumulate4WayOp : NVVM_SingleResultIntrinsicOp<"dot.accumulate.4way
   let assemblyFormat = "$a $a_type `,` $b $b_type `,` $c attr-dict `:` type($a) `,` type($b)";
 }
 
-def NVVM_DotAccumulate2WayOp : NVVM_SingleResultIntrinsicOp<"dot.accumulate.2way"> {
+def NVVM_DotAccumulate2WayOp
+    : NVVM_SingleResultIntrinsicOp<"dot.accumulate.2way", [Pure]> {
   let summary = "Two-way 16-bit to 8-bit dot product-accumulate instruction";
   let description = [{
     Performs a two-way 16-bit to 8-bit dot-product which is accumulated in a 
@@ -6882,15 +6895,6 @@ def NVVM_SparseDecompressOp : NVVM_Op<"sparse.decompress",
 
 def SIMTFloatType : AnyTypeOf<[F16, BF16, F32, F64,
                       VectorOfLengthAndType<[2], [F16, BF16, F32, F64]>]>;
-
-def SaturationModeSatOrNone : 
-  ConfinedAttr<SaturationModeAttr, [EnumAttrIsOneOf<SaturationModeAttr, 
-                [SaturationModeNone, SaturationModeSat]>]>;
-
-def FPArithRoundingMode : 
-  ConfinedAttr<FPRoundingModeAttr, [EnumAttrIsOneOf<FPRoundingModeAttr, 
-                [FPRoundingModeNone, FPRoundingModeRM, FPRoundingModeRN, 
-                 FPRoundingModeRP, FPRoundingModeRZ]>]>;
 
 class NVVM_FloatBinaryOp<string mnemonic, list<Trait> traits = []> :
     NVVM_Op<mnemonic, traits # [Pure, SameOperandsAndResultType]>,

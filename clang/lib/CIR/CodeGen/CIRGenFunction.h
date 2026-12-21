@@ -330,6 +330,12 @@ public:
   /// declarations.
   DeclMapTy localDeclMap;
 
+  /// The CIR labels of this function, see getLabelAttr().
+  mutable llvm::DenseMap<const clang::LabelDecl *, cir::LabelAttr> labelAttrs;
+  /// How many labels of this function getLabelAttr() named after each source
+  /// name.
+  mutable llvm::DenseMap<mlir::StringAttr, unsigned> labelNameCounts;
+
   /// The type of the condition for the emitting switch statement.
   llvm::SmallVector<mlir::Type, 2> condTypeStack;
 
@@ -434,6 +440,12 @@ public:
 
   const TargetInfo &getTarget() const { return cgm.getTarget(); }
   mlir::MLIRContext &getMLIRContext() { return cgm.getMLIRContext(); }
+
+  /// The CIR label attribute that names `label`. GNU local labels
+  /// (`__label__`) let distinct labels of one function share a source name, so
+  /// a label keeps its source name only if no other label of the function took
+  /// it first; otherwise it gets a ".N" suffix, which no identifier can spell.
+  cir::LabelAttr getLabelAttr(const clang::LabelDecl *label) const;
 
   const TargetCIRGenInfo &getTargetHooks() const {
     return cgm.getTargetCIRGenInfo();
@@ -1057,6 +1069,11 @@ public:
   /// true when both vcall CFI and whole-program-vtables are enabled.
   bool shouldEmitVTableTypeCheckedLoad(const CXXRecordDecl *rd);
 
+  /// Emit the type test of \p vtable for a virtual call to a member of \p rd,
+  /// for whole-program and speculative devirtualization.
+  void emitTypeMetadataCodeForVCall(const CXXRecordDecl *rd, mlir::Value vtable,
+                                    mlir::Location loc);
+
   /// Source location information about the default argument or member
   /// initializer expression we're evaluating, if any.
   clang::CurrentSourceLocExprScope curSourceLocExprScope;
@@ -1309,6 +1326,8 @@ public:
   }
 
   bool isCatchOrCleanupRequired();
+
+  bool currentFunctionUsesSEHTry() const { return !!curSEHParent; }
 
   /// Takes the old cleanup stack size and emits the cleanup blocks
   /// that have been added.

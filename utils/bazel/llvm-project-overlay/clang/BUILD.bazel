@@ -1678,6 +1678,7 @@ cc_library(
         "//llvm:Option",
         "//llvm:Support",
         "//llvm:TargetParser",
+        "//llvm:config",
     ],
 )
 
@@ -2456,6 +2457,7 @@ cc_library(
     ] + select({
         ":cir_enabled": [
             ":cir_frontend_action",
+            ":cir_lowering_common",
             ":cir_transforms",
             "//mlir:IR",
             "//mlir:Pass",
@@ -2931,6 +2933,15 @@ cc_binary(
     ],
 )
 
+gentbl_cc_library(
+    name = "repl_opts_gen",
+    strip_include_prefix = "tools/clang-repl",
+    tbl_outs = {"tools/clang-repl/Opts.inc": ["-gen-opt-parser-defs"]},
+    tblgen = "//llvm:llvm-tblgen",
+    td_file = "tools/clang-repl/Opts.td",
+    deps = ["//llvm:OptParserTdFiles"],
+)
+
 cc_binary(
     name = "clang-repl",
     srcs = glob(["tools/clang-repl/*.cpp"]),
@@ -2942,6 +2953,7 @@ cc_binary(
         ":frontend",
         ":interpreter",
         ":lex",
+        ":repl_opts_gen",
         ":sema",
         ":tooling",
         "//llvm:Core",

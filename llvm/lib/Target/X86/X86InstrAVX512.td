@@ -11206,9 +11206,9 @@ multiclass avx512_valign_common<string OpcodeStr, X86SchedWriteWidths sched,
   }
 }
 
-defm VALIGND: avx512_valign_common<"valignd", SchedWriteShuffle,
+defm VALIGND: avx512_valign_common<"valignd", SchedWriteShuffle256,
                                    avx512vl_i32_info>, EVEX_CD8<32, CD8VF>;
-defm VALIGNQ: avx512_valign_common<"valignq", SchedWriteShuffle,
+defm VALIGNQ: avx512_valign_common<"valignq", SchedWriteShuffle256,
                                    avx512vl_i64_info>, EVEX_CD8<64, CD8VF>,
                                    REX_W;
 

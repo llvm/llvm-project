@@ -73,6 +73,7 @@
 #include "llvm/TextAPI/Architecture.h"
 #include "llvm/TextAPI/InterfaceFile.h"
 
+#include <array>
 #include <optional>
 #include <type_traits>
 
@@ -149,11 +150,11 @@ class OwnerMap {
 public:
   void ensureInit() {
     if (!shards)
-      shards = std::make_unique<Shard[]>(numShards);
+      shards = std::make_unique<std::array<Shard, numShards>>();
   }
 
   NameEntry *intern(CachedHashStringRef name, bool copyName = false) {
-    Shard &shard = shards[name.hash() >> (32 - shardBits)];
+    Shard &shard = (*shards)[name.hash() >> (32 - shardBits)];
     std::lock_guard<std::mutex> lock(shard.mutex);
     if (!shard.spare)
       shard.spare = shard.alloc.Allocate<NameEntry>();
@@ -171,7 +172,7 @@ public:
   NameEntry *find(CachedHashStringRef name) {
     if (!shards)
       return nullptr;
-    Shard &shard = shards[name.hash() >> (32 - shardBits)];
+    Shard &shard = (*shards)[name.hash() >> (32 - shardBits)];
     auto it = shard.entries.find_as(name);
     return it == shard.entries.end() ? nullptr : *it;
   }
@@ -199,7 +200,7 @@ private:
   };
   static constexpr unsigned shardBits = 12;
   static constexpr size_t numShards = 1 << shardBits;
-  std::unique_ptr<Shard[]> shards;
+  std::unique_ptr<std::array<Shard, numShards>> shards;
 };
 } // namespace
 
@@ -255,6 +256,16 @@ static std::vector<PlatformInfo> getPlatformInfos(const InputFile *input) {
   }
 
   return platformInfos;
+}
+
+static bool hasCompatPlatform(const InputFile *input) {
+  std::vector<PlatformInfo> platformInfos = getPlatformInfos(input);
+  if (platformInfos.empty())
+    return true;
+  return llvm::any_of(platformInfos, [&](const PlatformInfo &info) {
+    return removeSimulator(info.target.Platform) ==
+           removeSimulator(config->platform());
+  });
 }
 
 static bool checkCompatibility(const InputFile *input) {
@@ -496,7 +507,8 @@ void ObjFile::parseSections(ArrayRef<SectionHeader> sectionHeaders) {
         StringRef(sec.sectname, strnlen(sec.sectname, sizeof(sec.sectname)));
     StringRef segname =
         StringRef(sec.segname, strnlen(sec.segname, sizeof(sec.segname)));
-    sections.push_back(make<Section>(this, segname, name, sec.flags, sec.addr));
+    sections.push_back(
+        makeThreadLocal<Section>(this, segname, name, sec.flags, sec.addr));
     if (sec.align >= 32) {
       error("alignment " + std::to_string(sec.align) + " of section " + name +
             " is too large");
@@ -514,7 +526,7 @@ void ObjFile::parseSections(ArrayRef<SectionHeader> sectionHeaders) {
       Subsections &subsections = section.subsections;
       subsections.reserve(data.size() / recordSize);
       for (uint64_t off = 0; off < data.size(); off += recordSize) {
-        auto *isec = make<ConcatInputSection>(
+        auto *isec = makeThreadLocal<ConcatInputSection>(
             section, data.slice(off, std::min(data.size(), recordSize)), align);
         subsections.push_back({off, isec});
       }
@@ -527,8 +539,8 @@ void ObjFile::parseSections(ArrayRef<SectionHeader> sectionHeaders) {
               " contains relocations, which is unsupported");
       bool dedupLiterals =
           name == section_names::objcMethname || config->dedupStrings;
-      InputSection *isec =
-          make<CStringInputSection>(section, data, align, dedupLiterals);
+      InputSection *isec = makeThreadLocal<CStringInputSection>(
+          section, data, align, dedupLiterals);
       // FIXME: parallelize this?
       cast<CStringInputSection>(isec)->splitIntoPieces();
       section.subsections.push_back({0, isec});
@@ -536,7 +548,8 @@ void ObjFile::parseSections(ArrayRef<SectionHeader> sectionHeaders) {
       if (sec.nreloc)
         fatal(toString(this) + ": " + sec.segname + "," + sec.sectname +
               " contains relocations, which is unsupported");
-      InputSection *isec = make<WordLiteralInputSection>(section, data, align);
+      InputSection *isec =
+          makeThreadLocal<WordLiteralInputSection>(section, data, align);
       section.subsections.push_back({0, isec});
     } else if (auto recordSize = getRecordSize(segname, name)) {
       splitRecords(*recordSize);
@@ -559,7 +572,7 @@ void ObjFile::parseSections(ArrayRef<SectionHeader> sectionHeaders) {
       if (name == section_names::addrSig)
         addrSigSection = sections.back();
 
-      auto *isec = make<ConcatInputSection>(section, data, align);
+      auto *isec = makeThreadLocal<ConcatInputSection>(section, data, align);
       if (isDebugSection(isec->getFlags()) &&
           isec->getSegName() == segment_names::dwarf) {
         // Instead of emitting DWARF sections, we emit STABS symbols to the
@@ -592,9 +605,9 @@ void ObjFile::splitEhFrames(ArrayRef<uint8_t> data, Section &ehFrameSection) {
     // Note that we still want to preserve the alignment of the overall section,
     // just not of the individual EH frames.
     ehFrameSection.subsections.push_back(
-        {frameOff, make<ConcatInputSection>(ehFrameSection,
-                                            data.slice(frameOff, fullLength),
-                                            /*align=*/1)});
+        {frameOff, makeThreadLocal<ConcatInputSection>(
+                       ehFrameSection, data.slice(frameOff, fullLength),
+                       /*align=*/1)});
   }
   ehFrameSection.doneSplitting = true;
 }
@@ -905,10 +918,21 @@ static bool shouldIgnoreLabel(const InputSection *isec, StringRef name) {
   return false;
 }
 
+// Whether a section symbol goes in the symbol table. See createDefined().
 template <class NList>
-static macho::Symbol *createDefined(const NList &sym, StringRef name,
-                                    InputSection *isec, uint64_t value,
-                                    uint64_t size, bool forceHidden) {
+static bool isExternalDefined(const NList &sym, const InputSection *isec,
+                              StringRef name) {
+  return (sym.n_type & N_EXT) && !shouldIgnoreLabel(isec, name);
+}
+
+// Creates the symbol for a section symbol. External symbols (see
+// isExternalDefined()) go through the symbol table and need their name hashed;
+// the far more numerous local ones do not, so they take the plain name.
+template <class NList>
+static macho::Symbol *
+createDefined(const NList &sym, StringRef name, InputSection *isec,
+              uint64_t value, uint64_t size, bool forceHidden,
+              const CachedHashStringRef *hashedName = nullptr) {
   // Symbol scope is determined by sym.n_type & (N_EXT | N_PEXT):
   // N_EXT: Global symbols. These go in the symbol table during the link,
   //        and also in the export table of the output so that the dynamic
@@ -930,7 +954,8 @@ static macho::Symbol *createDefined(const NList &sym, StringRef name,
 
   bool isCold = sym.n_desc & N_COLD_FUNC;
 
-  if ((sym.n_type & N_EXT) && !shouldIgnoreLabel(isec, name)) {
+  if (isExternalDefined(sym, isec, name)) {
+    assert(hashedName && "external symbols need their hashed name");
     // -load_hidden makes us treat global symbols as linkage unit scoped.
     // Duplicates are reported but the symbol does not go in the export trie.
     bool isPrivateExtern = sym.n_type & N_PEXT || forceHidden;
@@ -970,13 +995,14 @@ static macho::Symbol *createDefined(const NList &sym, StringRef name,
       isWeakDefCanBeHidden = false;
     else if (isWeakDefCanBeHidden)
       isPrivateExtern = true;
-    return symtab->addDefined(
-        name, isec->getFile(), isec, value, size, sym.n_desc & N_WEAK_DEF,
-        isPrivateExtern, sym.n_desc & REFERENCED_DYNAMICALLY,
-        sym.n_desc & N_NO_DEAD_STRIP, isWeakDefCanBeHidden, isCold);
+    return symtab->addDefined(*hashedName, isec->getFile(), isec, value, size,
+                              sym.n_desc & N_WEAK_DEF, isPrivateExtern,
+                              sym.n_desc & REFERENCED_DYNAMICALLY,
+                              sym.n_desc & N_NO_DEAD_STRIP,
+                              isWeakDefCanBeHidden, isCold);
   }
   bool includeInSymtab = !isPrivateLabel(name) && !isEhFrameSection(*isec);
-  auto *defined = make<Defined>(
+  auto *defined = makeThreadLocal<Defined>(
       name, isec->getFile(), isec, value, size, sym.n_desc & N_WEAK_DEF,
       /*isExternal=*/false, /*isPrivateExtern=*/false, includeInSymtab,
       sym.n_desc & REFERENCED_DYNAMICALLY, sym.n_desc & N_NO_DEAD_STRIP);
@@ -988,52 +1014,60 @@ static macho::Symbol *createDefined(const NList &sym, StringRef name,
 // InputSection. They cannot be weak.
 template <class NList>
 static macho::Symbol *createAbsolute(const NList &sym, InputFile *file,
-                                     StringRef name, bool forceHidden) {
+                                     CachedHashStringRef hashedName,
+                                     bool forceHidden) {
+  StringRef name = hashedName.val();
   bool isCold = sym.n_desc & N_COLD_FUNC;
   assert(!(sym.n_desc & N_ARM_THUMB_DEF) && "ARM32 arch is not supported");
 
   if (sym.n_type & N_EXT) {
     bool isPrivateExtern = sym.n_type & N_PEXT || forceHidden;
-    return symtab->addDefined(name, file, nullptr, sym.n_value, /*size=*/0,
+    return symtab->addDefined(hashedName, file, nullptr, sym.n_value,
+                              /*size=*/0,
                               /*isWeakDef=*/false, isPrivateExtern,
                               /*isReferencedDynamically=*/false,
                               sym.n_desc & N_NO_DEAD_STRIP,
                               /*isWeakDefCanBeHidden=*/false, isCold);
   }
-  auto *defined = make<Defined>(name, file, nullptr, sym.n_value, /*size=*/0,
-                                /*isWeakDef=*/false,
-                                /*isExternal=*/false, /*isPrivateExtern=*/false,
-                                /*includeInSymtab=*/true,
-                                /*isReferencedDynamically=*/false,
-                                sym.n_desc & N_NO_DEAD_STRIP);
+  auto *defined = makeThreadLocal<Defined>(
+      name, file, nullptr, sym.n_value, /*size=*/0,
+      /*isWeakDef=*/false,
+      /*isExternal=*/false, /*isPrivateExtern=*/false,
+      /*includeInSymtab=*/true,
+      /*isReferencedDynamically=*/false, sym.n_desc & N_NO_DEAD_STRIP);
   defined->cold = isCold;
   return defined;
 }
 
 template <class NList>
 macho::Symbol *ObjFile::parseNonSectionSymbol(const NList &sym,
-                                              const char *strtab) {
-  StringRef name = StringRef(strtab + sym.n_strx);
+                                              CachedHashStringRef hashedName) {
+  StringRef name = hashedName.val();
   uint8_t type = sym.n_type & N_TYPE;
   bool isPrivateExtern = sym.n_type & N_PEXT || forceHidden;
   switch (type) {
   case N_UNDF:
     return sym.n_value == 0
-               ? symtab->addUndefined(name, this, sym.n_desc & N_WEAK_REF)
-               : symtab->addCommon(name, this, sym.n_value,
+               ? symtab->addUndefined(hashedName, this, sym.n_desc & N_WEAK_REF)
+               : symtab->addCommon(hashedName, this, sym.n_value,
                                    1 << GET_COMM_ALIGN(sym.n_desc),
                                    isPrivateExtern);
   case N_ABS:
-    return createAbsolute(sym, this, name, forceHidden);
+    return createAbsolute(sym, this, hashedName, forceHidden);
   case N_INDR: {
     // Not much point in making local aliases -- relocs in the current file can
     // just refer to the actual symbol itself. ld64 ignores these symbols too.
     if (!(sym.n_type & N_EXT))
       return nullptr;
-    StringRef aliasedName = StringRef(strtab + sym.n_value);
+    // The aliased name is at the string table offset stored in n_value, so it
+    // is the one thing here that is not the symbol's own name. Use signed
+    // arithmetic so ILP32 uint32_t offsets don't wrap when n_value < n_strx.
+    StringRef aliasedName =
+        name.data() + (int64_t(sym.n_value) - int64_t(sym.n_strx));
     // isPrivateExtern is the only symbol flag that has an impact on the final
     // aliased symbol.
-    auto *alias = make<AliasSymbol>(this, name, aliasedName, isPrivateExtern);
+    auto *alias =
+        makeThreadLocal<AliasSymbol>(this, name, aliasedName, isPrivateExtern);
     aliases.push_back(alias);
     return alias;
   }
@@ -1052,16 +1086,21 @@ template <class NList> static bool isUndef(const NList &sym) {
   return (sym.n_type & N_TYPE) == N_UNDF && sym.n_value == 0;
 }
 
+template <class NList>
+static bool nonSectionSymbolNeedsSymtab(const NList &sym) {
+  uint8_t type = sym.n_type & N_TYPE;
+  return type != N_INDR && (type != N_ABS || (sym.n_type & N_EXT));
+}
+
 template <class LP>
-void ObjFile::parseSymbols(ArrayRef<typename LP::section> sectionHeaders,
-                           ArrayRef<typename LP::nlist> nList,
-                           const char *strtab, bool subsectionsViaSymbols) {
+void ObjFile::parseSymbolsPrepare(ArrayRef<typename LP::section> sectionHeaders,
+                                  ArrayRef<typename LP::nlist> nList,
+                                  const char *strtab,
+                                  bool subsectionsViaSymbols) {
   using NList = typename LP::nlist;
 
-  // Groups indices of the symbols by the sections that contain them.
   std::vector<std::vector<uint32_t>> symbolsBySection(sections.size());
   symbols.resize(nList.size());
-  SmallVector<unsigned, 32> undefineds;
   for (uint32_t i = 0; i < nList.size(); ++i) {
     const NList &sym = nList[i];
 
@@ -1082,17 +1121,32 @@ void ObjFile::parseSymbols(ArrayRef<typename LP::section> sectionHeaders,
               "] greater than the total number of sections [" +
               Twine(sections.size()) + "]");
       }
-      Subsections &subsections = sections[sym.n_sect - 1]->subsections;
       // parseSections() may have chosen not to parse this section.
-      if (subsections.empty())
+      if (sections[sym.n_sect - 1]->subsections.empty())
         continue;
       symbolsBySection[sym.n_sect - 1].push_back(i);
     } else if (isUndef(sym)) {
-      undefineds.push_back(i);
+      undefineds.push_back({CachedHashStringRef(strtab + sym.n_strx), i});
+    } else if (nonSectionSymbolNeedsSymtab(sym)) {
+      nonSectionSymbols.push_back(
+          {CachedHashStringRef(strtab + sym.n_strx), i});
     } else {
-      symbols[i] = parseNonSectionSymbol(sym, strtab);
+      symbols[i] =
+          parseNonSectionSymbol(sym, CachedHashStringRef(strtab + sym.n_strx));
     }
   }
+
+  auto addDefined = [&](uint32_t symIndex, InputSection *isec, uint64_t value,
+                        uint64_t size) {
+    const NList &sym = nList[symIndex];
+    StringRef name = strtab + sym.n_strx;
+    if (isExternalDefined(sym, isec, name))
+      pendingDefineds.push_back(
+          {CachedHashStringRef(name), symIndex, isec, value, size});
+    else
+      symbols[symIndex] = createDefined(sym, name, isec, value, size,
+                                        forceHidden, /*hashedName=*/nullptr);
+  };
 
   for (size_t i = 0; i < sections.size(); ++i) {
     Subsections &subsections = sections[i]->subsections;
@@ -1118,16 +1172,11 @@ void ObjFile::parseSymbols(ArrayRef<typename LP::section> sectionHeaders,
                 " at misaligned offset");
           continue;
         }
-        symbols[symIndex] =
-            createDefined(sym, name, isec, 0, isec->getSize(), forceHidden);
+        addDefined(symIndex, isec, 0, isec->getSize());
       }
       continue;
     }
     sections[i]->doneSplitting = true;
-
-    auto getSymName = [strtab](const NList& sym) -> StringRef {
-      return StringRef(strtab + sym.n_strx);
-    };
 
     // Calculate symbol sizes and create subsections by splitting the sections
     // along symbol boundaries.
@@ -1139,7 +1188,8 @@ void ObjFile::parseSymbols(ArrayRef<typename LP::section> sectionHeaders,
       // SymbolTable::addDefined() for details.
       if (nList[lhs].n_value == nList[rhs].n_value &&
           nList[lhs].n_type & N_EXT && nList[rhs].n_type & N_EXT)
-        return !(nList[lhs].n_desc & N_WEAK_DEF) && (nList[rhs].n_desc & N_WEAK_DEF);
+        return !(nList[lhs].n_desc & N_WEAK_DEF) &&
+               (nList[rhs].n_desc & N_WEAK_DEF);
       return nList[lhs].n_value < nList[rhs].n_value;
     });
     size_t sameAddrGroupIdx = 0;
@@ -1159,7 +1209,6 @@ void ObjFile::parseSymbols(ArrayRef<typename LP::section> sectionHeaders,
           ++sameAddrGroupIdx;
         }
       }
-      StringRef name = getSymName(sym);
       Subsection &subsec = subsections.back();
       InputSection *isec = subsec.isec;
 
@@ -1182,13 +1231,12 @@ void ObjFile::parseSymbols(ArrayRef<typename LP::section> sectionHeaders,
       if (!subsectionsViaSymbols || symbolOffset == 0 || isInteriorAltEntry ||
           !isa<ConcatInputSection>(isec)) {
         isec->hasAltEntry = symbolOffset != 0;
-        symbols[symIndex] = createDefined(sym, name, isec, symbolOffset,
-                                          symbolSize, forceHidden);
+        addDefined(symIndex, isec, symbolOffset, symbolSize);
         continue;
       }
       auto *concatIsec = cast<ConcatInputSection>(isec);
 
-      auto *nextIsec = make<ConcatInputSection>(*concatIsec);
+      auto *nextIsec = makeThreadLocal<ConcatInputSection>(*concatIsec);
       nextIsec->wasCoalesced = false;
       if (isZeroFill(isec->getFlags())) {
         // Zero-fill sections have NULL data.data() non-zero data.size()
@@ -1201,8 +1249,7 @@ void ObjFile::parseSymbols(ArrayRef<typename LP::section> sectionHeaders,
 
       // By construction, the symbol will be at offset zero in the new
       // subsection.
-      symbols[symIndex] = createDefined(sym, name, nextIsec, /*value=*/0,
-                                        symbolSize, forceHidden);
+      addDefined(symIndex, nextIsec, /*value=*/0, symbolSize);
       // TODO: ld64 appears to preserve the original alignment as well as each
       // subsection's offset from the last aligned address. We should consider
       // emulating that behavior.
@@ -1210,9 +1257,29 @@ void ObjFile::parseSymbols(ArrayRef<typename LP::section> sectionHeaders,
       subsections.push_back({sym.n_value - sectionAddr, nextIsec});
     }
   }
+}
 
-  for (unsigned i : undefineds)
-    symbols[i] = parseNonSectionSymbol(nList[i], strtab);
+// Add this file's symbols to the symbol table. This order is visible in the
+// output, so we process non-section symbols, then section symbols, then
+// undefined symbols.
+template <class LP>
+void ObjFile::parseSymbols(ArrayRef<typename LP::nlist> nList) {
+  for (const PendingSymbol &p : nonSectionSymbols)
+    symbols[p.symIndex] = parseNonSectionSymbol(nList[p.symIndex], p.name);
+  nonSectionSymbols.clear();
+  nonSectionSymbols.shrink_to_fit();
+
+  for (const PendingDefined &p : pendingDefineds) {
+    symbols[p.symIndex] = createDefined(nList[p.symIndex], p.name.val(), p.isec,
+                                        p.value, p.size, forceHidden, &p.name);
+  }
+  pendingDefineds.clear();
+  pendingDefineds.shrink_to_fit();
+
+  for (const PendingSymbol &p : undefineds)
+    symbols[p.symIndex] = parseNonSectionSymbol(nList[p.symIndex], p.name);
+  undefineds.clear();
+  undefineds.shrink_to_fit();
 }
 
 OpaqueFile::OpaqueFile(MemoryBufferRef mb, StringRef segName,
@@ -1269,7 +1336,11 @@ static bool isUnwindSection(const Section &sec) {
          sec.name == section_names::ehFrame;
 }
 
-template <class LP> void ObjFile::parse() {
+// The per-file half of parsing: header checks, sections, and grouping this
+// file's symbols by section. Avoids mutating shared linker state (aside from
+// thread-safe diagnostics such as error()/fatal()), so it can be run for many
+// files at once.
+template <class LP> void ObjFile::parsePrepare() {
   using Header = typename LP::mach_header;
   using SegmentCommand = typename LP::segment_command;
   using SectionHeader = typename LP::section;
@@ -1278,17 +1349,16 @@ template <class LP> void ObjFile::parse() {
   auto *buf = reinterpret_cast<const uint8_t *>(mb.getBufferStart());
   auto *hdr = reinterpret_cast<const Header *>(mb.getBufferStart());
 
-  // If we've already checked the arch, then don't need to check again.
-  if (!compatArch)
-    return;
-  if (!(compatArch = compatWithTargetArch(this, hdr)))
+  // If we've already checked the arch/platform, then don't need to check again.
+  // Otherwise parseFinish() diagnoses a mismatch, so that the diagnostics come
+  // in file order.
+  if (!compatArch || !hasCompatArch(hdr) || !hasCompatPlatform(this))
     return;
 
   // We will resolve LC linker options once all native objects are loaded after
-  // LTO is finished.
-  SmallVector<StringRef, 4> LCLinkerOptions;
-  parseLinkerOptions<LP>(LCLinkerOptions);
-  unprocessedLCLinkerOptions.append(LCLinkerOptions);
+  // LTO is finished. parseFinish() hands them on, so that they end up in file
+  // order no matter how many files this runs for at once.
+  parseLinkerOptions<LP>(lcLinkerOptions);
 
   ArrayRef<SectionHeader> sectionHeaders;
   if (const load_command *cmd = findCommand(hdr, LP::segmentLCType)) {
@@ -1305,12 +1375,47 @@ template <class LP> void ObjFile::parse() {
                           c->nsyms);
     const char *strtab = reinterpret_cast<const char *>(buf) + c->stroff;
     bool subsectionsViaSymbols = hdr->flags & MH_SUBSECTIONS_VIA_SYMBOLS;
+    parseSymbolsPrepare<LP>(sectionHeaders, nList, strtab,
+                            subsectionsViaSymbols);
+  }
+}
+
+// The sequential half of parsing: symbol table insertion, unwind registration,
+// and debug info, running in file order.
+template <class LP> void ObjFile::parseFinish() {
+  using Header = typename LP::mach_header;
+  using SegmentCommand = typename LP::segment_command;
+  using SectionHeader = typename LP::section;
+  using NList = typename LP::nlist;
+
+  auto *buf = reinterpret_cast<const uint8_t *>(mb.getBufferStart());
+  auto *hdr = reinterpret_cast<const Header *>(mb.getBufferStart());
+
+  if (!compatArch)
+    return;
+  if (!(compatArch = compatWithTargetArch(this, hdr)))
+    return;
+
+  unprocessedLCLinkerOptions.append(lcLinkerOptions);
+  lcLinkerOptions.clear();
+
+  ArrayRef<SectionHeader> sectionHeaders;
+  if (const load_command *cmd = findCommand(hdr, LP::segmentLCType)) {
+    auto *c = reinterpret_cast<const SegmentCommand *>(cmd);
+    sectionHeaders = ArrayRef<SectionHeader>{
+        reinterpret_cast<const SectionHeader *>(c + 1), c->nsects};
+  }
+
+  if (const load_command *cmd = findCommand(hdr, LC_SYMTAB)) {
+    auto *c = reinterpret_cast<const symtab_command *>(cmd);
+    ArrayRef<NList> nList(reinterpret_cast<const NList *>(buf + c->symoff),
+                          c->nsyms);
+    bool subsectionsViaSymbols = hdr->flags & MH_SUBSECTIONS_VIA_SYMBOLS;
     if (config->warnMissingSubsectionsViaSymbols && !subsectionsViaSymbols &&
         !sectionHeaders.empty())
       warn(toString(this) + ": missing MH_SUBSECTIONS_VIA_SYMBOLS");
-    parseSymbols<LP>(sectionHeaders, nList, strtab, subsectionsViaSymbols);
+    parseSymbols<LP>(nList);
   }
-
   // The relocations may refer to the symbols, so we parse them after we have
   // parsed all the symbols.
   //
@@ -2648,7 +2753,7 @@ void ArchiveFile::addLazyMembers() {
     // Ignore the I/O error here - will be reported later. An archive with no
     // members at all has nothing to check against.
     if (!err && child != file->child_end()) {
-      Expected<MemoryBufferRef> mbOrErr = child->getMemoryBufferRef();
+      Expected<MemoryBufferRef> mbOrErr = getCachedMemberBuffer(*child);
       if (!mbOrErr) {
         llvm::consumeError(mbOrErr.takeError());
       } else if (identify_magic(mbOrErr->getBuffer()) ==
@@ -2775,10 +2880,27 @@ void ArchiveFile::fetch(const object::Archive::Symbol &sym) {
           toMachOString(sym) + ": " + toString(std::move(e)));
 }
 
+Expected<MemoryBufferRef>
+ArchiveFile::getCachedMemberBuffer(const object::Archive::Child &c) {
+  if (!file->isThin())
+    return c.getMemoryBufferRef();
+
+  // Thin archives have an actual file backing each member.
+  // Cache the getMemoryBufferRef() result so that multiple scans over an
+  // archive don't re-open the same files.
+  auto it = memberBuffers.find(c.getChildOffset());
+  if (it != memberBuffers.end())
+    return it->second;
+  Expected<MemoryBufferRef> mb = c.getMemoryBufferRef();
+  if (mb)
+    memberBuffers.try_emplace(c.getChildOffset(), *mb);
+  return mb;
+}
+
 Expected<InputFile *>
 ArchiveFile::childToObjectFile(const llvm::object::Archive::Child &c,
                                bool lazy) {
-  Expected<MemoryBufferRef> mb = c.getMemoryBufferRef();
+  Expected<MemoryBufferRef> mb = getCachedMemberBuffer(c);
   if (!mb)
     return mb.takeError();
 
@@ -2943,12 +3065,25 @@ static void scanInput(InputFile *file, std::vector<NameEntry *> &hits) {
   }
 }
 
+// Runs the per-file half of parsing that can execute in parallel. See
+// ObjFile::parsePrepare().
+static void prepareInput(InputFile *file) {
+  if (auto *obj = dyn_cast<ObjFile>(file)) {
+    if (target->wordSize == 8)
+      obj->parsePrepare<LP64>();
+    else
+      obj->parsePrepare<ILP32>();
+  }
+}
+
+// Finishes parsing a file and adds it to the symbol table (after
+// prepareInput()).
 static void parseInput(InputFile *file) {
   if (auto *obj = dyn_cast<ObjFile>(file)) {
     if (target->wordSize == 8)
-      obj->parse<LP64>();
+      obj->parseFinish<LP64>();
     else
-      obj->parse<ILP32>();
+      obj->parseFinish<ILP32>();
   } else if (auto *dylib = dyn_cast<DylibFile>(file)) {
     dylib->registerExports();
   } else if (auto *bitcode = dyn_cast<BitcodeFile>(file)) {
@@ -3093,11 +3228,20 @@ void macho::loadInputs() {
     std::vector<InputFile *> loaded =
         markLiveArchiveMembers(files, notLazy, roots, hits);
 
-    // Parse non-lazy files first, then newly loaded lazy files, in input order.
-    TimeTraceScope timeScope("Add symbols");
     llvm::sort(loaded, [](const InputFile *a, const InputFile *b) {
       return a->position < b->position;
     });
+
+    {
+      TimeTraceScope timeScope("Prepare input files");
+      parallelFor(0, notLazy.size() + loaded.size(), [&](size_t i) {
+        prepareInput(i < notLazy.size() ? notLazy[i]
+                                        : loaded[i - notLazy.size()]);
+      });
+    }
+
+    // Add non-lazy files first, then newly loaded lazy files, in input order.
+    TimeTraceScope timeScope("Add symbols");
     for (InputFile *file : notLazy)
       parseInput(file);
     for (InputFile *file : loaded)
@@ -3124,5 +3268,3 @@ void macho::resetLoading() {
   pendingRoots.clear();
   loadingFinished = false;
 }
-
-template void ObjFile::parse<LP64>();
