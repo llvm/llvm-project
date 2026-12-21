@@ -6,7 +6,8 @@
 //
 //===----------------------------------------------------------------------===//
 //
-// Lowers the `rules` of an op (see mlir/IR/OpRules.td) to C++ checks and docs.
+// Turns the `rules` of an op (see mlir/IR/OpRules.td) into C++ checks and
+// Markdown summaries.
 //
 //===----------------------------------------------------------------------===//
 
@@ -45,7 +46,7 @@ class OpRules {
 public:
   explicit OpRules(const Operator &op);
 
-  bool empty() const { return docs.empty(); }
+  bool empty() const { return summaries.empty(); }
 
   /// The checks for the op verifier, in rule order.
   ArrayRef<OpRuleCheck> getChecks() const { return checks; }
@@ -54,7 +55,7 @@ public:
   ArrayRef<OpRuleMethod> getMethods() const { return methods; }
 
   /// One Markdown sentence per rule.
-  ArrayRef<std::string> getDocs() const { return docs; }
+  ArrayRef<std::string> getSummaries() const { return summaries; }
 
   /// The headers required by the type constraints used in the checks.
   ArrayRef<StringRef> getCppIncludes() const { return cppIncludes; }
@@ -62,7 +63,7 @@ public:
 private:
   std::vector<OpRuleCheck> checks;
   std::vector<OpRuleMethod> methods;
-  std::vector<std::string> docs;
+  std::vector<std::string> summaries;
   std::vector<StringRef> cppIncludes;
 };
 } // namespace tblgen

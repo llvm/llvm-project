@@ -241,10 +241,10 @@ static void emitOpRulesDoc(const Operator &op, raw_ostream &os) {
     return;
 
   os << formatv("\n<details><summary>Verification rules ({0})</summary>\n",
-                rules.getDocs().size())
+                rules.getSummaries().size())
      << (allowHugoSpecificFeatures ? "{{% markdown %}}\n" : "\n");
-  for (const std::string &doc : rules.getDocs())
-    os << "- " << doc << "\n";
+  for (const std::string &summary : rules.getSummaries())
+    os << "- " << summary << "\n";
   os << "\n"
      << (allowHugoSpecificFeatures ? "{{% /markdown %}}\n" : "")
      << "</details>\n";

@@ -42,6 +42,7 @@ struct Leaf {
   std::string actual;
 };
 
+/// A node in the condition tree of a rule.
 struct Cond {
   enum class Kind { Leaf, And, Or, Not };
   Kind kind;
@@ -59,7 +60,7 @@ struct Arg {
 } // namespace
 
 //===----------------------------------------------------------------------===//
-// Descriptions and diagnostics
+// Condition trees
 //===----------------------------------------------------------------------===//
 
 /// Joins `items` as "a", "a and b", or "a, b, and c".
@@ -71,41 +72,45 @@ static std::string joinList(ArrayRef<std::string> items,
          items.back();
 }
 
-/// Returns whether `cond` joins its parts with "and" once `negated` is pushed
-/// into it, or std::nullopt if it has a single part.
-static std::optional<bool> joinsWithAnd(const Cond &cond, bool negated) {
+/// How the parts of a condition are joined once its negations are pushed down
+/// to the leaves. A negated And joins with "or" and a negated Or with "and".
+enum class Join { None, And, Or };
+
+static Join getJoin(const Cond &cond, bool negated) {
   if (cond.kind == Cond::Kind::Not)
-    return joinsWithAnd(cond.children[0], !negated);
+    return getJoin(cond.children[0], !negated);
   if (cond.kind == Cond::Kind::Leaf)
-    return std::nullopt;
+    return Join::None;
   if (cond.children.size() == 1)
-    return joinsWithAnd(cond.children[0], negated);
-  return (cond.kind == Cond::Kind::And) != negated;
+    return getJoin(cond.children[0], negated);
+  if (cond.kind == Cond::Kind::And)
+    return negated ? Join::Or : Join::And;
+  return negated ? Join::And : Join::Or;
 }
 
 /// Describes `cond` in Markdown with `negated` pushed down to the leaves.
-/// Built-in leaves read "must be" instead of "is" if `modal` is set.
-static std::string describe(const Cond &cond, bool modal,
+/// Built-in leaves read "must be" instead of "is" if `useMust` is set.
+static std::string describe(const Cond &cond, bool useMust,
                             bool negated = false) {
   if (cond.kind == Cond::Kind::Not)
-    return describe(cond.children[0], modal, !negated);
+    return describe(cond.children[0], useMust, !negated);
   if (cond.kind == Cond::Kind::Leaf) {
     const Leaf &leaf = cond.leaf;
     if (!leaf.summary.empty())
       return negated ? "not (" + leaf.summary + ")" : leaf.summary;
-    StringRef verb = modal ? (negated ? "must not be" : "must be")
-                           : (negated ? "is not" : "is");
+    StringRef verb = useMust ? (negated ? "must not be" : "must be")
+                             : (negated ? "is not" : "is");
     return leaf.subject + " " + verb.str() + " " + joinList(leaf.values, "or");
   }
-  std::optional<bool> isAnd = joinsWithAnd(cond, negated);
+  Join join = getJoin(cond, negated);
   SmallVector<std::string> parts;
   for (const Cond &child : cond.children) {
-    std::string part = describe(child, modal, negated);
-    std::optional<bool> childIsAnd = joinsWithAnd(child, negated);
-    parts.push_back(childIsAnd && childIsAnd != isAnd ? "(" + part + ")"
-                                                      : part);
+    std::string part = describe(child, useMust, negated);
+    Join childJoin = getJoin(child, negated);
+    bool needsParens = childJoin != Join::None && childJoin != join;
+    parts.push_back(needsParens ? "(" + part + ")" : part);
   }
-  return joinList(parts, isAnd.value_or(true) ? "and" : "or");
+  return joinList(parts, join == Join::Or ? "or" : "and");
 }
 
 /// Returns whether `cond` uses a `RuleLeaf`.
@@ -115,18 +120,25 @@ static bool hasRuleLeaf(const Cond &cond) {
   return llvm::any_of(cond.children, hasRuleLeaf);
 }
 
+/// Describes the requirement `cond`. A `RuleLeaf` summary is a statement that
+/// cannot be phrased with "must", so a requirement that uses one reads "is"
+/// throughout.
+static std::string describeRequirement(const Cond &cond) {
+  return describe(cond, /*useMust=*/!hasRuleLeaf(cond));
+}
+
 /// Returns the C++ condition of `cond`.
-static std::string lower(const Cond &cond) {
+static std::string getCppCondition(const Cond &cond) {
   if (cond.kind == Cond::Kind::Leaf)
     return cond.leaf.cond;
   if (cond.kind == Cond::Kind::Not)
-    return "!(" + lower(cond.children[0]) + ")";
+    return "!(" + getCppCondition(cond.children[0]) + ")";
   if (cond.children.size() == 1)
-    return lower(cond.children[0]);
-  SmallVector<std::string> parts = llvm::map_to_vector(cond.children, lower);
-  return "(" +
-         llvm::join(parts, cond.kind == Cond::Kind::And ? " && " : " || ") +
-         ")";
+    return getCppCondition(cond.children[0]);
+  SmallVector<std::string> parts =
+      llvm::map_to_vector(cond.children, getCppCondition);
+  StringRef op = cond.kind == Cond::Kind::And ? " && " : " || ";
+  return "(" + llvm::join(parts, op) + ")";
 }
 
 /// Splits `cond` into the conjuncts that are checked separately.
@@ -134,7 +146,7 @@ static void collectConjuncts(const Cond &cond, std::vector<Cond> &conjuncts,
                              bool negated = false) {
   if (cond.kind == Cond::Kind::Not)
     return collectConjuncts(cond.children[0], conjuncts, !negated);
-  if (!joinsWithAnd(cond, negated).value_or(false)) {
+  if (getJoin(cond, negated) != Join::And) {
     conjuncts.push_back(negated ? Cond{Cond::Kind::Not, {}, {cond}} : cond);
     return;
   }
@@ -153,70 +165,6 @@ static void collectActuals(const Cond &cond,
   StringRef actual = cond.leaf.actual;
   if (!negated && !actual.empty() && !llvm::is_contained(actuals, actual))
     actuals.push_back(actual.str());
-}
-
-//===----------------------------------------------------------------------===//
-// Leaves
-//===----------------------------------------------------------------------===//
-
-/// Returns whether `attr` may be absent.
-static bool isOptional(const Attribute &attr) {
-  return attr.isOptional() && !attr.hasDefaultValue();
-}
-
-/// Returns the guard under which the value of an attribute exists, which is
-/// empty if it always does, and the C++ value.
-static std::pair<std::string, std::string> attrValue(const Arg &arg) {
-  if (isOptional(arg.attr->attr))
-    return {arg.getter + "Attr()", "(*" + arg.getter + "())"};
-  return {"", arg.getter + "()"};
-}
-
-/// Returns `guard && (a || b || ...)` for `conds`.
-static std::string anyOf(StringRef guard, ArrayRef<std::string> conds) {
-  std::string cond =
-      conds.size() == 1 ? conds[0] : "(" + llvm::join(conds, " || ") + ")";
-  return guard.empty() ? cond : ("(" + guard + " && " + cond + ")").str();
-}
-
-/// Returns `name` in backticks, which diagnostics turn into quotes.
-static std::string backticked(StringRef name) {
-  return ("`" + name + "`").str();
-}
-
-/// Returns `"<label>" << <expr>`.
-static std::string streamed(const Twine &label, const Twine &expr) {
-  return "\"" + escapeString(label.str()) + "\" << " + expr.str();
-}
-
-static std::optional<EnumInfo> getEnumInfo(const Record &def) {
-  if (def.isSubClassOf("EnumAttrInfo"))
-    return EnumInfo(def);
-  if (const llvm::RecordVal *field = def.getValue("enum"))
-    if (const auto *init = dyn_cast<llvm::DefInit>(field->getValue()))
-      if (init->getDef()->isSubClassOf("EnumInfo"))
-        return EnumInfo(init->getDef());
-  return std::nullopt;
-}
-
-/// Returns whether `type` is a C++ integer type.
-static bool isIntegerCppType(StringRef type) {
-  type = type.trim();
-  type.consume_front("::");
-  type.consume_front("std::");
-  return llvm::is_contained({"int8_t", "int16_t", "int32_t", "int64_t",
-                             "uint8_t", "uint16_t", "uint32_t", "uint64_t",
-                             "int", "unsigned", "size_t"},
-                            type);
-}
-
-/// Returns whether `arg` is a unit or bool attribute or property.
-static bool isBool(const Arg &arg) {
-  if (arg.attr) {
-    StringRef storage = arg.attr->attr.getBaseAttr().getStorageType();
-    return storage == "::mlir::UnitAttr" || storage == "::mlir::BoolAttr";
-  }
-  return arg.prop && arg.prop->prop.getInterfaceType().trim() == "bool";
 }
 
 //===----------------------------------------------------------------------===//
@@ -251,6 +199,9 @@ private:
   FmtOrigin getOrigin(const Record *def, StringRef purpose) const;
   std::string buildDiagnostic(StringRef message) const;
   const Arg &resolve(StringRef name) const;
+  AttrOrTypeParameter getParameter(const Arg &arg, StringRef argName,
+                                   StringRef paramName) const;
+  EnumCase getEnumCase(const EnumInfo &enumInfo, StringRef name) const;
   void declareMethod(const Record *leafDef);
   Leaf parseLeaf(const Record *def);
   Leaf parseRuleLeaf(const Record *def);
@@ -335,10 +286,9 @@ std::string RuleParser::diagnose(const Cond &conjunct,
     return buildDiagnostic(message);
   if (conjunct.kind == Cond::Kind::Leaf && !conjunct.leaf.errorMessage.empty())
     return buildDiagnostic(conjunct.leaf.errorMessage + when);
+  std::string text = describeRequirement(conjunct) + when;
   if (hasRuleLeaf(conjunct))
-    return buildDiagnostic("failed to verify that " +
-                           describe(conjunct, /*modal=*/false) + when);
-  std::string text = describe(conjunct, /*modal=*/true) + when;
+    return buildDiagnostic("failed to verify that " + text);
   SmallVector<std::string> actuals;
   collectActuals(conjunct, actuals);
   if (actuals.empty())
@@ -358,6 +308,26 @@ const Arg &RuleParser::resolve(StringRef name) const {
   if (it == args.end())
     fail("unknown argument or result '" + name + "'");
   return it->second;
+}
+
+AttrOrTypeParameter RuleParser::getParameter(const Arg &arg, StringRef argName,
+                                             StringRef paramName) const {
+  if (!arg.attr ||
+      !arg.attr->attr.getBaseAttr().getDef().isSubClassOf("AttrDef"))
+    fail("'" + argName + "' is not an attribute defined with AttrDef");
+  AttrDef attrDef(&arg.attr->attr.getBaseAttr().getDef());
+  for (const AttrOrTypeParameter &param : attrDef.getParameters())
+    if (param.getName() == paramName)
+      return param;
+  fail("'" + paramName + "' is not a parameter of '" + argName + "'");
+}
+
+EnumCase RuleParser::getEnumCase(const EnumInfo &enumInfo,
+                                 StringRef name) const {
+  for (const EnumCase &enumCase : enumInfo.getAllCases())
+    if (enumCase.getStr() == name || enumCase.getSymbol() == name)
+      return enumCase;
+  fail("'" + name + "' is not a case of '" + enumInfo.getEnumClassName() + "'");
 }
 
 void RuleParser::declareMethod(const Record *leafDef) {
@@ -405,6 +375,106 @@ Cond RuleParser::parseCond(const Record *pred) {
   return cond;
 }
 
+//===----------------------------------------------------------------------===//
+// Leaves
+//===----------------------------------------------------------------------===//
+
+/// Returns whether `attr` may be absent.
+static bool isOptional(const Attribute &attr) {
+  return attr.isOptional() && !attr.hasDefaultValue();
+}
+
+/// Returns the guard under which the value of an attribute exists, which is
+/// empty if it always does, and the C++ value.
+static std::pair<std::string, std::string> attrValue(const Arg &arg) {
+  if (isOptional(arg.attr->attr))
+    return {arg.getter + "Attr()", "(*" + arg.getter + "())"};
+  return {"", arg.getter + "()"};
+}
+
+/// Returns `guard && (a || b || ...)` for `conds`.
+static std::string anyOf(StringRef guard, ArrayRef<std::string> conds) {
+  std::string cond =
+      conds.size() == 1 ? conds[0] : "(" + llvm::join(conds, " || ") + ")";
+  return guard.empty() ? cond : ("(" + guard + " && " + cond + ")").str();
+}
+
+/// Returns `name` in backticks, which diagnostics turn into quotes.
+static std::string backticked(StringRef name) {
+  return ("`" + name + "`").str();
+}
+
+/// Returns `"<label>" << <expr>`.
+static std::string streamed(const Twine &label, const Twine &expr) {
+  return "\"" + escapeString(label.str()) + "\" << " + expr.str();
+}
+
+static std::optional<EnumInfo> getEnumInfo(const Record &def) {
+  if (def.isSubClassOf("EnumAttrInfo"))
+    return EnumInfo(def);
+  if (const llvm::RecordVal *field = def.getValue("enum"))
+    if (const auto *init = dyn_cast<llvm::DefInit>(field->getValue()))
+      if (init->getDef()->isSubClassOf("EnumInfo"))
+        return EnumInfo(init->getDef());
+  return std::nullopt;
+}
+
+/// Returns whether `type` is a C++ integer type.
+static bool isIntegerCppType(StringRef type) {
+  type = type.trim();
+  type.consume_front("::");
+  type.consume_front("std::");
+  return llvm::is_contained({"int8_t", "int16_t", "int32_t", "int64_t",
+                             "uint8_t", "uint16_t", "uint32_t", "uint64_t",
+                             "int", "unsigned", "size_t"},
+                            type);
+}
+
+/// Returns whether `arg` is a unit or bool attribute or property.
+static bool isBool(const Arg &arg) {
+  if (arg.attr) {
+    StringRef storage = arg.attr->attr.getBaseAttr().getStorageType();
+    return storage == "::mlir::UnitAttr" || storage == "::mlir::BoolAttr";
+  }
+  return arg.prop && arg.prop->prop.getInterfaceType().trim() == "bool";
+}
+
+/// Returns the C++ condition under which `arg` is set, or an empty string if
+/// it is always set.
+static std::string getSetCondition(const Arg &arg) {
+  std::string attr = arg.getter + "Attr()";
+  bool isOptionalAttr = arg.attr && isOptional(arg.attr->attr);
+  if (isBool(arg)) {
+    // An optional BoolAttr reads as std::optional<bool>.
+    if (isOptionalAttr &&
+        arg.attr->attr.getBaseAttr().getStorageType() == "::mlir::BoolAttr")
+      return "(" + attr + " && " + attr + ".getValue())";
+    return arg.getter + "()";
+  }
+  if (isOptionalAttr)
+    return "static_cast<bool>(" + attr + ")";
+  if (arg.prop && arg.prop->prop.getInterfaceType().contains("std::optional<"))
+    return arg.getter + "().has_value()";
+  if (arg.value && arg.value->isOptional())
+    return "static_cast<bool>(" + arg.getter + "())";
+  if (arg.value && arg.value->isVariadic())
+    return "!" + arg.getter + "().empty()";
+  return "";
+}
+
+/// Returns the C++ size of `arg`, or an empty string if it has none.
+static std::string getSize(const Arg &arg) {
+  if (arg.value && arg.value->isVariadic())
+    return arg.getter + "().size()";
+  if (!arg.attr ||
+      !arg.attr->attr.getBaseAttr().getStorageType().ends_with("ArrayAttr"))
+    return "";
+  std::string attr = arg.getter + "Attr()";
+  if (isOptional(arg.attr->attr))
+    return "(" + attr + " ? " + attr + ".size() : 0)";
+  return attr + ".size()";
+}
+
 Leaf RuleParser::parseLeaf(const Record *def) {
   if (def->isSubClassOf("RuleLeaf"))
     return parseRuleLeaf(def);
@@ -425,6 +495,7 @@ Leaf RuleParser::parseRuleLeaf(const Record *def) {
   Leaf leaf;
   leaf.summary = def->getValueAsString("summary").trim().str();
   leaf.errorMessage = def->getValueAsString("errorMessage").trim().str();
+
   StringRef leafMethod = def->getValueAsString("verifyMethodName");
   if (!leafMethod.empty()) {
     if (!methodName.empty() && methodName != leafMethod)
@@ -433,11 +504,11 @@ Leaf RuleParser::parseRuleLeaf(const Record *def) {
     methodName = leafMethod;
     declareMethod(def);
   }
-  leaf.cond = "(" +
-              tgfmtOrFatal(getOrigin(def, "rule leaf predicate"),
-                           def->getValueAsString("predicate").trim(),
-                           getContext(leafMethod)) +
-              ")";
+
+  std::string pred = tgfmtOrFatal(getOrigin(def, "rule leaf predicate"),
+                                  def->getValueAsString("predicate").trim(),
+                                  getContext(leafMethod));
+  leaf.cond = "(" + pred + ")";
   return leaf;
 }
 
@@ -445,58 +516,44 @@ Leaf RuleParser::parseAttrOf(const Record *def, StringRef name) {
   StringRef argName, paramName;
   std::tie(argName, paramName) = name.split('.');
   const Arg &arg = resolve(argName);
+
+  // Find the value to compare and the guard under which it exists.
   std::string guard, value;
   StringRef cppType;
   std::optional<EnumInfo> enumInfo;
   if (!paramName.empty()) {
-    // A parameter of an AttrDef attribute, e.g. `shape.m`.
-    if (!arg.attr ||
-        !arg.attr->attr.getBaseAttr().getDef().isSubClassOf("AttrDef"))
-      fail("'" + argName + "' is not an attribute defined with AttrDef");
-    AttrDef attrDef(&arg.attr->attr.getBaseAttr().getDef());
-    ArrayRef<AttrOrTypeParameter> params = attrDef.getParameters();
-    const auto *param = llvm::find_if(
-        params, [&](const auto &p) { return p.getName() == paramName; });
-    if (param == params.end())
-      fail("'" + paramName + "' is not a parameter of '" + argName + "'");
-    value = arg.getter + "Attr()";
+    AttrOrTypeParameter param = getParameter(arg, argName, paramName);
     if (isOptional(arg.attr->attr))
-      guard = value;
-    value += "." + param->getAccessorName() + "()";
-    cppType = param->getCppType();
+      guard = arg.getter + "Attr()";
+    value = arg.getter + "Attr()." + param.getAccessorName() + "()";
+    cppType = param.getCppType();
   } else if (arg.attr) {
     Attribute attr = arg.attr->attr.getBaseAttr();
-    enumInfo = getEnumInfo(attr.getDef());
     std::tie(guard, value) = attrValue(arg);
     cppType = attr.getReturnType();
+    enumInfo = getEnumInfo(attr.getDef());
   } else if (arg.prop) {
-    enumInfo = getEnumInfo(arg.prop->prop.getDef());
     value = arg.getter + "()";
     cppType = arg.prop->prop.getInterfaceType();
+    enumInfo = getEnumInfo(arg.prop->prop.getDef());
   }
-  bool isAPInt = cppType.contains("APInt");
+  bool isAPInt = !enumInfo && cppType.contains("APInt");
   if (!enumInfo && !isAPInt && !isIntegerCppType(cppType))
     fail("AttrOf expects an enum or integer attribute, property, or "
          "parameter, but got '" +
          name + "'");
+  if (isAPInt)
+    value += ".getSExtValue()";
 
   Leaf leaf;
   leaf.subject = backticked(name);
   SmallVector<std::string> conds;
-  std::vector<EnumCase> cases;
-  if (enumInfo)
-    cases = enumInfo->getAllCases();
   for (StringRef allowed : def->getValueAsListOfStrings("allowedValues")) {
     if (enumInfo) {
-      auto it = llvm::find_if(cases, [&](const EnumCase &c) {
-        return c.getStr() == allowed || c.getSymbol() == allowed;
-      });
-      if (it == cases.end())
-        fail("'" + allowed + "' is not a case of '" +
-             enumInfo->getEnumClassName() + "'");
-      leaf.values.push_back(it->getStr().str());
+      EnumCase enumCase = getEnumCase(*enumInfo, allowed);
+      leaf.values.push_back(enumCase.getStr().str());
       conds.push_back(value + " == " + enumInfo->getQualifiedName() +
-                      "::" + it->getSymbol().str());
+                      "::" + enumCase.getSymbol().str());
       continue;
     }
     int64_t integer;
@@ -504,10 +561,10 @@ Leaf RuleParser::parseAttrOf(const Record *def, StringRef name) {
       fail("'" + allowed + "' is not an integer");
     leaf.values.push_back(std::to_string(integer));
     conds.push_back("static_cast<int64_t>(" + value +
-                    (isAPInt ? ".getSExtValue()" : "") +
-                    ") == " + std::to_string(integer));
+                    ") == " + leaf.values.back());
   }
   leaf.cond = anyOf(guard, conds);
+
   // An absent optional value has nothing to print.
   if (!guard.empty())
     return leaf;
@@ -515,96 +572,71 @@ Leaf RuleParser::parseAttrOf(const Record *def, StringRef name) {
     value = (enumInfo->getCppNamespace() +
              "::" + enumInfo->getSymbolToStringFnName() + "(" + value + ")")
                 .str();
-  else if (isAPInt)
-    value += ".getSExtValue()";
   leaf.actual = streamed("'" + name + "' = ", value);
   return leaf;
 }
 
 Leaf RuleParser::parseIsSet(StringRef name, const Arg &arg) const {
-  bool isFlag = isBool(arg);
   Leaf leaf;
-  leaf.subject = backticked(name);
-  leaf.values = {isFlag ? "set" : "present"};
-  if (isFlag) {
-    leaf.cond = arg.getter + "()";
-    // An optional BoolAttr reads as std::optional<bool>.
-    if (arg.attr && isOptional(arg.attr->attr) &&
-        arg.attr->attr.getBaseAttr().getStorageType() == "::mlir::BoolAttr")
-      leaf.cond =
-          "(" + arg.getter + "Attr() && " + arg.getter + "Attr().getValue())";
-  } else if (arg.attr && isOptional(arg.attr->attr)) {
-    leaf.cond = "static_cast<bool>(" + arg.getter + "Attr())";
-  } else if (arg.prop &&
-             arg.prop->prop.getInterfaceType().contains("std::optional<")) {
-    leaf.cond = arg.getter + "().has_value()";
-  } else if (arg.value && arg.value->isOptional()) {
-    leaf.cond = "static_cast<bool>(" + arg.getter + "())";
-  } else if (arg.value && arg.value->isVariadic()) {
-    leaf.cond = "!" + arg.getter + "().empty()";
-  } else {
+  leaf.cond = getSetCondition(arg);
+  if (leaf.cond.empty())
     fail("IsSet expects a bool or optional argument, or a variadic operand or "
          "result, but got '" +
          name + "'");
-  }
+  leaf.subject = backticked(name);
+  leaf.values = {isBool(arg) ? "set" : "present"};
   return leaf;
 }
 
 Leaf RuleParser::parseHasType(const Record *def, StringRef name,
                               const Arg &arg) {
+  bool isTypeAttr = arg.attr && arg.attr->attr.getBaseAttr().isTypeAttr();
+  if (!isTypeAttr && !(arg.value && !arg.value->isVariadic()))
+    fail("HasType expects a type attribute or a non-variadic operand or "
+         "result, but got '" +
+         name + "'");
+
+  // Find the type to check and the guard under which it exists.
   Leaf leaf;
-  std::string guard, type, label;
-  if (arg.attr && arg.attr->attr.getBaseAttr().isTypeAttr()) {
+  std::string guard, type;
+  if (isTypeAttr) {
     std::tie(guard, type) = attrValue(arg);
     leaf.subject = backticked(name);
-    label = "'" + name.str() + "' = ";
-  } else if (arg.value && !arg.value->isVariadic()) {
+  } else {
     if (arg.value->isOptional())
       guard = arg.getter + "()";
     type = arg.getter + "().getType()";
     leaf.subject = "the type of " + backticked(name);
-    label = "'" + name.str() + "' of type ";
-  } else {
-    fail("HasType expects a type attribute or a non-variadic operand or "
-         "result, but got '" +
-         name + "'");
   }
+
   SmallVector<std::string> conds;
   for (const Record *typeDef : def->getValueAsListOfDefs("allowedTypes")) {
     Constraint constraint(typeDef);
     FmtContext typeCtx;
     typeCtx.withSelf(type);
-    conds.push_back(
-        "(" +
+    std::string cond =
         tgfmtOrFatal(getConstraintFmtOrigin(constraint, op, "type constraint"),
-                     constraint.getConditionTemplate(), typeCtx) +
-        ")");
+                     constraint.getConditionTemplate(), typeCtx);
+    conds.push_back("(" + cond + ")");
     leaf.values.push_back(constraint.getSummary().str());
     cppIncludes.insert_range(constraint.getCppIncludes());
   }
   leaf.cond = anyOf(guard, conds);
+
+  // An absent optional value has nothing to print.
   if (guard.empty())
-    leaf.actual = streamed(label, type);
+    leaf.actual =
+        streamed("'" + name + (isTypeAttr ? "' = " : "' of type "), type);
   return leaf;
 }
 
 Leaf RuleParser::parseSizeInRange(const Record *def, StringRef name,
                                   const Arg &arg) const {
-  std::string size;
-  if (arg.value && arg.value->isVariadic()) {
-    size = arg.getter + "().size()";
-  } else if (arg.attr &&
-             arg.attr->attr.getBaseAttr().getStorageType().ends_with(
-                 "ArrayAttr")) {
-    std::string attr = arg.getter + "Attr()";
-    size = isOptional(arg.attr->attr)
-               ? "(" + attr + " ? " + attr + ".size() : 0)"
-               : attr + ".size()";
-  } else {
+  std::string size = getSize(arg);
+  if (size.empty())
     fail("SizeInRange expects a variadic operand or result or an array "
          "attribute, but got '" +
          name + "'");
-  }
   size = "static_cast<int64_t>(" + size + ")";
   std::string min = std::to_string(def->getValueAsInt("minSize"));
   std::string max = std::to_string(def->getValueAsInt("maxSize"));
@@ -632,17 +664,21 @@ OpRules::OpRules(const Operator &op) {
   RuleParser parser(op);
   for (const Record *rule : op.getDef().getValueAsListOfDefs("rules")) {
     parser.beginRule(rule);
-    std::optional<Cond> cond;
-    if (rule->isSubClassOf("When"))
-      cond = parser.parseCond(rule->getValueAsDef("condition"));
-    else if (!rule->isSubClassOf("Require"))
+    bool isWhen = rule->isSubClassOf("When");
+    if (!isWhen && !rule->isSubClassOf("Require"))
       parser.fail("'" + rule->getType()->getAsString() + "' is not a rule");
+
+    // Both kinds of rules have a requirement, and a When also has a condition.
+    std::optional<Cond> cond;
+    if (isWhen)
+      cond = parser.parseCond(rule->getValueAsDef("condition"));
     Cond req = parser.parseCond(rule->getValueAsDef("requirement"));
 
-    std::string when = cond ? " when " + describe(*cond, /*modal=*/false) : "";
-    std::string doc = describe(req, /*modal=*/!hasRuleLeaf(req)) + when + ".";
-    doc[0] = llvm::toUpper(doc[0]);
-    docs.push_back(std::move(doc));
+    std::string when =
+        cond ? " when " + describe(*cond, /*useMust=*/false) : "";
+    std::string summary = describeRequirement(req) + when + ".";
+    summary[0] = llvm::toUpper(summary[0]);
+    summaries.push_back(std::move(summary));
 
     // A rule that uses a deferred leaf is checked by the method of that leaf.
     OpRuleMethod *method = parser.getMethod();
@@ -651,10 +687,10 @@ OpRules::OpRules(const Operator &op) {
     collectConjuncts(req, conjuncts);
     for (const Cond &conjunct : conjuncts) {
       std::string failCondition = conjunct.kind == Cond::Kind::Not
-                                      ? lower(conjunct.children[0])
-                                      : "!(" + lower(conjunct) + ")";
+                                      ? getCppCondition(conjunct.children[0])
+                                      : "!(" + getCppCondition(conjunct) + ")";
       if (cond)
-        failCondition = lower(*cond) + " && " + failCondition;
+        failCondition = getCppCondition(*cond) + " && " + failCondition;
       target.push_back(
           {std::move(failCondition), parser.diagnose(conjunct, when)});
     }
