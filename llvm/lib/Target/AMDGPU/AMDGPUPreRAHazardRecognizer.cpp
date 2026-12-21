@@ -15,6 +15,9 @@
 #include "AMDGPUPreRAHazardRecognizer.h"
 #include "AMDGPU.h"
 #include "GCNSubtarget.h"
+#include "llvm/ADT/DenseMap.h"
+#include "llvm/ADT/PostOrderIterator.h"
+#include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/CodeGen/LiveIntervals.h"
 #include "llvm/CodeGen/MachineDominators.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
@@ -32,6 +35,9 @@ class AMDGPUPreRAHazardRecognizer {
   LiveIntervals *LIS;
   MachineDominatorTree *MDT;
 
+  bool mayWriteLDS(const MachineInstr &MI, bool TgSplit) const;
+  SmallPtrSet<const MachineBasicBlock *, 16>
+  getCleanLDSOnEntry(MachineFunction &MF, bool TgSplit) const;
   bool handleAsyncLDSLoadStore(MachineInstr &MI, Register &SavedExec) const;
 
 public:
@@ -188,6 +194,65 @@ bool AMDGPUPreRAHazardRecognizer::handleAsyncLDSLoadStore(
   return true;
 }
 
+bool AMDGPUPreRAHazardRecognizer::mayWriteLDS(const MachineInstr &MI,
+                                              bool TgSplit) const {
+  if (MI.isCall() || MI.isInlineAsm())
+    return true;
+  if (!MI.mayStore())
+    return false;
+  return TII->isDS(MI) ||
+         (TII->isFLAT(MI) && TII->mayAccessLDSThroughFlat(MI, TgSplit));
+}
+
+// Returns the blocks entered with no LDS write pending along any path, given
+// that a flush is placed before each async LDS access reached with a pending
+// write. The function entry is assumed to have a pending write.
+SmallPtrSet<const MachineBasicBlock *, 16>
+AMDGPUPreRAHazardRecognizer::getCleanLDSOnEntry(MachineFunction &MF,
+                                                bool TgSplit) const {
+  auto IsDirtyOnExit = [&](const MachineBasicBlock &MBB, bool Dirty) {
+    for (const MachineInstr &MI : MBB) {
+      if (Dirty && isAsyncLDSLoadStore(MI))
+        Dirty = false;
+      else if (!Dirty)
+        Dirty = mayWriteLDS(MI, TgSplit);
+    }
+    return Dirty;
+  };
+
+  // Exit state of each block for a dirty and for a clean entry.
+  ReversePostOrderTraversal<MachineFunction *> RPOT(&MF);
+  DenseMap<const MachineBasicBlock *, std::pair<bool, bool>> DirtyOnExit;
+  SmallPtrSet<const MachineBasicBlock *, 16> Clean;
+  for (MachineBasicBlock *MBB : RPOT) {
+    DirtyOnExit[MBB] = {IsDirtyOnExit(*MBB, true), IsDirtyOnExit(*MBB, false)};
+    if (MBB != &MF.front())
+      Clean.insert(MBB);
+  }
+
+  // Start with every block but the entry clean and drop the blocks reachable
+  // from a dirty exit until nothing changes.
+  bool Changed = true;
+  while (Changed) {
+    Changed = false;
+    for (MachineBasicBlock *MBB : RPOT) {
+      if (!Clean.contains(MBB))
+        continue;
+      for (const MachineBasicBlock *Pred : MBB->predecessors()) {
+        auto It = DirtyOnExit.find(Pred);
+        if (It == DirtyOnExit.end())
+          continue; // Unreachable.
+        if (Clean.contains(Pred) ? It->second.second : It->second.first) {
+          Clean.erase(MBB);
+          Changed = true;
+          break;
+        }
+      }
+    }
+  }
+  return Clean;
+}
+
 bool AMDGPUPreRAHazardRecognizer::run(MachineFunction &MF, LiveIntervals *LIS,
                                       MachineDominatorTree *MDT) {
   ST = &MF.getSubtarget<GCNSubtarget>();
@@ -204,12 +269,14 @@ bool AMDGPUPreRAHazardRecognizer::run(MachineFunction &MF, LiveIntervals *LIS,
   bool TgSplit =
       ST->hasTgSplitSupport() && AMDGPU::isTgSplitEnabled(MF.getFunction());
   bool Changed = false;
+  SmallPtrSet<const MachineBasicBlock *, 16> CleanOnEntry =
+      getCleanLDSOnEntry(MF, TgSplit);
 
   for (MachineFunction::iterator BI = MF.begin(), BE = MF.end(); BI != BE;
        ++BI) {
     MachineBasicBlock *MBB = &*BI;
     Register SavedExec;
-    bool DirtyLDS = true; // It is dirty if we had DS store or do not know.
+    bool DirtyLDS = !CleanOnEntry.contains(MBB);
     for (MachineBasicBlock::iterator I = MBB->begin(), E = MBB->end(); I != E;
          ++I) {
       if (DirtyLDS && handleAsyncLDSLoadStore(*I, SavedExec)) {
@@ -222,9 +289,8 @@ bool AMDGPUPreRAHazardRecognizer::run(MachineFunction &MF, LiveIntervals *LIS,
         BI = MBB->getIterator();
         continue;
       }
-      if (!DirtyLDS && I->mayStore())
-        DirtyLDS = TII->isDS(*I) || (TII->isFLAT(*I) &&
-                                     TII->mayAccessLDSThroughFlat(*I, TgSplit));
+      if (!DirtyLDS)
+        DirtyLDS = mayWriteLDS(*I, TgSplit);
     }
   }
 

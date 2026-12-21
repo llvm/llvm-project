@@ -32,19 +32,13 @@ define amdgpu_kernel void @loop_no_lds_store(ptr addrspace(1) %g, ptr addrspace(
 ; SDAG-NEXT:    s_mov_b32 s4, 0
 ; SDAG-NEXT:  .LBB0_1: ; %loop
 ; SDAG-NEXT:    ; =>This Inner Loop Header: Depth=1
-; SDAG-NEXT:    s_mov_b32 s5, exec_lo
 ; SDAG-NEXT:    s_wait_xcnt 0x0
 ; SDAG-NEXT:    v_mov_b32_e32 v2, s2
-; SDAG-NEXT:    s_mov_b32 exec_lo, 63
-; SDAG-NEXT:    v_mov_b32_e32 v3, 0
-; SDAG-NEXT:    ds_or_b32 v3, v3
-; SDAG-NEXT:    s_mov_b32 exec_lo, s5
-; SDAG-NEXT:    s_wait_dscnt 0x0
-; SDAG-NEXT:    global_load_async_to_lds_b32 v2, v0, s[0:1] offset:4
-; SDAG-NEXT:    ds_load_b32 v3, v2
 ; SDAG-NEXT:    s_add_co_i32 s4, s4, 1
 ; SDAG-NEXT:    s_add_co_i32 s2, s2, 4
 ; SDAG-NEXT:    s_cmp_lt_i32 s4, s3
+; SDAG-NEXT:    global_load_async_to_lds_b32 v2, v0, s[0:1] offset:4
+; SDAG-NEXT:    ds_load_b32 v3, v2
 ; SDAG-NEXT:    s_wait_dscnt 0x0
 ; SDAG-NEXT:    v_add_nc_u32_e32 v1, v1, v3
 ; SDAG-NEXT:    s_cbranch_scc1 .LBB0_1
@@ -74,18 +68,12 @@ define amdgpu_kernel void @loop_no_lds_store(ptr addrspace(1) %g, ptr addrspace(
 ; GISEL-NEXT:    s_mov_b32 s5, 0
 ; GISEL-NEXT:  .LBB0_1: ; %loop
 ; GISEL-NEXT:    ; =>This Inner Loop Header: Depth=1
-; GISEL-NEXT:    s_mov_b32 s6, exec_lo
 ; GISEL-NEXT:    s_wait_xcnt 0x0
 ; GISEL-NEXT:    v_mov_b32_e32 v1, s2
-; GISEL-NEXT:    s_mov_b32 exec_lo, 63
-; GISEL-NEXT:    v_mov_b32_e32 v2, 0
-; GISEL-NEXT:    ds_or_b32 v2, v2
-; GISEL-NEXT:    s_mov_b32 exec_lo, s6
-; GISEL-NEXT:    s_wait_dscnt 0x0
-; GISEL-NEXT:    global_load_async_to_lds_b32 v1, v0, s[0:1] offset:4
-; GISEL-NEXT:    ds_load_b32 v2, v1
 ; GISEL-NEXT:    s_add_co_i32 s5, s5, 1
 ; GISEL-NEXT:    s_add_co_u32 s2, s2, 4
+; GISEL-NEXT:    global_load_async_to_lds_b32 v1, v0, s[0:1] offset:4
+; GISEL-NEXT:    ds_load_b32 v2, v1
 ; GISEL-NEXT:    s_wait_dscnt 0x0
 ; GISEL-NEXT:    v_readfirstlane_b32 s6, v2
 ; GISEL-NEXT:    s_add_co_i32 s4, s4, s6
@@ -433,12 +421,6 @@ define amdgpu_kernel void @diamond_no_lds_store(ptr addrspace(1) %g, ptr addrspa
 ; SDAG-NEXT:    s_wait_storecnt 0x0
 ; SDAG-NEXT:    s_wait_xcnt 0x0
 ; SDAG-NEXT:    v_dual_mov_b32 v0, 0 :: v_dual_mov_b32 v1, s2
-; SDAG-NEXT:    s_mov_b32 s2, exec_lo
-; SDAG-NEXT:    s_mov_b32 exec_lo, 63
-; SDAG-NEXT:    v_mov_b32_e32 v2, 0
-; SDAG-NEXT:    ds_or_b32 v2, v2
-; SDAG-NEXT:    s_mov_b32 exec_lo, s2
-; SDAG-NEXT:    s_wait_dscnt 0x0
 ; SDAG-NEXT:    global_store_async_from_lds_b32 v0, v1, s[0:1]
 ; SDAG-NEXT:    s_endpgm
 ;
@@ -473,12 +455,6 @@ define amdgpu_kernel void @diamond_no_lds_store(ptr addrspace(1) %g, ptr addrspa
 ; GISEL-NEXT:    s_wait_storecnt 0x0
 ; GISEL-NEXT:    s_wait_xcnt 0x0
 ; GISEL-NEXT:    v_dual_mov_b32 v0, s2 :: v_dual_mov_b32 v1, 0
-; GISEL-NEXT:    s_mov_b32 s2, exec_lo
-; GISEL-NEXT:    s_mov_b32 exec_lo, 63
-; GISEL-NEXT:    v_mov_b32_e32 v2, 0
-; GISEL-NEXT:    ds_or_b32 v2, v2
-; GISEL-NEXT:    s_mov_b32 exec_lo, s2
-; GISEL-NEXT:    s_wait_dscnt 0x0
 ; GISEL-NEXT:    global_store_async_from_lds_b32 v1, v0, s[0:1]
 ; GISEL-NEXT:    s_endpgm
 entry:
@@ -509,17 +485,17 @@ define amdgpu_kernel void @call_between(ptr addrspace(1) %g, ptr addrspace(3) %l
 ; SDAG-NEXT:    v_nop
 ; SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
 ; SDAG-NEXT:    s_load_b96 s[36:38], s[4:5], 0x24 nv
-; SDAG-NEXT:    s_mov_b64 s[10:11], s[6:7]
-; SDAG-NEXT:    s_mov_b32 s6, exec_lo
+; SDAG-NEXT:    s_mov_b32 s33, exec_lo
 ; SDAG-NEXT:    s_mov_b32 s32, 0
 ; SDAG-NEXT:    s_wait_kmcnt 0x0
 ; SDAG-NEXT:    v_dual_mov_b32 v40, 0 :: v_dual_mov_b32 v41, s38
 ; SDAG-NEXT:    s_mov_b32 exec_lo, 63
 ; SDAG-NEXT:    v_mov_b32_e32 v1, 0
 ; SDAG-NEXT:    ds_or_b32 v1, v1
-; SDAG-NEXT:    s_mov_b32 exec_lo, s6
+; SDAG-NEXT:    s_mov_b32 exec_lo, s33
 ; SDAG-NEXT:    s_wait_dscnt 0x0
 ; SDAG-NEXT:    global_load_async_to_lds_b32 v41, v40, s[36:37]
+; SDAG-NEXT:    s_mov_b64 s[10:11], s[6:7]
 ; SDAG-NEXT:    s_get_pc_i64 s[6:7]
 ; SDAG-NEXT:    s_add_nc_u64 s[6:7], s[6:7], ext@gotpcrel+4
 ; SDAG-NEXT:    v_mov_b32_e32 v31, v0
@@ -530,6 +506,11 @@ define amdgpu_kernel void @call_between(ptr addrspace(1) %g, ptr addrspace(3) %l
 ; SDAG-NEXT:    s_mov_b64 s[6:7], s[2:3]
 ; SDAG-NEXT:    s_wait_kmcnt 0x0
 ; SDAG-NEXT:    s_swap_pc_i64 s[30:31], s[12:13]
+; SDAG-NEXT:    s_mov_b32 exec_lo, 63
+; SDAG-NEXT:    v_mov_b32_e32 v0, 0
+; SDAG-NEXT:    ds_or_b32 v0, v0
+; SDAG-NEXT:    s_mov_b32 exec_lo, s33
+; SDAG-NEXT:    s_wait_dscnt 0x0
 ; SDAG-NEXT:    global_load_async_to_lds_b32 v41, v40, s[36:37] offset:4
 ; SDAG-NEXT:    s_endpgm
 ;
@@ -540,17 +521,17 @@ define amdgpu_kernel void @call_between(ptr addrspace(1) %g, ptr addrspace(3) %l
 ; GISEL-NEXT:    v_nop
 ; GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
 ; GISEL-NEXT:    s_load_b96 s[36:38], s[4:5], 0x24 nv
-; GISEL-NEXT:    s_mov_b64 s[10:11], s[6:7]
-; GISEL-NEXT:    s_mov_b32 s6, exec_lo
+; GISEL-NEXT:    s_mov_b32 s33, exec_lo
 ; GISEL-NEXT:    s_mov_b32 s32, 0
 ; GISEL-NEXT:    s_wait_kmcnt 0x0
 ; GISEL-NEXT:    v_dual_mov_b32 v41, 0 :: v_dual_mov_b32 v40, s38
 ; GISEL-NEXT:    s_mov_b32 exec_lo, 63
 ; GISEL-NEXT:    v_mov_b32_e32 v1, 0
 ; GISEL-NEXT:    ds_or_b32 v1, v1
-; GISEL-NEXT:    s_mov_b32 exec_lo, s6
+; GISEL-NEXT:    s_mov_b32 exec_lo, s33
 ; GISEL-NEXT:    s_wait_dscnt 0x0
 ; GISEL-NEXT:    global_load_async_to_lds_b32 v40, v41, s[36:37]
+; GISEL-NEXT:    s_mov_b64 s[10:11], s[6:7]
 ; GISEL-NEXT:    s_get_pc_i64 s[6:7]
 ; GISEL-NEXT:    s_add_nc_u64 s[6:7], s[6:7], ext@gotpcrel+4
 ; GISEL-NEXT:    v_mov_b32_e32 v31, v0
@@ -562,6 +543,11 @@ define amdgpu_kernel void @call_between(ptr addrspace(1) %g, ptr addrspace(3) %l
 ; GISEL-NEXT:    s_mov_b64 s[6:7], s[2:3]
 ; GISEL-NEXT:    s_wait_kmcnt 0x0
 ; GISEL-NEXT:    s_swap_pc_i64 s[30:31], s[12:13]
+; GISEL-NEXT:    s_mov_b32 exec_lo, 63
+; GISEL-NEXT:    v_mov_b32_e32 v0, 0
+; GISEL-NEXT:    ds_or_b32 v0, v0
+; GISEL-NEXT:    s_mov_b32 exec_lo, s33
+; GISEL-NEXT:    s_wait_dscnt 0x0
 ; GISEL-NEXT:    global_load_async_to_lds_b32 v40, v41, s[36:37] offset:4
 ; GISEL-NEXT:    s_endpgm
 entry:
@@ -592,6 +578,12 @@ define amdgpu_kernel void @inline_asm_between(ptr addrspace(1) %g, ptr addrspace
 ; GCN-NEXT:    ;;#ASMSTART
 ; GCN-NEXT:    ; maybe lds store
 ; GCN-NEXT:    ;;#ASMEND
+; GCN-NEXT:    s_wait_xcnt 0x0
+; GCN-NEXT:    s_mov_b32 exec_lo, 63
+; GCN-NEXT:    v_mov_b32_e32 v2, 0
+; GCN-NEXT:    ds_or_b32 v2, v2
+; GCN-NEXT:    s_mov_b32 exec_lo, s2
+; GCN-NEXT:    s_wait_dscnt 0x0
 ; GCN-NEXT:    global_load_async_to_lds_b32 v1, v0, s[0:1] offset:4
 ; GCN-NEXT:    s_endpgm
 entry:
