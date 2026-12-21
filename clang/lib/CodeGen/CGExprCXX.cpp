@@ -1392,7 +1392,8 @@ static RValue EmitNewDeleteCall(CodeGenFunction &CGF,
   /// We model such elidable calls with the 'builtin' attribute.
   llvm::Function *Fn = dyn_cast<llvm::Function>(CalleePtr);
   UnsignedOrNone AlignArg = std::nullopt;
-  if (CalleeDecl->isReplaceableGlobalAllocationFunction(&AlignArg)) {
+  if (CalleeDecl->isReplaceableGlobalAllocationFunction(&AlignArg)
+      && !CGF.getLangOpts().NoBuiltin) {
     auto &Ctx = CallOrInvoke->getContext();
     llvm::AllocFnKind AK = llvm::AllocFnKind::Unknown;
     OverloadedOperatorKind Op = CalleeDecl->getOverloadedOperator();
