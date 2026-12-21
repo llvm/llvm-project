@@ -220,8 +220,6 @@ public:
           is_terminal_entry(_is_terminal_entry), column(_column),
           file_idx(_file_idx) {}
 
-    int bsearch_compare(const void *key, const void *arrmem);
-
     void Clear() {
       file_addr = LLDB_INVALID_ADDRESS;
       line = 0;

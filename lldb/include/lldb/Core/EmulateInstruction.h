@@ -10,7 +10,6 @@
 #define LLDB_CORE_EMULATEINSTRUCTION_H
 
 #include <optional>
-#include <string>
 
 #include "lldb/Core/Address.h"
 #include "lldb/Core/Opcode.h"
@@ -424,9 +423,6 @@ public:
                               const Address &inst_addr, Target *target);
 
   virtual bool CreateFunctionEntryUnwind(UnwindPlan &unwind_plan);
-
-  static const char *TranslateRegister(lldb::RegisterKind reg_kind,
-                                       uint32_t reg_num, std::string &reg_name);
 
   // RegisterInfo variants
   std::optional<RegisterValue> ReadRegister(const RegisterInfo &reg_info);

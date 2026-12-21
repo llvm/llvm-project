@@ -159,8 +159,6 @@ public:
 
   CompilerType GetFunctionArgumentAtIndex(const size_t index) const;
 
-  bool IsVariadicFunctionType() const;
-
   bool IsFunctionPointerType() const;
 
   bool IsMemberFunctionPointerType() const;

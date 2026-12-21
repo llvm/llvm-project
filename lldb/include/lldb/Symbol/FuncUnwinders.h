@@ -87,11 +87,6 @@ public:
 
   std::shared_ptr<const UnwindPlan> GetSymbolFileUnwindPlan(Thread &thread);
 
-  std::shared_ptr<const UnwindPlan> GetArchDefaultUnwindPlan(Thread &thread);
-
-  std::shared_ptr<const UnwindPlan>
-  GetArchDefaultAtFuncEntryUnwindPlan(Thread &thread);
-
 private:
   lldb::UnwindAssemblySP GetUnwindAssemblyProfiler(Target &target);
 

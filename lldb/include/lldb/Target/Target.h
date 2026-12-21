@@ -1792,8 +1792,6 @@ public:
     friend class Target;
   };
 
-  void RegisterInternalStopHooks();
-
   typedef std::shared_ptr<StopHook> StopHookSP;
 
   // Target Hooks

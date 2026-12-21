@@ -80,8 +80,6 @@ public:
   ~Instrumenter();
 
 private:
-  void UpdateBoundary();
-
   llvm::StringRef m_pretty_func;
 
   /// Whether this function call was the one crossing the API boundary.
