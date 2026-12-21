@@ -1,7 +1,10 @@
-// RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu %s -DVARIANT -emit-llvm \
-// RUN:   -fodr-type-check -o - | FileCheck %s --check-prefix=HASH
 // RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu %s -emit-llvm \
-// RUN:   -fodr-type-check -o - | FileCheck %s --check-prefix=HASH
+// RUN:   -fodr-type-check -o %t.base.ll
+// RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu %s -DVARIANT -emit-llvm \
+// RUN:   -fodr-type-check -o %t.variant.ll
+// RUN: cat %t.base.ll %t.variant.ll | FileCheck %s --check-prefix=HASH \
+// RUN:   --implicit-check-not='!{!"_ZN14OdrTypeMembers12static_valueE"' \
+// RUN:   --implicit-check-not='!{!"_ZNK14OdrTypeMembers6methodEv"'
 // RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu %s -std=c++17 -emit-llvm \
 // RUN:   -fodr-type-check -o - | grep '_ZTS24OdrStaticMemberReference' > %t.cxx17
 // RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu %s -std=c++20 -emit-llvm \
@@ -41,8 +44,7 @@ struct OdrStaticMemberReference {
 #endif
 
 // Changing static data members and methods must not change the type hash.
-// HASH-NOT: !{!"_ZN14OdrTypeMembers12static_valueE"
-// HASH-NOT: !{!"_ZNK14OdrTypeMembers6methodEv"
-// HASH: !{{[0-9]+}} = !{!"_ZTS14OdrTypeMembers", !"{{[^"]+}}", i32 {{[0-9]+}}, i32 -605673757, !""}
-// HASH-NOT: !{!"_ZN14OdrTypeMembers12static_valueE"
-// HASH-NOT: !{!"_ZNK14OdrTypeMembers6methodEv"
+// HASH-LABEL: ; ModuleID =
+// HASH: !{{[0-9]+}} = !{!"_ZTS14OdrTypeMembers", !"{{[^"]+}}", i32 {{[0-9]+}}, i32 [[H:-?[0-9]+]], !""}
+// HASH-LABEL: ; ModuleID =
+// HASH: !{{[0-9]+}} = !{!"_ZTS14OdrTypeMembers", !"{{[^"]+}}", i32 {{[0-9]+}}, i32 [[H]], !""}
