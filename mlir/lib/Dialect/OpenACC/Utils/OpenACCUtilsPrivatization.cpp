@@ -24,8 +24,7 @@ bool acc::collectPassThroughResults(Operation *user, Value operand,
                                     SmallVectorImpl<Value> &results) {
   if (auto yieldOp = dyn_cast<acc::YieldOp>(user)) {
     if (auto reductionInitOp =
-            dyn_cast<acc::ReductionInitOp>(user->getParentOp());
-        reductionInitOp) {
+            dyn_cast_or_null<acc::ReductionInitOp>(user->getParentOp())) {
       assert(yieldOp.getNumOperands() == 1 &&
              "expected acc.reduction_init to yield exactly one operand");
       if (yieldOp.getOperand(0) == operand) {
