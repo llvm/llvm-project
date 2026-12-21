@@ -961,9 +961,16 @@ bool AMDGPUTargetLowering::isFAbsFree(EVT VT) const {
 
 bool AMDGPUTargetLowering::isFNegFree(EVT VT) const {
   assert(VT.isFloatingPoint());
+
   // Report this based on the end legalized type.
-  VT = VT.getScalarType();
-  return VT == MVT::f32 || VT == MVT::f64 || VT == MVT::f16 || VT == MVT::bf16;
+  EVT EltVT = VT.getScalarType();
+
+  // Without legal f16, a vector fneg is lowered to an integer xor of the packed
+  // value.
+  if (EltVT == MVT::f16)
+    return !VT.isVector() || isTypeLegal(MVT::f16);
+
+  return EltVT == MVT::f32 || EltVT == MVT::f64 || EltVT == MVT::bf16;
 }
 
 bool AMDGPUTargetLowering:: storeOfVectorConstantIsCheap(bool IsZero, EVT MemVT,
