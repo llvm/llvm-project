@@ -1697,7 +1697,8 @@ bool RISCVInstructionSelector::select(MachineInstr &MI) {
       return false;
     }
 
-    return selectAddr(MI, GV->isDSOLocal(), GV->hasExternalWeakLinkage());
+    return selectAddr(MI, TM.shouldAssumeDSOLocal(GV),
+                      GV->hasExternalWeakLinkage());
   }
   case TargetOpcode::G_JUMP_TABLE:
   case TargetOpcode::G_CONSTANT_POOL:
@@ -2464,6 +2465,10 @@ bool RISCVInstructionSelector::selectFPCompare(MachineInstr &MI) const {
   Register DstReg = CmpMI.getReg(0);
   Register LHS = CmpMI.getLHSReg();
   Register RHS = CmpMI.getRHSReg();
+
+  // Vector compares are selected by the imported patterns.
+  if (MRI->getType(LHS).isVector())
+    return false;
 
   unsigned Size = MRI->getType(LHS).getSizeInBits();
   assert((Size == 16 || Size == 32 || Size == 64) && "Unexpected size");

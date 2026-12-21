@@ -64,8 +64,10 @@ static void applyNoFPClassAttr(AnyValue &V, FPClassTest NoFPClass) {
 }
 
 static void applyNonNullAttr(AnyValue &V, unsigned AS, const DataLayout &DL) {
-  if (V.isPointer() && V.asPointer().isNullPtr(AS, DL))
-    V = AnyValue::poison();
+  forEachScalarValue(V, [AS, &DL](AnyValue &Scalar) {
+    if (Scalar.isPointer() && Scalar.asPointer().isNullPtr(AS, DL))
+      Scalar = AnyValue::poison();
+  });
 }
 
 static void applyAlignAttr(AnyValue &V, Align Alignment) {
@@ -999,14 +1001,6 @@ class InstExecutor : public InstVisitor<InstExecutor, void>,
     return IsStore ? AnyValue() : Data;
   }
 
-  /// Returns \p Ptr, the pointer argument of the VP memory intrinsic \p CB.
-  /// Without an align attribute it must have the ABI alignment of \p Ty.
-  AnyValue withVPDefaultAlign(CallBase &CB, AnyValue Ptr, Type *Ty) {
-    if (!cast<VPIntrinsic>(CB).getPointerAlignment())
-      applyAlignAttr(Ptr, DL.getABITypeAlign(Ty));
-    return Ptr;
-  }
-
   /// Implements llvm.vp.{load,store,gather,scatter} as the corresponding masked
   /// intrinsic. Lanes at or past \p EVL are disabled even if their \p Mask lane
   /// is poison.
@@ -1038,9 +1032,8 @@ class InstExecutor : public InstVisitor<InstExecutor, void>,
   /// Implements llvm.experimental.vp.strided.{load,store} as a vp.gather or
   /// vp.scatter of the pointers <Ptr, Ptr + Stride, Ptr + 2 * Stride, ...>,
   /// where \p Stride is signed and the arithmetic wraps in the pointer index
-  /// type. Lane 0 is \p Ptr even if \p Stride is poison. The alignment, from
-  /// an align attribute or else the element type's ABI alignment, only applies
-  /// to \p Ptr, not to the other lanes' pointers.
+  /// type. Lane 0 is \p Ptr even if \p Stride is poison. The align attribute
+  /// only applies to \p Ptr, not to the other lanes' pointers.
   AnyValue callVPStridedLoadStoreIntrinsic(CallBase &CB, const AnyValue &Ptr,
                                            const AnyValue &Stride,
                                            const AnyValue &Mask,
@@ -2275,40 +2268,32 @@ public:
                                           MaskedAddrMode::Compressed,
                                           /*IsStore=*/true);
     case Intrinsic::vp_load:
-      return callVPLoadStoreIntrinsic(
-          CB, withVPDefaultAlign(CB, Args[0], RetTy), Args[1], Args[2],
-          AnyValue::getPoisonValue(Ctx, RetTy), MaskedAddrMode::Consecutive,
-          /*IsStore=*/false);
+      return callVPLoadStoreIntrinsic(CB, Args[0], Args[1], Args[2],
+                                      AnyValue::getPoisonValue(Ctx, RetTy),
+                                      MaskedAddrMode::Consecutive,
+                                      /*IsStore=*/false);
     case Intrinsic::vp_store:
-      return callVPLoadStoreIntrinsic(
-          CB, withVPDefaultAlign(CB, Args[1], CB.getArgOperand(0)->getType()),
-          Args[2], Args[3], Args[0], MaskedAddrMode::Consecutive,
-          /*IsStore=*/true);
+      return callVPLoadStoreIntrinsic(CB, Args[1], Args[2], Args[3], Args[0],
+                                      MaskedAddrMode::Consecutive,
+                                      /*IsStore=*/true);
     case Intrinsic::vp_gather:
-      return callVPLoadStoreIntrinsic(
-          CB, withVPDefaultAlign(CB, Args[0], RetTy->getScalarType()), Args[1],
-          Args[2], AnyValue::getPoisonValue(Ctx, RetTy),
-          MaskedAddrMode::PerLane,
-          /*IsStore=*/false);
+      return callVPLoadStoreIntrinsic(CB, Args[0], Args[1], Args[2],
+                                      AnyValue::getPoisonValue(Ctx, RetTy),
+                                      MaskedAddrMode::PerLane,
+                                      /*IsStore=*/false);
     case Intrinsic::vp_scatter:
-      return callVPLoadStoreIntrinsic(
-          CB,
-          withVPDefaultAlign(CB, Args[1],
-                             CB.getArgOperand(0)->getType()->getScalarType()),
-          Args[2], Args[3], Args[0], MaskedAddrMode::PerLane,
-          /*IsStore=*/true);
+      return callVPLoadStoreIntrinsic(CB, Args[1], Args[2], Args[3], Args[0],
+                                      MaskedAddrMode::PerLane,
+                                      /*IsStore=*/true);
     case Intrinsic::experimental_vp_strided_load:
       return callVPStridedLoadStoreIntrinsic(
-          CB, withVPDefaultAlign(CB, Args[0], RetTy->getScalarType()), Args[1],
-          Args[2], Args[3], AnyValue::getPoisonValue(Ctx, RetTy),
+          CB, Args[0], Args[1], Args[2], Args[3],
+          AnyValue::getPoisonValue(Ctx, RetTy),
           /*IsStore=*/false);
     case Intrinsic::experimental_vp_strided_store:
-      return callVPStridedLoadStoreIntrinsic(
-          CB,
-          withVPDefaultAlign(CB, Args[1],
-                             CB.getArgOperand(0)->getType()->getScalarType()),
-          Args[2], Args[3], Args[4], Args[0],
-          /*IsStore=*/true);
+      return callVPStridedLoadStoreIntrinsic(CB, Args[1], Args[2], Args[3],
+                                             Args[4], Args[0],
+                                             /*IsStore=*/true);
     case Intrinsic::vp_merge: {
       std::vector<AnyValue> Cond(Args[0].asAggregate());
       const AnyValue &EVL = Args[3];
@@ -2553,12 +2538,10 @@ public:
           CRAttr.isValid())
         applyNoFPClassAttr(V, CRAttr.getNoFPClass());
     }
-    if (Ty->isPointerTy()) {
+    if (Ty->isPtrOrPtrVectorTy()) {
       if (AttrsAtCallSite.hasAttribute(Attribute::NonNull) ||
           AttrsAtCallee.hasAttribute(Attribute::NonNull))
         applyNonNullAttr(V, Ty->getPointerAddressSpace(), DL);
-    }
-    if (Ty->isPtrOrPtrVectorTy()) {
       if (MaybeAlign Align = AttrsAtCallSite.getAlignment())
         applyAlignAttr(V, *Align);
       if (MaybeAlign Align = AttrsAtCallee.getAlignment())

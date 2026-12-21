@@ -524,6 +524,10 @@ class SILateBranchLoweringPass
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setNoVRegs();
+  }
 };
 
 class SIPreEmitPeepholePass
@@ -628,6 +632,10 @@ void initializeSIInsertAsyncBarrierArriveWorkaroundLegacyPass(PassRegistry &);
 
 void initializeSIInsertWaitcntsLegacyPass(PassRegistry &);
 extern char &SIInsertWaitcntsID;
+
+void initializeAMDGPUStaticSimulatorLegacyPass(PassRegistry &);
+FunctionPass *createAMDGPUStaticSimulatorPass();
+extern char &AMDGPUStaticSimulatorLegacyID;
 
 void initializeSIFormMemoryClausesLegacyPass(PassRegistry &);
 extern char &SIFormMemoryClausesID;

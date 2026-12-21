@@ -1041,6 +1041,167 @@ def SPIRV_CLMixOp : SPIRV_CLTernaryArithmeticOp<"mix", 99, SPIRV_Float, [AlwaysS
 
 // -----
 
+def SPIRV_CLNativeCosOp : SPIRV_CLUnaryArithmeticOp<"native_cos", 81, SPIRV_Float32> {
+  let summary = "Compute cosine of x radians over an implementation-defined range.";
+
+  let description = [{
+    The maximum error is implementation-defined.
+
+    Result Type and x must be 32-bit floating-point or vector(2,3,4,8,16) of
+    32-bit floating-point values.
+
+    All of the operands, including the Result Type operand, must be of the
+    same type.
+
+    #### Example:
+
+    ```mlir
+    %2 = spirv.CL.native_cos %0 : f32
+    %3 = spirv.CL.native_cos %1 : vector<4xf32>
+    ```
+  }];
+}
+
+// -----
+
+def SPIRV_CLNativeExpOp : SPIRV_CLUnaryArithmeticOp<"native_exp", 83, SPIRV_Float32> {
+  let summary = "Compute the base-e exponential of x over an implementation-defined range.";
+
+  let description = [{
+    The maximum error is implementation-defined.
+
+    Result Type and x must be 32-bit floating-point or vector(2,3,4,8,16) of
+    32-bit floating-point values.
+
+    All of the operands, including the Result Type operand, must be of the
+    same type.
+
+    #### Example:
+
+    ```mlir
+    %2 = spirv.CL.native_exp %0 : f32
+    %3 = spirv.CL.native_exp %1 : vector<4xf32>
+    ```
+  }];
+}
+
+// -----
+
+def SPIRV_CLNativeExp2Op : SPIRV_CLUnaryArithmeticOp<"native_exp2", 84, SPIRV_Float32> {
+  let summary = "Compute the base-2 exponential of x over an implementation-defined range.";
+
+  let description = [{
+    The maximum error is implementation-defined.
+
+    Result Type and x must be 32-bit floating-point or vector(2,3,4,8,16) of
+    32-bit floating-point values.
+
+    All of the operands, including the Result Type operand, must be of the
+    same type.
+
+    #### Example:
+
+    ```mlir
+    %2 = spirv.CL.native_exp2 %0 : f32
+    %3 = spirv.CL.native_exp2 %1 : vector<4xf32>
+    ```
+  }];
+}
+
+// -----
+
+def SPIRV_CLNativeLogOp : SPIRV_CLUnaryArithmeticOp<"native_log", 86, SPIRV_Float32> {
+  let summary = "Compute natural logarithm of x over an implementation-defined range.";
+
+  let description = [{
+    The maximum error is implementation-defined.
+
+    Result Type and x must be 32-bit floating-point or vector(2,3,4,8,16) of
+    32-bit floating-point values.
+
+    All of the operands, including the Result Type operand, must be of the
+    same type.
+
+    #### Example:
+
+    ```mlir
+    %2 = spirv.CL.native_log %0 : f32
+    %3 = spirv.CL.native_log %1 : vector<4xf32>
+    ```
+  }];
+}
+
+// -----
+
+def SPIRV_CLNativeLog2Op : SPIRV_CLUnaryArithmeticOp<"native_log2", 87, SPIRV_Float32> {
+  let summary = "Compute a base 2 logarithm of x over an implementation-defined range.";
+
+  let description = [{
+    The maximum error is implementation-defined.
+
+    Result Type and x must be 32-bit floating-point or vector(2,3,4,8,16) of
+    32-bit floating-point values.
+
+    All of the operands, including the Result Type operand, must be of the
+    same type.
+
+    #### Example:
+
+    ```mlir
+    %2 = spirv.CL.native_log2 %0 : f32
+    %3 = spirv.CL.native_log2 %1 : vector<4xf32>
+    ```
+  }];
+}
+
+// -----
+
+def SPIRV_CLNativeLog10Op : SPIRV_CLUnaryArithmeticOp<"native_log10", 88, SPIRV_Float32> {
+  let summary = "Compute a base 10 logarithm of x over an implementation-defined range.";
+
+  let description = [{
+    The maximum error is implementation-defined.
+
+    Result Type and x must be 32-bit floating-point or vector(2,3,4,8,16) of
+    32-bit floating-point values.
+
+    All of the operands, including the Result Type operand, must be of the
+    same type.
+
+    #### Example:
+
+    ```mlir
+    %2 = spirv.CL.native_log10 %0 : f32
+    %3 = spirv.CL.native_log10 %1 : vector<4xf32>
+    ```
+  }];
+}
+
+// -----
+
+def SPIRV_CLNativeSinOp : SPIRV_CLUnaryArithmeticOp<"native_sin", 92, SPIRV_Float32> {
+  let summary = "Compute sine of x radians over an implementation-defined range.";
+
+  let description = [{
+    The maximum error is implementation-defined.
+
+    Result Type and x must be 32-bit floating-point or vector(2,3,4,8,16) of
+    32-bit floating-point values.
+
+    All of the operands, including the Result Type operand, must be of the
+    same type.
+
+    #### Example:
+
+    ```mlir
+    %2 = spirv.CL.native_sin %0 : f32
+    %3 = spirv.CL.native_sin %1 : vector<4xf32>
+    ```
+  }];
+}
+
+// -----
+
 def SPIRV_CLNativeSqrtOp : SPIRV_CLUnaryArithmeticOp<"native_sqrt", 93, SPIRV_Float32> {
   let summary = "Compute square root of x over an implementation-defined range.";
 

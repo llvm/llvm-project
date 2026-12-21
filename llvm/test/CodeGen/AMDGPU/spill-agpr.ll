@@ -81,10 +81,10 @@ define amdgpu_kernel void @max_12regs_13a_used(i32 %cond, ptr addrspace(1) %arg,
 ; GFX90A-NEXT:    v_accvgpr_write_b32 a9, 1
 ; GFX90A-NEXT:    v_accvgpr_write_b32 a10, 2
 ; GFX90A-NEXT:    v_accvgpr_write_b32 a11, 3
-; GFX90A-NEXT:    v_accvgpr_read_b32 v2, a4
-; GFX90A-NEXT:    v_accvgpr_read_b32 v3, a5
-; GFX90A-NEXT:    v_accvgpr_read_b32 v4, a6
-; GFX90A-NEXT:    v_accvgpr_read_b32 v5, a7
+; GFX90A-NEXT:    v_accvgpr_read_b32 v9, a7
+; GFX90A-NEXT:    v_accvgpr_read_b32 v8, a6
+; GFX90A-NEXT:    v_accvgpr_read_b32 v7, a5
+; GFX90A-NEXT:    v_accvgpr_read_b32 v6, a4
 ; GFX90A-NEXT:    v_accvgpr_write_b32 a4, 4
 ; GFX90A-NEXT:    v_mov_b32_e32 v1, v0
 ; GFX90A-NEXT:    ;;#ASMSTART
