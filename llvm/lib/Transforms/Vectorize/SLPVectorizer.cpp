@@ -433,8 +433,9 @@ public:
   /// with runtime alias checks). When true, CFG analyses must not be preserved.
   bool isCFGChanged() const { return CFGChanged; }
 
-  /// Returns the lane the given value is vectorized to in the root node.
-  unsigned findRootLaneForValue(Value *V) const {
+  /// Returns the lane the given value is vectorized to in the current root
+  /// node.
+  unsigned findCurrentRootLaneForValue(Value *V) const {
     return Candidate.getRootNode().findLaneForValue(V);
   }
 
@@ -36454,7 +36455,7 @@ public:
           SmallVector<Value *> RootTrackedToOrig(
               getNumElements(VectorizedRoot->getType()));
           for (auto [Idx, Val] : enumerate(CandSlice))
-            RootTrackedToOrig[V.findRootLaneForValue(Val)] =
+            RootTrackedToOrig[V.findCurrentRootLaneForValue(Val)] =
                 TrackedToOrig[Pos + Idx];
           VectorizedRoot = emitReusedOps(VectorizedRoot, Builder, V,
                                          SameValuesCounter, RootTrackedToOrig);
@@ -36484,7 +36485,7 @@ public:
           for (auto [Idx, Val] : enumerate(VL)) {
             const NarrowedLeafInfo &L =
                 NarrowedLeafShifts.at(TrackedToOrig[Pos + Idx]);
-            unsigned Lane = V.findRootLaneForValue(Val);
+            unsigned Lane = V.findCurrentRootLaneForValue(Val);
             ShiftConsts[Lane] = ConstantInt::get(WideTy, L.Shift);
             AnyShift |= L.Shift != 0;
             if (!L.Mask.isAllOnes()) {
@@ -37161,7 +37162,7 @@ private:
     SmallVector<int> PermMask(VL.size(), PoisonMaskElem);
     for (auto [Idx, Val] : enumerate(VL))
       PermMask[NarrowedLeafShifts.at(TrackedToOrig[Pos + Idx]).Shift] =
-          R.findRootLaneForValue(Val);
+          R.findCurrentRootLaneForValue(Val);
     return PermMask;
   }
 
@@ -38589,7 +38590,7 @@ static bool vectorizePackedAggregate(InsertValueInst *IVI, BoUpSLP &R,
   SmallVector<int> OrderMask(Fields.size());
   SmallBitVector Seen(Fields.size());
   for (auto [Idx, F] : enumerate(Fields)) {
-    unsigned Lane = R.findRootLaneForValue(F);
+    unsigned Lane = R.findCurrentRootLaneForValue(F);
     if (Lane >= Fields.size() || Seen.test(Lane))
       return false;
     Seen.set(Lane);
