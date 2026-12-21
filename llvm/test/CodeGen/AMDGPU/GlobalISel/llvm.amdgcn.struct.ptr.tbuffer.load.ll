@@ -274,7 +274,7 @@ define amdgpu_ps <4 x float> @struct_tbuffer_load_v4f32__vgpr_rsrc__sgpr_vindex_
   ; GFX6-NEXT: bb.4:
   ; GFX6-NEXT:   successors: %bb.5(0x80000000)
   ; GFX6-NEXT: {{  $}}
-  ; GFX6-NEXT:   $exec = S_MOV_B64_term [[S_MOV_B64_]]
+  ; GFX6-NEXT:   $exec = S_MOV_B64 [[S_MOV_B64_]]
   ; GFX6-NEXT: {{  $}}
   ; GFX6-NEXT: bb.5:
   ; GFX6-NEXT:   [[COPY13:%[0-9]+]]:vgpr_32 = COPY [[TBUFFER_LOAD_FORMAT_XYZW_BOTHEN]].sub0
@@ -334,7 +334,7 @@ define amdgpu_ps <4 x float> @struct_tbuffer_load_v4f32__vgpr_rsrc__sgpr_vindex_
   ; GFX10-NEXT: bb.4:
   ; GFX10-NEXT:   successors: %bb.5(0x80000000)
   ; GFX10-NEXT: {{  $}}
-  ; GFX10-NEXT:   $exec = S_MOV_B64_term [[S_MOV_B64_]]
+  ; GFX10-NEXT:   $exec = S_MOV_B64 [[S_MOV_B64_]]
   ; GFX10-NEXT: {{  $}}
   ; GFX10-NEXT: bb.5:
   ; GFX10-NEXT:   [[COPY13:%[0-9]+]]:vgpr_32 = COPY [[TBUFFER_LOAD_FORMAT_XYZW_BOTHEN]].sub0
@@ -394,7 +394,7 @@ define amdgpu_ps <4 x float> @struct_tbuffer_load_v4f32__vgpr_rsrc__sgpr_vindex_
   ; GFX11-NEXT: bb.4:
   ; GFX11-NEXT:   successors: %bb.5(0x80000000)
   ; GFX11-NEXT: {{  $}}
-  ; GFX11-NEXT:   $exec = S_MOV_B64_term [[S_MOV_B64_]]
+  ; GFX11-NEXT:   $exec = S_MOV_B64 [[S_MOV_B64_]]
   ; GFX11-NEXT: {{  $}}
   ; GFX11-NEXT: bb.5:
   ; GFX11-NEXT:   [[COPY13:%[0-9]+]]:vgpr_32 = COPY [[TBUFFER_LOAD_FORMAT_XYZW_BOTHEN]].sub0

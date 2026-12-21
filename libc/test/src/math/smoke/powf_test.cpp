@@ -11,9 +11,11 @@
 ///
 //===----------------------------------------------------------------------===//
 
+#include "hdr/errno_macros.h"
 #include "hdr/fenv_macros.h"
 #include "hdr/math_macros.h"
 #include "hdr/stdint_proxy.h"
+#include "src/__support/FPUtil/FEnvImpl.h"
 #include "src/__support/FPUtil/FPBits.h"
 #include "src/__support/math/powf_double_eval.h"
 #include "src/__support/math/powf_float_eval.h"
@@ -290,6 +292,86 @@ public:
     }
   }
 
+  void test_underflow_boundary([[maybe_unused]] float (*func)(float, float),
+                               [[maybe_unused]] int tolerance = 0) {
+#ifndef LIBC_MATH_HAS_SKIP_ACCURATE_PASS
+    if (tolerance != 0)
+      return;
+
+#ifndef LIBC_MATH_HAS_NO_EXCEPT
+    constexpr int IEEE_EXCEPT =
+        FE_INVALID | FE_DIVBYZERO | FE_OVERFLOW | FE_UNDERFLOW | FE_INEXACT;
+#endif // !LIBC_MATH_HAS_NO_EXCEPT
+
+    // Exact (-0x1.cb896ep-2)^109 * 2^126 = -0.9999999696453431..., which lies
+    // in (-1, -1 + 2^-24) and above the 24-bit midpoint -1 + 2^-25.
+    // - FE_TONEAREST: rounds to -min_normal, but 24-bit unbounded rounding
+    //   stays at -0x1.fffffep-1f, so FE_UNDERFLOW and ERANGE are raised in both
+    //   boundary modes.
+    // - FE_DOWNWARD: rounds to -min_normal and signed 24-bit unbounded rounding
+    //   reaches -1.0f, so FE_UNDERFLOW and ERANGE are raised only in
+    //   BEFORE_ROUNDING mode.
+    constexpr float X = -0x1.cb896ep-2f;
+    constexpr float Y = 109.0f;
+
+    {
+      ForceRoundingMode rounding(RoundingMode::Nearest);
+      if (rounding.success) {
+        libc_errno = 0;
+        LIBC_NAMESPACE::fputil::clear_except(FE_ALL_EXCEPT);
+        EXPECT_FP_EQ(-min_normal, func(X, Y));
+#ifndef LIBC_MATH_HAS_NO_EXCEPT
+        if (math_errhandling & MATH_ERREXCEPT) {
+          EXPECT_EQ(LIBC_NAMESPACE::fputil::test_except(IEEE_EXCEPT),
+                    FE_UNDERFLOW | FE_INEXACT);
+        }
+#endif // !LIBC_MATH_HAS_NO_EXCEPT
+        EXPECT_MATH_ERRNO(ERANGE);
+      }
+    }
+
+#ifndef LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
+    {
+      ForceRoundingMode rounding(RoundingMode::Downward);
+      if (rounding.success) {
+        libc_errno = 0;
+        LIBC_NAMESPACE::fputil::clear_except(FE_ALL_EXCEPT);
+        EXPECT_FP_EQ(-min_normal, func(X, Y));
+#ifndef LIBC_MATH_HAS_NO_EXCEPT
+        if (math_errhandling & MATH_ERREXCEPT) {
+          int expected_exc = LIBC_NAMESPACE::fputil::UNDERFLOW_AFTER_ROUNDING
+                                 ? FE_INEXACT
+                                 : (FE_UNDERFLOW | FE_INEXACT);
+          EXPECT_EQ(LIBC_NAMESPACE::fputil::test_except(IEEE_EXCEPT),
+                    expected_exc);
+        }
+#endif // !LIBC_MATH_HAS_NO_EXCEPT
+        EXPECT_MATH_ERRNO(
+            LIBC_NAMESPACE::fputil::UNDERFLOW_AFTER_ROUNDING ? 0 : ERANGE);
+      }
+    }
+
+    constexpr RoundingMode SUBNORMAL_MODES[2] = {RoundingMode::Upward,
+                                                 RoundingMode::TowardZero};
+    for (RoundingMode mode : SUBNORMAL_MODES) {
+      ForceRoundingMode rounding(mode);
+      if (!rounding.success)
+        continue;
+      libc_errno = 0;
+      LIBC_NAMESPACE::fputil::clear_except(FE_ALL_EXCEPT);
+      EXPECT_FP_EQ(-max_denormal, func(X, Y));
+#ifndef LIBC_MATH_HAS_NO_EXCEPT
+      if (math_errhandling & MATH_ERREXCEPT) {
+        EXPECT_EQ(LIBC_NAMESPACE::fputil::test_except(IEEE_EXCEPT),
+                  FE_UNDERFLOW | FE_INEXACT);
+      }
+#endif // !LIBC_MATH_HAS_NO_EXCEPT
+      EXPECT_MATH_ERRNO(ERANGE);
+    }
+#endif // !LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
+#endif // !LIBC_MATH_HAS_SKIP_ACCURATE_PASS
+  }
+
 #ifdef LIBC_TEST_FTZ_DAZ
   void test_ftz(float (*func)(float, float)) {
     LIBC_NAMESPACE::testing::ModifyMXCSR mxcsr(LIBC_NAMESPACE::testing::FTZ);
@@ -344,6 +426,9 @@ public:
   }                                                                            \
   TEST_F(LlvmLibcPowfTest##suffix, RangeUnderflow) {                           \
     test_range_underflow(&func);                                               \
+  }                                                                            \
+  TEST_F(LlvmLibcPowfTest##suffix, UnderflowBoundary) {                        \
+    test_underflow_boundary(&func, tolerance);                                 \
   }                                                                            \
   LIST_POWF_FTZ_DAZ_TESTS(suffix, func)                                        \
   static_assert(true, "Require semicolon.")

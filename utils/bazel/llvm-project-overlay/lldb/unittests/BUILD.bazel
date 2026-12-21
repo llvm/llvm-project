@@ -597,6 +597,17 @@ cc_test(
 )
 
 cc_test(
+    name = "LanguageObjCPlusPlusTests",
+    srcs = glob(["Language/ObjCPlusPlus/*.cpp"]),
+    deps = [
+        "//lldb:Headers",
+        "//lldb/source/Plugins:PluginObjCPlusPlusLanguage",
+        "//third-party/unittest:gtest",
+        "//third-party/unittest:gtest_main",
+    ],
+)
+
+cc_test(
     name = "LanguageRustTests",
     srcs = glob(["Language/Rust/*.cpp"]),
     deps = [
@@ -1110,6 +1121,24 @@ cc_test(
     deps = [
         "//lldb:Headers",
         "//lldb/source/Plugins:PluginProcessWasm",
+        "//third-party/unittest:gtest",
+        "//third-party/unittest:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "ProcessWindowsTests",
+    srcs = glob(["Process/Windows/*.cpp"]),
+    # Like PluginProcessWindowsCommon, which this test links.
+    tags = ["nobuildkite"],
+    target_compatible_with = select({
+        "@platforms//os:windows": [],
+        "//conditions:default": ["@platforms//:incompatible"],
+    }),
+    deps = [
+        "//lldb:Utility",
+        "//lldb/source/Plugins:PluginProcessWindowsCommon",
+        "//llvm:Support",
         "//third-party/unittest:gtest",
         "//third-party/unittest:gtest_main",
     ],

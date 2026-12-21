@@ -2857,6 +2857,19 @@ void ModuleBitcodeWriter::writeModuleMetadata() {
   for (const Function &F : M)
     if (F.isDeclaration() && F.hasMetadata())
       AddDeclAttachedMetadata(F);
+  // Write !kcfi_type of function definitions here too, instead of with the
+  // function body (see writeFunctionMetadataAttachment), so that it is loaded
+  // without materializing the function. ThinLTO importing needs it to put
+  // !kcfi_type on the declarations it creates.
+  for (const Function &F : M) {
+    if (F.isDeclaration())
+      continue;
+    if (const MDNode *MD = F.getMetadata(LLVMContext::MD_kcfi_type)) {
+      const uint64_t Record[] = {VE.getValueID(&F), LLVMContext::MD_kcfi_type,
+                                 VE.getMetadataID(MD)};
+      Stream.EmitRecord(bitc::METADATA_GLOBAL_DECL_ATTACHMENT, Record);
+    }
+  }
   for (const GlobalIFunc &GI : M.ifuncs())
     if (GI.hasMetadata())
       AddDeclAttachedMetadata(GI);
@@ -2899,8 +2912,18 @@ void ModuleBitcodeWriter::writeFunctionMetadataAttachment(const Function &F) {
 
   SmallVector<uint64_t, 64> Record;
 
-  if (F.hasMetadata()) {
-    pushGlobalMetadataAttachment(Record, F);
+  // !kcfi_type is written as a module-level attachment instead (see
+  // writeModuleMetadata). The reader adds attachments rather than replacing
+  // them, so it must not be written in both places.
+  SmallVector<std::pair<unsigned, MDNode *>, 4> FnMDs;
+  F.getAllMetadata(FnMDs);
+  for (const auto &[Kind, MD] : FnMDs) {
+    if (Kind == LLVMContext::MD_kcfi_type)
+      continue;
+    Record.push_back(Kind);
+    Record.push_back(VE.getMetadataID(MD));
+  }
+  if (!Record.empty()) {
     Stream.EmitRecord(bitc::METADATA_ATTACHMENT, Record, 0);
     Record.clear();
   }
