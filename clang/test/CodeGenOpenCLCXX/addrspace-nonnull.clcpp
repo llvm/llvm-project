@@ -1,0 +1,131 @@
+// RUN: %clang_cc1 %s -triple amdgcn-amd-amdhsa -emit-llvm -O0 -o - | FileCheck %s --check-prefixes=CHECK,AMDGPU
+// RUN: %clang_cc1 %s -triple nvptx64-nvidia-cuda -emit-llvm -O0 -o - | FileCheck %s --check-prefixes=CHECK,NVPTX
+// RUN: %clang_cc1 %s -triple spir64-unknown-unknown -emit-llvm -O0 -o - | FileCheck %s --check-prefixes=CHECK,SPIR
+
+// Test which pointers Clang marks nonnull in each address space: `this` in
+// methods qualified with an address space, parameters with the nonnull
+// attribute, and returns_nonnull. LLVM assumes that no object is at address 0
+// only in address space 0. AMDGPU and NVPTX place the first __local object at
+// address 0 (address space 3), and AMDGPU the first __private object (address
+// space 5). So a pointer that is not null in the source may still be 0 in IR
+// outside address space 0, and only pointers to address space 0 may be marked
+// nonnull.
+
+struct S {
+  int x;
+  int get_local() __local;
+  int get_private() __private;
+  int get_global() __global;
+  int get();
+};
+
+// FIXME: `this` is not known to be nonnull outside address space 0.
+// CHECK: define{{.*}} i32 @_ZNU3AS31S9get_localEv(ptr addrspace(3) noundef nonnull align 4 dereferenceable(4) %{{.*}})
+int S::get_local() __local { return x; }
+
+// FIXME: `this` is not known to be nonnull outside address space 0.
+// AMDGPU: define{{.*}} i32 @_ZNU3AS51S11get_privateEv(ptr addrspace(5) noundef nonnull align 4 dereferenceable(4) %{{.*}})
+// NVPTX: define{{.*}} i32 @_ZN1S11get_privateEv(ptr noundef nonnull align 4 dereferenceable(4) %{{.*}})
+// SPIR: define{{.*}} i32 @_ZN1S11get_privateEv(ptr noundef nonnull align 4 dereferenceable(4) %{{.*}})
+int S::get_private() __private { return x; }
+
+// FIXME: `this` is not known to be nonnull outside address space 0.
+// CHECK: define{{.*}} i32 @_ZNU3AS11S10get_globalEv(ptr addrspace(1) noundef nonnull align 4 dereferenceable(4) %{{.*}})
+int S::get_global() __global { return x; }
+
+// FIXME: `this` is not known to be nonnull outside address space 0.
+// AMDGPU: define{{.*}} i32 @_ZN1S3getEv(ptr noundef nonnull align 4 dereferenceable(4) %{{.*}})
+// NVPTX: define{{.*}} i32 @_ZN1S3getEv(ptr noundef nonnull align 4 dereferenceable(4) %{{.*}})
+// SPIR: define{{.*}} i32 @_ZNU3AS41S3getEv(ptr addrspace(4) noundef nonnull align 4 dereferenceable(4) %{{.*}})
+int S::get() { return x; }
+
+// The call sites get the same attributes.
+
+// CHECK-LABEL: @_Z9use_localPU3AS31S(
+// CHECK: call{{.*}} i32 @_ZNU3AS31S9get_localEv(ptr addrspace(3) noundef nonnull align 4 dereferenceable(4) %{{.*}})
+int use_local(__local S *p) { return p->get_local(); }
+
+// AMDGPU-LABEL: @_Z11use_privatePU3AS51S(
+// AMDGPU: call{{.*}} i32 @_ZNU3AS51S11get_privateEv(ptr addrspace(5) noundef nonnull align 4 dereferenceable(4) %{{.*}})
+// NVPTX-LABEL: @_Z11use_privateP1S(
+// NVPTX: call{{.*}} i32 @_ZN1S11get_privateEv(ptr noundef nonnull align 4 dereferenceable(4) %{{.*}})
+// SPIR-LABEL: @_Z11use_privateP1S(
+// SPIR: call{{.*}} i32 @_ZN1S11get_privateEv(ptr noundef nonnull align 4 dereferenceable(4) %{{.*}})
+int use_private(__private S *p) { return p->get_private(); }
+
+// CHECK-LABEL: @_Z10use_globalPU3AS11S(
+// CHECK: call{{.*}} i32 @_ZNU3AS11S10get_globalEv(ptr addrspace(1) noundef nonnull align 4 dereferenceable(4) %{{.*}})
+int use_global(__global S *p) { return p->get_global(); }
+
+// AMDGPU-LABEL: @_Z11use_genericP1S(
+// AMDGPU: call{{.*}} i32 @_ZN1S3getEv(ptr noundef nonnull align 4 dereferenceable(4) %{{.*}})
+// NVPTX-LABEL: @_Z11use_genericP1S(
+// NVPTX: call{{.*}} i32 @_ZN1S3getEv(ptr noundef nonnull align 4 dereferenceable(4) %{{.*}})
+// SPIR-LABEL: @_Z11use_genericPU3AS41S(
+// SPIR: call{{.*}} i32 @_ZNU3AS41S3getEv(ptr addrspace(4) noundef nonnull align 4 dereferenceable(4) %{{.*}})
+int use_generic(S *p) { return p->get(); }
+
+// The nonnull attribute on a parameter and on the function. Only the
+// definitions get the IR attribute.
+
+// FIXME: The parameter is not known to be nonnull outside address space 0.
+// CHECK: define{{.*}} i32 @nonnull_param(ptr addrspace(3) noundef nonnull %{{.*}})
+extern "C" int nonnull_param(__local int *p __attribute__((nonnull))) {
+  return *p;
+}
+
+// FIXME: The parameters are not known to be nonnull outside address space 0.
+// AMDGPU: define{{.*}} i32 @nonnull_fn(ptr addrspace(3) noundef nonnull %{{.*}}, ptr addrspace(5) noundef nonnull %{{.*}}, ptr addrspace(1) noundef nonnull %{{.*}}, ptr noundef nonnull %{{.*}})
+// NVPTX: define{{.*}} i32 @nonnull_fn(ptr addrspace(3) noundef nonnull %{{.*}}, ptr noundef nonnull %{{.*}}, ptr addrspace(1) noundef nonnull %{{.*}}, ptr noundef nonnull %{{.*}})
+// SPIR: define{{.*}} i32 @nonnull_fn(ptr addrspace(3) noundef nonnull %{{.*}}, ptr noundef nonnull %{{.*}}, ptr addrspace(1) noundef nonnull %{{.*}}, ptr addrspace(4) noundef nonnull %{{.*}})
+extern "C" __attribute__((nonnull)) int
+nonnull_fn(__local int *l, __private int *p, __global int *g, int *n) {
+  return *l + *p + *g + *n;
+}
+
+// returns_nonnull, on the definitions and on the call sites.
+
+// FIXME: The result is not known to be nonnull outside address space 0.
+// CHECK: define dso_local {{(spir_func )?}}nonnull ptr addrspace(3) @ret_local(
+extern "C" __attribute__((returns_nonnull)) __local int *
+ret_local(__local int *p) {
+  return p;
+}
+
+// FIXME: The result is not known to be nonnull outside address space 0.
+// AMDGPU: define dso_local nonnull ptr addrspace(5) @ret_private(
+// NVPTX: define dso_local nonnull ptr @ret_private(
+// SPIR: define dso_local spir_func nonnull ptr @ret_private(
+extern "C" __attribute__((returns_nonnull)) __private int *
+ret_private(__private int *p) {
+  return p;
+}
+
+// FIXME: The result is not known to be nonnull outside address space 0.
+// CHECK: define dso_local {{(spir_func )?}}nonnull ptr addrspace(1) @ret_global(
+extern "C" __attribute__((returns_nonnull)) __global int *
+ret_global(__global int *p) {
+  return p;
+}
+
+// FIXME: The result is not known to be nonnull outside address space 0.
+// AMDGPU: define dso_local nonnull ptr @ret_generic(
+// NVPTX: define dso_local nonnull ptr @ret_generic(
+// SPIR: define dso_local spir_func nonnull ptr addrspace(4) @ret_generic(
+extern "C" __attribute__((returns_nonnull)) int *ret_generic(int *p) {
+  return p;
+}
+
+// CHECK-LABEL: @use_ret(
+// CHECK: call {{(spir_func )?}}nonnull ptr addrspace(3) @ret_local(
+// AMDGPU: call nonnull ptr addrspace(5) @ret_private(
+// NVPTX: call nonnull ptr @ret_private(
+// SPIR: call spir_func nonnull ptr @ret_private(
+// CHECK: call {{(spir_func )?}}nonnull ptr addrspace(1) @ret_global(
+// AMDGPU: call nonnull ptr @ret_generic(
+// NVPTX: call nonnull ptr @ret_generic(
+// SPIR: call spir_func nonnull ptr addrspace(4) @ret_generic(
+extern "C" int use_ret(__local int *l, __private int *p, __global int *g,
+                       int *n) {
+  return *ret_local(l) + *ret_private(p) + *ret_global(g) + *ret_generic(n);
+}

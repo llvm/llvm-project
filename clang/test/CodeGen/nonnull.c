@@ -59,3 +59,24 @@ __attribute__((nonnull(2))) {}
 // NULL-VALID: define{{.*}} void @bar8(ptr noundef %a, ptr noundef %b)
 void bar8(int *a, int *b) __attribute__((nonnull))
 __attribute__((nonnull(1))) {}
+
+// LLVM assumes that no object is at address 0 only in address space 0, so a
+// pointer to another address space that is not null may still be 0.
+
+// FIXME: The parameter is not known to be nonnull outside address space 0.
+// NULL-INVALID: define{{.*}} void @bar9(ptr addrspace(1) noundef nonnull %x)
+// NULL-VALID: define{{.*}} void @bar9(ptr addrspace(1) noundef %x)
+void bar9(__attribute__((address_space(1))) int *x __attribute__((nonnull))) {
+  *x = 0;
+}
+
+// FIXME: The result is not known to be nonnull outside address space 0.
+// NULL-INVALID: define nonnull ptr addrspace(1) @bar10(
+// NULL-INVALID: call nonnull ptr addrspace(1) @bar10(
+// NULL-VALID: define ptr addrspace(1) @bar10(
+// NULL-VALID: call ptr addrspace(1) @bar10(
+__attribute__((returns_nonnull)) __attribute__((address_space(1))) int *
+bar10(__attribute__((address_space(1))) int *x) {
+  return x;
+}
+int bar11(__attribute__((address_space(1))) int *x) { return *bar10(x); }
