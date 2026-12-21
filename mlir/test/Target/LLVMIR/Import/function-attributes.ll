@@ -617,3 +617,13 @@ declare void @default_func_attrs() "key"="value" "keyOnly"
 
 ; expected-warning @unknown {{'preallocated' attribute is invalid on current operation, skipping it}}
 declare void @test() preallocated(i32)
+
+; // -----
+
+; CHECK: llvm.func dllimport @dll_imp_fn()
+declare dllimport void @dll_imp_fn()
+
+; CHECK: llvm.func dllexport @dll_exp_fn() attributes {dso_local}
+define dso_local dllexport void @dll_exp_fn() {
+  ret void
+}

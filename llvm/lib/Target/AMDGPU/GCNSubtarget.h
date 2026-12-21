@@ -346,9 +346,7 @@ public:
   bool isXNACKEnabled() const { return TargetID.isXnackOnOrAny(); }
 
   bool needsAsyncBarrierArriveReplayWorkaround() const {
-    // Generic 12.5 code has no explicit XNACK setting; keep the workaround.
-    return hasAsyncBarrierArriveReplayBug() &&
-           TargetID.getXnackSetting() != AMDGPU::TargetIDSetting::Off;
+    return hasAsyncBarrierArriveReplayBug() && isXNACKEnabled();
   }
 
   bool hasRelaxedBufferOOBMode() const { return BufferOOBRelaxed; }
@@ -518,6 +516,10 @@ public:
 
   // XXX - Why is this here if it isn't in the default pass set?
   bool enableEarlyIfConversion() const override { return true; }
+
+  // A spill in a loop costs more than the instructions that MachineLICM leaves
+  // in the loop to prevent it.
+  bool enableMachineLICMPeakPressureTracking() const override { return true; }
 
   void overrideSchedPolicy(MachineSchedPolicy &Policy,
                            const SchedRegion &Region) const override;

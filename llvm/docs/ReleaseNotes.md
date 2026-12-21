@@ -454,10 +454,13 @@ Makes programs 10x faster by doing Special New Thing.
 * Added `-mcpu=xt-c908x1fdv` and `-mcpu=xt-c908x1fdvt` for the XuanTie C908X processor.
 * Added `-mcpu=xt-c9061t` and `-mcpu=xt-c9061fdt` for the XuanTie C906 processor.
 * Added `-mcpu=xt-c9071t`, `-mcpu=xt-c9071fdt`, `-mcpu=xt-c9071fdvt`, `-mcpu=xt-c9071t-rv32`, `-mcpu=xt-c9071fdt-rv32` and `-mcpu=xt-c9071fdvt-rv32` for the XuanTie C907 processor.
+* Added `-mcpu=xt-c9251fdt`, `-mcpu=xt-c9251fdvt`, `-mcpu=xt-c9251fdvkt`, `-mcpu=xt-c9301fdt` and `-mcpu=xt-c9301fdvkt` for the XuanTie C925/C930 processor.
 * `-mcpu=xt-c910v2` and `-mcpu=xt-c920v2` are deprecated in favor of `-mcpu=xt-c9202fdt` and `-mcpu=xt-c9202fdvt`; they are retained as aliases.
 * Added experimental MC support for the ACLIC v0.21 extensions: `Smidctrl`,
   `Ssidctrl`, `Smnip`, `Ssnip`, `Smijt`, `Ssijt`, `Smehv`, `Ssehv`, `Smcsps`,
   `Sscsps`, `Smip`, and `Ssip`.
+* Added experimental MC support for the Worlds extensions: `Smwid`,
+  `Smlwid`, `Smlwidlist`, `Smwiddeleg`, and `Sswid`.
 * Adds experimental assembler/CodeGen support for the `Zilx` (Indexed Integer
   Load) extension.
 * Bump Svukte extension to 1.0.
@@ -572,6 +575,11 @@ Makes programs 10x faster by doing Special New Thing.
 * Added `LLVMBuildPtrAdd()` and `LLVMBuildScaledPtrAdd()`, which can be used
   to create `ptradd` instructions. These are currently represented using
   `getelementptr i8` and `getelementptr [Scale x i8]`.
+
+* `LLVMBuildGEP2()`, `LLVMBuildInBoundsGEP2()`, `LLVMBuildGEPWithNoWrapFlags()`,
+  and `LLVMBuildStructGEP2()` will now convert the GEP into a ptradd-compatible
+  representation, using a sequence of `getelementptr i8` and
+  `getelementptr [N x i8]` instructions.
 
 * Added `LLVMIsDSOLocal()` and `LLVMSetDSOLocal()` to query and set the
   `dso_local` runtime preemption specifier on global values (global variables,
@@ -711,6 +719,8 @@ Makes programs 10x faster by doing Special New Thing.
   memory maps and library lists from GDB remote stubs, no longer depend on how
   LLDB was built. The `LLDB_ENABLE_LIBXML2` and `LLDB_LIBXML2_VERSION` CMake
   options have been removed and are now ignored.
+* LLDB now supports native user-space debugging on OpenBSD for i386, x86_64,
+  ARM, AArch64, PPC, PPC64 and RISCV64.
 
 #### SBAPI
 
