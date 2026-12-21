@@ -154,7 +154,8 @@ protected:
   bool tryAllocateResourcesForConstExt(bool Reserve);
   bool canReserveResourcesForConstExt();
   void reserveResourcesForConstExt();
-  bool hasDeadDependence(const MachineInstr &I, const MachineInstr &J);
+  bool hasDeadDependence(const MachineInstr &I, const MachineInstr &J,
+                         bool UseDAGComplementCheck = false);
   bool hasControlDependence(const MachineInstr &I, const MachineInstr &J);
   bool hasRegMaskDependence(const MachineInstr &I, const MachineInstr &J);
   bool hasDualStoreDependence(const MachineInstr &I, const MachineInstr &J);

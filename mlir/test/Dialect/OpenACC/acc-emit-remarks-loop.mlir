@@ -1,5 +1,5 @@
-// RUN: mlir-opt %s -split-input-file -acc-emit-remarks-loop --remarks-filter="(open)?acc.*" 2>&1 | FileCheck %s
-// RUN: mlir-opt %s -split-input-file -acc-emit-remarks-loop='gpu-dim-separator=%' --remarks-filter="(open)?acc.*" 2>&1 | FileCheck %s --check-prefix=PERCENT
+// RUN: mlir-opt %s -split-input-file --pass-pipeline='builtin.module(func.func(acc-emit-remarks-loop))' --remarks-filter="(open)?acc.*" 2>&1 | FileCheck %s
+// RUN: mlir-opt %s -split-input-file --pass-pipeline='builtin.module(func.func(acc-emit-remarks-loop{gpu-dim-separator=%}))' --remarks-filter="(open)?acc.*" 2>&1 | FileCheck %s --check-prefix=PERCENT
 
 // CHECK: remark: [Passed] openacc | Category:acc-emit-remarks-loop | Function=vector_loop | Remark="!$acc loop vector(128) ! threadidx.x"
 func.func @vector_loop() {

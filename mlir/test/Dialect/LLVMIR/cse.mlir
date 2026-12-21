@@ -264,3 +264,17 @@ llvm.func @swapped_minimumnum(%a: f32, %b: f32) -> f32 {
   %2 = llvm.fadd %0, %1 : f32
   llvm.return %2 : f32
 }
+
+llvm.func @__gxx_personality_v0(...) -> i32
+
+// CHECK-LABEL: @eh_typeid_for_cse
+// CHECK-SAME: %[[TYPEINFO:.*]]: !llvm.ptr
+// CHECK-NEXT: %[[ID:.*]] = llvm.intr.eh.typeid.for %[[TYPEINFO]] : (!llvm.ptr) -> i32
+// CHECK-NEXT: llvm.add %[[ID]], %[[ID]] : i32
+llvm.func @eh_typeid_for_cse(%typeinfo: !llvm.ptr) -> i32
+    attributes {personality = @__gxx_personality_v0} {
+  %0 = llvm.intr.eh.typeid.for %typeinfo : (!llvm.ptr) -> i32
+  %1 = llvm.intr.eh.typeid.for %typeinfo : (!llvm.ptr) -> i32
+  %2 = llvm.add %0, %1 : i32
+  llvm.return %2 : i32
+}

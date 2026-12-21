@@ -584,9 +584,11 @@ public:
   }
 
   void print(raw_ostream &OS, const MCAsmInfo &MAI) const override {
-    auto RegName = [](MCRegister Reg) {
+    const LoongArchMCOptions &CLOpts =
+        LoongArch_MC::getCLOpts(MAI.getTargetOptions());
+    auto RegName = [&](MCRegister Reg) {
       if (Reg)
-        return LoongArchInstPrinter::getRegisterName(Reg);
+        return LoongArchInstPrinter::getRegisterName(CLOpts, Reg);
       else
         return "noreg";
     };
