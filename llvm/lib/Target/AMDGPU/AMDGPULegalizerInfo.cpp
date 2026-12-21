@@ -3905,6 +3905,48 @@ static bool needsDenormHandlingF32(const MachineFunction &MF, Register Src,
              DenormalMode::PreserveSign;
 }
 
+/// Return a lower bound on the finite values \p Src can take.
+static std::optional<float> getKnownFiniteMinF32(const MachineRegisterInfo &MRI,
+                                                 Register Src) {
+  const MachineInstr *DefMI = MRI.getVRegDef(Src);
+  switch (DefMI->getOpcode()) {
+  case TargetOpcode::G_INTRINSIC: {
+    switch (cast<GIntrinsic>(DefMI)->getIntrinsicID()) {
+    case Intrinsic::amdgcn_frexp_mant:
+      return -1.0f;
+    case Intrinsic::amdgcn_exp2:
+    case Intrinsic::amdgcn_sqrt:
+      return 0.0f;
+    case Intrinsic::amdgcn_log:
+      // Denormal inputs are flushed.
+      return -126.0f;
+    default:
+      return std::nullopt;
+    }
+  }
+  case TargetOpcode::G_FSQRT:
+    return 0.0f;
+  case TargetOpcode::G_FFREXP:
+    if (DefMI->getOperand(0).getReg() == Src)
+      return -1.0f;
+    return std::nullopt;
+  default:
+    return std::nullopt;
+  }
+}
+
+/// Return true if an exp lowering which needs to handle denormal results for
+/// inputs less than \p Threshold needs to handle them for \p Src.
+static bool needsExpDenormHandlingF32(const MachineFunction &MF, Register Src,
+                                      float Threshold) {
+  // The handling is useless if denormal results are flushed anyway.
+  if (MF.getDenormalMode(APFloat::IEEEsingle()).outputsAreZero())
+    return false;
+
+  std::optional<float> Min = getKnownFiniteMinF32(MF.getRegInfo(), Src);
+  return !Min || *Min < Threshold;
+}
+
 std::pair<Register, Register>
 AMDGPULegalizerInfo::getScaledLogInput(MachineIRBuilder &B, Register Src,
                                        unsigned Flags) const {
@@ -4156,7 +4198,12 @@ bool AMDGPULegalizerInfo::legalizeFExp2(MachineInstr &MI,
 
   assert(Ty == F32);
 
-  if (!needsDenormHandlingF32(B.getMF(), Src, Flags)) {
+  // bool needs_scaling = x < -0x1.f80000p+6f;
+  // v_exp_f32(x + (s ? 0x1.0p+6f : 0.0f)) * (s ? 0x1.0p-64f : 1.0f);
+
+  // -nextafter(128.0, -1)
+  const float RangeCheck = -0x1.f80000p+6f;
+  if (!needsExpDenormHandlingF32(B.getMF(), Src, RangeCheck)) {
     B.buildIntrinsic(Intrinsic::amdgcn_exp2, ArrayRef<Register>{Dst})
         .addUse(Src)
         .setMIFlags(Flags);
@@ -4164,11 +4211,7 @@ bool AMDGPULegalizerInfo::legalizeFExp2(MachineInstr &MI,
     return true;
   }
 
-  // bool needs_scaling = x < -0x1.f80000p+6f;
-  // v_exp_f32(x + (s ? 0x1.0p+6f : 0.0f)) * (s ? 0x1.0p-64f : 1.0f);
-
-  // -nextafter(128.0, -1)
-  auto RangeCheckConst = B.buildFConstant(Ty, -0x1.f80000p+6f);
+  auto RangeCheckConst = B.buildFConstant(Ty, RangeCheck);
   auto NeedsScaling = B.buildFCmp(CmpInst::FCMP_OLT, LLT::scalar(1), Src,
                                   RangeCheckConst, Flags);
 
@@ -4219,11 +4262,12 @@ bool AMDGPULegalizerInfo::legalizeFExpUnsafe(MachineIRBuilder &B, Register Dst,
                                              Register X, unsigned Flags) const {
   LLT Ty = B.getMRI()->getType(Dst);
 
-  if (Ty != F32 || !needsDenormHandlingF32(B.getMF(), X, Flags)) {
+  const float ScaleThreshold = -0x1.5d58a0p+6f;
+  if (Ty != F32 || !needsExpDenormHandlingF32(B.getMF(), X, ScaleThreshold)) {
     return legalizeFExpUnsafeImpl(B, Dst, X, Flags, /*IsExp10=*/false);
   }
 
-  auto Threshold = B.buildFConstant(Ty, -0x1.5d58a0p+6f);
+  auto Threshold = B.buildFConstant(Ty, ScaleThreshold);
   auto NeedsScaling =
       B.buildFCmp(CmpInst::FCMP_OLT, LLT::scalar(1), X, Threshold, Flags);
   auto ScaleOffset = B.buildFConstant(Ty, 0x1.0p+6f);
@@ -4248,7 +4292,8 @@ bool AMDGPULegalizerInfo::legalizeFExp10Unsafe(MachineIRBuilder &B,
                                                unsigned Flags) const {
   LLT Ty = B.getMRI()->getType(Dst);
 
-  if (Ty != F32 || !needsDenormHandlingF32(B.getMF(), X, Flags)) {
+  const float ScaleThreshold = -0x1.2f7030p+5f;
+  if (Ty != F32 || !needsExpDenormHandlingF32(B.getMF(), X, ScaleThreshold)) {
     // exp2(x * 0x1.a92000p+1f) * exp2(x * 0x1.4f0978p-11f);
     auto K0 = B.buildFConstant(Ty, 0x1.a92000p+1f);
     auto K1 = B.buildFConstant(Ty, 0x1.4f0978p-11f);
@@ -4267,7 +4312,7 @@ bool AMDGPULegalizerInfo::legalizeFExp10Unsafe(MachineIRBuilder &B,
   //        exp2(x * 0x1.4f0978p-11f) *
   //        (s ? 0x1.9f623ep-107f : 1.0f);
 
-  auto Threshold = B.buildFConstant(Ty, -0x1.2f7030p+5f);
+  auto Threshold = B.buildFConstant(Ty, ScaleThreshold);
   auto NeedsScaling =
       B.buildFCmp(CmpInst::FCMP_OLT, LLT::scalar(1), X, Threshold);
 
@@ -4429,7 +4474,7 @@ bool AMDGPULegalizerInfo::legalizeFExp(MachineInstr &MI,
   assert(Ty == F32);
 
   // TODO: Interpret allowApproxFunc as ignoring DAZ. This is currently copying
-  // library behavior. Also, is known-not-daz source sufficient?
+  // library behavior.
   if (allowApproxFunc(MF, Flags)) {
     IsExp10 ? legalizeFExp10Unsafe(B, Dst, X, Flags)
             : legalizeFExpUnsafe(B, Dst, X, Flags);
