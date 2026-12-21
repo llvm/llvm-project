@@ -889,8 +889,10 @@ SDValue DAGTypeLegalizer::CreateStackStoreLoad(SDValue Op,
   Align DestAlign = DAG.getReducedAlign(DestVT, /*UseABI=*/false);
   Align OpAlign = DAG.getReducedAlign(Op.getValueType(), /*UseABI=*/false);
   Align Align = std::max(DestAlign, OpAlign);
-  SDValue StackPtr =
-      DAG.CreateStackTemporary(Op.getValueType().getStoreSize(), Align);
+  TypeSize OpSize = Op.getValueType().getStoreSize();
+  TypeSize DestSize = DestVT.getStoreSize();
+  TypeSize SlotSize = TypeSize::isKnownGT(DestSize, OpSize) ? DestSize : OpSize;
+  SDValue StackPtr = DAG.CreateStackTemporary(SlotSize, Align);
   // Emit a store to the stack slot.
   SDValue Store = DAG.getStore(DAG.getEntryNode(), dl, Op, StackPtr,
                                MachinePointerInfo(), Align);

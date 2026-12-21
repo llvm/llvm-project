@@ -201,13 +201,15 @@ public:
   }
 
   void bitcastToMemory(std::byte *Dest) const {
-    llvm::StoreIntToMemory(getValue(), (uint8_t *)Dest, bitWidth() / 8);
+    llvm::StoreIntToMemory(getValue(), (uint8_t *)Dest,
+                           llvm::divideCeil(bitWidth(), 8));
   }
 
   static void bitcastFromMemory(const std::byte *Src, unsigned BitWidth,
                                 IntegralAP *Result) {
     APInt V(BitWidth, static_cast<uint64_t>(0), Signed);
-    llvm::LoadIntFromMemory(V, (const uint8_t *)Src, BitWidth / 8);
+    llvm::LoadIntFromMemory(V, (const uint8_t *)Src,
+                            llvm::divideCeil(BitWidth, 8));
     Result->copy(V);
   }
 
