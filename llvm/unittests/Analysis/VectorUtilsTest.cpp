@@ -498,6 +498,19 @@ TEST_F(VectorUtilsTest, isSplatValue_Cmp) {
   EXPECT_FALSE(isSplatValue(A, 0));
 }
 
+TEST_F(VectorUtilsTest, isSplatValue_FCmp) {
+  parseAssembly("define <2 x i1> @test(<2 x float> %x) {\n"
+                "  %v0 = shufflevector <2 x float> %x, \n"
+                "      <2 x float> poison, <2 x i32> <i32 0, i32 0>\n"
+                "  %v1 = shufflevector <2 x float> %x, \n"
+                "      <2 x float> poison, <2 x i32> <i32 1, i32 1>\n"
+                "  %A = fcmp olt <2 x float> %v0, %v1\n"
+                "  ret <2 x i1> %A\n"
+                "}\n");
+  EXPECT_TRUE(isSplatValue(A));
+  EXPECT_FALSE(isSplatValue(A, 0));
+}
+
 TEST_F(VectorUtilsTest, isSplatValue_FCmp_NotOp1) {
   parseAssembly("define <2 x i1> @test(<2 x float> %x) {\n"
                 "  %v0 = shufflevector <2 x float> %x, \n"
