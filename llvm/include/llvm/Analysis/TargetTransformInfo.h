@@ -67,6 +67,7 @@ class ProfileSummaryInfo;
 class RecurrenceDescriptor;
 class SCEV;
 class ScalarEvolution;
+class GuardedIntrinsicInfo;
 class SmallBitVector;
 class StoreInst;
 class SwitchInst;
@@ -351,6 +352,9 @@ public:
     // information for a function hasn't changed.
     return false;
   }
+
+  /// Return the target's intrinsic guard information, if available.
+  LLVM_ABI const GuardedIntrinsicInfo *getIntrinsicInfo() const;
 
   /// \name Generic Target Information
   /// @{
