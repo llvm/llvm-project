@@ -351,7 +351,7 @@ static std::tuple<Value, AffineMap> getOrCreatePackedViewOfOperand(
 /// will create a new generic op with the packed operand and the packed output
 /// according to packInfo when we attempt to push down unpack or bubble up pack
 /// around it. Implicitly this will only work when a packInfo can be obtained.
-/// This ensures that the function is only used for parallel permuted
+/// This make sure that we are only using this function on parallel permuted
 /// dimensions.
 static GenericOp packGenericOp(
     RewriterBase &rewriter, GenericOp genericOp, Value dest,
@@ -382,7 +382,7 @@ static GenericOp packGenericOp(
     indexingMaps.push_back(packedIndexingMap);
   }
 
-  // If the unpack->pack sequences can be folded, use the sources of
+  // If the unpack->pack sequences can be folded, replace use the sources of
   // the unpack ops in any unpack->pack chains on the generic op operands.
   if (isFoldableUnpackPack) {
     inputOperands = inputOperandsFromUnpackedSource;
@@ -536,7 +536,7 @@ bubbleUpPackOpThroughGenericOp(RewriterBase &rewriter, linalg::PackOp packOp,
   if (requiresPadding && !poisonPaddingOk)
     return failure();
 
-  // We want to move the pack, not the generic.
+  // We want to move the pack not the generic.
   OpBuilder::InsertionGuard guard(rewriter);
   rewriter.setInsertionPoint(genericOp);
 

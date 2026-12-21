@@ -1741,17 +1741,19 @@ func.func @no_propagate_pack_with_non_dim_affine_output_expr(
   return %pack : tensor<15x4x4xf32>
 }
 
-// CHECK-DAG: #[[$INPUT_MAP:.+]] = affine_map<(d0, d1, d2) -> (d0, d1, d2)>
-// CHECK-DAG: #[[$OUTPUT_MAP:.+]] = affine_map<(d0, d1, d2) -> (d0 + d1, d2)>
+// CHECK-DAG:  #[[$INPUT_MAP:.+]] = affine_map<(d0, d1, d2) -> (d0, d1, d2)>
+// CHECK-DAG:  #[[$OUTPUT_MAP:.+]] = affine_map<(d0, d1, d2) -> (d0 + d1, d2)>
 // CHECK-LABEL: func.func @no_propagate_pack_with_non_dim_affine_output_expr
-// CHECK: %[[INIT:.+]] = tensor.empty() : tensor<15x16xf32>
-// CHECK: %[[GENERIC:.+]] = linalg.generic
-// CHECK-SAME: indexing_maps = [#[[$INPUT_MAP]], #[[$OUTPUT_MAP]]]
-// CHECK: %[[EMPTY:.+]] = tensor.empty() : tensor<15x4x4xf32>
-// CHECK: %[[PACK:.+]] = linalg.pack %[[GENERIC]]
-// CHECK-SAME: outer_dims_perm = [0, 1] inner_dims_pos = [1] inner_tiles = [4]
-// CHECK-SAME: into %[[EMPTY]]
-// CHECK: return %[[PACK]] : tensor<15x4x4xf32>
+// CHECK-SAME:    %[[ARG0:[a-zA-Z0-9]+]]
+// CHECK:         %[[INIT:.+]] = tensor.empty() : tensor<15x16xf32>
+// CHECK:         %[[GENERIC:.+]] = linalg.generic
+// CHECK-SAME:      indexing_maps = [#[[$INPUT_MAP]], #[[$OUTPUT_MAP]]]
+// CHECK-SAME:      ins(%[[ARG0]] : tensor<8x8x16xf32>) outs(%[[INIT]] : tensor<15x16xf32>)
+// CHECK:         %[[EMPTY:.+]] = tensor.empty() : tensor<15x4x4xf32>
+// CHECK:         %[[PACK:.+]] = linalg.pack %[[GENERIC]]
+// CHECK-SAME:      outer_dims_perm = [0, 1] inner_dims_pos = [1] inner_tiles = [4]
+// CHECK-SAME:      into %[[EMPTY]]
+// CHECK:         return %[[PACK]] : tensor<15x4x4xf32>
 
 // -----
 
@@ -1782,17 +1784,19 @@ func.func @no_propagate_pack_with_non_dim_affine_input_expr(
   return %pack : tensor<4x8x8x4xf32>
 }
 
-// CHECK-DAG: #[[$NON_DIM_INPUT_MAP:.+]] = affine_map<(d0, d1, d2) -> (d0 + d1, d2)>
-// CHECK-DAG: #[[$IDENTITY_OUTPUT_MAP:.+]] = affine_map<(d0, d1, d2) -> (d0, d1, d2)>
+// CHECK-DAG:  #[[$NON_DIM_INPUT_MAP:.+]] = affine_map<(d0, d1, d2) -> (d0 + d1, d2)>
+// CHECK-DAG:  #[[$IDENTITY_OUTPUT_MAP:.+]] = affine_map<(d0, d1, d2) -> (d0, d1, d2)>
 // CHECK-LABEL: func.func @no_propagate_pack_with_non_dim_affine_input_expr
-// CHECK: %[[INIT:.+]] = tensor.empty() : tensor<8x8x16xf32>
-// CHECK: %[[GENERIC:.+]] = linalg.generic
-// CHECK-SAME: indexing_maps = [#[[$NON_DIM_INPUT_MAP]], #[[$IDENTITY_OUTPUT_MAP]]]
-// CHECK: %[[EMPTY:.+]] = tensor.empty() : tensor<4x8x8x4xf32>
-// CHECK: %[[PACK:.+]] = linalg.pack %[[GENERIC]]
-// CHECK-SAME: outer_dims_perm = [2, 1, 0] inner_dims_pos = [2] inner_tiles = [4]
-// CHECK-SAME: into %[[EMPTY]]
-// CHECK: return %[[PACK]] : tensor<4x8x8x4xf32>
+// CHECK-SAME:    %[[ARG0:[a-zA-Z0-9]+]]
+// CHECK:         %[[INIT:.+]] = tensor.empty() : tensor<8x8x16xf32>
+// CHECK:         %[[GENERIC:.+]] = linalg.generic
+// CHECK-SAME:      indexing_maps = [#[[$NON_DIM_INPUT_MAP]], #[[$IDENTITY_OUTPUT_MAP]]]
+// CHECK-SAME:      ins(%[[ARG0]] : tensor<15x16xf32>) outs(%[[INIT]] : tensor<8x8x16xf32>)
+// CHECK:         %[[EMPTY:.+]] = tensor.empty() : tensor<4x8x8x4xf32>
+// CHECK:         %[[PACK:.+]] = linalg.pack %[[GENERIC]]
+// CHECK-SAME:      outer_dims_perm = [2, 1, 0] inner_dims_pos = [2] inner_tiles = [4]
+// CHECK-SAME:      into %[[EMPTY]]
+// CHECK:         return %[[PACK]] : tensor<4x8x8x4xf32>
 
 // -----
 
@@ -1826,18 +1830,21 @@ func.func @no_push_down_unpack_with_non_dim_affine_input_expr(
   return %generic : tensor<8x8x16xf32>
 }
 
-// CHECK-DAG: #[[$PUSH_IDENTITY_MAP:.+]] = affine_map<(d0, d1, d2) -> (d0, d1, d2)>
-// CHECK-DAG: #[[$PUSH_NON_DIM_INPUT_MAP:.+]] = affine_map<(d0, d1, d2) -> (d0 + d1, d2)>
+// CHECK-DAG:  #[[$PUSH_IDENTITY_MAP:.+]] = affine_map<(d0, d1, d2) -> (d0, d1, d2)>
+// CHECK-DAG:  #[[$PUSH_NON_DIM_INPUT_MAP:.+]] = affine_map<(d0, d1, d2) -> (d0 + d1, d2)>
 // CHECK-LABEL: func.func @no_push_down_unpack_with_non_dim_affine_input_expr
-// CHECK: %[[EMPTY:.+]] = tensor.empty() : tensor<8x8x16xf32>
-// CHECK: %[[UNPACK:.+]] = linalg.unpack
-// CHECK-SAME: %{{.+}} outer_dims_perm = [2, 1, 0]
-// CHECK-SAME: inner_dims_pos = [2] inner_tiles = [4]
-// CHECK-SAME: into %[[EMPTY]]
-// CHECK: %[[GENERIC:.+]] = linalg.generic
-// CHECK-SAME: indexing_maps = [#[[$PUSH_IDENTITY_MAP]], #[[$PUSH_NON_DIM_INPUT_MAP]], #[[$PUSH_IDENTITY_MAP]]]
-// CHECK-SAME: ins(%[[UNPACK]]
-// CHECK: return %[[GENERIC]] : tensor<8x8x16xf32>
+// CHECK-SAME:    %[[ARG0:[a-zA-Z0-9]+]]
+// CHECK-SAME:    %[[ARG1:[a-zA-Z0-9]+]]
+// CHECK-SAME:    %[[ARG2:[a-zA-Z0-9]+]]
+// CHECK:         %[[EMPTY:.+]] = tensor.empty() : tensor<8x8x16xf32>
+// CHECK:         %[[UNPACK:.+]] = linalg.unpack %[[ARG0]]
+// CHECK-SAME:      outer_dims_perm = [2, 1, 0] inner_dims_pos = [2] inner_tiles = [4]
+// CHECK-SAME:      into %[[EMPTY]]
+// CHECK:         %[[GENERIC:.+]] = linalg.generic
+// CHECK-SAME:      indexing_maps = [#[[$PUSH_IDENTITY_MAP]], #[[$PUSH_NON_DIM_INPUT_MAP]], #[[$PUSH_IDENTITY_MAP]]]
+// CHECK-SAME:      ins(%[[UNPACK]], %[[ARG1]] : tensor<8x8x16xf32>, tensor<15x16xf32>)
+// CHECK-SAME:      outs(%[[ARG2]] : tensor<8x8x16xf32>)
+// CHECK:         return %[[GENERIC]] : tensor<8x8x16xf32>
 
 // -----
 
@@ -1867,16 +1874,17 @@ func.func @propagate_pack_with_non_dim_affine_expr_without_outer_perm(
   return %pack : tensor<15x4x4xf32>
 }
 
-// CHECK-DAG: #[[$PACKED_INPUT_MAP:.+]] = affine_map<(d0, d1, d2, d3) -> (d0, d1, d2, d3)>
-// CHECK-DAG: #[[$PACKED_OUTPUT_MAP:.+]] = affine_map<(d0, d1, d2, d3) -> (d0 + d1, d2, d3)>
+// CHECK-DAG:  #[[$PACKED_INPUT_MAP:.+]] = affine_map<(d0, d1, d2, d3) -> (d0, d1, d2, d3)>
+// CHECK-DAG:  #[[$PACKED_OUTPUT_MAP:.+]] = affine_map<(d0, d1, d2, d3) -> (d0 + d1, d2, d3)>
 // CHECK-LABEL: func.func @propagate_pack_with_non_dim_affine_expr_without_outer_perm
-// CHECK-DAG: %[[OUTPUT_EMPTY:.+]] = tensor.empty() : tensor<15x4x4xf32>
-// CHECK-DAG: %[[INPUT_EMPTY:.+]] = tensor.empty() : tensor<8x8x4x4xf32>
-// CHECK: %[[INPUT_PACK:[^ ]+]] = linalg.pack %{{[^ ]+}}
-// CHECK-SAME: inner_dims_pos = [2] inner_tiles = [4]
-// CHECK-SAME: into %[[INPUT_EMPTY]]
-// CHECK: %[[GENERIC:.+]] = linalg.generic
-// CHECK-SAME: indexing_maps = [#[[$PACKED_INPUT_MAP]], #[[$PACKED_OUTPUT_MAP]]]
-// CHECK-SAME: ins(%[[INPUT_PACK]] : tensor<8x8x4x4xf32>)
-// CHECK-SAME: outs(%[[OUTPUT_EMPTY]] : tensor<15x4x4xf32>)
-// CHECK: return %[[GENERIC]] : tensor<15x4x4xf32>
+// CHECK-SAME:    %[[ARG0:[a-zA-Z0-9]+]]
+// CHECK-DAG:     %[[OUTPUT_EMPTY:.+]] = tensor.empty() : tensor<15x4x4xf32>
+// CHECK-DAG:     %[[INPUT_EMPTY:.+]] = tensor.empty() : tensor<8x8x4x4xf32>
+// CHECK:         %[[INPUT_PACK:.+]] = linalg.pack %[[ARG0]]
+// CHECK-SAME:      inner_dims_pos = [2] inner_tiles = [4]
+// CHECK-SAME:      into %[[INPUT_EMPTY]]
+// CHECK:         %[[GENERIC:.+]] = linalg.generic
+// CHECK-SAME:      indexing_maps = [#[[$PACKED_INPUT_MAP]], #[[$PACKED_OUTPUT_MAP]]]
+// CHECK-SAME:      ins(%[[INPUT_PACK]] : tensor<8x8x4x4xf32>)
+// CHECK-SAME:      outs(%[[OUTPUT_EMPTY]] : tensor<15x4x4xf32>)
+// CHECK:         return %[[GENERIC]] : tensor<15x4x4xf32>
