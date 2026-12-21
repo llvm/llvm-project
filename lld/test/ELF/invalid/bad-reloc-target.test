@@ -49,10 +49,11 @@ Symbols:
     Binding:     STB_GLOBAL
 
 ## Relocation refers to a symbol with index larger than
-## symbol table size. Check we report it.
+## symbol table size. Check we report it after the preceding error.
 # RUN: yaml2obj --docnum=3 %s -o %t2.o
 # RUN: env LLD_IN_TEST=1 not ld.lld %t2.o -o /dev/null 2>&1 | FileCheck %s --check-prefix=ERR3
-# ERR3: error: {{.*}}.o: invalid symbol index
+# ERR3:      error: unknown relocation (255) against symbol{{.*}}
+# ERR3:      error: {{.*}}.o: invalid symbol index
 
 --- !ELF
 FileHeader:
@@ -68,5 +69,8 @@ Sections:
     Type:        SHT_RELA
     Info:        .text
     Relocations:
+      - Type:    0xff
       - Symbol:  255
         Type:    R_X86_64_64
+Symbols:
+  - Name:        foo

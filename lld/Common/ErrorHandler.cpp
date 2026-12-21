@@ -16,11 +16,54 @@
 #include "llvm/Support/ManagedStatic.h"
 #include "llvm/Support/Process.h"
 #include "llvm/Support/Program.h"
+#include "llvm/Support/SaveAndRestore.h"
 #include "llvm/Support/raw_ostream.h"
 #include <regex>
 
 using namespace llvm;
 using namespace lld;
+
+namespace {
+struct DeferredTask {
+  DeferredDiags &diags;
+  size_t index;
+  uint64_t errorCount = 0;
+};
+} // namespace
+
+static LLVM_THREAD_LOCAL DeferredTask *currentTask;
+
+void DeferredDiags::run(size_t task, function_ref<void()> fn) {
+  DeferredTask t{*this, task};
+  SaveAndRestore saved(currentTask, &t);
+  fn();
+}
+
+bool DeferredDiags::defer(ErrorHandler &e, DiagLevel level, const Twine &msg) {
+  DeferredTask *t = currentTask;
+  if (!t)
+    return false;
+  // flush() exits at the error limit. Drop the errors it cannot reach.
+  if (level == DiagLevel::Err && e.exitEarly && e.errorLimit &&
+      t->errorCount++ > e.errorLimit)
+    return true;
+  std::lock_guard<std::mutex> lock(t->diags.mu);
+  t->diags.diags.push_back({t->index, &e, level, msg.str()});
+  return true;
+}
+
+void DeferredDiags::flush() {
+  std::vector<Diag> v;
+  {
+    // Other tasks may be running if this is called by fatal().
+    std::lock_guard<std::mutex> lock(mu);
+    v.swap(diags);
+  }
+  llvm::stable_sort(
+      v, [](const Diag &a, const Diag &b) { return a.task < b.task; });
+  for (const Diag &d : v)
+    SyncStream(*d.e, d.level).os << d.msg;
+}
 
 static StringRef getSeparator(const Twine &msg) {
   if (StringRef(msg.str()).contains('\n'))
@@ -223,14 +266,15 @@ void ErrorHandler::reportDiagnostic(StringRef location, Colors c,
 }
 
 void ErrorHandler::log(const Twine &msg) {
-  if (!verbose || disableOutput)
+  if (!verbose || disableOutput ||
+      DeferredDiags::defer(*this, DiagLevel::Log, msg))
     return;
   std::lock_guard<std::mutex> lock(mu);
   reportDiagnostic(logName, Colors::RESET, "", msg);
 }
 
 void ErrorHandler::message(const Twine &msg, llvm::raw_ostream &s) {
-  if (disableOutput)
+  if (disableOutput || DeferredDiags::defer(*this, DiagLevel::Msg, msg))
     return;
   std::lock_guard<std::mutex> lock(mu);
   s << msg << "\n";
@@ -243,7 +287,7 @@ void ErrorHandler::warn(const Twine &msg) {
     return;
   }
 
-  if (suppressWarnings)
+  if (suppressWarnings || DeferredDiags::defer(*this, DiagLevel::Warn, msg))
     return;
 
   std::lock_guard<std::mutex> lock(mu);
@@ -251,6 +295,9 @@ void ErrorHandler::warn(const Twine &msg) {
 }
 
 void ErrorHandler::error(const Twine &msg) {
+  if (DeferredDiags::defer(*this, DiagLevel::Err, msg))
+    return;
+
   // If Visual Studio-style error message mode is enabled,
   // this particular error is printed out as two errors.
   if (vsDiagnostics) {
@@ -331,6 +378,8 @@ void ErrorHandler::error(const Twine &msg, ErrorTag tag,
 }
 
 void ErrorHandler::fatal(const Twine &msg) {
+  if (DeferredTask *t = std::exchange(currentTask, nullptr))
+    t->diags.flush();
   error(msg);
   exitLld(1);
 }

@@ -76,6 +76,7 @@
 #include "llvm/Support/FileOutputBuffer.h"
 #include "llvm/Support/raw_ostream.h"
 #include <mutex>
+#include <vector>
 
 namespace llvm {
 class DiagnosticInfo;
@@ -153,6 +154,29 @@ void warn(const Twine &msg);
 uint64_t errorCount();
 
 enum class DiagLevel { None, Log, Msg, Warn, Err, Fatal };
+
+// Buffers the diagnostics of parallel tasks and reports them in task order, as
+// if the tasks ran serially.
+class DeferredDiags {
+  struct Diag {
+    size_t task;
+    ErrorHandler *e;
+    DiagLevel level;
+    std::string msg;
+  };
+  std::mutex mu;
+  std::vector<Diag> diags;
+
+public:
+  // Run fn, buffering its diagnostics. A fatal error in fn reports the buffered
+  // diagnostics and exits immediately.
+  void run(size_t task, llvm::function_ref<void()> fn);
+  // Report the buffered diagnostics.
+  void flush();
+
+  // If the current thread is in run(), buffer the diagnostic and return true.
+  static bool defer(ErrorHandler &e, DiagLevel level, const Twine &msg);
+};
 
 // A class that synchronizes thread writing to the same stream similar
 // std::osyncstream.
