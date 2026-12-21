@@ -780,20 +780,22 @@ RegBankLegalizeRules::RegBankLegalizeRules(const GCNSubtarget &ST) {
       .Any({{UniBRC}, {{}, {}, VerifyAllSgprGPHI}})
       .Any({{DivBRC}, {{}, {}, VerifyAllSgprOrVgprGPHI}});
 
+  auto Extract = ST.hasScalarMovrel() ? DoNotLower : ExtrVecEltToSel;
   addRulesForGOpcs({G_EXTRACT_VECTOR_ELT})
-      .Any({{UniB32, UniBRC, UniS32}, {{SgprB32}, {SgprBRC, Sgpr32}}})
+      .Any({{UniB32, UniBRC, UniS32}, {{SgprB32}, {SgprBRC, Sgpr32}, Extract}})
       .Any({{DivB32, DivBRC, UniS32}, {{VgprB32}, {VgprBRC, Sgpr32}}})
       .Any({{DivB32, BRC, DivS32},
             {{VgprB32}, {VgprBRC, Vgpr32}, ExtrVecEltToSel}})
-      .Any({{UniB64, UniBRC, UniS32}, {{SgprB64}, {SgprBRC, Sgpr32}}})
+      .Any({{UniB64, UniBRC, UniS32}, {{SgprB64}, {SgprBRC, Sgpr32}, Extract}})
       .Any({{DivB64, DivBRC, UniS32},
             {{VgprB64}, {VgprBRC, Sgpr32}, ExtrVecEltTo32}})
       .Any({{DivB64, BRC, DivS32},
             {{VgprB64}, {VgprBRC, Vgpr32}, ExtrVecEltToSel}});
 
+  auto Insert = ST.hasScalarMovrel() ? DoNotLower : InsVecEltToSel;
   addRulesForGOpcs({G_INSERT_VECTOR_ELT})
       .Any({{UniBRC, UniBRC, UniB32, UniS32},
-            {{SgprBRC}, {SgprBRC, SgprB32, Sgpr32}}})
+            {{SgprBRC}, {SgprBRC, SgprB32, Sgpr32}, Insert}})
       .Any(
           {{DivBRC, BRC, B32, UniS32}, {{VgprBRC}, {VgprBRC, VgprB32, Sgpr32}}})
       .Any({{DivBRC, BRC, B32, DivS32},
@@ -1830,6 +1832,10 @@ RegBankLegalizeRules::RegBankLegalizeRules(const GCNSubtarget &ST) {
                     amdgcn_s_barrier_leave,
                     amdgcn_s_barrier_signal,
                     amdgcn_s_barrier_wait,
+                    amdgcn_s_dcache_inv,
+                    amdgcn_s_dcache_inv_vol,
+                    amdgcn_s_dcache_wb,
+                    amdgcn_s_dcache_wb_vol,
                     amdgcn_s_decperflevel,
                     amdgcn_s_incperflevel,
                     amdgcn_s_monitor_sleep,
@@ -2545,6 +2551,10 @@ RegBankLegalizeRules::RegBankLegalizeRules(const GCNSubtarget &ST) {
       .Any({{DivB512}, {{VgprB512}, {IntrId, VgprB512}}});
 
   addRulesForIOpcs({amdgcn_init_whole_wave}).Any({{DivS1}, {{Vcc}, {IntrId}}});
+
+  addRulesForIOpcs({amdgcn_wqm_vote})
+      .Any({{DivS1}, {{Vcc}, {IntrId, Vcc}}})
+      .Any({{UniS1}, {{UniInVcc}, {IntrId, Vcc}}});
 
   addRulesForIOpcs({amdgcn_kill, amdgcn_wqm_demote})
       .Any({{}, {{}, {IntrId, Vcc}}});

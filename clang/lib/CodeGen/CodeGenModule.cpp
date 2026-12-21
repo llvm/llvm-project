@@ -311,7 +311,7 @@ createTargetCodeGenInfo(CodeGenModule &CGM) {
   case llvm::Triple::ve:
     return createVETargetCodeGenInfo(CGM);
   case llvm::Triple::csky: {
-    bool IsSoftFloat = !Target.hasFeature("hard-float-abi");
+    bool IsSoftFloat = CodeGenOpts.FloatABI != "hard";
     bool hasFP64 =
         Target.hasFeature("fpuv2_df") || Target.hasFeature("fpuv3_df");
     return createCSKYTargetCodeGenInfo(CGM, IsSoftFloat ? 0
@@ -707,15 +707,19 @@ CodeGenModule::CodeGenModule(ASTContext &C,
   if (CodeGenOpts.CoverageMapping)
     CoverageMapping.reset(new CoverageMappingModuleGen(*this, *CoverageInfo));
 
-  // Generate the module name hash here if needed.
-  if (CodeGenOpts.UniqueInternalLinkageNames &&
-      !getModule().getSourceFileName().empty()) {
+  // Remap the source file name to match the mapping used by __FILE__.
+  if (!getModule().getSourceFileName().empty()) {
     SmallString<256> Path(getModule().getSourceFileName());
-    // Check if a path substitution is needed from the MacroPrefixMap.
     clang::Preprocessor::processPathForFileMacro(Path, LangOpts,
                                                  Context.getTargetInfo());
-    ModuleNameHash = llvm::getUniqueInternalLinkagePostfix(Path);
+    getModule().setSourceFileName(Path);
   }
+
+  // Generate the module name hash here if needed.
+  if (CodeGenOpts.UniqueInternalLinkageNames &&
+      !getModule().getSourceFileName().empty())
+    ModuleNameHash =
+        llvm::getUniqueInternalLinkagePostfix(getModule().getSourceFileName());
 
   // Record mregparm value now so it is visible through all of codegen.
   if (Context.getTargetInfo().getTriple().getArch() == llvm::Triple::x86)
@@ -2174,8 +2178,6 @@ void CodeGenModule::EmitBackendOptionsMetadata(
                                *LangOpts.AllocTokenMax));
   if (CodeGenOpts.SanitizeAllocTokenFastABI)
     getModule().addModuleFlag(llvm::Module::Error, "alloc-token-fast-abi", 1);
-  if (CodeGenOpts.SanitizeAllocTokenExtended)
-    getModule().addModuleFlag(llvm::Module::Error, "alloc-token-extended", 1);
 }
 
 void CodeGenModule::UpdateCompletedType(const TagDecl *TD) {
@@ -3339,9 +3341,7 @@ void CodeGenModule::SetLLVMFunctionAttributesForDefinition(GlobalDecl GD,
   } else if (D->hasAttr<NoInlineAttr>() && !AlwaysInline) {
     // Add noinline if the function isn't always_inline.
     B.addAttribute(llvm::Attribute::NoInline);
-  } else if (D->hasAttr<AlwaysInlineAttr>() &&
-             !F->hasFnAttribute(llvm::Attribute::NoInline)) {
-    // (noinline wins over always_inline, and we can't specify both in IR)
+  } else if (D->hasAttr<AlwaysInlineAttr>()) {
     B.addAttribute(llvm::Attribute::AlwaysInline);
   } else if (CodeGenOpts.getInlining() == CodeGenOptions::OnlyAlwaysInlining) {
     // If we're not inlining, then force everything that isn't always_inline to
@@ -3393,19 +3393,38 @@ void CodeGenModule::SetLLVMFunctionAttributesForDefinition(GlobalDecl GD,
   if (CodeGenOpts.DisableOutlining || D->hasAttr<NoOutlineAttr>())
     B.addAttribute(llvm::Attribute::NoOutline);
 
-  // An inline function or template instantiation defined in the main source
-  // file is (ignoring unusual setups like #include-ing a .cpp file) not
-  // referenced or emitted by any other translation unit.
+  // An inline function or template instantiation declared+defined in the main
+  // source file is (ignoring unusual setups like #include-ing a .cpp file) not
+  // referenced or emitted by any other translation unit. Emit a hint.
   if (CodeGenOpts.ModuleLocalHints && !F->hasLocalLinkage()) {
     const auto *FD = dyn_cast<FunctionDecl>(D);
     const SourceManager &SM = getContext().getSourceManager();
-    // D->getLocation(), for a template instantiation, is the location of the
-    // template's definition, not instantiation.
     // TODO: Also consider template instantiations where a template argument is
     // a class declared in the main file.
-    bool InMainFile = SM.isInMainFile(D->getLocation());
-    if (FD && (FD->isInlined() || FD->isTemplateInstantiation()) && InMainFile)
-      B.addAttribute(llvm::Attribute::LikelyModuleLocal);
+    if (FD && (FD->isInlined() || FD->isTemplateInstantiation())) {
+      // Usually, check the decl directly...
+      const FunctionDecl *DeclToCheck = FD;
+      // ...but for a template instantiation, check the pattern it was
+      // instantiated from, so that we also see the template's declarations
+      // (e.g. one in a header), which aren't redeclarations of the
+      // instantiation.
+      if (const FunctionDecl *Pattern = FD->getTemplateInstantiationPattern())
+        DeclToCheck = Pattern;
+
+      // Don't just check where the definition comes from:
+      // (1) if even the (first) declaration is in the main file, that's an
+      //     even stronger signal that the entity function is TU local
+      // (2) if a declaration is in a header, other TUs can reference the
+      //     function and end up relying on this TU's linkonce_odr copy. For
+      //     templates and inline functions, that's ill-formed NDR
+      //     ([temp.pre]/reach.def, [dcl.inline]/missing.on.definition), but it
+      //     does unfortunately occur in real code, and can break linking when
+      //     the likely_module_local hint makes inlining happen more.
+      // So instead, require the first declaration to be in the main file.
+      DeclToCheck = DeclToCheck->getFirstDecl();
+      if (SM.isInMainFile(DeclToCheck->getLocation()))
+        B.addAttribute(llvm::Attribute::LikelyModuleLocal);
+    }
   }
 
   F->addFnAttrs(B);
@@ -6547,6 +6566,15 @@ LangAS CodeGenModule::GetGlobalVarAddressSpace(const VarDecl *D) {
   return getTargetCodeGenInfo().getGlobalVarAddressSpace(*this, D);
 }
 
+bool CodeGenModule::isGlobalVarInvariant(const VarDecl *D) {
+  if (isInvariantAddressSpace(D->getType().getAddressSpace()))
+    return true;
+  // CUDA and HIP assign constant storage from declaration attributes, not
+  // from the variable's type.
+  return LangOpts.CUDA && LangOpts.CUDAIsDevice &&
+         isInvariantAddressSpace(GetGlobalVarAddressSpace(D));
+}
+
 LangAS CodeGenModule::GetGlobalConstantAddressSpace() const {
   return CodeGenUtils::getGlobalConstantAddressSpace(LangOpts, getTarget());
 }
@@ -7168,24 +7196,70 @@ void CodeGenModule::EmitGlobalFunctionDefinition(GlobalDecl GD,
   // want to propagate this information down (e.g. to local static
   // declarations).
   auto *Fn = cast<llvm::Function>(GV);
-  setFunctionLinkage(GD, Fn);
+  if (D->isInlineBuiltinDeclaration()) {
+    // When generating code for a builtin with an inline declaration, use a
+    // mangled name to hold the actual body, while keeping an external
+    // definition in case the function pointer is referenced somewhere.
+    std::string FDInlineName = (Fn->getName() + ".inline").str();
+    llvm::Function *Clone = getModule().getFunction(FDInlineName);
+    if (!Clone) {
+      Clone = llvm::Function::Create(
+          Fn->getFunctionType(), llvm::GlobalValue::InternalLinkage,
+          Fn->getAddressSpace(), FDInlineName, &getModule());
+      Clone->setCallingConv(Fn->getCallingConv());
+      Clone->setAttributes(Fn->getAttributes());
+      Clone->addFnAttr(llvm::Attribute::AlwaysInline);
+    }
+    if (!Clone->isDeclaration())
+      return;
+    // The clone is not the symbol of the declaration, so it must not get the
+    // symbol properties of the declaration. From here on, `Fn != GV` identifies
+    // the clone.
+    Fn = Clone;
+  } else {
+    // Detect the unusual situation where an inline version is shadowed by a
+    // non-inline version. In that case we should pick the external one
+    // everywhere. That's GCC behavior too. Unfortunately, I cannot find a way
+    // to detect that situation before we reach codegen, so do some late
+    // replacement.
+    for (const FunctionDecl *PD = D->getPreviousDecl(); PD;
+         PD = PD->getPreviousDecl()) {
+      if (LLVM_UNLIKELY(PD->isInlineBuiltinDeclaration())) {
+        std::string FDInlineName = (Fn->getName() + ".inline").str();
+        if (llvm::Function *Clone = getModule().getFunction(FDInlineName)) {
+          Clone->replaceAllUsesWith(Fn);
+          Clone->eraseFromParent();
+        }
+        break;
+      }
+    }
+    setFunctionLinkage(GD, Fn);
 
-  if (getTriple().isOSAIX() && D->isTargetClonesMultiVersion())
-    Fn->setLinkage(llvm::GlobalValue::InternalLinkage);
+    if (getTriple().isOSAIX() && D->isTargetClonesMultiVersion())
+      Fn->setLinkage(llvm::GlobalValue::InternalLinkage);
 
-  // FIXME: this is redundant with part of setFunctionDefinitionAttributes
-  setGVProperties(Fn, GD);
+    // FIXME: this is redundant with part of setFunctionDefinitionAttributes
+    setGVProperties(Fn, GD);
 
-  MaybeHandleStaticInExternC(D, Fn);
+    MaybeHandleStaticInExternC(D, Fn);
 
-  maybeSetTrivialComdat(*D, *Fn);
+    maybeSetTrivialComdat(*D, *Fn);
+  }
 
   if (!tryEmitCUDADeviceInvalidFunctionBody(GD, Fn))
     CodeGenFunction(*this).GenerateCode(GD, Fn, FI);
 
-  setNonAliasAttributes(GD, Fn);
+  if (Fn != GV)
+    setSectionAndTargetAttributes(GD, Fn);
+  else
+    setNonAliasAttributes(GD, Fn);
 
   SetLLVMFunctionAttributesForDefinition(GD, Fn);
+
+  // The clone is created as `alwaysinline`, but the definition can require
+  // `noinline`, e.g. when it is `naked`.
+  if (Fn != GV && Fn->hasFnAttribute(llvm::Attribute::NoInline))
+    Fn->removeFnAttr(llvm::Attribute::AlwaysInline);
 
   // EGPR (R16-R31) requires V3 unwind info on Windows x64 because V1/V2 cannot
   // encode extended register numbers. Check per-function so that `target`
@@ -7195,22 +7269,7 @@ void CodeGenModule::EmitGlobalFunctionDefinition(GlobalDecl GD,
     if (UnwindMode != llvm::WinX64EHUnwindMode::Default &&
         UnwindMode != llvm::WinX64EHUnwindMode::V3 &&
         Fn->needsUnwindTableEntry()) {
-      bool HasEGPR = false;
-      if (Fn->hasFnAttribute("target-features")) {
-        StringRef Feats =
-            Fn->getFnAttribute("target-features").getValueAsString();
-        SmallVector<StringRef, 16> Tokens;
-        Feats.split(Tokens, ',', /*MaxSplit=*/-1, /*KeepEmpty=*/false);
-        for (StringRef Tok : Tokens) {
-          if (Tok == "+egpr")
-            HasEGPR = true;
-          else if (Tok == "-egpr")
-            HasEGPR = false;
-        }
-      } else {
-        HasEGPR = Context.getTargetInfo().hasFeature("egpr");
-      }
-      if (HasEGPR) {
+      if (getContext().getFunctionFeatureMap(GD).lookup("egpr")) {
         unsigned DiagID = Diags.getCustomDiagID(
             DiagnosticsEngine::Error,
             "EGPR target feature requires unwind version 3");
@@ -7227,10 +7286,12 @@ void CodeGenModule::EmitGlobalFunctionDefinition(GlobalDecl GD,
     return Attr->DefaultPriority;
   };
 
-  if (const ConstructorAttr *CA = D->getAttr<ConstructorAttr>())
-    AddGlobalCtor(Fn, GetPriority(CA));
-  if (const DestructorAttr *DA = D->getAttr<DestructorAttr>())
-    AddGlobalDtor(Fn, GetPriority(DA), true);
+  if (Fn == GV) {
+    if (const ConstructorAttr *CA = D->getAttr<ConstructorAttr>())
+      AddGlobalCtor(Fn, GetPriority(CA));
+    if (const DestructorAttr *DA = D->getAttr<DestructorAttr>())
+      AddGlobalDtor(Fn, GetPriority(DA), true);
+  }
   if (getLangOpts().OpenMP && D->hasAttr<OMPDeclareTargetDeclAttr>())
     getOpenMPRuntime().emitDeclareTargetFunction(D, GV);
 }

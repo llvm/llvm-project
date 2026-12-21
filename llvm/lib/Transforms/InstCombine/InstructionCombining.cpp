@@ -100,6 +100,7 @@
 #include "llvm/Support/raw_ostream.h"
 #include "llvm/Transforms/InstCombine/InstCombine.h"
 #include "llvm/Transforms/Utils/BasicBlockUtils.h"
+#include "llvm/Transforms/Utils/InstructionWorklist.h"
 #include "llvm/Transforms/Utils/Local.h"
 #include <algorithm>
 #include <cassert>
@@ -110,7 +111,6 @@
 #include <utility>
 
 #define DEBUG_TYPE "instcombine"
-#include "llvm/Transforms/Utils/InstructionWorklist.h"
 #include <optional>
 
 using namespace llvm;
@@ -464,13 +464,29 @@ Value *InstCombinerImpl::simplifyIntToPtrRoundTripCast(Value *Val) {
 ///
 ///  Associative and commutative operators:
 ///
-///  4. Transform: "(A op B) op C" ==> "(C op A) op B" if "C op A" simplifies.
-///  5. Transform: "A op (B op C)" ==> "B op (C op A)" if "C op A" simplifies.
+///  4. Transform: "(A op B) op C" ==> "(C op A) op B" if "C op A" simplifies,
+///     or if "A op C" folds through a select.
+///  5. Transform: "A op (B op C)" ==> "B op (C op A)" if "C op A" simplifies,
+///     or if "A op C" folds through a select.
 ///  6. Transform: "(A op C1) op (B op C2)" ==> "(A op B) op (C1 op C2)"
 ///     if C1 and C2 are constants.
 bool InstCombinerImpl::SimplifyAssociativeOrCommutative(BinaryOperator &I) {
   Instruction::BinaryOps Opcode = I.getOpcode();
   bool Changed = false;
+
+  // Fold "A op C", where A is an operand of the inner operation Inner, through
+  // a select (e.g. two selects with implied conditions), so that the result
+  // can replace Inner. SimplifySelectsFeedingBinaryOp uses the fast-math flags
+  // of I, which are only valid for the regrouped pair if Inner has the same
+  // flags.
+  auto FoldSelectsAcrossBinOp = [&](BinaryOperator &Inner, Value *A,
+                                    Value *C) -> Value * {
+    if (!Inner.hasOneUse() ||
+        (isa<FPMathOperator>(I) &&
+         Inner.getFastMathFlags() != I.getFastMathFlags()))
+      return nullptr;
+    return SimplifySelectsFeedingBinaryOp(Inner, A, C);
+  };
 
   do {
     // Order operands such that they are listed from right (least complex) to
@@ -506,7 +522,10 @@ bool InstCombinerImpl::SimplifyAssociativeOrCommutative(BinaryOperator &I) {
         }
 
         // Does "B op C" simplify?
-        if (Value *V = simplifyBinOp(Opcode, B, C, SQ.getWithInstruction(&I))) {
+        Value *V = simplifyBinOp(Opcode, B, C, SQ.getWithInstruction(&I));
+        if (!V)
+          V = FoldSelectsAcrossBinOp(*Op0, B, C);
+        if (V) {
           // It simplifies to V.  Form "A op V".
           replaceOperand(I, 0, A);
           replaceOperand(I, 1, V);
@@ -546,7 +565,10 @@ bool InstCombinerImpl::SimplifyAssociativeOrCommutative(BinaryOperator &I) {
         }
 
         // Does "A op B" simplify?
-        if (Value *V = simplifyBinOp(Opcode, A, B, SQ.getWithInstruction(&I))) {
+        Value *V = simplifyBinOp(Opcode, A, B, SQ.getWithInstruction(&I));
+        if (!V)
+          V = FoldSelectsAcrossBinOp(*Op1, A, B);
+        if (V) {
           // It simplifies to V.  Form "V op C".
           replaceOperand(I, 0, V);
           replaceOperand(I, 1, C);
@@ -568,7 +590,8 @@ bool InstCombinerImpl::SimplifyAssociativeOrCommutative(BinaryOperator &I) {
         continue;
       }
 
-      // Transform: "(A op B) op C" ==> "(C op A) op B" if "C op A" simplifies.
+      // Transform: "(A op B) op C" ==> "(C op A) op B" if "C op A"
+      // simplifies, or if "A op C" folds through a select.
       if (Op0 && Op0->getOpcode() == Opcode) {
         Value *A = Op0->getOperand(0);
         Value *B = Op0->getOperand(1);
@@ -581,8 +604,11 @@ bool InstCombinerImpl::SimplifyAssociativeOrCommutative(BinaryOperator &I) {
         }
 
         // Does "C op A" simplify?
-        if (Value *V = simplifyBinOp(Opcode, C, A, SQ.getWithInstruction(&I))) {
-          // It simplifies to V.  Form "V op B".
+        Value *V = simplifyBinOp(Opcode, C, A, SQ.getWithInstruction(&I));
+        if (!V)
+          V = FoldSelectsAcrossBinOp(*Op0, A, C);
+        if (V) {
+          // Form "V op B".
           replaceOperand(I, 0, V);
           replaceOperand(I, 1, B);
           // Conservatively clear the optional flags, since they may not be
@@ -595,7 +621,8 @@ bool InstCombinerImpl::SimplifyAssociativeOrCommutative(BinaryOperator &I) {
         }
       }
 
-      // Transform: "A op (B op C)" ==> "B op (C op A)" if "C op A" simplifies.
+      // Transform: "A op (B op C)" ==> "B op (C op A)" if "C op A"
+      // simplifies, or if "A op C" folds through a select.
       if (Op1 && Op1->getOpcode() == Opcode) {
         Value *A = I.getOperand(0);
         Value *B = Op1->getOperand(0);
@@ -608,8 +635,11 @@ bool InstCombinerImpl::SimplifyAssociativeOrCommutative(BinaryOperator &I) {
         }
 
         // Does "C op A" simplify?
-        if (Value *V = simplifyBinOp(Opcode, C, A, SQ.getWithInstruction(&I))) {
-          // It simplifies to V.  Form "B op V".
+        Value *V = simplifyBinOp(Opcode, C, A, SQ.getWithInstruction(&I));
+        if (!V)
+          V = FoldSelectsAcrossBinOp(*Op1, A, C);
+        if (V) {
+          // Form "B op V".
           replaceOperand(I, 0, B);
           replaceOperand(I, 1, V);
           // Conservatively clear the optional flags, since they may not be
@@ -1911,6 +1941,14 @@ Instruction *InstCombinerImpl::FoldOpIntoSelect(Instruction &Op, SelectInst *SI,
 
   SelectInst *NewSel = SelectInst::Create(SI->getCondition(), NewTV, NewFV);
 
+  // The select replaces Op's result, so preserve its no-NaN/no-Inf guarantees.
+  // nsz on Op does not imply that the sign of its zero result is insignificant.
+  if (isa<FPMathOperator>(NewSel)) {
+    FastMathFlags FMF = Op.getFastMathFlagsOrNone();
+    NewSel->setHasNoNaNs(FMF.noNaNs());
+    NewSel->setHasNoInfs(FMF.noInfs());
+  }
+
   // Preserve metadata that remains valid for the transformed select including
   // source location information.
   NewSel->copyMetadata(*SI,
@@ -2115,6 +2153,11 @@ Instruction *InstCombinerImpl::foldOpIntoPhi(Instruction &I, PHINode *PN,
     if (isBackEdge(InBB, PN->getParent()))
       return nullptr;
   }
+
+  // If we need to clone the instruction into a predecessor, it must be safe
+  // to speculate.
+  if (!OpsToMoveUseToIncomingBB.empty() && !isSafeToSpeculativelyExecute(&I))
+    return nullptr;
 
   // Clone the instruction that uses the phi node and move it into the incoming
   // BB because we know that the next iteration of InstCombine will simplify it.
@@ -3392,6 +3435,7 @@ Instruction *InstCombinerImpl::visitGetElementPtrInst(GetElementPtrInst &GEP) {
   SmallVector<Value *, 8> Indices(GEP.indices());
   Type *GEPType = GEP.getType();
   Type *GEPEltType = GEP.getSourceElementType();
+  unsigned IdxWidth = DL.getIndexTypeSizeInBits(GEPType);
   if (Value *V =
           simplifyGEPInst(GEPEltType, PtrOp, Indices, GEP.getNoWrapFlags(),
                           SQ.getWithInstruction(&GEP)))
@@ -3418,8 +3462,7 @@ Instruction *InstCombinerImpl::visitGetElementPtrInst(GetElementPtrInst &GEP) {
 
   // Index width may not be the same width as pointer width.
   // Data layout chooses the right type based on supported integer types.
-  Type *NewScalarIndexTy =
-      DL.getIndexType(GEP.getPointerOperandType()->getScalarType());
+  Type *NewScalarIndexTy = Type::getIntNTy(GEP.getContext(), IdxWidth);
 
   gep_type_iterator GTI = gep_type_begin(GEP);
   for (User::op_iterator I = GEP.op_begin() + 1, E = GEP.op_end(); I != E;
@@ -3466,7 +3509,7 @@ Instruction *InstCombinerImpl::visitGetElementPtrInst(GetElementPtrInst &GEP) {
 
   // Canonicalize constant GEPs to i8 type.
   if (!GEPEltType->isIntegerTy(8) && GEP.hasAllConstantIndices()) {
-    APInt Offset(DL.getIndexTypeSizeInBits(GEPType), 0);
+    APInt Offset(IdxWidth, 0);
     if (GEP.accumulateConstantOffset(DL, Offset))
       return replaceInstUsesWith(
           GEP, Builder.CreatePtrAdd(PtrOp, Builder.getInt(Offset), "",
@@ -3491,6 +3534,9 @@ Instruction *InstCombinerImpl::visitGetElementPtrInst(GetElementPtrInst &GEP) {
     return replaceInstUsesWith(GEP,
                                Builder.CreateGEP(GEPEltType, PtrOp, Indices, "",
                                                  GEP.getNoWrapFlags()));
+
+  // There can only be one index past this point.
+  Value *Idx = Indices[0];
 
   // Scalarize vector operands; prefer splat-of-gep.as canonical form.
   // Note that this looses information about undef lanes; we run it after
@@ -3528,91 +3574,82 @@ Instruction *InstCombinerImpl::visitGetElementPtrInst(GetElementPtrInst &GEP) {
     if (Instruction *I = visitGEPOfGEP(GEP, Src))
       return I;
 
-  if (GEP.getNumIndices() == 1) {
-    unsigned AS = GEP.getPointerAddressSpace();
-    if (GEP.getOperand(1)->getType()->getScalarSizeInBits() ==
-        DL.getIndexSizeInBits(AS)) {
-      uint64_t TyAllocSize = DL.getTypeAllocSize(GEPEltType).getFixedValue();
+  uint64_t TyAllocSize = DL.getTypeAllocSize(GEPEltType).getFixedValue();
 
-      if (TyAllocSize == 1) {
-        // Canonicalize (gep i8* X, (ptrtoint Y)-(ptrtoint X)) to (bitcast Y),
-        // but only if the result pointer is only used as if it were an integer.
-        // (The case where the underlying object is the same is handled by
-        // InstSimplify.)
-        Value *X = GEP.getPointerOperand();
-        Value *Y;
-        if (match(GEP.getOperand(1), m_Sub(m_PtrToIntOrAddr(m_Value(Y)),
-                                           m_PtrToIntOrAddr(m_Specific(X)))) &&
-            GEPType == Y->getType()) {
-          bool HasNonAddressBits =
-              DL.getAddressSizeInBits(AS) != DL.getPointerSizeInBits(AS);
-          bool Changed = GEP.replaceUsesWithIf(Y, [&](Use &U) {
-            return isa<PtrToAddrInst, ICmpInst>(U.getUser()) ||
-                   (!HasNonAddressBits && isa<PtrToIntInst>(U.getUser()));
-          });
-          return Changed ? &GEP : nullptr;
-        }
-      } else if (auto *ExactIns =
-                     dyn_cast<PossiblyExactOperator>(GEP.getOperand(1))) {
-        // Canonicalize (gep T* X, V / sizeof(T)) to (gep i8* X, V)
-        Value *V;
-        if (ExactIns->isExact()) {
-          if ((has_single_bit(TyAllocSize) &&
-               match(GEP.getOperand(1),
-                     m_Shr(m_Value(V),
-                           m_SpecificInt(countr_zero(TyAllocSize))))) ||
-              match(GEP.getOperand(1),
-                    m_IDiv(m_Value(V), m_SpecificInt(TyAllocSize)))) {
-            return GetElementPtrInst::Create(Builder.getInt8Ty(),
-                                             GEP.getPointerOperand(), V,
-                                             GEP.getNoWrapFlags());
-          }
-        }
-        if (ExactIns->isExact() && ExactIns->hasOneUse()) {
-          // Try to canonicalize non-i8 element type to i8 if the index is an
-          // exact instruction. If the index is an exact instruction (div/shr)
-          // with a constant RHS, we can fold the non-i8 element scale into the
-          // div/shr (similiar to the mul case, just inverted).
-          const APInt *C;
-          std::optional<APInt> NewC;
-          if (has_single_bit(TyAllocSize) &&
-              match(ExactIns, m_Shr(m_Value(V), m_APInt(C))) &&
-              C->uge(countr_zero(TyAllocSize)))
-            NewC = *C - countr_zero(TyAllocSize);
-          else if (match(ExactIns, m_UDiv(m_Value(V), m_APInt(C)))) {
-            APInt Quot;
-            uint64_t Rem;
-            APInt::udivrem(*C, TyAllocSize, Quot, Rem);
-            if (Rem == 0)
-              NewC = Quot;
-          } else if (match(ExactIns, m_SDiv(m_Value(V), m_APInt(C)))) {
-            APInt Quot;
-            int64_t Rem;
-            APInt::sdivrem(*C, TyAllocSize, Quot, Rem);
-            // For sdiv we need to make sure we arent creating INT_MIN / -1.
-            if (!Quot.isAllOnes() && Rem == 0)
-              NewC = Quot;
-          }
+  if (TyAllocSize == 1) {
+    // Canonicalize (gep i8* X, (ptrtoint Y)-(ptrtoint X)) to (bitcast Y),
+    // but only if the result pointer is only used as if it were an integer.
+    // (The case where the underlying object is the same is handled by
+    // InstSimplify.)
+    Value *X = GEP.getPointerOperand();
+    Value *Y;
+    if (match(Idx, m_Sub(m_PtrToIntOrAddr(m_Value(Y)),
+                         m_PtrToIntOrAddr(m_Specific(X)))) &&
+        GEPType == Y->getType()) {
+      unsigned AS = GEP.getPointerAddressSpace();
+      bool HasNonAddressBits =
+          DL.getAddressSizeInBits(AS) != DL.getPointerSizeInBits(AS);
+      bool Changed = GEP.replaceUsesWithIf(Y, [&](Use &U) {
+        return isa<PtrToAddrInst, ICmpInst>(U.getUser()) ||
+               (!HasNonAddressBits && isa<PtrToIntInst>(U.getUser()));
+      });
+      return Changed ? &GEP : nullptr;
+    }
+  } else if (auto *ExactIns = dyn_cast<PossiblyExactOperator>(Idx)) {
+    // Canonicalize (gep T* X, V / sizeof(T)) to (gep i8* X, V)
+    Value *V;
+    if (ExactIns->isExact()) {
+      if ((has_single_bit(TyAllocSize) &&
+           match(Idx,
+                 m_Shr(m_Value(V), m_SpecificInt(countr_zero(TyAllocSize))))) ||
+          match(Idx, m_IDiv(m_Value(V), m_SpecificInt(TyAllocSize)))) {
+        return GetElementPtrInst::Create(Builder.getInt8Ty(),
+                                         GEP.getPointerOperand(), V,
+                                         GEP.getNoWrapFlags());
+      }
+    }
+    if (ExactIns->isExact() && ExactIns->hasOneUse()) {
+      // Try to canonicalize non-i8 element type to i8 if the index is an
+      // exact instruction. If the index is an exact instruction (div/shr)
+      // with a constant RHS, we can fold the non-i8 element scale into the
+      // div/shr (similiar to the mul case, just inverted).
+      const APInt *C;
+      std::optional<APInt> NewC;
+      if (has_single_bit(TyAllocSize) &&
+          match(ExactIns, m_Shr(m_Value(V), m_APInt(C))) &&
+          C->uge(countr_zero(TyAllocSize)))
+        NewC = *C - countr_zero(TyAllocSize);
+      else if (match(ExactIns, m_UDiv(m_Value(V), m_APInt(C)))) {
+        APInt Quot;
+        uint64_t Rem;
+        APInt::udivrem(*C, TyAllocSize, Quot, Rem);
+        if (Rem == 0)
+          NewC = Quot;
+      } else if (match(ExactIns, m_SDiv(m_Value(V), m_APInt(C)))) {
+        APInt Quot;
+        int64_t Rem;
+        APInt::sdivrem(*C, TyAllocSize, Quot, Rem);
+        // For sdiv we need to make sure we arent creating INT_MIN / -1.
+        if (!Quot.isAllOnes() && Rem == 0)
+          NewC = Quot;
+      }
 
-          if (NewC.has_value()) {
-            Value *NewOp = Builder.CreateExactBinOp(
-                static_cast<Instruction::BinaryOps>(ExactIns->getOpcode()), V,
-                ConstantInt::get(V->getType(), *NewC), /*IsExact=*/true);
-            return GetElementPtrInst::Create(Builder.getInt8Ty(),
-                                             GEP.getPointerOperand(), NewOp,
-                                             GEP.getNoWrapFlags());
-          }
-        }
+      if (NewC.has_value()) {
+        Value *NewOp = Builder.CreateExactBinOp(
+            static_cast<Instruction::BinaryOps>(ExactIns->getOpcode()), V,
+            ConstantInt::get(V->getType(), *NewC), /*IsExact=*/true);
+        return GetElementPtrInst::Create(Builder.getInt8Ty(),
+                                         GEP.getPointerOperand(), NewOp,
+                                         GEP.getNoWrapFlags());
       }
     }
   }
+
   // We do not handle pointer-vector geps here.
   if (GEPType->isVectorTy())
     return nullptr;
 
   if (!GEP.isInBounds()) {
-    unsigned IdxWidth =
-        DL.getIndexSizeInBits(PtrOp->getType()->getPointerAddressSpace());
     APInt BasePtrOffset(IdxWidth, 0);
     Value *UnderlyingPtrOp =
         PtrOp->stripAndAccumulateInBoundsConstantOffsets(DL, BasePtrOffset);
@@ -3633,84 +3670,78 @@ Instruction *InstCombinerImpl::visitGetElementPtrInst(GetElementPtrInst &GEP) {
     }
   }
 
-  // nusw + nneg -> nuw
+  // nusw implies nuw if both index and scale are nneg.
   if (GEP.hasNoUnsignedSignedWrap() && !GEP.hasNoUnsignedWrap() &&
-      all_of(GEP.indices(), [&](Value *Idx) {
-        return isKnownNonNegative(Idx, SQ.getWithInstruction(&GEP));
-      })) {
+      isIntN(IdxWidth - 1, TyAllocSize) &&
+      isKnownNonNegative(Idx, SQ.getWithInstruction(&GEP))) {
     GEP.setNoWrapFlags(GEP.getNoWrapFlags() | GEPNoWrapFlags::noUnsignedWrap());
     return &GEP;
   }
 
   // These rewrites are trying to preserve inbounds/nuw attributes. So we want
   // to do this after having tried to derive "nuw" above.
-  if (GEP.getNumIndices() == 1) {
-    // Given (gep p, x+y) we want to determine the common nowrap flags for both
-    // geps if transforming into (gep (gep p, x), y).
-    auto GetPreservedNoWrapFlags = [&](bool AddIsNUW) {
-      // We can preserve both "inbounds nuw", "nusw nuw" and "nuw" if we know
-      // that x + y does not have unsigned wrap.
-      if (GEP.hasNoUnsignedWrap() && AddIsNUW)
-        return GEP.getNoWrapFlags();
-      return GEPNoWrapFlags::none();
-    };
 
-    // Try to replace ADD + GEP with GEP + GEP.
-    Value *Idx1, *Idx2;
-    if (match(GEP.getOperand(1),
-              m_OneUse(m_AddLike(m_Value(Idx1), m_Value(Idx2))))) {
-      //   %idx = add i64 %idx1, %idx2
-      //   %gep = getelementptr i32, ptr %ptr, i64 %idx
-      // as:
-      //   %newptr = getelementptr i32, ptr %ptr, i64 %idx1
-      //   %newgep = getelementptr i32, ptr %newptr, i64 %idx2
-      bool NUW = match(GEP.getOperand(1), m_NUWAddLike(m_Value(), m_Value()));
-      GEPNoWrapFlags NWFlags = GetPreservedNoWrapFlags(NUW);
-      auto *NewPtr =
-          Builder.CreateGEP(GEP.getSourceElementType(), GEP.getPointerOperand(),
-                            Idx1, "", NWFlags);
-      return replaceInstUsesWith(GEP,
-                                 Builder.CreateGEP(GEP.getSourceElementType(),
-                                                   NewPtr, Idx2, "", NWFlags));
-    }
-    ConstantInt *C;
-    if (match(GEP.getOperand(1), m_OneUse(m_SExtLike(m_OneUse(m_NSWAddLike(
-                                     m_Value(Idx1), m_ConstantInt(C))))))) {
-      // %add = add nsw i32 %idx1, idx2
-      // %sidx = sext i32 %add to i64
-      // %gep = getelementptr i32, ptr %ptr, i64 %sidx
-      // as:
-      // %newptr = getelementptr i32, ptr %ptr, i32 %idx1
-      // %newgep = getelementptr i32, ptr %newptr, i32 idx2
-      bool NUW = match(GEP.getOperand(1),
-                       m_NNegZExt(m_NUWAddLike(m_Value(), m_Value())));
-      GEPNoWrapFlags NWFlags = GetPreservedNoWrapFlags(NUW);
-      auto *NewPtr = Builder.CreateGEP(
-          GEP.getSourceElementType(), GEP.getPointerOperand(),
-          Builder.CreateSExt(Idx1, GEP.getOperand(1)->getType()), "", NWFlags);
-      return replaceInstUsesWith(
-          GEP,
-          Builder.CreateGEP(GEP.getSourceElementType(), NewPtr,
-                            Builder.CreateSExt(C, GEP.getOperand(1)->getType()),
-                            "", NWFlags));
-    }
+  // Given (gep p, x+y) we want to determine the common nowrap flags for both
+  // geps if transforming into (gep (gep p, x), y).
+  auto GetPreservedNoWrapFlags = [&](bool AddIsNUW) {
+    // We can preserve both "inbounds nuw", "nusw nuw" and "nuw" if we know
+    // that x + y does not have unsigned wrap.
+    if (GEP.hasNoUnsignedWrap() && AddIsNUW)
+      return GEP.getNoWrapFlags();
+    return GEPNoWrapFlags::none();
+  };
+
+  // Try to replace ADD + GEP with GEP + GEP.
+  Value *Idx1, *Idx2;
+  if (match(Idx, m_OneUse(m_AddLike(m_Value(Idx1), m_Value(Idx2))))) {
+    //   %idx = add i64 %idx1, %idx2
+    //   %gep = getelementptr i32, ptr %ptr, i64 %idx
+    // as:
+    //   %newptr = getelementptr i32, ptr %ptr, i64 %idx1
+    //   %newgep = getelementptr i32, ptr %newptr, i64 %idx2
+    bool NUW = match(Idx, m_NUWAddLike(m_Value(), m_Value()));
+    GEPNoWrapFlags NWFlags = GetPreservedNoWrapFlags(NUW);
+    auto *NewPtr = Builder.CreateGEP(
+        GEP.getSourceElementType(), GEP.getPointerOperand(), Idx1, "", NWFlags);
+    return replaceInstUsesWith(GEP,
+                               Builder.CreateGEP(GEP.getSourceElementType(),
+                                                 NewPtr, Idx2, "", NWFlags));
+  }
+  ConstantInt *C;
+  if (match(Idx, m_OneUse(m_SExtLike(m_OneUse(
+                     m_NSWAddLike(m_Value(Idx1), m_ConstantInt(C))))))) {
+    // %add = add nsw i32 %idx1, idx2
+    // %sidx = sext i32 %add to i64
+    // %gep = getelementptr i32, ptr %ptr, i64 %sidx
+    // as:
+    // %newptr = getelementptr i32, ptr %ptr, i32 %idx1
+    // %newgep = getelementptr i32, ptr %newptr, i32 idx2
+    bool NUW = match(Idx, m_NNegZExt(m_NUWAddLike(m_Value(), m_Value())));
+    GEPNoWrapFlags NWFlags = GetPreservedNoWrapFlags(NUW);
+    auto *NewPtr = Builder.CreateGEP(
+        GEP.getSourceElementType(), GEP.getPointerOperand(),
+        Builder.CreateSExt(Idx1, Idx->getType()), "", NWFlags);
+    return replaceInstUsesWith(
+        GEP,
+        Builder.CreateGEP(GEP.getSourceElementType(), NewPtr,
+                          Builder.CreateSExt(C, Idx->getType()), "", NWFlags));
   }
 
   if (Instruction *R = foldSelectGEP(GEP, Builder))
     return R;
 
   // srem -> (and/urem) for inbounds+nuw GEP
-  if (Indices.size() == 1 && GEP.isInBounds() && GEP.hasNoUnsignedWrap()) {
+  if (GEP.isInBounds() && GEP.hasNoUnsignedWrap()) {
     Value *X, *Y;
 
     // Match: idx = srem X, Y -- where Y is a power-of-two value.
-    if (match(Indices[0], m_OneUse(m_SRem(m_Value(X), m_Value(Y)))) &&
+    if (match(Idx, m_OneUse(m_SRem(m_Value(X), m_Value(Y)))) &&
         isKnownToBeAPowerOfTwo(Y, /*OrZero=*/true, &GEP)) {
       // If GEP is inbounds+nuw, the offset cannot be negative
       // -> srem by power-of-two can be treated as urem,
       // and urem by power-of-two folds to 'and' later.
       // OrZero=true is fine here because division by zero is UB.
-      Instruction *OldIdxI = cast<Instruction>(Indices[0]);
+      Instruction *OldIdxI = cast<Instruction>(Idx);
       Value *NewIdx = Builder.CreateURem(X, Y, OldIdxI->getName());
 
       return GetElementPtrInst::Create(GEPEltType, PtrOp, {NewIdx},
@@ -3803,8 +3834,7 @@ isAllocSiteRemovable(Instruction *AI, SmallVectorImpl<Instruction *> &Users,
                  Alignment->isPowerOf2() && Size->urem(*Alignment).isZero();
         };
         auto *CB = dyn_cast<CallBase>(AI);
-        if (CB &&
-            TLI.getLibFunc(*CB->getCalledFunction()) == LibFunc_aligned_alloc &&
+        if (CB && TLI.getLibFunc(*CB) == LibFunc_aligned_alloc &&
             TLI.has(LibFunc_aligned_alloc) && !AlignmentAndSizeKnownValid(CB))
           return std::nullopt;
         Users.emplace_back(I);
@@ -4114,7 +4144,7 @@ static Instruction *tryToMoveFreeBeforeNullTest(CallInst &FI,
   if (!match(TI, m_Br(m_ICmp(Pred,
                              m_CombineOr(m_Specific(Op),
                                          m_Specific(Op->stripPointerCasts())),
-                             m_Zero()),
+                             m_NullPtr()),
                       TrueBB, FalseBB)))
     return nullptr;
   if (Pred != ICmpInst::ICMP_EQ && Pred != ICmpInst::ICMP_NE)
@@ -4504,6 +4534,22 @@ Instruction *InstCombinerImpl::visitSwitchInst(SwitchInst &SI) {
       // Change 'switch (X^C) case Case:' into 'switch (X) case Case^C'.
       // Prevent creation of large case values by excluding extremes.
       return [](const APInt &Case, const APInt &C) { return Case ^ C; };
+
+    // Change 'switch usub.sat(X, C) case Case:' into 'switch (X) case Case+C'.
+    // To avoid overflows in `Case+C`, `Case <= MAX - C` must hold for all case
+    // values, where `MAX` is the max. value of the switch value type.
+    // Because values of `X` smaller than or equal to `C` will all be 0 in
+    // `usub.sat(X, C)`, the cases should not have 0 (as otherwise we'd need to
+    // add new cases for 0..C).
+    if (match(Cond, m_Intrinsic<Intrinsic::usub_sat>(m_Value(Op0),
+                                                     m_APInt(CondOpC)))) {
+      APInt MaxCase = APInt::getMaxValue(CondOpC->getBitWidth()) - *CondOpC;
+      if (all_of(SI.cases(), [&](const auto &Case) {
+            const APInt &CaseVal = Case.getCaseValue()->getValue();
+            return !CaseVal.isZero() && CaseVal.ule(MaxCase);
+          }))
+        return [](const APInt &Case, const APInt &C) { return Case + C; };
+    }
 
     return nullptr;
   };
@@ -6248,16 +6294,16 @@ void InstCombiner::computeBackEdges() {
 }
 
 static bool combineInstructionsOverFunction(
-    Function &F, InstructionWorklist &Worklist, AliasAnalysis *AA,
-    AssumptionCache &AC, TargetLibraryInfo &TLI, TargetTransformInfo &TTI,
-    DominatorTree &DT, OptimizationRemarkEmitter &ORE, BlockFrequencyInfo *BFI,
-    BranchProbabilityInfo *BPI, ProfileSummaryInfo *PSI,
-    const InstCombineOptions &Opts) {
+    Function &F, AliasAnalysis *AA, AssumptionCache &AC, TargetLibraryInfo &TLI,
+    TargetTransformInfo &TTI, DominatorTree &DT, OptimizationRemarkEmitter &ORE,
+    BlockFrequencyInfo *BFI, BranchProbabilityInfo *BPI,
+    ProfileSummaryInfo *PSI, const InstCombineOptions &Opts) {
   auto &DL = F.getDataLayout();
   bool VerifyFixpoint = Opts.VerifyFixpoint &&
                         !F.hasFnAttribute("instcombine-no-verify-fixpoint");
 
   ReversePostOrderTraversal<BasicBlock *> RPOT(&F.front());
+  InstructionWorklist Worklist(F, DEBUG_TYPE);
 
   // Lower dbg.declare intrinsics otherwise their value may be clobbered
   // by instcombiner.
@@ -6351,8 +6397,8 @@ PreservedAnalyses InstCombinePass::run(Function &F,
       &AM.getResult<BlockFrequencyAnalysis>(F) : nullptr;
   auto *BPI = AM.getCachedResult<BranchProbabilityAnalysis>(F);
 
-  if (!combineInstructionsOverFunction(F, Worklist, AA, AC, TLI, TTI, DT, ORE,
-                                       BFI, BPI, PSI, Options)) {
+  if (!combineInstructionsOverFunction(F, AA, AC, TLI, TTI, DT, ORE, BFI, BPI,
+                                       PSI, Options)) {
     // No changes, all analyses are preserved.
     LRT.update(&ID, /*Changed=*/false);
     return PreservedAnalyses::all();
@@ -6404,8 +6450,8 @@ bool InstructionCombiningPass::runOnFunction(Function &F) {
           getAnalysisIfAvailable<BranchProbabilityInfoWrapperPass>())
     BPI = &WrapperPass->getBPI();
 
-  return combineInstructionsOverFunction(F, Worklist, AA, AC, TLI, TTI, DT, ORE,
-                                         BFI, BPI, PSI, InstCombineOptions());
+  return combineInstructionsOverFunction(F, AA, AC, TLI, TTI, DT, ORE, BFI, BPI,
+                                         PSI, InstCombineOptions());
 }
 
 char InstructionCombiningPass::ID = 0;

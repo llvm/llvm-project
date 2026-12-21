@@ -402,8 +402,6 @@ defm : ICXWriteResPair<WritePackY, [ICXPort5], 3, [1], 1, 8>;
 defm : ICXWriteResPair<WritePackZ, [ICXPort5], 3, [1], 1, 8>;
 defm : ICXWriteResPair<WritePBLENDDX, [ICXPort015], 1, [1], 1, 6>; // Vector blends.
 defm : ICXWriteResPair<WritePBLENDDY, [ICXPort015], 1, [1], 1, 7>;
-defm : ICXWriteResPair<WritePBLENDWX, [ICXPort15], 1, [1], 1, 6>; // Vector blends.
-defm : ICXWriteResPair<WritePBLENDWY, [ICXPort15], 1, [1], 1, 7>;
 defm : ICXWriteResPair<WriteVarBlend, [ICXPort015], 2, [2], 2, 6>; // Vector variable blends.
 defm : ICXWriteResPair<WriteVarBlendY,[ICXPort015], 2, [2], 2, 6>;
 defm : ICXWriteResPair<WriteVarBlendZ,[ICXPort05],  2, [1], 1, 6>;
@@ -838,8 +836,7 @@ def ICXWriteResGroup32 : SchedWriteRes<[ICXPort5]> {
   let ReleaseAtCycles = [1];
 }
 def: InstRW<[ICXWriteResGroup32], (instregex "(ADD|SUB|SUBR)_(FPrST0|FST0r|FrST0)",
-                                             "VALIGND(Z|Z128|Z256)rri",
-                                             "VALIGNQ(Z|Z128|Z256)rri",
+                                             "VALIGN(D|Q)Z128rri",
                                              "VPBROADCAST(B|W)rr",
                                              "VP(MAX|MIN)(S|U)Q(Z|Z128|Z256)rr")>;
 
@@ -1744,8 +1741,6 @@ def ICXWriteResGroup148 : SchedWriteRes<[ICXPort5,ICXPort23]> {
 def: InstRW<[ICXWriteResGroup148], (instrs VPCMPGTQYrm)>;
 def: InstRW<[ICXWriteResGroup148], (instregex "(ADD|SUB|SUBR)_F(32|64)m",
                                               "ILD_F(16|32|64)m",
-                                              "VALIGND(Z|Z256)rm(b?)i",
-                                              "VALIGNQ(Z|Z256)rm(b?)i",
                                               "VPMAXSQ(Z|Z256)rm(b?)",
                                               "VPMAXUQ(Z|Z256)rm(b?)",
                                               "VPMINSQ(Z|Z256)rm(b?)",

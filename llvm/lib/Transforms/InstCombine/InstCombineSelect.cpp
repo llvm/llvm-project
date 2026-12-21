@@ -44,12 +44,12 @@
 #include "llvm/Support/KnownBits.h"
 #include "llvm/Support/MathExtras.h"
 #include "llvm/Transforms/InstCombine/InstCombiner.h"
+#include "llvm/Transforms/Utils/InstructionWorklist.h"
 #include <cassert>
 #include <optional>
 #include <utility>
 
 #define DEBUG_TYPE "instcombine"
-#include "llvm/Transforms/Utils/InstructionWorklist.h"
 
 using namespace llvm;
 using namespace PatternMatch;
@@ -775,18 +775,24 @@ static Value *foldSelectICmpMinMax(const ICmpInst *Cmp, Value *TVal,
   if (Pred == CmpInst::ICMP_SGT &&
       match(FVal, m_NSWAdd(m_Specific(CmpRHS), m_One()))) {
     cast<Instruction>(FVal)->setHasNoUnsignedWrap(false);
+    cast<Instruction>(FVal)->setOperand(1,
+                                        ConstantInt::get(CmpRHS->getType(), 1));
     return Builder.CreateBinaryIntrinsic(Intrinsic::smax, TVal, FVal);
   }
 
   if (Pred == CmpInst::ICMP_SLT &&
       match(FVal, m_NSWAdd(m_Specific(CmpRHS), m_AllOnes()))) {
     cast<Instruction>(FVal)->setHasNoUnsignedWrap(false);
+    cast<Instruction>(FVal)->setOperand(
+        1, ConstantInt::getAllOnesValue(CmpRHS->getType()));
     return Builder.CreateBinaryIntrinsic(Intrinsic::smin, TVal, FVal);
   }
 
   if (Pred == CmpInst::ICMP_UGT &&
       match(FVal, m_NUWAdd(m_Specific(CmpRHS), m_One()))) {
     cast<Instruction>(FVal)->setHasNoSignedWrap(false);
+    cast<Instruction>(FVal)->setOperand(1,
+                                        ConstantInt::get(CmpRHS->getType(), 1));
     return Builder.CreateBinaryIntrinsic(Intrinsic::umax, TVal, FVal);
   }
 
@@ -797,6 +803,8 @@ static Value *foldSelectICmpMinMax(const ICmpInst *Cmp, Value *TVal,
       isKnownNonZero(CmpRHS, SQ)) {
     cast<Instruction>(FVal)->setHasNoSignedWrap(false);
     cast<Instruction>(FVal)->setHasNoUnsignedWrap(false);
+    cast<Instruction>(FVal)->setOperand(
+        1, ConstantInt::getAllOnesValue(CmpRHS->getType()));
     return Builder.CreateBinaryIntrinsic(Intrinsic::umin, TVal, FVal);
   }
 

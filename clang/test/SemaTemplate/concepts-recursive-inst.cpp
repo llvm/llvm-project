@@ -1,4 +1,5 @@
 // RUN: %clang_cc1 -std=c++20 -verify %s
+// RUN: %clang_cc1 -std=c++2c -verify %s
 namespace GH53213 {
 template<typename T>
 concept c = requires(T t) { f(t); }; // #CDEF
@@ -372,3 +373,17 @@ int main() {
   (void) f<int>(A{});
 }
 }
+
+// This actually meant C++26
+#if __cplusplus >= 202400L
+
+namespace parameter_mapping {
+
+template<template<class> concept C, class T> concept Higher = C<T>;
+template<class T> concept Rec = Higher<Rec, T>;
+// expected-error@-1 {{satisfaction of constraint 'Higher<Rec, T>' depends on itself}}
+struct S {};
+static_assert(Rec<S>);
+
+}
+#endif

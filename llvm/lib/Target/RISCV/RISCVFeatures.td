@@ -1075,13 +1075,13 @@ def FeatureStdExtSmcntrpmf
     : RISCVExtension<1, 0, "Cycle and Instret Privilege Mode Filtering">;
 
 def FeatureStdExtSmcsps
-    : RISCVExperimentalExtension<0, 20,
+    : RISCVExperimentalExtension<0, 21,
                                  "Conditional Stack Pointer Swap at Machine Level">;
 def HasStdExtSmcsps : Predicate<"Subtarget->hasStdExtSmcsps()">,
                       AssemblerPredicate<(all_of FeatureStdExtSmcsps),
                           "'Smcsps' (Conditional Stack Pointer Swap at Machine Level)">;
 def FeatureStdExtSscsps
-    : RISCVExperimentalExtension<0, 20,
+    : RISCVExperimentalExtension<0, 21,
                                  "Conditional Stack Pointer Swap at Supervisor Level",
                                  [FeatureStdExtSmcsps]>;
 def HasStdExtSscsps : Predicate<"Subtarget->hasStdExtSscsps()">,
@@ -1102,39 +1102,39 @@ def FeatureStdExtSmepmp
     : RISCVExtension<1, 0, "Enhanced Physical Memory Protection">;
 
 def FeatureStdExtSmidctrl
-    : RISCVExperimentalExtension<0, 20,
+    : RISCVExperimentalExtension<0, 21,
                                  "Interrupt Domain Control Interface at Machine Level",
                                  [FeatureStdExtSmcsrind, FeatureStdExtSmaia]>;
 def FeatureStdExtSsidctrl
-    : RISCVExperimentalExtension<0, 20,
+    : RISCVExperimentalExtension<0, 21,
                                  "Interrupt Domain Control Interface at Supervisor Level",
                                  [FeatureStdExtSscsrind, FeatureStdExtSsaia]>;
 
 def FeatureStdExtSmijt
-    : RISCVExperimentalExtension<0, 20,
+    : RISCVExperimentalExtension<0, 21,
                                  "Interrupt Jump Table at Machine Level">;
 def FeatureStdExtSsijt
-    : RISCVExperimentalExtension<0, 20,
+    : RISCVExperimentalExtension<0, 21,
                                  "Interrupt Jump Table at Supervisor Level">;
 
 def FeatureStdExtSmehv
-    : RISCVExperimentalExtension<0, 20,
+    : RISCVExperimentalExtension<0, 21,
                                  "Synchronous Exception Hardware Vectoring at Machine Level",
                                  [FeatureStdExtSmijt]>;
 def FeatureStdExtSsehv
-    : RISCVExperimentalExtension<0, 20,
+    : RISCVExperimentalExtension<0, 21,
                                  "Synchronous Exception Hardware Vectoring at Supervisor Level",
                                  [FeatureStdExtSsijt]>;
 
 def FeatureStdExtSmip
-    : RISCVExperimentalExtension<0, 20,
+    : RISCVExperimentalExtension<0, 21,
                                  "Support for Interrupt Handler Push/Pop at Machine Level">;
 def HasStdExtSmip : Predicate<"Subtarget->hasStdExtSmip()">,
                     AssemblerPredicate<(all_of FeatureStdExtSmip),
                         "'Smip' (Support for Interrupt Handler Push/Pop at "
                         "Machine Level)">;
 def FeatureStdExtSsip
-    : RISCVExperimentalExtension<0, 20,
+    : RISCVExperimentalExtension<0, 21,
                                  "Support for Interrupt Handler Push/Pop at Supervisor Level">;
 def HasStdExtSsip : Predicate<"Subtarget->hasStdExtSsip()">,
                     AssemblerPredicate<(all_of FeatureStdExtSsip),
@@ -1142,11 +1142,11 @@ def HasStdExtSsip : Predicate<"Subtarget->hasStdExtSsip()">,
                         "Supervisor Level)">;
 
 def FeatureStdExtSmnip
-    : RISCVExperimentalExtension<0, 20,
+    : RISCVExperimentalExtension<0, 21,
                                  "Nested Interrupt Preemption Support at Machine Level",
                                  [FeatureStdExtSmidctrl]>;
 def FeatureStdExtSsnip
-    : RISCVExperimentalExtension<0, 20,
+    : RISCVExperimentalExtension<0, 21,
                                  "Nested Interrupt Preemption Support at Supervisor Level",
                                  [FeatureStdExtSsidctrl]>;
 
@@ -1196,6 +1196,22 @@ def FeatureStdExtSmstateen
 def FeatureStdExtSsstateen
     : RISCVExtension<1, 0,
                      "Supervisor-mode view of the state-enable extension">;
+
+def FeatureStdExtSmwid
+    : RISCVExperimentalExtension<0, 9, "Machine-level World Identifier">;
+def FeatureStdExtSmlwid
+    : RISCVExperimentalExtension<0, 9, "Lower-privilege World Identifier">;
+def FeatureStdExtSmlwidlist
+    : RISCVExperimentalExtension<0, 9,
+                                 "Machine-level WID list for lower privilege modes",
+                                 [FeatureStdExtSmwid, FeatureStdExtSmlwid]>;
+def FeatureStdExtSmwiddeleg
+    : RISCVExperimentalExtension<0, 9,
+                                 "World Identifier Delegation to Supervisor Level",
+                                 [FeatureStdExtSmlwid]>;
+def FeatureStdExtSswid
+    : RISCVExperimentalExtension<0, 9, "Supervisor-level World Identifier",
+                                 [FeatureStdExtSmwiddeleg]>;
 
 def FeatureStdExtSsstrict
     : RISCVExtension<1, 0,
@@ -2403,10 +2419,6 @@ def TuneMOVIMMALUXqciFusion
     : RISCVFusionFeature<"xqci-movimm-alu", "HasMOVIMMALUXqciFusion",
                          "Enable MOVIMM + ALU operations macrofusion">;
 
-def TuneMOVIMMMULXqciFusion
-    : RISCVFusionFeature<"xqci-movimm-mul", "HasMOVIMMMULXqciFusion",
-                         "Enable MOVIMM + multiply macrofusion">;
-
 def TuneMOVIMMLoadStoreXqciFusion
     : RISCVFusionFeature<"xqci-movimm-ldst", "HasMOVIMMLoadStoreXqciFusion",
                          "Enable MOVIMM + long Load/Store macrofusion">;
@@ -2415,13 +2427,13 @@ def TuneMOVIMMJumpXqciFusion
     : RISCVFusionFeature<"xqci-movimm-jump", "HasMOVIMMJumpXqciFusion",
                          "Enable MOVIMM + Jump macrofusion">;
 
-def TuneMOVIMMLongAccumXciFusion
-    : RISCVFusionFeature<"xqci-movimm-longlogical", "HasMOVIMMLongAccumXqciFusion",
-                         "Enable MOVIMM + long accumulate macrofusion">;
+def TuneIndexedLoadStoreXqciFusion
+    : RISCVFusionFeature<"xqci-indexed-ldst", "HasIndexedLoadStoreXqciFusion",
+                         "Enable Xqci Indexed Load/Store macrofusion">;
 
-def TuneMovALUXqciFusion
-    : RISCVFusionFeature<"xqci-mov-longlogical", "HasMovALUXqciFusion",
-                         "Enable MOV + long accumulate macrofusion">;
+def TuneMovAccXqciFusion
+    : RISCVFusionFeature<"xqci-mov-acc-xqci", "HasMovAccXqciFusion",
+                         "Enable MOV Accumulate macrofusion">;
 
 //===----------------------------------------------------------------------===//
 // CPU Families (alphabetized by vendor).
