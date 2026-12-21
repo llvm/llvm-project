@@ -187,9 +187,8 @@ struct CIRToLLVMConversionState {
 
   // CIR type of each symbol before lowering, for lookups that find the
   // already-lowered LLVM symbol after replacement. This must cover every
-  // symbol kind that can be replaced: a kind missing from this loop
-  // quietly falls back to the adjusted LLVM type in readers (here and in
-  // LoweringHelpers).
+  // symbol kind that can be replaced: a kind missing quietly falls back to the
+  // adjusted LLVM type in readers (here and in LoweringHelpers).
   // Aliases are covered: they are GlobalOp and FuncOp ops with an
   // aliasee, not separate symbol kinds.
   CIRPreConversionTypeMap preConversionTypes;
