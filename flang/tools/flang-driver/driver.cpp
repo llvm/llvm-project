@@ -74,6 +74,21 @@ static int executeFC1Tool(llvm::SmallVectorImpl<const char *> &argV) {
   return 1;
 }
 
+static void
+updateDiagEngineForDriverWarnings(clang::DiagnosticsEngine &diags,
+                                  const clang::DiagnosticOptions &diagOpts) {
+  for (const auto &w : diagOpts.Warnings) {
+    if (w == "no-unused-command-line-argument")
+      diags.setSeverityForGroup(clang::diag::Flavor::WarningOrError,
+                                "unused-command-line-argument",
+                                clang::diag::Severity::Ignored);
+    else if (w == "unused-command-line-argument")
+      diags.setSeverityForGroup(clang::diag::Flavor::WarningOrError,
+                                "unused-command-line-argument",
+                                clang::diag::Severity::Warning);
+  }
+}
+
 static void ExpandResponseFiles(llvm::StringSaver &saver,
                                 llvm::SmallVectorImpl<const char *> &args) {
   // We're defaulting to the GNU syntax, since we don't have a CL mode.
@@ -155,6 +170,8 @@ int main(int argc, const char **argv) {
 
   clang::DiagnosticsEngine diags(clang::DiagnosticIDs::create(), *diagOpts,
                                  diagClient);
+
+  updateDiagEngineForDriverWarnings(diags, *diagOpts);
 
   // Prepare the driver
   clang::driver::Driver theDriver(driverPath,
