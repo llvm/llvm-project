@@ -1533,21 +1533,15 @@ bool LoopInterchangeLegality::currentLimitations() {
 
   // Currently, we do not support loops where the outer loop header or the
   // predecessor of the outer loop preheader ends with an indirectbr. The
-  // transform makes both of them branch to a different block. For an
-  // indirectbr that only changes the destination list, not the address it
-  // jumps to. The predecessor of the preheader is only affected if the
-  // transform keeps the preheader: it inserts a new one if the preheader
-  // starts with a PHI node or doesn't have a unique predecessor.
+  // transform may make them branch to a different block. For an indirectbr
+  // that only changes the destination list, not the address it jumps to.
   auto EndsWithIndirectBr = [](const BasicBlock *BB) {
     return BB && isa<IndirectBrInst>(BB->getTerminator());
   };
   BasicBlock *OuterLoopPreHeader = OuterLoop->getLoopPreheader();
-  BasicBlock *OuterLoopPredecessor =
-      OuterLoopPreHeader && !isa<PHINode>(OuterLoopPreHeader->begin())
-          ? OuterLoopPreHeader->getUniquePredecessor()
-          : nullptr;
   if (EndsWithIndirectBr(OuterLoop->getHeader()) ||
-      EndsWithIndirectBr(OuterLoopPredecessor)) {
+      (OuterLoopPreHeader &&
+       EndsWithIndirectBr(OuterLoopPreHeader->getUniquePredecessor()))) {
     LLVM_DEBUG(dbgs() << "Indirect branch would have to be redirected.\n");
     ORE->emit([&]() {
       return OptimizationRemarkMissed(DEBUG_TYPE, "IndirectBranchRedirect",
