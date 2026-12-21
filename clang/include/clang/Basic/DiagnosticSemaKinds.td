@@ -4276,6 +4276,10 @@ def note_lifetime_introduce_named : Note<
   "consider introducing a named lifetime parameter '%0'">;
 def err_class_lifetime_unused : Error<
   "lifetime parameter '%0' of %1 is not used by any non-static data member">;
+def err_safecxx_string_constant_invalid_utf : Error<
+  "string literal converted to %0 is not well-formed "
+  "%select{UTF-8|UTF-16|UTF-32}1; use an array of 'unsigned char' for "
+  "arbitrary bytes">;
 def err_safecxx_uninitialized_use : Error<
   "cannot use %select{uninitialized|potentially uninitialized|"
   "partially initialized}0 object '%1' of type %2">;

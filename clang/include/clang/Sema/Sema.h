@@ -9081,6 +9081,12 @@ public:
   /// data member, a borrow to `[C; dyn]`. Instantiates the class.
   bool isSafeCxxStringConstantConversion(Expr *From, QualType ToType);
 
+  /// Safe C++: diagnoses a string literal converted to \p ToType, a
+  /// std2::string_constant, whose code units are not well-formed UTF, which
+  /// std2's string views rely on. Returns false if it was diagnosed.
+  bool checkSafeCxxStringConstantText(const StringLiteral *Lit,
+                                      QualType ToType);
+
   /// Safe C++: the result type of `E~length` (\p Opc is UO_Length) or
   /// `E~as_pointer` (UO_AsPointer) for the array or slice glvalue \p E;
   /// diagnoses and returns null for any other operand.

@@ -40,6 +40,7 @@
 #include "llvm/ADT/PointerIntPair.h"
 #include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/ADT/StringSwitch.h"
+#include "llvm/Support/ConvertUTF.h"
 #include "llvm/Support/SaveAndRestore.h"
 #include <deque>
 
@@ -5043,6 +5044,66 @@ bool Sema::isSafeCxxStringConstantConversion(Expr *From, QualType ToType) {
   return Text && Text->getPointeeType()->isSafeCxxSliceType() &&
          Context.hasSameUnqualifiedType(
              Context.getSafeCxxSliceElementType(Text->getPointeeType()), Char);
+}
+
+bool Sema::checkSafeCxxStringConstantText(const StringLiteral *Lit,
+                                          QualType ToType) {
+  unsigned Width = Lit->getCharByteWidth();
+  unsigned Length = Lit->getLength();
+  // The index of the first code unit that doesn't continue well-formed UTF,
+  // or Length. Escapes such as "\xff" and u"\xd800" are the only way to get
+  // such a unit into a literal.
+  unsigned Bad = Length;
+  if (Width == 1) {
+    StringRef Bytes = Lit->getBytes();
+    const auto *P = reinterpret_cast<const llvm::UTF8 *>(Bytes.data());
+    const llvm::UTF8 *End = P + Bytes.size();
+    for (unsigned I = 0; I < Length;) {
+      // isLegalUTF8Sequence rejects stray continuation bytes, overlong
+      // forms, surrogates, code points above U+10FFFF and truncation.
+      if (!llvm::isLegalUTF8Sequence(P + I, End)) {
+        Bad = I;
+        break;
+      }
+      I += llvm::getNumBytesForUTF8(P[I]);
+    }
+  } else if (Width == 2) {
+    for (unsigned I = 0; I < Length; ++I) {
+      uint32_t U = Lit->getCodeUnit(I);
+      if (U < 0xD800 || U > 0xDFFF)
+        continue;
+      if (U <= 0xDBFF && I + 1 < Length) {
+        uint32_t Next = Lit->getCodeUnit(I + 1);
+        if (Next >= 0xDC00 && Next <= 0xDFFF) {
+          ++I;
+          continue;
+        }
+      }
+      Bad = I;
+      break;
+    }
+  } else {
+    for (unsigned I = 0; I < Length; ++I) {
+      uint32_t U = Lit->getCodeUnit(I);
+      if ((U >= 0xD800 && U <= 0xDFFF) || U > 0x10FFFF) {
+        Bad = I;
+        break;
+      }
+    }
+  }
+  if (Bad == Length)
+    return true;
+
+  // Only narrow literals can locate a code unit within the literal.
+  SourceLocation Loc = Lit->getBeginLoc();
+  if (Width == 1 && (Lit->getKind() == StringLiteralKind::Ordinary ||
+                     Lit->getKind() == StringLiteralKind::UTF8))
+    Loc = Lit->getLocationOfByte(Bad, getSourceManager(), getLangOpts(),
+                                 Context.getTargetInfo());
+  Diag(Loc, diag::err_safecxx_string_constant_invalid_utf)
+      << ToType.getUnqualifiedType() << (Width == 1 ? 0 : Width == 2 ? 1 : 2)
+      << Lit->getSourceRange();
+  return false;
 }
 
 QualType Sema::CheckSafeCxxSliceProperty(Expr *E, UnaryOperatorKind Opc,

@@ -5447,6 +5447,9 @@ Sema::PerformImplicitConversion(Expr *From, QualType ToType,
                .get();
     break;
   case ICK_SafeCxx_String_Constant:
+    if (const auto *Lit = dyn_cast<StringLiteral>(From->IgnoreParens()))
+      if (!checkSafeCxxStringConstantText(Lit, SCS.getToType(1)))
+        return ExprError();
     From = ImpCastExprToType(From, SCS.getToType(1), CK_SafeCxxStringConstant,
                              VK_PRValue, /*BasePath=*/nullptr, CCK)
                .get();
