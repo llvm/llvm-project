@@ -186,6 +186,11 @@ spirv.module Physical64 OpenCL requires #spirv.vce<v1.0, [Kernel, Addresses, Vec
     %5 = spirv.CL.s_min %arg2, %arg3 : i32
     // CHECK: {{%.*}} = spirv.CL.u_min {{%.*}}, {{%.*}} : i32
     %6 = spirv.CL.u_min %arg2, %arg3 : i32
+
+    // CHECK: {{%.*}} = spirv.CL.fmax_common {{%.*}}, {{%.*}} : f32
+    %7 = spirv.CL.fmax_common %arg0, %arg1 : f32
+    // CHECK: {{%.*}} = spirv.CL.fmin_common {{%.*}}, {{%.*}} : f32
+    %8 = spirv.CL.fmin_common %arg0, %arg1 : f32
     spirv.Return
   }
 
