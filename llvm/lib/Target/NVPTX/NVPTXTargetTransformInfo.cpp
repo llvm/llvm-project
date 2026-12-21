@@ -539,6 +539,47 @@ InstructionCost NVPTXTTIImpl::getArithmeticInstrCost(
   }
 }
 
+InstructionCost NVPTXTTIImpl::getShuffleCost(
+    TTI::ShuffleKind Kind, VectorType *DstTy, VectorType *SrcTy,
+    TTI::TargetCostKind CostKind, ArrayRef<int> Mask, int Index,
+    VectorType *SubTp, ArrayRef<const Value *> Args, const Instruction *CtxI,
+    TTI::VectorInstrContext VIC) const {
+  Kind = improveShuffleKindFromMask(Kind, Mask, SrcTy, Index, SubTp);
+  auto Fallback = [&] {
+    return BaseT::getShuffleCost(Kind, DstTy, SrcTy, CostKind, Mask, Index,
+                                 SubTp, Args, CtxI, VIC);
+  };
+  if ((Kind != TTI::SK_ExtractSubvector && Kind != TTI::SK_InsertSubvector) ||
+      Index < 0)
+    return Fallback();
+
+  auto *SubVTy = dyn_cast_if_present<FixedVectorType>(SubTp);
+  auto *WideTy = dyn_cast<FixedVectorType>(
+      Kind == TTI::SK_ExtractSubvector ? SrcTy : DstTy);
+  if (!SubVTy || !WideTy)
+    return Fallback();
+
+  std::pair<InstructionCost, MVT> WideLT = getTypeLegalizationCost(WideTy);
+  if (!WideLT.first.isValid())
+    return Fallback();
+
+  // Aligned whole-register slices of a split vector (or fully scalarized
+  // vectors) select or replace legalized parts directly.
+  if (WideLT.second.isFixedLengthVector()) {
+    unsigned LegalElts = WideLT.second.getVectorNumElements();
+    if (static_cast<unsigned>(Index) % LegalElts != 0 ||
+        SubVTy->getNumElements() % LegalElts != 0)
+      return Fallback();
+  } else if (WideLT.second.isVector()) {
+    return Fallback();
+  }
+
+  std::pair<InstructionCost, MVT> SubLT = getTypeLegalizationCost(SubVTy);
+  if (SubLT.first.isValid() && WideLT.second == SubLT.second)
+    return TTI::TCC_Free;
+  return Fallback();
+}
+
 void NVPTXTTIImpl::getUnrollingPreferences(
     Loop *L, ScalarEvolution &SE, TTI::UnrollingPreferences &UP,
     OptimizationRemarkEmitter *ORE) const {
