@@ -999,7 +999,7 @@ public:
   ///
   /// \return a MachineInstrBuilder for the newly created instruction.
   MachineInstrBuilder buildAssertInstr(unsigned Opc, const DstOp &Res,
-                                       const SrcOp &Op, unsigned Val) {
+                                       const SrcOp &Op, uint64_t Val) {
     return buildInstr(Opc, Res, Op).addImm(Val);
   }
 
