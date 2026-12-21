@@ -2709,6 +2709,34 @@ public:
   }
 };
 
+/// Converts `spirv.CL.vloadn` to a vector load from `p + offset * n`, aligned
+/// to the component size.
+class CLVloadnPattern : public SPIRVToLLVMConversion<spirv::CLVloadnOp> {
+public:
+  using SPIRVToLLVMConversion<spirv::CLVloadnOp>::SPIRVToLLVMConversion;
+
+  LogicalResult
+  matchAndRewrite(spirv::CLVloadnOp op, OpAdaptor adaptor,
+                  ConversionPatternRewriter &rewriter) const override {
+    auto dstType = dyn_cast_or_null<VectorType>(
+        getTypeConverter()->convertType(op.getType()));
+    if (!dstType)
+      return rewriter.notifyMatchFailure(op, "type conversion failed");
+
+    Location loc = op.getLoc();
+    Type elementType = dstType.getElementType();
+    Value offset = adaptor.getOffset();
+    Value n =
+        LLVM::ConstantOp::create(rewriter, loc, offset.getType(), op.getN());
+    Value index = LLVM::MulOp::create(rewriter, loc, offset, n);
+    Value ptr = LLVM::GEPOp::create(rewriter, loc, adaptor.getP().getType(),
+                                    elementType, adaptor.getP(), index);
+    rewriter.replaceOpWithNewOp<LLVM::LoadOp>(
+        op, dstType, ptr, elementType.getIntOrFloatBitWidth() / 8);
+    return success();
+  }
+};
+
 /// Converts `spirv.CL.printf` to a call to the variadic OpenCL `printf`.
 class CLPrintfPattern : public SPIRVToLLVMConversion<spirv::CLPrintfOp> {
 public:
@@ -3286,7 +3314,7 @@ void mlir::populateSPIRVToLLVMConversionPatterns(
            ClampPattern<spirv::CLUClampOp, LLVM::UMinOp, LLVM::UMaxOp>,
            CountZerosPattern<spirv::CLClzOp, LLVM::CountLeadingZerosOp>,
            CountZerosPattern<spirv::CLCtzOp, LLVM::CountTrailingZerosOp>,
-           CLPrintfPattern>(ctx, typeConverter);
+           CLPrintfPattern, CLVloadnPattern>(ctx, typeConverter);
 
   // Logical ops
   patterns
