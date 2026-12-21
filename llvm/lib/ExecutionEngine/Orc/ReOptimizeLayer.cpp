@@ -238,7 +238,9 @@ ReOptimizeLayer::emitMUImplSymbols(ReOptMaterializationUnitState &MUState,
   cantFail(TSM.withModuleDo([&](Module &M) -> Error {
     MangleAndInterner Mangle(ES, M.getDataLayout());
     auto rename = [&](GlobalValue &GV) {
-      std::string NewName = (GV.getName() + ".__def__." + Twine(Version)).str();
+      std::string NewName = (GV.getName() + ".__def__." +
+                             Twine(MUState.getID()) + "." + Twine(Version))
+                                .str();
       RenamedMap[Mangle(GV.getName())] = Mangle(NewName);
       GV.setName(NewName);
     };
@@ -257,7 +259,7 @@ ReOptimizeLayer::emitMUImplSymbols(ReOptMaterializationUnitState &MUState,
                         BaseLayer, *getManglingOptions(), std::move(TSM)),
                     RT))
     return Err;
-  MUState.setResourceTracker(RT);
+  MUState.addResourceTracker(RT);
 
   SymbolLookupSet LookupSymbols;
   for (auto [K, V] : RenamedMap)
@@ -358,12 +360,25 @@ void ReOptimizeLayer::registerMaterializationUnitResource(
 }
 
 Error ReOptimizeLayer::handleRemoveResources(JITDylib &JD, ResourceKey K) {
-  std::unique_lock<std::mutex> Lock(Mutex);
-  for (auto MUID : MUResources[K])
-    MUStates.erase(MUID);
+  std::vector<ResourceTrackerSP> Trackers;
+  {
+    std::unique_lock<std::mutex> Lock(Mutex);
+    for (auto MUID : MUResources[K]) {
+      auto I = MUStates.find(MUID);
+      if (I == MUStates.end())
+        continue;
+      auto UnitTrackers = I->second.getResourceTrackers();
+      Trackers.insert(Trackers.end(), UnitTrackers.begin(), UnitTrackers.end());
+      MUStates.erase(I);
+    }
+    MUResources.erase(K);
+  }
 
-  MUResources.erase(K);
-  return Error::success();
+  // The versions of the units were emitted with trackers of their own.
+  Error Err = Error::success();
+  for (auto &RT : Trackers)
+    Err = joinErrors(std::move(Err), RT->remove());
+  return Err;
 }
 
 void ReOptimizeLayer::handleTransferResources(JITDylib &JD, ResourceKey DstK,

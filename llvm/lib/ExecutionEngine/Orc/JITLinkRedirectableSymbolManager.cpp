@@ -8,6 +8,7 @@
 
 #include "llvm/ExecutionEngine/Orc/JITLinkRedirectableSymbolManager.h"
 #include "llvm/ExecutionEngine/Orc/Core.h"
+#include "llvm/Support/Error.h"
 
 #define DEBUG_TYPE "orc"
 
@@ -35,6 +36,7 @@ void JITLinkRedirectableSymbolManager::emitRedirectableSymbols(
       G->createSection(JumpStubSectionName, MemProt::Exec | MemProt::Read);
 
   SymbolFlagsMap NewSymbols;
+  std::vector<SymbolStringPtr> PtrNames;
   for (auto &[Name, Def] : InitialDests) {
     jitlink::Symbol *TargetSym = nullptr;
     if (Def.getAddress())
@@ -52,7 +54,8 @@ void JITLinkRedirectableSymbolManager::emitRedirectableSymbols(
                                               : jitlink::Scope::Hidden);
     Stub.setLinkage(!Def.getFlags().isWeak() ? jitlink::Linkage::Strong
                                              : jitlink::Linkage::Weak);
-    NewSymbols[std::move(PtrName)] = JITSymbolFlags();
+    NewSymbols[PtrName] = JITSymbolFlags();
+    PtrNames.push_back(std::move(PtrName));
   }
 
   // Try to claim responsibility for the new stub symbols.
@@ -60,6 +63,12 @@ void JITLinkRedirectableSymbolManager::emitRedirectableSymbols(
     ES.reportError(std::move(Err));
     return R->failMaterialization();
   }
+  // defineMaterializing does not associate them with a resource tracker.
+  cantFail(R->withResourceKeyDo([&](ResourceKey Key) {
+    std::lock_guard<std::mutex> Lock(Mutex);
+    auto &Names = PtrSymbols[Key];
+    Names.insert(Names.end(), PtrNames.begin(), PtrNames.end());
+  }));
 
   ObjLinkingLayer.emit(std::move(R), std::move(G));
 }
@@ -88,4 +97,36 @@ Error JITLinkRedirectableSymbolManager::redirect(JITDylib &JD,
   }
 
   return MemAccess.writePointers(PtrWrites);
+}
+
+Error JITLinkRedirectableSymbolManager::handleRemoveResources(JITDylib &JD,
+                                                              ResourceKey K) {
+  std::vector<SymbolStringPtr> Names;
+  {
+    std::lock_guard<std::mutex> Lock(Mutex);
+    auto I = PtrSymbols.find(K);
+    if (I != PtrSymbols.end()) {
+      Names = std::move(I->second);
+      PtrSymbols.erase(I);
+    }
+  }
+
+  if (Names.empty())
+    return Error::success();
+  auto Err = JD.remove(SymbolNameSet(Names.begin(), Names.end()));
+  // None of them exist if the stub graph failed to materialize.
+  if (Err.isA<SymbolsNotFound>())
+    consumeError(std::move(Err));
+  return Err;
+}
+
+void JITLinkRedirectableSymbolManager::handleTransferResources(
+    JITDylib &JD, ResourceKey DstK, ResourceKey SrcK) {
+  std::lock_guard<std::mutex> Lock(Mutex);
+  auto I = PtrSymbols.find(SrcK);
+  if (I == PtrSymbols.end())
+    return;
+  auto &Names = PtrSymbols[DstK];
+  Names.insert(Names.end(), I->second.begin(), I->second.end());
+  PtrSymbols.erase(I);
 }

@@ -13,6 +13,7 @@
 #ifndef LLVM_EXECUTIONENGINE_ORC_JITLINKREDIRECABLESYMBOLMANAGER_H
 #define LLVM_EXECUTIONENGINE_ORC_JITLINKREDIRECABLESYMBOLMANAGER_H
 
+#include "llvm/ADT/DenseMap.h"
 #include "llvm/ExecutionEngine/Orc/MemoryAccess.h"
 #include "llvm/ExecutionEngine/Orc/ObjectLinkingLayer.h"
 #include "llvm/ExecutionEngine/Orc/RedirectionManager.h"
@@ -20,12 +21,15 @@
 #include "llvm/Support/StringSaver.h"
 
 #include <atomic>
+#include <mutex>
+#include <vector>
 
 namespace llvm {
 namespace orc {
 
 class LLVM_ABI JITLinkRedirectableSymbolManager
-    : public RedirectableSymbolManager {
+    : public RedirectableSymbolManager,
+      public ResourceManager {
 public:
   /// Create redirection manager that uses JITLink based implementaion.
   static Expected<std::unique_ptr<RedirectableSymbolManager>>
@@ -49,7 +53,13 @@ public:
       jitlink::PointerJumpStubCreator &PtrJumpStubCreator)
       : ObjLinkingLayer(ObjLinkingLayer), MemAccess(MemAccess),
         AnonymousPtrCreator(std::move(AnonymousPtrCreator)),
-        PtrJumpStubCreator(std::move(PtrJumpStubCreator)) {}
+        PtrJumpStubCreator(std::move(PtrJumpStubCreator)) {
+    ObjLinkingLayer.getExecutionSession().registerResourceManager(*this);
+  }
+
+  ~JITLinkRedirectableSymbolManager() override {
+    ObjLinkingLayer.getExecutionSession().deregisterResourceManager(*this);
+  }
 
   ObjectLinkingLayer &getObjectLinkingLayer() const { return ObjLinkingLayer; }
 
@@ -58,12 +68,18 @@ public:
 
   Error redirect(JITDylib &JD, const SymbolMap &NewDests) override;
 
+  Error handleRemoveResources(JITDylib &JD, ResourceKey K) override;
+  void handleTransferResources(JITDylib &JD, ResourceKey DstK,
+                               ResourceKey SrcK) override;
+
 private:
   ObjectLinkingLayer &ObjLinkingLayer;
   MemoryAccess &MemAccess;
   jitlink::AnonymousPointerCreator AnonymousPtrCreator;
   jitlink::PointerJumpStubCreator PtrJumpStubCreator;
   std::atomic_size_t StubGraphIdx{0};
+  std::mutex Mutex;
+  DenseMap<ResourceKey, std::vector<SymbolStringPtr>> PtrSymbols;
 };
 
 } // namespace orc

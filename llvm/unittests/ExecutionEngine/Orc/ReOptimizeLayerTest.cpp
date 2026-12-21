@@ -155,14 +155,12 @@ protected:
     return ROLayer->registerRuntimeFunctions(*JD);
   }
 
-  // Adds TSM to the layer and checks that main returns ReturnCode until it
-  // is reoptimized and NewReturnCode afterwards.
-  void expectMainIsReoptimized(ThreadSafeModule TSM, int ReturnCode,
-                               int NewReturnCode) {
+  // Adds TSM to the layer under RT and checks that main returns ReturnCode
+  // until it is reoptimized and NewReturnCode afterwards.
+  void expectMainIsReoptimized(ResourceTrackerSP RT, ThreadSafeModule TSM,
+                               int ReturnCode, int NewReturnCode) {
     MangleAndInterner Mangle(*ES, *DL);
-    EXPECT_THAT_ERROR(
-        addIRModule(JD->getDefaultResourceTracker(), std::move(TSM)),
-        Succeeded());
+    EXPECT_THAT_ERROR(addIRModule(std::move(RT), std::move(TSM)), Succeeded());
 
     auto Result = cantFail(ES->lookup({JD}, Mangle("main")));
     auto FuncPtr = Result.getAddress().toPtr<int (*)()>();
@@ -205,7 +203,8 @@ TEST_F(ReOptimizeLayerTest, BasicReOptimization) {
 
   (void)createRetFunction(M.get(), "main", 42);
 
-  expectMainIsReoptimized(ThreadSafeModule(std::move(M), std::move(Ctx)), 42,
+  expectMainIsReoptimized(JD->getDefaultResourceTracker(),
+                          ThreadSafeModule(std::move(M), std::move(Ctx)), 42,
                           53);
 }
 
@@ -221,7 +220,8 @@ TEST_F(ReOptimizeLayerTest, ReOptimizeModuleWithLocalFunction) {
   Function *Helper = createRetFunction(M.get(), "helper", 42);
   Helper->setLinkage(GlobalValue::InternalLinkage);
 
-  expectMainIsReoptimized(ThreadSafeModule(std::move(M), std::move(Ctx)), 42,
+  expectMainIsReoptimized(JD->getDefaultResourceTracker(),
+                          ThreadSafeModule(std::move(M), std::move(Ctx)), 42,
                           53);
 }
 
@@ -236,6 +236,27 @@ TEST_F(ReOptimizeLayerTest, ReOptimizeModuleWithAlias) {
   Body->setLinkage(GlobalValue::InternalLinkage);
   GlobalAlias::create(GlobalValue::ExternalLinkage, "main", Body);
 
-  expectMainIsReoptimized(ThreadSafeModule(std::move(M), std::move(Ctx)), 42,
+  expectMainIsReoptimized(JD->getDefaultResourceTracker(),
+                          ThreadSafeModule(std::move(M), std::move(Ctx)), 42,
                           53);
+}
+
+TEST_F(ReOptimizeLayerTest, ReOptimizeModuleAddedAfterRemovingOne) {
+  ASSERT_THAT_ERROR(setUpReoptimization(53), Succeeded());
+
+  // The versions of the first module must be removed with it, or the second
+  // one can not be added.
+  for (unsigned I = 0; I != 2; ++I) {
+    auto Ctx = std::make_unique<LLVMContext>();
+    auto M = std::make_unique<Module>("<main>", *Ctx);
+    M->setTargetTriple(Triple(sys::getProcessTriple()));
+
+    (void)createRetFunction(M.get(), "main", 42);
+
+    auto RT = JD->createResourceTracker();
+    expectMainIsReoptimized(RT, ThreadSafeModule(std::move(M), std::move(Ctx)),
+                            42, 53);
+
+    ASSERT_THAT_ERROR(RT->remove(), Succeeded());
+  }
 }

@@ -50,7 +50,11 @@ public:
                   RedirectableSymbolManager &RM)
       : IRLayer(ES, BaseLayer.getManglingOptions()), ES(ES), Mangle(ES, DL),
         BaseLayer(BaseLayer), RSManager(RM), ReOptFunc(identity),
-        ProfilerFunc(reoptimizeIfCallFrequent) {}
+        ProfilerFunc(reoptimizeIfCallFrequent) {
+    ES.registerResourceManager(*this);
+  }
+
+  ~ReOptimizeLayer() override { ES.deregisterResourceManager(*this); }
 
   void setReoptimizeFunc(ReOptimizeFunc ReOptFunc) {
     this->ReOptFunc = std::move(ReOptFunc);
@@ -111,7 +115,8 @@ private:
                                   ThreadSafeModule TSM)
         : ID(ID), TSM(std::move(TSM)) {}
     ReOptMaterializationUnitState(ReOptMaterializationUnitState &&Other)
-        : ID(Other.ID), TSM(std::move(Other.TSM)), RT(std::move(Other.RT)),
+        : ID(Other.ID), TSM(std::move(Other.TSM)),
+          Trackers(std::move(Other.Trackers)),
           Reoptimizing(std::move(Other.Reoptimizing)),
           CurVersion(Other.CurVersion) {}
 
@@ -121,12 +126,17 @@ private:
 
     ResourceTrackerSP getResourceTracker() {
       std::unique_lock<std::mutex> Lock(Mutex);
-      return RT;
+      return Trackers.empty() ? nullptr : Trackers.back();
     }
 
-    void setResourceTracker(ResourceTrackerSP RT) {
+    void addResourceTracker(ResourceTrackerSP RT) {
       std::unique_lock<std::mutex> Lock(Mutex);
-      this->RT = RT;
+      Trackers.push_back(std::move(RT));
+    }
+
+    std::vector<ResourceTrackerSP> getResourceTrackers() {
+      std::unique_lock<std::mutex> Lock(Mutex);
+      return Trackers;
     }
 
     uint32_t getCurVersion() {
@@ -142,7 +152,7 @@ private:
     std::mutex Mutex;
     ReOptMaterializationUnitID ID;
     ThreadSafeModule TSM;
-    ResourceTrackerSP RT;
+    std::vector<ResourceTrackerSP> Trackers;
     bool Reoptimizing = false;
     uint32_t CurVersion = 0;
   };
