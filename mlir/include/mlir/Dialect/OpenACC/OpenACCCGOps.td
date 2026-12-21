@@ -373,6 +373,12 @@ def OpenACC_MappedValueOp
     operand. A construct whose clause has already mapped the variable passes
     the condition that its clause acted.
 
+    The result is a view of `var`: the buffer holds the variable's value, so
+    what that value addresses is the variable's data. The operation reads
+    `var` and writes the buffer. The write stands for the environment's data
+    entry, which fills the buffer, and keeps loads from the buffer inside the
+    environment.
+
     Example:
 
     ```mlir
@@ -390,17 +396,18 @@ def OpenACC_MappedValueOp
     ```
   }];
 
-  let arguments = (ins OpenACC_PointerLikeType:$var, Optional<I1>:$lookupOnly);
+  let arguments = (ins Arg<OpenACC_PointerLikeType, "",
+                           [MemRead<DefaultResource, 0, FullEffect>]>:$var,
+                       Optional<I1>:$lookupOnly);
   let results = (outs Res<OpenACC_PointerLikeType, "",
-                          [MemAlloc<AutomaticAllocationScopeResource, 0,
-                                    FullEffect>,
-                           MemWrite<DefaultResource, 0, FullEffect>]>:$result);
+                          [MemWrite<DefaultResource, 0, FullEffect>]>:$result);
   let assemblyFormat = [{
     $var (`lookup_only` `(` $lookupOnly^ `)`)? attr-dict `:` type($var)
   }];
   let builders = [OpBuilder<(ins "Value":$var), [{
     build($_builder, $_state, var.getType(), var, /*lookupOnly=*/Value());
   }]>];
+  let hasCanonicalizeMethod = 1;
   let hasVerifier = 1;
 }
 
