@@ -1215,8 +1215,8 @@ static bool parseDiagArgs(CompilerInvocation &res, llvm::opt::ArgList &args,
           << arg->getAsString(args) << value;
     } else if (res.getMaxErrors() == 0) {
       // -Wfatal-errors is equivalent to -fmax-errors=1 and was handled above.
-      // If it was given, the limit is already 1, which is never larger than
-      // <N> (0 means no limit), so only set the limit if none is set yet.
+      // It takes precedence over `-fmax-errors`, so only set the limit if
+      // it has not already been set.
       res.setMaxErrors(maxErrors);
     }
   }
