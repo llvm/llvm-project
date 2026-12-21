@@ -630,7 +630,7 @@ bool MoveChecker::isInMoveSafeStackFrame(const CheckerContext &C) const {
 bool MoveChecker::belongsTo(const CXXRecordDecl *RD,
                             const llvm::StringSet<> &Set) const {
   const IdentifierInfo *II = RD->getIdentifier();
-  return II && Set.count(II->getName());
+  return II && Set.contains(II->getName());
 }
 
 MoveChecker::ObjectKind

@@ -387,6 +387,7 @@ LogicalResult Serializer::processDecorationAttr(Location loc, uint32_t resultID,
   case spirv::Decoration::Binding:
   case spirv::Decoration::DescriptorSet:
   case spirv::Decoration::Location:
+  case spirv::Decoration::SpecId:
   case spirv::Decoration::Index:
   case spirv::Decoration::InputAttachmentIndex:
   case spirv::Decoration::Offset:

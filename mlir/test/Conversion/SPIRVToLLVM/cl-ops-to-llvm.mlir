@@ -1,5 +1,5 @@
-// RUN: mlir-opt -convert-spirv-to-llvm %s | FileCheck %s
-// RUN: mlir-opt -convert-spirv-to-llvm='allow-pattern-rollback=0' %s | FileCheck %s
+// RUN: mlir-opt --convert-spirv-to-llvm %s | FileCheck %s
+// RUN: mlir-opt --convert-spirv-to-llvm='allow-pattern-rollback=0' %s | FileCheck %s
 
 // CHECK: llvm.func spir_funccc @printf(!llvm.ptr, ...) -> i32 attributes {no_unwind, will_return}
 

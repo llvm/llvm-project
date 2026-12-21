@@ -1224,30 +1224,30 @@ define i64 @fcvt_lu_s_sat(float %a) nounwind {
 ; RV32I-NEXT:    sw s2, 16(sp) # 4-byte Folded Spill
 ; RV32I-NEXT:    sw s3, 12(sp) # 4-byte Folded Spill
 ; RV32I-NEXT:    sw s4, 8(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    mv s1, a0
+; RV32I-NEXT:    mv s0, a0
 ; RV32I-NEXT:    call __fixunssfdi
 ; RV32I-NEXT:    mv s3, a0
 ; RV32I-NEXT:    mv s4, a1
-; RV32I-NEXT:    mv a0, s1
+; RV32I-NEXT:    mv a0, s0
 ; RV32I-NEXT:    li a1, 0
 ; RV32I-NEXT:    call __gesf2
-; RV32I-NEXT:    li s0, 0
+; RV32I-NEXT:    li s1, 0
 ; RV32I-NEXT:    li s2, 0
 ; RV32I-NEXT:    bltz a0, .LBB26_2
 ; RV32I-NEXT:  # %bb.1: # %start
-; RV32I-NEXT:    mv s0, s3
+; RV32I-NEXT:    mv s1, s3
 ; RV32I-NEXT:    mv s2, s4
 ; RV32I-NEXT:  .LBB26_2: # %start
 ; RV32I-NEXT:    lui a1, 391168
 ; RV32I-NEXT:    addi a1, a1, -1
-; RV32I-NEXT:    mv a0, s1
+; RV32I-NEXT:    mv a0, s0
 ; RV32I-NEXT:    call __gtsf2
 ; RV32I-NEXT:    blez a0, .LBB26_4
 ; RV32I-NEXT:  # %bb.3:
-; RV32I-NEXT:    li s0, -1
+; RV32I-NEXT:    li s1, -1
 ; RV32I-NEXT:    li s2, -1
 ; RV32I-NEXT:  .LBB26_4: # %start
-; RV32I-NEXT:    mv a0, s0
+; RV32I-NEXT:    mv a0, s1
 ; RV32I-NEXT:    mv a1, s2
 ; RV32I-NEXT:    lw ra, 28(sp) # 4-byte Folded Reload
 ; RV32I-NEXT:    lw s0, 24(sp) # 4-byte Folded Reload
@@ -1265,28 +1265,28 @@ define i64 @fcvt_lu_s_sat(float %a) nounwind {
 ; RV64I-NEXT:    sd s0, 16(sp) # 8-byte Folded Spill
 ; RV64I-NEXT:    sd s1, 8(sp) # 8-byte Folded Spill
 ; RV64I-NEXT:    sd s2, 0(sp) # 8-byte Folded Spill
-; RV64I-NEXT:    mv s1, a0
+; RV64I-NEXT:    mv s0, a0
 ; RV64I-NEXT:    call __fixunssfdi
 ; RV64I-NEXT:    mv s2, a0
-; RV64I-NEXT:    mv a0, s1
+; RV64I-NEXT:    mv a0, s0
 ; RV64I-NEXT:    li a1, 0
 ; RV64I-NEXT:    call __gesf2
 ; RV64I-NEXT:    sext.w a0, a0
-; RV64I-NEXT:    li s0, 0
+; RV64I-NEXT:    li s1, 0
 ; RV64I-NEXT:    bltz a0, .LBB26_2
 ; RV64I-NEXT:  # %bb.1: # %start
-; RV64I-NEXT:    mv s0, s2
+; RV64I-NEXT:    mv s1, s2
 ; RV64I-NEXT:  .LBB26_2: # %start
 ; RV64I-NEXT:    lui a1, 391168
 ; RV64I-NEXT:    addi a1, a1, -1
-; RV64I-NEXT:    mv a0, s1
+; RV64I-NEXT:    mv a0, s0
 ; RV64I-NEXT:    call __gtsf2
 ; RV64I-NEXT:    sext.w a0, a0
 ; RV64I-NEXT:    blez a0, .LBB26_4
 ; RV64I-NEXT:  # %bb.3:
-; RV64I-NEXT:    li s0, -1
+; RV64I-NEXT:    li s1, -1
 ; RV64I-NEXT:  .LBB26_4: # %start
-; RV64I-NEXT:    mv a0, s0
+; RV64I-NEXT:    mv a0, s1
 ; RV64I-NEXT:    ld ra, 24(sp) # 8-byte Folded Reload
 ; RV64I-NEXT:    ld s0, 16(sp) # 8-byte Folded Reload
 ; RV64I-NEXT:    ld s1, 8(sp) # 8-byte Folded Reload

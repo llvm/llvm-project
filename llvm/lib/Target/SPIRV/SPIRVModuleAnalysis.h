@@ -216,7 +216,7 @@ struct ModuleAnalysisInfo {
   }
   unsigned getNextID() { return MaxID++; }
   MCRegister getNextIDRegister() {
-    return MCRegister((1U << 31) | getNextID());
+    return MCRegister::index2TargetVirtReg(getNextID());
   }
   // Convert MBB's number to corresponding ID register.
   MCRegister getOrCreateMBBRegister(const MachineBasicBlock &MBB) {

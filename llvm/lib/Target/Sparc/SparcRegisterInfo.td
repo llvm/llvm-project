@@ -374,6 +374,9 @@ def IntRegsV8Plus : RegisterClass<"SP", [i32], 32,
                                   (add (sequence "G%u", 0, 7),
                                        (sequence "O%u", 0, 6))>;
 
+// Scratch registers for 64-bit leaf procedures.
+def LeafI64Regs : RegisterClass<"SP", [i64], 64, (add IntRegsV8Plus)>;
+
 // Floating point register classes.
 def FPRegs : RegisterClass<"SP", [f32], 32, (sequence "F%u", 0, 31)>;
 def DFPRegs : RegisterClass<"SP", [f64], 64, (sequence "D%u", 0, 31)> {

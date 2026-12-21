@@ -52,14 +52,14 @@ void foo(float *&lr, T *&tr) {
   // CK1-NOT: store ptr [[VAL]], ptr [[DECL]],
   // CK1:     store ptr [[VAL]], ptr [[PVT:%.+]],
   // CK1:     [[TT:%.+]] = load ptr, ptr [[PVT]],
-  // CK1:     getelementptr inbounds nuw double, ptr [[TT]], i32 1
+  // CK1:     getelementptr inbounds nuw i8, ptr [[TT]], {{i32|i64}} 8
   #pragma omp target data map(g[0:10]) use_device_ptr(g)
   {
     ++g;
   }
   // CK1:     call void @__tgt_target_data_end{{.+}}[[MTYPE00]]
   // CK1:     [[TTT:%.+]] = load ptr, ptr [[DECL]],
-  // CK1:     getelementptr inbounds nuw double, ptr [[TTT]], i32 1
+  // CK1:     getelementptr inbounds nuw i8, ptr [[TTT]], {{i32|i64}} 8
   ++g;
 
   // &l[0], &l[0], 10 * sizeof(l[0]), TO | FROM | RETURN_PARAM
@@ -73,26 +73,26 @@ void foo(float *&lr, T *&tr) {
   // CK1-NOT: store ptr [[VAL]], ptr [[DECL]],
   // CK1:     store ptr [[VAL]], ptr [[PVT:%.+]],
   // CK1:     [[TT1:%.+]] = load ptr, ptr [[PVT]],
-  // CK1:     getelementptr inbounds nuw float, ptr [[TT1]], i32 1
+  // CK1:     getelementptr inbounds nuw i8, ptr [[TT1]], {{i32|i64}} 4
   #pragma omp target data map(l[0:10]) use_device_ptr(l)
   {
     ++l;
   }
   // CK1:     call void @__tgt_target_data_end{{.+}}[[MTYPE01]]
   // CK1:     [[TTT:%.+]] = load ptr, ptr [[DECL]],
-  // CK1:     getelementptr inbounds nuw float, ptr [[TTT]], i32 1
+  // CK1:     getelementptr inbounds nuw i8, ptr [[TTT]], {{i32|i64}} 4
   ++l;
 
   // CK1-NOT: call void @__tgt_target
   // CK1:     [[TTT:%.+]] = load ptr, ptr [[DECL]],
-  // CK1:     getelementptr inbounds nuw float, ptr [[TTT]], i32 1
+  // CK1:     getelementptr inbounds nuw i8, ptr [[TTT]], {{i32|i64}} 4
   #pragma omp target data map(l[:10]) use_device_ptr(l) if(0)
   {
     ++l;
   }
   // CK1-NOT: call void @__tgt_target
   // CK1:     [[TTT:%.+]] = load ptr, ptr [[DECL]],
-  // CK1:     getelementptr inbounds nuw float, ptr [[TTT]], i32 1
+  // CK1:     getelementptr inbounds nuw i8, ptr [[TTT]], {{i32|i64}} 4
   ++l;
 
   // CK1:     [[T1:%.+]] = load ptr, ptr [[DECL:%.+]],
@@ -103,14 +103,14 @@ void foo(float *&lr, T *&tr) {
   // CK1-NOT: store ptr [[VAL]], ptr [[DECL]],
   // CK1:     store ptr [[VAL]], ptr [[PVT:%.+]],
   // CK1:     [[TT1:%.+]] = load ptr, ptr [[PVT]],
-  // CK1:     getelementptr inbounds nuw float, ptr [[TT1]], i32 1
+  // CK1:     getelementptr inbounds nuw i8, ptr [[TT1]], {{i32|i64}} 4
   #pragma omp target data map(l[:10]) use_device_ptr(l) if(1)
   {
     ++l;
   }
   // CK1:     call void @__tgt_target_data_end{{.+}}[[MTYPE03]]
   // CK1:     [[TTT:%.+]] = load ptr, ptr [[DECL]],
-  // CK1:     getelementptr inbounds nuw float, ptr [[TTT]], i32 1
+  // CK1:     getelementptr inbounds nuw i8, ptr [[TTT]], {{i32|i64}} 4
   ++l;
 
   // CK1:     [[CMP:%.+]] = icmp ne ptr %{{.+}}, null
@@ -125,12 +125,12 @@ void foo(float *&lr, T *&tr) {
   // CK1-NOT: store ptr [[VAL]], ptr [[DECL]],
   // CK1:     store ptr [[VAL]], ptr [[PVT:%.+]],
   // CK1:     [[TT1:%.+]] = load ptr, ptr [[PVT]],
-  // CK1:     getelementptr inbounds nuw float, ptr [[TT1]], i32 1
+  // CK1:     getelementptr inbounds nuw i8, ptr [[TT1]], {{i32|i64}} 4
   // CK1:     br label %[[BEND:.+]]
 
   // CK1:     [[BELSE]]:
   // CK1:     [[TTT:%.+]] = load ptr, ptr [[DECL]],
-  // CK1:     getelementptr inbounds nuw float, ptr [[TTT]], i32 1
+  // CK1:     getelementptr inbounds nuw i8, ptr [[TTT]], {{i32|i64}} 4
   // CK1:     br label %[[BEND]]
   #pragma omp target data map(l[:10]) use_device_ptr(l) if(lr != 0)
   {
@@ -148,7 +148,7 @@ void foo(float *&lr, T *&tr) {
 
   // CK1:     [[BEND]]:
   // CK1:     [[TTT:%.+]] = load ptr, ptr [[DECL]],
-  // CK1:     getelementptr inbounds nuw float, ptr [[TTT]], i32 1
+  // CK1:     getelementptr inbounds nuw i8, ptr [[TTT]], {{i32|i64}} 4
   ++l;
 
   // &(ptee(lr)[0]), &(ptee(lr)[0]), 10 * sizeof(lr[0]), TO | FROM | RETURN_PARAM
@@ -165,7 +165,7 @@ void foo(float *&lr, T *&tr) {
   // CK1:     store ptr [[PVTV]], ptr [[PVT:%.+]],
   // CK1:     [[TT1:%.+]] = load ptr, ptr [[PVT]],
   // CK1:     [[TT2:%.+]] = load ptr, ptr [[TT1]],
-  // CK1:     getelementptr inbounds nuw float, ptr [[TT2]], i32 1
+  // CK1:     getelementptr inbounds nuw i8, ptr [[TT2]], {{i32|i64}} 4
   #pragma omp target data map(lr[:10]) use_device_ptr(lr)
   {
     ++lr;
@@ -173,7 +173,7 @@ void foo(float *&lr, T *&tr) {
   // CK1:     call void @__tgt_target_data_end{{.+}}[[MTYPE05]]
   // CK1:     [[TTT:%.+]] = load ptr, ptr [[DECL]],
   // CK1:     [[TTTT:%.+]] = load ptr, ptr [[TTT]],
-  // CK1:     getelementptr inbounds nuw float, ptr [[TTTT]], i32 1
+  // CK1:     getelementptr inbounds nuw i8, ptr [[TTTT]], {{i32|i64}} 4
   ++lr;
 
   // &t[0], &t[0], 10 * sizeof(t[0]), TO | FROM | RETURN_PARAM
@@ -187,14 +187,14 @@ void foo(float *&lr, T *&tr) {
   // CK1-NOT: store ptr [[VAL]], ptr [[DECL]],
   // CK1:     store ptr [[VAL]], ptr [[PVT:%.+]],
   // CK1:     [[TT1:%.+]] = load ptr, ptr [[PVT]],
-  // CK1:     getelementptr inbounds nuw i32, ptr [[TT1]], i32 1
+  // CK1:     getelementptr inbounds nuw i8, ptr [[TT1]], {{i32|i64}} 4
   #pragma omp target data map(t[:10]) use_device_ptr(t)
   {
     ++t;
   }
   // CK1:     call void @__tgt_target_data_end{{.+}}[[MTYPE06]]
   // CK1:     [[TTT:%.+]] = load ptr, ptr [[DECL]],
-  // CK1:     getelementptr inbounds nuw i32, ptr [[TTT]], i32 1
+  // CK1:     getelementptr inbounds nuw i8, ptr [[TTT]], {{i32|i64}} 4
   ++t;
 
   // &(ptee(tr)[0]), &(ptee(tr)[0]), 10 * sizeof(tr[0]), TO | FROM | RETURN_PARAM
@@ -211,7 +211,7 @@ void foo(float *&lr, T *&tr) {
   // CK1:     store ptr [[PVTV]], ptr [[PVT:%.+]],
   // CK1:     [[TT1:%.+]] = load ptr, ptr [[PVT]],
   // CK1:     [[TT2:%.+]] = load ptr, ptr [[TT1]],
-  // CK1:     getelementptr inbounds nuw i32, ptr [[TT2]], i32 1
+  // CK1:     getelementptr inbounds nuw i8, ptr [[TT2]], {{i32|i64}} 4
   #pragma omp target data map(tr[:10]) use_device_ptr(tr)
   {
     ++tr;
@@ -219,7 +219,7 @@ void foo(float *&lr, T *&tr) {
   // CK1:     call void @__tgt_target_data_end{{.+}}[[MTYPE07]]
   // CK1:     [[TTT:%.+]] = load ptr, ptr [[DECL]],
   // CK1:     [[TTTT:%.+]] = load ptr, ptr [[TTT]],
-  // CK1:     getelementptr inbounds nuw i32, ptr [[TTTT]], i32 1
+  // CK1:     getelementptr inbounds nuw i8, ptr [[TTTT]], {{i32|i64}} 4
   ++tr;
 
   // &l[0], &l[0], 10 * sizeof(l[0]), TO | FROM | RETURN_PARAM
@@ -235,14 +235,14 @@ void foo(float *&lr, T *&tr) {
   // CK1-NOT: store ptr [[VAL]], ptr [[DECL]],
   // CK1:     store ptr [[VAL]], ptr [[PVT:%.+]],
   // CK1:     [[TT1:%.+]] = load ptr, ptr [[PVT]],
-  // CK1:     getelementptr inbounds nuw float, ptr [[TT1]], i32 1
+  // CK1:     getelementptr inbounds nuw i8, ptr [[TT1]], {{i32|i64}} 4
   #pragma omp target data map(l[:10], t[:10]) use_device_ptr(l)
   {
     ++l; ++t;
   }
   // CK1:     call void @__tgt_target_data_end{{.+}}[[MTYPE08]]
   // CK1:     [[TTT:%.+]] = load ptr, ptr [[DECL]],
-  // CK1:     getelementptr inbounds nuw float, ptr [[TTT]], i32 1
+  // CK1:     getelementptr inbounds nuw i8, ptr [[TTT]], {{i32|i64}} 4
   ++l; ++t;
 
 
@@ -257,18 +257,18 @@ void foo(float *&lr, T *&tr) {
   // CK1:     [[VAL:%.+]] = load ptr, ptr {{%.+}},
   // CK1:     store ptr [[VAL]], ptr [[PVT:%.+]],
   // CK1:     [[_TT1:%.+]] = load ptr, ptr [[_PVT]],
-  // CK1:     getelementptr inbounds nuw float, ptr [[_TT1]], i32 1
+  // CK1:     getelementptr inbounds nuw i8, ptr [[_TT1]], {{i32|i64}} 4
   // CK1:     [[TT1:%.+]] = load ptr, ptr [[PVT]],
-  // CK1:     getelementptr inbounds nuw i32, ptr [[TT1]], i32 1
+  // CK1:     getelementptr inbounds nuw i8, ptr [[TT1]], {{i32|i64}} 4
   #pragma omp target data map(l[:10], t[:10]) use_device_ptr(l) use_device_ptr(t)
   {
     ++l; ++t;
   }
   // CK1:     call void @__tgt_target_data_end{{.+}}[[MTYPE09]]
   // CK1:     [[_TTT:%.+]] = load ptr, ptr {{%.+}},
-  // CK1:     getelementptr inbounds nuw float, ptr [[_TTT]], i32 1
+  // CK1:     getelementptr inbounds nuw i8, ptr [[_TTT]], {{i32|i64}} 4
   // CK1:     [[TTT:%.+]] = load ptr, ptr {{%.+}},
-  // CK1:     getelementptr inbounds nuw i32, ptr [[TTT]], i32 1
+  // CK1:     getelementptr inbounds nuw i8, ptr [[TTT]], {{i32|i64}} 4
   ++l; ++t;
 
   // CK1:     call void @__tgt_target_data_begin{{.+}}[[MTYPE10]]
@@ -277,18 +277,18 @@ void foo(float *&lr, T *&tr) {
   // CK1:     [[VAL:%.+]] = load ptr, ptr {{%.+}},
   // CK1:     store ptr [[VAL]], ptr [[PVT:%.+]],
   // CK1:     [[_TT1:%.+]] = load ptr, ptr [[_PVT]],
-  // CK1:     getelementptr inbounds nuw float, ptr [[_TT1]], i32 1
+  // CK1:     getelementptr inbounds nuw i8, ptr [[_TT1]], {{i32|i64}} 4
   // CK1:     [[TT1:%.+]] = load ptr, ptr [[PVT]],
-  // CK1:     getelementptr inbounds nuw i32, ptr [[TT1]], i32 1
+  // CK1:     getelementptr inbounds nuw i8, ptr [[TT1]], {{i32|i64}} 4
   #pragma omp target data map(l[:10], t[:10]) use_device_ptr(l,t)
   {
     ++l; ++t;
   }
   // CK1:     call void @__tgt_target_data_end{{.+}}[[MTYPE10]]
   // CK1:     [[_TTT:%.+]] = load ptr, ptr {{%.+}},
-  // CK1:     getelementptr inbounds nuw float, ptr [[_TTT]], i32 1
+  // CK1:     getelementptr inbounds nuw i8, ptr [[_TTT]], {{i32|i64}} 4
   // CK1:     [[TTT:%.+]] = load ptr, ptr {{%.+}},
-  // CK1:     getelementptr inbounds nuw i32, ptr [[TTT]], i32 1
+  // CK1:     getelementptr inbounds nuw i8, ptr [[TTT]], {{i32|i64}} 4
   ++l; ++t;
 
   // &l[0], &l[0], 10 * sizeof(l[0]), TO | FROM
@@ -303,14 +303,14 @@ void foo(float *&lr, T *&tr) {
   // CK1-NOT: store ptr [[VAL]], ptr [[DECL]],
   // CK1:     store ptr [[VAL]], ptr [[PVT:%.+]],
   // CK1:     [[TT1:%.+]] = load ptr, ptr [[PVT]],
-  // CK1:     getelementptr inbounds nuw i32, ptr [[TT1]], i32 1
+  // CK1:     getelementptr inbounds nuw i8, ptr [[TT1]], {{i32|i64}} 4
   #pragma omp target data map(l[:10]) use_device_ptr(t)
   {
     ++l; ++t;
   }
   // CK1:     call void @__tgt_target_data_end{{.+}}[[MTYPE11]]
   // CK1:     [[TTT:%.+]] = load ptr, ptr [[DECL]],
-  // CK1:     getelementptr inbounds nuw i32, ptr [[TTT]], i32 1
+  // CK1:     getelementptr inbounds nuw i8, ptr [[TTT]], {{i32|i64}} 4
   ++l; ++t;
 
   // &l[0],            &l[0],            10 * sizeof(l[0]), TO | FROM
@@ -328,7 +328,7 @@ void foo(float *&lr, T *&tr) {
   // CK1:     store ptr [[PVTV]], ptr [[PVT:%.+]],
   // CK1:     [[TT1:%.+]] = load ptr, ptr [[PVT]],
   // CK1:     [[TT2:%.+]] = load ptr, ptr [[TT1]],
-  // CK1:     getelementptr inbounds nuw i32, ptr [[TT2]], i32 1
+  // CK1:     getelementptr inbounds nuw i8, ptr [[TT2]], {{i32|i64}} 4
   #pragma omp target data map(l[:10]) use_device_ptr(tr)
   {
     ++l; ++tr;
@@ -336,7 +336,7 @@ void foo(float *&lr, T *&tr) {
   // CK1:     call void @__tgt_target_data_end{{.+}}[[MTYPE12]]
   // CK1:     [[TTT:%.+]] = load ptr, ptr [[DECL]],
   // CK1:     [[TTTT:%.+]] = load ptr, ptr [[TTT]],
-  // CK1:     getelementptr inbounds nuw i32, ptr [[TTTT]], i32 1
+  // CK1:     getelementptr inbounds nuw i8, ptr [[TTTT]], {{i32|i64}} 4
   ++l; ++tr;
 
 }
@@ -390,15 +390,15 @@ struct ST {
     // CK2:     store ptr [[PVT]], ptr [[PVT2:%.+]],
     // CK2:     [[TT1:%.+]] = load ptr, ptr [[PVT2]],
     // CK2:     [[TT2:%.+]] = load ptr, ptr [[TT1]],
-    // CK2:     getelementptr inbounds nuw double, ptr [[TT2]], i32 1
+    // CK2:     getelementptr inbounds nuw i8, ptr [[TT2]], {{i32|i64}} 8
     #pragma omp target data map(a[:10]) use_device_ptr(a)
     {
       a++;
     }
     // CK2:     call void @__tgt_target_data_end{{.+}}[[MTYPE00]]
-    // CK2:     [[DECL:%.+]] = getelementptr inbounds nuw [[ST]], ptr %this1, i32 0, i32 0
+    // CK2:     [[DECL:%.+]] = getelementptr inbounds nuw i8, ptr %this1, {{i32|i64}} 0
     // CK2:     [[TTT:%.+]] = load ptr, ptr [[DECL]],
-    // CK2:     getelementptr inbounds nuw double, ptr [[TTT]], i32 1
+    // CK2:     getelementptr inbounds nuw i8, ptr [[TTT]], {{i32|i64}} 8
     a++;
 
     // &ptee(b)[0], &ptee(b)[0], 10 * sizeof(ptee(b)[0]), TO | FROM | RETURN_PARAM
@@ -412,16 +412,17 @@ struct ST {
     // CK2:     store ptr [[PVT]], ptr [[PVT2:%.+]],
     // CK2:     [[TT1:%.+]] = load ptr, ptr [[PVT2]],
     // CK2:     [[TT2:%.+]] = load ptr, ptr [[TT1]],
-    // CK2:     getelementptr inbounds nuw double, ptr [[TT2]], i32 1
+    // CK2:     getelementptr inbounds nuw i8, ptr [[TT2]], {{i32|i64}} 8
     #pragma omp target data map(b[:10]) use_device_ptr(b)
     {
       b++;
     }
     // CK2:     call void @__tgt_target_data_end{{.+}}[[MTYPE01]]
-    // CK2:     [[DECL:%.+]] = getelementptr inbounds nuw [[ST]], ptr %{{.+}}, i32 0, i32 1
+    // CK2-64:  [[DECL:%.+]] = getelementptr inbounds nuw i8, ptr %{{.+}}, i64 8
+    // CK2-32:  [[DECL:%.+]] = getelementptr inbounds nuw i8, ptr %{{.+}}, i32 4
     // CK2:     [[TTT:%.+]] = load ptr, ptr [[DECL]],
     // CK2:     [[TTTT:%.+]] = load ptr, ptr [[TTT]],
-    // CK2:     getelementptr inbounds nuw double, ptr [[TTTT]], i32 1
+    // CK2:     getelementptr inbounds nuw i8, ptr [[TTTT]], {{i32|i64}} 8
     b++;
 
     // &la[0], &la[0], 10 * sizeof(la[0]), TO | FROM
@@ -436,16 +437,16 @@ struct ST {
     // CK2:     store ptr [[PVT]], ptr [[PVT2:%.+]],
     // CK2:     [[TT1:%.+]] = load ptr, ptr [[PVT2]],
     // CK2:     [[TT2:%.+]] = load ptr, ptr [[TT1]],
-    // CK2:     getelementptr inbounds nuw double, ptr [[TT2]], i32 1
+    // CK2:     getelementptr inbounds nuw i8, ptr [[TT2]], {{i32|i64}} 8
     #pragma omp target data map(la[:10]) use_device_ptr(a)
     {
       a++;
       la++;
     }
     // CK2:     call void @__tgt_target_data_end{{.+}}[[MTYPE02]]
-    // CK2:     [[DECL:%.+]] = getelementptr inbounds nuw [[ST]], ptr %this1, i32 0, i32 0
+    // CK2:     [[DECL:%.+]] = getelementptr inbounds nuw i8, ptr %this1, {{i32|i64}} 0
     // CK2:     [[TTT:%.+]] = load ptr, ptr [[DECL]],
-    // CK2:     getelementptr inbounds nuw double, ptr [[TTT]], i32 1
+    // CK2:     getelementptr inbounds nuw i8, ptr [[TTT]], {{i32|i64}} 8
     a++;
     la++;
 
@@ -466,23 +467,24 @@ struct ST {
     // CK2:     store ptr [[PVT1]], ptr [[_PVT1:%.+]],
     // CK2:     [[TT2:%.+]] = load ptr, ptr [[_PVT2]],
     // CK2:     [[_TT2:%.+]] = load ptr, ptr [[TT2]],
-    // CK2:     getelementptr inbounds nuw double, ptr [[_TT2]], i32 1
+    // CK2:     getelementptr inbounds nuw i8, ptr [[_TT2]], {{i32|i64}} 8
     // CK2:     [[TT1:%.+]] = load ptr, ptr [[_PVT1]],
     // CK2:     [[_TT1:%.+]] = load ptr, ptr [[TT1]],
-    // CK2:     getelementptr inbounds nuw double, ptr [[_TT1]], i32 1
+    // CK2:     getelementptr inbounds nuw i8, ptr [[_TT1]], {{i32|i64}} 8
     #pragma omp target data map(b[:10]) use_device_ptr(a, b)
     {
       a++;
       b++;
     }
     // CK2:     call void @__tgt_target_data_end{{.+}}[[MTYPE03]]
-    // CK2:     [[DECL:%.+]] = getelementptr inbounds nuw [[ST]], ptr %this1, i32 0, i32 0
+    // CK2:     [[DECL:%.+]] = getelementptr inbounds nuw i8, ptr %this1, {{i32|i64}} 0
     // CK2:     [[TTT:%.+]] = load ptr, ptr [[DECL]],
-    // CK2:     getelementptr inbounds nuw double, ptr [[TTT]], i32 1
-    // CK2:     [[_DECL:%.+]] = getelementptr inbounds nuw [[ST]], ptr %this1, i32 0, i32 1
+    // CK2:     getelementptr inbounds nuw i8, ptr [[TTT]], {{i32|i64}} 8
+    // CK2-64:  [[_DECL:%.+]] = getelementptr inbounds nuw i8, ptr %this1, i64 8
+    // CK2-32:  [[_DECL:%.+]] = getelementptr inbounds nuw i8, ptr %this1, i32 4
     // CK2:     [[_TTT:%.+]] = load ptr, ptr [[_DECL]],
     // CK2:     [[_TTTT:%.+]] = load ptr, ptr [[_TTT]],
-    // CK2:     getelementptr inbounds nuw double, ptr [[_TTTT]], i32 1
+    // CK2:     getelementptr inbounds nuw i8, ptr [[_TTTT]], {{i32|i64}} 8
     a++;
     b++;
   }

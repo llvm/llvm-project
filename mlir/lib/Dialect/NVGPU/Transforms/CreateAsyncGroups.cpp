@@ -11,9 +11,11 @@
 #include "mlir/Dialect/Arith/IR/Arith.h"
 #include "mlir/Dialect/NVGPU/IR/NVGPUDialect.h"
 #include "mlir/Dialect/NVGPU/Transforms/Utils.h"
+#include "mlir/Dialect/UB/IR/UBMatchers.h"
 #include "mlir/Dialect/Vector/IR/VectorOps.h"
 #include "mlir/IR/BuiltinAttributes.h"
 #include "mlir/IR/BuiltinTypes.h"
+#include "mlir/IR/Matchers.h"
 
 using namespace mlir;
 
@@ -218,8 +220,12 @@ void nvgpu::createAsyncGroups(RewriterBase &rewriter, Operation *op,
     // Look for compatible mask and padding.
     if (auto transferRead = dyn_cast<vector::TransferReadOp>(readOp)) {
       if (Value mask = transferRead.getMask()) {
-        if (getConstantIntValue(transferRead.getPadding()) ==
-            static_cast<int64_t>(0))
+        // The async copy zero-fills the elements that it does not read, so
+        // the padding must be all-zero bits (integer 0 or +0.0) or poison.
+        Value padding = transferRead.getPadding();
+        if (!matchPattern(padding, m_Zero()) &&
+            !matchPattern(padding, m_PosZeroFloat()) &&
+            !matchPattern(padding, ub::m_Poison()))
           return;
         if (failed(getMaskOp(readOp)))
           return;

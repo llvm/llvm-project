@@ -497,8 +497,8 @@ bool CommandObjectExpression::EvaluateExpression(llvm::StringRef expr,
                                                m_cmd_name);
 
         if (suppress_result)
-          if (auto result_var_sp =
-                  target.GetPersistentVariable(result_valobj_sp->GetName())) {
+          if (auto result_var_sp = target.GetPersistentVariable(
+                  ConstString(result_valobj_sp->GetName()))) {
             auto language = result_valobj_sp->GetPreferredDisplayLanguage();
             if (auto *persistent_state =
                     target.GetPersistentExpressionStateForLanguage(language))

@@ -116,6 +116,7 @@ cc_test(
         "//mlir:FuncDialect",
         "//mlir:IR",
         "//mlir:Pass",
+        "//mlir:Support",
         "//third-party/unittest:gtest",
         "//third-party/unittest:gtest_main",
     ],

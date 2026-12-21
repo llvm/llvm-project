@@ -599,13 +599,12 @@ define half @PR40273(half) nounwind {
 ; V8-NEXT:    ld [%i0+%lo(.LCPI20_0)], %f1
 ; V8-NEXT:    fcmps %f0, %f1
 ; V8-NEXT:    nop
-; V8-NEXT:    fbne .LBB20_2
-; V8-NEXT:    nop
+; V8-NEXT:    fbne,a .LBB20_2
+; V8-NEXT:    sethi 15, %i0
 ; V8-NEXT:  ! %bb.1:
 ; V8-NEXT:    ret
 ; V8-NEXT:    restore %g0, %g0, %o0
 ; V8-NEXT:  .LBB20_2:
-; V8-NEXT:    sethi 15, %i0
 ; V8-NEXT:    ret
 ; V8-NEXT:    restore
 ;

@@ -4487,7 +4487,7 @@ void CodeGenFunction::EmitFunctionEpilog(
       llvm::Value *SRet = Builder.CreateStructGEP(
           FI.getArgStruct(), ArgStruct, RetAI.getInAllocaFieldIndex());
       llvm::Type *Ty =
-          cast<llvm::GetElementPtrInst>(SRet)->getResultElementType();
+          FI.getArgStruct()->getElementType(RetAI.getInAllocaFieldIndex());
       RV = Builder.CreateAlignedLoad(Ty, SRet, getPointerAlign(), "sret");
     }
     break;

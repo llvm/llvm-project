@@ -486,28 +486,6 @@ SourceManager::File::File(SupportFileNSP support_file_nsp, TargetSP target_sp)
 
 void SourceManager::File::CommonInitializer(SupportFileNSP support_file_nsp,
                                             TargetSP target_sp) {
-  // It might take a while to read a source file, for example because it's
-  // coming from a virtual file system that's fetching the data on demand. When
-  // reading the data exceeds a certain threshold, show a progress event to let
-  // the user know what's going on.
-  static constexpr auto g_progress_delay = std::chrono::milliseconds(500);
-
-  std::future<void> future = std::async(std::launch::async, [=]() {
-    CommonInitializerImpl(support_file_nsp, target_sp);
-  });
-
-  std::optional<Progress> progress;
-  if (future.wait_for(g_progress_delay) == std::future_status::timeout) {
-    Debugger *debugger = target_sp ? &target_sp->GetDebugger() : nullptr;
-    progress.emplace("Loading source file",
-                     support_file_nsp->GetSpecOnly().GetFilename().str(), 1,
-                     debugger);
-  }
-  future.wait();
-}
-
-void SourceManager::File::CommonInitializerImpl(SupportFileNSP support_file_nsp,
-                                                TargetSP target_sp) {
   // Set the file and update the modification time.
   SetSupportFile(support_file_nsp);
 
@@ -580,8 +558,29 @@ void SourceManager::File::CommonInitializerImpl(SupportFileNSP support_file_nsp,
 
   // If the file exists, read in the data.
   if (m_mod_time != llvm::sys::TimePoint<>()) {
-    m_data_sp = FileSystem::Instance().CreateDataBuffer(
-        m_support_file_nsp->GetSpecOnly());
+    // It might take a while to read a source file, for example because it's
+    // coming from a virtual file system that's fetching the data on demand.
+    // When reading the data exceeds a certain threshold, show a progress event
+    // to let the user know what's going on.
+    //
+    // Only the read runs on another thread. The lookups above lock recursive
+    // mutexes the caller may hold, such as the target's module list mutex.
+    static constexpr auto g_progress_delay = std::chrono::milliseconds(500);
+
+    std::future<void> future = std::async(std::launch::async, [this]() {
+      m_data_sp = FileSystem::Instance().CreateDataBuffer(
+          m_support_file_nsp->GetSpecOnly());
+    });
+
+    std::optional<Progress> progress;
+    if (future.wait_for(g_progress_delay) == std::future_status::timeout) {
+      Debugger *debugger = target_sp ? &target_sp->GetDebugger() : nullptr;
+      progress.emplace("Loading source file",
+                       support_file_nsp->GetSpecOnly().GetFilename().str(), 1,
+                       debugger);
+    }
+    future.wait();
+
     // Even if we have a valid modification time, reading the data might fail.
     // Use the checksum from the line entry so we don't show a checksum
     // mismatch.

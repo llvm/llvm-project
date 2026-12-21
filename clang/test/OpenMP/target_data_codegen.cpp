@@ -145,7 +145,7 @@ void foo(int arg) {
   // CK1-DAG: store ptr [[VAR0:%.+]], ptr [[BP0]]
   // CK1-DAG: store ptr [[SEC0:%.+]], ptr [[P0]]
   // CK1-DAG: [[VAR0]] = load ptr, ptr getelementptr inbounds nuw (i8, ptr @gb, i{{64|32}} {{8|4}})
-  // CK1-DAG: [[SEC0]] = getelementptr inbounds nuw double, ptr [[SEC00:.+]], i{{.+}} 0
+  // CK1-DAG: [[SEC0]] = getelementptr inbounds nuw i8, ptr [[SEC00:.+]], i{{.+}} 0
   // CK1-DAG: [[SEC00]] = load ptr, ptr getelementptr inbounds nuw (i8, ptr @gb, i{{64|32}} {{8|4}})
 
   // CK1-DAG: [[BP1:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0, i{{.+}} 1
@@ -369,10 +369,12 @@ int bar(int arg){
 // CK2-DAG: store ptr [[VAR0:%.+]], ptr [[BP0]]
 // CK2-DAG: store ptr [[SEC0:%.+]], ptr [[P0]]
 // CK2-DAG: [[VAR0]] = load ptr, ptr [[VAR00:%[^,]+]]
-// CK2-DAG: [[VAR00]] = getelementptr inbounds nuw [[ST]], ptr [[THIS:%this.*]], i32 0, i32 1
-// CK2-DAG: [[SEC0]] = getelementptr inbounds {{.*}}ptr [[SEC00:%[^,]+]], i{{.+}} 1
+// CK2-64-DAG: [[VAR00]] = getelementptr inbounds nuw i8, ptr [[THIS:%this.*]], i64 8
+// CK2-32-DAG: [[VAR00]] = getelementptr inbounds nuw i8, ptr [[THIS:%this.*]], i32 4
+// CK2-DAG: [[SEC0]] = getelementptr inbounds {{.*}}ptr [[SEC00:%[^,]+]], i{{.+}} 8
 // CK2-DAG: [[SEC00]] = load ptr, ptr [[SEC000:%[^,]+]],
-// CK2-DAG: [[SEC000]] = getelementptr inbounds {{.*}}ptr [[THIS]], i32 0, i32 1
+// CK2-64-DAG: [[SEC000]] = getelementptr inbounds {{.*}}ptr [[THIS]], i64 8
+// CK2-32-DAG: [[SEC000]] = getelementptr inbounds {{.*}}ptr [[THIS]], i32 4
 
 // CK2-DAG: [[BP1:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0, i{{.+}} 1
 // CK2-DAG: [[P1:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0, i{{.+}} 1
@@ -481,10 +483,12 @@ int bar(int arg){
 // CK4-DAG: store ptr [[VAR0:%.+]], ptr [[BP0]]
 // CK4-DAG: store ptr [[SEC0:%.+]], ptr [[P0]]
 // CK4-DAG: [[VAR0]] = load ptr, ptr [[VAR00:%[^,]*]]
-// CK4-DAG: [[VAR00]] = getelementptr inbounds {{.*}}, ptr [[THIS:%this.*]], i32 0, i32 1
-// CK4-DAG: [[SEC0]] = getelementptr inbounds nuw double, ptr [[SEC00:%[^,]+]], i{{.+}} 1
+// CK4-64-DAG: [[VAR00]] = getelementptr inbounds {{.*}}, ptr [[THIS:%this.*]], i64 8
+// CK4-32-DAG: [[VAR00]] = getelementptr inbounds {{.*}}, ptr [[THIS:%this.*]], i32 4
+// CK4-DAG: [[SEC0]] = getelementptr inbounds nuw i8, ptr [[SEC00:%[^,]+]], i{{.+}} 8
 // CK4-DAG: [[SEC00]] = load ptr, ptr [[SEC000:%[^,]+]],
-// CK4-DAG: [[SEC000]] = getelementptr inbounds {{.*}}, ptr [[THIS]], i32 0, i32 1
+// CK4-64-DAG: [[SEC000]] = getelementptr inbounds {{.*}}, ptr [[THIS]], i64 8
+// CK4-32-DAG: [[SEC000]] = getelementptr inbounds {{.*}}, ptr [[THIS]], i32 4
 
 // CK4-DAG: [[BP1:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0, i{{.+}} 1
 // CK4-DAG: [[P1:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0, i{{.+}} 1

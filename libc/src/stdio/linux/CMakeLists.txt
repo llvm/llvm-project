@@ -38,6 +38,19 @@ add_entrypoint_object(
 )
 
 add_entrypoint_object(
+  renameat2
+  SRCS
+    renameat2.cpp
+  HDRS
+    ../renameat2.h
+  DEPENDS
+    libc.src.__support.OSUtil.linux.syscall_wrappers.renameat2
+    libc.src.__support.error_or
+    libc.src.__support.libc_errno
+    libc.src.errno.errno
+)
+
+add_entrypoint_object(
   fdopen
   SRCS
     fdopen.cpp

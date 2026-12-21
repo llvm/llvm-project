@@ -538,23 +538,10 @@ void ExprEngine::VisitCompoundLiteralExpr(const CompoundLiteralExpr *CL,
 
 void ExprEngine::VisitDeclStmt(const DeclStmt *DS, ExplodedNode *Pred,
                                ExplodedNodeSet &Dst) {
-  if (isa<TypedefNameDecl>(*DS->decl_begin())) {
-    // C99 6.7.7 "Any array size expressions associated with variable length
-    // array declarators are evaluated each time the declaration of the typedef
-    // name is reached in the order of execution."
-    // The checkers should know about typedef to be able to handle VLA size
-    // expressions.
-    ExplodedNodeSet DstPre;
-    getCheckerManager().runCheckersForPreStmt(DstPre, Pred, DS, *this);
-    getCheckerManager().runCheckersForPostStmt(Dst, DstPre, DS, *this);
-    return;
-  }
-
   // Assumption: The CFG has one DeclStmt per Decl.
   const VarDecl *VD = dyn_cast_or_null<VarDecl>(*DS->decl_begin());
 
   if (!VD) {
-    //TODO:AZ: remove explicit insertion after refactoring is done.
     Dst.insert(Pred);
     return;
   }
@@ -580,54 +567,40 @@ void ExprEngine::VisitDeclStmt(const DeclStmt *DS, ExplodedNode *Pred,
     }
   }
 
-  // FIXME: all pre/post visits should eventually be handled by ::Visit().
-  ExplodedNodeSet dstPreVisit;
-  getCheckerManager().runCheckersForPreStmt(dstPreVisit, Pred, DS, *this);
+  ProgramStateRef State = Pred->getState();
+  const StackFrame *SF = Pred->getStackFrame();
 
-  ExplodedNodeSet dstEvaluated;
-  for (ExplodedNodeSet::iterator I = dstPreVisit.begin(), E = dstPreVisit.end();
-       I!=E; ++I) {
-    ExplodedNode *N = *I;
-    ProgramStateRef state = N->getState();
-    const StackFrame *SF = N->getStackFrame();
-
+  const Expr *InitEx = VD->getInit();
+  if (!InitEx) {
     // Decls without InitExpr are not initialized explicitly.
-    if (const Expr *InitEx = VD->getInit()) {
-
-      // Note in the state that the initialization has occurred.
-      ExplodedNode *UpdatedN = N;
-      SVal InitVal = state->getSVal(InitEx, SF);
-
-      assert(DS->isSingleDecl());
-      if (getObjectUnderConstruction(state, DS, SF)) {
-        state = finishObjectConstruction(state, DS, SF);
-        // We constructed the object directly in the variable.
-        // No need to bind anything.
-        dstEvaluated.insert(Engine.makePostStmtNode(DS, state, UpdatedN));
-      } else {
-        // Recover some path-sensitivity if a scalar value evaluated to
-        // UnknownVal.
-        if (InitVal.isUnknown()) {
-          QualType Ty = InitEx->getType();
-          if (InitEx->isGLValue()) {
-            Ty = getContext().getPointerType(Ty);
-          }
-
-          InitVal = svalBuilder.conjureSymbolVal(
-              /*symbolTag=*/nullptr, getCFGElementRef(), SF, Ty,
-              getNumVisitedCurrent());
-        }
-
-        evalBind(dstEvaluated, DS, UpdatedN, state->getLValue(VD, SF), InitVal,
-                 true);
-      }
-    }
-    else {
-      dstEvaluated.insert(Engine.makePostStmtNode(DS, state, N));
-    }
+    Dst.insert(Engine.makePostStmtNode(DS, State, Pred));
+    return;
   }
 
-  getCheckerManager().runCheckersForPostStmt(Dst, dstEvaluated, DS, *this);
+  SVal InitVal = State->getSVal(InitEx, SF);
+
+  assert(DS->isSingleDecl());
+  if (getObjectUnderConstruction(State, DS, SF)) {
+    State = finishObjectConstruction(State, DS, SF);
+    // We constructed the object directly in the variable.
+    // No need to bind anything.
+    Dst.insert(Engine.makePostStmtNode(DS, State, Pred));
+    return;
+  }
+
+  // Recover some path-sensitivity if a scalar value evaluated to UnknownVal.
+  if (InitVal.isUnknown()) {
+    QualType Ty = InitEx->getType();
+    if (InitEx->isGLValue()) {
+      Ty = getContext().getPointerType(Ty);
+    }
+
+    InitVal = svalBuilder.conjureSymbolVal(
+        /*symbolTag=*/nullptr, getCFGElementRef(), SF, Ty,
+        getNumVisitedCurrent());
+  }
+
+  evalBind(Dst, DS, Pred, State->getLValue(VD, SF), InitVal, true);
 }
 
 void ExprEngine::VisitLogicalExpr(const BinaryOperator* B, ExplodedNode *Pred,

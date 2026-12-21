@@ -4499,6 +4499,7 @@ define void @memcpy_p0_p5_sz2048(ptr addrspace(0) align 1 %dst, ptr addrspace(5)
 ; ALIGNED-NEXT:    flat_store_byte v[5:6], v16 offset:243
 ; ALIGNED-NEXT:    flat_store_byte v[5:6], v19 offset:241
 ; ALIGNED-NEXT:    flat_store_byte v[5:6], v20 offset:237
+; ALIGNED-NEXT:    buffer_load_dword v0, off, s[0:3], s32 offset:1220 ; 4-byte Folded Reload
 ; ALIGNED-NEXT:    buffer_store_dword v38, off, s[0:3], s32 offset:248
 ; ALIGNED-NEXT:    buffer_store_dword v49, off, s[0:3], s32 offset:252
 ; ALIGNED-NEXT:    buffer_store_dword v68, off, s[0:3], s32 offset:244
@@ -4543,7 +4544,6 @@ define void @memcpy_p0_p5_sz2048(ptr addrspace(0) align 1 %dst, ptr addrspace(5)
 ; ALIGNED-NEXT:    buffer_store_dword v76, off, s[0:3], s32 offset:220
 ; ALIGNED-NEXT:    buffer_store_dword v90, off, s[0:3], s32 offset:212
 ; ALIGNED-NEXT:    buffer_store_dword v95, off, s[0:3], s32 offset:208
-; ALIGNED-NEXT:    buffer_load_dword v0, off, s[0:3], s32 offset:1220 ; 4-byte Folded Reload
 ; ALIGNED-NEXT:    flat_store_byte v[5:6], v82 offset:199
 ; ALIGNED-NEXT:    flat_store_byte v[5:6], v84 offset:200
 ; ALIGNED-NEXT:    flat_store_byte v[5:6], v83 offset:198
@@ -13439,6 +13439,7 @@ define void @memmove_p0_p5_sz2048(ptr addrspace(0) align 1 %dst, ptr addrspace(5
 ; ALIGNED-NEXT:    flat_store_byte v[3:4], v120 offset:243
 ; ALIGNED-NEXT:    flat_store_byte v[3:4], v1 offset:241
 ; ALIGNED-NEXT:    flat_store_byte v[3:4], v5 offset:237
+; ALIGNED-NEXT:    buffer_load_dword v0, off, s[0:3], s32 offset:1484 ; 4-byte Folded Reload
 ; ALIGNED-NEXT:    buffer_store_dword v22, off, s[0:3], s32 offset:248
 ; ALIGNED-NEXT:    buffer_store_dword v25, off, s[0:3], s32 offset:252
 ; ALIGNED-NEXT:    buffer_store_dword v33, off, s[0:3], s32 offset:244
@@ -13483,7 +13484,6 @@ define void @memmove_p0_p5_sz2048(ptr addrspace(0) align 1 %dst, ptr addrspace(5
 ; ALIGNED-NEXT:    buffer_store_dword v44, off, s[0:3], s32 offset:220
 ; ALIGNED-NEXT:    buffer_store_dword v58, off, s[0:3], s32 offset:212
 ; ALIGNED-NEXT:    buffer_store_dword v72, off, s[0:3], s32 offset:208
-; ALIGNED-NEXT:    buffer_load_dword v0, off, s[0:3], s32 offset:1484 ; 4-byte Folded Reload
 ; ALIGNED-NEXT:    flat_store_byte v[3:4], v50 offset:199
 ; ALIGNED-NEXT:    flat_store_byte v[3:4], v52 offset:200
 ; ALIGNED-NEXT:    flat_store_byte v[3:4], v51 offset:198
@@ -14941,6 +14941,7 @@ define void @memmove_p0_p5_sz2048(ptr addrspace(0) align 1 %dst, ptr addrspace(5
 ; ALIGNED-NEXT:    flat_store_byte v[3:4], v120 offset:243
 ; ALIGNED-NEXT:    flat_store_byte v[3:4], v1 offset:241
 ; ALIGNED-NEXT:    flat_store_byte v[3:4], v5 offset:237
+; ALIGNED-NEXT:    buffer_load_dword v0, off, s[0:3], s32 offset:1484 ; 4-byte Folded Reload
 ; ALIGNED-NEXT:    buffer_store_dword v22, off, s[0:3], s32 offset:504
 ; ALIGNED-NEXT:    buffer_store_dword v25, off, s[0:3], s32 offset:508
 ; ALIGNED-NEXT:    buffer_store_dword v33, off, s[0:3], s32 offset:500
@@ -14985,7 +14986,6 @@ define void @memmove_p0_p5_sz2048(ptr addrspace(0) align 1 %dst, ptr addrspace(5
 ; ALIGNED-NEXT:    buffer_store_dword v44, off, s[0:3], s32 offset:476
 ; ALIGNED-NEXT:    buffer_store_dword v58, off, s[0:3], s32 offset:468
 ; ALIGNED-NEXT:    buffer_store_dword v62, off, s[0:3], s32 offset:464
-; ALIGNED-NEXT:    buffer_load_dword v0, off, s[0:3], s32 offset:1484 ; 4-byte Folded Reload
 ; ALIGNED-NEXT:    flat_store_byte v[3:4], v50 offset:199
 ; ALIGNED-NEXT:    flat_store_byte v[3:4], v52 offset:200
 ; ALIGNED-NEXT:    flat_store_byte v[3:4], v51 offset:198

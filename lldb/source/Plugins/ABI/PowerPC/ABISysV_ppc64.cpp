@@ -531,7 +531,7 @@ public:
 
     if (value_sp) {
       valobj_sp = ValueObjectConstResult::Create(
-          m_thread.GetStackFrameAtIndex(0).get(), *value_sp, ConstString(""));
+          m_thread.GetStackFrameAtIndex(0).get(), *value_sp, "");
     } else if (type_flags & eTypeIsVector) {
       valobj_sp = GetVectorValueObject();
     } else if (type_flags & eTypeIsStructUnion || type_flags & eTypeIsClass) {
@@ -676,8 +676,7 @@ private:
   ValueObjectSP BuildValueObject() {
     DataExtractor de(DataBufferSP(m_data_up.release()), m_byte_order,
                      m_addr_size);
-    return ValueObjectConstResult::Create(&m_thread, m_type, ConstString(""),
-                                          de);
+    return ValueObjectConstResult::Create(&m_thread, m_type, "", de);
   }
 
   // get a vector return value

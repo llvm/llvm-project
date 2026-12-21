@@ -10,8 +10,8 @@
 //
 //===----------------------------------------------------------------------===//
 
-#ifndef LLVM_TOOLS_LLUBI_EXECUTORBASE_H
-#define LLVM_TOOLS_LLUBI_EXECUTORBASE_H
+#ifndef LLVM_LIB_UBAWAREINTERPRETER_EXECUTORBASE_H
+#define LLVM_LIB_UBAWAREINTERPRETER_EXECUTORBASE_H
 
 #include "llvm/IR/Intrinsics.h"
 #include "llvm/Support/raw_ostream.h"
@@ -174,4 +174,4 @@ public:
 
 } // namespace llvm::ubi
 
-#endif // LLVM_TOOLS_LLUBI_EXECUTORBASE_H
+#endif // LLVM_LIB_UBAWAREINTERPRETER_EXECUTORBASE_H

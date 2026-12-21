@@ -1,4 +1,4 @@
-; RUN: llc -mtriple=mips64el -mcpu=r5900 < %s | FileCheck %s
+; RUN: llc -mtriple=mips64el -mcpu=r5900 -show-mc-encoding < %s | FileCheck %s
 ;
 ; R5900 FPU does not implement IEEE 754 NaN or infinity. Arithmetic operations
 ; use software libcall fallbacks by default for IEEE correctness. Hardware FPU
@@ -69,9 +69,10 @@ define float @test_fdiv_nnan_ninf(float %a, float %b) {
   ret float %result
 }
 
+; The R5900 sqrt.s reads its operand from the ft field.
 define float @test_fsqrt_nnan_ninf(float %a) {
 ; CHECK-LABEL: test_fsqrt_nnan_ninf:
-; CHECK: sqrt.s
+; CHECK: sqrt.s $f0, $f12 # encoding: [0x04,0x00,0x0c,0x46]
   %result = call nnan ninf float @llvm.sqrt.f32(float %a)
   ret float %result
 }

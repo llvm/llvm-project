@@ -14,6 +14,7 @@
 //
 //===----------------------------------------------------------------------===//
 
+#include "clang/Basic/LinkerFlavor.h"
 #include "clang/Basic/TargetID.h"
 #include "clang/Basic/Version.h"
 #include "llvm/ADT/MapVector.h"
@@ -164,6 +165,13 @@ enum WrapperFlags {
   DeviceOnlyOption = (1 << 5),  // Options only used for device linking.
 };
 
+/// One visibility per linker flavor; see LinkerWrapperOpts.td. Must not overlap
+/// with llvm::opt::DefaultVis.
+enum WrapperVisibility {
+  GNUFlavor = (1 << 1),
+  MSVCFlavor = (1 << 2),
+};
+
 enum ID {
   OPT_INVALID = 0, // This is not an option ID.
 #define OPTION(...) LLVM_MAKE_OPT_ID(__VA_ARGS__),
@@ -199,6 +207,59 @@ void printCommands(ArrayRef<StringRef> CmdArgs) {
   logAllUnhandledErrors(std::move(E),
                         WithColor::error(errs(), LinkerExecutable));
   exit(EXIT_FAILURE);
+}
+
+/// Return the option visibility for the last '--linker-flavor=' (default
+/// 'gnu'), so that only options valid for that linker flavor are parsed. The
+/// flavor must be known before parsing, so read it from the raw arguments.
+static unsigned getFlavorVisibility(ArrayRef<const char *> ArgStrings) {
+  StringRef Name = clang::getLinkerFlavorName(clang::LinkerFlavor::GNU);
+  for (StringRef Arg : ArgStrings)
+    if (Arg.consume_front("--linker-flavor="))
+      Name = Arg;
+
+  std::optional<clang::LinkerFlavor> Flavor =
+      clang::getLinkerFlavorFromName(Name);
+  if (!Flavor)
+    reportError(createStringError(
+        "invalid linker flavor '" + Name.str() + "'; expected '" +
+        clang::getLinkerFlavorName(clang::LinkerFlavor::GNU) + "' or '" +
+        clang::getLinkerFlavorName(clang::LinkerFlavor::MSVC) + "'"));
+
+  switch (*Flavor) {
+  case clang::LinkerFlavor::GNU:
+    return GNUFlavor;
+  case clang::LinkerFlavor::MSVC:
+    return MSVCFlavor;
+  }
+  llvm_unreachable("unknown linker flavor");
+}
+
+/// Return the visibility mask to parse with: shared options plus the options
+/// of the linker flavor.
+Visibility getWrapperVisibility(ArrayRef<const char *> ArgStrings) {
+  return Visibility(DefaultVis | getFlavorVisibility(ArgStrings));
+}
+
+/// Parse the wrapper's command line. Expanded response file strings are owned
+/// by \p Saver, which must outlive the returned list. If \p VisibilityOut is
+/// set, it receives the visibility mask used for parsing.
+InputArgList parseWrapperArgs(int Argc, char **Argv, StringSaver &Saver,
+                              Visibility *VisibilityOut = nullptr) {
+  SmallVector<const char *, 0> ArgStrings;
+  cl::expandResponseFiles(Argc, Argv, /*EnvVar=*/nullptr, Saver, ArgStrings);
+
+  Visibility VisibilityMask = getWrapperVisibility(ArgStrings);
+  if (VisibilityOut)
+    *VisibilityOut = VisibilityMask;
+
+  unsigned MissingArgIndex, MissingArgCount;
+  InputArgList Args = getOptTable().ParseArgs(ArgStrings, MissingArgIndex,
+                                              MissingArgCount, VisibilityMask);
+  if (MissingArgCount)
+    reportError(createStringError(Twine(Args.getArgString(MissingArgIndex)) +
+                                  ": missing argument"));
+  return Args;
 }
 
 std::string getExecutableDir(const char *Name) {
@@ -1235,13 +1296,9 @@ linkAndWrapDeviceFiles(ArrayRef<SmallVector<OffloadFile>> LinkerInputFiles,
 
     // Each thread needs its own copy of the base arguments to maintain
     // per-device argument storage of synthetic strings.
-    const OptTable &Tbl = getOptTable();
     BumpPtrAllocator Alloc;
     StringSaver Saver(Alloc);
-    auto BaseArgs =
-        Tbl.parseArgs(Argc, Argv, OPT_INVALID, Saver, [](StringRef Err) {
-          reportError(createStringError(Err));
-        });
+    auto BaseArgs = parseWrapperArgs(Argc, Argv, Saver);
     auto LinkerArgs = getLinkerArgs(Input, BaseArgs);
 
     uint16_t ActiveOffloadKindMask = 0u;
@@ -1674,9 +1731,8 @@ int main(int Argc, char **Argv) {
   const OptTable &Tbl = getOptTable();
   BumpPtrAllocator Alloc;
   StringSaver Saver(Alloc);
-  auto Args = Tbl.parseArgs(Argc, Argv, OPT_INVALID, Saver, [&](StringRef Err) {
-    reportError(createStringError(Err));
-  });
+  Visibility VisibilityMask;
+  auto Args = parseWrapperArgs(Argc, Argv, Saver, &VisibilityMask);
 
   if (Args.hasArg(OPT_help) || Args.hasArg(OPT_help_hidden)) {
     Tbl.printHelp(
@@ -1686,7 +1742,8 @@ int main(int Argc, char **Argv) {
         "for sections that require additional processing prior to linking.\n"
         "It will then transparently pass all arguments and input to the\n"
         "specified host linker to create the final binary.\n",
-        Args.hasArg(OPT_help_hidden), Args.hasArg(OPT_help_hidden));
+        Args.hasArg(OPT_help_hidden), Args.hasArg(OPT_help_hidden),
+        VisibilityMask);
     return EXIT_SUCCESS;
   }
   if (Args.hasArg(OPT_version)) {

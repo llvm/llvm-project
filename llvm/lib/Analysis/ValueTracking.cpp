@@ -336,20 +336,10 @@ unsigned llvm::computeNumSignBits(const Value *V, const SimplifyQuery &Q,
   return ::computeNumSignBits(V, DemandedElts, Q, Depth);
 }
 
-unsigned llvm::computeNumSignBits(const Value *V, const DataLayout &DL,
-                                  AssumptionCache *AC, const Instruction *CtxI,
-                                  const DominatorTree *DT, bool UseInstrInfo,
-                                  unsigned Depth) {
-  return computeNumSignBits(
-      V, SimplifyQuery(DL, DT, AC, safeCtxI(V, CtxI), UseInstrInfo), Depth);
-}
-
 unsigned llvm::ComputeMaxSignificantBits(const Value *V,
                                          const SimplifyQuery &SQ,
                                          unsigned Depth) {
-  // TODO: Should use the SimplifyQuery API of ComputeNumSignBits.
-  unsigned SignBits = computeNumSignBits(V, SQ.DL, SQ.AC, SQ.CtxI, SQ.DT,
-                                         /*UseInstrInfo=*/true, Depth);
+  unsigned SignBits = computeNumSignBits(V, SQ, Depth);
   return V->getType()->getScalarSizeInBits() - SignBits + 1;
 }
 

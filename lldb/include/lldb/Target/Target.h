@@ -1461,7 +1461,9 @@ public:
 
   bool HasLoadedSections();
 
-  lldb::addr_t GetSectionLoadAddress(const lldb::SectionSP &section_sp);
+  /// The address \a section_sp is loaded at, or LLDB_INVALID_ADDRESS in the
+  /// default address space if it is not loaded.
+  ProcessAddress GetSectionLoadAddress(const lldb::SectionSP &section_sp);
 
   void ClearSectionLoadList();
 
@@ -1529,12 +1531,12 @@ public:
 
   bool ResolveFileAddress(lldb::addr_t load_addr, Address &so_addr);
 
-  bool ResolveLoadAddress(lldb::addr_t load_addr, Address &so_addr,
+  bool ResolveLoadAddress(const ProcessAddress &load_addr, Address &so_addr,
                           uint32_t stop_id = SectionLoadHistory::eStopIDNow,
                           bool allow_section_end = false);
 
   bool SetSectionLoadAddress(const lldb::SectionSP &section,
-                             lldb::addr_t load_addr,
+                             const ProcessAddress &load_addr,
                              bool warn_multiple = false);
 
   size_t UnloadModuleSections(const lldb::ModuleSP &module_sp);
@@ -1544,7 +1546,7 @@ public:
   bool SetSectionUnloaded(const lldb::SectionSP &section_sp);
 
   bool SetSectionUnloaded(const lldb::SectionSP &section_sp,
-                          lldb::addr_t load_addr);
+                          const ProcessAddress &load_addr);
 
   void ClearAllLoadedSections();
 

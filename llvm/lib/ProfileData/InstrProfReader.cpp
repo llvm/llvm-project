@@ -1667,38 +1667,9 @@ memprof::AllMemProfData IndexedMemProfReader::getAllMemProfData() const {
     AllMemProfData.HeapProfileRecords.push_back(std::move(Pair));
   }
   // Populate the data access profiles for yaml output.
-  if (DataAccessProfileData != nullptr) {
-    AllMemProfData.YamlifiedDataAccessProfiles.Records.reserve(
-        DataAccessProfileData->getRecords().size());
-    AllMemProfData.YamlifiedDataAccessProfiles.KnownColdSymbols.reserve(
-        DataAccessProfileData->getKnownColdSymbols().size());
-    AllMemProfData.YamlifiedDataAccessProfiles.KnownColdStrHashes.reserve(
-        DataAccessProfileData->getKnownColdHashes().size());
-    for (const auto &[SymHandleRef, RecordRef] :
-         DataAccessProfileData->getRecords())
-      AllMemProfData.YamlifiedDataAccessProfiles.Records.push_back(
-          memprof::DataAccessProfRecord(SymHandleRef, RecordRef.AccessCount,
-                                        RecordRef.Locations));
-    for (StringRef ColdSymbol : DataAccessProfileData->getKnownColdSymbols())
-      AllMemProfData.YamlifiedDataAccessProfiles.KnownColdSymbols.push_back(
-          ColdSymbol.str());
-    for (uint64_t Hash : DataAccessProfileData->getKnownColdHashes())
-      AllMemProfData.YamlifiedDataAccessProfiles.KnownColdStrHashes.push_back(
-          Hash);
-    llvm::stable_sort(AllMemProfData.YamlifiedDataAccessProfiles.Records,
-                      [](const llvm::memprof::DataAccessProfRecord &lhs,
-                         const llvm::memprof::DataAccessProfRecord &rhs) {
-                        return lhs.AccessCount > rhs.AccessCount;
-                      });
-    llvm::stable_sort(
-        AllMemProfData.YamlifiedDataAccessProfiles.KnownColdSymbols,
-        [](const std::string &lhs, const std::string &rhs) {
-          return lhs < rhs;
-        });
-    llvm::stable_sort(
-        AllMemProfData.YamlifiedDataAccessProfiles.KnownColdStrHashes,
-        [](const uint64_t &lhs, const uint64_t &rhs) { return lhs < rhs; });
-  }
+  if (DataAccessProfileData != nullptr)
+    AllMemProfData.YamlifiedDataAccessProfiles =
+        DataAccessProfileData->toYaml();
   return AllMemProfData;
 }
 

@@ -45,7 +45,7 @@ llvm.func @_QPtest() {
 // CHECK:         br label %[[VAL_4:.*]]
 // CHECK:       omp.private.init:                                 ; preds = %[[VAL_2]]
 // CHECK:         %[[VAL_5:.*]] = tail call ptr @malloc(i64 4)
-// CHECK:         %[[VAL_6:.*]] = getelementptr { i32 }, ptr %[[VAL_5]], i32 0, i32 0
+// CHECK:         %[[VAL_6:.*]] = getelementptr i8, ptr %[[VAL_5]], i64 0
 // CHECK:         br label %[[VAL_7:.*]]
 // CHECK:       omp.private.copy:                                 ; preds = %[[VAL_4]]
 // CHECK:         br label %[[VAL_8:.*]]
@@ -93,7 +93,7 @@ llvm.func @_QPtest() {
 // CHECK:         %[[VAL_34:.*]] = alloca i32, align 4
 // CHECK:         br label %[[VAL_35:.*]]
 // CHECK:       taskloop.body:                                    ; preds = %[[VAL_36:.*]]
-// CHECK:         %[[VAL_37:.*]] = getelementptr { i32 }, ptr %[[VAL_33]], i32 0, i32 0
+// CHECK:         %[[VAL_37:.*]] = getelementptr i8, ptr %[[VAL_33]], i64 0
 // CHECK:         br label %[[VAL_38:.*]]
 // CHECK:       omp.taskloop.context.region:                      ; preds = %[[VAL_35]]
 // CHECK:         br label %[[VAL_38_1:.*]]
@@ -148,8 +148,8 @@ llvm.func @_QPtest() {
 // CHECK:         %[[VAL_69:.*]] = load ptr, ptr %[[VAL_68]], align 8
 // CHECK:         %[[VAL_70:.*]] = tail call ptr @malloc(i64 4)
 // CHECK:         store ptr %[[VAL_70]], ptr %[[VAL_65]], align 8
-// CHECK:         %[[VAL_71:.*]] = getelementptr { i32 }, ptr %[[VAL_69]], i32 0, i32 0
-// CHECK:         %[[VAL_72:.*]] = getelementptr { i32 }, ptr %[[VAL_70]], i32 0, i32 0
+// CHECK:         %[[VAL_71:.*]] = getelementptr i8, ptr %[[VAL_69]], i64 0
+// CHECK:         %[[VAL_72:.*]] = getelementptr i8, ptr %[[VAL_70]], i64 0
 // CHECK:         br label %[[VAL_73:.*]]
 // CHECK:       omp.private.copy:                                 ; preds = %[[VAL_74:.*]]
 // CHECK:         %[[VAL_75:.*]] = load i32, ptr %[[VAL_71]], align 4

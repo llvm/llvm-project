@@ -175,6 +175,8 @@ public:
   void addInst(int64_t OffsetFromFirst, Instruction *Inst) {
     if (auto *SI = dyn_cast<StoreInst>(Inst))
       addStore(OffsetFromFirst, SI);
+    else if (auto *MSP = dyn_cast<MemSetPatternInst>(Inst))
+      addMemSetPattern(OffsetFromFirst, MSP);
     else
       addMemSet(OffsetFromFirst, cast<MemSetInst>(Inst));
   }
@@ -189,6 +191,12 @@ public:
   void addMemSet(int64_t OffsetFromFirst, MemSetInst *MSI) {
     int64_t Size = cast<ConstantInt>(MSI->getLength())->getZExtValue();
     addRange(OffsetFromFirst, Size, MSI->getDest(), MSI->getDestAlign(), MSI);
+  }
+
+  void addMemSetPattern(int64_t OffsetFromFirst, MemSetPatternInst *MSP) {
+    int64_t Size = cast<ConstantInt>(MSP->getLength())->getZExtValue() *
+                   DL.getTypeAllocSize(MSP->getValue()->getType());
+    addRange(OffsetFromFirst, Size, MSP->getDest(), MSP->getDestAlign(), MSP);
   }
 
   void addRange(int64_t Start, int64_t Size, Value *Ptr, MaybeAlign Alignment,
@@ -345,20 +353,26 @@ static bool writtenBetween(MemorySSA *MSSA, BatchAAResults &AA,
 /// Create a memset.inline if \p IsForceInlined is true, or a memset otherwise.
 static CallInst *createMemSet(IRBuilder<> &Builder, Value *Ptr, Value *Val,
                               Value *Size, MaybeAlign Align,
-                              bool IsForceInlined) {
+                              bool IsForceInlined, const AAMDNodes &AATags) {
   if (IsForceInlined)
-    return Builder.CreateMemSetInline(Ptr, Align, Val, Size);
-  return Builder.CreateMemSet(Ptr, Val, Size, Align);
+    return Builder.CreateMemSetInline(Ptr, Align, Val, Size,
+                                      /*IsVolatile=*/false, AATags);
+  return Builder.CreateMemSet(Ptr, Val, Size, Align, /*isVolatile=*/false,
+                              AATags);
 }
 
 /// When scanning forward over instructions, we look for some other patterns to
 /// fold away. In particular, this looks for stores to neighboring locations of
 /// memory. If it sees enough consecutive ones, it attempts to merge them
-/// together into a memcpy/memset.
+/// together into a memcpy/memset/memset.pattern.
 Instruction *MemCpyOptPass::tryMergingIntoMemset(Instruction *StartInst,
                                                  Value *StartPtr,
-                                                 Value *ByteVal) {
+                                                 Value *ByteOrPattern) {
   const DataLayout &DL = StartInst->getDataLayout();
+  bool IsPattern = isa<MemSetPatternInst>(StartInst);
+  uint64_t PatternSize =
+      IsPattern ? DL.getTypeAllocSize(ByteOrPattern->getType()).getFixedValue()
+                : 1;
 
   // We can't track scalable types
   if (auto *SI = dyn_cast<StoreInst>(StartInst))
@@ -384,7 +398,10 @@ Instruction *MemCpyOptPass::tryMergingIntoMemset(Instruction *StartInst,
       MemInsertPoint = CurrentAcc;
 
     if (auto *CB = dyn_cast<CallBase>(BI)) {
-      if (!isGuaranteedToTransferExecutionToSuccessor(CB))
+      // Do not insert memsets after a musttail call, which must immediately
+      // precede a ret instruction.
+      if (CB->isMustTailCall() ||
+          !isGuaranteedToTransferExecutionToSuccessor(CB))
         break;
       // Calls that only access inaccessible memory do not block merging
       // accessible stores.
@@ -392,7 +409,7 @@ Instruction *MemCpyOptPass::tryMergingIntoMemset(Instruction *StartInst,
         continue;
     }
 
-    if (!isa<StoreInst>(BI) && !isa<MemSetInst>(BI)) {
+    if (!isa<StoreInst, MemSetInst, MemSetPatternInst>(BI)) {
       // If the instruction is readnone, ignore it, otherwise bail out.  We
       // don't even allow readonly here because we don't want something like:
       // A[1] = 2; strlen(A); A[2] = 2; -> memcpy(A, ...); strlen(A).
@@ -401,7 +418,21 @@ Instruction *MemCpyOptPass::tryMergingIntoMemset(Instruction *StartInst,
       continue;
     }
 
-    if (auto *NextStore = dyn_cast<StoreInst>(BI)) {
+    if (IsPattern) {
+      // Merge only memset.patterns of the same pattern. The copies must also
+      // be a whole number of patterns apart, so they agree where they overlap.
+      auto *MSP = dyn_cast<MemSetPatternInst>(BI);
+      if (!MSP || MSP->isVolatile() || ByteOrPattern != MSP->getValue() ||
+          !isa<ConstantInt>(MSP->getLength()))
+        break;
+
+      std::optional<int64_t> Offset =
+          MSP->getDest()->getPointerOffsetFrom(StartPtr, DL);
+      if (!Offset || *Offset % int64_t(PatternSize) != 0)
+        break;
+
+      Ranges.addMemSetPattern(*Offset, MSP);
+    } else if (auto *NextStore = dyn_cast<StoreInst>(BI)) {
       // If this is a store, see if we can merge it in.
       if (!NextStore->isSimple())
         break;
@@ -423,7 +454,7 @@ Instruction *MemCpyOptPass::tryMergingIntoMemset(Instruction *StartInst,
       // with an undef value but we don't because:
       // 1. `StartInst` can be removed since it's storing an `undef`.
       // 2. The resulting memset will be much larger than it needs to be.
-      if (ByteVal != StoredByte)
+      if (ByteOrPattern != StoredByte)
         break;
 
       // Check to see if this store is to a constant offset from the start ptr.
@@ -434,9 +465,9 @@ Instruction *MemCpyOptPass::tryMergingIntoMemset(Instruction *StartInst,
 
       Ranges.addStore(*Offset, NextStore);
     } else {
-      auto *MSI = cast<MemSetInst>(BI);
+      auto *MSI = dyn_cast<MemSetInst>(BI);
 
-      if (MSI->isVolatile() || ByteVal != MSI->getValue() ||
+      if (!MSI || MSI->isVolatile() || ByteOrPattern != MSI->getValue() ||
           !isa<ConstantInt>(MSI->getLength()))
         break;
 
@@ -487,9 +518,27 @@ Instruction *MemCpyOptPass::tryMergingIntoMemset(Instruction *StartInst,
         !MemSets.empty() && all_of(MemSets, [](Instruction *I) {
           return cast<MemSetInst>(I)->isForceInlined();
         });
-    AMemSet = createMemSet(Builder, StartPtr, ByteVal,
-                           Builder.getInt64(Range.End - Range.Start),
-                           Range.Alignment, IsForceInlined);
+
+    AAMDNodes AATags = Range.TheStores[0]->getAAMetadata();
+    for (Instruction *SI : ArrayRef(Range.TheStores).drop_front())
+      AATags = AATags.merge(SI->getAAMetadata());
+    AATags = AATags.extendTo(Range.End - Range.Start);
+
+    if (IsPattern) {
+      AMemSet = Builder.CreateIntrinsicWithoutFolding(
+          Intrinsic::experimental_memset_pattern,
+          {StartPtr->getType(), ByteOrPattern->getType(), Builder.getInt64Ty()},
+          {StartPtr, ByteOrPattern,
+           Builder.getInt64((Range.End - Range.Start) / PatternSize),
+           Builder.getFalse()});
+      if (Range.Alignment)
+        cast<MemSetPatternInst>(AMemSet)->setDestAlignment(*Range.Alignment);
+      AMemSet->setAAMetadata(AATags);
+    } else {
+      AMemSet = createMemSet(Builder, StartPtr, ByteOrPattern,
+                             Builder.getInt64(Range.End - Range.Start),
+                             Range.Alignment, IsForceInlined, AATags);
+    }
     AMemSet->mergeDIAssignID(Range.TheStores);
 
     LLVM_DEBUG(dbgs() << "Replace stores:\n"; for (Instruction *SI
@@ -685,14 +734,18 @@ bool MemCpyOptPass::processStoreOfLoad(StoreInst *SI, LoadInst *LI,
       IRBuilder<> Builder(P);
       Value *Size =
           Builder.CreateTypeSize(Builder.getInt64Ty(), DL.getTypeStoreSize(T));
+      // The memcpy accesses exactly the bytes of the load and store, so their
+      // metadata applies to it unchanged.
+      AAMDNodes AATags = LI->getAAMetadata().merge(SI->getAAMetadata());
       Instruction *M;
       if (UseMemMove)
         M = Builder.CreateMemMove(SI->getPointerOperand(), SI->getAlign(),
-                                  LI->getPointerOperand(), LI->getAlign(),
-                                  Size);
+                                  LI->getPointerOperand(), LI->getAlign(), Size,
+                                  /*isVolatile=*/false, AATags);
       else
         M = Builder.CreateMemCpy(SI->getPointerOperand(), SI->getAlign(),
-                                 LI->getPointerOperand(), LI->getAlign(), Size);
+                                 LI->getPointerOperand(), LI->getAlign(), Size,
+                                 /*isVolatile=*/false, AATags);
       M->copyMetadata(*SI, LLVMContext::MD_DIAssignID);
 
       LLVM_DEBUG(dbgs() << "Promoting " << *LI << " to " << *SI << " => " << *M
@@ -808,8 +861,11 @@ bool MemCpyOptPass::processStore(StoreInst *SI, BasicBlock::iterator &BBI) {
     return false;
 
   IRBuilder<> Builder(SI);
+  // The memset writes exactly the bytes of the store, so its metadata applies
+  // unchanged.
   auto *M = Builder.CreateMemSet(SI->getPointerOperand(), ByteVal, Size,
-                                 SI->getAlign());
+                                 SI->getAlign(), /*isVolatile=*/false,
+                                 SI->getAAMetadata());
   M->copyMetadata(*SI, LLVMContext::MD_DIAssignID);
 
   LLVM_DEBUG(dbgs() << "Promoting " << *SI << " to " << *M << "\n");
@@ -834,6 +890,19 @@ bool MemCpyOptPass::processMemSet(MemSetInst *MSI, BasicBlock::iterator &BBI) {
   if (isa<ConstantInt>(MSI->getLength()) && !MSI->isVolatile())
     if (Instruction *I =
             tryMergingIntoMemset(MSI, MSI->getDest(), MSI->getValue())) {
+      BBI = I->getIterator(); // Don't invalidate iterator.
+      return true;
+    }
+  return false;
+}
+
+bool MemCpyOptPass::processMemSetPattern(MemSetPatternInst *MSP,
+                                         BasicBlock::iterator &BBI) {
+  // See if there is another memset.pattern of the same pattern neighboring
+  // this one, which allows us to merge them into one.
+  if (isa<ConstantInt>(MSP->getLength()) && !MSP->isVolatile())
+    if (Instruction *I =
+            tryMergingIntoMemset(MSP, MSP->getDest(), MSP->getValue())) {
       BBI = I->getIterator(); // Don't invalidate iterator.
       return true;
     }
@@ -1252,20 +1321,26 @@ bool MemCpyOptPass::processMemCpyMemCpyDependence(MemCpyInst *M,
 
   // TODO: Is this worth it if we're creating a less aligned memcpy? For
   // example we could be moving from movaps -> movq on x86.
+  AAMDNodes AATags =
+      M->getAAMetadata().merge(MDep->getAAMetadata().shift(MForwardOffset));
+  AATags = AATags.extendTo(CopyLength, /*PrevSize=*/M->getLength());
+
   Instruction *NewM;
   if (UseMemMove)
     NewM = Builder.CreateMemMove(M->getDest(), M->getDestAlign(), CopySource,
-                                 CopySourceAlign, CopyLength, M->isVolatile());
+                                 CopySourceAlign, CopyLength, M->isVolatile(),
+                                 AATags);
   else if (M->isForceInlined())
     // llvm.memcpy may be promoted to llvm.memcpy.inline, but the converse is
     // never allowed since that would allow the latter to be lowered as a call
     // to an external function.
     NewM = Builder.CreateMemCpyInline(M->getDest(), M->getDestAlign(),
                                       CopySource, CopySourceAlign, CopyLength,
-                                      M->isVolatile());
+                                      M->isVolatile(), AATags);
   else
     NewM = Builder.CreateMemCpy(M->getDest(), M->getDestAlign(), CopySource,
-                                CopySourceAlign, CopyLength, M->isVolatile());
+                                CopySourceAlign, CopyLength, M->isVolatile(),
+                                AATags);
 
   NewM->copyMetadata(*M, LLVMContext::MD_DIAssignID);
 
@@ -1379,9 +1454,13 @@ bool MemCpyOptPass::processMemSetMemCpyDependence(MemCpyInst *MemCpy,
   // value profiling data about the 2 sizes.
   if (auto *SI = dyn_cast<SelectInst>(MemsetLen))
     setExplicitlyUnknownBranchWeightsIfProfiled(*SI, DEBUG_TYPE);
+  // The new memset covers exactly the part of the old memset not overwritten
+  // by the memcpy.
+  AAMDNodes AATags = MemSet->getAAMetadata().shift(SrcSize);
+  AATags = AATags.extendTo(MemsetLen, /*PrevSize=*/MemsetLen);
   Instruction *NewMemSet = createMemSet(
       Builder, Builder.CreatePtrAdd(Dest, SrcSize), MemSet->getOperand(1),
-      MemsetLen, Alignment, MemSet->isForceInlined());
+      MemsetLen, Alignment, MemSet->isForceInlined(), AATags);
 
   assert(isa<MemoryDef>(MSSA->getMemoryAccess(MemCpy)) &&
          "MemCpy must be a MemoryDef");
@@ -1499,14 +1578,26 @@ bool MemCpyOptPass::performMemCpyToMemSetOptzn(MemCpyInst *MemCpy,
   IRBuilder<> Builder(MemCpy);
   Value *DestPtr = MemCpy->getRawDest();
   MaybeAlign Align = MemCpy->getDestAlign();
+  AAMDNodes AATags = MemCpy->getAAMetadata();
   if (MOffset < 0) {
     DestPtr = Builder.CreatePtrAddWithSignedOffset(DestPtr, -MOffset);
     if (Align)
       Align = commonAlignment(*Align, -MOffset);
+    AATags = AATags.shift(-MOffset);
   }
-
-  Instruction *NewM = createMemSet(Builder, DestPtr, MemSet->getOperand(1),
-                                   CopySize, Align, MemCpy->isForceInlined());
+  // The memcpy's metadata describes MemCpy->getLength() bytes, minus whatever
+  // was shifted off the front. A negative offset implies constant sizes.
+  if (MOffset >= 0) {
+    AATags = AATags.extendTo(CopySize, /*PrevSize=*/MemCpy->getLength());
+  } else {
+    uint64_t OrigLen = cast<ConstantInt>(MemCpy->getLength())->getZExtValue();
+    uint64_t Shift = -MOffset;
+    AATags = AATags.extendTo(cast<ConstantInt>(CopySize)->getZExtValue(),
+                             /*PrevLen=*/OrigLen > Shift ? OrigLen - Shift : 0);
+  }
+  Instruction *NewM =
+      createMemSet(Builder, DestPtr, MemSet->getOperand(1), CopySize, Align,
+                   MemCpy->isForceInlined(), AATags);
   auto *LastDef = cast<MemoryDef>(MSSA->getMemoryAccess(MemCpy));
   auto *NewAccess = MSSAU->createMemoryAccessAfter(NewM, nullptr, LastDef);
   MSSAU->insertDef(cast<MemoryDef>(NewAccess), /*RenameUses=*/true);
@@ -1844,9 +1935,9 @@ bool MemCpyOptPass::processMemCpy(MemCpyInst *M, BasicBlock::iterator &BBI) {
       if (Value *ByteVal = isBytewiseValue(GV->getInitializer(),
                                            M->getDataLayout())) {
         IRBuilder<> Builder(M);
-        Instruction *NewM =
-            createMemSet(Builder, M->getRawDest(), ByteVal, M->getLength(),
-                         M->getDestAlign(), M->isForceInlined());
+        Instruction *NewM = createMemSet(
+            Builder, M->getRawDest(), ByteVal, M->getLength(),
+            M->getDestAlign(), M->isForceInlined(), M->getAAMetadata());
         auto *LastDef = cast<MemoryDef>(MA);
         auto *NewAccess =
             MSSAU->createMemoryAccessAfter(NewM, nullptr, LastDef);
@@ -2225,6 +2316,8 @@ bool MemCpyOptPass::iterateOnFunction(Function &F) {
         MadeChange |= processStore(SI, BI);
       else if (auto *M = dyn_cast<MemSetInst>(I))
         RepeatInstruction = processMemSet(M, BI);
+      else if (auto *M = dyn_cast<MemSetPatternInst>(I))
+        RepeatInstruction = processMemSetPattern(M, BI);
       else if (auto *M = dyn_cast<MemCpyInst>(I))
         RepeatInstruction = processMemCpy(M, BI);
       else if (auto *M = dyn_cast<MemMoveInst>(I))

@@ -126,6 +126,10 @@ public:
           bool interposable = false, bool cold = false);
 
   bool isWeakDef() const override { return weakDef; }
+
+  // Adds this symbol to its section's symbol list, keeping that list in
+  // address order.
+  void registerWithIsec();
   bool isExternalWeakDef() const {
     return isWeakDef() && isExternal() && !privateExtern;
   }

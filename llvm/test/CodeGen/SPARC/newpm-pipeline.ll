@@ -63,6 +63,7 @@
 ; SPARC-NEXT:     machine-scheduler
 ; SPARC-NEXT:     greedy<all>
 ; SPARC-NEXT:     virt-reg-rewriter
+; SPARC-NEXT:     regalloc-scoring
 ; SPARC-NEXT:     stack-slot-coloring
 ; SPARC-NEXT:     machine-cp
 ; SPARC-NEXT:     machinelicm

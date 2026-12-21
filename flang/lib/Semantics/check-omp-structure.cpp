@@ -6912,6 +6912,7 @@ void OmpStructureChecker::Enter(const parser::OmpClause::ThreadLimit &x) {
 }
 
 void OmpStructureChecker::Enter(const parser::OpenMPInteropConstruct &x) {
+  llvm::omp::Version version{context_.langOptions().getOpenMPVersion()};
   bool isDependClauseOccurred{false};
   bool hasInitClause{false};
   int targetCount{0}, targetSyncCount{0};
@@ -7042,6 +7043,21 @@ void OmpStructureChecker::Enter(const parser::OpenMPInteropConstruct &x) {
                           "The foreign-runtime-identifier in a `prefer_type` modifier must be a constant expression of integer OpenMP type or a base language string literal"_err_en_US);
                     }
                   }
+                }
+                // The brace form is new in OpenMP 6.0.
+                auto isBraced =
+                    [](const parser::OmpPreferenceSpecification &prefSpec) {
+                      return std::holds_alternative<
+                          std::list<parser::OmpPreferenceSelector>>(prefSpec.u);
+                    };
+                llvm::omp::Version v60{60};
+                if (version < v60 && llvm::any_of(preferType->v, isBraced)) {
+                  auto &desc =
+                      llvm::omp::getDescriptor(llvm::omp::Modifier::PreferType);
+                  context_.Warn(common::UsageWarning::OpenMPFuture,
+                      OmpGetModifierSource(modifiers, preferType),
+                      "A preference-selector in the '%s' modifier is an %s feature, %s"_warn_en_US,
+                      desc.getName(), ThisVersion(v60), TryVersion(v60));
                 }
               }
               const auto *interopVar{parser::Unwrap<parser::OmpObject>(

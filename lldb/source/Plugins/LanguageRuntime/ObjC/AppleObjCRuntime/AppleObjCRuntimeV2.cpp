@@ -3638,8 +3638,8 @@ public:
 
     Value value(exception_addr);
     value.SetCompilerType(voidstar);
-    exception = ValueObjectConstResult::Create(frame_sp.get(), value,
-                                               ConstString("exception"));
+    exception =
+        ValueObjectConstResult::Create(frame_sp.get(), value, "exception");
     exception = ValueObjectRecognizerSynthesizedValue::Create(
         *exception, eValueTypeVariableArgument);
     exception = exception->GetDynamicValue(eDynamicDontRunTarget);

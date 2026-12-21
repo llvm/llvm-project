@@ -11,12 +11,12 @@ enum A {
 };
 enum A a;
 
-// CHECK:   cir.global external @a = #cir.int<0> : !u32i
+// CIR:   cir.global external @a = #cir.int<0> : !u32i
 
 enum B : int;
 enum B b;
 
-// CHECK:   cir.global external @b = #cir.int<0> : !u32i
+// CIR:   cir.global external @b = #cir.int<0> : !s32i
 
 
 enum C : int {
@@ -25,7 +25,7 @@ enum C : int {
 };
 enum C c;
 
-// CHECK:   cir.global external @c = #cir.int<0> : !u32i
+// CIR:   cir.global external @c = #cir.int<0> : !s32i
 
 int f1(int i);
 

@@ -10,6 +10,16 @@
 ; RUN: ld.lld %t2.o %t.o -o %t2.so -shared
 ; RUN: llvm-readobj --symbols %t2.so | FileCheck %s --check-prefix=OTHER
 
+;; The diagnostic for a reference to the discarded group names the bitcode file.
+; RUN: echo '.section .text.f,"axG",@progbits,c,comdat; .data; .quad .text.f' | \
+; RUN:   llvm-mc -filetype=obj -triple=x86_64 - -o %t3.o
+; RUN: not ld.lld %t.o %t3.o -shared -o /dev/null 2>&1 | FileCheck %s --check-prefix=ERR -DT=%t --implicit-check-not=error:
+
+; ERR:      error: relocation refers to a discarded section: .text.f
+; ERR-NEXT: >>> defined in [[T]]3.o
+; ERR-NEXT: >>> section group signature: c
+; ERR-NEXT: >>> prevailing definition is in [[T]].o
+; ERR-NEXT: >>> referenced by [[T]]3.o:(.data+0x0)
 
 target datalayout = "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-f80:128-n8:16:32:64-S128"
 target triple = "x86_64-unknown-linux-gnu"

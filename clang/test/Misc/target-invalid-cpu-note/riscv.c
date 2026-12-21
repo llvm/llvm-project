@@ -66,6 +66,8 @@
 // RISCV64-SAME: {{^}}, xiangshan-nanhu
 // RISCV64-SAME: {{^}}, xt-c910v2
 // RISCV64-SAME: {{^}}, xt-c920v2
+// RISCV64-SAME: {{^}}, xt-c9501fdvkt
+// RISCV64-SAME: {{^}}, xt-c9501fdvt
 // RISCV64-SAME: {{$}}
 
 // RUN: not %clang_cc1 -triple riscv32 -tune-cpu not-a-cpu -fsyntax-only %s 2>&1 | FileCheck %s --check-prefix TUNE-RISCV32
@@ -142,4 +144,6 @@
 // TUNE-RISCV64-SAME: {{^}}, xiangshan-nanhu
 // TUNE-RISCV64-SAME: {{^}}, xt-c910v2
 // TUNE-RISCV64-SAME: {{^}}, xt-c920v2
+// TUNE-RISCV64-SAME: {{^}}, xt-c9501fdvkt
+// TUNE-RISCV64-SAME: {{^}}, xt-c9501fdvt
 // TUNE-RISCV64-SAME: {{$}}

@@ -94,7 +94,7 @@ void UnreachableCodeChecker::checkEndAnalysis(ExplodedGraph &G,
   // Find CFGBlocks that were not covered by any node
   for (const CFGBlock *CB : *C) {
     // Check if the block is unreachable
-    if (reachable.count(CB->getBlockID()))
+    if (reachable.contains(CB->getBlockID()))
       continue;
 
     // Check if the block is empty (an artificial block)
@@ -102,11 +102,11 @@ void UnreachableCodeChecker::checkEndAnalysis(ExplodedGraph &G,
       continue;
 
     // Find the entry points for this block
-    if (!visited.count(CB->getBlockID()))
+    if (!visited.contains(CB->getBlockID()))
       FindUnreachableEntryPoints(CB, reachable, visited);
 
     // This block may have been pruned; check if we still want to report it
-    if (reachable.count(CB->getBlockID()))
+    if (reachable.contains(CB->getBlockID()))
       continue;
 
     // Check for false positives
@@ -182,11 +182,11 @@ void UnreachableCodeChecker::FindUnreachableEntryPoints(const CFGBlock *CB,
     if (!PredBlock)
       continue;
 
-    if (!reachable.count(PredBlock->getBlockID())) {
+    if (!reachable.contains(PredBlock->getBlockID())) {
       // If we find an unreachable predecessor, mark this block as reachable so
       // we don't report this block
       reachable.insert(CB->getBlockID());
-      if (!visited.count(PredBlock->getBlockID()))
+      if (!visited.contains(PredBlock->getBlockID()))
         // If we haven't previously visited the unreachable predecessor, recurse
         FindUnreachableEntryPoints(PredBlock, reachable, visited);
     }

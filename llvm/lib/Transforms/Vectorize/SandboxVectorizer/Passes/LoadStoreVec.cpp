@@ -91,9 +91,7 @@ bool LoadStoreVec::canUnpack(FixedVectorType *FromTy, TypeRangeT ToTypes) {
 static void lazyRAUWIf(Value *V, function_ref<bool(const Use &)> ShouldReplace,
                        function_ref<Value *()> NewValBuilder) {
   Value *NewVal = nullptr;
-  for (auto It = V->use_begin(), E = V->use_end(); It != E;) {
-    Use U = *It;
-    ++It; // Advance first: U.set() unlinks U from V's use list.
+  for (Use U : make_early_inc_range(V->uses())) {
     if (!ShouldReplace(U))
       continue;
     if (NewVal == nullptr)
@@ -144,7 +142,7 @@ LoadInst *LoadStoreVec::createVectorLoad(BndlRef<Instruction *> Loads) {
   auto LdWhereIt = std::next(VecUtils::getLowest(Loads)->getIterator());
   auto *VecL =
       LoadInst::create(Ty, LdPtr, LdAlign, LdWhereIt, *Ctx, "VecIinitL");
-  Utils::propagateMetadataForVectorization(VecL, Loads);
+  VecUtils::propagateMetadataForVectorization(VecL, Loads);
   return VecL;
 }
 
@@ -401,7 +399,7 @@ bool LoadStoreVec::vectorizeStores(BndlRef<Instruction *> Stores, Region &Rgn) {
   Align StAlign = VecUtils::getVecAlignment(Stores);
   auto StWhereIt = std::next(VecUtils::getLowest(Stores)->getIterator());
   auto *VecS = StoreInst::create(VecOp, StPtr, StAlign, StWhereIt, *Ctx);
-  Utils::propagateMetadataForVectorization(VecS, Stores);
+  VecUtils::propagateMetadataForVectorization(VecS, Stores);
 
   if (AllLoadsInSameBB) {
     // The scalar stores are about to be erased, so only unpack the loads for

@@ -146,7 +146,6 @@
 
 # SCF parallel loop fusion in MLIR.
 /mlir/lib/Dialect/SCF/Transforms/ParallelLoopFusion.cpp @Hardcode84
-/mlir/test/Dialect/SCF/parallel-loop-fusion.mlir @Hardcode84
 
 # UB dialect in MLIR.
 /mlir/**/Dialect/UB/ @Hardcode84

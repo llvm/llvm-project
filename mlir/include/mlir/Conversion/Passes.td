@@ -901,7 +901,7 @@ def ConvertMathToROCDL : Pass<"convert-math-to-rocdl", "ModuleOp"> {
 // MathToNVVM
 //===----------------------------------------------------------------------===//
 
-def ConvertMathToNVVM : Pass<"convert-math-to-nvvm", "ModuleOp"> {
+def ConvertMathToNVVM : Pass<"convert-math-to-nvvm"> {
   let summary = "Convert Math dialect to CUDA libdevice calls";
   let description = [{
     This pass converts supported Math ops to CUDA libdevice calls.

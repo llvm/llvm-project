@@ -136,6 +136,11 @@ using bit_ints_8_16_32_64 =
               unsigned _BitInt(64)>;
 #endif
 
+// TODO: Consider renaming integer_types to nonbool_integer_types (or something similar).
+// N5054 [basic.fundamental]/11:
+// "The character types, bool, the signed and unsigned integer types, and cv-qualified versions
+// ([basic.type.qualifier]) thereof, are collectively termed integral types.
+// A synonym for integral type is integer type."
 using integer_types = concatenate_t<character_types, signed_integer_types, unsigned_integer_types>;
 
 using integral_types = concatenate_t<integer_types, type_list<bool> >;
@@ -143,6 +148,11 @@ using integral_types = concatenate_t<integer_types, type_list<bool> >;
 using floating_point_types = type_list<float, double, long double>;
 
 using arithmetic_types = concatenate_t<integral_types, floating_point_types>;
+
+// N5054 [charconv.syn]/1:
+// "When a function is specified with a type placeholder of integer-type, the implementation
+// provides overloads for char and all signed and unsigned integer types in lieu of integer-type."
+using charconv_integer_types = concatenate_t<type_list<char>, signed_integer_types, unsigned_integer_types>;
 
 template <class T>
 using cv_qualified_versions = type_list<T, const T, volatile T, const volatile T>;

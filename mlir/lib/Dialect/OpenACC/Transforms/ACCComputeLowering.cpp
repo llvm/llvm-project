@@ -458,10 +458,14 @@ public:
     SetVector<Value> liveInValues;
     getUsedValuesDefinedAbove(region, region, liveInValues);
     materializeConstantLiveInsIntoRegion(region, liveInValues, rewriter);
+    ParMapping parMapping = std::is_same_v<ComputeConstructT, KernelsOp>
+                                ? ParMapping::descriptive
+                                : ParMapping::prescriptive;
     IRMapping mapping;
     auto computeRegion = buildComputeRegion(
         computeOp->getLoc(), launchArgs, liveInValues.getArrayRef(),
-        ComputeConstructT::getOperationName(), region, rewriter, mapping);
+        ComputeConstructT::getOperationName(), parMapping, region, rewriter,
+        mapping);
     if (!computeRegion) {
       rewriter.eraseOp(kernelEnv);
       return failure();

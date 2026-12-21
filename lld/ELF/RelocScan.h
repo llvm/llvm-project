@@ -16,7 +16,6 @@
 #include "SyntheticSections.h"
 #include "Target.h"
 
-using namespace llvm;
 using namespace llvm::ELF;
 using namespace llvm::object;
 

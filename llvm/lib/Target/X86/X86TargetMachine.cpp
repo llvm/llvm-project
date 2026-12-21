@@ -99,7 +99,7 @@ extern "C" LLVM_C_ABI void LLVMInitializeX86Target() {
   initializeX86WinEHUnwindV2LegacyPass(PR);
   initializeX86PreLegalizerCombinerLegacyPass(PR);
   initializeX86PostLegalizerCombinerLegacyPass(PR);
-  initializeX86WinEHUnwindV3Pass(PR);
+  initializeX86WinEHUnwindV3LegacyPass(PR);
 }
 
 static std::unique_ptr<TargetLoweringObjectFile> createTLOF(const Triple &TT) {
@@ -635,7 +635,7 @@ void X86PassConfig::addPreEmitPass2() {
   // after all real instructions have been added to the epilog.
   if (TT.isOSWindows() && TT.isX86_64()) {
     addPass(createX86WinEHUnwindV2LegacyPass());
-    addPass(createX86WinEHUnwindV3Pass());
+    addPass(createX86WinEHUnwindV3LegacyPass());
   }
 }
 

@@ -61,6 +61,8 @@ defm : BoolField<"hexagon-stackovf-sanitizer", "false",
   "Enable runtime checks for stack overflow">;
 
 // HexagonSubtarget.cpp
+defm : BoolField<"enable-hexagon-scalar-vectorization", "false",
+  "Enable vectorization in general purpose registers (scalar SIMD) for Hexagon">;
 defm : OptionalBoolField<"hexagon-bsb-sched", "">;
 defm : BoolField<"hexagon-check-bank-conflict", "true",
   "Enable checking for cache bank conflicts">;

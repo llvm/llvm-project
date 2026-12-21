@@ -28,6 +28,8 @@ defm decl_statement : C2yCompat<"'%select{if|switch}0' declaration statements ar
                                 /*ext_warn=*/true>;
 defm generic_with_type_arg : C2yCompat<
   "passing a type argument as the first operand to '_Generic' is">;
+defm c_labeled_break_continue : C2yCompat<
+  "named %select{'break'|'continue'}0 statement is", /*ext_warn=*/true>;
 
 // C++11 compatibility with C++98.
 defm cxx_enum_fixed_underlying_type : CXX11Compat<
@@ -102,6 +104,10 @@ defm attrs_on_binding : CXX26Compat<
 defm delete_with_message : CXX26Compat<"'= delete' with a message is", /*ext_warn*/false>;
 defm variadic_friends : CXX26Compat<"variadic 'friend' declarations are">;
 defm binding_pack : CXX26Compat<"structured binding packs are">;
+
+// C++29 compatibility with C++26 and earlier.
+defm cxx_labeled_break_continue : CXX29Compat<
+  "named %select{'break'|'continue'}0 statement is", /*ext_warn=*/true>;
 
 def err_asm_qualifier_ignored : Error<
   "expected 'volatile', 'inline', 'goto', or '('">, CatInlineAsm;
@@ -280,8 +286,6 @@ def warn_c23_compat_case_range : Warning<
   DefaultIgnore, InGroup<CPre2yCompat>;
 def ext_c2y_case_range : Extension<
   "case ranges are a C2y extension">, InGroup<C2y>;
-def err_c2y_labeled_break_continue : Error<
-  "named %select{'break'|'continue'}0 is only supported in C2y">;
 def err_c2y_first_condition_clause_is_not_declaration : Error<
   "first clause in condition must be a declaration">;
 def err_c2y_multiple_declarations : Error<"multiple declarations are not allowed">;

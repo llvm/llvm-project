@@ -93,16 +93,17 @@ def BlahLibrary : SystemRuntimeLibrary<isBlahArch, ["libc"]>;
 // CHECK-NEXT: namespace llvm {
 // CHECK-NEXT: namespace RTLIB {
 // CHECK-NEXT: enum Libcall : unsigned short {
-// CHECK-NEXT: BZERO = 0,
-// CHECK-NEXT: CALLOC = 1,
-// CHECK-NEXT: MEMCPY = 2,
-// CHECK-NEXT: MEMSET = 3,
-// CHECK-NEXT: SHL_I32 = 4,
-// CHECK-NEXT: SQRT_F80 = 5,
-// CHECK-NEXT: SQRT_F128 = 6,
-// CHECK-NEXT: SRL_I64 = 7,
-// CHECK-NEXT: UNKNOWN_LIBCALL = 8
+// CHECK-NEXT: UNKNOWN_LIBCALL = 0,
+// CHECK-NEXT: BZERO = 1,
+// CHECK-NEXT: CALLOC = 2,
+// CHECK-NEXT: MEMCPY = 3,
+// CHECK-NEXT: MEMSET = 4,
+// CHECK-NEXT: SHL_I32 = 5,
+// CHECK-NEXT: SQRT_F80 = 6,
+// CHECK-NEXT: SQRT_F128 = 7,
+// CHECK-NEXT: SRL_I64 = 8,
 // CHECK-NEXT: };
+// CHECK-NEXT: constexpr size_t NumLibcalls = 9;
 // CHECK-EMPTY:
 // CHECK-NEXT:enum LibcallImpl : unsigned short {
 // CHECK-NEXT:  Unsupported = 0,

@@ -1489,6 +1489,23 @@ private:
   const bool force32BitVectorIndices;
 };
 
+/// Removes mask from masked vector.contract.
+struct RemoveMaskFromContractionOp final
+    : public OpRewritePattern<vector::ContractionOp> {
+  using Base::Base;
+
+  LogicalResult matchAndRewrite(vector::ContractionOp contractOp,
+                                PatternRewriter &rewriter) const override {
+    if (!contractOp.isMasked())
+      return failure();
+
+    auto maskingOp = contractOp.getMaskingOp();
+    rewriter.moveOpBefore(contractOp, maskingOp);
+    rewriter.replaceOp(maskingOp, contractOp);
+    return success();
+  }
+};
+
 /// Conversion pattern for a `vector.create_mask` (0-D and 1-D only).
 class VectorCreateMaskOpConversion
     : public OpRewritePattern<vector::CreateMaskOp> {
@@ -2011,11 +2028,17 @@ struct ChainedReduction final : OpRewritePattern<vector::ReductionOp> {
     if (!acc.getType().isIntOrFloat())
       return failure();
 
-    // The parent reduction produces `op`'s accumulator. Fold only when it is
-    // an `add` reduction too.
+    // The parent reduction produces `op`'s accumulator.
     auto parentReduction = acc.getDefiningOp<vector::ReductionOp>();
-    if (!parentReduction ||
-        parentReduction.getKind() != vector::CombiningKind::ADD)
+    if (!parentReduction)
+      return failure();
+
+    if (parentReduction.getVector().getType() != op.getVector().getType())
+      return rewriter.notifyMatchFailure(
+          op, "expected matching input vector types");
+
+    // The parent must also be an `add` reduction.
+    if (parentReduction.getKind() != vector::CombiningKind::ADD)
       return failure();
 
     // Fold only when the parent's result has one use. Then the parent is dead
@@ -2460,6 +2483,11 @@ void mlir::vector::populateVectorMaskMaterializationPatterns(
                MaterializeTransferMask<vector::TransferWriteOp>>(
       patterns.getContext(), force32BitVectorIndices, benefit);
   patterns.add<FoldI1Select>(patterns.getContext(), benefit);
+}
+
+void mlir::vector::populateVectorRemoveMaskFromComputeOpsPatterns(
+    RewritePatternSet &patterns, PatternBenefit benefit) {
+  patterns.add<RemoveMaskFromContractionOp>(patterns.getContext(), benefit);
 }
 
 void mlir::vector::populateDropUnitDimWithShapeCastPatterns(

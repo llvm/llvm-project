@@ -1380,6 +1380,8 @@ template <typename A> inline bool IsWholeManagedArray(const A &expr) {
 //   constant, a host variable, a host array or a host array section.
 // - A managed array section is assigned by host code when the other side is
 //   host or managed data.
+// - A whole managed character array is assigned by host code, unless the other
+//   side is a whole managed array or device data.
 // - A managed variable, array or array section is copied when the other side is
 //   device data, in both directions.
 // One difference from the guide is that a managed array section is copied when
@@ -1409,6 +1411,17 @@ inline bool IsCUDADataTransfer(const A &lhs, const B &rhs) {
   // at a time in a loop is slow, so only whole arrays are copied.
   bool wholeLhs{IsWholeManagedArray(lhs)};
   bool wholeRhs{IsWholeManagedArray(rhs)};
+
+  // A character assignment pads, truncates or reallocates to the length of the
+  // left-hand side, which a copy does not do. A whole managed character array
+  // is handled as a section, so host code assigns it.
+  if (wholeLhs) {
+    if (std::optional<DynamicType> type{lhs.GetType()}) {
+      if (type->category() == TypeCategory::Character) {
+        wholeLhs = false;
+      }
+    }
+  }
 
   if (wholeLhs && rhsNbSymbols == 0 && rhsNbManagedSymbols == 0 &&
       (IsVariable(rhs) || IsConstantExpr(rhs))) {

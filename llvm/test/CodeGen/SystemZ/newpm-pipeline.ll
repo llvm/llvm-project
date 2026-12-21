@@ -123,6 +123,7 @@
 ; O3-NEXT:     machine-scheduler
 ; O3-NEXT:     greedy<all>
 ; O3-NEXT:     virt-reg-rewriter
+; O3-NEXT:     regalloc-scoring
 ; O3-NEXT:     stack-slot-coloring
 ; O3-NEXT:     systemz-post-rewrite
 ; O3-NEXT:     machine-cp

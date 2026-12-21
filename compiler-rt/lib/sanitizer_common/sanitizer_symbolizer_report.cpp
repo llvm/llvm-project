@@ -39,6 +39,12 @@ static bool FrameIsInternal(const SymbolizedStack *frame) {
                internal_strstr(file, "/include/c++/") ||
                internal_strstr(file, "/include/g++")))
     return true;
+  // Frames from the LLVM C++ runtime libraries themselves, e.g. libc++'s
+  // std::__new_at_least, which sits between the user and operator new when
+  // allocating through std::allocator.
+  if (file && (internal_strstr(file, "/libcxx/src/") ||
+               internal_strstr(file, "/libcxxabi/src/")))
+    return true;
   if (file && internal_strstr(file, "\\compiler-rt\\lib\\"))
     return true;
   if (module && (internal_strstr(module, "libclang_rt.")))

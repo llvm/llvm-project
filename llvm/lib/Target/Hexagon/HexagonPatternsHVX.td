@@ -1145,6 +1145,17 @@ let Predicates = [UseHVXV62], AddedComplexity = 20 in {
 def: Pat<(VecI16 (abs HVI16:$Vs)), (V6_vabsh HvxVR:$Vs)>;
 def: Pat<(VecI32 (abs HVI32:$Vs)), (V6_vabsw HvxVR:$Vs)>;
 
+// Absolute difference. The (op, type) pairs here mirror the ABDS/ABDU
+// operation actions set in HexagonISelLoweringHVX.cpp.
+def: Pat<(VecI8  (abdu HVI8:$Vu,  HVI8:$Vv)),  (V6_vabsdiffub HvxVR:$Vu, HvxVR:$Vv)>;
+def: Pat<(VecI16 (abds HVI16:$Vu, HVI16:$Vv)), (V6_vabsdiffh  HvxVR:$Vu, HvxVR:$Vv)>;
+def: Pat<(VecI16 (abdu HVI16:$Vu, HVI16:$Vv)), (V6_vabsdiffuh HvxVR:$Vu, HvxVR:$Vv)>;
+def: Pat<(VecI32 (abds HVI32:$Vu, HVI32:$Vv)), (V6_vabsdiffw  HvxVR:$Vu, HvxVR:$Vv)>;
+
+// vabsdiffuw (unsigned word absolute difference) is only available on v83+.
+let Predicates = [UseHVXV83] in
+def: Pat<(VecI32 (abdu HVI32:$Vu, HVI32:$Vv)), (V6_vabsdiffuw HvxVR:$Vu, HvxVR:$Vv)>;
+
 // If a node takes an MVT type as a parameter, the argument must be
 // a name of a member of MVT.
 multiclass Saturates<ValueType HvxTy_i8, ValueType HvxTy_i16> {

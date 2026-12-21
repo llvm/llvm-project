@@ -294,10 +294,7 @@ public:
 
     assert(E->getTemplateArgs() == nullptr &&
            "Template arguments for NTTP decl?");
-    auto *TSI = inherited::TransformType(NTTP->getTypeSourceInfo());
-    if (!TSI)
-      return ExprError();
-
+    auto *TSI = NTTP->getTypeSourceInfo();
     auto *D = NonTypeTemplateParmDecl::Create(
         SemaRef.getASTContext(), NTTP->getDeclContext(),
         NTTP->getInnerLocStart(), NTTP->getLocation(),
@@ -2644,15 +2641,7 @@ bool Sema::IsAtLeastAsConstrained(const NamedDecl *D1,
   }
 
   SubsumptionChecker SC(*this);
-  // Associated declarations are used as a cache key in the event they were
-  // normalized earlier during concept checking. However we cannot reuse these
-  // cached results if any of the template depths have been adjusted.
-  const NamedDecl *DeclAC1 = D1, *DeclAC2 = D2;
-  if (Depth2 > Depth1)
-    DeclAC1 = nullptr;
-  else if (Depth1 > Depth2)
-    DeclAC2 = nullptr;
-  std::optional<bool> Subsumes = SC.Subsumes(DeclAC1, AC1, DeclAC2, AC2);
+  std::optional<bool> Subsumes = SC.Subsumes(D1, AC1, D2, AC2);
   if (!Subsumes) {
     // Normalization failed
     return true;
@@ -2825,13 +2814,6 @@ template <typename FormulaType>
 FormulaType SubsumptionChecker::Normalize(const NormalizedConstraint &NC) {
   FormulaType Res;
 
-  auto Add = [&, this](Clause C) {
-    // Sort each clause and remove duplicates for faster comparisons.
-    llvm::sort(C);
-    C.erase(llvm::unique(C), C.end());
-    AddUniqueClauseToFormula(Res, std::move(C));
-  };
-
   switch (NC.getKind()) {
   case NormalizedConstraint::ConstraintKind::Atomic:
     return {{find(&static_cast<const AtomicConstraint &>(NC))}};
@@ -2855,8 +2837,9 @@ FormulaType SubsumptionChecker::Normalize(const NormalizedConstraint &NC) {
       unsigned SizeLeft = Left.size();
       Res = std::move(Left);
       Res.reserve(SizeLeft + Right.size());
-      std::for_each(std::make_move_iterator(Right.begin()),
-                    std::make_move_iterator(Right.end()), Add);
+      llvm::move(Right, std::back_inserter(Res));
+      llvm::sort(Res);
+      Res.erase(llvm::unique(Res), Res.end());
       return Res;
     }
 
@@ -2865,23 +2848,18 @@ FormulaType SubsumptionChecker::Normalize(const NormalizedConstraint &NC) {
       for (const auto &RTransform : Right) {
         Clause Combined;
         Combined.reserve(LTransform.size() + RTransform.size());
-        llvm::copy(LTransform, std::back_inserter(Combined));
-        llvm::copy(RTransform, std::back_inserter(Combined));
-        Add(std::move(Combined));
+        std::set_union(LTransform.begin(), LTransform.end(), RTransform.begin(),
+                       RTransform.end(), std::back_inserter(Combined));
+        Res.push_back(std::move(Combined));
       }
     }
+    llvm::sort(Res);
+    Res.erase(llvm::unique(Res), Res.end());
+
     return Res;
   }
   }
   llvm_unreachable("Unknown ConstraintKind enum");
-}
-
-void SubsumptionChecker::AddUniqueClauseToFormula(Formula &F, Clause C) {
-  for (auto &Other : F) {
-    if (llvm::equal(C, Other))
-      return;
-  }
-  F.push_back(C);
 }
 
 std::optional<bool> SubsumptionChecker::Subsumes(

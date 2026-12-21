@@ -25,3 +25,9 @@ entry:
   %0 = tail call i32 asm sideeffect "vmovd ${1:k}, $0", "=r,x,~{dirflag},~{fpsr},~{flags}"(<2 x i64> <i64 240518168632, i64 240518168632>)
   ret i32 %0
 }
+
+; CHECK: error: nested variants found in inline asm string: '$(a$(b$)$)'
+define void @nested_variants() {
+  call void asm "$(a$(b$)$)", ""()
+  ret void
+}

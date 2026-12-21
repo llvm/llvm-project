@@ -15,6 +15,7 @@ namespace llvm::sandboxir {
 Value *Use::get() const { return Ctx->getValue(LLVMUse->get()); }
 
 void Use::set(Value *V) {
+  Ctx->runSetUseCallbacks(*this, V);
   Ctx->getTracker().emplaceIfTracking<UseSet>(*this);
   LLVMUse->set(V->Val);
 }
@@ -22,6 +23,9 @@ void Use::set(Value *V) {
 unsigned Use::getOperandNo() const { return Usr->getUseOperandNo(*this); }
 
 void Use::swap(Use &OtherUse) {
+  Value *Orig = get();
+  Ctx->runSetUseCallbacks(*this, OtherUse.get());
+  Ctx->runSetUseCallbacks(OtherUse, Orig);
   Ctx->getTracker().emplaceIfTracking<UseSwap>(*this, OtherUse);
   LLVMUse->swap(*OtherUse.LLVMUse);
 }

@@ -37,16 +37,16 @@ __device__ void local_array() { S arr[4]; }
 
 // LLVMCIR-LABEL: define {{.*}}@_Z11local_arrayv
 // LLVMCIR: %[[ARR:.*]] = addrspacecast ptr %{{.*}} to ptr addrspace(4)
-// LLVMCIR: getelementptr %struct.S, ptr addrspace(4) %[[ARR]], i32 0
+// LLVMCIR: getelementptr i8, ptr addrspace(4) %[[ARR]], i64 0
 // LLVMCIR: call spir_func addrspace(4) void @_ZN1SC1Ev(ptr addrspace(4) {{.*}})
-// LLVMCIR: getelementptr %struct.S, ptr addrspace(4) %[[ARR]], i32 0
+// LLVMCIR: getelementptr i8, ptr addrspace(4) %[[ARR]], i64 0
 // LLVMCIR: call spir_func addrspace(4) void @_ZN1SD1Ev(ptr addrspace(4) {{.*}})
 
 // OGCG-LABEL: define {{.*}}@_Z11local_arrayv
 // OGCG: %[[ARR:.*]] = addrspacecast ptr %{{.*}} to ptr addrspace(4)
-// OGCG: getelementptr inbounds [4 x %struct.S], ptr addrspace(4) %[[ARR]], i32 0, i32 0
+// OGCG: getelementptr inbounds i8, ptr addrspace(4) %[[ARR]], i64 0
 // OGCG: call spir_func addrspace(4) void @_ZN1SC1Ev(ptr addrspace(4) {{.*}})
-// OGCG: getelementptr inbounds [4 x %struct.S], ptr addrspace(4) %[[ARR]], i32 0, i32 0
+// OGCG: getelementptr inbounds i8, ptr addrspace(4) %[[ARR]], i64 0
 // OGCG: call spir_func addrspace(4) void @_ZN1SD1Ev(ptr addrspace(4) {{.*}})
 
 __device__ S *new_array(int n) { return new S[n]; }

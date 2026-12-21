@@ -2791,7 +2791,7 @@ class NVVM_MMA_OPS {
             [GEOM<16,8,16>, GEOM<16,8,8>],
             ["bf16"], [], ["f32"], []>.ret;
   list<list<WMMA_REGS>> f64_mma_ops = MMA_OPS<
-            [GEOM<8,8,4>],
+            [GEOM<8,8,4>, GEOM<16,8,4>, GEOM<16,8,8>, GEOM<16,8,16>],
             ["f64"], [], ["f64"], []>.ret;
   list<list<WMMA_REGS>> fp_mma_ops = MMA_OPS<
             [GEOM<8,8,4>, GEOM<16,8,8>, GEOM<16,8,16>],
@@ -2806,12 +2806,17 @@ class NVVM_MMA_OPS {
             [GEOM<8,8,128>, GEOM<16,8,128>, GEOM<16,8,256>],
             ["b1"], [], ["s32"], []>.ret;
   list<list<WMMA_REGS>> fp8_mma_ops = MMA_OPS<
-            [GEOM<16,8,16>, GEOM<16,8,32>],
+            [GEOM<16,8,16>],
             ["e4m3", "e5m2"], ["e4m3", "e5m2"], ["f16", "f32"], []>.ret;
+  list<list<WMMA_REGS>> f8f6f4_mma_ops = MMA_OPS<
+            [GEOM<16,8,32>],
+            ["e4m3", "e5m2", "e3m2", "e2m3", "e2m1"],
+            ["e4m3", "e5m2", "e3m2", "e2m3", "e2m1"],
+            ["f16", "f32"], []>.ret;
   list<list<WMMA_REGS>> all_mma_sync_ops = !listconcat(
             tf32_mma_ops, bf16_mma_ops, f64_mma_ops,
-            fp_mma_ops, int_mma_ops, subint_mma_ops, bit_mma_ops,
-            fp8_mma_ops);
+            fp_mma_ops, fp8_mma_ops, f8f6f4_mma_ops,
+            int_mma_ops, subint_mma_ops, bit_mma_ops);
 
   list<list<WMMA_REGS>> bf16_mma_sp_ops = MMA_OPS<
             [GEOM<16,8,16>, GEOM<16,8,32>],
@@ -2955,7 +2960,8 @@ def NVVM_MMAShapeAttr : NVVM_Attr<"MMAShape", "shape"> {
 // if NVVM_MMA_SUPPORTED<...>.ret then
 //   def : FOO<>; // The record will only be defined for supported ops.
 //
-class NVVM_MMA_SUPPORTED<list<WMMA_REGS> frags, string layout_a, string layout_b, int satf> {
+class NVVM_MMA_SUPPORTED<list<WMMA_REGS> frags, string layout_a, string layout_b,
+                         string kind, int satf> {
   // MMA ops check both layouts.
   string layout = layout_a # ":" # layout_b;
   string a_type = frags[0].ptx_elt_type;
@@ -2995,6 +3001,26 @@ class NVVM_MMA_SUPPORTED<list<WMMA_REGS> frags, string layout_a, string layout_b
              !eq(geom, "m16n8k32")),
          !ne(c_type, d_type)): false,
 
+    // Limit kind to valid types and geometries
+    !and(!ne(kind, ""),
+         !or(!ne(geom, "m16n8k32"),
+             !and(!ne(a_type, "e4m3"),
+                  !ne(a_type, "e5m2"),
+                  !ne(a_type, "e3m2"),
+                  !ne(a_type, "e2m3"),
+                  !ne(a_type, "e2m1")))): false,
+
+    // Limit m16n8k16/m16n8k32 with no kind to valid types
+    !and(!eq(kind, ""),
+         !or(!eq(geom, "m16n8k16"),
+             !eq(geom, "m16n8k32")),
+             !or(!eq(a_type, "e3m2"),
+                 !eq(a_type, "e2m3"),
+                 !eq(a_type, "e2m1"),
+                 !eq(b_type, "e3m2"),
+                 !eq(b_type, "e2m3"),
+                 !eq(b_type, "e2m1"))): false,
+
     // All other are OK.
     true: true
   );
@@ -3012,7 +3038,8 @@ class NVVM_MMA_B1OPS<list<WMMA_REGS> frags> {
 }
 
 /// Generate enum value of the mma.sync intrinsic.
-class MMA_SYNC_NAME<string ALayout, string BLayout, string b1op, int Satfinite,
+class MMA_SYNC_NAME<string ALayout, string BLayout, string b1op, string Kind,
+               int Satfinite,
                WMMA_REGS A, WMMA_REGS B, WMMA_REGS C, WMMA_REGS D> {
   string signature = MMA_SIGNATURE<A, B, C, D>.ret;
   string id = "llvm::Intrinsic::nvvm_mma"
@@ -3020,21 +3047,28 @@ class MMA_SYNC_NAME<string ALayout, string BLayout, string b1op, int Satfinite,
                 # "_" # A.geom
                 # "_" # ALayout
                 # "_" # BLayout
+                # !if(!ne(Kind, ""), !strconcat("_", !subst("::", "_", Kind)), "")
                 # !if(Satfinite, "_satfinite", "")
                 # signature;
 }
 
 /// Helper to create the mapping between the configuration and the mma.sync
 /// intrinsic enum value.
+///
+/// `kind` selection: an explicit kind only matches kind variants. Without a
+/// kind, the plain variant is preferred; since it is emitted right before the
+/// kind variant of the same configuration, the kind variant is only selected
+/// (inferred) when no plain variant exists, e.g. for FP6/FP4 multiplicands.
 class MMA_SYNC_INTR {
-  list<list<list<list<list<string>>>>> cond0 =
+  list<list<list<list<list<list<string>>>>>> cond0 =
     !foreach(op, NVVM_MMA_OPS.all_mma_sync_ops,
       !foreach(layoutA, ["row", "col"],
         !foreach(layoutB, ["row", "col"],
           !foreach (sat, [0, 1],
             !foreach (b1op, NVVM_MMA_B1OPS<op>.ret,
+             !foreach (kind, ["", "kind::f8f6f4"],
               !if(NVVM_MMA_SUPPORTED<[op[0], op[1], op[2], op[3]],
-                                     layoutA, layoutB, sat>.ret,
+                                     layoutA, layoutB, kind, sat>.ret,
       "if (layoutA == \"" # layoutA #  "\" && layoutB == \"" # layoutB #  "\" && "
       "    m == " # op[0].m # " && n == " # op[0].n # " && k == " # op[0].k #
       "    && \"" # op[0].ptx_elt_type # "\" == eltypeA && \""
@@ -3042,18 +3076,22 @@ class MMA_SYNC_INTR {
        # " \"" # op[2].ptx_elt_type # "\" == eltypeC && "
        # " \"" # op[3].ptx_elt_type # "\" == eltypeD "
        # " && (sat.has_value()  ? " # sat # " == static_cast<int>(*sat) : true)"
-       # !if(!ne(b1op, ""), " && (b1Op.has_value() ? MMAB1Op::" # b1op # " == *b1Op : true)", "") # ")\n"
+       # !if(!ne(b1op, ""), " && (b1Op.has_value() ? MMAB1Op::" # b1op # " == *b1Op : true)", "")
+       # !if(!eq(kind, ""), " && !kind.has_value()", "") # ")\n"
        # "  return " #
-       MMA_SYNC_NAME<layoutA, layoutB, b1op, sat, op[0], op[1], op[2], op[3]>.id # ";",
+       MMA_SYNC_NAME<layoutA, layoutB, b1op, kind, sat, op[0], op[1], op[2], op[3]>.id # ";",
           "") // if supported
+             ) // kind
           ) // b1op
         ) // sat
       ) // layoutB
     ) // layoutA
   ); // all_mma_sync_ops
   list<list<list<string>>> f1 = !foldl([[[""]]],
-                                  !foldl([[[[""]]]], cond0, acc, el,
-                                      !listconcat(acc, el)),
+                                  !foldl([[[[""]]]],
+                                    !foldl([[[[[""]]]]], cond0, acc, el,
+                                        !listconcat(acc, el)),
+                                      acc, el, !listconcat(acc, el)),
                                     acc1, el1, !listconcat(acc1, el1));
   list<list<string>> f2 = !foldl([[""]], f1, acc1, el1, !listconcat(acc1, el1));
   list<string> f3 = !foldl([""], f2, acc, el, !listconcat(acc, el));
@@ -3410,17 +3448,17 @@ def NVVM_MmaOp : NVVM_Op<"mma.sync", [AttrSizedOperandSegments]> {
 
     For each possible multiplicand PTX data type, there are one or more possible
     instruction shapes given as "mMnNkK". The below table describes the posssibilities
-    as well as the types required for the operands. Note that the data type for
-    C (the accumulator) and D (the result) can vary independently when there are
-    multiple possibilities in the "C/D Type" column.
+    as well as the types required for the operands. C (the accumulator) and D
+    (the result) must have the same type, with one exception: f16 m8n8k4 also
+    allows an f16 accumulator with an f32 result (but not the reverse).
 
     When an optional attribute cannot be immediately inferred from the types of
     the operands and the result during parsing or validation, an error will be
     raised.
 
-    `b1Op` is only relevant when the binary (b1) type is given to
-    `multiplicandDataType`. It specifies how the multiply-and-acumulate is
-    performed and is either `xor_popc` or `and_poc`. The default is `xor_popc`.
+    `b1Op` is required when the binary (b1) multiplicand type is used and is
+    rejected otherwise. It specifies how the multiply-and-accumulate is
+    performed and must be either `xor_popc` or `and_popc`.
 
     `intOverflowBehavior` is only relevant when the `multiplicandType` attribute
     is one of `u8, s8, u4, s4`, this attribute describes how overflow is handled
@@ -3433,17 +3471,27 @@ def NVVM_MmaOp : NVVM_Op<"mma.sync", [AttrSizedOperandSegments]> {
     `#nvvm.mma_layout<row>` and `#nvvm.mma_layout<col>` respectively, but other
     combinations are possible for certain layouts according to the table below.
 
+    The optional `kind` attribute selects the `kind::f8f6f4` variant (PTX ISA
+    8.7+, SM 12.x family-specific targets such as sm_120f, sm_120a, sm_121f
+    and sm_121a). It is only valid for the m16n8k32 shape with FP8/FP6/FP4
+    (`e4m3`, `e5m2`, `e3m2`, `e2m3`, `e2m1`) multiplicands, which may be mixed
+    freely. Without `kind`, `e4m3`/`e5m2` select the plain FP8 variant, while
+    `e3m2`/`e2m3`/`e2m1` (which only exist with `kind::f8f6f4`) infer it.
+
     ```
     | A/B Type | Shape     | ALayout | BLayout | A Type   | B Type   | C/D Type          |
     |----------|-----------|---------|---------|----------|----------|-------------------|
     | f64      | .m8n8k4   | row     | col     | 1x f64   | 1x f64   | 2x f64            |
+    |          | .m16n8k4  | row     | col     | 2x f64   | 1x f64   | 4x f64            |
+    |          | .m16n8k8  | row     | col     | 4x f64   | 2x f64   | 4x f64            |
+    |          | .m16n8k16 | row     | col     | 8x f64   | 4x f64   | 4x f64            |
     | f16      | .m8n8k4   | row/col | row/col | 2x f16x2 | 2x f16x2 | 4x f16x2 or 8xf32 |
     |          | .m16n8k8  | row     | col     | 2x f16x2 | 1x f16x2 | 2x f16x2 or 4 f32 |
     |          | .m16n8k16 | row     | col     | 4x f16x2 | 2x f16x2 | 2x f16x2 or 4 f32 |
     | bf16     | .m16n8k8  | row     | col     | 2x i32   | 1x i32   | 4x f32            |
     |          | .m16n8k16 | row     | col     | 4x i32   | 2x i32   | 4x f32            |
     | tf32     | .m16n8k4  | row     | col     | 2x i32   | 1x i32   | 4x f32            |
-    |          | .m16n8k8  | row     | col     | 4x i32   | 2x i32   | 2x f16x2 or 4 f32 |
+    |          | .m16n8k8  | row     | col     | 4x i32   | 2x i32   | 4x f32            |
     | u8/s8    | .m8n8k16  | row     | col     | 1x i32   | 1x i32   | 2x i32            |
     |          | .m16n8k16 | row     | col     | 2x i32   | 1x i32   | 4x i32            |
     |          | .m16n8k32 | row     | col     | 4x i32   | 2x i32   | 4x i32            |
@@ -3452,6 +3500,11 @@ def NVVM_MmaOp : NVVM_Op<"mma.sync", [AttrSizedOperandSegments]> {
     |          | m16n8k64  | row     | col     | 4x i32   | 2x i32   | 4x i32            |
     | b1       | m8n8k128  | row     | col     | 1x i32   | 1x i32   | 2x i32            |
     |          | m16n8k128 | row     | col     | 2x i32   | 1x i32   | 4x i32            |
+    |          | m16n8k256 | row     | col     | 4x i32   | 2x i32   | 4x i32            |
+    | e4m3/e5m2| m16n8k16  | row     | col     | 2x i32   | 1x i32   | 2x f16x2 or 4 f32 |
+    | e4m3/e5m2| m16n8k32  | row     | col     | 4x i32   | 2x i32   | 2x f16x2 or 4 f32 |
+    | /e3m2/   |           |         |         |          |          |                   |
+    | e2m3/e2m1|           |         |         |          |          |                   |
     ```
 
 
@@ -3476,6 +3529,7 @@ def NVVM_MmaOp : NVVM_Op<"mma.sync", [AttrSizedOperandSegments]> {
              MMALayoutAttr:$layoutB,
              OptionalAttr<MMATypesAttr>:$multiplicandAPtxType,
              OptionalAttr<MMATypesAttr>:$multiplicandBPtxType,
+             OptionalAttr<MMAKindAttr>:$kind,
              Variadic<LLVM_Type>:$operandA,
              Variadic<LLVM_Type>:$operandB,
              Variadic<LLVM_Type>:$operandC);
@@ -3485,6 +3539,7 @@ def NVVM_MmaOp : NVVM_Op<"mma.sync", [AttrSizedOperandSegments]> {
             int64_t m, int64_t n, uint64_t k,
             std::optional<MMAB1Op> b1Op,
             std::optional<MMAIntOverflow> sat,
+            std::optional<MMAKind> kind,
             mlir::NVVM::MMALayout layoutAEnum, mlir::NVVM::MMALayout layoutBEnum,
             mlir::NVVM::MMATypes eltypeAEnum, mlir::NVVM::MMATypes eltypeBEnum,
             mlir::NVVM::MMATypes eltypeCEnum, mlir::NVVM::MMATypes eltypeDEnum) {
@@ -3512,7 +3567,22 @@ def NVVM_MmaOp : NVVM_Op<"mma.sync", [AttrSizedOperandSegments]> {
         "ArrayRef<int64_t>":$shape, "std::optional<MMAB1Op>":$b1Op,
         "std::optional<MMAIntOverflow>":$intOverflow,
         "std::optional<std::array<MMATypes, 2>>":$multiplicandPtxTypes,
-        "std::optional<std::array<MMALayout, 2>>":$multiplicandLayouts)>
+        "std::optional<std::array<MMALayout, 2>>":$multiplicandLayouts,
+        CArg<"std::optional<MMAKind>", "std::nullopt">:$kind)>,
+
+      // Keeps the pre-`kind` signature of the default ODS builder so existing
+      // callers continue to compile; `kind` is left unset.
+      OpBuilder<(ins "Type":$res, "MMAShapeAttr":$shape,
+        "MMAB1OpAttr":$b1Op, "MMAIntOverflowAttr":$intOverflowBehavior,
+        "MMALayoutAttr":$layoutA, "MMALayoutAttr":$layoutB,
+        "MMATypesAttr":$multiplicandAPtxType,
+        "MMATypesAttr":$multiplicandBPtxType,
+        "ValueRange":$operandA, "ValueRange":$operandB,
+        "ValueRange":$operandC), [{
+        build($_builder, $_state, res, shape, b1Op, intOverflowBehavior,
+              layoutA, layoutB, multiplicandAPtxType, multiplicandBPtxType,
+              /*kind=*/nullptr, operandA, operandB, operandC);
+      }]>
     ];
 
   string llvmBuilder = [{
@@ -3526,7 +3596,7 @@ def NVVM_MmaOp : NVVM_Op<"mma.sync", [AttrSizedOperandSegments]> {
       intOverflow = satAttr.getValue();
     auto intId = mlir::NVVM::MmaOp::getIntrinsicID(
         $shape.getM(), $shape.getN(), $shape.getK(),
-        $b1Op, intOverflow,
+        $b1Op, intOverflow, $kind,
         $layoutA, $layoutB,
         *$multiplicandAPtxType,
         *$multiplicandBPtxType,
@@ -3617,7 +3687,9 @@ class NVVM_MMA_SP_SUPPORTED<list<WMMA_REGS> frags, string metadata,
 }
 
 /// Helper to create the mapping between the configuration and the mma.sp.sync
-/// intrinsic enum value.
+/// intrinsic enum value. `kind` is selected as for mma.sync: explicit kind
+/// matches kind variants only, otherwise the plain variant is preferred and the
+/// kind variant is inferred if no plain variant exists.
 class MMA_SP_SYNC_INTR {
   list<list<list<list<string>>>> cond0 =
     !foreach(op, NVVM_MMA_OPS.all_mma_sp_sync_ops,
@@ -3631,7 +3703,8 @@ class MMA_SP_SYNC_INTR {
                 # " && \"" # op[2].ptx_elt_type # "\" == eltypeC"
                 # " && \"" # op[3].ptx_elt_type # "\" == eltypeD"
                 # " && (satf.has_value()  ? " # satf # " == static_cast<int>(*satf) : true)"
-                # " && " # !if(!eq(metadata, "sp"), "!orderedMetadata", "orderedMetadata") # ")\n"
+                # " && " # !if(!eq(metadata, "sp"), "!orderedMetadata", "orderedMetadata")
+                # !if(!eq(kind, ""), " && !kind.has_value()", "") # ")\n"
                 # "  return " #
                 MMA_SP_SYNC_NAME<metadata, kind, satf, op[0], op[1], op[2], op[3]>.id # ";",
                 "") // if supported
@@ -3661,32 +3734,60 @@ def NVVM_MmaSpOp : NVVM_SingleResultIntrinsicOp<"mma.sp.sync", [AttrSizedOperand
 
     The `sparseMetadata` operand provides the sparsity indices that indicate
     which elements in the A operand are non-zero. The `sparsitySelector`
-    controls how the indices are distributed among threads in the warp and
-    should typically be 0 or 1.
+    controls how the indices are distributed among threads in the warp. It
+    must be an immediate in the range `[0, N)` (checked when it is defined by a
+    constant), where N is 4 for m16n8k16
+    f16/bf16 and m16n8k8 tf32; 2 for m16n8k32 f16/bf16/s8/u8, m16n8k16 tf32
+    and m16n8k64 s4/u4; and 1 for m16n8k64 s8/u8/FP8/FP6/FP4 and m16n8k128
+    s4/u4.
+
+    `intOverflowBehavior` is only relevant for `u8, s8, u4, s4` multiplicands
+    and defaults to `wrapped` when omitted.
 
     The optional `orderedMetadata` attribute specifies the metadata ordering:
     - Absence (default): Uses standard sparse metadata ordering
     - Presence: Uses ordered metadata (PTX ISA 8.5+, sm_90+)
 
-    The optional `kind` attribute specifies mixed-precision modes for FP8 operations:
-    - `f8f6f4`: Enables e3m2, e2m3, e2m1 FP8 types and f16 accumulator (PTX ISA 8.7+, sm_90+)
-    - Only valid with ordered metadata and m16n8k64 shape
+    The optional `kind` attribute selects the `kind::f8f6f4` variant (PTX ISA
+    8.7+, SM 12.x family-specific targets such as sm_120f, sm_120a, sm_121f
+    and sm_121a), which supports e4m3/e5m2/e3m2/e2m3/e2m1
+    multiplicands with an f16 or f32 accumulator:
+    - Only valid with ordered metadata, the m16n8k64 shape and FP8/FP6/FP4
+      multiplicands.
+    - When given, the `kind::f8f6f4` variant is always selected. When omitted,
+      the plain variant is selected if one exists (e4m3/e5m2 with an f32
+      accumulator, which is also available on sm_89 and later); otherwise
+      `kind::f8f6f4` is inferred (FP6/FP4 multiplicands, or FP8 with an f16
+      accumulator).
 
-    The shapes, layouts, and data types follow the same constraints as the
-    regular `nvvm.mma.sync` operation, but the A operand contains only the
-    non-zero elements in compressed format.
+    The A operand contains only the non-zero elements in compressed format
+    (half the registers of the corresponding dense A fragment). Only M = 16
+    and the row/col layout are supported; C and D must have the same type.
+    The supported shapes differ from `nvvm.mma.sync`:
+
+    ```
+    | A/B Type             | Shapes               | C/D Type            |
+    |----------------------|----------------------|---------------------|
+    | f16                  | m16n8k16, m16n8k32   | f16x2 or f32        |
+    | bf16                 | m16n8k16, m16n8k32   | f32                 |
+    | tf32                 | m16n8k8, m16n8k16    | f32                 |
+    | u8/s8                | m16n8k32, m16n8k64   | s32                 |
+    | u4/s4                | m16n8k64, m16n8k128  | s32                 |
+    | e4m3/e5m2/e3m2/      | m16n8k64             | f16x2 or f32        |
+    | e2m3/e2m1            |                      |                     |
+    ```
 
     Example:
     ```mlir
     %d = nvvm.mma.sp.sync A[%a0, %a1] B[%b0, %b1] C[%c0, %c1]
                           sparseMetadata[%meta] selector[%sel]
-                          shape = <m = 16, n = 8, k = 32>
+                          shape = <m = 16, n = 8, k = 16>
         : (vector<2xf16>, vector<2xf16>, vector<2xf16>) -> !llvm.struct<(vector<2xf16>, vector<2xf16>)>
 
     // With ordered metadata:
     %d = nvvm.mma.sp.sync A[%a0, %a1] B[%b0, %b1] C[%c0, %c1]
                           sparseMetadata[%meta] selector[%sel]
-                          shape = <m = 16, n = 8, k = 32>, ordered_metadata
+                          shape = <m = 16, n = 8, k = 16>, ordered_metadata
         : (vector<2xf16>, vector<2xf16>, vector<2xf16>) -> !llvm.struct<(vector<2xf16>, vector<2xf16>)>
     ```
   }];

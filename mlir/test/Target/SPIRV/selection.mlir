@@ -1,4 +1,4 @@
-// RUN: mlir-translate -no-implicit-module -test-spirv-roundtrip -split-input-file %s | FileCheck %s
+// RUN: mlir-translate --no-implicit-module --test-spirv-roundtrip --split-input-file %s | FileCheck %s
 
 // RUN: %if spirv-tools %{ rm -rf %t %}
 // RUN: %if spirv-tools %{ mkdir %t %}
@@ -258,19 +258,19 @@ spirv.module Logical GLSL450 requires #spirv.vce<v1.0, [Shader], []> {
     ^case0:
 // CHECK: spirv.Store "Function" {{%.*}}, {{%.*}} : i32
       spirv.Store "Function" %var, %two : i32
-// CHECK-NEXT: spirv.Branch ^[[MERGE:.+]]
+// CHECK-NEXT: spirv.Branch ^[[MERGE]]
       spirv.Branch ^merge
 // CHECK-NEXT: ^[[CASE1]]
     ^case1:
 // CHECK: spirv.Store "Function" {{%.*}}, {{%.*}} : i32
       spirv.Store "Function" %var, %three : i32
-// CHECK-NEXT: spirv.Branch ^[[MERGE:.+]]
+// CHECK-NEXT: spirv.Branch ^[[MERGE]]
       spirv.Branch ^merge
 // CHECK-NEXT: ^[[CASE2]]
     ^case2:
 // CHECK: spirv.Store "Function" {{%.*}}, {{%.*}} : i32
       spirv.Store "Function" %var, %four : i32
-// CHECK-NEXT: spirv.Branch ^[[MERGE:.+]]
+// CHECK-NEXT: spirv.Branch ^[[MERGE]]
       spirv.Branch ^merge
 // CHECK-NEXT: ^[[MERGE]]
     ^merge:

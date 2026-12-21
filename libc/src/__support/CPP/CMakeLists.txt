@@ -12,6 +12,7 @@ add_header_library(
     .iterator
     libc.src.__support.macros.attributes
     libc.src.__support.macros.config
+    libc.src.__support.macros.optimization
 )
 
 add_header_library(

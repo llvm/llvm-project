@@ -22,11 +22,6 @@
 
 using namespace llvm;
 
-extern cl::opt<bool> EnableLoopDataPrefetch;
-extern cl::opt<bool> EnableMachineCombiner;
-extern cl::opt<bool> EnableMergeBaseOffset;
-extern cl::opt<bool> EnableLoongArchDeadRegisterElimination;
-
 namespace {
 
 class LoongArchCodeGenPassBuilder : public CodeGenPassBuilder {
@@ -66,7 +61,8 @@ void LoongArchCodeGenPassBuilder::addIRPasses(PassManagerWrapper &PMW) {
   //
   // Run this before LSR to remove the multiplies involved in computing the
   // pointer values N iterations ahead.
-  if (getOptLevel() != CodeGenOptLevel::None && EnableLoopDataPrefetch)
+  if (getOptLevel() != CodeGenOptLevel::None &&
+      getTM().getCLOpts().loop_data_prefetch)
     addFunctionPass(LoopDataPrefetchPass(), PMW);
   addFunctionPass(AtomicExpandPass(getTM()), PMW);
 
@@ -96,20 +92,20 @@ void LoongArchCodeGenPassBuilder::addMachineSSAOptimization(
 }
 
 void LoongArchCodeGenPassBuilder::addILPOpts(PassManagerWrapper &PMW) {
-  if (EnableMachineCombiner)
+  if (getTM().getCLOpts().machine_combiner)
     addMachineFunctionPass(MachineCombinerPass(), PMW);
 }
 
 void LoongArchCodeGenPassBuilder::addPreRegAlloc(PassManagerWrapper &PMW) {
   addMachineFunctionPass(LoongArchPreRAExpandPseudoPass(), PMW);
-  if (getOptLevel() != CodeGenOptLevel::None && EnableMergeBaseOffset)
+  if (getOptLevel() != CodeGenOptLevel::None &&
+      getTM().getCLOpts().merge_offset)
     addMachineFunctionPass(LoongArchMergeBaseOffsetPass(), PMW);
 }
 
 Error LoongArchCodeGenPassBuilder::addRegAssignAndRewriteFast(
     PassManagerWrapper &PMW) {
-  if (getOptLevel() != CodeGenOptLevel::None &&
-      EnableLoongArchDeadRegisterElimination)
+  if (getOptLevel() != CodeGenOptLevel::None && getTM().getCLOpts().dead_defs)
     addMachineFunctionPass(LoongArchDeadRegisterDefinitionsPass(), PMW);
 
   return Base::addRegAssignAndRewriteFast(PMW);
@@ -117,8 +113,7 @@ Error LoongArchCodeGenPassBuilder::addRegAssignAndRewriteFast(
 
 Error LoongArchCodeGenPassBuilder::addRegAssignAndRewriteOptimized(
     PassManagerWrapper &PMW) {
-  if (getOptLevel() != CodeGenOptLevel::None &&
-      EnableLoongArchDeadRegisterElimination)
+  if (getOptLevel() != CodeGenOptLevel::None && getTM().getCLOpts().dead_defs)
     addMachineFunctionPass(LoongArchDeadRegisterDefinitionsPass(), PMW);
 
   return Base::addRegAssignAndRewriteOptimized(PMW);

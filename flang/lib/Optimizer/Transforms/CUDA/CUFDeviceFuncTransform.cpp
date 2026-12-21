@@ -10,7 +10,9 @@
 #include "flang/Optimizer/Dialect/CUF/CUFOps.h"
 #include "flang/Optimizer/Dialect/FIRAttr.h"
 #include "flang/Optimizer/Dialect/FIRDialect.h"
+#include "flang/Optimizer/Dialect/FIROpsSupport.h"
 #include "flang/Optimizer/Dialect/FIRType.h"
+#include "flang/Optimizer/Support/InternalNames.h"
 #include "flang/Optimizer/Transforms/Passes.h"
 #include "mlir/Dialect/ControlFlow/IR/ControlFlowOps.h"
 #include "mlir/Dialect/GPU/IR/GPUDialect.h"
@@ -48,38 +50,40 @@ class CUFDeviceFuncTransform
                                         gpu::GPUFuncOp deviceFuncOp) {
     mlir::UnitAttr unitAttr = mlir::UnitAttr::get(funcOp.getContext());
 
-    auto markArg = [&](unsigned argIndex) {
-      if (argIndex >= deviceFuncOp.getNumArguments())
+    // VALUE is not recorded on the signature, so VALUE dummies are found by
+    // name. A match from an inlined callee only loses the marking.
+    llvm::StringSet<> valueDummies;
+    funcOp.walk([&](fir::DeclareOp declareOp) {
+      if (!declareOp.getDummyScope())
         return;
-      mlir::Type argType = deviceFuncOp.getArgumentTypes()[argIndex];
-      if (!isPointerLikeKernelArg(argType))
-        return;
+      auto var =
+          mlir::cast<fir::FortranVariableOpInterface>(declareOp.getOperation());
+      std::optional<fir::FortranVariableFlagsEnum> attrs =
+          var.getFortranAttrs();
+      if (attrs &&
+          fir::bitEnumContainsAny(*attrs, fir::FortranVariableFlagsEnum::value))
+        valueDummies.insert(
+            fir::NameUniquer::deconstruct(declareOp.getUniqName()).second.name);
+    });
+
+    // The intent is read from the signature. Declares in the body may come
+    // from inlined callees, and their dummy_arg_no is a source position.
+    for (unsigned argIndex = 0, e = deviceFuncOp.getNumArguments();
+         argIndex < e; ++argIndex) {
+      auto name = funcOp.getArgAttrOfType<mlir::StringAttr>(
+          argIndex, fir::getSymbolAttrName());
+      if (!name || valueDummies.contains(name.getValue()))
+        continue;
+      if (fir::getFortranDummyIntent(funcOp, argIndex) !=
+          fir::FortranDummyIntent::In)
+        continue;
+      if (!isPointerLikeKernelArg(deviceFuncOp.getArgumentTypes()[argIndex]))
+        continue;
       deviceFuncOp.setArgAttr(
           argIndex, mlir::LLVM::LLVMDialect::getReadonlyAttrName(), unitAttr);
       deviceFuncOp.setArgAttr(
           argIndex, mlir::LLVM::LLVMDialect::getNoAliasAttrName(), unitAttr);
-    };
-
-    funcOp.walk([&](fir::DeclareOp declareOp) {
-      auto var =
-          mlir::cast<fir::FortranVariableOpInterface>(declareOp.getOperation());
-      if (!var.isIntentIn())
-        return;
-      if (auto attrs = var.getFortranAttrs())
-        if (fir::bitEnumContainsAny(*attrs,
-                                    fir::FortranVariableFlagsEnum::value))
-          return;
-      if (std::optional<uint32_t> dummyArgNo = declareOp.getDummyArgNo()) {
-        // Dummy argument numbers are 1-based in FIR.
-        markArg(*dummyArgNo - 1);
-        return;
-      }
-      if (auto blockArg =
-              mlir::dyn_cast<mlir::BlockArgument>(declareOp.getMemref()))
-        if (blockArg.getOwner()->isEntryBlock() &&
-            blockArg.getOwner()->getParentOp() == funcOp)
-          markArg(blockArg.getArgNumber());
-    });
+    }
   }
 
   static gpu::GPUFuncOp createGPUFuncOp(mlir::func::FuncOp funcOp,

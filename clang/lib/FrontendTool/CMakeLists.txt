@@ -26,6 +26,7 @@ if(CLANG_ENABLE_CIR)
     )
   list(APPEND link_libs
     clangCIRFrontendAction
+    clangCIRLoweringDirectToLLVM
     MLIRCIRTransforms
     MLIRIR
     MLIRPass

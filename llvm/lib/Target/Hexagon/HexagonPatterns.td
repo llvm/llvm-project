@@ -1131,6 +1131,25 @@ def: OpR_RR_pat<A2_vmaxw,  Smax, v2i32, V2I32>;
 def: OpR_RR_pat<A2_vminuw, Umin, v2i32, V2I32>;
 def: OpR_RR_pat<A2_vmaxuw, Umax, v2i32, V2I32>;
 
+// Vector average (halving add).  AVGFLOOR* = (a+b)>>1, AVGCEIL* = (a+b+1)>>1
+// (the ':rnd' instruction form), formed by the generic combiner and enabled
+// as Legal in HexagonISelLowering.  Signed halfword/word and unsigned
+// byte/halfword/word have scalar-SIMD instructions.
+def: OpR_RR_pat<A2_vavgub,  Avgflooru, v8i8,  V8I8>;
+def: OpR_RR_pat<A2_vavgh,   Avgfloors, v4i16, V4I16>;
+def: OpR_RR_pat<A2_vavguh,  Avgflooru, v4i16, V4I16>;
+def: OpR_RR_pat<A2_vavgw,   Avgfloors, v2i32, V2I32>;
+def: OpR_RR_pat<A2_vavguw,  Avgflooru, v2i32, V2I32>;
+def: OpR_RR_pat<A2_vavgubr, Avgceilu,  v8i8,  V8I8>;
+def: OpR_RR_pat<A2_vavghr,  Avgceils,  v4i16, V4I16>;
+def: OpR_RR_pat<A2_vavguhr, Avgceilu,  v4i16, V4I16>;
+def: OpR_RR_pat<A2_vavgwr,  Avgceils,  v2i32, V2I32>;
+def: OpR_RR_pat<A2_vavguwr, Avgceilu,  v2i32, V2I32>;
+
+// 32-bit-wide (IntRegs) v2i16 signed average has its own A2_sv* encodings.
+def: OpR_RR_pat<A2_svavgh,  Avgfloors, v2i16, V2I16>;
+def: OpR_RR_pat<A2_svavghs, Avgceils,  v2i16, V2I16>;
+
 // --(7) Insert/extract --------------------------------------------------
 //
 
@@ -1689,6 +1708,21 @@ let AddedComplexity = 10 in {
 def: AccRRI_pat<M2_naccii,    Sub, Su<Add>, I32, s32_0ImmPred>;
 def: AccRRI_pat<M2_accii,     Add, Su<Add>, I32, s32_0ImmPred>;
 def: AccRRR_pat<M2_acci,      Add, Su<Add>, I32, I32, I32>;
+
+// Carry-less multiply.
+def: Pat<(i32 (clmul  I32:$Rs, I32:$Rt)), (LoReg (M4_pmpyw I32:$Rs, I32:$Rt))>;
+def: Pat<(i32 (clmulh I32:$Rs, I32:$Rt)), (HiReg (M4_pmpyw I32:$Rs, I32:$Rt))>;
+// The product of two 32-bit polynomials has at most 63 bits, so the reversed
+// high part (bits 62..31) is one 64-bit funnel extraction of the product.
+def: Pat<(i32 (clmulr I32:$Rs, I32:$Rt)),
+         (LoReg (S2_lsr_i_p (M4_pmpyw I32:$Rs, I32:$Rt), 31))>;
+// vpmpyh interleaves the halfwords of its two 32-bit products as
+// {hi.h1, lo.h1, hi.h0, lo.h0}, so the low halves of both lanes are the low
+// word of the result, and the high halves are the high word.
+def: Pat<(v2i16 (clmul  V2I16:$Rs, V2I16:$Rt)),
+         (LoReg (M4_vpmpyh V2I16:$Rs, V2I16:$Rt))>;
+def: Pat<(v2i16 (clmulh V2I16:$Rs, V2I16:$Rt)),
+         (HiReg (M4_vpmpyh V2I16:$Rs, V2I16:$Rt))>;
 
 // Mulh for vectors
 //

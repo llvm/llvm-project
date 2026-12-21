@@ -476,3 +476,37 @@ vector.body:                                      ; preds = %vector.body, %entry
 for.cond.cleanup:                                 ; preds = %vector.body
   ret void
 }
+
+define arm_aapcs_vfpcc <8 x half> @nonconstoffset(<8 x float> %v, <4 x float> %a, i32 %idx) {
+; CHECK-LABEL: nonconstoffset:
+; CHECK:       @ %bb.0:
+; CHECK-NEXT:    .save {r4, r6, r7, lr}
+; CHECK-NEXT:    push {r4, r6, r7, lr}
+; CHECK-NEXT:    .setfp r7, sp, #8
+; CHECK-NEXT:    add r7, sp, #8
+; CHECK-NEXT:    .pad #16
+; CHECK-NEXT:    sub sp, #16
+; CHECK-NEXT:    mov r4, sp
+; CHECK-NEXT:    bfc r4, #0, #4
+; CHECK-NEXT:    mov sp, r4
+; CHECK-NEXT:    and r0, r0, #3
+; CHECK-NEXT:    mov r1, sp
+; CHECK-NEXT:    vstrw.32 q2, [r1]
+; CHECK-NEXT:    sub.w r4, r7, #8
+; CHECK-NEXT:    orr.w r0, r1, r0, lsl #2
+; CHECK-NEXT:    vldr s0, [r0]
+; CHECK-NEXT:    vcvtb.f16.f32 s0, s0
+; CHECK-NEXT:    vcvtt.f16.f32 s0, s1
+; CHECK-NEXT:    vcvtb.f16.f32 s1, s2
+; CHECK-NEXT:    vcvtb.f16.f32 s2, s4
+; CHECK-NEXT:    vcvtt.f16.f32 s1, s3
+; CHECK-NEXT:    vcvtb.f16.f32 s3, s6
+; CHECK-NEXT:    vcvtt.f16.f32 s2, s5
+; CHECK-NEXT:    vcvtt.f16.f32 s3, s7
+; CHECK-NEXT:    mov sp, r4
+; CHECK-NEXT:    pop {r4, r6, r7, pc}
+  %x = extractelement <4 x float> %a, i32 %idx
+  %w = insertelement <8 x float> %v, float %x, i32 0
+  %r = fptrunc <8 x float> %w to <8 x half>
+  ret <8 x half> %r
+}

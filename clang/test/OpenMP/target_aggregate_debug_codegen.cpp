@@ -26,7 +26,7 @@ int main(void) {
 // CHECK-LABEL: define weak_odr protected void @__omp_offloading_{{.+}}main_l{{[0-9]+}}(
 // CHECK-SAME: ptr noalias noundef %__context) #{{[0-9]+}} !dbg !{{[0-9]+}} {
 // CHECK: [[CTX:%.+]] = load ptr, ptr %__context.addr,
-// CHECK-NEXT: [[SLOT0:%.+]] = getelementptr inbounds ptr, ptr [[CTX]], i32 0
+// CHECK-NEXT: [[SLOT0:%.+]] = getelementptr inbounds i8, ptr [[CTX]], i64 0
 // CHECK-NEXT: [[ARG0:%.+]] = load ptr, ptr [[SLOT0]],
 // CHECK-NEXT: [[DYN:%.+]] = load ptr, ptr [[ARG0]],
 // CHECK-NEXT: call void @__omp_offloading_{{.+}}main_l{{[0-9]+}}_debug__(ptr [[DYN]])
@@ -34,7 +34,7 @@ int main(void) {
 
 // NOWRAP-LABEL: define weak_odr protected void @__omp_offloading_{{.+}}main_l{{[0-9]+}}(
 // NOWRAP-SAME: ptr noalias noundef %__context)
-// NOWRAP: %dyn_ptr.addr = getelementptr inbounds ptr, ptr {{%.+}}, i32 0
+// NOWRAP: %dyn_ptr.addr = getelementptr inbounds i8, ptr {{%.+}}, i64 0
 // NOWRAP: ret void
 
 void foo() {
@@ -52,7 +52,7 @@ void foo() {
 // CHECK-LABEL: define weak_odr protected void @__omp_offloading_{{.+}}foo{{.*}}_l{{[0-9]+}}(
 // CHECK-SAME: ptr noalias noundef %__context) #{{[0-9]+}} !dbg !{{[0-9]+}} {
 // CHECK: [[CTX:%.+]] = load ptr, ptr %__context.addr,
-// CHECK: [[SLOT1:%.+]] = getelementptr inbounds ptr, ptr [[CTX]], i32 1
+// CHECK: [[SLOT1:%.+]] = getelementptr inbounds i8, ptr [[CTX]], i64 8
 // CHECK-NEXT: [[ARG1:%.+]] = load ptr, ptr [[SLOT1]],
 // CHECK-NEXT: [[DYN:%.+]] = load ptr, ptr [[ARG1]],
 // CHECK-NEXT: call void @__omp_offloading_{{.+}}foo{{.*}}_l{{[0-9]+}}_debug__(ptr %s1{{[0-9]*}}, ptr [[DYN]])
@@ -60,7 +60,7 @@ void foo() {
 
 // NOWRAP-LABEL: define weak_odr protected void @__omp_offloading_{{.+}}foo{{.*}}_l{{[0-9]+}}(
 // NOWRAP: %s1 = load ptr, ptr
-// NOWRAP: %dyn_ptr.addr = getelementptr inbounds ptr, ptr {{%.+}}, i32 1
+// NOWRAP: %dyn_ptr.addr = getelementptr inbounds i8, ptr {{%.+}}, i64 8
 // NOWRAP: store i32 0, ptr %len
 
 void captures(int n, int *p) {
@@ -78,14 +78,14 @@ void captures(int n, int *p) {
 // CHECK-LABEL: define weak_odr protected void @__omp_offloading_{{.+}}captures{{.*}}_l{{[0-9]+}}(
 // CHECK-SAME: ptr noalias noundef %__context) #{{[0-9]+}} !dbg !{{[0-9]+}} {
 // CHECK: [[CTX:%.+]] = load ptr, ptr %__context.addr,
-// CHECK: [[SLOT5:%.+]] = getelementptr inbounds ptr, ptr [[CTX]], i32 5
+// CHECK: [[SLOT5:%.+]] = getelementptr inbounds i8, ptr [[CTX]], i64 40
 // CHECK-NEXT: [[ARG5:%.+]] = load ptr, ptr [[SLOT5]],
 // CHECK-NEXT: [[DYN:%.+]] = load ptr, ptr [[ARG5]],
 // CHECK-NEXT: call void @__omp_offloading_{{.+}}captures{{.*}}_l{{[0-9]+}}_debug__(i64 %vla{{[0-9]*}}, ptr %vla{{[0-9]*}}, i32 %a{{[0-9]*}}, ptr %p{{[0-9]*}}, i32 %n{{[0-9]*}}, ptr [[DYN]])
 // CHECK-NEXT: ret void
 
 // NOWRAP-LABEL: define weak_odr protected void @__omp_offloading_{{.+}}captures{{.*}}_l{{[0-9]+}}(
-// NOWRAP: %dyn_ptr.addr = getelementptr inbounds ptr, ptr {{%.+}}, i32 5
+// NOWRAP: %dyn_ptr.addr = getelementptr inbounds i8, ptr {{%.+}}, i64 40
 // NOWRAP: ret void
 
 #ifdef __cplusplus
@@ -105,7 +105,7 @@ void use_t(T &t) { t.m(); }
 // CXX-LABEL: define weak_odr protected void @__omp_offloading_{{.+}}1T1mEv_l{{[0-9]+}}(
 // CXX-SAME: ptr noalias noundef %__context) #{{[0-9]+}} !dbg !{{[0-9]+}} {
 // CXX: [[CTX:%.+]] = load ptr, ptr %__context.addr,
-// CXX: [[SLOT1:%.+]] = getelementptr inbounds ptr, ptr [[CTX]], i32 1
+// CXX: [[SLOT1:%.+]] = getelementptr inbounds i8, ptr [[CTX]], i64 8
 // CXX-NEXT: [[ARG1:%.+]] = load ptr, ptr [[SLOT1]],
 // CXX-NEXT: [[DYN:%.+]] = load ptr, ptr [[ARG1]],
 // CXX-NEXT: call void @__omp_offloading_{{.+}}1T1mEv_l{{[0-9]+}}_debug__(ptr %this{{[0-9]*}}, ptr [[DYN]])
@@ -113,7 +113,7 @@ void use_t(T &t) { t.m(); }
 
 // NOWRAP-LABEL: define weak_odr protected void @__omp_offloading_{{.+}}1T1mEv_l{{[0-9]+}}(
 // NOWRAP: %this = load ptr, ptr
-// NOWRAP: %dyn_ptr.addr = getelementptr inbounds ptr, ptr {{%.+}}, i32 1
+// NOWRAP: %dyn_ptr.addr = getelementptr inbounds i8, ptr {{%.+}}, i64 8
 // NOWRAP: store i32 1, ptr %x
 #endif
 
