@@ -60,7 +60,7 @@ protected:
     return memref::GlobalOp::create(
         b, loc, name,
         /*sym_visibility=*/
-            isPrivate ? b.getStringAttr("private") : StringAttr(),
+        isPrivate ? b.getStringAttr("private") : StringAttr(),
         /*type=*/memTy, /*initial_value=*/b.getUnitAttr(),
         /*constant=*/false, /*alignment=*/IntegerAttr());
   }
