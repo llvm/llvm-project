@@ -9,6 +9,7 @@
 #include "MachOUtils.h"
 #include "BinaryHolder.h"
 #include "DebugMap.h"
+#include "LinkDiagnostics.h"
 #include "LinkUtils.h"
 #include "llvm/ADT/DenseSet.h"
 #include "llvm/ADT/SmallString.h"
@@ -21,7 +22,6 @@
 #include "llvm/MC/MCStreamer.h"
 #include "llvm/Object/MachO.h"
 #include "llvm/Object/MachOUniversalWriter.h"
-#include "llvm/Support/WithColor.h"
 #include "llvm/Support/raw_ostream.h"
 
 namespace llvm {
@@ -35,7 +35,8 @@ std::string getArchName(StringRef Arch) {
 }
 
 Error generateUniversalBinary(ArrayRef<std::string> Files, StringRef OutputFile,
-                              const LinkOptions &Options) {
+                              const LinkOptions &Options,
+                              LinkDiagnostics &Diagnostics) {
   if (Options.NoOutput)
     return Error::success();
 
@@ -81,9 +82,9 @@ Error generateUniversalBinary(ArrayRef<std::string> Files, StringRef OutputFile,
       uint64_t Size = S.getBinary()->getMemoryBufferRef().getBufferSize();
       if (Offset > UINT32_MAX || Size > UINT32_MAX) {
         Header = FatHeaderType::Fat64Header;
-        WithColor::warning() << "using a 64-bit universal header because a "
-                                "slice exceeds the limits of a 32-bit header; "
-                                "use -fat64 to silence this warning\n";
+        Diagnostics.warning("using a 64-bit universal header because a "
+                            "slice exceeds the limits of a 32-bit header; "
+                            "use -fat64 to silence this warning");
         break;
       }
       Offset += Size;
@@ -282,7 +283,8 @@ static void transferSegmentAndSections(
 static bool createDwarfSegment(const MCAssembler &Asm, uint64_t VMAddr,
                                uint64_t FileOffset, uint64_t FileSize,
                                unsigned NumSections, MachObjectWriter &Writer,
-                               bool AllowSectionHeaderOffsetOverflow) {
+                               bool AllowSectionHeaderOffsetOverflow,
+                               LinkDiagnostics &Diagnostics) {
   Writer.writeSegmentLoadCommand("__DWARF", NumSections, VMAddr,
                                  alignTo(FileSize, 0x1000), FileOffset,
                                  FileSize, /* MaxProt */ 7,
@@ -306,9 +308,9 @@ static bool createDwarfSegment(const MCAssembler &Asm, uint64_t VMAddr,
     // 64-bit offsets by walking sections in order and accumulating the sizes of
     // preceding sections.
     if (FileOffset > UINT32_MAX && !AllowSectionHeaderOffsetOverflow)
-      return error("section " + Sec->getName() +
-                   "'s file offset exceeds 4GB."
-                   " Refusing to produce an invalid Mach-O file.");
+      return Diagnostics.error("section " + Sec->getName() +
+                               "'s file offset exceeds 4GB."
+                               " Refusing to produce an invalid Mach-O file.");
     Writer.writeSection(Asm, *Sec, VMAddr, FileOffset, 0, 0, 0);
 
     FileOffset += Asm.getSectionAddressSize(*Sec);
@@ -340,7 +342,7 @@ bool generateDsymCompanion(
     MCStreamer &MS, raw_fd_ostream &OutFile,
     const std::vector<MachOUtils::DwarfRelocationApplicationInfo>
         &RelocationsToApply,
-    bool AllowSectionHeaderOffsetOverflow) {
+    bool AllowSectionHeaderOffsetOverflow, LinkDiagnostics &Diagnostics) {
   auto &ObjectStreamer = static_cast<MCObjectStreamer &>(MS);
   MCAssembler &MCAsm = ObjectStreamer.getAssembler();
   auto &Writer = static_cast<MachObjectWriter &>(MCAsm.getWriter());
@@ -348,23 +350,23 @@ bool generateDsymCompanion(
   // Layout but don't emit.
   MCAsm.layout();
 
-  BinaryHolder InputBinaryHolder(VFS, false);
+  BinaryHolder InputBinaryHolder(VFS, {Diagnostics});
 
   auto ObjectEntry = InputBinaryHolder.getObjectEntry(DM.getBinaryPath());
   if (!ObjectEntry) {
     auto Err = ObjectEntry.takeError();
-    return error(Twine("opening ") + DM.getBinaryPath() + ": " +
-                     toString(std::move(Err)),
-                 "output file streaming");
+    return Diagnostics.error(Twine("opening ") + DM.getBinaryPath() + ": " +
+                                 toString(std::move(Err)),
+                             "output file streaming");
   }
 
   auto Object =
       ObjectEntry->getObjectAs<object::MachOObjectFile>(DM.getTriple());
   if (!Object) {
     auto Err = Object.takeError();
-    return error(Twine("opening ") + DM.getBinaryPath() + ": " +
-                     toString(std::move(Err)),
-                 "output file streaming");
+    return Diagnostics.error(Twine("opening ") + DM.getBinaryPath() + ": " +
+                                 toString(std::move(Err)),
+                             "output file streaming");
   }
 
   auto &InputBinary = *Object;
@@ -389,7 +391,7 @@ bool generateDsymCompanion(
     switch (LCI.C.cmd) {
     case MachO::LC_UUID:
       if (UUIDCmd.cmd)
-        return error("Binary contains more than one UUID");
+        return Diagnostics.error("Binary contains more than one UUID");
       UUIDCmd = InputBinary.getUuidCommand(LCI);
       ++NumLoadCommands;
       LoadCommandSize += sizeof(UUIDCmd);
@@ -408,7 +410,7 @@ bool generateDsymCompanion(
     }
     case MachO::LC_TARGET_TRIPLE:
       if (TargetTripleCmd.cmd)
-        return error("Binary contains more than one Target Triple");
+        return Diagnostics.error("Binary contains more than one Target Triple");
       TargetTripleCmd = InputBinary.getTargetTripleLoadCommand(LCI);
       TargetTriple = LCI.Ptr + TargetTripleCmd.triple;
       ++NumLoadCommands;
@@ -568,14 +570,14 @@ bool generateDsymCompanion(
     // address space. Look through segments to find a gap.
     DwarfVMAddr = GapForDwarf;
     if (DwarfVMAddr == UINT64_MAX)
-      warn("not enough VM space for the __DWARF segment.",
-           "output file streaming");
+      Diagnostics.warning("not enough VM space for the __DWARF segment.",
+                          "output file streaming");
   }
 
   // Write the load command for the __DWARF segment.
   if (!createDwarfSegment(MCAsm, DwarfVMAddr, DwarfSegmentStart,
                           DwarfSegmentSize, NumDwarfSections, Writer,
-                          AllowSectionHeaderOffsetOverflow))
+                          AllowSectionHeaderOffsetOverflow, Diagnostics))
     return false;
 
   assert(OutFile.tell() == LoadCommandSize + HeaderSize);
@@ -627,8 +629,8 @@ bool generateDsymCompanion(
   // addr, which is only calculated in this function.
   if (!RelocationsToApply.empty()) {
     if (!OutFile.supportsSeeking())
-      report_fatal_error(
-          "Cannot apply relocations to file that doesn't support seeking!");
+      return Diagnostics.error(
+          "cannot apply relocations to a non-seekable file");
 
     uint64_t Pos = OutFile.tell();
     for (auto &RelocationToApply : RelocationsToApply) {

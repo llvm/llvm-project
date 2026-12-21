@@ -775,3 +775,37 @@ body:             |
     PseudoRET implicit $v8m8
 
 ...
+---
+name:            splat_f32_nxv1f32
+tracksRegLiveness: true
+legalized:       false
+body:             |
+  bb.1:
+    liveins: $f10_f
+    ; CHECK-LABEL: name: splat_f32_nxv1f32
+    ; CHECK: [[COPY:%[0-9]+]]:_(f32) = COPY $f10_f
+    ; CHECK-NEXT: [[SPLAT_VECTOR:%[0-9]+]]:_(<vscale x 1 x f32>) = G_SPLAT_VECTOR [[COPY]](f32)
+    ; CHECK-NEXT: $v8 = COPY [[SPLAT_VECTOR]](<vscale x 1 x f32>)
+    ; CHECK-NEXT: PseudoRET implicit $v8
+    %1:_(f32) = COPY $f10_f
+    %0:_(<vscale x 1 x f32>) = G_SPLAT_VECTOR %1(f32)
+    $v8 = COPY %0(<vscale x 1 x f32>)
+    PseudoRET implicit $v8
+...
+---
+name:            splat_f64_nxv8f64
+tracksRegLiveness: true
+legalized:       false
+body:             |
+  bb.1:
+    liveins: $f10_d
+    ; CHECK-LABEL: name: splat_f64_nxv8f64
+    ; CHECK: [[COPY:%[0-9]+]]:_(f64) = COPY $f10_d
+    ; CHECK-NEXT: [[SPLAT_VECTOR:%[0-9]+]]:_(<vscale x 8 x f64>) = G_SPLAT_VECTOR [[COPY]](f64)
+    ; CHECK-NEXT: $v8m8 = COPY [[SPLAT_VECTOR]](<vscale x 8 x f64>)
+    ; CHECK-NEXT: PseudoRET implicit $v8m8
+    %1:_(f64) = COPY $f10_d
+    %0:_(<vscale x 8 x f64>) = G_SPLAT_VECTOR %1(f64)
+    $v8m8 = COPY %0(<vscale x 8 x f64>)
+    PseudoRET implicit $v8m8
+...

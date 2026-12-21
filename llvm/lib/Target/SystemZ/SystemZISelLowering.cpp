@@ -325,13 +325,13 @@ SystemZTargetLowering::SystemZTargetLowering(const TargetMachine &TM,
   setOperationAction(ISD::ATOMIC_LOAD, MVT::f128, Custom);
   setOperationAction(ISD::ATOMIC_STORE, MVT::f128, Custom);
 
-  // Mark sign/zero extending atomic loads as legal, which will make
+  // Mark extending atomic loads as legal, which will make
   // DAGCombiner fold extensions into atomic loads if possible.
-  setAtomicLoadExtAction({ISD::SEXTLOAD, ISD::ZEXTLOAD}, MVT::i64,
+  setAtomicLoadExtAction({ISD::EXTLOAD, ISD::SEXTLOAD, ISD::ZEXTLOAD}, MVT::i64,
                          {MVT::i8, MVT::i16, MVT::i32}, Legal);
-  setAtomicLoadExtAction({ISD::SEXTLOAD, ISD::ZEXTLOAD}, MVT::i32,
+  setAtomicLoadExtAction({ISD::EXTLOAD, ISD::SEXTLOAD, ISD::ZEXTLOAD}, MVT::i32,
                          {MVT::i8, MVT::i16}, Legal);
-  setAtomicLoadExtAction({ISD::SEXTLOAD, ISD::ZEXTLOAD}, MVT::i16,
+  setAtomicLoadExtAction({ISD::EXTLOAD, ISD::SEXTLOAD, ISD::ZEXTLOAD}, MVT::i16,
                          MVT::i8, Legal);
 
   // We can use the CC result of compare-and-swap to implement
@@ -863,11 +863,16 @@ SystemZTargetLowering::getPreferredVectorAction(MVT VT) const {
   //     type (v2i64).
 
   // Expand (narrow) f16 vectors during type legalization to avoid
-  // operations for all elements as with expansion after widening. Without
-  // vector support, v2i64 is only legal as a GR128 pair, so do not widen or
-  // promote to it.
+  // operations for all elements as with expansion after widening.
+  // However, common code does not fully handle splitting vector
+  // types with a non-power-of-type number of elements, so keep
+  // widening in those cases.
+  //
+  // Without vector support, v2i64 is only legal as a GR128 pair,
+  // so do not widen or promote to it.
   if (!Subtarget.hasVector() || VT.getScalarType() == MVT::f16)
     return VT.getVectorElementCount().isScalar() ? TypeScalarizeVector
+           : !VT.isPow2VectorType()              ? TypeWidenVector
                                                  : TypeSplitVector;
   if (VT.getScalarSizeInBits() % 8 == 0)
     return TypeWidenVector;
@@ -4365,6 +4370,10 @@ SDValue SystemZTargetLowering::lowerGlobalTLSAddress(GlobalAddressSDNode *Node,
                                                      SelectionDAG &DAG) const {
   if (DAG.getTarget().useEmulatedTLS())
     return LowerToTLSEmulatedModel(Node, DAG);
+
+  if (Subtarget.isTargetzOS())
+    return lowerGlobalTLSAddresszOS(Node, DAG);
+
   SDLoc DL(Node);
   const GlobalValue *GV = Node->getGlobal();
   EVT PtrVT = getPointerTy(DAG.getDataLayout());
@@ -4452,6 +4461,92 @@ SDValue SystemZTargetLowering::lowerGlobalTLSAddress(GlobalAddressSDNode *Node,
 
   // Add the base and offset together.
   return DAG.getNode(ISD::ADD, DL, PtrVT, TP, Offset);
+}
+
+SDValue
+SystemZTargetLowering::lowerGlobalTLSAddresszOS(GlobalAddressSDNode *Node,
+                                                SelectionDAG &DAG) const {
+  SDLoc DL(Node);
+  EVT PtrVT = getPointerTy(DAG.getDataLayout());
+  SDValue Chain = DAG.getEntryNode();
+
+  if (!Subtarget.isTargetXPLINK64())
+    reportFatalUsageError("32-bit z/OS TLS is not yet supported");
+
+  // Load the descriptor address from the ADA. The descriptor has the same
+  // name as the original GV.
+  SDValue DescriptorPtr = getADAEntry(DAG, Node->getGlobal(), DL, PtrVT);
+
+  // Load pointer to LE Anchor Area, PSALAA. In 64bit, this is __ptr32.
+  // The sequence with AND is matched into LLGT instruction.
+  SDValue PSA = DAG.getIntPtrConstant(1208, DL);
+  SDValue LAAPtr = DAG.getNode(
+      ISD::AND, DL, MVT::i64,
+      DAG.getZExtOrTrunc(DAG.getLoad(MVT::i32, DL, Chain, PSA,
+                                     MachinePointerInfo(), MaybeAlign(4),
+                                     MachineMemOperand::MODereferenceable |
+                                         MachineMemOperand::MOInvariant),
+                         DL, MVT::i64),
+      DAG.getConstant(0x7fffffff, DL, MVT::i64));
+
+  // Load pointer to LE Library Control Area.
+  SDValue LLCAPtr = DAG.getLoad(
+      PtrVT, DL, Chain,
+      DAG.getMemBasePlusOffset(LAAPtr, TypeSize::getFixed(88), DL),
+      MachinePointerInfo(), MaybeAlign(4),
+      MachineMemOperand::MODereferenceable | MachineMemOperand::MOInvariant);
+
+  // Load pointer to LE Common Anchor Area.
+  SDValue LCAAPtr = DAG.getLoad(
+      PtrVT, DL, Chain,
+      DAG.getMemBasePlusOffset(LLCAPtr, TypeSize::getFixed(8), DL),
+      MachinePointerInfo(), MaybeAlign(4),
+      MachineMemOperand::MODereferenceable | MachineMemOperand::MOInvariant);
+
+  // Load pointer to fast vector.
+  SDValue FastVecPtr =
+      DAG.getZExtOrTrunc(DAG.getLoad(MVT::i32, DL, DAG.getEntryNode(),
+                                     DAG.getMemBasePlusOffset(
+                                         LCAAPtr, TypeSize::getFixed(1096), DL),
+                                     MachinePointerInfo(), MaybeAlign(4),
+                                     MachineMemOperand::MODereferenceable |
+                                         MachineMemOperand::MOInvariant),
+                         DL, MVT::i64);
+
+  // Add offset to __tls_get_addr.
+  SDValue TLSGetAddr = DAG.getNode(ISD::ADD, DL, PtrVT, FastVecPtr,
+                                   DAG.getConstant(128, DL, PtrVT));
+
+  // Call __tls_get_addr() via the function pointer.
+  auto &Regs = Subtarget.getSpecialRegisters<SystemZXPLINK64Registers>();
+  SDValue Callee = TLSGetAddr;
+  SDValue ADA;
+  getzOSCalleeAndADA(DAG, Callee, ADA, DL, Chain);
+
+  Chain = DAG.getCALLSEQ_START(Chain, 0, 0, DL);
+  SDValue Glue;
+  Chain = DAG.getCopyToReg(Chain, DL, Regs.getAddressOfCalleeRegister(), Callee,
+                           Glue);
+  Glue = Chain.getValue(1);
+  Chain = DAG.getCopyToReg(Chain, DL, SystemZ::R1D, DescriptorPtr, Glue);
+  Glue = Chain.getValue(1);
+  Chain = DAG.getCopyToReg(Chain, DL, Regs.getADARegister(), ADA, Glue);
+  Glue = Chain.getValue(1);
+
+  const uint32_t *Mask = Subtarget.getRegisterInfo()->getCallPreservedMask(
+      DAG.getMachineFunction(), CallingConv::C);
+  SDValue Ops[] = {Chain,
+                   DAG.getRegister(Regs.getAddressOfCalleeRegister(), PtrVT),
+                   DAG.getRegister(SystemZ::R1D, PtrVT),
+                   DAG.getRegister(Regs.getADARegister(), PtrVT),
+                   DAG.getRegisterMask(Mask),
+                   Glue};
+  Chain = DAG.getNode(SystemZISD::CALL, DL,
+                      DAG.getVTList(MVT::Other, MVT::Glue), Ops);
+  Glue = Chain.getValue(1);
+  Chain = DAG.getCALLSEQ_END(Chain, 0, 0, Glue, DL);
+  Glue = Chain.getValue(1);
+  return DAG.getCopyFromReg(Chain, DL, SystemZ::R3D, PtrVT, Glue);
 }
 
 SDValue SystemZTargetLowering::lowerBlockAddress(BlockAddressSDNode *Node,
@@ -7877,23 +7972,24 @@ SDValue SystemZTargetLowering::combineExtract(const SDLoc &DL, EVT ResVT,
       if (End % OpBytesPerElement != 0)
         break;
       // We're extracting the low part of one operand of the BUILD_VECTOR.
-      Op = Op.getOperand(End / OpBytesPerElement - 1);
-      EVT ResIntVT = MVT::getIntegerVT(ResVT.getSizeInBits());
-      if (!isTypeLegal(ResIntVT))
-        break;
-      if (!Op.getValueType().isInteger()) {
-        EVT OpIntVT = MVT::getIntegerVT(Op.getValueSizeInBits());
-        if (!isTypeLegal(OpIntVT))
+      SDValue Res = Op.getOperand(End / OpBytesPerElement - 1);
+      if (Res.getValueSizeInBits() != ResVT.getSizeInBits()) {
+        EVT ResIntVT = MVT::getIntegerVT(ResVT.getSizeInBits());
+        if (!isTypeLegal(ResIntVT))
           break;
-        Op = DAG.getNode(ISD::BITCAST, DL, OpIntVT, Op);
-        DCI.AddToWorklist(Op.getNode());
+        if (!Res.getValueType().isInteger()) {
+          EVT OpIntVT = MVT::getIntegerVT(Res.getValueSizeInBits());
+          if (!isTypeLegal(OpIntVT))
+            break;
+          Res = DAG.getNode(ISD::BITCAST, DL, OpIntVT, Res);
+          DCI.AddToWorklist(Res.getNode());
+        }
+        Res = DAG.getNode(ISD::TRUNCATE, DL, ResIntVT, Res);
+        DCI.AddToWorklist(Res.getNode());
       }
-      Op = DAG.getNode(ISD::TRUNCATE, DL, ResIntVT, Op);
-      if (ResIntVT != ResVT) {
-        DCI.AddToWorklist(Op.getNode());
-        Op = DAG.getNode(ISD::BITCAST, DL, ResVT, Op);
-      }
-      return Op;
+      if (Res.getValueType() != ResVT)
+        Res = DAG.getNode(ISD::BITCAST, DL, ResVT, Res);
+      return Res;
     } else if ((Opcode == ISD::SIGN_EXTEND_VECTOR_INREG ||
                 Opcode == ISD::ZERO_EXTEND_VECTOR_INREG ||
                 Opcode == ISD::ANY_EXTEND_VECTOR_INREG) &&

@@ -1344,26 +1344,25 @@ bool RISCVInstructionSelector::selectSplatVector(MachineInstr &MI) {
   Register DstReg = MI.getOperand(0).getReg();
   Register ScalarReg = MI.getOperand(1).getReg();
 
-  // Only integer splats for now. FP splats (scalar on FPRB) need vfmv.v.f.
-  if (RBI.getRegBank(ScalarReg, *MRI, TRI)->getID() != RISCV::GPRBRegBankID)
-    return false;
+  bool IsFP =
+      RBI.getRegBank(ScalarReg, *MRI, TRI)->getID() == RISCV::FPRBRegBankID;
 
-  // Lower to G_VMV_V_X_VL with an undef passthru and VL = VLMAX, as
-  // RISCVDAGToDAGISel::PreprocessISelDAG does for SPLAT_VECTOR.
+  // Lower to G_VMV_V_X_VL or G_VFMV_V_F_VL with an undef passthru and
+  // VL = VLMAX, as RISCVDAGToDAGISel::PreprocessISelDAG does for SPLAT_VECTOR.
   MachineIRBuilder MIB(MI);
   LLT VecTy = MRI->getType(DstReg);
   auto Passthru = MIB.buildUndef(VecTy);
   MRI->setRegBank(Passthru.getReg(0), RBI.getRegBank(RISCV::VRBRegBankID));
   auto VL = MIB.buildConstant(LLT::integer(STI.getXLen()), -1);
   MRI->setRegBank(VL.getReg(0), RBI.getRegBank(RISCV::GPRBRegBankID));
-  auto Vmv =
-      MIB.buildInstr(RISCV::G_VMV_V_X_VL, {DstReg}, {Passthru, ScalarReg, VL});
-  MI.eraseFromParent();
+  auto Vmv = MIB.buildInstr(IsFP ? RISCV::G_VFMV_V_F_VL : RISCV::G_VMV_V_X_VL,
+                            {DstReg}, {Passthru, ScalarReg, VL});
 
   // Select the splat while VL is still a G_CONSTANT, so renderVLOp turns it
   // into VLMAX. The constant is then unused and can be removed.
   if (!selectImpl(*Vmv.getInstr(), *CoverageInfo))
     return false;
+  MI.eraseFromParent();
   assert(MRI->use_nodbg_empty(VL.getReg(0)) && "Expected VL to become VLMAX");
   VL->eraseFromParent();
   return selectImplicitDef(*Passthru.getInstr());
@@ -1698,7 +1697,8 @@ bool RISCVInstructionSelector::select(MachineInstr &MI) {
       return false;
     }
 
-    return selectAddr(MI, GV->isDSOLocal(), GV->hasExternalWeakLinkage());
+    return selectAddr(MI, TM.shouldAssumeDSOLocal(GV),
+                      GV->hasExternalWeakLinkage());
   }
   case TargetOpcode::G_JUMP_TABLE:
   case TargetOpcode::G_CONSTANT_POOL:
@@ -2465,6 +2465,10 @@ bool RISCVInstructionSelector::selectFPCompare(MachineInstr &MI) const {
   Register DstReg = CmpMI.getReg(0);
   Register LHS = CmpMI.getLHSReg();
   Register RHS = CmpMI.getRHSReg();
+
+  // Vector compares are selected by the imported patterns.
+  if (MRI->getType(LHS).isVector())
+    return false;
 
   unsigned Size = MRI->getType(LHS).getSizeInBits();
   assert((Size == 16 || Size == 32 || Size == 64) && "Unexpected size");

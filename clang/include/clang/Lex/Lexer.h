@@ -109,6 +109,9 @@ class Lexer : public PreprocessorLexer {
   // True if lexer for _Pragma handling.
   bool Is_PragmaLexer;
 
+  // True if lexing a pasted token where any identifier is a valid ud-suffix.
+  bool AllowReservedUDSuffix;
+
   //===--------------------------------------------------------------------===//
   // Context-specific lexing flags set by the preprocessor.
   //
@@ -271,6 +274,10 @@ public:
            "Can't play with comment retention state when retaining whitespace");
     ExtendedTokenMode = Mode ? 1 : 0;
   }
+
+  /// When enabled in C++11 and later, lex any identifier following a character
+  /// or string literal as its ud-suffix (used during token pasting).
+  void setAllowReservedUDSuffix(bool Allow) { AllowReservedUDSuffix = Allow; }
 
   /// Sets the extended token mode back to its initial value, according to the
   /// language options and preprocessor. This controls whether the lexer

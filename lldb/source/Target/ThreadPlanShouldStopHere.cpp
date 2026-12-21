@@ -46,11 +46,11 @@ bool ThreadPlanShouldStopHere::InvokeShouldStopHereCallback(
         m_owner, m_flags, operation, status, m_baton);
     Log *log = GetLog(LLDBLog::Step);
     if (log) {
-      lldb::addr_t current_addr =
-          m_owner->GetThread().GetRegisterContext()->GetPC(0);
+      const ProcessAddress current_addr =
+          m_owner->GetThread().GetRegisterContext()->GetPCProcessAddress(0);
 
-      LLDB_LOGF(log, "ShouldStopHere callback returned %u from 0x%" PRIx64 ".",
-                should_stop_here, current_addr);
+      LLDB_LOG(log, "ShouldStopHere callback returned {0} from {1}.",
+               should_stop_here, current_addr);
     }
   }
 

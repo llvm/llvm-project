@@ -4,7 +4,7 @@
 ! RUN: %python %S/../test_errors.py %t/assumes.f90 %flang -fopenmp -fopenmp-version=52
 ! RUN: %python %S/../test_errors.py %t/conditional.f90 %flang -fopenmp -fopenmp-version=60
 ! RUN: %python %S/../test_errors.py %t/placement.f90 %flang -fopenmp -fopenmp-version=52
-! RUN: %python %S/../test_errors.py %t/placement.f90 %flang -fopenmp -fopenmp-version=60
+! RUN: %python %S/../test_errors.py %t/order.f90 %flang -fopenmp -fopenmp-version=52
 ! RUN: %python %S/../test_errors.py %t/execution.f90 %flang -fopenmp -fopenmp-version=52
 ! RUN: %python %S/../test_errors.py %t/execution.f90 %flang -fopenmp -fopenmp-version=60
 
@@ -253,6 +253,10 @@ module placement_module
   integer, parameter :: constant_value = 1
   interface
     module subroutine separate_work()
+      !ERROR: ASSUMES directive must appear in the specification part of a module or subprogram
+      !$omp assumes no_openmp
+      !ERROR: ASSUMES directive must appear in the specification part of a module or subprogram
+      !$omp assumes absent(parallel)
     end subroutine
   end interface
 end module
@@ -261,8 +265,14 @@ submodule (placement_module) placement_submodule
   implicit none
   !ERROR: ASSUMES directive must appear in the specification part of a module or subprogram
   !$omp assumes no_parallelism
+  !ERROR: ASSUMES directive must appear in the specification part of a module or subprogram
+  !$omp assumes no_openmp
+  !ERROR: ASSUMES directive must appear in the specification part of a module or subprogram
+  !$omp assumes absent(parallel)
 contains
   module procedure separate_work
+    !$omp assumes no_openmp
+    !$omp assumes absent(parallel)
   end procedure
 end submodule
 
@@ -277,31 +287,153 @@ contains
     import, only: constant_value
     implicit none
     !$omp assumes no_parallelism
+    !$omp assumes no_openmp
+    !$omp assumes absent(parallel)
   end subroutine
+end subroutine
+
+! PARAMETER and FORMAT statements are not USE, IMPORT, or IMPLICIT statements.
+subroutine implicit_part_statements()
+  !$omp assumes no_openmp
+  !$omp assumes absent(parallel)
+  parameter (n = 1)
+10 format (i5)
+  !$omp assumes no_openmp
+  !$omp assumes absent(parallel)
 end subroutine
 
 program main_assumes
   implicit none
   !ERROR: ASSUMES directive must appear in the specification part of a module or subprogram
   !$omp assumes no_parallelism
+  !ERROR: ASSUMES directive must appear in the specification part of a module or subprogram
+  !$omp assumes no_openmp
+  !ERROR: ASSUMES directive must appear in the specification part of a module or subprogram
+  !$omp assumes absent(parallel)
+contains
+  subroutine internal_work()
+    !$omp assumes no_openmp
+    !$omp assumes absent(parallel)
+  end subroutine
 end program
 
 block data block_data_assumes
   implicit none
   !ERROR: ASSUMES directive must appear in the specification part of a module or subprogram
   !$omp assumes no_openmp
+  !ERROR: ASSUMES directive must appear in the specification part of a module or subprogram
+  !$omp assumes absent(parallel)
 end block data
 
 subroutine block_assumes()
   block
     !ERROR: ASSUMES directive must appear in the specification part of a module or subprogram
     !$omp assumes absent(parallel)
+    !ERROR: ASSUMES directive must appear in the specification part of a module or subprogram
+    !$omp assumes no_openmp
   end block
+end subroutine
+
+! An interface body is not a subprogram.
+subroutine interface_body_assumes()
+  interface
+    subroutine external_work()
+      !ERROR: ASSUMES directive must appear in the specification part of a module or subprogram
+      !$omp assumes no_parallelism
+      !ERROR: ASSUMES directive must appear in the specification part of a module or subprogram
+      !$omp assumes no_openmp
+      !ERROR: ASSUMES directive must appear in the specification part of a module or subprogram
+      !$omp assumes absent(parallel)
+    end subroutine
+  end interface
+  !$omp assumes no_openmp
+  !$omp assumes absent(parallel)
+end subroutine
+
+module interface_body_module
+  interface
+    function external_value()
+      !ERROR: ASSUMES directive must appear in the specification part of a module or subprogram
+      !$omp assumes no_openmp
+      !ERROR: ASSUMES directive must appear in the specification part of a module or subprogram
+      !$omp assumes absent(parallel)
+      integer :: external_value
+    end function
+  end interface
+  abstract interface
+    subroutine callback()
+      !ERROR: ASSUMES directive must appear in the specification part of a module or subprogram
+      !$omp assumes no_openmp
+      !ERROR: ASSUMES directive must appear in the specification part of a module or subprogram
+      !$omp assumes absent(parallel)
+    end subroutine
+  end interface
+  interface
+    module subroutine same_module_work()
+      !ERROR: ASSUMES directive must appear in the specification part of a module or subprogram
+      !$omp assumes no_openmp
+      !ERROR: ASSUMES directive must appear in the specification part of a module or subprogram
+      !$omp assumes absent(parallel)
+    end subroutine
+  end interface
+contains
+  module procedure same_module_work
+    !$omp assumes no_openmp
+    !$omp assumes absent(parallel)
+  end procedure
+end module
+
+subroutine interface_body_block()
+  block
+    interface
+      subroutine block_external_work()
+        !ERROR: ASSUMES directive must appear in the specification part of a module or subprogram
+        !$omp assumes no_openmp
+        !ERROR: ASSUMES directive must appear in the specification part of a module or subprogram
+        !$omp assumes absent(parallel)
+      end subroutine
+    end interface
+  end block
+end subroutine
+
+subroutine interface_body_nested()
+  interface
+    subroutine outer_external_work(dummy_work)
+      interface
+        subroutine dummy_work()
+          !ERROR: ASSUMES directive must appear in the specification part of a module or subprogram
+          !$omp assumes no_openmp
+          !ERROR: ASSUMES directive must appear in the specification part of a module or subprogram
+          !$omp assumes absent(parallel)
+        end subroutine
+      end interface
+    end subroutine
+  end interface
+end subroutine
+
+subroutine interface_body_internal()
+contains
+  subroutine internal_assumes()
+    interface
+      subroutine internal_external_work()
+        !ERROR: ASSUMES directive must appear in the specification part of a module or subprogram
+        !$omp assumes no_openmp
+        !ERROR: ASSUMES directive must appear in the specification part of a module or subprogram
+        !$omp assumes absent(parallel)
+      end subroutine
+    end interface
+    !$omp assumes no_openmp
+    !$omp assumes absent(parallel)
+  end subroutine
 end subroutine
 
 subroutine before_use()
   !ERROR: ASSUMES directive must appear after all USE, IMPORT, and IMPLICIT statements
   !$omp assumes no_parallelism
+  !ERROR: ASSUMES directive must appear after all USE, IMPORT, and IMPLICIT statements
+  !$omp assumes no_openmp
+  !ERROR: ASSUMES directive must appear after all USE, IMPORT, and IMPLICIT statements
+  !$omp assumes absent(parallel)
   use placement_module, only: constant_value
 end subroutine
 
@@ -310,6 +442,8 @@ contains
   subroutine before_import()
     !ERROR: ASSUMES directive must appear after all USE, IMPORT, and IMPLICIT statements
     !$omp assumes no_openmp
+    !ERROR: ASSUMES directive must appear after all USE, IMPORT, and IMPLICIT statements
+    !$omp assumes absent(parallel)
     import, none
   end subroutine
 end subroutine
@@ -319,7 +453,74 @@ subroutine before_implicit()
   !$omp assumes no_parallelism
   !ERROR: ASSUMES directive must appear after all USE, IMPORT, and IMPLICIT statements
   !$omp assumes absent(barrier)
+  !ERROR: ASSUMES directive must appear after all USE, IMPORT, and IMPLICIT statements
+  !$omp assumes no_openmp
   implicit none
+end subroutine
+
+!--- order.f90
+! An ASSUMES directive that follows a USE, IMPORT, IMPLICIT, PARAMETER, or
+! FORMAT statement is parsed as a declaration, so the parser reports a USE,
+! IMPORT, or IMPLICIT statement after it as misplaced.
+subroutine between_use()
+  use iso_fortran_env, only: int32
+  !$omp assumes no_openmp
+  !$omp assumes absent(parallel)
+  !ERROR: misplaced USE statement
+  use iso_c_binding, only: c_int
+end subroutine
+
+subroutine between_use_and_implicit()
+  use iso_fortran_env, only: int32
+  !$omp assumes no_openmp
+  !$omp assumes absent(parallel)
+  !ERROR: IMPLICIT statements must follow USE and IMPORT and precede all other declarations
+  implicit none
+end subroutine
+
+subroutine between_implicit()
+  implicit integer (i-n)
+  !$omp assumes no_openmp
+  !$omp assumes absent(parallel)
+  !ERROR: IMPLICIT statements must follow USE and IMPORT and precede all other declarations
+  implicit real (a-h)
+end subroutine
+
+subroutine in_implicit_part()
+  parameter (n = 1)
+10 format (i5)
+  !$omp assumes no_openmp
+  !$omp assumes absent(parallel)
+  !ERROR: IMPLICIT statements must follow USE and IMPORT and precede all other declarations
+  implicit real (x)
+end subroutine
+
+subroutine import_host()
+  integer :: first, second
+contains
+  subroutine between_import()
+    import, only: first
+    !$omp assumes no_openmp
+    !$omp assumes absent(parallel)
+    !ERROR: IMPORT statements must follow any USE statements and precede all other declarations
+    import, only: second
+  end subroutine
+
+  subroutine between_use_and_import()
+    use iso_fortran_env, only: int32
+    !$omp assumes no_openmp
+    !$omp assumes absent(parallel)
+    !ERROR: IMPORT statements must follow any USE statements and precede all other declarations
+    import, only: first
+  end subroutine
+
+  subroutine between_import_and_implicit()
+    import, only: first
+    !$omp assumes no_openmp
+    !$omp assumes absent(parallel)
+    !ERROR: IMPLICIT statements must follow USE and IMPORT and precede all other declarations
+    implicit none
+  end subroutine
 end subroutine
 
 !--- execution.f90
@@ -328,4 +529,8 @@ subroutine after_execution()
   value = 0
   !ERROR: misplaced declaration in the execution part
   !$omp assumes no_parallelism
+  !ERROR: misplaced declaration in the execution part
+  !$omp assumes no_openmp
+  !ERROR: misplaced declaration in the execution part
+  !$omp assumes absent(parallel)
 end subroutine
