@@ -102,10 +102,18 @@ public:
   }
 
   /// Returns true if [KS, KE) overlaps any range(s) in the map.
+  ///
+  /// An empty range [K, K) overlaps a range [S, E) only if S < K < E. Empty
+  /// ranges on a range's boundaries (e.g. empty sections placed between
+  /// sections) are not treated as overlapping it.
+  ///
+  /// Note that for empty ranges overlaps is exclusive of endpoints, while
+  /// contains is inclusive of them.
   bool overlaps(KeyT KS, KeyT KE) const noexcept {
-    // Use lower_bound so that a range starting at KS is the following range.
-    // An empty [KS, KS) then overlaps only ranges strictly containing KS,
-    // matching ExecutorAddrRange::overlaps.
+    assert(KS <= KE && "Invalid range");
+
+    // Use lower_bound so that a range starting at KS counts as the following
+    // range.
     auto I = Impl.lower_bound(KS);
 
     // If there's a following range and the end of [KS, KE) extends past the
