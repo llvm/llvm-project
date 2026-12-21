@@ -1067,7 +1067,7 @@ define void @fold_phi_drop_phi_flags(float %init, float %n) {
 ; CHECK-NEXT:    [[INIT_FR:%.*]] = freeze float [[INIT]]
 ; CHECK-NEXT:    br label %[[LOOP:.*]]
 ; CHECK:       [[LOOP]]:
-; CHECK-NEXT:    [[I:%.*]] = phi nnan ninf float [ [[INIT_FR]], %[[ENTRY]] ], [ [[I_NEXT:%.*]], %[[LOOP]] ]
+; CHECK-NEXT:    [[I:%.*]] = phi float [ [[INIT_FR]], %[[ENTRY]] ], [ [[I_NEXT:%.*]], %[[LOOP]] ]
 ; CHECK-NEXT:    [[I_NEXT]] = fadd float [[I]], 1.000000e+00
 ; CHECK-NEXT:    [[COND:%.*]] = fcmp oeq float [[I_NEXT]], [[N]]
 ; CHECK-NEXT:    br i1 [[COND]], label %[[LOOP]], label %[[EXIT:.*]]
