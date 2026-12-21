@@ -56,6 +56,8 @@
 // TARGET-NEXT: +- 9: offload, "host-sycl (x86_64-unknown-linux-gnu)" {2}, "device-sycl (x86_64-unknown-linux-gnu)" {8}, ir
 // TARGET-NEXT: +- 10: backend, {9}, assembler, (host-sycl)
 // TARGET-NEXT: 11: assembler, {10}, object, (host-sycl)
+// The previous line is final, nothing else after it
+// TARGET-NOT: {{.+}}
 
 /// Without an Intel GPU, the error names the SPIR-V target, as the errors for
 /// NVPTX and AMDGPU targets name theirs.
