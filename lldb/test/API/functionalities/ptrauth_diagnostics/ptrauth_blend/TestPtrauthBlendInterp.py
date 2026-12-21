@@ -7,7 +7,6 @@ from lldbsuite.test.lldbarm64e import Arm64eTestBase
 
 class TestPtrauthBlendInterp(Arm64eTestBase):
     NO_DEBUG_INFO_TESTCASE = True
-    SHARED_BUILD_TESTCASE = False
 
     def test_interpreter_reads_ptrauth_field(self):
         self.build()

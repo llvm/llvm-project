@@ -13,7 +13,6 @@ from lldbsuite.test.lldbarm64e import Arm64eTestBase
 
 class TestPtrAuthVTableExpressions(Arm64eTestBase):
     NO_DEBUG_INFO_TESTCASE = True
-    SHARED_BUILD_TESTCASE = False
 
     def test_virtual_call_on_debuggee_object(self):
         self.build()

@@ -9,7 +9,6 @@ from lldbsuite.test.lldbarm64e import Arm64eTestBase
 
 class TestPtrAuthSBValue(Arm64eTestBase):
     NO_DEBUG_INFO_TESTCASE = True
-    SHARED_BUILD_TESTCASE = False
 
     def test_follow_ptrauth_sbvalue_elems(self):
         """Test following ptrauth qualified data pointers to children through SB API"""

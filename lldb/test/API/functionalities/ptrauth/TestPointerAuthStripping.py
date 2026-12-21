@@ -10,7 +10,6 @@ from lldbsuite.test.lldbarm64e import Arm64eTestBase
 
 class TestPointerAuthStripping(Arm64eTestBase):
     NO_DEBUG_INFO_TESTCASE = True
-    SHARED_BUILD_TESTCASE = False
 
     def test_strip_authentication_bits(self):
         self.build()
