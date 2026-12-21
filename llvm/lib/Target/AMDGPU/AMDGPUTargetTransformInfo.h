@@ -347,7 +347,6 @@ public:
 
   bool isLSRCostLess(const TTI::LSRCost &A,
                      const TTI::LSRCost &B) const override;
-  bool isNumRegsMajorCostOfLSR() const override;
   bool shouldDropLSRSolutionIfLessProfitable() const override;
 
   bool isUniform(const Instruction *I,
