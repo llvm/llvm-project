@@ -43,7 +43,7 @@ struct IntrinsicFeatureGuard {
 
 enum class IntrinsicGuardCheckResult { Inactive, MissingFeatures, Available };
 
-struct IntrinsicFeatureVariant {
+struct GuardedIntrinsicVariant {
   /// Offset of this variant's overload type encoding in OverloadTypeEncodings.
   uint16_t FirstTypeByte;
   /// Offset of this variant's first guard index in GuardIndices.
@@ -68,7 +68,7 @@ struct GuardedIntrinsicEntry {
 /// targets can derive from it to customize guard predicates.
 class LLVM_ABI GuardedIntrinsicInfo {
 public:
-  using VariantMap = DenseMap<Intrinsic::ID, ArrayRef<IntrinsicFeatureVariant>>;
+  using VariantMap = DenseMap<Intrinsic::ID, ArrayRef<GuardedIntrinsicVariant>>;
 
   struct CheckResult {
     /// Whether the intrinsic has any feature guards.
@@ -85,7 +85,7 @@ public:
                        ArrayRef<unsigned char> OverloadTypeEncodings,
                        ArrayRef<uint16_t> GuardIndices,
                        ArrayRef<IntrinsicFeatureGuard> Guards,
-                       ArrayRef<IntrinsicFeatureVariant> Variants,
+                       ArrayRef<GuardedIntrinsicVariant> Variants,
                        ArrayRef<GuardedIntrinsicEntry> Entries,
                        StringTable GuardStrings)
       : FeatureBits(FeatureBits), OverloadTypeEncodings(OverloadTypeEncodings),
@@ -107,14 +107,14 @@ public:
 
   /// Returns the variants for \p ID or an empty array if the intrinsic has no
   /// guards.
-  ArrayRef<IntrinsicFeatureVariant> getVariants(Intrinsic::ID ID) const {
+  ArrayRef<GuardedIntrinsicVariant> getVariants(Intrinsic::ID ID) const {
     auto It = VariantsByID.find(ID);
-    return It == VariantsByID.end() ? ArrayRef<IntrinsicFeatureVariant>{}
+    return It == VariantsByID.end() ? ArrayRef<GuardedIntrinsicVariant>{}
                                     : It->second;
   }
 
   /// Returns guard \p Index of \p Variant.
-  const IntrinsicFeatureGuard &getGuard(const IntrinsicFeatureVariant &Variant,
+  const IntrinsicFeatureGuard &getGuard(const GuardedIntrinsicVariant &Variant,
                                         unsigned Index) const {
     assert(Index < Variant.NumGuards &&
            "invalid intrinsic feature guard index");
@@ -156,14 +156,14 @@ private:
   /// Returns the encoded overload signature of \p Variant from
   /// OverloadTypeEncodings.
   ArrayRef<unsigned char>
-  getOverloadTypeEncoding(const IntrinsicFeatureVariant &Variant) const {
+  getOverloadTypeEncoding(const GuardedIntrinsicVariant &Variant) const {
     return OverloadTypeEncodings.slice(Variant.FirstTypeByte,
                                        Variant.NumTypeBytes);
   }
 
   /// Returns whether \p Variant has an available guard and no failing guard.
   /// Sets \p Failed to the first guard with missing features, if any.
-  bool checkVariant(const IntrinsicFeatureVariant &Variant,
+  bool checkVariant(const GuardedIntrinsicVariant &Variant,
                     const TargetSubtargetInfo &STI,
                     const IntrinsicFeatureGuard *&Failed) const;
 

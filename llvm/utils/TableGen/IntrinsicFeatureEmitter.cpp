@@ -97,12 +97,12 @@ struct GuardEntry {
 
 using GuardKey = std::tuple<StringRef, StringRef, StringRef, StringRef>;
 
-// One TargetGuard variant of an intrinsic.
+// One GuardedVariant of an intrinsic.
 struct VariantEntry {
   // Overload types in intrinsic signature order; empty when the guard applies
   // to every signature or the intrinsic is not overloaded.
   std::vector<unsigned char> TypeEncoding;
-  // Indices of unique guards, in TargetGuard order.
+  // Indices of unique guards, in FeatureGuard order.
   std::vector<unsigned> GuardIndices;
 };
 
@@ -123,15 +123,16 @@ getTypeEncoding(const Record *Intrinsic, const GuardedIntrinsicVariant &V) {
                           ->getValueAsListOfDefs("OverloadTypes")
                           .size();
   if (Types.size() != Expected)
-    PrintFatalError(V.Guard, "wrong number of intrinsic overload types for " +
-                                 Intrinsic->getName());
+    PrintFatalError(V.TheRecord,
+                    "wrong number of intrinsic overload types for " +
+                        Intrinsic->getName());
 
   std::vector<unsigned char> Encoding;
   for (const Record *T : Types) {
     auto Sig = T->getValueAsListOfInts("Sig");
     if (T->isSubClassOf("LLVMAnyType") ||
         T->isSubClassOf("LLVMDependentType") || Sig.empty())
-      PrintFatalError(V.Guard, "intrinsic overload type must be concrete");
+      PrintFatalError(V.TheRecord, "intrinsic overload type must be concrete");
     for (int64_t Byte : Sig) {
       if (Byte < 0 || Byte > 255)
         PrintFatalError(T, "intrinsic overload type has invalid IIT encoding");
@@ -155,7 +156,7 @@ static void emitIntrinsicFeatureChecks(const RecordKeeper &Records,
   for (const Record *R : Records.getAllDerivedDefinitions("SubtargetFeature")) {
     StringRef Name = R->getValueAsString("Name");
     if (Name.empty())
-      PrintFatalError(R, "Empty feature name for SubtargetFeature");
+      continue;
     if (!Features.try_emplace(Name, R->getName()).second)
       PrintFatalError(R, "duplicate subtarget feature: " + Name);
   }
@@ -197,22 +198,21 @@ static void emitIntrinsicFeatureChecks(const RecordKeeper &Records,
       continue;
     if (!Intrinsic->getValueAsString("TargetFeatures").empty())
       PrintFatalError(Intrinsic,
-                      "GuardedIntrinsic must not specify TargetFeatures; "
-                      "use TargetGuards instead");
-    auto TargetGuards = Intrinsic->getValueAsListOfDefs("TargetGuards");
-    if (TargetGuards.empty())
-      PrintFatalError(Intrinsic,
-                      "intrinsic " + Intrinsic->getName() +
-                          " must have at least one TargetGuard variant");
+                      "GuardedIntrinsic must not specify TargetFeatures");
+    auto GuardedVariants = Intrinsic->getValueAsListOfDefs("GuardedVariants");
+    if (GuardedVariants.empty())
+      PrintFatalError(Intrinsic, "intrinsic " + Intrinsic->getName() +
+                                     " must have at least one GuardedVariant");
     auto &Entry = Intrinsics[Intrinsic->getName()];
     for (const GuardedIntrinsicVariant &V :
          collectGuardedIntrinsicVariants(Intrinsic)) {
-      if (!V.OverloadTypes && TargetGuards.size() != 1)
-        PrintFatalError(Intrinsic, "type-independent TargetGuard must be the "
-                                   "intrinsic's only TargetGuard variant");
-      auto GuardRecords = V.Guard->getValueAsListOfDefs("Guards");
+      if (!V.OverloadTypes && GuardedVariants.size() != 1)
+        PrintFatalError(Intrinsic,
+                        "type-independent GuardedVariant  must be the "
+                        "intrinsic's only GuardedVariant");
+      auto GuardRecords = V.TheRecord->getValueAsListOfDefs("Guards");
       if (GuardRecords.empty())
-        PrintFatalError(V.Guard,
+        PrintFatalError(V.TheRecord,
                         "intrinsic variant must have at least one guard");
       auto &Variant = Entry.Variants.emplace_back();
       for (const Record *Guard : GuardRecords)
@@ -262,7 +262,7 @@ static void emitIntrinsicFeatureChecks(const RecordKeeper &Records,
     VariantTable.add(Entry.Rows);
   }
   emitSequenceTable(
-      OS, "IntrinsicFeatureVariant", Namespace + "IntrinsicVariants",
+      OS, "GuardedIntrinsicVariant", Namespace + "IntrinsicVariants",
       VariantTable, [](raw_ostream &OS, const VariantRow &Entry) {
         auto [FirstTypeByte, NumTypeBytes, FirstGuard, NumGuards] = Entry;
         OS << '{' << FirstTypeByte << ", " << FirstGuard << ", " << NumTypeBytes
@@ -314,6 +314,6 @@ public:
 
 static TableGen::Emitter::Opt
     X("gen-intrinsic-feature-checks", emitIntrinsicFeatureChecks,
-      "Generate intrinsic feature checks from TargetGuards");
+      "Generate intrinsic feature checks from guarded variants");
 
 } // namespace

@@ -28,7 +28,7 @@ GuardedIntrinsicInfo::checkGuard(const IntrinsicFeatureGuard &Guard,
 }
 
 bool GuardedIntrinsicInfo::checkVariant(
-    const IntrinsicFeatureVariant &Variant, const TargetSubtargetInfo &STI,
+    const GuardedIntrinsicVariant &Variant, const TargetSubtargetInfo &STI,
     const IntrinsicFeatureGuard *&Failed) const {
   Failed = nullptr;
   bool HasAvailableGuard = false;
@@ -52,7 +52,7 @@ GuardedIntrinsicInfo::CheckResult GuardedIntrinsicInfo::verifyIntrinsicInst(
     const IntrinsicInst &II, const TargetSubtargetInfo &STI) const {
   CheckResult Result;
   Intrinsic::ID ID = II.getIntrinsicID();
-  ArrayRef<IntrinsicFeatureVariant> Variants = getVariants(ID);
+  ArrayRef<GuardedIntrinsicVariant> Variants = getVariants(ID);
   if (Variants.empty())
     return Result;
   Result.HasGuards = true;
@@ -61,7 +61,7 @@ GuardedIntrinsicInfo::CheckResult GuardedIntrinsicInfo::verifyIntrinsicInst(
   if (!Intrinsic::isSignatureValid(ID, II.getFunctionType(), OverloadTys))
     return Result;
 
-  for (const IntrinsicFeatureVariant &V : Variants) {
+  for (const GuardedIntrinsicVariant &V : Variants) {
     if (V.NumTypeBytes) {
       SmallVector<Type *, 4> Expected;
       Intrinsic::IITDecoder::decodeConcreteTypes(
@@ -69,15 +69,10 @@ GuardedIntrinsicInfo::CheckResult GuardedIntrinsicInfo::verifyIntrinsicInst(
       if (OverloadTys != Expected)
         continue;
     }
+    // The type signature matched, now check if the variant is valid.
     Result.FoundSignature = true;
-    const IntrinsicFeatureGuard *Failed;
-    if (checkVariant(V, STI, Failed)) {
-      Result.Valid = true;
-      Result.Failed = nullptr;
-      return Result;
-    }
-    if (Failed)
-      Result.Failed = Failed;
+    Result.Valid = checkVariant(V, STI, Result.Failed);
+    return Result;
   }
   return Result;
 }

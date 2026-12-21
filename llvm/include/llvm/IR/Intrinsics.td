@@ -850,29 +850,40 @@ class DefaultAttrsIntrinsic<list<LLVMType> ret_types,
                             intr_properties, name,
                             sd_properties, /*disable_default_attributes*/ 0> {}
 
-// A guarded variant pairs alternative feature guards with the intrinsic
-// overloads to which they apply. With no overload list, the guards apply to
-// every valid overload and this must be the intrinsic's only TargetGuards
-// variant. A list containing one empty type list matches an intrinsic with no
-// overloaded types.
-// Guard expressions use ',' for AND and '|' for OR. Parentheses are required
-// when an expression uses both operators.
-// Predicate is evaluated with the target subtarget named ST. ImpliedFeatures
-// lists features supplied by the active execution mode as a conjunction.
-// Name is an optional execution mode name for diagnostics.
+// A feature guard describes a set of required target features under which an
+// intrinsic is valid.
+// A feature guard is active if its Predicate evaluates to `true`.
 class FeatureGuard<string features, string name = ""> {
+  // Features is checked against subtarget features plus ImpliedFeatures.
+  // The supported feature expression allows parentheses and uses `,`
+  // for conjunction and `|` for disjunction.
   string Features = features;
+  // Optional label used for diagnostics.
   string Name = name;
+  // Evaluates with the subtarget named ST. If Predicate evaluates to false,
+  // this guard is ignored.
   code Predicate = [{true}];
+  // Comma-separated features treated as available when checking this guard.
   string ImpliedFeatures = "";
 }
 
+// A guarded variant of an intrinsic describes for which feature guards and
+// overload types the intrinsic is valid.
+//
+// * A variant must contain at least one feature guard.
+// * If a variant has an empty overload list, then the feature guard applies to
+//   all types.
+// * `[[]<LLVMType>]` can be used as overload type if the intrinsic is not
+//   overloaded.
+// * An intrinsic is valid when all active feature guards are satisfied.
 class GuardedVariant<list<FeatureGuard> guards,
                      list<list<LLVMType>> overloads = []> {
   list<FeatureGuard> Guards = guards;
   list<list<LLVMType>> Overloads = overloads;
 }
 
+// A guarded intrinsic has an explicit list of allowed variants
+// that describe when the intrinsic is valid.
 class GuardedIntrinsic<list<LLVMType> ret_types,
                        list<LLVMType> param_types = [],
                        list<IntrinsicProperty> intr_properties = [],
@@ -881,9 +892,10 @@ class GuardedIntrinsic<list<LLVMType> ret_types,
                        bit disable_default_attributes = true>
     : Intrinsic<ret_types, param_types, intr_properties, name, sd_properties,
                 disable_default_attributes> {
-  list<GuardedVariant> TargetGuards = [];
+  list<GuardedVariant> GuardedVariants = [];
 }
 
+// A guarded intrinsic with default attributes enabled.
 class GuardedDefaultIntrinsic<list<LLVMType> ret_types,
                               list<LLVMType> param_types = [],
                               list<IntrinsicProperty> intr_properties = [],

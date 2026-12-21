@@ -2,7 +2,7 @@
 // RUN:   -intrinsic-feature-prefix=test -intrinsic-feature-namespace=TestTarget \
 // RUN:   -I %p/../../include %s 2>&1 | FileCheck %s
 
-// CHECK: error: intrinsic int_test_missing_guards must have at least one TargetGuard variant
+// CHECK: error: intrinsic int_test_missing_guards must have at least one GuardedVariant
 
 include "llvm/IR/Intrinsics.td"
 include "llvm/Target/TargetSubtarget.td"

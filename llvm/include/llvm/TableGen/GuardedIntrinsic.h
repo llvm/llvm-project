@@ -9,14 +9,15 @@
 #ifndef LLVM_TABLEGEN_GUARDEDINTRINSIC_H
 #define LLVM_TABLEGEN_GUARDEDINTRINSIC_H
 
+#include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/TableGen/Record.h"
 
 namespace llvm {
 
 struct GuardedIntrinsicVariant {
-  // The GuardedVariant record that owns the feature guards.
-  const Record *Guard;
+  // The GuardedVariant record itself.
+  const Record *TheRecord;
   // Null when the guard applies to every valid type of the intrinsic.
   const ListInit *OverloadTypes;
 };
@@ -31,14 +32,20 @@ getGuardedOverloadTypes(const ListInit *OverloadTypes) {
 
 inline SmallVector<GuardedIntrinsicVariant>
 collectGuardedIntrinsicVariants(const Record *Intrinsic) {
+  SmallPtrSet<const Init *, 8> UniqueOverloadTypes;
   SmallVector<GuardedIntrinsicVariant> Variants;
-  for (const Record *Guard : Intrinsic->getValueAsListOfDefs("TargetGuards")) {
-    const ListInit *Overloads = Guard->getValueAsListInit("Overloads");
+  for (const Record *Variant :
+       Intrinsic->getValueAsListOfDefs("GuardedVariants")) {
+    const ListInit *Overloads = Variant->getValueAsListInit("Overloads");
     if (Overloads->empty())
-      Variants.push_back({Guard, nullptr});
+      Variants.push_back({Variant, nullptr});
     else
-      for (const Init *OverloadTypes : *Overloads)
-        Variants.push_back({Guard, cast<ListInit>(OverloadTypes)});
+      for (const Init *OverloadTypes : *Overloads) {
+        if (!UniqueOverloadTypes.insert(OverloadTypes).second)
+          PrintFatalError(Variant, "Duplicate overload type; each variant must "
+                                   "specify distinct overload types");
+        Variants.push_back({Variant, cast<ListInit>(OverloadTypes)});
+      }
   }
   return Variants;
 }

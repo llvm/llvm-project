@@ -72,7 +72,7 @@ using TestIntrinsicInfo = TestTargetGuardedIntrinsicInfo;
 TEST(IntrinsicFeatureEmitterTest, SingleGuard) {
   TestTargetSubtarget ST;
   TestIntrinsicInfo Info;
-  ArrayRef<IntrinsicFeatureVariant> Untyped =
+  ArrayRef<GuardedIntrinsicVariant> Untyped =
       Info.getVariants(Intrinsic::test_one_guard);
   ASSERT_EQ(Untyped.size(), 1u);
   EXPECT_EQ(Untyped[0].NumTypeBytes, 0u);
@@ -84,7 +84,7 @@ TEST(IntrinsicFeatureEmitterTest, SingleGuard) {
   ASSERT_EQ(Alternatives.size(), 1u);
   EXPECT_EQ(Alternatives[0], FeatureBitset{TestTarget::FeatureExample});
 
-  ArrayRef<IntrinsicFeatureVariant> Typed =
+  ArrayRef<GuardedIntrinsicVariant> Typed =
       Info.getVariants(Intrinsic::test_typed);
   ASSERT_EQ(Typed.size(), 1u);
   EXPECT_EQ(Typed[0].NumTypeBytes, 0u);
@@ -108,7 +108,7 @@ TEST(IntrinsicFeatureEmitterTest, MultipleGuards) {
   IRBuilder<> Builder(BasicBlock::Create(Context, "entry", Caller));
   auto &Call = *cast<IntrinsicInst>(Builder.CreateCall(
       Callee, {ConstantInt::get(Type::getInt32Ty(Context), 1)}));
-  ArrayRef<IntrinsicFeatureVariant> Variants =
+  ArrayRef<GuardedIntrinsicVariant> Variants =
       Info.getVariants(Intrinsic::test_two_guards);
   ASSERT_EQ(Variants.size(), 1u);
   EXPECT_EQ(Variants[0].NumTypeBytes, 0u);
@@ -148,7 +148,7 @@ TEST(IntrinsicFeatureEmitterTest, MultipleGuards) {
 TEST(IntrinsicFeatureEmitterTest, TypeSpecificGuards) {
   TestTargetSubtarget ST;
   TestIntrinsicInfo Info;
-  ArrayRef<IntrinsicFeatureVariant> Variants =
+  ArrayRef<GuardedIntrinsicVariant> Variants =
       Info.getVariants(Intrinsic::test_type_specific_guards);
   ASSERT_EQ(Variants.size(), 2u);
   EXPECT_EQ(Variants[0].NumTypeBytes, 1u);
@@ -230,13 +230,14 @@ TEST(IntrinsicFeatureEmitterTest, PointerOverloadTypes) {
                        Function::ExternalLinkage, "caller", M);
   IRBuilder<> Builder(BasicBlock::Create(Context, "entry", Caller));
 
-  // The generated test record uses st2's data vector and scalar base pointer
-  // overloads. Its guard specifies address space 3 for both pointer types.
+  // test_z_pointer_overloads aliases aarch64_sve_st2's ID so this synthetic
+  // guard table entry can be checked against a real intrinsic call. The guard
+  // requires address space 3 for both pointer overloads.
   constexpr Intrinsic::ID ID = Intrinsic::aarch64_sve_st2;
   Type *Ptr0 = PointerType::getUnqual(Context);
   Type *Ptr3 = PointerType::get(Context, 3);
   Type *Vec3 = ScalableVectorType::get(Ptr3, 2);
-  ArrayRef<IntrinsicFeatureVariant> Variants = Info.getVariants(ID);
+  ArrayRef<GuardedIntrinsicVariant> Variants = Info.getVariants(ID);
   ASSERT_EQ(Variants.size(), 1u);
   auto Check = [&](Type *Data, Type *Base) {
     Function *Callee = Intrinsic::getOrInsertDeclaration(&M, ID, {Data, Base});

@@ -17,6 +17,6 @@ class InvalidImpliedFeaturesGuard<string features> : FeatureGuard<features> {
 let TargetPrefix = "test" in
 def int_test_implied_features_or
     : GuardedDefaultIntrinsic<[], [], [IntrNoMem]> {
-  let TargetGuards =
+  let GuardedVariants =
       [GuardedVariant<[InvalidImpliedFeaturesGuard<"example">]>];
 }
