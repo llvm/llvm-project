@@ -162,10 +162,12 @@ ProfileGeneratorBase::create(ProfiledBinary *Binary, SampleProfileMap &Profiles,
 
 void ProfileGeneratorBase::write(std::unique_ptr<SampleProfileWriter> Writer,
                                  SampleProfileMap &ProfileMap) {
-  // Populate profile symbol list if extended binary format is used.
+  // Populate profile symbol list if extended binary format is used and the
+  // profile is non-empty.
   ProfileSymbolList SymbolList;
 
-  if (PopulateProfileSymbolList && OutputFormat == SPF_Ext_Binary) {
+  if (PopulateProfileSymbolList && OutputFormat == SPF_Ext_Binary &&
+      !ProfileMap.empty()) {
     Binary->populateSymbolListFromDWARF(SymbolList);
     Writer->setProfileSymbolList(&SymbolList);
   }
