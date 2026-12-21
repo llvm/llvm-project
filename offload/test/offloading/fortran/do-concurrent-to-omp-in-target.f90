@@ -24,23 +24,24 @@ program do_concurrent_in_target
   logical :: flag
   nn = n
 
-  ! Fallback: the loop is alone in the target, but its upper bound is read
-  ! from a mapped variable inside the target region. Re-reading it in every
-  ! thread could observe a write made by an iteration, so the conversion uses
-  ! the parallel do nest, which reads it once.
+  ! Teams nest: the upper bound is read from a mapped variable inside the
+  ! target region, which the loop never writes, so every thread may re-read
+  ! it. On the host the bound (the launch's trip count) is read from `nn`
+  ! itself.
   a = 0
   !$omp target map(tofrom: a) map(to: nn)
   do concurrent (i = 1:nn)
     a(i) = a(i) + 1
   end do
   !$omp end target
-  print *, "fallback, bound from mapped variable:", sum(a)
+  print *, "teams, bound from mapped variable:", sum(a)
 
-  ! Fallback in a subroutine with an explicit-shape dummy array: both the
-  ! loop bound and the array's shape come from a mapped dummy argument.
+  ! Teams nest in a subroutine with an explicit-shape dummy array: the loop
+  ! bound comes from a mapped dummy argument (not written by the loop), the
+  ! array's shape from the by-copy snapshot of the same argument.
   a = 0
   call add_index(a, n)
-  print *, "fallback, explicit-shape dummy:", sum(a)
+  print *, "teams, explicit-shape dummy:", sum(a)
 
   ! Teams nest with an explicit-shape 2-D dummy array and constant loop
   ! bounds. The array's extents are loaded in the target body, before
@@ -189,8 +190,8 @@ contains
   end subroutine
 end program
 
-! CHECK: fallback, bound from mapped variable: 10000.
-! CHECK: fallback, explicit-shape dummy: 20000.
+! CHECK: teams, bound from mapped variable: 10000.
+! CHECK: teams, explicit-shape dummy: 20000.
 ! CHECK: teams, explicit-shape 2-D dummy, constant bounds: 100
 ! CHECK: teams, explicit-shape size bound: 10000
 ! CHECK: teams, local: 59996.

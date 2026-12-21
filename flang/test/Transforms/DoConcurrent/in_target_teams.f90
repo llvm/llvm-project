@@ -2,8 +2,9 @@
 ! user-written `!$omp target` region, when apart from the loop the region
 ! only contains variable declarations (and the code computing their shapes)
 ! and constants, and neither the loop's bounds nor the shapes of the arrays it
-! uses read memory other than the by-copy snapshots that carry the extents
-! of explicit-shape dummies. (A bound that reads memory, e.g. a mapped `n`,
+! uses read memory that the loop may write. (Reads of by-copy snapshots, e.g.
+! the extents of explicit-shape dummies, and of variables the body provably
+! does not write, e.g. a mapped `n`, are fine. A bound the loop may write
 ! gets the `parallel do` fallback; see in_target_fallback.f90.)
 !
 ! With -fdo-concurrent-to-openmp=device, the pass must not create a new
@@ -258,6 +259,135 @@ end subroutine
 ! DEVICE-SAME:   map_entries(
 ! CHECK:           omp.teams {
 ! CHECK-NEXT:        omp.parallel {
+! CHECK:               omp.distribute {
+! CHECK:           } {omp.combined}
+! CHECK:           omp.terminator
+! CHECK-NEXT:    } {omp.combined}
+
+! The upper bound is read from a mapped variable `n` that the body never
+! writes. The alias analysis proves that the body's stores (to elements of
+! `a`) cannot modify `n`, so every thread may re-read it:
+!   - host: the bound is computed before the target from the host's own
+!     declaration of `n` (the op defining the map's `var_ptr`), and passed in
+!     as `host_eval`;
+!   - device: every thread loads `n` inside omp.parallel, through the
+!     target-side declaration.
+subroutine bound_from_mapped_var(a, n)
+  implicit none
+  integer :: n, i
+  real :: a(100)
+  !$omp target map(tofrom: a) map(to: n)
+  do concurrent (i = 1:n)
+    a(i) = a(i) + 1
+  end do
+  !$omp end target
+end subroutine
+
+! CHECK-LABEL: func.func @_QPbound_from_mapped_var
+! CHECK:         %[[H_N:.*]]:2 = hlfir.declare %{{.*}}uniq_name("_QFbound_from_mapped_varEn")
+! CHECK:         %[[N_MAP:.*]] = omp.map.info var_ptr(%[[H_N]]#1 : !fir.ref<i32>, i32) map_clauses(to) capture(ByRef) name("n")
+! HOST:          %[[H_NV:.*]] = fir.load %[[H_N]]#0 : !fir.ref<i32>
+! HOST-NEXT:     %[[H_UB:.*]] = fir.convert %[[H_NV]] : (i32) -> index
+! HOST:          omp.target kernel_type(spmd) host_eval(%{{.*}} -> %[[LB:.*]], %[[H_UB]] -> %[[UB:.*]], %{{.*}} -> %[[ST:.*]] : index, index, index)
+! DEVICE:        omp.target kernel_type(spmd)
+! DEVICE-NOT:    host_eval
+! CHECK-SAME:    %[[N_MAP]] -> %[[N_ARG:[a-z0-9]+]]
+! CHECK:           %[[D_N:.*]]:2 = hlfir.declare %[[N_ARG]] uniq_name("_QFbound_from_mapped_varEn")
+! CHECK:           omp.teams {
+! CHECK-NEXT:        omp.parallel {
+! HOST-NOT:            fir.load %[[D_N]]
+! DEVICE:              %[[NV:.*]] = fir.load %[[D_N]]#0 : !fir.ref<i32>
+! DEVICE-NEXT:         %[[UB:.*]] = fir.convert %[[NV]] : (i32) -> index
+! CHECK:               omp.distribute {
+! CHECK-NEXT:            omp.wsloop {
+! CHECK-NEXT:              omp.loop_nest (%{{.*}}) : index = (%{{.*}}) to (%[[UB]]) inclusive step (%{{.*}}) {
+! CHECK:           } {omp.combined}
+! CHECK:           omp.terminator
+! CHECK-NEXT:    } {omp.combined}
+
+! Same, with `n` not mapped by the user: lowering maps it implicitly, by copy.
+! The bound is still read through `n`'s declaration in the target, and the
+! body does not write `n`.
+subroutine implicit_bound(a, n)
+  implicit none
+  integer :: n, i
+  real :: a(100)
+  !$omp target map(tofrom: a)
+  do concurrent (i = 1:n)
+    a(i) = real(i)
+  end do
+  !$omp end target
+end subroutine
+
+! CHECK-LABEL: func.func @_QPimplicit_bound
+! CHECK:         %[[H_N:.*]]:2 = hlfir.declare %{{.*}}uniq_name("_QFimplicit_boundEn")
+! CHECK:         omp.map.info var_ptr(%[[H_N]]#1 : !fir.ref<i32>, i32) map_clauses(implicit) capture(ByCopy) name("n")
+! HOST:          fir.load %[[H_N]]#0 : !fir.ref<i32>
+! HOST:          omp.target kernel_type(spmd) host_eval(
+! DEVICE:        omp.target kernel_type(spmd)
+! DEVICE-NOT:    host_eval
+! DEVICE-SAME:   map_entries(
+! CHECK:           omp.teams {
+! CHECK-NEXT:        omp.parallel {
+! DEVICE:              fir.load %{{.*}}#0 : !fir.ref<i32>
+! CHECK:               omp.distribute {
+! CHECK:           } {omp.combined}
+! CHECK:           omp.terminator
+! CHECK-NEXT:    } {omp.combined}
+
+! An explicit-shape dummy `a(n)` with the bound read from the mapped `n`.
+! The extent of `a` comes from the by-copy snapshot of `n`, the bound from
+! `n` itself; the body writes only elements of `a`.
+subroutine explicit_shape_dummy(a, n)
+  implicit none
+  integer :: n, i
+  real :: a(n)
+  !$omp target map(tofrom: a) map(to: n)
+  do concurrent (i = 1:n)
+    a(i) = a(i) + real(i)
+  end do
+  !$omp end target
+end subroutine
+
+! CHECK-LABEL: func.func @_QPexplicit_shape_dummy
+! HOST:          omp.target kernel_type(spmd) host_eval(
+! DEVICE:        omp.target kernel_type(spmd)
+! DEVICE-NOT:    host_eval
+! DEVICE-SAME:   map_entries(
+! CHECK:           hlfir.declare %{{.*}}uniq_name("_QFexplicit_shape_dummyEa")
+! CHECK:           omp.teams {
+! CHECK-NEXT:        omp.parallel {
+! CHECK:               omp.distribute {
+! CHECK:           } {omp.combined}
+! CHECK:           omp.terminator
+! CHECK-NEXT:    } {omp.combined}
+
+! The upper bound is `size(b)` of an allocatable `b`, read from `b`'s
+! descriptor. The body writes elements of `b`, which the alias analysis
+! distinguishes from the descriptor, so the loop gets the teams nest. On the
+! host, the bound is computed from the host's descriptor of `b`.
+subroutine allocatable_size(b)
+  implicit none
+  real, allocatable :: b(:)
+  integer :: i
+  !$omp target map(tofrom: b)
+  do concurrent (i = 1:size(b))
+    b(i) = real(i)
+  end do
+  !$omp end target
+end subroutine
+
+! CHECK-LABEL: func.func @_QPallocatable_size
+! CHECK:         %[[H_B:.*]]:2 = hlfir.declare %{{.*}}uniq_name("_QFallocatable_sizeEb") fortran_attrs<allocatable>
+! HOST:          fir.load %[[H_B]]#0 : !fir.ref<!fir.box<!fir.heap<!fir.array<?xf32>>>>
+! HOST:          omp.target kernel_type(spmd) host_eval(
+! DEVICE:        omp.target kernel_type(spmd)
+! DEVICE-NOT:    host_eval
+! DEVICE-SAME:   map_entries(
+! CHECK:           omp.teams {
+! CHECK-NEXT:        omp.parallel {
+! DEVICE:              %[[BOX:.*]] = fir.load %{{.*}}#0 : !fir.ref<!fir.box<!fir.heap<!fir.array<?xf32>>>>
+! DEVICE:              fir.box_dims %[[BOX]], %{{.*}}
 ! CHECK:               omp.distribute {
 ! CHECK:           } {omp.combined}
 ! CHECK:           omp.terminator

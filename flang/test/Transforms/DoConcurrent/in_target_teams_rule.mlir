@@ -36,6 +36,16 @@
 // RUN: fir-opt --omp-do-concurrent-conversion="map-to=device" %s | FileCheck %s
 
 module attributes {omp.is_target_device = false} {
+fir.declare_reduction @add_reduction_f32 : f32 init {
+^bb0(%arg0: f32):
+  %c0 = arith.constant 0.000000e+00 : f32
+  fir.yield(%c0 : f32)
+} combiner {
+^bb0(%arg0: f32, %arg1: f32):
+  %0 = arith.addf %arg0, %arg1 : f32
+  fir.yield(%0 : f32)
+}
+
 
   func.func @only_loop(%arg0: !fir.ref<!fir.array<100xf32>> {fir.bindc_name = "a"}, %arg1: !fir.ref<f32> {fir.bindc_name = "m"}) {
     %0 = fir.dummy_scope : !fir.dscope
@@ -266,9 +276,11 @@ module attributes {omp.is_target_device = false} {
 // CHECK:           omp.terminator
 // CHECK-NEXT:    {{^ *}}}{{$}}
 
-// A loop bound read from memory (a mapped variable): re-reading it per
-// thread inside omp.parallel could observe writes made by iterations, so the
-// pass falls back to `parallel do`, which reads it once before omp.parallel.
+// A loop bound read from memory (a mapped variable `m`) that the loop body
+// never writes: the alias analysis proves the body's stores (to elements of
+// `a`) cannot modify `m`, so every thread may re-read it and the teams nest
+// is emitted. On the host the bound is computed before the target from the
+// host's own declaration of `m` (the op defining the map's `var_ptr`).
   func.func @bound_reads_memory(%arg0: !fir.ref<!fir.array<100xf32>> {fir.bindc_name = "a"}, %arg1: !fir.ref<f32> {fir.bindc_name = "m"}) {
     %0 = fir.dummy_scope : !fir.dscope
     %c100 = arith.constant 100 : index
@@ -313,12 +325,131 @@ module attributes {omp.is_target_device = false} {
   }
 
 // CHECK-LABEL: func.func @bound_reads_memory
+// CHECK:         %[[M:.*]]:2 = hlfir.declare %{{.*}} uniq_name("_QFunrelated_readEm")
+// CHECK:         %[[H_M:.*]] = fir.load %[[M]]#0 : !fir.ref<f32>
+// CHECK-NEXT:    %[[H_UB:.*]] = fir.convert %[[H_M]] : (f32) -> index
+// CHECK:         omp.target kernel_type(spmd) host_eval(%{{.*}} -> %[[LB:.*]], %[[H_UB]] -> %[[UB:.*]], %{{.*}} -> %[[ST:.*]] : index, index, index)
+// CHECK:           omp.teams {
+// CHECK-NEXT:        omp.parallel {
+// CHECK:               omp.distribute {
+// CHECK-NEXT:            omp.wsloop {
+// CHECK-NEXT:              omp.loop_nest (%{{.*}}) : index = (%[[LB]]) to (%[[UB]]) inclusive step (%[[ST]]) {
+// CHECK:           } {omp.combined}
+// CHECK:           omp.terminator
+// CHECK-NEXT:    } {omp.combined}
+
+// Same, but the body also writes `m`: a thread that re-reads the bound late
+// could see an iteration's write, so the pass falls back to `parallel do`,
+// which reads the bound once before omp.parallel.
+  func.func @bound_reads_memory_written(%arg0: !fir.ref<!fir.array<100xf32>> {fir.bindc_name = "a"}, %arg1: !fir.ref<f32> {fir.bindc_name = "m"}) {
+    %0 = fir.dummy_scope : !fir.dscope
+    %c100 = arith.constant 100 : index
+    %1 = fir.shape %c100 : (index) -> !fir.shape<1>
+    %2:2 = hlfir.declare %arg0(%1) dummy_scope %0 arg 1 uniq_name("_QFunrelated_readEa") : (!fir.ref<!fir.array<100xf32>>, !fir.shape<1>, !fir.dscope) -> (!fir.ref<!fir.array<100xf32>>, !fir.ref<!fir.array<100xf32>>)
+    %3 = fir.alloca i32 <{bindc_name = "i", uniq_name = "_QFunrelated_readEi"}>
+    %4:2 = hlfir.declare %3 uniq_name("_QFunrelated_readEi") : (!fir.ref<i32>) -> (!fir.ref<i32>, !fir.ref<i32>)
+    %5:2 = hlfir.declare %arg1 dummy_scope %0 arg 2 uniq_name("_QFunrelated_readEm") : (!fir.ref<f32>, !fir.dscope) -> (!fir.ref<f32>, !fir.ref<f32>)
+    %c1 = arith.constant 1 : index
+    %c0 = arith.constant 0 : index
+    %6 = arith.subi %c100, %c1 : index
+    %7 = omp.map.bounds lower_bound(%c0 : index) upper_bound(%6 : index) extent(%c100 : index) stride(%c1 : index) start_idx(%c1 : index)
+    %8 = omp.map.info var_ptr(%2#1 : !fir.ref<!fir.array<100xf32>>, !fir.array<100xf32>) map_clauses(tofrom) capture(ByRef) bounds(%7) name("a") -> !fir.ref<!fir.array<100xf32>>
+    %9 = omp.map.info var_ptr(%5#1 : !fir.ref<f32>, f32) map_clauses(to) capture(ByRef) name("m") -> !fir.ref<f32>
+    omp.target kernel_type(generic) map_entries(%8 -> %arg2, %9 -> %arg3 : !fir.ref<!fir.array<100xf32>>, !fir.ref<f32>) {
+      %c100_0 = arith.constant 100 : index
+      %10 = fir.shape %c100_0 : (index) -> !fir.shape<1>
+      %11:2 = hlfir.declare %arg2(%10) uniq_name("_QFunrelated_readEa") : (!fir.ref<!fir.array<100xf32>>, !fir.shape<1>) -> (!fir.ref<!fir.array<100xf32>>, !fir.ref<!fir.array<100xf32>>)
+      %12:2 = hlfir.declare %arg3 uniq_name("_QFunrelated_readEm") : (!fir.ref<f32>) -> (!fir.ref<f32>, !fir.ref<f32>)
+      %c1_i32 = arith.constant 1 : i32
+      %13 = fir.convert %c1_i32 : (i32) -> index
+      %c100_i32 = arith.constant 100 : i32
+      %mval = fir.load %12#0 : !fir.ref<f32>
+      %14 = fir.convert %mval : (f32) -> index
+      %c1_1 = arith.constant 1 : index
+      fir.do_concurrent {
+        %15 = fir.alloca i32 <{bindc_name = "i", pinned}>
+        %16:2 = hlfir.declare %15 uniq_name("_QFunrelated_readEi") : (!fir.ref<i32>) -> (!fir.ref<i32>, !fir.ref<i32>)
+        fir.do_concurrent.loop (%arg4) = (%13) to (%14) step (%c1_1) {
+          %17 = fir.convert %arg4 : (index) -> i32
+          fir.store %17 to %16#0 : !fir.ref<i32>
+          %cst = arith.constant 1.000000e+00 : f32
+          %18 = fir.load %16#0 : !fir.ref<i32>
+          %19 = fir.convert %18 : (i32) -> i64
+          %20 = hlfir.designate %11#0 (%19)  : (!fir.ref<!fir.array<100xf32>>, i64) -> !fir.ref<f32>
+          hlfir.assign %cst to %20 : f32, !fir.ref<f32>
+          fir.store %cst to %12#0 : !fir.ref<f32>
+        }
+      }
+      omp.terminator
+    }
+    return
+  }
+
+// CHECK-LABEL: func.func @bound_reads_memory_written
 // CHECK:         omp.target kernel_type(generic)
 // CHECK-NOT:     host_eval
 // CHECK-SAME:    map_entries(
 // CHECK-NOT:       omp.teams
 // CHECK:           omp.parallel {
 // CHECK:             omp.wsloop {
+// CHECK:           } {omp.combined}
+// CHECK:           omp.terminator
+// CHECK-NEXT:    {{^ *}}}{{$}}
+
+// The bound reads `m`, which is also the loop's REDUCE variable. The body
+// does not touch it, but the reduction writes the original `m` when it
+// completes, and whether a late-starting thread could read it after that
+// depends on the device runtime. The pass falls back to `parallel do`.
+  func.func @bound_reads_reduce_original(%arg0: !fir.ref<!fir.array<100xf32>> {fir.bindc_name = "a"}, %arg1: !fir.ref<f32> {fir.bindc_name = "m"}) {
+    %0 = fir.dummy_scope : !fir.dscope
+    %c100 = arith.constant 100 : index
+    %1 = fir.shape %c100 : (index) -> !fir.shape<1>
+    %2:2 = hlfir.declare %arg0(%1) dummy_scope %0 arg 1 uniq_name("_QFunrelated_readEa") : (!fir.ref<!fir.array<100xf32>>, !fir.shape<1>, !fir.dscope) -> (!fir.ref<!fir.array<100xf32>>, !fir.ref<!fir.array<100xf32>>)
+    %3 = fir.alloca i32 <{bindc_name = "i", uniq_name = "_QFunrelated_readEi"}>
+    %4:2 = hlfir.declare %3 uniq_name("_QFunrelated_readEi") : (!fir.ref<i32>) -> (!fir.ref<i32>, !fir.ref<i32>)
+    %5:2 = hlfir.declare %arg1 dummy_scope %0 arg 2 uniq_name("_QFunrelated_readEm") : (!fir.ref<f32>, !fir.dscope) -> (!fir.ref<f32>, !fir.ref<f32>)
+    %c1 = arith.constant 1 : index
+    %c0 = arith.constant 0 : index
+    %6 = arith.subi %c100, %c1 : index
+    %7 = omp.map.bounds lower_bound(%c0 : index) upper_bound(%6 : index) extent(%c100 : index) stride(%c1 : index) start_idx(%c1 : index)
+    %8 = omp.map.info var_ptr(%2#1 : !fir.ref<!fir.array<100xf32>>, !fir.array<100xf32>) map_clauses(tofrom) capture(ByRef) bounds(%7) name("a") -> !fir.ref<!fir.array<100xf32>>
+    %9 = omp.map.info var_ptr(%5#1 : !fir.ref<f32>, f32) map_clauses(to) capture(ByRef) name("m") -> !fir.ref<f32>
+    omp.target kernel_type(generic) map_entries(%8 -> %arg2, %9 -> %arg3 : !fir.ref<!fir.array<100xf32>>, !fir.ref<f32>) {
+      %c100_0 = arith.constant 100 : index
+      %10 = fir.shape %c100_0 : (index) -> !fir.shape<1>
+      %11:2 = hlfir.declare %arg2(%10) uniq_name("_QFunrelated_readEa") : (!fir.ref<!fir.array<100xf32>>, !fir.shape<1>) -> (!fir.ref<!fir.array<100xf32>>, !fir.ref<!fir.array<100xf32>>)
+      %12:2 = hlfir.declare %arg3 uniq_name("_QFunrelated_readEm") : (!fir.ref<f32>) -> (!fir.ref<f32>, !fir.ref<f32>)
+      %c1_i32 = arith.constant 1 : i32
+      %13 = fir.convert %c1_i32 : (i32) -> index
+      %c100_i32 = arith.constant 100 : i32
+      %mval = fir.load %12#0 : !fir.ref<f32>
+      %14 = fir.convert %mval : (f32) -> index
+      %c1_1 = arith.constant 1 : index
+      fir.do_concurrent {
+        %15 = fir.alloca i32 <{bindc_name = "i", pinned}>
+        %16:2 = hlfir.declare %15 uniq_name("_QFunrelated_readEi") : (!fir.ref<i32>) -> (!fir.ref<i32>, !fir.ref<i32>)
+        fir.do_concurrent.loop (%arg4) = (%13) to (%14) step (%c1_1) reduce(@add_reduction_f32 #fir.reduce_attr<add> %12#0 -> %red : !fir.ref<f32>) {
+          %17 = fir.convert %arg4 : (index) -> i32
+          fir.store %17 to %16#0 : !fir.ref<i32>
+          %cst = arith.constant 1.000000e+00 : f32
+          %18 = fir.load %16#0 : !fir.ref<i32>
+          %19 = fir.convert %18 : (i32) -> i64
+          %20 = hlfir.designate %11#0 (%19)  : (!fir.ref<!fir.array<100xf32>>, i64) -> !fir.ref<f32>
+          hlfir.assign %cst to %20 : f32, !fir.ref<f32>
+        }
+      }
+      omp.terminator
+    }
+    return
+  }
+
+// CHECK-LABEL: func.func @bound_reads_reduce_original
+// CHECK:         omp.target kernel_type(generic)
+// CHECK-NOT:     host_eval
+// CHECK-SAME:    map_entries(
+// CHECK-NOT:       omp.teams
+// CHECK:           omp.parallel {
+// CHECK:             omp.wsloop
 // CHECK:           } {omp.combined}
 // CHECK:           omp.terminator
 // CHECK-NEXT:    {{^ *}}}{{$}}
@@ -511,10 +642,13 @@ module attributes {omp.is_target_device = false} {
 // CHECK:           omp.terminator
 // CHECK-NEXT:    } {omp.combined}
 
-// Same, but the extent is read from a by-reference map (here an explicit
-// `map(to: n)`). Every thread runs the load before omp.teams, and an
-// iteration could write the mapped variable, so the pass falls back to
-// `parallel do`.
+// Same, but the extent is read from a by-reference map, directly from the
+// map's block argument (`fir.load %arg3`, with no declaration in between).
+// Every thread runs the load before omp.teams, so it must not read memory
+// the loop may write. Neither check applies: it is not a by-copy snapshot,
+// and the alias analysis cannot tell what a raw block argument points to, so
+// it answers "may modify" for every write in the body. The pass falls back
+// to `parallel do`.
   func.func @declare_shape_reads_byref(%arg0: !fir.ref<!fir.array<?xf32>> {fir.bindc_name = "a"}, %arg1: !fir.ref<i32> {fir.bindc_name = "n"}) {
     %0 = fir.alloca i32
     %1 = fir.dummy_scope : !fir.dscope

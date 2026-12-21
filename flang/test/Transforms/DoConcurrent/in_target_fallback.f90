@@ -9,12 +9,11 @@
 ! team (the pass emits an SPMD kernel). So
 ! whenever the loop is not directly in the target's body, or the target
 ! contains other code that must not be repeated (a store, another loop), or
-! the loop's bounds read memory (e.g. a mapped `n`: re-reading it in every
-! thread could observe a write made by an iteration, while Fortran evaluates
-! the bounds once before the loop), or the loop uses an array whose shape
-! reads memory other than a by-copy snapshot (the declaration runs in every
-! thread before omp.teams; see in_target_teams_rule.mlir), the pass falls
-! back to a `parallel do` nest inside the target:
+! the loop's bounds (or the shapes of the arrays it uses) read memory that the
+! loop may write (re-reading a bound in every thread could observe a write
+! made by an iteration, while Fortran evaluates the bounds once before the
+! loop), or the bound cannot be computed on the host before the target, the
+! pass falls back to a `parallel do` nest inside the target:
 !   - no new (nested) omp.target and no omp.teams / omp.distribute;
 !   - omp.parallel (marked omp.combined) + omp.wsloop, as for
 !     -fdo-concurrent-to-openmp=host;
@@ -154,47 +153,138 @@ end subroutine
 ! CHECK:           omp.terminator
 ! CHECK-NEXT:    {{^ *}}}{{$}}
 
-! The upper bound is read from a mapped variable. The fallback reads it once,
-! in the target body, before omp.parallel.
-subroutine bound_from_mapped_var(a, n)
+! The upper bound is read from a mapped variable that one iteration writes.
+! Re-reading it in every thread could observe that write, so the pass falls
+! back; the fallback reads it once, in the target body, before omp.parallel.
+subroutine bound_written_in_loop(a, n)
   implicit none
   integer :: n, i
-  real :: a(n)
-  !$omp target map(tofrom: a) map(to: n)
+  real :: a(100)
+  !$omp target map(tofrom: a, n)
   do concurrent (i = 1:n)
+    if (i == 1) n = 10
     a(i) = a(i) + 1
   end do
   !$omp end target
 end subroutine
 
-! CHECK-LABEL: func.func @_QPbound_from_mapped_var
+! CHECK-LABEL: func.func @_QPbound_written_in_loop
 ! CHECK:         omp.target kernel_type(generic)
-! CHECK:           %[[N_DECL:.*]]:2 = hlfir.declare %{{.*}} {{.*}}uniq_name("_QFbound_from_mapped_varEn")
+! CHECK-NOT:     host_eval
+! CHECK-SAME:    map_entries(
+! CHECK:           %[[N_DECL:.*]]:2 = hlfir.declare %{{.*}} {{.*}}uniq_name("_QFbound_written_in_loopEn")
 ! CHECK:           %[[N:.*]] = fir.load %[[N_DECL]]#0 : !fir.ref<i32>
 ! CHECK:           %[[UB:.*]] = fir.convert %[[N]] : (i32) -> index
 ! CHECK-NOT:       omp.teams
 ! CHECK:           omp.parallel {
-! CHECK-NOT:         fir.load %[[N_DECL]]
 ! CHECK:             omp.wsloop {
 ! CHECK-NEXT:          omp.loop_nest (%{{.*}}) : index = (%{{.*}}) to (%[[UB]]) inclusive step (%{{.*}}) {
 ! CHECK:           } {omp.combined}
 ! CHECK:           omp.terminator
 ! CHECK-NEXT:    {{^ *}}}{{$}}
 
-! Explicit-shape dummy array whose loop bound is also read from `n`.
-subroutine explicit_shape_dummy(a, n)
+! The upper bound is `size(b)` of an allocatable `b`, read from `b`'s
+! descriptor, and an iteration reallocates `b`, which writes the descriptor.
+subroutine allocatable_reallocated(b)
   implicit none
-  integer :: n, i
-  real :: a(n)
-  !$omp target map(tofrom: a) map(to: n)
-  do concurrent (i = 1:n)
-    a(i) = a(i) + real(i)
+  real, allocatable :: b(:)
+  integer :: i
+  !$omp target map(tofrom: b)
+  do concurrent (i = 1:size(b))
+    if (i == 1) b = [1.0, 2.0]
   end do
   !$omp end target
 end subroutine
 
-! CHECK-LABEL: func.func @_QPexplicit_shape_dummy
+! CHECK-LABEL: func.func @_QPallocatable_reallocated
 ! CHECK:         omp.target kernel_type(generic)
+! CHECK-NOT:     host_eval
+! CHECK-SAME:    map_entries(
+! CHECK-NOT:       omp.teams
+! CHECK:           omp.parallel {
+! CHECK:             omp.wsloop {
+! CHECK:           } {omp.combined}
+! CHECK:           omp.terminator
+! CHECK-NEXT:    {{^ *}}}{{$}}
+
+! The upper bound `n` is read from a mapped variable the body never writes,
+! but the body writes the loop's private copy of the LOCAL variable `t`.
+! fir::AliasAnalysis does not classify the loop's LOCAL region arguments as
+! separate storage here, so a store to the copy may alias `n`, and the pass
+! falls back.
+! TODO: this gets the teams nest once the alias analysis classifies the
+! loop's LOCAL copies as separate storage (as allocations).
+subroutine bound_with_local(a, n, t)
+  implicit none
+  integer :: n, i
+  real :: a(100), t
+  !$omp target map(tofrom: a) map(to: n, t)
+  do concurrent (i = 1:n) local(t)
+    t = a(i) * 2.0
+    a(i) = t + 1.0
+  end do
+  !$omp end target
+end subroutine
+
+! CHECK-LABEL: func.func @_QPbound_with_local
+! CHECK:         omp.target kernel_type(generic)
+! CHECK-NOT:     host_eval
+! CHECK-SAME:    map_entries(
+! CHECK-NOT:       omp.teams
+! CHECK:           omp.parallel {
+! CHECK:             omp.wsloop private(
+! CHECK:           } {omp.combined}
+! CHECK:           omp.terminator
+! CHECK-NEXT:    {{^ *}}}{{$}}
+
+! Same with a REDUCE variable: the body writes the loop's copy of `s`, which
+! fir::AliasAnalysis does not classify as separate storage either.
+! TODO: this gets the teams nest once the alias analysis treats REDUCE
+! copies like LOCAL copies.
+subroutine bound_with_reduce(a, n, s)
+  implicit none
+  integer :: n, i
+  real :: a(100), s
+  !$omp target map(to: a, n) map(tofrom: s)
+  do concurrent (i = 1:n) reduce(+:s)
+    s = s + a(i)
+  end do
+  !$omp end target
+end subroutine
+
+! CHECK-LABEL: func.func @_QPbound_with_reduce
+! CHECK:         omp.target kernel_type(generic)
+! CHECK-NOT:     host_eval
+! CHECK-SAME:    map_entries(
+! CHECK-NOT:       omp.teams
+! CHECK:           omp.parallel {
+! CHECK:             omp.wsloop reduction(
+! CHECK:           } {omp.combined}
+! CHECK:           omp.terminator
+! CHECK-NEXT:    {{^ *}}}{{$}}
+
+! The upper bound is `size(a)` of an assumed-shape dummy, read from the
+! declaration of `a` in the target body. On the host, the bound would be
+! computed from the host's declaration of `a`, found through the map's
+! `var_ptr`; but for an assumed-shape dummy the map points at a temporary
+! holding the descriptor, not at a declaration, so the bound cannot be
+! computed on the host and the pass falls back.
+! TODO: follow the stores into that temporary.
+subroutine assumed_shape_size(a)
+  implicit none
+  real :: a(:)
+  integer :: i
+  !$omp target map(tofrom: a)
+  do concurrent (i = 1:size(a))
+    a(i) = real(i)
+  end do
+  !$omp end target
+end subroutine
+
+! CHECK-LABEL: func.func @_QPassumed_shape_size
+! CHECK:         omp.target kernel_type(generic)
+! CHECK-NOT:     host_eval
+! CHECK-SAME:    map_entries(
 ! CHECK-NOT:       omp.teams
 ! CHECK:           omp.parallel {
 ! CHECK:             omp.wsloop {
