@@ -3970,8 +3970,11 @@ let TargetFeatures = "gfx1251-gemm-insts" in {
   def int_amdgcn_wmma_f64_16x16x4_f64       : AMDGPUWmmaIntrinsicModsAll<llvm_anyfloat_ty, llvm_anyfloat_ty>;
 } // End TargetFeatures = "gfx1251-gemm-insts"
 
-let TargetFeatures = "wmma-n16-insts" in {
+let TargetFeatures = "wmma-16x16x4-f32-insts" in {
   def int_amdgcn_wmma_f32_16x16x4_f32       : AMDGPUWmmaIntrinsicModsC<llvm_anyfloat_ty, llvm_anyfloat_ty>;
+} // End TargetFeatures = "wmma-16x16x4-f32-insts"
+
+let TargetFeatures = "wmma-n16-insts" in {
   def int_amdgcn_wmma_f32_16x16x32_bf16     : AMDGPUWmmaIntrinsicModsC<llvm_anyfloat_ty, llvm_anyfloat_ty>;
   def int_amdgcn_wmma_f32_16x16x32_f16      : AMDGPUWmmaIntrinsicModsC<llvm_anyfloat_ty, llvm_anyfloat_ty>;
   def int_amdgcn_wmma_f16_16x16x32_f16      : AMDGPUWmmaIntrinsicModsC<llvm_anyfloat_ty, llvm_anyfloat_ty>;
