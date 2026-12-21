@@ -13,7 +13,7 @@
 
 // RUN: ld.lld -z ifunc-noplt -z notext --hash-style=sysv %t.so %t.o -o %tout
 // RUN: llvm-objdump --no-print-imm-hex -d --no-show-raw-insn %tout | FileCheck %s --check-prefix=DISASM
-// RUN: llvm-readobj -r --dynamic-table -x .data %tout | FileCheck %s
+// RUN: llvm-readobj -r --dynamic-table %tout | FileCheck %s
 // RUN: ld.lld -pie -z ifunc-noplt -z notext %t.so %t.o -o %t.pie
 // RUN: llvm-readobj -r %t.pie | FileCheck %s --check-prefix=PIE
 
@@ -21,22 +21,20 @@
 // CHECK: Relocations [
 // CHECK-NEXT:   Section (4) .rela.dyn {
 /// Sorted by symbol index, then offset. local is not in .dynsym and has index 0.
-// CHECK-NEXT:     0x201350 R_X86_64_PLT32 - 0xFFFFFFFFFFFFFFFC
-// CHECK-NEXT:     0x20133C R_X86_64_PLT32 foo 0xFFFFFFFFFFFFFFFC
-// CHECK-NEXT:     0x201341 R_X86_64_PLT32 bar 0xFFFFFFFFFFFFFFFC
+// CHECK-NEXT:     0x201368 R_X86_64_PLT32 - 0xFFFFFFFFFFFFFFFC
+// CHECK-NEXT:     0x201354 R_X86_64_PLT32 foo 0xFFFFFFFFFFFFFFFC
+// CHECK-NEXT:     0x2034B0 R_X86_64_PC32 foo 0x0
+// CHECK-NEXT:     0x201359 R_X86_64_PLT32 bar 0xFFFFFFFFFFFFFFFC
 // CHECK-NEXT:   }
 // CHECK-NEXT:   Section (5) .rela.plt {
-// CHECK-NEXT:     0x2034C0 R_X86_64_JUMP_SLOT bar2 0x0
-// CHECK-NEXT:     0x2034C8 R_X86_64_JUMP_SLOT zed2 0x0
+// CHECK-NEXT:     0x2034D0 R_X86_64_JUMP_SLOT bar2 0x0
+// CHECK-NEXT:     0x2034D8 R_X86_64_JUMP_SLOT zed2 0x0
 // CHECK-NEXT:   }
-
-/// FIXME: This is the address of the resolver. Emit R_X86_64_PC32 instead.
-// CHECK:      Hex dump of section '.data':
-// CHECK-NEXT: 0x002034a0 98deffff
 
 // PIE:      .rela.dyn {
 // PIE-NEXT:   R_X86_64_PLT32 - 0xFFFFFFFFFFFFFFFC
 // PIE-NEXT:   R_X86_64_PLT32 foo 0xFFFFFFFFFFFFFFFC
+// PIE-NEXT:   R_X86_64_PC32 foo 0x0
 // PIE-NEXT:   R_X86_64_PLT32 bar 0xFFFFFFFFFFFFFFFC
 // PIE-NEXT: }
 
