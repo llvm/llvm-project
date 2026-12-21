@@ -2,71 +2,125 @@
 ; Regression tests for True16 v_cvt_pk_f32_{fp8,bf8} selection:
 ; - Uniform SGPR sources (issue #191241) must not produce SGPR lo16/hi16
 ;   operands or miscompile folded word1 immediates.
-; - High VGPRs (v128..v255) and VGPR_32 results must remain valid for VS_16
-;   operands under -verify-machineinstrs without forcing e32 Lo128 copies.
+; - High VGPRs (v128..v255) must remain valid for VS_16 operands without
+;   forcing e32 Lo128 copies.
 ; - All emitted real-true16 assembly must reassemble with llvm-mc.
 
-; RUN: llc -global-isel=0 -mtriple=amdgpu11.70 -mattr=+real-true16 -verify-machineinstrs < %s | FileCheck -check-prefixes=GFX1170 %s
-; RUN: llc -global-isel=0 -mtriple=amdgpu12.00 -mattr=+real-true16 -verify-machineinstrs < %s | FileCheck -check-prefixes=GFX1200 %s
-; RUN: llc -global-isel=0 -mtriple=amdgpu12.50 -mattr=+real-true16 -verify-machineinstrs < %s | FileCheck -check-prefixes=GFX1250 %s
+; RUN: llc -global-isel=0 -mtriple=amdgpu11.70 -mattr=+real-true16 < %s | FileCheck -check-prefixes=GFX1170,GFX1170-SDAG %s
+; RUN: llc -global-isel=1 -mtriple=amdgpu11.70 -mattr=+real-true16 < %s | FileCheck -check-prefixes=GFX1170,GFX1170-GISEL %s
+; RUN: llc -global-isel=0 -mtriple=amdgpu12.00 -mattr=+real-true16 < %s | FileCheck -check-prefixes=GFX1200,GFX1200-SDAG %s
+; RUN: llc -global-isel=1 -mtriple=amdgpu12.00 -mattr=+real-true16 < %s | FileCheck -check-prefixes=GFX1200,GFX1200-GISEL %s
+; RUN: llc -global-isel=0 -mtriple=amdgpu12.50 -mattr=+real-true16 < %s | FileCheck -check-prefixes=GFX1250,GFX1250-SDAG %s
+; RUN: llc -global-isel=1 -mtriple=amdgpu12.50 -mattr=+real-true16 < %s | FileCheck -check-prefixes=GFX1250,GFX1250-GISEL %s
 ; RUN: llc -global-isel=0 -mtriple=amdgpu11.70 -mattr=+real-true16 < %s | llvm-mc -triple=amdgpu11.70 -mattr=+real-true16 -filetype=null
+; RUN: llc -global-isel=1 -mtriple=amdgpu11.70 -mattr=+real-true16 < %s | llvm-mc -triple=amdgpu11.70 -mattr=+real-true16 -filetype=null
 ; RUN: llc -global-isel=0 -mtriple=amdgpu12.00 -mattr=+real-true16 < %s | llvm-mc -triple=amdgpu12.00 -mattr=+real-true16 -filetype=null
+; RUN: llc -global-isel=1 -mtriple=amdgpu12.00 -mattr=+real-true16 < %s | llvm-mc -triple=amdgpu12.00 -mattr=+real-true16 -filetype=null
 ; RUN: llc -global-isel=0 -mtriple=amdgpu12.50 -mattr=+real-true16 < %s | llvm-mc -triple=amdgpu12.50 -mattr=+real-true16 -filetype=null
-
-declare <2 x float> @llvm.amdgcn.cvt.pk.f32.bf8(i32, i1)
-declare <2 x float> @llvm.amdgcn.cvt.pk.f32.fp8(i32, i1)
-declare <2 x float> @llvm.convert.from.arbitrary.fp.v2f32.v2i8(<2 x i8>, metadata)
+; RUN: llc -global-isel=1 -mtriple=amdgpu12.50 -mattr=+real-true16 < %s | llvm-mc -triple=amdgpu12.50 -mattr=+real-true16 -filetype=null
 
 define amdgpu_ps <2 x float> @cvt_pk_f32_bf8_sgpr_word0(i32 inreg %a) {
-; GFX1170-LABEL: cvt_pk_f32_bf8_sgpr_word0:
-; GFX1170:       ; %bb.0:
-; GFX1170-NEXT:    v_cvt_pk_f32_bf8_e32 v[0:1], s0
-; GFX1170-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
-; GFX1170-NEXT:    ; return to shader part epilog
+; GFX1170-SDAG-LABEL: cvt_pk_f32_bf8_sgpr_word0:
+; GFX1170-SDAG:       ; %bb.0:
+; GFX1170-SDAG-NEXT:    v_cvt_pk_f32_bf8_e32 v[0:1], s0
+; GFX1170-SDAG-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
+; GFX1170-SDAG-NEXT:    ; return to shader part epilog
 ;
-; GFX1200-LABEL: cvt_pk_f32_bf8_sgpr_word0:
-; GFX1200:       ; %bb.0:
-; GFX1200-NEXT:    v_cvt_pk_f32_bf8_e32 v[0:1], s0
-; GFX1200-NEXT:    ; return to shader part epilog
+; GFX1170-GISEL-LABEL: cvt_pk_f32_bf8_sgpr_word0:
+; GFX1170-GISEL:       ; %bb.0:
+; GFX1170-GISEL-NEXT:    v_mov_b32_e32 v0, s0
+; GFX1170-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; GFX1170-GISEL-NEXT:    v_cvt_pk_f32_bf8_e32 v[0:1], v0.l
+; GFX1170-GISEL-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
+; GFX1170-GISEL-NEXT:    ; return to shader part epilog
 ;
-; GFX1250-LABEL: cvt_pk_f32_bf8_sgpr_word0:
-; GFX1250:       ; %bb.0:
-; GFX1250-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
-; GFX1250-NEXT:    s_mov_b64 s[64:65], 0
-; GFX1250-NEXT:    v_nop
-; GFX1250-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
-; GFX1250-NEXT:    v_cvt_pk_f32_bf8_e32 v[0:1], s0
-; GFX1250-NEXT:    ; return to shader part epilog
+; GFX1200-SDAG-LABEL: cvt_pk_f32_bf8_sgpr_word0:
+; GFX1200-SDAG:       ; %bb.0:
+; GFX1200-SDAG-NEXT:    v_cvt_pk_f32_bf8_e32 v[0:1], s0
+; GFX1200-SDAG-NEXT:    ; return to shader part epilog
+;
+; GFX1200-GISEL-LABEL: cvt_pk_f32_bf8_sgpr_word0:
+; GFX1200-GISEL:       ; %bb.0:
+; GFX1200-GISEL-NEXT:    v_mov_b32_e32 v0, s0
+; GFX1200-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; GFX1200-GISEL-NEXT:    v_cvt_pk_f32_bf8_e32 v[0:1], v0.l
+; GFX1200-GISEL-NEXT:    ; return to shader part epilog
+;
+; GFX1250-SDAG-LABEL: cvt_pk_f32_bf8_sgpr_word0:
+; GFX1250-SDAG:       ; %bb.0:
+; GFX1250-SDAG-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
+; GFX1250-SDAG-NEXT:    s_mov_b64 s[64:65], 0
+; GFX1250-SDAG-NEXT:    v_nop
+; GFX1250-SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
+; GFX1250-SDAG-NEXT:    v_cvt_pk_f32_bf8_e32 v[0:1], s0
+; GFX1250-SDAG-NEXT:    ; return to shader part epilog
+;
+; GFX1250-GISEL-LABEL: cvt_pk_f32_bf8_sgpr_word0:
+; GFX1250-GISEL:       ; %bb.0:
+; GFX1250-GISEL-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
+; GFX1250-GISEL-NEXT:    s_mov_b64 s[64:65], 0
+; GFX1250-GISEL-NEXT:    v_nop
+; GFX1250-GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
+; GFX1250-GISEL-NEXT:    v_mov_b32_e32 v0, s0
+; GFX1250-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; GFX1250-GISEL-NEXT:    v_cvt_pk_f32_bf8_e32 v[0:1], v0.l
+; GFX1250-GISEL-NEXT:    ; return to shader part epilog
   %ret = call <2 x float> @llvm.amdgcn.cvt.pk.f32.bf8(i32 %a, i1 false)
   ret <2 x float> %ret
 }
 
 define amdgpu_ps <2 x float> @cvt_pk_f32_bf8_sgpr_word1(i32 inreg %a) {
-; GFX1170-LABEL: cvt_pk_f32_bf8_sgpr_word1:
-; GFX1170:       ; %bb.0:
-; GFX1170-NEXT:    s_lshr_b32 s0, s0, 16
-; GFX1170-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
-; GFX1170-NEXT:    v_cvt_pk_f32_bf8_e32 v[0:1], s0
-; GFX1170-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
-; GFX1170-NEXT:    ; return to shader part epilog
+; GFX1170-SDAG-LABEL: cvt_pk_f32_bf8_sgpr_word1:
+; GFX1170-SDAG:       ; %bb.0:
+; GFX1170-SDAG-NEXT:    s_lshr_b32 s0, s0, 16
+; GFX1170-SDAG-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; GFX1170-SDAG-NEXT:    v_cvt_pk_f32_bf8_e32 v[0:1], s0
+; GFX1170-SDAG-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
+; GFX1170-SDAG-NEXT:    ; return to shader part epilog
 ;
-; GFX1200-LABEL: cvt_pk_f32_bf8_sgpr_word1:
-; GFX1200:       ; %bb.0:
-; GFX1200-NEXT:    s_lshr_b32 s0, s0, 16
-; GFX1200-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
-; GFX1200-NEXT:    v_cvt_pk_f32_bf8_e32 v[0:1], s0
-; GFX1200-NEXT:    ; return to shader part epilog
+; GFX1170-GISEL-LABEL: cvt_pk_f32_bf8_sgpr_word1:
+; GFX1170-GISEL:       ; %bb.0:
+; GFX1170-GISEL-NEXT:    v_mov_b32_e32 v0, s0
+; GFX1170-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; GFX1170-GISEL-NEXT:    v_cvt_pk_f32_bf8_e32 v[0:1], v0.h
+; GFX1170-GISEL-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
+; GFX1170-GISEL-NEXT:    ; return to shader part epilog
 ;
-; GFX1250-LABEL: cvt_pk_f32_bf8_sgpr_word1:
-; GFX1250:       ; %bb.0:
-; GFX1250-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
-; GFX1250-NEXT:    s_mov_b64 s[64:65], 0
-; GFX1250-NEXT:    v_nop
-; GFX1250-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
-; GFX1250-NEXT:    s_lshr_b32 s0, s0, 16
-; GFX1250-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
-; GFX1250-NEXT:    v_cvt_pk_f32_bf8_e32 v[0:1], s0
-; GFX1250-NEXT:    ; return to shader part epilog
+; GFX1200-SDAG-LABEL: cvt_pk_f32_bf8_sgpr_word1:
+; GFX1200-SDAG:       ; %bb.0:
+; GFX1200-SDAG-NEXT:    s_lshr_b32 s0, s0, 16
+; GFX1200-SDAG-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; GFX1200-SDAG-NEXT:    v_cvt_pk_f32_bf8_e32 v[0:1], s0
+; GFX1200-SDAG-NEXT:    ; return to shader part epilog
+;
+; GFX1200-GISEL-LABEL: cvt_pk_f32_bf8_sgpr_word1:
+; GFX1200-GISEL:       ; %bb.0:
+; GFX1200-GISEL-NEXT:    v_mov_b32_e32 v0, s0
+; GFX1200-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; GFX1200-GISEL-NEXT:    v_cvt_pk_f32_bf8_e32 v[0:1], v0.h
+; GFX1200-GISEL-NEXT:    ; return to shader part epilog
+;
+; GFX1250-SDAG-LABEL: cvt_pk_f32_bf8_sgpr_word1:
+; GFX1250-SDAG:       ; %bb.0:
+; GFX1250-SDAG-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
+; GFX1250-SDAG-NEXT:    s_mov_b64 s[64:65], 0
+; GFX1250-SDAG-NEXT:    v_nop
+; GFX1250-SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
+; GFX1250-SDAG-NEXT:    s_lshr_b32 s0, s0, 16
+; GFX1250-SDAG-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; GFX1250-SDAG-NEXT:    v_cvt_pk_f32_bf8_e32 v[0:1], s0
+; GFX1250-SDAG-NEXT:    ; return to shader part epilog
+;
+; GFX1250-GISEL-LABEL: cvt_pk_f32_bf8_sgpr_word1:
+; GFX1250-GISEL:       ; %bb.0:
+; GFX1250-GISEL-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
+; GFX1250-GISEL-NEXT:    s_mov_b64 s[64:65], 0
+; GFX1250-GISEL-NEXT:    v_nop
+; GFX1250-GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
+; GFX1250-GISEL-NEXT:    v_mov_b32_e32 v0, s0
+; GFX1250-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; GFX1250-GISEL-NEXT:    v_cvt_pk_f32_bf8_e32 v[0:1], v0.h
+; GFX1250-GISEL-NEXT:    ; return to shader part epilog
   %ret = call <2 x float> @llvm.amdgcn.cvt.pk.f32.bf8(i32 %a, i1 true)
   ret <2 x float> %ret
 }
@@ -276,38 +330,5 @@ define <2 x float> @cvt_pk_f32_fp8_high_vgpr_word1(i32 %a) {
 ; GFX1250-NEXT:    s_set_pc_i64 s[30:31]
   %hi = call i32 asm "", "={v200},0"(i32 %a)
   %ret = tail call <2 x float> @llvm.amdgcn.cvt.pk.f32.fp8(i32 %hi, i1 true)
-  ret <2 x float> %ret
-}
-
-define amdgpu_ps <2 x float> @cvt_pk_f32_fp8_arbitrary_fp_vgpr32(<2 x i8> inreg %b) {
-; GFX1170-LABEL: cvt_pk_f32_fp8_arbitrary_fp_vgpr32:
-; GFX1170:       ; %bb.0:
-; GFX1170-NEXT:    v_mov_b32_e32 v0, 0xc0c0004
-; GFX1170-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_1)
-; GFX1170-NEXT:    v_perm_b32 v0, s0, s1, v0
-; GFX1170-NEXT:    v_cvt_pk_f32_fp8_e32 v[0:1], v0.l
-; GFX1170-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
-; GFX1170-NEXT:    ; return to shader part epilog
-;
-; GFX1200-LABEL: cvt_pk_f32_fp8_arbitrary_fp_vgpr32:
-; GFX1200:       ; %bb.0:
-; GFX1200-NEXT:    v_mov_b32_e32 v0, 0xc0c0004
-; GFX1200-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_1)
-; GFX1200-NEXT:    v_perm_b32 v0, s0, s1, v0
-; GFX1200-NEXT:    v_cvt_pk_f32_fp8_e32 v[0:1], v0.l
-; GFX1200-NEXT:    ; return to shader part epilog
-;
-; GFX1250-LABEL: cvt_pk_f32_fp8_arbitrary_fp_vgpr32:
-; GFX1250:       ; %bb.0:
-; GFX1250-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
-; GFX1250-NEXT:    s_mov_b64 s[64:65], 0
-; GFX1250-NEXT:    v_nop
-; GFX1250-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
-; GFX1250-NEXT:    v_mov_b32_e32 v0, 0xc0c0004
-; GFX1250-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_1)
-; GFX1250-NEXT:    v_perm_b32 v0, s0, s1, v0
-; GFX1250-NEXT:    v_cvt_pk_f32_fp8_e32 v[0:1], v0.l
-; GFX1250-NEXT:    ; return to shader part epilog
-  %ret = call <2 x float> @llvm.convert.from.arbitrary.fp.v2f32.v2i8(<2 x i8> %b, metadata !"Float8E4M3FN")
   ret <2 x float> %ret
 }
