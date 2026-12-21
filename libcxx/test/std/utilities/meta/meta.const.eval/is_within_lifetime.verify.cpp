@@ -48,3 +48,15 @@ static_assert(!checked_is_within_lifetime<D4, B>(nullptr));
 // expected-error@*:* {{ambiguous cast from base 'B' to derived 'D4':}}
 static_assert(!checked_is_within_lifetime<D5, B>(nullptr));
 // expected-error@*:* {{cannot cast 'const B *' to 'const volatile D5 *' via virtual base 'B'}}
+
+// Check that it is a consteval (and consteval-propagating) function
+template <typename T>
+constexpr void does_escalate(T p) {
+  (void)std::is_within_lifetime(p);
+}
+void test_escalation(int* i, void* v) {
+  does_escalate(
+      i); // expected-error-re {{call to immediate function 'does_escalate<{{.*}}>' is not a constant expression}}
+  does_escalate(
+      v); // expected-error-re {{call to immediate function 'does_escalate<{{.*}}>' is not a constant expression}}
+}

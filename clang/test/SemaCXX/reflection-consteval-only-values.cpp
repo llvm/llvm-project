@@ -68,8 +68,9 @@ struct VT {
 };
 static_assert(VT::member<int>);
 
-constexpr long bc = __builtin_bit_cast(long, info{}); // expected-error {{constexpr variable 'bc' must be initialized by a constant expression}}
-                                                      // expected-note@-1 {{bit_cast from a reflection type is not allowed in a constant expression}}
+struct Bytes { unsigned char b[sizeof(info)]; };
+constexpr Bytes bc = __builtin_bit_cast(Bytes, info{}); // expected-error {{constexpr variable 'bc' must be initialized by a constant expression}}
+                                                        // expected-note@-1 {{bit_cast from a reflection type is not allowed in a constant expression}}
 
 info runtime(info a) {
   info x{};
