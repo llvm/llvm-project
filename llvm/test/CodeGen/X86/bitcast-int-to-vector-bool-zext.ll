@@ -949,15 +949,14 @@ define <24 x i16> @PR249176(i32 %a0) nounwind {
 ; SSE2-SSSE3-NEXT:    movl %esi, %r11d
 ; SSE2-SSSE3-NEXT:    shrl $18, %r11d
 ; SSE2-SSSE3-NEXT:    andl $1, %r11d
-; SSE2-SSSE3-NEXT:    shrl $16, %esi
-; SSE2-SSSE3-NEXT:    andl $1, %esi
 ; SSE2-SSSE3-NEXT:    punpcklbw {{.*#+}} xmm1 = xmm1[0,0,1,1,2,2,3,3,4,4,5,5,6,6,7,7]
 ; SSE2-SSSE3-NEXT:    movdqa {{.*#+}} xmm2 = [1,1,1,1,1,1,1,1]
 ; SSE2-SSSE3-NEXT:    pand %xmm2, %xmm1
 ; SSE2-SSSE3-NEXT:    punpcklbw {{.*#+}} xmm0 = xmm0[0,0,1,1,2,2,3,3,4,4,5,5,6,6,7,7]
 ; SSE2-SSSE3-NEXT:    pand %xmm2, %xmm0
 ; SSE2-SSSE3-NEXT:    andl $65536, %ecx # imm = 0x10000
-; SSE2-SSSE3-NEXT:    orl %esi, %ecx
+; SSE2-SSSE3-NEXT:    btl $16, %esi
+; SSE2-SSSE3-NEXT:    adcl $0, %ecx
 ; SSE2-SSSE3-NEXT:    movd %ecx, %xmm3
 ; SSE2-SSSE3-NEXT:    pinsrw $2, %r11d, %xmm3
 ; SSE2-SSSE3-NEXT:    pinsrw $3, %r10d, %xmm3

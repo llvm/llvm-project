@@ -18712,10 +18712,7 @@ Decl *Sema::BuildStaticAssertDeclaration(SourceLocation StaticAssertLoc,
                      !Str.empty();
         Msg << Str;
       }
-      Expr *InnerCond = nullptr;
-      std::string InnerCondDescription;
-      std::tie(InnerCond, InnerCondDescription) =
-        findFailedBooleanCondition(Converted.get());
+      Expr *InnerCond = findFailedBooleanCondition(Converted.get());
       if (const auto *ConceptIDExpr =
               dyn_cast_or_null<ConceptSpecializationExpr>(InnerCond)) {
         const ASTConstraintSatisfaction &Satisfaction =
@@ -18731,7 +18728,7 @@ Decl *Sema::BuildStaticAssertDeclaration(SourceLocation StaticAssertLoc,
                  !isa<IntegerLiteral>(InnerCond)) {
         Diag(InnerCond->getBeginLoc(),
              diag::err_static_assert_requirement_failed)
-            << InnerCondDescription << !HasMessage << Msg.str()
+            << InnerCond << !HasMessage << Msg.str()
             << InnerCond->getSourceRange();
         DiagnoseStaticAssertDetails(InnerCond);
       } else {

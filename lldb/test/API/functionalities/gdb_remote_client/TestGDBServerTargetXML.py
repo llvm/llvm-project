@@ -1062,8 +1062,7 @@ class TestGDBServerTargetXML(GDBRemoteTestBase):
                 return "{:02x}".format(regnum) * 8
 
         self.server.responder = MyResponder(
-            {
-                "target.xml": """<?xml version="1.0"?>
+            {"target.xml": """<?xml version="1.0"?>
                     <target version="1.0">
                       <architecture>aarch64</architecture>
                       <feature name="org.gnu.gdb.aarch64.core">
@@ -1074,8 +1073,7 @@ class TestGDBServerTargetXML(GDBRemoteTestBase):
                       <feature name="other">
                         <reg name="pc" bitsize="64" generic="pc"/>
                       </feature>
-                    </target>"""
-            },
+                    </target>"""},
             "",
         )
 
@@ -1100,8 +1098,7 @@ class TestGDBServerTargetXML(GDBRemoteTestBase):
         """Test that lldb skips a register that is larger than the largest
         register it supports."""
         self.server.responder = MockGDBServerXMLResponder(
-            {
-                "target.xml": """<?xml version="1.0"?>
+            {"target.xml": """<?xml version="1.0"?>
                     <target version="1.0">
                       <architecture>aarch64</architecture>
                       <feature name="org.gnu.gdb.aarch64.core">
@@ -1109,8 +1106,7 @@ class TestGDBServerTargetXML(GDBRemoteTestBase):
                         <reg name="big" regnum="1" bitsize="524296"/>
                         <reg name="pc" regnum="2" bitsize="64" generic="pc"/>
                       </feature>
-                    </target>"""
-            },
+                    </target>"""},
             "0102030405060708" "1112131415161718",
         )
 
@@ -1142,8 +1138,7 @@ class TestGDBServerTargetXML(GDBRemoteTestBase):
                 return "T05thread:1;threads:1;02:" + "41" * 16 + ";"
 
         self.server.responder = MyResponder(
-            {
-                "target.xml": """<?xml version="1.0"?>
+            {"target.xml": """<?xml version="1.0"?>
                     <target version="1.0">
                       <architecture>aarch64</architecture>
                       <feature name="org.gnu.gdb.aarch64.core">
@@ -1151,8 +1146,7 @@ class TestGDBServerTargetXML(GDBRemoteTestBase):
                         <reg name="pc" regnum="1" bitsize="64" offset="8" generic="pc"/>
                         <reg name="big" regnum="2" bitsize="128" offset="4294967280"/>
                       </feature>
-                    </target>"""
-            },
+                    </target>"""},
             "0102030405060708" "1112131415161718",
         )
 

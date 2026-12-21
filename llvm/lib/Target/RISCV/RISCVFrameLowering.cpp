@@ -1318,10 +1318,8 @@ void RISCVFrameLowering::emitPrologue(MachineFunction &MF,
   }
 
   // Allocate space on the stack if necessary.
-  auto &Subtarget = MF.getSubtarget<RISCVSubtarget>();
-  const RISCVTargetLowering *TLI = Subtarget.getTargetLowering();
-  bool NeedProbe = TLI->hasInlineStackProbe(MF);
-  uint64_t ProbeSize = TLI->getStackProbeSize(MF, getStackAlign());
+  bool NeedProbe = RVFI->hasStackProbing();
+  uint64_t ProbeSize = RVFI->getStackProbeSize();
   // With inline stack probing, at most StackProbeMaxUnprobedStack bytes above
   // SP may be left unprobed at a call, and a probing loop starts from a probed
   // SP. Each allocation is given what may follow it before the next probe;
@@ -2777,7 +2775,7 @@ MachineBasicBlock::iterator RISCVFrameLowering::eliminateCallFramePseudoInstr(
 
       const RISCVTargetLowering *TLI =
           MF.getSubtarget<RISCVSubtarget>().getTargetLowering();
-      int64_t ProbeSize = TLI->getStackProbeSize(MF, getStackAlign());
+      int64_t ProbeSize = TLI->getStackProbeSize(MF);
       if (TLI->hasInlineStackProbe(MF) &&
           -Amount > StackProbeMaxUnprobedStack) {
         // When stack probing is enabled, the decrement of SP may need to be
@@ -3390,9 +3388,8 @@ static void emitStackProbeInline(MachineBasicBlock::iterator MBBI, DebugLoc DL,
   auto &Subtarget = MF.getSubtarget<RISCVSubtarget>();
   const RISCVInstrInfo *TII = Subtarget.getInstrInfo();
   bool IsRV64 = Subtarget.is64Bit();
-  Align StackAlign = Subtarget.getFrameLowering()->getStackAlign();
   const RISCVTargetLowering *TLI = Subtarget.getTargetLowering();
-  uint64_t ProbeSize = TLI->getStackProbeSize(MF, StackAlign);
+  uint64_t ProbeSize = TLI->getStackProbeSize(MF);
 
   MachineFunction::iterator MBBInsertPoint = std::next(MBB.getIterator());
   MachineBasicBlock *LoopTestMBB =
