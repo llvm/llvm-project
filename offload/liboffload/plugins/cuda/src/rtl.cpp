@@ -1054,7 +1054,14 @@ struct CUDADeviceTy : public GenericDeviceTy {
     if (auto Err = getStream(AsyncInfoWrapper, Stream))
       return Err;
 
-    if (DriverVersion >= 13000) {
+#if defined(CUDA_VERSION) && CUDA_VERSION < 13000
+    // CUDA 13 headers and runtime
+    constexpr bool UseBatchPrefetch = false;
+#else
+    // dlopen CUDA, with CUDA 13 runtime
+    const bool UseBatchPrefetch = DriverVersion >= 13000;
+#endif
+    if (UseBatchPrefetch) {
       CUmemLocation Loc{};
       if (ToHost)
         Loc = {.type = CU_MEM_LOCATION_TYPE_HOST, .id = 0};
