@@ -6797,7 +6797,10 @@ void Verifier::visitIntrinsicCall(Intrinsic::ID ID, CallBase &Call) {
     Type *PatternTy = Memset->getValue()->getType();
     Check(PatternTy->isSized(),
           "unsized types cannot be used as memset patterns", Call);
-    Check(DL.getTypeStoreSize(PatternTy) == DL.getTypeAllocSize(PatternTy),
+    TypeSize StoreSize = DL.getTypeStoreSize(PatternTy);
+    Check(!StoreSize.isZero(),
+          "zero-sized types cannot be used as memset patterns", Call);
+    Check(StoreSize == DL.getTypeAllocSize(PatternTy),
           "memset pattern type must have equal store and allocation sizes",
           Call);
     break;
