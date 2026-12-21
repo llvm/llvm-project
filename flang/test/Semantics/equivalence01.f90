@@ -286,3 +286,22 @@ subroutine s22
   !CHECK: error: Cray pointee 'v' may not be a member of an EQUIVALENCE group
   equivalence (v, w)
 end
+
+subroutine s23(n)
+  integer :: n
+  integer :: a(n,2), w(8)
+  !CHECK: error: Automatic object 'a' is not allowed in an equivalence set
+  equivalence (a(1,1), w(1))
+  !CHECK: error: Automatic object 'a' is not allowed in an equivalence set
+  !CHECK-NOT: cannot have the same first storage unit
+  equivalence (a(1,2), w(2))
+end
+
+subroutine s24(n)
+  integer :: n
+  integer, allocatable :: x(:)
+  integer :: a(n)
+  !CHECK: error: Allocatable variable 'x' is not allowed in an equivalence set
+  !CHECK: error: Automatic object 'a' is not allowed in an equivalence set
+  equivalence (x(1), a(2))
+end
