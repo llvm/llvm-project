@@ -1246,6 +1246,36 @@ gpu.func @no_load_masked_in_bounds_columns(%source: memref<64x64xf32>,
 }
 
 // -----
+// A tile tail mask: each dim keeps min(tile size, elements left), which is
+// every in-bounds element of the tile, as the boundary check keeps.
+gpu.module @xevm_module {
+gpu.func @load_masked_tile_tail(%source: memref<?x?xf16>,
+    %i: index, %j: index) -> vector<64x64xf16> {
+  %c0 = arith.constant 0 : index
+  %c1 = arith.constant 1 : index
+  %cst = arith.constant 0.0 : f16
+  %rows = memref.dim %source, %c0 : memref<?x?xf16>
+  %cols = memref.dim %source, %c1 : memref<?x?xf16>
+  %m = affine.min affine_map<(d0)[s0] -> (64, s0 - d0)>(%i)[%rows]
+  %n = affine.min affine_map<(d0)[s0] -> (64, s0 - d0)>(%j)[%cols]
+  %mask = vector.create_mask %m, %n : vector<64x64xi1>
+  %0 = vector.mask %mask {
+    vector.transfer_read %source[%i, %j], %cst {in_bounds = [true, true]}
+      : memref<?x?xf16>, vector<64x64xf16>
+  } : vector<64x64xi1> -> vector<64x64xf16>
+  gpu.return %0 : vector<64x64xf16>
+}
+
+// CHECK-LABEL:  @load_masked_tile_tail(
+// CHECK-SAME:   %[[SRC:.+]]: memref<?x?xf16>, %[[I:.+]]: index, %[[J:.+]]: index
+// LOAD-ND-NOT:  vector.mask
+// LOAD-ND-NOT:  memref.subview
+// LOAD-ND:      %[[DESC:.+]] = xegpu.create_nd_tdesc %[[SRC]]
+// LOAD-ND:      xegpu.load_nd %[[DESC]][%[[I]], %[[J]]] {{.*}} -> vector<64x64xf16>
+// LOAD-GATHER:  vector.mask
+}
+
+// -----
 // The masked-off lanes take the padding, which an nd load fills with zero.
 gpu.module @xevm_module {
 gpu.func @no_load_masked_non_zero_pad(%source: memref<64x?xf32>,

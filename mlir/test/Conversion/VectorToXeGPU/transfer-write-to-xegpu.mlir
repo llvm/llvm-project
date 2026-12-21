@@ -605,6 +605,34 @@ gpu.func @store_masked_group_rows(%vec: vector<32x64xf16>,
 }
 
 // -----
+// A tile tail mask on a store, as for a read, with arith.minsi.
+gpu.module @xevm_module {
+gpu.func @store_masked_tile_tail(%vec: vector<32x64xf16>,
+    %dst: memref<?x256xf16>, %i: index, %j: index) {
+  %c0 = arith.constant 0 : index
+  %c32 = arith.constant 32 : index
+  %c64 = arith.constant 64 : index
+  %rows = memref.dim %dst, %c0 : memref<?x256xf16>
+  %left = arith.subi %rows, %i : index
+  %m = arith.minsi %left, %c32 : index
+  %mask = vector.create_mask %m, %c64 : vector<32x64xi1>
+  vector.mask %mask {
+    vector.transfer_write %vec, %dst[%i, %j] {in_bounds = [true, true]}
+      : vector<32x64xf16>, memref<?x256xf16>
+  } : vector<32x64xi1>
+  gpu.return
+}
+
+// CHECK-LABEL:   @store_masked_tile_tail(
+// CHECK-SAME:    %[[VEC:.+]]: vector<32x64xf16>, %[[DST:.+]]: memref<?x256xf16>, %[[I:.+]]: index, %[[J:.+]]: index
+// STORE-ND-NOT:  vector.mask
+// STORE-ND-NOT:  memref.subview
+// STORE-ND:      %[[DESC:.+]] = xegpu.create_nd_tdesc %[[DST]]
+// STORE-ND:      xegpu.store_nd %[[VEC]], %[[DESC]][%[[I]], %[[J]]]
+// STORE-SCATTER: vector.mask
+}
+
+// -----
 // An nd block store cannot transpose, and the scattered store does not take a
 // mask yet.
 gpu.module @xevm_module {

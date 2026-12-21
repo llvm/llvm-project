@@ -13,6 +13,7 @@
 #include "mlir/Conversion/VectorToXeGPU/VectorToXeGPU.h"
 #include "mlir/Conversion/VectorToGPU/VectorToGPU.h"
 
+#include "mlir/Dialect/Affine/IR/AffineOps.h"
 #include "mlir/Dialect/Arith/IR/Arith.h"
 #include "mlir/Dialect/MemRef/IR/MemRef.h"
 #include "mlir/Dialect/UB/IR/UBOps.h"
@@ -242,6 +243,40 @@ static bool isDimCoveredByBlockBoundaryCheck(VectorTransferOpInterface xferOp,
   return std::min(memRank, vecRank) <= 2 || memrefDim == memRank - 1;
 }
 
+// Returns true if `numEnabled` is at least min(`dimSize`, `numInBounds`): at
+// least the in-bounds count, at least the whole dim, or a min of terms that
+// each are. E.g. the usual tail mask `affine.min (16, %d - %j)` is, by its two
+// terms, while ValueBounds gives no lower bound for a min to prove it whole.
+static bool
+keepsInBoundsElements(OpFoldResult numEnabled, int64_t dimSize,
+                      const ValueBoundsConstraintSet::Variable &numInBounds) {
+  using VBCS = ValueBoundsConstraintSet;
+  auto isAtLeastInBoundsPart = [&](const VBCS::Variable &v) {
+    return VBCS::compare(v, VBCS::GE, numInBounds) ||
+           VBCS::compare(
+               v, VBCS::GE,
+               VBCS::Variable(
+                   Builder(numInBounds.getContext()).getIndexAttr(dimSize)));
+  };
+  if (isAtLeastInBoundsPart(VBCS::Variable(numEnabled)))
+    return true;
+  auto value = dyn_cast<Value>(numEnabled);
+  if (!value)
+    return false;
+  if (auto minOp = value.getDefiningOp<arith::MinSIOp>())
+    return keepsInBoundsElements(minOp.getLhs(), dimSize, numInBounds) &&
+           keepsInBoundsElements(minOp.getRhs(), dimSize, numInBounds);
+  if (auto minOp = value.getDefiningOp<affine::AffineMinOp>()) {
+    AffineMap map = minOp.getAffineMap();
+    return llvm::all_of(map.getResults(), [&](AffineExpr expr) {
+      return isAtLeastInBoundsPart(VBCS::Variable(
+          AffineMap::get(map.getNumDims(), map.getNumSymbols(), expr),
+          minOp.getOperands()));
+    });
+  }
+  return false;
+}
+
 // Returns true if the boundary check of an nd block access of `xferOp` masks
 // everything a mask keeping the first `numEnabled` of its `dimSize` elements
 // along memref dim `memrefDim` does, so the mask can be dropped along it. E.g.
@@ -249,6 +284,8 @@ static bool isDimCoveredByBlockBoundaryCheck(VectorTransferOpInterface xferOp,
 //   16 along the columns: true, the mask keeps them all
 //   `dim(%src, 1) - %j` along the columns: true, the boundary check stops at
 //     the same column
+//   `affine.min (16, dim(%src, 1) - %j)` along the columns: true, the mask
+//     keeps every in-bounds column of the tile
 //   `%groupRows` along the rows: false unless ValueBounds proves it at least
 //     `dim(%src, 0) - %i`, as the mask may stop before the bounds do
 static bool
@@ -267,7 +304,7 @@ isMaskDimImpliedByBlockBoundaryCheck(VectorTransferOpInterface xferOp,
   VBCS::Variable numInBounds(AffineMap::get(2, 0, d0 - d1),
                              {VBCS::Variable(xferOp.getBase(), memrefDim),
                               VBCS::Variable(xferOp.getIndices()[memrefDim])});
-  return VBCS::compare(VBCS::Variable(numEnabled), VBCS::GE, numInBounds);
+  return keepsInBoundsElements(numEnabled, dimSize, numInBounds);
 }
 
 // Succeeds if the boundary check of an nd block access can stand in for the
