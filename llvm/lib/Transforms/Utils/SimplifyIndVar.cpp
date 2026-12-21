@@ -1987,14 +1987,15 @@ Instruction *WidenIV::widenIVUse(WidenIV::NarrowIVDefUse DU,
       if (!WideInc)
         return false;
       // Reuse the IV increment that SCEVExpander created. Recompute flags,
-      // unless the flags for both increments agree and it is safe to use the
-      // ones from the original inc. In that case, the new use of the wide
-      // increment won't be more poisonous.
+      // unless the original inc has all flags of the wide inc and it is safe to
+      // use the ones from the original inc. In that case, the new use of the
+      // wide increment won't be more poisonous.
       bool NeedToRecomputeFlags =
           !SCEVExpander::canReuseFlagsFromOriginalIVInc(
               OrigPhi, WidePhi, DU.NarrowUse, WideInc) ||
-          DU.NarrowUse->hasNoUnsignedWrap() != WideInc->hasNoUnsignedWrap() ||
-          DU.NarrowUse->hasNoSignedWrap() != WideInc->hasNoSignedWrap();
+          (WideInc->hasNoUnsignedWrap() &&
+           !DU.NarrowUse->hasNoUnsignedWrap()) ||
+          (WideInc->hasNoSignedWrap() && !DU.NarrowUse->hasNoSignedWrap());
       return WideAddRec.first == WideIncExpr &&
              Rewriter.hoistIVInc(WideInc, DU.NarrowUse, NeedToRecomputeFlags);
     };
@@ -2164,8 +2165,10 @@ PHINode *WidenIV::createWideIV(SCEVExpander &Rewriter) {
       // both increments directly increment the corresponding PHI nodes and have
       // the same opcode. It is not safe to re-use the flags from the original
       // increment, if it is more complex and SCEV expansion may have yielded a
-      // more simplified wider increment.
-      if (SCEVExpander::canReuseFlagsFromOriginalIVInc(OrigPhi, WidePhi,
+      // more simplified wider increment. It is also not safe if the expander
+      // reused an IV that has other users, as the flags could make them poison.
+      if (WidePhi->hasOneUse() && WideInc->hasOneUse() &&
+          SCEVExpander::canReuseFlagsFromOriginalIVInc(OrigPhi, WidePhi,
                                                        OrigInc, WideInc) &&
           isa<OverflowingBinaryOperator>(OrigInc) &&
           isa<OverflowingBinaryOperator>(WideInc)) {
