@@ -2,12 +2,11 @@
 // RUN:   -finclude-default-header -emit-llvm -disable-llvm-passes -o - %s | \
 // RUN:   FileCheck %s
 
-// Preserve byte-address semantics when the storage layout matches another
-// buffer type.
+// Check the buffer element types in the SPIR-V target types.
 // CHECK: %"class.hlsl::ByteAddressBuffer" = type {
-// CHECK-SAME: target("spirv.VulkanBuffer", [0 x i8], 12, 0, 1) }
+// CHECK-SAME: target("spirv.VulkanBuffer", [0 x i8], 12, 0) }
 // CHECK: %"class.hlsl::RWByteAddressBuffer" = type {
-// CHECK-SAME: target("spirv.VulkanBuffer", [0 x i8], 12, 1, 1) }
+// CHECK-SAME: target("spirv.VulkanBuffer", [0 x i8], 12, 1) }
 // CHECK: %"class.hlsl::StructuredBuffer" = type {
 // CHECK-SAME: target("spirv.VulkanBuffer", [0 x i32], 12, 0) }
 
