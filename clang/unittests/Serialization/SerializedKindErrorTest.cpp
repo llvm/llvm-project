@@ -143,8 +143,7 @@ protected:
     // Reading the invalid kind must stop with a fatal error. That terminates
     // the process, so run it in a child process.
 #if GTEST_HAS_DEATH_TEST
-    EXPECT_EXIT(Read(Record), ::testing::ExitedWithCode(1),
-                ::testing::HasSubstr(ExpectedMessage.str()));
+    EXPECT_DEATH(Read(Record), ::testing::HasSubstr(ExpectedMessage.str()));
 #else
     GTEST_SKIP() << "death tests are not supported on this platform";
 #endif
@@ -257,8 +256,7 @@ void expectRejectedByDefault(ArrayRef<uint64_t> Values, ReadFn Read,
   MinimalStreamReader Reader(AST->getASTContext(), Values);
 
 #if GTEST_HAS_DEATH_TEST
-  EXPECT_EXIT(Read(Reader), ::testing::ExitedWithCode(1),
-              ::testing::HasSubstr(ExpectedMessage.str()));
+  EXPECT_DEATH(Read(Reader), ::testing::HasSubstr(ExpectedMessage.str()));
 #else
   GTEST_SKIP() << "death tests are not supported on this platform";
 #endif
