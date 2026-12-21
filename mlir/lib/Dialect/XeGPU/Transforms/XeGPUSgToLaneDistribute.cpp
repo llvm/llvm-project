@@ -1670,21 +1670,20 @@ struct SgToLaneVectorInsert : public OpConversionPattern<vector::InsertOp> {
 };
 
 /// Redistributes `src` for a `convert_layout` that changes only the
-/// `lane_layout` along the outer (distributed) dimension, shrinking it from
+/// `lane_layout` along `shrinkDim`, shrinking it from
 /// `currentLaneNum` to `targetLaneNum` lanes (a partial-subgroup
 /// distribution). Each target lane gathers two source fragments and combines
-/// them along the outer dimension. Both layouts must have lane ID stride 1
+/// them along that dimension. Both layouts must have lane ID stride 1
 /// along that dimension.
 ///
 /// Only halving the lane count (a factor of two) is currently supported.
 /// Returns the redistributed value on success, or failure if `src` cannot be
-/// shuffled (e.g. it is not a rank-2 vector or its bit width is not a multiple
-/// of 32).
+/// shuffled (e.g. it is not a rank-2 vector).
 static FailureOr<Value>
 shuffleDataAsLaneLayoutChange(ConversionPatternRewriter &rewriter, Location loc,
-                              Value src, int64_t currentLaneNum,
-                              int64_t targetLaneNum, int64_t laneDataDim0,
-                              int64_t subgroupSize) {
+                              Value src, int64_t shrinkDim,
+                              int64_t currentLaneNum, int64_t targetLaneNum,
+                              int64_t laneDataShrinkDim, int64_t subgroupSize) {
   VectorType srcTy = dyn_cast<VectorType>(src.getType());
   if (!srcTy || srcTy.getRank() != 2)
     return failure();
@@ -1693,14 +1692,20 @@ shuffleDataAsLaneLayoutChange(ConversionPatternRewriter &rewriter, Location loc,
       currentLaneNum > subgroupSize)
     return failure();
   // The fragment must be a whole number of per-lane runs.
-  int64_t srcOuter = srcTy.getShape()[0];
-  if (laneDataDim0 <= 0 || srcOuter % laneDataDim0 != 0)
+  int64_t srcExtent = srcTy.getDimSize(shrinkDim);
+  if (laneDataShrinkDim <= 0 || srcExtent % laneDataShrinkDim != 0)
     return failure();
-  // gpu.shuffle operates on i32, so the data must be a multiple of 32 bits.
-  int64_t vectorBitWidth =
-      srcTy.getNumElements() * srcTy.getElementTypeBitWidth();
-  if (vectorBitWidth % 32 != 0)
+
+  Type elemTy = srcTy.getElementType();
+  int64_t elemBits = srcTy.getElementTypeBitWidth();
+  int64_t numElements = srcTy.getNumElements();
+  // Shuffle whole i32 words. Pad with the zero bit pattern if needed, then
+  // discard the padding after each gather.
+  int64_t paddedBits = llvm::alignTo(numElements * elemBits, 32);
+  if (paddedBits % elemBits != 0)
     return failure();
+  int64_t paddedElements = paddedBits / elemBits;
+  bool needsPadding = paddedElements != numElements;
 
   // With unit ID stride, lane l owns target coordinate r = l % targetLaneNum.
   // Gather from r and r + targetLaneNum in every lane, including lanes that
@@ -1718,17 +1723,25 @@ shuffleDataAsLaneLayoutChange(ConversionPatternRewriter &rewriter, Location loc,
       arith::ConstantIntOp::create(rewriter, loc, shuffleElemTy, subgroupSize);
 
   // Shuffle each fragment as a bundle of i32 words.
-  int64_t numShuffles = vectorBitWidth / 32;
+  int64_t numShuffles = paddedBits / 32;
   VectorType shuffleBundleTy = VectorType::get({numShuffles}, shuffleElemTy);
   Value zero = arith::ConstantOp::create(
       rewriter, loc,
       DenseElementsAttr::get(shuffleBundleTy,
                              IntegerAttr::get(shuffleElemTy, 0)));
-  VectorType flatSrcTy =
-      VectorType::get({srcTy.getNumElements()}, srcTy.getElementType());
+  VectorType flatSrcTy = VectorType::get({numElements}, elemTy);
+  VectorType paddedTy = VectorType::get({paddedElements}, elemTy);
   Value flatSrc = vector::ShapeCastOp::create(rewriter, loc, flatSrcTy, src);
+  Value padded = flatSrc;
+  if (needsPadding) {
+    Value padding = arith::ConstantOp::create(rewriter, loc, paddedTy,
+                                              rewriter.getZeroAttr(paddedTy));
+    padded = vector::InsertStridedSliceOp::create(rewriter, loc, flatSrc,
+                                                  padding, ArrayRef<int64_t>{0},
+                                                  ArrayRef<int64_t>{1});
+  }
   Value shuffleBundle =
-      vector::BitCastOp::create(rewriter, loc, shuffleBundleTy, flatSrc);
+      vector::BitCastOp::create(rewriter, loc, shuffleBundleTy, padded);
   auto shuffleWord = [&](Value word, Value fromLane) {
     return gpu::ShuffleOp::create(rewriter, loc, word, fromLane, width,
                                   gpu::ShuffleMode::IDX)
@@ -1744,24 +1757,50 @@ shuffleDataAsLaneLayoutChange(ConversionPatternRewriter &rewriter, Location loc,
         vector::InsertOp::create(rewriter, loc, highWord, highBundle, i);
   }
   auto unpack = [&](Value bundle) -> Value {
-    Value flat = vector::BitCastOp::create(rewriter, loc, flatSrcTy, bundle);
+    Value flat = vector::BitCastOp::create(rewriter, loc, paddedTy, bundle);
+    if (needsPadding)
+      flat = vector::ExtractStridedSliceOp::create(
+          rewriter, loc, flat, ArrayRef<int64_t>{0},
+          ArrayRef<int64_t>{numElements}, ArrayRef<int64_t>{1});
     return vector::ShapeCastOp::create(rewriter, loc, srcTy, flat);
   };
   Value low = unpack(lowBundle);
   Value high = unpack(highBundle);
 
-  // Each source distribution unit splits into two target units. Take one
-  // lane_data-sized run from each half before advancing to the next source
-  // unit. The high fragment's rows follow the low fragment in shuffle indices.
-  SmallVector<int64_t> indices;
-  indices.reserve(srcOuter * 2);
-  for (int64_t run = 0; run < srcOuter; run += laneDataDim0) {
-    for (int64_t row = run; row < run + laneDataDim0; ++row)
-      indices.push_back(row);
-    for (int64_t row = run; row < run + laneDataDim0; ++row)
-      indices.push_back(srcOuter + row);
+  // Each source distribution unit splits into two target units. Interleave
+  // lane_data-sized runs from the low and high fragments in either dimension.
+  if (shrinkDim == 0) {
+    SmallVector<int64_t> indices;
+    indices.reserve(srcExtent * 2);
+    for (int64_t run = 0; run < srcExtent; run += laneDataShrinkDim) {
+      for (int64_t i = run; i < run + laneDataShrinkDim; ++i)
+        indices.push_back(i);
+      for (int64_t i = run; i < run + laneDataShrinkDim; ++i)
+        indices.push_back(srcExtent + i);
+    }
+    return vector::ShuffleOp::create(rewriter, loc, low, high, indices)
+        .getResult();
   }
-  Value res = vector::ShuffleOp::create(rewriter, loc, low, high, indices);
+
+  // vector.shuffle only selects along dim 0, so place the inner runs as slices.
+  int64_t rows = srcTy.getDimSize(0);
+  VectorType resTy = VectorType::get({rows, srcExtent * 2}, elemTy);
+  Value res = arith::ConstantOp::create(rewriter, loc, resTy,
+                                        rewriter.getZeroAttr(resTy));
+  constexpr int64_t strides[] = {1, 1};
+  for (int64_t run = 0; run < srcExtent; run += laneDataShrinkDim) {
+    Value lowRun = vector::ExtractStridedSliceOp::create(
+        rewriter, loc, low, ArrayRef<int64_t>{0, run},
+        ArrayRef<int64_t>{rows, laneDataShrinkDim}, strides);
+    Value highRun = vector::ExtractStridedSliceOp::create(
+        rewriter, loc, high, ArrayRef<int64_t>{0, run},
+        ArrayRef<int64_t>{rows, laneDataShrinkDim}, strides);
+    res = vector::InsertStridedSliceOp::create(
+        rewriter, loc, lowRun, res, ArrayRef<int64_t>{0, run * 2}, strides);
+    res = vector::InsertStridedSliceOp::create(
+        rewriter, loc, highRun, res,
+        ArrayRef<int64_t>{0, run * 2 + laneDataShrinkDim}, strides);
+  }
   return res;
 }
 
@@ -1894,19 +1933,10 @@ struct SgToLaneConvertLayout
     SmallVector<int64_t> targetIdStrides =
         targetLayout.getIdStrides(xegpu::LayoutKind::Lane);
 
-    // Handle the special case where the conversion redistributes a value
-    // across a fraction of the subgroup: the lane_layout shrinks along the
-    // outer (distributed) dimension while lane_data stays the same. Only a
-    // pure outer-dimension lane_layout change is supported, so the inner
-    // lane_layout must be unit (making the outer dim the only distributed one)
-    // and the outer lane_layout must be genuinely distributed (> 1), which
-    // also rules out the degenerate [1, 1] layout.
-    //
-    // The lowering assumes lane `l` owns row `l % lane_layout[0]`, i.e. that
-    // the outer dim has id stride 1 in both layouts.
+    // Shuffle a partial-subgroup conversion when only one dimension is
+    // distributed and shrinks with unit lane ID stride in both layouts.
     if (inputLayout.getRank() == 2 && targetLayout.getRank() == 2 &&
-        inputIdStrides.size() == 2 && targetIdStrides.size() == 2 &&
-        inputIdStrides[0] == 1 && targetIdStrides[0] == 1) {
+        inputIdStrides.size() == 2 && targetIdStrides.size() == 2) {
       auto laneLayout = inputLayout.getEffectiveLaneLayoutAsInt();
       auto targetLaneLayout = targetLayout.getEffectiveLaneLayoutAsInt();
       auto laneData = inputLayout.getEffectiveLaneDataAsInt();
@@ -1914,15 +1944,20 @@ struct SgToLaneConvertLayout
       const auto *uArch =
           xegpu::uArch::getUArch(xegpu::getChipStr(op).value_or(""));
       if (uArch && laneLayout.size() == 2 && targetLaneLayout.size() == 2 &&
-          laneData.size() == 2 && laneData == targetLaneData &&
-          laneLayout[1] == 1 && targetLaneLayout[1] == 1 && laneLayout[0] > 1 &&
-          laneLayout[0] != targetLaneLayout[0]) {
-        FailureOr<Value> res = shuffleDataAsLaneLayoutChange(
-            rewriter, op.getLoc(), adaptor.getSource(), laneLayout[0],
-            targetLaneLayout[0], laneData[0], uArch->getSubgroupSize());
-        if (succeeded(res)) {
-          rewriter.replaceOp(op, *res);
-          return success();
+          laneData.size() == 2 && laneData == targetLaneData) {
+        for (int64_t dim : {0, 1}) {
+          int64_t otherDim = 1 - dim;
+          if (laneLayout[otherDim] != 1 || targetLaneLayout[otherDim] != 1 ||
+              inputIdStrides[dim] != 1 || targetIdStrides[dim] != 1 ||
+              laneLayout[dim] <= targetLaneLayout[dim])
+            continue;
+          FailureOr<Value> res = shuffleDataAsLaneLayoutChange(
+              rewriter, op.getLoc(), adaptor.getSource(), dim, laneLayout[dim],
+              targetLaneLayout[dim], laneData[dim], uArch->getSubgroupSize());
+          if (succeeded(res)) {
+            rewriter.replaceOp(op, *res);
+            return success();
+          }
         }
       }
     }

@@ -1979,3 +1979,74 @@ gpu.func @convert_layout_partial_subgroup_two_runs() {
   gpu.return
 }
 }
+
+// -----
+
+gpu.module @xevm_module {
+// Pad each 16-bit fragment for the two indexed i32 gathers, then remove
+// the padding from both fragments before combining them.
+// CHECK-LABEL: gpu.func @convert_layout_partial_subgroup_narrow_fragment
+// CHECK: vector.insert_strided_slice {{.*}} : vector<2xf8E8M0FNU> into vector<4xf8E8M0FNU>
+// CHECK: vector.bitcast {{.*}} : vector<4xf8E8M0FNU> to vector<1xi32>
+// CHECK-COUNT-2: gpu.shuffle idx
+// CHECK: vector.extract_strided_slice {{.*}} offsets = [0], sizes = [2], strides = [1]
+// CHECK: %[[LOW:.*]] = vector.shape_cast {{.*}} : vector<2xf8E8M0FNU> to vector<1x2xf8E8M0FNU>
+// CHECK: vector.extract_strided_slice {{.*}} offsets = [0], sizes = [2], strides = [1]
+// CHECK: %[[HIGH:.*]] = vector.shape_cast {{.*}} : vector<2xf8E8M0FNU> to vector<1x2xf8E8M0FNU>
+// CHECK: vector.shuffle %[[LOW]], %[[HIGH]] [0, 1]
+gpu.func @convert_layout_partial_subgroup_narrow_fragment() {
+  %src = "test.some_op"() : () -> vector<16x2xf8E8M0FNU>
+  %cvt = xegpu.convert_layout %src <{
+    input_layout = #xegpu.layout<lane_layout = [16, 1], lane_data = [1, 1]>,
+    target_layout = #xegpu.layout<lane_layout = [8, 1], lane_data = [1, 1]>
+  }> : vector<16x2xf8E8M0FNU>
+  gpu.return
+}
+}
+
+// -----
+
+gpu.module @xevm_module {
+// The inner dimension has two distribution units. Interleave one column
+// from the low and high fragments of each unit, giving [lo0, hi0, lo1, hi1].
+// CHECK-LABEL: gpu.func @convert_layout_partial_subgroup_inner_dim
+// CHECK-COUNT-2: gpu.shuffle idx
+// CHECK: %[[LOW:.*]] = vector.shape_cast {{.*}} : vector<4xf8E8M0FNU> to vector<2x2xf8E8M0FNU>
+// CHECK: %[[HIGH:.*]] = vector.shape_cast {{.*}} : vector<4xf8E8M0FNU> to vector<2x2xf8E8M0FNU>
+// CHECK: %[[LO0:.*]] = vector.extract_strided_slice %[[LOW]] offsets = [0, 0], sizes = [2, 1]
+// CHECK: %[[HI0:.*]] = vector.extract_strided_slice %[[HIGH]] offsets = [0, 0], sizes = [2, 1]
+// CHECK: %[[R0:.*]] = vector.insert_strided_slice %[[LO0]], %{{.*}} offsets = [0, 0]
+// CHECK: %[[R1:.*]] = vector.insert_strided_slice %[[HI0]], %[[R0]] offsets = [0, 1]
+// CHECK: %[[LO1:.*]] = vector.extract_strided_slice %[[LOW]] offsets = [0, 1], sizes = [2, 1]
+// CHECK: %[[HI1:.*]] = vector.extract_strided_slice %[[HIGH]] offsets = [0, 1], sizes = [2, 1]
+// CHECK: %[[R2:.*]] = vector.insert_strided_slice %[[LO1]], %[[R1]] offsets = [0, 2]
+// CHECK: vector.insert_strided_slice %[[HI1]], %[[R2]] offsets = [0, 3]
+gpu.func @convert_layout_partial_subgroup_inner_dim() {
+  %src = "test.some_op"() : () -> vector<2x32xf8E8M0FNU>
+  %cvt = xegpu.convert_layout %src <{
+    input_layout = #xegpu.layout<lane_layout = [1, 16], lane_data = [1, 1]>,
+    target_layout = #xegpu.layout<lane_layout = [1, 8], lane_data = [1, 1]>
+  }> : vector<2x32xf8E8M0FNU>
+  gpu.return
+}
+}
+
+// -----
+
+gpu.module @xevm_module {
+// A fourfold shrink still falls back to SLM when the block size is known.
+// CHECK-LABEL: gpu.func @convert_layout_quarter_shrink_via_slm
+// CHECK: memref.alloca() : memref<{{[0-9]+}}xi8, 3>
+// CHECK: xegpu.store_matrix
+// CHECK: xegpu.fence memory_kind = slm
+// CHECK: xegpu.load_matrix
+gpu.func @convert_layout_quarter_shrink_via_slm()
+    kernel attributes {known_block_size = array<i32: 16, 1, 1>} {
+  %src = arith.constant dense<1.0> : vector<16x4xf8E8M0FNU>
+  %cvt = xegpu.convert_layout %src <{
+    input_layout = #xegpu.layout<lane_layout = [16, 1], lane_data = [1, 1]>,
+    target_layout = #xegpu.layout<lane_layout = [4, 1], lane_data = [1, 1]>
+  }> : vector<16x4xf8E8M0FNU>
+  gpu.return
+}
+}
