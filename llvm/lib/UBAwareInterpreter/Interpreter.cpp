@@ -1157,15 +1157,7 @@ public:
     reportImmediateUB() << "Unreachable code.";
   }
 
-  void visitCallBrInst(CallBrInst &CI) {
-    if (isNoopInlineAsm(CI.getCalledOperand(), CI.getType())) {
-      jumpTo(CI, CI.getDefaultDest());
-      return;
-    }
-
-    Handler.onUnrecognizedInstruction(CI);
-    setFailed();
-  }
+  void visitCallBrInst(CallBrInst &CI) { enterCall(CI); }
 
   void visitIndirectBrInst(IndirectBrInst &IBI) {
     auto &Target = getValue(IBI.getAddress());
@@ -1230,6 +1222,8 @@ public:
 
     if (auto *II = dyn_cast<InvokeInst>(&CB))
       jumpTo(*II, II->getNormalDest());
+    else if (auto *CBI = dyn_cast<CallBrInst>(&CB))
+      jumpTo(*CBI, CBI->getDefaultDest());
     else if (CurrentFrame->State == FrameState::Pending)
       ++CurrentFrame->PC;
   }
@@ -2660,29 +2654,10 @@ public:
 
   void enterCall(CallBase &CB) {
     Function *Callee = CB.getCalledFunction();
-    // TODO: handle initializes
-    auto &CalleeArgs = CurrentFrame->CalleeArgs;
-    assert(CalleeArgs.empty() &&
-           "Forgot to call returnFromCallee before entering a new call.");
-    for (Value *Arg : CB.args())
-      CalleeArgs.push_back(getValue(Arg));
+    InlineAsm *Asm = dyn_cast<InlineAsm>(CB.getCalledOperand());
 
-    if (!Callee) {
-      Value *CalledOperand = CB.getCalledOperand();
-      if (isNoopInlineAsm(CalledOperand, CB.getType())) {
-        CurrentFrame->ResolvedCallee = nullptr;
-        CurrentFrame->CalleeRetVal = AnyValue();
-        returnFromCallee();
-        return;
-      }
-
-      if (isa<InlineAsm>(CalledOperand)) {
-        Handler.onUnrecognizedInstruction(CB);
-        setFailed();
-        return;
-      }
-
-      auto &CalleeVal = getValue(CalledOperand);
+    if (!Callee && !Asm) {
+      auto &CalleeVal = getValue(CB.getCalledOperand());
       if (CalleeVal.isPoison()) {
         reportImmediateUB() << "Indirect call through poison function pointer.";
         return;
@@ -2702,16 +2677,28 @@ public:
       }
     }
 
-    assert(Callee && "Expected a resolved callee function.");
-    assert(
-        Callee->getFunctionType() == CB.getFunctionType() &&
-        "Expected the callee function type to match the call site signature.");
-    if (!Callee->isIntrinsic() &&
-        Callee->getCallingConv() != CB.getCallingConv()) {
-      reportImmediateUB()
-          << "Mismatched calling convention between callee and callsite.";
-      return;
+    if (Callee) {
+      assert(Callee->getFunctionType() == CB.getFunctionType() &&
+             "Expected the callee function type to match the call site "
+             "signature.");
+      if (!Callee->isIntrinsic() &&
+          Callee->getCallingConv() != CB.getCallingConv()) {
+        reportImmediateUB()
+            << "Mismatched calling convention between callee and callsite.";
+        return;
+      }
     }
+
+    // TODO: handle initializes
+    auto &CalleeArgs = CurrentFrame->CalleeArgs;
+    assert(CalleeArgs.empty() &&
+           "Forgot to call returnFromCallee before entering a new call.");
+    for (Value *Arg : CB.args())
+      CalleeArgs.push_back(getValue(Arg));
+
+    auto GetCalleeParamAttrs = [Callee](unsigned I) {
+      return Callee ? Callee->getAttributes().getParamAttrs(I) : AttributeSet();
+    };
 
     // Copy byval arguments before marking caller stack objects inaccessible on
     // tail calls.
@@ -2722,7 +2709,7 @@ public:
       // CallBase::paramHasAttr also checks parameter attributes at known
       // callee. We do it explicitly to avoid duplication.
       AttributeSet AttrsAtCallSite = CB.getParamAttributes(I);
-      AttributeSet AttrsAtCallee = Callee->getAttributes().getParamAttrs(I);
+      AttributeSet AttrsAtCallee = GetCalleeParamAttrs(I);
 
       if (ArgTy->isPointerTy()) {
         auto *ByValTy = AttrsAtCallSite.getByValType();
@@ -2793,13 +2780,28 @@ public:
       Type *ArgTy = Arg->getType();
       AnyValue &ArgVal = CalleeArgs[I];
       AttributeSet AttrsAtCallSite = CB.getParamAttributes(I);
-      AttributeSet AttrsAtCallee = Callee->getAttributes().getParamAttrs(I);
+      AttributeSet AttrsAtCallee = GetCalleeParamAttrs(I);
       handleAttributes(ArgTy, ArgVal, AttrsAtCallSite, AttrsAtCallee);
     }
     if (hasProgramExited())
       return;
 
     CurrentFrame->ResolvedCallee = Callee;
+    if (Asm) {
+      if (isNoopInlineAsm(Asm, CB.getType())) {
+        // TODO: Compute the result from the tied input operands in CalleeArgs
+        // instead of returning an empty value.
+        CurrentFrame->CalleeRetVal = AnyValue();
+        returnFromCallee();
+        return;
+      }
+
+      // TODO: Give external handlers a chance to handle unrecognized inline
+      // asm before failing.
+      Handler.onUnrecognizedInstruction(CB);
+      setFailed();
+      return;
+    }
     ArrayRef<AnyValue> Args = CalleeArgs;
     if (Function *Oracle = getSpeculativeLoadOracle(CB)) {
       Args = Args.drop_front(3);
