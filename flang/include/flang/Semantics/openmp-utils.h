@@ -126,6 +126,9 @@ bool IsArrayElement(const parser::OmpObject &object, SemanticsContext *semaCtx);
 
 const Symbol *GetHostSymbol(const Symbol &sym);
 
+llvm::ArrayRef<llvm::StringRef> GetAllowedReductionFunctions();
+bool IsAllowedReductionFunction(llvm::StringRef name);
+
 // Could a value of type "actual" be passed to a function taking the type
 // of "formal". This is not symmetric.
 bool IsTypeCompatible(const DeclTypeSpec &formal, const DeclTypeSpec &actual);
@@ -390,6 +393,10 @@ struct OmpErrorArgs {
 OmpErrorArgs GetErrorDirectiveArgs(
     const parser::OmpDirectiveSpecification &spec);
 OmpErrorArgs GetErrorDirectiveArgs(const parser::OmpErrorDirective &errDir);
+
+bool IsExecutableDirective(const parser::OmpDirectiveSpecification &spec);
+bool IsActiveNoOpenMPAssumption(
+    const parser::OmpDirectiveSpecification &spec, SemanticsContext &context);
 
 inline bool IsDoConcurrentLegal(llvm::omp::Version version) {
   // DO CONCURRENT is allowed (as an alternative to a Canonical Loop Nest)

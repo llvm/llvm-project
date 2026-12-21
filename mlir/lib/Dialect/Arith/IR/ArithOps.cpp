@@ -1412,14 +1412,15 @@ OpFoldResult arith::FlushDenormalsOp::fold(FoldAdaptor adaptor) {
 //===----------------------------------------------------------------------===//
 
 OpFoldResult arith::AddFOp::fold(FoldAdaptor adaptor) {
-  // addf(x, -0) -> x
-  if (matchPattern(adaptor.getRhs(), m_NegZeroFloat()))
+  auto rm = getRoundingmode();
+  // Under downward rounding, +0 + -0 is -0.
+  if (rm != RoundingMode::downward &&
+      matchPattern(adaptor.getRhs(), m_NegZeroFloat()))
     return getLhs();
-  if (matchPattern(adaptor.getRhs(), m_PosZeroFloat()) &&
-      bitEnumContainsAll(adaptor.getFastmath(), FastMathFlags::nsz))
+  if (bitEnumContainsAll(adaptor.getFastmath(), FastMathFlags::nsz) &&
+      matchPattern(adaptor.getRhs(), m_AnyZeroFloat()))
     return getLhs();
 
-  auto rm = getRoundingmode();
   return constFoldBinaryOp<FloatAttr>(
       adaptor.getOperands(), [rm](const APFloat &a, const APFloat &b) {
         APFloat result(a);
@@ -1438,14 +1439,15 @@ void arith::AddFOp::getCanonicalizationPatterns(RewritePatternSet &patterns,
 //===----------------------------------------------------------------------===//
 
 OpFoldResult arith::SubFOp::fold(FoldAdaptor adaptor) {
-  // subf(x, +0) -> x
-  if (matchPattern(adaptor.getRhs(), m_PosZeroFloat()))
+  auto rm = getRoundingmode();
+  // Under downward rounding, +0 - +0 is -0.
+  if (rm != RoundingMode::downward &&
+      matchPattern(adaptor.getRhs(), m_PosZeroFloat()))
     return getLhs();
-  if (matchPattern(adaptor.getRhs(), m_NegZeroFloat()) &&
-      bitEnumContainsAll(adaptor.getFastmath(), FastMathFlags::nsz))
+  if (bitEnumContainsAll(adaptor.getFastmath(), FastMathFlags::nsz) &&
+      matchPattern(adaptor.getRhs(), m_AnyZeroFloat()))
     return getLhs();
 
-  auto rm = getRoundingmode();
   return constFoldBinaryOpConditional<FloatAttr>(
       adaptor.getOperands(),
       [rm](const APFloat &a, const APFloat &b) -> std::optional<APFloat> {
@@ -2831,6 +2833,46 @@ bool mlir::arith::applyCmpPredicate(arith::CmpFPredicate predicate,
   llvm_unreachable("unknown cmpf predicate kind");
 }
 
+/// Folds a comparison whose result is implied by its `nnan` and `ninf`
+/// fast-math flags e.g. cmpf oeq, %x, %inf fastmath<ninf> -> false
+static std::optional<bool> foldCmpFUsingFastMathFlags(CmpFPredicate predicate,
+                                                      FastMathFlags fmf,
+                                                      Attribute lhsAttr,
+                                                      Attribute rhsAttr) {
+  bool noNaNs = bitEnumContainsAll(fmf, FastMathFlags::nnan);
+  bool noInfs = bitEnumContainsAll(fmf, FastMathFlags::ninf);
+
+  // ord and uno only test whether either operand is NaN.
+  if (noNaNs && predicate == CmpFPredicate::ORD)
+    return true;
+  if (noNaNs && predicate == CmpFPredicate::UNO)
+    return false;
+
+  if (!noInfs)
+    return std::nullopt;
+
+  // Look for a comparison against an infinity.
+  APFloat inf(0.0);
+  bool infIsRhs =
+      matchPattern(rhsAttr, m_ConstantFloat(&inf)) && inf.isInfinity();
+  if (!infIsRhs &&
+      !(matchPattern(lhsAttr, m_ConstantFloat(&inf)) && inf.isInfinity()))
+    return std::nullopt;
+
+  // With ninf, the other operand is either finite or NaN.
+  APFloat finite = APFloat::getZero(inf.getSemantics());
+  bool finiteResult = infIsRhs ? applyCmpPredicate(predicate, finite, inf)
+                               : applyCmpPredicate(predicate, inf, finite);
+  if (noNaNs)
+    return finiteResult;
+
+  // Only fold if the result is the same for finite and NaN.
+  APFloat nan = APFloat::getNaN(inf.getSemantics());
+  if (applyCmpPredicate(predicate, nan, inf) != finiteResult)
+    return std::nullopt;
+  return finiteResult;
+}
+
 OpFoldResult arith::CmpFOp::fold(FoldAdaptor adaptor) {
   auto lhs = dyn_cast_if_present<FloatAttr>(adaptor.getLhs());
   auto rhs = dyn_cast_if_present<FloatAttr>(adaptor.getRhs());
@@ -2841,8 +2883,12 @@ OpFoldResult arith::CmpFOp::fold(FoldAdaptor adaptor) {
   if (rhs && rhs.getValue().isNaN())
     lhs = rhs;
 
-  if (!lhs || !rhs)
+  if (!lhs || !rhs) {
+    if (std::optional<bool> val = foldCmpFUsingFastMathFlags(
+            getPredicate(), getFastmath(), adaptor.getLhs(), adaptor.getRhs()))
+      return getBoolAttribute(getType(), *val);
     return {};
+  }
 
   auto val = applyCmpPredicate(getPredicate(), lhs.getValue(), rhs.getValue());
   return BoolAttr::get(getContext(), val);

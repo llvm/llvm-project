@@ -844,9 +844,11 @@ define ptr @div_v4i32_postdec(ptr %p, ptr %q) {
 ; CHECK-SD-NEXT:    udiv w10, w10, w11
 ; CHECK-SD-NEXT:    ldr w11, [x0, #4]
 ; CHECK-SD-NEXT:    udiv w11, w11, w14
+; CHECK-SD-NEXT:    str w10, [x0, #8]
+; CHECK-SD-NEXT:    sub x0, x0, #16
 ; CHECK-SD-NEXT:    udiv w12, w13, w12
-; CHECK-SD-NEXT:    stp w9, w11, [x0], #-16
-; CHECK-SD-NEXT:    stp w10, w12, [x8, #8]
+; CHECK-SD-NEXT:    stp w9, w11, [x8]
+; CHECK-SD-NEXT:    str w12, [x8, #12]
 ; CHECK-SD-NEXT:    ret
 ;
 ; CHECK-GI-LABEL: div_v4i32_postdec:
@@ -884,13 +886,13 @@ define void @f(ptr %p) {
 ; CHECK-SD:       // %bb.0:
 ; CHECK-SD-NEXT:    movi d0, #0000000000000000
 ; CHECK-SD-NEXT:    movi v1.2d, #0000000000000000
+; CHECK-SD-NEXT:    str xzr, [x0, #48]
 ; CHECK-SD-NEXT:    movi v2.2d, #0000000000000000
 ; CHECK-SD-NEXT:    fmov x8, d0
 ; CHECK-SD-NEXT:    mov v1.d[1], x8
 ; CHECK-SD-NEXT:    mov v2.d[1], x8
 ; CHECK-SD-NEXT:    str q1, [x0]
 ; CHECK-SD-NEXT:    stur q2, [x0, #24]
-; CHECK-SD-NEXT:    str xzr, [x0, #48]
 ; CHECK-SD-NEXT:    ret
 ;
 ; CHECK-GI-LABEL: f:

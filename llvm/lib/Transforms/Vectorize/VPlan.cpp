@@ -74,20 +74,6 @@ raw_ostream &llvm::operator<<(raw_ostream &OS, const VPRecipeBase &R) {
 }
 #endif
 
-Value *VPLane::getAsRuntimeExpr(IRBuilderBase &Builder,
-                                const ElementCount &VF) const {
-  switch (LaneKind) {
-  case VPLane::Kind::ScalableLast:
-    // Lane = RuntimeVF - VF.getKnownMinValue() + Lane
-    return Builder.CreateSub(
-        Builder.CreateElementCount(Builder.getInt32Ty(), VF),
-        Builder.getInt32(VF.getKnownMinValue() - Lane));
-  case VPLane::Kind::First:
-    return Builder.getInt64(Lane);
-  }
-  llvm_unreachable("Unknown lane kind");
-}
-
 #if !defined(NDEBUG) || defined(LLVM_ENABLE_DUMP)
 void VPValue::print(raw_ostream &OS, VPSlotTracker &SlotTracker) const {
   if (const VPRecipeBase *R = getDefiningRecipe())
@@ -214,14 +200,6 @@ VPBlockBase *VPBlockBase::getEnclosingBlockWithSuccessors() {
   return Parent->getEnclosingBlockWithSuccessors();
 }
 
-VPBlockBase *VPBlockBase::getEnclosingBlockWithPredecessors() {
-  if (!Predecessors.empty() || !Parent)
-    return this;
-  assert(Parent->getEntry() == this &&
-         "Block w/o predecessors not the entry of its parent.");
-  return Parent->getEnclosingBlockWithPredecessors();
-}
-
 VPBasicBlock::iterator VPBasicBlock::getFirstNonPhi() {
   iterator It = begin();
   while (It != end() && It->isPhi())
@@ -237,36 +215,22 @@ VPTransformState::VPTransformState(const TargetTransformInfo *TTI,
     : TTI(TTI), VF(VF), CFG(DT), LI(LI), AC(AC), Builder(Builder), Plan(Plan),
       CurrentParentLoop(CurrentParentLoop), VPDT(*Plan) {}
 
-Value *VPTransformState::get(const VPValue *Def, const VPLane &Lane) {
-  assert(!isa<VPRegionValue>(Def) &&
-         "VPRegionValue must be materialized before VPTransformState::get");
-  assert(Lane.isFirstLane() &&
-         "extracts of non-first lanes must be modeled explicitly");
-  if (isa<VPIRValue, VPSymbolicValue>(Def))
-    return Def->getUnderlyingValue();
-
-  if (hasScalarValue(Def, Lane))
-    return Data.VPV2Scalars[Def][Lane.mapToCacheIndex(VF)];
-
-  assert(hasVectorValue(Def));
-  auto *VecPart = Data.VPV2Vector[Def];
-  if (!VecPart->getType()->isVectorTy())
-    return VecPart;
-  // TODO: Cache created scalar values.
-  return Builder.CreateExtractElement(VecPart, Builder.getInt64(0));
-}
-
 Value *VPTransformState::get(const VPValue *Def, bool NeedsSingleScalar) {
   assert(!isa<VPRegionValue>(Def) &&
          "VPRegionValue must be materialized before VPTransformState::get");
   if (NeedsSingleScalar) {
-    assert((VF.isScalar() || isa<VPIRValue, VPSymbolicValue>(Def) ||
-            hasVectorValue(Def) || !vputils::onlyFirstLaneUsed(Def) ||
-            (hasScalarValue(Def, VPLane(0)) &&
-             Data.VPV2Scalars[Def].size() == 1)) &&
-           "Trying to access a single scalar per part but has multiple scalars "
-           "per part.");
-    return get(Def, VPLane(0));
+    if (isa<VPIRValue, VPSymbolicValue>(Def))
+      return Def->getUnderlyingValue();
+
+    if (Value *V = Data.VPV2Scalars.lookup(Def))
+      return V;
+
+    assert(hasVectorValue(Def));
+    auto *VecPart = Data.VPV2Vector[Def];
+    if (!VecPart->getType()->isVectorTy())
+      return VecPart;
+    // TODO: Cache created scalar values.
+    return Builder.CreateExtractElement(VecPart, Builder.getInt64(0));
   }
 
   // If Values have been set for this Def return the one relevant for \p Part.
@@ -281,7 +245,7 @@ Value *VPTransformState::get(const VPValue *Def, bool NeedsSingleScalar) {
     return Shuf;
   };
 
-  Value *ScalarValue = get(Def, VPLane(0));
+  Value *ScalarValue = get(Def, /*NeedsSingleScalar=*/true);
   IRBuilderBase::InsertPointGuard Guard(Builder);
   if (auto *ScalarInst = dyn_cast<Instruction>(ScalarValue))
     // Insert the broadcast directly after the scalar definition.
@@ -1077,6 +1041,20 @@ bool VPlan::isOuterLoop() const {
                 [](const VPRegionBlock *R) { return !R->isReplicator(); });
 }
 
+ElementCount VPlan::getEffectiveVF(ElementCount VF) const {
+  assert(hasVF(VF) && "VF not in plan");
+  assert(!UF.isMaterialized() && "must be called before unrolling");
+  VPInstruction *CanIVInc =
+      vputils::findCanonicalIVIncrement(const_cast<VPlan &>(*this));
+  assert(CanIVInc && "expected a canonical IV increment");
+  VPValue *Step = CanIVInc->getOperand(1);
+  // Transformations may reduce the number of iterations processed by the loop
+  // region to a single or vscale iterations, independent of VF.
+  if (Step == &UF || match(Step, m_c_Mul(m_VScale(), m_Specific(&UF))))
+    return ElementCount::get(1, VF.isScalable());
+  return VF;
+}
+
 #if !defined(NDEBUG) || defined(LLVM_ENABLE_DUMP)
 void VPlan::printLiveIns(raw_ostream &O) const {
   VPSlotTracker SlotTracker(this);
@@ -1809,12 +1787,9 @@ void LoopVectorizationPlanner::printPlans(raw_ostream &O) {
 
 bool llvm::canConstantBeExtended(const APInt *C, Type *NarrowType,
                                  TTI::PartialReductionExtendKind ExtKind) {
-  APInt TruncatedVal = C->trunc(NarrowType->getScalarSizeInBits());
-  unsigned WideSize = C->getBitWidth();
-  APInt ExtendedVal = ExtKind == TTI::PR_SignExtend
-                          ? TruncatedVal.sext(WideSize)
-                          : TruncatedVal.zext(WideSize);
-  return ExtendedVal == *C;
+  unsigned N = NarrowType->getScalarSizeInBits();
+  assert(N <= C->getBitWidth() && "NarrowType must be narrower than constant");
+  return ExtKind == TTI::PR_SignExtend ? C->isSignedIntN(N) : C->isIntN(N);
 }
 
 TargetTransformInfo::OperandValueInfo
@@ -1862,7 +1837,9 @@ InstructionCost VPCostContext::getScalarizationOverhead(
   for (auto *Op : Operands) {
     if (isa<VPIRValue>(Op) ||
         (!AlwaysIncludeReplicatingR &&
-         isa<VPReplicateRecipe, VPPredInstPHIRecipe>(Op)) ||
+         (isa<VPReplicateRecipe>(Op) ||
+          (isa<VPPredInstPHIRecipe>(Op) &&
+           vputils::onlyScalarValuesOrLanesUsed(Op)))) ||
         (isa<VPReplicateRecipe>(Op) &&
          cast<VPReplicateRecipe>(Op)->getOpcode() == Instruction::Load) ||
         !UniqueOperands.insert(Op).second)

@@ -591,6 +591,14 @@ bool ValueObject::GetSummaryAsCString(TypeSummaryImpl *summary_ptr,
     return true;
   }
 
+  // A reference that the language reports as uninitialized has nothing to
+  // summarize. Report it here, rather than only in ValueObjectPrinter, so that
+  // SB API clients see the same thing as the command line.
+  if (IsUninitializedReference()) {
+    destination = "<uninitialized>";
+    return true;
+  }
+
   // ideally we would like to bail out if passing NULL, but if we do so we end
   // up not providing the summary for function pointers anymore
   if (/*summary_ptr == NULL ||*/ m_flags.m_is_getting_summary)
@@ -1579,7 +1587,8 @@ bool ValueObject::DumpPrintableRepresentation(
     }
 
     case eValueObjectRepresentationStyleType:
-      str = GetTypeName().GetStringRef();
+      strm << GetTypeName();
+      str = strm.GetString();
       break;
 
     case eValueObjectRepresentationStyleName:
@@ -1681,6 +1690,41 @@ std::optional<addr_t> ValueObject::GetStrippedPointerValue(addr_t address) {
   return std::nullopt;
 }
 
+static lldb::addr_space_t GetPointeeAddressSpace(const CompilerType &type) {
+  CompilerType pointee;
+  if (!type.IsPointerOrReferenceType(&pointee))
+    return LLDB_DEFAULT_ADDRESS_SPACE_ID;
+  return pointee.GetTargetAddressSpace().value_or(
+      LLDB_DEFAULT_ADDRESS_SPACE_ID);
+}
+
+ValueObject::AddrAndType
+ValueObject::MapPointerToLoadAddress(AddrAndType pointer) {
+  if (pointer.address == LLDB_INVALID_ADDRESS ||
+      pointer.type != eAddressTypeLoad)
+    return pointer;
+  CompilerType type = GetCompilerType();
+  if (!type.IsPointerOrReferenceType())
+    return pointer;
+  ExecutionContext exe_ctx(GetExecutionContextRef());
+  if (Process *process = exe_ctx.GetProcessPtr()) {
+    llvm::Expected<ProcessAddress> load_addr = process->PointerToLoadAddress(
+        pointer.address, GetPointeeAddressSpace(type));
+    if (load_addr) {
+      // AddrAndType only represents default-space load addresses; reject
+      // addresses in non-default spaces without a flat aperture.
+      pointer.address = load_addr->IsInDefaultAddressSpace()
+                            ? load_addr->GetValue()
+                            : LLDB_INVALID_ADDRESS;
+    } else {
+      LLDB_LOG_ERROR(GetLog(LLDBLog::Types), load_addr.takeError(),
+                     "Unable to map pointer to load address: {0}");
+      pointer.address = LLDB_INVALID_ADDRESS;
+    }
+  }
+  return pointer;
+}
+
 ValueObject::AddrAndType ValueObject::GetPointerValue() {
   if (!UpdateValueIfNeeded(false))
     return {};
@@ -1689,8 +1733,9 @@ ValueObject::AddrAndType ValueObject::GetPointerValue() {
   case Value::ValueType::Invalid:
     return {};
   case Value::ValueType::Scalar:
-    return {m_value.GetScalar().ULongLong(LLDB_INVALID_ADDRESS),
-            GetAddressTypeOfChildren()};
+    return MapPointerToLoadAddress(
+        {m_value.GetScalar().ULongLong(LLDB_INVALID_ADDRESS),
+         GetAddressTypeOfChildren()});
 
   case Value::ValueType::HostAddress:
   case Value::ValueType::LoadAddress:
@@ -1699,7 +1744,7 @@ ValueObject::AddrAndType ValueObject::GetPointerValue() {
     addr_t address = m_data.GetAddress(&data_offset);
     if (auto stripped = GetStrippedPointerValue(address))
       address = *stripped;
-    return {address, GetAddressTypeOfChildren()};
+    return MapPointerToLoadAddress({address, GetAddressTypeOfChildren()});
   }
   }
 
@@ -1995,9 +2040,12 @@ ValueObjectSP ValueObject::GetSyntheticBase(uint32_t offset,
                                             bool can_create, std::string name) {
   ValueObjectSP synthetic_child_sp;
 
-  if (name.empty())
-    name = std::string("base") + type.GetTypeName().AsCString("<unknown>") +
-           "@" + std::to_string(offset);
+  if (name.empty()) {
+    std::string type_name = type.GetTypeName();
+    if (type_name.empty())
+      type_name = "<unknown>";
+    name = "base" + type_name + "@" + std::to_string(offset);
+  }
 
   // Check if we have already created a synthetic array member in this valid
   // object. If we have we will re-use it.
@@ -2156,25 +2204,27 @@ void ValueObject::GetExpressionPath(Stream &s,
   if (m_flags.m_is_synthetic_children_generated) {
     UpdateValueIfNeeded();
 
+    std::string type_name = GetTypeName();
+    if (type_name.empty())
+      type_name = "void";
+
     if (m_value.GetValueType() == Value::ValueType::LoadAddress) {
       if (IsPointerOrReferenceType()) {
-        s.Printf("((%s)0x%" PRIx64 ")", GetTypeName().AsCString("void"),
+        s.Printf("((%s)0x%" PRIx64 ")", type_name.c_str(),
                  GetValueAsUnsigned(0));
         return;
       } else {
         uint64_t load_addr =
             m_value.GetScalar().ULongLong(LLDB_INVALID_ADDRESS);
         if (load_addr != LLDB_INVALID_ADDRESS) {
-          s.Printf("(*( (%s *)0x%" PRIx64 "))", GetTypeName().AsCString("void"),
-                   load_addr);
+          s.Printf("(*( (%s *)0x%" PRIx64 "))", type_name.c_str(), load_addr);
           return;
         }
       }
     }
 
     if (CanProvideValue()) {
-      s.Printf("((%s)%s)", GetTypeName().AsCString("void"),
-               GetValueAsCString());
+      s.Printf("((%s)%s)", type_name.c_str(), GetValueAsCString());
       return;
     }
 
@@ -2923,15 +2973,17 @@ ValueObjectSP ValueObject::Dereference(Status &error) {
   } else {
     StreamString strm;
     GetExpressionPath(strm);
+    std::string type_name = GetTypeName();
+    if (type_name.empty())
+      type_name = "<invalid type>";
 
     if (deref_error.empty())
       error = Status::FromErrorStringWithFormat(
-          "dereference failed: (%s) %s",
-          GetTypeName().AsCString("<invalid type>"), strm.GetData());
+          "dereference failed: (%s) %s", type_name.c_str(), strm.GetData());
     else
       error = Status::FromErrorStringWithFormat(
           "dereference failed: %s: (%s) %s", deref_error.c_str(),
-          GetTypeName().AsCString("<invalid type>"), strm.GetData());
+          type_name.c_str(), strm.GetData());
     return ValueObjectSP();
   }
 }
@@ -2959,6 +3011,22 @@ ValueObjectSP ValueObject::AddressOf(Status &error) {
         std::string name(1, '&');
         name += m_name;
         ExecutionContext exe_ctx(GetExecutionContextRef());
+
+        // The resulting pointer holds the target's pointer encoding of addr.
+        if (address_type == eAddressTypeLoad) {
+          if (Process *process = exe_ctx.GetProcessPtr()) {
+            llvm::Expected<ProcessAddress> ptr_addr =
+                process->LoadAddressToPointer(
+                    addr, GetCompilerType().GetTargetAddressSpace().value_or(
+                              LLDB_DEFAULT_ADDRESS_SPACE_ID));
+            if (ptr_addr)
+              addr = ptr_addr->GetValue();
+            else {
+              error = Status::FromError(ptr_addr.takeError());
+              return ValueObjectSP();
+            }
+          }
+        }
 
         lldb::DataBufferSP buffer(
             new lldb_private::DataBufferHeap(&addr, sizeof(lldb::addr_t)));
@@ -3832,7 +3900,7 @@ ValueObjectSP ValueObject::Persist() {
 
   ValueObjectSP const_result_sp = ValueObjectConstResult::Create(
       target_sp.get(), GetValue(),
-      persistent_state->GetNextPersistentVariableName().GetString());
+      persistent_state->GetNextPersistentVariableName());
 
   ExpressionVariableSP persistent_var_sp =
       persistent_state->CreatePersistentVariable(const_result_sp);
