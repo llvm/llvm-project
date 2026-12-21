@@ -25,6 +25,7 @@
 #include "lldb/API/SBCommandInterpreter.h"
 #include "lldb/API/SBDebugger.h"
 #include "lldb/API/SBError.h"
+#include "lldb/API/SBExecutionContext.h"
 #include "lldb/API/SBFile.h"
 #include "lldb/API/SBFormat.h"
 #include "lldb/API/SBFrame.h"
@@ -57,7 +58,8 @@ namespace lldb_dap {
 
 typedef std::map<std::pair<uint32_t, uint32_t>, SourceBreakpoint>
     SourceBreakpointMap;
-typedef llvm::StringMap<FunctionBreakpoint> FunctionBreakpointMap;
+typedef std::map<FunctionBreakpoint::Key, FunctionBreakpoint>
+    FunctionBreakpointMap;
 typedef llvm::DenseMap<lldb::addr_t, InstructionBreakpoint>
     InstructionBreakpointMap;
 typedef llvm::DenseMap<lldb::addr_t, Watchpoint> WatchpointMap;
@@ -306,11 +308,15 @@ struct DAP final : public DAPTransport::MessageHandler {
   std::optional<protocol::Source>
   ResolveAssemblySource(lldb::SBAddress address);
 
+  /// Run a list of LLDB commands in the LLDB command interpreter using the
+  /// provided context.
+  ///
   /// \return
-  ///   \b false if a fatal error was found while executing these commands,
-  ///   according to the rules of \a LLDBUtils::RunLLDBCommands.
-  bool RunLLDBCommands(llvm::StringRef prefix,
-                       llvm::ArrayRef<protocol::String> commands);
+  ///   The error of the command that stopped the list, prefixed with \a name.
+  llvm::Error RunLLDBCommands(llvm::StringRef name,
+                              llvm::ArrayRef<protocol::String> commands,
+                              const lldb::SBExecutionContext &context,
+                              bool stop_on_error);
 
   llvm::Error
   RunAttachCommands(llvm::ArrayRef<protocol::String> attach_commands);
@@ -320,11 +326,16 @@ struct DAP final : public DAPTransport::MessageHandler {
   llvm::Error RunInitCommands();
   llvm::Error RunPreRunCommands();
   void RunPostRunCommands();
-  void RunStopCommands();
+  void RunStopCommands(lldb::SBThread &thread);
   void RunExitCommands();
   void RunTerminateCommands();
 
-  /// Create a new SBTarget object from the given request arguments.
+  /// Create a target for `program`, with the target triple and platform from
+  /// the configuration.
+  ///
+  /// \param[in] program
+  ///     The executable to create the target from. Empty creates an empty
+  ///     target.
   ///
   /// \param[out] error
   ///     An SBError object that will contain an error description if
@@ -332,7 +343,8 @@ struct DAP final : public DAPTransport::MessageHandler {
   ///
   /// \return
   ///     An SBTarget object.
-  lldb::SBTarget CreateTarget(lldb::SBError &error);
+  lldb::SBTarget CreateTarget(const protocol::String &program,
+                              lldb::SBError &error);
 
   /// Set given target object as a current target for lldb-dap and start
   /// listening for its breakpoint events.

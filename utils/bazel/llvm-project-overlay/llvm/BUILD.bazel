@@ -44,6 +44,27 @@ config_setting(
     },
 )
 
+# Build LLVM with threads, like LLVM_ENABLE_THREADS. Usage:
+#   bazel build --@llvm-project//llvm:enable_threads=false @llvm-project//llvm:llvm
+bool_flag(
+    name = "enable_threads",
+    build_setting_default = True,
+)
+
+config_setting(
+    name = "threads_enabled",
+    flag_values = {
+        ":enable_threads": "true",
+    },
+)
+
+config_setting(
+    name = "threads_disabled",
+    flag_values = {
+        ":enable_threads": "false",
+    },
+)
+
 # Use LLVM libunwind's per-FDE registration API. This does not link libunwind.
 # Usage: --@llvm-project//llvm:use_libunwind_for_eh_frame_registration=true
 bool_flag(
@@ -95,6 +116,7 @@ exports_files([
     "include/llvm/Option/OptParser.td",
     # Needed to run TargetParser regression lit tests in downstream sandboxed builds.
     "include/llvm/TargetParser/TripleName.def",
+    "tools/llvm-cov/CoverageExclusions.cpp",  # Needed for test/tools/llvm-cov tests
     "utils/extract_symbols.py",  # Needed for test/tools/extract_symbols tests
     "utils/get_triple_system_name.py",
     # This one is needed for building and vendoring out lldb from off tree.
@@ -1327,8 +1349,6 @@ cc_library(
         "include/llvm/Analysis/WithCache.h",
         "include/llvm/ProfileData/InstrProf.h",
         "include/llvm/ProfileData/InstrProfData.inc",
-        # Resolves circular-dep b/w Coroutines, Scalar, and Core.
-        "include/llvm/Transforms/Coroutines/CoroInstr.h",
     ] + [":llvm_intrinsics_headers"],
     copts = llvm_copts,
     features = ["-parse_headers"],
@@ -1585,9 +1605,9 @@ cc_library(
 )
 
 copy_file(
-    name = "generate_inliner_model1_h",
+    name = "generate_inliner_model1_inc",
     src = "lib/Analysis/models/inline-oz-test-model.inc",
-    out = "include/llvm/Analysis/inliner_Model1.h",
+    out = "include/llvm/Analysis/inliner_Model1.inc",
 )
 
 write_file(
@@ -1606,13 +1626,13 @@ write_file(
 )
 
 write_file(
-    name = "generate_inliner_models_h",
-    out = "include/llvm/Analysis/InlinerModels.h",
+    name = "generate_inliner_models_inc",
+    out = "include/llvm/Analysis/InlinerModels.inc",
     content = [
         "/* Auto-generated */",
         "namespace llvm {",
         "namespace inliner_Model1_ns {",
-        "#include \"llvm/Analysis/inliner_Model1.h\"",
+        "#include \"llvm/Analysis/inliner_Model1.inc\"",
         "} // namespace inliner_Model1_ns",
         "using inliner_Model1 = inliner_Model1_ns::Model;",
         "} // namespace llvm",
@@ -1645,8 +1665,6 @@ cc_library(
         ],
     ) + [
         "include/llvm-c/Analysis.h",
-        "include/llvm/Analysis/InlinerModels.h",
-        "include/llvm/Analysis/inliner_Model1.h",
     ],
     copts = llvm_copts + select({
         ":is_windows_clang_cl": ["/fp:except"],
@@ -1659,6 +1677,8 @@ cc_library(
         "include/llvm/Analysis/*.def",
     ]) + [
         "include/llvm/Analysis/InlinerModels.def",
+        "include/llvm/Analysis/InlinerModels.inc",
+        "include/llvm/Analysis/inliner_Model1.inc",
     ],
     deps = [
         ":AnalysisOptionsTableGen",
@@ -2737,9 +2757,9 @@ gentbl_cc_library(
 )
 
 copy_file(
-    name = "generate_regalloc_model1_h",
+    name = "generate_regalloc_model1_inc",
     src = "lib/Analysis/models/regalloc-eviction-test-model.inc",
-    out = "include/llvm/CodeGen/regalloc_Model1.h",
+    out = "include/llvm/CodeGen/regalloc_Model1.inc",
 )
 
 write_file(
@@ -2758,13 +2778,13 @@ write_file(
 )
 
 write_file(
-    name = "generate_regalloc_evict_models_h",
-    out = "include/llvm/CodeGen/RegAllocEvictModels.h",
+    name = "generate_regalloc_evict_models_inc",
+    out = "include/llvm/CodeGen/RegAllocEvictModels.inc",
     content = [
         "/* Auto-generated */",
         "namespace llvm {",
         "namespace regalloc_Model1_ns {",
-        "#include \"llvm/CodeGen/regalloc_Model1.h\"",
+        "#include \"llvm/CodeGen/regalloc_Model1.inc\"",
         "} // namespace regalloc_Model1_ns",
         "using regalloc_Model1 = regalloc_Model1_ns::Model;",
         "} // namespace llvm",
@@ -2782,8 +2802,6 @@ cc_library(
         ],
     ),
     hdrs = [
-        "include/llvm/CodeGen/RegAllocEvictModels.h",
-        "include/llvm/CodeGen/regalloc_Model1.h",
         "include/llvm/LinkAllPasses.h",
     ] + glob(
         [
@@ -2796,6 +2814,8 @@ cc_library(
         "include/llvm/CodeGen/**/*.def",
     ]) + [
         "include/llvm/CodeGen/RegAllocEvictModels.def",
+        "include/llvm/CodeGen/RegAllocEvictModels.inc",
+        "include/llvm/CodeGen/regalloc_Model1.inc",
     ],
     deps = [
         ":AggressiveInstCombine",
@@ -4740,6 +4760,8 @@ gentbl_cc_library(
         name = target["name"] + "CodeGen",
         srcs = glob(
             [
+                "lib/Target/" + target["name"] + "/AMDGPUSim/*.cpp",
+                "lib/Target/" + target["name"] + "/AMDGPUSim/*.h",
                 "lib/Target/" + target["name"] + "/Analysis/*.cpp",
                 "lib/Target/" + target["name"] + "/Analysis/*.h",
                 "lib/Target/" + target["name"] + "/GISel/*.cpp",
@@ -4761,7 +4783,10 @@ gentbl_cc_library(
         #
         # This breaks when using include scanning, so include them explicitly here.
         additional_compiler_inputs = glob(
-            ["lib/Target/" + target["name"] + "/*.def"],
+            [
+                "lib/Target/" + target["name"] + "/*.def",
+                "lib/Target/" + target["name"] + "/AMDGPUSim/*.def",
+            ],
             allow_empty = True,
         ),
         copts = llvm_copts,
@@ -4775,6 +4800,7 @@ gentbl_cc_library(
             [
                 "lib/Target/" + target["name"] + "/*.def",
                 "lib/Target/" + target["name"] + "/*.inc",
+                "lib/Target/" + target["name"] + "/AMDGPUSim/*.def",
             ],
             allow_empty = True,
         ),

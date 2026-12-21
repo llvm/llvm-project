@@ -8,7 +8,7 @@
 ; CHECK-NOOCL-DAG:  OpCapability Shader
 ; CHECK-OCL-DAG:      OpCapability Addresses
 ; CHECK-OCL-DAG:      OpCapability Kernel
-; CHECK-OCL:          %1 = OpExtInstImport "OpenCL.std"
+; CHECK-OCL:          %[[#]] = OpExtInstImport "OpenCL.std"
 ; CHECK-NOOCL:      OpMemoryModel Logical GLSL450
 ; CHECK-OCL:          OpMemoryModel Physical64 OpenCL
 ; CHECK-NOOCL:      OpSource Unknown 0

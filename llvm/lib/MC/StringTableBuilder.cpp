@@ -12,6 +12,7 @@
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/SmallString.h"
 #include "llvm/ADT/StringRef.h"
+#include "llvm/BinaryFormat/COFF.h"
 #include "llvm/Support/Endian.h"
 #include "llvm/Support/MathExtras.h"
 #include "llvm/Support/raw_ostream.h"
@@ -23,6 +24,9 @@
 #include <vector>
 
 using namespace llvm;
+
+static_assert(StringTableBuilder::COFFNameSize == COFF::NameSize,
+              "StringTableBuilder::COFFNameSize must match COFF::NameSize");
 
 StringTableBuilder::~StringTableBuilder() = default;
 

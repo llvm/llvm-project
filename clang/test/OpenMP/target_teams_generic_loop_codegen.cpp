@@ -154,7 +154,7 @@ int foo() {
 // IR-GPU-NEXT:    store i32 [[TMP19]], ptr [[J_ADDR_ASCAST]], align 4
 // IR-GPU-NEXT:    br label [[DOTOMP_LASTPRIVATE_DONE]]
 // IR-GPU:       .omp.lastprivate.done:
-// IR-GPU-NEXT:    [[TMP20:%.*]] = getelementptr inbounds [1 x ptr], ptr [[DOTOMP_REDUCTION_RED_LIST_ASCAST]], i64 0, i64 0
+// IR-GPU-NEXT:    [[TMP20:%.*]] = getelementptr inbounds i8, ptr [[DOTOMP_REDUCTION_RED_LIST_ASCAST]], i64 0
 // IR-GPU-NEXT:    store ptr [[SUM1_ASCAST]], ptr [[TMP20]], align 8
 // IR-GPU-NEXT:    [[TMP21:%.*]] = call i32 @__kmpc_gpu_xteam_reduce_nowait(ptr addrspacecast (ptr addrspace(1) @[[GLOB1]] to ptr), ptr [[DOTOMP_REDUCTION_RED_LIST_ASCAST]], ptr @_omp_reduction_shuffle_and_reduce_func.1, ptr @_omp_reduction_inter_warp_copy_func.2, ptr @_omp_reduction_list_to_global_copy_func, ptr @_omp_reduction_global_to_list_copy_func, ptr @_omp_reduction_global_to_list_reduce_func)
 // IR-GPU-NEXT:    [[TMP22:%.*]] = icmp eq i32 [[TMP21]], 1
@@ -298,7 +298,7 @@ int foo() {
 // IR-GPU-NEXT:    [[TMP18:%.*]] = load ptr, ptr [[DOTGLOBAL_TID__ADDR_ASCAST]], align 8
 // IR-GPU-NEXT:    [[TMP19:%.*]] = load i32, ptr [[TMP18]], align 4
 // IR-GPU-NEXT:    call void @__kmpc_for_static_fini(ptr addrspacecast (ptr addrspace(1) @[[GLOB2]] to ptr), i32 [[TMP19]])
-// IR-GPU-NEXT:    [[TMP20:%.*]] = getelementptr inbounds [1 x ptr], ptr [[DOTOMP_REDUCTION_RED_LIST_ASCAST]], i64 0, i64 0
+// IR-GPU-NEXT:    [[TMP20:%.*]] = getelementptr inbounds i8, ptr [[DOTOMP_REDUCTION_RED_LIST_ASCAST]], i64 0
 // IR-GPU-NEXT:    store ptr [[SUM4_ASCAST]], ptr [[TMP20]], align 8
 // IR-GPU-NEXT:    [[TMP21:%.*]] = call i32 @__kmpc_nvptx_parallel_reduce_nowait_v2(ptr addrspacecast (ptr addrspace(1) @[[GLOB1]] to ptr), i64 400, ptr [[DOTOMP_REDUCTION_RED_LIST_ASCAST]], ptr @_omp_reduction_shuffle_and_reduce_func, ptr @_omp_reduction_inter_warp_copy_func)
 // IR-GPU-NEXT:    [[TMP22:%.*]] = icmp eq i32 [[TMP21]], 1
@@ -356,10 +356,10 @@ int foo() {
 // IR-GPU-NEXT:    [[TMP5:%.*]] = load i16, ptr [[DOTADDR1_ASCAST]], align 2
 // IR-GPU-NEXT:    [[TMP6:%.*]] = load i16, ptr [[DOTADDR2_ASCAST]], align 2
 // IR-GPU-NEXT:    [[TMP7:%.*]] = load i16, ptr [[DOTADDR3_ASCAST]], align 2
-// IR-GPU-NEXT:    [[TMP8:%.*]] = getelementptr inbounds [1 x ptr], ptr [[TMP4]], i64 0, i64 0
+// IR-GPU-NEXT:    [[TMP8:%.*]] = getelementptr inbounds i8, ptr [[TMP4]], i64 0
 // IR-GPU-NEXT:    [[TMP9:%.*]] = load ptr, ptr [[TMP8]], align 8
-// IR-GPU-NEXT:    [[TMP10:%.*]] = getelementptr inbounds [1 x ptr], ptr [[DOTOMP_REDUCTION_REMOTE_REDUCE_LIST_ASCAST]], i64 0, i64 0
-// IR-GPU-NEXT:    [[TMP11:%.*]] = getelementptr [10 x [10 x i32]], ptr [[TMP9]], i64 1
+// IR-GPU-NEXT:    [[TMP10:%.*]] = getelementptr inbounds i8, ptr [[DOTOMP_REDUCTION_REMOTE_REDUCE_LIST_ASCAST]], i64 0
+// IR-GPU-NEXT:    [[TMP11:%.*]] = getelementptr i8, ptr [[TMP9]], i64 400
 // IR-GPU-NEXT:    br label [[DOTSHUFFLE_PRE_COND:%.*]]
 // IR-GPU:       .shuffle.pre_cond:
 // IR-GPU-NEXT:    [[TMP12:%.*]] = phi ptr [ [[TMP9]], [[ENTRY:%.*]] ], [ [[TMP22:%.*]], [[DOTSHUFFLE_THEN:%.*]] ]
@@ -375,8 +375,8 @@ int foo() {
 // IR-GPU-NEXT:    [[TMP20:%.*]] = trunc i32 [[TMP19]] to i16
 // IR-GPU-NEXT:    [[TMP21:%.*]] = call i64 @__kmpc_shuffle_int64(i64 [[TMP18]], i16 [[TMP6]], i16 [[TMP20]])
 // IR-GPU-NEXT:    store i64 [[TMP21]], ptr [[TMP13]], align 4
-// IR-GPU-NEXT:    [[TMP22]] = getelementptr i64, ptr [[TMP12]], i64 1
-// IR-GPU-NEXT:    [[TMP23]] = getelementptr i64, ptr [[TMP13]], i64 1
+// IR-GPU-NEXT:    [[TMP22]] = getelementptr i8, ptr [[TMP12]], i64 8
+// IR-GPU-NEXT:    [[TMP23]] = getelementptr i8, ptr [[TMP13]], i64 8
 // IR-GPU-NEXT:    br label [[DOTSHUFFLE_PRE_COND]]
 // IR-GPU:       .shuffle.exit:
 // IR-GPU-NEXT:    store ptr [[DOTOMP_REDUCTION_ELEMENT_ASCAST]], ptr [[TMP10]], align 8
@@ -404,9 +404,9 @@ int foo() {
 // IR-GPU-NEXT:    [[TMP38:%.*]] = and i1 [[TMP36]], [[TMP37]]
 // IR-GPU-NEXT:    br i1 [[TMP38]], label [[THEN4:%.*]], label [[ELSE5:%.*]]
 // IR-GPU:       then4:
-// IR-GPU-NEXT:    [[TMP39:%.*]] = getelementptr inbounds [1 x ptr], ptr [[DOTOMP_REDUCTION_REMOTE_REDUCE_LIST_ASCAST]], i64 0, i64 0
+// IR-GPU-NEXT:    [[TMP39:%.*]] = getelementptr inbounds i8, ptr [[DOTOMP_REDUCTION_REMOTE_REDUCE_LIST_ASCAST]], i64 0
 // IR-GPU-NEXT:    [[TMP40:%.*]] = load ptr, ptr [[TMP39]], align 8
-// IR-GPU-NEXT:    [[TMP41:%.*]] = getelementptr inbounds [1 x ptr], ptr [[TMP4]], i64 0, i64 0
+// IR-GPU-NEXT:    [[TMP41:%.*]] = getelementptr inbounds i8, ptr [[TMP4]], i64 0
 // IR-GPU-NEXT:    [[TMP42:%.*]] = load ptr, ptr [[TMP41]], align 8
 // IR-GPU-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 4 [[TMP42]], ptr align 4 [[TMP40]], i64 400, i1 false)
 // IR-GPU-NEXT:    br label [[IFCONT6:%.*]]
@@ -445,34 +445,36 @@ int foo() {
 // IR-GPU-NEXT:    [[WARP_MASTER:%.*]] = icmp eq i32 [[NVPTX_LANE_ID]], 0
 // IR-GPU-NEXT:    br i1 [[WARP_MASTER]], label [[THEN:%.*]], label [[ELSE:%.*]]
 // IR-GPU:       then:
-// IR-GPU-NEXT:    [[TMP8:%.*]] = getelementptr inbounds [1 x ptr], ptr [[TMP5]], i64 0, i64 0
+// IR-GPU-NEXT:    [[TMP8:%.*]] = getelementptr inbounds i8, ptr [[TMP5]], i64 0
 // IR-GPU-NEXT:    [[TMP9:%.*]] = load ptr, ptr [[TMP8]], align 8
-// IR-GPU-NEXT:    [[TMP10:%.*]] = getelementptr i32, ptr [[TMP9]], i32 [[TMP6]]
-// IR-GPU-NEXT:    [[TMP11:%.*]] = getelementptr inbounds [64 x i32], ptr addrspace(3) @__openmp_nvptx_data_transfer_temporary_storage, i64 0, i32 [[NVPTX_WARP_ID]]
-// IR-GPU-NEXT:    [[TMP12:%.*]] = load i32, ptr [[TMP10]], align 4
-// IR-GPU-NEXT:    store volatile i32 [[TMP12]], ptr addrspace(3) [[TMP11]], align 4
+// IR-GPU-NEXT:    [[TMP10:%.*]] = sext i32 [[TMP6]] to i64
+// IR-GPU-NEXT:    [[TMP11:%.*]] = getelementptr [4 x i8], ptr [[TMP9]], i64 [[TMP10]]
+// IR-GPU-NEXT:    [[TMP12:%.*]] = getelementptr inbounds [4 x i8], ptr addrspace(3) @__openmp_nvptx_data_transfer_temporary_storage, i32 [[NVPTX_WARP_ID]]
+// IR-GPU-NEXT:    [[TMP13:%.*]] = load i32, ptr [[TMP11]], align 4
+// IR-GPU-NEXT:    store volatile i32 [[TMP13]], ptr addrspace(3) [[TMP12]], align 4
 // IR-GPU-NEXT:    br label [[IFCONT:%.*]]
 // IR-GPU:       else:
 // IR-GPU-NEXT:    br label [[IFCONT]]
 // IR-GPU:       ifcont:
 // IR-GPU-NEXT:    [[OMP_GLOBAL_THREAD_NUM2:%.*]] = call i32 @__kmpc_global_thread_num(ptr addrspacecast (ptr addrspace(1) @[[GLOB1]] to ptr))
 // IR-GPU-NEXT:    call void @__kmpc_barrier(ptr addrspacecast (ptr addrspace(1) @[[GLOB3]] to ptr), i32 [[OMP_GLOBAL_THREAD_NUM2]])
-// IR-GPU-NEXT:    [[TMP13:%.*]] = load i32, ptr [[DOTADDR1_ASCAST]], align 4
-// IR-GPU-NEXT:    [[IS_ACTIVE_THREAD:%.*]] = icmp ult i32 [[TMP2]], [[TMP13]]
+// IR-GPU-NEXT:    [[TMP14:%.*]] = load i32, ptr [[DOTADDR1_ASCAST]], align 4
+// IR-GPU-NEXT:    [[IS_ACTIVE_THREAD:%.*]] = icmp ult i32 [[TMP2]], [[TMP14]]
 // IR-GPU-NEXT:    br i1 [[IS_ACTIVE_THREAD]], label [[THEN3:%.*]], label [[ELSE4:%.*]]
 // IR-GPU:       then3:
-// IR-GPU-NEXT:    [[TMP14:%.*]] = getelementptr inbounds [64 x i32], ptr addrspace(3) @__openmp_nvptx_data_transfer_temporary_storage, i64 0, i32 [[TMP2]]
-// IR-GPU-NEXT:    [[TMP15:%.*]] = getelementptr inbounds [1 x ptr], ptr [[TMP5]], i64 0, i64 0
-// IR-GPU-NEXT:    [[TMP16:%.*]] = load ptr, ptr [[TMP15]], align 8
-// IR-GPU-NEXT:    [[TMP17:%.*]] = getelementptr i32, ptr [[TMP16]], i32 [[TMP6]]
-// IR-GPU-NEXT:    [[TMP18:%.*]] = load volatile i32, ptr addrspace(3) [[TMP14]], align 4
-// IR-GPU-NEXT:    store i32 [[TMP18]], ptr [[TMP17]], align 4
+// IR-GPU-NEXT:    [[TMP15:%.*]] = getelementptr inbounds [4 x i8], ptr addrspace(3) @__openmp_nvptx_data_transfer_temporary_storage, i32 [[TMP2]]
+// IR-GPU-NEXT:    [[TMP16:%.*]] = getelementptr inbounds i8, ptr [[TMP5]], i64 0
+// IR-GPU-NEXT:    [[TMP17:%.*]] = load ptr, ptr [[TMP16]], align 8
+// IR-GPU-NEXT:    [[TMP18:%.*]] = sext i32 [[TMP6]] to i64
+// IR-GPU-NEXT:    [[TMP19:%.*]] = getelementptr [4 x i8], ptr [[TMP17]], i64 [[TMP18]]
+// IR-GPU-NEXT:    [[TMP20:%.*]] = load volatile i32, ptr addrspace(3) [[TMP15]], align 4
+// IR-GPU-NEXT:    store i32 [[TMP20]], ptr [[TMP19]], align 4
 // IR-GPU-NEXT:    br label [[IFCONT5:%.*]]
 // IR-GPU:       else4:
 // IR-GPU-NEXT:    br label [[IFCONT5]]
 // IR-GPU:       ifcont5:
-// IR-GPU-NEXT:    [[TMP19:%.*]] = add nsw i32 [[TMP6]], 1
-// IR-GPU-NEXT:    store i32 [[TMP19]], ptr [[DOTCNT_ADDR_ASCAST]], align 4
+// IR-GPU-NEXT:    [[TMP21:%.*]] = add nsw i32 [[TMP6]], 1
+// IR-GPU-NEXT:    store i32 [[TMP21]], ptr [[DOTCNT_ADDR_ASCAST]], align 4
 // IR-GPU-NEXT:    br label [[PRECOND]]
 // IR-GPU:       exit:
 // IR-GPU-NEXT:    ret void
@@ -501,10 +503,10 @@ int foo() {
 // IR-GPU-NEXT:    [[TMP5:%.*]] = load i16, ptr [[DOTADDR1_ASCAST]], align 2
 // IR-GPU-NEXT:    [[TMP6:%.*]] = load i16, ptr [[DOTADDR2_ASCAST]], align 2
 // IR-GPU-NEXT:    [[TMP7:%.*]] = load i16, ptr [[DOTADDR3_ASCAST]], align 2
-// IR-GPU-NEXT:    [[TMP8:%.*]] = getelementptr inbounds [1 x ptr], ptr [[TMP4]], i64 0, i64 0
+// IR-GPU-NEXT:    [[TMP8:%.*]] = getelementptr inbounds i8, ptr [[TMP4]], i64 0
 // IR-GPU-NEXT:    [[TMP9:%.*]] = load ptr, ptr [[TMP8]], align 8
-// IR-GPU-NEXT:    [[TMP10:%.*]] = getelementptr inbounds [1 x ptr], ptr [[DOTOMP_REDUCTION_REMOTE_REDUCE_LIST_ASCAST]], i64 0, i64 0
-// IR-GPU-NEXT:    [[TMP11:%.*]] = getelementptr [10 x [10 x i32]], ptr [[TMP9]], i64 1
+// IR-GPU-NEXT:    [[TMP10:%.*]] = getelementptr inbounds i8, ptr [[DOTOMP_REDUCTION_REMOTE_REDUCE_LIST_ASCAST]], i64 0
+// IR-GPU-NEXT:    [[TMP11:%.*]] = getelementptr i8, ptr [[TMP9]], i64 400
 // IR-GPU-NEXT:    br label [[DOTSHUFFLE_PRE_COND:%.*]]
 // IR-GPU:       .shuffle.pre_cond:
 // IR-GPU-NEXT:    [[TMP12:%.*]] = phi ptr [ [[TMP9]], [[ENTRY:%.*]] ], [ [[TMP22:%.*]], [[DOTSHUFFLE_THEN:%.*]] ]
@@ -520,8 +522,8 @@ int foo() {
 // IR-GPU-NEXT:    [[TMP20:%.*]] = trunc i32 [[TMP19]] to i16
 // IR-GPU-NEXT:    [[TMP21:%.*]] = call i64 @__kmpc_shuffle_int64(i64 [[TMP18]], i16 [[TMP6]], i16 [[TMP20]])
 // IR-GPU-NEXT:    store i64 [[TMP21]], ptr [[TMP13]], align 4
-// IR-GPU-NEXT:    [[TMP22]] = getelementptr i64, ptr [[TMP12]], i64 1
-// IR-GPU-NEXT:    [[TMP23]] = getelementptr i64, ptr [[TMP13]], i64 1
+// IR-GPU-NEXT:    [[TMP22]] = getelementptr i8, ptr [[TMP12]], i64 8
+// IR-GPU-NEXT:    [[TMP23]] = getelementptr i8, ptr [[TMP13]], i64 8
 // IR-GPU-NEXT:    br label [[DOTSHUFFLE_PRE_COND]]
 // IR-GPU:       .shuffle.exit:
 // IR-GPU-NEXT:    store ptr [[DOTOMP_REDUCTION_ELEMENT_ASCAST]], ptr [[TMP10]], align 8
@@ -549,9 +551,9 @@ int foo() {
 // IR-GPU-NEXT:    [[TMP38:%.*]] = and i1 [[TMP36]], [[TMP37]]
 // IR-GPU-NEXT:    br i1 [[TMP38]], label [[THEN4:%.*]], label [[ELSE5:%.*]]
 // IR-GPU:       then4:
-// IR-GPU-NEXT:    [[TMP39:%.*]] = getelementptr inbounds [1 x ptr], ptr [[DOTOMP_REDUCTION_REMOTE_REDUCE_LIST_ASCAST]], i64 0, i64 0
+// IR-GPU-NEXT:    [[TMP39:%.*]] = getelementptr inbounds i8, ptr [[DOTOMP_REDUCTION_REMOTE_REDUCE_LIST_ASCAST]], i64 0
 // IR-GPU-NEXT:    [[TMP40:%.*]] = load ptr, ptr [[TMP39]], align 8
-// IR-GPU-NEXT:    [[TMP41:%.*]] = getelementptr inbounds [1 x ptr], ptr [[TMP4]], i64 0, i64 0
+// IR-GPU-NEXT:    [[TMP41:%.*]] = getelementptr inbounds i8, ptr [[TMP4]], i64 0
 // IR-GPU-NEXT:    [[TMP42:%.*]] = load ptr, ptr [[TMP41]], align 8
 // IR-GPU-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 4 [[TMP42]], ptr align 4 [[TMP40]], i64 400, i1 false)
 // IR-GPU-NEXT:    br label [[IFCONT6:%.*]]
@@ -590,34 +592,36 @@ int foo() {
 // IR-GPU-NEXT:    [[WARP_MASTER:%.*]] = icmp eq i32 [[NVPTX_LANE_ID]], 0
 // IR-GPU-NEXT:    br i1 [[WARP_MASTER]], label [[THEN:%.*]], label [[ELSE:%.*]]
 // IR-GPU:       then:
-// IR-GPU-NEXT:    [[TMP8:%.*]] = getelementptr inbounds [1 x ptr], ptr [[TMP5]], i64 0, i64 0
+// IR-GPU-NEXT:    [[TMP8:%.*]] = getelementptr inbounds i8, ptr [[TMP5]], i64 0
 // IR-GPU-NEXT:    [[TMP9:%.*]] = load ptr, ptr [[TMP8]], align 8
-// IR-GPU-NEXT:    [[TMP10:%.*]] = getelementptr i32, ptr [[TMP9]], i32 [[TMP6]]
-// IR-GPU-NEXT:    [[TMP11:%.*]] = getelementptr inbounds [64 x i32], ptr addrspace(3) @__openmp_nvptx_data_transfer_temporary_storage, i64 0, i32 [[NVPTX_WARP_ID]]
-// IR-GPU-NEXT:    [[TMP12:%.*]] = load i32, ptr [[TMP10]], align 4
-// IR-GPU-NEXT:    store volatile i32 [[TMP12]], ptr addrspace(3) [[TMP11]], align 4
+// IR-GPU-NEXT:    [[TMP10:%.*]] = sext i32 [[TMP6]] to i64
+// IR-GPU-NEXT:    [[TMP11:%.*]] = getelementptr [4 x i8], ptr [[TMP9]], i64 [[TMP10]]
+// IR-GPU-NEXT:    [[TMP12:%.*]] = getelementptr inbounds [4 x i8], ptr addrspace(3) @__openmp_nvptx_data_transfer_temporary_storage, i32 [[NVPTX_WARP_ID]]
+// IR-GPU-NEXT:    [[TMP13:%.*]] = load i32, ptr [[TMP11]], align 4
+// IR-GPU-NEXT:    store volatile i32 [[TMP13]], ptr addrspace(3) [[TMP12]], align 4
 // IR-GPU-NEXT:    br label [[IFCONT:%.*]]
 // IR-GPU:       else:
 // IR-GPU-NEXT:    br label [[IFCONT]]
 // IR-GPU:       ifcont:
 // IR-GPU-NEXT:    [[OMP_GLOBAL_THREAD_NUM2:%.*]] = call i32 @__kmpc_global_thread_num(ptr addrspacecast (ptr addrspace(1) @[[GLOB1]] to ptr))
 // IR-GPU-NEXT:    call void @__kmpc_barrier(ptr addrspacecast (ptr addrspace(1) @[[GLOB3]] to ptr), i32 [[OMP_GLOBAL_THREAD_NUM2]])
-// IR-GPU-NEXT:    [[TMP13:%.*]] = load i32, ptr [[DOTADDR1_ASCAST]], align 4
-// IR-GPU-NEXT:    [[IS_ACTIVE_THREAD:%.*]] = icmp ult i32 [[TMP2]], [[TMP13]]
+// IR-GPU-NEXT:    [[TMP14:%.*]] = load i32, ptr [[DOTADDR1_ASCAST]], align 4
+// IR-GPU-NEXT:    [[IS_ACTIVE_THREAD:%.*]] = icmp ult i32 [[TMP2]], [[TMP14]]
 // IR-GPU-NEXT:    br i1 [[IS_ACTIVE_THREAD]], label [[THEN3:%.*]], label [[ELSE4:%.*]]
 // IR-GPU:       then3:
-// IR-GPU-NEXT:    [[TMP14:%.*]] = getelementptr inbounds [64 x i32], ptr addrspace(3) @__openmp_nvptx_data_transfer_temporary_storage, i64 0, i32 [[TMP2]]
-// IR-GPU-NEXT:    [[TMP15:%.*]] = getelementptr inbounds [1 x ptr], ptr [[TMP5]], i64 0, i64 0
-// IR-GPU-NEXT:    [[TMP16:%.*]] = load ptr, ptr [[TMP15]], align 8
-// IR-GPU-NEXT:    [[TMP17:%.*]] = getelementptr i32, ptr [[TMP16]], i32 [[TMP6]]
-// IR-GPU-NEXT:    [[TMP18:%.*]] = load volatile i32, ptr addrspace(3) [[TMP14]], align 4
-// IR-GPU-NEXT:    store i32 [[TMP18]], ptr [[TMP17]], align 4
+// IR-GPU-NEXT:    [[TMP15:%.*]] = getelementptr inbounds [4 x i8], ptr addrspace(3) @__openmp_nvptx_data_transfer_temporary_storage, i32 [[TMP2]]
+// IR-GPU-NEXT:    [[TMP16:%.*]] = getelementptr inbounds i8, ptr [[TMP5]], i64 0
+// IR-GPU-NEXT:    [[TMP17:%.*]] = load ptr, ptr [[TMP16]], align 8
+// IR-GPU-NEXT:    [[TMP18:%.*]] = sext i32 [[TMP6]] to i64
+// IR-GPU-NEXT:    [[TMP19:%.*]] = getelementptr [4 x i8], ptr [[TMP17]], i64 [[TMP18]]
+// IR-GPU-NEXT:    [[TMP20:%.*]] = load volatile i32, ptr addrspace(3) [[TMP15]], align 4
+// IR-GPU-NEXT:    store i32 [[TMP20]], ptr [[TMP19]], align 4
 // IR-GPU-NEXT:    br label [[IFCONT5:%.*]]
 // IR-GPU:       else4:
 // IR-GPU-NEXT:    br label [[IFCONT5]]
 // IR-GPU:       ifcont5:
-// IR-GPU-NEXT:    [[TMP19:%.*]] = add nsw i32 [[TMP6]], 1
-// IR-GPU-NEXT:    store i32 [[TMP19]], ptr [[DOTCNT_ADDR_ASCAST]], align 4
+// IR-GPU-NEXT:    [[TMP21:%.*]] = add nsw i32 [[TMP6]], 1
+// IR-GPU-NEXT:    store i32 [[TMP21]], ptr [[DOTCNT_ADDR_ASCAST]], align 4
 // IR-GPU-NEXT:    br label [[PRECOND]]
 // IR-GPU:       exit:
 // IR-GPU-NEXT:    ret void
@@ -638,11 +642,12 @@ int foo() {
 // IR-GPU-NEXT:    [[TMP3:%.*]] = load ptr, ptr [[DOTADDR2_ASCAST]], align 8
 // IR-GPU-NEXT:    [[TMP4:%.*]] = load ptr, ptr [[DOTADDR_ASCAST]], align 8
 // IR-GPU-NEXT:    [[TMP5:%.*]] = load i32, ptr [[DOTADDR1_ASCAST]], align 4
-// IR-GPU-NEXT:    [[TMP6:%.*]] = getelementptr inbounds [1 x ptr], ptr [[TMP3]], i64 0, i64 0
+// IR-GPU-NEXT:    [[TMP6:%.*]] = getelementptr inbounds i8, ptr [[TMP3]], i64 0
 // IR-GPU-NEXT:    [[TMP7:%.*]] = load ptr, ptr [[TMP6]], align 8
-// IR-GPU-NEXT:    [[TMP8:%.*]] = getelementptr inbounds [[STRUCT__GLOBALIZED_LOCALS_TY:%.*]], ptr [[TMP4]], i32 [[TMP5]]
-// IR-GPU-NEXT:    [[TMP9:%.*]] = getelementptr inbounds [[STRUCT__GLOBALIZED_LOCALS_TY]], ptr [[TMP8]], i32 0, i32 0
-// IR-GPU-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 4 [[TMP9]], ptr align 4 [[TMP7]], i64 400, i1 false)
+// IR-GPU-NEXT:    [[TMP8:%.*]] = sext i32 [[TMP5]] to i64
+// IR-GPU-NEXT:    [[TMP9:%.*]] = getelementptr inbounds [400 x i8], ptr [[TMP4]], i64 [[TMP8]]
+// IR-GPU-NEXT:    [[TMP10:%.*]] = getelementptr inbounds i8, ptr [[TMP9]], i64 0
+// IR-GPU-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 4 [[TMP10]], ptr align 4 [[TMP7]], i64 400, i1 false)
 // IR-GPU-NEXT:    ret void
 //
 //
@@ -661,11 +666,12 @@ int foo() {
 // IR-GPU-NEXT:    [[TMP3:%.*]] = load ptr, ptr [[DOTADDR2_ASCAST]], align 8
 // IR-GPU-NEXT:    [[TMP4:%.*]] = load ptr, ptr [[DOTADDR_ASCAST]], align 8
 // IR-GPU-NEXT:    [[TMP5:%.*]] = load i32, ptr [[DOTADDR1_ASCAST]], align 4
-// IR-GPU-NEXT:    [[TMP6:%.*]] = getelementptr inbounds [1 x ptr], ptr [[TMP3]], i64 0, i64 0
+// IR-GPU-NEXT:    [[TMP6:%.*]] = getelementptr inbounds i8, ptr [[TMP3]], i64 0
 // IR-GPU-NEXT:    [[TMP7:%.*]] = load ptr, ptr [[TMP6]], align 8
-// IR-GPU-NEXT:    [[TMP8:%.*]] = getelementptr inbounds [[STRUCT__GLOBALIZED_LOCALS_TY:%.*]], ptr [[TMP4]], i32 [[TMP5]]
-// IR-GPU-NEXT:    [[TMP9:%.*]] = getelementptr inbounds [[STRUCT__GLOBALIZED_LOCALS_TY]], ptr [[TMP8]], i32 0, i32 0
-// IR-GPU-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 4 [[TMP7]], ptr align 4 [[TMP9]], i64 400, i1 false)
+// IR-GPU-NEXT:    [[TMP8:%.*]] = sext i32 [[TMP5]] to i64
+// IR-GPU-NEXT:    [[TMP9:%.*]] = getelementptr inbounds [400 x i8], ptr [[TMP4]], i64 [[TMP8]]
+// IR-GPU-NEXT:    [[TMP10:%.*]] = getelementptr inbounds i8, ptr [[TMP9]], i64 0
+// IR-GPU-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 4 [[TMP7]], ptr align 4 [[TMP10]], i64 400, i1 false)
 // IR-GPU-NEXT:    ret void
 //
 //
@@ -685,12 +691,13 @@ int foo() {
 // IR-GPU-NEXT:    store ptr [[TMP2]], ptr [[DOTADDR2_ASCAST]], align 8
 // IR-GPU-NEXT:    [[TMP3:%.*]] = load ptr, ptr [[DOTADDR_ASCAST]], align 8
 // IR-GPU-NEXT:    [[TMP4:%.*]] = load i32, ptr [[DOTADDR1_ASCAST]], align 4
-// IR-GPU-NEXT:    [[TMP5:%.*]] = getelementptr inbounds [1 x ptr], ptr [[DOTOMP_REDUCTION_RED_LIST_ASCAST]], i64 0, i64 0
-// IR-GPU-NEXT:    [[TMP6:%.*]] = getelementptr inbounds [[STRUCT__GLOBALIZED_LOCALS_TY:%.*]], ptr [[TMP3]], i32 [[TMP4]]
-// IR-GPU-NEXT:    [[TMP7:%.*]] = getelementptr inbounds [[STRUCT__GLOBALIZED_LOCALS_TY]], ptr [[TMP6]], i32 0, i32 0
-// IR-GPU-NEXT:    store ptr [[TMP7]], ptr [[TMP5]], align 8
-// IR-GPU-NEXT:    [[TMP8:%.*]] = load ptr, ptr [[DOTADDR2_ASCAST]], align 8
-// IR-GPU-NEXT:    call void @"{{__omp_offloading_[0-9a-z]+_[0-9a-z]+}}__Z3foov_l22_omp_outlined_omp$reduction$reduction_func"(ptr [[TMP8]], ptr [[DOTOMP_REDUCTION_RED_LIST_ASCAST]]) #[[ATTR3]]
+// IR-GPU-NEXT:    [[TMP5:%.*]] = getelementptr inbounds i8, ptr [[DOTOMP_REDUCTION_RED_LIST_ASCAST]], i64 0
+// IR-GPU-NEXT:    [[TMP6:%.*]] = sext i32 [[TMP4]] to i64
+// IR-GPU-NEXT:    [[TMP7:%.*]] = getelementptr inbounds [400 x i8], ptr [[TMP3]], i64 [[TMP6]]
+// IR-GPU-NEXT:    [[TMP8:%.*]] = getelementptr inbounds i8, ptr [[TMP7]], i64 0
+// IR-GPU-NEXT:    store ptr [[TMP8]], ptr [[TMP5]], align 8
+// IR-GPU-NEXT:    [[TMP9:%.*]] = load ptr, ptr [[DOTADDR2_ASCAST]], align 8
+// IR-GPU-NEXT:    call void @"{{__omp_offloading_[0-9a-z]+_[0-9a-z]+}}__Z3foov_l22_omp_outlined_omp$reduction$reduction_func"(ptr [[TMP9]], ptr [[DOTOMP_REDUCTION_RED_LIST_ASCAST]]) #[[ATTR3]]
 // IR-GPU-NEXT:    ret void
 //
 //

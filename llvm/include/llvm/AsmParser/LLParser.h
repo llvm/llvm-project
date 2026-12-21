@@ -432,9 +432,11 @@ namespace llvm {
     bool parseBlockCount();
     bool parseCfiFunctions();
     bool parseGVEntry(unsigned ID);
-    bool parseFunctionSummary(std::string Name, GlobalValue::GUID, unsigned ID);
-    bool parseVariableSummary(std::string Name, GlobalValue::GUID, unsigned ID);
-    bool parseAliasSummary(std::string Name, GlobalValue::GUID, unsigned ID);
+    bool parseFunctionSummary(std::string Name, GlobalValue::GUID &,
+                              unsigned ID);
+    bool parseVariableSummary(std::string Name, GlobalValue::GUID &,
+                              unsigned ID);
+    bool parseAliasSummary(std::string Name, GlobalValue::GUID &, unsigned ID);
     bool parseGVFlags(GlobalValueSummary::GVFlags &GVFlags);
     bool parseGVarFlags(GlobalVarSummary::GVarFlags &GVarFlags);
     bool parseOptionalFFlags(FunctionSummary::FFlags &FFlags);
@@ -475,7 +477,7 @@ namespace llvm {
         std::map<std::vector<uint64_t>, WholeProgramDevirtResolution::ByArg>
             &ResByArg);
     bool parseArgs(std::vector<uint64_t> &Args);
-    bool addGlobalValueToIndex(std::string Name, GlobalValue::GUID,
+    bool addGlobalValueToIndex(std::string Name, GlobalValue::GUID &,
                                GlobalValue::LinkageTypes Linkage, unsigned ID,
                                std::unique_ptr<GlobalValueSummary> Summary,
                                LocTy Loc);
@@ -721,7 +723,8 @@ namespace llvm {
     int parseCmpXchg(Instruction *&Inst, PerFunctionState &PFS);
     int parseAtomicRMW(Instruction *&Inst, PerFunctionState &PFS);
     int parseFence(Instruction *&Inst, PerFunctionState &PFS);
-    int parseGetElementPtr(Instruction *&Inst, PerFunctionState &PFS);
+    int parseGetElementPtr(Instruction *&Inst, BasicBlock *BB,
+                           PerFunctionState &PFS);
     int parseExtractValue(Instruction *&Inst, PerFunctionState &PFS);
     int parseInsertValue(Instruction *&Inst, PerFunctionState &PFS);
     bool parseFreeze(Instruction *&I, PerFunctionState &PFS);

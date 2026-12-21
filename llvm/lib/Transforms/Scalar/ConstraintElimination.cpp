@@ -233,6 +233,9 @@ struct State {
   /// controlling the loop header.
   void addInfoForInductions(BasicBlock &BB);
 
+  /// Bound induction phis by relational exit compares of their backedge value.
+  void addFactsFromBackedgeCompare(BasicBlock &BB);
+
   /// Returns the direction the induction phi \p PN with backedge value \p Step
   /// moves in, and the senses in which it is monotonic in that direction.
   MonotonicInfo getMonotonicityInfo(PHINode &PN, Value *Step);
@@ -1424,6 +1427,49 @@ void State::addBoundsForHeaderInductions(BasicBlock &BB) {
   }
 }
 
+/// Match a header or latch exit of \p L on `IndValue Pred B`, with B invariant.
+/// Returns the in-loop successor and the predicate on the edge to it.
+template <typename IndTy>
+static std::optional<std::pair<BasicBlock *, CmpInst::Predicate>>
+matchLoopExitCompare(BasicBlock &BB, Loop *L, CmpPredicate &Pred,
+                     const IndTy &IndValue, Value *&B) {
+  if (L->getHeader() != &BB && L->getLoopLatch() != &BB)
+    return std::nullopt;
+
+  auto *Br = dyn_cast<CondBrInst>(BB.getTerminator());
+  if (!Br)
+    return std::nullopt;
+
+  auto CountingCmp = m_c_ICmp(Pred, IndValue, m_Value(B));
+  std::optional<bool> PeeledOnEdge;
+  if (!match(Br->getCondition(), CountingCmp)) {
+    // Look through AND/OR, and remember which edge requires all operands to be
+    // true.
+    if (match(Br->getCondition(), m_c_LogicalAnd(CountingCmp, m_Value())))
+      PeeledOnEdge = true;
+    else if (match(Br->getCondition(), m_c_LogicalOr(CountingCmp, m_Value())))
+      PeeledOnEdge = false;
+    else
+      return std::nullopt;
+  }
+
+  bool ContinueOnTrue =
+      Pred == CmpInst::ICMP_NE || ICmpInst::isLT(Pred) || ICmpInst::isLE(Pred);
+  CmpInst::Predicate ContinuePred =
+      ContinueOnTrue ? Pred.dropSameSign() : CmpInst::getInversePredicate(Pred);
+  BasicBlock *InLoopSucc = Br->getSuccessor(ContinueOnTrue ? 0 : 1);
+
+  // The peeled condition only implies the compare on the edge where the
+  // combined condition forces its operands, which must be the in-loop edge.
+  if (PeeledOnEdge && *PeeledOnEdge != ContinueOnTrue)
+    return std::nullopt;
+
+  if (!L->contains(InLoopSucc) || !L->isLoopExiting(&BB) ||
+      !L->isLoopInvariant(B))
+    return std::nullopt;
+  return std::make_pair(InLoopSucc, ContinuePred);
+}
+
 namespace {
 /// Matches a phi in \p Header and binds it to \p PN.
 struct HeaderPhi_match {
@@ -1447,8 +1493,6 @@ void State::addInfoForInductions(BasicBlock &BB) {
 
   BasicBlock *Header = L->getHeader();
   BasicBlock *Latch = L->getLoopLatch();
-  if (Header != &BB && Latch != &BB)
-    return;
 
   // A is either a phi or a post-increment PN + C with constant step. For the
   // latter, extract the constant IncStep.
@@ -1461,42 +1505,17 @@ void State::addInfoForInductions(BasicBlock &BB) {
   auto IndValue =
       m_Value(A, m_CombineOr(HeaderPhi, m_IncrementOf(HeaderPhi, IncStep)));
 
-  auto *Br = dyn_cast<CondBrInst>(BB.getTerminator());
-  if (!Br)
+  auto ExitCmp = matchLoopExitCompare(BB, L, Pred, IndValue, B);
+  if (!ExitCmp)
     return;
-
-  auto CountingCmp = m_c_ICmp(Pred, IndValue, m_Value(B));
-  std::optional<bool> PeeledOnEdge;
-  if (!match(Br->getCondition(), CountingCmp)) {
-    // Look through AND/OR, and remember which edge requires all operands to be
-    // true.
-    if (match(Br->getCondition(), m_c_LogicalAnd(CountingCmp, m_Value())))
-      PeeledOnEdge = true;
-    else if (match(Br->getCondition(), m_c_LogicalOr(CountingCmp, m_Value())))
-      PeeledOnEdge = false;
-    else
-      return;
-  }
 
   if (PN->getNumIncomingValues() != 2 || !SE->isSCEVable(PN->getType()))
     return;
 
-  bool ContinueOnTrue =
-      Pred == CmpInst::ICMP_NE || ICmpInst::isLT(Pred) || ICmpInst::isLE(Pred);
-  CmpInst::Predicate ContinuePred =
-      ContinueOnTrue ? Pred.dropSameSign() : CmpInst::getInversePredicate(Pred);
-  BasicBlock *InLoopSucc = Br->getSuccessor(ContinueOnTrue ? 0 : 1);
-
-  // The peeled condition only implies the compare on the edge where the
-  // combined condition forces its operands, which must be the in-loop edge.
-  if (PeeledOnEdge && *PeeledOnEdge != ContinueOnTrue)
-    return;
-
-  if (!L->contains(InLoopSucc) || !L->isLoopExiting(&BB))
-    return;
+  auto [InLoopSucc, ContinuePred] = *ExitCmp;
 
   BasicBlock *LoopPred = L->getLoopPredecessor();
-  if (!LoopPred || !L->isLoopInvariant(B))
+  if (!LoopPred)
     return;
 
   auto [StartValue, Backedge] = getStartAndBackedgeValue(*PN, LoopPred);
@@ -1544,36 +1563,10 @@ void State::addInfoForInductions(BasicBlock &BB) {
   if (&BB == Latch && !IncStep)
     return;
 
-  if (ICmpInst::isRelational(ContinuePred)) {
-    if (A != Backedge)
-      return;
-
-    // The condition ensures ContinuePred holds in the header on each iteration
-    // other than the first. Together with a precondition on the start value
-    // (StartValue ContinuePred B), we can add B as bound of PN.
-    WorkList.push_back(FactOrCheck::getConditionFact(
-        HeaderDTN, ContinuePred, PN, B,
-        ConditionTy(ContinuePred, StartValue, B)));
-
-    // A signed bound can be translated to the unsigned system if PN is signed
-    // non-decreasing (StartValue s<= PN s< B) and StartValue u< B holds.
-    // Then StartValue, PN and B must all have the same sign.
-    if (ICmpInst::isSigned(ContinuePred)) {
-      assert((ContinuePred == CmpInst::ICMP_SLT ||
-              ContinuePred == CmpInst::ICMP_SLE) &&
-             "Expected a signed less-than continuation predicate");
-      MonotonicInfo Info = getMonotonicityInfo(*PN, Backedge);
-      if (Info.Signed && !Info.Decreasing) {
-        CmpInst::Predicate UPred = ICmpInst::getUnsignedPredicate(ContinuePred);
-        WorkList.push_back(FactOrCheck::getConditionFact(
-            HeaderDTN, UPred, PN, B, ConditionTy(UPred, StartValue, B)));
-      }
-    }
-
-    // A relational latch steps past B rather than landing on it, so none of the
-    // reasoning below applies.
+  // A relational latch steps past B rather than landing on it, so none of the
+  // reasoning below applies.
+  if (ICmpInst::isRelational(ContinuePred))
     return;
-  }
 
   const APInt *StepOffset = nullptr;
   const SCEV *StartSCEV = nullptr;
@@ -1690,6 +1683,53 @@ void State::addInfoForInductions(BasicBlock &BB) {
   }
 }
 
+void State::addFactsFromBackedgeCompare(BasicBlock &BB) {
+  Loop *L = LI.getLoopFor(&BB);
+  if (!L)
+    return;
+
+  Value *A, *B;
+  PHINode *PN = nullptr;
+  const APInt *IncStep;
+  CmpPredicate Pred;
+  HeaderPhi_match HeaderPhi{PN, L->getHeader()};
+  auto IndValue = m_Value(A, m_IncrementOf(HeaderPhi, IncStep));
+  auto ExitCmp = matchLoopExitCompare(BB, L, Pred, IndValue, B);
+  if (!ExitCmp || !ICmpInst::isRelational(ExitCmp->second))
+    return;
+  CmpInst::Predicate ContinuePred = ExitCmp->second;
+  BasicBlock *LoopPred = L->getLoopPredecessor();
+  if (!LoopPred)
+    return;
+
+  auto [StartValue, Backedge] = getStartAndBackedgeValue(*PN, LoopPred);
+  if (A != Backedge)
+    return;
+
+  DomTreeNode *HeaderDTN = DT.getNode(L->getHeader());
+  // The condition ensures ContinuePred holds in the header on each iteration
+  // other than the first. Together with a precondition on the start value
+  // (StartValue ContinuePred B), we can add B as bound of PN.
+  WorkList.push_back(
+      FactOrCheck::getConditionFact(HeaderDTN, ContinuePred, PN, B,
+                                    ConditionTy(ContinuePred, StartValue, B)));
+
+  // A signed bound can be translated to the unsigned system if PN is signed
+  // non-decreasing (StartValue s<= PN s< B) and StartValue u< B holds.
+  // Then StartValue, PN and B must all have the same sign.
+  if (ICmpInst::isSigned(ContinuePred)) {
+    assert((ContinuePred == CmpInst::ICMP_SLT ||
+            ContinuePred == CmpInst::ICMP_SLE) &&
+           "Expected a signed less-than continuation predicate");
+    MonotonicInfo Info = getMonotonicityInfo(*PN, Backedge);
+    if (Info.Signed && !Info.Decreasing) {
+      CmpInst::Predicate UPred = ICmpInst::getUnsignedPredicate(ContinuePred);
+      WorkList.push_back(FactOrCheck::getConditionFact(
+          HeaderDTN, UPred, PN, B, ConditionTy(UPred, StartValue, B)));
+    }
+  }
+}
+
 static bool getConstraintFromMemoryAccess(GetElementPtrInst &GEP,
                                           uint64_t AccessSize,
                                           CmpPredicate &Pred, Value *&A,
@@ -1702,13 +1742,7 @@ static bool getConstraintFromMemoryAccess(GetElementPtrInst &GEP,
   if (auto *InnerGEP = dyn_cast<GetElementPtrInst>(Base))
     Base = InnerGEP->getPointerOperand();
 
-  ObjectSizeOpts Opts;
-  // Workaround for gep inbounds, ptr null, idx.
-  Opts.NullIsUnknownSize = true;
-  // Be conservative since we are not clear on whether an out of bounds access
-  // to the padding is UB or not.
-  Opts.RoundToAlign = true;
-  std::optional<TypeSize> Size = getBaseObjectSize(Base, DL, &TLI, Opts);
+  std::optional<TypeSize> Size = getBaseObjectSize(Base, DL, &TLI);
   if (!Size || Size->isScalable())
     return false;
 
@@ -1793,6 +1827,7 @@ static bool tryToStrengthenFlags(Instruction *I, ConstraintInfo &Info) {
 void State::addInfoFor(BasicBlock &BB) {
   addBoundsForHeaderInductions(BB);
   addInfoForInductions(BB);
+  addFactsFromBackedgeCompare(BB);
   auto &DL = BB.getDataLayout();
 
   Value *A, *B;
@@ -2188,39 +2223,43 @@ static RowTy getDecompositionLinkRow(Value *V, const ConstraintTy &C,
   return NewVariables.empty() ? Row : RowTy();
 }
 
-/// Upper bound on the number of distinct signed min/max calls split per query.
+/// Upper bound on the number of distinct min/max calls split per query.
 /// Each one costs several decompositions and constraint system queries, so this
 /// keeps compile time bounded on inputs with many min/max in a single
 /// expression.
 static constexpr unsigned MaxMinMaxSplitsPerQuery = 4;
 
-/// Checks the signed relation \p A \p Pred \p B, splitting signed min/max
-/// results across their respective operands.
-static bool isSignedMinMaxCmpKnownTrue(CmpInst::Predicate Pred, Value *A,
-                                       Value *B, ConstraintInfo &Info) {
+/// Checks the relation \p A \p Pred \p B, splitting min/max results of the
+/// same signedness as \p Pred across their respective operands.
+static bool isMinMaxCmpKnownTrue(CmpInst::Predicate Pred, Value *A, Value *B,
+                                 ConstraintInfo &Info) {
   if (!A->getType()->isIntegerTy())
     return false;
 
   // Canonicalize to "<" and "<=".
-  if (Pred == CmpInst::ICMP_SGT || Pred == CmpInst::ICMP_SGE) {
+  if (Pred == CmpInst::ICMP_SGT || Pred == CmpInst::ICMP_SGE ||
+      Pred == CmpInst::ICMP_UGT || Pred == CmpInst::ICMP_UGE) {
     Pred = CmpInst::getSwappedPredicate(Pred);
     std::swap(A, B);
   }
 
-  if (Pred != CmpInst::ICMP_SLT && Pred != CmpInst::ICMP_SLE)
+  if (Pred != CmpInst::ICMP_SLT && Pred != CmpInst::ICMP_SLE &&
+      Pred != CmpInst::ICMP_ULT && Pred != CmpInst::ICMP_ULE)
     return false;
+  const bool IsSigned = CmpInst::isSigned(Pred);
+  const bool IsStrict = Pred == CmpInst::ICMP_SLT || Pred == CmpInst::ICMP_ULT;
 
   const DataLayout &DL = Info.getDataLayout();
-  Decomposition D = decompose(A, Info, /*IsSigned=*/true, DL);
-  if (D.sub(decompose(B, Info, /*IsSigned=*/true, DL)))
+  Decomposition D = decompose(A, Info, IsSigned, DL);
+  if (D.sub(decompose(B, Info, IsSigned, DL)))
     return false;
 
-  const auto &Value2Index = Info.getValue2Index(/*Signed=*/true);
+  const auto &Value2Index = Info.getValue2Index(IsSigned);
 
   SmallPtrSet<Value *, 4> TriedMinMax;
   for (const DecompEntry &E : D.Vars) {
     auto *MM = dyn_cast<MinMaxIntrinsic>(E.Variable);
-    if (!MM || !MM->isSigned() || !TriedMinMax.insert(MM).second)
+    if (!MM || MM->isSigned() != IsSigned || !TriedMinMax.insert(MM).second)
       continue;
     if (TriedMinMax.size() > MaxMinMaxSplitsPerQuery)
       return false;
@@ -2235,15 +2274,14 @@ static bool isSignedMinMaxCmpKnownTrue(CmpInst::Predicate Pred, Value *A,
     if (Coefficient == 0)
       continue;
     auto IsKnown = [&](Value *Op) {
-      Decomposition Side = decompose(Op, Info, /*IsSigned=*/true, DL);
+      Decomposition Side = decompose(Op, Info, IsSigned, DL);
       if (Side.mul(Coefficient) || Side.add(Rest))
         return false;
       SmallVector<Value *> NewVariables;
-      RowTy R = getRowForLessEqual(
-          Side, Decomposition((Pred == CmpInst::ICMP_SLT) ? -1 : 0),
-          Value2Index, NewVariables);
+      RowTy R = getRowForLessEqual(Side, Decomposition(IsStrict ? -1 : 0),
+                                   Value2Index, NewVariables);
       return !R.empty() && R.back().Id <= Value2Index.size() &&
-             Info.getCS(/*Signed=*/true).isConditionImpliedInSubSystem(R);
+             Info.getCS(IsSigned).isConditionImpliedInSubSystem(R);
     };
     if ((MM->isMax() == (Coefficient > 0)) ? all_of(MM->args(), IsKnown)
                                            : any_of(MM->args(), IsKnown))
@@ -2253,6 +2291,9 @@ static bool isSignedMinMaxCmpKnownTrue(CmpInst::Predicate Pred, Value *A,
   return false;
 }
 
+// TODO: several callers only need a one-sided result, so we may be able to save
+// a bit of compile time on inverted isImpliedBy queries that can't help those
+// call sites.
 static std::optional<bool> checkCondition(CmpInst::Predicate Pred, Value *A,
                                           Value *B, Instruction *CheckInst,
                                           ConstraintInfo &Info) {
@@ -2321,19 +2362,20 @@ static std::optional<bool> checkCondition(CmpInst::Predicate Pred, Value *A,
     }
   }
 
-  // TODO: check the inverse predicate, to prove the condition is false.
-  // TODO: try supporting unsigned min/max
-  if (isSignedMinMaxCmpKnownTrue(Pred, A, B, Info)) {
+  for (bool Inverse : {false, true}) {
+    CmpInst::Predicate P = Inverse ? CmpInst::getInversePredicate(Pred) : Pred;
+    if (!isMinMaxCmpKnownTrue(P, A, B, Info))
+      continue;
     if (!DebugCounter::shouldExecute(EliminatedCounter))
       return std::nullopt;
 
     LLVM_DEBUG({
       dbgs() << "Condition ";
-      dumpUnpackedICmp(dbgs(), Pred, A, B);
-      dbgs() << " implied by signed min/max operand decomposition\n";
-      Info.getCS(/*IsSigned*/ true).dump();
+      dumpUnpackedICmp(dbgs(), P, A, B);
+      dbgs() << " implied by min/max operand decomposition\n";
+      Info.getCS(CmpInst::isSigned(Pred)).dump();
     });
-    return true;
+    return !Inverse;
   }
 
   return std::nullopt;

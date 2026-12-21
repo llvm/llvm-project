@@ -113,6 +113,15 @@ func.func @rsqrt_f16(%arg0 : vector<2x8xf16>) -> vector<2x8xf16> {
   return %0 : vector<2x8xf16>
 }
 
+// Scalable vectors are not supported by x86.avx.rsqrt.
+//
+// CHECK-LABEL:   func @rsqrt_scalable_vector_8xf32
+// CHECK:           math.rsqrt
+func.func @rsqrt_scalable_vector_8xf32(%arg0: vector<[8]xf32>) -> vector<[8]xf32> {
+  %0 = math.rsqrt %arg0 : vector<[8]xf32>
+  return %0 : vector<[8]xf32>
+}
+
 module attributes {transform.with_named_sequence} {
   transform.named_sequence @__transform_main(%root: !transform.any_op {transform.readonly}) {
     %func = transform.structured.match ops{["func.func"]} in %root : (!transform.any_op) -> !transform.any_op

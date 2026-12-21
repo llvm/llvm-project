@@ -15,6 +15,11 @@
 
 include "mlir/Pass/PassBase.td"
 
+class ReducerPass<string passArg, string operation = "">
+    : Pass<passArg, operation> {
+  let cppNamespace = "::mlir";
+}
+
 def CommonReductionPassOptions {
   list<Option> options = [
     Option<"testerName", "test", "std::string", /* default */"",
@@ -24,7 +29,7 @@ def CommonReductionPassOptions {
   ];
 }
 
-def ReductionTreePass : Pass<"reduction-tree"> {
+def ReductionTreePass : ReducerPass<"reduction-tree"> {
   let summary = "Reduce the input with reduction-tree algorithm";
 
   let options = [
@@ -34,7 +39,7 @@ def ReductionTreePass : Pass<"reduction-tree"> {
   ] # CommonReductionPassOptions.options;
 }
 
-def OptReductionPass : Pass<"opt-reduction-pass"> {
+def OptReductionPass : ReducerPass<"opt-reduction-pass"> {
   let summary = "A wrapper pass that reduces the file with optimization passes";
 
   let options = [

@@ -77,7 +77,7 @@ Container::~Container() { delete contents; }
 // CIR:     } cleanup normal {
 // CIR:       %[[CONTENTS_CAST:.*]] = cir.cast bitcast %[[CONTENTS_PTR]] : !cir.ptr<!rec_Contents> -> !cir.ptr<!void>
 // CIR:       %[[OBJ_SIZE:.*]] = cir.const #cir.int<1> : !u64i
-// CIR:       cir.call @_ZdlPvm(%[[CONTENTS_CAST]], %[[OBJ_SIZE]]) nothrow {builtin} : (!cir.ptr<!void> {llvm.noundef}, !u64i {llvm.noundef}) -> ()
+// CIR:       cir.call @_ZdlPvm(%[[CONTENTS_CAST]], %[[OBJ_SIZE]]) nothrow {builtin} : (!cir.ptr<!void> {llvm.allocptr, llvm.noundef}, !u64i {llvm.noundef}) -> ()
 // CIR:       cir.yield
 // CIR:     }
 // CIR:   }
@@ -92,7 +92,7 @@ Container::~Container() { delete contents; }
 // LLVM:   call void @_ZN8ContentsD2Ev(ptr noundef nonnull align 1 dereferenceable(1) %[[CONTENTS_PTR]])
 // LLVM:   br label %[[NORMAL_CLEANUP:.*]]
 // LLVM: [[NORMAL_CLEANUP]]:
-// LLVM:   call void @_ZdlPvm(ptr noundef %[[CONTENTS_PTR]], i64 noundef 1)
+// LLVM:   call void @_ZdlPvm(ptr allocptr noundef %[[CONTENTS_PTR]], i64 noundef 1)
 // LLVM:   br label %[[EXIT_CLEANUP_SCOPE:.*]]
 // LLVM: [[EXIT_CLEANUP_SCOPE]]:
 // LLVM:   br label %[[DELETE_END]]
@@ -115,8 +115,8 @@ Container::~Container() { delete contents; }
 // OGCG: define linkonce_odr void @_ZN8ContentsD2Ev
 
 // operator delete(void*, unsigned long)
-// CIR: cir.func {{.*}} @_ZdlPvm(!cir.ptr<!void> {llvm.noundef}, !u64i {llvm.noundef})
-// LLVM: declare void @_ZdlPvm(ptr noundef, i64 noundef)
+// CIR: cir.func {{.*}} @_ZdlPvm(!cir.ptr<!void> {llvm.allocptr, llvm.noundef}, !u64i {llvm.noundef})
+// LLVM: declare void @_ZdlPvm(ptr allocptr noundef, i64 noundef)
 // OGCG: declare void @_ZdlPvm(ptr allocptr noundef, i64 noundef)
 
 struct StructWithVirtualDestructor {
