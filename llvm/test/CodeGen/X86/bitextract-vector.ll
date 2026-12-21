@@ -25,8 +25,7 @@ define <4 x i8> @test_bitextract_v4i8_const(<4 x b32> %src) {
 ;
 ; AVX512-LABEL: test_bitextract_v4i8_const:
 ; AVX512:       # %bb.0:
-; AVX512-NEXT:    vpsrld $8, %xmm0, %xmm0
-; AVX512-NEXT:    vpmovdb %xmm0, %xmm0
+; AVX512-NEXT:    vpshufb {{.*#+}} xmm0 = xmm0[1,5,9,13],zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero
 ; AVX512-NEXT:    retq
   %result = bitextract <4 x i8>, <4 x b32> %src, <4 x i32> splat (i32 8)
   ret <4 x i8> %result

@@ -333,7 +333,7 @@ namespace llvm {
                                        unsigned Depth = 0) const override;
 
     Align
-    getPrefLoopAlignment(MachineLoop *ML,
+    getPrefLoopAlignment(const MachineFunction &MF, MachineLoop *ML,
                          const MachineBasicBlock *BlockToAlign) const override;
 
     bool shouldInsertFencesForAtomic(const Instruction *I) const override {

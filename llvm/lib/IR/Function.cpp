@@ -957,7 +957,7 @@ void Function::updateAfterNameChange() {
 
 /// hasAddressTaken - returns true if there are any uses of this function
 /// other than direct calls or invokes to it. Optionally ignores callback
-/// uses, assume like pointer annotation calls, and references in llvm.used
+/// uses, uses in llvm.assume calls, and references in llvm.used
 /// and llvm.compiler.used variables.
 bool Function::hasAddressTaken(const User **PutOffender,
                                bool IgnoreCallbackUses,
@@ -976,11 +976,7 @@ bool Function::hasAddressTaken(const User **PutOffender,
     if (!Call) {
       if (IgnoreAssumeLikeCalls &&
           isa<BitCastOperator, AddrSpaceCastOperator>(FU) &&
-          all_of(FU->users(), [](const User *U) {
-            if (const auto *I = dyn_cast<IntrinsicInst>(U))
-              return I->isAssumeLikeIntrinsic();
-            return false;
-          })) {
+          all_of(FU->users(), IsaPred<AssumeInst>)) {
         continue;
       }
 
@@ -1003,11 +999,8 @@ bool Function::hasAddressTaken(const User **PutOffender,
       return true;
     }
 
-    if (IgnoreAssumeLikeCalls) {
-      if (const auto *I = dyn_cast<IntrinsicInst>(Call))
-        if (I->isAssumeLikeIntrinsic())
-          continue;
-    }
+    if (IgnoreAssumeLikeCalls && isa<AssumeInst>(Call))
+      continue;
 
     if (!Call->isCallee(&U) || (!IgnoreCastedDirectCall &&
                                 Call->getFunctionType() != getFunctionType())) {

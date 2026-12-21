@@ -28412,14 +28412,14 @@ void RISCVTargetLowering::computeKnownBitsForTargetInstr(
   switch (MI->getOpcode()) {
   default:
     return;
-  case RISCV::G_BREV8: {
+  case RISCV::G_BREV8:
+  case RISCV::G_ORC_B: {
     Analysis.computeKnownBitsImpl(MI->getOperand(1).getReg(), Known,
                                   DemandedElts, Depth + 1);
 
-    Known.Zero =
-        ~computeGREVOrGORC(~Known.Zero.getZExtValue(), 7, /*IsGORC=*/false);
-    Known.One =
-        computeGREVOrGORC(Known.One.getZExtValue(), 7, /*IsGORC=*/false);
+    bool IsGORC = MI->getOpcode() == RISCV::G_ORC_B;
+    Known.Zero = ~computeGREVOrGORC(~Known.Zero.getZExtValue(), 7, IsGORC);
+    Known.One = computeGREVOrGORC(Known.One.getZExtValue(), 7, IsGORC);
     return;
   }
   }
@@ -32095,7 +32095,7 @@ bool RISCVTargetLowering::fallBackToDAGISel(const Instruction &Inst) const {
       Op == Instruction::LShr || Op == Instruction::AShr ||
       Op == Instruction::ICmp || Op == Instruction::ZExt ||
       Op == Instruction::SExt || Op == Instruction::ExtractElement ||
-      Op == Instruction::Select)
+      Op == Instruction::Select || Op == Instruction::FCmp)
     return false;
 
   if (auto *II = dyn_cast<IntrinsicInst>(&Inst)) {
@@ -32216,25 +32216,12 @@ namespace llvm::RISCVVIntrinsicsTable {
 } // namespace llvm::RISCVVIntrinsicsTable
 
 bool RISCVTargetLowering::hasInlineStackProbe(const MachineFunction &MF) const {
-
-  // If the function specifically requests inline stack probes, emit them.
-  if (MF.getFunction().hasFnAttribute("probe-stack"))
-    return MF.getFunction().getFnAttribute("probe-stack").getValueAsString() ==
-           "inline-asm";
-
-  return false;
+  return MF.getInfo<RISCVMachineFunctionInfo>()->hasStackProbing();
 }
 
-unsigned RISCVTargetLowering::getStackProbeSize(const MachineFunction &MF,
-                                                Align StackAlign) const {
-  // The default stack probe size is 4096 if the function has no
-  // stack-probe-size attribute.
-  const Function &Fn = MF.getFunction();
-  unsigned StackProbeSize =
-      Fn.getFnAttributeAsParsedInteger("stack-probe-size", 4096);
-  // Round down to the stack alignment.
-  StackProbeSize = alignDown(StackProbeSize, StackAlign.value());
-  return StackProbeSize ? StackProbeSize : StackAlign.value();
+unsigned
+RISCVTargetLowering::getStackProbeSize(const MachineFunction &MF) const {
+  return MF.getInfo<RISCVMachineFunctionInfo>()->getStackProbeSize();
 }
 
 SDValue RISCVTargetLowering::lowerDYNAMIC_STACKALLOC(SDValue Op,
@@ -32276,9 +32263,7 @@ RISCVTargetLowering::emitDynamicProbedAlloc(MachineInstr &MI,
 
   const RISCVInstrInfo *TII = Subtarget.getInstrInfo();
   bool IsRV64 = Subtarget.is64Bit();
-  Align StackAlign = Subtarget.getFrameLowering()->getStackAlign();
-  const RISCVTargetLowering *TLI = Subtarget.getTargetLowering();
-  uint64_t ProbeSize = TLI->getStackProbeSize(MF, StackAlign);
+  uint64_t ProbeSize = getStackProbeSize(MF);
 
   MachineFunction::iterator MBBInsertPoint = std::next(MBB->getIterator());
   MachineBasicBlock *LoopTestMBB =
