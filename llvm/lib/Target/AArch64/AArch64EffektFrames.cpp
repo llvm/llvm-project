@@ -26,6 +26,8 @@
 // This pass runs after prologue and epilogue insertion. In an effektcc function
 // it
 //  - replaces sp by x21 in every explicit operand,
+//  - then expands EFFEKT_CARGS_BEGIN and EFFEKT_CARGS_END, which make room on
+//    the native stack for the stack arguments of a C call and free it,
 //  - removes CFI, which would describe the native stack,
 //  - checks the limit before each prologue, for the frame and the return
 //    addresses that the calls in it push (two words, see below), and before
@@ -332,6 +334,34 @@ bool AArch64EffektFrames::runOnMachineFunction(MachineFunction &MF) {
       for (MachineOperand &MO : MI.operands())
         if (MO.isReg() && !MO.isImplicit() && MO.getReg() == AArch64::SP)
           MO.setReg(AArch64::X21);
+    }
+
+  // The stack arguments of C calls, on the native stack:
+  // sub sp, sp, #size; mov xN, sp   and   add sp, sp, #size
+  for (MachineBasicBlock &MBB : MF)
+    for (MachineInstr &MI : llvm::make_early_inc_range(MBB)) {
+      unsigned Opcode = MI.getOpcode();
+      if (Opcode != AArch64::EFFEKT_CARGS_BEGIN &&
+          Opcode != AArch64::EFFEKT_CARGS_END)
+        continue;
+      bool Begin = Opcode == AArch64::EFFEKT_CARGS_BEGIN;
+      uint64_t Size = MI.getOperand(Begin ? 1 : 0).getImm();
+      if (Size >= 4096)
+        report_fatal_error("effektcc: a C call with 4 KiB or more of stack "
+                           "arguments in " + MF.getName());
+      const DebugLoc &DL = MI.getDebugLoc();
+      BuildMI(MBB, MI, DL, TII.get(Begin ? AArch64::SUBXri : AArch64::ADDXri),
+              AArch64::SP)
+          .addReg(AArch64::SP)
+          .addImm(Size)
+          .addImm(0);
+      if (Begin)
+        BuildMI(MBB, MI, DL, TII.get(AArch64::ADDXri),
+                MI.getOperand(0).getReg())
+            .addReg(AArch64::SP)
+            .addImm(0)
+            .addImm(0);
+      MI.eraseFromParent();
     }
 
   // The checks: before each prologue, and before each call that no check

@@ -10319,14 +10319,6 @@ AArch64TargetLowering::LowerCall(CallLoweringInfo &CLI,
   // Get a count of how many bytes are to be pushed on the stack.
   unsigned NumBytes = CCInfo.getStackSize();
 
-  // The frames of effektcc functions are on Effekt's stack, not where the
-  // callee looks for its stack arguments.
-  if (MF.getFunction().getCallingConv() == CallingConv::Effekt &&
-      NumBytes != 0 && !IsSibCall)
-    reportFatalUsageError(
-        "effektcc: a call from an effektcc function passes arguments on the "
-        "stack: " + MF.getName());
-
   if (IsSibCall) {
     // Since we're not changing the ABI to make this a tail call, the memory
     // operands are already available in the caller's incoming argument space.
@@ -10340,6 +10332,22 @@ AArch64TargetLowering::LowerCall(CallLoweringInfo &CLI,
   // arguments to begin at SP+0. Completely unused for non-tail calls.
   int FPDiff = 0;
   const Align StackAlign = Subtarget->getFrameLowering()->getStackAlign();
+
+  // The frames of effektcc functions are on Effekt's stack, not where a C
+  // callee looks for its stack arguments. A call from an effektcc function
+  // passes them on the native stack, which those frames leave alone (see
+  // AArch64EffektFrames): EFFEKT_CARGS_BEGIN makes room for them there and
+  // gives the native stack pointer in a register, EFFEKT_CARGS_END frees the
+  // room after the call. The call sequence itself reserves nothing.
+  uint64_t EffektCArgBytes = 0;
+  if (MF.getFunction().getCallingConv() == CallingConv::Effekt &&
+      NumBytes != 0 && !IsSibCall) {
+    if (IsTailCall)
+      reportFatalUsageError("effektcc: a tail call from an effektcc function "
+                            "passes arguments on the stack: " + MF.getName());
+    EffektCArgBytes = alignTo(NumBytes, StackAlign);
+    NumBytes = 0;
+  }
 
   if (IsTailCall && !IsSibCall) {
     unsigned NumReusableBytes = FuncInfo->getBytesInStackArgArea();
@@ -10461,8 +10469,16 @@ AArch64TargetLowering::LowerCall(CallLoweringInfo &CLI,
     }
   }
 
-  SDValue StackPtr = DAG.getCopyFromReg(Chain, DL, AArch64::SP,
-                                        getPointerTy(DAG.getDataLayout()));
+  SDValue StackPtr;
+  if (EffektCArgBytes) {
+    StackPtr = DAG.getNode(
+        AArch64ISD::EFFEKT_CARGS_BEGIN, DL, DAG.getVTList(MVT::i64, MVT::Other),
+        Chain, DAG.getTargetConstant(EffektCArgBytes, DL, MVT::i64));
+    Chain = StackPtr.getValue(1);
+  } else {
+    StackPtr = DAG.getCopyFromReg(Chain, DL, AArch64::SP,
+                                  getPointerTy(DAG.getDataLayout()));
+  }
 
   SmallVector<std::pair<unsigned, SDValue>, 8> RegsToPass;
   SmallSet<unsigned, 8> RegsUsed;
@@ -10927,6 +10943,14 @@ AArch64TargetLowering::LowerCall(CallLoweringInfo &CLI,
 
   Chain = DAG.getCALLSEQ_END(Chain, NumBytes, CalleePopBytes, InGlue, DL);
   InGlue = Chain.getValue(1);
+
+  if (EffektCArgBytes) {
+    Chain = DAG.getNode(AArch64ISD::EFFEKT_CARGS_END, DL,
+                        DAG.getVTList(MVT::Other, MVT::Glue), Chain,
+                        DAG.getTargetConstant(EffektCArgBytes, DL, MVT::i64),
+                        InGlue);
+    InGlue = Chain.getValue(1);
+  }
 
   // Handle result values, copying them out of physregs into vregs that we
   // return.

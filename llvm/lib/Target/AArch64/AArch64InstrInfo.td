@@ -799,6 +799,17 @@ def AArch64effektcall    : SDNode<"AArch64ISD::EFFEKT_CALL",
                                 [SDNPHasChain, SDNPOptInGlue, SDNPOutGlue,
                                  SDNPVariadic]>;
 
+// Around a C call from an effektcc function with arguments on the stack: makes
+// room for them on the native stack and gives its stack pointer; frees it.
+def AArch64effektcargsbegin : SDNode<"AArch64ISD::EFFEKT_CARGS_BEGIN",
+                                SDTypeProfile<1, 1, [SDTCisVT<0, i64>,
+                                                     SDTCisVT<1, i64>]>,
+                                [SDNPHasChain, SDNPSideEffect]>;
+def AArch64effektcargsend : SDNode<"AArch64ISD::EFFEKT_CARGS_END",
+                                SDTypeProfile<0, 1, [SDTCisVT<0, i64>]>,
+                                [SDNPHasChain, SDNPSideEffect, SDNPOptInGlue,
+                                 SDNPOutGlue]>;
+
 // The return of an effektcc function: pops the return address from Effekt's
 // stack (x21) and branches to it.
 def AArch64effektret     : SDNode<"AArch64ISD::EFFEKT_RET", SDTNone,
@@ -3720,6 +3731,18 @@ def : Pat<(AArch64effektcall GPR64noip:$Rn), (EFFEKT_CALL GPR64noip:$Rn)>;
 
 let isTerminator = 1, isBarrier = 1, isReturn = 1, Uses = [X21], Size = 8 in
 def EFFEKT_RET : Pseudo<(outs), (ins), [(AArch64effektret)]>, Sched<[WriteBrReg]>;
+
+// The stack arguments of a C call from an effektcc function (see
+// AArch64EffektFrames, which expands them after it has put x21 for sp):
+//   sub sp, sp, #size; mov $dst, sp   and   add sp, sp, #size
+let hasSideEffects = 1, Size = 8 in
+def EFFEKT_CARGS_BEGIN : Pseudo<(outs GPR64:$dst), (ins i64imm:$size),
+                                [(set GPR64:$dst,
+                                      (AArch64effektcargsbegin timm:$size))]>,
+                         Sched<[]>;
+let hasSideEffects = 1, Size = 4 in
+def EFFEKT_CARGS_END : Pseudo<(outs), (ins i64imm:$size),
+                              [(AArch64effektcargsend timm:$size)]>, Sched<[]>;
 
 // Create a separate pseudo-instruction for codegen to use so that we don't
 // flag lr as used in every function. It'll be restored before the RET by the
