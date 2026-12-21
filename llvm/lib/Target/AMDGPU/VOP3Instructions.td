@@ -886,6 +886,18 @@ let OtherPredicates = [HasFP8ConversionInsts], mayRaiseFPException = 0,
                                                         VOP3_CVT_PK_F8_F32_Profile_t16<>,
                                                         VOP3_CVT_PK_F8_F32_Profile_fake16<>>;
 
+    let CoexecYounger = CoexecC, CoexecOlder = CoexecC in {
+      let OtherPredicates = [HasFP8ConversionInsts, NotHasFP8E5M3Insts] in
+      defm V_CVT_PK_FP8_F32_sat : VOP3Inst_FP16OvflSat<"v_cvt_pk_fp8_f32_sat",
+                                                       VOP3_CVT_PK_F8_F32_Profile_t16<>,
+                                                       VOP3_CVT_PK_F8_F32_Profile_fake16<>,
+                                                       "V_CVT_PK_FP8_F32">;
+      defm V_CVT_PK_BF8_F32_sat : VOP3Inst_FP16OvflSat<"v_cvt_pk_bf8_f32_sat",
+                                                       VOP3_CVT_PK_F8_F32_Profile_t16<>,
+                                                       VOP3_CVT_PK_F8_F32_Profile_fake16<>,
+                                                       "V_CVT_PK_BF8_F32">;
+    }
+
     let SubtargetPredicate = HasCvtFP8ByteSel in {
       let OtherPredicates = [HasFP8ConversionInsts, NotHasFP8E5M3Insts] in
         defm V_CVT_SR_FP8_F32_gfx12 : VOP3Inst<"v_cvt_sr_fp8_f32_gfx12", VOP3_CVT_SR_F8_ByteSel_Profile<f32>>;

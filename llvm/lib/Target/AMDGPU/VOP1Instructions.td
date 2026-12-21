@@ -1263,6 +1263,15 @@ let ReadsModeReg = 1, mayRaiseFPException = 0 in {
                                                       VOP1_CVT_PK_F8_F16_True16_Profile<VSrc_NoInline_v2f16>,
                                                       VOP1_CVT_PK_F8_F16_Fake16_Profile<VSrc_NoInline_v2f16>,
                                                       cvt_pk_bf8_f16>;
+
+  defm V_CVT_PK_FP8_F16_sat : VOP3Inst_FP16OvflSat<"v_cvt_pk_fp8_f16_sat",
+                                                   VOP1_CVT_PK_F8_F16_True16_Profile<VSrc_NoInline_v2f16>,
+                                                   VOP1_CVT_PK_F8_F16_Fake16_Profile<VSrc_NoInline_v2f16>,
+                                                   "V_CVT_PK_FP8_F16">;
+  defm V_CVT_PK_BF8_F16_sat : VOP3Inst_FP16OvflSat<"v_cvt_pk_bf8_f16_sat",
+                                                   VOP1_CVT_PK_F8_F16_True16_Profile<VSrc_NoInline_v2f16>,
+                                                   VOP1_CVT_PK_F8_F16_Fake16_Profile<VSrc_NoInline_v2f16>,
+                                                   "V_CVT_PK_BF8_F16">;
 }
 
 // A scalar conversion converts the low lane and leaves the high one undefined.
