@@ -2490,10 +2490,9 @@ bool SPIRVInstructionSelector::selectMaskedScatter(MachineInstr &I) const {
   return true;
 }
 
-// Returns the encoded floating-point type that has the shape of FloatType, or
-// null if Encoding or the operand types are not supported. IntType carries the
-// bits of the encoded value and must have the same total size, but not the
-// same shape: e.g. an i8 holds two 4-bit values.
+// Returns the encoded type with the shape of FloatType, or null if unsupported.
+// IntType carries the bits and only needs the same total size, e.g. an i8 holds
+// two 4-bit values.
 SPIRVTypeInst SPIRVInstructionSelector::getArbitraryFPType(
     SPIRVTypeInst IntType, SPIRVTypeInst FloatType, int64_t Encoding,
     MachineInstr &I) const {
@@ -2540,7 +2539,7 @@ bool SPIRVInstructionSelector::selectConvertToArbitraryFP(
     return false;
   unsigned Width = GR.getScalarOrVectorBitWidth(EncodedType);
   // The Vulkan environment does not allow OpFConvert to produce OCP
-  // microscaling types.
+  // microscaling types (VUID-StandaloneSpirv-OpFConvert-12466).
   if (Width == 4 && STI.isShader())
     return diagnoseUnsupported(I, "conversions to 4-bit floating-point types "
                                   "are not supported in shaders");
@@ -2554,8 +2553,8 @@ bool SPIRVInstructionSelector::selectConvertToArbitraryFP(
     return diagnoseUnsupported(
         I, "rounding modes other than round to nearest even are not "
            "supported for 8-bit floating-point conversions in shaders");
-  // The saturation decoration exists only for 8-bit types. Conversions to
-  // 4-bit types saturate or not as the client API defines.
+  // The saturation decoration exists only for 8-bit types. FP4 conversions
+  // must support clamping on overflow (OCP MX v1.0, section 5.3.3).
   bool Saturate = I.getOperand(5).getImm() != 0 && Width == 8;
 
   MachineBasicBlock &BB = *I.getParent();

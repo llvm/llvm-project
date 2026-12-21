@@ -26,6 +26,7 @@
 #include "llvm/ADT/SetVector.h"
 #include "llvm/ADT/StringExtras.h"
 #include "llvm/ADT/StringSwitch.h"
+#include "llvm/Analysis/ConstantFolding.h"
 #include "llvm/Analysis/TargetTransformInfo.h"
 #include "llvm/Analysis/ValueTracking.h"
 #include "llvm/CodeGen/IntrinsicLowering.h"
@@ -42,6 +43,7 @@
 #include "llvm/Transforms/Utils/Cloning.h"
 #include "llvm/Transforms/Utils/Local.h"
 #include "llvm/Transforms/Utils/LowerMemIntrinsics.h"
+#include "llvm/Transforms/Utils/MetadataUtils.h"
 #include <regex>
 
 using namespace llvm;
@@ -628,21 +630,32 @@ static BitCastInst *getUnpackingCast(Value *V) {
   return nullptr;
 }
 
+// Returns an integer or i8 vector of the same size as Ty, or null if Ty is not
+// a whole number of bytes.
+static Type *getPackingIntType(Type *Ty) {
+  unsigned Bits = Ty->getPrimitiveSizeInBits().getFixedValue();
+  LLVMContext &Ctx = Ty->getContext();
+  if (Bits == 8 || Bits == 16 || Bits == 32 || Bits == 64)
+    return IntegerType::get(Ctx, Bits);
+  if (Bits % 8 != 0)
+    return nullptr;
+  return FixedVectorType::get(Type::getInt8Ty(Ctx), Bits / 8);
+}
+
 // IRTranslator cannot lower metadata operands, so replace
 // llvm.convert.{to,from}.arbitrary.fp with SPIR-V intrinsics that carry the
 // format, rounding mode and saturation as immediates.
 //
-// The integer operand or result of the LLVM intrinsic has elements of the
-// format width, so 4-bit formats come as i4 vectors, typically bitcast from or
-// to a wider integer that packs them. The SPIR-V intrinsics take that wider
-// integer directly, so no i4 type is needed. Unpacking bitcasts that may
-// become dead are added to MaybeDead; bitcasts of the result are added to
-// EraseFromParent. The two sets are disjoint: only the latter have a
-// non-standard source type.
+// 4-bit formats come as i4 vectors, usually packed in a wider integer through a
+// bitcast, load, store or constant. The SPIR-V intrinsics take the packing
+// integer instead, which is exact: the sizes match and SPIR-V is little-endian.
+// MaybeDead and EraseFromParent never share an instruction: only the latter
+// gets bitcasts from a non-standard type.
 static void
 lowerConvertArbitraryFP(IntrinsicInst *II, const SPIRVSubtarget &STI,
                         SmallVector<Instruction *> &EraseFromParent,
                         SmallSetVector<Instruction *, 4> &MaybeDead) {
+  bool IsFrom = II->getIntrinsicID() == Intrinsic::convert_from_arbitrary_fp;
   auto DiagnoseUnsupported = [&](const Twine &Msg) {
     const Function *F = II->getFunction();
     F->getContext().diagnose(DiagnosticInfoUnsupported(
@@ -652,7 +665,7 @@ lowerConvertArbitraryFP(IntrinsicInst *II, const SPIRVSubtarget &STI,
     // integer type.
     if (BitCastInst *Cast = getUnpackingCast(II->getArgOperand(0)))
       MaybeDead.insert(Cast);
-    if (!hasStandardIntWidth(II->getType())) {
+    if (!IsFrom && !hasStandardIntWidth(II->getType())) {
       for (User *U : II->users()) {
         if (auto *Cast = dyn_cast<BitCastInst>(U)) {
           Cast->replaceAllUsesWith(PoisonValue::get(Cast->getType()));
@@ -675,7 +688,6 @@ lowerConvertArbitraryFP(IntrinsicInst *II, const SPIRVSubtarget &STI,
     return DiagnoseUnsupported("unsupported floating-point format '" + Format +
                                "'");
 
-  bool IsFrom = II->getIntrinsicID() == Intrinsic::convert_from_arbitrary_fp;
   std::optional<SPIRV::FPRoundingMode::FPRoundingMode> RoundingMode;
   if (!IsFrom) {
     StringRef Rounding = getMDStringArg(II, 2);
@@ -697,6 +709,30 @@ lowerConvertArbitraryFP(IntrinsicInst *II, const SPIRVSubtarget &STI,
   SmallVector<BitCastInst *> ResultCasts;
   if (!hasStandardIntWidth(CarrierTy)) {
     if (IsFrom) {
+      if (Type *PackTy = getPackingIntType(CarrierTy)) {
+        if (auto *C = dyn_cast<Constant>(Src)) {
+          Src = ConstantFoldCastOperand(Instruction::BitCast, C, PackTy,
+                                        II->getDataLayout());
+          CarrierTy = PackTy;
+        } else if (auto *Load = dyn_cast<LoadInst>(Src);
+                   Load && Load->isSimple() &&
+                   all_of(Load->users(), [](User *U) {
+                     auto *Call = dyn_cast<IntrinsicInst>(U);
+                     return Call && Call->getIntrinsicID() ==
+                                        Intrinsic::convert_from_arbitrary_fp;
+                   })) {
+          // Load the packing integer; the unpacking bitcast is looked through
+          // below.
+          IRBuilder<> LB(Load);
+          LoadInst *PackedLoad = LB.CreateAlignedLoad(
+              PackTy, Load->getPointerOperand(), Load->getAlign());
+          copyMetadataForLoad(*PackedLoad, *Load);
+          PackedLoad->takeName(Load);
+          Load->replaceAllUsesWith(LB.CreateBitCast(PackedLoad, CarrierTy));
+          EraseFromParent.push_back(Load);
+          Src = II->getArgOperand(0);
+        }
+      }
       if (BitCastInst *Cast = getUnpackingCast(Src)) {
         Src = Cast->getOperand(0);
         CarrierTy = Src->getType();
@@ -706,15 +742,40 @@ lowerConvertArbitraryFP(IntrinsicInst *II, const SPIRVSubtarget &STI,
       EraseFromParent.push_back(II);
       return;
     } else {
-      auto *FirstCast = dyn_cast<BitCastInst>(II->user_back());
-      if (FirstCast && hasStandardIntWidth(FirstCast->getDestTy()) &&
-          all_of(II->users(), [&](User *U) {
-            auto *Cast = dyn_cast<BitCastInst>(U);
-            return Cast && Cast->getDestTy() == FirstCast->getDestTy();
-          })) {
-        CarrierTy = FirstCast->getDestTy();
-        for (User *U : II->users())
-          ResultCasts.push_back(cast<BitCastInst>(U));
+      // The result may be bitcast to a packing integer, stored, or converted
+      // back.
+      Type *PackTy = getPackingIntType(CarrierTy);
+      for (User *U : II->users()) {
+        auto *Cast = dyn_cast<BitCastInst>(U);
+        if (Cast && hasStandardIntWidth(Cast->getDestTy())) {
+          PackTy = Cast->getDestTy();
+          break;
+        }
+      }
+      auto IsPackable = [&](User *U) {
+        if (auto *Cast = dyn_cast<BitCastInst>(U))
+          return Cast->getDestTy() == PackTy;
+        if (auto *Call = dyn_cast<IntrinsicInst>(U))
+          return Call->getIntrinsicID() == Intrinsic::convert_from_arbitrary_fp;
+        auto *Store = dyn_cast<StoreInst>(U);
+        return Store && Store->isSimple() && Store->getValueOperand() == II;
+      };
+      if (PackTy && all_of(II->users(), IsPackable)) {
+        CarrierTy = PackTy;
+        SmallVector<User *> Users(II->users());
+        for (User *U : Users) {
+          auto *Cast = dyn_cast<BitCastInst>(U);
+          if (!Cast) {
+            // Store or convert the packing integer instead.
+            IRBuilder<> UB(cast<Instruction>(U));
+            Cast = cast<BitCastInst>(UB.CreateBitCast(II, PackTy));
+            if (isa<StoreInst>(U))
+              U->setOperand(0, Cast);
+            else
+              U->setOperand(0, UB.CreateBitCast(Cast, II->getType()));
+          }
+          ResultCasts.push_back(Cast);
+        }
       }
     }
   }
@@ -723,7 +784,7 @@ lowerConvertArbitraryFP(IntrinsicInst *II, const SPIRVSubtarget &STI,
       !STI.canUseExtension(
           SPIRV::Extension::SPV_ALTERA_arbitrary_precision_integers))
     return DiagnoseUnsupported(
-        "4-bit integer operand that is not bitcast from or to a wider integer "
+        "4-bit integer operand that is not packed in a wider integer "
         "requires SPV_INTEL_int4 or SPV_ALTERA_arbitrary_precision_integers");
 
   IRBuilder<> B(II);
