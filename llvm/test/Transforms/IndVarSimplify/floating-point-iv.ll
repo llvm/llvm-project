@@ -725,15 +725,9 @@ define i32 @test_fp_simulate_tc_rounded_fadd() {
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    br label [[LOOP:%.*]]
 ; CHECK:       loop:
-; CHECK-NEXT:    [[I:%.*]] = phi float [ 0.000000e+00, [[ENTRY:%.*]] ], [ [[NEXT:%.*]], [[LOOP]] ]
-; CHECK-NEXT:    [[RV:%.*]] = phi i32 [ 0, [[ENTRY]] ], [ [[RV_NEXT:%.*]], [[LOOP]] ]
-; CHECK-NEXT:    [[RV_NEXT]] = add i32 [[RV]], 1
-; CHECK-NEXT:    [[NEXT]] = fadd float [[I]], 4.999900e-01
-; CHECK-NEXT:    [[CMP:%.*]] = fcmp olt float [[NEXT]], 4.990000e+02
-; CHECK-NEXT:    br i1 [[CMP]], label [[LOOP]], label [[EXIT:%.*]]
+; CHECK-NEXT:    br i1 false, label [[LOOP]], label [[EXIT:%.*]]
 ; CHECK:       exit:
-; CHECK-NEXT:    [[PHI:%.*]] = phi i32 [ [[RV_NEXT]], [[LOOP]] ]
-; CHECK-NEXT:    ret i32 [[PHI]]
+; CHECK-NEXT:    ret i32 999
 ;
 entry:
   br label %loop
