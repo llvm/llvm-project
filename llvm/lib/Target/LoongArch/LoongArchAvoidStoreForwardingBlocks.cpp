@@ -297,14 +297,14 @@ void LoongArchAvoidSFBImpl::buildCopy(MachineInstr *LoadInst,
   Register Reg = MRI->createVirtualRegister(RC);
   // Loads go to the original load and stores to the original store, which
   // keeps overlapping copies correct.
-  MachineInstr *NewLoad =
+  [[maybe_unused]] MachineInstr *NewLoad =
       BuildMI(*MBB, LoadInst, LoadInst->getDebugLoc(), TII->get(NLoadOpcode),
               Reg)
           .add(LoadBase)
           .addImm(LoadDisp)
           .addMemOperand(MF->getMachineMemOperand(LMMO, Offset, Size));
   LLVM_DEBUG(NewLoad->dump());
-  MachineInstr *NewStore =
+  [[maybe_unused]] MachineInstr *NewStore =
       BuildMI(*MBB, StoreInst, StoreInst->getDebugLoc(), TII->get(NStoreOpcode))
           .addReg(Reg)
           .add(StoreBase)
