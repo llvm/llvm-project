@@ -141,8 +141,8 @@ public:
     return true;
   }
   // Pop the Stmt from the stack after traversing it.
-  // This is done in dataTraverseStmtPost to ensure that the Stmt is still on the
-  // stack when traversing its children.
+  // This is done in dataTraverseStmtPost to ensure that the Stmt is still on
+  // the stack when traversing its children.
   bool dataTraverseStmtPost(Stmt *S) {
     StmtStack.pop_back();
     return true;
@@ -577,8 +577,13 @@ private:
           !SM.isBeforeInTranslationUnit(SpelledBeginLoc, Entry.Loc))
         return true;
     }
-    return isShadowedInEnclosingContexts(LookupDC) ||
-           isShadowedInEnclosingContexts(CurrentLexicalDC);
+    if (isShadowedInEnclosingContexts(LookupDC))
+      return true;
+    // Equality check is needed because the lexical context might be a parent
+    // of the lookup context, in which case we don't need to check for shadowing.
+    if (LookupDC->Equals(CurrentLexicalDC))
+      return false;
+    return isShadowedInEnclosingContexts(CurrentLexicalDC);
   }
 
   void maybeRewrite(const ExtractedQualifiedRef &Ref) {
