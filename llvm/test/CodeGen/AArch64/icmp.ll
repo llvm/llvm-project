@@ -1373,22 +1373,18 @@ entry:
 define <2 x i128> @v2i128_i128(<2 x i128> %a, <2 x i128> %b, <2 x i128> %d, <2 x i128> %e) {
 ; CHECK-SD-LABEL: v2i128_i128:
 ; CHECK-SD:       // %bb.0: // %entry
-; CHECK-SD-NEXT:    cmp x2, x6
-; CHECK-SD-NEXT:    add x10, sp, #32
-; CHECK-SD-NEXT:    mov x11, sp
-; CHECK-SD-NEXT:    sbcs xzr, x3, x7
-; CHECK-SD-NEXT:    cset w8, lt
 ; CHECK-SD-NEXT:    cmp x0, x4
+; CHECK-SD-NEXT:    add x8, sp, #32
+; CHECK-SD-NEXT:    mov x9, sp
 ; CHECK-SD-NEXT:    sbcs xzr, x1, x5
-; CHECK-SD-NEXT:    cset w9, lt
-; CHECK-SD-NEXT:    cmp w9, #0
-; CHECK-SD-NEXT:    csel x9, x11, x10, ne
-; CHECK-SD-NEXT:    cmp w8, #0
-; CHECK-SD-NEXT:    add x8, sp, #48
 ; CHECK-SD-NEXT:    add x10, sp, #16
-; CHECK-SD-NEXT:    ldp x0, x1, [x9]
-; CHECK-SD-NEXT:    csel x8, x10, x8, ne
-; CHECK-SD-NEXT:    ldp x2, x3, [x8]
+; CHECK-SD-NEXT:    csel x8, x9, x8, lt
+; CHECK-SD-NEXT:    cmp x2, x6
+; CHECK-SD-NEXT:    add x9, sp, #48
+; CHECK-SD-NEXT:    sbcs xzr, x3, x7
+; CHECK-SD-NEXT:    ldp x0, x1, [x8]
+; CHECK-SD-NEXT:    csel x9, x10, x9, lt
+; CHECK-SD-NEXT:    ldp x2, x3, [x9]
 ; CHECK-SD-NEXT:    ret
 ;
 ; CHECK-GI-LABEL: v2i128_i128:
