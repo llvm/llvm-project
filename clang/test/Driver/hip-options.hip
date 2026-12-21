@@ -32,6 +32,14 @@
 // BUFF: "-cc1" "-triple" "x86_64-unknown-linux-gnu"{{.*}} "-E" {{.*}}
 // BUFF: "-cc1" "-triple" "x86_64-unknown-linux-gnu"{{.*}}"-x" "ir"
 
+// RUN: %clang -### -nogpulib -nogpuinc --target=x86_64-unknown-linux-gnu --offload-arch=amdgcnspirv \
+// RUN:   -mprintf-kind=hostcall %s 2>&1 | FileCheck -check-prefix=HOSTC-SPIRV %s
+// HOSTC-SPIRV: "-cc1" "-triple" "spirv64-amd-amdhsa"{{.*}} "-mprintf-kind=hostcall"
+
+// RUN: not %clang -### -nogpulib -nogpuinc --target=x86_64-unknown-linux-gnu --offload-arch=amdgcnspirv \
+// RUN:   -mprintf-kind=buffered %s 2>&1 | FileCheck -check-prefix=BUFF-SPIRV %s
+// BUFF-SPIRV: error: unsupported option '-mprintf-kind=buffered' for target 'spirv64-amd-amdhsa'
+
 // RUN: %clang -### -x hip -nogpulib -nogpuinc --target=x86_64-pc-windows-msvc -fms-extensions \
 // RUN:   -mllvm -amdgpu-early-inline-all=true  %s 2>&1 | \
 // RUN:   FileCheck -check-prefix=MLLVM %s

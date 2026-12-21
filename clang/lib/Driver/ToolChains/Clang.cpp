@@ -5511,7 +5511,12 @@ void Clang::ConstructJob(Compilation &C, const JobAction &JA,
        (getToolChain().getTriple().isSPIRV() &&
         getToolChain().getTriple().getVendor() == llvm::Triple::AMD))) {
     // Device side compilation printf
-    if (Args.getLastArg(options::OPT_mprintf_kind_EQ)) {
+    if (const Arg *A = Args.getLastArg(options::OPT_mprintf_kind_EQ)) {
+      // SPIR-V does not carry the buffered printf format strings.
+      if (IsHIP && getToolChain().getTriple().isSPIRV() &&
+          StringRef(A->getValue()) == "buffered")
+        D.Diag(diag::err_drv_unsupported_opt_for_target)
+            << A->getAsString(Args) << TripleStr;
       CmdArgs.push_back(Args.MakeArgString(
           "-mprintf-kind=" +
           Args.getLastArgValue(options::OPT_mprintf_kind_EQ)));
