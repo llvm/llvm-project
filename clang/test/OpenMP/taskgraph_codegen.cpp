@@ -71,6 +71,71 @@ int nogroup() {
 // CHECK:       define internal void @[[OUTLINED2]](
 // CHECK:         call i32 @__kmpc_omp_task(
 
+// A constant nogroup argument is folded: true removes the taskgroup and false
+// keeps it.
+
+// CHECK-LABEL: define {{.*}}i32 @_Z12nogroup_truev(
+// CHECK-NOT:     call void @__kmpc_taskgroup(
+// CHECK:         call void @taskgraph.omp_outlined.{{[.0-9]*}}(ptr
+// CHECK-NOT:     call void @__kmpc_end_taskgroup(
+// CHECK:         ret i32
+int nogroup_true() {
+  int x = 0;
+
+#pragma omp taskgraph nogroup(true)
+  {
+#pragma omp task shared(x)
+    x++;
+  }
+
+#pragma omp taskwait
+  return x;
+}
+
+// CHECK-LABEL: define {{.*}}i32 @_Z13nogroup_falsev(
+// CHECK-NOT:     br i1
+// CHECK:         call void @__kmpc_taskgroup(
+// CHECK-NEXT:    call void @taskgraph.omp_outlined.{{[.0-9]*}}(ptr
+// CHECK-NEXT:    call void @__kmpc_end_taskgroup(
+// CHECK:         ret i32
+int nogroup_false() {
+  int x = 0;
+
+#pragma omp taskgraph nogroup(false)
+  {
+#pragma omp task shared(x)
+    x++;
+  }
+
+  return x;
+}
+
+// An argument that is not constant chooses at run time.
+
+// CHECK-LABEL: define {{.*}}i32 @_Z15nogroup_runtimeb(
+// CHECK:         br i1 {{%.*}}, label %[[THEN:.*]], label %[[ELSE:.*]]
+// CHECK:       [[THEN]]:
+// CHECK-NEXT:    call void @[[OUTLINED_RT:taskgraph\.omp_outlined\.[.0-9]*]](ptr
+// CHECK-NEXT:    br label %[[END:.*]]
+// CHECK:       [[ELSE]]:
+// CHECK-NEXT:    call void @__kmpc_taskgroup(
+// CHECK-NEXT:    call void @[[OUTLINED_RT]](ptr
+// CHECK-NEXT:    call void @__kmpc_end_taskgroup(
+// CHECK-NEXT:    br label %[[END]]
+// CHECK:         ret i32
+int nogroup_runtime(bool c) {
+  int x = 0;
+
+#pragma omp taskgraph nogroup(c)
+  {
+#pragma omp task shared(x)
+    x++;
+  }
+
+#pragma omp taskwait
+  return x;
+}
+
 // The if clause says whether the region is recorded and replayed.  Nothing is
 // recorded yet, so the region is generated in the same way whatever the
 // condition.
