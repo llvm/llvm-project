@@ -31,6 +31,30 @@ constexpr bool test() {
     assert_inplace_vector_equal(copy, {1, 2, 3});
     assert_inplace_vector_equal(c, {1, 2, 3});
   }
+  { // copy a full, const inplace_vector
+    const std::inplace_vector<int, 3> c{1, 2, 3};
+    std::inplace_vector<int, 3> copy = c;
+    assert_inplace_vector_equal(copy, {1, 2, 3});
+    assert(copy == c);
+  }
+  { // N == 0
+    std::inplace_vector<int, 0> c;
+    std::inplace_vector<int, 0> copy(c);
+    assert(copy.empty());
+  }
+
+  if (!TEST_IS_CONSTANT_EVALUATED || TEST_INPLACE_VECTOR_NONTRIVIAL_CONSTEXPR) {
+    // non-trivially copyable elements
+    int alive = 0;
+    {
+      std::inplace_vector<AliveTracker, 4> c{AliveTracker(alive, 1), AliveTracker(alive, 2), AliveTracker(alive, 3)};
+      std::inplace_vector<AliveTracker, 4> copy(c);
+      assert_inplace_vector_equal(copy, {1, 2, 3});
+      assert_inplace_vector_equal(c, {1, 2, 3});
+      assert(alive == 6);
+    }
+    assert(alive == 0);
+  }
 
   return true;
 }

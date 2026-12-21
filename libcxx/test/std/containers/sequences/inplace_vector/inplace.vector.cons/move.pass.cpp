@@ -50,10 +50,33 @@ constexpr bool test() {
     assert(moved[1].get() == 2);
   }
 
+  { // N == 0
+    std::inplace_vector<int, 0> c;
+    std::inplace_vector<int, 0> moved(std::move(c));
+    assert(moved.empty());
+  }
+
+  { // empty source
+    std::inplace_vector<int, 4> c;
+    std::inplace_vector<int, 4> moved = std::move(c);
+    assert(moved.empty());
+  }
+  if (!TEST_IS_CONSTANT_EVALUATED || TEST_INPLACE_VECTOR_NONTRIVIAL_CONSTEXPR) {
+    // non-trivially movable elements
+    int alive = 0;
+    {
+      std::inplace_vector<AliveTracker, 4> c{AliveTracker(alive, 1), AliveTracker(alive, 2), AliveTracker(alive, 3)};
+      std::inplace_vector<AliveTracker, 4> moved(std::move(c));
+      assert_inplace_vector_equal(moved, {1, 2, 3});
+      assert(alive == 3 + static_cast<int>(c.size()));
+    }
+    assert(alive == 0);
+  }
+
   { // noexcept(N == 0 || is_nothrow_move_constructible_v<T>)
-    ASSERT_NOEXCEPT(std::inplace_vector<int, 8>(std::inplace_vector<int, 8>()));
-    ASSERT_NOEXCEPT(std::inplace_vector<ThrowingMove, 0>(std::inplace_vector<ThrowingMove, 0>()));
-    ASSERT_NOT_NOEXCEPT(std::inplace_vector<ThrowingMove, 8>(std::move(std::inplace_vector<ThrowingMove, 8>())));
+    static_assert(std::is_nothrow_move_constructible_v<std::inplace_vector<int, 8>>);
+    static_assert(std::is_nothrow_move_constructible_v<std::inplace_vector<ThrowingMove, 0>>);
+    static_assert(!std::is_nothrow_move_constructible_v<std::inplace_vector<ThrowingMove, 8>>);
     static_assert(std::is_nothrow_move_constructible_v<std::inplace_vector<ThrowingCopyNothrowMove, 8>>);
   }
 

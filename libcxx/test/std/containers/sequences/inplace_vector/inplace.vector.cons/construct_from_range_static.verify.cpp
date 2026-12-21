@@ -13,6 +13,8 @@
 
 // template<container-compatible-range<T> R>
 //   constexpr inplace_vector(from_range_t, R&& rg);
+//
+// Mandates: If ranges::size(rg) is a constant expression then ranges::size(rg) <= N.
 
 #include <array>
 #include <inplace_vector>

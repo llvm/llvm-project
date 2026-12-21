@@ -17,20 +17,18 @@
 // template<class InputIterator>
 //   constexpr inplace_vector(InputIterator first, InputIterator last);
 // constexpr inplace_vector(const inplace_vector&);
+// constexpr inplace_vector(inplace_vector&&) noexcept(N == 0 || is_nothrow_move_constructible_v<T>);
 // constexpr inplace_vector(initializer_list<T> il);
+//
+// An exception thrown by an element or iterator operation propagates out of the constructor and no
+// element is leaked or destroyed twice. (The bad_alloc thrown when the size would exceed N is tested
+// with each constructor.)
 
+#include <cassert>
 #include <inplace_vector>
+#include <utility>
 
 #include "../common.h"
-
-void test_over_capacity_exceptions() {
-  assert_throws_bad_alloc([] { std::inplace_vector<int, 2> c(3); });
-  assert_throws_bad_alloc([] { std::inplace_vector<int, 2> c(3, 1); });
-  assert_throws_bad_alloc([] { std::inplace_vector<int, 2> c{1, 2, 3}; });
-
-  int a[] = {1, 2, 3};
-  assert_throws_bad_alloc([&] { std::inplace_vector<int, 2> c(a, a + 3); });
-}
 
 void test_element_constructor_exceptions() {
   ThrowingValue::reset();
@@ -98,9 +96,28 @@ void test_copy_constructor_exceptions() {
       assert(false);
     } catch (int) {
       assert(source.size() == 2);
-      assert(source[0].value == 1);
-      assert(source[1].value == 2);
+      assert(source[0] == 1);
+      assert(source[1] == 2);
       assert(ThrowingValue::alive == 2);
+    }
+  }
+  assert(ThrowingValue::alive == 0);
+}
+
+void test_move_constructor_exceptions() {
+  ThrowingValue::reset();
+  {
+    std::inplace_vector<ThrowingValue, 4> source;
+    source.emplace_back(1);
+    source.emplace_back(2);
+
+    ThrowingValue::throw_after = 1;
+    try {
+      std::inplace_vector<ThrowingValue, 4> moved(std::move(source));
+      assert(false);
+    } catch (int) {
+      // The state of source is valid but unspecified; only check that nothing was leaked.
+      assert(std::cmp_equal(ThrowingValue::alive, source.size()));
     }
   }
   assert(ThrowingValue::alive == 0);
@@ -118,10 +135,10 @@ void test_initializer_list_constructor_exceptions() {
 }
 
 int main(int, char**) {
-  test_over_capacity_exceptions();
   test_element_constructor_exceptions();
   test_iterator_constructor_exceptions();
   test_copy_constructor_exceptions();
+  test_move_constructor_exceptions();
   test_initializer_list_constructor_exceptions();
 
   return 0;

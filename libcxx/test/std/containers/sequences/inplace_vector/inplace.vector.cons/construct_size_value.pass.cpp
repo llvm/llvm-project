@@ -32,6 +32,10 @@ constexpr bool test() {
     std::inplace_vector<int, 5> c(5, 7);
     assert_inplace_vector_equal(c, {7, 7, 7, 7, 7});
   }
+  {
+    std::inplace_vector<int, 0> c(0, 7);
+    assert(c.empty());
+  }
 
   return true;
 }

@@ -14,12 +14,26 @@
 // constexpr explicit inplace_vector(size_type n);
 
 #include <cassert>
+#include <cstddef>
 #include <inplace_vector>
+#include <type_traits>
 
 #include "../common.h"
 #include "test_macros.h"
 
+struct DefaultValue {
+  int value = 42;
+};
+
+static_assert(std::is_constructible_v<std::inplace_vector<int, 5>, std::size_t>);
+static_assert(!std::is_convertible_v<std::size_t, std::inplace_vector<int, 5>>);
+static_assert(!std::is_convertible_v<std::size_t, std::inplace_vector<int, 0>>);
+
 constexpr bool test() {
+  {
+    std::inplace_vector<int, 0> c(0);
+    assert(c.empty());
+  }
   {
     std::inplace_vector<int, 5> c(0);
     assert(c.empty());
@@ -32,6 +46,13 @@ constexpr bool test() {
     std::inplace_vector<int, 5> c(5);
     assert_inplace_vector_equal(c, {0, 0, 0, 0, 0});
   }
+  // Elements are default-inserted (value-initialized).
+  if (!TEST_IS_CONSTANT_EVALUATED || TEST_INPLACE_VECTOR_NONTRIVIAL_CONSTEXPR) {
+    std::inplace_vector<DefaultValue, 4> c(3);
+    assert(c.size() == 3);
+    for (const auto& e : c)
+      assert(e.value == 42);
+  }
 
   return true;
 }
@@ -42,6 +63,7 @@ int main(int, char**) {
 
 #ifndef TEST_HAS_NO_EXCEPTIONS
   assert_throws_bad_alloc([] { std::inplace_vector<int, 5> c(6); });
+  assert_throws_bad_alloc([] { std::inplace_vector<int, 0> c(1); });
 #endif
 
   return 0;

@@ -20,11 +20,14 @@
 #include "test_macros.h"
 
 constexpr bool test() {
-  std::inplace_vector<int, 8> c{1, 2, 3};
+  std::inplace_vector<int, 8> c = {1, 2, 3}; // the constructor is not explicit
   assert_inplace_vector_equal(c, {1, 2, 3});
 
-  std::inplace_vector<int, 0> empty{};
-  assert(empty.empty());
+  std::inplace_vector<int, 3> full{1, 2, 3}; // fill to capacity
+  assert_inplace_vector_equal(full, {1, 2, 3});
+
+  std::inplace_vector<int, 0> empty_il(std::initializer_list<int>{});
+  assert(empty_il.empty());
 
   return true;
 }
