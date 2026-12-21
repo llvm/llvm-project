@@ -10791,10 +10791,19 @@ static bool prepareDAGLevelOperands(ConstraintDecisionInfo &Info,
         break;
       }
 
-      // Treat indirect 'X' constraint as memory.
+      // Treat indirect 'X' constraint as memory. Only a constraint the target
+      // has a memory constraint ID for can be one. '<' and '>' (memory with
+      // autodecrement or autoincrement), for example, have none on X86.
       if (OpInfo.ConstraintType == TargetLowering::C_Other &&
-          OpInfo.isIndirect)
+          OpInfo.isIndirect) {
+        if (TLI.getInlineAsmMemConstraint(OpInfo.ConstraintCode) ==
+            InlineAsm::ConstraintCode::Unknown) {
+          Info.ErrorMsg << "invalid operand for inline asm constraint '"
+                        << OpInfo.ConstraintCode << "'";
+          return true;
+        }
         OpInfo.ConstraintType = TargetLowering::C_Memory;
+      }
 
       if (OpInfo.ConstraintType == TargetLowering::C_Immediate ||
           OpInfo.ConstraintType == TargetLowering::C_Other) {
