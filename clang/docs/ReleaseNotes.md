@@ -489,6 +489,15 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   expression into account where possible. This can improve devirtualization
   when `-fwhole-program-vtables` or `-fdevirtualize-speculatively` is used.
 
+- Reduced BMIs no longer contain the implicit instantiations of templates from
+  the global module fragment that only the module unit's own code needs, such
+  as instantiations used only by the bodies of non-inline functions. Importers
+  that need one instantiate it themselves. This makes reduced BMIs smaller and
+  usually makes translation units that import them faster to compile. Modules can
+  instantiate commonly used specializations for their importers; see
+  {doc}`StandardCPlusPlusModules`. The previous behavior can be restored with
+  `-Xclang -fno-modules-elide-unused-gmf-instantiations`.
+
 ### New Compiler Flags
 
 - Added `--[no-]offload-embed-virtual-arch` for device offloading, which

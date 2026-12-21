@@ -3821,6 +3821,16 @@ defm skip_odr_check_in_gmf : BoolOption<"f", "skip-odr-check-in-gmf",
           "Perform ODR checks for decls in the global module fragment.">>,
   Group<f_Group>;
 
+defm modules_elide_unused_gmf_instantiations : BoolOption<"f",
+  "modules-elide-unused-gmf-instantiations",
+  LangOpts<"ModulesElideUnusedGMFInstantiations">, DefaultTrue,
+  PosFlag<SetTrue, [], [CC1Option], "Omit">,
+  NegFlag<SetFalse, [], [CC1Option], "Keep">,
+  BothFlags<[], [CC1Option],
+          " implicit instantiations of global module fragment templates that "
+          "only code omitted from the reduced BMI needs">>,
+  Group<f_Group>;
+
 defm modules_reduced_bmi : BoolOption<"f", "modules-reduced-bmi",
   FrontendOpts<"GenReducedBMI">, DefaultFalse,
   NegFlag<SetFalse>,
