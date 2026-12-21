@@ -100,6 +100,7 @@
 #include "llvm/Support/raw_ostream.h"
 #include "llvm/Transforms/InstCombine/InstCombine.h"
 #include "llvm/Transforms/Utils/BasicBlockUtils.h"
+#include "llvm/Transforms/Utils/InstructionWorklist.h"
 #include "llvm/Transforms/Utils/Local.h"
 #include <algorithm>
 #include <cassert>
@@ -110,7 +111,6 @@
 #include <utility>
 
 #define DEBUG_TYPE "instcombine"
-#include "llvm/Transforms/Utils/InstructionWorklist.h"
 #include <optional>
 
 using namespace llvm;
@@ -6303,7 +6303,7 @@ static bool combineInstructionsOverFunction(
                         !F.hasFnAttribute("instcombine-no-verify-fixpoint");
 
   ReversePostOrderTraversal<BasicBlock *> RPOT(&F.front());
-  InstructionWorklist Worklist(F);
+  InstructionWorklist Worklist(F, DEBUG_TYPE);
 
   // Lower dbg.declare intrinsics otherwise their value may be clobbered
   // by instcombiner.
