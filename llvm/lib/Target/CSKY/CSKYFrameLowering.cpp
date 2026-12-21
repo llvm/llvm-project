@@ -21,6 +21,7 @@
 #include "llvm/CodeGen/RegisterScavenging.h"
 #include "llvm/IR/DiagnosticInfo.h"
 #include "llvm/MC/MCDwarf.h"
+#include <algorithm>
 
 using namespace llvm;
 
@@ -45,6 +46,13 @@ bool CSKYFrameLowering::hasBP(const MachineFunction &MF) const {
   const MachineFrameInfo &MFI = MF.getFrameInfo();
 
   return MFI.hasVarSizedObjects();
+}
+
+bool CSKYFrameLowering::assignCalleeSavedSpillSlots(
+    MachineFunction &MF, const TargetRegisterInfo *TRI,
+    std::vector<CalleeSavedInfo> &CSI) const {
+  std::reverse(CSI.begin(), CSI.end());
+  return false;
 }
 
 // Determines the size of the frame and maximum call frame size.

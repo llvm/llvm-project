@@ -177,6 +177,12 @@ def smulu64 : GICombineRule<
          [{ return matchCombine_s_mul_u64(*${smul}, ${matchinfo}); }]),
   (apply [{ Helper.replaceOpcodeWith(*${smul}, ${matchinfo}); }])>;
 
+def narrow_shl_to_i32 : GICombineRule<
+  (defs root:$shl, unsigned_matchinfo:$amt, unsigned_matchinfo:$flags),
+  (match (G_SHL i64:$dst, $src0, $src1):$shl,
+         [{ return matchCombineNarrowShlTo32(*${shl}, ${amt}, ${flags}); }]),
+  (apply [{ applyCombineNarrowShlTo32(*${shl}, ${amt}, ${flags}); }])>;
+
 def sign_exension_in_reg_matchdata : GIDefMatchData<"std::pair<MachineInstr *, unsigned>">;
 
 def sign_extension_in_reg : GICombineRule<
@@ -256,6 +262,22 @@ def combine_or_s64_with_s32_mask : combine_binop_s64_with_s32_mask<G_OR>;
 def combine_and_s64_with_s32_mask : combine_binop_s64_with_s32_mask<G_AND>;
 def binop_s64_with_s32_mask_combines : GICombineGroup<[
   combine_or_s64_with_s32_mask, combine_and_s64_with_s32_mask
+]>;
+
+// Narrow a 64-bit shift to 32-bit when the amount is KnownBits >= 32 but not constant.
+class shift_known_ge_half_width<Instruction opc> : GICombineRule<
+  (defs root:$root, build_fn_matchinfo:$matchinfo),
+  (match (opc $root, $src, $amt):$root,
+         [{ return Helper.matchShiftKnownGeHalfWidth(*${root}, ${matchinfo}); }]),
+  (apply [{ Helper.applyBuildFn(*${root}, ${matchinfo}); }])>;
+
+def shift_known_ge_half_width_shl : shift_known_ge_half_width<G_SHL>;
+def shift_known_ge_half_width_lshr : shift_known_ge_half_width<G_LSHR>;
+def shift_known_ge_half_width_ashr : shift_known_ge_half_width<G_ASHR>;
+
+def shift_known_ge_half_width_combines : GICombineGroup<[
+  shift_known_ge_half_width_shl, shift_known_ge_half_width_lshr,
+  shift_known_ge_half_width_ashr
 ]>;
 
 // (or i64:x, (zext i32:y)) -> i64:(merge (or lo_32(x), i32:y), hi_32(x))
@@ -408,7 +430,8 @@ def AMDGPUPostLegalizerCombiner: GICombiner<
   [all_combines, gfx6gfx7_combines, gfx8_combines, combine_fmul_with_select_to_fldexp,
    uchar_to_float, cvt_f32_ubyteN, remove_fcanonicalize, foldable_fneg,
    fold_fabs_fptrunc, rcp_sqrt_to_rsq, fdiv_by_sqrt_to_rsq_f16,
-   sign_extension_in_reg, smulu64, trunc_lshr16_to_unmerge,
+   sign_extension_in_reg, smulu64, narrow_shl_to_i32, trunc_lshr16_to_unmerge,
+   shift_known_ge_half_width_combines,
    binop_s64_with_s32_mask_combines, combine_or_s64_s32,
    fold_carry_into_addsub_combines, simplify_demanded_bits,
    bfe_constant_offset_combines]> {

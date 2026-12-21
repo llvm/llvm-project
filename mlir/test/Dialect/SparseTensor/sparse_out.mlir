@@ -413,3 +413,43 @@ func.func @matmat(%arga: tensor<?x?xf32, #DCSR>,
   } -> tensor<?x?xf32, #DCSR>
   return %0 : tensor<?x?xf32, #DCSR>
 }
+
+// A kernel whose body is built from linalg.index alone has no tensor operands,
+// so it does not depend on the output. It must take the truly dynamic path and
+// insert, not overwrite.
+//
+// CHECK-LABEL:   func.func @sparse_index_only(
+// CHECK-SAME:      ) -> tensor<8x8xi32, #sparse{{[0-9]*}}> {
+// CHECK-DAG:       %[[VAL_0:.*]] = arith.constant 0 : i32
+// CHECK-DAG:       %[[VAL_1:.*]] = arith.constant 1 : index
+// CHECK-DAG:       %[[VAL_2:.*]] = arith.constant 0 : index
+// CHECK-DAG:       %[[VAL_3:.*]] = arith.constant 8 : index
+// CHECK-DAG:       %[[VAL_4:.*]] = tensor.empty() : tensor<8x8xi32, #sparse{{[0-9]*}}>
+// CHECK:           %[[VAL_5:.*]] = scf.for %[[VAL_6:.*]] = %[[VAL_2]] to %[[VAL_3]] step %[[VAL_1]] iter_args(%[[VAL_7:.*]] = %[[VAL_4]]) -> (tensor<8x8xi32, #sparse{{[0-9]*}}>) {
+// CHECK:             %[[VAL_8:.*]] = scf.for %[[VAL_9:.*]] = %[[VAL_2]] to %[[VAL_3]] step %[[VAL_1]] iter_args(%[[VAL_10:.*]] = %[[VAL_7]]) -> (tensor<8x8xi32, #sparse{{[0-9]*}}>) {
+// CHECK:               %[[VAL_11:.*]] = arith.index_castui %[[VAL_6]] : index to i32
+// CHECK:               %[[VAL_12:.*]] = arith.cmpi ne, %[[VAL_11]], %[[VAL_0]] : i32
+// CHECK:               %[[VAL_13:.*]] = scf.if %[[VAL_12]] -> (tensor<8x8xi32, #sparse{{[0-9]*}}>) {
+// CHECK:                 %[[VAL_14:.*]] = tensor.insert %[[VAL_11]] into %[[VAL_10]]{{\[}}%[[VAL_6]], %[[VAL_9]]] : tensor<8x8xi32, #sparse{{[0-9]*}}>
+// CHECK:                 scf.yield %[[VAL_14]] : tensor<8x8xi32, #sparse{{[0-9]*}}>
+// CHECK:               } else {
+// CHECK:                 scf.yield %[[VAL_10]] : tensor<8x8xi32, #sparse{{[0-9]*}}>
+// CHECK:               }
+// CHECK:               scf.yield %[[VAL_15:.*]] : tensor<8x8xi32, #sparse{{[0-9]*}}>
+// CHECK:             }
+// CHECK:             scf.yield %[[VAL_16:.*]] : tensor<8x8xi32, #sparse{{[0-9]*}}>
+// CHECK:           }
+// CHECK:           %[[VAL_17:.*]] = sparse_tensor.load %[[VAL_18:.*]] hasInserts : tensor<8x8xi32, #sparse{{[0-9]*}}>
+// CHECK:           return %[[VAL_17]] : tensor<8x8xi32, #sparse{{[0-9]*}}>
+// CHECK:         }
+func.func @sparse_index_only() -> tensor<8x8xi32, #CSR> {
+  %xm = tensor.empty() : tensor<8x8xi32, #CSR>
+  %0 = linalg.generic #trait_scale_inpl
+      outs(%xm: tensor<8x8xi32, #CSR>) {
+      ^bb(%x: i32):
+        %i = linalg.index 0 : index
+        %v = arith.index_castui %i : index to i32
+        linalg.yield %v : i32
+  } -> tensor<8x8xi32, #CSR>
+  return %0 : tensor<8x8xi32, #CSR>
+}

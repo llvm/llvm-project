@@ -277,6 +277,9 @@ private:
   SDValue performPtrAddCombine(SDNode *N, DAGCombinerInfo &DCI) const;
   SDValue performSubCombine(SDNode *N, DAGCombinerInfo &DCI) const;
   SDValue splitPackedMathWithFAbsSource(SDNode *N, DAGCombinerInfo &DCI) const;
+  SDValue fuseFMulLegacyToFMALegacy(SDNode *N, SDValue Mul, SDValue Add,
+                                    DAGCombinerInfo &DCI, bool NegMul,
+                                    bool NegAcc) const;
   SDValue performFAddCombine(SDNode *N, DAGCombinerInfo &DCI) const;
   SDValue performFSubCombine(SDNode *N, DAGCombinerInfo &DCI) const;
   SDValue performFDivCombine(SDNode *N, DAGCombinerInfo &DCI) const;
