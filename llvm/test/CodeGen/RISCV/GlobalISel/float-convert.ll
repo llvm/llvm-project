@@ -107,18 +107,11 @@ define i32 @fcvt_wu_s_multiple_use(float %x, ptr %y) nounwind {
 }
 
 define signext i32 @fmv_x_w(float %a, float %b) nounwind {
-; RV32IF-LABEL: fmv_x_w:
-; RV32IF:       # %bb.0:
-; RV32IF-NEXT:    fadd.s fa5, fa0, fa1
-; RV32IF-NEXT:    fmv.x.w a0, fa5
-; RV32IF-NEXT:    ret
-;
-; RV64IF-LABEL: fmv_x_w:
-; RV64IF:       # %bb.0:
-; RV64IF-NEXT:    fadd.s fa5, fa0, fa1
-; RV64IF-NEXT:    fmv.x.w a0, fa5
-; RV64IF-NEXT:    sext.w a0, a0
-; RV64IF-NEXT:    ret
+; CHECKIF-LABEL: fmv_x_w:
+; CHECKIF:       # %bb.0:
+; CHECKIF-NEXT:    fadd.s fa5, fa0, fa1
+; CHECKIF-NEXT:    fmv.x.w a0, fa5
+; CHECKIF-NEXT:    ret
 ;
 ; RV32I-LABEL: fmv_x_w:
 ; RV32I:       # %bb.0:

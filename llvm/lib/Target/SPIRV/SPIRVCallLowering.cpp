@@ -23,6 +23,7 @@
 #include "SPIRVUtils.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/CodeGen/FunctionLoweringInfo.h"
+#include "llvm/IR/DiagnosticInfo.h"
 #include "llvm/IR/IntrinsicInst.h"
 #include "llvm/IR/IntrinsicsSPIRV.h"
 #include "llvm/Support/ModRef.h"
@@ -224,9 +225,13 @@ SPIRVTypeInst llvm::getOrCreateSPIRVFunctionType(
   FunctionType *FTy = SPIRV::getOriginalFunctionType(F);
   Type *FRetTy = FTy->getReturnType();
   if (isUntypedPointerTy(FRetTy)) {
-    if (Type *FRetElemTy = GR->findDeducedElementType(&F)) {
-      TypedPointerType *DerivedTy = TypedPointerType::get(
-          toTypedPointer(FRetElemTy), getPointerAddressSpace(FRetTy));
+    // F is a pointer to a function, so its deduced element type is its
+    // function type. The pointee type of the pointer it returns is stored
+    // separately, as its return type.
+    if (const TypedPointerType *RetPtrTy = GR->findReturnType(&F)) {
+      TypedPointerType *DerivedTy =
+          TypedPointerType::get(toTypedPointer(RetPtrTy->getElementType()),
+                                getPointerAddressSpace(FRetTy));
       GR->addReturnType(&F, DerivedTy);
       FRetTy = DerivedTy;
     }
@@ -439,12 +444,16 @@ bool SPIRVCallLowering::lowerFormalArguments(MachineIRBuilder &MIRBuilder,
 
   // Handle entry points and function linkage.
   if (isEntryPoint(F)) {
-    if (F.getName().empty())
-      report_fatal_error("SPIR-V entry point function must have a name");
-    auto MIB = MIRBuilder.buildInstr(SPIRV::OpEntryPoint)
-                   .addImm(static_cast<uint32_t>(getExecutionModel(*ST, F)))
-                   .addUse(FuncVReg);
-    addStringImm(F.getName(), MIB);
+    if (F.getName().empty()) {
+      F.getContext().diagnose(DiagnosticInfoUnsupported(
+          F, "SPIR-V entry point function must have a name",
+          DiagnosticLocation(F.getSubprogram())));
+    } else {
+      auto MIB = MIRBuilder.buildInstr(SPIRV::OpEntryPoint)
+                     .addImm(static_cast<uint32_t>(getExecutionModel(*ST, F)))
+                     .addUse(FuncVReg);
+      addStringImm(F.getName(), MIB);
+    }
   } else if (const auto LnkTy = getSpirvLinkageTypeFor(*ST, F);
              LnkTy && !F.getName().empty()) {
     buildOpDecorate(FuncVReg, MIRBuilder, SPIRV::Decoration::LinkageAttributes,

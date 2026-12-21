@@ -23,19 +23,17 @@
 using namespace mlir;
 using namespace cir;
 
-namespace mlir {
 #define GEN_PASS_DEF_IDIOMRECOGNIZER
 #include "clang/CIR/Dialect/Passes.h.inc"
-} // namespace mlir
 
 namespace {
 
 // True when the call's no builtin state forbids treating it as `name`. A
 // builtin mark wins over a nobuiltin mark or a nobuiltins list.
 bool isNoBuiltin(CallOp call, llvm::StringRef name) {
-  if (call->hasAttr(cir::CIRDialect::getBuiltinAttrName()))
+  if (cir::hasUnitAttr(call, cir::UnitAttrKind::Builtin))
     return false;
-  if (call->hasAttr(cir::CIRDialect::getNoBuiltinAttrName()))
+  if (cir::hasUnitAttr(call, cir::UnitAttrKind::NoBuiltin))
     return true;
   auto noBuiltins = call->getAttrOfType<mlir::ArrayAttr>(
       cir::CIRDialect::getNoBuiltinsAttrName());
@@ -62,7 +60,8 @@ template <typename... TargetOps> class StdRecognizer {
   static bool raiseOne(CallOp call, mlir::MLIRContext &context,
                        mlir::SymbolTableCollection &symbolTables) {
     // A musttail call must stay a call, so it is never raised.
-    if (!call.getCallee() || call.getMusttail() ||
+    if (!call.getCallee() ||
+        call.getTailCallKind() == cir::TailCallKind::MustTail ||
         !TargetOp::signatureMatches(call->getOperandTypes(),
                                     call->getResultTypes()))
       return false;

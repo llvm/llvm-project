@@ -330,6 +330,12 @@ public:
   /// declarations.
   DeclMapTy localDeclMap;
 
+  /// The CIR labels of this function, see getLabelAttr().
+  mutable llvm::DenseMap<const clang::LabelDecl *, cir::LabelAttr> labelAttrs;
+  /// How many labels of this function getLabelAttr() named after each source
+  /// name.
+  mutable llvm::DenseMap<mlir::StringAttr, unsigned> labelNameCounts;
+
   /// The type of the condition for the emitting switch statement.
   llvm::SmallVector<mlir::Type, 2> condTypeStack;
 
@@ -434,6 +440,12 @@ public:
 
   const TargetInfo &getTarget() const { return cgm.getTarget(); }
   mlir::MLIRContext &getMLIRContext() { return cgm.getMLIRContext(); }
+
+  /// The CIR label attribute that names `label`. GNU local labels
+  /// (`__label__`) let distinct labels of one function share a source name, so
+  /// a label keeps its source name only if no other label of the function took
+  /// it first; otherwise it gets a ".N" suffix, which no identifier can spell.
+  cir::LabelAttr getLabelAttr(const clang::LabelDecl *label) const;
 
   const TargetCIRGenInfo &getTargetHooks() const {
     return cgm.getTargetCIRGenInfo();
@@ -687,7 +699,7 @@ public:
     return clang::CodeGenUtils::checkIfLoopMustProgress(
         getLangOpts(), cgm.getCodeGenOpts(), getContext(),
         controllingExpression, hasEmptyBody, [this] {
-          curFn->removeAttr(cir::CIRDialect::getMustProgressAttrName());
+          cir::removeUnitAttr(curFn, cir::UnitAttrKind::MustProgress);
         });
   }
 
@@ -985,6 +997,7 @@ public:
   // localDeclMap. This is used in cases where things are being inserted into
   // the variable list but don't follow normal lookup/search rules, like in
   // OpenACC recipe generation.
+  // A nullptr VarDecl signals that the object is dead and should not revert.
   class DeclMapRevertingRAII {
     CIRGenFunction &cgf;
     const VarDecl *vd;
@@ -1002,7 +1015,18 @@ public:
         shouldDelete = true;
     }
 
+    // Define move constructor that invalidates the original object.
+    DeclMapRevertingRAII(DeclMapRevertingRAII &&other) noexcept
+        : cgf(other.cgf), vd(std::exchange(other.vd, nullptr)),
+          shouldDelete(other.shouldDelete), oldAddr(other.oldAddr) {}
+
+    // Copy constructor is deleted to avoid accidentally creating multiple
+    // instances of this RAII object for the same variable.
+    DeclMapRevertingRAII(const DeclMapRevertingRAII &) = delete;
+
     ~DeclMapRevertingRAII() {
+      if (!vd)
+        return;
       if (shouldDelete)
         cgf.localDeclMap.erase(vd);
       else
@@ -1044,6 +1068,11 @@ public:
   /// virtual function for virtual calls to members of RD. This is generally
   /// true when both vcall CFI and whole-program-vtables are enabled.
   bool shouldEmitVTableTypeCheckedLoad(const CXXRecordDecl *rd);
+
+  /// Emit the type test of \p vtable for a virtual call to a member of \p rd,
+  /// for whole-program and speculative devirtualization.
+  void emitTypeMetadataCodeForVCall(const CXXRecordDecl *rd, mlir::Value vtable,
+                                    mlir::Location loc);
 
   /// Source location information about the default argument or member
   /// initializer expression we're evaluating, if any.
@@ -1297,6 +1326,8 @@ public:
   }
 
   bool isCatchOrCleanupRequired();
+
+  bool currentFunctionUsesSEHTry() const { return !!curSEHParent; }
 
   /// Takes the old cleanup stack size and emits the cleanup blocks
   /// that have been added.
@@ -1867,6 +1898,9 @@ public:
   bool getAArch64SVEProcessedOperands(unsigned builtinID, const CallExpr *expr,
                                       SmallVectorImpl<mlir::Value> &ops,
                                       clang::SVETypeFlags typeFlags);
+  mlir::Value emitSVEMaskedLoad(const CallExpr *expr, mlir::Type returnTy,
+                                SmallVectorImpl<mlir::Value> &ops,
+                                unsigned intrinsicID, bool isZExtReturn);
   mlir::Value emitSVEPredicateCast(mlir::Value pred, unsigned minNumElts,
                                    mlir::Location loc);
   std::optional<mlir::Value>
@@ -2137,6 +2171,25 @@ public:
     return RValue::get(call->getResult(0));
   }
 
+  /// All of the 'basic' information (translated operands, attributes, etc)
+  /// of a call.
+  struct CallGenInfo {
+    llvm::SmallVector<mlir::Value, 16> operands;
+    mlir::NamedAttrList attrs;
+    std::vector<mlir::NamedAttrList> argAttrs;
+    mlir::NamedAttrList retAttrs;
+    cir::CallingConv callingConv;
+    /// The function that is called, which may be a pointer to one.
+    mlir::Operation *calleePtr = nullptr;
+    /// Whether the call is to be inlined or not, by the statement it is in.
+    std::optional<cir::InlineKind> inlineKind;
+  };
+
+  CallGenInfo getCallGenInfo(SourceRange clangLoc,
+                             const CIRGenFunctionInfo &funcInfo,
+                             const CIRGenCallee &callee,
+                             const CallArgList &args);
+
   RValue emitCall(const CIRGenFunctionInfo &funcInfo,
                   const CIRGenCallee &callee, ReturnValueSlot returnValue,
                   const CallArgList &args, cir::CIRCallOpInterface *callOp,
@@ -2347,6 +2400,10 @@ public:
 
   void emitDeleteCall(const FunctionDecl *deleteFD, mlir::Value ptr,
                       QualType deleteTy);
+
+  /// Push a normal-and-EH cleanup that calls \p operatorDelete on \p ptr.
+  void pushCallObjectDeleteCleanup(const FunctionDecl *operatorDelete,
+                                   mlir::Value ptr, QualType elementType);
 
   mlir::LogicalResult emitDoStmt(const clang::DoStmt &s,
                                  llvm::ArrayRef<const Attr *> attrs = {});
@@ -2870,12 +2927,10 @@ public:
     {
       mlir::OpBuilder::InsertionGuard guard(builder);
       builder.restoreInsertionPoint(outermostConditional->getInsertPoint());
-      cir::StoreOp store = builder.createStore(
-          value.getLoc(), value, addr, /*isVolatile=*/false,
-          /*isNontemporal=*/false,
-          mlir::IntegerAttr::get(
-              mlir::IntegerType::get(value.getContext(), 64),
-              (uint64_t)addr.getAlignment().getAsAlign().value()));
+      cir::StoreOp store =
+          builder.createStore(value.getLoc(), value, addr, /*isVolatile=*/false,
+                              /*isNontemporal=*/false,
+                              builder.getAlignmentAttr(addr.getAlignment()));
       outermostConditional->advanceInsertPoint(store);
     }
   }
@@ -3270,6 +3325,11 @@ public:
   // constants in OpenACC constructs/clauses.
   mlir::Value createOpenACCConstantInt(mlir::Location loc, unsigned width,
                                        int64_t value);
+
+  /// The number of scalar elements in `elementTy`, as a 64-bit signless
+  /// integer. It is the stride of an `acc.bounds` for a dimension whose
+  /// elements have this type.
+  mlir::Value emitOpenACCElementCount(mlir::Location loc, QualType elementTy);
 
   mlir::LogicalResult
   emitOpenACCComputeConstruct(const OpenACCComputeConstruct &s);
