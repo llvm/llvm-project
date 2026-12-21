@@ -889,6 +889,20 @@ void SIPreEmitPeephole::performF32Unpacking(MachineInstr &I) {
       createUnpackedMI(I, UnpackedOpcode, /*IsHiBits=*/true);
   MachineOperand &HiDstOp = Op0HOp1H->getOperand(0);
 
+  // Move kills of registers the high half also reads to the high half.
+  for (MachineOperand &LoMO : Op0LOp1L->explicit_uses()) {
+    if (!LoMO.isReg() || !LoMO.isKill())
+      continue;
+    for (MachineOperand &HiMO : Op0HOp1H->explicit_uses()) {
+      if (HiMO.isReg() && TRI->regsOverlap(HiMO.getReg(), LoMO.getReg())) {
+        LoMO.setIsKill(false);
+        // If registers are the same transfer the kill.
+        if (HiMO.getReg() == LoMO.getReg())
+          HiMO.setIsKill(true);
+      }
+    }
+  }
+
   uint32_t IFlags = I.getFlags();
   Op0LOp1L->setFlags(IFlags);
   Op0HOp1H->setFlags(IFlags);

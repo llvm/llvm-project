@@ -1,0 +1,16 @@
+# RUN: llc -mtriple=amdgpu9.50-amd-amdhsa -run-pass=si-pre-emit-peephole -verify-machineinstrs -o - %s | FileCheck %s
+
+---
+name:            unpack_kill_shared_reg_opsel
+body:             |
+  bb.0:
+    liveins: $vgpr0_vgpr1_vgpr2_vgpr3, $vgpr4_vgpr5_vgpr6_vgpr7, $vgpr8_vgpr9_vgpr10_vgpr11, $vgpr12_vgpr13_vgpr14_vgpr15
+
+    ; CHECK-LABEL: name: unpack_kill_shared_reg_opsel
+    ; CHECK: V_MFMA_F32_32X32X16_F16_e64
+    ; CHECK-NEXT: renamable $vgpr16 = nofpexcept V_ADD_F32_e64 0, $vgpr3, 0, $vgpr2, 0, 0, implicit $mode, implicit $exec
+    ; CHECK-NEXT: renamable $vgpr17 = nofpexcept V_ADD_F32_e64 0, killed $vgpr2, 0, killed $vgpr3, 0, 0, implicit $mode, implicit $exec
+    early-clobber renamable $agpr0_agpr1_agpr2_agpr3_agpr4_agpr5_agpr6_agpr7_agpr8_agpr9_agpr10_agpr11_agpr12_agpr13_agpr14_agpr15 = V_MFMA_F32_32X32X16_F16_e64 $vgpr4_vgpr5_vgpr6_vgpr7, $vgpr8_vgpr9_vgpr10_vgpr11, 0, 0, 0, 0, implicit $mode, implicit $exec
+    renamable $vgpr16_vgpr17 = nofpexcept V_PK_ADD_F32 4, killed $vgpr2_vgpr3, 8, $vgpr2_vgpr3, 0, 0, 0, 0, 0, implicit $mode, implicit $exec
+    S_ENDPGM 0, implicit $vgpr16_vgpr17, implicit $agpr0_agpr1_agpr2_agpr3_agpr4_agpr5_agpr6_agpr7_agpr8_agpr9_agpr10_agpr11_agpr12_agpr13_agpr14_agpr15
+...
