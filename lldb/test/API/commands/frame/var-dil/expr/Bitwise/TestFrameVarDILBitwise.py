@@ -13,11 +13,9 @@ class TestFrameVarDILBitwise(TestBase):
 
     def test_bitwise(self):
         self.build()
-        (target, process, thread, bkpt) = lldbutil.run_to_source_breakpoint(
+        target, process, thread, bkpt = lldbutil.run_to_source_breakpoint(
             self, "Set a breakpoint here", lldb.SBFileSpec("main.cpp")
         )
-
-        self.runCmd("settings set target.experimental.use-DIL true")
 
         # Check unary negation
         self.expect_var_path("~(-1)", value="0")

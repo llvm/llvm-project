@@ -1,9 +1,9 @@
 // RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -fclangir -emit-cir %s -o %t.cir
 // RUN: FileCheck --input-file=%t.cir %s -check-prefix=CIR
 // RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -fclangir -emit-llvm %s -o %t-cir.ll
-// RUN: FileCheck --input-file=%t-cir.ll %s -check-prefix=LLVM
+// RUN: FileCheck --input-file=%t-cir.ll %s -check-prefixes=LLVMCIR,LLVM
 // RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -emit-llvm %s -o %t.ll
-// RUN: FileCheck --input-file=%t.ll %s -check-prefix=OGCG
+// RUN: FileCheck --input-file=%t.ll %s -check-prefixes=OGCG,LLVM
 
 // The flexible array member argument used to be emitted as a scalar by the
 // target-specific builtin fallback, which crashed (issue #231059). Check other
@@ -33,15 +33,24 @@ void test_issue_231059(struct S *s, int size) {
 // LLVM:   %[[SIZE:.*]] = load i32, ptr %{{.*}}
 // LLVM:   %[[SIZE_TRUNC:.*]] = trunc i32 %[[SIZE]] to i8
 // LLVM:   %[[S:.*]] = load ptr, ptr %{{.*}}
-// LLVM:   %[[COUNT_PTR:.*]] = getelementptr inbounds nuw %struct.S, ptr %[[S]], i32 0, i32 0
+// LLVM:   %[[COUNT_PTR:.*]] = getelementptr inbounds{{( nuw)?}} i8, ptr %[[S]], i64 0
 // LLVM:   store i8 %[[SIZE_TRUNC]], ptr %[[COUNT_PTR]], align 1
 
-// OGCG-LABEL: define {{.*}} void @test_issue_231059(
-// OGCG:   %[[SIZE:.*]] = load i32, ptr %{{.*}}
-// OGCG:   %[[SIZE_TRUNC:.*]] = trunc i32 %[[SIZE]] to i8
-// OGCG:   %[[S:.*]] = load ptr, ptr %{{.*}}
-// OGCG:   %[[COUNT_PTR:.*]] = getelementptr inbounds %struct.S, ptr %[[S]], i32 0, i32 0
-// OGCG:   store i8 %[[SIZE_TRUNC]], ptr %[[COUNT_PTR]], align 1
+void test_conditional(int cond, struct S *p, struct S *q, int size) {
+  *__builtin_counted_by_ref((cond ? p : q)->arr) = size;
+}
+
+// CIR-LABEL: cir.func {{.*}} @test_conditional(
+// CIR:   %[[SIZE_TRUNC:.*]] = cir.cast integral %{{.*}} : !s32i -> !s8i
+// CIR:   %[[BASE:.*]] = cir.ternary(
+// CIR:   %[[COUNT_PTR:.*]] = cir.get_member %[[BASE]][0] {name = "c"} : !cir.ptr<!rec_S> -> !cir.ptr<!s8i>
+// CIR:   cir.store {{.*}} %[[SIZE_TRUNC]], %[[COUNT_PTR]] : !s8i, !cir.ptr<!s8i>
+
+// LLVM-LABEL: define {{.*}} void @test_conditional(
+// LLVM:   %[[SIZE_TRUNC:.*]] = trunc i32 %{{.*}} to i8
+// LLVM:   %[[BASE:.*]] = phi ptr
+// LLVM:   %[[COUNT_PTR:.*]] = getelementptr inbounds{{( nuw)?}} i8, ptr %[[BASE]], i64 0
+// LLVM:   store i8 %[[SIZE_TRUNC]], ptr %[[COUNT_PTR]], align 1
 
 struct a {
   char x;
@@ -62,14 +71,8 @@ void test_basic(struct a *p, int size) {
 // LLVM-LABEL: define {{.*}} void @test_basic(
 // LLVM:   %[[SIZE_TRUNC:.*]] = trunc i32 %{{.*}} to i16
 // LLVM:   %[[P:.*]] = load ptr, ptr %{{.*}}
-// LLVM:   %[[COUNT_PTR:.*]] = getelementptr inbounds nuw %struct.a, ptr %[[P]], i32 0, i32 1
+// LLVM:   %[[COUNT_PTR:.*]] = getelementptr inbounds{{( nuw)?}} i8, ptr %[[P]], i64 2
 // LLVM:   store i16 %[[SIZE_TRUNC]], ptr %[[COUNT_PTR]], align 2
-
-// OGCG-LABEL: define {{.*}} void @test_basic(
-// OGCG:   %[[SIZE_TRUNC:.*]] = trunc i32 %{{.*}} to i16
-// OGCG:   %[[P:.*]] = load ptr, ptr %{{.*}}
-// OGCG:   %[[COUNT_PTR:.*]] = getelementptr inbounds %struct.a, ptr %[[P]], i32 0, i32 1
-// OGCG:   store i16 %[[SIZE_TRUNC]], ptr %[[COUNT_PTR]], align 2
 
 // The count field is reached through several anonymous structs.
 struct b {
@@ -110,17 +113,13 @@ void test_nested_anon(struct b *p, int size) {
 // LLVM-LABEL: define {{.*}} void @test_nested_anon(
 // LLVM:   %[[SIZE_TRUNC:.*]] = trunc i32 %{{.*}} to i8
 // LLVM:   %[[P:.*]] = load ptr, ptr %{{.*}}
-// LLVM:   %[[ANON0:.*]] = getelementptr inbounds nuw %struct.b, ptr %[[P]], i32 0, i32 1
-// LLVM:   %[[ANON1:.*]] = getelementptr inbounds nuw %{{.*}}, ptr %[[ANON0]], i32 0, i32 1
-// LLVM:   %[[ANON2:.*]] = getelementptr inbounds nuw %{{.*}}, ptr %[[ANON1]], i32 0, i32 1
-// LLVM:   %[[COUNT_PTR:.*]] = getelementptr inbounds nuw %{{.*}}, ptr %[[ANON2]], i32 0, i32 0
+// FIXME: Fold the nested CIR member accesses into a single LLVM GEP.
+// LLVMCIR:   %[[ANON0:.*]] = getelementptr inbounds nuw i8, ptr %[[P]], i64 4
+// LLVMCIR:   %[[ANON1:.*]] = getelementptr inbounds nuw i8, ptr %[[ANON0]], i64 4
+// LLVMCIR:   %[[ANON2:.*]] = getelementptr inbounds nuw i8, ptr %[[ANON1]], i64 4
+// LLVMCIR:   %[[COUNT_PTR:.*]] = getelementptr inbounds nuw i8, ptr %[[ANON2]], i64 0
+// OGCG:   %[[COUNT_PTR:.*]] = getelementptr inbounds i8, ptr %[[P]], i64 12
 // LLVM:   store i8 %[[SIZE_TRUNC]], ptr %[[COUNT_PTR]], align 1
-
-// OGCG-LABEL: define {{.*}} void @test_nested_anon(
-// OGCG:   %[[SIZE_TRUNC:.*]] = trunc i32 %{{.*}} to i8
-// OGCG:   %[[P:.*]] = load ptr, ptr %{{.*}}
-// OGCG:   %[[COUNT_PTR:.*]] = getelementptr inbounds %struct.b, ptr %[[P]], i32 0, i32 1, i32 1, i32 1, i32 0
-// OGCG:   store i8 %[[SIZE_TRUNC]], ptr %[[COUNT_PTR]], align 1
 
 // Without a counted_by attribute, the builtin returns '(void *) 0'.
 struct c {
@@ -143,9 +142,6 @@ int test_no_counted_by(struct c *p) {
 // LLVM-LABEL: define {{.*}} i32 @test_no_counted_by(
 // LLVM:   br i1 false
 
-// OGCG-LABEL: define {{.*}} i32 @test_no_counted_by(
-// OGCG:   br i1 false
-
 // The usual idiom to set the count only when there is one.
 void test_generic(struct c *p, int size) {
   unsigned long int __ignored;
@@ -166,16 +162,11 @@ void test_generic(struct c *p, int size) {
 // LLVM:   %[[SIZE_EXT:.*]] = sext i32 %{{.*}} to i64
 // LLVM:   store i64 %[[SIZE_EXT]], ptr %[[IGNORED]]
 
-// OGCG-LABEL: define {{.*}} void @test_generic(
-// OGCG:   %[[IGNORED:.*]] = alloca i64
-// OGCG:   %[[SIZE_EXT:.*]] = sext i32 %{{.*}} to i64
-// OGCG:   store i64 %[[SIZE_EXT]], ptr %[[IGNORED]]
-
-// A pointer member with a counted_by attribute.
+// The count belongs to p even when p->ptr points to the same type.
 struct d {
   int x;
   short count;
-  int *ptr __attribute__((counted_by(count)));
+  struct d *ptr __attribute__((counted_by(count)));
 };
 
 void test_pointer_member(struct d *p, int size) {
@@ -189,14 +180,31 @@ void test_pointer_member(struct d *p, int size) {
 // CIR:   cir.store {{.*}} %[[SIZE_TRUNC]], %[[COUNT_PTR]] : !s16i, !cir.ptr<!s16i>
 
 // LLVM-LABEL: define {{.*}} void @test_pointer_member(
+// LLVM:   %[[SIZE_TRUNC:.*]] = trunc i32 %{{.*}} to i16
 // LLVM:   %[[P:.*]] = load ptr, ptr %{{.*}}
-// LLVM:   %[[COUNT_PTR:.*]] = getelementptr inbounds nuw %struct.d, ptr %[[P]], i32 0, i32 1
-// LLVM:   store i16 %{{.*}}, ptr %[[COUNT_PTR]], align 2
+// LLVM:   %[[COUNT_PTR:.*]] = getelementptr inbounds{{( nuw)?}} i8, ptr %[[P]], i64 4
+// LLVM:   store i16 %[[SIZE_TRUNC]], ptr %[[COUNT_PTR]], align 2
 
-// OGCG-LABEL: define {{.*}} void @test_pointer_member(
-// OGCG:   %[[P:.*]] = load ptr, ptr %{{.*}}
-// OGCG:   %[[COUNT_PTR:.*]] = getelementptr inbounds %struct.d, ptr %[[P]], i32 0, i32 1
-// OGCG:   store i16 %{{.*}}, ptr %[[COUNT_PTR]], align 2
+// Both subobjects have the same count declaration. Preserve the selected one.
+struct pair {
+  struct d first, second;
+};
+
+short test_second(struct pair *p) {
+  return *__builtin_counted_by_ref((*p).second.ptr);
+}
+
+// CIR-LABEL: cir.func {{.*}} @test_second(
+// CIR:   %[[P:.*]] = cir.load {{.*}} : !cir.ptr<!cir.ptr<!rec_pair>>, !cir.ptr<!rec_pair>
+// CIR:   %[[SECOND:.*]] = cir.get_member %[[P]][1] {name = "second"} : !cir.ptr<!rec_pair> -> !cir.ptr<!rec_d>
+// CIR:   %[[COUNT_PTR:.*]] = cir.get_member %[[SECOND]][1] {name = "count"} : !cir.ptr<!rec_d> -> !cir.ptr<!s16i>
+// CIR:   cir.load {{.*}} %[[COUNT_PTR]] : !cir.ptr<!s16i>, !s16i
+
+// LLVM-LABEL: define {{.*}} i16 @test_second(
+// LLVM:   %[[P:.*]] = load ptr, ptr %{{.*}}
+// LLVM:   %[[SECOND:.*]] = getelementptr inbounds nuw i8, ptr %[[P]], i64 16
+// LLVM:   %[[COUNT_PTR:.*]] = getelementptr inbounds{{( nuw)?}} i8, ptr %[[SECOND]], i64 4
+// LLVM:   load i16, ptr %[[COUNT_PTR]], align 2
 
 // The flexible array member's struct is named and nested in another struct
 // (issue #182575).
@@ -217,12 +225,9 @@ void test_named_nested(struct inner *entries, int count) {
 // CIR:   cir.store {{.*}} %{{.*}}, %[[COUNT_PTR]] : !s32i, !cir.ptr<!s32i>
 
 // LLVM-LABEL: define {{.*}} void @test_named_nested(
-// LLVM:   %[[COUNT_PTR:.*]] = getelementptr inbounds nuw %struct.inner, ptr %{{.*}}, i32 0, i32 0
+// LLVM:   %[[ENTRIES:.*]] = load ptr, ptr %{{.*}}
+// LLVM:   %[[COUNT_PTR:.*]] = getelementptr inbounds{{( nuw)?}} i8, ptr %[[ENTRIES]], i64 0
 // LLVM:   store i32 %{{.*}}, ptr %[[COUNT_PTR]], align 4
-
-// OGCG-LABEL: define {{.*}} void @test_named_nested(
-// OGCG:   %[[COUNT_PTR:.*]] = getelementptr inbounds %struct.inner, ptr %{{.*}}, i32 0, i32 0
-// OGCG:   store i32 %{{.*}}, ptr %[[COUNT_PTR]], align 4
 
 // The base is not a pointer, so it is emitted as an lvalue.
 void test_dot(int size) {
@@ -238,13 +243,9 @@ void test_dot(int size) {
 
 // LLVM-LABEL: define {{.*}} void @test_dot(
 // LLVM:   %[[S:.*]] = alloca %struct.a
-// LLVM:   %[[COUNT_PTR:.*]] = getelementptr inbounds nuw %struct.a, ptr %[[S]], i32 0, i32 1
-// LLVM:   store i16 %{{.*}}, ptr %[[COUNT_PTR]], align 2
-
-// OGCG-LABEL: define {{.*}} void @test_dot(
-// OGCG:   %[[S:.*]] = alloca %struct.a
-// OGCG:   %[[COUNT_PTR:.*]] = getelementptr inbounds %struct.a, ptr %[[S]], i32 0, i32 1
-// OGCG:   store i16 %{{.*}}, ptr %[[COUNT_PTR]], align 2
+// LLVM:   %[[SIZE_TRUNC:.*]] = trunc i32 %{{.*}} to i16
+// LLVM:   %[[COUNT_PTR:.*]] = getelementptr inbounds{{( nuw)?}} i8, ptr %[[S]], i64 2
+// LLVM:   store i16 %[[SIZE_TRUNC]], ptr %[[COUNT_PTR]], align 2
 
 // The count field is addressed from 'p->next', not from 'p'.
 struct n {
@@ -266,17 +267,10 @@ void test_member_base(struct n *p, int size) {
 
 // LLVM-LABEL: define {{.*}} void @test_member_base(
 // LLVM:   %[[P:.*]] = load ptr, ptr %{{.*}}
-// LLVM:   %[[NEXT_ADDR:.*]] = getelementptr inbounds nuw %struct.n, ptr %[[P]], i32 0, i32 0
+// LLVM:   %[[NEXT_ADDR:.*]] = getelementptr inbounds nuw i8, ptr %[[P]], i64 0
 // LLVM:   %[[NEXT:.*]] = load ptr, ptr %[[NEXT_ADDR]]
-// LLVM:   %[[COUNT_PTR:.*]] = getelementptr inbounds nuw %struct.n, ptr %[[NEXT]], i32 0, i32 1
+// LLVM:   %[[COUNT_PTR:.*]] = getelementptr inbounds{{( nuw)?}} i8, ptr %[[NEXT]], i64 8
 // LLVM:   store i32 %{{.*}}, ptr %[[COUNT_PTR]], align 4
-
-// OGCG-LABEL: define {{.*}} void @test_member_base(
-// OGCG:   %[[P:.*]] = load ptr, ptr %{{.*}}
-// OGCG:   %[[NEXT_ADDR:.*]] = getelementptr inbounds nuw %struct.n, ptr %[[P]], i32 0, i32 0
-// OGCG:   %[[NEXT:.*]] = load ptr, ptr %[[NEXT_ADDR]]
-// OGCG:   %[[COUNT_PTR:.*]] = getelementptr inbounds %struct.n, ptr %[[NEXT]], i32 0, i32 1
-// OGCG:   store i32 %{{.*}}, ptr %[[COUNT_PTR]], align 4
 
 // The count field is in a struct inside an anonymous union.
 struct u {
@@ -305,12 +299,29 @@ void test_union(struct u *p, int size) {
 // LLVM-LABEL: define {{.*}} void @test_union(
 // LLVM:   %[[SIZE_EXT:.*]] = sext i32 %{{.*}} to i64
 // LLVM:   %[[P:.*]] = load ptr, ptr %{{.*}}
-// LLVM:   %[[UNION:.*]] = getelementptr inbounds nuw %struct.u, ptr %[[P]], i32 0, i32 1
-// LLVM:   %[[COUNT_PTR:.*]] = getelementptr inbounds nuw %{{.*}}, ptr %[[UNION]], i32 0, i32 0
+// LLVMCIR:   %[[UNION:.*]] = getelementptr inbounds nuw i8, ptr %[[P]], i64 8
+// LLVMCIR:   %[[COUNT_PTR:.*]] = getelementptr inbounds nuw i8, ptr %[[UNION]], i64 0
+// OGCG:   %[[COUNT_PTR:.*]] = getelementptr inbounds i8, ptr %[[P]], i64 8
 // LLVM:   store i64 %[[SIZE_EXT]], ptr %[[COUNT_PTR]], align 8
 
-// OGCG-LABEL: define {{.*}} void @test_union(
-// OGCG:   %[[SIZE_EXT:.*]] = sext i32 %{{.*}} to i64
-// OGCG:   %[[P:.*]] = load ptr, ptr %{{.*}}
-// OGCG:   %[[COUNT_PTR:.*]] = getelementptr inbounds %struct.u, ptr %[[P]], i32 0, i32 1, i32 0, i32 0
-// OGCG:   store i64 %[[SIZE_EXT]], ptr %[[COUNT_PTR]], align 8
+// Preserve field annotations when taking the address of the count.
+struct annotated {
+  int count __attribute__((annotate("count")));
+  int array[] __attribute__((counted_by(count)));
+};
+
+int test_annotated_count(struct annotated *p) {
+  return *__builtin_counted_by_ref(p->array);
+}
+
+// CIR-LABEL: cir.func {{.*}} @test_annotated_count(
+// CIR:   %[[FIELD:.*]] = cir.get_member %{{.*}}[0] {name = "count"} : !cir.ptr<!rec_annotated> -> !cir.ptr<!s32i>
+// CIR:   %[[ANN:.*]] = cir.ptr_annotation %[[FIELD]] [#cir.annotation<"count">] : !cir.ptr<!s32i>
+// CIR:   cir.load {{.*}} %[[ANN]] : !cir.ptr<!s32i>, !s32i
+
+// LLVM-LABEL: define {{.*}} i32 @test_annotated_count(
+// LLVM:   %[[P:.*]] = load ptr, ptr %{{.*}}
+// LLVMCIR:   %[[FIELD:.*]] = getelementptr inbounds nuw i8, ptr %[[P]], i64 0
+// LLVMCIR:   %[[COUNT_PTR:.*]] = call ptr @llvm.ptr.annotation.{{.*}}(ptr %[[FIELD]],
+// OGCG:   %[[COUNT_PTR:.*]] = getelementptr inbounds i8, ptr %[[P]], i64 0
+// LLVM:   load i32, ptr %[[COUNT_PTR]], align 4

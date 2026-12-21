@@ -42,7 +42,6 @@
 #include "llvm/MC/MCSymbolCOFF.h"
 #include "llvm/MC/MCTargetOptions.h"
 #include "llvm/Support/Casting.h"
-#include "llvm/Support/CommandLine.h"
 #include "llvm/Support/ErrorHandling.h"
 #include "llvm/Support/Format.h"
 #include "llvm/Support/MD5.h"
@@ -962,12 +961,6 @@ private:
 };
 
 } // end anonymous namespace
-
-namespace llvm {
-
-extern cl::opt<unsigned> AsmMacroMaxNestingDepth;
-
-} // end namespace llvm
 
 enum { DEFAULT_ADDRSPACE = 0 };
 
@@ -2758,7 +2751,7 @@ bool MasmParser::handleMacroEntry(const MCAsmMacro *M, SMLoc NameLoc,
                                   AsmToken::TokenKind ArgumentEndTok) {
   // Arbitrarily limit macro nesting depth (default matches 'as'). We can
   // eliminate this, although we should protect against infinite loops.
-  unsigned MaxNestingDepth = AsmMacroMaxNestingDepth;
+  unsigned MaxNestingDepth = MAI.getAsmMacroMaxNestingDepth();
   if (ActiveMacros.size() == MaxNestingDepth) {
     std::ostringstream MaxNestingDepthError;
     MaxNestingDepthError << "macros cannot be nested more than "
@@ -4238,7 +4231,7 @@ bool MasmParser::emitAlignTo(int64_t Alignment) {
     // Check whether we should use optimal code alignment for this align
     // directive.
     const MCSection *Section = getStreamer().getCurrentSectionOnly();
-    if (MAI.useCodeAlign(*Section)) {
+    if (Section->isText()) {
       getStreamer().emitCodeAlignment(Align(Alignment),
                                       getTargetParser().getSTI(),
                                       /*MaxBytesToEmit=*/0);
@@ -4524,7 +4517,8 @@ bool MasmParser::parseDirectiveExtern() {
     SMLoc TypeLoc = getTok().getLoc();
     if (parseIdentifier(TypeName))
       return Error(TypeLoc, "expected type");
-    if (!TypeName.equals_insensitive("proc")) {
+    if (!TypeName.equals_insensitive("proc") &&
+        !TypeName.equals_insensitive("near")) {
       AsmTypeInfo Type;
       if (lookUpType(TypeName, Type))
         return Error(TypeLoc, "unrecognized type");
@@ -4629,11 +4623,11 @@ bool MasmParser::parseDirectiveComm(bool IsLocal) {
   // Create the Symbol as a common or local common with Size and Pow2Alignment.
   if (IsLocal) {
     getStreamer().emitLocalCommonSymbol(Sym, Size,
-                                        Align(1ULL << Pow2Alignment));
+                                        Align::fromLog2(Pow2Alignment));
     return false;
   }
 
-  getStreamer().emitCommonSymbol(Sym, Size, Align(1ULL << Pow2Alignment));
+  getStreamer().emitCommonSymbol(Sym, Size, Align::fromLog2(Pow2Alignment));
   return false;
 }
 
@@ -4642,18 +4636,24 @@ bool MasmParser::parseDirectiveComm(bool IsLocal) {
 ///              [[text]]
 ///              [[text]] delimiter [[text]]
 bool MasmParser::parseDirectiveComment(SMLoc DirectiveLoc) {
-  std::string FirstLine = parseStringTo(AsmToken::EndOfStatement);
-  size_t DelimiterEnd = FirstLine.find_first_of("\b\t\v\f\r\x1A ");
-  assert(DelimiterEnd != std::string::npos);
-  StringRef Delimiter = StringRef(FirstLine).take_front(DelimiterEnd);
-  if (Delimiter.empty())
+  // Scan the raw source rather than tokens: the comment text need not lex as
+  // valid tokens, and the delimiter may follow a ';'.
+  StringRef Buffer = SrcMgr.getMemoryBuffer(CurBuffer)->getBuffer();
+  StringRef Text =
+      Buffer.drop_front(getTok().getLoc().getPointer() - Buffer.data());
+  size_t Start = Text.find_first_not_of("\b\t\v\f\r\x1A ");
+  if (Start == StringRef::npos || Text[Start] == '\n')
     return Error(DirectiveLoc, "no delimiter in 'comment' directive");
-  do {
-    if (getTok().is(AsmToken::Eof))
-      return Error(DirectiveLoc, "unmatched delimiter in 'comment' directive");
-    Lex();  // eat end of statement
-  } while (
-      !StringRef(parseStringTo(AsmToken::EndOfStatement)).contains(Delimiter));
+
+  // The delimiter is the first non-blank character; the comment ends with the
+  // line that next contains it, which may be the first line.
+  size_t End = Text.find(Text[Start], Start + 1);
+  if (End == StringRef::npos)
+    return Error(DirectiveLoc, "unmatched delimiter in 'comment' directive");
+  End = std::min(Text.find('\n', End), Text.size());
+  jumpToLoc(SMLoc::getFromPointer(Text.data() + End), CurBuffer,
+            EndStatementAtEOFStack.back());
+  Lex();
   return parseEOL();
 }
 

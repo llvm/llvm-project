@@ -7,6 +7,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "UseRangesCheck.h"
+#include "FixItHintUtils.h"
 #include "Matchers.h"
 #include "clang/AST/ASTContext.h"
 #include "clang/AST/Decl.h"
@@ -19,6 +20,7 @@
 #include "clang/Basic/SourceLocation.h"
 #include "clang/Basic/SourceManager.h"
 #include "clang/Lex/Lexer.h"
+#include "clang/Tooling/FixIt.h"
 #include "llvm/ADT/ArrayRef.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/SmallBitVector.h"
@@ -35,6 +37,7 @@ using namespace clang::ast_matchers;
 static constexpr const char BoundCall[] = "CallExpr";
 static constexpr const char FuncDecl[] = "FuncDecl";
 static constexpr const char ArgName[] = "ArgName";
+static constexpr const char StructuredBindingResult[] = "StructuredBinding";
 
 namespace clang::tidy::utils {
 
@@ -53,6 +56,16 @@ AST_MATCHER(Expr, hasSideEffects) {
   return Node.HasSideEffects(Finder->getASTContext());
 }
 } // namespace
+
+static auto hasStructuredBindingResult() {
+  return callExpr(
+      anyOf(hasParent(decompositionDecl()),
+            hasParent(exprWithCleanups(hasParent(decompositionDecl())))));
+}
+
+static auto hasStructuredBindingResult(StringRef ID) {
+  return hasStructuredBindingResult().bind(ID);
+}
 
 static auto
 makeExprMatcher(const ast_matchers::internal::Matcher<Expr> &ArgumentMatcher,
@@ -155,7 +168,8 @@ void UseRangesCheck::registerMatchers(MatchFinder *Finder) {
                 ast_matchers::internal::DynTypedMatcher::VO_AnyOf,
                 ASTNodeKind::getFromNodeKind<CallExpr>(),
                 std::move(TotalMatchers))
-                .convertTo<CallExpr>()),
+                .convertTo<CallExpr>(),
+            optionally(hasStructuredBindingResult(StructuredBindingResult))),
         this);
   }
 }
@@ -211,6 +225,23 @@ static bool isResultUsed(const CallExpr &Call,
   return isResultUsed(DynTypedNode::create(Call), Result);
 }
 
+static bool shouldEmitFixIts(UseRangesCheck::Replacer::ResultUsePolicy Policy,
+                             bool ResultUsed, bool IsStructuredBinding) {
+  using Kind = UseRangesCheck::Replacer::ResultUsePolicy::Kind;
+  if (!ResultUsed)
+    return true;
+  switch (Policy.PolicyKind) {
+  case Kind::Preserve:
+  case Kind::AppendAccessorForUsedResult:
+    return true;
+  case Kind::KeepFixItOnlyForStructuredBinding:
+    return IsStructuredBinding;
+  case Kind::SuppressFixItForUsedResult:
+    return false;
+  }
+  llvm_unreachable("Unhandled result use policy");
+}
+
 static void insertAccessor(const DiagnosticBuilder &Diag, const CallExpr &Call,
                            StringRef Accessor, const ASTContext &Ctx) {
   const SourceLocation End = Lexer::getLocForEndOfToken(
@@ -254,10 +285,16 @@ void UseRangesCheck::check(const MatchFinder::MatchResult &Result) {
         return;
     }
 
+    const bool IsStructuredBinding =
+        Result.Nodes.getNodeAs<CallExpr>(StructuredBindingResult) != nullptr;
     const bool ResultUsed = isResultUsed(*Call, Result);
-    const auto ResultPolicy = Replacer->getResultUsePolicy(*Function, false);
+    const auto ResultPolicy =
+        Replacer->getResultUsePolicy(*Function, IsStructuredBinding);
 
     const auto Diag = createDiag(*Call);
+    if (!shouldEmitFixIts(ResultPolicy, ResultUsed, IsStructuredBinding))
+      return;
+
     if (auto ReplaceName = Replacer->getReplaceName(*Function))
       Diag << FixItHint::CreateReplacement(Call->getCallee()->getSourceRange(),
                                            *ReplaceName);
@@ -268,13 +305,18 @@ void UseRangesCheck::check(const MatchFinder::MatchResult &Result) {
     for (const auto &[First, Second, Replace] : Sig) {
       auto ArgNode = ArgName + std::to_string(First);
       if (const auto *ArgExpr = Result.Nodes.getNodeAs<Expr>(ArgNode)) {
-        Diag << FixItHint::CreateReplacement(
-            Call->getArg(Replace == Indexes::Second ? Second : First)
-                ->getSourceRange(),
-            Lexer::getSourceText(
-                CharSourceRange::getTokenRange(ArgExpr->getSourceRange()),
-                Result.Context->getSourceManager(),
-                Result.Context->getLangOpts()));
+        const Expr *RangeArg =
+            Call->getArg(Replace == Indexes::Second ? Second : First);
+        const bool NeedsDereference =
+            (ArgExpr->getType()->isPointerType() ||
+             ArgExpr->getType()->isArrayType()) &&
+            isa<CXXMemberCallExpr>(RangeArg->IgnoreParenImpCasts());
+        const std::string ReplaceText =
+            NeedsDereference
+                ? fixit::formatDereference(*ArgExpr, *Result.Context)
+                : tooling::fixit::getText(*ArgExpr, *Result.Context).str();
+        Diag << FixItHint::CreateReplacement(RangeArg->getSourceRange(),
+                                             ReplaceText);
       } else {
         assert(ReverseDescriptor && "Couldn't find forward argument");
         ArgNode.push_back('R');

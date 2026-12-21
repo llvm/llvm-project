@@ -11,6 +11,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "llvm/IR/Function.h"
+#include "IROptions.h"
 #include "SymbolTableListTraitsImpl.h"
 #include "llvm/ADT/ArrayRef.h"
 #include "llvm/ADT/BitVector.h"
@@ -45,7 +46,6 @@
 #include "llvm/IR/Value.h"
 #include "llvm/IR/ValueSymbolTable.h"
 #include "llvm/Support/Casting.h"
-#include "llvm/Support/CommandLine.h"
 #include "llvm/Support/Compiler.h"
 #include "llvm/Support/ErrorHandling.h"
 #include "llvm/Support/ModRef.h"
@@ -61,9 +61,14 @@ using namespace llvm;
 // are not in the public header file...
 template class LLVM_EXPORT_TEMPLATE llvm::SymbolTableListTraits<BasicBlock>;
 
-static cl::opt<int> NonGlobalValueMaxNameSize(
-    "non-global-value-max-name-size", cl::Hidden, cl::init(1024),
-    cl::desc("Maximum size for the name of non-global values."));
+void Function::renumberInstructions() {
+  validateInstructionNumbers();
+
+  NextInstNum = 0;
+  for (Instruction &I : instructions(*this))
+    I.Number = NextInstNum++;
+  ++InstNumEpoch;
+}
 
 void Function::renumberBlocks() {
   validateBlockNumbers();
@@ -82,6 +87,18 @@ void Function::validateBlockNumbers() const {
     assert(Num < NextBlockNum && "out of range block number");
     assert(!Numbers[Num] && "duplicate block numbers");
     Numbers.set(Num);
+  }
+#endif
+}
+
+void Function::validateInstructionNumbers() const {
+#ifndef NDEBUG
+  SmallVector<bool, 0> Numbers(NextInstNum);
+  for (const Instruction &I : instructions(*this)) {
+    unsigned Num = I.getNumber();
+    assert(Num < NextInstNum && "out of range instruction number");
+    assert(!Numbers[Num] && "duplicate instruction numbers");
+    Numbers[Num] = 1;
   }
 #endif
 }
@@ -115,14 +132,14 @@ void Argument::setParent(Function *parent) {
 }
 
 bool Argument::hasNonNullAttr(bool AllowUndefOrPoison) const {
-  if (!getType()->isPointerTy()) return false;
+  if (!getType()->isPtrOrPtrVectorTy())
+    return false;
   AttributeSet Attrs = getAttributes();
   if (Attrs.hasAttribute(Attribute::NonNull) &&
       (AllowUndefOrPoison || Attrs.hasAttribute(Attribute::NoUndef)))
     return true;
-  else if (getDereferenceableBytes() > 0 &&
-           !NullPointerIsDefined(getParent(),
-                                 getType()->getPointerAddressSpace()))
+  if (getType()->isPointerTy() && getDereferenceableBytes() > 0 &&
+      !NullPointerIsDefined(getParent(), getType()->getPointerAddressSpace()))
     return true;
   return false;
 }
@@ -496,7 +513,8 @@ Function::Function(FunctionType *Ty, LinkageTypes Linkage, unsigned AddrSpace,
 
   // We only need a symbol table for a function if the context keeps value names
   if (!getContext().shouldDiscardValueNames())
-    SymTab = std::make_unique<ValueSymbolTable>(NonGlobalValueMaxNameSize);
+    SymTab = std::make_unique<ValueSymbolTable>(
+        getIROptions(getContext()).non_global_value_max_name_size);
 
   // If the function has arguments, mark them as lazily built.
   if (Ty->getNumParams())
@@ -939,7 +957,7 @@ void Function::updateAfterNameChange() {
 
 /// hasAddressTaken - returns true if there are any uses of this function
 /// other than direct calls or invokes to it. Optionally ignores callback
-/// uses, assume like pointer annotation calls, and references in llvm.used
+/// uses, uses in llvm.assume calls, and references in llvm.used
 /// and llvm.compiler.used variables.
 bool Function::hasAddressTaken(const User **PutOffender,
                                bool IgnoreCallbackUses,
@@ -958,11 +976,7 @@ bool Function::hasAddressTaken(const User **PutOffender,
     if (!Call) {
       if (IgnoreAssumeLikeCalls &&
           isa<BitCastOperator, AddrSpaceCastOperator>(FU) &&
-          all_of(FU->users(), [](const User *U) {
-            if (const auto *I = dyn_cast<IntrinsicInst>(U))
-              return I->isAssumeLikeIntrinsic();
-            return false;
-          })) {
+          all_of(FU->users(), IsaPred<AssumeInst>)) {
         continue;
       }
 
@@ -985,11 +999,8 @@ bool Function::hasAddressTaken(const User **PutOffender,
       return true;
     }
 
-    if (IgnoreAssumeLikeCalls) {
-      if (const auto *I = dyn_cast<IntrinsicInst>(Call))
-        if (I->isAssumeLikeIntrinsic())
-          continue;
-    }
+    if (IgnoreAssumeLikeCalls && isa<AssumeInst>(Call))
+      continue;
 
     if (!Call->isCallee(&U) || (!IgnoreCastedDirectCall &&
                                 Call->getFunctionType() != getFunctionType())) {
@@ -1096,8 +1107,7 @@ void Function::setEntryCount(uint64_t Count,
     S = &ImportGUIDs;
 
   MDBuilder MDB(getContext());
-  setMetadata(LLVMContext::MD_prof,
-              MDB.createFunctionEntryCount(Count, false, S));
+  setMetadata(LLVMContext::MD_prof, MDB.createFunctionEntryCount(Count, S));
 }
 
 std::optional<uint64_t> Function::getEntryCount() const {

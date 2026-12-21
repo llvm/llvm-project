@@ -22,8 +22,7 @@ define i32 @bcnt064_inverse_for_vregs(i64 %val0) {
 ; CHECK-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; CHECK-NEXT:    v_bcnt_u32_b32 v0, v0, 0
 ; CHECK-NEXT:    v_bcnt_u32_b32 v0, v1, v0
-; CHECK-NEXT:    v_mov_b32_e32 v1, 0
-; CHECK-NEXT:    v_cmp_ne_u64_e32 vcc, 64, v[0:1]
+; CHECK-NEXT:    v_cmp_ne_u32_e32 vcc, 64, v0
 ; CHECK-NEXT:    v_cndmask_b32_e64 v0, 0, 1, vcc
 ; CHECK-NEXT:    s_setpc_b64 s[30:31]
   %result = call i64 @llvm.ctpop.i64(i64 %val0)
@@ -58,17 +57,17 @@ define amdgpu_ps i32 @bcnt032_ctpop_multiple_uses(i32 inreg %val0) {
 define amdgpu_ps i32 @bcnt064_ctpop_multiple_uses(i64 inreg %val0) {
 ; CHECK-LABEL: bcnt064_ctpop_multiple_uses:
 ; CHECK:       ; %bb.0:
-; CHECK-NEXT:    s_mov_b32 s3, 0
 ; CHECK-NEXT:    s_bcnt1_i32_b64 s2, s[0:1]
-; CHECK-NEXT:    s_bcnt0_i32_b64 s0, s[0:1]
-; CHECK-NEXT:    s_mov_b32 s1, s3
-; CHECK-NEXT:    s_cmp_lg_u64 s[0:1], 0
-; CHECK-NEXT:    ;;#ASMSTART
-; CHECK-NEXT:    ; use s[0:1]
-; CHECK-NEXT:    ;;#ASMEND
+; CHECK-NEXT:    s_mov_b32 s5, 0
+; CHECK-NEXT:    s_bcnt0_i32_b64 s4, s[0:1]
+; CHECK-NEXT:    s_cmp_lg_u64 s[4:5], 0
+; CHECK-NEXT:    s_mov_b32 s3, s5
 ; CHECK-NEXT:    s_cselect_b32 s0, 1, 0
 ; CHECK-NEXT:    ;;#ASMSTART
 ; CHECK-NEXT:    ; use s[2:3]
+; CHECK-NEXT:    ;;#ASMEND
+; CHECK-NEXT:    ;;#ASMSTART
+; CHECK-NEXT:    ; use s[4:5]
 ; CHECK-NEXT:    ;;#ASMEND
 ; CHECK-NEXT:    ; return to shader part epilog
   %result = call i64 @llvm.ctpop.i64(i64 %val0)

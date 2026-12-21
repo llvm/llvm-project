@@ -50,24 +50,24 @@ void default_mapper() {
   S s;
 
   // CK34-DAG: call i32 @__tgt_target_kernel(ptr @{{.+}}, i64 -1, i32 -1, i32 0, ptr @.{{.+}}.region_id, ptr [[ARGS:%.+]])
-  // CK34-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 2
-  // CK34-DAG: store ptr [[BPGEP:%.+]], ptr [[BPARG]]
-  // CK34-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 3
-  // CK34-DAG: store ptr [[PGEP:%.+]], ptr [[PARG]]
-  // CK34-DAG: [[SARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 4
-  // CK34-DAG: store ptr [[SIZES:%.+]], ptr [[SARG]]
-  // CK34-DAG: [[MARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 7
+  // CK34-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], {{i32|i64}} 8
+  // CK34-DAG: store ptr [[BP:%[^,]+]], ptr [[BPARG]]
+  // CK34-64-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i64 16
+  // CK34-32-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 12
+  // CK34-DAG: store ptr [[P:%[^,]+]], ptr [[PARG]]
+  // CK34-64-DAG: [[SARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i64 24
+  // CK34-32-DAG: [[SARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 16
+  // CK34-DAG: store ptr [[S:%[^,]+]], ptr [[SARG]]
+  // CK34-64-DAG: [[MARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i64 48
+  // CK34-32-DAG: [[MARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 28
   // CK34-DAG: store ptr [[MF:%.+]], ptr [[MARG]]
-  // CK34-DAG: [[BPGEP]] = getelementptr inbounds {{.+}}[[BP:%[^,]+]]
-  // CK34-DAG: [[PGEP]] = getelementptr inbounds {{.+}}[[P:%[^,]+]]
-  // CK34-DAG: [[SIZES]] = getelementptr inbounds {{.+}}[[S:%[^,]+]]
 
   // pass TARGET_PARAM {&s, &s, ((void*)(&s+1)-(void*)&s)}
 
-  // CK34-DAG: [[BP0:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0, i{{.+}} 0
-  // CK34-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0, i{{.+}} 0
-  // CK34-DAG: [[S0:%.+]] = getelementptr inbounds {{.+}}[[S]], i{{.+}} 0, i{{.+}} 0
-  // CK34-DAG: [[MF0:%.+]] = getelementptr inbounds {{.+}}[[MF]], i{{.+}} 0, i{{.+}} 0
+  // CK34-DAG: [[BP0:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0
+  // CK34-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0
+  // CK34-DAG: [[S0:%.+]] = getelementptr inbounds {{.+}}[[S]], i{{.+}} 0
+  // CK34-DAG: [[MF0:%.+]] = getelementptr inbounds {{.+}}[[MF]], i{{.+}} 0
 
   // CK34-DAG: store ptr [[S_ADDR:%.+]], ptr [[BP0]],
   // CK34-DAG: store ptr [[S_ADDR]], ptr [[P0]],
@@ -81,14 +81,15 @@ void default_mapper() {
   // CK34-32-DAG: [[SZ]] = sub i32 [[S_1_INTPTR:%.+]], [[S_INTPTR:%.+]]
   // CK34-32-DAG: [[S_1_INTPTR]] = ptrtoaddr ptr [[S_1:%.+]] to i32
   // CK34-32-DAG: [[S_INTPTR]] = ptrtoaddr ptr [[S_ADDR]] to i32
-  // CK34-DAG: [[S_1]] = getelementptr %class.S, ptr [[S_ADDR]], i32 1
+  // CK34-64-DAG: [[S_1]] = getelementptr i8, ptr [[S_ADDR]], i64 32
+  // CK34-32-DAG: [[S_1]] = getelementptr i8, ptr [[S_ADDR]], i32 16
 
   // pass MEMBER_OF_1 | TO {&s, &s, ((void*)(&s.a+1)-(void*)&s)} to copy the data of s.a.
 
-  // CK34-DAG: [[BP1:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0, i{{.+}} 1
-  // CK34-DAG: [[P1:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0, i{{.+}} 1
-  // CK34-DAG: [[S1:%.+]] = getelementptr inbounds {{.+}}[[S]], i{{.+}} 0, i{{.+}} 1
-  // CK34-DAG: [[MF1:%.+]] = getelementptr inbounds {{.+}}[[MF]], i{{.+}} 0, i{{.+}} 1
+  // CK34-DAG: [[BP1:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} {{4|8}}
+  // CK34-DAG: [[P1:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} {{4|8}}
+  // CK34-DAG: [[S1:%.+]] = getelementptr inbounds {{.+}}[[S]], i{{.+}} 8
+  // CK34-DAG: [[MF1:%.+]] = getelementptr inbounds {{.+}}[[MF]], i{{.+}} {{4|8}}
 
   // CK34-DAG: store ptr [[S_ADDR]], ptr [[BP1]],
   // CK34-DAG: store ptr [[S_ADDR]], ptr [[P1]],
@@ -102,22 +103,23 @@ void default_mapper() {
   // CK34-32-DAG: [[SZ]] = sub i32 [[C_BEGIN_INTPTR:%.+]], [[S_INTPTR:%.+]]
   // CK34-32-DAG: [[S_INTPTR]] = ptrtoaddr ptr [[S_ADDR]] to i32
   // CK34-32-DAG: [[C_BEGIN_INTPTR]] = ptrtoaddr ptr [[C_ADDR:%.+]] to i32
-  // CK34-64-DAG: [[C_ADDR]] = getelementptr inbounds nuw %class.S, ptr [[S_ADDR]], i32 0, i32 2
-  // CK34-32-DAG: [[C_ADDR]] = getelementptr inbounds nuw %class.S, ptr [[S_ADDR]], i32 0, i32 1
+  // CK34-64-DAG: [[C_ADDR]] = getelementptr inbounds nuw i8, ptr [[S_ADDR]], i64 8
+  // CK34-32-DAG: [[C_ADDR]] = getelementptr inbounds nuw i8, ptr [[S_ADDR]], i32 4
 
   // pass MEMBER_OF_1 | TO {&s, &s.c+1, ((void*)(&s)+31+1-(void*)(&s.c+1))} to copy the data of s.b.
 
-  // CK34-DAG: [[BP2:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0, i{{.+}} 2
-  // CK34-DAG: [[P2:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0, i{{.+}} 2
-  // CK34-DAG: [[S2:%.+]] = getelementptr inbounds {{.+}}[[S]], i{{.+}} 0, i{{.+}} 2
-  // CK34-DAG: [[MF2:%.+]] = getelementptr inbounds {{.+}}[[MF]], i{{.+}} 0, i{{.+}} 2
+  // CK34-DAG: [[BP2:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} {{16|8}}
+  // CK34-DAG: [[P2:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} {{16|8}}
+  // CK34-DAG: [[S2:%.+]] = getelementptr inbounds {{.+}}[[S]], i{{.+}} 16
+  // CK34-DAG: [[MF2:%.+]] = getelementptr inbounds {{.+}}[[MF]], i{{.+}} {{16|8}}
 
   // CK34-DAG: store ptr [[S_ADDR]], ptr [[BP2]],
   // CK34-DAG: store ptr [[C_END:%.+]], ptr [[P2]],
   // CK34-DAG: store i64 [[B_SIZE:%.+]], ptr [[S2]],
   // CK34-DAG: store ptr null, ptr [[MF2]],
 
-  // CK34-DAG: [[C_END]] = getelementptr %class.C, ptr [[C_ADDR]], i{{.+}} 1
+  // CK34-64-DAG: [[C_END]] = getelementptr i8, ptr [[C_ADDR]], i64 16
+  // CK34-32-DAG: [[C_END]] = getelementptr i8, ptr [[C_ADDR]], i32 8
 
   // CK34-64-DAG: [[B_SIZE]] = sub i64 [[S_END_INTPTR:%.+]], [[C_END_INTPTR:%.+]]
   // CK34-64-DAG: [[C_END_INTPTR]] = ptrtoaddr ptr [[C_END]] to i64
@@ -132,16 +134,16 @@ void default_mapper() {
 
   // pass MEMBER_OF_1 | TO | IMPLICIT | MAPPER {&s, &s.c, 16} to copy the data of s.c.
 
-  // CK34-DAG: [[BP3:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0, i{{.+}} 3
-  // CK34-DAG: [[P3:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0, i{{.+}} 3
-  // CK34-DAG: [[MF3:%.+]] = getelementptr inbounds {{.+}}[[MF]], i{{.+}} 0, i{{.+}} 3
+  // CK34-DAG: [[BP3:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} {{12|24}}
+  // CK34-DAG: [[P3:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} {{12|24}}
+  // CK34-DAG: [[MF3:%.+]] = getelementptr inbounds {{.+}}[[MF]], i{{.+}} {{12|24}}
 
   // CK34-DAG: store ptr [[S_ADDR]], ptr [[BP3]],
   // CK34-DAG: store ptr [[C_ADDR:%.+]], ptr [[P3]],
   // CK34-DAG: store ptr [[C_DEFAULT_MAPPER:@.+]], ptr [[MF3]],
 
-  // CK34-64-DAG: [[C_ADDR]] = getelementptr inbounds nuw %class.S, ptr [[S_ADDR]], i32 0, i32 2
-  // CK34-32-DAG: [[C_ADDR]] = getelementptr inbounds nuw %class.S, ptr [[S_ADDR]], i32 0, i32 1
+  // CK34-64-DAG: [[C_ADDR]] = getelementptr inbounds nuw i8, ptr [[S_ADDR]], i64 8
+  // CK34-32-DAG: [[C_ADDR]] = getelementptr inbounds nuw i8, ptr [[S_ADDR]], i32 4
 
   #pragma omp target map(to: s)
   s.foo();
@@ -149,24 +151,24 @@ void default_mapper() {
   // CK34 : call void
 
   // CK34-DAG: call i32 @__tgt_target_kernel(ptr @{{.+}}, i64 -1, i32 -1, i32 0, ptr @.{{.+}}.region_id, ptr [[ARGS:%.+]])
-  // CK34-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 2
-  // CK34-DAG: store ptr [[BPGEP:%.+]], ptr [[BPARG]]
-  // CK34-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 3
-  // CK34-DAG: store ptr [[PGEP:%.+]], ptr [[PARG]]
-  // CK34-DAG: [[SARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 4
-  // CK34-DAG: store ptr [[SIZES:%.+]], ptr [[SARG]]
-  // CK34-DAG: [[MARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 7
+  // CK34-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], {{i32|i64}} 8
+  // CK34-DAG: store ptr [[BP:%[^,]+]], ptr [[BPARG]]
+  // CK34-64-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i64 16
+  // CK34-32-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 12
+  // CK34-DAG: store ptr [[P:%[^,]+]], ptr [[PARG]]
+  // CK34-64-DAG: [[SARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i64 24
+  // CK34-32-DAG: [[SARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 16
+  // CK34-DAG: store ptr [[S:%[^,]+]], ptr [[SARG]]
+  // CK34-64-DAG: [[MARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i64 48
+  // CK34-32-DAG: [[MARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 28
   // CK34-DAG: store ptr [[MF:%.+]], ptr [[MARG]]
-  // CK34-DAG: [[BPGEP]] = getelementptr inbounds {{.+}}[[BP:%[^,]+]]
-  // CK34-DAG: [[PGEP]] = getelementptr inbounds {{.+}}[[P:%[^,]+]]
-  // CK34-DAG: [[SIZES]] = getelementptr inbounds {{.+}}[[S:%[^,]+]]
 
   // pass TARGET_PARAM {&s, &s, ((void*)(&s+1)-(void*)&s)}
 
-  // CK34-DAG: [[BP0:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0, i{{.+}} 0
-  // CK34-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0, i{{.+}} 0
-  // CK34-DAG: [[S0:%.+]] = getelementptr inbounds {{.+}}[[S]], i{{.+}} 0, i{{.+}} 0
-  // CK34-DAG: [[MF0:%.+]] = getelementptr inbounds {{.+}}[[MF]], i{{.+}} 0, i{{.+}} 0
+  // CK34-DAG: [[BP0:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0
+  // CK34-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0
+  // CK34-DAG: [[S0:%.+]] = getelementptr inbounds {{.+}}[[S]], i{{.+}} 0
+  // CK34-DAG: [[MF0:%.+]] = getelementptr inbounds {{.+}}[[MF]], i{{.+}} 0
 
   // CK34-DAG: store ptr [[S_ADDR]], ptr [[BP0]],
   // CK34-DAG: store ptr [[S_ADDR]], ptr [[P0]],
@@ -180,14 +182,15 @@ void default_mapper() {
   // CK34-32-DAG: [[SZ]] = sub i32 [[S_1_INTPTR:%.+]], [[S_INTPTR:%.+]]
   // CK34-32-DAG: [[S_1_INTPTR]] = ptrtoaddr ptr [[S_1:%.+]] to i32
   // CK34-32-DAG: [[S_INTPTR]] = ptrtoaddr ptr [[S_ADDR]] to i32
-  // CK34-DAG: [[S_1]] = getelementptr %class.S, ptr [[S_ADDR]], i32 1
+  // CK34-64-DAG: [[S_1]] = getelementptr i8, ptr [[S_ADDR]], i64 32
+  // CK34-32-DAG: [[S_1]] = getelementptr i8, ptr [[S_ADDR]], i32 16
 
   // pass MEMBER_OF_1 | FROM {&s, &s, ((void*)(&s.a+1)-(void*)&s)} to copy the data of s.a.
 
-  // CK34-DAG: [[BP1:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0, i{{.+}} 1
-  // CK34-DAG: [[P1:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0, i{{.+}} 1
-  // CK34-DAG: [[S1:%.+]] = getelementptr inbounds {{.+}}[[S]], i{{.+}} 0, i{{.+}} 1
-  // CK34-DAG: [[MF1:%.+]] = getelementptr inbounds {{.+}}[[MF]], i{{.+}} 0, i{{.+}} 1
+  // CK34-DAG: [[BP1:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} {{4|8}}
+  // CK34-DAG: [[P1:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} {{4|8}}
+  // CK34-DAG: [[S1:%.+]] = getelementptr inbounds {{.+}}[[S]], i{{.+}} 8
+  // CK34-DAG: [[MF1:%.+]] = getelementptr inbounds {{.+}}[[MF]], i{{.+}} {{4|8}}
 
   // CK34-DAG: store ptr [[S_ADDR]], ptr [[BP1]],
   // CK34-DAG: store ptr [[S_ADDR]], ptr [[P1]],
@@ -201,22 +204,23 @@ void default_mapper() {
   // CK34-32-DAG: [[SZ]] = sub i32 [[C_BEGIN_INTPTR:%.+]], [[S_INTPTR:%.+]]
   // CK34-32-DAG: [[S_INTPTR]] = ptrtoaddr ptr [[S_ADDR]] to i32
   // CK34-32-DAG: [[C_BEGIN_INTPTR]] = ptrtoaddr ptr [[C_ADDR:%.+]] to i32
-  // CK34-64-DAG: [[C_ADDR]] = getelementptr inbounds nuw %class.S, ptr [[S_ADDR]], i32 0, i32 2
-  // CK34-32-DAG: [[C_ADDR]] = getelementptr inbounds nuw %class.S, ptr [[S_ADDR]], i32 0, i32 1
+  // CK34-64-DAG: [[C_ADDR]] = getelementptr inbounds nuw i8, ptr [[S_ADDR]], i64 8
+  // CK34-32-DAG: [[C_ADDR]] = getelementptr inbounds nuw i8, ptr [[S_ADDR]], i32 4
 
   // pass MEMBER_OF_1 | FROM {&s, &s.c+1, ((void*)(&s)+31+1-(void*)(&s.c+1))} to copy the data of s.b.
 
-  // CK34-DAG: [[BP2:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0, i{{.+}} 2
-  // CK34-DAG: [[P2:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0, i{{.+}} 2
-  // CK34-DAG: [[S2:%.+]] = getelementptr inbounds {{.+}}[[S]], i{{.+}} 0, i{{.+}} 2
-  // CK34-DAG: [[MF2:%.+]] = getelementptr inbounds {{.+}}[[MF]], i{{.+}} 0, i{{.+}} 2
+  // CK34-DAG: [[BP2:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} {{16|8}}
+  // CK34-DAG: [[P2:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} {{16|8}}
+  // CK34-DAG: [[S2:%.+]] = getelementptr inbounds {{.+}}[[S]], i{{.+}} 16
+  // CK34-DAG: [[MF2:%.+]] = getelementptr inbounds {{.+}}[[MF]], i{{.+}} {{16|8}}
 
   // CK34-DAG: store ptr [[S_ADDR]], ptr [[BP2]],
   // CK34-DAG: store ptr [[C_END:%.+]], ptr [[P2]],
   // CK34-DAG: store i64 [[B_SIZE:%.+]], ptr [[S2]],
   // CK34-DAG: store ptr null, ptr [[MF2]],
 
-  // CK34-DAG: [[C_END]] = getelementptr %class.C, ptr [[C_ADDR]], i{{.+}} 1
+  // CK34-64-DAG: [[C_END]] = getelementptr i8, ptr [[C_ADDR]], i64 16
+  // CK34-32-DAG: [[C_END]] = getelementptr i8, ptr [[C_ADDR]], i32 8
 
   // CK34-64-DAG: [[B_SIZE]] = sub i64 [[S_END_INTPTR:%.+]], [[C_END_INTPTR:%.+]]
   // CK34-64-DAG: [[C_END_INTPTR]] = ptrtoaddr ptr [[C_END]] to i64
@@ -231,16 +235,16 @@ void default_mapper() {
 
   // pass MEMBER_OF_1 | FROM | IMPLICIT | MAPPER {&s, &s.c, 16} to copy the data of s.c.
 
-  // CK34-DAG: [[BP3:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0, i{{.+}} 3
-  // CK34-DAG: [[P3:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0, i{{.+}} 3
-  // CK34-DAG: [[MF3:%.+]] = getelementptr inbounds {{.+}}[[MF]], i{{.+}} 0, i{{.+}} 3
+  // CK34-DAG: [[BP3:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} {{12|24}}
+  // CK34-DAG: [[P3:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} {{12|24}}
+  // CK34-DAG: [[MF3:%.+]] = getelementptr inbounds {{.+}}[[MF]], i{{.+}} {{12|24}}
 
   // CK34-DAG: store ptr [[S_ADDR]], ptr [[BP3]],
   // CK34-DAG: store ptr [[C_ADDR:%.+]], ptr [[P3]],
   // CK34-DAG: store ptr [[C_DEFAULT_MAPPER]], ptr [[MF3]],
 
-  // CK34-64-DAG: [[C_ADDR]] = getelementptr inbounds nuw %class.S, ptr [[S_ADDR]], i32 0, i32 2
-  // CK34-32-DAG: [[C_ADDR]] = getelementptr inbounds nuw %class.S, ptr [[S_ADDR]], i32 0, i32 1
+  // CK34-64-DAG: [[C_ADDR]] = getelementptr inbounds nuw i8, ptr [[S_ADDR]], i64 8
+  // CK34-32-DAG: [[C_ADDR]] = getelementptr inbounds nuw i8, ptr [[S_ADDR]], i32 4
 
   #pragma omp target map(from: s)
   s.foo();

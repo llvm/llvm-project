@@ -59,7 +59,8 @@ protected:
     return createBoundsLoop(subscriptedValue, {}, bound, loc, inverse).first;
   }
 
-  mlir::acc::ReductionOperator convertReductionOp(OpenACCReductionOperator op);
+  mlir::acc::ReductionOperator convertReductionOp(OpenACCReductionOperator op,
+                                                  QualType baseType);
 
   // This function generates the 'combiner' section for a reduction recipe. Note
   // that this function is not 'insertion point' clean, in that it alters the
@@ -177,9 +178,7 @@ public:
                BuiltinType::ArraySection) &&
            "array section shouldn't make it to recipe creation");
 
-    mlir::ModuleOp mod = builder.getBlock()
-                             ->getParent()
-                             ->template getParentOfType<mlir::ModuleOp>();
+    mlir::ModuleOp mod = cgf.cgm.getModule();
 
     std::string recipeName = getRecipeName(varRef->getSourceRange(), baseType,
                                            numBounds, reductionOp);
@@ -197,7 +196,7 @@ public:
     if constexpr (std::is_same_v<RecipeTy, mlir::acc::ReductionRecipeOp>) {
       recipe = RecipeTy::create(modBuilder, loc, recipeName,
                                 /*sym_visibility=*/nullptr, mainOp.getType(),
-                                convertReductionOp(reductionOp));
+                                convertReductionOp(reductionOp, baseType));
     } else {
       recipe = RecipeTy::create(modBuilder, loc, recipeName,
                                 /*sym_visibility=*/nullptr, mainOp.getType());

@@ -1,4 +1,4 @@
-; RUN: llc -disable-ppc-vsx-fma-mutation=false -mcpu=pwr10 -verify-machineinstrs \
+; RUN: llc -ppc-vsx-fma-mutation -mcpu=pwr10 -verify-machineinstrs \
 ; RUN:   -ppc-asm-full-reg-names -mtriple powerpc64-ibm-aix7.2.0.0 < %s | FileCheck %s 
 
 target datalayout = "E-m:a-Fi64-i64:64-n32:64-S128-v256:256:256-v512:512:512"
@@ -19,8 +19,8 @@ for.cond251.preheader.lr.ph:                      ; preds = %for.cond251.prehead
   br label %for.cond251.preheader.lr.ph
 }
 
-; CHECK:        xsadddp f4, f3, f4
-; CHECK-NEXT:   xxmrghd vs5, vs4, vs2
-; CHECK-NEXT:   fmr f4, f3
+; CHECK:        xsadddp f3, f4, f3
+; CHECK-NEXT:   xxmrghd vs5, vs3, vs2
+; CHECK-NEXT:   fmr f3, f4
 ; CHECK-NEXT:   xvmaddmdp vs5, vs0, vs1
-; CHECK-NEXT:   fmr f3, f5
+; CHECK-NEXT:   fmr f4, f5

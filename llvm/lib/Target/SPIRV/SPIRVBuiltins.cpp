@@ -617,6 +617,29 @@ static bool buildOpFromWrapper(MachineIRBuilder &MIRBuilder, unsigned Opcode,
   return true;
 }
 
+// The optional Image Operands mask at MaskIdx is a literal, the rest are ids.
+static bool buildImageOpFromWrapper(MachineIRBuilder &MIRBuilder,
+                                    unsigned Opcode,
+                                    const SPIRV::IncomingCall *Call,
+                                    Register TypeReg, unsigned MaskIdx) {
+  auto MIB = MIRBuilder.buildInstr(Opcode);
+  if (TypeReg.isValid())
+    MIB.addDef(Call->ReturnRegister).addUse(TypeReg);
+  const MachineRegisterInfo *MRI = MIRBuilder.getMRI();
+  for (unsigned I = 0, E = Call->Arguments.size(); I < E; ++I) {
+    Register Arg = Call->Arguments[I];
+    if (I != MaskIdx) {
+      MIB.addUse(Arg);
+      continue;
+    }
+    const MachineInstr *Def = getDefInstrMaybeConstant(Arg, MRI);
+    if (!Def || Def->getOpcode() != TargetOpcode::G_CONSTANT)
+      reportFatalUsageError("Image Operands must be an integer constant");
+    MIB.addImm(Def->getOperand(1).getCImm()->getValue().getZExtValue());
+  }
+  return true;
+}
+
 /// Helper function for translating atomic init to OpStore.
 static bool buildAtomicInitInst(const SPIRV::IncomingCall *Call,
                                 MachineIRBuilder &MIRBuilder) {
@@ -806,7 +829,7 @@ static bool buildAtomicRMWInst(const SPIRV::IncomingCall *Call, unsigned Opcode,
 
   MachineRegisterInfo *MRI = MIRBuilder.getMRI();
   StringRef Name = Call->Builtin->name();
-  // The registry prefixes atomic_fetch_min/max with "s_" or "u_".
+  // The registry prefixes atomic_fetch_min/max with "s_", "u_" or "f".
   bool IsOCL20 =
       Name.contains("atomic_fetch_") || Name.starts_with("atomic_exchange");
   SPIRV::Scope::Scope DefaultScope =
@@ -1138,10 +1161,7 @@ static bool buildPipeInst(const SPIRV::IncomingCall *Call, unsigned Opcode,
   case SPIRV::OpGroupCommitWritePipe:
   case SPIRV::OpGroupReserveReadPipePackets:
   case SPIRV::OpGroupReserveWritePipePackets: {
-    Register ScopeConstReg =
-        MIRBuilder.buildConstant(LLT::scalar(32), Scope).getReg(0);
-    MachineRegisterInfo *MRI = MIRBuilder.getMRI();
-    MRI->setRegClass(ScopeConstReg, &SPIRV::iIDRegClass);
+    Register ScopeConstReg = buildConstantIntReg32(Scope, MIRBuilder, GR);
     MachineInstrBuilder MIB;
     MIB = MIRBuilder.buildInstr(Opcode);
     // Add Return register and type.
@@ -1888,6 +1908,8 @@ static bool generateAtomicInst(const SPIRV::IncomingCall *Call,
   case SPIRV::OpAtomicSMin:
   case SPIRV::OpAtomicUMax:
   case SPIRV::OpAtomicUMin:
+  case SPIRV::OpAtomicFMinEXT:
+  case SPIRV::OpAtomicFMaxEXT:
     return buildAtomicRMWInst(Call, Opcode, MIRBuilder, GR);
   case SPIRV::OpMemoryBarrier:
     return buildBarrierInst(Call, SPIRV::OpMemoryBarrier, MIRBuilder, GR);
@@ -2418,8 +2440,9 @@ static bool generateReadImageInst(StringRef DemangledCall,
                                   MachineIRBuilder &MIRBuilder,
                                   SPIRVGlobalRegistry *GR) {
   if (Call->isSpirvOp())
-    return buildOpFromWrapper(MIRBuilder, SPIRV::OpImageRead, Call,
-                              GR->getSPIRVTypeID(Call->ReturnType));
+    return buildImageOpFromWrapper(MIRBuilder, SPIRV::OpImageRead, Call,
+                                   GR->getSPIRVTypeID(Call->ReturnType),
+                                   /*MaskIdx=*/2);
   Register Image = Call->Arguments[0];
   MachineRegisterInfo *MRI = MIRBuilder.getMRI();
   bool HasOclSampler = DemangledCall.contains_insensitive("ocl_sampler");
@@ -2499,8 +2522,8 @@ static bool generateWriteImageInst(const SPIRV::IncomingCall *Call,
                                    MachineIRBuilder &MIRBuilder,
                                    SPIRVGlobalRegistry *GR) {
   if (Call->isSpirvOp())
-    return buildOpFromWrapper(MIRBuilder, SPIRV::OpImageWrite, Call,
-                              Register(0));
+    return buildImageOpFromWrapper(MIRBuilder, SPIRV::OpImageWrite, Call,
+                                   Register(0), /*MaskIdx=*/3);
   MIRBuilder.buildInstr(SPIRV::OpImageWrite)
       .addUse(Call->Arguments[0])  // Image.
       .addUse(Call->Arguments[1])  // Coordinate.
@@ -2573,9 +2596,12 @@ static bool generateSelectInst(const SPIRV::IncomingCall *Call,
   const MachineRegisterInfo *MRI = MIRBuilder.getMRI();
   LLT ResTy = MRI->getType(Call->ReturnRegister);
   LLT CondTy = MRI->getType(Call->Arguments[0]);
-  if (!ResTy.isVector() && CondTy.isVector())
-    report_fatal_error("OpSelect with a scalar result requires a scalar "
-                       "boolean condition");
+  if (!ResTy.isVector() && CondTy.isVector()) {
+    reportUnsupported(MIRBuilder, "OpSelect with a scalar result requires a "
+                                  "scalar boolean condition");
+    MIRBuilder.buildUndef(Call->ReturnRegister);
+    return true;
+  }
   MIRBuilder.buildSelect(Call->ReturnRegister, Call->Arguments[0],
                          Call->Arguments[1], Call->Arguments[2]);
   return true;
@@ -3176,16 +3202,20 @@ static bool buildEnqueueKernel(const SPIRV::IncomingCall *Call,
     uint64_t NumElem = ConstOp.getCImm()->getValue().getZExtValue();
 
     Register LocalSizeArrayReg = Call->Arguments[LocalSizeElemPtrIdx];
+    SPIRVTypeInst PointeeTy =
+        GR->getPointeeType(GR->getSPIRVTypeForVReg(LocalSizeArrayReg));
+    bool IsArrayPtr = PointeeTy && PointeeTy->getOpcode() == SPIRV::OpTypeArray;
 
     for (unsigned i = 0; i < NumElem; ++i) {
       Register Reg = MRI->createVirtualRegister(&SPIRV::pIDRegClass);
       auto GEPInst = MIRBuilder.buildIntrinsic(
           Intrinsic::spv_gep, ArrayRef<Register>{Reg}, true, false);
       GEPInst
-          .addImm(0)                                        // In bound.
-          .addUse(LocalSizeArrayReg)                        // Base pointer.
-          .addUse(buildConstantIntReg32(0, MIRBuilder, GR)) // Indices.
-          .addUse(buildConstantIntReg32(i, MIRBuilder, GR));
+          .addImm(0)                  // In bound.
+          .addUse(LocalSizeArrayReg); // Base pointer.
+      if (IsArrayPtr)
+        GEPInst.addUse(buildConstantIntReg32(0, MIRBuilder, GR));
+      GEPInst.addUse(buildConstantIntReg32(i, MIRBuilder, GR));
       LocalSizes.push_back(Reg);
     }
   }
@@ -3489,9 +3519,13 @@ static bool generateConvertInst(StringRef DemangledCall,
   assert(Opcode != SPIRV::OpNop &&
          "Conversion between the types not implemented!");
 
-  // Must run before the decorations below: a folded conversion has none.
   if (foldNoOpConvert(Opcode, Call, MIRBuilder, GR))
     return true;
+
+  MIRBuilder.buildInstr(Opcode)
+      .addDef(Call->ReturnRegister)
+      .addUse(GR->getSPIRVTypeID(Call->ReturnType))
+      .addUse(Call->Arguments[0]);
 
   if (Builtin->IsSaturated)
     buildOpDecorate(Call->ReturnRegister, MIRBuilder,
@@ -3511,11 +3545,6 @@ static bool generateConvertInst(StringRef DemangledCall,
                       {(unsigned)Builtin->RoundingMode});
     }
   }
-
-  MIRBuilder.buildInstr(Opcode)
-      .addDef(Call->ReturnRegister)
-      .addUse(GR->getSPIRVTypeID(Call->ReturnType))
-      .addUse(Call->Arguments[0]);
   return true;
 }
 
@@ -3698,6 +3727,13 @@ mapBuiltinToOpcode(StringRef DemangledCall,
     return std::make_tuple(-1, 0, 0);
   }
   return std::make_tuple(-1, 0, 0);
+}
+
+bool isBuiltin(StringRef DemangledCall,
+               SPIRV::InstructionSet::InstructionSet Set) {
+  SmallVector<Register> Args;
+  return lookupBuiltin(DemangledCall, Set, Register(), nullptr, Args) !=
+         nullptr;
 }
 
 /// Checks that scalar/vector numeric arguments of \p Call match the types
@@ -4079,7 +4115,7 @@ static SPIRVTypeInst getInlineSpirvType(const TargetExtType *ExtensionType,
          "parameter");
   auto Opcode = ExtensionType->getIntParameter(0);
 
-  SmallVector<MCOperand> Operands;
+  SmallVector<MachineOperand> Operands;
   for (Type *Param : ExtensionType->type_params()) {
     if (const TargetExtType *ParamEType = dyn_cast<TargetExtType>(Param)) {
       if (ParamEType->getName() == "spirv.IntegralConstant") {
@@ -4096,8 +4132,10 @@ static SPIRVTypeInst getInlineSpirvType(const TargetExtType *ExtensionType,
         SPIRVTypeInst OperandSPIRVType = GR->getOrCreateSPIRVType(
             OperandType, MIRBuilder, SPIRV::AccessQualifier::ReadWrite, true);
 
-        Operands.push_back(MCOperand::createReg(GR->buildConstantInt(
-            OperandValue, MIRBuilder, OperandSPIRVType, true)));
+        Operands.push_back(MachineOperand::CreateReg(
+            GR->buildConstantInt(OperandValue, MIRBuilder, OperandSPIRVType,
+                                 true),
+            /*isDef=*/false));
         continue;
       } else if (ParamEType->getName() == "spirv.Literal") {
         assert(ParamEType->getNumTypeParameters() == 0 &&
@@ -4109,13 +4147,15 @@ static SPIRVTypeInst getInlineSpirvType(const TargetExtType *ExtensionType,
 
         auto OperandValue = ParamEType->getIntParameter(0);
 
-        Operands.push_back(MCOperand::createImm(OperandValue));
+        Operands.push_back(MachineOperand::CreateImm(OperandValue));
         continue;
       }
     }
     SPIRVTypeInst TypeOperand = GR->getOrCreateSPIRVType(
         Param, MIRBuilder, SPIRV::AccessQualifier::ReadWrite, true);
-    Operands.push_back(MCOperand::createReg(GR->getSPIRVTypeID(TypeOperand)));
+    Operands.push_back(
+        MachineOperand::CreateReg(GR->getSPIRVTypeID(TypeOperand),
+                                  /*isDef=*/false));
   }
 
   return GR->getOrCreateUnknownType(ExtensionType, MIRBuilder, Opcode,
@@ -4233,7 +4273,8 @@ lowerBuiltinType(const Type *OpaqueType,
   } else if (Name == "spirv.VulkanBuffer") {
     TargetType = getVulkanBufferType(BuiltinType, MIRBuilder, GR);
   } else if (Name == "spirv.Padding") {
-    TargetType = GR->getOrCreatePaddingType(MIRBuilder);
+    TargetType =
+        GR->getOrCreatePaddingType(MIRBuilder, BuiltinType->getIntParameter(0));
   } else if (Name == "spirv.PushConstant") {
     TargetType = getVulkanPushConstantType(BuiltinType, MIRBuilder, GR);
   } else if (Name == "spirv.Layout") {
@@ -4277,8 +4318,10 @@ lowerBuiltinType(const Type *OpaqueType,
   }
 
   // Emit OpName instruction if a new OpType<...> instruction was added
-  // (equivalent type was not found in GlobalRegistry).
-  if (NumStartingVRegs < MIRBuilder.getMRI()->getNumVirtRegs())
+  // (equivalent type was not found in GlobalRegistry). Padding is a plain
+  // integer type that may be shared with real members, so do not name it.
+  if (Name != "spirv.Padding" &&
+      NumStartingVRegs < MIRBuilder.getMRI()->getNumVirtRegs())
     buildOpName(GR->getSPIRVTypeID(TargetType), Name, MIRBuilder);
 
   return TargetType;

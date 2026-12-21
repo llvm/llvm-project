@@ -12,6 +12,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "llvm/CodeGen/ScheduleDAG.h"
+#include "CodeGenOptions.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/Statistic.h"
@@ -22,7 +23,6 @@
 #include "llvm/CodeGen/TargetRegisterInfo.h"
 #include "llvm/CodeGen/TargetSubtargetInfo.h"
 #include "llvm/Config/llvm-config.h"
-#include "llvm/Support/CommandLine.h"
 #include "llvm/Support/Compiler.h"
 #include "llvm/Support/Debug.h"
 #include "llvm/Support/raw_ostream.h"
@@ -41,12 +41,6 @@ STATISTIC(NumNewPredsAdded, "Number of times a  single predecessor was added");
 STATISTIC(NumTopoInits,
           "Number of times the topological order has been recomputed");
 
-#ifndef NDEBUG
-static cl::opt<bool> StressSchedOpt(
-  "stress-sched", cl::Hidden, cl::init(false),
-  cl::desc("Stress test instruction scheduling"));
-#endif
-
 void SchedulingPriorityQueue::anchor() {}
 
 ScheduleDAG::ScheduleDAG(MachineFunction &mf)
@@ -54,7 +48,7 @@ ScheduleDAG::ScheduleDAG(MachineFunction &mf)
       TRI(mf.getSubtarget().getRegisterInfo()), MF(mf),
       MRI(mf.getRegInfo()) {
 #ifndef NDEBUG
-  StressSched = StressSchedOpt;
+  StressSched = getCodeGenOptions(mf).stress_sched;
 #endif
 }
 
@@ -103,9 +97,18 @@ LLVM_DUMP_METHOD void SDep::dump(const TargetRegisterInfo *TRI) const {
   }
 }
 
+/// Length of Preds above which an SUnit maintains PredSUs, so that adding a
+/// predecessor does not have to search all of Preds.
+static constexpr unsigned PredSUsThreshold = 32;
+
 bool SUnit::addPred(const SDep &D, bool Required) {
-  // If this node already has this dependence, don't add a redundant one.
-  for (SDep &PredDep : Preds) {
+  // If this node already has this dependence, don't add a redundant one. It
+  // would be an edge from D's sunit, so there is nothing to search if PredSUs
+  // is maintained and lacks that sunit.
+  MutableArrayRef<SDep> MayMatch = Preds;
+  if (!PredSUs.empty() && !PredSUs.contains(D.getSUnit()))
+    MayMatch = {};
+  for (SDep &PredDep : MayMatch) {
     // Zero-latency weak edges may be added purely for heuristic ordering. Don't
     // add them if another kind of edge already exists.
     if (!Required && PredDep.getSUnit() == D.getSUnit())
@@ -167,6 +170,12 @@ bool SUnit::addPred(const SDep &D, bool Required) {
   }
   Preds.push_back(D);
   N->Succs.push_back(P);
+  if (!PredSUs.empty()) {
+    PredSUs.insert(N);
+  } else if (Preds.size() > PredSUsThreshold) {
+    for (const SDep &PredDep : Preds)
+      PredSUs.insert(PredDep.getSUnit());
+  }
   this->setDepthDirty();
   N->setHeightDirty();
   return true;
@@ -210,6 +219,8 @@ void SUnit::removePred(const SDep &D) {
   }
   N->Succs.erase(Succ);
   Preds.erase(I);
+  if (!PredSUs.empty() && !isPred(N))
+    PredSUs.erase(N);
   this->setDepthDirty();
   N->setHeightDirty();
 }
@@ -335,11 +346,13 @@ void SUnit::biasCriticalPath() {
     std::swap(*Preds.begin(), *BestI);
 }
 
+#if !defined(NDEBUG) || defined(LLVM_ENABLE_DUMP)
 raw_ostream &llvm::operator<<(raw_ostream &OS, const SUnit &SU) {
   assert(!SU.isBoundaryNode() &&
          "use ScheduleDAG::dumpNodeName for boundary nodes");
   return OS << "SU(" << SU.NodeNum << ")";
 }
+#endif
 
 #if !defined(NDEBUG) || defined(LLVM_ENABLE_DUMP)
 LLVM_DUMP_METHOD void SUnit::dumpAttributes() const {

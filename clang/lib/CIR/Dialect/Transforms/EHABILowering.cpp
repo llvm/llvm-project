@@ -25,7 +25,8 @@
 //                                  catch-copy thunk body, or a store of the
 //                                  exception object address for
 //                                  reference_to_pointer
-//   - personality function set on functions requiring EH
+//   - personality function set on functions requiring EH and removed from
+//     functions without landing pads
 //
 //===----------------------------------------------------------------------===//
 
@@ -48,10 +49,8 @@
 using namespace mlir;
 using namespace cir;
 
-namespace mlir {
 #define GEN_PASS_DEF_CIREHABILOWERING
 #include "clang/CIR/Dialect/Passes.h.inc"
-} // namespace mlir
 
 namespace {
 
@@ -73,6 +72,10 @@ static cir::FuncOp getOrCreateRuntimeFuncDecl(mlir::ModuleOp mod,
   auto funcOp = cir::FuncOp::create(builder, loc, name, funcTy);
   funcOp.setLinkage(cir::GlobalLinkageKind::ExternalLinkage);
   funcOp.setPrivate();
+  cir::setUnitAttr(funcOp, cir::UnitAttrKind::RuntimeFunc);
+  // This pass runs after CallConvLowering and builds the declaration in its
+  // target ABI form already.
+  funcOp.setRequiresCallConvLowering(false);
   return funcOp;
 }
 
@@ -120,6 +123,7 @@ private:
 
   cir::VoidType voidType;
   cir::PointerType voidPtrType;
+  cir::PointerType programVoidPtrType;
   cir::PointerType u8PtrType;
   cir::IntType u32Type;
   cir::IntType s32Type;
@@ -137,6 +141,8 @@ private:
 
   DenseMap<mlir::StringAttr, cir::FuncOp> catchCopyThunks;
 
+  llvm::SmallSetVector<mlir::StringAttr, 1> droppedPersonalities;
+
   constexpr const static ::llvm::StringLiteral kGxxPersonality =
       "__gxx_personality_v0";
 
@@ -152,7 +158,8 @@ private:
   mlir::LogicalResult
   lowerEhInitiate(cir::EhInitiateOp initiateOp,
                   llvm::ArrayRef<cir::EhDispatchOp> reachedDispatches,
-                  bool reachesCleanup, EhTokenMap &ehTokenMap);
+                  bool reachesCleanup, bool reachesTerminate,
+                  EhTokenMap &ehTokenMap);
   void lowerDispatch(cir::EhDispatchOp dispatch, mlir::Value exnPtr,
                      mlir::Value typeId);
   mlir::LogicalResult lowerConstructCatchParam(cir::ConstructCatchParamOp op,
@@ -167,14 +174,27 @@ mlir::LogicalResult ItaniumEHLowering::run() {
   // TODO(cir): Move these to the base class if they are also needed for MSVC.
   voidType = cir::VoidType::get(ctx);
   voidPtrType = cir::PointerType::get(voidType);
+  programVoidPtrType = cir::PointerType::get(
+      voidType, cir::CIRDataLayout(mod).getProgramAddrSpace(ctx));
   auto u8Type = cir::IntType::get(ctx, 8, /*isSigned=*/false);
   u8PtrType = cir::PointerType::get(u8Type);
   u32Type = cir::IntType::get(ctx, 32, /*isSigned=*/false);
   s32Type = cir::IntType::get(ctx, 32, /*isSigned=*/true);
 
   for (cir::FuncOp funcOp : mod.getOps<cir::FuncOp>()) {
+    // Skip catch-copy thunks so they stay in their pre-lowering form while
+    // callers inline them. eraseCatchCopyThunks removes them after lowering.
+    if (cir::hasUnitAttr(funcOp, cir::UnitAttrKind::CatchCopyThunk))
+      continue;
     if (mlir::failed(lowerFunc(funcOp)))
       return mlir::failure();
+  }
+
+  for (mlir::StringAttr name : droppedPersonalities) {
+    auto personalityDecl = mod.lookupSymbol<cir::FuncOp>(name);
+    if (personalityDecl && personalityDecl.isDeclaration() &&
+        mlir::SymbolTable::symbolKnownUseEmpty(personalityDecl, mod))
+      personalityDecl.erase();
   }
   return mlir::success();
 }
@@ -221,6 +241,8 @@ void ItaniumEHLowering::ensureRuntimeDecls(mlir::Location loc) {
 ///     unreachable;
 ///   }
 void ItaniumEHLowering::ensureClangCallTerminate(mlir::Location loc) {
+  // TODO(cir): set the runtime calling convention on the runtime calls below.
+  assert(!cir::MissingFeatures::opFuncCallingConv());
   if (clangCallTerminateFunc)
     return;
 
@@ -237,6 +259,9 @@ void ItaniumEHLowering::ensureClangCallTerminate(mlir::Location loc) {
       cir::FuncOp::create(builder, loc, "__clang_call_terminate", funcTy);
   funcOp.setLinkage(cir::GlobalLinkageKind::LinkOnceODRLinkage);
   funcOp.setGlobalVisibility(cir::VisibilityKind::Hidden);
+  // This pass runs after CallConvLowering and builds the function in its
+  // target ABI form already.
+  funcOp.setRequiresCallConvLowering(false);
 
   mlir::Block *entryBlock = funcOp.addEntryBlock();
   builder.setInsertionPointToStart(entryBlock);
@@ -250,30 +275,30 @@ void ItaniumEHLowering::ensureClangCallTerminate(mlir::Location loc) {
   auto terminateFuncDecl = getOrCreateRuntimeFuncDecl(
       mod, loc, "_ZSt9terminatev",
       cir::FuncType::get({}, voidType, /*isVarArg=*/false));
-  terminateFuncDecl->setAttr(cir::CIRDialect::getNoReturnAttrName(),
-                             builder.getUnitAttr());
+  cir::setUnitAttr(terminateFuncDecl, cir::UnitAttrKind::NoReturn);
   auto terminateCall = cir::CallOp::create(
       builder, loc, mlir::FlatSymbolRefAttr::get(terminateFuncDecl), voidType,
       mlir::ValueRange{});
   terminateCall.setNothrowAttr(builder.getUnitAttr());
-  terminateCall->setAttr(cir::CIRDialect::getNoReturnAttrName(),
-                         builder.getUnitAttr());
+  cir::setUnitAttr(terminateCall, cir::UnitAttrKind::NoReturn);
 
   cir::UnreachableOp::create(builder, loc);
 
-  funcOp->setAttr(cir::CIRDialect::getNoReturnAttrName(),
-                  builder.getUnitAttr());
+  cir::setUnitAttr(funcOp, cir::UnitAttrKind::NoReturn);
   clangCallTerminateFunc = funcOp;
 }
 
 /// Ensure the __cxa_throw runtime function is declared in the module.
 ///
 ///   void __cxa_throw(void *exception, void *type_info, void *dtor);
+///
+/// The destructor pointer uses the program address space.
 void ItaniumEHLowering::ensureCxaThrowDecl(mlir::Location loc) {
   if (cxaThrowFunc)
     return;
-  auto throwFuncTy = cir::FuncType::get({voidPtrType, voidPtrType, voidPtrType},
-                                        voidType, /*isVarArg=*/false);
+  auto throwFuncTy =
+      cir::FuncType::get({voidPtrType, voidPtrType, programVoidPtrType},
+                         voidType, /*isVarArg=*/false);
   cxaThrowFunc =
       getOrCreateRuntimeFuncDecl(mod, loc, "__cxa_throw", throwFuncTy);
 }
@@ -302,6 +327,8 @@ void ItaniumEHLowering::ensureCxaCallUnexpectedDecl(mlir::Location loc) {
 /// Create a terminate landing pad block at the end of the specified function.
 mlir::Block *ItaniumEHLowering::buildTerminateBlock(cir::FuncOp funcOp,
                                                     mlir::Location loc) {
+  // TODO(cir): set the runtime calling convention on the runtime calls below.
+  assert(!cir::MissingFeatures::opFuncCallingConv());
   assert(clangCallTerminateFunc &&
          "ensureClangCallTerminate must run before buildTerminateBlock");
   mlir::Region &body = funcOp.getRegion();
@@ -314,8 +341,7 @@ mlir::Block *ItaniumEHLowering::buildTerminateBlock(cir::FuncOp funcOp,
       builder, loc, mlir::FlatSymbolRefAttr::get(clangCallTerminateFunc),
       voidType, mlir::ValueRange{inflight.getExceptionPtr()});
   terminateCall.setNothrowAttr(builder.getUnitAttr());
-  terminateCall->setAttr(cir::CIRDialect::getNoReturnAttrName(),
-                         builder.getUnitAttr());
+  cir::setUnitAttr(terminateCall, cir::UnitAttrKind::NoReturn);
   cir::UnreachableOp::create(builder, loc);
   return terminateBlock;
 }
@@ -336,7 +362,7 @@ mlir::Block *ItaniumEHLowering::buildTerminateBlock(cir::FuncOp funcOp,
 static void collectReachableDispatches(
     mlir::Value rootToken,
     llvm::SmallSetVector<cir::EhDispatchOp, 4> &dispatches,
-    bool &reachesCleanup) {
+    bool &reachesCleanup, bool &reachesTerminate) {
   llvm::SmallVector<mlir::Value> worklist;
   llvm::SmallPtrSet<mlir::Value, 8> visited;
   worklist.push_back(rootToken);
@@ -355,6 +381,8 @@ static void collectReachableDispatches(
       // through this frame.
       if (mlir::isa<cir::BeginCleanupOp>(user))
         reachesCleanup = true;
+      if (mlir::isa<cir::EhTerminateOp>(user))
+        reachesTerminate = true;
       if (auto dispatch = mlir::dyn_cast<cir::EhDispatchOp>(user))
         dispatches.insert(dispatch);
       // Follow the token into eh_token block arguments of successor blocks.
@@ -376,9 +404,22 @@ mlir::LogicalResult ItaniumEHLowering::lowerFunc(cir::FuncOp funcOp) {
   // (begin/end_cleanup, eh.dispatch, begin/end_catch, resume) through the
   // token graph. A single walk to collect initiates is therefore sufficient.
   SmallVector<cir::EhInitiateOp> initiateOps;
-  funcOp.walk([&](cir::EhInitiateOp op) { initiateOps.push_back(op); });
-  if (initiateOps.empty())
+  bool hasLandingPad = false;
+  funcOp.walk([&](mlir::Operation *op) {
+    if (auto initiateOp = mlir::dyn_cast<cir::EhInitiateOp>(op))
+      initiateOps.push_back(initiateOp);
+    else if (mlir::isa<cir::EhInflightOp>(op))
+      hasLandingPad = true;
+  });
+  if (initiateOps.empty()) {
+    // Without a landing pad the personality is dead, as in classic codegen.
+    mlir::FlatSymbolRefAttr personality = funcOp.getPersonalityAttr();
+    if (personality && !hasLandingPad) {
+      droppedPersonalities.insert(personality.getAttr());
+      funcOp.removePersonalityAttr();
+    }
     return mlir::success();
+  }
 
   ensureRuntimeDecls(funcOp.getLoc());
 
@@ -395,23 +436,20 @@ mlir::LogicalResult ItaniumEHLowering::lowerFunc(cir::FuncOp funcOp) {
   // try/catch).  A landing pad's catch types are a property of the EH graph, so
   // deriving them here keeps them independent of the order in which the
   // destructive per-initiate traversal in lowerEhInitiate tears down shared
-  // token-graph edges.  Otherwise a sibling or outer dispatch could be missed,
-  // leaving a landing pad without its catch clause (it would resume past the
-  // handler to std::terminate) or an un-lowered leftover dispatch.
-  // Per initiate: the dispatches its exception can reach (innermost first) and
-  // whether a cleanup lies on its unwind path.  Both are properties of the EH
-  // graph and are always consumed together for the same initiate, so they live
-  // in one map keyed by the initiate op.
+  // token-graph edges.  The verifier rejects cir.eh.initiate in catch-copy
+  // thunks, so inlining them adds no initiates and this single pass lowers
+  // every initiate in the function.
   struct InitiateEHInfo {
     llvm::SmallSetVector<cir::EhDispatchOp, 4> reachedDispatches;
     bool reachesCleanup = false;
+    bool reachesTerminate = false;
   };
   llvm::DenseMap<mlir::Operation *, InitiateEHInfo> initiateInfo;
   llvm::SmallSetVector<cir::EhDispatchOp, 4> dispatchesToLower;
   for (cir::EhInitiateOp initiateOp : initiateOps) {
     InitiateEHInfo &info = initiateInfo[initiateOp.getOperation()];
     collectReachableDispatches(initiateOp.getEhToken(), info.reachedDispatches,
-                               info.reachesCleanup);
+                               info.reachesCleanup, info.reachesTerminate);
     dispatchesToLower.insert(info.reachedDispatches.begin(),
                              info.reachedDispatches.end());
   }
@@ -419,9 +457,9 @@ mlir::LogicalResult ItaniumEHLowering::lowerFunc(cir::FuncOp funcOp) {
   EhTokenMap ehTokenMap;
   for (cir::EhInitiateOp initiateOp : initiateOps) {
     const InitiateEHInfo &info = initiateInfo[initiateOp.getOperation()];
-    if (mlir::failed(lowerEhInitiate(initiateOp,
-                                     info.reachedDispatches.getArrayRef(),
-                                     info.reachesCleanup, ehTokenMap)))
+    if (mlir::failed(lowerEhInitiate(
+            initiateOp, info.reachedDispatches.getArrayRef(),
+            info.reachesCleanup, info.reachesTerminate, ehTokenMap)))
       return mlir::failure();
   }
 
@@ -494,7 +532,9 @@ mlir::LogicalResult ItaniumEHLowering::lowerFunc(cir::FuncOp funcOp) {
 mlir::LogicalResult ItaniumEHLowering::lowerEhInitiate(
     cir::EhInitiateOp initiateOp,
     llvm::ArrayRef<cir::EhDispatchOp> reachedDispatches, bool reachesCleanup,
-    EhTokenMap &ehTokenMap) {
+    bool reachesTerminate, EhTokenMap &ehTokenMap) {
+  // TODO(cir): set the runtime calling convention on the runtime calls below.
+  assert(!cir::MissingFeatures::opFuncCallingConv());
   mlir::Value rootToken = initiateOp.getEhToken();
 
   // The catch clauses for this landing pad come from the dispatches its
@@ -536,6 +576,8 @@ mlir::LogicalResult ItaniumEHLowering::lowerEhInitiate(
       break;
     }
   }
+  if (reachesTerminate && !filterTypeList)
+    catchAll = true;
   if (!typeSymbols.empty())
     catchTypeList = builder.getArrayAttr(typeSymbols);
 
@@ -645,8 +687,7 @@ mlir::LogicalResult ItaniumEHLowering::lowerEhInitiate(
             mlir::FlatSymbolRefAttr::get(clangCallTerminateFunc), voidType,
             mlir::ValueRange{exnPtr});
         call.setNothrowAttr(builder.getUnitAttr());
-        call->setAttr(cir::CIRDialect::getNoReturnAttrName(),
-                      builder.getUnitAttr());
+        cir::setUnitAttr(call, cir::UnitAttrKind::NoReturn);
         cir::UnreachableOp::create(builder, op.getLoc());
         op.erase();
       } else if (auto op = mlir::dyn_cast<cir::EhUnexpectedOp>(user)) {
@@ -657,8 +698,7 @@ mlir::LogicalResult ItaniumEHLowering::lowerEhInitiate(
             builder, op.getLoc(),
             mlir::FlatSymbolRefAttr::get(cxaCallUnexpectedFunc), voidType,
             mlir::ValueRange{exnPtr});
-        call->setAttr(cir::CIRDialect::getNoReturnAttrName(),
-                      builder.getUnitAttr());
+        cir::setUnitAttr(call, cir::UnitAttrKind::NoReturn);
         cir::UnreachableOp::create(builder, op.getLoc());
         op.erase();
       } else if (auto op = mlir::dyn_cast<cir::ResumeOp>(user)) {
@@ -682,7 +722,11 @@ mlir::LogicalResult ItaniumEHLowering::lowerEhInitiate(
         }
         if (changed) {
           builder.setInsertionPoint(op);
-          cir::BrOp::create(builder, op.getLoc(), op.getDest(), newOperands);
+          // We shouldn't get any loop information here.
+          assert(!op.getLoopIdAttr() && !op.getLoopHintsAttr());
+          cir::BrOp::create(builder, op.getLoc(), newOperands,
+                            /*loop_id=*/nullptr, /*loop_hints=*/nullptr,
+                            op.getDest());
           op.erase();
         }
       }
@@ -801,20 +845,32 @@ ItaniumEHLowering::resolveCatchCopyThunk(cir::ConstructCatchParamOp op) {
   cir::FuncOp thunk = mod.lookupSymbol<cir::FuncOp>(thunkRef);
   if (!thunk)
     return op.emitError("could not resolve catch-copy thunk symbol");
-  assert(thunk->hasAttr(cir::CIRDialect::getCatchCopyThunkAttrName()) &&
+  assert(cir::hasUnitAttr(thunk, cir::UnitAttrKind::CatchCopyThunk) &&
          "verifier should have rejected non-thunk catch-copy reference");
   if (thunk.isDeclaration())
     return op.emitError("catch-copy thunk has no body to inline");
 
+#ifndef NDEBUG
   mlir::Region &thunkRegion = thunk.getRegion();
-  if (!llvm::hasSingleElement(thunkRegion))
-    return op.emitError("multi-block catch-copy thunks are NYI");
-
   mlir::Block &thunkEntry = thunkRegion.front();
   assert(thunkEntry.getNumArguments() == 2 &&
          "catch-copy thunk must have exactly two parameters");
-  if (!mlir::isa<cir::ReturnOp>(thunkEntry.getTerminator()))
-    return op.emitError("catch-copy thunk must end in cir.return");
+
+  // Every block in the thunk must be flat and end with an internal CFG
+  // terminator, cir.return, or a terminating op so every path through the
+  // inlined thunk either returns to the catch handler or terminates. The
+  // verifier for the catch-copy thunk attribute rejects unwind edges in the
+  // thunk.
+  for (mlir::Block &block : thunkRegion) {
+    for (mlir::Operation &blockOp : block)
+      assert(blockOp.getNumRegions() == 0 &&
+             "catch-copy thunk must be flattened before EHABI lowering");
+    mlir::Operation *term = block.getTerminator();
+    assert((mlir::isa<cir::BrOp, cir::BrCondOp, cir::SwitchFlatOp,
+                      cir::ReturnOp, cir::UnreachableOp, cir::TrapOp>(term)) &&
+           "unsupported terminator in catch-copy thunk");
+  }
+#endif
 
   catchCopyThunks[thunkName] = thunk;
   return thunk;
@@ -826,6 +882,8 @@ ItaniumEHLowering::resolveCatchCopyThunk(cir::ConstructCatchParamOp op) {
 mlir::LogicalResult
 ItaniumEHLowering::lowerConstructCatchParam(cir::ConstructCatchParamOp op,
                                             mlir::Value exnPtr) {
+  // TODO(cir): set the runtime calling convention on the runtime calls below.
+  assert(!cir::MissingFeatures::opFuncCallingConv());
   mlir::Location loc = op.getLoc();
   mlir::Value paramAddr = op.getParamAddr();
   cir::PointerType paramAddrType =
@@ -845,7 +903,7 @@ ItaniumEHLowering::lowerConstructCatchParam(cir::ConstructCatchParamOp op,
     mlir::Value casted =
         cir::CastOp::create(builder, loc, paramAddrType.getPointee(),
                             cir::CastKind::bitcast, exnObj);
-    cir::StoreOp::create(builder, loc, casted, paramAddr, {}, {}, {}, {}, {});
+    cir::StoreOp::create(builder, loc, casted, paramAddr);
     op.erase();
     return success();
   }
@@ -873,38 +931,97 @@ ItaniumEHLowering::lowerConstructCatchParam(cir::ConstructCatchParamOp op,
     return mlir::failure();
   cir::FuncOp thunk = *thunkOr;
 
-  // This is also verified by resolveCatchCopyThunk, but the loop below is
-  // where the constraint is required so let's assert it again here.
-  assert(llvm::hasSingleElement(thunk.getRegion()) &&
-         "multi-block catch-copy thunks are NYI");
+  // Split the caller block after the op so the cloned thunk blocks can be
+  // spliced in between origBlock and contBlock.
+  cir::FuncOp callerFunc = op->getParentOfType<cir::FuncOp>();
+  mlir::Block *origBlock = op->getBlock();
+  mlir::Block *contBlock = origBlock->splitBlock(std::next(op->getIterator()));
+  op.erase();
 
-  // Clone the thunk function to perform the copy.
-  mlir::Block &thunkEntry = thunk.getRegion().front();
+  // Clone the thunk's region before contBlock, mapping the entry block
+  // arguments to the catch parameter address and the adjusted exception
+  // pointer. The entry block of a function has no predecessors, so the cloned
+  // entry block is later spliced into origBlock.
+  mlir::Region &thunkRegion = thunk.getRegion();
+  mlir::Block &thunkEntry = thunkRegion.front();
   mlir::IRMapping mapping;
   mapping.map(thunkEntry.getArgument(0), paramAddr);
   mapping.map(thunkEntry.getArgument(1), adjusted);
+  thunkRegion.cloneInto(&callerFunc.getBody(), contBlock->getIterator(),
+                        mapping);
+
+  // Collect operations in the cloned blocks [clonedEntry, contBlock) that need
+  // adjustment before any block-splitting rewrites mutate the range.
+  mlir::Block *clonedEntry = mapping.lookup(&thunkEntry);
+  llvm::SmallVector<cir::AllocaOp> allocasToHoist;
+  llvm::SmallVector<cir::ReturnOp> returnsToReplace;
   llvm::SmallVector<cir::CallOp> throwingCalls;
-  for (mlir::Operation &thunkOp : thunkEntry.without_terminator()) {
-    mlir::Operation *cloned = builder.clone(thunkOp, mapping);
-    if (cir::CallOp callOp = mlir::dyn_cast<cir::CallOp>(cloned))
-      if (!callOp.getNothrow())
-        throwingCalls.push_back(callOp);
+  llvm::SmallVector<cir::ThrowOp> throwsToRewrite;
+  for (auto it = clonedEntry->getIterator(), end = contBlock->getIterator();
+       it != end; ++it) {
+    for (mlir::Operation &clonedOp : *it) {
+      if (auto allocaOp = mlir::dyn_cast<cir::AllocaOp>(&clonedOp)) {
+        if (!allocaOp.isDynamic())
+          allocasToHoist.push_back(allocaOp);
+      } else if (auto retOp = mlir::dyn_cast<cir::ReturnOp>(&clonedOp)) {
+        returnsToReplace.push_back(retOp);
+      } else if (auto callOp = mlir::dyn_cast<cir::CallOp>(&clonedOp)) {
+        if (!callOp.getNothrow())
+          throwingCalls.push_back(callOp);
+      } else if (auto throwOp = mlir::dyn_cast<cir::ThrowOp>(&clonedOp)) {
+        throwsToRewrite.push_back(throwOp);
+        // Operations after cir.throw in the same block are unreachable and
+        // erased by replaceThrowWithTryThrow.
+        break;
+      }
+    }
   }
-  op.erase();
 
-  if (throwingCalls.empty())
-    return mlir::success();
+  // Hoist static allocas from the thunk into the caller's entry block, after
+  // any existing leading allocas.
+  mlir::Block &callerEntry = callerFunc.getBody().front();
+  mlir::Operation *allocaInsertPoint = nullptr;
+  for (cir::AllocaOp allocaOp : allocasToHoist)
+    cir::hoistAlloca(allocaOp, callerEntry, allocaInsertPoint);
 
-  // All calls in the copy (which is usually just a single call) need to
-  // unwind to a terminate block if it throws an exception.
-  mlir::IRRewriter rewriter(builder);
-  mlir::Block *terminateBlock = nullptr;
-  for (cir::CallOp call : throwingCalls) {
-    if (!terminateBlock)
-      terminateBlock = buildTerminateBlock(call->getParentOfType<cir::FuncOp>(),
-                                           call.getLoc());
-    cir::replaceCallWithTryCall(call, terminateBlock, call.getLoc(), rewriter);
+  // Redirect thunk returns to the continuation of the catch handler.
+  for (cir::ReturnOp retOp : returnsToReplace) {
+    builder.setInsertionPoint(retOp);
+    cir::BrOp::create(builder, retOp.getLoc(), contBlock);
+    retOp.erase();
   }
+
+  // Throwing calls and throws in the thunk unwind to a terminate block.
+  if (!throwingCalls.empty() || !throwsToRewrite.empty()) {
+    mlir::IRRewriter rewriter(builder);
+    mlir::Block *terminateBlock = nullptr;
+    auto getTerminateBlock = [&](mlir::Location termLoc) {
+      if (!terminateBlock)
+        terminateBlock = buildTerminateBlock(callerFunc, termLoc);
+      return terminateBlock;
+    };
+    for (cir::CallOp call : throwingCalls)
+      cir::replaceCallWithTryCall(call, getTerminateBlock(call.getLoc()),
+                                  call.getLoc(), rewriter);
+    for (cir::ThrowOp throwOp : throwsToRewrite)
+      cir::replaceThrowWithTryThrow(throwOp,
+                                    getTerminateBlock(throwOp.getLoc()),
+                                    throwOp.getLoc(), rewriter);
+  }
+
+  // Splice the cloned entry block into origBlock.
+  origBlock->getOperations().splice(origBlock->end(),
+                                    clonedEntry->getOperations());
+  clonedEntry->erase();
+
+  // The only edges into contBlock are the branches that replaced the thunk's
+  // returns. When there is exactly one, merge contBlock into its predecessor.
+  if (mlir::Block *pred = contBlock->getSinglePredecessor()) {
+    mlir::cast<cir::BrOp>(pred->getTerminator()).erase();
+    pred->getOperations().splice(pred->end(), contBlock->getOperations());
+    contBlock->erase();
+  }
+
   return mlir::success();
 }
 
@@ -913,6 +1030,8 @@ ItaniumEHLowering::lowerConstructCatchParam(cir::ConstructCatchParamOp op,
 /// type_info and dtor pointers from their symbol attributes, bitcasting
 /// each to !cir.ptr<!void> as required by the runtime function signature.
 mlir::LogicalResult ItaniumEHLowering::lowerTryThrow(cir::TryThrowOp op) {
+  // TODO(cir): set the runtime calling convention on the runtime calls below.
+  assert(!cir::MissingFeatures::opFuncCallingConv());
   mlir::Location loc = op.getLoc();
   mlir::Block *normalDest = op.getNormalDest();
   mlir::Block *unwindDest = op.getUnwindDest();
@@ -955,16 +1074,18 @@ mlir::LogicalResult ItaniumEHLowering::lowerTryThrow(cir::TryThrowOp op) {
     auto dtorFunc = mod.lookupSymbol<cir::FuncOp>(dtorAttr);
     if (!dtorFunc)
       return op.emitError("dtor symbol not found in module");
-    auto dtorPtrTy = cir::PointerType::get(dtorFunc.getFunctionType());
+    auto dtorPtrTy = cir::PointerType::get(dtorFunc.getFunctionType(),
+                                           programVoidPtrType.getAddrSpace());
     dtor =
         cir::GetGlobalOp::create(builder, loc, dtorPtrTy, dtorAttr.getValue());
-    if (dtor.getType() != voidPtrType)
-      dtor = cir::CastOp::create(builder, loc, voidPtrType,
+    if (dtor.getType() != programVoidPtrType)
+      dtor = cir::CastOp::create(builder, loc, programVoidPtrType,
                                  cir::CastKind::bitcast, dtor);
   } else {
     dtor = cir::ConstantOp::create(
         builder, loc,
-        cir::ConstPtrAttr::get(voidPtrType, builder.getI64IntegerAttr(0)));
+        cir::ConstPtrAttr::get(programVoidPtrType,
+                               builder.getI64IntegerAttr(0)));
   }
 
   cir::TryCallOp::create(
@@ -1012,7 +1133,7 @@ void ItaniumEHLowering::lowerInitCatchParam(cir::InitCatchParamOp op) {
   case InitCatchKind::Reference: {
     mlir::Value casted = cir::CastOp::create(builder, loc, elementType,
                                              cir::CastKind::bitcast, exnPtr);
-    cir::StoreOp::create(builder, loc, casted, paramAddr, {}, {}, {}, {}, {});
+    cir::StoreOp::create(builder, loc, casted, paramAddr);
     break;
   }
   case InitCatchKind::ReferenceToPointer:
@@ -1041,8 +1162,8 @@ void ItaniumEHLowering::lowerInitCatchParam(cir::InitCatchParamOp op) {
     }
     mlir::Value casted = cir::CastOp::create(builder, loc, caughtType,
                                              cir::CastKind::bitcast, exnPtr);
-    cir::StoreOp::create(builder, loc, casted, byRefTmp, {}, {}, {}, {}, {});
-    cir::StoreOp::create(builder, loc, byRefTmp, paramAddr, {}, {}, {}, {}, {});
+    cir::StoreOp::create(builder, loc, casted, byRefTmp);
+    cir::StoreOp::create(builder, loc, byRefTmp, paramAddr);
     break;
   }
   case InitCatchKind::TrivialCopy: {
@@ -1062,14 +1183,13 @@ void ItaniumEHLowering::lowerInitCatchParam(cir::InitCatchParamOp op) {
     mlir::Value srcPtr = cir::CastOp::create(builder, loc, paramAddrType,
                                              cir::CastKind::bitcast, exnPtr);
     auto loadOp = cir::LoadOp::create(builder, loc, elementType, srcPtr);
-    cir::StoreOp::create(builder, loc, loadOp.getResult(), paramAddr, {}, {},
-                         {}, {}, {});
+    cir::StoreOp::create(builder, loc, loadOp.getResult(), paramAddr);
     break;
   }
   case InitCatchKind::Pointer: {
     mlir::Value casted = cir::CastOp::create(builder, loc, elementType,
                                              cir::CastKind::bitcast, exnPtr);
-    cir::StoreOp::create(builder, loc, casted, paramAddr, {}, {}, {}, {}, {});
+    cir::StoreOp::create(builder, loc, casted, paramAddr);
     break;
   }
   case InitCatchKind::Objc:
@@ -1094,10 +1214,8 @@ struct CIREHABILoweringPass
 /// for every `cir.construct_catch_param` op, but those uses should all have
 /// been replaced during the lowering.
 static void eraseCatchCopyThunks(mlir::ModuleOp mod) {
-  llvm::StringRef catchHelperAttr =
-      cir::CIRDialect::getCatchCopyThunkAttrName();
   for (cir::FuncOp f : llvm::make_early_inc_range(mod.getOps<cir::FuncOp>())) {
-    if (!f->hasAttr(catchHelperAttr))
+    if (!cir::hasUnitAttr(f, cir::UnitAttrKind::CatchCopyThunk))
       continue;
     // This is an expensive check, so we need to rely on the implementation
     // to have done the right thing.
@@ -1107,28 +1225,45 @@ static void eraseCatchCopyThunks(mlir::ModuleOp mod) {
   }
 }
 
+/// Return an op that needs ABI-specific lowering, or null if there is none.
+static mlir::Operation *findEHOpToLower(mlir::ModuleOp mod) {
+  mlir::Operation *ehOp = nullptr;
+  mod.walk([&](mlir::Operation *op) {
+    if (!mlir::isa<cir::EhInitiateOp, cir::InitCatchParamOp, cir::TryThrowOp>(
+            op))
+      return mlir::WalkResult::advance();
+    ehOp = op;
+    return mlir::WalkResult::interrupt();
+  });
+  return ehOp;
+}
+
 void CIREHABILoweringPass::runOnOperation() {
   auto mod = mlir::cast<mlir::ModuleOp>(getOperation());
 
-  // The target triple is attached to the module as the "cir.triple"
-  // attribute. If it is absent (e.g. a CIR module parsed from text without a
-  // triple) we cannot determine the ABI and must skip the pass.
-  auto tripleAttr = mlir::dyn_cast_if_present<mlir::StringAttr>(
-      mod->getAttr(cir::CIRDialect::getTripleAttrName()));
-  if (!tripleAttr) {
-    mod.emitError("Module has no target triple");
+  // The triple selects the ABI, so it is only needed if there is EH to lower.
+  std::optional<llvm::Triple> triple = cir::getTripleFromModule(mod);
+  if (!triple) {
+    if (mlir::Operation *ehOp = findEHOpToLower(mod)) {
+      ehOp->emitOpError() << "requires a '"
+                          << cir::CIRDialect::getTripleAttrName()
+                          << "' module attribute";
+      signalPassFailure();
+    }
     return;
   }
 
   // Select the ABI-specific lowering handler from the triple. The Microsoft
   // C++ ABI targets a Windows MSVC environment; everything else uses Itanium.
   // Extend this when Microsoft ABI lowering is added.
-  llvm::Triple triple(tripleAttr.getValue());
   std::unique_ptr<EHABILowering> lowering;
-  if (triple.isWindowsMSVCEnvironment()) {
-    mod.emitError(
-        "EH ABI lowering is not yet implemented for the Microsoft ABI");
-    return signalPassFailure();
+  if (triple->isWindowsMSVCEnvironment()) {
+    if (mlir::Operation *ehOp = findEHOpToLower(mod)) {
+      ehOp->emitError(
+          "EH ABI lowering is not yet implemented for the Microsoft ABI");
+      signalPassFailure();
+    }
+    return;
   } else {
     lowering = std::make_unique<ItaniumEHLowering>(mod);
   }

@@ -184,7 +184,8 @@ static const Expr *LookThroughExpr(const Expr *E) {
 static void AddLiveExpr(LiveVariables::SetTy<const Expr *> &Set,
                         LiveVariables::SetTy<const Expr *>::Factory &F,
                         const Expr *E) {
-  Set = F.add(Set, LookThroughExpr(E));
+  if (E)
+    Set = F.add(Set, LookThroughExpr(E));
 }
 
 /// Add as a live expression all individual conditions in a logical expression.
@@ -338,6 +339,15 @@ void TransferFunctions::Visit(Stmt *S) {
       AddLiveExpr(val.liveExprs, LV.ESetFact, CO->getTrueExpr());
       AddLiveExpr(val.liveExprs, LV.ESetFact, CO->getFalseExpr());
       return;
+    }
+    case Stmt::BinaryOperatorClass: {
+      auto const *BO = cast<BinaryOperator>(S);
+      if (BO->isLogicalOp()) {
+        AddAllConditionalTerms(val.liveExprs, LV.ESetFact, BO->getLHS());
+        AddAllConditionalTerms(val.liveExprs, LV.ESetFact, BO->getRHS());
+        return;
+      }
+      break;
     }
   }
 

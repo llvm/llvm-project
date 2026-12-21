@@ -12,10 +12,12 @@
 
 #include "clang/AST/DeclTemplate.h"
 #include "clang/Basic/DiagnosticParse.h"
+#include "clang/Basic/DiagnosticSema.h"
 #include "clang/Parse/Parser.h"
 #include "clang/Parse/RAIIObjectsForParser.h"
 #include "clang/Sema/DeclSpec.h"
 #include "clang/Sema/EnterExpressionEvaluationContext.h"
+#include "clang/Sema/Lookup.h"
 #include "clang/Sema/Scope.h"
 #include "llvm/ADT/ScopeExit.h"
 
@@ -314,27 +316,14 @@ void Parser::LateParsedPragma::ParseLexedPragmas() {
   Self->ParseLexedPragma(*this);
 }
 
-struct Parser::ReenterTemplateScopeRAII {
-  Parser &P;
-  MultiParseScope Scopes;
-  TemplateParameterDepthRAII CurTemplateDepthTracker;
-
-  ReenterTemplateScopeRAII(Parser &P, Decl *MaybeTemplated, bool Enter = true)
-      : P(P), Scopes(P), CurTemplateDepthTracker(P.TemplateParameterDepth) {
-    if (Enter) {
-      CurTemplateDepthTracker.addDepth(
-          P.ReenterTemplateScopes(Scopes, MaybeTemplated));
-    }
-  }
-};
-
 struct Parser::ReenterClassScopeRAII : ReenterTemplateScopeRAII {
+  Parser &P;
   ParsingClass &Class;
 
   ReenterClassScopeRAII(Parser &P, ParsingClass &Class)
       : ReenterTemplateScopeRAII(P, Class.TagOrTemplate,
                                  /*Enter=*/!Class.TopLevelClass),
-        Class(Class) {
+        P(P), Class(Class) {
     // If this is the top-level class, we're still within its scope.
     if (Class.TopLevelClass)
       return;
@@ -404,7 +393,7 @@ void Parser::ParseLexedMethodDeclaration(LateParsedMethodDeclaration &LM) {
 
       // Parse the default argument from its saved token stream.
       Toks->push_back(Tok); // So that the current token doesn't get lost
-      PP.EnterTokenStream(*Toks, true, /*IsReinject*/ true);
+      PP.EnterTokenStream(*Toks, TokenStreamMode::Reinject);
 
       // Consume the previously-pushed token.
       ConsumeAnyToken(/*ConsumeCodeCompletionTok=*/true);
@@ -481,7 +470,7 @@ void Parser::ParseLexedMethodDeclaration(LateParsedMethodDeclaration &LM) {
 
     // Parse the default argument from its saved token stream.
     Toks->push_back(Tok); // So that the current token doesn't get lost
-    PP.EnterTokenStream(*Toks, true, /*IsReinject*/true);
+    PP.EnterTokenStream(*Toks, TokenStreamMode::Reinject);
 
     // Consume the previously-pushed token.
     ConsumeAnyToken(/*ConsumeCodeCompletionTok=*/true);
@@ -575,7 +564,7 @@ void Parser::ParseLexedMethodDef(LexedMethod &LM) {
   // Append the current token at the end of the new token stream so that it
   // doesn't get lost.
   LM.Toks.push_back(Tok);
-  PP.EnterTokenStream(LM.Toks, true, /*IsReinject*/true);
+  PP.EnterTokenStream(LM.Toks, TokenStreamMode::Reinject);
 
   // Consume the previously pushed token.
   ConsumeAnyToken(/*ConsumeCodeCompletionTok=*/true);
@@ -642,7 +631,7 @@ void Parser::ParseLexedMemberInitializer(LateParsedMemberInitializer &MI) {
   // Append the current token at the end of the new token stream so that it
   // doesn't get lost.
   MI.Toks.push_back(Tok);
-  PP.EnterTokenStream(MI.Toks, true, /*IsReinject*/true);
+  PP.EnterTokenStream(MI.Toks, TokenStreamMode::Reinject);
 
   // Consume the previously pushed token.
   ConsumeAnyToken(/*ConsumeCodeCompletionTok=*/true);
@@ -693,12 +682,79 @@ void Parser::ParseLexedAttributeList(LateParsedAttrList &LAs, Decl *D,
   assert(LAs.parseSoon() &&
          "Attribute list should be marked for immediate parsing.");
   for (unsigned i = 0, ni = LAs.size(); i < ni; ++i) {
-    if (D)
+    // A parameter's attribute already has its parameter.
+    if (D && LAs[i]->Decls.empty())
       LAs[i]->addDecl(D);
     ParseLexedAttribute(*LAs[i], EnterScope, OnDefinition, OutAttrs);
     delete LAs[i];
   }
   LAs.clear();
+}
+
+/// Collect the references to parameters in \p Attrs' arguments.
+static void collectParamRefs(const ParsedAttributes &Attrs,
+                             SmallVectorImpl<const DeclRefExpr *> &Refs) {
+  SmallVector<const Stmt *, 8> Worklist;
+  for (const ParsedAttr &AL : Attrs)
+    for (unsigned I = 0, E = AL.getNumArgs(); I != E; ++I)
+      if (AL.isArgExpr(I))
+        Worklist.push_back(AL.getArgAsExpr(I));
+  while (!Worklist.empty()) {
+    const Stmt *S = Worklist.pop_back_val();
+    if (!S)
+      continue;
+    if (const auto *DRE = dyn_cast<DeclRefExpr>(S);
+        DRE && isa<ParmVarDecl>(DRE->getDecl()))
+      Refs.push_back(DRE);
+    llvm::append_range(Worklist, S->children());
+  }
+}
+
+bool Parser::checkLateAttributeParamRefs(
+    const LateParsedAttribute &LPA, ArrayRef<const DeclRefExpr *> ParamRefs,
+    bool ReenteredProtoParams) {
+  auto IsPointeeParam = [&](const ParmVarDecl *PVD) {
+    return ReenteredProtoParams && llvm::is_contained(LPA.ProtoParams, PVD);
+  };
+
+  // In a C++ class, attributes were always late parsed and a pointee's
+  // parameters were not in scope, so a name that now binds to one used to bind
+  // to whatever else it names outside the prototype. Rather than silently
+  // change its meaning, reject the attribute as ambiguous.
+  if (getLangOpts().CPlusPlus && getCurScope()->isClassScope()) {
+    for (const DeclRefExpr *DRE : ParamRefs) {
+      const auto *PVD = cast<ParmVarDecl>(DRE->getDecl());
+      if (!IsPointeeParam(PVD))
+        continue;
+      LookupResult R(Actions, PVD->getDeclName(), DRE->getLocation(),
+                     Sema::LookupOrdinaryName);
+      if (!Actions.LookupName(R, getCurScope()) || R.isAmbiguous())
+        continue;
+      Diag(DRE->getLocation(), diag::err_ambiguous_reference)
+          << PVD->getDeclName();
+      Diag(PVD->getLocation(), diag::note_ambiguous_candidate) << PVD;
+      for (const NamedDecl *Other : R)
+        Diag(Other->getLocation(), diag::note_ambiguous_candidate) << Other;
+      return true;
+    }
+  }
+
+  // A name binds the same way in a template, but instantiation cannot yet map a
+  // pointee's parameters, which are instantiated with the declaration's type
+  // and not kept. Reject the attribute rather than instantiate it wrongly.
+  // FIXME: Map these parameters during template instantiation.
+  if (Actions.CurContext->isDependentContext() ||
+      getCurScope()->getTemplateParamParent()) {
+    for (const DeclRefExpr *DRE : ParamRefs) {
+      const auto *PVD = cast<ParmVarDecl>(DRE->getDecl());
+      if (!IsPointeeParam(PVD))
+        continue;
+      Diag(DRE->getLocation(), diag::err_late_attribute_param_in_template)
+          << &LPA.AttrName << PVD;
+      return true;
+    }
+  }
+  return false;
 }
 
 void Parser::ParseLexedAttribute(LateParsedAttribute &LPA, bool EnterScope,
@@ -708,8 +764,14 @@ void Parser::ParseLexedAttribute(LateParsedAttribute &LPA, bool EnterScope,
 
   if (LPA.Decls.size() > 0) {
     Decl *D = LPA.Decls[0];
+    // An attribute on a parameter of a function is parsed in the function's
+    // scope, where 'this' is that of the function.
+    Decl *ScopeD = D;
+    if (auto *PVD = dyn_cast<ParmVarDecl>(D); PVD && LPA.Decls.size() == 1)
+      if (auto *FD = dyn_cast<FunctionDecl>(PVD->getDeclContext()))
+        ScopeD = FD;
     bool HasFuncScope = EnterScope && LPA.Decls.size() == 1 &&
-                        D->isFunctionOrFunctionTemplate();
+                        ScopeD->isFunctionOrFunctionTemplate();
     bool IsCPlusPlus = getLangOpts().CPlusPlus;
 
     NamedDecl *ND = dyn_cast<NamedDecl>(D);
@@ -721,16 +783,44 @@ void Parser::ParseLexedAttribute(LateParsedAttribute &LPA, bool EnterScope,
                                          ND->isCXXInstanceMember());
 
     // If the Decl is templatized, add template parameters to the scope.
-    ReenterTemplateScopeRAII InDeclScope(*this, D, IsCPlusPlus && EnterScope);
+    ReenterTemplateScopeRAII InDeclScope(*this, ScopeD,
+                                         IsCPlusPlus && EnterScope);
 
     // If the Decl is on a function, add function parameters to the scope.
     if (HasFuncScope) {
       InDeclScope.Scopes.Enter(Scope::FnScope | Scope::DeclScope |
                                Scope::CompoundStmtScope);
-      Actions.ActOnReenterFunctionContext(Actions.CurScope, D);
+      Actions.ActOnReenterFunctionContext(Actions.CurScope, ScopeD);
     }
 
+    // For a function pointer field or variable, the arguments may name a
+    // parameter of the pointee. Re-enter them in a prototype scope nested as it
+    // was when the attribute was written, so they shadow any outer declaration
+    // of the same name. In a C struct, ActOnIdExpression finds the struct's
+    // members only while its scope is innermost, so add the parameters to that
+    // scope instead; it lets them shadow a member of the same name.
+    bool HasProtoParams =
+        (!HasFuncScope || ScopeD != D) && !LPA.ProtoParams.empty();
+    bool InCStruct = !IsCPlusPlus && getCurScope()->isClassScope();
+    ParseScope ProtoScope(this,
+                          Scope::FunctionPrototypeScope | Scope::DeclScope,
+                          HasProtoParams && !InCStruct);
+    if (HasProtoParams)
+      Actions.ActOnReenterFunctionPrototypeParams(Actions.getCurScope(),
+                                                  LPA.ProtoParams);
+
     ParsedAttributes Parsed = ParseLexedAttributeTokens(LPA);
+
+    if (HasProtoParams && InCStruct)
+      Actions.ActOnExitFunctionPrototypeParams(Actions.getCurScope(),
+                                               LPA.ProtoParams);
+    ProtoScope.Exit();
+
+    SmallVector<const DeclRefExpr *, 4> ParamRefs;
+    collectParamRefs(Parsed, ParamRefs);
+    if (!ParamRefs.empty() &&
+        checkLateAttributeParamRefs(LPA, ParamRefs, HasProtoParams))
+      Parsed.clear();
     Attrs.takeAllAppendingFrom(Parsed);
 
     if (HasFuncScope)
@@ -760,8 +850,7 @@ void Parser::ParseLexedPragmas(ParsingClass &Class) {
 
 void Parser::ParseLexedPragma(LateParsedPragma &LP) {
   PP.EnterToken(Tok, /*IsReinject=*/true);
-  PP.EnterTokenStream(LP.toks(), /*DisableMacroExpansion=*/true,
-                      /*IsReinject=*/true);
+  PP.EnterTokenStream(LP.toks(), TokenStreamMode::Reinject);
 
   // Consume the previously pushed token.
   ConsumeAnyToken(/*ConsumeCodeCompletionTok=*/true);
@@ -800,7 +889,6 @@ bool Parser::ConsumeAndStoreUntil(tok::TokenKind T1, tok::TokenKind T2,
     case tok::annot_module_begin:
     case tok::annot_module_end:
     case tok::annot_module_include:
-    case tok::annot_repl_input_end:
       // Ran out of tokens.
       return false;
 

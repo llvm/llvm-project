@@ -84,8 +84,24 @@ page](https://llvm.org/releases/).
   the same length.
   ([#220377](https://github.com/llvm/llvm-project/pull/220377))
 
+- Fixed `selected_real_kind` and `ieee_selected_real_kind` to return the kind
+  with the smallest decimal precision when more than one enabled REAL kind
+  satisfies the request, as required by F'2023 16.9.183. Flang previously
+  returned the first qualifying kind in kind-number order. For example, with
+  both IEEE half precision (kind 2, precision 3) and bfloat16 (kind 3,
+  precision 2) enabled, `selected_real_kind(1)` now returns 3 instead of 2.
+  Programs and module files that depend on the old result must be recompiled.
+  ([#248855](https://github.com/llvm/llvm-project/pull/248855))
+
 
 ## Non-comprehensive list of changes in this release
+
+- An OpenMP `atomic` construct no longer emits a call to `__kmpc_flush` after
+  the atomic operation; the memory ordering of the operation already provides
+  the flushes that the construct implies.
+
+- Flang now emits call-site optimization hints for OpenMP `ASSUME NO_OPENMP`.
+  These hints are not emitted for dynamically dispatched type-bound calls.
 
 - Added support for the OpenMP implementation-defined extension sentinels
   (OpenMP 5.2, section 3.1): `!$omx`, `c$omx` and `*$omx` in fixed source form
@@ -116,6 +132,10 @@ page](https://llvm.org/releases/).
   compressing DWARF debug info in ELF object files using zlib or zstd,
   reducing debug information size in compiled binaries.
 
+- The debug information no longer asks for a name table by default, matching
+  clang. Use `-gpubnames` to get the table back. As in clang, `-gsplit-dwarf`
+  implies `-ggnu-pubnames`.
+
 - The FIR loop invariant code motion pass (`flang-licm`) is now enabled by
   default at optimization levels above `-O0`. It can be turned off with
   `-mmlir -disable-fir-licm`. The `-mmlir -enable-fir-licm` option that
@@ -137,6 +157,17 @@ page](https://llvm.org/releases/).
   errors. Use `-fno-out-of-bounds-subscripts` to get an error again, or
   `-Wno-out-of-bounds-subscripts` to silence the warning.
 
+- Flang now provides an opt-in warning, enabled with `-Wstat-kind`, when the
+  `STAT=` variable has a decimal exponent range smaller than four (for
+  example, an 8-bit integer). Fortran 2023 (9.7.4 p1) only recommends this
+  range, so conforming code is flagged and the warning is disabled by
+  default.
+
+- `C_INT_FAST16_T` and `C_INT_FAST32_T` of `ISO_C_BINDING` now match the
+  `int_fast16_t` and `int_fast32_t` types of the C library that Flang-RT is
+  built against. For instance, they are 8 bytes on 64-bit Linux with glibc
+  instead of 2 and 4 bytes.
+
 ## New Compiler Flags
 - Added `-fno-out-of-bounds-subscripts`, which restores the previous behavior of
   rejecting an out-of-range constant subscript with an error. See the entry above
@@ -151,6 +182,10 @@ page](https://llvm.org/releases/).
 - Added `-gz` and `-gz=<format>` flags to enable compression of DWARF debug
   sections. Supported formats are `zlib`, `zstd`, and `none`.
 
+- Added `-gpubnames` and `-ggnu-pubnames`, which ask for a name table and for
+  GNU pubnames respectively, and their `-gno-pubnames` and `-gno-gnu-pubnames`
+  forms.
+
 - Added `-finit-local=<val>` to initialize automatic local
   variables that have no explicit or default initialization. Accepted values
   are `zero` and `0x<hex-byte>` (e.g. `0xAA`). The gfortran
@@ -158,11 +193,97 @@ page](https://llvm.org/releases/).
   Both modes fill every storage byte including struct padding.
   PowerPC vector locals (`vector(real(4))` etc.) are not initialized.
 
+- Added `-f[no-]version-loops-for-trip-count`, enabled by default at `-O3` and
+  above. It versions innermost array-section loops whose runtime bound may
+  equal the array's declared leading extent, so that the common case has a
+  constant trip count.
+
+- Added `-fplt` and `-fno-plt`. `-fno-plt` makes external function
+  calls use GOT indirection instead of the PLT. The driver forwards
+  it for ELF x86 and AArch64. The default remains PLT.
+  
+- Added `-b <arg>` on AIX, which passes `-b <arg>` to the linker.
+
+- Added `-fcompensated-sum` to enable compensated summation for the
+  `SUM` intrinsic on `REAL` and `COMPLEX` arrays. This can reduce the rounding
+  error that accumulates when adding array elements. The option is disabled
+  by default.
+
+- While not new, the `-std=` flag now accepts `f2023` and `f2028` in addition
+  to the already accepted `f2018` flag. These standard flags are not strict,
+  and do not disable any features. These standard flags will, on a best-effort
+  basis, issue warnings when features not in the specified standard are used.
+  The first implemented difference between the standard flags is that
+  `-std=f2018` will disable warnings about `SYSTEM_CLOCK` argument
+  restrictions, which were introduced in F2023 and are not present in F2018.
+  (See below for more details on `SYSTEM_CLOCK` arugment restrictions.)
+
+- Added `-f[no-]unwind-tables` and `-f[no-]asynchronous-unwind-tables`. As in
+  Clang, asynchronous unwind tables are now generated by default on targets
+  such as Linux on x86-64 and AArch64, so that optimized code can be unwound,
+  e.g. by profilers and from signal handlers.
+
 ## Windows Support
 
 ## Fortran Language Changes in Flang
+- Standard intrinsic functions are now classified as `SIMPLE` (F2023 16.1 p2).
+  A procedure pointer or dummy procedure whose interface is an intrinsic
+  function, such as `procedure(sqrt)`, can no longer be associated with a
+  procedure that is `PURE` but not `SIMPLE` (F2023 10.2.2.4 p3,
+  F2023 15.5.2.10 p1). Declare the target `SIMPLE` if it satisfies the
+  `SIMPLE` constraints, or give the pointer or dummy an explicit `PURE`
+  interface.
+- Added support for the Fortran 2023 non-interoperable `ENUMERATION TYPE`
+  (F2023 7.6.2). An enumeration type is a distinct type whose values are
+  ordered, named enumerators.
+
+  Supported features:
+
+  - declaration with `ENUMERATION TYPE` / `ENUMERATOR`, including
+    `ENUMERATION TYPE, PUBLIC/PRIVATE` and use through modules (module files
+    record enumeration types);
+  - enumeration constructors and use as named constants;
+  - relational operators (`==`, `/=`, `<`, `<=`, `>`, `>=`) between values of
+    the same enumeration type, and `SELECT CASE` on enumeration values;
+  - the `INT` intrinsic applied to an enumeration value, and the `HUGE`,
+    `NEXT` and `PREVIOUS` intrinsics;
+  - formatted I/O using the `I`, `B`, `O` and `Z` edit descriptors.
+
+  Known Limitations:
+  - unformatted I/O of enumeration types is rejected (issue 231638);
+  - formatted input is not range-checked (231636);
+  - NEXT/PREVIOUS with STAT= inside FORALL is not yet implemented (229873);
+  - WHERE with a derived-type vector-subscript gather fails to verify (230617).
+
+  Side effects:
+  - `-fenumeration-type` and `-fno-enumeration-type` have been removed;
+  - NEXT and PREVIOUS are new intrinsic functions; a reference to an external
+    function with either name now requires an EXTERNAL declaration or an
+    explicit interface.  A CALL to an external subroutine with either name is
+    unaffected.
+
+- Arguments to the `SYSTEM_CLOCK` intrinsic function have two new restrictions
+  matching F2023 16.9.202:
+  - All integer arguments must have a kind parameter no smaller than that of the
+    default integer (F2023 16.9.202 p3).
+  - In a single `SYSTEM_CLOCK` call, all integer arguments must have the same
+    kind (F2023 16.9.202 p4).
+  By default, violations of the above restrictions will issue warnings but
+  otherwise the code will be accepted. `-Werror` will, of course, cause these
+  warnings to become errors.  `-w`, `-std=f2018`, and `-Wno-system-clock-strict`
+  warnings to become errors.  Any of `-w`, `-std=f2018`, or `-Wno-system-clock-strict`
+  will disable these warnings.
 
 ## Build System Changes
+
+- Flang libraries and tools no longer link every MLIR dialect and
+  extension library; each lists the MLIR libraries it uses. `FIRSupport` no
+  longer links `MLIRRegisterAllDialects` or `MLIRRegisterAllExtensions`.
+  `InitFIR.h` includes only the dialect and pass headers it registers; the
+  set of registered dialects and passes is unchanged. Out-of-tree code that
+  relied on `InitFIR.h` including `mlir/InitAllDialects.h` or
+  `mlir/Conversion/Passes.h`, or on those two libraries arriving through
+  `FIRSupport`, must include and link them itself.
 
 ## New Issues Found
 

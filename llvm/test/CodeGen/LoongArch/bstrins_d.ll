@@ -91,6 +91,30 @@ define i64 @pat3_swap(i64 %a, i64 %b) nounwind {
   ret i64 %or
 }
 
+;; Prefer inserting the low bits when both complementary masks can be the
+;; destination mask. This avoids shifting the high bits before BSTRINS.
+define i64 @pat3_complementary(i64 %a, i64 %b) nounwind {
+; CHECK-LABEL: pat3_complementary:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    bstrins.d $a0, $a1, 31, 0
+; CHECK-NEXT:    ret
+  %high = and i64 %a, -4294967296
+  %low = and i64 %b, 4294967295
+  %or = or i64 %low, %high
+  ret i64 %or
+}
+
+define i64 @pat3_complementary_swap(i64 %a, i64 %b) nounwind {
+; CHECK-LABEL: pat3_complementary_swap:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    bstrins.d $a0, $a1, 31, 0
+; CHECK-NEXT:    ret
+  %high = and i64 %a, -4294967296
+  %low = and i64 %b, 4294967295
+  %or = or i64 %high, %low
+  ret i64 %or
+}
+
 ;; Pattern 4
 ;; R = or (and X, mask), (shl Y, shamt)
 ;; =>
@@ -204,4 +228,31 @@ define i64 @no_bstrins_d(i64 %a) nounwind {
   %and = and i64 %a, 18446462598732906495 ; 0xffff00000000ffff
   %or = or i64 %and, 20015998341120       ; 0x0000123456789000
   ret i64 %or
+}
+
+;; The expansion of the funnel shifts below creates an OR of two shifts.
+;; One shift folds into an AND, which performANDCombine turns into
+;; BSTRPICK before the OR is combined again.
+define i64 @fshl_pack(i8 %a, i56 %b) nounwind {
+; CHECK-LABEL: fshl_pack:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    bstrins.d $a1, $a0, 63, 56
+; CHECK-NEXT:    move $a0, $a1
+; CHECK-NEXT:    ret
+  %ea = zext i8 %a to i64
+  %eb = zext i56 %b to i64
+  %sb = shl nuw i64 %eb, 8
+  %r = call i64 @llvm.fshl.i64(i64 %ea, i64 %sb, i64 56)
+  ret i64 %r
+}
+
+define i64 @fshl_shl(i64 %a, i64 %b) nounwind {
+; CHECK-LABEL: fshl_shl:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    slli.d $a0, $a0, 21
+; CHECK-NEXT:    bstrins.d $a0, $a1, 20, 10
+; CHECK-NEXT:    ret
+  %sb = shl i64 %b, 53
+  %r = call i64 @llvm.fshl.i64(i64 %a, i64 %sb, i64 21)
+  ret i64 %r
 }

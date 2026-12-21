@@ -61,13 +61,13 @@ enum FormatFlags : uint8_t {
   SPACE_PREFIX = 0x04,   // space
   ALTERNATE_FORM = 0x08, // #
   LEADING_ZEROES = 0x10, // 0
+  GROUP_DECIMALS = 0x20, // '
 
-  // These flags come from the GNU extensions which aren't yet implemented.
-  //  group_decimals = 0x20, // '
+  // This flag comes from the GNU extensions which aren't yet implemented.
   //  locale_digits = 0x40,  // I
 };
 
-template <typename CharT> struct BasicFormatSection {
+template <typename CharT> struct FormatSection {
   bool has_conv;
 
   cpp::basic_string_view<CharT> raw_string;
@@ -86,7 +86,7 @@ template <typename CharT> struct BasicFormatSection {
 
   // This operator is only used for testing and should be automatically
   // optimized out for release builds.
-  LIBC_INLINE bool operator==(const BasicFormatSection &other) const {
+  LIBC_INLINE bool operator==(const FormatSection &other) const {
     if (has_conv != other.has_conv)
       return false;
 
@@ -111,8 +111,6 @@ template <typename CharT> struct BasicFormatSection {
     return true;
   }
 };
-
-using FormatSection = BasicFormatSection<char>;
 
 enum PrimaryType : uint8_t {
   Unknown = 0,

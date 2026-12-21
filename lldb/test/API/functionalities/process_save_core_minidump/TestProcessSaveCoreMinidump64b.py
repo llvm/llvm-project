@@ -1,5 +1,5 @@
 """
-Test that saved memory regions is byte-wise 1:1 with the live process. Specifically 
+Test that saved memory regions is byte-wise 1:1 with the live process. Specifically
 that the memory regions that will be populated in the Memory64List are the same byte for byte.
 """
 
@@ -72,7 +72,7 @@ class ProcessSaveCoreMinidump64bTestCase(TestBase):
             if core_target is not None:
                 self.assertTrue(self.dbg.DeleteTarget(core_target))
 
-    @skipUnlessArch("x86_64")
+    @requireMinidumpSave
     @skipUnlessPlatform(["linux"])
     def test_minidump_save_style_full(self):
         """Test that a full minidump is the same byte for byte."""
@@ -87,7 +87,7 @@ class ProcessSaveCoreMinidump64bTestCase(TestBase):
             if os.path.isfile(minidump_path):
                 os.unlink(minidump_path)
 
-    @skipUnlessArch("x86_64")
+    @requireMinidumpSave
     @skipUnlessPlatform(["linux"])
     def test_minidump_save_style_mixed_memory(self):
         """Test that a mixed memory minidump is the same byte for byte."""

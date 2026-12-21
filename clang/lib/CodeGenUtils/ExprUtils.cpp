@@ -119,129 +119,186 @@ bool isTrivialFiller(const Expr *E) {
   return false;
 }
 
-bool onlyHasInlineBuiltinDeclaration(const FunctionDecl *FD) {
-  for (const FunctionDecl *PD = FD; PD; PD = PD->getPreviousDecl())
-    if (!PD->isInlineBuiltinDeclaration())
-      return false;
-  return true;
+bool castPreservesZero(const CastExpr *CE) {
+  switch (CE->getCastKind()) {
+    // No-ops.
+  case CK_NoOp:
+  case CK_UserDefinedConversion:
+  case CK_ConstructorConversion:
+  case CK_BitCast:
+  case CK_ToUnion:
+  case CK_ToVoid:
+    // Conversions between (possibly-complex) integral, (possibly-complex)
+    // floating-point, and bool.
+  case CK_BooleanToSignedIntegral:
+  case CK_FloatingCast:
+  case CK_FloatingComplexCast:
+  case CK_FloatingComplexToBoolean:
+  case CK_FloatingComplexToIntegralComplex:
+  case CK_FloatingComplexToReal:
+  case CK_FloatingRealToComplex:
+  case CK_FloatingToBoolean:
+  case CK_FloatingToIntegral:
+  case CK_IntegralCast:
+  case CK_IntegralComplexCast:
+  case CK_IntegralComplexToBoolean:
+  case CK_IntegralComplexToFloatingComplex:
+  case CK_IntegralComplexToReal:
+  case CK_IntegralRealToComplex:
+  case CK_IntegralToBoolean:
+  case CK_IntegralToFloating:
+    // Reinterpreting integers as pointers and vice versa.
+  case CK_IntegralToPointer:
+  case CK_PointerToIntegral:
+    // Language extensions.
+  case CK_VectorSplat:
+  case CK_MatrixCast:
+  case CK_CoopMatrixCast:
+  case CK_NonAtomicToAtomic:
+  case CK_AtomicToNonAtomic:
+  case CK_HLSLVectorTruncation:
+  case CK_HLSLMatrixTruncation:
+  case CK_HLSLElementwiseCast:
+  case CK_HLSLAggregateSplatCast:
+    return true;
+
+  case CK_BaseToDerivedMemberPointer:
+  case CK_DerivedToBaseMemberPointer:
+  case CK_MemberPointerToBoolean:
+  case CK_NullToMemberPointer:
+  case CK_ReinterpretMemberPointer:
+    // FIXME: ABI-dependent.
+    return false;
+
+  case CK_AnyPointerToBlockPointerCast:
+  case CK_BlockPointerToObjCPointerCast:
+  case CK_CPointerToObjCPointerCast:
+  case CK_ObjCObjectLValueCast:
+  case CK_IntToOCLSampler:
+  case CK_ZeroToOCLOpaqueType:
+    // FIXME: Check these.
+    return false;
+
+  case CK_FixedPointCast:
+  case CK_FixedPointToBoolean:
+  case CK_FixedPointToFloating:
+  case CK_FixedPointToIntegral:
+  case CK_FloatingToFixedPoint:
+  case CK_IntegralToFixedPoint:
+    // FIXME: Do all fixed-point types represent zero as all 0 bits?
+    return false;
+
+  case CK_AddressSpaceConversion:
+  case CK_BaseToDerived:
+  case CK_DerivedToBase:
+  case CK_Dynamic:
+  case CK_NullToPointer:
+  case CK_PointerToBoolean:
+    // FIXME: Preserves zeroes only if zero pointers and null pointers have the
+    // same representation in all involved address spaces.
+    return false;
+
+  case CK_ARCConsumeObject:
+  case CK_ARCExtendBlockObject:
+  case CK_ARCProduceObject:
+  case CK_ARCReclaimReturnedObject:
+  case CK_CopyAndAutoreleaseBlockObject:
+  case CK_ArrayToPointerDecay:
+  case CK_FunctionToPointerDecay:
+  case CK_BuiltinFnToFnPtr:
+  case CK_Dependent:
+  case CK_LValueBitCast:
+  case CK_LValueToRValue:
+  case CK_LValueToRValueBitCast:
+  case CK_UncheckedDerivedToBase:
+  case CK_HLSLArrayRValue:
+    return false;
+  }
+  llvm_unreachable("Unhandled clang::CastKind enum");
 }
 
-/// Returns true if \p Field is reachable from \p RD either as a direct field or
-/// through a chain of nested record fields (including anonymous
-/// structs/unions). This mirrors the field path that the code generators walk
-/// to address the count field, and is used to identify the right anchor
-/// expression in Base.
-static bool RecordContainsField(const RecordDecl *RD, const FieldDecl *Field) {
-  for (const FieldDecl *FD : RD->fields()) {
-    if (FD == Field)
-      return true;
-    QualType Ty = FD->getType();
-    if (Ty->isRecordType())
-      if (RecordContainsField(Ty->getAsRecordDecl(), Field))
-        return true;
+const MemberExpr *getCountedByRefMember(const Expr *Arg) {
+  Arg = Arg->IgnoreParenImpCasts();
+  if (const auto *UO = dyn_cast<UnaryOperator>(Arg);
+      UO && UO->getOpcode() == UO_AddrOf) {
+    Arg = UO->getSubExpr()->IgnoreParenImpCasts();
+    if (const auto *ASE = dyn_cast<ArraySubscriptExpr>(Arg))
+      Arg = ASE->getBase()->IgnoreParenImpCasts();
   }
-  return false;
+
+  if (const auto *ME = dyn_cast<MemberExpr>(Arg)) {
+    const auto *CATy =
+        ME->getMemberDecl()->getType()->getAs<CountAttributedType>();
+    if (CATy && CATy->getKind() == CountAttributedType::CountedBy)
+      return ME;
+  }
+  return nullptr;
 }
 
 namespace {
 
-/// \p StructAccessBase returns the base \p Expr of a field access. It returns
-/// either a \p DeclRefExpr, representing the base pointer to the struct, i.e.:
-///
-///     p in p-> a.b.c
-///
-/// or a \p MemberExpr, if the \p MemberExpr has the \p RecordDecl we're
-/// looking for:
-///
-///     struct s {
-///       struct s *ptr;
-///       int count;
-///       char array[] __attribute__((counted_by(count)));
-///     };
-///
-/// If we have an expression like \p p->ptr->array[index], we want the
-/// \p MemberExpr for \p p->ptr instead of \p p.
+/// Find the record from which to address the count field. For instance, for
+/// `p->ptr->array` we want `p->ptr`, even if `p` has the same type.
 class StructAccessBase
     : public ConstStmtVisitor<StructAccessBase, const Expr *> {
-  /// The count field we're navigating to. We stop at the innermost expression
-  /// whose struct type transitively contains this field, so that the code
-  /// generators can navigate from that struct down to it.
   const FieldDecl *CountDecl;
+  SmallVectorImpl<const FieldDecl *> *Path;
 
-  /// Returns true if E's record type (or pointee record type) transitively
-  /// contains CountDecl. Handles both direct containment and nested structs,
-  /// so we don't need a pre-computed RD from the caller.
-  bool IsExpectedRecordDecl(const Expr *E) const {
+  bool findField(const RecordDecl *RD) const {
+    for (const FieldDecl *FD : RD->fields()) {
+      if (FD != CountDecl) {
+        const RecordDecl *Nested = FD->getType()->getAsRecordDecl();
+        if (!Nested || !findField(Nested))
+          continue;
+      }
+
+      // Only record the successful path as the recursion unwinds.
+      if (Path)
+        Path->push_back(FD);
+      return true;
+    }
+    return false;
+  }
+
+  bool containsCount(const Expr *E) const {
     QualType Ty = E->getType();
     if (Ty->isPointerType())
       Ty = Ty->getPointeeType();
     const RecordDecl *RD = Ty->getAsRecordDecl();
-    return RD && RecordContainsField(RD, CountDecl);
+    return RD && findField(RD);
   }
 
 public:
-  StructAccessBase(const FieldDecl *CountDecl) : CountDecl(CountDecl) {}
-
-  //===--------------------------------------------------------------------===//
-  //                            Visitor Methods
-  //===--------------------------------------------------------------------===//
-
-  // NOTE: If we build C++ support for counted_by, then we'll have to handle
-  // horrors like this:
-  //
-  //     struct S {
-  //       int x, y;
-  //       int blah[] __attribute__((counted_by(x)));
-  //     } s;
-  //
-  //     int foo(int index, int val) {
-  //       int (S::*IHatePMDs)[] = &S::blah;
-  //       (s.*IHatePMDs)[index] = val;
-  //     }
-
-  const Expr *Visit(const Expr *E) {
-    return ConstStmtVisitor<StructAccessBase, const Expr *>::Visit(E);
-  }
+  StructAccessBase(const FieldDecl *CountDecl,
+                   SmallVectorImpl<const FieldDecl *> *Path)
+      : CountDecl(CountDecl), Path(Path) {}
 
   const Expr *VisitStmt(const Stmt *S) { return nullptr; }
 
-  // These are the types we expect to return (in order of most to least
-  // likely):
-  //
-  //   1. DeclRefExpr - This is the expression for the base of the structure.
-  //      It's exactly what we want to build an access to the \p counted_by
-  //      field.
-  //   2. MemberExpr - This is the expression that has the same \p RecordDecl
-  //      as the flexble array member's lexical enclosing \p RecordDecl. This
-  //      allows us to catch things like: "p->p->array"
-  //   3. CompoundLiteralExpr - This is for people who create something
-  //      heretical like (struct foo has a flexible array member):
-  //
-  //        (struct foo){ 1, 2 }.blah[idx];
   const Expr *VisitDeclRefExpr(const DeclRefExpr *E) {
-    return IsExpectedRecordDecl(E) ? E : nullptr;
+    return containsCount(E) ? E : nullptr;
   }
   const Expr *VisitMemberExpr(const MemberExpr *E) {
-    if (IsExpectedRecordDecl(E) && E->isArrow())
-      return E;
-    const Expr *Res = Visit(E->getBase());
-    return !Res && IsExpectedRecordDecl(E) ? E : Res;
+    // Keep the selected subobject in `s.second.array` when `s.first` and
+    // `s.second` have the same record type.
+    return containsCount(E) ? E : Visit(E->getBase());
   }
   const Expr *VisitCompoundLiteralExpr(const CompoundLiteralExpr *E) {
-    return IsExpectedRecordDecl(E) ? E : nullptr;
+    return containsCount(E) ? E : nullptr;
   }
   const Expr *VisitCallExpr(const CallExpr *E) {
-    return IsExpectedRecordDecl(E) ? E : nullptr;
+    return containsCount(E) ? E : nullptr;
   }
-
+  const Expr *
+  VisitAbstractConditionalOperator(const AbstractConditionalOperator *E) {
+    return containsCount(E) ? E : nullptr;
+  }
   const Expr *VisitArraySubscriptExpr(const ArraySubscriptExpr *E) {
-    if (IsExpectedRecordDecl(E))
-      return E;
-    return Visit(E->getBase());
+    return containsCount(E) ? E : Visit(E->getBase());
   }
   const Expr *VisitCastExpr(const CastExpr *E) {
     if (E->getCastKind() == CK_LValueToRValue)
-      return IsExpectedRecordDecl(E) ? E : nullptr;
+      return containsCount(E) ? E : nullptr;
     return Visit(E->getSubExpr());
   }
   const Expr *VisitParenExpr(const ParenExpr *E) {
@@ -257,9 +314,54 @@ public:
 
 } // end anonymous namespace
 
-const Expr *findCountedByFieldBase(const Expr *Base,
-                                   const FieldDecl *CountDecl) {
-  return StructAccessBase(CountDecl).Visit(Base);
+const Expr *findCountedByFieldBase(const Expr *Base, const FieldDecl *CountDecl,
+                                   SmallVectorImpl<const FieldDecl *> *Path) {
+  // A counted pointer can point to its own record type. Start at its owner
+  // so we don't follow the pointer to a different object's count.
+  if (const auto *ME = dyn_cast<MemberExpr>(Base);
+      ME && ME->getMemberDecl()->getType()->isCountAttributedType())
+    Base = ME->getBase();
+  return StructAccessBase(CountDecl, Path).Visit(Base);
+}
+
+bool onlyHasInlineBuiltinDeclaration(const FunctionDecl *FD) {
+  for (const FunctionDecl *PD = FD; PD; PD = PD->getPreviousDecl())
+    if (!PD->isInlineBuiltinDeclaration())
+      return false;
+  return true;
+}
+
+bool isConstantEmittableObjectType(QualType Type) {
+  assert(Type.isCanonical());
+  assert(!Type->isReferenceType());
+
+  // Must be const-qualified but non-volatile.
+  Qualifiers Qs = Type.getLocalQualifiers();
+  if (!Qs.hasConst() || Qs.hasVolatile())
+    return false;
+
+  // Otherwise, all object types satisfy this except C++ classes with
+  // mutable subobjects or non-trivial copy/destroy behavior.
+  if (const auto *RT = dyn_cast<RecordType>(Type))
+    if (const auto *RD = dyn_cast<CXXRecordDecl>(RT->getDecl())) {
+      RD = RD->getDefinitionOrSelf();
+      if (RD->hasMutableFields() || !RD->isTrivial())
+        return false;
+    }
+
+  return true;
+}
+
+ConstantEmissionKind checkVarTypeForConstantEmission(QualType Type) {
+  Type = Type.getCanonicalType();
+  if (const auto *Ref = dyn_cast<ReferenceType>(Type)) {
+    if (isConstantEmittableObjectType(Ref->getPointeeType()))
+      return CEK_AsValueOrReference;
+    return CEK_AsReferenceOnly;
+  }
+  if (isConstantEmittableObjectType(Type))
+    return CEK_AsValueOnly;
+  return CEK_None;
 }
 
 } // namespace clang::CodeGenUtils

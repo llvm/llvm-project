@@ -249,7 +249,7 @@ auto isMakeOptionalCall() {
       callee(functionDecl(hasAnyName(
           "std::make_optional", "base::make_optional", "absl::make_optional",
           "folly::make_optional", "bsl::make_optional"))),
-      hasOptionalType());
+      hasOptionalOrDerivedType());
 }
 
 auto nulloptTypeDecl() {
@@ -266,6 +266,12 @@ auto inPlaceClass() {
                               "bsl::in_place_t"));
 }
 
+auto allocatorArgClass() {
+  return namedDecl(hasAnyName("std::allocator_arg_t", "bsl::allocator_arg_t"));
+}
+
+auto hasAllocatorArgType() { return hasType(allocatorArgClass()); }
+
 auto isOptionalNulloptConstructor() {
   return cxxConstructExpr(
       hasDeclaration(cxxConstructorDecl(parameterCountIs(1),
@@ -274,15 +280,31 @@ auto isOptionalNulloptConstructor() {
 }
 
 auto isOptionalInPlaceConstructor() {
-  return cxxConstructExpr(hasArgument(0, hasType(inPlaceClass())),
+  return cxxConstructExpr(hasAnyArgument(hasType(inPlaceClass())),
                           hasOptionalOrDerivedType());
 }
 
+// `optional(value, ...)`. Arguments after the value are ignored. Tag types are
+// excluded because they denote other constructions.
 auto isOptionalValueOrConversionConstructor() {
   return cxxConstructExpr(
       unless(hasDeclaration(
           cxxConstructorDecl(anyOf(isCopyConstructor(), isMoveConstructor())))),
-      argumentCountIs(1), hasArgument(0, unless(hasNulloptType())),
+      argumentCountAtLeast(1),
+      hasArgument(0, unless(anyOf(hasNulloptType(), hasType(inPlaceClass()),
+                                  hasAllocatorArgType()))),
+      hasOptionalOrDerivedType());
+}
+
+// `optional(allocator_arg_t, allocator, value, ...)`.
+// Used only for BDE components (`bsl::optional`, `bdlb::NullableValue`)
+// which support allocators.
+auto isOptionalAllocatorExtendedValueOrConversionConstructor() {
+  return cxxConstructExpr(
+      unless(hasDeclaration(
+          cxxConstructorDecl(anyOf(isCopyConstructor(), isMoveConstructor())))),
+      hasArgument(0, hasAllocatorArgType()), argumentCountAtLeast(3),
+      hasArgument(2, unless(anyOf(hasNulloptType(), hasType(inPlaceClass())))),
       hasOptionalOrDerivedType());
 }
 
@@ -307,12 +329,6 @@ auto isStdSwapCall() {
                   argumentCountIs(2),
                   hasArgument(0, hasOptionalOrDerivedType()),
                   hasArgument(1, hasOptionalOrDerivedType()));
-}
-
-auto isStdForwardCall() {
-  return callExpr(callee(functionDecl(hasName("std::forward"))),
-                  argumentCountIs(1),
-                  hasArgument(0, hasOptionalOrDerivedType()));
 }
 
 auto isAssertionResultOperatorBoolCall() {
@@ -450,6 +466,18 @@ BoolValue *getHasValue(Environment &Env, RecordStorageLocation *OptionalLoc) {
 
 QualType valueTypeFromOptionalDecl(const CXXRecordDecl &RD) {
   auto &CTSD = cast<ClassTemplateSpecializationDecl>(RD);
+
+  // Attempt to look up value_type in RD first since the first template argument
+  // is not necessarily the value_type, e.g. CRTP like Base<Derived, T>.
+  // This only checks RD, not any inherited value_type.
+  if (RD.hasDefinition()) {
+    IdentifierInfo &ID = RD.getASTContext().Idents.get("value_type");
+    DeclContextLookupResult Lookup = RD.lookup(&ID);
+    if (auto *TypeND = Lookup.find_first<TypedefNameDecl>())
+      return TypeND->getUnderlyingType();
+  }
+
+  // Otherwise we assume the first template arg is the value_type.
   return CTSD.getTemplateArgs()[0].getAsType();
 }
 
@@ -759,16 +787,30 @@ BoolValue &valueOrConversionHasValue(QualType DestType, const Expr &E,
   return State.Env.makeAtomicBoolValue();
 }
 
-void transferValueOrConversionConstructor(
-    const CXXConstructExpr *E, const MatchFinder::MatchResult &MatchRes,
-    LatticeTransferState &State) {
-  assert(E->getNumArgs() > 0);
+void transferValueOrConversionConstructorImpl(
+    const CXXConstructExpr *E, unsigned ValueArgIdx,
+    const MatchFinder::MatchResult &MatchRes, LatticeTransferState &State) {
+  assert(E->getNumArgs() > ValueArgIdx);
 
   constructOptionalValue(
       *E, State.Env,
       valueOrConversionHasValue(
-          E->getConstructor()->getThisType()->getPointeeType(), *E->getArg(0),
-          MatchRes, State));
+          E->getConstructor()->getThisType()->getPointeeType(),
+          *E->getArg(ValueArgIdx), MatchRes, State));
+}
+
+void transferValueOrConversionConstructor(
+    const CXXConstructExpr *E, const MatchFinder::MatchResult &MatchRes,
+    LatticeTransferState &State) {
+  transferValueOrConversionConstructorImpl(E, /*ValueArgIdx=*/0, MatchRes,
+                                           State);
+}
+
+void transferAllocatorExtendedValueOrConversionConstructor(
+    const CXXConstructExpr *E, const MatchFinder::MatchResult &MatchRes,
+    LatticeTransferState &State) {
+  transferValueOrConversionConstructorImpl(E, /*ValueArgIdx=*/2, MatchRes,
+                                           State);
 }
 
 void transferAssignment(const CXXOperatorCallExpr *E, BoolValue &HasValueVal,
@@ -850,14 +892,6 @@ void transferStdSwapCall(const CallExpr *E, const MatchFinder::MatchResult &,
   transferSwap(Arg0Loc, Arg1Loc, State.Env);
 }
 
-void transferStdForwardCall(const CallExpr *E, const MatchFinder::MatchResult &,
-                            LatticeTransferState &State) {
-  assert(E->getNumArgs() == 1);
-
-  if (auto *Loc = State.Env.getStorageLocation(*E->getArg(0)))
-    State.Env.setStorageLocation(*E, *Loc);
-}
-
 const Formula &evaluateEquality(Arena &A, const Formula &EqVal,
                                 const Formula &LHS, const Formula &RHS) {
   // Logically, an optional<T> object is composed of two values - a `has_value`
@@ -869,15 +903,12 @@ const Formula &evaluateEquality(Arena &A, const Formula &EqVal,
   // objects are engaged.
   //
   // We express this as two facts about the equality:
-  // a) EqVal => (LHS & RHS) v (!RHS & !LHS)
-  //    If they are equal, then either both are set or both are unset.
+  // a) EqVal => (LHS == RHS)
   // b) (!LHS & !RHS) => EqVal
   //    If neither is set, then they are equal.
   // We rewrite b) as !EqVal => (LHS v RHS), for a more compact formula.
-  return A.makeAnd(
-      A.makeImplies(EqVal, A.makeOr(A.makeAnd(LHS, RHS),
-                                    A.makeAnd(A.makeNot(LHS), A.makeNot(RHS)))),
-      A.makeImplies(A.makeNot(EqVal), A.makeOr(LHS, RHS)));
+  return A.makeAnd(A.makeImplies(EqVal, A.makeEquals(LHS, RHS)),
+                   A.makeImplies(A.makeNot(EqVal), A.makeOr(LHS, RHS)));
 }
 
 void transferOptionalAndOptionalCmp(const clang::CXXOperatorCallExpr *CmpExpr,
@@ -1017,6 +1048,10 @@ auto buildTransferMatchSwitch() {
       // optional::optional (value/conversion)
       .CaseOfCFGStmt<CXXConstructExpr>(isOptionalValueOrConversionConstructor(),
                                        transferValueOrConversionConstructor)
+      // optional::optional (allocator-extended value/conversion)
+      .CaseOfCFGStmt<CXXConstructExpr>(
+          isOptionalAllocatorExtendedValueOrConversionConstructor(),
+          transferAllocatorExtendedValueOrConversionConstructor)
 
       // optional::operator=
       .CaseOfCFGStmt<CXXOperatorCallExpr>(
@@ -1112,9 +1147,6 @@ auto buildTransferMatchSwitch() {
 
       // std::swap
       .CaseOfCFGStmt<CallExpr>(isStdSwapCall(), transferStdSwapCall)
-
-      // std::forward
-      .CaseOfCFGStmt<CallExpr>(isStdForwardCall(), transferStdForwardCall)
 
       // opt.value_or("").empty()
       .CaseOfCFGStmt<Expr>(isValueOrStringEmptyCall(),

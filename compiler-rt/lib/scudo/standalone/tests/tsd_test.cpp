@@ -37,15 +37,28 @@ public:
     Initialized = true;
   }
 
-  void unmapTestOnly() { TSDRegistry.unmapTestOnly(this); }
+  void unmapTestOnly() {
+    TSDRegistry.unmapTestOnly(this);
+    Initialized = false;
+  }
   void initAllocator(SizeClassAllocatorT *SizeClassAllocator) {
     *SizeClassAllocator = {};
+    scudo::atomic_fetch_add(&InitAllocatorCount, 1U,
+                            scudo::memory_order_relaxed);
   }
-  void commitBack(UNUSED scudo::TSD<MockAllocator> *TSD) {}
+  void commitBack(UNUSED scudo::TSD<MockAllocator> *TSD) {
+    scudo::atomic_fetch_add(&CommitBackCount, 1U, scudo::memory_order_relaxed);
+  }
   TSDRegistryT *getTSDRegistry() { return &TSDRegistry; }
   void callPostInitCallback() {}
 
   bool isInitialized() { return Initialized; }
+  scudo::u32 getInitAllocatorCount() const {
+    return scudo::atomic_load_relaxed(&InitAllocatorCount);
+  }
+  scudo::u32 getCommitBackCount() const {
+    return scudo::atomic_load_relaxed(&CommitBackCount);
+  }
 
   void *operator new(size_t Size) {
     void *P = nullptr;
@@ -56,6 +69,8 @@ public:
 
 private:
   bool Initialized = false;
+  scudo::atomic_u32 InitAllocatorCount = {};
+  scudo::atomic_u32 CommitBackCount = {};
   TSDRegistryT TSDRegistry;
 };
 
@@ -234,11 +249,23 @@ TEST(ScudoTSDTest, TSDRegistryTSDsCount) {
     T.join();
   // The initial number of TSDs we get will be the minimum of the default count
   // and the number of CPUs.
-  EXPECT_LE(Pointers.size(), 8U);
+  const scudo::u32 NumCPUs = scudo::getNumberOfCPUs();
+  const scudo::u32 ExpectedInitialTSDs =
+      (NumCPUs == 0) ? 8U : scudo::Min(NumCPUs, 8U);
+  EXPECT_LE(Pointers.size(), ExpectedInitialTSDs);
+  EXPECT_EQ(Allocator->getInitAllocatorCount(), ExpectedInitialTSDs);
   Pointers.clear();
   auto Registry = Allocator->getTSDRegistry();
-  // Increase the number of TSDs to 16.
-  Registry->setOption(scudo::Option::MaxTSDsCount, 16);
+  // Check that disable()/enable() stay balanced while only some of the 16 TSDs
+  // are active; a TSD left locked would hang the stress run below.
+  Registry->disable();
+  Registry->enable();
+  // Increase the number of TSDs to 16 and check the balance again.
+  EXPECT_TRUE(
+      Registry->setOption(Allocator.get(), scudo::Option::MaxTSDsCount, 16));
+  EXPECT_EQ(Allocator->getInitAllocatorCount(), 16U);
+  Registry->disable();
+  Registry->enable();
   Ready = false;
   for (scudo::uptr I = 0; I < ARRAY_SIZE(Threads); I++)
     Threads[I] = std::thread(stressSharedRegistry, Allocator.get());
@@ -251,4 +278,131 @@ TEST(ScudoTSDTest, TSDRegistryTSDsCount) {
     T.join();
   // We should get 16 distinct TSDs back.
   EXPECT_EQ(Pointers.size(), 16U);
+}
+
+TEST(ScudoTSDTest, TSDRegistrySharedLazyInitAndSetOption) {
+  using AllocatorT = MockAllocator<SharedCaches>;
+  auto Deleter = [](AllocatorT *A) {
+    A->unmapTestOnly();
+    delete A;
+  };
+  std::unique_ptr<AllocatorT, decltype(Deleter)> Allocator(new AllocatorT,
+                                                           Deleter);
+  auto Registry = Allocator->getTSDRegistry();
+  const scudo::u32 NumCPUs = scudo::getNumberOfCPUs();
+  const scudo::u32 ExpectedInitialTSDs =
+      (NumCPUs == 0) ? 8U : scudo::Min(NumCPUs, 8U);
+
+  // Invalid values should fail without initializing the registry.
+  EXPECT_FALSE(
+      Registry->setOption(Allocator.get(), scudo::Option::MaxTSDsCount, 0));
+  EXPECT_FALSE(
+      Registry->setOption(Allocator.get(), scudo::Option::MaxTSDsCount, -1));
+  if constexpr (sizeof(scudo::sptr) > sizeof(scudo::u32)) {
+    EXPECT_FALSE(Registry->setOption(Allocator.get(),
+                                     scudo::Option::MaxTSDsCount,
+                                     static_cast<scudo::sptr>(UINT32_MAX) + 1));
+  }
+  EXPECT_FALSE(Allocator->isInitialized());
+  EXPECT_EQ(Allocator->getInitAllocatorCount(), 0U);
+
+  // Initial init should only initialize the initial number of TSDs, not all 16.
+  Registry->initOnceMaybe(Allocator.get());
+  EXPECT_TRUE(Allocator->isInitialized());
+  EXPECT_EQ(Allocator->getInitAllocatorCount(), ExpectedInitialTSDs);
+
+  // Setting to the same value is a no-op.
+  EXPECT_TRUE(
+      Registry->setOption(Allocator.get(), scudo::Option::MaxTSDsCount,
+                          static_cast<scudo::sptr>(ExpectedInitialTSDs)));
+  EXPECT_EQ(Allocator->getInitAllocatorCount(), ExpectedInitialTSDs);
+
+  // Decreasing the count is disallowed.
+  if (ExpectedInitialTSDs > 1U) {
+    EXPECT_FALSE(Registry->setOption(
+        Allocator.get(), scudo::Option::MaxTSDsCount,
+        static_cast<scudo::sptr>(ExpectedInitialTSDs - 1U)));
+    EXPECT_EQ(Allocator->getInitAllocatorCount(), ExpectedInitialTSDs);
+  }
+
+  // Increasing to 10 initializes only the newly added TSDs.
+  EXPECT_TRUE(
+      Registry->setOption(Allocator.get(), scudo::Option::MaxTSDsCount, 10));
+  EXPECT_EQ(Allocator->getInitAllocatorCount(), 10U);
+  EXPECT_FALSE(
+      Registry->setOption(Allocator.get(), scudo::Option::MaxTSDsCount, 9));
+  EXPECT_TRUE(
+      Registry->setOption(Allocator.get(), scudo::Option::MaxTSDsCount, 10));
+  EXPECT_EQ(Allocator->getInitAllocatorCount(), 10U);
+
+  // Values above TSDsArraySize clamp to 16 without re-initializing.
+  EXPECT_TRUE(
+      Registry->setOption(Allocator.get(), scudo::Option::MaxTSDsCount, 100));
+  EXPECT_EQ(Allocator->getInitAllocatorCount(), 16U);
+  EXPECT_TRUE(Registry->setOption(Allocator.get(), scudo::Option::MaxTSDsCount,
+                                  INT32_MAX));
+  EXPECT_EQ(Allocator->getInitAllocatorCount(), 16U);
+  if constexpr (sizeof(scudo::sptr) > sizeof(scudo::u32)) {
+    EXPECT_TRUE(Registry->setOption(Allocator.get(),
+                                    scudo::Option::MaxTSDsCount,
+                                    static_cast<scudo::sptr>(UINT32_MAX)));
+    EXPECT_EQ(Allocator->getInitAllocatorCount(), 16U);
+  }
+}
+
+TEST(ScudoTSDTest, TSDRegistrySharedSetOptionBeforeInit) {
+  using AllocatorT = MockAllocator<SharedCaches>;
+  auto Deleter = [](AllocatorT *A) {
+    A->unmapTestOnly();
+    delete A;
+  };
+  std::unique_ptr<AllocatorT, decltype(Deleter)> Allocator(new AllocatorT,
+                                                           Deleter);
+  auto Registry = Allocator->getTSDRegistry();
+  EXPECT_FALSE(Allocator->isInitialized());
+
+  EXPECT_TRUE(
+      Registry->setOption(Allocator.get(), scudo::Option::MaxTSDsCount, 12));
+  EXPECT_TRUE(Allocator->isInitialized());
+  EXPECT_EQ(Allocator->getInitAllocatorCount(), 12U);
+
+  Registry->initThreadMaybe(Allocator.get(), /*MinimalInit=*/false);
+  {
+    typename AllocatorT::TSDRegistryT::ScopedTSD TSD(*Registry);
+    EXPECT_EQ(TSD->DestructorIterations, PTHREAD_DESTRUCTOR_ITERATIONS);
+  }
+}
+
+TEST(ScudoTSDTest, TSDRegistrySharedUnmapAndReinit) {
+  using AllocatorT = MockAllocator<SharedCaches>;
+  auto Deleter = [](AllocatorT *A) {
+    A->unmapTestOnly();
+    delete A;
+  };
+  std::unique_ptr<AllocatorT, decltype(Deleter)> Allocator(new AllocatorT,
+                                                           Deleter);
+  auto Registry = Allocator->getTSDRegistry();
+  const scudo::u32 NumCPUs = scudo::getNumberOfCPUs();
+  const scudo::u32 ExpectedInitialTSDs =
+      (NumCPUs == 0) ? 8U : scudo::Min(NumCPUs, 8U);
+
+  Registry->initThreadMaybe(Allocator.get(), /*MinimalInit=*/false);
+  EXPECT_EQ(Allocator->getInitAllocatorCount(), ExpectedInitialTSDs);
+  EXPECT_TRUE(
+      Registry->setOption(Allocator.get(), scudo::Option::MaxTSDsCount, 10));
+  EXPECT_EQ(Allocator->getInitAllocatorCount(), 10U);
+
+  // unmapTestOnly should only commit back active TSDs and reset state so
+  // re-initialization initializes TSDs cleanly.
+  Allocator->unmapTestOnly();
+  EXPECT_FALSE(Allocator->isInitialized());
+  EXPECT_EQ(Allocator->getCommitBackCount(), 10U);
+
+  Registry->initThreadMaybe(Allocator.get(), /*MinimalInit=*/false);
+  EXPECT_TRUE(Allocator->isInitialized());
+  EXPECT_EQ(Allocator->getInitAllocatorCount(), 10U + ExpectedInitialTSDs);
+  {
+    typename AllocatorT::TSDRegistryT::ScopedTSD TSD(*Registry);
+    EXPECT_EQ(TSD->DestructorIterations, PTHREAD_DESTRUCTOR_ITERATIONS);
+  }
 }

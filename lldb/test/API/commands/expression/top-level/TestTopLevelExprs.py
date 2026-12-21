@@ -2,7 +2,6 @@
 Test top-level expressions.
 """
 
-
 import lldb
 from lldbsuite.test.decorators import *
 from lldbsuite.test.lldbtest import *
@@ -48,7 +47,6 @@ class TopLevelExpressionsTestCase(TestBase):
 
     @add_test_categories(["pyapi"])
     @skipIf(debug_info="gmodules")  # not relevant
-    @skipIf(oslist=["windows"])  # Error in record layout on Windows
     def test_top_level_expressions(self):
         self.build_and_run()
 

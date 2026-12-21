@@ -39,6 +39,7 @@ LINE_REGEX = re.compile(
     r"^(?P<lower>[0-9A-F]{4,5})(?:\.\.(?P<upper>[0-9A-F]{4,5}))?\s*;\s*InCB;\s*(?P<prop>\w+)"
 )
 
+
 def parsePropertyLine(inputLine: str) -> Optional[PropertyRange]:
     result = PropertyRange()
     if m := LINE_REGEX.match(inputLine):
@@ -51,7 +52,6 @@ def parsePropertyLine(inputLine: str) -> Optional[PropertyRange]:
 
     else:
         return None
-
 
 
 def compactPropertyRanges(input: list[PropertyRange]) -> list[PropertyRange]:
@@ -111,7 +111,7 @@ _LIBCPP_HIDE_FROM_ABI inline constexpr uint32_t __entries[{size}] = {{
 // clang-format on
 
 /// Returns the indic conjuct break property of a code point.
-[[nodiscard]] _LIBCPP_HIDE_FROM_ABI constexpr __property __get_property(const char32_t __code_point) noexcept {{
+[[nodiscard]] constexpr __property __get_property(const char32_t __code_point) noexcept {{
   // The algorithm searches for the upper bound of the range and, when found,
   // steps back one entry. This algorithm is used since the code point can be
   // anywhere in the range. After a lower bound is found the next step is to
@@ -296,7 +296,9 @@ def generate_data_tables() -> str:
             [x for line in f if (x := parsePropertyLine(line))]
         )
 
-    indic_conjunct_break_data = generate_cpp_data("Grapheme_Break", indic_conjunct_break_ranges)
+    indic_conjunct_break_data = generate_cpp_data(
+        "Grapheme_Break", indic_conjunct_break_ranges
+    )
     return "\n".join([indic_conjunct_break_data])
 
 

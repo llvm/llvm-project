@@ -175,6 +175,7 @@
 //
 //===----------------------------------------------------------------------===//
 
+#include "mlir/Dialect/OpenACC/Extensions/AllExtensions.h"
 #include "mlir/Dialect/OpenACC/Transforms/Passes.h"
 
 #include "mlir/Dialect/OpenACC/Analysis/OpenACCSupport.h"
@@ -189,19 +190,14 @@
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/TypeSwitch.h"
 
-namespace mlir {
-namespace acc {
 #define GEN_PASS_DEF_ACCIMPLICITDECLARE
 #include "mlir/Dialect/OpenACC/Transforms/Passes.h.inc"
-} // namespace acc
-} // namespace mlir
 
 #define DEBUG_TYPE "acc-implicit-declare"
 
 using namespace mlir;
 
 namespace {
-
 using GlobalOpSetT = llvm::SmallSetVector<Operation *, 16>;
 
 /// Checks whether a use of the requested `globalOp` should be considered
@@ -383,6 +379,11 @@ class ACCImplicitDeclare
 public:
   using ACCImplicitDeclareBase<ACCImplicitDeclare>::ACCImplicitDeclareBase;
 
+  void getDependentDialects(DialectRegistry &registry) const override {
+    ACCImplicitDeclareBase<ACCImplicitDeclare>::getDependentDialects(registry);
+    acc::registerAllExtensions(registry);
+  }
+
   void runOnOperation() override {
     ModuleOp mod = getOperation();
     MLIRContext *context = &getContext();
@@ -482,5 +483,4 @@ public:
     }
   }
 };
-
 } // namespace

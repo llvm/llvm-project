@@ -1,4 +1,4 @@
-// RUN: mlir-opt -split-input-file -verify-diagnostics %s | FileCheck %s
+// RUN: mlir-opt --split-input-file --verify-diagnostics %s | FileCheck %s
 
 //===----------------------------------------------------------------------===//
 // spirv.GroupNonUniformBallot
@@ -312,6 +312,19 @@ func.func @group_non_uniform_iadd_clustered_reduce(%val: vector<2xi32>) -> vecto
 
 // -----
 
+spirv.module Logical GLSL450 {
+  spirv.SpecConstant @cluster_size = 4 : i32
+  // CHECK-LABEL: @group_non_uniform_iadd_clustered_reduce_spec_const
+  spirv.func @group_non_uniform_iadd_clustered_reduce_spec_const(%val: vector<2xi32>) -> vector<2xi32> "None" {
+    %size = spirv.mlir.referenceof @cluster_size : i32
+    // CHECK: %{{.+}} = spirv.GroupNonUniformIAdd <Subgroup> <ClusteredReduce> %{{.+}} cluster_size(%{{.+}}) : vector<2xi32>, i32 -> vector<2xi32>
+    %0 = spirv.GroupNonUniformIAdd <Subgroup> <ClusteredReduce> %val cluster_size(%size) : vector<2xi32>, i32 -> vector<2xi32>
+    spirv.ReturnValue %0 : vector<2xi32>
+  }
+}
+
+// -----
+
 func.func @group_non_uniform_iadd_reduce(%val: i32) -> i32 {
   // expected-error @+1 {{execution_scope must be 'Subgroup'}}
   %0 = spirv.GroupNonUniformIAdd <Device> <Reduce> %val : i32 -> i32
@@ -328,18 +341,25 @@ func.func @group_non_uniform_iadd_clustered_reduce(%val: vector<2xi32>) -> vecto
 
 // -----
 
-func.func @group_non_uniform_iadd_clustered_reduce(%val: vector<2xi32>, %size: i32) -> vector<2xi32> {
-  // expected-error @+1 {{cluster size operand must come from a constant op}}
-  %0 = spirv.GroupNonUniformIAdd <Subgroup> <ClusteredReduce> %val cluster_size(%size) : vector<2xi32>, i32 -> vector<2xi32>
-  return %0: vector<2xi32>
+func.func @group_non_uniform_iadd_mismatched_width(%val: i32) -> i64 {
+  // expected-error @+1 {{failed to verify that all of {value, result} have same type}}
+  %0 = spirv.GroupNonUniformIAdd <Subgroup> <Reduce> %val : i32 -> i64
+  return %0: i64
 }
 
 // -----
 
-func.func @group_non_uniform_iadd_clustered_reduce(%val: vector<2xi32>) -> vector<2xi32> {
-  %five = spirv.Constant 5 : i32
-  // expected-error @+1 {{cluster size operand must be a power of two}}
-  %0 = spirv.GroupNonUniformIAdd <Subgroup> <ClusteredReduce> %val cluster_size(%five) : vector<2xi32>, i32 -> vector<2xi32>
+func.func @group_non_uniform_iadd_mismatched_vector_length(%val: vector<2xi32>) -> vector<4xi32> {
+  // expected-error @+1 {{failed to verify that all of {value, result} have same type}}
+  %0 = spirv.GroupNonUniformIAdd <Subgroup> <Reduce> %val : vector<2xi32> -> vector<4xi32>
+  return %0: vector<4xi32>
+}
+
+// -----
+
+func.func @group_non_uniform_iadd_mismatched_shape(%val: i32) -> vector<2xi32> {
+  // expected-error @+1 {{failed to verify that all of {value, result} have same type}}
+  %0 = spirv.GroupNonUniformIAdd <Subgroup> <Reduce> %val : i32 -> vector<2xi32>
   return %0: vector<2xi32>
 }
 
@@ -775,6 +795,19 @@ func.func @group_non_uniform_rotate_khr(%val: f32, %delta: i32) -> f32 {
 
 // -----
 
+spirv.module Logical GLSL450 {
+  spirv.SpecConstant @cluster_size = 4 : i32
+  // CHECK-LABEL: @group_non_uniform_rotate_khr_spec_const
+  spirv.func @group_non_uniform_rotate_khr_spec_const(%val: f32, %delta: i32) -> f32 "None" {
+    %size = spirv.mlir.referenceof @cluster_size : i32
+    // CHECK: %{{.+}} = spirv.GroupNonUniformRotateKHR <Workgroup> %{{.+}} : f32, i32, i32 -> f32
+    %0 = spirv.GroupNonUniformRotateKHR <Workgroup> %val, %delta, cluster_size(%size) : f32, i32, i32 -> f32
+    spirv.ReturnValue %0 : f32
+  }
+}
+
+// -----
+
 func.func @group_non_uniform_rotate_khr(%val: f32, %delta: i32) -> f32 {
   %four = spirv.Constant 4 : i32
   // expected-error @+1 {{execution_scope must be 'Workgroup' or 'Subgroup'}}
@@ -797,23 +830,6 @@ func.func @group_non_uniform_rotate_khr(%val: f32, %delta: i32) -> f32 {
   %four = spirv.Constant 4 : si32
   // expected-error @+1 {{op operand #2 must be 8/16/32/64-bit signless/unsigned integer, but got 'si32'}}
   %0 = spirv.GroupNonUniformRotateKHR <Subgroup> %val, %delta, cluster_size(%four) : f32, i32, si32 -> f32
-  return %0: f32
-}
-
-// -----
-
-func.func @group_non_uniform_rotate_khr(%val: f32, %delta: i32, %four: i32) -> f32 {
-  // expected-error @+1 {{cluster size operand must come from a constant op}}
-  %0 = spirv.GroupNonUniformRotateKHR <Subgroup> %val, %delta, cluster_size(%four) : f32, i32, i32 -> f32
-  return %0: f32
-}
-
-// -----
-
-func.func @group_non_uniform_rotate_khr(%val: f32, %delta: i32) -> f32 {
-  %five = spirv.Constant 5 : i32
-  // expected-error @+1 {{cluster size operand must be a power of two}}
-  %0 = spirv.GroupNonUniformRotateKHR <Subgroup> %val, %delta, cluster_size(%five) : f32, i32, i32 -> f32
   return %0: f32
 }
 
@@ -999,4 +1015,64 @@ func.func @group_non_uniform_ballot_bit_count_wrong_result_sign(%value: vector<4
   // expected-error @+1 {{result #0 must be 8/16/32/64-bit signless/unsigned integer, but got 'si32'}}
   %0 = spirv.GroupNonUniformBallotBitCount <Subgroup> <InclusiveScan> %value : vector<4xi32> -> si32
   return %0: si32
+}
+
+// -----
+
+//===----------------------------------------------------------------------===//
+// spirv.GroupNonUniformBallotBitExtract
+//===----------------------------------------------------------------------===//
+
+func.func @group_non_uniform_ballot_bit_extract(%value : vector<4xi32>, %index : i32) -> i1 {
+  // CHECK: {{%.*}} = spirv.GroupNonUniformBallotBitExtract <Subgroup> {{%.*}}, {{%.*}} : vector<4xi32>, i32 -> i1
+  %0 = spirv.GroupNonUniformBallotBitExtract <Subgroup> %value, %index : vector<4xi32>, i32 -> i1
+  return %0 : i1
+}
+
+// -----
+
+func.func @group_non_uniform_ballot_bit_extract_unisgned(%value : vector<4xi32>, %index : ui32) -> i1 {
+  // CHECK: {{%.*}} = spirv.GroupNonUniformBallotBitExtract <Subgroup> {{%.*}}, {{%.*}} : vector<4xi32>, ui32 -> i1
+  %0 = spirv.GroupNonUniformBallotBitExtract <Subgroup> %value, %index : vector<4xi32>, ui32 -> i1
+  return %0 : i1
+}
+
+// -----
+
+func.func @group_non_uniform_ballot_bit_extract_wrong_scope(%value : vector<4xi32>, %index : i32) -> i1 {
+  // expected-error @+1 {{execution_scope must be 'Subgroup'}}
+  %0 = spirv.GroupNonUniformBallotBitExtract <Workgroup> %value, %index : vector<4xi32>, i32 -> i1
+  return %0 : i1
+}
+
+// -----
+
+func.func @group_non_uniform_ballot_bit_extract_wrong_value_len(%value : vector<3xi32>, %index : i32) -> i1 {
+  // expected-error @+1 {{operand #0 must be vector of 32-bit integer values of length 4 of ranks 1, but got 'vector<3xi32>'}}
+  %0 = spirv.GroupNonUniformBallotBitExtract <Subgroup> %value, %index : vector<3xi32>, i32 -> i1
+  return %0 : i1
+}
+
+// -----
+
+func.func @group_non_uniform_ballot_bit_extract_wrong_value_type(%value : vector<4xi8>, %index : i32) -> i1 {
+  // expected-error @+1 {{operand #0 must be vector of 32-bit integer values of length 4 of ranks 1, but got 'vector<4xi8>'}}
+  %0 = spirv.GroupNonUniformBallotBitExtract <Subgroup> %value, %index : vector<4xi8>, i32 -> i1
+  return %0 : i1
+}
+
+// -----
+
+func.func @group_non_uniform_ballot_bit_extract_wrong_index_sign(%value : vector<4xi32>, %index : si32) -> i1 {
+  // expected-error @+1 {{operand #1 must be 8/16/32/64-bit signless/unsigned integer, but got 'si32'}}
+  %0 = spirv.GroupNonUniformBallotBitExtract <Subgroup> %value, %index : vector<4xi32>, si32 -> i1
+  return %0 : i1
+}
+
+// -----
+
+func.func @group_non_uniform_ballot_bit_extract_wrong_result_type(%value : vector<4xi32>, %index : i32) -> i32 {
+  // expected-error @+1 {{op result #0 must be bool, but got 'i32'}}
+  %0 = spirv.GroupNonUniformBallotBitExtract <Subgroup> %value, %index : vector<4xi32>, i32 -> i32
+  return %0 : i32
 }

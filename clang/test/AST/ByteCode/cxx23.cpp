@@ -655,7 +655,7 @@ namespace BrokenContinueLabel {
   bar: {} // all-note {{here}}
   bar: // all-error {{redefinition of label 'bar'}}
     for (;;) {
-      continue bar; // all-error {{only supported in C2y}}
+      continue bar; // all-warning {{named 'continue' statement is a C++2d extension}}
     }
     return 0;
   }
@@ -702,4 +702,50 @@ namespace InvalidRecord {
 
   static_assert(foo(B{1, 2, 3}), "");
 }
+
+namespace WithinLifetime {
+  struct S {};
+  constexpr int f(int n) {
+    S *s = new S[n]; // all-note {{declared here}}
+    if (__builtin_is_within_lifetime(s)) { // all-error {{call to consteval function '__builtin_is_within_lifetime' is not a constant expression}} \
+                                           // all-note {{read of non-constexpr variable 's' is not allowed in a constant expression}}
+    }
+  } // all-note {{control reached end of constexpr function}}
+  static_assert(f(42), ""); // all-error {{not an integral constant expression}} \
+                            // all-note {{in call to}}
+}
+
+namespace InvalidDeclInIsTrivialMemoryOperation {
+  struct A { // all-note {{definition}}
+    A((B)); // all-error {{field has incomplete type}}
+    struct B {
+    } b;
+  };
+  constexpr int foo() {
+    A a, b;
+    b = a;
+  }
+  static_assert(foo(), ""); // all-error {{not an integral constant expression}}
+}
+
 #endif
+
+namespace CheckRange {
+  struct S {};
+
+  struct I {
+    S s;
+    int n = 42;
+  };
+
+  constexpr void foo(I *i1, I *i2) { *i2 = *i1; } // all-note {{member call on dereferenced one-past-the-end pointer}}
+
+  consteval unsigned bar() {
+    I i[]{{{}, 1}};
+    foo(i, i + 1); // all-note {{in call to}}
+    return 1;
+  }
+
+  static_assert(bar(), ""); // all-error {{not an integral constant expression}} \
+                            // all-note {{in call to}}
+}

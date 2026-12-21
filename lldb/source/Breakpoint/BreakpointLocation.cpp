@@ -249,7 +249,7 @@ bool BreakpointLocation::ConditionSaysStop(ExecutionContext &exe_ctx,
     if (lex_or_err) {
       // Parse the expression.
       auto tree_or_error = dil::DILParser::Parse(
-          condition.GetText(), std::move(*lex_or_err), exe_ctx.GetFrameRef(),
+          exe_ctx, condition.GetText(), std::move(*lex_or_err),
           lldb::eNoDynamicValues, eDILModeFull);
       if (tree_or_error) {
         m_dil_expr_tree = std::move(*tree_or_error);
@@ -270,9 +270,8 @@ bool BreakpointLocation::ConditionSaysStop(ExecutionContext &exe_ctx,
   // If the expression was parsed successfully, it can be evaluated separately
   // at every breakpoint location hit without having to parse it again.
   if (m_dil_expr_tree) {
-    dil::Interpreter interpreter(exe_ctx.GetTargetSP(), condition.GetText(),
-                                 exe_ctx.GetFrameRef(), lldb::eNoDynamicValues,
-                                 0);
+    dil::Interpreter interpreter(exe_ctx, condition.GetText(),
+                                 lldb::eNoDynamicValues, 0);
     // Evaluate the expression by DIL.
     auto valobj_or_error = interpreter.EvaluateTree(m_dil_expr_tree);
     if (valobj_or_error) {
@@ -567,6 +566,10 @@ llvm::Error BreakpointLocation::ResolveBreakpointSite() {
   if (m_bp_site_sp || IsFacade())
     return llvm::Error::success();
 
+  // A disabled location must not own a site.
+  if (!IsEnabled())
+    return llvm::Error::success();
+
   Process *process = m_owner.GetTarget().GetProcessSP().get();
   if (process == nullptr)
     return llvm::createStringError("no process");
@@ -744,7 +747,8 @@ void BreakpointLocation::GetDescription(Stream *s,
 
     if (IsIndirect() && m_bp_site_sp) {
       Address resolved_address;
-      resolved_address.SetLoadAddress(m_bp_site_sp->GetLoadAddress(), target);
+      resolved_address.SetLoadAddress(m_bp_site_sp->GetProcessAddress(),
+                                      target);
       const Symbol *resolved_symbol =
           resolved_address.CalculateSymbolContextSymbol();
       if (resolved_symbol) {

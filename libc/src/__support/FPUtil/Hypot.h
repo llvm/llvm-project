@@ -1,23 +1,32 @@
-//===-- Implementation of hypotf function ---------------------------------===//
+//===----------------------------------------------------------------------===//
 //
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 // See https://llvm.org/LICENSE.txt for license information.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 //
 //===----------------------------------------------------------------------===//
+///
+/// \file
+/// Correctly rounded IEEE 754 hypot implementation.
+///
+//===----------------------------------------------------------------------===//
 
 #ifndef LLVM_LIBC_SRC___SUPPORT_FPUTIL_HYPOT_H
 #define LLVM_LIBC_SRC___SUPPORT_FPUTIL_HYPOT_H
 
+#include "hdr/fenv_macros.h"
+#include "hdr/stdint_proxy.h"
 #include "src/__support/CPP/bit.h"
 #include "src/__support/CPP/type_traits.h"
-#include "src/__support/FPUtil/BasicOperations.h"
 #include "src/__support/FPUtil/FEnvImpl.h"
 #include "src/__support/FPUtil/FPBits.h"
 #include "src/__support/FPUtil/cast.h"
+#include "src/__support/FPUtil/except_value_utils.h"
 #include "src/__support/FPUtil/rounding_mode.h"
-#include "src/__support/common.h"
+#include "src/__support/macros/attributes.h"
 #include "src/__support/macros/config.h"
+#include "src/__support/macros/optimization.h"
+#include "src/__support/macros/properties/types.h"
 #include "src/__support/uint128.h"
 
 namespace LIBC_NAMESPACE_DECL {
@@ -104,8 +113,9 @@ template <> struct DoubleLength<uint64_t> {
 //   - HYPOT(x, y) is +Inf if x or y is +Inf or -Inf; else
 //   - HYPOT(x, y) is NaN if x or y is NaN.
 //
-template <typename T, cpp::enable_if_t<cpp::is_floating_point_v<T>, int> = 0>
-LIBC_INLINE T hypot(T x, T y) {
+template <typename T, bool UnderflowAfterRounding = UNDERFLOW_AFTER_ROUNDING,
+          cpp::enable_if_t<cpp::is_floating_point_v<T>, int> = 0>
+LIBC_INLINE constexpr T hypot(T x, T y) {
   using FPBits_t = FPBits<T>;
   using StorageType = typename FPBits<T>::StorageType;
   using DStorageType = typename DoubleLength<StorageType>::Type;
@@ -150,8 +160,8 @@ LIBC_INLINE T hypot(T x, T y) {
   uint64_t out_exp = a_exp;
   StorageType a_mant = a_bits.get_mantissa();
   StorageType b_mant = b_bits.get_mantissa();
-  DStorageType a_mant_sq, b_mant_sq;
-  bool sticky_bits;
+  DStorageType a_mant_sq{}, b_mant_sq{};
+  bool sticky_bits{};
 
   // Add an extra bit to simplify the final rounding bit computation.
   constexpr StorageType ONE = StorageType(1) << (FPBits_t::FRACTION_LEN + 1);
@@ -159,8 +169,8 @@ LIBC_INLINE T hypot(T x, T y) {
   a_mant <<= 1;
   b_mant <<= 1;
 
-  StorageType leading_one;
-  int y_mant_width;
+  StorageType leading_one{};
+  int y_mant_width{};
   if (a_exp != 0) {
     leading_one = ONE;
     a_mant |= ONE;
@@ -198,17 +208,8 @@ LIBC_INLINE T hypot(T x, T y) {
       sticky_bits = sticky_bits || ((sum & 0x3U) != 0);
       sum >>= 2;
       ++out_exp;
-      if (out_exp >= FPBits_t::MAX_BIASED_EXPONENT) {
-        fputil::raise_except_if_required(FE_OVERFLOW | FE_INEXACT);
-#ifndef LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
-        if (int round_mode = quick_get_round();
-            round_mode == FE_TONEAREST || round_mode == FE_UPWARD)
-          return FPBits_t::inf().get_val();
-        return FPBits_t::max_normal().get_val();
-#else
-        return FPBits_t::inf().get_val();
-#endif // LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
-      }
+      if (out_exp >= FPBits_t::MAX_BIASED_EXPONENT)
+        return set_overflow<T>();
     } else {
       // For denormal result, we simply move the leading bit of the result to
       // the left by 1.
@@ -235,58 +236,69 @@ LIBC_INLINE T hypot(T x, T y) {
 
   bool round_bit = y_new & StorageType(1);
   bool lsb = y_new & StorageType(2);
-
-  if ((out_exp == 0) && (round_bit || sticky_bits || (r != 0)))
-    fputil::raise_except_if_required(FE_UNDERFLOW | FE_INEXACT);
+  bool inexact = round_bit || sticky_bits || (r != 0);
 
   if (y_new >= ONE) {
     y_new -= ONE;
-
-    if (out_exp == 0) {
+    if (out_exp == 0)
       out_exp = 1;
-    }
   }
 
   y_new >>= 1;
 
 #ifdef LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
-  // Round to the nearest, tie to even.
+  // Round to nearest, ties to even.
   if (round_bit && (lsb || sticky_bits || (r != 0)))
     ++y_new;
-  if (y_new >= (ONE >> 1)) {
-    y_new -= ONE >> 1;
-    ++out_exp;
-    if (out_exp >= FPBits_t::MAX_BIASED_EXPONENT) {
-      fputil::raise_except_if_required(FE_OVERFLOW | FE_INEXACT);
-      return FPBits_t::inf().get_val();
-    }
-  }
 #else
-  // Round to the nearest, tie to even.
   int round_mode = quick_get_round();
   switch (round_mode) {
   case FE_TONEAREST:
-    // Round to nearest, ties to even
+    // Round to nearest, ties to even.
     if (round_bit && (lsb || sticky_bits || (r != 0)))
       ++y_new;
     break;
   case FE_UPWARD:
-    if (round_bit || sticky_bits || (r != 0))
+    if (inexact)
       ++y_new;
     break;
+  }
+#endif // LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
+
+  if ((out_exp == 0) && inexact) {
+    bool underflow = true;
+    // IEEE 754 after-rounding tininess at min_normal: when out_exp == 0,
+    // sum = y_full^2 + r is exact and ONE represents min_normal in p-bit
+    // unbounded precision, so p-bit rounding reaches min_normal iff
+    // y_full == ONE - 1 (y_new == ONE >> 1 and round_bit == 1) and rounding
+    // carries up by 1:
+    // - FE_TONEAREST: sqrt(sum) >= ONE - 1/2 (tie rounds to even ONE), i.e.,
+    //   sum >= (ONE - 1)^2 + ONE - 3/4, so integer r >= ONE.
+    // - FE_UPWARD: sqrt(sum) > ONE - 1, i.e., r > 0 || sticky_bits.
+    if constexpr (UnderflowAfterRounding) {
+      if (y_new == (ONE >> 1) && round_bit) {
+#ifdef LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
+        underflow = (r < ONE);
+#else
+        underflow = (round_mode == FE_TONEAREST) ? (r < ONE)
+                                                 : ((r == 0) && !sticky_bits);
+#endif // LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
+      }
+    }
+    if (underflow)
+      raise_underflow_except_if_required<T>();
+    else
+      raise_except_if_required(FE_INEXACT);
+  } else if (inexact) {
+    raise_except_if_required(FE_INEXACT);
   }
 
   if (y_new >= (ONE >> 1)) {
     y_new -= ONE >> 1;
     ++out_exp;
-    if (out_exp >= FPBits_t::MAX_BIASED_EXPONENT) {
-      fputil::raise_except_if_required(FE_OVERFLOW | FE_INEXACT);
-      if (round_mode == FE_TONEAREST || round_mode == FE_UPWARD)
-        return FPBits_t::inf().get_val();
-      return FPBits_t::max_normal().get_val();
-    }
+    if (out_exp >= FPBits_t::MAX_BIASED_EXPONENT)
+      return set_overflow<T>();
   }
-#endif // LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
 
   y_new |= static_cast<StorageType>(out_exp) << FPBits_t::FRACTION_LEN;
 
