@@ -57,8 +57,8 @@ LIBC_INLINE LIBC_CONSTEXPR_DEFAULT float roundf(float x) {
        defined(LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY))))
   if (cpp::is_constant_evaluated())
     return fputil::round(x);
-  else
-    return __builtin_roundf(x);
+
+  return __builtin_roundf(x);
 #else
   return fputil::round(x);
 #endif

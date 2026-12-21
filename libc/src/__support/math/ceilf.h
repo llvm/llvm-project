@@ -20,8 +20,8 @@ LIBC_INLINE LIBC_CONSTEXPR_DEFAULT float ceilf(float x) {
 #if defined(__LIBC_USE_BUILTIN_CEIL_FLOOR_RINT_TRUNC)
   if (cpp::is_constant_evaluated())
     return fputil::ceil(x);
-  else
-    return __builtin_ceilf(x);
+
+  return __builtin_ceilf(x);
 #else
   return fputil::ceil(x);
 #endif

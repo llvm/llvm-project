@@ -20,8 +20,8 @@ LIBC_INLINE LIBC_CONSTEXPR_DEFAULT float floorf(float x) {
 #if defined(__LIBC_USE_BUILTIN_CEIL_FLOOR_RINT_TRUNC)
   if (cpp::is_constant_evaluated())
     return fputil::floor(x);
-  else
-    return __builtin_floorf(x);
+
+  return __builtin_floorf(x);
 #else
   return fputil::floor(x);
 #endif

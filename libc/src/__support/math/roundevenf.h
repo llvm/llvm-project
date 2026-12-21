@@ -20,8 +20,8 @@ LIBC_INLINE LIBC_CONSTEXPR_DEFAULT float roundevenf(float x) {
 #if defined(__LIBC_USE_BUILTIN_ROUNDEVEN)
   if (cpp::is_constant_evaluated())
     return fputil::round_using_specific_rounding_mode(x, FP_INT_TONEAREST);
-  else
-    return __builtin_roundevenf(x);
+
+  return __builtin_roundevenf(x);
 #else
   return fputil::round_using_specific_rounding_mode(x, FP_INT_TONEAREST);
 #endif

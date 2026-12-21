@@ -27,8 +27,8 @@ LIBC_INLINE LIBC_CONSTEXPR_DEFAULT float16 truncf16(float16 x) {
     defined(LIBC_TARGET_CPU_HAS_FAST_FLOAT16_OPS)
   if (cpp::is_constant_evaluated())
     return fputil::trunc(x);
-  else
-    return fputil::cast<float16>(__builtin_truncf(x));
+
+  return fputil::cast<float16>(__builtin_truncf(x));
 #else
   return fputil::trunc(x);
 #endif

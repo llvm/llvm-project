@@ -20,8 +20,8 @@ LIBC_INLINE LIBC_CONSTEXPR_DEFAULT float truncf(float x) {
 #if defined(__LIBC_USE_BUILTIN_CEIL_FLOOR_RINT_TRUNC)
   if (cpp::is_constant_evaluated())
     return fputil::trunc(x);
-  else
-    return __builtin_truncf(x);
+
+  return __builtin_truncf(x);
 #else
   return fputil::trunc(x);
 #endif

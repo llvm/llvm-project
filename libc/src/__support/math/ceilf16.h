@@ -27,8 +27,8 @@ LIBC_INLINE LIBC_CONSTEXPR_DEFAULT float16 ceilf16(float16 x) {
     defined(LIBC_TARGET_CPU_HAS_FAST_FLOAT16_OPS)
   if (cpp::is_constant_evaluated())
     return fputil::ceil(x);
-  else
-    return fputil::cast<float16>(__builtin_ceilf(x));
+
+  return fputil::cast<float16>(__builtin_ceilf(x));
 #else
   return fputil::ceil(x);
 #endif

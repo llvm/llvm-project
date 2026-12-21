@@ -27,8 +27,8 @@ LIBC_INLINE LIBC_CONSTEXPR_DEFAULT float16 rintf16(float16 x) {
     defined(LIBC_TARGET_CPU_HAS_FAST_FLOAT16_OPS)
   if (cpp::is_constant_evaluated())
     return fputil::round_using_current_rounding_mode(x);
-  else
-    return fputil::cast<float16>(__builtin_rintf(x));
+
+  return fputil::cast<float16>(__builtin_rintf(x));
 #else
   return fputil::round_using_current_rounding_mode(x);
 #endif

@@ -20,8 +20,8 @@ LIBC_INLINE LIBC_CONSTEXPR_DEFAULT double rint(double x) {
 #if defined(__LIBC_USE_BUILTIN_CEIL_FLOOR_RINT_TRUNC)
   if (cpp::is_constant_evaluated())
     return fputil::round_using_current_rounding_mode(x);
-  else
-    return __builtin_rint(x);
+
+  return __builtin_rint(x);
 #else
   return fputil::round_using_current_rounding_mode(x);
 #endif

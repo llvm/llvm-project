@@ -21,8 +21,8 @@ LIBC_INLINE LIBC_CONSTEXPR_DEFAULT int isnan(double x) {
 #if defined(__LIBC_USE_BUILTIN_ISNAN)
   if (cpp::is_constant_evaluated())
     return fputil::FPBits<double>(x).is_nan();
-  else
-    return __builtin_isnan(x);
+
+  return __builtin_isnan(x);
 #else
   return fputil::FPBits<double>(x).is_nan();
 #endif

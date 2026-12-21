@@ -27,8 +27,8 @@ LIBC_INLINE LIBC_CONSTEXPR_DEFAULT float16 roundevenf16(float16 x) {
     defined(LIBC_TARGET_CPU_HAS_FAST_FLOAT16_OPS)
   if (cpp::is_constant_evaluated())
     return fputil::round_using_specific_rounding_mode(x, FP_INT_TONEAREST);
-  else
-    return fputil::cast<float16>(__builtin_roundevenf(x));
+
+  return fputil::cast<float16>(__builtin_roundevenf(x));
 #else
   return fputil::round_using_specific_rounding_mode(x, FP_INT_TONEAREST);
 #endif

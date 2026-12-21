@@ -24,8 +24,8 @@ LIBC_INLINE LIBC_CONSTEXPR_DEFAULT float16 copysignf16(float16 x, float16 y) {
 #if defined(__LIBC_MISC_MATH_BASIC_OPS_OPT)
   if (cpp::is_constant_evaluated())
     return fputil::copysign(x, y);
-  else
-    return __builtin_copysignf16(x, y);
+
+  return __builtin_copysignf16(x, y);
 #else
   return fputil::copysign(x, y);
 #endif
