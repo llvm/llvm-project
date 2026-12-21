@@ -154,3 +154,106 @@ merge:
   store <4 x i16> %v3, ptr %dst, align 1
   ret void
 }
+
+; The element size for the offset order also works with full i32 lanes.
+define void @pack_i32(i1 %read_data, ptr %src, ptr %dst) {
+; CHECK-LABEL: define void @pack_i32(
+; CHECK-SAME: i1 [[READ_DATA:%.*]], ptr [[SRC:%.*]], ptr [[DST:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*]]:
+; CHECK-NEXT:    br i1 [[READ_DATA]], label %[[READ:.*]], label %[[MERGE:.*]]
+; CHECK:       [[READ]]:
+; CHECK-NEXT:    [[TMP0:%.*]] = load <2 x i32>, ptr [[SRC]], align 1
+; CHECK-NEXT:    [[SRC2:%.*]] = getelementptr inbounds i32, ptr [[SRC]], i64 2
+; CHECK-NEXT:    [[TMP1:%.*]] = load <2 x i32>, ptr [[SRC2]], align 1
+; CHECK-NEXT:    br label %[[MERGE]]
+; CHECK:       [[MERGE]]:
+; CHECK-NEXT:    [[TMP2:%.*]] = phi <2 x i32> [ zeroinitializer, %[[ENTRY]] ], [ [[TMP0]], %[[READ]] ]
+; CHECK-NEXT:    [[TMP3:%.*]] = phi <2 x i32> [ zeroinitializer, %[[ENTRY]] ], [ [[TMP1]], %[[READ]] ]
+; CHECK-NEXT:    [[TMP4:%.*]] = shufflevector <2 x i32> [[TMP2]], <2 x i32> poison, <4 x i32> <i32 0, i32 1, i32 poison, i32 poison>
+; CHECK-NEXT:    [[TMP5:%.*]] = shufflevector <2 x i32> [[TMP3]], <2 x i32> poison, <4 x i32> <i32 0, i32 1, i32 poison, i32 poison>
+; CHECK-NEXT:    [[TMP6:%.*]] = shufflevector <2 x i32> [[TMP2]], <2 x i32> [[TMP3]], <4 x i32> <i32 0, i32 1, i32 2, i32 3>
+; CHECK-NEXT:    store <4 x i32> [[TMP6]], ptr [[DST]], align 1
+; CHECK-NEXT:    ret void
+;
+entry:
+  br i1 %read_data, label %read, label %merge
+
+read:
+  %x0 = load i32, ptr %src, align 1
+  %src1 = getelementptr inbounds i32, ptr %src, i64 1
+  %x1 = load i32, ptr %src1, align 1
+  %src2 = getelementptr inbounds i32, ptr %src, i64 2
+  %x2 = load i32, ptr %src2, align 1
+  %src3 = getelementptr inbounds i32, ptr %src, i64 3
+  %x3 = load i32, ptr %src3, align 1
+  br label %merge
+
+merge:
+  %p1 = phi i32 [ 0, %entry ], [ %x1, %read ]
+  %p2 = phi i32 [ 0, %entry ], [ %x2, %read ]
+  %p3 = phi i32 [ 0, %entry ], [ %x3, %read ]
+  %p0 = phi i32 [ 0, %entry ], [ %x0, %read ]
+  %v0 = insertelement <4 x i32> poison, i32 %p0, i32 0
+  %v1 = insertelement <4 x i32> %v0, i32 %p1, i32 1
+  %v2 = insertelement <4 x i32> %v1, i32 %p2, i32 2
+  %v3 = insertelement <4 x i32> %v2, i32 %p3, i32 3
+  store <4 x i32> %v3, ptr %dst, align 1
+  ret void
+}
+
+; A third constant incoming edge does not constrain load address order.
+define void @pack_three_predecessors(i2 %branch, ptr %src, ptr %dst) {
+; CHECK-LABEL: define void @pack_three_predecessors(
+; CHECK-SAME: i2 [[BRANCH:%.*]], ptr [[SRC:%.*]], ptr [[DST:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*]]:
+; CHECK-NEXT:    switch i2 [[BRANCH]], label %[[MERGE:.*]] [
+; CHECK-NEXT:      i2 0, label %[[READ:.*]]
+; CHECK-NEXT:      i2 1, label %[[OTHER:.*]]
+; CHECK-NEXT:    ]
+; CHECK:       [[OTHER]]:
+; CHECK-NEXT:    br label %[[MERGE]]
+; CHECK:       [[READ]]:
+; CHECK-NEXT:    [[TMP0:%.*]] = load <2 x i16>, ptr [[SRC]], align 2
+; CHECK-NEXT:    [[SRC2:%.*]] = getelementptr inbounds i16, ptr [[SRC]], i64 2
+; CHECK-NEXT:    [[TMP1:%.*]] = load <2 x i16>, ptr [[SRC2]], align 2
+; CHECK-NEXT:    br label %[[MERGE]]
+; CHECK:       [[MERGE]]:
+; CHECK-NEXT:    [[TMP2:%.*]] = phi <2 x i16> [ zeroinitializer, %[[ENTRY]] ], [ splat (i16 1), %[[OTHER]] ], [ [[TMP0]], %[[READ]] ]
+; CHECK-NEXT:    [[TMP3:%.*]] = phi <2 x i16> [ zeroinitializer, %[[ENTRY]] ], [ splat (i16 1), %[[OTHER]] ], [ [[TMP1]], %[[READ]] ]
+; CHECK-NEXT:    [[TMP4:%.*]] = shufflevector <2 x i16> [[TMP2]], <2 x i16> poison, <4 x i32> <i32 0, i32 1, i32 poison, i32 poison>
+; CHECK-NEXT:    [[TMP5:%.*]] = shufflevector <2 x i16> [[TMP3]], <2 x i16> poison, <4 x i32> <i32 0, i32 1, i32 poison, i32 poison>
+; CHECK-NEXT:    [[TMP6:%.*]] = shufflevector <2 x i16> [[TMP2]], <2 x i16> [[TMP3]], <4 x i32> <i32 0, i32 1, i32 2, i32 3>
+; CHECK-NEXT:    store <4 x i16> [[TMP6]], ptr [[DST]], align 2
+; CHECK-NEXT:    ret void
+;
+entry:
+  switch i2 %branch, label %merge [
+  i2 0, label %read
+  i2 1, label %other
+  ]
+
+other:
+  br label %merge
+
+read:
+  %x0 = load i16, ptr %src, align 2
+  %src1 = getelementptr inbounds i16, ptr %src, i64 1
+  %x1 = load i16, ptr %src1, align 2
+  %src2 = getelementptr inbounds i16, ptr %src, i64 2
+  %x2 = load i16, ptr %src2, align 2
+  %src3 = getelementptr inbounds i16, ptr %src, i64 3
+  %x3 = load i16, ptr %src3, align 2
+  br label %merge
+
+merge:
+  %p1 = phi i16 [ 0, %entry ], [ 1, %other ], [ %x1, %read ]
+  %p2 = phi i16 [ 0, %entry ], [ 1, %other ], [ %x2, %read ]
+  %p3 = phi i16 [ 0, %entry ], [ 1, %other ], [ %x3, %read ]
+  %p0 = phi i16 [ 0, %entry ], [ 1, %other ], [ %x0, %read ]
+  %v0 = insertelement <4 x i16> poison, i16 %p0, i32 0
+  %v1 = insertelement <4 x i16> %v0, i16 %p1, i32 1
+  %v2 = insertelement <4 x i16> %v1, i16 %p2, i32 2
+  %v3 = insertelement <4 x i16> %v2, i16 %p3, i32 3
+  store <4 x i16> %v3, ptr %dst, align 2
+  ret void
+}

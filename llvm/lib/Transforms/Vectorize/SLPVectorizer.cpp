@@ -2116,8 +2116,9 @@ public:
                                  StrictCheck, CheckType);
   }
 
-  using PHILoadOrder = SmallDenseMap<Value *, unsigned, 8>;
-  PHILoadOrder getPHILoadOrder(ArrayRef<Value *> Phis) const;
+  using PHILoadSortKeys =
+      SmallDenseMap<Value *, std::pair<unsigned, int64_t>, 8>;
+  PHILoadSortKeys getPHILoadSortKeys(ArrayRef<Value *> Phis) const;
 
   /// Returns the cached analyses results, shared by all the trees built for
   /// the function.
@@ -7119,50 +7120,73 @@ BoUpSLP::findPartiallyOrderedLoads(const BoUpSLP::TreeEntry &TE) {
   return std::nullopt;
 }
 
-// Assign a fixed key to each PHI fed by a consecutive run of loads. Comparing
-// pointers pairwise would make an unrelated pointer tie with two ordered ones.
-BoUpSLP::PHILoadOrder BoUpSLP::getPHILoadOrder(ArrayRef<Value *> Phis) const {
+// Give PHIs with consecutive loads comparable (group, offset) keys. Group
+// numbers follow encounter order so unrelated pointers have a consistent
+// order without comparing their offsets.
+BoUpSLP::PHILoadSortKeys
+BoUpSLP::getPHILoadSortKeys(ArrayRef<Value *> Phis) const {
   using LoadGroup = std::tuple<BasicBlock *, Type *, Value *, unsigned>;
-  SmallMapVector<LoadGroup, SmallVector<std::pair<int64_t, Value *>, 4>, 4>
+  SmallMapVector<LoadGroup, SmallVector<std::pair<int64_t, PHINode *>, 4>, 4>
       Groups;
-  for (Value *V : Phis) {
-    auto *Phi = dyn_cast<PHINode>(V);
-    Type *Ty = V->getType();
-    if (!Phi || Phi->getNumIncomingValues() != 2 ||
-        (!Ty->isIntegerTy(8) && !Ty->isIntegerTy(16)))
-      continue;
-    unsigned I = isa<Constant>(Phi->getIncomingValue(0)) ? 1 : 0;
-    auto *LI = dyn_cast<LoadInst>(Phi->getIncomingValue(I));
-    if (!LI || !LI->isSimple() || LI->getParent() != Phi->getIncomingBlock(I) ||
-        !isa<Constant>(Phi->getIncomingValue(1 - I)))
+  for (PHINode *Phi : make_isa_range<PHINode>(Phis)) {
+    // Use the single incoming load when the other edges have constant values
+    // and therefore do not impose a competing memory order.
+    LoadInst *Load = nullptr;
+    for (auto [I, V] : enumerate(Phi->incoming_values())) {
+      if (isa<Constant>(V))
+        continue;
+      auto *LI = dyn_cast<LoadInst>(V);
+      if (Load || !LI || !LI->isSimple() ||
+          LI->getParent() != Phi->getIncomingBlock(I)) {
+        Load = nullptr;
+        break;
+      }
+      Load = LI;
+    }
+    if (!Load)
       continue;
 
     int64_t Offset;
-    Value *Base =
-        GetPointerBaseWithConstantOffset(LI->getPointerOperand(), Offset, *DL);
-    Groups[{LI->getParent(), Ty, Base, LI->getPointerAddressSpace()}]
+    Value *Base = GetPointerBaseWithConstantOffset(Load->getPointerOperand(),
+                                                   Offset, *DL);
+    Groups[{Load->getParent(), Phi->getType(), Base,
+            Load->getPointerAddressSpace()}]
         .emplace_back(Offset, Phi);
   }
 
-  PHILoadOrder Order;
-  // Visit groups in encounter order. Leave gaps and duplicate addresses to
-  // the existing PHI ordering.
-  for (auto &Group : Groups) {
-    auto &Loads = Group.second;
+  PHILoadSortKeys Keys;
+  unsigned GroupNumber = 0;
+  for (const auto &Group : Groups) {
+    const auto &Loads = Group.second;
     if (Loads.size() < 2)
       continue;
-    llvm::sort(Loads, llvm::less_first());
-    uint64_t Size = DL->getTypeStoreSize(Loads.front().second->getType());
-    if (llvm::any_of(enumerate(Loads), [&](const auto &P) {
-          return uint64_t(P.value().first) - uint64_t(Loads.front().first) !=
-                 P.index() * Size;
+    TypeSize Size = DL->getTypeStoreSize(Loads.front().second->getType());
+    if (Size.isScalable() || Size.isZero())
+      continue;
+
+    // A consecutive run fills each element-sized position exactly once.
+    const int64_t FirstOffset =
+        llvm::min_element(Loads, llvm::less_first())->first;
+    const uint64_t Stride = Size.getFixedValue();
+    SmallBitVector UsedPositions(Loads.size());
+    if (llvm::any_of(Loads, [&](const auto &Load) {
+          const uint64_t Distance =
+              uint64_t(Load.first) - uint64_t(FirstOffset);
+          const uint64_t Position = Distance / Stride;
+          if (Distance % Stride != 0 || Position >= Loads.size() ||
+              UsedPositions.test(Position))
+            return true;
+          UsedPositions.set(Position);
+          return false;
         }))
       continue;
-    // Rank zero is reserved for PHIs with no address preference.
-    for (Value *Phi : llvm::make_second_range(Loads))
-      Order.try_emplace(Phi, Order.size() + 1);
+
+    // The default key for PHIs without a preference has group number zero.
+    ++GroupNumber;
+    for (auto [Offset, Phi] : Loads)
+      Keys.try_emplace(Phi, GroupNumber, Offset);
   }
-  return Order;
+  return Keys;
 }
 
 std::optional<BoUpSLP::OrdersType>
@@ -7368,7 +7392,7 @@ BoUpSLP::getReorderingData(const TreeEntry &TE, bool TopToBottom,
              "Different nodes should have different DFS numbers");
       return NodeA->getDFSNumIn() < NodeB->getDFSNumIn();
     };
-    PHILoadOrder LoadOrder = getPHILoadOrder(TE.Scalars);
+    PHILoadSortKeys LoadKeys = getPHILoadSortKeys(TE.Scalars);
     auto PHICompare = [&](unsigned I1, unsigned I2) {
       Value *V1 = TE.Scalars[I1];
       Value *V2 = TE.Scalars[I2];
@@ -7435,7 +7459,7 @@ BoUpSLP::getReorderingData(const TreeEntry &TE, bool TopToBottom,
       }
       // Preserve the order imposed by vector users. Otherwise prefer
       // the same load order used to choose PHI bundles.
-      return !LoadOrder.empty() && LoadOrder.lookup(V1) < LoadOrder.lookup(V2);
+      return LoadKeys.lookup(V1) < LoadKeys.lookup(V2);
     };
     OrdersType Phis(TE.Scalars.size());
     std::iota(Phis.begin(), Phis.end(), 0);
@@ -38914,8 +38938,8 @@ bool SLPVectorizerPass::vectorizeChainsInBlock(
   // node. Allows better to identify the chains that can be vectorized in the
   // better way.
   DenseMap<Value *, SmallVector<Value *, 4>> PHIToOpcodes;
-  BoUpSLP::PHILoadOrder LoadOrder;
-  auto PHICompare = [this, &PHIToOpcodes, &R, &LoadOrder](
+  BoUpSLP::PHILoadSortKeys LoadKeys;
+  auto PHICompare = [this, &PHIToOpcodes, &R, &LoadKeys](
                         Value *V1, Value *V2, bool PrefixFirst = false) {
     assert(isValidElementType(V1->getType(), Opts->slp_revec) &&
            isValidElementType(V2->getType(), Opts->slp_revec) &&
@@ -39050,7 +39074,7 @@ bool SLPVectorizerPass::vectorizeChainsInBlock(
     }
     if (Opcodes1.size() != Opcodes2.size())
       return Opcodes1.size() < Opcodes2.size();
-    return !LoadOrder.empty() && LoadOrder.lookup(V1) < LoadOrder.lookup(V2);
+    return LoadKeys.lookup(V1) < LoadKeys.lookup(V2);
   };
   auto AreCompatiblePHIs = [&PHIToOpcodes, this, &R](ArrayRef<Value *> VL,
                                                      Value *V1) {
@@ -39127,7 +39151,7 @@ bool SLPVectorizerPass::vectorizeChainsInBlock(
       }
     }
 
-    LoadOrder = R.getPHILoadOrder(Incoming);
+    LoadKeys = R.getPHILoadSortKeys(Incoming);
     HaveVectorizedPhiNodes = tryToVectorizeSequence<Value>(
         *Opts, Incoming, PHICompare, AreCompatiblePHIs,
         [this, &R, &PHICompare,
