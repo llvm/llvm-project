@@ -8352,63 +8352,66 @@ bool AArch64DAGToDAGISel::tryCombineConsecutiveLoads(LoadSDNode *N) {
         }))
       continue;
 
-    // Calculate the distance of each load in the group from the first and
-    // sort based on distance.
+    // Calculate the distance of each load in the group from the first
+    // and sort based on distance. The second value of OrderedLoads is
+    // the index into `LoadInsts`.
     auto Size = MemVT.getStoreSize();
-    SmallMapVector<LoadSDNode *, int64_t, 8> LoadsWithDistance;
-    for (LoadSDNode *Ld : LoadInsts) {
-      if (std::optional<int64_t> Offset =
+    SmallVector<std::pair<int64_t, size_t>, 4> OrderedLoads;
+    for (auto [Index, Ld] : llvm::enumerate(LoadInsts))
+      if (auto Dist =
               CurDAG->getNonVolatileLoadOrStoreDistance(Ld, LoadInsts[0], Size))
-        LoadsWithDistance[Ld] = *Offset;
-    }
-    auto SortedLoads = LoadsWithDistance.takeVector();
-    stable_sort(SortedLoads, llvm::less_second());
+        OrderedLoads.emplace_back(*Dist, Index);
+    llvm::sort(OrderedLoads);
 
-    // The sorted load instructions may contain gaps. Split into individual
-    // groups of consecutive loads, e.g.
-    //   [-3, -1, 0, 1, 3, 4]  -> [-3], [-1, 0, 1] & [3, 4]
-    SmallVector<SmallVector<LoadSDNode *, 4>, 4> ConsecutiveGroups;
-    int64_t PreviousDistance;
-    for (const auto &[Ld, Distance] : SortedLoads) {
-      if (ConsecutiveGroups.empty() || Distance != PreviousDistance + 1)
-        ConsecutiveGroups.emplace_back();
-
-      PreviousDistance = Distance;
-      ConsecutiveGroups.back().push_back(Ld);
-    }
+    // There should not be any duplicate distances in OrderedLoads.
+    assert(llvm::adjacent_find(
+               OrderedLoads,
+               [](auto &A, auto &B) { return A.first == B.first; }) &&
+           "Unexpected duplicate load instructions found.");
 
     // Rewrite consecutive loads into multi-vector load intrinsics.
-    for (const auto &Group : ConsecutiveGroups) {
-      unsigned Remaining = Group.size();
-      while (Remaining > 1) {
-        auto *FirstLd = Group[Group.size() - Remaining];
-        // Try to form groups of 4 while there are enough instructions left in
-        // the group, then form groups of 2.
-        unsigned NumVecs = Remaining > 3 ? 4 : 2;
-        unsigned IID = NumVecs == 4 ? Intrinsic::aarch64_sve_ld1_pn_x4
-                                    : Intrinsic::aarch64_sve_ld1_pn_x2;
-        SmallVector<EVT, 5> ResultVTs(NumVecs, MemVT);
-        ResultVTs.push_back(MVT::Other);
+    ArrayRef RemainingLoads(OrderedLoads);
+    while (RemainingLoads.size() > 1) {
+      int64_t FirstDist = RemainingLoads[0].first;
 
-        SDValue PNg = AArch64::getPTrueAsCounter(*CurDAG, DL, MemVT);
-        SDValue MultiVecLoad =
-            CurDAG->getNode(ISD::INTRINSIC_W_CHAIN, DL, ResultVTs,
-                            {Chain, CurDAG->getConstant(IID, DL, MVT::i64), PNg,
-                             FirstLd->getBasePtr()});
-        SDValue NewChain = MultiVecLoad.getValue(NumVecs);
-
-        // Replace the original loads and chain with the multi-vector load
-        // results & chain.
-        for (unsigned I = 0; I < NumVecs; ++I) {
-          auto *OrigLd = Group[(Group.size() - Remaining) + I];
-          CurDAG->ReplaceAllUsesOfValueWith(SDValue(OrigLd, 0),
-                                            MultiVecLoad.getValue(I));
-          CurDAG->ReplaceAllUsesOfValueWith(SDValue(OrigLd, 1), NewChain);
-        }
-
-        Remaining -= NumVecs;
-        GroupRewritten = true;
+      // Drop a non-consecutive load instruction from the list.
+      if (RemainingLoads[1].first != FirstDist + 1) {
+        RemainingLoads = RemainingLoads.drop_front();
+        continue;
       }
+
+      // Since the instructions are ordered on distance, we can create a group
+      // of four loads if the distance at [3] equals the distance at [0] + 3.
+      // Otherwise, we can create a group of two since any non-consecutive
+      // loads are dropped above.
+      unsigned NumVecs =
+          RemainingLoads.size() >= 4 && RemainingLoads[3].first == FirstDist + 3
+              ? 4
+              : 2;
+
+      unsigned IID = NumVecs == 4 ? Intrinsic::aarch64_sve_ld1_pn_x4
+                                  : Intrinsic::aarch64_sve_ld1_pn_x2;
+      SmallVector<EVT, 5> ResultVTs(NumVecs, MemVT);
+      ResultVTs.push_back(MVT::Other);
+
+      SDValue PNg = AArch64::getPTrueAsCounter(*CurDAG, DL, MemVT);
+      SDValue MultiVecLoad =
+          CurDAG->getNode(ISD::INTRINSIC_W_CHAIN, DL, ResultVTs,
+                          {Chain, CurDAG->getConstant(IID, DL, MVT::i64), PNg,
+                           LoadInsts[RemainingLoads[0].second]->getBasePtr()});
+      SDValue NewChain = MultiVecLoad.getValue(NumVecs);
+
+      // Replace the original loads and chain with the multi-vector load
+      // results & chain.
+      for (unsigned I = 0; I < NumVecs; ++I) {
+        auto *OrigLd = LoadInsts[RemainingLoads[I].second];
+        CurDAG->ReplaceAllUsesOfValueWith(SDValue(OrigLd, 0),
+                                          MultiVecLoad.getValue(I));
+        CurDAG->ReplaceAllUsesOfValueWith(SDValue(OrigLd, 1), NewChain);
+      }
+
+      RemainingLoads = RemainingLoads.drop_front(NumVecs);
+      GroupRewritten = true;
     }
   }
 

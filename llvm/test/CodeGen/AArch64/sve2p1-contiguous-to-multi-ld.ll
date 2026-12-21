@@ -358,6 +358,34 @@ define void @ld_unpred_x2_order(ptr %a, ptr %x, ptr noalias %y) {
   ret void
 }
 
+; Duplicate loads should have been removed before reaching the combine
+define void @ld_unpred_x2_duplicate(ptr %a) {
+; CHECK-SVE-SME2-LABEL: ld_unpred_x2_duplicate:
+; CHECK-SVE-SME2:         ldr z0, [x0]
+; CHECK-SVE-SME2-NEXT:    ldr z1, [x0, #1, mul vl]
+; CHECK-SVE-SME2-NEXT:    ret
+;
+; CHECK-SVE2p1-LABEL: ld_unpred_x2_duplicate:
+; CHECK-SVE2p1:         ptrue pn8.s
+; CHECK-SVE2p1-NEXT:    ld1w { z0.s, z1.s }, pn8/z, [x0]
+; CHECK-SVE2p1-NEXT:    ret
+;
+; CHECK-STREAMING-LABEL: ld_unpred_x2_duplicate:
+; CHECK-STREAMING:         ptrue pn8.s
+; CHECK-STREAMING-NEXT:    ld1w { z16.s, z24.s }, pn8/z, [x0]
+; CHECK-STREAMING-NEXT:    ret
+  %ld1 = load <vscale x 4 x i32>, ptr %a
+  %vscale = tail call i64 @llvm.vscale.i64()
+  %shl = shl nuw nsw i64 %vscale, 4
+  %ld_gep = getelementptr inbounds nuw i8, ptr %a, i64 %shl
+  %ld2 = load <vscale x 4 x i32>, ptr %ld_gep
+  %ld3 = load <vscale x 4 x i32>, ptr %ld_gep
+  tail call void (...) @llvm.fake.use(<vscale x 4 x i32> %ld1)
+  tail call void (...) @llvm.fake.use(<vscale x 4 x i32> %ld2)
+  tail call void (...) @llvm.fake.use(<vscale x 4 x i32> %ld3)
+  ret void
+}
+
 ; Negative: store between consecutive loads
 define void @ld_unpred_x2_with_store(ptr %a, ptr %b, <vscale x 4 x i32> %x) {
 ; CHECK-LABEL: ld_unpred_x2_with_store:
