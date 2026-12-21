@@ -1,6 +1,7 @@
 ; RUN: llc -O0 -verify-machineinstrs -mtriple=spirv-unknown-vulkan1.3-pixel %s -o - | FileCheck %s --implicit-check-not=OpExtension
 ; RUN: llc -O0 -verify-machineinstrs -mtriple=spirv-unknown-vulkan1.2-pixel %s -o - | FileCheck %s --implicit-check-not=OpExtension
 ; RUN: %if spirv-tools %{ llc -O0 -mtriple=spirv-unknown-vulkan1.3-pixel %s -o - -filetype=obj | spirv-val --target-env vulkan1.3 %}
+; RUN: %if spirv-tools %{ llc -O0 -mtriple=spirv-unknown-vulkan1.2-pixel %s -o - -filetype=obj | spirv-val --target-env vulkan1.2 %}
 
 ; Before SPIR-V 1.3, MultiView requires SPV_KHR_multiview.
 ; RUN: llc -O0 -verify-machineinstrs -mtriple=spirv32v1.2-unknown-vulkan1.0-pixel -spirv-ext=+SPV_KHR_multiview %s -o - | FileCheck %s --check-prefixes=CHECK,EXT
