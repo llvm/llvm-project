@@ -15,6 +15,7 @@
 #include "AMDGPU.h"
 #include "AMDGPUGlobalISelUtils.h"
 #include "AMDGPUInstrInfo.h"
+#include "AMDGPULaneMaskUtils.h"
 #include "AMDGPURegisterBankInfo.h"
 #include "SIMachineFunctionInfo.h"
 #include "Utils/AMDGPUBaseInfo.h"
@@ -1282,6 +1283,8 @@ bool AMDGPUInstructionSelector::selectG_INTRINSIC(MachineInstr &I) const {
     return selectDivScale(I);
   case Intrinsic::amdgcn_ballot:
     return selectBallot(I);
+  case Intrinsic::amdgcn_wqm_vote:
+    return selectWQMVote(I);
   case Intrinsic::amdgcn_reloc_constant:
     return selectRelocConstant(I);
   case Intrinsic::amdgcn_groupstaticsize:
@@ -1724,6 +1727,53 @@ bool AMDGPUInstructionSelector::selectBallot(MachineInstr &I) const {
         .addReg(HiReg)
         .addImm(AMDGPU::sub1);
   }
+
+  I.eraseFromParent();
+  return true;
+}
+
+bool AMDGPUInstructionSelector::selectWQMVote(MachineInstr &I) const {
+  MachineBasicBlock *BB = I.getParent();
+  const DebugLoc &DL = I.getDebugLoc();
+  Register DstReg = I.getOperand(0).getReg();
+  Register SrcReg = I.getOperand(2).getReg();
+  const AMDGPU::LaneMaskConstants &LMC = AMDGPU::LaneMaskConstants::get(STI);
+
+  Register ConstReg = SrcReg;
+  MachineInstr *SrcDef = MRI->getVRegDef(SrcReg);
+
+  // Check for constant i1 input to wqm_vote
+  if (SrcDef && SrcDef->getOpcode() == AMDGPU::G_AMDGPU_COPY_VCC_SCC)
+    ConstReg = SrcDef->getOperand(1).getReg();
+  std::optional<ValueAndVReg> Arg =
+      getIConstantVRegValWithLookThrough(ConstReg, *MRI);
+
+  if (Arg) {
+    // Constant false can be simplified to 0
+    if (Arg->Value.isZero()) {
+      // DstReg = S_MOV 0
+      auto Mov = BuildMI(*BB, &I, DL, TII.get(LMC.MovOpc), DstReg).addImm(0);
+      constrainSelectedInstRegOperands(*Mov, TII, TRI, RBI);
+      I.eraseFromParent();
+      return true;
+    }
+
+    // SrcReg = EXEC for constant true
+    SrcReg = LMC.ExecReg;
+  } else {
+    // SrcReg = S_AND SrcReg, EXEC
+    Register MaskedSrc = MRI->createVirtualRegister(TRI.getBoolRC());
+    auto And = BuildMI(*BB, &I, DL, TII.get(LMC.AndOpc), MaskedSrc)
+                   .addReg(SrcReg)
+                   .addReg(LMC.ExecReg)
+                   .setOperandDead(3);
+    constrainSelectedInstRegOperands(*And, TII, TRI, RBI);
+    SrcReg = MaskedSrc;
+  }
+
+  auto Vote = BuildMI(*BB, &I, DL, TII.get(LMC.WQMOpc), DstReg);
+  Vote.addReg(SrcReg);
+  constrainSelectedInstRegOperands(*Vote, TII, TRI, RBI);
 
   I.eraseFromParent();
   return true;
@@ -3429,7 +3479,7 @@ bool AMDGPUInstructionSelector::selectG_EXTRACT_VECTOR_ELT(
       static_cast<unsigned>(DstTy.getSizeInBits() / 8), *VT);
 
   if (SrcRB->getID() == AMDGPU::SGPRRegBankID) {
-    if (DstTy.getSizeInBits() != 32 && !Is64)
+    if (!STI.hasScalarMovrel() || (DstTy.getSizeInBits() != 32 && !Is64))
       return false;
 
     BuildMI(*BB, &MI, DL, TII.get(AMDGPU::COPY), AMDGPU::M0)
@@ -3516,11 +3566,15 @@ bool AMDGPUInstructionSelector::selectG_INSERT_VECTOR_ELT(
   const DebugLoc &DL = MI.getDebugLoc();
 
   if (!IndexMode) {
+    bool IsSGPR = VecRB->getID() == AMDGPU::SGPRRegBankID;
+    if (IsSGPR && !STI.hasScalarMovrel())
+      return false;
+
     BuildMI(*BB, &MI, DL, TII.get(AMDGPU::COPY), AMDGPU::M0)
       .addReg(IdxReg);
 
-    const MCInstrDesc &RegWriteOp = TII.getIndirectRegWriteMovRelPseudo(
-        VecSize, ValSize, VecRB->getID() == AMDGPU::SGPRRegBankID);
+    const MCInstrDesc &RegWriteOp =
+        TII.getIndirectRegWriteMovRelPseudo(VecSize, ValSize, IsSGPR);
     BuildMI(*BB, MI, DL, RegWriteOp, DstReg)
         .addReg(VecReg)
         .addReg(ValReg)
@@ -4236,11 +4290,11 @@ static std::pair<unsigned, uint8_t> BitOp3_Op(Register R,
     //                          1     1     1
     ArrayRef<uint8_t> SrcBits = AMDGPU::BitOp3SrcBits;
 
-    if (mi_match(Op, MRI, m_AllOnesInt())) {
+    if (mi_match(Op, MRI, m_SpecificICstOrSplat(-1))) {
       Bits = 0xff;
       return true;
     }
-    if (mi_match(Op, MRI, m_ZeroInt())) {
+    if (mi_match(Op, MRI, m_SpecificICstOrSplat(0))) {
       Bits = 0;
       return true;
     }

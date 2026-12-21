@@ -1,5 +1,5 @@
 # RUN: llc -mtriple=x86_64 -mcpu=skylake -run-pass=machine-scheduler -verify-misched -debug-only=machine-scheduler %s -filetype=null 2>&1 | FileCheck %s
-# RUN: llc -mtriple=x86_64 -mcpu=skylake -enable-post-misched -run-pass=postmisched -verify-misched -debug-only=machine-scheduler %s -filetype=null 2>&1 | FileCheck %s
+# RUN: llc -mtriple=x86_64 -mcpu=skylake -enable-post-misched -run-pass=post-mi-sched -verify-misched -debug-only=machine-scheduler %s -filetype=null 2>&1 | FileCheck %s
 # REQUIRES: asserts
 
 # Check physical-register latency for inline asm inputs and outputs,

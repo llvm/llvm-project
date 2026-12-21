@@ -195,13 +195,6 @@ def G_VMSET_VL : RISCVGenericInstruction {
 }
 def : GINodeEquiv<G_VMSET_VL, riscv_vmset_vl>;
 
-def G_SPLAT_VECTOR_SPLIT_I64_VL : RISCVGenericInstruction {
-  let OutOperandList = (outs type0:$dst);
-  let InOperandList = (ins type0:$passthru, type1:$hi, type1:$lo, type2:$vl);
-  let hasSideEffects = false;
-}
-def : GINodeEquiv<G_SPLAT_VECTOR_SPLIT_I64_VL, riscv_splat_vector_split_i64_vl>;
-
 // Pseudo equivalent to a RISCVISD::VSLIDEDOWN_VL
 def G_VSLIDEDOWN_VL : RISCVGenericInstruction {
   let OutOperandList = (outs type0:$dst);
@@ -210,6 +203,15 @@ def G_VSLIDEDOWN_VL : RISCVGenericInstruction {
   let hasSideEffects = false;
 }
 def : GINodeEquiv<G_VSLIDEDOWN_VL, riscv_slidedown_vl>;
+
+// Pseudo equivalent to a RISCVISD::VSLIDE1DOWN_VL
+def G_VSLIDE1DOWN_VL : RISCVGenericInstruction {
+  let OutOperandList = (outs type0:$dst);
+  let InOperandList = (ins type0:$passthru, type0:$vec, type1:$scalar,
+                       type2:$mask, type1:$vl);
+  let hasSideEffects = false;
+}
+def : GINodeEquiv<G_VSLIDE1DOWN_VL, riscv_slide1down_vl>;
 
 // Pseudo equivalent to a RISCVISD::VMV_V_V_VL
 def G_VMV_V_V_VL : RISCVGenericInstruction {
