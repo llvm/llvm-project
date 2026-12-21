@@ -19,12 +19,8 @@
 #include "mlir/Interfaces/ValueBoundsOpInterface.h"
 #include "llvm/ADT/SmallVector.h"
 
-namespace mlir {
-namespace affine {
 #define GEN_PASS_DEF_AFFINELOOPNORMALIZE
 #include "mlir/Dialect/Affine/Transforms/Passes.h.inc"
-} // namespace affine
-} // namespace mlir
 
 using namespace mlir;
 using namespace mlir::affine;

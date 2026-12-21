@@ -4,31 +4,31 @@
 @.str.b = private unnamed_addr constant [2 x i8] c"B\00", align 1
 
 ; CHECK: OpCapability StorageImageWriteWithoutFormat
-; CHECK-DAG: OpDecorate [[IntBufferVar:%[0-9]+]] DescriptorSet 16
-; CHECK-DAG: OpDecorate [[IntBufferVar]] Binding 7
+; CHECK-DAG: OpDecorate %[[#IntBufferVar:]] DescriptorSet 16
+; CHECK-DAG: OpDecorate %[[#IntBufferVar]] Binding 7
 
-; CHECK-DAG: [[int:%[0-9]+]] = OpTypeInt 32 0
-; CHECK-DAG: [[ten:%[0-9]+]] = OpConstant [[int]] 10
-; CHECK-DAG: [[v4_int:%[0-9]+]] = OpTypeVector [[int]] 4
-; CHECK-DAG: [[RWBufferTypeInt:%[0-9]+]] = OpTypeImage [[int]] Buffer 2 0 0 2 Unknown {{$}}
-; CHECK-DAG: [[IntBufferPtrType:%[0-9]+]] = OpTypePointer UniformConstant [[RWBufferTypeInt]]
-; CHECK-DAG: [[IntBufferVar]] = OpVariable [[IntBufferPtrType]] UniformConstant
+; CHECK-DAG: %[[#int:]] = OpTypeInt 32 0
+; CHECK-DAG: %[[#ten:]] = OpConstant %[[#int]] 10
+; CHECK-DAG: %[[#v4_int:]] = OpTypeVector %[[#int]] 4
+; CHECK-DAG: %[[#RWBufferTypeInt:]] = OpTypeImage %[[#int]] Buffer 2 0 0 2 Unknown {{$}}
+; CHECK-DAG: %[[#IntBufferPtrType:]] = OpTypePointer UniformConstant %[[#RWBufferTypeInt]]
+; CHECK-DAG: %[[#IntBufferVar]] = OpVariable %[[#IntBufferPtrType]] UniformConstant
 
-; CHECK: {{%[0-9]+}} = OpFunction {{%[0-9]+}} DontInline {{%[0-9]+}}
+; CHECK: %[[#]] = OpFunction %[[#]] DontInline %[[#]]
 declare <4 x i32> @get_data() #1
 
-; CHECK: {{%[0-9]+}} = OpFunction {{%[0-9]+}} DontInline {{%[0-9]+}}
+; CHECK: %[[#]] = OpFunction %[[#]] DontInline %[[#]]
 ; CHECK-NEXT: OpLabel
 define void @RWBufferLoad_Vec4_I32() #0 {
   %buffer0 = call target("spirv.Image", i32, 5, 2, 0, 0, 2, 0)
       @llvm.spv.resource.handlefrombinding.tspirv.Image_f32_5_2_0_0_2_0(
           i32 16, i32 7, i32 1, i32 0, ptr nonnull @.str.b)
 
-; CHECK: [[data:%[0-9]+]] = OpFunctionCall
+; CHECK: %[[#data:]] = OpFunctionCall
   %data = call <4 x i32> @get_data()
 
-; CHECK: [[buffer:%[0-9]+]] = OpLoad [[RWBufferTypeInt]] [[IntBufferVar]]
-; CHECK: OpImageWrite [[buffer]] [[ten]] [[data]]
+; CHECK: %[[#buffer:]] = OpLoad %[[#RWBufferTypeInt]] %[[#IntBufferVar]]
+; CHECK: OpImageWrite %[[#buffer]] %[[#ten]] %[[#data]]
   call void @llvm.spv.resource.store.typedbuffer(
       target("spirv.Image", i32, 5, 2, 0, 0, 2, 0) %buffer0, i32 10, <4 x i32> %data)
 

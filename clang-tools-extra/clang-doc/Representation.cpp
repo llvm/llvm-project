@@ -680,12 +680,15 @@ void Index::sort() {
     C.sort();
 }
 
-ClangDocContext::ClangDocContext(
-    tooling::ExecutionContext *ECtx, StringRef ProjectName, bool PublicOnly,
-    StringRef OutDirectory, StringRef SourceRoot, StringRef RepositoryUrl,
-    StringRef RepositoryLinePrefix, StringRef Base,
-    std::vector<std::string> UserStylesheets, clang::DiagnosticsEngine &Diags,
-    OutputFormatTy Format, bool FTimeTrace, bool Pretty)
+ClangDocContext::ClangDocContext(tooling::ExecutionContext *ECtx,
+                                 StringRef ProjectName, bool PublicOnly,
+                                 StringRef OutDirectory, StringRef SourceRoot,
+                                 StringRef RepositoryUrl,
+                                 StringRef RepositoryLinePrefix, StringRef Base,
+                                 std::vector<std::string> UserStylesheets,
+                                 ThreadSafeDiagnosticsEngine &Diags,
+                                 OutputFormatTy Format, bool FTimeTrace,
+                                 bool Pretty)
     : ECtx(ECtx), ProjectName(ProjectName), OutDirectory(OutDirectory),
       SourceRoot(std::string(SourceRoot)), UserStylesheets(UserStylesheets),
       Base(Base), Diags(Diags), Format(Format), PublicOnly(PublicOnly),

@@ -182,11 +182,11 @@ module attributes {
   // LLVM-LABEL: define i65 @ret_b65(
   // LLVM-SAME:    i64 %[[A0:[0-9]+]], i64 %[[A1:[0-9]+]])
   // LLVM-NEXT:    %[[VALSLOT:[0-9]+]] = alloca { i64, i64 }
-  // LLVM-NEXT:    %[[E0:[0-9]+]] = getelementptr inbounds nuw { i64, i64 }
-  // LLVM-SAME:      , ptr %[[VALSLOT]], i32 0, i32 0
+  // LLVM-NEXT:    %[[E0:[0-9]+]] = getelementptr inbounds nuw i8
+  // LLVM-SAME:      , ptr %[[VALSLOT]], i64 0
   // LLVM-NEXT:    store i64 %[[A0]], ptr %[[E0]]
-  // LLVM-NEXT:    %[[E1:[0-9]+]] = getelementptr inbounds nuw { i64, i64 }
-  // LLVM-SAME:      , ptr %[[VALSLOT]], i32 0, i32 1
+  // LLVM-NEXT:    %[[E1:[0-9]+]] = getelementptr inbounds nuw i8
+  // LLVM-SAME:      , ptr %[[VALSLOT]], i64 8
   // LLVM-NEXT:    store i64 %[[A1]], ptr %[[E1]]
   // LLVM-NEXT:    %[[WIDE:[0-9]+]] = load i128, ptr %[[VALSLOT]]
   // LLVM-NEXT:    %[[NARROW:[0-9]+]] = trunc i128 %[[WIDE]] to i65
@@ -216,11 +216,11 @@ module attributes {
   // LLVM-LABEL: define i65 @ret_ub65(
   // LLVM-SAME:    i64 %[[A0:[0-9]+]], i64 %[[A1:[0-9]+]])
   // LLVM-NEXT:    %[[VALSLOT:[0-9]+]] = alloca { i64, i64 }
-  // LLVM-NEXT:    %[[E0:[0-9]+]] = getelementptr inbounds nuw { i64, i64 }
-  // LLVM-SAME:      , ptr %[[VALSLOT]], i32 0, i32 0
+  // LLVM-NEXT:    %[[E0:[0-9]+]] = getelementptr inbounds nuw i8
+  // LLVM-SAME:      , ptr %[[VALSLOT]], i64 0
   // LLVM-NEXT:    store i64 %[[A0]], ptr %[[E0]]
-  // LLVM-NEXT:    %[[E1:[0-9]+]] = getelementptr inbounds nuw { i64, i64 }
-  // LLVM-SAME:      , ptr %[[VALSLOT]], i32 0, i32 1
+  // LLVM-NEXT:    %[[E1:[0-9]+]] = getelementptr inbounds nuw i8
+  // LLVM-SAME:      , ptr %[[VALSLOT]], i64 8
   // LLVM-NEXT:    store i64 %[[A1]], ptr %[[E1]]
   // LLVM-NEXT:    %[[WIDE:[0-9]+]] = load i128, ptr %[[VALSLOT]]
   // LLVM-NEXT:    %[[NARROW:[0-9]+]] = trunc i128 %[[WIDE]] to i65
@@ -250,11 +250,11 @@ module attributes {
   // LLVM-LABEL: define i127 @ret_b127(
   // LLVM-SAME:    i64 %[[A0:[0-9]+]], i64 %[[A1:[0-9]+]])
   // LLVM-NEXT:    %[[VALSLOT:[0-9]+]] = alloca { i64, i64 }
-  // LLVM-NEXT:    %[[E0:[0-9]+]] = getelementptr inbounds nuw { i64, i64 }
-  // LLVM-SAME:      , ptr %[[VALSLOT]], i32 0, i32 0
+  // LLVM-NEXT:    %[[E0:[0-9]+]] = getelementptr inbounds nuw i8
+  // LLVM-SAME:      , ptr %[[VALSLOT]], i64 0
   // LLVM-NEXT:    store i64 %[[A0]], ptr %[[E0]]
-  // LLVM-NEXT:    %[[E1:[0-9]+]] = getelementptr inbounds nuw { i64, i64 }
-  // LLVM-SAME:      , ptr %[[VALSLOT]], i32 0, i32 1
+  // LLVM-NEXT:    %[[E1:[0-9]+]] = getelementptr inbounds nuw i8
+  // LLVM-SAME:      , ptr %[[VALSLOT]], i64 8
   // LLVM-NEXT:    store i64 %[[A1]], ptr %[[E1]]
   // LLVM-NEXT:    %[[WIDE:[0-9]+]] = load i128, ptr %[[VALSLOT]]
   // LLVM-NEXT:    %[[NARROW:[0-9]+]] = trunc i128 %[[WIDE]] to i127
@@ -348,11 +348,11 @@ module attributes {
   // LLVM:         %[[VAL:[0-9]+]] = trunc i128 %{{[0-9]+}} to i65
   // LLVM:         %[[EXT:[0-9]+]] = sext i65 %[[VAL]] to i128
   // LLVM-NEXT:    store i128 %[[EXT]], ptr %[[ARGSLOT:[0-9]+]], align 8
-  // LLVM-NEXT:    %[[A0P:[0-9]+]] = getelementptr inbounds nuw { i64, i64 }
-  // LLVM-SAME:      , ptr %[[ARGSLOT]], i32 0, i32 0
+  // LLVM-NEXT:    %[[A0P:[0-9]+]] = getelementptr inbounds nuw i8
+  // LLVM-SAME:      , ptr %[[ARGSLOT]], i64 0
   // LLVM-NEXT:    %[[A0:[0-9]+]] = load i64, ptr %[[A0P]]
-  // LLVM-NEXT:    %[[A1P:[0-9]+]] = getelementptr inbounds nuw { i64, i64 }
-  // LLVM-SAME:      , ptr %[[ARGSLOT]], i32 0, i32 1
+  // LLVM-NEXT:    %[[A1P:[0-9]+]] = getelementptr inbounds nuw i8
+  // LLVM-SAME:      , ptr %[[ARGSLOT]], i64 8
   // LLVM-NEXT:    %[[A1:[0-9]+]] = load i64, ptr %[[A1P]]
   // LLVM-NEXT:    %[[RES:[0-9]+]] = call i65 @ret_b65(i64 %[[A0]], i64 %[[A1]])
   // LLVM-NEXT:    ret i65 %[[RES]]
@@ -397,11 +397,11 @@ module attributes {
   // LLVM-NEXT:    %{{[0-9]+}} = trunc i64 %[[W33]] to i33
   // The second and third rebuild the 65-bit pair in order.
   // LLVM-NEXT:    %[[P65SLOT:[0-9]+]] = alloca { i64, i64 }, align 8
-  // LLVM-NEXT:    %[[E0:[0-9]+]] = getelementptr inbounds nuw { i64, i64 }
-  // LLVM-SAME:      , ptr %[[P65SLOT]], i32 0, i32 0
+  // LLVM-NEXT:    %[[E0:[0-9]+]] = getelementptr inbounds nuw i8
+  // LLVM-SAME:      , ptr %[[P65SLOT]], i64 0
   // LLVM-NEXT:    store i64 %[[A1]], ptr %[[E0]], align 8
-  // LLVM-NEXT:    %[[E1:[0-9]+]] = getelementptr inbounds nuw { i64, i64 }
-  // LLVM-SAME:      , ptr %[[P65SLOT]], i32 0, i32 1
+  // LLVM-NEXT:    %[[E1:[0-9]+]] = getelementptr inbounds nuw i8
+  // LLVM-SAME:      , ptr %[[P65SLOT]], i64 8
   // LLVM-NEXT:    store i64 %[[A2]], ptr %[[E1]], align 8
   // LLVM-NEXT:    %[[WIDE:[0-9]+]] = load i128, ptr %[[P65SLOT]], align 8
   // LLVM-NEXT:    %{{[0-9]+}} = trunc i128 %[[WIDE]] to i65
@@ -467,11 +467,11 @@ module attributes {
   // LLVM-NEXT:    %[[W33:[0-9]+]] = load i64, ptr %[[V33SLOT]], align 8
   // LLVM-NEXT:    %[[V33:[0-9]+]] = trunc i64 %[[W33]] to i33
   // LLVM-NEXT:    %[[V65SLOT:[0-9]+]] = alloca { i64, i64 }, align 8
-  // LLVM-NEXT:    %[[E0:[0-9]+]] = getelementptr inbounds nuw { i64, i64 }
-  // LLVM-SAME:      , ptr %[[V65SLOT]], i32 0, i32 0
+  // LLVM-NEXT:    %[[E0:[0-9]+]] = getelementptr inbounds nuw i8
+  // LLVM-SAME:      , ptr %[[V65SLOT]], i64 0
   // LLVM-NEXT:    store i64 %[[A1]], ptr %[[E0]], align 8
-  // LLVM-NEXT:    %[[E1:[0-9]+]] = getelementptr inbounds nuw { i64, i64 }
-  // LLVM-SAME:      , ptr %[[V65SLOT]], i32 0, i32 1
+  // LLVM-NEXT:    %[[E1:[0-9]+]] = getelementptr inbounds nuw i8
+  // LLVM-SAME:      , ptr %[[V65SLOT]], i64 8
   // LLVM-NEXT:    store i64 %[[A2]], ptr %[[E1]], align 8
   // LLVM-NEXT:    %[[WIDE:[0-9]+]] = load i128, ptr %[[V65SLOT]], align 8
   // LLVM-NEXT:    %[[V65:[0-9]+]] = trunc i128 %[[WIDE]] to i65
@@ -480,11 +480,11 @@ module attributes {
   // LLVM-NEXT:    %[[PAIRSLOT:[0-9]+]] = alloca { i64, i64 }, align 8
   // LLVM-NEXT:    %[[EXT65:[0-9]+]] = sext i65 %[[V65]] to i128
   // LLVM-NEXT:    store i128 %[[EXT65]], ptr %[[PAIRSLOT]], align 8
-  // LLVM-NEXT:    %[[P0:[0-9]+]] = getelementptr inbounds nuw { i64, i64 }
-  // LLVM-SAME:      , ptr %[[PAIRSLOT]], i32 0, i32 0
+  // LLVM-NEXT:    %[[P0:[0-9]+]] = getelementptr inbounds nuw i8
+  // LLVM-SAME:      , ptr %[[PAIRSLOT]], i64 0
   // LLVM-NEXT:    %[[C1:[0-9]+]] = load i64, ptr %[[P0]], align 8
-  // LLVM-NEXT:    %[[P1:[0-9]+]] = getelementptr inbounds nuw { i64, i64 }
-  // LLVM-SAME:      , ptr %[[PAIRSLOT]], i32 0, i32 1
+  // LLVM-NEXT:    %[[P1:[0-9]+]] = getelementptr inbounds nuw i8
+  // LLVM-SAME:      , ptr %[[PAIRSLOT]], i64 8
   // LLVM-NEXT:    %[[C2:[0-9]+]] = load i64, ptr %[[P1]], align 8
   // LLVM-NEXT:    %[[EXT33:[0-9]+]] = sext i33 %[[V33]] to i64
   // LLVM-NEXT:    store i64 %[[EXT33]], ptr %[[C3SLOT]], align 8
@@ -558,11 +558,11 @@ module attributes {
   // LLVM-LABEL: define void @take_p(
   // LLVM-SAME:    i64 %[[A0:[0-9]+]], i64 %[[A1:[0-9]+]])
   // LLVM-NEXT:    %[[VALSLOT:[0-9]+]] = alloca { i64, i64 }, align 8
-  // LLVM-NEXT:    %[[E0:[0-9]+]] = getelementptr inbounds nuw { i64, i64 }
-  // LLVM-SAME:      , ptr %[[VALSLOT]], i32 0, i32 0
+  // LLVM-NEXT:    %[[E0:[0-9]+]] = getelementptr inbounds nuw i8
+  // LLVM-SAME:      , ptr %[[VALSLOT]], i64 0
   // LLVM-NEXT:    store i64 %[[A0]], ptr %[[E0]], align 8
-  // LLVM-NEXT:    %[[E1:[0-9]+]] = getelementptr inbounds nuw { i64, i64 }
-  // LLVM-SAME:      , ptr %[[VALSLOT]], i32 0, i32 1
+  // LLVM-NEXT:    %[[E1:[0-9]+]] = getelementptr inbounds nuw i8
+  // LLVM-SAME:      , ptr %[[VALSLOT]], i64 8
   // LLVM-NEXT:    store i64 %[[A1]], ptr %[[E1]], align 8
   // LLVM-NEXT:    ret void
 

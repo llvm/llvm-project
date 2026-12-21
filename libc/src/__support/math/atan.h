@@ -1,22 +1,28 @@
-//===-- Implementation header for atan --------------------------*- C++ -*-===//
+//===----------------------------------------------------------------------===//
 //
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 // See https://llvm.org/LICENSE.txt for license information.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 //
 //===----------------------------------------------------------------------===//
+///
+/// \file
+/// Implementation header for atan.
+///
+//===----------------------------------------------------------------------===//
 
 #ifndef LLVM_LIBC_SRC___SUPPORT_MATH_ATAN_H
 #define LLVM_LIBC_SRC___SUPPORT_MATH_ATAN_H
 
-#include "atan_utils.h"
 #include "src/__support/FPUtil/FEnvImpl.h"
 #include "src/__support/FPUtil/FPBits.h"
 #include "src/__support/FPUtil/double_double.h"
+#include "src/__support/FPUtil/except_value_utils.h"
 #include "src/__support/FPUtil/multiply_add.h"
 #include "src/__support/FPUtil/nearest_integer.h"
 #include "src/__support/macros/config.h"
 #include "src/__support/macros/optimization.h" // LIBC_UNLIKELY
+#include "src/__support/math/atan_utils.h"
 
 namespace LIBC_NAMESPACE_DECL {
 
@@ -76,10 +82,7 @@ LIBC_INLINE double atan(double x) {
 #ifdef LIBC_MATH_HAS_SKIP_ACCURATE_PASS
       return x;
 #else
-      if (x == 0.0)
-        return x;
-      // |x| < 2^-26
-      return fputil::sub_multiply(x, 0x1.0p-54, x);
+      return fputil::round_small_toward_zero(x);
 #endif // LIBC_MATH_HAS_SKIP_ACCURATE_PASS
     }
 
