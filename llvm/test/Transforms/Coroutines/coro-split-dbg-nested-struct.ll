@@ -21,7 +21,7 @@ entry:
 ; CHECK: define void @test_coro_function()
 
 ; Check that frame debug info is generated
-; CHECK: ![[FRAME_TYPE:[0-9]+]] = !DICompositeType(tag: DW_TAG_structure_type, name: "{{.*}}.coro_frame_ty"
+; CHECK: ![[FRAME_TYPE:[0-9]+]] = !DICompositeType(tag: DW_TAG_union_type, name: "{{.*}}.coro_frame_ty"
 
 ; Key validation: Check that nested structs have the correct scope hierarchy
 ; 1. Promise should be scoped to the frame
