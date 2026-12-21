@@ -243,3 +243,82 @@ exit:
   %r = ashr i32 %p, 1
   ret i32 %r
 }
+
+define i8 @pr254947_icmp_sge_ashr_signed_min(i8 noundef %n) {
+; CHECK-LABEL: define range(i8 0, 2) i8 @pr254947_icmp_sge_ashr_signed_min(
+; CHECK-SAME: i8 noundef [[N:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*]]:
+; CHECK-NEXT:    [[GO:%.*]] = icmp ugt i8 [[N]], 0
+; CHECK-NEXT:    br i1 [[GO]], label %[[LOOP:.*]], label %[[EXIT:.*]]
+; CHECK:       [[LOOP]]:
+; CHECK-NEXT:    [[IV:%.*]] = phi i8 [ 0, %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LATCH:.*]] ]
+; CHECK-NEXT:    [[X:%.*]] = phi i8 [ 0, %[[ENTRY]] ], [ [[X_NEXT:%.*]], %[[LATCH]] ]
+; CHECK-NEXT:    [[HIT:%.*]] = icmp eq i8 [[X]], 3
+; CHECK-NEXT:    [[IV_NEXT]] = add nuw i8 [[IV]], 1
+; CHECK-NEXT:    [[LT:%.*]] = icmp ult i8 [[IV_NEXT]], [[N]]
+; CHECK-NEXT:    br i1 [[HIT]], label %[[FOUND:.*]], label %[[CONT:.*]]
+; CHECK:       [[FOUND]]:
+; CHECK-NEXT:    br label %[[EXIT]]
+; CHECK:       [[CONT]]:
+; CHECK-NEXT:    br i1 [[LT]], label %[[LATCH]], label %[[EXIT]]
+; CHECK:       [[LATCH]]:
+; CHECK-NEXT:    [[X_NEXT]] = add i8 [[X]], 1
+; CHECK-NEXT:    [[SH:%.*]] = ashr i8 [[X_NEXT]], 2
+; CHECK-NEXT:    br i1 true, label %[[LOOP]], label %[[EXIT]]
+; CHECK:       [[EXIT]]:
+; CHECK-NEXT:    [[RET:%.*]] = phi i8 [ 0, %[[ENTRY]] ], [ 1, %[[FOUND]] ], [ 0, %[[CONT]] ], [ 0, %[[LATCH]] ]
+; CHECK-NEXT:    ret i8 [[RET]]
+;
+entry:
+  %go = icmp ugt i8 %n, 0
+  br i1 %go, label %loop, label %exit
+
+loop:
+  %iv = phi i8 [ 0, %entry ], [ %iv.next, %latch ]
+  %x = phi i8 [ 0, %entry ], [ %x.next, %latch ]
+  %hit = icmp eq i8 %x, 3
+  %iv.next = add nuw i8 %iv, 1
+  %lt = icmp ult i8 %iv.next, %n
+  br i1 %hit, label %found, label %cont
+
+found:
+  br label %exit
+
+cont:
+  br i1 %lt, label %latch, label %exit
+
+latch:
+  %x.next = add i8 %x, 1
+  %sh = ashr i8 %x.next, 2
+  %always = icmp sge i8 %sh, -32
+  br i1 %always, label %loop, label %exit
+
+exit:
+  %ret = phi i8 [ 0, %entry ], [ 1, %found ], [ 0, %cont ], [ 0, %latch ]
+  ret i8 %ret
+}
+
+define i1 @pr254947_icmp_slt_ashr_signed_min(i8 %x) {
+; CHECK-LABEL: define i1 @pr254947_icmp_slt_ashr_signed_min(
+; CHECK-SAME: i8 [[X:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[SH:%.*]] = ashr i8 [[X]], 2
+; CHECK-NEXT:    br i1 false, label %[[THEN:.*]], label %[[ELSE:.*]]
+; CHECK:       [[THEN]]:
+; CHECK-NEXT:    [[USE:%.*]] = icmp eq i8 [[X]], 0
+; CHECK-NEXT:    ret i1 [[USE]]
+; CHECK:       [[ELSE]]:
+; CHECK-NEXT:    ret i1 false
+;
+entry:
+  %sh = ashr i8 %x, 2
+  %cmp = icmp slt i8 %sh, -32
+  br i1 %cmp, label %then, label %else
+
+then:
+  %use = icmp eq i8 %x, 0
+  ret i1 %use
+
+else:
+  ret i1 false
+}

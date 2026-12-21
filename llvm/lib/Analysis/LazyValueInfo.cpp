@@ -1476,8 +1476,7 @@ std::optional<ValueLatticeElement> LazyValueInfoImpl::getValueFromICmpCondition(
           APInt New = RHS << *ShAmtC;
           if ((New.ashr(*ShAmtC)) != RHS)
             return std::nullopt;
-          return ConstantRange::getNonEmpty(
-              APInt::getSignedMinValue(New.getBitWidth()), New);
+          return ConstantRange::makeExactICmpRegion(ICmpInst::ICMP_SLT, New);
         });
     if (CR)
       return ValueLatticeElement::getRange(*CR);
