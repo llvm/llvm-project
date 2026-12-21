@@ -17,7 +17,7 @@ POLICY_OUTPUT_SPEC = """
     {
         "logging_name": "inlining_decision",
         "tensor_spec": {
-            "name": "StatefulPartitionedCall",
+            "name": "PartitionedCall",
             "port": 0,
             "type": "int64_t",
             "shape": [
