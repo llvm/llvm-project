@@ -1201,6 +1201,10 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   file in an operand of a `#if` expression whose value is not used, such as the
   right-hand side of `0 &&`, matching GCC. A file that is never used no longer
   ends up in the dependency output. (#GH120891)
+- Fixed a bug in C where identically qualified versions of an enumeration and
+  its underlying integer type, such as `const enum E` and `const int`, were
+  treated as incompatible. This caused spurious errors on redeclarations and
+  wrong results from `_Generic`. (#GH253657)
 
 #### Bug Fixes to Compiler Builtins
 

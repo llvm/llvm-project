@@ -189,7 +189,36 @@ enum IncOverflow {
   V3 // pre-c23-warning {{incremented enumerator value which exceeds the range of 'int' is a C23 extension}}
 };
 
+// Identically qualified versions of an enumeration and its underlying type are
+// compatible.
+enum QualCompat { QualCompatNeg = -1 }; // Underlying type is int.
+extern const enum QualCompat qual_compat_1;
+extern const int qual_compat_1;
+extern volatile int qual_compat_2;
+extern volatile enum QualCompat qual_compat_2;
+void qual_compat_3(const enum QualCompat *);
+void qual_compat_3(const int *);
+_Static_assert(_Generic((const enum QualCompat *)0, const int * : 1, default : 0), "");
+
+// Differently qualified versions are not.
+extern const enum QualCompat qual_compat_4; // expected-note {{previous declaration is here}}
+extern volatile int qual_compat_4; // expected-error {{redeclaration of 'qual_compat_4' with a different type: 'volatile int' vs 'const enum QualCompat'}}
+extern const enum QualCompat qual_compat_5; // expected-note {{previous declaration is here}}
+extern int qual_compat_5; // expected-error {{redeclaration of 'qual_compat_5' with a different type: 'int' vs 'const enum QualCompat'}}
+
+// Nor is a qualified integer type other than the underlying type.
+extern const enum QualCompat qual_compat_6; // expected-note {{previous declaration is here}}
+extern const unsigned int qual_compat_6; // expected-error {{redeclaration of 'qual_compat_6' with a different type: 'const unsigned int' vs 'const enum QualCompat'}}
+
 #if __STDC_VERSION__ >= 202311L
+// The same applies to an enumeration with a fixed underlying type.
+enum QualCompatFixed : long { QualCompatFixedZero };
+extern const enum QualCompatFixed qual_compat_fixed_1;
+extern const long qual_compat_fixed_1;
+_Static_assert(_Generic((volatile long *)0, volatile enum QualCompatFixed * : 1, default : 0));
+extern const enum QualCompatFixed qual_compat_fixed_2; // expected-note {{previous declaration is here}}
+extern const int qual_compat_fixed_2; // expected-error {{redeclaration of 'qual_compat_fixed_2' with a different type: 'const int' vs 'const enum QualCompatFixed'}}
+
 // FIXME: GCC picks __uint128_t as the underlying type for the enumeration
 // value and Clang picks unsigned long long.
 enum GH59352 { // expected-warning {{enumeration values exceed range of largest integer}}
