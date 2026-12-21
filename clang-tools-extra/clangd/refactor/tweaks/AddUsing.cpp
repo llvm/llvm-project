@@ -17,18 +17,15 @@
 #include "clang/AST/DeclTemplate.h"
 #include "clang/AST/Expr.h"
 #include "clang/AST/ExprCXX.h"
-#include "clang/AST/NestedNameSpecifier.h"
-#include "clang/AST/ParentMapContext.h"
 #include "clang/AST/RecursiveASTVisitor.h"
 #include "clang/AST/Stmt.h"
 #include "clang/AST/StmtCXX.h"
-#include "clang/AST/Type.h"
 #include "clang/AST/TypeLoc.h"
-#include "clang/Basic/LLVM.h"
 #include "clang/Basic/SourceLocation.h"
 #include "clang/Tooling/Core/Replacement.h"
 #include "clang/Tooling/Syntax/Tokens.h"
 #include "llvm/ADT/DenseSet.h"
+#include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/StringRef.h"
 #include "llvm/Support/FormatVariadic.h"
@@ -88,20 +85,37 @@ std::string AddUsing::title() const {
       "Add using-declaration for {0} and remove qualifier", SpelledName));
 }
 
+// Finds all "using" statements that affect the selection point, and the local
+// scope in which they are visible (if any). The results are sorted by
+// SourceLocation of the "using" statement.
+struct FoundUsing {
+  const UsingDecl *Decl = nullptr;
+  const Stmt *LocalScope = nullptr;
+};
+
 // Locates all "using" statements relevant to SelectionDeclContext.
 class UsingFinder : public RecursiveASTVisitor<UsingFinder> {
 public:
-  UsingFinder(std::vector<const UsingDecl *> &Results,
+  UsingFinder(std::vector<FoundUsing> &Results,
               const DeclContext *SelectionDeclContext, const SourceManager &SM)
       : Results(Results), SelectionDeclContext(SelectionDeclContext), SM(SM) {}
 
   bool VisitUsingDecl(UsingDecl *D) {
-    auto Loc = D->getUsingLoc();
-    if (SM.getFileID(Loc) != SM.getMainFileID()) {
+    if (auto Loc = D->getUsingLoc(); SM.getFileID(Loc) != SM.getMainFileID())
       return true;
-    }
     if (D->getDeclContext()->Encloses(SelectionDeclContext)) {
-      Results.push_back(D);
+      const Stmt *LocalScope = nullptr;
+      // If the UsingDecl is inside a local scope, we need to find the enclosing
+      // Stmt in which the UsingDecl is visible. This is the second-to-last
+      // Stmt on the StmtStack, since the last Stmt is the DeclStmt that
+      // contains the UsingDecl.
+      if (!D->getDeclContext()->isFileContext() && StmtStack.size() >= 2)
+        if (const auto *DS = llvm::dyn_cast<DeclStmt>(StmtStack.back()))
+          // The UsingDecl is inside a DeclStmt, which is inside a Stmt.
+          // The Stmt is the local scope in which the UsingDecl is visible.
+          if (llvm::is_contained(DS->decls(), D))
+            LocalScope = StmtStack[StmtStack.size() - 2];
+      Results.push_back({D, LocalScope});
     }
     return true;
   }
@@ -119,10 +133,26 @@ public:
     return true;
   }
 
+  // We need to track the stack of Stmts to find the local scope in which a
+  // UsingDecl is visible. The local scope is the enclosing Stmt of the DeclStmt
+  // that contains the UsingDecl.
+  bool dataTraverseStmtPre(Stmt *S) {
+    StmtStack.push_back(S);
+    return true;
+  }
+  // Pop the Stmt from the stack after traversing it.
+  // This is done in dataTraverseStmtPost to ensure that the Stmt is still on the
+  // stack when traversing its children.
+  bool dataTraverseStmtPost(Stmt *S) {
+    StmtStack.pop_back();
+    return true;
+  }
+
 private:
-  std::vector<const UsingDecl *> &Results;
+  std::vector<FoundUsing> &Results;
   const DeclContext *SelectionDeclContext;
   const SourceManager &SM;
+  SmallVector<const Stmt *, 8> StmtStack;
 };
 
 const NamespaceDecl *getNamespaceFromQualifier(NestedNameSpecifier Qualifier) {
@@ -152,17 +182,6 @@ struct InsertionPointData {
   const Stmt *LocalScope = nullptr;
 };
 
-const Stmt *findLocalUsingScope(ASTContext &ASTCtx, const UsingDecl *U) {
-  if (U->getDeclContext()->isFileContext())
-    return nullptr;
-  for (const auto &P : ASTCtx.getParents(*U))
-    if (const auto *DS = P.get<DeclStmt>())
-      for (const auto &SP : ASTCtx.getParents(*DS))
-        if (const auto *S = SP.get<Stmt>())
-          return S;
-  return nullptr;
-}
-
 // Finds the best place to insert the "using" statement. Returns invalid
 // SourceLocation if the "using" statement already exists.
 //
@@ -185,8 +204,8 @@ findInsertionPoint(const Tweak::Selection &Inputs,
   // Search for all using decls that affect this point in file. We need this for
   // two reasons: to skip adding "using" if one already exists and to find best
   // place to add it, if it doesn't exist.
-  const UsingDecl *LastUsing = nullptr;
-  std::vector<const UsingDecl *> Usings;
+  FoundUsing LastUsing;
+  std::vector<FoundUsing> Usings;
   UsingFinder(Usings, &Inputs.ASTSelection.commonAncestor()->getDeclContext(),
               SM)
       .TraverseAST(Inputs.AST->getASTContext());
@@ -197,7 +216,8 @@ findInsertionPoint(const Tweak::Selection &Inputs,
   };
 
   bool AlwaysFullyQualify = true;
-  for (auto &U : Usings) {
+  for (auto &Entry : Usings) {
+    const UsingDecl *U = Entry.Decl;
     // Only "upgrade" to fully qualified is all relevant using decls are fully
     // qualified. Otherwise trust what the user typed.
     if (!U->getQualifier().isFullyQualified())
@@ -212,25 +232,23 @@ findInsertionPoint(const Tweak::Selection &Inputs,
         InsertionPointData Out;
         Out.EffectiveContext = U->getDeclContext();
         Out.EffectiveLoc = U->getEndLoc();
-        Out.LocalScope = findLocalUsingScope(Inputs.AST->getASTContext(), U);
+        Out.LocalScope = Entry.LocalScope;
         return Out;
       }
     }
-
     // Insertion point will be before last UsingDecl that affects cursor
     // position. For most cases this should stick with the local convention of
     // add using inside or outside namespace.
-    LastUsing = U;
+    LastUsing = Entry;
   }
-  if (LastUsing && LastUsing->getUsingLoc().isValid() &&
-      IsValidPoint(LastUsing->getUsingLoc())) {
+  if (LastUsing.Decl && LastUsing.Decl->getUsingLoc().isValid() &&
+      IsValidPoint(LastUsing.Decl->getUsingLoc())) {
     InsertionPointData Out;
-    Out.Loc = LastUsing->getUsingLoc();
+    Out.Loc = LastUsing.Decl->getUsingLoc();
     Out.AlwaysFullyQualify = AlwaysFullyQualify;
-    Out.EffectiveContext = LastUsing->getDeclContext();
+    Out.EffectiveContext = LastUsing.Decl->getDeclContext();
     Out.EffectiveLoc = Out.Loc;
-    Out.LocalScope =
-        findLocalUsingScope(Inputs.AST->getASTContext(), LastUsing);
+    Out.LocalScope = LastUsing.LocalScope;
     return Out;
   }
 
