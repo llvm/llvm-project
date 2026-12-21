@@ -39,7 +39,7 @@ static void initLocked(bool InitAllDevices) {
     PM = new PluginManager();
     PM->init();
     // Tear down before liboffload deinitializes the platforms at exit.
-    if (PM->isLibOffloadInitialized())
+    if (PM->isLibOffloadInitialized()) {
       if (ol_result_t Res = olRegisterShutdownCallback(
               [](void *) {
                 if (PM)
@@ -47,6 +47,7 @@ static void initLocked(bool InitAllDevices) {
               },
               nullptr))
         REPORT() << "Failed to register shutdown callback: " << Res->Details;
+    }
 
     DM = new DeviceManagerTy();
     DM->init();
