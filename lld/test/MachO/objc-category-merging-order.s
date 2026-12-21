@@ -22,7 +22,7 @@
 
 # EXT: Contents of (__DATA_CONST,__objc_catlist) section
 # EXT: __OBJC_$_CATEGORY_Foo(A|B|C)
-# EXT:   name {{.*}} A|B|C
+# EXT-NEXT:   name {{.*}} A{{$}}
 # EXT: instanceMethods
 # EXT:   count 3
 # EXT:   -[Foo(C) valueC]

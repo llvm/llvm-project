@@ -24,7 +24,7 @@
 
 
 MERGE_CATS:     __OBJC_$_CATEGORY_MyBaseClass(Category02|Category03)
-MERGE_CATS-NEXT:              name {{.*}} Category02|Category03
+MERGE_CATS-NEXT:              name {{.*}} Category02{{$}}
 MERGE_CATS:           instanceMethods
 MERGE_CATS-NEXT:           entsize 12 (relative)
 MERGE_CATS-NEXT:             count 4
