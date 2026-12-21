@@ -1640,14 +1640,14 @@ AliasResult BasicAAResult::aliasCheck(const Value *V1, LocationSize V1Size,
                                   O1, dyn_cast<Instruction>(O2), /*OrAt=*/true,
                                   /*ReturnCaptures=*/false)))
       return AliasResult::NoAlias;
-  }
 
-  // If the size of one access is larger than the entire object on the other
-  // side, then we know such behavior is undefined and can assume no alias.
-  bool NullIsValidLocation = NullPointerIsDefined(&F);
-  if (isObjectSmallerThan(O2, *V1, V1Size, DL, TLI, NullIsValidLocation) ||
-      isObjectSmallerThan(O1, *V2, V2Size, DL, TLI, NullIsValidLocation))
-    return AliasResult::NoAlias;
+    // If the size of one access is larger than the entire object on the other
+    // side, then we know such behavior is undefined and can assume no alias.
+    bool NullIsValidLocation = NullPointerIsDefined(&F);
+    if (isObjectSmallerThan(O2, *V1, V1Size, DL, TLI, NullIsValidLocation) ||
+        isObjectSmallerThan(O1, *V2, V2Size, DL, TLI, NullIsValidLocation))
+      return AliasResult::NoAlias;
+  }
 
   if (Opts.basic_aa_separate_storage) {
     for (AssumptionCache::ResultElem &Elem : AC.assumptionsFor(O1)) {

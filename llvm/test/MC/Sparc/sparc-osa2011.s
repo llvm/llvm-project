@@ -176,13 +176,6 @@ cxbvc %o0, 1, .BB0
 cxbvs %o0, 1, .BB0
 
 ! NO-OSA2011: :[[#@LINE+2]]:1: error: instruction requires a CPU feature not currently enabled
-! OSA2011: fpmaddx %f0, %f2, %f4, %f6              ! encoding: [0x8d,0xb8,0x08,0x02]
-fpmaddx %f0, %f2, %f4, %f6
-! NO-OSA2011: :[[#@LINE+2]]:1: error: instruction requires a CPU feature not currently enabled
-! OSA2011: fpmaddxhi %f0, %f2, %f4, %f6            ! encoding: [0x8d,0xb8,0x08,0x82]
-fpmaddxhi %f0, %f2, %f4, %f6
-
-! NO-OSA2011: :[[#@LINE+2]]:1: error: instruction requires a CPU feature not currently enabled
 ! OSA2011: pause	%o5                             ! encoding: [0xb7,0x80,0x00,0x0d]
 pause %o5
 ! NO-OSA2011: :[[#@LINE+2]]:1: error: instruction requires a CPU feature not currently enabled

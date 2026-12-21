@@ -970,9 +970,9 @@ bool llvm::isReadOnlyLoop(
     SmallVectorImpl<const SCEVPredicate *> *Predicates) {
   for (BasicBlock *BB : L->blocks()) {
     for (Instruction &I : *BB) {
-      // Pseudo-probes are placeholders with side effects but
-      // no real memory access, and do not affect dereferenceability.
-      if (isa<PseudoProbeInst>(I))
+      // Pseudo-probes and assumes are modelled as having side effects but do
+      // not access memory, and do not affect dereferenceability.
+      if (isa<PseudoProbeInst, AssumeInst>(I))
         continue;
       if (auto *LI = dyn_cast<LoadInst>(&I)) {
         if (!isDereferenceableAndAlignedInLoop(LI, L, *SE, *DT, AC, Predicates))
