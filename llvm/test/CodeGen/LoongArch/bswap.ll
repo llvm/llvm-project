@@ -517,17 +517,7 @@ define i64 @masked64(i64 %x) {
 ;
 ; LA64-LABEL: masked64:
 ; LA64:       # %bb.0:
-; LA64-NEXT:    slli.d $a1, $a0, 8
-; LA64-NEXT:    srli.d $a0, $a0, 8
-; LA64-NEXT:    lu12i.w $a2, -4081
-; LA64-NEXT:    ori $a2, $a2, 3840
-; LA64-NEXT:    bstrins.d $a2, $a2, 55, 32
-; LA64-NEXT:    and $a1, $a1, $a2
-; LA64-NEXT:    lu12i.w $a2, 4080
-; LA64-NEXT:    ori $a2, $a2, 255
-; LA64-NEXT:    bstrins.d $a2, $a2, 55, 32
-; LA64-NEXT:    and $a0, $a0, $a2
-; LA64-NEXT:    or $a0, $a1, $a0
+; LA64-NEXT:    revb.4h $a0, $a0
 ; LA64-NEXT:    ret
   %hi = shl i64 %x, 8
   %lo = lshr i64 %x, 8
@@ -568,17 +558,7 @@ define i64 @masked64_commuted(i64 %x) {
 ;
 ; LA64-LABEL: masked64_commuted:
 ; LA64:       # %bb.0:
-; LA64-NEXT:    slli.d $a1, $a0, 8
-; LA64-NEXT:    srli.d $a0, $a0, 8
-; LA64-NEXT:    lu12i.w $a2, -4081
-; LA64-NEXT:    ori $a2, $a2, 3840
-; LA64-NEXT:    bstrins.d $a2, $a2, 55, 32
-; LA64-NEXT:    and $a1, $a1, $a2
-; LA64-NEXT:    lu12i.w $a2, 4080
-; LA64-NEXT:    ori $a2, $a2, 255
-; LA64-NEXT:    bstrins.d $a2, $a2, 55, 32
-; LA64-NEXT:    and $a0, $a0, $a2
-; LA64-NEXT:    or $a0, $a0, $a1
+; LA64-NEXT:    revb.4h $a0, $a0
 ; LA64-NEXT:    ret
   %hi = shl i64 %x, 8
   %lo = lshr i64 %x, 8
@@ -627,17 +607,7 @@ define i64 @masked64_mask_before_shift(i64 %x) {
 ;
 ; LA64-LABEL: masked64_mask_before_shift:
 ; LA64:       # %bb.0:
-; LA64-NEXT:    lu12i.w $a1, 4080
-; LA64-NEXT:    ori $a1, $a1, 255
-; LA64-NEXT:    bstrins.d $a1, $a1, 55, 32
-; LA64-NEXT:    and $a1, $a0, $a1
-; LA64-NEXT:    slli.d $a1, $a1, 8
-; LA64-NEXT:    lu12i.w $a2, -4081
-; LA64-NEXT:    ori $a2, $a2, 3840
-; LA64-NEXT:    bstrins.d $a2, $a2, 55, 32
-; LA64-NEXT:    and $a0, $a0, $a2
-; LA64-NEXT:    srli.d $a0, $a0, 8
-; LA64-NEXT:    or $a0, $a0, $a1
+; LA64-NEXT:    revb.4h $a0, $a0
 ; LA64-NEXT:    ret
   %lo = and i64 %x, 71777214294589695
   %lom = shl i64 %lo, 8
@@ -690,16 +660,7 @@ define i64 @masked64_multiuse(i64 %x, ptr %p) {
 ; LA64-LABEL: masked64_multiuse:
 ; LA64:       # %bb.0:
 ; LA64-NEXT:    slli.d $a2, $a0, 8
-; LA64-NEXT:    srli.d $a0, $a0, 8
-; LA64-NEXT:    lu12i.w $a3, -4081
-; LA64-NEXT:    ori $a3, $a3, 3840
-; LA64-NEXT:    bstrins.d $a3, $a3, 55, 32
-; LA64-NEXT:    and $a3, $a2, $a3
-; LA64-NEXT:    lu12i.w $a4, 4080
-; LA64-NEXT:    ori $a4, $a4, 255
-; LA64-NEXT:    bstrins.d $a4, $a4, 55, 32
-; LA64-NEXT:    and $a0, $a0, $a4
-; LA64-NEXT:    or $a0, $a3, $a0
+; LA64-NEXT:    revb.4h $a0, $a0
 ; LA64-NEXT:    st.d $a2, $a1, 0
 ; LA64-NEXT:    ret
   %hi = shl i64 %x, 8

@@ -7998,6 +7998,21 @@ static SDValue performORCombine(SDNode *N, SelectionDAG &DAG,
   if (ValBits != 32 && ValBits != 64)
     return SDValue();
 
+  // Match revb.4h after legalization; masks may precede or follow shifts.
+  if (Subtarget.is64Bit() && ValTy == MVT::i64) {
+    using namespace SDPatternMatch;
+    SDValue X;
+    auto Lo = m_SpecificInt(0x00ff00ff00ff00ff);
+    auto Hi = m_SpecificInt(0xff00ff00ff00ff00);
+    auto Shift = m_SpecificInt(8);
+    auto Right = m_AnyOf(m_And(m_Srl(m_Value(X), Shift), Lo),
+                         m_Srl(m_And(m_Value(X), Hi), Shift));
+    auto Left = m_AnyOf(m_And(m_Shl(m_Deferred(X), Shift), Hi),
+                        m_Shl(m_And(m_Deferred(X), Lo), Shift));
+    if (sd_match(N, m_Or(Right, Left)))
+      return DAG.getNode(LoongArchISD::REVB_4H, DL, ValTy, X);
+  }
+
   // Match on the AND form of the operands, but build results from the
   // original operands, so the unfolded nodes stay dead.
   SDValue Orig0 = N0, Orig1 = N1;
