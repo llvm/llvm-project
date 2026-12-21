@@ -416,4 +416,12 @@ TEST(SarifUriBaseTest, remapsToLongestMatchingBase) {
   EXPECT_EQ(Id, "SRC");
 }
 
+TEST(SarifUriBaseTest, rejectsMalformedBaseUris) {
+  EXPECT_TRUE(SarifUriBase::create("x-a+b.1://root"));
+  EXPECT_FALSE(SarifUriBase::create("://root/"));
+  EXPECT_FALSE(SarifUriBase::create("1file:///root/"));
+  EXPECT_FALSE(SarifUriBase::create("/root://dir/"));
+  EXPECT_FALSE(SarifUriBase::create("file://"));
+}
+
 } // namespace

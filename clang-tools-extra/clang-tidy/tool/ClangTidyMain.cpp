@@ -776,6 +776,14 @@ int clangTidyMain(int argc, const char **argv) {
     return 1;
   }
 
+  llvm::Expected<llvm::StringMap<SarifUriBase>> BaseUris =
+      parseSarifBaseUris(SarifBaseUri);
+  if (!BaseUris) {
+    llvm::errs() << "Invalid or duplicate SARIF base URI: "
+                 << llvm::toString(BaseUris.takeError()) << "\n";
+    return 1;
+  }
+
   // Checked after the informational modes so they never truncate the file.
   if (!SarifExport.empty() && SarifExport != "-") {
     std::error_code EC;
@@ -787,14 +795,6 @@ int clangTidyMain(int argc, const char **argv) {
                    << "': " << EC.message() << '\n';
       return 1;
     }
-  }
-
-  llvm::Expected<llvm::StringMap<SarifUriBase>> BaseUris =
-      parseSarifBaseUris(SarifBaseUri);
-  if (!BaseUris) {
-    llvm::errs() << "Invalid or duplicate SARIF base URI: "
-                 << llvm::toString(BaseUris.takeError()) << "\n";
-    return 1;
   }
 
   llvm::InitializeAllTargetInfos();

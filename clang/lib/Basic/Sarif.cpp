@@ -212,8 +212,13 @@ createThreadFlowLocation(json::Object &&Location,
 ///  @}
 
 static bool isValidBaseUri(StringRef URI) {
-  StringRef Rest = URI.split("://").second;
-  return Rest.find_first_of("?#") == StringRef::npos && !Rest.contains("//") &&
+  auto [Scheme, Rest] = URI.split("://");
+  bool IsScheme =
+      !Scheme.empty() && isAlpha(Scheme.front()) && all_of(Scheme, [](char C) {
+        return isAlnum(C) || StringRef("+-.").contains(C);
+      });
+  return IsScheme && Rest.ends_with("/") &&
+         Rest.find_first_of("?#") == StringRef::npos && !Rest.contains("//") &&
          !Rest.contains("/./") && !Rest.contains("/../");
 }
 
@@ -242,23 +247,17 @@ StringRef SarifUriBase::remapUriToBaseUri(
   // corresponding base URI and set the ParentId.
   size_t BestMatchLength = 0;
   llvm::StringRef BestMatchKey;
-  std::for_each(OriginalUriBaseIds.begin(), OriginalUriBaseIds.end(),
-                [&](const auto &Entry) {
-                  const std::string &BaseURI = Entry.second.URI;
-                  // Prevents base URI matching with itself
-                  if (BaseURI.size() < FileURI.size() &&
-                      FileURI.starts_with(BaseURI)) {
-                    const size_t MatchLength = BaseURI.size();
-                    // Equal bases: the smallest id wins, independent of map
-                    // order.
-                    if (MatchLength > BestMatchLength ||
-                        (MatchLength == BestMatchLength &&
-                         Entry.getKey() < BestMatchKey)) {
-                      BestMatchLength = MatchLength;
-                      BestMatchKey = Entry.getKey();
-                    }
-                  }
-                });
+  for (const auto &[Id, Base] : OriginalUriBaseIds) {
+    if (Base.URI.size() < FileURI.size() && FileURI.starts_with(Base.URI)) {
+      const size_t MatchLength = Base.URI.size();
+      // Equal bases: the smallest id wins, independent of map order.
+      if (MatchLength > BestMatchLength ||
+          (MatchLength == BestMatchLength && Id < BestMatchKey)) {
+        BestMatchLength = MatchLength;
+        BestMatchKey = Id;
+      }
+    }
+  }
   if (BestMatchLength > 0) {
     ParentId = BestMatchKey;
     return FileURI.substr(BestMatchLength);
