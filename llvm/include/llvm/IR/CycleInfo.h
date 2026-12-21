@@ -22,8 +22,6 @@
 
 namespace llvm {
 
-extern template class LLVM_TEMPLATE_ABI GenericCycleInfo<SSAContext>;
-
 // Use class instead of using to allow forward declarations.
 class CycleInfo : public GenericCycleInfo<SSAContext> {
 public:

@@ -1911,6 +1911,14 @@ Instruction *InstCombinerImpl::FoldOpIntoSelect(Instruction &Op, SelectInst *SI,
 
   SelectInst *NewSel = SelectInst::Create(SI->getCondition(), NewTV, NewFV);
 
+  // The select replaces Op's result, so preserve its no-NaN/no-Inf guarantees.
+  // nsz on Op does not imply that the sign of its zero result is insignificant.
+  if (isa<FPMathOperator>(NewSel)) {
+    FastMathFlags FMF = Op.getFastMathFlagsOrNone();
+    NewSel->setHasNoNaNs(FMF.noNaNs());
+    NewSel->setHasNoInfs(FMF.noInfs());
+  }
+
   // Preserve metadata that remains valid for the transformed select including
   // source location information.
   NewSel->copyMetadata(*SI,
@@ -4106,7 +4114,7 @@ static Instruction *tryToMoveFreeBeforeNullTest(CallInst &FI,
   if (!match(TI, m_Br(m_ICmp(Pred,
                              m_CombineOr(m_Specific(Op),
                                          m_Specific(Op->stripPointerCasts())),
-                             m_Zero()),
+                             m_NullPtr()),
                       TrueBB, FalseBB)))
     return nullptr;
   if (Pred != ICmpInst::ICMP_EQ && Pred != ICmpInst::ICMP_NE)
@@ -4496,6 +4504,22 @@ Instruction *InstCombinerImpl::visitSwitchInst(SwitchInst &SI) {
       // Change 'switch (X^C) case Case:' into 'switch (X) case Case^C'.
       // Prevent creation of large case values by excluding extremes.
       return [](const APInt &Case, const APInt &C) { return Case ^ C; };
+
+    // Change 'switch usub.sat(X, C) case Case:' into 'switch (X) case Case+C'.
+    // To avoid overflows in `Case+C`, `Case <= MAX - C` must hold for all case
+    // values, where `MAX` is the max. value of the switch value type.
+    // Because values of `X` smaller than or equal to `C` will all be 0 in
+    // `usub.sat(X, C)`, the cases should not have 0 (as otherwise we'd need to
+    // add new cases for 0..C).
+    if (match(Cond, m_Intrinsic<Intrinsic::usub_sat>(m_Value(Op0),
+                                                     m_APInt(CondOpC)))) {
+      APInt MaxCase = APInt::getMaxValue(CondOpC->getBitWidth()) - *CondOpC;
+      if (all_of(SI.cases(), [&](const auto &Case) {
+            const APInt &CaseVal = Case.getCaseValue()->getValue();
+            return !CaseVal.isZero() && CaseVal.ule(MaxCase);
+          }))
+        return [](const APInt &Case, const APInt &C) { return Case + C; };
+    }
 
     return nullptr;
   };

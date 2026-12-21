@@ -14,6 +14,7 @@
 
 namespace llvm {
 namespace dsymutil {
+class LinkDiagnostics;
 
 struct CFBundleInfo {
   std::string VersionStr = "1";
@@ -22,7 +23,8 @@ struct CFBundleInfo {
   bool OmitShortVersion() const { return ShortVersionStr.empty(); }
 };
 
-CFBundleInfo getBundleInfo(llvm::StringRef ExePath);
+CFBundleInfo getBundleInfo(llvm::StringRef ExePath,
+                           LinkDiagnostics &Diagnostics);
 
 } // end namespace dsymutil
 } // end namespace llvm

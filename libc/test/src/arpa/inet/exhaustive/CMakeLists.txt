@@ -5,6 +5,32 @@ add_libc_testsuite(
     libc-arpa-inet-tests
 )
 
+add_header_library(
+  exhaustive_test
+  HDRS
+    exhaustive_test.h
+  DEPENDS
+    libc.hdr.stdint_proxy
+)
+
+add_libc_test(
+  inet_aton_test
+  OVERLAY_ONLY
+  SUITE
+    libc-arpa-inet-exhaustive-tests
+  SRCS
+    inet_aton_test.cpp
+  DEPENDS
+    .exhaustive_test
+    libc.hdr.stdint_proxy
+    libc.hdr.types.struct_in_addr
+    libc.src.__support.ctype_utils
+    libc.src.__support.net.byte_order
+    libc.src.arpa.inet.inet_aton
+  LINK_LIBRARIES
+    -lpthread
+)
+
 add_libc_test(
   inet_ntoa_test
   OVERLAY_ONLY
@@ -13,6 +39,7 @@ add_libc_test(
   SRCS
     inet_ntoa_test.cpp
   DEPENDS
+    .exhaustive_test
     libc.hdr.stdint_proxy
     libc.hdr.types.struct_in_addr
     libc.src.__support.ctype_utils
