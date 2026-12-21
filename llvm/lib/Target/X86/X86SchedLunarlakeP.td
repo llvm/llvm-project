@@ -310,6 +310,7 @@ def  : WriteRes<WriteFAdd, [LNLPVPort02_03]> {
 }
 // FIXME: Latency
 defm : X86WriteRes<WriteFAddLd, [LNLPVPort02_03, LNLPPort20_21_22], 10, [1,1], 2>;  // 8
+defm : LNLPWriteResPair<WriteFAdd64, [LNLPVPort02_03], 3, [1], 1, 7>;
 defm : LNLPWriteResPair<WriteFAddX, [LNLPVPort02_03], 3, [1], 1, 7>;
 defm : LNLPWriteResPair<WriteFAddY, [LNLPVPort02_03], 3, [1], 1, 8>;
 defm : X86WriteResPairUnsupported<WriteFAddZ>;

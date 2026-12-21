@@ -212,6 +212,7 @@ def : WriteRes<WriteFAdd, [ADLPPort05]> {
   let Latency = 3;
 }
 defm : X86WriteRes<WriteFAddLd, [ADLPPort01_05, ADLPPort02_03_10], 10, [1, 1], 2>;
+defm : ADLPWriteResPair<WriteFAdd64, [ADLPPort01_05], 3, [1], 1, 7>;
 defm : ADLPWriteResPair<WriteFAddX, [ADLPPort01_05], 3, [1], 1, 7>;
 defm : ADLPWriteResPair<WriteFAddY, [ADLPPort01_05], 3, [1], 1, 8>;
 defm : X86WriteResPairUnsupported<WriteFAddZ>;
