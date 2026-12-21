@@ -806,6 +806,27 @@ add_entrypoint_object(
     libc.src.errno.errno
 )
 
+list(APPEND vfwprintf_deps
+  libc.hdr.types.FILE
+  libc.hdr.types.size_t
+  libc.hdr.types.wchar_t
+  libc.src.__support.CPP.limits
+  libc.src.__support.arg_list
+  libc.src.__support.libc_errno
+  libc.src.__support.macros.null_check
+  libc.src.__support.printf_core.core_structs
+  libc.src.__support.printf_core.error_mapper
+  libc.src.__support.printf_core.vfprintf_internal
+  libc.src.errno.errno
+)
+
+if(LLVM_LIBC_FULL_BUILD)
+  list(APPEND vfwprintf_deps
+    libc.src.__support.File.file
+    libc.src.__support.File.platform_file
+  )
+endif()
+
 add_entrypoint_object(
   vfwprintf
   SRCS
@@ -813,16 +834,5 @@ add_entrypoint_object(
   HDRS
     vfwprintf.h
   DEPENDS
-    libc.hdr.types.FILE
-    libc.hdr.types.wchar_t
-    libc.src.__support.CPP.limits
-    libc.src.__support.arg_list
-    libc.src.__support.common
-    libc.src.__support.libc_errno
-    libc.src.__support.macros.config
-    libc.src.__support.macros.null_check
-    libc.src.__support.printf_core.core_structs
-    libc.src.__support.printf_core.error_mapper
-    libc.src.__support.printf_core.vfprintf_internal
-    libc.src.errno.errno
+    ${vfwprintf_deps}
 )

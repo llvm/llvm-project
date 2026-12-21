@@ -40,13 +40,15 @@ LLVM_LIBC_FUNCTION(int, vfwprintf,
     return -1;
   }
 
-  if (ret_val.value() > static_cast<size_t>(cpp::numeric_limits<int>::max())) {
+  const size_t chars_written = *ret_val;
+
+  if (chars_written > static_cast<size_t>(cpp::numeric_limits<int>::max())) {
     libc_errno =
         printf_core::internal_error_to_errno(-printf_core::OVERFLOW_ERROR);
     return -1;
   }
 
-  return static_cast<int>(ret_val.value());
+  return static_cast<int>(chars_written);
 }
 
 } // namespace LIBC_NAMESPACE_DECL

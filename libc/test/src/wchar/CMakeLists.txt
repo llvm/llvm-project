@@ -808,6 +808,7 @@ if(LLVM_LIBC_FULL_BUILD)
     libc.src.stdio.ferror
     libc.src.stdio.fopen
     libc.src.stdio.fread
+    libc.src.stdio.remove
     libc.src.wchar.fwide
   )
 else()
@@ -826,9 +827,12 @@ add_libc_test(
     libc.hdr.types.size_t
     libc.hdr.types.wchar_t
     libc.hdr.wchar_macros
+    libc.src.__support.CPP.scope
     libc.src.wchar.vfwprintf
     ${vfwprintf_test_deps}
     libc.test.UnitTest.ErrnoCheckingTest
+    libc.test.UnitTest.ErrnoSetterMatcher
+    libc.test.UnitTest.MemoryMatcher
   COMPILE_OPTIONS
     ${swprintf_test_copts}
     ${vfwprintf_test_copts}
