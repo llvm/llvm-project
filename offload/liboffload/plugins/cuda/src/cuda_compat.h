@@ -30,8 +30,9 @@ extern "C" CUresult CUDAAPI inline cuMemPrefetchBatchAsync(
     CUdeviceptr *dptrs, size_t *sizes, size_t count,
     CUmemLocation *prefetchLocs, size_t *prefetchLocIdxs,
     size_t numPrefetchLocs, unsigned long long flags, CUstream hStream) {
-        // This function should not be called
-        llvm_unreachable("Call to `cuMemPrefetchBatchAsync` must be guarded with CUDA version check!");
-        return CUDA_ERROR_NOT_SUPPORTED;
-    }
+  // This function should not be called
+  llvm_unreachable("Call to `cuMemPrefetchBatchAsync` must be guarded with "
+                   "CUDA version check!");
+  return CUDA_ERROR_NOT_SUPPORTED;
+}
 #endif
