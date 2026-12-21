@@ -2899,43 +2899,43 @@ flat_prefetch_b8 v[2:3] offset:-1024    ; encoding: [0x7c,0x40,0x17,0xec,0x00,0x
 
 flat_prefetch_b8 v[2:3] offset:-1024 th:TH_LOAD_NT scope:SCOPE_SE ; encoding: [0x7c,0x40,0x17,0xec,0x00,0x00,0x14,0x00,0x02,0x00,0xfc,0xff]
 // GFX12-ERR: :[[@LINE-1]]:1: error: instruction not supported on this GPU (gfx1200): flat_prefetch_b8
-// GFX1250: flat_prefetch_b8 v[2:3] offset:-1024 th:TH_LOAD_NT scope:SCOPE_SE ; encoding: [0x7c,0x40,0x17,0xec,0x00,0x00,0x14,0x00,0x02,0x00,0xfc,0xff]
+// GFX1250: flat_prefetch_b8 v[2:3] offset:-1024 th:TH_PREFETCH_RT_NONSPEC scope:SCOPE_SE ; encoding: [0x7c,0x40,0x17,0xec,0x00,0x00,0x14,0x00,0x02,0x00,0xfc,0xff]
 
 flat_prefetch_b8 v[2:3] th:TH_LOAD_HT scope:SCOPE_CU ; encoding: [0x7c,0x40,0x17,0xec,0x00,0x00,0x24,0x00,0x02,0x00,0xfc,0xff]
 // GFX12-ERR: :[[@LINE-1]]:1: error: instruction not supported on this GPU (gfx1200): flat_prefetch_b8
-// GFX1250: flat_prefetch_b8 v[2:3] th:TH_LOAD_HT   ; encoding: [0x7c,0x40,0x17,0xec,0x00,0x00,0x20,0x00,0x02,0x00,0x00,0x00]
+// GFX1250: flat_prefetch_b8 v[2:3] th:TH_PREFETCH_HT_SPEC ; encoding: [0x7c,0x40,0x17,0xec,0x00,0x00,0x20,0x00,0x02,0x00,0x00,0x00]
 
 flat_prefetch_b8 v[2:3] offset:64 th:TH_LOAD_NT_RT scope:SCOPE_DEV ; encoding: [0x7c,0x40,0x17,0xec,0x00,0x00,0x24,0x00,0x02,0x00,0xfc,0xff]
 // GFX12-ERR: :[[@LINE-1]]:1: error: instruction not supported on this GPU (gfx1200): flat_prefetch_b8
-// GFX1250: flat_prefetch_b8 v[2:3] offset:64 th:TH_LOAD_NT_RT scope:SCOPE_DEV ; encoding: [0x7c,0x40,0x17,0xec,0x00,0x00,0x48,0x00,0x02,0x40,0x00,0x00]
+// GFX1250: flat_prefetch_b8 v[2:3] offset:64 th:TH_PREFETCH_NT_RT_SPEC scope:SCOPE_DEV ; encoding: [0x7c,0x40,0x17,0xec,0x00,0x00,0x48,0x00,0x02,0x40,0x00,0x00]
 
 flat_prefetch_b8 v[2:3] th:TH_LOAD_HT
 // GFX12-ERR: :[[@LINE-1]]:1: error: instruction not supported on this GPU (gfx1200): flat_prefetch_b8
-// GFX1250: flat_prefetch_b8 v[2:3] th:TH_LOAD_HT   ; encoding: [0x7c,0x40,0x17,0xec,0x00,0x00,0x20,0x00,0x02,0x00,0x00,0x00]
+// GFX1250: flat_prefetch_b8 v[2:3] th:TH_PREFETCH_HT_SPEC ; encoding: [0x7c,0x40,0x17,0xec,0x00,0x00,0x20,0x00,0x02,0x00,0x00,0x00]
 
 flat_prefetch_b8 v[2:3] th:TH_LOAD_BYPASS scope:SCOPE_SYS
 // GFX12-ERR: :[[@LINE-1]]:1: error: instruction not supported on this GPU (gfx1200): flat_prefetch_b8
-// GFX1250: flat_prefetch_b8 v[2:3] th:TH_LOAD_BYPASS scope:SCOPE_SYS ; encoding: [0x7c,0x40,0x17,0xec,0x00,0x00,0x3c,0x00,0x02,0x00,0x00,0x00]
+// GFX1250: flat_prefetch_b8 v[2:3] th:TH_PREFETCH_HT_NONSPEC scope:SCOPE_SYS ; encoding: [0x7c,0x40,0x17,0xec,0x00,0x00,0x3c,0x00,0x02,0x00,0x00,0x00]
 
 global_prefetch_b8 v[2:3], off offset:-1024 th:TH_LOAD_HT scope:SCOPE_SE
 // GFX12-ERR: :[[@LINE-1]]:1: error: instruction not supported on this GPU (gfx1200): global_prefetch_b8
-// GFX1250: global_prefetch_b8 v[2:3], off offset:-1024 th:TH_LOAD_HT scope:SCOPE_SE ; encoding: [0x7c,0x40,0x17,0xee,0x00,0x00,0x24,0x00,0x02,0x00,0xfc,0xff]
+// GFX1250: global_prefetch_b8 v[2:3], off offset:-1024 th:TH_PREFETCH_HT_SPEC scope:SCOPE_SE ; encoding: [0x7c,0x40,0x17,0xee,0x00,0x00,0x24,0x00,0x02,0x00,0xfc,0xff]
 
 global_prefetch_b8 v4, s[2:3] offset:-1024 th:TH_LOAD_NT scope:SCOPE_DEV
 // GFX12-ERR: :[[@LINE-1]]:1: error: instruction not supported on this GPU (gfx1200): global_prefetch_b8
-// GFX1250: global_prefetch_b8 v4, s[2:3] offset:-1024 th:TH_LOAD_NT scope:SCOPE_DEV ; encoding: [0x02,0x40,0x17,0xee,0x00,0x00,0x18,0x00,0x04,0x00,0xfc,0xff]
+// GFX1250: global_prefetch_b8 v4, s[2:3] offset:-1024 th:TH_PREFETCH_RT_NONSPEC scope:SCOPE_DEV ; encoding: [0x02,0x40,0x17,0xee,0x00,0x00,0x18,0x00,0x04,0x00,0xfc,0xff]
 
 global_prefetch_b8 v4, s[2:3] th:TH_LOAD_RT_NT scope:SCOPE_CU
 // GFX12-ERR: :[[@LINE-1]]:1: error: instruction not supported on this GPU (gfx1200): global_prefetch_b8
-// GFX1250: global_prefetch_b8 v4, s[2:3] th:TH_LOAD_RT_NT ; encoding: [0x02,0x40,0x17,0xee,0x00,0x00,0x50,0x00,0x04,0x00,0x00,0x00]
+// GFX1250: global_prefetch_b8 v4, s[2:3] th:TH_PREFETCH_RT_NT_SPEC ; encoding: [0x02,0x40,0x17,0xee,0x00,0x00,0x50,0x00,0x04,0x00,0x00,0x00]
 
 global_prefetch_b8 v[2:3], off th:TH_LOAD_BYPASS scope:SCOPE_SYS
 // GFX12-ERR: :[[@LINE-1]]:1: error: instruction not supported on this GPU (gfx1200): global_prefetch_b8
-// GFX1250: global_prefetch_b8 v[2:3], off th:TH_LOAD_BYPASS scope:SCOPE_SYS ; encoding: [0x7c,0x40,0x17,0xee,0x00,0x00,0x3c,0x00,0x02,0x00,0x00,0x00]
+// GFX1250: global_prefetch_b8 v[2:3], off th:TH_PREFETCH_HT_NONSPEC scope:SCOPE_SYS ; encoding: [0x7c,0x40,0x17,0xee,0x00,0x00,0x3c,0x00,0x02,0x00,0x00,0x00]
 
 global_prefetch_b8 v[2:3], off offset:64 th:TH_LOAD_NT_RT scope:SCOPE_DEV
 // GFX12-ERR: :[[@LINE-1]]:1: error: instruction not supported on this GPU (gfx1200): global_prefetch_b8
-// GFX1250: global_prefetch_b8 v[2:3], off offset:64 th:TH_LOAD_NT_RT scope:SCOPE_DEV ; encoding: [0x7c,0x40,0x17,0xee,0x00,0x00,0x48,0x00,0x02,0x40,0x00,0x00]
+// GFX1250: global_prefetch_b8 v[2:3], off offset:64 th:TH_PREFETCH_NT_RT_SPEC scope:SCOPE_DEV ; encoding: [0x7c,0x40,0x17,0xee,0x00,0x00,0x48,0x00,0x02,0x40,0x00,0x00]
 
 global_load_monitor_b32 v1, v[2:3], off
 // GFX12-ERR: :[[@LINE-1]]:1: error: instruction not supported on this GPU (gfx1200): global_load_monitor_b32
@@ -3988,3 +3988,111 @@ global_prefetch_b8 v[0:1], off th:0x7
 flat_prefetch_b8 v[2:3] th:7 scope:SCOPE_SYS
 // GFX12-ERR: :[[@LINE-1]]:1: error: instruction not supported on this GPU (gfx1200): flat_prefetch_b8
 // GFX1250: flat_prefetch_b8 v[2:3] th:0x7 scope:SCOPE_SYS ; encoding: [0x7c,0x40,0x17,0xec,0x00,0x00,0x7c,0x00,0x02,0x00,0x00,0x00]
+
+global_prefetch_b8 v[2:3], off th:TH_PREFETCH_RT_NONSPEC
+// GFX12-ERR: :[[@LINE-1]]:1: error: instruction not supported on this GPU (gfx1200): global_prefetch_b8
+// GFX1250: global_prefetch_b8 v[2:3], off th:TH_PREFETCH_RT_NONSPEC ; encoding: [0x7c,0x40,0x17,0xee,0x00,0x00,0x10,0x00,0x02,0x00,0x00,0x00]
+
+global_prefetch_b8 v[2:3], off th:TH_PREFETCH_HT_SPEC scope:SCOPE_SE
+// GFX12-ERR: :[[@LINE-1]]:1: error: instruction not supported on this GPU (gfx1200): global_prefetch_b8
+// GFX1250: global_prefetch_b8 v[2:3], off th:TH_PREFETCH_HT_SPEC scope:SCOPE_SE ; encoding: [0x7c,0x40,0x17,0xee,0x00,0x00,0x24,0x00,0x02,0x00,0x00,0x00]
+
+global_prefetch_b8 v[2:3], off th:TH_PREFETCH_HT_NONSPEC scope:SCOPE_SE
+// GFX12-ERR: :[[@LINE-1]]:1: error: instruction not supported on this GPU (gfx1200): global_prefetch_b8
+// GFX1250: global_prefetch_b8 v[2:3], off th:TH_PREFETCH_HT_NONSPEC scope:SCOPE_SE ; encoding: [0x7c,0x40,0x17,0xee,0x00,0x00,0x34,0x00,0x02,0x00,0x00,0x00]
+
+flat_prefetch_b8 v[2:3] th:TH_PREFETCH_HT_NONSPEC scope:SCOPE_SYS
+// GFX12-ERR: :[[@LINE-1]]:1: error: instruction not supported on this GPU (gfx1200): flat_prefetch_b8
+// GFX1250: flat_prefetch_b8 v[2:3] th:TH_PREFETCH_HT_NONSPEC scope:SCOPE_SYS ; encoding: [0x7c,0x40,0x17,0xec,0x00,0x00,0x3c,0x00,0x02,0x00,0x00,0x00]
+
+flat_prefetch_b8 v[2:3] th:TH_PREFETCH_NT_RT_SPEC scope:SCOPE_DEV
+// GFX12-ERR: :[[@LINE-1]]:1: error: instruction not supported on this GPU (gfx1200): flat_prefetch_b8
+// GFX1250: flat_prefetch_b8 v[2:3] th:TH_PREFETCH_NT_RT_SPEC scope:SCOPE_DEV ; encoding: [0x7c,0x40,0x17,0xec,0x00,0x00,0x48,0x00,0x02,0x00,0x00,0x00]
+
+flat_prefetch_b8 v[2:3] th:TH_PREFETCH_RT_NT_SPEC
+// GFX12-ERR: :[[@LINE-1]]:1: error: instruction not supported on this GPU (gfx1200): flat_prefetch_b8
+// GFX1250: flat_prefetch_b8 v[2:3] th:TH_PREFETCH_RT_NT_SPEC ; encoding: [0x7c,0x40,0x17,0xec,0x00,0x00,0x50,0x00,0x02,0x00,0x00,0x00]
+
+global_prefetch_b8 v4, s[2:3] th:TH_PREFETCH_NT_HT_SPEC
+// GFX12-ERR: :[[@LINE-1]]:1: error: instruction not supported on this GPU (gfx1200): global_prefetch_b8
+// GFX1250: global_prefetch_b8 v4, s[2:3] th:TH_PREFETCH_NT_HT_SPEC ; encoding: [0x02,0x40,0x17,0xee,0x00,0x00,0x60,0x00,0x04,0x00,0x00,0x00]
+
+global_prefetch_b8 v4, s[2:3] th:TH_PREFETCH_RT_SPEC scope:SCOPE_DEV
+// GFX12-ERR: :[[@LINE-1]]:1: error: instruction not supported on this GPU (gfx1200): global_prefetch_b8
+// GFX1250: global_prefetch_b8 v4, s[2:3] scope:SCOPE_DEV ; encoding: [0x02,0x40,0x17,0xee,0x00,0x00,0x08,0x00,0x04,0x00,0x00,0x00]
+
+global_prefetch_b8 v[2:3], off th:TH_LOAD_LU scope:SCOPE_SYS
+// GFX12-ERR: :[[@LINE-1]]:1: error: instruction not supported on this GPU (gfx1200): global_prefetch_b8
+// GFX1250: global_prefetch_b8 v[2:3], off th:TH_PREFETCH_HT_NONSPEC scope:SCOPE_SYS ; encoding: [0x7c,0x40,0x17,0xee,0x00,0x00,0x3c,0x00,0x02,0x00,0x00,0x00]
+
+global_prefetch_b8 v[2:3], off th:TH_LOAD_BYPASS scope:SCOPE_SE
+// GFX12-ERR: :[[@LINE-1]]:1: error: instruction not supported on this GPU (gfx1200): global_prefetch_b8
+// GFX1250: global_prefetch_b8 v[2:3], off th:TH_PREFETCH_HT_NONSPEC scope:SCOPE_SE ; encoding: [0x7c,0x40,0x17,0xee,0x00,0x00,0x34,0x00,0x02,0x00,0x00,0x00]
+
+global_prefetch_b8 v[2:3], off th:TH_DEFAULT
+// GFX12-ERR: :[[@LINE-1]]:1: error: instruction not supported on this GPU (gfx1200): global_prefetch_b8
+// GFX1250: global_prefetch_b8 v[2:3], off          ; encoding: [0x7c,0x40,0x17,0xee,0x00,0x00,0x00,0x00,0x02,0x00,0x00,0x00]
+
+global_prefetch_b8 v[2:3], off th:TH_LOAD_RT
+// GFX12-ERR: :[[@LINE-1]]:1: error: instruction not supported on this GPU (gfx1200): global_prefetch_b8
+// GFX1250: global_prefetch_b8 v[2:3], off          ; encoding: [0x7c,0x40,0x17,0xee,0x00,0x00,0x00,0x00,0x02,0x00,0x00,0x00]
+
+global_prefetch_b8 v[2:3], off th:TH_LOAD_NT
+// GFX12-ERR: :[[@LINE-1]]:1: error: instruction not supported on this GPU (gfx1200): global_prefetch_b8
+// GFX1250: global_prefetch_b8 v[2:3], off th:TH_PREFETCH_RT_NONSPEC ; encoding: [0x7c,0x40,0x17,0xee,0x00,0x00,0x10,0x00,0x02,0x00,0x00,0x00]
+
+global_prefetch_b8 v[2:3], off th:TH_LOAD_HT
+// GFX12-ERR: :[[@LINE-1]]:1: error: instruction not supported on this GPU (gfx1200): global_prefetch_b8
+// GFX1250: global_prefetch_b8 v[2:3], off th:TH_PREFETCH_HT_SPEC ; encoding: [0x7c,0x40,0x17,0xee,0x00,0x00,0x20,0x00,0x02,0x00,0x00,0x00]
+
+global_prefetch_b8 v[2:3], off th:TH_LOAD_LU
+// GFX12-ERR: :[[@LINE-1]]:1: error: instruction not supported on this GPU (gfx1200): global_prefetch_b8
+// GFX1250: global_prefetch_b8 v[2:3], off th:TH_PREFETCH_HT_NONSPEC ; encoding: [0x7c,0x40,0x17,0xee,0x00,0x00,0x30,0x00,0x02,0x00,0x00,0x00]
+
+global_prefetch_b8 v[2:3], off th:TH_LOAD_NT_RT
+// GFX12-ERR: :[[@LINE-1]]:1: error: instruction not supported on this GPU (gfx1200): global_prefetch_b8
+// GFX1250: global_prefetch_b8 v[2:3], off th:TH_PREFETCH_NT_RT_SPEC ; encoding: [0x7c,0x40,0x17,0xee,0x00,0x00,0x40,0x00,0x02,0x00,0x00,0x00]
+
+global_prefetch_b8 v[2:3], off th:TH_LOAD_RT_NT
+// GFX12-ERR: :[[@LINE-1]]:1: error: instruction not supported on this GPU (gfx1200): global_prefetch_b8
+// GFX1250: global_prefetch_b8 v[2:3], off th:TH_PREFETCH_RT_NT_SPEC ; encoding: [0x7c,0x40,0x17,0xee,0x00,0x00,0x50,0x00,0x02,0x00,0x00,0x00]
+
+global_prefetch_b8 v[2:3], off th:TH_LOAD_NT_HT
+// GFX12-ERR: :[[@LINE-1]]:1: error: instruction not supported on this GPU (gfx1200): global_prefetch_b8
+// GFX1250: global_prefetch_b8 v[2:3], off th:TH_PREFETCH_NT_HT_SPEC ; encoding: [0x7c,0x40,0x17,0xee,0x00,0x00,0x60,0x00,0x02,0x00,0x00,0x00]
+
+flat_prefetch_b8 v[2:3] th:TH_LOAD_BYPASS scope:SCOPE_SYS
+// GFX12-ERR: :[[@LINE-1]]:1: error: instruction not supported on this GPU (gfx1200): flat_prefetch_b8
+// GFX1250: flat_prefetch_b8 v[2:3] th:TH_PREFETCH_HT_NONSPEC scope:SCOPE_SYS ; encoding: [0x7c,0x40,0x17,0xec,0x00,0x00,0x3c,0x00,0x02,0x00,0x00,0x00]
+
+flat_prefetch_b8 v[2:3] th:TH_LOAD_LU
+// GFX12-ERR: :[[@LINE-1]]:1: error: instruction not supported on this GPU (gfx1200): flat_prefetch_b8
+// GFX1250: flat_prefetch_b8 v[2:3] th:TH_PREFETCH_HT_NONSPEC ; encoding: [0x7c,0x40,0x17,0xec,0x00,0x00,0x30,0x00,0x02,0x00,0x00,0x00]
+
+flat_prefetch_b8 v[2:3] th:TH_PREFETCH_RT_SPEC
+// GFX12-ERR: :[[@LINE-1]]:1: error: instruction not supported on this GPU (gfx1200): flat_prefetch_b8
+// GFX1250: flat_prefetch_b8 v[2:3]                 ; encoding: [0x7c,0x40,0x17,0xec,0x00,0x00,0x00,0x00,0x02,0x00,0x00,0x00]
+
+flat_prefetch_b8 v[2:3] th:TH_PREFETCH_RT_NONSPEC
+// GFX12-ERR: :[[@LINE-1]]:1: error: instruction not supported on this GPU (gfx1200): flat_prefetch_b8
+// GFX1250: flat_prefetch_b8 v[2:3] th:TH_PREFETCH_RT_NONSPEC ; encoding: [0x7c,0x40,0x17,0xec,0x00,0x00,0x10,0x00,0x02,0x00,0x00,0x00]
+
+flat_prefetch_b8 v[2:3] th:TH_PREFETCH_HT_SPEC
+// GFX12-ERR: :[[@LINE-1]]:1: error: instruction not supported on this GPU (gfx1200): flat_prefetch_b8
+// GFX1250: flat_prefetch_b8 v[2:3] th:TH_PREFETCH_HT_SPEC ; encoding: [0x7c,0x40,0x17,0xec,0x00,0x00,0x20,0x00,0x02,0x00,0x00,0x00]
+
+flat_prefetch_b8 v[2:3] th:TH_PREFETCH_HT_NONSPEC
+// GFX12-ERR: :[[@LINE-1]]:1: error: instruction not supported on this GPU (gfx1200): flat_prefetch_b8
+// GFX1250: flat_prefetch_b8 v[2:3] th:TH_PREFETCH_HT_NONSPEC ; encoding: [0x7c,0x40,0x17,0xec,0x00,0x00,0x30,0x00,0x02,0x00,0x00,0x00]
+
+flat_prefetch_b8 v[2:3] th:TH_PREFETCH_NT_RT_SPEC
+// GFX12-ERR: :[[@LINE-1]]:1: error: instruction not supported on this GPU (gfx1200): flat_prefetch_b8
+// GFX1250: flat_prefetch_b8 v[2:3] th:TH_PREFETCH_NT_RT_SPEC ; encoding: [0x7c,0x40,0x17,0xec,0x00,0x00,0x40,0x00,0x02,0x00,0x00,0x00]
+
+flat_prefetch_b8 v[2:3] th:TH_PREFETCH_RT_NT_SPEC
+// GFX12-ERR: :[[@LINE-1]]:1: error: instruction not supported on this GPU (gfx1200): flat_prefetch_b8
+// GFX1250: flat_prefetch_b8 v[2:3] th:TH_PREFETCH_RT_NT_SPEC ; encoding: [0x7c,0x40,0x17,0xec,0x00,0x00,0x50,0x00,0x02,0x00,0x00,0x00]
+
+flat_prefetch_b8 v[2:3] th:TH_PREFETCH_NT_HT_SPEC
+// GFX12-ERR: :[[@LINE-1]]:1: error: instruction not supported on this GPU (gfx1200): flat_prefetch_b8
+// GFX1250: flat_prefetch_b8 v[2:3] th:TH_PREFETCH_NT_HT_SPEC ; encoding: [0x7c,0x40,0x17,0xec,0x00,0x00,0x60,0x00,0x02,0x00,0x00,0x00]
