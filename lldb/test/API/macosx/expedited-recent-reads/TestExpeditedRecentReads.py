@@ -78,7 +78,7 @@ class TestExpeditedRecentReads(TestBase):
         self.build()
         logfile = self.packet_log("short-read-packets")
 
-        (target, process, thread, bkpt) = lldbutil.run_to_source_breakpoint(
+        target, process, thread, bkpt = lldbutil.run_to_source_breakpoint(
             self, "break here", lldb.SBFileSpec("main.c")
         )
         addr = self.distant_address(thread, 40)
@@ -122,7 +122,7 @@ class TestExpeditedRecentReads(TestBase):
         self.build()
         logfile = self.packet_log("short-reads-ring-packets")
 
-        (target, process, thread, bkpt) = lldbutil.run_to_source_breakpoint(
+        target, process, thread, bkpt = lldbutil.run_to_source_breakpoint(
             self, "break here", lldb.SBFileSpec("main.c")
         )
         self.runCmd("settings set target.process.disable-memory-cache false")
