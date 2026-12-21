@@ -38,9 +38,9 @@ body:             |
     ; CHECK-NEXT: {{  $}}
     ; CHECK-NEXT: [[COPY:%[0-9]+]]:gpr = COPY $x10
     ; CHECK-NEXT: [[COPY1:%[0-9]+]]:gpr = COPY $x11
-    ; CHECK-NEXT: DBG_VALUE [[COPY]], $noreg, !8, !DIExpression(), debug-location !DILocation(line: 0, scope: !4)
+    ; CHECK-NEXT: DBG_VALUE $noreg, $noreg, !8, !DIExpression(), debug-location !DILocation(line: 0, scope: !4)
     ; CHECK-NEXT: [[ADD:%[0-9]+]]:gpr = ADD [[COPY]], [[COPY1]]
-    ; CHECK-NEXT: DBG_VALUE [[ADD]], $noreg, !10, !DIExpression(), debug-location !DILocation(line: 0, scope: !4)
+    ; CHECK-NEXT: DBG_VALUE $noreg, $noreg, !10, !DIExpression(), debug-location !DILocation(line: 0, scope: !4)
     ; CHECK-NEXT: [[LW:%[0-9]+]]:gpr = LW [[ADD]], 416
     ; CHECK-NEXT: $x10 = COPY [[LW]]
     ; CHECK-NEXT: PseudoRET implicit $x10
