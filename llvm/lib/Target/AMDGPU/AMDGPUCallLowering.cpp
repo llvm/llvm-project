@@ -717,6 +717,19 @@ bool AMDGPUCallLowering::lowerFormalArguments(
         Arg.hasAttribute(Attribute::Nest))
       return false;
 
+    // A byval argument is a copy on the stack, which a pointer in the VGPR
+    // address space cannot reach.
+    if (Arg.hasByValAttr() &&
+        Arg.getType()->getPointerAddressSpace() == AMDGPUAS::VGPR) {
+      F.getContext().diagnose(DiagnosticInfoUnsupported(
+          F,
+          "unsupported byval argument in VGPR 'as memory' address space (13)"));
+      for (Register R : VRegs[Idx])
+        B.buildUndef(R);
+      ++Idx;
+      continue;
+    }
+
     if (CC == CallingConv::AMDGPU_PS && !InReg && PSInputNum <= 15) {
       const bool ArgUsed = !Arg.use_empty();
       bool SkipArg = !ArgUsed && !Info->isPSInputAllocated(PSInputNum);
@@ -1577,6 +1590,19 @@ bool AMDGPUCallLowering::lowerChainCall(MachineIRBuilder &MIRBuilder,
   return lowerTailCall(MIRBuilder, Info, OutArgs);
 }
 
+// Report a call that cannot be lowered, and leave its results undefined.
+static bool lowerUnhandledCall(MachineIRBuilder &MIRBuilder,
+                               const CallLowering::CallLoweringInfo &Info,
+                               const Twine &Reason) {
+  const Function &F = MIRBuilder.getMF().getFunction();
+  StringRef CalleeName =
+      Info.Callee.isGlobal() ? Info.Callee.getGlobal()->getName() : "<unknown>";
+  F.getContext().diagnose(DiagnosticInfoUnsupported(F, Reason + CalleeName));
+  for (Register ResReg : Info.OrigRet.Regs)
+    MIRBuilder.buildUndef(ResReg);
+  return true;
+}
+
 bool AMDGPUCallLowering::lowerCall(MachineIRBuilder &MIRBuilder,
                                    CallLoweringInfo &Info) const {
   if (Function *F = Info.CB->getCalledFunction())
@@ -1622,14 +1648,19 @@ bool AMDGPUCallLowering::lowerCall(MachineIRBuilder &MIRBuilder,
     splitToValueTypes(Info.OrigRet, InArgs, DL, Info.CallConv);
 
   if (Info.IsTailCall && MF.getTarget().Options.GuaranteedTailCallOpt) {
-    StringRef CalleeName = Info.Callee.isGlobal()
-                               ? Info.Callee.getGlobal()->getName()
-                               : "<unknown>";
-    F.getContext().diagnose(DiagnosticInfoUnsupported(
-        F, "unsupported required tail call to function " + CalleeName));
-    for (Register ResReg : Info.OrigRet.Regs)
-      MIRBuilder.buildUndef(ResReg);
-    return true;
+    return lowerUnhandledCall(MIRBuilder, Info,
+                              "unsupported required tail call to function ");
+  }
+
+  // The callee's copy of a byval argument is on the stack, which a pointer in
+  // the VGPR address space cannot reach.
+  if (any_of(Info.OrigArgs, [](const ArgInfo &Arg) {
+        return Arg.Flags[0].isByVal() &&
+               Arg.Flags[0].getPointerAddrSpace() == AMDGPUAS::VGPR;
+      })) {
+    return lowerUnhandledCall(MIRBuilder, Info,
+                              "unsupported byval argument in VGPR 'as memory' "
+                              "address space (13) in call to function ");
   }
 
   // If we can lower as a tail call, do that instead.

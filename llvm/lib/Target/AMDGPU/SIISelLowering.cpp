@@ -3721,6 +3721,18 @@ SDValue SITargetLowering::LowerFormalArguments(
     CCValAssign &VA = ArgLocs[ArgIdx++];
     MVT VT = VA.getLocVT();
 
+    // A byval argument is a copy on the stack, which a pointer in the VGPR
+    // address space cannot reach.
+    if (Arg.Flags.isByVal() &&
+        Arg.Flags.getPointerAddrSpace() == AMDGPUAS::VGPR) {
+      DAG.getContext()->diagnose(DiagnosticInfoUnsupported(
+          Fn,
+          "unsupported byval argument in VGPR 'as memory' address space (13)",
+          DL.getDebugLoc()));
+      InVals.push_back(DAG.getPOISON(Arg.VT));
+      continue;
+    }
+
     if (IsEntryFunc && VA.isMemLoc()) {
       VT = Ins[i].VT;
       EVT MemVT = VA.getLocVT();
@@ -4476,6 +4488,17 @@ SDValue SITargetLowering::LowerCall(CallLoweringInfo &CLI,
   if (IsTailCall && MF.getTarget().Options.GuaranteedTailCallOpt) {
     return lowerUnhandledCall(CLI, InVals,
                               "unsupported required tail call to function ");
+  }
+
+  // The callee's copy of a byval argument is on the stack, which a pointer in
+  // the VGPR address space cannot reach.
+  if (any_of(Outs, [](const ISD::OutputArg &Out) {
+        return Out.Flags.isByVal() &&
+               Out.Flags.getPointerAddrSpace() == AMDGPUAS::VGPR;
+      })) {
+    return lowerUnhandledCall(CLI, InVals,
+                              "unsupported byval argument in VGPR 'as memory' "
+                              "address space (13) in call to function ");
   }
 
   if (IsTailCall) {

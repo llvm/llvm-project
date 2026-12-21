@@ -132,6 +132,24 @@ define void @three_too_many(i32 inreg %i, i32 %v) {
   ret void
 }
 
+; The callee's copy of a byval argument is on the stack, which a pointer in
+; this address space cannot reach, on either side of the call.
+; CHECK: error: {{.*}}in function pass_byval {{.*}}: unsupported byval argument in VGPR 'as memory' address space (13) in call to function take_byval
+define void @pass_byval(i32 inreg %i, i32 %v) {
+  %obj = alloca [4 x i32], align 4, addrspace(13)
+  %p = getelementptr i32, ptr addrspace(13) %obj, i32 %i
+  store i32 %v, ptr addrspace(13) %p
+  call void @take_byval(ptr addrspace(13) byval([4 x i32]) %obj)
+  ret void
+}
+
+; CHECK: error: {{.*}}in function receive_byval {{.*}}: unsupported byval argument in VGPR 'as memory' address space (13)
+define i32 @receive_byval(ptr addrspace(13) byval([4 x i32]) %p, i32 inreg %i) {
+  %q = getelementptr i32, ptr addrspace(13) %p, i32 %i
+  %v = load i32, ptr addrspace(13) %q
+  ret i32 %v
+}
+
 ; Where the register file is shared with AGPRs, half of it is for VGPRs unless
 ; the function asks otherwise.
 ; GFX942: error: {{.*}}vector registers for address space 13 objects (65) exceeds limit (64) in function 'too_big_for_vgpr_half'
@@ -140,3 +158,5 @@ define amdgpu_kernel void @too_big_for_vgpr_half(i32 %v) {
   store i32 %v, ptr addrspace(13) %obj
   ret void
 }
+
+declare void @take_byval(ptr addrspace(13) byval([4 x i32]))
