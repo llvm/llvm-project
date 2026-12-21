@@ -6644,16 +6644,12 @@ void CodeGenFunction::EmitOMPTaskwaitDirective(const OMPTaskwaitDirective &S) {
 
 void CodeGenFunction::EmitOMPTaskgraphDirective(
     const OMPTaskgraphDirective &S) {
-  const Expr *IfCond = nullptr;
-  for (const auto *C : S.getClausesOfKind<OMPIfClause>()) {
-    if (C->getNameModifier() == OMPD_unknown ||
-        C->getNameModifier() == OMPD_taskgraph) {
-      IfCond = C->getCondition();
-      break;
-    }
-  }
-
-  CGM.getOpenMPRuntime().emitTaskgraphCall(*this, S.getBeginLoc(), S, IfCond);
+  const CapturedStmt *CS = S.getCapturedStmt(OMPD_taskgraph);
+  auto &&BodyGen = [CS](CodeGenFunction &CGF, PrePostActionTy &Action) {
+    Action.Enter(CGF);
+    CGF.EmitStmt(CS->getCapturedStmt());
+  };
+  CGM.getOpenMPRuntime().emitTaskgraphCall(*this, S.getBeginLoc(), S, BodyGen);
 }
 
 static bool isSupportedByOpenMPIRBuilder(const OMPTaskgroupDirective &T) {

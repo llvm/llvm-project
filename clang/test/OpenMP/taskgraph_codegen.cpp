@@ -4,6 +4,7 @@
 // RUN: %clang_cc1 -verify -fopenmp-simd -fopenmp-version=60 -x c++ -triple x86_64-unknown-unknown -emit-llvm %s -o - | FileCheck %s --check-prefix=SIMD
 // RUN: %clang_cc1 -verify -fopenmp -fopenmp-version=60 -x c++ -triple x86_64-unknown-unknown -fopenmp-targets=nvptx64-nvidia-cuda -emit-llvm-bc %s -o %t-host.bc
 // RUN: %clang_cc1 -verify -fopenmp -fopenmp-version=60 -x c++ -triple nvptx64-nvidia-cuda -fopenmp-targets=nvptx64-nvidia-cuda -fopenmp-is-target-device -fopenmp-host-ir-file-path %t-host.bc -emit-llvm %s -o - | FileCheck %s --check-prefix=DEV
+// RUN: %clang_cc1 -verify -fopenmp -fopenmp-version=60 -x c++ -triple x86_64-unknown-unknown -fexceptions -fcxx-exceptions -emit-llvm %s -o - | FileCheck %s --check-prefix=EH
 // expected-no-diagnostics
 
 #ifndef HEADER
@@ -186,5 +187,45 @@ void in_target(int x) {
 
 // DEV:       define internal void @[[OUTLINED_DEV]](
 // DEV:         call i32 @__kmpc_omp_task(
+
+// A local of the taskgraph region shared with a nested parallel region is
+// globalized on the device.
+
+// DEV-LABEL: define {{.*}}void @__omp_offloading_{{.*}}local_in_target{{.*}}(
+// DEV:         call void @[[OUTLINED_LOCAL:taskgraph\.omp_outlined\.[.0-9]*]](ptr
+// DEV:       define internal void @[[OUTLINED_LOCAL]](
+// DEV:         [[Y:%.*]] = call align 8 ptr @__kmpc_alloc_shared(i64 4)
+// DEV:         call void @__kmpc_free_shared(ptr [[Y]], i64 4)
+void local_in_target() {
+#pragma omp target
+#pragma omp taskgraph
+  {
+    int y = 0;
+#pragma omp task shared(y)
+    {
+#pragma omp parallel shared(y)
+      {
+#pragma omp atomic
+        y++;
+      }
+    }
+  }
+}
+
+// An exception cannot leave the region, so the outlined function does not
+// unwind even if it calls a function that may throw.
+
+// EH-LABEL: define {{.*}}void @_Z12calls_externv(
+// EH:         call void @[[OUTLINED_EH:taskgraph\.omp_outlined\.[.0-9]*]](ptr
+// EH:       define internal void @[[OUTLINED_EH]]({{.*}}) #[[EH_ATTR:[0-9]+]]
+// EH:       attributes #[[EH_ATTR]] = { {{.*}}nounwind
+void may_throw();
+
+void calls_extern() {
+#pragma omp taskgraph
+  {
+    may_throw();
+  }
+}
 
 #endif

@@ -12613,7 +12613,7 @@ SemaOpenMP::ActOnOpenMPTaskgraphDirective(ArrayRef<OMPClause *> Clauses,
   if (!AStmt)
     return StmtError();
 
-  assert(isa<CapturedStmt>(AStmt) && "Captured statement expected");
+  setBranchProtectedScope(SemaRef, OMPD_taskgraph, AStmt);
 
   return OMPTaskgraphDirective::Create(getASTContext(), StartLoc, EndLoc,
                                        Clauses, AStmt);

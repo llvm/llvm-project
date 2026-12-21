@@ -2264,17 +2264,13 @@ void CGOpenMPRuntime::emitTaskyieldCall(CodeGenFunction &CGF,
 void CGOpenMPRuntime::emitTaskgraphCall(CodeGenFunction &CGF,
                                         SourceLocation Loc,
                                         const OMPExecutableDirective &D,
-                                        const Expr *IfCond) {
+                                        const RegionCodeGenTy &BodyGen) {
   if (!CGF.HaveInsertPoint())
     return;
 
   CodeGenFunction OutlinedCGF(CGM, /*suppressNewContext=*/true);
 
-  const auto *CS = cast<CapturedStmt>(D.getAssociatedStmt());
-
-  auto BodyGen = [CS](CodeGenFunction &CGF, PrePostActionTy &) {
-    CGF.EmitStmt(CS->getCapturedStmt());
-  };
+  const CapturedStmt *CS = D.getCapturedStmt(OMPD_taskgraph);
 
   LValue CapStruct = CGF.InitCapturedStruct(*CS);
   CGOpenMPTaskgraphRegionInfo TaskgraphRegion(*CS, BodyGen);
@@ -2287,8 +2283,6 @@ void CGOpenMPRuntime::emitTaskgraphCall(CodeGenFunction &CGF,
       CGF.Builder.CreatePointerBitCastOrAddrSpaceCast(CapStruct.getPointer(CGF),
                                                       CGM.VoidPtrTy);
 
-  // This outlined function (and the IfCond parameter) isn't strictly needed
-  // yet, but will be used once record-and-replay support lands.
   auto &&CodeGen = [&](CodeGenFunction &CGF, PrePostActionTy &Action) {
     Action.Enter(CGF);
     CGF.CGM.getOpenMPRuntime().emitOutlinedFunctionCall(CGF, Loc, OutlinedFn,
@@ -13652,7 +13646,7 @@ void CGOpenMPSIMDRuntime::emitTaskyieldCall(CodeGenFunction &CGF,
 void CGOpenMPSIMDRuntime::emitTaskgraphCall(CodeGenFunction &CGF,
                                             SourceLocation Loc,
                                             const OMPExecutableDirective &D,
-                                            const Expr *IfCond) {
+                                            const RegionCodeGenTy &BodyGen) {
   llvm_unreachable("Not supported in SIMD-only mode");
 }
 
