@@ -340,11 +340,15 @@ static MlirLogicalResult printNullness(MlirPatternRewriter rewriter,
                                        MlirPDLResultList results,
                                        size_t nValues, MlirPDLValue *values,
                                        void *userData) {
-  fprintf(stderr, "value: %d type: %d operation: %d attribute: %d\n",
+  fprintf(stderr,
+          "value: %d type: %d operation: %d attribute: %d block: %d region: "
+          "%d\n",
           mlirValueIsNull(mlirPDLValueAsValue(values[0])),
           mlirTypeIsNull(mlirPDLValueAsType(values[0])),
           mlirOperationIsNull(mlirPDLValueAsOperation(values[0])),
-          mlirAttributeIsNull(mlirPDLValueAsAttribute(values[0])));
+          mlirAttributeIsNull(mlirPDLValueAsAttribute(values[0])),
+          mlirBlockIsNull(mlirPDLValueAsBlock(values[0])),
+          mlirRegionIsNull(mlirPDLValueAsRegion(values[0])));
   return mlirLogicalResultSuccess();
 }
 
@@ -386,7 +390,7 @@ void testNullPDLValueArg(MlirContext ctx) {
   assert(!mlirModuleIsNull(module) && "couldn't parse payload module");
 
   // A null attribute is absent under every accessor.
-  // CHECK: value: 1 type: 1 operation: 1 attribute: 1
+  // CHECK: value: 1 type: 1 operation: 1 attribute: 1 block: 1 region: 1
   MlirGreedyRewriteDriverConfig config = mlirGreedyRewriteDriverConfigCreate();
   mlirApplyPatternsAndFoldGreedily(module, patterns, config);
   mlirGreedyRewriteDriverConfigDestroy(config);

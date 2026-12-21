@@ -80,3 +80,29 @@ class TestPartialResume(gdbremote_testcase.GdbRemoteTestCaseBase):
             ),
             set(all_subthreads_list[:2]),
         )
+
+    @skipUnlessPlatform(["linux"])
+    @add_test_categories(["llgs"])
+    def test_stop_reason_of_thread_left_stopped(self):
+        """A thread that a resume leaves stopped does not keep the stop reason
+        of the stop before."""
+        main_thread, all_subthreads_list = self.start_vCont_run_subset_of_threads_test()
+        # The main thread stopped for SIGINT. Resume only the other threads,
+        # which wait for the main thread, interrupt them, and check that the
+        # main thread no longer has a stop reason. Then let the program finish.
+        resume_subthreads = ";".join(
+            "c:{:x}".format(tid) for tid in all_subthreads_list
+        )
+        self.test_sequence.add_log_lines(
+            [
+                "read packet: $vCont;{}#00".format(resume_subthreads),
+                "read packet: {}".format(chr(3)),
+                {"direction": "send", "regex": r"^\$T[0-9a-fA-F]{2}thread:"},
+                "read packet: $qThreadStopInfo{:x}#00".format(main_thread),
+                {"direction": "send", "regex": r"^\$T00thread:"},
+                "read packet: $c#63",
+                "send packet: $W00#00",
+            ],
+            True,
+        )
+        self.expect_gdbremote_sequence()

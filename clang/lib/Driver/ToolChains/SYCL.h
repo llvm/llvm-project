@@ -34,6 +34,11 @@ public:
                         llvm::opt::ArgStringList &CC1Args, BoundArch BA,
                         Action::OffloadKind DeviceOffloadKind) const override;
 
+  /// Uses offload-arch --only=intel to get the Intel GPUs in the system.
+  /// Returns an error if it finds none.
+  Expected<SmallVector<std::string>>
+  getSystemGPUArchs(const llvm::opt::ArgList &Args) const override;
+
   bool useIntegratedAs() const override { return true; }
   bool isPICDefault() const override { return false; }
   llvm::codegenoptions::DebugInfoFormat getDefaultDebugFormat() const override {

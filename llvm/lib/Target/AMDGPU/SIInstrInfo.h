@@ -137,8 +137,6 @@ private:
     EXECZ = 3
   };
 
-  using SetVectorType = SmallSetVector<MachineInstr *, 32>;
-
   static unsigned getBranchOpcode(BranchPredicate Cond);
   static BranchPredicate getBranchPredicate(unsigned Opcode);
 
@@ -1412,6 +1410,25 @@ public:
     }
   }
 
+  /// \returns true if \p Opcode is any S_SETREG_B32/S_SETREG_IMM32_B32 variant.
+  static bool isSSetReg(unsigned Opcode) {
+    switch (Opcode) {
+    case AMDGPU::S_SETREG_B32:
+    case AMDGPU::S_SETREG_B32_mode:
+    case AMDGPU::S_SETREG_IMM32_B32:
+    case AMDGPU::S_SETREG_IMM32_B32_mode:
+      return true;
+    default:
+      return false;
+    }
+  }
+
+  /// \returns true if \p Opcode is any S_SETREG_IMM32_B32 variant.
+  static bool isSSetRegImm32(unsigned Opcode) {
+    return Opcode == AMDGPU::S_SETREG_IMM32_B32 ||
+           Opcode == AMDGPU::S_SETREG_IMM32_B32_mode;
+  }
+
   bool isVGPRCopy(const MachineInstr &MI) const {
     assert(isCopyInstr(MI));
     Register Dest = MI.getOperand(0).getReg();
@@ -1882,6 +1899,7 @@ public:
   static unsigned getMaxMUBUFImmOffset(const GCNSubtarget &ST);
 
   bool splitMUBUFOffset(uint32_t Imm, uint32_t &SOffset, uint32_t &ImmOffset,
+                        uint32_t MaxExtraImm = 0,
                         Align Alignment = Align(4)) const;
 
   /// Returns if \p Offset is legal for the subtarget as the offset to a FLAT
