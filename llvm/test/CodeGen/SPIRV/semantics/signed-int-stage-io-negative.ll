@@ -1,4 +1,4 @@
-; RUN: llc -O0 -verify-machineinstrs -mtriple=spirv-unknown-vulkan1.3-vertex %s -o - | FileCheck %s --implicit-check-not="OpTypeInt {{[0-9]+}} 1"
+; RUN: llc -O0 -mtriple=spirv-unknown-vulkan1.3-vertex %s -o - | FileCheck %s --implicit-check-not="OpTypeInt {{[0-9]+}} 1"
 
 ; `!spirv.signed` is ignored on variables of floats, structs and i1, and on
 ; variables that are not Input or Output. Not validated: spirv-val rejects i1

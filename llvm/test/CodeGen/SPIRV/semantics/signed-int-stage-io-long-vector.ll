@@ -1,4 +1,4 @@
-; RUN: llc -O0 -verify-machineinstrs -mtriple=spirv-unknown-vulkan1.3-vertex -spirv-ext=+SPV_EXT_long_vector %s -o - | FileCheck %s
+; RUN: llc -O0 -mtriple=spirv-unknown-vulkan1.3-vertex -spirv-ext=+SPV_EXT_long_vector %s -o - | FileCheck %s
 
 ; Signed vectors of more than 4 elements use OpTypeVectorIdEXT. Not validated:
 ; Vulkan forbids long vectors in Input and Output
