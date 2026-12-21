@@ -858,24 +858,19 @@ let SubtargetPredicate = HasCvtFP8ByteSel,
 // forms with zero source modifiers (so AMDGPUMCCodeEmitter derives op_sel from
 // the physical 16-bit subregister, high VGPRs v128..v255 remain legal, and
 // SIShrinkInstructions shrinks Lo128/SGPR operands to e32 post-RA).
-class Cvt_PK_F32_F8_Pat_t16<SDPatternOperator node, int index,
-    VOP3_Pseudo inst_e64> : GCNPat<
-    (v2f32 (DivergentBinFrag<node> i32:$src, index)),
-    (inst_e64 0, (i16 (EXTRACT_SUBREG VGPR_32:$src,
-                       !if(index, hi16, lo16))), 0)
->;
-
 // COPY reinterprets i32 SReg_32:$src as i16 without creating sgpr_lo16
-// (matching UniformUnaryFrag<trunc>).
-class Cvt_PK_F32_F8_Uniform_Pat_t16<SDPatternOperator node, int index,
-    VOP3_Pseudo inst_e64> : GCNPat<
-    (v2f32 (UniformBinFrag<node> i32:$src, index)),
-    !if(index,
-        (inst_e64 0, (S_LSHR_B32 SReg_32:$src, (i32 16)), 0),
-        (inst_e64 0, (i16 (COPY SReg_32:$src)), 0))
-> {
-  // GlobalISel cannot tell uniform from divergent here.
-  let GISelShouldIgnore = 1;
+// (matching UniformUnaryFrag<trunc>). GlobalISel cannot tell uniform from
+// divergent here.
+multiclass Cvt_PK_F32_F8_Pat_t16<SDPatternOperator node, int index,
+                                 VOP3_Pseudo inst_e64> {
+  def : GCNPat<(v2f32 (DivergentBinFrag<node> i32:$src, index)),
+               (inst_e64 0, (i16 (EXTRACT_SUBREG VGPR_32:$src,
+                                  !if(index, hi16, lo16))), 0)>;
+  let GISelShouldIgnore = 1 in
+  def : GCNPat<(v2f32 (UniformBinFrag<node> i32:$src, index)),
+               !if(index,
+                   (inst_e64 0, (S_LSHR_B32 SReg_32:$src, (i32 16)), 0),
+                   (inst_e64 0, (i16 (COPY SReg_32:$src)), 0))>;
 }
 
 multiclass Cvt_PK_F32_F8_Conv_Pat_t16<SDPatternOperator node,
@@ -890,14 +885,10 @@ multiclass Cvt_PK_F32_F8_Conv_Pat_t16<SDPatternOperator node,
 let SubtargetPredicate = HasCvtFP8ByteSel,
     True16Predicate = UseRealTrue16Insts in {
   foreach Index = [0, -1] in {
-    def : Cvt_PK_F32_F8_Pat_t16<int_amdgcn_cvt_pk_f32_fp8, Index,
-                                V_CVT_PK_F32_FP8_t16_e64>;
-    def : Cvt_PK_F32_F8_Pat_t16<int_amdgcn_cvt_pk_f32_bf8, Index,
-                                V_CVT_PK_F32_BF8_t16_e64>;
-    def : Cvt_PK_F32_F8_Uniform_Pat_t16<int_amdgcn_cvt_pk_f32_fp8, Index,
-                                        V_CVT_PK_F32_FP8_t16_e64>;
-    def : Cvt_PK_F32_F8_Uniform_Pat_t16<int_amdgcn_cvt_pk_f32_bf8, Index,
-                                        V_CVT_PK_F32_BF8_t16_e64>;
+    defm : Cvt_PK_F32_F8_Pat_t16<int_amdgcn_cvt_pk_f32_fp8, Index,
+                                 V_CVT_PK_F32_FP8_t16_e64>;
+    defm : Cvt_PK_F32_F8_Pat_t16<int_amdgcn_cvt_pk_f32_bf8, Index,
+                                 V_CVT_PK_F32_BF8_t16_e64>;
   }
   defm : Cvt_PK_F32_F8_Conv_Pat_t16<AMDGPUcvt_pk_f32_fp8,
                                    V_CVT_PK_F32_FP8_t16_e64>;
