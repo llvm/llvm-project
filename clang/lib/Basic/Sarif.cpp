@@ -289,9 +289,9 @@ SarifDocumentWriter::createPhysicalLocation(const CharSourceRange &R) {
     if (!ParentId.empty())
       Location.setUriBaseId(ParentId);
     const SarifArtifact Artifact = SarifArtifact::create(Location)
-                                        .setRoles({"resultFile"})
-                                        .setLength(FE->getSize())
-                                        .setMimeType("text/plain");
+                                       .setRoles({"resultFile"})
+                                       .setLength(FE->getSize())
+                                       .setMimeType("text/plain");
     auto StatusIter = CurrentArtifacts.insert({FileURI, Artifact});
     // If inserted, ensure the original iterator points to the newly inserted
     // element, so it can be used downstream.
