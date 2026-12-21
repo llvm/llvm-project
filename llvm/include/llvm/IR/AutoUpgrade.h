@@ -87,6 +87,10 @@ namespace llvm {
   /// Correct any IR that is relying on old function attribute behavior.
   LLVM_ABI void UpgradeFunctionAttributes(Function &F);
 
+  /// Drop `captures` from the arguments of \p CB if it has return-only
+  /// components but \p CB does not return a pointer.
+  LLVM_ABI void UpgradeRetOnlyCaptures(CallBase &CB);
+
   /// If the given TBAA tag uses the scalar TBAA format, create a new node
   /// corresponding to the upgrade to the struct-path aware TBAA format.
   /// Otherwise return the \p TBAANode itself.

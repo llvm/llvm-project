@@ -35,8 +35,7 @@ struct ValueComparator {
 /// Since the operation does not provide us a separate boolean indicator on
 /// which of the two operands was selected, we would need to either insert an
 /// alias check at runtime to determine if `%0` aliases with `%arg0` or `%arg1`,
-/// or insert a `bufferization.clone` operation to get a fresh buffer which we
-/// could assign ownership to.
+/// or insert a clone to get a fresh buffer which we could assign ownership to.
 ///
 /// The three states this class can represent form a lattice on a partial order:
 /// forall X in SSA values. uninitialized < unique(X) < unknown
@@ -97,9 +96,10 @@ struct DeallocationOptions {
   // boundary ABI.
   bool privateFuncDynamicOwnership = false;
 
-  // The name of the allocation operation whose results are owned. The result
-  // of any other operation that allocates is not owned and thus not
-  // deallocated; a buffer returned by a call is owned whatever allocated it.
+  // The name of the allocation operation whose results are owned, which must
+  // implement `AllocationOpInterface`; its `buildClone` builds the clones of
+  // buffers. The result of any other operation that allocates is not owned and
+  // thus not deallocated.
   std::string allocationOp = "memref.alloc";
 };
 
@@ -109,7 +109,10 @@ struct DeallocationOptions {
 /// BufferDeallocation pass.
 class DeallocationState {
 public:
-  DeallocationState(Operation *op, SymbolTableCollection &symbolTables);
+  /// `allocationOp` is the operation that `DeallocationOptions::allocationOp`
+  /// names; it implements `AllocationOpInterface`.
+  DeallocationState(Operation *op, SymbolTableCollection &symbolTables,
+                    RegisteredOperationName allocationOp);
 
   // The state should always be passed by reference.
   DeallocationState(const DeallocationState &) = delete;
@@ -147,8 +150,16 @@ public:
   /// a new SSA value, returned as the first element of the pair, which has
   /// 'Unique' ownership and can be used instead of the passed Value with the
   /// the ownership indicator returned as the second element of the pair.
-  std::pair<Value, Value>
+  /// Fails if a clone is needed and cannot be built.
+  FailureOr<std::pair<Value, Value>>
   getMemrefWithUniqueOwnership(OpBuilder &builder, Value memref, Block *block);
+
+  /// Returns the allocation operation whose results are owned.
+  RegisteredOperationName getAllocationOp() const { return allocationOp; }
+
+  /// Builds a clone of `buffer` with the `AllocationOpInterface::buildClone` of
+  /// the allocation operation. Returns failure if no clone could be built.
+  FailureOr<Value> buildClone(OpBuilder &builder, Value buffer) const;
 
   /// Given two basic blocks and the values passed via block arguments to the
   /// destination block, compute the list of MemRefs that have to be retained in
@@ -202,6 +213,9 @@ private:
   // Symbol cache to lookup functions from call operations to check attributes
   // on the function operation.
   SymbolTableCollection &symbolTable;
+
+  // The allocation operation whose results are owned.
+  RegisteredOperationName allocationOp;
 
   // Mapping from each SSA value with MemRef type to the associated ownership in
   // each block.

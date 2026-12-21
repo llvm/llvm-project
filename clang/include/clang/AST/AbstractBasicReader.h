@@ -10,6 +10,8 @@
 #define LLVM_CLANG_AST_ABSTRACTBASICREADER_H
 
 #include "clang/AST/DeclTemplate.h"
+#include "llvm/ADT/Twine.h"
+#include "llvm/Support/ErrorHandling.h"
 #include <optional>
 
 namespace clang {
@@ -127,6 +129,13 @@ protected:
 
 public:
   using BasicReaderBase<Impl>::getASTContext;
+
+  /// Report that the serialized data being read is malformed or corrupted,
+  /// with \p Msg describing the problem, and stop.
+  [[noreturn]] void reportFatalError(StringRef Msg) {
+    llvm::reportFatalUsageError(
+        llvm::Twine("malformed or corrupted serialized AST data: ") + Msg);
+  }
 
   /// Implement property-find by ignoring it.  We rely on properties being
   /// serialized and deserialized in a reliable order instead.
@@ -279,9 +288,9 @@ public:
         cur = NestedNameSpecifier(asImpl().readCXXRecordDeclRef());
         continue;
       case NestedNameSpecifier::Kind::Null:
-        llvm_unreachable("unexpected null nested name specifier");
+        asImpl().reportFatalError("unexpected null NestedNameSpecifier::Kind");
       }
-      llvm_unreachable("bad nested name specifier kind");
+      asImpl().reportFatalError("invalid serialized NestedNameSpecifier::Kind");
     }
 
     return cur;
