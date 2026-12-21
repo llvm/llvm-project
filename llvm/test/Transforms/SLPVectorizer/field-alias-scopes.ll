@@ -261,6 +261,30 @@ define void @wide_field_offset(ptr %dst) {
   ret void
 }
 
+; A vector load that also reads the memory of a poison lane gets no scopes.
+define void @poison_lane(ptr %dst, ptr dereferenceable(16) %src) {
+; CHECK-LABEL: define void @poison_lane(
+; CHECK-SAME: ptr [[DST:%.*]], ptr dereferenceable(16) [[SRC:%.*]]) {
+; CHECK-NEXT:    [[TMP1:%.*]] = load <4 x i32>, ptr [[SRC]], align 4
+; CHECK-NEXT:    [[TMP2:%.*]] = freeze <4 x i32> [[TMP1]]
+; CHECK-NEXT:    store <4 x i32> [[TMP2]], ptr [[DST]], align 4, !tbaa [[INT_TBAA0]], !alias.scope [[META34:![0-9]+]]
+; CHECK-NEXT:    ret void
+;
+  %x0 = load i32, ptr %src, align 4, !tbaa !3
+  %s1 = getelementptr inbounds nuw i8, ptr %src, i64 4
+  %x1 = load i32, ptr %s1, align 4, !tbaa !4
+  %s3 = getelementptr inbounds nuw i8, ptr %src, i64 12
+  %x3 = load i32, ptr %s3, align 4, !tbaa !6
+  store i32 %x0, ptr %dst, align 4, !tbaa !3
+  %d1 = getelementptr inbounds nuw i8, ptr %dst, i64 4
+  store i32 %x1, ptr %d1, align 4, !tbaa !4
+  %d2 = getelementptr inbounds nuw i8, ptr %dst, i64 8
+  store i32 poison, ptr %d2, align 4, !tbaa !5
+  %d3 = getelementptr inbounds nuw i8, ptr %dst, i64 12
+  store i32 %x3, ptr %d3, align 4, !tbaa !6
+  ret void
+}
+
 !0 = !{!"Simple C++ TBAA"}
 !1 = !{!"int", !0}
 !2 = !{!"S", !1, i64 0, !1, i64 4, !1, i64 8, !1, i64 12, !1, i64 16, !1, i64 20, !1, i64 24, !1, i64 28}
@@ -320,4 +344,10 @@ define void @wide_field_offset(ptr %dst) {
 ; CHECK: [[META31]] = !{[[META23]]}
 ; CHECK: [[INT_TBAA32]] = !{[[META33:![0-9]+]], [[META1]], i128 18446744073709551616}
 ; CHECK: [[META33]] = !{!"Wide", [[META1]], i128 0, [[META1]], i128 18446744073709551616}
+; CHECK: [[META34]] = !{[[META35:![0-9]+]], [[META37:![0-9]+]], [[META38:![0-9]+]], [[META39:![0-9]+]]}
+; CHECK: [[META35]] = distinct !{[[META35]], [[META36:![0-9]+]], !"0"}
+; CHECK: [[META36]] = distinct !{[[META36]], i1 true, !"S"}
+; CHECK: [[META37]] = distinct !{[[META37]], [[META36]], !"4"}
+; CHECK: [[META38]] = distinct !{[[META38]], [[META36]], !"8"}
+; CHECK: [[META39]] = distinct !{[[META39]], [[META36]], !"12"}
 ;.
