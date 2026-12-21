@@ -67,11 +67,17 @@ struct ClassSpecializationFootprint {
   SourceLocation PointOfInstantiation;
   SourceLocation Location;
   const DeclContext *LexicalDC;
+  const ASTTemplateArgumentListInfo *TemplateArgs;
+  SourceLocation ExternLoc;
+  SourceLocation TemplateLoc;
+  SourceRange BraceRange;
 
   bool operator==(const ClassSpecializationFootprint &O) const {
     return SpecializationKind == O.SpecializationKind &&
            PointOfInstantiation == O.PointOfInstantiation &&
-           Location == O.Location && LexicalDC == O.LexicalDC;
+           Location == O.Location && LexicalDC == O.LexicalDC &&
+           TemplateArgs == O.TemplateArgs && ExternLoc == O.ExternLoc &&
+           TemplateLoc == O.TemplateLoc && BraceRange == O.BraceRange;
   }
   bool operator!=(const ClassSpecializationFootprint &O) const {
     return !(*this == O);
@@ -82,6 +88,10 @@ struct ClassSpecializationFootprint {
     PointOfInstantiation = Live.getPointOfInstantiation();
     Location = Live.getLocation();
     LexicalDC = Live.getLexicalDeclContext();
+    TemplateArgs = Live.getTemplateArgsAsWritten();
+    ExternLoc = Live.getExternKeywordLoc();
+    TemplateLoc = Live.getTemplateKeywordLoc();
+    BraceRange = Live.getBraceRange();
   }
 
   void restore(ClassTemplateSpecializationDecl &Live) const {
@@ -90,6 +100,10 @@ struct ClassSpecializationFootprint {
     Live.setPointOfInstantiation(PointOfInstantiation);
     Live.setLocation(Location);
     Live.setLexicalDeclContext(const_cast<DeclContext *>(LexicalDC));
+    Live.setTemplateArgsAsWritten(TemplateArgs);
+    Live.setExternKeywordLoc(ExternLoc);
+    Live.setTemplateKeywordLoc(TemplateLoc);
+    Live.setBraceRange(BraceRange);
   }
 };
 
