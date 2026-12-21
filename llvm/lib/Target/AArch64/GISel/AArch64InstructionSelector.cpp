@@ -191,6 +191,7 @@ private:
   bool selectUnmergeValues(MachineInstr &I, MachineRegisterInfo &MRI);
 
   bool selectShuffleVector(MachineInstr &I, MachineRegisterInfo &MRI);
+  bool selectSplatVector(MachineInstr &I, MachineRegisterInfo &MRI);
   bool selectExtractElt(MachineInstr &I, MachineRegisterInfo &MRI);
   bool selectConcatVectors(MachineInstr &I, MachineRegisterInfo &MRI);
   bool selectSplitVectorUnmerge(MachineInstr &I, MachineRegisterInfo &MRI);
@@ -378,6 +379,8 @@ private:
   ComplexRendererFns selectShiftMask(MachineOperand &Root) const;
   ComplexRendererFns select12BitValueWithLeftShift(uint64_t Immed) const;
   ComplexRendererFns selectArithImmed(MachineOperand &Root) const;
+  template <unsigned EltBits, bool Invert>
+  ComplexRendererFns selectNEONBitwiseImm(MachineOperand &Root) const;
   ComplexRendererFns selectNegArithImmed(MachineOperand &Root) const;
 
   ComplexRendererFns selectAddrModeUnscaled(MachineOperand &Root,
@@ -509,9 +512,6 @@ private:
                      int OpIdx = -1) const;
   void renderFPImm64(MachineInstrBuilder &MIB, const MachineInstr &MI,
                      int OpIdx = -1) const;
-  void renderFPImm32SIMDModImmType4(MachineInstrBuilder &MIB,
-                                    const MachineInstr &MI,
-                                    int OpIdx = -1) const;
 
   // Materialize a GlobalValue or BlockAddress using a movz+movk sequence.
   void materializeLargeCMVal(MachineInstr &I, const Value *V, unsigned OpFlags);
@@ -2119,9 +2119,10 @@ bool AArch64InstructionSelector::preISelLower(MachineInstr &I) {
     MRI.setRegBank(FPRDst, RBI.getRegBank(AArch64::FPRRegBankID));
     I.getOperand(0).setReg(FPRDst);
 
-    BuildMI(MBB, std::next(I.getIterator()), MIMetadata(I),
-            TII.get(TargetOpcode::COPY), DstReg)
-        .addReg(FPRDst);
+    auto Copy = BuildMI(MBB, std::next(I.getIterator()), MIMetadata(I),
+                        TII.get(TargetOpcode::COPY), DstReg)
+                    .addReg(FPRDst);
+    selectCopy(*Copy, TII, MRI, TRI, RBI);
     return true;
   }
   case TargetOpcode::G_SPLAT_VECTOR: {
@@ -3172,6 +3173,35 @@ bool AArch64InstructionSelector::select(MachineInstr &I) {
     const RegisterBank &DstRB = *RBI.getRegBank(DstReg, MRI, TRI);
     const RegisterBank &SrcRB = *RBI.getRegBank(SrcReg, MRI, TRI);
 
+    // Different banks case.
+    if (Opcode == TargetOpcode::G_TRUNC &&
+        DstRB.getID() == AArch64::GPRRegBankID &&
+        SrcRB.getID() == AArch64::FPRRegBankID) {
+      if (SrcTy.isVector() || SrcTy.getSizeInBits() != 128)
+        return false;
+      unsigned Opcode;
+      switch (DstTy.getScalarSizeInBits()) {
+      case 8:
+        Opcode = AArch64::UMOVvi8_idx0;
+        break;
+      case 16:
+        Opcode = AArch64::UMOVvi16_idx0;
+        break;
+      case 32:
+        Opcode = AArch64::UMOVvi32_idx0;
+        break;
+      case 64:
+        Opcode = AArch64::UMOVvi64_idx0;
+        break;
+      default:
+        return false;
+      }
+      I.setDesc(TII.get(Opcode));
+      I.addOperand(MachineOperand::CreateImm(0));
+      constrainSelectedInstRegOperands(I, TII, TRI, RBI);
+      return true;
+    }
+
     if (DstRB.getID() != SrcRB.getID()) {
       LLVM_DEBUG(
           dbgs() << "G_TRUNC/G_PTRTOINT input/output on different banks\n");
@@ -3404,10 +3434,8 @@ bool AArch64InstructionSelector::select(MachineInstr &I) {
 
   case TargetOpcode::G_BITCAST:
     // Imported SelectionDAG rules can handle every bitcast except those that
-    // bitcast from a type to the same type. Ideally, these shouldn't occur
-    // but we might not run an optimizer that deletes them. The other exception
-    // is bitcasts involving pointer types, as SelectionDAG has no knowledge
-    // of them.
+    // bitcast from a type to the same regbank. The other exception is bitcasts
+    // involving pointer types, as SelectionDAG has no knowledge of them.
     return selectCopy(I, TII, MRI, TRI, RBI);
 
   case TargetOpcode::G_SELECT: {
@@ -3519,6 +3547,8 @@ bool AArch64InstructionSelector::select(MachineInstr &I) {
     return selectUnmergeValues(I, MRI);
   case TargetOpcode::G_SHUFFLE_VECTOR:
     return selectShuffleVector(I, MRI);
+  case TargetOpcode::G_SPLAT_VECTOR:
+    return selectSplatVector(I, MRI);
   case TargetOpcode::G_EXTRACT_VECTOR_ELT:
     return selectExtractElt(I, MRI);
   case TargetOpcode::G_CONCAT_VECTORS:
@@ -4026,6 +4056,28 @@ static bool getLaneCopyOpcode(unsigned &CopyOpc, unsigned &ExtractSubReg,
   return true;
 }
 
+static bool getLaneCopyOpcodeFPRtoGPR(unsigned &CopyOpc, const unsigned EltSize,
+                                      bool Idx0 = false) {
+  switch (EltSize) {
+  case 8:
+    CopyOpc = Idx0 ? AArch64::UMOVvi8_idx0 : AArch64::UMOVvi8;
+    break;
+  case 16:
+    CopyOpc = Idx0 ? AArch64::UMOVvi16_idx0 : AArch64::UMOVvi16;
+    break;
+  case 32:
+    CopyOpc = Idx0 ? AArch64::UMOVvi32_idx0 : AArch64::UMOVvi32;
+    break;
+  case 64:
+    CopyOpc = Idx0 ? AArch64::UMOVvi64_idx0 : AArch64::UMOVvi64;
+    break;
+  default:
+    LLVM_DEBUG(dbgs() << "Elt size '" << EltSize << "' unsupported.\n");
+    return false;
+  }
+  return true;
+}
+
 MachineInstr *AArch64InstructionSelector::emitExtractVectorElt(
     std::optional<Register> DstReg, const RegisterBank &DstRB, LLT ScalarTy,
     Register VecReg, unsigned LaneIdx, MachineIRBuilder &MIRBuilder) const {
@@ -4086,8 +4138,8 @@ MachineInstr *AArch64InstructionSelector::emitExtractVectorElt(
   return LaneCopyMI;
 }
 
-bool AArch64InstructionSelector::selectExtractElt(
-    MachineInstr &I, MachineRegisterInfo &MRI) {
+bool AArch64InstructionSelector::selectExtractElt(MachineInstr &I,
+                                                  MachineRegisterInfo &MRI) {
   assert(I.getOpcode() == TargetOpcode::G_EXTRACT_VECTOR_ELT &&
          "unexpected opcode!");
   Register DstReg = I.getOperand(0).getReg();
@@ -4120,6 +4172,9 @@ bool AArch64InstructionSelector::selectExtractElt(
       break;
     case 32:
       Opcode = AArch64::UMOVvi32;
+      break;
+    case 64:
+      Opcode = AArch64::UMOVvi64;
       break;
     default:
       return false;
@@ -4185,37 +4240,22 @@ bool AArch64InstructionSelector::selectUnmergeValues(MachineInstr &I,
   unsigned NumElts = I.getNumOperands() - 1;
   Register SrcReg = I.getOperand(NumElts).getReg();
   Register LoReg = I.getOperand(0).getReg();
-  Register HiReg = I.getOperand(1).getReg();
   const LLT NarrowTy = MRI.getType(LoReg);
   const LLT WideTy = MRI.getType(SrcReg);
-  const RegisterBank &LoRB = *RBI.getRegBank(LoReg, MRI, TRI);
-  const RegisterBank &HiRB = *RBI.getRegBank(HiReg, MRI, TRI);
   const RegisterBank &SrcRB = *RBI.getRegBank(SrcReg, MRI, TRI);
 
-  // Handle unmerging a 128-bit FPR value into two 64-bit GPR values.
-  if (NarrowTy == LLT::scalar(64) && WideTy == LLT::scalar(128) &&
-      LoRB.getID() == AArch64::GPRRegBankID &&
-      HiRB.getID() == AArch64::GPRRegBankID &&
-      SrcRB.getID() == AArch64::FPRRegBankID) {
-    MachineInstr &Lo = *BuildMI(*I.getParent(), I, I.getDebugLoc(),
-                                TII.get(AArch64::UMOVvi64), LoReg)
-                            .addUse(SrcReg)
-                            .addImm(0);
-    MachineInstr &Hi = *BuildMI(*I.getParent(), I, I.getDebugLoc(),
-                                TII.get(AArch64::UMOVvi64), HiReg)
-                            .addUse(SrcReg)
-                            .addImm(1);
-    constrainSelectedInstRegOperands(Lo, TII, TRI, RBI);
-    constrainSelectedInstRegOperands(Hi, TII, TRI, RBI);
-    I.eraseFromParent();
-    return true;
-  }
+  bool FPRIntoGPRs = SrcRB.getID() == AArch64::FPRRegBankID &&
+                     llvm::all_of(I.defs(), [&](const auto &Def) {
+                       return RBI.getRegBank(Def.getReg(), MRI, TRI)->getID() ==
+                              AArch64::GPRRegBankID;
+                     });
 
-  // TODO: Handle other unmerges into GPRs and from scalars to scalars.
-  if (LoRB.getID() != AArch64::FPRRegBankID ||
-      HiRB.getID() != AArch64::FPRRegBankID) {
-    LLVM_DEBUG(dbgs() << "Unmerging vector-to-gpr and scalar-to-scalar "
-                         "currently unsupported.\n");
+  if (!FPRIntoGPRs && llvm::any_of(I.defs(), [&](const auto &Def) {
+        return RBI.getRegBank(Def.getReg(), MRI, TRI)->getID() !=
+               AArch64::FPRRegBankID;
+      })) {
+    LLVM_DEBUG(
+        dbgs() << "Unmerging scalar-to-scalar is currently not supported.");
     return false;
   }
 
@@ -4231,6 +4271,9 @@ bool AArch64InstructionSelector::selectUnmergeValues(MachineInstr &I,
   unsigned ExtractSubReg = 0;
   if (!getLaneCopyOpcode(CopyOpc, ExtractSubReg, NarrowTy.getSizeInBits()))
     return false;
+  if (FPRIntoGPRs &&
+      !getLaneCopyOpcodeFPRtoGPR(CopyOpc, NarrowTy.getSizeInBits()))
+    return false;
 
   // Set up for the lane copies.
   MachineBasicBlock &MBB = *I.getParent();
@@ -4238,8 +4281,10 @@ bool AArch64InstructionSelector::selectUnmergeValues(MachineInstr &I,
   // Stores the registers we'll be copying from.
   SmallVector<Register, 4> InsertRegs;
 
-  // We'll use the first register twice, so we only need NumElts-1 registers.
-  unsigned NumInsertRegs = NumElts - 1;
+  // For FPR results, lane 0 uses a subregister copy and lane 1 reuses the
+  // same source, so NumElts - 1 entries are enough. GPR results use one per
+  // lane.
+  unsigned NumInsertRegs = FPRIntoGPRs ? NumElts : NumElts - 1;
 
   // If our elements fit into exactly 128 bits, then we can copy from the source
   // directly. Otherwise, we need to do a bit of setup with some subregister
@@ -4249,11 +4294,10 @@ bool AArch64InstructionSelector::selectUnmergeValues(MachineInstr &I,
   } else {
     // No. We have to perform subregister inserts. For each insert, create an
     // implicit def and a subregister insert, and save the register we create.
-    // For scalar sources, treat as a pseudo-vector of NarrowTy elements.
-    unsigned EltSize = WideTy.isVector() ? WideTy.getScalarSizeInBits()
-                                         : NarrowTy.getSizeInBits();
-    const TargetRegisterClass *RC = getRegClassForTypeOnBank(
-        LLT::fixed_vector(NumElts, EltSize), *RBI.getRegBank(SrcReg, MRI, TRI));
+    // Use the source type here. The destination count and element width can
+    // describe a different shape with the same total size.
+    const TargetRegisterClass *RC =
+        getRegClassForTypeOnBank(WideTy, *RBI.getRegBank(SrcReg, MRI, TRI));
     unsigned SubReg = 0;
     bool Found = getSubRegForClass(RC, TRI, SubReg);
     (void)Found;
@@ -4281,17 +4325,19 @@ bool AArch64InstructionSelector::selectUnmergeValues(MachineInstr &I,
     }
   }
 
+  Register CopyTo = I.getOperand(0).getReg();
   // Now that we've created any necessary subregister inserts, we can
   // create the copies.
   //
   // Perform the first copy separately as a subregister copy.
-  Register CopyTo = I.getOperand(0).getReg();
-  auto FirstCopy = MIB.buildInstr(TargetOpcode::COPY, {CopyTo}, {})
-                       .addReg(InsertRegs[0], {}, ExtractSubReg);
-  constrainSelectedInstRegOperands(*FirstCopy, TII, TRI, RBI);
+  if (!FPRIntoGPRs) {
+    auto FirstCopy = MIB.buildInstr(TargetOpcode::COPY, {CopyTo}, {})
+                         .addReg(InsertRegs[0], {}, ExtractSubReg);
+    constrainSelectedInstRegOperands(*FirstCopy, TII, TRI, RBI);
+  }
 
   // Now, perform the remaining copies as vector lane copies.
-  unsigned LaneIdx = 1;
+  unsigned LaneIdx = FPRIntoGPRs ? 0 : 1;
   for (Register InsReg : InsertRegs) {
     Register CopyTo = I.getOperand(LaneIdx).getReg();
     MachineInstr &CopyInst =
@@ -5377,6 +5423,44 @@ bool AArch64InstructionSelector::selectShuffleVector(
                              {RegSeq, IndexLoad->getOperand(0)});
   constrainSelectedInstRegOperands(*TBL2, TII, TRI, RBI);
   I.eraseFromParent();
+  return true;
+}
+
+// This selection is used for O0. Sadly this couldn't be implemented in td,
+// since the patterns would require register widths (8 and 16 bits) that don't
+// correspond to any GPR register class (gpr32 and gpr64).
+bool AArch64InstructionSelector::selectSplatVector(MachineInstr &I,
+                                                   MachineRegisterInfo &MRI) {
+  const LLT DstTy = MRI.getType(I.getOperand(0).getReg());
+  if (!STI.hasNEON() || !DstTy.isFixedVector())
+    return false;
+
+  const Register SrcReg = I.getOperand(1).getReg();
+  const LLT SrcTy = MRI.getType(SrcReg);
+  if (!SrcTy.isScalar() ||
+      SrcTy.getSizeInBits() != DstTy.getScalarSizeInBits() ||
+      RBI.getRegBank(SrcReg, MRI, TRI)->getID() != AArch64::GPRRegBankID)
+    return false;
+
+  const unsigned DstSize = DstTy.getSizeInBits();
+  if (DstSize != 64 && DstSize != 128)
+    return false;
+
+  // Byte and halfword DUP read only the low bits of a W register.
+  unsigned Opcode;
+  switch (DstTy.getScalarSizeInBits()) {
+  case 8:
+    Opcode = DstSize == 64 ? AArch64::DUPv8i8gpr : AArch64::DUPv16i8gpr;
+    break;
+  case 16:
+    Opcode = DstSize == 64 ? AArch64::DUPv4i16gpr : AArch64::DUPv8i16gpr;
+    break;
+  default:
+    return false;
+  }
+
+  I.setDesc(TII.get(Opcode));
+  constrainSelectedInstRegOperands(I, TII, TRI, RBI);
   return true;
 }
 
@@ -6903,8 +6987,8 @@ bool AArch64InstructionSelector::selectIntrinsic(MachineInstr &I,
 //   Load a signed pointer for symbol 'sym' from a stub slot named
 //   'sym$auth_ptr$key$disc' filled by dynamic linker during relocation
 //   resolving. This usually lowers to adrp+ldr, but also emits an entry into
-//   .data with an
-//   @AUTH relocation. See LowerLOADauthptrstatic.
+//   .data.rel.ro on ELF (or __DATA,__auth_ptr on MachO) with an @AUTH
+//   relocation. See LowerLOADauthptrstatic.
 //
 // All 3 are pseudos that are expand late to longer sequences: this lets us
 // provide integrity guarantees on the to-be-signed intermediate values.
@@ -7128,7 +7212,7 @@ AArch64InstructionSelector::selectShiftMask(MachineOperand &Root) const {
   // to generate a NEG instead of a SUB from a constant.
   Register SubSrcReg;
   int64_t SubImm;
-  if (MRI.hasOneUse(ShAmtReg) &&
+  if (MRI.hasOneNonDBGUse(ShAmtReg) &&
       mi_match(ShAmtReg, MRI, m_GSub(m_ICst(SubImm), m_Reg(SubSrcReg))) &&
       SubImm != 0 && (SubImm % ShiftWidth == 0)) {
     return {{[=](MachineInstrBuilder &MIB) {
@@ -7152,7 +7236,7 @@ AArch64InstructionSelector::selectShiftMask(MachineOperand &Root) const {
   // to generate a NOT (MVN) instead of a SUB from a constant.
   Register NotSrcReg;
   int64_t NotImm;
-  if (MRI.hasOneUse(ShAmtReg) &&
+  if (MRI.hasOneNonDBGUse(ShAmtReg) &&
       mi_match(ShAmtReg, MRI, m_GSub(m_ICst(NotImm), m_Reg(NotSrcReg))) &&
       (NotImm % ShiftWidth == ShiftWidth - 1)) {
     return {{[=](MachineInstrBuilder &MIB) {
@@ -7201,6 +7285,62 @@ AArch64InstructionSelector::select12BitValueWithLeftShift(
   return {{
       [=](MachineInstrBuilder &MIB) { MIB.addImm(Immed); },
       [=](MachineInstrBuilder &MIB) { MIB.addImm(ShVal); },
+  }};
+}
+
+/// \returns the bits of the constant vector \p Reg, with lane 0 in the low
+/// bits, or std::nullopt if it isn't a constant vector.
+static std::optional<APInt>
+getConstantVectorBits(Register Reg, const MachineRegisterInfo &MRI) {
+  LLT Ty = MRI.getType(Reg);
+  unsigned EltBits = Ty.getScalarSizeInBits();
+  MachineInstr *Def = getDefIgnoringCopies(Reg, MRI);
+  if (Def->getOpcode() == TargetOpcode::G_SPLAT_VECTOR) {
+    auto C =
+        getIConstantVRegValWithLookThrough(Def->getOperand(1).getReg(), MRI);
+    if (!C)
+      return std::nullopt;
+    return APInt::getSplat(Ty.getSizeInBits(), C->Value.zextOrTrunc(EltBits));
+  }
+  auto *BV = dyn_cast<GBuildVector>(Def);
+  if (!BV)
+    return std::nullopt;
+  APInt Bits(Ty.getSizeInBits(), 0);
+  for (unsigned I = 0, E = BV->getNumSources(); I != E; ++I) {
+    auto C = getIConstantVRegValWithLookThrough(BV->getSourceReg(I), MRI);
+    if (!C)
+      return std::nullopt;
+    Bits.insertBits(C->Value.zextOrTrunc(EltBits), I * EltBits);
+  }
+  return Bits;
+}
+
+/// Select a constant vector that a single BIC (Invert) or ORR with an immediate
+/// on EltBits lanes can apply, rendering the 8-bit immediate and the shift.
+template <unsigned EltBits, bool Invert>
+InstructionSelector::ComplexRendererFns
+AArch64InstructionSelector::selectNEONBitwiseImm(MachineOperand &Root) const {
+  if (!Root.isReg())
+    return std::nullopt;
+  MachineRegisterInfo &MRI = Root.getParent()->getMF()->getRegInfo();
+  std::optional<APInt> Bits = getConstantVectorBits(Root.getReg(), MRI);
+  if (!Bits)
+    return std::nullopt;
+  // The immediate forms repeat every 64 bits.
+  if (Bits->getBitWidth() == 128 &&
+      Bits->extractBits(64, 64) != Bits->trunc(64))
+    return std::nullopt;
+  uint64_t Value = Bits->trunc(64).getZExtValue();
+  // BIC clears the bits that are set in its immediate.
+  if (Invert)
+    Value = ~Value;
+  uint8_t Imm8;
+  unsigned ShiftAmt;
+  if (!AArch64_AM::isAdvSIMDModImmShifted(Value, EltBits, Imm8, ShiftAmt))
+    return std::nullopt;
+  return {{
+      [=](MachineInstrBuilder &MIB) { MIB.addImm(Imm8); },
+      [=](MachineInstrBuilder &MIB) { MIB.addImm(ShiftAmt); },
   }};
 }
 
@@ -7711,7 +7851,6 @@ AArch64InstructionSelector::tryFoldAddLowIntoImm(MachineInstr &RootDef,
     return std::nullopt;
 
   unsigned OpFlags = STI.ClassifyGlobalReference(GV, MF.getTarget());
-  MachineIRBuilder MIRBuilder(RootDef);
   Register AdrpReg = Adrp.getOperand(0).getReg();
   return {{[=](MachineInstrBuilder &MIB) { MIB.addUse(AdrpReg); },
            [=](MachineInstrBuilder &MIB) {
@@ -8208,17 +8347,6 @@ void AArch64InstructionSelector::renderFPImm64(MachineInstrBuilder &MIB,
          "Expected G_FCONSTANT");
   MIB.addImm(
       AArch64_AM::getFP64Imm(MI.getOperand(1).getFPImm()->getValueAPF()));
-}
-
-void AArch64InstructionSelector::renderFPImm32SIMDModImmType4(
-    MachineInstrBuilder &MIB, const MachineInstr &MI, int OpIdx) const {
-  assert(MI.getOpcode() == TargetOpcode::G_FCONSTANT && OpIdx == -1 &&
-         "Expected G_FCONSTANT");
-  MIB.addImm(AArch64_AM::encodeAdvSIMDModImmType4(MI.getOperand(1)
-                                                      .getFPImm()
-                                                      ->getValueAPF()
-                                                      .bitcastToAPInt()
-                                                      .getZExtValue()));
 }
 
 bool AArch64InstructionSelector::isLoadStoreOfNumBytes(

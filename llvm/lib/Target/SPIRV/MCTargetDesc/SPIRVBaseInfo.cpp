@@ -61,6 +61,22 @@ using namespace InstructionSet;
 #define GET_ExtendedBuiltins_DECL
 #define GET_ExtendedBuiltins_IMPL
 #include "SPIRVGenTables.inc"
+
+std::optional<SPIRV::AddressingModel::AddressingModel>
+getAddressingModel(uint32_t Value) {
+  if (!SPIRV::lookupSymbolicOperandByCategoryAndValue(
+          SPIRV::OperandCategory::AddressingModelOperand, Value))
+    return std::nullopt;
+  return static_cast<SPIRV::AddressingModel::AddressingModel>(Value);
+}
+
+std::optional<SPIRV::MemoryModel::MemoryModel> getMemoryModel(uint32_t Value) {
+  if (!SPIRV::lookupSymbolicOperandByCategoryAndValue(
+          SPIRV::OperandCategory::MemoryModelOperand, Value))
+    return std::nullopt;
+  return static_cast<SPIRV::MemoryModel::MemoryModel>(Value);
+}
+
 } // namespace SPIRV
 
 std::string
@@ -245,6 +261,8 @@ std::string getExtInstSetName(SPIRV::InstructionSet::InstructionSet Set) {
     return "NonSemantic.Shader.DebugInfo.100";
   case SPIRV::InstructionSet::NonSemantic_AuxData:
     return "NonSemantic.AuxData";
+  case SPIRV::InstructionSet::NonSemantic_DebugBreak:
+    return "NonSemantic.DebugBreak";
   case SPIRV::InstructionSet::SPV_AMD_shader_trinary_minmax:
     return "SPV_AMD_shader_trinary_minmax";
   }
@@ -256,7 +274,8 @@ getExtInstSetFromString(std::string SetName) {
   for (auto Set :
        {SPIRV::InstructionSet::GLSL_std_450, SPIRV::InstructionSet::OpenCL_std,
         SPIRV::InstructionSet::NonSemantic_Shader_DebugInfo_100,
-        SPIRV::InstructionSet::NonSemantic_AuxData}) {
+        SPIRV::InstructionSet::NonSemantic_AuxData,
+        SPIRV::InstructionSet::NonSemantic_DebugBreak}) {
     if (SetName == getExtInstSetName(Set))
       return Set;
   }

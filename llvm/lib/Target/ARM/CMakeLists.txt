@@ -8,7 +8,7 @@ llvm_tablegen(ARMGenCallingConv.inc -gen-callingconv)
 llvm_tablegen(ARMGenDAGISel.inc -gen-dag-isel)
 llvm_tablegen(ARMGenDisassemblerTables.inc -gen-disassembler)
 llvm_tablegen(ARMGenFastISel.inc -gen-fast-isel)
-llvm_tablegen(ARMGenGlobalISel.inc -gen-global-isel)
+llvm_tablegen(ARMGenGlobalISel.inc -gen-global-isel -gisel-extended-llt)
 llvm_tablegen(ARMGenInstrInfo.inc -gen-instr-info)
 llvm_tablegen(ARMGenMCCodeEmitter.inc -gen-emitter)
 llvm_tablegen(ARMGenMCPseudoLowering.inc -gen-pseudo-lowering)
@@ -19,11 +19,18 @@ llvm_tablegen(ARMGenSubtargetInfo.inc -gen-subtarget)
 llvm_tablegen(ARMGenSystemRegister.inc -gen-searchable-tables)
 llvm_tablegen(ARMGenTargetDef.inc -gen-arm-target-def)
 
+set(LLVM_TARGET_DEFINITIONS ARMOptions.td)
+llvm_tablegen(ARMOptions.inc -gen-opt-parser-defs)
+
+set(LLVM_TARGET_DEFINITIONS MCTargetDesc/ARMMCOptions.td)
+llvm_tablegen(ARMMCOptions.inc -gen-opt-parser-defs)
+
 add_public_tablegen_target(ARMCommonTableGen)
 
 add_llvm_target(ARMCodeGen
   A15SDOptimizer.cpp
   ARMAsmPrinter.cpp
+  ARMAvoidTrailingCall.cpp
   ARMBaseInstrInfo.cpp
   ARMBaseRegisterInfo.cpp
   ARMBasicBlockInfo.cpp
@@ -85,6 +92,7 @@ add_llvm_target(ARMCodeGen
   GlobalISel
   IPO
   MC
+  Option
   Scalar
   SelectionDAG
   Support

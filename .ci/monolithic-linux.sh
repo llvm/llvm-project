@@ -37,6 +37,19 @@ if [[ " ${runtime_targets} " == *" check-libclc "* ]]; then
   )
 fi
 
+if [[ " ${runtime_targets} " == *" check-libc "* ]]; then
+  libc_kernel_headers="/usr/include"
+  if [[ -d "/usr/include/$(uname -m)-linux-gnu" ]]; then
+    libc_kernel_headers="${libc_kernel_headers};/usr/include/$(uname -m)-linux-gnu"
+  fi
+  runtime_cmake_args+=(
+    -D LLVM_LIBC_FULL_BUILD=ON
+    -D LIBC_TEST_SKIP_DEATH_TESTS=ON
+    -D LIBC_TEST_SKIP_SHARED_TESTS=ON
+    -D LIBC_KERNEL_HEADERS="${libc_kernel_headers}"
+  )
+fi
+
 start-group "CMake"
 
 # Set the system llvm-symbolizer as preferred.
@@ -114,3 +127,11 @@ if [[ -n "${runtime_targets_needs_reconfig}" ]]; then
     |& tee ninja_runtimes_needs_reconfig2.log
   cp ${BUILD_DIR}/.ninja_log ninja_runtimes_needs_reconfig2.ninja_log
 fi
+
+start-group "Check Build Dependencies"
+
+# Run after building so Ninja has recorded the compiler dependencies.
+# Include check targets, whose dependencies may be excluded from all.
+ninja -C "${BUILD_DIR}" -t missingdeps all \
+  ${targets} ${runtime_targets} ${runtime_targets_needs_reconfig} \
+  |& tee ninja_missingdeps.log

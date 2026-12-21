@@ -83,8 +83,7 @@ class FuseIntoContainingOp(FuseIntoContainingOp):
         *,
         loc=None,
         ip=None,
-    ):
-        ...
+    ): ...
 
     @overload
     def __init__(
@@ -94,8 +93,7 @@ class FuseIntoContainingOp(FuseIntoContainingOp):
         *,
         loc=None,
         ip=None,
-    ):
-        ...
+    ): ...
 
     def __init__(
         self,
@@ -150,8 +148,7 @@ class FuseOp(FuseOp):
         use_forall: bool = False,
         loc=None,
         ip=None,
-    ):
-        ...
+    ): ...
 
     @overload
     def __init__(
@@ -164,8 +161,7 @@ class FuseOp(FuseOp):
         use_forall: bool = False,
         loc=None,
         ip=None,
-    ):
-        ...
+    ): ...
 
     def __init__(
         self,
@@ -270,8 +266,7 @@ class MapCopyToThreadsOp(MapCopyToThreadsOp):
         desired_bit_alignment: Union[int, IntegerAttr],
         loc=None,
         ip=None,
-    ):
-        ...
+    ): ...
 
     @overload
     def __init__(
@@ -282,8 +277,7 @@ class MapCopyToThreadsOp(MapCopyToThreadsOp):
         desired_bit_alignment: Union[int, IntegerAttr],
         loc=None,
         ip=None,
-    ):
-        ...
+    ): ...
 
     def __init__(
         self,
@@ -375,8 +369,7 @@ class MatchOp(MatchOp):
         *,
         loc=None,
         ip=None,
-    ):
-        ...
+    ): ...
 
     @overload
     @classmethod
@@ -388,8 +381,7 @@ class MatchOp(MatchOp):
         *,
         loc=None,
         ip=None,
-    ):
-        ...
+    ): ...
 
     @classmethod
     def match_op_names(
@@ -553,8 +545,7 @@ class TileUsingForOp(TileUsingForOp):
         interchange: MixedValues | None = None,
         loc=None,
         ip=None,
-    ):
-        ...
+    ): ...
 
     @overload
     def __init__(
@@ -565,8 +556,7 @@ class TileUsingForOp(TileUsingForOp):
         interchange: MixedValues | None = None,
         loc=None,
         ip=None,
-    ):
-        ...
+    ): ...
 
     def __init__(
         self,
@@ -675,12 +665,11 @@ class TileUsingForallOp(TileUsingForallOp):
         target: Union[Operation, Value, OpView],
         *,
         num_threads: Optional[MixedValues] = None,
-        tile_sizes: MixedValues = None,
+        tile_sizes: Optional[Union[MixedValues, DynamicIndexList]] = None,
         mapping=None,
         loc=None,
         ip=None,
-    ):
-        ...
+    ): ...
 
     @overload
     def __init__(
@@ -688,12 +677,11 @@ class TileUsingForallOp(TileUsingForallOp):
         target: Union[Operation, Value, OpView],
         *,
         num_threads: Optional[MixedValues] = None,
-        tile_sizes: MixedValues = None,
+        tile_sizes: Optional[Union[MixedValues, DynamicIndexList]] = None,
         mapping=None,
         loc=None,
         ip=None,
-    ):
-        ...
+    ): ...
 
     def __init__(
         self,
@@ -704,7 +692,7 @@ class TileUsingForallOp(TileUsingForallOp):
         target_or_none: Optional[Union[Operation, Value, OpView]] = None,
         *,
         num_threads: MixedValues = None,
-        tile_sizes: MixedValues = None,
+        tile_sizes: Optional[Union[MixedValues, DynamicIndexList]] = None,
         mapping=None,
         loc=None,
         ip=None,
@@ -734,11 +722,23 @@ class TileUsingForallOp(TileUsingForallOp):
         ) = _dispatch_mixed_values(num_threads)
 
         # Unpack mixed tile_sizes.
-        (
-            dynamic_tile_sizes,
-            packed_tile_sizes,
-            tile_sizes_attr,
-        ) = _dispatch_mixed_values(tile_sizes)
+        packed_tile_sizes = None
+        if not isinstance(tile_sizes, (Operation, Value, OpView)) and any(
+            isinstance(v, Sequence) and not isinstance(v, (str, bytes, ArrayAttr))
+            for v in (tile_sizes or [])
+        ):
+            (
+                dynamic_tile_sizes,
+                tile_sizes_attr,
+                scalable_sizes,
+            ) = _dispatch_dynamic_index_list(tile_sizes)
+        else:
+            (
+                dynamic_tile_sizes,
+                packed_tile_sizes,
+                tile_sizes_attr,
+            ) = _dispatch_mixed_values(tile_sizes)
+            scalable_sizes = []
 
         super().__init__(
             loops_type,
@@ -747,6 +747,7 @@ class TileUsingForallOp(TileUsingForallOp):
             tile_sizes=dynamic_tile_sizes,
             packed_tile_sizes=packed_tile_sizes,
             static_tile_sizes=tile_sizes_attr,
+            scalable_sizes=scalable_sizes,
             num_threads=dynamic_num_threads,
             packed_num_threads=packed_num_threads,
             static_num_threads=num_threads_attr,

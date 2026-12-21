@@ -18,6 +18,7 @@
 #include "AMDGPUTargetTransformInfo.h"
 #include "GCNSubtarget.h"
 #include "SIDefines.h"
+#include "Utils/AMDGPUBaseInfo.h"
 #include "llvm/ADT/FloatingPointMode.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/Analysis/ConstantFolding.h"
@@ -552,34 +553,11 @@ static APInt defaultComponentBroadcast(Value *V) {
   return DemandedElts;
 }
 
-static Value *simplifyAMDGCNMemoryIntrinsicDemanded(InstCombiner &IC,
-                                                    IntrinsicInst &II,
-                                                    APInt DemandedElts,
-                                                    int DMaskIdx = -1,
-                                                    bool IsLoad = true);
-
 /// Return true if it's legal to contract llvm.amdgcn.rcp(llvm.sqrt)
 static bool canContractSqrtToRsq(const FPMathOperator *SqrtOp) {
   return (SqrtOp->getType()->isFloatTy() &&
           (SqrtOp->hasApproxFunc() || SqrtOp->getFPAccuracy() >= 1.0f)) ||
          SqrtOp->getType()->isHalfTy();
-}
-
-/// Return true if we can easily prove that use U is uniform.
-static bool isTriviallyUniform(const Use &U) {
-  Value *V = U.get();
-  if (isa<Constant>(V))
-    return true;
-  if (const auto *A = dyn_cast<Argument>(V))
-    return AMDGPU::isArgPassedInSGPR(A);
-  if (const auto *II = dyn_cast<IntrinsicInst>(V)) {
-    if (!AMDGPU::isIntrinsicAlwaysUniform(II->getIntrinsicID()))
-      return false;
-    // If II and U are in different blocks then there is a possibility of
-    // temporal divergence.
-    return II->getParent() == cast<Instruction>(U.getUser())->getParent();
-  }
-  return false;
 }
 
 /// Simplify a lane index operand (e.g. llvm.amdgcn.readlane src1).
@@ -649,11 +627,10 @@ static bool isThreadID(const GCNSubtarget &ST, Value *V) {
   // Case 1:
   //   wave32: mbcnt_lo(-1, 0)
   //   wave64: mbcnt_hi(-1, mbcnt_lo(-1, 0))
-  auto W32Pred = m_Intrinsic<Intrinsic::amdgcn_mbcnt_lo>(m_ConstantInt<-1>(),
-                                                         m_ConstantInt<0>());
+  auto W32Pred = m_Intrinsic<Intrinsic::amdgcn_mbcnt_lo>(m_AllOnes(), m_Zero());
   auto W64Pred = m_Intrinsic<Intrinsic::amdgcn_mbcnt_hi>(
-      m_ConstantInt<-1>(), m_Intrinsic<Intrinsic::amdgcn_mbcnt_lo>(
-                               m_ConstantInt<-1>(), m_ConstantInt<0>()));
+      m_AllOnes(),
+      m_Intrinsic<Intrinsic::amdgcn_mbcnt_lo>(m_AllOnes(), m_Zero()));
   if (ST.isWave32() && match(V, W32Pred))
     return true;
   if (ST.isWave64() && match(V, W64Pred))
@@ -751,9 +728,9 @@ GCNTTIImpl::hoistLaneIntrinsicThroughOperand(InstCombiner &IC,
   if (isa<BinaryOperator>(OpInst)) {
     // FIXME: If we had access to UniformityInfo here we could just check
     // if the operand is uniform.
-    if (isTriviallyUniform(OpInst->getOperandUse(0)))
+    if (AMDGPU::isTriviallyUniform(OpInst->getOperandUse(0)))
       return DoIt(1, II.getCalledFunction());
-    if (isTriviallyUniform(OpInst->getOperandUse(1)))
+    if (AMDGPU::isTriviallyUniform(OpInst->getOperandUse(1)))
       return DoIt(0, II.getCalledFunction());
   }
 
@@ -779,6 +756,32 @@ static std::optional<uint64_t> evalLaneExpr(Value *V, unsigned Lane,
 
   if (isThreadID(ST, V))
     return Lane;
+
+  // Lane bounds checks, e.g. the "stay in my group" select a gpu.shuffle
+  // lowering emits.
+  if (auto *Sel = dyn_cast<SelectInst>(V)) {
+    std::optional<uint64_t> Cond =
+        evalLaneExpr(Sel->getCondition(), Lane, ST, DL, Depth + 1);
+    if (!Cond)
+      return std::nullopt;
+    return evalLaneExpr(*Cond ? Sel->getTrueValue() : Sel->getFalseValue(),
+                        Lane, ST, DL, Depth + 1);
+  }
+
+  if (auto *Cmp = dyn_cast<ICmpInst>(V)) {
+    std::optional<uint64_t> LHS =
+        evalLaneExpr(Cmp->getOperand(0), Lane, ST, DL, Depth + 1);
+    std::optional<uint64_t> RHS =
+        evalLaneExpr(Cmp->getOperand(1), Lane, ST, DL, Depth + 1);
+    if (!LHS || !RHS)
+      return std::nullopt;
+    Type *Ty = Cmp->getOperand(0)->getType();
+    Constant *Res = ConstantFoldCompareInstOperands(
+        Cmp->getPredicate(), ConstantInt::get(Ty, *LHS),
+        ConstantInt::get(Ty, *RHS), DL);
+    auto *CI = dyn_cast_or_null<ConstantInt>(Res);
+    return CI ? std::optional<uint64_t>(CI->getZExtValue()) : std::nullopt;
+  }
 
   const BinaryOperator *BO = dyn_cast<BinaryOperator>(V);
   if (!BO)
@@ -958,7 +961,7 @@ matchDsSwizzleBitmaskPattern(ArrayRef<uint8_t> Ids) {
   unsigned AndMask = 0, OrMask = 0, XorMask = 0;
   for (unsigned B = 0; B < 5; ++B) {
     unsigned Bit0 = (Ids[0] >> B) & 1;
-    unsigned Bit1 = (Ids[1u << B] >> B) & 1;
+    unsigned Bit1 = (Ids[1ull << B] >> B) & 1;
     if (Bit0 != Bit1) {
       AndMask |= 1u << B;
       XorMask |= Bit0 << B;
@@ -1039,6 +1042,36 @@ static Value *createPermlaneX16(IRBuilderBase &B, Value *Val, uint32_t Lo,
                             B.getInt32(Hi), B.getFalse(), B.getFalse()});
 }
 
+/// Match the v_permlane_xor permutation: lane L reads lane L ^ Mask if that
+/// lane is below the end of L's group of Width lanes, and keeps its own value
+/// otherwise. Returns {Mask, Width}, preferring the widest group.
+static std::optional<std::pair<unsigned, unsigned>>
+matchPermlaneXorPattern(ArrayRef<uint8_t> Ids) {
+  unsigned NumLanes = Ids.size();
+  // Any lane that does not read itself determines the mask.
+  unsigned Mask = 0;
+  for (unsigned L = 0; L != NumLanes && !Mask; ++L)
+    Mask = L ^ Ids[L];
+  if (!Mask)
+    return std::nullopt;
+  for (unsigned Width = NumLanes; Width >= 2; Width /= 2) {
+    if (all_of(seq(NumLanes), [&](unsigned L) {
+          unsigned Src = L ^ Mask;
+          unsigned GroupEnd = (L & ~(Width - 1)) + Width;
+          return Ids[L] == (Src < GroupEnd ? Src : L);
+        }))
+      return std::make_pair(Mask, Width);
+  }
+  return std::nullopt;
+}
+
+/// Emit v_permlane_xor.
+static Value *createPermlaneXor(IRBuilderBase &B, Value *Val, unsigned Mask,
+                                unsigned Width) {
+  return B.CreateIntrinsic(Intrinsic::amdgcn_permlane_xor, {Val->getType()},
+                           {Val, B.getInt32(Mask), B.getInt32(Width)});
+}
+
 /// Emit ds_swizzle with the given immediate, bitcasting/converting between
 /// pointer/float types and i32 as required by the intrinsic signature.
 static Value *createDsSwizzle(IRBuilderBase &B, Value *Val, unsigned Offset,
@@ -1113,6 +1146,13 @@ static Value *matchShuffleToHWIntrinsic(IRBuilderBase &B, Value *Src,
       return createMovDpp8(B, Src, *Sel);
   }
 
+  // Unlike permlanex16, v_permlane_xor takes the mask and the lane-group size
+  // as inline constants, so it needs no SGPR for the lane selects.
+  if (ST.hasGFX1250Insts() && ST.isWave32()) {
+    if (auto MaskWidth = matchPermlaneXorPattern(Ids))
+      return createPermlaneXor(B, Src, MaskWidth->first, MaskWidth->second);
+  }
+
   if (ST.hasPermlane16Insts()) {
     if (isFullRowPattern(Ids)) {
       uint64_t Sel = computePermlane16Masks(Ids);
@@ -1183,10 +1223,9 @@ tryOptimizeShufflePattern(InstCombiner &IC, IntrinsicInst &II,
 }
 
 /// Try to fold an addition into the accumulator when saturation is disabled.
-static Instruction *foldAddIntoDotAccumulator(IntrinsicInst &II,
-                                              unsigned AccIdx,
-                                              unsigned ClampIdx,
-                                              InstCombiner &IC) {
+static Instruction *foldAddIntoAccumulator(IntrinsicInst &II, unsigned AccIdx,
+                                           unsigned ClampIdx,
+                                           InstCombiner &IC) {
   // Reassociating across a saturating accumulation is not valid.
   if (!match(II.getArgOperand(ClampIdx), m_Zero()) || !II.hasOneUse())
     return nullptr;
@@ -1197,6 +1236,11 @@ static Instruction *foldAddIntoDotAccumulator(IntrinsicInst &II,
 
   auto *AccumUser = dyn_cast<BinaryOperator>(II.user_back());
   if (!AccumUser)
+    return nullptr;
+
+  // The new call is inserted at the user, which must not change the control
+  // dependence of a convergent call.
+  if (II.isConvergent() && AccumUser->getParent() != II.getParent())
     return nullptr;
 
   Value *AccumDelta = nullptr;
@@ -1592,8 +1636,8 @@ GCNTTIImpl::instCombineIntrinsic(InstCombiner &IC, IntrinsicInst &II) const {
     bool IsCompr = IID == Intrinsic::amdgcn_exp_compr;
     bool Changed = false;
     for (int I = 0; I < (IsCompr ? 2 : 4); ++I) {
-      if ((!IsCompr && (EnBits & (1 << I)) == 0) ||
-          (IsCompr && ((EnBits & (0x3 << (2 * I))) == 0))) {
+      if ((!IsCompr && (EnBits & (1ULL << I)) == 0) ||
+          (IsCompr && ((EnBits & (0x3ULL << (2 * I))) == 0))) {
         Value *Src = II.getArgOperand(I + 2);
         if (!isa<PoisonValue>(Src)) {
           IC.replaceOperand(II, I + 2, PoisonValue::get(Src->getType()));
@@ -1841,6 +1885,40 @@ GCNTTIImpl::instCombineIntrinsic(InstCombiner &IC, IntrinsicInst &II) const {
     }
     break;
   }
+  case Intrinsic::amdgcn_cluster_workgroup_max_id_x:
+  case Intrinsic::amdgcn_cluster_workgroup_max_id_y:
+  case Intrinsic::amdgcn_cluster_workgroup_max_id_z:
+  case Intrinsic::amdgcn_cluster_workgroup_max_flat_id: {
+    const Function &F = *II.getFunction();
+
+    AMDGPU::ClusterDimsAttr ClusterDims = AMDGPU::ClusterDimsAttr::get(F);
+    if (!ClusterDims.isFixedDims())
+      break;
+
+    const auto &Dims = ClusterDims.getDims();
+    if (Dims[0] == 0 || Dims[1] == 0 || Dims[2] == 0)
+      break;
+
+    unsigned MaxID;
+    switch (IID) {
+    case Intrinsic::amdgcn_cluster_workgroup_max_id_x:
+      MaxID = Dims[0] - 1;
+      break;
+    case Intrinsic::amdgcn_cluster_workgroup_max_id_y:
+      MaxID = Dims[1] - 1;
+      break;
+    case Intrinsic::amdgcn_cluster_workgroup_max_id_z:
+      MaxID = Dims[2] - 1;
+      break;
+    case Intrinsic::amdgcn_cluster_workgroup_max_flat_id:
+      MaxID = Dims[0] * Dims[1] * Dims[2] - 1;
+      break;
+    default:
+      llvm_unreachable("Unexpected cluster size intrinsic");
+    }
+
+    return IC.replaceInstUsesWith(II, ConstantInt::get(II.getType(), MaxID));
+  }
   case Intrinsic::amdgcn_wavefrontsize: {
     if (ST->isWaveSizeKnown())
       return IC.replaceInstUsesWith(
@@ -1890,10 +1968,17 @@ GCNTTIImpl::instCombineIntrinsic(InstCombiner &IC, IntrinsicInst &II) const {
     Value *Old = II.getArgOperand(0);
 
     auto *BC = cast<ConstantInt>(II.getArgOperand(5));
-    auto *RM = cast<ConstantInt>(II.getArgOperand(3));
-    auto *BM = cast<ConstantInt>(II.getArgOperand(4));
-    if (BC->isNullValue() || RM->getZExtValue() != 0xF ||
-        BM->getZExtValue() != 0xF || isa<PoisonValue>(Old))
+    // Each row has 16 lanes, so wave32 has only 2 rows.
+    unsigned NumRows = ST->getWavefrontSize() / 16;
+    APInt RM =
+        cast<ConstantInt>(II.getArgOperand(3))->getValue().trunc(NumRows);
+    APInt BM = cast<ConstantInt>(II.getArgOperand(4))->getValue().trunc(4);
+    // No lanes are updated if all rows or all banks are disabled.
+    if (RM.isZero() || BM.isZero())
+      return IC.replaceInstUsesWith(II, Old);
+
+    if (BC->isNullValue() || !RM.isAllOnes() || !BM.isAllOnes() ||
+        isa<PoisonValue>(Old))
       break;
 
     // If bound_ctrl = 1, row mask = bank mask = 0xf we can omit old value.
@@ -1935,7 +2020,7 @@ GCNTTIImpl::instCombineIntrinsic(InstCombiner &IC, IntrinsicInst &II) const {
     // If the data argument is uniform these intrinsics return it unchanged.
     unsigned SrcIdx = IID == Intrinsic::amdgcn_ds_bpermute ? 1 : 0;
     const Use &Src = II.getArgOperandUse(SrcIdx);
-    if (isTriviallyUniform(Src))
+    if (AMDGPU::isTriviallyUniform(Src))
       return IC.replaceInstUsesWith(II, Src.get());
 
     if (IID == Intrinsic::amdgcn_readlane &&
@@ -1947,7 +2032,7 @@ GCNTTIImpl::instCombineIntrinsic(InstCombiner &IC, IntrinsicInst &II) const {
     // readlane is AlwaysUniform.
     if (IID == Intrinsic::amdgcn_ds_bpermute) {
       const Use &Lane = II.getArgOperandUse(0);
-      if (isTriviallyUniform(Lane)) {
+      if (AMDGPU::isTriviallyUniform(Lane)) {
         Value *NewLane = IC.Builder.CreateLShr(Lane, 2);
         Function *NewDecl = Intrinsic::getOrInsertDeclaration(
             II.getModule(), Intrinsic::amdgcn_readlane, II.getType());
@@ -1969,7 +2054,7 @@ GCNTTIImpl::instCombineIntrinsic(InstCombiner &IC, IntrinsicInst &II) const {
   case Intrinsic::amdgcn_wave_match_b32: {
     const Use &Src0 = II.getArgOperandUse(0);
     const Use &Src1 = II.getArgOperandUse(1);
-    if (Src0.get() == Src1.get() && isTriviallyUniform(Src0)) {
+    if (Src0.get() == Src1.get() && AMDGPU::isTriviallyUniform(Src0)) {
       Function *NewF = Intrinsic::getOrInsertDeclaration(
           II.getModule(), Intrinsic::amdgcn_ballot, II.getType());
       CallInst *NewCall =
@@ -2082,7 +2167,7 @@ GCNTTIImpl::instCombineIntrinsic(InstCombiner &IC, IntrinsicInst &II) const {
     if (match(Src1, m_Zero()))
       return IC.replaceInstUsesWith(II, II.getArgOperand(2));
 
-    if (Instruction *I = foldAddIntoDotAccumulator(II, 2, 3, IC))
+    if (Instruction *I = foldAddIntoAccumulator(II, 2, 3, IC))
       return I;
 
     break;
@@ -2107,7 +2192,26 @@ GCNTTIImpl::instCombineIntrinsic(InstCombiner &IC, IntrinsicInst &II) const {
     if (match(Src1, m_Zero()))
       return IC.replaceInstUsesWith(II, II.getArgOperand(4));
 
-    if (Instruction *I = foldAddIntoDotAccumulator(II, 4, 5, IC))
+    if (Instruction *I = foldAddIntoAccumulator(II, 4, 5, IC))
+      return I;
+
+    break;
+  }
+  case Intrinsic::amdgcn_wmma_i32_16x16x16_iu8:
+  case Intrinsic::amdgcn_wmma_i32_16x16x16_iu4:
+  case Intrinsic::amdgcn_wmma_i32_16x16x32_iu4:
+  case Intrinsic::amdgcn_wmma_i32_16x16x64_iu8:
+  case Intrinsic::amdgcn_swmmac_i32_16x16x32_iu8:
+  case Intrinsic::amdgcn_swmmac_i32_16x16x32_iu4:
+  case Intrinsic::amdgcn_swmmac_i32_16x16x64_iu4:
+  case Intrinsic::amdgcn_swmmac_i32_16x16x128_iu8: {
+    // A * 0 + C == C for integer matrices. Matrix multiplication is not
+    // commutative, so check both A and B.
+    if (match(II.getArgOperand(1), m_Zero()) ||
+        match(II.getArgOperand(3), m_Zero()))
+      return IC.replaceInstUsesWith(II, II.getArgOperand(4));
+
+    if (Instruction *I = foldAddIntoAccumulator(II, 4, II.arg_size() - 1, IC))
       return I;
 
     break;
@@ -2240,11 +2344,8 @@ GCNTTIImpl::instCombineIntrinsic(InstCombiner &IC, IntrinsicInst &II) const {
     else
       break;
 
-    int DMaskIdx = getAMDGPUImageDMaskIntrinsic(II.getIntrinsicID()) ? 1 : -1;
-    if (simplifyAMDGCNMemoryIntrinsicDemanded(IC, II, DemandedElts, DMaskIdx,
-                                              false)) {
+    if (simplifyAMDGCNMemoryIntrinsicDemanded(IC, II, DemandedElts))
       return IC.eraseInstFromFunction(II);
-    }
 
     break;
   }
@@ -2374,10 +2475,14 @@ GCNTTIImpl::instCombineIntrinsic(InstCombiner &IC, IntrinsicInst &II) const {
 /// image and buffer loads.
 /// Note: This only supports non-TFE/LWE image intrinsic calls; those have
 ///       struct returns.
-static Value *simplifyAMDGCNMemoryIntrinsicDemanded(InstCombiner &IC,
-                                                    IntrinsicInst &II,
-                                                    APInt DemandedElts,
-                                                    int DMaskIdx, bool IsLoad) {
+Value *GCNTTIImpl::simplifyAMDGCNMemoryIntrinsicDemanded(
+    InstCombiner &IC, IntrinsicInst &II, APInt DemandedElts) const {
+  // Only stores return void here; image stores take the dmask after the
+  // stored value.
+  const bool IsLoad = !II.getType()->isVoidTy();
+  int DMaskIdx = -1;
+  if (getAMDGPUImageDMaskIntrinsic(II.getIntrinsicID()))
+    DMaskIdx = IsLoad ? 0 : 1;
 
   auto *IIVTy = cast<FixedVectorType>(IsLoad ? II.getType()
                                              : II.getOperand(0)->getType());
@@ -2391,6 +2496,7 @@ static Value *simplifyAMDGCNMemoryIntrinsicDemanded(InstCombiner &IC,
 
   // Assume the arguments are unchanged and later override them, if needed.
   SmallVector<Value *, 16> Args(II.args());
+  uint64_t OffsetAdd = 0;
 
   if (DMaskIdx < 0) {
     // Buffer case.
@@ -2404,42 +2510,57 @@ static Value *simplifyAMDGCNMemoryIntrinsicDemanded(InstCombiner &IC,
     DemandedElts = (1 << ActiveBits) - 1;
 
     if (UnusedComponentsAtFront > 0) {
-      static const unsigned InvalidOffsetIdx = 0xf;
+      const AMDGPU::BufferIntrinsicInfo *BufInfo =
+          AMDGPU::lookupBufferIntrinsic(II.getIntrinsicID());
+      // buffer_load_format takes its format from the resource, which is
+      // unknown here.
+      bool CanAdjustOffset = BufInfo &&
+                             (BufInfo->Kind == AMDGPU::BufferKindLoad ||
+                              BufInfo->Kind == AMDGPU::BufferKindSLoad) &&
+                             !BufInfo->isFormatFromRsrc();
+      // If resulting type is vec3, there is no point in trimming the scalar
+      // load with updated offset, as the vec3 would most likely be widened to
+      // vec4 anyway during lowering.
+      if (CanAdjustOffset && BufInfo->Kind == AMDGPU::BufferKindSLoad &&
+          ActiveBits == 4 && UnusedComponentsAtFront == 1)
+        CanAdjustOffset = false;
 
-      unsigned OffsetIdx;
-      switch (II.getIntrinsicID()) {
-      case Intrinsic::amdgcn_raw_buffer_load:
-      case Intrinsic::amdgcn_raw_ptr_buffer_load:
-        OffsetIdx = 1;
-        break;
-      case Intrinsic::amdgcn_s_buffer_load:
-      case Intrinsic::amdgcn_ptr_s_buffer_load:
-        // If resulting type is vec3, there is no point in trimming the
-        // load with updated offset, as the vec3 would most likely be widened to
-        // vec4 anyway during lowering.
-        if (ActiveBits == 4 && UnusedComponentsAtFront == 1)
-          OffsetIdx = InvalidOffsetIdx;
-        else
-          OffsetIdx = 1;
-        break;
-      case Intrinsic::amdgcn_struct_buffer_load:
-      case Intrinsic::amdgcn_struct_ptr_buffer_load:
-        OffsetIdx = 2;
-        break;
-      default:
-        // TODO: handle tbuffer* intrinsics.
-        OffsetIdx = InvalidOffsetIdx;
-        break;
+      // Set for tbuffer loads, whose component size comes from the format.
+      unsigned FormatBitsPerComp = 0;
+      if (CanAdjustOffset && BufInfo->isTyped()) {
+        const unsigned FormatIdx = *BufInfo->getFormatArg();
+        // The format describes the whole element, so also drop the leading
+        // components from it to keep the element ending at the same byte.
+        // Lanes past the end of the format are filled in by the hardware
+        // rather than loaded; leave such loads alone.
+        const AMDGPU::GcnBufferFormatInfo *OldFormat =
+            AMDGPU::getGcnBufferFormatInfo(
+                cast<ConstantInt>(Args[FormatIdx])->getZExtValue(), *ST);
+        const AMDGPU::GcnBufferFormatInfo *NewFormat = nullptr;
+        if (OldFormat && ActiveBits <= OldFormat->NumComponents)
+          NewFormat = AMDGPU::getGcnBufferFormatInfo(
+              OldFormat->BitsPerComp,
+              OldFormat->NumComponents - UnusedComponentsAtFront,
+              OldFormat->NumFormat, *ST);
+        if (NewFormat) {
+          Args[FormatIdx] =
+              ConstantInt::get(Args[FormatIdx]->getType(), NewFormat->Format);
+          FormatBitsPerComp = OldFormat->BitsPerComp;
+        } else {
+          CanAdjustOffset = false;
+        }
       }
 
-      if (OffsetIdx != InvalidOffsetIdx) {
+      if (CanAdjustOffset) {
+        unsigned OffsetIdx = BufInfo->getOffsetArg();
         // Clear demanded bits and update the offset.
         DemandedElts &= ~((1 << UnusedComponentsAtFront) - 1);
         auto *Offset = Args[OffsetIdx];
         uint64_t SingleComponentSizeInBits =
-            IC.getDataLayout().getTypeSizeInBits(EltTy).getFixedValue();
-        uint64_t OffsetAdd =
-            UnusedComponentsAtFront * SingleComponentSizeInBits / 8;
+            FormatBitsPerComp
+                ? FormatBitsPerComp
+                : IC.getDataLayout().getTypeSizeInBits(EltTy).getFixedValue();
+        OffsetAdd = UnusedComponentsAtFront * SingleComponentSizeInBits / 8;
         auto *OffsetAddVal = ConstantInt::get(Offset->getType(), OffsetAdd);
         Args[OffsetIdx] = IC.Builder.CreateAdd(Offset, OffsetAddVal);
       }
@@ -2513,6 +2634,18 @@ static Value *simplifyAMDGCNMemoryIntrinsicDemanded(InstCombiner &IC,
   NewCall->copyMetadata(II);
   AttributeList OldAttrList = II.getAttributes();
   NewCall->setAttributes(OldAttrList);
+
+  if (OffsetAdd != 0) {
+    unsigned RsrcArg =
+        AMDGPU::lookupRsrcIntrinsic(II.getIntrinsicID())->RsrcArg;
+    if (MaybeAlign RsrcAlign = NewCall->getParamAlign(RsrcArg)) {
+      NewCall->removeParamAttr(RsrcArg, Attribute::Alignment);
+      NewCall->addParamAttr(
+          RsrcArg,
+          Attribute::getWithAlignment(NewCall->getContext(),
+                                      commonAlignment(*RsrcAlign, OffsetAdd)));
+    }
+  }
 
   if (IsLoad) {
     if (NewNumElts == 1) {
@@ -2612,27 +2745,15 @@ std::optional<Value *> GCNTTIImpl::simplifyDemandedVectorEltsIntrinsic(
   case Intrinsic::amdgcn_readfirstlane:
     SimplifyAndSetOp(&II, 0, DemandedElts, UndefElts);
     return simplifyAMDGCNLaneIntrinsicDemanded(IC, II, DemandedElts, UndefElts);
-  case Intrinsic::amdgcn_raw_buffer_load:
-  case Intrinsic::amdgcn_raw_ptr_buffer_load:
-  case Intrinsic::amdgcn_raw_buffer_load_format:
-  case Intrinsic::amdgcn_raw_ptr_buffer_load_format:
-  case Intrinsic::amdgcn_raw_tbuffer_load:
-  case Intrinsic::amdgcn_raw_ptr_tbuffer_load:
-  case Intrinsic::amdgcn_s_buffer_load:
-  case Intrinsic::amdgcn_ptr_s_buffer_load:
-  case Intrinsic::amdgcn_struct_buffer_load:
-  case Intrinsic::amdgcn_struct_ptr_buffer_load:
-  case Intrinsic::amdgcn_struct_buffer_load_format:
-  case Intrinsic::amdgcn_struct_ptr_buffer_load_format:
-  case Intrinsic::amdgcn_struct_tbuffer_load:
-  case Intrinsic::amdgcn_struct_ptr_tbuffer_load:
-    return simplifyAMDGCNMemoryIntrinsicDemanded(IC, II, DemandedElts);
-  default: {
-    if (getAMDGPUImageDMaskIntrinsic(II.getIntrinsicID())) {
-      return simplifyAMDGCNMemoryIntrinsicDemanded(IC, II, DemandedElts, 0);
-    }
+  default:
+    if (const AMDGPU::BufferIntrinsicInfo *BufInfo =
+            AMDGPU::lookupBufferIntrinsic(II.getIntrinsicID());
+        BufInfo && (BufInfo->Kind == AMDGPU::BufferKindLoad ||
+                    BufInfo->Kind == AMDGPU::BufferKindSLoad))
+      return simplifyAMDGCNMemoryIntrinsicDemanded(IC, II, DemandedElts);
+    if (getAMDGPUImageDMaskIntrinsic(II.getIntrinsicID()))
+      return simplifyAMDGCNMemoryIntrinsicDemanded(IC, II, DemandedElts);
     break;
-  }
   }
   return std::nullopt;
 }

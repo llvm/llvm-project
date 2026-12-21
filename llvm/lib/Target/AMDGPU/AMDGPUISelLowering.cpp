@@ -25,7 +25,6 @@
 #include "llvm/IR/DiagnosticInfo.h"
 #include "llvm/IR/IntrinsicsAMDGPU.h"
 #include "llvm/Support/AMDGPUAddrSpace.h"
-#include "llvm/Support/CommandLine.h"
 #include "llvm/Support/KnownBits.h"
 #include "llvm/Target/TargetMachine.h"
 
@@ -33,11 +32,6 @@ using namespace llvm;
 
 #define GET_CALLING_CONV_IMPL
 #include "AMDGPUGenCallingConv.inc"
-
-static cl::opt<bool> AMDGPUBypassSlowDiv(
-  "amdgpu-bypass-slow-div",
-  cl::desc("Skip 64-bit divide for dynamic 32-bit values"),
-  cl::init(true));
 
 // Find a larger type to do a load / store of a vector with.
 EVT AMDGPUTargetLowering::getEquivalentMemType(LLVMContext &Ctx, EVT VT) {
@@ -176,14 +170,18 @@ AMDGPUTargetLowering::AMDGPUTargetLowering(const TargetMachine &TM,
     setLoadExtAction({ISD::EXTLOAD, ISD::SEXTLOAD, ISD::ZEXTLOAD}, MVT::i64, VT,
                      Expand);
 
+  // Subword loads always extend to i32 on AMDGPU.
+  setLoadExtAction({ISD::EXTLOAD, ISD::SEXTLOAD, ISD::ZEXTLOAD}, MVT::i32,
+                   MVT::i8, Legal);
+  setLoadExtAction({ISD::EXTLOAD, ISD::SEXTLOAD, ISD::ZEXTLOAD}, MVT::i32,
+                   MVT::i16, Legal);
+
   for (MVT VT : MVT::integer_valuetypes()) {
     if (VT == MVT::i64)
       continue;
 
     for (auto Op : {ISD::SEXTLOAD, ISD::ZEXTLOAD, ISD::EXTLOAD}) {
       setLoadExtAction(Op, VT, MVT::i1, Promote);
-      setLoadExtAction(Op, VT, MVT::i8, Legal);
-      setLoadExtAction(Op, VT, MVT::i16, Legal);
       setLoadExtAction(Op, VT, MVT::i32, Expand);
     }
   }
@@ -202,6 +200,9 @@ AMDGPUTargetLowering::AMDGPUTargetLowering(const TargetMachine &TM,
   setLoadExtAction(ISD::EXTLOAD, MVT::v3f32, MVT::v3bf16, Expand);
   setLoadExtAction(ISD::EXTLOAD, MVT::v4f32, MVT::v4f16, Expand);
   setLoadExtAction(ISD::EXTLOAD, MVT::v4f32, MVT::v4bf16, Expand);
+  setLoadExtAction(ISD::EXTLOAD, MVT::v5f32, MVT::v5f16, Expand);
+  setLoadExtAction(ISD::EXTLOAD, MVT::v6f32, MVT::v6f16, Expand);
+  setLoadExtAction(ISD::EXTLOAD, MVT::v7f32, MVT::v7f16, Expand);
   setLoadExtAction(ISD::EXTLOAD, MVT::v8f32, MVT::v8f16, Expand);
   setLoadExtAction(ISD::EXTLOAD, MVT::v8f32, MVT::v8bf16, Expand);
   setLoadExtAction(ISD::EXTLOAD, MVT::v16f32, MVT::v16f16, Expand);
@@ -328,7 +329,9 @@ AMDGPUTargetLowering::AMDGPUTargetLowering(const TargetMachine &TM,
   setTruncStoreAction(MVT::v3f32, MVT::v3f16, Expand);
   setTruncStoreAction(MVT::v4f32, MVT::v4bf16, Expand);
   setTruncStoreAction(MVT::v4f32, MVT::v4f16, Expand);
+  setTruncStoreAction(MVT::v5f32, MVT::v5f16, Expand);
   setTruncStoreAction(MVT::v6f32, MVT::v6f16, Expand);
+  setTruncStoreAction(MVT::v7f32, MVT::v7f16, Expand);
   setTruncStoreAction(MVT::v8f32, MVT::v8bf16, Expand);
   setTruncStoreAction(MVT::v8f32, MVT::v8f16, Expand);
   setTruncStoreAction(MVT::v16f32, MVT::v16bf16, Expand);
@@ -609,7 +612,7 @@ AMDGPUTargetLowering::AMDGPUTargetLowering(const TargetMachine &TM,
   MaxStoresPerMemset  = 0xffffffff;
 
   // The expansion for 64-bit division is enormous.
-  if (AMDGPUBypassSlowDiv)
+  if (static_cast<const AMDGPUTargetMachine &>(TM).getCLOpts().bypass_slow_div)
     addBypassSlowDiv(64, 32);
 
   setTargetDAGCombine({ISD::BITCAST,    ISD::SHL,
@@ -623,6 +626,8 @@ AMDGPUTargetLowering::AMDGPUTargetLowering(const TargetMachine &TM,
                        ISD::FABS,       ISD::AssertZext,
                        ISD::AssertSext, ISD::INTRINSIC_WO_CHAIN});
 
+  setAtomicLoadExtAction({ISD::EXTLOAD, ISD::ZEXTLOAD}, MVT::i32,
+                         {MVT::i8, MVT::i16}, Legal);
   setMaxAtomicSizeInBitsSupported(64);
   setMaxDivRemBitWidthSupported(64);
   setMaxLargeFPConvertBitWidthSupported(64);
@@ -2035,7 +2040,7 @@ SDValue AMDGPUTargetLowering::LowerDIVREMToFloat(SDValue Op, SelectionDAG &DAG,
   //   [-0x400000,0x3FFFFF] for Sign
   //   [ 0x000000,0x3FFFFF] for !Sign
   // This matches what is done in expandDivRemToFloatImpl.
-  if (DivBits > (Sign ? 23 : 22))
+  if (DivBits > (Sign ? 23u : 22u))
     return SDValue();
 
   ISD::NodeType ToFp = Sign ? ISD::SINT_TO_FP : ISD::UINT_TO_FP;
@@ -3770,7 +3775,7 @@ SDValue AMDGPUTargetLowering::LowerF64ToF16Safe(SDValue Src, const SDLoc &DL,
   // Subtract the fp64 exponent bias (1023) to get the real exponent and
   // add the f16 bias (15) to get the biased exponent for the f16 format.
   E = DAG.getNode(ISD::ADD, DL, MVT::i32, E,
-                  DAG.getConstant(-ExpBiasf64 + ExpBiasf16, DL, MVT::i32));
+                  DAG.getConstant(ExpBiasf16 - ExpBiasf64, DL, MVT::i32));
 
   SDValue M = DAG.getNode(ISD::SRL, DL, MVT::i32, UH,
                           DAG.getConstant(8, DL, MVT::i32));
@@ -5531,6 +5536,15 @@ SDValue AMDGPUTargetLowering::performFAbsCombine(SDNode *N,
     return DAG.getNode(ISD::FP_ROUND, SL, N->getValueType(0), Abs,
                        N0.getOperand(1), N0->getFlags());
   }
+  case AMDGPUISD::FMUL_LEGACY: {
+    // fabs (fmul_legacy x, y) -> fmul_legacy (fabs x), (fabs y)
+    SDLoc SL(N);
+    EVT VT = N->getValueType(0);
+    SDValue LHS = DAG.getNode(ISD::FABS, SL, VT, N0.getOperand(0));
+    SDValue RHS = DAG.getNode(ISD::FABS, SL, VT, N0.getOperand(1));
+    return DAG.getNode(AMDGPUISD::FMUL_LEGACY, SL, VT, LHS, RHS,
+                       N0->getFlags());
+  }
   default:
     return SDValue();
   }
@@ -5707,6 +5721,13 @@ SDValue AMDGPUTargetLowering::PerformDAGCombine(SDNode *N,
 
     SDValue BitsFrom = N->getOperand(0);
     uint32_t OffsetVal = Offset->getZExtValue() & 0x1f;
+
+    // Only the low 5 bits of the offset are used.
+    if (Offset->getZExtValue() != OffsetVal) {
+      return DAG.getNode(N->getOpcode(), DL, MVT::i32, BitsFrom,
+                         DAG.getConstant(OffsetVal, DL, MVT::i32),
+                         N->getOperand(2));
+    }
 
     bool Signed = N->getOpcode() == AMDGPUISD::BFE_I32;
 
@@ -6076,11 +6097,17 @@ void AMDGPUTargetLowering::computeKnownBitsForTargetNode(
   }
   case AMDGPUISD::MUL_U24:
   case AMDGPUISD::MUL_I24: {
-    KnownBits LHSKnown = DAG.computeKnownBits(Op.getOperand(0), Depth + 1);
     KnownBits RHSKnown = DAG.computeKnownBits(Op.getOperand(1), Depth + 1);
 
     // TODO: SelfMultiply can be poison, but not undef.
     bool SelfMultiply = Op.getOperand(0) == Op.getOperand(1);
+
+    // For a self-multiply both operands are the same value, so RHSKnown also
+    // describes the LHS; avoid the duplicated query.
+    KnownBits LHSKnown =
+        SelfMultiply ? RHSKnown
+                     : DAG.computeKnownBits(Op.getOperand(0), Depth + 1);
+
     if (SelfMultiply)
       SelfMultiply &= DAG.isGuaranteedNotToBeUndefOrPoison(
           Op.getOperand(0), DemandedElts, UndefPoisonKind::UndefOrPoison,
@@ -6119,11 +6146,13 @@ void AMDGPUTargetLowering::computeKnownBitsForTargetNode(
     }
     break;
   }
-  case AMDGPUISD::BUFFER_LOAD_UBYTE:  {
+  case AMDGPUISD::BUFFER_LOAD_UBYTE:
+  case AMDGPUISD::SBUFFER_LOAD_UBYTE: {
     Known.Zero.setHighBits(24);
     break;
   }
-  case AMDGPUISD::BUFFER_LOAD_USHORT: {
+  case AMDGPUISD::BUFFER_LOAD_USHORT:
+  case AMDGPUISD::SBUFFER_LOAD_USHORT: {
     Known.Zero.setHighBits(16);
     break;
   }
@@ -6208,12 +6237,16 @@ unsigned AMDGPUTargetLowering::ComputeNumSignBitsForTargetNode(
   case AMDGPUISD::BORROW:
     return 31;
   case AMDGPUISD::BUFFER_LOAD_BYTE:
+  case AMDGPUISD::SBUFFER_LOAD_BYTE:
     return 25;
   case AMDGPUISD::BUFFER_LOAD_SHORT:
+  case AMDGPUISD::SBUFFER_LOAD_SHORT:
     return 17;
   case AMDGPUISD::BUFFER_LOAD_UBYTE:
+  case AMDGPUISD::SBUFFER_LOAD_UBYTE:
     return 24;
   case AMDGPUISD::BUFFER_LOAD_USHORT:
+  case AMDGPUISD::SBUFFER_LOAD_USHORT:
     return 16;
   case AMDGPUISD::FP_TO_FP16:
     return 16;
@@ -6252,12 +6285,16 @@ unsigned AMDGPUTargetLowering::computeNumSignBitsForTargetInstr(
   // TODO: Check range metadata on MMO.
   switch (MI->getOpcode()) {
   case AMDGPU::G_AMDGPU_BUFFER_LOAD_SBYTE:
+  case AMDGPU::G_AMDGPU_S_BUFFER_LOAD_SBYTE:
     return 25;
   case AMDGPU::G_AMDGPU_BUFFER_LOAD_SSHORT:
+  case AMDGPU::G_AMDGPU_S_BUFFER_LOAD_SSHORT:
     return 17;
   case AMDGPU::G_AMDGPU_BUFFER_LOAD_UBYTE:
+  case AMDGPU::G_AMDGPU_S_BUFFER_LOAD_UBYTE:
     return 24;
   case AMDGPU::G_AMDGPU_BUFFER_LOAD_USHORT:
+  case AMDGPU::G_AMDGPU_S_BUFFER_LOAD_USHORT:
     return 16;
   case AMDGPU::G_AMDGPU_SMED3:
   case AMDGPU::G_AMDGPU_UMED3: {

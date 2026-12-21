@@ -58,7 +58,7 @@ Vector instructions can be represented in two main ways in LLVM IR:
    These come in unmasked variants:
 
    ```llvm
-   %c = call @llvm.riscv.vadd.nxv4i32.nxv4i32(
+   %c = call <vscale x 4 x i32> @llvm.riscv.vadd.nxv4i32.nxv4i32(
           <vscale x 4 x i32> %passthru,
           <vscale x 4 x i32> %a,
           <vscale x 4 x i32> %b,
@@ -69,7 +69,7 @@ Vector instructions can be represented in two main ways in LLVM IR:
    As well as masked variants:
 
    ```llvm
-   %c = call @llvm.riscv.vadd.mask.nxv4i32.nxv4i32(
+   %c = call <vscale x 4 x i32> @llvm.riscv.vadd.mask.nxv4i32.nxv4i32(
           <vscale x 4 x i32> %passthru,
           <vscale x 4 x i32> %a,
           <vscale x 4 x i32> %b,

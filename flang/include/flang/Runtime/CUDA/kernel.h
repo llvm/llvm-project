@@ -18,10 +18,12 @@ extern "C" {
 // the type of MLIR's index type. This avoids the need for casts in the
 // generated MLIR code.
 
+// isCUFKernel is nonzero when the kernel was generated for a CUF kernel
+// directive, and zero when it is a kernel subroutine launched by a call.
 void RTDEF(CUFLaunchKernel)(const void *kernelName, intptr_t gridX,
     intptr_t gridY, intptr_t gridZ, intptr_t blockX, intptr_t blockY,
-    intptr_t blockZ, int64_t *stream, int32_t smem, void **params,
-    void **extra);
+    intptr_t blockZ, int64_t *stream, int32_t smem, void **params, void **extra,
+    int32_t isCUFKernel);
 
 void RTDEF(CUFLaunchClusterKernel)(const void *kernelName, intptr_t clusterX,
     intptr_t clusterY, intptr_t clusterZ, intptr_t gridX, intptr_t gridY,

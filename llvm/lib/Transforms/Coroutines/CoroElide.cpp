@@ -228,12 +228,13 @@ void CoroIdElider::elideHeapAllocations(uint64_t FrameSize, Align FrameAlign) {
   auto FrameTy = ArrayType::get(Type::getInt8Ty(C), FrameSize);
   auto *Frame = new AllocaInst(FrameTy, DL.getAllocaAddrSpace(), "", InsertPt);
   Frame->setAlignment(FrameAlign);
-  auto *FrameVoidPtr =
-      new BitCastInst(Frame, PointerType::getUnqual(C), "vFrame", InsertPt);
-
   for (auto *CB : CoroBegins) {
+    Value *FramePtr = Frame;
+    if (Frame->getType() != CB->getType())
+      FramePtr =
+          new AddrSpaceCastInst(Frame, CB->getType(), "vFrame", InsertPt);
     coro::elideCoroFree(CB);
-    CB->replaceAllUsesWith(FrameVoidPtr);
+    CB->replaceAllUsesWith(FramePtr);
     CB->eraseFromParent();
   }
 
@@ -260,7 +261,7 @@ bool CoroIdElider::canCoroBeginEscape(
     Visited.insert(DA->getParent());
 
   SmallPtrSet<const BasicBlock *, 32> EscapingBBs;
-  for (auto *U : CB->users()) {
+  for (const Instruction *U : CB->users()) {
     // The use from coroutine intrinsics are not a problem.
     if (isa<CoroFreeInst, CoroSubFnInst, CoroSaveInst>(U))
       continue;
@@ -276,7 +277,7 @@ bool CoroIdElider::canCoroBeginEscape(
     // The reason why we still judge it is we want to make LLVM Coroutine in
     // switch ABIs to be self contained as much as possible instead of a
     // by-product of C++20 Coroutines.
-    EscapingBBs.insert(cast<Instruction>(U)->getParent());
+    EscapingBBs.insert(U->getParent());
   }
 
   bool PotentiallyEscaped = false;

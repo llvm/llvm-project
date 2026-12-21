@@ -19,6 +19,7 @@
 
 #include "llvm/ADT/Twine.h"
 #include "llvm/MC/MCContext.h"
+#include "llvm/MC/MCExpr.h"
 #include "llvm/MC/MCInst.h"
 #include "llvm/MC/MCInstrDesc.h"
 #include "llvm/MC/MCRegisterInfo.h"
@@ -40,6 +41,18 @@ void HexagonMCChecker::init() {
   // Initialize read-only registers set.
   ReadOnly.insert(Hexagon::PC);
   ReadOnly.insert(Hexagon::C9_8);
+  ReadOnly.insert(Hexagon::UPMUCNT0);
+  ReadOnly.insert(Hexagon::UPMUCNT1);
+  ReadOnly.insert(Hexagon::UPMUCNT2);
+  ReadOnly.insert(Hexagon::UPMUCNT3);
+  ReadOnly.insert(Hexagon::UPMUCNT4);
+  ReadOnly.insert(Hexagon::UPMUCNT5);
+  ReadOnly.insert(Hexagon::UPMUCNT6);
+  ReadOnly.insert(Hexagon::UPMUCNT7);
+  ReadOnly.insert(Hexagon::C21_20);
+  ReadOnly.insert(Hexagon::C23_22);
+  ReadOnly.insert(Hexagon::C25_24);
+  ReadOnly.insert(Hexagon::C27_26);
 
   // Figure out the loop-registers definitions.
   if (HexagonMCInstrInfo::isInnerLoop(MCB)) {
@@ -102,7 +115,7 @@ void HexagonMCChecker::init(MCInst const &MCI) {
     initReg(MCI, ImpUse, PredReg, isTrue);
 
   const bool IgnoreTmpDst = (HexagonMCInstrInfo::hasTmpDst(MCII, MCI) ||
-                             HexagonMCInstrInfo::hasHvxTmp(MCII, MCI)) &&
+                             HexagonMCInstrInfo::isTmpWrite(MCII, MCI)) &&
                             STI.hasFeature(Hexagon::ArchV69);
 
   // Get implicit register definitions.
@@ -226,12 +239,17 @@ bool HexagonMCChecker::check(bool FullCheck) {
   bool chkAXOK = checkAXOK();
   bool chkCofMax1 = checkCOFMax1();
   bool chkHWLoop = checkHWLoop();
+  bool chkHMX = checkValidHMX();
   bool chkValidTmpDst = FullCheck ? checkValidTmpDst() : true;
   bool chkLegalVecRegPair = checkLegalVecRegPair();
   bool ChkHVXAccum = checkHVXAccum();
+  bool ChkHVXRestrictions = checkHVXRestrictions();
+  bool ChkHLX64BitRegUse = checkHLX64BitRegUse();
+  bool ChkValidPause = checkValidPause();
   bool chk = chkP && chkNV && chkR && chkRRO && chkS && chkSh && chkSl &&
-             chkAXOK && chkCofMax1 && chkHWLoop && chkValidTmpDst &&
-             chkLegalVecRegPair && ChkHVXAccum;
+             chkAXOK && chkCofMax1 && chkHWLoop && chkHMX && chkValidTmpDst &&
+             chkLegalVecRegPair && ChkHVXAccum && ChkHVXRestrictions &&
+             ChkHLX64BitRegUse && ChkValidPause;
 
   return chk;
 }
@@ -373,9 +391,30 @@ bool HexagonMCChecker::checkCOFMax1() {
 }
 
 bool HexagonMCChecker::checkSlots() {
-  if (HexagonMCInstrInfo::slotsConsumed(MCII, STI, MCB) >
-      HexagonMCInstrInfo::packetSizeSlots(STI)) {
-    reportError("invalid instruction packet: out of slots");
+  unsigned const SlotsConsumed =
+      HexagonMCInstrInfo::slotsConsumed(MCII, STI, MCB);
+  unsigned const SlotsAvailable = HexagonMCInstrInfo::packetSizeSlots(STI);
+  if (SlotsConsumed > SlotsAvailable) {
+    reportError("invalid instruction packet: out of slots: only " +
+                Twine(SlotsAvailable) + " slots are available in a packet");
+    // Point at each instruction that consumes a slot, mirroring the accounting
+    // in HexagonMCInstrInfo::slotsConsumed, so the notes sum to the slot count
+    // reported above.
+    for (auto const &I : HexagonMCInstrInfo::bundleInstructions(MCB)) {
+      MCInst const &Inst = *I.getInst();
+      if (!HexagonMCInstrInfo::requiresSlot(STI, Inst))
+        continue;
+      if (HexagonMCInstrInfo::isDuplex(MCII, Inst)) {
+        // The duplex wrapper MCInst has no source location of its own, so point
+        // at its first sub-instruction instead. A duplex packs two
+        // sub-instructions, so it uses two of the packet's slots. The source
+        // line and caret printed for the note identify the instruction.
+        MCInst const &SubInst0 = *Inst.getOperand(0).getInst();
+        reportNote(SubInst0.getLoc(),
+                   "this duplex packs 2 sub-instructions and uses 2 slots");
+      } else
+        reportNote(Inst.getLoc(), "this instruction uses 1 slot");
+    }
     return false;
   }
   return true;
@@ -688,6 +727,36 @@ bool HexagonMCChecker::checkRegisters() {
   return true;
 }
 
+bool HexagonMCChecker::checkValidHMX() {
+  bool hasWeight = false;
+  bool hasActivation = false;
+  for (auto const &I : HexagonMCInstrInfo::bundleInstructions(MCII, MCB)) {
+    hasWeight = hasWeight || (HexagonMCInstrInfo::isHMXWeight(MCII, I));
+    hasActivation =
+        hasActivation || (HexagonMCInstrInfo::isHMXActivation(MCII, I));
+  }
+
+  // To be valid they must both be present or neither:
+  const bool ValidWeightActPairing = hasWeight == hasActivation;
+  if (!ValidWeightActPairing) {
+    const std::string ErrMsg = hasWeight ? "weight without an activation"
+                                         : "activation without a weight";
+    reportError(MCB.getLoc(), Twine("packet has HMX ") + ErrMsg);
+
+    if (HexagonMCInstrInfo::bundleSize(MCB) > 1)
+      for (auto const &I : HexagonMCInstrInfo::bundleInstructions(MCII, MCB)) {
+        if (HexagonMCInstrInfo::isHMXWeight(MCII, I))
+          reportNote(I.getLoc(), "this is an HMX weight instruction");
+        else if (HexagonMCInstrInfo::isHMXActivation(MCII, I))
+          reportNote(I.getLoc(), "this is an HMX activation instruction");
+        else
+          reportNote(I.getLoc(),
+                     "this is neither an HMX weight nor activation");
+      }
+  }
+  return ValidWeightActPairing;
+}
+
 // Check for legal use of solo insns.
 bool HexagonMCChecker::checkSolo() {
   if (HexagonMCInstrInfo::bundleSize(MCB) > 1)
@@ -714,7 +783,8 @@ bool HexagonMCChecker::checkValidTmpDst() {
   }
   auto HasTmp = [&](MCInst const &I) {
     return HexagonMCInstrInfo::hasTmpDst(MCII, I) ||
-           HexagonMCInstrInfo::hasHvxTmp(MCII, I);
+           (HexagonMCInstrInfo::isTmpWrite(MCII, I) &&
+            HexagonMCInstrInfo::isHVX(MCII, I));
   };
   unsigned HasTmpCount =
       llvm::count_if(HexagonMCInstrInfo::bundleInstructions(MCII, MCB), HasTmp);
@@ -811,6 +881,55 @@ bool HexagonMCChecker::checkLegalVecRegPair() {
   return true;
 }
 
+bool HexagonMCChecker::checkHVXRestrictions() {
+  const MCInst *VS3SRC = nullptr;
+  bool PacketHasNonUnaryALU = false;
+  bool PacketHasVP = false;
+  bool PacketHasAnotherVS = false;
+  for (const auto &I : HexagonMCInstrInfo::bundleInstructions(MCII, MCB)) {
+    if (!VS3SRC && HexagonMCInstrInfo::isHVXVS3SRC(MCII, I)) {
+      VS3SRC = &I;
+      continue; // Do not count itself as the other VS.
+    }
+    if (HexagonMCInstrInfo::isHVXALU2SRC(MCII, I))
+      PacketHasNonUnaryALU = true;
+    if (HexagonMCInstrInfo::getType(MCII, I) == HexagonII::TypeCVI_VP)
+      PacketHasVP = true;
+    // V79 allows a shift to execute on the permute resource. If this happens
+    // the same 3SRC restriction must be checked against that shift.
+    if (HexagonMCInstrInfo::getType(MCII, I) == HexagonII::TypeCVI_VS)
+      PacketHasAnotherVS = true;
+  }
+  if (!VS3SRC)
+    return true;
+  bool ret = !PacketHasNonUnaryALU && !PacketHasVP && !PacketHasAnotherVS;
+  if (!ret) {
+    reportError("invalid instruction packet: HVX resource use violation");
+    if (PacketHasNonUnaryALU)
+      reportNote(VS3SRC->getLoc(),
+                 "This instruction cannot be paired with an HVX "
+                 "non-unary instruction");
+    if (PacketHasVP)
+      reportNote(VS3SRC->getLoc(),
+                 "This instruction cannot be paired with an HVX "
+                 "permute instruction");
+    if (PacketHasAnotherVS)
+      reportNote(VS3SRC->getLoc(),
+                 "This instruction cannot be paired with another HVX "
+                 "shift instruction");
+    for (const auto &I : HexagonMCInstrInfo::bundleInstructions(MCII, MCB)) {
+      if (HexagonMCInstrInfo::isHVXALU2SRC(MCII, I))
+        reportNote(I.getLoc(), "HVX non-unary instruction");
+      if (HexagonMCInstrInfo::getType(MCII, I) == HexagonII::TypeCVI_VP)
+        reportNote(I.getLoc(), "HVX permute instruction");
+      if (HexagonMCInstrInfo::getType(MCII, I) == HexagonII::TypeCVI_VS &&
+          &I != VS3SRC)
+        reportNote(I.getLoc(), "another HVX shift instruction");
+    }
+  }
+  return ret;
+}
+
 // Vd.tmp can't be accumulated
 bool HexagonMCChecker::checkHVXAccum()
 {
@@ -824,6 +943,65 @@ bool HexagonMCChecker::checkHVXAccum()
     if (It != TmpDefs.end()) {
       reportError("register `" + Twine(RI.getName(R)) + ".tmp" +
                   "' is accumulated in this packet");
+      return false;
+    }
+  }
+  return true;
+}
+
+bool HexagonMCChecker::checkHLX64BitRegUse() {
+  const MCRegisterClass &DoubleRegs =
+      RI.getRegClass(Hexagon::DoubleRegsRegClassID);
+  const MCRegisterClass &IntRegs = RI.getRegClass(Hexagon::IntRegsRegClassID);
+  const MCInst *DoubleInst = nullptr;
+  unsigned NumScalarArg = 0;
+  for (const auto &I : HexagonMCInstrInfo::bundleInstructions(MCII, MCB)) {
+    if (!HexagonMCInstrInfo::isHLX(MCII, I))
+      continue;
+    const MCInstrDesc &Desc = HexagonMCInstrInfo::getDesc(MCII, I);
+    if (Desc.mayLoad() || Desc.mayStore())
+      continue;
+    bool UsesScalarArg = false;
+    for (const auto &Op : I) {
+      if (!DoubleInst && Op.isReg() && DoubleRegs.contains(Op.getReg()))
+        DoubleInst = &I;
+      if (Op.isImm() || Op.isExpr() ||
+          (Op.isReg() &&
+           (IntRegs.contains(Op.getReg()) || DoubleRegs.contains(Op.getReg()))))
+        UsesScalarArg = true;
+    }
+    if (UsesScalarArg)
+      ++NumScalarArg;
+  }
+
+  if (DoubleInst && NumScalarArg > 1) {
+    reportError(DoubleInst->getLoc(),
+                "HLX instruction using a 64-bit scalar register cannot be "
+                "in the same packet with another HLX instruction using a "
+                "scalar register or immediate");
+    return false;
+  }
+  return true;
+}
+
+// Prior to v73, pause can only have an 8-bit immediate.
+bool HexagonMCChecker::checkValidPause() {
+  if (STI.hasFeature(Hexagon::ArchV73))
+    return true;
+
+  for (const auto &I : HexagonMCInstrInfo::bundleInstructions(MCII, MCB)) {
+    if (I.getOpcode() != Hexagon::J2_pause)
+      continue;
+    MCOperand const &Op = I.getOperand(0);
+    int64_t Value;
+    if (Op.isImm())
+      Value = Op.getImm();
+    else if (!Op.isExpr() || !Op.getExpr()->evaluateAsAbsolute(Value))
+      continue;
+    if (!isUInt<8>(Value)) {
+      reportError("invalid operand for instruction");
+      reportNote(I.getLoc(),
+                 "'pause' has an immediate range of 8 bits on v71 and older");
       return false;
     }
   }

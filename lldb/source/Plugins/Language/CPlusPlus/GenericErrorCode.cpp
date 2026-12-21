@@ -52,7 +52,7 @@ public:
   ValueObjectSP GetChildAtIndex(uint32_t idx) override {
     if (idx != 0 || !m_category)
       return {};
-    return m_category->Clone(ConstString("Category"));
+    return m_category->Clone("Category");
   }
 
   lldb::ChildCacheState Update() override {

@@ -196,7 +196,8 @@ public:
   /// Set the string value in this object.
   ///
   /// This version auto detects if the string is mangled by inspecting the
-  /// string value and looking for common mangling prefixes.
+  /// string value and looking for the prefixes of the registered mangling
+  /// schemes.
   ///
   /// \param[in] name
   ///     The already const version of the name for this object.
@@ -246,7 +247,8 @@ public:
                          ManglingSchemeMatcher matches = nullptr);
 
   /// Stop recognizing the names of \p scheme, a scheme returned by
-  /// RegisterManglingScheme().
+  /// RegisterManglingScheme(). Lookups that are already running may still
+  /// return \p scheme or call its matcher.
   static void UnregisterManglingScheme(ManglingScheme scheme);
 
   /// Returns the language that registered \p scheme, or eLanguageTypeUnknown

@@ -16,14 +16,14 @@ struct Output {
 // CHECK-SPIRV-DAG:    @A4 = external hidden thread_local addrspace(8) global float, !spirv.Decorations ![[#METADATA_0:]]
 // CHECK-SPIRV-DAG:    @A2 = external hidden thread_local addrspace(8) global float, !spirv.Decorations ![[#METADATA_2:]]
 
-// CHECK: %[[IDX0:.*]] = getelementptr inbounds nuw %struct.Input, ptr %{{.*}}, i32 0, i32 0
+// CHECK: %[[IDX0:.*]] = getelementptr inbounds nuw i8, ptr %{{.*}}, i32 0
 // CHECK: %[[LOAD0:.*]] = load float, ptr %[[IDX0]], align 1
-// CHECK: %[[A:.*]] = getelementptr inbounds nuw %struct.Output, ptr %{{.*}}, i32 0, i32 0
+// CHECK: %[[A:.*]] = getelementptr inbounds nuw i8, ptr %{{.*}}, i32 0
 // CHECK: store float %[[LOAD0]], ptr %[[A]], align 1
 
-// CHECK: %[[IDX1:.*]] = getelementptr inbounds nuw %struct.Input, ptr %{{.*}}, i32 0, i32 0
+// CHECK: %[[IDX1:.*]] = getelementptr inbounds nuw i8, ptr %{{.*}}, i32 0
 // CHECK: %[[LOAD1:.*]] = load float, ptr %[[IDX1]], align 1
-// CHECK: %[[B:.*]] = getelementptr inbounds nuw %struct.Output, ptr %{{.*}}, i32 0, i32 1
+// CHECK: %[[B:.*]] = getelementptr inbounds nuw i8, ptr %{{.*}}, i32 4
 // CHECK: store float %[[LOAD1]], ptr %[[B]], align 1
 
 Output main(Input input) {

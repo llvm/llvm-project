@@ -31,11 +31,11 @@ public:
 
   uint32_t GetSize();
 
-  void AddThread(const lldb::ThreadSP &thread_sp);
+  virtual void AddThread(const lldb::ThreadSP &thread_sp);
 
-  void AddThreadSortedByIndexID(const lldb::ThreadSP &thread_sp);
+  virtual void AddThreadSortedByIndexID(const lldb::ThreadSP &thread_sp);
 
-  void InsertThread(const lldb::ThreadSP &thread_sp, uint32_t idx);
+  virtual void InsertThread(const lldb::ThreadSP &thread_sp, uint32_t idx);
 
   // Note that "idx" is not the same as the "thread_index". It is a zero based
   // index to accessing the current threads, whereas "thread_index" is a unique

@@ -1435,13 +1435,6 @@ DIE *DwarfUnit::getOrCreateSubprogramDIE(const DISubprogram *SP,
     if (!Minimal) {
       // Build the decl now to ensure it precedes the definition.
       getOrCreateSubprogramDIE(SPDecl, nullptr);
-      // Check whether the DIE for SP has already been created after the call
-      // above.
-      // FIXME: Should the creation of definition subprogram DIE during
-      // the creation of declaration subprogram DIE be allowed?
-      // See https://github.com/llvm/llvm-project/pull/154636.
-      if (DIE *SPDie = getDIE(SP))
-        return SPDie;
     }
   }
 
@@ -2238,6 +2231,14 @@ void DwarfTypeUnit::addGlobalName(StringRef Name, const DIE &Die,
 void DwarfTypeUnit::addGlobalTypeImpl(const DIType *Ty, const DIE &Die,
                                       const DIScope *Context) {
   getCU().addGlobalTypeUnitType(Ty, Context);
+}
+
+DIE *DwarfTypeUnit::getOrCreateContextDIE(const DIScope *Context) {
+  // Because DwarfTypeUnit does not handle lexical blocks, local types are
+  // emitted as immediate children of subprograms.
+  if (auto *LS = dyn_cast_or_null<DILexicalBlockBase>(Context))
+    Context = LS->getSubprogram();
+  return DwarfUnit::getOrCreateContextDIE(Context);
 }
 
 const MCSymbol *DwarfUnit::getCrossSectionRelativeBaseAddress() const {

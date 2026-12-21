@@ -54,10 +54,6 @@
 using namespace llvm;
 using namespace llvm::VPlanPatternMatch;
 
-namespace llvm {
-extern cl::opt<bool> ProfcheckDisableMetadataFixes;
-} // namespace llvm
-
 /// @{
 /// Metadata attribute names
 const char LLVMLoopVectorizeFollowupAll[] = "llvm.loop.vectorize.followup_all";
@@ -77,19 +73,6 @@ raw_ostream &llvm::operator<<(raw_ostream &OS, const VPRecipeBase &R) {
   return OS;
 }
 #endif
-
-Value *VPLane::getAsRuntimeExpr(IRBuilderBase &Builder,
-                                const ElementCount &VF) const {
-  switch (LaneKind) {
-  case VPLane::Kind::ScalableLast:
-    // Lane = RuntimeVF - VF.getKnownMinValue() + Lane
-    return Builder.CreateSub(getRuntimeVF(Builder, Builder.getInt32Ty(), VF),
-                             Builder.getInt32(VF.getKnownMinValue() - Lane));
-  case VPLane::Kind::First:
-    return Builder.getInt64(Lane);
-  }
-  llvm_unreachable("Unknown lane kind");
-}
 
 #if !defined(NDEBUG) || defined(LLVM_ENABLE_DUMP)
 void VPValue::print(raw_ostream &OS, VPSlotTracker &SlotTracker) const {
@@ -217,14 +200,6 @@ VPBlockBase *VPBlockBase::getEnclosingBlockWithSuccessors() {
   return Parent->getEnclosingBlockWithSuccessors();
 }
 
-VPBlockBase *VPBlockBase::getEnclosingBlockWithPredecessors() {
-  if (!Predecessors.empty() || !Parent)
-    return this;
-  assert(Parent->getEntry() == this &&
-         "Block w/o predecessors not the entry of its parent.");
-  return Parent->getEnclosingBlockWithPredecessors();
-}
-
 VPBasicBlock::iterator VPBasicBlock::getFirstNonPhi() {
   iterator It = begin();
   while (It != end() && It->isPhi())
@@ -240,44 +215,22 @@ VPTransformState::VPTransformState(const TargetTransformInfo *TTI,
     : TTI(TTI), VF(VF), CFG(DT), LI(LI), AC(AC), Builder(Builder), Plan(Plan),
       CurrentParentLoop(CurrentParentLoop), VPDT(*Plan) {}
 
-Value *VPTransformState::get(const VPValue *Def, const VPLane &Lane) {
-  assert(!isa<VPRegionValue>(Def) &&
-         "VPRegionValue must be materialized before VPTransformState::get");
-  if (isa<VPIRValue, VPSymbolicValue>(Def))
-    return Def->getUnderlyingValue();
-
-  if (hasScalarValue(Def, Lane))
-    return Data.VPV2Scalars[Def][Lane.mapToCacheIndex(VF)];
-
-  if (!Lane.isFirstLane() && vputils::isSingleScalar(Def) &&
-      hasScalarValue(Def, VPLane::getFirstLane())) {
-    return Data.VPV2Scalars[Def][0];
-  }
-
-  assert(hasVectorValue(Def));
-  auto *VecPart = Data.VPV2Vector[Def];
-  if (!VecPart->getType()->isVectorTy()) {
-    assert(Lane.isFirstLane() && "cannot get lane > 0 for scalar");
-    return VecPart;
-  }
-  // TODO: Cache created scalar values.
-  Value *LaneV = Lane.getAsRuntimeExpr(Builder, VF);
-  auto *Extract = Builder.CreateExtractElement(VecPart, LaneV);
-  // set(Def, Extract, Instance);
-  return Extract;
-}
-
 Value *VPTransformState::get(const VPValue *Def, bool NeedsSingleScalar) {
   assert(!isa<VPRegionValue>(Def) &&
          "VPRegionValue must be materialized before VPTransformState::get");
   if (NeedsSingleScalar) {
-    assert((VF.isScalar() || isa<VPIRValue, VPSymbolicValue>(Def) ||
-            hasVectorValue(Def) || !vputils::onlyFirstLaneUsed(Def) ||
-            (hasScalarValue(Def, VPLane(0)) &&
-             Data.VPV2Scalars[Def].size() == 1)) &&
-           "Trying to access a single scalar per part but has multiple scalars "
-           "per part.");
-    return get(Def, VPLane(0));
+    if (isa<VPIRValue, VPSymbolicValue>(Def))
+      return Def->getUnderlyingValue();
+
+    if (Value *V = Data.VPV2Scalars.lookup(Def))
+      return V;
+
+    assert(hasVectorValue(Def));
+    auto *VecPart = Data.VPV2Vector[Def];
+    if (!VecPart->getType()->isVectorTy())
+      return VecPart;
+    // TODO: Cache created scalar values.
+    return Builder.CreateExtractElement(VecPart, Builder.getInt64(0));
   }
 
   // If Values have been set for this Def return the one relevant for \p Part.
@@ -292,14 +245,11 @@ Value *VPTransformState::get(const VPValue *Def, bool NeedsSingleScalar) {
     return Shuf;
   };
 
-  Value *ScalarValue = get(Def, VPLane(0));
-  VPLane LastLane = VPLane::getLastLaneForVF(VF);
+  Value *ScalarValue = get(Def, /*NeedsSingleScalar=*/true);
   IRBuilderBase::InsertPointGuard Guard(Builder);
-  if (auto *LastInst = dyn_cast<Instruction>(get(Def, LastLane)))
-    // Set the insert point after the last scalarized instruction. This
-    // ensures the insertelement sequence will directly follow the scalar
-    // definitions.
-    if (auto InsertPt = LastInst->getInsertionPointAfterDef())
+  if (auto *ScalarInst = dyn_cast<Instruction>(ScalarValue))
+    // Insert the broadcast directly after the scalar definition.
+    if (auto InsertPt = ScalarInst->getInsertionPointAfterDef())
       Builder.SetInsertPoint(*InsertPt);
   Value *VectorValue = GetBroadcastInstrs(ScalarValue);
   set(Def, VectorValue);
@@ -336,14 +286,15 @@ void VPTransformState::fixupHeaderPhis() {
     auto *LatchVPBB = cast<VPBasicBlock>(Header->getPredecessors()[1]);
     BasicBlock *VectorLatchBB = CFG.VPBB2IRBB[LatchVPBB];
 
-    for (VPRecipeBase &R : Header->phis()) {
-      auto *PhiR = cast<VPSingleDefRecipe>(&R);
+    for (VPSingleDefRecipe &PhiR :
+         map_range(Header->phis(), CastTo<VPSingleDefRecipe>)) {
       bool NeedsSingleScalar =
-          isa<VPPhi>(PhiR) || (isa<VPReductionPHIRecipe>(PhiR) &&
-                               cast<VPReductionPHIRecipe>(PhiR)->isInLoop());
+          isa<VPPhi, VPConditionalInductionPHIRecipe>(PhiR) ||
+          (isa<VPReductionPHIRecipe>(PhiR) &&
+           cast<VPReductionPHIRecipe>(PhiR).isInLoop());
 
-      Value *Phi = get(PhiR, NeedsSingleScalar);
-      Value *Val = get(PhiR->getOperand(1), NeedsSingleScalar);
+      Value *Phi = get(&PhiR, NeedsSingleScalar);
+      Value *Val = get(PhiR.getOperand(1), NeedsSingleScalar);
       cast<PHINode>(Phi)->addIncoming(Val, VectorLatchBB);
     }
   }
@@ -515,8 +466,6 @@ void VPBasicBlock::executeRecipes(VPTransformState *State, BasicBlock *BB) {
   LLVM_DEBUG(dbgs() << "LV: vectorizing VPBB: " << getName()
                     << " in BB: " << BB->getName() << '\n');
 
-  State->CFG.PrevVPBB = this;
-
   for (VPRecipeBase &Recipe : Recipes) {
     State->setDebugLocFrom(Recipe.getDebugLoc());
     Recipe.execute(*State);
@@ -686,9 +635,9 @@ VPBlockUtils::cloneFrom(VPBlockBase *Entry) {
 #if !defined(NDEBUG)
   // Verify that the order of predecessors and successors matches in the cloned
   // version.
-  for (const auto &[OldBB, NewBB] :
-       zip(vp_depth_first_shallow(Entry),
-           vp_depth_first_shallow(Old2NewVPBlocks[Entry]))) {
+  auto OldIter = vp_depth_first_shallow(Entry);
+  auto NewIter = vp_depth_first_shallow(Old2NewVPBlocks[Entry]);
+  for (const auto &[OldBB, NewBB] : zip(OldIter, NewIter)) {
     for (const auto &[OldPred, NewPred] :
          zip(OldBB->getPredecessors(), NewBB->getPredecessors()))
       assert(NewPred == Old2NewVPBlocks[OldPred] && "Different predecessors");
@@ -942,7 +891,6 @@ void VPlan::execute(VPTransformState *State) {
          "all region blocks must be dissolved before ::execute");
 
   // Initialize CFG state.
-  State->CFG.PrevVPBB = nullptr;
   State->CFG.ExitBB = State->CFG.PrevBB->getSingleSuccessor();
 
   // Update VPDominatorTree since VPBasicBlock may be removed after State was
@@ -980,37 +928,35 @@ void VPlan::execute(VPTransformState *State) {
   for (VPBlockBase *Block : RPOT)
     Block->execute(State);
 
-  if (hasEarlyExit()) {
-    // Fix up LoopInfo for extra dispatch blocks when vectorizing loops with
-    // early exits. For dispatch blocks, we need to find the smallest common
-    // loop of all successors that are in a loop. Note: we only need to update
-    // loop info for blocks after the middle block, but there is no easy way to
-    // get those at this point.
-    for (VPBlockBase *VPB : reverse(RPOT)) {
-      auto *VPBB = dyn_cast<VPBasicBlock>(VPB);
-      if (!VPBB || isa<VPIRBasicBlock>(VPBB))
+  // Fix up LoopInfo for extra dispatch blocks when vectorizing loops with early
+  // exits. For dispatch blocks, we need to find the smallest common loop of all
+  // successors that are in a loop. Note: we only need to update loop info for
+  // blocks after the middle block, but there is no easy way to get those at
+  // this point.
+  for (VPBlockBase *VPB : reverse(RPOT)) {
+    auto *VPBB = dyn_cast<VPBasicBlock>(VPB);
+    if (!VPBB || isa<VPIRBasicBlock>(VPBB))
+      continue;
+    BasicBlock *BB = State->CFG.VPBB2IRBB[VPBB];
+    Loop *L = State->LI->getLoopFor(BB);
+    if (!L || any_of(successors(BB),
+                     [L](BasicBlock *Succ) { return L->contains(Succ); }))
+      continue;
+    // Find the innermost loop containing all successors that are in a loop.
+    // Successors not in any loop don't constrain the target loop.
+    Loop *Target = nullptr;
+    for (BasicBlock *Succ : successors(BB)) {
+      Loop *SuccLoop = State->LI->getLoopFor(Succ);
+      if (!SuccLoop)
         continue;
-      BasicBlock *BB = State->CFG.VPBB2IRBB[VPBB];
-      Loop *L = State->LI->getLoopFor(BB);
-      if (!L || any_of(successors(BB),
-                       [L](BasicBlock *Succ) { return L->contains(Succ); }))
-        continue;
-      // Find the innermost loop containing all successors that are in a loop.
-      // Successors not in any loop don't constrain the target loop.
-      Loop *Target = nullptr;
-      for (BasicBlock *Succ : successors(BB)) {
-        Loop *SuccLoop = State->LI->getLoopFor(Succ);
-        if (!SuccLoop)
-          continue;
-        if (!Target)
-          Target = SuccLoop;
-        else
-          Target = State->LI->getSmallestCommonLoop(Target, SuccLoop);
-      }
-      State->LI->removeBlock(BB);
-      if (Target)
-        Target->addBasicBlockToLoop(BB, *State->LI);
+      if (!Target)
+        Target = SuccLoop;
+      else
+        Target = State->LI->getSmallestCommonLoop(Target, SuccLoop);
     }
+    State->LI->removeBlock(BB);
+    if (Target)
+      Target->addBasicBlockToLoop(BB, *State->LI);
   }
 
   // If the original loop is unreachable, delete it and all its blocks.
@@ -1093,6 +1039,20 @@ bool VPlan::isOuterLoop() const {
   return any_of(VPBlockUtils::blocksOnly<const VPRegionBlock>(
                     vp_depth_first_shallow(LoopRegion->getEntry())),
                 [](const VPRegionBlock *R) { return !R->isReplicator(); });
+}
+
+ElementCount VPlan::getEffectiveVF(ElementCount VF) const {
+  assert(hasVF(VF) && "VF not in plan");
+  assert(!UF.isMaterialized() && "must be called before unrolling");
+  VPInstruction *CanIVInc =
+      vputils::findCanonicalIVIncrement(const_cast<VPlan &>(*this));
+  assert(CanIVInc && "expected a canonical IV increment");
+  VPValue *Step = CanIVInc->getOperand(1);
+  // Transformations may reduce the number of iterations processed by the loop
+  // region to a single or vscale iterations, independent of VF.
+  if (Step == &UF || match(Step, m_c_Mul(m_VScale(), m_Specific(&UF))))
+    return ElementCount::get(1, VF.isScalable());
+  return VF;
 }
 
 #if !defined(NDEBUG) || defined(LLVM_ENABLE_DUMP)
@@ -1787,7 +1747,7 @@ void LoopVectorizationPlanner::updateLoopMetadataAndProfileInfo(
       return;
     auto &SE = *PSE.getSE();
     AverageVectorTripCount = SE.getSmallConstantTripCount(VectorLoop);
-    if (ProfcheckDisableMetadataFixes || !AverageVectorTripCount)
+    if (!AverageVectorTripCount)
       return;
     if (ScalarPH)
       RemainderAverageTripCount =
@@ -1880,7 +1840,9 @@ InstructionCost VPCostContext::getScalarizationOverhead(
   for (auto *Op : Operands) {
     if (isa<VPIRValue>(Op) ||
         (!AlwaysIncludeReplicatingR &&
-         isa<VPReplicateRecipe, VPPredInstPHIRecipe>(Op)) ||
+         (isa<VPReplicateRecipe>(Op) ||
+          (isa<VPPredInstPHIRecipe>(Op) &&
+           vputils::onlyScalarValuesOrLanesUsed(Op)))) ||
         (isa<VPReplicateRecipe>(Op) &&
          cast<VPReplicateRecipe>(Op)->getOpcode() == Instruction::Load) ||
         !UniqueOperands.insert(Op).second)

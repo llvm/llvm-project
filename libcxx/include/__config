@@ -85,14 +85,6 @@
 #  if defined(__APPLE__) || defined(__FreeBSD__) || defined(__NetBSD__) || defined(__OpenBSD__) ||                     \
       defined(__DragonFly__) || defined(__BIONIC__)
 #    define _LIBCPP_USING_ARC4_RANDOM
-#  elif defined(__linux__)
-#    if _LIBCPP_GLIBC_PREREQ(2, 36)
-#      define _LIBCPP_USING_ARC4_RANDOM
-#    elif _LIBCPP_GLIBC_PREREQ(2, 25)
-#      define _LIBCPP_USING_GETENTROPY
-#    else
-#      define _LIBCPP_USING_DEV_RANDOM
-#    endif
 #  elif defined(__wasi__) || defined(__EMSCRIPTEN__)
 #    define _LIBCPP_USING_GETENTROPY
 #  elif defined(__Fuchsia__)
@@ -137,6 +129,12 @@ typedef __char32_t char32_t;
 #    define _LIBCPP_HAS_BLOCKS_RUNTIME 0
 #  endif
 
+#  if _LIBCPP_HAS_THREADS && __has_feature(cxx_thread_local) && _LIBCPP_HAS_EXPERIMENTAL_RCU
+#    define _LIBCPP_HAS_RCU 1
+#  else
+#    define _LIBCPP_HAS_RCU 0
+#  endif
+
 #  if !defined(__SIZEOF_INT128__) || defined(_MSC_VER)
 #    define _LIBCPP_HAS_INT128 0
 #  else
@@ -150,9 +148,9 @@ typedef __char32_t char32_t;
 // clang-format off
 #    define _LIBCPP_DECLARE_STRONG_ENUM_EPILOG(x)                                                                      \
       __lx __v_;                                                                                                       \
-      _LIBCPP_HIDE_FROM_ABI x(__lx __v) : __v_(__v) {}                                                                 \
-      _LIBCPP_HIDE_FROM_ABI explicit x(int __v) : __v_(static_cast<__lx>(__v)) {}                                      \
-      _LIBCPP_HIDE_FROM_ABI operator int() const { return __v_; }                                                      \
+      x(__lx __v) : __v_(__v) {}                                                                                       \
+      explicit x(int __v) : __v_(static_cast<__lx>(__v)) {}                                                            \
+      operator int() const { return __v_; }                                                                            \
       };
 // clang-format on
 
@@ -273,7 +271,9 @@ typedef __char32_t char32_t;
 // the latter depends on internal GNU libc details that are not appropriate
 // to depend on here, so any declarations present when __cpp_char8_t is not
 // defined are ignored.
-#  if _LIBCPP_GLIBC_PREREQ(2, 36) && defined(__cpp_char8_t)
+#  if _LIBCPP_COMPILER_CLANG_BASED
+#    define _LIBCPP_HAS_C8RTOMB_MBRTOC8 1
+#  elif _LIBCPP_GLIBC_PREREQ(2, 36) && defined(__cpp_char8_t)
 #    define _LIBCPP_HAS_C8RTOMB_MBRTOC8 1
 #  else
 #    define _LIBCPP_HAS_C8RTOMB_MBRTOC8 0
@@ -285,7 +285,7 @@ typedef __char32_t char32_t;
 // '-Wctad-maybe-unsupported' compiler warning when CTAD is used in user code
 // with these classes.
 #  if _LIBCPP_STD_VER >= 17
-#    ifdef _LIBCPP_COMPILER_CLANG_BASED
+#    if _LIBCPP_COMPILER_CLANG_BASED
 #      define _LIBCPP_CTAD_SUPPORTED_FOR_TYPE(_ClassName)                                                              \
         template <class... _Tag>                                                                                       \
         [[maybe_unused]] _ClassName(typename _Tag::__allow_ctad...)->_ClassName<_Tag...>

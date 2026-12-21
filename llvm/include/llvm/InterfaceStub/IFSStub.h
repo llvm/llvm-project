@@ -57,7 +57,11 @@ struct IFSSymbol {
   std::optional<uint64_t> Size;
   IFSSymbolType Type = IFSSymbolType::NoType;
   bool Undefined = false;
+  // Symbol binding flags. Weak (STB_WEAK) and Unique (STB_GNU_UNIQUE) are
+  // mutually exclusive; when both are false, the symbol has standard global
+  // binding (STB_GLOBAL).
   bool Weak = false;
+  bool Unique = false;
   std::optional<std::string> Warning;
   bool operator<(const IFSSymbol &RHS) const { return Name < RHS.Name; }
 };
