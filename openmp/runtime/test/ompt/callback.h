@@ -287,6 +287,23 @@ static void print_ids(int level) {
   printf("%" PRIu64 ": current_address=%p or %p or %p\n",                      \
          ompt_get_thread_data()->value, ((char *)addr) - 4,                    \
          ((char *)addr) - 8, ((char *)addr) - 12)
+#elif KMP_ARCH_ARM
+#if defined(__thumb__)
+// In Thumb mode the NOP instruction is 2 bytes long and can have a 2-byte
+// branch instruction before and after it. The return address has the Thumb
+// bit set.
+#define print_possible_return_addresses(addr)                                  \
+  printf("%" PRIu64 ": current_address=%p or %p or %p\n",                      \
+         ompt_get_thread_data()->value, ((char *)addr) - 1,                    \
+         ((char *)addr) - 3, ((char *)addr) - 5)
+#else
+// In ARM mode the NOP instruction is 4 bytes long and can have a 4-byte
+// branch instruction before and after it.
+#define print_possible_return_addresses(addr)                                  \
+  printf("%" PRIu64 ": current_address=%p or %p or %p\n",                      \
+         ompt_get_thread_data()->value, ((char *)addr) - 4,                    \
+         ((char *)addr) - 8, ((char *)addr) - 12)
+#endif
 #elif KMP_ARCH_RISCV64
 #if __riscv_compressed
 // On RV64GC the C.NOP instruction is 2 byte long. In addition, the compiler
