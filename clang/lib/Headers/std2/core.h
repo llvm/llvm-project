@@ -1512,6 +1512,71 @@ T replace/(a)(T^/a dst, T src) safe
   }
 }
 
+// The elements of an array iterated by value: the iterator owns the array
+// and relocates the elements out in order; dropping it drops those it has
+// not yielded. It holds the array inline, as Rust's array::IntoIter does.
+template<class T+, std::size_t N>
+class array_into_iterator
+{
+  manually_drop<[T; N]> items_;
+  std::size_t next_;
+
+public:
+  explicit array_into_iterator([T; N] items) noexcept safe
+    : items_(rel items), next_(0)
+  {
+  }
+
+  // The iterator owns the elements it has not yielded.
+  array_into_iterator(array_into_iterator const^) = delete;
+
+  [[unsafe::drop_only(T)]]
+  ~array_into_iterator() safe {
+    unsafe { T* p = const_cast<T*>((*items_.get())~as_pointer); }
+    while (next_ < N) {
+      unsafe { auto t = __rel_read(p + next_++); }
+      (void)t;
+    }
+  }
+
+  optional<T> next(self^) noexcept safe {
+    if (self->next_ == N) return .none;
+    unsafe {
+      T* p = const_cast<T*>((*self->items_.get())~as_pointer);
+      return .some(__rel_read(p + self->next_++));
+    }
+  }
+};
+
+template<class T+, std::size_t N>
+impl array_into_iterator<T, N> : iterator {
+  using item_type = T;
+
+  optional<item_type> next(self^) safe override {
+    return self.next();
+  }
+};
+
+// An array is the range of a ranged-for in each form: through a shared
+// borrow it yields shared borrows of its elements, through a mutable borrow
+// mutable ones, and by value the elements themselves.
+template<class T, std::size_t N>
+impl [T; N] : make_iter {
+  using iter_type = slice_iterator<const T>;
+  using iter_mut_type = slice_iterator<T>;
+  using into_iter_type = array_into_iterator<T, N>;
+
+  iter_type iter(const self^) noexcept safe override {
+    return slice_iterator<const T>(self);
+  }
+  iter_mut_type iter(self^) noexcept safe override {
+    return slice_iterator<T>(self);
+  }
+  into_iter_type iter(self) safe override {
+    return array_into_iterator<T, N>(rel self);
+  }
+};
+
 ////////////////////////////////////////////////////////////////////////////////
 // box.h
 

@@ -160,6 +160,12 @@ private:
   /// so the payload stays borrowed while that borrow is in use, whichever
   /// branch matched.
   llvm::DenseSet<const AbstractConditionalOperator *> OrBindings;
+  /// The place expressions that are statements of their own (`x;`, `*p;`,
+  /// `p[0];`, the increment of a for loop), whose value is discarded. Each
+  /// is read, as rustc reads the place of an expression statement, so
+  /// `p[0];` uses `p`. `(void)x` is not read: like Rust's `let _ = x;`, it is the
+  /// idiom for naming a value without using it.
+  llvm::DenseSet<const Expr *> StatementExprs;
   /// The glvalue conditional operators, and whether their result is used to
   /// change the object it names. The result is a borrow of the chosen
   /// operand, not an address: the operand stays loaned while the result is
@@ -483,9 +489,73 @@ void Builder::prepareVar(const VarDecl *VD) {
   prepare(Init);
 }
 
+/// Whether \p E is what Rust calls a place expression: a variable, a
+/// member, an element or a dereference. An assignment or increment, whose
+/// result in C++ is the place it wrote, is not one (in Rust its value is
+/// `()`), nor is a call that returns a reference.
+static bool isPlaceExpr(const Expr *E) {
+  E = E->IgnoreParens();
+  if (isa<DeclRefExpr, MemberExpr, ArraySubscriptExpr>(E))
+    return true;
+  const auto *UO = dyn_cast<UnaryOperator>(E);
+  return UO && UO->getOpcode() == UO_Deref;
+}
+
+/// Adds \p S to \p Out if it is a place expression, as it is in a
+/// statement's place: with its cleanups and parentheses, and without them,
+/// since the CFG may hand the builder either.
+static void addStatementExpr(const Stmt *S,
+                             llvm::DenseSet<const Expr *> &Out) {
+  const auto *E = dyn_cast_or_null<Expr>(S);
+  if (!E)
+    return;
+  const Expr *Inner = E;
+  if (const auto *EWC = dyn_cast<ExprWithCleanups>(E))
+    Inner = EWC->getSubExpr();
+  if (!isPlaceExpr(Inner))
+    return;
+  Out.insert(E);
+  Out.insert(E->IgnoreParens());
+  if (const auto *EWC = dyn_cast<ExprWithCleanups>(E)) {
+    Out.insert(EWC->getSubExpr());
+    Out.insert(EWC->getSubExpr()->IgnoreParens());
+  }
+}
+
+/// The expressions in statement position among the children of \p S.
+static void collectStatementExprs(const Stmt *S,
+                                  llvm::DenseSet<const Expr *> &Out) {
+  if (const auto *CS = dyn_cast<CompoundStmt>(S)) {
+    for (const Stmt *Child : CS->body())
+      addStatementExpr(Child, Out);
+  } else if (const auto *If = dyn_cast<IfStmt>(S)) {
+    addStatementExpr(If->getThen(), Out);
+    addStatementExpr(If->getElse(), Out);
+  } else if (const auto *For = dyn_cast<ForStmt>(S)) {
+    addStatementExpr(For->getInc(), Out);
+    addStatementExpr(For->getBody(), Out);
+  } else if (const auto *While = dyn_cast<WhileStmt>(S)) {
+    addStatementExpr(While->getBody(), Out);
+  } else if (const auto *Do = dyn_cast<DoStmt>(S)) {
+    addStatementExpr(Do->getBody(), Out);
+  } else if (const auto *Range = dyn_cast<CXXForRangeStmt>(S)) {
+    addStatementExpr(Range->getBody(), Out);
+  } else if (const auto *Switch = dyn_cast<SwitchStmt>(S)) {
+    addStatementExpr(Switch->getBody(), Out);
+  } else if (const auto *Case = dyn_cast<SwitchCase>(S)) {
+    addStatementExpr(Case->getSubStmt(), Out);
+  } else if (const auto *Label = dyn_cast<LabelStmt>(S)) {
+    addStatementExpr(Label->getSubStmt(), Out);
+  } else if (const auto *Attributed = dyn_cast<AttributedStmt>(S)) {
+    addStatementExpr(Attributed->getSubStmt(), Out);
+  }
+}
+
 void Builder::prepare(const Stmt *S) {
   if (!S)
     return;
+  if (!isa<Expr>(S))
+    collectStatementExprs(S, StatementExprs);
   if (UnsafeDepth)
     UnsafeStmts.insert(S);
   if (!FullExpr && isa<Expr>(S)) {
@@ -1729,7 +1799,14 @@ void Builder::lowerElement(const CFGElement &Elt) {
   case CFGElement::CXXRecordTypedCall: {
     const Stmt *S = Elt.castAs<CFGStmt>().getStmt();
     if (const auto *E = dyn_cast<Expr>(S)) {
-      lower(E);
+      Value V = lower(E);
+      // An expression statement reads the place it names.
+      if (V.K == Value::PlaceValue && StatementExprs.contains(E) &&
+          !E->getType()->isVoidType() && !E->getType()->isFunctionType()) {
+        LocalId T = newTemp(E->getType(), E);
+        emitAssign(Place(T), useOf(Operand::copy(V.P), E), E->getExprLoc(),
+                   E);
+      }
       if (auto It = MatchTemporaries.find(E); It != MatchTemporaries.end()) {
         for (const MaterializeTemporaryExpr *MTE : It->second) {
           auto T = TemporaryLocals.find(MTE);
