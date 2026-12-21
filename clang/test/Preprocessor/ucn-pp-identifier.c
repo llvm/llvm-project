@@ -82,6 +82,25 @@ extern int PASTE(\u0, 0FD); // expected-warning{{incomplete universal character 
 // expected-error@-6 {{expected identifier}}
 #endif
 
+// GH97741: Pasting tokens into an invalid UCN must be rejected even when
+// stringified.
+#define GH97741_BACKSLASH \\
+
+#define GH97741_EXPAND_PASTE(A, B) PASTE(A, B)
+#define GH97741_EXPAND_STR(X) STRINGIZE(X)
+
+const char gh97741_ctrl[] = GH97741_EXPAND_STR(GH97741_EXPAND_PASTE(GH97741_BACKSLASH, u0000)); // expected-error {{pasting formed '\u0000', an invalid preprocessing token}}
+const char gh97741_basic[] = GH97741_EXPAND_STR(GH97741_EXPAND_PASTE(GH97741_BACKSLASH, u0041)); // expected-error {{pasting formed '\u0041', an invalid preprocessing token}}
+#if !defined(__cplusplus) && __STDC_VERSION__ < 202311L
+// expected-error@-3 {{universal character name refers to a control character}}
+// expected-error@-3 {{character 'A' cannot be specified by a universal character name}}
+#endif
+const char gh97741_surrogate[] = GH97741_EXPAND_STR(GH97741_EXPAND_PASTE(GH97741_BACKSLASH, uD800)); // expected-error {{pasting formed '\uD800', an invalid preprocessing token}} \
+                                                                                                     // expected-error {{invalid universal character}}
+const char gh97741_nonid[] = GH97741_EXPAND_STR(GH97741_EXPAND_PASTE(GH97741_BACKSLASH, u00A1)); // expected-error {{pasting formed '\u00A1', an invalid preprocessing token}}
+const char gh97741_comb[] = GH97741_EXPAND_STR(GH97741_EXPAND_PASTE(GH97741_BACKSLASH, u0300)); // expected-error {{pasting formed '\u0300', an invalid preprocessing token}}
+const char gh97741_ws[] = GH97741_EXPAND_STR(GH97741_EXPAND_PASTE(GH97741_BACKSLASH, u00A0)); // expected-error {{pasting formed '\u00A0', an invalid preprocessing token}}
+
 
 // A UCN produced by line splicing is valid in C99 but undefined in C++.
 // Since undefined behavior can do anything including working as intended,

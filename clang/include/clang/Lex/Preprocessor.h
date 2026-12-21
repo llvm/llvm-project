@@ -1118,12 +1118,6 @@ private:
   using WarnUnusedMacroLocsTy = llvm::SmallDenseSet<SourceLocation, 32>;
   WarnUnusedMacroLocsTy WarnUnusedMacroLocs;
 
-  /// This is a pair of an optional message and source location used for pragmas
-  /// that annotate macros like pragma clang restrict_expansion and pragma clang
-  /// deprecated. This pair stores the optional message and the location of the
-  /// annotation pragma for use producing diagnostics and notes.
-  using MsgLocationPair = std::pair<std::string, SourceLocation>;
-
   struct MacroAnnotationInfo {
     SourceLocation Location;
     std::string Message;
@@ -1894,10 +1888,7 @@ public:
     return FirstPPTokenLoc;
   }
 
-  void CollectPPImportSuffix(SmallVectorImpl<Token> &Toks,
-                             bool StopUntilEOD = false);
-  bool CollectPPImportSuffixAndEnterStream(SmallVectorImpl<Token> &Toks,
-                                           bool StopUntilEOD = false);
+  void CollectPPImportSuffix(SmallVectorImpl<Token> &Toks);
 
   void makeModuleVisible(Module *M, SourceLocation Loc,
                          bool IncludeExports = true);
