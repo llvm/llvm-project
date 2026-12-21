@@ -364,6 +364,69 @@ bool AMDGPUDAGToDAGISel::matchLoadD16FromBuildVector(SDNode *N) const {
   return false;
 }
 
+// Widen:
+//  NON_EXTLOAD i16 + SEXT|ZEXT|ANYEXT -> i32
+// to:
+//  SEXTLOAD|ZEXTLOAD i16 -> i32
+bool AMDGPUDAGToDAGISel::widenShortLoad(SDNode *N) const {
+  auto *Ld = dyn_cast<LoadSDNode>(N);
+  if (!Ld || !Ld->isSimple() || Ld->getExtensionType() != ISD::NON_EXTLOAD ||
+      Ld->getValueType(0) != MVT::i16)
+    return false;
+
+  // Scan all data users. Non-extend users will use truncate(new-extload -> i16)
+  // Do not transform if there is a BUILD_VECTOR user. This would break d16 isel
+  // patterns.
+  SmallVector<SDNode *, 4> ExtUsers;
+  ISD::LoadExtType ExtType = ISD::EXTLOAD;
+  bool HasNonExtUsers = false;
+  for (SDNode::user_iterator UI = N->user_begin(), UE = N->user_end(); UI != UE;
+       ++UI) {
+    if (UI.getUse().getResNo() != 0)
+      continue; // skip chain uses
+    SDNode *User = *UI;
+    unsigned Opc = User->getOpcode();
+    if (Opc == ISD::BUILD_VECTOR)
+      return false;
+    // Record extending users.  Fail if sign-extend and zero-extend
+    // are both seen since new load can only match one kind of extension.
+    if (User->getValueType(0) == MVT::i32 && ISD::isExtOpcode(Opc)) {
+      if (Opc == ISD::SIGN_EXTEND) {
+        if (ExtType == ISD::ZEXTLOAD)
+          return false;
+        ExtType = ISD::SEXTLOAD;
+      } else if (Opc == ISD::ZERO_EXTEND) {
+        if (ExtType == ISD::SEXTLOAD)
+          return false;
+        ExtType = ISD::ZEXTLOAD;
+      }
+      ExtUsers.push_back(User);
+    } else {
+      HasNonExtUsers = true;
+    }
+  }
+
+  if (ExtUsers.empty())
+    return false;
+
+  // If only ANY_EXTEND users were seen, choose ZEXTLOAD.
+  if (ExtType == ISD::EXTLOAD)
+    ExtType = ISD::ZEXTLOAD;
+
+  SDLoc SL(N);
+  SDValue NewLoad =
+      CurDAG->getExtLoad(ExtType, SL, MVT::i32, Ld->getChain(),
+                         Ld->getBasePtr(), MVT::i16, Ld->getMemOperand());
+  for (SDNode *Ext : ExtUsers)
+    CurDAG->ReplaceAllUsesWith(Ext, NewLoad.getNode());
+  if (HasNonExtUsers) {
+    SDValue Trunc = CurDAG->getNode(ISD::TRUNCATE, SL, MVT::i16, NewLoad);
+    CurDAG->ReplaceAllUsesOfValueWith(SDValue(N, 0), Trunc);
+  }
+  CurDAG->ReplaceAllUsesOfValueWith(SDValue(N, 1), NewLoad.getValue(1));
+  return true;
+}
+
 bool AMDGPUDAGToDAGISel::widenRegionLoad16(SDNode *N) const {
   auto *Mem = cast<MemSDNode>(N);
   EVT VT = N->getValueType(0);
@@ -408,8 +471,9 @@ void AMDGPUDAGToDAGISel::PreprocessISelDAG() {
       break;
     case ISD::LOAD:
     case ISD::ATOMIC_LOAD:
-      if (Subtarget->useRealTrue16Insts())
-        MadeChange |= widenRegionLoad16(N);
+      if ((Subtarget->has16BitInsts() && widenShortLoad(N)) ||
+          (Subtarget->useRealTrue16Insts() && widenRegionLoad16(N)))
+        MadeChange = true;
       break;
     default:
       break;
