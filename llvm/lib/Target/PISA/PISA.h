@@ -86,7 +86,12 @@ createPISAInstructionSelector(const PISATargetMachine &TM,
                               const PISASubtarget &Subtarget,
                               const RegisterBankInfo &RBI);
 
-FunctionPass *createPISALayoutPass();
+class PISALayoutPass : public RequiredPassInfoMixin<PISALayoutPass> {
+public:
+  PreservedAnalyses run(Function &F, FunctionAnalysisManager &FAM);
+};
+
+FunctionPass *createPISALayoutLegacyPass();
 
 void initializePISACacheHintSelectorPass(PassRegistry &);
 void initializePISAEmitIntrinsicsPass(PassRegistry &);
@@ -105,7 +110,7 @@ void initializePISAPropagateNullPointersLegacyPass(PassRegistry &);
 void initializePISAReplaceIntrinsicsPass(PassRegistry &);
 void initializePISAScopeSelectorPass(PassRegistry &);
 void initializePISAVerifierLegacyPass(PassRegistry &);
-void initializePISALayoutPass(PassRegistry &);
+void initializePISALayoutLegacyPass(PassRegistry &);
 
 namespace PISA {
 LLVM_READONLY int16_t getNamedOperandIdx(uint16_t Opcode, uint16_t NamedIdx);

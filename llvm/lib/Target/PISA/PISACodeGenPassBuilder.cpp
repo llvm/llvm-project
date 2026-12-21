@@ -93,7 +93,7 @@ void PISACodeGenPassBuilder::addIRPasses(PassManagerWrapper &PMW) {
     addFunctionPass(LoadStoreVectorizerPass(), PMW);
 
   // A temporary solution to prevent divergent barrier calls.
-  // TODO(boomanaiden154): Add PISALayoutPass
+  addFunctionPass(PISALayoutPass(), PMW);
 
   // Disable post-RA passes not desired by PISA.
   disablePass<PrologEpilogInserterPass, TailDuplicatePass,
