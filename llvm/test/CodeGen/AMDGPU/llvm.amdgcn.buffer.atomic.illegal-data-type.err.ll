@@ -1,4 +1,4 @@
-; RUN: not llc -mtriple=amdgpu9.0a -O0 -filetype=null %s 2>&1 | FileCheck %s
+; RUN: not llc -mtriple=amdgpu9.0a -filetype=null %s 2>&1 | FileCheck %s
 
 ; llvm.amdgcn.{raw,struct}.ptr.buffer.atomic.<op> only supports 32-bit and
 ; 64-bit data.
