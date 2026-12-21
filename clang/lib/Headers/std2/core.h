@@ -4583,8 +4583,8 @@ public:
   // Inserts the key and value. If the key was present, its value is
   // replaced and the old value returned; the stored key is kept.
   optional<V> insert(self^, K key, V value) safe {
-    size_type i = self.lower_bound(key);
-    if (self.found(i, key))
+    size_type i = self.lower_bound(^const key);
+    if (self.found(i, ^const key))
       return .some(replace<V>(^(^self->entries_)[i].value, rel value));
     mut self->entries_.insert(i, entry_type{rel key, rel value});
     return .none;
@@ -4593,8 +4593,8 @@ public:
   // The value of key, after inserting value for it if the map doesn't
   // contain the key (Rust's entry(key).or_insert(value)).
   V^ get_or_insert(self^, K key, V value) safe {
-    size_type i = self.lower_bound(key);
-    if (!self.found(i, key))
+    size_type i = self.lower_bound(^const key);
+    if (!self.found(i, ^const key))
       mut self->entries_.insert(i, entry_type{rel key, rel value});
     return ^(^self->entries_)[i].value;
   }
@@ -4913,7 +4913,7 @@ public:
   optional<V> insert(self^, K key, V value) safe {
     if (self->size_ >= self->buckets_.size())
       self.rehash(self->buckets_.size() == 0 ? 8 : 2 * self->buckets_.size());
-    size_type b = self.bucket_of(key);
+    size_type b = self.bucket_of(^const key);
     size_type n = self->buckets_[b].size();
     for (size_type i = 0; i < n; ++i) {
       if (detail::equal_to<K>(^const self->buckets_[b][i].key, ^const key))
@@ -4929,7 +4929,7 @@ public:
   V^ get_or_insert(self^, K key, V value) safe {
     if (self->size_ >= self->buckets_.size())
       self.rehash(self->buckets_.size() == 0 ? 8 : 2 * self->buckets_.size());
-    size_type b = self.bucket_of(key);
+    size_type b = self.bucket_of(^const key);
     size_type n = self->buckets_[b].size();
     for (size_type i = 0; i < n; ++i) {
       if (detail::equal_to<K>(^const self->buckets_[b][i].key, ^const key))
@@ -5039,7 +5039,7 @@ private:
       mut self->buckets_.push_back(bucket_type());
     while (!old_entries.empty()) {
       entry_type e = (mut old_entries.pop_back()).or_panic();
-      size_type b = self.bucket_of(e.key);
+      size_type b = self.bucket_of(^const e.key);
       (^self->buckets_)[b].push_back(rel e);
     }
   }
@@ -5219,7 +5219,7 @@ public:
 
   // Adds the key; false, dropping it, if an equal key was present.
   bool insert(self^, K key) safe {
-    if (self->keys_.contains_key(key)) return false;
+    if (self->keys_.contains_key(^const key)) return false;
     mut self->keys_.insert(rel key, present{});
     return true;
   }
@@ -5314,7 +5314,7 @@ public:
 
   // Adds the key; false, dropping it, if an equivalent key was present.
   bool insert(self^, K key) safe {
-    size_type i = lower_bound(self->keys_.slice(), key);
+    size_type i = lower_bound(self->keys_.slice(), ^const key);
     if (i < self.size() && !detail::less_than<K>(^const key, ^const self->keys_[i])) return false;
     mut self->keys_.insert(i, rel key);
     return true;
@@ -5778,7 +5778,13 @@ concept plain_ordered = std::is_integral_v<T> || std::is_enum_v<T>;
 
 template<class T>
 concept plain_integer = std::is_integral_v<T> && !std::is_same_v<T, bool> &&
-                        !std::is_same_v<T, char>;
+                        !std::is_same_v<T, char> &&
+                        !std::is_same_v<T, char32_t>;
+
+// The type of a shared borrow of T, for naming the parameter of an impl for
+// const T^.
+template<class T>
+using shared_borrow = const T^;
 
 template<ordered T>
 ordering cmp_slices(const [T; dyn]^ a, const [T; dyn]^ b) safe {
@@ -5862,6 +5868,58 @@ impl const T^ : cloneable {
   const T^ clone(const self^) safe override { return *self; }
 };
 
+// A shared borrow compares, orders, hashes and displays as the value it
+// borrows (Rust's impls for &T), so a vector<const T^> compares its values.
+template<equal T>
+impl const T^ : equal {
+  bool eq(const self^, const detail::shared_borrow<T>^ rhs) safe override {
+    return impl<T, equal>::eq(*self, *rhs);
+  }
+};
+
+template<ordered T>
+impl const T^ : ordered {
+  ordering cmp(const self^, const detail::shared_borrow<T>^ rhs) safe override {
+    return impl<T, ordered>::cmp(*self, *rhs);
+  }
+};
+
+template<hashable T>
+impl const T^ : hashable {
+  std::size_t hash(const self^) safe override {
+    return impl<T, hashable>::hash(*self);
+  }
+};
+
+template<display T>
+impl const T^ : display {
+  void fmt(const self^, string^ out) safe override {
+    impl<T, display>::fmt(*self, out);
+  }
+};
+
+namespace detail {
+template<class T, std::size_t N, std::size_t... I>
+[T; N] clone_array(const [T; N]^ a, std::index_sequence<I...>) safe {
+  [T; N] out { impl<T, cloneable>::clone(^const a[I])... };
+  return rel out;
+}
+} // namespace detail
+
+// An array clones each element in turn.
+template<cloneable T, std::size_t N>
+impl [T; N] : cloneable {
+  [T; N] clone(const self^) safe override {
+    return detail::clone_array<T, N>(self, std::make_index_sequence<N>{});
+  }
+};
+
+// A cell's value is copied in and out whole (Rust's Clone for Cell<T: Copy>).
+template<class T>
+impl cell<T> : cloneable {
+  cell<T> clone(const self^) safe override { return cell<T>(self->get()); }
+};
+
 template<detail::plain_value T>
 impl T : equal {
   bool eq(const self^, const T^ rhs) safe override { return *self == *rhs; }
@@ -5906,6 +5964,16 @@ impl T : display {
 impl bool : display {
   void fmt(const self^, string^ out) safe override {
     out.append(*self ? string_view("true") : string_view("false"));
+  }
+};
+
+// A code point is written as the character; a value that isn't a Unicode
+// scalar value, as U+FFFD.
+impl char32_t : display {
+  void fmt(const self^, string^ out) safe override {
+    char32_t c = *self;
+    if (c > 0x10FFFF || (c >= 0xD800 && c <= 0xDFFF)) c = 0xFFFD;
+    out.push(c);
   }
 };
 
