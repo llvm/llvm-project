@@ -10,6 +10,8 @@
 #include "llvm/Support/MemoryBuffer.h"
 #include <OffloadAPI.h>
 #include <gtest/gtest.h>
+#include <thread>
+#include <vector>
 
 namespace {
 
@@ -151,6 +153,7 @@ TEST_P(olGetEventElapsedTimeTest, InvalidNullElapsedTime) {
   ASSERT_SUCCESS(olDestroyEvent(EndEvent));
 }
 
+// A failed olGetEventElapsedTime does not write the output.
 TEST_P(olGetEventElapsedTimeTest, InvalidNonProfilingEvent) {
   ol_event_handle_t StartEvent = nullptr;
   ol_event_handle_t EndEvent = nullptr;
@@ -161,9 +164,136 @@ TEST_P(olGetEventElapsedTimeTest, InvalidNonProfilingEvent) {
 
   ASSERT_SUCCESS(olSyncEvent(EndEvent));
 
-  float ElapsedTime = 0.0f;
+  float ElapsedTime = -1.0f;
   ASSERT_ERROR(OL_ERRC_INVALID_ARGUMENT,
                olGetEventElapsedTime(StartEvent, EndEvent, &ElapsedTime));
+  ASSERT_EQ(ElapsedTime, -1.0f);
+
+  ASSERT_SUCCESS(olDestroyEvent(StartEvent));
+  ASSERT_SUCCESS(olDestroyEvent(EndEvent));
+}
+
+// Both events must be created with OL_EVENT_FLAGS_ENABLE_PROFILING; one is
+// not enough.
+TEST_P(olGetEventElapsedTimeTest, InvalidOneNonProfilingEvent) {
+  ol_event_handle_t ProfilingEvent = nullptr;
+  ol_event_handle_t PlainEvent = nullptr;
+
+  ASSERT_SUCCESS(
+      olCreateEvent(Queue, OL_EVENT_FLAGS_ENABLE_PROFILING, &ProfilingEvent));
+  ASSERT_SUCCESS(olCreateEvent(Queue, OL_EVENT_FLAGS_NONE, &PlainEvent));
+  ASSERT_SUCCESS(olSyncEvent(PlainEvent));
+
+  float ElapsedTime = 0.0f;
+  ASSERT_ERROR(OL_ERRC_INVALID_ARGUMENT,
+               olGetEventElapsedTime(ProfilingEvent, PlainEvent, &ElapsedTime));
+  ASSERT_ERROR(OL_ERRC_INVALID_ARGUMENT,
+               olGetEventElapsedTime(PlainEvent, ProfilingEvent, &ElapsedTime));
+
+  ASSERT_SUCCESS(olDestroyEvent(ProfilingEvent));
+  ASSERT_SUCCESS(olDestroyEvent(PlainEvent));
+}
+
+// Events created on queues of different devices are rejected.
+TEST_P(olGetEventElapsedTimeTest, InvalidDifferentDevices) {
+  if (Device == Host)
+    GTEST_SKIP() << "Needs a device other than the host";
+
+  ol_context_handle_t HostContext = nullptr;
+  ASSERT_SUCCESS(olCreateContext(1, &Host, &HostContext));
+  ol_queue_handle_t HostQueue = nullptr;
+  ASSERT_SUCCESS(olCreateQueue(HostContext, Host, &HostQueue));
+
+  ol_event_handle_t StartEvent = nullptr;
+  ol_event_handle_t EndEvent = nullptr;
+  ASSERT_SUCCESS(
+      olCreateEvent(Queue, OL_EVENT_FLAGS_ENABLE_PROFILING, &StartEvent));
+  ASSERT_SUCCESS(
+      olCreateEvent(HostQueue, OL_EVENT_FLAGS_ENABLE_PROFILING, &EndEvent));
+  ASSERT_SUCCESS(olSyncEvent(StartEvent));
+  ASSERT_SUCCESS(olSyncEvent(EndEvent));
+
+  float ElapsedTime = 0.0f;
+  ASSERT_ERROR(OL_ERRC_INVALID_DEVICE,
+               olGetEventElapsedTime(StartEvent, EndEvent, &ElapsedTime));
+
+  ASSERT_SUCCESS(olDestroyEvent(StartEvent));
+  ASSERT_SUCCESS(olDestroyEvent(EndEvent));
+  ASSERT_SUCCESS(olDestroyQueue(HostQueue));
+  ASSERT_SUCCESS(olDestroyContext(HostContext));
+}
+
+// The elapsed time between an event and itself is 0.
+TEST_P(olGetEventElapsedTimeTest, SuccessSameEvent) {
+  ol_event_handle_t Event = nullptr;
+  ASSERT_SUCCESS(olCreateEvent(Queue, OL_EVENT_FLAGS_ENABLE_PROFILING, &Event));
+  ASSERT_SUCCESS(olSyncEvent(Event));
+
+  float ElapsedTime = -1.0f;
+  ASSERT_SUCCESS(olGetEventElapsedTime(Event, Event, &ElapsedTime));
+  ASSERT_EQ(ElapsedTime, 0.0f);
+
+  ASSERT_SUCCESS(olDestroyEvent(Event));
+}
+
+// The events may be created on different queues of the same device.
+TEST_P(olGetEventElapsedTimeTest, SuccessDifferentQueues) {
+  ol_queue_handle_t OtherQueue = nullptr;
+  ASSERT_SUCCESS(olCreateQueue(Context, Device, &OtherQueue));
+
+  ol_event_handle_t StartEvent = nullptr;
+  ol_event_handle_t EndEvent = nullptr;
+  ASSERT_SUCCESS(
+      olCreateEvent(Queue, OL_EVENT_FLAGS_ENABLE_PROFILING, &StartEvent));
+  ASSERT_SUCCESS(olSyncEvent(StartEvent));
+  ASSERT_SUCCESS(
+      olCreateEvent(OtherQueue, OL_EVENT_FLAGS_ENABLE_PROFILING, &EndEvent));
+  ASSERT_SUCCESS(olSyncEvent(EndEvent));
+
+  float ElapsedTime = -1.0f;
+  ASSERT_SUCCESS(olGetEventElapsedTime(StartEvent, EndEvent, &ElapsedTime));
+  ASSERT_GE(ElapsedTime, 0.0f);
+
+  ASSERT_SUCCESS(olDestroyEvent(StartEvent));
+  ASSERT_SUCCESS(olDestroyEvent(EndEvent));
+  ASSERT_SUCCESS(olDestroyQueue(OtherQueue));
+}
+
+// olGetEventElapsedTime is thread safe, including concurrent calls on the same
+// events.
+TEST_P(olGetEventElapsedTimeTest, ConcurrentSameEvents) {
+  constexpr size_t NumThreads = 4;
+  ol_event_handle_t StartEvent = nullptr;
+  ol_event_handle_t EndEvent = nullptr;
+
+  ASSERT_SUCCESS(
+      olCreateEvent(Queue, OL_EVENT_FLAGS_ENABLE_PROFILING, &StartEvent));
+  launchFoo();
+  ASSERT_SUCCESS(
+      olCreateEvent(Queue, OL_EVENT_FLAGS_ENABLE_PROFILING, &EndEvent));
+  ASSERT_SUCCESS(olSyncEvent(EndEvent));
+
+  struct Result {
+    ol_result_t Res = nullptr;
+    float ElapsedTime = -1.0f;
+  };
+  std::vector<Result> Results(NumThreads);
+  std::vector<std::thread> Threads;
+  for (size_t I = 0; I < NumThreads; ++I)
+    Threads.emplace_back([&, I] {
+      Result &R = Results[I];
+      for (int Iter = 0; Iter < 100; ++Iter)
+        if ((R.Res =
+                 olGetEventElapsedTime(StartEvent, EndEvent, &R.ElapsedTime)))
+          return;
+    });
+  for (std::thread &T : Threads)
+    T.join();
+
+  for (const Result &R : Results) {
+    ASSERT_SUCCESS(R.Res);
+    ASSERT_GE(R.ElapsedTime, 0.0f);
+  }
 
   ASSERT_SUCCESS(olDestroyEvent(StartEvent));
   ASSERT_SUCCESS(olDestroyEvent(EndEvent));
