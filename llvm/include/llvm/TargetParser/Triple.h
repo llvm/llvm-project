@@ -277,6 +277,7 @@ public:
     AMDGPUSubArch1250S,
     AMDGPUSubArch1250,
     AMDGPUSubArch1251,
+    AMDGPUSubArch1260,
 
     AMDGPUSubArch13,
     AMDGPUSubArch1310,

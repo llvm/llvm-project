@@ -83,6 +83,16 @@ def HasOSA2011 : Predicate<"Subtarget->isOSA2011()">,
 def HasCrypto : Predicate<"Subtarget->isCrypto()">,
                 AssemblerPredicate<(all_of FeatureCrypto)>;
 
+// HasIMA - This is true when the target processor has the integer multiply-add
+// instructions.
+def HasIMA : Predicate<"Subtarget->hasIMA()">,
+             AssemblerPredicate<(all_of FeatureIMA)>;
+
+// HasFJFMAU - This is true when the target processor has the Fujitsu unfused
+// multiply-add instructions.
+def HasFJFMAU : Predicate<"Subtarget->hasFJFMAU()">,
+                AssemblerPredicate<(all_of FeatureFJFMAU)>;
+
 // HasHardQuad - This is true when the target processor supports quad floating
 // point instructions.
 def HasHardQuad : Predicate<"Subtarget->hasHardQuad()">;
@@ -90,6 +100,9 @@ def HasHardQuad : Predicate<"Subtarget->hasHardQuad()">;
 // HasLeonCASA - This is true when the target processor supports the Leon CASA
 // instruction.
 def HasLeonCASA : Predicate<"Subtarget->hasLeonCasa()">;
+
+// IsLeon - This is true for the LEON processors.
+def IsLeon : Predicate<"Subtarget->isLeon()">;
 
 // HasCASA - This is true when the target processor supports CASA instruction.
 def HasCASA : Predicate<"Subtarget->hasLeonCasa() || Subtarget->isV9()">,
@@ -902,6 +915,13 @@ let Defs = [FSR] in {
 		   "ldx [$addr], %fsr", []>, Requires<[HasV9]>;
     def LDXFSRri : F3_2<3, 0b100001, (outs), (ins (MEMri $rs1, $simm13):$addr),
 		   "ldx [$addr], %fsr", []>, Requires<[HasV9]>;
+  }
+  // Load the entire %fsr.
+  let rd = 3, Predicates = [HasVIS3] in {
+    def LDXEFSRrr : F3_1<3, 0b100001, (outs), (ins (MEMrr $rs1, $rs2):$addr),
+                         "ldx [$addr], %efsr", []>;
+    def LDXEFSRri : F3_2<3, 0b100001, (outs), (ins (MEMri $rs1, $simm13):$addr),
+                         "ldx [$addr], %efsr", []>;
   }
 }
 
@@ -2305,9 +2325,13 @@ let Predicates = [HasNoV9, HasV8] in {
   def : Pat<(atomic_fence timm, timm), (V8BAR)>;
 }
 
-// V7 has no stbar. As in GCC, a fence is only a compiler barrier there.
+// V7 has no stbar. As in GCC, a fence is only a compiler barrier there,
+// except on the V7 LEON3. It is TSO like the other LEON3s, so a sequentially
+// consistent fence still needs ldstub as a store-load barrier.
 let Predicates = [HasNoV8] in
   def : Pat<(atomic_fence timm, timm), (MEMBARRIER)>;
+let Predicates = [HasNoV8, IsLeon] in
+  def : Pat<(atomic_fence (i32 7), timm), (V8BAR)>;
 
 // We have to handle both 32 and 64-bit cases.
 let Predicates = [HasV9] in {

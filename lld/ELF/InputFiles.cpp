@@ -409,13 +409,14 @@ static void addDependentLibrary(Ctx &ctx, StringRef specifier,
 
 // Record the membership of a section group so that in the garbage collection
 // pass, section group members are kept or discarded as a unit.
-static void handleSectionGroup(Ctx &ctx, ArrayRef<InputSectionBase *> sections,
+static void handleSectionGroup(Ctx &ctx, ObjFile &file,
                                ArrayRef<ELF64LE::Word> entries) {
+  ArrayRef<InputSection *> sections = file.getSections();
   bool hasAlloc = false;
   for (uint32_t index : entries.slice(1)) {
     if (index >= sections.size())
       return;
-    if (InputSectionBase *s = sections[index])
+    if (InputSection *s = sections[index])
       if (s != ctx.discardedSec && s->flags & SHF_ALLOC)
         hasAlloc = true;
   }
@@ -426,39 +427,22 @@ static void handleSectionGroup(Ctx &ctx, ArrayRef<InputSectionBase *> sections,
   if (!hasAlloc)
     return;
 
-  // Connect the members in a circular doubly-linked list via
-  // nextInSectionGroup.
-  InputSectionBase *head;
-  InputSectionBase *prev = nullptr;
+  // Connect the members in a circular linked list via nextInSectionGroup.
+  if (file.nextInSectionGroup.empty())
+    file.nextInSectionGroup.resize(sections.size());
+  uint32_t head = 0, prev = 0;
   for (uint32_t index : entries.slice(1)) {
-    InputSectionBase *s = sections[index];
+    InputSection *s = sections[index];
     if (!s || s == ctx.discardedSec)
       continue;
     if (prev)
-      prev->nextInSectionGroup = s;
+      file.nextInSectionGroup[prev] = index;
     else
-      head = s;
-    prev = s;
+      head = index;
+    prev = index;
   }
   if (prev)
-    prev->nextInSectionGroup = head;
-}
-
-// Call fn with the ELFType of the file's kind.
-template <class F>
-static decltype(auto) invokeOnKind(const ELFFileBase &f, F &&fn) {
-  switch (f.ekind) {
-  case ELF32LEKind:
-    return fn(ELF32LE());
-  case ELF32BEKind:
-    return fn(ELF32BE());
-  case ELF64LEKind:
-    return fn(ELF64LE());
-  case ELF64BEKind:
-    return fn(ELF64BE());
-  default:
-    llvm_unreachable("unknown ELFKind");
-  }
+    file.nextInSectionGroup[prev] = head;
 }
 
 DWARFCache *ELFFileBase::getDwarf() {
@@ -896,7 +880,7 @@ static bool isKnownSpecificSectionType(uint32_t t, uint32_t flags) {
 
 void ObjFile::initializeSections() {
   ArrayRef<Elf_Shdr> objSections = getELFShdrs();
-  StringRef shstrtab = CHECK2(getSectionStringTable(), this);
+  StringRef shstrtab = checkOrDefault(getSectionStringTable());
   uint64_t size = objSections.size();
   SmallVector<ArrayRef<Elf_Word>, 0> selectedGroups;
   ArrayRef<uint32_t> keptGroups = this->keptGroups;
@@ -941,11 +925,10 @@ void ObjFile::initializeSections() {
     // properties. We delay processing Build Attributes until we have finished
     // reading all sections so that we can check that these are consistent.
     if (type == SHT_AARCH64_ATTRIBUTES && ctx.arg.emachine == EM_AARCH64) {
-      ArrayRef<uint8_t> contents = check(getSectionContents(sec));
+      InputSection isec(*this, sec,
+                        checkOrDefault(getSectionName(sec, shstrtab)));
       AArch64AttributeParser attributes;
-      if (Error e = attributes.parse(contents, ctx.arg.endianness)) {
-        StringRef name = check(getSectionName(sec, shstrtab));
-        InputSection isec(*this, sec, name);
+      if (Error e = attributes.parse(isec.content(), ctx.arg.endianness)) {
         Warn(ctx) << &isec << ": " << std::move(e);
       } else {
         aarch64BAsubSections = extractBuildAttributesSubsections(attributes);
@@ -967,7 +950,7 @@ void ObjFile::initializeSections() {
       break;
     }
     case SHT_SYMTAB_SHNDX:
-      shndxTable = CHECK2(getSectionWords(sec), this);
+      shndxTable = checkOrDefault(getSectionWords(sec));
       break;
     case SHT_SYMTAB:
     case SHT_STRTAB:
@@ -982,8 +965,8 @@ void ObjFile::initializeSections() {
     case SHT_INIT_ARRAY:
     case SHT_FINI_ARRAY:
     case SHT_PREINIT_ARRAY:
-      this->sections[i] =
-          createInputSection(i, sec, check(getSectionName(sec, shstrtab)));
+      this->sections[i] = createInputSection(
+          i, sec, checkOrDefault(getSectionName(sec, shstrtab)));
       break;
     case SHT_LLVM_LTO:
       // Discard .llvm.lto in a relocatable link that does not use the bitcode.
@@ -996,8 +979,8 @@ void ObjFile::initializeSections() {
       }
       [[fallthrough]];
     default:
-      this->sections[i] =
-          createInputSection(i, sec, check(getSectionName(sec, shstrtab)));
+      this->sections[i] = createInputSection(
+          i, sec, checkOrDefault(getSectionName(sec, shstrtab)));
       if (ctx.arg.rejectMismatch &&
           !isKnownSpecificSectionType(type, sec.sh_flags))
         Err(ctx) << this->sections[i] << ": unknown section type 0x"
@@ -1025,7 +1008,7 @@ void ObjFile::initializeSections() {
       // We handle that situation gracefully by discarding dangling relocation
       // sections.
       const uint32_t info = sec.sh_info;
-      InputSectionBase *s = getRelocTarget(i, info);
+      InputSection *s = getRelocTarget(i, info);
       if (!s)
         continue;
 
@@ -1036,8 +1019,9 @@ void ObjFile::initializeSections() {
       // is acceptable because section merging is optional.
       if (auto *ms = dyn_cast<MergeInputSection>(s)) {
         s = makeThreadLocal<InputSection>(
-            ms->file, ms->name, ms->type, ms->flags, ms->addralign(),
+            ms->file, ms->name(), ms->type, ms->flags, ms->addralign(),
             ms->entsize, ms->contentMaybeDecompress());
+        s->shndx = info;
         sections[info] = s;
       }
 
@@ -1054,10 +1038,10 @@ void ObjFile::initializeSections() {
       // tools specify --emit-relocs to obtain the information.)
       if (ctx.arg.copyRelocs) {
         auto *isec = makeThreadLocal<InputSection>(
-            *this, sec, check(getSectionName(sec, shstrtab)));
+            *this, sec, checkOrDefault(getSectionName(sec, shstrtab)));
         // If the relocated section is discarded (due to /DISCARD/ or
         // --gc-sections), the relocation section should be discarded as well.
-        s->dependentSections.push_back(isec);
+        addDependent(info, isec);
         sections[i] = isec;
       }
       continue;
@@ -1068,7 +1052,7 @@ void ObjFile::initializeSections() {
     if (!sec.sh_link || !(sec.sh_flags & SHF_LINK_ORDER))
       continue;
 
-    InputSectionBase *linkSec = nullptr;
+    InputSection *linkSec = nullptr;
     if (sec.sh_link < size)
       linkSec = this->sections[sec.sh_link];
     if (!linkSec) {
@@ -1079,11 +1063,11 @@ void ObjFile::initializeSections() {
 
     // A SHF_LINK_ORDER section is discarded if its linked-to section is
     // discarded.
-    InputSection *isec = cast<InputSection>(this->sections[i]);
-    linkSec->dependentSections.push_back(isec);
-    if (!isa<InputSection>(linkSec))
+    InputSection *isec = this->sections[i];
+    addDependent(sec.sh_link, isec);
+    if (!linkSec->isDirectToOS())
       ErrAlways(ctx)
-          << "a section " << isec->name
+          << "a section " << isec->name()
           << " with SHF_LINK_ORDER should not refer a non-regular section: "
           << linkSec;
   }
@@ -1095,7 +1079,7 @@ void ObjFile::initializeSections() {
     handleAArch64BAAndGnuProperties(this, ctx, aarch64BAsubSections);
 
   for (ArrayRef<Elf_Word> entries : selectedGroups)
-    handleSectionGroup(ctx, this->sections, entries);
+    handleSectionGroup(ctx, *this, entries);
 }
 
 template <typename ELFT>
@@ -1179,7 +1163,7 @@ static void readGnuProperty(Ctx &ctx, const InputSection &sec, ObjFile &f) {
   ArrayRef<uint8_t> data = sec.content();
   auto err = [&](const uint8_t *place) -> ELFSyncStream {
     auto diag = Err(ctx);
-    diag << sec.file << ":(" << sec.name << "+0x"
+    diag << sec.file << ":(" << sec.name() << "+0x"
          << Twine::utohexstr(place - sec.content().data()) << "): ";
     return diag;
   };
@@ -1206,9 +1190,9 @@ static void readGnuProperty(Ctx &ctx, const InputSection &sec, ObjFile &f) {
   }
 }
 
-InputSectionBase *ObjFile::getRelocTarget(uint32_t idx, uint32_t info) {
+InputSection *ObjFile::getRelocTarget(uint32_t idx, uint32_t info) {
   if (info < this->sections.size()) {
-    InputSectionBase *target = this->sections[info];
+    InputSection *target = this->sections[info];
 
     // Strictly speaking, a relocation section must be included in the
     // group of the section it relocates. However, LLVM 3.3 and earlier
@@ -1227,8 +1211,8 @@ InputSectionBase *ObjFile::getRelocTarget(uint32_t idx, uint32_t info) {
 
 // The function may be called concurrently for different input files. For
 // allocation, prefer makeThreadLocal which does not require holding a lock.
-InputSectionBase *ObjFile::createInputSection(uint32_t idx, const Elf_Shdr &sec,
-                                              StringRef name) {
+InputSection *ObjFile::createInputSection(uint32_t idx, const Elf_Shdr &sec,
+                                          StringRef name) {
   if (name.starts_with(".n")) {
     // The GNU linker uses .note.GNU-stack section as a marker indicating
     // that the code in the object file does not expect that the stack is
@@ -1311,6 +1295,12 @@ InputSectionBase *ObjFile::createInputSection(uint32_t idx, const Elf_Shdr &sec,
   if ((sec.sh_flags & SHF_MERGE) && shouldMerge(sec, name))
     return makeThreadLocal<MergeInputSection>(*this, sec, name);
   return makeThreadLocal<InputSection>(*this, sec, name);
+}
+
+void ObjFile::addDependent(uint32_t target, InputSection *dependent) {
+  if (dependents.empty())
+    dependents.resize(sections.size());
+  dependents[target].push_back(dependent);
 }
 
 Symbol *ObjFile::insertGlobal(size_t i) {
@@ -1458,7 +1448,8 @@ void ObjFile::initSectionsAndLocalSyms() {
     const Elf_Sym &eSym = eSyms[i];
     uint32_t secIdx = eSym.st_shndx;
     if (LLVM_UNLIKELY(secIdx == SHN_XINDEX))
-      secIdx = check(getExtendedSymbolTableIndex<ELF64LE>(eSym, i, shndxTable));
+      secIdx = checkOrDefault(
+          getExtendedSymbolTableIndex<ELF64LE>(eSym, i, shndxTable));
     else if (secIdx >= SHN_LORESERVE)
       secIdx = 0;
     if (LLVM_UNLIKELY(secIdx >= sections.size())) {
@@ -1469,16 +1460,16 @@ void ObjFile::initSectionsAndLocalSyms() {
       ErrAlways(ctx) << this << ": non-local symbol (" << i
                      << ") found at index < .symtab's sh_info (" << end << ")";
 
-    InputSectionBase *sec = sections[secIdx];
+    InputSection *sec = sections[secIdx];
     uint8_t type = eSym.getType();
-    if (type == STT_FILE)
-      sourceFile = CHECK2(eSym.getName(stringTable), this);
     unsigned stName = eSym.st_name;
     if (LLVM_UNLIKELY(stringTable.size() <= stName)) {
       Err(ctx) << this << ": invalid symbol name offset";
       stName = 0;
     }
     StringRef name(stringTable.data() + stName);
+    if (type == STT_FILE)
+      sourceFile = name;
 
     symbols[i] = reinterpret_cast<Symbol *>(locals + i);
     if (eSym.st_shndx == SHN_UNDEF || sec == discarded)
@@ -1526,8 +1517,8 @@ void ObjFile::postParse() {
       if (secIdx == SHN_COMMON)
         continue;
       if (secIdx == SHN_XINDEX)
-        secIdx =
-            check(getExtendedSymbolTableIndex<ELF64LE>(eSym, i, shndxTable));
+        secIdx = checkOrDefault(
+            getExtendedSymbolTableIndex<ELF64LE>(eSym, i, shndxTable));
       else
         secIdx = 0;
     }
@@ -1536,7 +1527,7 @@ void ObjFile::postParse() {
       Err(ctx) << this << ": invalid section index: " << secIdx;
       continue;
     }
-    InputSectionBase *sec = sections[secIdx];
+    InputSection *sec = sections[secIdx];
     if (sec == discarded) {
       if (sym.traced) {
         printTraceSymbol(Undefined{this, sym.getName(), sym.binding,
@@ -1891,6 +1882,9 @@ static uint16_t getBitcodeMachineKind(Ctx &ctx, StringRef path,
     return EM_ARM;
   case Triple::avr:
     return EM_AVR;
+  case Triple::bpfel:
+  case Triple::bpfeb:
+    return EM_BPF;
   case Triple::hexagon:
     return EM_HEXAGON;
   case Triple::loongarch32:

@@ -983,7 +983,7 @@ TEST(ValueTracking, propagatesPoison) {
   std::string AsmHead =
       "declare i32 @g(i32)\n"
       "define void @f(i32 %x, i32 %y, i32 %shamt, float %fx, float %fy, "
-      "i1 %cond, ptr %p) {\n";
+      "i1 %cond, ptr %p, i64 %x64) {\n";
   std::string AsmTail = "  ret void\n}";
   // (propagates poison?, IR instruction)
   SmallVector<std::tuple<bool, std::string, unsigned>, 32> Data = {
@@ -1010,10 +1010,10 @@ TEST(ValueTracking, propagatesPoison) {
       {true, "fcmp oeq float %fx, %fy", 1},
       {true, "icmp eq i32 %x, %y", 0},
       {true, "icmp eq i32 %x, %y", 1},
-      {true, "getelementptr i8, ptr %p, i32 %x", 0},
-      {true, "getelementptr i8, ptr %p, i32 %x", 1},
-      {true, "getelementptr inbounds i8, ptr %p, i32 %x", 0},
-      {true, "getelementptr inbounds i8, ptr %p, i32 %x", 1},
+      {true, "getelementptr i8, ptr %p, i64 %x64", 0},
+      {true, "getelementptr i8, ptr %p, i64 %x64", 1},
+      {true, "getelementptr inbounds i8, ptr %p, i64 %x64", 0},
+      {true, "getelementptr inbounds i8, ptr %p, i64 %x64", 1},
       {true, "bitcast float %fx to i32", 0},
       {true, "select i1 %cond, i32 %x, i32 %y", 0},
       {false, "select i1 %cond, i32 %x, i32 %y", 1},
@@ -1069,10 +1069,12 @@ TEST(ValueTracking, propagatesPoison) {
       {true, "call float @llvm.log2.f32(float %fx)", 0},
       {true, "call float @llvm.fma.f32(float %fx, float %fx, float %fy)", 0},
       {false, "call float @llvm.fabs.f32(float %fx)", 0},
-      {false, "call float @llvm.minnum.f32(float %fx, float %fy)", 0},
-      {false, "call float @llvm.maxnum.f32(float %fx, float %fy)", 0},
-      {false, "call float @llvm.minimum.f32(float %fx, float %fy)", 0},
-      {false, "call float @llvm.maximum.f32(float %fx, float %fy)", 0},
+      {true, "call float @llvm.minnum.f32(float %fx, float %fy)", 0},
+      {true, "call float @llvm.maxnum.f32(float %fx, float %fy)", 0},
+      {true, "call float @llvm.minimum.f32(float %fx, float %fy)", 0},
+      {true, "call float @llvm.maximum.f32(float %fx, float %fy)", 0},
+      {true, "call float @llvm.minimumnum.f32(float %fx, float %fy)", 0},
+      {true, "call float @llvm.maximumnum.f32(float %fx, float %fy)", 0},
       {false, "call float @llvm.copysign.f32(float %fx, float %fy)", 0},
       {true, "call float @llvm.floor.f32(float %fx)", 0},
       {true, "call float @llvm.ceil.f32(float %fx)", 0},
@@ -1299,7 +1301,7 @@ TEST_F(ValueTrackingTest, canCreatePoisonOrUndef) {
       "declare {i32, i1} @llvm.umul.with.overflow.i32(i32 %a, i32 %b)\n"
       "define void @f(i32 %x, i32 %y, float %fx, float %fy, i1 %cond, "
       "<4 x i32> %vx, <4 x i32> %vx2, <vscale x 4 x i32> %svx, ptr %p,"
-      "<4 x float> %vf) {\n";
+      "<4 x float> %vf, i64 %x64) {\n";
   std::string AsmTail = "  ret void\n}";
   // (can create poison?, can create undef?, IR instruction)
   SmallVector<std::pair<std::pair<bool, bool>, std::string>, 32> Data = {
@@ -1324,8 +1326,8 @@ TEST_F(ValueTrackingTest, canCreatePoisonOrUndef) {
       {{true, false}, "lshr exact i32 %x, 31"},
       {{false, false}, "udiv i32 %x, %y"},
       {{true, false}, "udiv exact i32 %x, %y"},
-      {{false, false}, "getelementptr i8, ptr %p, i32 %x"},
-      {{true, false}, "getelementptr inbounds i8, ptr %p, i32 %x"},
+      {{false, false}, "getelementptr i8, ptr %p, i64 %x64"},
+      {{true, false}, "getelementptr inbounds i8, ptr %p, i64 %x64"},
       {{true, false}, "fneg nnan float %fx"},
       {{false, false}, "fneg float %fx"},
       {{false, false}, "fadd float %fx, %fy"},
