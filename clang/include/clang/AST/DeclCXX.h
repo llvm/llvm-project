@@ -402,8 +402,11 @@ private:
     LLVM_PREFERRED_TYPE(LambdaCaptureDefault)
     unsigned CaptureDefault : 2;
 
-    /// The number of captures in this lambda is limited 2^NumCaptures.
-    unsigned NumCaptures : 15;
+    /// The width of NumCaptures; see MaxLambdaCaptures.
+    static constexpr unsigned NumCapturesBits = 15;
+
+    /// The number of captures in this lambda.
+    unsigned NumCaptures : NumCapturesBits;
 
     /// The number of explicit captures in this lambda.
     unsigned NumExplicitCaptures : 12;
@@ -1120,6 +1123,10 @@ public:
   }
 
   unsigned capture_size() const { return getLambdaData().NumCaptures; }
+
+  /// The maximum number of captures a closure type can have.
+  static constexpr unsigned MaxLambdaCaptures =
+      (1U << LambdaDefinitionData::NumCapturesBits) - 1;
 
   const LambdaCapture *getCapture(unsigned I) const {
     assert(isLambda() && I < capture_size() && "invalid index for capture");

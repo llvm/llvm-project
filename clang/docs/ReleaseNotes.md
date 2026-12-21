@@ -1585,6 +1585,10 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   parameter of pointer or reference type is substituted with a pointer or
   reference to a subobject.
 
+- Fixed a crash when a lambda captures more than 32767 entities, for example
+  through a large pack expansion. Clang now diagnoses the capture that goes
+  past the limit. (#GH252773)
+
 #### Bug Fixes to AST Handling
 
 - `Expr::HasSideEffects` no longer crashes on a result-dependent `_Generic`

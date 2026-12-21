@@ -944,9 +944,24 @@ VarDecl *Sema::createLambdaInitCaptureVarDecl(
 
 void Sema::addInitCapture(LambdaScopeInfo *LSI, VarDecl *Var, bool ByRef) {
   assert(Var->isInitCapture() && "init capture flag should be set");
+  bool Invalid = checkLambdaCaptureLimit(LSI, Var->getLocation());
   LSI->addCapture(Var, /*isBlock=*/false, ByRef,
                   /*isNested=*/false, Var->getLocation(), SourceLocation(),
-                  Var->getType(), /*Invalid=*/false);
+                  Var->getType(), Invalid);
+}
+
+bool Sema::checkLambdaCaptureLimit(LambdaScopeInfo *LSI, SourceLocation Loc) {
+  if (LSI->Captures.size() < CXXRecordDecl::MaxLambdaCaptures)
+    return false;
+  // Diagnose only the first capture past the limit; it is added as an invalid
+  // capture, so later ones can tell the lambda has already been diagnosed.
+  if (!LSI->Captures.back().isInvalid()) {
+    Diag(Loc, diag::err_lambda_too_many_captures)
+        << CXXRecordDecl::MaxLambdaCaptures;
+    if (LSI->Lambda)
+      Diag(LSI->Lambda->getBeginLoc(), diag::note_lambda_decl);
+  }
+  return true;
 }
 
 // Unlike getCurLambda, getCurrentLambdaScopeUnsafe doesn't
