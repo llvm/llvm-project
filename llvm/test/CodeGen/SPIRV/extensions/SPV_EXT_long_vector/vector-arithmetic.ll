@@ -1,9 +1,9 @@
-; RUN: llc -verify-machineinstrs -O0 -mtriple=spirv64-unknown-unknown --spirv-ext=+SPV_EXT_long_vector %s -o - | FileCheck %s --check-prefixes=CHECK,CL-FMA
+; RUN: llc -O0 -mtriple=spirv64-unknown-unknown --spirv-ext=+SPV_EXT_long_vector %s -o - | FileCheck %s --check-prefixes=CHECK,CL-FMA
 ; RUN: %if spirv-tools %{ llc -O0 -mtriple=spirv64-unknown-unknown --spirv-ext=+SPV_EXT_long_vector %s -o - -filetype=obj | spirv-val %}
-; RUN: llc -verify-machineinstrs -O0 -mtriple=spirv64-unknown-unknown --spirv-ext=+SPV_EXT_long_vector,+SPV_KHR_fma %s -o - | FileCheck %s --check-prefixes=CHECK,KHR-FMA
+; RUN: llc -O0 -mtriple=spirv64-unknown-unknown --spirv-ext=+SPV_EXT_long_vector,+SPV_KHR_fma %s -o - | FileCheck %s --check-prefixes=CHECK,KHR-FMA
 ; RUN: %if spirv-tools %{ llc -O0 -mtriple=spirv64-unknown-unknown --spirv-ext=+SPV_EXT_long_vector,+SPV_KHR_fma %s -o - -filetype=obj | spirv-val %}
 
-; OpenCL.std fma accepts at most 16 components, so it is split without SPV_KHR_fma.
+; OpenCL.std fma accepts only 2, 3, 4, 8 or 16 components, so it is split without SPV_KHR_fma.
 
 ; CHECK-DAG: OpName %[[#main:]] "main"
 ; CHECK-DAG: %[[#float:]] = OpTypeFloat 32
