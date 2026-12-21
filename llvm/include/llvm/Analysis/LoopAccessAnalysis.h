@@ -585,7 +585,8 @@ public:
     bool NeedsFreeze;
     /// True if this entry represents one arm of a forked pointer.
     bool IsForked;
-    /// True if this entry represents a compressed pointer.
+    /// True if this entry represents a compressed pointer (as defined by
+    /// llvm::collectCompressedPtrs).
     bool IsCompressed;
 
     PointerInfo(Value *PointerValue, const SCEV *Start, const SCEV *End,

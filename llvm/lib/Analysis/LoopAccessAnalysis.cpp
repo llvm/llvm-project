@@ -2199,19 +2199,12 @@ bool AccessAnalysis::createCheckForAccess(RuntimePointerChecking &RtCheck,
     LLVM_DEBUG(dbgs() << "LAA: Found forked pointer: " << *Ptr << "\n";
                for (const auto &[Idx, Q] : enumerate(RTCheckPtrs)) dbgs()
                << "\t(" << Idx << ") " << *Q.getPointer() << "\n");
+    assert(!CompressedMap.contains(Ptr) &&
+           "Forked pointers can't be compressed");
   } else {
     auto [NewPtrSCEV, IsCompressedPtr] =
         replacePtrSCEV(PSE, Ptr, StridesMap, CompressedMap, TheLoop);
     IsCompressed = IsCompressedPtr;
-    if (IsCompressed) {
-      if (!Assume)
-        return false;
-      auto *AR = cast<SCEVAddRecExpr>(NewPtrSCEV);
-      // We need to make sure the over-approximation does not wrap to ensure any
-      // bounds checks added are valid.
-      Predicates.push_back(
-          SE->getWrapPredicate(AR, SCEVWrapPredicate::IncrementNUSW));
-    }
     // Assume compressed bounds need freezing as the compressed access may not
     // occur in the scalar loop (due to an always false condition).
     RTCheckPtrs = {{NewPtrSCEV, /*NeedsFreeze=*/IsCompressed}};
@@ -2225,6 +2218,19 @@ bool AccessAnalysis::createCheckForAccess(RuntimePointerChecking &RtCheck,
       continue;
 
     const SCEVAddRecExpr *AR = dyn_cast<SCEVAddRecExpr>(P.getPointer());
+
+    if (IsCompressed) {
+      if (!Assume)
+        return false;
+      assert(AR && RTCheckPtrs.size() == 1 &&
+             "Expected single compressed pointer");
+      // We need to make sure the over-approximation does not wrap to ensure any
+      // bounds checks added are valid.
+      Predicates.push_back(
+          SE->getWrapPredicate(AR, SCEVWrapPredicate::IncrementNUSW));
+      break;
+    }
+
     if (!AR && Assume)
       AR = PSE.getAsAddRec(Ptr, &Predicates);
     if (!AR || !AR->isAffine()) {
