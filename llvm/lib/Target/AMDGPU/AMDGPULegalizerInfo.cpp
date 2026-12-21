@@ -339,7 +339,6 @@ constexpr LLT V3S64 = LLT::fixed_vector(3, 64);
 constexpr LLT V4S64 = LLT::fixed_vector(4, 64);
 constexpr LLT V5S64 = LLT::fixed_vector(5, 64);
 constexpr LLT V6S64 = LLT::fixed_vector(6, 64);
-constexpr LLT V7S64 = LLT::fixed_vector(7, 64);
 constexpr LLT V8S64 = LLT::fixed_vector(8, 64);
 constexpr LLT V16S64 = LLT::fixed_vector(16, 64);
 
