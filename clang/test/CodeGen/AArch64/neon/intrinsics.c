@@ -10505,6 +10505,88 @@ int64x2_t test_vqabsq_s64(int64x2_t a) {
 // https://arm-software.github.io/acle/neon_intrinsics/advsimd.html#reciprocal-estimate
 //===------------------------------------------------------===//
 
+// LLVM-LABEL: @test_vrecps_f32(
+// CIR-LABEL: @vrecps_f32(
+float32x2_t test_vrecps_f32(float32x2_t v1, float32x2_t v2) {
+  // CIR: cir.call_llvm_intrinsic "aarch64.neon.frecps" %{{.*}}, %{{.*}} : (!cir.vector<2 x !cir.float>, !cir.vector<2 x !cir.float>) -> !cir.vector<2 x !cir.float>
+
+  // LLVM-SAME: <2 x float> {{.*}} [[V1:%.*]], <2 x float> {{.*}} [[V2:%.*]])
+  // LLVM: [[TMP0:%.*]] = bitcast <2 x float> [[V1]] to <2 x i32>
+  // LLVM: [[TMP1:%.*]] = bitcast <2 x float> [[V2]] to <2 x i32>
+  // LLVM: [[TMP2:%.*]] = bitcast <2 x i32> [[TMP0]] to <8 x i8>
+  // LLVM: [[TMP3:%.*]] = bitcast <2 x i32> [[TMP1]] to <8 x i8>
+  // LLVM: [[VRECPS_V_I:%.*]] = bitcast <8 x i8> [[TMP2]] to <2 x float>
+  // LLVM: [[VRECPS_V1_I:%.*]] = bitcast <8 x i8> [[TMP3]] to <2 x float>
+  // LLVM: [[VRECPS_V2_I:%.*]] = call <2 x float> @llvm.aarch64.neon.frecps.v2f32(<2 x float> [[VRECPS_V_I]], <2 x float> [[VRECPS_V1_I]])
+  // LLVM: [[VRECPS_V3_I:%.*]] = bitcast <2 x float> [[VRECPS_V2_I]] to <8 x i8>
+  // LLVM: [[TMP4:%.*]] = bitcast <8 x i8> [[VRECPS_V3_I]] to <2 x i32>
+  // LLVM: [[TMP5:%.*]] = bitcast <2 x i32> [[TMP4]] to <2 x float>
+  // LLVM: ret <2 x float> [[TMP5]]
+  return vrecps_f32(v1, v2);
+}
+
+// LLVM-LABEL: @test_vrecpsq_f32(
+// CIR-LABEL: @vrecpsq_f32(
+float32x4_t test_vrecpsq_f32(float32x4_t v1, float32x4_t v2) {
+  // CIR: cir.call_llvm_intrinsic "aarch64.neon.frecps" %{{.*}}, %{{.*}} : (!cir.vector<4 x !cir.float>, !cir.vector<4 x !cir.float>) -> !cir.vector<4 x !cir.float>
+
+  // LLVM-SAME: <4 x float> {{.*}} [[V1:%.*]], <4 x float> {{.*}} [[V2:%.*]])
+  // LLVM: [[TMP0:%.*]] = bitcast <4 x float> [[V1]] to <4 x i32>
+  // LLVM: [[TMP1:%.*]] = bitcast <4 x float> [[V2]] to <4 x i32>
+  // LLVM: [[TMP2:%.*]] = bitcast <4 x i32> [[TMP0]] to <16 x i8>
+  // LLVM: [[TMP3:%.*]] = bitcast <4 x i32> [[TMP1]] to <16 x i8>
+  // LLVM: [[VRECPSQ_V_I:%.*]] = bitcast <16 x i8> [[TMP2]] to <4 x float>
+  // LLVM: [[VRECPSQ_V1_I:%.*]] = bitcast <16 x i8> [[TMP3]] to <4 x float>
+  // LLVM: [[VRECPSQ_V2_I:%.*]] = call <4 x float> @llvm.aarch64.neon.frecps.v4f32(<4 x float> [[VRECPSQ_V_I]], <4 x float> [[VRECPSQ_V1_I]])
+  // LLVM: [[VRECPSQ_V3_I:%.*]] = bitcast <4 x float> [[VRECPSQ_V2_I]] to <16 x i8>
+  // LLVM: [[TMP4:%.*]] = bitcast <16 x i8> [[VRECPSQ_V3_I]] to <4 x i32>
+  // LLVM: [[TMP5:%.*]] = bitcast <4 x i32> [[TMP4]] to <4 x float>
+  // LLVM: ret <4 x float> [[TMP5]]
+  return vrecpsq_f32(v1, v2);
+}
+
+// LLVM-LABEL: @test_vrecpsq_f64(
+// CIR-LABEL: @vrecpsq_f64(
+float64x2_t test_vrecpsq_f64(float64x2_t v1, float64x2_t v2) {
+  // CIR: cir.call_llvm_intrinsic "aarch64.neon.frecps" %{{.*}}, %{{.*}} : (!cir.vector<2 x !cir.double>, !cir.vector<2 x !cir.double>) -> !cir.vector<2 x !cir.double>
+
+  // LLVM-SAME: <2 x double> {{.*}} [[V1:%.*]], <2 x double> {{.*}} [[V2:%.*]])
+  // LLVM: [[TMP0:%.*]] = bitcast <2 x double> [[V1]] to <2 x i64>
+  // LLVM: [[TMP1:%.*]] = bitcast <2 x double> [[V2]] to <2 x i64>
+  // LLVM: [[TMP2:%.*]] = bitcast <2 x i64> [[TMP0]] to <16 x i8>
+  // LLVM: [[TMP3:%.*]] = bitcast <2 x i64> [[TMP1]] to <16 x i8>
+  // LLVM: [[VRECPSQ_V_I:%.*]] = bitcast <16 x i8> [[TMP2]] to <2 x double>
+  // LLVM: [[VRECPSQ_V1_I:%.*]] = bitcast <16 x i8> [[TMP3]] to <2 x double>
+  // LLVM: [[VRECPSQ_V2_I:%.*]] = call <2 x double> @llvm.aarch64.neon.frecps.v2f64(<2 x double> [[VRECPSQ_V_I]], <2 x double> [[VRECPSQ_V1_I]])
+  // LLVM: [[VRECPSQ_V3_I:%.*]] = bitcast <2 x double> [[VRECPSQ_V2_I]] to <16 x i8>
+  // LLVM: [[TMP4:%.*]] = bitcast <16 x i8> [[VRECPSQ_V3_I]] to <2 x i64>
+  // LLVM: [[TMP5:%.*]] = bitcast <2 x i64> [[TMP4]] to <2 x double>
+  // LLVM: ret <2 x double> [[TMP5]]
+  return vrecpsq_f64(v1, v2);
+}
+
+// LLVM-LABEL: @test_vrecpss_f32(
+// CIR-LABEL: @vrecpss_f32(
+float32_t test_vrecpss_f32(float32_t a, float32_t b) {
+  // CIR: cir.call_llvm_intrinsic "aarch64.neon.frecps" %{{.*}}, %{{.*}} : (!cir.float, !cir.float) -> !cir.float
+
+  // LLVM-SAME: float {{.*}} [[A:%.*]], float {{.*}} [[B:%.*]])
+  // LLVM: [[VRECPS_I:%.*]] = call float @llvm.aarch64.neon.frecps.f32(float [[A]], float [[B]])
+  // LLVM: ret float [[VRECPS_I]]
+  return vrecpss_f32(a, b);
+}
+
+// LLVM-LABEL: @test_vrecpsd_f64(
+// CIR-LABEL: @vrecpsd_f64(
+float64_t test_vrecpsd_f64(float64_t a, float64_t b) {
+  // CIR: cir.call_llvm_intrinsic "aarch64.neon.frecps" %{{.*}}, %{{.*}} : (!cir.double, !cir.double) -> !cir.double
+
+  // LLVM-SAME: double {{.*}} [[A:%.*]], double {{.*}} [[B:%.*]])
+  // LLVM: [[VRECPS_I:%.*]] = call double @llvm.aarch64.neon.frecps.f64(double [[A]], double [[B]])
+  // LLVM: ret double [[VRECPS_I]]
+  return vrecpsd_f64(a, b);
+}
+
 // LLVM-LABEL: @test_vrecpes_f32(
 // CIR-LABEL: @vrecpes_f32(
 float32_t test_vrecpes_f32(float32_t a) {
@@ -10540,6 +10622,29 @@ float64x1_t test_vrecpe_f64(float64x1_t a) {
   // LLVM: [[VRECPE_V1_I:%.*]] = call <1 x double> @llvm.aarch64.neon.frecpe.v1f64(<1 x double> [[VRECPE_V_I]])
   // LLVM: ret <1 x double> [[VRECPE_V1_I]]
   return vrecpe_f64(a);
+}
+
+// LLVM-LABEL: @test_vrecps_f64(
+// CIR-LABEL: @vrecps_f64(
+float64x1_t test_vrecps_f64(float64x1_t a, float64x1_t b) {
+  // CIR: cir.call_llvm_intrinsic "aarch64.neon.frecps" %{{.*}}, %{{.*}} : (!cir.vector<1 x !cir.double>, !cir.vector<1 x !cir.double>) -> !cir.vector<1 x !cir.double>
+
+  // LLVM-SAME: <1 x double> {{.*}} [[A:%.*]], <1 x double> {{.*}} [[B:%.*]])
+  // LLVM: [[TMP0:%.*]] = bitcast <1 x double> [[A]] to i64
+  // LLVM: [[__P0_ADDR_I_SROA_0_0_VEC_INSERT:%.*]] = insertelement <1 x i64> undef, i64 [[TMP0]], i64 0
+  // LLVM: [[TMP1:%.*]] = bitcast <1 x double> [[B]] to i64
+  // LLVM: [[__P1_ADDR_I_SROA_0_0_VEC_INSERT:%.*]] = insertelement <1 x i64> undef, i64 [[TMP1]], i64 0
+  // LLVM: [[TMP2:%.*]] = bitcast <1 x i64> [[__P0_ADDR_I_SROA_0_0_VEC_INSERT]] to <8 x i8>
+  // LLVM: [[TMP3:%.*]] = bitcast <1 x i64> [[__P1_ADDR_I_SROA_0_0_VEC_INSERT]] to <8 x i8>
+  // LLVM: [[VRECPS_V_I:%.*]] = bitcast <8 x i8> [[TMP2]] to <1 x double>
+  // LLVM: [[VRECPS_V1_I:%.*]] = bitcast <8 x i8> [[TMP3]] to <1 x double>
+  // LLVM: [[VRECPS_V2_I:%.*]] = call <1 x double> @llvm.aarch64.neon.frecps.v1f64(<1 x double> [[VRECPS_V_I]], <1 x double> [[VRECPS_V1_I]])
+  // LLVM: [[VRECPS_V3_I:%.*]] = bitcast <1 x double> [[VRECPS_V2_I]] to <8 x i8>
+  // LLVM: [[TMP4:%.*]] = bitcast <8 x i8> [[VRECPS_V3_I]] to i64
+  // LLVM: [[REF_TMP_I_SROA_0_0_VEC_INSERT:%.*]] = insertelement <1 x i64> undef, i64 [[TMP4]], i64 0
+  // LLVM: [[TMP5:%.*]] = bitcast <1 x i64> [[REF_TMP_I_SROA_0_0_VEC_INSERT]] to <1 x double>
+  // LLVM: ret <1 x double> [[TMP5]]
+  return vrecps_f64(a, b);
 }
 
 // LLVM-LABEL: @test_vrecpe_f32(
@@ -10615,6 +10720,88 @@ uint32x4_t test_vrecpeq_u32(uint32x4_t a) {
 // https://arm-software.github.io/acle/neon_intrinsics/advsimd.html#reciprocal-square-root-estimate
 //===------------------------------------------------------===//
 
+// LLVM-LABEL: @test_vrsqrts_f32(
+// CIR-LABEL: @vrsqrts_f32(
+float32x2_t test_vrsqrts_f32(float32x2_t v1, float32x2_t v2) {
+  // CIR: cir.call_llvm_intrinsic "aarch64.neon.frsqrts" %{{.*}}, %{{.*}} : (!cir.vector<2 x !cir.float>, !cir.vector<2 x !cir.float>) -> !cir.vector<2 x !cir.float>
+
+  // LLVM-SAME: <2 x float> {{.*}} [[V1:%.*]], <2 x float> {{.*}} [[V2:%.*]])
+  // LLVM: [[TMP0:%.*]] = bitcast <2 x float> [[V1]] to <2 x i32>
+  // LLVM: [[TMP1:%.*]] = bitcast <2 x float> [[V2]] to <2 x i32>
+  // LLVM: [[TMP2:%.*]] = bitcast <2 x i32> [[TMP0]] to <8 x i8>
+  // LLVM: [[TMP3:%.*]] = bitcast <2 x i32> [[TMP1]] to <8 x i8>
+  // LLVM: [[VRSQRTS_V_I:%.*]] = bitcast <8 x i8> [[TMP2]] to <2 x float>
+  // LLVM: [[VRSQRTS_V1_I:%.*]] = bitcast <8 x i8> [[TMP3]] to <2 x float>
+  // LLVM: [[VRSQRTS_V2_I:%.*]] = call <2 x float> @llvm.aarch64.neon.frsqrts.v2f32(<2 x float> [[VRSQRTS_V_I]], <2 x float> [[VRSQRTS_V1_I]])
+  // LLVM: [[VRSQRTS_V3_I:%.*]] = bitcast <2 x float> [[VRSQRTS_V2_I]] to <8 x i8>
+  // LLVM: [[TMP4:%.*]] = bitcast <8 x i8> [[VRSQRTS_V3_I]] to <2 x i32>
+  // LLVM: [[TMP5:%.*]] = bitcast <2 x i32> [[TMP4]] to <2 x float>
+  // LLVM: ret <2 x float> [[TMP5]]
+  return vrsqrts_f32(v1, v2);
+}
+
+// LLVM-LABEL: @test_vrsqrtsq_f32(
+// CIR-LABEL: @vrsqrtsq_f32(
+float32x4_t test_vrsqrtsq_f32(float32x4_t v1, float32x4_t v2) {
+  // CIR: cir.call_llvm_intrinsic "aarch64.neon.frsqrts" %{{.*}}, %{{.*}} : (!cir.vector<4 x !cir.float>, !cir.vector<4 x !cir.float>) -> !cir.vector<4 x !cir.float>
+
+  // LLVM-SAME: <4 x float> {{.*}} [[V1:%.*]], <4 x float> {{.*}} [[V2:%.*]])
+  // LLVM: [[TMP0:%.*]] = bitcast <4 x float> [[V1]] to <4 x i32>
+  // LLVM: [[TMP1:%.*]] = bitcast <4 x float> [[V2]] to <4 x i32>
+  // LLVM: [[TMP2:%.*]] = bitcast <4 x i32> [[TMP0]] to <16 x i8>
+  // LLVM: [[TMP3:%.*]] = bitcast <4 x i32> [[TMP1]] to <16 x i8>
+  // LLVM: [[VRSQRTSQ_V_I:%.*]] = bitcast <16 x i8> [[TMP2]] to <4 x float>
+  // LLVM: [[VRSQRTSQ_V1_I:%.*]] = bitcast <16 x i8> [[TMP3]] to <4 x float>
+  // LLVM: [[VRSQRTSQ_V2_I:%.*]] = call <4 x float> @llvm.aarch64.neon.frsqrts.v4f32(<4 x float> [[VRSQRTSQ_V_I]], <4 x float> [[VRSQRTSQ_V1_I]])
+  // LLVM: [[VRSQRTSQ_V3_I:%.*]] = bitcast <4 x float> [[VRSQRTSQ_V2_I]] to <16 x i8>
+  // LLVM: [[TMP4:%.*]] = bitcast <16 x i8> [[VRSQRTSQ_V3_I]] to <4 x i32>
+  // LLVM: [[TMP5:%.*]] = bitcast <4 x i32> [[TMP4]] to <4 x float>
+  // LLVM: ret <4 x float> [[TMP5]]
+  return vrsqrtsq_f32(v1, v2);
+}
+
+// LLVM-LABEL: @test_vrsqrtsq_f64(
+// CIR-LABEL: @vrsqrtsq_f64(
+float64x2_t test_vrsqrtsq_f64(float64x2_t v1, float64x2_t v2) {
+  // CIR: cir.call_llvm_intrinsic "aarch64.neon.frsqrts" %{{.*}}, %{{.*}} : (!cir.vector<2 x !cir.double>, !cir.vector<2 x !cir.double>) -> !cir.vector<2 x !cir.double>
+
+  // LLVM-SAME: <2 x double> {{.*}} [[V1:%.*]], <2 x double> {{.*}} [[V2:%.*]])
+  // LLVM: [[TMP0:%.*]] = bitcast <2 x double> [[V1]] to <2 x i64>
+  // LLVM: [[TMP1:%.*]] = bitcast <2 x double> [[V2]] to <2 x i64>
+  // LLVM: [[TMP2:%.*]] = bitcast <2 x i64> [[TMP0]] to <16 x i8>
+  // LLVM: [[TMP3:%.*]] = bitcast <2 x i64> [[TMP1]] to <16 x i8>
+  // LLVM: [[VRSQRTSQ_V_I:%.*]] = bitcast <16 x i8> [[TMP2]] to <2 x double>
+  // LLVM: [[VRSQRTSQ_V1_I:%.*]] = bitcast <16 x i8> [[TMP3]] to <2 x double>
+  // LLVM: [[VRSQRTSQ_V2_I:%.*]] = call <2 x double> @llvm.aarch64.neon.frsqrts.v2f64(<2 x double> [[VRSQRTSQ_V_I]], <2 x double> [[VRSQRTSQ_V1_I]])
+  // LLVM: [[VRSQRTSQ_V3_I:%.*]] = bitcast <2 x double> [[VRSQRTSQ_V2_I]] to <16 x i8>
+  // LLVM: [[TMP4:%.*]] = bitcast <16 x i8> [[VRSQRTSQ_V3_I]] to <2 x i64>
+  // LLVM: [[TMP5:%.*]] = bitcast <2 x i64> [[TMP4]] to <2 x double>
+  // LLVM: ret <2 x double> [[TMP5]]
+  return vrsqrtsq_f64(v1, v2);
+}
+
+// LLVM-LABEL: @test_vrsqrtss_f32(
+// CIR-LABEL: @vrsqrtss_f32(
+float32_t test_vrsqrtss_f32(float32_t a, float32_t b) {
+  // CIR: cir.call_llvm_intrinsic "aarch64.neon.frsqrts" %{{.*}}, %{{.*}} : (!cir.float, !cir.float) -> !cir.float
+
+  // LLVM-SAME: float {{.*}} [[A:%.*]], float {{.*}} [[B:%.*]])
+  // LLVM: [[VRSQRTSS_F32_I:%.*]] = call float @llvm.aarch64.neon.frsqrts.f32(float [[A]], float [[B]])
+  // LLVM: ret float [[VRSQRTSS_F32_I]]
+  return vrsqrtss_f32(a, b);
+}
+
+// LLVM-LABEL: @test_vrsqrtsd_f64(
+// CIR-LABEL: @vrsqrtsd_f64(
+float64_t test_vrsqrtsd_f64(float64_t a, float64_t b) {
+  // CIR: cir.call_llvm_intrinsic "aarch64.neon.frsqrts" %{{.*}}, %{{.*}} : (!cir.double, !cir.double) -> !cir.double
+
+  // LLVM-SAME: double {{.*}} [[A:%.*]], double {{.*}} [[B:%.*]])
+  // LLVM: [[VRSQRTSD_F64_I:%.*]] = call double @llvm.aarch64.neon.frsqrts.f64(double [[A]], double [[B]])
+  // LLVM: ret double [[VRSQRTSD_F64_I]]
+  return vrsqrtsd_f64(a, b);
+}
+
 // LLVM-LABEL: @test_vrsqrte_u32(
 // CIR-LABEL: @vrsqrte_u32(
 uint32x2_t test_vrsqrte_u32(uint32x2_t a) {
@@ -10676,6 +10863,29 @@ float64x1_t test_vrsqrte_f64(float64x1_t a) {
   // LLVM: [[VRSQRTE_V1_I:%.*]] = call <1 x double> @llvm.aarch64.neon.frsqrte.v1f64(<1 x double> [[VRSQRTE_V_I]])
   // LLVM: ret <1 x double> [[VRSQRTE_V1_I]]
   return vrsqrte_f64(a);
+}
+
+// LLVM-LABEL: @test_vrsqrts_f64(
+// CIR-LABEL: @vrsqrts_f64(
+float64x1_t test_vrsqrts_f64(float64x1_t a, float64x1_t b) {
+  // CIR: cir.call_llvm_intrinsic "aarch64.neon.frsqrts" %{{.*}}, %{{.*}} : (!cir.vector<1 x !cir.double>, !cir.vector<1 x !cir.double>) -> !cir.vector<1 x !cir.double>
+
+  // LLVM-SAME: <1 x double> {{.*}} [[A:%.*]], <1 x double> {{.*}} [[B:%.*]])
+  // LLVM: [[TMP0:%.*]] = bitcast <1 x double> [[A]] to i64
+  // LLVM: [[__P0_ADDR_I_SROA_0_0_VEC_INSERT:%.*]] = insertelement <1 x i64> undef, i64 [[TMP0]], i64 0
+  // LLVM: [[TMP1:%.*]] = bitcast <1 x double> [[B]] to i64
+  // LLVM: [[__P1_ADDR_I_SROA_0_0_VEC_INSERT:%.*]] = insertelement <1 x i64> undef, i64 [[TMP1]], i64 0
+  // LLVM: [[TMP2:%.*]] = bitcast <1 x i64> [[__P0_ADDR_I_SROA_0_0_VEC_INSERT]] to <8 x i8>
+  // LLVM: [[TMP3:%.*]] = bitcast <1 x i64> [[__P1_ADDR_I_SROA_0_0_VEC_INSERT]] to <8 x i8>
+  // LLVM: [[VRSQRTS_V_I:%.*]] = bitcast <8 x i8> [[TMP2]] to <1 x double>
+  // LLVM: [[VRSQRTS_V1_I:%.*]] = bitcast <8 x i8> [[TMP3]] to <1 x double>
+  // LLVM: [[VRSQRTS_V2_I:%.*]] = call <1 x double> @llvm.aarch64.neon.frsqrts.v1f64(<1 x double> [[VRSQRTS_V_I]], <1 x double> [[VRSQRTS_V1_I]])
+  // LLVM: [[VRSQRTS_V3_I:%.*]] = bitcast <1 x double> [[VRSQRTS_V2_I]] to <8 x i8>
+  // LLVM: [[TMP4:%.*]] = bitcast <8 x i8> [[VRSQRTS_V3_I]] to i64
+  // LLVM: [[REF_TMP_I_SROA_0_0_VEC_INSERT:%.*]] = insertelement <1 x i64> undef, i64 [[TMP4]], i64 0
+  // LLVM: [[TMP5:%.*]] = bitcast <1 x i64> [[REF_TMP_I_SROA_0_0_VEC_INSERT]] to <1 x double>
+  // LLVM: ret <1 x double> [[TMP5]]
+  return vrsqrts_f64(a, b);
 }
 
 // LLVM-LABEL: @test_vrsqrte_f32(
