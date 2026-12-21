@@ -44,6 +44,7 @@
 #include <format>
 #include <string>
 #include <string_view>
+#include <tuple>
 
 namespace std2 {
 
@@ -57,14 +58,87 @@ namespace std2 {
 //
 // The format string must be a literal. It is checked against the argument
 // types when the call is compiled, by std's own checker, so a call that
-// compiles can't fail to format. An argument is any type std::format
-// accepts, a std2 string or view, or a type that implements display; the
-// last take the same fill, alignment and width as a string.
+// compiles can't fail to format.
+//
+// An argument is formatted by std::format itself when, under any borrows,
+// it is a number, bool, char, an owning std::string or a pointer value
+// (printed as an address); otherwise it must implement display, and takes
+// the format specification of a string (fill, alignment, width,
+// precision). No other type is accepted: std::format reads through the
+// pointers in a std::string_view, a std::span or a const char*, which safe
+// code can leave dangling.
+
+namespace detail {
+
+// The type under any borrows: const int^ formats as int.
+template<class T>
+struct format_value { using type = T; };
+template<class U>
+struct format_value<const U^> { using type = typename format_value<U>::type; };
+template<class U>
+struct format_value<U^> { using type = typename format_value<U>::type; };
+
+template<class T>
+using format_value_t = std::remove_cv_t<typename format_value<T>::type>;
+
+template<class T>
+const typename format_value<T>::type& format_deref(const T& x) {
+  if constexpr (std::is_same_v<typename format_value<T>::type, T>)
+    return x;
+  else
+    return format_deref(*x);
+}
+
+// The types std::format formats itself, all of which it reads only by
+// value. char8_t, char16_t, char32_t and wchar_t aren't among them: std
+// has no formatter that writes them as char text.
+template<class T>
+concept std_formatted =
+    (std::is_arithmetic_v<T> && !std::is_same_v<T, char8_t> &&
+     !std::is_same_v<T, char16_t> && !std::is_same_v<T, char32_t> &&
+     !std::is_same_v<T, wchar_t>) ||
+    std::is_same_v<T, std::string> || std::is_same_v<T, const void*> ||
+    std::is_same_v<T, void*> || std::is_same_v<T, std::nullptr_t>;
+
+template<class T>
+concept format_arg = std_formatted<T> || impl<T, display>;
+
+// A type that implements display, as std::format is given it. A type std
+// formats itself is given as it is, so that an integer can be the width or
+// precision of another field ({:{}}).
+template<class T>
+struct format_ref {
+  const T& value;
+};
+
+template<class T>
+struct format_arg_type { using type = format_ref<T>; };
+template<std_formatted T>
+struct format_arg_type<T> { using type = T; };
+
+template<class T>
+using format_arg_t = typename format_arg_type<format_value_t<T>>::type;
+
+// The lvalue std::format is given for a format_ref: the value itself for a
+// type std formats, the format_ref for one that implements display.
+template<class T>
+const typename format_arg_type<T>::type& format_unwrap(const format_ref<T>& ref) {
+  if constexpr (std_formatted<T>)
+    return ref.value;
+  else
+    return ref;
+}
+
+} // namespace detail
 
 // A format string for arguments of the types Args, checked when it is
 // constructed. The constructor only runs at compile time.
 template<class... Args>
 class format_string {
+  static_assert((detail::format_arg<detail::format_value_t<Args>> && ...),
+                "an argument of std2::format must be a number, bool, char, "
+                "std::string or pointer value, or implement std2::display");
+
   const char* unsafe text_;
   std::size_t size_;
 
@@ -73,7 +147,9 @@ public:
   consteval format_string(const char (&text)[N]) safe
     : unsafe text_(text), size_(N - 1)
   {
-    unsafe { std::format_string<const Args&...> check(text); }
+    unsafe {
+      std::format_string<const detail::format_arg_t<Args>&...> check(text);
+    }
   }
 
   const char* data(self) noexcept safe { return self.text_; }
@@ -85,15 +161,25 @@ namespace detail {
 // The engine: std::vformat over the arguments. The format string was
 // checked against these argument types at compile time, so the only way
 // this can fail is by running out of memory, which panics as every other
-// allocation failure in std2 does.
+// allocation failure in std2 does. Text that isn't well-formed UTF-8 (a
+// char above 0x7F, or a std::string's bytes) is decoded with U+FFFD in
+// place of each ill-formed part, as Rust's from_utf8_lossy.
 template<class... Args>
 string format_to_string(const char* text, std::size_t size, const Args^... args) {
 #if defined(__cpp_exceptions)
   try {
 #endif
-    std::string out = std::vformat(std::string_view(text, size),
-                                   std::make_format_args(*args...));
-    return string(string_view(slice_from_raw_parts(out.data(), out.size())));
+    std::tuple<format_ref<format_value_t<Args>>...> refs{
+        format_ref<format_value_t<Args>>{format_deref(*args)}...};
+    return std::apply(
+        [&](const auto&... ref) -> string {
+          std::string out = std::vformat(
+              std::string_view(text, size),
+              std::make_format_args(format_unwrap(ref)...));
+          return string_from_utf8_lossy(
+              slice_from_raw_parts(out.data(), out.size()));
+        },
+        refs);
 #if defined(__cpp_exceptions)
   } catch (...) {
     panic("formatting failed");
@@ -142,8 +228,23 @@ void eprintln(format_string<std::type_identity_t<First>, std::type_identity_t<Re
 
 } // namespace std2
 
-// How std::format prints a type that implements std2::display and that std
-// has no formatter for: the text its fmt writes, laid out by the format
+// How std2::format gives std::format an argument that implements display:
+// the text its fmt writes, laid out by the format specification of a
+// string.
+template<class T>
+requires(!std2::detail::std_formatted<T> && impl<T, std2::display>)
+struct std::formatter<std2::detail::format_ref<T>, char>
+    : std::formatter<std::string_view, char> {
+  template<class FormatContext>
+  auto format(const std2::detail::format_ref<T>& ref, FormatContext& ctx) const {
+    std2::string text = std2::display_string<T>(^const ref.value);
+    return std::formatter<std::string_view, char>::format(
+        std::string_view(text.data(), text.size()), ctx);
+  }
+};
+
+// How std::format, called from ordinary C++, prints a std2 type that
+// implements display: the text its fmt writes, laid out by the format
 // specification of a string (fill, alignment, width, precision).
 template<class T>
 requires(impl<T, std2::display> && !std::is_arithmetic_v<T>)
