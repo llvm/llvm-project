@@ -16,5 +16,9 @@ add_llvm_tool(llvm-offload-binary
   intrinsics_gen
   GENERATE_DRIVER
   )
-# Legacy binary name to be removed at a later release.
-add_llvm_tool_symlink(clang-offload-packager llvm-offload-binary)
+
+# Keep the deprecated name only for the standalone tool.
+get_property(LLVM_DRIVER_TOOLS GLOBAL PROPERTY LLVM_DRIVER_TOOLS)
+if(NOT "llvm-offload-binary" IN_LIST LLVM_DRIVER_TOOLS)
+  add_llvm_tool_symlink(clang-offload-packager llvm-offload-binary)
+endif()

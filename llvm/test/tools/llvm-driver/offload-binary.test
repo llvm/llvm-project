@@ -1,6 +1,5 @@
 # REQUIRES: llvm-driver
 
 # RUN: %llvm offload-binary -o %t --image=file=%s,triple=x-y-z
-# RUN: %llvm clang-offload-packager %t --image=file=%t.out,triple=x-y-z 2>&1 | FileCheck %s
-# CHECK: 'clang-offload-packager' is deprecated
+# RUN: %llvm offload-binary %t --image=file=%t.out,triple=x-y-z
 # RUN: diff %s %t.out

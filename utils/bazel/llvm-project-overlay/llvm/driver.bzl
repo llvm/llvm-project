@@ -48,7 +48,6 @@ _EXTRA_ALIASES = {
     "llvm-libtool-darwin": ["libtool"],
     "llvm-objcopy": ["bitcode-strip", "install-name-tool", "strip", "extract-bundle-entry"],
     "llvm-objdump": ["otool"],
-    "llvm-offload-binary": ["clang-offload-packager"],
     "llvm-rc": ["windres"],
     "llvm-readobj": ["readelf"],
     "llvm-symbolizer": ["addr2line"],
