@@ -6,8 +6,7 @@ define i16 @testmhhs(half %x) {
 ; CHECK-LABEL: testmhhs:
 ; CHECK:       // %bb.0: // %entry
 ; CHECK-NEXT:    fcvt s0, h0
-; CHECK-NEXT:    frintx s0, s0
-; CHECK-NEXT:    fcvtzs w0, s0
+; CHECK-NEXT:    fcvtns w0, s0
 ; CHECK-NEXT:    ret
 entry:
   %0 = tail call i32 @llvm.lrint.i32.f16(half %x)
@@ -19,8 +18,7 @@ define i32 @testmhws(half %x) {
 ; CHECK-LABEL: testmhws:
 ; CHECK:       // %bb.0: // %entry
 ; CHECK-NEXT:    fcvt s0, h0
-; CHECK-NEXT:    frintx s0, s0
-; CHECK-NEXT:    fcvtzs w0, s0
+; CHECK-NEXT:    fcvtns w0, s0
 ; CHECK-NEXT:    ret
 entry:
   %0 = tail call i32 @llvm.lrint.i32.f16(half %x)
@@ -31,8 +29,7 @@ define i64 @testmhxs(half %x) {
 ; CHECK-LABEL: testmhxs:
 ; CHECK:       // %bb.0: // %entry
 ; CHECK-NEXT:    fcvt s0, h0
-; CHECK-NEXT:    frintx s0, s0
-; CHECK-NEXT:    fcvtzs w8, s0
+; CHECK-NEXT:    fcvtns w8, s0
 ; CHECK-NEXT:    sxtw x0, w8
 ; CHECK-NEXT:    ret
 entry:
