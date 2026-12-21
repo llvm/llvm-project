@@ -10517,9 +10517,9 @@ initTargetDefaultAttrs(omp::TargetOp targetOp, Operation *capturedOp,
   setMaxValueFromClause(threadLimit, teamsThreadLimitVal);
 
   // Extract 'max_threads' clause from 'parallel' or set to 1 if it's SIMD.
+  // Other 'num_threads' dimensions are handled below.
   int32_t maxThreadsVal = -1;
   if (castOrGetParentOfType<omp::ParallelOp>(capturedOp)) {
-    // For multi-dimensional num_threads, only use the first dimension for now
     if (!numThreadsVars.empty())
       setMaxValueFromClause(numThreadsVars[0], maxThreadsVal);
   } else if (castOrGetParentOfType<omp::SimdOp>(capturedOp,
@@ -10529,14 +10529,26 @@ initTargetDefaultAttrs(omp::TargetOp targetOp, Operation *capturedOp,
   // For max values, < 0 means unset, == 0 means set but unknown. Select the
   // minimum value between 'max_threads' and 'thread_limit' clauses that were
   // set.
-  int32_t combinedMaxThreadsVal = targetThreadLimitVal;
-  if (combinedMaxThreadsVal < 0 ||
-      (teamsThreadLimitVal >= 0 && teamsThreadLimitVal < combinedMaxThreadsVal))
-    combinedMaxThreadsVal = teamsThreadLimitVal;
+  auto combineMaxValues = [](int32_t current, int32_t other) {
+    return current < 0 || (other >= 0 && other < current) ? other : current;
+  };
+  int32_t combinedMaxThreadsVal =
+      combineMaxValues(targetThreadLimitVal, teamsThreadLimitVal);
+  combinedMaxThreadsVal =
+      combineMaxValues(combinedMaxThreadsVal, maxThreadsVal);
 
-  if (combinedMaxThreadsVal < 0 ||
-      (maxThreadsVal >= 0 && maxThreadsVal < combinedMaxThreadsVal))
-    combinedMaxThreadsVal = maxThreadsVal;
+  // One entry per 'num_threads' dimension. Trailing dims of a specified
+  // 'thread_limit' clause are implicitly 1.
+  llvm::SmallVector<int32_t, 3> combinedMaxThreadsVals = {
+      combinedMaxThreadsVal};
+  int32_t trailingThreadLimitVal =
+      targetThreadLimitVal >= 0 || teamsThreadLimitVal >= 0 ? 1 : -1;
+  for (size_t i = 1, e = numThreadsVars.size(); i < e; ++i) {
+    int32_t maxThreadsDimVal = -1;
+    setMaxValueFromClause(numThreadsVars[i], maxThreadsDimVal);
+    combinedMaxThreadsVals.push_back(
+        combineMaxValues(trailingThreadLimitVal, maxThreadsDimVal));
+  }
 
   int32_t reductionDataSize = 0;
   if (isGPU && capturedOp) {
@@ -10564,7 +10576,7 @@ initTargetDefaultAttrs(omp::TargetOp targetOp, Operation *capturedOp,
   attrs.MinTeams.front() = minTeamsVal;
   attrs.MaxTeams.front() = maxTeamsVal;
   attrs.MinThreads.front() = 1;
-  attrs.MaxThreads.front() = combinedMaxThreadsVal;
+  attrs.MaxThreads = combinedMaxThreadsVals;
   attrs.ReductionDataSize = reductionDataSize;
 }
 
@@ -10611,13 +10623,34 @@ initTargetRuntimeAttrs(llvm::IRBuilderBase &builder,
     attrs.TeamsThreadLimit.front() = builder.CreateSExtOrTrunc(
         moduleTranslation.lookupValue(teamsThreadLimit), builder.getInt32Ty());
 
-  // One runtime value per num_threads dimension.
+  // Pass one runtime value per 'num_threads' dimension. A null first entry
+  // means the clause is not specified, so all dimensions must be present.
   if (!numThreadsVars.empty()) {
+    [[maybe_unused]] omp::ParallelOp parallelOp =
+        castOrGetParentOfType<omp::ParallelOp>(capturedOp);
+    assert(parallelOp &&
+           "expected omp.parallel with host-evaluated num_threads");
+    assert(numThreadsVars.size() == parallelOp.getNumThreadsVars().size() &&
+           "expected all num_threads dimensions to be host-evaluated");
+    assert(llvm::all_of(numThreadsVars, [](Value v) { return v; }) &&
+           "expected non-null host_eval value for each num_threads dimension");
+
     attrs.MaxThreads.clear();
     for (Value numThreadsVar : numThreadsVars)
-      attrs.MaxThreads.push_back(
-          numThreadsVar ? moduleTranslation.lookupValue(numThreadsVar)
-                        : nullptr);
+      attrs.MaxThreads.push_back(moduleTranslation.lookupValue(numThreadsVar));
+
+    // Each 'num_threads' dimension is combined with the 'thread_limit' entries
+    // of the same dimension. Trailing dims of a specified clause are implicitly
+    // 1, whereas an absent clause stays null so it imposes no constraint.
+    auto padThreadLimit = [&](llvm::SmallVectorImpl<llvm::Value *> &vec,
+                              bool isSpecified) {
+      if (vec.size() < attrs.MaxThreads.size())
+        vec.resize(attrs.MaxThreads.size(),
+                   isSpecified ? builder.getInt32(1) : nullptr);
+    };
+    padThreadLimit(attrs.TargetThreadLimit,
+                   !targetOp.getThreadLimitVars().empty());
+    padThreadLimit(attrs.TeamsThreadLimit, static_cast<bool>(teamsThreadLimit));
   }
 
   if (targetOp.hasHostEvalTripCount()) {
