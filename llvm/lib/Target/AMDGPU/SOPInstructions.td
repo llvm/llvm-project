@@ -240,21 +240,6 @@ let Defs = [SCC] in {
     [(set i64:$sdst, (int_amdgcn_s_wqm i64:$src0))]>;
 } // End Defs = [SCC]
 
-
-let WaveSizePredicate = isWave32 in {
-def : GCNPat <
-  (int_amdgcn_wqm_vote i1:$src0),
-  (S_WQM_B32 SSrc_b32:$src0)
->;
-}
-
-let WaveSizePredicate = isWave64 in {
-def : GCNPat <
-  (int_amdgcn_wqm_vote i1:$src0),
-  (S_WQM_B64 SSrc_b64:$src0)
->;
-}
-
 let isReMaterializable = 1, isAsCheapAsAMove = 1 in {
 def S_BREV_B32 : SOP1_32 <"s_brev_b32",
   [(set i32:$sdst, (UniformUnaryFrag<bitreverse> i32:$src0))]
@@ -325,7 +310,7 @@ let isTerminator = 1, isBarrier = 1, SchedRW = [WriteBranch] in {
 let isBranch = 1, isIndirectBranch = 1 in {
 def S_SETPC_B64 : SOP1_1  <"s_setpc_b64">;
 
-let SubtargetPredicate = HasAddPC64Inst in
+let SubtargetPredicate = HasSAddPCI64Inst in
 def S_ADD_PC_I64 : SOP1_1_REGIMM64 <"s_add_pc_i64">;
 } // End isBranch = 1, isIndirectBranch = 1
 
@@ -997,6 +982,22 @@ let SubtargetPredicate = HasSALUFloatInsts, mayRaiseFPException = 1,
     // isCommutable = 1, AddedComplexity = 20
 } // End SubtargetPredicate = HasSALUFloatInsts, mayRaiseFPException = 1,
   // Uses = [MODE], SchedRW = [WriteSFPU]
+
+def uniform_unscaled_div_fmas : PatFrag<
+  (ops node:$src0, node:$src1, node:$src2, node:$scale),
+  (unscaled_div_fmas node:$src0, node:$src1, node:$src2, node:$scale),
+  [{ return !N->isDivergent(); }]> {
+  // Uniformity is captured by the result register bank constraint in GlobalISel.
+  let GISelPredicateCode = [{ return true; }];
+}
+
+// Outrank the vector patterns, which include complex operand matchers.
+let SubtargetPredicate = HasSALUFloatInsts, AddedComplexity = 31 in
+def : GCNPat<
+  (f32 (uniform_unscaled_div_fmas SSrc_f32:$src0, SSrc_f32:$src1,
+                                 SReg_32:$src2, (i1 srcvalue))),
+  (S_FMAC_F32 $src0, $src1, $src2)
+>;
 
 // On GFX12 MIN/MAX instructions do not read MODE register.
 let SubtargetPredicate = isGFX12Plus, mayRaiseFPException = 1, isCommutable = 1,
@@ -1710,6 +1711,7 @@ let SubtargetPredicate = isGFX12Plus in {
   def S_WAIT_STORECNT_soft : SOPP_Pseudo <"s_soft_wait_storecnt", (ins s16imm:$simm16), "$simm16">;
 let OtherPredicates = [HasImageInsts] in {
   def S_WAIT_SAMPLECNT_soft : SOPP_Pseudo <"s_soft_wait_samplecnt", (ins s16imm:$simm16), "$simm16">;
+  let OtherPredicates = [HasImageInsts, HasAnyBVHInsts] in
   def S_WAIT_BVHCNT_soft : SOPP_Pseudo <"s_soft_wait_bvhcnt", (ins s16imm:$simm16), "$simm16">;
 } // End OtherPredicates = [HasImageInsts].
   def S_WAIT_DSCNT_soft : SOPP_Pseudo <"s_soft_wait_dscnt", (ins s16imm:$simm16), "$simm16">;
@@ -1728,13 +1730,13 @@ def S_WAITCNT_lds_direct : SPseudoInstSI<(outs), (ins)> {
 }
 
 let SubtargetPredicate = HasAsyncMark in {
-def ASYNCMARK : SPseudoInstSI<(outs), (ins),
-  [(int_amdgcn_asyncmark)]> {
+def ASYNCMARK : SPseudoInstSI<(outs), (ins i32imm:$stage),
+  [(int_amdgcn_asyncmark timm:$stage)]> {
    let maybeAtomic = 0;
    let isMeta = 1;
 }
-def WAIT_ASYNCMARK : SOPP_Pseudo <"", (ins s16imm:$simm16), "$simm16",
-    [(int_amdgcn_wait_asyncmark timm:$simm16)]> {
+def WAIT_ASYNCMARK : SOPP_Pseudo <"", (ins s16imm:$simm16, i32imm:$stage),
+    "$simm16", [(int_amdgcn_wait_asyncmark timm:$simm16, timm:$stage)]> {
     let maybeAtomic = 0;
     let Size = 0;
     let isMeta = 1;
@@ -1837,9 +1839,10 @@ let SubtargetPredicate = isGFX10Plus in {
   def S_CLAUSE :
     SOPP_Pseudo<"s_clause", (ins s16imm:$simm16), "$simm16">;
   def S_WAIT_IDLE :
-    SOPP_Pseudo <"s_wait_idle", (ins)> {
+    SOPP_Pseudo <"s_wait_idle", (ins), "", [(int_amdgcn_s_wait_idle)]> {
       let simm16 = 0;
       let fixed_imm = 1;
+      let hasSideEffects = 1;
     }
   def S_WAITCNT_DEPCTR :
     SOPP_Pseudo <"s_waitcnt_depctr" , (ins DepCtr:$simm16), "$simm16">;
@@ -1883,6 +1886,7 @@ let OtherPredicates = [HasImageInsts] in {
   def S_WAIT_SAMPLECNT :
     SOPP_Pseudo<"s_wait_samplecnt", (ins s16imm:$simm16), "$simm16",
                 [(int_amdgcn_s_wait_samplecnt timm:$simm16)]>;
+  let OtherPredicates = [HasImageInsts, HasAnyBVHInsts] in
   def S_WAIT_BVHCNT :
     SOPP_Pseudo<"s_wait_bvhcnt", (ins s16imm:$simm16), "$simm16",
                 [(int_amdgcn_s_wait_bvhcnt timm:$simm16)]>;
@@ -1925,7 +1929,7 @@ let SubtargetPredicate = HasWaitXcnt, hasSideEffects = 1 in {
     SOPP_Pseudo<"s_wait_xcnt", (ins s16imm:$simm16), "$simm16">;
 } // End SubtargetPredicate = hasWaitXcnt, hasSideEffects = 1
 
-let SubtargetPredicate = Has1024AddressableVGPRs in {
+let SubtargetPredicate = HasVGPRMSBs in {
   def S_SET_VGPR_MSB : SOPP_Pseudo<"s_set_vgpr_msb" , (ins i16imm:$simm16), "$simm16"> {
     let hasSideEffects = 1;
     let Defs = [MODE];
@@ -2125,7 +2129,6 @@ class ScalarNot2Pat<Instruction inst, SDPatternOperator op, ValueType vt,
 >;
 
 // Match these for some more types
-// TODO: i1
 def : ScalarNot2Pat<S_ANDN2_B32, and, i16>;
 def : ScalarNot2Pat<S_ANDN2_B32, and, v2i16>;
 def : ScalarNot2Pat<S_ANDN2_B64, and, v4i16>;
@@ -2136,19 +2139,46 @@ def : ScalarNot2Pat<S_ORN2_B32, or, v2i16>;
 def : ScalarNot2Pat<S_ORN2_B64, or, v4i16>;
 def : ScalarNot2Pat<S_ORN2_B64, or, v2i32>;
 
-let WaveSizePredicate = isWave32 in {
-def : GCNPat<
-  (i1 (not (or_oneuse i1:$src0, i1:$src1))),
-  (S_NOR_B32 i1:$src0, i1:$src1)
->;
+foreach vt = [i32, v2i16] in {
+  def : GCNPat<
+    (vt (UniformUnaryFrag<vnot> (xor_oneuse vt:$src0, vt:$src1))),
+    (S_XNOR_B32 SSrc_b32:$src0, SSrc_b32:$src1)
+  >;
 }
 
-let WaveSizePredicate = isWave64 in {
-def : GCNPat<
-  (i1 (not (or_oneuse i1:$src0, i1:$src1))),
-  (S_NOR_B64 i1:$src0, i1:$src1)
->;
+// Logical operations on lane masks combined with a NOT.
+multiclass LaneMaskNotPats<Instruction AndN2, Instruction OrN2,
+                           Instruction Nand, Instruction Nor,
+                           Instruction Xnor> {
+  def : GCNPat<
+    (i1 (and i1:$src0, (not i1:$src1))),
+    (AndN2 i1:$src0, i1:$src1)
+  >;
+  def : GCNPat<
+    (i1 (or i1:$src0, (not i1:$src1))),
+    (OrN2 i1:$src0, i1:$src1)
+  >;
+  def : GCNPat<
+    (i1 (not (and_oneuse i1:$src0, i1:$src1))),
+    (Nand i1:$src0, i1:$src1)
+  >;
+  def : GCNPat<
+    (i1 (not (or_oneuse i1:$src0, i1:$src1))),
+    (Nor i1:$src0, i1:$src1)
+  >;
+  def : GCNPat<
+    (i1 (not (xor_oneuse i1:$src0, i1:$src1))),
+    (Xnor i1:$src0, i1:$src1)
+  >;
 }
+
+let WaveSizePredicate = isWave32 in
+defm : LaneMaskNotPats<S_ANDN2_B32, S_ORN2_B32, S_NAND_B32, S_NOR_B32,
+                       S_XNOR_B32>;
+
+let WaveSizePredicate = isWave64 in
+defm : LaneMaskNotPats<S_ANDN2_B64, S_ORN2_B64, S_NAND_B64, S_NOR_B64,
+                       S_XNOR_B64>;
 
 // v2i64 shl is legal, we need a way to select scalar code
 let SubtargetPredicate = HasAnyPackedU64Ops in {

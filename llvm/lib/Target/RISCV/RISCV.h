@@ -16,6 +16,7 @@
 
 #include "MCTargetDesc/RISCVBaseInfo.h"
 #include "llvm/CodeGen/MachineFunctionAnalysisManager.h"
+#include "llvm/CodeGen/MachineFunctionProperties.h"
 #include "llvm/CodeGen/SelectionDAGISel.h"
 #include "llvm/IR/Analysis.h"
 #include "llvm/IR/PassManager.h"
@@ -224,19 +225,57 @@ public:
 FunctionPass *createRISCVInsertWriteVXRMLegacyPass();
 void initializeRISCVInsertWriteVXRMLegacyPass(PassRegistry &);
 
-FunctionPass *createRISCVRedundantCopyEliminationPass();
-void initializeRISCVRedundantCopyEliminationPass(PassRegistry &);
+class RISCVRedundantCopyEliminationPass
+    : public OptionalPassInfoMixin<RISCVRedundantCopyEliminationPass> {
+public:
+  PreservedAnalyses run(MachineFunction &MF,
+                        MachineFunctionAnalysisManager &MFAM);
 
-FunctionPass *createRISCVMoveMergePass();
-void initializeRISCVMoveMergePass(PassRegistry &);
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setNoVRegs();
+  }
+};
 
-FunctionPass *createRISCVPushPopOptimizationPass();
-void initializeRISCVPushPopOptPass(PassRegistry &);
-FunctionPass *createRISCVLoadStoreOptPass();
-void initializeRISCVLoadStoreOptPass(PassRegistry &);
+FunctionPass *createRISCVRedundantCopyEliminationLegacyPass();
+void initializeRISCVRedundantCopyEliminationLegacyPass(PassRegistry &);
 
-FunctionPass *createRISCVPreAllocZilsdOptPass();
-void initializeRISCVPreAllocZilsdOptPass(PassRegistry &);
+class RISCVMoveMergePass : public OptionalPassInfoMixin<RISCVMoveMergePass> {
+public:
+  PreservedAnalyses run(MachineFunction &MF,
+                        MachineFunctionAnalysisManager &MFAM);
+};
+
+FunctionPass *createRISCVMoveMergeLegacyPass();
+void initializeRISCVMoveMergeLegacyPass(PassRegistry &);
+
+class RISCVPushPopOptPass : public OptionalPassInfoMixin<RISCVPushPopOptPass> {
+public:
+  PreservedAnalyses run(MachineFunction &MF,
+                        MachineFunctionAnalysisManager &MFAM);
+};
+
+FunctionPass *createRISCVPushPopOptLegacyPass();
+void initializeRISCVPushPopOptLegacyPass(PassRegistry &);
+
+class RISCVLoadStoreOptPass
+    : public OptionalPassInfoMixin<RISCVLoadStoreOptPass> {
+public:
+  PreservedAnalyses run(MachineFunction &MF,
+                        MachineFunctionAnalysisManager &MFAM);
+};
+
+FunctionPass *createRISCVLoadStoreOptLegacyPass();
+void initializeRISCVLoadStoreOptLegacyPass(PassRegistry &);
+
+class RISCVPreAllocZilsdOptPass
+    : public OptionalPassInfoMixin<RISCVPreAllocZilsdOptPass> {
+public:
+  PreservedAnalyses run(MachineFunction &MF,
+                        MachineFunctionAnalysisManager &MFAM);
+};
+
+FunctionPass *createRISCVPreAllocZilsdOptLegacyPass();
+void initializeRISCVPreAllocZilsdOptLegacyPass(PassRegistry &);
 
 class RISCVZacasABIFixPass
     : public RequiredPassInfoMixin<RISCVZacasABIFixPass> {
@@ -256,14 +295,35 @@ createRISCVInstructionSelector(const RISCVTargetMachine &,
                                const RISCVRegisterBankInfo &);
 void initializeRISCVDAGToDAGISelLegacyPass(PassRegistry &);
 
-FunctionPass *createRISCVPostLegalizerCombiner();
-void initializeRISCVPostLegalizerCombinerPass(PassRegistry &);
+class RISCVPostLegalizerCombinerPass
+    : public RequiredPassInfoMixin<RISCVPostLegalizerCombinerPass> {
+public:
+  PreservedAnalyses run(MachineFunction &MF,
+                        MachineFunctionAnalysisManager &MFAM);
+};
 
-FunctionPass *createRISCVO0PreLegalizerCombiner();
-void initializeRISCVO0PreLegalizerCombinerPass(PassRegistry &);
+FunctionPass *createRISCVPostLegalizerCombinerLegacyPass();
+void initializeRISCVPostLegalizerCombinerLegacyPass(PassRegistry &);
 
-FunctionPass *createRISCVPreLegalizerCombiner();
-void initializeRISCVPreLegalizerCombinerPass(PassRegistry &);
+class RISCVO0PreLegalizerCombinerPass
+    : public RequiredPassInfoMixin<RISCVO0PreLegalizerCombinerPass> {
+public:
+  PreservedAnalyses run(MachineFunction &MF,
+                        MachineFunctionAnalysisManager &MFAM);
+};
+
+FunctionPass *createRISCVO0PreLegalizerCombinerLegacyPass();
+void initializeRISCVO0PreLegalizerCombinerLegacyPass(PassRegistry &);
+
+class RISCVPreLegalizerCombinerPass
+    : public RequiredPassInfoMixin<RISCVPreLegalizerCombinerPass> {
+public:
+  PreservedAnalyses run(MachineFunction &MF,
+                        MachineFunctionAnalysisManager &MFAM);
+};
+
+FunctionPass *createRISCVPreLegalizerCombinerLegacyPass();
+void initializeRISCVPreLegalizerCombinerLegacyPass(PassRegistry &);
 
 class RISCVPromoteConstantPass
     : public OptionalPassInfoMixin<RISCVPromoteConstantPass> {
@@ -313,6 +373,7 @@ FunctionPass *createRISCVQCRelaxMarkingLegacyPass();
 void initializeRISCVQCRelaxMarkingLegacyPass(PassRegistry &);
 
 void initializeRISCVAsmPrinterPass(PassRegistry &);
+
 } // namespace llvm
 
 #endif

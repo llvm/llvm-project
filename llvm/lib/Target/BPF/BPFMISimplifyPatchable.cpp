@@ -45,10 +45,6 @@ using namespace llvm;
 
 #define DEBUG_TYPE "bpf-mi-simplify-patchable"
 
-static cl::opt<bool>
-    DisableCOREOptimization("disable-bpf-core-optimization", cl::Hidden,
-                            cl::desc("Disable CORE relocation optimization"));
-
 namespace {
 
 struct BPFMISimplifyPatchableImpl {
@@ -309,14 +305,14 @@ void BPFMISimplifyPatchableImpl::processInst(MachineRegisterInfo *MRI,
     return;
   }
 
-  if (DisableCOREOptimization)
+  if (!MF->getSubtarget<BPFSubtarget>().getCLOpts().core_optimization)
     return;
 
   switch (Opcode) {
   case BPF::ADD_rr: {
-    // If the struct offset is greater than INT16_MAX, skip optimization.
     auto Reloc = BPFCoreSharedInfo::AmaRelocation::decode(GVal->getName());
-    if (Reloc.PatchImm <= INT16_MAX)
+    // libbpf only patches memory offsets in the range [0, INT16_MAX].
+    if (Reloc.PatchImm >= 0 && Reloc.PatchImm <= INT16_MAX)
       checkADDrr(MRI, Inst, RelocOpNo, GVal);
     break;
   }

@@ -361,16 +361,18 @@ declare void @val_use(i8 %ptr) readonly nounwind
 define void @ptr_uses(ptr %ptr) {
 ; TUNIT: Function Attrs: nosync nounwind memory(read)
 ; TUNIT-LABEL: define {{[^@]+}}@ptr_uses
-; TUNIT-SAME: (ptr readonly captures(none) [[PTR:%.*]]) #[[ATTR13]] {
+; TUNIT-SAME: (ptr readonly [[PTR:%.*]]) #[[ATTR13]] {
 ; TUNIT-NEXT:    [[CALL_PTR:%.*]] = call ptr @maybe_returned_ptr(ptr nofree readonly [[PTR]]) #[[ATTR13]]
 ; TUNIT-NEXT:    [[CALL_VAL:%.*]] = call i8 @maybe_returned_val(ptr readonly [[CALL_PTR]]) #[[ATTR13]]
+; TUNIT-NEXT:    call void @val_use(i8 [[CALL_VAL]]) #[[ATTR13]]
 ; TUNIT-NEXT:    ret void
 ;
 ; CGSCC: Function Attrs: nosync nounwind memory(read)
 ; CGSCC-LABEL: define {{[^@]+}}@ptr_uses
-; CGSCC-SAME: (ptr readonly captures(none) [[PTR:%.*]]) #[[ATTR14]] {
+; CGSCC-SAME: (ptr readonly [[PTR:%.*]]) #[[ATTR14]] {
 ; CGSCC-NEXT:    [[CALL_PTR:%.*]] = call ptr @maybe_returned_ptr(ptr nofree readonly [[PTR]]) #[[ATTR14]]
 ; CGSCC-NEXT:    [[CALL_VAL:%.*]] = call i8 @maybe_returned_val(ptr readonly [[CALL_PTR]]) #[[ATTR14]]
+; CGSCC-NEXT:    call void @val_use(i8 [[CALL_VAL]]) #[[ATTR14]]
 ; CGSCC-NEXT:    ret void
 ;
   %call_ptr = call ptr @maybe_returned_ptr(ptr %ptr)
@@ -420,7 +422,7 @@ define i32 @read_only_constant_mem() {
 ; TUNIT: attributes #[[ATTR16]] = { nofree willreturn memory(write) }
 ; TUNIT: attributes #[[ATTR17]] = { nofree willreturn memory(read) }
 ; TUNIT: attributes #[[ATTR18]] = { nounwind }
-; TUNIT: attributes #[[ATTR19]] = { nosync nounwind memory(write) }
+; TUNIT: attributes #[[ATTR19]] = { nosync nounwind willreturn memory(write) }
 ;.
 ; CGSCC: attributes #[[ATTR0]] = { mustprogress nofree norecurse nosync nounwind willreturn memory(write) }
 ; CGSCC: attributes #[[ATTR1]] = { mustprogress nofree norecurse nosync nounwind willreturn memory(none) }
@@ -443,5 +445,5 @@ define i32 @read_only_constant_mem() {
 ; CGSCC: attributes #[[ATTR18]] = { nofree willreturn memory(write) }
 ; CGSCC: attributes #[[ATTR19]] = { nofree willreturn memory(read) }
 ; CGSCC: attributes #[[ATTR20]] = { nounwind }
-; CGSCC: attributes #[[ATTR21]] = { nounwind memory(write) }
+; CGSCC: attributes #[[ATTR21]] = { nounwind willreturn memory(write) }
 ;.

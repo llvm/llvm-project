@@ -915,7 +915,10 @@ MlirLogicalResult mlirOperationWriteBytecodeWithConfig(
   return wrap(writeBytecodeToFile(unwrap(op), stream, *unwrap(config)));
 }
 
-void mlirOperationDump(MlirOperation op) { return unwrap(op)->dump(); }
+void mlirOperationDump(MlirOperation op) {
+  unwrap(op)->print(llvm::errs(), OpPrintingFlags().useLocalScope());
+  llvm::errs() << "\n";
+}
 
 bool mlirOperationVerify(MlirOperation op) {
   return succeeded(verify(unwrap(op)));
@@ -978,6 +981,10 @@ MlirRegion mlirRegionCreate() { return wrap(new Region); }
 
 bool mlirRegionEqual(MlirRegion region, MlirRegion other) {
   return unwrap(region) == unwrap(other);
+}
+
+MlirOperation mlirRegionGetParentOperation(MlirRegion region) {
+  return wrap(unwrap(region)->getParentOp());
 }
 
 MlirBlock mlirRegionGetFirstBlock(MlirRegion region) {
@@ -1219,7 +1226,10 @@ void mlirValueSetType(MlirValue value, MlirType type) {
   unwrap(value).setType(unwrap(type));
 }
 
-void mlirValueDump(MlirValue value) { unwrap(value).dump(); }
+void mlirValueDump(MlirValue value) {
+  unwrap(value).print(llvm::errs(), OpPrintingFlags().useLocalScope());
+  llvm::errs() << "\n";
+}
 
 void mlirValuePrint(MlirValue value, MlirStringCallback callback,
                     void *userData) {
@@ -1340,7 +1350,10 @@ void mlirTypePrint(MlirType type, MlirStringCallback callback, void *userData) {
   unwrap(type).print(stream);
 }
 
-void mlirTypeDump(MlirType type) { unwrap(type).dump(); }
+void mlirTypeDump(MlirType type) {
+  unwrap(type).print(llvm::errs());
+  llvm::errs() << "\n";
+}
 
 //===----------------------------------------------------------------------===//
 // Attribute API.
@@ -1379,7 +1392,10 @@ void mlirAttributePrint(MlirAttribute attr, MlirStringCallback callback,
   unwrap(attr).print(stream);
 }
 
-void mlirAttributeDump(MlirAttribute attr) { unwrap(attr).dump(); }
+void mlirAttributeDump(MlirAttribute attr) {
+  unwrap(attr).print(llvm::errs());
+  llvm::errs() << "\n";
+}
 
 MlirNamedAttribute mlirNamedAttributeGet(MlirIdentifier name,
                                          MlirAttribute attr) {

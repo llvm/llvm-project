@@ -72,7 +72,20 @@ public:
   bool inConstantContext() const;
 
   /// Deallocates a pointer.
-  void deallocate(Block *B);
+  void deallocate(Block *B) {
+    // The block might have a pointer saved in a field in its data
+    // that points to the block itself. We call the dtor first,
+    // which will destroy all the data but leave InlineDescriptors
+    // intact. If the block THEN still has pointers, we create a
+    // DeadBlock for it in deallocateWithPointers().
+    if (B->IsInitialized)
+      B->invokeDtor();
+
+    if (LLVM_LIKELY(!B->hasPointers()))
+      return;
+
+    deallocateWithPointers(B);
+  }
 
   /// Delegates source mapping to the mapper.
   SourceInfo getSource(CodePtr PC) const { return M->getSource(PC); }
@@ -197,8 +210,6 @@ public:
     return EvalKind == EvaluationKind::Dtor && VD == EvaluatingDecl;
   }
 
-  unsigned newStringID() { return StringID++; }
-
   /// Allocate memory and create a new InterpFrame for the given function.
   template <typename... Ts>
   InterpFrame *allocFrame(const Function *F, Ts &&...Args) {
@@ -245,6 +256,9 @@ private:
 
   FrameAllocator &FrameAlloc;
 
+  /// Deallocate a block that still has pointers pointing to it.
+  void deallocateWithPointers(Block *B);
+
 public:
   CodePtr PC;
   /// Reference to the module containing all bytecode.
@@ -269,8 +283,6 @@ public:
   /// ID identifying this evaluation.
   const unsigned EvalID;
   unsigned FrameDepth = 0;
-
-  unsigned StringID = 0;
 
   EvaluationKind EvalKind = EvaluationKind::None;
 

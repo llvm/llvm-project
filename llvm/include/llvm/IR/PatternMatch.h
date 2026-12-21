@@ -182,14 +182,19 @@ inline auto m_ConstantInt() { return m_Isa<ConstantInt>(); }
 /// Match an arbitrary ConstantFP and ignore it.
 inline auto m_ConstantFP() { return m_Isa<ConstantFP>(); }
 
+/// Match a null pointer, or a vector of null pointers (ConstantPointerNull).
+/// Unlike m_Zero(), this matches no integer or floating-point zero.
+inline auto m_NullPtr() { return m_Isa<ConstantPointerNull>(); }
+
 template <typename SPTy> struct ContainsMatchingVectorElement_match {
   SPTy SubPattern;
   ContainsMatchingVectorElement_match(const SPTy &SP) : SubPattern(SP) {}
 
   template <typename ITy> bool match(ITy *V) const {
     auto *C = dyn_cast<Constant>(V);
-    return C && C->containsMatchingVectorElement(
-                    [&](Constant *E) { return SubPattern.match(E); });
+    return C && C->getType()->isVectorTy() &&
+           C->containsMatchingVectorElement(
+               [&](Constant *E) { return SubPattern.match(E); });
   }
 };
 
@@ -262,8 +267,8 @@ template <typename APTy> struct ap_match {
       Res = &CI->getValue();
       return true;
     }
-    if (V->getType()->isVectorTy())
-      if (const auto *C = dyn_cast<Constant>(V))
+    if (const auto *C = dyn_cast<Constant>(V))
+      if (C->getType()->isVectorTy())
         if (auto *CI =
                 dyn_cast_or_null<ConstantTy>(C->getSplatValue(AllowPoison))) {
           Res = &CI->getValue();
@@ -307,26 +312,6 @@ inline ap_match<APFloat> m_APFloatForbidPoison(const APFloat *&Res) {
   return ap_match<APFloat>(Res, /* AllowPoison */ false);
 }
 
-template <int64_t Val> struct constantint_match {
-  template <typename ITy> bool match(ITy *V) const {
-    if (const auto *CI = dyn_cast<ConstantInt>(V)) {
-      const APInt &CIV = CI->getValue();
-      if (Val >= 0)
-        return CIV == static_cast<uint64_t>(Val);
-      // If Val is negative, and CI is shorter than it, truncate to the right
-      // number of bits.  If it is larger, then we have to sign extend.  Just
-      // compare their negated values.
-      return -CIV == -Val;
-    }
-    return false;
-  }
-};
-
-/// Match a ConstantInt with a specific value.
-template <int64_t Val> inline constantint_match<Val> m_ConstantInt() {
-  return constantint_match<Val>();
-}
-
 /// This helper class is used to match constant scalars, vector splats,
 /// and fixed width vectors that satisfy a specified predicate.
 /// For fixed width vector constants, poison elements are ignored if AllowPoison
@@ -334,33 +319,36 @@ template <int64_t Val> inline constantint_match<Val> m_ConstantInt() {
 template <typename Predicate, typename ConstantVal, bool AllowPoison>
 struct cstval_pred_ty : public Predicate {
 private:
-  bool matchVector(const Value *V) const {
-    if (const auto *C = dyn_cast<Constant>(V)) {
-      if (const auto *CV = dyn_cast_or_null<ConstantVal>(C->getSplatValue()))
-        return this->isValue(CV->getValue());
+  bool matchVector(const Constant *C) const {
+    if (const auto *CV = dyn_cast_or_null<ConstantVal>(C->getSplatValue()))
+      return this->isValue(CV->getValue());
 
-      // Number of elements of a scalable vector unknown at compile time
-      auto *FVTy = dyn_cast<FixedVectorType>(V->getType());
-      if (!FVTy)
+    // Number of elements of a scalable vector unknown at compile time
+    auto *FVTy = dyn_cast<FixedVectorType>(C->getType());
+    if (!FVTy)
+      return false;
+
+    // Non-splat vector constant: check each element for a match.
+    unsigned NumElts = FVTy->getNumElements();
+    assert(NumElts != 0 && "Constant vector with no elements?");
+    bool HasNonPoisonElements = false;
+    for (unsigned i = 0; i != NumElts; ++i) {
+      Constant *Elt = C->getAggregateElement(i);
+      if (!Elt)
         return false;
-
-      // Non-splat vector constant: check each element for a match.
-      unsigned NumElts = FVTy->getNumElements();
-      assert(NumElts != 0 && "Constant vector with no elements?");
-      bool HasNonPoisonElements = false;
-      for (unsigned i = 0; i != NumElts; ++i) {
-        Constant *Elt = C->getAggregateElement(i);
-        if (!Elt)
-          return false;
-        if (AllowPoison && isa<PoisonValue>(Elt))
-          continue;
-        auto *CV = dyn_cast<ConstantVal>(Elt);
-        if (!CV || !this->isValue(CV->getValue()))
-          return false;
-        HasNonPoisonElements = true;
-      }
-      return HasNonPoisonElements;
+      if (AllowPoison && isa<PoisonValue>(Elt))
+        continue;
+      auto *CV = dyn_cast<ConstantVal>(Elt);
+      if (!CV || !this->isValue(CV->getValue()))
+        return false;
+      HasNonPoisonElements = true;
     }
+    return HasNonPoisonElements;
+  }
+
+  bool matchVector(const Value *V) const {
+    if (const auto *C = dyn_cast<Constant>(V))
+      return matchVector(C);
     return false;
   }
 
@@ -369,8 +357,9 @@ public:
   template <typename ITy> bool match_impl(ITy *V) const {
     if (const auto *CV = dyn_cast<ConstantVal>(V))
       return this->isValue(CV->getValue());
-    if (isa<VectorType>(V->getType()))
-      return matchVector(V);
+    if (const auto *C = dyn_cast<Constant>(V))
+      if (isa<VectorType>(C->getType()))
+        return matchVector(C);
     return false;
   }
 
@@ -406,8 +395,8 @@ template <typename Predicate> struct api_pred_ty : public Predicate {
         Res = &CI->getValue();
         return true;
       }
-    if (V->getType()->isVectorTy())
-      if (const auto *C = dyn_cast<Constant>(V))
+    if (const auto *C = dyn_cast<Constant>(V))
+      if (C->getType()->isVectorTy())
         if (auto *CI = dyn_cast_or_null<ConstantInt>(
                 C->getSplatValue(/*AllowPoison=*/true)))
           if (this->isValue(CI->getValue())) {
@@ -433,8 +422,8 @@ template <typename Predicate> struct apf_pred_ty : public Predicate {
         Res = &CI->getValue();
         return true;
       }
-    if (V->getType()->isVectorTy())
-      if (const auto *C = dyn_cast<Constant>(V))
+    if (const auto *C = dyn_cast<Constant>(V))
+      if (C->getType()->isVectorTy())
         if (auto *CI = dyn_cast_or_null<ConstantFP>(
                 C->getSplatValue(/* AllowPoison */ true)))
           if (this->isValue(CI->getValue())) {
@@ -995,8 +984,8 @@ struct specific_fpval {
   template <typename ITy> bool match(ITy *V) const {
     if (const auto *CFP = dyn_cast<ConstantFP>(V))
       return CFP->isExactlyValue(Val);
-    if (V->getType()->isVectorTy())
-      if (const auto *C = dyn_cast<Constant>(V))
+    if (const auto *C = dyn_cast<Constant>(V))
+      if (C->getType()->isVectorTy())
         if (auto *CFP = dyn_cast_or_null<ConstantFP>(C->getSplatValue()))
           return CFP->isExactlyValue(Val);
     return false;
@@ -1036,9 +1025,10 @@ template <bool AllowPoison> struct specific_intval {
 
   template <typename ITy> bool match(ITy *V) const {
     const auto *CI = dyn_cast<ConstantInt>(V);
-    if (!CI && V->getType()->isVectorTy())
+    if (!CI)
       if (const auto *C = dyn_cast<Constant>(V))
-        CI = dyn_cast_or_null<ConstantInt>(C->getSplatValue(AllowPoison));
+        if (C->getType()->isVectorTy())
+          CI = dyn_cast_or_null<ConstantInt>(C->getSplatValue(AllowPoison));
 
     return CI && APInt::isSameValue(CI->getValue(), Val);
   }
@@ -1051,9 +1041,10 @@ template <bool AllowPoison> struct specific_intval64 {
 
   template <typename ITy> bool match(ITy *V) const {
     const auto *CI = dyn_cast<ConstantInt>(V);
-    if (!CI && V->getType()->isVectorTy())
+    if (!CI)
       if (const auto *C = dyn_cast<Constant>(V))
-        CI = dyn_cast_or_null<ConstantInt>(C->getSplatValue(AllowPoison));
+        if (C->getType()->isVectorTy())
+          CI = dyn_cast_or_null<ConstantInt>(C->getSplatValue(AllowPoison));
 
     return CI && CI->getValue() == Val;
   }
@@ -1239,7 +1230,7 @@ inline BinaryOp_match<LHS, RHS, Instruction::FSub> m_FSub(const LHS &L,
   return BinaryOp_match<LHS, RHS, Instruction::FSub>(L, R);
 }
 
-template <typename Op_t> struct FNeg_match {
+template <typename Op_t, bool AllowFSubNegZero = false> struct FNeg_match {
   Op_t X;
 
   FNeg_match(const Op_t &Op) : X(Op) {}
@@ -1251,30 +1242,37 @@ template <typename Op_t> struct FNeg_match {
     if (FPMO->getOpcode() == Instruction::FNeg)
       return X.match(FPMO->getOperand(0));
 
-    if (FPMO->getOpcode() == Instruction::FSub) {
-      if (FPMO->hasNoSignedZeros()) {
-        // With 'nsz', any zero goes.
-        if (!cstfp_pred_ty<is_any_zero_fp>().match(FPMO->getOperand(0)))
-          return false;
-      } else {
-        // Without 'nsz', we need fsub -0.0, X exactly.
-        if (!cstfp_pred_ty<is_neg_zero_fp>().match(FPMO->getOperand(0)))
-          return false;
-      }
+    if constexpr (AllowFSubNegZero) {
+      if (FPMO->getOpcode() == Instruction::FSub) {
+        if (FPMO->hasNoSignedZeros()) {
+          // With 'nsz', any zero goes.
+          if (!cstfp_pred_ty<is_any_zero_fp>().match(FPMO->getOperand(0)))
+            return false;
+        } else {
+          // Without 'nsz', we need fsub -0.0, X exactly.
+          if (!cstfp_pred_ty<is_neg_zero_fp>().match(FPMO->getOperand(0)))
+            return false;
+        }
 
-      return X.match(FPMO->getOperand(1));
+        return X.match(FPMO->getOperand(1));
+      }
     }
 
     return false;
   }
 };
 
-/// Match 'fneg X' as 'fsub -0.0, X'.
-template <typename OpTy> inline FNeg_match<OpTy> m_FNeg(const OpTy &X) {
-  return FNeg_match<OpTy>(X);
+/// Match fneg X only
+template <typename OpTy> inline FNeg_match<OpTy, false> m_FNeg(const OpTy &X) {
+  return FNeg_match<OpTy, false>(X);
 }
 
-/// Match 'fneg X' as 'fsub +-0.0, X'.
+/// Match fneg X or fsub -0.0, X.
+template <typename OpTy>
+inline FNeg_match<OpTy, true> m_FNegOrFSubNegZero(const OpTy &X) {
+  return FNeg_match<OpTy, true>(X);
+}
+
 template <typename RHS>
 inline BinaryOp_match<cstfp_pred_ty<is_any_zero_fp>, RHS, Instruction::FSub>
 m_FNegNSZ(const RHS &X) {
@@ -1592,6 +1590,16 @@ inline match_combine_or<
     DisjointOr_match<LHS, RHS>>
 m_NUWAddLike(const LHS &L, const RHS &R) {
   return m_CombineOr(m_NUWAdd(L, R), m_DisjointOr(L, R));
+}
+
+/// Match either "add nuw" or "or disjoint", with LHS and RHS commutable.
+template <typename LHS, typename RHS>
+inline match_combine_or<
+    OverflowingBinaryOp_match<LHS, RHS, Instruction::Add,
+                              OverflowingBinaryOperator::NoUnsignedWrap, true>,
+    DisjointOr_match<LHS, RHS, true>>
+m_c_NUWAddLike(const LHS &L, const RHS &R) {
+  return m_CombineOr(m_c_NUWAdd(L, R), m_c_DisjointOr(L, R));
 }
 
 template <typename LHS, typename RHS>
@@ -1966,15 +1974,6 @@ m_Select(const Cond &C, const LHS &L, const RHS &R) {
   return ThreeOps_match<Cond, LHS, RHS, Instruction::Select>(C, L, R);
 }
 
-/// This matches a select of two constants, e.g.:
-/// m_SelectCst<-1, 0>(m_Value(V))
-template <int64_t L, int64_t R, typename Cond>
-inline ThreeOps_match<Cond, constantint_match<L>, constantint_match<R>,
-                      Instruction::Select>
-m_SelectCst(const Cond &C) {
-  return m_Select(C, m_ConstantInt<L>(), m_ConstantInt<R>());
-}
-
 /// Match Select(C, LHS, RHS) or Select(C, RHS, LHS)
 template <typename LHS, typename RHS>
 inline ThreeOps_match<decltype(m_Value()), LHS, RHS, Instruction::Select, true>
@@ -2076,17 +2075,22 @@ struct m_SplatOrPoisonMask {
 };
 
 template <typename PointerOpTy, typename OffsetOpTy> struct PtrAdd_match {
+  const DataLayout &DL;
   PointerOpTy PointerOp;
   OffsetOpTy OffsetOp;
 
-  PtrAdd_match(const PointerOpTy &PointerOp, const OffsetOpTy &OffsetOp)
-      : PointerOp(PointerOp), OffsetOp(OffsetOp) {}
+  PtrAdd_match(const DataLayout &DL, const PointerOpTy &PointerOp,
+               const OffsetOpTy &OffsetOp)
+      : DL(DL), PointerOp(PointerOp), OffsetOp(OffsetOp) {}
 
   template <typename OpTy> bool match(OpTy *V) const {
     auto *GEP = dyn_cast<GEPOperator>(V);
-    return GEP && GEP->getSourceElementType()->isIntegerTy(8) &&
-           PointerOp.match(GEP->getPointerOperand()) &&
-           OffsetOp.match(GEP->idx_begin()->get());
+    if (!GEP || !GEP->getSourceElementType()->isIntegerTy(8))
+      return false;
+    Value *Idx = *GEP->idx_begin();
+    unsigned IdxWidth = DL.getIndexTypeSizeInBits(GEP->getType());
+    return Idx->getType()->isIntOrIntVectorTy(IdxWidth) &&
+           PointerOp.match(GEP->getPointerOperand()) && OffsetOp.match(Idx);
   }
 };
 
@@ -2139,11 +2143,12 @@ inline auto m_GEP(const OperandTypes &...Ops) {
   return AnyOps_match<Instruction::GetElementPtr, OperandTypes...>(Ops...);
 }
 
-/// Matches GEP with i8 source element type
+/// Matches GEP with i8 source element type and canonical index type.
 template <typename PointerOpTy, typename OffsetOpTy>
 inline PtrAdd_match<PointerOpTy, OffsetOpTy>
-m_PtrAdd(const PointerOpTy &PointerOp, const OffsetOpTy &OffsetOp) {
-  return PtrAdd_match<PointerOpTy, OffsetOpTy>(PointerOp, OffsetOp);
+m_PtrAdd(const DataLayout &DL, const PointerOpTy &PointerOp,
+         const OffsetOpTy &OffsetOp) {
+  return PtrAdd_match<PointerOpTy, OffsetOpTy>(DL, PointerOp, OffsetOp);
 }
 
 //===----------------------------------------------------------------------===//
