@@ -7953,97 +7953,42 @@ SDValue RISCVTargetLowering::expandUnalignedRVVStore(SDValue Op,
                       Store->getMemOperand()->getFlags());
 }
 
-// While RVV has alignment restrictions, we should always be able to load as a
-// legal equivalently-sized byte-typed vector instead. This method is
-// responsible for re-expressing a ISD::VP_LOAD via a correctly-aligned type. If
-// the load is already correctly-aligned, it returns SDValue().
-SDValue RISCVTargetLowering::expandUnalignedVPLoad(SDValue Op,
-                                                   SelectionDAG &DAG) const {
-  auto *Load = cast<VPLoadSDNode>(Op);
-  assert(Load && Load->getMemoryVT().isVector() && "Expected vector load");
+// Replicate each bit in Mask across the byte lanes in NewVT that make up its
+// original element in VecVT. If VecVT already has byte-sized elements, reuse
+// Mask directly.
+//
+// The unaligned fallback uses only e8. Benchmarks of masked and unmasked
+// load reductions on K1, K3, and SG2044 showed no consistent speedup from
+// using vle16 or vle32 over vle8 at alignments that permit those widths.
+static SDValue expandRVVMaskForE8Access(SelectionDAG &DAG, const SDLoc &DL,
+                                        MVT VecVT, MVT NewVT, SDValue Mask) {
+  if (VecVT.getScalarSizeInBits() == 8)
+    return Mask;
 
-  if (allowsMemoryAccessForAlignment(*DAG.getContext(), DAG.getDataLayout(),
-                                     Load->getMemoryVT(),
-                                     *Load->getMemOperand()))
-    return SDValue();
+  MVT IntVT = VecVT.changeVectorElementTypeToInteger();
+  SDValue Sel = DAG.getNode(ISD::VSELECT, DL, IntVT, Mask,
+                            DAG.getAllOnesConstant(DL, IntVT),
+                            DAG.getConstant(0, DL, IntVT));
 
-  SDValue Mask = Load->getMask();
+  SDValue Lanes = DAG.getBitcast(NewVT, Sel);
 
-  // FIXME: Handled masked loads somehow.
-  if (!ISD::isConstantSplatVectorAllOnes(Mask))
-    return SDValue();
-
-  SDLoc DL(Op);
-  MVT VT = Op.getSimpleValueType();
-  unsigned EltSizeBits = VT.getScalarSizeInBits();
-  assert((EltSizeBits == 16 || EltSizeBits == 32 || EltSizeBits == 64) &&
-         "Unexpected unaligned RVV load type");
-  MVT NewVT =
-      MVT::getVectorVT(MVT::i8, VT.getVectorElementCount() * (EltSizeBits / 8));
-  assert(NewVT.isValid() &&
-         "Expecting equally-sized RVV vector types to be legal");
-
-  SDValue VL = Load->getVectorLength();
-  VL = DAG.getNode(ISD::MUL, DL, VL.getValueType(), VL,
-                   DAG.getConstant((EltSizeBits / 8), DL, VL.getValueType()));
-
-  MVT MaskVT = MVT::getVectorVT(MVT::i1, NewVT.getVectorElementCount());
-  SDValue L = DAG.getLoadVP(NewVT, DL, Load->getChain(), Load->getBasePtr(),
-                            DAG.getAllOnesConstant(DL, MaskVT), VL,
-                            Load->getPointerInfo(), Load->getBaseAlign(),
-                            Load->getMemOperand()->getFlags(), AAMDNodes());
-  return DAG.getMergeValues({DAG.getBitcast(VT, L), L.getValue(1)}, DL);
+  return DAG.getSetCC(DL, getMaskTypeFor(NewVT), Lanes,
+                      DAG.getConstant(0, DL, NewVT), ISD::SETNE);
 }
 
-// While RVV has alignment restrictions, we should always be able to store as a
-// legal equivalently-sized byte-typed vector instead. This method is
-// responsible for re-expressing a ISD::VP STORE via a correctly-aligned type.
-// It returns SDValue() if the store is already correctly aligned.
-SDValue RISCVTargetLowering::expandUnalignedVPStore(SDValue Op,
-                                                    SelectionDAG &DAG) const {
-  auto *Store = cast<VPStoreSDNode>(Op);
-  assert(Store && Store->getValue().getValueType().isVector() &&
-         "Expected vector store");
-
-  if (allowsMemoryAccessForAlignment(*DAG.getContext(), DAG.getDataLayout(),
-                                     Store->getMemoryVT(),
-                                     *Store->getMemOperand()))
-    return SDValue();
-
-  SDValue Mask = Store->getMask();
-
-  // FIXME: Handled masked stores somehow.
-  if (!ISD::isConstantSplatVectorAllOnes(Mask))
-    return SDValue();
-
-  SDLoc DL(Op);
-  SDValue StoredVal = Store->getValue();
-  MVT VT = StoredVal.getSimpleValueType();
-  unsigned EltSizeBits = VT.getScalarSizeInBits();
-  assert((EltSizeBits == 16 || EltSizeBits == 32 || EltSizeBits == 64) &&
-         "Unexpected unaligned RVV store type");
-  MVT NewVT =
-      MVT::getVectorVT(MVT::i8, VT.getVectorElementCount() * (EltSizeBits / 8));
-  assert(NewVT.isValid() &&
-         "Expecting equally-sized RVV vector types to be legal");
-
-  SDValue VL = Store->getVectorLength();
-  VL = DAG.getNode(ISD::MUL, DL, VL.getValueType(), VL,
-                   DAG.getConstant((EltSizeBits / 8), DL, VL.getValueType()));
-
-  StoredVal = DAG.getBitcast(NewVT, StoredVal);
-
-  LocationSize Size = LocationSize::precise(NewVT.getStoreSize());
-  MachineFunction &MF = DAG.getMachineFunction();
-  MachineMemOperand *MMO = MF.getMachineMemOperand(
-      Store->getPointerInfo(), Store->getMemOperand()->getFlags(), Size,
-      Store->getBaseAlign());
-
-  MVT MaskVT = MVT::getVectorVT(MVT::i1, NewVT.getVectorElementCount());
-  return DAG.getStoreVP(Store->getChain(), DL, StoredVal, Store->getBasePtr(),
-                        DAG.getPOISON(Store->getBasePtr().getValueType()),
-                        DAG.getAllOnesConstant(DL, MaskVT), VL, NewVT, MMO,
-                        ISD::UNINDEXED);
+// Convert an element count to a byte count, preserving the VLMAX sentinel.
+static SDValue scaleRVVVLInBytes(SelectionDAG &DAG, const SDLoc &DL, SDValue VL,
+                                 MVT VT) {
+  if ((isa<RegisterSDNode>(VL) &&
+       cast<RegisterSDNode>(VL)->getReg() == RISCV::X0) ||
+      isAllOnesConstant(VL))
+    return VL;
+  // SEW is a power of two, so scale with a shift. The M extension is not
+  // implied by V, so avoid emitting a multiply.
+  unsigned ShiftAmt = Log2_32(VT.getScalarSizeInBits() / 8);
+  EVT VLVT = VL.getValueType();
+  return DAG.getNode(ISD::SHL, DL, VLVT, VL,
+                     DAG.getConstant(ShiftAmt, DL, VLVT));
 }
 
 static SDValue lowerConstant(SDValue Op, SelectionDAG &DAG,
@@ -9716,17 +9661,11 @@ SDValue RISCVTargetLowering::LowerOperation(SDValue Op,
     return Op;
   }
   case ISD::VP_LOAD:
-    if (SDValue V = expandUnalignedVPLoad(Op, DAG))
-      return V;
-    [[fallthrough]];
   case ISD::MLOAD:
     return lowerMaskedLoad(Op, DAG);
   case ISD::VP_LOAD_FF:
     return lowerLoadFF(Op, DAG);
   case ISD::VP_STORE:
-    if (SDValue V = expandUnalignedVPStore(Op, DAG))
-      return V;
-    [[fallthrough]];
   case ISD::MSTORE:
     return lowerMaskedStore(Op, DAG);
   case ISD::VECTOR_COMPRESS:
@@ -16461,25 +16400,47 @@ SDValue RISCVTargetLowering::lowerMaskedLoad(SDValue Op,
                     getAllOnesMask(Mask.getSimpleValueType(), VL, DL, DAG), VL);
   }
 
-  unsigned IntID = IsUnmasked || IsExpandingLoad ? Intrinsic::riscv_vle
-                                                 : Intrinsic::riscv_vle_mask;
+  // Expand loads read a packed prefix, not the lanes selected by Mask.
+  bool MaskMemory = !IsUnmasked && !IsExpandingLoad;
+  MVT LoadVT = ContainerVT;
+  SDValue LoadMask = Mask;
+  SDValue LoadPassthru = PassThru;
+  if (!allowsMemoryAccessForAlignment(*DAG.getContext(), DAG.getDataLayout(),
+                                      MemVT, *MMO)) {
+    TypeSize Size = ContainerVT.getStoreSize();
+    LoadVT =
+        MVT::getVectorVT(MVT::i8, Size.getKnownMinValue(), Size.isScalable());
+    assert(LoadVT.isValid() &&
+           "Expecting equally-sized RVV vector types to be legal");
+    VL = scaleRVVVLInBytes(DAG, DL, VL, ContainerVT);
+    if (MaskMemory) {
+      LoadMask = expandRVVMaskForE8Access(DAG, DL, ContainerVT, LoadVT, Mask);
+      LoadPassthru = DAG.getBitcast(LoadVT, PassThru);
+    }
+    // Keep the original memory footprint. The scalable register container
+    // can be larger than the fixed-length memory operand.
+  }
+
+  unsigned IntID =
+      MaskMemory ? Intrinsic::riscv_vle_mask : Intrinsic::riscv_vle;
   SmallVector<SDValue, 8> Ops{Chain, DAG.getTargetConstant(IntID, DL, XLenVT)};
   if (IntID == Intrinsic::riscv_vle)
-    Ops.push_back(DAG.getUNDEF(ContainerVT));
+    Ops.push_back(DAG.getUNDEF(LoadVT));
   else
-    Ops.push_back(PassThru);
+    Ops.push_back(LoadPassthru);
   Ops.push_back(BasePtr);
   if (IntID == Intrinsic::riscv_vle_mask)
-    Ops.push_back(Mask);
+    Ops.push_back(LoadMask);
   Ops.push_back(VL);
   if (IntID == Intrinsic::riscv_vle_mask)
     Ops.push_back(DAG.getTargetConstant(RISCVVType::TAIL_AGNOSTIC, DL, XLenVT));
 
-  SDVTList VTs = DAG.getVTList({ContainerVT, MVT::Other});
+  SDVTList VTs = DAG.getVTList({LoadVT, MVT::Other});
 
   SDValue Result =
       DAG.getMemIntrinsicNode(ISD::INTRINSIC_W_CHAIN, DL, VTs, Ops, MemVT, MMO);
   Chain = Result.getValue(1);
+  Result = DAG.getBitcast(ContainerVT, Result);
   if (ExpandingVL) {
     MVT IndexVT = ContainerVT;
     if (ContainerVT.isFloatingPoint())
@@ -16612,6 +16573,21 @@ SDValue RISCVTargetLowering::lowerMaskedStore(SDValue Op,
     VL =
         DAG.getNode(RISCVISD::VCPOP_VL, DL, XLenVT, Mask,
                     getAllOnesMask(Mask.getSimpleValueType(), VL, DL, DAG), VL);
+  }
+
+  if (!allowsMemoryAccessForAlignment(*DAG.getContext(), DAG.getDataLayout(),
+                                      MemVT, *MMO)) {
+    TypeSize Size = ContainerVT.getStoreSize();
+    MVT StoreVT =
+        MVT::getVectorVT(MVT::i8, Size.getKnownMinValue(), Size.isScalable());
+    assert(StoreVT.isValid() &&
+           "Expecting equally-sized RVV vector types to be legal");
+    VL = scaleRVVVLInBytes(DAG, DL, VL, ContainerVT);
+    if (!IsUnmasked)
+      Mask = expandRVVMaskForE8Access(DAG, DL, ContainerVT, StoreVT, Mask);
+    Val = DAG.getBitcast(StoreVT, Val);
+    // Keep the original memory footprint. The scalable register container
+    // can be larger than the fixed-length memory operand.
   }
 
   unsigned IntID =

@@ -4,7 +4,7 @@
 ; attribute on the pointer argument.
 
 ; CHECK-LABEL: name: vpload
-; CHECK: PseudoVLE32_V_M1_MASK {{.*}} :: (load unknown-size from %ir.ptr, align 1)
+; CHECK: PseudoVLE8_V_M1_MASK {{.*}} :: (load unknown-size from %ir.ptr, align 1)
 define <vscale x 2 x i32> @vpload(ptr %ptr, <vscale x 2 x i1> %m, i32 zeroext %evl) {
   %load = call <vscale x 2 x i32> @llvm.vp.load.nxv2i32.p0(ptr %ptr, <vscale x 2 x i1> %m, i32 %evl)
   ret <vscale x 2 x i32> %load
@@ -18,7 +18,7 @@ define { <vscale x 2 x i32>, i32 } @vpload_ff(ptr %ptr, <vscale x 2 x i1> %m, i3
 }
 
 ; CHECK-LABEL: name: vpstore
-; CHECK: PseudoVSE32_V_M1_MASK {{.*}} :: (store unknown-size into %ir.ptr, align 1)
+; CHECK: PseudoVSE8_V_M1_MASK {{.*}} :: (store unknown-size into %ir.ptr, align 1)
 define void @vpstore(<vscale x 2 x i32> %val, ptr %ptr, <vscale x 2 x i1> %m, i32 zeroext %evl) {
   call void @llvm.vp.store.nxv2i32.p0(<vscale x 2 x i32> %val, ptr %ptr, <vscale x 2 x i1> %m, i32 %evl)
   ret void
