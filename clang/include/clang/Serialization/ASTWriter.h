@@ -328,6 +328,11 @@ private:
   llvm::DenseMap<const IdentifierInfo *, uint32_t>
       IdentMacroDirectivesOffsetMap;
 
+  /// Identifiers whose serialized macro block in this module file has
+  /// additional imported ModuleMacros in dependency AST files that were not
+  /// re-emitted here.
+  llvm::DenseSet<const IdentifierInfo *> IdentHasMacroDefInDeps;
+
   /// @name FlushStmt Caches
   /// @{
 
@@ -783,6 +788,12 @@ public:
   serialization::MacroID getMacroRef(MacroInfo *MI, const IdentifierInfo *Name);
 
   uint32_t getMacroDirectivesOffset(const IdentifierInfo *Name);
+
+  /// Whether the given identifier has additional module macro definitions in
+  /// dependency AST files that were not re-emitted in this module file.
+  bool hasMacroDefinitionInDeps(const IdentifierInfo *Name) const {
+    return IdentHasMacroDefInDeps.contains(Name);
+  }
 
   /// Emit a reference to a type.
   void AddTypeRef(ASTContext &Context, QualType T, RecordDataImpl &Record);

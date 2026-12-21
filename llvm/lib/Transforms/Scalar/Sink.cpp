@@ -14,10 +14,15 @@
 #include "llvm/Transforms/Scalar/Sink.h"
 #include "llvm/ADT/Statistic.h"
 #include "llvm/Analysis/AliasAnalysis.h"
+#include "llvm/Analysis/CFG.h"
 #include "llvm/Analysis/LoopInfo.h"
+#include "llvm/Analysis/PostDominators.h"
+#include "llvm/Analysis/TargetTransformInfo.h"
+#include "llvm/Analysis/UniformityAnalysis.h"
 #include "llvm/IR/Dominators.h"
 #include "llvm/IR/IntrinsicInst.h"
 #include "llvm/InitializePasses.h"
+#include "llvm/Support/CommandLine.h"
 #include "llvm/Support/Debug.h"
 #include "llvm/Support/raw_ostream.h"
 #include "llvm/Transforms/Scalar.h"
@@ -27,6 +32,11 @@ using namespace llvm;
 
 STATISTIC(NumSunk, "Number of instructions sunk");
 STATISTIC(NumSinkIter, "Number of sinking iterations");
+
+static cl::opt<unsigned> SinkMaxUsesToScan(
+    "sink-max-uses-to-scan", cl::init(32), cl::Hidden,
+    cl::desc("Maximum number of uses of an operand to scan when checking "
+             "whether sinking into a postdominator extends its live range"));
 
 static bool isSafeToMove(Instruction *Inst, AliasAnalysis &AA,
                          SmallPtrSetImpl<Instruction *> &Stores) {
@@ -99,11 +109,87 @@ static bool IsAcceptableTarget(Instruction *Inst, BasicBlock *SuccToSinkTo,
   return true;
 }
 
+/// Return true if \p Op is live into \p Dest because of a use other than
+/// \p Inst, i.e. such a use can be reached from \p Dest without executing the
+/// definition of \p Op again. Conservatively returns true if \p Op has too many
+/// uses to scan.
+static bool isLiveInto(Value *Op, Instruction *Inst, BasicBlock *Dest,
+                       DominatorTree &DT, LoopInfo &LI) {
+  BasicBlock *DefBlock = nullptr;
+  if (auto *I = dyn_cast<Instruction>(Op))
+    DefBlock = I->getParent();
+  if (Op->hasNUsesOrMore(SinkMaxUsesToScan + 1))
+    return true;
+  SmallPtrSet<const BasicBlock *, 8> UseBlocks;
+  for (Use &U : Op->uses()) {
+    auto *User = cast<Instruction>(U.getUser());
+    if (User == Inst)
+      continue;
+    BasicBlock *UseBlock = User->getParent();
+    // PHI nodes use the operand in the predecessor block.
+    if (auto *PN = dyn_cast<PHINode>(User))
+      UseBlock = PN->getIncomingBlock(U);
+    // Reaching a use in the defining block means passing the definition first,
+    // since that block dominates Dest.
+    if (UseBlock == DefBlock || !DT.isReachableFromEntry(UseBlock))
+      continue;
+    if (DT.dominates(Dest, UseBlock))
+      return true;
+    UseBlocks.insert(UseBlock);
+  }
+  if (UseBlocks.empty())
+    return false;
+  SmallVector<BasicBlock *, 1> Worklist = {Dest};
+  SmallPtrSet<BasicBlock *, 1> ExclusionSet;
+  if (DefBlock)
+    ExclusionSet.insert(DefBlock);
+  return isManyPotentiallyReachableFromMany(Worklist, UseBlocks, &ExclusionSet,
+                                            &DT, &LI);
+}
+
+/// Return true if sinking \p Inst into \p Dest would keep more bits live than
+/// it frees: the operands that are not otherwise live into \p Dest would have
+/// their live ranges extended, while only the result's live range shrinks.
+/// With \p UI, only divergent values are counted, since uniform values are the
+/// same for all threads and do not add to per-thread register pressure.
+static bool increasesLiveBits(Instruction *Inst, BasicBlock *Dest,
+                              DominatorTree &DT, LoopInfo &LI,
+                              const UniformityInfo *UI) {
+  const DataLayout &DL = Inst->getDataLayout();
+  auto SizeInBits = [&](const Value *V) -> uint64_t {
+    if (!V->getType()->isSized())
+      return 0;
+    return DL.getTypeSizeInBits(V->getType()).getKnownMinValue();
+  };
+  // A value that is uniform at its definition is still divergent where it is
+  // used outside of a cycle with a divergent exit, so check the uses.
+  auto IsDivergentUse = [&](const Use &U) {
+    return !UI || UI->isDivergentAtUse(U);
+  };
+  uint64_t FreedBits =
+      any_of(Inst->uses(), IsDivergentUse) ? SizeInBits(Inst) : 0;
+  uint64_t ExtendedBits = 0;
+  SmallPtrSet<Value *, 4> Seen;
+  for (Use &U : Inst->operands()) {
+    Value *Op = U.get();
+    if (!isa<Instruction, Argument>(Op) || !Seen.insert(Op).second)
+      continue;
+    uint64_t Bits = SizeInBits(Op);
+    if (Bits && IsDivergentUse(U) && !isLiveInto(Op, Inst, Dest, DT, LI)) {
+      ExtendedBits += Bits;
+      if (ExtendedBits > FreedBits)
+        return true;
+    }
+  }
+  return false;
+}
+
 /// SinkInstruction - Determine whether it is safe to sink the specified machine
 /// instruction out of its current block into a successor.
 static bool SinkInstruction(Instruction *Inst,
                             SmallPtrSetImpl<Instruction *> &Stores,
-                            DominatorTree &DT, LoopInfo &LI, AAResults &AA) {
+                            DominatorTree &DT, LoopInfo &LI, AAResults &AA,
+                            PostDominatorTree *PDT, const UniformityInfo *UI) {
 
   // Check if it's safe to move the instruction.
   if (!isSafeToMove(Inst, AA, Stores))
@@ -156,6 +242,16 @@ static bool SinkInstruction(Instruction *Inst,
   if (!SuccToSinkTo)
     return false;
 
+  // If SuccToSinkTo postdominates BB, it executes whenever BB does, so sinking
+  // saves no execution. Don't sink if that would keep more values live across
+  // the region than it frees. Each step is checked on its own, so this misses
+  // cases where later iterations would carry Inst on into a conditional block.
+  if (PDT && PDT->dominates(SuccToSinkTo, BB) &&
+      increasesLiveBits(Inst, SuccToSinkTo, DT, LI, UI)) {
+    LLVM_DEBUG(dbgs() << "Not sinking into postdominator" << *Inst << "\n");
+    return false;
+  }
+
   LLVM_DEBUG(dbgs() << "Sink" << *Inst << " (";
              Inst->getParent()->printAsOperand(dbgs(), false); dbgs() << " -> ";
              SuccToSinkTo->printAsOperand(dbgs(), false); dbgs() << ")\n");
@@ -172,7 +268,8 @@ static bool SinkInstruction(Instruction *Inst,
 }
 
 static bool ProcessBlock(BasicBlock &BB, DominatorTree &DT, LoopInfo &LI,
-                         AAResults &AA) {
+                         AAResults &AA, PostDominatorTree *PDT,
+                         const UniformityInfo *UI) {
   // Don't bother sinking code out of unreachable blocks. In addition to being
   // unprofitable, it can also lead to infinite looping, because in an
   // unreachable loop there may be nowhere to stop.
@@ -197,7 +294,7 @@ static bool ProcessBlock(BasicBlock &BB, DominatorTree &DT, LoopInfo &LI,
     if (isa<PseudoProbeInst>(Inst))
       continue;
 
-    if (SinkInstruction(Inst, Stores, DT, LI, AA)) {
+    if (SinkInstruction(Inst, Stores, DT, LI, AA, PDT, UI)) {
       ++NumSunk;
       MadeChange = true;
     }
@@ -209,7 +306,9 @@ static bool ProcessBlock(BasicBlock &BB, DominatorTree &DT, LoopInfo &LI,
 }
 
 static bool iterativelySinkInstructions(Function &F, DominatorTree &DT,
-                                        LoopInfo &LI, AAResults &AA) {
+                                        LoopInfo &LI, AAResults &AA,
+                                        PostDominatorTree *PDT,
+                                        const UniformityInfo *UI) {
   bool MadeChange, EverMadeChange = false;
 
   do {
@@ -217,7 +316,7 @@ static bool iterativelySinkInstructions(Function &F, DominatorTree &DT,
     LLVM_DEBUG(dbgs() << "Sinking iteration " << NumSinkIter << "\n");
     // Process all basic blocks.
     for (BasicBlock &I : F)
-      MadeChange |= ProcessBlock(I, DT, LI, AA);
+      MadeChange |= ProcessBlock(I, DT, LI, AA, PDT, UI);
     EverMadeChange |= MadeChange;
     NumSinkIter++;
   } while (MadeChange);
@@ -229,8 +328,15 @@ PreservedAnalyses SinkingPass::run(Function &F, FunctionAnalysisManager &AM) {
   auto &DT = AM.getResult<DominatorTreeAnalysis>(F);
   auto &LI = AM.getResult<LoopAnalysis>(F);
   auto &AA = AM.getResult<AAManager>(F);
+  PostDominatorTree *PDT = nullptr;
+  const UniformityInfo *UI = nullptr;
+  if (AvoidPostDominators) {
+    PDT = &AM.getResult<PostDominatorTreeAnalysis>(F);
+    if (AM.getResult<TargetIRAnalysis>(F).hasBranchDivergence(&F))
+      UI = &AM.getResult<UniformityInfoAnalysis>(F);
+  }
 
-  if (!iterativelySinkInstructions(F, DT, LI, AA))
+  if (!iterativelySinkInstructions(F, DT, LI, AA, PDT, UI))
     return PreservedAnalyses::all();
 
   PreservedAnalyses PA;
@@ -238,11 +344,22 @@ PreservedAnalyses SinkingPass::run(Function &F, FunctionAnalysisManager &AM) {
   return PA;
 }
 
+void SinkingPass::printPipeline(
+    raw_ostream &OS, function_ref<StringRef(StringRef)> MapClassName2PassName) {
+  static_cast<PassInfoMixin<SinkingPass> *>(this)->printPipeline(
+      OS, MapClassName2PassName);
+  if (AvoidPostDominators)
+    OS << "<avoid-post-dominators>";
+}
+
 namespace {
   class SinkingLegacyPass : public FunctionPass {
+    bool AvoidPostDominators;
+
   public:
     static char ID; // Pass identification
-    SinkingLegacyPass() : FunctionPass(ID) {
+    SinkingLegacyPass(bool AvoidPostDominators = false)
+        : FunctionPass(ID), AvoidPostDominators(AvoidPostDominators) {
       initializeSinkingLegacyPassPass(*PassRegistry::getPassRegistry());
     }
 
@@ -250,8 +367,17 @@ namespace {
       auto &DT = getAnalysis<DominatorTreeWrapperPass>().getDomTree();
       auto &LI = getAnalysis<LoopInfoWrapperPass>().getLoopInfo();
       auto &AA = getAnalysis<AAResultsWrapperPass>().getAAResults();
+      PostDominatorTree *PDT = nullptr;
+      const UniformityInfo *UI = nullptr;
+      if (AvoidPostDominators) {
+        PDT = &getAnalysis<PostDominatorTreeWrapperPass>().getPostDomTree();
+        if (getAnalysis<TargetTransformInfoWrapperPass>()
+                .getTTI(F)
+                .hasBranchDivergence(&F))
+          UI = &getAnalysis<UniformityInfoWrapperPass>().getUniformityInfo();
+      }
 
-      return iterativelySinkInstructions(F, DT, LI, AA);
+      return iterativelySinkInstructions(F, DT, LI, AA, PDT, UI);
     }
 
     void getAnalysisUsage(AnalysisUsage &AU) const override {
@@ -260,6 +386,11 @@ namespace {
       AU.addRequired<AAResultsWrapperPass>();
       AU.addRequired<DominatorTreeWrapperPass>();
       AU.addRequired<LoopInfoWrapperPass>();
+      if (AvoidPostDominators) {
+        AU.addRequired<PostDominatorTreeWrapperPass>();
+        AU.addRequired<TargetTransformInfoWrapperPass>();
+        AU.addRequired<UniformityInfoWrapperPass>();
+      }
     }
   };
 } // end anonymous namespace
@@ -269,6 +400,11 @@ INITIALIZE_PASS_BEGIN(SinkingLegacyPass, "sink", "Code sinking", false, false)
 INITIALIZE_PASS_DEPENDENCY(LoopInfoWrapperPass)
 INITIALIZE_PASS_DEPENDENCY(DominatorTreeWrapperPass)
 INITIALIZE_PASS_DEPENDENCY(AAResultsWrapperPass)
+INITIALIZE_PASS_DEPENDENCY(PostDominatorTreeWrapperPass)
+INITIALIZE_PASS_DEPENDENCY(TargetTransformInfoWrapperPass)
+INITIALIZE_PASS_DEPENDENCY(UniformityInfoWrapperPass)
 INITIALIZE_PASS_END(SinkingLegacyPass, "sink", "Code sinking", false, false)
 
-FunctionPass *llvm::createSinkingPass() { return new SinkingLegacyPass(); }
+FunctionPass *llvm::createSinkingPass(bool AvoidPostDominators) {
+  return new SinkingLegacyPass(AvoidPostDominators);
+}

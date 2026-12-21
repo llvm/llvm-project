@@ -295,7 +295,7 @@ LogicalResult acc::emitWaitCall(Location loc, ValueRange waitOperands,
   Value deviceType = LLVM::ConstantOp::create(
       builder, loc, i64Ty, config.getDeviceTypeRuntimeValue(DeviceType::None));
   if (!deviceNum)
-    deviceNum = LLVM::ConstantOp::create(builder, loc, i32Ty, 0);
+    deviceNum = LLVM::ConstantOp::create(builder, loc, i32Ty, -1);
 
   return createRuntimeCall(
       loc, builder, globalSymbolRegion, symbolTable,
