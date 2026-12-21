@@ -177,7 +177,9 @@ static Value *foldMulShl1(BinaryOperator &Mul, bool CommuteOperands,
   BinaryOperator *Shift;
   if (match(Y, m_OneUse(m_Add(m_BinOp(Shift), m_One()))) &&
       match(Shift, m_OneUse(m_Shl(m_One(), m_Value(Z))))) {
-    bool PropagateNSW = HasNSW && Shift->hasNoSignedWrap();
+    // In i2 (and i1), (1 << Z) + 1 can wrap to a negative value.
+    bool PropagateNSW = HasNSW && Shift->hasNoSignedWrap() &&
+                        Mul.getType()->getScalarSizeInBits() > 2;
     Value *FrX = X;
     if (!isGuaranteedNotToBeUndef(X))
       FrX = Builder.CreateFreeze(X, X->getName() + ".fr");
