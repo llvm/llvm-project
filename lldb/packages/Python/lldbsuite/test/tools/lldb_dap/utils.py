@@ -649,7 +649,7 @@ class DAPConnection:
         data = DAPConnection.encode_message(message)
         with self._writer_lock:
             if self._writer.closed:
-                raise DAPError(f"'{type(self).__name__}' is not running")
+                raise DAPError(f"{type(self).__name__} {self.id!r} is not running.")
             self._writer.write(data)
             self._writer.flush()
 
@@ -691,6 +691,9 @@ class DAPConnection:
                 self.stop()
                 if on_close := handler.on_close:
                     on_close(error)
+
+            with contextlib.suppress(Exception):
+                self._reader.close()
 
     def _on_message(self, message: RawMessage, handler: MessageHandler):
         msg_type = message.get("type")
