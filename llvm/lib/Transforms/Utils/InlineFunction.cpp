@@ -935,7 +935,7 @@ static void propagateMemProfMetadata(CallBase &CB, bool ContainsMemProfMetadata,
         removeCallsiteMetadata(ClonedCall);
         continue;
       }
-      
+
       propagateMemProfHelper(ClonedCall, CallsiteMD, ORE);
     }
   }
