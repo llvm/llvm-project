@@ -12,6 +12,7 @@
 #include "llvm/IR/Instructions.h"
 #include "llvm/IR/LLVMContext.h"
 #include "llvm/Support/CommandLine.h"
+#include "llvm/Support/Error.h"
 #include "llvm/Support/raw_ostream.h"
 #include "gtest/gtest.h"
 
@@ -35,6 +36,23 @@ TEST(LibraryOptionsContextTest, IR) {
   LLVMContext C1, C2(&Options);
   EXPECT_EQ(printRet(C1), "  ret void");
   EXPECT_NE(printRet(C2).find("ret void ; 0x"), std::string::npos);
+}
+
+TEST(LibraryOptionsContextTest, RegisteredLibraries) {
+  LLVMContext C;
+  {
+    cl::LibraryOptionsContext Options;
+    ASSERT_EQ(
+        toString(Options.parse({"-print-inst-addrs", "-unswitch-threshold=0",
+                                "-vectorize-loops=false"})),
+        "");
+    C.setLibraryOptions(Options);
+  }
+  EXPECT_NE(printRet(C).find("ret void ; 0x"), std::string::npos);
+  auto Args = C.getLibraryOptions().args();
+  ASSERT_EQ(Args.size(), 3u);
+  EXPECT_STREQ(Args[1], "-unswitch-threshold=0");
+  EXPECT_STREQ(Args[2], "-vectorize-loops=false");
 }
 
 TEST(LibraryOptionsContextTest, CAPI) {

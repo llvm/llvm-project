@@ -17,7 +17,9 @@ enum class Mode { A, B };
 
 #include "llvm/Option/ArgList.h"
 #include "llvm/Option/LibraryOptions.h"
+#include "llvm/Support/Error.h"
 #include "llvm/Support/LibraryOptionsContext.h"
+#include "llvm/Support/thread.h"
 #include "gmock/gmock.h"
 #include "gtest/gtest.h"
 
@@ -219,6 +221,60 @@ TEST(LibraryOptionsTest, Register) {
   cl::ResetCommandLineParser();
 }
 
+TEST(LibraryOptionsTest, ParseRegistered) {
+  cl::ResetCommandLineParser();
+  opt::RegisterLibraryOptions<TestLibraryOptions> Registration;
+  cl::LibraryOptionsContext V;
+  EXPECT_EQ(toString(V.parse({})), "");
+  EXPECT_EQ(toString(V.parse({"-lib-enable", "--lib-number", "7", "-lib-mode-b",
+                              "-lib-path=a=b"})),
+            "");
+  const auto &O = V.get<TestLibraryOptions>();
+  EXPECT_TRUE(O.enable);
+  EXPECT_EQ(O.count, 7u);
+  EXPECT_EQ(O.mode, test::Mode::B);
+  EXPECT_EQ(O.Path, "a=b");
+  EXPECT_EQ(toString(V.parse({"-lib-count=9", "-unknown", "-lib-disable"})),
+            "unknown argument '-unknown'");
+  EXPECT_EQ(toString(V.parse("lib-count")), "unknown argument 'lib-count'");
+  EXPECT_EQ(toString(V.parse("-lib-count=x")),
+            "invalid value 'x' in '-lib-count=x'");
+  EXPECT_EQ(toString(V.parse("-lib-count")),
+            "option '-lib-count' requires an argument");
+
+  cl::LibraryOptionsContext Copy;
+  Copy.assign(V);
+  EXPECT_EQ(Copy.get<TestLibraryOptions>().count, 9u);
+  EXPECT_TRUE(Copy.get<TestLibraryOptions>().enable);
+  EXPECT_EQ(Copy.get<TestLibraryOptions>().mode, test::Mode::B);
+  EXPECT_EQ(Copy.get<TestLibraryOptions>().Path, "a=b");
+  cl::ResetCommandLineParser();
+}
+
+TEST(LibraryOptionsTest, ReplayOwnArguments) {
+  cl::ResetCommandLineParser();
+  opt::RegisterLibraryOptions<TestLibraryOptions> Registration;
+  cl::LibraryOptionsContext V;
+  EXPECT_EQ(toString(V.parse({"-lib-list=1", "-lib-list=2", "-lib-list=3"})),
+            "");
+  EXPECT_EQ(toString(V.parse(V.args())), "");
+  EXPECT_THAT(V.get<TestLibraryOptions>().list,
+              testing::ElementsAre(1u, 2u, 3u, 1u, 2u, 3u));
+  cl::ResetCommandLineParser();
+}
+
+TEST(LibraryOptionsTest, ConcurrentParse) {
+  cl::ResetCommandLineParser();
+  opt::RegisterLibraryOptions<TestLibraryOptions> Registration;
+  cl::LibraryOptionsContext A, B;
+  llvm::thread T([&] { EXPECT_EQ(toString(A.parse("-lib-count=1")), ""); });
+  EXPECT_EQ(toString(B.parse({"-lib-count", "2"})), "");
+  T.join();
+  EXPECT_EQ(A.get<TestLibraryOptions>().count, 1u);
+  EXPECT_EQ(B.get<TestLibraryOptions>().count, 2u);
+  cl::ResetCommandLineParser();
+}
+
 // Values that override the defaults, as an LLVMContext holds them.
 TEST(LibraryOptionsTest, Values) {
   cl::ResetCommandLineParser();
@@ -259,6 +315,10 @@ TEST(LibraryOptionsTest, ToolOptions) {
   const char *Args[] = {"prog", "-lib-count=5"};
   EXPECT_TRUE(cl::parseCommandLineOptions(V, &L, Args, "", &nulls()));
   EXPECT_EQ(V.get<TestLibraryOptions>().count, 5u);
+  EXPECT_EQ(toString(V.parse("-lib-count=6")),
+            "unknown argument '-lib-count=6'");
+  EXPECT_EQ(toString(V.parse("-tool-options-unrelated")),
+            "unknown argument '-tool-options-unrelated'");
   unsigned N;
   EXPECT_EQ(toString(V.parse(L, {"-lib-count", "7"}, N)), "");
 

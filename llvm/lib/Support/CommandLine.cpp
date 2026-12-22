@@ -21,9 +21,11 @@
 
 #include "llvm-c/Support.h"
 #include "llvm/ADT/ArrayRef.h"
+#include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/STLFunctionalExtras.h"
 #include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/ADT/SmallString.h"
+#include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/StringExtras.h"
 #include "llvm/ADT/StringMap.h"
 #include "llvm/ADT/StringRef.h"
@@ -45,6 +47,7 @@
 #include "llvm/Support/VirtualFileSystem.h"
 #include "llvm/Support/raw_ostream.h"
 #include <cstdlib>
+#include <mutex>
 #include <optional>
 #include <string>
 using namespace llvm;
@@ -177,12 +180,17 @@ public:
   // Libraries whose options are declared in TableGen, and an index from their
   // option names. Libraries[NumIndexedLibraries:] are not indexed yet.
   SmallVector<const LibraryOptions *, 0> Libraries;
-  DenseMap<StringRef, const LibraryOptions *> LibraryIndex;
+  using LibraryMap = DenseMap<StringRef, const LibraryOptions *>;
+  LibraryMap LibraryIndex;
+  std::mutex LibraryIndexMutex;
   size_t NumIndexedLibraries = 0;
+  // A library client may have populated the index without checking names
+  // against the tool's options. The next command line parse still must.
+  size_t NumCheckedLibraries = 0;
   // The libraries that the last parse recognized in addition to Libraries, and
   // an index from their option names.
   SmallVector<const LibraryOptions *, 0> ToolOptions;
-  DenseMap<StringRef, const LibraryOptions *> ToolIndex;
+  LibraryMap ToolIndex;
   // Whether the current or last parse takes a LibraryOptionsContext. Only such
   // a parse recognizes library options, and only then does -help-hidden list
   // them.
@@ -340,35 +348,56 @@ public:
 
   void printOptionValues();
 
-  void
-  indexLibraries(ArrayRef<const LibraryOptions *> Libs,
-                 DenseMap<StringRef, const LibraryOptions *> &Index,
-                 const DenseMap<StringRef, const LibraryOptions *> &Other) {
-    bool HadErrors = false;
-    for (const LibraryOptions *L : Libs) {
+  static void indexLibraries(ArrayRef<const LibraryOptions *> Libs,
+                             LibraryMap &Index,
+                             function_ref<void(StringRef, bool)> Check) {
+    for (const LibraryOptions *L : Libs)
       L->forEachOption([&](StringRef Spelling, StringRef, StringRef) {
         StringRef Name = Spelling.rtrim('=');
-        auto [It, Inserted] = Index.try_emplace(Name, L);
-        if (Inserted ? !Other.contains(Name) &&
-                           none_of(RegisteredSubCommands,
-                                   [&](SubCommand *SC) {
-                                     return SC->OptionsMap.contains(Name);
-                                   })
-                     : It->second == L)
-          return;
-        errs() << ProgramName << ": CommandLine Error: Option '" << Name
-               << "' registered more than once!\n";
-        HadErrors = true;
+        auto It = Index.try_emplace(Name, L).first;
+        Check(Name, It->second != L);
       });
-    }
+  }
+
+  Error indexRegisteredLibraries() {
+    std::lock_guard<std::mutex> Lock(LibraryIndexMutex);
+    if (NumIndexedLibraries == Libraries.size())
+      return Error::success();
+    StringRef Conflict;
+    indexLibraries(ArrayRef(Libraries).drop_front(NumIndexedLibraries),
+                   LibraryIndex, [&](StringRef Name, bool Duplicate) {
+                     if (Duplicate)
+                       Conflict = Name;
+                   });
+    if (!Conflict.empty())
+      return createStringError("Option '" + Conflict +
+                               "' registered more than once!");
+    NumIndexedLibraries = Libraries.size();
+    return Error::success();
+  }
+
+  void indexCommandLineLibraries(ArrayRef<const LibraryOptions *> Libs,
+                                 LibraryMap &Index, const LibraryMap &Other) {
+    bool HadErrors = false;
+    indexLibraries(Libs, Index, [&](StringRef Name, bool Duplicate) {
+      if (!Duplicate && !Other.contains(Name) &&
+          none_of(RegisteredSubCommands, [&](SubCommand *SC) {
+            return SC->OptionsMap.contains(Name);
+          }))
+        return;
+      errs() << ProgramName << ": CommandLine Error: Option '" << Name
+             << "' registered more than once!\n";
+      HadErrors = true;
+    });
     if (HadErrors)
       report_fatal_error("inconsistency in registered CommandLine options");
   }
 
   void indexLibraryOptions() {
-    indexLibraries(ArrayRef(Libraries).drop_front(NumIndexedLibraries),
-                   LibraryIndex, ToolIndex);
-    NumIndexedLibraries = Libraries.size();
+    indexCommandLineLibraries(
+        ArrayRef(Libraries).drop_front(NumCheckedLibraries), LibraryIndex,
+        ToolIndex);
+    NumCheckedLibraries = NumIndexedLibraries = Libraries.size();
   }
 
   void setToolOptions(ArrayRef<const LibraryOptions *> Libs) {
@@ -376,7 +405,7 @@ public:
       return;
     ToolOptions.assign(Libs);
     ToolIndex.clear();
-    indexLibraries(ToolOptions, ToolIndex, LibraryIndex);
+    indexCommandLineLibraries(ToolOptions, ToolIndex, LibraryIndex);
   }
 
   // A library loaded while parsing (e.g. a pass plugin) may define the name.
@@ -441,7 +470,7 @@ public:
     RegisteredSubCommands.clear();
     Libraries.clear();
     LibraryIndex.clear();
-    NumIndexedLibraries = 0;
+    NumIndexedLibraries = NumCheckedLibraries = 0;
     ToolOptions.clear();
     ToolIndex.clear();
 
@@ -2970,6 +2999,36 @@ void LibraryOptionsContext::assign(const LibraryOptionsContext &Other) {
     cantFail(parse(*Other.SavedLibraries[I], Args.drop_front(I), N));
     I += N;
   }
+}
+
+Error LibraryOptionsContext::parse(ArrayRef<const char *> Args) {
+  auto &Parser = globalParser();
+  if (Error E = Parser.indexRegisteredLibraries())
+    return E;
+
+  // Args may be a slice of args(). Appending to SavedArgs can invalidate
+  // its storage, but the strings themselves live in Alloc.
+  SmallVector<const char *> Storage;
+  if (!SavedArgs.empty()) {
+    Storage.assign(Args);
+    Args = Storage;
+  }
+  while (!Args.empty()) {
+    StringRef Name = Args.front();
+    const LibraryOptions *L = nullptr;
+    if (Name.consume_front("-")) {
+      Name.consume_front("-");
+      L = Parser.LibraryIndex.lookup(Name.split('=').first);
+    }
+    if (!L)
+      return createStringError("unknown argument '" + Twine(Args.front()) +
+                               "'");
+    unsigned N;
+    if (Error E = parse(*L, Args, N))
+      return E;
+    Args = Args.drop_front(N);
+  }
+  return Error::success();
 }
 
 Error LibraryOptionsContext::parse(const LibraryOptions &L,

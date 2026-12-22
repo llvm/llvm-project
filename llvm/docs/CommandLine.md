@@ -1609,6 +1609,10 @@ A library that otherwise needs only `llvm-min-tblgen` sets `LLVM_TABLEGEN_PROJEC
 Code reads `C.get<FooOptions>().enable_foo` from the context `C` that the tool parsed its command line into, usually through an `LLVMContext`.
 Keep the header in `lib/`, as private as the `static cl::opt` it replaces; another library that needs a value calls a function or takes a parameter.
 
+A library client can set registered options with `C.parse({"-enable-foo", "-foo-threshold", "4"})` on a `cl::LibraryOptionsContext C`.
+Omit the program name. This overload accepts only registered library options and returns an `Error` on the first invalid argument, keeping the options already parsed.
+It leaves the tool's command line state alone.
+
 A tool can declare its own options the same way and, including `llvm/Option/OptionsStruct.h`, parse its command line without `cl::`.
 `opt::parseToolArgs(Opts, argc, argv, Alloc, Inputs)` expands response files, sets the members of `Opts`, whose strings refer to `argv` or `Alloc`, and collects the positional arguments, and every argument after `--`, in `Inputs`.
 `T::optTable().printHelp` prints the tool's help.

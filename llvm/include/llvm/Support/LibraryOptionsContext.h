@@ -29,11 +29,22 @@ public:
   // Replaces the library options with Other's by replaying its arguments.
   void assign(const LibraryOptionsContext &Other);
 
+  /// Parses the options registered by cl::addLibraryOptions. Args excludes
+  /// the program name. Stops at the first error, keeping earlier options.
+  /// Does not consult tool options or cl::opt, or print diagnostics.
+  ///
+  /// After registration, calls on distinct contexts may run concurrently.
+  /// As with the generated parsers, custom parsers must support concurrent
+  /// const access. Do not concurrently register options, reset the command
+  /// line parser, or parse a tool command line.
+  Error parse(ArrayRef<const char *> Args);
+
   // Parses the option of L that Args[0] spells, keeping the other values.
   Error parse(const LibraryOptions &L, ArrayRef<const char *> Args,
               unsigned &Consumed);
 
-  // The arguments assigned so far.
+  // The arguments assigned so far. Modifying this context may invalidate the
+  // view.
   ArrayRef<const char *> args() const { return SavedArgs; }
 
   // T's values, or T::Default if none of its options is parsed.

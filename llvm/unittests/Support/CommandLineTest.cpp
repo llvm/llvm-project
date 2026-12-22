@@ -12,6 +12,7 @@
 #include "llvm/ADT/StringRef.h"
 #include "llvm/Config/config.h"
 #include "llvm/Support/Allocator.h"
+#include "llvm/Support/Error.h"
 #include "llvm/Support/FileSystem.h"
 #include "llvm/Support/IOSandbox.h"
 #include "llvm/Support/InitLLVM.h"
@@ -2414,6 +2415,44 @@ TEST(CommandLineTest, LibraryOptions) {
   EXPECT_FALSE(cl::parseCommandLineOptions(C, Bad, StringRef(), &OS));
   EXPECT_EQ(Local, 1);
   EXPECT_EQ(Errs, "prog: bad value\nprog: missing value\n");
+  cl::ResetCommandLineParser();
+}
+
+TEST(CommandLineTest, ParseRegisteredLibraryOptions) {
+  cl::ResetCommandLineParser();
+  cl::SubCommand Sub("sub");
+  StackOption<int> Clash("library-int", cl::sub(Sub));
+  const char *Args[] = {"prog", "sub", "-library-int=3"};
+  EXPECT_TRUE(cl::ParseCommandLineOptions(std::size(Args), Args, "", &nulls()));
+
+  TestLibrary L;
+  cl::addLibraryOptions(L);
+  cl::LibraryOptionsContext C;
+  EXPECT_EQ(toString(C.parse({"-library-int", "7", "--library-flag"})), "");
+  EXPECT_THAT(L.Args,
+              testing::ElementsAre("-library-int", "7", "--library-flag"));
+  EXPECT_EQ(Clash, 3);
+  EXPECT_EQ(Clash.getNumOccurrences(), 1);
+  EXPECT_TRUE(Sub);
+
+#if GTEST_HAS_DEATH_TEST
+  // The tool still diagnoses the conflict even if the index was built above.
+  EXPECT_DEATH(cl::ParseCommandLineOptions(std::size(Args), Args),
+               "Option 'library-int' registered more than once");
+#endif
+  cl::ResetCommandLineParser();
+}
+
+TEST(CommandLineTest, DuplicateRegisteredLibraryOptions) {
+  cl::ResetCommandLineParser();
+  TestLibrary A, B;
+  cl::addLibraryOptions(A);
+  cl::addLibraryOptions(B);
+  cl::LibraryOptionsContext C;
+  EXPECT_THAT(toString(C.parse("-library-flag")),
+              testing::HasSubstr("registered more than once"));
+  EXPECT_TRUE(A.Args.empty());
+  EXPECT_TRUE(B.Args.empty());
   cl::ResetCommandLineParser();
 }
 
