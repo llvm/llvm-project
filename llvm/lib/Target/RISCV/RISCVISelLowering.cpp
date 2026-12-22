@@ -30662,40 +30662,28 @@ void RISCVTargetLowering::validateCCReservedRegs(
 // Check if the result of the node is only used as a return value, as
 // otherwise we can't perform a tail-call.
 bool RISCVTargetLowering::isUsedByReturnOnly(SDNode *N, SDValue &Chain) const {
-  if (N->getNumValues() != 1)
-    return false;
-  if (!N->hasNUsesOfValue(1, 0))
-    return false;
+  ReturnOnlyInfo Info;
+  Info.RetOpcode = RISCVISD::RET_GLUE;
+  Info.LongVT = Subtarget.getXLenVT();
 
-  SDNode *Copy = *N->user_begin();
-
-  if (Copy->getOpcode() == ISD::BITCAST) {
-    return isUsedByReturnOnly(Copy, Chain);
+  // Only peel bitcasts when the ABI returns the FP value in GPRs.
+  RISCVABI::ABI ABI = Subtarget.getTargetABI();
+  Info.AllowBitcast =
+      RISCVABI::isSoftFP(ABI) ||
+      (RISCVABI::isSingleFP(ABI) && N->getValueType(0) == MVT::f64);
+  if (Subtarget.is64Bit()) {
+    if (RISCVABI::isSoftFP(ABI))
+      Info.BitcastOpcode = RISCVISD::FMV_X_ANYEXTW_RV64;
+    Info.AnyExtFrom = MVT::i32;
+    Info.AnyExtTo = MVT::i64;
+  } else {
+    if (!RISCVABI::isDoubleFP(ABI))
+      Info.SplitOpcode = RISCVISD::SplitF64;
+    Info.FirstReg = RISCV::X10;
+    Info.SecondReg = RISCV::X11;
+    Info.IsBigEndian = !Subtarget.isLittleEndian();
   }
-
-  // TODO: Handle additional opcodes in order to support tail-calling libcalls
-  // with soft float ABIs.
-  if (Copy->getOpcode() != ISD::CopyToReg) {
-    return false;
-  }
-
-  // If the ISD::CopyToReg has a glue operand, we conservatively assume it
-  // isn't safe to perform a tail call.
-  if (Copy->getOperand(Copy->getNumOperands() - 1).getValueType() == MVT::Glue)
-    return false;
-
-  // The copy must be used by a RISCVISD::RET_GLUE, and nothing else.
-  bool HasRet = false;
-  for (SDNode *Node : Copy->users()) {
-    if (Node->getOpcode() != RISCVISD::RET_GLUE)
-      return false;
-    HasRet = true;
-  }
-  if (!HasRet)
-    return false;
-
-  Chain = Copy->getOperand(0);
-  return true;
+  return isUsedByReturnOnlyImpl(N, Chain, Info);
 }
 
 bool RISCVTargetLowering::mayBeEmittedAsTailCall(const CallInst *CI) const {

@@ -115,10 +115,9 @@ define i32 @test_add_and_fptosi() nounwind {
 ; RV64I-NEXT:    ld a2, %lo(y)(a3)
 ; RV64I-NEXT:    ld a3, %lo(y+8)(a3)
 ; RV64I-NEXT:    call __addtf3
-; RV64I-NEXT:    call __fixtfsi
 ; RV64I-NEXT:    ld ra, 8(sp) # 8-byte Folded Reload
 ; RV64I-NEXT:    addi sp, sp, 16
-; RV64I-NEXT:    ret
+; RV64I-NEXT:    tail __fixtfsi
   %1 = load fp128, ptr @x, align 16
   %2 = load fp128, ptr @y, align 16
   %3 = fadd fp128 %1, %2

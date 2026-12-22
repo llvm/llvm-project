@@ -12599,33 +12599,22 @@ bool LoongArchTargetLowering::mayBeEmittedAsTailCall(const CallInst *CI) const {
 // we can't perform a tail-call.
 bool LoongArchTargetLowering::isUsedByReturnOnly(SDNode *N,
                                                  SDValue &Chain) const {
-  if (N->getNumValues() != 1)
-    return false;
-  if (!N->hasNUsesOfValue(1, 0))
-    return false;
-
-  SDNode *Copy = *N->user_begin();
-  if (Copy->getOpcode() != ISD::CopyToReg)
-    return false;
-
-  // If the ISD::CopyToReg has a glue operand, we conservatively assume it
-  // isn't safe to perform a tail call.
-  if (Copy->getGluedNode())
-    return false;
-
-  // The copy must be used by a LoongArchISD::RET, and nothing else.
-  bool HasRet = false;
-  for (SDNode *Node : Copy->users()) {
-    if (Node->getOpcode() != LoongArchISD::RET)
-      return false;
-    HasRet = true;
+  ReturnOnlyInfo Info;
+  Info.RetOpcode = LoongArchISD::RET;
+  Info.LongVT = Subtarget.getGRLenVT();
+  Info.AllowBitcast = Subtarget.isSoftFPABI();
+  if (Subtarget.is64Bit()) {
+    Info.AnyExtFrom = MVT::i32;
+    Info.AnyExtTo = MVT::i64;
+    if (Subtarget.isSoftFPABI())
+      Info.BitcastOpcode = LoongArchISD::MOVFR2GR_S_LA64;
+  } else {
+    Info.FirstReg = LoongArch::R4;
+    Info.SecondReg = LoongArch::R5;
+    if (Subtarget.isSoftFPABI())
+      Info.SplitOpcode = LoongArchISD::SPLIT_PAIR_F64;
   }
-
-  if (!HasRet)
-    return false;
-
-  Chain = Copy->getOperand(0);
-  return true;
+  return isUsedByReturnOnlyImpl(N, Chain, Info);
 }
 
 // Check whether the call is eligible for tail call optimization.

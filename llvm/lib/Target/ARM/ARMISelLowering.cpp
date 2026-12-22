@@ -3147,75 +3147,16 @@ ARMTargetLowering::LowerReturn(SDValue Chain, CallingConv::ID CallConv,
 }
 
 bool ARMTargetLowering::isUsedByReturnOnly(SDNode *N, SDValue &Chain) const {
-  if (N->getNumValues() != 1)
-    return false;
-  if (!N->hasNUsesOfValue(1, 0))
-    return false;
-
-  SDValue TCChain = Chain;
-  SDNode *Copy = *N->user_begin();
-  if (Copy->getOpcode() == ISD::CopyToReg) {
-    // If the copy has a glue operand, we conservatively assume it isn't safe to
-    // perform a tail call.
-    if (Copy->getOperand(Copy->getNumOperands()-1).getValueType() == MVT::Glue)
-      return false;
-    TCChain = Copy->getOperand(0);
-  } else if (Copy->getOpcode() == ARMISD::VMOVRRD) {
-    SDNode *VMov = Copy;
-    // f64 returned in a pair of GPRs.
-    SmallPtrSet<SDNode*, 2> Copies;
-    for (SDNode *U : VMov->users()) {
-      if (U->getOpcode() != ISD::CopyToReg)
-        return false;
-      Copies.insert(U);
-    }
-    if (Copies.size() > 2)
-      return false;
-
-    for (SDNode *U : VMov->users()) {
-      SDValue UseChain = U->getOperand(0);
-      if (Copies.count(UseChain.getNode()))
-        // Second CopyToReg
-        Copy = U;
-      else {
-        // We are at the top of this chain.
-        // If the copy has a glue operand, we conservatively assume it
-        // isn't safe to perform a tail call.
-        if (U->getOperand(U->getNumOperands() - 1).getValueType() == MVT::Glue)
-          return false;
-        // First CopyToReg
-        TCChain = UseChain;
-      }
-    }
-  } else if (Copy->getOpcode() == ISD::BITCAST) {
-    // f32 returned in a single GPR.
-    if (!Copy->hasOneUse())
-      return false;
-    Copy = *Copy->user_begin();
-    if (Copy->getOpcode() != ISD::CopyToReg || !Copy->hasNUsesOfValue(1, 0))
-      return false;
-    // If the copy has a glue operand, we conservatively assume it isn't safe to
-    // perform a tail call.
-    if (Copy->getOperand(Copy->getNumOperands()-1).getValueType() == MVT::Glue)
-      return false;
-    TCChain = Copy->getOperand(0);
-  } else {
-    return false;
-  }
-
-  bool HasRet = false;
-  for (const SDNode *U : Copy->users()) {
-    if (U->getOpcode() != ARMISD::RET_GLUE &&
-        U->getOpcode() != ARMISD::INTRET_GLUE)
-      return false;
-    HasRet = true;
-  }
-
-  if (!HasRet)
-    return false;
-
-  Chain = TCChain;
-  return true;
+  ReturnOnlyInfo Info;
+  Info.RetOpcode = ARMISD::RET_GLUE;
+  Info.AltRetOpcode = ARMISD::INTRET_GLUE;
+  Info.LongVT = MVT::i32;
+  Info.AllowBitcast = true;
+  Info.SplitOpcode = ARMISD::VMOVRRD;
+  Info.FirstReg = ARM::R0;
+  Info.SecondReg = ARM::R1;
+  Info.IsBigEndian = !Subtarget->isLittle();
+  return isUsedByReturnOnlyImpl(N, Chain, Info);
 }
 
 bool ARMTargetLowering::mayBeEmittedAsTailCall(const CallInst *CI) const {

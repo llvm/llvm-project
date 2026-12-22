@@ -7,13 +7,8 @@
 define float @f1(float %0, float %1, float %2) #0 {
 ; NOFMA-LABEL: f1:
 ; NOFMA:       # %bb.0: # %entry
-; NOFMA-NEXT:    pushq %rax
-; NOFMA-NEXT:    .cfi_def_cfa_offset 16
 ; NOFMA-NEXT:    xorps {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0
-; NOFMA-NEXT:    callq fmaf@PLT
-; NOFMA-NEXT:    popq %rax
-; NOFMA-NEXT:    .cfi_def_cfa_offset 8
-; NOFMA-NEXT:    retq
+; NOFMA-NEXT:    jmp fmaf@PLT # TAILCALL
 ;
 ; FMA-LABEL: f1:
 ; FMA:       # %bb.0: # %entry
@@ -35,13 +30,8 @@ entry:
 define double @f2(double %0, double %1, double %2) #0 {
 ; NOFMA-LABEL: f2:
 ; NOFMA:       # %bb.0: # %entry
-; NOFMA-NEXT:    pushq %rax
-; NOFMA-NEXT:    .cfi_def_cfa_offset 16
 ; NOFMA-NEXT:    xorps {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0
-; NOFMA-NEXT:    callq fma@PLT
-; NOFMA-NEXT:    popq %rax
-; NOFMA-NEXT:    .cfi_def_cfa_offset 8
-; NOFMA-NEXT:    retq
+; NOFMA-NEXT:    jmp fma@PLT # TAILCALL
 ;
 ; FMA-LABEL: f2:
 ; FMA:       # %bb.0: # %entry
@@ -63,13 +53,8 @@ entry:
 define float @f3(float %0, float %1, float %2) #0 {
 ; NOFMA-LABEL: f3:
 ; NOFMA:       # %bb.0: # %entry
-; NOFMA-NEXT:    pushq %rax
-; NOFMA-NEXT:    .cfi_def_cfa_offset 16
 ; NOFMA-NEXT:    xorps {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm2
-; NOFMA-NEXT:    callq fmaf@PLT
-; NOFMA-NEXT:    popq %rax
-; NOFMA-NEXT:    .cfi_def_cfa_offset 8
-; NOFMA-NEXT:    retq
+; NOFMA-NEXT:    jmp fmaf@PLT # TAILCALL
 ;
 ; FMA-LABEL: f3:
 ; FMA:       # %bb.0: # %entry
@@ -91,13 +76,8 @@ entry:
 define double @f4(double %0, double %1, double %2) #0 {
 ; NOFMA-LABEL: f4:
 ; NOFMA:       # %bb.0: # %entry
-; NOFMA-NEXT:    pushq %rax
-; NOFMA-NEXT:    .cfi_def_cfa_offset 16
 ; NOFMA-NEXT:    xorps {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm2
-; NOFMA-NEXT:    callq fma@PLT
-; NOFMA-NEXT:    popq %rax
-; NOFMA-NEXT:    .cfi_def_cfa_offset 8
-; NOFMA-NEXT:    retq
+; NOFMA-NEXT:    jmp fma@PLT # TAILCALL
 ;
 ; FMA-LABEL: f4:
 ; FMA:       # %bb.0: # %entry
@@ -119,15 +99,10 @@ entry:
 define float @f5(float %0, float %1, float %2) #0 {
 ; NOFMA-LABEL: f5:
 ; NOFMA:       # %bb.0: # %entry
-; NOFMA-NEXT:    pushq %rax
-; NOFMA-NEXT:    .cfi_def_cfa_offset 16
 ; NOFMA-NEXT:    movaps {{.*#+}} xmm3 = [-0.0E+0,-0.0E+0,-0.0E+0,-0.0E+0]
 ; NOFMA-NEXT:    xorps %xmm3, %xmm0
 ; NOFMA-NEXT:    xorps %xmm3, %xmm2
-; NOFMA-NEXT:    callq fmaf@PLT
-; NOFMA-NEXT:    popq %rax
-; NOFMA-NEXT:    .cfi_def_cfa_offset 8
-; NOFMA-NEXT:    retq
+; NOFMA-NEXT:    jmp fmaf@PLT # TAILCALL
 ;
 ; FMA-LABEL: f5:
 ; FMA:       # %bb.0: # %entry
@@ -150,15 +125,10 @@ entry:
 define double @f6(double %0, double %1, double %2) #0 {
 ; NOFMA-LABEL: f6:
 ; NOFMA:       # %bb.0: # %entry
-; NOFMA-NEXT:    pushq %rax
-; NOFMA-NEXT:    .cfi_def_cfa_offset 16
 ; NOFMA-NEXT:    movaps {{.*#+}} xmm3 = [-0.0E+0,-0.0E+0]
 ; NOFMA-NEXT:    xorps %xmm3, %xmm0
 ; NOFMA-NEXT:    xorps %xmm3, %xmm2
-; NOFMA-NEXT:    callq fma@PLT
-; NOFMA-NEXT:    popq %rax
-; NOFMA-NEXT:    .cfi_def_cfa_offset 8
-; NOFMA-NEXT:    retq
+; NOFMA-NEXT:    jmp fma@PLT # TAILCALL
 ;
 ; FMA-LABEL: f6:
 ; FMA:       # %bb.0: # %entry
@@ -449,15 +419,10 @@ entry:
 define float @f17() #0 {
 ; NOFMA-LABEL: f17:
 ; NOFMA:       # %bb.0: # %entry
-; NOFMA-NEXT:    pushq %rax
-; NOFMA-NEXT:    .cfi_def_cfa_offset 16
 ; NOFMA-NEXT:    movss {{.*#+}} xmm0 = [3.5E+0,0.0E+0,0.0E+0,0.0E+0]
 ; NOFMA-NEXT:    movaps %xmm0, %xmm1
 ; NOFMA-NEXT:    movaps %xmm0, %xmm2
-; NOFMA-NEXT:    callq fmaf@PLT
-; NOFMA-NEXT:    popq %rax
-; NOFMA-NEXT:    .cfi_def_cfa_offset 8
-; NOFMA-NEXT:    retq
+; NOFMA-NEXT:    jmp fmaf@PLT # TAILCALL
 ;
 ; FMA-LABEL: f17:
 ; FMA:       # %bb.0: # %entry
@@ -485,15 +450,10 @@ entry:
 define double @f18() #0 {
 ; NOFMA-LABEL: f18:
 ; NOFMA:       # %bb.0: # %entry
-; NOFMA-NEXT:    pushq %rax
-; NOFMA-NEXT:    .cfi_def_cfa_offset 16
 ; NOFMA-NEXT:    movsd {{.*#+}} xmm0 = [4.2100000000000001E+1,0.0E+0]
 ; NOFMA-NEXT:    movaps %xmm0, %xmm1
 ; NOFMA-NEXT:    movaps %xmm0, %xmm2
-; NOFMA-NEXT:    callq fma@PLT
-; NOFMA-NEXT:    popq %rax
-; NOFMA-NEXT:    .cfi_def_cfa_offset 8
-; NOFMA-NEXT:    retq
+; NOFMA-NEXT:    jmp fma@PLT # TAILCALL
 ;
 ; FMA-LABEL: f18:
 ; FMA:       # %bb.0: # %entry

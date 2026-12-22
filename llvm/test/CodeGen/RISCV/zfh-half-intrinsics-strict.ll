@@ -619,13 +619,8 @@ define iXLen @lround_f16(half %a) nounwind strictfp {
 define i64 @llrint_f16(half %a) nounwind strictfp {
 ; RV32IZFH-LABEL: llrint_f16:
 ; RV32IZFH:       # %bb.0:
-; RV32IZFH-NEXT:    addi sp, sp, -16
-; RV32IZFH-NEXT:    sw ra, 12(sp) # 4-byte Folded Spill
 ; RV32IZFH-NEXT:    fcvt.s.h fa0, fa0
-; RV32IZFH-NEXT:    call llrintf
-; RV32IZFH-NEXT:    lw ra, 12(sp) # 4-byte Folded Reload
-; RV32IZFH-NEXT:    addi sp, sp, 16
-; RV32IZFH-NEXT:    ret
+; RV32IZFH-NEXT:    tail llrintf
 ;
 ; RV64IZFH-LABEL: llrint_f16:
 ; RV64IZFH:       # %bb.0:
@@ -634,13 +629,8 @@ define i64 @llrint_f16(half %a) nounwind strictfp {
 ;
 ; RV32IZHINX-LABEL: llrint_f16:
 ; RV32IZHINX:       # %bb.0:
-; RV32IZHINX-NEXT:    addi sp, sp, -16
-; RV32IZHINX-NEXT:    sw ra, 12(sp) # 4-byte Folded Spill
 ; RV32IZHINX-NEXT:    fcvt.s.h a0, a0
-; RV32IZHINX-NEXT:    call llrintf
-; RV32IZHINX-NEXT:    lw ra, 12(sp) # 4-byte Folded Reload
-; RV32IZHINX-NEXT:    addi sp, sp, 16
-; RV32IZHINX-NEXT:    ret
+; RV32IZHINX-NEXT:    tail llrintf
 ;
 ; RV64IZHINX-LABEL: llrint_f16:
 ; RV64IZHINX:       # %bb.0:
@@ -649,13 +639,8 @@ define i64 @llrint_f16(half %a) nounwind strictfp {
 ;
 ; RV32IZDINXZHINX-LABEL: llrint_f16:
 ; RV32IZDINXZHINX:       # %bb.0:
-; RV32IZDINXZHINX-NEXT:    addi sp, sp, -16
-; RV32IZDINXZHINX-NEXT:    sw ra, 12(sp) # 4-byte Folded Spill
 ; RV32IZDINXZHINX-NEXT:    fcvt.s.h a0, a0
-; RV32IZDINXZHINX-NEXT:    call llrintf
-; RV32IZDINXZHINX-NEXT:    lw ra, 12(sp) # 4-byte Folded Reload
-; RV32IZDINXZHINX-NEXT:    addi sp, sp, 16
-; RV32IZDINXZHINX-NEXT:    ret
+; RV32IZDINXZHINX-NEXT:    tail llrintf
 ;
 ; RV64IZDINXZHINX-LABEL: llrint_f16:
 ; RV64IZDINXZHINX:       # %bb.0:
@@ -668,13 +653,8 @@ define i64 @llrint_f16(half %a) nounwind strictfp {
 define i64 @llround_f16(half %a) nounwind strictfp {
 ; RV32IZFH-LABEL: llround_f16:
 ; RV32IZFH:       # %bb.0:
-; RV32IZFH-NEXT:    addi sp, sp, -16
-; RV32IZFH-NEXT:    sw ra, 12(sp) # 4-byte Folded Spill
 ; RV32IZFH-NEXT:    fcvt.s.h fa0, fa0
-; RV32IZFH-NEXT:    call llroundf
-; RV32IZFH-NEXT:    lw ra, 12(sp) # 4-byte Folded Reload
-; RV32IZFH-NEXT:    addi sp, sp, 16
-; RV32IZFH-NEXT:    ret
+; RV32IZFH-NEXT:    tail llroundf
 ;
 ; RV64IZFH-LABEL: llround_f16:
 ; RV64IZFH:       # %bb.0:
@@ -683,13 +663,8 @@ define i64 @llround_f16(half %a) nounwind strictfp {
 ;
 ; RV32IZHINX-LABEL: llround_f16:
 ; RV32IZHINX:       # %bb.0:
-; RV32IZHINX-NEXT:    addi sp, sp, -16
-; RV32IZHINX-NEXT:    sw ra, 12(sp) # 4-byte Folded Spill
 ; RV32IZHINX-NEXT:    fcvt.s.h a0, a0
-; RV32IZHINX-NEXT:    call llroundf
-; RV32IZHINX-NEXT:    lw ra, 12(sp) # 4-byte Folded Reload
-; RV32IZHINX-NEXT:    addi sp, sp, 16
-; RV32IZHINX-NEXT:    ret
+; RV32IZHINX-NEXT:    tail llroundf
 ;
 ; RV64IZHINX-LABEL: llround_f16:
 ; RV64IZHINX:       # %bb.0:
@@ -698,13 +673,8 @@ define i64 @llround_f16(half %a) nounwind strictfp {
 ;
 ; RV32IZDINXZHINX-LABEL: llround_f16:
 ; RV32IZDINXZHINX:       # %bb.0:
-; RV32IZDINXZHINX-NEXT:    addi sp, sp, -16
-; RV32IZDINXZHINX-NEXT:    sw ra, 12(sp) # 4-byte Folded Spill
 ; RV32IZDINXZHINX-NEXT:    fcvt.s.h a0, a0
-; RV32IZDINXZHINX-NEXT:    call llroundf
-; RV32IZDINXZHINX-NEXT:    lw ra, 12(sp) # 4-byte Folded Reload
-; RV32IZDINXZHINX-NEXT:    addi sp, sp, 16
-; RV32IZDINXZHINX-NEXT:    ret
+; RV32IZDINXZHINX-NEXT:    tail llroundf
 ;
 ; RV64IZDINXZHINX-LABEL: llround_f16:
 ; RV64IZDINXZHINX:       # %bb.0:

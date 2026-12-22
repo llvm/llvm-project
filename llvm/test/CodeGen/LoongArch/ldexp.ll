@@ -515,21 +515,11 @@ define <2 x float> @ldexp_v2f32_v2i32(<2 x float> %x, <2 x i32> %n) nounwind {
 define float @ldexp_strict_f32_i32(float %x, i32 %n) nounwind strictfp {
 ; LA32F-LABEL: ldexp_strict_f32_i32:
 ; LA32F:       # %bb.0:
-; LA32F-NEXT:    addi.w $sp, $sp, -16
-; LA32F-NEXT:    st.w $ra, $sp, 12 # 4-byte Folded Spill
-; LA32F-NEXT:    bl ldexpf
-; LA32F-NEXT:    ld.w $ra, $sp, 12 # 4-byte Folded Reload
-; LA32F-NEXT:    addi.w $sp, $sp, 16
-; LA32F-NEXT:    ret
+; LA32F-NEXT:    b ldexpf
 ;
 ; LA32D-LABEL: ldexp_strict_f32_i32:
 ; LA32D:       # %bb.0:
-; LA32D-NEXT:    addi.w $sp, $sp, -16
-; LA32D-NEXT:    st.w $ra, $sp, 12 # 4-byte Folded Spill
-; LA32D-NEXT:    bl ldexpf
-; LA32D-NEXT:    ld.w $ra, $sp, 12 # 4-byte Folded Reload
-; LA32D-NEXT:    addi.w $sp, $sp, 16
-; LA32D-NEXT:    ret
+; LA32D-NEXT:    b ldexpf
 ;
 ; LA64F-LABEL: ldexp_strict_f32_i32:
 ; LA64F:       # %bb.0:

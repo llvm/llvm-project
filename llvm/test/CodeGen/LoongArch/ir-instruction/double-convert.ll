@@ -146,12 +146,7 @@ define i32 @convert_double_to_u32(double %a) nounwind {
 define i64 @convert_double_to_i64(double %a) nounwind {
 ; LA32-LABEL: convert_double_to_i64:
 ; LA32:       # %bb.0:
-; LA32-NEXT:    addi.w $sp, $sp, -16
-; LA32-NEXT:    st.w $ra, $sp, 12 # 4-byte Folded Spill
-; LA32-NEXT:    bl __fixdfdi
-; LA32-NEXT:    ld.w $ra, $sp, 12 # 4-byte Folded Reload
-; LA32-NEXT:    addi.w $sp, $sp, 16
-; LA32-NEXT:    ret
+; LA32-NEXT:    b __fixdfdi
 ;
 ; LA64-LABEL: convert_double_to_i64:
 ; LA64:       # %bb.0:
@@ -165,12 +160,7 @@ define i64 @convert_double_to_i64(double %a) nounwind {
 define i64 @convert_double_to_u64(double %a) nounwind {
 ; LA32-LABEL: convert_double_to_u64:
 ; LA32:       # %bb.0:
-; LA32-NEXT:    addi.w $sp, $sp, -16
-; LA32-NEXT:    st.w $ra, $sp, 12 # 4-byte Folded Spill
-; LA32-NEXT:    bl __fixunsdfdi
-; LA32-NEXT:    ld.w $ra, $sp, 12 # 4-byte Folded Reload
-; LA32-NEXT:    addi.w $sp, $sp, 16
-; LA32-NEXT:    ret
+; LA32-NEXT:    b __fixunsdfdi
 ;
 ; LA64-LABEL: convert_double_to_u64:
 ; LA64:       # %bb.0:

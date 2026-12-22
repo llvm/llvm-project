@@ -194,11 +194,7 @@ void DAGTypeLegalizer::PerformExpensiveChecks() {
 bool DAGTypeLegalizer::run() {
   bool Changed = false;
 
-  // Create a dummy node (which is not added to allnodes), that adds a reference
-  // to the root node, preventing it from being deleted, and tracking any
-  // changes of the root.
-  HandleSDNode Dummy(DAG.getRoot());
-  Dummy.setNodeId(Unanalyzed);
+  RootHandle.setNodeId(Unanalyzed);
 
   // The root of the dag may dangle to deleted nodes until the type legalizer is
   // done.  Set it to null to avoid confusion.
@@ -263,7 +259,7 @@ bool DAGTypeLegalizer::run() {
         Changed = true;
         goto NodeDone;
       case TargetLowering::TypeSoftenFloat:
-        SoftenFloatResult(N, i, Dummy.getValue());
+        SoftenFloatResult(N, i);
         Changed = true;
         goto NodeDone;
       case TargetLowering::TypeExpandFloat:
@@ -426,7 +422,7 @@ NodeDone:
     PerformExpensiveChecks();
 
   // If the root changed (e.g. it was a dead load) update the root.
-  DAG.setRoot(Dummy.getValue());
+  DAG.setRoot(RootHandle.getValue());
 
   // Remove dead nodes.  This is important to do for cleanliness but also before
   // the checking loop below.  Implicit folding by the DAG.getNode operators and

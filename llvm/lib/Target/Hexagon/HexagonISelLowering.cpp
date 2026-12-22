@@ -4865,38 +4865,12 @@ bool HexagonTargetLowering::isMaskAndCmp0FoldingBeneficial(
 // otherwise we can't perform a tail-call.
 bool HexagonTargetLowering::isUsedByReturnOnly(SDNode *N,
                                                SDValue &Chain) const {
-  if (N->getNumValues() != 1)
-    return false;
-  if (!N->hasNUsesOfValue(1, 0))
-    return false;
-
-  SDNode *Copy = *N->user_begin();
-
-  if (Copy->getOpcode() == ISD::BITCAST) {
-    return isUsedByReturnOnly(Copy, Chain);
-  }
-
-  if (Copy->getOpcode() != ISD::CopyToReg) {
-    return false;
-  }
-
-  // If the ISD::CopyToReg has a glue operand, we conservatively assume it
-  // isn't safe to perform a tail call.
-  if (Copy->getOperand(Copy->getNumOperands() - 1).getValueType() == MVT::Glue)
-    return false;
-
-  // The copy must be used by a HexagonISD::RET_GLUE, and nothing else.
-  bool HasRet = false;
-  for (SDNode *Node : Copy->users()) {
-    if (Node->getOpcode() != HexagonISD::RET_GLUE)
-      return false;
-    HasRet = true;
-  }
-  if (!HasRet)
-    return false;
-
-  Chain = Copy->getOperand(0);
-  return true;
+  ReturnOnlyInfo Info;
+  Info.RetOpcode = HexagonISD::RET_GLUE;
+  Info.LongVT = MVT::i32;
+  // Floating-point and integer results share R0 or D0.
+  Info.AllowBitcast = true;
+  return isUsedByReturnOnlyImpl(N, Chain, Info);
 }
 
 bool HexagonTargetLowering::hasInlineStackProbe(

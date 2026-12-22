@@ -282,33 +282,9 @@ define i32 @test_lrint_i32_f16_strict(half %x) nounwind strictfp {
 }
 
 define i32 @test_lrint_i32_f32_strict(float %x) nounwind strictfp {
-; X86-NOSSE-LABEL: test_lrint_i32_f32_strict:
-; X86-NOSSE:       # %bb.0:
-; X86-NOSSE-NEXT:    pushl %eax
-; X86-NOSSE-NEXT:    flds {{[0-9]+}}(%esp)
-; X86-NOSSE-NEXT:    fstps (%esp)
-; X86-NOSSE-NEXT:    wait
-; X86-NOSSE-NEXT:    calll lrintf
-; X86-NOSSE-NEXT:    popl %ecx
-; X86-NOSSE-NEXT:    retl
-;
-; X86-SSE2-LABEL: test_lrint_i32_f32_strict:
-; X86-SSE2:       # %bb.0:
-; X86-SSE2-NEXT:    pushl %eax
-; X86-SSE2-NEXT:    movss {{.*#+}} xmm0 = mem[0],zero,zero,zero
-; X86-SSE2-NEXT:    movss %xmm0, (%esp)
-; X86-SSE2-NEXT:    calll lrintf
-; X86-SSE2-NEXT:    popl %ecx
-; X86-SSE2-NEXT:    retl
-;
-; X86-AVX-LABEL: test_lrint_i32_f32_strict:
-; X86-AVX:       # %bb.0:
-; X86-AVX-NEXT:    pushl %eax
-; X86-AVX-NEXT:    vmovss {{.*#+}} xmm0 = mem[0],zero,zero,zero
-; X86-AVX-NEXT:    vmovss %xmm0, (%esp)
-; X86-AVX-NEXT:    calll lrintf
-; X86-AVX-NEXT:    popl %ecx
-; X86-AVX-NEXT:    retl
+; X86-LABEL: test_lrint_i32_f32_strict:
+; X86:       # %bb.0:
+; X86-NEXT:    jmp lrintf # TAILCALL
 ;
 ; X64-LABEL: test_lrint_i32_f32_strict:
 ; X64:       # %bb.0:
@@ -321,33 +297,9 @@ define i32 @test_lrint_i32_f32_strict(float %x) nounwind strictfp {
 }
 
 define i32 @test_lrint_i32_f64_strict(double %x) nounwind strictfp {
-; X86-NOSSE-LABEL: test_lrint_i32_f64_strict:
-; X86-NOSSE:       # %bb.0:
-; X86-NOSSE-NEXT:    subl $8, %esp
-; X86-NOSSE-NEXT:    fldl {{[0-9]+}}(%esp)
-; X86-NOSSE-NEXT:    fstpl (%esp)
-; X86-NOSSE-NEXT:    wait
-; X86-NOSSE-NEXT:    calll lrint
-; X86-NOSSE-NEXT:    addl $8, %esp
-; X86-NOSSE-NEXT:    retl
-;
-; X86-SSE2-LABEL: test_lrint_i32_f64_strict:
-; X86-SSE2:       # %bb.0:
-; X86-SSE2-NEXT:    subl $8, %esp
-; X86-SSE2-NEXT:    movsd {{.*#+}} xmm0 = mem[0],zero
-; X86-SSE2-NEXT:    movsd %xmm0, (%esp)
-; X86-SSE2-NEXT:    calll lrint
-; X86-SSE2-NEXT:    addl $8, %esp
-; X86-SSE2-NEXT:    retl
-;
-; X86-AVX-LABEL: test_lrint_i32_f64_strict:
-; X86-AVX:       # %bb.0:
-; X86-AVX-NEXT:    subl $8, %esp
-; X86-AVX-NEXT:    vmovsd {{.*#+}} xmm0 = mem[0],zero
-; X86-AVX-NEXT:    vmovsd %xmm0, (%esp)
-; X86-AVX-NEXT:    calll lrint
-; X86-AVX-NEXT:    addl $8, %esp
-; X86-AVX-NEXT:    retl
+; X86-LABEL: test_lrint_i32_f64_strict:
+; X86:       # %bb.0:
+; X86-NEXT:    jmp lrint # TAILCALL
 ;
 ; X64-LABEL: test_lrint_i32_f64_strict:
 ; X64:       # %bb.0:
@@ -362,13 +314,7 @@ define i32 @test_lrint_i32_f64_strict(double %x) nounwind strictfp {
 define i32 @test_lrint_i32_f80_strict(x86_fp80 %x) nounwind strictfp {
 ; X86-LABEL: test_lrint_i32_f80_strict:
 ; X86:       # %bb.0:
-; X86-NEXT:    subl $12, %esp
-; X86-NEXT:    fldt {{[0-9]+}}(%esp)
-; X86-NEXT:    fstpt (%esp)
-; X86-NEXT:    wait
-; X86-NEXT:    calll lrintl
-; X86-NEXT:    addl $12, %esp
-; X86-NEXT:    retl
+; X86-NEXT:    jmp lrintl # TAILCALL
 ;
 ; X64-LABEL: test_lrint_i32_f80_strict:
 ; X64:       # %bb.0:

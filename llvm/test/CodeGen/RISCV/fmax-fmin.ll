@@ -9,12 +9,7 @@ define float @maxnum_f32(float %x, float %y) nounwind {
 ;
 ; R64-LABEL: maxnum_f32:
 ; R64:       # %bb.0:
-; R64-NEXT:    addi sp, sp, -16
-; R64-NEXT:    sd ra, 8(sp) # 8-byte Folded Spill
-; R64-NEXT:    call fmaxf
-; R64-NEXT:    ld ra, 8(sp) # 8-byte Folded Reload
-; R64-NEXT:    addi sp, sp, 16
-; R64-NEXT:    ret
+; R64-NEXT:    tail fmaxf
   %r = call float @llvm.maxnum.f32(float %x, float %y)
   ret float %r
 }
@@ -66,12 +61,7 @@ define float @maxnum_f32_fast(float %x, float %y) nounwind {
 define double @maxnum_f64(double %x, double %y) nounwind {
 ; R32-LABEL: maxnum_f64:
 ; R32:       # %bb.0:
-; R32-NEXT:    addi sp, sp, -16
-; R32-NEXT:    sw ra, 12(sp) # 4-byte Folded Spill
-; R32-NEXT:    call fmax
-; R32-NEXT:    lw ra, 12(sp) # 4-byte Folded Reload
-; R32-NEXT:    addi sp, sp, 16
-; R32-NEXT:    ret
+; R32-NEXT:    tail fmax
 ;
 ; R64-LABEL: maxnum_f64:
 ; R64:       # %bb.0:
@@ -148,12 +138,7 @@ define float @minnum_f32(float %x, float %y) nounwind {
 ;
 ; R64-LABEL: minnum_f32:
 ; R64:       # %bb.0:
-; R64-NEXT:    addi sp, sp, -16
-; R64-NEXT:    sd ra, 8(sp) # 8-byte Folded Spill
-; R64-NEXT:    call fminf
-; R64-NEXT:    ld ra, 8(sp) # 8-byte Folded Reload
-; R64-NEXT:    addi sp, sp, 16
-; R64-NEXT:    ret
+; R64-NEXT:    tail fminf
   %r = call float @llvm.minnum.f32(float %x, float %y)
   ret float %r
 }
@@ -205,12 +190,7 @@ define float @minnum_f32_nnan(float %x, float %y) nounwind {
 define double @minnum_f64(double %x, double %y) nounwind {
 ; R32-LABEL: minnum_f64:
 ; R32:       # %bb.0:
-; R32-NEXT:    addi sp, sp, -16
-; R32-NEXT:    sw ra, 12(sp) # 4-byte Folded Spill
-; R32-NEXT:    call fmin
-; R32-NEXT:    lw ra, 12(sp) # 4-byte Folded Reload
-; R32-NEXT:    addi sp, sp, 16
-; R32-NEXT:    ret
+; R32-NEXT:    tail fmin
 ;
 ; R64-LABEL: minnum_f64:
 ; R64:       # %bb.0:
@@ -285,17 +265,9 @@ define double @minnum_f64_fast(double %x, double %y) nounwind {
 define double @minnum_f64_after_store(double %x, double %y, ptr %p) nounwind {
 ; R32-LABEL: minnum_f64_after_store:
 ; R32:       # %bb.0:
-; R32-NEXT:    addi sp, sp, -16
-; R32-NEXT:    sw ra, 12(sp) # 4-byte Folded Spill
-; R32-NEXT:    sw s0, 8(sp) # 4-byte Folded Spill
-; R32-NEXT:    mv s0, a4
-; R32-NEXT:    call fmin
-; R32-NEXT:    li a2, 42
-; R32-NEXT:    sw a2, 0(s0)
-; R32-NEXT:    lw ra, 12(sp) # 4-byte Folded Reload
-; R32-NEXT:    lw s0, 8(sp) # 4-byte Folded Reload
-; R32-NEXT:    addi sp, sp, 16
-; R32-NEXT:    ret
+; R32-NEXT:    li a5, 42
+; R32-NEXT:    sw a5, 0(a4)
+; R32-NEXT:    tail fmin
 ;
 ; R64-LABEL: minnum_f64_after_store:
 ; R64:       # %bb.0:
@@ -360,21 +332,11 @@ define double @maxnum_f64_disable_tail_calls(double %x, double %y) nounwind "dis
 define float @strict_minnum_f32(float %x, float %y) nounwind strictfp {
 ; R32-LABEL: strict_minnum_f32:
 ; R32:       # %bb.0:
-; R32-NEXT:    addi sp, sp, -16
-; R32-NEXT:    sw ra, 12(sp) # 4-byte Folded Spill
-; R32-NEXT:    call fminf
-; R32-NEXT:    lw ra, 12(sp) # 4-byte Folded Reload
-; R32-NEXT:    addi sp, sp, 16
-; R32-NEXT:    ret
+; R32-NEXT:    tail fminf
 ;
 ; R64-LABEL: strict_minnum_f32:
 ; R64:       # %bb.0:
-; R64-NEXT:    addi sp, sp, -16
-; R64-NEXT:    sd ra, 8(sp) # 8-byte Folded Spill
-; R64-NEXT:    call fminf
-; R64-NEXT:    ld ra, 8(sp) # 8-byte Folded Reload
-; R64-NEXT:    addi sp, sp, 16
-; R64-NEXT:    ret
+; R64-NEXT:    tail fminf
   %r = call float @llvm.experimental.constrained.minnum.f32(float %x, float %y, metadata !"fpexcept.strict") strictfp
   ret float %r
 }
@@ -382,25 +344,15 @@ define float @strict_minnum_f32(float %x, float %y) nounwind strictfp {
 define double @strict_minnum_f64_after_store(double %x, double %y, ptr %p) nounwind strictfp {
 ; R32-LABEL: strict_minnum_f64_after_store:
 ; R32:       # %bb.0:
-; R32-NEXT:    addi sp, sp, -16
-; R32-NEXT:    sw ra, 12(sp) # 4-byte Folded Spill
 ; R32-NEXT:    li a5, 42
 ; R32-NEXT:    sw a5, 0(a4)
-; R32-NEXT:    call fmin
-; R32-NEXT:    lw ra, 12(sp) # 4-byte Folded Reload
-; R32-NEXT:    addi sp, sp, 16
-; R32-NEXT:    ret
+; R32-NEXT:    tail fmin
 ;
 ; R64-LABEL: strict_minnum_f64_after_store:
 ; R64:       # %bb.0:
-; R64-NEXT:    addi sp, sp, -16
-; R64-NEXT:    sd ra, 8(sp) # 8-byte Folded Spill
 ; R64-NEXT:    li a3, 42
 ; R64-NEXT:    sw a3, 0(a2)
-; R64-NEXT:    call fmin
-; R64-NEXT:    ld ra, 8(sp) # 8-byte Folded Reload
-; R64-NEXT:    addi sp, sp, 16
-; R64-NEXT:    ret
+; R64-NEXT:    tail fmin
   store volatile i32 42, ptr %p, align 4
   %r = call double @llvm.experimental.constrained.minnum.f64(double %x, double %y, metadata !"fpexcept.strict") strictfp
   ret double %r

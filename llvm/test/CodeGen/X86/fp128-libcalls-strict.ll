@@ -33,17 +33,11 @@ define fp128 @add(fp128 %x, fp128 %y) nounwind strictfp {
 ;
 ; ANDROID-LABEL: add:
 ; ANDROID:       # %bb.0: # %entry
-; ANDROID-NEXT:    pushq %rax
-; ANDROID-NEXT:    callq __addtf3@PLT
-; ANDROID-NEXT:    popq %rax
-; ANDROID-NEXT:    retq
+; ANDROID-NEXT:    jmp __addtf3@PLT # TAILCALL
 ;
 ; GNU-LABEL: add:
 ; GNU:       # %bb.0: # %entry
-; GNU-NEXT:    pushq %rax
-; GNU-NEXT:    callq __addtf3@PLT
-; GNU-NEXT:    popq %rax
-; GNU-NEXT:    retq
+; GNU-NEXT:    jmp __addtf3@PLT # TAILCALL
 ;
 ; X86-LABEL: add:
 ; X86:       # %bb.0: # %entry
@@ -162,17 +156,11 @@ define fp128 @sub(fp128 %x, fp128 %y) nounwind strictfp {
 ;
 ; ANDROID-LABEL: sub:
 ; ANDROID:       # %bb.0: # %entry
-; ANDROID-NEXT:    pushq %rax
-; ANDROID-NEXT:    callq __subtf3@PLT
-; ANDROID-NEXT:    popq %rax
-; ANDROID-NEXT:    retq
+; ANDROID-NEXT:    jmp __subtf3@PLT # TAILCALL
 ;
 ; GNU-LABEL: sub:
 ; GNU:       # %bb.0: # %entry
-; GNU-NEXT:    pushq %rax
-; GNU-NEXT:    callq __subtf3@PLT
-; GNU-NEXT:    popq %rax
-; GNU-NEXT:    retq
+; GNU-NEXT:    jmp __subtf3@PLT # TAILCALL
 ;
 ; X86-LABEL: sub:
 ; X86:       # %bb.0: # %entry
@@ -291,17 +279,11 @@ define fp128 @mul(fp128 %x, fp128 %y) nounwind strictfp {
 ;
 ; ANDROID-LABEL: mul:
 ; ANDROID:       # %bb.0: # %entry
-; ANDROID-NEXT:    pushq %rax
-; ANDROID-NEXT:    callq __multf3@PLT
-; ANDROID-NEXT:    popq %rax
-; ANDROID-NEXT:    retq
+; ANDROID-NEXT:    jmp __multf3@PLT # TAILCALL
 ;
 ; GNU-LABEL: mul:
 ; GNU:       # %bb.0: # %entry
-; GNU-NEXT:    pushq %rax
-; GNU-NEXT:    callq __multf3@PLT
-; GNU-NEXT:    popq %rax
-; GNU-NEXT:    retq
+; GNU-NEXT:    jmp __multf3@PLT # TAILCALL
 ;
 ; X86-LABEL: mul:
 ; X86:       # %bb.0: # %entry
@@ -420,17 +402,11 @@ define fp128 @div(fp128 %x, fp128 %y) nounwind strictfp {
 ;
 ; ANDROID-LABEL: div:
 ; ANDROID:       # %bb.0: # %entry
-; ANDROID-NEXT:    pushq %rax
-; ANDROID-NEXT:    callq __divtf3@PLT
-; ANDROID-NEXT:    popq %rax
-; ANDROID-NEXT:    retq
+; ANDROID-NEXT:    jmp __divtf3@PLT # TAILCALL
 ;
 ; GNU-LABEL: div:
 ; GNU:       # %bb.0: # %entry
-; GNU-NEXT:    pushq %rax
-; GNU-NEXT:    callq __divtf3@PLT
-; GNU-NEXT:    popq %rax
-; GNU-NEXT:    retq
+; GNU-NEXT:    jmp __divtf3@PLT # TAILCALL
 ;
 ; X86-LABEL: div:
 ; X86:       # %bb.0: # %entry

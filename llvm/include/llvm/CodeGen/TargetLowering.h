@@ -5380,6 +5380,27 @@ public:
     llvm_unreachable("Not Implemented");
   }
 
+  /// ABI details needed to recognize the return sequence of a libcall.
+  struct ReturnOnlyInfo {
+    unsigned RetOpcode;
+    unsigned AltRetOpcode = 0;
+    unsigned SplitOpcode = 0;
+    unsigned BitcastOpcode = 0;
+    // Set both registers to allow a result split over a register pair.
+    Register FirstReg;
+    Register SecondReg;
+    bool IsBigEndian = false;
+    bool AllowBitcast = false;
+    bool AllowFPExtend = false;
+    EVT AnyExtFrom;
+    EVT AnyExtTo;
+    EVT LongVT;
+  };
+
+  bool
+  isUsedByReturnOnlyImpl(SDNode *N, SDValue &Chain, const ReturnOnlyInfo &Info,
+                         function_ref<bool(SDNode *)> CheckRet = nullptr) const;
+
   /// Return true if result of the specified node is used by a return node
   /// only. It also compute and return the input chain for the tail call.
   ///

@@ -146,7 +146,8 @@ entry:
 
 define double @f_to_d(float %a) {
 ; CHECK-LABEL: f_to_d:
-; NONE: bl __aeabi_f2d
+; NOREGS: b __aeabi_f2d
+; ONLYREGS: bl __aeabi_f2d
 ; SP: bl __aeabi_f2d
 ; DP: vcvt.f64.f32 d0, s0
   %1 = fpext float %a to double
@@ -155,7 +156,8 @@ define double @f_to_d(float %a) {
 
 define float @d_to_f(double %a) {
 ; CHECK-LABEL: d_to_f:
-; NONE: bl __aeabi_d2f
+; NOREGS: b __aeabi_d2f
+; ONLYREGS: bl __aeabi_d2f
 ; SP: bl __aeabi_d2f
 ; DP: vcvt.f32.f64 s0, d0
   %1 = fptrunc double %a to float
@@ -164,7 +166,8 @@ define float @d_to_f(double %a) {
 
 define i32 @f_to_si(float %a) {
 ; CHECK-LABEL: f_to_si:
-; NONE: bl __aeabi_f2iz
+; NOREGS: b __aeabi_f2iz
+; ONLYREGS: bl __aeabi_f2iz
 ; HARD: vcvt.s32.f32 s0, s0
 ; HARD: vmov r0, s0
   %1 = fptosi float %a to i32
@@ -173,7 +176,8 @@ define i32 @f_to_si(float %a) {
 
 define i32 @d_to_si(double %a) {
 ; CHECK-LABEL: d_to_si:
-; NONE: bl __aeabi_d2iz
+; NOREGS: b __aeabi_d2iz
+; ONLYREGS: bl __aeabi_d2iz
 ; SP: vmov r0, r1, d0
 ; SP: bl __aeabi_d2iz
 ; DP: vcvt.s32.f64 s0, d0
@@ -184,7 +188,8 @@ define i32 @d_to_si(double %a) {
 
 define i32 @f_to_ui(float %a) {
 ; CHECK-LABEL: f_to_ui:
-; NONE: bl __aeabi_f2uiz
+; NOREGS: b __aeabi_f2uiz
+; ONLYREGS: bl __aeabi_f2uiz
 ; HARD: vcvt.u32.f32 s0, s0
 ; HARD: vmov r0, s0
   %1 = fptoui float %a to i32
@@ -193,7 +198,8 @@ define i32 @f_to_ui(float %a) {
 
 define i32 @d_to_ui(double %a) {
 ; CHECK-LABEL: d_to_ui:
-; NONE: bl __aeabi_d2uiz
+; NOREGS: b __aeabi_d2uiz
+; ONLYREGS: bl __aeabi_d2uiz
 ; SP: vmov r0, r1, d0
 ; SP: bl __aeabi_d2uiz
 ; DP: vcvt.u32.f64 s0, d0
@@ -204,7 +210,8 @@ define i32 @d_to_ui(double %a) {
 
 define float @si_to_f(i32 %a) {
 ; CHECK-LABEL: si_to_f:
-; NONE: bl __aeabi_i2f
+; NOREGS: b __aeabi_i2f
+; ONLYREGS: bl __aeabi_i2f
 ; HARD: vcvt.f32.s32 s0, s0
   %1 = sitofp i32 %a to float
   ret float %1
@@ -212,7 +219,8 @@ define float @si_to_f(i32 %a) {
 
 define double @si_to_d(i32 %a) {
 ; CHECK-LABEL: si_to_d:
-; NONE: bl __aeabi_i2d
+; NOREGS: b __aeabi_i2d
+; ONLYREGS: bl __aeabi_i2d
 ; SP: bl __aeabi_i2d
 ; DP: vcvt.f64.s32 d0, s0
   %1 = sitofp i32 %a to double
@@ -221,7 +229,8 @@ define double @si_to_d(i32 %a) {
 
 define float @ui_to_f(i32 %a) {
 ; CHECK-LABEL: ui_to_f:
-; NONE: bl __aeabi_ui2f
+; NOREGS: b __aeabi_ui2f
+; ONLYREGS: bl __aeabi_ui2f
 ; HARD: vcvt.f32.u32 s0, s0
   %1 = uitofp i32 %a to float
   ret float %1
@@ -229,7 +238,8 @@ define float @ui_to_f(i32 %a) {
 
 define double @ui_to_d(i32 %a) {
 ; CHECK-LABEL: ui_to_d:
-; NONE: bl __aeabi_ui2d
+; NOREGS: b __aeabi_ui2d
+; ONLYREGS: bl __aeabi_ui2d
 ; SP: bl __aeabi_ui2d
 ; DP: vcvt.f64.u32 d0, s0
   %1 = uitofp i32 %a to double

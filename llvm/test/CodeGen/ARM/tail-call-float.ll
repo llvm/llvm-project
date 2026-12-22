@@ -53,14 +53,14 @@ entry:
 ; The result is returned in a register pair, which is swapped on big-endian.
 define double @div(double %x, double %y) {
 ; LIBCALL-LABEL: div:
-; LIBCALL: bl __divdf3
+; LIBCALL: b __divdf3
   %r = fdiv double %x, %y
   ret double %r
 }
 
 define i64 @to_i64(double %x) {
 ; LIBCALL-LABEL: to_i64:
-; LIBCALL: bl __fixdfdi
+; LIBCALL: b __fixdfdi
   %r = fptosi double %x to i64
   ret i64 %r
 }

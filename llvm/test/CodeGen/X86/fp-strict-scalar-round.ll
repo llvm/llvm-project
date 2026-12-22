@@ -498,43 +498,19 @@ define double @fnearbyintf64(double %f) #0 {
 define float @fround32(float %f) #0 {
 ; SSE41-X86-LABEL: fround32:
 ; SSE41-X86:       # %bb.0:
-; SSE41-X86-NEXT:    pushl %eax
-; SSE41-X86-NEXT:    .cfi_def_cfa_offset 8
-; SSE41-X86-NEXT:    movss {{.*#+}} xmm0 = mem[0],zero,zero,zero
-; SSE41-X86-NEXT:    movss %xmm0, (%esp)
-; SSE41-X86-NEXT:    calll roundf
-; SSE41-X86-NEXT:    popl %eax
-; SSE41-X86-NEXT:    .cfi_def_cfa_offset 4
-; SSE41-X86-NEXT:    retl
+; SSE41-X86-NEXT:    jmp roundf # TAILCALL
 ;
 ; SSE41-X64-LABEL: fround32:
 ; SSE41-X64:       # %bb.0:
-; SSE41-X64-NEXT:    pushq %rax
-; SSE41-X64-NEXT:    .cfi_def_cfa_offset 16
-; SSE41-X64-NEXT:    callq roundf@PLT
-; SSE41-X64-NEXT:    popq %rax
-; SSE41-X64-NEXT:    .cfi_def_cfa_offset 8
-; SSE41-X64-NEXT:    retq
+; SSE41-X64-NEXT:    jmp roundf@PLT # TAILCALL
 ;
 ; AVX-X86-LABEL: fround32:
 ; AVX-X86:       # %bb.0:
-; AVX-X86-NEXT:    pushl %eax
-; AVX-X86-NEXT:    .cfi_def_cfa_offset 8
-; AVX-X86-NEXT:    vmovss {{.*#+}} xmm0 = mem[0],zero,zero,zero
-; AVX-X86-NEXT:    vmovss %xmm0, (%esp)
-; AVX-X86-NEXT:    calll roundf
-; AVX-X86-NEXT:    popl %eax
-; AVX-X86-NEXT:    .cfi_def_cfa_offset 4
-; AVX-X86-NEXT:    retl
+; AVX-X86-NEXT:    jmp roundf # TAILCALL
 ;
 ; AVX-X64-LABEL: fround32:
 ; AVX-X64:       # %bb.0:
-; AVX-X64-NEXT:    pushq %rax
-; AVX-X64-NEXT:    .cfi_def_cfa_offset 16
-; AVX-X64-NEXT:    callq roundf@PLT
-; AVX-X64-NEXT:    popq %rax
-; AVX-X64-NEXT:    .cfi_def_cfa_offset 8
-; AVX-X64-NEXT:    retq
+; AVX-X64-NEXT:    jmp roundf@PLT # TAILCALL
   %res = call float @llvm.experimental.constrained.round.f32(
                         float %f, metadata !"fpexcept.strict") #0
   ret float %res
@@ -543,43 +519,19 @@ define float @fround32(float %f) #0 {
 define double @froundf64(double %f) #0 {
 ; SSE41-X86-LABEL: froundf64:
 ; SSE41-X86:       # %bb.0:
-; SSE41-X86-NEXT:    subl $8, %esp
-; SSE41-X86-NEXT:    .cfi_def_cfa_offset 12
-; SSE41-X86-NEXT:    movsd {{.*#+}} xmm0 = mem[0],zero
-; SSE41-X86-NEXT:    movsd %xmm0, (%esp)
-; SSE41-X86-NEXT:    calll round
-; SSE41-X86-NEXT:    addl $8, %esp
-; SSE41-X86-NEXT:    .cfi_def_cfa_offset 4
-; SSE41-X86-NEXT:    retl
+; SSE41-X86-NEXT:    jmp round # TAILCALL
 ;
 ; SSE41-X64-LABEL: froundf64:
 ; SSE41-X64:       # %bb.0:
-; SSE41-X64-NEXT:    pushq %rax
-; SSE41-X64-NEXT:    .cfi_def_cfa_offset 16
-; SSE41-X64-NEXT:    callq round@PLT
-; SSE41-X64-NEXT:    popq %rax
-; SSE41-X64-NEXT:    .cfi_def_cfa_offset 8
-; SSE41-X64-NEXT:    retq
+; SSE41-X64-NEXT:    jmp round@PLT # TAILCALL
 ;
 ; AVX-X86-LABEL: froundf64:
 ; AVX-X86:       # %bb.0:
-; AVX-X86-NEXT:    subl $8, %esp
-; AVX-X86-NEXT:    .cfi_def_cfa_offset 12
-; AVX-X86-NEXT:    vmovsd {{.*#+}} xmm0 = mem[0],zero
-; AVX-X86-NEXT:    vmovsd %xmm0, (%esp)
-; AVX-X86-NEXT:    calll round
-; AVX-X86-NEXT:    addl $8, %esp
-; AVX-X86-NEXT:    .cfi_def_cfa_offset 4
-; AVX-X86-NEXT:    retl
+; AVX-X86-NEXT:    jmp round # TAILCALL
 ;
 ; AVX-X64-LABEL: froundf64:
 ; AVX-X64:       # %bb.0:
-; AVX-X64-NEXT:    pushq %rax
-; AVX-X64-NEXT:    .cfi_def_cfa_offset 16
-; AVX-X64-NEXT:    callq round@PLT
-; AVX-X64-NEXT:    popq %rax
-; AVX-X64-NEXT:    .cfi_def_cfa_offset 8
-; AVX-X64-NEXT:    retq
+; AVX-X64-NEXT:    jmp round@PLT # TAILCALL
   %res = call double @llvm.experimental.constrained.round.f64(
                         double %f, metadata !"fpexcept.strict") #0
   ret double %res

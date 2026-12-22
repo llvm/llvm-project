@@ -57,6 +57,133 @@ bool TargetLowering::isPositionIndependent() const {
   return getTargetMachine().isPositionIndependent();
 }
 
+// Match the two halves of a value copied to the ABI return registers. The
+// halves may be EXTRACT_ELEMENTs or the results of a target-specific split.
+static SDNode *matchReturnPair(SDNode *Bits, SDValue &Chain,
+                               const TargetLowering::ReturnOnlyInfo &Info) {
+  SDNode *Copies[2] = {};
+  for (SDUse &Use : Bits->uses()) {
+    unsigned Index = Use.getResNo();
+    SDNode *Copy = Use.getUser();
+    if (Bits->getOpcode() != Info.SplitOpcode) {
+      if (Index != 0)
+        continue;
+      if (Copy->getOpcode() != ISD::EXTRACT_ELEMENT || !Copy->hasOneUse() ||
+          Copy->getValueSizeInBits(0) * 2 != Bits->getValueSizeInBits(0))
+        return nullptr;
+      Index = Copy->getConstantOperandVal(1);
+      Copy = *Copy->user_begin();
+    }
+    if (Info.IsBigEndian)
+      Index ^= 1;
+    if (Index > 1 || Copies[Index] || Copy->getOpcode() != ISD::CopyToReg ||
+        cast<RegisterSDNode>(Copy->getOperand(1))->getReg() !=
+            (Index ? Info.SecondReg : Info.FirstReg))
+      return nullptr;
+    Copies[Index] = Copy;
+  }
+
+  auto [First, Second] = Copies;
+  if (!First || !Second || First->getNumOperands() != 3 ||
+      Second->getNumOperands() != 4 || First->getNumValues() != 2 ||
+      Second->getOperand(0) != SDValue(First, 0) ||
+      Second->getOperand(3) != SDValue(First, 1) ||
+      !First->hasNUsesOfValue(1, 0) || !First->hasNUsesOfValue(1, 1))
+    return nullptr;
+
+  Chain = First->getOperand(0);
+  return Second;
+}
+
+bool TargetLowering::isUsedByReturnOnlyImpl(
+    SDNode *N, SDValue &Chain, const ReturnOnlyInfo &Info,
+    function_ref<bool(SDNode *)> CheckRet) const {
+  bool IsStrict = N->isStrictFPOpcode();
+  if (N->getNumValues() != (IsStrict ? 2u : 1u) ||
+      (IsStrict && !N->hasNUsesOfValue(1, 1)))
+    return false;
+
+  // The intrinsic's result width need not match the C library's ABI.
+  switch (N->getOpcode()) {
+  case ISD::LRINT:
+  case ISD::LROUND:
+  case ISD::STRICT_LRINT:
+  case ISD::STRICT_LROUND:
+    if (N->getValueType(0) != Info.LongVT)
+      return false;
+    break;
+  case ISD::LLRINT:
+  case ISD::LLROUND:
+  case ISD::STRICT_LLRINT:
+  case ISD::STRICT_LLROUND:
+    if (N->getValueType(0) != MVT::i64)
+      return false;
+    break;
+  }
+
+  SDValue InputChain;
+  SDNode *Last = nullptr;
+  SDNode *Value = N;
+  while (Value->hasNUsesOfValue(1, 0)) {
+    // A strict operation has a separate chain use.
+    SDNode *User = llvm::find_if(Value->uses(), [](const SDUse &Use) {
+                     return Use.getResNo() == 0;
+                   })->getUser();
+    unsigned Opc = User->getOpcode();
+    if (Opc == ISD::CopyToReg) {
+      if (User->getNumOperands() != 3)
+        return false;
+      InputChain = User->getOperand(0);
+      Last = User;
+      break;
+    }
+    if (Info.AllowFPExtend && Opc == ISD::FP_EXTEND && User->hasOneUse()) {
+      // Some targets return an extended FP value directly on the return.
+      Last = User;
+      InputChain = (*User->user_begin())->getOperand(0);
+      break;
+    }
+    if (Info.SplitOpcode && Opc == Info.SplitOpcode) {
+      Value = User;
+      break;
+    }
+    EVT From = Value->getValueType(0);
+    EVT To = User->getValueType(0);
+    if ((Info.AllowBitcast && Opc == ISD::BITCAST && !From.isVector() &&
+         !To.isVector()) ||
+        (Info.BitcastOpcode && Opc == Info.BitcastOpcode) ||
+        (Opc == ISD::ANY_EXTEND && From == Info.AnyExtFrom &&
+         To == Info.AnyExtTo)) {
+      Value = User;
+      continue;
+    }
+    return false;
+  }
+
+  if (!Last && Info.FirstReg && Info.SecondReg)
+    Last = matchReturnPair(Value, InputChain, Info);
+  if (!Last || !Last->hasNUsesOfValue(1, 0))
+    return false;
+
+  SDNode *Ret = *Last->user_begin();
+  if ((Ret->getOpcode() != Info.RetOpcode &&
+       Ret->getOpcode() != Info.AltRetOpcode) ||
+      (CheckRet && !CheckRet(Ret)))
+    return false;
+  if (Last->getOpcode() == ISD::CopyToReg &&
+      (Last->getNumValues() != 2 || !Last->hasNUsesOfValue(1, 1) ||
+       Ret->getOperand(0) != SDValue(Last, 0) ||
+       Ret->getOperand(Ret->getNumOperands() - 1) != SDValue(Last, 1)))
+    return false;
+
+  // A strict operation must feed the return directly on both the value and
+  // chain paths. The tail call replaces it and inherits its input chain.
+  if (IsStrict && InputChain != SDValue(N, 1))
+    return false;
+  Chain = IsStrict ? N->getOperand(0) : InputChain;
+  return true;
+}
+
 /// Check whether a given call node is in tail position within its function. If
 /// so, it sets Chain to the input chain of the tail call.
 bool TargetLowering::isInTailCallPosition(SelectionDAG &DAG, SDNode *Node,

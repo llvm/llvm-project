@@ -1780,41 +1780,13 @@ define float @fcvt_s_h(half %a) nounwind strictfp {
 }
 
 define half @fcvt_h_d(double %a) nounwind strictfp {
-; RV32IZFH-LABEL: fcvt_h_d:
-; RV32IZFH:       # %bb.0:
-; RV32IZFH-NEXT:    addi sp, sp, -16
-; RV32IZFH-NEXT:    sw ra, 12(sp) # 4-byte Folded Spill
-; RV32IZFH-NEXT:    call __truncdfhf2
-; RV32IZFH-NEXT:    lw ra, 12(sp) # 4-byte Folded Reload
-; RV32IZFH-NEXT:    addi sp, sp, 16
-; RV32IZFH-NEXT:    ret
+; CHECKIZFH-LABEL: fcvt_h_d:
+; CHECKIZFH:       # %bb.0:
+; CHECKIZFH-NEXT:    tail __truncdfhf2
 ;
-; RV64IZFH-LABEL: fcvt_h_d:
-; RV64IZFH:       # %bb.0:
-; RV64IZFH-NEXT:    addi sp, sp, -16
-; RV64IZFH-NEXT:    sd ra, 8(sp) # 8-byte Folded Spill
-; RV64IZFH-NEXT:    call __truncdfhf2
-; RV64IZFH-NEXT:    ld ra, 8(sp) # 8-byte Folded Reload
-; RV64IZFH-NEXT:    addi sp, sp, 16
-; RV64IZFH-NEXT:    ret
-;
-; RV32IZHINX-LABEL: fcvt_h_d:
-; RV32IZHINX:       # %bb.0:
-; RV32IZHINX-NEXT:    addi sp, sp, -16
-; RV32IZHINX-NEXT:    sw ra, 12(sp) # 4-byte Folded Spill
-; RV32IZHINX-NEXT:    call __truncdfhf2
-; RV32IZHINX-NEXT:    lw ra, 12(sp) # 4-byte Folded Reload
-; RV32IZHINX-NEXT:    addi sp, sp, 16
-; RV32IZHINX-NEXT:    ret
-;
-; RV64IZHINX-LABEL: fcvt_h_d:
-; RV64IZHINX:       # %bb.0:
-; RV64IZHINX-NEXT:    addi sp, sp, -16
-; RV64IZHINX-NEXT:    sd ra, 8(sp) # 8-byte Folded Spill
-; RV64IZHINX-NEXT:    call __truncdfhf2
-; RV64IZHINX-NEXT:    ld ra, 8(sp) # 8-byte Folded Reload
-; RV64IZHINX-NEXT:    addi sp, sp, 16
-; RV64IZHINX-NEXT:    ret
+; CHECKIZHINX-LABEL: fcvt_h_d:
+; CHECKIZHINX:       # %bb.0:
+; CHECKIZHINX-NEXT:    tail __truncdfhf2
 ;
 ; CHECKIDZFH-LABEL: fcvt_h_d:
 ; CHECKIDZFH:       # %bb.0:
@@ -1826,41 +1798,13 @@ define half @fcvt_h_d(double %a) nounwind strictfp {
 ; CHECKIZDINXZHINX-NEXT:    fcvt.h.d a0, a0
 ; CHECKIZDINXZHINX-NEXT:    ret
 ;
-; RV32IFZFHMIN-LABEL: fcvt_h_d:
-; RV32IFZFHMIN:       # %bb.0:
-; RV32IFZFHMIN-NEXT:    addi sp, sp, -16
-; RV32IFZFHMIN-NEXT:    sw ra, 12(sp) # 4-byte Folded Spill
-; RV32IFZFHMIN-NEXT:    call __truncdfhf2
-; RV32IFZFHMIN-NEXT:    lw ra, 12(sp) # 4-byte Folded Reload
-; RV32IFZFHMIN-NEXT:    addi sp, sp, 16
-; RV32IFZFHMIN-NEXT:    ret
+; CHECKIZFHMIN-LABEL: fcvt_h_d:
+; CHECKIZFHMIN:       # %bb.0:
+; CHECKIZFHMIN-NEXT:    tail __truncdfhf2
 ;
-; RV64IFZFHMIN-LABEL: fcvt_h_d:
-; RV64IFZFHMIN:       # %bb.0:
-; RV64IFZFHMIN-NEXT:    addi sp, sp, -16
-; RV64IFZFHMIN-NEXT:    sd ra, 8(sp) # 8-byte Folded Spill
-; RV64IFZFHMIN-NEXT:    call __truncdfhf2
-; RV64IFZFHMIN-NEXT:    ld ra, 8(sp) # 8-byte Folded Reload
-; RV64IFZFHMIN-NEXT:    addi sp, sp, 16
-; RV64IFZFHMIN-NEXT:    ret
-;
-; RV32IZHINXMIN-LABEL: fcvt_h_d:
-; RV32IZHINXMIN:       # %bb.0:
-; RV32IZHINXMIN-NEXT:    addi sp, sp, -16
-; RV32IZHINXMIN-NEXT:    sw ra, 12(sp) # 4-byte Folded Spill
-; RV32IZHINXMIN-NEXT:    call __truncdfhf2
-; RV32IZHINXMIN-NEXT:    lw ra, 12(sp) # 4-byte Folded Reload
-; RV32IZHINXMIN-NEXT:    addi sp, sp, 16
-; RV32IZHINXMIN-NEXT:    ret
-;
-; RV64IZHINXMIN-LABEL: fcvt_h_d:
-; RV64IZHINXMIN:       # %bb.0:
-; RV64IZHINXMIN-NEXT:    addi sp, sp, -16
-; RV64IZHINXMIN-NEXT:    sd ra, 8(sp) # 8-byte Folded Spill
-; RV64IZHINXMIN-NEXT:    call __truncdfhf2
-; RV64IZHINXMIN-NEXT:    ld ra, 8(sp) # 8-byte Folded Reload
-; RV64IZHINXMIN-NEXT:    addi sp, sp, 16
-; RV64IZHINXMIN-NEXT:    ret
+; CHECKIZHINXMIN-LABEL: fcvt_h_d:
+; CHECKIZHINXMIN:       # %bb.0:
+; CHECKIZHINXMIN-NEXT:    tail __truncdfhf2
 ;
 ; CHECKIDZFHMIN-LABEL: fcvt_h_d:
 ; CHECKIDZFHMIN:       # %bb.0:
@@ -1902,45 +1846,15 @@ define half @fcvt_h_d(double %a) nounwind strictfp {
 }
 
 define double @fcvt_d_h(half %a) nounwind strictfp {
-; RV32IZFH-LABEL: fcvt_d_h:
-; RV32IZFH:       # %bb.0:
-; RV32IZFH-NEXT:    addi sp, sp, -16
-; RV32IZFH-NEXT:    sw ra, 12(sp) # 4-byte Folded Spill
-; RV32IZFH-NEXT:    fcvt.s.h fa0, fa0
-; RV32IZFH-NEXT:    call __extendsfdf2
-; RV32IZFH-NEXT:    lw ra, 12(sp) # 4-byte Folded Reload
-; RV32IZFH-NEXT:    addi sp, sp, 16
-; RV32IZFH-NEXT:    ret
+; CHECKIZFH-LABEL: fcvt_d_h:
+; CHECKIZFH:       # %bb.0:
+; CHECKIZFH-NEXT:    fcvt.s.h fa0, fa0
+; CHECKIZFH-NEXT:    tail __extendsfdf2
 ;
-; RV64IZFH-LABEL: fcvt_d_h:
-; RV64IZFH:       # %bb.0:
-; RV64IZFH-NEXT:    addi sp, sp, -16
-; RV64IZFH-NEXT:    sd ra, 8(sp) # 8-byte Folded Spill
-; RV64IZFH-NEXT:    fcvt.s.h fa0, fa0
-; RV64IZFH-NEXT:    call __extendsfdf2
-; RV64IZFH-NEXT:    ld ra, 8(sp) # 8-byte Folded Reload
-; RV64IZFH-NEXT:    addi sp, sp, 16
-; RV64IZFH-NEXT:    ret
-;
-; RV32IZHINX-LABEL: fcvt_d_h:
-; RV32IZHINX:       # %bb.0:
-; RV32IZHINX-NEXT:    addi sp, sp, -16
-; RV32IZHINX-NEXT:    sw ra, 12(sp) # 4-byte Folded Spill
-; RV32IZHINX-NEXT:    fcvt.s.h a0, a0
-; RV32IZHINX-NEXT:    call __extendsfdf2
-; RV32IZHINX-NEXT:    lw ra, 12(sp) # 4-byte Folded Reload
-; RV32IZHINX-NEXT:    addi sp, sp, 16
-; RV32IZHINX-NEXT:    ret
-;
-; RV64IZHINX-LABEL: fcvt_d_h:
-; RV64IZHINX:       # %bb.0:
-; RV64IZHINX-NEXT:    addi sp, sp, -16
-; RV64IZHINX-NEXT:    sd ra, 8(sp) # 8-byte Folded Spill
-; RV64IZHINX-NEXT:    fcvt.s.h a0, a0
-; RV64IZHINX-NEXT:    call __extendsfdf2
-; RV64IZHINX-NEXT:    ld ra, 8(sp) # 8-byte Folded Reload
-; RV64IZHINX-NEXT:    addi sp, sp, 16
-; RV64IZHINX-NEXT:    ret
+; CHECKIZHINX-LABEL: fcvt_d_h:
+; CHECKIZHINX:       # %bb.0:
+; CHECKIZHINX-NEXT:    fcvt.s.h a0, a0
+; CHECKIZHINX-NEXT:    tail __extendsfdf2
 ;
 ; CHECKIDZFH-LABEL: fcvt_d_h:
 ; CHECKIDZFH:       # %bb.0:
@@ -1952,45 +1866,15 @@ define double @fcvt_d_h(half %a) nounwind strictfp {
 ; CHECKIZDINXZHINX-NEXT:    fcvt.d.h a0, a0
 ; CHECKIZDINXZHINX-NEXT:    ret
 ;
-; RV32IFZFHMIN-LABEL: fcvt_d_h:
-; RV32IFZFHMIN:       # %bb.0:
-; RV32IFZFHMIN-NEXT:    addi sp, sp, -16
-; RV32IFZFHMIN-NEXT:    sw ra, 12(sp) # 4-byte Folded Spill
-; RV32IFZFHMIN-NEXT:    fcvt.s.h fa0, fa0
-; RV32IFZFHMIN-NEXT:    call __extendsfdf2
-; RV32IFZFHMIN-NEXT:    lw ra, 12(sp) # 4-byte Folded Reload
-; RV32IFZFHMIN-NEXT:    addi sp, sp, 16
-; RV32IFZFHMIN-NEXT:    ret
+; CHECKIZFHMIN-LABEL: fcvt_d_h:
+; CHECKIZFHMIN:       # %bb.0:
+; CHECKIZFHMIN-NEXT:    fcvt.s.h fa0, fa0
+; CHECKIZFHMIN-NEXT:    tail __extendsfdf2
 ;
-; RV64IFZFHMIN-LABEL: fcvt_d_h:
-; RV64IFZFHMIN:       # %bb.0:
-; RV64IFZFHMIN-NEXT:    addi sp, sp, -16
-; RV64IFZFHMIN-NEXT:    sd ra, 8(sp) # 8-byte Folded Spill
-; RV64IFZFHMIN-NEXT:    fcvt.s.h fa0, fa0
-; RV64IFZFHMIN-NEXT:    call __extendsfdf2
-; RV64IFZFHMIN-NEXT:    ld ra, 8(sp) # 8-byte Folded Reload
-; RV64IFZFHMIN-NEXT:    addi sp, sp, 16
-; RV64IFZFHMIN-NEXT:    ret
-;
-; RV32IZHINXMIN-LABEL: fcvt_d_h:
-; RV32IZHINXMIN:       # %bb.0:
-; RV32IZHINXMIN-NEXT:    addi sp, sp, -16
-; RV32IZHINXMIN-NEXT:    sw ra, 12(sp) # 4-byte Folded Spill
-; RV32IZHINXMIN-NEXT:    fcvt.s.h a0, a0
-; RV32IZHINXMIN-NEXT:    call __extendsfdf2
-; RV32IZHINXMIN-NEXT:    lw ra, 12(sp) # 4-byte Folded Reload
-; RV32IZHINXMIN-NEXT:    addi sp, sp, 16
-; RV32IZHINXMIN-NEXT:    ret
-;
-; RV64IZHINXMIN-LABEL: fcvt_d_h:
-; RV64IZHINXMIN:       # %bb.0:
-; RV64IZHINXMIN-NEXT:    addi sp, sp, -16
-; RV64IZHINXMIN-NEXT:    sd ra, 8(sp) # 8-byte Folded Spill
-; RV64IZHINXMIN-NEXT:    fcvt.s.h a0, a0
-; RV64IZHINXMIN-NEXT:    call __extendsfdf2
-; RV64IZHINXMIN-NEXT:    ld ra, 8(sp) # 8-byte Folded Reload
-; RV64IZHINXMIN-NEXT:    addi sp, sp, 16
-; RV64IZHINXMIN-NEXT:    ret
+; CHECKIZHINXMIN-LABEL: fcvt_d_h:
+; CHECKIZHINXMIN:       # %bb.0:
+; CHECKIZHINXMIN-NEXT:    fcvt.s.h a0, a0
+; CHECKIZHINXMIN-NEXT:    tail __extendsfdf2
 ;
 ; CHECKIDZFHMIN-LABEL: fcvt_d_h:
 ; CHECKIDZFHMIN:       # %bb.0:
@@ -2296,12 +2180,7 @@ define half @fcvt_h_q(fp128 %a) nounwind strictfp {
 ;
 ; CHECK64-IZFH-LABEL: fcvt_h_q:
 ; CHECK64-IZFH:       # %bb.0:
-; CHECK64-IZFH-NEXT:    addi sp, sp, -16
-; CHECK64-IZFH-NEXT:    sd ra, 8(sp) # 8-byte Folded Spill
-; CHECK64-IZFH-NEXT:    call __trunctfhf2
-; CHECK64-IZFH-NEXT:    ld ra, 8(sp) # 8-byte Folded Reload
-; CHECK64-IZFH-NEXT:    addi sp, sp, 16
-; CHECK64-IZFH-NEXT:    ret
+; CHECK64-IZFH-NEXT:    tail __trunctfhf2
 ;
 ; CHECK32-IZHINX-LABEL: fcvt_h_q:
 ; CHECK32-IZHINX:       # %bb.0:
@@ -2323,12 +2202,7 @@ define half @fcvt_h_q(fp128 %a) nounwind strictfp {
 ;
 ; CHECK64-IZHINX-LABEL: fcvt_h_q:
 ; CHECK64-IZHINX:       # %bb.0:
-; CHECK64-IZHINX-NEXT:    addi sp, sp, -16
-; CHECK64-IZHINX-NEXT:    sd ra, 8(sp) # 8-byte Folded Spill
-; CHECK64-IZHINX-NEXT:    call __trunctfhf2
-; CHECK64-IZHINX-NEXT:    ld ra, 8(sp) # 8-byte Folded Reload
-; CHECK64-IZHINX-NEXT:    addi sp, sp, 16
-; CHECK64-IZHINX-NEXT:    ret
+; CHECK64-IZHINX-NEXT:    tail __trunctfhf2
 ;
 ; CHECK32-IZFHMIN-LABEL: fcvt_h_q:
 ; CHECK32-IZFHMIN:       # %bb.0:
@@ -2350,12 +2224,7 @@ define half @fcvt_h_q(fp128 %a) nounwind strictfp {
 ;
 ; CHECK64-IZFHMIN-LABEL: fcvt_h_q:
 ; CHECK64-IZFHMIN:       # %bb.0:
-; CHECK64-IZFHMIN-NEXT:    addi sp, sp, -16
-; CHECK64-IZFHMIN-NEXT:    sd ra, 8(sp) # 8-byte Folded Spill
-; CHECK64-IZFHMIN-NEXT:    call __trunctfhf2
-; CHECK64-IZFHMIN-NEXT:    ld ra, 8(sp) # 8-byte Folded Reload
-; CHECK64-IZFHMIN-NEXT:    addi sp, sp, 16
-; CHECK64-IZFHMIN-NEXT:    ret
+; CHECK64-IZFHMIN-NEXT:    tail __trunctfhf2
 ;
 ; CHECK32-IZHINXMIN-LABEL: fcvt_h_q:
 ; CHECK32-IZHINXMIN:       # %bb.0:
@@ -2377,12 +2246,7 @@ define half @fcvt_h_q(fp128 %a) nounwind strictfp {
 ;
 ; CHECK64-IZHINXMIN-LABEL: fcvt_h_q:
 ; CHECK64-IZHINXMIN:       # %bb.0:
-; CHECK64-IZHINXMIN-NEXT:    addi sp, sp, -16
-; CHECK64-IZHINXMIN-NEXT:    sd ra, 8(sp) # 8-byte Folded Spill
-; CHECK64-IZHINXMIN-NEXT:    call __trunctfhf2
-; CHECK64-IZHINXMIN-NEXT:    ld ra, 8(sp) # 8-byte Folded Reload
-; CHECK64-IZHINXMIN-NEXT:    addi sp, sp, 16
-; CHECK64-IZHINXMIN-NEXT:    ret
+; CHECK64-IZHINXMIN-NEXT:    tail __trunctfhf2
 ;
 ; CHECK32-D-LABEL: fcvt_h_q:
 ; CHECK32-D:       # %bb.0:
@@ -2593,3 +2457,12 @@ define fp128 @fcvt_q_h(half %a) nounwind strictfp {
   %1 = call fp128 @llvm.experimental.constrained.fpext.f128.f16(half %a, metadata !"fpexcept.strict")
   ret fp128 %1
 }
+;; NOTE: These prefixes are unused and the list is autogenerated. Do not add tests below this line:
+; RV32IFZFHMIN: {{.*}}
+; RV32IZFH: {{.*}}
+; RV32IZHINX: {{.*}}
+; RV32IZHINXMIN: {{.*}}
+; RV64IFZFHMIN: {{.*}}
+; RV64IZFH: {{.*}}
+; RV64IZHINX: {{.*}}
+; RV64IZHINXMIN: {{.*}}

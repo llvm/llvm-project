@@ -8,7 +8,7 @@ entry:
 }
 
 ; CHECK-LABEL: stoi64
-; CHECK: bl __stoi64
+; CHECK: b.w __stoi64
 
 define arm_aapcs_vfpcc i64 @stou64(float %f) {
 entry:
@@ -17,7 +17,7 @@ entry:
 }
 
 ; CHECK-LABEL: stou64
-; CHECK: bl __stou64
+; CHECK: b.w __stou64
 
 define arm_aapcs_vfpcc float @i64tos(i64 %i64) {
 entry:
@@ -44,7 +44,7 @@ entry:
 }
 
 ; CHECK-LABEL: dtoi64
-; CHECK: bl __dtoi64
+; CHECK: b.w __dtoi64
 
 define arm_aapcs_vfpcc i64 @dtou64(double %d) {
 entry:
@@ -53,7 +53,7 @@ entry:
 }
 
 ; CHECK-LABEL: dtou64
-; CHECK: bl __dtou64
+; CHECK: b.w __dtou64
 
 define arm_aapcs_vfpcc double @i64tod(i64 %i64) {
 entry:

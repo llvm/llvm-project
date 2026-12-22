@@ -6,7 +6,7 @@
 ; RUN:     | FileCheck %s --check-prefix=SSE1 --check-prefix=CHECK
 ; RUN: llc < %s -mtriple=x86_64-- -mattr=+mmx,+sse2 \
 ; RUN:     | FileCheck %s --check-prefix=SSE2 --check-prefix=CHECK
-; RUN: llc < %s -mtriple=x86_64-gnux32 -mattr=+mmx,+sse2,+soft-float | FileCheck %s
+; RUN: llc < %s -mtriple=x86_64-gnux32 -mattr=+mmx,+sse2,+soft-float | FileCheck %s --check-prefixes=CHECK,SOFT2
 
 ; CHECK-NOT: xmm{{[0-9]+}}
 
@@ -39,7 +39,10 @@ entry:
 ; SOFT2-NOT:   xmm{{[0-9]+}}
 ; SSE1:        xmm{{[0-9]+}}
 ; SSE2:        xmm{{[0-9]+}}
-; CHECK:       ret{{[lq]}}
+; SOFT1:       jmp __addsf3
+; SOFT2:       jmp __addsf3
+; SSE1:        retq
+; SSE2:        retq
 }
 
 ; soft-float means no SSE instruction and passing fp128 as pair of i64.

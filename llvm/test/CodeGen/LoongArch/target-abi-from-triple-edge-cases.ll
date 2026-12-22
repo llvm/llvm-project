@@ -64,8 +64,8 @@ define float @f(float %a) {
 ; LP64D-NEXT:    ret
 ;
 ; LP64S-LP64F-NOF-LABEL: f:
-; LP64S-LP64F-NOF:    pcaddu18i $ra, %call36(__addsf3)
-; LP64S-LP64F-NOF-NEXT:    jirl $ra, $ra, 0
+; LP64S-LP64F-NOF:    pcaddu18i $t8, %call36(__addsf3)
+; LP64S-LP64F-NOF-NEXT:    jr $t8
 ;
 ; LP64S-LP64D-NOD-LABEL: f:
 ; LP64S-LP64D-NOD:       # %bb.0:
@@ -77,12 +77,12 @@ define float @f(float %a) {
 ; LP64S-LP64D-NOD-NEXT:    ret
 ;
 ; LP64D-LP64F-NOF-LABEL: f:
-; LP64D-LP64F-NOF:    pcaddu18i $ra, %call36(__addsf3)
-; LP64D-LP64F-NOF-NEXT:    jirl $ra, $ra, 0
+; LP64D-LP64F-NOF:    pcaddu18i $t8, %call36(__addsf3)
+; LP64D-LP64F-NOF-NEXT:    jr $t8
 ;
 ; LP64D-NONE-NOF-LABEL: f:
-; LP64D-NONE-NOF:    pcaddu18i $ra, %call36(__addsf3)
-; LP64D-NONE-NOF-NEXT:    jirl $ra, $ra, 0
+; LP64D-NONE-NOF:    pcaddu18i $t8, %call36(__addsf3)
+; LP64D-NONE-NOF-NEXT:    jr $t8
   %1 = fadd float %a, 1.0
   ret float %1
 }
@@ -103,8 +103,8 @@ define double @g(double %a) {
 ; LP64D-NEXT:    ret
 ;
 ; LP64S-LABEL: g:
-; LP64S:    pcaddu18i $ra, %call36(__adddf3)
-; LP64S-NEXT:    jirl $ra, $ra, 0
+; LP64S:    pcaddu18i $t8, %call36(__adddf3)
+; LP64S-NEXT:    jr $t8
   %1 = fadd double %a, 1.0
   ret double %1
 }

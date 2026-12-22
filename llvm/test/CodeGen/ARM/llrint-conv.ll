@@ -10,8 +10,8 @@ define i64 @testmsxh_builtin(half %x) {
 ; CHECK-SOFT-NEXT:    .save {r11, lr}
 ; CHECK-SOFT-NEXT:    push {r11, lr}
 ; CHECK-SOFT-NEXT:    bl __aeabi_h2f
-; CHECK-SOFT-NEXT:    bl llrintf
-; CHECK-SOFT-NEXT:    pop {r11, pc}
+; CHECK-SOFT-NEXT:    pop {r11, lr}
+; CHECK-SOFT-NEXT:    b llrintf
 ;
 ; CHECK-NOFP16-LABEL: testmsxh_builtin:
 ; CHECK-NOFP16:       @ %bb.0: @ %entry
@@ -20,24 +20,18 @@ define i64 @testmsxh_builtin(half %x) {
 ; CHECK-NOFP16-NEXT:    vmov r0, s0
 ; CHECK-NOFP16-NEXT:    bl __aeabi_h2f
 ; CHECK-NOFP16-NEXT:    vmov s0, r0
-; CHECK-NOFP16-NEXT:    bl llrintf
-; CHECK-NOFP16-NEXT:    pop {r11, pc}
+; CHECK-NOFP16-NEXT:    pop {r11, lr}
+; CHECK-NOFP16-NEXT:    b llrintf
 ;
 ; CHECK-FPv8-LABEL: testmsxh_builtin:
 ; CHECK-FPv8:       @ %bb.0: @ %entry
-; CHECK-FPv8-NEXT:    .save {r11, lr}
-; CHECK-FPv8-NEXT:    push {r11, lr}
 ; CHECK-FPv8-NEXT:    vcvtb.f32.f16 s0, s0
-; CHECK-FPv8-NEXT:    bl llrintf
-; CHECK-FPv8-NEXT:    pop {r11, pc}
+; CHECK-FPv8-NEXT:    b llrintf
 ;
 ; CHECK-FP16-LABEL: testmsxh_builtin:
 ; CHECK-FP16:       @ %bb.0: @ %entry
-; CHECK-FP16-NEXT:    .save {r11, lr}
-; CHECK-FP16-NEXT:    push {r11, lr}
 ; CHECK-FP16-NEXT:    vcvtb.f32.f16 s0, s0
-; CHECK-FP16-NEXT:    bl llrintf
-; CHECK-FP16-NEXT:    pop {r11, pc}
+; CHECK-FP16-NEXT:    b llrintf
 entry:
   %0 = tail call i64 @llvm.llrint.i64.f16(half %x)
   ret i64 %0
@@ -46,10 +40,7 @@ entry:
 define i64 @testmsxs_builtin(float %x) {
 ; CHECK-LABEL: testmsxs_builtin:
 ; CHECK:       @ %bb.0: @ %entry
-; CHECK-NEXT:    .save {r11, lr}
-; CHECK-NEXT:    push {r11, lr}
-; CHECK-NEXT:    bl llrintf
-; CHECK-NEXT:    pop {r11, pc}
+; CHECK-NEXT:    b llrintf
 entry:
   %0 = tail call i64 @llvm.llrint.i64.f32(float %x)
   ret i64 %0
@@ -58,10 +49,7 @@ entry:
 define i64 @testmsxd_builtin(double %x) {
 ; CHECK-LABEL: testmsxd_builtin:
 ; CHECK:       @ %bb.0: @ %entry
-; CHECK-NEXT:    .save {r11, lr}
-; CHECK-NEXT:    push {r11, lr}
-; CHECK-NEXT:    bl llrint
-; CHECK-NEXT:    pop {r11, pc}
+; CHECK-NEXT:    b llrint
 entry:
   %0 = tail call i64 @llvm.llrint.i64.f64(double %x)
   ret i64 %0

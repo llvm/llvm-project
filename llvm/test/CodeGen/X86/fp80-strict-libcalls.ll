@@ -736,13 +736,7 @@ entry:
 define i32 @lrint(x86_fp80 %x) nounwind strictfp {
 ; X86-LABEL: lrint:
 ; X86:       # %bb.0: # %entry
-; X86-NEXT:    subl $12, %esp
-; X86-NEXT:    fldt {{[0-9]+}}(%esp)
-; X86-NEXT:    fstpt (%esp)
-; X86-NEXT:    wait
-; X86-NEXT:    calll lrintl
-; X86-NEXT:    addl $12, %esp
-; X86-NEXT:    retl
+; X86-NEXT:    jmp lrintl # TAILCALL
 ;
 ; X64-LABEL: lrint:
 ; X64:       # %bb.0: # %entry
@@ -761,23 +755,11 @@ entry:
 define i64 @llrint(x86_fp80 %x) nounwind strictfp {
 ; X86-LABEL: llrint:
 ; X86:       # %bb.0: # %entry
-; X86-NEXT:    subl $12, %esp
-; X86-NEXT:    fldt {{[0-9]+}}(%esp)
-; X86-NEXT:    fstpt (%esp)
-; X86-NEXT:    wait
-; X86-NEXT:    calll llrintl
-; X86-NEXT:    addl $12, %esp
-; X86-NEXT:    retl
+; X86-NEXT:    jmp llrintl # TAILCALL
 ;
 ; X64-LABEL: llrint:
 ; X64:       # %bb.0: # %entry
-; X64-NEXT:    subq $24, %rsp
-; X64-NEXT:    fldt {{[0-9]+}}(%rsp)
-; X64-NEXT:    fstpt (%rsp)
-; X64-NEXT:    wait
-; X64-NEXT:    callq llrintl@PLT
-; X64-NEXT:    addq $24, %rsp
-; X64-NEXT:    retq
+; X64-NEXT:    jmp llrintl@PLT # TAILCALL
 entry:
   %rint = call i64 @llvm.experimental.constrained.llrint.i64.f80(x86_fp80 %x, metadata !"round.dynamic", metadata !"fpexcept.strict") #0
   ret i64 %rint
@@ -786,13 +768,7 @@ entry:
 define i32 @lround(x86_fp80 %x) nounwind strictfp {
 ; X86-LABEL: lround:
 ; X86:       # %bb.0: # %entry
-; X86-NEXT:    subl $12, %esp
-; X86-NEXT:    fldt {{[0-9]+}}(%esp)
-; X86-NEXT:    fstpt (%esp)
-; X86-NEXT:    wait
-; X86-NEXT:    calll lroundl
-; X86-NEXT:    addl $12, %esp
-; X86-NEXT:    retl
+; X86-NEXT:    jmp lroundl # TAILCALL
 ;
 ; X64-LABEL: lround:
 ; X64:       # %bb.0: # %entry
@@ -811,23 +787,11 @@ entry:
 define i64 @llround(x86_fp80 %x) nounwind strictfp {
 ; X86-LABEL: llround:
 ; X86:       # %bb.0: # %entry
-; X86-NEXT:    subl $12, %esp
-; X86-NEXT:    fldt {{[0-9]+}}(%esp)
-; X86-NEXT:    fstpt (%esp)
-; X86-NEXT:    wait
-; X86-NEXT:    calll llroundl
-; X86-NEXT:    addl $12, %esp
-; X86-NEXT:    retl
+; X86-NEXT:    jmp llroundl # TAILCALL
 ;
 ; X64-LABEL: llround:
 ; X64:       # %bb.0: # %entry
-; X64-NEXT:    subq $24, %rsp
-; X64-NEXT:    fldt {{[0-9]+}}(%rsp)
-; X64-NEXT:    fstpt (%rsp)
-; X64-NEXT:    wait
-; X64-NEXT:    callq llroundl@PLT
-; X64-NEXT:    addq $24, %rsp
-; X64-NEXT:    retq
+; X64-NEXT:    jmp llroundl@PLT # TAILCALL
 entry:
   %round = call i64 @llvm.experimental.constrained.llround.i64.f80(x86_fp80 %x, metadata !"fpexcept.strict") #0
   ret i64 %round

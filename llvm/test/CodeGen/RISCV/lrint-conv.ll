@@ -7,12 +7,12 @@
 
 define ITy @test_lrint_ixx_f16(half %x) nounwind {
 ; RV32-LABEL: test_lrint_ixx_f16:
-; RV32-I32:     call lrintf
+; RV32-I32:     tail lrintf
 ; RV32-I64:     call lrintf
 ;
 ; RV64-LABEL: test_lrint_ixx_f16:
 ; RV64-I32:     call lrintf
-; RV64-I64:     call lrintf
+; RV64-I64:     tail lrintf
   %res = tail call ITy @llvm.lrint.ITy.f16(half %x)
   ret ITy %res
 }
@@ -20,23 +20,23 @@ define ITy @test_lrint_ixx_f16(half %x) nounwind {
 define ITy @test_llrint_ixx_f16(half %x) nounwind {
 ; RV32-LABEL: test_llrint_ixx_f16:
 ; RV32-I32:     call llrintf
-; RV32-I64:     call llrintf
+; RV32-I64:     tail llrintf
 ;
 ; RV64-LABEL: test_llrint_ixx_f16:
 ; RV64-I32:     call llrintf
-; RV64-I64:     call llrintf
+; RV64-I64:     tail llrintf
   %res = tail call ITy @llvm.llrint.ITy.f16(half %x)
   ret ITy %res
 }
 
 define ITy @test_lrint_ixx_f32(float %x) nounwind {
 ; RV32-LABEL: test_lrint_ixx_f32:
-; RV32-I32:     call lrintf
+; RV32-I32:     tail lrintf
 ; RV32-I64:     call lrintf
 ;
 ; RV64-LABEL: test_lrint_ixx_f32:
 ; RV64-I32:     call lrintf
-; RV64-I64:     call lrintf
+; RV64-I64:     tail lrintf
   %res = tail call ITy @llvm.lrint.ITy.f32(float %x)
   ret ITy %res
 }
@@ -44,23 +44,23 @@ define ITy @test_lrint_ixx_f32(float %x) nounwind {
 define ITy @test_llrint_ixx_f32(float %x) nounwind {
 ; RV32-LABEL: test_llrint_ixx_f32:
 ; RV32-I32:     call llrintf
-; RV32-I64:     call llrintf
+; RV32-I64:     tail llrintf
 ;
 ; RV64-LABEL: test_llrint_ixx_f32:
 ; RV64-I32:     call llrintf
-; RV64-I64:     call llrintf
+; RV64-I64:     tail llrintf
   %res = tail call ITy @llvm.llrint.ITy.f32(float %x)
   ret ITy %res
 }
 
 define ITy @test_lrint_ixx_f64(double %x) nounwind {
 ; RV32-LABEL: test_lrint_ixx_f64:
-; RV32-I32:     call lrint
+; RV32-I32:     tail lrint
 ; RV32-I64:     call lrint
 ;
 ; RV64-LABEL: test_lrint_ixx_f64:
 ; RV64-I32:     call lrint
-; RV64-I64:     call lrint
+; RV64-I64:     tail lrint
   %res = tail call ITy @llvm.lrint.ITy.f64(double %x)
   ret ITy %res
 }
@@ -68,11 +68,11 @@ define ITy @test_lrint_ixx_f64(double %x) nounwind {
 define ITy @test_llrint_ixx_f64(double %x) nounwind {
 ; RV32-LABEL: test_llrint_ixx_f64:
 ; RV32-I32:     call llrint
-; RV32-I64:     call llrint
+; RV32-I64:     tail llrint
 ;
 ; RV64-LABEL: test_llrint_ixx_f64:
 ; RV64-I32:     call llrint
-; RV64-I64:     call llrint
+; RV64-I64:     tail llrint
   %res = tail call ITy @llvm.llrint.ITy.f64(double %x)
   ret ITy %res
 }
@@ -84,7 +84,7 @@ define ITy @test_lrint_ixx_f128(fp128 %x) nounwind {
 ;
 ; RV64-LABEL: test_lrint_ixx_f128:
 ; RV64-I32:     call lrintl
-; RV64-I64:     call lrintl
+; RV64-I64:     tail lrintl
   %res = tail call ITy @llvm.lrint.ITy.f128(fp128 %x)
   ret ITy %res
 }
@@ -95,7 +95,7 @@ define ITy @test_llrint_ixx_f128(fp128 %x) nounwind {
 ;
 ; RV64-LABEL: test_llrint_ixx_f128:
 ; RV64-I32:     call llrintl
-; RV64-I64:     call llrintl
+; RV64-I64:     tail llrintl
   %res = tail call ITy @llvm.llrint.ITy.f128(fp128 %x)
   ret ITy %res
 }
