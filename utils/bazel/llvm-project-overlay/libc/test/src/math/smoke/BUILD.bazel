@@ -75,6 +75,8 @@ math_test(
     ],
 )
 
+math_test(name = "atan2l")
+
 math_test(name = "atan")
 
 math_test(
