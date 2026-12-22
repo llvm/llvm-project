@@ -40,4 +40,5 @@ MACHINE_FUNCTION_PASS("pisa-postlegalizer-combiner",
 MACHINE_FUNCTION_PASS("pisa-prelegalizer-combiner",
                       PISAPreLegalizerCombinerPass())
 MACHINE_FUNCTION_PASS("pisa-replace-intrinsics", PISAReplaceIntrinsicsPass())
+MACHINE_FUNCTION_PASS("pisa-scope-selector", PISAScopeSelectorPass())
 #undef MACHINE_FUNCTION_PASS
