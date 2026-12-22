@@ -249,6 +249,12 @@ features cannot lower the translation-unit ABI level;
   `-Xclang -faddress-space-map-mangling=yes` in the device compilation keeps
   the old names.
 
+- Clang now correctly mangles `__real__` and `__imag__` operators in template
+  definitions. Previously these operators were simply dropped from the mangled
+  expressions. This is technically an ABI break, however the specific
+  requirements needed to encounter this change are extremely unlikely to exist
+  in any real world code.
+
 ### AST Dumping Potentially Breaking Changes
 
 - The AST printer (`-ast-print`) now prints a floating-point literal as the
@@ -463,6 +469,12 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 
 - Updates Unicode Names data to Unicode 18.0 (from Unicode 18.0 Beta).
 
+- Precompiled headers and modules no longer list hidden friends of implicit
+  class template instantiations in their namespace's lookup table. These
+  friends are found through the class instead, which makes argument-dependent
+  lookup of commonly used names, such as `operator==` or `swap`, faster in
+  translation units that import large modules.
+
 - `clang-scan-deps` now reports the directories whose listing a module depends
   on, such as umbrella directories, via `directory-deps` in its
   `experimental-full` output. When the listing of one of these directories or
@@ -669,6 +681,11 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
     member `&S::mu` in C++ still matches the `mu` of any object.
 
 ### Improvements to Clang's diagnostics
+
+- The `translation unit is too large for Clang to process: ran out of source
+  locations` error now reports a source location and the per-file
+  source-location usage breakdown when the address space is exhausted by macro
+  expansion, matching the existing behavior for included files.
 
 - Errors for invalid element types during instantiation of an `ext_vector_type`
   now include a source location, including in alias templates. (#GH229300)
@@ -1077,6 +1094,8 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 
 ### Bug Fixes in This Version
 
+- Fixed an assertion failure when parsing an `asm` label followed by a
+  parenthesized expression list in C. (#GH122120)
 - Fixed a bug in C++11 and later where token pasting (`##`) producing a
   character or string literal with a reserved `ud-suffix` (not starting with
   `_`) was rejected as an invalid preprocessing token. (#GH132535)
@@ -1188,6 +1207,10 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   file in an operand of a `#if` expression whose value is not used, such as the
   right-hand side of `0 &&`, matching GCC. A file that is never used no longer
   ends up in the dependency output. (#GH120891)
+- Fixed a rejected `#pragma clang fp` leaving the rest of the pragma to be
+  parsed as code when it came from a macro expansion.
+- Macros used in `#pragma clang fp` are now expanded in `-E` output.
+  Previously the output could fail to compile.
 
 #### Bug Fixes to Compiler Builtins
 
@@ -1583,6 +1606,15 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   parameter of pointer or reference type is substituted with a pointer or
   reference to a subobject.
 
+- Fixed a spurious "inline declaration of X follows non-inline definition"
+  error when a function template or variable is declared without `inline` in
+  one imported module and defined `inline` in another, and its headers are
+  then included textually. Whether the error appeared depended on the import
+  order. (#GH252028)
+
+- Clang no longer rejects immediate-escalating expressions in constexpr member
+  functions of class templates.
+
 #### Bug Fixes to AST Handling
 
 - `Expr::HasSideEffects` no longer crashes on a result-dependent `_Generic`
@@ -1735,8 +1767,10 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 #### X86 Support
 
 - Support `AVX10_V2_AUX` ISA (`-mavx10v2aux`).
+- Support ACE FP16/FP32 outer product ISAs (`-maceopfp16`, `-maceopfp32`).
 - Support `AVX10.3` ISA (`-mavx10.3`), including the `VPINTERLEAVE`
   intrinsics.
+- Support `AVX10_VPMLDSABFLYDQ` ISA (`-mavx10vpmldsabflydq`).
 - `__FLT_EVAL_METHOD__` is now 0 instead of 2 when SSE is disabled and float
   and double are not evaluated in x87 registers: when x87 is also disabled, for
   example with `-mno-sse -mno-x87`, `-mgeneral-regs-only` or `-march=lakemont`,
@@ -2093,6 +2127,8 @@ The `alpha.cplusplus.UseAfterLifetimeEnd` checker was renamed to `alpha.core.Use
 - Fixed an OpenMP `requires` directive read from a PCH or module losing its effect on
   semantic checks, which caused spurious `reverse_offload` errors.
 - Fixed a crash on `cancel taskgroup` inside a `masked taskloop` directive. (#GH154552)
+- Added parsing and semantic analysis for the OpenMP 6.0 `taskgraph`
+  directive. Code generation is not supported yet.
 - Added the OpenMP 6.1 `#pragma omp flatten` loop transformation and the
   `depth` clause. Flatten combines perfectly nested canonical loops into one
   loop. `depth(k)` selects how many outermost loops to combine (default 2).
@@ -2198,6 +2234,9 @@ The `alpha.cplusplus.UseAfterLifetimeEnd` checker was renamed to `alpha.core.Use
 - On a target device, a `declare variant` with `adjust_args` using
   `need_device_ptr` or `need_device_addr` is no longer used to replace a call,
   as required by OpenMP 6.0.
+- Added parsing and semantic analysis support for the optional
+  `do_not_synchronize` argument of the OpenMP 6.0 `nogroup` clause. Code
+  generation does not support the argument yet and reports an error.
 
 ### SYCL Support
 

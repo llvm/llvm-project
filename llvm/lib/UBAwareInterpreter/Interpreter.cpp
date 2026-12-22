@@ -883,6 +883,39 @@ class InstExecutor : public InstVisitor<InstExecutor, void>,
     return AnyValue();
   }
 
+  /// Load a 32-bit relative offset from \p Ptr + \p Offset, then add it to \p
+  /// Ptr.
+  AnyValue callLoadRelativeIntrinsic(CallBase &CB, const AnyValue &Ptr,
+                                     const AnyValue &Offset) {
+    unsigned IndexBitWidth = DL.getIndexSizeInBits(0);
+    GEPNoWrapFlags NW = GEPNoWrapFlags::none();
+
+    AnyValue AccumulatedOffset = AnyValue::poison();
+    AnyValue OffsetAddr =
+        Offset.isInteger()
+            ? Ctx.computePtrAdd(Ptr,
+                                Offset.asInteger().sextOrTrunc(IndexBitWidth),
+                                NW, AccumulatedOffset)
+            : AnyValue::poison();
+
+    AnyValue Loaded =
+        load(OffsetAddr, Align(4), Type::getInt32Ty(CB.getContext()),
+             /*NoUndef=*/false);
+
+    AnyValue ResultPtr =
+        Loaded.isInteger()
+            ? Ctx.computePtrAdd(Ptr,
+                                Loaded.asInteger().sextOrTrunc(IndexBitWidth),
+                                NW, AccumulatedOffset)
+            : AnyValue::poison();
+    if (ResultPtr.isPoison())
+      return AnyValue::poison();
+    // Recover provenance of target via inttoptr, instead of using the
+    // provenance from the base pointer.
+    return ResultPtr.asPointer().getWithNewProvenance(
+        Ctx.getWildcardProvenance());
+  }
+
   /// Returns the oracle function if \p CB is an llvm.speculative.load in
   /// oracle form, nullptr otherwise.
   static Function *getSpeculativeLoadOracle(const CallBase &CB) {
@@ -999,14 +1032,6 @@ class InstExecutor : public InstVisitor<InstExecutor, void>,
     }
 
     return IsStore ? AnyValue() : Data;
-  }
-
-  /// Returns \p Ptr, the pointer argument of the VP memory intrinsic \p CB.
-  /// Without an align attribute it must have the ABI alignment of \p Ty.
-  AnyValue withVPDefaultAlign(CallBase &CB, AnyValue Ptr, Type *Ty) {
-    if (!cast<VPIntrinsic>(CB).getPointerAlignment())
-      applyAlignAttr(Ptr, DL.getABITypeAlign(Ty));
-    return Ptr;
   }
 
   /// Implements llvm.vp.{load,store,gather,scatter} as the corresponding masked
@@ -2247,6 +2272,8 @@ public:
     case Intrinsic::memset_inline:
       executeMemSet(Args[0], Args[1], Args[2]);
       return AnyValue();
+    case Intrinsic::load_relative:
+      return callLoadRelativeIntrinsic(CB, Args[0], Args[1]);
     case Intrinsic::speculative_load:
       assert(!getSpeculativeLoadOracle(CB) &&
              "oracle form must be handled earlier");
@@ -2276,28 +2303,23 @@ public:
                                           MaskedAddrMode::Compressed,
                                           /*IsStore=*/true);
     case Intrinsic::vp_load:
-      return callVPLoadStoreIntrinsic(
-          CB, withVPDefaultAlign(CB, Args[0], RetTy), Args[1], Args[2],
-          AnyValue::getPoisonValue(Ctx, RetTy), MaskedAddrMode::Consecutive,
-          /*IsStore=*/false);
+      return callVPLoadStoreIntrinsic(CB, Args[0], Args[1], Args[2],
+                                      AnyValue::getPoisonValue(Ctx, RetTy),
+                                      MaskedAddrMode::Consecutive,
+                                      /*IsStore=*/false);
     case Intrinsic::vp_store:
-      return callVPLoadStoreIntrinsic(
-          CB, withVPDefaultAlign(CB, Args[1], CB.getArgOperand(0)->getType()),
-          Args[2], Args[3], Args[0], MaskedAddrMode::Consecutive,
-          /*IsStore=*/true);
+      return callVPLoadStoreIntrinsic(CB, Args[1], Args[2], Args[3], Args[0],
+                                      MaskedAddrMode::Consecutive,
+                                      /*IsStore=*/true);
     case Intrinsic::vp_gather:
-      return callVPLoadStoreIntrinsic(
-          CB, withVPDefaultAlign(CB, Args[0], RetTy->getScalarType()), Args[1],
-          Args[2], AnyValue::getPoisonValue(Ctx, RetTy),
-          MaskedAddrMode::PerLane,
-          /*IsStore=*/false);
+      return callVPLoadStoreIntrinsic(CB, Args[0], Args[1], Args[2],
+                                      AnyValue::getPoisonValue(Ctx, RetTy),
+                                      MaskedAddrMode::PerLane,
+                                      /*IsStore=*/false);
     case Intrinsic::vp_scatter:
-      return callVPLoadStoreIntrinsic(
-          CB,
-          withVPDefaultAlign(CB, Args[1],
-                             CB.getArgOperand(0)->getType()->getScalarType()),
-          Args[2], Args[3], Args[0], MaskedAddrMode::PerLane,
-          /*IsStore=*/true);
+      return callVPLoadStoreIntrinsic(CB, Args[1], Args[2], Args[3], Args[0],
+                                      MaskedAddrMode::PerLane,
+                                      /*IsStore=*/true);
     case Intrinsic::experimental_vp_strided_load:
       return callVPStridedLoadStoreIntrinsic(
           CB, Args[0], Args[1], Args[2], Args[3],
