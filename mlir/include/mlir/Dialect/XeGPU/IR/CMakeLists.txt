@@ -1,5 +1,8 @@
 add_mlir_dialect(XeGPU xegpu)
-add_mlir_doc(XeGPU XeGPU Dialects/ -gen-dialect-doc -dialect=xegpu)
+add_mlir_doc(XeGPU XeGPUOps Dialects/ -gen-op-doc -dialect=xegpu)
+add_mlir_doc(XeGPU XeGPUAttrs Dialects/ -gen-attrdef-doc -dialect=xegpu)
+add_mlir_doc(XeGPU XeGPUTypes Dialects/ -gen-typedef-doc -dialect=xegpu)
+add_mlir_doc(XeGPU XeGPUEnums Dialects/ -gen-enum-doc -dialect=xegpu)
 
 set(LLVM_TARGET_DEFINITIONS XeGPU.td)
 mlir_tablegen(XeGPUAttrs.h.inc -gen-attrdef-decls -attrdefs-dialect=xegpu)
