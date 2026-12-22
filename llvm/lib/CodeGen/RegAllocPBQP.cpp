@@ -886,9 +886,10 @@ bool RegAllocPBQP::runOnMachineFunction(MachineFunction &MF) {
   VRegsToAlloc.clear();
   EmptyIntervalVRegs.clear();
 
+  RegClassInfo = nullptr;
+
   LLVM_DEBUG(dbgs() << "Post alloc VirtRegMap:\n" << VRM << "\n");
 
-  RegClassInfo = nullptr;
   return true;
 }
 
