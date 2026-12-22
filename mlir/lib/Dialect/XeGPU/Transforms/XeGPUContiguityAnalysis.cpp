@@ -75,6 +75,9 @@ static constexpr int64_t kAxisInfoTop = 1LL << 30;
 ///     read 1). For a multi-dim vector each inner-dim slice is its own
 ///     progression; their bases may differ, with the shared inner alignment in
 ///     `divisibility[innerDim]`.
+///   - `nonNegative`: every element is known to be at least 0. Unsigned
+///     division, remainder, and right shift need it, since they read a
+///     negative value as a large unsigned one.
 ///
 /// Only `contiguity[innerDim]` is consumed when stamping, but all dimensions
 /// are tracked because `vector.transpose` / `vector.shape_cast` permute or move
@@ -82,13 +85,14 @@ static constexpr int64_t kAxisInfoTop = 1LL << 30;
 /// the inner dim of a later value.
 ///
 /// Pessimistic / entry value: contiguity=1, constancy=1, divisibility=1,
-/// innerStride absent.
+/// innerStride absent, nonNegative false.
 struct AxisInfo {
   SmallVector<int64_t> contiguity;
   SmallVector<int64_t> constancy;
   SmallVector<int64_t> divisibility;
   std::optional<int64_t> knownConstant;
   std::optional<int64_t> innerStride;
+  bool nonNegative = false;
 
   AxisInfo() = default;
 
@@ -106,7 +110,8 @@ struct AxisInfo {
   bool operator==(const AxisInfo &rhs) const {
     return contiguity == rhs.contiguity && constancy == rhs.constancy &&
            divisibility == rhs.divisibility &&
-           knownConstant == rhs.knownConstant && innerStride == rhs.innerStride;
+           knownConstant == rhs.knownConstant &&
+           innerStride == rhs.innerStride && nonNegative == rhs.nonNegative;
   }
 
   /// Conservative join (lattice meet). When a value can arrive from several
@@ -138,6 +143,7 @@ struct AxisInfo {
     if (lhs.innerStride && rhs.innerStride &&
         *lhs.innerStride == *rhs.innerStride)
       out.innerStride = lhs.innerStride;
+    out.nonNegative = lhs.nonNegative && rhs.nonNegative;
     return out;
   }
 
@@ -153,6 +159,8 @@ struct AxisInfo {
       os << " const=" << *knownConstant;
     if (innerStride)
       os << " innerStride=" << *innerStride;
+    if (nonNegative)
+      os << " nonNegative";
   }
 };
 
@@ -210,6 +218,7 @@ static AxisInfo splatAxisInfo(ArrayRef<int64_t> shape, int64_t c) {
   v.divisibility.assign(r, highestPow2Divisor(c));
   v.knownConstant = c;
   v.innerStride = 0;
+  v.nonNegative = c >= 0;
   return v;
 }
 
@@ -295,6 +304,7 @@ private:
     v.constancy = {1};
     v.divisibility = {kAxisInfoTop};
     v.innerStride = 1;
+    v.nonNegative = true;
     propagateIfChanged(results[0], results[0]->join(v));
     return success();
   }
@@ -317,6 +327,7 @@ private:
         v.constancy = {1};
         v.divisibility = {highestPow2Divisor(c)};
         v.knownConstant = c;
+        v.nonNegative = c >= 0;
         propagateIfChanged(results[0], results[0]->join(v));
         return success();
       }
@@ -394,6 +405,8 @@ private:
     v.divisibility[r - 1] = baseDiv;
     if (innerStride != kNotAP)
       v.innerStride = innerStride;
+    v.nonNegative = llvm::all_of(
+        values, [](const APInt &value) { return !value.isNegative(); });
     propagateIfChanged(results[0], results[0]->join(v));
     return success();
   }
@@ -442,6 +455,7 @@ private:
     }
     if (src.knownConstant)
       v.knownConstant = src.knownConstant;
+    v.nonNegative = src.nonNegative;
     // A broadcast that fans out a scalar / leading-1 source has the broadcast
     // dim repeating its value -> inner stride 0. Otherwise, the trailing
     // source dim's stride is preserved when its extent matches the result.
@@ -524,6 +538,7 @@ private:
     }
     if (src.knownConstant)
       v.knownConstant = src.knownConstant;
+    v.nonNegative = src.nonNegative;
     // Identity-like and general row-major reshape both preserve the source
     // inner-stride property when the source has a single AP characterization.
     if (src.innerStride)
@@ -559,6 +574,7 @@ private:
     }
     if (src.knownConstant)
       v.knownConstant = src.knownConstant;
+    v.nonNegative = src.nonNegative;
     // innerStride only survives when the new inner dim came from the old
     // inner dim (otherwise a different axis is now the contiguous one).
     if (src.innerStride && perm.back() == src.getRank() - 1)
@@ -597,6 +613,13 @@ private:
       v.constancy[d] = std::min(lhsConst, rhsConst);
       v.divisibility[d] = std::gcd(lhs.divisibility[d], rhs.divisibility[d]);
     }
+    // A sum of non-negative values is non-negative (no wrap). So is `x - c`
+    // for a uniform constant `c <= 0`.
+    if (IsSub)
+      v.nonNegative =
+          lhs.nonNegative && rhs.knownConstant && *rhs.knownConstant <= 0;
+    else
+      v.nonNegative = lhs.nonNegative && rhs.nonNegative;
     // x + uniform-c: stride preserved. x - uniform-c: same. uniform-c - x:
     // stride flips sign (only useful for the "stride 0" case, which it
     // preserves trivially).
@@ -650,6 +673,7 @@ private:
       else
         v.contiguity[d] = 1;
     }
+    v.nonNegative = lhs.nonNegative && rhs.nonNegative;
     // x * uniform-c: stride scales by c. (Both operands uniform => 0.)
     unsigned inner = vt.getRank() - 1;
     auto isUniformInner = [&](const AxisInfo &a) {
@@ -675,7 +699,11 @@ private:
   //   - Remainder `% 2` gives `[0, 0, 0, 0, 0, 0, 0, 0]`: every element folds
   //     to the same residue, so the row is constant (stride 0).
   //
-  // We require positive `c`, so signed and unsigned behave the same.
+  // `c` must be positive. Signed and unsigned still differ for a negative
+  // element: `divui` and `remui` read it as a large unsigned value, and a
+  // signed remainder takes the sign of the element, so `[-1, 1, 3] % 2` is
+  // `[-1, 1, 1]`. So the unsigned ops need non-negative elements. A signed
+  // remainder needs them too, unless `c` divides every element.
   template <bool IsSigned, bool IsRem, typename OpTy>
   LogicalResult visitDivRem(OpTy op, ArrayRef<const AxisInfoLattice *> operands,
                             ArrayRef<AxisInfoLattice *> results) {
@@ -712,9 +740,17 @@ private:
       propagateIfChanged(results[0], results[0]->join(v));
       return success();
     }
+    bool signedExact = IsSigned && baseDivLhs % c == 0;
+    if (!lhs.nonNegative && (!IsSigned || (IsRem && !signedExact))) {
+      propagateIfChanged(results[0], results[0]->join(v));
+      return success();
+    }
+    v.nonNegative = lhs.nonNegative;
 
     if (IsRem) {
-      // (base + i*s) mod c, with c | s, is the constant base mod c.
+      // (base + i*s) mod c, with c | s, is the constant base mod c. It is in
+      // [0, c): the element is non-negative, or c divides it.
+      v.nonNegative = true;
       v.innerStride = 0;
       v.constancy[inner] = shape[inner];
       // The remainder is in [0, c-1], so any power-of-two divisor of c is a
@@ -765,6 +801,8 @@ private:
     unsigned inner = r - 1;
     auto shape = vt.getShape();
     AxisInfo v = AxisInfo::getPessimistic(r);
+    // `x & y` clears the sign bit when either operand has it clear.
+    v.nonNegative = lhs.nonNegative || rhs.nonNegative;
 
     // Look for a uniform constant mask on either side.
     auto getUniformMask = [&](const AxisInfo &a) -> std::optional<int64_t> {
@@ -853,9 +891,12 @@ private:
           v.constancy[inner] = shape[inner];
       }
       v.divisibility[inner] = mulDivisibility(lhs.divisibility[inner], factor);
+      v.nonNegative = lhs.nonNegative;
     } else {
-      // x >> k == x / factor (for non-negative x); same conditions as divui.
-      if (lhs.innerStride && *lhs.innerStride % factor == 0 &&
+      // x >> k == x / factor for non-negative x; same conditions as divui.
+      v.nonNegative = lhs.nonNegative;
+      if (lhs.nonNegative && lhs.innerStride &&
+          *lhs.innerStride % factor == 0 &&
           lhs.divisibility[inner] % factor == 0) {
         int64_t newStride = *lhs.innerStride / factor;
         v.innerStride = newStride;

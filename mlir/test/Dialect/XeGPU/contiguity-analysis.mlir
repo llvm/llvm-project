@@ -351,6 +351,109 @@ func.func @load_constant_difference_overflow(%ptr: i64) -> vector<2xf32> {
 }
 
 // -----
+// For a 64-bit index, `divui` reads -2 as 2^64 - 2. The offsets are
+// [2^63 - 1, 0, 1, 2], so they are not one run. No attribute is set.
+// CHECK-LABEL: func.func @load_divui_negative(
+// CHECK: xegpu.load
+// CHECK-NOT: contiguity
+// CHECK-SAME: -> vector<4xf32>
+func.func @load_divui_negative(%ptr: i64) -> vector<4xf32> {
+  %even = arith.constant dense<[-2, 0, 2, 4]> : vector<4xindex>
+  %c2 = arith.constant dense<2> : vector<4xindex>
+  %offsets = arith.divui %even, %c2 : vector<4xindex>
+  %mask = arith.constant dense<true> : vector<4xi1>
+  %v = xegpu.load %ptr[%offsets], %mask
+      : i64, vector<4xindex>, vector<4xi1> -> vector<4xf32>
+  return %v : vector<4xf32>
+}
+
+// -----
+// A signed remainder takes the sign of the element: [-1, 1, 3, 5] % 2 is
+// [-1, 1, 1, 1]. Adding a step gives [-1, 2, 3, 4], which is not one run. No
+// attribute is set.
+// CHECK-LABEL: func.func @load_remsi_crosses_zero(
+// CHECK: xegpu.load
+// CHECK-NOT: contiguity
+// CHECK-SAME: -> vector<4xf32>
+func.func @load_remsi_crosses_zero(%ptr: i64) -> vector<4xf32> {
+  %odd = arith.constant dense<[-1, 1, 3, 5]> : vector<4xindex>
+  %c2 = arith.constant dense<2> : vector<4xindex>
+  %rem = arith.remsi %odd, %c2 : vector<4xindex>
+  %step = vector.step : vector<4xindex>
+  %offsets = arith.addi %rem, %step : vector<4xindex>
+  %mask = arith.constant dense<true> : vector<4xi1>
+  %v = xegpu.load %ptr[%offsets], %mask
+      : i64, vector<4xindex>, vector<4xi1> -> vector<4xf32>
+  return %v : vector<4xf32>
+}
+
+// -----
+// When 2 divides every element, the signed remainder is 0 for all of them,
+// negative or not. A remainder is never negative, so the unsigned remainder
+// keeps it 0. Adding a step gives one run of 4.
+// CHECK-LABEL: func.func @load_remsi_exact(
+// CHECK: xegpu.load
+// CHECK-SAME: <{contiguity = 4 : i64}>
+func.func @load_remsi_exact(%ptr: i64) -> vector<4xf32> {
+  %even = arith.constant dense<[-2, 0, 2, 4]> : vector<4xindex>
+  %c2 = arith.constant dense<2> : vector<4xindex>
+  %rem = arith.remsi %even, %c2 : vector<4xindex>
+  %unsigned = arith.remui %rem, %c2 : vector<4xindex>
+  %step = vector.step : vector<4xindex>
+  %offsets = arith.addi %unsigned, %step : vector<4xindex>
+  %mask = arith.constant dense<true> : vector<4xi1>
+  %v = xegpu.load %ptr[%offsets], %mask
+      : i64, vector<4xindex>, vector<4xi1> -> vector<4xf32>
+  return %v : vector<4xf32>
+}
+
+// -----
+// Values known to be non-negative stay so through `x - c` for a constant
+// `c <= 0`, and through `x & m` for a non-negative `m`. The unsigned ops after
+// them keep their facts: both loads read one run of 4.
+// CHECK-LABEL: func.func @load_unsigned_after_sub_and_andi(
+// CHECK: xegpu.load
+// CHECK-SAME: <{contiguity = 4 : i64}>
+// CHECK: xegpu.load
+// CHECK-SAME: <{contiguity = 4 : i64}>
+func.func @load_unsigned_after_sub_and_andi(%ptr: i64)
+    -> (vector<4xf32>, vector<4xf32>) {
+  %step = vector.step : vector<4xindex>
+  %cm2 = arith.constant dense<-2> : vector<4xindex>
+  %c0 = arith.constant dense<0> : vector<4xindex>
+  %c1 = arith.constant dense<1> : vector<4xindex>
+  %c2 = arith.constant dense<2> : vector<4xindex>
+  %shifted = arith.subi %step, %cm2 : vector<4xindex>
+  %offsets0 = arith.divui %shifted, %c1 : vector<4xindex>
+  %zero = arith.andi %step, %c0 : vector<4xindex>
+  %rem = arith.remui %zero, %c2 : vector<4xindex>
+  %offsets1 = arith.addi %rem, %step : vector<4xindex>
+  %mask = arith.constant dense<true> : vector<4xi1>
+  %v0 = xegpu.load %ptr[%offsets0], %mask
+      : i64, vector<4xindex>, vector<4xi1> -> vector<4xf32>
+  %v1 = xegpu.load %ptr[%offsets1], %mask
+      : i64, vector<4xindex>, vector<4xi1> -> vector<4xf32>
+  return %v0, %v1 : vector<4xf32>, vector<4xf32>
+}
+
+// -----
+// `shrui` also reads -2 as 2^64 - 2 for a 64-bit index: [-2, 0, 2, 4] >> 1 is
+// [2^63 - 1, 0, 1, 2]. No attribute is set.
+// CHECK-LABEL: func.func @load_shrui_negative(
+// CHECK: xegpu.load
+// CHECK-NOT: contiguity
+// CHECK-SAME: -> vector<4xf32>
+func.func @load_shrui_negative(%ptr: i64) -> vector<4xf32> {
+  %even = arith.constant dense<[-2, 0, 2, 4]> : vector<4xindex>
+  %c1 = arith.constant dense<1> : vector<4xindex>
+  %offsets = arith.shrui %even, %c1 : vector<4xindex>
+  %mask = arith.constant dense<true> : vector<4xi1>
+  %v = xegpu.load %ptr[%offsets], %mask
+      : i64, vector<4xindex>, vector<4xi1> -> vector<4xf32>
+  return %v : vector<4xf32>
+}
+
+// -----
 // A pre-existing `contiguity` takes precedence: the analysis leaves it alone.
 // CHECK-LABEL: func.func @user_attr_preserved(
 // CHECK: xegpu.load
