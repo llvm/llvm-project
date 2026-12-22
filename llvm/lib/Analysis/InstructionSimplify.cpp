@@ -6009,9 +6009,11 @@ static Value *simplifyShuffleVectorInst(Value *Op0, Value *Op1,
   }
 
   // A shuffle of a splat is always the splat itself. Legal if the shuffle's
-  // value type is same as the input vectors' type.
+  // value type is same as the input vectors' type, and if no element is taken
+  // from an undef Op1, because the splat may be more poisonous. If the mask
+  // doesn't use Op1, it is poison here. For scalable vectors it never does.
   if (auto *OpShuf = dyn_cast<ShuffleVectorInst>(Op0))
-    if (Q.isUndefValue(Op1) && RetTy == InVecTy &&
+    if ((Scalable || isa<PoisonValue>(Op1)) && RetTy == InVecTy &&
         all_equal(OpShuf->getShuffleMask()))
       return Op0;
 

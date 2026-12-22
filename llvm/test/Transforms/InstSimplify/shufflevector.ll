@@ -124,7 +124,8 @@ define <4 x i32> @splat_operand_negative4(<4 x i32> %x) {
 define <4 x i32> @splat_operand_negative5(<4 x i32> %x) {
 ; CHECK-LABEL: @splat_operand_negative5(
 ; CHECK-NEXT:    [[SPLAT:%.*]] = shufflevector <4 x i32> [[X:%.*]], <4 x i32> poison, <4 x i32> zeroinitializer
-; CHECK-NEXT:    ret <4 x i32> [[SPLAT]]
+; CHECK-NEXT:    [[SHUF:%.*]] = shufflevector <4 x i32> [[SPLAT]], <4 x i32> undef, <4 x i32> <i32 0, i32 1, i32 4, i32 5>
+; CHECK-NEXT:    ret <4 x i32> [[SHUF]]
 ;
   %splat = shufflevector <4 x i32> %x, <4 x i32> poison, <4 x i32> zeroinitializer
   %shuf = shufflevector <4 x i32> %splat, <4 x i32> undef, <4 x i32> <i32 0, i32 1, i32 4, i32 5>
@@ -144,8 +145,7 @@ define <4 x i32> @splat_operand_poison_elements(<4 x i32> %x) {
 define <vscale x 4 x i32> @splat_operand_scalable(<vscale x 4 x i32> %x, <vscale x 4 x i32> %y) {
 ; CHECK-LABEL: @splat_operand_scalable(
 ; CHECK-NEXT:    [[SPLAT:%.*]] = shufflevector <vscale x 4 x i32> [[X:%.*]], <vscale x 4 x i32> poison, <vscale x 4 x i32> zeroinitializer
-; CHECK-NEXT:    [[SHUF:%.*]] = shufflevector <vscale x 4 x i32> [[SPLAT]], <vscale x 4 x i32> [[Y:%.*]], <vscale x 4 x i32> zeroinitializer
-; CHECK-NEXT:    ret <vscale x 4 x i32> [[SHUF]]
+; CHECK-NEXT:    ret <vscale x 4 x i32> [[SPLAT]]
 ;
   %splat = shufflevector <vscale x 4 x i32> %x, <vscale x 4 x i32> poison, <vscale x 4 x i32> zeroinitializer
   %shuf = shufflevector <vscale x 4 x i32> %splat, <vscale x 4 x i32> %y, <vscale x 4 x i32> zeroinitializer
