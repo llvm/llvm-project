@@ -522,7 +522,7 @@ LIBC_INLINE LIBC_CONSTEXPR_DEFAULT float powf(float x, float y) {
   if (LIBC_UNLIKELY(FloatBits(res).is_normal())) {
     // res rounded up to min_normal (2^-126); check 24-bit unbounded rounding
     // (after-rounding) vs exact value < 2^-126 (before-rounding):
-    bool underflow;
+    bool underflow = false;
     if constexpr (fputil::UNDERFLOW_AFTER_ROUNDING) {
       double r_scaled = r_dd * 0x1.0p126;
       float r_scaled_f = static_cast<float>(r_scaled);
