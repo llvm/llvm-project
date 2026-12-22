@@ -133,7 +133,7 @@ void FunctionPropertiesInfo::updateForBB(const BasicBlock &BB,
       if (I.isCast())
         CastInstructionCount += Direction;
 
-      if (I.getType()->isFloatTy())
+      if (I.getType()->isFloatingPointTy())
         FloatingPointInstructionCount += Direction;
       else if (I.getType()->isIntegerTy())
         IntegerInstructionCount += Direction;
@@ -272,57 +272,14 @@ FunctionPropertiesInfo FunctionPropertiesInfo::getFunctionPropertiesInfo(
 
 bool FunctionPropertiesInfo::operator==(
     const FunctionPropertiesInfo &FPI) const {
-  if (BasicBlockCount != FPI.BasicBlockCount ||
-      BlocksReachedFromConditionalInstruction !=
-          FPI.BlocksReachedFromConditionalInstruction ||
-      Uses != FPI.Uses ||
-      DirectCallsToDefinedFunctions != FPI.DirectCallsToDefinedFunctions ||
-      LoadInstCount != FPI.LoadInstCount ||
-      StoreInstCount != FPI.StoreInstCount ||
-      MaxLoopDepth != FPI.MaxLoopDepth ||
-      TopLevelLoopCount != FPI.TopLevelLoopCount ||
-      TotalInstructionCount != FPI.TotalInstructionCount ||
-      BasicBlocksWithSingleSuccessor != FPI.BasicBlocksWithSingleSuccessor ||
-      BasicBlocksWithTwoSuccessors != FPI.BasicBlocksWithTwoSuccessors ||
-      BasicBlocksWithMoreThanTwoSuccessors !=
-          FPI.BasicBlocksWithMoreThanTwoSuccessors ||
-      BasicBlocksWithSinglePredecessor !=
-          FPI.BasicBlocksWithSinglePredecessor ||
-      BasicBlocksWithTwoPredecessors != FPI.BasicBlocksWithTwoPredecessors ||
-      BasicBlocksWithMoreThanTwoPredecessors !=
-          FPI.BasicBlocksWithMoreThanTwoPredecessors ||
-      BigBasicBlocks != FPI.BigBasicBlocks ||
-      MediumBasicBlocks != FPI.MediumBasicBlocks ||
-      SmallBasicBlocks != FPI.SmallBasicBlocks ||
-      CastInstructionCount != FPI.CastInstructionCount ||
-      FloatingPointInstructionCount != FPI.FloatingPointInstructionCount ||
-      IntegerInstructionCount != FPI.IntegerInstructionCount ||
-      ConstantIntOperandCount != FPI.ConstantIntOperandCount ||
-      ConstantFPOperandCount != FPI.ConstantFPOperandCount ||
-      ConstantOperandCount != FPI.ConstantOperandCount ||
-      InstructionOperandCount != FPI.InstructionOperandCount ||
-      BasicBlockOperandCount != FPI.BasicBlockOperandCount ||
-      GlobalValueOperandCount != FPI.GlobalValueOperandCount ||
-      InlineAsmOperandCount != FPI.InlineAsmOperandCount ||
-      ArgumentOperandCount != FPI.ArgumentOperandCount ||
-      UnknownOperandCount != FPI.UnknownOperandCount ||
-      CriticalEdgeCount != FPI.CriticalEdgeCount ||
-      ControlFlowEdgeCount != FPI.ControlFlowEdgeCount ||
-      UnconditionalBranchCount != FPI.UnconditionalBranchCount ||
-      IntrinsicCount != FPI.IntrinsicCount ||
-      NoReturnCallCount != FPI.NoReturnCallCount ||
-      DirectCallCount != FPI.DirectCallCount ||
-      IndirectCallCount != FPI.IndirectCallCount ||
-      CallReturnsIntegerCount != FPI.CallReturnsIntegerCount ||
-      CallReturnsFloatCount != FPI.CallReturnsFloatCount ||
-      CallReturnsPointerCount != FPI.CallReturnsPointerCount ||
-      CallReturnsVectorIntCount != FPI.CallReturnsVectorIntCount ||
-      CallReturnsVectorFloatCount != FPI.CallReturnsVectorFloatCount ||
-      CallReturnsVectorPointerCount != FPI.CallReturnsVectorPointerCount ||
-      CallWithManyArgumentsCount != FPI.CallWithManyArgumentsCount ||
-      CallWithPointerArgumentCount != FPI.CallWithPointerArgumentCount) {
+#define FUNCTION_PROPERTY(Name, Description)                                   \
+  if (Name != FPI.Name)                                                        \
     return false;
-  }
+#define DETAILED_FUNCTION_PROPERTY FUNCTION_PROPERTY
+#include "llvm/IR/FunctionProperties.def"
+#undef FUNCTION_PROPERTY
+#undef DETAILED_FUNCTION_PROPERTY
+
   // Check the equality of the function embeddings. We don't check the equality
   // of Vocabulary as it remains the same.
   if (!FunctionEmbedding.approximatelyEquals(FPI.FunctionEmbedding))
@@ -454,6 +411,12 @@ FunctionPropertiesUpdater::FunctionPropertiesUpdater(
         DomTreeUpdates.emplace_back(DominatorTree::UpdateKind::Delete,
                                     const_cast<BasicBlock *>(UnwindDest),
                                     const_cast<BasicBlock *>(Succ));
+    // The edge from a lone other predecessor may stop being critical.
+    if (FPI.DetailedOpts && UnwindDest->hasNPredecessors(2)) {
+      for (const auto *Pred : predecessors(UnwindDest))
+        if (DT.isReachableFromEntry(Pred))
+          Successors.insert(Pred);
+    }
   }
 
   // Exclude the CallSiteBB, if it happens to be its own successor (1-BB loop).

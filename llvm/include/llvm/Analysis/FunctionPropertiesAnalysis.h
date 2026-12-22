@@ -229,7 +229,7 @@ private:
 
   DominatorTree &getUpdatedDominatorTree(FunctionAnalysisManager &FAM) const;
 
-  // Also holds the BBs that use the value returned by the call.
+  // Also holds other BBs whose properties inlining can change.
   DenseSet<const BasicBlock *> Successors;
 
   // Edges we might potentially need to remove from the dominator tree.

@@ -959,6 +959,24 @@ define i64 @f1(i64 %e) {
       createEmbedder(*F1)->getFunctionVector()));
 }
 
+TEST_F(FunctionPropertiesAnalysisTest, FloatingPointInstructionCount) {
+  LLVMContext C(&EnableDetailedPropertiesOptions);
+  std::unique_ptr<Module> M = makeLLVMModule(C,
+                                             R"IR(
+define void @f1(half %h, bfloat %b, float %f, double %d) {
+  %1 = fadd half %h, %h
+  %2 = fadd bfloat %b, %b
+  %3 = fadd float %f, %f
+  %4 = fadd double %d, %d
+  ret void
+}
+)IR");
+
+  Function *F1 = M->getFunction("f1");
+  FunctionPropertiesInfo DetailedF1Properties = buildFPI(*F1);
+  EXPECT_EQ(DetailedF1Properties.FloatingPointInstructionCount, 4);
+}
+
 TEST_F(FunctionPropertiesAnalysisTest, IntrinsicCount) {
   LLVMContext C(&EnableDetailedPropertiesOptions);
   std::unique_ptr<Module> M = makeLLVMModule(C,
@@ -1172,7 +1190,7 @@ entry:
 }
 
 TEST_F(FunctionPropertiesAnalysisTest, InvokeLandingCanStillBeReached) {
-  LLVMContext C;
+  LLVMContext C(&EnableDetailedPropertiesOptions);
   // %lpad is reachable from a block not involved in the inlining decision. We
   // make sure that's not the entry - otherwise the DT will be recomputed from
   // scratch. The idea here is that the edge known to the inliner to potentially
@@ -1211,16 +1229,18 @@ define void @f2() {
   EXPECT_NE(CB, nullptr);
 
   auto FPI = buildFPI(*F1);
+  EXPECT_EQ(FPI.CriticalEdgeCount, 2);
   FunctionPropertiesUpdater FPU(FPI, *CB, getDomTree(*F1));
   InlineFunctionInfo IFI;
   auto IR = llvm::InlineFunction(*CB, IFI);
   EXPECT_TRUE(IR.isSuccess());
   invalidate(*F1);
   EXPECT_TRUE(FPU.finishAndTest(FAM));
+  EXPECT_EQ(FPI.CriticalEdgeCount, 0);
 }
 
 TEST_F(FunctionPropertiesAnalysisTest, InvokeUserBecomesUnreachable) {
-  LLVMContext C;
+  LLVMContext C(&EnableDetailedPropertiesOptions);
   std::unique_ptr<Module> M = makeLLVMModule(C,
                                              R"IR(
 define void @f1() personality ptr null {
@@ -1235,6 +1255,8 @@ exit:
 lpad:
   %lp = landingpad { ptr, i32 } cleanup
   ret void
+dead:
+  %d = invoke i32 @f2() to label %exit unwind label %lpad
 }
 define i32 @f2() {
   unreachable
@@ -1283,5 +1305,19 @@ define i32 @f2() {
   EXPECT_TRUE(IR.isSuccess());
   invalidate(*F1);
   EXPECT_TRUE(FPU.finishAndTest(FAM));
+}
+
+TEST_F(FunctionPropertiesAnalysisTest, EqualityComparesAllProperties) {
+  const FunctionPropertiesInfo Default;
+  EXPECT_EQ(FunctionPropertiesInfo(), Default);
+#define FUNCTION_PROPERTY(Name, Description)                                   \
+  {                                                                            \
+    FunctionPropertiesInfo FPI;                                                \
+    FPI.Name = 1;                                                              \
+    EXPECT_NE(FPI, Default) << #Name;                                          \
+  }
+#define DETAILED_FUNCTION_PROPERTY(Name, Description)                          \
+  FUNCTION_PROPERTY(Name, Description)
+#include "llvm/IR/FunctionProperties.def"
 }
 } // end anonymous namespace
