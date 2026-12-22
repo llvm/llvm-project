@@ -381,6 +381,19 @@ TEST_F(IR2VecTestFixture, GetInstVec_FlowAware) {
   EXPECT_TRUE(RetEmb.approximatelyEquals(Embedding(2, 34.1)));
 }
 
+TEST_F(IR2VecTestFixture, GetInstVec_FlowAware_ArgWeight) {
+  Vocabulary WV(Vocabulary::createDummyVocabForTest(2), /*ArgWeight=*/0.5f);
+  auto Emb = Embedder::create(IR2VecKind::FlowAware, *F, WV);
+  ASSERT_TRUE(static_cast<bool>(Emb));
+
+  const auto &AddEmb = Emb->getInstVector(*AddInst);
+  const auto &RetEmb = Emb->getInstVector(*RetInst);
+
+  // Ret: {7.4, 7.4} + 0.5 * AddEmb
+  EXPECT_TRUE(AddEmb.approximatelyEquals(Embedding(2, 26.7)));
+  EXPECT_TRUE(RetEmb.approximatelyEquals(Embedding(2, 20.75)));
+}
+
 TEST_F(IR2VecTestFixture, GetBBVector_Symbolic) {
   auto Emb = Embedder::create(IR2VecKind::Symbolic, *F, *V);
   ASSERT_TRUE(static_cast<bool>(Emb));
@@ -1040,6 +1053,48 @@ TEST(VocabStorageTest, IteratorComparison) {
   EXPECT_EQ(it1, end);
   EXPECT_EQ(it2, end);
   EXPECT_EQ(it1, it2);
+}
+
+TEST(VocabStorageTest, SparseSections) {
+  std::vector<std::vector<Embedding>> SectionData;
+  std::vector<Embedding> Section0;
+  Section0.emplace_back(std::vector<double>{1.0});
+  SectionData.push_back(std::move(Section0));
+
+  std::vector<VocabStorage::SparseSection> SparseData(2);
+  SparseData[0].try_emplace(7, std::vector<double>{3.0});
+  SparseData[0].try_emplace(2, std::vector<double>{2.0});
+
+  VocabStorage Storage(std::move(SectionData), std::move(SparseData));
+
+  EXPECT_EQ(Storage.getNumSections(), 3u);
+  EXPECT_EQ(Storage.size(), 3u);
+  EXPECT_EQ(Storage.getSectionSize(0), 1u);
+  EXPECT_EQ(Storage.getSectionSize(1), 2u);
+  EXPECT_EQ(Storage.getSectionSize(2), 0u);
+  ASSERT_NE(Storage.find(0, 0), nullptr);
+  EXPECT_THAT(Storage.find(0, 0)->getData(), ElementsAre(1.0));
+  EXPECT_EQ(Storage.find(0, 1), nullptr);
+  ASSERT_NE(Storage.find(1, 7), nullptr);
+  EXPECT_THAT(Storage.find(1, 7)->getData(), ElementsAre(3.0));
+  EXPECT_EQ(Storage.find(1, 3), nullptr);
+  EXPECT_EQ(Storage.find(2, 0), nullptr);
+
+  std::vector<std::pair<unsigned, unsigned>> Keys;
+  std::vector<double> Values;
+  for (auto It = Storage.begin(), End = Storage.end(); It != End; ++It) {
+    Keys.emplace_back(It.getSectionId(), It.getLocalIndex());
+    Values.push_back((*It)[0]);
+  }
+  EXPECT_THAT(Keys, ElementsAre(std::pair(0u, 0u), std::pair(1u, 2u),
+                                std::pair(1u, 7u)));
+  EXPECT_THAT(Values, ElementsAre(1.0, 2.0, 3.0));
+
+#if GTEST_HAS_DEATH_TEST
+#ifndef NDEBUG
+  EXPECT_DEATH(Storage[1], "sparse section");
+#endif // NDEBUG
+#endif // GTEST_HAS_DEATH_TEST
 }
 
 // Helper class for creating temporary vocabulary files for testing

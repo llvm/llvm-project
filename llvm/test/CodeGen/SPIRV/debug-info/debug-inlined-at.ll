@@ -14,35 +14,35 @@
 ;   }
 ;
 
-; CHECK-DAG: [[EXT:%[0-9]+]] = OpExtInstImport "NonSemantic.Shader.DebugInfo.100"
-; CHECK-DAG: [[VOID:%[0-9]+]] = OpTypeVoid
-; CHECK-DAG: [[I32:%[0-9]+]] = OpTypeInt 32 0
-; CHECK-DAG: [[NAME_CALLEE:%[0-9]+]] = OpString "callee"
-; CHECK-DAG: [[NAME_CALLER:%[0-9]+]] = OpString "caller"
-; CHECK-DAG: [[DS:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugSource
-; CHECK-DAG: [[DF_CALLEE:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugFunction [[NAME_CALLEE]]
-; CHECK-DAG: [[DF_CALLER:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugFunction [[NAME_CALLER]]
-; CHECK-DAG: [[V6:%[0-9]+]] = OpConstant [[I32]] 6{{$}}
-; CHECK-DAG: [[NAME_X:%[0-9]+]] = OpString "x"
-; CHECK-DAG: [[VAR_X:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugLocalVariable [[NAME_X]]
-; CHECK-DAG: [[EXPR:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugExpression{{ *$}}
+; CHECK-DAG: %[[#EXT:]] = OpExtInstImport "NonSemantic.Shader.DebugInfo.100"
+; CHECK-DAG: %[[#VOID:]] = OpTypeVoid
+; CHECK-DAG: %[[#I32:]] = OpTypeInt 32 0
+; CHECK-DAG: %[[#NAME_CALLEE:]] = OpString "callee"
+; CHECK-DAG: %[[#NAME_CALLER:]] = OpString "caller"
+; CHECK-DAG: %[[#DS:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugSource
+; CHECK-DAG: %[[#DF_CALLEE:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugFunction %[[#NAME_CALLEE]]
+; CHECK-DAG: %[[#DF_CALLER:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugFunction %[[#NAME_CALLER]]
+; CHECK-DAG: %[[#V6:]] = OpConstant %[[#I32]] 6{{$}}
+; CHECK-DAG: %[[#NAME_X:]] = OpString "x"
+; CHECK-DAG: %[[#VAR_X:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugLocalVariable %[[#NAME_X]]
+; CHECK-DAG: %[[#EXPR:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugExpression{{ *$}}
 
-; CHECK: [[IA:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugInlinedAt [[V6]] [[DF_CALLER]]
+; CHECK: %[[#IA:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugInlinedAt %[[#V6]] %[[#DF_CALLER]]
 
 ; The binding for the inlined callee's variable must sit inside the DebugScope
 ; that carries the DebugInlinedAt, not the caller's scope that follows it.
-; CHECK: [[FN:%[0-9]+]] = OpFunction
+; CHECK: %[[#FN:]] = OpFunction
 ; CHECK-NEXT: OpFunctionParameter
 ; CHECK-NEXT: OpLabel
-; CHECK-NEXT: OpExtInst [[VOID]] [[EXT]] DebugFunctionDefinition [[DF_CALLER]] [[FN]]
-; CHECK-NEXT: OpExtInst [[VOID]] [[EXT]] DebugScope [[DF_CALLEE]] [[IA]]
-; CHECK-NEXT: OpExtInst [[VOID]] [[EXT]] DebugLine [[DS]]
-; CHECK-NEXT: [[MUL:%[0-9]+]] = OpIMul
-; CHECK-NEXT: OpExtInst [[VOID]] [[EXT]] DebugValue [[VAR_X]] [[MUL]] [[EXPR]]{{ *$}}
-; CHECK-NEXT: OpExtInst [[VOID]] [[EXT]] DebugScope [[DF_CALLER]]
-; CHECK-NEXT: OpExtInst [[VOID]] [[EXT]] DebugLine [[DS]]
+; CHECK-NEXT: OpExtInst %[[#VOID]] %[[#EXT]] DebugFunctionDefinition %[[#DF_CALLER]] %[[#FN]]
+; CHECK-NEXT: OpExtInst %[[#VOID]] %[[#EXT]] DebugScope %[[#DF_CALLEE]] %[[#IA]]
+; CHECK-NEXT: OpExtInst %[[#VOID]] %[[#EXT]] DebugLine %[[#DS]]
+; CHECK-NEXT: %[[#MUL:]] = OpIMul
+; CHECK-NEXT: OpExtInst %[[#VOID]] %[[#EXT]] DebugValue %[[#VAR_X]] %[[#MUL]] %[[#EXPR]]{{ *$}}
+; CHECK-NEXT: OpExtInst %[[#VOID]] %[[#EXT]] DebugScope %[[#DF_CALLER]]
+; CHECK-NEXT: OpExtInst %[[#VOID]] %[[#EXT]] DebugLine %[[#DS]]
 ; CHECK-NEXT: OpIAdd
-; CHECK-NEXT: OpExtInst [[VOID]] [[EXT]] DebugLine [[DS]]
+; CHECK-NEXT: OpExtInst %[[#VOID]] %[[#EXT]] DebugLine %[[#DS]]
 ; CHECK-NEXT: OpReturnValue
 ; CHECK-NEXT: OpFunctionEnd
 

@@ -115,8 +115,7 @@ void ModuleCacheTest::TryGetAndPut(const FileSpec &cache_dir,
   ASSERT_TRUE(bool(module_sp));
 
   SymbolContextList sc_list;
-  module_sp->FindFunctionSymbols(ConstString("boom"), eFunctionNameTypeFull,
-                                 sc_list);
+  module_sp->FindFunctionSymbols("boom", eFunctionNameTypeFull, sc_list);
   EXPECT_EQ(1u, sc_list.GetSize());
   EXPECT_STREQ(GetDummyRemotePath().GetPath().c_str(),
                module_sp->GetPlatformFileSpec().GetPath().c_str());

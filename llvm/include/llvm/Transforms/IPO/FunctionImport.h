@@ -59,7 +59,9 @@ public:
     // This corresponds to NoInline being set on the function summary,
     // which will happen if it is known that the inliner will not be able
     // to inline the function (e.g. it is marked with a NoInline attribute).
-    NoInline
+    NoInline,
+    // The caller and callee are assigned to different linker output sections.
+    DifferentOutputSections
   };
 
   /// Information optionally tracked for candidates the importer decided

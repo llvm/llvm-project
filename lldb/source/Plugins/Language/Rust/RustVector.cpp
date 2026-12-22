@@ -78,7 +78,7 @@ lldb_private::formatters::RustVectorSyntheticFrontEnd::GetChildAtIndex(
   uint64_t address = m_start->GetValueAsUnsigned(0) + idx * m_element_size;
   StreamString name;
   name << llvm::formatv("[{0}]", idx);
-  return CreateChildValueObjectFromAddress(name.GetString(), address,
+  return CreateChildValueObjectFromAddress(name.GetString().str(), address,
                                            m_backend.GetExecutionContextRef(),
                                            m_element_type);
 }

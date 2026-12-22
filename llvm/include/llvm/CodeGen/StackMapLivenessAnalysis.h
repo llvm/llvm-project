@@ -9,6 +9,7 @@
 #ifndef LLVM_CODEGEN_STACKMAPLIVENESSANALYSIS_H
 #define LLVM_CODEGEN_STACKMAPLIVENESSANALYSIS_H
 
+#include "llvm/CodeGen/MachineFunctionProperties.h"
 #include "llvm/CodeGen/MachinePassManager.h"
 #include "llvm/IR/PassManager.h"
 
@@ -17,9 +18,8 @@ namespace llvm {
 class StackMapLivenessPass
     : public RequiredPassInfoMixin<StackMapLivenessPass> {
 public:
-  LLVM_ABI PreservedAnalyses
-  run(MachineFunction &MachineFunction,
-      MachineFunctionAnalysisManager &MachineFunctionAM);
+  LLVM_ABI PreservedAnalyses run(MachineFunction &MF,
+                                 MachineFunctionAnalysisManager &MFAM);
 
   MachineFunctionProperties getRequiredProperties() const {
     return MachineFunctionProperties().setNoVRegs();

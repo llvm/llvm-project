@@ -1,0 +1,7 @@
+## Test that %t is substituted into a per-test temporary directory shared
+## across RUN lines, without leaving literal %t files in the working directory.
+# RUN: rm -rf %t.dir && mkdir %t.dir
+# RUN: cp -f %S/Inputs/tmp-substitution.ll %t.ll
+# RUN: cd %t.dir && %update_test_checks %t.ll
+# RUN: diff -u %t.ll %S/Inputs/tmp-substitution.ll.expected
+# RUN: ls %t.dir | count 0

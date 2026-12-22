@@ -153,11 +153,20 @@ using BBEmbeddingsMap = DenseMap<const BasicBlock *, Embedding>;
 
 /// Generic storage class for section-based vocabularies.
 /// VocabStorage provides a generic foundation for storing and accessing
-/// embeddings organized into sections.
+/// embeddings organized into sections. Dense sections come first and hold an
+/// embedding for every local index. Sparse sections follow and hold embeddings
+/// only for some local indices.
 class VocabStorage {
+public:
+  /// Embeddings of a sparse section keyed by local index.
+  using SparseSection = std::map<unsigned, Embedding>;
+
 private:
   /// Section-based storage
   std::vector<std::vector<Embedding>> Sections;
+
+  /// Sorted local indices of each sparse section, parallel to its embeddings.
+  std::vector<std::vector<unsigned>> SparseKeys;
 
   // Fixme: Check if these members can be made const (and delete move
   // assignment) after changing Vocabulary creation by using static factory
@@ -165,12 +174,17 @@ private:
   size_t TotalSize = 0;
   unsigned Dimension = 0;
 
+  unsigned getNumDenseSections() const {
+    return static_cast<unsigned>(Sections.size() - SparseKeys.size());
+  }
+
 public:
   /// Default constructor creates empty storage (invalid state)
   VocabStorage() = default;
 
   /// Create a VocabStorage with pre-organized section data
-  LLVM_ABI VocabStorage(std::vector<std::vector<Embedding>> &&SectionData);
+  LLVM_ABI VocabStorage(std::vector<std::vector<Embedding>> &&SectionData,
+                        std::vector<SparseSection> &&SparseSectionData = {});
 
   VocabStorage(VocabStorage &&) = default;
   VocabStorage &operator=(VocabStorage &&) = default;
@@ -186,11 +200,22 @@ public:
     return static_cast<unsigned>(Sections.size());
   }
 
-  /// Section-based access: Storage[sectionId][localIndex]
-  const std::vector<Embedding> &operator[](unsigned SectionId) const {
+  /// Get number of embeddings in a section
+  size_t getSectionSize(unsigned SectionId) const {
     assert(SectionId < Sections.size() && "Invalid section ID");
+    return Sections[SectionId].size();
+  }
+
+  /// Dense section access: Storage[sectionId][localIndex]. Use find() for
+  /// sparse sections.
+  const std::vector<Embedding> &operator[](unsigned SectionId) const {
+    assert(SectionId < getNumDenseSections() &&
+           "Invalid section ID or sparse section");
     return Sections[SectionId];
   }
+
+  /// Returns the embedding at LocalIndex of a section, or null if absent.
+  LLVM_ABI const Embedding *find(unsigned SectionId, unsigned LocalIndex) const;
 
   /// Get vocabulary dimension
   unsigned getDimension() const { return Dimension; }
@@ -208,6 +233,9 @@ public:
     const_iterator(const VocabStorage *Storage, unsigned SectionId,
                    size_t LocalIndex)
         : Storage(Storage), SectionId(SectionId), LocalIndex(LocalIndex) {}
+
+    unsigned getSectionId() const { return SectionId; }
+    LLVM_ABI unsigned getLocalIndex() const;
 
     LLVM_ABI const Embedding &operator*() const;
     LLVM_ABI const_iterator &operator++();
@@ -272,18 +300,17 @@ class Vocabulary {
     CanonicalTypes = 1,
     Operands = 2,
     Predicates = 3,
+    PointerTypes = 4,
+    PointerOperands = 5,
+    Intrinsics = 6,
     MaxSections
   };
 
   // Use section-based storage for better organization and efficiency
   VocabStorage Storage;
 
-  using IntrinsicVocab = DenseMap<Intrinsic::ID, Embedding>;
-  IntrinsicVocab IntrinsicEmbeddings;
-
-  // Keyed by entity index.
-  using AddrSpaceVocab = DenseMap<unsigned, Embedding>;
-  AddrSpaceVocab AddrSpaceEmbeddings;
+  // Weight already applied to the operand embeddings in Storage.
+  float ArgWeight = 1.0f;
 
   static constexpr unsigned NumICmpPredicates =
       static_cast<unsigned>(CmpInst::LAST_ICMP_PREDICATE) -
@@ -341,10 +368,8 @@ public:
   static constexpr unsigned MaxAddrSpace = 15;
 
   Vocabulary() = default;
-  Vocabulary(VocabStorage &&Storage, IntrinsicVocab Intrinsics = {},
-             AddrSpaceVocab AddrSpaces = {})
-      : Storage(std::move(Storage)), IntrinsicEmbeddings(std::move(Intrinsics)),
-        AddrSpaceEmbeddings(std::move(AddrSpaces)) {}
+  Vocabulary(VocabStorage &&Storage, float ArgWeight = 1.0f)
+      : Storage(std::move(Storage)), ArgWeight(ArgWeight) {}
 
   Vocabulary(const Vocabulary &) = delete;
   Vocabulary &operator=(const Vocabulary &) = delete;
@@ -356,18 +381,33 @@ public:
   /// This is the primary entry point for programmatic vocabulary creation,
   /// suitable for use in Python bindings or other contexts where command-line
   /// options are not available. Weights are applied to scale the embeddings
-  /// for opcodes, types, and arguments respectively.
+  /// for opcodes, types, and arguments respectively. ArgWeight also scales
+  /// flow-aware def embeddings.
   LLVM_ABI static Expected<Vocabulary> fromFile(StringRef VocabFilePath,
                                                 float OpcWeight = 1.0,
                                                 float TypeWeight = 0.5,
                                                 float ArgWeight = 0.2);
 
-  bool isValid() const { return Storage.size() == NumCanonicalEntries; }
+  /// Load a vocabulary using the weights configured in \p C.
+  LLVM_ABI static Expected<Vocabulary> fromFile(StringRef VocabFilePath,
+                                                const LLVMContext &C);
+
+  bool isValid() const {
+    if (Storage.getNumSections() != static_cast<unsigned>(Section::MaxSections))
+      return false;
+    size_t NumSparseEntries = 0;
+    for (Section S :
+         {Section::PointerTypes, Section::PointerOperands, Section::Intrinsics})
+      NumSparseEntries += Storage.getSectionSize(static_cast<unsigned>(S));
+    return Storage.size() == NumCanonicalEntries + NumSparseEntries;
+  }
 
   unsigned getDimension() const {
     assert(isValid() && "IR2Vec Vocabulary is invalid");
     return Storage.getDimension();
   }
+
+  float getArgWeight() const { return ArgWeight; }
 
   /// Total number of entries (opcodes + canonicalized types + operand kinds +
   /// predicates)
@@ -439,19 +479,20 @@ public:
 
   const ir2vec::Embedding &operator[](const Type &T) const {
     if (unsigned AS = getAddrSpace(T))
-      if (const Embedding *Emb =
-              getAddrSpaceEmbedding(PointerTypeBaseOffset + AS - 1))
+      if (const Embedding *Emb = Storage.find(
+              static_cast<unsigned>(Section::PointerTypes), AS - 1))
         return *Emb;
     return (*this)[T.getTypeID()];
   }
 
   const ir2vec::Embedding &operator[](const Value &Arg) const {
     if (Intrinsic::ID IID = getIntrinsicID(Arg))
-      if (const Embedding *Emb = getIntrinsicEmbedding(IID))
+      if (const Embedding *Emb =
+              Storage.find(static_cast<unsigned>(Section::Intrinsics), IID - 1))
         return *Emb;
     if (unsigned AS = getPointerOperandAddrSpace(Arg))
-      if (const Embedding *Emb =
-              getAddrSpaceEmbedding(PointerOperandBaseOffset + AS - 1))
+      if (const Embedding *Emb = Storage.find(
+              static_cast<unsigned>(Section::PointerOperands), AS - 1))
         return *Emb;
     unsigned LocalIndex = static_cast<unsigned>(getOperandKind(&Arg));
     assert(LocalIndex < MaxOperandKinds && "Invalid OperandKind");
@@ -461,17 +502,6 @@ public:
   const ir2vec::Embedding &operator[](CmpInst::Predicate P) const {
     unsigned LocalIndex = getPredicateLocalIndex(P);
     return Storage[static_cast<unsigned>(Section::Predicates)][LocalIndex];
-  }
-
-  const ir2vec::Embedding *getIntrinsicEmbedding(Intrinsic::ID IID) const {
-    auto It = IntrinsicEmbeddings.find(IID);
-    return It == IntrinsicEmbeddings.end() ? nullptr : &It->second;
-  }
-
-  /// \p Index is the entity index of a pointer type or operand entity.
-  const ir2vec::Embedding *getAddrSpaceEmbedding(unsigned Index) const {
-    auto It = AddrSpaceEmbeddings.find(Index);
-    return It == AddrSpaceEmbeddings.end() ? nullptr : &It->second;
   }
 
   /// Const Iterator type aliases
@@ -490,6 +520,9 @@ public:
   }
 
   const_iterator cend() const { return end(); }
+
+  /// Returns the flat index of the entry an iterator points to.
+  LLVM_ABI static unsigned getIndex(const const_iterator &It);
 
   /// Returns the string key for a given index position in the vocabulary.
   /// This is useful for debugging or printing the vocabulary. Do not use this
@@ -621,11 +654,6 @@ private:
   static VocabStorage buildVocabStorage(const VocabMap &OpcVocab,
                                         const VocabMap &TypeVocab,
                                         const VocabMap &ArgVocab);
-
-  static IntrinsicVocab buildIntrinsicVocab(const VocabMap &ArgVocab);
-
-  static AddrSpaceVocab buildAddrSpaceVocab(const VocabMap &TypeVocab,
-                                            const VocabMap &ArgVocab);
 };
 
 /// Embedder provides the interface to generate embeddings (vector

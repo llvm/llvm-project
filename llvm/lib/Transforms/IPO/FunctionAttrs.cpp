@@ -648,6 +648,9 @@ ArgumentAccessInfo getArgumentAccessInfo(const Instruction *I,
     auto TypeSize = DL.getTypeStoreSize(Ty);
     if (!TypeSize.isScalable() && Offset) {
       int64_t Size = TypeSize.getFixedValue();
+      // Zero-size types do not access any memory.
+      if (Size == 0)
+        return std::nullopt;
       APInt Low(64, *Offset, true);
       bool Overflow;
       APInt High = Low.sadd_ov(APInt(64, Size, true), Overflow);
@@ -1458,7 +1461,7 @@ static bool isFunctionMallocLike(Function *F, const SCCNodeSet &SCCNodes) {
     Value *RetVal = FlowsToReturn[i];
 
     if (Constant *C = dyn_cast<Constant>(RetVal)) {
-      if (!C->isNullValue() && !isa<UndefValue>(C))
+      if (!isa<ConstantPointerNull>(C) && !isa<UndefValue>(C))
         return false;
 
       continue;

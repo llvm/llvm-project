@@ -1,8 +1,8 @@
-# RUN: llvm-mc -filetype=obj --mattr=+experimental-zibi -triple=riscv32 %s \
-# RUN:     | llvm-objdump --mattr=+experimental-zibi -d -M no-aliases - \
+# RUN: llvm-mc -filetype=obj --mattr=+zibi -triple=riscv32 %s \
+# RUN:     | llvm-objdump --mattr=+zibi -d -M no-aliases - \
 # RUN:     | FileCheck --check-prefix=CHECK-INST %s
-# RUN: llvm-mc -filetype=obj -triple=riscv32 -mattr=+relax,+experimental-zibi %s \
-# RUN:     | llvm-objdump --mattr=+experimental-zibi -dr -M no-aliases - \
+# RUN: llvm-mc -filetype=obj -triple=riscv32 -mattr=+relax,+zibi %s \
+# RUN:     | llvm-objdump --mattr=+zibi -dr -M no-aliases - \
 # RUN:     | FileCheck --check-prefix=CHECK-INST-RELAX %s
 
 # Tests that are forward in range.
