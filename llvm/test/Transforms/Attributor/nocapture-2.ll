@@ -813,6 +813,7 @@ define void @diverge_if_null(ptr %p) {
 ; CHECK-NEXT:    [[C:%.*]] = icmp eq ptr [[P]], null
 ; CHECK-NEXT:    br i1 [[C]], label [[LOOP:%.*]], label [[EXIT:%.*]]
 ; CHECK:       loop:
+; CHECK-NEXT:    call void @diverge_if_null(ptr noalias nofree readnone [[P]]) #[[ATTR2]]
 ; CHECK-NEXT:    br label [[LOOP]]
 ; CHECK:       exit:
 ; CHECK-NEXT:    ret void

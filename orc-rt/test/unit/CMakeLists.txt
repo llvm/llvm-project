@@ -122,12 +122,12 @@ add_orc_rt_unittest(BedrockTests
   bedrock/ExecutorProcessInfoTest.cpp
   bedrock/InProcessControllerAccessTest.cpp
   bedrock/NativeDylibManagerTest.cpp
-  bedrock/QueueingRunnerTest.cpp
+  bedrock/QueueingTaskDispatcherTest.cpp
   bedrock/SessionTest.cpp
   bedrock/SimpleNativeMemoryMapTest.cpp
   bedrock/SimpleSymbolTableTest.cpp
   bedrock/TaskGroupTest.cpp
-  bedrock/ThreadPoolRunnerTest.cpp
+  bedrock/ThreadPoolTaskDispatcherTest.cpp
 
   bedrock/sps/CallSPSCITest.cpp
   bedrock/sps/LoaderEngineSPSCITest.cpp

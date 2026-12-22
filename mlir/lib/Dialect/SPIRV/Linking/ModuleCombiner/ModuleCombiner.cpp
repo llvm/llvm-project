@@ -24,18 +24,19 @@ using namespace mlir;
 
 static constexpr unsigned maxFreeID = 1 << 20;
 
-/// Returns an unused symbol in `moduleOp` for `oldSymbolName` by trying numeric
-/// suffix in `lastUsedID`.
+/// Returns a symbol unused in both `target` and `source` for `oldSymName` by
+/// trying numeric suffix in `lastUsedID`.
 static StringAttr renameSymbol(StringRef oldSymName, unsigned &lastUsedID,
-                               spirv::ModuleOp moduleOp) {
+                               spirv::ModuleOp target, spirv::ModuleOp source) {
   SmallString<64> newSymName(oldSymName);
   newSymName.push_back('_');
 
-  MLIRContext *ctx = moduleOp->getContext();
+  MLIRContext *ctx = target->getContext();
 
   while (lastUsedID < maxFreeID) {
     auto possible = StringAttr::get(ctx, newSymName + Twine(++lastUsedID));
-    if (!SymbolTable::lookupSymbolIn(moduleOp, possible))
+    if (!SymbolTable::lookupSymbolIn(target, possible) &&
+        !SymbolTable::lookupSymbolIn(source, possible))
       return possible;
   }
 
@@ -52,7 +53,7 @@ static LogicalResult updateSymbolAndAllUses(SymbolOpInterface op,
     return success();
 
   StringRef oldSymName = op.getName();
-  StringAttr newSymName = renameSymbol(oldSymName, lastUsedID, target);
+  StringAttr newSymName = renameSymbol(oldSymName, lastUsedID, target, source);
 
   if (failed(SymbolTable::replaceAllSymbolUses(op, newSymName, target)))
     return op.emitError("unable to update all symbol uses for ")

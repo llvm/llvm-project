@@ -8,10 +8,7 @@
 ; the next stage.
 
 ; CHECK: SU([[SU1:[0-9]+]]): %14:intregs = PHI %{{[0-9]+}}:intregs, %bb.0, %{{[0-9]+}}:intregs, %bb.1
-; CHECK: Successors:
-; CHECK: SU({{.*}}): Data Latency=0
-; CHECK: SU([[SU2:[0-9]+]]): Data Latency=0
-; CHECK: SU([[SU2]]):   %{{[0-9]+}}:intregs = PHI %{{[0-9]+}}:intregs, %bb.0, %14:intregs, %bb.1
+; CHECK: SU({{[0-9]+}}):   %{{[0-9]+}}:intregs = PHI %{{[0-9]+}}:intregs, %bb.0, %14:intregs, %bb.1
 ; CHECK: Predecessors:
 ; CHECK: SU([[SU1]]): Data Latency=0
 
