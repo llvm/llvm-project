@@ -340,6 +340,34 @@ define i8 @orcond.100.inv.inner.cond.in.outer.cond(i1 %inner.cond, i1 %alt.cond,
   ret i8 %outer.sel
 }
 
+; %alt.cond can hide the poison element of %not.inner.cond, so it can't be the condition of the new select
+define <2 x i1> @andcond.100.inv.inner.cond.in.outer.cond.poison.elt(<2 x i1> %inner.cond, <2 x i1> %alt.cond, <2 x i1> %inner.sel.falseval, <2 x i1> %outer.sel.trueval) {
+; CHECK-LABEL: @andcond.100.inv.inner.cond.in.outer.cond.poison.elt(
+; CHECK-NEXT:    [[NOT_INNER_COND:%.*]] = xor <2 x i1> [[INNER_COND:%.*]], <i1 poison, i1 true>
+; CHECK-NEXT:    [[INNER_SEL:%.*]] = select <2 x i1> [[ALT_COND:%.*]], <2 x i1> [[OUTER_SEL_TRUEVAL:%.*]], <2 x i1> [[INNER_SEL_FALSEVAL:%.*]]
+; CHECK-NEXT:    [[OUTER_SEL:%.*]] = select <2 x i1> [[NOT_INNER_COND]], <2 x i1> [[INNER_SEL]], <2 x i1> zeroinitializer
+; CHECK-NEXT:    ret <2 x i1> [[OUTER_SEL]]
+;
+  %not.inner.cond = xor <2 x i1> %inner.cond, <i1 poison, i1 true>
+  %outer.cond = select <2 x i1> %alt.cond, <2 x i1> %not.inner.cond, <2 x i1> zeroinitializer ; and %inner.cond, %alt.cond
+  %inner.sel = select <2 x i1> %inner.cond, <2 x i1> zeroinitializer, <2 x i1> %inner.sel.falseval
+  %outer.sel = select <2 x i1> %outer.cond, <2 x i1> %outer.sel.trueval, <2 x i1> %inner.sel
+  ret <2 x i1> %outer.sel
+}
+define <2 x i1> @orcond.100.inv.inner.cond.in.outer.cond.poison.elt(<2 x i1> %inner.cond, <2 x i1> %alt.cond, <2 x i1> %inner.sel.trueval, <2 x i1> %outer.sel.falseval) {
+; CHECK-LABEL: @orcond.100.inv.inner.cond.in.outer.cond.poison.elt(
+; CHECK-NEXT:    [[NOT_INNER_COND:%.*]] = xor <2 x i1> [[INNER_COND:%.*]], <i1 poison, i1 true>
+; CHECK-NEXT:    [[INNER_SEL:%.*]] = select <2 x i1> [[ALT_COND:%.*]], <2 x i1> [[INNER_SEL_TRUEVAL:%.*]], <2 x i1> [[OUTER_SEL_FALSEVAL:%.*]]
+; CHECK-NEXT:    [[OUTER_SEL:%.*]] = select <2 x i1> [[NOT_INNER_COND]], <2 x i1> splat (i1 true), <2 x i1> [[INNER_SEL]]
+; CHECK-NEXT:    ret <2 x i1> [[OUTER_SEL]]
+;
+  %not.inner.cond = xor <2 x i1> %inner.cond, <i1 poison, i1 true>
+  %outer.cond = select <2 x i1> %alt.cond, <2 x i1> splat (i1 true), <2 x i1> %not.inner.cond ; or %inner.cond, %alt.cond
+  %inner.sel = select <2 x i1> %inner.cond, <2 x i1> %inner.sel.trueval, <2 x i1> splat (i1 true)
+  %outer.sel = select <2 x i1> %outer.cond, <2 x i1> %inner.sel, <2 x i1> %outer.sel.falseval
+  ret <2 x i1> %outer.sel
+}
+
 ; In %outer.sel, %outer.cond is inverted
 ; In %inner.sel, %inner.cond is inverted
 define i1 @andcond.011.inv.outer.cond.inv.inner.cond.in.inner.sel(i1 %inner.cond, i1 %alt.cond, i1 %inner.sel.trueval, i1 %inner.sel.falseval, i1 %outer.sel.trueval) {
