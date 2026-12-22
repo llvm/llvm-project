@@ -920,8 +920,6 @@ bool CodeGenTypes::isZeroInitializable(QualType T) {
     T = Context.getBaseElementType(T);
   }
 
-  // Test pointers after stripping arrays, so that an array of pointers whose
-  // null value is not zero is not zero-initializable either.
   if (T->getAs<PointerType>() || T->isNullPtrType())
     return Context.getTargetNullPointerValue(T) == 0;
 
