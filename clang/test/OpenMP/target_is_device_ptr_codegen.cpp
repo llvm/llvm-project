@@ -3852,39 +3852,34 @@ void bar() {
 // SIMD-ONLY00-NEXT:    store ptr [[INCDEC_PTR2]], ptr [[T]], align 8
 // SIMD-ONLY00-NEXT:    [[TMP3:%.*]] = load ptr, ptr [[LR_ADDR]], align 8, !nonnull [[META2]], !align [[META3]]
 // SIMD-ONLY00-NEXT:    store ptr [[TMP3]], ptr [[TMP]], align 8
-// SIMD-ONLY00-NEXT:    [[TMP4:%.*]] = load ptr, ptr [[LR_ADDR]], align 8, !nonnull [[META2]], !align [[META3]]
-// SIMD-ONLY00-NEXT:    [[TMP5:%.*]] = load ptr, ptr [[TMP]], align 8, !nonnull [[META2]], !align [[META3]]
-// SIMD-ONLY00-NEXT:    [[TMP6:%.*]] = load ptr, ptr [[TMP5]], align 8
-// SIMD-ONLY00-NEXT:    [[INCDEC_PTR3:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP6]], i64 4
-// SIMD-ONLY00-NEXT:    store ptr [[INCDEC_PTR3]], ptr [[TMP5]], align 8
-// SIMD-ONLY00-NEXT:    [[TMP7:%.*]] = load ptr, ptr [[TR_ADDR]], align 8, !nonnull [[META2]], !align [[META3]]
-// SIMD-ONLY00-NEXT:    store ptr [[TMP7]], ptr [[_TMP4]], align 8
-// SIMD-ONLY00-NEXT:    [[TMP8:%.*]] = load ptr, ptr [[TR_ADDR]], align 8, !nonnull [[META2]], !align [[META3]]
-// SIMD-ONLY00-NEXT:    [[TMP9:%.*]] = load ptr, ptr [[_TMP4]], align 8, !nonnull [[META2]], !align [[META3]]
-// SIMD-ONLY00-NEXT:    [[TMP10:%.*]] = load ptr, ptr [[TMP9]], align 8
-// SIMD-ONLY00-NEXT:    [[INCDEC_PTR5:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP10]], i64 4
-// SIMD-ONLY00-NEXT:    store ptr [[INCDEC_PTR5]], ptr [[TMP9]], align 8
-// SIMD-ONLY00-NEXT:    [[TMP11:%.*]] = load ptr, ptr [[TR_ADDR]], align 8, !nonnull [[META2]], !align [[META3]]
-// SIMD-ONLY00-NEXT:    store ptr [[TMP11]], ptr [[_TMP6]], align 8
+// SIMD-ONLY00-NEXT:    [[TMP4:%.*]] = load ptr, ptr [[TMP]], align 8, !nonnull [[META2]], !align [[META3]]
+// SIMD-ONLY00-NEXT:    [[TMP5:%.*]] = load ptr, ptr [[TMP4]], align 8
+// SIMD-ONLY00-NEXT:    [[INCDEC_PTR3:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP5]], i64 4
+// SIMD-ONLY00-NEXT:    store ptr [[INCDEC_PTR3]], ptr [[TMP4]], align 8
+// SIMD-ONLY00-NEXT:    [[TMP6:%.*]] = load ptr, ptr [[TR_ADDR]], align 8, !nonnull [[META2]], !align [[META3]]
+// SIMD-ONLY00-NEXT:    store ptr [[TMP6]], ptr [[_TMP4]], align 8
+// SIMD-ONLY00-NEXT:    [[TMP7:%.*]] = load ptr, ptr [[_TMP4]], align 8, !nonnull [[META2]], !align [[META3]]
+// SIMD-ONLY00-NEXT:    [[TMP8:%.*]] = load ptr, ptr [[TMP7]], align 8
+// SIMD-ONLY00-NEXT:    [[INCDEC_PTR5:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP8]], i64 4
+// SIMD-ONLY00-NEXT:    store ptr [[INCDEC_PTR5]], ptr [[TMP7]], align 8
+// SIMD-ONLY00-NEXT:    [[TMP9:%.*]] = load ptr, ptr [[TR_ADDR]], align 8, !nonnull [[META2]], !align [[META3]]
+// SIMD-ONLY00-NEXT:    store ptr [[TMP9]], ptr [[_TMP6]], align 8
+// SIMD-ONLY00-NEXT:    [[TMP10:%.*]] = load ptr, ptr [[_TMP6]], align 8, !nonnull [[META2]], !align [[META3]]
+// SIMD-ONLY00-NEXT:    [[TMP11:%.*]] = load ptr, ptr [[TMP10]], align 8
+// SIMD-ONLY00-NEXT:    [[INCDEC_PTR7:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP11]], i64 4
+// SIMD-ONLY00-NEXT:    store ptr [[INCDEC_PTR7]], ptr [[TMP10]], align 8
 // SIMD-ONLY00-NEXT:    [[TMP12:%.*]] = load ptr, ptr [[TR_ADDR]], align 8, !nonnull [[META2]], !align [[META3]]
-// SIMD-ONLY00-NEXT:    [[TMP13:%.*]] = load ptr, ptr [[_TMP6]], align 8, !nonnull [[META2]], !align [[META3]]
-// SIMD-ONLY00-NEXT:    [[TMP14:%.*]] = load ptr, ptr [[TMP13]], align 8
-// SIMD-ONLY00-NEXT:    [[INCDEC_PTR7:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP14]], i64 4
-// SIMD-ONLY00-NEXT:    store ptr [[INCDEC_PTR7]], ptr [[TMP13]], align 8
-// SIMD-ONLY00-NEXT:    [[TMP15:%.*]] = load ptr, ptr [[TR_ADDR]], align 8, !nonnull [[META2]], !align [[META3]]
-// SIMD-ONLY00-NEXT:    store ptr [[TMP15]], ptr [[_TMP8]], align 8
-// SIMD-ONLY00-NEXT:    [[TMP16:%.*]] = load ptr, ptr [[LR_ADDR]], align 8, !nonnull [[META2]], !align [[META3]]
-// SIMD-ONLY00-NEXT:    store ptr [[TMP16]], ptr [[_TMP9]], align 8
-// SIMD-ONLY00-NEXT:    [[TMP17:%.*]] = load ptr, ptr [[TR_ADDR]], align 8, !nonnull [[META2]], !align [[META3]]
-// SIMD-ONLY00-NEXT:    [[TMP18:%.*]] = load ptr, ptr [[LR_ADDR]], align 8, !nonnull [[META2]], !align [[META3]]
-// SIMD-ONLY00-NEXT:    [[TMP19:%.*]] = load ptr, ptr [[_TMP8]], align 8, !nonnull [[META2]], !align [[META3]]
-// SIMD-ONLY00-NEXT:    [[TMP20:%.*]] = load ptr, ptr [[TMP19]], align 8
-// SIMD-ONLY00-NEXT:    [[INCDEC_PTR10:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP20]], i64 4
-// SIMD-ONLY00-NEXT:    store ptr [[INCDEC_PTR10]], ptr [[TMP19]], align 8
-// SIMD-ONLY00-NEXT:    [[TMP21:%.*]] = load ptr, ptr [[_TMP9]], align 8, !nonnull [[META2]], !align [[META3]]
-// SIMD-ONLY00-NEXT:    [[TMP22:%.*]] = load ptr, ptr [[TMP21]], align 8
-// SIMD-ONLY00-NEXT:    [[INCDEC_PTR11:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP22]], i64 4
-// SIMD-ONLY00-NEXT:    store ptr [[INCDEC_PTR11]], ptr [[TMP21]], align 8
+// SIMD-ONLY00-NEXT:    store ptr [[TMP12]], ptr [[_TMP8]], align 8
+// SIMD-ONLY00-NEXT:    [[TMP13:%.*]] = load ptr, ptr [[LR_ADDR]], align 8, !nonnull [[META2]], !align [[META3]]
+// SIMD-ONLY00-NEXT:    store ptr [[TMP13]], ptr [[_TMP9]], align 8
+// SIMD-ONLY00-NEXT:    [[TMP14:%.*]] = load ptr, ptr [[_TMP8]], align 8, !nonnull [[META2]], !align [[META3]]
+// SIMD-ONLY00-NEXT:    [[TMP15:%.*]] = load ptr, ptr [[TMP14]], align 8
+// SIMD-ONLY00-NEXT:    [[INCDEC_PTR10:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP15]], i64 4
+// SIMD-ONLY00-NEXT:    store ptr [[INCDEC_PTR10]], ptr [[TMP14]], align 8
+// SIMD-ONLY00-NEXT:    [[TMP16:%.*]] = load ptr, ptr [[_TMP9]], align 8, !nonnull [[META2]], !align [[META3]]
+// SIMD-ONLY00-NEXT:    [[TMP17:%.*]] = load ptr, ptr [[TMP16]], align 8
+// SIMD-ONLY00-NEXT:    [[INCDEC_PTR11:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP17]], i64 4
+// SIMD-ONLY00-NEXT:    store ptr [[INCDEC_PTR11]], ptr [[TMP16]], align 8
 // SIMD-ONLY00-NEXT:    ret void
 //
 //
@@ -3926,39 +3921,34 @@ void bar() {
 // SIMD-ONLY01-NEXT:    store ptr [[INCDEC_PTR2]], ptr [[T]], align 8
 // SIMD-ONLY01-NEXT:    [[TMP3:%.*]] = load ptr, ptr [[LR_ADDR]], align 8, !nonnull [[META2]], !align [[META3]]
 // SIMD-ONLY01-NEXT:    store ptr [[TMP3]], ptr [[TMP]], align 8
-// SIMD-ONLY01-NEXT:    [[TMP4:%.*]] = load ptr, ptr [[LR_ADDR]], align 8, !nonnull [[META2]], !align [[META3]]
-// SIMD-ONLY01-NEXT:    [[TMP5:%.*]] = load ptr, ptr [[TMP]], align 8, !nonnull [[META2]], !align [[META3]]
-// SIMD-ONLY01-NEXT:    [[TMP6:%.*]] = load ptr, ptr [[TMP5]], align 8
-// SIMD-ONLY01-NEXT:    [[INCDEC_PTR3:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP6]], i64 4
-// SIMD-ONLY01-NEXT:    store ptr [[INCDEC_PTR3]], ptr [[TMP5]], align 8
-// SIMD-ONLY01-NEXT:    [[TMP7:%.*]] = load ptr, ptr [[TR_ADDR]], align 8, !nonnull [[META2]], !align [[META3]]
-// SIMD-ONLY01-NEXT:    store ptr [[TMP7]], ptr [[_TMP4]], align 8
-// SIMD-ONLY01-NEXT:    [[TMP8:%.*]] = load ptr, ptr [[TR_ADDR]], align 8, !nonnull [[META2]], !align [[META3]]
-// SIMD-ONLY01-NEXT:    [[TMP9:%.*]] = load ptr, ptr [[_TMP4]], align 8, !nonnull [[META2]], !align [[META3]]
-// SIMD-ONLY01-NEXT:    [[TMP10:%.*]] = load ptr, ptr [[TMP9]], align 8
-// SIMD-ONLY01-NEXT:    [[INCDEC_PTR5:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP10]], i64 4
-// SIMD-ONLY01-NEXT:    store ptr [[INCDEC_PTR5]], ptr [[TMP9]], align 8
-// SIMD-ONLY01-NEXT:    [[TMP11:%.*]] = load ptr, ptr [[TR_ADDR]], align 8, !nonnull [[META2]], !align [[META3]]
-// SIMD-ONLY01-NEXT:    store ptr [[TMP11]], ptr [[_TMP6]], align 8
+// SIMD-ONLY01-NEXT:    [[TMP4:%.*]] = load ptr, ptr [[TMP]], align 8, !nonnull [[META2]], !align [[META3]]
+// SIMD-ONLY01-NEXT:    [[TMP5:%.*]] = load ptr, ptr [[TMP4]], align 8
+// SIMD-ONLY01-NEXT:    [[INCDEC_PTR3:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP5]], i64 4
+// SIMD-ONLY01-NEXT:    store ptr [[INCDEC_PTR3]], ptr [[TMP4]], align 8
+// SIMD-ONLY01-NEXT:    [[TMP6:%.*]] = load ptr, ptr [[TR_ADDR]], align 8, !nonnull [[META2]], !align [[META3]]
+// SIMD-ONLY01-NEXT:    store ptr [[TMP6]], ptr [[_TMP4]], align 8
+// SIMD-ONLY01-NEXT:    [[TMP7:%.*]] = load ptr, ptr [[_TMP4]], align 8, !nonnull [[META2]], !align [[META3]]
+// SIMD-ONLY01-NEXT:    [[TMP8:%.*]] = load ptr, ptr [[TMP7]], align 8
+// SIMD-ONLY01-NEXT:    [[INCDEC_PTR5:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP8]], i64 4
+// SIMD-ONLY01-NEXT:    store ptr [[INCDEC_PTR5]], ptr [[TMP7]], align 8
+// SIMD-ONLY01-NEXT:    [[TMP9:%.*]] = load ptr, ptr [[TR_ADDR]], align 8, !nonnull [[META2]], !align [[META3]]
+// SIMD-ONLY01-NEXT:    store ptr [[TMP9]], ptr [[_TMP6]], align 8
+// SIMD-ONLY01-NEXT:    [[TMP10:%.*]] = load ptr, ptr [[_TMP6]], align 8, !nonnull [[META2]], !align [[META3]]
+// SIMD-ONLY01-NEXT:    [[TMP11:%.*]] = load ptr, ptr [[TMP10]], align 8
+// SIMD-ONLY01-NEXT:    [[INCDEC_PTR7:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP11]], i64 4
+// SIMD-ONLY01-NEXT:    store ptr [[INCDEC_PTR7]], ptr [[TMP10]], align 8
 // SIMD-ONLY01-NEXT:    [[TMP12:%.*]] = load ptr, ptr [[TR_ADDR]], align 8, !nonnull [[META2]], !align [[META3]]
-// SIMD-ONLY01-NEXT:    [[TMP13:%.*]] = load ptr, ptr [[_TMP6]], align 8, !nonnull [[META2]], !align [[META3]]
-// SIMD-ONLY01-NEXT:    [[TMP14:%.*]] = load ptr, ptr [[TMP13]], align 8
-// SIMD-ONLY01-NEXT:    [[INCDEC_PTR7:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP14]], i64 4
-// SIMD-ONLY01-NEXT:    store ptr [[INCDEC_PTR7]], ptr [[TMP13]], align 8
-// SIMD-ONLY01-NEXT:    [[TMP15:%.*]] = load ptr, ptr [[TR_ADDR]], align 8, !nonnull [[META2]], !align [[META3]]
-// SIMD-ONLY01-NEXT:    store ptr [[TMP15]], ptr [[_TMP8]], align 8
-// SIMD-ONLY01-NEXT:    [[TMP16:%.*]] = load ptr, ptr [[LR_ADDR]], align 8, !nonnull [[META2]], !align [[META3]]
-// SIMD-ONLY01-NEXT:    store ptr [[TMP16]], ptr [[_TMP9]], align 8
-// SIMD-ONLY01-NEXT:    [[TMP17:%.*]] = load ptr, ptr [[TR_ADDR]], align 8, !nonnull [[META2]], !align [[META3]]
-// SIMD-ONLY01-NEXT:    [[TMP18:%.*]] = load ptr, ptr [[LR_ADDR]], align 8, !nonnull [[META2]], !align [[META3]]
-// SIMD-ONLY01-NEXT:    [[TMP19:%.*]] = load ptr, ptr [[_TMP8]], align 8, !nonnull [[META2]], !align [[META3]]
-// SIMD-ONLY01-NEXT:    [[TMP20:%.*]] = load ptr, ptr [[TMP19]], align 8
-// SIMD-ONLY01-NEXT:    [[INCDEC_PTR10:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP20]], i64 4
-// SIMD-ONLY01-NEXT:    store ptr [[INCDEC_PTR10]], ptr [[TMP19]], align 8
-// SIMD-ONLY01-NEXT:    [[TMP21:%.*]] = load ptr, ptr [[_TMP9]], align 8, !nonnull [[META2]], !align [[META3]]
-// SIMD-ONLY01-NEXT:    [[TMP22:%.*]] = load ptr, ptr [[TMP21]], align 8
-// SIMD-ONLY01-NEXT:    [[INCDEC_PTR11:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP22]], i64 4
-// SIMD-ONLY01-NEXT:    store ptr [[INCDEC_PTR11]], ptr [[TMP21]], align 8
+// SIMD-ONLY01-NEXT:    store ptr [[TMP12]], ptr [[_TMP8]], align 8
+// SIMD-ONLY01-NEXT:    [[TMP13:%.*]] = load ptr, ptr [[LR_ADDR]], align 8, !nonnull [[META2]], !align [[META3]]
+// SIMD-ONLY01-NEXT:    store ptr [[TMP13]], ptr [[_TMP9]], align 8
+// SIMD-ONLY01-NEXT:    [[TMP14:%.*]] = load ptr, ptr [[_TMP8]], align 8, !nonnull [[META2]], !align [[META3]]
+// SIMD-ONLY01-NEXT:    [[TMP15:%.*]] = load ptr, ptr [[TMP14]], align 8
+// SIMD-ONLY01-NEXT:    [[INCDEC_PTR10:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP15]], i64 4
+// SIMD-ONLY01-NEXT:    store ptr [[INCDEC_PTR10]], ptr [[TMP14]], align 8
+// SIMD-ONLY01-NEXT:    [[TMP16:%.*]] = load ptr, ptr [[_TMP9]], align 8, !nonnull [[META2]], !align [[META3]]
+// SIMD-ONLY01-NEXT:    [[TMP17:%.*]] = load ptr, ptr [[TMP16]], align 8
+// SIMD-ONLY01-NEXT:    [[INCDEC_PTR11:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP17]], i64 4
+// SIMD-ONLY01-NEXT:    store ptr [[INCDEC_PTR11]], ptr [[TMP16]], align 8
 // SIMD-ONLY01-NEXT:    ret void
 //
 //
@@ -4000,39 +3990,34 @@ void bar() {
 // SIMD-ONLY02-NEXT:    store ptr [[INCDEC_PTR2]], ptr [[T]], align 4
 // SIMD-ONLY02-NEXT:    [[TMP3:%.*]] = load ptr, ptr [[LR_ADDR]], align 4, !nonnull [[META2]], !align [[META3]]
 // SIMD-ONLY02-NEXT:    store ptr [[TMP3]], ptr [[TMP]], align 4
-// SIMD-ONLY02-NEXT:    [[TMP4:%.*]] = load ptr, ptr [[LR_ADDR]], align 4, !nonnull [[META2]], !align [[META3]]
-// SIMD-ONLY02-NEXT:    [[TMP5:%.*]] = load ptr, ptr [[TMP]], align 4, !nonnull [[META2]], !align [[META3]]
-// SIMD-ONLY02-NEXT:    [[TMP6:%.*]] = load ptr, ptr [[TMP5]], align 4
-// SIMD-ONLY02-NEXT:    [[INCDEC_PTR3:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP6]], i32 4
-// SIMD-ONLY02-NEXT:    store ptr [[INCDEC_PTR3]], ptr [[TMP5]], align 4
-// SIMD-ONLY02-NEXT:    [[TMP7:%.*]] = load ptr, ptr [[TR_ADDR]], align 4, !nonnull [[META2]], !align [[META3]]
-// SIMD-ONLY02-NEXT:    store ptr [[TMP7]], ptr [[_TMP4]], align 4
-// SIMD-ONLY02-NEXT:    [[TMP8:%.*]] = load ptr, ptr [[TR_ADDR]], align 4, !nonnull [[META2]], !align [[META3]]
-// SIMD-ONLY02-NEXT:    [[TMP9:%.*]] = load ptr, ptr [[_TMP4]], align 4, !nonnull [[META2]], !align [[META3]]
-// SIMD-ONLY02-NEXT:    [[TMP10:%.*]] = load ptr, ptr [[TMP9]], align 4
-// SIMD-ONLY02-NEXT:    [[INCDEC_PTR5:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP10]], i32 4
-// SIMD-ONLY02-NEXT:    store ptr [[INCDEC_PTR5]], ptr [[TMP9]], align 4
-// SIMD-ONLY02-NEXT:    [[TMP11:%.*]] = load ptr, ptr [[TR_ADDR]], align 4, !nonnull [[META2]], !align [[META3]]
-// SIMD-ONLY02-NEXT:    store ptr [[TMP11]], ptr [[_TMP6]], align 4
+// SIMD-ONLY02-NEXT:    [[TMP4:%.*]] = load ptr, ptr [[TMP]], align 4, !nonnull [[META2]], !align [[META3]]
+// SIMD-ONLY02-NEXT:    [[TMP5:%.*]] = load ptr, ptr [[TMP4]], align 4
+// SIMD-ONLY02-NEXT:    [[INCDEC_PTR3:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP5]], i32 4
+// SIMD-ONLY02-NEXT:    store ptr [[INCDEC_PTR3]], ptr [[TMP4]], align 4
+// SIMD-ONLY02-NEXT:    [[TMP6:%.*]] = load ptr, ptr [[TR_ADDR]], align 4, !nonnull [[META2]], !align [[META3]]
+// SIMD-ONLY02-NEXT:    store ptr [[TMP6]], ptr [[_TMP4]], align 4
+// SIMD-ONLY02-NEXT:    [[TMP7:%.*]] = load ptr, ptr [[_TMP4]], align 4, !nonnull [[META2]], !align [[META3]]
+// SIMD-ONLY02-NEXT:    [[TMP8:%.*]] = load ptr, ptr [[TMP7]], align 4
+// SIMD-ONLY02-NEXT:    [[INCDEC_PTR5:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP8]], i32 4
+// SIMD-ONLY02-NEXT:    store ptr [[INCDEC_PTR5]], ptr [[TMP7]], align 4
+// SIMD-ONLY02-NEXT:    [[TMP9:%.*]] = load ptr, ptr [[TR_ADDR]], align 4, !nonnull [[META2]], !align [[META3]]
+// SIMD-ONLY02-NEXT:    store ptr [[TMP9]], ptr [[_TMP6]], align 4
+// SIMD-ONLY02-NEXT:    [[TMP10:%.*]] = load ptr, ptr [[_TMP6]], align 4, !nonnull [[META2]], !align [[META3]]
+// SIMD-ONLY02-NEXT:    [[TMP11:%.*]] = load ptr, ptr [[TMP10]], align 4
+// SIMD-ONLY02-NEXT:    [[INCDEC_PTR7:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP11]], i32 4
+// SIMD-ONLY02-NEXT:    store ptr [[INCDEC_PTR7]], ptr [[TMP10]], align 4
 // SIMD-ONLY02-NEXT:    [[TMP12:%.*]] = load ptr, ptr [[TR_ADDR]], align 4, !nonnull [[META2]], !align [[META3]]
-// SIMD-ONLY02-NEXT:    [[TMP13:%.*]] = load ptr, ptr [[_TMP6]], align 4, !nonnull [[META2]], !align [[META3]]
-// SIMD-ONLY02-NEXT:    [[TMP14:%.*]] = load ptr, ptr [[TMP13]], align 4
-// SIMD-ONLY02-NEXT:    [[INCDEC_PTR7:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP14]], i32 4
-// SIMD-ONLY02-NEXT:    store ptr [[INCDEC_PTR7]], ptr [[TMP13]], align 4
-// SIMD-ONLY02-NEXT:    [[TMP15:%.*]] = load ptr, ptr [[TR_ADDR]], align 4, !nonnull [[META2]], !align [[META3]]
-// SIMD-ONLY02-NEXT:    store ptr [[TMP15]], ptr [[_TMP8]], align 4
-// SIMD-ONLY02-NEXT:    [[TMP16:%.*]] = load ptr, ptr [[LR_ADDR]], align 4, !nonnull [[META2]], !align [[META3]]
-// SIMD-ONLY02-NEXT:    store ptr [[TMP16]], ptr [[_TMP9]], align 4
-// SIMD-ONLY02-NEXT:    [[TMP17:%.*]] = load ptr, ptr [[TR_ADDR]], align 4, !nonnull [[META2]], !align [[META3]]
-// SIMD-ONLY02-NEXT:    [[TMP18:%.*]] = load ptr, ptr [[LR_ADDR]], align 4, !nonnull [[META2]], !align [[META3]]
-// SIMD-ONLY02-NEXT:    [[TMP19:%.*]] = load ptr, ptr [[_TMP8]], align 4, !nonnull [[META2]], !align [[META3]]
-// SIMD-ONLY02-NEXT:    [[TMP20:%.*]] = load ptr, ptr [[TMP19]], align 4
-// SIMD-ONLY02-NEXT:    [[INCDEC_PTR10:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP20]], i32 4
-// SIMD-ONLY02-NEXT:    store ptr [[INCDEC_PTR10]], ptr [[TMP19]], align 4
-// SIMD-ONLY02-NEXT:    [[TMP21:%.*]] = load ptr, ptr [[_TMP9]], align 4, !nonnull [[META2]], !align [[META3]]
-// SIMD-ONLY02-NEXT:    [[TMP22:%.*]] = load ptr, ptr [[TMP21]], align 4
-// SIMD-ONLY02-NEXT:    [[INCDEC_PTR11:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP22]], i32 4
-// SIMD-ONLY02-NEXT:    store ptr [[INCDEC_PTR11]], ptr [[TMP21]], align 4
+// SIMD-ONLY02-NEXT:    store ptr [[TMP12]], ptr [[_TMP8]], align 4
+// SIMD-ONLY02-NEXT:    [[TMP13:%.*]] = load ptr, ptr [[LR_ADDR]], align 4, !nonnull [[META2]], !align [[META3]]
+// SIMD-ONLY02-NEXT:    store ptr [[TMP13]], ptr [[_TMP9]], align 4
+// SIMD-ONLY02-NEXT:    [[TMP14:%.*]] = load ptr, ptr [[_TMP8]], align 4, !nonnull [[META2]], !align [[META3]]
+// SIMD-ONLY02-NEXT:    [[TMP15:%.*]] = load ptr, ptr [[TMP14]], align 4
+// SIMD-ONLY02-NEXT:    [[INCDEC_PTR10:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP15]], i32 4
+// SIMD-ONLY02-NEXT:    store ptr [[INCDEC_PTR10]], ptr [[TMP14]], align 4
+// SIMD-ONLY02-NEXT:    [[TMP16:%.*]] = load ptr, ptr [[_TMP9]], align 4, !nonnull [[META2]], !align [[META3]]
+// SIMD-ONLY02-NEXT:    [[TMP17:%.*]] = load ptr, ptr [[TMP16]], align 4
+// SIMD-ONLY02-NEXT:    [[INCDEC_PTR11:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP17]], i32 4
+// SIMD-ONLY02-NEXT:    store ptr [[INCDEC_PTR11]], ptr [[TMP16]], align 4
 // SIMD-ONLY02-NEXT:    ret void
 //
 //
@@ -4074,39 +4059,34 @@ void bar() {
 // SIMD-ONLY03-NEXT:    store ptr [[INCDEC_PTR2]], ptr [[T]], align 4
 // SIMD-ONLY03-NEXT:    [[TMP3:%.*]] = load ptr, ptr [[LR_ADDR]], align 4, !nonnull [[META2]], !align [[META3]]
 // SIMD-ONLY03-NEXT:    store ptr [[TMP3]], ptr [[TMP]], align 4
-// SIMD-ONLY03-NEXT:    [[TMP4:%.*]] = load ptr, ptr [[LR_ADDR]], align 4, !nonnull [[META2]], !align [[META3]]
-// SIMD-ONLY03-NEXT:    [[TMP5:%.*]] = load ptr, ptr [[TMP]], align 4, !nonnull [[META2]], !align [[META3]]
-// SIMD-ONLY03-NEXT:    [[TMP6:%.*]] = load ptr, ptr [[TMP5]], align 4
-// SIMD-ONLY03-NEXT:    [[INCDEC_PTR3:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP6]], i32 4
-// SIMD-ONLY03-NEXT:    store ptr [[INCDEC_PTR3]], ptr [[TMP5]], align 4
-// SIMD-ONLY03-NEXT:    [[TMP7:%.*]] = load ptr, ptr [[TR_ADDR]], align 4, !nonnull [[META2]], !align [[META3]]
-// SIMD-ONLY03-NEXT:    store ptr [[TMP7]], ptr [[_TMP4]], align 4
-// SIMD-ONLY03-NEXT:    [[TMP8:%.*]] = load ptr, ptr [[TR_ADDR]], align 4, !nonnull [[META2]], !align [[META3]]
-// SIMD-ONLY03-NEXT:    [[TMP9:%.*]] = load ptr, ptr [[_TMP4]], align 4, !nonnull [[META2]], !align [[META3]]
-// SIMD-ONLY03-NEXT:    [[TMP10:%.*]] = load ptr, ptr [[TMP9]], align 4
-// SIMD-ONLY03-NEXT:    [[INCDEC_PTR5:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP10]], i32 4
-// SIMD-ONLY03-NEXT:    store ptr [[INCDEC_PTR5]], ptr [[TMP9]], align 4
-// SIMD-ONLY03-NEXT:    [[TMP11:%.*]] = load ptr, ptr [[TR_ADDR]], align 4, !nonnull [[META2]], !align [[META3]]
-// SIMD-ONLY03-NEXT:    store ptr [[TMP11]], ptr [[_TMP6]], align 4
+// SIMD-ONLY03-NEXT:    [[TMP4:%.*]] = load ptr, ptr [[TMP]], align 4, !nonnull [[META2]], !align [[META3]]
+// SIMD-ONLY03-NEXT:    [[TMP5:%.*]] = load ptr, ptr [[TMP4]], align 4
+// SIMD-ONLY03-NEXT:    [[INCDEC_PTR3:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP5]], i32 4
+// SIMD-ONLY03-NEXT:    store ptr [[INCDEC_PTR3]], ptr [[TMP4]], align 4
+// SIMD-ONLY03-NEXT:    [[TMP6:%.*]] = load ptr, ptr [[TR_ADDR]], align 4, !nonnull [[META2]], !align [[META3]]
+// SIMD-ONLY03-NEXT:    store ptr [[TMP6]], ptr [[_TMP4]], align 4
+// SIMD-ONLY03-NEXT:    [[TMP7:%.*]] = load ptr, ptr [[_TMP4]], align 4, !nonnull [[META2]], !align [[META3]]
+// SIMD-ONLY03-NEXT:    [[TMP8:%.*]] = load ptr, ptr [[TMP7]], align 4
+// SIMD-ONLY03-NEXT:    [[INCDEC_PTR5:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP8]], i32 4
+// SIMD-ONLY03-NEXT:    store ptr [[INCDEC_PTR5]], ptr [[TMP7]], align 4
+// SIMD-ONLY03-NEXT:    [[TMP9:%.*]] = load ptr, ptr [[TR_ADDR]], align 4, !nonnull [[META2]], !align [[META3]]
+// SIMD-ONLY03-NEXT:    store ptr [[TMP9]], ptr [[_TMP6]], align 4
+// SIMD-ONLY03-NEXT:    [[TMP10:%.*]] = load ptr, ptr [[_TMP6]], align 4, !nonnull [[META2]], !align [[META3]]
+// SIMD-ONLY03-NEXT:    [[TMP11:%.*]] = load ptr, ptr [[TMP10]], align 4
+// SIMD-ONLY03-NEXT:    [[INCDEC_PTR7:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP11]], i32 4
+// SIMD-ONLY03-NEXT:    store ptr [[INCDEC_PTR7]], ptr [[TMP10]], align 4
 // SIMD-ONLY03-NEXT:    [[TMP12:%.*]] = load ptr, ptr [[TR_ADDR]], align 4, !nonnull [[META2]], !align [[META3]]
-// SIMD-ONLY03-NEXT:    [[TMP13:%.*]] = load ptr, ptr [[_TMP6]], align 4, !nonnull [[META2]], !align [[META3]]
-// SIMD-ONLY03-NEXT:    [[TMP14:%.*]] = load ptr, ptr [[TMP13]], align 4
-// SIMD-ONLY03-NEXT:    [[INCDEC_PTR7:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP14]], i32 4
-// SIMD-ONLY03-NEXT:    store ptr [[INCDEC_PTR7]], ptr [[TMP13]], align 4
-// SIMD-ONLY03-NEXT:    [[TMP15:%.*]] = load ptr, ptr [[TR_ADDR]], align 4, !nonnull [[META2]], !align [[META3]]
-// SIMD-ONLY03-NEXT:    store ptr [[TMP15]], ptr [[_TMP8]], align 4
-// SIMD-ONLY03-NEXT:    [[TMP16:%.*]] = load ptr, ptr [[LR_ADDR]], align 4, !nonnull [[META2]], !align [[META3]]
-// SIMD-ONLY03-NEXT:    store ptr [[TMP16]], ptr [[_TMP9]], align 4
-// SIMD-ONLY03-NEXT:    [[TMP17:%.*]] = load ptr, ptr [[TR_ADDR]], align 4, !nonnull [[META2]], !align [[META3]]
-// SIMD-ONLY03-NEXT:    [[TMP18:%.*]] = load ptr, ptr [[LR_ADDR]], align 4, !nonnull [[META2]], !align [[META3]]
-// SIMD-ONLY03-NEXT:    [[TMP19:%.*]] = load ptr, ptr [[_TMP8]], align 4, !nonnull [[META2]], !align [[META3]]
-// SIMD-ONLY03-NEXT:    [[TMP20:%.*]] = load ptr, ptr [[TMP19]], align 4
-// SIMD-ONLY03-NEXT:    [[INCDEC_PTR10:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP20]], i32 4
-// SIMD-ONLY03-NEXT:    store ptr [[INCDEC_PTR10]], ptr [[TMP19]], align 4
-// SIMD-ONLY03-NEXT:    [[TMP21:%.*]] = load ptr, ptr [[_TMP9]], align 4, !nonnull [[META2]], !align [[META3]]
-// SIMD-ONLY03-NEXT:    [[TMP22:%.*]] = load ptr, ptr [[TMP21]], align 4
-// SIMD-ONLY03-NEXT:    [[INCDEC_PTR11:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP22]], i32 4
-// SIMD-ONLY03-NEXT:    store ptr [[INCDEC_PTR11]], ptr [[TMP21]], align 4
+// SIMD-ONLY03-NEXT:    store ptr [[TMP12]], ptr [[_TMP8]], align 4
+// SIMD-ONLY03-NEXT:    [[TMP13:%.*]] = load ptr, ptr [[LR_ADDR]], align 4, !nonnull [[META2]], !align [[META3]]
+// SIMD-ONLY03-NEXT:    store ptr [[TMP13]], ptr [[_TMP9]], align 4
+// SIMD-ONLY03-NEXT:    [[TMP14:%.*]] = load ptr, ptr [[_TMP8]], align 4, !nonnull [[META2]], !align [[META3]]
+// SIMD-ONLY03-NEXT:    [[TMP15:%.*]] = load ptr, ptr [[TMP14]], align 4
+// SIMD-ONLY03-NEXT:    [[INCDEC_PTR10:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP15]], i32 4
+// SIMD-ONLY03-NEXT:    store ptr [[INCDEC_PTR10]], ptr [[TMP14]], align 4
+// SIMD-ONLY03-NEXT:    [[TMP16:%.*]] = load ptr, ptr [[_TMP9]], align 4, !nonnull [[META2]], !align [[META3]]
+// SIMD-ONLY03-NEXT:    [[TMP17:%.*]] = load ptr, ptr [[TMP16]], align 4
+// SIMD-ONLY03-NEXT:    [[INCDEC_PTR11:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP17]], i32 4
+// SIMD-ONLY03-NEXT:    store ptr [[INCDEC_PTR11]], ptr [[TMP16]], align 4
 // SIMD-ONLY03-NEXT:    ret void
 //
 //

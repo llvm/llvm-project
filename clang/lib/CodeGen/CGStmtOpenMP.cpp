@@ -403,6 +403,8 @@ public:
             continue;
           assert(VD == VD->getCanonicalDecl() &&
                  "Canonical decl must be captured.");
+          if (!Mapped.insert(VD).second)
+            continue;
           DeclRefExpr DRE(CGF.getContext(), const_cast<VarDecl *>(VD),
                           isCapturedVar(CGF, VD) ||
                               (CGF.CapturedStmtInfo &&
@@ -410,7 +412,6 @@ public:
                           VD->getType().getNonReferenceType(), VK_LValue,
                           C.getLocation());
           InlinedShareds.addPrivate(VD, CGF.EmitLValue(&DRE).getAddress());
-          Mapped.insert(VD);
         }
       }
       CS = dyn_cast<CapturedStmt>(CS->getCapturedStmt());

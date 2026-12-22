@@ -37,6 +37,24 @@ void parallel_for_counter(int n) {
   }();
 }
 
+// A combined construct lists the same variables at each of its levels. Each
+// lambda capture is read only once.
+// SIMD-LABEL: define internal void @"_ZZ8combinediENK3$_0clEv"(
+// SIMD:         [[THIS:%.*]] = load ptr, ptr {{%.*}}, align 8
+// SIMD-NEXT:    getelementptr inbounds nuw i8, ptr [[THIS]], i64 0
+// SIMD-NEXT:    load ptr, ptr
+// SIMD-NEXT:    getelementptr inbounds nuw i8, ptr [[THIS]], i64 8
+// SIMD-NEXT:    load ptr, ptr
+// SIMD-NEXT:    store i32 0, ptr
+void combined(int n) {
+  int x = 0;
+  [&] {
+#pragma omp target teams distribute parallel for
+    for (int i = 0; i < n; ++i)
+      x += i;
+  }();
+}
+
 void bar2(int, int);
 
 // The second loop counter appears only in the ordered clause. Both counters
@@ -93,6 +111,7 @@ void private_global_firstprivate() {
 
 int main() {
   for_counter(4);
+  combined(4);
   parallel_for_counter(4);
   ordered_counter(4);
   private_global_taskloop(4);
