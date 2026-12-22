@@ -2130,9 +2130,9 @@ RValue CIRGenFunction::emitBuiltinExpr(const GlobalDecl &gd, unsigned builtinID,
     if (builder.getIsFPConstrained())
       return errorBuiltinNYI(*this, e, builtinID);
     mlir::Value arg = emitScalarExpr(e->getArg(0));
-    return RValue::get(builder.emitIntrinsicCallOp(
-        getLoc(e->getExprLoc()), "canonicalize", arg.getType(),
-        mlir::ValueRange{arg}));
+    return RValue::get(
+        builder.emitIntrinsicCallOp(getLoc(e->getExprLoc()), "canonicalize",
+                                    arg.getType(), mlir::ValueRange{arg}));
   }
   case Builtin::BI__builtin_elementwise_bitreverse:
   case Builtin::BI__builtin_elementwise_popcount:
