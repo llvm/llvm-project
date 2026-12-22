@@ -9,49 +9,28 @@ target triple = "aarch64"
 define void @alternating_shuffle_select_v8i32(ptr %a, ptr %b, ptr %out) {
 ; SVE_256-LABEL: alternating_shuffle_select_v8i32:
 ; SVE_256:       // %bb.0:
-; SVE_256-NEXT:    ldr z0, [x1]
-; SVE_256-NEXT:    ldr z1, [x0]
-; SVE_256-NEXT:    ptrue p0.s, vl4
-; SVE_256-NEXT:    mov z2.s, z0.s[5]
-; SVE_256-NEXT:    mov v4.16b, v1.16b
-; SVE_256-NEXT:    mov z3.s, z1.s[4]
-; SVE_256-NEXT:    fmov w8, s2
-; SVE_256-NEXT:    mov v4.s[1], v0.s[1]
-; SVE_256-NEXT:    mov z2.s, z1.s[6]
-; SVE_256-NEXT:    mov v3.s[1], w8
-; SVE_256-NEXT:    fmov w8, s2
-; SVE_256-NEXT:    mov v4.s[2], v1.s[2]
-; SVE_256-NEXT:    mov z1.s, z0.s[7]
-; SVE_256-NEXT:    mov v3.s[2], w8
-; SVE_256-NEXT:    fmov w8, s1
-; SVE_256-NEXT:    mov v4.s[3], v0.s[3]
-; SVE_256-NEXT:    mov v3.s[3], w8
-; SVE_256-NEXT:    splice z4.s, p0, z4.s, z3.s
-; SVE_256-NEXT:    str z4, [x2]
+; SVE_256-NEXT:    adrp x8, .LCPI0_0
+; SVE_256-NEXT:    add x8, x8, :lo12:.LCPI0_0
+; SVE_256-NEXT:    ptrue p0.s
+; SVE_256-NEXT:    ldr z0, [x8]
+; SVE_256-NEXT:    ldr z1, [x1]
+; SVE_256-NEXT:    cmpne p1.s, p0/z, z0.s, #0
+; SVE_256-NEXT:    ldr z0, [x0]
+; SVE_256-NEXT:    sel z0.s, p1, z0.s, z1.s
+; SVE_256-NEXT:    str z0, [x2]
 ; SVE_256-NEXT:    ret
 ;
 ; SVE_MIN_256_NOMAX-LABEL: alternating_shuffle_select_v8i32:
 ; SVE_MIN_256_NOMAX:       // %bb.0:
 ; SVE_MIN_256_NOMAX-NEXT:    ptrue p0.s, vl8
-; SVE_MIN_256_NOMAX-NEXT:    ptrue p1.s, vl4
-; SVE_MIN_256_NOMAX-NEXT:    ld1w { z0.s }, p0/z, [x1]
-; SVE_MIN_256_NOMAX-NEXT:    ld1w { z1.s }, p0/z, [x0]
-; SVE_MIN_256_NOMAX-NEXT:    mov z2.s, z0.s[5]
-; SVE_MIN_256_NOMAX-NEXT:    mov v4.16b, v1.16b
-; SVE_MIN_256_NOMAX-NEXT:    mov z3.s, z1.s[4]
-; SVE_MIN_256_NOMAX-NEXT:    fmov w8, s2
-; SVE_MIN_256_NOMAX-NEXT:    mov v4.s[1], v0.s[1]
-; SVE_MIN_256_NOMAX-NEXT:    mov z2.s, z1.s[6]
-; SVE_MIN_256_NOMAX-NEXT:    mov v3.s[1], w8
-; SVE_MIN_256_NOMAX-NEXT:    fmov w8, s2
-; SVE_MIN_256_NOMAX-NEXT:    mov v4.s[2], v1.s[2]
-; SVE_MIN_256_NOMAX-NEXT:    mov z1.s, z0.s[7]
-; SVE_MIN_256_NOMAX-NEXT:    mov v3.s[2], w8
-; SVE_MIN_256_NOMAX-NEXT:    fmov w8, s1
-; SVE_MIN_256_NOMAX-NEXT:    mov v4.s[3], v0.s[3]
-; SVE_MIN_256_NOMAX-NEXT:    mov v3.s[3], w8
-; SVE_MIN_256_NOMAX-NEXT:    splice z4.s, p1, z4.s, z3.s
-; SVE_MIN_256_NOMAX-NEXT:    st1w { z4.s }, p0, [x2]
+; SVE_MIN_256_NOMAX-NEXT:    adrp x8, .LCPI0_0
+; SVE_MIN_256_NOMAX-NEXT:    add x8, x8, :lo12:.LCPI0_0
+; SVE_MIN_256_NOMAX-NEXT:    ld1w { z0.s }, p0/z, [x8]
+; SVE_MIN_256_NOMAX-NEXT:    ld1w { z1.s }, p0/z, [x1]
+; SVE_MIN_256_NOMAX-NEXT:    cmpne p1.s, p0/z, z0.s, #0
+; SVE_MIN_256_NOMAX-NEXT:    ld1w { z0.s }, p0/z, [x0]
+; SVE_MIN_256_NOMAX-NEXT:    sel z0.s, p1, z0.s, z1.s
+; SVE_MIN_256_NOMAX-NEXT:    st1w { z0.s }, p0, [x2]
 ; SVE_MIN_256_NOMAX-NEXT:    ret
 ;
 ; SVE2_256-LABEL: alternating_shuffle_select_v8i32:
@@ -70,14 +49,11 @@ define void @alternating_shuffle_select_v8i32(ptr %a, ptr %b, ptr %out) {
 ; SVE2_MIN_256_NOMAX-NEXT:    ptrue p0.s, vl8
 ; SVE2_MIN_256_NOMAX-NEXT:    adrp x8, .LCPI0_0
 ; SVE2_MIN_256_NOMAX-NEXT:    add x8, x8, :lo12:.LCPI0_0
-; SVE2_MIN_256_NOMAX-NEXT:    cntw x9
-; SVE2_MIN_256_NOMAX-NEXT:    index z0.s, #0, #1
-; SVE2_MIN_256_NOMAX-NEXT:    ld1w { z1.s }, p0/z, [x8]
-; SVE2_MIN_256_NOMAX-NEXT:    mov z2.s, w9
-; SVE2_MIN_256_NOMAX-NEXT:    ld1w { z3.s }, p0/z, [x0]
-; SVE2_MIN_256_NOMAX-NEXT:    ld1w { z4.s }, p0/z, [x1]
-; SVE2_MIN_256_NOMAX-NEXT:    mla z0.s, p0/m, z2.s, z1.s
-; SVE2_MIN_256_NOMAX-NEXT:    tbl z0.s, { z3.s, z4.s }, z0.s
+; SVE2_MIN_256_NOMAX-NEXT:    ld1w { z0.s }, p0/z, [x8]
+; SVE2_MIN_256_NOMAX-NEXT:    ld1w { z1.s }, p0/z, [x1]
+; SVE2_MIN_256_NOMAX-NEXT:    cmpne p1.s, p0/z, z0.s, #0
+; SVE2_MIN_256_NOMAX-NEXT:    ld1w { z0.s }, p0/z, [x0]
+; SVE2_MIN_256_NOMAX-NEXT:    sel z0.s, p1, z0.s, z1.s
 ; SVE2_MIN_256_NOMAX-NEXT:    st1w { z0.s }, p0, [x2]
 ; SVE2_MIN_256_NOMAX-NEXT:    ret
   %op1 = load <8 x i32>, ptr %a
@@ -90,40 +66,28 @@ define void @alternating_shuffle_select_v8i32(ptr %a, ptr %b, ptr %out) {
 define void @irregular_shuffle_select_v8f32(ptr %a, ptr %b, ptr %out) {
 ; SVE_256-LABEL: irregular_shuffle_select_v8f32:
 ; SVE_256:       // %bb.0:
-; SVE_256-NEXT:    ldr z0, [x0]
+; SVE_256-NEXT:    adrp x8, .LCPI1_0
+; SVE_256-NEXT:    add x8, x8, :lo12:.LCPI1_0
+; SVE_256-NEXT:    ptrue p0.s
+; SVE_256-NEXT:    ldr z0, [x8]
 ; SVE_256-NEXT:    ldr z1, [x1]
-; SVE_256-NEXT:    ptrue p0.s, vl4
-; SVE_256-NEXT:    mov z2.s, z1.s[5]
-; SVE_256-NEXT:    mov z3.s, z0.s[4]
-; SVE_256-NEXT:    mov v3.s[1], v2.s[0]
-; SVE_256-NEXT:    mov z2.s, z1.s[6]
-; SVE_256-NEXT:    mov v1.s[1], v0.s[1]
-; SVE_256-NEXT:    mov v3.s[2], v2.s[0]
-; SVE_256-NEXT:    mov z2.s, z0.s[7]
-; SVE_256-NEXT:    mov v1.s[2], v0.s[2]
-; SVE_256-NEXT:    mov v3.s[3], v2.s[0]
-; SVE_256-NEXT:    splice z1.s, p0, z1.s, z3.s
-; SVE_256-NEXT:    str z1, [x2]
+; SVE_256-NEXT:    cmpne p1.s, p0/z, z0.s, #0
+; SVE_256-NEXT:    ldr z0, [x0]
+; SVE_256-NEXT:    sel z0.s, p1, z0.s, z1.s
+; SVE_256-NEXT:    str z0, [x2]
 ; SVE_256-NEXT:    ret
 ;
 ; SVE_MIN_256_NOMAX-LABEL: irregular_shuffle_select_v8f32:
 ; SVE_MIN_256_NOMAX:       // %bb.0:
 ; SVE_MIN_256_NOMAX-NEXT:    ptrue p0.s, vl8
-; SVE_MIN_256_NOMAX-NEXT:    ptrue p1.s, vl4
-; SVE_MIN_256_NOMAX-NEXT:    ld1w { z0.s }, p0/z, [x0]
+; SVE_MIN_256_NOMAX-NEXT:    adrp x8, .LCPI1_0
+; SVE_MIN_256_NOMAX-NEXT:    add x8, x8, :lo12:.LCPI1_0
+; SVE_MIN_256_NOMAX-NEXT:    ld1w { z0.s }, p0/z, [x8]
 ; SVE_MIN_256_NOMAX-NEXT:    ld1w { z1.s }, p0/z, [x1]
-; SVE_MIN_256_NOMAX-NEXT:    mov z2.s, z1.s[5]
-; SVE_MIN_256_NOMAX-NEXT:    mov z3.s, z0.s[4]
-; SVE_MIN_256_NOMAX-NEXT:    mov v3.s[1], v2.s[0]
-; SVE_MIN_256_NOMAX-NEXT:    mov z2.s, z1.s[6]
-; SVE_MIN_256_NOMAX-NEXT:    // kill: def $q1 killed $q1 killed $z1 def $z1
-; SVE_MIN_256_NOMAX-NEXT:    mov v1.s[1], v0.s[1]
-; SVE_MIN_256_NOMAX-NEXT:    mov v3.s[2], v2.s[0]
-; SVE_MIN_256_NOMAX-NEXT:    mov z2.s, z0.s[7]
-; SVE_MIN_256_NOMAX-NEXT:    mov v1.s[2], v0.s[2]
-; SVE_MIN_256_NOMAX-NEXT:    mov v3.s[3], v2.s[0]
-; SVE_MIN_256_NOMAX-NEXT:    splice z1.s, p1, z1.s, z3.s
-; SVE_MIN_256_NOMAX-NEXT:    st1w { z1.s }, p0, [x2]
+; SVE_MIN_256_NOMAX-NEXT:    cmpne p1.s, p0/z, z0.s, #0
+; SVE_MIN_256_NOMAX-NEXT:    ld1w { z0.s }, p0/z, [x0]
+; SVE_MIN_256_NOMAX-NEXT:    sel z0.s, p1, z0.s, z1.s
+; SVE_MIN_256_NOMAX-NEXT:    st1w { z0.s }, p0, [x2]
 ; SVE_MIN_256_NOMAX-NEXT:    ret
 ;
 ; SVE2_256-LABEL: irregular_shuffle_select_v8f32:
@@ -142,16 +106,11 @@ define void @irregular_shuffle_select_v8f32(ptr %a, ptr %b, ptr %out) {
 ; SVE2_MIN_256_NOMAX-NEXT:    ptrue p0.s, vl8
 ; SVE2_MIN_256_NOMAX-NEXT:    adrp x8, .LCPI1_0
 ; SVE2_MIN_256_NOMAX-NEXT:    add x8, x8, :lo12:.LCPI1_0
-; SVE2_MIN_256_NOMAX-NEXT:    adrp x9, .LCPI1_1
-; SVE2_MIN_256_NOMAX-NEXT:    add x9, x9, :lo12:.LCPI1_1
-; SVE2_MIN_256_NOMAX-NEXT:    cntw x10
 ; SVE2_MIN_256_NOMAX-NEXT:    ld1w { z0.s }, p0/z, [x8]
-; SVE2_MIN_256_NOMAX-NEXT:    ld1w { z1.s }, p0/z, [x9]
-; SVE2_MIN_256_NOMAX-NEXT:    mov z2.s, w10
-; SVE2_MIN_256_NOMAX-NEXT:    ld1w { z3.s }, p0/z, [x0]
-; SVE2_MIN_256_NOMAX-NEXT:    ld1w { z4.s }, p0/z, [x1]
-; SVE2_MIN_256_NOMAX-NEXT:    mad z0.s, p0/m, z2.s, z1.s
-; SVE2_MIN_256_NOMAX-NEXT:    tbl z0.s, { z3.s, z4.s }, z0.s
+; SVE2_MIN_256_NOMAX-NEXT:    ld1w { z1.s }, p0/z, [x1]
+; SVE2_MIN_256_NOMAX-NEXT:    cmpne p1.s, p0/z, z0.s, #0
+; SVE2_MIN_256_NOMAX-NEXT:    ld1w { z0.s }, p0/z, [x0]
+; SVE2_MIN_256_NOMAX-NEXT:    sel z0.s, p1, z0.s, z1.s
 ; SVE2_MIN_256_NOMAX-NEXT:    st1w { z0.s }, p0, [x2]
 ; SVE2_MIN_256_NOMAX-NEXT:    ret
   %op1 = load <8 x float>, ptr %a
@@ -164,30 +123,28 @@ define void @irregular_shuffle_select_v8f32(ptr %a, ptr %b, ptr %out) {
 define void @alternating_shuffle_select_v4f64(ptr %a, ptr %b, ptr %out) {
 ; SVE_256-LABEL: alternating_shuffle_select_v4f64:
 ; SVE_256:       // %bb.0:
-; SVE_256-NEXT:    ldr z0, [x0]
+; SVE_256-NEXT:    adrp x8, .LCPI2_0
+; SVE_256-NEXT:    add x8, x8, :lo12:.LCPI2_0
+; SVE_256-NEXT:    ptrue p0.d
+; SVE_256-NEXT:    ldr z0, [x8]
 ; SVE_256-NEXT:    ldr z1, [x1]
-; SVE_256-NEXT:    ptrue p0.d, vl2
-; SVE_256-NEXT:    mov z2.d, z0.d[3]
-; SVE_256-NEXT:    mov z3.d, z1.d[2]
-; SVE_256-NEXT:    mov v1.d[1], v0.d[1]
-; SVE_256-NEXT:    mov v3.d[1], v2.d[0]
-; SVE_256-NEXT:    splice z1.d, p0, z1.d, z3.d
-; SVE_256-NEXT:    str z1, [x2]
+; SVE_256-NEXT:    cmpne p1.d, p0/z, z0.d, #0
+; SVE_256-NEXT:    ldr z0, [x0]
+; SVE_256-NEXT:    sel z0.d, p1, z0.d, z1.d
+; SVE_256-NEXT:    str z0, [x2]
 ; SVE_256-NEXT:    ret
 ;
 ; SVE_MIN_256_NOMAX-LABEL: alternating_shuffle_select_v4f64:
 ; SVE_MIN_256_NOMAX:       // %bb.0:
 ; SVE_MIN_256_NOMAX-NEXT:    ptrue p0.d, vl4
-; SVE_MIN_256_NOMAX-NEXT:    ptrue p1.d, vl2
-; SVE_MIN_256_NOMAX-NEXT:    ld1d { z0.d }, p0/z, [x0]
+; SVE_MIN_256_NOMAX-NEXT:    adrp x8, .LCPI2_0
+; SVE_MIN_256_NOMAX-NEXT:    add x8, x8, :lo12:.LCPI2_0
+; SVE_MIN_256_NOMAX-NEXT:    ld1d { z0.d }, p0/z, [x8]
 ; SVE_MIN_256_NOMAX-NEXT:    ld1d { z1.d }, p0/z, [x1]
-; SVE_MIN_256_NOMAX-NEXT:    mov z2.d, z0.d[3]
-; SVE_MIN_256_NOMAX-NEXT:    mov z3.d, z1.d[2]
-; SVE_MIN_256_NOMAX-NEXT:    // kill: def $q1 killed $q1 killed $z1 def $z1
-; SVE_MIN_256_NOMAX-NEXT:    mov v1.d[1], v0.d[1]
-; SVE_MIN_256_NOMAX-NEXT:    mov v3.d[1], v2.d[0]
-; SVE_MIN_256_NOMAX-NEXT:    splice z1.d, p1, z1.d, z3.d
-; SVE_MIN_256_NOMAX-NEXT:    st1d { z1.d }, p0, [x2]
+; SVE_MIN_256_NOMAX-NEXT:    cmpne p1.d, p0/z, z0.d, #0
+; SVE_MIN_256_NOMAX-NEXT:    ld1d { z0.d }, p0/z, [x0]
+; SVE_MIN_256_NOMAX-NEXT:    sel z0.d, p1, z0.d, z1.d
+; SVE_MIN_256_NOMAX-NEXT:    st1d { z0.d }, p0, [x2]
 ; SVE_MIN_256_NOMAX-NEXT:    ret
 ;
 ; SVE2_256-LABEL: alternating_shuffle_select_v4f64:
@@ -206,14 +163,11 @@ define void @alternating_shuffle_select_v4f64(ptr %a, ptr %b, ptr %out) {
 ; SVE2_MIN_256_NOMAX-NEXT:    ptrue p0.d, vl4
 ; SVE2_MIN_256_NOMAX-NEXT:    adrp x8, .LCPI2_0
 ; SVE2_MIN_256_NOMAX-NEXT:    add x8, x8, :lo12:.LCPI2_0
-; SVE2_MIN_256_NOMAX-NEXT:    cntd x9
-; SVE2_MIN_256_NOMAX-NEXT:    index z0.d, #0, #1
-; SVE2_MIN_256_NOMAX-NEXT:    ld1d { z1.d }, p0/z, [x8]
-; SVE2_MIN_256_NOMAX-NEXT:    mov z2.d, x9
-; SVE2_MIN_256_NOMAX-NEXT:    ld1d { z3.d }, p0/z, [x0]
-; SVE2_MIN_256_NOMAX-NEXT:    ld1d { z4.d }, p0/z, [x1]
-; SVE2_MIN_256_NOMAX-NEXT:    mla z0.d, p0/m, z2.d, z1.d
-; SVE2_MIN_256_NOMAX-NEXT:    tbl z0.d, { z3.d, z4.d }, z0.d
+; SVE2_MIN_256_NOMAX-NEXT:    ld1d { z0.d }, p0/z, [x8]
+; SVE2_MIN_256_NOMAX-NEXT:    ld1d { z1.d }, p0/z, [x1]
+; SVE2_MIN_256_NOMAX-NEXT:    cmpne p1.d, p0/z, z0.d, #0
+; SVE2_MIN_256_NOMAX-NEXT:    ld1d { z0.d }, p0/z, [x0]
+; SVE2_MIN_256_NOMAX-NEXT:    sel z0.d, p1, z0.d, z1.d
 ; SVE2_MIN_256_NOMAX-NEXT:    st1d { z0.d }, p0, [x2]
 ; SVE2_MIN_256_NOMAX-NEXT:    ret
   %op1 = load <4 x double>, ptr %a
@@ -226,81 +180,28 @@ define void @alternating_shuffle_select_v4f64(ptr %a, ptr %b, ptr %out) {
 define void @alternating_shuffle_select_v16i16(ptr %a, ptr %b, ptr %out) {
 ; SVE_256-LABEL: alternating_shuffle_select_v16i16:
 ; SVE_256:       // %bb.0:
-; SVE_256-NEXT:    ldr z0, [x1]
-; SVE_256-NEXT:    ldr z1, [x0]
-; SVE_256-NEXT:    ptrue p0.h, vl8
-; SVE_256-NEXT:    mov z2.h, z0.h[9]
-; SVE_256-NEXT:    mov v4.16b, v1.16b
-; SVE_256-NEXT:    mov z3.h, z1.h[8]
-; SVE_256-NEXT:    fmov w8, s2
-; SVE_256-NEXT:    mov v4.h[1], v0.h[1]
-; SVE_256-NEXT:    mov z2.h, z1.h[10]
-; SVE_256-NEXT:    mov v3.h[1], w8
-; SVE_256-NEXT:    fmov w8, s2
-; SVE_256-NEXT:    mov z2.h, z0.h[11]
-; SVE_256-NEXT:    mov v4.h[2], v1.h[2]
-; SVE_256-NEXT:    mov v3.h[2], w8
-; SVE_256-NEXT:    fmov w8, s2
-; SVE_256-NEXT:    mov z2.h, z1.h[12]
-; SVE_256-NEXT:    mov v4.h[3], v0.h[3]
-; SVE_256-NEXT:    mov v3.h[3], w8
-; SVE_256-NEXT:    fmov w8, s2
-; SVE_256-NEXT:    mov z2.h, z0.h[13]
-; SVE_256-NEXT:    mov v4.h[4], v1.h[4]
-; SVE_256-NEXT:    mov v3.h[4], w8
-; SVE_256-NEXT:    fmov w8, s2
-; SVE_256-NEXT:    mov z2.h, z1.h[14]
-; SVE_256-NEXT:    mov v4.h[5], v0.h[5]
-; SVE_256-NEXT:    mov v3.h[5], w8
-; SVE_256-NEXT:    fmov w8, s2
-; SVE_256-NEXT:    mov v4.h[6], v1.h[6]
-; SVE_256-NEXT:    mov z1.h, z0.h[15]
-; SVE_256-NEXT:    mov v3.h[6], w8
-; SVE_256-NEXT:    fmov w8, s1
-; SVE_256-NEXT:    mov v4.h[7], v0.h[7]
-; SVE_256-NEXT:    mov v3.h[7], w8
-; SVE_256-NEXT:    splice z4.h, p0, z4.h, z3.h
-; SVE_256-NEXT:    str z4, [x2]
+; SVE_256-NEXT:    adrp x8, .LCPI3_0
+; SVE_256-NEXT:    add x8, x8, :lo12:.LCPI3_0
+; SVE_256-NEXT:    ptrue p0.h
+; SVE_256-NEXT:    ldr z0, [x8]
+; SVE_256-NEXT:    ldr z1, [x1]
+; SVE_256-NEXT:    cmpne p1.h, p0/z, z0.h, #0
+; SVE_256-NEXT:    ldr z0, [x0]
+; SVE_256-NEXT:    sel z0.h, p1, z0.h, z1.h
+; SVE_256-NEXT:    str z0, [x2]
 ; SVE_256-NEXT:    ret
 ;
 ; SVE_MIN_256_NOMAX-LABEL: alternating_shuffle_select_v16i16:
 ; SVE_MIN_256_NOMAX:       // %bb.0:
 ; SVE_MIN_256_NOMAX-NEXT:    ptrue p0.h, vl16
-; SVE_MIN_256_NOMAX-NEXT:    ptrue p1.h, vl8
-; SVE_MIN_256_NOMAX-NEXT:    ld1h { z0.h }, p0/z, [x1]
-; SVE_MIN_256_NOMAX-NEXT:    ld1h { z1.h }, p0/z, [x0]
-; SVE_MIN_256_NOMAX-NEXT:    mov z2.h, z0.h[9]
-; SVE_MIN_256_NOMAX-NEXT:    mov v4.16b, v1.16b
-; SVE_MIN_256_NOMAX-NEXT:    mov z3.h, z1.h[8]
-; SVE_MIN_256_NOMAX-NEXT:    fmov w8, s2
-; SVE_MIN_256_NOMAX-NEXT:    mov v4.h[1], v0.h[1]
-; SVE_MIN_256_NOMAX-NEXT:    mov z2.h, z1.h[10]
-; SVE_MIN_256_NOMAX-NEXT:    mov v3.h[1], w8
-; SVE_MIN_256_NOMAX-NEXT:    fmov w8, s2
-; SVE_MIN_256_NOMAX-NEXT:    mov z2.h, z0.h[11]
-; SVE_MIN_256_NOMAX-NEXT:    mov v4.h[2], v1.h[2]
-; SVE_MIN_256_NOMAX-NEXT:    mov v3.h[2], w8
-; SVE_MIN_256_NOMAX-NEXT:    fmov w8, s2
-; SVE_MIN_256_NOMAX-NEXT:    mov z2.h, z1.h[12]
-; SVE_MIN_256_NOMAX-NEXT:    mov v4.h[3], v0.h[3]
-; SVE_MIN_256_NOMAX-NEXT:    mov v3.h[3], w8
-; SVE_MIN_256_NOMAX-NEXT:    fmov w8, s2
-; SVE_MIN_256_NOMAX-NEXT:    mov z2.h, z0.h[13]
-; SVE_MIN_256_NOMAX-NEXT:    mov v4.h[4], v1.h[4]
-; SVE_MIN_256_NOMAX-NEXT:    mov v3.h[4], w8
-; SVE_MIN_256_NOMAX-NEXT:    fmov w8, s2
-; SVE_MIN_256_NOMAX-NEXT:    mov z2.h, z1.h[14]
-; SVE_MIN_256_NOMAX-NEXT:    mov v4.h[5], v0.h[5]
-; SVE_MIN_256_NOMAX-NEXT:    mov v3.h[5], w8
-; SVE_MIN_256_NOMAX-NEXT:    fmov w8, s2
-; SVE_MIN_256_NOMAX-NEXT:    mov v4.h[6], v1.h[6]
-; SVE_MIN_256_NOMAX-NEXT:    mov z1.h, z0.h[15]
-; SVE_MIN_256_NOMAX-NEXT:    mov v3.h[6], w8
-; SVE_MIN_256_NOMAX-NEXT:    fmov w8, s1
-; SVE_MIN_256_NOMAX-NEXT:    mov v4.h[7], v0.h[7]
-; SVE_MIN_256_NOMAX-NEXT:    mov v3.h[7], w8
-; SVE_MIN_256_NOMAX-NEXT:    splice z4.h, p1, z4.h, z3.h
-; SVE_MIN_256_NOMAX-NEXT:    st1h { z4.h }, p0, [x2]
+; SVE_MIN_256_NOMAX-NEXT:    adrp x8, .LCPI3_0
+; SVE_MIN_256_NOMAX-NEXT:    add x8, x8, :lo12:.LCPI3_0
+; SVE_MIN_256_NOMAX-NEXT:    ld1h { z0.h }, p0/z, [x8]
+; SVE_MIN_256_NOMAX-NEXT:    ld1h { z1.h }, p0/z, [x1]
+; SVE_MIN_256_NOMAX-NEXT:    cmpne p1.h, p0/z, z0.h, #0
+; SVE_MIN_256_NOMAX-NEXT:    ld1h { z0.h }, p0/z, [x0]
+; SVE_MIN_256_NOMAX-NEXT:    sel z0.h, p1, z0.h, z1.h
+; SVE_MIN_256_NOMAX-NEXT:    st1h { z0.h }, p0, [x2]
 ; SVE_MIN_256_NOMAX-NEXT:    ret
 ;
 ; SVE2_256-LABEL: alternating_shuffle_select_v16i16:
@@ -319,14 +220,11 @@ define void @alternating_shuffle_select_v16i16(ptr %a, ptr %b, ptr %out) {
 ; SVE2_MIN_256_NOMAX-NEXT:    ptrue p0.h, vl16
 ; SVE2_MIN_256_NOMAX-NEXT:    adrp x8, .LCPI3_0
 ; SVE2_MIN_256_NOMAX-NEXT:    add x8, x8, :lo12:.LCPI3_0
-; SVE2_MIN_256_NOMAX-NEXT:    cnth x9
-; SVE2_MIN_256_NOMAX-NEXT:    index z0.h, #0, #1
-; SVE2_MIN_256_NOMAX-NEXT:    ld1h { z1.h }, p0/z, [x8]
-; SVE2_MIN_256_NOMAX-NEXT:    mov z2.h, w9
-; SVE2_MIN_256_NOMAX-NEXT:    ld1h { z3.h }, p0/z, [x0]
-; SVE2_MIN_256_NOMAX-NEXT:    ld1h { z4.h }, p0/z, [x1]
-; SVE2_MIN_256_NOMAX-NEXT:    mla z0.h, p0/m, z2.h, z1.h
-; SVE2_MIN_256_NOMAX-NEXT:    tbl z0.h, { z3.h, z4.h }, z0.h
+; SVE2_MIN_256_NOMAX-NEXT:    ld1h { z0.h }, p0/z, [x8]
+; SVE2_MIN_256_NOMAX-NEXT:    ld1h { z1.h }, p0/z, [x1]
+; SVE2_MIN_256_NOMAX-NEXT:    cmpne p1.h, p0/z, z0.h, #0
+; SVE2_MIN_256_NOMAX-NEXT:    ld1h { z0.h }, p0/z, [x0]
+; SVE2_MIN_256_NOMAX-NEXT:    sel z0.h, p1, z0.h, z1.h
 ; SVE2_MIN_256_NOMAX-NEXT:    st1h { z0.h }, p0, [x2]
 ; SVE2_MIN_256_NOMAX-NEXT:    ret
   %op1 = load <16 x i16>, ptr %a

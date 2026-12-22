@@ -37296,6 +37296,27 @@ SDValue AArch64TargetLowering::LowerFixedLengthVECTOR_SHUFFLEToSVE(
     }
   }
 
+  // Lower generic select shuffles to a predicate and a sel but prefer a
+  // two-register TBL for known VL. Insert-subvector mask with insert index = 0
+  // is also a select mask that can be lowered with ptrue vl<N> + SEL and should
+  // be lowered first.
+  bool PreferTBL = Subtarget->hasSVE2() && Subtarget->getSVEVectorSizeInBits();
+  if (!PreferTBL && ShuffleVectorInst::isSelectMask(ShuffleMask, NumElts)) {
+    EVT MaskVT = VT.changeVectorElementTypeToInteger();
+    EVT MaskEltVT = MinLegalExtractEltScalarTy(MaskVT.getVectorElementType());
+    SmallVector<SDValue> MaskElts;
+    MaskElts.reserve(NumElts);
+    for (int M : ShuffleMask) {
+      bool FromFirst = M >= 0 && static_cast<unsigned>(M) < NumElts;
+      MaskElts.push_back(FromFirst ? DAG.getAllOnesConstant(DL, MaskEltVT)
+                                   : DAG.getConstant(0, DL, MaskEltVT));
+    }
+    SDValue MaskConst = DAG.getBuildVector(MaskVT, DL, MaskElts);
+    SDValue Pred = convertFixedMaskToScalableVector(MaskConst, DAG);
+    SDValue Result = DAG.getNode(ISD::VSELECT, DL, ContainerVT, Pred, Op1, Op2);
+    return convertFromScalableVector(DAG, VT, Result);
+  }
+
   // Avoid producing TBL instruction if we don't know SVE register minimal size,
   // unless NEON is not available and we can assume minimal SVE register size is
   // 128-bits.
