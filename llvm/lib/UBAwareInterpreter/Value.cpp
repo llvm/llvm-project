@@ -27,7 +27,7 @@ Provenance::getWithKnownMemoryObject(MemoryObject &KnownObj) {
   assert(!Obj && Wildcard && "The memory object has been determined.");
   auto Res =
       makeIntrusiveRefCnt<Provenance>(*this, &KnownObj, Capability,
-                                      /*OnlyCapabilityDiffFromParent=*/false);
+                                      /*HasNonCapabilityDiffFromParent=*/true);
   Res->Wildcard = Wildcard;
   Res->Tag = APInt();
   return Res;

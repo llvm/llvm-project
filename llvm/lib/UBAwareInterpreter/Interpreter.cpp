@@ -2680,10 +2680,10 @@ public:
       ModRefInfo RetMR = getProvenanceModRefInfo(CI.getRetComponents());
       Provenance *RetProv = nullptr;
       ModRefInfo RetCapability = ModRefInfo::NoModRef;
-      bool OnlyCapabilityDiff = false;
+      bool HasNonCapabilityDiff = false;
       if (RetVal.isPointer()) {
         auto &RetProvRef = RetVal.asPointer().provenance();
-        if (RetProvRef.isDerivedFrom(*Prov, &OnlyCapabilityDiff)) {
+        if (RetProvRef.isDerivedFrom(*Prov, &HasNonCapabilityDiff)) {
           RetProv = &RetProvRef;
           RetCapability = RetProvRef.getCapability() & RetMR;
         }
@@ -2699,16 +2699,16 @@ public:
       Provenance *RetParent = Prov->getParent();
       assert(RetParent && "Captured provenance must have a parent.");
       // Recover the original provenance and tag only when the returned
-      // provenance only differs from it in capability, and doing so does not
-      // add back permissions that an inner capture already removed.
-      if (isModAndRefSet(RetMR) && OnlyCapabilityDiff &&
+      // provenance has no non-capability difference from it, and doing so
+      // does not add back permissions that an inner capture already removed.
+      if (isModAndRefSet(RetMR) && !HasNonCapabilityDiff &&
           RetParent->getCapability() == RetCapability) {
         RetVal = RetPtr.getWithNewProvenance(RetParent);
       } else {
         // Return and other captures never share provenance. This copy gets
         // its own tag and is attached outside this capture boundary.
         auto NewProv = RetPtr.provenance().cloneWithCapability(
-            RetCapability, *RetParent, OnlyCapabilityDiff);
+            RetCapability, *RetParent, HasNonCapabilityDiff);
         RetVal = RetPtr.getWithNewProvenance(std::move(NewProv));
       }
     }
@@ -2879,7 +2879,10 @@ public:
       if (isModAndRefSet(OtherMR) && isModAndRefSet(RetMR))
         return;
 
-      auto NewProv = ArgVal.asPointer().provenance().clone();
+      Provenance &Prov = ArgVal.asPointer().provenance();
+      auto NewProv =
+          Prov.cloneWithCapability(Prov.getCapability(), Prov,
+                                   /*HasNonCapabilityDiffFromParent=*/false);
       Captures.emplace_back(NewProv, CI);
       ArgVal = ArgVal.asPointer().getWithNewProvenance(std::move(NewProv));
     };

@@ -217,9 +217,9 @@ class Provenance : public RefCountedBase<Provenance> {
   // indicates that it may be loaded through.
   ModRefInfo Capability;
 
-  // True iff this node differs from its parent only in Capability.
-  // Changing another non-capability property like nofree must clear this flag.
-  bool OnlyCapabilityDiffFromParent = false;
+  // True iff this node differs from its parent in a non-capability property
+  // like nofree. Changing another non-capability property must set this flag.
+  bool HasNonCapabilityDiffFromParent = false;
 
   // TODO: modeling nofree
   // TODO: modeling inrange(Start, End) attribute
@@ -235,9 +235,9 @@ public:
       : Obj(std::move(Obj)), Capability(Capability) {}
 
   Provenance(Provenance &Parent, IntrusiveRefCntPtr<MemoryObject> Obj,
-             ModRefInfo Capability, bool OnlyCapabilityDiffFromParent)
+             ModRefInfo Capability, bool HasNonCapabilityDiffFromParent)
       : Parent(&Parent), Obj(std::move(Obj)), Capability(Capability),
-        OnlyCapabilityDiffFromParent(OnlyCapabilityDiffFromParent) {
+        HasNonCapabilityDiffFromParent(HasNonCapabilityDiffFromParent) {
     assert(
         (Capability & Parent.Capability) == Capability &&
         "A derived provenance cannot have more permissions than its parent.");
@@ -263,15 +263,11 @@ public:
 
   IntrusiveRefCntPtr<Provenance>
   cloneWithCapability(ModRefInfo NewCapability, Provenance &NewParent,
-                      bool OnlyCapabilityDiffFromParent) {
+                      bool HasNonCapabilityDiffFromParent) {
     IntrusiveRefCntPtr<Provenance> Res = makeIntrusiveRefCnt<Provenance>(
-        NewParent, Obj, NewCapability, OnlyCapabilityDiffFromParent);
+        NewParent, Obj, NewCapability, HasNonCapabilityDiffFromParent);
     Res->Wildcard = Wildcard;
     return Res;
-  }
-  IntrusiveRefCntPtr<Provenance> clone() {
-    return cloneWithCapability(Capability, *this,
-                               /*OnlyCapabilityDiffFromParent=*/true);
   }
   void restrictCapability(ModRefInfo CapturedMask) {
     // A child never has more permissions than its parent, so an unchanged
@@ -288,16 +284,16 @@ public:
     }
   }
   /// Returns true if \p Other is an ancestor of this provenance. If
-  /// \p OnlyCapabilityDiff is non-null, also stores whether every node from
-  /// this provenance through \p Other differs from its parent only in
-  /// capability.
+  /// \p HasNonCapabilityDiff is non-null, also stores whether any node from
+  /// this provenance through \p Other differs from its parent in a
+  /// non-capability property.
   bool isDerivedFrom(const Provenance &Other,
-                     bool *OnlyCapabilityDiff = nullptr) const {
-    if (OnlyCapabilityDiff)
-      *OnlyCapabilityDiff = true;
+                     bool *HasNonCapabilityDiff = nullptr) const {
+    if (HasNonCapabilityDiff)
+      *HasNonCapabilityDiff = false;
     for (const Provenance *Cur = this; Cur; Cur = Cur->Parent.get()) {
-      if (OnlyCapabilityDiff)
-        *OnlyCapabilityDiff &= Cur->OnlyCapabilityDiffFromParent;
+      if (HasNonCapabilityDiff)
+        *HasNonCapabilityDiff |= Cur->HasNonCapabilityDiffFromParent;
       if (Cur == &Other)
         return true;
     }
