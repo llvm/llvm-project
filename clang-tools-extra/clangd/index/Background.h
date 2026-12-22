@@ -10,6 +10,7 @@
 #define LLVM_CLANG_TOOLS_EXTRA_CLANGD_INDEX_BACKGROUND_H
 
 #include "GlobalCompilationDatabase.h"
+#include "Headers.h"
 #include "SourceCode.h"
 #include "index/BackgroundRebuild.h"
 #include "index/FileIndex.h"
@@ -21,7 +22,10 @@
 #include "support/Threading.h"
 #include "support/ThreadsafeFS.h"
 #include "clang/Tooling/CompilationDatabase.h"
+#include "llvm/ADT/ArrayRef.h"
+#include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/StringMap.h"
+#include "llvm/Support/Allocator.h"
 #include "llvm/Support/Threading.h"
 #include <atomic>
 #include <condition_variable>
@@ -128,6 +132,50 @@ private:
   llvm::DenseSet<uint64_t> SeenKeys;
 };
 
+/// The include graph of the indexed files, stored so that the main files that
+/// reach a header are found by walking up from it.
+///
+/// Takes O(files + direct includes) memory, where every pair of a main file and
+/// a header that it reaches would take O(main files * headers). Threadsafe.
+class IncluderGraph {
+public:
+  /// Replaces the direct includes of the file that Node describes.
+  void setIncludes(const IncludeGraphNode &Node);
+  /// Marks all of them at once. A search only returns main files. If this is
+  /// called after setIncludes(), no search sees only a part of a project.
+  void addMainFiles(llvm::ArrayRef<std::string> URIs);
+
+  /// Implements BackgroundIndex::mainFileIncluding().
+  std::optional<std::string> mainFileIncluding(llvm::StringRef FileURI) const;
+
+  size_t estimateMemoryUsage() const;
+
+private:
+  using ID = unsigned; // Index into Files.
+  struct Includer {
+    ID File;
+    uint16_t SharedFolders; // Folder names shared with the included file.
+    bool IsNamesake;        // Whether it is named after the included file.
+  };
+  struct File {
+    llvm::StringRef URI; // Key of IDs.
+    // IncludeGraphNode::IsTU does not tell, as the node may come from another
+    // main file that includes this one.
+    bool IsMain = false;
+    llvm::SmallVector<ID, 0> Includes; // Without duplicates.
+    // The best direct includers, best first. The others are not stored, so a
+    // gap that a removal leaves is not filled until clangd restarts.
+    llvm::SmallVector<Includer, 0> Includers;
+  };
+  // The members below require Mu.
+  ID getOrCreate(llvm::StringRef URI);
+  void addIncluder(ID Included, ID By);
+
+  mutable std::mutex Mu;
+  llvm::StringMap<ID, llvm::BumpPtrAllocator> IDs; // Never erased.
+  std::deque<File> Files; // Not a vector, as that is slow to grow.
+};
+
 // Builds an in-memory index by by running the static indexer action over
 // all commands in a compilation database. Indexing happens in the background.
 // FIXME: it should watch for changes to files on disk.
@@ -167,6 +215,23 @@ public:
   /// Boosts priority of indexing related to Path.
   /// Typically used to index TUs when headers are opened.
   void boostRelated(llvm::StringRef Path);
+
+  /// Finds a main file that reaches \p FileURI through the include graph, as
+  /// last indexed or loaded from storage. If there are several, these rules
+  /// decide:
+  ///  - Main files that include the file directly and are named after it come
+  ///    first: foo.cpp and foo.h.cxx for foo.h. Names mean little for indirect
+  ///    includers, as unrelated files share common names like types.h.
+  ///  - Then the one whose path shares the most folder names with the file, in
+  ///    any position, so that include/foo/x.h matches src/foo/y.cpp.
+  ///  - Then the first URI in alphabetical order.
+  ///
+  /// A popular header has tens of thousands of includers, so the search follows
+  /// only the best includers of each file and stops near the first main file.
+  /// Only one version of each file's includes is known. If they depend on the
+  /// main file, e.g. through #ifdef, the result may not include the file.
+  std::optional<std::string>
+  mainFileIncluding(llvm::StringRef FileURI) const override;
 
   // Cause background threads to stop after ther current task, any remaining
   // tasks will be discarded.
@@ -209,6 +274,8 @@ private:
   BackgroundIndexRebuilder Rebuilder;
   llvm::StringMap<ShardVersion> ShardVersions; // Key is absolute file path.
   std::mutex ShardVersionsMu;
+
+  IncluderGraph Includers;
 
   BackgroundIndexStorage::Factory IndexStorageFactory;
   // Tries to load shards for the MainFiles and their dependencies.

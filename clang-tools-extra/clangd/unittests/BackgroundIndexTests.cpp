@@ -5,9 +5,11 @@
 #include "SyncAPI.h"
 #include "TestFS.h"
 #include "TestTU.h"
+#include "URI.h"
 #include "index/Background.h"
 #include "index/BackgroundRebuild.h"
 #include "index/MemIndex.h"
+#include "support/Trace.h"
 #include "clang/Tooling/ArgumentsAdjusters.h"
 #include "clang/Tooling/CompilationDatabase.h"
 #include "llvm/ADT/STLExtras.h"
@@ -15,6 +17,7 @@
 #include "gmock/gmock.h"
 #include "gtest/gtest.h"
 #include <deque>
+#include <random>
 
 using ::testing::_;
 using ::testing::AllOf;
@@ -575,6 +578,200 @@ TEST_F(BackgroundIndexTest, ShardStorageLoad) {
               Contains(AllOf(named("f_b"), declared(), defined())));
 }
 
+// Returns the path of the main file that Idx finds for Header, or an empty
+// string.
+static std::string mainFileIncluding(const SymbolIndex &Idx, PathRef Header) {
+  auto Found = Idx.mainFileIncluding(URI::create(Header).toString());
+  return Found ? llvm::cantFail(URI::resolve(*Found)) : std::string();
+}
+
+TEST_F(BackgroundIndexTest, Includers) {
+  MockFS FS;
+  FS.Files[testPath("root/a.h")] = "#include \"b.h\"";
+  FS.Files[testPath("root/b.h")] = "";
+  FS.Files[testPath("root/c.h")] = "";
+  FS.Files[testPath("root/big.cc")] =
+      "#include \"a.h\"\n#include \"b.h\"\n#include \"c.h\"";
+  FS.Files[testPath("root/a.cc")] = "#include \"a.h\"";
+
+  llvm::StringMap<std::string> Storage;
+  size_t CacheHits = 0;
+  MemoryShardStorage MSS(Storage, CacheHits);
+  auto Expect = [&](const BackgroundIndex &Idx) {
+    // Both include a.h directly; a.cc is named after it.
+    EXPECT_EQ(mainFileIncluding(Idx, testPath("root/a.h")),
+              testPath("root/a.cc"));
+    // a.cc includes b.h only through a.h, but comes first alphabetically.
+    EXPECT_EQ(mainFileIncluding(Idx, testPath("root/b.h")),
+              testPath("root/a.cc"));
+    EXPECT_EQ(mainFileIncluding(Idx, testPath("root/c.h")),
+              testPath("root/big.cc"));
+    EXPECT_EQ(mainFileIncluding(Idx, testPath("root/unknown.h")), "");
+  };
+  auto SetCommands = [&](OverlayCDB &CDB) {
+    for (llvm::StringRef File : {"big.cc", "a.cc"}) {
+      tooling::CompileCommand Cmd;
+      Cmd.Filename = testPath("root/" + File.str());
+      Cmd.Directory = testPath("root");
+      Cmd.CommandLine = {"clang++", Cmd.Filename};
+      CDB.setCompileCommand(Cmd.Filename, Cmd);
+    }
+  };
+
+  // Includers recorded while indexing.
+  {
+    OverlayCDB CDB(/*Base=*/nullptr);
+    BackgroundIndex Idx(FS, CDB, [&](llvm::StringRef) { return &MSS; },
+                        /*Opts=*/{});
+    SetCommands(CDB);
+    ASSERT_TRUE(Idx.blockUntilIdleForTest());
+    Expect(Idx);
+  }
+  // Includers recorded while loading the shards. The sources are unreadable,
+  // so nothing is indexed again and only the stored shards can provide them.
+  CacheHits = 0;
+  {
+    MockFS NoSources;
+    OverlayCDB CDB(/*Base=*/nullptr);
+    SetCommands(CDB); // Before the index watches the database.
+    BackgroundIndex Idx(NoSources, CDB, [&](llvm::StringRef) { return &MSS; },
+                        /*Opts=*/{});
+    // A project is loaded in one batch, in which each shard is loaded once.
+    Idx.enqueue({testPath("root/big.cc"), testPath("root/a.cc")});
+    ASSERT_TRUE(Idx.blockUntilIdleForTest());
+    EXPECT_EQ(CacheHits, 5U);
+    Expect(Idx);
+  }
+}
+
+TEST_F(BackgroundIndexTest, IncludersKnownBeforeRebuild) {
+  // Runs a callback when the symbol index is about to be rebuilt.
+  struct RebuildTracer : public trace::EventTracer {
+    Context beginSpan(
+        llvm::StringRef Name,
+        llvm::function_ref<void(llvm::json::Object *)> AttachDetails) override {
+      if (Name == "RebuildBackgroundIndex")
+        OnRebuild();
+      return Context::current().clone();
+    }
+    std::function<void()> OnRebuild = [] {};
+  } Tracer;
+  trace::Session Session(Tracer);
+
+  MockFS FS;
+  FS.Files[testPath("root/a.h")] = "";
+  FS.Files[testPath("root/a.cc")] = "#include \"a.h\"";
+  llvm::StringMap<std::string> Storage;
+  size_t CacheHits = 0;
+  MemoryShardStorage MSS(Storage, CacheHits);
+  tooling::CompileCommand Cmd;
+  Cmd.Filename = testPath("root/a.cc");
+  Cmd.Directory = testPath("root");
+  Cmd.CommandLine = {"clang++", Cmd.Filename};
+  {
+    OverlayCDB CDB(/*Base=*/nullptr);
+    BackgroundIndex Idx(FS, CDB, [&](llvm::StringRef) { return &MSS; },
+                        /*Opts=*/{});
+    CDB.setCompileCommand(Cmd.Filename, Cmd);
+    ASSERT_TRUE(Idx.blockUntilIdleForTest());
+  }
+  OverlayCDB CDB(/*Base=*/nullptr);
+  BackgroundIndex Idx(FS, CDB, [&](llvm::StringRef) { return &MSS; },
+                      /*Opts=*/{});
+  std::vector<std::string> IncluderAtRebuild;
+  Tracer.OnRebuild = [&] {
+    IncluderAtRebuild.push_back(mainFileIncluding(Idx, testPath("root/a.h")));
+  };
+  CDB.setCompileCommand(Cmd.Filename, Cmd);
+  ASSERT_TRUE(Idx.blockUntilIdleForTest());
+  EXPECT_THAT(IncluderAtRebuild, ElementsAre(Cmd.Filename));
+}
+
+TEST_F(BackgroundIndexTest, IncludersUnityBuild) {
+  MockFS FS;
+  FS.Files[testPath("root/x.h")] = "";
+  FS.Files[testPath("root/unity.cc")] = "#include \"b.cc\"";
+  FS.Files[testPath("root/b.cc")] = "#include \"x.h\"";
+  FS.Files[testPath("root/d.cc")] = "#include \"x.h\"";
+
+  llvm::StringMap<std::string> Storage;
+  size_t CacheHits = 0;
+  MemoryShardStorage MSS(Storage, CacheHits);
+  auto Expect = [&](const BackgroundIndex &Idx, llvm::StringRef IncluderOfB) {
+    // All of them reach x.h; b.cc comes first alphabetically.
+    EXPECT_EQ(mainFileIncluding(Idx, testPath("root/x.h")),
+              testPath("root/b.cc"));
+    EXPECT_EQ(mainFileIncluding(Idx, testPath("root/b.cc")), IncluderOfB);
+  };
+  auto SetCommand = [&](OverlayCDB &CDB, llvm::StringRef File) {
+    tooling::CompileCommand Cmd;
+    Cmd.Filename = testPath("root/" + File.str());
+    Cmd.Directory = testPath("root");
+    Cmd.CommandLine = {"clang++", Cmd.Filename};
+    CDB.setCompileCommand(Cmd.Filename, Cmd);
+  };
+
+  // unity.cc writes the shard of b.cc. That shard is up to date when b.cc is
+  // added, so b.cc is loaded as a main file but not indexed.
+  {
+    OverlayCDB CDB(/*Base=*/nullptr);
+    BackgroundIndex Idx(FS, CDB, [&](llvm::StringRef) { return &MSS; },
+                        /*Opts=*/{});
+    for (llvm::StringRef File : {"unity.cc", "b.cc", "d.cc"}) {
+      SetCommand(CDB, File);
+      ASSERT_TRUE(Idx.blockUntilIdleForTest());
+    }
+    Expect(Idx, testPath("root/unity.cc"));
+  }
+  {
+    MockFS NoSources;
+    OverlayCDB CDB(/*Base=*/nullptr);
+    BackgroundIndex Idx(NoSources, CDB, [&](llvm::StringRef) { return &MSS; },
+                        /*Opts=*/{});
+    for (llvm::StringRef File : {"b.cc", "d.cc"})
+      SetCommand(CDB, File);
+    ASSERT_TRUE(Idx.blockUntilIdleForTest());
+    Expect(Idx, "");
+  }
+}
+
+// An includer that no longer includes the header is not found once it is
+// indexed again, and the other includers are still known.
+TEST_F(BackgroundIndexTest, IncludersReindexed) {
+  MockFS FS;
+  FS.Files[testPath("root/x.h")] = "";
+  FS.Files[testPath("root/a.cc")] = "#include \"x.h\"";
+  FS.Files[testPath("root/b.cc")] = "";
+  FS.Files[testPath("root/c.cc")] = "#include \"x.h\"";
+
+  llvm::StringMap<std::string> Storage;
+  size_t CacheHits = 0;
+  MemoryShardStorage MSS(Storage, CacheHits);
+  auto IncluderOfX = [&] {
+    OverlayCDB CDB(/*Base=*/nullptr);
+    BackgroundIndex Idx(FS, CDB, [&](llvm::StringRef) { return &MSS; },
+                        /*Opts=*/{});
+    for (llvm::StringRef File : {"a.cc", "b.cc", "c.cc"}) {
+      tooling::CompileCommand Cmd;
+      Cmd.Filename = testPath("root/" + File.str());
+      Cmd.Directory = testPath("root");
+      Cmd.CommandLine = {"clang++", Cmd.Filename};
+      CDB.setCompileCommand(Cmd.Filename, Cmd);
+    }
+    EXPECT_TRUE(Idx.blockUntilIdleForTest());
+    return mainFileIncluding(Idx, testPath("root/x.h"));
+  };
+  EXPECT_EQ(IncluderOfX(), testPath("root/a.cc"));
+  // The shards of a.cc and b.cc are loaded and found to be stale.
+  FS.Files[testPath("root/a.cc")] = "";
+  FS.Files[testPath("root/b.cc")] = "#include \"x.h\"";
+  EXPECT_EQ(IncluderOfX(), testPath("root/b.cc"));
+  // The shards of both are up to date.
+  EXPECT_EQ(IncluderOfX(), testPath("root/b.cc"));
+  FS.Files[testPath("root/b.cc")] = "";
+  EXPECT_EQ(IncluderOfX(), testPath("root/c.cc"));
+}
+
 TEST_F(BackgroundIndexTest, ShardStorageEmptyFile) {
   MockFS FS;
   FS.Files[testPath("root/A.h")] = R"cpp(
@@ -1018,6 +1215,230 @@ TEST(BackgroundQueueTest, Progress) {
   EXPECT_EQ(S.LastIdle, 2000u);
 }
 
+class IncluderGraphTest : public ::testing::Test {
+protected:
+  // Sets the direct includes of File.
+  void include(llvm::StringRef File, std::vector<llvm::StringRef> Includes) {
+    IncludeGraphNode Node;
+    Node.URI = File;
+    Node.DirectIncludes = std::move(Includes);
+    Graph->setIncludes(Node);
+  }
+  void addMainFiles(const std::vector<std::string> &Files) {
+    Graph->addMainFiles(Files);
+  }
+  // Returns the best includer, or an empty string.
+  std::string includer(llvm::StringRef File) {
+    return Graph->mainFileIncluding(File).value_or("");
+  }
+  // Returns all includers that the graph finds, the best one first. Removes the
+  // includes of each one to find the next.
+  std::vector<std::string> takeIncluders(llvm::StringRef File) {
+    std::vector<std::string> Result;
+    for (std::string Best = includer(File);
+         !Best.empty() && !llvm::is_contained(Result, Best);
+         Best = includer(File)) {
+      Result.push_back(Best);
+      include(Best, {});
+    }
+    return Result;
+  }
+  std::unique_ptr<IncluderGraph> Graph = std::make_unique<IncluderGraph>();
+};
+
+TEST_F(IncluderGraphTest, Rank) {
+  addMainFiles({"/z/x.cc", "/lib/b.cc", "/lib/c.cc", "/a.cc"});
+  include("/z/x.cc", {"/lib/x.h"});
+  include("/lib/b.cc", {"/lib/y.h"});
+  include("/lib/c.cc", {"/lib/x.h", "/lib/y.h"});
+  include("/a.cc", {"/lib/x.h"});
+  include("/lib/y.h", {"/lib/x.h"});
+
+  EXPECT_EQ(includer("/a.cc"), "");
+  EXPECT_EQ(includer("/unknown.h"), "");
+  EXPECT_THAT(takeIncluders("/lib/x.h"),
+              ElementsAre("/z/x.cc", "/lib/b.cc", "/lib/c.cc", "/a.cc"))
+      << "the namesake, then the most shared folders, then the URI";
+}
+
+TEST_F(IncluderGraphTest, PrefersSharedFolders) {
+  struct {
+    llvm::StringRef Header, Best, Other;
+  } Cases[] = {
+      // The position of a name does not matter.
+      {"/p/include/foo/x.h", "/p/src/foo/z.cpp", "/p/src/bar/a.cpp"},
+      {"/a/b/c/x.h", "/c/b/a/z.cpp", "/a/b/y.cpp"},
+      // A name counts as often as it is in both paths.
+      {"/foo/bar/foo/x.h", "/foo/foo/z.cpp", "/foo/a.cpp"},
+      {"/foo/bar/x.h", "/foo/a.cpp", "/foo/foo/z.cpp"},
+      // Names are compared exactly.
+      {"/foo/x.h", "/foo/z.cpp", "/Foo/a.cpp"},
+      {"/foo/x.h", "/foo/z.cpp", "/foobar/a.cpp"},
+      // File names do not count.
+      {"/foo/x.h", "/a/a.cpp", "/z/foo"},
+      {"/foo/x.h", "/a/a.cpp", "/x.h/a.cpp"},
+      // Folders that only one path has do not matter.
+      {"/foo/x.h", "/foo/a/b/c/a.cpp", "/foo/z.cpp"},
+  };
+  for (const auto &C : Cases) {
+    Graph = std::make_unique<IncluderGraph>();
+    addMainFiles({C.Other.str(), C.Best.str()});
+    include(C.Other, {C.Header});
+    include(C.Best, {C.Header});
+    EXPECT_THAT(takeIncluders(C.Header), ElementsAre(C.Best, C.Other))
+        << C.Header;
+  }
+}
+
+TEST_F(IncluderGraphTest, PrefersNamesakes) {
+  struct {
+    llvm::StringRef Header, MainFile;
+    bool Preferred;
+  } Cases[] = {
+      {"/inc/foo.h", "/src/foo.cpp", true},
+      {"/inc/foo.h", "/build/foo.h.cxx", true},
+      {"/inc/foo.inc.h", "/src/foo.inc.cpp", true},
+      {"/inc/foo", "/src/foo.cpp", true},
+      {"/inc/foo.h", "/src/foo_test.cpp", false},
+      {"/inc/foo.h", "/src/foo.test.cpp", false},
+      {"/inc/foo.h", "/src/Foo.cpp", false},
+      {"/inc/foo.h", "/foo/main.cpp", false},
+      {"/inc/foo.inc.h", "/src/foo.cpp", false},
+  };
+  for (const auto &C : Cases) {
+    Graph = std::make_unique<IncluderGraph>();
+    // /a.cpp ranks first by its URI.
+    addMainFiles({"/a.cpp", C.MainFile.str(), "/b.cpp"});
+    include("/a.cpp", {C.Header});
+    include(C.MainFile, {C.Header});
+    EXPECT_EQ(includer(C.Header), C.Preferred ? C.MainFile : "/a.cpp")
+        << C.Header << " " << C.MainFile;
+
+    include(C.MainFile, {"/b.h"});
+    include("/b.h", {C.Header});
+    include("/b.cpp", {"/b.h"});
+    EXPECT_THAT(takeIncluders(C.Header),
+                ElementsAre("/a.cpp", "/b.cpp", C.MainFile))
+        << "the name of an indirect includer does not count";
+  }
+}
+
+TEST_F(IncluderGraphTest, Cycles) {
+  addMainFiles({"a.cc", "b.cc"});
+  include("a.cc", {"x.h"});
+  include("x.h", {"x.h", "y.h"});
+  include("y.h", {"x.h", "b.cc"});
+  include("b.cc", {"y.h"});
+  EXPECT_EQ(includer("x.h"), "a.cc");
+  EXPECT_EQ(includer("b.cc"), "a.cc");
+  include("a.cc", {});
+  EXPECT_EQ(includer("x.h"), "b.cc");
+  EXPECT_EQ(includer("b.cc"), "") << "a file is not its own includer";
+}
+
+TEST_F(IncluderGraphTest, ReplacesIncludes) {
+  addMainFiles({"a.cc", "b.cc"});
+  include("a.cc", {"x.h", "y.h"});
+  include("b.cc", {"y.h", "z.h"});
+  EXPECT_EQ(includer("y.h"), "a.cc");
+  include("a.cc", {"x.h", "z.h"});
+  EXPECT_EQ(includer("x.h"), "a.cc");
+  EXPECT_EQ(includer("y.h"), "b.cc");
+  EXPECT_EQ(includer("z.h"), "a.cc");
+  include("a.cc", {});
+  EXPECT_EQ(includer("x.h"), "");
+  EXPECT_EQ(includer("z.h"), "b.cc");
+}
+
+// The includers are the same in any recording order, also if there are more
+// than the graph stores for a file.
+TEST_F(IncluderGraphTest, RecordingOrder) {
+  std::vector<std::pair<std::string, std::vector<llvm::StringRef>>> Files;
+  std::vector<std::string> MainFiles;
+  for (char C = 'a'; C <= 't'; ++C) {
+    // Twenty includers in five folders.
+    std::string Folder = "/" + std::string((C - 'a') % 5, 'f') + "/lib/";
+    MainFiles.push_back(Folder + C + ".cc");
+    Files.push_back({MainFiles.back(), {"/ff/lib/x.h", "/ff/lib/y.h"}});
+  }
+  MainFiles.push_back("/z/x.cc");
+  Files.push_back({"/z/x.cc", {"/ff/lib/x.h"}});
+  Files.push_back({"/ff/lib/y.h", {"/ff/lib/x.h"}});
+
+  std::vector<std::string> Expected;
+  std::mt19937 Generator;
+  for (int I = 0; I < 20; ++I) {
+    llvm::shuffle(Files.begin(), Files.end(), Generator);
+    llvm::shuffle(MainFiles.begin(), MainFiles.end(), Generator);
+    Graph = std::make_unique<IncluderGraph>();
+    bool MainFilesFirst = I % 2 == 0;
+    if (MainFilesFirst)
+      addMainFiles(MainFiles);
+    for (const auto &[File, Includes] : Files)
+      include(File, Includes);
+    if (!MainFilesFirst)
+      addMainFiles(MainFiles);
+    auto Found = takeIncluders("/ff/lib/x.h");
+    ASSERT_FALSE(Found.empty());
+    EXPECT_EQ(Found.front(), "/z/x.cc") << "the namesake is never left out";
+    if (I == 0)
+      Expected = Found;
+    EXPECT_EQ(Found, Expected);
+  }
+}
+
+TEST_F(IncluderGraphTest, KeepsBestIncluders) {
+  std::vector<std::string> MainFiles;
+  for (char C = 'z'; C >= 'a'; --C)
+    MainFiles.push_back("/" + std::string(1, C) + ".cc");
+  addMainFiles(MainFiles);
+  for (const std::string &File : MainFiles)
+    include(File, {"/foo.h", "/foo.h"}); // Takes one place, not two.
+  include("/foo.h", {"/foo.h"});
+  EXPECT_THAT(takeIncluders("/foo.h"),
+              ElementsAre("/a.cc", "/b.cc", "/c.cc", "/d.cc", "/e.cc", "/f.cc",
+                          "/g.cc", "/h.cc"));
+  include("/z.cc", {}); // Not stored as an includer.
+  EXPECT_EQ(includer("/foo.h"), "");
+  include("/a.cc", {"/foo.h"});
+  EXPECT_EQ(includer("/foo.h"), "/a.cc");
+}
+
+TEST_F(IncluderGraphTest, KeepsIncludersByRank) {
+  std::vector<std::string> MainFiles = {"/lib/z.cc"};
+  for (char C = 'h'; C >= 'a'; --C)
+    MainFiles.push_back("/" + std::string(1, C) + ".cc");
+  addMainFiles(MainFiles);
+  for (const std::string &File : MainFiles)
+    include(File, {"/lib/foo.h"});
+  EXPECT_THAT(takeIncluders("/lib/foo.h"),
+              ElementsAre("/lib/z.cc", "/a.cc", "/b.cc", "/c.cc", "/d.cc",
+                          "/e.cc", "/f.cc", "/g.cc"));
+}
+
+TEST_F(IncluderGraphTest, StopsAfterNearestMainFiles) {
+  addMainFiles({"/2.cc", "/lib/3.cc", "/lib/1.cc"});
+  include("/2.cc", {"/a.h"});
+  include("/a.h", {"/lib/x.h"});
+  include("/b.h", {"/a.h"});
+  include("/lib/3.cc", {"/b.h"});
+  include("/c.h", {"/b.h"});
+  include("/lib/1.cc", {"/c.h"});
+  EXPECT_EQ(includer("/lib/x.h"), "/lib/3.cc")
+      << "/lib/1.cc is two levels further away than /2.cc";
+  EXPECT_EQ(includer("/b.h"), "/lib/1.cc");
+}
+
+TEST_F(IncluderGraphTest, LimitsVisitedFiles) {
+  addMainFiles({"/main.cc"});
+  include("/main.cc", {"/0.h"});
+  for (int I = 0; I < 2000; ++I)
+    include("/" + std::to_string(I) + ".h",
+            {"/" + std::to_string(I + 1) + ".h"});
+  EXPECT_EQ(includer("/900.h"), "/main.cc");
+  EXPECT_EQ(includer("/2000.h"), "");
+}
+
 TEST(BackgroundIndex, Profile) {
   MockFS FS;
   MockCompilationDatabase CDB;
@@ -1028,7 +1449,8 @@ TEST(BackgroundIndex, Profile) {
   MemoryTree MT(&Alloc);
   Idx.profile(MT);
   ASSERT_THAT(MT.children(),
-              UnorderedElementsAre(Pair("slabs", _), Pair("index", _)));
+              UnorderedElementsAre(Pair("slabs", _), Pair("index", _),
+                                   Pair("includers", _)));
 }
 
 } // namespace clangd

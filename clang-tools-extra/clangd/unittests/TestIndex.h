@@ -10,6 +10,9 @@
 #define LLVM_CLANG_TOOLS_EXTRA_CLANGD_UNITTESTS_TESTINDEX_H
 
 #include "index/Index.h"
+#include "index/MemIndex.h"
+#include "llvm/ADT/StringMap.h"
+#include <optional>
 
 namespace clang {
 namespace clangd {
@@ -67,6 +70,16 @@ std::vector<std::string> match(const SymbolIndex &I,
 // Returns qualified names of symbols with any of IDs in the index.
 std::vector<std::string> lookup(const SymbolIndex &I,
                                 llvm::ArrayRef<SymbolID> IDs);
+
+// An index without symbols whose mainFileIncluding() answers from a table.
+// Tests may only change the table while nothing queries it.
+class IncluderIndex : public MemIndex {
+public:
+  std::optional<std::string>
+  mainFileIncluding(llvm::StringRef FileURI) const override;
+
+  llvm::StringMap<std::string> MainFiles; // Keyed by file URI.
+};
 
 } // namespace clangd
 } // namespace clang

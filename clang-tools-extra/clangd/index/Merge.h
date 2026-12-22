@@ -48,6 +48,8 @@ public:
   reverseRelations(const RelationsRequest &,
                    llvm::function_ref<void(const SymbolID &, const Symbol &)>)
       const override;
+  std::optional<std::string>
+  mainFileIncluding(llvm::StringRef FileURI) const override;
   llvm::unique_function<IndexContents(llvm::StringRef) const>
   indexedFiles() const override;
   size_t estimateMemoryUsage() const override {

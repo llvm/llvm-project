@@ -35,6 +35,8 @@
 #include "llvm/ADT/ArrayRef.h"
 #include "llvm/ADT/DenseSet.h"
 #include "llvm/ADT/STLExtras.h"
+#include "llvm/ADT/SetVector.h"
+#include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/StringMap.h"
 #include "llvm/ADT/StringRef.h"
 #include "llvm/Support/Error.h"
@@ -55,6 +57,7 @@
 #include <random>
 #include <string>
 #include <thread>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -180,6 +183,149 @@ void BackgroundIndex::boostRelated(llvm::StringRef Path) {
     Queue.boost(filenameWithoutExtension(Path), IndexBoostedFile);
 }
 
+IncluderGraph::ID IncluderGraph::getOrCreate(llvm::StringRef URI) {
+  auto [It, Inserted] = IDs.try_emplace(URI, Files.size());
+  if (Inserted)
+    Files.emplace_back().URI = It->getKey();
+  return It->second;
+}
+
+// Whether MainFile is named after Header: foo.cpp or foo.h.cxx for foo.h.
+static bool isNamedAfter(llvm::StringRef MainFile, llvm::StringRef Header) {
+  llvm::StringRef Name = filenameWithoutExtension(MainFile);
+  return Name == filenameWithoutExtension(Header) ||
+         Name == llvm::sys::path::filename(Header);
+}
+
+static llvm::SmallVector<llvm::StringRef, 16> folderNames(llvm::StringRef URI) {
+  llvm::SmallVector<llvm::StringRef, 16> Names;
+  URI.split(Names, '/', /*MaxSplit=*/-1, /*KeepEmpty=*/false);
+  if (!Names.empty())
+    Names.pop_back(); // The file name.
+  return Names;
+}
+
+// Counts the folder names that are in both URIs. A name that is in both twice
+// counts twice.
+static unsigned sharedFolders(llvm::StringRef LHS, llvm::StringRef RHS) {
+  unsigned Shared = 0;
+  llvm::SmallVector<llvm::StringRef, 16> R = folderNames(RHS);
+  for (llvm::StringRef Name : folderNames(LHS)) {
+    auto *It = llvm::find(R, Name);
+    if (It == R.end())
+      continue;
+    ++Shared;
+    std::swap(*It, R.back());
+    R.pop_back();
+  }
+  return Shared;
+}
+
+// Includers are sorted by rank, the lowest one is the best.
+static std::tuple<bool, int, llvm::StringRef>
+rank(bool IsNamesake, int SharedFolders, llvm::StringRef URI) {
+  return {!IsNamesake, -SharedFolders, URI};
+}
+
+void IncluderGraph::addIncluder(ID Included, ID By) {
+  constexpr size_t MaxIncluders = 8;
+  llvm::StringRef URI = Files[By].URI, IncludedURI = Files[Included].URI;
+  Includer New;
+  New.File = By;
+  New.SharedFolders = sharedFolders(URI, IncludedURI);
+  New.IsNamesake = isNamedAfter(URI, IncludedURI);
+  auto Rank = [this](const Includer &I) {
+    return rank(I.IsNamesake, I.SharedFolders, Files[I.File].URI);
+  };
+  auto &Best = Files[Included].Includers;
+  if (Best.size() == MaxIncluders && Rank(Best.back()) < Rank(New))
+    return; // The usual case for a popular header.
+  Best.insert(llvm::upper_bound(Best, New,
+                                [&](const Includer &L, const Includer &R) {
+                                  return Rank(L) < Rank(R);
+                                }),
+              New);
+  if (Best.size() > MaxIncluders)
+    Best.pop_back();
+}
+
+void IncluderGraph::addMainFiles(llvm::ArrayRef<std::string> URIs) {
+  std::lock_guard<std::mutex> Lock(Mu);
+  for (llvm::StringRef URI : URIs)
+    Files[getOrCreate(URI)].IsMain = true;
+}
+
+void IncluderGraph::setIncludes(const IncludeGraphNode &Node) {
+  std::lock_guard<std::mutex> Lock(Mu);
+  ID Current = getOrCreate(Node.URI);
+  llvm::SmallVector<ID, 0> Includes;
+  for (llvm::StringRef URI : Node.DirectIncludes)
+    if (URI != Node.URI) // It would take the place of a useful includer.
+      Includes.push_back(getOrCreate(URI));
+  llvm::sort(Includes);
+  Includes.erase(llvm::unique(Includes), Includes.end());
+  if (Includes == Files[Current].Includes)
+    return; // Most files are recorded several times.
+  for (ID Old : Files[Current].Includes)
+    llvm::erase_if(Files[Old].Includers,
+                   [&](const Includer &I) { return I.File == Current; });
+  for (ID New : Includes)
+    addIncluder(New, Current);
+  Files[Current].Includes.assign(Includes.begin(), Includes.end());
+}
+
+std::optional<std::string>
+IncluderGraph::mainFileIncluding(llvm::StringRef FileURI) const {
+  constexpr size_t MaxVisited = 1000; // Bounds the time that Mu is held.
+  std::lock_guard<std::mutex> Lock(Mu);
+  auto It = IDs.find(FileURI);
+  if (It == IDs.end())
+    return std::nullopt;
+  std::optional<std::tuple<bool, int, llvm::StringRef>> Best;
+  // Level by level: direct includers, then their includers, and so on. A main
+  // file one level further away than the first can share more folders.
+  llvm::SetVector<ID> Visited;
+  Visited.insert(It->second);
+  size_t LevelEnd = 1;
+  bool LastLevel = false;
+  for (size_t I = 0; I < Visited.size() && Visited.size() < MaxVisited; ++I) {
+    if (I == LevelEnd) {
+      if (LastLevel)
+        break;
+      LastLevel = Best.has_value();
+      LevelEnd = Visited.size();
+    }
+    for (const Includer &Inc : Files[Visited[I]].Includers) {
+      const File &F = Files[Inc.File];
+      if (!Visited.insert(Inc.File) || !F.IsMain)
+        continue;
+      auto Rank =
+          rank(I == 0 && Inc.IsNamesake, sharedFolders(F.URI, FileURI), F.URI);
+      if (!Best || Rank < *Best)
+        Best = Rank;
+    }
+  }
+  if (!Best)
+    return std::nullopt;
+  return std::get<llvm::StringRef>(*Best).str();
+}
+
+size_t IncluderGraph::estimateMemoryUsage() const {
+  std::lock_guard<std::mutex> Lock(Mu);
+  // A StringMap's buckets hold a pointer and a hash each.
+  size_t Bytes = IDs.getAllocator().getTotalMemory() +
+                 IDs.getNumBuckets() * (sizeof(void *) + sizeof(unsigned)) +
+                 Files.size() * sizeof(File);
+  for (const File &F : Files)
+    Bytes += F.Includes.capacity_in_bytes() + F.Includers.capacity_in_bytes();
+  return Bytes;
+}
+
+std::optional<std::string>
+BackgroundIndex::mainFileIncluding(llvm::StringRef FileURI) const {
+  return Includers.mainFileIncluding(FileURI);
+}
+
 /// Given index results from a TU, only update symbols coming from files that
 /// are different or missing from than \p ShardVersionsSnapshot. Also stores new
 /// index information on IndexStorage.
@@ -202,8 +348,12 @@ void BackgroundIndex::update(
     // File has different contents, or indexing was successful this time.
     if (DigestIt == ShardVersionsSnapshot.end() ||
         DigestIt->getValue().Digest != IGN.Digest ||
-        (DigestIt->getValue().HadErrors && !HadErrors))
+        (DigestIt->getValue().HadErrors && !HadErrors)) {
       FilesToUpdate[IGN.URI] = {std::move(*AbsPath), IGN.Digest};
+      // Only for files whose shard is stored below, so that the includers are
+      // the same after a restart.
+      Includers.setIncludes(IGN);
+    }
   }
 
   // Shard slabs into files.
@@ -388,11 +538,19 @@ BackgroundIndex::loadProject(std::vector<std::string> MainFiles) {
       SV.HadErrors = LS.HadErrors;
       ++LoadedShards;
 
-      IndexedSymbols.update(URI::create(LS.AbsolutePath).toString(),
-                            std::move(SS), std::move(RS), std::move(RelS),
-                            LS.CountReferences);
+      std::string FileURI = URI::create(LS.AbsolutePath).toString();
+      auto Node = LS.Shard->Sources->find(FileURI);
+      if (Node != LS.Shard->Sources->end())
+        Includers.setIncludes(Node->getValue());
+      IndexedSymbols.update(FileURI, std::move(SS), std::move(RS),
+                            std::move(RelS), LS.CountReferences);
     }
   }
+  // Before the symbol index is rebuilt, as that takes much longer.
+  std::vector<std::string> MainFileURIs;
+  for (const std::string &File : MainFiles)
+    MainFileURIs.push_back(URI::create(File).toString());
+  Includers.addMainFiles(MainFileURIs);
   Rebuilder.loadedShard(LoadedShards);
   Rebuilder.doneLoading();
 
@@ -421,6 +579,7 @@ void BackgroundIndex::profile(MemoryTree &MT) const {
   IndexedSymbols.profile(MT.child("slabs"));
   // We don't want to mix memory used by index and symbols, so call base class.
   MT.child("index").addUsage(SwapIndex::estimateMemoryUsage());
+  MT.child("includers").addUsage(Includers.estimateMemoryUsage());
 }
 } // namespace clangd
 } // namespace clang
