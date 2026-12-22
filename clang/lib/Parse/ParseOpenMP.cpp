@@ -4684,11 +4684,13 @@ bool Parser::parseMapperModifier(SemaOpenMP::OpenMPVarListDataTy &Data) {
 
 static OpenMPMapClauseKind isMapType(Parser &P);
 
-bool Parser::parseMapTypeModifiers(SemaOpenMP::OpenMPVarListDataTy &Data) {
+bool Parser::parseMapTypeModifiers(SemaOpenMP::OpenMPVarListDataTy &Data,
+                                   bool &HasIterator, bool &InvalidIterator) {
   bool HasMapType = false;
   SourceLocation PreMapLoc = Tok.getLocation();
   StringRef PreMapName = "";
-  while (getCurToken().isNot(tok::colon)) {
+  while (!Tok.isOneOf(tok::colon, tok::r_paren, tok::annot_pragma_openmp_end,
+                      tok::eof)) {
     OpenMPMapModifierKind TypeModifier = isMapModifier(*this);
     OpenMPMapClauseKind MapKind = isMapType(*this);
     if (TypeModifier == OMPC_MAP_MODIFIER_always ||
@@ -4713,6 +4715,34 @@ bool Parser::parseMapTypeModifiers(SemaOpenMP::OpenMPVarListDataTy &Data) {
         Diag(Data.MapTypeModifiersLoc.back(), diag::err_omp_missing_comma)
             << "map type modifier";
 
+    } else if (TypeModifier == OMPC_MAP_MODIFIER_iterator) {
+      SourceLocation IterLoc = Tok.getLocation();
+      Data.MapTypeModifiers.push_back(TypeModifier);
+      Data.MapTypeModifiersLoc.push_back(IterLoc);
+      ExprResult IteratorRes;
+      if (!HasIterator) {
+        HasIterator = true;
+        EnterScope(Scope::OpenMPDirectiveScope | Scope::DeclScope);
+        IteratorRes = ParseOpenMPIteratorsExpr();
+        Data.IteratorExpr = IteratorRes.get();
+      } else {
+        // A repeated iterator modifier is diagnosed in Sema; only skip its
+        // iterators-definition here.
+        ConsumeToken();
+        if (Tok.is(tok::l_paren)) {
+          ConsumeParen();
+          SkipUntil(tok::r_paren);
+        }
+      }
+      if (!IteratorRes.isInvalid() && Tok.isNot(tok::comma) &&
+          Tok.isNot(tok::colon) && getLangOpts().OpenMP >= 52)
+        Diag(IterLoc, diag::err_omp_missing_comma) << "map type modifier";
+      if (getLangOpts().OpenMP < 52) {
+        Diag(IterLoc, diag::err_omp_unknown_map_type_modifier)
+            << (getLangOpts().OpenMP >= 51 ? 1 : 0)
+            << getLangOpts().OpenMPExtensions << 0;
+        InvalidIterator = true;
+      }
     } else if (getLangOpts().OpenMP >= 60 && MapKind != OMPC_MAP_unknown) {
       if (!HasMapType) {
         HasMapType = true;
@@ -4750,7 +4780,8 @@ bool Parser::parseMapTypeModifiers(SemaOpenMP::OpenMPVarListDataTy &Data) {
         continue;
       }
       // Potential map-type token as it is followed by a colon.
-      if (PP.LookAhead(0).is(tok::colon)) {
+      if (!Tok.isOneOf(tok::l_paren, tok::l_square, tok::l_brace) &&
+          PP.LookAhead(0).is(tok::colon)) {
         if (getLangOpts().OpenMP >= 60) {
           break;
         } else {
@@ -4763,23 +4794,31 @@ bool Parser::parseMapTypeModifiers(SemaOpenMP::OpenMPVarListDataTy &Data) {
                                          : 0)
           << getLangOpts().OpenMPExtensions
           << (getLangOpts().OpenMP >= 60 ? 1 : 0);
-      // Skip the unknown modifier and any argument list it has, such as
-      // 'iterator(...)' outside the leading position.
-      ConsumeAnyToken();
-      SkipUntil({tok::identifier, tok::kw_delete, tok::comma, tok::colon,
-                 tok::r_paren, tok::annot_pragma_openmp_end},
-                StopBeforeMatch);
+      // Skip the unknown modifier together with its argument list, if any.
+      if (!Tok.isOneOf(tok::l_paren, tok::l_square, tok::l_brace))
+        ConsumeAnyToken();
+      if (Tok.is(tok::l_paren)) {
+        ConsumeParen();
+        SkipUntil(tok::r_paren);
+      } else if (Tok.is(tok::l_square)) {
+        ConsumeBracket();
+        SkipUntil(tok::r_square);
+      } else if (Tok.is(tok::l_brace)) {
+        ConsumeBrace();
+        SkipUntil(tok::r_brace);
+      }
     }
     if (getCurToken().is(tok::comma))
       ConsumeToken();
   }
   if (getLangOpts().OpenMP >= 60 && !HasMapType) {
-    if (!Tok.is(tok::colon)) {
+    if (Tok.is(tok::colon)) {
+      Data.ExtraModifier = OMPC_MAP_unknown;
+    } else if (!Tok.isOneOf(tok::r_paren, tok::annot_pragma_openmp_end,
+                            tok::eof)) {
       Diag(Tok, diag::err_omp_unknown_map_type);
       SkipUntil(tok::colon, tok::r_paren, tok::annot_pragma_openmp_end,
                 StopBeforeMatch);
-    } else {
-      Data.ExtraModifier = OMPC_MAP_unknown;
     }
   }
   return false;
@@ -4811,6 +4850,8 @@ static void parseMapType(Parser &P, SemaOpenMP::OpenMPVarListDataTy &Data) {
     P.Diag(Tok, diag::err_omp_map_type_missing);
     return;
   }
+  if (Tok.isOneOf(tok::r_paren, tok::annot_pragma_openmp_end, tok::eof))
+    return;
   Data.ExtraModifier = isMapType(P);
   if (Data.ExtraModifier == OMPC_MAP_unknown) {
     P.Diag(Tok, diag::err_omp_unknown_map_type);
@@ -5373,23 +5414,6 @@ bool Parser::ParseOpenMPVarList(
       Data.ColonLoc = ConsumeToken();
     }
   } else if (Kind == OMPC_map) {
-    // Handle optional iterator map modifier.
-    if (Tok.is(tok::identifier) && PP.getSpelling(Tok) == "iterator") {
-      HasIterator = true;
-      EnterScope(Scope::OpenMPDirectiveScope | Scope::DeclScope);
-      Data.MapTypeModifiers.push_back(OMPC_MAP_MODIFIER_iterator);
-      Data.MapTypeModifiersLoc.push_back(Tok.getLocation());
-      ExprResult IteratorRes = ParseOpenMPIteratorsExpr();
-      Data.IteratorExpr = IteratorRes.get();
-      // Parse ','
-      ExpectAndConsume(tok::comma);
-      if (getLangOpts().OpenMP < 52) {
-        Diag(Tok, diag::err_omp_unknown_map_type_modifier)
-            << (getLangOpts().OpenMP >= 51 ? 1 : 0)
-            << getLangOpts().OpenMPExtensions << 0;
-        InvalidIterator = true;
-      }
-    }
     // Handle map type for map clause.
     ColonProtectionRAIIObject ColonRAII(*this);
 
@@ -5413,7 +5437,8 @@ bool Parser::ParseOpenMPVarList(
     if (ColonPresent) {
       if (getLangOpts().OpenMP >= 60 && getCurToken().is(tok::colon))
         Diag(Tok, diag::err_omp_map_modifier_specification_list);
-      IsInvalidMapperModifier = parseMapTypeModifiers(Data);
+      IsInvalidMapperModifier =
+          parseMapTypeModifiers(Data, HasIterator, InvalidIterator);
       if (getLangOpts().OpenMP < 60 && !IsInvalidMapperModifier)
         parseMapType(*this, Data);
       else

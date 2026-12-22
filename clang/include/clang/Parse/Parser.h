@@ -7129,7 +7129,8 @@ public:
   /// where, map-type-modifier ::= always | close | mapper(mapper-identifier) |
   /// present
   /// where, map-type ::= alloc | delete | from | release | to | tofrom
-  bool parseMapTypeModifiers(SemaOpenMP::OpenMPVarListDataTy &Data);
+  bool parseMapTypeModifiers(SemaOpenMP::OpenMPVarListDataTy &Data,
+                             bool &HasIterator, bool &InvalidIterator);
 
   /// Parses 'omp begin declare variant' directive.
   /// The syntax is:
