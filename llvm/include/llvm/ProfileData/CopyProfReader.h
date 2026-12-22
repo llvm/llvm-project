@@ -21,6 +21,7 @@
 #include "llvm/Support/Compiler.h"
 #include "llvm/Support/Error.h"
 #include "llvm/Support/MemoryBuffer.h"
+#include "llvm/Support/raw_ostream.h"
 #include <cstdint>
 #include <memory>
 #include <string>
@@ -45,7 +46,7 @@ struct Frame {
 ///
 /// The raw profile contains a header, a sequence of Report entries, memory
 /// segment mappings, and stack traces. Use `create()` to parse and symbolize a
-/// profile, then inspect the results via `getReports()`.
+/// profile, then inspect the results via `getReports()` or `printYAML()`.
 class RawCopyProfReader {
 public:
   struct SymbolizedReport {
@@ -81,6 +82,9 @@ public:
 
   /// Returns the symbolized reports in profile order.
   ArrayRef<SymbolizedReport> getReports() const { return SymbolizedReports; }
+
+  /// Outputs the symbolized reports as YAML.
+  LLVM_ABI void printYAML(raw_ostream &OS, bool Demangle = false) const;
 
 private:
   RawCopyProfReader() = default;

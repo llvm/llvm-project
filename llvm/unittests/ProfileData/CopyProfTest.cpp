@@ -20,6 +20,7 @@
 #include "llvm/Support/Error.h"
 #include "llvm/Support/ErrorHandling.h"
 #include "llvm/Support/MemoryBuffer.h"
+#include "llvm/Support/raw_ostream.h"
 #include "llvm/Testing/Support/Error.h"
 #include "llvm/Testing/Support/SupportHelpers.h"
 #include "gmock/gmock.h"
@@ -486,6 +487,11 @@ TEST(CopyProfTest, SymbolizesPIEFiltersPCsAndSharesCallStacks) {
   EXPECT_EQ(Reports[3].CopyNumBytes, 256u);
   EXPECT_EQ(Reports[3].CallStack.data(), Reports[0].CallStack.data());
   EXPECT_EQ(Reports[3].CallStack.size(), Reports[0].CallStack.size());
+
+  std::string Demangled;
+  raw_string_ostream OS(Demangled);
+  Reader.printYAML(OS, /*Demangle=*/true);
+  EXPECT_THAT(Demangled, HasSubstr("ns::callee(int)"));
 }
 
 TEST(CopyProfTest, ReadsReorderedSections) {

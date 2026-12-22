@@ -22,6 +22,7 @@
 #include "llvm/DebugInfo/DWARF/DWARFContext.h"
 #include "llvm/DebugInfo/Symbolize/SymbolizableModule.h"
 #include "llvm/DebugInfo/Symbolize/SymbolizableObjectFile.h"
+#include "llvm/Demangle/Demangle.h"
 #include "llvm/Object/Binary.h"
 #include "llvm/Object/BuildID.h"
 #include "llvm/Object/ELFObjectFile.h"
@@ -29,6 +30,7 @@
 #include "llvm/ProfileData/CopyProfData.inc"
 #include "llvm/Support/Casting.h"
 #include "llvm/Support/Endian.h"
+#include "llvm/Support/YAMLTraits.h"
 #include <cassert>
 #include <cstddef>
 #include <cstring>
@@ -36,6 +38,86 @@
 #include <string>
 #include <system_error>
 #include <utility>
+
+namespace {
+
+using DemangleCache = llvm::DenseMap<llvm::StringRef, std::string>;
+
+// Output-only wrapper structs defining the CopyProf YAML schema without
+// specializing yaml::MappingTraits for public types.
+struct YAMLFrame {
+  llvm::StringRef SymbolName;
+  llvm::StringRef FileName;
+  uint32_t Line = 0;
+  uint32_t Column = 0;
+  bool Inline = false;
+};
+
+struct YAMLReport {
+  const llvm::copyprof::RawCopyProfReader::SymbolizedReport *Report = nullptr;
+  const DemangleCache *DemangledNames = nullptr;
+};
+
+struct YAMLProfileBody {
+  llvm::SmallVector<YAMLReport> Reports;
+};
+
+struct YAMLProfile {
+  YAMLProfileBody CopyProfProfile;
+};
+
+} // namespace
+
+LLVM_YAML_IS_SEQUENCE_VECTOR(YAMLFrame)
+LLVM_YAML_IS_SEQUENCE_VECTOR(YAMLReport)
+
+namespace llvm::yaml {
+
+template <> struct MappingTraits<YAMLFrame> {
+  static void mapping(IO &IO, YAMLFrame &F) {
+    IO.mapRequired("SymbolName", F.SymbolName);
+    IO.mapRequired("FileName", F.FileName);
+    IO.mapRequired("Line", F.Line);
+    IO.mapRequired("Column", F.Column);
+    IO.mapRequired("Inline", F.Inline);
+  }
+};
+
+template <> struct MappingTraits<YAMLReport> {
+  static void mapping(IO &IO, YAMLReport &R) {
+    assert(IO.outputting() && "YAMLReport is output-only");
+    uint64_t CopyNumBytes = R.Report->CopyNumBytes;
+    SmallVector<YAMLFrame, 8> CallStack;
+    CallStack.reserve(R.Report->CallStack.size());
+    for (const copyprof::Frame &F : R.Report->CallStack) {
+      StringRef SymName = F.SymbolName;
+      if (R.DemangledNames) {
+        auto It = R.DemangledNames->find(F.SymbolName);
+        assert(It != R.DemangledNames->end() &&
+               "missing cached demangled symbol name");
+        SymName = It->second;
+      }
+      CallStack.push_back(
+          {SymName, F.FileName, F.Line, F.Column, F.IsInlineFrame});
+    }
+    IO.mapRequired("CopyNumBytes", CopyNumBytes);
+    IO.mapRequired("CallStack", CallStack);
+  }
+};
+
+template <> struct MappingTraits<YAMLProfileBody> {
+  static void mapping(IO &IO, YAMLProfileBody &Body) {
+    IO.mapRequired("Reports", Body.Reports);
+  }
+};
+
+template <> struct MappingTraits<YAMLProfile> {
+  static void mapping(IO &IO, YAMLProfile &Profile) {
+    IO.mapRequired("CopyProfProfile", Profile.CopyProfProfile);
+  }
+};
+
+} // namespace llvm::yaml
 
 namespace llvm::copyprof {
 namespace {
@@ -427,6 +509,29 @@ RawCopyProfReader::create(std::unique_ptr<MemoryBuffer> ProfileBuffer,
     return createFileError(ProfileName, std::move(E));
 
   return std::move(Reader);
+}
+
+void RawCopyProfReader::printYAML(raw_ostream &OS, bool Demangle) const {
+  // Populate the demangle cache upfront so StringRefs into its std::string
+  // values cannot be invalidated by rehashing during YAML emission.
+  DemangleCache DemangledNames;
+  if (Demangle) {
+    for (const std::vector<Frame> &Stack : SymbolizedStacks) {
+      for (const Frame &F : Stack) {
+        if (auto [It, Inserted] = DemangledNames.try_emplace(F.SymbolName);
+            Inserted)
+          It->second = demangle(F.SymbolName);
+      }
+    }
+  }
+
+  const DemangleCache *CachePtr = Demangle ? &DemangledNames : nullptr;
+  YAMLProfile Profile;
+  Profile.CopyProfProfile.Reports.reserve(SymbolizedReports.size());
+  for (const SymbolizedReport &R : SymbolizedReports)
+    Profile.CopyProfProfile.Reports.push_back({&R, CachePtr});
+  yaml::Output Yout(OS);
+  Yout << Profile;
 }
 
 } // namespace llvm::copyprof

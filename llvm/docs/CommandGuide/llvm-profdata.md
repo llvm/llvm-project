@@ -345,6 +345,23 @@ are not dumped.
 Specify that the input profile is a sample-based profile.
 :::
 
+:::{option} --copyprof
+Specify that the input profile is a raw CopyProf profile and emit the
+symbolized reports in YAML format. Requires `--profiled-binary` to point to
+the 64-bit little-endian ELF binary (with a matching build ID and DWARF debug
+info) from which the profile was collected. JSON output is not supported.
+:::
+
+:::{option} --copyprof-demangle
+Demangle C++ symbol names in CopyProf profile output. Only supported with
+`--copyprof`.
+:::
+
+:::{option} --profiled-binary=<path>
+Path to the binary from which the profile was collected. Required when
+`--copyprof` is specified.
+:::
+
 :::{option} --memop-sizes
 Show the profiled sizes of the memory intrinsic calls for shown functions.
 :::
