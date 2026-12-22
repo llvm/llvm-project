@@ -312,7 +312,8 @@ Symbols:
 }
 
 namespace {
-/// Sets an environment variable, or unsets it if \a value is null.
+/// Set an environment variable for the life of this object, or unset it if
+/// \a value is null.
 class ScopedEnvironmentVariable {
 public:
   ScopedEnvironmentVariable(const char *name, const char *value)
@@ -324,6 +325,8 @@ public:
 private:
   void Set(const char *value) {
 #ifdef _WIN32
+    // _putenv_s() removes the variable when the value is empty, so on Windows
+    // an empty value can't be tested.
     _putenv_s(m_name, value ? value : "");
 #else
     if (value)
@@ -338,8 +341,10 @@ private:
 };
 } // namespace
 
-// LLDB_DEFAULT_INDEX_CACHE_DIR overrides the default index cache directory, so
-// that a test suite can keep LLDB out of the user's index cache.
+// Test that a non-empty LLDB_DEFAULT_INDEX_CACHE_DIR replaces the platform's
+// cache directory as the default index cache path, which clearing the setting
+// goes back to.  A ModuleListProperties reads the variable when it is created,
+// so each case makes a new one rather than using the global one.
 TEST(ModuleListTest, IndexCacheDirectoryEnvironmentVariable) {
   SubsystemRAII<FileSystem> subsystems;
   const char *name = "LLDB_DEFAULT_INDEX_CACHE_DIR";

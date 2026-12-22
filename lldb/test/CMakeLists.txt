@@ -59,8 +59,9 @@ set(LLDB_TEST_MODULE_CACHE_CLANG "${LLDB_TEST_BUILD_DIRECTORY}/module-cache-clan
 file(MAKE_DIRECTORY ${LLDB_TEST_MODULE_CACHE_LLDB})
 file(MAKE_DIRECTORY ${LLDB_TEST_MODULE_CACHE_CLANG})
 
-# Keep the tests out of the user's LLDB index cache. Symbol table Bloom filters
-# are cached by default, even if the rest of the index cache isn't enabled.
+# Keep the tests out of the user's lldb index cache.  lldb caches some data
+# there by default, like symbol table Bloom filters and the symbol tables of
+# modules read from process memory.
 set(LLDB_TEST_INDEX_CACHE "${LLDB_TEST_BUILD_DIRECTORY}/lldb-index-cache" CACHE PATH "The LLDB index cache used by LLDB while running tests.")
 file(MAKE_DIRECTORY ${LLDB_TEST_INDEX_CACHE})
 

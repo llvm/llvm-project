@@ -1746,20 +1746,22 @@ std::string Module::GetCacheKey() {
 }
 
 static DataFileCache *GetGlobalDataFileCache() {
-  // The first call can come before the cache path setting has its final value,
-  // so each path gets its own cache, reused if the setting returns to it
-  // (creating a cache prunes its directory).
+  // The first call can come before the path setting has its final value, so
+  // each path gets a cache of its own.  Reuse a path's cache when the setting
+  // goes back to it: creating a DataFileCache prunes its directory.
   //
-  // NOTE: intentional leaks so we don't crash if global destructor chain gets
-  // called as other threads still use the result of this function.
+  // The caches are leaked on purpose, so we don't crash if the global
+  // destructors run while other threads still use one.
   static std::mutex g_mutex;
   static auto *g_caches = new std::map<FileSpec, DataFileCache *>();
   const FileSpec path =
       ModuleList::GetGlobalModuleListProperties().GetLLDBIndexCachePath();
-  // An empty path (no default cache directory on this platform, or set to be
-  // empty) would use the current directory.
+  // With an empty path, llvm::localCache() would look for the cache files in
+  // the current working directory.  The path is empty when the host has no
+  // cache directory, or when the setting was emptied.
   if (!path) {
-    // Log once, the first time that logging is on: this can be called before.
+    // Get the log before the once_flag, so that a call made before logging is
+    // on doesn't use up the one message.
     if (Log *log = GetLog(LLDBLog::Modules)) {
       static std::once_flag g_logged_empty_path;
       std::call_once(g_logged_empty_path, [&] {

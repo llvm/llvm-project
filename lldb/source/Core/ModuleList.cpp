@@ -170,9 +170,10 @@ ModuleListProperties::ModuleListProperties() {
       true, m_experimental_properties_sp);
 
   // Make the platform's cache directory the default, so that clearing the
-  // setting goes back to it. LLDB_DEFAULT_INDEX_CACHE_DIR, if set, is the
-  // default instead, so a test suite can keep every LLDB it starts out of the
-  // user's index cache.
+  // setting goes back to it.  A non-empty LLDB_DEFAULT_INDEX_CACHE_DIR
+  // replaces it, so a test suite can keep every lldb it starts out of the
+  // user's index cache.  With neither, the path is empty, which turns the
+  // index cache off.
   llvm::SmallString<128> path;
   std::optional<std::string> default_path =
       llvm::sys::Process::GetEnv("LLDB_DEFAULT_INDEX_CACHE_DIR");

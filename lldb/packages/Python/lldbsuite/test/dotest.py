@@ -518,27 +518,28 @@ def parseOptionsAndInitTestdirs():
 
 
 def setupIndexCacheDir(args):
-    """Choose the LLDB index cache directory that the tests use, and empty it.
+    """Choose the lldb index cache directory for the tests, and empty it.
 
-    Each test file gets a directory of its own, so that what one file's tests
-    cache, like the system libraries' symbol table Bloom filters, doesn't
-    change what another file's tests do. lit runs dotest.py once per test
-    file, with the file's directory and -p with its name. A file's test methods
-    and their debug info variants share its directory, so a method can see
-    what earlier ones cached, and running one method with -f can take a
-    different path than running the whole file. Otherwise, the tests share one
-    directory. These are all subdirectories of the base directory, which is
-    never emptied, as --lldb-index-cache-dir might name a directory that has
-    other files, like the user's own index cache."""
+    Each test file that lit runs gets a directory of its own (lit passes the
+    file's directory, and -p with its name), so that what one file's tests
+    cache, like the system libraries' Bloom filters, can't change what
+    another file's do.  A file's test methods share it, and one can find
+    what an earlier one cached, so running it alone with -f can take a
+    different path.
+
+    The base directory is never emptied, as --lldb-index-cache-dir may name
+    one with other files in it, like the user's own index cache.  Call this
+    before lldb is initialized: lldb reads LLDB_DEFAULT_INDEX_CACHE_DIR only
+    once."""
     if args.lldb_index_cache_dir:
         base_dir = args.lldb_index_cache_dir
     else:
         base_dir = os.path.join(
             configuration.test_build_dir, "lldb-index-cache", "lldb-dotest"
         )
-    # The tests, and the programs that they run, change the working directory.
-    # The default build directory is still relative here; setupSysPath() makes
-    # it absolute later.
+    # Tests and the programs they run change the working directory, and the
+    # default test build directory is still relative here (setupSysPath()
+    # makes it absolute later).
     base_dir = os.path.abspath(base_dir)
     cache_dir = base_dir
     if len(configuration.testdirs) == 1:
@@ -558,8 +559,8 @@ def setupIndexCacheDir(args):
             r"[A-Za-z0-9_.-]+\.py", configuration.regexp
         ):
             cache_dir = os.path.join(cache_dir, configuration.regexp[: -len(".py")])
-    # Several test directories, or all of lldb/test/API, which is the default.
-    # No directory in lldb/test/API has this name.
+    # Several test directories, or all of lldb/test/API (the default).  There
+    # is no top-level lldb/test/API/shared for this to collide with.
     if cache_dir == base_dir:
         cache_dir = os.path.join(base_dir, "shared")
     configuration.lldb_index_cache_dir = cache_dir

@@ -20,7 +20,7 @@ config.suffixes = []
 config.test_source_root = os.path.join(config.lldb_obj_root, "unittests")
 config.test_exec_root = config.test_source_root
 
-# LLDB's default index cache directory, see ModuleListProperties(). Start each
+# lldb's default index cache directory, see ModuleListProperties().  Start each
 # lit.py invocation with it empty, so that the results don't depend on what
 # earlier runs cached.
 if os.path.isdir(config.lldb_index_cache):

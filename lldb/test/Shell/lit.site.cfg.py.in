@@ -40,7 +40,7 @@ config.lldb_launcher = "@LLDB_LAUNCHER@"
 config.lldb_enable_mte = @LLDB_ENABLE_MTE@
 config.lldb_use_lldb_server = @LLDB_TEST_USE_LLDB_SERVER@
 config.test_triple = "@LLDB_TEST_TRIPLE@"
-# The shell tests use their own module caches.
+# The shell tests use their own module and index caches.
 config.lldb_module_cache = os.path.join("@LLDB_TEST_MODULE_CACHE_LLDB@", "lldb-shell")
 config.lldb_index_cache = os.path.join("@LLDB_TEST_INDEX_CACHE@", "lldb-shell")
 config.clang_module_cache = os.path.join("@LLDB_TEST_MODULE_CACHE_CLANG@", "lldb-shell")

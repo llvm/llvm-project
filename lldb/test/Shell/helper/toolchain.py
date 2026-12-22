@@ -88,11 +88,11 @@ class ShTestLldb(ShTest):
         )
 
     def execute(self, test, litConfig):
-        # Give each test an LLDB index cache of its own, which every program
-        # that the test runs uses as its default, so that what one test caches,
-        # like the system libraries' Bloom filters, doesn't change what another
-        # one does. lit doesn't empty the Output directory that it is in, so
-        # empty it before each run of the test, reruns of flaky tests included.
+        # Give each test an index cache of its own, the default for every
+        # program that the test runs, so that what one test caches (the system
+        # libraries' Bloom filters, say) can't change what another one does.
+        # lit doesn't empty the Output directory that it is in, so empty it
+        # before each run of the test, reruns of flaky tests included.
         _, tmp_base = lit.TestRunner.getTempPaths(test)
         index_cache = tmp_base + ".lldb-index-cache"
         test.config.environment["LLDB_DEFAULT_INDEX_CACHE_DIR"] = index_cache

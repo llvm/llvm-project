@@ -364,8 +364,8 @@ Sections:
 }
 
 namespace {
-/// Restores the index cache path that the tests below change, and removes the
-/// directories from MakeDirectory().
+/// Restore the global index cache path setting, and remove the directories
+/// that MakeDirectory() made, when this goes out of scope.
 class IndexCachePathRestorer {
 public:
   IndexCachePathRestorer()
@@ -393,9 +393,9 @@ private:
 };
 } // namespace
 
-// Creating an index cache prunes its directory, so each path's cache is kept
-// and reused if the path setting goes back to it. The memory module symbol
-// table type is enabled by default.
+// Test that each index cache path gets a cache of its own, and that going back
+// to a path reuses its cache.  This relies on the memory module symbol table
+// type being on by default.
 TEST(ModuleTest, IndexCacheIsReusedForAPath) {
   SubsystemRAII<FileSystem, HostInfo> subsystems;
   IndexCachePathRestorer settings;
@@ -418,8 +418,8 @@ TEST(ModuleTest, IndexCacheIsReusedForAPath) {
   EXPECT_EQ(Module::GetIndexCache(type), cache_a);
 }
 
-// Without a path, llvm::localCache() would write the cache files to the
-// current working directory, so an empty path disables the index cache.
+// Test that an empty index cache path turns the cache off, rather than having
+// llvm::localCache() look for the files in the current working directory.
 TEST(ModuleTest, EmptyIndexCachePathDisablesIndexCache) {
   SubsystemRAII<FileSystem, HostInfo> subsystems;
   IndexCachePathRestorer settings;
@@ -430,7 +430,8 @@ TEST(ModuleTest, EmptyIndexCachePathDisablesIndexCache) {
   ASSERT_FALSE(settings.m_properties.GetLLDBIndexCachePath());
   EXPECT_EQ(Module::GetIndexCache(type), nullptr);
 
-  // The cache type is still enabled, it is only the path that disables it.
+  // The same type with a real path gives a cache, so the nullptr above came
+  // from the empty path, not from the type being off.
   settings.m_properties.SetLLDBIndexCachePath(settings.MakeDirectory());
   EXPECT_NE(Module::GetIndexCache(type), nullptr);
 }
