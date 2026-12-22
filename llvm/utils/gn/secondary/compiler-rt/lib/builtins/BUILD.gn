@@ -28,6 +28,7 @@ if (current_cpu == "arm64") {
                 "2",
                 "3",
                 "4",
+                "5",
               ]) {
         if (pat == "cas" || size != "16") {
           source_set("lse_${pat}_${size}_${model}") {
