@@ -318,6 +318,7 @@ void DeviceManagerTy::initDevices(acc_device_t DeviceType) {
 }
 
 void DeviceManagerTy::initDevice(acc_device_t DeviceType, int DeviceNum) {
+  acc_device_t Type = getInitDeviceType(DeviceType);
   // setDeviceNum accepts a negative number to mean the default device. Filter
   // it out here.
   if (DeviceNum < 0)
@@ -325,7 +326,7 @@ void DeviceManagerTy::initDevice(acc_device_t DeviceType, int DeviceNum) {
                    << " for device type " << DeviceType;
   // We eagerly initialize the available types as we load their images, so
   // there is nothing to do other than set the device type and num.
-  setDeviceNum(getInitDeviceType(DeviceType), DeviceNum);
+  setDeviceNum(Type, DeviceNum);
 }
 
 void DeviceManagerTy::shutdownDevices(acc_device_t DeviceType) {
