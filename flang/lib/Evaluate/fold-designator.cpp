@@ -45,7 +45,11 @@ std::optional<OffsetSymbol> DesignatorFolder::FoldDesignator(
                       }
                     }
                     return result;
+                  } else if (ss.upper()) {
+                    isNonConstant_ = true;
                   }
+                } else {
+                  isNonConstant_ = true;
                 }
               }
             }
@@ -144,6 +148,8 @@ std::optional<OffsetSymbol> DesignatorFolder::FoldDesignator(
                             } else {
                               isEmpty_ = true;
                             }
+                          } else {
+                            isNonConstant_ = true;
                           }
                           return false;
                         },
@@ -170,6 +176,8 @@ std::optional<OffsetSymbol> DesignatorFolder::FoldDesignator(
                                 isEmpty_ = true;
                               }
                             }
+                          } else {
+                            isNonConstant_ = true;
                           }
                           return false;
                         },

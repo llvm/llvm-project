@@ -1,0 +1,36 @@
+! RUN: %python %S/test_errors.py %s %flang_fc1
+! A DATA statement subscript, or a bound or step of a DATA implied DO, that is
+! a constant expression flang cannot evaluate must be diagnosed. The DATA
+! statement set used to be dropped silently. COSD is used because flang
+! cannot fold it yet; use another such function once it can.
+subroutine s1
+  integer :: g(0:0), h
+  !ERROR: DATA statement designator 'g(__builtin_int(nint(cosd(9.e1_4)),kind=8))' cannot be computed as a constant value
+  data g(nint(cosd(90.0))), h / 7, 8 /
+end subroutine
+subroutine s2
+  integer :: f(4)
+  !ERROR: DATA statement designator 'f(__builtin_int(nint(cosd(9.e1_4))+1_4,kind=8):2_8:1_8)' cannot be computed as a constant value
+  data f(nint(cosd(90.0))+1:2) / 2*1 /
+end subroutine
+subroutine s3
+  integer :: a(0:4), i
+  !ERROR: DATA statement implied DO loop upper bound (nint(cosd(0._4))) cannot be computed as a constant value
+  data (a(i), i = 0, nint(cosd(0.0))) / 2*5 /
+end subroutine
+subroutine s4
+  integer :: a(0:4), i
+  !ERROR: DATA statement implied DO loop lower bound (nint(cosd(9.e1_4))) cannot be computed as a constant value
+  data (a(i), i = nint(cosd(90.0)), 1) / 2*5 /
+end subroutine
+subroutine s5
+  integer :: a(0:4), i
+  !ERROR: DATA statement implied DO loop step (2_4*nint(cosd(0._4))) cannot be computed as a constant value
+  data (a(i), i = 0, 4, nint(cosd(0.0))*2) / 3*5 /
+end subroutine
+subroutine s6
+  integer :: a(0:4), i
+  ! Reported once, not once per iteration
+  !ERROR: DATA statement designator 'a(__builtin_int(nint(cosd(9.e1_4)),kind=8))' cannot be computed as a constant value
+  data (a(i+nint(cosd(90.0))), i = 0, 4) / 5*5 /
+end subroutine

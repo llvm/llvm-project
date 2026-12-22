@@ -71,6 +71,9 @@ public:
 
   bool isEmpty() const { return isEmpty_; }
   bool isOutOfRange() const { return isOutOfRange_; }
+  // True when a subscript, section triplet, or substring bound could not be
+  // folded to a constant value.
+  bool isNonConstant() const { return isNonConstant_; }
 
   template <typename T>
   std::optional<OffsetSymbol> FoldDesignator(const Expr<T> &expr) {
@@ -129,6 +132,7 @@ private:
   ConstantSubscript elementNumber_{0}; // zero-based
   bool isEmpty_{false};
   bool isOutOfRange_{false};
+  bool isNonConstant_{false};
 };
 
 // Reconstructs a Designator<> from a symbol and an offset.
