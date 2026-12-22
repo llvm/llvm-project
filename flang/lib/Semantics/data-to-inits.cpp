@@ -195,7 +195,14 @@ bool DataInitializationCompiler<DSV>::Scan(const parser::DataImpliedDo &ido) {
     std::int64_t stepVal{1};
     if (stepExpr) {
       auto foldedStep{evaluate::Fold(context, SomeExpr{*stepExpr})};
-      stepVal = ToInt64(foldedStep).value_or(1);
+      auto step{ToInt64(foldedStep)};
+      if (!step) {
+        exprAnalyzer_.Say(name.source,
+            "DATA statement implied DO loop step (%s) cannot be computed as a constant value"_err_en_US,
+            foldedStep.AsFortran());
+        return false;
+      }
+      stepVal = *step;
       if (stepVal == 0) {
         exprAnalyzer_.Say(name.source,
             "DATA statement implied DO loop has a step value of zero"_err_en_US);
@@ -204,32 +211,42 @@ bool DataInitializationCompiler<DSV>::Scan(const parser::DataImpliedDo &ido) {
     }
     auto foldedLower{evaluate::Fold(context, SomeExpr{*lowerExpr})};
     auto lower{ToInt64(foldedLower)};
+    if (!lower) {
+      exprAnalyzer_.Say(name.source,
+          "DATA statement implied DO loop lower bound (%s) cannot be computed as a constant value"_err_en_US,
+          foldedLower.AsFortran());
+      return false;
+    }
     auto foldedUpper{evaluate::Fold(context, SomeExpr{*upperExpr})};
     auto upper{ToInt64(foldedUpper)};
-    if (lower && upper) {
-      int kind{evaluate::ResultKind<evaluate::ImpliedDoIndex>};
-      if (const auto dynamicType{evaluate::DynamicType::From(*name.symbol)}) {
-        if (dynamicType->category() == TypeCategory::Integer) {
-          kind = dynamicType->kind();
-        }
+    if (!upper) {
+      exprAnalyzer_.Say(name.source,
+          "DATA statement implied DO loop upper bound (%s) cannot be computed as a constant value"_err_en_US,
+          foldedUpper.AsFortran());
+      return false;
+    }
+    int kind{evaluate::ResultKind<evaluate::ImpliedDoIndex>};
+    if (const auto dynamicType{evaluate::DynamicType::From(*name.symbol)}) {
+      if (dynamicType->category() == TypeCategory::Integer) {
+        kind = dynamicType->kind();
       }
-      if (exprAnalyzer_.AddImpliedDo(name.source, kind)) {
-        auto &value{context.StartImpliedDo(name.source, *lower)};
-        bool result{true};
-        for (auto n{(*upper - value + stepVal) / stepVal}; n > 0;
-             --n, value += stepVal) {
-          for (const auto &object :
-              std::get<std::list<parser::DataIDoObject>>(ido.t)) {
-            if (!Scan(object)) {
-              result = false;
-              break;
-            }
+    }
+    if (exprAnalyzer_.AddImpliedDo(name.source, kind)) {
+      auto &value{context.StartImpliedDo(name.source, *lower)};
+      bool result{true};
+      for (auto n{(*upper - value + stepVal) / stepVal}; n > 0 && result;
+          --n, value += stepVal) {
+        for (const auto &object :
+            std::get<std::list<parser::DataIDoObject>>(ido.t)) {
+          if (!Scan(object)) {
+            result = false;
+            break;
           }
         }
-        context.EndImpliedDo(name.source);
-        exprAnalyzer_.RemoveImpliedDo(name.source);
-        return result;
       }
+      context.EndImpliedDo(name.source);
+      exprAnalyzer_.RemoveImpliedDo(name.source);
+      return result;
     }
   }
   return false;
@@ -280,6 +297,12 @@ bool DataInitializationCompiler<DSV>::InitDesignator(
     } else {
       ++values_;
     }
+  }
+  if (folder.isNonConstant()) {
+    exprAnalyzer_.context().Say(
+        "DATA statement designator '%s' cannot be computed as a constant value"_err_en_US,
+        designator.AsFortran());
+    return false;
   }
   return folder.isEmpty();
 }
