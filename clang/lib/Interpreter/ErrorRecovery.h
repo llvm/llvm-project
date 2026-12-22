@@ -325,6 +325,8 @@ struct PTUStateInfo {
   llvm::MapVector<const Decl *, MutationRecord> Mutations;
 
   llvm::SmallPtrSet<const Decl *, 4> ImplicitlyGeneratedDecls;
+  llvm::SmallVector<std::pair<const DeclContext *, const NamedDecl *>, 4>
+      RemovedVisibleDecls;
 
   /// Set exactly when AddedCXXImplicitMember fires this PTU.
   bool HadImplicitCXXMember = false;
@@ -588,6 +590,10 @@ public:
 
   /// A new declaration with name has been added to a DeclContext.
   void AddedVisibleDecl(const DeclContext *DC, const Decl *D) override {}
+
+  void RemovedVisibleDecl(const DeclContext *DC, const NamedDecl *D) override {
+    Tracker.current().RemovedVisibleDecls.emplace_back(DC, D);
+  }
 
   /// An implicit member was added after the definition was completed.
   void AddedCXXImplicitMember(const CXXRecordDecl *RD, const Decl *D) override {

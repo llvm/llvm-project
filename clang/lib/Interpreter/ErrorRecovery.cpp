@@ -22,6 +22,7 @@
 #include "clang/AST/DeclVisitor.h"
 #include "clang/AST/GlobalDecl.h"
 #include "clang/Sema/Sema.h"
+#include "llvm/ADT/STLExtras.h"
 
 #define DEBUG_TYPE "clang-repl"
 
@@ -935,6 +936,10 @@ void PTUMutationActions::RestorePTU(TranslationUnitDecl *ThisTU) {
   }
 
   Umerger.Visit(ThisTU);
+
+  for (auto [DC, D] : llvm::reverse(Cur.RemovedVisibleDecls))
+    const_cast<DeclContext *>(DC)->makeDeclVisibleInContext(
+        const_cast<NamedDecl *>(D));
 
   // SpecialMemberCache stores the CXXMethodDecl* from a previous
   // LookupSpecialMember() call. If it was created by a PTU being rolled back,
