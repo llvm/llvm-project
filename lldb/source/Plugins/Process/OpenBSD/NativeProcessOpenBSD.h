@@ -67,11 +67,6 @@ public:
   Status DoWriteMemory(lldb::addr_t addr, const void *buf, size_t size,
                        size_t &bytes_written) override;
 
-  llvm::Expected<lldb::addr_t> AllocateMemory(size_t size,
-                                              uint32_t permissions) override;
-
-  llvm::Error DeallocateMemory(lldb::addr_t addr) override;
-
   size_t UpdateThreads() override;
 
   const ArchSpec &GetArchitecture() const override { return m_arch; }
