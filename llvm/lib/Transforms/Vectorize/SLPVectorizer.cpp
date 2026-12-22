@@ -31412,9 +31412,8 @@ bool BoUpSLP::storeConflictsWithLoad(StoreInst *BaseStore,
   const auto LoadBytes = static_cast<int64_t>(LoadElementSize);
   bool OverlapsStore = Offset < StoreBytes && Offset > -LoadBytes;
   bool PartialOverlap = Offset < 0 || Offset > StoreBytes - LoadBytes;
-  // Same-iteration forwarding depends on the scalars that share bytes, not on
-  // the lane-0 anchors. Order starts at the main op and moves to a later
-  // non-copyable scalar when the bundle extends past it.
+  // Use the order of overlapping scalars when available. Otherwise, use
+  // the estimated bundle insertion points.
   auto StorePrecedesLoad = [&]() {
     BasicBlock *StoreBB = BaseStore->getParent();
     Instruction *LoadAnchor = LoadTE.getMainOp();

@@ -885,8 +885,8 @@ public:
     return getST()->getCacheLineSize();
   }
 
-  InstructionCost getStoreLoadForwardingConflictCost(
-      TTI::TargetCostKind) const override {
+  InstructionCost
+  getStoreLoadForwardingConflictCost(TTI::TargetCostKind) const override {
     return InstructionCost(getST()->getSchedModel().StoreLoadForwardingPenalty);
   }
 
