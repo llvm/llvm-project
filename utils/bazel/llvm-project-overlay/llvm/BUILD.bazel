@@ -2042,10 +2042,22 @@ cc_library(
     ],
 )
 
+gentbl_cc_library(
+    name = "TransformUtilsOptionsTableGen",
+    strip_include_prefix = "lib/Transforms/Utils",
+    tbl_outs = {
+        "lib/Transforms/Utils/TransformUtilsOptions.inc": ["-gen-opt-parser-defs"],
+    },
+    tblgen = ":llvm-min-tblgen",
+    td_file = "lib/Transforms/Utils/TransformUtilsOptions.td",
+    deps = [":OptParserTdFiles"],
+)
+
 cc_library(
     name = "TransformUtils",
     srcs = glob([
         "lib/Transforms/Utils/*.cpp",
+        "lib/Transforms/Utils/*.h",
     ]),
     hdrs = glob(["include/llvm/Transforms/Utils/*.h"]) + [
         "include/llvm/Transforms/Utils.h",
@@ -2057,10 +2069,12 @@ cc_library(
         ":BinaryFormat",
         ":BitWriter",
         ":Core",
+        ":Option",
         ":ProfileData",
         ":Support",
         ":Target",
         ":TargetParser",
+        ":TransformUtilsOptionsTableGen",
         ":config",
     ],
 )

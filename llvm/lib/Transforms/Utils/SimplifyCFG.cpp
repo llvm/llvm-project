@@ -10,6 +10,7 @@
 //
 //===----------------------------------------------------------------------===//
 
+#include "TransformUtilsOptions.h"
 #include "llvm/ADT/APInt.h"
 #include "llvm/ADT/ArrayRef.h"
 #include "llvm/ADT/DenseMap.h"
@@ -96,115 +97,7 @@ using namespace PatternMatch;
 #define DEBUG_TYPE "simplifycfg"
 
 namespace llvm {
-
-// Chosen as 2 so as to be cheap, but still to have enough power to fold
-// a select, so the "clamp" idiom (of a min followed by a max) will be caught.
-// To catch this, we need to fold a compare and a select, hence '2' being the
-// minimum reasonable default.
-static cl::opt<unsigned> PHINodeFoldingThreshold(
-    "phi-node-folding-threshold", cl::Hidden, cl::init(2),
-    cl::desc(
-        "Control the amount of phi node folding to perform (default = 2)"));
-
-static cl::opt<unsigned> TwoEntryPHINodeFoldingThreshold(
-    "two-entry-phi-node-folding-threshold", cl::Hidden, cl::init(4),
-    cl::desc("Control the maximal total instruction cost that we are willing "
-             "to speculatively execute to fold a 2-entry PHI node into a "
-             "select (default = 4)"));
-
-static cl::opt<bool>
-    HoistCommon("simplifycfg-hoist-common", cl::Hidden, cl::init(true),
-                cl::desc("Hoist common instructions up to the parent block"));
-
-static cl::opt<bool> HoistLoadsWithCondFaulting(
-    "simplifycfg-hoist-loads-with-cond-faulting", cl::Hidden, cl::init(true),
-    cl::desc("Hoist loads if the target supports conditional faulting"));
-
-static cl::opt<bool> HoistStoresWithCondFaulting(
-    "simplifycfg-hoist-stores-with-cond-faulting", cl::Hidden, cl::init(true),
-    cl::desc("Hoist stores if the target supports conditional faulting"));
-
-static cl::opt<unsigned> HoistLoadsStoresWithCondFaultingThreshold(
-    "hoist-loads-stores-with-cond-faulting-threshold", cl::Hidden, cl::init(6),
-    cl::desc("Control the maximal conditional load/store that we are willing "
-             "to speculatively execute to eliminate conditional branch "
-             "(default = 6)"));
-
-static cl::opt<unsigned>
-    HoistCommonSkipLimit("simplifycfg-hoist-common-skip-limit", cl::Hidden,
-                         cl::init(20),
-                         cl::desc("Allow reordering across at most this many "
-                                  "instructions when hoisting"));
-
-static cl::opt<bool>
-    SinkCommon("simplifycfg-sink-common", cl::Hidden, cl::init(true),
-               cl::desc("Sink common instructions down to the end block"));
-
-static cl::opt<bool> HoistCondStores(
-    "simplifycfg-hoist-cond-stores", cl::Hidden, cl::init(true),
-    cl::desc("Hoist conditional stores if an unconditional store precedes"));
-
-static cl::opt<bool> MergeCondStores(
-    "simplifycfg-merge-cond-stores", cl::Hidden, cl::init(true),
-    cl::desc("Hoist conditional stores even if an unconditional store does not "
-             "precede - hoist multiple conditional stores into a single "
-             "predicated store"));
-
-static cl::opt<bool> MergeCondStoresAggressively(
-    "simplifycfg-merge-cond-stores-aggressively", cl::Hidden, cl::init(false),
-    cl::desc("When merging conditional stores, do so even if the resultant "
-             "basic blocks are unlikely to be if-converted as a result"));
-
-static cl::opt<bool> SpeculateOneExpensiveInst(
-    "speculate-one-expensive-inst", cl::Hidden, cl::init(true),
-    cl::desc("Allow exactly one expensive instruction to be speculatively "
-             "executed"));
-
-static cl::opt<unsigned> MaxSpeculationDepth(
-    "max-speculation-depth", cl::Hidden, cl::init(10),
-    cl::desc("Limit maximum recursion depth when calculating costs of "
-             "speculatively executed instructions"));
-
-static cl::opt<int>
-    MaxSmallBlockSize("simplifycfg-max-small-block-size", cl::Hidden,
-                      cl::init(10),
-                      cl::desc("Max size of a block which is still considered "
-                               "small enough to thread through"));
-
-// Two is chosen to allow one negation and a logical combine.
-static cl::opt<unsigned>
-    BranchFoldThreshold("simplifycfg-branch-fold-threshold", cl::Hidden,
-                        cl::init(2),
-                        cl::desc("Maximum cost of combining conditions when "
-                                 "folding branches"));
-
-static cl::opt<unsigned> BranchFoldToCommonDestVectorMultiplier(
-    "simplifycfg-branch-fold-common-dest-vector-multiplier", cl::Hidden,
-    cl::init(2),
-    cl::desc("Multiplier to apply to threshold when determining whether or not "
-             "to fold branch to common destination when vector operations are "
-             "present"));
-
-static cl::opt<bool> EnableMergeCompatibleInvokes(
-    "simplifycfg-merge-compatible-invokes", cl::Hidden, cl::init(true),
-    cl::desc("Allow SimplifyCFG to merge invokes together when appropriate"));
-
-static cl::opt<unsigned> MaxSwitchCasesPerResult(
-    "max-switch-cases-per-result", cl::Hidden, cl::init(16),
-    cl::desc("Limit cases to analyze when converting a switch to select"));
-
-static cl::opt<unsigned> MaxLoopHeaderThreadingSearchBlocks(
-    "simplifycfg-max-loop-header-threading-search", cl::Hidden, cl::init(1024),
-    cl::desc("Limit number of blocks searched to prove that threading through "
-             "a loop header keeps the loop canonical"));
-
-static cl::opt<unsigned> MaxJumpThreadingLiveBlocks(
-    "max-jump-threading-live-blocks", cl::Hidden, cl::init(24),
-    cl::desc("Limit number of blocks a define in a threaded block is allowed "
-             "to be live in"));
-
 extern cl::opt<bool> ProfcheckDisableMetadataFixes;
-
 } // end namespace llvm
 
 STATISTIC(NumBitMaps, "Number of switch instructions turned into bitmaps");
@@ -269,6 +162,7 @@ class SimplifyCFGOpt {
   const DataLayout &DL;
   ArrayRef<WeakVH> LoopHeaders;
   const SimplifyCFGOptions &Options;
+  const TransformUtilsOptions &CLOpts;
   bool Resimplify;
 
   Value *isValueEqualityComparison(Instruction *TI);
@@ -318,9 +212,10 @@ class SimplifyCFGOpt {
   bool simplifyDuplicatePredecessors(BasicBlock *Succ);
 
 public:
-  SimplifyCFGOpt(const TargetTransformInfo &TTI, const DataLayout &DL,
+  SimplifyCFGOpt(const TargetTransformInfo &TTI, const BasicBlock &BB,
                  ArrayRef<WeakVH> LoopHeaders, const SimplifyCFGOptions &Opts)
-      : TTI(TTI), DL(DL), LoopHeaders(LoopHeaders), Options(Opts) {}
+      : TTI(TTI), DL(BB.getDataLayout()), LoopHeaders(LoopHeaders),
+        Options(Opts), CLOpts(getTransformUtilsOptions(BB.getContext())) {}
 
   bool simplifyOnce(BasicBlock *BB);
   bool run(BasicBlock *BB);
@@ -445,15 +340,16 @@ static InstructionCost computeSpeculationCost(const User *I,
 /// V plus its non-dominating operands.  If that cost is greater than
 /// Budget, false is returned and Cost is undefined.
 static bool dominatesMergePoint(
-    Value *V, BasicBlock *BB, Instruction *InsertPt,
-    SmallPtrSetImpl<Instruction *> &AggressiveInsts, InstructionCost &Cost,
-    InstructionCost Budget, const TargetTransformInfo &TTI, AssumptionCache *AC,
+    const TransformUtilsOptions &Opts, Value *V, BasicBlock *BB,
+    Instruction *InsertPt, SmallPtrSetImpl<Instruction *> &AggressiveInsts,
+    InstructionCost &Cost, InstructionCost Budget,
+    const TargetTransformInfo &TTI, AssumptionCache *AC,
     SmallPtrSetImpl<Instruction *> &ZeroCostInstructions, unsigned Depth = 0) {
   // It is possible to hit a zero-cost cycle (phi/gep instructions for example),
   // so limit the recursion depth.
   // TODO: While this recursion limit does prevent pathological behavior, it
   // would be better to track visited instructions to avoid cycles.
-  if (Depth == MaxSpeculationDepth)
+  if (Depth == Opts.max_speculation_depth)
     return false;
 
   Instruction *I = dyn_cast<Instruction>(V);
@@ -505,15 +401,15 @@ static bool dominatesMergePoint(
   // is expected to be undone in CodeGenPrepare if the speculation has not
   // enabled further IR optimizations.
   if (Cost > Budget &&
-      (!SpeculateOneExpensiveInst || !AggressiveInsts.empty() || Depth > 0 ||
-       !Cost.isValid()))
+      (!Opts.speculate_one_expensive_inst || !AggressiveInsts.empty() ||
+       Depth > 0 || !Cost.isValid()))
     return false;
 
   // Okay, we can only really hoist these out if their operands do
   // not take us over the cost threshold.
   for (Use &Op : I->operands())
-    if (!dominatesMergePoint(Op, BB, InsertPt, AggressiveInsts, Cost, Budget,
-                             TTI, AC, ZeroCostInstructions, Depth + 1))
+    if (!dominatesMergePoint(Opts, Op, BB, InsertPt, AggressiveInsts, Cost,
+                             Budget, TTI, AC, ZeroCostInstructions, Depth + 1))
       return false;
   // Okay, it's safe to do this!  Remember this instruction.
   AggressiveInsts.insert(I);
@@ -1795,15 +1691,16 @@ static void hoistConditionalLoadsStores(
   }
 }
 
-static bool isSafeCheapLoadStore(const Instruction *I,
+static bool isSafeCheapLoadStore(const TransformUtilsOptions &Opts,
+                                 const Instruction *I,
                                  const TargetTransformInfo &TTI) {
   // Not handle volatile or atomic.
   bool IsStore = false;
   if (auto *L = dyn_cast<LoadInst>(I)) {
-    if (!L->isSimple() || !HoistLoadsWithCondFaulting)
+    if (!L->isSimple() || !Opts.simplifycfg_hoist_loads_with_cond_faulting)
       return false;
   } else if (auto *S = dyn_cast<StoreInst>(I)) {
-    if (!S->isSimple() || !HoistStoresWithCondFaulting)
+    if (!S->isSimple() || !Opts.simplifycfg_hoist_stores_with_cond_faulting)
       return false;
     IsStore = true;
   } else
@@ -2022,7 +1919,7 @@ bool SimplifyCFGOpt::hoistCommonCodeFromSuccessors(Instruction *TI,
       Changed = true;
       NumHoistCommonInstrs += SuccIterPairs.size();
     } else {
-      if (NumSkipped >= HoistCommonSkipLimit) {
+      if (NumSkipped >= CLOpts.simplifycfg_hoist_common_skip_limit) {
         hoistLockstepIdenticalDbgVariableRecords(TI, I1, OtherInsts);
         return Changed;
       }
@@ -2915,8 +2812,9 @@ static void mergeCompatibleInvokesImpl(ArrayRef<InvokeInst *> Invokes) {
 /// But of course we can only do that if the invokes share the `landingpad`,
 /// edges invoke0->cont0 and invoke1->cont1 are "compatible",
 /// and the invoked functions are "compatible".
-static bool mergeCompatibleInvokes(BasicBlock *BB) {
-  if (!EnableMergeCompatibleInvokes)
+static bool mergeCompatibleInvokes(const TransformUtilsOptions &Opts,
+                                   BasicBlock *BB) {
+  if (!Opts.simplifycfg_merge_compatible_invokes)
     return false;
 
   bool Changed = false;
@@ -3072,7 +2970,8 @@ static Value *isSafeToSpeculateStore(Instruction *I, BasicBlock *BrBB,
 
 /// Estimate the cost of the insertion(s) and check that the PHI nodes can be
 /// converted to selects.
-static bool validateAndCostRequiredSelects(BasicBlock *BB, BasicBlock *ThenBB,
+static bool validateAndCostRequiredSelects(const TransformUtilsOptions &Opts,
+                                           BasicBlock *BB, BasicBlock *ThenBB,
                                            BasicBlock *EndBB,
                                            unsigned &SpeculatedInstructions,
                                            InstructionCost &Cost,
@@ -3110,7 +3009,7 @@ static bool validateAndCostRequiredSelects(BasicBlock *BB, BasicBlock *ThenBB,
     InstructionCost OrigCost = OrigCE ? computeSpeculationCost(OrigCE, TTI) : 0;
     InstructionCost ThenCost = ThenCE ? computeSpeculationCost(ThenCE, TTI) : 0;
     InstructionCost MaxCost =
-        2 * PHINodeFoldingThreshold * TargetTransformInfo::TCC_Basic;
+        2 * Opts.phi_node_folding_threshold * TargetTransformInfo::TCC_Basic;
     if (OrigCost + ThenCost > MaxCost)
       return false;
 
@@ -3193,7 +3092,7 @@ bool SimplifyCFGOpt::speculativelyExecuteBB(CondBrInst *BI,
   BasicBlock *BB = BI->getParent();
   BasicBlock *EndBB = ThenBB->getTerminator()->getSuccessor(0);
   InstructionCost Budget =
-      PHINodeFoldingThreshold * TargetTransformInfo::TCC_Basic;
+      CLOpts.phi_node_folding_threshold * TargetTransformInfo::TCC_Basic;
 
   // If ThenBB is actually on the false edge of the conditional branch, remember
   // to swap the select operands later.
@@ -3242,10 +3141,10 @@ bool SimplifyCFGOpt::speculativelyExecuteBB(CondBrInst *BI,
 
     // Only speculatively execute a single instruction (not counting the
     // terminator) for now.
-    bool IsSafeCheapLoadStore = HoistLoadsStores &&
-                                isSafeCheapLoadStore(&I, TTI) &&
-                                SpeculatedConditionalLoadsStores.size() <
-                                    HoistLoadsStoresWithCondFaultingThreshold;
+    bool IsSafeCheapLoadStore =
+        HoistLoadsStores && isSafeCheapLoadStore(CLOpts, &I, TTI) &&
+        SpeculatedConditionalLoadsStores.size() <
+            CLOpts.hoist_loads_stores_with_cond_faulting_threshold;
     // Not count load/store into cost if target supports conditional faulting
     // b/c it's cheap to speculate it.
     if (IsSafeCheapLoadStore)
@@ -3259,13 +3158,13 @@ bool SimplifyCFGOpt::speculativelyExecuteBB(CondBrInst *BI,
     // Don't hoist the instruction if it's unsafe or expensive.
     if (!IsSafeCheapLoadStore &&
         !isSafeToSpeculativelyExecute(&I, BI, Options.AC) &&
-        !(HoistCondStores && !SpeculatedStoreValue &&
+        !(CLOpts.simplifycfg_hoist_cond_stores && !SpeculatedStoreValue &&
           (SpeculatedStoreValue = isSafeToSpeculateStore(&I, BB, ThenBB, EndBB,
                                                          PreviousStoreAccess))))
       return false;
     if (!IsSafeCheapLoadStore && !SpeculatedStoreValue &&
         computeSpeculationCost(&I, TTI) >
-            PHINodeFoldingThreshold * TargetTransformInfo::TCC_Basic)
+            CLOpts.phi_node_folding_threshold * TargetTransformInfo::TCC_Basic)
       return false;
 
     // Store the store speculation candidate.
@@ -3299,7 +3198,7 @@ bool SimplifyCFGOpt::speculativelyExecuteBB(CondBrInst *BI,
   bool Convert =
       SpeculatedStore != nullptr || !SpeculatedConditionalLoadsStores.empty();
   InstructionCost Cost = 0;
-  Convert |= validateAndCostRequiredSelects(BB, ThenBB, EndBB,
+  Convert |= validateAndCostRequiredSelects(CLOpts, BB, ThenBB, EndBB,
                                             SpeculatedInstructions, Cost, TTI);
   if (!Convert || Cost > Budget)
     return false;
@@ -3432,16 +3331,17 @@ using BlocksSet = SmallPtrSet<BasicBlock *, 8>;
 
 // Return false if number of blocks searched is too much.
 static bool findReaching(BasicBlock *BB, BasicBlock *DefBB,
-                         BlocksSet &ReachesNonLocalUses) {
+                         BlocksSet &ReachesNonLocalUses,
+                         unsigned MaxLiveBlocks) {
   if (BB == DefBB)
     return true;
   if (!ReachesNonLocalUses.insert(BB).second)
     return true;
 
-  if (ReachesNonLocalUses.size() > MaxJumpThreadingLiveBlocks)
+  if (ReachesNonLocalUses.size() > MaxLiveBlocks)
     return false;
   for (BasicBlock *Pred : predecessors(BB))
-    if (!findReaching(Pred, DefBB, ReachesNonLocalUses))
+    if (!findReaching(Pred, DefBB, ReachesNonLocalUses, MaxLiveBlocks))
       return false;
   return true;
 }
@@ -3453,7 +3353,8 @@ static bool findReaching(BasicBlock *BB, BasicBlock *DefBB,
 /// \p Header.
 static bool isSafeToThreadThroughLoopHeader(BasicBlock *Header,
                                             ArrayRef<BasicBlock *> PredBBs,
-                                            BasicBlock *RealDest) {
+                                            BasicBlock *RealDest,
+                                            unsigned MaxBlocks) {
   if (!Header->hasNPredecessors(2))
     return false;
   BlocksSet Visited;
@@ -3464,7 +3365,7 @@ static bool isSafeToThreadThroughLoopHeader(BasicBlock *Header,
       continue;
     if (BB == RealDest)
       return false;
-    if (Visited.size() > MaxLoopHeaderThreadingSearchBlocks)
+    if (Visited.size() > MaxBlocks)
       return false;
     if (pred_empty(BB))
       return false;
@@ -3475,7 +3376,8 @@ static bool isSafeToThreadThroughLoopHeader(BasicBlock *Header,
 
 /// Return true if we can thread a branch across this block.
 static bool blockIsSimpleEnoughToThreadThrough(BasicBlock *BB,
-                                               BlocksSet &NonLocalUseBlocks) {
+                                               BlocksSet &NonLocalUseBlocks,
+                                               int MaxSmallBlockSize) {
   int Size = 0;
   EphemeralValueTracker EphTracker;
 
@@ -3599,8 +3501,9 @@ static bool reachesUncontrolledConvergentCallBeforeBlock(BasicBlock *From,
 /// value in predecessors (e.g. a phi node in the current block), thread edges
 /// from the predecessor to their ultimate destination.
 static std::optional<bool> foldCondBranchOnValueKnownInPredecessorImpl(
-    CondBrInst *BI, const TargetTransformInfo &TTI, AssumptionCache *AC,
-    const DataLayout &DL, bool KeepCanonicalLoop) {
+    const TransformUtilsOptions &Opts, CondBrInst *BI,
+    const TargetTransformInfo &TTI, AssumptionCache *AC, const DataLayout &DL,
+    bool KeepCanonicalLoop) {
   SmallMapVector<ConstantInt *, SmallSetVector<BasicBlock *, 2>, 2> KnownValues;
   BasicBlock *BB = BI->getParent();
   Value *Cond = BI->getCondition();
@@ -3631,7 +3534,8 @@ static std::optional<bool> foldCondBranchOnValueKnownInPredecessorImpl(
 
   BlocksSet NonLocalUseBlocks;
   BlocksSet ReachesNonLocalUseBlocks;
-  if (!blockIsSimpleEnoughToThreadThrough(BB, NonLocalUseBlocks))
+  if (!blockIsSimpleEnoughToThreadThrough(
+          BB, NonLocalUseBlocks, Opts.simplifycfg_max_small_block_size))
     return false;
 
   // Jump-threading can only be done to destinations where no values defined
@@ -3647,7 +3551,8 @@ static std::optional<bool> foldCondBranchOnValueKnownInPredecessorImpl(
   // reach non-local uses.
   for (BasicBlock *UseBB : NonLocalUseBlocks)
     // Give up if too many blocks are searched.
-    if (!findReaching(UseBB, BB, ReachesNonLocalUseBlocks))
+    if (!findReaching(UseBB, BB, ReachesNonLocalUseBlocks,
+                      Opts.max_jump_threading_live_blocks))
       return false;
 
   for (const auto &Pair : KnownValues) {
@@ -3671,7 +3576,9 @@ static std::optional<bool> foldCondBranchOnValueKnownInPredecessorImpl(
       continue;
 
     if (KeepCanonicalLoop &&
-        !isSafeToThreadThroughLoopHeader(BB, PredBBs, RealDest))
+        !isSafeToThreadThroughLoopHeader(
+            BB, PredBBs, RealDest,
+            Opts.simplifycfg_max_loop_header_threading_search))
       continue;
 
     // Threading through a branch can bypass a reconvergence point. If the
@@ -3795,8 +3702,8 @@ bool SimplifyCFGOpt::foldCondBranchOnValueKnownInPredecessor(CondBrInst *BI) {
   bool EverChanged = false;
   do {
     // Note that None means "we changed things, but recurse further."
-    Result = foldCondBranchOnValueKnownInPredecessorImpl(BI, TTI, Options.AC,
-                                                         DL, KeepCanonicalLoop);
+    Result = foldCondBranchOnValueKnownInPredecessorImpl(
+        CLOpts, BI, TTI, Options.AC, DL, KeepCanonicalLoop);
     EverChanged |= Result == std::nullopt || *Result;
   } while (Result == std::nullopt);
   return EverChanged;
@@ -3804,7 +3711,8 @@ bool SimplifyCFGOpt::foldCondBranchOnValueKnownInPredecessor(CondBrInst *BI) {
 
 /// Given a BB that starts with the specified two-entry PHI node,
 /// see if we can eliminate it.
-static bool foldTwoEntryPHINode(PHINode *PN, const TargetTransformInfo &TTI,
+static bool foldTwoEntryPHINode(const TransformUtilsOptions &Opts, PHINode *PN,
+                                const TargetTransformInfo &TTI,
                                 AssumptionCache *AC, const DataLayout &DL,
                                 bool SpeculateUnpredictables) {
   // Ok, this is a two entry PHI node.  Check to see if this is a simple "if
@@ -3881,8 +3789,8 @@ static bool foldTwoEntryPHINode(PHINode *PN, const TargetTransformInfo &TTI,
   SmallPtrSet<Instruction *, 4> AggressiveInsts;
   SmallPtrSet<Instruction *, 2> ZeroCostInstructions;
   InstructionCost Cost = 0;
-  InstructionCost Budget =
-      TwoEntryPHINodeFoldingThreshold * TargetTransformInfo::TCC_Basic;
+  InstructionCost Budget = Opts.two_entry_phi_node_folding_threshold *
+                           TargetTransformInfo::TCC_Basic;
   if (SpeculateUnpredictables && IsUnpredictable)
     Budget += TTI.getBranchMispredictPenalty();
 
@@ -3896,10 +3804,10 @@ static bool foldTwoEntryPHINode(PHINode *PN, const TargetTransformInfo &TTI,
       continue;
     }
 
-    if (!dominatesMergePoint(PN->getIncomingValue(0), BB, DomBI,
+    if (!dominatesMergePoint(Opts, PN->getIncomingValue(0), BB, DomBI,
                              AggressiveInsts, Cost, Budget, TTI, AC,
                              ZeroCostInstructions) ||
-        !dominatesMergePoint(PN->getIncomingValue(1), BB, DomBI,
+        !dominatesMergePoint(Opts, PN->getIncomingValue(1), BB, DomBI,
                              AggressiveInsts, Cost, Budget, TTI, AC,
                              ZeroCostInstructions))
       return Changed;
@@ -4209,6 +4117,9 @@ bool llvm::foldBranchingIntoPredecessor(CondBrInst *BI, MemorySSAUpdater *MSSAU,
   if (is_contained(successors(BB), BB))
     return false;
 
+  const TransformUtilsOptions &Opts =
+      getTransformUtilsOptions(BB->getContext());
+
   // With which predecessors will we want to deal with?
   SmallVector<BasicBlock *, 8> Preds;
   for (BasicBlock *PredBlock : predecessors(BB)) {
@@ -4238,7 +4149,7 @@ bool llvm::foldBranchingIntoPredecessor(CondBrInst *BI, MemorySSAUpdater *MSSAU,
                              !isa<CmpInst>(PBI->getCondition())))
         Cost += TTI->getArithmeticInstrCost(Instruction::Xor, Ty, CostKind);
 
-      if (Cost > BranchFoldThreshold)
+      if (Cost > Opts.simplifycfg_branch_fold_threshold)
         continue;
     }
 
@@ -4257,6 +4168,8 @@ bool llvm::foldBranchingIntoPredecessor(CondBrInst *BI, MemorySSAUpdater *MSSAU,
   // as "bonus instructions", and only allow this transformation when the
   // number of the bonus instructions we'll need to create when cloning into
   // each predecessor does not exceed a certain threshold.
+  unsigned VectorMultiplier =
+      Opts.simplifycfg_branch_fold_common_dest_vector_multiplier;
   unsigned NumBonusInsts = 0;
   bool SawVectorOp = false;
   for (Instruction &I : *BB) {
@@ -4297,14 +4210,12 @@ bool llvm::foldBranchingIntoPredecessor(CondBrInst *BI, MemorySSAUpdater *MSSAU,
       ++NumBonusInsts;
 
       // Early exit once we reach the limit.
-      if (NumBonusInsts >
-          BonusInstThreshold * BranchFoldToCommonDestVectorMultiplier)
+      if (NumBonusInsts > BonusInstThreshold * VectorMultiplier)
         return false;
     }
   }
   if (NumBonusInsts * Preds.size() >
-      BonusInstThreshold *
-          (SawVectorOp ? BranchFoldToCommonDestVectorMultiplier : 1))
+      BonusInstThreshold * (SawVectorOp ? VectorMultiplier : 1))
     return false;
 
   auto *PBI = cast<CondBrInst>(Preds.front()->getTerminator());
@@ -4380,7 +4291,8 @@ static Value *ensureValueAvailableInSuccessor(Value *V, BasicBlock *BB,
   return PHI;
 }
 
-static bool mergeConditionalStoreToAddress(BasicBlock *PTB, BasicBlock *PFB,
+static bool mergeConditionalStoreToAddress(const TransformUtilsOptions &Opts,
+                                           BasicBlock *PTB, BasicBlock *PFB,
                                            BasicBlock *QTB, BasicBlock *QFB,
                                            BasicBlock *PostBB, Value *Address,
                                            bool InvertPCond, bool InvertQCond,
@@ -4440,7 +4352,7 @@ static bool mergeConditionalStoreToAddress(BasicBlock *PTB, BasicBlock *PFB,
     // thread this store.
     InstructionCost Cost = 0;
     InstructionCost Budget =
-        PHINodeFoldingThreshold * TargetTransformInfo::TCC_Basic;
+        Opts.phi_node_folding_threshold * TargetTransformInfo::TCC_Basic;
     for (auto &I : *BB) {
       // Consider terminator instruction to be free.
       if (I.isTerminator())
@@ -4467,7 +4379,7 @@ static bool mergeConditionalStoreToAddress(BasicBlock *PTB, BasicBlock *PFB,
   };
 
   const std::array<StoreInst *, 2> FreeStores = {PStore, QStore};
-  if (!MergeCondStoresAggressively &&
+  if (!Opts.simplifycfg_merge_cond_stores_aggressively &&
       (!IsWorthwhile(PTB, FreeStores) || !IsWorthwhile(PFB, FreeStores) ||
        !IsWorthwhile(QTB, FreeStores) || !IsWorthwhile(QFB, FreeStores)))
     return false;
@@ -4557,7 +4469,8 @@ static bool mergeConditionalStoreToAddress(BasicBlock *PTB, BasicBlock *PFB,
   return true;
 }
 
-static bool mergeConditionalStores(CondBrInst *PBI, CondBrInst *QBI,
+static bool mergeConditionalStores(const TransformUtilsOptions &Opts,
+                                   CondBrInst *PBI, CondBrInst *QBI,
                                    const DataLayout &DL,
                                    const TargetTransformInfo &TTI) {
   // The intention here is to find diamonds or triangles (see below) where each
@@ -4660,8 +4573,9 @@ static bool mergeConditionalStores(CondBrInst *PBI, CondBrInst *QBI,
 
   bool Changed = false;
   for (auto *Address : CommonAddresses)
-    Changed |= mergeConditionalStoreToAddress(
-        PTB, PFB, QTB, QFB, PostBB, Address, InvertPCond, InvertQCond, DL, TTI);
+    Changed |= mergeConditionalStoreToAddress(Opts, PTB, PFB, QTB, QFB, PostBB,
+                                              Address, InvertPCond, InvertQCond,
+                                              DL, TTI);
   return Changed;
 }
 
@@ -4716,7 +4630,8 @@ static bool tryWidenCondBranchToCondBranch(CondBrInst *PBI, CondBrInst *BI) {
 /// this function tries to simplify it.  We know
 /// that PBI and BI are both conditional branches, and BI is in one of the
 /// successor blocks of PBI - PBI branches to BI.
-static bool SimplifyCondBranchToCondBranch(CondBrInst *PBI, CondBrInst *BI,
+static bool SimplifyCondBranchToCondBranch(const TransformUtilsOptions &Opts,
+                                           CondBrInst *PBI, CondBrInst *BI,
                                            const DataLayout &DL,
                                            const TargetTransformInfo &TTI) {
   BasicBlock *BB = BI->getParent();
@@ -4747,7 +4662,8 @@ static bool SimplifyCondBranchToCondBranch(CondBrInst *PBI, CondBrInst *BI,
   // If both branches are conditional and both contain stores to the same
   // address, remove the stores from the conditionals and create a conditional
   // merged store at the end.
-  if (MergeCondStores && mergeConditionalStores(PBI, BI, DL, TTI))
+  if (Opts.simplifycfg_merge_cond_stores &&
+      mergeConditionalStores(Opts, PBI, BI, DL, TTI))
     return true;
 
   // If this is a conditional branch in an empty block, and if any
@@ -6526,6 +6442,8 @@ static bool initializeUniqueCases(SwitchInst *SI, PHINode *&PHI,
                                   Constant *&DefaultResult,
                                   const DataLayout &DL,
                                   uintptr_t MaxUniqueResults) {
+  const TransformUtilsOptions &Opts =
+      getTransformUtilsOptions(SI->getContext());
   for (const auto &I : SI->cases()) {
     ConstantInt *CaseVal = I.getCaseValue();
 
@@ -6544,7 +6462,7 @@ static bool initializeUniqueCases(SwitchInst *SI, PHINode *&PHI,
         mapCaseToResult(CaseVal, UniqueResults, Results.begin()->second);
 
     // Early out if there are too many cases for this result.
-    if (NumCasesForResult > MaxSwitchCasesPerResult)
+    if (NumCasesForResult > Opts.max_switch_cases_per_result)
       return false;
 
     // Early out if there are too many unique results.
@@ -8422,7 +8340,7 @@ bool SimplifyCFGOpt::simplifySwitch(SwitchInst *SI, IRBuilder<> &Builder) {
   if (reduceSwitchRange(SI, Builder, DL, TTI))
     return requestResimplify();
 
-  if (HoistCommon &&
+  if (CLOpts.simplifycfg_hoist_common &&
       hoistCommonCodeFromSuccessors(SI, !Options.HoistCommonInsts))
     return requestResimplify();
 
@@ -8773,7 +8691,7 @@ bool SimplifyCFGOpt::simplifyCondBranch(CondBrInst *BI, IRBuilder<> &Builder) {
   // can hoist it up to the branching block.
   if (BI->getSuccessor(0)->getSinglePredecessor()) {
     if (BI->getSuccessor(1)->getSinglePredecessor()) {
-      if (HoistCommon &&
+      if (CLOpts.simplifycfg_hoist_common &&
           hoistCommonCodeFromSuccessors(BI, !Options.HoistCommonInsts))
         return requestResimplify();
 
@@ -8787,9 +8705,10 @@ bool SimplifyCFGOpt::simplifyCondBranch(CondBrInst *BI, IRBuilder<> &Builder) {
                 if (I.getNumSuccessors() > 1)
                   return false;
                 continue;
-              } else if (!isSafeCheapLoadStore(&I, TTI) ||
-                         SpeculatedConditionalLoadsStores.size() ==
-                             HoistLoadsStoresWithCondFaultingThreshold) {
+              } else if (
+                  !isSafeCheapLoadStore(CLOpts, &I, TTI) ||
+                  SpeculatedConditionalLoadsStores.size() ==
+                      CLOpts.hoist_loads_stores_with_cond_faulting_threshold) {
                 return false;
               }
               SpeculatedConditionalLoadsStores.push_back(&I);
@@ -8833,15 +8752,15 @@ bool SimplifyCFGOpt::simplifyCondBranch(CondBrInst *BI, IRBuilder<> &Builder) {
   for (BasicBlock *Pred : predecessors(BB))
     if (CondBrInst *PBI = dyn_cast<CondBrInst>(Pred->getTerminator()))
       if (PBI != BI)
-        if (SimplifyCondBranchToCondBranch(PBI, BI, DL, TTI))
+        if (SimplifyCondBranchToCondBranch(CLOpts, PBI, BI, DL, TTI))
           return requestResimplify();
 
   // Look for diamond patterns.
-  if (MergeCondStores)
+  if (CLOpts.simplifycfg_merge_cond_stores)
     if (BasicBlock *PrevBB = allPredecessorsComeFromSameSource(BB))
       if (CondBrInst *PBI = dyn_cast<CondBrInst>(PrevBB->getTerminator()))
         if (PBI != BI)
-          if (mergeConditionalStores(PBI, BI, DL, TTI))
+          if (mergeConditionalStores(CLOpts, PBI, BI, DL, TTI))
             return requestResimplify();
 
   // Look for nested conditional branches.
@@ -9097,8 +9016,9 @@ bool SimplifyCFGOpt::simplifyOnce(BasicBlock *BB) {
   if (MergeBlockIntoPredecessor(BB))
     return true;
 
-  if (SinkCommon && Options.SinkCommonInsts) {
-    if (sinkCommonCodeFromPredecessors(BB) || mergeCompatibleInvokes(BB)) {
+  if (CLOpts.simplifycfg_sink_common && Options.SinkCommonInsts) {
+    if (sinkCommonCodeFromPredecessors(BB) ||
+        mergeCompatibleInvokes(CLOpts, BB)) {
       // sinkCommonCodeFromPredecessors() does not automatically CSE PHI's,
       // so we may now have duplicate PHI's.
       // Let's rerun EliminateDuplicatePHINodes() first,
@@ -9117,7 +9037,7 @@ bool SimplifyCFGOpt::simplifyOnce(BasicBlock *BB) {
     // eliminate it, do so now.
     if (auto *PN = dyn_cast<PHINode>(BB->begin()))
       if (PN->getNumIncomingValues() == 2)
-        if (foldTwoEntryPHINode(PN, TTI, Options.AC, DL,
+        if (foldTwoEntryPHINode(CLOpts, PN, TTI, Options.AC, DL,
                                 Options.SpeculateUnpredictables))
           return true;
   }
@@ -9170,5 +9090,5 @@ bool SimplifyCFGOpt::run(BasicBlock *BB) {
 bool llvm::simplifyCFG(BasicBlock *BB, const TargetTransformInfo &TTI,
                        const SimplifyCFGOptions &Options,
                        ArrayRef<WeakVH> LoopHeaders) {
-  return SimplifyCFGOpt(TTI, BB->getDataLayout(), LoopHeaders, Options).run(BB);
+  return SimplifyCFGOpt(TTI, *BB, LoopHeaders, Options).run(BB);
 }

@@ -1,3 +1,8 @@
+set(LLVM_TABLEGEN_PROJECT LLVM_HEADERS)
+set(LLVM_TARGET_DEFINITIONS TransformUtilsOptions.td)
+llvm_tablegen(TransformUtilsOptions.inc -gen-opt-parser-defs)
+add_public_tablegen_target(TransformUtilsOptionsTableGen)
+
 add_llvm_component_library(LLVMTransformUtils
   AddDiscriminators.cpp
   AMDGPUEmitPrintf.cpp
@@ -94,6 +99,7 @@ add_llvm_component_library(LLVMTransformUtils
   SplitModuleByCategory.cpp
   StripNonLineTableDebugInfo.cpp
   SymbolRewriter.cpp
+  TransformUtilsOptions.cpp
   UnifyLoopExits.cpp
   Utils.cpp
   ValueMapper.cpp
@@ -104,11 +110,13 @@ add_llvm_component_library(LLVMTransformUtils
   ${LLVM_MAIN_INCLUDE_DIR}/llvm/Transforms/Utils
 
   DEPENDS
+  TransformUtilsOptionsTableGen
   intrinsics_gen
 
   LINK_COMPONENTS
   Analysis
   Core
+  Option
   ProfileData
   Support
   TargetParser

@@ -1,8 +1,17 @@
+import("//llvm/utils/TableGen/tablegen.gni")
+
+tablegen("TransformUtilsOptions") {
+  visibility = [ ":Utils" ]
+  args = [ "-gen-opt-parser-defs" ]
+}
+
 static_library("Utils") {
   output_name = "LLVMTransformUtils"
   deps = [
+    ":TransformUtilsOptions",
     "//llvm/lib/Analysis",
     "//llvm/lib/IR",
+    "//llvm/lib/Option",
     "//llvm/lib/Support",
     "//llvm/lib/TargetParser",
   ]
@@ -102,6 +111,7 @@ static_library("Utils") {
     "StripGCRelocates.cpp",
     "StripNonLineTableDebugInfo.cpp",
     "SymbolRewriter.cpp",
+    "TransformUtilsOptions.cpp",
     "UnifyLoopExits.cpp",
     "Utils.cpp",
     "VNCoercion.cpp",
