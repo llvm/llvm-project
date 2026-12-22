@@ -1132,8 +1132,6 @@ InstructionCost PPCTTIImpl::getPartialReductionCost(
     return Invalid;
 
   EVT AccVT = TLI->getValueType(DL, AccumType, true);
-  // RF debug
-  // if (AccVT != MVT::i32)
   if (AccVT != MVT::i32 && AccVT != MVT::i64)
     return Invalid;
 
@@ -1143,7 +1141,9 @@ InstructionCost PPCTTIImpl::getPartialReductionCost(
   if (OpAExtend != TTI::PR_SignExtend && OpAExtend != TTI::PR_ZeroExtend)
     return Invalid;
 
-  // RF debug
+  // A 64-bit accumulator needs expansion into local 32-bit partial sums, a
+  // pair of unpacks to extend them, then a pair of 64-bit adds for the unpacks
+  // and incoming accumulator.
   InstructionCost CostMult = AccVT == MVT::i32 ? 1 : 5;
 
   if (!BinOp) {
@@ -1151,10 +1151,8 @@ InstructionCost PPCTTIImpl::getPartialReductionCost(
     if (AVT != MVT::v16i8 && AVT != MVT::v8i16)
       return Invalid;
     // We can do either (sext/-) or (zext/-) for v16i8 and v8i16
-    // RF debug
-    // return vectorCostAdjustmentFactor(Instruction::Add, ATy, nullptr);
-    return CostMult *
-        vectorCostAdjustmentFactor(Instruction::Add, ATy, nullptr);
+    return CostMult * vectorCostAdjustmentFactor(Instruction::Add, ATy,
+                                                 nullptr);
   }
 
   if (BinOp.value() != Instruction::Mul)
@@ -1172,8 +1170,6 @@ InstructionCost PPCTTIImpl::getPartialReductionCost(
     // The (sext/sext) case will be custom lowered using multiply even/odd and
     // v8i16 reductions.
     if (OpBExtend == TTI::PR_SignExtend)
-      // RF debug
-      // return 4 * vectorCostAdjustmentFactor(Instruction::Add, ATy, nullptr);
       CostMult += 3;
   } else if (AVT == MVT::v8i16) {
     // For v8i16 PPC supports vmsumuhm (zext/zext) and vmsumshm (sext/sext)
@@ -1183,7 +1179,5 @@ InstructionCost PPCTTIImpl::getPartialReductionCost(
     return Invalid;
   }
 
-  // RF debug
-  // return vectorCostAdjustmentFactor(Instruction::Add, ATy, nullptr);
   return CostMult * vectorCostAdjustmentFactor(Instruction::Add, ATy, nullptr);
 }
