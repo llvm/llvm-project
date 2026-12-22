@@ -107,14 +107,14 @@ void PISACodeGenPassBuilder::addISelPrepare(PassManagerWrapper &PMW) {
 
 Error PISACodeGenPassBuilder::addIRTranslator(PassManagerWrapper &PMW) {
   addMachineFunctionPass(IRTranslatorPass(getOptLevel()), PMW);
-  // TODO(boomanaiden154): Add PISAReplaceIntrinsicsPass
+  addMachineFunctionPass(PISAReplaceIntrinsicsPass(), PMW);
   return Error::success();
 }
 
 void PISACodeGenPassBuilder::addPreLegalizeMachineIR(PassManagerWrapper &PMW) {
   if (getOptLevel() != CodeGenOptLevel::None) {
-    // TODO(boomanaiden154): Add PISALegalizePredicatesPass
-    // TODO(boomanaiden154): Add PISAPreLegalizerCombinerPass
+    addMachineFunctionPass(PISALegalizePredicatesPass(), PMW);
+    addMachineFunctionPass(PISAPreLegalizerCombinerPass(), PMW);
   }
 }
 
@@ -126,7 +126,7 @@ Error PISACodeGenPassBuilder::addLegalizeMachineIR(PassManagerWrapper &PMW) {
 void PISACodeGenPassBuilder::addPreRegBankSelect(PassManagerWrapper &PMW) {
   if (getOptLevel() != CodeGenOptLevel::None) {
     addMachineFunctionPass(MachineCSEPass(), PMW);
-    // TODO(boomanaiden154): Add PISAPostLegalizerCombinerPass
+    addMachineFunctionPass(PISAPostLegalizerCombinerPass(), PMW);
   }
 }
 
