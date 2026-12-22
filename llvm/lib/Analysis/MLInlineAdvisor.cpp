@@ -574,7 +574,8 @@ MLInlineAdvice::MLInlineAdvice(MLInlineAdvisor *Advisor, CallBase &CB,
                                   Advisor->getLocalCalls(*Callee))),
       PreInlineCallerFPI(Advisor->getCachedFPI(*Caller)) {
   if (Recommendation)
-    FPU.emplace(Advisor->getCachedFPI(*getCaller()), CB);
+    FPU.emplace(Advisor->getCachedFPI(*getCaller()), CB,
+                Advisor->getDomTree(*getCaller()));
 }
 
 void MLInlineAdvice::reportContextForRemark(

@@ -67,6 +67,10 @@ protected:
     return FunctionPropertiesInfo::getFunctionPropertiesInfo(F, FAM);
   }
 
+  const DominatorTree &getDomTree(Function &F) {
+    return FAM.getResult<DominatorTreeAnalysis>(F);
+  }
+
   void invalidate(Function &F) {
     PreservedAnalyses PA = PreservedAnalyses::none();
     FAM.invalidate(F, PA);
@@ -278,7 +282,7 @@ define i32 @f2(i32 %a) {
   auto FPI = buildFPI(*F1);
   EXPECT_EQ(FPI, ExpectedInitial);
 
-  FunctionPropertiesUpdater FPU(FPI, *CB);
+  FunctionPropertiesUpdater FPU(FPI, *CB, getDomTree(*F1));
   InlineFunctionInfo IFI;
   auto IR = llvm::InlineFunction(*CB, IFI);
   EXPECT_TRUE(IR.isSuccess());
@@ -337,7 +341,7 @@ define i32 @f2(i32 %a) {
   auto FPI = buildFPI(*F1);
   EXPECT_EQ(FPI, ExpectedInitial);
 
-  FunctionPropertiesUpdater FPU(FPI, *CB);
+  FunctionPropertiesUpdater FPU(FPI, *CB, getDomTree(*F1));
   InlineFunctionInfo IFI;
   auto IR = llvm::InlineFunction(*CB, IFI);
   EXPECT_TRUE(IR.isSuccess());
@@ -408,7 +412,7 @@ exit:
 
   auto FPI = buildFPI(*F1);
   EXPECT_EQ(FPI, ExpectedInitial);
-  FunctionPropertiesUpdater FPU(FPI, *CB);
+  FunctionPropertiesUpdater FPU(FPI, *CB, getDomTree(*F1));
   InlineFunctionInfo IFI;
 
   auto IR = llvm::InlineFunction(*CB, IFI);
@@ -457,7 +461,7 @@ declare i32 @__gxx_personality_v0(...)
   EXPECT_NE(CB, nullptr);
 
   auto FPI = buildFPI(*F1);
-  FunctionPropertiesUpdater FPU(FPI, *CB);
+  FunctionPropertiesUpdater FPU(FPI, *CB, getDomTree(*F1));
   InlineFunctionInfo IFI;
   auto IR = llvm::InlineFunction(*CB, IFI);
   EXPECT_TRUE(IR.isSuccess());
@@ -512,7 +516,7 @@ declare i32 @__gxx_personality_v0(...)
   EXPECT_NE(CB, nullptr);
 
   auto FPI = buildFPI(*F1);
-  FunctionPropertiesUpdater FPU(FPI, *CB);
+  FunctionPropertiesUpdater FPU(FPI, *CB, getDomTree(*F1));
   InlineFunctionInfo IFI;
   auto IR = llvm::InlineFunction(*CB, IFI);
   EXPECT_TRUE(IR.isSuccess());
@@ -568,7 +572,7 @@ declare i32 @__gxx_personality_v0(...)
   EXPECT_NE(CB, nullptr);
 
   auto FPI = buildFPI(*F1);
-  FunctionPropertiesUpdater FPU(FPI, *CB);
+  FunctionPropertiesUpdater FPU(FPI, *CB, getDomTree(*F1));
   InlineFunctionInfo IFI;
   auto IR = llvm::InlineFunction(*CB, IFI);
   EXPECT_TRUE(IR.isSuccess());
@@ -620,7 +624,7 @@ lpad:
   EXPECT_NE(CB, nullptr);
 
   auto FPI = buildFPI(*F1);
-  FunctionPropertiesUpdater FPU(FPI, *CB);
+  FunctionPropertiesUpdater FPU(FPI, *CB, getDomTree(*F1));
   InlineFunctionInfo IFI;
   auto IR = llvm::InlineFunction(*CB, IFI);
   EXPECT_TRUE(IR.isSuccess());
@@ -678,7 +682,7 @@ lpad:
   EXPECT_NE(CB, nullptr);
 
   auto FPI = buildFPI(*F1);
-  FunctionPropertiesUpdater FPU(FPI, *CB);
+  FunctionPropertiesUpdater FPU(FPI, *CB, getDomTree(*F1));
   InlineFunctionInfo IFI;
   auto IR = llvm::InlineFunction(*CB, IFI);
   EXPECT_TRUE(IR.isSuccess());
@@ -753,7 +757,7 @@ end:
   auto FPI = buildFPI(*F1);
   EXPECT_EQ(FPI, ExpectedInitial);
 
-  FunctionPropertiesUpdater FPU(FPI, *CB);
+  FunctionPropertiesUpdater FPU(FPI, *CB, getDomTree(*F1));
   InlineFunctionInfo IFI;
   auto IR = llvm::InlineFunction(*CB, IFI);
   EXPECT_TRUE(IR.isSuccess());
@@ -825,7 +829,7 @@ declare void @llvm.trap()
   auto FPI = buildFPI(*F1);
   EXPECT_EQ(FPI, ExpectedInitial);
 
-  FunctionPropertiesUpdater FPU(FPI, *CB);
+  FunctionPropertiesUpdater FPU(FPI, *CB, getDomTree(*F1));
   InlineFunctionInfo IFI;
   auto IR = llvm::InlineFunction(*CB, IFI);
   EXPECT_TRUE(IR.isSuccess());
@@ -890,7 +894,7 @@ declare void @f3()
   auto FPI = buildFPI(*F1);
   EXPECT_EQ(FPI, ExpectedInitial);
 
-  FunctionPropertiesUpdater FPU(FPI, *CB);
+  FunctionPropertiesUpdater FPU(FPI, *CB, getDomTree(*F1));
   InlineFunctionInfo IFI;
   auto IR = llvm::InlineFunction(*CB, IFI);
   EXPECT_TRUE(IR.isSuccess());
@@ -1004,7 +1008,7 @@ declare float @llvm.cos.f32(float)
   ASSERT_NE(CB, nullptr);
 
   auto FPI = buildFPI(*F1);
-  FunctionPropertiesUpdater FPU(FPI, *CB);
+  FunctionPropertiesUpdater FPU(FPI, *CB, getDomTree(*F1));
   InlineFunctionInfo IFI;
   auto IR = llvm::InlineFunction(*CB, IFI);
   EXPECT_TRUE(IR.isSuccess());
@@ -1159,7 +1163,7 @@ entry:
   }();
   ASSERT_NE(CB, nullptr);
   auto FPI = buildFPI(*F1);
-  FunctionPropertiesUpdater FPU(FPI, *CB);
+  FunctionPropertiesUpdater FPU(FPI, *CB, getDomTree(*F1));
   InlineFunctionInfo IFI;
   auto IR = llvm::InlineFunction(*CB, IFI);
   EXPECT_TRUE(IR.isSuccess());
@@ -1207,7 +1211,73 @@ define void @f2() {
   EXPECT_NE(CB, nullptr);
 
   auto FPI = buildFPI(*F1);
-  FunctionPropertiesUpdater FPU(FPI, *CB);
+  FunctionPropertiesUpdater FPU(FPI, *CB, getDomTree(*F1));
+  InlineFunctionInfo IFI;
+  auto IR = llvm::InlineFunction(*CB, IFI);
+  EXPECT_TRUE(IR.isSuccess());
+  invalidate(*F1);
+  EXPECT_TRUE(FPU.finishAndTest(FAM));
+}
+
+TEST_F(FunctionPropertiesAnalysisTest, InvokeUserBecomesUnreachable) {
+  LLVMContext C;
+  std::unique_ptr<Module> M = makeLLVMModule(C,
+                                             R"IR(
+define void @f1() personality ptr null {
+entry:
+  %r = invoke i32 @f2() to label %cont unwind label %lpad
+cont:
+  %p = phi i32 [ %r, %entry ]
+  br label %exit
+exit:
+  %u = add i32 %r, 1
+  ret void
+lpad:
+  %lp = landingpad { ptr, i32 } cleanup
+  ret void
+}
+define i32 @f2() {
+  unreachable
+}
+)IR");
+
+  Function *F1 = M->getFunction("f1");
+  CallBase *CB = findCall(*F1);
+  ASSERT_NE(CB, nullptr);
+
+  auto FPI = buildFPI(*F1);
+  FunctionPropertiesUpdater FPU(FPI, *CB, getDomTree(*F1));
+  InlineFunctionInfo IFI;
+  auto IR = llvm::InlineFunction(*CB, IFI);
+  EXPECT_TRUE(IR.isSuccess());
+  invalidate(*F1);
+  EXPECT_TRUE(FPU.finishAndTest(FAM));
+  EXPECT_EQ(FPI.BasicBlockCount, 1);
+}
+
+TEST_F(FunctionPropertiesAnalysisTest, CallUserAlreadyUnreachable) {
+  LLVMContext C;
+  std::unique_ptr<Module> M = makeLLVMModule(C,
+                                             R"IR(
+define void @f1() {
+entry:
+  %r = call i32 @f2()
+  ret void
+dead:
+  %u = add i32 %r, 1
+  ret void
+}
+define i32 @f2() {
+  ret i32 5
+}
+)IR");
+
+  Function *F1 = M->getFunction("f1");
+  CallBase *CB = findCall(*F1);
+  ASSERT_NE(CB, nullptr);
+
+  auto FPI = buildFPI(*F1);
+  FunctionPropertiesUpdater FPU(FPI, *CB, getDomTree(*F1));
   InlineFunctionInfo IFI;
   auto IR = llvm::InlineFunction(*CB, IFI);
   EXPECT_TRUE(IR.isSuccess());
