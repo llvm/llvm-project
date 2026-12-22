@@ -35,10 +35,10 @@
 #include "llvm/Support/ErrorHandling.h"
 #include "llvm/Transforms/InstCombine/InstCombiner.h"
 #include "llvm/Transforms/Utils/BuildLibCalls.h"
+#include "llvm/Transforms/Utils/InstructionWorklist.h"
 #include <cassert>
 
 #define DEBUG_TYPE "instcombine"
-#include "llvm/Transforms/Utils/InstructionWorklist.h"
 
 using namespace llvm;
 using namespace PatternMatch;
@@ -177,7 +177,9 @@ static Value *foldMulShl1(BinaryOperator &Mul, bool CommuteOperands,
   BinaryOperator *Shift;
   if (match(Y, m_OneUse(m_Add(m_BinOp(Shift), m_One()))) &&
       match(Shift, m_OneUse(m_Shl(m_One(), m_Value(Z))))) {
-    bool PropagateNSW = HasNSW && Shift->hasNoSignedWrap();
+    // In i2 (and i1), (1 << Z) + 1 can wrap to a negative value.
+    bool PropagateNSW = HasNSW && Shift->hasNoSignedWrap() &&
+                        Mul.getType()->getScalarSizeInBits() > 2;
     Value *FrX = X;
     if (!isGuaranteedNotToBeUndef(X))
       FrX = Builder.CreateFreeze(X, X->getName() + ".fr");
@@ -2287,7 +2289,7 @@ static Instruction *foldFDivSqrtDivisor(BinaryOperator &I,
     return nullptr;
   if (!match(DivOp, m_FDiv(m_Value(Y), m_Value(Z))))
     return nullptr;
-  if (!DivOp->hasAllowReassoc() || !I.hasAllowReciprocal() ||
+  if (!DivOp->hasAllowReassoc() || !DivOp->hasAllowReciprocal() ||
       !DivOp->hasOneUse())
     return nullptr;
   Value *SwapDiv = Builder.CreateFDivFMF(Z, Y, DivOp);

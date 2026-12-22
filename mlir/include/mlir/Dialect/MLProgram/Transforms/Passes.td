@@ -11,8 +11,13 @@
 
 include "mlir/Pass/PassBase.td"
 
+class MLProgramPass<string passArg, string operation = "">
+    : Pass<passArg, operation> {
+  let cppNamespace = "::mlir::ml_program";
+}
+
 def MLProgramPipelineGlobalsPass
-    : Pass<"mlprogram-pipeline-globals", "ModuleOp"> {
+    : MLProgramPass<"mlprogram-pipeline-globals", "ModuleOp"> {
   let summary = "Optimize `ml_program` global operations for read and store";
   let description = [{
     `ml_program`'s load and store operations can be optimized for

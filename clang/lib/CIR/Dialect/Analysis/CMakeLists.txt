@@ -5,9 +5,6 @@ add_clang_library(MLIRCIRAnalysis
   CIRFunctionExitAnalysis.cpp
   CIRPointsToAnalysis.cpp
 
-  DEPENDS
-  mlir-headers
-
   LINK_LIBS PUBLIC
   MLIRCIR
   MLIRIR

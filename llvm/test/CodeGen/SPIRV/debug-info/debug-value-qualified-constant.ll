@@ -9,40 +9,40 @@
 ; DW_TAG_immutable_type and DW_TAG_LLVM_ptrauth_type have no Type Qualifier
 ; value in NonSemantic.Shader.DebugInfo.100.
 
-; CHECK-DAG: [[EXT:%[0-9]+]] = OpExtInstImport "NonSemantic.Shader.DebugInfo.100"
-; CHECK-DAG: [[VOID:%[0-9]+]] = OpTypeVoid
-; CHECK-DAG: [[I32:%[0-9]+]] = OpTypeInt 32 0
-; CHECK-DAG: [[PLAINNAME:%[0-9]+]] = OpString "plain"
-; CHECK-DAG: [[CONSTNAME:%[0-9]+]] = OpString "const_qualified"
-; CHECK-DAG: [[VOLATILENAME:%[0-9]+]] = OpString "volatile_qualified"
-; CHECK-DAG: [[RESTRICTNAME:%[0-9]+]] = OpString "restrict_qualified"
-; CHECK-DAG: [[ATOMICNAME:%[0-9]+]] = OpString "atomic_qualified"
-; CHECK-DAG: [[C0:%[0-9]+]] = OpConstant [[I32]] 0{{ *$}}
-; CHECK-DAG: [[C1:%[0-9]+]] = OpConstant [[I32]] 1{{ *$}}
-; CHECK-DAG: [[C2:%[0-9]+]] = OpConstant [[I32]] 2{{ *$}}
-; CHECK-DAG: [[C3:%[0-9]+]] = OpConstant [[I32]] 3{{ *$}}
-; CHECK-DAG: [[C42:%[0-9]+]] = OpConstant [[I32]] 42{{ *$}}
-; CHECK-DAG: [[C43:%[0-9]+]] = OpConstant [[I32]] 43{{ *$}}
-; CHECK-DAG: [[C44:%[0-9]+]] = OpConstant [[I32]] 44{{ *$}}
-; CHECK-DAG: [[C45:%[0-9]+]] = OpConstant [[I32]] 45{{ *$}}
-; CHECK-DAG: [[C46:%[0-9]+]] = OpConstant [[I32]] 46{{ *$}}
-; CHECK-DAG: [[INT:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugTypeBasic
-; CHECK-DAG: [[CONSTTY:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugTypeQualifier [[INT]] [[C0]]{{ *$}}
-; CHECK-DAG: [[VOLATILETY:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugTypeQualifier [[INT]] [[C1]]{{ *$}}
-; CHECK-DAG: [[RESTRICTTY:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugTypeQualifier [[INT]] [[C2]]{{ *$}}
-; CHECK-DAG: [[ATOMICTY:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugTypeQualifier [[INT]] [[C3]]{{ *$}}
-; CHECK-DAG: [[PLAINVAR:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugLocalVariable [[PLAINNAME]] [[INT]]
-; CHECK-DAG: [[CONSTVAR:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugLocalVariable [[CONSTNAME]] [[CONSTTY]]
-; CHECK-DAG: [[VOLATILEVAR:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugLocalVariable [[VOLATILENAME]] [[VOLATILETY]]
-; CHECK-DAG: [[RESTRICTVAR:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugLocalVariable [[RESTRICTNAME]] [[RESTRICTTY]]
-; CHECK-DAG: [[ATOMICVAR:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugLocalVariable [[ATOMICNAME]] [[ATOMICTY]]
+; CHECK-DAG: %[[#EXT:]] = OpExtInstImport "NonSemantic.Shader.DebugInfo.100"
+; CHECK-DAG: %[[#VOID:]] = OpTypeVoid
+; CHECK-DAG: %[[#I32:]] = OpTypeInt 32 0
+; CHECK-DAG: %[[#PLAINNAME:]] = OpString "plain"
+; CHECK-DAG: %[[#CONSTNAME:]] = OpString "const_qualified"
+; CHECK-DAG: %[[#VOLATILENAME:]] = OpString "volatile_qualified"
+; CHECK-DAG: %[[#RESTRICTNAME:]] = OpString "restrict_qualified"
+; CHECK-DAG: %[[#ATOMICNAME:]] = OpString "atomic_qualified"
+; CHECK-DAG: %[[#C0:]] = OpConstant %[[#I32]] 0{{ *$}}
+; CHECK-DAG: %[[#C1:]] = OpConstant %[[#I32]] 1{{ *$}}
+; CHECK-DAG: %[[#C2:]] = OpConstant %[[#I32]] 2{{ *$}}
+; CHECK-DAG: %[[#C3:]] = OpConstant %[[#I32]] 3{{ *$}}
+; CHECK-DAG: %[[#C42:]] = OpConstant %[[#I32]] 42{{ *$}}
+; CHECK-DAG: %[[#C43:]] = OpConstant %[[#I32]] 43{{ *$}}
+; CHECK-DAG: %[[#C44:]] = OpConstant %[[#I32]] 44{{ *$}}
+; CHECK-DAG: %[[#C45:]] = OpConstant %[[#I32]] 45{{ *$}}
+; CHECK-DAG: %[[#C46:]] = OpConstant %[[#I32]] 46{{ *$}}
+; CHECK-DAG: %[[#INT:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugTypeBasic
+; CHECK-DAG: %[[#CONSTTY:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugTypeQualifier %[[#INT]] %[[#C0]]{{ *$}}
+; CHECK-DAG: %[[#VOLATILETY:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugTypeQualifier %[[#INT]] %[[#C1]]{{ *$}}
+; CHECK-DAG: %[[#RESTRICTTY:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugTypeQualifier %[[#INT]] %[[#C2]]{{ *$}}
+; CHECK-DAG: %[[#ATOMICTY:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugTypeQualifier %[[#INT]] %[[#C3]]{{ *$}}
+; CHECK-DAG: %[[#PLAINVAR:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugLocalVariable %[[#PLAINNAME]] %[[#INT]]
+; CHECK-DAG: %[[#CONSTVAR:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugLocalVariable %[[#CONSTNAME]] %[[#CONSTTY]]
+; CHECK-DAG: %[[#VOLATILEVAR:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugLocalVariable %[[#VOLATILENAME]] %[[#VOLATILETY]]
+; CHECK-DAG: %[[#RESTRICTVAR:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugLocalVariable %[[#RESTRICTNAME]] %[[#RESTRICTTY]]
+; CHECK-DAG: %[[#ATOMICVAR:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugLocalVariable %[[#ATOMICNAME]] %[[#ATOMICTY]]
 
 ; CHECK: OpFunction
-; CHECK: OpExtInst [[VOID]] [[EXT]] DebugValue [[PLAINVAR]] [[C42]]
-; CHECK: OpExtInst [[VOID]] [[EXT]] DebugValue [[CONSTVAR]] [[C43]]
-; CHECK: OpExtInst [[VOID]] [[EXT]] DebugValue [[VOLATILEVAR]] [[C44]]
-; CHECK: OpExtInst [[VOID]] [[EXT]] DebugValue [[RESTRICTVAR]] [[C45]]
-; CHECK: OpExtInst [[VOID]] [[EXT]] DebugValue [[ATOMICVAR]] [[C46]]
+; CHECK: OpExtInst %[[#VOID]] %[[#EXT]] DebugValue %[[#PLAINVAR]] %[[#C42]]
+; CHECK: OpExtInst %[[#VOID]] %[[#EXT]] DebugValue %[[#CONSTVAR]] %[[#C43]]
+; CHECK: OpExtInst %[[#VOID]] %[[#EXT]] DebugValue %[[#VOLATILEVAR]] %[[#C44]]
+; CHECK: OpExtInst %[[#VOID]] %[[#EXT]] DebugValue %[[#RESTRICTVAR]] %[[#C45]]
+; CHECK: OpExtInst %[[#VOID]] %[[#EXT]] DebugValue %[[#ATOMICVAR]] %[[#C46]]
 ; CHECK-NOT: DebugValue
 ; CHECK: OpFunctionEnd
 
@@ -50,10 +50,10 @@
 ; QUALCOUNT-COUNT-4: DebugTypeQualifier
 ; QUALCOUNT-NOT: DebugTypeQualifier
 
-; UNSUPPORTED-DAG: [[IMMUTABLENAME:%[0-9]+]] = OpString "immutable_qualified"
-; UNSUPPORTED-DAG: [[PTRAUTHNAME:%[0-9]+]] = OpString "ptrauth_qualified"
-; UNSUPPORTED-NOT: DebugLocalVariable [[IMMUTABLENAME]]
-; UNSUPPORTED-NOT: DebugLocalVariable [[PTRAUTHNAME]]
+; UNSUPPORTED-DAG: %[[#IMMUTABLENAME:]] = OpString "immutable_qualified"
+; UNSUPPORTED-DAG: %[[#PTRAUTHNAME:]] = OpString "ptrauth_qualified"
+; UNSUPPORTED-NOT: DebugLocalVariable %[[#IMMUTABLENAME]]
+; UNSUPPORTED-NOT: DebugLocalVariable %[[#PTRAUTHNAME]]
 
 target triple = "spirv64-unknown-unknown"
 

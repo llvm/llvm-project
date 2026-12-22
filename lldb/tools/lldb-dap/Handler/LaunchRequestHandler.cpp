@@ -46,7 +46,7 @@ Error LaunchRequestHandler::Run(const LaunchRequestArguments &arguments) const {
   dap.ConfigureSourceMaps();
 
   lldb::SBError error;
-  lldb::SBTarget target = dap.CreateTarget(error);
+  lldb::SBTarget target = dap.CreateTarget(dap.configuration.program, error);
   if (error.Fail())
     return ToError(error);
 
