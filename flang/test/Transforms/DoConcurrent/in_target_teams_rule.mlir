@@ -28,10 +28,11 @@
 // `host_eval` operands, which omp.loop_nest uses, and the originals are
 // erased. (For the device module, where the bounds are re-evaluated inside
 // omp.parallel instead, see in_target_teams.f90.) Reads remain before
-// omp.teams only if they feed declarations, and for a declaration the loop
-// uses only if they read a by-copy snapshot. When
-// the pass falls back to `parallel do`, the user's target keeps its kernel
-// type (`generic`) and gets no `host_eval` operands.
+// omp.teams only if they feed declarations. Every read the loop depends on,
+// for its bounds or for the shape of a declaration it uses, must read a
+// by-copy snapshot or memory the loop provably does not modify. When the
+// pass falls back to `parallel do`, the user's target keeps its kernel type
+// (`generic`) and gets no `host_eval` operands.
 
 // RUN: fir-opt --omp-do-concurrent-conversion="map-to=device" %s | FileCheck %s
 

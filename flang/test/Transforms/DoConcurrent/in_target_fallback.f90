@@ -6,8 +6,8 @@
 !
 ! OpenMP requires a teams construct nested in a target to be the only thing
 ! in it, and code outside the teams region would run on every thread of every
-! team (the pass emits an SPMD kernel). So
-! whenever the loop is not directly in the target's body, or the target
+! team (the pass emits an SPMD kernel). So whenever the loop is not directly
+! in the target's body, or the target
 ! contains other code that must not be repeated (a store, another loop), or
 ! the loop's bounds (or the shapes of the arrays it uses) read memory that the
 ! loop may write (re-reading a bound in every thread could observe a write
