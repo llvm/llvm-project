@@ -5409,7 +5409,8 @@ bool AMDGPUAsmParser::validateTHAndScopeBits(const MCInst &Inst,
   if ((CPol & AMDGPU::CPol::TH_TYPE_PREFETCH) && !IsPrefetch)
     return PrintError("invalid th value for non-prefetch instructions");
 
-  if (TH == 0)
+  if (TH == 0 ||
+      (CPol & AMDGPU::CPol::TH_TYPE_RAW) == AMDGPU::CPol::TH_TYPE_RAW)
     return true;
 
   if (SIInstrFlags::isSMRD(MII, Inst) &&
@@ -7556,11 +7557,23 @@ ParseStatus AMDGPUAsmParser::parseScope(OperandVector &Operands,
 ParseStatus AMDGPUAsmParser::parseTH(OperandVector &Operands, int64_t &TH) {
   TH = AMDGPU::CPol::TH_RT; // default
 
-  StringRef Value;
-  SMLoc StringLoc;
-  ParseStatus Res = parseStringWithPrefix("th", Value, StringLoc);
-  if (!Res.isSuccess())
-    return Res;
+  if (!trySkipId("th", AsmToken::Colon))
+    return ParseStatus::NoMatch;
+
+  SMLoc StringLoc = getLoc();
+
+  // Reserved values are printed as the raw integer.
+  if (!isToken(AsmToken::Identifier)) {
+    if (!parseExpr(TH))
+      return ParseStatus::Failure;
+    if (!isUInt<3>(TH))
+      return Error(StringLoc, "invalid th value");
+    TH |= AMDGPU::CPol::TH_TYPE_RAW;
+    return ParseStatus::Success;
+  }
+
+  StringRef Value = getTokenStr();
+  lex();
 
   if (Value == "TH_DEFAULT")
     TH = AMDGPU::CPol::TH_RT;

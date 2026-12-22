@@ -46,7 +46,7 @@ using CompiledModelType = NoopSavedModelImpl;
 #endif
 
 #include "llvm/Analysis/EmitCModelRunner.h"
-#include "llvm/Analysis/InlinerModels.h"
+#include "llvm/Analysis/InlinerModels.inc"
 
 enum class EmitCModelChoice {
   Default,
