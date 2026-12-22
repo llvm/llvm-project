@@ -791,6 +791,150 @@ TEST(ParsedASTTest, PreambleWithDifferentTarget) {
   EXPECT_EQ(AST->getASTContext().getTargetInfo().getTriple().getArchName(),
             llvm::StringRef(kPreambleTarget));
 }
+
+TEST(ParsedASTTest, PreambleMacroOverridesCommandLine) {
+  auto CheckNoDiags = [](TestTU TU) {
+    auto AST = TU.build();
+    EXPECT_THAT(AST.getDiagnostics(), IsEmpty());
+  };
+
+  // #undef in global scope before a namespace (clangd#2736).
+  {
+    auto TU = TestTU::withCode(R"cpp(
+      #undef NUM
+      #if NUM == 42
+      #error NUM defined in global scope
+      #endif
+      namespace my_namespace {
+      #if NUM == 42
+      #error NUM defined in namespace
+      #endif
+      }
+    )cpp");
+    TU.ExtraArgs = {"-DNUM=42"};
+    CheckNoDiags(std::move(TU));
+  }
+
+  // #undef in preamble followed by static_assert (llvm#254629).
+  {
+    auto TU = TestTU::withCode(R"cpp(
+      #undef A
+      #ifdef A
+      #error A foo
+      #endif
+      static_assert(true);
+      #ifdef A
+      #error A bar
+      #endif
+    )cpp");
+    TU.ExtraArgs = {"-DA"};
+    CheckNoDiags(std::move(TU));
+  }
+
+  // #include + #undef in preamble before declaration (clangd#1396).
+  {
+    auto TU = TestTU::withCode(R"cpp(
+      #include "hdr.h"
+      #undef debug
+      int a = 0;
+      #ifndef debug
+      int i = 0;
+      #endif
+      int f() { return i; }
+    )cpp");
+    TU.AdditionalFiles["hdr.h"] = "";
+    TU.ExtraArgs = {"-Ddebug"};
+    CheckNoDiags(std::move(TU));
+  }
+
+  // #undef inside a header included in the preamble.
+  {
+    auto TU = TestTU::withCode(R"cpp(
+      #include "u.h"
+      namespace ns {
+      #ifdef NUM
+      #error NUM still defined after include
+      #endif
+      }
+    )cpp");
+    TU.AdditionalFiles["u.h"] = "#undef NUM\n";
+    TU.ExtraArgs = {"-DNUM=42"};
+    CheckNoDiags(std::move(TU));
+  }
+
+  // #define in preamble after -U on the command line (llvm#97759).
+  {
+    auto TU = TestTU::withCode(R"cpp(
+      #include "hdr.h"
+      #ifndef MSG
+      #define MSG "hello world"
+      #endif
+      const char *f() { return MSG; }
+    )cpp");
+    TU.AdditionalFiles["hdr.h"] = "";
+    TU.ExtraArgs = {"-UMSG"};
+    CheckNoDiags(std::move(TU));
+  }
+
+  // #undef + #define in a preamble header after -DMY_FLAG= (clangd#2410).
+  {
+    auto TU = TestTU::withCode(R"cpp(
+      #include "flag.h"
+      static_assert(MY_FLAG == 2);
+    )cpp");
+    TU.AdditionalFiles["flag.h"] = R"cpp(
+      #ifdef MY_FLAG
+      #if (MY_FLAG-MY_FLAG-1) == 1
+      #undef MY_FLAG
+      #define MY_FLAG 2
+      #endif
+      #endif
+    )cpp";
+    TU.ExtraArgs = {"-DMY_FLAG="};
+    CheckNoDiags(std::move(TU));
+  }
+
+  // Function-like macro #undef'd in the preamble.
+  {
+    auto TU = TestTU::withCode(R"cpp(
+      #undef FUNC
+      namespace ns {
+      #ifdef FUNC
+      #error FUNC still defined
+      #endif
+      }
+    )cpp");
+    TU.ExtraArgs = {"-DFUNC(x)=((x)+1)"};
+    CheckNoDiags(std::move(TU));
+  }
+
+  // Stale preamble reuse: matching command-line macro is not re-emitted, while
+  // differing/new command-line macros still take effect.
+  {
+    auto TU = TestTU::withCode(R"cpp(
+      #undef NUM
+      static_assert(X == 5);
+      static_assert(EXTRA == 7);
+      #ifdef NUM
+      #error NUM re-defined when reusing preamble
+      #endif
+    )cpp");
+    TU.ExtraArgs = {"-DNUM=42", "-DX=4"};
+    const auto Preamble = TU.preamble();
+    ASSERT_TRUE(Preamble);
+
+    TU.ExtraArgs = {"-DNUM=42", "-DX=5", "-DEXTRA=7", "-Wno-macro-redefined"};
+    IgnoreDiagnostics Diags;
+    MockFS FS;
+    auto Inputs = TU.inputs(FS);
+    auto CI = buildCompilerInvocation(Inputs, Diags);
+    ASSERT_TRUE(CI);
+    auto AST = ParsedAST::build(testPath(TU.Filename), std::move(Inputs),
+                                std::move(CI), {}, Preamble);
+    ASSERT_TRUE(AST);
+    EXPECT_THAT(AST->getDiagnostics(), IsEmpty());
+  }
+}
 } // namespace
 } // namespace clangd
 } // namespace clang
