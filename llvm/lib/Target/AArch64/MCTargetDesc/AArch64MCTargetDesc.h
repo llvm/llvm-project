@@ -30,6 +30,7 @@ class MCInstPrinter;
 class MCRegisterInfo;
 class MCObjectTargetWriter;
 class MCStreamer;
+struct MCSchedClassDesc;
 class MCSubtargetInfo;
 class MCTargetOptions;
 class MCTargetStreamer;
@@ -74,10 +75,13 @@ bool isA53AccumulatingMAC(unsigned Opc);
 /// The issue slots the Cortex-A53 multiply-accumulate forwarding window counts
 /// for an instruction between the producer and the accumulating consumer: two
 /// for one that uses the multiplier, for a bitfield insert, for a pair or
-/// write-back load or store, for a 128-bit load or store and for a 128-bit
-/// SIMD operation, one otherwise. The forwarding is lost once
-/// two slots are counted.
-unsigned getA53MACForwardingSlots(const MCInstrDesc &Desc);
+/// write-back load or store, for a 128-bit load or store and for an FP/ASIMD
+/// operation that takes both FP/ASIMD lanes or cannot be the younger
+/// instruction of a pair, one otherwise. The forwarding is lost once two slots
+/// are counted. \p SCDesc is the resolved scheduling class of the instruction.
+unsigned getA53MACForwardingSlots(const MCInstrDesc &Desc,
+                                  const MCSubtargetInfo &STI,
+                                  const MCSchedClassDesc &SCDesc);
 } // namespace AArch64_MC
 
 namespace AArch64 {

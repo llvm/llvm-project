@@ -354,7 +354,9 @@ bool AArch64_MC::isA53AccumulatingMAC(unsigned Opc) {
   return false;
 }
 
-unsigned AArch64_MC::getA53MACForwardingSlots(const MCInstrDesc &Desc) {
+unsigned AArch64_MC::getA53MACForwardingSlots(const MCInstrDesc &Desc,
+                                              const MCSubtargetInfo &STI,
+                                              const MCSchedClassDesc &SCDesc) {
   switch (Desc.getOpcode()) {
   case AArch64::MADDWrrr:
   case AArch64::MADDXrrr:
@@ -375,16 +377,19 @@ unsigned AArch64_MC::getA53MACForwardingSlots(const MCInstrDesc &Desc) {
     return I < Ops.size() && Ops[I].OperandType == MCOI::OPERAND_REGISTER;
   };
   if (!Desc.mayLoad() && !Desc.mayStore()) {
-    // A 128-bit SIMD operation, but not a move from or to a general register.
-    bool Any = false;
-    for (unsigned I = 0, E = Ops.size(); I != E; ++I) {
-      if (!IsReg(I))
-        continue;
-      if (Ops[I].RegClass != AArch64::FPR128RegClassID)
-        return 1;
-      Any = true;
+    // The width of the registers does not tell: SADDL reads 64-bit registers
+    // and takes both lanes, XTN2 has 128-bit ones and takes one.
+    bool UsesFP = false, UsesLane0 = false, UsesLane1 = false;
+    for (const MCWriteProcResEntry &PE :
+         make_range(STI.getWriteProcResBegin(&SCDesc),
+                    STI.getWriteProcResEnd(&SCDesc))) {
+      StringRef Name =
+          STI.getSchedModel().getProcResource(PE.ProcResourceIdx)->Name;
+      UsesLane0 |= Name == "A53UnitFP0";
+      UsesLane1 |= Name == "A53UnitFP1";
+      UsesFP |= Name == "A53UnitFPALU";
     }
-    return Any ? 2 : 1;
+    return (UsesLane0 && UsesLane1) || (UsesFP && SCDesc.BeginGroup) ? 2 : 1;
   }
   // A pair load or a load with write-back defines two registers, a store with
   // write-back one.

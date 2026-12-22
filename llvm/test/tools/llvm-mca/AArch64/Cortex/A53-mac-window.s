@@ -6,8 +6,9 @@
 # after the producer issues if fewer than two issue slots lie between them
 # and the producer did not itself get its accumulator that way; otherwise
 # the accumulator is read three cycles after the producer issued. A MAC
-# operation, BFM, a pair or write-back load or store and a 128-bit operation
-# take two slots, any other instruction one.
+# operation, BFM, a pair or write-back load or store, a 128-bit load or store
+# and an FP/ASIMD operation that takes both FP/ASIMD lanes or cannot be the
+# younger instruction of a pair take two slots, any other instruction one.
 
 # A chain of one static instruction never forwards.
 # LLVM-MCA-BEGIN self
@@ -49,6 +50,38 @@ madd	w0, w1, w2, w0
 ldp	w5, w6, [x9]
 madd	w0, w3, w4, w0
 ldp	w7, w8, [x9, #8]
+# LLVM-MCA-END
+
+# A 64-bit ASIMD operation takes one lane and one slot.
+# LLVM-MCA-BEGIN asimd-one-lane
+madd	w0, w1, w2, w0
+add	v0.2s, v1.2s, v2.2s
+madd	w0, w3, w4, w0
+add	v3.2s, v1.2s, v2.2s
+# LLVM-MCA-END
+
+# XTN2 writes a 128-bit register but takes one lane.
+# LLVM-MCA-BEGIN asimd-narrow2
+madd	w0, w1, w2, w0
+xtn2	v0.8h, v1.4s
+madd	w0, w3, w4, w0
+xtn2	v3.8h, v1.4s
+# LLVM-MCA-END
+
+# A widening operation takes both lanes, also with 64-bit sources.
+# LLVM-MCA-BEGIN asimd-widening
+madd	w0, w1, w2, w0
+saddl	v0.4s, v1.4h, v2.4h
+madd	w0, w3, w4, w0
+saddl	v3.4s, v1.4h, v2.4h
+# LLVM-MCA-END
+
+# A 64-bit multiply by element is only the older instruction of a pair.
+# LLVM-MCA-BEGIN asimd-by-element
+madd	w0, w1, w2, w0
+fmul	v0.2s, v1.2s, v2.s[1]
+madd	w0, w3, w4, w0
+fmul	v3.2s, v1.2s, v2.s[1]
 # LLVM-MCA-END
 
 # A multiply that does not accumulate starts no forwarding.
@@ -129,7 +162,55 @@ madd	w3, w4, w5, w0
 # CHECK-NEXT: IPC:               0.66
 # CHECK-NEXT: Block RThroughput: 2.0
 
-# CHECK:      [6] Code Region - mul-acc
+# CHECK:      [6] Code Region - asimd-one-lane
+
+# CHECK:      Iterations:        100
+# CHECK-NEXT: Instructions:      400
+# CHECK-NEXT: Total Cycles:      402
+# CHECK-NEXT: Total uOps:        400
+
+# CHECK:      Dispatch Width:    2
+# CHECK-NEXT: uOps Per Cycle:    1.00
+# CHECK-NEXT: IPC:               1.00
+# CHECK-NEXT: Block RThroughput: 2.0
+
+# CHECK:      [7] Code Region - asimd-narrow2
+
+# CHECK:      Iterations:        100
+# CHECK-NEXT: Instructions:      400
+# CHECK-NEXT: Total Cycles:      402
+# CHECK-NEXT: Total uOps:        400
+
+# CHECK:      Dispatch Width:    2
+# CHECK-NEXT: uOps Per Cycle:    1.00
+# CHECK-NEXT: IPC:               1.00
+# CHECK-NEXT: Block RThroughput: 2.0
+
+# CHECK:      [8] Code Region - asimd-widening
+
+# CHECK:      Iterations:        100
+# CHECK-NEXT: Instructions:      400
+# CHECK-NEXT: Total Cycles:      602
+# CHECK-NEXT: Total uOps:        400
+
+# CHECK:      Dispatch Width:    2
+# CHECK-NEXT: uOps Per Cycle:    0.66
+# CHECK-NEXT: IPC:               0.66
+# CHECK-NEXT: Block RThroughput: 2.0
+
+# CHECK:      [9] Code Region - asimd-by-element
+
+# CHECK:      Iterations:        100
+# CHECK-NEXT: Instructions:      400
+# CHECK-NEXT: Total Cycles:      603
+# CHECK-NEXT: Total uOps:        400
+
+# CHECK:      Dispatch Width:    2
+# CHECK-NEXT: uOps Per Cycle:    0.66
+# CHECK-NEXT: IPC:               0.66
+# CHECK-NEXT: Block RThroughput: 2.0
+
+# CHECK:      [10] Code Region - mul-acc
 
 # CHECK:      Iterations:        100
 # CHECK-NEXT: Instructions:      200

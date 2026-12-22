@@ -90,9 +90,12 @@ bool AArch64CustomBehaviour::forwardsA53Accumulator(unsigned From,
   if (From % N == To % N)
     return false;
   unsigned Slots = 0;
-  for (unsigned I = From + 1; I != To && Slots < 2; ++I)
+  for (unsigned I = From + 1; I != To && Slots < 2; ++I) {
+    const Instruction &IS = *Insts[I % N];
     Slots += AArch64_MC::getA53MACForwardingSlots(
-        MCII.get(Insts[I % N]->getOpcode()));
+        MCII.get(IS.getOpcode()), STI,
+        *STI.getSchedModel().getSchedClassDesc(IS.getDesc().SchedClassID));
+  }
   return Slots < 2;
 }
 
