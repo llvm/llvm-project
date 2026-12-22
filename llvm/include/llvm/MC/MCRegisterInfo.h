@@ -74,6 +74,9 @@ public:
   /// Whether a combination of subregisters can cover every register in the
   /// class. See also the CoveredBySubRegs description in Target.td.
   const bool CoveredBySubRegs;
+  /// Number of mutually non-overlapping registers counted greedily in
+  /// allocation order.
+  const uint16_t NumDisjointRegs;
   const uint32_t SuperClassesOff; ///< Relative offset to unsigned array.
   const uint16_t SuperClassesSize;
 
@@ -92,6 +95,10 @@ public:
   /// getNumRegs - Return the number of registers in this class.
   ///
   unsigned getNumRegs() const { return RegsSize; }
+
+  /// Return the number of registers in getRegisters() that can be live at the
+  /// same time, i.e. that do not share register units.
+  unsigned getNumDisjointRegs() const { return NumDisjointRegs; }
 
   /// getRegister - Return the specified register in the class.
   ///

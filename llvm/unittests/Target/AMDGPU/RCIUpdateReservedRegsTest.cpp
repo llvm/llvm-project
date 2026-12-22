@@ -163,4 +163,40 @@ body:             |
             (NumVGPR32 - 1) / 2);
 }
 
+/// Verify that the TableGen-emitted disjoint count matches counting the raw
+/// allocation order at run time.
+TEST_F(RegisterClassInfoTest, TableGenDisjointRegCounts) {
+  ASSERT_TRUE(parseMIR(R"MIR(
+---
+name: func
+body:             |
+  bb.0:
+    S_ENDPGM 0
+...
+)MIR"));
+
+  const TargetRegisterInfo &TRI =
+      *getMF("func").getSubtarget().getRegisterInfo();
+  for (const TargetRegisterClass &RC : TRI.regclasses()) {
+    SCOPED_TRACE(TRI.getRegClassName(&RC));
+    BitVector Seen(TRI.getNumRegUnits());
+    unsigned N = 0;
+    for (MCPhysReg Reg : RC.getRegisters()) {
+      if (llvm::any_of(TRI.regunits(Reg), [&](MCRegUnit U) {
+            return Seen.test(static_cast<unsigned>(U));
+          }))
+        continue;
+      for (MCRegUnit U : TRI.regunits(Reg))
+        Seen.set(static_cast<unsigned>(U));
+      ++N;
+    }
+    EXPECT_EQ(RC.getNumDisjointRegs(), N);
+  }
+
+  EXPECT_EQ(AMDGPU::VReg_64RegClass.getNumDisjointRegs(),
+            AMDGPU::VGPR_32RegClass.getNumDisjointRegs() / 2);
+  EXPECT_EQ(AMDGPU::VReg_128RegClass.getNumDisjointRegs(),
+            AMDGPU::VGPR_32RegClass.getNumDisjointRegs() / 4);
+}
+
 } // namespace

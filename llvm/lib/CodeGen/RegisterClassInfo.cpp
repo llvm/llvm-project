@@ -62,6 +62,16 @@ static unsigned computeNumDisjointRegs(const TargetRegisterInfo *TRI,
   return N;
 }
 
+static unsigned getOrComputeNumDisjointRegs(const TargetRegisterInfo *TRI,
+                                            const TargetRegisterClass &RC,
+                                            ArrayRef<MCPhysReg> Order) {
+  // The count depends on order, so the td value is only valid for an
+  // unmodified allocation order.
+  if (Order == RC.getRegisters())
+    return RC.getNumDisjointRegs();
+  return computeNumDisjointRegs(TRI, Order);
+}
+
 void RegisterClassInfo::runOnMachineFunction(const MachineFunction &mf,
                                              bool Rev) {
   bool Update = false;
@@ -198,7 +208,7 @@ void RegisterClassInfo::updateReservedRegs(const BitVector &ReservedInput) {
     Info.NumRegs = NewNumRegs;
     Info.MinCost = MinCost;
     Info.LastCostChange = LastCostChange;
-    Info.NumDisjointRegs = computeNumDisjointRegs(TRI, Info);
+    Info.NumDisjointRegs = getOrComputeNumDisjointRegs(TRI, RC, Info);
 
     Info.ProperSubClass = false;
     if (const TargetRegisterClass *Super =
@@ -266,7 +276,7 @@ void RegisterClassInfo::compute(const TargetRegisterClass *RC) const {
     RCI.NumRegs = StressRA;
 
   // Count the number of non-overlapping registers in the allocation order.
-  RCI.NumDisjointRegs = computeNumDisjointRegs(TRI, RCI);
+  RCI.NumDisjointRegs = getOrComputeNumDisjointRegs(TRI, *RC, RCI);
 
   // Check if RC is a proper sub-class.
   if (const TargetRegisterClass *Super =

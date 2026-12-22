@@ -67,6 +67,32 @@ static cl::opt<bool>
 
 namespace {
 
+/// Greedily count the registers in RC's allocation order that share no register
+/// unit with an earlier counted register. Must match logic and output of
+/// computeNumDisjointRegs in RegisterClassInfo.cpp.
+static unsigned computeNumDisjointRegs(const CodeGenRegisterClass &RC,
+                                       CodeGenRegBank &RegBank) {
+  BitVector Seen(RegBank.getNumNativeRegUnits());
+  unsigned N = 0;
+  for (const Record *RegRec : RC.getOrder()) {
+    const SparseBitVector<> &Units =
+        RegBank.getReg(RegRec)->getNativeRegUnits();
+    bool Overlaps = false;
+    for (unsigned U : Units) {
+      if (Seen.test(U)) {
+        Overlaps = true;
+        break;
+      }
+    }
+    if (Overlaps)
+      continue;
+    for (unsigned U : Units)
+      Seen.set(U);
+    ++N;
+  }
+  return N;
+}
+
 class RegisterInfoEmitter {
   const RecordKeeper &Records;
   const CodeGenTarget Target;
@@ -1293,7 +1319,9 @@ void RegisterInfoEmitter::runMCDesc(raw_ostream &OS, raw_ostream &MainOS,
        << (RC.HasDisjunctSubRegs ? "true" : "false")
        << ", /* HasDisjunctSubRegs */\n      "
        << (RC.CoveredBySubRegs ? "true" : "false")
-       << ", /* CoveredBySubRegs */\n      ";
+       << ", /* CoveredBySubRegs */\n      "
+       << computeNumDisjointRegs(RC, RegBank)
+       << ", /* NumDisjointRegs */\n      ";
     printStorageOffset(OS, TargetName, "SuperClasses", RCIndices.SuperClassIdx,
                        It.index());
     OS << ",\n      " << RC.getSuperClasses().size() << "\n    },\n";
