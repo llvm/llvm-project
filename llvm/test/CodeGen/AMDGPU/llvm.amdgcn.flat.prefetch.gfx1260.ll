@@ -92,3 +92,16 @@ entry:
   tail call void @llvm.amdgcn.flat.prefetch(ptr %ptr, i32 6)
   ret void
 }
+
+define amdgpu_ps void @flat_prefetch_ht_nonspec_512b(ptr %ptr) {
+; GFX1260-LABEL: flat_prefetch_ht_nonspec_512b:
+; GFX1260:       ; %bb.0: ; %entry
+; GFX1260-NEXT:    s_mov_b64 s[64:65], 0
+; GFX1260-NEXT:    v_nop
+; GFX1260-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
+; GFX1260-NEXT:    flat_prefetch_b8 v[0:1] th:TH_PREFETCH_HT_NONSPEC_512B
+; GFX1260-NEXT:    s_endpgm
+entry:
+  tail call void @llvm.amdgcn.flat.prefetch(ptr %ptr, i32 7)
+  ret void
+}
