@@ -6794,10 +6794,7 @@ static Value *simplifyUnaryIntrinsic(Intrinsic::ID IID, Value *Op0,
     if (KnownClass.getSignBit() == false)
       return Op0;
 
-    if (KnownClass.cannotBeOrderedLessThanZero() &&
-        KnownClass.isKnownNeverNaN() && FMF.noSignedZeros())
-      return Op0;
-
+    // TODO: nnan and ninf can allow more folds.
     break;
   }
   case Intrinsic::bswap:
