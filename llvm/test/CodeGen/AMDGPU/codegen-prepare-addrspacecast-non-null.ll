@@ -504,25 +504,20 @@ define void @flat_to_local_gep_nonnull_arg(ptr nonnull %ptr, i64 %off, ptr addrs
 ; OPT-LABEL: define void @flat_to_local_gep_nonnull_arg(
 ; OPT-SAME: ptr nonnull [[PTR:%.*]], i64 [[OFF:%.*]], ptr addrspace(1) [[OUT:%.*]]) {
 ; OPT-NEXT:    [[GEP:%.*]] = getelementptr i8, ptr [[PTR]], i64 [[OFF]]
-; OPT-NEXT:    [[X:%.*]] = addrspacecast nonnull ptr [[GEP]] to ptr addrspace(3)
+; OPT-NEXT:    [[X:%.*]] = addrspacecast ptr [[GEP]] to ptr addrspace(3)
 ; OPT-NEXT:    store ptr addrspace(3) [[X]], ptr addrspace(1) [[OUT]], align 4
 ; OPT-NEXT:    ret void
 ;
-; DAGISEL-ASM-LABEL: flat_to_local_gep_nonnull_arg:
-; DAGISEL-ASM:       ; %bb.0:
-; DAGISEL-ASM-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; DAGISEL-ASM-NEXT:    v_add_u32_e32 v0, v0, v2
-; DAGISEL-ASM-NEXT:    global_store_dword v[4:5], v0, off
-; DAGISEL-ASM-NEXT:    s_waitcnt vmcnt(0)
-; DAGISEL-ASM-NEXT:    s_setpc_b64 s[30:31]
-;
-; GISEL-ASM-LABEL: flat_to_local_gep_nonnull_arg:
-; GISEL-ASM:       ; %bb.0:
-; GISEL-ASM-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GISEL-ASM-NEXT:    v_add_co_u32_e32 v0, vcc, v0, v2
-; GISEL-ASM-NEXT:    global_store_dword v[4:5], v0, off
-; GISEL-ASM-NEXT:    s_waitcnt vmcnt(0)
-; GISEL-ASM-NEXT:    s_setpc_b64 s[30:31]
+; ASM-LABEL: flat_to_local_gep_nonnull_arg:
+; ASM:       ; %bb.0:
+; ASM-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; ASM-NEXT:    v_add_co_u32_e32 v0, vcc, v0, v2
+; ASM-NEXT:    v_addc_co_u32_e32 v1, vcc, v1, v3, vcc
+; ASM-NEXT:    v_cmp_ne_u64_e32 vcc, 0, v[0:1]
+; ASM-NEXT:    v_cndmask_b32_e32 v0, -1, v0, vcc
+; ASM-NEXT:    global_store_dword v[4:5], v0, off
+; ASM-NEXT:    s_waitcnt vmcnt(0)
+; ASM-NEXT:    s_setpc_b64 s[30:31]
   %gep = getelementptr i8, ptr %ptr, i64 %off
   %x = addrspacecast ptr %gep to ptr addrspace(3)
   store ptr addrspace(3) %x, ptr addrspace(1) %out
@@ -562,7 +557,7 @@ define void @local_to_flat_gep_global(i32 %off, ptr addrspace(1) %out) {
 ; OPT-LABEL: define void @local_to_flat_gep_global(
 ; OPT-SAME: i32 [[OFF:%.*]], ptr addrspace(1) [[OUT:%.*]]) {
 ; OPT-NEXT:    [[GEP:%.*]] = getelementptr i8, ptr addrspace(3) @lds, i32 [[OFF]]
-; OPT-NEXT:    [[X:%.*]] = addrspacecast nonnull ptr addrspace(3) [[GEP]] to ptr
+; OPT-NEXT:    [[X:%.*]] = addrspacecast ptr addrspace(3) [[GEP]] to ptr
 ; OPT-NEXT:    store ptr [[X]], ptr addrspace(1) [[OUT]], align 8
 ; OPT-NEXT:    ret void
 ;
@@ -570,9 +565,13 @@ define void @local_to_flat_gep_global(i32 %off, ptr addrspace(1) %out) {
 ; DAGISEL-ASM:       ; %bb.0:
 ; DAGISEL-ASM-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; DAGISEL-ASM-NEXT:    s_mov_b64 s[4:5], src_shared_base
-; DAGISEL-ASM-NEXT:    v_mov_b32_e32 v3, s5
+; DAGISEL-ASM-NEXT:    v_add_u32_e32 v0, s4, v0
+; DAGISEL-ASM-NEXT:    v_cmp_ne_u32_e32 vcc, -1, v0
+; DAGISEL-ASM-NEXT:    v_cndmask_b32_e32 v3, 0, v0, vcc
+; DAGISEL-ASM-NEXT:    v_mov_b32_e32 v0, s5
+; DAGISEL-ASM-NEXT:    v_cndmask_b32_e32 v4, 0, v0, vcc
 ; DAGISEL-ASM-NEXT:    s_trap 2
-; DAGISEL-ASM-NEXT:    global_store_dwordx2 v[1:2], v[2:3], off
+; DAGISEL-ASM-NEXT:    global_store_dwordx2 v[1:2], v[3:4], off
 ; DAGISEL-ASM-NEXT:    s_waitcnt vmcnt(0)
 ; DAGISEL-ASM-NEXT:    s_setpc_b64 s[30:31]
 ;
@@ -580,8 +579,11 @@ define void @local_to_flat_gep_global(i32 %off, ptr addrspace(1) %out) {
 ; GISEL-ASM:       ; %bb.0:
 ; GISEL-ASM-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; GISEL-ASM-NEXT:    s_mov_b64 s[4:5], src_shared_base
-; GISEL-ASM-NEXT:    v_add_u32_e32 v3, s4, v0
+; GISEL-ASM-NEXT:    v_add_u32_e32 v0, s4, v0
 ; GISEL-ASM-NEXT:    v_mov_b32_e32 v4, s5
+; GISEL-ASM-NEXT:    v_cmp_ne_u32_e32 vcc, -1, v0
+; GISEL-ASM-NEXT:    v_cndmask_b32_e32 v3, 0, v0, vcc
+; GISEL-ASM-NEXT:    v_cndmask_b32_e32 v4, 0, v4, vcc
 ; GISEL-ASM-NEXT:    s_trap 2
 ; GISEL-ASM-NEXT:    global_store_dwordx2 v[1:2], v[3:4], off
 ; GISEL-ASM-NEXT:    s_waitcnt vmcnt(0)
@@ -631,20 +633,37 @@ define void @private_to_flat_gep_alloca(i32 %off, ptr addrspace(1) %out) {
 ; OPT-SAME: i32 [[OFF:%.*]], ptr addrspace(1) [[OUT:%.*]]) {
 ; OPT-NEXT:    [[ALLOCA:%.*]] = alloca i8, align 1, addrspace(5)
 ; OPT-NEXT:    [[GEP:%.*]] = getelementptr i8, ptr addrspace(5) [[ALLOCA]], i32 [[OFF]]
-; OPT-NEXT:    [[X:%.*]] = addrspacecast nonnull ptr addrspace(5) [[GEP]] to ptr
+; OPT-NEXT:    [[X:%.*]] = addrspacecast ptr addrspace(5) [[GEP]] to ptr
 ; OPT-NEXT:    store ptr [[X]], ptr addrspace(1) [[OUT]], align 8
 ; OPT-NEXT:    ret void
 ;
-; ASM-LABEL: private_to_flat_gep_alloca:
-; ASM:       ; %bb.0:
-; ASM-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; ASM-NEXT:    s_mov_b64 s[4:5], src_private_base
-; ASM-NEXT:    v_lshrrev_b32_e64 v4, 6, s32
-; ASM-NEXT:    v_add_u32_e32 v3, v0, v4
-; ASM-NEXT:    v_mov_b32_e32 v4, s5
-; ASM-NEXT:    global_store_dwordx2 v[1:2], v[3:4], off
-; ASM-NEXT:    s_waitcnt vmcnt(0)
-; ASM-NEXT:    s_setpc_b64 s[30:31]
+; DAGISEL-ASM-LABEL: private_to_flat_gep_alloca:
+; DAGISEL-ASM:       ; %bb.0:
+; DAGISEL-ASM-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; DAGISEL-ASM-NEXT:    v_lshrrev_b32_e64 v3, 6, s32
+; DAGISEL-ASM-NEXT:    v_add_u32_e32 v0, v0, v3
+; DAGISEL-ASM-NEXT:    s_mov_b64 s[4:5], src_private_base
+; DAGISEL-ASM-NEXT:    v_cmp_ne_u32_e32 vcc, -1, v0
+; DAGISEL-ASM-NEXT:    v_cndmask_b32_e32 v3, 0, v0, vcc
+; DAGISEL-ASM-NEXT:    v_mov_b32_e32 v0, s5
+; DAGISEL-ASM-NEXT:    v_cndmask_b32_e32 v4, 0, v0, vcc
+; DAGISEL-ASM-NEXT:    global_store_dwordx2 v[1:2], v[3:4], off
+; DAGISEL-ASM-NEXT:    s_waitcnt vmcnt(0)
+; DAGISEL-ASM-NEXT:    s_setpc_b64 s[30:31]
+;
+; GISEL-ASM-LABEL: private_to_flat_gep_alloca:
+; GISEL-ASM:       ; %bb.0:
+; GISEL-ASM-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GISEL-ASM-NEXT:    v_lshrrev_b32_e64 v3, 6, s32
+; GISEL-ASM-NEXT:    s_mov_b64 s[4:5], src_private_base
+; GISEL-ASM-NEXT:    v_add_u32_e32 v0, v0, v3
+; GISEL-ASM-NEXT:    v_mov_b32_e32 v4, s5
+; GISEL-ASM-NEXT:    v_cmp_ne_u32_e32 vcc, -1, v0
+; GISEL-ASM-NEXT:    v_cndmask_b32_e32 v3, 0, v0, vcc
+; GISEL-ASM-NEXT:    v_cndmask_b32_e32 v4, 0, v4, vcc
+; GISEL-ASM-NEXT:    global_store_dwordx2 v[1:2], v[3:4], off
+; GISEL-ASM-NEXT:    s_waitcnt vmcnt(0)
+; GISEL-ASM-NEXT:    s_setpc_b64 s[30:31]
   %alloca = alloca i8, addrspace(5)
   %gep = getelementptr i8, ptr addrspace(5) %alloca, i32 %off
   %x = addrspacecast ptr addrspace(5) %gep to ptr
@@ -658,7 +677,7 @@ define void @private_to_flat_select_gep_alloca(i1 %cond, i32 %off, ptr addrspace
 ; OPT-NEXT:    [[ALLOCA:%.*]] = alloca i8, align 1, addrspace(5)
 ; OPT-NEXT:    [[GEP:%.*]] = getelementptr i8, ptr addrspace(5) [[ALLOCA]], i32 [[OFF]]
 ; OPT-NEXT:    [[SEL:%.*]] = select i1 [[COND]], ptr addrspace(5) [[ALLOCA]], ptr addrspace(5) [[GEP]]
-; OPT-NEXT:    [[X:%.*]] = addrspacecast nonnull ptr addrspace(5) [[SEL]] to ptr
+; OPT-NEXT:    [[X:%.*]] = addrspacecast ptr addrspace(5) [[SEL]] to ptr
 ; OPT-NEXT:    store ptr [[X]], ptr addrspace(1) [[OUT]], align 8
 ; OPT-NEXT:    ret void
 ;
@@ -667,12 +686,15 @@ define void @private_to_flat_select_gep_alloca(i1 %cond, i32 %off, ptr addrspace
 ; DAGISEL-ASM-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; DAGISEL-ASM-NEXT:    v_and_b32_e32 v0, 1, v0
 ; DAGISEL-ASM-NEXT:    v_lshrrev_b32_e64 v4, 6, s32
-; DAGISEL-ASM-NEXT:    s_mov_b64 s[4:5], src_private_base
 ; DAGISEL-ASM-NEXT:    v_add_u32_e32 v1, v1, v4
 ; DAGISEL-ASM-NEXT:    v_lshrrev_b32_e64 v4, 6, s32
 ; DAGISEL-ASM-NEXT:    v_cmp_eq_u32_e32 vcc, 1, v0
+; DAGISEL-ASM-NEXT:    s_mov_b64 s[4:5], src_private_base
 ; DAGISEL-ASM-NEXT:    v_cndmask_b32_e32 v0, v1, v4, vcc
+; DAGISEL-ASM-NEXT:    v_cmp_ne_u32_e32 vcc, -1, v0
 ; DAGISEL-ASM-NEXT:    v_mov_b32_e32 v1, s5
+; DAGISEL-ASM-NEXT:    v_cndmask_b32_e32 v0, 0, v0, vcc
+; DAGISEL-ASM-NEXT:    v_cndmask_b32_e32 v1, 0, v1, vcc
 ; DAGISEL-ASM-NEXT:    global_store_dwordx2 v[2:3], v[0:1], off
 ; DAGISEL-ASM-NEXT:    s_waitcnt vmcnt(0)
 ; DAGISEL-ASM-NEXT:    s_setpc_b64 s[30:31]
@@ -682,12 +704,15 @@ define void @private_to_flat_select_gep_alloca(i1 %cond, i32 %off, ptr addrspace
 ; GISEL-ASM-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; GISEL-ASM-NEXT:    v_and_b32_e32 v0, 1, v0
 ; GISEL-ASM-NEXT:    v_lshrrev_b32_e64 v5, 6, s32
-; GISEL-ASM-NEXT:    s_mov_b64 s[4:5], src_private_base
 ; GISEL-ASM-NEXT:    v_lshrrev_b32_e64 v4, 6, s32
 ; GISEL-ASM-NEXT:    v_add_u32_e32 v1, v1, v5
 ; GISEL-ASM-NEXT:    v_cmp_ne_u32_e32 vcc, 0, v0
+; GISEL-ASM-NEXT:    s_mov_b64 s[4:5], src_private_base
 ; GISEL-ASM-NEXT:    v_cndmask_b32_e32 v0, v1, v4, vcc
 ; GISEL-ASM-NEXT:    v_mov_b32_e32 v1, s5
+; GISEL-ASM-NEXT:    v_cmp_ne_u32_e32 vcc, -1, v0
+; GISEL-ASM-NEXT:    v_cndmask_b32_e32 v0, 0, v0, vcc
+; GISEL-ASM-NEXT:    v_cndmask_b32_e32 v1, 0, v1, vcc
 ; GISEL-ASM-NEXT:    global_store_dwordx2 v[2:3], v[0:1], off
 ; GISEL-ASM-NEXT:    s_waitcnt vmcnt(0)
 ; GISEL-ASM-NEXT:    s_setpc_b64 s[30:31]
@@ -777,6 +802,3 @@ define void @local_to_flat_gep_knownbits(ptr addrspace(3) %ptr, i32 %off, ptr ad
   store ptr %x, ptr addrspace(1) %out
   ret void
 }
-;; NOTE: These prefixes are unused and the list is autogenerated. Do not add tests below this line:
-; DAGISEL-ASM: {{.*}}
-; GISEL-ASM: {{.*}}
