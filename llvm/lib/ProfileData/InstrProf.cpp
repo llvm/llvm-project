@@ -621,13 +621,10 @@ Error InstrProfSymtab::create(StringRef NameStrings) {
 
 Error InstrProfSymtab::create(StringRef FuncNameStrings,
                               StringRef VTableNameStrings) {
-  if (Error E =
-          readAndDecodeStrings(dropLeadingPadding(FuncNameStrings),
-                               [&](StringRef S) { return addFuncName(S); }))
+  if (Error E = create(FuncNameStrings))
     return E;
 
-  return readAndDecodeStrings(dropLeadingPadding(VTableNameStrings),
-                              [&](StringRef S) { return addVTableName(S); });
+  return initVTableNamesFromCompressedStrings(VTableNameStrings);
 }
 
 Error InstrProfSymtab::initVTableNamesFromCompressedStrings(

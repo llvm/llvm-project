@@ -2129,6 +2129,37 @@ TEST(SymtabTest, instr_prof_symtab_compression_test) {
   }
 }
 
+TEST(SymtabTest, padded_function_and_vtable_names) {
+  for (bool Compress : {false, true}) {
+    std::string Functions;
+    std::string VTables;
+    ASSERT_THAT_ERROR(collectGlobalObjectNameStrings(
+                          {"function"},
+                          Compress && compression::zlib::isAvailable(),
+                          Functions),
+                      Succeeded());
+    ASSERT_THAT_ERROR(
+        collectGlobalObjectNameStrings(
+            {"vtable"}, Compress && compression::zlib::isAvailable(), VTables),
+        Succeeded());
+    for (unsigned FunctionPadding = 0; FunctionPadding < 4; ++FunctionPadding) {
+      for (unsigned VTablePadding = 0; VTablePadding < 4; ++VTablePadding) {
+        std::string PaddedFunctions =
+            std::string(FunctionPadding, '\0') + Functions;
+        std::string PaddedVTables = std::string(VTablePadding, '\0') + VTables;
+        InstrProfSymtab Symtab;
+        ASSERT_THAT_ERROR(
+            Symtab.create(StringRef(PaddedFunctions), StringRef(PaddedVTables)),
+            Succeeded());
+        EXPECT_EQ(
+            Symtab.getFuncOrVarName(IndexedInstrProf::ComputeHash("function")),
+            "function");
+        EXPECT_TRUE(Symtab.getVTableNames().contains("vtable"));
+      }
+    }
+  }
+}
+
 TEST_P(MaybeSparseInstrProfTest, remapping_test) {
   Writer.addRecord({"_Z3fooi", 0x1234, {1, 2, 3, 4}}, Err);
   Writer.addRecord({"file;_Z3barf", 0x567, {5, 6, 7}}, Err);
