@@ -26,6 +26,9 @@
   %Foo { i32 6, i32 5, i32 9, i32 20 },
   %Foo { i32 12, i32 3, i32 9, i32 8 } ]
 
+@GOneTwo = internal constant [3 x i32] [i32 1, i32 0, i32 2]
+
+@GAllSame = internal constant [2 x i32] [i32 32, i32 32]
 
 define i1 @test1_inbounds(i32 %X) {
 ; CHECK-LABEL: @test1_inbounds(
@@ -35,6 +38,54 @@ define i1 @test1_inbounds(i32 %X) {
   %P = getelementptr inbounds [10 x i16], ptr @G16, i32 0, i32 %X
   %Q = load i16, ptr %P
   %R = icmp eq i16 %Q, 0
+  ret i1 %R
+}
+
+; True for two elements, false for one: a single compare is enough.
+define i1 @cmp_load_two_true_one_false(i32 %X) {
+; CHECK-LABEL: @cmp_load_two_true_one_false(
+; CHECK-NEXT:    [[TMP1:%.*]] = add i32 [[X:%.*]], -1
+; CHECK-NEXT:    [[R:%.*]] = icmp ult i32 [[TMP1]], 2
+; CHECK-NEXT:    ret i1 [[R]]
+;
+  %P = getelementptr inbounds [3 x i32], ptr @GOneTwo, i32 0, i32 %X
+  %Q = load i32, ptr %P
+  %R = icmp ne i32 %Q, 1
+  ret i1 %R
+}
+
+; False for two elements, true for one.
+define i1 @cmp_load_one_true_two_false(i32 %X) {
+; CHECK-LABEL: @cmp_load_one_true_two_false(
+; CHECK-NEXT:    [[R:%.*]] = icmp eq i32 [[X:%.*]], 0
+; CHECK-NEXT:    ret i1 [[R]]
+;
+  %P = getelementptr inbounds [3 x i32], ptr @GOneTwo, i32 0, i32 %X
+  %Q = load i32, ptr %P
+  %R = icmp eq i32 %Q, 1
+  ret i1 %R
+}
+
+; True for all (two) elements.
+define i1 @cmp_load_two_true_none_false(i32 %X) {
+; CHECK-LABEL: @cmp_load_two_true_none_false(
+; CHECK-NEXT:    [[R:%.*]] = icmp ult i32 [[X:%.*]], 2
+; CHECK-NEXT:    ret i1 [[R]]
+;
+  %P = getelementptr inbounds [2 x i32], ptr @GAllSame, i32 0, i32 %X
+  %Q = load i32, ptr %P
+  %R = icmp ult i32 %Q, 100
+  ret i1 %R
+}
+
+; False for all (two) elements.
+define i1 @cmp_load_none_true_two_false(i32 %X) {
+; CHECK-LABEL: @cmp_load_none_true_two_false(
+; CHECK-NEXT:    ret i1 false
+;
+  %P = getelementptr inbounds [2 x i32], ptr @GAllSame, i32 0, i32 %X
+  %Q = load i32, ptr %P
+  %R = icmp ugt i32 %Q, 100
   ret i1 %R
 }
 
