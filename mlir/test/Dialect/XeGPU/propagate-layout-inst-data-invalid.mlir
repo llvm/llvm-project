@@ -70,3 +70,17 @@ gpu.module @test {
     gpu.return
   }
 }
+
+// -----
+
+// The A and B layouts are given, but without inst_data.
+gpu.module @test {
+  gpu.func @dpas_ab_lack_inst_data() kernel {
+    %a = arith.constant dense<1.0> : vector<8x16xf16>
+    %b = arith.constant dense<2.0> : vector<16x16xf16>
+    // expected-error@+1 {{Expected both DPAS A and B layouts to have inst_data, or neither to be given.}}
+    %d = xegpu.dpas %a, %b <{layout_a = #xegpu.layout<lane_layout = [1, 16], lane_data = [1, 1]>, layout_b = #xegpu.layout<lane_layout = [1, 16], lane_data = [2, 1]>, layout_cd = #xegpu.layout<inst_data = [8, 16]>}>
+      : vector<8x16xf16>, vector<16x16xf16> -> vector<8x16xf32>
+    gpu.return
+  }
+}

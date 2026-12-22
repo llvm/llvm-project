@@ -125,7 +125,7 @@ gpu.module @test {
   gpu.func @dpas_only_a_specified() kernel {
     %a = arith.constant dense<1.0> : vector<128x32xf16>
     %b = arith.constant dense<2.0> : vector<32x128xf16>
-    // expected-error@+1 {{Expected the layouts of both DPAS A and B operands to be specified, or neither.}}
+    // expected-error@+1 {{Expected both DPAS A and B layouts to have sg_layout / sg_data, or neither to be given.}}
     %d = xegpu.dpas %a, %b <{layout_a = #xegpu.layout<sg_layout = [4, 4], sg_data = [32, 32]>, layout_cd = #xegpu.layout<sg_layout = [4, 4], sg_data = [32, 32]>}>
       : vector<128x32xf16>, vector<32x128xf16> -> vector<128x128xf32>
     gpu.return
@@ -139,11 +139,46 @@ gpu.module @test {
   gpu.func @load_inst_data_does_not_fit(%src: memref<64x64xf32>, %dst: memref<64x64xf32>) kernel {
     %srcd = xegpu.create_nd_tdesc %src : memref<64x64xf32> -> !xegpu.tensor_desc<64x64xf32>
     %dstd = xegpu.create_nd_tdesc %dst : memref<64x64xf32> -> !xegpu.tensor_desc<64x64xf32>
-    // expected-error@+1 {{The specified inst_data does not evenly divide the subgroup data of the load_nd layout.}}
+    // expected-error@+1 {{The specified inst_data [32, 32] does not evenly divide the consumer's sg_data [32, 16].}}
     %v = xegpu.load_nd %srcd[0, 0] <{layout = #xegpu.layout<inst_data = [32, 32]>}>
       : !xegpu.tensor_desc<64x64xf32> -> vector<64x64xf32>
     xegpu.store_nd %v, %dstd[0, 0] <{layout = #xegpu.layout<sg_layout = [2, 4], sg_data = [32, 16]>}>
       : vector<64x64xf32>, !xegpu.tensor_desc<64x64xf32>
+    gpu.return
+  }
+}
+
+// -----
+
+// The load's order differs from the store's, which could need a cross-subgroup
+// redistribution.
+gpu.module @test {
+  gpu.func @load_order_differs_from_consumer(%src: memref<64x64xf16>, %dst: memref<64x64xf16>) kernel {
+    %srcd = xegpu.create_nd_tdesc %src : memref<64x64xf16> -> !xegpu.tensor_desc<64x64xf16>
+    %dstd = xegpu.create_nd_tdesc %dst : memref<64x64xf16> -> !xegpu.tensor_desc<64x64xf16>
+    // expected-error@+1 {{The specified order [0, 1] differs from the consumer's order [1, 0].}}
+    %v = xegpu.load_nd %srcd[0, 0] <{layout = #xegpu.layout<inst_data = [8, 16], lane_layout = [2, 8], lane_data = [1, 1], order = [0, 1]>}>
+      : !xegpu.tensor_desc<64x64xf16> -> vector<64x64xf16>
+    xegpu.store_nd %v, %dstd[0, 0] <{layout = #xegpu.layout<sg_layout = [2, 4], sg_data = [32, 16]>}>
+      : vector<64x64xf16>, !xegpu.tensor_desc<64x64xf16>
+    gpu.return
+  }
+}
+
+// -----
+
+// Without a consumer, the data is split evenly across the subgroups. 64x64 has
+// only two [64, 32] blocks, too few for 8 subgroups.
+gpu.module @test {
+  gpu.func @inst_data_fits_no_grid(%src: memref<64x64xf16>) kernel attributes {known_block_size = array<i32: 128, 1, 1>} {
+    %v = arith.constant dense<1.0> : vector<64x64xf16>
+    %srcd = xegpu.create_nd_tdesc %src : memref<64x64xf16> -> !xegpu.tensor_desc<64x64xf16>
+    // expected-error@+1 {{The specified inst_data [64, 32] does not fit any even split of the data across 8 subgroups.}}
+    %l = xegpu.load_nd %srcd[0, 0] <{layout = #xegpu.layout<inst_data = [64, 32]>}> : !xegpu.tensor_desc<64x64xf16> -> vector<64x64xf16>
+    // expected-error@+1 {{The specified inst_data [64, 32] does not fit any even split of the data across 8 subgroups.}}
+    xegpu.prefetch_nd %srcd[0, 0] <{layout = #xegpu.layout<inst_data = [64, 32]>}> : !xegpu.tensor_desc<64x64xf16>
+    // expected-error@+1 {{The specified inst_data [64, 32] does not fit any even split of the data across 8 subgroups.}}
+    xegpu.store_nd %v, %srcd[0, 0] <{layout = #xegpu.layout<inst_data = [64, 32]>}> : vector<64x64xf16>, !xegpu.tensor_desc<64x64xf16>
     gpu.return
   }
 }

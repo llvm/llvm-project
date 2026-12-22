@@ -40,6 +40,7 @@
 #include "llvm/ADT/TypeSwitch.h"
 #include "llvm/Support/Casting.h"
 #include "llvm/Support/Debug.h"
+#include "llvm/Support/InterleavedRange.h"
 #include "llvm/Support/LogicalResult.h"
 #include "llvm/Support/MathExtras.h"
 #include "llvm/Support/raw_ostream.h"
@@ -254,6 +255,9 @@ private:
 
   bool hasParamsOfLayoutKind(xegpu::DistributeLayoutAttr anchorLayout);
 
+  // Whether subgroup propagation has to fit inst_data the user specified.
+  bool hasUserInstData(xegpu::DistributeLayoutAttr anchorLayout);
+
   // Number of subgroups for `op`. Missing count is fatal in subgroup mode.
   FailureOr<int64_t> getNumSgOrFail(Operation *op, int sgSize,
                                     xegpu::DistributeLayoutAttr consumerLayout);
@@ -365,6 +369,12 @@ bool LayoutPropagation::hasParamsOfLayoutKind(
   return false;
 }
 
+bool LayoutPropagation::hasUserInstData(
+    xegpu::DistributeLayoutAttr anchorLayout) {
+  return layoutKind == xegpu::LayoutKind::Subgroup && anchorLayout &&
+         !anchorLayout.getEffectiveInstDataAsInt().empty();
+}
+
 FailureOr<int64_t>
 LayoutPropagation::getNumSgOrFail(Operation *op, int sgSize,
                                   xegpu::DistributeLayoutAttr consumerLayout) {
@@ -388,6 +398,40 @@ LayoutPropagation::getNumSgOrFail(Operation *op, int sgSize,
     return failure();
   }
   return int64_t{0};
+}
+
+/// Explains why the inst_data of `anchorLayout` cannot be kept: on the subgroup
+/// layout of `consumerLayout` if present, else on any even split of the data
+/// across `numSg` subgroups.
+static std::string
+describeInstDataMismatch(xegpu::DistributeLayoutAttr anchorLayout,
+                         xegpu::DistributeLayoutAttr consumerLayout,
+                         int64_t numSg) {
+  std::string message;
+  llvm::raw_string_ostream os(message);
+  SmallVector<int64_t> instData = anchorLayout.getEffectiveInstDataAsInt();
+  if (!consumerLayout) {
+    os << "The specified inst_data [" << llvm::interleaved(instData)
+       << "] does not fit any even split of the data across " << numSg
+       << " subgroups.";
+    return message;
+  }
+  SmallVector<int64_t> sgData = consumerLayout.getEffectiveSgDataAsInt();
+  if (sgData.size() != instData.size() ||
+      llvm::any_of(llvm::zip_equal(sgData, instData), [](auto sizes) {
+        auto [sgSize, instSize] = sizes;
+        return sgSize % instSize != 0;
+      })) {
+    os << "The specified inst_data [" << llvm::interleaved(instData)
+       << "] does not evenly divide the consumer's sg_data ["
+       << llvm::interleaved(sgData) << "].";
+    return message;
+  }
+  os << "The specified order ["
+     << llvm::interleaved(anchorLayout.getEffectiveOrderAsInt())
+     << "] differs from the consumer's order ["
+     << llvm::interleaved(consumerLayout.getEffectiveOrderAsInt()) << "].";
+  return message;
 }
 
 void LayoutPropagation::visitPrefetchNdOp(xegpu::PrefetchNdOp prefetch,
@@ -429,10 +473,15 @@ void LayoutPropagation::visitPrefetchNdOp(xegpu::PrefetchNdOp prefetch,
       return;
 
     auto layoutAttr = xegpu::setupPrefetchNdAnchorLayout(
-        layoutKind, tdescTy, numSgOrErr.value_or(0), uArch);
+        layoutKind, tdescTy, numSgOrErr.value_or(0), uArch, anchorLayout);
     if (!layoutAttr) {
-      markWarning(prefetch,
-                  "Failed to determine required layout for prefetch_nd.");
+      if (hasUserInstData(anchorLayout))
+        markFailure(prefetch,
+                    describeInstDataMismatch(
+                        anchorLayout, /*consumerLayout=*/nullptr, *numSgOrErr));
+      else
+        markWarning(prefetch,
+                    "Failed to determine required layout for prefetch_nd.");
       return;
     }
     prefetchLayout = layoutAttr;
@@ -633,8 +682,13 @@ void LayoutPropagation::visitDpasOp(xegpu::DpasOp dpas, LayoutsMutRef operands,
     }
     if (!hasParamsOfLayoutKind(anchorLayoutA) ||
         !hasParamsOfLayoutKind(anchorLayoutB)) {
-      markFailure(dpas, "Expected the layouts of both DPAS A and B operands "
-                        "to be specified, or neither.");
+      StringRef fields = layoutKind == xegpu::LayoutKind::Subgroup
+                             ? "sg_layout / sg_data"
+                         : layoutKind == xegpu::LayoutKind::InstData
+                             ? "inst_data"
+                             : "lane_layout / lane_data";
+      markFailure(dpas, "Expected both DPAS A and B layouts to have " + fields +
+                            ", or neither to be given.");
       return;
     }
     dpasALayout = anchorLayoutA;
@@ -884,9 +938,15 @@ void LayoutPropagation::visitStoreNdOp(xegpu::StoreNdOp store,
       return;
 
     auto layoutAttr = xegpu::setupStoreNdAnchorLayout(
-        layoutKind, store.getValueType(), numSgOrErr.value_or(0), uArch);
+        layoutKind, store.getValueType(), numSgOrErr.value_or(0), uArch,
+        anchorLayout);
     if (!layoutAttr) {
-      markFailure(store, "Failed to determine required layout for store_nd.");
+      if (hasUserInstData(anchorLayout))
+        markFailure(store, describeInstDataMismatch(anchorLayout,
+                                                    /*consumerLayout=*/nullptr,
+                                                    *numSgOrErr));
+      else
+        markFailure(store, "Failed to determine required layout for store_nd.");
       return;
     }
     storeLayout = layoutAttr;
@@ -942,12 +1002,9 @@ void LayoutPropagation::visitLoadNdOp(xegpu::LoadNdOp load,
         layoutKind, load.getType(), consumerLayoutAttr, numSgOrErr.value_or(0),
         uArch, anchorLayout);
     if (!loadLayout) {
-      // A user-specified instruction tile must be honored, so a mismatch with
-      // the subgroup layout is an error rather than a warning.
-      if (layoutKind == xegpu::LayoutKind::Subgroup && anchorLayout &&
-          !anchorLayout.getEffectiveInstDataAsInt().empty())
-        markFailure(load, "The specified inst_data does not evenly divide the "
-                          "subgroup data of the load_nd layout.");
+      if (hasUserInstData(anchorLayout))
+        markFailure(load, describeInstDataMismatch(
+                              anchorLayout, consumerLayoutAttr, *numSgOrErr));
       else
         markWarning(load, "Failed to determine required layout for load_nd.");
       return;

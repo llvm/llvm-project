@@ -450,17 +450,20 @@ std::optional<DistributeLayoutAttr> completeBlockLoadLaneLayoutFromInstData(
 /// Sets up the anchor layout for a store_nd operation. StoreNd does not
 /// consider a consumer layout (it is a data sink), and picks its layout from
 /// uArch block parameters. `numSg` is only used for Subgroup-kind layouts.
-DistributeLayoutAttr setupStoreNdAnchorLayout(LayoutKind layoutKind,
-                                              VectorType vectorTy, int numSg,
-                                              const uArch::uArch *uArch);
+/// See setupLoadNdAnchorLayout for `lowLevelAnchorLayout`.
+DistributeLayoutAttr
+setupStoreNdAnchorLayout(LayoutKind layoutKind, VectorType vectorTy, int numSg,
+                         const uArch::uArch *uArch,
+                         DistributeLayoutAttr lowLevelAnchorLayout = nullptr);
 
 /// Sets up the anchor layout for a prefetch_nd operation. PrefetchNd has no
 /// value result and thus no consumer; it picks its layout from uArch block
 /// parameters. `numSg` is only used for Subgroup-kind layouts.
-DistributeLayoutAttr setupPrefetchNdAnchorLayout(LayoutKind layoutKind,
-                                                 TensorDescType tdescTy,
-                                                 int numSg,
-                                                 const uArch::uArch *uArch);
+/// See setupLoadNdAnchorLayout for `lowLevelAnchorLayout`.
+DistributeLayoutAttr setupPrefetchNdAnchorLayout(
+    LayoutKind layoutKind, TensorDescType tdescTy, int numSg,
+    const uArch::uArch *uArch,
+    DistributeLayoutAttr lowLevelAnchorLayout = nullptr);
 
 /// Sets up the anchor layout for a load_nd operation. LoadNd takes a
 /// (downstream) consumer layout and validates it against uArch constraints;
@@ -473,7 +476,8 @@ DistributeLayoutAttr setupPrefetchNdAnchorLayout(LayoutKind layoutKind,
 /// `layoutKind` level is used as is by propagation and never reaches here.
 /// For LayoutKind::Subgroup, the user's inst_data is kept on the consumer's
 /// sg_data, or on a grid chosen to fit it if there is no consumer; returns
-/// null if sg_data is not a multiple of it.
+/// null if sg_data is not a multiple of it, or if the user's order differs from
+/// the consumer's.
 DistributeLayoutAttr
 setupLoadNdAnchorLayout(LayoutKind layoutKind, VectorType vectorTy,
                         DistributeLayoutAttr consumerLayout, int numSg,

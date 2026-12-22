@@ -1105,3 +1105,118 @@ gpu.module @test {
     gpu.return
   }
 }
+
+// -----
+
+// A store_nd that specifies only inst_data keeps it on a grid chosen to fit it.
+// A load_nd with the same inst_data then follows the store's grid.
+gpu.module @test {
+  // CHECK-LABEL: gpu.func @load_store_same_inst_data
+  // CHECK: xegpu.load_nd {{.*}} <{layout = #xegpu.layout<sg_layout = [4, 2], sg_data = [16, 32], inst_data = [8, 32]>}>
+  // CHECK-NOT: xegpu.convert_layout
+  // CHECK: xegpu.store_nd {{.*}} <{layout = #xegpu.layout<sg_layout = [4, 2], sg_data = [16, 32], inst_data = [8, 32]>}>
+  gpu.func @load_store_same_inst_data(%src: memref<64x64xf16>, %dst: memref<64x64xf16>) kernel attributes {known_block_size = array<i32: 128, 1, 1>} {
+    %srcd = xegpu.create_nd_tdesc %src : memref<64x64xf16> -> !xegpu.tensor_desc<64x64xf16>
+    %dstd = xegpu.create_nd_tdesc %dst : memref<64x64xf16> -> !xegpu.tensor_desc<64x64xf16>
+    %v = xegpu.load_nd %srcd[0, 0] <{layout = #xegpu.layout<inst_data = [8, 32]>}>
+      : !xegpu.tensor_desc<64x64xf16> -> vector<64x64xf16>
+    xegpu.store_nd %v, %dstd[0, 0] <{layout = #xegpu.layout<inst_data = [8, 32]>}>
+      : vector<64x64xf16>, !xegpu.tensor_desc<64x64xf16>
+    gpu.return
+  }
+}
+
+// -----
+
+// A prefetch_nd that specifies only inst_data keeps it on a grid chosen to fit
+// it.
+gpu.module @test {
+  // CHECK-LABEL: gpu.func @prefetch_inst_data
+  // CHECK: xegpu.prefetch_nd {{.*}} <{layout = #xegpu.layout<sg_layout = [4, 2], sg_data = [16, 32], inst_data = [8, 32]>}>
+  gpu.func @prefetch_inst_data(%src: memref<64x64xf16>) kernel attributes {known_block_size = array<i32: 128, 1, 1>} {
+    %srcd = xegpu.create_nd_tdesc %src : memref<64x64xf16> -> !xegpu.tensor_desc<64x64xf16>
+    xegpu.prefetch_nd %srcd[0, 0] <{layout = #xegpu.layout<inst_data = [8, 32]>}> : !xegpu.tensor_desc<64x64xf16>
+    gpu.return
+  }
+}
+
+// -----
+
+// The loads of A and B follow the dpas grid, which broadcasts K: 16 subgroups
+// share the four [32, 32] blocks of each, so inst_data need not fit an even
+// split of the data.
+gpu.module @test {
+  // CHECK-LABEL: gpu.func @load_inst_data_dpas_broadcast_k
+  // CHECK: xegpu.load_nd {{.*}} <{layout = #xegpu.layout<sg_layout = [4, 4], sg_data = [32, 32], inst_data = [32, 32]>}> {{.*}} -> vector<128x32xf16>
+  // CHECK: xegpu.load_nd {{.*}} <{layout = #xegpu.layout<sg_layout = [4, 4], sg_data = [32, 32], inst_data = [32, 32]>}> {{.*}} -> vector<32x128xf16>
+  gpu.func @load_inst_data_dpas_broadcast_k(%a: memref<128x32xf16>, %b: memref<32x128xf16>, %c: memref<128x128xf32>) kernel attributes {known_block_size = array<i32: 256, 1, 1>} {
+    %ad = xegpu.create_nd_tdesc %a : memref<128x32xf16> -> !xegpu.tensor_desc<128x32xf16>
+    %bd = xegpu.create_nd_tdesc %b : memref<32x128xf16> -> !xegpu.tensor_desc<32x128xf16>
+    %cd = xegpu.create_nd_tdesc %c : memref<128x128xf32> -> !xegpu.tensor_desc<128x128xf32>
+    %av = xegpu.load_nd %ad[0, 0] <{layout = #xegpu.layout<inst_data = [32, 32]>}>
+      : !xegpu.tensor_desc<128x32xf16> -> vector<128x32xf16>
+    %bv = xegpu.load_nd %bd[0, 0] <{layout = #xegpu.layout<inst_data = [32, 32]>}>
+      : !xegpu.tensor_desc<32x128xf16> -> vector<32x128xf16>
+    %d = xegpu.dpas %av, %bv <{layout_cd = #xegpu.layout<sg_layout = [4, 4], sg_data = [32, 32]>}>
+      : vector<128x32xf16>, vector<32x128xf16> -> vector<128x128xf32>
+    xegpu.store_nd %d, %cd[0, 0] <{layout = #xegpu.layout<sg_layout = [4, 4], sg_data = [32, 32]>}>
+      : vector<128x128xf32>, !xegpu.tensor_desc<128x128xf32>
+    gpu.return
+  }
+}
+
+// -----
+
+// A user order equal to the consumer's, here its default [1, 0], is accepted.
+gpu.module @test {
+  // CHECK-LABEL: gpu.func @load_order_same_as_consumer
+  // CHECK: xegpu.load_nd {{.*}} <{layout = #xegpu.layout<sg_layout = [8, 1], sg_data = [8, 64], inst_data = [8, 16], lane_layout = [2, 8], lane_data = [1, 1]>}>
+  gpu.func @load_order_same_as_consumer(%src: memref<64x64xf16>, %dst: memref<64x64xf16>) kernel {
+    %srcd = xegpu.create_nd_tdesc %src : memref<64x64xf16> -> !xegpu.tensor_desc<64x64xf16>
+    %dstd = xegpu.create_nd_tdesc %dst : memref<64x64xf16> -> !xegpu.tensor_desc<64x64xf16>
+    %v = xegpu.load_nd %srcd[0, 0] <{layout = #xegpu.layout<inst_data = [8, 16], lane_layout = [2, 8], lane_data = [1, 1], order = [1, 0]>}>
+      : !xegpu.tensor_desc<64x64xf16> -> vector<64x64xf16>
+    xegpu.store_nd %v, %dstd[0, 0] <{layout = #xegpu.layout<sg_layout = [8, 1], sg_data = [8, 64]>}>
+      : vector<64x64xf16>, !xegpu.tensor_desc<64x64xf16>
+    gpu.return
+  }
+}
+
+// -----
+
+// The consumer's lane fields are for its own inst_data, so a load_nd with
+// another inst_data does not take them.
+gpu.module @test {
+  // CHECK-LABEL: gpu.func @load_inst_data_drops_consumer_lanes
+  // CHECK: xegpu.load_nd {{.*}} <{layout = #xegpu.layout<sg_layout = [4, 2], sg_data = [16, 32], inst_data = [8, 32]>}>
+  gpu.func @load_inst_data_drops_consumer_lanes(%src: memref<64x64xf16>, %dst: memref<64x64xf16>) kernel {
+    %srcd = xegpu.create_nd_tdesc %src : memref<64x64xf16> -> !xegpu.tensor_desc<64x64xf16>
+    %dstd = xegpu.create_nd_tdesc %dst : memref<64x64xf16> -> !xegpu.tensor_desc<64x64xf16>
+    %v = xegpu.load_nd %srcd[0, 0] <{layout = #xegpu.layout<inst_data = [8, 32]>}>
+      : !xegpu.tensor_desc<64x64xf16> -> vector<64x64xf16>
+    xegpu.store_nd %v, %dstd[0, 0] <{layout = #xegpu.layout<sg_layout = [4, 2], sg_data = [16, 32], inst_data = [8, 16], lane_layout = [1, 16], lane_data = [1, 1]>}>
+      : vector<64x64xf16>, !xegpu.tensor_desc<64x64xf16>
+    gpu.return
+  }
+}
+
+// -----
+
+// If the consumer's layout is a slice, the load_nd keeps both the slice and the
+// user's inst_data; the sliced dim gets a unit inst_data.
+gpu.module @test {
+  // CHECK-LABEL: gpu.func @load_inst_data_sliced_consumer
+  // CHECK: xegpu.load_nd
+  // CHECK-SAME: layout = #xegpu.slice<#xegpu.layout<sg_layout = [1, 1, 4, 1], sg_data = [64, 1, 1, 64], inst_data = [1, 1, 1, 16], order = [3, 1, 0, 2]>, dims = [0]>
+  gpu.func @load_inst_data_sliced_consumer(%metadata: memref<1x1x64xf16>, %output: memref<64x64xf16>) kernel attributes {intel_reqd_sub_group_size = 16 : i32, known_block_size = array<i32: 64, 1, 1>} {
+    %desc = xegpu.create_nd_tdesc %metadata : memref<1x1x64xf16> -> !xegpu.tensor_desc<1x1x64xf16, #xegpu.block_tdesc_attr<boundary_check = false>>
+    %loaded = xegpu.load_nd %desc[0, 0, 0] <{layout = #xegpu.layout<inst_data = [1, 1, 16]>}> : !xegpu.tensor_desc<1x1x64xf16, #xegpu.block_tdesc_attr<boundary_check = false>> -> vector<1x1x64xf16>
+    %transposed = vector.transpose %loaded, [0, 2, 1] : vector<1x1x64xf16> to vector<1x64x1xf16>
+    %broadcast = vector.broadcast %transposed : vector<1x64x1xf16> to vector<64x1x64x1xf16>
+    %permuted = vector.transpose %broadcast, [1, 2, 3, 0] : vector<64x1x64x1xf16> to vector<1x64x1x64xf16>
+    %tile = vector.shape_cast %permuted : vector<1x64x1x64xf16> to vector<64x64xf16>
+    %out_desc = xegpu.create_nd_tdesc %output : memref<64x64xf16> -> !xegpu.tensor_desc<64x64xf16>
+    xegpu.store_nd %tile, %out_desc[0, 0] <{layout = #xegpu.layout<sg_layout = [1, 4], sg_data = [64, 64], order = [0, 1]>}> : vector<64x64xf16>, !xegpu.tensor_desc<64x64xf16>
+    gpu.return
+  }
+}
