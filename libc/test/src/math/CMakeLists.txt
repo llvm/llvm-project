@@ -2345,6 +2345,23 @@ add_fp_unittest(
 )
 
 add_fp_unittest(
+  hypotf80_test
+  NEED_MPFR
+  SUITE
+    libc-math-tests
+  SRCS
+    hypotf80_test.cpp
+  HDRS
+    HypotTest.h
+  DEPENDS
+    libc.src.math.hypotf80
+    libc.src.__support.FPUtil.float80
+    libc.src.__support.FPUtil.fp_bits
+    libc.src.__support.macros.properties.types
+    libc.src.__support.math.hypotf80_integer_eval
+)
+
+add_fp_unittest(
   nextafter_test
   SUITE
     libc-math-tests

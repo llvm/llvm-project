@@ -323,6 +323,7 @@ else()
       libc.src.__support.math.hypotf
       libc.src.__support.math.hypotbf16
       libc.src.__support.math.hypotf16
+      libc.src.__support.math.hypotf80
       libc.src.__support.math.ilogb
       libc.src.__support.math.ilogbbf16
       libc.src.__support.math.ilogbf
@@ -737,6 +738,7 @@ else()
       libc.src.__support.math.getpayloadf128
       libc.src.__support.math.getpayloadf16
       libc.src.__support.math.getpayloadl
+      libc.src.__support.math.hypotf80
       libc.src.__support.math.iscanonical
       libc.src.__support.math.iscanonicalbf16
       libc.src.__support.math.iscanonicalf

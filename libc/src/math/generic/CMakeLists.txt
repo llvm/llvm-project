@@ -3073,6 +3073,20 @@ add_entrypoint_object(
 )
 
 add_entrypoint_object(
+  hypotf80
+  SRCS
+    hypotf80.cpp
+  HDRS
+    ../hypotf80.h
+  DEPENDS
+    libc.src.__support.CPP.bit
+    libc.src.__support.FPUtil.float80
+    libc.src.__support.common
+    libc.src.__support.macros.config
+    libc.src.__support.math.hypotf80
+)
+
+add_entrypoint_object(
   fdim
   SRCS
     fdim.cpp
