@@ -63,8 +63,8 @@ struct VOPDMatchInfo {
 /// Check whether FirstMI and SecondMI can be
 /// combined into a VOPD instruction.  Returns the match info (X/Y assignment
 /// and encoding variant) on success, or std::nullopt if they cannot be paired.
-/// \p NumVGPRs is the number of VGPRs the function reports, which the wave
-/// running it owns at least. Only the VOPD3 OPY source hazard reads it.
+/// \p NumVGPRs is how many VGPRs a wave running the function owns at least.
+/// Only the VOPD3 OPY source hazard reads it.
 std::optional<VOPDMatchInfo> tryMatchVOPDPair(const SIInstrInfo &TII,
                                               MachineInstr &FirstMI,
                                               MachineInstr &SecondMI,

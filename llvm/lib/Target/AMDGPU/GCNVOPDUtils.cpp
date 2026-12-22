@@ -125,11 +125,11 @@ static bool canMapVOP3PToVOPD(const SIInstrInfo &TII, const MachineInstr &MI,
 // back the wrong value if it is the last VGPR the wave owns.
 // A wave always owns a whole number of VGPR allocation granules, so only a
 // register just below a granule boundary can be the last one. The wave also
-// owns at least the NumVGPRs VGPRs this function reports, so a source with a
-// reported VGPR above it cannot be the last one either.
+// owns the NumVGPRs VGPRs this function needs allocated, so a source below the
+// highest of them cannot be the last one either.
 // The number of VGPRs the wave is actually given is not available until the
-// assembler has seen the whole module, but it can only be at least this
-// function's own count, so this is conservatively correct.
+// assembler has seen the whole module, but it is at least NumVGPRs, so this is
+// conservatively correct.
 static bool isVOPD3F64OPYSrcHazard(const SIInstrInfo &TII,
                                    const MachineInstr &MIX,
                                    const MachineInstr &MIY, unsigned NumVGPRs) {
@@ -472,9 +472,11 @@ std::optional<VOPDMatchInfo> llvm::tryMatchVOPDPair(const SIInstrInfo &TII,
                                                     unsigned NumVGPRs) {
   const GCNSubtarget &ST = TII.getSubtarget();
   unsigned EncodingFamily = AMDGPU::getVOPDEncodingFamily(ST);
-  if (std::optional<VOPDMatchInfo> Match = tryMatchVOPDPairVariant(
-          TII, EncodingFamily, FirstMI, SecondMI, /*IsVOPD3=*/false, NumVGPRs))
+  if (std::optional<VOPDMatchInfo> Match =
+          tryMatchVOPDPairVariant(TII, EncodingFamily, FirstMI, SecondMI,
+                                  /*IsVOPD3=*/false, NumVGPRs)) {
     return Match;
+  }
   if (ST.hasVOPD3())
     return tryMatchVOPDPairVariant(TII, EncodingFamily, FirstMI, SecondMI,
                                    /*IsVOPD3=*/true, NumVGPRs);
@@ -484,7 +486,7 @@ std::optional<VOPDMatchInfo> llvm::tryMatchVOPDPair(const SIInstrInfo &TII,
 unsigned llvm::getNumVGPRsForVOPDPairing(const MachineFunction &MF) {
   const GCNSubtarget &ST = MF.getSubtarget<GCNSubtarget>();
   return ST.hasVOPD3F64OPYSrcHazard()
-             ? ST.getRegisterInfo()->getNumReportedVGPRs(MF)
+             ? ST.getRegisterInfo()->getNumAllocatedVGPRsRequired(MF)
              : 0;
 }
 
@@ -642,8 +644,9 @@ struct VOPDPairingMutation : ScheduleDAGMutation {
          ++ISUI, ++IIdx) {
       const MachineInstr *IMI = ISUI->getInstr();
       if (shouldScheduleVOPDAdjacent(TII, nullptr, *IMI, *NumVGPRs) &&
-          hasLessThanNumFused(*ISUI, 2))
+          hasLessThanNumFused(*ISUI, 2)) {
         VOPDCapable[IIdx] = true;
+      }
     }
 
     IIdx = 0;
