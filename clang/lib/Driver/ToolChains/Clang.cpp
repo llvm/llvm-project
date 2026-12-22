@@ -7330,6 +7330,10 @@ void Clang::ConstructJob(Compilation &C, const JobAction &JA,
                        options::OPT_fno_openmp_optimistic_collapse,
                        /*Default=*/false))
         CmdArgs.push_back("-fopenmp-optimistic-collapse");
+      if (Args.hasFlag(options::OPT_fopenmp_default_none,
+                       options::OPT_fno_openmp_default_none,
+                       /*Default=*/false))
+        CmdArgs.push_back("-fopenmp-default-none");
 
       // When in OpenMP offloading mode with NVPTX target, forward
       // cuda-mode flag

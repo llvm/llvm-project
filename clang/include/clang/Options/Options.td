@@ -4328,13 +4328,14 @@ def fopenmp_use_tls : Flag<["-"], "fopenmp-use-tls">, Group<f_Group>,
   Flags<[NoArgumentUnused, HelpHidden]>;
 def fnoopenmp_use_tls : Flag<["-"], "fnoopenmp-use-tls">, Group<f_Group>,
   Flags<[NoArgumentUnused, HelpHidden]>, Visibility<[ClangOption, CC1Option]>;
-// TODO: -fopenmp-default-none would be equally useful for Clang.
 def fopenmp_default_none : Flag<["-"], "fopenmp-default-none">,
-  Group<f_Group>, Visibility<[FlangOption, FC1Option]>,
+  Group<f_Group>,
+  Visibility<[ClangOption, CC1Option, FlangOption, FC1Option]>,
   HelpText<"Behave as if DEFAULT(NONE) was specified on all OpenMP "
-           "directives that allow the DEFAULT clause">;
+           "directives that allow the DEFAULT clause">,
+  MarshallingInfoFlag<LangOpts<"OpenMPDefaultNone">>;
 def fno_openmp_default_none : Flag<["-"], "fno-openmp-default-none">,
-  Group<f_Group>, Visibility<[FlangOption, FC1Option]>,
+  Group<f_Group>, Visibility<[ClangOption, FlangOption, FC1Option]>,
   HelpText<"Do not add an implicit DEFAULT(NONE) to OpenMP directives "
            "(default)">;
 def fopenmp_targets_EQ : CommaJoined<["-"], "fopenmp-targets=">, Alias<offload_targets_EQ>,
