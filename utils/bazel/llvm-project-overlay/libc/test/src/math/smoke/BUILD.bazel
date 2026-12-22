@@ -1562,6 +1562,10 @@ math_test(
 math_test(
     name = "hypot",
     hdrs = ["HypotTest.h"],
+    deps = [
+        "//libc/src/__support/math:hypot_double_eval",
+        "//libc/src/__support/math:hypot_integer_eval",
+    ],
 )
 
 math_test(

@@ -4155,7 +4155,10 @@ add_fp_unittest(
     libc.src.math.hypot
     libc.src.__support.FPUtil.fenv_impl
     libc.src.__support.FPUtil.fp_bits
+    libc.src.__support.macros.optimization
     libc.src.__support.macros.properties.architectures
+    libc.src.__support.math.hypot_double_eval
+    libc.src.__support.math.hypot_integer_eval
 )
 
 add_fp_unittest(

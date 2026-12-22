@@ -4918,9 +4918,9 @@ add_header_library(
 )
 
 add_header_library(
-  hypot
+  hypot_double_eval
   HDRS
-    hypot.h
+    hypot_double_eval.h
   DEPENDS
     libc.hdr.fenv_macros
     libc.hdr.stdint_proxy
@@ -4933,6 +4933,29 @@ add_header_library(
     libc.src.__support.macros.attributes
     libc.src.__support.macros.config
     libc.src.__support.macros.optimization
+)
+
+add_header_library(
+  hypot_integer_eval
+  HDRS
+    hypot_integer_eval.h
+  DEPENDS
+    libc.src.__support.FPUtil.hypot
+    libc.src.__support.macros.attributes
+    libc.src.__support.macros.config
+)
+
+add_header_library(
+  hypot
+  HDRS
+    hypot.h
+  DEPENDS
+    .hypot_double_eval
+    .hypot_integer_eval
+    libc.src.__support.common
+    libc.src.__support.macros.config
+    libc.src.__support.macros.optimization
+    libc.src.__support.macros.properties.cpu_features
 )
 
 add_header_library(
