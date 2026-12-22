@@ -1,4 +1,6 @@
-# RUN: llc -mtriple=powerpc64le -run-pass=localstackalloc -o - %s | FileCheck %s
+# RUN: llc -mtriple=powerpc64le -run-pass=localstackalloc -o - %s | FileCheck %s --check-prefixes=CHECK,PPC64
+# RUN: llc -mtriple=powerpc64-ibm-aix -run-pass=localstackalloc -o - %s | FileCheck %s --check-prefixes=CHECK,PPC64
+# RUN: llc -mtriple=powerpc-ibm-aix -run-pass=localstackalloc -o - %s | FileCheck %s --check-prefixes=CHECK,PPC32
 
 # LocalStackSlotAllocation inserts the frame base register at the start of the
 # entry block. It must take the DebugLoc of the first non-debug instruction
@@ -8,7 +10,8 @@
 
 # CHECK-LABEL: name: use_frame_base_reg
 # CHECK:       bb.0:
-# CHECK-NEXT:  = ADDI8 %stack.1, 0, debug-location !DILocation(line: 4,
+# PPC64-NEXT:  = ADDI8 %stack.1, 0, debug-location !DILocation(line: 4,
+# PPC32-NEXT:  = ADDI %stack.1, 0, debug-location !DILocation(line: 4,
 # CHECK-NEXT:  DBG_VALUE 7
 
 --- |
