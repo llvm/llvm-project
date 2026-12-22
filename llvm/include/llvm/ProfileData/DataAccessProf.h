@@ -236,6 +236,11 @@ private:
   /// A helper function to compute a storage index for \p SymbolID.
   uint64_t getEncodedIndex(const SymbolHandleRef SymbolID) const;
 
+  /// If `StrToIndexMap` has an entry keyed by \p Str, returns the entry.
+  /// Otherwise, creates an owned copy of \p Str, appends it to `Strings`, adds
+  /// a map entry for it, and returns the entry.
+  std::pair<StringRef, uint64_t> saveStringToMap(StringRef Str);
+
   // Keeps owned copies of the input strings.
   // NOTE: Keep `Saver` initialized before other class members that reference
   // its string copies and destructed after they are destructed.

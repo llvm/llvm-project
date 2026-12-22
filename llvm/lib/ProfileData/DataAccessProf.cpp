@@ -13,14 +13,9 @@
 namespace llvm {
 namespace memprof {
 
-// If `Map` has an entry keyed by `Str`, returns the entry. Otherwise,
-// creates an owned copy of `Str`, appends it to `Strings`, adds a map entry
-// for it, and returns the entry.
-static std::pair<StringRef, uint64_t>
-saveStringToMap(llvm::DenseMap<StringRef, uint64_t> &Map,
-                llvm::SmallVectorImpl<StringRef> &Strings,
-                llvm::UniqueStringSaver &Saver, StringRef Str) {
-  auto [Iter, Inserted] = Map.try_emplace(Str, Strings.size());
+std::pair<StringRef, uint64_t>
+DataAccessProfData::saveStringToMap(StringRef Str) {
+  auto [Iter, Inserted] = StrToIndexMap.try_emplace(Str, Strings.size());
   if (Inserted) {
     // Replace the key with an owned copy. Safe because the saved StringRef has
     // identical contents, hash, and equality.
@@ -81,8 +76,7 @@ Error DataAccessProfData::setDataAccessProfile(SymbolHandleRef Symbol,
     auto CanonicalName = getCanonicalName(std::get<StringRef>(Symbol));
     if (!CanonicalName)
       return CanonicalName.takeError();
-    std::tie(Key, RecordID) =
-        saveStringToMap(StrToIndexMap, Strings, Saver, *CanonicalName);
+    std::tie(Key, RecordID) = saveStringToMap(*CanonicalName);
   }
 
   auto [Iter, Inserted] =
@@ -105,9 +99,7 @@ Error DataAccessProfData::setDataAccessProfile(
   auto &Record = Records.back().second;
   for (const auto &Location : Locations)
     Record.Locations.push_back(
-        {saveStringToMap(StrToIndexMap, Strings, Saver, Location.FileName)
-             .first,
-         Location.Line});
+        {saveStringToMap(Location.FileName).first, Location.Line});
 
   return Error::success();
 }
@@ -121,8 +113,7 @@ Error DataAccessProfData::addKnownSymbolWithoutSamples(
   auto CanonicalName = getCanonicalName(std::get<StringRef>(SymbolID));
   if (!CanonicalName)
     return CanonicalName.takeError();
-  KnownColdSymbols.insert(
-      saveStringToMap(StrToIndexMap, Strings, Saver, *CanonicalName).first);
+  KnownColdSymbols.insert(saveStringToMap(*CanonicalName).first);
   return Error::success();
 }
 
@@ -140,8 +131,7 @@ void DataAccessProfData::merge(const DataAccessProfData &Other,
       KnownColdHashes.remove(RecordID);
     } else {
       StringRef CanonicalName = std::get<StringRef>(SymHandleRef);
-      std::tie(Key, RecordID) =
-          saveStringToMap(StrToIndexMap, Strings, Saver, CanonicalName);
+      std::tie(Key, RecordID) = saveStringToMap(CanonicalName);
       // Other has samples for this symbol, so it is no longer known-cold.
       KnownColdSymbols.remove(CanonicalName);
     }
@@ -153,9 +143,8 @@ void DataAccessProfData::merge(const DataAccessProfData &Other,
                                                Record.AccessCount);
 
     for (const internal::SourceLocationRef &Loc : RecordRef.Locations) {
-      internal::SourceLocationRef SavedLoc(
-          saveStringToMap(StrToIndexMap, Strings, Saver, Loc.FileName).first,
-          Loc.Line);
+      internal::SourceLocationRef SavedLoc(saveStringToMap(Loc.FileName).first,
+                                           Loc.Line);
       if (!llvm::is_contained(Record.Locations, SavedLoc))
         Record.Locations.push_back(SavedLoc);
     }
@@ -163,8 +152,7 @@ void DataAccessProfData::merge(const DataAccessProfData &Other,
 
   for (StringRef ColdSym : Other.getKnownColdSymbols()) {
     if (!Records.contains(ColdSym))
-      KnownColdSymbols.insert(
-          saveStringToMap(StrToIndexMap, Strings, Saver, ColdSym).first);
+      KnownColdSymbols.insert(saveStringToMap(ColdSym).first);
   }
 
   for (uint64_t ColdHash : Other.getKnownColdHashes()) {
