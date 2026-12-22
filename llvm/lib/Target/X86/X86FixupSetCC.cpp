@@ -95,10 +95,16 @@ static unsigned getWideLogicOpcode(unsigned Opcode) {
   switch (Opcode) {
   case X86::AND8rr:
     return X86::AND32rr;
+  case X86::AND8rr_ND:
+    return X86::AND32rr_ND;
   case X86::OR8rr:
     return X86::OR32rr;
+  case X86::OR8rr_ND:
+    return X86::OR32rr_ND;
   case X86::XOR8rr:
     return X86::XOR32rr;
+  case X86::XOR8rr_ND:
+    return X86::XOR32rr_ND;
   default:
     return 0;
   }
@@ -145,14 +151,11 @@ static bool collectSetCCLogicTree(const MachineOperand &MO,
 /// All operands are 0 or 1, so widening preserves EFLAGS, even when the
 /// flags have other users.
 ///
-/// \p SetCCFlagsDef records the flags producer of each setcc. An earlier
-/// tree may have been widened since the setcc was visited, so look up
-/// replaced flags producers in \p Replaced.
+/// \p SetCCFlagsDef records the flags producer of each setcc.
 static bool widenSetCCLogicZExt(
     MachineInstr &ZExt, const X86Subtarget &ST,
     const DenseMap<MachineInstr *, MachineInstr *> &SetCCFlagsDef,
-    DenseMap<MachineInstr *, MachineInstr *> &Replaced,
-    MachineInstr *&FlagsDefMI, SmallVectorImpl<MachineInstr *> &ToErase) {
+    SmallVectorImpl<MachineInstr *> &ToErase) {
   MachineBasicBlock &MBB = *ZExt.getParent();
   MachineFunction &MF = *MBB.getParent();
   MachineRegisterInfo &MRI = MF.getRegInfo();
@@ -177,14 +180,8 @@ static bool widenSetCCLogicZExt(
   auto NeedsZeroIdiom = [&](const MachineInstr *SetCC) {
     return !UseSetZUCC && SetCC->getOpcode() == X86::SETCCr;
   };
-  auto GetFlagsDef = [&](MachineInstr *SetCC) {
-    MachineInstr *FlagsDef = SetCCFlagsDef.lookup(SetCC);
-    if (MachineInstr *NewMI = Replaced.lookup(FlagsDef))
-      return NewMI;
-    return FlagsDef;
-  };
   for (MachineInstr *SetCC : SetCCs) {
-    MachineInstr *FlagsDef = GetFlagsDef(SetCC);
+    MachineInstr *FlagsDef = SetCCFlagsDef.lookup(SetCC);
     if (NeedsZeroIdiom(SetCC) &&
         (!FlagsDef || FlagsDef->readsRegister(X86::EFLAGS, TRI)))
       return false;
@@ -197,7 +194,7 @@ static bool widenSetCCLogicZExt(
   for (MachineInstr *SetCC : SetCCs) {
     Register ZeroReg = MRI.createVirtualRegister(RC);
     if (NeedsZeroIdiom(SetCC)) {
-      BuildMI(MBB, GetFlagsDef(SetCC), SetCC->getDebugLoc(),
+      BuildMI(MBB, SetCCFlagsDef.lookup(SetCC), SetCC->getDebugLoc(),
               TII->get(X86::MOV32r0), ZeroReg)
           .setOperandDead(1);
     } else {
@@ -220,36 +217,27 @@ static bool widenSetCCLogicZExt(
     Register WideReg = MI == Root
                            ? Dst.getReg()
                            : MRI.createVirtualRegister(&X86::GR32RegClass);
-    MachineInstr *NewMI =
-        BuildMI(MBB, MI, MI->getDebugLoc(),
-                TII->get(getWideLogicOpcode(MI->getOpcode())), WideReg)
-            .addReg(WideRegs[MI->getOperand(1).getReg()])
-            .addReg(WideRegs[MI->getOperand(2).getReg()]);
-    if (MI->registerDefIsDead(X86::EFLAGS, TRI))
-      NewMI->addRegisterDead(X86::EFLAGS, TRI);
     WideRegs[Reg] = WideReg;
 
-    // A later setcc may read the flags of the replaced instruction.
-    Replaced[MI] = NewMI;
-    if (FlagsDefMI == MI)
-      FlagsDefMI = NewMI;
-
     // Debug users of the byte result need the low byte of the widened result.
-    if (unsigned InstrNum = MI->peekDebugInstrNum())
-      MF.makeDebugValueSubstitution(
-          {InstrNum, 0}, {NewMI->getDebugInstrNum(), 0}, X86::sub_8bit);
     for (MachineOperand &MO : make_early_inc_range(MRI.reg_operands(Reg)))
       if (MO.isDebug()) {
         MO.setReg(WideReg);
         MO.setSubReg(X86::sub_8bit);
       }
-    if (MI == Root)
-      if (unsigned InstrNum = ZExt.peekDebugInstrNum())
-        MF.makeDebugValueSubstitution({InstrNum, 0},
-                                      {NewMI->getDebugInstrNum(), 0});
+    if (unsigned InstrNum = MI->peekDebugInstrNum()) {
+      MI->dropDebugNumber();
+      MF.makeDebugValueSubstitution({InstrNum, 0}, {MI->getDebugInstrNum(), 0},
+                                    X86::sub_8bit);
+    }
 
-    ToErase.push_back(MI);
+    MI->setDesc(TII->get(getWideLogicOpcode(MI->getOpcode())));
+    MI->getOperand(0).setReg(WideReg);
+    for (unsigned I : {1, 2})
+      MI->getOperand(I).setReg(WideRegs[MI->getOperand(I).getReg()]);
   }
+  if (unsigned InstrNum = ZExt.peekDebugInstrNum())
+    MF.makeDebugValueSubstitution({InstrNum, 0}, {Root->getDebugInstrNum(), 0});
   ToErase.push_back(&ZExt);
   return true;
 }
@@ -266,15 +254,15 @@ static bool fixupSetCC(MachineFunction &MF) {
 
   for (auto &MBB : MF) {
     MachineInstr *FlagsDefMI = nullptr;
-    DenseMap<MachineInstr *, MachineInstr *> SetCCFlagsDef, Replaced;
+    DenseMap<MachineInstr *, MachineInstr *> SetCCFlagsDef;
     for (auto &MI : MBB) {
       // Remember the most recent preceding eflags defining instruction.
       if (MI.definesRegister(X86::EFLAGS, /*TRI=*/nullptr))
         FlagsDefMI = &MI;
 
       if (MI.getOpcode() == X86::MOVZX32rr8) {
-        if (!OptForSize && widenSetCCLogicZExt(MI, *ST, SetCCFlagsDef, Replaced,
-                                               FlagsDefMI, ToErase)) {
+        if (!OptForSize &&
+            widenSetCCLogicZExt(MI, *ST, SetCCFlagsDef, ToErase)) {
           ++NumWidenedLogicZexts;
           Changed = true;
         }
