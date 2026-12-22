@@ -18,7 +18,6 @@
 #include "llvm/IR/GlobalAlias.h"
 #include "llvm/Support/Casting.h"
 #include "llvm/Support/Debug.h"
-#include <algorithm>
 #include <cstdint>
 
 using namespace llvm;
@@ -27,15 +26,8 @@ using namespace llvm;
 // be narrower than the pointer (e.g. CHERI capabilities). Doing the fixed
 // offset arithmetic at that width lets two offsets that differ by a multiple of
 // 2^Bits compare equal.
-//
-// A memory operand without pointer info gets address space 0, whose index can
-// be wider than the actual address. For example, the variable-index load in
-// SelectionDAGLegalize::ExpandExtractFromVectorThroughStack accesses the stack,
-// which may be in another address space. So never use more bits than Ptr has.
-static unsigned getOffsetBits(SDValue Ptr, unsigned AS,
-                              const SelectionDAG &DAG) {
-  return std::min<uint64_t>(DAG.getDataLayout().getIndexSizeInBits(AS),
-                            Ptr.getScalarValueSizeInBits());
+static unsigned getOffsetBits(unsigned AS, const SelectionDAG &DAG) {
+  return DAG.getDataLayout().getIndexSizeInBits(AS);
 }
 
 bool BaseIndexOffset::equalBaseIndex(const BaseIndexOffset &Other,
@@ -240,7 +232,7 @@ bool BaseIndexOffset::contains(const SelectionDAG &DAG, int64_t BitSize,
 static BaseIndexOffset matchLSNode(const LSBaseSDNode *N,
                                    const SelectionDAG &DAG) {
   SDValue Ptr = N->getBasePtr();
-  unsigned Bits = getOffsetBits(Ptr, N->getAddressSpace(), DAG);
+  unsigned Bits = getOffsetBits(N->getAddressSpace(), DAG);
 
   // (((B + I*M) + c)) + c ...
   SDValue Base = DAG.getTargetLoweringInfo().unwrapAddress(Ptr);
@@ -264,12 +256,12 @@ static BaseIndexOffset matchLSNode(const LSBaseSDNode *N,
     if (auto *C = dyn_cast<ConstantSDNode>(N->getOffset()))
       FixedOffset += GetConstant(C);
     else // If unknown, give up now.
-      return BaseIndexOffset(SDValue(), SDValue(), 0, false);
+      return BaseIndexOffset();
   } else if (N->getAddressingMode() == ISD::PRE_DEC) {
     if (auto *C = dyn_cast<ConstantSDNode>(N->getOffset()))
       FixedOffset -= GetConstant(C);
     else // If unknown, give up now.
-      return BaseIndexOffset(SDValue(), SDValue(), 0, false);
+      return BaseIndexOffset();
   }
 
   // Consume fixed and scalable offsets, including ORs that act as adds.
@@ -362,8 +354,7 @@ BaseIndexOffset BaseIndexOffset::match(const SDNode *N,
   if (const auto *LN = dyn_cast<LifetimeSDNode>(N)) {
     SDValue Ptr = LN->getOperand(1);
     unsigned AS = DAG.getDataLayout().getAllocaAddrSpace();
-    return BaseIndexOffset(Ptr, SDValue(), 0, false,
-                           getOffsetBits(Ptr, AS, DAG));
+    return BaseIndexOffset(Ptr, SDValue(), 0, false, getOffsetBits(AS, DAG));
   }
   return BaseIndexOffset();
 }
