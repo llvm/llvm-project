@@ -8,16 +8,24 @@
 //
 // This file defines the TableGen-based macro fusion classes.
 
-// IsFirst selects which instruction owns the operand.
+// IsFirst selects which instruction owns the operand. Named references
+// require the same single-slot layout for all opcodes matched on that side.
 class FusionOperand<bit isFirst> {
   bit IsFirst = isFirst;
   int Index = ?;
+  string Name = ?;
 }
 class FirstOp<int index> : FusionOperand<true> {
   let Index = index;
 }
 class SecondOp<int index> : FusionOperand<false> {
   let Index = index;
+}
+class FirstNamedOp<string name> : FusionOperand<true> {
+  let Name = name;
+}
+class SecondNamedOp<string name> : FusionOperand<false> {
+  let Name = name;
 }
 
 class FusionPredicate;

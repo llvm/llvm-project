@@ -197,8 +197,8 @@ def : RISCVSimpleFusionFor<TuneFusionMulAdd,
 def : FusionFor<TuneFusionAddMem,
                 CheckOpcode<[ADD]>,
                 CheckAll<[CheckOpcode<LoadStore>, CheckImmOperand<2, 0>]>,
-                [DifferentReg<FirstOp<0>, FirstOp<1>>,
-                 DifferentReg<FirstOp<0>, FirstOp<2>>,
+                [DifferentReg<FirstNamedOp<"rd">, FirstNamedOp<"rs1">>,
+                 DifferentReg<FirstNamedOp<"rd">, FirstNamedOp<"rs2">>,
                  TieReg<0, 1>]>;
 
 // Fuse shift left followed by shift right for bit extraction:

@@ -48,12 +48,15 @@
 
 #include "Common/CodeGenTarget.h"
 #include "Common/PredicateExpander.h"
+#include "llvm/ADT/STLExtras.h"
+#include "llvm/ADT/SmallVector.h"
 #include "llvm/TableGen/CodeGenHelpers.h"
 #include "llvm/TableGen/Error.h"
 #include "llvm/TableGen/Record.h"
 #include "llvm/TableGen/TableGenBackend.h"
 #include <limits>
 #include <optional>
+#include <utility>
 
 using namespace llvm;
 
@@ -73,6 +76,45 @@ void emitMCInstPredicate(const Record *Predicate, StringRef MI,
   OS.indent(Indent) << "}\n";
 }
 
+// Return a bound on the possible opcodes. An empty set means the predicate
+// cannot match. std::nullopt means there is no known bound.
+std::optional<SmallVector<const Record *>>
+getMatchingOpcodes(const Record *Predicate) {
+  if (Predicate->isSubClassOf("CheckOpcode")) {
+    auto Opcodes = Predicate->getValueAsListOfDefs("ValidOpcodes");
+    return SmallVector<const Record *>(Opcodes.begin(), Opcodes.end());
+  }
+  if (Predicate->isSubClassOf("MCFalse"))
+    return SmallVector<const Record *>();
+
+  if (Predicate->isSubClassOf("CheckAll")) {
+    std::optional<SmallVector<const Record *>> Opcodes;
+    for (const Record *Child : Predicate->getValueAsListOfDefs("Predicates")) {
+      auto ChildOpcodes = getMatchingOpcodes(Child);
+      if (!ChildOpcodes)
+        continue;
+      if (Opcodes)
+        llvm::erase_if(*Opcodes, [&](const Record *Opcode) {
+          return !llvm::is_contained(*ChildOpcodes, Opcode);
+        });
+      else
+        Opcodes = std::move(ChildOpcodes);
+    }
+    return Opcodes;
+  }
+  if (Predicate->isSubClassOf("CheckAny")) {
+    SmallVector<const Record *> Opcodes;
+    for (const Record *Child : Predicate->getValueAsListOfDefs("Predicates")) {
+      auto ChildOpcodes = getMatchingOpcodes(Child);
+      if (!ChildOpcodes)
+        return std::nullopt;
+      Opcodes.append(*ChildOpcodes);
+    }
+    return Opcodes;
+  }
+  return std::nullopt;
+}
+
 class FusionPredicateEmitter {
   enum class Side { First, Second };
   struct OperandRef {
@@ -84,6 +126,8 @@ class FusionPredicateEmitter {
     }
   };
 
+  const CodeGenTarget &Target;
+  const Record *Fusion;
   PredicateExpander &PE;
   raw_ostream &OS;
 
@@ -98,8 +142,9 @@ class FusionPredicateEmitter {
   void emitCommute(const Record *Predicate, unsigned Indent);
 
 public:
-  FusionPredicateEmitter(PredicateExpander &PE, raw_ostream &OS)
-      : PE(PE), OS(OS) {}
+  FusionPredicateEmitter(const CodeGenTarget &Target, const Record *Fusion,
+                         PredicateExpander &PE, raw_ostream &OS)
+      : Target(Target), Fusion(Fusion), PE(PE), OS(OS) {}
 
   void emitPredicates(ArrayRef<const Record *> Predicates, unsigned Indent = 2,
                       std::optional<Side> CommuteSide = std::nullopt);
@@ -117,7 +162,45 @@ FusionPredicateEmitter::getOperand(const Record *Operand) const {
   Side InstSide =
       Operand->getValueAsBit("IsFirst") ? Side::First : Side::Second;
 
-  return {InstSide, getFusionOperandIndex(Operand, "Index")};
+  bool HasIndex = !Operand->isValueUnset("Index");
+  bool HasName = !Operand->isValueUnset("Name");
+  if (HasIndex == HasName)
+    PrintFatalError(Operand->getLoc(),
+                    "expected one fusion operand index or name");
+  if (HasIndex)
+    return {InstSide, getFusionOperandIndex(Operand, "Index")};
+
+  StringRef Name = Operand->getValueAsString("Name");
+  if (Name.empty())
+    PrintFatalError(Operand->getLoc(), "empty fusion operand name");
+  auto Opcodes = getMatchingOpcodes(Fusion->getValueAsDef(
+      InstSide == Side::First ? "FirstPred" : "SecondPred"));
+  if (!Opcodes)
+    PrintFatalError(Operand->getLoc(),
+                    "named fusion operand requires a bounded opcode set");
+  if (Opcodes->empty())
+    PrintFatalError(Operand->getLoc(),
+                    "named fusion operand requires a non-empty opcode set");
+
+  std::optional<unsigned> Index;
+  for (const Record *Opcode : *Opcodes) {
+    const CGIOperandList &Operands = Target.getInstruction(Opcode).Operands;
+    auto OpIdx = Operands.findOperandNamed(Name);
+    if (!OpIdx)
+      PrintFatalError(Operand->getLoc(), "no fusion operand named '" + Name +
+                                             "' in '" + Opcode->getName() +
+                                             "'");
+    const auto &Op = Operands[*OpIdx];
+    if (Op.MINumOperands != 1)
+      PrintFatalError(Operand->getLoc(),
+                      "fusion operand '" + Name +
+                          "' must occupy one machine operand");
+    if (Index && *Index != Op.MIOperandNo)
+      PrintFatalError(Operand->getLoc(),
+                      "fusion operand '" + Name + "' has inconsistent indices");
+    Index = Op.MIOperandNo;
+  }
+  return {InstSide, *Index};
 }
 
 void FusionPredicateEmitter::emitOperand(OperandRef Operand, StringRef Name,
@@ -355,7 +438,7 @@ void MacroFusionPredicatorEmitter::emitMacroFusionImpl(
     emitMCInstPredicate(Fusion->getValueAsDef("FirstPred"), "FirstMI", PE, OS);
     OS.indent(2)
         << "[[maybe_unused]] auto &MRI = SecondMI.getMF()->getRegInfo();\n";
-    FusionPredicateEmitter(PE, OS)
+    FusionPredicateEmitter(Target, Fusion, PE, OS)
         .emitPredicates(Fusion->getValueAsListOfDefs("Predicates"));
 
     // Bump the statistic for the matched stage. When the fusion runs in both

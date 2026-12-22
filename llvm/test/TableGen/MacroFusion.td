@@ -1,6 +1,10 @@
 // RUN: llvm-tblgen -gen-macro-fusion-pred -I %p/../../include %s | FileCheck %s
 // RUN: llvm-tblgen -gen-subtarget -I %p/../../include %s | FileCheck %s --check-prefix=SUBTARGET
 // RUN: not llvm-tblgen -gen-macro-fusion-pred -I %p/../../include -DBAD_INDEX %s 2>&1 | FileCheck %s --check-prefix=INDEX
+// RUN: not llvm-tblgen -gen-macro-fusion-pred -I %p/../../include -DBAD_NAME %s 2>&1 | FileCheck %s --check-prefix=NAME
+// RUN: not llvm-tblgen -gen-macro-fusion-pred -I %p/../../include -DBAD_LAYOUT %s 2>&1 | FileCheck %s --check-prefix=LAYOUT
+// RUN: not llvm-tblgen -gen-macro-fusion-pred -I %p/../../include -DEMPTY_BOUND %s 2>&1 | FileCheck %s --check-prefix=EMPTY
+// RUN: not llvm-tblgen -gen-macro-fusion-pred -I %p/../../include -DUNBOUNDED %s 2>&1 | FileCheck %s --check-prefix=UNBOUNDED
 // RUN: not llvm-tblgen -gen-macro-fusion-pred -I %p/../../include -DBAD_STAGE %s 2>&1 | FileCheck %s --check-prefix=STAGE
 // RUN: not llvm-tblgen -gen-macro-fusion-pred -I %p/../../include -DDUPLICATE %s 2>&1 | FileCheck %s --check-prefix=DUP
 
@@ -22,17 +26,22 @@ let Namespace = "Test" in {
 
   def Inst0 : TestInst<(outs GPR:$rd), (ins GPR:$rs, i32imm:$imm)>;
   def Inst1 : TestInst<(outs GPR:$rd), (ins GPR:$rs, i32imm:$imm)>;
+  def Inst2 : TestInst<(outs GPR:$other, GPR:$rd), (ins)>;
 }
 
 def TestFusion
     : SubtargetFeature<"fusion-test", "HasTestFusion", "true", "Test fusion",
                    [], InlineIgnore>;
 
+// Inst2 has a different $rd index, but the second conjunct excludes it.
+// FalsePred contributes no opcodes to the disjunction.
 let RunPostRA = false in
 def : FusionFor<TestFusion,
-                CheckAny<[CheckOpcode<[Inst0]>, CheckOpcode<[Inst1]>]>,
+                CheckAll<[CheckOpcode<[Inst0, Inst1, Inst2]>,
+                          CheckAny<[CheckOpcode<[Inst0]>, FalsePred,
+                                    CheckOpcode<[Inst1]>]>]>,
                 CheckOpcode<[Inst1]>,
-                [SameReg<FirstOp<0>, SecondOp<1>>,
+                [SameReg<FirstNamedOp<"rd">, SecondNamedOp<"rs">>,
                  FusionAny<[
                    FusionAll<[ImmLE<FirstOp<2>, SecondOp<2>>,
                               OneUseAt<SecondOp<0>>]>,
@@ -114,10 +123,36 @@ def BadIndex : FusionFor<TestFusion, TruePred, TruePred, [TieReg<-1, 0>]>;
 // INDEX: error: fusion operand index is out of range
 #endif
 
+#ifdef BAD_NAME
+def BadName : FusionFor<TestFusion, CheckOpcode<[Inst0]>, TruePred,
+                       [OneUseAt<FirstNamedOp<"missing">>]>;
+// NAME: error: no fusion operand named 'missing' in 'Inst0'
+#endif
+
+#ifdef BAD_LAYOUT
+def BadLayout : FusionFor<TestFusion, CheckOpcode<[Inst0, Inst2]>, TruePred,
+                         [OneUseAt<FirstNamedOp<"rd">>]>;
+// LAYOUT: error: fusion operand 'rd' has inconsistent indices
+#endif
+
 #ifdef BAD_STAGE
 let RunPreRA = false, RunPostRA = false in
 def BadStage : FusionFor<TestFusion, TruePred, TruePred>;
 // STAGE: error: Fusion 'BadStage' must run in at least one of the pre-RA and post-RA scheduling stages
+#endif
+
+#ifdef EMPTY_BOUND
+def EmptyBound : FusionFor<TestFusion,
+                           CheckAll<[CheckOpcode<[Inst0]>, CheckOpcode<[Inst1]>]>,
+                           TruePred, [OneUseAt<FirstNamedOp<"rd">>]>;
+// EMPTY: error: named fusion operand requires a non-empty opcode set
+#endif
+
+#ifdef UNBOUNDED
+def Unbounded : FusionFor<TestFusion,
+                          CheckAny<[CheckOpcode<[Inst0]>, TruePred]>,
+                          TruePred, [OneUseAt<FirstNamedOp<"rd">>]>;
+// UNBOUNDED: error: named fusion operand requires a bounded opcode set
 #endif
 
 #ifdef DUPLICATE
