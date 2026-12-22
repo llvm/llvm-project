@@ -252,42 +252,42 @@ Instruction *InstCombinerImpl::foldCmpLoadFromIndexedGlobal(
   // Now that we've scanned the entire array, emit our new comparison(s).  We
   // order the state machines in complexity of the generated code.
 
-  // If the comparison is only true for one or two elements, emit direct
-  // comparisons.
+  // None true -> false.
+  if (FirstTrueElement == Undefined)
+    return replaceInstUsesWith(CtxI, Builder.getFalse());
+
+  // None false -> true.
+  if (FirstFalseElement == Undefined)
+    return replaceInstUsesWith(CtxI, Builder.getTrue());
+
+  // True for one element -> 'i == 47'.
+  if (SecondTrueElement == Undefined) {
+    Value *Idx = GlobalLoad->buildCanonicalIndex(Builder);
+    return new ICmpInst(ICmpInst::ICMP_EQ, Idx,
+                        ConstantInt::get(Idx->getType(), FirstTrueElement));
+  }
+
+  // False for one element -> 'i != 47'.
+  if (SecondFalseElement == Undefined) {
+    Value *Idx = GlobalLoad->buildCanonicalIndex(Builder);
+    return new ICmpInst(ICmpInst::ICMP_NE, Idx,
+                        ConstantInt::get(Idx->getType(), FirstFalseElement));
+  }
+
+  // True for two elements -> 'i == 47 | i == 72'.
   if (SecondTrueElement != Overdefined) {
     Value *Idx = GlobalLoad->buildCanonicalIndex(Builder);
-    // None true -> false.
-    if (FirstTrueElement == Undefined)
-      return replaceInstUsesWith(CtxI, Builder.getFalse());
-
     Value *FirstTrueIdx = ConstantInt::get(Idx->getType(), FirstTrueElement);
-
-    // True for one element -> 'i == 47'.
-    if (SecondTrueElement == Undefined)
-      return new ICmpInst(ICmpInst::ICMP_EQ, Idx, FirstTrueIdx);
-
-    // True for two elements -> 'i == 47 | i == 72'.
     Value *C1 = Builder.CreateICmpEQ(Idx, FirstTrueIdx);
     Value *SecondTrueIdx = ConstantInt::get(Idx->getType(), SecondTrueElement);
     Value *C2 = Builder.CreateICmpEQ(Idx, SecondTrueIdx);
     return BinaryOperator::CreateOr(C1, C2);
   }
 
-  // If the comparison is only false for one or two elements, emit direct
-  // comparisons.
+  // False for two elements -> 'i != 47 & i != 72'.
   if (SecondFalseElement != Overdefined) {
     Value *Idx = GlobalLoad->buildCanonicalIndex(Builder);
-    // None false -> true.
-    if (FirstFalseElement == Undefined)
-      return replaceInstUsesWith(CtxI, Builder.getTrue());
-
     Value *FirstFalseIdx = ConstantInt::get(Idx->getType(), FirstFalseElement);
-
-    // False for one element -> 'i != 47'.
-    if (SecondFalseElement == Undefined)
-      return new ICmpInst(ICmpInst::ICMP_NE, Idx, FirstFalseIdx);
-
-    // False for two elements -> 'i != 47 & i != 72'.
     Value *C1 = Builder.CreateICmpNE(Idx, FirstFalseIdx);
     Value *SecondFalseIdx =
         ConstantInt::get(Idx->getType(), SecondFalseElement);
@@ -7858,7 +7858,7 @@ static Instruction *foldICmpInvariantGroup(ICmpInst &I) {
   Value *Ptr;
   if (match(I.getOperand(0),
             m_Intrinsic<Intrinsic::launder_invariant_group>(m_Value(Ptr))) &&
-      match(I.getOperand(1), m_Zero())) {
+      match(I.getOperand(1), m_NullPtr())) {
     return ICmpInst::Create(Instruction::ICmp, I.getPredicate(), Ptr,
                             I.getOperand(1));
   }

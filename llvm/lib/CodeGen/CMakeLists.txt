@@ -47,6 +47,7 @@ add_llvm_component_library(LLVMCodeGen
   AllocationOrder.cpp
   Analysis.cpp
   AssignmentTrackingAnalysis.cpp
+  AssignSectionsToGlobals.cpp
   AtomicExpandPass.cpp
   BasicTargetTransformInfo.cpp
   BranchFolding.cpp
@@ -128,6 +129,7 @@ add_llvm_component_library(LLVMCodeGen
   LowLevelTypeUtils.cpp
   LowerEmuTLS.cpp
   MachineBasicBlock.cpp
+  MachineBlockAlignment.cpp
   MachineBlockFrequencyInfo.cpp
   MachineBlockHashInfo.cpp
   MachineBlockPlacement.cpp

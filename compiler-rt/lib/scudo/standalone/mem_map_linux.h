@@ -51,8 +51,10 @@ public:
   uptr getBaseImpl() { return MapBase; }
   uptr getCapacityImpl() { return MapCapacity; }
 
-  // These threes are specific to `ReservedMemory`.
+  // These are specific to `ReservedMemory`.
   bool createImpl(uptr Addr, uptr Size, const char *Name, uptr Flags);
+  bool createAlignedImpl(uptr Addr, uptr Size, uptr Alignment, const char *Name,
+                         uptr Flags);
   void releaseImpl();
   MemMapT dispatchImpl(uptr Addr, uptr Size);
 

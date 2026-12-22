@@ -7351,27 +7351,27 @@ Error BitcodeReader::materialize(GlobalValue *GV) {
         MDString *MDS = cast<MDString>(MD->getOperand(0));
         StringRef ProfName = MDS->getString();
         // Check consistency of !prof branch_weights metadata.
-        if (ProfName != MDProfLabels::BranchWeights)
-          continue;
-        unsigned ExpectedNumOperands = 0;
-        if (isa<CondBrInst>(&I))
-          ExpectedNumOperands = 2;
-        else if (SwitchInst *SI = dyn_cast<SwitchInst>(&I))
-          ExpectedNumOperands = SI->getNumSuccessors();
-        else if (isa<CallInst>(&I))
-          ExpectedNumOperands = 1;
-        else if (IndirectBrInst *IBI = dyn_cast<IndirectBrInst>(&I))
-          ExpectedNumOperands = IBI->getNumDestinations();
-        else if (isa<SelectInst>(&I))
-          ExpectedNumOperands = 2;
-        else
-          continue; // ignore and continue.
+        if (ProfName == MDProfLabels::BranchWeights) {
+          std::optional<unsigned> ExpectedNumOperands;
+          if (isa<CondBrInst>(&I))
+            ExpectedNumOperands = 2;
+          else if (SwitchInst *SI = dyn_cast<SwitchInst>(&I))
+            ExpectedNumOperands = SI->getNumSuccessors();
+          else if (isa<CallInst>(&I))
+            ExpectedNumOperands = 1;
+          else if (IndirectBrInst *IBI = dyn_cast<IndirectBrInst>(&I))
+            ExpectedNumOperands = IBI->getNumDestinations();
+          else if (isa<SelectInst>(&I))
+            ExpectedNumOperands = 2;
 
-        unsigned Offset = getBranchWeightOffset(MD);
+          if (ExpectedNumOperands) {
+            unsigned Offset = getBranchWeightOffset(MD);
 
-        // If branch weight doesn't match, just strip branch weight.
-        if (MD->getNumOperands() != Offset + ExpectedNumOperands)
-          I.setMetadata(LLVMContext::MD_prof, nullptr);
+            // If branch weight doesn't match, just strip branch weight.
+            if (MD->getNumOperands() != Offset + *ExpectedNumOperands)
+              I.setMetadata(LLVMContext::MD_prof, nullptr);
+          }
+        }
       }
     }
 
@@ -7384,6 +7384,8 @@ Error BitcodeReader::materialize(GlobalValue *GV) {
         CI->removeParamAttrs(ArgNo, AttributeFuncs::typeIncompatible(
                                         CI->getArgOperand(ArgNo)->getType(),
                                         CI->getParamAttributes(ArgNo)));
+
+      UpgradeRetOnlyCaptures(*CI);
 
       // Upgrade intrinsics.
       if (Function *OldFn = CI->getCalledFunction()) {
@@ -8469,6 +8471,20 @@ Error ModuleSummaryIndexBitcodeReader::parseEntireSummary(unsigned ID) {
 
     case bitc::FS_PARAM_ACCESS: {
       PendingParamAccesses = parseParamAccesses(Record);
+      break;
+    }
+
+    case bitc::FS_SECTION_INFO: {
+      if (Record.size() < 3)
+        return error("Invalid record");
+      if (Record[1] > Strtab.size() || Record[2] > Strtab.size() - Record[1])
+        return error("Invalid record");
+      uint64_t GUID = Record[0];
+      StringRef OutputSectionName(Strtab.data() + Record[1], Record[2]);
+
+      TheIndex.getOrInsertValueInfo(GUID);
+      auto &Entry = TheIndex.sectionInfos()[GUID];
+      Entry.OutputSectionName = TheIndex.saveString(OutputSectionName);
       break;
     }
 

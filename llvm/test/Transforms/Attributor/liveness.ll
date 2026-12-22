@@ -605,6 +605,7 @@ define i32 @test5(i32, i32) #0 {
 ; TUNIT-NEXT:    [[TMP4:%.*]] = tail call i32 @bar() #[[ATTR7]]
 ; TUNIT-NEXT:    br label [[COND_END:%.*]]
 ; TUNIT:       cond.elseif:
+; TUNIT-NEXT:    call void @inf_loop() #[[ATTR17:[0-9]+]]
 ; TUNIT-NEXT:    unreachable
 ; TUNIT:       cond.else:
 ; TUNIT-NEXT:    unreachable
@@ -620,6 +621,7 @@ define i32 @test5(i32, i32) #0 {
 ; CGSCC-NEXT:    [[TMP4:%.*]] = tail call i32 @bar() #[[ATTR9]]
 ; CGSCC-NEXT:    br label [[COND_END:%.*]]
 ; CGSCC:       cond.elseif:
+; CGSCC-NEXT:    call void @inf_loop() #[[ATTR19:[0-9]+]]
 ; CGSCC-NEXT:    unreachable
 ; CGSCC:       cond.else:
 ; CGSCC-NEXT:    unreachable
@@ -873,14 +875,14 @@ define void @test_unreachable() {
 ; TUNIT: Function Attrs: nofree noreturn nosync nounwind
 ; TUNIT-LABEL: define {{[^@]+}}@test_unreachable
 ; TUNIT-SAME: () #[[ATTR0]] {
-; TUNIT-NEXT:    call void @sink() #[[ATTR17:[0-9]+]]
+; TUNIT-NEXT:    call void @sink() #[[ATTR18:[0-9]+]]
 ; TUNIT-NEXT:    call void @test_unreachable() #[[ATTR0]]
 ; TUNIT-NEXT:    unreachable
 ;
 ; CGSCC: Function Attrs: nofree noreturn nosync nounwind
 ; CGSCC-LABEL: define {{[^@]+}}@test_unreachable
 ; CGSCC-SAME: () #[[ATTR0]] {
-; CGSCC-NEXT:    call void @sink() #[[ATTR19:[0-9]+]]
+; CGSCC-NEXT:    call void @sink() #[[ATTR20:[0-9]+]]
 ; CGSCC-NEXT:    call void @test_unreachable() #[[ATTR0]]
 ; CGSCC-NEXT:    unreachable
 ;
@@ -890,25 +892,45 @@ define void @test_unreachable() {
 }
 
 define linkonce_odr void @non_exact1() {
-; CHECK-LABEL: define {{[^@]+}}@non_exact1() {
-; CHECK-NEXT:    call void @non_dead_a0() #[[ATTR2]]
-; CHECK-NEXT:    call void @non_dead_a1() #[[ATTR2]]
-; CHECK-NEXT:    call void @non_dead_a2() #[[ATTR2]]
-; CHECK-NEXT:    call void @non_dead_a3() #[[ATTR2]]
-; CHECK-NEXT:    call void @non_dead_a4() #[[ATTR2]]
-; CHECK-NEXT:    call void @non_dead_a5() #[[ATTR2]]
-; CHECK-NEXT:    call void @non_dead_a6() #[[ATTR2]]
-; CHECK-NEXT:    call void @non_dead_a7() #[[ATTR2]]
-; CHECK-NEXT:    call void @non_dead_a8() #[[ATTR2]]
-; CHECK-NEXT:    call void @non_dead_a9() #[[ATTR2]]
-; CHECK-NEXT:    call void @non_dead_a10() #[[ATTR2]]
-; CHECK-NEXT:    call void @non_dead_a11() #[[ATTR2]]
-; CHECK-NEXT:    call void @non_dead_a12() #[[ATTR2]]
-; CHECK-NEXT:    call void @non_dead_a13() #[[ATTR2]]
-; CHECK-NEXT:    call void @non_dead_a14() #[[ATTR2]]
-; CHECK-NEXT:    call void @non_dead_a15() #[[ATTR2]]
-; CHECK-NEXT:    call void @middle()
-; CHECK-NEXT:    ret void
+; TUNIT-LABEL: define {{[^@]+}}@non_exact1() {
+; TUNIT-NEXT:    call void @non_dead_a0() #[[ATTR19:[0-9]+]]
+; TUNIT-NEXT:    call void @non_dead_a1() #[[ATTR19]]
+; TUNIT-NEXT:    call void @non_dead_a2() #[[ATTR19]]
+; TUNIT-NEXT:    call void @non_dead_a3() #[[ATTR19]]
+; TUNIT-NEXT:    call void @non_dead_a4() #[[ATTR19]]
+; TUNIT-NEXT:    call void @non_dead_a5() #[[ATTR19]]
+; TUNIT-NEXT:    call void @non_dead_a6() #[[ATTR19]]
+; TUNIT-NEXT:    call void @non_dead_a7() #[[ATTR19]]
+; TUNIT-NEXT:    call void @non_dead_a8() #[[ATTR19]]
+; TUNIT-NEXT:    call void @non_dead_a9() #[[ATTR19]]
+; TUNIT-NEXT:    call void @non_dead_a10() #[[ATTR19]]
+; TUNIT-NEXT:    call void @non_dead_a11() #[[ATTR19]]
+; TUNIT-NEXT:    call void @non_dead_a12() #[[ATTR19]]
+; TUNIT-NEXT:    call void @non_dead_a13() #[[ATTR19]]
+; TUNIT-NEXT:    call void @non_dead_a14() #[[ATTR19]]
+; TUNIT-NEXT:    call void @non_dead_a15() #[[ATTR19]]
+; TUNIT-NEXT:    call void @middle()
+; TUNIT-NEXT:    ret void
+;
+; CGSCC-LABEL: define {{[^@]+}}@non_exact1() {
+; CGSCC-NEXT:    call void @non_dead_a0() #[[ATTR21:[0-9]+]]
+; CGSCC-NEXT:    call void @non_dead_a1() #[[ATTR21]]
+; CGSCC-NEXT:    call void @non_dead_a2() #[[ATTR21]]
+; CGSCC-NEXT:    call void @non_dead_a3() #[[ATTR21]]
+; CGSCC-NEXT:    call void @non_dead_a4() #[[ATTR21]]
+; CGSCC-NEXT:    call void @non_dead_a5() #[[ATTR21]]
+; CGSCC-NEXT:    call void @non_dead_a6() #[[ATTR21]]
+; CGSCC-NEXT:    call void @non_dead_a7() #[[ATTR21]]
+; CGSCC-NEXT:    call void @non_dead_a8() #[[ATTR21]]
+; CGSCC-NEXT:    call void @non_dead_a9() #[[ATTR21]]
+; CGSCC-NEXT:    call void @non_dead_a10() #[[ATTR21]]
+; CGSCC-NEXT:    call void @non_dead_a11() #[[ATTR21]]
+; CGSCC-NEXT:    call void @non_dead_a12() #[[ATTR21]]
+; CGSCC-NEXT:    call void @non_dead_a13() #[[ATTR21]]
+; CGSCC-NEXT:    call void @non_dead_a14() #[[ATTR21]]
+; CGSCC-NEXT:    call void @non_dead_a15() #[[ATTR21]]
+; CGSCC-NEXT:    call void @middle()
+; CGSCC-NEXT:    ret void
 ;
   call void @non_dead_a0()
   call void @non_dead_a1()
@@ -961,28 +983,28 @@ define internal void @middle() {
 ;
 ; CGSCC-LABEL: define {{[^@]+}}@middle() {
 ; CGSCC-NEXT:  bb0:
-; CGSCC-NEXT:    call void @non_dead_b0() #[[ATTR19]]
-; CGSCC-NEXT:    call void @non_dead_b1() #[[ATTR19]]
-; CGSCC-NEXT:    call void @non_dead_b2() #[[ATTR19]]
-; CGSCC-NEXT:    call void @non_dead_b3() #[[ATTR19]]
+; CGSCC-NEXT:    call void @non_dead_b0() #[[ATTR20]]
+; CGSCC-NEXT:    call void @non_dead_b1() #[[ATTR20]]
+; CGSCC-NEXT:    call void @non_dead_b2() #[[ATTR20]]
+; CGSCC-NEXT:    call void @non_dead_b3() #[[ATTR20]]
 ; CGSCC-NEXT:    br label [[BB1:%.*]]
 ; CGSCC:       bb1:
-; CGSCC-NEXT:    call void @non_dead_b4() #[[ATTR19]]
-; CGSCC-NEXT:    call void @non_dead_b5() #[[ATTR19]]
-; CGSCC-NEXT:    call void @non_dead_b6() #[[ATTR19]]
-; CGSCC-NEXT:    call void @non_dead_b7() #[[ATTR19]]
+; CGSCC-NEXT:    call void @non_dead_b4() #[[ATTR20]]
+; CGSCC-NEXT:    call void @non_dead_b5() #[[ATTR20]]
+; CGSCC-NEXT:    call void @non_dead_b6() #[[ATTR20]]
+; CGSCC-NEXT:    call void @non_dead_b7() #[[ATTR20]]
 ; CGSCC-NEXT:    br label [[BB2:%.*]]
 ; CGSCC:       bb2:
-; CGSCC-NEXT:    call void @non_dead_b8() #[[ATTR19]]
-; CGSCC-NEXT:    call void @non_dead_b9() #[[ATTR19]]
-; CGSCC-NEXT:    call void @non_dead_b10() #[[ATTR19]]
-; CGSCC-NEXT:    call void @non_dead_b11() #[[ATTR19]]
+; CGSCC-NEXT:    call void @non_dead_b8() #[[ATTR20]]
+; CGSCC-NEXT:    call void @non_dead_b9() #[[ATTR20]]
+; CGSCC-NEXT:    call void @non_dead_b10() #[[ATTR20]]
+; CGSCC-NEXT:    call void @non_dead_b11() #[[ATTR20]]
 ; CGSCC-NEXT:    br label [[BB3:%.*]]
 ; CGSCC:       bb3:
-; CGSCC-NEXT:    call void @non_dead_b12() #[[ATTR19]]
-; CGSCC-NEXT:    call void @non_dead_b13() #[[ATTR19]]
-; CGSCC-NEXT:    call void @non_dead_b14() #[[ATTR19]]
-; CGSCC-NEXT:    call void @non_dead_b15() #[[ATTR19]]
+; CGSCC-NEXT:    call void @non_dead_b12() #[[ATTR20]]
+; CGSCC-NEXT:    call void @non_dead_b13() #[[ATTR20]]
+; CGSCC-NEXT:    call void @non_dead_b14() #[[ATTR20]]
+; CGSCC-NEXT:    call void @non_dead_b15() #[[ATTR20]]
 ; CGSCC-NEXT:    br label [[BB4:%.*]]
 ; CGSCC:       bb4:
 ; CGSCC-NEXT:    call void @non_exact2()
@@ -1017,25 +1039,45 @@ bb4:
   ret void
 }
 define linkonce_odr void @non_exact2() {
-; CHECK-LABEL: define {{[^@]+}}@non_exact2() {
-; CHECK-NEXT:    call void @non_dead_c0() #[[ATTR2]]
-; CHECK-NEXT:    call void @non_dead_c1() #[[ATTR2]]
-; CHECK-NEXT:    call void @non_dead_c2() #[[ATTR2]]
-; CHECK-NEXT:    call void @non_dead_c3() #[[ATTR2]]
-; CHECK-NEXT:    call void @non_dead_c4() #[[ATTR2]]
-; CHECK-NEXT:    call void @non_dead_c5() #[[ATTR2]]
-; CHECK-NEXT:    call void @non_dead_c6() #[[ATTR2]]
-; CHECK-NEXT:    call void @non_dead_c7() #[[ATTR2]]
-; CHECK-NEXT:    call void @non_dead_c8() #[[ATTR2]]
-; CHECK-NEXT:    call void @non_dead_c9() #[[ATTR2]]
-; CHECK-NEXT:    call void @non_dead_c10() #[[ATTR2]]
-; CHECK-NEXT:    call void @non_dead_c11() #[[ATTR2]]
-; CHECK-NEXT:    call void @non_dead_c12() #[[ATTR2]]
-; CHECK-NEXT:    call void @non_dead_c13() #[[ATTR2]]
-; CHECK-NEXT:    call void @non_dead_c14() #[[ATTR2]]
-; CHECK-NEXT:    call void @non_dead_c15() #[[ATTR2]]
-; CHECK-NEXT:    call void @non_exact3()
-; CHECK-NEXT:    ret void
+; TUNIT-LABEL: define {{[^@]+}}@non_exact2() {
+; TUNIT-NEXT:    call void @non_dead_c0() #[[ATTR19]]
+; TUNIT-NEXT:    call void @non_dead_c1() #[[ATTR19]]
+; TUNIT-NEXT:    call void @non_dead_c2() #[[ATTR19]]
+; TUNIT-NEXT:    call void @non_dead_c3() #[[ATTR19]]
+; TUNIT-NEXT:    call void @non_dead_c4() #[[ATTR19]]
+; TUNIT-NEXT:    call void @non_dead_c5() #[[ATTR19]]
+; TUNIT-NEXT:    call void @non_dead_c6() #[[ATTR19]]
+; TUNIT-NEXT:    call void @non_dead_c7() #[[ATTR19]]
+; TUNIT-NEXT:    call void @non_dead_c8() #[[ATTR19]]
+; TUNIT-NEXT:    call void @non_dead_c9() #[[ATTR19]]
+; TUNIT-NEXT:    call void @non_dead_c10() #[[ATTR19]]
+; TUNIT-NEXT:    call void @non_dead_c11() #[[ATTR19]]
+; TUNIT-NEXT:    call void @non_dead_c12() #[[ATTR19]]
+; TUNIT-NEXT:    call void @non_dead_c13() #[[ATTR19]]
+; TUNIT-NEXT:    call void @non_dead_c14() #[[ATTR19]]
+; TUNIT-NEXT:    call void @non_dead_c15() #[[ATTR19]]
+; TUNIT-NEXT:    call void @non_exact3()
+; TUNIT-NEXT:    ret void
+;
+; CGSCC-LABEL: define {{[^@]+}}@non_exact2() {
+; CGSCC-NEXT:    call void @non_dead_c0() #[[ATTR21]]
+; CGSCC-NEXT:    call void @non_dead_c1() #[[ATTR21]]
+; CGSCC-NEXT:    call void @non_dead_c2() #[[ATTR21]]
+; CGSCC-NEXT:    call void @non_dead_c3() #[[ATTR21]]
+; CGSCC-NEXT:    call void @non_dead_c4() #[[ATTR21]]
+; CGSCC-NEXT:    call void @non_dead_c5() #[[ATTR21]]
+; CGSCC-NEXT:    call void @non_dead_c6() #[[ATTR21]]
+; CGSCC-NEXT:    call void @non_dead_c7() #[[ATTR21]]
+; CGSCC-NEXT:    call void @non_dead_c8() #[[ATTR21]]
+; CGSCC-NEXT:    call void @non_dead_c9() #[[ATTR21]]
+; CGSCC-NEXT:    call void @non_dead_c10() #[[ATTR21]]
+; CGSCC-NEXT:    call void @non_dead_c11() #[[ATTR21]]
+; CGSCC-NEXT:    call void @non_dead_c12() #[[ATTR21]]
+; CGSCC-NEXT:    call void @non_dead_c13() #[[ATTR21]]
+; CGSCC-NEXT:    call void @non_dead_c14() #[[ATTR21]]
+; CGSCC-NEXT:    call void @non_dead_c15() #[[ATTR21]]
+; CGSCC-NEXT:    call void @non_exact3()
+; CGSCC-NEXT:    ret void
 ;
   call void @non_dead_c0()
   call void @non_dead_c1()
@@ -1057,25 +1099,45 @@ define linkonce_odr void @non_exact2() {
   ret void
 }
 define linkonce_odr void @non_exact3() {
-; CHECK-LABEL: define {{[^@]+}}@non_exact3() {
-; CHECK-NEXT:    call void @non_dead_d0() #[[ATTR2]]
-; CHECK-NEXT:    call void @non_dead_d1() #[[ATTR2]]
-; CHECK-NEXT:    call void @non_dead_d2() #[[ATTR2]]
-; CHECK-NEXT:    call void @non_dead_d3() #[[ATTR2]]
-; CHECK-NEXT:    call void @non_dead_d4() #[[ATTR2]]
-; CHECK-NEXT:    call void @non_dead_d5() #[[ATTR2]]
-; CHECK-NEXT:    call void @non_dead_d6() #[[ATTR2]]
-; CHECK-NEXT:    call void @non_dead_d7() #[[ATTR2]]
-; CHECK-NEXT:    call void @non_dead_d8() #[[ATTR2]]
-; CHECK-NEXT:    call void @non_dead_d9() #[[ATTR2]]
-; CHECK-NEXT:    call void @non_dead_d10() #[[ATTR2]]
-; CHECK-NEXT:    call void @non_dead_d11() #[[ATTR2]]
-; CHECK-NEXT:    call void @non_dead_d12() #[[ATTR2]]
-; CHECK-NEXT:    call void @non_dead_d13() #[[ATTR2]]
-; CHECK-NEXT:    call void @non_dead_d14() #[[ATTR2]]
-; CHECK-NEXT:    call void @non_dead_d15() #[[ATTR2]]
-; CHECK-NEXT:    [[NR:%.*]] = call i32 @foo_noreturn()
-; CHECK-NEXT:    ret void
+; TUNIT-LABEL: define {{[^@]+}}@non_exact3() {
+; TUNIT-NEXT:    call void @non_dead_d0() #[[ATTR19]]
+; TUNIT-NEXT:    call void @non_dead_d1() #[[ATTR19]]
+; TUNIT-NEXT:    call void @non_dead_d2() #[[ATTR19]]
+; TUNIT-NEXT:    call void @non_dead_d3() #[[ATTR19]]
+; TUNIT-NEXT:    call void @non_dead_d4() #[[ATTR19]]
+; TUNIT-NEXT:    call void @non_dead_d5() #[[ATTR19]]
+; TUNIT-NEXT:    call void @non_dead_d6() #[[ATTR19]]
+; TUNIT-NEXT:    call void @non_dead_d7() #[[ATTR19]]
+; TUNIT-NEXT:    call void @non_dead_d8() #[[ATTR19]]
+; TUNIT-NEXT:    call void @non_dead_d9() #[[ATTR19]]
+; TUNIT-NEXT:    call void @non_dead_d10() #[[ATTR19]]
+; TUNIT-NEXT:    call void @non_dead_d11() #[[ATTR19]]
+; TUNIT-NEXT:    call void @non_dead_d12() #[[ATTR19]]
+; TUNIT-NEXT:    call void @non_dead_d13() #[[ATTR19]]
+; TUNIT-NEXT:    call void @non_dead_d14() #[[ATTR19]]
+; TUNIT-NEXT:    call void @non_dead_d15() #[[ATTR19]]
+; TUNIT-NEXT:    [[NR:%.*]] = call i32 @foo_noreturn()
+; TUNIT-NEXT:    ret void
+;
+; CGSCC-LABEL: define {{[^@]+}}@non_exact3() {
+; CGSCC-NEXT:    call void @non_dead_d0() #[[ATTR21]]
+; CGSCC-NEXT:    call void @non_dead_d1() #[[ATTR21]]
+; CGSCC-NEXT:    call void @non_dead_d2() #[[ATTR21]]
+; CGSCC-NEXT:    call void @non_dead_d3() #[[ATTR21]]
+; CGSCC-NEXT:    call void @non_dead_d4() #[[ATTR21]]
+; CGSCC-NEXT:    call void @non_dead_d5() #[[ATTR21]]
+; CGSCC-NEXT:    call void @non_dead_d6() #[[ATTR21]]
+; CGSCC-NEXT:    call void @non_dead_d7() #[[ATTR21]]
+; CGSCC-NEXT:    call void @non_dead_d8() #[[ATTR21]]
+; CGSCC-NEXT:    call void @non_dead_d9() #[[ATTR21]]
+; CGSCC-NEXT:    call void @non_dead_d10() #[[ATTR21]]
+; CGSCC-NEXT:    call void @non_dead_d11() #[[ATTR21]]
+; CGSCC-NEXT:    call void @non_dead_d12() #[[ATTR21]]
+; CGSCC-NEXT:    call void @non_dead_d13() #[[ATTR21]]
+; CGSCC-NEXT:    call void @non_dead_d14() #[[ATTR21]]
+; CGSCC-NEXT:    call void @non_dead_d15() #[[ATTR21]]
+; CGSCC-NEXT:    [[NR:%.*]] = call i32 @foo_noreturn()
+; CGSCC-NEXT:    ret void
 ;
   call void @non_dead_d0()
   call void @non_dead_d1()
@@ -1102,13 +1164,13 @@ define internal void @non_dead_a0() {
 ; TUNIT: Function Attrs: mustprogress nofree nosync nounwind willreturn
 ; TUNIT-LABEL: define {{[^@]+}}@non_dead_a0
 ; TUNIT-SAME: () #[[ATTR12:[0-9]+]] {
-; TUNIT-NEXT:    call void @sink() #[[ATTR17]]
+; TUNIT-NEXT:    call void @sink() #[[ATTR18]]
 ; TUNIT-NEXT:    ret void
 ;
 ; CGSCC: Function Attrs: mustprogress nofree nosync nounwind willreturn
 ; CGSCC-LABEL: define {{[^@]+}}@non_dead_a0
 ; CGSCC-SAME: () #[[ATTR14:[0-9]+]] {
-; CGSCC-NEXT:    call void @sink() #[[ATTR19]]
+; CGSCC-NEXT:    call void @sink() #[[ATTR20]]
 ; CGSCC-NEXT:    ret void
 ;
   call void @sink()
@@ -1118,13 +1180,13 @@ define internal void @non_dead_a1() {
 ; TUNIT: Function Attrs: mustprogress nofree nosync nounwind willreturn
 ; TUNIT-LABEL: define {{[^@]+}}@non_dead_a1
 ; TUNIT-SAME: () #[[ATTR12]] {
-; TUNIT-NEXT:    call void @sink() #[[ATTR17]]
+; TUNIT-NEXT:    call void @sink() #[[ATTR18]]
 ; TUNIT-NEXT:    ret void
 ;
 ; CGSCC: Function Attrs: mustprogress nofree nosync nounwind willreturn
 ; CGSCC-LABEL: define {{[^@]+}}@non_dead_a1
 ; CGSCC-SAME: () #[[ATTR14]] {
-; CGSCC-NEXT:    call void @sink() #[[ATTR19]]
+; CGSCC-NEXT:    call void @sink() #[[ATTR20]]
 ; CGSCC-NEXT:    ret void
 ;
   call void @sink()
@@ -1134,13 +1196,13 @@ define internal void @non_dead_a2() {
 ; TUNIT: Function Attrs: mustprogress nofree nosync nounwind willreturn
 ; TUNIT-LABEL: define {{[^@]+}}@non_dead_a2
 ; TUNIT-SAME: () #[[ATTR12]] {
-; TUNIT-NEXT:    call void @sink() #[[ATTR17]]
+; TUNIT-NEXT:    call void @sink() #[[ATTR18]]
 ; TUNIT-NEXT:    ret void
 ;
 ; CGSCC: Function Attrs: mustprogress nofree nosync nounwind willreturn
 ; CGSCC-LABEL: define {{[^@]+}}@non_dead_a2
 ; CGSCC-SAME: () #[[ATTR14]] {
-; CGSCC-NEXT:    call void @sink() #[[ATTR19]]
+; CGSCC-NEXT:    call void @sink() #[[ATTR20]]
 ; CGSCC-NEXT:    ret void
 ;
   call void @sink()
@@ -1150,13 +1212,13 @@ define internal void @non_dead_a3() {
 ; TUNIT: Function Attrs: mustprogress nofree nosync nounwind willreturn
 ; TUNIT-LABEL: define {{[^@]+}}@non_dead_a3
 ; TUNIT-SAME: () #[[ATTR12]] {
-; TUNIT-NEXT:    call void @sink() #[[ATTR17]]
+; TUNIT-NEXT:    call void @sink() #[[ATTR18]]
 ; TUNIT-NEXT:    ret void
 ;
 ; CGSCC: Function Attrs: mustprogress nofree nosync nounwind willreturn
 ; CGSCC-LABEL: define {{[^@]+}}@non_dead_a3
 ; CGSCC-SAME: () #[[ATTR14]] {
-; CGSCC-NEXT:    call void @sink() #[[ATTR19]]
+; CGSCC-NEXT:    call void @sink() #[[ATTR20]]
 ; CGSCC-NEXT:    ret void
 ;
   call void @sink()
@@ -1166,13 +1228,13 @@ define internal void @non_dead_a4() {
 ; TUNIT: Function Attrs: mustprogress nofree nosync nounwind willreturn
 ; TUNIT-LABEL: define {{[^@]+}}@non_dead_a4
 ; TUNIT-SAME: () #[[ATTR12]] {
-; TUNIT-NEXT:    call void @sink() #[[ATTR17]]
+; TUNIT-NEXT:    call void @sink() #[[ATTR18]]
 ; TUNIT-NEXT:    ret void
 ;
 ; CGSCC: Function Attrs: mustprogress nofree nosync nounwind willreturn
 ; CGSCC-LABEL: define {{[^@]+}}@non_dead_a4
 ; CGSCC-SAME: () #[[ATTR14]] {
-; CGSCC-NEXT:    call void @sink() #[[ATTR19]]
+; CGSCC-NEXT:    call void @sink() #[[ATTR20]]
 ; CGSCC-NEXT:    ret void
 ;
   call void @sink()
@@ -1182,13 +1244,13 @@ define internal void @non_dead_a5() {
 ; TUNIT: Function Attrs: mustprogress nofree nosync nounwind willreturn
 ; TUNIT-LABEL: define {{[^@]+}}@non_dead_a5
 ; TUNIT-SAME: () #[[ATTR12]] {
-; TUNIT-NEXT:    call void @sink() #[[ATTR17]]
+; TUNIT-NEXT:    call void @sink() #[[ATTR18]]
 ; TUNIT-NEXT:    ret void
 ;
 ; CGSCC: Function Attrs: mustprogress nofree nosync nounwind willreturn
 ; CGSCC-LABEL: define {{[^@]+}}@non_dead_a5
 ; CGSCC-SAME: () #[[ATTR14]] {
-; CGSCC-NEXT:    call void @sink() #[[ATTR19]]
+; CGSCC-NEXT:    call void @sink() #[[ATTR20]]
 ; CGSCC-NEXT:    ret void
 ;
   call void @sink()
@@ -1198,13 +1260,13 @@ define internal void @non_dead_a6() {
 ; TUNIT: Function Attrs: mustprogress nofree nosync nounwind willreturn
 ; TUNIT-LABEL: define {{[^@]+}}@non_dead_a6
 ; TUNIT-SAME: () #[[ATTR12]] {
-; TUNIT-NEXT:    call void @sink() #[[ATTR17]]
+; TUNIT-NEXT:    call void @sink() #[[ATTR18]]
 ; TUNIT-NEXT:    ret void
 ;
 ; CGSCC: Function Attrs: mustprogress nofree nosync nounwind willreturn
 ; CGSCC-LABEL: define {{[^@]+}}@non_dead_a6
 ; CGSCC-SAME: () #[[ATTR14]] {
-; CGSCC-NEXT:    call void @sink() #[[ATTR19]]
+; CGSCC-NEXT:    call void @sink() #[[ATTR20]]
 ; CGSCC-NEXT:    ret void
 ;
   call void @sink()
@@ -1214,13 +1276,13 @@ define internal void @non_dead_a7() {
 ; TUNIT: Function Attrs: mustprogress nofree nosync nounwind willreturn
 ; TUNIT-LABEL: define {{[^@]+}}@non_dead_a7
 ; TUNIT-SAME: () #[[ATTR12]] {
-; TUNIT-NEXT:    call void @sink() #[[ATTR17]]
+; TUNIT-NEXT:    call void @sink() #[[ATTR18]]
 ; TUNIT-NEXT:    ret void
 ;
 ; CGSCC: Function Attrs: mustprogress nofree nosync nounwind willreturn
 ; CGSCC-LABEL: define {{[^@]+}}@non_dead_a7
 ; CGSCC-SAME: () #[[ATTR14]] {
-; CGSCC-NEXT:    call void @sink() #[[ATTR19]]
+; CGSCC-NEXT:    call void @sink() #[[ATTR20]]
 ; CGSCC-NEXT:    ret void
 ;
   call void @sink()
@@ -1230,13 +1292,13 @@ define internal void @non_dead_a8() {
 ; TUNIT: Function Attrs: mustprogress nofree nosync nounwind willreturn
 ; TUNIT-LABEL: define {{[^@]+}}@non_dead_a8
 ; TUNIT-SAME: () #[[ATTR12]] {
-; TUNIT-NEXT:    call void @sink() #[[ATTR17]]
+; TUNIT-NEXT:    call void @sink() #[[ATTR18]]
 ; TUNIT-NEXT:    ret void
 ;
 ; CGSCC: Function Attrs: mustprogress nofree nosync nounwind willreturn
 ; CGSCC-LABEL: define {{[^@]+}}@non_dead_a8
 ; CGSCC-SAME: () #[[ATTR14]] {
-; CGSCC-NEXT:    call void @sink() #[[ATTR19]]
+; CGSCC-NEXT:    call void @sink() #[[ATTR20]]
 ; CGSCC-NEXT:    ret void
 ;
   call void @sink()
@@ -1246,13 +1308,13 @@ define internal void @non_dead_a9() {
 ; TUNIT: Function Attrs: mustprogress nofree nosync nounwind willreturn
 ; TUNIT-LABEL: define {{[^@]+}}@non_dead_a9
 ; TUNIT-SAME: () #[[ATTR12]] {
-; TUNIT-NEXT:    call void @sink() #[[ATTR17]]
+; TUNIT-NEXT:    call void @sink() #[[ATTR18]]
 ; TUNIT-NEXT:    ret void
 ;
 ; CGSCC: Function Attrs: mustprogress nofree nosync nounwind willreturn
 ; CGSCC-LABEL: define {{[^@]+}}@non_dead_a9
 ; CGSCC-SAME: () #[[ATTR14]] {
-; CGSCC-NEXT:    call void @sink() #[[ATTR19]]
+; CGSCC-NEXT:    call void @sink() #[[ATTR20]]
 ; CGSCC-NEXT:    ret void
 ;
   call void @sink()
@@ -1262,13 +1324,13 @@ define internal void @non_dead_a10() {
 ; TUNIT: Function Attrs: mustprogress nofree nosync nounwind willreturn
 ; TUNIT-LABEL: define {{[^@]+}}@non_dead_a10
 ; TUNIT-SAME: () #[[ATTR12]] {
-; TUNIT-NEXT:    call void @sink() #[[ATTR17]]
+; TUNIT-NEXT:    call void @sink() #[[ATTR18]]
 ; TUNIT-NEXT:    ret void
 ;
 ; CGSCC: Function Attrs: mustprogress nofree nosync nounwind willreturn
 ; CGSCC-LABEL: define {{[^@]+}}@non_dead_a10
 ; CGSCC-SAME: () #[[ATTR14]] {
-; CGSCC-NEXT:    call void @sink() #[[ATTR19]]
+; CGSCC-NEXT:    call void @sink() #[[ATTR20]]
 ; CGSCC-NEXT:    ret void
 ;
   call void @sink()
@@ -1278,13 +1340,13 @@ define internal void @non_dead_a11() {
 ; TUNIT: Function Attrs: mustprogress nofree nosync nounwind willreturn
 ; TUNIT-LABEL: define {{[^@]+}}@non_dead_a11
 ; TUNIT-SAME: () #[[ATTR12]] {
-; TUNIT-NEXT:    call void @sink() #[[ATTR17]]
+; TUNIT-NEXT:    call void @sink() #[[ATTR18]]
 ; TUNIT-NEXT:    ret void
 ;
 ; CGSCC: Function Attrs: mustprogress nofree nosync nounwind willreturn
 ; CGSCC-LABEL: define {{[^@]+}}@non_dead_a11
 ; CGSCC-SAME: () #[[ATTR14]] {
-; CGSCC-NEXT:    call void @sink() #[[ATTR19]]
+; CGSCC-NEXT:    call void @sink() #[[ATTR20]]
 ; CGSCC-NEXT:    ret void
 ;
   call void @sink()
@@ -1294,13 +1356,13 @@ define internal void @non_dead_a12() {
 ; TUNIT: Function Attrs: mustprogress nofree nosync nounwind willreturn
 ; TUNIT-LABEL: define {{[^@]+}}@non_dead_a12
 ; TUNIT-SAME: () #[[ATTR12]] {
-; TUNIT-NEXT:    call void @sink() #[[ATTR17]]
+; TUNIT-NEXT:    call void @sink() #[[ATTR18]]
 ; TUNIT-NEXT:    ret void
 ;
 ; CGSCC: Function Attrs: mustprogress nofree nosync nounwind willreturn
 ; CGSCC-LABEL: define {{[^@]+}}@non_dead_a12
 ; CGSCC-SAME: () #[[ATTR14]] {
-; CGSCC-NEXT:    call void @sink() #[[ATTR19]]
+; CGSCC-NEXT:    call void @sink() #[[ATTR20]]
 ; CGSCC-NEXT:    ret void
 ;
   call void @sink()
@@ -1310,13 +1372,13 @@ define internal void @non_dead_a13() {
 ; TUNIT: Function Attrs: mustprogress nofree nosync nounwind willreturn
 ; TUNIT-LABEL: define {{[^@]+}}@non_dead_a13
 ; TUNIT-SAME: () #[[ATTR12]] {
-; TUNIT-NEXT:    call void @sink() #[[ATTR17]]
+; TUNIT-NEXT:    call void @sink() #[[ATTR18]]
 ; TUNIT-NEXT:    ret void
 ;
 ; CGSCC: Function Attrs: mustprogress nofree nosync nounwind willreturn
 ; CGSCC-LABEL: define {{[^@]+}}@non_dead_a13
 ; CGSCC-SAME: () #[[ATTR14]] {
-; CGSCC-NEXT:    call void @sink() #[[ATTR19]]
+; CGSCC-NEXT:    call void @sink() #[[ATTR20]]
 ; CGSCC-NEXT:    ret void
 ;
   call void @sink()
@@ -1326,13 +1388,13 @@ define internal void @non_dead_a14() {
 ; TUNIT: Function Attrs: mustprogress nofree nosync nounwind willreturn
 ; TUNIT-LABEL: define {{[^@]+}}@non_dead_a14
 ; TUNIT-SAME: () #[[ATTR12]] {
-; TUNIT-NEXT:    call void @sink() #[[ATTR17]]
+; TUNIT-NEXT:    call void @sink() #[[ATTR18]]
 ; TUNIT-NEXT:    ret void
 ;
 ; CGSCC: Function Attrs: mustprogress nofree nosync nounwind willreturn
 ; CGSCC-LABEL: define {{[^@]+}}@non_dead_a14
 ; CGSCC-SAME: () #[[ATTR14]] {
-; CGSCC-NEXT:    call void @sink() #[[ATTR19]]
+; CGSCC-NEXT:    call void @sink() #[[ATTR20]]
 ; CGSCC-NEXT:    ret void
 ;
   call void @sink()
@@ -1342,13 +1404,13 @@ define internal void @non_dead_a15() {
 ; TUNIT: Function Attrs: mustprogress nofree nosync nounwind willreturn
 ; TUNIT-LABEL: define {{[^@]+}}@non_dead_a15
 ; TUNIT-SAME: () #[[ATTR12]] {
-; TUNIT-NEXT:    call void @sink() #[[ATTR17]]
+; TUNIT-NEXT:    call void @sink() #[[ATTR18]]
 ; TUNIT-NEXT:    ret void
 ;
 ; CGSCC: Function Attrs: mustprogress nofree nosync nounwind willreturn
 ; CGSCC-LABEL: define {{[^@]+}}@non_dead_a15
 ; CGSCC-SAME: () #[[ATTR14]] {
-; CGSCC-NEXT:    call void @sink() #[[ATTR19]]
+; CGSCC-NEXT:    call void @sink() #[[ATTR20]]
 ; CGSCC-NEXT:    ret void
 ;
   call void @sink()
@@ -1358,13 +1420,13 @@ define internal void @non_dead_b0() {
 ; TUNIT: Function Attrs: mustprogress nofree nosync nounwind willreturn
 ; TUNIT-LABEL: define {{[^@]+}}@non_dead_b0
 ; TUNIT-SAME: () #[[ATTR12]] {
-; TUNIT-NEXT:    call void @sink() #[[ATTR17]]
+; TUNIT-NEXT:    call void @sink() #[[ATTR18]]
 ; TUNIT-NEXT:    ret void
 ;
 ; CGSCC: Function Attrs: mustprogress nofree nosync nounwind willreturn
 ; CGSCC-LABEL: define {{[^@]+}}@non_dead_b0
 ; CGSCC-SAME: () #[[ATTR14]] {
-; CGSCC-NEXT:    call void @sink() #[[ATTR19]]
+; CGSCC-NEXT:    call void @sink() #[[ATTR20]]
 ; CGSCC-NEXT:    ret void
 ;
   call void @sink()
@@ -1374,13 +1436,13 @@ define internal void @non_dead_b1() {
 ; TUNIT: Function Attrs: mustprogress nofree nosync nounwind willreturn
 ; TUNIT-LABEL: define {{[^@]+}}@non_dead_b1
 ; TUNIT-SAME: () #[[ATTR12]] {
-; TUNIT-NEXT:    call void @sink() #[[ATTR17]]
+; TUNIT-NEXT:    call void @sink() #[[ATTR18]]
 ; TUNIT-NEXT:    ret void
 ;
 ; CGSCC: Function Attrs: mustprogress nofree nosync nounwind willreturn
 ; CGSCC-LABEL: define {{[^@]+}}@non_dead_b1
 ; CGSCC-SAME: () #[[ATTR14]] {
-; CGSCC-NEXT:    call void @sink() #[[ATTR19]]
+; CGSCC-NEXT:    call void @sink() #[[ATTR20]]
 ; CGSCC-NEXT:    ret void
 ;
   call void @sink()
@@ -1390,13 +1452,13 @@ define internal void @non_dead_b2() {
 ; TUNIT: Function Attrs: mustprogress nofree nosync nounwind willreturn
 ; TUNIT-LABEL: define {{[^@]+}}@non_dead_b2
 ; TUNIT-SAME: () #[[ATTR12]] {
-; TUNIT-NEXT:    call void @sink() #[[ATTR17]]
+; TUNIT-NEXT:    call void @sink() #[[ATTR18]]
 ; TUNIT-NEXT:    ret void
 ;
 ; CGSCC: Function Attrs: mustprogress nofree nosync nounwind willreturn
 ; CGSCC-LABEL: define {{[^@]+}}@non_dead_b2
 ; CGSCC-SAME: () #[[ATTR14]] {
-; CGSCC-NEXT:    call void @sink() #[[ATTR19]]
+; CGSCC-NEXT:    call void @sink() #[[ATTR20]]
 ; CGSCC-NEXT:    ret void
 ;
   call void @sink()
@@ -1406,13 +1468,13 @@ define internal void @non_dead_b3() {
 ; TUNIT: Function Attrs: mustprogress nofree nosync nounwind willreturn
 ; TUNIT-LABEL: define {{[^@]+}}@non_dead_b3
 ; TUNIT-SAME: () #[[ATTR12]] {
-; TUNIT-NEXT:    call void @sink() #[[ATTR17]]
+; TUNIT-NEXT:    call void @sink() #[[ATTR18]]
 ; TUNIT-NEXT:    ret void
 ;
 ; CGSCC: Function Attrs: mustprogress nofree nosync nounwind willreturn
 ; CGSCC-LABEL: define {{[^@]+}}@non_dead_b3
 ; CGSCC-SAME: () #[[ATTR14]] {
-; CGSCC-NEXT:    call void @sink() #[[ATTR19]]
+; CGSCC-NEXT:    call void @sink() #[[ATTR20]]
 ; CGSCC-NEXT:    ret void
 ;
   call void @sink()
@@ -1422,13 +1484,13 @@ define internal void @non_dead_b4() {
 ; TUNIT: Function Attrs: mustprogress nofree nosync nounwind willreturn
 ; TUNIT-LABEL: define {{[^@]+}}@non_dead_b4
 ; TUNIT-SAME: () #[[ATTR12]] {
-; TUNIT-NEXT:    call void @sink() #[[ATTR17]]
+; TUNIT-NEXT:    call void @sink() #[[ATTR18]]
 ; TUNIT-NEXT:    ret void
 ;
 ; CGSCC: Function Attrs: mustprogress nofree nosync nounwind willreturn
 ; CGSCC-LABEL: define {{[^@]+}}@non_dead_b4
 ; CGSCC-SAME: () #[[ATTR14]] {
-; CGSCC-NEXT:    call void @sink() #[[ATTR19]]
+; CGSCC-NEXT:    call void @sink() #[[ATTR20]]
 ; CGSCC-NEXT:    ret void
 ;
   call void @sink()
@@ -1438,13 +1500,13 @@ define internal void @non_dead_b5() {
 ; TUNIT: Function Attrs: mustprogress nofree nosync nounwind willreturn
 ; TUNIT-LABEL: define {{[^@]+}}@non_dead_b5
 ; TUNIT-SAME: () #[[ATTR12]] {
-; TUNIT-NEXT:    call void @sink() #[[ATTR17]]
+; TUNIT-NEXT:    call void @sink() #[[ATTR18]]
 ; TUNIT-NEXT:    ret void
 ;
 ; CGSCC: Function Attrs: mustprogress nofree nosync nounwind willreturn
 ; CGSCC-LABEL: define {{[^@]+}}@non_dead_b5
 ; CGSCC-SAME: () #[[ATTR14]] {
-; CGSCC-NEXT:    call void @sink() #[[ATTR19]]
+; CGSCC-NEXT:    call void @sink() #[[ATTR20]]
 ; CGSCC-NEXT:    ret void
 ;
   call void @sink()
@@ -1454,13 +1516,13 @@ define internal void @non_dead_b6() {
 ; TUNIT: Function Attrs: mustprogress nofree nosync nounwind willreturn
 ; TUNIT-LABEL: define {{[^@]+}}@non_dead_b6
 ; TUNIT-SAME: () #[[ATTR12]] {
-; TUNIT-NEXT:    call void @sink() #[[ATTR17]]
+; TUNIT-NEXT:    call void @sink() #[[ATTR18]]
 ; TUNIT-NEXT:    ret void
 ;
 ; CGSCC: Function Attrs: mustprogress nofree nosync nounwind willreturn
 ; CGSCC-LABEL: define {{[^@]+}}@non_dead_b6
 ; CGSCC-SAME: () #[[ATTR14]] {
-; CGSCC-NEXT:    call void @sink() #[[ATTR19]]
+; CGSCC-NEXT:    call void @sink() #[[ATTR20]]
 ; CGSCC-NEXT:    ret void
 ;
   call void @sink()
@@ -1470,13 +1532,13 @@ define internal void @non_dead_b7() {
 ; TUNIT: Function Attrs: mustprogress nofree nosync nounwind willreturn
 ; TUNIT-LABEL: define {{[^@]+}}@non_dead_b7
 ; TUNIT-SAME: () #[[ATTR12]] {
-; TUNIT-NEXT:    call void @sink() #[[ATTR17]]
+; TUNIT-NEXT:    call void @sink() #[[ATTR18]]
 ; TUNIT-NEXT:    ret void
 ;
 ; CGSCC: Function Attrs: mustprogress nofree nosync nounwind willreturn
 ; CGSCC-LABEL: define {{[^@]+}}@non_dead_b7
 ; CGSCC-SAME: () #[[ATTR14]] {
-; CGSCC-NEXT:    call void @sink() #[[ATTR19]]
+; CGSCC-NEXT:    call void @sink() #[[ATTR20]]
 ; CGSCC-NEXT:    ret void
 ;
   call void @sink()
@@ -1486,13 +1548,13 @@ define internal void @non_dead_b8() {
 ; TUNIT: Function Attrs: mustprogress nofree nosync nounwind willreturn
 ; TUNIT-LABEL: define {{[^@]+}}@non_dead_b8
 ; TUNIT-SAME: () #[[ATTR12]] {
-; TUNIT-NEXT:    call void @sink() #[[ATTR17]]
+; TUNIT-NEXT:    call void @sink() #[[ATTR18]]
 ; TUNIT-NEXT:    ret void
 ;
 ; CGSCC: Function Attrs: mustprogress nofree nosync nounwind willreturn
 ; CGSCC-LABEL: define {{[^@]+}}@non_dead_b8
 ; CGSCC-SAME: () #[[ATTR14]] {
-; CGSCC-NEXT:    call void @sink() #[[ATTR19]]
+; CGSCC-NEXT:    call void @sink() #[[ATTR20]]
 ; CGSCC-NEXT:    ret void
 ;
   call void @sink()
@@ -1502,13 +1564,13 @@ define internal void @non_dead_b9() {
 ; TUNIT: Function Attrs: mustprogress nofree nosync nounwind willreturn
 ; TUNIT-LABEL: define {{[^@]+}}@non_dead_b9
 ; TUNIT-SAME: () #[[ATTR12]] {
-; TUNIT-NEXT:    call void @sink() #[[ATTR17]]
+; TUNIT-NEXT:    call void @sink() #[[ATTR18]]
 ; TUNIT-NEXT:    ret void
 ;
 ; CGSCC: Function Attrs: mustprogress nofree nosync nounwind willreturn
 ; CGSCC-LABEL: define {{[^@]+}}@non_dead_b9
 ; CGSCC-SAME: () #[[ATTR14]] {
-; CGSCC-NEXT:    call void @sink() #[[ATTR19]]
+; CGSCC-NEXT:    call void @sink() #[[ATTR20]]
 ; CGSCC-NEXT:    ret void
 ;
   call void @sink()
@@ -1518,13 +1580,13 @@ define internal void @non_dead_b10() {
 ; TUNIT: Function Attrs: mustprogress nofree nosync nounwind willreturn
 ; TUNIT-LABEL: define {{[^@]+}}@non_dead_b10
 ; TUNIT-SAME: () #[[ATTR12]] {
-; TUNIT-NEXT:    call void @sink() #[[ATTR17]]
+; TUNIT-NEXT:    call void @sink() #[[ATTR18]]
 ; TUNIT-NEXT:    ret void
 ;
 ; CGSCC: Function Attrs: mustprogress nofree nosync nounwind willreturn
 ; CGSCC-LABEL: define {{[^@]+}}@non_dead_b10
 ; CGSCC-SAME: () #[[ATTR14]] {
-; CGSCC-NEXT:    call void @sink() #[[ATTR19]]
+; CGSCC-NEXT:    call void @sink() #[[ATTR20]]
 ; CGSCC-NEXT:    ret void
 ;
   call void @sink()
@@ -1534,13 +1596,13 @@ define internal void @non_dead_b11() {
 ; TUNIT: Function Attrs: mustprogress nofree nosync nounwind willreturn
 ; TUNIT-LABEL: define {{[^@]+}}@non_dead_b11
 ; TUNIT-SAME: () #[[ATTR12]] {
-; TUNIT-NEXT:    call void @sink() #[[ATTR17]]
+; TUNIT-NEXT:    call void @sink() #[[ATTR18]]
 ; TUNIT-NEXT:    ret void
 ;
 ; CGSCC: Function Attrs: mustprogress nofree nosync nounwind willreturn
 ; CGSCC-LABEL: define {{[^@]+}}@non_dead_b11
 ; CGSCC-SAME: () #[[ATTR14]] {
-; CGSCC-NEXT:    call void @sink() #[[ATTR19]]
+; CGSCC-NEXT:    call void @sink() #[[ATTR20]]
 ; CGSCC-NEXT:    ret void
 ;
   call void @sink()
@@ -1550,13 +1612,13 @@ define internal void @non_dead_b12() {
 ; TUNIT: Function Attrs: mustprogress nofree nosync nounwind willreturn
 ; TUNIT-LABEL: define {{[^@]+}}@non_dead_b12
 ; TUNIT-SAME: () #[[ATTR12]] {
-; TUNIT-NEXT:    call void @sink() #[[ATTR17]]
+; TUNIT-NEXT:    call void @sink() #[[ATTR18]]
 ; TUNIT-NEXT:    ret void
 ;
 ; CGSCC: Function Attrs: mustprogress nofree nosync nounwind willreturn
 ; CGSCC-LABEL: define {{[^@]+}}@non_dead_b12
 ; CGSCC-SAME: () #[[ATTR14]] {
-; CGSCC-NEXT:    call void @sink() #[[ATTR19]]
+; CGSCC-NEXT:    call void @sink() #[[ATTR20]]
 ; CGSCC-NEXT:    ret void
 ;
   call void @sink()
@@ -1566,13 +1628,13 @@ define internal void @non_dead_b13() {
 ; TUNIT: Function Attrs: mustprogress nofree nosync nounwind willreturn
 ; TUNIT-LABEL: define {{[^@]+}}@non_dead_b13
 ; TUNIT-SAME: () #[[ATTR12]] {
-; TUNIT-NEXT:    call void @sink() #[[ATTR17]]
+; TUNIT-NEXT:    call void @sink() #[[ATTR18]]
 ; TUNIT-NEXT:    ret void
 ;
 ; CGSCC: Function Attrs: mustprogress nofree nosync nounwind willreturn
 ; CGSCC-LABEL: define {{[^@]+}}@non_dead_b13
 ; CGSCC-SAME: () #[[ATTR14]] {
-; CGSCC-NEXT:    call void @sink() #[[ATTR19]]
+; CGSCC-NEXT:    call void @sink() #[[ATTR20]]
 ; CGSCC-NEXT:    ret void
 ;
   call void @sink()
@@ -1582,13 +1644,13 @@ define internal void @non_dead_b14() {
 ; TUNIT: Function Attrs: mustprogress nofree nosync nounwind willreturn
 ; TUNIT-LABEL: define {{[^@]+}}@non_dead_b14
 ; TUNIT-SAME: () #[[ATTR12]] {
-; TUNIT-NEXT:    call void @sink() #[[ATTR17]]
+; TUNIT-NEXT:    call void @sink() #[[ATTR18]]
 ; TUNIT-NEXT:    ret void
 ;
 ; CGSCC: Function Attrs: mustprogress nofree nosync nounwind willreturn
 ; CGSCC-LABEL: define {{[^@]+}}@non_dead_b14
 ; CGSCC-SAME: () #[[ATTR14]] {
-; CGSCC-NEXT:    call void @sink() #[[ATTR19]]
+; CGSCC-NEXT:    call void @sink() #[[ATTR20]]
 ; CGSCC-NEXT:    ret void
 ;
   call void @sink()
@@ -1598,13 +1660,13 @@ define internal void @non_dead_b15() {
 ; TUNIT: Function Attrs: mustprogress nofree nosync nounwind willreturn
 ; TUNIT-LABEL: define {{[^@]+}}@non_dead_b15
 ; TUNIT-SAME: () #[[ATTR12]] {
-; TUNIT-NEXT:    call void @sink() #[[ATTR17]]
+; TUNIT-NEXT:    call void @sink() #[[ATTR18]]
 ; TUNIT-NEXT:    ret void
 ;
 ; CGSCC: Function Attrs: mustprogress nofree nosync nounwind willreturn
 ; CGSCC-LABEL: define {{[^@]+}}@non_dead_b15
 ; CGSCC-SAME: () #[[ATTR14]] {
-; CGSCC-NEXT:    call void @sink() #[[ATTR19]]
+; CGSCC-NEXT:    call void @sink() #[[ATTR20]]
 ; CGSCC-NEXT:    ret void
 ;
   call void @sink()
@@ -1614,13 +1676,13 @@ define internal void @non_dead_c0() {
 ; TUNIT: Function Attrs: mustprogress nofree nosync nounwind willreturn
 ; TUNIT-LABEL: define {{[^@]+}}@non_dead_c0
 ; TUNIT-SAME: () #[[ATTR12]] {
-; TUNIT-NEXT:    call void @sink() #[[ATTR17]]
+; TUNIT-NEXT:    call void @sink() #[[ATTR18]]
 ; TUNIT-NEXT:    ret void
 ;
 ; CGSCC: Function Attrs: mustprogress nofree nosync nounwind willreturn
 ; CGSCC-LABEL: define {{[^@]+}}@non_dead_c0
 ; CGSCC-SAME: () #[[ATTR14]] {
-; CGSCC-NEXT:    call void @sink() #[[ATTR19]]
+; CGSCC-NEXT:    call void @sink() #[[ATTR20]]
 ; CGSCC-NEXT:    ret void
 ;
   call void @sink()
@@ -1630,13 +1692,13 @@ define internal void @non_dead_c1() {
 ; TUNIT: Function Attrs: mustprogress nofree nosync nounwind willreturn
 ; TUNIT-LABEL: define {{[^@]+}}@non_dead_c1
 ; TUNIT-SAME: () #[[ATTR12]] {
-; TUNIT-NEXT:    call void @sink() #[[ATTR17]]
+; TUNIT-NEXT:    call void @sink() #[[ATTR18]]
 ; TUNIT-NEXT:    ret void
 ;
 ; CGSCC: Function Attrs: mustprogress nofree nosync nounwind willreturn
 ; CGSCC-LABEL: define {{[^@]+}}@non_dead_c1
 ; CGSCC-SAME: () #[[ATTR14]] {
-; CGSCC-NEXT:    call void @sink() #[[ATTR19]]
+; CGSCC-NEXT:    call void @sink() #[[ATTR20]]
 ; CGSCC-NEXT:    ret void
 ;
   call void @sink()
@@ -1646,13 +1708,13 @@ define internal void @non_dead_c2() {
 ; TUNIT: Function Attrs: mustprogress nofree nosync nounwind willreturn
 ; TUNIT-LABEL: define {{[^@]+}}@non_dead_c2
 ; TUNIT-SAME: () #[[ATTR12]] {
-; TUNIT-NEXT:    call void @sink() #[[ATTR17]]
+; TUNIT-NEXT:    call void @sink() #[[ATTR18]]
 ; TUNIT-NEXT:    ret void
 ;
 ; CGSCC: Function Attrs: mustprogress nofree nosync nounwind willreturn
 ; CGSCC-LABEL: define {{[^@]+}}@non_dead_c2
 ; CGSCC-SAME: () #[[ATTR14]] {
-; CGSCC-NEXT:    call void @sink() #[[ATTR19]]
+; CGSCC-NEXT:    call void @sink() #[[ATTR20]]
 ; CGSCC-NEXT:    ret void
 ;
   call void @sink()
@@ -1662,13 +1724,13 @@ define internal void @non_dead_c3() {
 ; TUNIT: Function Attrs: mustprogress nofree nosync nounwind willreturn
 ; TUNIT-LABEL: define {{[^@]+}}@non_dead_c3
 ; TUNIT-SAME: () #[[ATTR12]] {
-; TUNIT-NEXT:    call void @sink() #[[ATTR17]]
+; TUNIT-NEXT:    call void @sink() #[[ATTR18]]
 ; TUNIT-NEXT:    ret void
 ;
 ; CGSCC: Function Attrs: mustprogress nofree nosync nounwind willreturn
 ; CGSCC-LABEL: define {{[^@]+}}@non_dead_c3
 ; CGSCC-SAME: () #[[ATTR14]] {
-; CGSCC-NEXT:    call void @sink() #[[ATTR19]]
+; CGSCC-NEXT:    call void @sink() #[[ATTR20]]
 ; CGSCC-NEXT:    ret void
 ;
   call void @sink()
@@ -1678,13 +1740,13 @@ define internal void @non_dead_c4() {
 ; TUNIT: Function Attrs: mustprogress nofree nosync nounwind willreturn
 ; TUNIT-LABEL: define {{[^@]+}}@non_dead_c4
 ; TUNIT-SAME: () #[[ATTR12]] {
-; TUNIT-NEXT:    call void @sink() #[[ATTR17]]
+; TUNIT-NEXT:    call void @sink() #[[ATTR18]]
 ; TUNIT-NEXT:    ret void
 ;
 ; CGSCC: Function Attrs: mustprogress nofree nosync nounwind willreturn
 ; CGSCC-LABEL: define {{[^@]+}}@non_dead_c4
 ; CGSCC-SAME: () #[[ATTR14]] {
-; CGSCC-NEXT:    call void @sink() #[[ATTR19]]
+; CGSCC-NEXT:    call void @sink() #[[ATTR20]]
 ; CGSCC-NEXT:    ret void
 ;
   call void @sink()
@@ -1694,13 +1756,13 @@ define internal void @non_dead_c5() {
 ; TUNIT: Function Attrs: mustprogress nofree nosync nounwind willreturn
 ; TUNIT-LABEL: define {{[^@]+}}@non_dead_c5
 ; TUNIT-SAME: () #[[ATTR12]] {
-; TUNIT-NEXT:    call void @sink() #[[ATTR17]]
+; TUNIT-NEXT:    call void @sink() #[[ATTR18]]
 ; TUNIT-NEXT:    ret void
 ;
 ; CGSCC: Function Attrs: mustprogress nofree nosync nounwind willreturn
 ; CGSCC-LABEL: define {{[^@]+}}@non_dead_c5
 ; CGSCC-SAME: () #[[ATTR14]] {
-; CGSCC-NEXT:    call void @sink() #[[ATTR19]]
+; CGSCC-NEXT:    call void @sink() #[[ATTR20]]
 ; CGSCC-NEXT:    ret void
 ;
   call void @sink()
@@ -1710,13 +1772,13 @@ define internal void @non_dead_c6() {
 ; TUNIT: Function Attrs: mustprogress nofree nosync nounwind willreturn
 ; TUNIT-LABEL: define {{[^@]+}}@non_dead_c6
 ; TUNIT-SAME: () #[[ATTR12]] {
-; TUNIT-NEXT:    call void @sink() #[[ATTR17]]
+; TUNIT-NEXT:    call void @sink() #[[ATTR18]]
 ; TUNIT-NEXT:    ret void
 ;
 ; CGSCC: Function Attrs: mustprogress nofree nosync nounwind willreturn
 ; CGSCC-LABEL: define {{[^@]+}}@non_dead_c6
 ; CGSCC-SAME: () #[[ATTR14]] {
-; CGSCC-NEXT:    call void @sink() #[[ATTR19]]
+; CGSCC-NEXT:    call void @sink() #[[ATTR20]]
 ; CGSCC-NEXT:    ret void
 ;
   call void @sink()
@@ -1726,13 +1788,13 @@ define internal void @non_dead_c7() {
 ; TUNIT: Function Attrs: mustprogress nofree nosync nounwind willreturn
 ; TUNIT-LABEL: define {{[^@]+}}@non_dead_c7
 ; TUNIT-SAME: () #[[ATTR12]] {
-; TUNIT-NEXT:    call void @sink() #[[ATTR17]]
+; TUNIT-NEXT:    call void @sink() #[[ATTR18]]
 ; TUNIT-NEXT:    ret void
 ;
 ; CGSCC: Function Attrs: mustprogress nofree nosync nounwind willreturn
 ; CGSCC-LABEL: define {{[^@]+}}@non_dead_c7
 ; CGSCC-SAME: () #[[ATTR14]] {
-; CGSCC-NEXT:    call void @sink() #[[ATTR19]]
+; CGSCC-NEXT:    call void @sink() #[[ATTR20]]
 ; CGSCC-NEXT:    ret void
 ;
   call void @sink()
@@ -1742,13 +1804,13 @@ define internal void @non_dead_c8() {
 ; TUNIT: Function Attrs: mustprogress nofree nosync nounwind willreturn
 ; TUNIT-LABEL: define {{[^@]+}}@non_dead_c8
 ; TUNIT-SAME: () #[[ATTR12]] {
-; TUNIT-NEXT:    call void @sink() #[[ATTR17]]
+; TUNIT-NEXT:    call void @sink() #[[ATTR18]]
 ; TUNIT-NEXT:    ret void
 ;
 ; CGSCC: Function Attrs: mustprogress nofree nosync nounwind willreturn
 ; CGSCC-LABEL: define {{[^@]+}}@non_dead_c8
 ; CGSCC-SAME: () #[[ATTR14]] {
-; CGSCC-NEXT:    call void @sink() #[[ATTR19]]
+; CGSCC-NEXT:    call void @sink() #[[ATTR20]]
 ; CGSCC-NEXT:    ret void
 ;
   call void @sink()
@@ -1758,13 +1820,13 @@ define internal void @non_dead_c9() {
 ; TUNIT: Function Attrs: mustprogress nofree nosync nounwind willreturn
 ; TUNIT-LABEL: define {{[^@]+}}@non_dead_c9
 ; TUNIT-SAME: () #[[ATTR12]] {
-; TUNIT-NEXT:    call void @sink() #[[ATTR17]]
+; TUNIT-NEXT:    call void @sink() #[[ATTR18]]
 ; TUNIT-NEXT:    ret void
 ;
 ; CGSCC: Function Attrs: mustprogress nofree nosync nounwind willreturn
 ; CGSCC-LABEL: define {{[^@]+}}@non_dead_c9
 ; CGSCC-SAME: () #[[ATTR14]] {
-; CGSCC-NEXT:    call void @sink() #[[ATTR19]]
+; CGSCC-NEXT:    call void @sink() #[[ATTR20]]
 ; CGSCC-NEXT:    ret void
 ;
   call void @sink()
@@ -1774,13 +1836,13 @@ define internal void @non_dead_c10() {
 ; TUNIT: Function Attrs: mustprogress nofree nosync nounwind willreturn
 ; TUNIT-LABEL: define {{[^@]+}}@non_dead_c10
 ; TUNIT-SAME: () #[[ATTR12]] {
-; TUNIT-NEXT:    call void @sink() #[[ATTR17]]
+; TUNIT-NEXT:    call void @sink() #[[ATTR18]]
 ; TUNIT-NEXT:    ret void
 ;
 ; CGSCC: Function Attrs: mustprogress nofree nosync nounwind willreturn
 ; CGSCC-LABEL: define {{[^@]+}}@non_dead_c10
 ; CGSCC-SAME: () #[[ATTR14]] {
-; CGSCC-NEXT:    call void @sink() #[[ATTR19]]
+; CGSCC-NEXT:    call void @sink() #[[ATTR20]]
 ; CGSCC-NEXT:    ret void
 ;
   call void @sink()
@@ -1790,13 +1852,13 @@ define internal void @non_dead_c11() {
 ; TUNIT: Function Attrs: mustprogress nofree nosync nounwind willreturn
 ; TUNIT-LABEL: define {{[^@]+}}@non_dead_c11
 ; TUNIT-SAME: () #[[ATTR12]] {
-; TUNIT-NEXT:    call void @sink() #[[ATTR17]]
+; TUNIT-NEXT:    call void @sink() #[[ATTR18]]
 ; TUNIT-NEXT:    ret void
 ;
 ; CGSCC: Function Attrs: mustprogress nofree nosync nounwind willreturn
 ; CGSCC-LABEL: define {{[^@]+}}@non_dead_c11
 ; CGSCC-SAME: () #[[ATTR14]] {
-; CGSCC-NEXT:    call void @sink() #[[ATTR19]]
+; CGSCC-NEXT:    call void @sink() #[[ATTR20]]
 ; CGSCC-NEXT:    ret void
 ;
   call void @sink()
@@ -1806,13 +1868,13 @@ define internal void @non_dead_c12() {
 ; TUNIT: Function Attrs: mustprogress nofree nosync nounwind willreturn
 ; TUNIT-LABEL: define {{[^@]+}}@non_dead_c12
 ; TUNIT-SAME: () #[[ATTR12]] {
-; TUNIT-NEXT:    call void @sink() #[[ATTR17]]
+; TUNIT-NEXT:    call void @sink() #[[ATTR18]]
 ; TUNIT-NEXT:    ret void
 ;
 ; CGSCC: Function Attrs: mustprogress nofree nosync nounwind willreturn
 ; CGSCC-LABEL: define {{[^@]+}}@non_dead_c12
 ; CGSCC-SAME: () #[[ATTR14]] {
-; CGSCC-NEXT:    call void @sink() #[[ATTR19]]
+; CGSCC-NEXT:    call void @sink() #[[ATTR20]]
 ; CGSCC-NEXT:    ret void
 ;
   call void @sink()
@@ -1822,13 +1884,13 @@ define internal void @non_dead_c13() {
 ; TUNIT: Function Attrs: mustprogress nofree nosync nounwind willreturn
 ; TUNIT-LABEL: define {{[^@]+}}@non_dead_c13
 ; TUNIT-SAME: () #[[ATTR12]] {
-; TUNIT-NEXT:    call void @sink() #[[ATTR17]]
+; TUNIT-NEXT:    call void @sink() #[[ATTR18]]
 ; TUNIT-NEXT:    ret void
 ;
 ; CGSCC: Function Attrs: mustprogress nofree nosync nounwind willreturn
 ; CGSCC-LABEL: define {{[^@]+}}@non_dead_c13
 ; CGSCC-SAME: () #[[ATTR14]] {
-; CGSCC-NEXT:    call void @sink() #[[ATTR19]]
+; CGSCC-NEXT:    call void @sink() #[[ATTR20]]
 ; CGSCC-NEXT:    ret void
 ;
   call void @sink()
@@ -1838,13 +1900,13 @@ define internal void @non_dead_c14() {
 ; TUNIT: Function Attrs: mustprogress nofree nosync nounwind willreturn
 ; TUNIT-LABEL: define {{[^@]+}}@non_dead_c14
 ; TUNIT-SAME: () #[[ATTR12]] {
-; TUNIT-NEXT:    call void @sink() #[[ATTR17]]
+; TUNIT-NEXT:    call void @sink() #[[ATTR18]]
 ; TUNIT-NEXT:    ret void
 ;
 ; CGSCC: Function Attrs: mustprogress nofree nosync nounwind willreturn
 ; CGSCC-LABEL: define {{[^@]+}}@non_dead_c14
 ; CGSCC-SAME: () #[[ATTR14]] {
-; CGSCC-NEXT:    call void @sink() #[[ATTR19]]
+; CGSCC-NEXT:    call void @sink() #[[ATTR20]]
 ; CGSCC-NEXT:    ret void
 ;
   call void @sink()
@@ -1854,13 +1916,13 @@ define internal void @non_dead_c15() {
 ; TUNIT: Function Attrs: mustprogress nofree nosync nounwind willreturn
 ; TUNIT-LABEL: define {{[^@]+}}@non_dead_c15
 ; TUNIT-SAME: () #[[ATTR12]] {
-; TUNIT-NEXT:    call void @sink() #[[ATTR17]]
+; TUNIT-NEXT:    call void @sink() #[[ATTR18]]
 ; TUNIT-NEXT:    ret void
 ;
 ; CGSCC: Function Attrs: mustprogress nofree nosync nounwind willreturn
 ; CGSCC-LABEL: define {{[^@]+}}@non_dead_c15
 ; CGSCC-SAME: () #[[ATTR14]] {
-; CGSCC-NEXT:    call void @sink() #[[ATTR19]]
+; CGSCC-NEXT:    call void @sink() #[[ATTR20]]
 ; CGSCC-NEXT:    ret void
 ;
   call void @sink()
@@ -1870,13 +1932,13 @@ define internal void @non_dead_d0() {
 ; TUNIT: Function Attrs: mustprogress nofree nosync nounwind willreturn
 ; TUNIT-LABEL: define {{[^@]+}}@non_dead_d0
 ; TUNIT-SAME: () #[[ATTR12]] {
-; TUNIT-NEXT:    call void @sink() #[[ATTR17]]
+; TUNIT-NEXT:    call void @sink() #[[ATTR18]]
 ; TUNIT-NEXT:    ret void
 ;
 ; CGSCC: Function Attrs: mustprogress nofree nosync nounwind willreturn
 ; CGSCC-LABEL: define {{[^@]+}}@non_dead_d0
 ; CGSCC-SAME: () #[[ATTR14]] {
-; CGSCC-NEXT:    call void @sink() #[[ATTR19]]
+; CGSCC-NEXT:    call void @sink() #[[ATTR20]]
 ; CGSCC-NEXT:    ret void
 ;
   call void @sink()
@@ -1886,13 +1948,13 @@ define internal void @non_dead_d1() {
 ; TUNIT: Function Attrs: mustprogress nofree nosync nounwind willreturn
 ; TUNIT-LABEL: define {{[^@]+}}@non_dead_d1
 ; TUNIT-SAME: () #[[ATTR12]] {
-; TUNIT-NEXT:    call void @sink() #[[ATTR17]]
+; TUNIT-NEXT:    call void @sink() #[[ATTR18]]
 ; TUNIT-NEXT:    ret void
 ;
 ; CGSCC: Function Attrs: mustprogress nofree nosync nounwind willreturn
 ; CGSCC-LABEL: define {{[^@]+}}@non_dead_d1
 ; CGSCC-SAME: () #[[ATTR14]] {
-; CGSCC-NEXT:    call void @sink() #[[ATTR19]]
+; CGSCC-NEXT:    call void @sink() #[[ATTR20]]
 ; CGSCC-NEXT:    ret void
 ;
   call void @sink()
@@ -1902,13 +1964,13 @@ define internal void @non_dead_d2() {
 ; TUNIT: Function Attrs: mustprogress nofree nosync nounwind willreturn
 ; TUNIT-LABEL: define {{[^@]+}}@non_dead_d2
 ; TUNIT-SAME: () #[[ATTR12]] {
-; TUNIT-NEXT:    call void @sink() #[[ATTR17]]
+; TUNIT-NEXT:    call void @sink() #[[ATTR18]]
 ; TUNIT-NEXT:    ret void
 ;
 ; CGSCC: Function Attrs: mustprogress nofree nosync nounwind willreturn
 ; CGSCC-LABEL: define {{[^@]+}}@non_dead_d2
 ; CGSCC-SAME: () #[[ATTR14]] {
-; CGSCC-NEXT:    call void @sink() #[[ATTR19]]
+; CGSCC-NEXT:    call void @sink() #[[ATTR20]]
 ; CGSCC-NEXT:    ret void
 ;
   call void @sink()
@@ -1918,13 +1980,13 @@ define internal void @non_dead_d3() {
 ; TUNIT: Function Attrs: mustprogress nofree nosync nounwind willreturn
 ; TUNIT-LABEL: define {{[^@]+}}@non_dead_d3
 ; TUNIT-SAME: () #[[ATTR12]] {
-; TUNIT-NEXT:    call void @sink() #[[ATTR17]]
+; TUNIT-NEXT:    call void @sink() #[[ATTR18]]
 ; TUNIT-NEXT:    ret void
 ;
 ; CGSCC: Function Attrs: mustprogress nofree nosync nounwind willreturn
 ; CGSCC-LABEL: define {{[^@]+}}@non_dead_d3
 ; CGSCC-SAME: () #[[ATTR14]] {
-; CGSCC-NEXT:    call void @sink() #[[ATTR19]]
+; CGSCC-NEXT:    call void @sink() #[[ATTR20]]
 ; CGSCC-NEXT:    ret void
 ;
   call void @sink()
@@ -1934,13 +1996,13 @@ define internal void @non_dead_d4() {
 ; TUNIT: Function Attrs: mustprogress nofree nosync nounwind willreturn
 ; TUNIT-LABEL: define {{[^@]+}}@non_dead_d4
 ; TUNIT-SAME: () #[[ATTR12]] {
-; TUNIT-NEXT:    call void @sink() #[[ATTR17]]
+; TUNIT-NEXT:    call void @sink() #[[ATTR18]]
 ; TUNIT-NEXT:    ret void
 ;
 ; CGSCC: Function Attrs: mustprogress nofree nosync nounwind willreturn
 ; CGSCC-LABEL: define {{[^@]+}}@non_dead_d4
 ; CGSCC-SAME: () #[[ATTR14]] {
-; CGSCC-NEXT:    call void @sink() #[[ATTR19]]
+; CGSCC-NEXT:    call void @sink() #[[ATTR20]]
 ; CGSCC-NEXT:    ret void
 ;
   call void @sink()
@@ -1950,13 +2012,13 @@ define internal void @non_dead_d5() {
 ; TUNIT: Function Attrs: mustprogress nofree nosync nounwind willreturn
 ; TUNIT-LABEL: define {{[^@]+}}@non_dead_d5
 ; TUNIT-SAME: () #[[ATTR12]] {
-; TUNIT-NEXT:    call void @sink() #[[ATTR17]]
+; TUNIT-NEXT:    call void @sink() #[[ATTR18]]
 ; TUNIT-NEXT:    ret void
 ;
 ; CGSCC: Function Attrs: mustprogress nofree nosync nounwind willreturn
 ; CGSCC-LABEL: define {{[^@]+}}@non_dead_d5
 ; CGSCC-SAME: () #[[ATTR14]] {
-; CGSCC-NEXT:    call void @sink() #[[ATTR19]]
+; CGSCC-NEXT:    call void @sink() #[[ATTR20]]
 ; CGSCC-NEXT:    ret void
 ;
   call void @sink()
@@ -1966,13 +2028,13 @@ define internal void @non_dead_d6() {
 ; TUNIT: Function Attrs: mustprogress nofree nosync nounwind willreturn
 ; TUNIT-LABEL: define {{[^@]+}}@non_dead_d6
 ; TUNIT-SAME: () #[[ATTR12]] {
-; TUNIT-NEXT:    call void @sink() #[[ATTR17]]
+; TUNIT-NEXT:    call void @sink() #[[ATTR18]]
 ; TUNIT-NEXT:    ret void
 ;
 ; CGSCC: Function Attrs: mustprogress nofree nosync nounwind willreturn
 ; CGSCC-LABEL: define {{[^@]+}}@non_dead_d6
 ; CGSCC-SAME: () #[[ATTR14]] {
-; CGSCC-NEXT:    call void @sink() #[[ATTR19]]
+; CGSCC-NEXT:    call void @sink() #[[ATTR20]]
 ; CGSCC-NEXT:    ret void
 ;
   call void @sink()
@@ -1982,13 +2044,13 @@ define internal void @non_dead_d7() {
 ; TUNIT: Function Attrs: mustprogress nofree nosync nounwind willreturn
 ; TUNIT-LABEL: define {{[^@]+}}@non_dead_d7
 ; TUNIT-SAME: () #[[ATTR12]] {
-; TUNIT-NEXT:    call void @sink() #[[ATTR17]]
+; TUNIT-NEXT:    call void @sink() #[[ATTR18]]
 ; TUNIT-NEXT:    ret void
 ;
 ; CGSCC: Function Attrs: mustprogress nofree nosync nounwind willreturn
 ; CGSCC-LABEL: define {{[^@]+}}@non_dead_d7
 ; CGSCC-SAME: () #[[ATTR14]] {
-; CGSCC-NEXT:    call void @sink() #[[ATTR19]]
+; CGSCC-NEXT:    call void @sink() #[[ATTR20]]
 ; CGSCC-NEXT:    ret void
 ;
   call void @sink()
@@ -1998,13 +2060,13 @@ define internal void @non_dead_d8() {
 ; TUNIT: Function Attrs: mustprogress nofree nosync nounwind willreturn
 ; TUNIT-LABEL: define {{[^@]+}}@non_dead_d8
 ; TUNIT-SAME: () #[[ATTR12]] {
-; TUNIT-NEXT:    call void @sink() #[[ATTR17]]
+; TUNIT-NEXT:    call void @sink() #[[ATTR18]]
 ; TUNIT-NEXT:    ret void
 ;
 ; CGSCC: Function Attrs: mustprogress nofree nosync nounwind willreturn
 ; CGSCC-LABEL: define {{[^@]+}}@non_dead_d8
 ; CGSCC-SAME: () #[[ATTR14]] {
-; CGSCC-NEXT:    call void @sink() #[[ATTR19]]
+; CGSCC-NEXT:    call void @sink() #[[ATTR20]]
 ; CGSCC-NEXT:    ret void
 ;
   call void @sink()
@@ -2014,13 +2076,13 @@ define internal void @non_dead_d9() {
 ; TUNIT: Function Attrs: mustprogress nofree nosync nounwind willreturn
 ; TUNIT-LABEL: define {{[^@]+}}@non_dead_d9
 ; TUNIT-SAME: () #[[ATTR12]] {
-; TUNIT-NEXT:    call void @sink() #[[ATTR17]]
+; TUNIT-NEXT:    call void @sink() #[[ATTR18]]
 ; TUNIT-NEXT:    ret void
 ;
 ; CGSCC: Function Attrs: mustprogress nofree nosync nounwind willreturn
 ; CGSCC-LABEL: define {{[^@]+}}@non_dead_d9
 ; CGSCC-SAME: () #[[ATTR14]] {
-; CGSCC-NEXT:    call void @sink() #[[ATTR19]]
+; CGSCC-NEXT:    call void @sink() #[[ATTR20]]
 ; CGSCC-NEXT:    ret void
 ;
   call void @sink()
@@ -2030,13 +2092,13 @@ define internal void @non_dead_d10() {
 ; TUNIT: Function Attrs: mustprogress nofree nosync nounwind willreturn
 ; TUNIT-LABEL: define {{[^@]+}}@non_dead_d10
 ; TUNIT-SAME: () #[[ATTR12]] {
-; TUNIT-NEXT:    call void @sink() #[[ATTR17]]
+; TUNIT-NEXT:    call void @sink() #[[ATTR18]]
 ; TUNIT-NEXT:    ret void
 ;
 ; CGSCC: Function Attrs: mustprogress nofree nosync nounwind willreturn
 ; CGSCC-LABEL: define {{[^@]+}}@non_dead_d10
 ; CGSCC-SAME: () #[[ATTR14]] {
-; CGSCC-NEXT:    call void @sink() #[[ATTR19]]
+; CGSCC-NEXT:    call void @sink() #[[ATTR20]]
 ; CGSCC-NEXT:    ret void
 ;
   call void @sink()
@@ -2046,13 +2108,13 @@ define internal void @non_dead_d11() {
 ; TUNIT: Function Attrs: mustprogress nofree nosync nounwind willreturn
 ; TUNIT-LABEL: define {{[^@]+}}@non_dead_d11
 ; TUNIT-SAME: () #[[ATTR12]] {
-; TUNIT-NEXT:    call void @sink() #[[ATTR17]]
+; TUNIT-NEXT:    call void @sink() #[[ATTR18]]
 ; TUNIT-NEXT:    ret void
 ;
 ; CGSCC: Function Attrs: mustprogress nofree nosync nounwind willreturn
 ; CGSCC-LABEL: define {{[^@]+}}@non_dead_d11
 ; CGSCC-SAME: () #[[ATTR14]] {
-; CGSCC-NEXT:    call void @sink() #[[ATTR19]]
+; CGSCC-NEXT:    call void @sink() #[[ATTR20]]
 ; CGSCC-NEXT:    ret void
 ;
   call void @sink()
@@ -2062,13 +2124,13 @@ define internal void @non_dead_d12() {
 ; TUNIT: Function Attrs: mustprogress nofree nosync nounwind willreturn
 ; TUNIT-LABEL: define {{[^@]+}}@non_dead_d12
 ; TUNIT-SAME: () #[[ATTR12]] {
-; TUNIT-NEXT:    call void @sink() #[[ATTR17]]
+; TUNIT-NEXT:    call void @sink() #[[ATTR18]]
 ; TUNIT-NEXT:    ret void
 ;
 ; CGSCC: Function Attrs: mustprogress nofree nosync nounwind willreturn
 ; CGSCC-LABEL: define {{[^@]+}}@non_dead_d12
 ; CGSCC-SAME: () #[[ATTR14]] {
-; CGSCC-NEXT:    call void @sink() #[[ATTR19]]
+; CGSCC-NEXT:    call void @sink() #[[ATTR20]]
 ; CGSCC-NEXT:    ret void
 ;
   call void @sink()
@@ -2078,13 +2140,13 @@ define internal void @non_dead_d13() {
 ; TUNIT: Function Attrs: mustprogress nofree nosync nounwind willreturn
 ; TUNIT-LABEL: define {{[^@]+}}@non_dead_d13
 ; TUNIT-SAME: () #[[ATTR12]] {
-; TUNIT-NEXT:    call void @sink() #[[ATTR17]]
+; TUNIT-NEXT:    call void @sink() #[[ATTR18]]
 ; TUNIT-NEXT:    ret void
 ;
 ; CGSCC: Function Attrs: mustprogress nofree nosync nounwind willreturn
 ; CGSCC-LABEL: define {{[^@]+}}@non_dead_d13
 ; CGSCC-SAME: () #[[ATTR14]] {
-; CGSCC-NEXT:    call void @sink() #[[ATTR19]]
+; CGSCC-NEXT:    call void @sink() #[[ATTR20]]
 ; CGSCC-NEXT:    ret void
 ;
   call void @sink()
@@ -2094,13 +2156,13 @@ define internal void @non_dead_d14() {
 ; TUNIT: Function Attrs: mustprogress nofree nosync nounwind willreturn
 ; TUNIT-LABEL: define {{[^@]+}}@non_dead_d14
 ; TUNIT-SAME: () #[[ATTR12]] {
-; TUNIT-NEXT:    call void @sink() #[[ATTR17]]
+; TUNIT-NEXT:    call void @sink() #[[ATTR18]]
 ; TUNIT-NEXT:    ret void
 ;
 ; CGSCC: Function Attrs: mustprogress nofree nosync nounwind willreturn
 ; CGSCC-LABEL: define {{[^@]+}}@non_dead_d14
 ; CGSCC-SAME: () #[[ATTR14]] {
-; CGSCC-NEXT:    call void @sink() #[[ATTR19]]
+; CGSCC-NEXT:    call void @sink() #[[ATTR20]]
 ; CGSCC-NEXT:    ret void
 ;
   call void @sink()
@@ -2110,13 +2172,13 @@ define internal void @non_dead_d15() {
 ; TUNIT: Function Attrs: mustprogress nofree nosync nounwind willreturn
 ; TUNIT-LABEL: define {{[^@]+}}@non_dead_d15
 ; TUNIT-SAME: () #[[ATTR12]] {
-; TUNIT-NEXT:    call void @sink() #[[ATTR17]]
+; TUNIT-NEXT:    call void @sink() #[[ATTR18]]
 ; TUNIT-NEXT:    ret void
 ;
 ; CGSCC: Function Attrs: mustprogress nofree nosync nounwind willreturn
 ; CGSCC-LABEL: define {{[^@]+}}@non_dead_d15
 ; CGSCC-SAME: () #[[ATTR14]] {
-; CGSCC-NEXT:    call void @sink() #[[ATTR19]]
+; CGSCC-NEXT:    call void @sink() #[[ATTR20]]
 ; CGSCC-NEXT:    ret void
 ;
   call void @sink()
@@ -2182,13 +2244,13 @@ define internal void @useless_arg_sink(ptr %a) {
 ; TUNIT: Function Attrs: mustprogress nofree nosync nounwind willreturn memory(readwrite, argmem: none)
 ; TUNIT-LABEL: define {{[^@]+}}@useless_arg_sink
 ; TUNIT-SAME: () #[[ATTR13:[0-9]+]] {
-; TUNIT-NEXT:    call void @sink() #[[ATTR17]]
+; TUNIT-NEXT:    call void @sink() #[[ATTR18]]
 ; TUNIT-NEXT:    ret void
 ;
 ; CGSCC: Function Attrs: mustprogress nofree nosync nounwind willreturn memory(readwrite, argmem: none)
 ; CGSCC-LABEL: define {{[^@]+}}@useless_arg_sink
 ; CGSCC-SAME: () #[[ATTR15:[0-9]+]] {
-; CGSCC-NEXT:    call void @sink() #[[ATTR19]]
+; CGSCC-NEXT:    call void @sink() #[[ATTR20]]
 ; CGSCC-NEXT:    ret void
 ;
   call void @sink()
@@ -2205,7 +2267,7 @@ define internal void @useless_arg_almost_sink(ptr %a) {
 ; CGSCC: Function Attrs: mustprogress nofree nosync nounwind willreturn memory(readwrite, argmem: none)
 ; CGSCC-LABEL: define {{[^@]+}}@useless_arg_almost_sink
 ; CGSCC-SAME: () #[[ATTR15]] {
-; CGSCC-NEXT:    call void @useless_arg_sink() #[[ATTR19]]
+; CGSCC-NEXT:    call void @useless_arg_sink() #[[ATTR20]]
 ; CGSCC-NEXT:    ret void
 ;
   call void @useless_arg_sink(ptr %a)
@@ -2214,10 +2276,15 @@ define internal void @useless_arg_almost_sink(ptr %a) {
 
 ; Check we do not annotate the function interface of this weak function.
 define weak_odr void @useless_arg_ext(ptr %a) {
-; CHECK-LABEL: define {{[^@]+}}@useless_arg_ext
-; CHECK-SAME: (ptr [[A:%.*]]) {
-; CHECK-NEXT:    call void @useless_arg_almost_sink() #[[ATTR2]]
-; CHECK-NEXT:    ret void
+; TUNIT-LABEL: define {{[^@]+}}@useless_arg_ext
+; TUNIT-SAME: (ptr [[A:%.*]]) {
+; TUNIT-NEXT:    call void @useless_arg_almost_sink() #[[ATTR19]]
+; TUNIT-NEXT:    ret void
+;
+; CGSCC-LABEL: define {{[^@]+}}@useless_arg_ext
+; CGSCC-SAME: (ptr [[A:%.*]]) {
+; CGSCC-NEXT:    call void @useless_arg_almost_sink() #[[ATTR21]]
+; CGSCC-NEXT:    ret void
 ;
   call void @useless_arg_almost_sink(ptr %a)
   ret void
@@ -2255,7 +2322,7 @@ define internal i32 @switch_default(i64 %i) nounwind {
 ; TUNIT-NEXT:      i64 10, label [[RETURN]]
 ; TUNIT-NEXT:    ]
 ; TUNIT:       sw.default:
-; TUNIT-NEXT:    call void @sink() #[[ATTR17]]
+; TUNIT-NEXT:    call void @sink() #[[ATTR18]]
 ; TUNIT-NEXT:    ret i32 undef
 ; TUNIT:       return:
 ; TUNIT-NEXT:    unreachable
@@ -2269,7 +2336,7 @@ define internal i32 @switch_default(i64 %i) nounwind {
 ; CGSCC-NEXT:      i64 10, label [[RETURN]]
 ; CGSCC-NEXT:    ]
 ; CGSCC:       sw.default:
-; CGSCC-NEXT:    call void @sink() #[[ATTR19]]
+; CGSCC-NEXT:    call void @sink() #[[ATTR20]]
 ; CGSCC-NEXT:    ret i32 123
 ; CGSCC:       return:
 ; CGSCC-NEXT:    unreachable
@@ -2298,7 +2365,7 @@ define i32 @switch_default_caller() {
 ; CGSCC: Function Attrs: mustprogress nofree nosync nounwind willreturn
 ; CGSCC-LABEL: define {{[^@]+}}@switch_default_caller
 ; CGSCC-SAME: () #[[ATTR14]] {
-; CGSCC-NEXT:    [[CALL2:%.*]] = tail call noundef i32 @switch_default() #[[ATTR19]]
+; CGSCC-NEXT:    [[CALL2:%.*]] = tail call noundef i32 @switch_default() #[[ATTR20]]
 ; CGSCC-NEXT:    ret i32 [[CALL2]]
 ;
   %call2 = tail call i32 @switch_default(i64 0)
@@ -2341,7 +2408,7 @@ define i32 @switch_default_dead_caller() {
 ; CGSCC: Function Attrs: mustprogress nofree nosync nounwind willreturn memory(none)
 ; CGSCC-LABEL: define {{[^@]+}}@switch_default_dead_caller
 ; CGSCC-SAME: () #[[ATTR12]] {
-; CGSCC-NEXT:    [[CALL2:%.*]] = tail call noundef i32 @switch_default_dead() #[[ATTR20:[0-9]+]]
+; CGSCC-NEXT:    [[CALL2:%.*]] = tail call noundef i32 @switch_default_dead() #[[ATTR22:[0-9]+]]
 ; CGSCC-NEXT:    ret i32 [[CALL2]]
 ;
   %call2 = tail call i32 @switch_default_dead(i64 0)
@@ -2591,7 +2658,7 @@ define void @bad_gep() {
 ; TUNIT-NEXT:  entry:
 ; TUNIT-NEXT:    [[N1:%.*]] = alloca i8, i32 0, align 1
 ; TUNIT-NEXT:    [[M2:%.*]] = alloca i8, i32 0, align 1
-; TUNIT-NEXT:    call void @llvm.lifetime.start.p0(ptr noalias nofree noundef nonnull captures(none) dereferenceable(1) [[N1]]) #[[ATTR18:[0-9]+]]
+; TUNIT-NEXT:    call void @llvm.lifetime.start.p0(ptr noalias nofree noundef nonnull captures(none) dereferenceable(1) [[N1]]) #[[ATTR20:[0-9]+]]
 ; TUNIT-NEXT:    br label [[EXIT:%.*]]
 ; TUNIT:       while.body:
 ; TUNIT-NEXT:    unreachable
@@ -2600,7 +2667,7 @@ define void @bad_gep() {
 ; TUNIT:       if.end:
 ; TUNIT-NEXT:    unreachable
 ; TUNIT:       exit:
-; TUNIT-NEXT:    call void @llvm.lifetime.end.p0(ptr noalias nofree noundef nonnull captures(none) dereferenceable(1) [[N1]]) #[[ATTR18]]
+; TUNIT-NEXT:    call void @llvm.lifetime.end.p0(ptr noalias nofree noundef nonnull captures(none) dereferenceable(1) [[N1]]) #[[ATTR20]]
 ; TUNIT-NEXT:    ret void
 ;
 ; CGSCC: Function Attrs: mustprogress nofree norecurse nosync nounwind willreturn memory(none)
@@ -2609,7 +2676,7 @@ define void @bad_gep() {
 ; CGSCC-NEXT:  entry:
 ; CGSCC-NEXT:    [[N1:%.*]] = alloca i8, i32 0, align 1
 ; CGSCC-NEXT:    [[M2:%.*]] = alloca i8, i32 0, align 1
-; CGSCC-NEXT:    call void @llvm.lifetime.start.p0(ptr noalias nofree noundef nonnull captures(none) dereferenceable(1) [[N1]]) #[[ATTR21:[0-9]+]]
+; CGSCC-NEXT:    call void @llvm.lifetime.start.p0(ptr noalias nofree noundef nonnull captures(none) dereferenceable(1) [[N1]]) #[[ATTR23:[0-9]+]]
 ; CGSCC-NEXT:    br label [[EXIT:%.*]]
 ; CGSCC:       while.body:
 ; CGSCC-NEXT:    unreachable
@@ -2618,7 +2685,7 @@ define void @bad_gep() {
 ; CGSCC:       if.end:
 ; CGSCC-NEXT:    unreachable
 ; CGSCC:       exit:
-; CGSCC-NEXT:    call void @llvm.lifetime.end.p0(ptr noalias nofree noundef nonnull captures(none) dereferenceable(1) [[N1]]) #[[ATTR21]]
+; CGSCC-NEXT:    call void @llvm.lifetime.end.p0(ptr noalias nofree noundef nonnull captures(none) dereferenceable(1) [[N1]]) #[[ATTR23]]
 ; CGSCC-NEXT:    ret void
 ;
 entry:
@@ -2701,8 +2768,10 @@ declare void @llvm.lifetime.end.p0(ptr %1)
 ; TUNIT: attributes #[[ATTR14]] = { mustprogress nofree norecurse nosync nounwind willreturn memory(none) }
 ; TUNIT: attributes #[[ATTR15:[0-9]+]] = { nocallback nofree nosync nounwind willreturn memory(argmem: readwrite) }
 ; TUNIT: attributes #[[ATTR16]] = { nofree noreturn nounwind }
-; TUNIT: attributes #[[ATTR17]] = { nofree nounwind willreturn }
-; TUNIT: attributes #[[ATTR18]] = { nofree willreturn }
+; TUNIT: attributes #[[ATTR17]] = { nofree noreturn nosync nounwind memory(none) }
+; TUNIT: attributes #[[ATTR18]] = { nofree nounwind willreturn }
+; TUNIT: attributes #[[ATTR19]] = { nounwind willreturn }
+; TUNIT: attributes #[[ATTR20]] = { nofree willreturn }
 ;.
 ; CGSCC: attributes #[[ATTR0]] = { nofree noreturn nosync nounwind }
 ; CGSCC: attributes #[[ATTR1:[0-9]+]] = { memory(none) }
@@ -2723,7 +2792,9 @@ declare void @llvm.lifetime.end.p0(ptr %1)
 ; CGSCC: attributes #[[ATTR16]] = { nounwind memory(read) }
 ; CGSCC: attributes #[[ATTR17:[0-9]+]] = { nocallback nofree nosync nounwind willreturn memory(argmem: readwrite) }
 ; CGSCC: attributes #[[ATTR18]] = { nofree noreturn nounwind }
-; CGSCC: attributes #[[ATTR19]] = { nofree nounwind willreturn }
-; CGSCC: attributes #[[ATTR20]] = { nofree nosync willreturn }
-; CGSCC: attributes #[[ATTR21]] = { nofree willreturn }
+; CGSCC: attributes #[[ATTR19]] = { noreturn nosync nounwind }
+; CGSCC: attributes #[[ATTR20]] = { nofree nounwind willreturn }
+; CGSCC: attributes #[[ATTR21]] = { nounwind willreturn }
+; CGSCC: attributes #[[ATTR22]] = { nofree nosync willreturn }
+; CGSCC: attributes #[[ATTR23]] = { nofree willreturn }
 ;.
