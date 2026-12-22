@@ -635,7 +635,7 @@ struct CUDADeviceTy : public GenericDeviceTy {
       return std::move(Err);
 
     if (Alignment > 0 && !isAddrAligned(Align(Alignment), MemAlloc)) {
-      if (auto FreeErr = free(MemAlloc, Kind)) {
+      if (auto FreeErr = this->free(MemAlloc, Kind)) {
         return Plugin::error(ErrorCode::UNKNOWN,
                              "Failure in deallcation of the incorrectly "
                              "aligned pointer; requested alignemnt: %lu",
@@ -1527,7 +1527,7 @@ private:
     if (Err)
       return Err;
 
-    return free(Buffer, OL_ALLOC_TYPE_DEVICE);
+    return this->free(Buffer, OL_ALLOC_TYPE_DEVICE);
   }
 
   /// Stream manager for CUDA streams.
@@ -1720,6 +1720,20 @@ struct CUDAPluginContextTy final : public PluginContextTy {
                            "CUDA context handle is only defined for a "
                            "single-device context");
     return static_cast<CUDADeviceTy &>(*Devices.front()).getCUDAContext();
+  }
+
+  Expected<void *> allocateHostImpl(int64_t Size, size_t Alignment) override {
+    // Page-locked host memory is allocated in the CUDA context of a device,
+    // but with unified addressing it is accessible from, and pinned for, every
+    // device. Allocate it in the CUDA context of the first device.
+    if (Devices.empty())
+      return Plugin::error(ErrorCode::UNSUPPORTED,
+                           "host allocations need a device in the context");
+    return Devices.front()->allocate(Size, OL_ALLOC_TYPE_HOST, Alignment);
+  }
+
+  Error deallocateHostImpl(void *Ptr) override {
+    return Devices.front()->free(Ptr, OL_ALLOC_TYPE_HOST);
   }
 };
 

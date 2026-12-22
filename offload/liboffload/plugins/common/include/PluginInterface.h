@@ -20,6 +20,7 @@
 #include <list>
 #include <map>
 #include <mutex>
+#include <optional>
 #include <shared_mutex>
 #include <variant>
 #include <vector>
@@ -36,6 +37,7 @@
 #include "OffloadError.h"
 #include "RPC.h"
 
+#include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/Frontend/OpenMP/OMPConstants.h"
 #include "llvm/Frontend/OpenMP/OMPGridValues.h"
@@ -470,6 +472,19 @@ struct AllocationTraceInfoTy {
   std::mutex Lock;
 };
 
+/// Trace of a context. When allocation tracing is enabled, contexts are
+/// traced, much like all allocations.
+struct ContextTraceInfoTy {
+  ContextTraceInfoTy(PluginContextTy *Context,
+                     llvm::ArrayRef<GenericDeviceTy *> Devices)
+      : Context(Context), Devices(Devices.begin(), Devices.end()) {}
+
+  /// If Alive == true, this points to the context. Invalid otherwise.
+  PluginContextTy *Context;
+  const llvm::SmallPtrSet<GenericDeviceTy *, 4> Devices;
+  std::atomic_bool Alive{true};
+};
+
 /// Information about an allocation, when it has been allocated, and when/if it
 /// has been deallocated, for error reporting purposes.
 struct KernelTraceInfoTy {
@@ -690,8 +705,47 @@ public:
   }
 };
 
+/// The kinds of allocation that are bound to a device: the subset of
+/// ol_alloc_type_t that PluginContextTy::allocate accepts. Host allocations are
+/// not bound to any device and go through PluginContextTy::allocateHost, so
+/// they are deliberately not representable here.
+enum class DeviceAllocTypeTy { Device, Managed };
+
+/// Return the ol_alloc_type_t corresponding to \p Kind.
+inline ol_alloc_type_t toAllocType(DeviceAllocTypeTy Kind) {
+  switch (Kind) {
+  case DeviceAllocTypeTy::Device:
+    return OL_ALLOC_TYPE_DEVICE;
+  case DeviceAllocTypeTy::Managed:
+    return OL_ALLOC_TYPE_MANAGED;
+  }
+  llvm_unreachable("unknown device allocation type");
+}
+
+/// Return the DeviceAllocTypeTy corresponding to \p Kind. Fails with
+/// INVALID_ENUMERATION when \p Kind is OL_ALLOC_TYPE_HOST, which is not bound
+/// to a device, or is not a valid allocation type.
+inline llvm::Expected<DeviceAllocTypeTy>
+toDeviceAllocType(ol_alloc_type_t Kind) {
+  switch (Kind) {
+  case OL_ALLOC_TYPE_DEVICE:
+    return DeviceAllocTypeTy::Device;
+  case OL_ALLOC_TYPE_MANAGED:
+    return DeviceAllocTypeTy::Managed;
+  case OL_ALLOC_TYPE_HOST:
+    return Plugin::error(error::ErrorCode::INVALID_ENUMERATION,
+                         "host allocations are not bound to a device");
+  default:
+    return Plugin::error(error::ErrorCode::INVALID_ENUMERATION,
+                         "allocation type '%i' is invalid", Kind);
+  }
+}
+
 /// Description of an allocation recorded inside of an AllocationRegistryTy.
 struct PluginAllocInfoTy {
+  /// The device the allocation is bound to: the device it was made on for
+  /// device and managed allocations, or null for host allocations, which are
+  /// accessible from every device in the context.
   GenericDeviceTy *Device;
   ol_alloc_type_t Kind;
   /// The address the allocation was returned at. [Base, Base + Size) is the
@@ -704,17 +758,19 @@ struct PluginAllocInfoTy {
 /// address.
 class AllocationRegistryTy {
 public:
-  /// Add the allocation of \p Size bytes of \p Kind memory at \p Ptr,
-  /// requested on \p Device. Must be called once per allocation, pooled or
-  /// not.
+  /// Add the allocation of \p Size bytes of \p Kind memory at \p Ptr, bound
+  /// to \p Device, or to no device for host memory. Must be called once per
+  /// allocation, pooled or not.
   void add(void *Ptr, size_t Size, ol_alloc_type_t Kind,
            GenericDeviceTy *Device);
 
   /// Remove the allocation at \p Ptr and return it. Fails with NOT_FOUND when
-  /// \p Ptr is not the base of a live allocation. Must be called prior to the
-  /// actual deallocation, before an allocation on another thread has a chance
-  /// to reuse \p Ptr.
-  llvm::Expected<PluginAllocInfoTy> remove(void *Ptr);
+  /// \p Ptr is not the base of a live allocation, and with INVALID_ARGUMENT
+  /// when \p ExpectedKind is given and the allocation is of another kind, in
+  /// which case it is kept. Must be called prior to the actual deallocation,
+  /// before an allocation on another thread has a chance to reuse \p Ptr.
+  llvm::Expected<PluginAllocInfoTy>
+  remove(void *Ptr, std::optional<ol_alloc_type_t> ExpectedKind = std::nullopt);
 
   /// Look up the live allocation containing \p Ptr, which may point anywhere
   /// inside it. Fails with NOT_FOUND when there is none.
@@ -724,6 +780,7 @@ private:
   struct EntryTy {
     size_t Size;
     ol_alloc_type_t Kind;
+    /// The device the allocation is bound to, or null for host allocations.
     GenericDeviceTy *Device;
   };
 
@@ -731,27 +788,38 @@ private:
   mutable std::mutex Mutex;
 };
 
-/// Memory manager that allocates through a plugin context, so that pooled
-/// memory comes from the same place as memory the context hands out directly.
+/// Allocator that a memory pool of a plugin context allocates through, so that
+/// pooled memory comes from the same place as memory the context hands out
+/// directly.
 class ContextAllocatorTy final : public DeviceAllocatorTy {
 public:
-  ContextAllocatorTy(PluginContextTy &Context, GenericDeviceTy &Device)
-      : Context(Context), Device(Device) {}
+  /// Allocator serving \p Kind memory, bound to \p Device unless it is host
+  /// memory, which is bound to no device.
+  ContextAllocatorTy(PluginContextTy &Context, GenericDeviceTy *Device,
+                     ol_alloc_type_t Kind)
+      : Context(Context), Device(Device), Kind(Kind) {
+    assert((Kind == OL_ALLOC_TYPE_HOST) == !Device &&
+           "only host memory is not bound to a device");
+  }
 
-  llvm::Expected<void *> allocate(size_t Size, ol_alloc_type_t Kind,
+  llvm::Expected<void *> allocate(size_t Size, ol_alloc_type_t RequestedKind,
                                   size_t Alignment) override;
-  llvm::Error free(void *TgtPtr, ol_alloc_type_t Kind) override;
+  llvm::Error free(void *TgtPtr, ol_alloc_type_t RequestedKind) override;
 
 private:
   PluginContextTy &Context;
-  GenericDeviceTy &Device;
+
+  /// The device the served memory is bound to, null for host memory.
+  GenericDeviceTy *Device;
+
+  /// The kind of the served memory.
+  ol_alloc_type_t Kind;
 };
 
 /// A plugin-side context grouping a set of devices.
 struct PluginContextTy {
   PluginContextTy(GenericPluginTy &Plugin,
-                  llvm::ArrayRef<GenericDeviceTy *> Devices)
-      : Plugin(Plugin), Devices(Devices.begin(), Devices.end()) {}
+                  llvm::ArrayRef<GenericDeviceTy *> Devices);
 
   PluginContextTy(const PluginContextTy &) = delete;
   PluginContextTy &operator=(const PluginContextTy &) = delete;
@@ -773,25 +841,43 @@ struct PluginContextTy {
   virtual Error initAsyncInfoImpl(GenericDeviceTy &Device,
                                   AsyncInfoWrapperTy &AsyncInfoWrapper) = 0;
 
-  /// Allocate Size bytes of Kind memory accessible from Device.
+  /// Allocate \p Size bytes of \p Kind memory bound to \p Device, which must
+  /// belong to this context.
   llvm::Expected<void *> allocate(GenericDeviceTy &Device, int64_t Size,
-                                  ol_alloc_type_t Kind, size_t Alignment,
+                                  DeviceAllocTypeTy Kind, size_t Alignment,
                                   GenericProfilerTy *ProfilerPtr = nullptr);
+
+  /// Allocate \p Size bytes of host memory, accessible from the host and from
+  /// every device of this context.
+  llvm::Expected<void *> allocateHost(int64_t Size, size_t Alignment);
+
+  /// Free an allocation made through allocate or allocateHost. \p Ptr must be
+  /// the address the allocation was returned at; returns NOT_FOUND when it is
+  /// not that of a live allocation of this context.
+  llvm::Error deallocate(void *Ptr, GenericProfilerTy *ProfilerPtr = nullptr);
+
+  /// Free an allocation made through allocateHost. Returns NOT_FOUND when
+  /// \p Ptr is not the address of a live allocation of this context, and
+  /// INVALID_ARGUMENT when it is not a host allocation.
+  llvm::Error deallocateHost(void *Ptr);
 
   /// Serve an allocation requested through allocate, which decides pooling.
   virtual llvm::Expected<void *>
-  allocateImpl(GenericDeviceTy &Device, int64_t Size, ol_alloc_type_t Kind,
+  allocateImpl(GenericDeviceTy &Device, int64_t Size, DeviceAllocTypeTy Kind,
                size_t Alignment, GenericProfilerTy *ProfilerPtr = nullptr);
 
-  /// Free an allocation made through allocate. \p Ptr must be the address the
-  /// allocation was returned at; returns NOT_FOUND when it is not that of a
-  /// live allocation of this context.
-  llvm::Error deallocate(void *Ptr, GenericProfilerTy *ProfilerPtr = nullptr);
-
-  /// Serve the deallocation requested through deallocate.
+  /// Serve the deallocation of memory served by allocateImpl.
   virtual llvm::Error deallocateImpl(GenericDeviceTy &Device, void *Ptr,
-                                     ol_alloc_type_t Kind,
+                                     DeviceAllocTypeTy Kind,
                                      GenericProfilerTy *ProfilerPtr = nullptr);
+
+  /// Serve an allocation requested through allocateHost, which decides
+  /// pooling. The memory must be accessible from every device of this context.
+  virtual llvm::Expected<void *> allocateHostImpl(int64_t Size,
+                                                  size_t Alignment) = 0;
+
+  /// Serve the deallocation of memory served by allocateHostImpl.
+  virtual llvm::Error deallocateHostImpl(void *Ptr) = 0;
 
   /// Look up the allocation containing \p Ptr, which may
   /// point anywhere inside it. Returns NOT_FOUND when there is none.
@@ -814,12 +900,10 @@ protected:
   llvm::SmallVector<GenericDeviceTy *> Devices;
 
 private:
-  /// Return the pool that serves allocations of \p Kind memory on \p Device,
-  /// or null when they are not pooled.
-  MemoryManagerTy *getMemoryManagerFor(GenericDeviceTy &Device,
-                                       ol_alloc_type_t Kind);
+  /// Return the memory pool that serves allocations of \p Kind memory on
+  /// \p Device, or of host memory, or null when they are not pooled.
   MemoryManagerTy *getDeviceMemoryManagerFor(GenericDeviceTy &Device,
-                                             ol_alloc_type_t Kind);
+                                             DeviceAllocTypeTy Kind);
   MemoryManagerTy *getHostMemoryManager();
 
   /// A memory pool and the allocator that lets it allocate through this
@@ -836,6 +920,10 @@ private:
 
   /// The live allocations of this context.
   AllocationRegistryTy AllocsRegistry;
+
+  /// The identity of this context in the allocation traces of its plugin.
+  /// If allocation tracing is disabled, this is always null.
+  ContextTraceInfoTy *TraceInfo = nullptr;
 };
 
 /// Class implementing common functionalities of offload devices. Each plugin
@@ -949,24 +1037,14 @@ struct GenericDeviceTy : public DeviceAllocatorTy {
   /// Get the total device memory size
   virtual Error getDeviceMemorySize(uint64_t &DSize);
 
-  /// Allocate data on the device or involving the device.
-  Expected<void *> dataAlloc(int64_t Size, ol_alloc_type_t Kind,
+  /// Allocate \p Kind memory bound to the device.
+  Expected<void *> dataAlloc(int64_t Size, DeviceAllocTypeTy Kind,
                              size_t Alignment,
                              GenericProfilerTy *ProfilerPtr = nullptr);
 
-  /// Deallocate data from the device or involving the device.
-  Error dataDelete(void *TgtPtr, ol_alloc_type_t Kind,
+  /// Deallocate \p Kind memory bound to the device.
+  Error dataDelete(void *TgtPtr, DeviceAllocTypeTy Kind,
                    GenericProfilerTy *ProfilerPtr = nullptr);
-
-  /// Record the allocation of \p Size bytes of \p Kind memory at \p DevicePtr
-  /// with the stack it was made from. Does nothing if allocation traces are not
-  /// tracked.
-  void recordAllocation(void *DevicePtr, int64_t Size, ol_alloc_type_t Kind);
-
-  /// Record the deallocation of \p Kind memory at \p DevicePtr, and report it
-  /// if the allocation it refers to was never made, is already deallocated, or
-  /// was of another kind. Does nothing if allocation traces are not tracked.
-  void recordDeallocation(void *DevicePtr, ol_alloc_type_t Kind);
 
   /// Pin or register host memory to optimize transfers and return the device
   /// accessible pointer that devices should use for memory transfers involving
@@ -1269,46 +1347,6 @@ struct GenericDeviceTy : public DeviceAllocatorTy {
   /// Reference to the underlying plugin that created this device.
   GenericPluginTy &Plugin;
 
-  /// Map to record when allocations have been performed, and when they have
-  /// been deallocated, both for error reporting purposes.
-  ProtectedObj<DenseMap<void *, AllocationTraceInfoTy *>> AllocationTraces;
-
-  /// Return the allocation trace info for a device pointer, that is the
-  /// allocation into which this device pointer points to (or pointed into).
-  AllocationTraceInfoTy *getAllocationTraceInfoForAddr(void *DevicePtr) {
-    auto AllocationTraceMap = AllocationTraces.getExclusiveAccessor();
-    for (auto &It : *AllocationTraceMap) {
-      if (It.first <= DevicePtr &&
-          utils::advancePtr(It.first, It.second->Size) > DevicePtr)
-        return It.second;
-    }
-    return nullptr;
-  }
-
-  /// Return the allocation trace info for a device pointer, that is the
-  /// allocation into which this device pointer points to (or pointed into).
-  AllocationTraceInfoTy *
-  getClosestAllocationTraceInfoForAddr(void *DevicePtr, uintptr_t &Distance) {
-    Distance = 0;
-    if (auto *ATI = getAllocationTraceInfoForAddr(DevicePtr)) {
-      return ATI;
-    }
-
-    AllocationTraceInfoTy *ATI = nullptr;
-    uintptr_t DevicePtrI = uintptr_t(DevicePtr);
-    auto AllocationTraceMap = AllocationTraces.getExclusiveAccessor();
-    for (auto &It : *AllocationTraceMap) {
-      uintptr_t Begin = uintptr_t(It.second->DevicePtr);
-      uintptr_t End = Begin + It.second->Size - 1;
-      uintptr_t ItDistance = std::min(Begin - DevicePtrI, DevicePtrI - End);
-      if (ATI && ItDistance > Distance)
-        continue;
-      ATI = It.second;
-      Distance = ItDistance;
-    }
-    return ATI;
-  }
-
   /// Map to record kernel have been launchedl, for error reporting purposes.
   ProtectedObj<KernelTraceInfoRecordTy> KernelLaunchTraces;
 
@@ -1316,11 +1354,6 @@ struct GenericDeviceTy : public DeviceAllocatorTy {
   /// tracked.
   UInt32Envar OMPX_TrackNumKernelLaunches =
       UInt32Envar("OFFLOAD_TRACK_NUM_KERNEL_LAUNCH_TRACES", 0);
-
-  /// Environment variable to determine if stack traces for allocations and
-  /// deallocations are tracked.
-  BoolEnvar OMPX_TrackAllocationTraces =
-      BoolEnvar("OFFLOAD_TRACK_ALLOCATION_TRACES", false);
 
   /// Environment flag that forces every device operation to be synchronized,
   /// draining the queue after each operation. Debugging escape hatch.
@@ -1554,6 +1587,38 @@ struct GenericPluginTy {
   virtual Expected<std::unique_ptr<PluginContextTy>>
   createPluginContext(llvm::ArrayRef<GenericDeviceTy *> Devices) = 0;
 
+  /// Record the allocation of \p Size bytes of \p Kind memory at \p Ptr in
+  /// \p Context with the stack it was made from. Only valid when allocation
+  /// traces are tracked.
+  void recordAllocation(void *Ptr, int64_t Size, ol_alloc_type_t Kind,
+                        ContextTraceInfoTy &Context);
+
+  /// Record the deallocation of the memory at \p Ptr in \p Context, and report
+  /// it if the allocation it refers to was never made in \p Context, is
+  /// already deallocated, or is not of \p ExpectedKind when given. Only valid
+  /// when allocation traces are tracked.
+  void recordDeallocation(void *Ptr,
+                          std::optional<ol_alloc_type_t> ExpectedKind,
+                          ContextTraceInfoTy &Context);
+
+  /// Record that the context identified by \p Context is being destroyed. Its
+  /// allocation traces are kept. Only valid when allocation traces are
+  /// tracked.
+  void recordContextDestruction(ContextTraceInfoTy &Context);
+
+  /// Return the allocation trace of the allocation \p DevicePtr points into,
+  /// or of the one closest to it, among the allocations \p Device may access,
+  /// and set \p Distance to how far \p DevicePtr is from it. Returns null when
+  /// no allocation trace was recorded.
+  AllocationTraceInfoTy *
+  getClosestAllocationTraceInfoForAddr(GenericDeviceTy &Device, void *DevicePtr,
+                                       uintptr_t &Distance);
+
+  /// Environment variable to determine if stack traces for allocations and
+  /// deallocations are tracked.
+  BoolEnvar OMPX_TrackAllocationTraces =
+      BoolEnvar("OFFLOAD_TRACK_ALLOCATION_TRACES", false);
+
 protected:
   /// Indicate whether a device id is valid.
   bool isValidDeviceId(int32_t DeviceId) const {
@@ -1602,6 +1667,20 @@ private:
 
   /// The interface between the plugin and the GPU for host services.
   RPCServerTy *RPCServer;
+
+  /// Return the allocation trace of the allocation \p DevicePtr points (or
+  /// pointed) into, among the allocations \p Device may access, if any.
+  AllocationTraceInfoTy *getAllocationTraceInfoForAddr(GenericDeviceTy &Device,
+                                                       void *DevicePtr);
+
+  /// Map to record when allocations have been performed, and when they have
+  /// been deallocated, both for error reporting purposes. Allocations are
+  /// keyed by address and context, as contexts are isolated from each other.
+  /// The trace infos are deliberately leaked, so that error reports can refer
+  /// to them at any time.
+  ProtectedObj<DenseMap<std::pair<void *, ContextTraceInfoTy *>,
+                        AllocationTraceInfoTy *>>
+      AllocationTraces;
 };
 
 /// Auxiliary interface class for GenericDeviceResourceManagerTy. This class

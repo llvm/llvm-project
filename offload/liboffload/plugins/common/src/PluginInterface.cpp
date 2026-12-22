@@ -525,7 +525,7 @@ Error GenericDeviceTy::synchronize(__tgt_async_info *AsyncInfo,
   }
 
   for (auto [Ptr, Kind] : AllocsToDelete)
-    if (auto Err = dataDelete(Ptr, Kind))
+    if (auto Err = this->free(Ptr, Kind))
       return Err;
 
   return Plugin::success();
@@ -559,7 +559,7 @@ Error GenericDeviceTy::queryAsync(__tgt_async_info *AsyncInfo,
   }
 
   for (auto [Ptr, Kind] : AllocsToDelete)
-    if (auto Err = dataDelete(Ptr, Kind))
+    if (auto Err = this->free(Ptr, Kind))
       return Err;
 
   if (IsQueueWorkCompleted)
@@ -574,7 +574,8 @@ Error GenericDeviceTy::getDeviceMemorySize(uint64_t &DSize) {
       "missing getDeviceMemorySize implementation (required by RR-heuristic");
 }
 
-Expected<void *> GenericDeviceTy::dataAlloc(int64_t Size, ol_alloc_type_t Kind,
+Expected<void *> GenericDeviceTy::dataAlloc(int64_t Size,
+                                            DeviceAllocTypeTy Kind,
                                             size_t Alignment,
                                             GenericProfilerTy *ProfilerPtr) {
   GenericProfilerTy &Profiler = ProfilerPtr ? *ProfilerPtr : getNoOpProfiler();
@@ -584,7 +585,7 @@ Expected<void *> GenericDeviceTy::dataAlloc(int64_t Size, ol_alloc_type_t Kind,
   void *Alloc = nullptr;
 
   // TODO Check alignment.
-  auto AllocOrErr = allocate(Size, Kind, Alignment);
+  auto AllocOrErr = allocate(Size, toAllocType(Kind), Alignment);
   if (!AllocOrErr)
     return AllocOrErr.takeError();
   Alloc = *AllocOrErr;
@@ -593,7 +594,7 @@ Expected<void *> GenericDeviceTy::dataAlloc(int64_t Size, ol_alloc_type_t Kind,
                          "failed to allocate from device allocator");
 
   if (Alignment > 0 && !isAddrAligned(Align(Alignment), Alloc)) {
-    if (auto Err = free(Alloc, Kind))
+    if (auto Err = this->free(Alloc, toAllocType(Kind)))
       return Err;
 
     return Plugin::error(ErrorCode::UNSUPPORTED,
@@ -603,66 +604,13 @@ Expected<void *> GenericDeviceTy::dataAlloc(int64_t Size, ol_alloc_type_t Kind,
   return Alloc;
 }
 
-void GenericDeviceTy::recordAllocation(void *DevicePtr, int64_t Size,
-                                       ol_alloc_type_t Kind) {
-  if (!OMPX_TrackAllocationTraces)
-    return;
-
-  std::string StackTrace;
-  llvm::raw_string_ostream OS(StackTrace);
-  llvm::sys::PrintStackTrace(OS);
-
-  AllocationTraceInfoTy *ATI = new AllocationTraceInfoTy();
-  ATI->AllocationTrace = std::move(StackTrace);
-  ATI->DevicePtr = DevicePtr;
-  ATI->Size = Size;
-  ATI->Kind = Kind;
-
-  auto AllocationTraceMap = AllocationTraces.getExclusiveAccessor();
-  auto *&MapATI = (*AllocationTraceMap)[DevicePtr];
-  ATI->LastAllocationInfo = MapATI;
-  MapATI = ATI;
-}
-
-void GenericDeviceTy::recordDeallocation(void *DevicePtr,
-                                         ol_alloc_type_t Kind) {
-  if (!OMPX_TrackAllocationTraces)
-    return;
-
-  AllocationTraceInfoTy *ATI = nullptr;
-  {
-    auto AllocationTraceMap = AllocationTraces.getExclusiveAccessor();
-    ATI = (*AllocationTraceMap)[DevicePtr];
-  }
-
-  std::string StackTrace;
-  llvm::raw_string_ostream OS(StackTrace);
-  llvm::sys::PrintStackTrace(OS);
-
-  if (!ATI)
-    ErrorReporter::reportDeallocationOfNonAllocatedPtr(DevicePtr, Kind, ATI,
-                                                       StackTrace);
-
-  // ATI is not null, thus we can lock it to inspect and modify it further.
-  std::lock_guard<std::mutex> LG(ATI->Lock);
-  if (!ATI->DeallocationTrace.empty())
-    ErrorReporter::reportDeallocationOfDeallocatedPtr(DevicePtr, Kind, ATI,
-                                                      StackTrace);
-
-  if (ATI->Kind != Kind)
-    ErrorReporter::reportDeallocationOfWrongPtrKind(DevicePtr, Kind, ATI,
-                                                    StackTrace);
-
-  ATI->DeallocationTrace = std::move(StackTrace);
-}
-
-Error GenericDeviceTy::dataDelete(void *TgtPtr, ol_alloc_type_t Kind,
+Error GenericDeviceTy::dataDelete(void *TgtPtr, DeviceAllocTypeTy Kind,
                                   GenericProfilerTy *ProfilerPtr) {
   GenericProfilerTy &Profiler = ProfilerPtr ? *ProfilerPtr : getNoOpProfiler();
 
   auto ProfTimer = Profiler.getScopedDataDeleteTimer(this, TgtPtr);
 
-  if (auto Err = free(TgtPtr, Kind))
+  if (auto Err = this->free(TgtPtr, toAllocType(Kind)))
     return Err;
 
   return Plugin::success();
@@ -758,7 +706,18 @@ Error PluginContextTy::initAsyncInfo(GenericDeviceTy &Device,
   return Err;
 }
 
+PluginContextTy::PluginContextTy(GenericPluginTy &Plugin,
+                                 llvm::ArrayRef<GenericDeviceTy *> Devices)
+    : Plugin(Plugin), Devices(Devices.begin(), Devices.end()) {
+  // Leaked deliberately, see ContextTraceInfoTy.
+  if (Plugin.OMPX_TrackAllocationTraces)
+    TraceInfo = new ContextTraceInfoTy(this, Devices);
+}
+
 PluginContextTy::~PluginContextTy() {
+  if (TraceInfo)
+    Plugin.recordContextDestruction(*TraceInfo);
+
   assert(DeviceMemoryManagers.empty() && !HostMemoryManager.Manager &&
          "plugin context destroyed before its memory pools were released");
   for (auto &DeviceMemoryManager : DeviceMemoryManagers)
@@ -768,15 +727,13 @@ PluginContextTy::~PluginContextTy() {
 
 MemoryManagerTy *
 PluginContextTy::getDeviceMemoryManagerFor(GenericDeviceTy &Device,
-                                           ol_alloc_type_t Kind) {
-  if (Device.OMPX_TrackAllocationTraces)
+                                           DeviceAllocTypeTy Kind) {
+  // Pooled memory would hide allocations and deallocations from the traces.
+  if (TraceInfo)
     return nullptr;
 
-  assert((Kind == OL_ALLOC_TYPE_DEVICE || Kind == OL_ALLOC_TYPE_MANAGED) &&
-         "host allocations are not device-bound");
-
   size_t Threshold;
-  if (Kind == OL_ALLOC_TYPE_DEVICE) {
+  if (Kind == DeviceAllocTypeTy::Device) {
     auto [EnvThreshold, EnableMM] = MemoryManagerTy::getSizeThresholdFromEnv();
     if (!EnableMM)
       return nullptr;
@@ -794,26 +751,26 @@ PluginContextTy::getDeviceMemoryManagerFor(GenericDeviceTy &Device,
     return It->second.Manager.get();
 
   MemoryPoolTy Pool;
-  Pool.Allocator = std::make_unique<ContextAllocatorTy>(*this, Device);
-  Pool.Manager =
-      std::make_unique<MemoryManagerTy>(*Pool.Allocator, Threshold, Kind);
+  Pool.Allocator =
+      std::make_unique<ContextAllocatorTy>(*this, &Device, toAllocType(Kind));
+  Pool.Manager = std::make_unique<MemoryManagerTy>(*Pool.Allocator, Threshold,
+                                                   toAllocType(Kind));
   auto *Raw = Pool.Manager.get();
   DeviceMemoryManagers[Key] = std::move(Pool);
   return Raw;
 }
 
 MemoryManagerTy *PluginContextTy::getHostMemoryManager() {
-  if (Devices.empty())
-    return nullptr;
-  if (Devices.front()->OMPX_TrackAllocationTraces)
+  // Pooled memory would hide allocations and deallocations from the traces.
+  if (TraceInfo)
     return nullptr;
 
   std::lock_guard<std::mutex> Lock(MemoryManagersMutex);
   if (HostMemoryManager.Manager)
     return HostMemoryManager.Manager.get();
 
-  HostMemoryManager.Allocator =
-      std::make_unique<ContextAllocatorTy>(*this, *Devices.front());
+  HostMemoryManager.Allocator = std::make_unique<ContextAllocatorTy>(
+      *this, /*Device=*/nullptr, OL_ALLOC_TYPE_HOST);
   HostMemoryManager.Manager = std::make_unique<MemoryManagerTy>(
       *HostMemoryManager.Allocator, MemoryManagerTy::DefaultSizeThreshold,
       OL_ALLOC_TYPE_HOST);
@@ -827,75 +784,113 @@ void PluginContextTy::releaseMemoryManagers() {
   HostMemoryManager.Allocator.reset();
 }
 
-Expected<void *> ContextAllocatorTy::allocate(size_t Size, ol_alloc_type_t Kind,
+Expected<void *> ContextAllocatorTy::allocate(size_t Size,
+                                              ol_alloc_type_t RequestedKind,
                                               size_t Alignment) {
-  return Context.allocateImpl(Device, Size, Kind, Alignment);
+  assert(RequestedKind == Kind && "pool requested another kind of memory");
+  if (Kind == OL_ALLOC_TYPE_HOST)
+    return Context.allocateHostImpl(Size, Alignment);
+  return Context.allocateImpl(*Device, Size, cantFail(toDeviceAllocType(Kind)),
+                              Alignment);
 }
 
-Error ContextAllocatorTy::free(void *TgtPtr, ol_alloc_type_t Kind) {
-  return Context.deallocateImpl(Device, TgtPtr, Kind);
-}
-
-MemoryManagerTy *PluginContextTy::getMemoryManagerFor(GenericDeviceTy &Device,
-                                                      ol_alloc_type_t Kind) {
-  return Kind == OL_ALLOC_TYPE_HOST ? getHostMemoryManager()
-                                    : getDeviceMemoryManagerFor(Device, Kind);
+Error ContextAllocatorTy::free(void *TgtPtr, ol_alloc_type_t RequestedKind) {
+  assert(RequestedKind == Kind && "pool released another kind of memory");
+  if (Kind == OL_ALLOC_TYPE_HOST)
+    return Context.deallocateHostImpl(TgtPtr);
+  return Context.deallocateImpl(*Device, TgtPtr,
+                                cantFail(toDeviceAllocType(Kind)));
 }
 
 Expected<void *> PluginContextTy::allocate(GenericDeviceTy &Device,
-                                           int64_t Size, ol_alloc_type_t Kind,
+                                           int64_t Size, DeviceAllocTypeTy Kind,
                                            size_t Alignment,
                                            GenericProfilerTy *ProfilerPtr) {
-  MemoryManagerTy *Manager = getMemoryManagerFor(Device, Kind);
+  assert(llvm::is_contained(Devices, &Device) &&
+         "device does not belong to the context");
+  MemoryManagerTy *Manager = getDeviceMemoryManagerFor(Device, Kind);
   auto AllocOrErr =
       Manager ? Manager->allocate(Size, Alignment)
               : allocateImpl(Device, Size, Kind, Alignment, ProfilerPtr);
-  if (!AllocOrErr)
-    return AllocOrErr.takeError();
+  if (!AllocOrErr || !*AllocOrErr)
+    return AllocOrErr;
 
-  if (*AllocOrErr) {
-    AllocsRegistry.add(*AllocOrErr, Size, Kind, &Device);
-    Device.recordAllocation(*AllocOrErr, Size, Kind);
-  }
-
+  AllocsRegistry.add(*AllocOrErr, Size, toAllocType(Kind), &Device);
+  if (TraceInfo)
+    Plugin.recordAllocation(*AllocOrErr, Size, toAllocType(Kind), *TraceInfo);
   return AllocOrErr;
 }
 
-Expected<void *> PluginContextTy::allocateImpl(GenericDeviceTy &Device,
-                                               int64_t Size,
-                                               ol_alloc_type_t Kind,
-                                               size_t Alignment,
-                                               GenericProfilerTy *ProfilerPtr) {
-  return Device.dataAlloc(Size, Kind, Alignment, ProfilerPtr);
+Expected<void *> PluginContextTy::allocateHost(int64_t Size, size_t Alignment) {
+  MemoryManagerTy *Manager = getHostMemoryManager();
+  auto AllocOrErr = Manager ? Manager->allocate(Size, Alignment)
+                            : allocateHostImpl(Size, Alignment);
+  if (!AllocOrErr)
+    return AllocOrErr.takeError();
+
+  void *Alloc = *AllocOrErr;
+  if (!Alloc)
+    return Alloc;
+
+  // Memory pools align what they hand out themselves; check what the backend
+  // handed out directly, as allocateImpl does through dataAlloc.
+  if (!Manager && Alignment > 0 && !isAddrAligned(Align(Alignment), Alloc)) {
+    if (auto Err = deallocateHostImpl(Alloc))
+      return std::move(Err);
+    return Plugin::error(ErrorCode::UNSUPPORTED,
+                         "host allocator returned a misaligned pointer");
+  }
+
+  AllocsRegistry.add(Alloc, Size, OL_ALLOC_TYPE_HOST, /*Device=*/nullptr);
+  if (TraceInfo)
+    Plugin.recordAllocation(Alloc, Size, OL_ALLOC_TYPE_HOST, *TraceInfo);
+  return Alloc;
 }
 
 Error PluginContextTy::deallocate(void *Ptr, GenericProfilerTy *ProfilerPtr) {
-  // If allocation tracing is enabled, record the deallocation first.
-  // This way, concurrent frees of the same pointer will hit
-  // reportDeallocationOfDeallocatedPtr as expected.
-  // TODO: remove this once trace info is moved out of the device.
-  if (auto LiveOrErr = AllocsRegistry.find(Ptr); !LiveOrErr)
-    consumeError(LiveOrErr.takeError());
-  else if (LiveOrErr->Base == Ptr)
-    LiveOrErr->Device->recordDeallocation(Ptr, LiveOrErr->Kind);
+  if (TraceInfo)
+    Plugin.recordDeallocation(Ptr, /*ExpectedKind=*/std::nullopt, *TraceInfo);
 
   auto InfoOrErr = AllocsRegistry.remove(Ptr);
   if (!InfoOrErr)
     return InfoOrErr.takeError();
 
-  // Every allocation is freed through the device it was requested on, host
-  // allocations included.
+  if (InfoOrErr->Kind == OL_ALLOC_TYPE_HOST) {
+    if (MemoryManagerTy *Manager = getHostMemoryManager())
+      return Manager->free(Ptr);
+    return deallocateHostImpl(Ptr);
+  }
+
   GenericDeviceTy &Device = *InfoOrErr->Device;
-  ol_alloc_type_t Kind = InfoOrErr->Kind;
-
-  if (MemoryManagerTy *Manager = getMemoryManagerFor(Device, Kind))
+  DeviceAllocTypeTy Kind = cantFail(toDeviceAllocType(InfoOrErr->Kind));
+  if (MemoryManagerTy *Manager = getDeviceMemoryManagerFor(Device, Kind))
     return Manager->free(Ptr);
-
   return deallocateImpl(Device, Ptr, Kind, ProfilerPtr);
 }
 
+Error PluginContextTy::deallocateHost(void *Ptr) {
+  if (TraceInfo)
+    Plugin.recordDeallocation(Ptr, OL_ALLOC_TYPE_HOST, *TraceInfo);
+
+  auto InfoOrErr = AllocsRegistry.remove(Ptr, OL_ALLOC_TYPE_HOST);
+  if (!InfoOrErr)
+    return InfoOrErr.takeError();
+
+  if (MemoryManagerTy *Manager = getHostMemoryManager())
+    return Manager->free(Ptr);
+  return deallocateHostImpl(Ptr);
+}
+
+Expected<void *> PluginContextTy::allocateImpl(GenericDeviceTy &Device,
+                                               int64_t Size,
+                                               DeviceAllocTypeTy Kind,
+                                               size_t Alignment,
+                                               GenericProfilerTy *ProfilerPtr) {
+  return Device.dataAlloc(Size, Kind, Alignment, ProfilerPtr);
+}
+
 Error PluginContextTy::deallocateImpl(GenericDeviceTy &Device, void *Ptr,
-                                      ol_alloc_type_t Kind,
+                                      DeviceAllocTypeTy Kind,
                                       GenericProfilerTy *ProfilerPtr) {
   return Device.dataDelete(Ptr, Kind, ProfilerPtr);
 }
@@ -909,18 +904,25 @@ static Error createAllocationNotFoundError() {
 
 void AllocationRegistryTy::add(void *Ptr, size_t Size, ol_alloc_type_t Kind,
                                GenericDeviceTy *Device) {
+  assert((Kind == OL_ALLOC_TYPE_HOST) == !Device &&
+         "only host allocations are not bound to a device");
   std::lock_guard<std::mutex> Lock(Mutex);
   [[maybe_unused]] bool Inserted =
       Allocs.try_emplace(Ptr, EntryTy{Size, Kind, Device}).second;
   assert(Inserted && "allocator handed out a live allocation");
 }
 
-Expected<PluginAllocInfoTy> AllocationRegistryTy::remove(void *Ptr) {
+Expected<PluginAllocInfoTy>
+AllocationRegistryTy::remove(void *Ptr,
+                             std::optional<ol_alloc_type_t> ExpectedKind) {
   std::lock_guard<std::mutex> Lock(Mutex);
   auto It = Allocs.find(Ptr);
   if (It == Allocs.end())
     return createAllocationNotFoundError();
   const EntryTy &Entry = It->second;
+  if (ExpectedKind && Entry.Kind != *ExpectedKind)
+    return Plugin::error(ErrorCode::INVALID_ARGUMENT,
+                         "pointer is not an allocation of the expected type");
   PluginAllocInfoTy Info{Entry.Device, Entry.Kind, Ptr, Entry.Size};
   Allocs.erase(It);
   return Info;
@@ -1039,6 +1041,111 @@ Expected<bool> GenericDeviceTy::isAccessiblePtr(const void *Ptr, size_t Size) {
 
 void GenericDeviceTy::setDeviceUidFromVendorUid(StringRef VendorUid) {
   DeviceUid = std::string(Plugin.getName()) + "-" + std::string(VendorUid);
+}
+
+void GenericPluginTy::recordAllocation(void *Ptr, int64_t Size,
+                                       ol_alloc_type_t Kind,
+                                       ContextTraceInfoTy &Context) {
+  assert(OMPX_TrackAllocationTraces && "allocation traces are not tracked");
+
+  std::string StackTrace;
+  llvm::raw_string_ostream OS(StackTrace);
+  llvm::sys::PrintStackTrace(OS);
+
+  AllocationTraceInfoTy *ATI = new AllocationTraceInfoTy();
+  ATI->AllocationTrace = std::move(StackTrace);
+  ATI->DevicePtr = Ptr;
+  ATI->Size = Size;
+  ATI->Kind = Kind;
+
+  auto AllocationTraceMap = AllocationTraces.getExclusiveAccessor();
+  auto *&MapATI = (*AllocationTraceMap)[{Ptr, &Context}];
+  ATI->LastAllocationInfo = MapATI;
+  MapATI = ATI;
+}
+
+void GenericPluginTy::recordDeallocation(
+    void *Ptr, std::optional<ol_alloc_type_t> ExpectedKind,
+    ContextTraceInfoTy &Context) {
+  assert(OMPX_TrackAllocationTraces && "allocation traces are not tracked");
+
+  AllocationTraceInfoTy *ATI = nullptr;
+  {
+    auto AllocationTraceMap = AllocationTraces.getExclusiveAccessor();
+    ATI = AllocationTraceMap->lookup({Ptr, &Context});
+  }
+
+  std::string StackTrace;
+  llvm::raw_string_ostream OS(StackTrace);
+  llvm::sys::PrintStackTrace(OS);
+
+  if (!ATI)
+    ErrorReporter::reportDeallocationOfNonAllocatedPtr(Ptr, ExpectedKind, ATI,
+                                                       StackTrace);
+
+  // ATI is not null, thus we can lock it to inspect and modify it further.
+  std::lock_guard<std::mutex> LG(ATI->Lock);
+  if (!ATI->DeallocationTrace.empty())
+    ErrorReporter::reportDeallocationOfDeallocatedPtr(Ptr, ATI->Kind, ATI,
+                                                      StackTrace);
+
+  if (ExpectedKind && ATI->Kind != *ExpectedKind)
+    ErrorReporter::reportDeallocationOfWrongPtrKind(Ptr, *ExpectedKind, ATI,
+                                                    StackTrace);
+
+  ATI->DeallocationTrace = std::move(StackTrace);
+}
+
+void GenericPluginTy::recordContextDestruction(ContextTraceInfoTy &Context) {
+  assert(OMPX_TrackAllocationTraces && "allocation traces are not tracked");
+
+  // Error reports walk the traces from other threads (e.g. a fault handler)
+  // while holding this lock, so a context cannot die in the middle of one.
+  auto AllocationTraceMap = AllocationTraces.getExclusiveAccessor();
+  Context.Alive.store(false);
+}
+
+/// Whether \p Device may access the allocations of the context identified by
+/// \p Context, alive or not.
+static bool mayAccessAllocationsOf(GenericDeviceTy &Device,
+                                   const ContextTraceInfoTy &Context) {
+  return Context.Devices.contains(&Device);
+}
+
+AllocationTraceInfoTy *
+GenericPluginTy::getAllocationTraceInfoForAddr(GenericDeviceTy &Device,
+                                               void *DevicePtr) {
+  auto AllocationTraceMap = AllocationTraces.getExclusiveAccessor();
+  for (auto &[Key, ATI] : *AllocationTraceMap) {
+    auto [Ptr, Context] = Key;
+    if (mayAccessAllocationsOf(Device, *Context) && Ptr <= DevicePtr &&
+        utils::advancePtr(Ptr, ATI->Size) > DevicePtr)
+      return ATI;
+  }
+  return nullptr;
+}
+
+AllocationTraceInfoTy *GenericPluginTy::getClosestAllocationTraceInfoForAddr(
+    GenericDeviceTy &Device, void *DevicePtr, uintptr_t &Distance) {
+  Distance = 0;
+  if (auto *ATI = getAllocationTraceInfoForAddr(Device, DevicePtr))
+    return ATI;
+
+  AllocationTraceInfoTy *ATI = nullptr;
+  uintptr_t DevicePtrI = uintptr_t(DevicePtr);
+  auto AllocationTraceMap = AllocationTraces.getExclusiveAccessor();
+  for (auto &[Key, ItATI] : *AllocationTraceMap) {
+    if (!mayAccessAllocationsOf(Device, *Key.second))
+      continue;
+    uintptr_t Begin = uintptr_t(ItATI->DevicePtr);
+    uintptr_t End = Begin + ItATI->Size - 1;
+    uintptr_t ItDistance = std::min(Begin - DevicePtrI, DevicePtrI - End);
+    if (ATI && ItDistance > Distance)
+      continue;
+    ATI = ItATI;
+    Distance = ItDistance;
+  }
+  return ATI;
 }
 
 Error GenericPluginTy::init(GenericProfilerTy *ProfilerPtr) {

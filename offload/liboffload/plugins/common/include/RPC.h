@@ -31,6 +31,7 @@ namespace llvm::offload {
 namespace plugin {
 struct GenericPluginTy;
 struct GenericDeviceTy;
+struct PluginContextTy;
 class GenericGlobalHandlerTy;
 class DeviceImageTy;
 } // namespace plugin
@@ -44,6 +45,8 @@ public:
 
   /// Initializes the handles to the number of devices we may need to service.
   RPCServerTy(plugin::GenericPluginTy &Plugin);
+
+  ~RPCServerTy();
 
   /// Deinitialize the associated memory and resources.
   llvm::Error shutDown(plugin::GenericPluginTy &Plugin);
@@ -59,14 +62,15 @@ public:
                                         plugin::DeviceImageTy &Image);
 
   /// Initialize the RPC server for the given device. This will allocate host
-  /// memory for the internal server and copy the data to the client on the
-  /// device. The device must be loaded before this is valid.
+  /// memory for the internal server, in a plugin context of the server's own,
+  /// and copy the data to the client on the device. The device must be loaded
+  /// before this is valid.
   llvm::Error initDevice(plugin::GenericDeviceTy &Device,
                          plugin::GenericGlobalHandlerTy &Handler,
                          plugin::DeviceImageTy &Image);
 
   /// Deinitialize the RPC server for the given device. This will free the
-  /// memory associated with the k
+  /// memory associated with the device and its plugin context.
   llvm::Error deinitDevice(plugin::GenericDeviceTy &Device);
 
   /// Drain any pending requests the device pushed without freeing the server.
@@ -85,6 +89,15 @@ private:
 
   /// Array of associated devices. These must be alive as long as the server is.
   std::unique_ptr<plugin::GenericDeviceTy *[]> Devices;
+
+  /// Array from a device's identifier to the plugin context its buffer is
+  /// allocated in. Each context only groups its device, so that it lives
+  /// exactly as long as the device is served.
+  std::unique_ptr<std::unique_ptr<plugin::PluginContextTy>[]> Contexts;
+
+  /// Free the buffer of the device with identifier \p DeviceId, if any, and
+  /// release its plugin context.
+  llvm::Error releaseDeviceBuffer(int32_t DeviceId);
 
   /// Mutex that guards accesses to the buffers and device array.
   std::mutex BufferMutex{};

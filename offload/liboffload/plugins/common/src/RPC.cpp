@@ -181,9 +181,13 @@ RPCServerTy::RPCServerTy(plugin::GenericPluginTy &Plugin)
     : Buffers(std::make_unique<void *[]>(Plugin.getNumDevices())),
       Devices(std::make_unique<plugin::GenericDeviceTy *[]>(
           Plugin.getNumDevices())),
+      Contexts(std::make_unique<std::unique_ptr<plugin::PluginContextTy>[]>(
+          Plugin.getNumDevices())),
       Thread(new ServerThread(Buffers.get(), Devices.get(),
                               Plugin.getNumDevices(), BufferMutex, Callbacks)) {
 }
+
+RPCServerTy::~RPCServerTy() = default;
 
 llvm::Error RPCServerTy::startThread() {
   Thread->startThread();
@@ -206,36 +210,47 @@ Error RPCServerTy::initDevice(plugin::GenericDeviceTy &Device,
                               plugin::GenericGlobalHandlerTy &Handler,
                               plugin::DeviceImageTy &Image) {
   std::lock_guard<decltype(BufferMutex)> Lock(BufferMutex);
+  int32_t DeviceId = Device.getDeviceId();
   uint64_t NumPorts =
       std::min(Device.requestedRPCPortCount(), rpc::MAX_PORT_COUNT);
-  void *RPCBuffer = Buffers[Device.getDeviceId()];
+  void *RPCBuffer = Buffers[DeviceId];
   if (!RPCBuffer) {
-    auto RPCBufferOrErr = Device.allocate(
+    // The buffer is host memory the device accesses, so allocate it in a
+    // context of the server's own that groups the device.
+    plugin::GenericDeviceTy *ContextDevices[] = {&Device};
+    auto ContextOrErr = Device.Plugin.createPluginContext(ContextDevices);
+    if (!ContextOrErr)
+      return ContextOrErr.takeError();
+    Contexts[DeviceId] = std::move(*ContextOrErr);
+
+    auto RPCBufferOrErr = Contexts[DeviceId]->allocateHost(
         rpc::Server::allocation_size(Device.getRPCNumLanes(), NumPorts),
-        OL_ALLOC_TYPE_HOST);
+        /*Alignment=*/0);
     if (!RPCBufferOrErr)
-      return RPCBufferOrErr.takeError();
+      return joinErrors(RPCBufferOrErr.takeError(),
+                        releaseDeviceBuffer(DeviceId));
 
     RPCBuffer = *RPCBufferOrErr;
     if (!RPCBuffer)
-      return plugin::Plugin::error(
-          error::ErrorCode::UNKNOWN,
-          "failed to initialize RPC server for device %d",
-          Device.getDeviceId());
+      return joinErrors(
+          plugin::Plugin::error(error::ErrorCode::UNKNOWN,
+                                "failed to initialize RPC server for device %d",
+                                DeviceId),
+          releaseDeviceBuffer(DeviceId));
+    Buffers[DeviceId] = RPCBuffer;
 
     // The doorbell is used by AMDGPU targets to let the server thread be
     // descheduled. It is optional and will be ignored if the fields are null.
     rpc::Doorbell Doorbell{};
     if (auto Err = Device.Plugin.initRPCDoorbell(
             Doorbell.value, Doorbell.mailbox, Doorbell.event_id))
-      return Err;
+      return joinErrors(std::move(Err), releaseDeviceBuffer(DeviceId));
 
     auto *DoorbellPtr = reinterpret_cast<rpc::Doorbell *>(
         static_cast<uint8_t *>(RPCBuffer) + rpc::Server::doorbell_offset());
     std::memcpy(DoorbellPtr, &Doorbell, sizeof(rpc::Doorbell));
 
-    Buffers[Device.getDeviceId()] = RPCBuffer;
-    Devices[Device.getDeviceId()] = &Device;
+    Devices[DeviceId] = &Device;
   }
 
   // Each image has its own client that must point at the shared buffer.
@@ -252,16 +267,26 @@ Error RPCServerTy::initDevice(plugin::GenericDeviceTy &Device,
   return Error::success();
 }
 
+Error RPCServerTy::releaseDeviceBuffer(int32_t DeviceId) {
+  std::unique_ptr<plugin::PluginContextTy> Context =
+      std::move(Contexts[DeviceId]);
+  void *Buffer = Buffers[DeviceId];
+  Buffers[DeviceId] = nullptr;
+  Devices[DeviceId] = nullptr;
+  if (!Context)
+    return Error::success();
+
+  Error Err = Buffer ? Context->deallocateHost(Buffer) : Error::success();
+  Context->releaseMemoryManagers();
+  return joinErrors(std::move(Err), Context->deinit());
+}
+
 Error RPCServerTy::deinitDevice(plugin::GenericDeviceTy &Device) {
   std::lock_guard<decltype(BufferMutex)> Lock(BufferMutex);
   // Flush any requests the device may have pushed before being deinitialized.
   if (void *Buffer = Buffers[Device.getDeviceId()])
     flushServer(Device, Buffer, Callbacks);
-  if (auto Err = Device.free(Buffers[Device.getDeviceId()], OL_ALLOC_TYPE_HOST))
-    return Err;
-  Buffers[Device.getDeviceId()] = nullptr;
-  Devices[Device.getDeviceId()] = nullptr;
-  return Error::success();
+  return releaseDeviceBuffer(Device.getDeviceId());
 }
 
 void RPCServerTy::flushDevice(plugin::GenericDeviceTy &Device) {

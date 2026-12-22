@@ -221,24 +221,22 @@ struct ol_context_impl_t {
     return nullptr;
   }
 
+  /// Allocate \p Kind memory bound to \p Device, which must belong to the
+  /// context.
   llvm::Expected<void *> allocate(ol_device_handle_t Device, int64_t Size,
-                                  ol_alloc_type_t Kind, size_t Alignment) {
+                                  DeviceAllocTypeTy Kind, size_t Alignment) {
     if (auto Err = requireDevice(Device))
       return std::move(Err);
-    auto AllocOrErr =
-        PluginCtx->allocate(*Device->Device, Size, Kind, Alignment);
-    if (!AllocOrErr)
-      return AllocOrErr.takeError();
-
-    // Check max alignment only when no explicit alignment was requested.
-    if (Alignment == 0)
-      assert(reinterpret_cast<uintptr_t>(*AllocOrErr) %
-                     alignof(std::max_align_t) ==
-                 0 &&
-             "allocation does not meet max_align_t alignment");
-    return *AllocOrErr;
+    return checkAlignment(
+        PluginCtx->allocate(*Device->Device, Size, Kind, Alignment), Alignment);
   }
 
+  /// Allocate host memory, accessible from every device of the context.
+  llvm::Expected<void *> allocateHost(int64_t Size, size_t Alignment) {
+    return checkAlignment(PluginCtx->allocateHost(Size, Alignment), Alignment);
+  }
+
+  /// Free any allocation made in the context.
   llvm::Error deallocate(void *Ptr) { return PluginCtx->deallocate(Ptr); }
 
   llvm::Expected<PluginAllocInfoTy> getAllocInfo(const void *Ptr) {
@@ -316,6 +314,19 @@ struct ol_context_impl_t {
   ~ol_context_impl_t() {
     assert(OutstandingQueues.empty() &&
            "Context dropped with outstanding queues");
+  }
+
+private:
+  /// Check that an allocation made without an explicit alignment meets the
+  /// max_align_t alignment the API guarantees.
+  static llvm::Expected<void *>
+  checkAlignment(llvm::Expected<void *> AllocOrErr, size_t Alignment) {
+    if (AllocOrErr && Alignment == 0)
+      assert(reinterpret_cast<uintptr_t>(*AllocOrErr) %
+                     alignof(std::max_align_t) ==
+                 0 &&
+             "allocation does not meet max_align_t alignment");
+    return AllocOrErr;
   }
 };
 
@@ -900,11 +911,11 @@ Error olGetContextInfoSize_impl(ol_context_handle_t Context,
 
 Error olMemAlloc_impl(ol_context_handle_t Context, ol_device_handle_t Device,
                       ol_alloc_type_t Type, size_t Size, void **AllocationOut) {
-  if (Type == OL_ALLOC_TYPE_HOST)
-    return createOffloadError(ErrorCode::INVALID_ENUMERATION,
-                              "use olMemAllocHost for host allocations");
-  auto AllocOrErr = Context->allocate(Device, static_cast<int64_t>(Size), Type,
-                                      /*Alignment=*/0);
+  auto KindOrErr = toDeviceAllocType(Type);
+  if (!KindOrErr)
+    return KindOrErr.takeError();
+  auto AllocOrErr = Context->allocate(Device, static_cast<int64_t>(Size),
+                                      *KindOrErr, /*Alignment=*/0);
   if (!AllocOrErr)
     return AllocOrErr.takeError();
   *AllocationOut = *AllocOrErr;
@@ -914,8 +925,12 @@ Error olMemAlloc_impl(ol_context_handle_t Context, ol_device_handle_t Device,
 Error olMemAllocHost_impl(ol_context_handle_t Context,
                           ol_device_handle_t Device, size_t Size,
                           void **AllocationOut) {
-  auto AllocOrErr = Context->allocate(Device, static_cast<int64_t>(Size),
-                                      OL_ALLOC_TYPE_HOST, /*Alignment=*/0);
+  // Host memory is not bound to a device; Device is only validated until it
+  // is removed from the API.
+  if (auto Err = Context->requireDevice(Device))
+    return Err;
+  auto AllocOrErr =
+      Context->allocateHost(static_cast<int64_t>(Size), /*Alignment=*/0);
   if (!AllocOrErr)
     return AllocOrErr.takeError();
   *AllocationOut = *AllocOrErr;
@@ -926,11 +941,11 @@ Error olMemAllocAligned_impl(ol_context_handle_t Context,
                              ol_device_handle_t Device, ol_alloc_type_t Type,
                              size_t Size, size_t Alignment,
                              void **AllocationOut) {
-  if (Type == OL_ALLOC_TYPE_HOST)
-    return createOffloadError(ErrorCode::INVALID_ENUMERATION,
-                              "use olMemAllocAlignedHost for host allocations");
-  auto AllocOrErr =
-      Context->allocate(Device, static_cast<int64_t>(Size), Type, Alignment);
+  auto KindOrErr = toDeviceAllocType(Type);
+  if (!KindOrErr)
+    return KindOrErr.takeError();
+  auto AllocOrErr = Context->allocate(Device, static_cast<int64_t>(Size),
+                                      *KindOrErr, Alignment);
   if (!AllocOrErr)
     return AllocOrErr.takeError();
   *AllocationOut = *AllocOrErr;
@@ -940,8 +955,12 @@ Error olMemAllocAligned_impl(ol_context_handle_t Context,
 Error olMemAllocAlignedHost_impl(ol_context_handle_t Context,
                                  ol_device_handle_t Device, size_t Size,
                                  size_t Alignment, void **AllocationOut) {
-  auto AllocOrErr = Context->allocate(Device, static_cast<int64_t>(Size),
-                                      OL_ALLOC_TYPE_HOST, Alignment);
+  // Host memory is not bound to a device; Device is only validated until it
+  // is removed from the API.
+  if (auto Err = Context->requireDevice(Device))
+    return Err;
+  auto AllocOrErr =
+      Context->allocateHost(static_cast<int64_t>(Size), Alignment);
   if (!AllocOrErr)
     return AllocOrErr.takeError();
   *AllocationOut = *AllocOrErr;

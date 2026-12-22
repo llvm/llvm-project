@@ -195,12 +195,13 @@ public:
   reportAllocationInfo(ATI);                                                   \
   abortExecution();
 
-  static void reportDeallocationOfNonAllocatedPtr(void *DevicePtr,
-                                                  ol_alloc_type_t Kind,
-                                                  AllocationTraceInfoTy *ATI,
-                                                  std::string &StackTrace) {
+  static void reportDeallocationOfNonAllocatedPtr(
+      void *DevicePtr, std::optional<ol_alloc_type_t> ExpectedKind,
+      AllocationTraceInfoTy *ATI, std::string &StackTrace) {
     DEALLOCATION_ERROR("deallocation of non-allocated %s: %p",
-                       getAllocTyName(Kind).data(), DevicePtr);
+                       ExpectedKind ? getAllocTyName(*ExpectedKind).data()
+                                    : "memory",
+                       DevicePtr);
   }
 
   static void reportDeallocationOfDeallocatedPtr(void *DevicePtr,
@@ -212,11 +213,11 @@ public:
   }
 
   static void reportDeallocationOfWrongPtrKind(void *DevicePtr,
-                                               ol_alloc_type_t Kind,
+                                               ol_alloc_type_t ExpectedKind,
                                                AllocationTraceInfoTy *ATI,
                                                std::string &StackTrace) {
     DEALLOCATION_ERROR("deallocation requires %s but allocation was %s: %p",
-                       getAllocTyName(Kind).data(),
+                       getAllocTyName(ExpectedKind).data(),
                        getAllocTyName(ATI->Kind).data(), DevicePtr);
 #undef DEALLOCATION_ERROR
   }
@@ -225,16 +226,17 @@ public:
                                       std::string &ErrorStr, bool Abort) {
     reportError(ErrorStr.c_str());
 
-    if (!Device.OMPX_TrackAllocationTraces) {
+    GenericPluginTy &Plugin = Device.Plugin;
+    if (!Plugin.OMPX_TrackAllocationTraces) {
       print(Yellow, "Use '%s=true' to track device allocations\n",
-            Device.OMPX_TrackAllocationTraces.getName().data());
+            Plugin.OMPX_TrackAllocationTraces.getName().data());
       if (Abort)
         abortExecution();
       return;
     }
     uintptr_t Distance = false;
-    auto *ATI =
-        Device.getClosestAllocationTraceInfoForAddr(DevicePtr, Distance);
+    auto *ATI = Plugin.getClosestAllocationTraceInfoForAddr(Device, DevicePtr,
+                                                            Distance);
     if (!ATI) {
       print(Cyan,
             "No host-issued allocations; device pointer %p might be "
