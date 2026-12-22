@@ -75,3 +75,53 @@ symbols:         []
   // without the zero padding, instead of SizeOfRawData (512).
   EXPECT_EQ(section_data.GetByteSize(), (uint64_t)496);
 }
+
+// When VirtualSize is larger than SizeOfRawData, both ReadSectionData overloads
+// return the raw data followed by zeros up to VirtualSize.
+TEST_F(SectionSizeTest, ZeroFilledTail) {
+  llvm::Expected<TestFile> ExpectedFile = TestFile::fromYaml(
+      R"(
+--- !COFF
+OptionalHeader:
+  SectionAlignment: 4096
+  FileAlignment:   8
+header:
+  Machine:         IMAGE_FILE_MACHINE_AMD64
+  Characteristics: [ IMAGE_FILE_EXECUTABLE_IMAGE, IMAGE_FILE_LARGE_ADDRESS_AWARE ]
+sections:
+  - Name:            .data
+    VirtualAddress:  4096
+    VirtualSize:     24
+    Characteristics: [ IMAGE_SCN_CNT_INITIALIZED_DATA, IMAGE_SCN_MEM_READ, IMAGE_SCN_MEM_WRITE ]
+    SectionData:     '1122334455667788'
+
+symbols:         []
+...
+)");
+  ASSERT_THAT_EXPECTED(ExpectedFile, llvm::Succeeded());
+
+  ModuleSP module_sp = std::make_shared<Module>(ExpectedFile->moduleSpec());
+  ObjectFile *object_file = module_sp->GetObjectFile();
+  ASSERT_NE(object_file, nullptr);
+
+  SectionList *section_list = object_file->GetSectionList();
+  ASSERT_NE(section_list, nullptr);
+  SectionSP section_sp = section_list->FindSectionByName(".data");
+  ASSERT_NE(section_sp, nullptr);
+  ASSERT_EQ(section_sp->GetFileSize(), 8u);
+  ASSERT_EQ(section_sp->GetByteSize(), 24u);
+
+  std::vector<uint8_t> expected(24, 0);
+  const uint8_t raw_data[] = {0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x88};
+  llvm::copy(raw_data, expected.begin());
+
+  DataExtractor section_data;
+  EXPECT_EQ(object_file->ReadSectionData(section_sp.get(), section_data), 24u);
+  EXPECT_EQ(section_data.GetData(), llvm::ArrayRef(expected));
+
+  std::vector<uint8_t> buffer(24, 0xff);
+  EXPECT_EQ(object_file->ReadSectionData(section_sp.get(), 0, buffer.data(),
+                                         buffer.size()),
+            24u);
+  EXPECT_EQ(buffer, expected);
+}

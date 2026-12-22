@@ -24,6 +24,13 @@ class TestGDBRemoteLoad(GDBRemoteTestBase):
         self.dbg.HandleCommand("target modules load -l -s0")
         self.assertPacketLogReceived(["M1000,4:c3c3c3c3", "M1004,2:3232"])
 
+    def test_ram_load_pecoff_zero_fill(self):
+        """Test that loading a PE file writes the zero-filled tail of a section"""
+        target = self.createTarget("pecoff-zero-fill.yaml")
+        process = self.connect(target)
+        self.dbg.HandleCommand("target modules load -l -s0")
+        self.assertPacketLogReceived(["M40001000,18:1122334455667788" + "00" * 16])
+
     def test_flash_load(self):
         """Test loading an object file to a target's flash memory"""
 

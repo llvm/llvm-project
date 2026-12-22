@@ -707,6 +707,7 @@ ObjectFile::GetLoadableData(Target &target) {
     DataExtractor section_data;
     section_sp->GetSectionData(section_data);
     loadable.Contents = section_data.GetData();
+    loadable.ContentsBuffer = section_data.GetSharedDataBuffer();
     loadables.push_back(loadable);
   }
   return loadables;

@@ -98,6 +98,9 @@ public:
   struct LoadableData {
     lldb::addr_t Dest;
     llvm::ArrayRef<uint8_t> Contents;
+    /// The buffer that Contents points into. It can be a heap buffer that has
+    /// no other owner.
+    lldb::DataBufferSP ContentsBuffer;
   };
 
   /// Construct with a parent module, offset, and header data.

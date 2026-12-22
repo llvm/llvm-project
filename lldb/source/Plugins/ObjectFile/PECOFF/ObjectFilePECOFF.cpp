@@ -1077,6 +1077,25 @@ size_t ObjectFilePECOFF::ReadSectionData(Section *section,
   return bytes_read + bytes_to_zero;
 }
 
+size_t ObjectFilePECOFF::ReadSectionData(Section *section,
+                                         DataExtractor &section_data) {
+  const size_t bytes_read = ObjectFile::ReadSectionData(section, section_data);
+  if (section->GetObjectFile() != this || IsInMemory())
+    return bytes_read;
+
+  const uint64_t vm_size = section->GetByteSize();
+  if (vm_size <= section->GetFileSize())
+    return bytes_read;
+
+  // The zero-filled tail is not in the file, so the data cannot be a view of
+  // the file. Read the section into a buffer that also holds the tail.
+  auto buffer_sp = std::make_shared<DataBufferHeap>(vm_size, 0);
+  if (ReadSectionData(section, 0, buffer_sp->GetBytes(), vm_size) != vm_size)
+    return bytes_read;
+  section_data.SetData(buffer_sp);
+  return vm_size;
+}
+
 void ObjectFilePECOFF::CreateSections(SectionList &unified_section_list) {
   if (m_sections_up)
     return;
