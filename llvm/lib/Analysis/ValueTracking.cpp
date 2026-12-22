@@ -6345,6 +6345,38 @@ OverflowResult llvm::computeOverflowForSignedSub(const Value *LHS,
   return mapOverflowResult(LHSRange.signedSubMayOverflow(RHSRange));
 }
 
+static ConstantRange getOperandRange(const Value *ReplacedOp, const Value *Op,
+                                     const ConstantRange &Range) {
+  if (Op == ReplacedOp)
+    return Range;
+  if (auto *C = dyn_cast<ConstantInt>(Op))
+    return ConstantRange(C->getValue().zextOrTrunc(Range.getBitWidth()));
+  return ConstantRange::getFull(Range.getBitWidth());
+}
+
+unsigned llvm::getSafeWrapFlags(const Instruction *UI, const Value *I,
+                                const ConstantRange &Range) {
+  auto *OBO = dyn_cast<OverflowingBinaryOperator>(UI);
+  if (!OBO || !UI->hasPoisonGeneratingFlags())
+    return 0;
+
+  unsigned SafeMask = 0;
+  unsigned WrapFlags = OBO->getNoWrapKind();
+  Instruction::BinaryOps Opcode =
+      static_cast<Instruction::BinaryOps>(OBO->getOpcode());
+  ConstantRange LHSRange = getOperandRange(I, UI->getOperand(0), Range);
+  ConstantRange RHSRange = getOperandRange(I, UI->getOperand(1), Range);
+  // Collect wrap flags that remain valid after narrowing.
+  for (unsigned Flag : {OverflowingBinaryOperator::NoUnsignedWrap,
+                        OverflowingBinaryOperator::NoSignedWrap}) {
+    if ((WrapFlags & Flag) &&
+        ConstantRange::makeGuaranteedNoWrapRegion(Opcode, RHSRange, Flag)
+            .contains(LHSRange))
+      SafeMask |= Flag;
+  }
+  return SafeMask;
+}
+
 bool llvm::isOverflowIntrinsicNoWrap(const WithOverflowInst *WO,
                                      const DominatorTree &DT) {
   SmallVector<const CondBrInst *, 2> GuardingBranches;

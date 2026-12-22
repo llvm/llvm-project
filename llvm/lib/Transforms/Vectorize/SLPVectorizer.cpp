@@ -31421,7 +31421,12 @@ bool BoUpSLP::collectValuesToDemote(
 
   unsigned OrigBitWidth =
       DL->getTypeSizeInBits(E.Scalars.front()->getType()->getScalarType());
-  if (OrigBitWidth == BitWidth) {
+
+  // For zext/sext instructions we include the operands,
+  // so the OrigBitWidth can be less than the candidate bitwidth.
+  // We stop the recursion early here and don't change the bitwidth.
+  // That bitwidth might still be required.
+  if (OrigBitWidth <= BitWidth) {
     MaxDepthLevel = 1;
     return true;
   }
@@ -31576,7 +31581,8 @@ bool BoUpSLP::collectValuesToDemote(
       };
   auto TryProcessInstruction =
       [&](unsigned &BitWidth, ArrayRef<const TreeEntry *> Operands = {},
-          function_ref<bool(unsigned, unsigned)> Checker = {}) {
+          function_ref<bool(unsigned, unsigned)> Checker = {},
+          bool CanDemoteWideOperands = false) {
         if (Operands.empty()) {
           if (!IsTruncRoot)
             MaxDepthLevel = 1;
@@ -31598,7 +31604,7 @@ bool BoUpSLP::collectValuesToDemote(
             return true;
           if (!ProcessOperands(Operands, NeedToExit))
             return false;
-          if (NeedToExit)
+          if (NeedToExit && !CanDemoteWideOperands)
             return true;
         }
 
@@ -31661,7 +31667,8 @@ bool BoUpSLP::collectValuesToDemote(
         E.UserTreeIndex.UserTE->getMainOp()->getType()->isFPOrFPVectorTy())
       return false;
     IsProfitableToDemote = true;
-    return TryProcessInstruction(BitWidth);
+    return TryProcessInstruction(BitWidth, GetOperandEntries(), {},
+                                 !E.isAltShuffle());
 
   // Demote binary ops when all operands can be demoted (may be >2 operands).
   case Instruction::Add:
@@ -32103,7 +32110,8 @@ void BoUpSLP::computeMinimumValueSizes() {
   // annotations or there are too many users to check.
   auto HasUnsafePoisonUsers =
       [&](Instruction *I,
-          function_ref<bool(const Instruction *)> IsDemoted = {}) {
+          function_ref<bool(const Instruction *)> IsDemoted = {},
+          unsigned MaxBitWidth = 0u, bool IsSigned = false) {
         SmallVector<Instruction *> Worklist(1, I);
         SmallPtrSet<Instruction *, 8> Visited;
         int NumUsers = 0;
@@ -32114,7 +32122,18 @@ void BoUpSLP::computeMinimumValueSizes() {
             if (!UI->getType()->isIntOrIntVectorTy() ||
                 !Visited.insert(UI).second || (IsDemoted && IsDemoted(UI)))
               continue;
-            if (UI->hasPoisonGeneratingAnnotations() &&
+            bool HandleFlags = false;
+            if (auto *OBO = dyn_cast<OverflowingBinaryOperator>(UI);
+                OBO && MaxBitWidth != 0) {
+              unsigned WrapMask = OBO->getNoWrapKind();
+              unsigned UWidth = UI->getType()->getScalarSizeInBits();
+              ConstantRange Range = ConstantRange::getFull(MaxBitWidth);
+              Range = IsSigned ? Range.sextOrTrunc(UWidth)
+                               : Range.zextOrTrunc(UWidth);
+              unsigned Mask = WrapMask & getSafeWrapFlags(UI, I, Range);
+              HandleFlags = Mask == WrapMask;
+            }
+            if (UI->hasPoisonGeneratingAnnotations() && !HandleFlags &&
                 (!isa<OverflowingBinaryOperator>(UI) ||
                  !Candidate.UserIgnoreSet.contains(UI)))
               return true;
@@ -32256,7 +32275,8 @@ void BoUpSLP::computeMinimumValueSizes() {
           !IsSigned
               ? computeKnownBits(I, *DL, AC, nullptr, DT).countMaxActiveBits()
               : ComputeMaxSignificantBits(I, SimplifyQuery(*DL, DT, AC));
-      return NumBits > MaxBitWidth && HasUnsafePoisonUsers(I, IsDemotedUser);
+      return NumBits > MaxBitWidth &&
+             HasUnsafePoisonUsers(I, IsDemotedUser, MaxBitWidth, IsSigned);
     };
     if (MaxBitWidth != 0 && any_of(ToDemote, [&](unsigned Idx) {
           const TreeEntry &TE = *Candidate.VectorizableTree[Idx];
@@ -32349,7 +32369,14 @@ void BoUpSLP::computeMinimumValueSizes() {
       TreeEntry *TE = Candidate.VectorizableTree[Idx].get();
       if (Candidate.MinBWs.contains(TE))
         continue;
-      Candidate.MinBWs.try_emplace(TE, MaxBitWidth, IsSignedEntry(*TE));
+      // A later operand may increase the MaxBitWidth after an
+      // earlier entry is collected. Do not widen TreeEntries beyond
+      // their original width. Widening those operations can change wrapping
+      // semantics.
+      unsigned OriginalWidth =
+          TE->Scalars.front()->getType()->getScalarSizeInBits();
+      Candidate.MinBWs.try_emplace(TE, std::min(OriginalWidth, MaxBitWidth),
+                                   IsSignedEntry(*TE));
     }
   }
 }
