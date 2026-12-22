@@ -44,8 +44,7 @@ define i1 @test1_inbounds(i32 %X) {
 ; True for two elements, false for one: a single compare is enough.
 define i1 @cmp_load_two_true_one_false(i32 %X) {
 ; CHECK-LABEL: @cmp_load_two_true_one_false(
-; CHECK-NEXT:    [[TMP1:%.*]] = add i32 [[X:%.*]], -1
-; CHECK-NEXT:    [[R:%.*]] = icmp ult i32 [[TMP1]], 2
+; CHECK-NEXT:    [[R:%.*]] = icmp ne i32 [[X:%.*]], 0
 ; CHECK-NEXT:    ret i1 [[R]]
 ;
   %P = getelementptr inbounds [3 x i32], ptr @GOneTwo, i32 0, i32 %X
@@ -69,8 +68,7 @@ define i1 @cmp_load_one_true_two_false(i32 %X) {
 ; True for all (two) elements.
 define i1 @cmp_load_two_true_none_false(i32 %X) {
 ; CHECK-LABEL: @cmp_load_two_true_none_false(
-; CHECK-NEXT:    [[R:%.*]] = icmp ult i32 [[X:%.*]], 2
-; CHECK-NEXT:    ret i1 [[R]]
+; CHECK-NEXT:    ret i1 true
 ;
   %P = getelementptr inbounds [2 x i32], ptr @GAllSame, i32 0, i32 %X
   %Q = load i32, ptr %P
@@ -854,8 +852,7 @@ define i1 @cmp_load_multiplied_index_negative_inbounds(i32 %X) {
 ; Stride = -6, only index 0 is in bounds.
 define i1 @cmp_load_multiplied_index_negative_nuw(i32 %X) {
 ; CHECK-LABEL: @cmp_load_multiplied_index_negative_nuw(
-; CHECK-NEXT:    [[CMP:%.*]] = icmp eq i32 [[X:%.*]], 0
-; CHECK-NEXT:    ret i1 [[CMP]]
+; CHECK-NEXT:    ret i1 true
 ;
   %mul = mul nuw i32 %X, -3
   %gep = getelementptr nuw [10 x i16], ptr @G16, i32 0, i32 %mul
