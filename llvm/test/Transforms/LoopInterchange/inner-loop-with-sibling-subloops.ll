@@ -1308,8 +1308,9 @@ exit:
   ret void
 }
 
-; loop.l has two exiting blocks. Every loop in the nest must have a single
-; exiting block, so [loop.i, loop.k] is not a candidate.
+; loop.l has two exiting blocks. Only the loops of the candidate must have a
+; single exiting block, and loop.l always terminates, so loop.i and loop.k are
+; interchanged.
 ;
 ;   for (i = 0; i < 64; i++)
 ;     for (k = 0; k < 64; k++) {
@@ -1322,28 +1323,30 @@ exit:
 ;         B[i][k][m] = 1;
 ;     }
 ;
-; TODO: Interchanging loop.i and loop.k is legal: loop.l always terminates,
-; and there are no dependences between different iterations of loop.i or
-; loop.k.
-;
 ; LOOPS-LABEL: Loop info for function 'subloop_with_two_exiting_blocks':
-; LOOPS-NEXT:  Loop at depth 1 containing: %loop.i.header<header>
-; LOOPS-NEXT:    Loop at depth 2 containing: %loop.k.header<header>
+; LOOPS-NEXT:  Loop at depth 1 containing: %loop.k.header<header>
+; LOOPS-NEXT:    Loop at depth 2 containing: %loop.i.header<header>
 ; LOOPS-NEXT:      Loop at depth 3 containing: %loop.l.header<header>
 ; LOOPS-NEXT:      Loop at depth 3 containing: %loop.m<header>
 define void @subloop_with_two_exiting_blocks(ptr noalias %A, ptr noalias %B, i64 %n) {
 ; CHECK-LABEL: define void @subloop_with_two_exiting_blocks(
 ; CHECK-SAME: ptr noalias [[A:%.*]], ptr noalias [[B:%.*]], i64 [[N:%.*]]) {
-; CHECK-NEXT:  [[ENTRY:.*]]:
+; CHECK-NEXT:  [[ENTRY:.*:]]
 ; CHECK-NEXT:    br label %[[LOOP_I_HEADER:.*]]
-; CHECK:       [[LOOP_I_HEADER]]:
-; CHECK-NEXT:    [[I:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[I_NEXT:%.*]], %[[LOOP_I_LATCH:.*]] ]
+; CHECK:       [[LOOP_I_HEADER_PREHEADER:.*]]:
 ; CHECK-NEXT:    br label %[[LOOP_K_HEADER:.*]]
 ; CHECK:       [[LOOP_K_HEADER]]:
-; CHECK-NEXT:    [[K:%.*]] = phi i64 [ 0, %[[LOOP_I_HEADER]] ], [ [[K_NEXT:%.*]], %[[LOOP_K_LATCH:.*]] ]
+; CHECK-NEXT:    [[I:%.*]] = phi i64 [ [[I_NEXT:%.*]], %[[LOOP_I_LATCH1:.*]] ], [ 0, %[[LOOP_I_HEADER_PREHEADER]] ]
 ; CHECK-NEXT:    br label %[[LOOP_L_HEADER:.*]]
+; CHECK:       [[LOOP_I_HEADER]]:
+; CHECK-NEXT:    br label %[[LOOP_K_HEADER1:.*]]
+; CHECK:       [[LOOP_K_HEADER1]]:
+; CHECK-NEXT:    [[K:%.*]] = phi i64 [ [[TMP0:%.*]], %[[LOOP_I_LATCH:.*]] ], [ 0, %[[LOOP_I_HEADER]] ]
+; CHECK-NEXT:    br label %[[LOOP_I_HEADER_PREHEADER]]
 ; CHECK:       [[LOOP_L_HEADER]]:
-; CHECK-NEXT:    [[L:%.*]] = phi i64 [ 0, %[[LOOP_K_HEADER]] ], [ [[L_NEXT:%.*]], %[[LOOP_L_LATCH:.*]] ]
+; CHECK-NEXT:    br label %[[LOOP_L_HEADER1:.*]]
+; CHECK:       [[LOOP_L_HEADER1]]:
+; CHECK-NEXT:    [[L:%.*]] = phi i64 [ 0, %[[LOOP_L_HEADER]] ], [ [[L_NEXT:%.*]], %[[LOOP_L_LATCH:.*]] ]
 ; CHECK-NEXT:    [[STOP:%.*]] = icmp eq i64 [[L]], [[N]]
 ; CHECK-NEXT:    br i1 [[STOP]], label %[[LOOP_M_PREHEADER:.*]], label %[[LOOP_L_LATCH]]
 ; CHECK:       [[LOOP_L_LATCH]]:
@@ -1351,7 +1354,7 @@ define void @subloop_with_two_exiting_blocks(ptr noalias %A, ptr noalias %B, i64
 ; CHECK-NEXT:    store i8 0, ptr [[A_ELT]], align 1
 ; CHECK-NEXT:    [[L_NEXT]] = add nuw nsw i64 [[L]], 1
 ; CHECK-NEXT:    [[L_DONE:%.*]] = icmp eq i64 [[L_NEXT]], 64
-; CHECK-NEXT:    br i1 [[L_DONE]], label %[[LOOP_M_PREHEADER]], label %[[LOOP_L_HEADER]]
+; CHECK-NEXT:    br i1 [[L_DONE]], label %[[LOOP_M_PREHEADER]], label %[[LOOP_L_HEADER1]]
 ; CHECK:       [[LOOP_M_PREHEADER]]:
 ; CHECK-NEXT:    br label %[[LOOP_M:.*]]
 ; CHECK:       [[LOOP_M]]:
@@ -1360,15 +1363,19 @@ define void @subloop_with_two_exiting_blocks(ptr noalias %A, ptr noalias %B, i64
 ; CHECK-NEXT:    store i8 1, ptr [[B_ELT]], align 1
 ; CHECK-NEXT:    [[M_NEXT]] = add nuw nsw i64 [[M]], 1
 ; CHECK-NEXT:    [[M_DONE:%.*]] = icmp eq i64 [[M_NEXT]], 64
-; CHECK-NEXT:    br i1 [[M_DONE]], label %[[LOOP_K_LATCH]], label %[[LOOP_M]]
+; CHECK-NEXT:    br i1 [[M_DONE]], label %[[LOOP_K_LATCH:.*]], label %[[LOOP_M]]
 ; CHECK:       [[LOOP_K_LATCH]]:
-; CHECK-NEXT:    [[K_NEXT]] = add nuw nsw i64 [[K]], 1
+; CHECK-NEXT:    [[K_NEXT:%.*]] = add nuw nsw i64 [[K]], 1
 ; CHECK-NEXT:    [[K_DONE:%.*]] = icmp eq i64 [[K_NEXT]], 64
-; CHECK-NEXT:    br i1 [[K_DONE]], label %[[LOOP_I_LATCH]], label %[[LOOP_K_HEADER]]
+; CHECK-NEXT:    br label %[[LOOP_I_LATCH1]]
 ; CHECK:       [[LOOP_I_LATCH]]:
+; CHECK-NEXT:    [[TMP0]] = add nuw nsw i64 [[K]], 1
+; CHECK-NEXT:    [[TMP1:%.*]] = icmp eq i64 [[TMP0]], 64
+; CHECK-NEXT:    br i1 [[TMP1]], label %[[EXIT:.*]], label %[[LOOP_K_HEADER1]]
+; CHECK:       [[LOOP_I_LATCH1]]:
 ; CHECK-NEXT:    [[I_NEXT]] = add nuw nsw i64 [[I]], 1
 ; CHECK-NEXT:    [[I_DONE:%.*]] = icmp eq i64 [[I_NEXT]], 64
-; CHECK-NEXT:    br i1 [[I_DONE]], label %[[EXIT:.*]], label %[[LOOP_I_HEADER]]
+; CHECK-NEXT:    br i1 [[I_DONE]], label %[[LOOP_I_LATCH]], label %[[LOOP_K_HEADER]]
 ; CHECK:       [[EXIT]]:
 ; CHECK-NEXT:    ret void
 ;
