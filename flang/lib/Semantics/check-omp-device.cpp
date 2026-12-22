@@ -8,6 +8,7 @@
 
 #include "check-omp-device.h"
 
+#include "flang/Evaluate/check-expression.h"
 #include "flang/Evaluate/tools.h"
 #include "flang/Evaluate/traverse.h"
 #include "flang/Parser/parse-tree.h"
@@ -22,10 +23,15 @@ namespace Fortran::semantics {
 
 // Collects the procedures called in an expression. Procedures passed as
 // actual arguments are not called by the expression, so they are skipped.
+// The selector of an associate name is evaluated when the ASSOCIATE (or
+// similar) construct is entered, not where the name is referenced, so it is
+// not traversed.
 struct CalleeCollector
-    : public evaluate::Traverse<CalleeCollector, std::vector<const Symbol *>> {
+    : public evaluate::Traverse<CalleeCollector, std::vector<const Symbol *>,
+          /*TraverseAssocEntityDetails=*/false> {
   using Result = std::vector<const Symbol *>;
-  using Base = evaluate::Traverse<CalleeCollector, Result>;
+  using Base = evaluate::Traverse<CalleeCollector, Result,
+      /*TraverseAssocEntityDetails=*/false>;
   using Base::operator();
   CalleeCollector() : Base{*this} {}
   Result Default() { return {}; }
@@ -137,16 +143,28 @@ void OmpDeviceChecker::Leave(const parser::OmpClause &) { clauses_.pop_back(); }
 void OmpDeviceChecker::Enter(const parser::OmpObjectList &) {
   // THREADPRIVATE variables in clauses are diagnosed by the clause checks,
   // except in the clauses that allow them. Those clauses access them.
+  // Expressions in the objects, e.g. subscripts, are evaluated and checked.
   bool skip{clauses_.empty() ||
       (clauses_.back() != llvm::omp::Clause::OMPC_copyin &&
           clauses_.back() != llvm::omp::Clause::OMPC_copyprivate)};
   skippedObjectLists_.push_back(skip);
-  skipDepth_ += skip;
+  exprOnlyDepth_ += skip;
 }
 
 void OmpDeviceChecker::Leave(const parser::OmpObjectList &) {
-  skipDepth_ -= skippedObjectLists_.back();
+  exprOnlyDepth_ -= skippedObjectLists_.back();
   skippedObjectLists_.pop_back();
+}
+
+// The names declared or made accessible (e.g. by USE) in the specification
+// part of a BLOCK construct are not accessed there, but its specification
+// expressions are evaluated when the construct is entered.
+void OmpDeviceChecker::Enter(const parser::BlockSpecificationPart &) {
+  ++exprOnlyDepth_;
+}
+
+void OmpDeviceChecker::Leave(const parser::BlockSpecificationPart &) {
+  --exprOnlyDepth_;
 }
 
 // Objects in directive arguments (e.g. FLUSH) are not checked.
@@ -160,21 +178,42 @@ void OmpDeviceChecker::Enter(const parser::DataStmt &) { ++skipDepth_; }
 void OmpDeviceChecker::Leave(const parser::DataStmt &) { --skipDepth_; }
 
 void OmpDeviceChecker::Enter(const parser::Name &x) {
-  if (inExecutionPart_ && skipDepth_ == 0 && x.symbol) {
+  if (inExecutionPart_ && skipDepth_ == 0 &&
+      (exprOnlyDepth_ == 0 || exprDepth_ > 0) && x.symbol) {
     CheckReference(x.source, *x.symbol);
   }
 }
 
 void OmpDeviceChecker::Enter(const parser::Expr &x) {
+  const SomeExpr *expr{GetExpr(context_, x)};
   // The analyzed outermost expression contains all calls.
+  if (exprDepth_++ == 0 && inExecutionPart_ && skipDepth_ == 0 && expr) {
+    RecordCalls(x.source, *expr);
+  }
+  // A constant expression, e.g. KIND(x), does not access the variables it
+  // refers to.
+  bool isConstant{expr && evaluate::IsConstantExpr(*expr)};
+  constantExprs_.push_back(isConstant);
+  skipDepth_ += isConstant;
+}
+
+void OmpDeviceChecker::Leave(const parser::Expr &) {
+  skipDepth_ -= constantExprs_.back();
+  constantExprs_.pop_back();
+  --exprDepth_;
+}
+
+// A variable may contain calls as well, e.g. the selector `f()` of an
+// ASSOCIATE construct, or a reference to a function returning a pointer.
+void OmpDeviceChecker::Enter(const parser::Variable &x) {
   if (exprDepth_++ == 0 && inExecutionPart_ && skipDepth_ == 0) {
     if (const SomeExpr *expr{GetExpr(context_, x)}) {
-      RecordCalls(x.source, *expr);
+      RecordCalls(x.GetSource(), *expr);
     }
   }
 }
 
-void OmpDeviceChecker::Leave(const parser::Expr &) { --exprDepth_; }
+void OmpDeviceChecker::Leave(const parser::Variable &) { --exprDepth_; }
 
 void OmpDeviceChecker::Enter(const parser::CallStmt &x) {
   if (inExecutionPart_ && x.typedCall) {

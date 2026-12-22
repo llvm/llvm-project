@@ -62,10 +62,14 @@ public:
   void Leave(const parser::OmpArgumentList &);
   void Enter(const parser::DataStmt &);
   void Leave(const parser::DataStmt &);
+  void Enter(const parser::BlockSpecificationPart &);
+  void Leave(const parser::BlockSpecificationPart &);
 
   void Enter(const parser::Name &);
   void Enter(const parser::Expr &);
   void Leave(const parser::Expr &);
+  void Enter(const parser::Variable &);
+  void Leave(const parser::Variable &);
   void Enter(const parser::CallStmt &);
   void Enter(const parser::AssignmentStmt &);
 
@@ -128,8 +132,14 @@ private:
   bool inExecutionPart_{false};
   // Number of enclosing parse tree nodes whose names are not checked.
   int skipDepth_{0};
-  // Number of enclosing parser::Expr nodes.
+  // Number of enclosing parse tree nodes in which only the names in
+  // expressions are checked, but not the names of the objects listed or
+  // declared there.
+  int exprOnlyDepth_{0};
+  // Number of enclosing parser::Expr and parser::Variable nodes.
   int exprDepth_{0};
+  // For each parser::Expr being walked, whether it is a constant expression.
+  std::vector<bool> constantExprs_;
   // Statement functions being expanded, to avoid infinite recursion.
   llvm::SmallPtrSet<const Symbol *, 4> expanding_;
 

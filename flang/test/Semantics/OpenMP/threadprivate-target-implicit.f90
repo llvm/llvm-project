@@ -49,6 +49,21 @@ contains
     func = i + mv
   end function
 
+  ! Only called in the selector of an ASSOCIATE construct on the host.
+  integer function selector_host()
+    selector_host = mv
+  end function
+
+  integer function selector_device()
+    !ERROR: A THREADPRIVATE variable 'mv' cannot be accessed in procedure 'selector_device', which is implicitly DECLARE TARGET
+    selector_device = mv
+  end function
+
+  integer function subscript()
+    !ERROR: A THREADPRIVATE variable 'mv' cannot be accessed in procedure 'subscript', which is implicitly DECLARE TARGET
+    subscript = mv
+  end function
+
   ! Only uses the module, which declares THREADPRIVATE variables.
   subroutine no_access(i)
     integer, intent(inout) :: i
@@ -120,5 +135,25 @@ subroutine s(n)
   n = func(n)
   call no_access(n)
   call explicit_host(n)
+  !$omp end target
+end subroutine
+
+subroutine selectors_and_objects(n)
+  use m
+  integer :: n, a(10)
+  ! The selector is evaluated on the host.
+  associate (x => selector_host())
+  !$omp target map(tofrom: n)
+  n = x
+  !$omp end target
+  end associate
+  !$omp target map(tofrom: n, a)
+  associate (y => selector_device())
+  n = y
+  end associate
+  ! Expressions in the objects of a clause are evaluated.
+  !$omp task depend(in: a(subscript()))
+  a(1) = n
+  !$omp end task
   !$omp end target
 end subroutine

@@ -139,6 +139,41 @@ subroutine indirect_accesses(n, m)
   !$omp end target
 end subroutine
 
+subroutine objects_and_declarations(n)
+  integer :: n, a(10)
+  integer, save :: tp
+  !$omp threadprivate(tp)
+  ! Objects of clauses of the TARGET construct are evaluated on the host.
+  !$omp target map(tofrom: n, a(tp:tp))
+  ! Expressions in the objects of a clause are evaluated.
+  !ERROR: A THREADPRIVATE variable 'tp' cannot be accessed in a TARGET region
+  !$omp task depend(in: a(tp))
+  a(1) = 1
+  !$omp end task
+  ! A constant expression does not access the variables it refers to.
+  n = kind(tp)
+  !ERROR: A THREADPRIVATE variable 'tp' cannot be accessed in a TARGET region
+  n = kind(tp) + tp
+  ! Specification expressions of a BLOCK construct are evaluated, but the
+  ! names declared or made accessible there are not accessed.
+  block
+    use m, only: mv
+    !ERROR: A THREADPRIVATE variable 'tp' cannot be accessed in a TARGET region
+    integer :: b(tp)
+    b = 0
+  end block
+  !$omp end target
+end subroutine
+
+subroutine declare_target_block(n)
+  integer :: n
+  !$omp declare target
+  block
+    use m, only: mv
+    n = n + 1
+  end block
+end subroutine
+
 subroutine host_regions(n)
   integer :: n, i
   real :: x
