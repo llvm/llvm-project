@@ -95,12 +95,12 @@ declare i32 @esfp(...)
 define i1 @caller6(ptr %x, ptr %y) personality ptr @esfp{
 ; CHECK-LABEL: @caller6(
 ; CHECK-NEXT:    invoke void @bar(ptr [[X:%.*]], ptr nonnull [[Y:%.*]])
-; CHECK-NEXT:    to label [[CONT:%.*]] unwind label [[EXC:%.*]]
+; CHECK-NEXT:            to label [[CONT:%.*]] unwind label [[EXC:%.*]]
 ; CHECK:       cont:
 ; CHECK-NEXT:    ret i1 false
 ; CHECK:       exc:
 ; CHECK-NEXT:    [[LP:%.*]] = landingpad { ptr, i32 }
-; CHECK-NEXT:    filter [0 x ptr] zeroinitializer
+; CHECK-NEXT:            filter [0 x ptr] zeroinitializer
 ; CHECK-NEXT:    unreachable
 ;
   invoke void @bar(ptr %x, ptr nonnull %y)
@@ -287,3 +287,75 @@ entry:
 
 declare void @callee(ptr)
 declare void @callee2(ptr noundef)
+declare void @bar_vec(<2 x ptr> %a, <2 x ptr> nonnull noundef %b)
+declare void @bar_vec_without_noundef(<2 x ptr> %a, <2 x ptr> nonnull %b)
+declare void @callee_vec(<2 x ptr>)
+declare nonnull <2 x ptr> @ret_nonnull_vec()
+
+define <2 x i1> @nonnull_vec_arg(<2 x ptr> nonnull %p) {
+; CHECK-LABEL: @nonnull_vec_arg(
+; CHECK-NEXT:    ret <2 x i1> zeroinitializer
+;
+  %cmp = icmp eq <2 x ptr> %p, zeroinitializer
+  ret <2 x i1> %cmp
+}
+
+define <vscale x 2 x i1> @nonnull_scalable_vec_arg(<vscale x 2 x ptr> nonnull %p) {
+; CHECK-LABEL: @nonnull_scalable_vec_arg(
+; CHECK-NEXT:    ret <vscale x 2 x i1> zeroinitializer
+;
+  %cmp = icmp eq <vscale x 2 x ptr> %p, zeroinitializer
+  ret <vscale x 2 x i1> %cmp
+}
+
+define <2 x i1> @nonnull_vec_ret() {
+; CHECK-LABEL: @nonnull_vec_ret(
+; CHECK-NEXT:    [[P:%.*]] = call <2 x ptr> @ret_nonnull_vec()
+; CHECK-NEXT:    ret <2 x i1> splat (i1 true)
+;
+  %p = call <2 x ptr> @ret_nonnull_vec()
+  %cmp = icmp ne <2 x ptr> %p, zeroinitializer
+  ret <2 x i1> %cmp
+}
+
+define <2 x i1> @caller1_vec(<2 x ptr> %x, <2 x ptr> %y) {
+; CHECK-LABEL: @caller1_vec(
+; CHECK-NEXT:    call void @bar_vec(<2 x ptr> [[X:%.*]], <2 x ptr> [[Y:%.*]])
+; CHECK-NEXT:    ret <2 x i1> zeroinitializer
+;
+  call void @bar_vec(<2 x ptr> %x, <2 x ptr> %y)
+  %null_check = icmp eq <2 x ptr> %y, zeroinitializer
+  ret <2 x i1> %null_check
+}
+
+define <2 x i1> @caller1_vec_maybepoison(<2 x ptr> %x, <2 x ptr> %y) {
+; CHECK-LABEL: @caller1_vec_maybepoison(
+; CHECK-NEXT:    call void @bar_vec_without_noundef(<2 x ptr> [[X:%.*]], <2 x ptr> [[Y:%.*]])
+; CHECK-NEXT:    [[NULL_CHECK:%.*]] = icmp eq <2 x ptr> [[Y]], splat (ptr null)
+; CHECK-NEXT:    ret <2 x i1> [[NULL_CHECK]]
+;
+  call void @bar_vec_without_noundef(<2 x ptr> %x, <2 x ptr> %y)
+  %null_check = icmp eq <2 x ptr> %y, zeroinitializer
+  ret <2 x i1> %null_check
+}
+
+define <2 x i1> @test_known_nonnull_at_callsite_vec(<2 x ptr> %src) {
+; CHECK-LABEL: @test_known_nonnull_at_callsite_vec(
+; CHECK-NEXT:    call void @callee_vec(<2 x ptr> noundef nonnull [[SRC:%.*]])
+; CHECK-NEXT:    ret <2 x i1> zeroinitializer
+;
+  call void @callee_vec(<2 x ptr> noundef nonnull %src)
+  %nonnull = icmp eq <2 x ptr> %src, zeroinitializer
+  ret <2 x i1> %nonnull
+}
+
+define <2 x i1> @test_known_nonnull_at_callsite_vec_without_noundef(<2 x ptr> %src) {
+; CHECK-LABEL: @test_known_nonnull_at_callsite_vec_without_noundef(
+; CHECK-NEXT:    call void @callee_vec(<2 x ptr> nonnull [[SRC:%.*]])
+; CHECK-NEXT:    [[NONNULL:%.*]] = icmp eq <2 x ptr> [[SRC]], splat (ptr null)
+; CHECK-NEXT:    ret <2 x i1> [[NONNULL]]
+;
+  call void @callee_vec(<2 x ptr> nonnull %src)
+  %nonnull = icmp eq <2 x ptr> %src, zeroinitializer
+  ret <2 x i1> %nonnull
+}

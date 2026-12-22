@@ -427,9 +427,9 @@ define void @build_vector_nonpow2_v6i64(i64 %a, i64 %b, i64 %c, i64 %d, i64 %e, 
 ; VBITS_GE_256-NEXT:    mov v3.d[1], v0.d[0]
 ; VBITS_GE_256-NEXT:    ext v0.16b, v1.16b, v1.16b, #8
 ; VBITS_GE_256-NEXT:    mov v4.d[1], x8
+; VBITS_GE_256-NEXT:    str q0, [x6, #32]
 ; VBITS_GE_256-NEXT:    splice z3.d, p1, z3.d, z4.d
 ; VBITS_GE_256-NEXT:    st1d { z3.d }, p0, [x6]
-; VBITS_GE_256-NEXT:    str q0, [x6, #32]
 ; VBITS_GE_256-NEXT:    ret
   %v0 = insertelement <6 x i64> poison, i64 %a, i64 0
   %v1 = insertelement <6 x i64> %v0, i64 %b, i64 1
