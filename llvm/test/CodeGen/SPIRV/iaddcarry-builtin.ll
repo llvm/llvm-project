@@ -14,23 +14,23 @@
 %i64struct = type {i64, i64}
 %vecstruct = type {<4 x i32>, <4 x i32>}
 
-; CHECK-SPIRV-DAG:                     [[uchar:%[a-z0-9_]+]] = OpTypeInt 8
-; CHECK-SPIRV-DAG:                    [[ushort:%[a-z0-9_]+]] = OpTypeInt 16
-; CHECK-SPIRV-DAG:                      [[uint:%[a-z0-9_]+]] = OpTypeInt 32
-; CHECK-SPIRV-DAG:                     [[ulong:%[a-z0-9_]+]] = OpTypeInt 64
-; CHECK-SPIRV-DAG:                      [[void:%[a-z0-9_]+]] = OpTypeVoid
-; CHECK-SPIRV-DAG:                  [[i8struct:%[a-z0-9_]+]] = OpTypeStruct [[uchar]] [[uchar]]
-; CHECK-SPIRV-DAG:    [[_ptr_Function_i8struct:%[a-z0-9_]+]] = OpTypePointer Function [[i8struct]]
-; CHECK-SPIRV-DAG:                 [[i16struct:%[a-z0-9_]+]] = OpTypeStruct [[ushort]] [[ushort]]
-; CHECK-SPIRV-DAG:   [[_ptr_Function_i16struct:%[a-z0-9_]+]] = OpTypePointer Function [[i16struct]]
-; CHECK-SPIRV-DAG:                 [[i32struct:%[a-z0-9_]+]] = OpTypeStruct [[uint]] [[uint]]
-; CHECK-SPIRV-DAG:   [[_ptr_Function_i32struct:%[a-z0-9_]+]] = OpTypePointer Function [[i32struct]]
-; CHECK-SPIRV-DAG:                 [[i64struct:%[a-z0-9_]+]] = OpTypeStruct [[ulong]] [[ulong]]
-; CHECK-SPIRV-DAG:   [[_ptr_Function_i64struct:%[a-z0-9_]+]] = OpTypePointer Function [[i64struct]]
-; CHECK-SPIRV-DAG:                    [[v4uint:%[a-z0-9_]+]] = OpTypeVector [[uint]] 4
-; CHECK-SPIRV-DAG:                 [[vecstruct:%[a-z0-9_]+]] = OpTypeStruct [[v4uint]] [[v4uint]]
-; CHECK-SPIRV-DAG:   [[_ptr_Function_vecstruct:%[a-z0-9_]+]] = OpTypePointer Function [[vecstruct]]
-; CHECK-SPIRV-DAG:    [[_ptr_Generic_i32struct:%[a-z0-9_]+]] = OpTypePointer Generic [[i32struct]]
+; CHECK-SPIRV-DAG:                     %[[#uchar:]] = OpTypeInt 8
+; CHECK-SPIRV-DAG:                    %[[#ushort:]] = OpTypeInt 16
+; CHECK-SPIRV-DAG:                      %[[#uint:]] = OpTypeInt 32
+; CHECK-SPIRV-DAG:                     %[[#ulong:]] = OpTypeInt 64
+; CHECK-SPIRV-DAG:                      %[[#void:]] = OpTypeVoid
+; CHECK-SPIRV-DAG:                  %[[#i8struct:]] = OpTypeStruct %[[#uchar]] %[[#uchar]]
+; CHECK-SPIRV-DAG:    %[[#_ptr_Function_i8struct:]] = OpTypePointer Function %[[#i8struct]]
+; CHECK-SPIRV-DAG:                 %[[#i16struct:]] = OpTypeStruct %[[#ushort]] %[[#ushort]]
+; CHECK-SPIRV-DAG:   %[[#_ptr_Function_i16struct:]] = OpTypePointer Function %[[#i16struct]]
+; CHECK-SPIRV-DAG:                 %[[#i32struct:]] = OpTypeStruct %[[#uint]] %[[#uint]]
+; CHECK-SPIRV-DAG:   %[[#_ptr_Function_i32struct:]] = OpTypePointer Function %[[#i32struct]]
+; CHECK-SPIRV-DAG:                 %[[#i64struct:]] = OpTypeStruct %[[#ulong]] %[[#ulong]]
+; CHECK-SPIRV-DAG:   %[[#_ptr_Function_i64struct:]] = OpTypePointer Function %[[#i64struct]]
+; CHECK-SPIRV-DAG:                    %[[#v4uint:]] = OpTypeVector %[[#uint]] 4
+; CHECK-SPIRV-DAG:                 %[[#vecstruct:]] = OpTypeStruct %[[#v4uint]] %[[#v4uint]]
+; CHECK-SPIRV-DAG:   %[[#_ptr_Function_vecstruct:]] = OpTypePointer Function %[[#vecstruct]]
+; CHECK-SPIRV-DAG:    %[[#_ptr_Generic_i32struct:]] = OpTypePointer Generic %[[#i32struct]]
 
 define spir_func void @test_builtin_iaddcarrycc(i8 %a, i8 %b) {
   entry:
@@ -38,12 +38,12 @@ define spir_func void @test_builtin_iaddcarrycc(i8 %a, i8 %b) {
   call void @_Z17__spirv_IAddCarrycc(ptr sret (%i8struct) %0, i8 %a, i8 %b)
   ret void
 }
-; CHECK-SPIRV:           [[a:%[a-z0-9_]+]] = OpFunctionParameter [[uchar]]
-; CHECK-SPIRV:           [[b:%[a-z0-9_]+]] = OpFunctionParameter [[uchar]]
-; CHECK-SPIRV:       [[entry:%[a-z0-9_]+]] = OpLabel
-; CHECK-SPIRV:      [[var_11:%[a-z0-9_]+]] = OpVariable [[_ptr_Function_i8struct]] Function
-; CHECK-SPIRV:      [[var_12:%[a-z0-9_]+]] = OpIAddCarry [[i8struct]] [[a]] [[b]]
-; CHECK-SPIRV:                               OpStore [[var_11]] [[var_12]] 
+; CHECK-SPIRV:           %[[#a:]] = OpFunctionParameter %[[#uchar]]
+; CHECK-SPIRV:           %[[#b:]] = OpFunctionParameter %[[#uchar]]
+; CHECK-SPIRV:       %[[#entry:]] = OpLabel
+; CHECK-SPIRV:      %[[#var_11:]] = OpVariable %[[#_ptr_Function_i8struct]] Function
+; CHECK-SPIRV:      %[[#var_12:]] = OpIAddCarry %[[#i8struct]] %[[#a]] %[[#b]]
+; CHECK-SPIRV:                               OpStore %[[#var_11]] %[[#var_12]] 
 ; CHECK-SPIRV:                               OpReturn
 ; CHECK-SPIRV:                               OpFunctionEnd
 
@@ -53,12 +53,12 @@ define spir_func void @test_builtin_iaddcarryss(i16 %a, i16 %b) {
   call void @_Z17__spirv_IAddCarryss(ptr sret (%i16struct) %0, i16 %a, i16 %b)
   ret void
 }
-; CHECK-SPIRV:         [[a_0:%[a-z0-9_]+]] = OpFunctionParameter [[ushort]]
-; CHECK-SPIRV:         [[b_0:%[a-z0-9_]+]] = OpFunctionParameter [[ushort]]
-; CHECK-SPIRV:     [[entry_0:%[a-z0-9_]+]] = OpLabel
-; CHECK-SPIRV:      [[var_21:%[a-z0-9_]+]] = OpVariable [[_ptr_Function_i16struct]] Function
-; CHECK-SPIRV:      [[var_22:%[a-z0-9_]+]] = OpIAddCarry [[i16struct]] [[a_0]] [[b_0]]
-; CHECK-SPIRV:                               OpStore [[var_21]] [[var_22]] 
+; CHECK-SPIRV:         %[[#a_0:]] = OpFunctionParameter %[[#ushort]]
+; CHECK-SPIRV:         %[[#b_0:]] = OpFunctionParameter %[[#ushort]]
+; CHECK-SPIRV:     %[[#entry_0:]] = OpLabel
+; CHECK-SPIRV:      %[[#var_21:]] = OpVariable %[[#_ptr_Function_i16struct]] Function
+; CHECK-SPIRV:      %[[#var_22:]] = OpIAddCarry %[[#i16struct]] %[[#a_0]] %[[#b_0]]
+; CHECK-SPIRV:                               OpStore %[[#var_21]] %[[#var_22]] 
 ; CHECK-SPIRV:                               OpReturn
 ; CHECK-SPIRV:                               OpFunctionEnd
 
@@ -68,12 +68,12 @@ define spir_func void @test_builtin_iaddcarryii(i32 %a, i32 %b) {
   call void @_Z17__spirv_IAddCarryii(ptr sret (%i32struct) %0, i32 %a, i32 %b)
   ret void
 }
-; CHECK-SPIRV:         [[a_1:%[a-z0-9_]+]] = OpFunctionParameter [[uint]]
-; CHECK-SPIRV:         [[b_1:%[a-z0-9_]+]] = OpFunctionParameter [[uint]]
-; CHECK-SPIRV:     [[entry_1:%[a-z0-9_]+]] = OpLabel
-; CHECK-SPIRV:      [[var_31:%[a-z0-9_]+]] = OpVariable [[_ptr_Function_i32struct]] Function
-; CHECK-SPIRV:      [[var_32:%[a-z0-9_]+]] = OpIAddCarry [[i32struct]] [[a_1]] [[b_1]]
-; CHECK-SPIRV:                               OpStore [[var_31]] [[var_32]] 
+; CHECK-SPIRV:         %[[#a_1:]] = OpFunctionParameter %[[#uint]]
+; CHECK-SPIRV:         %[[#b_1:]] = OpFunctionParameter %[[#uint]]
+; CHECK-SPIRV:     %[[#entry_1:]] = OpLabel
+; CHECK-SPIRV:      %[[#var_31:]] = OpVariable %[[#_ptr_Function_i32struct]] Function
+; CHECK-SPIRV:      %[[#var_32:]] = OpIAddCarry %[[#i32struct]] %[[#a_1]] %[[#b_1]]
+; CHECK-SPIRV:                               OpStore %[[#var_31]] %[[#var_32]] 
 ; CHECK-SPIRV:                               OpReturn
 ; CHECK-SPIRV:                               OpFunctionEnd
 
@@ -83,12 +83,12 @@ define spir_func void @test_builtin_iaddcarryll(i64 %a, i64 %b) {
   call void @_Z17__spirv_IAddCarryll(ptr sret (%i64struct) %0, i64 %a, i64 %b)
   ret void
 }
-; CHECK-SPIRV:         [[a_2:%[a-z0-9_]+]] = OpFunctionParameter [[ulong]]
-; CHECK-SPIRV:         [[b_2:%[a-z0-9_]+]] = OpFunctionParameter [[ulong]]
-; CHECK-SPIRV:     [[entry_2:%[a-z0-9_]+]] = OpLabel
-; CHECK-SPIRV:      [[var_41:%[a-z0-9_]+]] = OpVariable [[_ptr_Function_i64struct]] Function
-; CHECK-SPIRV:      [[var_42:%[a-z0-9_]+]] = OpIAddCarry [[i64struct]] [[a_2]] [[b_2]]
-; CHECK-SPIRV:                               OpStore [[var_41]] [[var_42]] 
+; CHECK-SPIRV:         %[[#a_2:]] = OpFunctionParameter %[[#ulong]]
+; CHECK-SPIRV:         %[[#b_2:]] = OpFunctionParameter %[[#ulong]]
+; CHECK-SPIRV:     %[[#entry_2:]] = OpLabel
+; CHECK-SPIRV:      %[[#var_41:]] = OpVariable %[[#_ptr_Function_i64struct]] Function
+; CHECK-SPIRV:      %[[#var_42:]] = OpIAddCarry %[[#i64struct]] %[[#a_2]] %[[#b_2]]
+; CHECK-SPIRV:                               OpStore %[[#var_41]] %[[#var_42]] 
 ; CHECK-SPIRV:                               OpReturn
 ; CHECK-SPIRV:                               OpFunctionEnd
 
@@ -98,12 +98,12 @@ define spir_func void @test_builtin_iaddcarryDv4_xS_(<4 x i32> %a, <4 x i32> %b)
   call void @_Z17__spirv_IAddCarryDv4_iS_(ptr sret (%vecstruct) %0, <4 x i32> %a, <4 x i32> %b)
   ret void
 }
-; CHECK-SPIRV:         [[a_3:%[a-z0-9_]+]] = OpFunctionParameter [[v4uint]]
-; CHECK-SPIRV:         [[b_3:%[a-z0-9_]+]] = OpFunctionParameter [[v4uint]]
-; CHECK-SPIRV:     [[entry_3:%[a-z0-9_]+]] = OpLabel
-; CHECK-SPIRV:      [[var_51:%[a-z0-9_]+]] = OpVariable [[_ptr_Function_vecstruct]] Function
-; CHECK-SPIRV:      [[var_52:%[a-z0-9_]+]] = OpIAddCarry [[vecstruct]] [[a_3]] [[b_3]]
-; CHECK-SPIRV:                               OpStore [[var_51]] [[var_52]] 
+; CHECK-SPIRV:         %[[#a_3:]] = OpFunctionParameter %[[#v4uint]]
+; CHECK-SPIRV:         %[[#b_3:]] = OpFunctionParameter %[[#v4uint]]
+; CHECK-SPIRV:     %[[#entry_3:]] = OpLabel
+; CHECK-SPIRV:      %[[#var_51:]] = OpVariable %[[#_ptr_Function_vecstruct]] Function
+; CHECK-SPIRV:      %[[#var_52:]] = OpIAddCarry %[[#vecstruct]] %[[#a_3]] %[[#b_3]]
+; CHECK-SPIRV:                               OpStore %[[#var_51]] %[[#var_52]] 
 ; CHECK-SPIRV:                               OpReturn
 ; CHECK-SPIRV:                               OpFunctionEnd
 
@@ -116,13 +116,13 @@ define spir_func void @test_builtin_iaddcarry_anon(i32 %a, i32 %b) {
   call spir_func void @_Z17__spirv_IAddCarryIiiE4anonIT_T0_ES1_S2_(ptr addrspace(4) sret(%struct.anon) align 4 %1, i32 %a, i32 %b)
   ret void
 }
-; CHECK-SPIRV:        [[a_4:%[a-z0-9_]+]] = OpFunctionParameter [[uint]]
-; CHECK-SPIRV:        [[b_4:%[a-z0-9_]+]] = OpFunctionParameter [[uint]]
-; CHECK-SPIRV:    [[entry_4:%[a-z0-9_]+]] = OpLabel
-; CHECK-SPIRV:     [[var_59:%[a-z0-9_]+]] = OpVariable [[_ptr_Function_i32struct]] Function
-; CHECK-SPIRV:     [[var_61:%[a-z0-9_]+]] = OpPtrCastToGeneric [[_ptr_Generic_i32struct]] [[var_59]]
-; CHECK-SPIRV:     [[var_62:%[a-z0-9_]+]] = OpIAddCarry [[i32struct]] [[a_4]] [[b_4]]
-; CHECK-SPIRV:                              OpStore [[var_61]] [[var_62]]
+; CHECK-SPIRV:        %[[#a_4:]] = OpFunctionParameter %[[#uint]]
+; CHECK-SPIRV:        %[[#b_4:]] = OpFunctionParameter %[[#uint]]
+; CHECK-SPIRV:    %[[#entry_4:]] = OpLabel
+; CHECK-SPIRV:     %[[#var_59:]] = OpVariable %[[#_ptr_Function_i32struct]] Function
+; CHECK-SPIRV:     %[[#var_61:]] = OpPtrCastToGeneric %[[#_ptr_Generic_i32struct]] %[[#var_59]]
+; CHECK-SPIRV:     %[[#var_62:]] = OpIAddCarry %[[#i32struct]] %[[#a_4]] %[[#b_4]]
+; CHECK-SPIRV:                              OpStore %[[#var_61]] %[[#var_62]]
 
 declare void @_Z17__spirv_IAddCarryIiiE4anonIT_T0_ES1_S2_(ptr addrspace(4) sret(%struct.anon) align 4, i32, i32)
 declare void @_Z17__spirv_IAddCarrycc(ptr sret(%i8struct), i8, i8)

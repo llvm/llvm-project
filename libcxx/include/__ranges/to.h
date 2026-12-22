@@ -77,13 +77,13 @@ concept __always_false = false;
 
 // `ranges::to` base template -- the `_Container` type is a simple type template parameter.
 template <class _Container, input_range _Range, class... _Args>
-  requires(!view<_Container>)
 [[nodiscard]] constexpr _Container to(_Range&& __range, _Args&&... __args) {
-  // Mandates: C is a cv-unqualified class type.
+  // Mandates: C is a cv-unqualified class type that does not satisfy `view`.
   static_assert(!is_const_v<_Container>, "The target container cannot be const-qualified, please remove the const");
   static_assert(
       !is_volatile_v<_Container>, "The target container cannot be volatile-qualified, please remove the volatile");
   static_assert(is_class_v<_Container> || is_union_v<_Container>, "The target must be a class type or union type");
+  static_assert(!view<_Container>, "The target container cannot be a view");
   // First see if the non-recursive case applies -- the conversion target is either:
   // - a range with a convertible value type;
   // - a non-range type which might support being created from the input argument(s) (e.g. an `optional`).
@@ -204,13 +204,13 @@ template <template <class...> class _Container, input_range _Range, class... _Ar
 // Range adaptor closure object 1 -- wrapping the `ranges::to` version where `_Container` is a simple type template
 // parameter.
 template <class _Container, class... _Args>
-  requires(!view<_Container>)
 [[nodiscard]] constexpr auto to(_Args&&... __args) {
-  // Mandates: C is a cv-unqualified class type.
+  // Mandates: C is a cv-unqualified class type that does not satisfy `view`.
   static_assert(!is_const_v<_Container>, "The target container cannot be const-qualified, please remove the const");
   static_assert(
       !is_volatile_v<_Container>, "The target container cannot be volatile-qualified, please remove the volatile");
   static_assert(is_class_v<_Container> || is_union_v<_Container>, "The target must be a class type or union type");
+  static_assert(!view<_Container>, "The target container cannot be a view");
   auto __to_func = []<input_range _Range, class... _Tail>(_Range&& __range, _Tail&&... __tail) static
     requires requires { //
       /**/ ranges::to<_Container>(std::forward<_Range>(__range), std::forward<_Tail>(__tail)...);

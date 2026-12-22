@@ -21,6 +21,7 @@ namespace mlir {
 namespace func {
 class FuncOp;
 } // namespace func
+} // namespace mlir
 
 #define GEN_PASS_DECL
 #include "mlir/Dialect/Linalg/Passes.h.inc" // IWYU pragma: keep
@@ -32,7 +33,5 @@ class FuncOp;
 /// Generate the code for registering passes.
 #define GEN_PASS_REGISTRATION
 #include "mlir/Dialect/Linalg/Passes.h.inc"
-
-} // namespace mlir
 
 #endif // MLIR_DIALECT_LINALG_PASSES_H_
