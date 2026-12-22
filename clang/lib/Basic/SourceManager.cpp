@@ -1426,6 +1426,38 @@ unsigned SourceManager::getPresumedLineNumber(SourceLocation Loc,
   return PLoc.getLine();
 }
 
+namespace {
+struct PresumedFileInfo {
+  const SLocEntry *SLoc = nullptr;
+  const LineEntry *Line = nullptr;
+
+  explicit operator bool() const { return SLoc != nullptr; }
+  const FileInfo &getFile() const { return SLoc->getFile(); }
+};
+} // namespace
+
+static PresumedFileInfo resolvePresumedFile(const SourceManager &SM,
+                                            LineTableInfo *LineTable,
+                                            SourceLocation Loc) {
+  if (Loc.isInvalid())
+    return {};
+
+  // Presumed locations are always for expansion points.
+  Loc = SM.getExpansionLoc(Loc);
+  FileID FID = SM.getFileID(Loc);
+  bool Invalid = false;
+  const SLocEntry &Entry = SM.getSLocEntry(FID, &Invalid);
+  if (Invalid || !Entry.isFile())
+    return {};
+
+  const LineEntry *Line = nullptr;
+  if (Entry.getFile().hasLineDirectives()) {
+    assert(LineTable && "Can't have linetable entries without a LineTable!");
+    Line = LineTable->FindNearestLineEntry(FID, SM.getFileOffset(Loc));
+  }
+  return {&Entry, Line};
+}
+
 /// getFileCharacteristic - return the file characteristic of the specified
 /// source location, indicating whether this is a normal file, a system
 /// header, or an "implicit extern C" system header.
@@ -1437,29 +1469,11 @@ unsigned SourceManager::getPresumedLineNumber(SourceLocation Loc,
 SrcMgr::CharacteristicKind
 SourceManager::getFileCharacteristic(SourceLocation Loc) const {
   assert(Loc.isValid() && "Can't get file characteristic of invalid loc!");
-  Loc = getExpansionLoc(Loc);
-  FileID FID = getFileID(Loc);
-  const SLocEntry *SEntry = getSLocEntryForFile(FID);
-  if (!SEntry)
+  PresumedFileInfo Info = resolvePresumedFile(*this, LineTable.get(), Loc);
+  if (!Info)
     return C_User;
-
-  const SrcMgr::FileInfo &FI = SEntry->getFile();
-
-  // If there are no #line directives in this file, just return the whole-file
-  // state.
-  if (!FI.hasLineDirectives())
-    return FI.getFileCharacteristic();
-
-  assert(LineTable && "Can't have linetable entries without a LineTable!");
-  // See if there is a #line directive before the location.
-  const LineEntry *Entry = LineTable->FindNearestLineEntry(
-      FID, Loc.getOffset() - SEntry->getOffset());
-
-  // If this is before the first line marker, use the file characteristic.
-  if (!Entry)
-    return FI.getFileCharacteristic();
-
-  return Entry->FileKind;
+  return Info.Line ? Info.Line->FileKind
+                   : Info.getFile().getFileCharacteristic();
 }
 
 /// Return the filename or buffer identifier of the buffer the location is in.
@@ -1564,25 +1578,12 @@ PresumedLoc SourceManager::getPresumedLoc(SourceLocation Loc,
 /// from isWrittenInMainFile() because it takes line marker directives into
 /// account.
 bool SourceManager::isInMainFile(SourceLocation Loc) const {
-  if (Loc.isInvalid()) return false;
-
-  // Presumed locations are always for expansion points.
-  Loc = getExpansionLoc(Loc);
-  FileID FID = getFileID(Loc);
-  const SLocEntry *Entry = getSLocEntryForFile(FID);
-  if (!Entry)
+  PresumedFileInfo Info = resolvePresumedFile(*this, LineTable.get(), Loc);
+  if (!Info)
     return false;
-
-  const SrcMgr::FileInfo &FI = Entry->getFile();
-
-  // Check if there is a line directive for this location.
-  if (FI.hasLineDirectives())
-    if (const LineEntry *LineEnt = LineTable->FindNearestLineEntry(
-            FID, Loc.getOffset() - Entry->getOffset()))
-      if (LineEnt->IncludeOffset)
-        return false;
-
-  return FI.getIncludeLoc().isInvalid();
+  if (Info.Line && Info.Line->IncludeOffset)
+    return false;
+  return Info.getFile().getIncludeLoc().isInvalid();
 }
 
 /// The size of the SLocEntry that \p FID represents.
