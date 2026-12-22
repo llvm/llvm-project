@@ -1439,6 +1439,10 @@ defm TanhInsts : AMDGPUSubtargetFeature<"tanh-insts",
   "Has v_tanh_f32/f16 instructions"
 >;
 
+defm HalfPrecisionExpInsts : AMDGPUSubtargetFeature<"half-precision-exp-insts",
+  "Has v_exp_f16_f32/v_exp_bf16_f32 instructions"
+>;
+
 defm TensorCvtLutInsts : AMDGPUSubtargetFeature<"tensor-cvt-lut-insts",
   "Has v_perm_pk16* instructions"
 >;
@@ -2872,7 +2876,8 @@ def FeatureISAVersion12_5_Generic : FeatureSet<
 def FeatureISAVersion12_60 : FeatureSet<
   !listconcat(FeatureISAVersion12_5_Generic_Common.Features,
     [FeatureGFX1260Insts,
-     FeatureVMEMPrefetch512B])>;
+     FeatureVMEMPrefetch512B,
+     FeatureHalfPrecisionExpInsts])>;
 
 def FeatureISAVersion13 : FeatureSet<
   [FeatureGFX13,
