@@ -881,7 +881,16 @@ void ASTWorker::update(ParseInputs Inputs, WantDiagnostics WantDiags,
           HeaderIncluders.remove(ProxyFile);
         } else {
           // We have a reliable command for an including file, use it.
-          Cmd = tooling::transferCompileCommand(std::move(*ProxyCmd), FileName);
+          auto Borrowed =
+              tooling::transferCompileCommand(std::move(*ProxyCmd), FileName);
+          // Keep a guess that was inferred from the same file and only has its
+          // arguments in a different order. The preamble depends on the order.
+          if (!Cmd || Cmd->Heuristic != Borrowed.Heuristic ||
+              Cmd->Directory != Borrowed.Directory ||
+              !std::is_permutation(
+                  Cmd->CommandLine.begin(), Cmd->CommandLine.end(),
+                  Borrowed.CommandLine.begin(), Borrowed.CommandLine.end()))
+            Cmd = std::move(Borrowed);
         }
       }
     }

@@ -1425,6 +1425,52 @@ TEST_F(TUSchedulerTests, IncluderCache) {
       << "association invalidated and then claimed by main3";
 }
 
+// The guess for a header can come from the file that is opened next. The header
+// then keeps its preamble, even if the commands differ in argument order.
+TEST_F(TUSchedulerTests, IncluderConfirmsGuess) {
+  static std::string Main = testPath("main.cpp"), Header = testPath("header.h");
+  struct GuessingCDB : public GlobalCompilationDatabase {
+    std::optional<tooling::CompileCommand>
+    getCompileCommand(PathRef File) const override {
+      auto Cmd = getFallbackCommand(File);
+      Cmd.Heuristic.clear();
+      if (File == Header) {
+        Cmd.Heuristic = "inferred from main.cpp";
+        Cmd.CommandLine = {"clang", "-Ia", "-x",  "c++-header",
+                           "-Ib",   "--",  Header};
+      } else {
+        Cmd.Filename = Filename;
+        Cmd.Directory = Directory;
+        Cmd.CommandLine = {"clang", "-Ia", Flag, File.str()};
+      }
+      return Cmd;
+    }
+    std::string Filename = "main.cpp", Directory = testRoot(), Flag = "-Ib";
+  } CDB;
+  FS.Files[Header] = ";";
+  auto PreambleBuilds = [&] {
+    TUScheduler S(CDB, optsForTest());
+    auto Update = [&](PathRef File, std::string Contents) {
+      S.update(File, getInputs(File, Contents), WantDiagnostics::Yes);
+      EXPECT_TRUE(S.blockUntilIdle(timeoutSeconds(60)));
+    };
+    Update(Header, ";");
+    Update(Main, "#include \"header.h\"");
+    Update(Header, ";");
+    return S.fileStats().lookup(Header).PreambleBuilds;
+  };
+
+  EXPECT_EQ(PreambleBuilds(), 1u);
+  CDB.Flag = "-Ic";
+  EXPECT_EQ(PreambleBuilds(), 2u) << "the client changed the flags";
+  CDB.Flag = "-Ib";
+  CDB.Directory = testPath("other");
+  EXPECT_EQ(PreambleBuilds(), 2u) << "another file with the same name";
+  CDB.Directory = testRoot();
+  CDB.Filename = "other.cpp";
+  EXPECT_EQ(PreambleBuilds(), 2u) << "the order of -I may matter";
+}
+
 TEST_F(TUSchedulerTests, PreservesLastActiveFile) {
   for (bool Sync : {false, true}) {
     auto Opts = optsForTest();
