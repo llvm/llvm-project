@@ -140,11 +140,9 @@ struct ArithmeticExtendedBinaryFold final : OpRewritePattern<Op> {
     Value lhs = op.getOperand1();
     Value rhs = op.getOperand2();
 
-    // iaddcarry  (x, 0) = <0, x>
-    // isubborrow (x, 0) = <x, 0>
+    // iaddcarry/isubborrow (x, 0) = <x, 0>
     if (matchPattern(rhs, m_Zero())) {
-      std::array<Value, 2> constituents =
-          IsSub ? std::array{lhs, rhs} : std::array{rhs, lhs};
+      Value constituents[2] = {lhs, rhs};
       rewriter.replaceOpWithNewOp<spirv::CompositeConstructOp>(op, op.getType(),
                                                                constituents);
       return success();

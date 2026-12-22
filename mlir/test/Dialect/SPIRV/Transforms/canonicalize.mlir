@@ -360,8 +360,10 @@ func.func @iadd_poison(%arg0: i32) -> i32 {
 //===----------------------------------------------------------------------===//
 
 // CHECK-LABEL: @iaddcarry_x_0
+// CHECK-SAME: (%[[ARG:.*]]: i32)
 func.func @iaddcarry_x_0(%arg0 : i32) -> !spirv.struct<(i32, i32)> {
-  // CHECK: %[[RET:.*]] = spirv.CompositeConstruct
+  // CHECK: %[[C0:.*]] = spirv.Constant 0
+  // CHECK: %[[RET:.*]] = spirv.CompositeConstruct %[[ARG]], %[[C0]]
   %c0 = spirv.Constant 0 : i32
   %0 = spirv.IAddCarry %arg0, %c0 : !spirv.struct<(i32, i32)>
 
