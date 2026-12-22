@@ -1290,6 +1290,11 @@ public:
     createConstantSymbol("UC_VERSION_W64_BIT", 0x2000);
     createConstantSymbol("UC_VERSION_W32_BIT", 0x4000);
     createConstantSymbol("UC_VERSION_MDP_BIT", 0x8000);
+
+    for (auto [Name, Id, Cond] : AMDGPU::Hwreg::getHwregIds()) {
+      if (!Cond || Cond(getSTI()))
+        createConstantSymbol(Name, Id);
+    }
   }
 
   bool hasMIMG_R128() const { return AMDGPU::hasMIMG_R128(getSTI()); }
@@ -1582,8 +1587,6 @@ private:
     }
 
     virtual bool validate(AMDGPUAsmParser &Parser) const {
-      if (IsSymbolic && Val == OPR_ID_UNSUPPORTED)
-        return Error(Parser, "not supported on this GPU");
       if (!isUIntN(Width, Val))
         return Error(Parser, "only " + Twine(Width) + "-bit values are legal");
       return true;
@@ -8404,20 +8407,13 @@ bool AMDGPUOperand::isDepCtr() const { return isS16Imm(); }
 ParseStatus AMDGPUAsmParser::parseHwregFunc(OperandInfoTy &HwReg,
                                             OperandInfoTy &Offset,
                                             OperandInfoTy &Width) {
-  using namespace llvm::AMDGPU::Hwreg;
-
   if (!trySkipId("hwreg", AsmToken::LParen))
     return ParseStatus::NoMatch;
 
   // The register may be specified by name or using a numeric code
   HwReg.Loc = getLoc();
-  if (isToken(AsmToken::Identifier) &&
-      (HwReg.Val = getHwregId(getTokenStr(), getSTI())) != OPR_ID_UNKNOWN) {
-    HwReg.IsSymbolic = true;
-    lex(); // skip register name
-  } else if (!parseExpr(HwReg.Val, "a register name")) {
+  if (!parseExpr(HwReg.Val, "a register name"))
     return ParseStatus::Failure;
-  }
 
   if (trySkipToken(AsmToken::RParen))
     return ParseStatus::Success;

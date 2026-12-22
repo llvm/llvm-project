@@ -303,6 +303,13 @@ t=1
 s_sub_u32 s0, s0, -2+t
 // VI: s_sub_u32 s0, s0, -1            ; encoding: [0x00,0xc1,0x80,0x80]
 
+// Hardware register names are predefined symbols.
+s_mov_b32 s0, HW_REG_MODE
+// VI: s_mov_b32 s0, 1 ; encoding: [0x81,0x00,0x80,0xbe]
+
+s_mov_b32 s0, HW_REG_MODE | 0
+// VI: s_mov_b32 s0, 1 ; encoding: [0x81,0x00,0x80,0xbe]
+
 //===----------------------------------------------------------------------===//
 // Symbols may look like registers.
 // They should be allowed in expressions if there is no ambiguity.

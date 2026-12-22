@@ -244,9 +244,7 @@ static constexpr CustomOperand Operands[] = {
 // clang-format on
 // NOLINTEND
 
-int64_t getHwregId(StringRef Name, const MCSubtargetInfo &STI) {
-  return getEncodingFromOperandTable(Operands, Name, STI);
-}
+ArrayRef<CustomOperand> getHwregIds() { return Operands; }
 
 StringRef getHwreg(uint64_t Encoding, const MCSubtargetInfo &STI) {
   return getNameFromOperandTable(Operands, Encoding, STI);

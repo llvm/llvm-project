@@ -423,10 +423,10 @@ s_sendmsg sendmsg(MSG_GSX, GS_OP_CUT, 0)
 //==============================================================================
 // expected a register name or an absolute expression
 
-s_setreg_b32  hwreg(HW_REG_WRONG), s2
+s_getreg_b32 s2, hwreg(HW_REG_SHADER_CYCLES)
 // CHECK: :[[@LINE-1]]:{{[0-9]+}}: error: expected a register name or an absolute expression
-// CHECK-NEXT:{{^}}s_setreg_b32  hwreg(HW_REG_WRONG), s2
-// CHECK-NEXT:{{^}}                    ^
+// CHECK-NEXT:{{^}}s_getreg_b32 s2, hwreg(HW_REG_SHADER_CYCLES)
+// CHECK-NEXT:{{^}}                       ^
 
 //==============================================================================
 // expected a sendmsg macro or an absolute expression
@@ -1175,14 +1175,6 @@ v_movrels_b32_sdwa v0, s0
 v_movrels_b32_sdwa v0, shared_base
 // CHECK: :[[@LINE-1]]:{{[0-9]+}}: error: source operand must be a VGPR
 // CHECK-NEXT:{{^}}v_movrels_b32_sdwa v0, shared_base
-// CHECK-NEXT:{{^}}                       ^
-
-//==============================================================================
-// invalid hardware register: not supported on this GPU
-
-s_getreg_b32 s2, hwreg(HW_REG_SHADER_CYCLES)
-// CHECK: :[[@LINE-1]]:{{[0-9]+}}: error: invalid hardware register: not supported on this GPU
-// CHECK-NEXT:{{^}}s_getreg_b32 s2, hwreg(HW_REG_SHADER_CYCLES)
 // CHECK-NEXT:{{^}}                       ^
 
 //==============================================================================

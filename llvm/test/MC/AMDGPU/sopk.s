@@ -149,6 +149,12 @@ s_getreg_b32 s2, hwreg(HW_REG_GPR_ALLOC, 1, 31)
 // GFX10: s_getreg_b32 s2, hwreg(HW_REG_GPR_ALLOC, 1, 31) ; encoding: [0x45,0xf0,0x02,0xb9]
 // GFX11: s_getreg_b32 s2, hwreg(HW_REG_GPR_ALLOC, 1, 31) ; encoding: [0x45,0xf0,0x82,0xb8]
 
+s_getreg_b32 s2, {id: HW_REG_GPR_ALLOC, offset: 1, size: 31}
+// SICI: s_getreg_b32 s2, {id: 5, offset: 1, size: 31} ; encoding: [0x45,0xf0,0x02,0xb9]
+// VI9:  s_getreg_b32 s2, {id: 5, offset: 1, size: 31} ; encoding: [0x45,0xf0,0x82,0xb8]
+// GFX10: s_getreg_b32 s2, {id: 5, offset: 1, size: 31} ; encoding: [0x45,0xf0,0x02,0xb9]
+// GFX11: s_getreg_b32 s2, {id: 5, offset: 1, size: 31} ; encoding: [0x45,0xf0,0x82,0xb8]
+
 // HW register code of unknown HW register, non-default offset/width
 s_getreg_b32 s2, hwreg(51, 1, 31)
 // SICI: s_getreg_b32 s2, hwreg(51, 1, 31) ; encoding: [0x73,0xf0,0x02,0xb9]
@@ -302,17 +308,17 @@ s_setreg_b32 hwreg(HW_REG_HW_ID), s2
 // SICI: s_setreg_b32 hwreg(HW_REG_HW_ID), s2       ; encoding: [0x04,0xf8,0x82,0xb9]
 // VI9:  s_setreg_b32 hwreg(HW_REG_HW_ID), s2       ; encoding: [0x04,0xf8,0x02,0xb9]
 // GFX10: s_setreg_b32 hwreg(HW_REG_HW_ID1), s2   ; encoding: [0x17,0xf8,0x82,0xb9]
-// NOGFX11: :[[@LINE-4]]:{{[0-9]+}}: error: invalid hardware register: not supported on this GPU
+// NOGFX11: :[[@LINE-4]]:{{[0-9]+}}: error: expected a register name or an absolute expression
 
 s_setreg_b32 hwreg(HW_REG_HW_ID1), s2
-// NOSICIVI: :[[@LINE-1]]:{{[0-9]+}}: error: invalid hardware register: not supported on this GPU
-// NOGFX9: :[[@LINE-2]]:{{[0-9]+}}: error: invalid hardware register: not supported on this GPU
+// NOSICIVI: :[[@LINE-1]]:{{[0-9]+}}: error: expected a register name or an absolute expression
+// NOGFX9: :[[@LINE-2]]:{{[0-9]+}}: error: expected a register name or an absolute expression
 // GFX10: s_setreg_b32 hwreg(HW_REG_HW_ID1), s2      ; encoding: [0x17,0xf8,0x82,0xb9]
 // GFX11: s_setreg_b32 hwreg(HW_REG_HW_ID1), s2 ; encoding: [0x17,0xf8,0x02,0xb9]
 
 s_setreg_b32 hwreg(HW_REG_HW_ID2), s2
-// NOSICIVI: :[[@LINE-1]]:{{[0-9]+}}: error: invalid hardware register: not supported on this GPU
-// NOGFX9: :[[@LINE-2]]:{{[0-9]+}}: error: invalid hardware register: not supported on this GPU
+// NOSICIVI: :[[@LINE-1]]:{{[0-9]+}}: error: expected a register name or an absolute expression
+// NOGFX9: :[[@LINE-2]]:{{[0-9]+}}: error: expected a register name or an absolute expression
 // GFX10: s_setreg_b32 hwreg(HW_REG_HW_ID2), s2      ; encoding: [0x18,0xf8,0x82,0xb9]
 // GFX11: s_setreg_b32 hwreg(HW_REG_HW_ID2), s2 ; encoding: [0x18,0xf8,0x02,0xb9]
 
