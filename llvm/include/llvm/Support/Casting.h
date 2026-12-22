@@ -15,6 +15,7 @@
 #define LLVM_SUPPORT_CASTING_H
 
 #include "llvm/Support/Compiler.h"
+#include "llvm/Support/ErrorHandling.h"
 #include "llvm/Support/type_traits.h"
 #include <cassert>
 #include <memory>
@@ -641,25 +642,39 @@ template <typename T> inline decltype(auto) unwrapValue(T &t) {
 
 template <typename To, typename From>
 [[nodiscard]] inline decltype(auto) dyn_cast(const From &Val) {
-  assert(detail::isPresent(Val) && "dyn_cast on a non-existent value");
+  if (!detail::isPresent(Val)) {
+    // This check is expensive on LLVM_UNREACHABLE_OPTIMIZE=OFF builds, while
+    // providing limited bug-finding utility, so make it always unreachable.
+    assert(0 && "dyn_cast on a non-existent value");
+    LLVM_BUILTIN_UNREACHABLE;
+  }
   return CastInfo<To, const From>::doCastIfPossible(Val);
 }
 
 template <typename To, typename From>
 [[nodiscard]] inline decltype(auto) dyn_cast(From &Val) {
-  assert(detail::isPresent(Val) && "dyn_cast on a non-existent value");
+  if (!detail::isPresent(Val)) {
+    assert(0 && "dyn_cast on a non-existent value");
+    LLVM_BUILTIN_UNREACHABLE;
+  }
   return CastInfo<To, From>::doCastIfPossible(Val);
 }
 
 template <typename To, typename From>
 [[nodiscard]] inline decltype(auto) dyn_cast(From *Val) {
-  assert(detail::isPresent(Val) && "dyn_cast on a non-existent value");
+  if (!detail::isPresent(Val)) {
+    assert(0 && "dyn_cast on a non-existent value");
+    LLVM_BUILTIN_UNREACHABLE;
+  }
   return CastInfo<To, From *>::doCastIfPossible(Val);
 }
 
 template <typename To, typename From>
 [[nodiscard]] inline decltype(auto) dyn_cast(std::unique_ptr<From> &Val) {
-  assert(detail::isPresent(Val) && "dyn_cast on a non-existent value");
+  if (!detail::isPresent(Val)) {
+    assert(0 && "dyn_cast on a non-existent value");
+    LLVM_BUILTIN_UNREACHABLE;
+  }
   return CastInfo<To, std::unique_ptr<From>>::doCastIfPossible(Val);
 }
 

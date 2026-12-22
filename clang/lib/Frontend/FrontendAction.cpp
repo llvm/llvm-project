@@ -389,6 +389,10 @@ void FrontendAction::EndSourceFileAction() {
     getCompilerInstance().getPreprocessor().SetEnableMacroExpansion();
 }
 
+void FrontendAction::setCurrentInput(const FrontendInputFile &CurrentInput) {
+  setCurrentInput(CurrentInput, nullptr);
+}
+
 void FrontendAction::setCurrentInput(const FrontendInputFile &CurrentInput,
                                      std::unique_ptr<ASTUnit> AST) {
   this->CurrentInput = CurrentInput;
@@ -402,7 +406,7 @@ std::unique_ptr<ASTUnit> FrontendAction::takeCurrentASTUnit() {
 Module *FrontendAction::getCurrentModule() const {
   CompilerInstance &CI = getCompilerInstance();
   return CI.getPreprocessor().getHeaderSearchInfo().lookupModule(
-      CI.getLangOpts().CurrentModule, SourceLocation(), /*AllowSearch=*/false);
+      CI.getLangOpts().CurrentModule, /*AllowSearch=*/false);
 }
 
 std::unique_ptr<ASTConsumer>
@@ -768,7 +772,7 @@ static Module *prepareToBuildModule(CompilerInstance &CI,
 
   // Dig out the module definition.
   HeaderSearch &HS = CI.getPreprocessor().getHeaderSearchInfo();
-  Module *M = HS.lookupModule(CI.getLangOpts().CurrentModule, SourceLocation(),
+  Module *M = HS.lookupModule(CI.getLangOpts().CurrentModule,
                               /*AllowSearch=*/true);
   if (!M) {
     CI.getDiagnostics().Report(diag::err_missing_module)
@@ -942,8 +946,7 @@ bool FrontendAction::BeginSourceFile(CompilerInstance &CI,
     if (Kind.getFormat() == InputKind::ModuleMap) {
       Module *ASTModule =
           AST->getPreprocessor().getHeaderSearchInfo().lookupModule(
-              AST->getLangOpts().CurrentModule, SourceLocation(),
-              /*AllowSearch*/ false);
+              AST->getLangOpts().CurrentModule, /*AllowSearch=*/false);
       assert(ASTModule && "module file does not define its own module");
       Input = FrontendInputFile(ASTModule->PresumedModuleMapFile, Kind);
     } else {

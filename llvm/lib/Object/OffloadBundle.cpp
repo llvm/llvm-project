@@ -26,8 +26,9 @@
 using namespace llvm;
 using namespace llvm::object;
 
-static TimerGroup OffloadBundlerTimerGroup("Offload Bundler Timer Group",
-                                           "Timer group for offload bundler");
+static constexpr StringLiteral TimerGroupName = "Offload Bundler Timer Group";
+static constexpr StringLiteral TimerGroupDescription =
+    "Timer group for offload bundler";
 
 // Returns the on-disk size recorded in the compressed offload bundle header at
 // the start of \p Blob, or std::nullopt if the header carries no size field.
@@ -286,6 +287,29 @@ Error object::extractCodeObject(const ObjectFile &Source, size_t Offset,
 
 Error object::extractCodeObject(const MemoryBufferRef Buffer, int64_t Offset,
                                 int64_t Size, StringRef OutputFileName) {
+  // Offset and Size come from the bundle entry header, so bound them against
+  // the buffer before forming pointers from them. The ObjectFile overload
+  // above already does this; without it the copy below reads out of bounds.
+  if (Offset < 0 || Size < 0)
+    return createStringError("offset (" + Twine(Offset) + ") and size (" +
+                             Twine(Size) + ") must be non-negative");
+
+  if (static_cast<uint64_t>(Size) > Buffer.getBufferSize())
+    return createStringError("size (" + Twine(Size) +
+                             ") is larger than source (" +
+                             Twine(Buffer.getBufferSize()) + ")");
+
+  if (static_cast<uint64_t>(Offset) > Buffer.getBufferSize())
+    return createStringError("offset (" + Twine(Offset) +
+                             ") is beyond the end of the source (" +
+                             Twine(Buffer.getBufferSize()) + ")");
+
+  if (static_cast<uint64_t>(Offset) + static_cast<uint64_t>(Size) >
+      Buffer.getBufferSize())
+    return createStringError("offset + size (" + Twine(Offset + Size) +
+                             ") is beyond the end of the source (" +
+                             Twine(Buffer.getBufferSize()) + ")");
+
   Expected<std::unique_ptr<FileOutputBuffer>> BufferOrErr =
       FileOutputBuffer::create(OutputFileName, Size);
   if (!BufferOrErr)
@@ -343,6 +367,8 @@ CompressedOffloadBundle::compress(compression::Params P,
                                   raw_ostream *VerboseStream) {
   if (!compression::zstd::isAvailable() && !compression::zlib::isAvailable())
     return createStringError("compression not supported.");
+  TimerGroup OffloadBundlerTimerGroup(TimerGroupName, TimerGroupDescription,
+                                      /*PrintOnExit=*/false);
   Timer HashTimer("Hash Calculation Timer", "Hash calculation time",
                   OffloadBundlerTimerGroup);
   if (VerboseStream)
@@ -439,6 +465,7 @@ CompressedOffloadBundle::compress(compression::Params P,
                    << format("%.2lf MB/s", CompressionSpeedMBs) << "\n"
                    << "Truncated MD5 hash: " << format_hex(TruncatedHash, 16)
                    << "\n";
+    OffloadBundlerTimerGroup.print(*VerboseStream);
   }
 
   return MemoryBuffer::getMemBufferCopy(
@@ -575,6 +602,8 @@ CompressedOffloadBundle::decompress(const MemoryBuffer &Input,
   size_t UncompressedSize = Normalized.UncompressedFileSize;
   auto StoredHash = Normalized.Hash;
 
+  TimerGroup OffloadBundlerTimerGroup(TimerGroupName, TimerGroupDescription,
+                                      /*PrintOnExit=*/false);
   Timer DecompressTimer("Decompression Timer", "Decompression time",
                         OffloadBundlerTimerGroup);
   if (VerboseStream)
@@ -634,6 +663,7 @@ CompressedOffloadBundle::decompress(const MemoryBuffer &Input,
         << "Stored hash: " << format_hex(StoredHash, 16) << "\n"
         << "Recalculated hash: " << format_hex(RecalculatedHash, 16) << "\n"
         << "Hashes match: " << (HashMatch ? "Yes" : "No") << "\n";
+    OffloadBundlerTimerGroup.print(*VerboseStream);
   }
 
   return MemoryBuffer::getMemBufferCopy(toStringRef(DecompressedData));

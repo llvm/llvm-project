@@ -13,10 +13,13 @@ define i8 @rotl_i8(i8 %a, i8 %c) {
 ;
 ; CHECK-GI-LABEL: rotl_i8:
 ; CHECK-GI:       // %bb.0: // %entry
-; CHECK-GI-NEXT:    bfi w0, w0, #8, #24
 ; CHECK-GI-NEXT:    neg w8, w1
-; CHECK-GI-NEXT:    bfi w0, w0, #16, #16
-; CHECK-GI-NEXT:    ror w0, w0, w8
+; CHECK-GI-NEXT:    and w9, w1, #0x7
+; CHECK-GI-NEXT:    and w10, w0, #0xff
+; CHECK-GI-NEXT:    and w8, w8, #0x7
+; CHECK-GI-NEXT:    lsl w9, w0, w9
+; CHECK-GI-NEXT:    lsr w8, w10, w8
+; CHECK-GI-NEXT:    orr w0, w9, w8
 ; CHECK-GI-NEXT:    ret
 entry:
   %d = call i8 @llvm.fshl(i8 %a, i8 %a, i8 %c)
@@ -33,9 +36,13 @@ define i8 @rotr_i8(i8 %a, i8 %c) {
 ;
 ; CHECK-GI-LABEL: rotr_i8:
 ; CHECK-GI:       // %bb.0: // %entry
-; CHECK-GI-NEXT:    bfi w0, w0, #8, #24
-; CHECK-GI-NEXT:    bfi w0, w0, #16, #16
-; CHECK-GI-NEXT:    ror w0, w0, w1
+; CHECK-GI-NEXT:    neg w8, w1
+; CHECK-GI-NEXT:    and w9, w1, #0x7
+; CHECK-GI-NEXT:    and w10, w0, #0xff
+; CHECK-GI-NEXT:    and w8, w8, #0x7
+; CHECK-GI-NEXT:    lsr w9, w10, w9
+; CHECK-GI-NEXT:    lsl w8, w0, w8
+; CHECK-GI-NEXT:    orr w0, w9, w8
 ; CHECK-GI-NEXT:    ret
 entry:
   %d = call i8 @llvm.fshr(i8 %a, i8 %a, i8 %c)
@@ -53,9 +60,13 @@ define i16 @rotl_i16(i16 %a, i16 %c) {
 ;
 ; CHECK-GI-LABEL: rotl_i16:
 ; CHECK-GI:       // %bb.0: // %entry
-; CHECK-GI-NEXT:    bfi w0, w0, #16, #16
 ; CHECK-GI-NEXT:    neg w8, w1
-; CHECK-GI-NEXT:    ror w0, w0, w8
+; CHECK-GI-NEXT:    and w9, w1, #0xf
+; CHECK-GI-NEXT:    and w10, w0, #0xffff
+; CHECK-GI-NEXT:    and w8, w8, #0xf
+; CHECK-GI-NEXT:    lsl w9, w0, w9
+; CHECK-GI-NEXT:    lsr w8, w10, w8
+; CHECK-GI-NEXT:    orr w0, w9, w8
 ; CHECK-GI-NEXT:    ret
 entry:
   %d = call i16 @llvm.fshl(i16 %a, i16 %a, i16 %c)
@@ -63,11 +74,22 @@ entry:
 }
 
 define i16 @rotr_i16(i16 %a, i16 %c) {
-; CHECK-LABEL: rotr_i16:
-; CHECK:       // %bb.0: // %entry
-; CHECK-NEXT:    bfi w0, w0, #16, #16
-; CHECK-NEXT:    ror w0, w0, w1
-; CHECK-NEXT:    ret
+; CHECK-SD-LABEL: rotr_i16:
+; CHECK-SD:       // %bb.0: // %entry
+; CHECK-SD-NEXT:    bfi w0, w0, #16, #16
+; CHECK-SD-NEXT:    ror w0, w0, w1
+; CHECK-SD-NEXT:    ret
+;
+; CHECK-GI-LABEL: rotr_i16:
+; CHECK-GI:       // %bb.0: // %entry
+; CHECK-GI-NEXT:    neg w8, w1
+; CHECK-GI-NEXT:    and w9, w1, #0xf
+; CHECK-GI-NEXT:    and w10, w0, #0xffff
+; CHECK-GI-NEXT:    and w8, w8, #0xf
+; CHECK-GI-NEXT:    lsr w9, w10, w9
+; CHECK-GI-NEXT:    lsl w8, w0, w8
+; CHECK-GI-NEXT:    orr w0, w9, w8
+; CHECK-GI-NEXT:    ret
 entry:
   %d = call i16 @llvm.fshr(i16 %a, i16 %a, i16 %c)
   ret i16 %d
@@ -4000,47 +4022,4 @@ define <2 x i32> @fshl_to_rev2i32(<2 x i32> %r) {
 ; CHECK-GI-NEXT:    ret
     %or = tail call <2 x i32> @llvm.fshl.v2i32(<2 x i32> %r, <2 x i32> %r, <2 x i32> splat (i32 16))
     ret <2 x i32> %or
-}
-
-define i32 @rotr_i24(i32 %input, i32 %count) {
-; CHECK-SD-LABEL: rotr_i24:
-; CHECK-SD:       // %bb.0: // %entry
-; CHECK-SD-NEXT:    mov w8, #43691 // =0xaaab
-; CHECK-SD-NEXT:    and w9, w1, #0xffffff
-; CHECK-SD-NEXT:    mov w10, #24 // =0x18
-; CHECK-SD-NEXT:    movk w8, #2730, lsl #16
-; CHECK-SD-NEXT:    and w11, w0, #0xffffff
-; CHECK-SD-NEXT:    umull x8, w9, w8
-; CHECK-SD-NEXT:    lsr x8, x8, #32
-; CHECK-SD-NEXT:    msub w8, w8, w10, w9
-; CHECK-SD-NEXT:    mov w9, #23 // =0x17
-; CHECK-SD-NEXT:    lsl w10, w0, #1
-; CHECK-SD-NEXT:    sub w9, w9, w8
-; CHECK-SD-NEXT:    lsr w8, w11, w8
-; CHECK-SD-NEXT:    lsl w9, w10, w9
-; CHECK-SD-NEXT:    orr w8, w8, w9
-; CHECK-SD-NEXT:    and w0, w8, #0xffffff
-; CHECK-SD-NEXT:    ret
-;
-; CHECK-GI-LABEL: rotr_i24:
-; CHECK-GI:       // %bb.0: // %entry
-; CHECK-GI-NEXT:    mov w8, #24 // =0x18
-; CHECK-GI-NEXT:    and w9, w1, #0xffffff
-; CHECK-GI-NEXT:    and w11, w0, #0xffffff
-; CHECK-GI-NEXT:    udiv w10, w9, w8
-; CHECK-GI-NEXT:    msub w8, w10, w8, w9
-; CHECK-GI-NEXT:    mov w9, #23 // =0x17
-; CHECK-GI-NEXT:    lsl w10, w0, #1
-; CHECK-GI-NEXT:    sub w9, w9, w8
-; CHECK-GI-NEXT:    lsr w8, w11, w8
-; CHECK-GI-NEXT:    lsl w9, w10, w9
-; CHECK-GI-NEXT:    orr w8, w8, w9
-; CHECK-GI-NEXT:    and w0, w8, #0xffffff
-; CHECK-GI-NEXT:    ret
-entry:
-  %x = trunc i32 %input to i24
-  %amt = trunc i32 %count to i24
-  %y = call i24 @llvm.fshr.i24(i24 %x, i24 %x, i24 %amt)
-  %z = zext i24 %y to i32
-  ret i32 %z
 }

@@ -1047,7 +1047,7 @@ func.func @reduction_bf16_addf_mulf(%arg0: vector<4xbf16>, %arg1: vector<4xbf16>
 //       CHECK:   return %[[ARG0]]
 func.func @shape_cast_same_type(%arg0 : vector<2xf32>) -> vector<2xf32> {
   %1 = vector.shape_cast %arg0 : vector<2xf32> to vector<2xf32>
-  return %arg0 : vector<2xf32>
+  return %1 : vector<2xf32>
 }
 
 // -----

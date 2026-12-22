@@ -73,6 +73,7 @@
 ; GCN-O0-NEXT:       si-lower-control-flow
 ; GCN-O0-NEXT:       two-address-instruction
 ; GCN-O0-NEXT:       si-wqm
+; GCN-O0-NEXT:       amdgpu-pre-ra-hazard-recognizer
 ; GCN-O0-NEXT:       amdgpu-pre-ra-long-branch-reg
 ; GCN-O0-NEXT:       regallocfast<filter=sgpr;no-clear-vregs>
 ; GCN-O0-NEXT:       si-lower-sgpr-spills
@@ -237,6 +238,7 @@
 ; GCN-O2-NEXT:       si-wqm
 ; GCN-O2-NEXT:       si-optimize-exec-masking-pre-ra
 ; GCN-O2-NEXT:       si-form-memory-clauses
+; GCN-O2-NEXT:       amdgpu-pre-ra-hazard-recognizer
 ; GCN-O2-NEXT:       amdgpu-pre-ra-long-branch-reg
 ; GCN-O2-NEXT:       greedy<sgpr>
 ; GCN-O2-NEXT:       virt-reg-rewriter<no-clear-vregs>
@@ -270,7 +272,7 @@
 ; GCN-O2-NEXT:       post-ra-pseudos
 ; GCN-O2-NEXT:       si-shrink-instructions
 ; GCN-O2-NEXT:       si-post-ra-bundler
-; GCN-O2-NEXT:       postmisched
+; GCN-O2-NEXT:       post-mi-sched
 ; GCN-O2-NEXT:       block-placement
 ; GCN-O2-NEXT:       fentry-insert
 ; GCN-O2-NEXT:       xray-instrumentation
@@ -428,6 +430,7 @@
 ; GCN-O3-NEXT:       si-wqm
 ; GCN-O3-NEXT:       si-optimize-exec-masking-pre-ra
 ; GCN-O3-NEXT:       si-form-memory-clauses
+; GCN-O3-NEXT:       amdgpu-pre-ra-hazard-recognizer
 ; GCN-O3-NEXT:       amdgpu-pre-ra-long-branch-reg
 ; GCN-O3-NEXT:       greedy<sgpr>
 ; GCN-O3-NEXT:       virt-reg-rewriter<no-clear-vregs>
@@ -461,7 +464,7 @@
 ; GCN-O3-NEXT:       post-ra-pseudos
 ; GCN-O3-NEXT:       si-shrink-instructions
 ; GCN-O3-NEXT:       si-post-ra-bundler
-; GCN-O3-NEXT:       postmisched
+; GCN-O3-NEXT:       post-mi-sched
 ; GCN-O3-NEXT:       block-placement
 ; GCN-O3-NEXT:       fentry-insert
 ; GCN-O3-NEXT:       xray-instrumentation

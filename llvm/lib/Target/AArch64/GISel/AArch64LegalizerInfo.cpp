@@ -360,10 +360,7 @@ AArch64LegalizerInfo::AArch64LegalizerInfo(const AArch64Subtarget &ST)
       .lower();
 
   getActionDefinitionsBuilder(G_ROTR)
-      .legalFor({{i32, i64}, {i64, i64}})
-      .customIf([=](const LegalityQuery &Q) {
-        return Q.Types[0].isScalar() && Q.Types[1].getScalarSizeInBits() < 64;
-      })
+      .legalFor({{i32, i32}, {i32, i64}, {i64, i64}})
       .lower();
   getActionDefinitionsBuilder(G_ROTL).lower();
 
@@ -532,27 +529,30 @@ AArch64LegalizerInfo::AArch64LegalizerInfo(const AArch64Subtarget &ST)
   for (unsigned Op : {G_SEXTLOAD, G_ZEXTLOAD}) {
     auto &Actions =  getActionDefinitionsBuilder(Op);
 
+    // Atomics have zero extending behavior.
     if (Op == G_SEXTLOAD)
       Actions.lowerIf(atomicOrderingAtLeastOrStrongerThan(0, AtomicOrdering::Unordered));
 
-    // Atomics have zero extending behavior.
     Actions
-      .legalForTypesWithMemDesc({{s32, p0, s8, 8},
-                                 {s32, p0, s16, 8},
-                                 {s32, p0, s32, 8},
-                                 {s64, p0, s8, 2},
-                                 {s64, p0, s16, 2},
-                                 {s64, p0, s32, 4},
-                                 {s64, p0, s64, 8},
-                                 {p0, p0, s64, 8},
-                                 {v2s32, p0, s64, 8}})
-      .widenScalarToNextPow2(0)
-      .clampScalar(0, s32, s64)
-      // TODO: We could support sum-of-pow2's but the lowering code doesn't know
-      //       how to do that yet.
-      .unsupportedIfMemSizeNotPow2()
-      // Lower anything left over into G_*EXT and G_LOAD
-      .lower();
+        .legalForTypesWithMemDesc({{s32, p0, s8, 8},
+                                   {s32, p0, s16, 8},
+                                   {s32, p0, s32, 8},
+                                   {s64, p0, s8, 2},
+                                   {s64, p0, s16, 2},
+                                   {s64, p0, s32, 4},
+                                   {s64, p0, s64, 8},
+                                   {p0, p0, s64, 8},
+                                   {v2s32, p0, s64, 8}})
+        .widenScalarToNextPow2(0)
+        .lowerIf([=](const LegalityQuery &Query) {
+          return Query.MMODescrs[0].MemoryTy.getSizeInBits() > 64;
+        })
+        .clampScalar(0, s32, s64)
+        // TODO: We could support sum-of-pow2's but the lowering code doesn't
+        // know how to do that yet.
+        .unsupportedIfMemSizeNotPow2()
+        // Lower anything left over into G_*EXT and G_LOAD
+        .lower();
   }
 
   auto IsPtrVecPred = [=](const LegalityQuery &Query) {
@@ -1085,13 +1085,36 @@ AArch64LegalizerInfo::AArch64LegalizerInfo(const AArch64Subtarget &ST)
   getActionDefinitionsBuilder(G_BRINDIRECT).legalFor({p0});
 
   getActionDefinitionsBuilder(G_SELECT)
-      .legalFor({{s32, s32}, {s64, s32}, {p0, s32}})
+      .legalFor({{s32, s32},
+                 {s64, s32},
+                 {p0, s32},
+                 {v8s8, v8s8},
+                 {v4s16, v4s16},
+                 {v2s32, v2s32},
+                 {v16s8, v16s8},
+                 {v8s16, v8s16},
+                 {v4s32, v4s32},
+                 {v2s64, v2s64},
+                 {v2p0, v2s64}})
       .widenScalarToNextPow2(0)
       .clampScalar(0, s32, s64)
-      .clampScalar(1, s32, s32)
       .scalarizeIf(scalarOrEltWiderThan(0, 64), 0)
-      .minScalarEltSameAsIf(all(isVector(0), isVector(1)), 1, 0)
-      .lowerIf(isVector(0));
+      .moreElementsToNextPow2(0)
+      .widenScalarOrEltToNextPow2OrMinSize(0, 8)
+      .minScalarEltSameAsIf(all(isVector(0), isScalar(1)), 1, 0)
+      .moreElementsIf(all(isVector(0), isScalar(1)),
+                      [=](const LegalityQuery &Query) {
+                        return std::pair(1, Query.Types[0].changeElementType(
+                                                Query.Types[1]));
+                      })
+      .clampScalar(1, s32, s32)
+      .minScalarEltSameAsIf(isVector(0), 1, 0)
+      .maxScalarEltSameAsIf(isVector(0), 1, 0)
+      .clampNumElements(0, v8s8, v16s8)
+      .clampNumElements(0, v4s16, v8s16)
+      .clampNumElements(0, v2s32, v4s32)
+      .clampMaxNumElements(0, s64, 2)
+      .clampMaxNumElements(0, p0, 2);
 
   // Pointer-handling
   getActionDefinitionsBuilder(G_FRAME_INDEX).legalFor({p0});
@@ -1196,17 +1219,24 @@ AArch64LegalizerInfo::AArch64LegalizerInfo(const AArch64Subtarget &ST)
     unsigned LitTyIdx = Op == G_MERGE_VALUES ? 1 : 0;
     getActionDefinitionsBuilder(Op)
         .widenScalarToNextPow2(LitTyIdx, 8)
-        // Above s64 lowered shifts narrow back to a merge and never terminate
         .lowerIf([=](const LegalityQuery &Q) {
           const LLT BigTy = Q.Types[BigTyIdx];
+          // Above s64 lowered shifts narrow back to a merge and never terminate
           return BigTy.isScalar() && !isPowerOf2_32(BigTy.getSizeInBits()) &&
                  BigTy.getSizeInBits() < 64;
         })
         .widenScalarToNextPow2(BigTyIdx, 32)
+        .lowerIf([=](const LegalityQuery &Q) {
+          const LLT BigTy = Q.Types[BigTyIdx];
+          const LLT LitTy = Q.Types[LitTyIdx];
+          return BigTy.isScalar() && LitTy.isScalar() &&
+                 LitTy.getSizeInBits() * 2 < BigTy.getSizeInBits();
+        })
         .clampScalar(LitTyIdx, s8, s64)
-        .clampScalar(BigTyIdx, s32, s128)
+        .clampScalar(BigTyIdx, s16, s128)
         .legalIf([=](const LegalityQuery &Q) {
           switch (Q.Types[BigTyIdx].getSizeInBits()) {
+          case 16:
           case 32:
           case 64:
           case 128:
@@ -1618,8 +1648,6 @@ bool AArch64LegalizerInfo::legalizeCustom(
   case TargetOpcode::G_FSHL:
   case TargetOpcode::G_FSHR:
     return legalizeFunnelShift(MI, MRI, MIRBuilder, Observer, Helper);
-  case TargetOpcode::G_ROTR:
-    return legalizeRotate(MI, MRI, Helper);
   case TargetOpcode::G_CTPOP:
     return legalizeCTPOP(MI, MRI, Helper);
   case TargetOpcode::G_ATOMIC_CMPXCHG:
@@ -1754,37 +1782,6 @@ bool AArch64LegalizerInfo::legalizeICMP(MachineInstr &MI,
   MIRBuilder.buildNot(DstReg, CmpReg);
 
   MI.eraseFromParent();
-  return true;
-}
-
-bool AArch64LegalizerInfo::legalizeRotate(MachineInstr &MI,
-                                          MachineRegisterInfo &MRI,
-                                          LegalizerHelper &Helper) const {
-  Register AmtReg = MI.getOperand(2).getReg();
-  // Rotate values narrower than 32 bits on 32 bits by repeating them, unless
-  // the amount is constant, where shifts are cheaper, or the width is not a
-  // power of two, so that copies of the value cannot fill 32 bits.
-  LLT Ty = MRI.getType(MI.getOperand(0).getReg());
-  if (Ty.getSizeInBits() < 32) {
-    if (!isPowerOf2_64(Ty.getSizeInBits()) ||
-        getIConstantVRegValWithLookThrough(AmtReg, MRI))
-      return Helper.lowerRotate(MI) == LegalizerHelper::Legalized;
-    return Helper.widenScalar(MI, 0, LLT::integer(32)) ==
-           LegalizerHelper::Legalized;
-  }
-  // To allow for imported patterns to match, we ensure that the rotate amount
-  // is 64b with an extension. The rotate only reads the low 5 or 6 bits of
-  // the amount, so its upper bits can be left undefined if it has that many.
-  LLT AmtTy = MRI.getType(AmtReg);
-  assert(AmtTy.isScalar() && "Expected a scalar rotate");
-  assert(AmtTy.getSizeInBits() < 64 && "Expected this rotate to be legal");
-  unsigned AmtBitsRead = Log2_32(Ty.getSizeInBits());
-  auto NewAmt = AmtTy.getSizeInBits() < AmtBitsRead
-                    ? Helper.MIRBuilder.buildZExt(LLT::integer(64), AmtReg)
-                    : Helper.MIRBuilder.buildAnyExt(LLT::integer(64), AmtReg);
-  Helper.Observer.changingInstr(MI);
-  MI.getOperand(2).setReg(NewAmt.getReg(0));
-  Helper.Observer.changedInstr(MI);
   return true;
 }
 

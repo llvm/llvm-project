@@ -19,6 +19,7 @@
 
 #include "llvm/ADT/Twine.h"
 #include "llvm/MC/MCContext.h"
+#include "llvm/MC/MCExpr.h"
 #include "llvm/MC/MCInst.h"
 #include "llvm/MC/MCInstrDesc.h"
 #include "llvm/MC/MCRegisterInfo.h"
@@ -244,10 +245,11 @@ bool HexagonMCChecker::check(bool FullCheck) {
   bool ChkHVXAccum = checkHVXAccum();
   bool ChkHVXRestrictions = checkHVXRestrictions();
   bool ChkHLX64BitRegUse = checkHLX64BitRegUse();
+  bool ChkValidPause = checkValidPause();
   bool chk = chkP && chkNV && chkR && chkRRO && chkS && chkSh && chkSl &&
              chkAXOK && chkCofMax1 && chkHWLoop && chkHMX && chkValidTmpDst &&
              chkLegalVecRegPair && ChkHVXAccum && ChkHVXRestrictions &&
-             ChkHLX64BitRegUse;
+             ChkHLX64BitRegUse && ChkValidPause;
 
   return chk;
 }
@@ -389,9 +391,30 @@ bool HexagonMCChecker::checkCOFMax1() {
 }
 
 bool HexagonMCChecker::checkSlots() {
-  if (HexagonMCInstrInfo::slotsConsumed(MCII, STI, MCB) >
-      HexagonMCInstrInfo::packetSizeSlots(STI)) {
-    reportError("invalid instruction packet: out of slots");
+  unsigned const SlotsConsumed =
+      HexagonMCInstrInfo::slotsConsumed(MCII, STI, MCB);
+  unsigned const SlotsAvailable = HexagonMCInstrInfo::packetSizeSlots(STI);
+  if (SlotsConsumed > SlotsAvailable) {
+    reportError("invalid instruction packet: out of slots: only " +
+                Twine(SlotsAvailable) + " slots are available in a packet");
+    // Point at each instruction that consumes a slot, mirroring the accounting
+    // in HexagonMCInstrInfo::slotsConsumed, so the notes sum to the slot count
+    // reported above.
+    for (auto const &I : HexagonMCInstrInfo::bundleInstructions(MCB)) {
+      MCInst const &Inst = *I.getInst();
+      if (!HexagonMCInstrInfo::requiresSlot(STI, Inst))
+        continue;
+      if (HexagonMCInstrInfo::isDuplex(MCII, Inst)) {
+        // The duplex wrapper MCInst has no source location of its own, so point
+        // at its first sub-instruction instead. A duplex packs two
+        // sub-instructions, so it uses two of the packet's slots. The source
+        // line and caret printed for the note identify the instruction.
+        MCInst const &SubInst0 = *Inst.getOperand(0).getInst();
+        reportNote(SubInst0.getLoc(),
+                   "this duplex packs 2 sub-instructions and uses 2 slots");
+      } else
+        reportNote(Inst.getLoc(), "this instruction uses 1 slot");
+    }
     return false;
   }
   return true;
@@ -957,6 +980,30 @@ bool HexagonMCChecker::checkHLX64BitRegUse() {
                 "in the same packet with another HLX instruction using a "
                 "scalar register or immediate");
     return false;
+  }
+  return true;
+}
+
+// Prior to v73, pause can only have an 8-bit immediate.
+bool HexagonMCChecker::checkValidPause() {
+  if (STI.hasFeature(Hexagon::ArchV73))
+    return true;
+
+  for (const auto &I : HexagonMCInstrInfo::bundleInstructions(MCII, MCB)) {
+    if (I.getOpcode() != Hexagon::J2_pause)
+      continue;
+    MCOperand const &Op = I.getOperand(0);
+    int64_t Value;
+    if (Op.isImm())
+      Value = Op.getImm();
+    else if (!Op.isExpr() || !Op.getExpr()->evaluateAsAbsolute(Value))
+      continue;
+    if (!isUInt<8>(Value)) {
+      reportError("invalid operand for instruction");
+      reportNote(I.getLoc(),
+                 "'pause' has an immediate range of 8 bits on v71 and older");
+      return false;
+    }
   }
   return true;
 }
