@@ -3341,6 +3341,9 @@ static xegpu::DistributeLayoutAttr getLoopCarriedLayoutForYieldOperand(
   auto it = mapping.find(&operand);
   if (it == mapping.end())
     return nullptr;
+  // `it->second` lists where the yield operand flows: iter_arg and/or loop
+  // result. A loop that runs exactly once has no iter_arg in the list; use the
+  // loop result.
   if (llvm::none_of(it->second, llvm::IsaPred<BlockArgument>)) {
     for (Value input : it->second)
       if (auto result = dyn_cast<OpResult>(input))
