@@ -8,12 +8,7 @@ declare void @use(i1)
 define i1 @and_range_align_none(i64 %x) {
 ; CHECK-LABEL: define i1 @and_range_align_none(
 ; CHECK-SAME: i64 [[X:%.*]]) {
-; CHECK-NEXT:    [[SUB:%.*]] = add i64 [[X]], -9
-; CHECK-NEXT:    [[IN_RANGE:%.*]] = icmp ult i64 [[SUB]], 7
-; CHECK-NEXT:    [[M:%.*]] = and i64 [[X]], 7
-; CHECK-NEXT:    [[ALIGNED:%.*]] = icmp eq i64 [[M]], 0
-; CHECK-NEXT:    [[RES:%.*]] = and i1 [[IN_RANGE]], [[ALIGNED]]
-; CHECK-NEXT:    ret i1 [[RES]]
+; CHECK-NEXT:    ret i1 false
 ;
   %sub = add i64 %x, -9
   %in_range = icmp ult i64 %sub, 7
@@ -26,12 +21,7 @@ define i1 @and_range_align_none(i64 %x) {
 define i1 @or_range_align_none(i32 %x) {
 ; CHECK-LABEL: define i1 @or_range_align_none(
 ; CHECK-SAME: i32 [[X:%.*]]) {
-; CHECK-NEXT:    [[TMP1:%.*]] = add i32 [[X]], -16
-; CHECK-NEXT:    [[OUT_RANGE:%.*]] = icmp ult i32 [[TMP1]], -7
-; CHECK-NEXT:    [[M:%.*]] = and i32 [[X]], 7
-; CHECK-NEXT:    [[UNALIGNED:%.*]] = icmp ne i32 [[M]], 0
-; CHECK-NEXT:    [[RES:%.*]] = or i1 [[UNALIGNED]], [[OUT_RANGE]]
-; CHECK-NEXT:    ret i1 [[RES]]
+; CHECK-NEXT:    ret i1 true
 ;
   %sub = add i32 %x, -9
   %out_range = icmp ugt i32 %sub, 6
@@ -46,11 +36,7 @@ define i1 @or_range_align_none(i32 %x) {
 define i1 @and_range_align_one(i64 %x) {
 ; CHECK-LABEL: define i1 @and_range_align_one(
 ; CHECK-SAME: i64 [[X:%.*]]) {
-; CHECK-NEXT:    [[SUB:%.*]] = add i64 [[X]], -5
-; CHECK-NEXT:    [[IN_RANGE:%.*]] = icmp ult i64 [[SUB]], 8
-; CHECK-NEXT:    [[M:%.*]] = and i64 [[X]], 7
-; CHECK-NEXT:    [[ALIGNED:%.*]] = icmp eq i64 [[M]], 0
-; CHECK-NEXT:    [[RES:%.*]] = and i1 [[IN_RANGE]], [[ALIGNED]]
+; CHECK-NEXT:    [[RES:%.*]] = icmp eq i64 [[X]], 8
 ; CHECK-NEXT:    ret i1 [[RES]]
 ;
   %sub = add i64 %x, -5
@@ -64,11 +50,7 @@ define i1 @and_range_align_one(i64 %x) {
 define i1 @and_range_rem_one(i64 %x) {
 ; CHECK-LABEL: define i1 @and_range_rem_one(
 ; CHECK-SAME: i64 [[X:%.*]]) {
-; CHECK-NEXT:    [[SUB:%.*]] = add i64 [[X]], -5
-; CHECK-NEXT:    [[IN_RANGE:%.*]] = icmp ult i64 [[SUB]], 8
-; CHECK-NEXT:    [[M:%.*]] = and i64 [[X]], 7
-; CHECK-NEXT:    [[REM:%.*]] = icmp eq i64 [[M]], 3
-; CHECK-NEXT:    [[RES:%.*]] = and i1 [[IN_RANGE]], [[REM]]
+; CHECK-NEXT:    [[RES:%.*]] = icmp eq i64 [[X]], 11
 ; CHECK-NEXT:    ret i1 [[RES]]
 ;
   %sub = add i64 %x, -5
@@ -82,11 +64,7 @@ define i1 @and_range_rem_one(i64 %x) {
 define i1 @or_range_rem_one(i32 %x) {
 ; CHECK-LABEL: define i1 @or_range_rem_one(
 ; CHECK-SAME: i32 [[X:%.*]]) {
-; CHECK-NEXT:    [[TMP1:%.*]] = add i32 [[X]], -13
-; CHECK-NEXT:    [[OUT_RANGE:%.*]] = icmp ult i32 [[TMP1]], -8
-; CHECK-NEXT:    [[M:%.*]] = and i32 [[X]], 7
-; CHECK-NEXT:    [[REM:%.*]] = icmp ne i32 [[M]], 3
-; CHECK-NEXT:    [[RES:%.*]] = or i1 [[OUT_RANGE]], [[REM]]
+; CHECK-NEXT:    [[RES:%.*]] = icmp ne i32 [[X]], 11
 ; CHECK-NEXT:    ret i1 [[RES]]
 ;
   %sub = add i32 %x, -5
@@ -103,11 +81,8 @@ define i1 @or_range_rem_one(i32 %x) {
 define i1 @and_range_align_two_no_add(i64 %x) {
 ; CHECK-LABEL: define i1 @and_range_align_two_no_add(
 ; CHECK-SAME: i64 [[X:%.*]]) {
-; CHECK-NEXT:    [[SUB:%.*]] = add i64 [[X]], -16
-; CHECK-NEXT:    [[IN_RANGE:%.*]] = icmp ult i64 [[SUB]], 9
-; CHECK-NEXT:    [[M:%.*]] = and i64 [[X]], 7
-; CHECK-NEXT:    [[ALIGNED:%.*]] = icmp eq i64 [[M]], 0
-; CHECK-NEXT:    [[RES:%.*]] = and i1 [[IN_RANGE]], [[ALIGNED]]
+; CHECK-NEXT:    [[TMP1:%.*]] = and i64 [[X]], -9
+; CHECK-NEXT:    [[RES:%.*]] = icmp eq i64 [[TMP1]], 16
 ; CHECK-NEXT:    ret i1 [[RES]]
 ;
   %sub = add i64 %x, -16
@@ -122,12 +97,9 @@ define i1 @and_range_align_two_no_add(i64 %x) {
 define i1 @and_range_rem_four_no_add(i64 %x) {
 ; CHECK-LABEL: define i1 @and_range_rem_four_no_add(
 ; CHECK-SAME: i64 [[X:%.*]]) {
-; CHECK-NEXT:    [[SUB:%.*]] = add i64 [[X]], -3
-; CHECK-NEXT:    [[IN_RANGE:%.*]] = icmp ult i64 [[SUB]], 25
-; CHECK-NEXT:    [[M:%.*]] = and i64 [[X]], 7
+; CHECK-NEXT:    [[M:%.*]] = and i64 [[X]], -25
 ; CHECK-NEXT:    [[REM:%.*]] = icmp eq i64 [[M]], 3
-; CHECK-NEXT:    [[RES:%.*]] = and i1 [[IN_RANGE]], [[REM]]
-; CHECK-NEXT:    ret i1 [[RES]]
+; CHECK-NEXT:    ret i1 [[REM]]
 ;
   %sub = add i64 %x, -3
   %in_range = icmp ult i64 %sub, 25
@@ -144,11 +116,9 @@ define i1 @and_range_align_two(i64 %x) {
 ; CHECK-LABEL: define i1 @and_range_align_two(
 ; CHECK-SAME: i64 [[X:%.*]]) {
 ; CHECK-NEXT:    [[SUB:%.*]] = add i64 [[X]], -8
-; CHECK-NEXT:    [[IN_RANGE:%.*]] = icmp ult i64 [[SUB]], 9
-; CHECK-NEXT:    [[M:%.*]] = and i64 [[X]], 7
+; CHECK-NEXT:    [[M:%.*]] = and i64 [[SUB]], -9
 ; CHECK-NEXT:    [[ALIGNED:%.*]] = icmp eq i64 [[M]], 0
-; CHECK-NEXT:    [[RES:%.*]] = and i1 [[IN_RANGE]], [[ALIGNED]]
-; CHECK-NEXT:    ret i1 [[RES]]
+; CHECK-NEXT:    ret i1 [[ALIGNED]]
 ;
   %sub = add i64 %x, -8
   %in_range = icmp ult i64 %sub, 9
@@ -163,11 +133,9 @@ define i1 @and_range_align_four(i64 %x) {
 ; CHECK-LABEL: define i1 @and_range_align_four(
 ; CHECK-SAME: i64 [[X:%.*]]) {
 ; CHECK-NEXT:    [[SUB:%.*]] = add i64 [[X]], -8
-; CHECK-NEXT:    [[IN_RANGE:%.*]] = icmp ult i64 [[SUB]], 25
-; CHECK-NEXT:    [[M:%.*]] = and i64 [[X]], 7
+; CHECK-NEXT:    [[M:%.*]] = and i64 [[SUB]], -25
 ; CHECK-NEXT:    [[ALIGNED:%.*]] = icmp eq i64 [[M]], 0
-; CHECK-NEXT:    [[RES:%.*]] = and i1 [[IN_RANGE]], [[ALIGNED]]
-; CHECK-NEXT:    ret i1 [[RES]]
+; CHECK-NEXT:    ret i1 [[ALIGNED]]
 ;
   %sub = add i64 %x, -8
   %in_range = icmp ult i64 %sub, 25
@@ -181,12 +149,10 @@ define i1 @and_range_align_four(i64 %x) {
 define i1 @or_range_align_eight_commuted(i64 %x) {
 ; CHECK-LABEL: define i1 @or_range_align_eight_commuted(
 ; CHECK-SAME: i64 [[X:%.*]]) {
-; CHECK-NEXT:    [[TMP1:%.*]] = add i64 [[X]], -65
-; CHECK-NEXT:    [[OUT_RANGE:%.*]] = icmp ult i64 [[TMP1]], -57
-; CHECK-NEXT:    [[M:%.*]] = and i64 [[X]], 7
+; CHECK-NEXT:    [[TMP1:%.*]] = add i64 [[X]], -8
+; CHECK-NEXT:    [[M:%.*]] = and i64 [[TMP1]], -57
 ; CHECK-NEXT:    [[UNALIGNED:%.*]] = icmp ne i64 [[M]], 0
-; CHECK-NEXT:    [[RES:%.*]] = or i1 [[UNALIGNED]], [[OUT_RANGE]]
-; CHECK-NEXT:    ret i1 [[RES]]
+; CHECK-NEXT:    ret i1 [[UNALIGNED]]
 ;
   %sub = add i64 %x, -8
   %out_range = icmp ugt i64 %sub, 56
@@ -201,11 +167,9 @@ define i1 @and_wrapped_range_align_two(i8 %x) {
 ; CHECK-LABEL: define i1 @and_wrapped_range_align_two(
 ; CHECK-SAME: i8 [[X:%.*]]) {
 ; CHECK-NEXT:    [[TMP1:%.*]] = add i8 [[X]], 8
-; CHECK-NEXT:    [[IN_WRAPPED:%.*]] = icmp ult i8 [[TMP1]], 9
-; CHECK-NEXT:    [[M:%.*]] = and i8 [[X]], 7
+; CHECK-NEXT:    [[M:%.*]] = and i8 [[TMP1]], -9
 ; CHECK-NEXT:    [[ALIGNED:%.*]] = icmp eq i8 [[M]], 0
-; CHECK-NEXT:    [[RES:%.*]] = and i1 [[IN_WRAPPED]], [[ALIGNED]]
-; CHECK-NEXT:    ret i1 [[RES]]
+; CHECK-NEXT:    ret i1 [[ALIGNED]]
 ;
   %sub = add i8 %x, -1
   %in_wrapped = icmp ugt i8 %sub, 246
@@ -219,11 +183,9 @@ define i1 @and_wrapped_range_align_two(i8 %x) {
 define i1 @and_redundant_range_rem(i64 %x) {
 ; CHECK-LABEL: define i1 @and_redundant_range_rem(
 ; CHECK-SAME: i64 [[X:%.*]]) {
-; CHECK-NEXT:    [[GE3:%.*]] = icmp ugt i64 [[X]], 2
 ; CHECK-NEXT:    [[M:%.*]] = and i64 [[X]], 7
 ; CHECK-NEXT:    [[REM:%.*]] = icmp eq i64 [[M]], 3
-; CHECK-NEXT:    [[RES:%.*]] = and i1 [[GE3]], [[REM]]
-; CHECK-NEXT:    ret i1 [[RES]]
+; CHECK-NEXT:    ret i1 [[REM]]
 ;
   %ge3 = icmp uge i64 %x, 3
   %m = and i64 %x, 7
@@ -254,12 +216,10 @@ define i1 @logical_and_range_align_four(i64 %x) {
 define i1 @logical_or_range_align_two(i64 %x) {
 ; CHECK-LABEL: define i1 @logical_or_range_align_two(
 ; CHECK-SAME: i64 [[X:%.*]]) {
-; CHECK-NEXT:    [[TMP1:%.*]] = add i64 [[X]], -17
-; CHECK-NEXT:    [[OUT_RANGE:%.*]] = icmp ult i64 [[TMP1]], -9
-; CHECK-NEXT:    [[M:%.*]] = and i64 [[X]], 7
+; CHECK-NEXT:    [[TMP1:%.*]] = add i64 [[X]], -8
+; CHECK-NEXT:    [[M:%.*]] = and i64 [[TMP1]], -9
 ; CHECK-NEXT:    [[UNALIGNED:%.*]] = icmp ne i64 [[M]], 0
-; CHECK-NEXT:    [[RES:%.*]] = or i1 [[UNALIGNED]], [[OUT_RANGE]]
-; CHECK-NEXT:    ret i1 [[RES]]
+; CHECK-NEXT:    ret i1 [[UNALIGNED]]
 ;
   %sub = add i64 %x, -8
   %out_range = icmp ugt i64 %sub, 8
@@ -275,11 +235,9 @@ define <4 x i1> @and_range_align_four_vec(<4 x i32> %x) {
 ; CHECK-LABEL: define <4 x i1> @and_range_align_four_vec(
 ; CHECK-SAME: <4 x i32> [[X:%.*]]) {
 ; CHECK-NEXT:    [[SUB:%.*]] = add <4 x i32> [[X]], splat (i32 -8)
-; CHECK-NEXT:    [[IN_RANGE:%.*]] = icmp ult <4 x i32> [[SUB]], splat (i32 25)
-; CHECK-NEXT:    [[M:%.*]] = and <4 x i32> [[X]], splat (i32 7)
+; CHECK-NEXT:    [[M:%.*]] = and <4 x i32> [[SUB]], splat (i32 -25)
 ; CHECK-NEXT:    [[ALIGNED:%.*]] = icmp eq <4 x i32> [[M]], zeroinitializer
-; CHECK-NEXT:    [[RES:%.*]] = and <4 x i1> [[IN_RANGE]], [[ALIGNED]]
-; CHECK-NEXT:    ret <4 x i1> [[RES]]
+; CHECK-NEXT:    ret <4 x i1> [[ALIGNED]]
 ;
   %sub = add <4 x i32> %x, splat (i32 -8)
   %in_range = icmp ult <4 x i32> %sub, splat (i32 25)
@@ -292,11 +250,8 @@ define <4 x i1> @and_range_align_four_vec(<4 x i32> %x) {
 define <4 x i1> @logical_and_range_align_two_vec(<4 x i32> %x) {
 ; CHECK-LABEL: define <4 x i1> @logical_and_range_align_two_vec(
 ; CHECK-SAME: <4 x i32> [[X:%.*]]) {
-; CHECK-NEXT:    [[SUB:%.*]] = add <4 x i32> [[X]], splat (i32 -16)
-; CHECK-NEXT:    [[IN_RANGE:%.*]] = icmp ult <4 x i32> [[SUB]], splat (i32 9)
-; CHECK-NEXT:    [[M:%.*]] = and <4 x i32> [[X]], splat (i32 7)
-; CHECK-NEXT:    [[ALIGNED:%.*]] = icmp eq <4 x i32> [[M]], zeroinitializer
-; CHECK-NEXT:    [[RES:%.*]] = and <4 x i1> [[IN_RANGE]], [[ALIGNED]]
+; CHECK-NEXT:    [[TMP1:%.*]] = and <4 x i32> [[X]], splat (i32 -9)
+; CHECK-NEXT:    [[RES:%.*]] = icmp eq <4 x i32> [[TMP1]], splat (i32 16)
 ; CHECK-NEXT:    ret <4 x i1> [[RES]]
 ;
   %sub = add <4 x i32> %x, splat (i32 -16)
@@ -311,11 +266,9 @@ define <vscale x 4 x i1> @and_range_align_two_scalable_vec(<vscale x 4 x i32> %x
 ; CHECK-LABEL: define <vscale x 4 x i1> @and_range_align_two_scalable_vec(
 ; CHECK-SAME: <vscale x 4 x i32> [[X:%.*]]) {
 ; CHECK-NEXT:    [[SUB:%.*]] = add <vscale x 4 x i32> [[X]], splat (i32 -8)
-; CHECK-NEXT:    [[IN_RANGE:%.*]] = icmp ult <vscale x 4 x i32> [[SUB]], splat (i32 9)
-; CHECK-NEXT:    [[M:%.*]] = and <vscale x 4 x i32> [[X]], splat (i32 7)
+; CHECK-NEXT:    [[M:%.*]] = and <vscale x 4 x i32> [[SUB]], splat (i32 -9)
 ; CHECK-NEXT:    [[ALIGNED:%.*]] = icmp eq <vscale x 4 x i32> [[M]], zeroinitializer
-; CHECK-NEXT:    [[RES:%.*]] = and <vscale x 4 x i1> [[IN_RANGE]], [[ALIGNED]]
-; CHECK-NEXT:    ret <vscale x 4 x i1> [[RES]]
+; CHECK-NEXT:    ret <vscale x 4 x i1> [[ALIGNED]]
 ;
   %sub = add <vscale x 4 x i32> %x, splat (i32 -8)
   %in_range = icmp ult <vscale x 4 x i32> %sub, splat (i32 9)
@@ -378,7 +331,7 @@ define i1 @and_range_align_one_multiuse_both(i64 %x) {
 ; CHECK-NEXT:    [[M:%.*]] = and i64 [[X]], 7
 ; CHECK-NEXT:    [[ALIGNED:%.*]] = icmp eq i64 [[M]], 0
 ; CHECK-NEXT:    call void @use(i1 [[ALIGNED]])
-; CHECK-NEXT:    [[RES:%.*]] = and i1 [[IN_RANGE]], [[ALIGNED]]
+; CHECK-NEXT:    [[RES:%.*]] = icmp eq i64 [[X]], 8
 ; CHECK-NEXT:    ret i1 [[RES]]
 ;
   %sub = add i64 %x, -5
