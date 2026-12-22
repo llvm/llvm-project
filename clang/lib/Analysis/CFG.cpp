@@ -2902,7 +2902,7 @@ CFGBlock *CFGBuilder::VisitCallExpr(CallExpr *C, AddStmtChoice asc) {
 
     if (FD->isNoReturn() || C->isBuiltinAssumeFalse(*Context))
       NoReturn = true;
-    else if (FD->isAnalyzerNoReturn())
+    else if (!BuildOpts.IgnoreAnalyzerNoReturn && FD->isAnalyzerNoReturn())
       AnalyzerNoReturn = true;
     if (FD->hasAttr<NoThrowAttr>())
       AddEHEdge = false;

@@ -1329,6 +1329,9 @@ public:
     bool AddVirtualBaseBranches = false;
     bool OmitImplicitValueInitializers = false;
     bool AssumeReachableDefaultInSwitchStatements = false;
+    /// Let control continue after a call to an 'analyzer_noreturn' function,
+    /// which may return.
+    bool IgnoreAnalyzerNoReturn = false;
 
     BuildOptions() = default;
 

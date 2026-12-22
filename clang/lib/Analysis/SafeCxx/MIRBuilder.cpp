@@ -1948,6 +1948,8 @@ bool Builder::build(Stmt *BodyStmt) {
   Opts.AddParameterLifetimes = true;
   Opts.AddInitializers = true;
   Opts.AddCXXDefaultInitExprInCtors = true;
+  // Such a function can return, so what follows a call to it is checked.
+  Opts.IgnoreAnalyzerNoReturn = true;
   Opts.setAllAlwaysAdd();
   std::unique_ptr<CFG> Cfg = CFG::buildCFG(FD, BodyStmt, &Ctx, Opts);
   if (!Cfg)
@@ -1979,6 +1981,13 @@ bool Builder::build(Stmt *BodyStmt) {
     }
   prepare(BodyStmt);
 
+  // The CFG ties a block that ends in a noreturn call to the exit block.
+  // Control doesn't get there, and the exit block stands for the function's
+  // return, so the edge is not followed.
+  auto SuccBegin = [](const CFGBlock *Blk) {
+    return Blk->hasNoReturnElement() ? Blk->succ_end() : Blk->succ_begin();
+  };
+
   // Number blocks in reverse post-order from the entry; unreachable blocks
   // follow.
   std::vector<const CFGBlock *> Order;
@@ -1990,7 +1999,7 @@ bool Builder::build(Stmt *BodyStmt) {
         Stack;
     const CFGBlock *Entry = &Cfg->getEntry();
     Visited.insert(Entry);
-    Stack.push_back({Entry, Entry->succ_begin()});
+    Stack.push_back({Entry, SuccBegin(Entry)});
     while (!Stack.empty()) {
       auto &[Blk, It] = Stack.back();
       if (It == Blk->succ_end()) {
@@ -2001,7 +2010,7 @@ bool Builder::build(Stmt *BodyStmt) {
       const CFGBlock *Succ = It->getReachableBlock();
       ++It;
       if (Succ && Visited.insert(Succ).second)
-        Stack.push_back({Succ, Succ->succ_begin()});
+        Stack.push_back({Succ, SuccBegin(Succ)});
     }
     Order.assign(PostOrder.rbegin(), PostOrder.rend());
     for (const CFGBlock *Blk : *Cfg)
@@ -2029,7 +2038,8 @@ bool Builder::build(Stmt *BodyStmt) {
       T.Loc = BodyStmt->getEndLoc();
       continue;
     }
-    for (const CFGBlock::AdjacentBlock &Succ : Blk->succs())
+    for (const CFGBlock::AdjacentBlock &Succ :
+         llvm::make_range(SuccBegin(Blk), Blk->succ_end()))
       if (const CFGBlock *S = Succ.getReachableBlock())
         T.Targets.push_back(Ids[S]);
     if (const Stmt *TS = Blk->getTerminatorStmt())
