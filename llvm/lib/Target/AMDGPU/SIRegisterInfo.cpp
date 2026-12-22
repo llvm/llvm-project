@@ -4629,7 +4629,8 @@ unsigned SIRegisterInfo::getNumUsedPhysRegs(const MachineRegisterInfo &MRI,
   return 0;
 }
 
-unsigned SIRegisterInfo::getNumReportedVGPRs(const MachineFunction &MF) const {
+unsigned
+SIRegisterInfo::getNumAllocatedVGPRsRequired(const MachineFunction &MF) const {
   const MachineFrameInfo &FrameInfo = MF.getFrameInfo();
   // A tail call isn't considered a call for MachineFrameInfo's purposes.
   if (!FrameInfo.hasCalls() && !FrameInfo.hasTailCall()) {

@@ -156,7 +156,7 @@ AMDGPUResourceUsageAnalysisImpl::analyzeResourceUsage(
     Info.NumAGPR = TRI.getNumUsedPhysRegs(MRI, AMDGPU::AGPR_32RegClass,
                                           /*IncludeCalls=*/false);
 
-  Info.NumVGPR = TRI.getNumReportedVGPRs(MF);
+  Info.NumVGPR = TRI.getNumAllocatedVGPRsRequired(MF);
 
   // A tail call isn't considered a call for MachineFrameInfo's purposes.
   if (!FrameInfo.hasCalls() && !FrameInfo.hasTailCall())
