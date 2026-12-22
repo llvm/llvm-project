@@ -4946,7 +4946,9 @@ public:
 
 /// [Safe C++] A match expression:
 ///
-///   match ( operand ) [-> type] { pattern [if guard] => expression ; ... }
+///   match ( operand ) [-> type] {
+///     pattern [if guard] => [unsafe] expression ; ...
+///   }
 ///   match ( operand ; pattern [if guard] )
 ///
 /// The operand initializes an implicit reference variable (an unnamed
@@ -4960,12 +4962,16 @@ public:
 /// its initializer is the operand as written, and the arms have no tests.
 class SafeCxxMatchExpr final
     : public Expr,
-      private llvm::TrailingObjects<SafeCxxMatchExpr, Stmt *> {
+      private llvm::TrailingObjects<SafeCxxMatchExpr, Stmt *, SourceLocation> {
   friend class ASTStmtReader;
   friend class ASTStmtWriter;
   friend TrailingObjects;
 
+  // The operand and the parts of each arm, then each arm's 'unsafe' location.
   enum { PatternOffset, CondOffset, GuardOffset, BodyOffset, StmtsPerArm };
+  size_t numTrailingObjects(OverloadToken<Stmt *>) const {
+    return 1 + NumArms * StmtsPerArm;
+  }
 
   TypeSourceInfo *ResultTypeInfo = nullptr;
   SourceLocation MatchLoc, LParenLoc, RParenLoc, ArrowLoc, LBraceLoc,
@@ -4987,6 +4993,9 @@ public:
     Expr *Cond;
     Expr *Guard;
     Expr *Body;
+    /// The 'unsafe' before the body, which allows unsafe operations in it;
+    /// invalid if there is none.
+    SourceLocation UnsafeLoc;
   };
 
   /// \p Operand is the DeclStmt declaring the operand variable. A concise
@@ -5034,11 +5043,12 @@ public:
   unsigned getNumArms() const { return NumArms; }
   Arm getArm(unsigned I) const {
     assert(I < NumArms);
-    Stmt *const *S = getTrailingObjects() + 1 + I * StmtsPerArm;
+    Stmt *const *S = getTrailingObjects<Stmt *>() + 1 + I * StmtsPerArm;
     return {cast<SafeCxxPattern>(S[PatternOffset]),
             cast_or_null<Expr>(S[CondOffset]),
             cast_or_null<Expr>(S[GuardOffset]),
-            cast_or_null<Expr>(S[BodyOffset])};
+            cast_or_null<Expr>(S[BodyOffset]),
+            getTrailingObjects<SourceLocation>()[I]};
   }
   SafeCxxPattern *getArmPattern(unsigned I) const { return getArm(I).Pattern; }
   /// The test of an arm's pattern; null if it matches anything, or while the
@@ -5047,6 +5057,8 @@ public:
   Expr *getArmGuard(unsigned I) const { return getArm(I).Guard; }
   /// The expression an arm evaluates; null in a concise match.
   Expr *getArmBody(unsigned I) const { return getArm(I).Body; }
+  /// Whether 'unsafe' comes before an arm's body.
+  bool isArmUnsafe(unsigned I) const { return getArm(I).UnsafeLoc.isValid(); }
 
   SourceLocation getMatchLoc() const { return MatchLoc; }
   SourceLocation getLParenLoc() const { return LParenLoc; }
@@ -5065,11 +5077,11 @@ public:
   }
 
   child_range children() {
-    Stmt **Begin = getTrailingObjects();
+    Stmt **Begin = getTrailingObjects<Stmt *>();
     return child_range(Begin, Begin + 1 + NumArms * StmtsPerArm);
   }
   const_child_range children() const {
-    Stmt *const *Begin = getTrailingObjects();
+    Stmt *const *Begin = getTrailingObjects<Stmt *>();
     return const_child_range(Begin, Begin + 1 + NumArms * StmtsPerArm);
   }
 };

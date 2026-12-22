@@ -4246,7 +4246,8 @@ def note_safe_context_unsafe_element : Note<
   "qualify the element type 'unsafe' to take responsibility for destroying "
   "%0">;
 def note_safe_context_unsafe_block : Note<
-  "wrap the statement in an 'unsafe' block">;
+  "%select{wrap the statement in an 'unsafe' block|"
+  "put 'unsafe' before the match arm's expression}0">;
 def note_unsafe_callee_declared : Note<
   "%0 is declared here without 'safe'"
   "%select{|; its definition performs only safe operations, so it can be "
@@ -4254,7 +4255,7 @@ def note_unsafe_callee_declared : Note<
 def note_unsafe_lambda_declared : Note<
   "the lambda is declared here without 'safe'">;
 def warn_unused_unsafe : Warning<
-  "unnecessary 'unsafe' %select{block|condition|mem-initializer}0: "
+  "unnecessary 'unsafe' %select{block|condition|mem-initializer|match arm}0: "
   "it contains no unsafe operation">,
   InGroup<UnusedUnsafe>;
 def err_borrow_invalid_pointee : Error<

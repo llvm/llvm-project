@@ -2387,7 +2387,10 @@ void ASTStmtReader::VisitSafeCxxMatchExpr(SafeCxxMatchExpr *E) {
   E->ArrowLoc = readSourceLocation();
   E->LBraceLoc = readSourceLocation();
   E->RBraceLoc = readSourceLocation();
-  Stmt **Children = E->getTrailingObjects();
+  auto *UnsafeLocs = E->getTrailingObjects<SourceLocation>();
+  for (unsigned I = 0; I != E->NumArms; ++I)
+    new (UnsafeLocs + I) SourceLocation(readSourceLocation());
+  Stmt **Children = E->getTrailingObjects<Stmt *>();
   for (unsigned I = 0, N = 1 + E->NumArms * SafeCxxMatchExpr::StmtsPerArm;
        I != N; ++I)
     Children[I] = Record.readSubStmt();

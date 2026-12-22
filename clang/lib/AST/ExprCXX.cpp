@@ -2077,7 +2077,7 @@ SafeCxxMatchExpr::SafeCxxMatchExpr(
       LParenLoc(LParenLoc), RParenLoc(RParenLoc), ArrowLoc(ArrowLoc),
       LBraceLoc(LBraceLoc), RBraceLoc(RBraceLoc), NumArms(NumArms),
       Concise(Concise) {
-  getTrailingObjects()[0] = Operand;
+  getTrailingObjects<Stmt *>()[0] = Operand;
 }
 
 SafeCxxMatchExpr *SafeCxxMatchExpr::Create(
@@ -2086,20 +2086,22 @@ SafeCxxMatchExpr *SafeCxxMatchExpr::Create(
     SourceLocation RParenLoc, SourceLocation ArrowLoc,
     TypeSourceInfo *ResultTypeInfo, SourceLocation LBraceLoc,
     ArrayRef<Arm> Arms, bool Concise, SourceLocation RBraceLoc) {
-  void *Mem =
-      C.Allocate(totalSizeToAlloc<Stmt *>(1 + Arms.size() * StmtsPerArm),
-                 alignof(SafeCxxMatchExpr));
+  void *Mem = C.Allocate(totalSizeToAlloc<Stmt *, SourceLocation>(
+                             1 + Arms.size() * StmtsPerArm, Arms.size()),
+                         alignof(SafeCxxMatchExpr));
   auto *E = new (Mem)
       SafeCxxMatchExpr(Ty, VK, MatchLoc, LParenLoc, Operand, RParenLoc,
                        ArrowLoc, ResultTypeInfo, LBraceLoc, Arms.size(),
                        Concise, RBraceLoc);
-  Stmt **S = E->getTrailingObjects() + 1;
+  Stmt **S = E->getTrailingObjects<Stmt *>() + 1;
+  SourceLocation *UnsafeLoc = E->getTrailingObjects<SourceLocation>();
   for (const Arm &A : Arms) {
     S[PatternOffset] = A.Pattern;
     S[CondOffset] = A.Cond;
     S[GuardOffset] = A.Guard;
     S[BodyOffset] = A.Body;
     S += StmtsPerArm;
+    new (UnsafeLoc++) SourceLocation(A.UnsafeLoc);
   }
   E->setDependence(computeDependence(E));
   return E;
@@ -2107,13 +2109,14 @@ SafeCxxMatchExpr *SafeCxxMatchExpr::Create(
 
 SafeCxxMatchExpr *SafeCxxMatchExpr::CreateEmpty(const ASTContext &C,
                                                 unsigned NumArms) {
-  void *Mem = C.Allocate(totalSizeToAlloc<Stmt *>(1 + NumArms * StmtsPerArm),
+  void *Mem = C.Allocate(totalSizeToAlloc<Stmt *, SourceLocation>(
+                             1 + NumArms * StmtsPerArm, NumArms),
                          alignof(SafeCxxMatchExpr));
   return new (Mem) SafeCxxMatchExpr(EmptyShell(), NumArms);
 }
 
 DeclStmt *SafeCxxMatchExpr::getOperandDeclStmt() const {
-  return cast<DeclStmt>(getTrailingObjects()[0]);
+  return cast<DeclStmt>(getTrailingObjects<Stmt *>()[0]);
 }
 
 DecompositionDecl *SafeCxxMatchExpr::getOperandVar() const {

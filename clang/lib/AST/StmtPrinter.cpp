@@ -3003,6 +3003,8 @@ void StmtPrinter::VisitSafeCxxMatchExpr(SafeCxxMatchExpr *E) {
     OS << " ";
     PrintArm(I);
     OS << " => ";
+    if (E->isArmUnsafe(I))
+      OS << "unsafe ";
     PrintExpr(E->getArmBody(I));
     OS << ";";
   }

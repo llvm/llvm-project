@@ -4334,6 +4334,10 @@ ExprResult Parser::ParseSafeCxxMatchArms(SourceLocation MatchLoc,
     }
     ConsumeToken();
     ConsumeToken();
+    // 'unsafe' before any form of body allows unsafe operations in it. Just
+    // before the ';' it is the name of a variable.
+    if (isSafeCxxKeyword(Tok, Ident_unsafe) && NextToken().isNot(tok::semi))
+      Arm.UnsafeLoc = ConsumeToken();
     ExprResult Body;
     if (Tok.isOneOf(tok::kw_return, tok::kw_break, tok::kw_continue)) {
       // An arm that leaves the match: the statement, with its ';', is the

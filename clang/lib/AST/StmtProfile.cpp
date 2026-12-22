@@ -2478,6 +2478,8 @@ void StmtProfiler::VisitSafeCxxMatchExpr(const SafeCxxMatchExpr *S) {
   VisitExpr(S);
   ID.AddBoolean(S->isConcise());
   ID.AddInteger(S->getNumArms());
+  for (unsigned I = 0, N = S->getNumArms(); I != N; ++I)
+    ID.AddBoolean(S->isArmUnsafe(I));
   TypeSourceInfo *TSI = S->getResultTypeInfo();
   ID.AddBoolean(TSI);
   if (TSI)

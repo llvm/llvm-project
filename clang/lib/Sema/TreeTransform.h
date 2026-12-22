@@ -17617,6 +17617,7 @@ TreeTransform<Derived>::TransformSafeCxxMatchExpr(SafeCxxMatchExpr *E) {
   for (unsigned I = 0, N = E->getNumArms(); I != N; ++I) {
     SafeCxxMatchExpr::Arm Old = E->getArm(I);
     SafeCxxMatchExpr::Arm New{};
+    New.UnsafeLoc = Old.UnsafeLoc;
     New.Pattern = TransformSafeCxxPatternAsWritten(Old.Pattern);
     if (!New.Pattern ||
         SemaRef.ActOnSafeCxxMatchArmPattern(/*S=*/nullptr, OperandStmt.get(),

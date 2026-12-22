@@ -32,6 +32,7 @@
 #include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/DenseSet.h"
 #include "llvm/ADT/PointerUnion.h"
+#include "llvm/Support/SaveAndRestore.h"
 
 using namespace clang;
 using namespace clang::safecxx::mir;
@@ -649,6 +650,8 @@ void Builder::prepare(const Stmt *S) {
       prepare(Arm.Guard);
       if (HasValue && Arm.Body && !SafeCxxMatchExpr::armDiverges(Arm.Body))
         MatchArms[Arm.Body->IgnoreParens()] = M;
+      bool Unsafe = SafeFunction && Arm.UnsafeLoc.isValid();
+      llvm::SaveAndRestore InUnsafe(UnsafeDepth, UnsafeDepth + Unsafe);
       prepare(Arm.Body);
     }
     return;

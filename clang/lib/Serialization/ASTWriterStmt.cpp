@@ -2428,6 +2428,8 @@ void ASTStmtWriter::VisitSafeCxxMatchExpr(SafeCxxMatchExpr *E) {
   Record.AddSourceLocation(E->ArrowLoc);
   Record.AddSourceLocation(E->LBraceLoc);
   Record.AddSourceLocation(E->RBraceLoc);
+  for (unsigned I = 0; I != E->NumArms; ++I)
+    Record.AddSourceLocation(E->getArm(I).UnsafeLoc);
   for (Stmt *Child : E->children())
     Record.AddStmt(Child);
   Code = serialization::EXPR_SAFECXX_MATCH;

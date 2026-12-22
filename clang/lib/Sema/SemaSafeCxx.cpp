@@ -342,11 +342,11 @@ public:
       Visit(S);
   }
 
-  /// An unsafe-block, unsafe condition or unsafe mem-initializer that the
-  /// search passed over, with the location to report it at. The kinds match
-  /// warn_unused_unsafe.
+  /// An unsafe-block, unsafe condition, unsafe mem-initializer or unsafe body
+  /// of a match arm that the search passed over, with the location to report
+  /// it at. The kinds match warn_unused_unsafe.
   struct UnsafeRegion {
-    enum KindTy { Block, Condition, MemInit };
+    enum KindTy { Block, Condition, MemInit, MatchArm };
     const Stmt *S;
     SourceLocation Loc;
     KindTy Kind;
@@ -469,8 +469,13 @@ public:
     // member accesses.
     Visit(E->getOperand());
     for (unsigned I = 0, N = E->getNumArms(); I != N; ++I) {
-      visitIfPresent(E->getArmGuard(I));
-      visitIfPresent(E->getArmBody(I));
+      SafeCxxMatchExpr::Arm Arm = E->getArm(I);
+      visitIfPresent(Arm.Guard);
+      if (Arm.UnsafeLoc.isValid() && !SearchUnsafeRegions)
+        UnsafeRegions.push_back(
+            {Arm.Body, Arm.UnsafeLoc, UnsafeRegion::MatchArm});
+      else
+        visitIfPresent(Arm.Body);
     }
   }
 
@@ -1364,13 +1369,25 @@ const Stmt *Sema::findUnsafeOperation(const Expr *E) {
 /// 'unsafe { x = *p; }'. An unsafe-block doesn't open a scope, so a wrapped
 /// declaration stays visible after it. Only an expression, declaration or
 /// return statement directly in a block is wrapped; a larger statement (a
-/// loop, an 'if') would widen the unsafe region past the operation.
+/// loop, an 'if') would widen the unsafe region past the operation. In the
+/// expression of a match arm, 'unsafe' goes before that expression, and the
+/// second fix-it is empty.
 static std::optional<std::pair<FixItHint, FixItHint>>
 getUnsafeBlockFixIt(Sema &S, const ParentMap &Parents, const Stmt *Op,
                     const Stmt *&Wrapped) {
   const Stmt *Cur = Op;
   const Stmt *Parent = Parents.getParent(Cur);
   while (Parent && !isa<CompoundStmt>(Parent)) {
+    if (const auto *M = dyn_cast<SafeCxxMatchExpr>(Parent))
+      for (unsigned I = 0, N = M->getNumArms(); I != N; ++I)
+        if (M->getArmBody(I) == Cur) {
+          SourceLocation Begin = Cur->getBeginLoc();
+          if (Begin.isInvalid() || Begin.isMacroID())
+            return std::nullopt;
+          Wrapped = Cur;
+          return std::make_pair(FixItHint::CreateInsertion(Begin, "unsafe "),
+                                FixItHint());
+        }
     Cur = Parent;
     Parent = Parents.getParent(Cur);
   }
@@ -1430,6 +1447,11 @@ static void diagnoseUnusedUnsafeRegions(Sema &S, const FunctionDecl *FD,
                       [](const Stmt *Sub) { return isa<DeclStmt>(Sub); }))
       D << FixItHint::CreateRemoval(CharSourceRange::getCharRange(
                Block->getUnsafeLoc(), Block->getLBraceLoc()));
+    if (R.Kind == UnsafeOperationFinder::UnsafeRegion::MatchArm)
+      if (SourceLocation Body = Region->getBeginLoc();
+          Body.isFileID() && SM.isWrittenInSameFile(Loc, Body))
+        D << FixItHint::CreateRemoval(
+            CharSourceRange::getCharRange(Loc, Body));
   }
 }
 
@@ -1587,7 +1609,7 @@ void Sema::CheckSafeFunctionBody(FunctionDecl *FD, Stmt *Body) {
     if (!Fix || !Wrapped.insert(Statement).second)
       return;
     Diag(Op.Loc, diag::note_safe_context_unsafe_block)
-        << Fix->first << Fix->second;
+        << /*MatchArm=*/Fix->second.isNull() << Fix->first << Fix->second;
   };
 
   for (const UnsafeOp &Op : Finder.Found) {

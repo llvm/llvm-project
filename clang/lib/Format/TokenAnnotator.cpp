@@ -85,6 +85,16 @@ static bool isSafeCxxMatch(const FormatToken &Tok) {
   return Close && Close->Next && Close->Next->isOneOf(tok::arrow, tok::l_brace);
 }
 
+/// Returns \c true if the token is the Safe C++ `unsafe` before an expression,
+/// in a match arm, `=> unsafe *p;`, or a condition, `if (unsafe *p)`, rather
+/// than the type qualifier.
+static bool isSafeCxxUnsafeBeforeExpression(const FormatToken &Tok) {
+  if (!Tok.SafeCxx || Tok.isNot(tok::identifier) || Tok.TokenText != "unsafe")
+    return false;
+  const FormatToken *Prev = Tok.getPreviousNonComment();
+  return Prev && (Prev->is(tok::l_paren) || Prev->TokenText == "=>");
+}
+
 /// Returns \c true if the Safe C++ period begins an operand, as in `.none`
 /// or `.some(x)`, rather than accessing a member.
 static bool isSafeCxxLeadingPeriod(const FormatToken &Tok) {
@@ -3100,6 +3110,7 @@ private:
     if (Tok.SafeCxx &&
         (PrevToken->isOneOf(Keywords.kw_mut, Keywords.kw_rel,
                             Keywords.kw_cpy) ||
+         isSafeCxxUnsafeBeforeExpression(*PrevToken) ||
          (PrevToken->isOneOf(tok::kw_const, Keywords.kw_mut) &&
           PrevToken->Previous && PrevToken->Previous->TokenText == "^"))) {
       return TT_UnaryOperator;
@@ -3262,7 +3273,7 @@ private:
     if (!PrevToken)
       return TT_UnaryOperator;
 
-    if (PrevToken->is(tok::at))
+    if (PrevToken->is(tok::at) || isSafeCxxUnsafeBeforeExpression(*PrevToken))
       return TT_UnaryOperator;
 
     // Fall back to marking the token as binary operator.

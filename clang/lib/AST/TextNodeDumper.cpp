@@ -2025,6 +2025,9 @@ void TextNodeDumper::VisitSafeCxxMatchExpr(const SafeCxxMatchExpr *Node) {
   if (Node->isConcise())
     OS << " concise";
   OS << " arms " << Node->getNumArms();
+  for (unsigned I = 0, N = Node->getNumArms(); I != N; ++I)
+    if (Node->isArmUnsafe(I))
+      OS << " unsafe_arm " << I;
   if (const TypeSourceInfo *TSI = Node->getResultTypeInfo())
     dumpType(TSI->getType());
 }
