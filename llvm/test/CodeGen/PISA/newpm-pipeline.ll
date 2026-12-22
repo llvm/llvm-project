@@ -146,6 +146,7 @@
 ; O2-NEXT:     branch-folder
 ; O2-NEXT:     post-ra-pseudos
 ; O2-NEXT:     fentry-insert
+; O2-NEXT:     pisa-insert-lifetime-start
 ; O2-NEXT:     machine-sanmd
 ; O2-NEXT:     stack-frame-layout
 ; O2-NEXT:     verify
