@@ -1,5 +1,5 @@
-! Test that the LLVM module's source file name is the input file, not the
-! generic "FIRModule" shared by every Flang module.
+! Test that the LLVM module's source file name is the input file name, 
+! and "-" if the input was read from stdin.
 
 ! RUN: %flang_fc1 -emit-llvm %s -o - | FileCheck %s
 ! RUN: cat %s | %flang_fc1 -x f95 -emit-llvm -o - - | FileCheck %s --check-prefix=STDIN
