@@ -1626,93 +1626,91 @@ define <32 x i1> @vector_f32_ueq() {
 ; GISEL-GFX1150:       ; %bb.0: ; %entry
 ; GISEL-GFX1150-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; GISEL-GFX1150-NEXT:    v_dual_mov_b32 v0, 0 :: v_dual_mov_b32 v1, 0
-; GISEL-GFX1150-NEXT:    v_dual_mov_b32 v4, 16 :: v_dual_mov_b32 v5, 0
-; GISEL-GFX1150-NEXT:    v_dual_mov_b32 v8, 32 :: v_dual_mov_b32 v9, 0
+; GISEL-GFX1150-NEXT:    global_load_b128 v[12:15], v[0:1], off
+; GISEL-GFX1150-NEXT:    v_dual_mov_b32 v0, 16 :: v_dual_mov_b32 v1, 0
+; GISEL-GFX1150-NEXT:    global_load_b128 v[16:19], v[0:1], off
+; GISEL-GFX1150-NEXT:    v_dual_mov_b32 v0, 32 :: v_dual_mov_b32 v1, 0
+; GISEL-GFX1150-NEXT:    global_load_b128 v[20:23], v[0:1], off
+; GISEL-GFX1150-NEXT:    v_dual_mov_b32 v0, 48 :: v_dual_mov_b32 v1, 0
+; GISEL-GFX1150-NEXT:    global_load_b128 v[24:27], v[0:1], off
+; GISEL-GFX1150-NEXT:    v_dual_mov_b32 v0, 64 :: v_dual_mov_b32 v1, 0
+; GISEL-GFX1150-NEXT:    global_load_b128 v[28:31], v[0:1], off
+; GISEL-GFX1150-NEXT:    v_dual_mov_b32 v0, 0x50 :: v_dual_mov_b32 v1, 0
+; GISEL-GFX1150-NEXT:    global_load_b128 v[8:11], v[0:1], off
+; GISEL-GFX1150-NEXT:    v_dual_mov_b32 v0, 0x60 :: v_dual_mov_b32 v1, 0
+; GISEL-GFX1150-NEXT:    global_load_b128 v[4:7], v[0:1], off
+; GISEL-GFX1150-NEXT:    v_dual_mov_b32 v0, 0x70 :: v_dual_mov_b32 v1, 0
 ; GISEL-GFX1150-NEXT:    global_load_b128 v[0:3], v[0:1], off
-; GISEL-GFX1150-NEXT:    v_dual_mov_b32 v12, 48 :: v_dual_mov_b32 v13, 0
-; GISEL-GFX1150-NEXT:    s_clause 0x1
-; GISEL-GFX1150-NEXT:    global_load_b128 v[4:7], v[4:5], off
-; GISEL-GFX1150-NEXT:    global_load_b128 v[8:11], v[8:9], off
-; GISEL-GFX1150-NEXT:    v_dual_mov_b32 v16, 64 :: v_dual_mov_b32 v17, 0
-; GISEL-GFX1150-NEXT:    global_load_b128 v[12:15], v[12:13], off
-; GISEL-GFX1150-NEXT:    v_dual_mov_b32 v20, 0x50 :: v_dual_mov_b32 v21, 0
-; GISEL-GFX1150-NEXT:    v_dual_mov_b32 v24, 0x60 :: v_dual_mov_b32 v25, 0
-; GISEL-GFX1150-NEXT:    global_load_b128 v[16:19], v[16:17], off
-; GISEL-GFX1150-NEXT:    v_dual_mov_b32 v28, 0x70 :: v_dual_mov_b32 v29, 0
-; GISEL-GFX1150-NEXT:    s_clause 0x2
-; GISEL-GFX1150-NEXT:    global_load_b128 v[20:23], v[20:21], off
-; GISEL-GFX1150-NEXT:    global_load_b128 v[24:27], v[24:25], off
-; GISEL-GFX1150-NEXT:    global_load_b128 v[28:31], v[28:29], off
 ; GISEL-GFX1150-NEXT:    s_waitcnt vmcnt(7)
-; GISEL-GFX1150-NEXT:    v_readfirstlane_b32 s0, v0
-; GISEL-GFX1150-NEXT:    v_readfirstlane_b32 s1, v1
-; GISEL-GFX1150-NEXT:    v_readfirstlane_b32 s2, v2
-; GISEL-GFX1150-NEXT:    v_readfirstlane_b32 s3, v3
-; GISEL-GFX1150-NEXT:    s_waitcnt vmcnt(6)
-; GISEL-GFX1150-NEXT:    v_readfirstlane_b32 s4, v4
+; GISEL-GFX1150-NEXT:    v_readfirstlane_b32 s0, v12
+; GISEL-GFX1150-NEXT:    v_readfirstlane_b32 s1, v13
+; GISEL-GFX1150-NEXT:    v_readfirstlane_b32 s2, v14
+; GISEL-GFX1150-NEXT:    v_readfirstlane_b32 s3, v15
 ; GISEL-GFX1150-NEXT:    s_cmp_nlg_f32 s0, 0
-; GISEL-GFX1150-NEXT:    v_readfirstlane_b32 s5, v5
-; GISEL-GFX1150-NEXT:    v_readfirstlane_b32 s6, v6
-; GISEL-GFX1150-NEXT:    v_readfirstlane_b32 s7, v7
+; GISEL-GFX1150-NEXT:    s_waitcnt vmcnt(6)
+; GISEL-GFX1150-NEXT:    v_readfirstlane_b32 s4, v16
+; GISEL-GFX1150-NEXT:    v_readfirstlane_b32 s5, v17
 ; GISEL-GFX1150-NEXT:    s_cselect_b32 s0, 1, 0
 ; GISEL-GFX1150-NEXT:    s_cmp_nlg_f32 s1, 0
-; GISEL-GFX1150-NEXT:    s_waitcnt vmcnt(5)
-; GISEL-GFX1150-NEXT:    v_readfirstlane_b32 s8, v8
-; GISEL-GFX1150-NEXT:    v_readfirstlane_b32 s9, v9
-; GISEL-GFX1150-NEXT:    v_readfirstlane_b32 s10, v10
+; GISEL-GFX1150-NEXT:    v_readfirstlane_b32 s6, v18
+; GISEL-GFX1150-NEXT:    v_readfirstlane_b32 s7, v19
 ; GISEL-GFX1150-NEXT:    s_cselect_b32 s1, 1, 0
 ; GISEL-GFX1150-NEXT:    s_cmp_nlg_f32 s2, 0
-; GISEL-GFX1150-NEXT:    v_readfirstlane_b32 s11, v11
-; GISEL-GFX1150-NEXT:    s_waitcnt vmcnt(4)
-; GISEL-GFX1150-NEXT:    v_readfirstlane_b32 s12, v12
-; GISEL-GFX1150-NEXT:    v_readfirstlane_b32 s13, v13
+; GISEL-GFX1150-NEXT:    s_waitcnt vmcnt(5)
+; GISEL-GFX1150-NEXT:    v_readfirstlane_b32 s8, v20
+; GISEL-GFX1150-NEXT:    v_readfirstlane_b32 s9, v21
+; GISEL-GFX1150-NEXT:    v_readfirstlane_b32 s10, v22
 ; GISEL-GFX1150-NEXT:    s_cselect_b32 s2, 1, 0
 ; GISEL-GFX1150-NEXT:    s_cmp_nlg_f32 s3, 0
-; GISEL-GFX1150-NEXT:    v_readfirstlane_b32 s14, v14
-; GISEL-GFX1150-NEXT:    v_readfirstlane_b32 s15, v15
-; GISEL-GFX1150-NEXT:    s_waitcnt vmcnt(3)
-; GISEL-GFX1150-NEXT:    v_readfirstlane_b32 s16, v16
+; GISEL-GFX1150-NEXT:    v_readfirstlane_b32 s11, v23
+; GISEL-GFX1150-NEXT:    s_waitcnt vmcnt(4)
+; GISEL-GFX1150-NEXT:    v_readfirstlane_b32 s12, v24
+; GISEL-GFX1150-NEXT:    v_readfirstlane_b32 s13, v25
 ; GISEL-GFX1150-NEXT:    s_cselect_b32 s3, 1, 0
 ; GISEL-GFX1150-NEXT:    s_cmp_nlg_f32 s4, 0
-; GISEL-GFX1150-NEXT:    v_readfirstlane_b32 s17, v17
-; GISEL-GFX1150-NEXT:    v_readfirstlane_b32 s18, v18
-; GISEL-GFX1150-NEXT:    v_readfirstlane_b32 s19, v19
+; GISEL-GFX1150-NEXT:    v_readfirstlane_b32 s14, v26
+; GISEL-GFX1150-NEXT:    v_readfirstlane_b32 s15, v27
+; GISEL-GFX1150-NEXT:    s_waitcnt vmcnt(3)
+; GISEL-GFX1150-NEXT:    v_readfirstlane_b32 s16, v28
 ; GISEL-GFX1150-NEXT:    s_cselect_b32 s4, 1, 0
 ; GISEL-GFX1150-NEXT:    s_cmp_nlg_f32 s5, 0
-; GISEL-GFX1150-NEXT:    s_waitcnt vmcnt(2)
-; GISEL-GFX1150-NEXT:    v_readfirstlane_b32 s20, v20
-; GISEL-GFX1150-NEXT:    v_readfirstlane_b32 s21, v21
-; GISEL-GFX1150-NEXT:    v_readfirstlane_b32 s22, v22
+; GISEL-GFX1150-NEXT:    v_readfirstlane_b32 s17, v29
+; GISEL-GFX1150-NEXT:    v_readfirstlane_b32 s18, v30
+; GISEL-GFX1150-NEXT:    v_readfirstlane_b32 s19, v31
 ; GISEL-GFX1150-NEXT:    s_cselect_b32 s5, 1, 0
 ; GISEL-GFX1150-NEXT:    s_cmp_nlg_f32 s6, 0
-; GISEL-GFX1150-NEXT:    v_readfirstlane_b32 s23, v23
-; GISEL-GFX1150-NEXT:    s_waitcnt vmcnt(1)
-; GISEL-GFX1150-NEXT:    v_readfirstlane_b32 s24, v24
-; GISEL-GFX1150-NEXT:    v_readfirstlane_b32 s25, v25
+; GISEL-GFX1150-NEXT:    s_waitcnt vmcnt(2)
+; GISEL-GFX1150-NEXT:    v_readfirstlane_b32 s20, v8
+; GISEL-GFX1150-NEXT:    v_readfirstlane_b32 s21, v9
+; GISEL-GFX1150-NEXT:    v_readfirstlane_b32 s22, v10
 ; GISEL-GFX1150-NEXT:    s_cselect_b32 s6, 1, 0
 ; GISEL-GFX1150-NEXT:    s_cmp_nlg_f32 s7, 0
-; GISEL-GFX1150-NEXT:    v_readfirstlane_b32 s26, v26
-; GISEL-GFX1150-NEXT:    v_readfirstlane_b32 s27, v27
-; GISEL-GFX1150-NEXT:    s_waitcnt vmcnt(0)
-; GISEL-GFX1150-NEXT:    v_readfirstlane_b32 s28, v28
+; GISEL-GFX1150-NEXT:    v_readfirstlane_b32 s23, v11
+; GISEL-GFX1150-NEXT:    s_waitcnt vmcnt(1)
+; GISEL-GFX1150-NEXT:    v_readfirstlane_b32 s24, v4
+; GISEL-GFX1150-NEXT:    v_readfirstlane_b32 s25, v5
 ; GISEL-GFX1150-NEXT:    s_cselect_b32 s7, 1, 0
 ; GISEL-GFX1150-NEXT:    s_cmp_nlg_f32 s8, 0
-; GISEL-GFX1150-NEXT:    v_readfirstlane_b32 s29, v29
-; GISEL-GFX1150-NEXT:    v_readfirstlane_b32 s40, v30
-; GISEL-GFX1150-NEXT:    v_readfirstlane_b32 s41, v31
+; GISEL-GFX1150-NEXT:    v_readfirstlane_b32 s26, v6
+; GISEL-GFX1150-NEXT:    v_readfirstlane_b32 s27, v7
+; GISEL-GFX1150-NEXT:    v_dual_mov_b32 v4, s4 :: v_dual_mov_b32 v5, s5
 ; GISEL-GFX1150-NEXT:    s_cselect_b32 s8, 1, 0
 ; GISEL-GFX1150-NEXT:    s_cmp_nlg_f32 s9, 0
-; GISEL-GFX1150-NEXT:    v_dual_mov_b32 v0, s0 :: v_dual_mov_b32 v1, s1
-; GISEL-GFX1150-NEXT:    v_dual_mov_b32 v2, s2 :: v_dual_mov_b32 v3, s3
+; GISEL-GFX1150-NEXT:    s_waitcnt vmcnt(0)
+; GISEL-GFX1150-NEXT:    v_readfirstlane_b32 s28, v0
+; GISEL-GFX1150-NEXT:    v_readfirstlane_b32 s29, v1
+; GISEL-GFX1150-NEXT:    v_readfirstlane_b32 s40, v2
 ; GISEL-GFX1150-NEXT:    s_cselect_b32 s9, 1, 0
 ; GISEL-GFX1150-NEXT:    s_cmp_nlg_f32 s10, 0
-; GISEL-GFX1150-NEXT:    v_dual_mov_b32 v4, s4 :: v_dual_mov_b32 v5, s5
-; GISEL-GFX1150-NEXT:    v_dual_mov_b32 v6, s6 :: v_dual_mov_b32 v7, s7
+; GISEL-GFX1150-NEXT:    v_readfirstlane_b32 s41, v3
+; GISEL-GFX1150-NEXT:    v_dual_mov_b32 v0, s0 :: v_dual_mov_b32 v1, s1
 ; GISEL-GFX1150-NEXT:    s_cselect_b32 s10, 1, 0
 ; GISEL-GFX1150-NEXT:    s_cmp_nlg_f32 s11, 0
-; GISEL-GFX1150-NEXT:    v_dual_mov_b32 v8, s8 :: v_dual_mov_b32 v9, s9
+; GISEL-GFX1150-NEXT:    v_dual_mov_b32 v2, s2 :: v_dual_mov_b32 v3, s3
+; GISEL-GFX1150-NEXT:    v_dual_mov_b32 v6, s6 :: v_dual_mov_b32 v7, s7
 ; GISEL-GFX1150-NEXT:    s_cselect_b32 s11, 1, 0
 ; GISEL-GFX1150-NEXT:    s_cmp_nlg_f32 s12, 0
+; GISEL-GFX1150-NEXT:    v_dual_mov_b32 v8, s8 :: v_dual_mov_b32 v9, s9
 ; GISEL-GFX1150-NEXT:    v_dual_mov_b32 v10, s10 :: v_dual_mov_b32 v11, s11
 ; GISEL-GFX1150-NEXT:    s_cselect_b32 s12, 1, 0
 ; GISEL-GFX1150-NEXT:    s_cmp_nlg_f32 s13, 0

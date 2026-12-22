@@ -928,23 +928,23 @@ define void @wide_deinterleave8(ptr %src) {
 ; CHECK-NEXT:    ld4d { z0.d - z3.d }, p0/z, [x0, #12, mul vl]
 ; CHECK-NEXT:    ld4d { z4.d - z7.d }, p0/z, [x0, #8, mul vl]
 ; CHECK-NEXT:    ld4d { z16.d - z19.d }, p0/z, [x0, #4, mul vl]
-; CHECK-NEXT:    uzp2 z20.d, z7.d, z3.d
+; CHECK-NEXT:    uzp2 z24.d, z7.d, z3.d
 ; CHECK-NEXT:    uzp2 z26.d, z6.d, z2.d
 ; CHECK-NEXT:    uzp2 z28.d, z5.d, z1.d
-; CHECK-NEXT:    ld4d { z21.d - z24.d }, p0/z, [x0]
+; CHECK-NEXT:    ld4d { z20.d - z23.d }, p0/z, [x0]
 ; CHECK-NEXT:    uzp2 z30.d, z4.d, z0.d
 ; CHECK-NEXT:    uzp1 z8.d, z7.d, z3.d
 ; CHECK-NEXT:    uzp1 z10.d, z6.d, z2.d
 ; CHECK-NEXT:    uzp1 z13.d, z5.d, z1.d
 ; CHECK-NEXT:    uzp1 z0.d, z4.d, z0.d
-; CHECK-NEXT:    uzp1 z12.d, z21.d, z16.d
-; CHECK-NEXT:    uzp2 z25.d, z24.d, z19.d
-; CHECK-NEXT:    uzp2 z27.d, z23.d, z18.d
-; CHECK-NEXT:    uzp2 z29.d, z22.d, z17.d
-; CHECK-NEXT:    uzp2 z31.d, z21.d, z16.d
-; CHECK-NEXT:    uzp1 z9.d, z24.d, z19.d
-; CHECK-NEXT:    uzp1 z11.d, z23.d, z18.d
-; CHECK-NEXT:    uzp1 z16.d, z22.d, z17.d
+; CHECK-NEXT:    uzp1 z12.d, z20.d, z16.d
+; CHECK-NEXT:    uzp2 z25.d, z23.d, z19.d
+; CHECK-NEXT:    uzp2 z27.d, z22.d, z18.d
+; CHECK-NEXT:    uzp2 z29.d, z21.d, z17.d
+; CHECK-NEXT:    uzp2 z31.d, z20.d, z16.d
+; CHECK-NEXT:    uzp1 z9.d, z23.d, z19.d
+; CHECK-NEXT:    uzp1 z11.d, z22.d, z18.d
+; CHECK-NEXT:    uzp1 z16.d, z21.d, z17.d
 ; CHECK-NEXT:    // fake_use: $z12
 ; CHECK-NEXT:    // fake_use: $z0
 ; CHECK-NEXT:    // fake_use: $z16
@@ -960,7 +960,7 @@ define void @wide_deinterleave8(ptr %src) {
 ; CHECK-NEXT:    // fake_use: $z27
 ; CHECK-NEXT:    // fake_use: $z26
 ; CHECK-NEXT:    // fake_use: $z25
-; CHECK-NEXT:    // fake_use: $z20
+; CHECK-NEXT:    // fake_use: $z24
 ; CHECK-NEXT:    ldp d9, d8, [sp, #32] // 16-byte Folded Reload
 ; CHECK-NEXT:    ldp d11, d10, [sp, #16] // 16-byte Folded Reload
 ; CHECK-NEXT:    ldp d13, d12, [sp], #48 // 16-byte Folded Reload
