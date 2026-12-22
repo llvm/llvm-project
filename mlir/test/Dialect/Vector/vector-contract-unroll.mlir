@@ -42,7 +42,15 @@ func.func @matmul_scalable_rhs(%lhs: vector<8x4xf32>, %rhs: vector<4x[8]xf32>, %
 
 // The RHS of a batched matvec has one fewer dimension than the LHS.
 // CHECK-LABEL: @batch_matvec
-// CHECK-COUNT-2: vector.contract {{.*}} : vector<1x8x4xf32>, vector<1x4xf32> into vector<1x8xf32>
+// CHECK-SAME:  %[[LHS:.*]]: vector<2x8x4xf32>, %[[RHS:.*]]: vector<2x4xf32>, %[[ACC:.*]]: vector<2x8xf32>
+// CHECK-DAG:   %[[LHS0:.*]] = vector.extract_strided_slice %[[LHS]] offsets = [0, 0, 0], sizes = [1, 8, 4], strides = [1, 1, 1]
+// CHECK-DAG:   %[[RHS0:.*]] = vector.extract_strided_slice %[[RHS]] offsets = [0, 0], sizes = [1, 4], strides = [1, 1]
+// CHECK-DAG:   %[[ACC0:.*]] = vector.extract_strided_slice %[[ACC]] offsets = [0, 0], sizes = [1, 8], strides = [1, 1]
+// CHECK:       vector.contract {{.*}} %[[LHS0]], %[[RHS0]], %[[ACC0]] : vector<1x8x4xf32>, vector<1x4xf32> into vector<1x8xf32>
+// CHECK-DAG:   %[[LHS1:.*]] = vector.extract_strided_slice %[[LHS]] offsets = [1, 0, 0], sizes = [1, 8, 4], strides = [1, 1, 1]
+// CHECK-DAG:   %[[RHS1:.*]] = vector.extract_strided_slice %[[RHS]] offsets = [1, 0], sizes = [1, 4], strides = [1, 1]
+// CHECK-DAG:   %[[ACC1:.*]] = vector.extract_strided_slice %[[ACC]] offsets = [1, 0], sizes = [1, 8], strides = [1, 1]
+// CHECK:       vector.contract {{.*}} %[[LHS1]], %[[RHS1]], %[[ACC1]] : vector<1x8x4xf32>, vector<1x4xf32> into vector<1x8xf32>
 func.func @batch_matvec(%lhs: vector<2x8x4xf32>, %rhs: vector<2x4xf32>, %acc: vector<2x8xf32>) -> vector<2x8xf32> {
   %res = vector.contract {
     indexing_maps = [affine_map<(b, m, k) -> (b, m, k)>, affine_map<(b, m, k) -> (b, k)>, affine_map<(b, m, k) -> (b, m)>],
