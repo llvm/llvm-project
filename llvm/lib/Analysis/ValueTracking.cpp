@@ -6573,8 +6573,10 @@ static bool impliesPoison(const Value *ValAssumedPoison, const Value *V,
   if (Depth >= MaxDepth)
     return false;
 
+  // Don't look through phis. In a loop, an incoming value can be from the
+  // previous iteration, and be poison there even if V isn't poison now.
   const auto *I = dyn_cast<Instruction>(ValAssumedPoison);
-  if (I && !canCreatePoison(cast<Operator>(I))) {
+  if (I && !isa<PHINode>(I) && !canCreatePoison(cast<Operator>(I))) {
     return all_of(I->operands(), [=](const Value *Op) {
       return impliesPoison(Op, V, Depth + 1);
     });

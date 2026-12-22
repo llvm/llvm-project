@@ -16,7 +16,7 @@ define void @logical_or_previous_iteration() {
 ; CHECK:       [[LOOP]]:
 ; CHECK-NEXT:    [[PREV:%.*]] = phi i1 [ false, %[[ENTRY]] ], [ [[CUR:%.*]], %[[LOOP]] ]
 ; CHECK-NEXT:    [[CUR]] = call i1 @get.i1()
-; CHECK-NEXT:    [[OR:%.*]] = or i1 [[CUR]], [[PREV]]
+; CHECK-NEXT:    [[OR:%.*]] = select i1 [[CUR]], i1 true, i1 [[PREV]]
 ; CHECK-NEXT:    call void @use.i1(i1 [[OR]])
 ; CHECK-NEXT:    br label %[[LOOP]]
 ;
@@ -38,7 +38,7 @@ define void @logical_and_previous_iteration() {
 ; CHECK:       [[LOOP]]:
 ; CHECK-NEXT:    [[PREV:%.*]] = phi i1 [ true, %[[ENTRY]] ], [ [[CUR:%.*]], %[[LOOP]] ]
 ; CHECK-NEXT:    [[CUR]] = call i1 @get.i1()
-; CHECK-NEXT:    [[AND:%.*]] = and i1 [[CUR]], [[PREV]]
+; CHECK-NEXT:    [[AND:%.*]] = select i1 [[CUR]], i1 [[PREV]], i1 false
 ; CHECK-NEXT:    call void @use.i1(i1 [[AND]])
 ; CHECK-NEXT:    br label %[[LOOP]]
 ;
@@ -60,7 +60,8 @@ define void @select_of_and_previous_iteration() {
 ; CHECK:       [[LOOP]]:
 ; CHECK-NEXT:    [[PREV:%.*]] = phi i8 [ 1, %[[ENTRY]] ], [ [[CUR:%.*]], %[[LOOP]] ]
 ; CHECK-NEXT:    [[CUR]] = call i8 @get.i8()
-; CHECK-NEXT:    [[AND:%.*]] = and i8 [[CUR]], [[PREV]]
+; CHECK-NEXT:    [[PREV_FR:%.*]] = freeze i8 [[PREV]]
+; CHECK-NEXT:    [[AND:%.*]] = and i8 [[CUR]], [[PREV_FR]]
 ; CHECK-NEXT:    call void @use.i8(i8 [[AND]])
 ; CHECK-NEXT:    br label %[[LOOP]]
 ;
