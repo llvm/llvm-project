@@ -1207,6 +1207,10 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   file in an operand of a `#if` expression whose value is not used, such as the
   right-hand side of `0 &&`, matching GCC. A file that is never used no longer
   ends up in the dependency output. (#GH120891)
+- Fixed a rejected `#pragma clang fp` leaving the rest of the pragma to be
+  parsed as code when it came from a macro expansion.
+- Macros used in `#pragma clang fp` are now expanded in `-E` output.
+  Previously the output could fail to compile.
 
 #### Bug Fixes to Compiler Builtins
 
@@ -1762,6 +1766,7 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 - Support `AVX10_V2_AUX` ISA (`-mavx10v2aux`).
 - Support `AVX10.3` ISA (`-mavx10.3`), including the `VPINTERLEAVE`
   intrinsics.
+- Support `AVX10_VPMLDSABFLYDQ` ISA (`-mavx10vpmldsabflydq`).
 - `__FLT_EVAL_METHOD__` is now 0 instead of 2 when SSE is disabled and float
   and double are not evaluated in x87 registers: when x87 is also disabled, for
   example with `-mno-sse -mno-x87`, `-mgeneral-regs-only` or `-march=lakemont`,
@@ -2118,6 +2123,8 @@ The `alpha.cplusplus.UseAfterLifetimeEnd` checker was renamed to `alpha.core.Use
 - Fixed an OpenMP `requires` directive read from a PCH or module losing its effect on
   semantic checks, which caused spurious `reverse_offload` errors.
 - Fixed a crash on `cancel taskgroup` inside a `masked taskloop` directive. (#GH154552)
+- Added parsing and semantic analysis for the OpenMP 6.0 `taskgraph`
+  directive. Code generation is not supported yet.
 - Added the OpenMP 6.1 `#pragma omp flatten` loop transformation and the
   `depth` clause. Flatten combines perfectly nested canonical loops into one
   loop. `depth(k)` selects how many outermost loops to combine (default 2).

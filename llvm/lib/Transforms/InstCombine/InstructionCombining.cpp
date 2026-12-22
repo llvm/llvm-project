@@ -5398,7 +5398,7 @@ Instruction *InstCombinerImpl::foldFreezeIntoRecurrence(FreezeInst &FI,
     return nullptr;
 
   SmallPtrSet<Value *, 32> Visited;
-  SmallVector<Instruction *> DropFlags;
+  SmallVector<Instruction *> DropFlags = {PN};
   while (!Worklist.empty()) {
     Value *V = Worklist.pop_back_val();
     if (!Visited.insert(V).second)
@@ -5416,12 +5416,20 @@ Instruction *InstCombinerImpl::foldFreezeIntoRecurrence(FreezeInst &FI,
                                      /*ConsiderFlagsAndMetadata*/ false))
       return nullptr;
 
+    if (Value *Splat = getSplatValue(I)) {
+      // For splats we only need to check the value being splatted.
+      Worklist.push_back(Splat);
+      continue;
+    }
+
     DropFlags.push_back(I);
     append_range(Worklist, I->operands());
   }
 
-  for (Instruction *I : DropFlags)
+  for (Instruction *I : DropFlags) {
     I->dropPoisonGeneratingAnnotations();
+    addToWorklist(I);
+  }
 
   if (StartNeedsFreeze) {
     Builder.SetInsertPoint(StartBB->getTerminator());

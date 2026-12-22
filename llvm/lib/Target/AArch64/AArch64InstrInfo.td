@@ -6737,6 +6737,40 @@ def : Pat<(AArch64bsp (v4i32 V128:$Rd), V128:$Rn, V128:$Rm),
 def : Pat<(AArch64bsp (v2i64 V128:$Rd), V128:$Rn, V128:$Rm),
           (BSPv16i8 V128:$Rd, V128:$Rn, V128:$Rm)>;
 
+def : Pat<(v8i8 (select (v8i8 V64:$Rd), V64:$Rn, V64:$Rm)),
+          (BSPv8i8 V64:$Rd, V64:$Rn, V64:$Rm)>;
+def : Pat<(v4i16 (select (v4i16 V64:$Rd), V64:$Rn, V64:$Rm)),
+          (BSPv8i8 V64:$Rd, V64:$Rn, V64:$Rm)>;
+def : Pat<(v2i32 (select (v2i32 V64:$Rd), V64:$Rn, V64:$Rm)),
+          (BSPv8i8 V64:$Rd, V64:$Rn, V64:$Rm)>;
+def : Pat<(v1i64 (select (v1i64 V64:$Rd), V64:$Rn, V64:$Rm)),
+          (BSPv8i8 V64:$Rd, V64:$Rn, V64:$Rm)>;
+def : Pat<(v4f16 (select (v4i16 V64:$Rd), V64:$Rn, V64:$Rm)),
+          (BSPv8i8 V64:$Rd, V64:$Rn, V64:$Rm)>;
+def : Pat<(v4bf16 (select (v4i16 V64:$Rd), V64:$Rn, V64:$Rm)),
+          (BSPv8i8 V64:$Rd, V64:$Rn, V64:$Rm)>;
+def : Pat<(v2f32 (select (v2i32 V64:$Rd), V64:$Rn, V64:$Rm)),
+          (BSPv8i8 V64:$Rd, V64:$Rn, V64:$Rm)>;
+def : Pat<(v1f64 (select (v1i64 V64:$Rd), V64:$Rn, V64:$Rm)),
+          (BSPv8i8 V64:$Rd, V64:$Rn, V64:$Rm)>;
+
+def : Pat<(v16i8 (select (v16i8 V128:$Rd), V128:$Rn, V128:$Rm)),
+          (BSPv16i8 V128:$Rd, V128:$Rn, V128:$Rm)>;
+def : Pat<(v8i16 (select (v8i16 V128:$Rd), V128:$Rn, V128:$Rm)),
+          (BSPv16i8 V128:$Rd, V128:$Rn, V128:$Rm)>;
+def : Pat<(v4i32 (select (v4i32 V128:$Rd), V128:$Rn, V128:$Rm)),
+          (BSPv16i8 V128:$Rd, V128:$Rn, V128:$Rm)>;
+def : Pat<(v2i64 (select (v2i64 V128:$Rd), V128:$Rn, V128:$Rm)),
+          (BSPv16i8 V128:$Rd, V128:$Rn, V128:$Rm)>;
+def : Pat<(v8f16 (select (v8i16 V128:$Rd), V128:$Rn, V128:$Rm)),
+          (BSPv16i8 V128:$Rd, V128:$Rn, V128:$Rm)>;
+def : Pat<(v8bf16 (select (v8i16 V128:$Rd), V128:$Rn, V128:$Rm)),
+          (BSPv16i8 V128:$Rd, V128:$Rn, V128:$Rm)>;
+def : Pat<(v4f32 (select (v4i32 V128:$Rd), V128:$Rn, V128:$Rm)),
+          (BSPv16i8 V128:$Rd, V128:$Rn, V128:$Rm)>;
+def : Pat<(v2f64 (select (v2i64 V128:$Rd), V128:$Rn, V128:$Rm)),
+          (BSPv16i8 V128:$Rd, V128:$Rn, V128:$Rm)>;
+
 // The following SetCC patterns are used for GlobalISel only
 multiclass SelectSetCC<PatFrags InFrag, string INST> {
   def : Pat<(v8i8 (InFrag (v8i8 V64:$Rn), (v8i8 V64:$Rm))),
@@ -7583,45 +7617,57 @@ def : Pat<(f64 (bitconvert (i64 (any_llround f64:$Rn)))),
 // For global-isel we can use register classes to determine
 // which FCVT instruction to use.
 let Predicates = [HasFPRCVT] in {
-def : Pat<(i32 (lrint f16:$Rn)),
-          (FCVTZSSHr (FRINTXHr f16:$Rn))>;
-def : Pat<(i32 (lrint f64:$Rn)),
-          (FCVTZSSDr (FRINTXDr f64:$Rn))>;
-def : Pat<(i64 (lrint f16:$Rn)),
-          (FCVTZSDHr (FRINTXHr f16:$Rn))>;
-def : Pat<(i64 (llrint f16:$Rn)),
-          (FCVTZSDHr (FRINTXHr f16:$Rn))>;
-def : Pat<(i64 (lrint f32:$Rn)),
-          (FCVTZSDSr (FRINTXSr f32:$Rn))>;
-def : Pat<(i64 (llrint f32:$Rn)),
-          (FCVTZSDSr (FRINTXSr f32:$Rn))>;
+  def : Pat<(i32 (lrint f16:$Rn)), (FCVTNSSHr f16:$Rn)>;
+  def : Pat<(i32 (lrint f64:$Rn)), (FCVTNSSDr f64:$Rn)>;
+  def : Pat<(i64 (lrint f16:$Rn)), (FCVTNSDHr f16:$Rn)>;
+  def : Pat<(i64 (llrint f16:$Rn)), (FCVTNSDHr f16:$Rn)>;
+  def : Pat<(i64 (lrint f32:$Rn)), (FCVTNSDSr f32:$Rn)>;
+  def : Pat<(i64 (llrint f32:$Rn)), (FCVTNSDSr f32:$Rn)>;
 }
-def : Pat<(i32 (lrint f32:$Rn)),
-          (FCVTZSv1i32 (FRINTXSr f32:$Rn))>;
-def : Pat<(i64 (lrint f64:$Rn)),
-          (FCVTZSv1i64 (FRINTXDr f64:$Rn))>;
-def : Pat<(i64 (llrint f64:$Rn)),
-          (FCVTZSv1i64 (FRINTXDr f64:$Rn))>;
+def : Pat<(i32 (lrint f32:$Rn)), (FCVTNSv1i32 f32:$Rn)>;
+def : Pat<(i64 (lrint f64:$Rn)), (FCVTNSv1i64 f64:$Rn)>;
+def : Pat<(i64 (llrint f64:$Rn)), (FCVTNSv1i64 f64:$Rn)>;
 
 let Predicates = [HasFPRCVT] in {
-def : Pat<(f32 (bitconvert (i32 (any_lrint f16:$Rn)))),
-          (FCVTZSSHr (FRINTXHr f16:$Rn))>;
-def : Pat<(f64 (bitconvert (i64 (any_lrint f16:$Rn)))),
-          (FCVTZSDHr (FRINTXHr f16:$Rn))>;
-def : Pat<(f64 (bitconvert (i64 (any_llrint f16:$Rn)))),
-          (FCVTZSDHr (FRINTXHr f16:$Rn))>;
-def : Pat<(f64 (bitconvert (i64 (any_lrint f32:$Rn)))),
-          (FCVTZSDSr (FRINTXSr f32:$Rn))>;
-def : Pat<(f32 (bitconvert (i32 (any_lrint f64:$Rn)))),
-          (FCVTZSSDr (FRINTXDr f64:$Rn))>;
-def : Pat<(f64 (bitconvert (i64 (any_llrint f32:$Rn)))),
-          (FCVTZSDSr (FRINTXSr f32:$Rn))>;
+  def : Pat<(f32 (bitconvert (i32 (lrint f16:$Rn)))),
+            (FCVTNSSHr f16:$Rn)>;
+  def : Pat<(f64 (bitconvert (i64 (lrint f16:$Rn)))),
+            (FCVTNSDHr f16:$Rn)>;
+  def : Pat<(f64 (bitconvert (i64 (llrint f16:$Rn)))),
+            (FCVTNSDHr f16:$Rn)>;
+  def : Pat<(f64 (bitconvert (i64 (lrint f32:$Rn)))),
+            (FCVTNSDSr f32:$Rn)>;
+  def : Pat<(f32 (bitconvert (i32 (lrint f64:$Rn)))),
+            (FCVTNSSDr f64:$Rn)>;
+  def : Pat<(f64 (bitconvert (i64 (llrint f32:$Rn)))),
+            (FCVTNSDSr f32:$Rn)>;
 }
-def : Pat<(f32 (bitconvert (i32 (any_lrint f32:$Rn)))),
+def : Pat<(f32 (bitconvert (i32 (lrint f32:$Rn)))),
+          (FCVTNSv1i32 f32:$Rn)>;
+def : Pat<(f64 (bitconvert (i64 (lrint f64:$Rn)))),
+          (FCVTNSv1i64 f64:$Rn)>;
+def : Pat<(f64 (bitconvert (i64 (llrint f64:$Rn)))),
+          (FCVTNSv1i64 f64:$Rn)>;
+
+let Predicates = [HasFPRCVT] in {
+  def : Pat<(f32 (bitconvert (i32 (strict_lrint f16:$Rn)))),
+            (FCVTZSSHr (FRINTXHr f16:$Rn))>;
+  def : Pat<(f64 (bitconvert (i64 (strict_lrint f16:$Rn)))),
+            (FCVTZSDHr (FRINTXHr f16:$Rn))>;
+  def : Pat<(f64 (bitconvert (i64 (strict_llrint f16:$Rn)))),
+            (FCVTZSDHr (FRINTXHr f16:$Rn))>;
+  def : Pat<(f64 (bitconvert (i64 (strict_lrint f32:$Rn)))),
+            (FCVTZSDSr (FRINTXSr f32:$Rn))>;
+  def : Pat<(f32 (bitconvert (i32 (strict_lrint f64:$Rn)))),
+            (FCVTZSSDr (FRINTXDr f64:$Rn))>;
+  def : Pat<(f64 (bitconvert (i64 (strict_llrint f32:$Rn)))),
+            (FCVTZSDSr (FRINTXSr f32:$Rn))>;
+}
+def : Pat<(f32 (bitconvert (i32 (strict_lrint f32:$Rn)))),
           (FCVTZSv1i32 (FRINTXSr f32:$Rn))>;
-def : Pat<(f64 (bitconvert (i64 (any_lrint f64:$Rn)))),
+def : Pat<(f64 (bitconvert (i64 (strict_lrint f64:$Rn)))),
           (FCVTZSv1i64 (FRINTXDr f64:$Rn))>;
-def : Pat<(f64 (bitconvert (i64 (any_llrint f64:$Rn)))),
+def : Pat<(f64 (bitconvert (i64 (strict_llrint f64:$Rn)))),
           (FCVTZSv1i64 (FRINTXDr f64:$Rn))>;
 
 
