@@ -101,20 +101,19 @@ CPlusPlusLanguage::GetMethodName(llvm::StringRef full_name) const {
   return cpp_method;
 }
 
-std::pair<FunctionNameType, std::optional<ConstString>>
-CPlusPlusLanguage::GetFunctionNameInfo(ConstString name) const {
-  if (Mangled::IsMangledName(name.GetCString()))
+std::pair<FunctionNameType, std::optional<std::string>>
+CPlusPlusLanguage::GetFunctionNameInfo(llvm::StringRef name) const {
+  if (Mangled::IsMangledName(name))
     return {eFunctionNameTypeFull, std::nullopt};
 
   FunctionNameType func_name_type = eFunctionNameTypeNone;
-  CxxMethodName method(name.GetStringRef().str());
+  CxxMethodName method(name.str());
   llvm::StringRef basename = method.GetBasename();
   if (basename.empty()) {
     llvm::StringRef context;
-    func_name_type |=
-        (ExtractContextAndIdentifier(name.GetStringRef(), context, basename)
-             ? (eFunctionNameTypeMethod | eFunctionNameTypeBase)
-             : eFunctionNameTypeFull);
+    func_name_type |= (ExtractContextAndIdentifier(name, context, basename)
+                           ? (eFunctionNameTypeMethod | eFunctionNameTypeBase)
+                           : eFunctionNameTypeFull);
   } else {
     func_name_type |= (eFunctionNameTypeMethod | eFunctionNameTypeBase);
   }
@@ -128,7 +127,7 @@ CPlusPlusLanguage::GetFunctionNameInfo(ConstString name) const {
   if (basename.empty())
     return {func_name_type, std::nullopt};
   else
-    return {func_name_type, ConstString(basename)};
+    return {func_name_type, basename.str()};
 }
 
 bool CPlusPlusLanguage::SymbolNameFitsToLanguage(const Mangled &mangled) const {
@@ -192,12 +191,12 @@ GetItaniumDemangledStr(const char *M) {
 }
 
 Language::DemangledName
-CPlusPlusLanguage::DemangleSymbol(ConstString mangled,
+CPlusPlusLanguage::DemangleSymbol(llvm::StringRef mangled,
                                   Mangled::ManglingScheme scheme,
                                   const DemangleOptions &options) const {
   DemangledName demangled;
   if (scheme == g_itanium_scheme) {
-    auto [demangled_cstr, info] = GetItaniumDemangledStr(mangled.GetCString());
+    auto [demangled_cstr, info] = GetItaniumDemangledStr(mangled.str().c_str());
     if (demangled_cstr) {
       demangled.name = demangled_cstr;
       std::free(demangled_cstr);
@@ -205,7 +204,7 @@ CPlusPlusLanguage::DemangleSymbol(ConstString mangled,
     if (options.want_info)
       demangled.info = std::move(info);
   } else if (scheme == g_msvc_scheme) {
-    if (char *demangled_cstr = GetMSVCDemangledStr(mangled.GetStringRef())) {
+    if (char *demangled_cstr = GetMSVCDemangledStr(mangled)) {
       demangled.name = demangled_cstr;
       std::free(demangled_cstr);
     }
@@ -292,7 +291,7 @@ CPlusPlusLanguage::CreateMangledNameParser(
   return std::make_unique<CPlusPlusMangledNameParser>(scheme);
 }
 
-ConstString CPlusPlusLanguage::GetDemangledFunctionNameWithoutArguments(
+std::string CPlusPlusLanguage::GetDemangledFunctionNameWithoutArguments(
     Mangled mangled) const {
   const char *mangled_name_cstr = mangled.GetMangledName().GetCString();
   ConstString demangled_name = mangled.GetDemangledName();
@@ -312,13 +311,13 @@ ConstString CPlusPlusLanguage::GetDemangledFunctionNameWithoutArguments(
         if (!cxx_method.GetContext().empty())
           shortname = cxx_method.GetContext().str() + "::";
         shortname += cxx_method.GetBasename().str();
-        return ConstString(shortname);
+        return shortname;
       }
     }
   }
   if (demangled_name)
-    return demangled_name;
-  return mangled.GetMangledName();
+    return demangled_name.GetString();
+  return mangled.GetMangledName().GetString();
 }
 
 // Static Functions
@@ -786,9 +785,9 @@ bool CPlusPlusLanguage::CxxMethodName::ContainsPath(llvm::StringRef path) {
   return false;
 }
 
-bool CPlusPlusLanguage::DemangledNameContainsPath(llvm::StringRef path,
-                                                  ConstString demangled) const {
-  CxxMethodName demangled_name(demangled.GetStringRef().str());
+bool CPlusPlusLanguage::DemangledNameContainsPath(
+    llvm::StringRef path, llvm::StringRef demangled) const {
+  CxxMethodName demangled_name(demangled.str());
   return demangled_name.ContainsPath(path);
 }
 
@@ -808,9 +807,9 @@ bool CPlusPlusLanguage::ExtractContextAndIdentifier(
   return false;
 }
 
-std::vector<ConstString> CPlusPlusLanguage::GenerateAlternateFunctionManglings(
-    const ConstString mangled_name) const {
-  std::vector<ConstString> alternates;
+std::vector<std::string> CPlusPlusLanguage::GenerateAlternateFunctionManglings(
+    llvm::StringRef mangled_name) const {
+  std::vector<std::string> alternates;
 
   /// Get a basic set of alternative manglings for the given symbol `name`, by
   /// making a few basic possible substitutions on basic types, storage duration
@@ -820,19 +819,17 @@ std::vector<ConstString> CPlusPlusLanguage::GenerateAlternateFunctionManglings(
 
   // Maybe we're looking for a const symbol but the debug info told us it was
   // non-const...
-  if (!strncmp(mangled_name.GetCString(), "_ZN", 3) &&
-      strncmp(mangled_name.GetCString(), "_ZNK", 4)) {
+  if (mangled_name.starts_with("_ZN") && !mangled_name.starts_with("_ZNK")) {
     std::string fixed_scratch("_ZNK");
-    fixed_scratch.append(mangled_name.GetCString() + 3);
-    alternates.push_back(ConstString(fixed_scratch));
+    fixed_scratch.append(mangled_name.drop_front(3));
+    alternates.push_back(std::move(fixed_scratch));
   }
 
   // Maybe we're looking for a static symbol but we thought it was global...
-  if (!strncmp(mangled_name.GetCString(), "_Z", 2) &&
-      strncmp(mangled_name.GetCString(), "_ZL", 3)) {
+  if (mangled_name.starts_with("_Z") && !mangled_name.starts_with("_ZL")) {
     std::string fixed_scratch("_ZL");
-    fixed_scratch.append(mangled_name.GetCString() + 2);
-    alternates.push_back(ConstString(fixed_scratch));
+    fixed_scratch.append(mangled_name.drop_front(2));
+    alternates.push_back(std::move(fixed_scratch));
   }
 
   auto *log = GetLog(LLDBLog::Language);
@@ -842,19 +839,19 @@ std::vector<ConstString> CPlusPlusLanguage::GenerateAlternateFunctionManglings(
   // char, 'h'-unsigned char.  If we're looking for symbols with a signed char
   // parameter, try finding matches which have the general case 'c'.
   if (auto char_fixup_or_err =
-          SubstituteType_ItaniumMangle(mangled_name.GetStringRef(), "a", "c")) {
+          SubstituteType_ItaniumMangle(mangled_name, "a", "c")) {
     // LLDB_LOG(log, "Substituted mangling {0} -> {1}", Mangled, Result);
     if (*char_fixup_or_err)
-      alternates.push_back(*char_fixup_or_err);
+      alternates.push_back(char_fixup_or_err->GetString());
   } else
     LLDB_LOG_ERROR(log, char_fixup_or_err.takeError(),
                    "Failed to substitute 'char' type mangling: {0}");
 
   // long long parameter mangling 'x', may actually just be a long 'l' argument
   if (auto long_fixup_or_err =
-          SubstituteType_ItaniumMangle(mangled_name.GetStringRef(), "x", "l")) {
+          SubstituteType_ItaniumMangle(mangled_name, "x", "l")) {
     if (*long_fixup_or_err)
-      alternates.push_back(*long_fixup_or_err);
+      alternates.push_back(long_fixup_or_err->GetString());
   } else
     LLDB_LOG_ERROR(log, long_fixup_or_err.takeError(),
                    "Failed to substitute 'long long' type mangling: {0}");
@@ -862,18 +859,18 @@ std::vector<ConstString> CPlusPlusLanguage::GenerateAlternateFunctionManglings(
   // unsigned long long parameter mangling 'y', may actually just be unsigned
   // long 'm' argument
   if (auto ulong_fixup_or_err =
-          SubstituteType_ItaniumMangle(mangled_name.GetStringRef(), "y", "m")) {
+          SubstituteType_ItaniumMangle(mangled_name, "y", "m")) {
     if (*ulong_fixup_or_err)
-      alternates.push_back(*ulong_fixup_or_err);
+      alternates.push_back(ulong_fixup_or_err->GetString());
   } else
     LLDB_LOG_ERROR(
         log, ulong_fixup_or_err.takeError(),
         "Failed to substitute 'unsigned long long' type mangling: {0}");
 
-  if (auto ctor_fixup_or_err = SubstituteStructorAliases_ItaniumMangle(
-          mangled_name.GetStringRef())) {
+  if (auto ctor_fixup_or_err =
+          SubstituteStructorAliases_ItaniumMangle(mangled_name)) {
     if (*ctor_fixup_or_err) {
-      alternates.push_back(*ctor_fixup_or_err);
+      alternates.push_back(ctor_fixup_or_err->GetString());
     }
   } else
     LLDB_LOG_ERROR(log, ctor_fixup_or_err.takeError(),
@@ -882,24 +879,24 @@ std::vector<ConstString> CPlusPlusLanguage::GenerateAlternateFunctionManglings(
   return alternates;
 }
 
-ConstString CPlusPlusLanguage::FindBestAlternateFunctionMangledName(
+std::string CPlusPlusLanguage::FindBestAlternateFunctionMangledName(
     const Mangled mangled, const SymbolContext &sym_ctx) const {
   ConstString demangled = mangled.GetDemangledName();
   if (!demangled)
-    return ConstString();
+    return {};
 
   CxxMethodName cpp_name(demangled.GetStringRef().str());
   std::string scope_qualified_name = cpp_name.GetScopeQualifiedName();
 
   if (!scope_qualified_name.size())
-    return ConstString();
+    return {};
 
   if (!sym_ctx.module_sp)
-    return ConstString();
+    return {};
 
   lldb_private::SymbolFile *sym_file = sym_ctx.module_sp->GetSymbolFile();
   if (!sym_file)
-    return ConstString();
+    return {};
 
   std::vector<ConstString> alternates;
   sym_file->GetMangledNamesForFunction(scope_qualified_name, alternates);
@@ -924,12 +921,12 @@ ConstString CPlusPlusLanguage::FindBestAlternateFunctionMangledName(
   }
 
   if (param_and_qual_matches.size())
-    return param_and_qual_matches[0]; // It is assumed that there will be only
-                                      // one!
+    return param_and_qual_matches[0].GetString(); // It is assumed that there
+                                                  // will be only one!
   else if (param_matches.size())
-    return param_matches[0]; // Return one of them as a best match
+    return param_matches[0].GetString(); // Return one of them as a best match
   else
-    return ConstString();
+    return {};
 }
 
 static void LoadLibCxxFormatters(lldb::TypeCategoryImplSP cpp_category_sp) {
@@ -2466,7 +2463,8 @@ bool CPlusPlusLanguage::IsCategoryApplicable(
   if (category_language != lldb::eLanguageTypeC_plus_plus)
     return Language::IsCategoryApplicable(category_language, valobj_language);
   return Language::LanguageIsC(valobj_language) ||
-         valobj_language == lldb::eLanguageTypeC_plus_plus;
+         valobj_language == lldb::eLanguageTypeC_plus_plus ||
+         valobj_language == lldb::eLanguageTypeRust;
 }
 
 #define LLDB_OPTIONS_expression_cplusplus
@@ -2629,7 +2627,11 @@ bool CPlusPlusLanguage::IsNilReference(ValueObject &valobj) {
     return false;
   bool canReadValue = true;
   bool isZero = valobj.GetValueAsUnsigned(0, &canReadValue) == 0;
-  return canReadValue && isZero;
+  if (!canReadValue || !isZero)
+    return false;
+  // In an address space with a non-zero flat aperture base, target pointer 0
+  // maps to a valid non-zero load address rather than nullptr.
+  return valobj.GetPointerValue().address == 0;
 }
 
 bool CPlusPlusLanguage::IsSourceFile(llvm::StringRef file_path) const {

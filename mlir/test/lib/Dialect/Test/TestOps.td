@@ -33,6 +33,7 @@ include "mlir/Interfaces/MemorySlotInterfaces.td"
 include "mlir/Interfaces/SideEffectInterfaces.td"
 include "mlir/Interfaces/TilingInterface.td"
 include "mlir/Interfaces/ValueBoundsOpInterface.td"
+include "mlir/Dialect/Bufferization/IR/AllocationOpInterface.td"
 include "mlir/Dialect/Bufferization/IR/BufferizableOpInterface.td"
 include "mlir/Dialect/Bufferization/IR/BufferizationTypeInterfaces.td"
 
@@ -49,6 +50,7 @@ def Test_PatternsPartition : Partition<"Patterns">;
 def Test_ConversionPartition : Partition<"Conversion">;
 def Test_InterfacesPartition : Partition<"Interfaces">;
 def Test_PropertiesPartition : Partition<"Properties">;
+def Test_SyntaxPartition : Partition<"Syntax">;
 
 // Ops are in partition `Core`, unless they are in a
 // `let partition = ... in { ... }` block. Since TableGen rejects `let` of a
@@ -516,10 +518,12 @@ def PromisedInterfacesOp : TEST_AttrOp<"promised_interfaces"> {
 //===----------------------------------------------------------------------===//
 
 // Define the enum attribute.
+let partition = Test_AttrTypeCorePartition in {
 def TestEnumAttr : EnumAttr<Test_Dialect, TestEnum, "enum">;
 
 def TestPrettyEnumAttr
     : EnumAttr<Test_Dialect, TestPrettyEnum, "pretty_enum">;
+} // let partition = Test_AttrTypeCorePartition
 
 // Define an op that contains the enum attribute.
 def OpWithEnum : TEST_AttrOp<"op_with_enum"> {
@@ -610,17 +614,22 @@ def OpWithSimpleEnum16Prop : TEST_AttrOp<"op_with_simple_enum_16_prop"> {
 // Test Bit Enum Attributes
 //===----------------------------------------------------------------------===//
 
-// Define the enum attribute.
+// Define the enum attributes.
+let partition = Test_AttrTypeCorePartition in {
 def TestBitEnumAttr : EnumAttr<Test_Dialect, TestBitEnum, "bit_enum">;
+
+def TestBitEnumVerticalBarAttr
+    : EnumAttr<Test_Dialect, TestBitEnumVerticalBar, "bit_enum_vbar">;
+
+def TestBitEnumSpaceAttr
+    : EnumAttr<Test_Dialect, TestBitEnumSpace, "bit_enum_space">;
+} // let partition = Test_AttrTypeCorePartition
 
 // Define an op that contains the enum attribute.
 def OpWithBitEnum : TEST_AttrOp<"op_with_bit_enum"> {
   let arguments = (ins TestBitEnumAttr:$value, OptionalAttr<AnyAttr>:$tag);
   let assemblyFormat = "$value (`tag` $tag^)? attr-dict";
 }
-
-def TestBitEnumVerticalBarAttr
-    : EnumAttr<Test_Dialect, TestBitEnumVerticalBar, "bit_enum_vbar">;
 
 // Define an op that contains the enum attribute.
 def OpWithBitEnumVerticalBar : TEST_AttrOp<"op_with_bit_enum_vbar"> {
@@ -639,9 +648,6 @@ def OpWithBitEnumVerticalBarDirective
   let arguments = (ins TestBitEnumVerticalBarAttr:$value);
   let assemblyFormat = "enum($value) attr-dict";
 }
-
-def TestBitEnumSpaceAttr
-    : EnumAttr<Test_Dialect, TestBitEnumSpace, "bit_enum_space">;
 
 def OpWithBitEnumSpace : TEST_Op<"op_with_bit_enum_space"> {
   let arguments = (ins TestBitEnumSpaceAttr:$value,
@@ -1299,6 +1305,12 @@ def ForwardSuccessor : Successor<
     }]>,
     "a forward block (a block listed after the op's block)">;
 
+// An integer attribute that must index into the operands of its op.
+def OperandIndexAttr : ConfinedAttr<I64Attr, [AttrConstraint<
+    CPred<"::llvm::cast<::mlir::IntegerAttr>($_self).getInt() < "
+          "static_cast<int64_t>(($_op).getNumOperands())">,
+    "whose value is less than the number of operands">]>;
+
 let partition = Test_TraitsPartition in {
 def TestFallthroughBranchOp : TEST_Op<"fallthrough_br", [Terminator]> {
   let summary = "branch whose successors are constrained by predicates";
@@ -1307,6 +1319,11 @@ def TestFallthroughBranchOp : TEST_Op<"fallthrough_br", [Terminator]> {
   let assemblyFormat = [{
     $target `forward` `[` $forwardTargets `]` attr-dict
   }];
+}
+
+def TestOperandIndexAttrOp : TEST_Op<"operand_index_attr"> {
+  let summary = "op with an attribute constraint that references the op";
+  let arguments = (ins Variadic<AnyType>:$inputs, OperandIndexAttr:$index);
 }
 
 def AttrSizedOperandOp : TEST_Op<"attr_sized_operands",
@@ -2175,10 +2192,10 @@ def MixedVResultOp3 : TEST_PatternOp<"mixed_variadic_out3",
     OpBuilder<(ins "::mlir::IntegerAttr":$count),
     [{
       auto i32Type = $_builder.getIntegerType(32);
-      $_state.addTypes(i32Type); // $output1
+      $_state.addTypes(i32Type); // $$output1
       SmallVector<Type, 4> types(count.getInt(), i32Type);
-      $_state.addTypes(types); // $output2
-      $_state.addTypes(types); // $output3
+      $_state.addTypes(types); // $$output2
+      $_state.addTypes(types); // $$output3
       $_state.addAttribute("count", count);
     }]>
   ];
@@ -3537,43 +3554,52 @@ def Test_TilingNoDpsOp : TEST_Op<"tiling_no_dps_op",
 //===----------------------------------------------------------------------===//
 
 def TestNVVMRequiresSMOp :
-    TEST_Op<"nvvm_requires_sm_80", [NVVMRequiresSM<80>]> {
+    TEST_Op<"nvvm_requires_sm_80", [NVVMRequiresSM<[SM80]>]> {
   let arguments = (ins );
   let assemblyFormat = "attr-dict";
 }
 
 def TestNVVMRequiresSMArchCondOp :
-    TEST_Op<"nvvm_requires_sm_90a", [NVVMRequiresSMa<[90]>]> {
+    TEST_Op<"nvvm_requires_sm_90a", [NVVMRequiresSM<[SM90a]>]> {
   let arguments = (ins );
   let assemblyFormat = "attr-dict";
 }
 
 def TestNVVMRequirestSMArchCondMultiOp :
-    TEST_Op<"nvvm_requires_sm_90a_or_sm_100a", [NVVMRequiresSMa<[90, 100]>]> {
+    TEST_Op<"nvvm_requires_sm_90a_or_sm_100a",
+            [NVVMRequiresSM<[SM90a, SM100a]>]> {
   let arguments = (ins );
   let assemblyFormat = "attr-dict";
 }
 
 def TestNVVMRequiresSMFamilyCondOp :
-    TEST_Op<"nvvm_requires_sm_100f", [NVVMRequiresSMf<[100]>]> {
+    TEST_Op<"nvvm_requires_sm_100f", [NVVMRequiresSM<[SM100f]>]> {
   let arguments = (ins );
   let assemblyFormat = "attr-dict";
 }
 
 def TestNVVMRequiresSMFamilyCondHigherOp :
-    TEST_Op<"nvvm_requires_sm_103f", [NVVMRequiresSMf<[103]>]> {
+    TEST_Op<"nvvm_requires_sm_103f", [NVVMRequiresSM<[SM103f]>]> {
+  let arguments = (ins );
+  let assemblyFormat = "attr-dict";
+}
+
+def TestNVVMRequiresSMFamily110Op :
+    TEST_Op<"nvvm_requires_sm_110f", [NVVMRequiresSM<[SM110f]>]> {
   let arguments = (ins );
   let assemblyFormat = "attr-dict";
 }
 
 def TestNVVMRequiresSMFamilyCondMultiOp :
-    TEST_Op<"nvvm_requires_sm_100f_or_sm_120f", [NVVMRequiresSMf<[100, 120]>]> {
+    TEST_Op<"nvvm_requires_sm_100f_or_sm_120f",
+            [NVVMRequiresSM<[SM100f, SM120f]>]> {
   let arguments = (ins );
   let assemblyFormat = "attr-dict";
 }
 
 def TestNVVMRequiresSMArchOrFamilyCondOp :
-    TEST_Op<"nvvm_requires_sm_90a_or_sm_100f", [NVVMRequiresSMaOrSMf<[90], [100]>]> {
+    TEST_Op<"nvvm_requires_sm_90a_or_sm_100f",
+            [NVVMRequiresSM<[SM90a, SM100f]>]> {
   let arguments = (ins );
   let assemblyFormat = "attr-dict";
 }
@@ -4822,6 +4848,21 @@ def TestAllocWithMultipleResults : TEST_Op<"alloc_with_multiple_results"> {
   }];
 }
 
+def TestAllocBufferOp : TEST_Op<"alloc_buffer",
+    [DeclareOpInterfaceMethods<AllocationOpInterface,
+        ["buildDealloc", "buildClone"]>]> {
+  let summary = "An allocation operation other than `memref.alloc`";
+  let results = (outs Res<AnyMemRef, "", [MemAlloc]>:$memref);
+  let assemblyFormat = "attr-dict `:` type($memref)";
+}
+
+def TestDeallocBufferOp : TEST_Op<"dealloc_buffer"> {
+  let summary = "Frees a buffer of a test allocation operation";
+  let arguments = (ins Arg<Bufferization_BufferLikeTypeInterface, "",
+                           [MemFree]>:$memref);
+  let assemblyFormat = "$memref attr-dict `:` type($memref)";
+}
+
 //===----------------------------------------------------------------------===//
 // Test Ops bufferization
 //===----------------------------------------------------------------------===//
@@ -5094,5 +5135,7 @@ def CallWithSegmentsOp : TEST_Op<"call_with_segments",
   }];
 }
 
+// The ops for testing the custom assembly syntax are in partition `Syntax`.
+include "TestOpsSyntax.td"
 
 #endif // TEST_OPS

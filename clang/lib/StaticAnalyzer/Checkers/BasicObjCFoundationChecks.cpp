@@ -321,10 +321,8 @@ void NilArgChecker::checkPreObjCMessage(const ObjCMethodCall &msg,
 
 void NilArgChecker::checkPostStmt(const ObjCArrayLiteral *AL,
                                   CheckerContext &C) const {
-  unsigned NumOfElements = AL->getNumElements();
-  for (unsigned i = 0; i < NumOfElements; ++i) {
-    warnIfNilExpr(AL->getElement(i), "Array element cannot be nil", C);
-  }
+  for (const Expr *Element : AL->elements())
+    warnIfNilExpr(Element, "Array element cannot be nil", C);
 }
 
 void NilArgChecker::checkPostStmt(const ObjCDictionaryLiteral *DL,
@@ -952,12 +950,10 @@ static bool alreadyExecutedAtLeastOneLoopIteration(const ExplodedNode *N,
   }
 
   // Keep looking for a block edge.
-  for (const ExplodedNode *N : N->preds()) {
-    if (alreadyExecutedAtLeastOneLoopIteration(N, FCS))
-      return true;
-  }
-
-  return false;
+  auto HasExecutedIteration = [FCS](const ExplodedNode *Pred) {
+    return alreadyExecutedAtLeastOneLoopIteration(Pred, FCS);
+  };
+  return llvm::any_of(N->preds(), HasExecutedIteration);
 }
 
 void ObjCLoopChecker::checkPostStmt(const ObjCForCollectionStmt *FCS,

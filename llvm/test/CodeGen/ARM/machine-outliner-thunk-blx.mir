@@ -1,0 +1,21 @@
+# RUN: llc -mtriple=armv7-- -run-pass=machine-outliner %s -o - | FileCheck %s
+
+---
+name: call_twice
+body: |
+  bb.0:
+    liveins: $r4, $lr
+
+    $sp = frame-setup STMDB_UPD $sp, 14, $noreg, $r4, killed $lr
+    $r0 = MOVi 1, 14, $noreg, $noreg
+    $r1 = MOVi 2, 14, $noreg, $noreg
+    BLX $r4, csr_aapcs, implicit-def dead $lr, implicit $sp, implicit $r0, implicit $r1
+    $r0 = MOVi 1, 14, $noreg, $noreg
+    $r1 = MOVi 2, 14, $noreg, $noreg
+    BLX $r4, csr_aapcs, implicit-def dead $lr, implicit $sp, implicit $r0, implicit $r1
+    $sp = frame-destroy LDMIA_RET $sp, 14, $noreg, def $r4, def $pc
+...
+
+# The outlined thunk must be able to tail-call through a callee-saved register.
+# CHECK-LABEL: name: OUTLINED_FUNCTION_0
+# CHECK:       TAILJMPr $r4

@@ -75,35 +75,39 @@ int main()
 // CHECK: [[PTRS:%.+]] = alloca [4 x ptr]{{.+}}
 
 // First gep of pointers inside lambdas to store the values across function call need to be ignored
-// CHECK: {{%.+}} = getelementptr inbounds nuw [[ANON_T]], ptr %{{.+}}, i{{.+}} 0, i{{.+}} 0
-// CHECK: {{%.+}} = getelementptr inbounds nuw [[ANON_T]], ptr %{{.+}}, i{{.+}} 0, i{{.+}} 1
+// CHECK:    {{%.+}} = getelementptr inbounds nuw i8, ptr [[BODY:%.+]], i{{32|64}} 0
+// CHECK-64: {{%.+}} = getelementptr inbounds nuw i8, ptr [[BODY]], i64 8
+// CHECK-32: {{%.+}} = getelementptr inbounds nuw i8, ptr [[BODY]], i32 4
 
 // access of pointers inside lambdas
-// CHECK: [[BASE_PTR1:%.+]] = getelementptr inbounds nuw [[ANON_T]], ptr %{{.+}}, i{{.+}} 0, i{{.+}} 0
+// CHECK: [[BASE_PTR1:%.+]] = getelementptr inbounds nuw i8, ptr [[BODY]], i{{32|64}} 0
 // CHECK: [[PTR1:%.+]] = load ptr, ptr [[BASE_PTR1]]
-// CHECK: [[BASE_PTR2:%.+]] = getelementptr inbounds nuw [[ANON_T]], ptr %{{.+}}, i{{.+}} 0, i{{.+}} 1
+// CHECK-64: [[BASE_PTR2:%.+]] = getelementptr inbounds nuw i8, ptr [[BODY]], i64 8
+// CHECK-32: [[BASE_PTR2:%.+]] = getelementptr inbounds nuw i8, ptr [[BODY]], i32 4
 // CHECK: [[PTR2:%.+]] = load ptr, ptr [[BASE_PTR2]]
 
 // storage of pointers in baseptrs and ptrs arrays
-// CHECK: [[LOC_LAMBDA:%.+]] = getelementptr inbounds [4 x ptr], ptr [[BASE_PTRS]], i{{.+}} 0, i{{.+}} 0
+// CHECK: [[LOC_LAMBDA:%.+]] = getelementptr inbounds i8, ptr [[BASE_PTRS]], i{{.+}} 0
 // CHECK: store ptr %{{.+}}, ptr [[LOC_LAMBDA]]{{.+}}
-// CHECK: [[LOC_LAMBDA:%.+]] = getelementptr inbounds [4 x ptr], ptr [[PTRS]], i{{.+}} 0, i{{.+}} 0
+// CHECK: [[LOC_LAMBDA:%.+]] = getelementptr inbounds i8, ptr [[PTRS]], i{{.+}} 0
 // CHECK: store ptr %{{.+}}, ptr [[LOC_LAMBDA]]{{.+}}
 
-// CHECK: [[LOC_PTR1:%.+]] = getelementptr inbounds [4 x ptr], ptr [[BASE_PTRS]], i{{.+}} 0, i{{.+}} 1
+// CHECK-64: [[LOC_PTR1:%.+]] = getelementptr inbounds i8, ptr [[BASE_PTRS]], i64 8
+// CHECK-32: [[LOC_PTR1:%.+]] = getelementptr inbounds i8, ptr [[BASE_PTRS]], i32 4
 // CHECK: store ptr [[BASE_PTR1]], ptr [[LOC_PTR1]]{{.+}}
-// CHECK: [[LOC_PTR1:%.+]] = getelementptr inbounds [4 x ptr], ptr [[PTRS]], i{{.+}} 0, i{{.+}} 1
+// CHECK-64: [[LOC_PTR1:%.+]] = getelementptr inbounds i8, ptr [[PTRS]], i64 8
+// CHECK-32: [[LOC_PTR1:%.+]] = getelementptr inbounds i8, ptr [[PTRS]], i32 4
 // CHECK: store ptr [[PTR1]], ptr [[LOC_PTR1]]{{.+}}
 
 
-// CHECK: [[LOC_PTR2:%.+]] = getelementptr inbounds [4 x ptr], ptr [[BASE_PTRS]], i{{.+}} 0, i{{.+}} 2
+// CHECK-64: [[LOC_PTR2:%.+]] = getelementptr inbounds i8, ptr [[BASE_PTRS]], i64 16
+// CHECK-32: [[LOC_PTR2:%.+]] = getelementptr inbounds i8, ptr [[BASE_PTRS]], i32 8
 // CHECK: store ptr [[BASE_PTR2]], ptr [[LOC_PTR2]]{{.+}}
-// CHECK: [[LOC_PTR2:%.+]] = getelementptr inbounds [4 x ptr], ptr [[PTRS]], i{{.+}} 0, i{{.+}} 2
+// CHECK-64: [[LOC_PTR2:%.+]] = getelementptr inbounds i8, ptr [[PTRS]], i64 16
+// CHECK-32: [[LOC_PTR2:%.+]] = getelementptr inbounds i8, ptr [[PTRS]], i32 8
 // CHECK: store ptr [[PTR2]], ptr [[LOC_PTR2]]{{.+}}
 
   // actual target invocation
-  // CHECK: [[BASES_GEP:%.+]] = getelementptr {{.+}} [4 x ptr], ptr [[BASE_PTRS]], {{.+}} 0, {{.+}} 0
-  // CHECK: [[PTRS_GEP:%.+]] = getelementptr {{.+}} [4 x ptr], ptr [[PTRS]], {{.+}} 0, {{.+}} 0
   // CHECK: {{%.+}} = call i32 @__tgt_target_kernel(ptr @{{.+}}, i64 -1, i32 0, i32 0, ptr @.{{.+}}.region_id, ptr %{{.+}})
 
   omp_loop(0,100,body);
@@ -114,31 +118,36 @@ int main()
 // CHECK: [[PTRS:%.+]] = alloca [6 x ptr]{{.+}}
 
 // access of pointers inside lambdas
-// CHECK: [[BASE_PTR1:%.+]] = getelementptr inbounds nuw [[ANON_T]], ptr %{{.+}}, i{{.+}} 0, i{{.+}} 0
+// CHECK: [[BASE_PTR1:%.+]] = getelementptr inbounds nuw i8, ptr [[LAMBDA:%.+]], i{{32|64}} 0
 // CHECK: [[PTR1:%.+]] = load ptr, ptr [[BASE_PTR1]]
-// CHECK: [[BASE_PTR2:%.+]] = getelementptr inbounds nuw [[ANON_T]], ptr %{{.+}}, i{{.+}} 0, i{{.+}} 1
+// CHECK-64: [[BASE_PTR2:%.+]] = getelementptr inbounds nuw i8, ptr [[LAMBDA]], i64 8
+// CHECK-32: [[BASE_PTR2:%.+]] = getelementptr inbounds nuw i8, ptr [[LAMBDA]], i32 4
 // CHECK: [[PTR2:%.+]] = load ptr, ptr [[BASE_PTR2]]
 
 // storage of pointers in baseptrs and ptrs arrays
-// CHECK: [[LOC_LAMBDA:%.+]] = getelementptr inbounds [6 x ptr], ptr [[BASE_PTRS]], i{{.+}} 0, i{{.+}} 2
+// CHECK-64: [[LOC_LAMBDA:%.+]] = getelementptr inbounds i8, ptr [[BASE_PTRS]], i64 16
+// CHECK-32: [[LOC_LAMBDA:%.+]] = getelementptr inbounds i8, ptr [[BASE_PTRS]], i32 8
 // CHECK: store ptr %{{.+}}, ptr [[LOC_LAMBDA]]{{.+}}
-// CHECK: [[LOC_LAMBDA:%.+]] = getelementptr inbounds [6 x ptr], ptr [[PTRS]], i{{.+}} 0, i{{.+}} 2
+// CHECK-64: [[LOC_LAMBDA:%.+]] = getelementptr inbounds i8, ptr [[PTRS]], i64 16
+// CHECK-32: [[LOC_LAMBDA:%.+]] = getelementptr inbounds i8, ptr [[PTRS]], i32 8
 // CHECK: store ptr %{{.+}}, ptr [[LOC_LAMBDA]]{{.+}}
 
-// CHECK: [[LOC_PTR1:%.+]] = getelementptr inbounds [6 x ptr], ptr [[BASE_PTRS]], i{{.+}} 0, i{{.+}} 3
+// CHECK-64: [[LOC_PTR1:%.+]] = getelementptr inbounds i8, ptr [[BASE_PTRS]], i64 24
+// CHECK-32: [[LOC_PTR1:%.+]] = getelementptr inbounds i8, ptr [[BASE_PTRS]], i32 12
 // CHECK: store ptr [[BASE_PTR1]], ptr [[LOC_PTR1]]{{.+}}
-// CHECK: [[LOC_PTR1:%.+]] = getelementptr inbounds [6 x ptr], ptr [[PTRS]], i{{.+}} 0, i{{.+}} 3
+// CHECK-64: [[LOC_PTR1:%.+]] = getelementptr inbounds i8, ptr [[PTRS]], i64 24
+// CHECK-32: [[LOC_PTR1:%.+]] = getelementptr inbounds i8, ptr [[PTRS]], i32 12
 // CHECK: store ptr [[PTR1]], ptr [[LOC_PTR1]]{{.+}}
 
 
-// CHECK: [[LOC_PTR2:%.+]] = getelementptr inbounds [6 x ptr], ptr [[BASE_PTRS]], i{{.+}} 0, i{{.+}} 4
+// CHECK-64: [[LOC_PTR2:%.+]] = getelementptr inbounds i8, ptr [[BASE_PTRS]], i64 32
+// CHECK-32: [[LOC_PTR2:%.+]] = getelementptr inbounds i8, ptr [[BASE_PTRS]], i32 16
 // CHECK: store ptr [[BASE_PTR2]], ptr [[LOC_PTR2]]{{.+}}
-// CHECK: [[LOC_PTR2:%.+]] = getelementptr inbounds [6 x ptr], ptr [[PTRS]], i{{.+}} 0, i{{.+}} 4
+// CHECK-64: [[LOC_PTR2:%.+]] = getelementptr inbounds i8, ptr [[PTRS]], i64 32
+// CHECK-32: [[LOC_PTR2:%.+]] = getelementptr inbounds i8, ptr [[PTRS]], i32 16
 // CHECK: store ptr [[PTR2]], ptr [[LOC_PTR2]]{{.+}}
 
 // actual target invocation
-// CHECK: [[BASES_GEP:%.+]] = getelementptr {{.+}} [6 x ptr], ptr [[BASE_PTRS]], {{.+}} 0, {{.+}} 0
-// CHECK: [[PTRS_GEP:%.+]] = getelementptr {{.+}} [6 x ptr], ptr [[PTRS]], {{.+}} 0, {{.+}} 0
 
 // CHECK: define internal void @{{.+}}omp_loop_ref{{.+}}(
 // CHECK: [[BODY:%body.addr]] = alloca ptr
@@ -166,7 +175,7 @@ int main()
 // CHECK: [[L1:%.+]] = load ptr, ptr [[TMP]]
 // CHECK-NOT: %4 = load ptr, ptr [[TMP]]
 // CHECK-NOT: %5 = load ptr, ptr [[TMP]]
-// CHECK: [[L4:%.+]] = getelementptr inbounds nuw %class.anon.0, ptr [[L1]], i32 0, i32 0
+// CHECK: [[L4:%.+]] = getelementptr inbounds nuw i8, ptr [[L1]], i{{32|64}} 0
 // CHECK: [[L5:%.+]] = load ptr, ptr [[L4]]
 // CHECK: ret void
 
