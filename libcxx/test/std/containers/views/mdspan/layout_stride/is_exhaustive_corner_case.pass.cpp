@@ -12,12 +12,7 @@
 
 // constexpr bool is_exhaustive() const noexcept;
 //
-// Returns:
-//   - true if rank_ or the size of the multidimensional index space m.extents() is 0.
-//   - Otherwise, true if there is a permutation P of the integers in the range [0, rank_) such that
-//     stride(p0) equals 1, and stride(pi) equals stride(pi_1) * extents().extent(pi_1) for i in the
-//     range [1, rank_), where pi is the ith element of P.
-//   - Otherwise, false.
+// Returns: required_span_size() == extents().fwd-prod-of-extents(rank_).
 
 #include <array>
 #include <cassert>
@@ -42,6 +37,11 @@ constexpr bool test() {
   test_layout_mapping_stride(
       std::extents<unsigned, D, D, D, D>(3, 3, 0, 3), std::array<unsigned, 4>{3, 1, 27, 9}, true);
   test_layout_mapping_stride(std::extents<int, D, D, D, D>(0, 3, 3, 3), std::array<int, 4>{3, 1, 27, 9}, true);
+
+  // LWG4562
+  test_layout_mapping_stride(std::extents<int, 2, 1, 2>(), std::array<int, 3>{1, 5, 2}, true);
+  test_layout_mapping_stride(std::extents<int, D, D, D>(2, 1, 2), std::array<int, 3>{1, 5, 2}, true);
+
   return true;
 }
 

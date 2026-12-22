@@ -531,9 +531,7 @@ bool RISCVGatherScatterLoweringImpl::tryCreateStridedLoadStore(
   case Intrinsic::vp_gather:
     DataType = cast<VectorType>(II->getType());
     Ptr = II->getArgOperand(0);
-    // FIXME: Falling back to ABI alignment is incorrect.
-    Alignment = II->getParamAlign(0).value_or(
-        DL->getABITypeAlign(DataType->getElementType()));
+    Alignment = II->getParamAlign(0).valueOrOne();
     Mask = II->getArgOperand(1);
     EVL = II->getArgOperand(2);
     break;
@@ -548,9 +546,7 @@ bool RISCVGatherScatterLoweringImpl::tryCreateStridedLoadStore(
     DataType = cast<VectorType>(II->getArgOperand(0)->getType());
     StoreVal = II->getArgOperand(0);
     Ptr = II->getArgOperand(1);
-    // FIXME: Falling back to ABI alignment is incorrect.
-    Alignment = II->getParamAlign(1).value_or(
-        DL->getABITypeAlign(DataType->getElementType()));
+    Alignment = II->getParamAlign(1).valueOrOne();
     Mask = II->getArgOperand(2);
     EVL = II->getArgOperand(3);
     break;
