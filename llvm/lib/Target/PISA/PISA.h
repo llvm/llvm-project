@@ -17,6 +17,7 @@
 #include "MCTargetDesc/PISAMCTargetDesc.h"
 #include "PISADefines.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
+#include "llvm/CodeGen/MachinePassManager.h"
 #include "llvm/IR/PassManager.h"
 #include "llvm/Target/TargetMachine.h"
 
@@ -83,7 +84,14 @@ FunctionPass *createPISAInsertLifetimeStart();
 FunctionPass *createPISAMarkConvergentNoMerge();
 FunctionPass *createPISAPreLegalizerCombiner();
 FunctionPass *createPISAPostLegalizerCombiner();
-FunctionPass *createPISAReplaceIntrinsicsPass();
+
+class PISAReplaceIntrinsicsPass
+    : public RequiredPassInfoMixin<PISAReplaceIntrinsicsPass> {
+public:
+  PreservedAnalyses run(MachineFunction &MF, MachineFunctionAnalysisManager &);
+};
+
+FunctionPass *createPISAReplaceIntrinsicsLegacyPass();
 MachineFunctionPass *createPISALegalizePredicatesPass();
 MachineFunctionPass *createPISACacheHintSelectorPass();
 MachineFunctionPass *createPISAScopeSelectorPass();
@@ -114,7 +122,7 @@ void initializePISALegalizePredicatesPass(PassRegistry &);
 void initializePISAPostLegalizerCombinerPass(PassRegistry &);
 void initializePISAPreLegalizerCombinerPass(PassRegistry &);
 void initializePISAPropagateNullPointersLegacyPass(PassRegistry &);
-void initializePISAReplaceIntrinsicsPass(PassRegistry &);
+void initializePISAReplaceIntrinsicsLegacyPass(PassRegistry &);
 void initializePISAScopeSelectorPass(PassRegistry &);
 void initializePISAVerifierLegacyPass(PassRegistry &);
 void initializePISALayoutLegacyPass(PassRegistry &);
