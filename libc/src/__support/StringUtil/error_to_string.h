@@ -17,10 +17,10 @@
 
 namespace LIBC_NAMESPACE_DECL {
 
-cpp::string_view get_error_string(int err_num);
+const char *get_error_string(int err_num);
 
-cpp::string_view get_error_string(int err_num,
-                                  cpp::span<char> buffer LIBC_LIFETIMEBOUND);
+const char *get_error_string(int err_num,
+                             cpp::span<char> buffer LIBC_LIFETIMEBOUND);
 
 cpp::optional<cpp::string_view> try_get_errno_name(int err_num);
 
