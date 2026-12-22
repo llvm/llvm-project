@@ -400,6 +400,8 @@ SPIRVLegalizerInfo::SPIRVLegalizerInfo(const SPIRVSubtarget &ST) {
 
   getActionDefinitionsBuilder({G_SSHLSAT, G_USHLSAT}).lower();
 
+  getActionDefinitionsBuilder({G_PEXT, G_PDEP}).lower();
+
   getActionDefinitionsBuilder({G_FLDEXP, G_STRICT_FLDEXP})
       .legalForCartesianProduct(allFloatScalarsAndVectors,
                                 allIntScalarsAndVectors);
