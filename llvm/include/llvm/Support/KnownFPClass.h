@@ -163,7 +163,7 @@ public:
   FPClassTest getKnownFPClasses() const { return toFPClassTest(KnownFPMask); }
 
   /// std::nullopt if the sign bit is unknown, true if the sign bit is
-  /// definitely set or false if the sign bit is definitely unset.
+  /// definitely set, or false if the sign bit is definitely unset.
   /// By convention, returns false for kfcNone/poison.
   std::optional<bool> getSignBit() const {
     if (KnownFPMask == FPClassMask::kfcNone)
@@ -208,16 +208,16 @@ public:
 
   bool isUnknown() const { return KnownFPMask == FPClassMask::kfcAllFlags; }
 
-  /// Return true if it's known this can never be a nan.
+  /// Return true if it's known this can never be a NaN.
   bool isKnownNeverNaN() const { return isKnownNever(fcNan); }
 
-  /// Return true if it's known this must always be a nan.
+  /// Return true if it's known this must always be a NaN.
   bool isKnownAlwaysNaN() const { return isKnownAlways(fcNan); }
 
   /// Return true if it's known this can never be an infinity.
   bool isKnownNeverInfinity() const { return isKnownNever(fcInf); }
 
-  /// Return true if it's known this can never be an infinity or nan
+  /// Return true if it's known this can never be an infinity or NaN.
   bool isKnownNeverInfOrNaN() const { return isKnownNever(fcInf | fcNan); }
 
   /// Return true if it's known this can never be +infinity.
@@ -287,7 +287,7 @@ public:
     return isKnownNever(fcNegative) && isKnownNeverLogicalPosZero(Mode);
   }
 
-  /// Return true if it's know this can never be a negative value or a logical
+  /// Return true if it's known this can never be a negative value or a logical
   /// 0.
   ///
   ///      NaN --> true
@@ -548,7 +548,7 @@ public:
   LLVM_ABI static KnownFPClass
   atan2(const KnownFPClass &LHS, const KnownFPClass &RHS, DenormalMode Mode);
 
-  /// Return true if the sign bit must be 0, ignoring the sign of nans.
+  /// Return true if the sign bit must be 0, ignoring the sign of NaNs.
   bool signBitIsZeroOrNaN() const { return isKnownNever(fcNegative); }
 
   /// Assume the sign bit is zero.
@@ -600,7 +600,7 @@ public:
   }
 
   // Propagate knowledge that a non-NaN source implies the result can also not
-  // be a NaN. For unconstrained operations, signaling nans are not guaranteed
+  // be a NaN. For unconstrained operations, signaling NaNs are not guaranteed
   // to be quieted but cannot be introduced.
   void propagateNonNaN(const KnownFPClass &Src) {
     propagateNonSNaN(Src);
@@ -691,4 +691,4 @@ inline KnownFPClass operator|(const KnownFPClass &LHS, KnownFPClass &&RHS) {
 
 } // namespace llvm
 
-#endif
+#endif // LLVM_SUPPORT_KNOWNFPCLASS_H

@@ -77,8 +77,9 @@ struct FIRToLLVMPassOptions {
 
   // Name of the function to call when freeing CUDA Fortran descriptors
   // allocated with cudaDescriptorAllocFunction during FIR-to-LLVM lowering.
-  // Must have the same signature as CUFFreeDescriptor. Empty defaults to
-  // CUFFreeDescriptor.
+  // Must have the same signature as CUFFreeDescriptor and, like it, keep a
+  // descriptor freed during a stream capture until the captured graphs are
+  // destroyed. Empty defaults to CUFFreeDescriptor.
   std::string cudaDescriptorFreeFunction;
 
   // Specify the calculation method for complex number division used by the

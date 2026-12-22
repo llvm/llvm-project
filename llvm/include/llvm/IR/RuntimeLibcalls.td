@@ -2835,14 +2835,29 @@ def __unorddf2 : RuntimeLibcallImpl<UO_F64>;
 def __unordtf2 : RuntimeLibcallImpl<UO_F128>;
 def __gcc_qunord : RuntimeLibcallImpl<UO_PPCF128>;
 
+// Clear cache
+def __clear_cache : RuntimeLibcallImpl<CLEAR_CACHE>;
+} // End defset CompilerRtLibgccImpls
+
 // Atomic '__sync_*' libcalls.
 foreach lc = LibCalls__sync in {
   def __#!tolower(!cast<string>(lc)) : RuntimeLibcallImpl<lc>;
 }
 
-// Clear cache
-def __clear_cache : RuntimeLibcallImpl<CLEAR_CACHE>;
-} // End defset CompilerRtLibgccImpls
+class SyncImpls<list<string> ops, list<int> sizes> {
+  list<RuntimeLibcallImpl> Impls =
+    !foldl([]<RuntimeLibcallImpl>, ops, acc, op,
+           !listconcat(acc, !foreach(size, sizes,
+             !cast<RuntimeLibcallImpl>("__sync_"#op#"_"#size))));
+}
+
+defvar SyncFetchOps = ["fetch_and_add", "fetch_and_sub", "fetch_and_and",
+                       "fetch_and_or", "fetch_and_xor", "fetch_and_nand"];
+defvar SyncMinMaxOps = ["fetch_and_max", "fetch_and_min", "fetch_and_umax",
+                        "fetch_and_umin"];
+defvar SyncLibgccOps = !listconcat(SyncFetchOps, ["val_compare_and_swap",
+                                                  "lock_test_and_set"]);
+defvar SyncOps = !listconcat(SyncLibgccOps, SyncMinMaxOps);
 
 // libatomic
 //--------------------------------------------------------------------
@@ -3543,9 +3558,12 @@ foreach Ver = [ 8, 9 ] in {
 }
 
 foreach TypeStr = [ "store", "load" ] in {
-  foreach EndingStr = [ "_noabort", "" ] in {
-    def ASAN_REPORT_#!toupper(TypeStr#"_n"#EndingStr)
-        : NoUnwindLibcall<Void, [SizeT, SizeT]>;
+  foreach ExpStr = [ "exp_", "" ] in {
+    foreach EndingStr = [ "_noabort", "" ] in {
+      def ASAN_REPORT_#!toupper(ExpStr#TypeStr#"_n"#EndingStr)
+          : NoUnwindLibcall<Void, !if(!empty(ExpStr), [SizeT, SizeT],
+                                      [SizeT, SizeT, UInt32])>;
+    }
   }
 }
 
@@ -3565,10 +3583,15 @@ defset list<RuntimeLibcallImpl> AsanImpls = {
   def __asan_handle_no_return : RuntimeLibcallImpl<ASAN_HANDLE_NO_RETURN>;
 
   foreach TypeStr = [ "store", "load" ] in {
-    foreach EndingStr = [ "_noabort", "" ] in {
-      def __asan_report_#TypeStr#"_n"#EndingStr
-          : RuntimeLibcallImpl<!cast<RuntimeLibcall>(
-                "ASAN_REPORT_"#!toupper(TypeStr#"_n"#EndingStr))>;
+    foreach ExpStr = [ "exp_", "" ] in {
+      foreach EndingStr = [ "_noabort", "" ] in {
+        // The runtime does not provide the exp variants of the noabort
+        // reports.
+        if !or(!empty(ExpStr), !empty(EndingStr)) then
+          def __asan_report_#ExpStr#TypeStr#"_n"#EndingStr
+              : RuntimeLibcallImpl<!cast<RuntimeLibcall>(
+                    "ASAN_REPORT_"#!toupper(ExpStr#TypeStr#"_n"#EndingStr))>;
+      }
     }
   }
 }
@@ -4501,6 +4524,13 @@ def ARMCompilerRt : LibcallLibrary<"compiler-rt",
                                       OSVersionAtLeast<5, 0>))>>),
   isARMOrThumb>;
 
+// FIXME: compiler-rt only provides the 4 and 8 byte fetch operations, for
+// ARMv6K and later on any OS. libgcc only provides these on Linux and FreeBSD,
+// without the min and max operations.
+def ARMSync : LibcallLibrary<"compiler-rt",
+  (add __sync_synchronize, SyncImpls<SyncOps, [1, 2, 4, 8]>.Impls),
+  isARMOrThumb>;
+
 // The l-suffixed libm functions are fp128 only when long double is.
 def ARMLibm : LibcallLibrary<"libm",
   (add LibcallImpls<(add frexpl, ldexpl, sincosl, exp10l), isLongDoubleF128>),
@@ -5062,6 +5092,13 @@ def isRISCV64 : RuntimeLibcallAvailability<(all_of IsRISCV64)>;
 
 def RISCVLibc : LibcallLibrary<"libc", (add __riscv_flush_icache), isRISCV>;
 
+// FIXME: libgcc only provides the 1 and 2 byte operations, without
+// __sync_lock_test_and_set. The user provides the rest with +forced-atomics.
+def RISCVSync : LibcallLibrary<"compiler-rt",
+  (add SyncImpls<SyncOps, [1, 2, 4]>.Impls,
+       LibcallImpls<(add SyncImpls<SyncOps, [8]>.Impls), isRISCV64>),
+  isRISCV>;
+
 def RISCVSystemLibrary
     : SystemRuntimeLibrary<isRISCV,
                            ["compiler-rt", "libatomic", "llvm-client-runtime",
@@ -5433,6 +5470,23 @@ def isDefaultLibcallArch : RuntimeLibcallAvailability<
   (any_of IsMIPS, IsLoongArch, IsVE, IsBPF, IsArchCSKY, IsArchArc, IsArchM68k,
           IsArchXtensa, (all_of IsSystemZ, (not IsOSzOS)))>;
 
+// FIXME: libgcc does not provide the min and max operations, or the 8 byte
+// operations on 32-bit targets. The user provides them with +forced-atomics.
+def MIPSSync : LibcallLibrary<"compiler-rt",
+  (add __sync_synchronize, SyncImpls<SyncOps, [1, 2, 4, 8]>.Impls),
+  RuntimeLibcallAvailability<(all_of IsMIPS)>>;
+
+def CSKYSync : LibcallLibrary<"compiler-rt",
+  (add __sync_synchronize,
+       LibcallImpls<(add SyncImpls<SyncLibgccOps, [1, 2, 4]>.Impls),
+                    isOSLinux>),
+  RuntimeLibcallAvailability<(all_of IsArchCSKY)>>;
+
+// FIXME: libgcc only provides these on Linux, without the min and max
+// operations.
+def M68kSync : LibcallLibrary<"compiler-rt",
+  (add SyncImpls<SyncOps, [1, 2, 4]>.Impls),
+  RuntimeLibcallAvailability<(all_of IsArchM68k)>>;
 
 def LegacyDefaultSystemLibrary
     : SystemRuntimeLibrary<isDefaultLibcallArch,

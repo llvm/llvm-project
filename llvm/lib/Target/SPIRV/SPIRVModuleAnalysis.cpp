@@ -1742,9 +1742,9 @@ static void AddDotProductRequirements(const MachineInstr &MI,
     SPIRVTypeInst ScalarTypeDef =
         MRI.getVRegDef(TypeDef->getOperand(1).getReg());
     assert(ScalarTypeDef->getOpcode() == SPIRV::OpTypeInt);
-    if (ScalarTypeDef->getOperand(1).getImm() == 8) {
-      assert(TypeDef->getOperand(2).getImm() == 4 &&
-             "Dot operand of 8-bit integer type requires 4 components");
+    if (ScalarTypeDef->getOperand(1).getImm() == 8 &&
+        TypeDef->getOpcode() == SPIRV::OpTypeVector &&
+        TypeDef->getOperand(2).getImm() == 4) {
       Reqs.addCapability(SPIRV::Capability::DotProductInput4x8Bit);
     } else {
       Reqs.addCapability(SPIRV::Capability::DotProductInputAll);
@@ -1881,6 +1881,13 @@ void addInstrRequirements(const MachineInstr &MI,
       } else {
         Reqs.addCapability(SPIRV::Capability::Float16);
       }
+    } else if (BitWidth == 8) {
+      if (!ST.canUseExtension(SPIRV::Extension::SPV_EXT_float8))
+        reportFatalUsageError("OpTypeFloat type with an 8-bit encoding "
+                              "requires the following SPIR-V extension: "
+                              "SPV_EXT_float8");
+      Reqs.addExtension(SPIRV::Extension::SPV_EXT_float8);
+      Reqs.addCapability(SPIRV::Capability::Float8EXT);
     }
     break;
   }
