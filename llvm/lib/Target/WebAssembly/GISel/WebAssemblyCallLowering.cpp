@@ -453,8 +453,9 @@ bool WebAssemblyCallLowering::lowerCall(MachineIRBuilder &MIRBuilder,
 
   // In PIC mode, calls to non-DSO-local functions go through the GOT which
   // isn't supported here yet.
-  if (Info.Callee.isGlobal() && TLI.isPositionIndependent() &&
-      !TLI.getTargetMachine().shouldAssumeDSOLocal(Info.Callee.getGlobal()))
+  if (Info.Callee.isGlobal() &&
+      WebAssembly::isCalledViaGOT(Info.Callee.getGlobal(),
+                                  TLI.getTargetMachine()))
     return false;
 
   CallInst = MIRBuilder.buildInstrNoInsert(WebAssembly::CALL);

@@ -851,7 +851,7 @@ bool WebAssemblyFastISel::selectCall(const Instruction *I) {
 
   // In PIC mode, calls to non-DSO-local functions go through the GOT, which
   // isn't supported here.
-  if (IsDirect && TLI.isPositionIndependent() && !TM.shouldAssumeDSOLocal(Func))
+  if (IsDirect && WebAssembly::isCalledViaGOT(Func, TM))
     return false;
 
   FunctionType *FuncTy = Call->getFunctionType();

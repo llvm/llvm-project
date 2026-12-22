@@ -5,6 +5,9 @@ target triple = "wasm32-unknown-emscripten"
 declare i32 @foo()
 declare i32 @bar()
 declare hidden i32 @hidden_function()
+declare i32 @import_module_and_name() "wasm-import-module"="mod" "wasm-import-name"="name"
+declare i32 @import_module_only() "wasm-import-module"="mod"
+declare i32 @import_name_only() "wasm-import-name"="name"
 
 @indirect_func = hidden global ptr @foo
 @alias_func = hidden alias i32 (), ptr @local_function
@@ -80,6 +83,35 @@ define i32 @tail_call_non_local() {
 ; CHECK-NEXT: global.get $push[[L0:[0-9]+]]=, foo@GOT{{$}}
 ; CHECK-NEXT: return_call_indirect __indirect_function_table, () -> (i32), $pop[[L0]]{{$}}
   %call = tail call i32 @foo()
+  ret i32 %call
+}
+
+; Functions with an explicit import module and/or import name are provided by
+; the host under that module/name rather than by the dynamic linker, so they
+; cannot be resolved through the GOT. They are called directly, which also
+; keeps the import that carries the module and name.
+define void @call_explicit_import() {
+; CHECK-LABEL: call_explicit_import:
+; CHECK: .functype call_explicit_import () -> ()
+; CHECK-NEXT: call $push[[L0:[0-9]+]]=, import_module_and_name{{$}}
+; CHECK-NEXT: drop $pop[[L0]]{{$}}
+; CHECK-NEXT: call $push[[L1:[0-9]+]]=, import_module_only{{$}}
+; CHECK-NEXT: drop $pop[[L1]]{{$}}
+; CHECK-NEXT: call $push[[L2:[0-9]+]]=, import_name_only{{$}}
+; CHECK-NEXT: drop $pop[[L2]]{{$}}
+; CHECK-NEXT: return{{$}}
+  %a = call i32 @import_module_and_name()
+  %b = call i32 @import_module_only()
+  %c = call i32 @import_name_only()
+  ret void
+}
+
+define i32 @tail_call_explicit_import() {
+; CHECK-LABEL: tail_call_explicit_import:
+; CHECK: .functype tail_call_explicit_import () -> (i32)
+; FastISel does not emit tail calls, so this is either "return_call" or "call".
+; CHECK-NEXT: call {{.*}}import_module_and_name{{$}}
+  %call = tail call i32 @import_module_and_name()
   ret i32 %call
 }
 

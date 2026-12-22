@@ -1516,8 +1516,7 @@ WebAssemblyTargetLowering::LowerCall(CallLoweringInfo &CLI,
   if (Callee->getOpcode() == ISD::GlobalAddress) {
     GlobalAddressSDNode *GA = cast<GlobalAddressSDNode>(Callee);
     const GlobalValue *GV = GA->getGlobal();
-    if (isPositionIndependent() &&
-        !getTargetMachine().shouldAssumeDSOLocal(GV)) {
+    if (WebAssembly::isCalledViaGOT(GV, getTargetMachine())) {
       // In PIC mode, functions that are not known to be DSO-local are called
       // via the GOT.
       Callee = LowerGlobalAddress(Callee, DAG);
