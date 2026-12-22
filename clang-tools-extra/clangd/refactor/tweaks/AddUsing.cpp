@@ -320,6 +320,7 @@ struct ExtractedQualifiedRef {
   // Closed token range [QualifierBegin, NameToken].
   SourceRange SpelledNameRange;
   SourceLocation MustInsertAfterLoc;
+  const IdentifierInfo *Ident = nullptr;
 };
 
 std::optional<ExtractedQualifiedRef>
@@ -331,7 +332,7 @@ extractFromDeclRefExpr(const DeclRefExpr *D) {
     return std::nullopt;
   return ExtractedQualifiedRef{
       Qual, SourceRange(Qual.getBeginLoc(), D->getLocation()),
-      D->getDecl()->getBeginLoc()};
+      D->getDecl()->getBeginLoc(), D->getDecl()->getIdentifier()};
 }
 
 std::optional<ExtractedQualifiedRef> extractFromTypeLoc(TypeLoc T) {
@@ -343,19 +344,23 @@ std::optional<ExtractedQualifiedRef> extractFromTypeLoc(TypeLoc T) {
     if (!Qual || NameLoc.isInvalid())
       return std::nullopt;
     SourceLocation MustInsertAfter;
+    IdentifierInfo *Ident = nullptr;
     if (auto *TD = TL.getTypePtr()->getTemplateName().getAsTemplateDecl(
-            /*IgnoreDeduced=*/true))
+            /*IgnoreDeduced=*/true)) {
       MustInsertAfter = TD->getBeginLoc();
+      Ident = TD->getIdentifier();
+    }
     return ExtractedQualifiedRef{Qual, SourceRange(Qual.getBeginLoc(), NameLoc),
-                                 MustInsertAfter};
+                                 MustInsertAfter, Ident};
   };
   auto FromDeclLoc = [](auto TL) -> std::optional<ExtractedQualifiedRef> {
     NestedNameSpecifierLoc Qual = TL.getQualifierLoc();
+    IdentifierInfo *Ident = TL.getDecl()->getIdentifier();
     SourceLocation NameLoc = TL.getNameLoc();
     if (!Qual || NameLoc.isInvalid())
       return std::nullopt;
     return ExtractedQualifiedRef{Qual, SourceRange(Qual.getBeginLoc(), NameLoc),
-                                 TL.getDecl()->getBeginLoc()};
+                                 TL.getDecl()->getBeginLoc(), Ident};
   };
 
   switch (T.getTypeLocClass()) {
@@ -507,11 +512,11 @@ public:
 
   bool VisitOverloadExpr(OverloadExpr *OE) {
     if (OE->getName().getAsIdentifierInfo() && OE->getQualifierLoc()) {
-      maybeRewrite(
-          ExtractedQualifiedRef{OE->getQualifierLoc(),
-                                SourceRange(OE->getQualifierLoc().getBeginLoc(),
-                                            OE->getNameInfo().getLoc()),
-                                SourceLocation()});
+      maybeRewrite(ExtractedQualifiedRef{
+          OE->getQualifierLoc(),
+          SourceRange(OE->getQualifierLoc().getBeginLoc(),
+                      OE->getNameInfo().getLoc()),
+          SourceLocation(), OE->getName().getAsIdentifierInfo()});
     }
     return !Err;
   }
@@ -633,15 +638,16 @@ private:
                                 Ref.Qualifier.getEndLoc()))
       return;
 
-    auto SpelledTokens =
-        TB.spelledForExpanded(TB.expandedTokens(Ref.SpelledNameRange));
-    if (!SpelledTokens || SpelledTokens->empty())
+    // Skip references to other declarations in the target namespace.
+    if (Ref.Ident && Ref.Ident != TargetIdent)
       return;
 
-    SourceLocation SpelledBegin = SpelledTokens->front().location();
-    SourceLocation SpelledNameLoc = SpelledTokens->back().location();
-    if (SM.getFileID(SpelledBegin) != SM.getMainFileID() ||
-        SM.getFileID(SpelledNameLoc) != SM.getMainFileID())
+    SourceLocation BeginSpelling =
+        SM.getSpellingLoc(Ref.SpelledNameRange.getBegin());
+    SourceLocation EndSpelling =
+        SM.getSpellingLoc(Ref.SpelledNameRange.getEnd());
+    if (SM.getFileID(BeginSpelling) != SM.getMainFileID() ||
+        SM.getFileID(EndSpelling) != SM.getMainFileID())
       return;
 
     // Leading specifiers/return types written before `Qual::` of an out-of-line
@@ -650,14 +656,23 @@ private:
     const DeclContext *LookupDC = CurrentSemanticDC;
     if (OutOfLineDecl &&
         SM.isBeforeInTranslationUnit(
-            SpelledBegin, OutOfLineDecl->getQualifierLoc().getBeginLoc()))
+            BeginSpelling, OutOfLineDecl->getQualifierLoc().getBeginLoc()))
       LookupDC = OutOfLineDecl->getLexicalDeclContext();
     if (!LookupDC || !InsertionPoint.EffectiveContext->Encloses(LookupDC))
       return;
 
     if (InsertionPoint.EffectiveLoc.isValid() &&
-        SM.isBeforeInTranslationUnit(SpelledBegin, InsertionPoint.EffectiveLoc))
+        SM.isBeforeInTranslationUnit(BeginSpelling,
+                                     InsertionPoint.EffectiveLoc))
       return;
+
+    auto SpelledTokens =
+        TB.spelledForExpanded(TB.expandedTokens(Ref.SpelledNameRange));
+    if (!SpelledTokens || SpelledTokens->empty())
+      return;
+
+    SourceLocation SpelledBegin = SpelledTokens->front().location();
+    SourceLocation SpelledNameLoc = SpelledTokens->back().location();
 
     if (SpelledTokens->back().text(SM) != TargetName)
       return;
