@@ -3407,6 +3407,9 @@ SymbolFileNativePDB::GetContextForType(TypeIndex ti) {
   TpiStream &tpi = m_index->tpi();
   CVType type = tpi.getType(ti);
 
+  if (tag.asTag().isScoped())
+    return {{tag.contextKind(), ConstString(parsed_name->basename)}};
+
   std::vector<CompilerContext> ctx;
   std::optional<TypeIndex> parent;
 
