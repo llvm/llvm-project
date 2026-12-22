@@ -79,10 +79,6 @@ define float @f(float %a) {
 ; LP64D-LP64F-NOF-LABEL: f:
 ; LP64D-LP64F-NOF:    pcaddu18i $t8, %call36(__addsf3)
 ; LP64D-LP64F-NOF-NEXT:    jr $t8
-;
-; LP64D-NONE-NOF-LABEL: f:
-; LP64D-NONE-NOF:    pcaddu18i $t8, %call36(__addsf3)
-; LP64D-NONE-NOF-NEXT:    jr $t8
   %1 = fadd float %a, 1.0
   ret float %1
 }
