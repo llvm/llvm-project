@@ -242,13 +242,14 @@ func.func @foreach_dense(%t: tensor<2x3xi64>, %init: i64) -> i64 {
 }>
 
 // CHECK-LABEL: func.func @foreach_yield_block_arg(
-// CHECK-SAME:    %[[T:.*]]: tensor<2x3xi64, #{{.*}}>
-// CHECK-SAME:    %[[INIT:.*]]: i64)
-// CHECK:         scf.for
-// CHECK:           %[[VAL:.*]] = memref.load
-// CHECK:           scf.yield %[[VAL]] : i64
-// CHECK:         scf.yield
-// CHECK:         return
+// CHECK-SAME:    %[[T:.*]]: tensor<2x3xi64, #{{.*}}>, %[[INIT:.*]]: i64) -> i64
+// CHECK:         %[[VALUES:.*]] = sparse_tensor.values %[[T]]
+// CHECK:         %[[R:.*]] = scf.for {{.*}} iter_args(%{{.*}} = %[[INIT]]) -> (i64) {
+// CHECK:           scf.for %[[J:[a-zA-Z0-9_]+]] = {{.*}} -> (i64) {
+// CHECK:             %[[VAL:.*]] = memref.load %[[VALUES]][%[[J]]] : memref<?xi64>
+// CHECK:             scf.yield %[[VAL]] : i64
+// CHECK:           scf.yield
+// CHECK:         return %[[R]] : i64
 func.func @foreach_yield_block_arg(%t: tensor<2x3xi64, #CSR>, %init: i64) -> i64 {
   %r = sparse_tensor.foreach in %t init(%init)
       : tensor<2x3xi64, #CSR>, i64 -> i64 do {
