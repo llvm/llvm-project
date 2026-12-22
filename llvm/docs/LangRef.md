@@ -22478,8 +22478,10 @@ type and first argument.
 
 The intrinsic converts the native LLVM floating-point value to the arbitrary FP
 format specified by `interpretation`, applying the requested rounding mode and
-saturation behavior. This intrinsic is assumed to execute in the default
-{ref}`floating-point environment <floatenv>` *except* for the rounding mode.
+saturation behavior. This intrinsic does not depend on the
+{ref}`floating-point environment <floatenv>`. Subnormal inputs are not treated as
+zero and subnormal results are not flushed, regardless of
+{ref}`denormal_fpenv <denormal_fpenv>`.
 The conversion is performed in two steps: first, the value is
 rounded according to the specified rounding mode to fit the target format's precision;
 then, if the rounded result exceeds the target format's representable range, saturation
@@ -22558,7 +22560,10 @@ overloaded on both its return type and first argument.
 
 The intrinsic interprets the integer value as arbitrary FP bits according to
 `interpretation`, then converts to the native LLVM floating-point result type.
-This intrinsic is assumed to execute in the default {ref}`floating-point environment <floatenv>`.
+This intrinsic does not depend on the
+{ref}`floating-point environment <floatenv>`. Subnormal inputs are not treated as
+zero and subnormal results are not flushed, regardless of
+{ref}`denormal_fpenv <denormal_fpenv>`.
 
 Conversions from arbitrary FP formats to native LLVM floating-point types are
 widening conversions (e.g., FP8 to FP16 or FP32), which are exact and require no rounding.
