@@ -423,9 +423,9 @@ AMDGPULowerVGPREncoding::handleCoissue(MachineBasicBlock::instr_iterator I) {
            Opc == AMDGPU::S_DELAY_ALU;
   };
 
-  // Skip meta instructions such as DBG_VALUE, which are not issued.
   for (auto Prev = I; Prev != MBB->instr_begin();) {
     --Prev;
+    // Skip meta instructions such as DBG_VALUE, which are not issued.
     if (Prev->isMetaInstruction())
       continue;
     if (!isProgramStateInstr(&*Prev))
