@@ -699,6 +699,7 @@ if have_ld_plugin_support(config.ld_bfd_executable, "GNU ld"):
 if have_ld_plugin_support(config.gold_executable, "GNU gold"):
     config.available_features.add("gold_linker")
 
+
 def have_ld64_plugin_support():
     if not os.path.exists(
         os.path.join(config.llvm_shlib_dir, "libLTO" + config.llvm_shlib_ext)
@@ -819,6 +820,10 @@ if (
     and not re.match(r".*-zos.*", config.target_triple)
 ):
     config.available_features.add("debug_frame")
+
+# llvm-dwarfdump and llvm-objdump can't read DWARF from z/OS GOFF objects yet.
+if re.match(r".*-zos.*", config.target_triple):
+    config.available_features.add("padded-dwarf-in-goff")
 
 if config.enable_backtrace:
     config.available_features.add("backtrace")

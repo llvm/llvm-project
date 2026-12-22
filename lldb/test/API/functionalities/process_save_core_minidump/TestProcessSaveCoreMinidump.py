@@ -400,6 +400,29 @@ class ProcessSaveCoreMinidumpTestCase(TestBase):
 
     @requireMinidumpSave
     @skipUnlessPlatform(["linux"])
+    def test_save_linux_minidump_breakpoint_stop(self):
+        """Test that a minidump saved at a breakpoint records SIGTRAP, not the
+        breakpoint site ID."""
+        self.build()
+        target, process, thread, _ = lldbutil.run_to_name_breakpoint(self, "main")
+        core = self.getBuildArtifact("core.breakpoint.dmp")
+        options = lldb.SBSaveCoreOptions()
+        options.SetOutputFile(lldb.SBFileSpec(core))
+        options.SetPluginName("minidump")
+        options.SetStyle(lldb.eSaveCoreStackOnly)
+        self.assertSuccess(process.SaveCore(options))
+
+        core_target = self.dbg.CreateTarget(None)
+        core_process = core_target.LoadCore(core)
+        self.assertTrue(core_process, PROCESS_IS_VALID)
+        core_thread = core_process.GetThreadByID(thread.GetThreadID())
+        self.assertStopReason(core_thread.GetStopReason(), lldb.eStopReasonSignal)
+        sigtrap = core_process.GetUnixSignals().GetSignalNumberFromName("SIGTRAP")
+        self.assertEqual(core_thread.GetStopReasonDataAtIndex(0), sigtrap)
+        self.assertIn("breakpoint 1.1", core_thread.GetStopDescription(256))
+
+    @requireMinidumpSave
+    @skipUnlessPlatform(["linux"])
     def test_save_linux_minidump_one_region(self):
         """Test that we can save a Linux mini dump with one region in sbsavecore regions"""
 

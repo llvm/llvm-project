@@ -423,8 +423,9 @@ func.func @image_load() -> () {
 //===----------------------------------------------------------------------===//
 
 func.func @simple_store(%arg0 : f32) -> () {
+  // CHECK: %[[VAR:.*]] = spirv.Variable
   %0 = spirv.Variable : !spirv.ptr<f32, Function>
-  // CHECK: spirv.Store  "Function" %0, %arg0 : f32
+  // CHECK: spirv.Store  "Function" %[[VAR]], %arg0 : f32
   spirv.Store  "Function" %0, %arg0 : f32
   return
 }
@@ -440,24 +441,27 @@ func.func @untyped_store(%arg0 : !spirv.untyped_ptr<Workgroup>, %arg1 : f32) -> 
 
 // CHECK-LABEL: @volatile_store
 func.func @volatile_store(%arg0 : f32) -> () {
+  // CHECK: %[[VAR:.*]] = spirv.Variable
   %0 = spirv.Variable : !spirv.ptr<f32, Function>
-  // CHECK: spirv.Store  "Function" %0, %arg0 ["Volatile"] : f32
+  // CHECK: spirv.Store  "Function" %[[VAR]], %arg0 ["Volatile"] : f32
   spirv.Store  "Function" %0, %arg0 ["Volatile"] : f32
   return
 }
 
 // CHECK-LABEL: @aligned_store
 func.func @aligned_store(%arg0 : f32) -> () {
+  // CHECK: %[[VAR:.*]] = spirv.Variable
   %0 = spirv.Variable : !spirv.ptr<f32, Function>
-  // CHECK: spirv.Store  "Function" %0, %arg0 ["Aligned", 4] : f32
+  // CHECK: spirv.Store  "Function" %[[VAR]], %arg0 ["Aligned", 4] : f32
   spirv.Store  "Function" %0, %arg0 ["Aligned", 4] : f32
   return
 }
 
 // CHECK-LABEL: @make_pointer_available_store
 func.func @make_pointer_available_store(%arg0 : f32) -> () {
+  // CHECK: %[[VAR:.*]] = spirv.Variable
   %0 = spirv.Variable : !spirv.ptr<f32, Function>
-  // CHECK: spirv.Store  "Function" %0, %arg0 ["MakePointerAvailable|NonPrivatePointer"] : f32
+  // CHECK: spirv.Store  "Function" %[[VAR]], %arg0 ["MakePointerAvailable|NonPrivatePointer"] : f32
   spirv.Store  "Function" %0, %arg0 ["MakePointerAvailable|NonPrivatePointer"] : f32
   return
 }
@@ -621,8 +625,9 @@ spirv.module Logical GLSL450 {
   spirv.SpecConstant @sc = 42 : i32
   // CHECK-LABEL: @variable_init_spec_constant
   spirv.func @variable_init_spec_constant() -> () "None" {
+    // CHECK: %[[SC:.*]] = spirv.mlir.referenceof @sc
     %0 = spirv.mlir.referenceof @sc : i32
-    // CHECK: spirv.Variable init(%0) : !spirv.ptr<i32, Function>
+    // CHECK: spirv.Variable init(%[[SC]]) : !spirv.ptr<i32, Function>
     %1 = spirv.Variable init(%0) : !spirv.ptr<i32, Function>
     spirv.Return
   }
@@ -930,6 +935,43 @@ func.func @ptr_not_equal_type_mismatch(%arg0: !spirv.ptr<f32, CrossWorkgroup>, %
   // expected-error @+1 {{failed to verify that all of {operand1, operand2} have same type}}
   %0 = "spirv.PtrNotEqual"(%arg0, %arg1) : (!spirv.ptr<f32, CrossWorkgroup>, !spirv.ptr<i32, CrossWorkgroup>) -> i1
   return %0 : i1
+}
+
+// -----
+
+//===----------------------------------------------------------------------===//
+// spirv.PtrDiff
+//===----------------------------------------------------------------------===//
+
+// CHECK-LABEL: func @ptr_diff
+func.func @ptr_diff(%arg0: !spirv.ptr<f32, CrossWorkgroup>, %arg1: !spirv.ptr<f32, CrossWorkgroup>) -> i32 {
+  // CHECK: spirv.PtrDiff %{{.*}}, %{{.*}} : !spirv.ptr<f32, CrossWorkgroup> -> i32
+  %0 = spirv.PtrDiff %arg0, %arg1 : !spirv.ptr<f32, CrossWorkgroup> -> i32
+  return %0 : i32
+}
+
+// -----
+
+func.func @ptr_diff_type_mismatch(%arg0: !spirv.ptr<f32, CrossWorkgroup>, %arg1: !spirv.ptr<i32, CrossWorkgroup>) -> i64 {
+  // expected-error @+1 {{failed to verify that all of {operand1, operand2} have same type}}
+  %0 = "spirv.PtrDiff"(%arg0, %arg1) : (!spirv.ptr<f32, CrossWorkgroup>, !spirv.ptr<i32, CrossWorkgroup>) -> i64
+  return %0 : i64
+}
+
+// -----
+
+func.func @ptr_diff_non_ptr(%arg0: i64, %arg1: i64) -> i64 {
+  // expected-error @+1 {{operand #0 must be any SPIR-V pointer type}}
+  %0 = "spirv.PtrDiff"(%arg0, %arg1) : (i64, i64) -> i64
+  return %0 : i64
+}
+
+// -----
+
+func.func @ptr_diff_non_integer(%arg0: !spirv.ptr<f32, CrossWorkgroup>, %arg1: !spirv.ptr<f32, CrossWorkgroup>) -> f32 {
+  // expected-error @+1 {{result #0 must be 8/16/32/64-bit integer}}
+  %0 = "spirv.PtrDiff"(%arg0, %arg1) : (!spirv.ptr<f32, CrossWorkgroup>, !spirv.ptr<f32, CrossWorkgroup>) -> f32
+  return %0 : f32
 }
 
 // -----

@@ -210,8 +210,9 @@ public:
 
   mlir::Value VisitAddrLabelExpr(const AddrLabelExpr *e) {
     auto func = cast<cir::FuncOp>(cgf.curFn);
-    cir::BlockAddrInfoAttr blockInfoAttr = cir::BlockAddrInfoAttr::get(
-        &cgf.getMLIRContext(), func.getSymName(), e->getLabel()->getName());
+    auto blockInfoAttr =
+        cir::BlockAddrInfoAttr::get(&cgf.getMLIRContext(), func.getSymName(),
+                                    cgf.getLabelAttr(e->getLabel()));
     // GotoSolver collects this cir.block_address op after FlattenCFG to keep
     // the label and wire it as an indirect-branch successor.
     return cir::BlockAddressOp::create(builder, cgf.getLoc(e->getSourceRange()),
@@ -667,7 +668,7 @@ public:
         auto xchg = cir::AtomicXchgOp::create(
             builder, loc, intAddr.getPointer(), one,
             cir::MemOrder::SequentiallyConsistent, cir::SyncScopeKind::System,
-            builder.getI64IntegerAttr(intAddr.getAlignment().getQuantity()),
+            builder.getAlignmentAttr(intAddr.getAlignment()),
             lv.isVolatileQualified());
         return builder.createCast(cir::CastKind::int_to_bool, xchg.getResult(),
                                   builder.getBoolTy());
@@ -698,7 +699,7 @@ public:
         auto rmw = cir::AtomicFetchOp::create(
             builder, loc, lv.getPointer(), one, kind,
             cir::MemOrder::SequentiallyConsistent, cir::SyncScopeKind::System,
-            builder.getI64IntegerAttr(lv.getAlignment().getQuantity()),
+            builder.getAlignmentAttr(lv.getAlignment()),
             lv.isVolatileQualified(), /*fetch_first=*/true);
         mlir::Value oldVal = rmw->getResult(0);
         // Prefix returns new value; postfix returns old value.
@@ -720,7 +721,7 @@ public:
           auto rmw = cir::AtomicFetchOp::create(
               builder, loc, lv.getPointer(), amt, kind,
               cir::MemOrder::SequentiallyConsistent, cir::SyncScopeKind::System,
-              builder.getI64IntegerAttr(lv.getAlignment().getQuantity()),
+              builder.getAlignmentAttr(lv.getAlignment()),
               lv.isVolatileQualified(), /*fetch_first=*/true);
           mlir::Value oldVal = rmw->getResult(0);
           if (isPre)
@@ -3328,16 +3329,15 @@ mlir::Value ScalarExprEmitter::VisitRealImag(const UnaryOperator *e,
     // Note that we have to ask `e` because `op` might be an l-value that
     // this won't work for, e.g. an Obj-C property
     mlir::Value complex = cgf.emitComplexExpr(op);
+    mlir::Value value = e->getOpcode() == clang::UO_Real
+                            ? builder.createComplexReal(loc, complex)
+                            : builder.createComplexImag(loc, complex);
     if (e->isGLValue() && !promotionTy.isNull()) {
-      promotionTy = promotionTy->isAnyComplexType()
-                        ? promotionTy
-                        : cgf.getContext().getComplexType(promotionTy);
-      complex = cgf.emitPromotedValue(complex, promotionTy);
+      if (const auto *complexTy = promotionTy->getAs<ComplexType>())
+        promotionTy = complexTy->getElementType();
+      value = emitPromotedValue(value, promotionTy);
     }
-
-    return e->getOpcode() == clang::UO_Real
-               ? builder.createComplexReal(loc, complex)
-               : builder.createComplexImag(loc, complex);
+    return value;
   }
 
   if (e->getOpcode() == UO_Real) {

@@ -19,3 +19,53 @@ cir.func @bad_block_func() -> () {
     cir.label "label"
     cir.return
 }
+
+// -----
+
+!void = !cir.void
+!s32i = !cir.int<s, 32>
+
+// expected-error@+1 {{expects an existing label target in the referenced function}}
+cir.func @bad_const_block_addr_diff() -> () {
+    %0 = cir.const #cir.block_addr_diff<@bad_const_block_addr_diff, "label", "missing"> : !s32i
+    cir.br ^bb1
+  ^bb1:
+    cir.label "label"
+    cir.return
+}
+
+// -----
+
+!void = !cir.void
+
+// expected-error@+1 {{expects an existing label target in the referenced function}}
+cir.global "private" internal @bad_global = #cir.block_addr_info<@has_label, "missing"> : !cir.ptr<!void>
+
+cir.func @has_label() -> () {
+    cir.br ^bb1
+  ^bb1:
+    cir.label "label"
+    cir.return
+}
+
+// -----
+
+!void = !cir.void
+
+// expected-error@+1 {{expects an existing label target in the referenced function}}
+cir.global "private" internal @bad_global_unknown_func = #cir.block_addr_info<@no_such_func, "label"> : !cir.ptr<!void>
+
+// -----
+
+!void = !cir.void
+!s32i = !cir.int<s, 32>
+
+// expected-error@+1 {{expects an existing label target in the referenced function}}
+cir.global "private" internal @bad_global_diff = #cir.block_addr_diff<@has_one_label, "label", "missing"> : !s32i
+
+cir.func @has_one_label() -> () {
+    cir.br ^bb1
+  ^bb1:
+    cir.label "label"
+    cir.return
+}

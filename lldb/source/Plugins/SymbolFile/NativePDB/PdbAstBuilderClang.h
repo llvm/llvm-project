@@ -54,9 +54,16 @@ struct DeclStatus {
 
 struct CVTagRecord;
 
-class PdbAstBuilderClang : public PdbAstBuilder {
+class PdbAstBuilderClang
+    : public llvm::RTTIExtends<PdbAstBuilderClang, PdbAstBuilder> {
 public:
+  // LLVM RTTI support
+  static char ID;
+
   PdbAstBuilderClang(TypeSystemClang &clang);
+
+  /// Returns a new builder for \p type_system if it is a TypeSystemClang.
+  static std::unique_ptr<PdbAstBuilder> CreateInstance(TypeSystem &type_system);
 
   CompilerDecl GetOrCreateDeclForUid(PdbSymUid uid) override;
   CompilerDeclContext GetOrCreateDeclContextForUid(PdbSymUid uid) override;

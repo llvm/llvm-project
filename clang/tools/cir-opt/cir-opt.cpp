@@ -17,7 +17,6 @@
 #include "mlir/Dialect/LLVMIR/LLVMDialectDecl.h"
 #include "mlir/Dialect/MemRef/IR/MemRef.h"
 #include "mlir/Dialect/OpenACC/Transforms/Passes.h"
-#include "mlir/Dialect/OpenMP/Transforms/Passes.h"
 #include "mlir/Pass/PassManager.h"
 #include "mlir/Pass/PassOptions.h"
 #include "mlir/Pass/PassRegistry.h"
@@ -92,6 +91,8 @@ int main(int argc, char **argv) {
     return mlir::createHoistAllocasPass();
   });
 
+  mlir::registerACCCIRPointerSectionRewrite();
+
   ::mlir::registerPass([]() -> std::unique_ptr<::mlir::Pass> {
     return mlir::createGotoSolverPass();
   });
@@ -121,7 +122,7 @@ int main(int argc, char **argv) {
   });
 
   mlir::acc::registerOpenACCPasses();
-  mlir::omp::registerOpenMPPasses();
+  cir::direct::registerCIRToLLVMPasses();
   mlir::registerTransformsPasses();
 
   return mlir::asMainReturnCode(MlirOptMain(

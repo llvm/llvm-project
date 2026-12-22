@@ -13,6 +13,7 @@
 #include "lldb/Core/DemangledNameInfo.h"
 #include "lldb/Core/Module.h"
 #include "lldb/Core/ModuleSpec.h"
+#include "lldb/Host/Config.h"
 #include "lldb/Host/Host.h"
 #include "lldb/Symbol/Block.h"
 #include "lldb/Symbol/CompileUnit.h"
@@ -297,7 +298,7 @@ void SymbolContext::GetDescription(
       break;
     }
 
-    s->Printf("name = \"%s\"\n", variable->GetName().GetCString());
+    s->Format("name = \"{0}\"\n", variable->GetName());
   }
 }
 

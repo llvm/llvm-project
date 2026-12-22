@@ -29,7 +29,7 @@ public:
   /// Constructors and Destructors.
   ///
   /// \param mangled The mangled or fully qualified name of the variable.
-  Variable(lldb::user_id_t uid, const char *name, const char *mangled,
+  Variable(lldb::user_id_t uid, std::string name, llvm::StringRef mangled,
            const lldb::SymbolFileTypeSP &symfile_type_sp, lldb::ValueType scope,
            SymbolContextScope *owner_scope, const RangeList &scope_range,
            Declaration *decl, const DWARFExpressionList &location,
@@ -45,9 +45,9 @@ public:
 
   const Declaration &GetDeclaration() const { return m_declaration; }
 
-  ConstString GetName() const;
+  llvm::StringRef GetName() const;
 
-  ConstString GetUnqualifiedName() const;
+  llvm::StringRef GetUnqualifiedName() const;
 
   SymbolContextScope *GetSymbolContextScope() const { return m_owner_scope; }
 
@@ -56,7 +56,7 @@ public:
   /// namespace)::i", this function will allow a generic match function that can
   /// be called by commands and expression parsers to make sure we match
   /// anything we come across.
-  bool NameMatches(ConstString name) const;
+  bool NameMatches(llvm::StringRef name) const;
 
   bool NameMatches(const RegularExpression &regex) const;
 
@@ -122,7 +122,7 @@ public:
 
 protected:
   /// The basename of the variable (no namespaces).
-  ConstString m_name;
+  std::string m_name;
   /// The mangled name of the variable.
   Mangled m_mangled;
   /// The type pointer of the variable (int, struct, class, etc)
