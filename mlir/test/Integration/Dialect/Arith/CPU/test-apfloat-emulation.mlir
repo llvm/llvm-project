@@ -31,6 +31,18 @@ func.func @denormal_f8() -> f8E4M3FN {
   return %cst : f8E4M3FN
 }
 
+// Keep operands in a separate function so explicit rounding-mode ops are not
+// constant-folded.
+func.func @rm_inputs() -> (f8E4M3FN, f8E4M3FN, f8E4M3FN, f8E4M3FN, f32, f32) {
+  %one = arith.constant 1.0 : f8E4M3FN
+  %step = arith.constant 0.0625 : f8E4M3FN
+  %two = arith.constant 2.0 : f8E4M3FN
+  %tiny = arith.constant 0.001953125 : f8E4M3FN
+  %src = arith.constant 1.0625 : f32
+  %src_tie = arith.constant 1.1875 : f32
+  return %one, %step, %two, %tiny, %src, %src_tie : f8E4M3FN, f8E4M3FN, f8E4M3FN, f8E4M3FN, f32, f32
+}
+
 func.func @entry() {
   %a1 = arith.constant 1.4 : f8E4M3FN
   %a2 = arith.constant 1.4 : f32
@@ -96,6 +108,28 @@ func.func @entry() {
   %flushed_normal = arith.flush_denormals %cvt : f8E4M3FN
   // CHECK-NEXT: 2.25
   vector.print %flushed_normal : f8E4M3FN
+
+  // Explicit rounding modes on f8E4M3FN binary ops and truncf.
+  %one, %step, %two, %tiny, %src, %src_tie = func.call @rm_inputs() : () -> (f8E4M3FN, f8E4M3FN, f8E4M3FN, f8E4M3FN, f32, f32)
+  // CHECK-NEXT: 1.125
+  %rm_add = arith.addf %one, %step upward : f8E4M3FN
+  vector.print %rm_add : f8E4M3FN
+  // CHECK-NEXT: 0.9375
+  %rm_sub = arith.subf %one, %tiny downward : f8E4M3FN
+  vector.print %rm_sub : f8E4M3FN
+  // CHECK-NEXT: 0.00195312
+  %rm_mul = arith.mulf %tiny, %tiny upward : f8E4M3FN
+  vector.print %rm_mul : f8E4M3FN
+  // CHECK-NEXT: 0.00195312
+  %rm_div = arith.divf %tiny, %two to_nearest_away : f8E4M3FN
+  vector.print %rm_div : f8E4M3FN
+  // CHECK-NEXT: 1.125
+  %rm_trunc = arith.truncf %src upward : f32 to f8E4M3FN
+  vector.print %rm_trunc : f8E4M3FN
+  // CHECK-NEXT: 1.125
+  // 1.1875 is halfway between 1.125 and 1.25; RNE gives 1.25.
+  %rm_trunc_tz = arith.truncf %src_tie toward_zero : f32 to f8E4M3FN
+  vector.print %rm_trunc_tz : f8E4M3FN
 
   return
 }
