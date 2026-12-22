@@ -1,0 +1,155 @@
+## Test CLI validation and error filename attribution for
+## `llvm-profdata show --copyprof`.
+
+# RUN: rm -rf %t && split-file %s %t
+# RUN: %python %t/gen.py %t
+# RUN: yaml2obj %t/coff.yaml -o %t/coff.obj
+# RUN: yaml2obj -DCLASS=ELFCLASS32 -DDATA=ELFDATA2LSB -DMACHINE=EM_386 \
+# RUN:   %t/elf-header.yaml -o %t/elf32.o
+# RUN: yaml2obj -DCLASS=ELFCLASS64 -DDATA=ELFDATA2MSB -DMACHINE=EM_PPC64 \
+# RUN:   %t/elf-header.yaml -o %t/elf64be.o
+# RUN: yaml2obj -DCLASS=ELFCLASS64 -DDATA=ELFDATA2LSB -DMACHINE=EM_X86_64 \
+# RUN:   %t/elf-header.yaml -o %t/no-buildid.elf
+# RUN: yaml2obj %t/other-buildid.yaml -o %t/other-buildid.elf
+# RUN: llvm-ar rcs %t/lib.a %t/elf32.o
+
+## CLI flag errors.
+# RUN: not llvm-profdata show --copyprof %t/valid.profraw 2>&1 \
+# RUN:   | FileCheck %s --match-full-lines --check-prefix=NO-BIN-FLAG
+# RUN: not llvm-profdata show --copyprof --show-format=json \
+# RUN:   --profiled-binary=%t/missing.bin %t/valid.profraw 2>&1 \
+# RUN:   | FileCheck %s --match-full-lines --check-prefix=NO-JSON
+# RUN: not llvm-profdata show --copyprof-demangle -o %t/no-out.yaml \
+# RUN:   %t/valid.profraw 2>&1 \
+# RUN:   | FileCheck %s --match-full-lines --check-prefix=DEMANGLE-ONLY
+# RUN: not ls %t/no-out.yaml
+# RUN: not llvm-profdata show %t/valid.profraw 2>&1 \
+# RUN:   | FileCheck %s --check-prefix=HINT
+
+## Profile errors are attributed to the profile (and checked before opening the
+## profiled binary).
+# RUN: not llvm-profdata show --copyprof --profiled-binary=%t/missing.bin \
+# RUN:   %t/missing.profraw 2>&1 \
+# RUN:   | FileCheck %s --match-full-lines -DFILE=%t/missing.profraw \
+# RUN:       -DMSG=%errc_ENOENT --check-prefix=MISSING
+# RUN: not llvm-profdata show --copyprof --profiled-binary=%t/missing.bin \
+# RUN:   %t/bad-magic.profraw 2>&1 \
+# RUN:   | FileCheck %s --match-full-lines -DFILE=%t/bad-magic.profraw \
+# RUN:       --check-prefix=BAD-MAGIC
+# RUN: not llvm-profdata show --copyprof --profiled-binary=%t/missing.bin \
+# RUN:   - -o %t/stdin-out.yaml < %t/short.profraw 2>&1 \
+# RUN:   | FileCheck %s --match-full-lines --check-prefix=STDIN-TRUNC
+
+## Binary errors are attributed to the binary rather than the profile.
+# RUN: not llvm-profdata show --copyprof --profiled-binary=%t/missing.bin \
+# RUN:   %t/valid.profraw 2>&1 \
+# RUN:   | FileCheck %s --match-full-lines -DFILE=%t/missing.bin \
+# RUN:       -DMSG=%errc_ENOENT --check-prefix=MISSING
+# RUN: not llvm-profdata show --copyprof --profiled-binary=%t/not-obj.txt \
+# RUN:   %t/valid.profraw 2>&1 \
+# RUN:   | FileCheck %s --match-full-lines -DFILE=%t/not-obj.txt \
+# RUN:       --check-prefix=NOT-RECOGNIZED
+# RUN: not llvm-profdata show --copyprof --profiled-binary=%t/lib.a \
+# RUN:   %t/valid.profraw 2>&1 \
+# RUN:   | FileCheck %s --match-full-lines -DFILE=%t/lib.a \
+# RUN:       --check-prefix=NOT-OBJ
+# RUN: not llvm-profdata show --copyprof --profiled-binary=%t/coff.obj \
+# RUN:   %t/valid.profraw 2>&1 \
+# RUN:   | FileCheck %s --match-full-lines -DFILE=%t/coff.obj \
+# RUN:       --check-prefix=NOT-ELF
+# RUN: not llvm-profdata show --copyprof --profiled-binary=%t/elf32.o \
+# RUN:   %t/valid.profraw 2>&1 \
+# RUN:   | FileCheck %s --match-full-lines -DFILE=%t/elf32.o \
+# RUN:       --check-prefix=NOT-ELF64LE
+# RUN: not llvm-profdata show --copyprof --profiled-binary=%t/elf64be.o \
+# RUN:   %t/valid.profraw 2>&1 \
+# RUN:   | FileCheck %s --match-full-lines -DFILE=%t/elf64be.o \
+# RUN:       --check-prefix=NOT-ELF64LE
+# RUN: not llvm-profdata show --copyprof --profiled-binary=%t/no-buildid.elf \
+# RUN:   %t/valid.profraw 2>&1 \
+# RUN:   | FileCheck %s --match-full-lines -DFILE=%t/no-buildid.elf \
+# RUN:       --check-prefix=NO-BUILDID
+# RUN: not llvm-profdata show --copyprof --profiled-binary=%t/other-buildid.elf \
+# RUN:   %t/valid.profraw 2>&1 \
+# RUN:   | FileCheck %s --match-full-lines -DFILE=%t/other-buildid.elf \
+# RUN:       --check-prefix=NO-MATCH
+
+# NO-BIN-FLAG:    error: --profiled-binary is required for CopyProf
+# NO-JSON:        error: JSON output is not supported for CopyProf
+# DEMANGLE-ONLY:  error: --copyprof-demangle is only supported with --copyprof
+# HINT:           error: {{.+}}: unrecognized instrumentation profile encoding format
+# HINT-NEXT:      note: Perhaps you forgot to use the --sample, --memory, or --copyprof option?
+# MISSING:        error: '[[FILE]]': [[MSG]]
+# BAD-MAGIC:      error: '[[FILE]]': bad magic number
+# STDIN-TRUNC:    error: '<stdin>': truncated CopyProf profile header
+# NOT-RECOGNIZED: error: '[[FILE]]': The file was not recognized as a valid object file
+# NOT-OBJ:        error: '[[FILE]]': not an object file
+# NOT-ELF:        error: '[[FILE]]': not an ELF file
+# NOT-ELF64LE:    error: '[[FILE]]': only 64-bit little-endian ELF binaries are supported
+# NO-BUILDID:     error: '[[FILE]]': no build ID found in binary
+# NO-MATCH:       error: '[[FILE]]': no matching executable segments found in binary
+
+#--- gen.py
+import os
+import struct
+import sys
+
+MAGIC = (
+    (255 << 56)
+    | (ord("c") << 48)
+    | (ord("p") << 40)
+    | (ord("r") << 32)
+    | (ord("o") << 24)
+    | (ord("f") << 16)
+    | (ord("r") << 8)
+    | 129
+)
+BUILD_ID = bytes.fromhex("0102030405060708")
+out_dir = sys.argv[1]
+
+seg = struct.pack("<4Q", 0x1000, 0x1100, 0, len(BUILD_ID)) + BUILD_ID.ljust(32, b"\x00")
+valid_hdr = struct.pack("<9Q", MAGIC, 1, 72 + len(seg), 72, 0, 72, 1, 72 + len(seg), 0)
+with open(os.path.join(out_dir, "valid.profraw"), "wb") as f:
+    f.write(valid_hdr + seg)
+
+with open(os.path.join(out_dir, "bad-magic.profraw"), "wb") as f:
+    f.write(struct.pack("<9Q", 0, 1, 72, 72, 0, 72, 0, 72, 0))
+
+with open(os.path.join(out_dir, "short.profraw"), "wb") as f:
+    f.write(b"\x00" * 10)
+
+#--- not-obj.txt
+not an object file
+
+#--- coff.yaml
+--- !COFF
+header:
+  Machine:         IMAGE_FILE_MACHINE_AMD64
+  Characteristics: []
+sections: []
+symbols:  []
+
+#--- elf-header.yaml
+--- !ELF
+FileHeader:
+  Class:   [[CLASS]]
+  Data:    [[DATA]]
+  Type:    ET_DYN
+  Machine: [[MACHINE]]
+
+#--- other-buildid.yaml
+--- !ELF
+FileHeader:
+  Class:   ELFCLASS64
+  Data:    ELFDATA2LSB
+  Type:    ET_DYN
+  Machine: EM_X86_64
+Sections:
+  - Name:         .note.gnu.build-id
+    Type:         SHT_NOTE
+    Flags:        [ SHF_ALLOC ]
+    AddressAlign: 0x4
+    Notes:
+      - Name: GNU
+        Desc: 'deadbeef'
+        Type: NT_GNU_BUILD_ID

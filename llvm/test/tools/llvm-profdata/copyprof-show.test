@@ -1,0 +1,438 @@
+## Test `llvm-profdata show --copyprof` with synthetic ELF64LE DWARF binaries
+## and raw CopyProf profiles.
+
+# RUN: rm -rf %t && split-file %s %t
+# RUN: yaml2obj %t/prog.yaml -o %t/prog.elf
+# RUN: %python %t/gen.py %t
+
+## PIE profile with mangled symbol names (default).
+# RUN: llvm-profdata show --copyprof --profiled-binary=%t/prog.elf \
+# RUN:   %t/pie.profraw | FileCheck %s --check-prefix=MANGLED
+
+## PIE profile with --copyprof-demangle.
+# RUN: llvm-profdata show --copyprof --copyprof-demangle \
+# RUN:   --profiled-binary=%t/prog.elf %t/pie.profraw \
+# RUN:   | FileCheck %s --check-prefix=DEMANGLED
+
+## Non-PIE profile with explicit --show-format=yaml and -o, and via stdin.
+# RUN: llvm-profdata show --copyprof --show-format=yaml --copyprof-demangle \
+# RUN:   --profiled-binary=%t/prog.elf %t/nopie.profraw -o %t/nopie.yaml
+# RUN: FileCheck %s --check-prefix=NOPIE --input-file=%t/nopie.yaml
+# RUN: llvm-profdata show --copyprof --copyprof-demangle \
+# RUN:   --profiled-binary=%t/prog.elf - -o %t/stdin.yaml < %t/nopie.profraw
+# RUN: FileCheck %s --check-prefix=NOPIE --input-file=%t/stdin.yaml
+
+## Multiple matched executable segments and half-open [Start, End) bounds.
+# RUN: llvm-profdata show --copyprof --copyprof-demangle \
+# RUN:   --profiled-binary=%t/prog.elf %t/multi.profraw \
+# RUN:   | FileCheck %s --check-prefix=MULTI
+
+## Empty report list is emitted as [] rather than null.
+# RUN: llvm-profdata show --copyprof --profiled-binary=%t/prog.elf \
+# RUN:   %t/empty-reports.profraw | FileCheck %s --check-prefix=EMPTY
+
+# MANGLED:      ---
+# MANGLED-NEXT: CopyProfProfile:
+# MANGLED-NEXT:   Reports:
+# MANGLED-NEXT:     - CopyNumBytes: 64
+# MANGLED-NEXT:       CallStack:
+# MANGLED-NEXT:         - SymbolName: _ZN2ns6calleeEi
+# MANGLED-NEXT:           FileName: test.cpp
+# MANGLED-NEXT:           Line: 10
+# MANGLED-NEXT:           Column: 7
+# MANGLED-NEXT:           Inline: true
+# MANGLED-NEXT:         - SymbolName: _ZN2ns6callerEi
+# MANGLED-NEXT:           FileName: test.cpp
+# MANGLED-NEXT:           Line: 20
+# MANGLED-NEXT:           Column: 5
+# MANGLED-NEXT:           Inline: false
+# MANGLED-NEXT:     - CopyNumBytes: 128
+# MANGLED-NEXT:       CallStack:
+# MANGLED-NEXT:         - SymbolName: 'foo: bar # [baz]'
+# MANGLED-NEXT:           FileName: test.cpp
+# MANGLED-NEXT:           Line: 40
+# MANGLED-NEXT:           Column: 3
+# MANGLED-NEXT:           Inline: false
+# MANGLED-NEXT:         - SymbolName: '[lead]'
+# MANGLED-NEXT:           FileName: test.cpp
+# MANGLED-NEXT:           Line: 50
+# MANGLED-NEXT:           Column: 3
+# MANGLED-NEXT:           Inline: false
+# MANGLED-NEXT: ...
+
+# DEMANGLED:      ---
+# DEMANGLED-NEXT: CopyProfProfile:
+# DEMANGLED-NEXT:   Reports:
+# DEMANGLED-NEXT:     - CopyNumBytes: 64
+# DEMANGLED-NEXT:       CallStack:
+# DEMANGLED-NEXT:         - SymbolName: 'ns::callee(int)'
+# DEMANGLED-NEXT:           FileName: test.cpp
+# DEMANGLED-NEXT:           Line: 10
+# DEMANGLED-NEXT:           Column: 7
+# DEMANGLED-NEXT:           Inline: true
+# DEMANGLED-NEXT:         - SymbolName: 'ns::caller(int)'
+# DEMANGLED-NEXT:           FileName: test.cpp
+# DEMANGLED-NEXT:           Line: 20
+# DEMANGLED-NEXT:           Column: 5
+# DEMANGLED-NEXT:           Inline: false
+# DEMANGLED-NEXT:     - CopyNumBytes: 128
+# DEMANGLED-NEXT:       CallStack:
+# DEMANGLED-NEXT:         - SymbolName: 'foo: bar # [baz]'
+# DEMANGLED-NEXT:           FileName: test.cpp
+# DEMANGLED-NEXT:           Line: 40
+# DEMANGLED-NEXT:           Column: 3
+# DEMANGLED-NEXT:           Inline: false
+# DEMANGLED-NEXT:         - SymbolName: '[lead]'
+# DEMANGLED-NEXT:           FileName: test.cpp
+# DEMANGLED-NEXT:           Line: 50
+# DEMANGLED-NEXT:           Column: 3
+# DEMANGLED-NEXT:           Inline: false
+# DEMANGLED-NEXT: ...
+
+# NOPIE:      ---
+# NOPIE-NEXT: CopyProfProfile:
+# NOPIE-NEXT:   Reports:
+# NOPIE-NEXT:     - CopyNumBytes: 96
+# NOPIE-NEXT:       CallStack:
+# NOPIE-NEXT:         - SymbolName: 'ns::middle()'
+# NOPIE-NEXT:           FileName: test.cpp
+# NOPIE-NEXT:           Line: 30
+# NOPIE-NEXT:           Column: 3
+# NOPIE-NEXT:           Inline: false
+# NOPIE-NEXT: ...
+
+# MULTI:      ---
+# MULTI-NEXT: CopyProfProfile:
+# MULTI-NEXT:   Reports:
+# MULTI-NEXT:     - CopyNumBytes: 32
+# MULTI-NEXT:       CallStack:
+# MULTI-NEXT:         - SymbolName: 'ns::caller(int)'
+# MULTI-NEXT:           FileName: test.cpp
+# MULTI-NEXT:           Line: 19
+# MULTI-NEXT:           Column: 1
+# MULTI-NEXT:           Inline: false
+# MULTI-NEXT:     - CopyNumBytes: 48
+# MULTI-NEXT:       CallStack: []
+# MULTI-NEXT:     - CopyNumBytes: 56
+# MULTI-NEXT:       CallStack:
+# MULTI-NEXT:         - SymbolName: 'ns::cold()'
+# MULTI-NEXT:           FileName: test.cpp
+# MULTI-NEXT:           Line: 60
+# MULTI-NEXT:           Column: 9
+# MULTI-NEXT:           Inline: false
+# MULTI-NEXT: ...
+
+# EMPTY:      ---
+# EMPTY-NEXT: CopyProfProfile:
+# EMPTY-NEXT:   Reports: []
+# EMPTY-NEXT: ...
+
+#--- gen.py
+import os
+import struct
+import sys
+
+MAGIC = (
+    (255 << 56)
+    | (ord("c") << 48)
+    | (ord("p") << 40)
+    | (ord("r") << 32)
+    | (ord("o") << 24)
+    | (ord("f") << 16)
+    | (ord("r") << 8)
+    | 129
+)
+VERSION = 1
+HDR_SIZE = 72
+BUILD_ID = bytes.fromhex("0102030405060708")
+BIAS = 0x555555554000
+
+
+def pack_segment(start, end, offset, build_id):
+    return struct.pack("<4Q", start, end, offset, len(build_id)) + build_id.ljust(
+        32, b"\x00"
+    )
+
+
+def make_profile(reports, segments, stacks):
+    rep = b"".join(struct.pack("<2Q", sid, n) for sid, n in reports)
+    seg = b"".join(pack_segment(*s) for s in segments)
+    stk = b"".join(
+        struct.pack(f"<{2 + len(pcs)}Q", sid, len(pcs), *pcs) for sid, pcs in stacks
+    )
+    rep_off = HDR_SIZE
+    seg_off = rep_off + len(rep)
+    stk_off = seg_off + len(seg)
+    total = stk_off + len(stk)
+    hdr = struct.pack(
+        "<9Q",
+        MAGIC,
+        VERSION,
+        total,
+        rep_off,
+        len(reports),
+        seg_off,
+        len(segments),
+        stk_off,
+        len(stacks),
+    )
+    return hdr + rep + seg + stk
+
+
+def write(out_dir, name, data):
+    with open(os.path.join(out_dir, name), "wb") as f:
+        f.write(data)
+
+
+out_dir = sys.argv[1]
+pie_seg = (BIAS + 0x1000, BIAS + 0x1100, BIAS, BUILD_ID)
+foreign_seg = (0x7FFF00000000, 0x7FFF00010000, 0x7FFF00000000, b"\xaa" * 8)
+
+# Include a foreign-DSO PC and an unbiased link-time PC (0x1020); both must be
+# discarded rather than symbolized.
+write(
+    out_dir,
+    "pie.profraw",
+    make_profile(
+        [(1, 64), (2, 128)],
+        [pie_seg, foreign_seg],
+        [
+            (1, [BIAS + 0x1010, 0x7FFF00001234, 0x1020]),
+            (2, [BIAS + 0x1030, BIAS + 0x1040]),
+        ],
+    ),
+)
+
+write(
+    out_dir,
+    "nopie.profraw",
+    make_profile(
+        [(1, 96)],
+        [(0x1000, 0x1100, 0, BUILD_ID)],
+        [(1, [0x1020])],
+    ),
+)
+
+# Segment 1 covers only [BIAS + 0x1000, BIAS + 0x1001); 0x1001 (End) and
+# 0x1020 (gap between segments) must be excluded, while 0x2000 matches segment 2.
+write(
+    out_dir,
+    "multi.profraw",
+    make_profile(
+        [(1, 32), (2, 48), (3, 56)],
+        [
+            (BIAS + 0x1000, BIAS + 0x1001, BIAS, BUILD_ID),
+            (BIAS + 0x2000, BIAS + 0x2010, BIAS, BUILD_ID),
+        ],
+        [
+            (1, [BIAS + 0x1000]),
+            (2, [BIAS + 0x1001]),
+            (3, [BIAS + 0x1020, BIAS + 0x2000]),
+        ],
+    ),
+)
+
+write(
+    out_dir,
+    "empty-reports.profraw",
+    make_profile([], [pie_seg], []),
+)
+
+#--- prog.yaml
+--- !ELF
+FileHeader:
+  Class:   ELFCLASS64
+  Data:    ELFDATA2LSB
+  Type:    ET_DYN
+  Machine: EM_X86_64
+Sections:
+  - Name:         .note.gnu.build-id
+    Type:         SHT_NOTE
+    Flags:        [ SHF_ALLOC ]
+    AddressAlign: 0x4
+    Notes:
+      - Name: GNU
+        Desc: '0102030405060708'
+        Type: NT_GNU_BUILD_ID
+  - Name:    .text
+    Type:    SHT_PROGBITS
+    Flags:   [ SHF_ALLOC, SHF_EXECINSTR ]
+    Address: 0x1000
+    Size:    0x100
+  - Name:    .text.cold
+    Type:    SHT_PROGBITS
+    Flags:   [ SHF_ALLOC, SHF_EXECINSTR ]
+    Address: 0x2000
+    Size:    0x100
+DWARF:
+  debug_abbrev:
+    - ID: 0
+      Table:
+        - Code:     1
+          Tag:      DW_TAG_compile_unit
+          Children: DW_CHILDREN_yes
+          Attributes:
+            - Attribute: DW_AT_language
+              Form:      DW_FORM_data2
+            - Attribute: DW_AT_stmt_list
+              Form:      DW_FORM_sec_offset
+            - Attribute: DW_AT_low_pc
+              Form:      DW_FORM_addr
+            - Attribute: DW_AT_high_pc
+              Form:      DW_FORM_data4
+        - Code:     2
+          Tag:      DW_TAG_subprogram
+          Children: DW_CHILDREN_no
+          Attributes:
+            - Attribute: DW_AT_linkage_name
+              Form:      DW_FORM_string
+            - Attribute: DW_AT_inline
+              Form:      DW_FORM_data1
+        - Code:     3
+          Tag:      DW_TAG_subprogram
+          Children: DW_CHILDREN_yes
+          Attributes:
+            - Attribute: DW_AT_linkage_name
+              Form:      DW_FORM_string
+            - Attribute: DW_AT_low_pc
+              Form:      DW_FORM_addr
+            - Attribute: DW_AT_high_pc
+              Form:      DW_FORM_data4
+        - Code:     4
+          Tag:      DW_TAG_inlined_subroutine
+          Children: DW_CHILDREN_no
+          Attributes:
+            - Attribute: DW_AT_abstract_origin
+              Form:      DW_FORM_ref4
+            - Attribute: DW_AT_low_pc
+              Form:      DW_FORM_addr
+            - Attribute: DW_AT_high_pc
+              Form:      DW_FORM_data4
+            - Attribute: DW_AT_call_file
+              Form:      DW_FORM_data1
+            - Attribute: DW_AT_call_line
+              Form:      DW_FORM_data1
+            - Attribute: DW_AT_call_column
+              Form:      DW_FORM_data1
+        - Code:     5
+          Tag:      DW_TAG_subprogram
+          Children: DW_CHILDREN_no
+          Attributes:
+            - Attribute: DW_AT_linkage_name
+              Form:      DW_FORM_string
+            - Attribute: DW_AT_low_pc
+              Form:      DW_FORM_addr
+            - Attribute: DW_AT_high_pc
+              Form:      DW_FORM_data4
+  debug_info:
+    - Version:       4
+      AddrSize:      8
+      AbbrevTableID: 0
+      Entries:
+        - AbbrCode: 1
+          Values:
+            - Value: 0x0004
+            - Value: 0
+            - Value: 0x1000
+            - Value: 0x1100
+        - AbbrCode: 2
+          Values:
+            - CStr:  _ZN2ns6calleeEi
+            - Value: 1
+        - AbbrCode: 3
+          Values:
+            - CStr:  _ZN2ns6callerEi
+            - Value: 0x1000
+            - Value: 0x20
+        - AbbrCode: 4
+          Values:
+            # CU-relative offset of the AbbrCode 2 DIE (_ZN2ns6calleeEi).
+            - Value: 0x1e
+            - Value: 0x1010
+            - Value: 0x10
+            - Value: 1
+            - Value: 20
+            - Value: 5
+        - AbbrCode: 0
+        - AbbrCode: 5
+          Values:
+            - CStr:  _ZN2ns6middleEv
+            - Value: 0x1020
+            - Value: 0x10
+        - AbbrCode: 5
+          Values:
+            - CStr:  'foo: bar # [baz]'
+            - Value: 0x1030
+            - Value: 0x10
+        - AbbrCode: 5
+          Values:
+            - CStr:  '[lead]'
+            - Value: 0x1040
+            - Value: 0x10
+        - AbbrCode: 5
+          Values:
+            - CStr:  _ZN2ns4coldEv
+            - Value: 0x2000
+            - Value: 0x10
+        - AbbrCode: 0
+  debug_line:
+    - Version:       4
+      MinInstLength: 1
+      MaxOpsPerInst: 1
+      DefaultIsStmt: 1
+      LineBase:      1
+      LineRange:     14
+      Files:
+        - Name:    test.cpp
+          DirIdx:  0
+          ModTime: 0
+          Length:  0
+      Opcodes:
+        - Opcode:    DW_LNS_extended_op
+          SubOpcode: DW_LNE_set_address
+          Data:      0x1000
+        - Opcode:    DW_LNS_advance_line
+          SData:     18
+        - Opcode:    DW_LNS_set_column
+          Data:      1
+        - Opcode:    DW_LNS_copy
+        - Opcode:    DW_LNS_advance_pc
+          Data:      0x10
+        - Opcode:    DW_LNS_advance_line
+          SData:     -9
+        - Opcode:    DW_LNS_set_column
+          Data:      7
+        - Opcode:    DW_LNS_copy
+        - Opcode:    DW_LNS_advance_pc
+          Data:      0x10
+        - Opcode:    DW_LNS_advance_line
+          SData:     20
+        - Opcode:    DW_LNS_set_column
+          Data:      3
+        - Opcode:    DW_LNS_copy
+        - Opcode:    DW_LNS_advance_pc
+          Data:      0x10
+        - Opcode:    DW_LNS_advance_line
+          SData:     10
+        - Opcode:    DW_LNS_copy
+        - Opcode:    DW_LNS_advance_pc
+          Data:      0x10
+        - Opcode:    DW_LNS_advance_line
+          SData:     10
+        - Opcode:    DW_LNS_copy
+        - Opcode:    DW_LNS_advance_pc
+          Data:      0x10
+        - Opcode:    DW_LNS_extended_op
+          SubOpcode: DW_LNE_end_sequence
+        - Opcode:    DW_LNS_extended_op
+          SubOpcode: DW_LNE_set_address
+          Data:      0x2000
+        - Opcode:    DW_LNS_advance_line
+          SData:     59
+        - Opcode:    DW_LNS_set_column
+          Data:      9
+        - Opcode:    DW_LNS_copy
+        - Opcode:    DW_LNS_advance_pc
+          Data:      0x10
+        - Opcode:    DW_LNS_extended_op
+          SubOpcode: DW_LNE_end_sequence

@@ -18,6 +18,7 @@
 #include "llvm/HTTP/HTTPClient.h"
 #include "llvm/IR/LLVMContext.h"
 #include "llvm/Object/Binary.h"
+#include "llvm/ProfileData/CopyProfReader.h"
 #include "llvm/ProfileData/DataAccessProf.h"
 #include "llvm/ProfileData/InstrProfCorrelator.h"
 #include "llvm/ProfileData/InstrProfReader.h"
@@ -77,7 +78,7 @@ cl::SubCommand MergeSubcommand(
     "https://llvm.org/docs/CommandGuide/llvm-profdata.html#profdata-merge");
 
 namespace {
-enum ProfileKinds { instr, sample, memory };
+enum ProfileKinds { instr, sample, memory, copyProf };
 enum FailureMode { warnOnly, failIfAnyAreInvalid, failIfAllAreInvalid };
 
 enum ProfileFormat {
@@ -455,7 +456,12 @@ static cl::opt<ProfileKinds> ShowProfileKind(
     cl::init(instr),
     cl::values(clEnumVal(instr, "Instrumentation profile (default)"),
                clEnumVal(sample, "Sample profile"),
-               clEnumVal(memory, "MemProf memory access profile")));
+               clEnumVal(memory, "MemProf memory access profile"),
+               clEnumValN(copyProf, "copyprof", "CopyProf copy profile")));
+static cl::opt<bool> CopyProfDemangle(
+    "copyprof-demangle", cl::init(false),
+    cl::desc("Demangle C++ symbol names in CopyProf profile output"),
+    cl::sub(ShowSubcommand));
 static cl::opt<uint32_t> TopNFunctions(
     "topn", cl::init(0),
     cl::desc("Show the list of functions with the largest internal counts"),
@@ -578,7 +584,8 @@ static Error makeError(Error E, StringRef Whence = "") {
       instrprof_error instrError = IPE.get();
       if (instrError == instrprof_error::unrecognized_format) {
         // Hint in case user missed specifying the profile type.
-        Hint = "Perhaps you forgot to use the --sample or --memory option?";
+        Hint = "Perhaps you forgot to use the --sample, --memory, or "
+               "--copyprof option?";
       }
       Msg = IPE.message();
     });
@@ -3518,6 +3525,24 @@ static Error showMemProfProfile(ShowFormat SFormat, raw_fd_ostream &OS) {
   return Error::success();
 }
 
+static Error showCopyProfProfile(ShowFormat SFormat, raw_fd_ostream &OS) {
+  if (SFormat == ShowFormat::Json)
+    return makeError("JSON output is not supported for CopyProf");
+  if (ProfiledBinary.empty())
+    return makeError("--profiled-binary is required for CopyProf");
+
+  using llvm::copyprof::RawCopyProfReader;
+
+  // Since errors can originate from either the profile or the binary, omit
+  // whence and rely on the file path attached by RawCopyProfReader.
+  auto Reader = RawCopyProfReader::create(Filename, ProfiledBinary);
+  if (Error E = Reader.takeError())
+    return makeError(std::move(E), /*Whence=*/"");
+
+  (*Reader)->printYAML(OS, CopyProfDemangle);
+  return Error::success();
+}
+
 static Error showDebugInfoCorrelation(const std::string &Filename,
                                       ShowFormat SFormat, raw_fd_ostream &OS) {
   if (SFormat == ShowFormat::Json)
@@ -3563,6 +3588,8 @@ static Error show_main(StringRef ProgName) {
     return makeError(
         "Input file name cannot be the same as the output file name!",
         (ProgName + " show").str());
+  if (CopyProfDemangle && ShowProfileKind != copyProf)
+    return makeError("--copyprof-demangle is only supported with --copyprof");
   if (JsonFormat)
     SFormat = ShowFormat::Json;
 
@@ -3581,6 +3608,8 @@ static Error show_main(StringRef ProgName) {
     return showInstrProfile(SFormat, OS);
   if (ShowProfileKind == sample)
     return showSampleProfile(SFormat, OS);
+  if (ShowProfileKind == copyProf)
+    return showCopyProfProfile(SFormat, OS);
   return showMemProfProfile(SFormat, OS);
 }
 
