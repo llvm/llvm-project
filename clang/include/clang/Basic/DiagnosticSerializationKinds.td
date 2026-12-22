@@ -98,6 +98,9 @@ def err_module_file_not_module : Error<
   "precompiled file '%0' was not built as a module">, DefaultFatal;
 def err_module_file_missing_top_level_submodule : Error<
   "module file '%0' is missing its top-level submodule">, DefaultFatal;
+def err_module_file_offset_map_module_not_loaded : Error<
+  "module file '%0' was built against module '%1', which is not loaded">,
+  DefaultFatal;
 def note_module_file_conflict : Note<
   "compiled from '%0' and '%1'">;
 

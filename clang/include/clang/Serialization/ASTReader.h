@@ -1581,7 +1581,16 @@ private:
 
   llvm::Error ReadASTBlock(ModuleFile &F, unsigned ClientLoadCapabilities);
   llvm::Error ReadExtensionBlock(ModuleFile &F);
-  void ReadModuleOffsetMap(ModuleFile &F) const;
+  llvm::Error ReadModuleOffsetMap(ModuleFile &F, StringRef Blob);
+  ModuleFile &getModuleFileByIndex(ModuleFile &F,
+                                   unsigned ModuleFileIndex) const {
+    if (ModuleFileIndex == 0)
+      return F;
+    assert(ModuleFileIndex <= F.TransitiveImports.size() &&
+           "module file index out of range");
+    return *F.TransitiveImports[ModuleFileIndex - 1];
+  }
+
   void ParseLineTable(ModuleFile &F, const RecordData &Record);
   llvm::Error ReadSourceManagerBlock(ModuleFile &F);
   SourceLocation getImportLocation(ModuleFile *F);
@@ -2502,17 +2511,13 @@ public:
 
   /// Read a source location from raw form.
   SourceLocation ReadSourceLocation(ModuleFile &MF, RawLocEncoding Raw) const {
-    if (!MF.ModuleOffsetMap.empty())
-      ReadModuleOffsetMap(MF);
-
     auto [Loc, ModuleFileIndex] = ReadUntranslatedSourceLocation(Raw);
-    ModuleFile *OwningModuleFile =
-        ModuleFileIndex == 0 ? &MF : MF.TransitiveImports[ModuleFileIndex - 1];
+    ModuleFile &OwningModuleFile = getModuleFileByIndex(MF, ModuleFileIndex);
 
     assert(!SourceMgr.isLoadedSourceLocation(Loc) &&
            "Run out source location space");
 
-    return TranslateSourceLocation(*OwningModuleFile, Loc);
+    return TranslateSourceLocation(OwningModuleFile, Loc);
   }
 
   /// Read a source location from delta-encoded form.
