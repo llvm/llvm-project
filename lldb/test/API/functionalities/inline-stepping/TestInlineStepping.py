@@ -399,8 +399,7 @@ class TestInlineStepping(TestBase):
 
     def step_into_caller_trivial_inline_1(self):
         """Stop at a breakpoint on main's call of caller_trivial_inline_1,
-        delete the breakpoint, and step into the call. Return the process and
-        the thread.
+        delete the breakpoint, and step into the call.
 
         caller_trivial_inline_1 begins by calling caller_trivial_inline_2,
         which begins by calling caller_trivial_inline_3, and all three are
