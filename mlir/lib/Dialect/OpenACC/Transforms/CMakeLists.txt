@@ -2,20 +2,23 @@ add_mlir_dialect_library(MLIROpenACCTransforms
   ACCBindRoutine.cpp
   ACCCGToGPU.cpp
   ACCComputeLowering.cpp
-  ACCRoutineLowering.cpp
-  ACCRoutineToGPUFunc.cpp
   ACCDeclareCtorDtorConversion.cpp
   ACCDeclareGPUModuleInsertion.cpp
+  ACCEmitRemarksData.cpp
   ACCEmitRemarksLoop.cpp
   ACCEmitRemarksPrivate.cpp
-  ACCEmitRemarksData.cpp
   ACCIfClauseLowering.cpp
   ACCImplicitData.cpp
-  ACCRecipeMaterialization.cpp
-  ACCLoopTiling.cpp
   ACCImplicitDeclare.cpp
   ACCImplicitRoutine.cpp
   ACCLegalizeSerial.cpp
+  ACCLoopCollapse.cpp
+  ACCLoopTiling.cpp
+  ACCParallelDimAssignment.cpp
+  ACCPartitionKernelLoops.cpp
+  ACCRecipeMaterialization.cpp
+  ACCRoutineLowering.cpp
+  ACCRoutineToGPUFunc.cpp
   ACCSpecializeForDevice.cpp
   ACCSpecializeForHost.cpp
   LegalizeDataValues.cpp
@@ -27,20 +30,16 @@ add_mlir_dialect_library(MLIROpenACCTransforms
 
   DEPENDS
   MLIROpenACCPassIncGen
-  MLIROpenACCOpsIncGen
-  MLIROpenACCEnumsIncGen
-  MLIROpenACCAttributesIncGen
-  MLIROpenACCMPOpsInterfacesIncGen
-  MLIROpenACCOpsInterfacesIncGen
-  MLIROpenACCTypeInterfacesIncGen
 
   LINK_LIBS PUBLIC
+  MLIRAffineDialect
   MLIRAnalysisBase
   MLIRArithDialect
   MLIRArithUtils
   MLIRComplexDialect
   MLIROpenACCAnalysis
   MLIROpenACCDialect
+  MLIROpenACCAllExtensions
   MLIROpenACCUtils
   MLIRFuncDialect
   MLIRGPUDialect
@@ -51,6 +50,7 @@ add_mlir_dialect_library(MLIROpenACCTransforms
   MLIRNVVMDialect
   MLIRPass
   MLIRSCFDialect
+  MLIRSCFUtils
   MLIRSupport
   MLIRTransforms
 )

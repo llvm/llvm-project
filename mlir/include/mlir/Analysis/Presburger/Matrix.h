@@ -210,7 +210,9 @@ public:
 
   /// Print the matrix.
   void print(raw_ostream &os) const;
-  void dump() const;
+#if !defined(NDEBUG) || defined(LLVM_ENABLE_DUMP)
+  LLVM_DUMP_METHOD void dump() const;
+#endif
 
   /// Return whether the Matrix is in a consistent state with all its
   /// invariants satisfied.
@@ -295,6 +297,30 @@ public:
   /// Returns the GCD of the columns of the specified row.
   DynamicAPInt normalizeRow(unsigned row);
 
+  /// Eliminates column `col` from `targetRow` using `pivot`, i.e., replaces
+  /// `targetRow` by `a * targetRow + b * pivot` where `a > 0` and `b` are the
+  /// smallest multipliers that make the entry at `col` zero. Since `a` is
+  /// positive, if `targetRow` and `pivot` are interpreted as constraints, this
+  /// preserves the meaning of `targetRow` (as an equality or inequality)
+  /// wherever `pivot` holds as an equality. Does nothing if the entry at `col`
+  /// is already zero. `pivot` must have a non-zero entry at `col` and must not
+  /// be a view of `targetRow` itself.
+  void eliminateColumnUsingRow(unsigned col, ArrayRef<DynamicAPInt> pivot,
+                               unsigned targetRow);
+
+  /// Perform Gauss-Jordan row reduction in place with respect to the columns
+  /// in `cols`, processed in order. For each column in `cols`, if there is an
+  /// unpivoted row with a non-zero entry in that column, the smallest magnitude
+  /// such pivot is swapped into the next pivot row position, normalized by GCD,
+  /// and used to eliminate that column from every other row in the matrix
+  /// (normalizing each modified row by GCD).
+  ///
+  /// Returns the pivot columns corresponding to rows `[0, result.size())`.
+  /// Afterwards, each pivot row `i` has a non-zero entry at `result[i]`, every
+  /// other row has zero at `result[i]`, and every remaining row
+  /// `[result.size(), getNumRows())` has zero in every column of `cols`.
+  SmallVector<unsigned, 8> rowReduce(ArrayRef<unsigned> cols);
+
   // Compute the determinant of the matrix (cubic time).
   // Stores the integer inverse of the matrix in the pointer
   // passed (if any). The pointer is unchanged if the inverse
@@ -314,9 +340,9 @@ class FracMatrix : public Matrix<Fraction> {
 public:
   FracMatrix(unsigned rows, unsigned columns, unsigned reservedRows = 0,
              unsigned reservedColumns = 0)
-      : Matrix<Fraction>(rows, columns, reservedRows, reservedColumns){};
+      : Matrix<Fraction>(rows, columns, reservedRows, reservedColumns) {};
 
-  FracMatrix(Matrix<Fraction> m) : Matrix<Fraction>(std::move(m)){};
+  FracMatrix(Matrix<Fraction> m) : Matrix<Fraction>(std::move(m)) {};
 
   explicit FracMatrix(IntMatrix m);
 
@@ -349,7 +375,6 @@ public:
   // is not an integer, the function triggers an assertion failure.
   IntMatrix asIntMatrix() const;
 };
-
 } // namespace presburger
 } // namespace mlir
 

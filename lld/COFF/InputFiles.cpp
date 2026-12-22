@@ -156,6 +156,7 @@ ArchiveFile::ArchiveFile(COFFLinkerContext &ctx, MemoryBufferRef m,
 }
 
 void ArchiveFile::parse() {
+  ScopedTimer t(symtab.ctx.parseArchivesTimer);
   COFFLinkerContext &ctx = symtab.ctx;
   SymbolTable *archiveSymtab = &symtab;
 
@@ -353,11 +354,23 @@ void ObjFile::initializeECThunks() {
 
 void ObjFile::parse() {
   // Read section and symbol tables.
-  initializeChunks();
-  initializeSymbols();
-  initializeFlags();
-  initializeDependencies();
-  initializeECThunks();
+  {
+    ScopedTimer t(symtab.ctx.parseObjSectionsTimer);
+    initializeChunks();
+  }
+  {
+    ScopedTimer t(symtab.ctx.resolveSymbolsTimer);
+    initializeSymbols();
+  }
+  {
+    ScopedTimer t(symtab.ctx.parseObjSectionsTimer);
+    initializeFlags();
+    initializeDependencies();
+  }
+  {
+    ScopedTimer t(symtab.ctx.resolveSymbolsTimer);
+    initializeECThunks();
+  }
 }
 
 const coff_section *ObjFile::getSection(uint32_t i) {
@@ -1257,6 +1270,7 @@ ImportThunkChunk *ImportFile::makeImportThunk() {
 }
 
 void ImportFile::parse() {
+  ScopedTimer t(symtab.ctx.resolveSymbolsTimer);
   const auto *hdr =
       reinterpret_cast<const coff_import_header *>(mb.getBufferStart());
 

@@ -2,6 +2,7 @@ set(LLVM_OPTIONAL_SOURCES
   PythonTestCAPI.cpp
   PythonTestDialect.cpp
   PythonTestModuleNanobind.cpp
+  TestConcurrencyPasses.cpp
 )
 
 add_mlir_library(MLIRPythonTestDialect
@@ -20,13 +21,12 @@ mlir_target_link_libraries(MLIRPythonTestDialect PUBLIC
 
 add_mlir_public_c_api_library(MLIRCAPIPythonTestDialect
   PythonTestCAPI.cpp
-
-  DEPENDS
-  MLIRPythonTestIncGen
+  TestConcurrencyPasses.cpp
 
   LINK_LIBS PUBLIC
   MLIRCAPIInterfaces
   MLIRCAPIIR
+  MLIRPass
   MLIRPythonTestDialect
 )
 

@@ -46,16 +46,16 @@ def _overlay_directories(repository_ctx):
 
         # TODO: `set()` is only available in bazel 8.1.
         # Use `set()` after downstream users are on more recent versions.
-        overlay_dirs = {}
+        overlay_entries = {}
 
         # Symlink overlay files, overlay dirs will be handled in future iterations.
         for entry in overlay_root.get_child(rel_dir).readdir():
             name = entry.basename
+            overlay_entries[name] = None
             full_rel_path = rel_dir + "/" + name
 
             if entry.is_dir:
                 stack.append(full_rel_path)
-                overlay_dirs[name] = None
             else:
                 src_path = overlay_root.get_child(full_rel_path)
                 dst_path = target_root.get_child(full_rel_path)
@@ -64,8 +64,8 @@ def _overlay_directories(repository_ctx):
         # Symlink source dirs (if not themselves overlaid) and files.
         for src_entry in src_root.get_child(rel_dir).readdir():
             name = src_entry.basename
-            if name in overlay_dirs.keys():
-                # Skip: overlay has a directory with this name
+            if name in overlay_entries:
+                # Overlay files and directories take precedence.
                 continue
 
             repository_ctx.symlink(src_entry, target_root.get_child(rel_dir + "/" + name))
@@ -181,6 +181,15 @@ def _llvm_configure_impl(repository_ctx):
         vars = vars,
     )
 
+    # Read the source header itself so edits in a local checkout invalidate
+    # the substitution even when llvm-raw exposes the header through a symlink.
+    helper = repository_ctx.path(Label("//:llvm/include/llvm/Transforms/IPO/InstrumentorRuntimeHelper.h"))
+    repository_ctx.file(
+        "llvm/instrumentor.bzl",
+        content = "INSTRUMENTOR_RUNTIME_HELPER = {}\n".format(repr(repository_ctx.read(helper.realpath))),
+        executable = False,
+    )
+
     # Create a starlark file with the requested LLVM targets.
     llvm_targets = repository_ctx.attr.targets
     repository_ctx.file(
@@ -198,8 +207,14 @@ def _llvm_configure_impl(repository_ctx):
         executable = False,
     )
 
+    # Do not mark reproducible: `_overlay_directories` creates cross-repo
+    # symlinks pointing into `@llvm-raw` (an output-base-local path or local
+    # checkout). Bazel 9's local repo contents cache already refuses to cache
+    # repos with cross-repo symlinks (after walking and replanting them), while
+    # Bazel 8's `--repo_contents_cache` lacks that guard and caches hardcoded
+    # output-base symlink targets that break or contaminate other output bases.
     if hasattr(repository_ctx, "repo_metadata"):
-        return repository_ctx.repo_metadata(reproducible = True)
+        return repository_ctx.repo_metadata(reproducible = False)
 
 llvm_configure = repository_rule(
     implementation = _llvm_configure_impl,

@@ -46,14 +46,20 @@ static void AppendULEB(std::vector<uint8_t> &bytes, uint64_t value) {
   AppendBytes(bytes, llvm::ArrayRef(buf, len));
 }
 
-/// Append a bytecode formatter record to a section.
+/// Append a bytecode formatter record to a section. The category name is only
+/// serialized for version 3 and later records.
 static void AppendRecord(std::vector<uint8_t> &section, uint64_t version,
                          llvm::StringRef type_name,
                          llvm::ArrayRef<uint8_t> entry,
-                         std::optional<uint64_t> record_size_override = {}) {
+                         std::optional<uint64_t> record_size_override = {},
+                         llvm::StringRef category_name = "") {
   std::vector<uint8_t> body;
   AppendULEB(body, type_name.size());
   AppendBytes(body, type_name);
+  if (version >= 3) {
+    AppendULEB(body, category_name.size());
+    AppendBytes(body, category_name);
+  }
   AppendBytes(body, entry);
 
   AppendULEB(section, version);
@@ -132,8 +138,7 @@ public:
     // each test from a clean slate regardless of what earlier tests in this
     // binary registered.
     TypeCategoryImplSP category;
-    DataVisualization::Categories::GetCategory(ConstString("default"),
-                                               category);
+    DataVisualization::Categories::GetCategory("default", category);
     if (category)
       category->Clear();
 
@@ -198,7 +203,7 @@ Sections:
   LoadFormattersForModule(module_sp);
 
   TypeCategoryImplSP category;
-  DataVisualization::Categories::GetCategory(ConstString("default"), category);
+  DataVisualization::Categories::GetCategory("default", category);
   ASSERT_TRUE(category != nullptr);
 
   ASSERT_EQ(category->GetCount(), 2u);
@@ -239,12 +244,13 @@ TEST_F(FormatterSectionTest, MalformedULEBAtStart) {
   LoadFormattersForModule(module_sp);
 
   TypeCategoryImplSP category;
-  DataVisualization::Categories::GetCategory(ConstString("default"), category);
+  DataVisualization::Categories::GetCategory("default", category);
   ASSERT_TRUE(category != nullptr);
   EXPECT_EQ(category->GetCount(), 0u);
 }
 
-/// A record whose version isn't 1 or 2 is unsupported and should be skipped.
+/// A record whose version isn't 1, 2, or 3 is unsupported and should be
+/// skipped.
 TEST_F(FormatterSectionTest, SkipsRecordWithUnsupportedVersion) {
   std::vector<uint8_t> entry;
   AppendULEB(entry, /*flags=*/0);
@@ -253,7 +259,7 @@ TEST_F(FormatterSectionTest, SkipsRecordWithUnsupportedVersion) {
   AppendBytes(entry, llvm::ArrayRef<uint8_t>({0xAA, 0xBB}));
 
   std::vector<uint8_t> section;
-  AppendRecord(section, /*version=*/3, "Bogus", entry);
+  AppendRecord(section, /*version=*/4, "Bogus", entry);
   AppendRecord(section, /*version=*/1, "Good", entry);
 
   auto ExpectedFile =
@@ -264,7 +270,7 @@ TEST_F(FormatterSectionTest, SkipsRecordWithUnsupportedVersion) {
   LoadFormattersForModule(module_sp);
 
   TypeCategoryImplSP category;
-  DataVisualization::Categories::GetCategory(ConstString("default"), category);
+  DataVisualization::Categories::GetCategory("default", category);
   ASSERT_TRUE(category != nullptr);
   EXPECT_EQ(category->GetSummaryForType(std::make_shared<TypeNameSpecifierImpl>(
                 "Bogus", lldb::eFormatterMatchExact)),
@@ -302,7 +308,7 @@ TEST_F(FormatterSectionTest, Version2SelectorsReturnInteger) {
   LoadFormattersForModule(module_sp);
 
   TypeCategoryImplSP category;
-  DataVisualization::Categories::GetCategory(ConstString("default"), category);
+  DataVisualization::Categories::GetCategory("default", category);
   ASSERT_TRUE(category != nullptr);
 
   Scalar val;
@@ -320,6 +326,115 @@ TEST_F(FormatterSectionTest, Version2SelectorsReturnInteger) {
         << dest;
     EXPECT_EQ(dest, "5");
   }
+}
+
+/// Version 3 records name the category that their formatters are added to.
+TEST_F(FormatterSectionTest, Version3RecordsHaveCategory) {
+  using namespace FormatterBytecode;
+  std::vector<uint8_t> summary;
+  AppendULEB(summary, /*flags=*/0);
+  AppendMethod(summary, sig_summary,
+               {op_drop, op_lit_string, 5, 'h', 'e', 'l', 'l', 'o'});
+  std::vector<uint8_t> synthetic;
+  AppendULEB(synthetic, /*flags=*/0);
+  AppendMethod(synthetic, sig_get_num_children, {op_drop, op_lit_integer, 3});
+
+  // Existing categories keep their enabled state.
+  DataVisualization::Categories::Delete("embedded_disabled");
+  TypeCategoryImplSP disabled_category;
+  DataVisualization::Categories::GetCategory("embedded_disabled",
+                                             disabled_category);
+  ASSERT_TRUE(disabled_category != nullptr);
+  ASSERT_FALSE(disabled_category->IsEnabled());
+  DataVisualization::Categories::Delete("embedded_new");
+
+  std::vector<uint8_t> section;
+  // A category applies to all formatters in its record.
+  AppendRecord(section, /*version=*/3, "Widget", summary, {}, "embedded_new");
+  AppendRecord(section, /*version=*/3, "Gadget", synthetic, {}, "embedded_new");
+  // An empty category name is the default category.
+  AppendRecord(section, /*version=*/3, "Gizmo", summary, {}, "");
+  AppendRecord(section, /*version=*/3, "Doohickey", summary, {},
+               "embedded_disabled");
+
+  auto ExpectedFile =
+      TestFile::fromYaml(BuildBinaryYaml(".lldbformatters", section));
+  ASSERT_THAT_EXPECTED(ExpectedFile, llvm::Succeeded());
+  auto module_sp = std::make_shared<Module>(ExpectedFile->moduleSpec());
+
+  LoadFormattersForModule(module_sp);
+
+  TypeCategoryImplSP default_category;
+  DataVisualization::Categories::GetCategory("default", default_category);
+  ASSERT_TRUE(default_category != nullptr);
+  EXPECT_EQ(default_category->GetCount(), 1u);
+  EXPECT_NE(default_category->GetSummaryForType(
+                std::make_shared<TypeNameSpecifierImpl>(
+                    "Gizmo", lldb::eFormatterMatchExact)),
+            nullptr);
+
+  // A category that didn't exist is created and enabled.
+  TypeCategoryImplSP new_category;
+  ASSERT_TRUE(DataVisualization::Categories::GetCategory(
+      "embedded_new", new_category, /*allow_create=*/false));
+  EXPECT_TRUE(new_category->IsEnabled());
+  EXPECT_EQ(new_category->GetCount(), 2u);
+  TypeSummaryImplSP summary_sp =
+      new_category->GetSummaryForType(std::make_shared<TypeNameSpecifierImpl>(
+          "Widget", lldb::eFormatterMatchExact));
+  ASSERT_TRUE(summary_sp != nullptr);
+  EXPECT_NE(
+      new_category->GetSyntheticForType(std::make_shared<TypeNameSpecifierImpl>(
+          "Gadget", lldb::eFormatterMatchExact)),
+      nullptr);
+
+  // Version 3 uses the version 2 calling convention.
+  Scalar val;
+  ValueObjectSP valobj = ValueObjectConstResult::CreateValueObjectFromScalar(
+      ExecutionContext(m_target_sp.get(), false), val, CompilerType(), "mock");
+  std::string dest;
+  EXPECT_TRUE(
+      summary_sp->FormatObject(valobj.get(), dest, TypeSummaryOptions()))
+      << dest;
+  EXPECT_EQ(dest, "hello");
+
+  EXPECT_FALSE(disabled_category->IsEnabled());
+  EXPECT_EQ(disabled_category->GetCount(), 1u);
+  EXPECT_NE(disabled_category->GetSummaryForType(
+                std::make_shared<TypeNameSpecifierImpl>(
+                    "Doohickey", lldb::eFormatterMatchExact)),
+            nullptr);
+
+  DataVisualization::Categories::Delete("embedded_new");
+  DataVisualization::Categories::Delete("embedded_disabled");
+}
+
+/// Test a category name size that exceeds the record.
+TEST_F(FormatterSectionTest, CategorySizeExceedsRecord) {
+  std::vector<uint8_t> body;
+  AppendULEB(body, /*type_size=*/3);
+  AppendBytes(body, llvm::StringRef("Foo"));
+  AppendULEB(body, /*category_size=*/50);
+  AppendBytes(body, llvm::StringRef("cat"));
+
+  std::vector<uint8_t> section;
+  AppendULEB(section, /*version=*/3);
+  AppendULEB(section, /*record_size=*/body.size());
+  AppendBytes(section, llvm::ArrayRef<uint8_t>(body));
+
+  auto ExpectedFile =
+      TestFile::fromYaml(BuildBinaryYaml(".lldbformatters", section));
+  ASSERT_THAT_EXPECTED(ExpectedFile, llvm::Succeeded());
+  auto module_sp = std::make_shared<Module>(ExpectedFile->moduleSpec());
+
+  LoadFormattersForModule(module_sp);
+
+  TypeCategoryImplSP category;
+  DataVisualization::Categories::GetCategory("default", category);
+  ASSERT_TRUE(category != nullptr);
+  EXPECT_EQ(category->GetCount(), 0u);
+  EXPECT_FALSE(DataVisualization::Categories::GetCategory(
+      "cat", category, /*allow_create=*/false));
 }
 
 /// Under version 2, the runtime passes the same `self` Dictionary to every
@@ -392,7 +507,7 @@ TEST_F(FormatterSectionTest, LoadsVersion2SyntheticChildren) {
   LoadFormattersForModule(module_sp);
 
   TypeCategoryImplSP category;
-  DataVisualization::Categories::GetCategory(ConstString("default"), category);
+  DataVisualization::Categories::GetCategory("default", category);
   ASSERT_TRUE(category != nullptr);
 
   Scalar val;
@@ -476,7 +591,7 @@ TEST_F(FormatterSectionTest, TypeNameSizeExceedsLengthOfTypeName) {
   LoadFormattersForModule(module_sp);
 
   TypeCategoryImplSP category;
-  DataVisualization::Categories::GetCategory(ConstString("default"), category);
+  DataVisualization::Categories::GetCategory("default", category);
   ASSERT_TRUE(category != nullptr);
   EXPECT_EQ(category->GetCount(), 1u);
   EXPECT_NE(category->GetSummaryForType(std::make_shared<TypeNameSpecifierImpl>(
@@ -505,7 +620,7 @@ TEST_F(FormatterSectionTest, RecordSizeExceedsRemainingSectionIsRejected) {
   LoadFormattersForModule(module_sp);
 
   TypeCategoryImplSP category;
-  DataVisualization::Categories::GetCategory(ConstString("default"), category);
+  DataVisualization::Categories::GetCategory("default", category);
   ASSERT_TRUE(category != nullptr);
   EXPECT_EQ(category->GetCount(), 1u);
   EXPECT_NE(category->GetSummaryForType(std::make_shared<TypeNameSpecifierImpl>(
@@ -539,7 +654,7 @@ TEST_F(FormatterSectionTest, UnsupportedSignatureSkipsEntry) {
   LoadFormattersForModule(module_sp);
 
   TypeCategoryImplSP category;
-  DataVisualization::Categories::GetCategory(ConstString("default"), category);
+  DataVisualization::Categories::GetCategory("default", category);
   ASSERT_TRUE(category != nullptr);
   EXPECT_NE(category->GetSummaryForType(std::make_shared<TypeNameSpecifierImpl>(
                 "Widget", lldb::eFormatterMatchExact)),
@@ -565,7 +680,7 @@ TEST_F(FormatterSectionTest, TruncatedBytecodeSizeAbortsEntryParsing) {
   LoadFormattersForModule(module_sp);
 
   TypeCategoryImplSP category;
-  DataVisualization::Categories::GetCategory(ConstString("default"), category);
+  DataVisualization::Categories::GetCategory("default", category);
   ASSERT_TRUE(category != nullptr);
   EXPECT_EQ(category->GetCount(), 0u);
   EXPECT_EQ(
@@ -591,7 +706,7 @@ TEST_F(FormatterSectionTest, EmptyEntryRegistersNothing) {
   LoadFormattersForModule(module_sp);
 
   TypeCategoryImplSP category;
-  DataVisualization::Categories::GetCategory(ConstString("default"), category);
+  DataVisualization::Categories::GetCategory("default", category);
   ASSERT_TRUE(category != nullptr);
   EXPECT_EQ(category->GetCount(), 0u);
 }
@@ -613,7 +728,7 @@ TEST_F(FormatterSectionTest, EmptySummaryStringIsNotRegistered) {
   LoadTypeSummariesForModule(module_sp);
 
   TypeCategoryImplSP category;
-  DataVisualization::Categories::GetCategory(ConstString("default"), category);
+  DataVisualization::Categories::GetCategory("default", category);
   ASSERT_TRUE(category != nullptr);
   EXPECT_EQ(category->GetCount(), 0u);
 }
@@ -637,7 +752,7 @@ TEST_F(FormatterSectionTest, SummarySizeExceedsAvailableBytes) {
   LoadTypeSummariesForModule(module_sp);
 
   TypeCategoryImplSP category;
-  DataVisualization::Categories::GetCategory(ConstString("default"), category);
+  DataVisualization::Categories::GetCategory("default", category);
   ASSERT_TRUE(category != nullptr);
   EXPECT_EQ(category->GetCount(), 0u);
 }

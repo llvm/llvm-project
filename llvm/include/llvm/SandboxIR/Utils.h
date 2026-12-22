@@ -18,6 +18,7 @@
 #include "llvm/Analysis/ScalarEvolution.h"
 #include "llvm/Analysis/TargetTransformInfo.h"
 #include "llvm/Analysis/ValueTracking.h"
+#include "llvm/Analysis/VectorUtils.h"
 #include "llvm/IR/Verifier.h"
 #include "llvm/SandboxIR/Function.h"
 #include "llvm/SandboxIR/Instruction.h"
@@ -90,9 +91,9 @@ public:
   /// \Returns the gap between the memory locations accessed by \p I0 and
   /// \p I1 in bytes. Returns nullopt if the gap can't be determined.
   template <typename LoadOrStoreT>
-  static std::optional<int> getPointerDiffInBytes(LoadOrStoreT *I0,
-                                                  LoadOrStoreT *I1,
-                                                  ScalarEvolution &SE) {
+  static std::optional<int64_t> getPointerDiffInBytes(LoadOrStoreT *I0,
+                                                      LoadOrStoreT *I1,
+                                                      ScalarEvolution &SE) {
     static_assert(std::is_same_v<LoadOrStoreT, LoadInst> ||
                       std::is_same_v<LoadOrStoreT, StoreInst>,
                   "Expected sandboxir::Load or sandboxir::Store!");

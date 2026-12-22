@@ -173,6 +173,10 @@ defm : EnumField<"replexitval", "ReplaceExitVal", "OnlyCheapRepl",
   ["NeverRepl", "OnlyCheapRepl", "UnusedIndVarInLoop", "NoHardUse", "AlwaysRepl"],
   "Choose the strategy to replace exit value in IndVarSimplify">;
 
+// InstSimplifyPass.cpp
+defm : BoolField<"instsimplify-drop-poison-annotations", "true",
+  "Whether to drop poison-generating annotations during simplification">;
+
 // JumpTableToSwitch.cpp
 // TODO: Consider adding a cost model for profitability analysis of this
 // transformation. Currently we replace a jump table with a switch if all the
@@ -268,6 +272,18 @@ defm : BoolField<"loop-fusion-verbose-debug", "false",
   "Enable verbose debugging for Loop Fusion">;
 
 // LoopIdiomRecognize.cpp
+defm : BoolField<"disable-loop-idiom-all", "false",
+  "Disable Loop Idiom Recognize Pass">;
+defm : BoolField<"disable-loop-idiom-memset", "false",
+  "Disable loop idiom recognition of memset">;
+defm : BoolField<"disable-loop-idiom-memcpy", "false",
+  "Disable loop idiom recognition of memcpy">;
+defm : BoolField<"disable-loop-idiom-strlen", "false",
+  "Disable loop idiom recognition of strlen">;
+defm : BoolField<"disable-loop-idiom-wcslen", "false",
+  "Disable loop idiom recognition of wcslen">;
+defm : BoolField<"disable-loop-idiom-hashrecognize", "false",
+  "Disable loop idiom recognition of hashes">;
 defm : EnumField<"loop-idiom-crc-strategy", "CRCStrategyKind", "CRCStrategyKind::Auto",
   "disable,auto,table,clmul",
   ["CRCStrategyKind::Disable", "CRCStrategyKind::Auto", "CRCStrategyKind::Table", "CRCStrategyKind::Clmul"],
@@ -278,6 +294,8 @@ defm : BoolField<"use-lir-code-size-heurs", "true",
   "Use loop idiom recognition code size heuristics when compiling with -Os/-Oz">;
 
 // LoopInterchange.cpp
+defm : ValueField<"loop-interchange-max-address-insts-to-hoist", "unsigned", "8",
+  "Maximum number of address instructions to hoist for an inner-loop reduction">;
 // Maximum loop depth supported.
 defm : ValueField<"loop-interchange-max-loop-nest-depth", "unsigned", "10",
   "Maximum depth of loop nest considered for the transform">;
@@ -311,7 +329,7 @@ defm : BoolField<"loop-predication-insert-assumes-of-predicated-guards-condition
 // profitability analysis to find other exiting blocks that have a much higher
 // probability of exiting the loop instead of loop exiting via latch. This value
 // should be greater than 1 for a sane profitability check.
-defm : ValueField<"loop-predication-latch-probability-scale", "float", "2.0",
+defm : ValueField<"loop-predication-latch-probability-scale", "float", "2.0f",
   "scale factor for the latch probability. Value should be greater than 1. Lower values are ignored">;
 defm : BoolField<"loop-predication-predicate-widenable-branches-to-deopt", "true",
   "Whether or not we should predicate guards expressed as widenable branches to deoptimize blocks">;
@@ -403,6 +421,8 @@ defm : OptionalValueField<"unroll-max-count", "unsigned",
   "Set the max unroll count for partial and runtime unrolling, fortesting purposes">;
 defm : OptionalValueField<"unroll-max-iteration-count-to-analyze", "unsigned",
   "Don't allow loop unrolling to simulate more than this number of iterations when checking full unroll profitability">;
+defm : ValueField<"unroll-max-nest-loops", "unsigned", "128",
+  "Do not runtime-unroll, partially unroll, or peel a loop whose outermost nest contains more than this many loops (0 = no limit)">;
 defm : OptionalValueField<"unroll-max-percent-threshold-boost", "unsigned",
   "The maximum 'boost' (represented as a percentage >= 100) applied to the threshold when aggressively unrolling a loop due to the dynamic cost savings. If completely unrolling a loop will reduce the total runtime from X to Y, we boost the loop unroll threshold to DefaultThreshold*std::min(MaxPercentThresholdBoost, X/Y). This limit avoids excessive code bloat">;
 defm : OptionalValueField<"unroll-max-upperbound", "unsigned",
@@ -425,11 +445,13 @@ defm : ValueField<"unroll-threshold-aggressive", "unsigned", "300",
   "Threshold (max size of unrolled loop) to use in aggressive (O3) optimizations">;
 defm : ValueField<"unroll-threshold-default", "unsigned", "150",
   "Default threshold (max size of unrolled loop), used in all but O3 optimizations">;
+defm : BoolField<"use-prepare-for-lto-for-costing", "false",
+  "Use PrepareForLTO when estimating loop unrolling costs">;
 
 // LoopVersioningLICM.cpp
 // Threshold minimum allowed percentage for possible invariant instructions in a
 // loop.
-defm : ValueField<"licm-versioning-invariant-threshold", "float", "25",
+defm : ValueField<"licm-versioning-invariant-threshold", "float", "25.0f",
   "LoopVersioningLICM's minimum allowed percentage of possible invariant instructions per loop">;
 // Threshold for maximum allowed loop nest/depth.
 defm : ValueField<"licm-versioning-max-depth-threshold", "unsigned", "2",
@@ -496,6 +518,7 @@ defm : BoolField<"reassociate-use-cse-local", "true",
 
 // RewriteStatepointsForGC.cpp
 defm : BoolField<"rs4gc-allow-statepoint-with-no-deopt-info", "true", "">;
+defm : OptionalBoolField<"rs4gc-clobber-non-live", "">;
 defm : BoolField<"rs4gc-remat-derived-at-uses", "true", "">;
 // Print out the base pointers for debugging.
 defm : BoolField<"spp-print-base-pointers", "false", "">;

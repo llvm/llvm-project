@@ -175,6 +175,34 @@ GlobalObject::~GlobalObject() {
   setComdat(nullptr);
 }
 
+StringRef GlobalValue::getLinkageName(LinkageTypes LT) {
+  switch (LT) {
+  case GlobalValue::ExternalLinkage:
+    return "external";
+  case GlobalValue::PrivateLinkage:
+    return "private";
+  case GlobalValue::InternalLinkage:
+    return "internal";
+  case GlobalValue::LinkOnceAnyLinkage:
+    return "linkonce";
+  case GlobalValue::LinkOnceODRLinkage:
+    return "linkonce_odr";
+  case GlobalValue::WeakAnyLinkage:
+    return "weak";
+  case GlobalValue::WeakODRLinkage:
+    return "weak_odr";
+  case GlobalValue::CommonLinkage:
+    return "common";
+  case GlobalValue::AppendingLinkage:
+    return "appending";
+  case GlobalValue::ExternalWeakLinkage:
+    return "extern_weak";
+  case GlobalValue::AvailableExternallyLinkage:
+    return "available_externally";
+  }
+  llvm_unreachable("invalid linkage");
+}
+
 bool GlobalValue::isInterposable(bool CheckNoIPA) const {
   if (CheckNoIPA && isNoipaFnDef())
     return true;
@@ -282,12 +310,6 @@ const Comdat *GlobalValue::getComdat() const {
   if (isa<GlobalIFunc>(this))
     return nullptr;
   return cast<GlobalObject>(this)->getComdat();
-}
-
-bool GlobalValue::isComdatLeader() const {
-  if (hasComdat())
-    return getParent()->getComdatSymbolTable().contains(getName());
-  return false;
 }
 
 void GlobalObject::setComdat(Comdat *C) {
@@ -644,6 +666,9 @@ void GlobalVariable::replaceInitializer(Constant *InitVal) {
 }
 
 uint64_t GlobalVariable::getGlobalSize(const DataLayout &DL) const {
+  if (!getValueType()->isSized())
+    return 0;
+
   // We don't support scalable global variables.
   return DL.getTypeAllocSize(getValueType()).getFixedValue();
 }

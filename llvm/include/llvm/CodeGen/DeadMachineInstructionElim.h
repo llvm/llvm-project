@@ -9,6 +9,7 @@
 #ifndef LLVM_CODEGEN_DEADMACHINEINSTRUCTIONELIM_H
 #define LLVM_CODEGEN_DEADMACHINEINSTRUCTIONELIM_H
 
+#include "llvm/CodeGen/MachineFunctionProperties.h"
 #include "llvm/CodeGen/MachinePassManager.h"
 
 namespace llvm {
@@ -18,6 +19,10 @@ class DeadMachineInstructionElimPass
 public:
   LLVM_ABI PreservedAnalyses run(MachineFunction &MF,
                                  MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setIsSSA();
+  }
 };
 
 } // namespace llvm

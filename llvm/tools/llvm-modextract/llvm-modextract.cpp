@@ -17,6 +17,7 @@
 #include "llvm/Support/CommandLine.h"
 #include "llvm/Support/Error.h"
 #include "llvm/Support/FileSystem.h"
+#include "llvm/Support/LibraryOptionsContext.h"
 #include "llvm/Support/MemoryBuffer.h"
 #include "llvm/Support/ToolOutputFile.h"
 #include "llvm/Support/WithColor.h"
@@ -45,9 +46,9 @@ static cl::opt<unsigned> ModuleIndex("n", cl::Required,
                                      cl::cat(ModextractCategory));
 
 int main(int argc, char **argv) {
+  cl::LibraryOptionsContext Options;
   cl::HideUnrelatedOptions({&ModextractCategory, &getColorCategory()});
-  LLVMContext Context;
-  cl::parseCommandLineOptions(Context.getLibraryOptions(), ArrayRef(argv, argc),
+  cl::parseCommandLineOptions(Options, ArrayRef(argv, argc),
                               "Module extractor");
 
   ExitOnError ExitOnErr("llvm-modextract: error: ");
@@ -79,6 +80,7 @@ int main(int argc, char **argv) {
     return 0;
   }
 
+  LLVMContext Context(&Options);
   std::unique_ptr<Module> M = ExitOnErr(Ms[ModuleIndex].parseModule(Context));
   WriteBitcodeToFile(*M, Out->os());
 

@@ -50,11 +50,11 @@ int foo() {
 // UDL function, and that the constexpr f1 and f2 functions both return a
 // constant value.
 
-// CHECK-NOT: define{{.*}} zeroext i8 @_ZN10Issue54578li3_UCEy
+// CHECK-NOT: define{{.*}} i8 @_ZN10Issue54578li3_UCEy
 // CHECK: define{{.*}} i32 @_ZN10Issue545783fooEv(
-// CHECK: define{{.*}} signext i8 @_ZN10Issue545782f1IcEEcT_(
+// CHECK: define{{.*}} i8 @_ZN10Issue545782f1IcEEcT_(
 // CHECK: ret i8 4
-// CHECK: define{{.*}} signext i8 @_ZN10Issue545782f2IcEEcT_(
+// CHECK: define{{.*}} i8 @_ZN10Issue545782f2IcEEcT_(
 // CHECK: ret i8 4
 }
 
@@ -106,16 +106,82 @@ struct Derived : Base {
 
 void method() {
   // CHECK: %agg.tmp.ensured = alloca %"struct.GH60166::Derived"
-  // CHECK: %0 = getelementptr inbounds nuw { ptr, ptr, ptr }, ptr %agg.tmp.ensured, i32 0, i32 0
+  // CHECK: %0 = getelementptr inbounds nuw i8, ptr %agg.tmp.ensured, i64 0
   // CHECK: store ptr null, ptr %0, align 8
-  // CHECK: %1 = getelementptr inbounds nuw { ptr, ptr, ptr }, ptr %agg.tmp.ensured, i32 0, i32 1
+  // CHECK: %1 = getelementptr inbounds nuw i8, ptr %agg.tmp.ensured, i64 8
   // CHECK: store ptr null, ptr %1, align 8
-  // CHECK: %2 = getelementptr inbounds nuw { ptr, ptr, ptr }, ptr %agg.tmp.ensured, i32 0, i32 2
+  // CHECK: %2 = getelementptr inbounds nuw i8, ptr %agg.tmp.ensured, i64 16
   // CHECK: store ptr null, ptr %2, align 8
    (void)Derived();
 }
 
 } // namespace GH60166
+
+namespace GH157092 {
+struct Consteval1 {
+  consteval Consteval1() noexcept {}
+};
+
+struct Consteval2 {
+  consteval Consteval2() noexcept;
+};
+
+consteval Consteval2::Consteval2() noexcept {}
+
+struct Caller {
+  Caller(Consteval1, Consteval2) noexcept {}
+};
+
+// The consteval constructor calls in the initializer of a static data member
+// used to reach CodeGen unevaluated and were called at runtime.
+struct DefaultTestPlugin {
+  inline static const Caller a{{}, {}};
+};
+
+// CHECK-LABEL: define internal void @__cxx_global_var_init{{.*}}comdat($_ZN8GH15709217DefaultTestPlugin1aE)
+// CHECK-NOT: @_ZN8GH15709210Consteval
+// CHECK: call void @_ZN8GH1570926CallerC1ENS_10Consteval1ENS_10Consteval2E(ptr {{.*}}@_ZN8GH15709217DefaultTestPlugin1aE)
+// CHECK-NOT: @_ZN8GH15709210Consteval
+// CHECK: ret void
+// CHECK-NOT: @_ZN8GH15709210Consteval
+
+// The shape of the original report.
+struct StringLiteral {
+  template <unsigned long N>
+  consteval StringLiteral(const char (&value)[N]) noexcept;
+  const char *data;
+  unsigned long size;
+};
+
+template <unsigned long N>
+consteval StringLiteral::StringLiteral(const char (&value)[N]) noexcept
+    : data(value), size(N - 1) {}
+
+struct StringId {
+  StringId(StringLiteral) noexcept {}
+};
+
+struct Plugin {
+  inline static const StringId id{"default.test.channel"};
+};
+
+// CHECK-LABEL: define internal void @__cxx_global_var_init{{.*}}comdat($_ZN8GH1570926Plugin2idE)
+// CHECK-NOT: @_ZN8GH15709213StringLiteralC
+// CHECK: call void @_ZN8GH1570928StringIdC1ENS_13StringLiteralE(ptr {{.*}}@_ZN8GH1570926Plugin2idE,
+// CHECK-NOT: @_ZN8GH15709213StringLiteralC
+// CHECK: ret void
+// CHECK-NOT: @_ZN8GH15709213StringLiteralC
+
+// Control at namespace scope.
+inline const Caller ns_control{{}, {}};
+
+// CHECK-LABEL: define internal void @__cxx_global_var_init{{.*}}comdat($_ZN8GH15709210ns_controlE)
+// CHECK-NOT: @_ZN8GH15709210Consteval
+// CHECK: call void @_ZN8GH1570926CallerC1ENS_10Consteval1ENS_10Consteval2E(ptr {{.*}}@_ZN8GH15709210ns_controlE)
+// CHECK-NOT: @_ZN8GH15709210Consteval
+// CHECK: ret void
+// CHECK-NOT: @_ZN8GH15709210Consteval
+} // namespace GH157092
 
 namespace GH61142 {
 

@@ -154,7 +154,7 @@ const NoteTag *InvalidPtrChecker::createEnvInvalidationNote(
     }
 
     // Emit note tag message.
-    if (InvalidLocationNames.size() >= 1)
+    if (!InvalidLocationNames.empty())
       Out << '\'' << FunctionName << "' call may invalidate "
           << InvalidLocationNames[0];
     if (InvalidLocationNames.size() == 2)
@@ -207,7 +207,7 @@ void InvalidPtrChecker::postPreviousReturnInvalidatingCall(
 
   // Function call will return a pointer to the new symbolic region.
   DefinedOrUnknownSVal RetVal =
-      C.getSValBuilder().conjureSymbolVal(Call, C.blockCount());
+      C.getSValBuilder().conjureSymbolVal(Call.getResultType());
   State = State->BindExpr(CE, SF, RetVal);
 
   const auto *SymRegOfRetVal =

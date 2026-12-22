@@ -180,6 +180,7 @@
 #include "ScalarOptions.h"
 #include "llvm/ADT/Statistic.h"
 #include "llvm/Analysis/AliasAnalysis.h"
+#include "llvm/Analysis/AssumptionCache.h"
 #include "llvm/Analysis/BranchProbabilityInfo.h"
 #include "llvm/Analysis/GuardUtils.h"
 #include "llvm/Analysis/LoopInfo.h"
@@ -196,6 +197,7 @@
 #include "llvm/Pass.h"
 #include "llvm/Support/Debug.h"
 #include "llvm/Transforms/Scalar.h"
+#include "llvm/Transforms/Utils/BasicBlockUtils.h"
 #include "llvm/Transforms/Utils/GuardUtils.h"
 #include "llvm/Transforms/Utils/Local.h"
 #include "llvm/Transforms/Utils/LoopUtils.h"
@@ -233,6 +235,7 @@ class LoopPredication {
   ScalarEvolution *SE;
   LoopInfo *LI;
   MemorySSAUpdater *MSSAU;
+  AssumptionCache *AC;
 
   Loop *L;
   const DataLayout *DL;
@@ -292,8 +295,8 @@ class LoopPredication {
 public:
   LoopPredication(const ScalarOptions &Opts, AliasAnalysis *AA,
                   DominatorTree *DT, ScalarEvolution *SE, LoopInfo *LI,
-                  MemorySSAUpdater *MSSAU)
-      : Opts(Opts), AA(AA), DT(DT), SE(SE), LI(LI), MSSAU(MSSAU) {};
+                  MemorySSAUpdater *MSSAU, AssumptionCache *AC)
+      : Opts(Opts), AA(AA), DT(DT), SE(SE), LI(LI), MSSAU(MSSAU), AC(AC) {};
   bool runOnLoop(Loop *L);
 };
 
@@ -305,10 +308,9 @@ PreservedAnalyses LoopPredicationPass::run(Loop &L, LoopAnalysisManager &AM,
   std::unique_ptr<MemorySSAUpdater> MSSAU;
   if (AR.MSSA)
     MSSAU = std::make_unique<MemorySSAUpdater>(AR.MSSA);
-  const ScalarOptions &Opts =
-      L.getHeader()->getContext().getLibraryOptions().get<ScalarOptions>();
+  const ScalarOptions &Opts = getScalarOptions(L);
   LoopPredication LP(Opts, &AR.AA, &AR.DT, &AR.SE, &AR.LI,
-                     MSSAU ? MSSAU.get() : nullptr);
+                     MSSAU ? MSSAU.get() : nullptr, &AR.AC);
   if (!LP.runOnLoop(&L))
     return PreservedAnalyses::all();
 
@@ -722,7 +724,7 @@ bool LoopPredication::widenGuardConditions(IntrinsicInst *Guard,
   Guard->setOperand(0, AllChecks);
   if (Opts.loop_predication_insert_assumes_of_predicated_guards_conditions) {
     Builder.SetInsertPoint(&*++BasicBlock::iterator(Guard));
-    Builder.CreateAssumption(OldCond);
+    AC->registerAssumption(cast<AssumeInst>(Builder.CreateAssumption(OldCond)));
   }
   RecursivelyDeleteTriviallyDeadInstructions(OldCond, nullptr /* TLI */, MSSAU);
 
@@ -770,7 +772,8 @@ bool LoopPredication::widenWidenableBranchGuardConditions(
         PN->addIncoming(Pred == GuardBB ? AssumeCond : Builder.getTrue(), Pred);
       AssumeCond = PN;
     }
-    Builder.CreateAssumption(AssumeCond);
+    AC->registerAssumption(
+        cast<AssumeInst>(Builder.CreateAssumption(AssumeCond)));
   }
   RecursivelyDeleteTriviallyDeadInstructions(OldCond, nullptr /* TLI */, MSSAU);
   assert(isGuardAsWidenableBranch(BI) &&
@@ -930,6 +933,10 @@ bool LoopPredication::isLoopProfitableToPredicate() {
   const auto LatchProbabilityThreshold = LatchExitProbability * ScaleFactor;
 
   for (const auto &ExitEdge : ExitEdges) {
+    // Like BranchProbabilityInfo, treat exits to deopt or unreachable as never
+    // taken.
+    if (IsBlockFollowedByDeoptOrUnreachable(ExitEdge.second))
+      continue;
     BranchProbability ExitingBlockProbability =
         ComputeBranchProbability(ExitEdge.first, ExitEdge.second);
     // Some exiting edge has higher probability than the latch exiting edge.

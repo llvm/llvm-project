@@ -148,6 +148,14 @@ public:
     return nullptr;
   }
 
+  cir::GlobalViewAttr
+  getVTableAddressPointAttr(BaseSubobject base,
+                            const CXXRecordDecl *vtableClass) override {
+    cgm.errorNYI(vtableClass->getSourceRange(),
+                 "getVTableAddressPointAttr: MSVC ABI");
+    return {};
+  }
+
   mlir::Value getVTableAddressPointInStructor(
       CIRGenFunction &cgf, const CXXRecordDecl *vtableClass, BaseSubobject base,
       const CXXRecordDecl *nearestVBase) override {
@@ -158,7 +166,8 @@ public:
 
   CIRGenCallee getVirtualFunctionPointer(CIRGenFunction &cgf, GlobalDecl gd,
                                          Address thisAddr, mlir::Type ty,
-                                         SourceLocation loc) override {
+                                         SourceLocation loc,
+                                         const CallExpr *ce) override {
     cgf.cgm.errorNYI(loc, "getVirtualFunctionPointer: MSVC ABI");
     return CIRGenCallee();
   }

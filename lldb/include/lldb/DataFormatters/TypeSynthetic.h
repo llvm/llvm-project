@@ -78,10 +78,10 @@ public:
   // made to this ValueObject
   virtual lldb::ValueObjectSP GetSyntheticValue() { return nullptr; }
 
-  // if this function returns a non-empty ConstString, then clients are
+  // if this function returns a non-empty string, then clients are
   // expected to use the return as the name of the type of this ValueObject for
   // display purposes
-  virtual ConstString GetSyntheticTypeName() { return ConstString(); }
+  virtual std::string GetSyntheticTypeName() { return std::string(); }
 
   virtual void *GetImplementation() { return nullptr; }
 
@@ -90,18 +90,19 @@ public:
 
 protected:
   lldb::ValueObjectSP
-  CreateChildValueObjectFromExpression(llvm::StringRef name,
+  CreateChildValueObjectFromExpression(std::string name,
                                        llvm::StringRef expression,
                                        const ExecutionContext &exe_ctx);
 
   lldb::ValueObjectSP
-  CreateChildValueObjectFromAddress(llvm::StringRef name, uint64_t address,
+  CreateChildValueObjectFromAddress(std::string name, uint64_t address,
                                     const ExecutionContext &exe_ctx,
                                     CompilerType type, bool do_deref = true);
 
-  lldb::ValueObjectSP CreateChildValueObjectFromData(
-      llvm::StringRef name, const DataExtractor &data,
-      const ExecutionContext &exe_ctx, CompilerType type);
+  lldb::ValueObjectSP
+  CreateChildValueObjectFromData(std::string name, const DataExtractor &data,
+                                 const ExecutionContext &exe_ctx,
+                                 CompilerType type);
 
 private:
   SyntheticChildrenFrontEnd(const SyntheticChildrenFrontEnd &) = delete;
@@ -462,7 +463,7 @@ public:
 
     lldb::ValueObjectSP GetSyntheticValue() override;
 
-    ConstString GetSyntheticTypeName() override;
+    std::string GetSyntheticTypeName() override;
 
     void *GetImplementation() override;
 

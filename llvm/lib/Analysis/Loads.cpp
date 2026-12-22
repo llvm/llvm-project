@@ -12,7 +12,7 @@
 
 #include "llvm/Analysis/Loads.h"
 #include "llvm/Analysis/AliasAnalysis.h"
-#include "llvm/Analysis/AssumeBundleQueries.h"
+#include "llvm/Analysis/AssumptionCache.h"
 #include "llvm/Analysis/LoopAccessAnalysis.h"
 #include "llvm/Analysis/LoopInfo.h"
 #include "llvm/Analysis/MemoryBuiltins.h"
@@ -22,10 +22,13 @@
 #include "llvm/Analysis/ValueTracking.h"
 #include "llvm/IR/DataLayout.h"
 #include "llvm/IR/GetElementPtrTypeIterator.h"
+#include "llvm/IR/IRBuilder.h"
 #include "llvm/IR/IntrinsicInst.h"
 #include "llvm/IR/Operator.h"
+#include "llvm/IR/PatternMatch.h"
 
 using namespace llvm;
+using namespace llvm::PatternMatch;
 
 static bool isAligned(const Value *Base, Align Alignment,
                       const DataLayout &DL) {
@@ -34,7 +37,7 @@ static bool isAligned(const Value *Base, Align Alignment,
 
 static bool isDereferenceableAndAlignedPointerViaAssumption(
     const Value *Ptr, Align Alignment, const SimplifyQuery &SQ, bool IgnoreFree,
-    function_ref<bool(const RetainedKnowledge &RK)> CheckSize) {
+    function_ref<bool(const AssumeDereferenceableInfo &)> CheckSize) {
   if (!SQ.CtxI)
     return false;
   // Look through assumes to see if both dereferenceability and alignment can
@@ -42,25 +45,33 @@ static bool isDereferenceableAndAlignedPointerViaAssumption(
   bool PtrCanBeFreed = Ptr->canBeFreed() && !IgnoreFree;
   bool IsAligned = Ptr->getPointerAlignment(SQ.DL) >= Alignment;
   bool IsDerefable = false;
-  return getKnowledgeForValue(
-      Ptr, {Attribute::Dereferenceable, Attribute::Alignment}, *SQ.AC,
-      [&](RetainedKnowledge RK, Instruction *Assume, auto) {
-        if (!isValidAssumeForContext(Assume, SQ.CtxI, SQ.DT))
-          return false;
-        if (RK.AttrKind == Attribute::Alignment) {
-          IsAligned |= RK.ArgValue >= Alignment.value();
-        } else {
-          assert(RK.AttrKind == Attribute::Dereferenceable);
-          // Dereferenceable information from assumptions is only valid if the
-          // value cannot be freed between the assumption and use.
-          if (!IsDerefable &&
-              (!PtrCanBeFreed || willNotFreeBetween(Assume, SQ.CtxI, SQ.DT)) &&
-              CheckSize(RK))
-            IsDerefable = true;
-        }
-        // Stop looking if we have proven both necessary facts.
-        return IsAligned && IsDerefable;
-      });
+  return SQ.AC->assumeBundlesFor(Ptr, [&](BundleAttr BA, OperandBundleUse OBU,
+                                          AssumeInst *AI) {
+    switch (BA) {
+    case BundleAttr::Align: {
+      if (!IsAligned && isValidAssumeForContext(AI, SQ.CtxI, SQ.DT)) {
+        auto [P, _1, _2, Align, Offset] = getAssumeAlignInfo(OBU);
+        if (P != Ptr)
+          break;
+        IsAligned =
+            Align && Offset && MinAlign(*Align, *Offset) >= Alignment.value();
+      }
+    } break;
+
+    case BundleAttr::Dereferenceable: {
+      auto ADI = getAssumeDereferenceableInfo(OBU);
+      if (ADI.Ptr == Ptr && !IsDerefable &&
+          isValidAssumeForContext(AI, SQ.CtxI, SQ.DT)) {
+        IsDerefable =
+            (!PtrCanBeFreed || willNotFreeBetween(AI, SQ.CtxI, SQ.DT)) &&
+            CheckSize(ADI);
+      }
+    } break;
+    default:
+      return false;
+    }
+    return IsAligned && IsDerefable;
+  });
 }
 
 /// Test if V is always a pointer to allocated and suitably aligned memory for
@@ -115,7 +126,9 @@ static bool isDereferenceableAndAlignedPointer(
 
   // Recurse into both hands of select.
   if (const SelectInst *Sel = dyn_cast<SelectInst>(V)) {
-    return isDereferenceableAndAlignedPointer(Sel->getTrueValue(), Alignment,
+    return isGuaranteedNotToBePoison(Sel->getCondition(), SQ.AC, SQ.CtxI,
+                                     SQ.DT) &&
+           isDereferenceableAndAlignedPointer(Sel->getTrueValue(), Alignment,
                                               Size, SQ, IgnoreFree, Visited,
                                               MaxDepth) &&
            isDereferenceableAndAlignedPointer(Sel->getFalseValue(), Alignment,
@@ -190,10 +203,6 @@ static bool isDereferenceableAndAlignedPointer(
     // prove alignment too, and b) don't want the compile time impact of a
     // separate recursive walk.
     ObjectSizeOpts Opts;
-    // TODO: It may be okay to round to align, but that would imply that
-    // accessing slightly out of bounds was legal, and we're currently
-    // inconsistent about that.  For the moment, be conservative.
-    Opts.RoundToAlign = false;
     Opts.NullIsUnknownSize = true;
     uint64_t ObjSize;
     if (getObjectSize(V, ObjSize, SQ.DL, SQ.TLI, Opts)) {
@@ -219,11 +228,12 @@ static bool isDereferenceableAndAlignedPointer(
     return isDereferenceableAndAlignedPointer(
         ASC->getOperand(0), Alignment, Size, SQ, IgnoreFree, Visited, MaxDepth);
 
-  return SQ.AC &&
-         isDereferenceableAndAlignedPointerViaAssumption(
-             V, Alignment, SQ, IgnoreFree, [Size](const RetainedKnowledge &RK) {
-               return RK.ArgValue >= Size.getZExtValue();
-             });
+  return SQ.AC && isDereferenceableAndAlignedPointerViaAssumption(
+                      V, Alignment, SQ, IgnoreFree,
+                      [Size](const AssumeDereferenceableInfo &ADI) {
+                        return ADI.CountVal &&
+                               *ADI.CountVal >= Size.getZExtValue();
+                      });
 }
 
 bool llvm::isDereferenceableAndAlignedPointer(const Value *V, Align Alignment,
@@ -326,27 +336,30 @@ bool llvm::isDereferenceableAndAlignedInLoop(
     const SCEV *PtrSCEV, Align Alignment, const SCEV *EltSizeSCEV, Loop *L,
     ScalarEvolution &SE, DominatorTree &DT, AssumptionCache *AC,
     SmallVectorImpl<const SCEVPredicate *> *Predicates) {
-  auto *AddRec = dyn_cast<SCEVAddRecExpr>(PtrSCEV);
+  if (!SE.isLoopInvariant(PtrSCEV, L)) {
+    auto *AddRec = dyn_cast<SCEVAddRecExpr>(PtrSCEV);
+    // Check to see if we have a repeating access pattern and it's possible
+    // to prove all accesses are well aligned.
+    if (!AddRec || AddRec->getLoop() != L || !AddRec->isAffine())
+      return false;
 
-  // Check to see if we have a repeating access pattern and it's possible
-  // to prove all accesses are well aligned.
-  if (!AddRec || AddRec->getLoop() != L || !AddRec->isAffine())
-    return false;
+    auto *Step = dyn_cast<SCEVConstant>(AddRec->getStepRecurrence(SE));
+    if (!Step)
+      return false;
 
-  auto *Step = dyn_cast<SCEVConstant>(AddRec->getStepRecurrence(SE));
-  if (!Step)
-    return false;
+    const APInt &EltSize = cast<SCEVConstant>(EltSizeSCEV)->getAPInt();
+    // For the moment, restrict ourselves to the case where the access size and
+    // step are multiples of the requested alignment. Base alignment is checked
+    // below.
+    // TODO: generalize if a case found which warrants
+    if (EltSize.urem(Alignment.value()) != 0 ||
+        Step->getAPInt().urem(Alignment.value()) != 0)
+      return false;
 
-  const APInt &EltSize = cast<SCEVConstant>(EltSizeSCEV)->getAPInt();
-  // For the moment, restrict ourselves to the case where the access size is a
-  // multiple of the requested alignment and the base is aligned.
-  // TODO: generalize if a case found which warrants
-  if (EltSize.urem(Alignment.value()) != 0)
-    return false;
-
-  // TODO: Handle overlapping accesses.
-  if (EltSize.ugt(Step->getAPInt().abs()))
-    return false;
+    // TODO: Handle overlapping accesses.
+    if (EltSize.ugt(Step->getAPInt().abs()))
+      return false;
+  }
 
   const SCEV *MaxBECount =
       Predicates ? SE.getPredicatedSymbolicMaxBackedgeTakenCount(L, *Predicates)
@@ -420,8 +433,9 @@ bool llvm::isDereferenceableAndAlignedInLoop(
   SimplifyQuery SQ(DL, &DT, AC, CtxI);
   return isDereferenceableAndAlignedPointerViaAssumption(
              Base, Alignment, SQ, /*IgnoreFree=*/false,
-             [&SE, AccessSizeSCEV, &LoopGuards](const RetainedKnowledge &RK) {
-               const SCEV *DerefBytesSCEV = SE.getSCEV(RK.IRArgValue);
+             [&SE, AccessSizeSCEV,
+              &LoopGuards](const AssumeDereferenceableInfo &ADI) {
+               const SCEV *DerefBytesSCEV = SE.getSCEV(ADI.Count);
                Type *WiderTy = SE.getWiderType(AccessSizeSCEV->getType(),
                                                DerefBytesSCEV->getType());
                const SCEV *AccessSizeExt =
@@ -440,6 +454,7 @@ static bool suppressSpeculativeLoadForSanitizers(const Instruction &CtxI) {
   const Function &F = *CtxI.getFunction();
   // Speculative load may create a race that did not exist in the source.
   return F.hasFnAttribute(Attribute::SanitizeThread) ||
+         F.hasFnAttribute(Attribute::SanitizeConcurrency) ||
          // Speculative load may load data from dirty regions.
          F.hasFnAttribute(Attribute::SanitizeAddress) ||
          F.hasFnAttribute(Attribute::SanitizeHWAddress);
@@ -955,9 +970,9 @@ bool llvm::isReadOnlyLoop(
     SmallVectorImpl<const SCEVPredicate *> *Predicates) {
   for (BasicBlock *BB : L->blocks()) {
     for (Instruction &I : *BB) {
-      // Pseudo-probes are placeholders with side effects but
-      // no real memory access, and do not affect dereferenceability.
-      if (isa<PseudoProbeInst>(I))
+      // Pseudo-probes and assumes are modelled as having side effects but do
+      // not access memory, and do not affect dereferenceability.
+      if (isa<PseudoProbeInst, AssumeInst>(I))
         continue;
       if (auto *LI = dyn_cast<LoadInst>(&I)) {
         if (!isDereferenceableAndAlignedInLoop(LI, L, *SE, *DT, AC, Predicates))
@@ -972,7 +987,7 @@ bool llvm::isReadOnlyLoop(
 }
 
 LinearExpression llvm::decomposeLinearExpression(const DataLayout &DL,
-                                                 Value *Ptr) {
+                                                 Value *const Ptr) {
   assert(Ptr->getType()->isPointerTy() && "Must be called with pointer arg");
 
   unsigned BitWidth = DL.getIndexTypeSizeInBits(Ptr->getType());
@@ -1001,7 +1016,37 @@ LinearExpression llvm::decomposeLinearExpression(const DataLayout &DL,
     // We have verified that we can fully handle this GEP, so we can update Expr
     // members past this point.
     Expr.BasePtr = GEP->getPointerOperand();
-    Expr.Flags = Expr.Flags.intersectForOffsetAdd(GEP->getNoWrapFlags());
+    Expr.Flags = GEP == Ptr
+                     ? GEP->getNoWrapFlags()
+                     : Expr.Flags.intersectForOffsetAdd(GEP->getNoWrapFlags());
+
+    // Try to look through mul and shl
+    APInt IndexScale(BitWidth, 1);
+    if (auto *BO = dyn_cast_or_null<BinaryOperator>(VarIndex)) {
+      Value *UnscaledIndex = nullptr;
+      const APInt *Constant;
+      bool FoundIndexScale = true;
+      if (match(BO, m_Mul(m_Value(UnscaledIndex), m_APInt(Constant)))) {
+        IndexScale *= *Constant;
+      } else if (match(BO, m_Shl(m_Value(UnscaledIndex), m_APInt(Constant))) &&
+                 Constant->ult(BitWidth)) {
+        IndexScale <<= *Constant;
+      } else {
+        FoundIndexScale = false;
+      }
+
+      if (FoundIndexScale) {
+        // If we do not have nuw or nsw on the mul/shl we need to update the
+        // flags
+        if (!BO->hasNoSignedWrap())
+          Expr.Flags = Expr.Flags.withoutNoUnsignedSignedWrap();
+        if (!BO->hasNoUnsignedWrap())
+          Expr.Flags = Expr.Flags.withoutNoUnsignedWrap();
+
+        VarIndex = UnscaledIndex;
+      }
+    }
+
     for (gep_type_iterator GTI = gep_type_begin(GEP), GTE = gep_type_end(GEP);
          GTI != GTE; ++GTI) {
       Value *Index = GTI.getOperand();
@@ -1017,19 +1062,107 @@ LinearExpression llvm::decomposeLinearExpression(const DataLayout &DL,
         // Truncate if type size exceeds index space.
         APInt IndexedSize(BitWidth, GTI.getSequentialElementStride(DL),
                           /*isSigned=*/false,
-                          /*implcitTrunc=*/true);
-        Expr.Offset += ConstOffset->getValue() * IndexedSize;
+                          /*implicitTrunc=*/true);
+        Expr.Offset +=
+            ConstOffset->getValue().sextOrTrunc(BitWidth) * IndexedSize;
         continue;
       }
 
-      // FIXME: Also look through a mul/shl in the index.
       assert(Expr.Index == nullptr && "Shouldn't have index yet");
-      Expr.Index = Index;
+      Expr.Index = VarIndex;
       // Truncate if type size exceeds index space.
       Expr.Scale = APInt(BitWidth, GTI.getSequentialElementStride(DL),
-                         /*isSigned=*/false, /*implicitTrunc=*/true);
+                         /*isSigned=*/false, /*implicitTrunc=*/true) *
+                   IndexScale;
     }
   }
 
   return Expr;
+}
+
+std::optional<ConstGlobalLoad> ConstGlobalLoad::fromLoadInst(LoadInst *LI) {
+  if (LI->isVolatile())
+    return std::nullopt;
+
+  // `decomposeLinearExpression` can be expensive, check the underlying object
+  // before `decomposeLinearExpression` to bail out quickly in the common cases.
+  Value *Ptr = LI->getPointerOperand();
+  auto *GV = dyn_cast<GlobalVariable>(getUnderlyingObject(Ptr));
+  if (!GV || !GV->isConstant() || !GV->hasDefinitiveInitializer())
+    return std::nullopt;
+
+  const DataLayout &DL = LI->getDataLayout();
+
+  Type *EltTy = LI->getType();
+  TypeSize EltSize = DL.getTypeStoreSize(EltTy);
+  if (EltSize.isScalable())
+    return std::nullopt;
+
+  LinearExpression Expr = decomposeLinearExpression(DL, Ptr);
+  if (!Expr.Index || Expr.BasePtr != GV || Expr.Offset.getBitWidth() > 64)
+    return std::nullopt;
+
+  Constant *Init = GV->getInitializer();
+  TypeSize GlobalSize = DL.getTypeAllocSize(Init->getType());
+
+  const APInt &Stride = Expr.Scale;
+  const APInt &ConstOffset = Expr.Offset;
+
+  // Allow an additional context offset, but only within the stride.
+  if (!ConstOffset.ult(Stride))
+    return std::nullopt;
+
+  // Don't handle overlapping loads for now.
+  if (!Stride.uge(EltSize.getFixedValue()))
+    return std::nullopt;
+
+  // - With nuw: `Idx * Stride` does not wrap and all strides are valid.
+  // - With nusw: `Idx * Stride` does not wrap as signed, and the following
+  //   enumeration over ArrayElementCount is valid so long as the stride is
+  //   positive.
+  // - Without nusw or nuw: `Idx * Stride` is computed modulo 2^N (see
+  //   getIndex), and the masking we may do in buildCanonicalIndex is only
+  //   exact when the stride is a power of two.
+  bool StrideIsValid =
+      Expr.Flags.hasNoUnsignedWrap() ||
+      (Expr.Flags.hasNoUnsignedSignedWrap() ? !Stride.isNegative()
+                                            : Stride.isPowerOf2());
+  if (!StrideIsValid)
+    return std::nullopt;
+
+  uint64_t Offset = ConstOffset.getZExtValue();
+  uint64_t Size = GlobalSize.getFixedValue();
+  uint64_t ArrayElementCount =
+      Offset < Size ? divideCeil(Size - Offset, Stride.getZExtValue()) : 0;
+
+  return ConstGlobalLoad(DL, Expr, ArrayElementCount, GV, EltTy);
+}
+
+Constant *ConstGlobalLoad::getElementAt(uint64_t Idx) const {
+  assert(Idx < ElementCount);
+  APInt Offset = Expr.Offset + (Expr.Scale * Idx);
+  GlobalVariable *GV = cast<GlobalVariable>(Expr.BasePtr);
+  return ConstantFoldLoadFromConst(GV->getInitializer(), EltTy, Offset,
+                                   GV->getDataLayout());
+}
+
+Value *ConstGlobalLoad::buildCanonicalIndex(IRBuilderBase &Builder) const {
+  // If neither nusw (implied by inbounds) nor nuw is present, `Idx * Stride`
+  // can wrap, so multiple index values can address the same offset in the
+  // global. E.g. with a stride of 2, both 0x00..00 and 0x80..00 address offset
+  // 0.
+  //
+  // To be able to compare the index against known element indices with a
+  // single test like `icmp eq CanonicalIdx, 0`, we map all such index values
+  // to one canonical value: the smallest one, obtained by clearing the highest
+  // `countr_zero(Stride)` bits of `Idx`. Since `fromLoadInst` only accepts
+  // power-of-two strides in this case, `CanonicalIdx * Stride` doesn't wrap.
+  Value *Idx = Expr.Index;
+  unsigned Shift = Expr.Scale.countr_zero();
+  if (Expr.Flags.hasNoUnsignedWrap() || Expr.Flags.hasNoUnsignedSignedWrap() ||
+      Shift == 0)
+    return Idx;
+  unsigned BitWidth = Expr.Scale.getBitWidth();
+  APInt Mask = APInt::getLowBitsSet(BitWidth, BitWidth - Shift);
+  return Builder.CreateAnd(Idx, ConstantInt::get(Idx->getType(), Mask));
 }

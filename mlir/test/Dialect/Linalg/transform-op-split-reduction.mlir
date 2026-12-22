@@ -499,3 +499,217 @@ module attributes {transform.with_named_sequence} {
       transform.yield
   }
 }
+
+// -----
+
+// CHECK-LABEL: func.func @maxnumf_ninf(
+// CHECK: %[[INIT:.*]] = arith.constant 0xFFC00000 : f32
+// CHECK: linalg.fill ins(%[[INIT]] : f32)
+// CHECK: arith.maxnumf {{.*}} fastmath<ninf> : f32
+func.func @maxnumf_ninf(%in: tensor<32xf32>, %out: tensor<f32>) -> tensor<f32> {
+  %r = linalg.generic {
+    indexing_maps = [affine_map<(d0) -> (d0)>, affine_map<(d0) -> ()>],
+    iterator_types = ["reduction"]
+  } ins(%in : tensor<32xf32>) outs(%out : tensor<f32>) {
+  ^bb0(%value: f32, %acc: f32):
+    %result = arith.maxnumf %value, %acc fastmath<ninf> : f32
+    linalg.yield %result : f32
+  } -> tensor<f32>
+  return %r : tensor<f32>
+}
+
+// CHECK-LABEL: func.func @maxnumf_nnan(
+// CHECK: %[[INIT:.*]] = arith.constant 0xFF800000 : f32
+// CHECK: linalg.fill ins(%[[INIT]] : f32)
+// CHECK: arith.maxnumf {{.*}} fastmath<nnan> : f32
+func.func @maxnumf_nnan(%in: tensor<32xf32>, %out: tensor<f32>) -> tensor<f32> {
+  %r = linalg.generic {
+    indexing_maps = [affine_map<(d0) -> (d0)>, affine_map<(d0) -> ()>],
+    iterator_types = ["reduction"]
+  } ins(%in : tensor<32xf32>) outs(%out : tensor<f32>) {
+  ^bb0(%value: f32, %acc: f32):
+    %result = arith.maxnumf %value, %acc fastmath<nnan> : f32
+    linalg.yield %result : f32
+  } -> tensor<f32>
+  return %r : tensor<f32>
+}
+
+// CHECK-LABEL: func.func @minnumf_ninf(
+// CHECK: %[[INIT:.*]] = arith.constant 0x7FC00000 : f32
+// CHECK: linalg.fill ins(%[[INIT]] : f32)
+// CHECK: arith.minnumf {{.*}} fastmath<ninf> : f32
+func.func @minnumf_ninf(%in: tensor<32xf32>, %out: tensor<f32>) -> tensor<f32> {
+  %r = linalg.generic {
+    indexing_maps = [affine_map<(d0) -> (d0)>, affine_map<(d0) -> ()>],
+    iterator_types = ["reduction"]
+  } ins(%in : tensor<32xf32>) outs(%out : tensor<f32>) {
+  ^bb0(%value: f32, %acc: f32):
+    %result = arith.minnumf %value, %acc fastmath<ninf> : f32
+    linalg.yield %result : f32
+  } -> tensor<f32>
+  return %r : tensor<f32>
+}
+
+// CHECK-LABEL: func.func @minnumf_nnan(
+// CHECK: %[[INIT:.*]] = arith.constant 0x7F800000 : f32
+// CHECK: linalg.fill ins(%[[INIT]] : f32)
+// CHECK: arith.minnumf {{.*}} fastmath<nnan> : f32
+func.func @minnumf_nnan(%in: tensor<32xf32>, %out: tensor<f32>) -> tensor<f32> {
+  %r = linalg.generic {
+    indexing_maps = [affine_map<(d0) -> (d0)>, affine_map<(d0) -> ()>],
+    iterator_types = ["reduction"]
+  } ins(%in : tensor<32xf32>) outs(%out : tensor<f32>) {
+  ^bb0(%value: f32, %acc: f32):
+    %result = arith.minnumf %value, %acc fastmath<nnan> : f32
+    linalg.yield %result : f32
+  } -> tensor<f32>
+  return %r : tensor<f32>
+}
+
+// CHECK-LABEL: func.func @maxnumf_nnan_ninf
+// CHECK: %[[MAX_INIT:.*]] = arith.constant -3.40282347E+38 : f32
+// CHECK: linalg.fill ins(%[[MAX_INIT]] : f32)
+// CHECK: arith.maxnumf {{.*}} fastmath<nnan,ninf> : f32
+func.func @maxnumf_nnan_ninf(%in: tensor<32xf32>, %out: tensor<f32>) -> tensor<f32> {
+  %r = linalg.generic {
+    indexing_maps = [affine_map<(d0) -> (d0)>, affine_map<(d0) -> ()>],
+    iterator_types = ["reduction"]
+  } ins(%in : tensor<32xf32>) outs(%out : tensor<f32>) {
+  ^bb0(%value: f32, %acc: f32):
+    %max = arith.maxnumf %value, %acc fastmath<nnan,ninf> : f32
+    linalg.yield %max : f32
+  } -> tensor<f32>
+  return %r : tensor<f32>
+}
+
+// CHECK-LABEL: func.func @minnumf_nnan_ninf
+// CHECK: %[[MIN_INIT:.*]] = arith.constant 3.40282347E+38 : f32
+// CHECK: linalg.fill ins(%[[MIN_INIT]] : f32)
+// CHECK: arith.minnumf {{.*}} fastmath<nnan,ninf> : f32
+func.func @minnumf_nnan_ninf(%in: tensor<32xf32>, %out: tensor<f32>) -> tensor<f32> {
+  %r = linalg.generic {
+    indexing_maps = [affine_map<(d0) -> (d0)>, affine_map<(d0) -> ()>],
+    iterator_types = ["reduction"]
+  } ins(%in : tensor<32xf32>) outs(%out : tensor<f32>) {
+  ^bb0(%value: f32, %acc: f32):
+    %min = arith.minnumf %value, %acc fastmath<nnan,ninf> : f32
+    linalg.yield %min : f32
+  } -> tensor<f32>
+  return %r : tensor<f32>
+}
+
+module attributes {transform.with_named_sequence} {
+  transform.named_sequence @__transform_main(%root: !transform.any_op {transform.readonly}) {
+    %ops = transform.structured.match ops{["linalg.generic"]} in %root : (!transform.any_op) -> !transform.any_op
+    %split:4 = transform.structured.split_reduction %ops <split_factor = 4, insert_split_dimension = 0, inner_parallel>
+      : (!transform.any_op) -> (!transform.any_op, !transform.any_op, !transform.any_op, !transform.any_op)
+    transform.yield
+  }
+}
+
+// -----
+
+// The identity is built from values the float type can represent: f4E2M1FN
+// has neither NaN nor infinity, f8E4M3FN has no infinity, and f8E8M0FNU and
+// f8E5M3FNU have no infinity and no negative values.
+
+// CHECK-LABEL: func.func @maxnumf_finite_only_type(
+// CHECK: %[[INIT:.*]] = arith.constant -6.000000e+00 : f4E2M1FN
+// CHECK: linalg.fill ins(%[[INIT]] : f4E2M1FN)
+func.func @maxnumf_finite_only_type(%in: tensor<32xf4E2M1FN>, %out: tensor<f4E2M1FN>) -> tensor<f4E2M1FN> {
+  %r = linalg.generic {
+    indexing_maps = [affine_map<(d0) -> (d0)>, affine_map<(d0) -> ()>],
+    iterator_types = ["reduction"]
+  } ins(%in : tensor<32xf4E2M1FN>) outs(%out : tensor<f4E2M1FN>) {
+  ^bb0(%value: f4E2M1FN, %acc: f4E2M1FN):
+    %max = arith.maxnumf %value, %acc : f4E2M1FN
+    linalg.yield %max : f4E2M1FN
+  } -> tensor<f4E2M1FN>
+  return %r : tensor<f4E2M1FN>
+}
+
+// CHECK-LABEL: func.func @minimumf_finite_only_type(
+// CHECK: %[[INIT:.*]] = arith.constant 6.000000e+00 : f4E2M1FN
+// CHECK: linalg.fill ins(%[[INIT]] : f4E2M1FN)
+func.func @minimumf_finite_only_type(%in: tensor<32xf4E2M1FN>, %out: tensor<f4E2M1FN>) -> tensor<f4E2M1FN> {
+  %r = linalg.generic {
+    indexing_maps = [affine_map<(d0) -> (d0)>, affine_map<(d0) -> ()>],
+    iterator_types = ["reduction"]
+  } ins(%in : tensor<32xf4E2M1FN>) outs(%out : tensor<f4E2M1FN>) {
+  ^bb0(%value: f4E2M1FN, %acc: f4E2M1FN):
+    %min = arith.minimumf %value, %acc : f4E2M1FN
+    linalg.yield %min : f4E2M1FN
+  } -> tensor<f4E2M1FN>
+  return %r : tensor<f4E2M1FN>
+}
+
+// CHECK-LABEL: func.func @maximumf_no_inf_type(
+// CHECK: %[[INIT:.*]] = arith.constant -4.480000e+02 : f8E4M3FN
+// CHECK: linalg.fill ins(%[[INIT]] : f8E4M3FN)
+func.func @maximumf_no_inf_type(%in: tensor<32xf8E4M3FN>, %out: tensor<f8E4M3FN>) -> tensor<f8E4M3FN> {
+  %r = linalg.generic {
+    indexing_maps = [affine_map<(d0) -> (d0)>, affine_map<(d0) -> ()>],
+    iterator_types = ["reduction"]
+  } ins(%in : tensor<32xf8E4M3FN>) outs(%out : tensor<f8E4M3FN>) {
+  ^bb0(%value: f8E4M3FN, %acc: f8E4M3FN):
+    %max = arith.maximumf %value, %acc : f8E4M3FN
+    linalg.yield %max : f8E4M3FN
+  } -> tensor<f8E4M3FN>
+  return %r : tensor<f8E4M3FN>
+}
+
+// The lowest value of f8E8M0FNU is 2^-127.
+// CHECK-LABEL: func.func @maximumf_unsigned_type_without_zero(
+// CHECK: %[[INIT:.*]] = arith.constant 5.877470e-39 : f8E8M0FNU
+// CHECK: linalg.fill ins(%[[INIT]] : f8E8M0FNU)
+func.func @maximumf_unsigned_type_without_zero(%in: tensor<32xf8E8M0FNU>, %out: tensor<f8E8M0FNU>) -> tensor<f8E8M0FNU> {
+  %r = linalg.generic {
+    indexing_maps = [affine_map<(d0) -> (d0)>, affine_map<(d0) -> ()>],
+    iterator_types = ["reduction"]
+  } ins(%in : tensor<32xf8E8M0FNU>) outs(%out : tensor<f8E8M0FNU>) {
+  ^bb0(%value: f8E8M0FNU, %acc: f8E8M0FNU):
+    %res = arith.maximumf %value, %acc : f8E8M0FNU
+    linalg.yield %res : f8E8M0FNU
+  } -> tensor<f8E8M0FNU>
+  return %r : tensor<f8E8M0FNU>
+}
+
+// CHECK-LABEL: func.func @maximumf_unsigned_type_with_zero(
+// CHECK: %[[INIT:.*]] = arith.constant 0.000000e+00 : f8E5M3FNU
+// CHECK: linalg.fill ins(%[[INIT]] : f8E5M3FNU)
+func.func @maximumf_unsigned_type_with_zero(%in: tensor<32xf8E5M3FNU>, %out: tensor<f8E5M3FNU>) -> tensor<f8E5M3FNU> {
+  %r = linalg.generic {
+    indexing_maps = [affine_map<(d0) -> (d0)>, affine_map<(d0) -> ()>],
+    iterator_types = ["reduction"]
+  } ins(%in : tensor<32xf8E5M3FNU>) outs(%out : tensor<f8E5M3FNU>) {
+  ^bb0(%value: f8E5M3FNU, %acc: f8E5M3FNU):
+    %res = arith.maximumf %value, %acc : f8E5M3FNU
+    linalg.yield %res : f8E5M3FNU
+  } -> tensor<f8E5M3FNU>
+  return %r : tensor<f8E5M3FNU>
+}
+
+// A type with NaN keeps NaN as the identity of maxnumf.
+// CHECK-LABEL: func.func @maxnumf_unsigned_type(
+// CHECK: %[[INIT:.*]] = arith.constant 0xFF : f8E5M3FNU
+// CHECK: linalg.fill ins(%[[INIT]] : f8E5M3FNU)
+func.func @maxnumf_unsigned_type(%in: tensor<32xf8E5M3FNU>, %out: tensor<f8E5M3FNU>) -> tensor<f8E5M3FNU> {
+  %r = linalg.generic {
+    indexing_maps = [affine_map<(d0) -> (d0)>, affine_map<(d0) -> ()>],
+    iterator_types = ["reduction"]
+  } ins(%in : tensor<32xf8E5M3FNU>) outs(%out : tensor<f8E5M3FNU>) {
+  ^bb0(%value: f8E5M3FNU, %acc: f8E5M3FNU):
+    %res = arith.maxnumf %value, %acc : f8E5M3FNU
+    linalg.yield %res : f8E5M3FNU
+  } -> tensor<f8E5M3FNU>
+  return %r : tensor<f8E5M3FNU>
+}
+
+module attributes {transform.with_named_sequence} {
+  transform.named_sequence @__transform_main(%root: !transform.any_op {transform.readonly}) {
+    %ops = transform.structured.match ops{["linalg.generic"]} in %root : (!transform.any_op) -> !transform.any_op
+    %split:4 = transform.structured.split_reduction %ops <split_factor = 4, insert_split_dimension = 0, inner_parallel>
+      : (!transform.any_op) -> (!transform.any_op, !transform.any_op, !transform.any_op, !transform.any_op)
+    transform.yield
+  }
+}

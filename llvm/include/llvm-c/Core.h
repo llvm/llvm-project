@@ -3600,6 +3600,14 @@ LLVM_C_ABI LLVMValueRef LLVMMetadataAsValue(LLVMContextRef C,
 LLVM_C_ABI LLVMMetadataRef LLVMValueAsMetadata(LLVMValueRef Val);
 
 /**
+ * Return a string representation of the metadata. Use
+ * LLVMDisposeMessage to free the string.
+ *
+ * @see llvm::Metadata::print()
+ */
+LLVM_C_ABI char *LLVMPrintMetadataToString(LLVMMetadataRef MD);
+
+/**
  * Obtain the underlying string from a MDString value.
  *
  * @param V Instance to obtain string from.
@@ -4629,11 +4637,16 @@ LLVM_C_ABI const unsigned *LLVMGetIndices(LLVMValueRef Inst);
  * @{
  */
 
-LLVM_C_ABI LLVMBuilderRef LLVMCreateBuilderInContext(LLVMContextRef C);
+LLVM_C_ABI
+LLVM_ATTRIBUTE_C_DEPRECATED(
+    LLVMBuilderRef LLVMCreateBuilderInContext(LLVMContextRef C),
+    "Use LLVMCreateBuilderForModule instead");
 LLVM_C_ABI
 LLVM_ATTRIBUTE_C_DEPRECATED(LLVMBuilderRef LLVMCreateBuilder(void),
                             "Use of the global context is deprecated, use "
-                            "LLVMCreateBuilderInContext instead");
+                            "LLVMCreateBuilderForModule instead");
+
+LLVM_C_ABI LLVMBuilderRef LLVMCreateBuilderForModule(LLVMModuleRef M);
 /**
  * Set the builder position before Instr but after any attached debug records,
  * or if Instr is null set the position to the end of Block.
@@ -5068,6 +5081,27 @@ LLVM_C_ABI LLVMValueRef LLVMBuildGEPWithNoWrapFlags(
 LLVM_C_ABI LLVMValueRef LLVMBuildStructGEP2(LLVMBuilderRef B, LLVMTypeRef Ty,
                                             LLVMValueRef Pointer, unsigned Idx,
                                             const char *Name);
+
+/**
+ * Create an unscaled ptradd instruction, currently represented as
+ * getelementptr i8.
+ *
+ * @see llvm::IRBuilderBase::CreatePtrAdd()
+ */
+LLVM_C_ABI LLVMValueRef LLVMBuildPtrAdd(LLVMBuilderRef B, LLVMValueRef Pointer,
+                                        LLVMValueRef Offset, const char *Name,
+                                        LLVMGEPNoWrapFlags NoWrapFlags);
+
+/**
+ * Create a scaled ptradd instruction, currently represented as
+ * getelementptr [Scale x i8].
+ *
+ * @see llvm::IRBuilderBase::CreateScaledPtrAdd()
+ */
+LLVM_C_ABI LLVMValueRef LLVMBuildScaledPtrAdd(
+    LLVMBuilderRef B, LLVMValueRef Pointer, uint64_t Scale, LLVMValueRef Offset,
+    const char *Name, LLVMGEPNoWrapFlags NoWrapFlags);
+
 LLVM_C_ABI LLVMValueRef LLVMBuildGlobalString(LLVMBuilderRef B, const char *Str,
                                               const char *Name);
 /**

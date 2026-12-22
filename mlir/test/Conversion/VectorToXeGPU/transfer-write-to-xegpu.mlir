@@ -140,7 +140,7 @@ gpu.func @store_out_of_bounds(%vec: vector<8x16xf32>,
 // Only the outer dimension is out of bounds, so its 1D mask is spread over the
 // full vector shape.
 // STORE-SCATTER-LABEL:  @store_out_of_bounds(
-// STORE-SCATTER:   %[[CMP:.+]] = arith.cmpi slt, {{.*}} : vector<8xindex>
+// STORE-SCATTER:   %[[CMP:.+]] = arith.cmpi ult, {{.*}} : vector<8xindex>
 // STORE-SCATTER:   %[[CAST:.+]] = vector.shape_cast %[[CMP]] : vector<8xi1> to vector<8x1xi1>
 // STORE-SCATTER:   %[[MASK:.+]] = vector.broadcast %[[CAST]] : vector<8x1xi1> to vector<8x16xi1>
 // STORE-SCATTER:   xegpu.store {{.*}}, %[[MASK]] : vector<8x16xf32>, i64, vector<8x16xindex>, vector<8x16xi1>
@@ -360,11 +360,10 @@ gpu.func @store_out_of_bounds_1D_vector(%vec: vector<8xf32>,
 // CHECK-SAME:   %[[VEC:.+]]: vector<8xf32>,
 // CHECK-SAME:   %[[SRC:.+]]: memref<8x16x32xf32>,
 // CHECK-SAME:   %[[OFFSET:.+]]: index
-// CHECK-DAG:    %[[C32:.+]] = arith.constant 32 : index
-// CHECK:        %[[LIMIT:.+]] = arith.subi %[[C32]], %[[OFFSET]] : index
-// CHECK:        %[[STEP:.+]] = vector.step : vector<8xindex>
-// CHECK:        %[[LIMIT_V:.+]] = vector.broadcast %[[LIMIT]] : index to vector<8xindex>
-// CHECK:        %[[MASK:.+]] = arith.cmpi slt, %[[STEP]], %[[LIMIT_V]] : vector<8xindex>
+// CHECK-DAG:    %[[DIM:.+]] = arith.constant dense<32> : vector<8xindex>
+// CHECK:        %[[OFFSET_V:.+]] = vector.broadcast %[[OFFSET]] : index to vector<8xindex>
+// CHECK:        %[[IDX:.+]] = arith.addi %{{.+}}, %[[OFFSET_V]] : vector<8xindex>
+// CHECK:        %[[MASK:.+]] = arith.cmpi ult, %[[IDX]], %[[DIM]] : vector<8xindex>
 // CHECK:        xegpu.store %[[VEC]], {{.*}}, %[[MASK]] : vector<8xf32>, i64, vector<8xindex>, vector<8xi1>
 // CHECK-NOT:    arith.select
 }
@@ -451,6 +450,25 @@ gpu.func @no_store_addrspace3_out_of_bounds(%vec: vector<8xf32>,
 }
 
 // CHECK-LABEL: @no_store_addrspace3_out_of_bounds
+// CHECK-NOT: xegpu.create_mem_desc
+// CHECK-NOT: xegpu.store_matrix
+// CHECK: vector.transfer_write
+}
+
+// -----
+// The 1D vector is written along d0, so its elements are 64 apart in memory,
+// but store_matrix writes its payload along the innermost dimension of the
+// mem_desc. The store is left alone rather than writing the wrong elements.
+gpu.module @xevm_module {
+gpu.func @no_store_addrspace3_non_innermost_dim(%vec: vector<8xf32>,
+    %source: memref<32x64xf32, 3>, %i: index, %j: index) {
+  vector.transfer_write %vec, %source[%i, %j]
+    {permutation_map = affine_map<(d0, d1) -> (d0)>, in_bounds = [true]}
+    : vector<8xf32>, memref<32x64xf32, 3>
+  gpu.return
+}
+
+// CHECK-LABEL: @no_store_addrspace3_non_innermost_dim
 // CHECK-NOT: xegpu.create_mem_desc
 // CHECK-NOT: xegpu.store_matrix
 // CHECK: vector.transfer_write

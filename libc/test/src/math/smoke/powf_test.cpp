@@ -11,9 +11,11 @@
 ///
 //===----------------------------------------------------------------------===//
 
+#include "hdr/errno_macros.h"
 #include "hdr/fenv_macros.h"
 #include "hdr/math_macros.h"
 #include "hdr/stdint_proxy.h"
+#include "src/__support/FPUtil/FEnvImpl.h"
 #include "src/__support/FPUtil/FPBits.h"
 #include "src/__support/math/powf_double_eval.h"
 #include "src/__support/math/powf_float_eval.h"
@@ -224,6 +226,50 @@ public:
       if (ROUNDING_MODES[i] != RoundingMode::Upward) {
         EXPECT_FP_EQ_WITH_EXCEPTION(0.0f, func(3.1f, -201.0f), FE_UNDERFLOW);
       }
+
+      // Hard-to-round and Ziv boundary regression cases:
+      if (tolerance == 0) {
+        struct BoundaryCase {
+          float x, y, rn, ru, rd, rz;
+        };
+        constexpr BoundaryCase CASES[] = {
+            {-0x1.00001ap+0f, 0x1.74e656p+23f, -0x1.3f6b5p+27f,
+             -0x1.3f6b4ep+27f, -0x1.3f6b5p+27f, -0x1.3f6b4ep+27f},
+            {0x1.07ff94p+0f, 0x1.66f632p+11f, 0x1.603f72p+127f,
+             0x1.603f74p+127f, 0x1.603f72p+127f, 0x1.603f72p+127f},
+            {0x1.07ffc4p+0f, 0x1.654c2p+11f, 0x1.d76f3ap+126f, 0x1.d76f3ap+126f,
+             0x1.d76f38p+126f, 0x1.d76f38p+126f},
+            {0x1.07ffdap+0f, 0x1.088644p-1f, 0x1.041a28p+0f, 0x1.041a28p+0f,
+             0x1.041a26p+0f, 0x1.041a26p+0f},
+            // Ziv bound, normal outputs, directed rounding modes:
+            {0x1.033f5p+0f, 0x1.6046d6p+12f, 0x1.69f9bcp+102f, 0x1.69f9bep+102f,
+             0x1.69f9bcp+102f, 0x1.69f9bcp+102f},
+            {0x1.fc82cp-1f, -0x1.21d544p+13f, 0x1.69f5f2p+91f, 0x1.69f5f4p+91f,
+             0x1.69f5f2p+91f, 0x1.69f5f2p+91f},
+            // Ziv bound, denormal outputs, with FMA:
+            {0x1.076d1p+0f, -0x1.7f6684p+11f, 0x1.6172ap-127f, 0x1.6172ap-127f,
+             0x1.61729cp-127f, 0x1.61729cp-127f},
+            {0x1.034e48p+0f, -0x1.ab44fep+12f, 0x1.5f2004p-127f,
+             0x1.5f2008p-127f, 0x1.5f2004p-127f, 0x1.5f2004p-127f},
+            // Ziv bound, denormal outputs, without FMA:
+            {0x1.03a794p+0f, -0x1.829d22p+12f, 0x1.6a0d7p-127f, 0x1.6a0d7p-127f,
+             0x1.6a0d6cp-127f, 0x1.6a0d6cp-127f},
+            {0x1.038072p+0f, -0x1.968f44p+12f, 0x1.6a1d6p-128f,
+             0x1.6a1d68p-128f, 0x1.6a1d6p-128f, 0x1.6a1d6p-128f},
+        };
+        for (const auto &c : CASES) {
+          volatile float vx = c.x;
+          volatile float vy = c.y;
+          float expected = c.rn;
+          if (ROUNDING_MODES[i] == RoundingMode::Upward)
+            expected = c.ru;
+          else if (ROUNDING_MODES[i] == RoundingMode::Downward)
+            expected = c.rd;
+          else if (ROUNDING_MODES[i] == RoundingMode::TowardZero)
+            expected = c.rz;
+          EXPECT_FP_EQ(expected, func(vx, vy));
+        }
+      }
     }
 
     EXPECT_FP_EQ(-0.0f, func(-0.015625f, 25.0f));
@@ -249,12 +295,134 @@ public:
     }
   }
 
+  void test_range_underflow(float (*func)(float, float)) {
+    constexpr float BASES[] = {0x1.8p-2f, 0x1.fffffep-2f, 0x1.8p-130f};
+    constexpr float EXPONENTS[] = {150.0f, 150.0f, 1.25f};
+    for (int mode = 0; mode < N_ROUNDING_MODES; ++mode) {
+      ForceRoundingMode rounding(ROUNDING_MODES[mode]);
+      if (!rounding.success)
+        continue;
+      float positive =
+          ROUNDING_MODES[mode] == RoundingMode::Upward ? min_denormal : zero;
+      float negative = ROUNDING_MODES[mode] == RoundingMode::Downward
+                           ? -min_denormal
+                           : neg_zero;
+      for (unsigned index = 0; index < 3; ++index)
+        EXPECT_FP_EQ_WITH_EXCEPTION(positive,
+                                    func(BASES[index], EXPONENTS[index]),
+                                    FE_UNDERFLOW | FE_INEXACT);
+      EXPECT_FP_EQ_WITH_EXCEPTION(negative, func(-0x1.8p-2f, 151.0f),
+                                  FE_UNDERFLOW | FE_INEXACT);
+      EXPECT_FP_EQ_WITH_EXCEPTION(negative, func(-0x1.8p-130f, 3.0f),
+                                  FE_UNDERFLOW | FE_INEXACT);
+
+      constexpr float SUBNORMAL_BOUND = 150.0f / 126.0f;
+      uint32_t bound_bits = FPBits(SUBNORMAL_BOUND).uintval();
+#ifndef LIBC_MATH_HAS_SKIP_ACCURATE_PASS
+      // FIXME: this should work even with skip accurate pass
+      float boundary = ROUNDING_MODES[mode] == RoundingMode::Upward ||
+                               ROUNDING_MODES[mode] == RoundingMode::Nearest
+                           ? min_denormal
+                           : zero;
+      EXPECT_FP_EQ_WITH_EXCEPTION(boundary, func(0x1.fffffep-2f, 0x1.2bfffep7f),
+                                  FE_UNDERFLOW | FE_INEXACT);
+      EXPECT_FP_EQ_WITH_EXCEPTION(
+          boundary, func(0x1.fffffcp-127f, FPBits(bound_bits - 1).get_val()),
+          FE_UNDERFLOW | FE_INEXACT);
+#endif // ndef LIBC_MATH_HAS_SKIP_ACCURATE_PASS
+      EXPECT_FP_EQ_WITH_EXCEPTION(
+          positive, func(0x1.fffffcp-127f, FPBits(bound_bits + 1).get_val()),
+          FE_UNDERFLOW | FE_INEXACT);
+    }
+  }
+
+  void test_underflow_boundary([[maybe_unused]] float (*func)(float, float),
+                               [[maybe_unused]] int tolerance = 0) {
+#ifndef LIBC_MATH_HAS_SKIP_ACCURATE_PASS
+    if (tolerance != 0)
+      return;
+
+#ifndef LIBC_MATH_HAS_NO_EXCEPT
+    constexpr int IEEE_EXCEPT =
+        FE_INVALID | FE_DIVBYZERO | FE_OVERFLOW | FE_UNDERFLOW | FE_INEXACT;
+#endif // !LIBC_MATH_HAS_NO_EXCEPT
+
+    // Exact (-0x1.cb896ep-2)^109 * 2^126 = -0.9999999696453431..., which lies
+    // in (-1, -1 + 2^-24) and above the 24-bit midpoint -1 + 2^-25.
+    // - FE_TONEAREST: rounds to -min_normal, but 24-bit unbounded rounding
+    //   stays at -0x1.fffffep-1f, so FE_UNDERFLOW and ERANGE are raised in both
+    //   boundary modes.
+    // - FE_DOWNWARD: rounds to -min_normal and signed 24-bit unbounded rounding
+    //   reaches -1.0f, so FE_UNDERFLOW and ERANGE are raised only in
+    //   BEFORE_ROUNDING mode.
+    constexpr float X = -0x1.cb896ep-2f;
+    constexpr float Y = 109.0f;
+
+    {
+      ForceRoundingMode rounding(RoundingMode::Nearest);
+      if (rounding.success) {
+        libc_errno = 0;
+        LIBC_NAMESPACE::fputil::clear_except(FE_ALL_EXCEPT);
+        EXPECT_FP_EQ(-min_normal, func(X, Y));
+#ifndef LIBC_MATH_HAS_NO_EXCEPT
+        if (math_errhandling & MATH_ERREXCEPT) {
+          EXPECT_EQ(LIBC_NAMESPACE::fputil::test_except(IEEE_EXCEPT),
+                    FE_UNDERFLOW | FE_INEXACT);
+        }
+#endif // !LIBC_MATH_HAS_NO_EXCEPT
+        EXPECT_MATH_ERRNO(ERANGE);
+      }
+    }
+
+#ifndef LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
+    {
+      ForceRoundingMode rounding(RoundingMode::Downward);
+      if (rounding.success) {
+        libc_errno = 0;
+        LIBC_NAMESPACE::fputil::clear_except(FE_ALL_EXCEPT);
+        EXPECT_FP_EQ(-min_normal, func(X, Y));
+#ifndef LIBC_MATH_HAS_NO_EXCEPT
+        if (math_errhandling & MATH_ERREXCEPT) {
+          int expected_exc = LIBC_NAMESPACE::fputil::UNDERFLOW_AFTER_ROUNDING
+                                 ? FE_INEXACT
+                                 : (FE_UNDERFLOW | FE_INEXACT);
+          EXPECT_EQ(LIBC_NAMESPACE::fputil::test_except(IEEE_EXCEPT),
+                    expected_exc);
+        }
+#endif // !LIBC_MATH_HAS_NO_EXCEPT
+        EXPECT_MATH_ERRNO(
+            LIBC_NAMESPACE::fputil::UNDERFLOW_AFTER_ROUNDING ? 0 : ERANGE);
+      }
+    }
+
+    constexpr RoundingMode SUBNORMAL_MODES[2] = {RoundingMode::Upward,
+                                                 RoundingMode::TowardZero};
+    for (RoundingMode mode : SUBNORMAL_MODES) {
+      ForceRoundingMode rounding(mode);
+      if (!rounding.success)
+        continue;
+      libc_errno = 0;
+      LIBC_NAMESPACE::fputil::clear_except(FE_ALL_EXCEPT);
+      EXPECT_FP_EQ(-max_denormal, func(X, Y));
+#ifndef LIBC_MATH_HAS_NO_EXCEPT
+      if (math_errhandling & MATH_ERREXCEPT) {
+        EXPECT_EQ(LIBC_NAMESPACE::fputil::test_except(IEEE_EXCEPT),
+                  FE_UNDERFLOW | FE_INEXACT);
+      }
+#endif // !LIBC_MATH_HAS_NO_EXCEPT
+      EXPECT_MATH_ERRNO(ERANGE);
+    }
+#endif // !LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
+#endif // !LIBC_MATH_HAS_SKIP_ACCURATE_PASS
+  }
+
 #ifdef LIBC_TEST_FTZ_DAZ
   void test_ftz(float (*func)(float, float)) {
     LIBC_NAMESPACE::testing::ModifyMXCSR mxcsr(LIBC_NAMESPACE::testing::FTZ);
     volatile float x = -min_denormal;
     volatile float y = 0.5f;
-    EXPECT_FP_IS_NAN(func(x, y));
+    float funcRes = func(x, y);
+    EXPECT_FP_IS_NAN(funcRes);
     volatile float two = 2.0f;
     volatile float d = min_denormal;
     EXPECT_FP_EQ(1.0f, func(two, d));
@@ -299,6 +467,12 @@ public:
   }                                                                            \
   TEST_F(LlvmLibcPowfTest##suffix, SubnormalBase) {                            \
     test_subnormal_base(&func, tolerance);                                     \
+  }                                                                            \
+  TEST_F(LlvmLibcPowfTest##suffix, RangeUnderflow) {                           \
+    test_range_underflow(&func);                                               \
+  }                                                                            \
+  TEST_F(LlvmLibcPowfTest##suffix, UnderflowBoundary) {                        \
+    test_underflow_boundary(&func, tolerance);                                 \
   }                                                                            \
   LIST_POWF_FTZ_DAZ_TESTS(suffix, func)                                        \
   static_assert(true, "Require semicolon.")

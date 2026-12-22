@@ -63,18 +63,25 @@ genLoopUnrollAndJamAttr(mlir::MLIRContext *context,
                                                {}, {});
 }
 
+// Directives that force vectorization also allow the vectorizer to reorder
+// floating-point operations (e.g. to vectorize reductions).
 static mlir::LLVM::LoopVectorizeAttr
 genLoopVectorizeAttr(mlir::MLIRContext *context, mlir::BoolAttr disableAttr,
                      mlir::BoolAttr scalableEnable,
                      mlir::IntegerAttr vectorWidth) {
   mlir::LLVM::LoopVectorizeAttr va;
-  if (disableAttr)
+  if (disableAttr) {
+    mlir::BoolAttr fpUnsafeEnable;
+    if (!disableAttr.getValue())
+      fpUnsafeEnable = mlir::BoolAttr::get(context, true);
     va = mlir::LLVM::LoopVectorizeAttr::get(context,
                                             /*disable=*/disableAttr,
                                             /*predicate=*/{},
                                             /*scalableEnable=*/scalableEnable,
-                                            /*vectorWidth=*/vectorWidth, {}, {},
-                                            {});
+                                            /*vectorWidth=*/vectorWidth,
+                                            /*fpUnsafeEnable=*/fpUnsafeEnable,
+                                            {}, {}, {});
+  }
   return va;
 }
 
@@ -153,7 +160,7 @@ mlir::LLVM::LoopAnnotationAttr Fortran::lower::genLoopAnnotationAttr(
   mlir::LLVM::LoopVectorizeAttr va = genLoopVectorizeAttr(
       context, disableVecAttr, scalableEnable, vectorWidth);
   return mlir::LLVM::LoopAnnotationAttr::get(
-      context, {}, /*vectorize=*/va, {}, /*unroll*/ ua,
-      /*unroll_and_jam*/ uja, {}, {}, {}, {}, {}, {}, {}, {}, {},
+      context, {}, {}, /*vectorize=*/va, {}, /*unroll*/ ua,
+      /*unroll_and_jam*/ uja, {}, {}, {}, {}, {}, {}, {}, {}, {}, {},
       /*parallelAccesses*/ aga);
 }
