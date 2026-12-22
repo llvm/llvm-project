@@ -18660,7 +18660,7 @@ SDValue DAGCombiner::foldBitcastedFPLogic(SDNode *N, SelectionDAG &DAG,
   SDValue N0 = N->getOperand(0);
   EVT SourceVT = N0.getValueType();
 
-  if (!VT.isFloatingPoint())
+  if (!VT.isFloatingPoint() || !APFloat::hasSignBitInMSB(VT.getFltSemantics()))
     return SDValue();
 
   // TODO: Handle cases where the integer constant is a different scalar
@@ -20953,9 +20953,8 @@ SDValue DAGCombiner::visitFCOPYSIGN(SDNode *N) {
   if (VT != N1.getValueType())
     return SDValue();
 
-  // ppcf128 has two sign bits (in bits 127 and 63), the logic below is invalid.
-  EVT SVT = VT.getScalarType();
-  if (!APFloat::hasSignBitInMSB(SVT.getFltSemantics()) || SVT == MVT::ppcf128)
+  // The logic below assumes the sign bit is in the MSB.
+  if (!APFloat::hasSignBitInMSB(VT.getFltSemantics()))
     return SDValue();
 
   // If this is equivalent to a disjoint or, replace it with one. This can
@@ -32105,7 +32104,8 @@ SDValue DAGCombiner::foldSignChangeInBitcast(SDNode *N) {
   bool IsFabs = N->getOpcode() == ISD::FABS;
   bool IsFree = IsFabs ? TLI.isFAbsFree(VT) : TLI.isFNegFree(VT);
 
-  if (IsFree || N0.getOpcode() != ISD::BITCAST || !N0.hasOneUse())
+  if (IsFree || !APFloat::hasSignBitInMSB(VT.getFltSemantics()) ||
+      N0.getOpcode() != ISD::BITCAST || !N0.hasOneUse())
     return SDValue();
 
   SDValue Int = N0.getOperand(0);

@@ -185,6 +185,8 @@ constexpr fltSemantics APFloatBase::semX87DoubleExtended = {
     true,
     &detail::initFromAPIntForSemantics<APFloatBase::S_x87DoubleExtended>,
     &detail::bitcastForSemantics<APFloatBase::S_x87DoubleExtended>};
+// The sign is that of the high-order double, which bitcastToAPInt puts in the
+// low 64 bits, and fabs and fneg may change the sign bits of both doubles.
 constexpr fltSemantics APFloatBase::semPPCDoubleDouble = {
     -1,
     0,
@@ -194,7 +196,7 @@ constexpr fltSemantics APFloatBase::semPPCDoubleDouble = {
     fltNanEncoding::IEEE,
     true,
     true,
-    true,
+    /*hasSignBitInMSB=*/false,
     true,
     false,
     nullptr,

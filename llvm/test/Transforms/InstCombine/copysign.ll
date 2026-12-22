@@ -262,7 +262,10 @@ define float @copysign_simplify_demanded_bits_sign_not_elementwise_1(float %mag,
 
 define ppc_fp128 @copysign_simplify_demanded_bits_sign_ppcfp128(ppc_fp128 %mag, ppc_fp128 %sign) {
 ; CHECK-LABEL: @copysign_simplify_demanded_bits_sign_ppcfp128(
-; CHECK-NEXT:    [[RESULT:%.*]] = call ppc_fp128 @llvm.copysign.ppcf128(ppc_fp128 [[MAG:%.*]], ppc_fp128 [[SIGN:%.*]])
+; CHECK-NEXT:    [[SIGN_INT:%.*]] = bitcast ppc_fp128 [[SIGN:%.*]] to i128
+; CHECK-NEXT:    [[AND_SIGN:%.*]] = and i128 [[SIGN_INT]], -170141183460469231731687303715884105728
+; CHECK-NEXT:    [[CAST_SIGN:%.*]] = bitcast i128 [[AND_SIGN]] to ppc_fp128
+; CHECK-NEXT:    [[RESULT:%.*]] = call ppc_fp128 @llvm.copysign.ppcf128(ppc_fp128 [[MAG:%.*]], ppc_fp128 [[CAST_SIGN]])
 ; CHECK-NEXT:    ret ppc_fp128 [[RESULT]]
 ;
   %sign.int = bitcast ppc_fp128 %sign to i128

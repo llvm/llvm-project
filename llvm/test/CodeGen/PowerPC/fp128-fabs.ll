@@ -4,9 +4,8 @@
 ; RUN: llc -verify-machineinstrs -mtriple=powerpc-unknown-linux-gnu < %s | FileCheck %s -check-prefix=BE32
 
 ; On little-endian powerpc the bit position of the sign bit is bit 63, not
-; bit 127. However, APFloat reports that the sign bit is the MSB. Ensure
-; that we do not incorrectly optimize based on the (false!) assumption that
-; fabs just clears the MSB.
+; bit 127. Ensure that we do not incorrectly optimize based on the assumption
+; that fabs just clears the MSB.
 
 define i1 @msb_set(ppc_fp128 %x) {
 ; LE-LABEL: msb_set:

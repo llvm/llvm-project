@@ -3357,10 +3357,9 @@ bool TargetLowering::SimplifyDemandedBits(
   }
   case ISD::FABS: {
     SDValue Op0 = Op.getOperand(0);
-    EVT SVT = Op0.getValueType();
 
-    // The position of the sign bit for ppc_fp128 is endian-dependent.
-    if (!APFloat::hasSignBitInMSB(SVT.getFltSemantics()) || SVT == MVT::ppcf128)
+    // The logic below assumes the sign bit is in the MSB.
+    if (!APFloat::hasSignBitInMSB(VT.getFltSemantics()))
       break;
 
     APInt SignMask = APInt::getSignMask(BitWidth);
@@ -3415,11 +3414,9 @@ bool TargetLowering::SimplifyDemandedBits(
   }
   case ISD::FNEG: {
     SDValue Op0 = Op.getOperand(0);
-    EVT SVT = Op0.getValueType();
 
     // The logic below assumes the sign bit is in the MSB.
-    // ppc_fp128 has two sign bits (at bits 127 and 63).
-    if (!APFloat::hasSignBitInMSB(SVT.getFltSemantics()) || SVT == MVT::ppcf128)
+    if (!APFloat::hasSignBitInMSB(VT.getFltSemantics()))
       break;
 
     APInt SignMask = APInt::getSignMask(BitWidth);
