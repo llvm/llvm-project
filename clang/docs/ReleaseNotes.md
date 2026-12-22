@@ -1211,6 +1211,8 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   parsed as code when it came from a macro expansion.
 - Macros used in `#pragma clang fp` are now expanded in `-E` output.
   Previously the output could fail to compile.
+- Fixed `#pragma push_macro` and `#pragma pop_macro` losing macros imported from
+  a module. (#GH255107)
 
 #### Bug Fixes to Compiler Builtins
 
