@@ -899,8 +899,6 @@ void Writer::scanSymbols() {
         continue;
       if (defined->overridesWeakDef)
         addNonWeakDefinition(defined);
-      if (!defined->isAbsolute() && isCodeSection(*defined->isec()))
-        in.unwindInfo->addSymbol(defined);
     } else if (const auto *dysym = dyn_cast<DylibSymbol>(sym)) {
       // This branch intentionally doesn't check isLive().
       if (dysym->isDynamicLookup())
@@ -919,19 +917,6 @@ void Writer::scanSymbols() {
         in.objcStubs->addEntry(sym);
       }
     }
-  }
-
-  for (const InputFile *file : inputFiles) {
-    if (auto *objFile = dyn_cast<ObjFile>(file))
-      for (Symbol *sym : objFile->symbols) {
-        if (auto *defined = dyn_cast_or_null<Defined>(sym)) {
-          if (!defined->isLive())
-            continue;
-          if (!defined->isExternal() && !defined->isAbsolute() &&
-              isCodeSection(*defined->isec()))
-            in.unwindInfo->addSymbol(defined);
-        }
-      }
   }
 }
 
