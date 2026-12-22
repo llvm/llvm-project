@@ -13,7 +13,9 @@ define i32 @load_across_acquire(i32 %lane) {
 ; CHECK-NEXT:    [[LANE_FLAG:%.*]] = getelementptr inbounds [32 x i32], ptr addrspace(1) @flag, i32 0, i32 [[LANE]]
 ; CHECK-NEXT:    [[BEFORE:%.*]] = load atomic i32, ptr addrspace(1) @payload unordered, align 4
 ; CHECK-NEXT:    [[TMP1:%.*]] = call i32 @llvm.amdgcn.cooperative.atomic.load.32x4B.p1(ptr addrspace(1) [[LANE_FLAG]], i32 2, metadata [[META0:![0-9]+]])
-; CHECK-NEXT:    ret i32 0
+; CHECK-NEXT:    [[AFTER:%.*]] = load atomic i32, ptr addrspace(1) @payload unordered, align 4
+; CHECK-NEXT:    [[DIFF:%.*]] = sub i32 [[AFTER]], [[BEFORE]]
+; CHECK-NEXT:    ret i32 [[DIFF]]
 ;
   %lane.flag = getelementptr inbounds [32 x i32], ptr addrspace(1) @flag, i32 0, i32 %lane
   %before = load atomic i32, ptr addrspace(1) @payload unordered, align 4

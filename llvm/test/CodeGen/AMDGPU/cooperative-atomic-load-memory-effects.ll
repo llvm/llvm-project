@@ -27,13 +27,15 @@ define amdgpu_kernel void @guarded_read(ptr addrspace(1) %out) "amdgpu-flat-work
 ; CHECK-NEXT:  ; %bb.1: ; %read
 ; CHECK-NEXT:    s_get_pc_i64 s[0:1]
 ; CHECK-NEXT:    s_add_nc_u64 s[0:1], s[0:1], payload@gotpcrel+4
+; CHECK-NEXT:    v_mov_b32_e32 v1, 0
 ; CHECK-NEXT:    s_load_b64 s[0:1], s[0:1], 0x0 nv
 ; CHECK-NEXT:    s_wait_kmcnt 0x0
-; CHECK-NEXT:    s_load_b64 s[2:3], s[0:1], 0x0
-; CHECK-NEXT:    s_load_b64 s[6:7], s[4:5], 0x0 nv
+; CHECK-NEXT:    global_load_b64 v[2:3], v1, s[0:1]
+; CHECK-NEXT:    s_wait_xcnt 0x0
+; CHECK-NEXT:    s_load_b64 s[0:1], s[4:5], 0x0 nv
+; CHECK-NEXT:    s_wait_loadcnt 0x0
 ; CHECK-NEXT:    s_wait_kmcnt 0x0
-; CHECK-NEXT:    v_mov_b64_e32 v[2:3], s[2:3]
-; CHECK-NEXT:    global_store_b64 v0, v[2:3], s[6:7] scale_offset
+; CHECK-NEXT:    global_store_b64 v0, v[2:3], s[0:1] scale_offset
 ; CHECK-NEXT:  .LBB0_2: ; %exit
 ; CHECK-NEXT:    s_endpgm
 entry:

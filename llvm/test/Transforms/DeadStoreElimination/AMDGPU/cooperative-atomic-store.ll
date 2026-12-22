@@ -12,6 +12,7 @@ define void @store_before_release(i32 %lane) {
 ; CHECK-SAME: i32 [[LANE:%.*]]) {
 ; CHECK-NEXT:    [[FLAG:%.*]] = getelementptr inbounds [32 x i32], ptr addrspace(1) @flag, i32 0, i32 [[LANE]]
 ; CHECK-NEXT:    [[PAYLOAD:%.*]] = getelementptr inbounds [32 x i32], ptr addrspace(1) @payload, i32 0, i32 [[LANE]]
+; CHECK-NEXT:    store atomic i32 42, ptr addrspace(1) [[PAYLOAD]] unordered, align 4
 ; CHECK-NEXT:    call void @llvm.amdgcn.cooperative.atomic.store.32x4B.p1(ptr addrspace(1) [[FLAG]], i32 1, i32 3, metadata [[META0:![0-9]+]])
 ; CHECK-NEXT:    store atomic i32 0, ptr addrspace(1) [[PAYLOAD]] unordered, align 4
 ; CHECK-NEXT:    ret void
@@ -29,6 +30,7 @@ define void @store_before_seq_cst(i32 %lane) {
 ; CHECK-SAME: i32 [[LANE:%.*]]) {
 ; CHECK-NEXT:    [[FLAG:%.*]] = getelementptr inbounds [32 x i32], ptr addrspace(1) @flag, i32 0, i32 [[LANE]]
 ; CHECK-NEXT:    [[PAYLOAD:%.*]] = getelementptr inbounds [32 x i32], ptr addrspace(1) @payload, i32 0, i32 [[LANE]]
+; CHECK-NEXT:    store atomic i32 42, ptr addrspace(1) [[PAYLOAD]] unordered, align 4
 ; CHECK-NEXT:    call void @llvm.amdgcn.cooperative.atomic.store.32x4B.p1(ptr addrspace(1) [[FLAG]], i32 1, i32 5, metadata [[META0]])
 ; CHECK-NEXT:    store atomic i32 0, ptr addrspace(1) [[PAYLOAD]] unordered, align 4
 ; CHECK-NEXT:    ret void
@@ -47,7 +49,6 @@ define void @store_before_acquire(i32 %lane) {
 ; CHECK-SAME: i32 [[LANE:%.*]]) {
 ; CHECK-NEXT:    [[FLAG:%.*]] = getelementptr inbounds [32 x i32], ptr addrspace(1) @flag, i32 0, i32 [[LANE]]
 ; CHECK-NEXT:    [[PAYLOAD:%.*]] = getelementptr inbounds [32 x i32], ptr addrspace(1) @payload, i32 0, i32 [[LANE]]
-; CHECK-NEXT:    store atomic i32 42, ptr addrspace(1) [[PAYLOAD]] unordered, align 4
 ; CHECK-NEXT:    [[TMP1:%.*]] = call i32 @llvm.amdgcn.cooperative.atomic.load.32x4B.p1(ptr addrspace(1) [[FLAG]], i32 2, metadata [[META0]])
 ; CHECK-NEXT:    store atomic i32 0, ptr addrspace(1) [[PAYLOAD]] unordered, align 4
 ; CHECK-NEXT:    ret void

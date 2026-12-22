@@ -3676,25 +3676,29 @@ def int_amdgcn_pk_add_max_u16 : AMDGPUAddMinMax<llvm_v2i16_ty, "pk_add_max_u16">
 def int_amdgcn_pk_add_min_i16 : AMDGPUAddMinMax<llvm_v2i16_ty, "pk_add_min_i16">;
 def int_amdgcn_pk_add_min_u16 : AMDGPUAddMinMax<llvm_v2i16_ty, "pk_add_min_u16">;
 
+// A release can publish earlier writes through other pointers, so it may read
+// any memory.
 class AMDGPUCooperativeAtomicStore<LLVMType Ty> : Intrinsic <
   [],
   [llvm_anyptr_ty,         // pointer to store to
    Ty,                     // value to store
    llvm_i32_ty,            // C ABI Atomic Ordering ID
    llvm_metadata_ty],      // syncscope
-  [IntrWriteMem, WriteOnly<ArgIndex<0>>, NoCapture<ArgIndex<0>>, ImmArg<ArgIndex<2>>,
-   IntrNoCallback, IntrNoFree, IntrConvergent],
+  [IntrWrite<[ArgMem]>, WriteOnly<ArgIndex<0>>, NoCapture<ArgIndex<0>>,
+   ImmArg<ArgIndex<2>>, IntrNoCallback, IntrNoFree, IntrConvergent],
   "",
   [SDNPMemOperand, SDNPMayStore]
 >;
 
+// An acquire can make writes through other pointers visible, so it may write
+// any memory.
 class AMDGPUCooperativeAtomicLoad<LLVMType Ty> : Intrinsic <
   [Ty],
   [llvm_anyptr_ty,         // pointer to load from
    llvm_i32_ty,            // C ABI Atomic Ordering ID
    llvm_metadata_ty],      // syncscope
-  [IntrReadMem, ReadOnly<ArgIndex<0>>, NoCapture<ArgIndex<0>>, ImmArg<ArgIndex<1>>,
-   IntrNoCallback, IntrNoFree, IntrConvergent],
+  [IntrRead<[ArgMem]>, ReadOnly<ArgIndex<0>>, NoCapture<ArgIndex<0>>,
+   ImmArg<ArgIndex<1>>, IntrNoCallback, IntrNoFree, IntrConvergent],
   "",
   [SDNPMemOperand, SDNPMayLoad]
 >;
