@@ -210,6 +210,16 @@ def TypeSize : I32EnumAttr<"TypeSize", "Size of a vector element type", [
 def ArmSME_TypeSizeAttr : EnumAttr<ArmSME_Dialect, TypeSize,
                                    "type_size">;
 
+def FP8Format : I32EnumAttr<"FP8Format", "FP8 format", [
+  I32EnumAttrCase<"E5M2", 0, "e5m2">,
+  I32EnumAttrCase<"E4M3", 1, "e4m3">,
+]> {
+  let cppNamespace = "::mlir::arm_sme";
+  let genSpecializedAttr = 0;
+}
+
+def ArmSME_FP8FormatAttr : EnumAttr<ArmSME_Dialect, FP8Format, "fp8_format">;
+
 //===----------------------------------------------------------------------===//
 // ArmSME op definitions
 //===----------------------------------------------------------------------===//
@@ -801,10 +811,11 @@ class OuterProductWideningBase<string mnemonic,
     >,
   ]> {
 
-  let arguments = (ins
+  dag baseArgs = (ins
     AnyTypeOf<allowedInputVectorTypes>:$lhs, AnyVectorOfNonZeroRank:$rhs,
     Optional<AnyVectorOfNonZeroRank>:$lhsMask, Optional<AnyVectorOfNonZeroRank>:$rhsMask,
     Optional<AnyVectorOfNonZeroRank>:$acc);
+  let arguments = baseArgs;
   let results = (outs AnyTypeOf<allowedResultVectorTypes>:$result);
 
   let assemblyFormat = [{
@@ -1383,19 +1394,56 @@ def UsMops4WayOp
   }];
 }
 
+class OuterProductFp8<string mnemonic, list<Type> allowedResultVectorTypes,
+                     int numOuterProducts>
+  : OuterProductWideningBase<mnemonic,
+        [ScalableVectorOfRankAndLengthAndType<[1], [16], [I8]>],
+        allowedResultVectorTypes, numOuterProducts> {
+  let arguments = !con(baseArgs, (ins ArmSME_FP8FormatAttr:$fp8_format));
+
+  let assemblyFormat = [{
+    $lhs `,` $rhs
+    oilist(
+        `acc` `` `(` $acc `)`
+      | `masks` `` `(` $lhsMask `,` $rhsMask `)`
+    ) `fp8_format` `` $fp8_format attr-dict `:` type($lhs) `,` type($rhs) `into` type($result)
+  }];
+}
+
 def FP8FmopaZa16Op
-  : OuterProduct2Way<"fp8_fmopa_za16",
-      [ScalableVectorOfRankAndLengthAndType<[1], [16], [I8]>],
-      [nxnxv8f16]> {
+  : OuterProductFp8<"fp8_fmopa_za16", [nxnxv8f16], /*numOuterProducts=*/2> {
   let summary = "FP8 sum of 2 outer products and accumulate into a FP16 tile";
 
   let description = [{
-    The `i8` elements are FP8 values; their format and the result scaling are
-    selected through the FPMR register at run time.
+    FMOPA (widening, 2-way, FP8 to FP16): 8-bit floating-point sum of outer
+    products to half-precision, accumulating
+
+    Below is a summary from the official documentation for the corresponding
+    [SME instruction](https://support.arm.com/documentation/111108/2026-09/SME-Instructions/FMOPA--widening--2-way--FP8-to-FP16---8-bit-floating-point-sum-of-outer-products-to-half-precision--accumulating-).
+
+    ```
+    This instruction works with a 16-bit element ZA tile.
+
+    This instruction widens the SVLH×2 sub-matrix of 8-bit floating-point values
+    held in the first source vector to half-precision values and multiplies it by
+    the widened 2×SVLH sub-matrix of 8-bit floating-point values in the second
+    source vector to half-precision values.
+
+    Each source vector is independently predicated by a corresponding governing
+    predicate. When a 8-bit source element is Inactive it is treated as having
+    the value +0.0, but if both groups of source vector elements that correspond
+    to a 16-bit destination element contain Inactive elements, then the
+    destination element remains unmodified.
+    ```
+
+    The `i8` elements of both sources are FP8 values in the format given by the
+    `fp8_format` attribute. When lowering to LLVM, FPMR is set to this format for
+    both sources and with no scaling.
 
     Example:
     ```mlir
-    %result = arm_sme.fp8_fmopa_za16 $lhs, $rhs : vector<[16]xi8>, vector<[16]xi8> into vector<[8]x[8]xf16>
+    %result = arm_sme.fp8_fmopa_za16 $lhs, $rhs masks(%lhsMask, $rhsMask) fp8_format<e4m3> :
+      vector<[16]xi8>, vector<[16]xi8> into vector<[8]x[8]xf16>
     ```
 
     | Spec | Features |
@@ -1405,18 +1453,39 @@ def FP8FmopaZa16Op
 }
 
 def FP8FmopaZa32Op
-  : OuterProduct4Way<"fp8_fmopa_za32",
-      [ScalableVectorOfRankAndLengthAndType<[1], [16], [I8]>],
-      [nxnxv4f32]> {
+  : OuterProductFp8<"fp8_fmopa_za32", [nxnxv4f32], /*numOuterProducts=*/4> {
   let summary = "FP8 sum of 4 outer products and accumulate into a FP32 tile";
 
   let description = [{
-    The `i8` elements are FP8 values; their format and the result scaling are
-    selected through the FPMR register at run time.
+    FMOPA (widening, 4-way): 8-bit floating-point sum of outer products to
+    single-precision, accumulating
+
+    Below is a summary from the official documentation for the corresponding
+    [SME instruction](https://support.arm.com/documentation/111108/2026-09/SME-Instructions/FMOPA--widening--4-way---8-bit-floating-point-sum-of-outer-products-to-single-precision--accumulating-).
+
+    ```
+    This instruction works with a 32-bit element ZA tile.
+
+    This instruction widens the SVLS×4 sub-matrix of 8-bit floating-point values
+    held in the first source vector to single-precision values and multiplies it
+    by the widened 4×SVLS sub-matrix of 8-bit floating-point values in the second
+    source vector to single-precision values.
+
+    Each source vector is independently predicated by a corresponding governing
+    predicate. When a 8-bit source element is Inactive it is treated as having
+    the value +0.0, but if both groups of source vector elements that correspond
+    to a 32-bit destination element contain Inactive elements, then the
+    destination element remains unmodified.
+    ```
+
+    The `i8` elements of both sources are FP8 values in the format given by the
+    `fp8_format` attribute. When lowering to LLVM, FPMR is set to this format for
+    both sources and with no scaling.
 
     Example:
     ```mlir
-    %result = arm_sme.fp8_fmopa_za32 $lhs, $rhs : vector<[16]xi8>, vector<[16]xi8> into vector<[4]x[4]xf32>
+    %result = arm_sme.fp8_fmopa_za32 $lhs, $rhs masks(%lhsMask, $rhsMask) fp8_format<e4m3> :
+      vector<[16]xi8>, vector<[16]xi8> into vector<[4]x[4]xf32>
     ```
 
     | Spec | Features |

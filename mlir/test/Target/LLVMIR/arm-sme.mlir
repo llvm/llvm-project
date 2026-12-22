@@ -34,6 +34,20 @@ llvm.func @arm_sme_fmopa(%nxv2f64 : vector<[2]xf64>,
 
 // -----
 
+// CHECK-LABEL: @arm_sme_fp8_fmopa
+llvm.func @arm_sme_fp8_fmopa(%nxv16i8 : vector<[16]xi8>,
+                             %nxv16i1 : vector<[16]xi1>) {
+  // CHECK: call void @llvm.aarch64.sme.fp8.fmopa.za16
+  "arm_sme.intr.fp8.fmopa.za16"(%nxv16i1, %nxv16i1, %nxv16i8, %nxv16i8) <{tile_id = 0 : i32}> :
+    (vector<[16]xi1>, vector<[16]xi1>, vector<[16]xi8>, vector<[16]xi8>) -> ()
+  // CHECK: call void @llvm.aarch64.sme.fp8.fmopa.za32
+  "arm_sme.intr.fp8.fmopa.za32"(%nxv16i1, %nxv16i1, %nxv16i8, %nxv16i8) <{tile_id = 0 : i32}> :
+    (vector<[16]xi1>, vector<[16]xi1>, vector<[16]xi8>, vector<[16]xi8>) -> ()
+  llvm.return
+}
+
+// -----
+
 // CHECK-LABEL: @arm_sme_imopa
 llvm.func @arm_sme_imopa(%nxv8i16 : vector<[8]xi16>,
                          %nxv16i8 : vector<[16]xi8>,
@@ -426,14 +440,9 @@ llvm.func @arm_sme_streaming_vl() {
 
 // -----
 
-// CHECK-LABEL: @arm_sme_fp8_fmopa
-llvm.func @arm_sme_fp8_fmopa(%nxv16i8 : vector<[16]xi8>,
-                             %nxv16i1 : vector<[16]xi1>) {
-  // CHECK: call void @llvm.aarch64.sme.fp8.fmopa.za16
-  "arm_sme.intr.fp8.fmopa.za16"(%nxv16i1, %nxv16i1, %nxv16i8, %nxv16i8) <{tile_id = 0 : i32}> :
-    (vector<[16]xi1>, vector<[16]xi1>, vector<[16]xi8>, vector<[16]xi8>) -> ()
-  // CHECK: call void @llvm.aarch64.sme.fp8.fmopa.za32
-  "arm_sme.intr.fp8.fmopa.za32"(%nxv16i1, %nxv16i1, %nxv16i8, %nxv16i8) <{tile_id = 0 : i32}> :
-    (vector<[16]xi1>, vector<[16]xi1>, vector<[16]xi8>, vector<[16]xi8>) -> ()
+// CHECK-LABEL: @arm_sme_set_fpmr
+llvm.func @arm_sme_set_fpmr(%fpmr : i64) {
+  // CHECK: call void @llvm.aarch64.set.fpmr(i64 %0)
+  "arm_sme.intr.set.fpmr"(%fpmr) : (i64) -> ()
   llvm.return
 }
