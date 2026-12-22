@@ -38,7 +38,7 @@
 # READ-LABEL: _first:
 # READ: bl _OUTLINED_FUNCTION_0.content.
 # READ-LABEL: _second:
-# READ: bl _OUTLINED_FUNCTION_1.content.
+# READ: bl _OUTLINED_FUNCTION_0.content.
 # READ-LABEL: _OUTLINED_FUNCTION_0.content.{{[0-9]+}}:
 # READ: hint #25
 # READ-NEXT: orr w0, wzr, #0x3
