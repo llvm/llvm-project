@@ -1435,7 +1435,7 @@ Instruction *InstCombinerImpl::visitPHINode(PHINode &PN) {
     Instruction *PHIUser = PN.user_back();
     if (PHIUser->hasOneUse() &&
         (isa<BinaryOperator>(PHIUser) || isa<UnaryOperator>(PHIUser) ||
-         isa<GetElementPtrInst>(PHIUser)) &&
+         isa<GetElementPtrInst>(PHIUser) || isa<SelectInst>(PHIUser)) &&
         PHIUser->user_back() == &PN) {
       return replaceInstUsesWith(PN, PoisonValue::get(PN.getType()));
     }

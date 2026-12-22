@@ -227,8 +227,6 @@ define i32 @test_dead_select_cycle(i32 %A, i32 %X, i1 %c, i1 %cond) {
 ; CHECK-NEXT:  Entry:
 ; CHECK-NEXT:    br label [[LOOP:%.*]]
 ; CHECK:       Loop:
-; CHECK-NEXT:    [[B:%.*]] = phi i32 [ [[A:%.*]], [[ENTRY:%.*]] ], [ [[S:%.*]], [[LOOP]] ]
-; CHECK-NEXT:    [[S]] = select i1 [[C:%.*]], i32 [[X:%.*]], i32 [[B]]
 ; CHECK-NEXT:    br i1 [[COND:%.*]], label [[LOOP]], label [[EXIT:%.*]]
 ; CHECK:       Exit:
 ; CHECK-NEXT:    ret i32 0
@@ -250,12 +248,9 @@ define float @test_dead_select_cycle_phi_true_arm(float %A, float %X, float %L, 
 ; CHECK-NEXT:  Entry:
 ; CHECK-NEXT:    br label [[LOOP:%.*]]
 ; CHECK:       Loop:
-; CHECK-NEXT:    [[B:%.*]] = phi float [ [[A:%.*]], [[ENTRY:%.*]] ], [ [[S:%.*]], [[LOOP]] ]
-; CHECK-NEXT:    [[C:%.*]] = fcmp olt float [[L:%.*]], [[X:%.*]]
-; CHECK-NEXT:    [[S]] = select i1 [[C]], float [[B]], float [[L]]
 ; CHECK-NEXT:    br i1 [[COND:%.*]], label [[LOOP]], label [[EXIT:%.*]]
 ; CHECK:       Exit:
-; CHECK-NEXT:    ret float [[L]]
+; CHECK-NEXT:    ret float [[L:%.*]]
 ;
 Entry:
   br label %Loop
@@ -275,8 +270,6 @@ define void @test_dead_select_cycle_vec(<4 x i32> %A, <4 x i32> %X, <4 x i1> %c,
 ; CHECK-NEXT:  Entry:
 ; CHECK-NEXT:    br label [[LOOP:%.*]]
 ; CHECK:       Loop:
-; CHECK-NEXT:    [[B:%.*]] = phi <4 x i32> [ [[A:%.*]], [[ENTRY:%.*]] ], [ [[S:%.*]], [[LOOP]] ]
-; CHECK-NEXT:    [[S]] = select <4 x i1> [[C:%.*]], <4 x i32> [[X:%.*]], <4 x i32> [[B]]
 ; CHECK-NEXT:    br i1 [[COND:%.*]], label [[LOOP]], label [[EXIT:%.*]]
 ; CHECK:       Exit:
 ; CHECK-NEXT:    ret void
@@ -298,8 +291,6 @@ define i32 @test_dead_select_cycle_phi_is_cond(i1 %A, i1 %X, i1 %cond) {
 ; CHECK-NEXT:  Entry:
 ; CHECK-NEXT:    br label [[LOOP:%.*]]
 ; CHECK:       Loop:
-; CHECK-NEXT:    [[B:%.*]] = phi i1 [ [[A:%.*]], [[ENTRY:%.*]] ], [ [[S:%.*]], [[LOOP]] ]
-; CHECK-NEXT:    [[S]] = select i1 [[B]], i1 [[X:%.*]], i1 false
 ; CHECK-NEXT:    br i1 [[COND:%.*]], label [[LOOP]], label [[EXIT:%.*]]
 ; CHECK:       Exit:
 ; CHECK-NEXT:    ret i32 0
