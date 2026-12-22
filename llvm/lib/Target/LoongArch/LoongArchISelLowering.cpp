@@ -7134,16 +7134,13 @@ static bool hasOnlyVectorUsers(SDValue V, SelectionDAG &DAG,
     SDNode *User = U.getUser();
     switch (User->getOpcode()) {
     case ISD::ADD:
-    case ISD::SUB: {
-      // If the other operand is in GPRs, the add/sub is done there. Moving a
-      // loaded value to GPRs is fine, but others are better computed there.
-      SDValue Other = User->getOperand(1 - U.getOperandNo());
-      if (V.getOpcode() == ISD::LOAD || Other.getOpcode() == ISD::LOAD ||
-          Other.getOpcode() == ISD::ADD || Other.getOpcode() == ISD::SUB ||
-          isFromVectorRegister(Other, DAG))
+    case ISD::SUB:
+      // If the add/sub is done in GPRs, moving a loaded value there is fine,
+      // but others are better computed there.
+      if (V.getOpcode() == ISD::LOAD ||
+          canCombineVNi128AddSub(User, DAG, CombinedOps))
         continue;
       break;
-    }
     case ISD::STORE:
       // The stored value, not the address.
       if (U.getOperandNo() == 1)
@@ -7284,13 +7281,50 @@ static SDValue convertVNi128Operand(SDValue V, EVT NewVT, SelectionDAG &DAG,
   return NewLd;
 }
 
+// Add the add/sub nodes using V through extensions of its odd or even elements,
+// in any of the forms matched by matchExtendedHalfElts, to the worklist.
+static void revisitHorizOps(SDNode *V, TargetLowering::DAGCombinerInfo &DCI,
+                            unsigned Depth = 0) {
+  // The longest form is (ext (build_vector (extract_vector_elt (bitcast V)))).
+  constexpr unsigned MaxDepth = 4;
+  for (SDNode *User : V->users()) {
+    switch (User->getOpcode()) {
+    case ISD::ADD:
+    case ISD::SUB:
+      DCI.AddToWorklist(User);
+      break;
+    case ISD::BITCAST:
+    case ISD::EXTRACT_SUBVECTOR:
+    case ISD::EXTRACT_VECTOR_ELT:
+    case ISD::BUILD_VECTOR:
+    case ISD::SIGN_EXTEND:
+    case ISD::ZERO_EXTEND:
+    case ISD::SIGN_EXTEND_INREG:
+    case ISD::AND:
+    case ISD::SHL:
+    case ISD::SRA:
+    case ISD::SRL:
+      if (Depth < MaxDepth)
+        revisitHorizOps(User, DCI, Depth + 1);
+      break;
+    }
+  }
+}
+
 // Replace the vNi128 add/sub N with Res, and then the loads in LoadsToReplace.
 // The order matters: replacing the loads first may CSE N and delete it.
 static SDValue replaceVNi128Node(SDNode *N, SDValue Res, SelectionDAG &DAG,
                                  TargetLowering::DAGCombinerInfo &DCI,
                                  const LoadReplacements &LoadsToReplace) {
   EVT VT = N->getValueType(0);
-  DCI.CombineTo(N, DAG.getBitcast(VT, Res));
+  SDValue Cast = DAG.getBitcast(VT, Res);
+  DCI.CombineTo(N, Cast);
+
+  // Horizontal operations using Res through extensions may have been visited
+  // before N, and rejected due to MaxCombinedOps. Only the direct users are
+  // revisited by default, so revisit the operations as well.
+  revisitHorizOps(Cast.getNode(), DCI);
+
   for (auto [Ld, NewLd] : LoadsToReplace)
     DCI.CombineTo(Ld, DAG.getBitcast(VT, NewLd), NewLd.getValue(1));
   return SDValue(N, 0);

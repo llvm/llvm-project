@@ -876,77 +876,19 @@ entry:
 
 ; Like the long chains above, but the elements are extended with sext/zext.
 define void @xvhaddw_qu_du_vadd_q_long_chain_zext(ptr %r, ptr %pa, ptr %pb) nounwind {
-; LA32-LABEL: xvhaddw_qu_du_vadd_q_long_chain_zext:
-; LA32:       # %bb.0: # %entry
-; LA32-NEXT:    xvld $xr0, $a1, 0
-; LA32-NEXT:    xvld $xr1, $a2, 0
-; LA32-NEXT:    xvadd.q $xr2, $xr0, $xr1
-; LA32-NEXT:    xvadd.q $xr3, $xr2, $xr2
-; LA32-NEXT:    xvadd.q $xr1, $xr1, $xr3
-; LA32-NEXT:    xvadd.q $xr1, $xr2, $xr1
-; LA32-NEXT:    xvadd.q $xr1, $xr2, $xr1
-; LA32-NEXT:    xvadd.q $xr0, $xr1, $xr0
-; LA32-NEXT:    xvpickve2gr.w $a1, $xr0, 6
-; LA32-NEXT:    xvpickve2gr.w $a2, $xr0, 7
-; LA32-NEXT:    vpickve2gr.w $a3, $vr0, 2
-; LA32-NEXT:    vpickve2gr.w $a4, $vr0, 3
-; LA32-NEXT:    xvpickve2gr.w $a5, $xr0, 4
-; LA32-NEXT:    xvpickve2gr.w $a6, $xr0, 5
-; LA32-NEXT:    movfr2gr.s $a7, $fa0
-; LA32-NEXT:    movfrh2gr.s $t0, $fa0
-; LA32-NEXT:    add.w $t0, $a4, $t0
-; LA32-NEXT:    add.w $a7, $a3, $a7
-; LA32-NEXT:    sltu $a3, $a7, $a3
-; LA32-NEXT:    add.w $t0, $t0, $a3
-; LA32-NEXT:    sltu $t1, $t0, $a4
-; LA32-NEXT:    xor $a4, $t0, $a4
-; LA32-NEXT:    sltui $a4, $a4, 1
-; LA32-NEXT:    masknez $t1, $t1, $a4
-; LA32-NEXT:    maskeqz $a3, $a3, $a4
-; LA32-NEXT:    or $a3, $a3, $t1
-; LA32-NEXT:    add.w $a4, $a2, $a6
-; LA32-NEXT:    add.w $a5, $a1, $a5
-; LA32-NEXT:    sltu $a1, $a5, $a1
-; LA32-NEXT:    add.w $a4, $a4, $a1
-; LA32-NEXT:    sltu $a6, $a4, $a2
-; LA32-NEXT:    xor $a2, $a4, $a2
-; LA32-NEXT:    sltui $a2, $a2, 1
-; LA32-NEXT:    masknez $a6, $a6, $a2
-; LA32-NEXT:    maskeqz $a1, $a1, $a2
-; LA32-NEXT:    or $a1, $a1, $a6
-; LA32-NEXT:    st.w $zero, $a0, 28
-; LA32-NEXT:    st.w $zero, $a0, 12
-; LA32-NEXT:    st.w $a5, $a0, 16
-; LA32-NEXT:    st.w $a4, $a0, 20
-; LA32-NEXT:    st.w $a7, $a0, 0
-; LA32-NEXT:    st.w $t0, $a0, 4
-; LA32-NEXT:    st.w $a1, $a0, 24
-; LA32-NEXT:    st.w $a3, $a0, 8
-; LA32-NEXT:    ret
-;
-; LA64-LABEL: xvhaddw_qu_du_vadd_q_long_chain_zext:
-; LA64:       # %bb.0: # %entry
-; LA64-NEXT:    xvld $xr0, $a1, 0
-; LA64-NEXT:    xvld $xr1, $a2, 0
-; LA64-NEXT:    xvadd.q $xr2, $xr0, $xr1
-; LA64-NEXT:    xvadd.q $xr3, $xr2, $xr2
-; LA64-NEXT:    xvadd.q $xr1, $xr1, $xr3
-; LA64-NEXT:    xvadd.q $xr1, $xr2, $xr1
-; LA64-NEXT:    xvadd.q $xr1, $xr2, $xr1
-; LA64-NEXT:    xvadd.q $xr0, $xr1, $xr0
-; LA64-NEXT:    xvpickve2gr.d $a1, $xr0, 3
-; LA64-NEXT:    vpickve2gr.d $a2, $vr0, 1
-; LA64-NEXT:    xvpickve2gr.d $a3, $xr0, 2
-; LA64-NEXT:    movfr2gr.d $a4, $fa0
-; LA64-NEXT:    add.d $a4, $a2, $a4
-; LA64-NEXT:    sltu $a2, $a4, $a2
-; LA64-NEXT:    add.d $a3, $a1, $a3
-; LA64-NEXT:    sltu $a1, $a3, $a1
-; LA64-NEXT:    st.d $a3, $a0, 16
-; LA64-NEXT:    st.d $a1, $a0, 24
-; LA64-NEXT:    st.d $a4, $a0, 0
-; LA64-NEXT:    st.d $a2, $a0, 8
-; LA64-NEXT:    ret
+; CHECK-LABEL: xvhaddw_qu_du_vadd_q_long_chain_zext:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    xvld $xr0, $a1, 0
+; CHECK-NEXT:    xvld $xr1, $a2, 0
+; CHECK-NEXT:    xvadd.q $xr2, $xr0, $xr1
+; CHECK-NEXT:    xvadd.q $xr3, $xr2, $xr2
+; CHECK-NEXT:    xvadd.q $xr1, $xr1, $xr3
+; CHECK-NEXT:    xvadd.q $xr1, $xr2, $xr1
+; CHECK-NEXT:    xvadd.q $xr1, $xr2, $xr1
+; CHECK-NEXT:    xvadd.q $xr0, $xr1, $xr0
+; CHECK-NEXT:    xvhaddw.qu.du $xr0, $xr0, $xr0
+; CHECK-NEXT:    xvst $xr0, $a0, 0
+; CHECK-NEXT:    ret
 entry:
   %a = load <2 x i128>, ptr %pa
   %b = load <2 x i128>, ptr %pb
@@ -970,101 +912,19 @@ entry:
 }
 
 define void @xvhaddw_q_d_vadd_q_long_chain_sext(ptr %r, ptr %pa, ptr %pb) nounwind {
-; LA32-LABEL: xvhaddw_q_d_vadd_q_long_chain_sext:
-; LA32:       # %bb.0: # %entry
-; LA32-NEXT:    xvld $xr0, $a1, 0
-; LA32-NEXT:    xvld $xr1, $a2, 0
-; LA32-NEXT:    xvadd.q $xr2, $xr0, $xr1
-; LA32-NEXT:    xvadd.q $xr3, $xr2, $xr2
-; LA32-NEXT:    xvadd.q $xr1, $xr1, $xr3
-; LA32-NEXT:    xvadd.q $xr1, $xr2, $xr1
-; LA32-NEXT:    xvadd.q $xr1, $xr2, $xr1
-; LA32-NEXT:    xvadd.q $xr0, $xr1, $xr0
-; LA32-NEXT:    xvpickve2gr.w $a1, $xr0, 6
-; LA32-NEXT:    vpickve2gr.w $a2, $vr0, 2
-; LA32-NEXT:    vpickve2gr.w $a3, $vr0, 3
-; LA32-NEXT:    xvpickve2gr.w $a4, $xr0, 7
-; LA32-NEXT:    xvpickve2gr.w $a5, $xr0, 4
-; LA32-NEXT:    movfr2gr.s $a6, $fa0
-; LA32-NEXT:    movfrh2gr.s $a7, $fa0
-; LA32-NEXT:    xvpickve2gr.w $t0, $xr0, 5
-; LA32-NEXT:    srai.w $t1, $a4, 31
-; LA32-NEXT:    srai.w $t2, $a3, 31
-; LA32-NEXT:    srai.w $t3, $t0, 31
-; LA32-NEXT:    srai.w $t4, $a7, 31
-; LA32-NEXT:    add.w $a7, $a3, $a7
-; LA32-NEXT:    add.w $a6, $a2, $a6
-; LA32-NEXT:    sltu $a2, $a6, $a2
-; LA32-NEXT:    add.w $a7, $a7, $a2
-; LA32-NEXT:    sltu $t5, $a7, $a3
-; LA32-NEXT:    xor $a3, $a7, $a3
-; LA32-NEXT:    sltui $a3, $a3, 1
-; LA32-NEXT:    masknez $t5, $t5, $a3
-; LA32-NEXT:    maskeqz $a2, $a2, $a3
-; LA32-NEXT:    or $a2, $a2, $t5
-; LA32-NEXT:    add.w $a3, $t2, $t4
-; LA32-NEXT:    add.w $a2, $a3, $a2
-; LA32-NEXT:    sltu $t4, $a2, $a3
-; LA32-NEXT:    sltu $t2, $a3, $t2
-; LA32-NEXT:    add.w $a3, $a3, $t2
-; LA32-NEXT:    add.w $a3, $a3, $t4
-; LA32-NEXT:    add.w $t0, $a4, $t0
-; LA32-NEXT:    add.w $a5, $a1, $a5
-; LA32-NEXT:    sltu $a1, $a5, $a1
-; LA32-NEXT:    add.w $t0, $t0, $a1
-; LA32-NEXT:    sltu $t2, $t0, $a4
-; LA32-NEXT:    xor $a4, $t0, $a4
-; LA32-NEXT:    sltui $a4, $a4, 1
-; LA32-NEXT:    masknez $t2, $t2, $a4
-; LA32-NEXT:    maskeqz $a1, $a1, $a4
-; LA32-NEXT:    or $a1, $a1, $t2
-; LA32-NEXT:    add.w $a4, $t1, $t3
-; LA32-NEXT:    add.w $a1, $a4, $a1
-; LA32-NEXT:    sltu $t2, $a1, $a4
-; LA32-NEXT:    sltu $t1, $a4, $t1
-; LA32-NEXT:    add.w $a4, $a4, $t1
-; LA32-NEXT:    add.w $a4, $a4, $t2
-; LA32-NEXT:    st.w $a5, $a0, 16
-; LA32-NEXT:    st.w $t0, $a0, 20
-; LA32-NEXT:    st.w $a6, $a0, 0
-; LA32-NEXT:    st.w $a7, $a0, 4
-; LA32-NEXT:    st.w $a1, $a0, 24
-; LA32-NEXT:    st.w $a4, $a0, 28
-; LA32-NEXT:    st.w $a2, $a0, 8
-; LA32-NEXT:    st.w $a3, $a0, 12
-; LA32-NEXT:    ret
-;
-; LA64-LABEL: xvhaddw_q_d_vadd_q_long_chain_sext:
-; LA64:       # %bb.0: # %entry
-; LA64-NEXT:    xvld $xr0, $a1, 0
-; LA64-NEXT:    xvld $xr1, $a2, 0
-; LA64-NEXT:    xvadd.q $xr2, $xr0, $xr1
-; LA64-NEXT:    xvadd.q $xr3, $xr2, $xr2
-; LA64-NEXT:    xvadd.q $xr1, $xr1, $xr3
-; LA64-NEXT:    xvadd.q $xr1, $xr2, $xr1
-; LA64-NEXT:    xvadd.q $xr1, $xr2, $xr1
-; LA64-NEXT:    xvadd.q $xr0, $xr1, $xr0
-; LA64-NEXT:    vpickve2gr.d $a1, $vr0, 1
-; LA64-NEXT:    xvpickve2gr.d $a2, $xr0, 3
-; LA64-NEXT:    movfr2gr.d $a3, $fa0
-; LA64-NEXT:    xvpickve2gr.d $a4, $xr0, 2
-; LA64-NEXT:    srai.d $a5, $a2, 63
-; LA64-NEXT:    srai.d $a6, $a1, 63
-; LA64-NEXT:    srai.d $a7, $a4, 63
-; LA64-NEXT:    srai.d $t0, $a3, 63
-; LA64-NEXT:    add.d $a3, $a1, $a3
-; LA64-NEXT:    sltu $a1, $a3, $a1
-; LA64-NEXT:    add.d $a6, $a6, $t0
-; LA64-NEXT:    add.d $a1, $a6, $a1
-; LA64-NEXT:    add.d $a4, $a2, $a4
-; LA64-NEXT:    sltu $a2, $a4, $a2
-; LA64-NEXT:    add.d $a5, $a5, $a7
-; LA64-NEXT:    add.d $a2, $a5, $a2
-; LA64-NEXT:    st.d $a4, $a0, 16
-; LA64-NEXT:    st.d $a2, $a0, 24
-; LA64-NEXT:    st.d $a3, $a0, 0
-; LA64-NEXT:    st.d $a1, $a0, 8
-; LA64-NEXT:    ret
+; CHECK-LABEL: xvhaddw_q_d_vadd_q_long_chain_sext:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    xvld $xr0, $a1, 0
+; CHECK-NEXT:    xvld $xr1, $a2, 0
+; CHECK-NEXT:    xvadd.q $xr2, $xr0, $xr1
+; CHECK-NEXT:    xvadd.q $xr3, $xr2, $xr2
+; CHECK-NEXT:    xvadd.q $xr1, $xr1, $xr3
+; CHECK-NEXT:    xvadd.q $xr1, $xr2, $xr1
+; CHECK-NEXT:    xvadd.q $xr1, $xr2, $xr1
+; CHECK-NEXT:    xvadd.q $xr0, $xr1, $xr0
+; CHECK-NEXT:    xvhaddw.q.d $xr0, $xr0, $xr0
+; CHECK-NEXT:    xvst $xr0, $a0, 0
+; CHECK-NEXT:    ret
 entry:
   %a = load <2 x i128>, ptr %pa
   %b = load <2 x i128>, ptr %pb
