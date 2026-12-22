@@ -234,7 +234,6 @@ define amdgpu_kernel void @divergent_i32(ptr addrspace(1) %out) {
 ; GFX1030-LABEL: divergent_i32:
 ; GFX1030:       ; %bb.0: ; %entry
 ; GFX1030-NEXT:    v_and_b32_e32 v1, 1, v0
-; GFX1030-NEXT:    s_mov_b32 s0, exec_lo
 ; GFX1030-NEXT:    v_cmpx_eq_u32_e32 0, v1
 ; GFX1030-NEXT:    s_cbranch_execz .LBB5_2
 ; GFX1030-NEXT:  ; %bb.1: ; %store
@@ -282,7 +281,6 @@ define amdgpu_kernel void @uniform_in_divergent_i32(ptr addrspace(1) %out, i32 %
 ;
 ; GFX1030-LABEL: uniform_in_divergent_i32:
 ; GFX1030:       ; %bb.0: ; %entry
-; GFX1030-NEXT:    s_mov_b32 s0, exec_lo
 ; GFX1030-NEXT:    v_cmpx_gt_u32_e32 16, v0
 ; GFX1030-NEXT:    s_cbranch_execz .LBB6_3
 ; GFX1030-NEXT:  ; %bb.1: ; %inner

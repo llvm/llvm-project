@@ -17,6 +17,7 @@ on:
       - reopened
       - closed
     paths:
+      - 'clang-tools-extra/clang-doc/**'
       - '.github/workflows/clang-doc.yml'
   schedule:
     - cron: '30 1 * * *'
@@ -49,7 +50,7 @@ jobs:
           persist-credentials: false
 
       - name: Setup sccache
-        uses: hendrikmuhs/ccache-action@c8eb9d11a6190c4bad1cf7dbe822b648672895ae # v1.2.27
+        uses: hendrikmuhs/ccache-action@d13549f86cd58e3d99fb3f66158fef93990948af # v1.2.28
         with:
           # Default to 2G to workaround: https://github.com/hendrikmuhs/ccache-action/issues/174
           max-size: 2G
@@ -130,7 +131,7 @@ jobs:
           rm -rf "${RUNNER_TEMP}/clang-doc/json"
 
       - name: Upload GitHub Pages Artifact
-        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
           path: ${{ runner.temp }}/clang-doc/html
 

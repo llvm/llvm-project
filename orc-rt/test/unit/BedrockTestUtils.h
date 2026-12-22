@@ -15,11 +15,14 @@
 #define ORC_RT_UNITTEST_BEDROCKTESTUTILS_H
 
 #include "orc-rt/bedrock/ExecutorProcessInfo.h"
+#include "orc-rt/bedrock/QueueingTaskDispatcher.h"
 #include "orc-rt/bedrock/Session.h"
+#include "orc-rt/bedrock/TaskDispatcher.h"
 
 #include "DirectCaller.h"
 #include "gtest/gtest.h"
 
+#include <memory>
 #include <mutex>
 #include <unordered_map>
 
@@ -29,18 +32,43 @@ inline ExecutorProcessInfo mockExecutorProcessInfo() noexcept {
   return ExecutorProcessInfo("arm64-apple-darwin", 16384, "+neon, +fullfp16");
 }
 
-/// DispatchFn for tests that should never dispatch a task. Records a test
-/// failure on invocation, then runs the task inline so that any caller
-/// awaiting a result unblocks (rather than hanging) and the keepalive token
-/// is released, even in -Asserts builds or when the dispatch arrives on a
+/// TaskDispatcher for tests that should never dispatch a task. Records a test
+/// failure on dispatch, then runs the task inline so that any caller awaiting
+/// a result unblocks (rather than hanging) and the keepalive token is
+/// released, even in -Asserts builds or when the dispatch arrives on a
 /// non-test thread.
-inline void noDispatch(Session::Task T) {
-  ADD_FAILURE() << "unexpected dispatch in a no-dispatch session";
-  T();
+class NoDispatcher : public TaskDispatcher {
+public:
+  void dispatch(Task T) override {
+    ADD_FAILURE() << "unexpected dispatch in a no-dispatch session";
+    T();
+  }
+  void shutdown() override {}
+};
+
+/// TaskDispatcher that runs tasks on the current thread.
+class InlineDispatcher : public TaskDispatcher {
+public:
+  void dispatch(Task T) override { T(); }
+  void shutdown() override {}
+};
+
+/// Returns a NoDispatcher, for use as a Session's TaskDispatcher.
+inline std::unique_ptr<TaskDispatcher> noDispatch() {
+  return std::make_unique<NoDispatcher>();
 }
 
-/// DispatchFn that runs tasks on the current thread.
-inline void inlineDispatch(Session::Task T) { T(); }
+/// Returns an InlineDispatcher, for use as a Session's TaskDispatcher.
+inline std::unique_ptr<TaskDispatcher> inlineDispatch() {
+  return std::make_unique<InlineDispatcher>();
+}
+
+/// Returns a QueueingTaskDispatcher that pushes tasks onto Q, for use as a
+/// Session's TaskDispatcher.
+template <typename WorkQueueT>
+std::unique_ptr<TaskDispatcher> queueingDispatch(WorkQueueT &Q) {
+  return std::make_unique<QueueingTaskDispatcher<WorkQueueT>>(Q);
+}
 
 /// ControllerAccess for testing executor-to-controller calls. Routes each call
 /// to the orc_rt_WrapperFunction registered for its tag and runs it directly
