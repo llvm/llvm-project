@@ -152,7 +152,6 @@ public:
     ImmTyRowEn,
     ImmTyFormat,
     ImmTyFormatOp,
-    ImmTyHwreg,
     ImmTySendMsg,
     ImmTyWaitEvent,
     ImmTyInterpSlot,
@@ -912,7 +911,6 @@ public:
     case ImmTyExpVM: OS << "ExpVM"; break;
     case ImmTyDone: OS << "Done"; break;
     case ImmTyRowEn: OS << "RowEn"; break;
-    case ImmTyHwreg: OS << "Hwreg"; break;
     case ImmTySendMsg: OS << "SendMsg"; break;
     case ImmTyWaitEvent: OS << "WaitEvent"; break;
     case ImmTyInterpSlot: OS << "InterpSlot"; break;
@@ -1558,8 +1556,6 @@ public:
   bool parseDelay(int64_t &Delay);
   ParseStatus parseSDelayALU(OperandVector &Operands);
 
-  ParseStatus parseHwreg(OperandVector &Operands);
-
 private:
   struct OperandInfoTy {
     SMLoc Loc;
@@ -1579,14 +1575,13 @@ private:
     constexpr StructuredOpField(StringLiteral Id, StringLiteral Desc,
                                 unsigned Width, int64_t Default)
         : OperandInfoTy(Default), Id(Id), Desc(Desc), Width(Width) {}
-    virtual ~StructuredOpField() = default;
 
     bool Error(AMDGPUAsmParser &Parser, const Twine &Err) const {
       Parser.Error(Loc, "invalid " + Desc + ": " + Err);
       return false;
     }
 
-    virtual bool validate(AMDGPUAsmParser &Parser) const {
+    bool validate(AMDGPUAsmParser &Parser) const {
       if (!isUIntN(Width, Val))
         return Error(Parser, "only " + Twine(Width) + "-bit values are legal");
       return true;
@@ -1600,9 +1595,6 @@ private:
                         OperandInfoTy &Stream);
   bool validateSendMsg(const OperandInfoTy &Msg, const OperandInfoTy &Op,
                        const OperandInfoTy &Stream);
-
-  ParseStatus parseHwregFunc(OperandInfoTy &HwReg, OperandInfoTy &Offset,
-                             OperandInfoTy &Width);
 
   const AMDGPUOperand &findMCOperand(const OperandVector &Operands,
                                      int MCOpIdx) const;
@@ -1674,10 +1666,13 @@ private:
   bool validateClusterBarrierIsFirst(const MCInst &Inst,
                                      const OperandVector &Operands);
   bool validateScaleSel(const MCInst &Inst, const OperandVector &Operands);
+  bool validateStructuredFieldValue(
+      int64_t Value, const AMDGPU::StructuredFieldInfo &FieldInfo, SMLoc Loc);
   bool
-  validateStructuredOperand(const MCInst &Inst, unsigned OpIdx,
+  validateStructuredOperand(const MCInst &Inst, const OperandVector &Operands,
+                            unsigned OpIdx, unsigned Width,
                             ArrayRef<AMDGPU::StructuredFieldInfo> FieldsInfo);
-  bool validateHwreg(const MCInst &Inst);
+  bool validateHwreg(const MCInst &Inst, const OperandVector &Operands);
   unsigned getConstantBusLimit(unsigned Opcode) const;
   bool usesConstantBus(const MCInst &Inst, unsigned OpIdx);
   bool isInlineConstant(const MCInst &Inst, unsigned OpIdx) const;
@@ -1719,6 +1714,8 @@ public:
   /// in the source has had a chance to update the target ID first.
   void emitTargetDirective();
   bool parseStructuredValue(const MCExpr *&Res, SMLoc &EndLoc);
+  bool parseFunction(ArrayRef<AMDGPU::StructuredFieldInfo> FieldsInfo,
+                     const MCExpr *&Res, SMLoc &EndLoc);
   bool parsePrimaryExpr(const MCExpr *&Res, SMLoc &EndLoc) override;
 
   ParseStatus parseExpTgt(OperandVector &Operands);
@@ -5613,12 +5610,35 @@ bool AMDGPUAsmParser::validateScaleSel(const MCInst &Inst,
   return false;
 }
 
-bool AMDGPUAsmParser::validateStructuredOperand(
-    const MCInst &Inst, unsigned OpIdx,
-    ArrayRef<StructuredFieldInfo> FieldsInfo) {
-  const MCOperand &Op = Inst.getOperand(OpIdx);
-  if (Op.isImm())
+bool AMDGPUAsmParser::validateStructuredFieldValue(
+    int64_t Value, const StructuredFieldInfo &FieldInfo, SMLoc Loc) {
+  uint64_t MaxCode = maxUIntN(FieldInfo.Width);
+  int64_t MinValue = FieldInfo.Decode(0);
+  int64_t MaxValue = FieldInfo.Decode(MaxCode);
+  if (Value >= MinValue && Value <= MaxValue)
     return true;
+
+  if (MinValue == 0 && MaxValue == static_cast<int64_t>(MaxCode)) {
+    Error(Loc, "invalid " + FieldInfo.Desc + ": only " +
+                   Twine(FieldInfo.Width) + "-bit values are legal");
+  } else {
+    Error(Loc, "invalid " + FieldInfo.Desc + ": only values from " +
+                   Twine(MinValue) + " to " + Twine(MaxValue) + " are legal");
+  }
+  return false;
+}
+
+bool AMDGPUAsmParser::validateStructuredOperand(
+    const MCInst &Inst, const OperandVector &Operands, unsigned OpIdx,
+    unsigned Width, ArrayRef<StructuredFieldInfo> FieldsInfo) {
+  const MCOperand &Op = Inst.getOperand(OpIdx);
+  if (Op.isImm()) {
+    if (isUIntN(Width, Op.getImm()))
+      return true;
+    Error(getOperandLoc(Operands, OpIdx),
+          "invalid immediate: only " + Twine(Width) + "-bit values are legal");
+    return false;
+  }
 
   const MCExpr *Expr = Op.getExpr();
   assert(AMDGPU::isStructuredExpr(Expr));
@@ -5642,30 +5662,20 @@ bool AMDGPUAsmParser::validateStructuredOperand(
       return false;
     }
 
-    uint64_t MaxCode = maxUIntN(FieldInfo->Width);
-    int64_t MinValue = FieldInfo->Decode(0);
-    int64_t MaxValue = FieldInfo->Decode(MaxCode);
-    if (Value < MinValue || Value > MaxValue) {
-      if (MinValue == 0 && MaxValue == static_cast<int64_t>(MaxCode)) {
-        Error(Loc, "invalid " + FieldInfo->Desc + ": only " +
-                       Twine(FieldInfo->Width) + "-bit values are legal");
-      } else {
-        Error(Loc, "invalid " + FieldInfo->Desc + ": only values from " +
-                       Twine(MinValue) + " to " + Twine(MaxValue) +
-                       " are legal");
-      }
+    if (!validateStructuredFieldValue(Value, *FieldInfo, Loc))
       return false;
-    }
   }
   return true;
 }
 
-bool AMDGPUAsmParser::validateHwreg(const MCInst &Inst) {
+bool AMDGPUAsmParser::validateHwreg(const MCInst &Inst,
+                                    const OperandVector &Operands) {
   int HwregIdx =
       AMDGPU::getNamedOperandIdx(Inst.getOpcode(), AMDGPU::OpName::hwreg);
   if (HwregIdx == -1)
     return true;
-  return validateStructuredOperand(Inst, HwregIdx, Hwreg::getHwregFieldsInfo());
+  return validateStructuredOperand(Inst, Operands, HwregIdx, /*Width=*/16,
+                                   Hwreg::getHwregFieldsInfo());
 }
 
 bool AMDGPUAsmParser::validateInstruction(const MCInst &Inst, SMLoc IDLoc,
@@ -5813,7 +5823,7 @@ bool AMDGPUAsmParser::validateInstruction(const MCInst &Inst, SMLoc IDLoc,
   if (!validateScaleSel(Inst, Operands)) {
     return false;
   }
-  if (!validateHwreg(Inst))
+  if (!validateHwreg(Inst, Operands))
     return false;
 
   return true;
@@ -8404,87 +8414,7 @@ bool AMDGPUOperand::isDepCtr() const { return isS16Imm(); }
 // hwreg
 //===----------------------------------------------------------------------===//
 
-ParseStatus AMDGPUAsmParser::parseHwregFunc(OperandInfoTy &HwReg,
-                                            OperandInfoTy &Offset,
-                                            OperandInfoTy &Width) {
-  if (!trySkipId("hwreg", AsmToken::LParen))
-    return ParseStatus::NoMatch;
-
-  // The register may be specified by name or using a numeric code
-  HwReg.Loc = getLoc();
-  if (!parseExpr(HwReg.Val, "a register name"))
-    return ParseStatus::Failure;
-
-  if (trySkipToken(AsmToken::RParen))
-    return ParseStatus::Success;
-
-  // parse optional params
-  if (!skipToken(AsmToken::Comma, "expected a comma or a closing parenthesis"))
-    return ParseStatus::Failure;
-
-  Offset.Loc = getLoc();
-  if (!parseExpr(Offset.Val))
-    return ParseStatus::Failure;
-
-  if (!skipToken(AsmToken::Comma, "expected a comma"))
-    return ParseStatus::Failure;
-
-  Width.Loc = getLoc();
-  if (!parseExpr(Width.Val) ||
-      !skipToken(AsmToken::RParen, "expected a closing parenthesis"))
-    return ParseStatus::Failure;
-
-  return ParseStatus::Success;
-}
-
-ParseStatus AMDGPUAsmParser::parseHwreg(OperandVector &Operands) {
-  using namespace llvm::AMDGPU::Hwreg;
-
-  if (isToken(AsmToken::LCurly))
-    return parseExpr(Operands) ? ParseStatus::Success : ParseStatus::Failure;
-
-  int64_t ImmVal = 0;
-  SMLoc Loc = getLoc();
-
-  // TODO: Parse hwreg() and other functions as normal
-  // expressions instead of using custom operand parsers.
-  StructuredOpField HwReg("id", "hardware register", HwregId::Width,
-                          HwregId::Default);
-  StructuredOpField Offset("offset", "bit offset", HwregOffset::Width,
-                           HwregOffset::Default);
-  struct : StructuredOpField {
-    using StructuredOpField::StructuredOpField;
-    bool validate(AMDGPUAsmParser &Parser) const override {
-      if (!isUIntN(Width, Val - 1))
-        return Error(Parser, "only values from 1 to 32 are legal");
-      return true;
-    }
-  } Width("size", "bitfield width", HwregSize::Width, HwregSize::Default);
-  ParseStatus Res = parseHwregFunc(HwReg, Offset, Width);
-
-  if (Res.isSuccess()) {
-    if (!validateStructuredOpFields({&HwReg, &Offset, &Width}))
-      return ParseStatus::Failure;
-    ImmVal = HwregEncoding::encode(HwReg.Val, Offset.Val, Width.Val);
-  }
-
-  if (Res.isNoMatch() &&
-      parseExpr(ImmVal, "a hwreg macro, structured immediate"))
-    Res = ParseStatus::Success;
-
-  if (!Res.isSuccess())
-    return ParseStatus::Failure;
-
-  if (!isUInt<16>(ImmVal))
-    return Error(Loc, "invalid immediate: only 16-bit values are legal");
-  Operands.push_back(
-      AMDGPUOperand::CreateImm(this, ImmVal, Loc, AMDGPUOperand::ImmTyHwreg));
-  return ParseStatus::Success;
-}
-
-bool AMDGPUOperand::isHwreg() const {
-  return isImmTy(ImmTyHwreg) || isStructured();
-}
+bool AMDGPUOperand::isHwreg() const { return isImmLiteral() || isStructured(); }
 
 //===----------------------------------------------------------------------===//
 // sendmsg
@@ -9562,6 +9492,47 @@ bool AMDGPUAsmParser::parseStructuredValue(const MCExpr *&Res, SMLoc &EndLoc) {
   return false;
 }
 
+// Parses a function such as hwreg(...) into the encoded value of its fields.
+// The arguments give the fields in order. Missing trailing arguments take the
+// defaults of their fields.
+bool AMDGPUAsmParser::parseFunction(ArrayRef<StructuredFieldInfo> FieldsInfo,
+                                    const MCExpr *&Res, SMLoc &EndLoc) {
+  assert(isToken(AsmToken::Identifier) && peekToken().is(AsmToken::LParen));
+  lex();
+  lex();
+
+  SmallVector<std::pair<int64_t, SMLoc>, 4> Args;
+  do {
+    SMLoc Loc = getLoc();
+    int64_t Value;
+    if (!parseExpr(Value))
+      return true;
+    Args.push_back({Value, Loc});
+  } while (Args.size() < FieldsInfo.size() && trySkipToken(AsmToken::Comma));
+
+  EndLoc = getTok().getEndLoc();
+  if (!skipToken(AsmToken::RParen,
+                 Args.size() < FieldsInfo.size()
+                     ? "expected a comma or a closing parenthesis"
+                     : "expected a closing parenthesis"))
+    return true;
+
+  uint64_t Encoded = 0;
+  for (auto [I, FieldInfo] : enumerate(FieldsInfo)) {
+    int64_t Value = FieldInfo.Default;
+    if (I < Args.size()) {
+      SMLoc Loc;
+      std::tie(Value, Loc) = Args[I];
+      if (!validateStructuredFieldValue(Value, FieldInfo, Loc))
+        return true;
+    }
+    Encoded |= FieldInfo.Encode(Value) << FieldInfo.Offset;
+  }
+
+  Res = MCConstantExpr::create(Encoded, getContext());
+  return false;
+}
+
 /// Parse AMDGPU specific expressions.
 ///
 ///  expr ::= or(expr, ...) |
@@ -9574,8 +9545,11 @@ bool AMDGPUAsmParser::parsePrimaryExpr(const MCExpr *&Res, SMLoc &EndLoc) {
   if (isToken(AsmToken::LCurly))
     return parseStructuredValue(Res, EndLoc);
 
-  if (isToken(AsmToken::Identifier)) {
+  if (isToken(AsmToken::Identifier) && peekToken().is(AsmToken::LParen)) {
     StringRef TokenId = getTokenStr();
+    if (TokenId == "hwreg")
+      return parseFunction(AMDGPU::Hwreg::getHwregFieldsInfo(), Res, EndLoc);
+
     AGVK VK = StringSwitch<AGVK>(TokenId)
                   .Case("max", AGVK::AGVK_Max)
                   .Case("min", AGVK::AGVK_Min)
@@ -9587,7 +9561,7 @@ bool AMDGPUAsmParser::parsePrimaryExpr(const MCExpr *&Res, SMLoc &EndLoc) {
                   .Case("instprefsize", AGVK::AGVK_InstPrefSize)
                   .Default(AGVK::AGVK_None);
 
-    if (VK != AGVK::AGVK_None && peekToken().is(AsmToken::LParen)) {
+    if (VK != AGVK::AGVK_None) {
       SmallVector<const MCExpr *, 4> Exprs;
       uint64_t CommaCount = 0;
       lex(); // Eat Arg ('or', 'max', 'occupancy', etc.)

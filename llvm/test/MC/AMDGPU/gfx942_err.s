@@ -35,22 +35,22 @@ global_load_dword v[2:3], off lds
 // GFX942: :[[@LINE-1]]:31: error: invalid operand for instruction
 
 s_getreg_b32 s1, hwreg(HW_REG_FLAT_SCR_HI)
-// GFX942: :[[@LINE-1]]:24: error: expected a register name or an absolute expression
+// GFX942: :[[@LINE-1]]:24: error: expected absolute expression
 
 s_getreg_b32 s1, hwreg(HW_REG_FLAT_SCR_LO)
-// GFX942: :[[@LINE-1]]:24: error: expected a register name or an absolute expression
+// GFX942: :[[@LINE-1]]:24: error: expected absolute expression
 
 s_getreg_b32 s1, hwreg(HW_REG_HW_ID1)
-// GFX942: :[[@LINE-1]]:24: error: expected a register name or an absolute expression
+// GFX942: :[[@LINE-1]]:24: error: expected absolute expression
 
 s_getreg_b32 s1, hwreg(HW_REG_HW_ID2)
-// GFX942: :[[@LINE-1]]:24: error: expected a register name or an absolute expression
+// GFX942: :[[@LINE-1]]:24: error: expected absolute expression
 
 s_getreg_b32 s1, hwreg(HW_REG_POPS_PACKER)
-// GFX942: :[[@LINE-1]]:24: error: expected a register name or an absolute expression
+// GFX942: :[[@LINE-1]]:24: error: expected absolute expression
 
 s_getreg_b32 s1, hwreg(HW_REG_XNACK_MASK)
-// GFX942: :[[@LINE-1]]:24: error: expected a register name or an absolute expression
+// GFX942: :[[@LINE-1]]:24: error: expected absolute expression
 
 s_load_dword s2, s[2:3], 0x0 sc0
 // GFX942: :[[@LINE-1]]:30: error: invalid operand for instruction

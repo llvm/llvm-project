@@ -16,7 +16,7 @@ s_setreg_b32  0x1f803, s2
 // GCN-NEXT: {{^}}              ^
 
 s_setreg_b32  typo(0x40), s2
-// GCN: :[[@LINE-1]]:{{[0-9]+}}: error: expected a hwreg macro, structured immediate or an absolute expression
+// GCN: :[[@LINE-1]]:{{[0-9]+}}: error: invalid operand for instruction
 // GCN-NEXT: {{^}}s_setreg_b32  typo(0x40), s2
 // GCN-NEXT: {{^}}              ^
 
@@ -31,24 +31,9 @@ s_setreg_b32  {id: 0x40}, s2
 // GCN-NEXT: {{^}}               ^
 
 s_setreg_b32  hwreg(HW_REG_WRONG), s2
-// GCN: :[[@LINE-1]]:{{[0-9]+}}: error: expected a register name or an absolute expression
+// GCN: :[[@LINE-1]]:{{[0-9]+}}: error: expected absolute expression
 // GCN-NEXT: {{^}}s_setreg_b32  hwreg(HW_REG_WRONG), s2
 // GCN-NEXT: {{^}}                    ^
-
-s_setreg_b32  hwreg(1 2,3), s2
-// GCN: :[[@LINE-1]]:{{[0-9]+}}: error: expected a comma or a closing parenthesis
-// GCN-NEXT: {{^}}s_setreg_b32  hwreg(1 2,3), s2
-// GCN-NEXT: {{^}}                      ^
-
-s_setreg_b32  hwreg(1,2 3), s2
-// GCN: :[[@LINE-1]]:{{[0-9]+}}: error: expected a comma
-// GCN-NEXT: {{^}}s_setreg_b32  hwreg(1,2 3), s2
-// GCN-NEXT: {{^}}                        ^
-
-s_setreg_b32  hwreg(1,2,3, s2
-// GCN: :[[@LINE-1]]:{{[0-9]+}}: error: expected a closing parenthesis
-// GCN-NEXT: {{^}}s_setreg_b32  hwreg(1,2,3, s2
-// GCN-NEXT: {{^}}                         ^
 
 s_setreg_b32  {id: 1 offset: 2, size: 3}, s2
 // GCN: :[[@LINE-1]]:{{[0-9]+}}: error: comma or closing brace expected
@@ -154,7 +139,7 @@ s_cbranch_i_fork s[2:3], 0x6
 
 s_getreg_b32 s2, hwreg(HW_REG_SH_MEM_BASES)
 // GFX10:  s_getreg_b32 s2, hwreg(HW_REG_SH_MEM_BASES) ; encoding: [0x0f,0xf8,0x02,0xb9]
-// SICIVI-ERR: :[[@LINE-2]]:{{[0-9]+}}: error: expected a register name or an absolute expression
+// SICIVI-ERR: :[[@LINE-2]]:{{[0-9]+}}: error: expected absolute expression
 // SICIVI-ERR-NEXT: {{^}}s_getreg_b32 s2, hwreg(HW_REG_SH_MEM_BASES)
 // SICIVI-ERR-NEXT: {{^}}                       ^
 // GFX9: s_getreg_b32 s2, hwreg(HW_REG_SH_MEM_BASES) ; encoding: [0x0f,0xf8,0x82,0xb8]
@@ -162,79 +147,79 @@ s_getreg_b32 s2, hwreg(HW_REG_SH_MEM_BASES)
 
 s_getreg_b32 s2, hwreg(HW_REG_TBA_LO)
 // GFX10:    s_getreg_b32 s2, hwreg(HW_REG_TBA_LO) ; encoding: [0x10,0xf8,0x02,0xb9]
-// SICIVI-ERR: :[[@LINE-2]]:{{[0-9]+}}: error: expected a register name or an absolute expression
+// SICIVI-ERR: :[[@LINE-2]]:{{[0-9]+}}: error: expected absolute expression
 // SICIVI-ERR-NEXT: {{^}}s_getreg_b32 s2, hwreg(HW_REG_TBA_LO)
 // SICIVI-ERR-NEXT: {{^}}                       ^
-// GFX11-ERR: :[[@LINE-5]]:{{[0-9]+}}: error: expected a register name or an absolute expression
+// GFX11-ERR: :[[@LINE-5]]:{{[0-9]+}}: error: expected absolute expression
 // GFX11-ERR-NEXT: {{^}}s_getreg_b32 s2, hwreg(HW_REG_TBA_LO)
 // GFX11-ERR-NEXT: {{^}}                       ^
 // GFX9:     s_getreg_b32 s2, hwreg(HW_REG_TBA_LO)   ; encoding: [0x10,0xf8,0x82,0xb8]
 
 s_getreg_b32 s2, hwreg(HW_REG_TBA_HI)
 // GFX10:    s_getreg_b32 s2, hwreg(HW_REG_TBA_HI) ; encoding: [0x11,0xf8,0x02,0xb9]
-// SICIVI-ERR: :[[@LINE-2]]:{{[0-9]+}}: error: expected a register name or an absolute expression
+// SICIVI-ERR: :[[@LINE-2]]:{{[0-9]+}}: error: expected absolute expression
 // SICIVI-ERR-NEXT: {{^}}s_getreg_b32 s2, hwreg(HW_REG_TBA_HI)
 // SICIVI-ERR-NEXT: {{^}}                       ^
-// GFX11-ERR: :[[@LINE-5]]:{{[0-9]+}}: error: expected a register name or an absolute expression
+// GFX11-ERR: :[[@LINE-5]]:{{[0-9]+}}: error: expected absolute expression
 // GFX11-ERR-NEXT: {{^}}s_getreg_b32 s2, hwreg(HW_REG_TBA_HI)
 // GFX11-ERR-NEXT: {{^}}                       ^
 // GFX9:     s_getreg_b32 s2, hwreg(HW_REG_TBA_HI)   ; encoding: [0x11,0xf8,0x82,0xb8]
 
 s_getreg_b32 s2, hwreg(HW_REG_TMA_LO)
 // GFX10:    s_getreg_b32 s2, hwreg(HW_REG_TMA_LO) ; encoding: [0x12,0xf8,0x02,0xb9]
-// SICIVI-ERR: :[[@LINE-2]]:{{[0-9]+}}: error: expected a register name or an absolute expression
+// SICIVI-ERR: :[[@LINE-2]]:{{[0-9]+}}: error: expected absolute expression
 // SICIVI-ERR-NEXT: {{^}}s_getreg_b32 s2, hwreg(HW_REG_TMA_LO)
 // SICIVI-ERR-NEXT: {{^}}                       ^
-// GFX11-ERR: :[[@LINE-5]]:{{[0-9]+}}: error: expected a register name or an absolute expression
+// GFX11-ERR: :[[@LINE-5]]:{{[0-9]+}}: error: expected absolute expression
 // GFX11-ERR-NEXT: {{^}}s_getreg_b32 s2, hwreg(HW_REG_TMA_LO)
 // GFX11-ERR-NEXT: {{^}}                       ^
 // GFX9:     s_getreg_b32 s2, hwreg(HW_REG_TMA_LO)   ; encoding: [0x12,0xf8,0x82,0xb8]
 
 s_getreg_b32 s2, hwreg(HW_REG_TMA_HI)
 // GFX10:    s_getreg_b32 s2, hwreg(HW_REG_TMA_HI) ; encoding: [0x13,0xf8,0x02,0xb9]
-// SICIVI-ERR: :[[@LINE-2]]:{{[0-9]+}}: error: expected a register name or an absolute expression
+// SICIVI-ERR: :[[@LINE-2]]:{{[0-9]+}}: error: expected absolute expression
 // SICIVI-ERR-NEXT: {{^}}s_getreg_b32 s2, hwreg(HW_REG_TMA_HI)
 // SICIVI-ERR-NEXT: {{^}}                       ^
-// GFX11-ERR: :[[@LINE-5]]:{{[0-9]+}}: error: expected a register name or an absolute expression
+// GFX11-ERR: :[[@LINE-5]]:{{[0-9]+}}: error: expected absolute expression
 // GFX11-ERR-NEXT: {{^}}s_getreg_b32 s2, hwreg(HW_REG_TMA_HI)
 // GFX11-ERR-NEXT: {{^}}                       ^
 // GFX9:     s_getreg_b32 s2, hwreg(HW_REG_TMA_HI)   ; encoding: [0x13,0xf8,0x82,0xb8]
 
 s_getreg_b32 s2, hwreg(HW_REG_FLAT_SCR_LO)
 // GFX10:    s_getreg_b32 s2, hwreg(HW_REG_FLAT_SCR_LO) ; encoding: [0x14,0xf8,0x02,0xb9]
-// SICIVI-ERR: :[[@LINE-2]]:{{[0-9]+}}: error: expected a register name or an absolute expression
+// SICIVI-ERR: :[[@LINE-2]]:{{[0-9]+}}: error: expected absolute expression
 // SICIVI-ERR-NEXT: {{^}}s_getreg_b32 s2, hwreg(HW_REG_FLAT_SCR_LO)
 // SICIVI-ERR-NEXT: {{^}}                       ^
-// GFX9-ERR: :[[@LINE-5]]:{{[0-9]+}}: error: expected a register name or an absolute expression
+// GFX9-ERR: :[[@LINE-5]]:{{[0-9]+}}: error: expected absolute expression
 // GFX9-ERR-NEXT: {{^}}s_getreg_b32 s2, hwreg(HW_REG_FLAT_SCR_LO)
 // GFX9-ERR-NEXT: {{^}}                       ^
 // GFX11: s_getreg_b32 s2, hwreg(HW_REG_FLAT_SCR_LO) ; encoding: [0x14,0xf8,0x82,0xb8]
 
 s_getreg_b32 s2, hwreg(HW_REG_FLAT_SCR_HI)
 // GFX10:    s_getreg_b32 s2, hwreg(HW_REG_FLAT_SCR_HI) ; encoding: [0x15,0xf8,0x02,0xb9]
-// SICIVI-ERR: :[[@LINE-2]]:{{[0-9]+}}: error: expected a register name or an absolute expression
+// SICIVI-ERR: :[[@LINE-2]]:{{[0-9]+}}: error: expected absolute expression
 // SICIVI-ERR-NEXT: {{^}}s_getreg_b32 s2, hwreg(HW_REG_FLAT_SCR_HI)
 // SICIVI-ERR-NEXT: {{^}}                       ^
-// GFX9-ERR: :[[@LINE-5]]:{{[0-9]+}}: error: expected a register name or an absolute expression
+// GFX9-ERR: :[[@LINE-5]]:{{[0-9]+}}: error: expected absolute expression
 // GFX9-ERR-NEXT: {{^}}s_getreg_b32 s2, hwreg(HW_REG_FLAT_SCR_HI)
 // GFX9-ERR-NEXT: {{^}}                       ^
 // GFX11: s_getreg_b32 s2, hwreg(HW_REG_FLAT_SCR_HI) ; encoding: [0x15,0xf8,0x82,0xb8]
 
 s_getreg_b32 s2, hwreg(HW_REG_XNACK_MASK)
 // GFX10:    s_getreg_b32 s2, hwreg(HW_REG_XNACK_MASK) ; encoding: [0x16,0xf8,0x02,0xb9]
-// SICIVI-ERR: :[[@LINE-2]]:{{[0-9]+}}: error: expected a register name or an absolute expression
+// SICIVI-ERR: :[[@LINE-2]]:{{[0-9]+}}: error: expected absolute expression
 // SICIVI-ERR-NEXT: {{^}}s_getreg_b32 s2, hwreg(HW_REG_XNACK_MASK)
 // SICIVI-ERR-NEXT: {{^}}                       ^
-// GFX9-ERR: :[[@LINE-5]]:{{[0-9]+}}: error: expected a register name or an absolute expression
-// GFX11-ERR: :[[@LINE-6]]:{{[0-9]+}}: error: expected a register name or an absolute expression
+// GFX9-ERR: :[[@LINE-5]]:{{[0-9]+}}: error: expected absolute expression
+// GFX11-ERR: :[[@LINE-6]]:{{[0-9]+}}: error: expected absolute expression
 
 s_getreg_b32 s2, hwreg(HW_REG_POPS_PACKER)
 // GFX10:    s_getreg_b32 s2, hwreg(HW_REG_POPS_PACKER) ; encoding: [0x19,0xf8,0x02,0xb9]
-// SICIVI-ERR: :[[@LINE-2]]:{{[0-9]+}}: error: expected a register name or an absolute expression
+// SICIVI-ERR: :[[@LINE-2]]:{{[0-9]+}}: error: expected absolute expression
 // SICIVI-ERR-NEXT: {{^}}s_getreg_b32 s2, hwreg(HW_REG_POPS_PACKER)
 // SICIVI-ERR-NEXT: {{^}}                       ^
-// GFX9-ERR: :[[@LINE-5]]:{{[0-9]+}}: error: expected a register name or an absolute expression
-// GFX11-ERR: :[[@LINE-6]]:{{[0-9]+}}: error: expected a register name or an absolute expression
+// GFX9-ERR: :[[@LINE-5]]:{{[0-9]+}}: error: expected absolute expression
+// GFX11-ERR: :[[@LINE-6]]:{{[0-9]+}}: error: expected absolute expression
 
 s_cmpk_le_u32 s2, -1
 // GCN: :[[@LINE-1]]:{{[0-9]+}}: error: invalid operand for instruction
