@@ -24,10 +24,27 @@
 #define LLVM_CLANG_STATICANALYZER_CORE_PATHSENSITIVE_LOOPUNROLLING_H
 
 #include "clang/Analysis/CFG.h"
-#include "clang/StaticAnalyzer/Core/PathSensitive/ProgramState.h"
 #include "clang/StaticAnalyzer/Core/PathSensitive/ExplodedGraph.h"
+#include "clang/StaticAnalyzer/Core/PathSensitive/ProgramState.h"
+#include "llvm/ADT/DenseMap.h"
 namespace clang {
 namespace ento {
+
+/// Memoizes the part of the loop unrolling decision that depends only on the
+/// AST of a loop (as opposed to the path that reached it), so that the AST
+/// matchers run once per loop instead of every time a path enters the loop.
+struct LoopUnrollingCache {
+  struct Entry {
+    /// The loop counter reference, or null if the loop is not a candidate for
+    /// complete unrolling.
+    const DeclRefExpr *CounterVarRef = nullptr;
+    unsigned MaxStep = 0;
+  };
+  /// The entry of a loop that is not a candidate for complete unrolling.
+  static const Entry NotUnrollable;
+
+  llvm::DenseMap<const Stmt *, Entry> Entries;
+};
 
 /// Returns if the given State indicates that is inside a completely unrolled
 /// loop.
@@ -35,7 +52,8 @@ bool isUnrolledState(ProgramStateRef State);
 
 /// Updates the stack of loops contained by the ProgramState.
 ProgramStateRef updateLoopStack(const Stmt *LoopStmt, ASTContext &ASTCtx,
-                                ExplodedNode* Pred, unsigned maxVisitOnPath);
+                                ExplodedNode *Pred, unsigned maxVisitOnPath,
+                                LoopUnrollingCache &Cache);
 
 /// Updates the given ProgramState. In current implementation it removes the top
 /// element of the stack of loops.

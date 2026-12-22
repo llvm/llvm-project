@@ -245,6 +245,34 @@ TEST_F(HLSLSemanticSignaturePackingTest, SkipsNotAllocatedElements) {
                 {{/*Row=*/1, /*Col=*/0}, Unallocated, {/*Row=*/0, /*Col=*/0}});
 }
 
+TEST_F(HLSLSemanticSignaturePackingTest, BarycentricsDoNotReserveRegisters) {
+  TestConfig Config(
+      Triple::Pixel, IOType::In,
+      {{dxbc::PSV::SemanticKind::Barycentrics, /*Rows=*/1, /*Cols=*/3,
+        dxil::ElementType::F32, dxbc::PSV::InterpolationMode::Linear},
+       {dxbc::PSV::SemanticKind::Arbitrary, /*Rows=*/32, /*Cols=*/4,
+        dxil::ElementType::F32, dxbc::PSV::InterpolationMode::Linear}});
+  for (PackingMethod Method :
+       {PackingMethod::PrefixStable, PackingMethod::Optimized})
+    verifyPacking(Method, Config, /*ExpectedRows=*/32,
+                  {Unallocated, {/*Row=*/0, /*Col=*/0}});
+}
+
+TEST_F(HLSLSemanticSignaturePackingTest, SampleIndexDoesNotReserveRegisters) {
+  // SV_SampleIndex stays in the signature but is read with a dedicated
+  // intrinsic and never occupies a register.
+  TestConfig Config(
+      Triple::Pixel, IOType::In,
+      {{dxbc::PSV::SemanticKind::SampleIndex, /*Rows=*/1, /*Cols=*/1,
+        dxil::ElementType::U32, dxbc::PSV::InterpolationMode::Constant},
+       {dxbc::PSV::SemanticKind::Arbitrary, /*Rows=*/32, /*Cols=*/4,
+        dxil::ElementType::F32, dxbc::PSV::InterpolationMode::Linear}});
+  for (PackingMethod Method :
+       {PackingMethod::PrefixStable, PackingMethod::Optimized})
+    verifyPacking(Method, Config, /*ExpectedRows=*/32,
+                  {Unallocated, {/*Row=*/0, /*Col=*/0}});
+}
+
 TEST_F(HLSLSemanticSignaturePackingTest, StacksInDeclarationOrder) {
   // Elements are assigned whole rows in declaration order, regardless of their
   // semantic interpretation.
@@ -2592,6 +2620,29 @@ TEST_F(HLSLSemanticSignaturePackingTest, IndexedLeavesSemanticIndexGaps) {
   // reg7: Color7.xyzw
   verifyPacking(PackingMethod::Indexed, Config, /*ExpectedRows=*/8,
                 {{/*Row=*/1, /*Col=*/0}, {/*Row=*/7, /*Col=*/0}});
+}
+
+TEST_F(HLSLSemanticSignaturePackingTest, IndexedSkipsNotPackedElements) {
+  // SV_Coverage is part of the pixel output signature, but it is never
+  // allocated a register location.
+
+  // struct PSOut {
+  //   float4 Color : SV_Target1;
+  //   uint Mask    : SV_Coverage;
+  // };
+  TestConfig Config(
+      Triple::EnvironmentType::Pixel, IOType::Out,
+      {{dxbc::PSV::SemanticKind::Target, /*Rows=*/1, /*Cols=*/4,
+        dxil::ElementType::F32, dxbc::PSV::InterpolationMode::Undefined,
+        /*SemanticIndex=*/1},
+       {dxbc::PSV::SemanticKind::Coverage, /*Rows=*/1, /*Cols=*/1,
+        dxil::ElementType::U32, dxbc::PSV::InterpolationMode::Undefined}});
+
+  // Expected layout:
+  // reg0: unused.xyzw
+  // reg1: Color.xyzw
+  verifyPacking(PackingMethod::Indexed, Config, /*ExpectedRows=*/2,
+                {{/*Row=*/1, /*Col=*/0}, Unallocated});
 }
 
 TEST_F(HLSLSemanticSignaturePackingTest,

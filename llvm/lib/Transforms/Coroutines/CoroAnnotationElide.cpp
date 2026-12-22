@@ -25,7 +25,6 @@
 #include "llvm/IR/Module.h"
 #include "llvm/IR/PassManager.h"
 #include "llvm/Support/CommandLine.h"
-#include "llvm/Transforms/Utils/CallGraphUpdater.h"
 #include "llvm/Transforms/Utils/Cloning.h"
 
 #include <cassert>
@@ -37,7 +36,6 @@ using namespace llvm;
 static cl::opt<float> CoroElideBranchRatio(
     "coro-elide-branch-ratio", cl::init(0.55), cl::Hidden,
     cl::desc("Minimum BranchProbability to consider a elide a coroutine."));
-extern cl::opt<unsigned> MinBlockCounterExecution;
 
 static Instruction *getFirstNonAllocaInTheEntryBlock(Function *F) {
   for (Instruction &I : F->getEntryBlock())
@@ -76,16 +74,18 @@ static void processCall(CallBase *CB, Function *Caller, Function *NewCallee,
   SmallVector<Value *, 4> NewArgs;
   NewArgs.append(CB->arg_begin(), CB->arg_end());
   NewArgs.push_back(FramePtr);
+  SmallVector<OperandBundleDef, 1> Bundles;
+  CB->getOperandBundlesAsDefs(Bundles);
 
   if (auto *CI = dyn_cast<CallInst>(CB)) {
     auto *NewCI = CallInst::Create(NewCallee->getFunctionType(), NewCallee,
-                                   NewArgs, "", NewCBInsertPt);
+                                   NewArgs, Bundles, "", NewCBInsertPt);
     NewCI->setTailCallKind(CI->getTailCallKind());
     NewCB = NewCI;
   } else if (auto *II = dyn_cast<InvokeInst>(CB)) {
     NewCB = InvokeInst::Create(NewCallee->getFunctionType(), NewCallee,
                                II->getNormalDest(), II->getUnwindDest(),
-                               NewArgs, {}, "", NewCBInsertPt);
+                               NewArgs, Bundles, "", NewCBInsertPt);
   } else {
     llvm_unreachable("CallBase should either be Call or Invoke!");
   }
@@ -94,8 +94,6 @@ static void processCall(CallBase *CB, Function *Caller, Function *NewCallee,
   NewCB->setCallingConv(CB->getCallingConv());
   NewCB->setAttributes(CB->getAttributes());
   NewCB->setDebugLoc(CB->getDebugLoc());
-  std::copy(CB->bundle_op_info_begin(), CB->bundle_op_info_end(),
-            NewCB->bundle_op_info_begin());
 
   NewCB->removeFnAttr(llvm::Attribute::CoroElideSafe);
   CB->replaceAllUsesWith(NewCB);
@@ -115,8 +113,6 @@ PreservedAnalyses CoroAnnotationElidePass::run(LazyCallGraph::SCC &C,
                                                LazyCallGraph &CG,
                                                CGSCCUpdateResult &UR) {
   bool Changed = false;
-  CallGraphUpdater CGUpdater;
-  CGUpdater.initialize(CG, C, AM, UR);
 
   auto &FAM =
       AM.getResult<FunctionAnalysisManagerCGSCCProxy>(C, CG).getManager();

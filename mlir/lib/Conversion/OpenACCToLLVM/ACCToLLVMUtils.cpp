@@ -9,7 +9,12 @@
 #include "mlir/Conversion/OpenACCToLLVM/ACCToLLVMUtils.h"
 
 #include "mlir/Dialect/Arith/IR/Arith.h"
-#include "mlir/Dialect/LLVMIR/LLVMDialect.h"
+#include "mlir/Dialect/LLVMIR/LLVMAggregateOps.h"
+#include "mlir/Dialect/LLVMIR/LLVMCallOps.h"
+#include "mlir/Dialect/LLVMIR/LLVMConstantOps.h"
+#include "mlir/Dialect/LLVMIR/LLVMMemoryOps.h"
+#include "mlir/Dialect/LLVMIR/LLVMModuleOps.h"
+#include "mlir/Dialect/LLVMIR/LLVMTerminatorOps.h"
 #include "mlir/Interfaces/FunctionInterfaces.h"
 #include "llvm/ADT/Hashing.h"
 #include "llvm/ADT/STLExtras.h"
@@ -290,7 +295,7 @@ LogicalResult acc::emitWaitCall(Location loc, ValueRange waitOperands,
   Value deviceType = LLVM::ConstantOp::create(
       builder, loc, i64Ty, config.getDeviceTypeRuntimeValue(DeviceType::None));
   if (!deviceNum)
-    deviceNum = LLVM::ConstantOp::create(builder, loc, i32Ty, 0);
+    deviceNum = LLVM::ConstantOp::create(builder, loc, i32Ty, -1);
 
   return createRuntimeCall(
       loc, builder, globalSymbolRegion, symbolTable,

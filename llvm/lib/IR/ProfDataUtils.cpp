@@ -23,6 +23,7 @@
 #include "llvm/IR/MDBuilder.h"
 #include "llvm/IR/Metadata.h"
 #include "llvm/Support/CommandLine.h"
+#include "llvm/Support/LibraryOptionsContext.h"
 
 using namespace llvm;
 
@@ -110,10 +111,13 @@ const char *MDProfLabels::BranchWeights = "branch_weights";
 const char *MDProfLabels::ExpectedBranchWeights = "expected";
 const char *MDProfLabels::ValueProfile = "VP";
 const char *MDProfLabels::FunctionEntryCount = "function_entry_count";
-const char *MDProfLabels::SyntheticFunctionEntryCount =
-    "synthetic_function_entry_count";
 const char *MDProfLabels::UnknownBranchWeightsMarker = "unknown";
 const char *llvm::LLVMLoopEstimatedTripCount = "llvm.loop.estimated_trip_count";
+
+bool llvm::getProfcheckInPipeline(
+    const cl::LibraryOptionsContext &LibraryOptions) {
+  return LibraryOptions.get<IROptions>().profcheck_in_pipeline;
+}
 
 bool llvm::hasProfMD(const Instruction &I) {
   return I.hasMetadata(LLVMContext::MD_prof);
@@ -316,8 +320,10 @@ bool llvm::hasExplicitlyUnknownBranchWeights(const Instruction &I) {
 
 void llvm::setBranchWeights(Instruction &I, ArrayRef<uint32_t> Weights,
                             bool IsExpected, bool ElideAllZero) {
-  if (ElideAllZero && llvm::all_of(Weights, equal_to(0)) &&
-      getIROptions(I.getContext()).elide_all_zero_branch_weights) {
+  const IROptions &Opts = getIROptions(I.getContext());
+  if ((Opts.elide_all_zero_branch_weights && !Opts.profcheck_in_pipeline &&
+       ElideAllZero) &&
+      llvm::all_of(Weights, equal_to(0))) {
     I.setMetadata(LLVMContext::MD_prof, nullptr);
     return;
   }
@@ -406,4 +412,23 @@ void llvm::applyProfMetadataIfEnabled(
       setMetadataCallback(Inst);
     }
   }
+}
+
+void llvm::mergeSampleProfileImports(Function &Caller, const Function &Callee) {
+  if (&Caller == &Callee)
+    return;
+
+  auto CalleeImports = Callee.getImportGUIDs();
+  if (CalleeImports.empty())
+    return;
+
+  auto Imports = Caller.getImportGUIDs();
+  size_t OldSize = Imports.size();
+  Imports.insert_range(CalleeImports);
+  if (Imports.size() == OldSize)
+    return;
+
+  // Adding import hints does not change how often the caller executed. Use the
+  // sample-profile unknown-count sentinel if the caller has no entry count.
+  Caller.setEntryCount(Caller.getEntryCount().value_or(-1), &Imports);
 }

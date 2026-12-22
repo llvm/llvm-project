@@ -217,8 +217,8 @@ define void @use_of_load_in_between(ptr %p, ptr %ldptr, ptr %ldptr2) {
 ; CHECK-NO-SPLIT:       ; %bb.0:
 ; CHECK-NO-SPLIT-NEXT:    str xzr, [x0, #8000]
 ; CHECK-NO-SPLIT-NEXT:    ldr x8, [x1]
-; CHECK-NO-SPLIT-NEXT:    str xzr, [x0, #8016]
 ; CHECK-NO-SPLIT-NEXT:    str x8, [x0, #8008]
+; CHECK-NO-SPLIT-NEXT:    str xzr, [x0, #8016]
 ; CHECK-NO-SPLIT-NEXT:    ldr x8, [x2]
 ; CHECK-NO-SPLIT-NEXT:    str xzr, [x0, #8032]
 ; CHECK-NO-SPLIT-NEXT:    str xzr, [x0, #8040]
@@ -229,8 +229,8 @@ define void @use_of_load_in_between(ptr %p, ptr %ldptr, ptr %ldptr2) {
 ; CHECK-SPLIT:       ; %bb.0:
 ; CHECK-SPLIT-NEXT:    str xzr, [x0, #8000]
 ; CHECK-SPLIT-NEXT:    ldr x8, [x1]
-; CHECK-SPLIT-NEXT:    str xzr, [x0, #8016]
 ; CHECK-SPLIT-NEXT:    str x8, [x0, #8008]
+; CHECK-SPLIT-NEXT:    str xzr, [x0, #8016]
 ; CHECK-SPLIT-NEXT:    ldr x8, [x2]
 ; CHECK-SPLIT-NEXT:    str xzr, [x0, #8032]
 ; CHECK-SPLIT-NEXT:    str xzr, [x0, #8040]

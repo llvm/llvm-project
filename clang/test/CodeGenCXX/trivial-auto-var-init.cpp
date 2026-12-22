@@ -37,12 +37,12 @@ void test_block() {
 // UNINIT-LABEL:  test_block_self_init(
 // ZERO-LABEL:    test_block_self_init(
 // ZERO:          %block = alloca <{ ptr, i32, i32, ptr, ptr, ptr }>, align 8
-// ZERO:          %captured1 = getelementptr inbounds nuw %struct.__block_byref_captured, ptr %captured, i32 0, i32 4
+// ZERO:          %captured1 = getelementptr inbounds nuw i8, ptr %captured, i64 24
 // ZERO-NEXT:     store ptr null, ptr %captured1, align 8, !annotation [[AUTO_INIT:!.+]]
 // ZERO:          %call = call ptr @create(
 // PATTERN-LABEL: test_block_self_init(
 // PATTERN:       %block = alloca <{ ptr, i32, i32, ptr, ptr, ptr }>, align 8
-// PATTERN:       %captured1 = getelementptr inbounds nuw %struct.__block_byref_captured, ptr %captured, i32 0, i32 4
+// PATTERN:       %captured1 = getelementptr inbounds nuw i8, ptr %captured, i64 24
 // PATTERN-NEXT:  store ptr inttoptr (i64 -6148914691236517206 to ptr), ptr %captured1, align 8, !annotation [[AUTO_INIT:!.+]]
 // PATTERN:       %call = call ptr @create(
 using Block = void (^)();
@@ -61,12 +61,12 @@ void test_block_self_init() {
 // UNINIT-LABEL:  test_block_captures_self_after_init(
 // ZERO-LABEL:    test_block_captures_self_after_init(
 // ZERO:          %block = alloca <{ ptr, i32, i32, ptr, ptr, ptr }>, align 8
-// ZERO:          %captured1 = getelementptr inbounds nuw %struct.__block_byref_captured.1, ptr %captured, i32 0, i32 4
+// ZERO:          %captured1 = getelementptr inbounds nuw i8, ptr %captured, i64 24
 // ZERO-NEXT:     store ptr null, ptr %captured1, align 8, !annotation [[AUTO_INIT:!.+]]
 // ZERO:          %call = call ptr @create(
 // PATTERN-LABEL: test_block_captures_self_after_init(
 // PATTERN:       %block = alloca <{ ptr, i32, i32, ptr, ptr, ptr }>, align 8
-// PATTERN:       %captured1 = getelementptr inbounds nuw %struct.__block_byref_captured.1, ptr %captured, i32 0, i32 4
+// PATTERN:       %captured1 = getelementptr inbounds nuw i8, ptr %captured, i64 24
 // PATTERN-NEXT:  store ptr inttoptr (i64 -6148914691236517206 to ptr), ptr %captured1, align 8, !annotation [[AUTO_INIT:!.+]]
 // PATTERN:       %call = call ptr @create(
 void test_block_captures_self_after_init() {
@@ -715,6 +715,24 @@ Big test_nrvo_bypass(int cond) {
   Big s;
 skip:
   return s;
+}
+
+// Bypassed variables are initialized before the asm goto callbr terminator.
+// UNINIT-LABEL:  test_asm_goto_bypass(
+// UNINIT-NOT:    !annotation
+// ZERO-LABEL:    test_asm_goto_bypass(
+// ZERO:          %oops = alloca i32, align 4
+// ZERO:          store i32 0, ptr %oops, align 4, !annotation [[AUTO_INIT]]
+// ZERO-NEXT:     callbr void asm
+// PATTERN-LABEL: test_asm_goto_bypass(
+// PATTERN:       %oops = alloca i32, align 4
+// PATTERN:       store i32 -1431655766, ptr %oops, align 4, !annotation [[AUTO_INIT]]
+// PATTERN-NEXT:  callbr void asm
+void test_asm_goto_bypass() {
+  __asm__ goto("" : : : : jump);
+  int oops;
+jump:
+  used(oops);
 }
 
 } // extern "C"

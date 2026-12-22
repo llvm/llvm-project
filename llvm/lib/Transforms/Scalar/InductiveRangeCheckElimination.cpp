@@ -287,7 +287,7 @@ bool InductiveRangeCheck::parseIvAgaisntLimit(Loop *L, Value *LHS, Value *RHS,
     return false;
 
   case ICmpInst::ICMP_SGE:
-    if (match(RHS, m_ConstantInt<0>())) {
+    if (match(RHS, m_Zero())) {
       Index = AddRec;
       End = SIntMaxSCEV(Index->getType());
       return true;
@@ -295,7 +295,7 @@ bool InductiveRangeCheck::parseIvAgaisntLimit(Loop *L, Value *LHS, Value *RHS,
     return false;
 
   case ICmpInst::ICMP_SGT:
-    if (match(RHS, m_ConstantInt<-1>())) {
+    if (match(RHS, m_AllOnes())) {
       Index = AddRec;
       End = SIntMaxSCEV(Index->getType());
       return true;
@@ -861,8 +861,7 @@ IntersectUnsignedRange(ScalarEvolution &SE,
 }
 
 PreservedAnalyses IRCEPass::run(Function &F, FunctionAnalysisManager &AM) {
-  const ScalarOptions &Opts =
-      F.getContext().getLibraryOptions().get<ScalarOptions>();
+  const ScalarOptions &Opts = getScalarOptions(F);
   auto &DT = AM.getResult<DominatorTreeAnalysis>(F);
   LoopInfo &LI = AM.getResult<LoopAnalysis>(F);
   // There are no loops in the function. Return before computing other expensive

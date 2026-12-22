@@ -79,9 +79,7 @@ calculateMemoryRequirements(Value accessedPtr, uint64_t preferredAlignment) {
   // PhysicalStorageBuffer pointers require Aligned. The vector pointer is a
   // bitcast of a scalar element pointer, so only element alignment is known.
   std::optional<int64_t> sizeInBytes;
-  Type pointeeType = ptrType.getPointeeType();
-  if (auto vecType = dyn_cast<VectorType>(pointeeType))
-    pointeeType = vecType.getElementType();
+  Type pointeeType = getElementTypeOrSelf(ptrType.getPointeeType());
   if (auto scalarType = dyn_cast<spirv::ScalarType>(pointeeType))
     sizeInBytes = scalarType.getSizeInBytes();
 
@@ -914,20 +912,24 @@ struct VectorReductionToIntDotProd final
       return rewriter.notifyMatchFailure(
           op, "reduction operand is not 'arith.muli'");
 
-    if (succeeded(handleCase<arith::ExtSIOp, arith::ExtSIOp, spirv::SDotOp,
-                             spirv::SDotAccSatOp, false>(op, mul, rewriter)))
+    if (succeeded(
+            handleCase<arith::ExtSIOp, arith::ExtSIOp, spirv::SDotOp, false>(
+                op, mul, rewriter)))
       return success();
 
-    if (succeeded(handleCase<arith::ExtUIOp, arith::ExtUIOp, spirv::UDotOp,
-                             spirv::UDotAccSatOp, false>(op, mul, rewriter)))
+    if (succeeded(
+            handleCase<arith::ExtUIOp, arith::ExtUIOp, spirv::UDotOp, false>(
+                op, mul, rewriter)))
       return success();
 
-    if (succeeded(handleCase<arith::ExtSIOp, arith::ExtUIOp, spirv::SUDotOp,
-                             spirv::SUDotAccSatOp, false>(op, mul, rewriter)))
+    if (succeeded(
+            handleCase<arith::ExtSIOp, arith::ExtUIOp, spirv::SUDotOp, false>(
+                op, mul, rewriter)))
       return success();
 
-    if (succeeded(handleCase<arith::ExtUIOp, arith::ExtSIOp, spirv::SUDotOp,
-                             spirv::SUDotAccSatOp, true>(op, mul, rewriter)))
+    if (succeeded(
+            handleCase<arith::ExtUIOp, arith::ExtSIOp, spirv::SUDotOp, true>(
+                op, mul, rewriter)))
       return success();
 
     return failure();
@@ -935,7 +937,7 @@ struct VectorReductionToIntDotProd final
 
 private:
   template <typename LhsExtensionOp, typename RhsExtensionOp, typename DotOp,
-            typename DotAccOp, bool SwapOperands>
+            bool SwapOperands>
   static LogicalResult handleCase(vector::ReductionOp op, arith::MulIOp mul,
                                   PatternRewriter &rewriter) {
     auto lhs = mul.getLhs().getDefiningOp<LhsExtensionOp>();
@@ -954,10 +956,10 @@ private:
     if (!rhsInType.getElementType().isInteger(8))
       return failure();
 
+    Location loc = op.getLoc();
     if (op.getSourceVectorType().getNumElements() == 3) {
       IntegerType i8Type = rewriter.getI8Type();
       auto v4i8Type = VectorType::get({4}, i8Type);
-      Location loc = op.getLoc();
       Value zero = spirv::ConstantOp::getZero(i8Type, loc, rewriter);
       lhsIn = spirv::CompositeConstructOp::create(rewriter, loc, v4i8Type,
                                                   ValueRange{lhsIn, zero});
@@ -970,14 +972,13 @@ private:
     if (SwapOperands)
       std::swap(lhsIn, rhsIn);
 
-    if (Value acc = op.getAcc()) {
-      rewriter.replaceOpWithNewOp<DotAccOp>(op, op.getType(), lhsIn, rhsIn, acc,
-                                            nullptr);
-    } else {
-      rewriter.replaceOpWithNewOp<DotOp>(op, op.getType(), lhsIn, rhsIn,
-                                         nullptr);
-    }
-
+    // The reduction wraps on overflow, so the accumulator is added with `IAdd`
+    // and not with a `*DotAccSat` op, which saturates.
+    Value result =
+        DotOp::create(rewriter, loc, op.getType(), lhsIn, rhsIn, nullptr);
+    if (Value acc = op.getAcc())
+      result = spirv::IAddOp::create(rewriter, loc, result, acc);
+    rewriter.replaceOp(op, result);
     return success();
   }
 };

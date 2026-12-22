@@ -475,8 +475,8 @@ SanitizerBinaryMetadataPass::SanitizerBinaryMetadataPass(
       VFS(VFS ? std::move(VFS) : vfs::getRealFileSystem()),
       IgnorelistFiles(std::move(IgnorelistFiles)) {}
 
-PreservedAnalyses
-SanitizerBinaryMetadataPass::run(Module &M, AnalysisManager<Module> &AM) {
+PreservedAnalyses SanitizerBinaryMetadataPass::run(Module &M,
+                                                   ModuleAnalysisManager &MAM) {
   std::unique_ptr<SpecialCaseList> Ignorelist;
   if (!IgnorelistFiles.empty()) {
     Ignorelist = SpecialCaseList::createOrDie(IgnorelistFiles, *VFS);
@@ -484,8 +484,7 @@ SanitizerBinaryMetadataPass::run(Module &M, AnalysisManager<Module> &AM) {
       return PreservedAnalyses::all();
   }
 
-  const InstrumentationOptions &CLOpts =
-      M.getContext().getLibraryOptions().get<InstrumentationOptions>();
+  const InstrumentationOptions &CLOpts = getInstrumentationOptions(M);
   SanitizerBinaryMetadata Pass(CLOpts, M, Options, std::move(Ignorelist));
   if (Pass.run())
     return PreservedAnalyses::none();

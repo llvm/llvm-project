@@ -341,6 +341,13 @@ public:
         return true;
       }
       break;
+    case Value::ConstantPtrAuthVal:
+      // On arm64e, Clang emits a signed pointer such as `&some_function` as a
+      // ConstantPtrAuth. Signing requires the target's keys, which the
+      // interpreter does not have, so resolve it to the unsigned pointer.
+      if (const auto *ptrauth = dyn_cast<ConstantPtrAuth>(constant))
+        return ResolveConstantValue(value, ptrauth->getPointer());
+      break;
     }
     return false;
   }
@@ -523,6 +530,9 @@ static bool CanResolveConstant(llvm::Constant *constant) {
     }
   case Value::ConstantPointerNullVal:
     return true;
+  case Value::ConstantPtrAuthVal:
+    // Resolved to the unsigned pointer; see ResolveConstantValue.
+    return CanResolveConstant(cast<ConstantPtrAuth>(constant)->getPointer());
   }
 }
 
@@ -1662,13 +1672,17 @@ bool IRInterpreter::Interpret(llvm::Module &module, llvm::Function &function,
           // Integer or pointer return type
           if (returnType->isIntegerTy() || returnType->isPointerTy()) {
         // Get the encapsulated return value
-        lldb::ValueObjectSP retVal = call_plan_sp.get()->GetReturnValueObject();
+        lldb_private::ThreadPlanReturnValue return_value =
+            call_plan_sp->GetReturnValue();
+        auto *returned =
+            std::get_if<lldb_private::ReturnedValue>(&return_value);
 
         lldb_private::Scalar returnVal = -1;
-        lldb_private::ValueObject *vobj = retVal.get();
+        lldb_private::ValueObject *vobj =
+            returned ? returned->valobj_sp.get() : nullptr;
 
         // Check if the return value is valid
-        if (vobj == nullptr || !retVal) {
+        if (vobj == nullptr) {
           error = lldb_private::Status::FromErrorString(
               "unable to get the return value");
           return false;
