@@ -2217,8 +2217,11 @@ void Parser::ParseClassSpecifier(tok::TokenKind TagTokKind,
     // Don't pass down template parameter lists if this is just a tag
     // reference.  For example, we don't need the template parameters here:
     //   template <class T> class A *makeA(T t);
+    // An unnamed class cannot be a class template either.  If a declarator
+    // follows the class body, the template-head belongs to a variable template
+    // and Sema diagnoses the type definition.
     MultiTemplateParamsArg TParams;
-    if (TUK != TagUseKind::Reference && TemplateParams)
+    if (TUK != TagUseKind::Reference && TemplateParams && Name)
       TParams =
           MultiTemplateParamsArg(&(*TemplateParams)[0], TemplateParams->size());
 
@@ -2311,11 +2314,21 @@ void Parser::ParseClassSpecifier(tok::TokenKind TagTokKind,
   //   In a template-declaration which defines a class, no declarator
   //   is permitted.
   //
-  // After a type-specifier, we don't expect a semicolon. This only happens in
-  // C, since definitions are not permitted in this context in C++.
+  // For an unnamed class, let the rest of the decl-specifier-seq parse
+  // normally. Sema diagnoses a missing declarator on a freestanding tag.
+  bool RequireSemi = TemplateInfo.Kind != ParsedTemplateKind::NonTemplate;
+  if (!Name && !TemplateId &&
+      (TemplateInfo.Kind == ParsedTemplateKind::Template ||
+       TemplateInfo.Kind == ParsedTemplateKind::ExplicitSpecialization)) {
+    // Recover if the next declaration starts with a type name.
+    RequireSemi =
+        Tok.is(tok::identifier) &&
+        NextToken().isOneOf(tok::identifier, tok::star, tok::amp, tok::ampamp);
+  }
+
   if (TUK == TagUseKind::Definition &&
       (getLangOpts().CPlusPlus || !isTypeSpecifier(DSC)) &&
-      (TemplateInfo.Kind != ParsedTemplateKind::NonTemplate || !isValidAfterTypeSpecifier(false))) {
+      (RequireSemi || !isValidAfterTypeSpecifier(false))) {
     if (Tok.isNot(tok::semi)) {
       const PrintingPolicy &PPol = Actions.getASTContext().getPrintingPolicy();
       ExpectAndConsume(tok::semi, diag::err_expected_after,

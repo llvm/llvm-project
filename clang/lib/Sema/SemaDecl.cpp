@@ -5372,6 +5372,15 @@ Decl *Sema::ParsedFreeStandingDeclSpec(Scope *S, AccessSpecifier AS,
     Tag->setFreeStanding();
     if (Tag->isInvalidDecl())
       return Tag;
+
+    // With no declarator, the template-head belongs to the class itself.
+    if (!TemplateParams.empty() && !IsExplicitInstantiation &&
+        DS.hasTagDefinition() && isa<CXXRecordDecl>(Tag) &&
+        !Tag->getIdentifier()) {
+      Diag(TemplateParams.front()->getTemplateLoc(),
+           diag::err_template_unnamed_class);
+      return Tag;
+    }
   }
 
   if (unsigned TypeQuals = DS.getTypeQualifiers()) {
@@ -8040,6 +8049,14 @@ NamedDecl *Sema::ActOnVariableDeclarator(
       assert((Invalid ||
               D.getName().getKind() != UnqualifiedIdKind::IK_TemplateId) &&
              "should have a 'template<>' for this decl");
+    }
+
+    if ((IsVariableTemplate || IsVariableTemplateSpecialization) &&
+        D.getDeclSpec().hasTagDefinition()) {
+      TagDecl *Tag = cast<TagDecl>(D.getDeclSpec().getRepAsDecl());
+      Diag(Tag->getLocation(), diag::err_type_defined_in_variable_template)
+          << Context.getCanonicalTagType(Tag);
+      Invalid = true;
     }
 
     bool IsExplicitSpecialization =
