@@ -27,7 +27,6 @@
 #include "llvm/Support/Allocator.h"
 #include "llvm/Support/Compiler.h"
 #include "llvm/Support/Error.h"
-#include "llvm/Support/StringSaver.h"
 
 #include <cstdint>
 #include <memory>
@@ -149,7 +148,7 @@ struct YamlDataAccessProfData {
 /// deserialization.
 class DataAccessProfData {
 public:
-  DataAccessProfData() : Saver(Allocator) {}
+  DataAccessProfData() = default;
 
   /// Serialize profile data to the output stream.
   /// Storage layout:
@@ -242,10 +241,9 @@ private:
   std::pair<StringRef, uint64_t> saveStringToMap(StringRef Str);
 
   // Keeps owned copies of the input strings.
-  // NOTE: Keep `Saver` initialized before other class members that reference
-  // its string copies and destructed after they are destructed.
+  // NOTE: Keep `Allocator` initialized before other class members that
+  // reference its string copies and destructed after they are destructed.
   llvm::BumpPtrAllocator Allocator;
-  llvm::UniqueStringSaver Saver;
 
   // `Records` stores the records.
   MapVector<SymbolHandleRef, internal::DataAccessProfRecordRef> Records;
