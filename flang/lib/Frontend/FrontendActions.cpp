@@ -763,7 +763,8 @@ static void removeOverriddenModuleFlags(llvm::Module &llvmModule) {
         flag->getNumOperands() == 3
             ? llvm::dyn_cast<llvm::MDString>(flag->getOperand(1))
             : nullptr;
-    // Leave malformed entries to the verifier.
+    // Keep malformed entries since the verifier will complain about
+    // them later.
     if (!key ||
         !llvm::Module::isValidModFlagBehavior(flag->getOperand(0), behavior) ||
         behavior == llvm::Module::Require || seenKeys.insert(key).second)

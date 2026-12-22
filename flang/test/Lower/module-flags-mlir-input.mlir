@@ -3,8 +3,6 @@
 
 // The flags are set in the translation to LLVM IR, so the test checks LLVM IR.
 
-// REQUIRES: x86-registered-target
-
 // RUN: %flang_fc1 -triple x86_64-unknown-linux-gnu -emit-llvm %s -o - \
 // RUN:   | FileCheck %s --check-prefix=INPUT
 // RUN: %flang_fc1 -triple x86_64-unknown-linux-gnu -emit-llvm \
@@ -21,8 +19,8 @@
 
 // An option that sets the same value as the input yields the same metadata
 // node, so the duplicate shows only in the length of the flags list.
-// INPUT: !llvm.module.flags = {{!\{(![0-9]+, ){8}![0-9]+\}$}}
-// OPTS: !llvm.module.flags = {{!\{(![0-9]+, ){8}![0-9]+\}$}}
+// INPUT: !llvm.module.flags = {{!\{(![0-9]+, ){12}![0-9]+\}$}}
+// OPTS: !llvm.module.flags = {{!\{(![0-9]+, ){12}![0-9]+\}$}}
 
 module {
   // INPUT-DAG: !{i32 7, !"uwtable", i32 1}
@@ -33,6 +31,12 @@ module {
   // INPUT-DAG: !{i32 1, !"Large Data Threshold", i32 100}
   // INPUT-DAG: !{i32 7, !"RtLibUseGOT", i32 1}
   // INPUT-DAG: !{i32 2, !"unrelated", i32 7}
+  // INPUT-DAG: !{i32 2, !"required-a", !"x"}
+  // INPUT-DAG: !{i32 2, !"required-b", !"y"}
+  // INPUT-DAG: !{i32 3, !"check", ![[REQ_A:[0-9]+]]}
+  // INPUT-DAG: !{i32 3, !"check", ![[REQ_B:[0-9]+]]}
+  // INPUT-DAG: ![[REQ_A]] = !{!"required-a", !"x"}
+  // INPUT-DAG: ![[REQ_B]] = !{!"required-b", !"y"}
   // OPTS-DAG: !{i32 7, !"uwtable", i32 2}
   // OPTS-DAG: !{i32 7, !"frame-pointer", i32 2}
   // OPTS-DAG: !{i32 8, !"PIC Level", i32 2}
@@ -41,6 +45,14 @@ module {
   // OPTS-DAG: !{i32 1, !"Large Data Threshold", i64 200}
   // OPTS-DAG: !{i32 7, !"RtLibUseGOT", i32 1}
   // OPTS-DAG: !{i32 2, !"unrelated", i32 7}
+  // OPTS-DAG: !{i32 2, !"required-a", !"x"}
+  // OPTS-DAG: !{i32 2, !"required-b", !"y"}
+  // OPTS-DAG: !{i32 3, !"check", ![[REQ_A:[0-9]+]]}
+  // OPTS-DAG: !{i32 3, !"check", ![[REQ_B:[0-9]+]]}
+  // OPTS-DAG: ![[REQ_A]] = !{!"required-a", !"x"}
+  // OPTS-DAG: ![[REQ_B]] = !{!"required-b", !"y"}
+  // Entries with the require behavior may repeat a key, so both "check"
+  // entries are kept.
   llvm.module_flags [#llvm.mlir.module_flag<max, "uwtable", 1 : i32>,
                      #llvm.mlir.module_flag<max, "frame-pointer", 1 : i32>,
                      #llvm.mlir.module_flag<min, "PIC Level", 1 : i32>,
@@ -48,7 +60,11 @@ module {
                      #llvm.mlir.module_flag<error, "Code Model", 2 : i32>,
                      #llvm.mlir.module_flag<error, "Large Data Threshold", 100 : i32>,
                      #llvm.mlir.module_flag<max, "RtLibUseGOT", 1 : i32>,
-                     #llvm.mlir.module_flag<warning, "unrelated", 7 : i32>]
+                     #llvm.mlir.module_flag<warning, "unrelated", 7 : i32>,
+                     #llvm.mlir.module_flag<warning, "required-a", "x">,
+                     #llvm.mlir.module_flag<warning, "required-b", "y">,
+                     #llvm.mlir.module_flag<require, "check", ["required-a", "x"]>,
+                     #llvm.mlir.module_flag<require, "check", ["required-b", "y"]>]
   func.func @test() {
     return
   }
