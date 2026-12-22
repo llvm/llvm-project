@@ -227,6 +227,8 @@ func.func @conflict_inside_loop() {
 // The init operand already carries the loop-carried layout [8, 16], so it is passed
 // through unchanged. The body wants [16, 16], so the iter_arg is converted on the
 // way in and the result converted back to [8, 16] before the yield.
+// The second loop runs once, so its yield feeds only the loop result. The yield
+// operand is converted to the result's layout [8, 16] the same way.
 // CHECK-LABEL: func.func @conflict_init_operand
 // CHECK:         %[[INIT:.*]] = "some_op"() {layout_result_0 = #xegpu.layout<inst_data = [8, 16]>} : () -> vector<16x16xf16>
 // CHECK-NEXT:    scf.for {{.*}} iter_args(%[[ACC:.*]] = %[[INIT]]) -> (vector<16x16xf16>) {
@@ -237,6 +239,14 @@ func.func @conflict_inside_loop() {
 // CHECK-SAME:        <{input_layout = #xegpu.layout<inst_data = [16, 16]>, target_layout = #xegpu.layout<inst_data = [8, 16]>}>
 // CHECK-NEXT:      scf.yield %[[CVT_OUT]] : vector<16x16xf16>
 // CHECK:         } {layout_operand_3 = #xegpu.layout<inst_data = [8, 16]>, layout_result_0 = #xegpu.layout<inst_data = [8, 16]>}
+// CHECK:         scf.for {{.*}} iter_args(%[[ACC1:.*]] = %[[INIT]]) -> (vector<16x16xf16>) {
+// CHECK-NEXT:      %[[CVT_IN1:.*]] = xegpu.convert_layout %[[ACC1]]
+// CHECK-SAME:        <{input_layout = #xegpu.layout<inst_data = [8, 16]>, target_layout = #xegpu.layout<inst_data = [16, 16]>}>
+// CHECK-NEXT:      %[[EXP1:.*]] = math.exp %[[CVT_IN1]] {layout_result_0 = #xegpu.layout<inst_data = [16, 16]>} : vector<16x16xf16>
+// CHECK-NEXT:      %[[CVT_OUT1:.*]] = xegpu.convert_layout %[[EXP1]]
+// CHECK-SAME:        <{input_layout = #xegpu.layout<inst_data = [16, 16]>, target_layout = #xegpu.layout<inst_data = [8, 16]>}>
+// CHECK-NEXT:      scf.yield %[[CVT_OUT1]] : vector<16x16xf16>
+// CHECK:         } {layout_operand_3 = #xegpu.layout<inst_data = [8, 16]>, layout_result_0 = #xegpu.layout<inst_data = [8, 16]>}
 func.func @conflict_init_operand() {
   %c0 = arith.constant 0 : index
   %c1 = arith.constant 1 : index
@@ -245,6 +255,10 @@ func.func @conflict_init_operand() {
   %0 = scf.for %i = %c0 to %c4 step %c1 iter_args(%acc = %init) -> vector<16x16xf16> {
     %1 = math.exp %acc {layout_result_0 = #inst_data_16x16} : vector<16x16xf16>
     scf.yield %1 : vector<16x16xf16>
+  } {layout_operand_3 = #inst_data_8x16, layout_result_0 = #inst_data_8x16}
+  %2 = scf.for %i = %c0 to %c1 step %c1 iter_args(%acc = %init) -> vector<16x16xf16> {
+    %3 = math.exp %acc {layout_result_0 = #inst_data_16x16} : vector<16x16xf16>
+    scf.yield %3 : vector<16x16xf16>
   } {layout_operand_3 = #inst_data_8x16, layout_result_0 = #inst_data_8x16}
   return
 }

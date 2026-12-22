@@ -16,12 +16,12 @@ struct s {
 };
 
 // CHECK-LABEL: define {{.*}} @f(
-// CHECK:         [[FIELD:%.*]] = getelementptr inbounds nuw %struct.s, ptr {{%.*}}, i32 0, i32 1
+// CHECK:         [[FIELD:%.*]] = getelementptr inbounds nuw i8, ptr {{%.*}}, i64 8
 // CHECK:         [[BUF:%.*]] = load ptr, ptr [[FIELD]]
 // ALIGN:         call void @__ubsan_handle_alignment_assumption
 // CHECK:         call void @llvm.assume(i1 true) [ "align"(ptr [[BUF]], i64 64) ]
-// CHECK:         getelementptr inbounds i32, ptr [[BUF]]
-// BOUNDS:        getelementptr inbounds i8, ptr [[FIELD]], i32 -8
+// CHECK:         getelementptr inbounds [4 x i8], ptr [[BUF]]
+// BOUNDS:        getelementptr inbounds i8, ptr [[FIELD]], i64 -8
 // BOUNDS:        call void @__ubsan_handle_out_of_bounds
 // NOSAN-NOT:     __ubsan_handle
 int f(struct s *p, int i) { return p->buf[i]; }

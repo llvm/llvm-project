@@ -36,7 +36,7 @@ export void write_row_major_element(out row_major float2x3 m, float value) {
 }
 // CHECK-LABEL: define void @_Z23write_row_major_element{{.*}}(
 // CHECK: [[M_PTR:%.*]] = load ptr, ptr %m.addr
-// CHECK: [[ELEMENT_ADDR:%.*]] = getelementptr <6 x float>, ptr [[M_PTR]], i32 0, i32 1
+// CHECK: [[ELEMENT_ADDR:%.*]] = getelementptr i8, ptr [[M_PTR]], i32 4
 // CHECK: store float %{{.*}}, ptr [[ELEMENT_ADDR]]
 
 export float call_write_row_major_element(float value) {
