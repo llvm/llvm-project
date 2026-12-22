@@ -10,7 +10,8 @@ define i32 @test_vec() {
 ; CHECK-NEXT:    [[V:%.*]] = bitcast ptr [[A]] to <1 x ptr>
 ; CHECK-NEXT:    store i32 1, ptr [[A]], align 4
 ; CHECK-NEXT:    call void @callee_vec(<1 x ptr> [[V]])
-; CHECK-NEXT:    ret i32 1
+; CHECK-NEXT:    [[R:%.*]] = load i32, ptr [[A]], align 4
+; CHECK-NEXT:    ret i32 [[R]]
 ;
   %a = alloca i32
   %v = bitcast ptr %a to <1 x ptr>
@@ -26,7 +27,8 @@ define i32 @test_byte() {
 ; CHECK-NEXT:    [[V:%.*]] = bitcast ptr [[A]] to b64
 ; CHECK-NEXT:    store i32 1, ptr [[A]], align 4
 ; CHECK-NEXT:    call void @callee_byte(b64 [[V]])
-; CHECK-NEXT:    ret i32 1
+; CHECK-NEXT:    [[R:%.*]] = load i32, ptr [[A]], align 4
+; CHECK-NEXT:    ret i32 [[R]]
 ;
   %a = alloca i32
   %v = bitcast ptr %a to b64
