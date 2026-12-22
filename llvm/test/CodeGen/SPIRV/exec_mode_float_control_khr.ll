@@ -1,5 +1,8 @@
 ; RUN: llc -O0 -mtriple=spirv32v1.3-unknown-unknown %s --spirv-ext=+SPV_KHR_float_controls -o - | FileCheck %s
 ; RUN: %if spirv-tools %{ llc -O0 -mtriple=spirv32v1.3-unknown-unknown %s --spirv-ext=+SPV_KHR_float_controls -o - -filetype=obj | spirv-val %}
+; RUN: not --crash llc -O0 -mtriple=spirv32v1.3-unknown-unknown %s -o /dev/null 2>&1 | FileCheck %s --check-prefix=ERR
+
+; ERR: LLVM ERROR: Adding SPIR-V requirements this target can't satisfy.
 
 define dso_local dllexport spir_kernel void @k_float_controls_0(i32 %ibuf, i32 %obuf) local_unnamed_addr {
 entry:
