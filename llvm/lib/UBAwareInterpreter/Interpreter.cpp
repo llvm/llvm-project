@@ -1220,6 +1220,9 @@ public:
       Ctx.free(*ByValArg);
     CurrentFrame->CalleeByValArgs.clear();
 
+    if (hasProgramExited())
+      return;
+
     if (auto *II = dyn_cast<InvokeInst>(&CB))
       jumpTo(*II, II->getNormalDest());
     else if (auto *CBI = dyn_cast<CallBrInst>(&CB))
@@ -2654,7 +2657,7 @@ public:
 
   void enterCall(CallBase &CB) {
     Function *Callee = CB.getCalledFunction();
-    InlineAsm *Asm = dyn_cast<InlineAsm>(CB.getCalledOperand());
+    auto *Asm = dyn_cast<InlineAsm>(CB.getCalledOperand());
 
     if (!Callee && !Asm) {
       auto &CalleeVal = getValue(CB.getCalledOperand());
@@ -2696,75 +2699,75 @@ public:
     for (Value *Arg : CB.args())
       CalleeArgs.push_back(getValue(Arg));
 
-    auto GetCalleeParamAttrs = [Callee](unsigned I) {
-      return Callee ? Callee->getAttributes().getParamAttrs(I) : AttributeSet();
-    };
+    if (Callee) {
+      // Copy byval arguments before marking caller stack objects inaccessible
+      // on tail calls.
+      for (auto [I, Arg] : enumerate(CB.args())) {
+        Type *ArgTy = Arg->getType();
+        AnyValue &ArgVal = CalleeArgs[I];
 
-    // Copy byval arguments before marking caller stack objects inaccessible on
-    // tail calls.
-    for (auto [I, Arg] : enumerate(CB.args())) {
-      Type *ArgTy = Arg->getType();
-      AnyValue &ArgVal = CalleeArgs[I];
+        // CallBase::paramHasAttr also checks parameter attributes at known
+        // callee. We do it explicitly to avoid duplication.
+        AttributeSet AttrsAtCallSite = CB.getParamAttributes(I);
+        AttributeSet AttrsAtCallee = Callee->getAttributes().getParamAttrs(I);
 
-      // CallBase::paramHasAttr also checks parameter attributes at known
-      // callee. We do it explicitly to avoid duplication.
-      AttributeSet AttrsAtCallSite = CB.getParamAttributes(I);
-      AttributeSet AttrsAtCallee = GetCalleeParamAttrs(I);
-
-      if (ArgTy->isPointerTy()) {
-        auto *ByValTy = AttrsAtCallSite.getByValType();
-        auto *ByValTyFromCallee = AttrsAtCallee.getByValType();
-        if (ByValTy != ByValTyFromCallee) {
-          reportImmediateUB()
-              << "Mismatched byval attribute between callee and callsite.";
-          return;
-        }
-        if (ByValTy) {
-          if (ArgVal.isPoison()) {
-            reportImmediateUB() << "Invalid poison byval pointer argument.";
-            return;
-          }
-
-          uint64_t Size = Ctx.getEffectiveTypeAllocSize(ByValTy);
-          MaybeAlign AllocAlign = AttrsAtCallSite.getAlignment();
-          // Ignore the alignment at the callsite when it is set on the callee.
-          if (MaybeAlign CalleeAlign = AttrsAtCallee.getAlignment())
-            AllocAlign = CalleeAlign;
-          if (!AllocAlign.has_value()) {
-            // If the alignment is not specified, we use the default ABI
-            // alignment. This is the default behavior of
-            // TargetLoweringBase::getByValTypeAlignment.
-            AllocAlign = DL.getABITypeAlign(ByValTy);
-          }
-          assert(I < Callee->arg_size() &&
-                 "Byval pointers cannot be passed via variadic arguments.");
-          if (Ctx.exceedsMaxObjectSize(Size, ArgTy->getPointerAddressSpace())) {
+        if (ArgTy->isPointerTy()) {
+          auto *ByValTy = AttrsAtCallSite.getByValType();
+          auto *ByValTyFromCallee = AttrsAtCallee.getByValType();
+          if (ByValTy != ByValTyFromCallee) {
             reportImmediateUB()
-                << "Byval argument with size that exceeds the maximum object "
-                   "size. Size: "
-                << Size;
+                << "Mismatched byval attribute between callee and callsite.";
             return;
           }
-          auto Obj = Ctx.allocate(
-              Size, AllocAlign->value(), Callee->getArg(I)->getName(),
-              ArgTy->getPointerAddressSpace(), MemInitKind::Uninitialized,
-              MemAllocKind::Stack);
-          if (!Obj) {
-            reportError()
-                << "Insufficient stack space for byval pointer argument.";
-            return;
+          if (ByValTy) {
+            if (ArgVal.isPoison()) {
+              reportImmediateUB() << "Invalid poison byval pointer argument.";
+              return;
+            }
+
+            uint64_t Size = Ctx.getEffectiveTypeAllocSize(ByValTy);
+            MaybeAlign AllocAlign = AttrsAtCallSite.getAlignment();
+            // Ignore the alignment at the callsite when it is set on the
+            // callee.
+            if (MaybeAlign CalleeAlign = AttrsAtCallee.getAlignment())
+              AllocAlign = CalleeAlign;
+            if (!AllocAlign.has_value()) {
+              // If the alignment is not specified, we use the default ABI
+              // alignment. This is the default behavior of
+              // TargetLoweringBase::getByValTypeAlignment.
+              AllocAlign = DL.getABITypeAlign(ByValTy);
+            }
+            assert(I < Callee->arg_size() &&
+                   "Byval pointers cannot be passed via variadic arguments.");
+            if (Ctx.exceedsMaxObjectSize(Size,
+                                         ArgTy->getPointerAddressSpace())) {
+              reportImmediateUB()
+                  << "Byval argument with size that exceeds the maximum object "
+                     "size. Size: "
+                  << Size;
+              return;
+            }
+            auto Obj = Ctx.allocate(
+                Size, AllocAlign->value(), Callee->getArg(I)->getName(),
+                ArgTy->getPointerAddressSpace(), MemInitKind::Uninitialized,
+                MemAllocKind::Stack);
+            if (!Obj) {
+              reportError()
+                  << "Insufficient stack space for byval pointer argument.";
+              return;
+            }
+            if (auto [MO, Offset] = verifyMemAccess(
+                    ArgVal.asPointer(), Size,
+                    std::max(AllocAlign.value(),
+                             AttrsAtCallSite.getAlignment().valueOrOne()),
+                    /*IsStore=*/false);
+                MO)
+              copy(MO->getBytes().slice(Offset, Size), Obj->getBytes().begin());
+            else
+              return;
+            CurrentFrame->CalleeByValArgs.push_back(Obj);
+            ArgVal = Ctx.deriveFromMemoryObject(std::move(Obj));
           }
-          if (auto [MO, Offset] = verifyMemAccess(
-                  ArgVal.asPointer(), Size,
-                  std::max(AllocAlign.value(),
-                           AttrsAtCallSite.getAlignment().valueOrOne()),
-                  /*IsStore=*/false);
-              MO)
-            copy(MO->getBytes().slice(Offset, Size), Obj->getBytes().begin());
-          else
-            return;
-          CurrentFrame->CalleeByValArgs.push_back(Obj);
-          ArgVal = Ctx.deriveFromMemoryObject(std::move(Obj));
         }
       }
     }
@@ -2780,7 +2783,8 @@ public:
       Type *ArgTy = Arg->getType();
       AnyValue &ArgVal = CalleeArgs[I];
       AttributeSet AttrsAtCallSite = CB.getParamAttributes(I);
-      AttributeSet AttrsAtCallee = GetCalleeParamAttrs(I);
+      AttributeSet AttrsAtCallee =
+          Callee ? Callee->getAttributes().getParamAttrs(I) : AttributeSet();
       handleAttributes(ArgTy, ArgVal, AttrsAtCallSite, AttrsAtCallee);
     }
     if (hasProgramExited())
