@@ -277,3 +277,42 @@ TEST_F(OpenACCUtilsPrivatizationTest, otherAddressOfsIgnoreNestedSameName) {
       collectOtherAddressOfs(addrOfIface, symTab, &symbolUsers, others));
   EXPECT_TRUE(others.empty());
 }
+
+//===----------------------------------------------------------------------===//
+// getOrCreateFirstprivateRecipe Tests
+//===----------------------------------------------------------------------===//
+
+TEST_F(OpenACCUtilsPrivatizationTest, getOrCreateFirstprivateRecipeReuses) {
+  createFunc(*module, "f");
+  Block *funcBlock = b.getInsertionBlock();
+  Value alloca = memref::AllocaOp::create(b, loc, memTy).getResult();
+
+  auto created =
+      getOrCreateFirstprivateRecipe(b, loc, *module, "fp_memref", alloca, "v");
+  ASSERT_TRUE(created);
+  EXPECT_EQ(created->getSymName(), "fp_memref");
+  EXPECT_FALSE(created->getInitRegion().empty());
+  EXPECT_FALSE(created->getCopyRegion().empty());
+  // Creation must not leave the builder inside the recipe.
+  EXPECT_EQ(b.getInsertionBlock(), funcBlock);
+
+  auto reused =
+      getOrCreateFirstprivateRecipe(b, loc, *module, "fp_memref", alloca, "v");
+  ASSERT_TRUE(reused);
+  EXPECT_EQ(reused->getOperation(), created->getOperation());
+
+  unsigned count = 0;
+  module->walk([&](FirstprivateRecipeOp) { ++count; });
+  EXPECT_EQ(count, 1u);
+}
+
+TEST_F(OpenACCUtilsPrivatizationTest,
+       getOrCreateFirstprivateRecipeUnsupportedType) {
+  Value value =
+      arith::ConstantOp::create(b, loc, b.getI32IntegerAttr(1)).getResult();
+  auto recipe = getOrCreateFirstprivateRecipe(b, loc, *module, "fp_i32", value);
+  EXPECT_FALSE(recipe);
+  unsigned count = 0;
+  module->walk([&](FirstprivateRecipeOp) { ++count; });
+  EXPECT_EQ(count, 0u);
+}
