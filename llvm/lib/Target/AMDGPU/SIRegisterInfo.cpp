@@ -4634,24 +4634,21 @@ SIRegisterInfo::getNumAllocatedVGPRsRequired(const MachineFunction &MF) const {
   const MachineFrameInfo &FrameInfo = MF.getFrameInfo();
   // A tail call isn't considered a call for MachineFrameInfo's purposes.
   bool HasCalls = FrameInfo.hasCalls() || FrameInfo.hasTailCall();
-  // With dynamic VGPRs a wave is given only the VGPR blocks its function
-  // counts, so undef uses count there too.
-  bool CountUndefUses =
+  bool IsDynamicVGPREnabled =
       MF.getInfo<SIMachineFunctionInfo>()->isDynamicVGPREnabled();
 
   unsigned NumVGPRs = 0;
   for (const MachineBasicBlock &MBB : MF) {
     for (const MachineInstr &MI : MBB) {
       if (MI.isDebugInstr() ||
-          (HasCalls && (MI.isCall() || MI.isMetaInstruction()))) {
+          (HasCalls && (MI.isCall() || MI.isMetaInstruction())))
         continue;
-      }
       for (const MachineOperand &MO : MI.operands()) {
         if (!MO.isReg() || !MO.getReg().isPhysical())
           continue;
-        // An undef use reads no value, and a read past the VGPRs a wave owns
-        // does not fault.
-        if (MO.isUse() && !MO.readsReg() && !CountUndefUses)
+        // Undef uses don't need an allocated register, unless dynamic VGPRs
+        // are enabled.
+        if (MO.isUse() && !MO.readsReg() && !IsDynamicVGPREnabled)
           continue;
         const TargetRegisterClass *RC = getPhysRegBaseClass(MO.getReg());
         if (!RC || !isVGPRClass(RC))

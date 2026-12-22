@@ -496,15 +496,11 @@ public:
   /// VGPRs are allocated there. Callees are not looked into: the count \p MF
   /// finally reports also covers them, so it can be higher.
   ///
-  /// Every VGPR a non-debug instruction names is counted, except one only
-  /// undef uses name: such a use reads no value, and a read past the VGPRs a
-  /// wave owns does not fault. With dynamic VGPRs undef uses count too. With
-  /// calls or tail calls, VGPRs that only calls and meta instructions name are
-  /// left out as well, since a callee counts every VGPR it reads or writes and
-  /// meta instructions emit no code. The inactive lanes a function keeps for a
-  /// chain call are an example: only an IMPLICIT_DEF and the call name them. A
-  /// bundle counts as one instruction that names every VGPR inside it, and as a
-  /// call if it contains one.
+  /// VGPRs only undef uses reference are not counted, since reading an
+  /// unallocated VGPR is harmless, unless dynamic VGPRs are enabled. With
+  /// calls, neither are VGPRs only calls and meta instructions reference:
+  /// callees count their own VGPRs, and meta instructions emit no code. A
+  /// bundle counts as one instruction, and as a call if it contains one.
   ///
   /// This walks the whole function, so compute it once per function.
   unsigned getNumAllocatedVGPRsRequired(const MachineFunction &MF) const;
