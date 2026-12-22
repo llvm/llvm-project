@@ -31,7 +31,8 @@ body: |
 
 # The in-place check would match source 1, while the tie would match source 2.
 # CHECK-LABEL: different_sources:%bb.0
-# CHECK: Macro fuse: {{.*}}AND - OR
+# CHECK-NOT: Macro fuse:
+# CHECK: *** Final schedule for %bb.0 ***
 ---
 name: different_sources
 body: |
@@ -55,7 +56,8 @@ body: |
 ...
 
 # CHECK-LABEL: different_imm_sources:%bb.0
-# CHECK: Macro fuse: {{.*}}ANDI - OR
+# CHECK-NOT: Macro fuse:
+# CHECK: *** Final schedule for %bb.0 ***
 ---
 name: different_imm_sources
 body: |

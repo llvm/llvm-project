@@ -148,9 +148,9 @@ def : RISCVSimpleFusionFor<TuneSHXADDLoadFusion,
 //   and/or/xor rd, rd, rs3
 def : FusionFor<TuneFusionLogicRegReg,
                 CheckOpcode<LogicOp>, CheckOpcode<LogicOp>,
-                [OneUse,
-                 WithCommute<SecondOp<1>, [SecondInstHasSameReg<0, 1>]>,
-                 WithCommute<SecondOp<1>, [TieReg<0, 1>]>]>;
+                [OneUse, WithCommute<SecondOp<1>,
+                                    [SecondInstHasSameReg<0, 1>,
+                                     TieReg<0, 1>]>]>;
 
 // Fuse logic operation followed by logic immediate operation:
 //   and/or/xor rd, rs1, rs2
@@ -164,9 +164,9 @@ def : RISCVSimpleFusionFor<TuneFusionLogicRegImm,
 //   and/or/xor rd, rd, rs2
 def : FusionFor<TuneFusionLogicImmReg,
                 CheckOpcode<LogicImmOp>, CheckOpcode<LogicOp>,
-                [OneUse,
-                 WithCommute<SecondOp<1>, [SecondInstHasSameReg<0, 1>]>,
-                 WithCommute<SecondOp<1>, [TieReg<0, 1>]>]>;
+                [OneUse, WithCommute<SecondOp<1>,
+                                    [SecondInstHasSameReg<0, 1>,
+                                     TieReg<0, 1>]>]>;
 
 class CheckOpWidth<list<RVInstCommon> ops, bit isW> {
   defvar Matching = !filter(op, ops, !eq(op.IsSignExtendingOpW, isW));
