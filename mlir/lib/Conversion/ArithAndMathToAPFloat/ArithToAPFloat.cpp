@@ -17,6 +17,7 @@
 #include "mlir/IR/PatternMatch.h"
 #include "mlir/IR/Verifier.h"
 #include "mlir/Transforms/WalkPatternRewriteDriver.h"
+#include "llvm/ADT/FloatingPointMode.h"
 
 #define GEN_PASS_DEF_ARITHTOAPFLOATCONVERSIONPASS
 #include "mlir/Conversion/Passes.h.inc"
@@ -24,24 +25,58 @@
 using namespace mlir;
 using namespace mlir::func;
 
+static llvm::RoundingMode
+convertArithRoundingMode(std::optional<arith::RoundingMode> roundingMode) {
+  if (!roundingMode)
+    return llvm::RoundingMode::NearestTiesToEven;
+  switch (*roundingMode) {
+  case arith::RoundingMode::downward:
+    return llvm::RoundingMode::TowardNegative;
+  case arith::RoundingMode::to_nearest_away:
+    return llvm::RoundingMode::NearestTiesToAway;
+  case arith::RoundingMode::to_nearest_even:
+    return llvm::RoundingMode::NearestTiesToEven;
+  case arith::RoundingMode::toward_zero:
+    return llvm::RoundingMode::TowardZero;
+  case arith::RoundingMode::upward:
+    return llvm::RoundingMode::TowardPositive;
+  }
+  llvm_unreachable("unhandled arith::RoundingMode");
+}
+
+static Value getAPFloatRoundingModeValue(OpBuilder &b, Location loc,
+                                         Operation *op) {
+  std::optional<arith::RoundingMode> mode;
+  if (auto rmOp = dyn_cast<arith::ArithRoundingModeInterface>(op))
+    if (auto attr = rmOp.getRoundingModeAttr())
+      mode = attr.getValue();
+  int32_t rm = static_cast<int32_t>(convertArithRoundingMode(mode));
+  return arith::ConstantOp::create(b, loc, b.getI32Type(),
+                                   b.getI32IntegerAttr(rm));
+}
+
 /// Helper function to look up or create the symbol for a runtime library
 /// function for a binary arithmetic operation.
 ///
 /// Parameter 1: APFloat semantics
 /// Parameter 2: Left-hand side operand
 /// Parameter 3: Right-hand side operand
+/// Parameter 4 (when hasRoundingMode is true): llvm::RoundingMode value
 ///
 /// This function will return a failure if the function is found but has an
 /// unexpected signature.
 ///
 static FailureOr<FuncOp>
 lookupOrCreateBinaryFn(OpBuilder &b, SymbolOpInterface symTable, StringRef name,
+                       bool hasRoundingMode,
                        SymbolTableCollection *symbolTables = nullptr) {
   auto i32Type = IntegerType::get(symTable->getContext(), 32);
   auto i64Type = IntegerType::get(symTable->getContext(), 64);
+  SmallVector<Type> argTypes = {i32Type, i64Type, i64Type};
+  if (hasRoundingMode)
+    argTypes.push_back(i32Type);
   std::string funcName = (llvm::Twine("_mlir_apfloat_") + name).str();
-  return lookupOrCreateFnDecl(b, symTable, funcName,
-                              {i32Type, i64Type, i64Type}, symbolTables);
+  return lookupOrCreateFnDecl(b, symTable, funcName, argTypes, symbolTables);
 }
 
 /// Rewrite a binary arithmetic operation to an APFloat function call.
@@ -60,14 +95,19 @@ struct BinaryArithOpToAPFloatConversion final : OpRewritePattern<OpTy> {
       return failure();
 
     // Get APFloat function from runtime library.
-    FailureOr<FuncOp> fn =
-        lookupOrCreateBinaryFn(rewriter, symTable, APFloatName);
+    bool hasRoundingMode =
+        isa<arith::ArithRoundingModeInterface>(op.getOperation());
+    FailureOr<FuncOp> fn = lookupOrCreateBinaryFn(rewriter, symTable,
+                                                  APFloatName, hasRoundingMode);
     if (failed(fn))
       return fn;
 
     // Scalarize and convert to APFloat runtime calls.
     Location loc = op.getLoc();
     rewriter.setInsertionPoint(op);
+    Value rmValue;
+    if (hasRoundingMode)
+      rmValue = getAPFloatRoundingModeValue(rewriter, loc, op);
     Value repl = forEachScalarValue(
         rewriter, loc, op.getLhs(), op.getRhs(), op.getType(),
         [&](Value lhs, Value rhs, Type resultType) {
@@ -85,6 +125,8 @@ struct BinaryArithOpToAPFloatConversion final : OpRewritePattern<OpTy> {
           // Call APFloat function.
           Value semValue = getAPFloatSemanticsValue(rewriter, loc, floatTy);
           SmallVector<Value> params = {semValue, lhsBits, rhsBits};
+          if (rmValue)
+            params.push_back(rmValue);
           auto resultOp = func::CallOp::create(rewriter, loc,
                                                TypeRange(rewriter.getI64Type()),
                                                SymbolRefAttr::get(*fn), params);
@@ -119,13 +161,14 @@ struct FpToFpConversion final : OpRewritePattern<OpTy> {
     auto i64Type = IntegerType::get(symTable->getContext(), 64);
     FailureOr<FuncOp> fn =
         lookupOrCreateFnDecl(rewriter, symTable, "_mlir_apfloat_convert",
-                             {i32Type, i32Type, i64Type});
+                             {i32Type, i32Type, i64Type, i32Type});
     if (failed(fn))
       return fn;
 
     // Scalarize and convert to APFloat runtime calls.
     Location loc = op.getLoc();
     rewriter.setInsertionPoint(op);
+    Value rmValue = getAPFloatRoundingModeValue(rewriter, loc, op);
     Value repl = forEachScalarValue(
         rewriter, loc, op.getOperand(), /*operand2=*/Value(), op.getType(),
         [&](Value operand1, Value operand2, Type resultType) {
@@ -141,7 +184,8 @@ struct FpToFpConversion final : OpRewritePattern<OpTy> {
           auto outFloatTy = cast<FloatType>(resultType);
           Value outSemValue =
               getAPFloatSemanticsValue(rewriter, loc, outFloatTy);
-          std::array<Value, 3> params = {inSemValue, outSemValue, operandBits};
+          std::array<Value, 4> params = {inSemValue, outSemValue, operandBits,
+                                         rmValue};
           auto resultOp = func::CallOp::create(rewriter, loc,
                                                TypeRange(rewriter.getI64Type()),
                                                SymbolRefAttr::get(*fn), params);
