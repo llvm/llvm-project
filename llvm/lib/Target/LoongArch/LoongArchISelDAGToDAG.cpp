@@ -553,6 +553,11 @@ bool LoongArchDAGToDAGISel::selectSExti32(SDValue N, SDValue &Val) {
 }
 
 bool LoongArchDAGToDAGISel::selectZExti32(SDValue N, SDValue &Val) {
+  if (N.getOpcode() == LoongArchISD::BSTRPICK &&
+      N.getConstantOperandVal(1) == 31 && N.getConstantOperandVal(2) == 0) {
+    Val = N.getOperand(0);
+    return true;
+  }
   if (N.getOpcode() == ISD::AND) {
     auto *C = dyn_cast<ConstantSDNode>(N.getOperand(1));
     if (C && C->getZExtValue() == UINT64_C(0xFFFFFFFF)) {

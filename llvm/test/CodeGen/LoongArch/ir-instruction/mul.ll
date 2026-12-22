@@ -2216,8 +2216,7 @@ define signext i32 @mulh_i32(i32 signext %a, i32 signext %b) {
 ;
 ; LA64-LABEL: mulh_i32:
 ; LA64:       # %bb.0:
-; LA64-NEXT:    mul.d $a0, $a0, $a1
-; LA64-NEXT:    srai.d $a0, $a0, 32
+; LA64-NEXT:    mulh.w $a0, $a0, $a1
 ; LA64-NEXT:    ret
   %x = sext i32 %a to i64
   %y = sext i32 %b to i64
@@ -2242,8 +2241,7 @@ define i64 @mulh_i32_high_sext(i32 %a, i32 %b) {
 ;
 ; LA64-LABEL: mulh_i32_high_sext:
 ; LA64:       # %bb.0:
-; LA64-NEXT:    mulw.d.w $a0, $a0, $a1
-; LA64-NEXT:    srai.d $a0, $a0, 32
+; LA64-NEXT:    mulh.w $a0, $a0, $a1
 ; LA64-NEXT:    ret
   %x = sext i32 %a to i64
   %y = sext i32 %b to i64
@@ -2356,8 +2354,7 @@ define signext i32 @mulhu_i32(i32 signext %a, i32 signext %b) {
 ;
 ; LA64-LABEL: mulhu_i32:
 ; LA64:       # %bb.0:
-; LA64-NEXT:    mulw.d.wu $a0, $a0, $a1
-; LA64-NEXT:    srai.d $a0, $a0, 32
+; LA64-NEXT:    mulh.wu $a0, $a0, $a1
 ; LA64-NEXT:    ret
   %x = zext i32 %a to i64
   %y = zext i32 %b to i64
@@ -2382,8 +2379,7 @@ define i64 @mulhu_i32_high_sext(i32 zeroext %a, i32 zeroext %b) {
 ;
 ; LA64-LABEL: mulhu_i32_high_sext:
 ; LA64:       # %bb.0:
-; LA64-NEXT:    mul.d $a0, $a0, $a1
-; LA64-NEXT:    srai.d $a0, $a0, 32
+; LA64-NEXT:    mulh.wu $a0, $a0, $a1
 ; LA64-NEXT:    ret
   %x = zext i32 %a to i64
   %y = zext i32 %b to i64
