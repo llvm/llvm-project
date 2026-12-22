@@ -164,7 +164,7 @@ void PISACodeGenPassBuilder::addPostRegAlloc(PassManagerWrapper &PMW) {
     addMachineFunctionPass(PISAOptimizeSubregAccessPass(), PMW);
     addMachineFunctionPass(PISAOptimizeRedundantCopiesPass(), PMW);
   }
-  // TODO(boomanaiden154): Add PISAMarkConvergentNoMergePass
+  addMachineFunctionPass(PISAMarkConvergentNoMergePass(), PMW);
   // The machine block placement pass is able to rearrange blocks in a way that
   // breaks control flow for kernels with disabled IFP.
   disablePass<MachineBlockPlacementPass>();

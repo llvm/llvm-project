@@ -49,6 +49,7 @@
 ; O0-NEXT:     phi-node-elimination
 ; O0-NEXT:     two-address-instruction
 ; O0-NEXT:     pisa-legalize-subreg-access
+; O0-NEXT:     pisa-mark-convergent-no-merge
 ; O0-NEXT:     remove-redundant-debug-values
 ; O0-NEXT:     fixup-statepoint-caller-saved
 ; O0-NEXT:     post-ra-pseudos
@@ -139,6 +140,7 @@
 ; O2-NEXT:     pisa-legalize-subreg-access
 ; O2-NEXT:     pisa-optimize-subreg-access
 ; O2-NEXT:     pisa-optimize-redundant-copies
+; O2-NEXT:     pisa-mark-convergent-no-merge
 ; O2-NEXT:     remove-redundant-debug-values
 ; O2-NEXT:     fixup-statepoint-caller-saved
 ; O2-NEXT:     branch-folder

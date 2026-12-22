@@ -38,6 +38,8 @@ MACHINE_FUNCTION_PASS("pisa-cache-hint-selector", PISACacheHintSelectorPass())
 MACHINE_FUNCTION_PASS("pisa-legalize-predicates", PISALegalizePredicatesPass())
 MACHINE_FUNCTION_PASS("pisa-legalize-subreg-access",
                       PISALegalizeSubregAccessPass())
+MACHINE_FUNCTION_PASS("pisa-mark-convergent-no-merge",
+                      PISAMarkConvergentNoMergePass())
 MACHINE_FUNCTION_PASS("pisa-optimize-redundant-copies",
                       PISAOptimizeRedundantCopiesPass())
 MACHINE_FUNCTION_PASS("pisa-optimize-subreg-access",
