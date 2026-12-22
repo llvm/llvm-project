@@ -4232,6 +4232,13 @@ def err_safe_context_unsafe_operation : Error<
 def err_safe_context_unsafe_call : Error<
   "calling %select{|constructor |destructor |allocation function }0%1, "
   "which is not 'safe', is unsafe in a safe context">;
+def err_safe_context_unsafe_destroy : Error<
+  "destroying %0 is unsafe in a safe context, because it "
+  "%select{calls|may call an override of}1 %2, which is not "
+  "%select{|declared }1'safe'">;
+def note_safe_context_unsafe_element : Note<
+  "qualify the element type 'unsafe' to take responsibility for destroying "
+  "%0">;
 def note_safe_context_unsafe_block : Note<
   "wrap the statement in an 'unsafe' block">;
 def note_unsafe_callee_declared : Note<

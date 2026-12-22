@@ -9561,9 +9561,17 @@ public:
   /// function \p FD that is not allowed in a safe context. This covers \p Body,
   /// the constructor initializers of a constructor (written or implicit), the
   /// destruction of members and bases by a destructor, and the destruction of
-  /// local variables. Unsafe blocks, unsafe conditions and unsafe
-  /// mem-initializers are exempt.
+  /// local variables and by-value parameters. Unsafe blocks, unsafe
+  /// conditions and unsafe mem-initializers are exempt.
   void CheckSafeFunctionBody(FunctionDecl *FD, Stmt *Body);
+
+  /// Safe C++: the defaulted special members whose definitions are being
+  /// checked for unsafe operations, outermost first, and the lowest position
+  /// of one that was assumed safe because the check reached it again.
+  struct {
+    SmallVector<const FunctionDecl *, 4> Stack;
+    unsigned LowestAssumed = ~0U;
+  } SafeCxxDefaultedChecking;
 
   /// Safe C++: diagnose \p New, which overrides \p Old, if \p Old is safe and
   /// \p New is not: a safe call through the base class would run it.

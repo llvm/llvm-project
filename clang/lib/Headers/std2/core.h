@@ -3032,6 +3032,8 @@ class into_iterator
   value_type* unsafe origin_;
   value_type* unsafe p_;
   value_type* end_;
+  // The iterator destroys the elements it has not yielded.
+  T __phantom_data;
 
 
   public:

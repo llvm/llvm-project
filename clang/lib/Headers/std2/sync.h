@@ -428,7 +428,7 @@ class [[unsafe::send, unsafe::sync]] condition_variable
 {
   struct state
   {
-    std::condition_variable cv;
+    unsafe std::condition_variable cv;
     // The address of the mutex this condition variable is used with, 0
     // until the first wait.
     std::atomic<std::uintptr_t> mutex;
@@ -742,7 +742,7 @@ class [[unsafe::send, unsafe::sync]] once_flag
 {
   struct state
   {
-    std::mutex lock;
+    unsafe std::mutex lock;
     std::atomic<bool> done;
 
     state() : lock(), done(false) { }
@@ -800,7 +800,7 @@ class [[unsafe::send(T~is_send), unsafe::sync(T~is_send && T~is_sync)]] once_loc
 {
   struct state
   {
-    std::mutex lock;
+    unsafe std::mutex lock;
     std::atomic<bool> done;
 
     state() : lock(), done(false) { }
@@ -937,8 +937,8 @@ class [[unsafe::send, unsafe::sync]] latch
 {
   struct state
   {
-    std::mutex lock;
-    std::condition_variable zero;
+    unsafe std::mutex lock;
+    unsafe std::condition_variable zero;
     std::size_t count;
 
     state() : lock(), zero(), count(0) { }
@@ -1001,8 +1001,8 @@ class [[unsafe::send, unsafe::sync]] barrier
 {
   struct state
   {
-    std::mutex lock;
-    std::condition_variable all_here;
+    unsafe std::mutex lock;
+    unsafe std::condition_variable all_here;
     std::size_t n;
     std::size_t waiting;
     std::size_t generation;
@@ -1050,8 +1050,8 @@ namespace detail {
 template<class T>
 struct channel_state
 {
-  std::mutex lock;
-  std::condition_variable ready;
+  unsafe std::mutex lock;
+  unsafe std::condition_variable ready;
   deque<T> queue;
   std::size_t senders;
   bool receiver_alive;
@@ -1082,6 +1082,8 @@ template<class T+>
 class [[unsafe::send(T~is_send), unsafe::sync(T~is_send)]] sender
 {
   detail::channel_state<T>* unsafe st_;
+  // The queue may hold values, which the last end to go destroys.
+  T __phantom_data;
 
   explicit sender(detail::channel_state<T>* st) noexcept
     : st_(st)
@@ -1135,6 +1137,8 @@ template<class T+>
 class [[unsafe::send(T~is_send), unsafe::sync(false)]] receiver
 {
   detail::channel_state<T>* unsafe st_;
+  // The queue may hold values, which the last end to go destroys.
+  T __phantom_data;
 
   explicit receiver(detail::channel_state<T>* st) noexcept
     : st_(st)

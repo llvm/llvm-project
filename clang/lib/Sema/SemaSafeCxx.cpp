@@ -141,24 +141,27 @@ static bool isSafeBuiltin(unsigned BuiltinID) {
   }
 }
 
-static bool isSafeDefaultedSpecialMember(ASTContext &Ctx,
-                                         const FunctionDecl *FD);
+static bool isSafeDefaultedSpecialMember(Sema &S, const FunctionDecl *FD);
+static bool destroysUnsafeElement(Sema &S, const CXXDestructorDecl *Dtor);
 
 /// Returns whether calling \p FD is allowed in a safe context: its type is
 /// safe, it is a builtin on the allowlist, or it is a special member that is
 /// trivial or defaulted with a definition that performs only safe operations.
-static bool isSafeToCall(ASTContext &Ctx, const FunctionDecl *FD) {
+/// A destructor whose type is safe must also only destroy elements safely.
+static bool isSafeToCall(Sema &S, const FunctionDecl *FD) {
   if (!FD)
     return false;
   if (FD->isTrivial())
     return true;
-  if (isSafeFunctionType(FD->getType()->getAs<FunctionProtoType>()))
-    return true;
+  if (isSafeFunctionType(FD->getType()->getAs<FunctionProtoType>())) {
+    const auto *Dtor = dyn_cast<CXXDestructorDecl>(FD);
+    return !Dtor || !destroysUnsafeElement(S, Dtor);
+  }
   // A C library function that is also a builtin, such as 'sqrt', is not on
   // the allowlist; it is safe only through its type, which API notes may set.
   if (unsigned ID = FD->getBuiltinID(); ID && isSafeBuiltin(ID))
     return true;
-  return isSafeDefaultedSpecialMember(Ctx, FD);
+  return isSafeDefaultedSpecialMember(S, FD);
 }
 
 /// Returns whether \p VD has static or thread storage duration and can be
@@ -282,6 +285,7 @@ class UnsafeOperationFinder
     : public ConstEvaluatedExprVisitor<UnsafeOperationFinder> {
   using Inherited = ConstEvaluatedExprVisitor<UnsafeOperationFinder>;
 
+  Sema &SemaRef;
   ASTContext &Ctx;
   bool StopAtFirst;
 
@@ -293,8 +297,9 @@ public:
   /// supplies a live object.
   const FunctionDecl *TrustedParamsOf = nullptr;
 
-  UnsafeOperationFinder(ASTContext &Ctx, bool StopAtFirst)
-      : Inherited(Ctx), Ctx(Ctx), StopAtFirst(StopAtFirst) {}
+  UnsafeOperationFinder(Sema &S, bool StopAtFirst)
+      : Inherited(S.Context), SemaRef(S), Ctx(S.Context),
+        StopAtFirst(StopAtFirst) {}
 
   void found(const Stmt *S, SourceLocation Loc, UnsafeOpKind Kind,
              const FunctionDecl *Callee = nullptr) {
@@ -473,7 +478,7 @@ public:
         continue;
       if (const CXXDestructorDecl *Dtor =
               getNonTrivialDestructor(Context, VD->getType());
-          Dtor && !isSafeToCall(Ctx,Dtor))
+          Dtor && !isSafeToCall(SemaRef, Dtor))
         found(S, VD->getLocation(), UnsafeOpKind::Destroy, Dtor);
     }
     Inherited::VisitStmt(S);
@@ -519,7 +524,7 @@ public:
   void VisitCXXConstructExpr(const CXXConstructExpr *E) {
     const CXXConstructorDecl *Ctor = E->getConstructor();
     exemptUnsafeParamInits(Ctor, E->arguments(), /*SkipObject=*/false);
-    if (!isSafeToCall(Ctx, Ctor)) {
+    if (!isSafeToCall(SemaRef, Ctor)) {
       if (ExemptInits.count(E) || isUnsafeQualified(E->getType()) ||
           llvm::any_of(E->arguments(), isUnsafeQualifiedOperand))
         exemptParamInits(E->arguments());
@@ -531,7 +536,7 @@ public:
 
   void VisitCXXBindTemporaryExpr(const CXXBindTemporaryExpr *E) {
     const CXXDestructorDecl *Dtor = E->getTemporary()->getDestructor();
-    if (!isSafeToCall(Ctx, Dtor) && !ExemptInits.count(E) &&
+    if (!isSafeToCall(SemaRef, Dtor) && !ExemptInits.count(E) &&
         !isUnsafeQualified(E->getType()))
       found(E, UnsafeOpKind::Destroy, Dtor);
     Inherited::VisitStmt(E);
@@ -544,7 +549,7 @@ public:
     // like any call. (Circle 226 accepts every allocation function.)
     const FunctionDecl *OperatorNew = E->getOperatorNew();
     if (OperatorNew && !OperatorNew->isReplaceableGlobalAllocationFunction() &&
-        !isSafeToCall(Ctx, OperatorNew) &&
+        !isSafeToCall(SemaRef, OperatorNew) &&
         !llvm::any_of(E->placement_arguments(), isUnsafeQualifiedOperand))
       found(E, UnsafeOpKind::Allocate, OperatorNew);
     Inherited::VisitStmt(E);
@@ -876,7 +881,7 @@ private:
       return true;
     const CXXMethodDecl *Known =
         MD->getDevirtualizedMethod(Object, /*IsAppleKext=*/false);
-    return !Known || !isSafeToCall(Ctx, Known);
+    return !Known || !isSafeToCall(SemaRef, Known);
   }
 
   /// Whether \p CE is written as a destructor call, 'x.~T()' or 'p->~T()',
@@ -888,7 +893,7 @@ private:
 
   bool isSafeCallee(const CallExpr *CE) {
     if (const FunctionDecl *FD = CE->getDirectCallee())
-      return isSafeToCall(Ctx, FD) && !mayCallUnsafeOverride(CE, FD);
+      return isSafeToCall(SemaRef, FD) && !mayCallUnsafeOverride(CE, FD);
 
     const Expr *Callee = CE->getCallee()->IgnoreParens();
     QualType T = Callee->getType();
@@ -908,12 +913,182 @@ private:
 
 } // namespace
 
+/// Calls \p Fn with the type of each member and base that \p Dtor destroys.
+/// Destroying an unsafe-qualified one is exempt, so those are left out.
+static void
+forEachDestroyedSubobject(const CXXDestructorDecl *Dtor,
+                          llvm::function_ref<void(QualType)> Fn) {
+  auto Visit = [&](QualType T) {
+    if (!isUnsafeQualified(T))
+      Fn(T);
+  };
+  const CXXRecordDecl *RD = Dtor->getParent();
+  if (RD->isChoice()) {
+    // A choice destroys its active payload, never its storage union.
+    for (const Decl *D : RD->decls())
+      if (const auto *Alt = dyn_cast<ChoiceAlternativeDecl>(D))
+        if (const FieldDecl *Payload = Alt->getStorageField())
+          Visit(Payload->getType());
+  } else if (!RD->isUnion()) {
+    for (const FieldDecl *Field : RD->fields())
+      if (!Field->isSafeCxxPhantomData())
+        Visit(Field->getType());
+  }
+  for (const CXXBaseSpecifier &Base : RD->bases())
+    Visit(Base.getType());
+}
+
+/// Calls \p Fn with each type whose objects \p Dtor says it destroys without
+/// their being members or bases: the types of '__phantom_data' members and,
+/// for a '[[unsafe::drop_only]]' destructor, the type arguments of its class.
+/// Unsafe-qualified ones are exempt.
+static void forEachOwnedElement(const CXXDestructorDecl *Dtor,
+                                llvm::function_ref<void(QualType)> Fn) {
+  auto Visit = [&](QualType T) {
+    if (!T->isDependentType() && !isUnsafeQualified(T))
+      Fn(T);
+  };
+  const CXXRecordDecl *RD = Dtor->getParent();
+  for (const FieldDecl *Field : RD->fields())
+    if (Field->isSafeCxxPhantomData())
+      Visit(Field->getType());
+  const auto *Spec = dyn_cast<ClassTemplateSpecializationDecl>(RD);
+  if (!Spec || !Dtor->hasAttr<SafeCxxDropOnlyAttr>())
+    return;
+  auto VisitArg = [&](const TemplateArgument &Arg, auto &Self) -> void {
+    if (Arg.getKind() == TemplateArgument::Type)
+      Visit(Arg.getAsType());
+    else if (Arg.getKind() == TemplateArgument::Pack)
+      for (const TemplateArgument &Elem : Arg.pack_elements())
+        Self(Elem, Self);
+  };
+  for (const TemplateArgument &Arg : Spec->getTemplateArgs().asArray())
+    VisitArg(Arg, VisitArg);
+}
+
+/// The destructor that destroying an object of type \p T runs, or null if it
+/// does nothing or \p T is incomplete. The class may be named only behind a
+/// pointer so far, so it is completed and its defaulted destructor defined,
+/// as the definition of a container's destructor will do.
+static const CXXDestructorDecl *completeDestructor(Sema &S, QualType T,
+                                                   SourceLocation Loc) {
+  T = S.Context.getBaseElementType(T);
+  if (!T->getAsCXXRecordDecl() || !S.isCompleteType(Loc, T))
+    return nullptr;
+  CXXRecordDecl *RD = T->getAsCXXRecordDecl()->getDefinition();
+  if (!RD || RD->isInvalidDecl() || RD->isDependentContext() ||
+      RD->hasTrivialDestructor())
+    return nullptr;
+  CXXDestructorDecl *Dtor = S.LookupDestructor(RD);
+  if (Dtor && Dtor->isDefaulted() && !Dtor->isDeleted() &&
+      !Dtor->isDefined() && !Dtor->willHaveBody())
+    S.DefineImplicitDestructor(Loc, Dtor->getFirstDecl() == Dtor
+                                        ? Dtor
+                                        : cast<CXXDestructorDecl>(
+                                              Dtor->getFirstDecl()));
+  return Dtor;
+}
+
+/// Whether \p Dtor is virtual and an override of it need not be safe, because
+/// it is not declared safe itself.
+static bool mayRunUnsafeOverride(const CXXDestructorDecl *Dtor) {
+  return Dtor->isVirtual() && !Dtor->getParent()->isEffectivelyFinal() &&
+         !isSafeFunctionType(Dtor->getType()->getAs<FunctionProtoType>());
+}
+
+/// Whether \p Dtor, the destructor of a container, destroys elements whose
+/// destructor is not safe. The elements are reached through a pointer, so
+/// they may be of a class derived from the element type.
+static bool destroysUnsafeElement(Sema &S, const CXXDestructorDecl *Dtor) {
+  bool Unsafe = false;
+  forEachOwnedElement(Dtor, [&](QualType T) {
+    if (Unsafe)
+      return;
+    const CXXDestructorDecl *Elem =
+        completeDestructor(S, T, Dtor->getLocation());
+    Unsafe = Elem && (mayRunUnsafeOverride(Elem) || !isSafeToCall(S, Elem));
+  });
+  return Unsafe;
+}
+
+namespace {
+/// Why destroying an object is unsafe.
+struct UnsafeDestruction {
+  /// The destructor that is not safe.
+  const CXXDestructorDecl *Dtor;
+  /// The destructor is safe to call itself, but an override may not be.
+  bool ByOverride = false;
+  /// A container destroys the object as an element.
+  bool IsElement = false;
+};
+} // namespace
+
+/// Finds the destructor that makes \p Dtor, which isSafeToCall rejects,
+/// unsafe to call: \p Dtor itself, or one that it runs for a member, base or
+/// element. Returns nothing for a destructor in \p Visited, whose cause is
+/// being looked for already.
+static std::optional<UnsafeDestruction>
+findUnsafeDestruction(Sema &S, const CXXDestructorDecl *Dtor,
+                      llvm::SmallPtrSetImpl<const Decl *> &Visited) {
+  std::optional<UnsafeDestruction> Result;
+  if (!Visited.insert(Dtor->getCanonicalDecl()).second)
+    return std::nullopt;
+  forEachOwnedElement(Dtor, [&](QualType T) {
+    if (Result)
+      return;
+    const CXXDestructorDecl *Elem =
+        completeDestructor(S, T, Dtor->getLocation());
+    if (!Elem)
+      return;
+    if (!isSafeToCall(S, Elem)) {
+      Result = findUnsafeDestruction(S, Elem, Visited);
+      if (Result)
+        Result->IsElement |= Result->Dtor == Elem;
+    } else if (mayRunUnsafeOverride(Elem)) {
+      Result = {Elem, /*ByOverride=*/true, /*IsElement=*/true};
+    }
+  });
+  if (!Result && Dtor->isDefaulted())
+    forEachDestroyedSubobject(Dtor, [&](QualType T) {
+      if (Result)
+        return;
+      if (const CXXDestructorDecl *Sub = getNonTrivialDestructor(S.Context, T);
+          Sub && !isSafeToCall(S, Sub))
+        Result = findUnsafeDestruction(S, Sub, Visited);
+    });
+  // A defaulted destructor or a container's that has no other cause was
+  // reached again from one of its own subobjects or elements.
+  if (!Result && (Dtor->isDefaulted() || destroysUnsafeElement(S, Dtor)) &&
+      Visited.size() > 1)
+    return std::nullopt;
+  return Result ? *Result : UnsafeDestruction{Dtor};
+}
+
+/// Whether the type of \p P, a parameter of \p FD, comes from a template
+/// argument. Such a parameter is not checked for a destructor that is not
+/// safe: safe code can't get an object to pass without an error where the
+/// object is created or declared, and code that is not safe may use a
+/// template of safe functions with the type.
+static bool isParamTypeInstantiated(const FunctionDecl *FD,
+                                    const ParmVarDecl *P) {
+  const FunctionDecl *Pattern = FD->getTemplateInstantiationPattern();
+  if (!Pattern)
+    return false;
+  // An expanded parameter pack shifts the positions after it.
+  if (Pattern->getNumParams() != FD->getNumParams())
+    return true;
+  const ParmVarDecl *Written =
+      Pattern->getParamDecl(P->getFunctionScopeIndex());
+  return Written->isParameterPack() || Written->getType()->isDependentType();
+}
+
 /// Finds the unsafe operations in the definition of \p FD: the constructor
 /// initializers of a constructor (written or implicit, except those marked
-/// 'unsafe'), \p Body, and the destruction of members and bases by a
-/// destructor, whose destructor calls are not in the AST.
+/// 'unsafe'), \p Body, the destruction of by-value parameters, and the
+/// destruction of members and bases by a destructor. The destructor calls of
+/// the last two are not in the AST.
 static void findUnsafeOperationsInDefinition(UnsafeOperationFinder &Finder,
-                                             ASTContext &Ctx,
+                                             Sema &S,
                                              const FunctionDecl *FD,
                                              const Stmt *Body) {
   if (const auto *Ctor = dyn_cast<CXXConstructorDecl>(FD)) {
@@ -921,7 +1096,7 @@ static void findUnsafeOperationsInDefinition(UnsafeOperationFinder &Finder,
       const Expr *E = Init->getInit();
       if (!E)
         continue;
-      if (!Ctx.isSafeCxxUnsafeOperand(E))
+      if (!S.Context.isSafeCxxUnsafeOperand(E))
         Finder.Visit(E);
       else if (Init->isWritten())
         Finder.UnsafeRegions.push_back(
@@ -933,30 +1108,22 @@ static void findUnsafeOperationsInDefinition(UnsafeOperationFinder &Finder,
   if (Body)
     Finder.Visit(Body);
 
-  if (const auto *Dtor = dyn_cast<CXXDestructorDecl>(FD)) {
-    const CXXRecordDecl *RD = Dtor->getParent();
-    // Destroying an unsafe-qualified member is exempt.
-    auto CheckSubobject = [&](QualType T) {
-      if (isUnsafeQualified(T))
-        return;
-      if (const CXXDestructorDecl *Sub = getNonTrivialDestructor(Ctx, T);
-          Sub && !isSafeToCall(Ctx, Sub))
+  // The function destroys its by-value parameters. The compiler's own
+  // definitions take none of class type.
+  if (!FD->isDefaulted())
+    for (const ParmVarDecl *P : FD->parameters())
+      if (!isUnsafeQualified(P->getType()) && !isParamTypeInstantiated(FD, P))
+        if (const CXXDestructorDecl *Dtor =
+                completeDestructor(S, P->getType(), P->getLocation());
+            Dtor && !isSafeToCall(S, Dtor))
+          Finder.found(nullptr, P->getLocation(), UnsafeOpKind::Destroy, Dtor);
+
+  if (const auto *Dtor = dyn_cast<CXXDestructorDecl>(FD))
+    forEachDestroyedSubobject(Dtor, [&](QualType T) {
+      if (const CXXDestructorDecl *Sub = getNonTrivialDestructor(S.Context, T);
+          Sub && !isSafeToCall(S, Sub))
         Finder.found(Body, Dtor->getLocation(), UnsafeOpKind::Destroy, Sub);
-    };
-    if (RD->isChoice()) {
-      // A choice destroys its active payload, never its storage union.
-      for (const Decl *D : RD->decls())
-        if (const auto *Alt = dyn_cast<ChoiceAlternativeDecl>(D))
-          if (const FieldDecl *Payload = Alt->getStorageField())
-            CheckSubobject(Payload->getType());
-    } else if (!RD->isUnion()) {
-      for (const FieldDecl *Field : RD->fields())
-        if (!Field->isSafeCxxPhantomData())
-          CheckSubobject(Field->getType());
-    }
-    for (const CXXBaseSpecifier &Base : RD->bases())
-      CheckSubobject(Base.getType());
-  }
+    });
 }
 
 /// Returns whether \p FD is a defaulted special member (implicitly declared,
@@ -964,8 +1131,7 @@ static void findUnsafeOperationsInDefinition(UnsafeOperationFinder &Finder,
 /// Such a member is safe to call even though its type is not marked safe.
 /// The result needs the definition, which exists once the member has been
 /// used in an evaluated context; until then the member is not safe.
-static bool isSafeDefaultedSpecialMember(ASTContext &Ctx,
-                                         const FunctionDecl *FD) {
+static bool isSafeDefaultedSpecialMember(Sema &S, const FunctionDecl *FD) {
   const auto *MD = dyn_cast<CXXMethodDecl>(FD);
   if (!MD || !MD->isDefaulted() || MD->isDeleted())
     return false;
@@ -977,23 +1143,44 @@ static bool isSafeDefaultedSpecialMember(ASTContext &Ctx,
   if (!MD->isDefined(Def) || !Def)
     return false;
 
-  // Recording 'false' first ends any recursion through the same member.
-  auto [It, Inserted] = Ctx.SafeCxxDefaultedSafety.try_emplace(Def, false);
-  if (!Inserted)
+  auto &Known = S.Context.SafeCxxDefaultedSafety;
+  if (auto It = Known.find(Def); It != Known.end())
     return It->second;
 
-  UnsafeOperationFinder Finder(Ctx, /*StopAtFirst=*/true);
+  // A class may own objects of its own type, as a tree node holding a vector
+  // of nodes does. Its destructor is safe if everything else it does is, so
+  // one that is being checked counts as safe.
+  auto &Checking = S.SafeCxxDefaultedChecking;
+  if (auto *It = llvm::find(Checking.Stack, Def); It != Checking.Stack.end()) {
+    unsigned Depth = It - Checking.Stack.begin();
+    Checking.LowestAssumed = std::min(Checking.LowestAssumed, Depth);
+    return true;
+  }
+  unsigned Depth = Checking.Stack.size();
+  unsigned Outer = std::exchange(Checking.LowestAssumed, ~0U);
+  Checking.Stack.push_back(Def);
+
+  UnsafeOperationFinder Finder(S, /*StopAtFirst=*/true);
   Finder.TrustedParamsOf = Def;
-  findUnsafeOperationsInDefinition(Finder, Ctx, Def, Def->getBody());
+  findUnsafeOperationsInDefinition(Finder, S, Def, Def->getBody());
   bool IsSafe = Finder.Found.empty();
-  Ctx.SafeCxxDefaultedSafety[Def] = IsSafe;
+
+  // An unsafe operation settles the answer. A safe one that relied on a
+  // member still being checked is not recorded, since that member may turn
+  // out to be unsafe.
+  Checking.Stack.pop_back();
+  bool Relied = IsSafe && Checking.LowestAssumed < Depth;
+  if (!Relied)
+    Known[Def] = IsSafe;
+  Checking.LowestAssumed =
+      Relied ? std::min(Outer, Checking.LowestAssumed) : Outer;
   return IsSafe;
 }
 
 const Stmt *Sema::findUnsafeOperation(const Expr *E) {
   assert(!E->isInstantiationDependent() &&
          "safeness of a dependent expression is not known");
-  UnsafeOperationFinder Finder(Context, /*StopAtFirst=*/true);
+  UnsafeOperationFinder Finder(*this, /*StopAtFirst=*/true);
   Finder.Visit(E);
   return Finder.Found.empty() ? nullptr : Finder.Found.front().S;
 }
@@ -1066,7 +1253,7 @@ static void diagnoseUnusedUnsafeRegions(Sema &S, const FunctionDecl *FD,
     if (Loc.isInvalid() || Loc.isMacroID() ||
         S.Diags.isIgnored(diag::warn_unused_unsafe, Loc))
       continue;
-    UnsafeOperationFinder Search(S.Context, /*StopAtFirst=*/true);
+    UnsafeOperationFinder Search(S, /*StopAtFirst=*/true);
     Search.SearchUnsafeRegions = true;
     Search.CountInitializingBorrowsIn = FD;
     Search.Visit(Region);
@@ -1143,8 +1330,8 @@ static void noteUnsafeCallee(Sema &S, const FunctionDecl *Callee) {
       S.PP.isSafeCxxFeatureEnabled(Preprocessor::SafeCxxFeature::Safety, Loc);
   SourceLocation Insert;
   if (CanBeSafe) {
-    UnsafeOperationFinder Finder(S.Context, /*StopAtFirst=*/true);
-    findUnsafeOperationsInDefinition(Finder, S.Context, Def, Def->getBody());
+    UnsafeOperationFinder Finder(S, /*StopAtFirst=*/true);
+    findUnsafeOperationsInDefinition(Finder, S, Def, Def->getBody());
     if (Finder.Found.empty())
       Insert = getSafeSpecifierInsertLoc(S, Def);
   }
@@ -1200,8 +1387,8 @@ void Sema::CheckSafeCxxDefaultedDestructorOverride(CXXDestructorDecl *Dtor) {
   const CXXMethodDecl *Old = getOverriddenSafeDestructor(Dtor);
   if (!Old)
     return;
-  UnsafeOperationFinder Finder(Context, /*StopAtFirst=*/false);
-  findUnsafeOperationsInDefinition(Finder, Context, Dtor, Dtor->getBody());
+  UnsafeOperationFinder Finder(*this, /*StopAtFirst=*/false);
+  findUnsafeOperationsInDefinition(Finder, *this, Dtor, Dtor->getBody());
   for (const UnsafeOp &Op : Finder.Found) {
     // The body is empty, so destroying subobjects is all it does.
     if (!Op.Callee)
@@ -1214,14 +1401,14 @@ void Sema::CheckSafeCxxDefaultedDestructorOverride(CXXDestructorDecl *Dtor) {
 }
 
 void Sema::CheckSafeFunctionBody(FunctionDecl *FD, Stmt *Body) {
-  UnsafeOperationFinder Finder(Context, /*StopAtFirst=*/false);
+  UnsafeOperationFinder Finder(*this, /*StopAtFirst=*/false);
   // The definition of a defaulted function is the compiler's: its reference
   // parameters name the objects it copies, moves or compares, and it has no
   // statement that could be wrapped in an unsafe-block.
   bool Defaulted = FD->isDefaulted();
   if (Defaulted)
     Finder.TrustedParamsOf = FD;
-  findUnsafeOperationsInDefinition(Finder, Context, FD, Body);
+  findUnsafeOperationsInDefinition(Finder, *this, FD, Body);
 
   // Each statement is offered an unsafe-block once, however many unsafe
   // operations it has.
@@ -1242,6 +1429,24 @@ void Sema::CheckSafeFunctionBody(FunctionDecl *FD, Stmt *Body) {
   };
 
   for (const UnsafeOp &Op : Finder.Found) {
+    if (Op.Kind == UnsafeOpKind::Destroy) {
+      const auto *Dtor = cast<CXXDestructorDecl>(Op.Callee);
+      llvm::SmallPtrSet<const Decl *, 8> Visited;
+      UnsafeDestruction Cause =
+          findUnsafeDestruction(*this, Dtor, Visited)
+              .value_or(UnsafeDestruction{Dtor});
+      if (Cause.Dtor != Dtor || Cause.ByOverride) {
+        Diag(Op.Loc, diag::err_safe_context_unsafe_destroy)
+            << Context.getCanonicalTagType(Dtor->getParent())
+            << Cause.ByOverride << Cause.Dtor;
+        SuggestUnsafeBlock(Op);
+        noteUnsafeCallee(*this, Cause.Dtor);
+        if (Cause.IsElement)
+          Diag(Op.Loc, diag::note_safe_context_unsafe_element)
+              << Context.getCanonicalTagType(Cause.Dtor->getParent());
+        continue;
+      }
+    }
     if (Op.Kind >= UnsafeOpKind::Call && Op.Callee) {
       Diag(Op.Loc, diag::err_safe_context_unsafe_call)
           << (static_cast<unsigned>(Op.Kind) -
