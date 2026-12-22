@@ -4,9 +4,9 @@
 // preferred. With data layout i16:16:32 (ABI=2, preferred=4), overstating
 // align is UB.
 
-// CHECK-LABEL: func @load
+// CHECK-LABEL: func @load_i16_abi_alignment
 // CHECK: llvm.load %{{.*}} <alignment = 2> : !llvm.ptr -> vector<1xi16>
-func.func @load(%base: memref<2xi16>) -> vector<1xi16> {
+func.func @load_i16_abi_alignment(%base: memref<2xi16>) -> vector<1xi16> {
   %c1 = arith.constant 1 : index
   %0 = vector.load %base[%c1] : memref<2xi16>, vector<1xi16>
   return %0 : vector<1xi16>

@@ -83,9 +83,8 @@ LogicalResult getVectorAlignment(const LLVMTypeConverter &typeConverter,
   return success();
 }
 
-// Helper that returns the ABI alignment of a memref.
-// Preferred alignment may be larger; overstating load/store align is UB in
-// LLVM.
+// Use ABI alignment: preferred alignment may exceed it and overstating
+// align is UB.
 LogicalResult getMemRefAlignment(const LLVMTypeConverter &typeConverter,
                                  MemRefType memrefType, unsigned &align) {
   Type elementTy = typeConverter.convertType(memrefType.getElementType());
