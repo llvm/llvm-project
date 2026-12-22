@@ -12,6 +12,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "llvm/Transforms/Scalar/MemCpyOptimizer.h"
+#include "ScalarOptions.h"
 #include "llvm/ADT/DenseSet.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/ScopeExit.h"
@@ -433,8 +434,9 @@ Instruction *MemCpyOptPass::tryMergingIntoMemset(Instruction *StartInst,
 
       Ranges.addMemSetPattern(*Offset, MSP);
     } else if (auto *NextStore = dyn_cast<StoreInst>(BI)) {
-      // If this is a store, see if we can merge it in.
-      if (!NextStore->isSimple())
+      // If this is a store, see if we can merge it in. A scan that starts at
+      // a memset reaches this point as well, so formation is checked here.
+      if (Opts->disable_memcpyopt_formation || !NextStore->isSimple())
         break;
 
       Value *StoredVal = NextStore->getValueOperand();
@@ -702,7 +704,7 @@ bool MemCpyOptPass::processStoreOfLoad(StoreInst *SI, LoadInst *LI,
 
   BatchAAResults BAA(*AA, EEA);
   auto *T = LI->getType();
-  if (T->isAggregateType()) {
+  if (T->isAggregateType() && !Opts->disable_memcpyopt_formation) {
     MemoryLocation LoadLoc = MemoryLocation::get(LI);
 
     // We use alias analysis to check if an instruction may store to
@@ -834,6 +836,8 @@ bool MemCpyOptPass::processStore(StoreInst *SI, BasicBlock::iterator &BBI) {
 
   // There are two cases that are interesting for this code to handle: memcpy
   // and memset.  Right now we only handle memset.
+  if (Opts->disable_memcpyopt_formation)
+    return false;
 
   // Ensure that the value being stored is something that can be memset'able a
   // byte at a time like "0" or "-1" or any width, as well as things like
@@ -2372,6 +2376,7 @@ bool MemCpyOptPass::runImpl(Function &F, TargetLibraryInfo *TLI_,
                             DominatorTree *DT_, PostDominatorTree *PDT_,
                             MemorySSA *MSSA_) {
   bool MadeChange = false;
+  Opts = &getScalarOptions(F);
   TLI = TLI_;
   AA = AA_;
   AC = AC_;

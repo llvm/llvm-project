@@ -37,12 +37,14 @@ class MemorySSAUpdater;
 class MemSetInst;
 class MemSetPatternInst;
 class PostDominatorTree;
+struct ScalarOptions;
 class StoreInst;
 class TargetLibraryInfo;
 class TypeSize;
 class Value;
 
 class MemCpyOptPass : public OptionalPassInfoMixin<MemCpyOptPass> {
+  const ScalarOptions *Opts = nullptr;
   TargetLibraryInfo *TLI = nullptr;
   AAResults *AA = nullptr;
   AssumptionCache *AC = nullptr;
