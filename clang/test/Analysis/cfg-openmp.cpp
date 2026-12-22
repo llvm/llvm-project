@@ -2,6 +2,8 @@
 
 // RUN: %clang_analyze_cc1 -analyzer-checker=debug.DumpCFG %s 2>&1 -fopenmp | FileCheck %s --check-prefix=OMP51
 
+// RUN: %clang_analyze_cc1 -analyzer-checker=debug.DumpCFG -analyzer-config cfg-temporary-dtors=true %s 2>&1 -std=c++20 -fopenmp -fopenmp-version=60 | FileCheck %s --check-prefix=OMP60
+
 #if _OPENMP == 202011
 
 // OMP51-LABEL:  void target_has_device_addr(int argc)
@@ -118,6 +120,57 @@ struct SomeKernel {
 void use_template() {
   SomeKernel aKern;
   aKern.apply<32>();
+}
+#elif _OPENMP == 202411
+
+// The can_merge argument of 'mergeable' is a constant, evaluated only at
+// compile time, so it is not part of the CFG.
+// OMP60-LABEL:  void taskmergeable(int argc)
+void taskmergeable(int argc) {
+  int x = 0;
+// OMP60:        [B1]
+// OMP60-NEXT:   1: 0
+// OMP60-NEXT:   2: int x = 0;
+// OMP60-NEXT:   [[#MERGEABLE:]]:
+// OMP60-SAME:   [B1.[[#MERGEABLE+5]]]
+// OMP60-NEXT:   [[#MERGEABLE+1]]: [B1.[[#MERGEABLE+5]]] (ImplicitCastExpr, LValueToRValue, int)
+// OMP60-NEXT:   [[#MERGEABLE+2]]: [B1.[[#MERGEABLE+4]]]
+// OMP60-NEXT:   [[#MERGEABLE+3]]: [B1.[[#MERGEABLE+4]]] = [B1.[[#MERGEABLE+1]]]
+// OMP60-NEXT:   [[#MERGEABLE+4]]: argc
+// OMP60-NEXT:   [[#MERGEABLE+5]]: x
+// OMP60-NEXT:   [[#MERGEABLE+6]]: #pragma omp task mergeable(sizeof(int) > 2)
+#pragma omp task mergeable(sizeof(int) > 2)
+  argc = x;
+}
+
+struct Flag {
+  constexpr explicit operator bool() const { return true; }
+  constexpr ~Flag() {}
+};
+
+// A temporary in the argument adds no construction or destructor to the CFG.
+// OMP60-LABEL: void mergeable_temporary()
+// OMP60:      [B1]
+// OMP60-NEXT:   1: #pragma omp task mergeable(Flag{})
+// OMP60-NEXT:    {
+// OMP60-NEXT:    }
+// OMP60-NEXT:   Preds (1): B2
+void mergeable_temporary() {
+#pragma omp task mergeable(Flag{})
+  {}
+}
+
+// Nor does a call in the argument.
+constexpr bool mergeable_arg() { return true; }
+// OMP60-LABEL: void mergeable_constant_call()
+// OMP60:      [B1]
+// OMP60-NEXT:   1: #pragma omp task mergeable(mergeable_arg())
+// OMP60-NEXT:    {
+// OMP60-NEXT:    }
+// OMP60-NEXT:   Preds (1): B2
+void mergeable_constant_call() {
+#pragma omp task mergeable(mergeable_arg())
+  {}
 }
 #else // _OPENMP
 

@@ -20672,21 +20672,34 @@ OMPClause *SemaOpenMP::ActOnOpenMPMergeableClause(SourceLocation StartLoc,
                                                   SourceLocation LParenLoc,
                                                   Expr *Condition) {
   Expr *ValExpr = Condition;
-  if (Condition && LParenLoc.isValid()) {
+  if (Condition) {
     if (!Condition->isValueDependent() && !Condition->isTypeDependent() &&
         !Condition->isInstantiationDependent() &&
         !Condition->containsUnexpandedParameterPack()) {
-      ExprResult Val = SemaRef.CheckBooleanCondition(StartLoc, Condition);
+      ExprResult Val = SemaRef.CheckPlaceholderExpr(Condition);
       if (Val.isInvalid())
         return nullptr;
 
-      ValExpr = SemaRef.MakeFullExpr(Val.get()).get();
-      if (!ValExpr)
+      if (!getLangOpts().CPlusPlus) {
+        Val = SemaRef.DefaultFunctionArrayLvalueConversion(Val.get());
+        if (Val.isInvalid())
+          return nullptr;
+      }
+
+      Val = SemaRef.PerformContextuallyConvertToBool(Val.get());
+      if (Val.isInvalid())
+        return nullptr;
+
+      Val = SemaRef.ActOnFinishFullExpr(Val.get(), StartLoc,
+                                        /*DiscardedValue=*/false,
+                                        /*IsConstexpr=*/true);
+      if (Val.isInvalid())
         return nullptr;
 
       // OpenMP 6.0 [14.5, mergeable Clause]
       // The can_merge argument is a constant expression.
-      Val = SemaRef.VerifyIntegerConstantExpression(ValExpr,
+      llvm::APSInt Result;
+      Val = SemaRef.VerifyIntegerConstantExpression(Val.get(), &Result,
                                                     AllowFoldKind::Allow);
       if (Val.isInvalid())
         return nullptr;

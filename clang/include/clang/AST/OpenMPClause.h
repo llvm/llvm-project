@@ -2967,9 +2967,6 @@ public:
       return OMPOneStmtClause::children();
     return const_child_range(const_child_iterator(), const_child_iterator());
   }
-
-  child_range used_children() { return children(); }
-  const_child_range used_children() const { return children(); }
 };
 
 /// This represents the 'absent' clause in the '#pragma omp assume'

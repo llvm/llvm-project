@@ -38,6 +38,25 @@ template <class T> void tmain() {
 }
 
 #if __cplusplus >= 202002L
+// A constant argument is not evaluated at run time, so for -Wuninitialized it
+// neither reads nor initializes a variable. Keep these cases above the first
+// error in the file: clang skips -Wuninitialized after an error.
+constexpr bool mergeable_const_arg(const int &) { return true; }
+void mergeable_const_reference() {
+  int x;
+  #pragma omp task mergeable(mergeable_const_arg(x))
+  foo();
+}
+
+constexpr bool mergeable_mutable_arg(int &) { return true; }
+void consume(int);
+void mergeable_mutable_reference() {
+  int x; // omp-60-and-later-note {{initialize the variable 'x' to silence this warning}}
+  #pragma omp task mergeable(mergeable_mutable_arg(x))
+  foo();
+  consume(x); // omp-60-and-later-warning {{variable 'x' is uninitialized when used here}}
+}
+
 // Converting a class temporary to bool can be a constant expression, and the
 // temporary's destructor is part of the constant-expression check. Sema
 // finishes the converted argument as a full expression, as for 'final'.
