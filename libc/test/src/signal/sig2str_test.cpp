@@ -58,7 +58,8 @@ TEST(LlvmLibcSig2StrTest, InvalidSignals) {
 
 #if defined(LIBC_ADD_NULL_CHECKS)
 TEST(LlvmLibcSig2StrTest, CrashOnNullptr) {
-  EXPECT_DEATH([] { LIBC_NAMESPACE::sig2str(SIGINT, nullptr); }, WITH_SIGNAL(-1));
+  EXPECT_DEATH([] { LIBC_NAMESPACE::sig2str(SIGINT, nullptr); },
+               WITH_SIGNAL(-1));
 }
 #endif // LIBC_ADD_NULL_CHECKS
 
