@@ -126,7 +126,7 @@ Error PISACodeGenPassBuilder::addLegalizeMachineIR(PassManagerWrapper &PMW) {
 void PISACodeGenPassBuilder::addPreRegBankSelect(PassManagerWrapper &PMW) {
   if (getOptLevel() != CodeGenOptLevel::None) {
     addMachineFunctionPass(MachineCSEPass(), PMW);
-    // TODO(boomanaiden154): Add PISAPostLegalizerCombinerPass
+    addMachineFunctionPass(PISAPostLegalizerCombinerPass(), PMW);
   }
 }
 

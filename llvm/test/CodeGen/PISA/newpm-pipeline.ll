@@ -103,6 +103,7 @@
 ; O2-NEXT:     pisa-prelegalizer-combiner
 ; O2-NEXT:     legalizer
 ; O2-NEXT:     machine-cse
+; O2-NEXT:     pisa-postlegalizer-combiner
 ; O2-NEXT:     reg-bank-select
 ; O2-NEXT:     machine-cse
 ; O2-NEXT:     instruction-select
