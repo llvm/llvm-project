@@ -2647,10 +2647,10 @@ def int_nvvm_compiler_warn : Intrinsic<[], [llvm_anyptr_ty]>;
 
 def int_nvvm_reflect : NVVMBuiltin, NVVMPureIntrinsic<[llvm_i32_ty], [llvm_ptr_ty]>;
 
-// isspacep.{const, global, local, shared}
-foreach space = ["const", "global", "local", "shared", "shared_cluster"] in
+// isspacep.{const, global, local, param, shared, shared_cluster}
+foreach space = ["const", "global", "local", "param", "shared", "shared_cluster"] in
   def int_nvvm_isspacep_ # space : NVVMBuiltin,
-    NVVMPureIntrinsic<[llvm_i1_ty], [llvm_ptr_ty], [NoCapture<ArgIndex<0>>]>;
+    NVVMPureIntrinsic<[llvm_i1_ty], [llvm_ptr_ty], [CapturesAddress<ArgIndex<0>>]>;
 
 //
 // Texture Fetch
@@ -3801,6 +3801,34 @@ def int_nvvm_cp_async_bulk_shared_cta_to_global_bytemask
       [IntrConvergent, IntrArgMemOnly,
        WriteOnly<ArgIndex<0>>, ReadOnly<ArgIndex<1>>,
        ImmArg<ArgIndex<4>>]>;
+
+// From Shared CTA to Global memory (relaxed memory ordering semantics)
+def int_nvvm_cp_async_bulk_shared_cta_to_global_relaxed
+  : DefaultAttrsIntrinsicFlags<[],
+      [llvm_global_ptr_ty, // dst_gmem_ptr
+       llvm_shared_ptr_ty, // src_smem_ptr
+       llvm_i32_ty,        // copy_size
+       llvm_i64_ty],       // cache_hint
+      [llvm_i1_ty,         // Flag for cache_hint
+       llvm_i32_ty],       // flag_scope (cta/cluster/gpu/sys)
+      !listconcat([IntrConvergent, IntrArgMemOnly,
+                   WriteOnly<ArgIndex<0>>, ReadOnly<ArgIndex<1>>],
+                   NVVM_MEM_SCOPE_ARGPROP<5>.Prop)>;
+
+// From Shared CTA to Global memory with bytemask (relaxed memory ordering semantics)
+def int_nvvm_cp_async_bulk_shared_cta_to_global_bytemask_relaxed
+  : DefaultAttrsIntrinsic<[],
+      [llvm_global_ptr_ty, // dst_gmem_ptr
+       llvm_shared_ptr_ty, // src_smem_ptr
+       llvm_i32_ty,        // copy_size
+       llvm_i64_ty,        // cache_hint
+       llvm_i1_ty,         // Flag for cache_hint
+       llvm_i16_ty,        // byte_mask
+       llvm_i32_ty],       // flag_scope (cta/cluster/gpu/sys)
+      !listconcat([IntrConvergent, IntrArgMemOnly,
+                   WriteOnly<ArgIndex<0>>, ReadOnly<ArgIndex<1>>,
+                   ImmArg<ArgIndex<4>>, ImmArg<ArgIndex<6>>],
+                   NVVM_MEM_SCOPE_ARGPROP<6>.Prop)>;
 
 // Intrinsics for Bulk Copy Prefetch L2
 def int_nvvm_cp_async_bulk_prefetch_L2

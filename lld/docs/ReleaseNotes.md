@@ -51,11 +51,17 @@ from the [LLVM releases web site](https://llvm.org/releases/).
   `/debug /debugtype:cv,fixup` or `/debug /profile`. The stream is present even
   when there are no fixup records, and can be inspected with
   `llvm-pdbutil dump --fixups`.
+  The stream includes linker-generated import, delay-import, and export
+  tables on both 32-bit and 64-bit targets, 64-bit delay-load thunks and
+  dispatchers, and x64 delay-dispatcher unwind table references.
 
 ### MinGW Improvements
 
 ### MachO Improvements
 
+* Added `--icf=relaxed_thunks` on arm64, which allows direct calls to bypass
+  thunks and branch directly to the function body. This mode may affect debugger
+  and tooling assumptions about function entry addresses.
 * `-objc_category_merging` now implies `--check-category-conflicts`, reporting
   conflicting Objective-C category and class methods.
 * Added `--pass-plugin-arg=<plugin>,<arg>`, as in ELF.

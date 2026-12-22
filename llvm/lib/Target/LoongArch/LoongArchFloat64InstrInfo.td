@@ -172,6 +172,7 @@ def FRINT_D : FP_CONV<0x011e4800, FPR64, FPR64>,
 
 
 // Move Instructions
+let isMoveReg = 1 in
 def FMOV_D        : FP_MOV<0x01149800, FPR64, FPR64>, 
                     Sched<[WriteFMovD, ReadFMovD]>;
 def MOVFRH2GR_S   : FP_MOV<0x0114bc00, GPR, FPR64>,
@@ -213,10 +214,12 @@ def FSTLE_D : FP_STORE_3R<0x38778000, FPR64>,
 
 // Instructions only available on LA64
 let Predicates = [HasBasicD, IsLA64] in {
+let isMoveReg = 1 in {
 def MOVGR2FR_D  : FP_MOV<0x0114a800, FPR64, GPR>,
                   Sched<[WriteFMovGRtoFRD, ReadFMovGRtoFRD]>;
 def MOVFR2GR_D  : FP_MOV<0x0114b800, GPR, FPR64>,
                   Sched<[WriteFMovFRtoGRD, ReadFMovFRtoGRD]>;
+}
 } // Predicates = [HasBasicD, IsLA64]
 
 // Instructions only available on LA32
@@ -346,6 +349,9 @@ def : RegRegStPat<store, FSTX_D, FPR64, f64>;
 /// FP conversion operations
 
 def : Pat<(loongarch_ftint FPR64:$src), (FTINTRZ_W_D FPR64:$src)>;
+def : Pat<(loongarch_ftintrm FPR64:$src), (FTINTRM_W_D FPR64:$src)>;
+def : Pat<(loongarch_ftintrp FPR64:$src), (FTINTRP_W_D FPR64:$src)>;
+def : Pat<(loongarch_ftintrne FPR64:$src), (FTINTRNE_W_D FPR64:$src)>;
 def : Pat<(f64 (loongarch_ftint FPR64:$src)), (FTINTRZ_L_D FPR64:$src)>;
 def : Pat<(loongarch_ftint FPR32:$src), (FTINTRZ_L_S FPR32:$src)>;
 def : Pat<(loongarch_ftint_current FPR64:$src), (FTINT_W_D FPR64:$src)>;
@@ -410,10 +416,18 @@ def : Pat<(f64 fpimm0neg), (FNEG_D (MOVGR2FRH_W (MOVGR2FR_W_64 R0), R0))>;
 def : Pat<(f64 fpimm1), (FCVT_D_S (FFINT_S_W (MOVGR2FR_W (ADDI_W R0, 1))))>;
 } // Predicates = [HasBasicD, IsLA32]
 
+/// Convert FP to long without truncation
+
 let Predicates = [HasBasicD, IsLA64] in {
+def : Pat<(loongarch_ftintrm FPR32:$src), (FTINTRM_L_S FPR32:$src)>;
+def : Pat<(loongarch_ftintrp FPR32:$src), (FTINTRP_L_S FPR32:$src)>;
+def : Pat<(loongarch_ftintrne FPR32:$src), (FTINTRNE_L_S FPR32:$src)>;
 def : Pat<(f64 (loongarch_ftint_current FPR32:$src)), (FTINT_L_S FPR32:$src)>;
+def : Pat<(f64 (loongarch_ftintrm FPR64:$src)), (FTINTRM_L_D FPR64:$src)>;
+def : Pat<(f64 (loongarch_ftintrp FPR64:$src)), (FTINTRP_L_D FPR64:$src)>;
+def : Pat<(f64 (loongarch_ftintrne FPR64:$src)), (FTINTRNE_L_D FPR64:$src)>;
 def : Pat<(f64 (loongarch_ftint_current FPR64:$src)), (FTINT_L_D FPR64:$src)>;
-}
+} // Predicates = [HasBasicD, IsLA64]
 
 /// Convert int to FP
 
@@ -438,9 +452,10 @@ let Predicates = [HasBasicD, IsLA64] in {
 def : Pat<(bitconvert FPR64:$src), (MOVFR2GR_D FPR64:$src)>;
 } // Predicates = [HasBasicD, IsLA64]
 
-// FP Rounding
+// FP Rounding and Scaling
 let Predicates = [HasBasicD, IsLA64] in {
 def : PatFpr<frint, FRINT_D, FPR64>;
+def : PatFprFpr<loongarch_fscaleb, FSCALEB_D, FPR64>;
 } // Predicates = [HasBasicD, IsLA64]
 
 /// Pseudo-instructions needed for the soft-float ABI with LA32D

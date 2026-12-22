@@ -118,6 +118,7 @@ add_header_library(
     string_view.h
   DEPENDS
     libc.src.__support.common
+    libc.src.__support.macros.attributes
 )
 
 add_header_library(
@@ -134,6 +135,7 @@ add_header_library(
     libc.src.__support.common
     libc.src.__support.integer_to_string
     libc.src.__support.libc_assert
+    libc.src.__support.macros.attributes
     libc.src.__support.macros.null_check
     libc.src.string.memory_utils.inline_memcpy
     libc.src.string.memory_utils.inline_memmove
@@ -309,6 +311,7 @@ add_header_library(
     tuple.h
   DEPENDS
     .utility
+    libc.src.__support.macros.attributes
 )
 
 add_header_library(

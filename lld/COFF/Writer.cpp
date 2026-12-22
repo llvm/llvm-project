@@ -38,6 +38,7 @@
 #include <cstdio>
 #include <map>
 #include <memory>
+#include <tuple>
 #include <utility>
 
 using namespace llvm;
@@ -826,9 +827,25 @@ void Writer::run() {
     setECSymbols();
     createSymbolAndStringTable();
 
-    if (fileSize > UINT32_MAX)
-      Fatal(ctx) << "image size (" << fileSize << ") "
-                 << "exceeds maximum allowable size (" << UINT32_MAX << ")";
+    if (fileSize > UINT32_MAX) {
+      Err(ctx) << "image size (" << fileSize << ") "
+               << "exceeds maximum allowable size (" << UINT32_MAX << ")";
+      return;
+    }
+
+    if (sizeOfImage > UINT32_MAX) {
+      Err(ctx) << "SizeOfImage (" << sizeOfImage << ") "
+               << "exceeds maximum allowable size (" << UINT32_MAX << ")";
+      return;
+    }
+
+    // The PE format limits image size to 2 GiB, and the Windows loader rejects
+    // images whose SizeOfImage exceeds this limit.
+    constexpr uint64_t maxSizeOfImage = 1ULL << 31;
+    if (sizeOfImage > maxSizeOfImage && ctx.config.warnLargeImage)
+      Warn(ctx) << "SizeOfImage (" << sizeOfImage << ") exceeds 2 GiB ("
+                << maxSizeOfImage
+                << "); image may not run on Windows [largeimage]";
 
     openFile(ctx.config.outputFile);
     if (ctx.config.is64()) {
@@ -2490,7 +2507,7 @@ void Writer::createRuntimePseudoRelocs() {
                << " runtime pseudo relocations";
       const char *symbolName = "_pei386_runtime_relocator";
       Symbol *relocator = symtab.findUnderscore(symbolName);
-      if (!relocator)
+      if (!isa_and_nonnull<Defined>(relocator))
         Err(ctx)
             << "output image has runtime pseudo relocations, but the function "
             << symbolName
@@ -2779,8 +2796,10 @@ void Writer::sortExceptionTable(const ChunkRange &exceptionTable) {
                << " is not a multiple of " << sizeof(T);
   }
 
-  auto compareByBegin = [](const T &a, const T &b) {
-    return a.begin < b.begin;
+  // Use the remaining fields to break ties so the two sort paths lay out
+  // entries with the same begin address identically.
+  auto compare = [](const auto &a, const auto &b) {
+    return a.sortKey() < b.sortKey();
   };
 
   // If the FIXUP stream isn't requested, sort in place to avoid allocating
@@ -2789,7 +2808,7 @@ void Writer::sortExceptionTable(const ChunkRange &exceptionTable) {
   if (!ctx.config.emitFixupStream()) {
     parallelSort(MutableArrayRef<T>(reinterpret_cast<T *>(begin),
                                     reinterpret_cast<T *>(end)),
-                 compareByBegin);
+                 compare);
     return;
   }
 
@@ -2800,16 +2819,16 @@ void Writer::sortExceptionTable(const ChunkRange &exceptionTable) {
   struct IndexedEntry {
     T entry;
     uint32_t oldIndex;
+
+    // Keep the relative order of byte-identical entries for FIXUP remapping.
+    auto sortKey() const { return std::tuple(entry.sortKey(), oldIndex); }
   };
   std::vector<IndexedEntry> sorted;
   sorted.reserve(entries.size());
   for (auto [i, entry] : llvm::enumerate(entries))
     sorted.push_back({entry, static_cast<uint32_t>(i)});
 
-  parallelSort(sorted.begin(), sorted.end(),
-               [&](const IndexedEntry &a, const IndexedEntry &b) {
-                 return compareByBegin(a.entry, b.entry);
-               });
+  parallelSort(sorted, compare);
 
   COFFLinkerContext::PdataSortMap map{exceptionTable.first->getRVA(), sizeof(T),
                                       std::vector<uint32_t>(entries.size())};
@@ -2826,9 +2845,13 @@ void Writer::sortExceptionTables() {
 
   struct EntryX64 {
     ulittle32_t begin, end, unwind;
+
+    auto sortKey() const { return std::tie(begin, end, unwind); }
   };
   struct EntryArm {
     ulittle32_t begin, unwind;
+
+    auto sortKey() const { return std::tie(begin, unwind); }
   };
 
   switch (ctx.config.machine) {
