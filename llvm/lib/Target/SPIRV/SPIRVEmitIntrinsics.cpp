@@ -1725,8 +1725,10 @@ void SPIRVEmitIntrinsicsImpl::deduceOperandElementType(
     bool WouldClobberPtrWithNonPtr = Ty && isPointerTyOrWrapper(Ty) &&
                                      !isPointerTyOrWrapper(KnownElemTy) &&
                                      tracesToPointerAlloca(Op);
+    bool KeepGEPType = isaGEP(Op) && !TM.getSubtargetImpl()->isLogicalSPIRV();
     if (Op->hasUseList() && !WouldClobberPtrWithNonPtr &&
-        (!Ty || AskTy || isUntypedPointerTy(Ty) || isTodoType(Op))) {
+        (!Ty || AskTy || (isUntypedPointerTy(Ty) && !KeepGEPType) ||
+         isTodoType(Op))) {
       Type *PrevElemTy = GR->findDeducedElementType(Op);
       GR->addDeducedElementType(
           Op, normalizeType(KnownElemTy, CanUseAnyVectorRank));
