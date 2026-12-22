@@ -52,13 +52,15 @@ public:
 
     /// General keywords.
     kw_Attr,
+    kw_Block,
+    kw_Constraint,
     kw_erase,
     kw_let,
-    kw_Constraint,
     kw_not,
     kw_Op,
     kw_OpName,
     kw_Pattern,
+    kw_Region,
     kw_replace,
     kw_return,
     kw_rewrite,
@@ -72,6 +74,7 @@ public:
 
     /// Punctuation.
     arrow,
+    caret,
     colon,
     comma,
     dot,

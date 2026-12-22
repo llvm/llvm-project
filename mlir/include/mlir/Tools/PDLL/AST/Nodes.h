@@ -26,6 +26,7 @@ class Decl;
 class Expr;
 class NamedAttributeDecl;
 class OpNameDecl;
+class RegionExpr;
 class VariableDecl;
 
 //===----------------------------------------------------------------------===//
@@ -341,6 +342,69 @@ private:
 };
 
 //===----------------------------------------------------------------------===//
+// TakeRegionStmt
+//===----------------------------------------------------------------------===//
+
+/// This statement represents the `take_region` statement in PDLL. This
+/// statement moves all blocks of a region to the start of another region,
+/// corresponding to `PatternRewriter::inlineRegionBefore(*source, *dest,
+/// dest->begin())`.
+///
+/// Syntax: `take_region <source_region> before <dest_region>;`
+class TakeRegionStmt final : public Node::NodeBase<TakeRegionStmt, Stmt> {
+public:
+  static TakeRegionStmt *create(Context &ctx, SMRange loc, Expr *region,
+                                Expr *destRegion);
+
+  /// Return the region being moved.
+  Expr *getRegion() const { return region; }
+
+  /// Return the destination region.
+  Expr *getDestRegion() const { return destRegion; }
+
+private:
+  TakeRegionStmt(SMRange loc, Expr *region, Expr *destRegion)
+      : Base(loc), region(region), destRegion(destRegion) {}
+
+  /// The region to move.
+  Expr *region;
+
+  /// The region to move the blocks of `region` into.
+  Expr *destRegion;
+};
+
+//===----------------------------------------------------------------------===//
+// MoveBlockStmt
+//===----------------------------------------------------------------------===//
+
+/// This statement represents the `move_block` statement in PDLL. This
+/// statement moves a block before another block, corresponding
+/// to `PatternRewriter::moveBlockBefore`.
+///
+/// Syntax: `move_block <source_block> before <dest_block>;`
+class MoveBlockStmt final : public Node::NodeBase<MoveBlockStmt, Stmt> {
+public:
+  static MoveBlockStmt *create(Context &ctx, SMRange loc, Expr *block,
+                               Expr *destBlock);
+
+  /// Return the block being moved.
+  Expr *getBlock() const { return block; }
+
+  /// Return the destination block to move before.
+  Expr *getDestBlock() const { return destBlock; }
+
+private:
+  MoveBlockStmt(SMRange loc, Expr *block, Expr *destBlock)
+      : Base(loc), block(block), destBlock(destBlock) {}
+
+  /// The block to move.
+  Expr *block;
+
+  /// The destination block to move before.
+  Expr *destBlock;
+};
+
+//===----------------------------------------------------------------------===//
 // Expr
 //===----------------------------------------------------------------------===//
 
@@ -381,6 +445,81 @@ private:
 
   /// The value referenced by this expression.
   StringRef value;
+};
+
+//===----------------------------------------------------------------------===//
+// BlockExpr
+//===----------------------------------------------------------------------===//
+
+/// This expression represents a structural match of an MLIR Block. It contains
+/// block argument variable declarations and operation match expressions that
+/// describe the expected contents of the block. Block arguments enable binding
+/// names to block parameters, e.g. `^(iv: Value): { op<inner>; }`.
+class BlockExpr final
+    : public Node::NodeBase<BlockExpr, Expr>,
+      private llvm::TrailingObjects<BlockExpr, VariableDecl *, Expr *> {
+public:
+  static BlockExpr *create(Context &ctx, SMRange loc,
+                           ArrayRef<VariableDecl *> args,
+                           ArrayRef<Expr *> children,
+                           bool hasExplicitArgs = false);
+
+  /// Return whether an explicit argument list `(...)` was specified (allowing
+  /// `^():` with zero arguments to be distinguished from unconstrained `^:`).
+  bool hasExplicitArgs() const { return explicitArgs; }
+
+  /// Return the variable declared by the block label (e.g. `^bb:`), or nullptr
+  /// if the block is unlabeled.
+  VariableDecl *getLabel() const { return label; }
+
+  /// Set the variable declared by the block label. The label variable uses this
+  /// expression as its initializer, so it is created after the expression.
+  void setLabel(VariableDecl *labelDecl) { label = labelDecl; }
+
+  /// Return the block argument declarations.
+  MutableArrayRef<VariableDecl *> getArgs() {
+    return getTrailingObjects<VariableDecl *>(numArgs);
+  }
+  ArrayRef<VariableDecl *> getArgs() const {
+    return getTrailingObjects<VariableDecl *>(numArgs);
+  }
+
+  /// Return the child operation expressions of this block.
+  MutableArrayRef<Expr *> getChildren() {
+    return getTrailingObjects<Expr *>(numChildren);
+  }
+  ArrayRef<Expr *> getChildren() const {
+    return getTrailingObjects<Expr *>(numChildren);
+  }
+
+  /// Resolve a block child expression through variable aliases to the
+  /// underlying `OperationExpr` or uninitialized `Op`-typed `VariableDecl`,
+  /// returning nullptr if `expr` does not resolve to one.
+  static const Node *resolveChildOp(const Expr *expr);
+
+private:
+  BlockExpr(Context &ctx, SMRange loc, unsigned numArgs, unsigned numChildren,
+            bool explicitArgs)
+      : Base(loc, BlockType::get(ctx)), numArgs(numArgs),
+        numChildren(numChildren), explicitArgs(explicitArgs) {}
+
+  /// The variable declared by the block label, if any.
+  VariableDecl *label = nullptr;
+
+  /// The number of block arguments.
+  unsigned numArgs;
+
+  /// The number of children (operation match expressions) in this block.
+  unsigned numChildren;
+
+  /// Whether an explicit argument list `(...)` was written on this block.
+  bool explicitArgs;
+
+  /// TrailingObject utilities.
+  friend class llvm::TrailingObjects<BlockExpr, VariableDecl *, Expr *>;
+  size_t numTrailingObjects(OverloadToken<VariableDecl *>) const {
+    return numArgs;
+  }
 };
 
 //===----------------------------------------------------------------------===//
@@ -508,15 +647,16 @@ public:
 /// within a rewrite.
 class OperationExpr final
     : public Node::NodeBase<OperationExpr, Expr>,
-      private llvm::TrailingObjects<OperationExpr, Expr *,
-                                    NamedAttributeDecl *> {
+      private llvm::TrailingObjects<OperationExpr, Expr *, NamedAttributeDecl *,
+                                    RegionExpr *> {
 public:
   static OperationExpr *create(Context &ctx, SMRange loc,
                                const ods::Operation *odsOp,
                                const OpNameDecl *nameDecl,
                                ArrayRef<Expr *> operands,
                                ArrayRef<Expr *> resultTypes,
-                               ArrayRef<NamedAttributeDecl *> attributes);
+                               ArrayRef<NamedAttributeDecl *> attributes,
+                               ArrayRef<RegionExpr *> regions = {});
 
   /// Return the name of the operation, or std::nullopt if there isn't one.
   std::optional<StringRef> getName() const;
@@ -544,6 +684,14 @@ public:
     return const_cast<OperationExpr *>(this)->getResultTypes();
   }
 
+  /// Return the region expressions of this operation.
+  MutableArrayRef<RegionExpr *> getRegions() {
+    return getTrailingObjects<RegionExpr *>(numRegions);
+  }
+  ArrayRef<RegionExpr *> getRegions() const {
+    return getTrailingObjects<RegionExpr *>(numRegions);
+  }
+
   /// Return the attributes of this operation.
   MutableArrayRef<NamedAttributeDecl *> getAttributes() {
     return getTrailingObjects<NamedAttributeDecl *>(numAttributes);
@@ -555,24 +703,29 @@ public:
 private:
   OperationExpr(SMRange loc, Type type, const OpNameDecl *nameDecl,
                 unsigned numOperands, unsigned numResultTypes,
-                unsigned numAttributes, SMRange nameLoc)
+                unsigned numAttributes, unsigned numRegions, SMRange nameLoc)
       : Base(loc, type), nameDecl(nameDecl), numOperands(numOperands),
         numResultTypes(numResultTypes), numAttributes(numAttributes),
-        nameLoc(nameLoc) {}
+        numRegions(numRegions), nameLoc(nameLoc) {}
 
   /// The name decl of this expression.
   const OpNameDecl *nameDecl;
 
-  /// The number of operands, result types, and attributes of the operation.
-  unsigned numOperands, numResultTypes, numAttributes;
+  /// The number of operands, result types, attributes, and regions of the
+  /// operation.
+  unsigned numOperands, numResultTypes, numAttributes, numRegions;
 
   /// The location of the operation name in the expression if it has a name.
   SMRange nameLoc;
 
   /// TrailingObject utilities.
-  friend llvm::TrailingObjects<OperationExpr, Expr *, NamedAttributeDecl *>;
+  friend llvm::TrailingObjects<OperationExpr, Expr *, NamedAttributeDecl *,
+                               RegionExpr *>;
   size_t numTrailingObjects(OverloadToken<Expr *>) const {
     return numOperands + numResultTypes;
+  }
+  size_t numTrailingObjects(OverloadToken<NamedAttributeDecl *>) const {
+    return numAttributes;
   }
 };
 
@@ -608,6 +761,53 @@ private:
 
   /// TrailingObject utilities.
   friend class llvm::TrailingObjects<RangeExpr, Expr *>;
+};
+
+//===----------------------------------------------------------------------===//
+// RegionExpr
+//===----------------------------------------------------------------------===//
+
+/// This expression represents an MLIR Region attached to an operation
+/// expression. In a match, it contains the block expressions that describe the
+/// expected contents of the region: an empty list means an empty region, and
+/// an unconstrained region (written `_`) places no constraint at all. In a
+/// rewrite, it describes an empty region created on a new operation.
+class RegionExpr final
+    : public Node::NodeBase<RegionExpr, Expr>,
+      private llvm::TrailingObjects<RegionExpr, BlockExpr *> {
+public:
+  static RegionExpr *create(Context &ctx, SMRange loc,
+                            ArrayRef<BlockExpr *> blocks,
+                            bool isUnconstrained = false);
+
+  /// Return the block expressions of this region.
+  MutableArrayRef<BlockExpr *> getBlocks() {
+    return getTrailingObjects(numBlocks);
+  }
+  ArrayRef<BlockExpr *> getBlocks() const {
+    return getTrailingObjects(numBlocks);
+  }
+
+  /// Return whether this is the unconstrained region placeholder `_`.
+  bool isUnconstrained() const { return unconstrained; }
+
+  /// Return whether this region was written as `{}`.
+  bool isEmpty() const { return !unconstrained && numBlocks == 0; }
+
+private:
+  RegionExpr(Context &ctx, SMRange loc, unsigned numBlocks,
+             bool isUnconstrained)
+      : Base(loc, RegionType::get(ctx)), numBlocks(numBlocks),
+        unconstrained(isUnconstrained) {}
+
+  /// The number of block expressions in this region.
+  unsigned numBlocks;
+
+  /// Whether this is the unconstrained region placeholder `_`.
+  bool unconstrained;
+
+  /// TrailingObject utilities.
+  friend class llvm::TrailingObjects<RegionExpr, BlockExpr *>;
 };
 
 //===----------------------------------------------------------------------===//
@@ -788,6 +988,36 @@ protected:
 
   /// The operation name of this constraint.
   const OpNameDecl *nameDecl;
+};
+
+//===----------------------------------------------------------------------===//
+// BlockConstraintDecl
+//===----------------------------------------------------------------------===//
+
+/// The class represents a Block constraint, and constrains a variable to be a
+/// Block.
+class BlockConstraintDecl
+    : public Node::NodeBase<BlockConstraintDecl, CoreConstraintDecl> {
+public:
+  static BlockConstraintDecl *create(Context &ctx, SMRange loc);
+
+protected:
+  using Base::Base;
+};
+
+//===----------------------------------------------------------------------===//
+// RegionConstraintDecl
+//===----------------------------------------------------------------------===//
+
+/// The class represents a Region constraint, and constrains a variable to be a
+/// Region.
+class RegionConstraintDecl
+    : public Node::NodeBase<RegionConstraintDecl, CoreConstraintDecl> {
+public:
+  static RegionConstraintDecl *create(Context &ctx, SMRange loc);
+
+protected:
+  using Base::Base;
 };
 
 //===----------------------------------------------------------------------===//
@@ -1331,14 +1561,14 @@ inline bool ConstraintDecl::classof(const Node *node) {
 }
 
 inline bool CoreConstraintDecl::classof(const Node *node) {
-  return isa<AttrConstraintDecl, OpConstraintDecl, TypeConstraintDecl,
-             TypeRangeConstraintDecl, ValueConstraintDecl,
-             ValueRangeConstraintDecl>(node);
+  return isa<AttrConstraintDecl, BlockConstraintDecl, OpConstraintDecl,
+             RegionConstraintDecl, TypeConstraintDecl, TypeRangeConstraintDecl,
+             ValueConstraintDecl, ValueRangeConstraintDecl>(node);
 }
 
 inline bool Expr::classof(const Node *node) {
-  return isa<AttributeExpr, CallExpr, DeclRefExpr, MemberAccessExpr,
-             OperationExpr, RangeExpr, TupleExpr, TypeExpr>(node);
+  return isa<AttributeExpr, BlockExpr, CallExpr, DeclRefExpr, MemberAccessExpr,
+             OperationExpr, RangeExpr, RegionExpr, TupleExpr, TypeExpr>(node);
 }
 
 inline bool OpRewriteStmt::classof(const Node *node) {
@@ -1346,7 +1576,8 @@ inline bool OpRewriteStmt::classof(const Node *node) {
 }
 
 inline bool Stmt::classof(const Node *node) {
-  return isa<CompoundStmt, LetStmt, OpRewriteStmt, Expr>(node);
+  return isa<CompoundStmt, LetStmt, MoveBlockStmt, OpRewriteStmt, ReturnStmt,
+             TakeRegionStmt, Expr>(node);
 }
 
 } // namespace ast

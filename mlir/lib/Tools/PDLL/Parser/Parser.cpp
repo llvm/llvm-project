@@ -55,7 +55,8 @@ public:
         typeTy(ast::TypeType::get(ctx)), valueTy(ast::ValueType::get(ctx)),
         typeRangeTy(ast::TypeRangeType::get(ctx)),
         valueRangeTy(ast::ValueRangeType::get(ctx)),
-        attrTy(ast::AttributeType::get(ctx)),
+        attrTy(ast::AttributeType::get(ctx)), blockTy(ast::BlockType::get(ctx)),
+        regionTy(ast::RegionType::get(ctx)),
         codeCompleteContext(codeCompleteContext) {}
 
   /// Try to parse a new module. Returns nullptr in the case of failure.
@@ -211,8 +212,9 @@ private:
   parseNamedAttributeDecl(std::optional<StringRef> parentOpName);
 
   /// Parse an argument variable as part of the signature of a
-  /// UserConstraintDecl or UserRewriteDecl.
-  FailureOr<ast::VariableDecl *> parseArgumentDecl();
+  /// UserConstraintDecl or UserRewriteDecl, or as a BlockExpr argument when
+  /// `isBlockArg` is set. Block arguments allow inline type constraints.
+  FailureOr<ast::VariableDecl *> parseArgumentDecl(bool isBlockArg = false);
 
   /// Parse a result variable as part of the signature of a UserConstraintDecl
   /// or UserRewriteDecl.
@@ -320,9 +322,11 @@ private:
                   bool allowInlineTypeConstraints);
 
   /// Try to parse the constraint for a UserConstraintDecl/UserRewriteDecl
-  /// argument or result variable. The constraints for these variables do not
-  /// allow inline type constraints, and only permit a single constraint.
-  FailureOr<ast::ConstraintRef> parseArgOrResultConstraint();
+  /// argument or result variable, or a block argument. The constraints for
+  /// these variables only permit a single constraint, and only block arguments
+  /// allow inline type constraints.
+  FailureOr<ast::ConstraintRef>
+  parseArgOrResultConstraint(bool allowInlineTypeConstraints = false);
 
   //===--------------------------------------------------------------------===//
   // Exprs
@@ -331,6 +335,9 @@ private:
 
   /// Identifier expressions.
   FailureOr<ast::Expr *> parseAttributeExpr();
+  LogicalResult parseBlockBody(SmallVectorImpl<ast::Expr *> &children);
+  FailureOr<ast::BlockExpr *> parseBlockExpr();
+  FailureOr<ast::Expr *> parseCaretExpr();
   FailureOr<ast::Expr *> parseCallExpr(ast::Expr *parentExpr,
                                        bool isNegated = false);
   FailureOr<ast::Expr *> parseDeclRefExpr(StringRef name, SMRange loc);
@@ -344,6 +351,7 @@ private:
   FailureOr<ast::Expr *>
   parseOperationExpr(OpResultTypeContext inputResultTypeContext =
                          OpResultTypeContext::Explicit);
+  FailureOr<ast::RegionExpr *> parseRegionExpr();
   FailureOr<ast::Expr *> parseTupleExpr();
   FailureOr<ast::Expr *> parseTypeExpr();
   FailureOr<ast::Expr *> parseUnderscoreExpr();
@@ -355,9 +363,22 @@ private:
   FailureOr<ast::CompoundStmt *> parseCompoundStmt();
   FailureOr<ast::EraseStmt *> parseEraseStmt();
   FailureOr<ast::LetStmt *> parseLetStmt();
+  FailureOr<ast::MoveBlockStmt *> parseMoveBlockStmt();
   FailureOr<ast::ReplaceStmt *> parseReplaceStmt();
   FailureOr<ast::ReturnStmt *> parseReturnStmt();
   FailureOr<ast::RewriteStmt *> parseRewriteStmt();
+  FailureOr<ast::TakeRegionStmt *> parseTakeRegionStmt();
+
+  /// Parse the `<source> before <dest>` operands of a `take_region` or
+  /// `move_block` statement, starting at the statement keyword.
+  FailureOr<std::pair<ast::Expr *, ast::Expr *>>
+  parseMoveStmtOperands(StringRef stmtKeyword, StringRef srcName);
+
+  /// Return whether the current token starts a contextual keyword statement,
+  /// i.e. it is an identifier with the given spelling that is followed by the
+  /// start of an expression instead of the continuation of an expression
+  /// using the identifier as a variable or callable.
+  bool isContextualStmtKeyword(StringRef keyword);
 
   //===--------------------------------------------------------------------===//
   // Creation+Analysis
@@ -395,11 +416,18 @@ private:
   createVariableDecl(StringRef name, SMRange loc, ast::Expr *initializer,
                      ArrayRef<ast::ConstraintRef> constraints);
 
+  /// Validate that a variable with the given type can be declared with or
+  /// without an initializer.
+  LogicalResult validateVariableType(SMRange loc, ast::Type type,
+                                     bool hasInitializer);
+
   /// Create a variable for an argument or result defined as part of the
-  /// signature of a UserConstraintDecl/UserRewriteDecl.
+  /// signature of a UserConstraintDecl/UserRewriteDecl, or for a block
+  /// argument (when `isCallableArg` is false).
   FailureOr<ast::VariableDecl *>
   createArgOrResultVariableDecl(StringRef name, SMRange loc,
-                                const ast::ConstraintRef &constraint);
+                                const ast::ConstraintRef &constraint,
+                                bool isCallableArg = true);
 
   /// Validate the constraints used to constraint a variable decl.
   /// `inferredType` is the type of the variable inferred by the constraints
@@ -441,7 +469,8 @@ private:
                       OpResultTypeContext resultTypeContext,
                       SmallVectorImpl<ast::Expr *> &operands,
                       MutableArrayRef<ast::NamedAttributeDecl *> attributes,
-                      SmallVectorImpl<ast::Expr *> &results);
+                      SmallVectorImpl<ast::Expr *> &results,
+                      ArrayRef<ast::RegionExpr *> regions = {});
   LogicalResult
   validateOperationOperands(SMRange loc, std::optional<StringRef> name,
                             const ods::Operation *odsOp,
@@ -465,12 +494,35 @@ private:
   // Stmts
 
   FailureOr<ast::EraseStmt *> createEraseStmt(SMRange loc, ast::Expr *rootOp);
+  FailureOr<ast::MoveBlockStmt *>
+  createMoveBlockStmt(SMRange loc, ast::Expr *block, ast::Expr *destBlock);
   FailureOr<ast::ReplaceStmt *>
   createReplaceStmt(SMRange loc, ast::Expr *rootOp,
                     MutableArrayRef<ast::Expr *> replValues);
   FailureOr<ast::RewriteStmt *>
   createRewriteStmt(SMRange loc, ast::Expr *rootOp,
                     ast::CompoundStmt *rewriteBody);
+  FailureOr<ast::TakeRegionStmt *>
+  createTakeRegionStmt(SMRange loc, ast::Expr *region, ast::Expr *destRegion);
+
+  /// Validate an operand of a `take_region` statement, or of a `move_block`
+  /// statement if `allowBlock` is set (which permits `Block` operands).
+  /// `isSource` signals the source operand of the statement.
+  LogicalResult validateMoveStmtOperand(ast::Expr *expr, bool allowBlock,
+                                        bool isSource);
+
+  //===--------------------------------------------------------------------===//
+  // Regions
+
+  /// Return the node that defines the operation referenced by `expr` when it
+  /// is used as a block child: either an OperationExpr, or a VariableDecl
+  /// without an initializer (e.g. `name: Op<...>`). Returns nullptr if `expr`
+  /// doesn't refer to an operation defined in the current pattern.
+  const ast::Node *resolveBlockChildOp(const ast::Expr *expr);
+
+  /// Check that the operands, attributes, and result types of `opExpr` don't
+  /// depend on an operation nested within its own regions.
+  LogicalResult validateRegionDependencies(const ast::OperationExpr *opExpr);
 
   //===--------------------------------------------------------------------===//
   // Code Completion
@@ -581,9 +633,28 @@ private:
   ast::Type typeTy, valueTy;
   ast::RangeType typeRangeTy, valueRangeTy;
   ast::Type attrTy;
+  ast::Type blockTy, regionTy;
 
   /// A counter used when naming anonymous constraints and rewrites.
   unsigned anonymousDeclNameCounter = 0;
+
+  /// The argument and result variables of user constraints and rewrites. These
+  /// may not be used as block children, as their values come from the caller.
+  DenseSet<const ast::VariableDecl *> callableArgDecls;
+
+  /// The block argument and block label variables. These are visible within
+  /// the whole pattern, which is noted when one of their names is redefined.
+  DenseSet<const ast::Decl *> blockNameDecls;
+
+  /// Set while defining block argument and block label variables.
+  bool definingBlockName = false;
+
+  /// The operations used as block children, mapped to the location of that
+  /// use. See `resolveBlockChildOp`.
+  DenseMap<const ast::Node *, SMRange> blockChildOps;
+
+  /// The operation expressions created within a rewrite.
+  DenseSet<const ast::OperationExpr *> rewriteCreatedOps;
 
   /// The optional code completion context.
   CodeCompleteContext *codeCompleteContext;
@@ -1232,24 +1303,34 @@ FailureOr<ast::CompoundStmt *> Parser::parseLambdaBody(
   return ast::CompoundStmt::create(ctx, bodyLoc, *singleStatement);
 }
 
-FailureOr<ast::VariableDecl *> Parser::parseArgumentDecl() {
+FailureOr<ast::VariableDecl *> Parser::parseArgumentDecl(bool isBlockArg) {
   // Ensure that the argument is named.
-  if (curToken.isNot(Token::identifier) && !curToken.isDependentKeyword())
-    return emitError("expected identifier argument name");
+  if (curToken.isNot(Token::identifier) && !curToken.isDependentKeyword()) {
+    return emitError(isBlockArg ? "expected identifier for block argument name"
+                                : "expected identifier argument name");
+  }
 
   // Parse the argument similarly to a normal variable.
   StringRef name = curToken.getSpelling();
   SMRange nameLoc = curToken.getLoc();
   consumeToken();
 
-  if (failed(
-          parseToken(Token::colon, "expected `:` before argument constraint")))
+  if (failed(parseToken(Token::colon,
+                        isBlockArg
+                            ? "expected `:` before block argument constraint"
+                            : "expected `:` before argument constraint")))
     return failure();
 
-  FailureOr<ast::ConstraintRef> cst = parseArgOrResultConstraint();
+  FailureOr<ast::ConstraintRef> cst =
+      parseArgOrResultConstraint(/*allowInlineTypeConstraints=*/isBlockArg);
   if (failed(cst))
     return failure();
 
+  if (isBlockArg) {
+    llvm::SaveAndRestore saveDefiningBlockName(definingBlockName, true);
+    return createArgOrResultVariableDecl(name, nameLoc, *cst,
+                                         /*isCallableArg=*/false);
+  }
   return createArgOrResultVariableDecl(name, nameLoc, *cst);
 }
 
@@ -1384,7 +1465,8 @@ FailureOr<ast::UserRewriteDecl *> Parser::parseUserPDLLRewriteDecl(
   if (curToken.is(Token::equal_arrow)) {
     FailureOr<ast::CompoundStmt *> bodyResult = parseLambdaBody(
         [&](ast::Stmt *&statement) -> LogicalResult {
-          if (isa<ast::OpRewriteStmt>(statement))
+          if (isa<ast::OpRewriteStmt, ast::TakeRegionStmt, ast::MoveBlockStmt>(
+                  statement))
             return success();
 
           ast::Expr *statementExpr = dyn_cast<ast::Expr>(statement);
@@ -1392,8 +1474,8 @@ FailureOr<ast::UserRewriteDecl *> Parser::parseUserPDLLRewriteDecl(
             return emitError(
                 statement->getLoc(),
                 "expected `Rewrite` lambda body to contain a single expression "
-                "or an operation rewrite statement; such as `erase`, "
-                "`replace`, or `rewrite`");
+                "or a rewrite statement, such as `erase`, `replace`, "
+                "`rewrite`, `take_region`, or `move_block`");
           }
           statement =
               ast::ReturnStmt::create(ctx, statement->getLoc(), statementExpr);
@@ -1730,12 +1812,18 @@ FailureOr<ast::Expr *> Parser::parseTypeConstraintExpr() {
 
 LogicalResult Parser::checkDefineNamedDecl(const ast::Name &name) {
   assert(curDeclScope && "defining decl outside of a decl scope");
-  if (ast::Decl *lastDecl = curDeclScope->lookup(name.getName())) {
-    return emitErrorAndNote(
-        name.getLoc(), "`" + name.getName() + "` has already been defined",
-        lastDecl->getName()->getLoc(), "see previous definition here");
+  ast::Decl *lastDecl = curDeclScope->lookup(name.getName());
+  if (!lastDecl)
+    return success();
+  ast::InFlightDiagnostic diag = ctx.getDiagEngine().emitError(
+      name.getLoc(), "`" + name.getName() + "` has already been defined");
+  diag->attachNote("see previous definition here",
+                   lastDecl->getName()->getLoc());
+  if (definingBlockName || blockNameDecls.contains(lastDecl)) {
+    diag->attachNote("block argument names and block labels are visible in "
+                     "the whole pattern, and must be unique within it");
   }
-  return success();
+  return failure();
 }
 
 FailureOr<ast::VariableDecl *>
@@ -1826,6 +1914,9 @@ Parser::parseConstraint(std::optional<SMRange> &typeConstraint,
     return ast::ConstraintRef(
         ast::AttrConstraintDecl::create(ctx, loc, typeExpr), loc);
   }
+  case Token::kw_Block:
+    consumeToken(Token::kw_Block);
+    return ast::ConstraintRef(ast::BlockConstraintDecl::create(ctx, loc), loc);
   case Token::kw_Op: {
     consumeToken(Token::kw_Op);
 
@@ -1839,6 +1930,9 @@ Parser::parseConstraint(std::optional<SMRange> &typeConstraint,
     return ast::ConstraintRef(ast::OpConstraintDecl::create(ctx, loc, *opName),
                               loc);
   }
+  case Token::kw_Region:
+    consumeToken(Token::kw_Region);
+    return ast::ConstraintRef(ast::RegionConstraintDecl::create(ctx, loc), loc);
   case Token::kw_Type:
     consumeToken(Token::kw_Type);
     return ast::ConstraintRef(ast::TypeConstraintDecl::create(ctx, loc), loc);
@@ -1911,10 +2005,11 @@ Parser::parseConstraint(std::optional<SMRange> &typeConstraint,
   return emitError(loc, "expected identifier constraint");
 }
 
-FailureOr<ast::ConstraintRef> Parser::parseArgOrResultConstraint() {
+FailureOr<ast::ConstraintRef>
+Parser::parseArgOrResultConstraint(bool allowInlineTypeConstraints) {
   std::optional<SMRange> typeConstraint;
   return parseConstraint(typeConstraint, /*existingConstraints=*/{},
-                         /*allowInlineTypeConstraints=*/false);
+                         allowInlineTypeConstraints);
 }
 
 //===----------------------------------------------------------------------===//
@@ -1951,6 +2046,9 @@ FailureOr<ast::Expr *> Parser::parseExpr() {
     break;
   case Token::l_paren:
     lhsExpr = parseTupleExpr();
+    break;
+  case Token::caret:
+    lhsExpr = parseCaretExpr();
     break;
   default:
     return emitError("expected expression");
@@ -1996,6 +2094,143 @@ FailureOr<ast::Expr *> Parser::parseAttributeExpr() {
           parseToken(Token::greater, "expected `>` after attribute literal")))
     return failure();
   return ast::AttributeExpr::create(ctx, loc, attrExpr);
+}
+
+LogicalResult Parser::parseBlockBody(SmallVectorImpl<ast::Expr *> &children) {
+  while (curToken.isNot(Token::r_brace)) {
+    if (curToken.is(Token::eof))
+      return emitError("expected `}` to close block body");
+    FailureOr<ast::Expr *> child = parseExpr();
+    if (failed(child))
+      return failure();
+    if (!isa<ast::OperationType>((*child)->getType())) {
+      return emitError(
+          (*child)->getLoc(),
+          llvm::formatv("expected `Op` expression within block body, but got "
+                        "`{0}`",
+                        (*child)->getType()));
+    }
+
+    // Check that the child refers to an operation defined in this pattern,
+    // which can be nested in this block.
+    const ast::Node *childOp = resolveBlockChildOp(*child);
+    if (!childOp) {
+      return emitError((*child)->getLoc(),
+                       "expected an operation expression, or a variable bound "
+                       "to one in this pattern, within block body");
+    }
+    auto [it, inserted] =
+        blockChildOps.try_emplace(childOp, (*child)->getLoc());
+    if (!inserted) {
+      return emitErrorAndNote((*child)->getLoc(),
+                              "operation is already nested in a block",
+                              it->second, "see previous use here");
+    }
+    children.push_back(*child);
+
+    if (failed(parseToken(Token::semicolon,
+                          "expected `;` after block body statement")))
+      return failure();
+  }
+  return success();
+}
+
+FailureOr<ast::BlockExpr *> Parser::parseBlockExpr() {
+  SMRange loc = curToken.getLoc();
+  if (failed(
+          parseToken(Token::caret, "expected `^` to start block definition")))
+    return failure();
+
+  StringRef label;
+  SMRange labelLoc;
+  if (curToken.is(Token::identifier) || curToken.isDependentKeyword()) {
+    label = curToken.getSpelling();
+    labelLoc = curToken.getLoc();
+    consumeToken();
+  }
+
+  // Parse the optional block argument list, see `BlockExpr`:
+  //   no list           -> any number of arguments
+  //   `()`              -> exactly zero arguments
+  //   `(a: Value, ...)` -> exactly those arguments, or at least those before a
+  //                        trailing `ValueRange`
+  SmallVector<ast::VariableDecl *> args;
+  bool hasExplicitArgs = consumeIf(Token::l_paren);
+  if (hasExplicitArgs && !consumeIf(Token::r_paren)) {
+    do {
+      FailureOr<ast::VariableDecl *> argDecl =
+          parseArgumentDecl(/*isBlockArg=*/true);
+      if (failed(argDecl))
+        return failure();
+      blockNameDecls.insert(*argDecl);
+      ast::Type argType = (*argDecl)->getType();
+      if (argType != valueTy && argType != valueRangeTy) {
+        return emitError(
+            (*argDecl)->getLoc(),
+            llvm::formatv("expected `Value` or `ValueRange` constraint for "
+                          "block argument, but got `{0}`",
+                          argType));
+      }
+      if (!args.empty() && isa<ast::ValueRangeType>(args.back()->getType())) {
+        return emitError(args.back()->getLoc(),
+                         "variadic block argument (ValueRange) must be the "
+                         "last argument in the block argument list");
+      }
+      args.push_back(*argDecl);
+    } while (consumeIf(Token::comma));
+
+    if (failed(parseToken(Token::r_paren,
+                          "expected `)` after block argument list")))
+      return failure();
+  }
+
+  if (failed(parseToken(Token::colon, "expected `:` after block header")) ||
+      failed(parseToken(Token::l_brace, "expected `{` to start block body")))
+    return failure();
+
+  SmallVector<ast::Expr *> children;
+  if (failed(parseBlockBody(children)))
+    return failure();
+
+  loc.End = curToken.getEndLoc();
+  consumeToken(Token::r_brace);
+
+  ast::BlockExpr *blockExpr =
+      ast::BlockExpr::create(ctx, loc, args, children, hasExplicitArgs);
+
+  // Define the block label, if present.
+  if (!label.empty()) {
+    llvm::SaveAndRestore saveDefiningBlockName(definingBlockName, true);
+    FailureOr<ast::VariableDecl *> labelDecl =
+        defineVariableDecl(label, labelLoc, blockTy, blockExpr, {});
+    if (failed(labelDecl))
+      return failure();
+    blockNameDecls.insert(*labelDecl);
+    blockExpr->setLabel(*labelDecl);
+  }
+  return blockExpr;
+}
+
+FailureOr<ast::Expr *> Parser::parseCaretExpr() {
+  consumeToken(Token::caret);
+
+  if (curToken.isNot(Token::identifier) && !curToken.isDependentKeyword())
+    return emitError("expected identifier after `^`");
+
+  StringRef name = curToken.getSpelling();
+  SMRange nameLoc = curToken.getLoc();
+  consumeToken();
+
+  FailureOr<ast::Expr *> ref = parseDeclRefExpr(name, nameLoc);
+  if (failed(ref))
+    return failure();
+  if ((*ref)->getType() != blockTy) {
+    return emitError(
+        nameLoc,
+        llvm::formatv("expected `Block` expression for `^{0}`, but got `{1}`",
+                      name, (*ref)->getType()));
+  }
+  return ref;
 }
 
 FailureOr<ast::Expr *> Parser::parseCallExpr(ast::Expr *parentExpr,
@@ -2219,20 +2454,72 @@ Parser::parseOperationExpr(OpResultTypeContext inputResultTypeContext) {
       return failure();
   }
 
-  // Check for the optional list of attributes.
+  // Check for the optional list of attributes. A `{` here may also start a
+  // region: it starts an attribute dictionary only if it is followed by a name
+  // and then `=`, `,` or `}`. Anything else, such as `{}`, `{ name; }`,
+  // `{ op<...>; }` or `{ ^bb: ... }`, starts a region.
   SmallVector<ast::NamedAttributeDecl *> attributes;
-  if (consumeIf(Token::l_brace)) {
-    do {
-      FailureOr<ast::NamedAttributeDecl *> decl =
-          parseNamedAttributeDecl(opName);
-      if (failed(decl))
-        return failure();
-      attributes.emplace_back(*decl);
-    } while (consumeIf(Token::comma));
+  if (curToken.is(Token::l_brace)) {
+    SMRange braceLoc = curToken.getLoc();
+    consumeToken(Token::l_brace);
 
-    if (failed(parseToken(Token::r_brace,
-                          "expected `}` after operation attribute list")))
+    if (curToken.is(Token::code_complete)) {
+      if (opName)
+        codeCompleteContext->codeCompleteOperationAttributeName(*opName);
       return failure();
+    }
+    bool isAttrDict = false;
+    if (curToken.is(Token::identifier) || curToken.isKeyword() ||
+        curToken.isString()) {
+      SMRange nameLoc = curToken.getLoc();
+      consumeToken();
+      isAttrDict = curToken.isAny(Token::equal, Token::comma, Token::r_brace);
+      resetToken(nameLoc);
+    }
+
+    if (isAttrDict) {
+      do {
+        bool isIdentifierName =
+            curToken.is(Token::identifier) || curToken.isDependentKeyword();
+        FailureOr<ast::NamedAttributeDecl *> decl =
+            parseNamedAttributeDecl(opName);
+        if (failed(decl))
+          return failure();
+
+        // A unit attribute that is named like an `Op` variable was likely
+        // meant to match that operation in a region.
+        const ast::Name &attrName = (*decl)->getName();
+        auto *varDecl =
+            curDeclScope->lookup<ast::VariableDecl>(attrName.getName());
+        bool isUnitAttr =
+            (*decl)->getValue()->getLoc().Start == attrName.getLoc().Start;
+        if (isIdentifierName && isUnitAttr && varDecl &&
+            isa<ast::OperationType>(varDecl->getType())) {
+          ast::InFlightDiagnostic diag = ctx.getDiagEngine().emitError(
+              attrName.getLoc(),
+              llvm::formatv("`{0}` is parsed as a unit attribute, but it names "
+                            "an `Op` variable",
+                            attrName.getName()));
+          diag->attachNote(
+              llvm::formatv("write `{{ {0}; }` to match the "
+                            "operation in a region, or `{{{0} = "
+                            "attr<\"unit\">}` for a unit attribute",
+                            attrName.getName()),
+              attrName.getLoc());
+          diag->attachNote("see the variable definition here",
+                           varDecl->getLoc());
+          return failure();
+        }
+        attributes.emplace_back(*decl);
+      } while (consumeIf(Token::comma));
+
+      if (failed(parseToken(Token::r_brace,
+                            "expected `}` after operation attribute list")))
+        return failure();
+    } else {
+      // Not an attribute dictionary, reset to the `{` to parse the regions.
+      resetToken(braceLoc);
+    }
   }
 
   // Handle the result types of the operation.
@@ -2284,8 +2571,72 @@ Parser::parseOperationExpr(OpResultTypeContext inputResultTypeContext) {
     resultTypeContext = OpResultTypeContext::Interface;
   }
 
+  // Parse the optional list of regions, each either `{ ... }` or `_`.
+  SmallVector<ast::RegionExpr *> regions;
+  while (curToken.isAny(Token::l_brace, Token::underscore)) {
+    FailureOr<ast::RegionExpr *> region = parseRegionExpr();
+    if (failed(region))
+      return failure();
+    regions.push_back(*region);
+  }
+  if (!regions.empty() && curToken.is(Token::arrow)) {
+    return emitError("operation result types must be specified before its "
+                     "regions");
+  }
+
   return createOperationExpr(loc, *opNameDecl, resultTypeContext, operands,
-                             attributes, resultTypes);
+                             attributes, resultTypes, regions);
+}
+
+FailureOr<ast::RegionExpr *> Parser::parseRegionExpr() {
+  SMRange loc = curToken.getLoc();
+
+  // `_` is an unconstrained region placeholder.
+  if (consumeIf(Token::underscore)) {
+    if (parserContext == ParserContext::Rewrite) {
+      return emitError(loc, "unconstrained region `_` is not permitted within "
+                            "a rewrite");
+    }
+    return ast::RegionExpr::create(ctx, loc, /*blocks=*/{},
+                                   /*isUnconstrained=*/true);
+  }
+  consumeToken(Token::l_brace);
+
+  // A region contains either explicit blocks, each starting with `^`, or
+  // statements that form the shorthand for the entry block. `{}` is an empty
+  // region.
+  SmallVector<ast::BlockExpr *> blocks;
+  if (parserContext == ParserContext::Rewrite) {
+    if (curToken.isNot(Token::r_brace)) {
+      return emitError("regions of operations created within a rewrite must "
+                       "be empty");
+    }
+  } else if (curToken.is(Token::caret)) {
+    while (curToken.isNot(Token::r_brace)) {
+      if (curToken.is(Token::eof))
+        return emitError("expected `}` to close region expression body");
+      if (curToken.isNot(Token::caret)) {
+        return emitError("expected `^` to start block definition, explicit "
+                         "blocks and shorthand statements can't be mixed in "
+                         "a region");
+      }
+      FailureOr<ast::BlockExpr *> block = parseBlockExpr();
+      if (failed(block))
+        return failure();
+      blocks.push_back(*block);
+    }
+  } else if (curToken.isNot(Token::r_brace)) {
+    SmallVector<ast::Expr *> children;
+    if (failed(parseBlockBody(children)))
+      return failure();
+    blocks.push_back(ast::BlockExpr::create(ctx, loc, /*args=*/{}, children,
+                                            /*hasExplicitArgs=*/false));
+  }
+
+  loc.End = curToken.getEndLoc();
+  consumeToken(Token::r_brace);
+
+  return ast::RegionExpr::create(ctx, loc, blocks);
 }
 
 FailureOr<ast::Expr *> Parser::parseTupleExpr() {
@@ -2405,7 +2756,13 @@ FailureOr<ast::Stmt *> Parser::parseStmt(bool expectTerminalSemicolon) {
     stmt = parseRewriteStmt();
     break;
   default:
-    stmt = parseExpr();
+    // `take_region` and `move_block` are contextual keywords.
+    if (isContextualStmtKeyword("take_region"))
+      stmt = parseTakeRegionStmt();
+    else if (isContextualStmtKeyword("move_block"))
+      stmt = parseMoveBlockStmt();
+    else
+      stmt = parseExpr();
     break;
   }
   if (failed(stmt) ||
@@ -2612,6 +2969,66 @@ FailureOr<ast::RewriteStmt *> Parser::parseRewriteStmt() {
   return createRewriteStmt(loc, *rootOp, *rewriteBody);
 }
 
+bool Parser::isContextualStmtKeyword(StringRef keyword) {
+  if (curToken.isNot(Token::identifier) || curToken.getSpelling() != keyword)
+    return false;
+
+  // The keyword is followed by the source operand, which starts with an
+  // identifier, a keyword (e.g. `op`), `_`, or `^`. Anything else, e.g. `(`,
+  // `.`, `:` or `;`, continues an expression that uses the keyword as a name.
+  SMRange keywordLoc = curToken.getLoc();
+  consumeToken();
+  bool isKeyword =
+      curToken.isAny(Token::identifier, Token::caret, Token::underscore) ||
+      curToken.isKeyword();
+  resetToken(keywordLoc);
+  return isKeyword;
+}
+
+FailureOr<std::pair<ast::Expr *, ast::Expr *>>
+Parser::parseMoveStmtOperands(StringRef stmtKeyword, StringRef srcName) {
+  if (parserContext == ParserContext::Constraint)
+    return emitError(
+        llvm::formatv("`{0}` cannot be used within a Constraint", stmtKeyword));
+  if (parserContext != ParserContext::Rewrite)
+    return emitError(
+        llvm::formatv("`{0}` can only be used within a rewrite", stmtKeyword));
+  consumeToken(Token::identifier);
+
+  FailureOr<ast::Expr *> srcExpr = parseExpr();
+  if (failed(srcExpr))
+    return failure();
+
+  // `before` is a contextual keyword.
+  if (curToken.isNot(Token::identifier) || curToken.getSpelling() != "before")
+    return emitError(llvm::formatv(
+        "expected `before` after source {0} expression", srcName));
+  consumeToken();
+
+  FailureOr<ast::Expr *> destExpr = parseExpr();
+  if (failed(destExpr))
+    return failure();
+  return std::make_pair(*srcExpr, *destExpr);
+}
+
+FailureOr<ast::TakeRegionStmt *> Parser::parseTakeRegionStmt() {
+  SMRange loc = curToken.getLoc();
+  FailureOr<std::pair<ast::Expr *, ast::Expr *>> operands =
+      parseMoveStmtOperands("take_region", "region");
+  if (failed(operands))
+    return failure();
+  return createTakeRegionStmt(loc, operands->first, operands->second);
+}
+
+FailureOr<ast::MoveBlockStmt *> Parser::parseMoveBlockStmt() {
+  SMRange loc = curToken.getLoc();
+  FailureOr<std::pair<ast::Expr *, ast::Expr *>> operands =
+      parseMoveStmtOperands("move_block", "block");
+  if (failed(operands))
+    return failure();
+  return createMoveBlockStmt(loc, operands->first, operands->second);
+}
+
 //===----------------------------------------------------------------------===//
 // Creation+Analysis
 //===----------------------------------------------------------------------===//
@@ -2702,11 +3119,8 @@ Parser::createVariableDecl(StringRef name, SMRange loc, ast::Expr *initializer,
         "list or the initializer");
   }
 
-  // Constraint types cannot be used when defining variables.
-  if (isa<ast::ConstraintType, ast::RewriteType>(type)) {
-    return emitError(
-        loc, llvm::formatv("unable to define variable of `{0}` type", type));
-  }
+  if (failed(validateVariableType(loc, type, /*hasInitializer=*/initializer)))
+    return failure();
 
   // Try to define a variable with the given name.
   FailureOr<ast::VariableDecl *> varDecl =
@@ -2717,13 +3131,33 @@ Parser::createVariableDecl(StringRef name, SMRange loc, ast::Expr *initializer,
   return *varDecl;
 }
 
+LogicalResult Parser::validateVariableType(SMRange loc, ast::Type type,
+                                           bool hasInitializer) {
+  // Constraint and rewrite types cannot be used when defining variables.
+  if (isa<ast::ConstraintType, ast::RewriteType>(type)) {
+    return emitError(
+        loc, llvm::formatv("unable to define variable of `{0}` type", type));
+  }
+  if (!hasInitializer && isa<ast::RegionType, ast::BlockType>(type)) {
+    return emitError(
+        loc, llvm::formatv("variables of `{0}` type must have an initializer",
+                           type));
+  }
+  return success();
+}
+
 FailureOr<ast::VariableDecl *>
 Parser::createArgOrResultVariableDecl(StringRef name, SMRange loc,
-                                      const ast::ConstraintRef &constraint) {
+                                      const ast::ConstraintRef &constraint,
+                                      bool isCallableArg) {
   ast::Type argType;
   if (failed(validateVariableConstraint(constraint, argType)))
     return failure();
-  return defineVariableDecl(name, loc, argType, constraint);
+  FailureOr<ast::VariableDecl *> varDecl =
+      defineVariableDecl(name, loc, argType, constraint);
+  if (succeeded(varDecl) && isCallableArg)
+    callableArgDecls.insert(*varDecl);
+  return varDecl;
 }
 
 LogicalResult
@@ -2766,6 +3200,10 @@ LogicalResult Parser::validateVariableConstraint(const ast::ConstraintRef &ref,
         return failure();
     }
     constraintType = valueRangeTy;
+  } else if (isa<ast::RegionConstraintDecl>(ref.constraint)) {
+    constraintType = regionTy;
+  } else if (isa<ast::BlockConstraintDecl>(ref.constraint)) {
+    constraintType = blockTy;
   } else if (const auto *cst =
                  dyn_cast<ast::UserConstraintDecl>(ref.constraint)) {
     ArrayRef<ast::VariableDecl *> inputs = cst->getInputs();
@@ -2897,6 +3335,8 @@ FailureOr<ast::DeclRefExpr *> Parser::createDeclRefExpr(SMRange loc,
 FailureOr<ast::DeclRefExpr *>
 Parser::createInlineVariableExpr(ast::Type type, StringRef name, SMRange loc,
                                  ArrayRef<ast::ConstraintRef> constraints) {
+  if (failed(validateVariableType(loc, type, /*hasInitializer=*/false)))
+    return failure();
   FailureOr<ast::VariableDecl *> decl =
       defineVariableDecl(name, loc, type, constraints);
   if (failed(decl))
@@ -2973,7 +3413,8 @@ FailureOr<ast::OperationExpr *> Parser::createOperationExpr(
     OpResultTypeContext resultTypeContext,
     SmallVectorImpl<ast::Expr *> &operands,
     MutableArrayRef<ast::NamedAttributeDecl *> attributes,
-    SmallVectorImpl<ast::Expr *> &results) {
+    SmallVectorImpl<ast::Expr *> &results,
+    ArrayRef<ast::RegionExpr *> regions) {
   std::optional<StringRef> opNameRef = name->getName();
   const ods::Operation *odsOp = lookupODSOperation(opNameRef);
 
@@ -3009,8 +3450,13 @@ FailureOr<ast::OperationExpr *> Parser::createOperationExpr(
     checkOperationResultTypeInferrence(loc, *opNameRef, odsOp);
   }
 
-  return ast::OperationExpr::create(ctx, loc, odsOp, name, operands, results,
-                                    attributes);
+  ast::OperationExpr *opExpr = ast::OperationExpr::create(
+      ctx, loc, odsOp, name, operands, results, attributes, regions);
+  if (parserContext == ParserContext::Rewrite)
+    rewriteCreatedOps.insert(opExpr);
+  else if (!regions.empty() && failed(validateRegionDependencies(opExpr)))
+    return failure();
+  return opExpr;
 }
 
 LogicalResult
@@ -3214,6 +3660,17 @@ FailureOr<ast::EraseStmt *> Parser::createEraseStmt(SMRange loc,
   return ast::EraseStmt::create(ctx, loc, rootOp);
 }
 
+FailureOr<ast::MoveBlockStmt *>
+Parser::createMoveBlockStmt(SMRange loc, ast::Expr *block,
+                            ast::Expr *destBlock) {
+  if (failed(validateMoveStmtOperand(block, /*allowBlock=*/true,
+                                     /*isSource=*/true)) ||
+      failed(validateMoveStmtOperand(destBlock, /*allowBlock=*/true,
+                                     /*isSource=*/false)))
+    return failure();
+  return ast::MoveBlockStmt::create(ctx, loc, block, destBlock);
+}
+
 FailureOr<ast::ReplaceStmt *>
 Parser::createReplaceStmt(SMRange loc, ast::Expr *rootOp,
                           MutableArrayRef<ast::Expr *> replValues) {
@@ -3261,6 +3718,139 @@ Parser::createRewriteStmt(SMRange loc, ast::Expr *rootOp,
   }
 
   return ast::RewriteStmt::create(ctx, loc, rootOp, rewriteBody);
+}
+
+FailureOr<ast::TakeRegionStmt *>
+Parser::createTakeRegionStmt(SMRange loc, ast::Expr *region,
+                             ast::Expr *destRegion) {
+  if (failed(validateMoveStmtOperand(region, /*allowBlock=*/false,
+                                     /*isSource=*/true)) ||
+      failed(validateMoveStmtOperand(destRegion, /*allowBlock=*/false,
+                                     /*isSource=*/false)))
+    return failure();
+  return ast::TakeRegionStmt::create(ctx, loc, region, destRegion);
+}
+
+LogicalResult Parser::validateMoveStmtOperand(ast::Expr *expr, bool allowBlock,
+                                              bool isSource) {
+  ast::Type type = expr->getType();
+  if (!isa<ast::OperationType, ast::RegionType>(type) &&
+      !(allowBlock && isa<ast::BlockType>(type))) {
+    return emitError(
+        expr->getLoc(),
+        llvm::formatv(allowBlock ? "expected `Op`, `Region`, or `Block` "
+                                   "expression, but got `{0}`"
+                                 : "expected `Op` or `Region` expression, but "
+                                   "got `{0}`",
+                      type));
+  }
+
+  // Operations created within the rewrite only have the regions written on
+  // them, and those regions are empty.
+  const auto *opExpr =
+      dyn_cast_or_null<ast::OperationExpr>(resolveBlockChildOp(expr));
+  if (!opExpr || !rewriteCreatedOps.contains(opExpr))
+    return success();
+  if (allowBlock) {
+    return emitError(expr->getLoc(),
+                     "`move_block` requires a matched operation, but this "
+                     "operation is created in the rewrite and has no blocks");
+  }
+  if (isSource) {
+    return emitError(expr->getLoc(),
+                     "`take_region` source must be a matched operation or "
+                     "region, but this operation is created in the rewrite");
+  }
+  if (opExpr->getRegions().empty()) {
+    return emitErrorAndNote(
+        expr->getLoc(),
+        "operation created in the rewrite has no region to take blocks into",
+        opExpr->getLoc(),
+        "add `{}` to the operation to create an empty region");
+  }
+  return success();
+}
+
+//===----------------------------------------------------------------------===//
+// Regions
+//===----------------------------------------------------------------------===//
+
+const ast::Node *Parser::resolveBlockChildOp(const ast::Expr *expr) {
+  const ast::Node *op = ast::BlockExpr::resolveChildOp(expr);
+  if (const auto *varDecl = dyn_cast_or_null<ast::VariableDecl>(op);
+      varDecl && callableArgDecls.contains(varDecl))
+    return nullptr;
+  return op;
+}
+
+LogicalResult
+Parser::validateRegionDependencies(const ast::OperationExpr *opExpr) {
+  // Collect the operations, block arguments, and block labels nested within the
+  // regions of `opExpr`.
+  DenseSet<const ast::Node *> nestedDecls;
+  DenseSet<const ast::Node *> nestedBlockArgs;
+  DenseSet<const ast::Node *> nestedBlockLabels;
+  SmallVector<const ast::OperationExpr *> worklist = {opExpr};
+  while (!worklist.empty()) {
+    for (const ast::RegionExpr *region :
+         worklist.pop_back_val()->getRegions()) {
+      for (const ast::BlockExpr *block : region->getBlocks()) {
+        if (const ast::VariableDecl *label = block->getLabel()) {
+          nestedDecls.insert(label);
+          nestedBlockLabels.insert(label);
+        }
+        for (const ast::VariableDecl *arg : block->getArgs()) {
+          nestedDecls.insert(arg);
+          nestedBlockArgs.insert(arg);
+        }
+        for (const ast::Expr *child : block->getChildren()) {
+          const ast::Node *childOp = resolveBlockChildOp(child);
+          if (!childOp || !nestedDecls.insert(childOp).second)
+            continue;
+          if (const auto *childOpExpr = dyn_cast<ast::OperationExpr>(childOp))
+            worklist.push_back(childOpExpr);
+        }
+      }
+    }
+  }
+
+  // Check that none of them is used to build `opExpr`, which would require it
+  // to be defined before the operation it is nested in.
+  auto checkExpr = [&](const ast::Expr *expr) -> LogicalResult {
+    const ast::Node *nestedUse = nullptr;
+    expr->walk([&](const ast::Node *node) {
+      if (!nestedUse && nestedDecls.contains(node))
+        nestedUse = node;
+    });
+    if (!nestedUse)
+      return success();
+    if (nestedBlockArgs.contains(nestedUse)) {
+      return emitErrorAndNote(
+          expr->getLoc(),
+          "operation uses a block argument defined within its own regions",
+          nestedUse->getLoc(), "see the block argument here");
+    }
+    if (nestedBlockLabels.contains(nestedUse)) {
+      return emitErrorAndNote(
+          expr->getLoc(),
+          "operation uses a block label defined within its own regions",
+          nestedUse->getLoc(), "see the block label here");
+    }
+    return emitErrorAndNote(
+        expr->getLoc(),
+        "operation uses a value of an operation nested within its own regions",
+        nestedUse->getLoc(), "see the nested operation here");
+  };
+  for (const ast::Expr *operand : opExpr->getOperands())
+    if (failed(checkExpr(operand)))
+      return failure();
+  for (const ast::NamedAttributeDecl *attr : opExpr->getAttributes())
+    if (failed(checkExpr(attr->getValue())))
+      return failure();
+  for (const ast::Expr *resultType : opExpr->getResultTypes())
+    if (failed(checkExpr(resultType)))
+      return failure();
+  return success();
 }
 
 //===----------------------------------------------------------------------===//

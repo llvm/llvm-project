@@ -285,7 +285,7 @@ Pattern {
 // -----
 
 Pattern {
-  // CHECK: expected identifier or string attribute name
+  // CHECK: expected expression
   let foo = op<> { 10;
 }
 
@@ -299,7 +299,7 @@ Pattern {
 // -----
 
 Pattern {
-  // CHECK: expected `}` after operation attribute list
+  // CHECK: expected expression
   let foo = op<> { "foo" {;
 }
 
@@ -406,4 +406,374 @@ Pattern {
   let op: Op<my_dialect.unregistered>;
   // CHECK: result index is too large
   let result = op.2147483648;
+}
+
+// -----
+
+//===----------------------------------------------------------------------===//
+// Region/Block Structural Syntax
+//===----------------------------------------------------------------------===//
+
+// Missing `:` before block argument constraint.
+Pattern {
+  // CHECK: expected `:` before block argument constraint
+  erase op<my_dialect.test> {
+    ^(arg Value): { op<my_dialect.inner>; }
+  };
+}
+
+// -----
+
+// Invalid block argument — non-identifier token.
+Pattern {
+  // CHECK: expected identifier for block argument name
+  erase op<my_dialect.test> {
+    ^(42: Value): { op<my_dialect.inner>; }
+  };
+}
+
+// -----
+
+// Missing block argument name after `,`.
+Pattern {
+  // CHECK: expected identifier for block argument name
+  erase op<my_dialect.test> {
+    ^(arg: Value, : { op<my_dialect.inner>; }
+  };
+}
+
+// -----
+
+// Missing `)` after block argument list.
+Pattern {
+  // CHECK: expected `)` after block argument list
+  erase op<my_dialect.test> {
+    ^(arg: Value { op<my_dialect.inner>; }
+  };
+}
+
+// -----
+
+// Missing `:` after block header (unnamed block, no args).
+Pattern {
+  // CHECK: expected `:` after block header
+  erase op<my_dialect.test> {
+    ^ { op<my_dialect.inner>; }
+  };
+}
+
+// -----
+
+// Missing `:` after named block header.
+Pattern {
+  // CHECK: expected `:` after block header
+  erase op<my_dialect.test> {
+    ^bb0 { op<my_dialect.inner>; };
+  };
+}
+
+// -----
+
+// Undefined block reference via caret.
+Pattern {
+  // CHECK: undefined reference to `unknown_block`
+  let b = ^unknown_block;
+  erase op<my_dialect.test>;
+}
+
+// -----
+
+// Variadic (ValueRange) block argument must be the last in the list.
+Pattern {
+  // CHECK: variadic block argument (ValueRange) must be the last argument in the block argument list
+  erase op<my_dialect.test> {
+    ^(rest: ValueRange, iv: Value): {
+      op<my_dialect.inner>;
+    }
+  };
+}
+
+// -----
+
+// Duplicate block names within the same region.
+Pattern {
+  // CHECK: `entry` has already been defined
+  // CHECK: see previous definition here
+  // CHECK: block argument names and block labels are visible in the whole pattern, and must be unique within it
+  erase op<my_dialect.test> {
+    ^entry: { op<my_dialect.first>; }
+    ^entry: { op<my_dialect.second>; }
+  };
+}
+
+// -----
+
+// Non-Value constraint on block argument.
+Pattern {
+  // CHECK: expected `Value` or `ValueRange` constraint for block argument, but got `Op`
+  erase op<my_dialect.test> {
+    ^(arg: Op): { op<my_dialect.inner>; }
+  };
+}
+
+// -----
+
+// Caret reference to a non-Block variable.
+Pattern {
+  let a = attr<"1">;
+  // CHECK: expected `Block` expression for `^a`, but got `Attr`
+  let b = ^a;
+  erase op<my_dialect.test>;
+}
+
+// -----
+
+// Non-Op expression inside block body.
+Pattern {
+  // CHECK: expected `Op` expression within block body, but got `Attr`
+  erase op<my_dialect.test> {
+    attr<"1">;
+  };
+}
+
+// -----
+
+// Region bodies on operations created in a rewrite.
+Pattern {
+  let root = op<my_dialect.root>;
+  rewrite root with {
+    // CHECK: regions of operations created within a rewrite must be empty
+    replace root with op<my_dialect.new> {
+      op<my_dialect.inner>;
+    };
+  };
+}
+
+// -----
+
+Pattern {
+  let root = op<my_dialect.root>;
+  rewrite root with {
+    // CHECK: unconstrained region `_` is not permitted within a rewrite
+    replace root with op<my_dialect.new> _;
+  };
+}
+
+// -----
+
+Pattern {
+  // CHECK: expected identifier after `^`
+  let b = ^;
+  erase op<my_dialect.test>;
+}
+
+// -----
+
+Pattern {
+  // CHECK: expected `{` to start block body
+  erase op<my_dialect.test> {
+    ^bb0: op<my_dialect.inner>;
+  };
+}
+
+// -----
+
+Pattern {
+  // CHECK: expected `^` to start block definition, explicit blocks and shorthand statements can't be mixed in a region
+  erase op<my_dialect.test> {
+    ^bb0: { op<my_dialect.inner>; }
+    op<my_dialect.other>;
+  };
+}
+
+// -----
+
+Pattern {
+  erase op<my_dialect.test> {
+    ^bb0: { op<my_dialect.inner>; }
+// CHECK: expected `}` to close region expression body
+
+// -----
+
+Pattern {
+  erase op<my_dialect.test> {
+    op<my_dialect.inner>;
+// CHECK: expected `}` to close block body
+
+// -----
+
+// Every statement in a block body requires a `;`.
+Pattern {
+  // CHECK: expected `;` after block body statement
+  erase op<my_dialect.test> { op<my_dialect.a> op<my_dialect.b>; };
+}
+
+// -----
+
+Pattern {
+  // CHECK: expected `;` after block body statement
+  erase op<my_dialect.test> { ^: { op<my_dialect.a> } };
+}
+
+// -----
+
+// A unit attribute named like an `Op` variable.
+Pattern {
+  let inner = op<my_dialect.inner>;
+  // CHECK: error: `inner` is parsed as a unit attribute, but it names an `Op` variable
+  // CHECK: note: write `{ inner; }` to match the operation in a region, or `{inner = attr<"unit">}` for a unit attribute
+  // CHECK: note: see the variable definition here
+  erase op<my_dialect.test> { inner };
+}
+
+// -----
+
+Pattern {
+  let inner = op<my_dialect.inner>;
+  // CHECK: `inner` is parsed as a unit attribute, but it names an `Op` variable
+  erase op<my_dialect.test> { attr1, inner };
+}
+
+// -----
+
+// An operation can only be nested in one block.
+Pattern {
+  let inner = op<my_dialect.inner>;
+  let outer = op<my_dialect.outer> { inner; };
+  // CHECK: error: operation is already nested in a block
+  // CHECK: note: see previous use here
+  erase op<my_dialect.test> { inner; };
+}
+
+// -----
+
+Pattern {
+  // CHECK: operation is already nested in a block
+  erase op<my_dialect.test> { ^: { x: Op; } ^: { x; } };
+}
+
+// -----
+
+// Block children must be operations defined in the pattern.
+Constraint GetOp(v: Value) -> Op;
+Pattern {
+  let v: Value;
+  // CHECK: expected an operation expression, or a variable bound to one in this pattern, within block body
+  erase op<my_dialect.test>(v) { GetOp(v); };
+}
+
+// -----
+
+Constraint HasInner(o: Op) {
+  // CHECK: expected an operation expression, or a variable bound to one in this pattern, within block body
+  let x = op<my_dialect.wrap> { o; };
+}
+
+// -----
+
+// An operation can't use the results of operations nested in its regions.
+Pattern {
+  let inner = op<my_dialect.inner> -> (type<"i32">);
+  // CHECK: error: operation uses a value of an operation nested within its own regions
+  // CHECK: note: see the nested operation here
+  erase op<my_dialect.test>(inner.0) { inner; };
+}
+
+// -----
+
+Pattern {
+  let inner = op<my_dialect.inner> -> (type<"i32">);
+  let other = op<my_dialect.other>(inner.0) -> (type<"i32">);
+  // CHECK: operation uses a value of an operation nested within its own regions
+  erase op<my_dialect.test>(other.0) { ^: { op<my_dialect.mid> { inner; }; } };
+}
+
+// -----
+
+// Regions follow the result type list.
+Pattern {
+  // CHECK: operation result types must be specified before its regions
+  erase op<my_dialect.test> { op<my_dialect.inner>; } -> (type<"i32">);
+}
+
+// -----
+
+// Block argument names are visible in the whole pattern.
+Pattern {
+  // CHECK: error: `x` has already been defined
+  // CHECK: note: see previous definition here
+  // CHECK: note: block argument names and block labels are visible in the whole pattern, and must be unique within it
+  erase op<my_dialect.test> { ^(x: Value): {} } { ^(x: Value): {} };
+}
+
+// -----
+
+Pattern {
+  let x: Value;
+  // CHECK: error: `x` has already been defined
+  // CHECK: note: block argument names and block labels are visible in the whole pattern, and must be unique within it
+  erase op<my_dialect.test> { ^x: {} };
+}
+
+// -----
+
+// Inline type-constraint variables inside a block argument list are not block
+// names, so redefinition does not attach the block-name note.
+Pattern {
+  let t: Type;
+  // CHECK: error: `t` has already been defined
+  // CHECK: note: see previous definition here
+  // CHECK-NOT: block argument names and block labels
+  erase op<my_dialect.test> { ^(iv: Value<t: Type>): {} };
+}
+
+// -----
+
+// Inline variables of Region or Block type cannot be uninitialized.
+Constraint CheckRegion(r: Region);
+Pattern {
+  // CHECK: error: variables of `Region` type must have an initializer
+  CheckRegion(r: Region);
+  erase op<my_dialect.test>;
+}
+
+// -----
+
+Constraint CheckBlock(b: Block);
+Pattern {
+  // CHECK: error: variables of `Block` type must have an initializer
+  CheckBlock(_: Block);
+  erase op<my_dialect.test>;
+}
+
+// -----
+
+// An operation can't use block arguments or block labels defined within its
+// own regions.
+Pattern {
+  let inner = op<my_dialect.inner> { ^(iv: Value): {} };
+  // CHECK: error: operation uses a block argument defined within its own regions
+  // CHECK: note: see the block argument here
+  erase op<my_dialect.test>(iv) { inner; };
+}
+
+// -----
+
+Constraint GetVal(b: Block) -> Value;
+Pattern {
+  let inner = op<my_dialect.inner> { ^bb: {} };
+  // CHECK: error: operation uses a block label defined within its own regions
+  // CHECK: note: see the block label here
+  erase op<my_dialect.test>(GetVal(^bb)) { inner; };
+}
+
+// -----
+
+// Dependent keywords (like `op`) naming an `Op` variable in `{ op }` trigger
+// the unit-attribute vs region diagnostic.
+Pattern {
+  let op = op<my_dialect.inner>;
+  // CHECK: error: `op` is parsed as a unit attribute, but it names an `Op` variable
+  // CHECK: note: write `{ op; }` to match the operation in a region
+  erase op<my_dialect.outer> { op };
 }
