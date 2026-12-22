@@ -1117,7 +1117,7 @@ static bool masksInBoundsRows(VectorTransferOpInterface xferOp,
   if (failed(enabledSizes))
     return false;
   int64_t memRank = xferOp.getShapedType().getRank();
-  if (std::min(memRank, xferOp.getVectorType().getRank()) > 2)
+  if (memRank < 2 || std::min(memRank, xferOp.getVectorType().getRank()) > 2)
     return false;
   AffineMap map = xferOp.getPermutationMap();
   for (unsigned v : llvm::seq<unsigned>(map.getNumResults()))
@@ -1148,26 +1148,41 @@ static bool masksInBoundsRows(VectorTransferOpInterface xferOp,
 //
 // becomes
 //
-//   %r = clamp(%rows, 0, 32)
 //   %o = clamp(%i, 0, dim(%src, 0))
+//   %r = min(clamp(%rows, 0, 32), dim(%src, 0) - %o)
 //   %view = memref.subview %src[%o, 0] [%r, 128] [1, 1]
 //   %m2 = vector.create_mask %r, %c64 : vector<32x64xi1>
 //   %v = vector.mask %m2 { vector.transfer_read %view[0, %j], %pad ... }
 //
-// The row count is clamped as create_mask clamps it. A mask keeping no row may
-// start past the end, which the clamped offset keeps valid.
+// The row count is clamped as create_mask clamps it, and to the rows left past
+// the offset, so that the view is always in bounds. A mask keeping no element
+// (no row, or no column) may start past the end or keep more rows than are
+// left.
 template <typename OpTy>
 struct NarrowSourceToMaskRows : public OpRewritePattern<OpTy> {
   using OpRewritePattern<OpTy>::OpRewritePattern;
 
   LogicalResult matchAndRewrite(OpTy xferOp,
                                 PatternRewriter &rewriter) const override {
-    if (!isa<MemRefType>(xferOp.getShapedType()))
-      return rewriter.notifyMatchFailure(xferOp, "Expects a memref source");
+    // Only narrow a transfer that may become an nd block access.
+    if (failed(transferPreconditions(rewriter, xferOp)))
+      return failure();
+    if (xegpu::XeGPUDialect::isSharedMemory(
+            cast<MemRefType>(xferOp.getShapedType())))
+      return rewriter.notifyMatchFailure(
+          xferOp, "Shared local memory has no nd block access");
     TransferMask xferMask = getTransferMask(xferOp);
     if (!masksInBoundsRows(xferOp, xferMask))
       return rewriter.notifyMatchFailure(xferOp,
                                          "Mask masks no in-bounds rows");
+    if constexpr (std::is_same_v<OpTy, vector::TransferReadOp>) {
+      Value fill = xferMask.maskingOp.hasPassthru()
+                       ? xferMask.maskingOp.getPassthru()
+                       : xferOp.getPadding();
+      if (!isZeroOrPoison(fill))
+        return rewriter.notifyMatchFailure(
+            xferOp, "Masked read needs a zero or poison fill value");
+    }
     auto maskOp = cast<vector::MaskOp>(xferMask.maskingOp.getOperation());
 
     Location loc = xferOp.getLoc();
@@ -1199,7 +1214,11 @@ struct NarrowSourceToMaskRows : public OpRewritePattern<OpTy> {
     SmallVector<OpFoldResult> strides(memRank, rewriter.getIndexAttr(1));
     Value rows =
         clamp(enabledSizes[k], rewriter.getIndexAttr(maskTy.getDimSize(k)));
-    offsets[rowDim] = clamp(xferOp.getIndices()[rowDim], sizes[rowDim]);
+    Value numRows = toValue(sizes[rowDim]);
+    Value rowOffset = clamp(xferOp.getIndices()[rowDim], numRows);
+    Value rowsLeft = arith::SubIOp::create(rewriter, loc, numRows, rowOffset);
+    rows = arith::MinSIOp::create(rewriter, loc, rows, rowsLeft);
+    offsets[rowDim] = rowOffset;
     sizes[rowDim] = rows;
     Value view =
         memref::SubViewOp::create(rewriter, loc, src, offsets, sizes, strides);
