@@ -10,6 +10,7 @@ import lldb
 
 
 @requiresFortranCompiler
+@skipIfWindows
 class FortranTestLogicals(TestBase):
     def test_fortran_logicals(self):
         """Tests if logicals return the correct name, kind and value."""

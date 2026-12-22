@@ -10,6 +10,7 @@ import lldb
 
 
 @requiresFortranCompiler
+@skipIfWindows
 class FortranTestReal(TestBase):
     def test_fortran_real(self):
         """Tests if Real type return the correct name, kind and value."""

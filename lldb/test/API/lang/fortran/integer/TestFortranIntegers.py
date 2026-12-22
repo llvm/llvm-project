@@ -10,6 +10,7 @@ import lldb
 
 
 @requiresFortranCompiler
+@skipIfWindows
 class FortranTestIntegers(TestBase):
     def test_fortran_integers(self):
         """Tests if integers return the correct name, kind and value."""

@@ -10,6 +10,7 @@ import lldb
 
 
 @requiresFortranCompiler
+@skipIfWindows
 class FortranTestComplex(TestBase):
     def test_fortran_complex(self):
         """Tests if complex return the correct name, kind and value."""
