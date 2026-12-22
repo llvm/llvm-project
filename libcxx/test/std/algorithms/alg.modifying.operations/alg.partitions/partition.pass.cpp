@@ -123,11 +123,11 @@ TEST_CONSTEXPR_CXX20 bool test_blocks() {
 
 int main(int, char**)
 {
-    test_blocks();
-    test<forward_iterator<int*> >();
-    test<bidirectional_iterator<int*> >();
-    test<random_access_iterator<int*> >();
-    test<int*>();
+  test_blocks();
+  test<forward_iterator<int*> >();
+  test<bidirectional_iterator<int*> >();
+  test<random_access_iterator<int*> >();
+  test<int*>();
 
 #if TEST_STD_VER >= 20
     static_assert(test<forward_iterator<int*>>());
