@@ -294,6 +294,19 @@ void MLInlineAdvisor::onPassExit(LazyCallGraph::SCC *CurSCC) {
   assert(EdgeCount >= EdgesOfLastSeenNodes);
 }
 
+void MLInlineAdvisor::onCallerChanged(Function &Caller) {
+  if (ForceStop)
+    return;
+  const int64_t OldIRSize = getIRSize(Caller);
+  const int64_t OldLocalCalls = getLocalCalls(Caller);
+  PreservedAnalyses PA = PreservedAnalyses::all();
+  PA.abandon<FunctionPropertiesAnalysis>();
+  FAM.invalidate(Caller, PA);
+  FPICache.erase(&Caller);
+  CurrentIRSize += getIRSize(Caller) - OldIRSize;
+  EdgeCount += getLocalCalls(Caller) - OldLocalCalls;
+}
+
 int64_t MLInlineAdvisor::getLocalCalls(Function &F) {
   return getCachedFPI(F).DirectCallsToDefinedFunctions;
 }

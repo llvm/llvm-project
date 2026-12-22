@@ -38,6 +38,7 @@ public:
 
   void onPassEntry(LazyCallGraph::SCC *SCC) override;
   void onPassExit(LazyCallGraph::SCC *SCC) override;
+  void onCallerChanged(Function &Caller) override;
 
   int64_t getIRSize(Function &F) const {
     return getCachedFPI(F).TotalInstructionCount;
