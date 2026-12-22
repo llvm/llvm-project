@@ -58,6 +58,8 @@ public:
                              const CGPassBuilderOption &Opt, MCContext &Ctx,
                              PassInstrumentationCallbacks *PIC) override;
 
+  bool shouldDefaultToNewPM() const override { return true; }
+
 protected:
   mutable StringMap<std::unique_ptr<XtensaSubtarget>> SubtargetMap;
 
