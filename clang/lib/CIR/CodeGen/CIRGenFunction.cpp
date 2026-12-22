@@ -26,6 +26,7 @@
 #include "clang/CodeGenUtils/FunctionUtils.h"
 #include "llvm/ADT/ScopeExit.h"
 #include "llvm/IR/FPEnv.h"
+#include "llvm/Support/SaveAndRestore.h"
 
 #include <cassert>
 
@@ -1029,22 +1030,55 @@ void CIRGenFunction::emitDestructorBody(FunctionArgList &args) {
     return;
   }
 
-  // If the body is a function-try-block, enter the try before
-  // anything else.
-  const bool isTryBody = isa_and_nonnull<CXXTryStmt>(body);
-  if (isTryBody)
-    cgm.errorNYI(dtor->getSourceRange(), "function-try-block destructor");
+  const auto *tryStmt = dyn_cast_if_present<CXXTryStmt>(body);
+  if (!tryStmt) {
+    (void)emitDestructorBodyAndCleanups(dtor, dtorType, body,
+                                       /*isTryBody=*/false);
+    return;
+  }
 
+  if (getTarget().getCXXABI().isMicrosoft()) {
+    cgm.errorNYI(dtor->getSourceRange(), "function-try-block destructor");
+    return;
+  }
+
+  struct DtorTryBodyEmitter final : cxxTryBodyEmitter {
+    const CXXDestructorDecl *dtor;
+    CXXDtorType dtorType;
+    const Stmt *body;
+
+    DtorTryBodyEmitter(const CXXDestructorDecl *dtor, CXXDtorType dtorType,
+                       const Stmt *body)
+        : dtor(dtor), dtorType(dtorType), body(body) {}
+
+    mlir::LogicalResult operator()(CIRGenFunction &cgf) override {
+      // A 'this' value laundered in the try body cannot be used in a handler.
+      llvm::SaveAndRestore restoreThis(cgf.cxxThisValue);
+      return cgf.emitDestructorBodyAndCleanups(dtor, dtorType, body,
+                                              /*isTryBody=*/true);
+    }
+  };
+
+  // Include the implicit destructor calls in the protected region.
+  DtorTryBodyEmitter emitter(dtor, dtorType, tryStmt->getTryBlock());
+  if (emitCXXTryStmt(*tryStmt, emitter, /*isFnTryBlock=*/true).failed())
+    cgm.errorNYI(dtor->getSourceRange(),
+                 "emitDestructorBody: emit body statement failed.");
+}
+
+mlir::LogicalResult CIRGenFunction::emitDestructorBodyAndCleanups(
+    const CXXDestructorDecl *dtor, CXXDtorType dtorType, const Stmt *body,
+    bool isTryBody) {
   assert(!cir::MissingFeatures::sanitizers());
 
   // Enter the epilogue cleanups.
   RunCleanupsScope dtorEpilogue(*this);
+  mlir::LogicalResult bodyRes = mlir::success();
 
   // If this is the complete variant, just invoke the base variant;
   // the epilogue will destruct the virtual bases.  But we can't do
   // this optimization if the body is a function-try-block, because
-  // we'd introduce *two* handler blocks.  In the Microsoft ABI, we
-  // always delegate because we might not have a definition in this TU.
+  // virtual bases must be destroyed before entering a handler.
   switch (dtorType) {
   case Dtor_Unified:
     llvm_unreachable("not expecting a unified dtor");
@@ -1090,10 +1124,8 @@ void CIRGenFunction::emitDestructorBody(FunctionArgList &args) {
     if (needsVTableInit)
       initializeVTablePointers(getLoc(dtor->getBeginLoc()), dtor->getParent());
 
-    if (isTryBody) {
-      cgm.errorNYI(dtor->getSourceRange(), "function-try-block destructor");
-    } else if (body) {
-      (void)emitStmt(body, /*useCurrentScope=*/true);
+    if (body) {
+      bodyRes = emitStmt(body, /*useCurrentScope=*/true);
     } else {
       assert(dtor->isImplicit() && "bodyless dtor not implicit");
       // nothing to do besides what's in the epilogue
@@ -1108,9 +1140,7 @@ void CIRGenFunction::emitDestructorBody(FunctionArgList &args) {
   // Jump out through the epilogue cleanups.
   dtorEpilogue.forceCleanup();
 
-  // Exit the try if applicable.
-  if (isTryBody)
-    cgm.errorNYI(dtor->getSourceRange(), "function-try-block destructor");
+  return bodyRes;
 }
 
 /// Given a value of type T* that may not be to a complete object, construct
