@@ -2217,7 +2217,7 @@ InstructionCost RISCVTTIImpl::getCastInstrCost(unsigned Opcode, Type *Dst,
   if (CostKind == TTI::TCK_RecipThroughput && isa<ScalableVectorType>(Dst) &&
       DstLT.first > 1 &&
       is_contained({ISD::SIGN_EXTEND, ISD::ZERO_EXTEND}, ISD))
-    return 3000000;
+    return InstructionCost::getMax();
 
   // Handle i1 source and dest cases *before* calling logic in BasicTTI.
   // The shared implementation doesn't model vector widening during legalization
