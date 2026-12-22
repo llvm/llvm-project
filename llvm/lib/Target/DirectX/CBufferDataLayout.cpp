@@ -22,7 +22,6 @@ namespace dxil {
 // https://learn.microsoft.com/en-us/windows/win32/direct3dhlsl/dx-graphics-hlsl-packing-rules
 class LegacyCBufferLayout {
   struct LegacyStructLayout {
-    StructType *ST;
     SmallVector<uint32_t> Offsets;
     TypeSize Size = {0, false};
     std::pair<uint32_t, uint32_t> getElementLegacyOffset(unsigned Idx) const {
@@ -97,7 +96,6 @@ LegacyCBufferLayout::getStructLayout(StructType *ST) {
 
   TypeSize Offset = TypeSize::getFixed(0);
   LegacyStructLayout Layout;
-  Layout.ST = ST;
   for (Type *EltTy : ST->elements()) {
     TypeSize EltSize = getTypeAllocSize(EltTy);
     if (TypeSize ScalarSize = EltTy->getScalarType()->getPrimitiveSizeInBits())

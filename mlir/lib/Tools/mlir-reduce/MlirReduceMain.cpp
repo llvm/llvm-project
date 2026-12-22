@@ -14,6 +14,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "mlir/Tools/mlir-reduce/MlirReduceMain.h"
+#include "mlir/IR/AsmState.h"
 #include "mlir/Parser/Parser.h"
 #include "mlir/Pass/PassManager.h"
 #include "mlir/Reducer/Passes.h"
@@ -66,6 +67,9 @@ LogicalResult mlir::mlirReduceMain(int argc, char **argv,
   llvm::InitLLVM y(argc, argv);
 
   registerReducerPasses();
+  // Printer options (e.g., --mlir-print-debuginfo) apply to the test cases
+  // given to the interestingness test and to the output.
+  registerAsmPrinterCLOptions();
 
   PassPipelineCLParser parser("", "Reduction Passes to Run");
   llvm::cl::ParseCommandLineOptions(argc, argv,

@@ -14,6 +14,7 @@
 #include "Utils/AMDKernelCodeTUtils.h"
 #include "llvm/ADT/StringExtras.h"
 #include "llvm/BinaryFormat/ELF.h"
+#include "llvm/CodeGen/MachineInstr.h"
 #include "llvm/IR/Attributes.h"
 #include "llvm/IR/Constants.h"
 #include "llvm/IR/Function.h"
@@ -377,6 +378,10 @@ struct MUBUFInfo {
   bool has_soffset;
   bool IsBufferInv;
   bool tfe;
+  bool offen;
+  bool idxen;
+  bool addr64;
+  bool IsFormat;
 };
 
 struct MTBUFInfo {
@@ -386,6 +391,9 @@ struct MTBUFInfo {
   bool has_vaddr;
   bool has_srsrc;
   bool has_soffset;
+  bool offen;
+  bool idxen;
+  bool addr64;
 };
 
 struct SMInfo {
@@ -565,6 +573,32 @@ bool getMUBUFIsBufferInv(unsigned Opc) {
 bool getMUBUFTfe(unsigned Opc) {
   const MUBUFInfo *Info = getMUBUFOpcodeHelper(Opc);
   return Info && Info->tfe;
+}
+
+bool getBUFOffen(unsigned Opc) {
+  if (const MUBUFInfo *Info = getMUBUFOpcodeHelper(Opc))
+    return Info->offen;
+  const MTBUFInfo *Info = getMTBUFOpcodeHelper(Opc);
+  return Info && Info->offen;
+}
+
+bool getBUFIdxen(unsigned Opc) {
+  if (const MUBUFInfo *Info = getMUBUFOpcodeHelper(Opc))
+    return Info->idxen;
+  const MTBUFInfo *Info = getMTBUFOpcodeHelper(Opc);
+  return Info && Info->idxen;
+}
+
+bool getBUFAddr64(unsigned Opc) {
+  if (const MUBUFInfo *Info = getMUBUFOpcodeHelper(Opc))
+    return Info->addr64;
+  const MTBUFInfo *Info = getMTBUFOpcodeHelper(Opc);
+  return Info && Info->addr64;
+}
+
+bool getMUBUFIsFormat(unsigned Opc) {
+  const MUBUFInfo *Info = getMUBUFOpcodeHelper(Opc);
+  return Info && Info->IsFormat;
 }
 
 bool getSMEMIsBuffer(unsigned Opc) {
@@ -862,6 +896,13 @@ bool isAsyncStore(unsigned Opc) {
 bool isTensorStore(unsigned Opc) {
   return Opc == TENSOR_STORE_FROM_LDS_d2_gfx1250 ||
          Opc == TENSOR_STORE_FROM_LDS_d4_gfx1250;
+}
+
+bool isVmemPrefetch(unsigned Opc) {
+  return Opc == FLAT_PREFETCH_B8_gfx1250 ||
+         Opc == FLAT_PREFETCH_B8_SADDR_gfx1250 ||
+         Opc == GLOBAL_PREFETCH_B8_gfx1250 ||
+         Opc == GLOBAL_PREFETCH_B8_SADDR_gfx1250;
 }
 
 unsigned getTemporalHintType(const MCInstrDesc TID) {
@@ -1437,6 +1478,9 @@ unsigned getOccupancyWithNumSGPRs(const MCSubtargetInfo &STI, unsigned SGPRs) {
   if (!isSGPROccupancyLimited(STI))
     return MaxWaves;
 
+  // SGPRs beyond what a wave can allocate are spilled, they do not lower
+  // occupancy further. Pre-RA pressure can exceed that count.
+  SGPRs = std::min(SGPRs, getMaxNumSGPRs(STI, 1, /*Addressable=*/false));
   return getOccupancyWithNumSGPRs(SGPRs, MaxWaves, getTotalNumSGPRs(Kind),
                                   getSGPRAllocGranule(Kind),
                                   getSGPRTrapHandlerReserve(STI));
@@ -3551,7 +3595,8 @@ convertSetRegImmToVgprMSBs(uint64_t Imm, uint64_t Simm16,
 
 std::optional<unsigned> convertSetRegImmToVgprMSBs(const MachineInstr &MI,
                                                    bool HasSetregVGPRMSBFixup) {
-  assert(MI.getOpcode() == AMDGPU::S_SETREG_IMM32_B32);
+  assert(MI.getOpcode() == AMDGPU::S_SETREG_IMM32_B32 ||
+         MI.getOpcode() == AMDGPU::S_SETREG_IMM32_B32_mode);
   return convertSetRegImmToVgprMSBs(MI.getOperand(0).getImm(),
                                     MI.getOperand(1).getImm(),
                                     HasSetregVGPRMSBFixup);

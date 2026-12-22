@@ -2893,6 +2893,21 @@ POST_SYSCALL(fstatat64)
   }
 }
 
+PRE_SYSCALL(statx)
+(long dfd, const void* filename, long flags, long mask, void* buffer) {
+  if (filename)
+    PRE_READ(filename, __sanitizer::internal_strlen((const char*)filename) + 1);
+}
+
+POST_SYSCALL(statx)
+(long res, long dfd, const void* filename, long flags, long mask,
+ void* buffer) {
+  if (res >= 0) {
+    if (buffer)
+      POST_WRITE(buffer, struct_kernel_statx_sz);
+  }
+}
+
 PRE_SYSCALL(readlinkat)(long dfd, const void *path, void *buf, long bufsiz) {
   if (path)
     PRE_READ(path, __sanitizer::internal_strlen((const char *)path) + 1);

@@ -13,6 +13,7 @@
 #ifndef LLVM_LIB_TARGET_AMDGPU_GCNSCHEDSTRATEGY_H
 #define LLVM_LIB_TARGET_AMDGPU_GCNSCHEDSTRATEGY_H
 
+#include "AMDGPUMFMAToAGPR.h"
 #include "GCNRegPressure.h"
 #include "GCNRematStrategy.h"
 #include "llvm/ADT/DenseMap.h"
@@ -91,11 +92,6 @@ protected:
   /// bank-agnostic AVGPR pressure across the two banks.
   std::pair<unsigned, unsigned>
   getBankedPressure(const GCNRegPressure &RP) const;
-
-  /// \returns the ArchVGPR pressure, VGPRs and AV registers, in a
-  /// RegPressureTracker pressure vector. The AV_32 set counts them together
-  /// with AGPRs, so this subtracts the AGPR_32 set from it.
-  static unsigned getArchVGPRPressure(ArrayRef<unsigned> Pressure);
 
   const AMDGPUOptions &CLOpts;
 
@@ -312,6 +308,10 @@ class GCNScheduleDAGMILive final : public ScheduleDAGMILive {
 
   SIMachineFunctionInfo &MFI;
 
+  // Cap using the final static LDS size, which can include allocations made
+  // during instruction selection after MFI computed the max waves per EU.
+  const unsigned MaxOccupancy;
+
   // Occupancy target at the beginning of function scheduling cycle.
   unsigned StartingOccupancy;
 
@@ -368,7 +368,10 @@ class GCNScheduleDAGMILive final : public ScheduleDAGMILive {
   // Compute and cache live-ins and pressure for all regions in block.
   void computeBlockPressure(unsigned RegionIdx, const MachineBasicBlock *MBB);
 
-  /// Makes the scheduler try to achieve an occupancy of \p TargetOccupancy.
+  unsigned getMaxOccupancy() const { return MaxOccupancy; }
+
+  /// Makes the scheduler try to achieve an occupancy of \p TargetOccupancy,
+  /// clamped to getMaxOccupancy().
   void setTargetOccupancy(unsigned TargetOccupancy);
 
   void runSchedStages();
@@ -489,72 +492,6 @@ public:
       : GCNSchedStage(StageID, DAG) {}
 };
 
-class RewriteMFMAFormStage : public GCNSchedStage {
-private:
-  // Record regions with excess archvgpr register pressure over the physical
-  // register limit. Register pressure in these regions usually will result in
-  // spilling.
-  BitVector RegionsWithExcessArchVGPR;
-
-  const SIInstrInfo *TII;
-  const SIRegisterInfo *SRI;
-
-  /// Per-candidate cache of the src2 "needs VGPR" decision, computed once
-  /// and reused on-demand.
-  DenseMap<const MachineInstr *, bool> Src2NeedsVGPRCache;
-
-  /// Do a speculative rewrite and collect copy locations. The speculative
-  /// rewrite allows us to calculate the RP of the code after the rewrite, and
-  /// the copy locations allow us to calculate the total cost of copies required
-  /// for the rewrite. Stores the rewritten instructions in \p RewriteCands ,
-  /// the copy locations for uses (of the MFMA result) in \p CopyForUse and the
-  /// copy locations for defs (of the MFMA operands) in \p CopyForDef
-  bool
-  initHeuristics(std::vector<std::pair<MachineInstr *, unsigned>> &RewriteCands,
-                 DenseMap<MachineBasicBlock *, std::set<Register>> &CopyForUse,
-                 SmallPtrSetImpl<MachineInstr *> &CopyForDef);
-
-  /// Calculate the rewrite cost and undo the state change (e.g. rewriting) done
-  /// in initHeuristics. Uses \p CopyForUse and \p CopyForDef to calculate copy
-  /// costs, and \p RewriteCands to undo rewriting.
-  int64_t getRewriteCost(
-      ArrayRef<std::pair<MachineInstr *, unsigned>> RewriteCands,
-      const DenseMap<MachineBasicBlock *, std::set<Register>> &CopyForUse,
-      const SmallPtrSetImpl<MachineInstr *> &CopyForDef);
-
-  /// Do the final rewrite on \p RewriteCands and insert any needed copies.
-  bool rewrite(ArrayRef<std::pair<MachineInstr *, unsigned>> RewriteCands);
-
-  /// \returns true if this MI is a rewrite candidate.
-  bool isRewriteCandidate(MachineInstr *MI) const;
-
-  /// Resets all candidates in \p RewriteCands back to VGPR form.
-  void resetRewriteCandsToVGPR(
-      ArrayRef<std::pair<MachineInstr *, unsigned>> RewriteCands);
-
-  /// Finds all the reaching defs of \p UseMO and stores the SlotIndexes into \p
-  /// DefIdxs
-  void findReachingDefs(MachineOperand &UseMO, LiveIntervals *LIS,
-                        SmallVectorImpl<SlotIndex> &DefIdxs);
-
-  /// Finds all the reaching uses of \p DefMI and stores the use operands in \p
-  /// ReachingUses
-  void findReachingUses(const MachineInstr *DefMI, LiveIntervals *LIS,
-                        SmallVectorImpl<MachineOperand *> &ReachingUses);
-
-  /// Returns true if the src2 register with reaching defs \p Src2ReachingDefs
-  /// has a use other than a group MFMA (in \p RewriteSet) or a copy, which
-  /// would keep it in VGPR form rather than let it be reclassified to AGPR.
-  bool hasUseRequiringVGPR(ArrayRef<SlotIndex> Src2ReachingDefs,
-                           const SmallPtrSetImpl<MachineInstr *> &RewriteSet);
-
-public:
-  bool initGCNSchedStage() override;
-
-  RewriteMFMAFormStage(GCNSchedStageID StageID, GCNScheduleDAGMILive &DAG)
-      : GCNSchedStage(StageID, DAG) {}
-};
-
 class UnclusteredHighRPStage : public GCNSchedStage {
 private:
   // Save the initial occupancy before starting this stage.
@@ -639,9 +576,14 @@ private:
   /// Returns the occupancy the stage is trying to achieve.
   unsigned getStageTargetOccupancy() const;
 
+  /// Returns the occupancy that the register pressure of all regions allows,
+  /// capped by GCNScheduleDAGMILive::getMaxOccupancy().
+  unsigned computeAchievedOccupancy() const;
+
   /// If remat alone did not increase occupancy to the target one, rollbacks all
   /// rematerializations and resets live-ins/RP in all regions impacted by the
-  /// stage to their pre-stage values.
+  /// stage to their pre-stage values. When reducing spilling, records the
+  /// occupancy of the final schedule.
   void finalizeGCNSchedStage() override;
 
 public:
@@ -702,7 +644,7 @@ private:
 public:
   void schedule() override;
 
-  void finalizeSchedule() override;
+  void exitRegion() override;
 
   GCNPostScheduleDAGMILive(MachineSchedContext *C,
                            std::unique_ptr<MachineSchedStrategy> S,

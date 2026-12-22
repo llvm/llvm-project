@@ -2186,8 +2186,8 @@ OpFoldResult ReinterpretCastOp::fold(FoldAdaptor /*operands*/) {
   }
 
   // reinterpret_cast(x) w/o offset/shape/stride changes -> x
-  if (ShapedType::isStaticShape(getType().getShape()) &&
-      src.getType() == getType() && getStaticOffsets().front() == 0) {
+  if (src.getType() == getType() && getOffsets().empty() &&
+      getSizes().empty() && getStrides().empty()) {
     return src;
   }
 

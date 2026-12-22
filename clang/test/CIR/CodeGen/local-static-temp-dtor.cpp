@@ -12,9 +12,9 @@
 // RUN: %clang_cc1 -std=c++17 -triple x86_64-unknown-linux-gnu -fexceptions -fcxx-exceptions -emit-llvm %s -o %t-eh.ll
 // RUN: FileCheck --input-file=%t-eh.ll %s --check-prefix=LLVM-EH
 // RUN: %clang_cc1 -std=c++17 -triple arm64-apple-macosx14.0.0 -fclangir -emit-llvm %s -o %t-cir-darwin.ll
-// RUN: FileCheck --input-file=%t-cir-darwin.ll %s --check-prefixes=DARWIN,DARWIN-CIR
+// RUN: FileCheck --input-file=%t-cir-darwin.ll %s --check-prefix=DARWIN
 // RUN: %clang_cc1 -std=c++17 -triple arm64-apple-macosx14.0.0 -emit-llvm %s -o %t-darwin.ll
-// RUN: FileCheck --input-file=%t-darwin.ll %s --check-prefixes=DARWIN,DARWIN-OGCG
+// RUN: FileCheck --input-file=%t-darwin.ll %s --check-prefix=DARWIN
 
 struct NonTrivial {
   NonTrivial();
@@ -226,9 +226,7 @@ void cond(bool c) {
 // LLVM:         store ptr @_ZGRZ3tlsvE1r_, ptr %{{.+}}
 
 // DARWIN-LABEL: define void @_Z3tlsv()
-// Apple arm64 constructors return this in classic but not in CIR.
-// DARWIN-CIR:     call void @_ZN10NonTrivialC1Ev(ptr noundef nonnull align 4 dereferenceable(4) @_ZGRZ3tlsvE1r_)
-// DARWIN-OGCG:    %{{.+}} = call noundef ptr @_ZN10NonTrivialC1Ev(ptr noundef nonnull align 4 dereferenceable(4) @_ZGRZ3tlsvE1r_)
+// DARWIN:         %{{.+}} = call noundef ptr @_ZN10NonTrivialC1Ev(ptr noundef nonnull align 4 dereferenceable(4) @_ZGRZ3tlsvE1r_)
 // DARWIN-NEXT:    call i32 @_tlv_atexit(ptr @_ZN10NonTrivialD1Ev, ptr @_ZGRZ3tlsvE1r_, ptr @__dso_handle)
 // DARWIN:         store ptr @_ZGRZ3tlsvE1r_, ptr %{{.+}}
 

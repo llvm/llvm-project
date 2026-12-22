@@ -16,8 +16,8 @@
 // REQUIRES: can-build-shared-libraries
 
 // RUN: %{cxx} %s %{flags} %{compile_flags} -fPIC -c -o %t.lib.o -DLIB -D_LIBCPP_TYPEINFO_COMPARISON_IMPLEMENTATION=2
-// RUN: %{cxx} %t.lib.o %{flags} %{link_flags} -shared -o %t.lib.so
-// RUN: %{build} -DMAIN -D_LIBCPP_TYPEINFO_COMPARISON_IMPLEMENTATION=2 %t.lib.so
+// RUN: %{cxx} %t.lib.o %{flags} %{link_flags} -shared -o %{temp}/libunmerged.so %if linux %{ -Wl,-soname,libunmerged.so %}
+// RUN: %{build} -DMAIN -D_LIBCPP_TYPEINFO_COMPARISON_IMPLEMENTATION=2 %{temp}/libunmerged.so %if linux %{ '-Wl,-rpath,$ORIGIN' %}
 // RUN: %{exec} %t.exe
 
 #include <cassert>
