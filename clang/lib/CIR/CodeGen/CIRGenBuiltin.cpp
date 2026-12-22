@@ -2122,9 +2122,20 @@ RValue CIRGenFunction::emitBuiltinExpr(const GlobalDecl &gd, unsigned builtinID,
                                             arg.getType(), arg, false);
     return RValue::get(result);
   }
+  case Builtin::BI__builtin_elementwise_canonicalize:
+  case Builtin::BI__builtin_canonicalize:
+  case Builtin::BI__builtin_canonicalizef:
+  case Builtin::BI__builtin_canonicalizef16:
+  case Builtin::BI__builtin_canonicalizel: {
+    if (builder.getIsFPConstrained())
+      return errorBuiltinNYI(*this, e, builtinID);
+    mlir::Value arg = emitScalarExpr(e->getArg(0));
+    return RValue::get(builder.emitIntrinsicCallOp(
+        getLoc(e->getExprLoc()), "canonicalize", arg.getType(),
+        mlir::ValueRange{arg}));
+  }
   case Builtin::BI__builtin_elementwise_bitreverse:
   case Builtin::BI__builtin_elementwise_popcount:
-  case Builtin::BI__builtin_elementwise_canonicalize:
     return errorBuiltinNYI(*this, e, builtinID);
   case Builtin::BI__builtin_elementwise_copysign:
     return emitBinaryFPBuiltin<cir::CopysignOp>(*this, *e);
@@ -3281,10 +3292,6 @@ RValue CIRGenFunction::emitBuiltinExpr(const GlobalDecl &gd, unsigned builtinID,
          getLangOpts().HIP))
       return RValue::get(emitDevicePrintfCallExpr(e));
     break;
-  case Builtin::BI__builtin_canonicalize:
-  case Builtin::BI__builtin_canonicalizef:
-  case Builtin::BI__builtin_canonicalizef16:
-  case Builtin::BI__builtin_canonicalizel:
   case Builtin::BI__builtin_thread_pointer:
   case Builtin::BI__builtin_os_log_format:
   case Builtin::BI__xray_customevent:
