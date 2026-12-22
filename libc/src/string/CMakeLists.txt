@@ -36,6 +36,7 @@ add_header_library(
     libc.hdr.limits_macros
     libc.hdr.stdint_proxy
     libc.hdr.types.size_t
+    libc.src.__support.CPP.limits
     libc.src.__support.CPP.type_traits
 )
 
@@ -45,6 +46,12 @@ add_entrypoint_object(
     memccpy.cpp
   HDRS
     memccpy.h
+  DEPENDS
+    .memory_utils.inline_memcpy
+    .string_utils
+    libc.src.__support.common
+    libc.src.__support.macros.config
+    libc.src.__support.macros.null_check
 )
 
 add_entrypoint_object(

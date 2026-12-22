@@ -324,24 +324,12 @@ static Type *getArgumentObjectType(const Argument &A) {
 std::optional<TypeSize> llvm::getBaseObjectSize(const Value *Ptr,
                                                 const DataLayout &DL,
                                                 const TargetLibraryInfo *TLI,
-                                                ObjectSizeOpts Opts) {
-  assert(Opts.EvalMode == ObjectSizeOpts::Mode::ExactSizeFromOffset &&
-         "Other modes are currently not supported");
-
+                                                bool RoundToAlign) {
   auto Align = [&](TypeSize Size, MaybeAlign Alignment) {
-    if (Opts.RoundToAlign && Alignment && !Size.isScalable())
+    if (RoundToAlign && Alignment && !Size.isScalable())
       return TypeSize::getFixed(alignTo(Size.getFixedValue(), *Alignment));
     return Size;
   };
-
-  if (isa<UndefValue>(Ptr))
-    return TypeSize::getZero();
-
-  if (isa<ConstantPointerNull>(Ptr)) {
-    if (Opts.NullIsUnknownSize || Ptr->getType()->getPointerAddressSpace())
-      return std::nullopt;
-    return TypeSize::getZero();
-  }
 
   if (auto *GV = dyn_cast<GlobalVariable>(Ptr)) {
     if (!GV->getValueType()->isSized() || GV->hasExternalWeakLinkage() ||
@@ -518,13 +506,9 @@ aggregatePossibleConstantValues(const Value *V, ObjectSizeOpts::Mode EvalMode,
   return aggregatePossibleConstantValuesImpl(V, EvalMode, BitWidth, 0u);
 }
 
-/// Align \p Size according to \p Alignment. If \p Size is greater than
-/// getSignedMaxValue(), set it as unknown as we can only represent signed value
-/// in OffsetSpan.
-APInt ObjectSizeOffsetVisitor::align(APInt Size, MaybeAlign Alignment) {
-  if (Options.RoundToAlign && Alignment)
-    Size = APInt(IntTyBits, alignTo(Size.getZExtValue(), *Alignment));
-
+/// If \p Size is greater than getSignedMaxValue(), set it as unknown as we can
+/// only represent signed value in OffsetSpan.
+APInt ObjectSizeOffsetVisitor::ensureNonNegative(APInt Size) {
   return Size.isNegative() ? APInt() : Size;
 }
 
@@ -691,7 +675,7 @@ OffsetSpan ObjectSizeOffsetVisitor::visitAllocaInst(AllocaInst &I) {
   APInt Size(IntTyBits, ElemSize.getKnownMinValue());
 
   if (!I.isArrayAllocation())
-    return OffsetSpan(Zero, align(Size, I.getAlign()));
+    return OffsetSpan(Zero, ensureNonNegative(Size));
 
   Value *ArraySize = I.getArraySize();
   if (auto PossibleSize = aggregatePossibleConstantValues(
@@ -705,7 +689,7 @@ OffsetSpan ObjectSizeOffsetVisitor::visitAllocaInst(AllocaInst &I) {
     Size = Size.umul_ov(NumElems, Overflow);
 
     return Overflow ? ObjectSizeOffsetVisitor::unknown()
-                    : OffsetSpan(Zero, align(Size, I.getAlign()));
+                    : OffsetSpan(Zero, ensureNonNegative(Size));
   }
   return ObjectSizeOffsetVisitor::unknown();
 }
@@ -719,7 +703,7 @@ OffsetSpan ObjectSizeOffsetVisitor::visitArgument(Argument &A) {
   }
 
   APInt Size(IntTyBits, DL.getTypeAllocSize(MemoryTy));
-  return OffsetSpan(Zero, align(Size, A.getParamAlign()));
+  return OffsetSpan(Zero, ensureNonNegative(Size));
 }
 
 OffsetSpan ObjectSizeOffsetVisitor::visitCallBase(CallBase &CB) {
@@ -780,7 +764,7 @@ OffsetSpan ObjectSizeOffsetVisitor::visitGlobalVariable(GlobalVariable &GV) {
     return ObjectSizeOffsetVisitor::unknown();
 
   APInt Size(IntTyBits, GV.getGlobalSize(DL));
-  return OffsetSpan(Zero, align(Size, GV.getAlign()));
+  return OffsetSpan(Zero, ensureNonNegative(Size));
 }
 
 OffsetSpan ObjectSizeOffsetVisitor::visitIntToPtrInst(IntToPtrInst &) {
