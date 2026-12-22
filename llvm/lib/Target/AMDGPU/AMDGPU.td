@@ -33,10 +33,6 @@ def AMDGPUAsmParser : AsmParser {
   // Some of the R600 registers have the same name, so this crashes.
   // For example T0_XYZW and T0_XY both have the asm name T0.
   let ShouldEmitMatchRegisterName = 0;
-
-  // Call the custom operand parser for all operands.
-  let OperandParserMethod = "parseCustomOperand";
-  let CallCustomParserForAllOperands = true;
 }
 
 def AMDGPUAsmWriter : AsmWriter {
@@ -352,6 +348,10 @@ def isGFX125xOnly :
   Predicate<"Subtarget->getGeneration() == AMDGPUSubtarget::GFX12 && Subtarget->hasGFX1250Insts()">,
   AssemblerPredicate<(all_of FeatureGFX1250Insts, (none_of FeatureGFX13Insts))>;
 
+def isGFX1260Only :
+  Predicate<"Subtarget->getGeneration() == AMDGPUSubtarget::GFX12 && Subtarget->hasGFX1260Insts()">,
+  AssemblerPredicate<(all_of FeatureGFX1260Insts)>;
+
 def isGFX1250Plus :
   Predicate<"Subtarget->hasGFX1250Insts()">,
   AssemblerPredicate<(all_of FeatureGFX1250Insts)>;
@@ -400,9 +400,6 @@ def D16PreservesUnusedBits :
 def LDSRequiresM0Init : Predicate<"Subtarget->ldsRequiresM0Init()">;
 def NotLDSRequiresM0Init : Predicate<"!Subtarget->ldsRequiresM0Init()">;
 def HasUsableDSOffset : Predicate<"Subtarget->hasUsableDSOffset()">;
-
-def HasExportInsts : Predicate<"Subtarget->hasExportInsts()">,
-  AssemblerPredicate<(any_of FeatureGFX13Insts, (none_of FeatureGFX90AInsts, FeatureGFX1250Insts))>;
 
 def HasVINTERPEncoding : Predicate<"Subtarget->hasVINTERPEncoding()">,
   AssemblerPredicate<(any_of FeatureGFX13Insts, (all_of FeatureGFX11Insts, (none_of FeatureGFX1250Insts)))>;
@@ -483,10 +480,6 @@ def HasFmaakFmamkF32Insts :
 
 def HasFmaakFmamkF64Insts :
   Predicate<"Subtarget->hasFmaakFmamkF64Insts()">,
-  AssemblerPredicate<(any_of FeatureGFX1250Insts)>;
-
-def HasPkMinMax3Insts :
-  Predicate<"Subtarget->hasPkMinMax3Insts()">,
   AssemblerPredicate<(any_of FeatureGFX1250Insts)>;
 
 def HasSGetShaderCyclesInst :

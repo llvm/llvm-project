@@ -43,9 +43,8 @@ public:
   void writeIplt(uint8_t *buf, const Symbol &sym,
                  uint64_t pltEntryAddr) const override;
   void writeGotPlt(uint8_t *buf, const Symbol &s) const override;
-  template <class RelTy>
-  void scanSectionImpl(InputSectionBase &, Relocs<RelTy>, unsigned shard);
-  void scanSection(InputSectionBase &, unsigned shard) override;
+  void scanSectionImpl(InputSection &, ArrayRef<ELF64LE::Rela>, unsigned shard);
+  void scanSection(InputSection &, unsigned shard) override;
   bool needsThunk(RelExpr expr, RelType relocType, const InputFile *file,
                   uint64_t branchAddr, const Symbol &s,
                   int64_t a) const override;
@@ -285,13 +284,12 @@ int64_t PPC::getImplicitAddend(const uint8_t *buf, RelType type) const {
   }
 }
 
-template <class RelTy>
-void PPC::scanSectionImpl(InputSectionBase &sec, Relocs<RelTy> rels,
+void PPC::scanSectionImpl(InputSection &sec, ArrayRef<ELF64LE::Rela> rels,
                           unsigned shard) {
   RelocScan rs(ctx, &sec, shard);
   sec.relocations.reserve(rels.size());
   for (auto it = rels.begin(); it != rels.end(); ++it) {
-    const RelTy &rel = *it;
+    const ELF64LE::Rela &rel = *it;
     uint32_t symIdx = rel.getSymbol(false);
     Symbol &sym = sec.file->getSymbol(symIdx);
     uint64_t offset = rel.r_offset;
@@ -299,7 +297,7 @@ void PPC::scanSectionImpl(InputSectionBase &sec, Relocs<RelTy> rels,
     if (sym.isUndefined() && symIdx != 0 &&
         rs.maybeReportUndefined(cast<Undefined>(sym), offset))
       continue;
-    int64_t addend = rs.getAddend(rel, type);
+    int64_t addend = rel.r_addend;
     RelExpr expr;
     // Relocation types that only need a RelExpr set `expr` and break out of
     // the switch to reach rs.process(). Types that need special handling
@@ -407,11 +405,8 @@ void PPC::scanSectionImpl(InputSectionBase &sec, Relocs<RelTy> rels,
   }
 }
 
-void PPC::scanSection(InputSectionBase &sec, unsigned shard) {
-  if (ctx.arg.isLE)
-    elf::scanSection1<ELF32LE>(*this, sec, shard);
-  else
-    elf::scanSection1<ELF32BE>(*this, sec, shard);
+void PPC::scanSection(InputSection &sec, unsigned shard) {
+  elf::scanSection1(*this, sec, shard);
 }
 
 static std::pair<RelType, uint64_t> fromDTPREL(RelType type, uint64_t val) {

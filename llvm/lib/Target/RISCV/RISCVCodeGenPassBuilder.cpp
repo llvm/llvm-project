@@ -57,6 +57,7 @@ public:
                                    const CGPassBuilderOption &Opts,
                                    PassInstrumentationCallbacks *PIC)
       : CodeGenPassBuilder(TM, Opts, PIC) {
+    Opt.MISchedPostRA = true;
     // TODO: See the FIXME on RISCVPassConfig::setEnableSinkAndFold in the
     // legacy pass manager pipeline. There is currently no way to plumb
     // -riscv-enable-sink-fold through to CGPassBuilderOption::EnableSinkAndFold

@@ -109,6 +109,16 @@ defm FullRate64Ops : AMDGPUSubtargetFeature<"full-rate-64-ops",
   /*GenPredicate=*/0
 >;
 
+defm CrossWaveVALUCoexecution : AMDGPUSubtargetFeature<"cross-wave-valu-coexecution",
+  "VALU instructions of two waves can co-execute on a SIMD",
+  /*GenPredicate=*/0
+>;
+
+defm CrossWaveVALUCoexec64BitAndMul32 : AMDGPUSubtargetFeature<"cross-wave-valu-coexec-64bit-and-mul32",
+  "VALU instructions with 64-bit operands and 32-bit integer multiplies can co-execute across waves",
+  /*GenPredicate=*/0
+>;
+
 defm FlatAddressSpace : AMDGPUSubtargetFeature<"flat-address-space",
   "Support flat address space"
 >;
@@ -658,6 +668,11 @@ defm GFX1250Insts : AMDGPUSubtargetFeature<"gfx1250-insts",
   /*GenPredicate=*/0
 >;
 
+defm GFX1260Insts : AMDGPUSubtargetFeature<"gfx1260-insts",
+  "Additional instructions for GFX1260+",
+  /*GenPredicate=*/0
+>;
+
 defm GFX13Insts : AMDGPUSubtargetFeature<"gfx13-insts",
   "Additional instructions for GFX13+",
   /*GenPredicate=*/0,
@@ -852,6 +867,10 @@ defm PartialNSAEncoding : AMDGPUSubtargetFeature<"partial-nsa-encoding",
 
 defm ImageInsts : AMDGPUSubtargetFeature<"image-insts",
   "Support image instructions"
+>;
+
+defm ExportInsts : AMDGPUSubtargetFeature<"export-insts",
+  "Has export instructions"
 >;
 
 defm ExtendedImageInsts : AMDGPUSubtargetFeature<"extended-image-insts",
@@ -1337,9 +1356,21 @@ defm VOPD3F64OPYSrcHazard : AMDGPUSubtargetFeature<"vopd3-f64-opy-src-hazard",
   /*GenPredicate=*/0
 >;
 
+defm VOPD3OPYSGPRPairHazard : AMDGPUSubtargetFeature<"vopd3-opy-sgpr-pair-hazard",
+  "Hazard when an OPY source of a VOPD3 is the low half of the 64-bit SGPR "
+  "source of OPX",
+  /*GenPredicate=*/0
+>;
+
 defm TransF16ToPartialVGPRWriteHazard : AMDGPUSubtargetFeature<"trans-f16-to-partial-vgpr-write-hazard",
   "A 16-bit write by TRANS VALU needs 4 VALU instructions or va_vdst(0) wait "
   "before the other half of the same register can be overwritten",
+  /*GenPredicate=*/0
+>;
+
+defm NeedsLDSFlushForAsyncLDSAccess : AMDGPUSubtargetFeature<"needs-lds-flush-for-async-lds-access",
+  "Atomic OR sequence is required between ds_store/flat_store to LDS and "
+  "async access to LDS",
   /*GenPredicate=*/0
 >;
 
@@ -1366,6 +1397,18 @@ defm RequiredExportPriority : AMDGPUGenericAnySubtargetFeature<"required-export-
 
 defm VmemWriteVgprInOrder : AMDGPUSubtargetFeature<"vmem-write-vgpr-in-order",
   "VMEM instructions of the same type write VGPR results in order",
+  /*GenPredicate=*/0
+>;
+
+defm OutOfOrderImageAndFormatLoads : AMDGPUSubtargetFeature<"out-of-order-image-and-format-loads",
+  "Image loads and formatted buffer loads are separate LOADcnt ordering groups "
+  "that can complete out of order with respect to other loads",
+  /*GenPredicate=*/0
+>;
+
+defm OutOfOrderImageStores : AMDGPUSubtargetFeature<"out-of-order-image-stores",
+  "Image stores are a separate STOREcnt ordering group that can complete out "
+  "of order with respect to other stores",
   /*GenPredicate=*/0
 >;
 
@@ -1411,7 +1454,7 @@ defm VGPRMSBs : AMDGPUSubtargetFeature<"vgpr-msbs",
 >;
 
 defm SetregVGPRMSBFixup : AMDGPUGenericAnySubtargetFeature<"setreg-vgpr-msb-fixup",
-  "S_SETREG to MODE clobbers VGPR MSB bits, requires fixup",
+  "S_SETREG_IMM32_B32 to MODE clobbers VGPR MSB bits, requires fixup",
   /*GenPredicate=*/0
 >;
 
@@ -1648,6 +1691,10 @@ defm PkAddMinMaxInsts : AMDGPUSubtargetFeature<"pk-add-min-max-insts",
   "Has v_pk_add_{min|max}_{i|u}16 instructions"
 >;
 
+defm PkMinMax3Insts : AMDGPUSubtargetFeature<"pk-min-max3-insts",
+  "Has v_pk_{min|max}3_{i|u}16 instructions"
+>;
+
 defm VMemToLDSLoad : AMDGPUSubtargetFeature<"vmem-to-lds-load-insts",
   "The platform has memory to lds instructions (global_load w/lds bit set, buffer_load"
   "w/lds bit set or global_load_lds. This does not include scratch_load_lds."
@@ -1702,6 +1749,11 @@ defm NeedsTDMDrain : AMDGPUSubtargetFeature<"needs-tdm-drain",
   /*GenPredicate=*/0
 >;
 
+defm TDMContextSaveHazard : AMDGPUSubtargetFeature<"tdm-context-save-hazard",
+  "Every tensor instruction must be immediately followed by a V_NOP",
+  /*GenPredicate=*/0
+>;
+
 defm NeedsAligned2addrDS : AMDGPUSubtargetFeature<"needs-aligned-2addr-lds",
   "Needs 2addr LDS instructions to be aligned to payload size",
   /*GenPredicate=*/1
@@ -1741,7 +1793,7 @@ class GCNSubtargetFeatureGeneration <string Value,
 
 def FeatureSouthernIslands : GCNSubtargetFeatureGeneration<"SOUTHERN_ISLANDS",
     "southern-islands",
-  [FeatureFP64, FeatureAddressableLocalMemorySize32768,
+  [FeatureFP64, FeatureExportInsts, FeatureAddressableLocalMemorySize32768,
   FeatureHalfAddressablePhysicalLocalMemory,
   FeatureLDSAllocGranularity256,
   FeatureLDSEncodingGranularity256,
@@ -1763,7 +1815,7 @@ def FeatureSouthernIslands : GCNSubtargetFeatureGeneration<"SOUTHERN_ISLANDS",
 
 def FeatureSeaIslands : GCNSubtargetFeatureGeneration<"SEA_ISLANDS",
     "sea-islands",
-  [FeatureFP64, FeatureAddressableLocalMemorySize65536,
+  [FeatureFP64, FeatureExportInsts, FeatureAddressableLocalMemorySize65536,
   FeatureLDSAllocGranularity512,
   FeatureLDSEncodingGranularity512,
   FeatureMIMG_R128,
@@ -1786,7 +1838,7 @@ def FeatureSeaIslands : GCNSubtargetFeatureGeneration<"SEA_ISLANDS",
 
 def FeatureVolcanicIslands : GCNSubtargetFeatureGeneration<"VOLCANIC_ISLANDS",
   "volcanic-islands",
-  [FeatureFP64, FeatureAddressableLocalMemorySize65536,
+  [FeatureFP64, FeatureExportInsts, FeatureAddressableLocalMemorySize65536,
    FeatureLDSAllocGranularity512,
    FeatureLDSEncodingGranularity512,
    FeatureMIMG_R128,
@@ -1838,7 +1890,7 @@ def FeatureGFX9 : GCNSubtargetFeatureGeneration<"GFX9",
 
 def FeatureGFX10 : GCNSubtargetFeatureGeneration<"GFX10",
   "gfx10",
-  [FeatureFP64, FeatureAddressableLocalMemorySize65536,
+  [FeatureFP64, FeatureExportInsts, FeatureAddressableLocalMemorySize65536,
    FeatureLDSEncodingGranularity512,
    FeatureHalfAddressablePhysicalLocalMemory, FeatureMIMG_R128,
    FeatureSupportsWave32, FeatureSupportsWave64, FeatureSupportsWGP,
@@ -1873,7 +1925,7 @@ def FeatureGFX10 : GCNSubtargetFeatureGeneration<"GFX10",
 
 def FeatureGFX11 : GCNSubtargetFeatureGeneration<"GFX11",
   "gfx11",
-  [FeatureFP64, FeatureAddressableLocalMemorySize65536,
+  [FeatureFP64, FeatureExportInsts, FeatureAddressableLocalMemorySize65536,
    FeatureLDSAllocGranularity1024,
    FeatureLDSEncodingGranularity512,
    FeatureHalfAddressablePhysicalLocalMemory, FeatureMIMG_R128,
@@ -1938,7 +1990,7 @@ def FeatureGFX12 : GCNSubtargetFeatureGeneration<"GFX12",
 
 def FeatureGFX13 : GCNSubtargetFeatureGeneration<"GFX13",
   "gfx13",
-  [FeatureFP64, FeatureMIMG_R128,
+  [FeatureFP64, FeatureExportInsts, FeatureMIMG_R128,
    FeatureSupportsWave32, FeatureSupportsWave64, FeatureSupportsWGP,
    FeatureFlatAddressSpace, Feature16BitInsts,
    FeatureInv2PiInlineImm, FeatureApertureRegs, FeatureGetDoorbellID,
@@ -2056,7 +2108,8 @@ def FeatureISAVersion9_0_Common : FeatureSet<
 
 def FeatureISAVersion9_0_Consumer_Common : FeatureSet<
   !listconcat(FeatureISAVersion9_0_Common.Features,
-    [FeatureImageGather4D16Bug,
+    [FeatureExportInsts,
+     FeatureImageGather4D16Bug,
      FeatureDsSrc2Insts,
      FeatureExtendedImageInsts,
      FeatureGDS,
@@ -2111,7 +2164,8 @@ def FeatureISAVersion9_0_6 : FeatureSet<
 
 def FeatureISAVersion9_0_8 : FeatureSet<
   !listconcat(FeatureISAVersion9_0_MI_Common.Features,
-    [FeatureGDS,
+    [FeatureExportInsts,
+     FeatureGDS,
      FeatureHalfRate64Ops,
      FeatureDsSrc2Insts,
      FeatureExtendedImageInsts,
@@ -2184,6 +2238,7 @@ def FeatureISAVersion9_4_Common : FeatureSet<
    FeaturePackedTID,
    FeatureArchitectedFlatScratch,
    FeatureFullRate64Ops,
+   FeatureCrossWaveVALUCoexecution,
    FeatureBackOffBarrier,
    FeatureKernargPreload,
    FeatureAtomicFMinFMaxF64GlobalInsts,
@@ -2231,7 +2286,8 @@ def FeatureISAVersion9_4_2 : FeatureSet<
       FeatureFP8ConversionInsts,
       FeatureCvtFP8SDWASrcSel,
       FeatureCvtFP8VOP1Bug,
-      FeatureXF32Insts
+      FeatureXF32Insts,
+      FeatureCrossWaveVALUCoexec64BitAndMul32
     ])>;
 
 def FeatureISAVersion9_4_Generic : FeatureSet<
@@ -2450,6 +2506,7 @@ def FeatureISAVersion11_7_Generic: FeatureSet<
 
 def FeatureISAVersion12 : FeatureSet<
   [FeatureGFX12,
+   FeatureExportInsts,
    Feature32BitNumRecordsBufferResource,
    FeatureSupportsWave64, FeatureSupportsWGP,
    FeatureBackOffBarrier,
@@ -2523,6 +2580,7 @@ def FeatureISAVersion12_50_Common : FeatureSet<
   [FeatureGFX12,
    FeatureAsyncBarrierArriveReplayBug,
    FeatureGFX1250Insts,
+   FeatureWMMAN16Insts,
    FeatureBackOffBarrier,
    FeatureRequiresAlignedVGPRs,
    FeatureCuMode,
@@ -2597,6 +2655,7 @@ def FeatureISAVersion12_50_Common : FeatureSet<
    FeatureAddMinMaxInsts,
    FeatureMinMaxI64Insts,
    FeaturePkAddMinMaxInsts,
+   FeaturePkMinMax3Insts,
    FeatureLdsBarrierArriveAtomic,
    FeatureLdsAtomicAddF64,
    FeatureSetPrioIncWgInst,
@@ -2618,12 +2677,12 @@ def FeatureISAVersion12_50_Common : FeatureSet<
 def FeatureISAVersion12_50_STRICT : FeatureSet<
   !listconcat(FeatureISAVersion12_50_Common.Features,
   [FeatureVOPD3F64OPYSrcHazard,
+   FeatureVOPD3OPYSGPRPairHazard,
    FeatureGFX1250_STRICT,
    FeatureAddressableLocalMemorySize327680,
    FeatureLDSAllocGranularity2048,
    FeatureLDSEncodingGranularity2048,
    FeatureLDSBankCount64,
-   FeatureWMMAN16Insts,
    FeatureVOP3PX2IncrementsVaVdstTwice,
    FeatureSetregVGPRMSBFixup,
    FeatureCubeInsts,
@@ -2644,6 +2703,7 @@ def FeatureISAVersion12_50_STRICT : FeatureSet<
    FeatureRequiresInitialUnclausedVmem,
    FeatureNeedsTDMDrain,
    FeatureDsAtomicAsyncBarrierArriveB64PipeBug,
+   FeatureTDMContextSaveHazard,
    FeatureNeedsAligned2addrDS,
    FeatureNoSleepForever,
    FeatureMcastFullMaskBug,
@@ -2652,16 +2712,17 @@ def FeatureISAVersion12_50_STRICT : FeatureSet<
    FeatureSupportsXNACK,
    FeatureUnusableSAddPCI64,
    FeatureTransF16ToPartialVGPRWriteHazard,
+   FeatureNeedsLDSFlushForAsyncLDSAccess,
    ])>;
 
 def FeatureISAVersion12_50 : FeatureSet<
   !listconcat(FeatureISAVersion12_50_Common.Features,
   [FeatureVOPD3F64OPYSrcHazard,
+   FeatureVOPD3OPYSGPRPairHazard,
    FeatureAddressableLocalMemorySize327680,
    FeatureLDSAllocGranularity2048,
    FeatureLDSEncodingGranularity2048,
    FeatureLDSBankCount64,
-   FeatureWMMAN16Insts,
    FeatureWMMAF4Insts,
    FeatureWMMA16x16x128FP8Insts,
    FeatureVOP3PX2IncrementsVaVdstTwice,
@@ -2686,6 +2747,7 @@ def FeatureISAVersion12_50 : FeatureSet<
    FeatureRequiresInitialUnclausedVmem,
    FeatureNeedsTDMDrain,
    FeatureDsAtomicAsyncBarrierArriveB64PipeBug,
+   FeatureTDMContextSaveHazard,
    FeatureNoSleepForever,
    FeatureNoMTypeNC,
    FeatureMcastFullMaskBug,
@@ -2694,16 +2756,17 @@ def FeatureISAVersion12_50 : FeatureSet<
    FeatureSupportsXNACK,
    FeatureUnusableSAddPCI64,
    FeatureTransF16ToPartialVGPRWriteHazard,
+   FeatureNeedsLDSFlushForAsyncLDSAccess,
    ])>;
 
 def FeatureISAVersion12_51 : FeatureSet<
   !listconcat(FeatureISAVersion12_50_Common.Features,
   [FeatureVOPD3F64OPYSrcHazard,
+   FeatureVOPD3OPYSGPRPairHazard,
    FeatureAddressableLocalMemorySize327680,
    FeatureLDSAllocGranularity2048,
    FeatureLDSEncodingGranularity2048,
    FeatureLDSBankCount64,
-   FeatureWMMAN16Insts,
    FeatureWMMAF4Insts,
    FeatureWMMA16x16x128FP8Insts,
    FeatureFullRate64Ops,
@@ -2732,10 +2795,12 @@ def FeatureISAVersion12_51 : FeatureSet<
    FeatureRequiresInitialUnclausedVmem,
    FeatureNeedsTDMDrain,
    FeatureDsAtomicAsyncBarrierArriveB64PipeBug,
+   FeatureTDMContextSaveHazard,
    FeatureNoMTypeNC,
    FeatureXNACKOnOffModes,
    FeatureSupportsXNACK,
    FeatureTransF16ToPartialVGPRWriteHazard,
+   FeatureNeedsLDSFlushForAsyncLDSAccess,
    ])>;
 
 def FeatureISAVersion12_Generic: FeatureSet<
@@ -2745,6 +2810,7 @@ def FeatureISAVersion12_Generic: FeatureSet<
 def FeatureISAVersion12_5_Generic: FeatureSet<
   !listconcat(FeatureISAVersion12_50_Common.Features,
   [FeatureVOPD3F64OPYSrcHazard,
+   FeatureVOPD3OPYSGPRPairHazard,
    FeatureAddressableLocalMemorySize327680,
    FeatureLDSAllocGranularity2048,
    FeatureLDSEncodingGranularity2048,
@@ -2761,10 +2827,20 @@ def FeatureISAVersion12_5_Generic: FeatureSet<
    FeatureRequiresInitialUnclausedVmem,
    FeatureNeedsTDMDrain,
    FeatureDsAtomicAsyncBarrierArriveB64PipeBug,
+   FeatureTDMContextSaveHazard,
    FeatureUnusableSAddPCI64,
    FeatureMcastFullMaskBug,
    FeatureTransF16ToPartialVGPRWriteHazard,
+   FeatureNeedsLDSFlushForAsyncLDSAccess,
+   FeatureWMMAF4Insts,
+   FeatureWMMA16x16x128FP8Insts,
    ])>;
+
+// Initially identical to gfx12-5-generic.
+def FeatureISAVersion12_60 : FeatureSet<
+  !listconcat(
+    !listremove(FeatureISAVersion12_5_Generic.Features, [FeatureRequiresCOV6]),
+    [FeatureGFX1260Insts])>;
 
 def FeatureISAVersion13 : FeatureSet<
   [FeatureGFX13,
@@ -2845,6 +2921,8 @@ def FeatureISAVersion13 : FeatureSet<
    FeatureIndexedResources,
    FeatureSAddPCI64Inst,
    FeatureUnusableSAddPCI64,
+   FeatureOutOfOrderImageAndFormatLoads,
+   FeatureOutOfOrderImageStores,
 ]>;
 
 def FeatureISAVersion13_Generic: FeatureSet<
@@ -2855,7 +2933,7 @@ def FeatureISAVersion13_Generic: FeatureSet<
 // the backend.
 def AMDGPUFrontendVisibleFeatures {
   list<SubtargetFeature> Features = [
-  Feature16BitInsts, FeatureAddMinMaxInsts, FeatureAshrPkInsts,
+  Feature16BitInsts, FeatureAddMinMaxInsts, FeatureArchitectedSGPRs, FeatureAshrPkInsts,
   FeatureAsyncLoadToLDSInsts, FeatureAsyncStoreFromLDSInsts, FeatureAsynccnt,
   FeatureAtomicBufferGlobalPkAddF16Insts, FeatureAtomicBufferPkAddBF16Inst, FeatureAtomicDsPkAdd16Insts,
   FeatureAtomicFMinFMaxF32GlobalInsts, FeatureAtomicFMinFMaxF64GlobalInsts, FeatureAtomicFaddNoRtnInsts,

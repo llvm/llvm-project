@@ -7,6 +7,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "InputFiles.h"
+#include "RelocScan.h"
 #include "Symbols.h"
 #include "Target.h"
 #include "lld/Common/ErrorHandler.h"
@@ -33,6 +34,11 @@ public:
                 uint64_t val) const override;
   RelExpr getRelExpr(RelType type, const Symbol &s,
                      const uint8_t *loc) const override;
+  void scanSectionImpl(InputSection &sec, ArrayRef<ELF64LE::Rela> rels,
+                       unsigned shard);
+  void scanSection(InputSection &sec, unsigned shard) override {
+    elf::scanSection1(*this, sec, shard);
+  }
   RelType getDynRel(RelType type) const override;
   int64_t getImplicitAddend(const uint8_t *buf, RelType type) const override;
 };
@@ -44,16 +50,12 @@ AMDGPU::AMDGPU(Ctx &ctx) : TargetInfo(ctx) {
   symbolicRel = R_AMDGPU_ABS64;
 }
 
-static uint32_t getEFlags(InputFile *file) {
-  return cast<ObjFile<ELF64LE>>(file)->getObj().getHeader().e_flags;
-}
-
 uint32_t AMDGPU::calcEFlagsV3() const {
-  uint32_t ret = getEFlags(ctx.objectFiles[0]);
+  uint32_t ret = ctx.objectFiles[0]->eflags;
 
   // Verify that all input files have the same e_flags.
   for (InputFile *f : ArrayRef(ctx.objectFiles).slice(1)) {
-    if (ret == getEFlags(f))
+    if (ret == f->eflags)
       continue;
     ErrAlways(ctx) << "incompatible e_flags: " << f;
     return 0;
@@ -62,44 +64,43 @@ uint32_t AMDGPU::calcEFlagsV3() const {
 }
 
 uint32_t AMDGPU::calcEFlagsV4() const {
-  uint32_t retMach = getEFlags(ctx.objectFiles[0]) & EF_AMDGPU_MACH;
-  uint32_t retXnack =
-      getEFlags(ctx.objectFiles[0]) & EF_AMDGPU_FEATURE_XNACK_V4;
+  uint32_t retMach = ctx.objectFiles[0]->eflags & EF_AMDGPU_MACH;
+  uint32_t retXnack = ctx.objectFiles[0]->eflags & EF_AMDGPU_FEATURE_XNACK_V4;
   uint32_t retSramEcc =
-      getEFlags(ctx.objectFiles[0]) & EF_AMDGPU_FEATURE_SRAMECC_V4;
+      ctx.objectFiles[0]->eflags & EF_AMDGPU_FEATURE_SRAMECC_V4;
 
   // Verify that all input files have compatible e_flags (same mach, all
   // features in the same category are either ANY, ANY and ON, or ANY and OFF).
   for (InputFile *f : ArrayRef(ctx.objectFiles).slice(1)) {
-    if (retMach != (getEFlags(f) & EF_AMDGPU_MACH)) {
+    if (retMach != (f->eflags & EF_AMDGPU_MACH)) {
       Err(ctx) << "incompatible mach: " << f;
       return 0;
     }
 
     if (retXnack == EF_AMDGPU_FEATURE_XNACK_UNSUPPORTED_V4 ||
         (retXnack != EF_AMDGPU_FEATURE_XNACK_ANY_V4 &&
-            (getEFlags(f) & EF_AMDGPU_FEATURE_XNACK_V4)
-                != EF_AMDGPU_FEATURE_XNACK_ANY_V4)) {
-      if (retXnack != (getEFlags(f) & EF_AMDGPU_FEATURE_XNACK_V4)) {
+         (f->eflags & EF_AMDGPU_FEATURE_XNACK_V4) !=
+             EF_AMDGPU_FEATURE_XNACK_ANY_V4)) {
+      if (retXnack != (f->eflags & EF_AMDGPU_FEATURE_XNACK_V4)) {
         Err(ctx) << "incompatible xnack: " << f;
         return 0;
       }
     } else {
       if (retXnack == EF_AMDGPU_FEATURE_XNACK_ANY_V4)
-        retXnack = getEFlags(f) & EF_AMDGPU_FEATURE_XNACK_V4;
+        retXnack = f->eflags & EF_AMDGPU_FEATURE_XNACK_V4;
     }
 
     if (retSramEcc == EF_AMDGPU_FEATURE_SRAMECC_UNSUPPORTED_V4 ||
         (retSramEcc != EF_AMDGPU_FEATURE_SRAMECC_ANY_V4 &&
-            (getEFlags(f) & EF_AMDGPU_FEATURE_SRAMECC_V4) !=
-                EF_AMDGPU_FEATURE_SRAMECC_ANY_V4)) {
-      if (retSramEcc != (getEFlags(f) & EF_AMDGPU_FEATURE_SRAMECC_V4)) {
+         (f->eflags & EF_AMDGPU_FEATURE_SRAMECC_V4) !=
+             EF_AMDGPU_FEATURE_SRAMECC_ANY_V4)) {
+      if (retSramEcc != (f->eflags & EF_AMDGPU_FEATURE_SRAMECC_V4)) {
         Err(ctx) << "incompatible sramecc: " << f;
         return 0;
       }
     } else {
       if (retSramEcc == EF_AMDGPU_FEATURE_SRAMECC_ANY_V4)
-        retSramEcc = getEFlags(f) & EF_AMDGPU_FEATURE_SRAMECC_V4;
+        retSramEcc = f->eflags & EF_AMDGPU_FEATURE_SRAMECC_V4;
     }
   }
 
@@ -110,11 +111,11 @@ uint32_t AMDGPU::calcEFlagsV6() const {
   uint32_t flags = calcEFlagsV4();
 
   uint32_t genericVersion =
-      getEFlags(ctx.objectFiles[0]) & EF_AMDGPU_GENERIC_VERSION;
+      ctx.objectFiles[0]->eflags & EF_AMDGPU_GENERIC_VERSION;
 
   // Verify that all input files have compatible generic version.
   for (InputFile *f : ArrayRef(ctx.objectFiles).slice(1)) {
-    if (genericVersion != (getEFlags(f) & EF_AMDGPU_GENERIC_VERSION)) {
+    if (genericVersion != (f->eflags & EF_AMDGPU_GENERIC_VERSION)) {
       ErrAlways(ctx) << "incompatible generic version: " << f;
       return 0;
     }
@@ -128,10 +129,7 @@ uint32_t AMDGPU::calcEFlags() const {
   if (ctx.objectFiles.empty())
     return 0;
 
-  uint8_t abiVersion = cast<ObjFile<ELF64LE>>(ctx.objectFiles[0])
-                           ->getObj()
-                           .getHeader()
-                           .e_ident[EI_ABIVERSION];
+  uint8_t abiVersion = ctx.objectFiles[0]->abiVersion;
   switch (abiVersion) {
   case ELFABIVERSION_AMDGPU_HSA_V2:
   case ELFABIVERSION_AMDGPU_HSA_V3:
@@ -175,9 +173,13 @@ void AMDGPU::relocate(uint8_t *loc, const Relocation &rel, uint64_t val) const {
   }
 }
 
+// Only needed to support relocations used by relocateNonAlloc and
+// preprocessRelocs.
 RelExpr AMDGPU::getRelExpr(RelType type, const Symbol &s,
                            const uint8_t *loc) const {
   switch (type) {
+  case R_AMDGPU_NONE:
+    return R_NONE;
   case R_AMDGPU_ABS32:
   case R_AMDGPU_ABS64:
     return R_ABS;
@@ -187,14 +189,61 @@ RelExpr AMDGPU::getRelExpr(RelType type, const Symbol &s,
   case R_AMDGPU_REL64:
   case R_AMDGPU_REL16:
     return R_PC;
-  case R_AMDGPU_GOTPCREL:
-  case R_AMDGPU_GOTPCREL32_LO:
-  case R_AMDGPU_GOTPCREL32_HI:
-    return R_GOT_PC;
   default:
     Err(ctx) << getErrorLoc(ctx, loc) << "unknown relocation (" << type.v
              << ") against symbol " << &s;
     return R_NONE;
+  }
+}
+
+void AMDGPU::scanSectionImpl(InputSection &sec, ArrayRef<ELF64LE::Rela> rels,
+                             unsigned shard) {
+  RelocScan rs(ctx, &sec, shard);
+  sec.relocations.reserve(rels.size());
+  for (auto it = rels.begin(); it != rels.end(); ++it) {
+    const ELF64LE::Rela &rel = *it;
+    uint32_t symIdx = rel.getSymbol(false);
+    Symbol &sym = sec.file->getSymbol(symIdx);
+    uint64_t offset = rel.r_offset;
+    RelType type = rel.getType(false);
+    if (sym.isUndefined() && symIdx != 0 &&
+        rs.maybeReportUndefined(cast<Undefined>(sym), offset))
+      continue;
+    int64_t addend = rel.r_addend;
+    RelExpr expr;
+    switch (type) {
+    case R_AMDGPU_NONE:
+      continue;
+
+    // Absolute relocations:
+    case R_AMDGPU_ABS32:
+    case R_AMDGPU_ABS64:
+      expr = R_ABS;
+      break;
+
+    // PC-relative relocations:
+    case R_AMDGPU_REL32:
+    case R_AMDGPU_REL32_LO:
+    case R_AMDGPU_REL32_HI:
+    case R_AMDGPU_REL64:
+    case R_AMDGPU_REL16:
+      rs.processR_PC(type, offset, addend, sym);
+      continue;
+
+    // GOT-relative relocations:
+    case R_AMDGPU_GOTPCREL:
+    case R_AMDGPU_GOTPCREL32_LO:
+    case R_AMDGPU_GOTPCREL32_HI:
+      expr = R_GOT_PC;
+      break;
+
+    default:
+      Err(ctx) << getErrorLoc(ctx, sec.content().data() + offset)
+               << "unknown relocation (" << type.v << ") against symbol "
+               << &sym;
+      continue;
+    }
+    rs.process(expr, type, offset, sym, addend);
   }
 }
 

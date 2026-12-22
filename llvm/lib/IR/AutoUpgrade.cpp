@@ -1771,6 +1771,13 @@ static bool upgradeIntrinsicFunction1(Function *F, Function *&NewFn,
         return true;
       }
 
+      if (Name == "fdot2c.f32.bf16") {
+        // Same operation as fdot2.f32.bf16
+        NewFn = Intrinsic::getOrInsertDeclaration(
+            F->getParent(), Intrinsic::amdgcn_fdot2_f32_bf16);
+        return true;
+      }
+
       if (Name.consume_front("atomic.")) {
         if (Name.starts_with("inc") || Name.starts_with("dec") ||
             Name.starts_with("cond.sub") || Name.starts_with("csub")) {
@@ -5269,7 +5276,6 @@ static Value *upgradeAArch64IntrinsicCall(StringRef Name, CallBase *CI,
       Type *V4BF16 =
           FixedVectorType::get(Type::getBFloatTy(F->getContext()), 4);
       Value *Trunc = Builder.CreateFPTrunc(CI->getOperand(0), V4BF16);
-      dbgs() << "Trunc: " << *Trunc << "\n";
       return Builder.CreateShuffleVector(
           Trunc, ConstantAggregateZero::get(V4BF16), ConcatMask);
     } else {
@@ -7734,6 +7740,21 @@ struct AMDGPUUnsafeFPAtomicsUpgradeVisitor
 };
 } // namespace
 
+// Older versions of LLVM could leave `captures(ret: ...)` on a parameter of a
+// function or call site that does not return a pointer.
+static bool hasRetOnlyCaptures(AttributeSet Attrs) {
+  CaptureInfo CI = Attrs.getCaptureInfo();
+  return capturesAnything(CI.getRetComponents() & ~CI.getOtherComponents());
+}
+
+void llvm::UpgradeRetOnlyCaptures(CallBase &CB) {
+  if (CB.getFunctionType()->getReturnType()->isPointerTy())
+    return;
+  for (unsigned ArgNo = 0, E = CB.arg_size(); ArgNo != E; ++ArgNo)
+    if (hasRetOnlyCaptures(CB.getParamAttributes(ArgNo)))
+      CB.removeParamAttr(ArgNo, Attribute::Captures);
+}
+
 void llvm::UpgradeFunctionAttributes(Function &F) {
   // If a function definition doesn't have the strictfp attribute,
   // convert any callsite strictfp attributes to nobuiltin.
@@ -7748,6 +7769,11 @@ void llvm::UpgradeFunctionAttributes(Function &F) {
   for (auto &Arg : F.args())
     Arg.removeAttrs(
         AttributeFuncs::typeIncompatible(Arg.getType(), Arg.getAttributes()));
+
+  if (!F.getReturnType()->isPointerTy())
+    for (Argument &Arg : F.args())
+      if (hasRetOnlyCaptures(Arg.getAttributes()))
+        Arg.removeAttr(Attribute::Captures);
 
   bool AddingAttrs = false, RemovingAttrs = false;
   AttrBuilder AttrsToAdd(F.getContext());

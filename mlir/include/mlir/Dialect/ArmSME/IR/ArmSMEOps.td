@@ -225,7 +225,9 @@ def ArmSME_FP8FormatAttr : EnumAttr<ArmSME_Dialect, FP8Format, "fp8_format">;
 //===----------------------------------------------------------------------===//
 
 class ArmSME_Op<string mnemonic, list<Trait> traits = []> :
-  Op<ArmSME_Dialect, mnemonic, traits> {}
+  Op<ArmSME_Dialect, mnemonic, traits> {
+  let partition = ArmSME_CorePartition;
+}
 
 def GetTileOp : ArmSME_Op<"get_tile", [ArmSMETileOpInterface, Pure]> {
   let summary = "Creates an undefined value of SME virtual tile type";

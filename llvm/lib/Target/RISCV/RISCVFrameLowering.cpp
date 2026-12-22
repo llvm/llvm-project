@@ -73,6 +73,23 @@ static const MCPhysReg FixedCSRFIMap[] = {
 // `QC.C.MILEAVERET`.
 static constexpr uint64_t QCIInterruptPushAmount = 96;
 
+// Smip/Ssip push six registers. ACLIC specifies a 24-byte frame for RV32E,
+// a 32-byte frame for RV32I, and a 48-byte frame for RV64I/E.
+static uint64_t getACLICInterruptPushAmount(const MachineFunction &MF) {
+  const auto &STI = MF.getSubtarget<RISCVSubtarget>();
+  if (STI.is64Bit())
+    return 48;
+  return STI.hasStdExtE() ? 24 : 32;
+}
+
+// FIXME: These offsets are placeholders. ACLIC does not yet define where
+// Smip/Ssip store a0-a5 within the hardware-pushed frame. Update them
+// to agree with the architecture once the frame layout is specified.
+static const std::pair<MCPhysReg, int8_t> FixedCSRFIACLICInterruptMap[] = {
+    {/*a0*/ RISCV::X10, -1}, {/*a1*/ RISCV::X11, -2}, {/*a2*/ RISCV::X12, -3},
+    {/*a3*/ RISCV::X13, -4}, {/*a4*/ RISCV::X14, -5}, {/*a5*/ RISCV::X15, -6},
+};
+
 static const std::pair<MCPhysReg, int8_t> FixedCSRFIQCIInterruptMap[] = {
     /* -1 is a gap for mepc/mnepc */
     {/*fp*/ FPReg, -2},
@@ -250,9 +267,10 @@ static void emitSiFiveCLICStackSwap(MachineFunction &MF, MachineBasicBlock &MBB,
 }
 
 static void
-createSiFivePreemptibleInterruptFrameEntries(MachineFunction &MF,
-                                             RISCVMachineFunctionInfo &RVFI) {
-  if (!RVFI.isSiFivePreemptibleInterrupt(MF))
+createPreemptibleInterruptFrameEntries(MachineFunction &MF,
+                                       RISCVMachineFunctionInfo &RVFI) {
+  if (!RVFI.isSiFivePreemptibleInterrupt(MF) &&
+      !RVFI.isACLICPreemptibleInterrupt(MF))
     return;
 
   const TargetRegisterClass &RC = RISCV::GPRRegClass;
@@ -260,22 +278,36 @@ createSiFivePreemptibleInterruptFrameEntries(MachineFunction &MF,
       *MF.getSubtarget<RISCVSubtarget>().getRegisterInfo();
   MachineFrameInfo &MFI = MF.getFrameInfo();
 
-  // Create two frame objects for saving `mcause` and `mepc`.
-  for (int I = 0; I < 2; ++I) {
+  // Each preemptible interrupt kind saves two CSRs. When X5 is unused by the
+  // handler body, the second CSR stays in X5 and only one CSR slot is needed.
+  unsigned NumCSRSlots = RVFI.shouldSpillSecondInterruptCSR() ? 2 : 1;
+  for (unsigned I = 0; I < NumCSRSlots; ++I) {
     int FI = MFI.CreateStackObject(TRI.getSpillSize(RC), TRI.getSpillAlign(RC),
                                    true);
     RVFI.pushInterruptCSRFrameIndex(FI);
   }
 }
 
-// The scratch register retains an ordinary CSI slot, but its save and restore
-// are emitted explicitly as part of the SiFive CLIC interrupt sequence.
-static int getSiFiveCLICScratchFrameIndex(const MachineFunction &MF) {
+// X5 retains an ordinary CSI slot, but preemptible interrupt handlers save
+// and restore it explicitly around their CSR sequences.
+static int getPreemptibleInterruptScratchFrameIndex(const MachineFunction &MF) {
   const auto &CSI = MF.getFrameInfo().getCalleeSavedInfo();
   auto ScratchCS = llvm::find_if(
       CSI, [](const CalleeSavedInfo &CS) { return CS.getReg() == RISCV::X5; });
-  assert(ScratchCS != CSI.end() && "Missing SiFive CLIC scratch spill slot");
+  assert(ScratchCS != CSI.end() && "Missing interrupt scratch spill slot");
   return ScratchCS->getFrameIdx();
+}
+
+// When the second saved CSR is kept in X5 across the handler body, mark X5
+// live-in to every non-entry block.
+static void markPreemptibleInterruptScratchLiveIn(MachineFunction &MF,
+                                                  MachineBasicBlock &EntryMBB) {
+  assert(&EntryMBB == &MF.front() &&
+         "Shrink-wrapping should be disabled for preemptible interrupts");
+  for (MachineBasicBlock &MBB : MF) {
+    if (&MBB != &EntryMBB && !MBB.isLiveIn(RISCV::X5))
+      MBB.addLiveIn(RISCV::X5);
+  }
 }
 
 static void emitSiFiveCLICPreemptibleSaves(MachineFunction &MF,
@@ -294,7 +326,7 @@ static void emitSiFiveCLICPreemptibleSaves(MachineFunction &MF,
 
   // Preserve X5 before using it to save the interrupt CSRs. Other GPRs
   // are saved by the ordinary spill sequence after preemption is enabled.
-  int ScratchFI = getSiFiveCLICScratchFrameIndex(MF);
+  int ScratchFI = getPreemptibleInterruptScratchFrameIndex(MF);
   TII->storeRegToStackSlot(MBB, MBBI, RISCV::X5, /*IsKill=*/true, ScratchFI,
                            &RISCV::GPRRegClass, Register(),
                            MachineInstr::FrameSetup);
@@ -321,10 +353,14 @@ static void emitSiFiveCLICPreemptibleSaves(MachineFunction &MF,
       .addImm(RISCVSysReg::mstatus)
       .addImm(8)
       .setMIFlag(MachineInstr::FrameSetup);
-  TII->storeRegToStackSlot(MBB, MBBI, RISCV::X5, /* IsKill=*/true,
-                           RVFI->getInterruptCSRFrameIndex(1),
-                           &RISCV::GPRRegClass, Register(),
-                           MachineInstr::FrameSetup);
+  if (RVFI->shouldSpillSecondInterruptCSR()) {
+    TII->storeRegToStackSlot(MBB, MBBI, RISCV::X5, /* IsKill=*/true,
+                             RVFI->getInterruptCSRFrameIndex(1),
+                             &RISCV::GPRRegClass, Register(),
+                             MachineInstr::FrameSetup);
+  } else {
+    markPreemptibleInterruptScratchLiveIn(MF, MBB);
+  }
 }
 
 static void emitSiFiveCLICPreemptibleRestores(MachineFunction &MF,
@@ -342,12 +378,14 @@ static void emitSiFiveCLICPreemptibleRestores(MachineFunction &MF,
 
   // FIXME: CFI information for `mcause` and `mepc` is missing.
 
-  // Load mepc while preemption is still enabled. A nested handler preserves
-  // X5. Interrupts only need to be disabled before writing the CSRs back.
-  TII->loadRegFromStackSlot(MBB, MBBI, RISCV::X5,
-                            RVFI->getInterruptCSRFrameIndex(1),
-                            &RISCV::GPRRegClass, Register(),
-                            RISCV::NoSubRegister, MachineInstr::FrameDestroy);
+  if (RVFI->shouldSpillSecondInterruptCSR()) {
+    // Load mepc while preemption is still enabled. A nested handler preserves
+    // X5. Interrupts only need to be disabled before writing the CSRs back.
+    TII->loadRegFromStackSlot(MBB, MBBI, RISCV::X5,
+                              RVFI->getInterruptCSRFrameIndex(1),
+                              &RISCV::GPRRegClass, Register(),
+                              RISCV::NoSubRegister, MachineInstr::FrameDestroy);
+  }
 
   // Disable interrupts.
   BuildMI(MBB, MBBI, DL, TII->get(RISCV::CSRRCI), RISCV::X0)
@@ -374,7 +412,102 @@ static void emitSiFiveCLICPreemptibleRestores(MachineFunction &MF,
   // The ordinary reloads have finished. Recover the interrupted value of X5
   // only after it has restored both CSRs.
   TII->loadRegFromStackSlot(MBB, MBBI, RISCV::X5,
-                            getSiFiveCLICScratchFrameIndex(MF),
+                            getPreemptibleInterruptScratchFrameIndex(MF),
+                            &RISCV::GPRRegClass, Register(),
+                            RISCV::NoSubRegister, MachineInstr::FrameDestroy);
+  if (needsDwarfCFI(MF))
+    CFIBuilder.buildRestore(RISCV::X5);
+}
+
+static void emitACLICPreemptibleSaves(MachineFunction &MF,
+                                      MachineBasicBlock &MBB,
+                                      MachineBasicBlock::iterator MBBI,
+                                      const DebugLoc &DL) {
+  auto *RVFI = MF.getInfo<RISCVMachineFunctionInfo>();
+  const auto &STI = MF.getSubtarget<RISCVSubtarget>();
+  if (!RVFI->isACLICPreemptibleInterrupt(MF))
+    return;
+
+  const RISCVInstrInfo *TII = STI.getInstrInfo();
+  const bool IsSupervisor = RVFI->isACLICSupervisorInterrupt(MF);
+  const unsigned StatusCSR =
+      IsSupervisor ? RISCVSysReg::sistatus : RISCVSysReg::mistatus;
+  const unsigned EpcCSR = IsSupervisor ? RISCVSysReg::sepc : RISCVSysReg::mepc;
+
+  // Preserve X5 before using it to save the interrupt CSRs. The ordinary
+  // GPR spills follow after preemption is enabled.
+  int ScratchFI = getPreemptibleInterruptScratchFrameIndex(MF);
+  TII->storeRegToStackSlot(MBB, MBBI, RISCV::X5, /*IsKill=*/true, ScratchFI,
+                           &RISCV::GPRRegClass, Register(),
+                           MachineInstr::FrameSetup);
+  if (needsDwarfCFI(MF))
+    CFIInstBuilder(MBB, MBBI, MachineInstr::FrameSetup)
+        .buildOffset(RISCV::X5, MF.getFrameInfo().getObjectOffset(ScratchFI));
+
+  BuildMI(MBB, MBBI, DL, TII->get(RISCV::CSRRS), RISCV::X5)
+      .addImm(EpcCSR)
+      .addReg(RISCV::X0)
+      .setMIFlag(MachineInstr::FrameSetup);
+  TII->storeRegToStackSlot(
+      MBB, MBBI, RISCV::X5, /*IsKill=*/true, RVFI->getInterruptCSRFrameIndex(0),
+      &RISCV::GPRRegClass, Register(), MachineInstr::FrameSetup);
+
+  // xistatus.xie is bit zero. CSRRSI returns the old status in X5 and enables
+  // interrupts after that value has been captured.
+  BuildMI(MBB, MBBI, DL, TII->get(RISCV::CSRRSI), RISCV::X5)
+      .addImm(StatusCSR)
+      .addImm(1)
+      .setMIFlag(MachineInstr::FrameSetup);
+  if (RVFI->shouldSpillSecondInterruptCSR()) {
+    TII->storeRegToStackSlot(MBB, MBBI, RISCV::X5, /*IsKill=*/true,
+                             RVFI->getInterruptCSRFrameIndex(1),
+                             &RISCV::GPRRegClass, Register(),
+                             MachineInstr::FrameSetup);
+  } else {
+    markPreemptibleInterruptScratchLiveIn(MF, MBB);
+  }
+}
+
+static void emitACLICPreemptibleRestores(MachineFunction &MF,
+                                         MachineBasicBlock &MBB,
+                                         MachineBasicBlock::iterator MBBI,
+                                         CFIInstBuilder &CFIBuilder,
+                                         const DebugLoc &DL) {
+  auto *RVFI = MF.getInfo<RISCVMachineFunctionInfo>();
+  const auto &STI = MF.getSubtarget<RISCVSubtarget>();
+  if (!RVFI->isACLICPreemptibleInterrupt(MF))
+    return;
+
+  const RISCVInstrInfo *TII = STI.getInstrInfo();
+  const bool IsSupervisor = RVFI->isACLICSupervisorInterrupt(MF);
+  const unsigned StatusCSR =
+      IsSupervisor ? RISCVSysReg::sistatus : RISCVSysReg::mistatus;
+  const unsigned EpcCSR = IsSupervisor ? RISCVSysReg::sepc : RISCVSysReg::mepc;
+
+  if (RVFI->shouldSpillSecondInterruptCSR()) {
+    // Loading xistatus while preemption is enabled is safe because nested
+    // handlers preserve X5. Restoring the entry value disables preemption.
+    TII->loadRegFromStackSlot(MBB, MBBI, RISCV::X5,
+                              RVFI->getInterruptCSRFrameIndex(1),
+                              &RISCV::GPRRegClass, Register(),
+                              RISCV::NoSubRegister, MachineInstr::FrameDestroy);
+  }
+  BuildMI(MBB, MBBI, DL, TII->get(RISCV::CSRRW), RISCV::X0)
+      .addImm(StatusCSR)
+      .addReg(RISCV::X5, RegState::Kill)
+      .setMIFlag(MachineInstr::FrameDestroy);
+
+  TII->loadRegFromStackSlot(MBB, MBBI, RISCV::X5,
+                            RVFI->getInterruptCSRFrameIndex(0),
+                            &RISCV::GPRRegClass, Register(),
+                            RISCV::NoSubRegister, MachineInstr::FrameDestroy);
+  BuildMI(MBB, MBBI, DL, TII->get(RISCV::CSRRW), RISCV::X0)
+      .addImm(EpcCSR)
+      .addReg(RISCV::X5, RegState::Kill)
+      .setMIFlag(MachineInstr::FrameDestroy);
+
+  TII->loadRegFromStackSlot(MBB, MBBI, RISCV::X5,
+                            getPreemptibleInterruptScratchFrameIndex(MF),
                             &RISCV::GPRRegClass, Register(),
                             RISCV::NoSubRegister, MachineInstr::FrameDestroy);
   if (needsDwarfCFI(MF))
@@ -492,6 +625,35 @@ static unsigned getNumPushPopRegs(const std::vector<CalleeSavedInfo> &CSI) {
   return NumPushPopRegs;
 }
 
+void RISCVFrameLowering::resetCFIToInitialState(MachineBasicBlock &MBB) const {
+  const MachineFunction &MF = *MBB.getParent();
+  const auto *RVFI = MF.getInfo<RISCVMachineFunctionInfo>();
+  const auto *TRI = STI.getRegisterInfo();
+
+  CFIInstBuilder CFIBuilder(MBB, MBB.begin(), MachineInstr::NoFlags);
+  CFIBuilder.buildDefCFA(SPReg, 0);
+
+  if (RVFI->getShadowStackKind(MF) ==
+          RISCVMachineFunctionInfo::ShadowStackKind::Software &&
+      llvm::any_of(
+          MF.getFrameInfo().getCalleeSavedInfo(),
+          [&](const CalleeSavedInfo &CSR) { return CSR.getReg() == RAReg; })) {
+    CFIBuilder.buildSameValue(RISCVABI::getSCSPReg());
+  }
+
+  for (const CalleeSavedInfo &Info : MF.getFrameInfo().getCalleeSavedInfo()) {
+    MCRegister Reg = Info.getReg();
+    if (RISCV::GPRPairRegClass.contains(Reg)) {
+      MCRegister EvenReg = TRI->getSubReg(Reg, RISCV::sub_gpr_even);
+      MCRegister OddReg = TRI->getSubReg(Reg, RISCV::sub_gpr_odd);
+      CFIBuilder.buildSameValue(EvenReg);
+      CFIBuilder.buildSameValue(OddReg);
+    } else {
+      CFIBuilder.buildSameValue(Reg);
+    }
+  }
+}
+
 // Return true if the specified function should have a dedicated frame
 // pointer register.  This is true if frame pointer elimination is
 // disabled, if it needs dynamic stack realignment, if the function has
@@ -603,14 +765,16 @@ getUnmanagedCSI(const MachineFunction &MF,
   return NonLibcallCSI;
 }
 
-// Exclude X5 from ordinary spills and restores for SiFive CLIC preemptible
-// handlers, which save and restore it explicitly.
+// Exclude X5 from ordinary spills and restores for preemptible interrupt
+// handlers, which save and restore it explicitly before the other GPRs.
 static SmallVector<CalleeSavedInfo, 8>
 getUnmanagedInterruptCSI(const MachineFunction &MF,
                          const std::vector<CalleeSavedInfo> &CSI,
                          bool ReverseOrder = false) {
   auto InterruptCSI = getUnmanagedCSI(MF, CSI, ReverseOrder);
-  if (MF.getInfo<RISCVMachineFunctionInfo>()->isSiFivePreemptibleInterrupt(MF))
+  const auto *RVFI = MF.getInfo<RISCVMachineFunctionInfo>();
+  if (RVFI->isSiFivePreemptibleInterrupt(MF) ||
+      RVFI->isACLICPreemptibleInterrupt(MF))
     llvm::erase_if(InterruptCSI, [](const CalleeSavedInfo &CS) {
       return CS.getReg() == RISCV::X5;
     });
@@ -675,6 +839,24 @@ getQCISavedInfo(const MachineFunction &MF,
   }
 
   return QCIInterruptCSI;
+}
+
+static SmallVector<CalleeSavedInfo, 8>
+getACLICSavedInfo(const MachineFunction &MF,
+                  const std::vector<CalleeSavedInfo> &CSI) {
+  auto *RVFI = MF.getInfo<RISCVMachineFunctionInfo>();
+
+  SmallVector<CalleeSavedInfo, 8> ACLICInterruptCSI;
+  if (!RVFI->isACLICPushPopInterrupt(MF))
+    return ACLICInterruptCSI;
+
+  for (const auto &CS : CSI) {
+    if (llvm::is_contained(llvm::make_first_range(FixedCSRFIACLICInterruptMap),
+                           CS.getReg()))
+      ACLICInterruptCSI.push_back(CS);
+  }
+
+  return ACLICInterruptCSI;
 }
 
 static void getLiveRegsForEntryMBB(LivePhysRegs &LiveRegs,
@@ -1026,6 +1208,17 @@ void RISCVFrameLowering::emitPrologue(MachineFunction &MF,
   if (MF.getFunction().getCallingConv() == CallingConv::GHC)
     return;
 
+  // The CFA is the SP before the Smip/Ssip hardware push, so describe it
+  // before any other prologue code.
+  if (needsDwarfCFI(MF) && RVFI->isACLICPushPopInterrupt(MF)) {
+    CFIInstBuilder CFIBuilder(MBB, MBBI, MachineInstr::FrameSetup);
+    CFIBuilder.buildDefCFAOffset(RVFI->getACLICInterruptStackSize());
+    for (const CalleeSavedInfo &CS :
+         getACLICSavedInfo(MF, MFI.getCalleeSavedInfo()))
+      CFIBuilder.buildOffset(CS.getReg(),
+                             MFI.getObjectOffset(CS.getFrameIdx()));
+  }
+
   // SiFive CLIC needs to swap `sp` into `sf.mscratchcsw`
   emitSiFiveCLICStackSwap(MF, MBB, MBBI, DL, MachineInstr::FrameSetup);
 
@@ -1083,7 +1276,7 @@ void RISCVFrameLowering::emitPrologue(MachineFunction &MF,
   uint64_t FirstSPAdjustAmount = getFirstSPAdjustAmount(MF);
   // Split the SP adjustment to reduce the offsets of callee saved spill.
   if (FirstSPAdjustAmount) {
-    StackSize = FirstSPAdjustAmount;
+    StackSize = FirstSPAdjustAmount - RVFI->getACLICInterruptStackSize();
     RealStackSize = FirstSPAdjustAmount;
   }
 
@@ -1125,10 +1318,8 @@ void RISCVFrameLowering::emitPrologue(MachineFunction &MF,
   }
 
   // Allocate space on the stack if necessary.
-  auto &Subtarget = MF.getSubtarget<RISCVSubtarget>();
-  const RISCVTargetLowering *TLI = Subtarget.getTargetLowering();
-  bool NeedProbe = TLI->hasInlineStackProbe(MF);
-  uint64_t ProbeSize = TLI->getStackProbeSize(MF, getStackAlign());
+  bool NeedProbe = RVFI->hasStackProbing();
+  uint64_t ProbeSize = RVFI->getStackProbeSize();
   // With inline stack probing, at most StackProbeMaxUnprobedStack bytes above
   // SP may be left unprobed at a call, and a probing loop starts from a probed
   // SP. Each allocation is given what may follow it before the next probe;
@@ -1181,6 +1372,8 @@ void RISCVFrameLowering::emitPrologue(MachineFunction &MF,
                   FirstSPAdjustAmount ? FromProbedSP : FollowupSize, SpillsToSP,
                   MachineInstr::FrameSetup);
   }
+
+  emitACLICPreemptibleSaves(MF, MBB, MBBI, DL);
 
   // Save SiFive CLIC CSRs into Stack
   emitSiFiveCLICPreemptibleSaves(MF, MBB, MBBI, DL);
@@ -1283,7 +1476,7 @@ void RISCVFrameLowering::emitPrologue(MachineFunction &MF,
 
     std::advance(MBBI, getRVVCalleeSavedInfo(MF, CSI).size());
     if (NeedsDwarfCFI)
-      emitCalleeSavedRVVPrologCFI(MBB, MBBI, hasFP(MF));
+      emitCalleeSavedRVVPrologCFI(MBB, MBBI);
   }
 
   if (hasFP(MF)) {
@@ -1417,9 +1610,10 @@ void RISCVFrameLowering::emitEpilogue(MachineFunction &MF,
   uint64_t FirstSPAdjustAmount = getFirstSPAdjustAmount(MF);
   uint64_t RealStackSize = FirstSPAdjustAmount ? FirstSPAdjustAmount
                                                : getStackSizeWithRVVPadding(MF);
-  uint64_t StackSize = FirstSPAdjustAmount ? FirstSPAdjustAmount
-                                           : getStackSizeWithRVVPadding(MF) -
-                                                 RVFI->getReservedSpillsSize();
+  uint64_t StackSize =
+      FirstSPAdjustAmount
+          ? FirstSPAdjustAmount - RVFI->getACLICInterruptStackSize()
+          : getStackSizeWithRVVPadding(MF) - RVFI->getReservedSpillsSize();
   uint64_t FPOffset = RealStackSize - RVFI->getVarArgsSaveSize();
   uint64_t RVVStackSize = RVFI->getRVVStackSize();
 
@@ -1493,6 +1687,7 @@ void RISCVFrameLowering::emitEpilogue(MachineFunction &MF,
                    getUnmanagedInterruptCSI(MF, CSI, PreferAscendingLS).size());
   CFIBuilder.setInsertPoint(MBBI);
   emitSiFiveCLICPreemptibleRestores(MF, MBB, MBBI, CFIBuilder, DL);
+  emitACLICPreemptibleRestores(MF, MBB, MBBI, CFIBuilder, DL);
 
   auto emitRestoreCFI = [&](auto CSInfo) {
     for (auto &CS : CSInfo) {
@@ -1556,29 +1751,22 @@ void RISCVFrameLowering::emitEpilogue(MachineFunction &MF,
       deallocateStack(MF, MBB, MBBI, DL, StackSize,
                       /*stack_adj of cm.pop instr*/ RealStackSize - StackSize);
 
-    auto NextI = next_nodbg(MBBI, MBB.end());
-    if (NextI == MBB.end() || NextI->getOpcode() != RISCV::PseudoRET) {
-      ++MBBI;
-      if (NeedsDwarfCFI) {
-        CFIBuilder.setInsertPoint(MBBI);
-
-        for (const CalleeSavedInfo &CS : getPushOrLibCallsSavedInfo(MF, CSI))
-          CFIBuilder.buildRestore(CS.getReg());
-
-        // Update CFA Offset. If this is a QCI interrupt function, there will
-        // be a leftover offset which is deallocated by `QC.C.MILEAVERET`,
-        // otherwise getQCIInterruptStackSize() will be 0.
-        CFIBuilder.buildDefCFAOffset(RVFI->getQCIInterruptStackSize());
-      }
+    if (NeedsDwarfCFI) {
+      CFIBuilder.setInsertPoint(++MBBI);
+      emitRestoreCFI(getPushOrLibCallsSavedInfo(MF, CSI));
+      // Update CFA Offset. If this is a QCI interrupt function, there will
+      // be a leftover offset which is deallocated by `QC.C.MILEAVERET`,
+      // otherwise getQCIInterruptStackSize() will be 0.
+      CFIBuilder.buildDefCFAOffset(RVFI->getQCIInterruptStackSize());
     }
   }
 
-  // Deallocate stack if StackSize isn't a zero yet. If this is a QCI interrupt
-  // function, there will be a leftover offset which is deallocated by
-  // `QC.C.MILEAVERET`, otherwise getQCIInterruptStackSize() will be 0.
+  // Deallocate the software-managed stack. Hardware interrupt return
+  // instructions deallocate any remaining interrupt entry frame.
   if (StackSize != 0)
     deallocateStack(MF, MBB, MBBI, DL, StackSize,
-                    RVFI->getQCIInterruptStackSize());
+                    RVFI->getQCIInterruptStackSize() +
+                        RVFI->getACLICInterruptStackSize());
 
   // Emit epilogue for shadow call stack.
   emitSCSEpilogue(MF, MBB, MBBI, DL);
@@ -1757,9 +1945,7 @@ RISCVFrameLowering::getFrameIndexReference(const MachineFunction &MF, int FI,
     return FI == CS.getFrameIdx();
   };
 
-  bool IsInterruptCSR = RVFI->isSiFivePreemptibleInterrupt(MF) &&
-                        (FI == RVFI->getInterruptCSRFrameIndex(0) ||
-                         FI == RVFI->getInterruptCSRFrameIndex(1));
+  bool IsInterruptCSR = RVFI->isInterruptCSRFrameIndex(FI);
   bool IsInlineRestoredLibcallCSR = llvm::any_of(
       getPushOrLibCallsSavedInfo(MF, MFI.getCalleeSavedInfo()), FIIsCalleeSave);
   if ((FI >= MinCSFI && FI <= MaxCSFI) || IsInterruptCSR ||
@@ -1773,6 +1959,18 @@ RISCVFrameLowering::getFrameIndexReference(const MachineFunction &MF, int FI,
     return Offset;
   }
 
+  // Unlike the scalar callee-saved registers, the vector ones are saved after
+  // FP is set up, but before SP is realigned and BP is set up, so they sit
+  // above the realignment in the frame layout below.
+  if (RI->hasStackRealignment(MF) && StackID == TargetStackID::ScalableVector &&
+      MFI.isCalleeSavedObjectIndex(FI)) {
+    FrameReg = FPReg;
+    int64_t StackAlignmentPadding = getStackSizeWithRVVPadding(MF) -
+                                    MFI.getStackSize() - RVFI->getRVVPadding();
+    return Offset + StackOffset::getFixed(-StackAlignmentPadding -
+                                          RVFI->getCalleeSavedStackSize());
+  }
+
   if (RI->hasStackRealignment(MF) && !MFI.isFixedObjectIndex(FI)) {
     // If the stack was realigned, the frame pointer is set in order to allow
     // SP to be restored, so we need another base register to record the stack
@@ -1782,6 +1980,10 @@ RISCVFrameLowering::getFrameIndexReference(const MachineFunction &MF, int FI,
     // | area for register varargs| |      |
     // |--------------------------| <-- FP |
     // | callee-saved registers   | |      |
+    // |--------------------------| --     |
+    // | RVV callee-saved         | |      |
+    // | registers (not counted   | |      |
+    // | in MFI.getStackSize())   | |      |
     // |--------------------------| --     |
     // | realignment (the size of | |      |
     // | this area is not counted | |      |
@@ -1793,7 +1995,7 @@ RISCVFrameLowering::getFrameIndexReference(const MachineFunction &MF, int FI,
     // | counted in               | |      |
     // | RVFI.getRVVStackSize())  | |      |
     // |--------------------------| --     |
-    // | RVV objects              | |      |
+    // | other RVV objects        | |      |
     // | (not counted in          | |      |
     // | MFI.getStackSize())      | |      |
     // |--------------------------| --     |
@@ -1938,6 +2140,77 @@ static MCRegister getRVVBaseRegister(const RISCVRegisterInfo &TRI,
   return BaseReg;
 }
 
+// Express the frame base as "CFA + constant" rather than as the frame register
+// itself, so DW_OP_fbreg locals stay readable in the epilogue after s0/sp has
+// been restored.
+TargetFrameLowering::DwarfFrameBase
+RISCVFrameLowering::getDwarfFrameBase(const MachineFunction &MF) const {
+  const RISCVRegisterInfo *RI = STI.getRegisterInfo();
+  Register FrameReg = RI->getFrameRegister(MF);
+  const auto *RVFI = MF.getInfo<RISCVMachineFunctionInfo>();
+
+  // Naked functions have no prologue and no CFI to recover the CFA from.
+  if (MF.getFunction().hasFnAttribute(Attribute::Naked))
+    return DwarfFrameBase{DwarfFrameBase::Register, {FrameReg}};
+
+  DwarfFrameBase FrameBase;
+  FrameBase.Kind = DwarfFrameBase::CFA;
+
+  if (hasFP(MF)) {
+    // emitPrologue emits ".cfi_def_cfa fp, VarArgsSaveSize", i.e.
+    // CFA = fp + VarArgsSaveSize, so fp = CFA - VarArgsSaveSize.
+    FrameBase.Location.Offset = -(int64_t)RVFI->getVarArgsSaveSize();
+    return FrameBase;
+  }
+
+  // Without a frame pointer the frame register is sp. If there is a scalable
+  // vector stack area the CFA is "sp + StackSize + vlenb * N", which cannot
+  // be expressed as a constant offset from the CFA, so keep the register.
+  if (RVFI->getRVVStackSize() != 0)
+    return DwarfFrameBase{DwarfFrameBase::Register, {FrameReg}};
+
+  // After the prologue the CFI says CFA = sp + StackSizeWithRVVPadding, so
+  // sp = CFA - StackSizeWithRVVPadding.
+  FrameBase.Location.Offset = -(int64_t)getStackSizeWithRVVPadding(MF);
+  return FrameBase;
+}
+
+// Return true if an interrupt handler needs a scratch GPR saved because SP
+// adjustments should not spill via the register scavenger.
+static bool interruptNeedsScratchGPR(const MachineFunction &MF,
+                                     const BitVector &SavedRegs) {
+  if (!MF.getFunction().hasFnAttribute("interrupt"))
+    return false;
+
+  const MachineRegisterInfo &MRI = MF.getRegInfo();
+  bool SavesVectorReg = false;
+  for (MCRegister Reg : SavedRegs.set_bits()) {
+    // Skip if an unreserved GPR is already saved.
+    if (RISCV::GPRRegClass.contains(Reg) && !MRI.isReserved(Reg))
+      return false;
+    if (RISCV::VRRegClass.contains(Reg))
+      SavesVectorReg = true;
+  }
+
+  // Saving a vector register requires a vlenb-based SP adjustment.
+  if (SavesVectorReg)
+    return true;
+
+  // A large frame may need a scratch GPR for SP adjustments. Use the same
+  // 11-bit estimate as processFunctionBeforeFrameFinalized.
+  const MachineFrameInfo &MFI = MF.getFrameInfo();
+  if (!isInt<11>(MFI.estimateStackSize(MF)))
+    return true;
+
+  // Scalable vector objects on the stack also need a vlenb-based SP adjustment.
+  for (int FI = 0, E = MFI.getObjectIndexEnd(); FI != E; ++FI)
+    if (!MFI.isDeadObjectIndex(FI) &&
+        MFI.getStackID(FI) == TargetStackID::ScalableVector)
+      return true;
+
+  return false;
+}
+
 void RISCVFrameLowering::determineCalleeSaves(MachineFunction &MF,
                                               BitVector &SavedRegs,
                                               RegScavenger *RS) const {
@@ -1981,10 +2254,18 @@ void RISCVFrameLowering::determineCalleeSaves(MachineFunction &MF,
   if (hasBP(MF))
     SavedRegs.set(RISCVABI::getBPReg());
 
-  auto *RVFI = MF.getInfo<RISCVMachineFunctionInfo>();
-  // X5 is used as a temporary for saving and restoring `mcause` and `mepc`.
-  if (RVFI->isSiFivePreemptibleInterrupt(MF))
+  // Account for SP adjustments before deciding whether X5 can hold a CSR.
+  if (interruptNeedsScratchGPR(MF, SavedRegs))
     SavedRegs.set(RISCV::X5);
+
+  auto *RVFI = MF.getInfo<RISCVMachineFunctionInfo>();
+  // Keep the second saved CSR in X5 unless the handler needs X5 elsewhere.
+  if (RVFI->isSiFivePreemptibleInterrupt(MF) ||
+      RVFI->isACLICPreemptibleInterrupt(MF)) {
+    RVFI->setSpillSecondInterruptCSR(SavedRegs.test(RISCV::X5) ||
+                                     MRI.isPhysRegUsed(RISCV::X5));
+    SavedRegs.set(RISCV::X5);
+  }
 
   // When using cm.push/pop we must save X27 if we save X26.
   if (RVFI->isPushable(MF) && SavedRegs.test(RISCV::X26))
@@ -2039,6 +2320,15 @@ void RISCVFrameLowering::determineCalleeSaves(MachineFunction &MF,
       // breaks the frame chain.
       if (hasFP(MF) && CSReg == RISCV::X8_X9)
         CombineToSuperReg = false;
+      if (RVFI->useQCIInterrupt(MF) &&
+          llvm::is_contained(llvm::make_first_range(FixedCSRFIQCIInterruptMap),
+                             EvenReg))
+        CombineToSuperReg = false;
+      // a0-a5 are saved by the ACLIC hardware push.
+      if (RVFI->isACLICPushPopInterrupt(MF) &&
+          llvm::is_contained(
+              llvm::make_first_range(FixedCSRFIACLICInterruptMap), EvenReg))
+        CombineToSuperReg = false;
     } else {
       auto SubRegs = TRI.subregs(CSReg);
       CombineToSuperReg =
@@ -2051,16 +2341,162 @@ void RISCVFrameLowering::determineCalleeSaves(MachineFunction &MF,
       SavedRegs.set(CSReg);
   }
 
-  // SiFive Preemptible Interrupt Handlers need additional frame entries
-  createSiFivePreemptibleInterruptFrameEntries(MF, *RVFI);
+  // Preemptible interrupt handlers need additional frame entries.
+  createPreemptibleInterruptFrameEntries(MF, *RVFI);
 }
 
+// An estimate of the number of instructions RISCVRegisterInfo::adjustReg emits
+// to add NumVReg * vlenb to a register.
+static unsigned getScalableOffsetCost(const RISCVSubtarget &ST,
+                                      uint64_t NumVReg) {
+  if (NumVReg == 0)
+    return 0;
+  // With a known VLEN the offset is a constant, added with the fixed offset.
+  if (ST.getRealVLen())
+    return 1;
+  // Read vlenb and add, plus the multiplication by NumVReg below.
+  unsigned Cost = 2;
+  int Shift;
+  if (isPowerOf2_64(NumVReg)) {
+    // slli, unless NumVReg is 1.
+    Cost += NumVReg != 1;
+  } else if (ST.hasStdExtZba() && isShifted359(NumVReg, Shift)) {
+    // sh1add, sh2add or sh3add, after an slli if shifted.
+    Cost += 1 + (Shift != 0);
+  } else if (isPowerOf2_64(NumVReg - 1) || isPowerOf2_64(NumVReg + 1)) {
+    // slli, then add or sub.
+    Cost += 2;
+  } else if (ST.hasStdExtZmmul()) {
+    // li and mul. li takes lui and addi above 12 bits.
+    Cost += isInt<12>(NumVReg) ? 2 : 3;
+  } else {
+    // An slli and an add for each set bit, without the slli for bit 0.
+    Cost += 2 * llvm::popcount(NumVReg) - (NumVReg & 1);
+  }
+  return Cost;
+}
+
+static Align getRVVObjectAlign(const MachineFrameInfo &MFI, int FI) {
+  return std::max(Align(RISCV::RVVBytesPerBlock), MFI.getObjectAlign(FI));
+}
+
+// If the data type is the fractional vector type, reserve one vector register
+// for it.
+static int64_t getRVVObjectSize(const MachineFrameInfo &MFI, int FI) {
+  return std::max<int64_t>(MFI.getObjectSize(FI), RISCV::RVVBytesPerBlock);
+}
+
+// The callee saved objects stay at the top of the RVV area.
+static SmallVector<int, 8> getRVVAllocationOrder(ArrayRef<int> CalleeSaved,
+                                                 ArrayRef<int> Locals,
+                                                 bool FromTop) {
+  SmallVector<int, 8> Order;
+  if (FromTop)
+    append_range(Order, CalleeSaved);
+  append_range(Order, Locals);
+  if (!FromTop)
+    append_range(Order, llvm::reverse(CalleeSaved));
+  return Order;
+}
+
+// Lay out Objects in order, starting from the base of the RVV area, and call
+// Visit with each object and its distance from the base. Returns the size of
+// the area.
+static int64_t layoutRVVObjects(const MachineFrameInfo &MFI,
+                                ArrayRef<int> Objects, bool FromTop,
+                                function_ref<void(int, int64_t)> Visit) {
+  int64_t Offset = 0;
+  for (int FI : Objects) {
+    Align Alignment = getRVVObjectAlign(MFI, FI);
+    int64_t Size = getRVVObjectSize(MFI, FI);
+    if (FromTop) {
+      Offset = alignTo(Offset + Size, Alignment);
+      Visit(FI, Offset);
+    } else {
+      Offset = alignTo(Offset, Alignment);
+      Visit(FI, Offset);
+      Offset += Size;
+    }
+  }
+  return Offset;
+}
+
+namespace {
+enum class RVVLocalOrder { LargestFirst, MostUsedFirst, SmallestFirst };
+} // namespace
+
+static void sortRVVLocals(SmallVectorImpl<int> &Locals, RVVLocalOrder Order,
+                          const MachineFrameInfo &MFI,
+                          ArrayRef<unsigned> NumUses, bool FromTop) {
+  auto Key = [&](int FI) {
+    Align Alignment = getRVVObjectAlign(MFI, FI);
+    int64_t Size = getRVVObjectSize(MFI, FI), Uses = NumUses[FI];
+    switch (Order) {
+    case RVVLocalOrder::LargestFirst:
+      return std::tuple(Alignment, Size, Uses);
+    case RVVLocalOrder::MostUsedFirst:
+      return std::tuple(Alignment, Uses, Size);
+    case RVVLocalOrder::SmallestFirst:
+      return std::tuple(Alignment, -Size, Uses);
+    }
+    llvm_unreachable("Unknown RVV local order");
+  };
+  // Most aligned first, which needs the least padding.
+  llvm::sort(Locals, [&](int A, int B) {
+    auto KeyA = Key(A), KeyB = Key(B);
+    if (KeyA != KeyB)
+      return KeyA > KeyB;
+    return FromTop ? A < B : A > B;
+  });
+}
+
+// Of a few orders of the RVV locals, return the one that spends the fewest
+// instructions on K * vlenb over all uses of the objects.
+static SmallVector<int, 8> orderRVVLocals(const MachineFunction &MF,
+                                          ArrayRef<int> CalleeSaved,
+                                          ArrayRef<int> Locals, bool FromTop) {
+  const MachineFrameInfo &MFI = MF.getFrameInfo();
+  const auto &ST = MF.getSubtarget<RISCVSubtarget>();
+  SmallVector<unsigned, 16> NumUses(MFI.getObjectIndexEnd(), 0);
+  for (const MachineBasicBlock &MBB : MF)
+    for (const MachineInstr &MI : MBB) {
+      if (MI.isDebugInstr())
+        continue;
+      for (const MachineOperand &MO : MI.operands())
+        if (MO.isFI() && MO.getIndex() >= 0)
+          ++NumUses[MO.getIndex()];
+    }
+
+  SmallVector<int, 8> Best;
+  uint64_t BestCost = 0;
+  for (RVVLocalOrder Order :
+       {RVVLocalOrder::LargestFirst, RVVLocalOrder::MostUsedFirst,
+        RVVLocalOrder::SmallestFirst}) {
+    SmallVector<int, 8> Sorted(Locals);
+    sortRVVLocals(Sorted, Order, MFI, NumUses, FromTop);
+    uint64_t Cost = 0;
+    layoutRVVObjects(MFI, getRVVAllocationOrder(CalleeSaved, Sorted, FromTop),
+                     FromTop, [&](int FI, int64_t Distance) {
+                       Cost += uint64_t(NumUses[FI]) *
+                               getScalableOffsetCost(
+                                   ST, Distance / RISCV::RVVBytesPerBlock);
+                     });
+    if (Best.empty() || Cost < BestCost) {
+      BestCost = Cost;
+      Best = std::move(Sorted);
+    }
+  }
+  return Best;
+}
+
+// Assign offsets to the RVV stack objects. They are laid out starting from the
+// end of the RVV area their base register points at, each at a multiple of its
+// alignment from there, which keeps them aligned for any VLEN.
 std::pair<int64_t, Align>
 RISCVFrameLowering::assignRVVStackObjectOffsets(MachineFunction &MF) const {
   MachineFrameInfo &MFI = MF.getFrameInfo();
-  // Create a buffer of RVV objects to allocate.
-  SmallVector<int, 8> ObjectsToAllocate;
-  auto pushRVVObjects = [&](int FIBegin, int FIEnd) {
+  auto pushRVVObjects = [&](SmallVectorImpl<int> &Objects, int FIBegin,
+                            int FIEnd) {
     for (int I = FIBegin, E = FIEnd; I != E; ++I) {
       unsigned StackID = MFI.getStackID(I);
       if (StackID != TargetStackID::ScalableVector)
@@ -2068,62 +2504,86 @@ RISCVFrameLowering::assignRVVStackObjectOffsets(MachineFunction &MF) const {
       if (MFI.isDeadObjectIndex(I))
         continue;
 
-      ObjectsToAllocate.push_back(I);
+      Objects.push_back(I);
     }
   };
-  // First push RVV Callee Saved object, then push RVV stack object
+
+  // Create buffers of RVV objects to allocate. RVV callee saved objects stay at
+  // the top, only the others are sorted.
+  SmallVector<int, 8> CalleeSaved, Locals;
   std::vector<CalleeSavedInfo> &CSI = MF.getFrameInfo().getCalleeSavedInfo();
   const auto &RVVCSI = getRVVCalleeSavedInfo(MF, CSI);
   if (!RVVCSI.empty())
-    pushRVVObjects(RVVCSI[0].getFrameIdx(),
+    pushRVVObjects(CalleeSaved, RVVCSI[0].getFrameIdx(),
                    RVVCSI[RVVCSI.size() - 1].getFrameIdx() + 1);
-  pushRVVObjects(0, MFI.getObjectIndexEnd() - RVVCSI.size());
+  pushRVVObjects(Locals, 0, MFI.getObjectIndexEnd() - RVVCSI.size());
 
   // The minimum alignment is 16 bytes.
   Align RVVStackAlign(16);
   const auto &ST = MF.getSubtarget<RISCVSubtarget>();
 
   if (!ST.hasVInstructions()) {
-    assert(ObjectsToAllocate.empty() &&
+    assert(CalleeSaved.empty() && Locals.empty() &&
            "Can't allocate scalable-vector objects without V instructions");
     return std::make_pair(0, RVVStackAlign);
   }
 
+  // Update the maximum alignment of the RVV stack section.
+  for (int FI : concat<const int>(CalleeSaved, Locals))
+    RVVStackAlign = std::max(RVVStackAlign, getRVVObjectAlign(MFI, FI));
+
+  // Ensure the entire stack is aligned to at least the RVV requirement: some
+  // scalable-vector object alignments are not considered by the
+  // target-independent code. This can change hasStackRealignment below.
+  MFI.ensureMaxAlignment(RVVStackAlign);
+  // RVV objects are addressed from above the area (FP) or from below it (SP
+  // or BP), see getFrameIndexReference. In a realigned frame the callee saved
+  // ones are still addressed from FP, but they need no extra alignment.
+  const TargetRegisterInfo *RI = ST.getRegisterInfo();
+  bool FromTop = hasFP(MF) && !RI->hasStackRealignment(MF);
+
+  if (Locals.size() > 1)
+    Locals = orderRVVLocals(MF, CalleeSaved, Locals, FromTop);
+
   // Allocate all RVV locals and spills
-  int64_t Offset = 0;
-  for (int FI : ObjectsToAllocate) {
-    // ObjectSize in bytes.
-    int64_t ObjectSize = MFI.getObjectSize(FI);
-    auto ObjectAlign =
-        std::max(Align(RISCV::RVVBytesPerBlock), MFI.getObjectAlign(FI));
-    // If the data type is the fractional vector type, reserve one vector
-    // register for it.
-    if (ObjectSize < RISCV::RVVBytesPerBlock)
-      ObjectSize = RISCV::RVVBytesPerBlock;
-    Offset = alignTo(Offset + ObjectSize, ObjectAlign);
-    MFI.setObjectOffset(FI, -Offset);
-    // Update the maximum alignment of the RVV stack section
-    RVVStackAlign = std::max(RVVStackAlign, ObjectAlign);
-  }
+  SmallVector<int, 8> ObjectsToAllocate =
+      getRVVAllocationOrder(CalleeSaved, Locals, FromTop);
+  int64_t StackSize = layoutRVVObjects(
+      MFI, ObjectsToAllocate, FromTop, [&](int FI, int64_t Distance) {
+        MFI.setObjectOffset(FI, FromTop ? -Distance : Distance);
+      });
 
-  uint64_t StackSize = Offset;
-
-  // Ensure the alignment of the RVV stack. Since we want the most-aligned
-  // object right at the bottom (i.e., any padding at the top of the frame),
-  // readjust all RVV objects down by the alignment padding.
+  // Ensure the alignment of the RVV stack, padding the end far from the base.
   // Stack size and offsets are multiples of vscale, stack alignment is in
   // bytes, we can divide stack alignment by minimum vscale to get a maximum
   // stack alignment multiple of vscale.
   auto VScale =
       std::max<uint64_t>(ST.getRealMinVLen() / RISCV::RVVBitsPerBlock, 1);
-  if (auto RVVStackAlignVScale = RVVStackAlign.value() / VScale) {
-    if (auto AlignmentPadding =
-            offsetToAlignment(StackSize, Align(RVVStackAlignVScale))) {
-      StackSize += AlignmentPadding;
-      for (int FI : ObjectsToAllocate)
-        MFI.setObjectOffset(FI, MFI.getObjectOffset(FI) - AlignmentPadding);
-    }
+  if (auto RVVStackAlignVScale = RVVStackAlign.value() / VScale)
+    StackSize = alignTo(StackSize, RVVStackAlignVScale);
+
+  // Object offsets are relative to the top of the RVV area.
+  if (!FromTop)
+    for (int FI : ObjectsToAllocate)
+      MFI.setObjectOffset(FI, MFI.getObjectOffset(FI) - StackSize);
+
+#ifndef NDEBUG
+  SmallVector<std::pair<int64_t, int64_t>, 8> Ranges;
+  for (int FI : ObjectsToAllocate) {
+    int64_t Begin = MFI.getObjectOffset(FI);
+    int64_t End = Begin + getRVVObjectSize(MFI, FI);
+    assert(Begin >= -StackSize && End <= 0 &&
+           "RVV object outside of the RVV area");
+    int64_t FromBase = FromTop ? -Begin : Begin + StackSize;
+    assert(isAligned(getRVVObjectAlign(MFI, FI), FromBase) &&
+           "Misaligned RVV object");
+    Ranges.emplace_back(Begin, End);
   }
+  llvm::sort(Ranges);
+  for (unsigned I = 1, E = Ranges.size(); I < E; ++I)
+    assert(Ranges[I - 1].second <= Ranges[I].first &&
+           "Overlapping RVV objects");
+#endif
 
   return std::make_pair(StackSize, RVVStackAlign);
 }
@@ -2245,13 +2705,6 @@ void RISCVFrameLowering::processFunctionBeforeFrameFinalized(
   RVFI->setRVVStackSize(RVVStackSize);
   RVFI->setRVVStackAlign(RVVStackAlign);
 
-  if (hasRVVFrameObject(MF)) {
-    // Ensure the entire stack is aligned to at least the RVV requirement: some
-    // scalable-vector object alignments are not considered by the
-    // target-independent code.
-    MFI.ensureMaxAlignment(RVVStackAlign);
-  }
-
   unsigned ScavSlotsNum = 0;
 
   // estimateStackSize has been observed to under-estimate the final stack
@@ -2322,7 +2775,7 @@ MachineBasicBlock::iterator RISCVFrameLowering::eliminateCallFramePseudoInstr(
 
       const RISCVTargetLowering *TLI =
           MF.getSubtarget<RISCVSubtarget>().getTargetLowering();
-      int64_t ProbeSize = TLI->getStackProbeSize(MF, getStackAlign());
+      int64_t ProbeSize = TLI->getStackProbeSize(MF);
       if (TLI->hasInlineStackProbe(MF) &&
           -Amount > StackProbeMaxUnprobedStack) {
         // When stack probing is enabled, the decrement of SP may need to be
@@ -2368,12 +2821,18 @@ RISCVFrameLowering::getFirstSPAdjustAmount(const MachineFunction &MF) const {
   // Disable SplitSPAdjust if save-restore libcall, push/pop or QCI interrupts
   // are used. The callee-saved registers will be pushed by the save-restore
   // libcalls, so we don't have to split the SP adjustment in this case.
-  if (RVFI->getReservedSpillsSize())
+  //
+  // ACLIC push-pop interrupts deliberately allow the split: Smip/Ssip
+  // only save a0-a5, so the remaining callee-saved registers are spilled in
+  // software.
+  if (RVFI->getLibCallStackSize() || RVFI->getRVPushStackSize() ||
+      RVFI->getQCIInterruptStackSize())
     return 0;
 
   // Return the FirstSPAdjustAmount if the StackSize can not fit in a signed
   // 12-bit and there exists a callee-saved register needing to be pushed.
-  if (!isInt<12>(StackSize) && (CSI.size() > 0)) {
+  if (!isInt<12>(StackSize) &&
+      (CSI.size() > getACLICSavedInfo(MF, CSI).size())) {
     // FirstSPAdjustAmount is chosen at most as (2048 - StackAlign) because
     // 2048 will cause sp = sp + 2048 in the epilogue to be split into multiple
     // instructions. Offsets smaller than 2048 can fit in a single load/store
@@ -2433,14 +2892,17 @@ bool RISCVFrameLowering::assignCalleeSavedSpillSlots(
   MachineFrameInfo &MFI = MF.getFrameInfo();
   const TargetRegisterInfo *RegInfo = MF.getSubtarget().getRegisterInfo();
 
-  // Preemptible Interrupts have two additional Callee-save Frame Indexes,
-  // not tracked by `CSI`.
-  if (RVFI->isSiFivePreemptibleInterrupt(MF)) {
-    for (int I = 0; I < 2; ++I) {
-      int FI = RVFI->getInterruptCSRFrameIndex(I);
-      MFI.setIsCalleeSavedObjectIndex(FI, true);
-    }
+  if (RVFI->isACLICPushPopInterrupt(MF)) {
+    uint64_t PushAmount = getACLICInterruptPushAmount(MF);
+    RVFI->setACLICInterruptStackSize(PushAmount);
+    MFI.CreateFixedSpillStackObject(PushAmount,
+                                    -static_cast<int64_t>(PushAmount));
   }
+
+  // Preemptible Interrupts have additional Callee-save Frame Indexes,
+  // not tracked by `CSI`.
+  for (int FI : RVFI->getInterruptCSRFrameIndexes())
+    MFI.setIsCalleeSavedObjectIndex(FI, true);
 
   // Early exit if no callee saved registers are modified!
   if (CSI.empty())
@@ -2474,6 +2936,20 @@ bool RISCVFrameLowering::assignCalleeSavedSpillSlots(
         return P.first == CS.getReg();
       });
       if (FFI != std::end(FixedCSRFIQCIInterruptMap)) {
+        int64_t Offset = FFI->second * (int64_t)Size;
+
+        int FrameIdx = MFI.CreateFixedSpillStackObject(Size, Offset);
+        assert(FrameIdx < 0);
+        CS.setFrameIdx(FrameIdx);
+        continue;
+      }
+    }
+
+    if (RVFI->isACLICPushPopInterrupt(MF)) {
+      const auto *FFI = llvm::find_if(FixedCSRFIACLICInterruptMap, [&](auto P) {
+        return P.first == CS.getReg();
+      });
+      if (FFI != std::end(FixedCSRFIACLICInterruptMap)) {
         int64_t Offset = FFI->second * (int64_t)Size;
 
         int FrameIdx = MFI.CreateFixedSpillStackObject(Size, Offset);
@@ -2662,7 +3138,7 @@ static unsigned getCalleeSavedRVVNumRegs(const Register &BaseReg) {
 }
 
 void RISCVFrameLowering::emitCalleeSavedRVVPrologCFI(
-    MachineBasicBlock &MBB, MachineBasicBlock::iterator MI, bool HasFP) const {
+    MachineBasicBlock &MBB, MachineBasicBlock::iterator MI) const {
   MachineFunction *MF = MBB.getParent();
   const MachineFrameInfo &MFI = MF->getFrameInfo();
   RISCVMachineFunctionInfo *RVFI = MF->getInfo<RISCVMachineFunctionInfo>();
@@ -2672,24 +3148,24 @@ void RISCVFrameLowering::emitCalleeSavedRVVPrologCFI(
   if (RVVCSI.empty())
     return;
 
-  uint64_t FixedSize = getStackSizeWithRVVPadding(*MF);
-  if (!HasFP) {
-    uint64_t ScalarLocalVarSize =
-        MFI.getStackSize() - RVFI->getCalleeSavedStackSize() -
-        RVFI->getVarArgsSaveSize() + RVFI->getRVVPadding();
-    FixedSize -= ScalarLocalVarSize;
-  }
+  StackOffset CFAFromFP = StackOffset::getFixed(RVFI->getVarArgsSaveSize());
+  StackOffset CFAFromSP = StackOffset::get(getStackSizeWithRVVPadding(*MF),
+                                           RVFI->getRVVStackSize());
 
   CFIInstBuilder CFIBuilder(MBB, MI, MachineInstr::FrameSetup);
   for (auto &CS : RVVCSI) {
-    // Insert the spill to the stack frame.
-    int FI = CS.getFrameIdx();
+    Register FrameReg;
+    StackOffset Offset =
+        getFrameIndexReference(*MF, CS.getFrameIdx(), FrameReg);
+    assert((FrameReg == FPReg || FrameReg == SPReg) &&
+           "RVV callee-saved registers are saved relative to FP or SP");
+    Offset -= FrameReg == FPReg ? CFAFromFP : CFAFromSP;
     MCRegister BaseReg = getRVVBaseRegister(TRI, CS.getReg());
     unsigned NumRegs = getCalleeSavedRVVNumRegs(CS.getReg());
     for (unsigned i = 0; i < NumRegs; ++i) {
       CFIBuilder.insertCFIInst(createDefCFAOffset(
           TRI, BaseReg + i,
-          StackOffset::get(-FixedSize, MFI.getObjectOffset(FI) / 8 + i)));
+          StackOffset::get(Offset.getFixed(), Offset.getScalable() / 8 + i)));
     }
   }
 }
@@ -2806,14 +3282,18 @@ bool RISCVFrameLowering::restoreCalleeSavedRegisters(
 }
 
 bool RISCVFrameLowering::enableShrinkWrapping(const MachineFunction &MF) const {
-  // Keep the conventional code flow when not optimizing.
-  if (MF.getFunction().hasOptNone())
+  const auto *RVFI = MF.getInfo<RISCVMachineFunctionInfo>();
+  if (RVFI->isACLICPreemptibleInterrupt(MF) ||
+      RVFI->isACLICPushPopInterrupt(MF))
     return false;
 
   // QCI and SiFive CLIC interrupt entry sequences must precede all handler
   // code.
-  const auto *RVFI = MF.getInfo<RISCVMachineFunctionInfo>();
   if (RVFI->useQCIInterrupt(MF) || RVFI->useSiFiveInterrupt(MF))
+    return false;
+
+  // Keep the conventional code flow when not optimizing.
+  if (MF.getFunction().hasOptNone())
     return false;
 
   return true;
@@ -2841,10 +3321,12 @@ bool RISCVFrameLowering::canUseAsPrologue(const MachineBasicBlock &MBB) const {
   // Inserting a call to a __riscv_save libcall requires the use of the register
   // t0 (X5) to hold the return address. Therefore if this register is already
   // used we can't insert the call.
+  // The libcall also clobbers t1 (X6) and t2 (X7), see emitPrologue.
 
   RegScavenger RS;
   RS.enterBasicBlock(*TmpMBB);
-  return !RS.isRegUsed(RISCV::X5);
+  return !RS.isRegUsed(RISCV::X5) && !RS.isRegUsed(RISCV::X6) &&
+         !RS.isRegUsed(RISCV::X7);
 }
 
 bool RISCVFrameLowering::canUseAsEpilogue(const MachineBasicBlock &MBB) const {
@@ -2906,9 +3388,8 @@ static void emitStackProbeInline(MachineBasicBlock::iterator MBBI, DebugLoc DL,
   auto &Subtarget = MF.getSubtarget<RISCVSubtarget>();
   const RISCVInstrInfo *TII = Subtarget.getInstrInfo();
   bool IsRV64 = Subtarget.is64Bit();
-  Align StackAlign = Subtarget.getFrameLowering()->getStackAlign();
   const RISCVTargetLowering *TLI = Subtarget.getTargetLowering();
-  uint64_t ProbeSize = TLI->getStackProbeSize(MF, StackAlign);
+  uint64_t ProbeSize = TLI->getStackProbeSize(MF);
 
   MachineFunction::iterator MBBInsertPoint = std::next(MBB.getIterator());
   MachineBasicBlock *LoopTestMBB =

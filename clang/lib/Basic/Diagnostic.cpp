@@ -26,7 +26,6 @@
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/StringExtras.h"
-#include "llvm/ADT/StringMap.h"
 #include "llvm/ADT/StringRef.h"
 #include "llvm/Support/ConvertUTF.h"
 #include "llvm/Support/CrashRecoveryContext.h"
@@ -64,6 +63,21 @@ const StreamingDiagnostic &clang::operator<<(const StreamingDiagnostic &DB,
                                              llvm::Error &&E) {
   DB.AddString(toString(std::move(E)));
   return DB;
+}
+
+void StreamingDiagnostic::AddString(StringRef V) const { AddString(V.str()); }
+
+void StreamingDiagnostic::AddString(std::string &&V) const {
+  if (!DiagStorage)
+    DiagStorage = getStorage();
+
+  assert(DiagStorage->NumDiagArgs < DiagnosticStorage::MaxArguments &&
+         "Too many arguments to diagnostic!");
+  DiagStorage->DiagArgumentsKind[DiagStorage->NumDiagArgs] =
+      DiagnosticsEngine::ak_std_string;
+  DiagStorage->DiagArgumentsVal[DiagStorage->NumDiagArgs++] =
+      DiagStorage->DiagArgumentsStr.size();
+  DiagStorage->DiagArgumentsStr.push_back(std::move(V));
 }
 
 static void
@@ -1532,6 +1546,11 @@ void ForwardingDiagnosticConsumer::clear() {
 bool ForwardingDiagnosticConsumer::IncludeInDiagnosticCounts() const {
   return Target.IncludeInDiagnosticCounts();
 }
+
+DiagnosticStorage::DiagnosticStorage(const DiagnosticStorage &) = default;
+DiagnosticStorage &
+DiagnosticStorage::operator=(const DiagnosticStorage &) = default;
+DiagnosticStorage::~DiagnosticStorage() = default;
 
 DiagStorageAllocator::DiagStorageAllocator() {
   for (unsigned I = 0; I != NumCached; ++I)

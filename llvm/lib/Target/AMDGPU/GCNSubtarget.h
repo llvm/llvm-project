@@ -415,10 +415,6 @@ public:
            (EnableFlatScratch && hasFlatScratchInsts());
   }
 
-  bool hasExportInsts() const {
-    return !hasGFX940Insts() && !hasGFX1250Insts();
-  }
-
   bool hasVINTERPEncoding() const {
     return HasGFX11Insts && !hasGFX1250Insts();
   }
@@ -567,6 +563,12 @@ public:
 
   bool hasFmaakFmamkF64Insts() const { return hasGFX1250Insts(); }
 
+  bool hasXor3Insts() const { return getGeneration() >= GFX10; }
+
+  /// \returns true if a 32-bit 2-op bitop3 with truth table \p TTbl has an
+  /// equivalent non-bitop3 VALU instruction.
+  bool hasNonBitOp3Equivalent(uint8_t TTbl) const;
+
   bool hasNonNSAEncoding() const { return getGeneration() < GFX12; }
 
   unsigned getNSAMaxSize(bool HasSampler = false) const {
@@ -663,6 +665,12 @@ public:
   // is uniquely sensitive to this: the delay triggers further performance
   // degradation beyond the fetch latency itself.
   bool hasLoopHeadInstSplitSensitivity() const { return HasGFX950Insts; }
+
+  // GFX9 fetches instructions in 32-byte windows, and an 8-byte instruction
+  // that crosses a window boundary delays issue.
+  bool hasFetchWindowSplitPenalty() const {
+    return getGeneration() == AMDGPUSubtarget::GFX9;
+  }
 
   bool requiresCodeObjectV6() const { return RequiresCOV6; }
 
@@ -776,9 +784,6 @@ public:
 
   bool hasVOPD3() const { return HasGFX1250Insts; }
 
-  // \returns true if the target has V_PK_{MIN|MAX}3_{I|U}16 instructions.
-  bool hasPkMinMax3Insts() const { return HasGFX1250Insts; }
-
   // \returns ture if target has S_GET_SHADER_CYCLES_U64 instruction.
   bool hasSGetShaderCyclesInst() const { return HasGFX1250Insts; }
 
@@ -843,26 +848,8 @@ public:
     return AMDGPU::IsaInfo::getMaxNumSGPRs(*this, WavesPerEU, Addressable);
   }
 
-  /// \returns Reserved number of SGPRs. This is common
-  /// utility function called by MachineFunction and
-  /// Function variants of getReservedNumSGPRs.
-  unsigned getBaseReservedNumSGPRs(const bool HasFlatScratch) const;
   /// \returns Reserved number of SGPRs for given machine function \p MF.
   unsigned getReservedNumSGPRs(const MachineFunction &MF) const;
-
-  /// \returns Reserved number of SGPRs for given function \p F.
-  unsigned getReservedNumSGPRs(const Function &F) const;
-
-  /// \returns Maximum number of preloaded SGPRs for the subtarget.
-  unsigned getMaxNumPreloadedSGPRs() const;
-
-  /// \returns max num SGPRs. This is the common utility
-  /// function called by MachineFunction and Function
-  /// variants of getMaxNumSGPRs.
-  unsigned getBaseMaxNumSGPRs(const Function &F,
-                              std::pair<unsigned, unsigned> WavesPerEU,
-                              unsigned PreloadedSGPRs,
-                              unsigned ReservedNumSGPRs) const;
 
   /// \returns Maximum number of SGPRs that meets number of waves per execution
   /// unit requirement for function \p MF, or number of SGPRs explicitly
@@ -873,16 +860,6 @@ public:
   /// subtarget's specifications, or does not meet number of waves per execution
   /// unit requirement.
   unsigned getMaxNumSGPRs(const MachineFunction &MF) const;
-
-  /// \returns Maximum number of SGPRs that meets number of waves per execution
-  /// unit requirement for function \p F, or number of SGPRs explicitly
-  /// requested using "amdgpu-num-sgpr" attribute attached to function \p F.
-  ///
-  /// \returns Value that meets number of waves per execution unit requirement
-  /// if explicitly requested value cannot be converted to integer, violates
-  /// subtarget's specifications, or does not meet number of waves per execution
-  /// unit requirement.
-  unsigned getMaxNumSGPRs(const Function &F) const;
 
   /// \returns VGPR allocation granularity supported by the subtarget.
   unsigned getVGPRAllocGranule(unsigned DynamicVGPRBlockSize) const {

@@ -14,6 +14,7 @@
 #ifndef LLVM_LIB_TARGET_CSKY_CSKY_H
 #define LLVM_LIB_TARGET_CSKY_CSKY_H
 
+#include "llvm/CodeGen/SelectionDAGISel.h"
 #include "llvm/PassRegistry.h"
 #include "llvm/Target/TargetMachine.h"
 
@@ -22,8 +23,13 @@ class CSKYTargetMachine;
 class FunctionPass;
 class PassRegistry;
 
-FunctionPass *createCSKYISelDag(CSKYTargetMachine &TM,
-                                CodeGenOptLevel OptLevel);
+class CSKYISelDAGToDAGPass : public SelectionDAGISelPass {
+public:
+  CSKYISelDAGToDAGPass(CSKYTargetMachine &TM, CodeGenOptLevel OptLevel);
+};
+
+FunctionPass *createCSKYISelDagLegacyPass(CSKYTargetMachine &TM,
+                                          CodeGenOptLevel OptLevel);
 FunctionPass *createCSKYConstantIslandPass();
 
 void initializeCSKYConstantIslandsPass(PassRegistry &);

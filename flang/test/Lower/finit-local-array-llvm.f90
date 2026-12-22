@@ -24,14 +24,14 @@ subroutine test_int_array(res)
 end subroutine
 ! HEX-LABEL: define {{.*}}@{{.*}}test_int_array{{.*}}(
 ! HEX:         phi i64 [ {{.*}}, {{.*}} ], [ 4, %{{.*}} ]
-! HEX:         getelementptr i32, ptr {{.*}}, i64
+! HEX:         getelementptr [4 x i8], ptr {{.*}}, i64
 ! HEX:         store i32 -1431655766,
 ! HEX-NOT:     store i32 0,
 
 
 ! ZERO-LABEL: define {{.*}}@{{.*}}test_int_array{{.*}}(
 ! ZERO:        phi i64 [ {{.*}}, {{.*}} ], [ 4, %{{.*}} ]
-! ZERO:        getelementptr i32, ptr {{.*}}, i64
+! ZERO:        getelementptr [4 x i8], ptr {{.*}}, i64
 ! ZERO:        store i32 0,
 
 ! ---------------------------------------------------------------------------
@@ -66,14 +66,14 @@ subroutine test_int_array_2d(res)
 end subroutine
 ! HEX-LABEL: define {{.*}}@{{.*}}test_int_array_2d{{.*}}(
 ! HEX:         phi i64 [ {{.*}}, {{.*}} ], [ 12, %{{.*}} ]
-! HEX:         getelementptr i32, ptr {{.*}}, i64
+! HEX:         getelementptr [4 x i8], ptr {{.*}}, i64
 ! HEX:         store i32 -1431655766,
 ! HEX-NOT:     store i32 0,
 
 
 ! ZERO-LABEL: define {{.*}}@{{.*}}test_int_array_2d{{.*}}(
 ! ZERO:        phi i64 [ {{.*}}, {{.*}} ], [ 12, %{{.*}} ]
-! ZERO:        getelementptr i32, ptr {{.*}}, i64
+! ZERO:        getelementptr [4 x i8], ptr {{.*}}, i64
 ! ZERO:        store i32 0,
 
 ! ---------------------------------------------------------------------------
@@ -86,14 +86,14 @@ subroutine test_int_array_3d(res)
 end subroutine
 ! HEX-LABEL: define {{.*}}@{{.*}}test_int_array_3d{{.*}}(
 ! HEX:         phi i64 [ {{.*}}, {{.*}} ], [ 24, %{{.*}} ]
-! HEX:         getelementptr i32, ptr {{.*}}, i64
+! HEX:         getelementptr [4 x i8], ptr {{.*}}, i64
 ! HEX:         store i32 -1431655766,
 ! HEX-NOT:     store i32 0,
 
 
 ! ZERO-LABEL: define {{.*}}@{{.*}}test_int_array_3d{{.*}}(
 ! ZERO:        phi i64 [ {{.*}}, {{.*}} ], [ 24, %{{.*}} ]
-! ZERO:        getelementptr i32, ptr {{.*}}, i64
+! ZERO:        getelementptr [4 x i8], ptr {{.*}}, i64
 ! ZERO:        store i32 0,
 
 ! ---------------------------------------------------------------------------
@@ -112,7 +112,7 @@ subroutine test_array_of_struct(res)
 end subroutine
 ! HEX-LABEL: define {{.*}}@{{.*}}test_array_of_struct{{.*}}(
 ! HEX:         phi i64 [ {{.*}}, {{.*}} ], [ 2, %{{.*}} ]
-! HEX:         getelementptr %{{.*}}t, ptr {{.*}}, i64
+! HEX:         getelementptr [8 x i8], ptr {{.*}}, i64
 ! HEX:         getelementptr i8, ptr {{.*}}, i64
 ! HEX:         store i8 -86,
 ! HEX-NOT:     store {{.*}} zeroinitializer,
@@ -120,7 +120,7 @@ end subroutine
 
 ! ZERO-LABEL: define {{.*}}@{{.*}}test_array_of_struct{{.*}}(
 ! ZERO:        phi i64 [ {{.*}}, {{.*}} ], [ 2, %{{.*}} ]
-! ZERO:        getelementptr %{{.*}}t, ptr {{.*}}, i64
+! ZERO:        getelementptr [8 x i8], ptr {{.*}}, i64
 ! ZERO:        getelementptr i8, ptr {{.*}}, i64
 ! ZERO:        store i8 0,
 
@@ -140,7 +140,7 @@ subroutine test_array_of_struct_2d(res)
 end subroutine
 ! HEX-LABEL: define {{.*}}@{{.*}}test_array_of_struct_2d{{.*}}(
 ! HEX:         phi i64 [ {{.*}}, {{.*}} ], [ 6, %{{.*}} ]
-! HEX:         getelementptr %{{.*}}t, ptr {{.*}}, i64
+! HEX:         getelementptr [8 x i8], ptr {{.*}}, i64
 ! HEX:         getelementptr i8, ptr {{.*}}, i64
 ! HEX:         store i8 -86,
 ! HEX-NOT:     store {{.*}} zeroinitializer,
@@ -148,7 +148,7 @@ end subroutine
 
 ! ZERO-LABEL: define {{.*}}@{{.*}}test_array_of_struct_2d{{.*}}(
 ! ZERO:        phi i64 [ {{.*}}, {{.*}} ], [ 6, %{{.*}} ]
-! ZERO:        getelementptr %{{.*}}t, ptr {{.*}}, i64
+! ZERO:        getelementptr [8 x i8], ptr {{.*}}, i64
 ! ZERO:        getelementptr i8, ptr {{.*}}, i64
 ! ZERO:        store i8 0,
 
@@ -194,7 +194,7 @@ subroutine test_array_of_tail_padded(res_a, res_b)
 end subroutine
 ! HEX-LABEL: define {{.*}}@{{.*}}test_array_of_tail_padded{{.*}}(
 ! HEX:         phi i64 [ {{.*}}, {{.*}} ], [ 3, %{{.*}} ]
-! HEX:         getelementptr %{{.*}}t, ptr {{.*}}, i64
+! HEX:         getelementptr [8 x i8], ptr {{.*}}, i64
 ! HEX:         phi i64 [ {{.*}}, {{.*}} ], [ 8, %{{.*}} ]
 ! HEX:         getelementptr i8, ptr {{.*}}, i64
 ! HEX:         store i8 -86,
@@ -202,7 +202,7 @@ end subroutine
 
 ! ZERO-LABEL: define {{.*}}@{{.*}}test_array_of_tail_padded{{.*}}(
 ! ZERO:        phi i64 [ {{.*}}, {{.*}} ], [ 3, %{{.*}} ]
-! ZERO:        getelementptr %{{.*}}t, ptr {{.*}}, i64
+! ZERO:        getelementptr [8 x i8], ptr {{.*}}, i64
 ! ZERO:        phi i64 [ {{.*}}, {{.*}} ], [ 8, %{{.*}} ]
 ! ZERO:        getelementptr i8, ptr {{.*}}, i64
 ! ZERO:        store i8 0,

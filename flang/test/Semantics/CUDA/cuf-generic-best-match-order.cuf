@@ -1,0 +1,106 @@
+! RUN: %flang_fc1 -fdebug-unparse %s 2>&1 | FileCheck %s
+
+! Two worse specifics that cannot be told apart do not make the call ambiguous
+! when a better specific exists: the better one is selected, whatever the order
+! in which the specifics are declared. In the first module sa (PASS) and sb
+! (NOPASS) tie, with the other arguments at distances [0,2], and sc (PASS) is
+! better, [0,0]. In the second module, without type-bound procedures, sa and sb tie
+! and sc is better.
+
+! CHECK: CALL sc(v,NULL(),mn)
+! CHECK: CALL sc(v,NULL(),mn)
+! CHECK: CALL sc(v,NULL(),mn)
+! CHECK: CALL sc(v,NULL(),mn)
+! CHECK: CALL sc(v,NULL(),mn)
+! CHECK: CALL sc(v,NULL(),mn)
+
+module best_pass_nopass
+  type :: t
+  contains
+    procedure :: a => sa
+    procedure, nopass :: b => sb
+    procedure :: c => sc
+    generic :: g1 => a, b, c
+    generic :: g2 => a, c, b
+    generic :: g3 => b, a, c
+    generic :: g4 => b, c, a
+    generic :: g5 => c, a, b
+    generic :: g6 => c, b, a
+  end type
+contains
+  subroutine sa(x, p, n)
+    class(t) :: x
+    integer, pointer :: p
+    integer, device :: n
+  end subroutine
+  subroutine sb(p, n)
+    real, pointer :: p
+    integer, device :: n
+  end subroutine
+  subroutine sc(x, p, n)
+    class(t) :: x
+    logical, pointer :: p
+    integer, managed :: n
+  end subroutine
+  subroutine user(v)
+    type(t) :: v
+    integer, managed :: mn
+    call v%g1(null(), mn)
+    call v%g2(null(), mn)
+    call v%g3(null(), mn)
+    call v%g4(null(), mn)
+    call v%g5(null(), mn)
+    call v%g6(null(), mn)
+  end subroutine
+end module
+
+! CHECK: CALL sc(NULL(),mn)
+! CHECK: CALL sc(NULL(),mn)
+! CHECK: CALL sc(NULL(),mn)
+! CHECK: CALL sc(NULL(),mn)
+! CHECK: CALL sc(NULL(),mn)
+! CHECK: CALL sc(NULL(),mn)
+! CHECK-NOT: error
+
+module best_nopass
+  interface h1
+    module procedure sa, sb, sc
+  end interface
+  interface h2
+    module procedure sa, sc, sb
+  end interface
+  interface h3
+    module procedure sb, sa, sc
+  end interface
+  interface h4
+    module procedure sb, sc, sa
+  end interface
+  interface h5
+    module procedure sc, sa, sb
+  end interface
+  interface h6
+    module procedure sc, sb, sa
+  end interface
+contains
+  subroutine sa(p, n)
+    integer, pointer :: p
+    integer, device :: n
+  end subroutine
+  subroutine sb(p, n)
+    real, pointer :: p
+    integer, device :: n
+  end subroutine
+  subroutine sc(p, n)
+    logical, pointer :: p
+    integer, managed :: n
+  end subroutine
+  subroutine user
+    integer, managed :: mn
+    call h1(null(), mn)
+    call h2(null(), mn)
+    call h3(null(), mn)
+    call h4(null(), mn)
+    call h5(null(), mn)
+    call h6(null(), mn)
+  end subroutine
+end module

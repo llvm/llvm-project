@@ -30,16 +30,15 @@
 #include "llvm/Support/Endian.h"
 #include "llvm/Support/ErrorHandling.h"
 #include "llvm/Support/MemoryBuffer.h"
-#include "llvm/Support/Path.h"
 #include "llvm/Support/VirtualFileSystem.h"
 #include "llvm/Support/raw_ostream.h"
 #include <algorithm>
 #include <cassert>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <memory>
 #include <optional>
-#include <string>
 #include <tuple>
 #include <utility>
 #include <vector>
@@ -1516,7 +1515,12 @@ PresumedLoc SourceManager::getPresumedLoc(SourceLocation Loc,
       // physical line numbers from the query point and the line marker to the
       // total.
       unsigned MarkerLineNo = getLineNumber(LocInfo.first, Entry->FileOffset);
-      LineNo = Entry->LineNo + (LineNo-MarkerLineNo-1);
+      // Compute in int64_t and clamp to unsigned to avoid wraparound on
+      // extreme #line directives; presumed line numbers saturate at UINT_MAX.
+      int64_t PresumedLineNo =
+          int64_t{Entry->LineNo} + int64_t{LineNo} - int64_t{MarkerLineNo} - 1;
+      LineNo = static_cast<unsigned>(std::clamp<int64_t>(
+          PresumedLineNo, 0, std::numeric_limits<unsigned>::max()));
 
       // Note that column numbers are not molested by line markers.
 

@@ -172,18 +172,22 @@ ASAN_REPORT_ERROR_N(store, true)
 
 extern "C" NOINLINE INTERFACE_ATTRIBUTE void
 __asan_report_assume_dereferenceable(uptr addr, uptr size) {
-  if (__asan_region_is_poisoned(addr, size)) {
-    GET_CALLER_PC_BP_SP;
-    ReportAssumeDereferenceableError(pc, bp, sp, addr, size, true);
-  }
+  if (LIKELY(FastCheckForUnpoisonedRegion(addr, size)))
+    return;
+  if (LIKELY(!__asan_region_is_poisoned(addr, size)))
+    return;
+  GET_CALLER_PC_BP_SP;
+  ReportAssumeDereferenceableError(pc, bp, sp, addr, size, true);
 }
 
 extern "C" NOINLINE INTERFACE_ATTRIBUTE void
 __asan_report_assume_dereferenceable_noabort(uptr addr, uptr size) {
-  if (__asan_region_is_poisoned(addr, size)) {
-    GET_CALLER_PC_BP_SP;
-    ReportAssumeDereferenceableError(pc, bp, sp, addr, size, false);
-  }
+  if (LIKELY(FastCheckForUnpoisonedRegion(addr, size)))
+    return;
+  if (LIKELY(!__asan_region_is_poisoned(addr, size)))
+    return;
+  GET_CALLER_PC_BP_SP;
+  ReportAssumeDereferenceableError(pc, bp, sp, addr, size, false);
 }
 
 #define ASAN_MEMORY_ACCESS_CALLBACK_BODY(type, is_write, size, exp_arg, fatal) \
@@ -226,55 +230,73 @@ ASAN_MEMORY_ACCESS_CALLBACK(store, true, 16)
 extern "C"
 NOINLINE INTERFACE_ATTRIBUTE
 void __asan_loadN(uptr addr, uptr size) {
-  if ((addr = __asan_region_is_poisoned(addr, size))) {
-    GET_CALLER_PC_BP_SP;
-    ReportGenericError(pc, bp, sp, addr, false, size, 0, true);
-  }
+  if (LIKELY(FastCheckForUnpoisonedRegion(addr, size)))
+    return;
+  addr = __asan_region_is_poisoned(addr, size);
+  if (LIKELY(!addr))
+    return;
+  GET_CALLER_PC_BP_SP;
+  ReportGenericError(pc, bp, sp, addr, false, size, 0, true);
 }
 
 extern "C"
 NOINLINE INTERFACE_ATTRIBUTE
 void __asan_exp_loadN(uptr addr, uptr size, u32 exp) {
-  if ((addr = __asan_region_is_poisoned(addr, size))) {
-    GET_CALLER_PC_BP_SP;
-    ReportGenericError(pc, bp, sp, addr, false, size, exp, true);
-  }
+  if (LIKELY(FastCheckForUnpoisonedRegion(addr, size)))
+    return;
+  addr = __asan_region_is_poisoned(addr, size);
+  if (LIKELY(!addr))
+    return;
+  GET_CALLER_PC_BP_SP;
+  ReportGenericError(pc, bp, sp, addr, false, size, exp, true);
 }
 
 extern "C"
 NOINLINE INTERFACE_ATTRIBUTE
 void __asan_loadN_noabort(uptr addr, uptr size) {
-  if ((addr = __asan_region_is_poisoned(addr, size))) {
-    GET_CALLER_PC_BP_SP;
-    ReportGenericError(pc, bp, sp, addr, false, size, 0, false);
-  }
+  if (LIKELY(FastCheckForUnpoisonedRegion(addr, size)))
+    return;
+  addr = __asan_region_is_poisoned(addr, size);
+  if (LIKELY(!addr))
+    return;
+  GET_CALLER_PC_BP_SP;
+  ReportGenericError(pc, bp, sp, addr, false, size, 0, false);
 }
 
 extern "C"
 NOINLINE INTERFACE_ATTRIBUTE
 void __asan_storeN(uptr addr, uptr size) {
-  if ((addr = __asan_region_is_poisoned(addr, size))) {
-    GET_CALLER_PC_BP_SP;
-    ReportGenericError(pc, bp, sp, addr, true, size, 0, true);
-  }
+  if (LIKELY(FastCheckForUnpoisonedRegion(addr, size)))
+    return;
+  addr = __asan_region_is_poisoned(addr, size);
+  if (LIKELY(!addr))
+    return;
+  GET_CALLER_PC_BP_SP;
+  ReportGenericError(pc, bp, sp, addr, true, size, 0, true);
 }
 
 extern "C"
 NOINLINE INTERFACE_ATTRIBUTE
 void __asan_exp_storeN(uptr addr, uptr size, u32 exp) {
-  if ((addr = __asan_region_is_poisoned(addr, size))) {
-    GET_CALLER_PC_BP_SP;
-    ReportGenericError(pc, bp, sp, addr, true, size, exp, true);
-  }
+  if (LIKELY(FastCheckForUnpoisonedRegion(addr, size)))
+    return;
+  addr = __asan_region_is_poisoned(addr, size);
+  if (LIKELY(!addr))
+    return;
+  GET_CALLER_PC_BP_SP;
+  ReportGenericError(pc, bp, sp, addr, true, size, exp, true);
 }
 
 extern "C"
 NOINLINE INTERFACE_ATTRIBUTE
 void __asan_storeN_noabort(uptr addr, uptr size) {
-  if ((addr = __asan_region_is_poisoned(addr, size))) {
-    GET_CALLER_PC_BP_SP;
-    ReportGenericError(pc, bp, sp, addr, true, size, 0, false);
-  }
+  if (LIKELY(FastCheckForUnpoisonedRegion(addr, size)))
+    return;
+  addr = __asan_region_is_poisoned(addr, size);
+  if (LIKELY(!addr))
+    return;
+  GET_CALLER_PC_BP_SP;
+  ReportGenericError(pc, bp, sp, addr, true, size, 0, false);
 }
 
 // Force the linker to keep the symbols for various ASan interface functions.

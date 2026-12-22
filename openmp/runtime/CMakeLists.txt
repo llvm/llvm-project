@@ -147,19 +147,46 @@ if("${CMAKE_SYSTEM_NAME}" MATCHES "AIX")
 else()
   set(LIBOMP_LIBFLAGS "" CACHE STRING
     "Appended user specified linked libs flags. (e.g., -lm)")
-endif()
 
-if("${LIBOMP_ARCH}" STREQUAL "mips" OR "${LIBOMP_ARCH}" STREQUAL "mips64")
-  set(LIBOMP_LIBFLAGS "${LIBOMP_LIBFLAGS} -latomic")
-endif()
+  if(NOT MSVC)
+    include(CheckCSourceCompiles)
+    include(CMakePushCheckState)
 
-if("${LIBOMP_ARCH}" STREQUAL "ppc" AND NOT "${CMAKE_SYSTEM_NAME}" MATCHES "AIX")
-  # PPC (32-bit) has no 64-bit atomic instructions, so __atomic_load_8, etc.
-  # come from libatomic where the toolchain provides one.
-  include(CheckLibraryExists)
-  check_library_exists(atomic __atomic_load_8 "" LIBOMP_HAVE_LIBATOMIC_8)
-  if(LIBOMP_HAVE_LIBATOMIC_8)
-    set(LIBOMP_LIBFLAGS "${LIBOMP_LIBFLAGS} -latomic")
+    # Use the same kinds of operations as kmp_os.h: __sync and __atomic
+    # builtins on 8, 16, 32 and 64-bit integers.
+    set(_libomp_atomic_test "
+      int main(void) {
+        volatile unsigned char c = 0;
+        volatile unsigned short s = 0;
+        volatile unsigned int i = 0;
+        volatile unsigned long long ll = 0;
+        unsigned long long expected = 0;
+
+        __sync_fetch_and_or(&c, 1);
+        __sync_bool_compare_and_swap(&s, 0, 1);
+        __sync_fetch_and_add(&i, 1);
+        __atomic_compare_exchange_n(&ll, &expected, 2, 0,
+                                    __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST);
+        __atomic_fetch_add(&ll, 1, __ATOMIC_SEQ_CST);
+        return (int)__atomic_load_n(&ll, __ATOMIC_ACQUIRE);
+      }")
+
+    check_c_source_compiles("${_libomp_atomic_test}"
+      LIBOMP_HAVE_ATOMICS_WITHOUT_LIB)
+
+    if(NOT LIBOMP_HAVE_ATOMICS_WITHOUT_LIB)
+      cmake_push_check_state()
+      list(APPEND CMAKE_REQUIRED_LIBRARIES atomic)
+      check_c_source_compiles("${_libomp_atomic_test}"
+        LIBOMP_HAVE_ATOMICS_WITH_LIBATOMIC)
+      cmake_pop_check_state()
+
+      if(LIBOMP_HAVE_ATOMICS_WITH_LIBATOMIC)
+        set(LIBOMP_LIBFLAGS "${LIBOMP_LIBFLAGS} -latomic")
+      else()
+        libomp_warning_say("Atomic operations do not link with or without libatomic")
+      endif()
+    endif()
   endif()
 endif()
 

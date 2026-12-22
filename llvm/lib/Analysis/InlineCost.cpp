@@ -2119,10 +2119,9 @@ bool CallAnalyzer::visitCmpInst(CmpInst &I) {
   }
 
   auto isImplicitNullCheckCmp = [](const CmpInst &I) {
-    for (auto *User : I.users())
-      if (auto *Instr = dyn_cast<Instruction>(User))
-        if (!Instr->getMetadata(LLVMContext::MD_make_implicit))
-          return false;
+    for (const Instruction *User : I.users())
+      if (!User->getMetadata(LLVMContext::MD_make_implicit))
+        return false;
     return true;
   };
 
@@ -2302,11 +2301,14 @@ bool CallAnalyzer::visitInsertValue(InsertValueInst &I) {
 /// it has simplified the callsite to some other entity (a constant), making it
 /// free.
 bool CallAnalyzer::simplifyCallSite(Function *F, CallBase &Call) {
+  const TargetLibraryInfo *TLI =
+      GetTLI ? &GetTLI(*CandidateCall.getFunction()) : nullptr;
+
   // FIXME: Using the instsimplify logic directly for this is inefficient
   // because we have to continually rebuild the argument list even when no
   // simplifications can be performed. Until that is fixed with remapping
   // inside of instsimplify, directly constant fold calls here.
-  if (!canConstantFoldCallTo(&Call, F))
+  if (!canConstantFoldCallTo(&Call, F, TLI))
     return false;
 
   // Try to re-map the arguments to constants.
@@ -2319,7 +2321,7 @@ bool CallAnalyzer::simplifyCallSite(Function *F, CallBase &Call) {
 
     ConstantArgs.push_back(C);
   }
-  if (Constant *C = ConstantFoldCall(&Call, F, ConstantArgs)) {
+  if (Constant *C = ConstantFoldCall(&Call, F, ConstantArgs, TLI)) {
     SimplifiedValues[&Call] = C;
     return true;
   }
@@ -2978,6 +2980,12 @@ void InlineCostCallAnalyzer::print(raw_ostream &OS) {
 LLVM_DUMP_METHOD void InlineCostCallAnalyzer::dump() { print(dbgs()); }
 #endif
 
+/// Test that two functions have matching output sections.
+static bool functionsHaveMatchingOutputSections(Function *F1, Function *F2) {
+  return F1->getFnAttribute("linker_output_section") ==
+         F2->getFnAttribute("linker_output_section");
+}
+
 /// Test that there are no attribute conflicts between Caller and Callee
 ///        that prevent inlining.
 static bool functionsHaveCompatibleAttributes(
@@ -3122,6 +3130,12 @@ std::optional<InlineResult> llvm::getAttributeBasedInliningDecision(
     return InlineResult::failure(IsViable.getFailureReason());
   }
 
+  // With a linker script, only inline functions into call sites within the same
+  // output section (unless callee has always-inline attribute).
+  if (Opts.inline_only_within_section &&
+      !functionsHaveMatchingOutputSections(Call.getCaller(), Callee))
+    return InlineResult::failure("caller and callee in different sections");
+
   // Never inline functions with conflicting attributes (unless callee has
   // always-inline attribute).
   if (!functionsHaveCompatibleAttributes(Opts, Caller, Callee, GetTLI))
@@ -3231,20 +3245,16 @@ InlineResult llvm::isInlineViable(Function &F) {
     if (BB.hasAddressTaken())
       return InlineResult::failure("blockaddress used");
 
-    for (auto &II : BB) {
-      CallBase *Call = dyn_cast<CallBase>(&II);
-      if (!Call)
-        continue;
-
+    for (auto &Call : make_isa_range<CallBase>(BB)) {
       // Disallow recursive calls.
-      Function *Callee = Call->getCalledFunction();
+      Function *Callee = Call.getCalledFunction();
       if (&F == Callee)
         return InlineResult::failure("recursive call");
 
       // Disallow calls which expose returns-twice to a function not previously
       // attributed as such.
       if (!ReturnsTwice && isa<CallInst>(Call) &&
-          cast<CallInst>(Call)->canReturnTwice())
+          cast<CallInst>(Call).canReturnTwice())
         return InlineResult::failure("exposes returns-twice attribute");
 
       if (Callee)
@@ -3353,6 +3363,10 @@ InlineCostAnnotationPrinterPass::run(Function &F,
     return FAM.getResult<AssumptionAnalysis>(F);
   };
 
+  auto GetTLI = [&](Function &F) -> const TargetLibraryInfo & {
+    return FAM.getResult<TargetLibraryAnalysis>(F);
+  };
+
   auto &MAMProxy = FAM.getResult<ModuleAnalysisManagerFunctionProxy>(F);
   ProfileSummaryInfo *PSI =
       MAMProxy.getCachedResult<ProfileSummaryAnalysis>(*F.getParent());
@@ -3365,24 +3379,22 @@ InlineCostAnnotationPrinterPass::run(Function &F,
   // the default InlineParams are used.
   const InlineParams Params = llvm::getInlineParams(F.getContext());
   for (BasicBlock &BB : F) {
-    for (Instruction &I : BB) {
-      if (auto *CB = dyn_cast<CallBase>(&I)) {
-        Function *CalledFunction = CB->getCalledFunction();
-        if (!CalledFunction || CalledFunction->isDeclaration())
-          continue;
-        OptimizationRemarkEmitter ORE(CalledFunction);
-        InlineCostCallAnalyzer ICCA(*CalledFunction, *CB, Params, TTI,
-                                    GetAssumptionCache, nullptr, nullptr, PSI,
-                                    &ORE, /*BoostIndirect=*/true,
-                                    /*IgnoreThreshold=*/false,
-                                    /*GetEphValuesCache=*/nullptr,
-                                    /*PrintInstructionComments=*/true);
-        ICCA.analyze();
-        OS << "      Analyzing call of " << CalledFunction->getName()
-           << "... (caller:" << CB->getCaller()->getName() << ")\n";
-        ICCA.print(OS);
-        OS << "\n";
-      }
+    for (auto &CB : make_isa_range<CallBase>(BB)) {
+      Function *CalledFunction = CB.getCalledFunction();
+      if (!CalledFunction || CalledFunction->isDeclaration())
+        continue;
+      OptimizationRemarkEmitter ORE(CalledFunction);
+      InlineCostCallAnalyzer ICCA(*CalledFunction, CB, Params, TTI,
+                                  GetAssumptionCache, nullptr, GetTLI, PSI,
+                                  &ORE, /*BoostIndirect=*/true,
+                                  /*IgnoreThreshold=*/false,
+                                  /*GetEphValuesCache=*/nullptr,
+                                  /*PrintInstructionComments=*/true);
+      ICCA.analyze();
+      OS << "      Analyzing call of " << CalledFunction->getName()
+         << "... (caller:" << CB.getCaller()->getName() << ")\n";
+      ICCA.print(OS);
+      OS << "\n";
     }
   }
   return PreservedAnalyses::all();
