@@ -691,4 +691,37 @@ def SPIRV_ImageFetchOp : SPIRV_Op<"ImageFetch",
   }];
 }
 
+// -----
+
+def SPIRV_ImageTexelPointerOp : SPIRV_Op<"ImageTexelPointer", [Pure]> {
+  let summary = "Form a pointer to an image texel for atomic operations.";
+
+  let description = [{
+    Image points to an image whose dimension is not SubpassData. Coordinate
+    identifies the texel, including the layer for an arrayed image. For a
+    cube array, the third coordinate combines the face and layer. Sample
+    selects a sample and must be zero for single-sampled images.
+
+    The result points to the image's sampled type in the Image storage class.
+
+    #### Example:
+
+    ```mlir
+    %ptr = spirv.ImageTexelPointer %img, %xy, %zero : !spirv.ptr<!spirv.image<i32, Dim2D, NoDepth, NonArrayed, SingleSampled, NoSampler, R32ui>, UniformConstant>, vector<2xi32>, i32 -> !spirv.ptr<i32, Image>
+    ```
+  }];
+
+  let arguments = (ins
+    SPIRV_AnyPtr:$image,
+    SPIRV_ScalarOrVectorOf<SPIRV_Integer>:$coordinate,
+    SPIRV_Integer:$sample
+  );
+  let results = (outs SPIRV_AnyPtr:$result);
+
+  let assemblyFormat = [{
+    $image `,` $coordinate `,` $sample attr-dict
+    `:` type($image) `,` type($coordinate) `,` type($sample) `->` type($result)
+  }];
+}
+
 #endif // MLIR_DIALECT_SPIRV_IR_IMAGE_OPS

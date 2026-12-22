@@ -776,6 +776,68 @@ func.func @gather_wrong_result(%img : !img, %uv : vector<2xf32>, %component : i3
 
 // -----
 
+!ptr = !spirv.ptr<!spirv.image<i32, Cube, NoDepth, Arrayed, SingleSampled, NoSampler, R32ui>, UniformConstant>
+
+func.func @texel_pointer_cube_array(%img : !ptr, %coord : vector<3xi32>) {
+  %zero = spirv.Constant 0 : i32
+  // CHECK: spirv.ImageTexelPointer %arg0, %arg1, %{{.*}} : {{.*}} -> !spirv.ptr<i32, Image>
+  %0 = spirv.ImageTexelPointer %img, %coord, %zero : !ptr, vector<3xi32>, i32 -> !spirv.ptr<i32, Image>
+  return
+}
+
+// -----
+
+!ptr = !spirv.ptr<!spirv.image<i32, Dim2D, NoDepth, NonArrayed, SingleSampled, NoSampler, R32ui>, UniformConstant>
+
+func.func @texel_pointer_wrong_sample(%img : !ptr, %coord : vector<2xi32>) {
+  %one = spirv.Constant 1 : i32
+  // expected-error @+1 {{expected a zero sample for a single-sampled image}}
+  %0 = spirv.ImageTexelPointer %img, %coord, %one : !ptr, vector<2xi32>, i32 -> !spirv.ptr<i32, Image>
+  return
+}
+
+// -----
+
+!ptr = !spirv.ptr<!spirv.image<i32, Dim3D, NoDepth, NonArrayed, SingleSampled, NoSampler, R32ui>, UniformConstant>
+
+func.func @texel_pointer_short_coordinate(%img : !ptr, %coord : vector<2xi32>) {
+  %zero = spirv.Constant 0 : i32
+  // expected-error @+1 {{expected 3 coordinate component(s)}}
+  %0 = spirv.ImageTexelPointer %img, %coord, %zero : !ptr, vector<2xi32>, i32 -> !spirv.ptr<i32, Image>
+  return
+}
+
+// -----
+
+!ptr = !spirv.ptr<!spirv.image<i32, Dim2D, NoDepth, NonArrayed, MultiSampled, NoSampler, R32ui>, UniformConstant>
+
+func.func @texel_pointer_wrong_storage(%img : !ptr, %coord : vector<2xi32>, %sample : i32) {
+  // expected-error @+1 {{expected result pointer in the Image storage class}}
+  %0 = spirv.ImageTexelPointer %img, %coord, %sample : !ptr, vector<2xi32>, i32 -> !spirv.ptr<i32, Function>
+  return
+}
+
+// -----
+
+!ptr = !spirv.ptr<!spirv.image<i32, Dim2D, NoDepth, NonArrayed, MultiSampled, NoSampler, R32ui>, UniformConstant>
+
+func.func @texel_pointer_wrong_pointee(%img : !ptr, %coord : vector<2xi32>, %sample : i32) {
+  // expected-error @+1 {{result pointee type must match the image sampled type}}
+  %0 = spirv.ImageTexelPointer %img, %coord, %sample : !ptr, vector<2xi32>, i32 -> !spirv.ptr<f32, Image>
+  return
+}
+
+// -----
+
+func.func @texel_pointer_not_image(%ptr : !spirv.ptr<i32, UniformConstant>, %coord : i32) {
+  %zero = spirv.Constant 0 : i32
+  // expected-error @+1 {{expected a pointer to an image}}
+  %0 = spirv.ImageTexelPointer %ptr, %coord, %zero : !spirv.ptr<i32, UniformConstant>, i32, i32 -> !spirv.ptr<i32, Image>
+  return
+}
+
+// -----
+
 !img = !spirv.image<f32, Dim2D, NoDepth, NonArrayed, MultiSampled, NoSampler, Rgba8>
 
 func.func @read_write_sample(%img : !img, %xy : vector<2xi32>, %sample : i32) {

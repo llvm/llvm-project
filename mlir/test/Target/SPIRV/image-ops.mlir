@@ -76,8 +76,11 @@ spirv.module Logical GLSL450 requires #spirv.vce<v1.0, [Shader, Linkage], []> {
 
 !sampled = !spirv.sampled_image<!spirv.image<f32, Dim2D, NoDepth, NonArrayed, SingleSampled, NeedSampler, Unknown>>
 !ms = !spirv.image<f32, Dim2D, IsDepth, NonArrayed, MultiSampled, NeedSampler, Unknown>
+!storage = !spirv.ptr<!spirv.image<i32, Dim2D, NoDepth, NonArrayed, SingleSampled, NoSampler, R32ui>, UniformConstant>
 
 spirv.module Logical GLSL450 requires #spirv.vce<v1.0, [Shader, Linkage], []> {
+  spirv.GlobalVariable @counter bind(0, 0) : !storage
+
   spirv.func @sample(%img : !sampled, %uv : vector<2xf32>, %lod : f32) "None" {
     %c = spirv.Constant 0 : i32
     %offset = spirv.Constant dense<[1, -1]> : vector<2xi32>
@@ -91,6 +94,16 @@ spirv.module Logical GLSL450 requires #spirv.vce<v1.0, [Shader, Linkage], []> {
   spirv.func @fetch(%img : !ms, %xy : vector<2xi32>, %sample : i32) "None" {
     // CHECK: spirv.ImageFetch %arg0, %arg1 ["Sample"], %arg2 : {{.*}}, vector<2xi32>, i32 -> vector<4xf32>
     %0 = spirv.ImageFetch %img, %xy ["Sample"], %sample : !ms, vector<2xi32>, i32 -> vector<4xf32>
+    spirv.Return
+  }
+
+  spirv.func @image_atomic_add(%xy : vector<2xi32>, %value : i32) "None" {
+    %img = spirv.mlir.addressof @counter : !storage
+    %zero = spirv.Constant 0 : i32
+    // CHECK: %[[PTR:.*]] = spirv.ImageTexelPointer %{{.*}}, %arg0, %{{.*}} : {{.*}} -> !spirv.ptr<i32, Image>
+    %ptr = spirv.ImageTexelPointer %img, %xy, %zero : !storage, vector<2xi32>, i32 -> !spirv.ptr<i32, Image>
+    // CHECK: spirv.AtomicIAdd <Device> <None> %[[PTR]], %arg1 : !spirv.ptr<i32, Image>
+    %old = spirv.AtomicIAdd <Device> <None> %ptr, %value : !spirv.ptr<i32, Image>
     spirv.Return
   }
 }
