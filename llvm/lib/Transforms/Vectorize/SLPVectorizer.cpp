@@ -27,6 +27,7 @@
 #include "VectorizeOptions.h"
 #include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/DenseSet.h"
+#include "llvm/ADT/MapVector.h"
 #include "llvm/ADT/PriorityQueue.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/ScopeExit.h"
@@ -432,8 +433,9 @@ public:
   /// with runtime alias checks). When true, CFG analyses must not be preserved.
   bool isCFGChanged() const { return CFGChanged; }
 
-  /// Returns the lane the given value is vectorized to in the root node.
-  unsigned findRootLaneForValue(Value *V) const {
+  /// Returns the lane the given value is vectorized to in the current root
+  /// node.
+  unsigned findCurrentRootLaneForValue(Value *V) const {
     return Candidate.getRootNode().findLaneForValue(V);
   }
 
@@ -20956,7 +20958,7 @@ BoUpSLP::calculateTreeCostAndTrimNonProfitable(ArrayRef<Value *> VectorizedVals,
     }
   }
 
-  SmallDenseMap<const TreeEntry *, InstructionCost> NodesCosts;
+  SmallMapVector<const TreeEntry *, InstructionCost, 4> NodesCosts;
   SmallPtrSet<Value *, 4> CheckedExtracts;
   SmallSetVector<TreeEntry *, 4> GatheredLoadsNodes;
   SmallDenseMap<const TreeEntry *, InstructionCost> ExtractCosts;
@@ -21201,7 +21203,7 @@ BoUpSLP::calculateTreeCostAndTrimNonProfitable(ArrayRef<Value *> VectorizedVals,
   };
   ComputeSubtreeCosts();
   using ValuesToInsertTy =
-      SmallDenseMap<const TreeEntry *, SmallVector<Value *>>;
+      SmallMapVector<const TreeEntry *, SmallVector<Value *>, 4>;
   auto GetScalarTy = [&](const TreeEntry *TE) {
     Type *ScalarTy = getValueType(TE->Scalars.front(), Opts.slp_revec);
     auto It = Candidate.MinBWs.find(TE);
@@ -21428,7 +21430,7 @@ BoUpSLP::calculateTreeCostAndTrimNonProfitable(ArrayRef<Value *> VectorizedVals,
 
   // Node costs, deleted nodes and gather choices before any trimming; the
   // restored tree is priced from them if the trimming is reverted.
-  const SmallDenseMap<const TreeEntry *, InstructionCost> OrigNodesCosts =
+  const SmallMapVector<const TreeEntry *, InstructionCost, 4> OrigNodesCosts =
       NodesCosts;
   const SmallPtrSet<const TreeEntry *, 8> OrigDeletedNodes =
       Shared.DeletedNodes;
@@ -36453,7 +36455,7 @@ public:
           SmallVector<Value *> RootTrackedToOrig(
               getNumElements(VectorizedRoot->getType()));
           for (auto [Idx, Val] : enumerate(CandSlice))
-            RootTrackedToOrig[V.findRootLaneForValue(Val)] =
+            RootTrackedToOrig[V.findCurrentRootLaneForValue(Val)] =
                 TrackedToOrig[Pos + Idx];
           VectorizedRoot = emitReusedOps(VectorizedRoot, Builder, V,
                                          SameValuesCounter, RootTrackedToOrig);
@@ -36483,7 +36485,7 @@ public:
           for (auto [Idx, Val] : enumerate(VL)) {
             const NarrowedLeafInfo &L =
                 NarrowedLeafShifts.at(TrackedToOrig[Pos + Idx]);
-            unsigned Lane = V.findRootLaneForValue(Val);
+            unsigned Lane = V.findCurrentRootLaneForValue(Val);
             ShiftConsts[Lane] = ConstantInt::get(WideTy, L.Shift);
             AnyShift |= L.Shift != 0;
             if (!L.Mask.isAllOnes()) {
@@ -37160,7 +37162,7 @@ private:
     SmallVector<int> PermMask(VL.size(), PoisonMaskElem);
     for (auto [Idx, Val] : enumerate(VL))
       PermMask[NarrowedLeafShifts.at(TrackedToOrig[Pos + Idx]).Shift] =
-          R.findRootLaneForValue(Val);
+          R.findCurrentRootLaneForValue(Val);
     return PermMask;
   }
 
@@ -38588,7 +38590,7 @@ static bool vectorizePackedAggregate(InsertValueInst *IVI, BoUpSLP &R,
   SmallVector<int> OrderMask(Fields.size());
   SmallBitVector Seen(Fields.size());
   for (auto [Idx, F] : enumerate(Fields)) {
-    unsigned Lane = R.findRootLaneForValue(F);
+    unsigned Lane = R.findCurrentRootLaneForValue(F);
     if (Lane >= Fields.size() || Seen.test(Lane))
       return false;
     Seen.set(Lane);

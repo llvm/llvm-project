@@ -4161,7 +4161,7 @@ defm operator_names : BoolFOption<"operator-names",
           "Do not treat C++ operator name keywords as synonyms for operators">,
   PosFlag<SetTrue>>;
 def fdiagnostics_absolute_paths : Flag<["-"], "fdiagnostics-absolute-paths">, Group<f_Group>,
-  Visibility<[ClangOption, CC1Option, CLOption, DXCOption]>,
+  Visibility<[ClangOption, CC1Option, CLOption, DXCOption, FlangOption, FC1Option]>,
   HelpText<"Print absolute paths in diagnostics">,
   MarshallingInfoFlag<DiagnosticOpts<"AbsolutePath">>;
 defm diagnostics_show_line_numbers : BoolFOption<"diagnostics-show-line-numbers",
@@ -7653,6 +7653,10 @@ def mavx10_3 : Flag<["-"], "mavx10.3">, Group<m_x86_Features_Group>;
 def mno_avx10_3 : Flag<["-"], "mno-avx10.3">, Group<m_x86_Features_Group>;
 def mavx10v2aux : Flag<["-"], "mavx10v2aux">, Group<m_x86_Features_Group>;
 def mno_avx10v2aux : Flag<["-"], "mno-avx10v2aux">, Group<m_x86_Features_Group>;
+def mavx10vpmldsabflydq : Flag<["-"], "mavx10vpmldsabflydq">,
+                          Group<m_x86_Features_Group>;
+def mno_avx10vpmldsabflydq : Flag<["-"], "mno-avx10vpmldsabflydq">,
+                             Group<m_x86_Features_Group>;
 def mavx2 : Flag<["-"], "mavx2">, Group<m_x86_Features_Group>;
 def mno_avx2 : Flag<["-"], "mno-avx2">, Group<m_x86_Features_Group>;
 def mavx512f : Flag<["-"], "mavx512f">, Group<m_x86_Features_Group>;
