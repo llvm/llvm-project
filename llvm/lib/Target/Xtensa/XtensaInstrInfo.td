@@ -1408,7 +1408,7 @@ let Predicates = [HasRegionProtection] in {
 // Debug instructions
 //===----------------------------------------------------------------------===//
 
-let isBarrier = 1, isTerminator = 1, isTrap = 1 in {
+let isTrap = 1, hasSideEffects = 1 in {
   def BREAK : RRR_Inst<0x00, 0x00, 0x00, (outs), (ins uimm4:$s, uimm4:$t),
                       "break\t$s, $t", []>, Requires<[HasDebug]> {
     let r = 0x04;
