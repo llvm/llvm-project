@@ -4633,18 +4633,25 @@ unsigned
 SIRegisterInfo::getNumAllocatedVGPRsRequired(const MachineFunction &MF) const {
   const MachineFrameInfo &FrameInfo = MF.getFrameInfo();
   // A tail call isn't considered a call for MachineFrameInfo's purposes.
-  if (!FrameInfo.hasCalls() && !FrameInfo.hasTailCall()) {
-    return getNumUsedPhysRegs(MF.getRegInfo(), AMDGPU::VGPR_32RegClass,
-                              /*IncludeCalls=*/false);
-  }
+  bool HasCalls = FrameInfo.hasCalls() || FrameInfo.hasTailCall();
+  // With dynamic VGPRs a wave is given only the VGPR blocks its function
+  // counts, so undef uses count there too.
+  bool CountUndefUses =
+      MF.getInfo<SIMachineFunctionInfo>()->isDynamicVGPREnabled();
 
   unsigned NumVGPRs = 0;
   for (const MachineBasicBlock &MBB : MF) {
     for (const MachineInstr &MI : MBB) {
-      if (MI.isCall() || MI.isMetaInstruction())
+      if (MI.isDebugInstr() ||
+          (HasCalls && (MI.isCall() || MI.isMetaInstruction()))) {
         continue;
+      }
       for (const MachineOperand &MO : MI.operands()) {
-        if (!MO.isReg() || !MO.getReg())
+        if (!MO.isReg() || !MO.getReg().isPhysical())
+          continue;
+        // An undef use reads no value, and a read past the VGPRs a wave owns
+        // does not fault.
+        if (MO.isUse() && !MO.readsReg() && !CountUndefUses)
           continue;
         const TargetRegisterClass *RC = getPhysRegBaseClass(MO.getReg());
         if (!RC || !isVGPRClass(RC))
