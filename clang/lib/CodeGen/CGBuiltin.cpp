@@ -5757,8 +5757,22 @@ RValue CodeGenFunction::EmitBuiltinExpr(const GlobalDecl GD, unsigned BuiltinID,
     llvm_unreachable("bad evaluation kind");
   }
   case Builtin::BI__rel_write: {
-    // The value is built in place; nothing already there is destroyed.
+    // The value is built in place; nothing already there is destroyed. The
+    // pointer may point to a base class subobject whose tail padding holds
+    // members of the derived class, so a value of a class that has any is
+    // built in a temporary and copied without it.
     Address Dest = EmitPointerWithAlignment(E->getArg(0));
+    QualType T = E->getArg(1)->getType();
+    if (T->isRecordType() &&
+        getContext().getTypeInfoDataSizeInChars(T).Width !=
+            getContext().getTypeSizeInChars(T)) {
+      Address Tmp = CreateMemTemp(T, "rel.write");
+      EmitAnyExprToMem(E->getArg(1), Tmp, Qualifiers(), /*IsInitializer=*/true);
+      Builder.CreateMemCpy(
+          Dest, Tmp,
+          getContext().getTypeInfoDataSizeInChars(T).Width.getQuantity());
+      return RValue::get(nullptr);
+    }
     EmitAnyExprToMem(E->getArg(1), Dest, Qualifiers(), /*IsInitializer=*/true);
     return RValue::get(nullptr);
   }

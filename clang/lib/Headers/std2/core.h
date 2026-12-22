@@ -954,7 +954,7 @@ struct pair;
 
 // Declared here for optional's members; defined with the cells below.
 template<class T+>
-T replace/(a)(T^/a dst, T src) safe;
+T replace/(a)(T^/a dst, T src) safe(!T~is_polymorphic || T~is_final);
 
 template<class T+>
 choice optional
@@ -1509,8 +1509,12 @@ public:
   }
 };
 
+// Puts src in place of *dst and returns what was there. The bytes that are
+// exchanged include vtable pointers, which would be the wrong ones if *dst
+// were the base of an object of a derived class; hence the condition, here
+// and on swap and exchange.
 template<class T+>
-T replace/(a)(T^/a dst, T src) safe
+T replace/(a)(T^/a dst, T src) safe(!T~is_polymorphic || T~is_final)
 {
   unsafe {
     T result = __rel_read(addr *dst);
@@ -3811,7 +3815,7 @@ struct is_clone<pair<T1, T2>> {
 // Exchanges two values. The borrow checker guarantees they are distinct
 // objects; the exchange is bitwise, as every relocation is.
 template<class T+>
-void swap(T^ x, T^ y) noexcept safe {
+void swap(T^ x, T^ y) noexcept safe(!T~is_polymorphic || T~is_final) {
   unsafe {
     T t = __rel_read(addr *x);
     __rel_write(addr *x, __rel_read(addr *y));
@@ -4139,7 +4143,7 @@ T clamp(T value, T low, T high) safe {
 
 // Puts value in place of *object and returns what was there.
 template<class T+>
-T exchange(T^ object, T value) safe {
+T exchange(T^ object, T value) safe(!T~is_polymorphic || T~is_final) {
   return replace<T>(object, rel value);
 }
 

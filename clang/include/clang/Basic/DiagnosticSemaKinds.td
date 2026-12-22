@@ -4227,6 +4227,8 @@ def err_safe_context_unsafe_operation : Error<
   "a construct that the borrow checker does not follow yet|"
   "calling a literal operator that takes a pointer by name, rather than "
   "through a literal,|an explicit destructor call|"
+  "replacing an object that may be the base of another, of a class that has "
+  "virtual functions and is not 'final',|"
   "calling a function that is not 'safe'}0 "
   "is unsafe in a safe context">;
 def err_safe_context_unsafe_call : Error<

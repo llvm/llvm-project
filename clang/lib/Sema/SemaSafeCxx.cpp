@@ -249,6 +249,7 @@ enum class UnsafeOpKind {
   Unmodelled,
   LiteralOperatorByName,
   ExplicitDestructorCall,
+  ReplacePolymorphic,
   IndirectCall,
   Call,
   Construct,
@@ -600,8 +601,38 @@ public:
     Inherited::VisitStmt(E);
   }
 
+  /// Whether \p E, an lvalue of class type, may denote a base class subobject
+  /// of a larger object: it is not a variable, member or array element, which
+  /// are complete objects of their own type.
+  static bool mayDenoteBase(const Expr *E) {
+    E = E->IgnoreParens();
+    if (const auto *Cast = dyn_cast<ImplicitCastExpr>(E);
+        Cast && Cast->getCastKind() == CK_NoOp)
+      return mayDenoteBase(Cast->getSubExpr());
+    const ValueDecl *D = nullptr;
+    if (const auto *DRE = dyn_cast<DeclRefExpr>(E))
+      D = DRE->getDecl();
+    else if (const auto *ME = dyn_cast<MemberExpr>(E))
+      D = ME->getMemberDecl();
+    if (D)
+      return !D->getType()->isRecordType();
+    if (const auto *ASE = dyn_cast<ArraySubscriptExpr>(E)) {
+      QualType Base = ASE->getBase()->IgnoreParenImpCasts()->getType();
+      return !Base->isArrayType() && !Base->isSafeCxxSliceType();
+    }
+    return true;
+  }
+
   void VisitBinaryOperator(const BinaryOperator *E) {
     checkModelled(E);
+    // Assignment of a class that relocates puts the new object's bytes, with
+    // its vtable pointers, in place of the old. In a base class subobject
+    // they would be the wrong ones for the derived object.
+    if (E->getOpcode() == BO_Assign && !isUnsafeQualifiedOperand(E->getLHS()))
+      if (const auto *RD = E->getLHS()->getType()->getAsCXXRecordDecl();
+          RD && RD->hasDefinition() && RD->isPolymorphic() &&
+          !RD->isEffectivelyFinal() && mayDenoteBase(E->getLHS()))
+        found(E, UnsafeOpKind::ReplacePolymorphic);
     if (isUnsafeQualifiedOperand(E->getLHS()) ||
         isUnsafeQualifiedOperand(E->getRHS())) {
       Inherited::VisitStmt(E);
