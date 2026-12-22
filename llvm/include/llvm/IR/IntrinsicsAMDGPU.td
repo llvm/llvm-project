@@ -4102,13 +4102,16 @@ def int_amdgcn_cluster_load_b32         : AMDGPUClusterLoad<global_ptr_ty>;
 def int_amdgcn_cluster_load_b64         : AMDGPUClusterLoad<global_ptr_ty>;
 def int_amdgcn_cluster_load_b128        : AMDGPUClusterLoad<global_ptr_ty>;
 
+// The monitor registration is observable by s_monitor_sleep even when the
+// loaded value is unused. An acquire can also make writes through other
+// pointers visible, so leave the intrinsic's memory effects unrestricted.
 class AMDGPULoadMonitor<LLVMType ptr_ty>:
   Intrinsic<
     [llvm_any_ty],
     [ptr_ty,
      llvm_i32_ty,            // C ABI Atomic Ordering ID
      llvm_metadata_ty],      // syncscope
-    [IntrArgMemOnly, IntrReadMem, ReadOnly<ArgIndex<0>>, NoCapture<ArgIndex<0>>, ImmArg<ArgIndex<1>>,
+    [ReadOnly<ArgIndex<0>>, NoCapture<ArgIndex<0>>, ImmArg<ArgIndex<1>>,
      IntrWillReturn, IntrConvergent, IntrNoCallback, IntrNoFree],
     "",
     [SDNPMemOperand, SDNPMayLoad]
