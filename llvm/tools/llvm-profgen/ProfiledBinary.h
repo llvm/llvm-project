@@ -253,6 +253,8 @@ class ProfiledBinary {
   // A list of text sections sorted by start RVA and size. Used to check
   // if a given RVA is a valid code address.
   std::set<std::pair<uint64_t, uint64_t>> TextSections;
+  // Address range of .plt, which is not disassembled.
+  llvm::AddressRange PLTRange;
 
   // A map of mapping function name to BinaryFunction info.
   StringMap<BinaryFunction> BinaryFunctions;
@@ -514,6 +516,10 @@ public:
 
   bool addressIsCode(uint64_t Address) const {
     return AddressToInstSizeMap.find(Address) != AddressToInstSizeMap.end();
+  }
+
+  bool addressInPLT(uint64_t Address) const {
+    return PLTRange.contains(Address);
   }
 
   bool addressIsCall(uint64_t Address) const {

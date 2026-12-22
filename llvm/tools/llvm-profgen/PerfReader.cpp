@@ -1541,12 +1541,15 @@ void PerfScriptReader::checkLBREntry(uint64_t Source, StringRef SourceBuildID,
                                      bool TargetIsCode) {
   StringRef BinaryBuildID = getFilterBuildID(Binary);
   // An address with the binary's build ID is the binary's. Without build IDs,
-  // only code addresses are known to be the binary's.
-  auto InBinary = [&](StringRef BuildID, bool IsCode) {
-    return BuildID == BinaryBuildID && (!BinaryBuildID.empty() || IsCode);
+  // only code addresses are known to be the binary's. .plt is not disassembled,
+  // so its addresses can't be checked.
+  auto InBinary = [&](uint64_t Address, StringRef BuildID, bool IsCode) {
+    return BuildID == BinaryBuildID &&
+           (IsCode ||
+            (!BinaryBuildID.empty() && !Binary->addressInPLT(Address)));
   };
-  bool SourceInBinary = InBinary(SourceBuildID, SourceIsCode);
-  bool TargetInBinary = InBinary(TargetBuildID, TargetIsCode);
+  bool SourceInBinary = InBinary(Source, SourceBuildID, SourceIsCode);
+  bool TargetInBinary = InBinary(Target, TargetBuildID, TargetIsCode);
   if (!SourceInBinary && !TargetInBinary)
     return;
   TotalSamples++;
