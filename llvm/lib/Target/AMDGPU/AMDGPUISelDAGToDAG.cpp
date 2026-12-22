@@ -14,6 +14,7 @@
 #include "AMDGPUISelDAGToDAG.h"
 #include "AMDGPU.h"
 #include "AMDGPUInstrInfo.h"
+#include "AMDGPULaneMaskUtils.h"
 #include "AMDGPUMachineInstrs.h"
 #include "AMDGPUSubtarget.h"
 #include "MCTargetDesc/R600MCTargetDesc.h"
@@ -3441,6 +3442,32 @@ void AMDGPUDAGToDAGISel::SelectINTRINSIC_W_CHAIN(SDNode *N) {
   SelectCode(N);
 }
 
+void AMDGPUDAGToDAGISel::SelectWQMVote(SDNode *N) {
+  SDLoc SL(N);
+  SDValue Src = N->getOperand(1);
+  const AMDGPU::LaneMaskConstants &LMC =
+      AMDGPU::LaneMaskConstants::get(*Subtarget);
+
+  if (auto *C = dyn_cast<ConstantSDNode>(Src)) {
+    // Constant false can be simplified to 0
+    if (C->isZero()) {
+      // (wqm_vote 0) -> (S_MOV 0)
+      CurDAG->SelectNodeTo(N, LMC.MovOpc, N->getVTList(), Src);
+      return;
+    }
+
+    // (wqm_vote 1) -> (S_WQM EXEC)
+    Src = CurDAG->getRegister(LMC.ExecReg, MVT::i1);
+  } else {
+    // (wqm_vote src) -> (S_WQM (S_AND src, EXEC))
+    SDValue Exec = CurDAG->getRegister(LMC.ExecReg, MVT::i1);
+    Src = SDValue(CurDAG->getMachineNode(LMC.AndOpc, SL, MVT::i1, {Src, Exec}),
+                  0);
+  }
+
+  CurDAG->SelectNodeTo(N, LMC.WQMOpc, N->getVTList(), Src);
+}
+
 void AMDGPUDAGToDAGISel::SelectINTRINSIC_WO_CHAIN(SDNode *N) {
   unsigned IntrID = N->getConstantOperandVal(0);
   unsigned Opcode = AMDGPU::INSTRUCTION_LIST_END;
@@ -3471,6 +3498,9 @@ void AMDGPUDAGToDAGISel::SelectINTRINSIC_WO_CHAIN(SDNode *N) {
     break;
   case Intrinsic::amdgcn_interp_p1_f16:
     SelectInterpP1F16(N);
+    return;
+  case Intrinsic::amdgcn_wqm_vote:
+    SelectWQMVote(N);
     return;
   case Intrinsic::amdgcn_permlane16_swap:
   case Intrinsic::amdgcn_permlane32_swap: {
@@ -4679,17 +4709,16 @@ static std::pair<unsigned, uint8_t> BitOp3_Op(SDValue In,
     //                          1     0     1
     //                          1     1     0
     //                          1     1     1
-    const uint8_t SrcBits[3] = { 0xf0, 0xcc, 0xaa };
+    ArrayRef<uint8_t> SrcBits = AMDGPU::BitOp3SrcBits;
 
-    if (auto *C = dyn_cast<ConstantSDNode>(Op)) {
-      if (C->isAllOnes()) {
-        Bits = 0xff;
-        return true;
-      }
-      if (C->isZero()) {
-        Bits = 0;
-        return true;
-      }
+    if (isAllOnesOrAllOnesSplat(Op)) {
+      Bits = 0xff;
+      return true;
+    }
+
+    if (isZeroOrZeroSplat(Op)) {
+      Bits = 0;
+      return true;
     }
 
     for (unsigned I = 0; I < Src.size(); ++I) {
@@ -4798,7 +4827,7 @@ static std::pair<unsigned, uint8_t> BitOp3_Op(SDValue In,
     // findSlot: locate the Src slot a getOperandBits result depends on,
     // including negated (XOR with -1) patterns that getOperandBits
     // resolves via the NOT shortcut (~SrcBits[I]).
-    const uint8_t SrcBitsConst[3] = {0xf0, 0xcc, 0xaa};
+    ArrayRef<uint8_t> SrcBitsConst = AMDGPU::BitOp3SrcBits;
     auto findSlot = [&](uint8_t Bits, SDValue Op,
                         const SmallVectorImpl<SDValue> &S) -> int {
       SDValue NegatedInner;
@@ -4897,22 +4926,12 @@ bool AMDGPUDAGToDAGISel::SelectBITOP3(SDValue In, SDValue &Src0, SDValue &Src1,
   if (NumOpcodes < 4 && !In->isDivergent())
     return false;
 
-  if (NumOpcodes == 2 && In.getValueType() == MVT::i32) {
-    // Avoid using BITOP3 for OR3, XOR3, AND_OR. This is not faster but makes
-    // asm more readable. This cannot be modeled with AddedComplexity because
-    // selector does not know how many operations did we match.
-    if ((In.getOpcode() == ISD::OR ||
-         (In.getOpcode() == ISD::XOR &&
-          (Subtarget->hasXor3Insts() || Src.size() < 3))) &&
-        (In.getOperand(0).getOpcode() == In.getOpcode() ||
-         In.getOperand(1).getOpcode() == In.getOpcode()))
-      return false;
-
-    if (In.getOpcode() == ISD::OR &&
-        (In.getOperand(0).getOpcode() == ISD::AND ||
-         In.getOperand(1).getOpcode() == ISD::AND))
-      return false;
-  }
+  // Avoid using BITOP3 for OR3, XOR3, AND_OR, XNOR. This is not faster but
+  // makes asm more readable. This cannot be modeled with AddedComplexity
+  // because selector does not know how many operations did we match.
+  if (NumOpcodes == 2 && In.getValueType() == MVT::i32 &&
+      Subtarget->hasNonBitOp3Equivalent(TTbl))
+    return false;
 
   // Last operand can be ignored, turning a ternary operation into a binary.
   // For example: (~a & b & c) | (~a & b & ~c) -> (~a & b). We can replace
