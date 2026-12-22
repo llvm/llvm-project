@@ -300,30 +300,10 @@ private:
 };
 } // namespace
 
-/// The `scf.if` ops guarding prefetches, with the `[start, end)` subgroup ids
-/// that execute them.
-using PrefetchGuards = DenseMap<Operation *, std::pair<int64_t, int64_t>>;
-
 /// Emits a prefetch_nd for `cand` with its induction variables taken from
 /// `iteration`.
 static void emitPrefetch(OpBuilder &b, PrefetchCandidate &cand,
-                         IterationValues &iteration, PrefetchGuards &guards) {
-  // Consecutive prefetches issued by the same subgroups share one guard.
-  // Canonicalization would merge separate ones and drop their `sg_id_range`.
-  OpBuilder::InsertionGuard insertionGuard(b);
-  scf::IfOp guard;
-  if (cand.issuingSubgroups &&
-      b.getInsertionPoint() != b.getInsertionBlock()->begin()) {
-    Operation *prev = &*std::prev(b.getInsertionPoint());
-    auto it = guards.find(prev);
-    if (it != guards.end() && it->second == *cand.issuingSubgroups) {
-      guard = cast<scf::IfOp>(prev);
-      b.setInsertionPoint(guard);
-    }
-  }
-
-  // The offsets are computed outside the guard, since later prefetches may
-  // reuse the induction variable values.
+                         IterationValues &iteration) {
   IRMapping mapping;
   iteration.mapInto(mapping, cand.ivs);
   for (Operation *op : cand.slice)
@@ -337,23 +317,28 @@ static void emitPrefetch(OpBuilder &b, PrefetchCandidate &cand,
   auto cached =
       xegpu::CachePolicyAttr::get(b.getContext(), xegpu::CachePolicy::CACHED);
   Location loc = cand.load.getLoc();
-  if (cand.issuingSubgroups && !guard) {
-    // Subgroups below `start` do not execute the load, so checking the upper
-    // bound is enough.
-    auto [start, end] = *cand.issuingSubgroups;
-    Value sgId = gpu::SubgroupIdOp::create(b, loc, /*upper_bound=*/nullptr);
-    Value issues =
-        arith::CmpIOp::create(b, loc, arith::CmpIPredicate::ult, sgId,
-                              arith::ConstantIndexOp::create(b, loc, end));
-    guard = scf::IfOp::create(b, loc, issues, /*withElseRegion=*/false);
-    guard->setDiscardableAttr("sg_id_range",
-                              xegpu::RangeAttr::get(b.getContext(),
-                                                    b.getI64IntegerAttr(start),
-                                                    b.getI64IntegerAttr(end)));
-    guards[guard] = *cand.issuingSubgroups;
+  if (!cand.issuingSubgroups) {
+    xegpu::PrefetchNdOp::create(b, loc, cand.prefetchDesc, offsets, cached,
+                                cached, cached, cand.policy.layout);
+    return;
   }
-  if (guard)
-    b.setInsertionPoint(guard.thenBlock()->getTerminator());
+
+  // Only the issuing subgroups prefetch. The offsets are computed outside the
+  // guard, since later prefetches may reuse the induction variable values.
+  // Subgroups below `start` do not execute the load, so checking the upper
+  // bound is enough.
+  auto [start, end] = *cand.issuingSubgroups;
+  Value sgId = gpu::SubgroupIdOp::create(b, loc, /*upper_bound=*/nullptr);
+  Value issues =
+      arith::CmpIOp::create(b, loc, arith::CmpIPredicate::ult, sgId,
+                            arith::ConstantIndexOp::create(b, loc, end));
+  auto guard = scf::IfOp::create(b, loc, issues, /*withElseRegion=*/false);
+  guard->setDiscardableAttr("sg_id_range",
+                            xegpu::RangeAttr::get(b.getContext(),
+                                                  b.getI64IntegerAttr(start),
+                                                  b.getI64IntegerAttr(end)));
+  OpBuilder::InsertionGuard insertionGuard(b);
+  b.setInsertionPointToStart(guard.thenBlock());
   xegpu::PrefetchNdOp::create(b, loc, cand.prefetchDesc, offsets, cached,
                               cached, cached, cand.policy.layout);
 }
@@ -426,12 +411,11 @@ static LogicalResult insertPrefetches(scf::ForOp forOp, DominanceInfo &dom) {
     maxDistance = std::max(maxDistance, *cand.policy.distance);
   if (tripCount)
     maxDistance = tripCount->getLimitedValue(maxDistance);
-  PrefetchGuards guards;
   for (int64_t j = 0; j < maxDistance; ++j) {
     IterationValues iteration(b, loc, entryValues, incs, j);
     for (PrefetchCandidate &cand : candidates)
       if (j < *cand.policy.distance)
-        emitPrefetch(b, cand, iteration, guards);
+        emitPrefetch(b, cand, iteration);
   }
 
   // Steady state: iteration `iv + distance`, at the start of the loop body or
@@ -454,7 +438,7 @@ static LogicalResult insertPrefetches(scf::ForOp forOp, DominanceInfo &dom) {
     if (!iteration)
       iteration =
           std::make_unique<IterationValues>(b, loc, bodyValues, incs, distance);
-    emitPrefetch(b, cand, *iteration, guards);
+    emitPrefetch(b, cand, *iteration);
   };
   b.setInsertionPointToStart(forOp.getBody());
   for (PrefetchCandidate *cand : loopStart)
