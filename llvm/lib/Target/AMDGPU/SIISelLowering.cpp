@@ -1902,15 +1902,9 @@ void SITargetLowering::getTgtMemIntrinsic(SmallVectorImpl<IntrinsicInfo> &Infos,
     Info.flags = MachineMemOperand::MOStore;
     Infos.push_back(Info);
 
-    // A descriptor that may arrive at an atomic barrier also requests an
-    // atomic read-modify-write of the barrier, at some other LDS address.
-    // Model the arrival the way ds_atomic_async_barrier_arrive_b64 is
-    // modeled, apart from the unknown address and extent. A monotonic
-    // operand is an ordered memory reference, so such a transfer stays a
-    // global memory object for scheduling, just as it was with no operands
-    // at all. SIMemoryLegalizer still skips tensor instructions
-    // (maybeAtomic=0): its LDS DMA path ignores ordering, and the cache
-    // policy is already an operand of the intrinsic.
+    // We model a possible barrier arrival as an additional
+    // read-modify-write in LDS. Its location isn't known yet, but making
+    // it monotonic keeps the transfer ordered for scheduling.
     if (tensorDMAMayArriveAtBarrier(CI, MF.getDataLayout())) {
       Info.fallbackAddressSpace = AMDGPUAS::LOCAL_ADDRESS;
       Info.flags = MachineMemOperand::MOLoad | MachineMemOperand::MOStore;
