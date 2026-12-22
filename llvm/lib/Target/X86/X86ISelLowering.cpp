@@ -39958,6 +39958,7 @@ X86TargetLowering::EmitInstrWithCustomInserter(MachineInstr &MI,
   case X86::PTILEMOVROWtriV:
   case X86::PTILEMOVCOLtreV:
   case X86::PTILEMOVROWtreV:
+  case X86::PTOP2PHPStrrV:
   case X86::PTOP2BF16PStrrV:
   case X86::PTOP4BUUDtrrV:
   case X86::PTOP4BUSDtrrV:
@@ -40185,6 +40186,7 @@ X86TargetLowering::EmitInstrWithCustomInserter(MachineInstr &MI,
     MI.eraseFromParent();
     return BB;
   }
+  case X86::PTOP2PHPStrr:
   case X86::PTOP2BF16PStrr:
   case X86::PTOP4BUUDtrr:
   case X86::PTOP4BUSDtrr:
@@ -40194,6 +40196,9 @@ X86TargetLowering::EmitInstrWithCustomInserter(MachineInstr &MI,
     switch (MI.getOpcode()) {
     default:
       llvm_unreachable("Unexpected opcode!");
+    case X86::PTOP2PHPStrr:
+      Opc = X86::TOP2PHPStrr;
+      break;
     case X86::PTOP2BF16PStrr:
       Opc = X86::TOP2BF16PStrr;
       break;
@@ -40253,6 +40258,32 @@ X86TargetLowering::EmitInstrWithCustomInserter(MachineInstr &MI,
         .addReg(MI.getOperand(2).getReg())
         .addImm(Imm);
     MI.eraseFromParent();
+    return BB;
+  }
+  case X86::PTOP1PStrr: {
+    // The last operand is the rounding mode: CUR_DIRECTION selects the MXCSR
+    // form, a static rounding mode with NO_EXC selects the {er} form.
+    unsigned Rnd = MI.getOperand(3).getImm();
+    bool HasRC = Rnd != X86::STATIC_ROUNDING::CUR_DIRECTION;
+    if (HasRC &&
+        (Rnd & ~X86::STATIC_ROUNDING::TO_ZERO) != X86::STATIC_ROUNDING::NO_EXC)
+      reportFatalUsageError("invalid rounding mode for tile outer product");
+    unsigned Opc = HasRC ? X86::TOP1PStrrb : X86::TOP1PStrr;
+    unsigned DstReg = TMMImmToTMMReg(MI.getOperand(0).getImm());
+    MachineInstrBuilder MIB = BuildMI(*BB, MI, MIMD, TII->get(Opc), DstReg);
+    MIB.addReg(DstReg, RegState::Undef);
+    MIB.add(MI.getOperand(1));
+    MIB.add(MI.getOperand(2));
+    if (HasRC)
+      MIB.addImm(Rnd & X86::STATIC_ROUNDING::TO_ZERO);
+    MI.eraseFromParent();
+    return BB;
+  }
+  case X86::PTOP1PStrrV: {
+    unsigned Rnd = MI.getOperand(6).getImm();
+    if (Rnd != X86::STATIC_ROUNDING::CUR_DIRECTION &&
+        (Rnd & ~X86::STATIC_ROUNDING::TO_ZERO) != X86::STATIC_ROUNDING::NO_EXC)
+      reportFatalUsageError("invalid rounding mode for tile outer product");
     return BB;
   }
   }

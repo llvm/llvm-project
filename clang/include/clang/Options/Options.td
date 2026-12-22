@@ -7618,6 +7618,14 @@ def macev1 : Flag<["-"], "macev1">, Group<m_x86_Features_Group>,
              HelpText<"Enable ACE V1 instructions">;
 def mno_acev1 : Flag<["-"], "mno-acev1">, Group<m_x86_Features_Group>,
                 HelpText<"Disable ACE V1 instructions">;
+def maceopfp16 : Flag<["-"], "maceopfp16">, Group<m_x86_Features_Group>,
+                 HelpText<"Enable ACE FP16 rank-2 outer product instructions">;
+def mno_aceopfp16 : Flag<["-"], "mno-aceopfp16">, Group<m_x86_Features_Group>,
+                    HelpText<"Disable ACE FP16 rank-2 outer product instructions">;
+def maceopfp32 : Flag<["-"], "maceopfp32">, Group<m_x86_Features_Group>,
+                 HelpText<"Enable ACE FP32 rank-1 outer product instructions">;
+def mno_aceopfp32 : Flag<["-"], "mno-aceopfp32">, Group<m_x86_Features_Group>,
+                    HelpText<"Disable ACE FP32 rank-1 outer product instructions">;
 def mcmpccxadd : Flag<["-"], "mcmpccxadd">, Group<m_x86_Features_Group>;
 def mno_cmpccxadd : Flag<["-"], "mno-cmpccxadd">, Group<m_x86_Features_Group>;
 def msse : Flag<["-"], "msse">, Group<m_x86_Features_Group>;
