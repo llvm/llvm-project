@@ -21,12 +21,18 @@ import logging
 import os
 import random
 import subprocess
+import sys
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from typing import List, Optional, Set, Tuple
 
 # Configuration
 OPT_LEVELS = ["O0", "O1", "O2", "O3", "Os", "Oz"]
+# opt rejects -Os and -Oz
+SIZE_LEVEL_FLAGS = {
+    "Os": ["-O2", "-force-attribute=optsize"],
+    "Oz": ["-O2", "-force-attribute=minsize"],
+}
 DEFAULT_MAX_WORKERS = 100
 
 logger = logging.getLogger(__name__)
@@ -63,6 +69,7 @@ class IR2VecTripletGenerator:
         self.max_workers = max_workers
         self.mode = mode  # "llvm" or "mir"
         self.max_arg_index = max_arg_index
+        self.failed_files: Set[Path] = set()
 
         # Tool paths
         self.opt_binary = os.path.join(llvm_build_dir, "bin", "opt")
@@ -133,6 +140,10 @@ class IR2VecTripletGenerator:
 
         return TripletResult(all_triplets, max_relation)
 
+    def _record_failure(self, input_file: Path, error: Exception) -> None:
+        logger.error(f"Error processing {input_file}: {error}")
+        self.failed_files.add(input_file)
+
     def _triplets_cmd(self, mode: str) -> List[str]:
         """Build the llvm-ir2vec triplets command (without input/output)."""
         cmd = [self.ir2vec_binary, "triplets", f"--mode={mode}"]
@@ -144,10 +155,11 @@ class IR2VecTripletGenerator:
         """Run opt | llvm-ir2vec pipeline using subprocess pipes."""
         try:
             # Run opt first
+            opt_flags = SIZE_LEVEL_FLAGS.get(opt_level, [f"-{opt_level}"])
             opt_proc = subprocess.Popen(
-                [self.opt_binary, f"-{opt_level}", str(input_file), "-o", "-"],
+                [self.opt_binary, *opt_flags, str(input_file), "-o", "-"],
                 stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
+                stderr=subprocess.DEVNULL,
                 text=True,
             )
 
@@ -164,32 +176,28 @@ class IR2VecTripletGenerator:
             stdout, _ = ir2vec_proc.communicate()
             opt_proc.wait()
 
-            # Check if either process failed
-            if opt_proc.returncode != 0 or ir2vec_proc.returncode != 0:
-                return set(), 1
+            # llvm-ir2vec first: its failure can break the opt pipe
+            for proc in (ir2vec_proc, opt_proc):
+                if proc.returncode != 0:
+                    raise subprocess.CalledProcessError(proc.returncode, proc.args)
 
             return self._parse_triplet_output(stdout)
-        except (subprocess.SubprocessError, OSError):
+        except (subprocess.SubprocessError, OSError) as e:
+            self._record_failure(input_file, e)
             return set(), 1
 
     def _run_mir_pipeline(self, input_file: Path) -> Tuple[Set[str], int]:
         """Run llvm-ir2vec pipeline for MIR files."""
-        try:
-            # Run llvm-ir2vec directly on MIR file
-            result = subprocess.run(
-                [*self._triplets_cmd("mir"), str(input_file), "-o", "-"],
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
-                text=True,
-                check=False,
-            )
+        # Run llvm-ir2vec directly on MIR file
+        result = subprocess.run(
+            [*self._triplets_cmd("mir"), str(input_file), "-o", "-"],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            check=True,
+        )
 
-            if result.returncode != 0:
-                return set(), 1
-
-            return self._parse_triplet_output(result.stdout)
-        except (subprocess.SubprocessError, OSError):
-            return set(), 1
+        return self._parse_triplet_output(result.stdout)
 
     def _parse_triplet_output(self, output: str) -> Tuple[Set[str], int]:
         """Parse triplet output and extract max relation"""
@@ -239,11 +247,15 @@ class IR2VecTripletGenerator:
                     all_triplets.update(result.triplets)
                     global_max_relation = max(global_max_relation, result.max_relation)
                 except (subprocess.SubprocessError, OSError, ValueError) as e:
-                    file_path = future_to_file[future]
-                    logger.error(f"Error processing {file_path}: {e}")
+                    self._record_failure(future_to_file[future], e)
 
         self._generate_output_files(all_triplets, global_max_relation)
-        logger.info("Processing completed successfully")
+        if self.failed_files:
+            logger.error(
+                f"{len(self.failed_files)} of {len(input_files)} files had errors"
+            )
+        else:
+            logger.info("Processing completed successfully")
 
     def _read_file_list(self, file_list: Path) -> List[Path]:
         """Read and validate the list of input files"""
@@ -404,6 +416,8 @@ def main():
         args.max_arg_index,
     )
     generator.generate_triplets(args.input_file_list)
+    if generator.failed_files:
+        sys.exit(1)
 
 
 if __name__ == "__main__":
