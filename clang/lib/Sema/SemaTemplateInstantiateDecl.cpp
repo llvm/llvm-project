@@ -928,6 +928,7 @@ void Sema::InstantiateAttrs(const MultiLevelTemplateArgumentList &TemplateArgs,
                             const Decl *Tmpl, Decl *New,
                             LateInstantiatedAttrVec *LateAttrs,
                             LocalInstantiationScope *OuterMostScope) {
+  bool DeferAttrs = false;
   for (const auto *TmplAttr : Tmpl->attrs()) {
     if (!isRelevantAttr(*this, New, TmplAttr))
       continue;
@@ -1110,19 +1111,17 @@ void Sema::InstantiateAttrs(const MultiLevelTemplateArgumentList &TemplateArgs,
     }
 
     assert(!TmplAttr->isPackExpansion());
-    if (TmplAttr->isLateParsed() && LateAttrs) {
-      // A late-parsed attribute may name a declaration that is instantiated
-      // after the one it is on: a class member's names a later member, and a
-      // parameter's a later parameter. Defer it, with the scope to instantiate
-      // it in, until they all are; see InstantiateLateAttrs.
-      assert(CurrentInstantiationScope && "no scope to defer the attribute in");
-      LocalInstantiationScope *Saved =
-          CurrentInstantiationScope->cloneScopes(OuterMostScope);
-      LateAttrs->push_back(LateInstantiatedAttribute(TmplAttr, Saved, New));
-    } else {
+    if (TmplAttr->isLateParsed() && LateAttrs)
+      DeferAttrs = true;
+    else
       instantiateAttrOnDecl(*this, TemplateArgs, TmplAttr, New);
-    }
   }
+
+  // An attribute may name a later class member or parameter. Keep one copy
+  // of the scope until all those declarations have been instantiated.
+  if (DeferAttrs)
+    LateAttrs->emplace_back(
+        Tmpl, CurrentInstantiationScope->cloneScopes(OuterMostScope), New);
 }
 
 void Sema::InstantiateLateAttrs(
@@ -1132,9 +1131,11 @@ void Sema::InstantiateLateAttrs(
   assert(
       CurrentInstantiationScope == OuterMostScope &&
       "late attributes instantiated outside the scope they were deferred in");
-  for (const LateInstantiatedAttribute &LA : LateAttrs) {
+  for (const LateInstantiatedAttrs &LA : LateAttrs) {
     CurrentInstantiationScope = LA.Scope;
-    instantiateAttrOnDecl(*this, TemplateArgs, LA.TmplAttr, LA.NewDecl);
+    for (const Attr *A : LA.Pattern->attrs())
+      if (A->isLateParsed() && isRelevantAttr(*this, LA.NewDecl, A))
+        instantiateAttrOnDecl(*this, TemplateArgs, A, LA.NewDecl);
     // Exiting the saved scopes restores the outermost one.
     LocalInstantiationScope::deleteScopes(LA.Scope, OuterMostScope);
     assert(CurrentInstantiationScope == OuterMostScope &&
@@ -5495,7 +5496,7 @@ TemplateDeclInstantiator::InstantiateVarTemplatePartialSpecialization(
 }
 
 void TemplateDeclInstantiator::DeferredParamAttrs::discard() {
-  for (const Sema::LateInstantiatedAttribute &LA : Attrs)
+  for (const Sema::LateInstantiatedAttrs &LA : Attrs)
     LocalInstantiationScope::deleteScopes(LA.Scope, Outer);
   Attrs.clear();
 }
@@ -5506,10 +5507,10 @@ void TemplateDeclInstantiator::DeferredParamAttrs::instantiate() {
                                               Outer);
     return;
   }
-  for (const Sema::LateInstantiatedAttribute &LA : Attrs)
-    Instantiator.LateAttrs->push_back(Sema::LateInstantiatedAttribute(
-        LA.TmplAttr, LA.Scope->cloneScopes(Instantiator.StartingScope),
-        LA.NewDecl));
+  for (const Sema::LateInstantiatedAttrs &LA : Attrs)
+    Instantiator.LateAttrs->emplace_back(
+        LA.Pattern, LA.Scope->cloneScopes(Instantiator.StartingScope),
+        LA.NewDecl);
   discard();
 }
 
