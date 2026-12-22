@@ -1489,6 +1489,27 @@ StringRef SourceManager::getBufferName(SourceLocation Loc,
   return B ? B->getBufferIdentifier() : "<invalid buffer>";
 }
 
+static StringRef getFilenameForContentCache(const SourceManager &SM,
+                                            const ContentCache &C) {
+  // To get the source name, first consult the FileEntry (if one exists)
+  // before the MemBuffer as this will avoid unnecessarily paging in the
+  // MemBuffer.
+  if (C.OrigEntry)
+    return C.OrigEntry->getName();
+  if (auto Buffer = C.getBufferOrNone(SM.getDiagnostics(), SM.getFileManager()))
+    return Buffer->getBufferIdentifier();
+  return StringRef();
+}
+
+StringRef SourceManager::getPresumedFilename(SourceLocation Loc) const {
+  PresumedFileInfo Info = resolvePresumedFile(*this, LineTable.get(), Loc);
+  if (!Info)
+    return StringRef();
+  if (Info.Line && Info.Line->FilenameID != -1)
+    return LineTable->getFilename(Info.Line->FilenameID);
+  return getFilenameForContentCache(*this, Info.getFile().getContentCache());
+}
+
 /// getPresumedLoc - This method returns the "presumed" location of a
 /// SourceLocation specifies.  A "presumed location" can be modified by \#line
 /// or GNU line marker directives.  This provides a view on the data that a
@@ -1511,15 +1532,8 @@ PresumedLoc SourceManager::getPresumedLoc(SourceLocation Loc,
   const SrcMgr::FileInfo &FI = Entry.getFile();
   const SrcMgr::ContentCache *C = &FI.getContentCache();
 
-  // To get the source name, first consult the FileEntry (if one exists)
-  // before the MemBuffer as this will avoid unnecessarily paging in the
-  // MemBuffer.
   FileID FID = LocInfo.first;
-  StringRef Filename;
-  if (C->OrigEntry)
-    Filename = C->OrigEntry->getName();
-  else if (auto Buffer = C->getBufferOrNone(Diag, getFileManager()))
-    Filename = Buffer->getBufferIdentifier();
+  StringRef Filename = getFilenameForContentCache(*this, *C);
 
   unsigned LineNo = getLineNumber(LocInfo.first, LocInfo.second, &Invalid);
   if (Invalid)
