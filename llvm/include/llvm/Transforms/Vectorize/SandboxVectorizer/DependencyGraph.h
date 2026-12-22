@@ -474,7 +474,8 @@ private:
     WriteAfterWrite, ///> Memory dependency write -> write
     WriteAfterRead,  ///> Memory dependency read -> write
     Control,         ///> Control-related dependency, like with PHI/Terminator
-    Other,           ///> Currently used for stack related instrs
+    Other,           ///> Used for stack related instrs and for instrs that
+                     ///> may not transfer execution to their successor
     None,            ///> No memory/other dependency
   };
   /// \Returns the dependency type depending on whether instructions may

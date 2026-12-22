@@ -16,10 +16,14 @@ define void @may_throw(ptr noalias %ptr, ptr noalias %src) {
 ; CHECK-LABEL: define void @may_throw(
 ; CHECK-SAME: ptr noalias [[PTR:%.*]], ptr noalias [[SRC:%.*]]) {
 ; CHECK-NEXT:    [[SRC0:%.*]] = getelementptr i8, ptr [[SRC]], i64 0
+; CHECK-NEXT:    [[SRC1:%.*]] = getelementptr i8, ptr [[SRC]], i64 1
+; CHECK-NEXT:    [[LD0:%.*]] = load i8, ptr [[SRC0]], align 1
+; CHECK-NEXT:    [[LD1:%.*]] = load i8, ptr [[SRC1]], align 1
 ; CHECK-NEXT:    [[PTR0:%.*]] = getelementptr i8, ptr [[PTR]], i64 0
+; CHECK-NEXT:    [[PTR1:%.*]] = getelementptr i8, ptr [[PTR]], i64 1
+; CHECK-NEXT:    store i8 [[LD0]], ptr [[PTR0]], align 1, !sandboxvec [[META0:![0-9]+]]
 ; CHECK-NEXT:    call void @callee_may_throw()
-; CHECK-NEXT:    [[VECIINITL:%.*]] = load <2 x i8>, ptr [[SRC0]], align 1, !sandboxvec [[META0:![0-9]+]]
-; CHECK-NEXT:    store <2 x i8> [[VECIINITL]], ptr [[PTR0]], align 1, !sandboxvec [[META0]]
+; CHECK-NEXT:    store i8 [[LD1]], ptr [[PTR1]], align 1, !sandboxvec [[META0]]
 ; CHECK-NEXT:    ret void
 ;
   %src0 = getelementptr i8, ptr %src, i64 0
