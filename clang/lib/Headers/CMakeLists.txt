@@ -189,6 +189,7 @@ set(x86_files
   avx10_2_512satcvtintrin.h
   avx10v2aux_512intrin.h
   avx10v2auxintrin.h
+  avx10vpmldsabflydqintrin.h
   avx10_2bf16intrin.h
   avx10_2convertintrin.h
   avx10_2copyintrin.h

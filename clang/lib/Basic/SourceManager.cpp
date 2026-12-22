@@ -714,18 +714,22 @@ SourceManager::createExpansionLocImpl(const ExpansionInfo &Info,
     return SourceLocation::getMacroLoc(LoadedOffset);
   }
   assert(LocalSLocEntryTable.size() == LocalLocOffsetTable.size());
-  LocalSLocEntryTable.push_back(SLocEntry::get(NextLocalOffset, Info));
-  LocalLocOffsetTable.push_back(NextLocalOffset);
   if (NextLocalOffset + Length + 1 <= NextLocalOffset ||
       NextLocalOffset + Length + 1 > CurrentLoadedOffset) {
-    Diag.Report(diag::err_sloc_space_too_large);
-    // FIXME: call `noteSLocAddressSpaceUsage` to report details to users and
-    // use a source location from `Info` to point at an error.
-    // Currently, both cause Clang to run indefinitely, this needs to be fixed.
-    // FIXME: return an error instead of crashing. Returning invalid source
-    // locations causes compiler to run indefinitely.
-    llvm::report_fatal_error("ran out of source locations");
+    SourceLocation Loc = Info.getExpansionLocStart();
+    if (Loc.isInvalid())
+      Loc = Info.getSpellingLoc();
+    Diag.Report(Loc, diag::err_sloc_space_too_large);
+    noteSLocAddressSpaceUsage(Diag);
+    // FIXME: return an error instead of exiting. Returning an invalid source
+    // location causes the compiler to run indefinitely, so keep exiting, but
+    // report the diagnostic and usage notes first and skip the crash
+    // diagnostic files (exit status 1 instead of 70).
+    llvm::report_fatal_error("ran out of source locations",
+                             /*GenCrashDiag=*/false);
   }
+  LocalSLocEntryTable.push_back(SLocEntry::get(NextLocalOffset, Info));
+  LocalLocOffsetTable.push_back(NextLocalOffset);
   // See createFileID for that +1.
   NextLocalOffset += Length + 1;
   updateSlocUsageStats();
@@ -1128,11 +1132,12 @@ const char *SourceManager::getCharacterData(SourceLocation SL,
                                             bool *Invalid) const {
   // Note that this is a hot function in the getSpelling() path, which is
   // heavily used by -E mode.
-  FileIDAndOffset LocInfo = getDecomposedSpellingLoc(SL);
+  SL = getSpellingLoc(SL);
+  FileID FID = getFileID(SL);
 
   // Note that calling 'getBuffer()' may lazily page in a source file.
   bool CharDataInvalid = false;
-  const SLocEntry &Entry = getSLocEntry(LocInfo.first, &CharDataInvalid);
+  const SLocEntry &Entry = getSLocEntry(FID, &CharDataInvalid);
   if (CharDataInvalid || !Entry.isFile()) {
     if (Invalid)
       *Invalid = true;
@@ -1144,8 +1149,9 @@ const char *SourceManager::getCharacterData(SourceLocation SL,
                                                         SourceLocation());
   if (Invalid)
     *Invalid = !Buffer;
-  return Buffer ? Buffer->getBufferStart() + LocInfo.second
-                : "<<<<INVALID BUFFER>>>>";
+  return Buffer
+             ? Buffer->getBufferStart() + (SL.getOffset() - Entry.getOffset())
+             : "<<<<INVALID BUFFER>>>>";
 }
 
 /// getColumnNumber - Return the column # for the specified file position.
@@ -1431,8 +1437,9 @@ unsigned SourceManager::getPresumedLineNumber(SourceLocation Loc,
 SrcMgr::CharacteristicKind
 SourceManager::getFileCharacteristic(SourceLocation Loc) const {
   assert(Loc.isValid() && "Can't get file characteristic of invalid loc!");
-  FileIDAndOffset LocInfo = getDecomposedExpansionLoc(Loc);
-  const SLocEntry *SEntry = getSLocEntryForFile(LocInfo.first);
+  Loc = getExpansionLoc(Loc);
+  FileID FID = getFileID(Loc);
+  const SLocEntry *SEntry = getSLocEntryForFile(FID);
   if (!SEntry)
     return C_User;
 
@@ -1445,8 +1452,8 @@ SourceManager::getFileCharacteristic(SourceLocation Loc) const {
 
   assert(LineTable && "Can't have linetable entries without a LineTable!");
   // See if there is a #line directive before the location.
-  const LineEntry *Entry =
-    LineTable->FindNearestLineEntry(LocInfo.first, LocInfo.second);
+  const LineEntry *Entry = LineTable->FindNearestLineEntry(
+      FID, Loc.getOffset() - SEntry->getOffset());
 
   // If this is before the first line marker, use the file characteristic.
   if (!Entry)
@@ -1560,9 +1567,9 @@ bool SourceManager::isInMainFile(SourceLocation Loc) const {
   if (Loc.isInvalid()) return false;
 
   // Presumed locations are always for expansion points.
-  FileIDAndOffset LocInfo = getDecomposedExpansionLoc(Loc);
-
-  const SLocEntry *Entry = getSLocEntryForFile(LocInfo.first);
+  Loc = getExpansionLoc(Loc);
+  FileID FID = getFileID(Loc);
+  const SLocEntry *Entry = getSLocEntryForFile(FID);
   if (!Entry)
     return false;
 
@@ -1570,9 +1577,9 @@ bool SourceManager::isInMainFile(SourceLocation Loc) const {
 
   // Check if there is a line directive for this location.
   if (FI.hasLineDirectives())
-    if (const LineEntry *Entry =
-            LineTable->FindNearestLineEntry(LocInfo.first, LocInfo.second))
-      if (Entry->IncludeOffset)
+    if (const LineEntry *LineEnt = LineTable->FindNearestLineEntry(
+            FID, Loc.getOffset() - Entry->getOffset()))
+      if (LineEnt->IncludeOffset)
         return false;
 
   return FI.getIncludeLoc().isInvalid();

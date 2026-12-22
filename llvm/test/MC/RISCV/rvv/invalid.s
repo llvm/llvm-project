@@ -747,3 +747,29 @@ vmsge.vx v2, v4, a0, v0.t, v2
 
 vmsgeu.vx v2, v4, a0, v0.t, v2
 # CHECK-ERROR: the temporary vector register cannot be the same as the destination register
+
+# A vector register cannot be read with different EEWs in one instruction. The
+# mask register is read with EEW=1.
+vadd.vv v1, v0, v2, v0.t
+# CHECK-ERROR: a source vector register group cannot overlap the mask register
+# CHECK-ERROR-LABEL: vadd.vv v1, v0, v2, v0.t
+
+vadd.vv v2, v4, v0, v0.t
+# CHECK-ERROR: a source vector register group cannot overlap the mask register
+# CHECK-ERROR-LABEL: vadd.vv v2, v4, v0, v0.t
+
+vmseq.vv v1, v0, v2, v0.t
+# CHECK-ERROR: a source vector register group cannot overlap the mask register
+# CHECK-ERROR-LABEL: vmseq.vv v1, v0, v2, v0.t
+
+vse8.v v0, (a0), v0.t
+# CHECK-ERROR: a source vector register group cannot overlap the mask register
+# CHECK-ERROR-LABEL: vse8.v v0, (a0), v0.t
+
+vluxei8.v v4, (a0), v0, v0.t
+# CHECK-ERROR: a source vector register group cannot overlap the mask register
+# CHECK-ERROR-LABEL: vluxei8.v v4, (a0), v0, v0.t
+
+vmerge.vvm v1, v0, v2, v0
+# CHECK-ERROR: a source vector register group cannot overlap the mask register
+# CHECK-ERROR-LABEL: vmerge.vvm v1, v0, v2, v0

@@ -628,4 +628,21 @@ TEST(GetZeroOneAttrTest, NestedShapedElementType) {
   EXPECT_FALSE(builder.getZeroAttr(nestedTy));
   EXPECT_FALSE(builder.getOneAttr(nestedTy));
 }
+
+TEST(GetZeroOneAttrTest, MXI8ZeroAttr) {
+  MLIRContext context;
+  Builder builder(&context);
+  Type type = MXI8Type::get(&context);
+  auto zero = builder.getI8IntegerAttr(0);
+  EXPECT_EQ(builder.getZeroAttr(type), zero);
+
+  for (ShapedType shapedType :
+       {ShapedType(VectorType::get({4}, type)),
+        ShapedType(RankedTensorType::get({2, 3}, type))}) {
+    auto attr = cast<DenseElementsAttr>(builder.getZeroAttr(shapedType));
+    EXPECT_EQ(attr.getType(), shapedType);
+    EXPECT_TRUE(attr.isSplat());
+    EXPECT_EQ(attr.getSplatValue<Attribute>(), zero);
+  }
+}
 } // namespace

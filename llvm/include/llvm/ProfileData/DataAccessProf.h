@@ -250,7 +250,13 @@ private:
   // `Records` stores the records.
   MapVector<SymbolHandleRef, internal::DataAccessProfRecordRef> Records;
 
+  // A MapVector from string to integer.
+  // Strings are numbered by insertion order so records can store integer
+  // indices instead of raw names; for encoding and decoding correctness,
+  // iteration order must match insertion order.
   StringToIndexMap StrToIndexMap;
+  // Use SetVector to preserve insertion order during iteration so serialized
+  // profiles stay deterministic.
   llvm::SetVector<uint64_t> KnownColdHashes;
   llvm::SetVector<StringRef> KnownColdSymbols;
 };
