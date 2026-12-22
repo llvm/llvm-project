@@ -1580,6 +1580,11 @@ math_test(
 math_test(
     name = "hypotf",
     hdrs = ["HypotTest.h"],
+    deps = [
+        "//libc/src/__support/macros:attributes",
+        "//libc/src/__support/math:hypotf_double_eval",
+        "//libc/src/__support/math:hypotf_integer_eval",
+    ],
 )
 
 math_test(

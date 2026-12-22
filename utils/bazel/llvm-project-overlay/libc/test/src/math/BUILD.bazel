@@ -792,6 +792,10 @@ math_mpfr_test(
         "HypotTest.h",
         "hypotf_hard_to_round.h",
     ],
+    deps = [
+        "//libc/src/__support/math:hypotf_double_eval",
+        "//libc/src/__support/math:hypotf_integer_eval",
+    ],
 )
 
 math_mpfr_test(
