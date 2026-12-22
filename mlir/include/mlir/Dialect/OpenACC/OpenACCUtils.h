@@ -10,6 +10,7 @@
 #define MLIR_DIALECT_OPENACC_OPENACCUTILS_H_
 
 #include "mlir/Dialect/OpenACC/OpenACC.h"
+#include "mlir/Dialect/Utils/StaticValueUtils.h"
 #include "mlir/IR/Diagnostics.h"
 #include "mlir/IR/Remarks.h"
 #include "llvm/ADT/SmallVector.h"
@@ -192,6 +193,34 @@ emitRemark(mlir::Operation *op, const llvm::Twine &message,
       category);
 }
 
+/// Follow `arith.index_cast` and `arith.index_castui` to the value being cast.
+inline mlir::Value stripIndexCasts(mlir::Value value) {
+  while (mlir::isa_and_nonnull<arith::IndexCastOp, arith::IndexCastUIOp>(
+      value.getDefiningOp()))
+    value = value.getDefiningOp()->getOperand(0);
+  return value;
+}
+
+/// Return true when every gang, worker, and vector size on `op` is the
+/// constant 1.
+template <typename ComputeOpT>
+bool isGangWorkerVectorAllOne(ComputeOpT op) {
+  auto numGangs = op.getNumGangsValues();
+  if (numGangs.empty())
+    return false;
+  for (mlir::Value gangSize : numGangs) {
+    if (!mlir::isConstantIntValue(stripIndexCasts(gangSize), 1))
+      return false;
+  }
+  mlir::Value numWorkers = op.getNumWorkersValue();
+  if (!numWorkers)
+    return false;
+  mlir::Value vectorLength = op.getVectorLengthValue();
+  if (!vectorLength)
+    return false;
+  return mlir::isConstantIntValue(stripIndexCasts(numWorkers), 1) &&
+         mlir::isConstantIntValue(stripIndexCasts(vectorLength), 1);
+}
 } // namespace acc
 } // namespace mlir
 

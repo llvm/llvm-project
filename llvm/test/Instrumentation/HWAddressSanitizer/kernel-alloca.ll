@@ -100,9 +100,9 @@ define void @test_alloca() sanitize_hwaddress {
 ; RISCV-NEXT:    [[TMP11:%.*]] = or i64 [[TMP10]], -72057594037927936
 ; RISCV-NEXT:    [[TMP12:%.*]] = lshr i64 [[TMP11]], 4
 ; RISCV-NEXT:    [[TMP13:%.*]] = inttoptr i64 [[TMP12]] to ptr
-; RISCV-NEXT:    [[TMP14:%.*]] = getelementptr i8, ptr [[TMP13]], i32 0
+; RISCV-NEXT:    [[TMP14:%.*]] = getelementptr i8, ptr [[TMP13]], i64 0
 ; RISCV-NEXT:    store i8 4, ptr [[TMP14]], align 1
-; RISCV-NEXT:    [[TMP15:%.*]] = getelementptr i8, ptr [[X]], i32 15
+; RISCV-NEXT:    [[TMP15:%.*]] = getelementptr i8, ptr [[X]], i64 15
 ; RISCV-NEXT:    store i8 [[TMP9]], ptr [[TMP15]], align 1
 ; RISCV-NEXT:    call void @use32(ptr nonnull [[X_HWASAN]])
 ; RISCV-NEXT:    [[TMP16:%.*]] = trunc i64 [[HWASAN_UAR_TAG]] to i8

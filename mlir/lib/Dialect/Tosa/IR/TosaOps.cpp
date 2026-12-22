@@ -150,18 +150,6 @@ RankedTensorType mlir::tosa::getVariableType(tosa::VariableOp variableOp) {
 //===----------------------------------------------------------------------===//
 
 void TosaDialect::initialize() {
-  addTypes<
-#define GET_TYPEDEF_LIST
-#include "mlir/Dialect/Tosa/IR/TosaOpsTypesBase.cpp.inc"
-      >();
-  addOperations<
-#define GET_OP_LIST
-#include "mlir/Dialect/Tosa/IR/TosaOps.cpp.inc"
-      >();
-  addAttributes<
-#define GET_ATTRDEF_LIST
-#include "mlir/Dialect/Tosa/IR/TosaAttributes.cpp.inc"
-      >();
   addInterfaces<TosaDialectBytecodeInterface, TosaInlinerInterface>();
   declarePromisedInterfaces<
       shard::ShardingInterface, ClampOp, SigmoidOp, TanhOp, AddOp,
@@ -440,6 +428,12 @@ LogicalResult mlir::tosa::mxint8Type::convertFromAttribute(
 LogicalResult mlir::tosa::verifyBlockScaledTensorType(
     mlir::Type type, llvm::function_ref<mlir::InFlightDiagnostic()> emitError,
     bool allowScaleValues) {
+  if (!llvm::isa<ShapedType>(type)) {
+    if (emitError)
+      emitError() << "non tensor type " << type << " is not allowed";
+    return failure();
+  }
+
   const auto tensorType = llvm::cast<ShapedType>(type);
   const BlockScaledType elemType =
       llvm::dyn_cast<BlockScaledType>(tensorType.getElementType());
@@ -1123,7 +1117,7 @@ static LogicalResult verifyPoolingOp(T op) {
 }
 
 template <typename T>
-static LogicalResult verifyAvgPoolCommonTypeAndZpChecks(T op) {
+static LogicalResult verifyAvgPoolCommonTypeChecks(T op) {
   const Type inputETy = getStorageElementTypeOrSelf(op.getInput().getType());
   const Type resultETy = getStorageElementTypeOrSelf(op.getOutput().getType());
   const Type inputZpETy =
@@ -1154,14 +1148,6 @@ static LogicalResult verifyAvgPoolCommonTypeAndZpChecks(T op) {
                           "element type, got ")
            << resultETy << " and " << outputZpETy;
 
-  FailureOr<int64_t> maybeIZp = op.getInputZeroPoint();
-  if (succeeded(maybeIZp) && op.verifyInputZeroPoint(*maybeIZp).failed())
-    return failure();
-
-  FailureOr<int64_t> maybeOZp = op.getOutputZeroPoint();
-  if (succeeded(maybeOZp) && op.verifyOutputZeroPoint(*maybeOZp).failed())
-    return failure();
-
   return success();
 }
 
@@ -1191,7 +1177,7 @@ static void extractAdaptivePoolingConstShapeOperands(
 LogicalResult tosa::AvgPool2dOp::verify() {
   if (failed(verifyPoolingOp(*this)))
     return failure();
-  if (failed(verifyAvgPoolCommonTypeAndZpChecks(*this)))
+  if (failed(verifyAvgPoolCommonTypeChecks(*this)))
     return failure();
   return success();
 }
@@ -1209,7 +1195,15 @@ LogicalResult tosa::AvgPool2dAdaptiveOp::verify() {
                                  values.pad, getInput(), getOutput())))
     return failure();
 
-  if (failed(verifyAvgPoolCommonTypeAndZpChecks(*this)))
+  if (failed(verifyAvgPoolCommonTypeChecks(*this)))
+    return failure();
+
+  FailureOr<int64_t> maybeIZp = getInputZeroPoint();
+  if (succeeded(maybeIZp) && verifyInputZeroPoint(*maybeIZp).failed())
+    return failure();
+
+  FailureOr<int64_t> maybeOZp = getOutputZeroPoint();
+  if (succeeded(maybeOZp) && verifyOutputZeroPoint(*maybeOZp).failed())
     return failure();
 
   return success();
@@ -2617,8 +2611,6 @@ LogicalResult tosa::TileOp::inferReturnTypeComponents(
     inferredReturnShapes.push_back(ShapedTypeComponents(fallback, inputType));
     return success();
   }
-  multiples = convertToMlirShape(multiples);
-
   ShapeAdaptor inputShape(adaptor.getInput1().getType());
   SmallVector<int64_t> outputShape;
   if (!inputShape.hasRank()) {
@@ -2633,7 +2625,9 @@ LogicalResult tosa::TileOp::inferReturnTypeComponents(
   // Any non dynamic dimension can be multiplied to a known size.
   outputShape.reserve(multiples.size());
   for (int i = 0, s = inputShape.getRank(); i < s; i++) {
-    if (multiples[i] == ShapedType::kDynamic) {
+    // Conservatively infer a dynamic dimension for non-positive multiples.
+    // Leave their validation to tosa-validate.
+    if (multiples[i] <= 0) {
       outputShape.push_back(ShapedType::kDynamic);
     } else {
       int64_t dim = inputShape.getDimSize(i);
@@ -2673,12 +2667,6 @@ LogicalResult tosa::TileOp::verify() {
     return emitOpError("expect 'multiples' array to have length ")
            << outputType.getRank() << " but got " << multiplesRank << ".";
 
-  SmallVector<int64_t> multiples;
-  if (getConstantMultiples(multiples).succeeded() &&
-      llvm::any_of(multiples, [](int64_t v) { return v <= 0 && v != -1; }))
-    return emitOpError(
-        "expect element of 'multiples' to be positive integer or -1.");
-
   return success();
 }
 
@@ -2695,13 +2683,22 @@ LogicalResult tosa::ReshapeOp::inferReturnTypeComponents(
   ShapeAdaptor inputShape(adaptor.getInput1().getType());
   Type inputType = getElementTypeOrSelf(adaptor.getInput1().getType());
   llvm::SmallVector<int64_t> newShapeValue;
+  // A shape that is not a compile-time constant, or that contains a dimension
+  // which cannot describe a TOSA tensor (a negative value other than the
+  // inferable -1, or zero), cannot be used to infer the result type. Fall back
+  // to dynamic dimensions and let tosa-validate diagnose the shape. Such a
+  // dimension must not reach RankedTensorType::get().
   if (!tosa::getConstShapeValues(adaptor.getShape().getDefiningOp(),
-                                 newShapeValue)) {
+                                 newShapeValue) ||
+      llvm::any_of(newShapeValue, [](int64_t dim) {
+        return dim == 0 || dim < kInferableDimSize;
+      })) {
     auto rank = cast<tosa::shapeType>(adaptor.getShape().getType()).getRank();
     SmallVector<int64_t> fallback(rank, ShapedType::kDynamic);
     inferredReturnShapes.push_back(ShapedTypeComponents(fallback, inputType));
     return success();
   }
+
   newShapeValue = convertToMlirShape(newShapeValue);
 
   // We cannot infer from the total number of elements so we must take the
@@ -2735,64 +2732,28 @@ LogicalResult tosa::ReshapeOp::inferReturnTypeComponents(
 }
 
 llvm::LogicalResult tosa::ReshapeOp::verify() {
+  TensorType outputType = getOutput().getType();
   if (verifySameElementTypes(*this, /* inType = */ getInput1().getType(),
-                             /* outType = */ getOutput().getType())
+                             outputType)
           .failed()) {
     return failure();
   }
-  TensorType inputType = getInput1().getType();
 
-  SmallVector<int64_t> shapeValues;
-  if (!tosa::getConstShapeValues(getShape().getDefiningOp(), shapeValues)) {
-    // skip following checks if shape is not constant
-    return mlir::success();
+  // The rank of the shape operand is encoded in its type (`!tosa.shape<N>`),
+  // so it can be compared without inspecting the constant values.
+  if (auto rankedOutputType = dyn_cast<RankedTensorType>(outputType)) {
+    if (cast<tosa::shapeType>(getShape().getType()).getRank() !=
+        rankedOutputType.getRank())
+      return emitOpError() << "new shape does not match result rank";
   }
 
-  int missingDims = llvm::count(shapeValues, kInferableDimSize);
-  if (missingDims > 1)
-    return emitOpError() << "expected at most one target dimension to be "
-                         << kInferableDimSize;
-
-  const auto outputType = dyn_cast<RankedTensorType>(getType());
-  if (!outputType)
-    return success();
-
-  if ((int64_t)shapeValues.size() != outputType.getRank())
-    return emitOpError() << "new shape does not match result rank";
-
-  for (auto [newShapeDim, outputShapeDim] :
-       zip(shapeValues, outputType.getShape())) {
-    if (newShapeDim != kInferableDimSize &&
-        newShapeDim != ShapedType::kDynamic &&
-        outputShapeDim != ShapedType::kDynamic && newShapeDim != outputShapeDim)
-      return emitOpError() << "new shape is inconsistent with result shape";
-
-    if (newShapeDim != ShapedType::kDynamic && newShapeDim < kInferableDimSize)
-      return emitOpError() << "new shape has invalid tensor dimension size "
-                           << newShapeDim;
-  }
-
-  if (inputType.hasStaticShape()) {
-    int64_t inputElementsNum = inputType.getNumElements();
-    if (outputType.hasStaticShape()) {
-      int64_t outputElementsNum = outputType.getNumElements();
-      if (inputElementsNum != outputElementsNum) {
-        return emitOpError() << "cannot reshape " << inputElementsNum
-                             << " elements into " << outputElementsNum;
-      }
-    }
-
-    int64_t newShapeElementsNum =
-        llvm::accumulate(shapeValues, int64_t(1), [](int64_t acc, int64_t dim) {
-          return (dim > 0) ? acc * dim : acc;
-        });
-    bool isStaticNewShape =
-        llvm::all_of(shapeValues, [](int64_t s) { return s > 0; });
-    if ((isStaticNewShape && inputElementsNum != newShapeElementsNum) ||
-        (!isStaticNewShape && newShapeElementsNum > inputElementsNum)) {
+  const TensorType inputType = getInput1().getType();
+  if (inputType.hasStaticShape() && outputType.hasStaticShape()) {
+    const int64_t inputElementsNum = inputType.getNumElements();
+    const int64_t outputElementsNum = outputType.getNumElements();
+    if (inputElementsNum != outputElementsNum)
       return emitOpError() << "cannot reshape " << inputElementsNum
-                           << " elements into " << newShapeElementsNum;
-    }
+                           << " elements into " << outputElementsNum;
   }
 
   return mlir::success();
@@ -3270,7 +3231,9 @@ LogicalResult TransposeOp::reifyResultShapes(
   const llvm::ArrayRef<int32_t> transposePerms = getPerms();
 
   Value input = getInput1();
-  auto inputType = cast<TensorType>(input.getType());
+  auto inputType = dyn_cast<RankedTensorType>(input.getType());
+  if (!inputType)
+    return failure();
 
   SmallVector<OpFoldResult> returnedDims(inputType.getRank());
   for (auto dim : transposePerms) {
@@ -3685,6 +3648,21 @@ LogicalResult tosa::ResizeOp::verify() {
   if (isa<BlockScaledType>(inputElementType) &&
       getMode() != ResizeMode::NEAREST_NEIGHBOR)
     return emitOpError("requires NEAREST_NEIGHBOR mode for block scaled input");
+
+  const auto inputType = dyn_cast<RankedTensorType>(getInput().getType());
+  const auto outputType = dyn_cast<RankedTensorType>(getOutput().getType());
+  if (!inputType || !outputType)
+    return success();
+
+  // Resize preserves batch and channel sizes, even when other dimensions are
+  // dynamic.
+  int64_t batch = inputType.getDimSize(0);
+  int64_t channels = inputType.getDimSize(3);
+  if (failed(tryUpdateDimOrFailure(*this, batch, outputType.getDimSize(0),
+                                   "output", "batch")) ||
+      failed(tryUpdateDimOrFailure(*this, channels, outputType.getDimSize(3),
+                                   "output", "channels")))
+    return failure();
 
   return success();
 }
@@ -4831,6 +4809,24 @@ LogicalResult TransposeConv2DOp::verify() {
   return success();
 }
 
+void RescaleOp::build(OpBuilder &builder, OperationState &state, Type output,
+                      Value input, Value multiplier, Value shift, Value inputZp,
+                      Value outputZp, bool scale32, RoundingMode roundingMode,
+                      bool perChannel) {
+  build(builder, state, output, input, multiplier, shift, inputZp, outputZp,
+        scale32, roundingMode, perChannel,
+        getStorageElementTypeOrSelf(input).isUnsignedInteger(),
+        getStorageElementTypeOrSelf(output).isUnsignedInteger());
+}
+
+void RescaleOp::build(OpBuilder &builder, OperationState &state, Type output,
+                      Value input, Value multiplier, Value shift, Value inputZp,
+                      Value outputZp, BoolAttr scale32,
+                      RoundingModeAttr roundingMode, BoolAttr perChannel) {
+  build(builder, state, output, input, multiplier, shift, inputZp, outputZp,
+        scale32.getValue(), roundingMode.getValue(), perChannel.getValue());
+}
+
 LogicalResult RescaleOp::verify() {
   const auto inputType = llvm::cast<ShapedType>(getInput().getType());
   auto inputElementType =
@@ -4849,6 +4845,17 @@ LogicalResult RescaleOp::verify() {
         << outputElementType;
     return failure();
   }
+
+  if (inputElementType.isUnsignedInteger() && !getInputUnsigned())
+    return emitOpError("requires input_unsigned to be true for unsigned input "
+                       "type, got ")
+           << inputElementType;
+
+  if (outputElementType.isUnsignedInteger() && !getOutputUnsigned())
+    return emitOpError(
+               "requires output_unsigned to be true for unsigned output "
+               "type, got ")
+           << outputElementType;
 
   if (verifyRescaleValueAndZpTypes(*this, getInput(), getInputZp(), "input")
           .failed())
@@ -4933,6 +4940,18 @@ LogicalResult RescaleOp::inferReturnTypeComponents(
   return success();
 }
 
+void CastOp::build(OpBuilder &builder, OperationState &state, Type output,
+                   Value input) {
+  const Type inputType = getStorageElementTypeOrSelf(input);
+  build(builder, state, output, input,
+        inputType.isUnsignedInteger() && !inputType.isInteger(1));
+}
+
+void CastOp::build(OpBuilder &builder, OperationState &state, Type output,
+                   Value input, bool inputUnsigned) {
+  build(builder, state, output, input, builder.getBoolAttr(inputUnsigned));
+}
+
 LogicalResult CastOp::verify() {
   const ShapedType inputType = llvm::cast<ShapedType>(getInput().getType());
   const ShapedType outputType = llvm::cast<ShapedType>(getType());
@@ -4945,12 +4964,18 @@ LogicalResult CastOp::verify() {
 
   const bool isUnsigned = this->getInputUnsigned();
   const Type inputDataType = getStorageElementTypeOrSelf(inputType);
+  const bool isBoolType = inputDataType.isInteger(1);
 
   if (isUnsigned)
-    if (!inputDataType.isInteger() || inputDataType.isInteger(1))
+    if (!inputDataType.isInteger() || isBoolType)
       return emitOpError()
              << "attribute input_unsigned requires integer type inputs. Got: "
              << inputDataType;
+
+  if (inputDataType.isUnsignedInteger() && !isBoolType && !isUnsigned)
+    return emitOpError("requires input_unsigned to be true for unsigned input "
+                       "type, got ")
+           << inputDataType;
 
   if (!inputIsBlockScaled && !outputIsBlockScaled)
     return success();
@@ -5717,6 +5742,109 @@ LogicalResult tosa::SliceShapeOp::verify() {
            << inputRank << "), got " << sliceSize;
 
   return success();
+}
+
+//===----------------------------------------------------------------------===//
+// TOSA Util Operators verify functions.
+//===----------------------------------------------------------------------===//
+static LogicalResult
+verifyBlockScaledComponentTypes(Operation *op, BlockScaledType blockScaledType,
+                                Value data, Value scale) {
+  const Type dataElementType = getElementTypeOrSelf(data);
+  if (dataElementType != blockScaledType.getValueType())
+    return op->emitOpError("requires data element type ")
+           << blockScaledType.getValueType() << ", got " << dataElementType;
+  const Type scaleElementType = getElementTypeOrSelf(scale);
+  if (scaleElementType != blockScaledType.getScaleType())
+    return op->emitOpError("requires scale element type ")
+           << blockScaledType.getScaleType() << ", got " << scaleElementType;
+  return success();
+}
+
+static LogicalResult
+verifyBlockScaledComponentShapes(Operation *op, BlockScaledType blockScaledType,
+                                 ShapedType compositeType, Value data,
+                                 Value scale) {
+  const auto dataType = cast<ShapedType>(data.getType());
+  if (dataType.hasRank() && dataType.getRank() == 0)
+    return op->emitOpError(
+        "requires data tensor to have rank greater than zero");
+
+  if (failed(verifyCompatibleShape(dataType, compositeType)))
+    return op->emitOpError(
+               "requires data shape compatible with the composite tensor ")
+           << compositeType << ", got " << dataType;
+
+  const uint32_t blockSize =
+      BlockShapeAttr::getBlockShapeValue(blockScaledType.getBlockShape());
+  if (dataType.hasRank()) {
+    const int64_t lastDim = dataType.getShape().back();
+    if (!ShapedType::isDynamic(lastDim) && lastDim % blockSize != 0)
+      return op->emitOpError(
+                 "requires last data dimension to be divisible by block size ")
+             << blockSize << ", got " << lastDim;
+  }
+
+  const auto scaleType = dyn_cast<RankedTensorType>(scale.getType());
+  if (!scaleType)
+    return success();
+  if (scaleType.getRank() == 0)
+    return op->emitOpError(
+        "requires scale tensor to have rank greater than zero");
+
+  // Check data component type and composite type shape align with scale shape
+  for (ShapedType shapeType : {compositeType, dataType}) {
+    if (!shapeType.hasRank())
+      continue;
+    SmallVector<int64_t> scaleShape(shapeType.getShape());
+    if (!ShapedType::isDynamic(scaleShape.back()))
+      scaleShape.back() /= blockSize;
+    if (failed(verifyCompatibleShape(scaleType.getShape(), scaleShape)))
+      return op->emitOpError("requires scale shape compatible with ")
+             << RankedTensorType::get(scaleShape,
+                                      blockScaledType.getScaleType())
+             << ", got " << scaleType;
+  }
+
+  return success();
+}
+
+LogicalResult tosa::ComposeBlockScaledOp::verify() {
+  Value data = getData();
+  Value scale = getScale();
+  const ShapedType outputType = cast<ShapedType>(getType());
+  const auto blockScaledType =
+      dyn_cast<BlockScaledType>(outputType.getElementType());
+  if (!blockScaledType)
+    return emitOpError("requires output type to be a block scaled type, got ")
+           << outputType;
+
+  if (failed(verifyBlockScaledComponentTypes(getOperation(), blockScaledType,
+                                             data, scale)))
+    return failure();
+
+  return verifyBlockScaledComponentShapes(getOperation(), blockScaledType,
+                                          outputType, data, scale);
+}
+
+LogicalResult tosa::DecomposeBlockScaledOp::verify() {
+  const Type inputElementType =
+      cast<ShapedType>(getInput().getType()).getElementType();
+  const auto blockScaledType =
+      dyn_cast<tosa::BlockScaledType>(inputElementType);
+  if (!blockScaledType)
+    return emitOpError()
+           << "requires input type to be a block scaled type, got "
+           << getInput().getType();
+
+  if (failed(verifyBlockScaledComponentTypes(
+          getOperation(), blockScaledType, getOutputData(), getOutputScale())))
+    return failure();
+
+  const auto inputType = cast<ShapedType>(getInput().getType());
+  return verifyBlockScaledComponentShapes(getOperation(), blockScaledType,
+                                          inputType, getOutputData(),
+                                          getOutputScale());
 }
 
 //===----------------------------------------------------------------------===//

@@ -138,6 +138,7 @@ tools = [
 ]
 
 if config.clang_enable_cir:
+    tools.append("cir-offload-merge")
     tools.append("cir-opt")
 
 if config.clang_examples:
@@ -242,6 +243,9 @@ if not skip_clang_repl_checks and have_host_jit_feature_support("jit"):
 
     if have_host_out_of_process_jit_feature_support():
         config.available_features.add("host-supports-out-of-process-jit")
+
+if lit.util.pythonize_bool(config.have_libedit):
+    config.available_features.add("libedit")
 
 if config.clang_staticanalyzer:
     config.available_features.add("staticanalyzer")
@@ -479,6 +483,7 @@ if config.clang_enable_cir:
 
 if config.use_xcselect:
     config.available_features.add("xcselect")
+
 
 # Tests that rely on chmod to restrict file permissions (e.g. write-permission
 # checks) are unreliable when run as root, since root bypasses file permissions.

@@ -384,26 +384,6 @@ AMDGPURegisterBankInfo::getInstrAlternativeMappingsIntrinsicWSideEffects(
     const MachineInstr &MI, const MachineRegisterInfo &MRI) const {
 
   switch (cast<GIntrinsic>(MI).getIntrinsicID()) {
-  case Intrinsic::amdgcn_s_buffer_load:
-  case Intrinsic::amdgcn_ptr_s_buffer_load: {
-    static const OpRegBankEntry<2> Table[4] = {
-      // Perfectly legal.
-      { { AMDGPU::SGPRRegBankID, AMDGPU::SGPRRegBankID }, 1 },
-
-      // Only need 1 register in loop
-      { { AMDGPU::SGPRRegBankID, AMDGPU::VGPRRegBankID }, 300 },
-
-      // Have to waterfall the resource.
-      { { AMDGPU::VGPRRegBankID, AMDGPU::SGPRRegBankID }, 1000 },
-
-      // Have to waterfall the resource, and the offset.
-      { { AMDGPU::VGPRRegBankID, AMDGPU::VGPRRegBankID }, 1500 }
-    };
-
-    // rsrc, offset
-    const std::array<unsigned, 2> RegSrcOpIdx = { { 2, 3 } };
-    return addMappingFromTable<2>(MI, MRI, RegSrcOpIdx, Table);
-  }
   case Intrinsic::amdgcn_ds_ordered_add:
   case Intrinsic::amdgcn_ds_ordered_swap: {
     // VGPR = M0, VGPR
@@ -956,9 +936,11 @@ bool AMDGPURegisterBankInfo::executeInWaterfallLoop(
   BuildMI(MBB, MBB.end(), DL, TII->get(LMC.MovOpc), SaveExecReg)
       .addReg(LMC.ExecReg);
 
-  // Restore the EXEC mask after the loop.
+  // Restore the EXEC mask after the loop. Not a terminator: the loop leaves
+  // EXEC zero, and register allocation puts spill and split code before a
+  // block's terminators.
   B.setMBB(*RestoreExecBB);
-  B.buildInstr(LMC.MovTermOpc).addDef(LMC.ExecReg).addReg(SaveExecReg);
+  B.buildInstr(LMC.MovOpc).addDef(LMC.ExecReg).addReg(SaveExecReg);
 
   // Set the insert point after the original instruction, so any new
   // instructions will be in the remainder.
@@ -1253,17 +1235,21 @@ bool AMDGPURegisterBankInfo::applyMappingImage(
 }
 
 // Analyze a combined offset from an llvm.amdgcn.s.buffer intrinsic and store
-// the three offsets (voffset, soffset and instoffset)
+// the three offsets (voffset, soffset and instoffset). `MaxExtraImm` indicates
+// the largest value the caller will add to `InstOffsetVal` if it's splitting a
+// large load, and `Align` constrains the alignment of each component.
 unsigned AMDGPURegisterBankInfo::setBufferOffsets(
     MachineIRBuilder &B, Register CombinedOffset, Register &VOffsetReg,
-    Register &SOffsetReg, int64_t &InstOffsetVal, Align Alignment) const {
+    Register &SOffsetReg, int64_t &InstOffsetVal, unsigned MaxExtraImm,
+    Align Alignment) const {
   const LLT S32 = LLT::scalar(32);
   MachineRegisterInfo *MRI = B.getMRI();
 
   if (std::optional<int64_t> Imm =
           getIConstantVRegSExtVal(CombinedOffset, *MRI)) {
     uint32_t SOffset, ImmOffset;
-    if (TII->splitMUBUFOffset(*Imm, SOffset, ImmOffset, Alignment)) {
+    if (TII->splitMUBUFOffset(*Imm, SOffset, ImmOffset, MaxExtraImm,
+                              Alignment)) {
       VOffsetReg = B.buildConstant(S32, 0).getReg(0);
       SOffsetReg = B.buildConstant(S32, SOffset).getReg(0);
       InstOffsetVal = ImmOffset;
@@ -1285,7 +1271,8 @@ unsigned AMDGPURegisterBankInfo::setBufferOffsets(
 
   uint32_t SOffset, ImmOffset;
   if (static_cast<int32_t>(Offset) > 0 &&
-      TII->splitMUBUFOffset(Offset, SOffset, ImmOffset, Alignment)) {
+      TII->splitMUBUFOffset(Offset, SOffset, ImmOffset, MaxExtraImm,
+                            Alignment)) {
     if (getRegBank(Base, *MRI, *TRI) == &AMDGPU::VGPRRegBank) {
       VOffsetReg = Base;
       SOffsetReg = B.buildConstant(S32, SOffset).getReg(0);
@@ -1386,18 +1373,16 @@ bool AMDGPURegisterBankInfo::applyMappingSBufferLoad(
     Ty = Ty.divide(NumLoads);
   }
 
-  // Use the alignment to ensure that the required offsets will fit into the
-  // immediate offsets.
-  const Align Alignment = NumLoads > 1 ? Align(16 * NumLoads) : Align(1);
-
   MachineFunction &MF = B.getMF();
 
   Register SOffset;
   Register VOffset;
   int64_t ImmOffset = 0;
 
-  unsigned MMOOffset = setBufferOffsets(B, MI.getOperand(2).getReg(), VOffset,
-                                        SOffset, ImmOffset, Alignment);
+  // Vbuffer instructions don't separately constrain the immediate's alignment.
+  unsigned MMOOffset = setBufferOffsets(
+      B, MI.getOperand(2).getReg(), VOffset, SOffset, ImmOffset,
+      /*MaxExtraImm=*/(NumLoads - 1) * 16, Align(1));
 
   // TODO: 96-bit loads were widened to 128-bit results. Shrink the result if we
   // can, but we need to track an MMO for that.
@@ -3211,6 +3196,22 @@ void AMDGPURegisterBankInfo::applyMappingImpl(
   case AMDGPU::G_INTRINSIC_W_SIDE_EFFECTS:
   case AMDGPU::G_INTRINSIC_CONVERGENT_W_SIDE_EFFECTS: {
     auto IntrID = cast<GIntrinsic>(MI).getIntrinsicID();
+    if (const AMDGPU::BufferIntrinsicInfo *BufInfo =
+            AMDGPU::lookupBufferIntrinsic(IntrID)) {
+      // The legalizer turns all other buffer intrinsics into
+      // G_AMDGPU_BUFFER_* and similar instructions.
+      assert(BufInfo->Kind == AMDGPU::BufferKindLoadToLDS &&
+             "buffer intrinsic should have been legalized");
+      auto OpIdx = [&](unsigned Arg) {
+        return AMDGPU::getMIROperandIdx(MI, Arg);
+      };
+      applyDefaultMapping(OpdMapper);
+      constrainOpWithReadfirstlane(B, MI, OpIdx(BufInfo->RsrcArg));
+      constrainOpWithReadfirstlane(B, MI,
+                                   OpIdx(*BufInfo->getLDSPtrArg())); // M0
+      constrainOpWithReadfirstlane(B, MI, OpIdx(*BufInfo->getSOffsetArg()));
+      return;
+    }
     switch (IntrID) {
     case Intrinsic::amdgcn_ds_ordered_add:
     case Intrinsic::amdgcn_ds_ordered_swap: {
@@ -3256,26 +3257,6 @@ void AMDGPURegisterBankInfo::applyMappingImpl(
     case Intrinsic::amdgcn_s_ttracedata:
       constrainOpWithReadfirstlane(B, MI, 1); // M0
       return;
-    case Intrinsic::amdgcn_raw_buffer_load_lds:
-    case Intrinsic::amdgcn_raw_buffer_load_async_lds:
-    case Intrinsic::amdgcn_raw_ptr_buffer_load_lds:
-    case Intrinsic::amdgcn_raw_ptr_buffer_load_async_lds: {
-      applyDefaultMapping(OpdMapper);
-      constrainOpWithReadfirstlane(B, MI, 1); // rsrc
-      constrainOpWithReadfirstlane(B, MI, 2); // M0
-      constrainOpWithReadfirstlane(B, MI, 5); // soffset
-      return;
-    }
-    case Intrinsic::amdgcn_struct_buffer_load_lds:
-    case Intrinsic::amdgcn_struct_buffer_load_async_lds:
-    case Intrinsic::amdgcn_struct_ptr_buffer_load_lds:
-    case Intrinsic::amdgcn_struct_ptr_buffer_load_async_lds: {
-      applyDefaultMapping(OpdMapper);
-      constrainOpWithReadfirstlane(B, MI, 1); // rsrc
-      constrainOpWithReadfirstlane(B, MI, 2); // M0
-      constrainOpWithReadfirstlane(B, MI, 6); // soffset
-      return;
-    }
     case Intrinsic::amdgcn_cluster_load_async_to_lds_b8:
     case Intrinsic::amdgcn_cluster_load_async_to_lds_b32:
     case Intrinsic::amdgcn_cluster_load_async_to_lds_b64:
@@ -4725,7 +4706,6 @@ AMDGPURegisterBankInfo::getInstrMapping(const MachineInstr &MI) const {
     case Intrinsic::amdgcn_fdot2_bf16_bf16:
     case Intrinsic::amdgcn_fdot2_f16_f16:
     case Intrinsic::amdgcn_fdot2_f32_bf16:
-    case Intrinsic::amdgcn_fdot2c_f32_bf16:
     case Intrinsic::amdgcn_sudot4:
     case Intrinsic::amdgcn_sudot8:
     case Intrinsic::amdgcn_dot4_f32_fp8_bf8:
@@ -5336,6 +5316,26 @@ AMDGPURegisterBankInfo::getInstrMapping(const MachineInstr &MI) const {
   case AMDGPU::G_INTRINSIC_W_SIDE_EFFECTS:
   case AMDGPU::G_INTRINSIC_CONVERGENT_W_SIDE_EFFECTS: {
     auto IntrID = cast<GIntrinsic>(MI).getIntrinsicID();
+    if (const AMDGPU::BufferIntrinsicInfo *BufInfo =
+            AMDGPU::lookupBufferIntrinsic(IntrID)) {
+      // The legalizer turns all other buffer intrinsics into
+      // G_AMDGPU_BUFFER_* and similar instructions.
+      if (BufInfo->Kind != AMDGPU::BufferKindLoadToLDS)
+        return getInvalidInstructionMapping();
+      auto MapArg = [&](unsigned Arg, bool IsSGPR) {
+        unsigned Idx = AMDGPU::getMIROperandIdx(MI, Arg);
+        Register Reg = MI.getOperand(Idx).getReg();
+        OpdsMapping[Idx] = IsSGPR ? getSGPROpMapping(Reg, MRI, *TRI)
+                                  : getVGPROpMapping(Reg, MRI, *TRI);
+      };
+      MapArg(BufInfo->RsrcArg, /*IsSGPR=*/true);
+      MapArg(*BufInfo->getLDSPtrArg(), /*IsSGPR=*/true); // M0
+      if (std::optional<unsigned> VIndexArg = BufInfo->getVIndexArg())
+        MapArg(*VIndexArg, /*IsSGPR=*/false);
+      MapArg(*BufInfo->getVOffsetArg(), /*IsSGPR=*/false);
+      MapArg(*BufInfo->getSOffsetArg(), /*IsSGPR=*/true);
+      break;
+    }
     switch (IntrID) {
     case Intrinsic::amdgcn_s_getreg:
     case Intrinsic::amdgcn_s_memtime:
@@ -5447,83 +5447,6 @@ AMDGPURegisterBankInfo::getInstrMapping(const MachineInstr &MI) const {
     case Intrinsic::amdgcn_wqm_demote:
     case Intrinsic::amdgcn_kill: {
       OpdsMapping[1] = AMDGPU::getValueMapping(AMDGPU::VCCRegBankID, 1);
-      break;
-    }
-    case Intrinsic::amdgcn_ptr_s_buffer_load: {
-      OpdsMapping[0] = getSGPROpMapping(MI.getOperand(0).getReg(), MRI, *TRI);
-      OpdsMapping[2] = getSGPROpMapping(MI.getOperand(2).getReg(), MRI, *TRI);
-      OpdsMapping[3] = getSGPROpMapping(MI.getOperand(3).getReg(), MRI, *TRI);
-      break;
-    }
-    case Intrinsic::amdgcn_raw_buffer_load:
-    case Intrinsic::amdgcn_raw_ptr_buffer_load:
-    case Intrinsic::amdgcn_raw_atomic_buffer_load:
-    case Intrinsic::amdgcn_raw_ptr_atomic_buffer_load:
-    case Intrinsic::amdgcn_raw_tbuffer_load:
-    case Intrinsic::amdgcn_raw_ptr_tbuffer_load: {
-      // FIXME: Should make intrinsic ID the last operand of the instruction,
-      // then this would be the same as store
-      OpdsMapping[0] = getVGPROpMapping(MI.getOperand(0).getReg(), MRI, *TRI);
-      OpdsMapping[2] = getSGPROpMapping(MI.getOperand(2).getReg(), MRI, *TRI);
-      OpdsMapping[3] = getVGPROpMapping(MI.getOperand(3).getReg(), MRI, *TRI);
-      OpdsMapping[4] = getSGPROpMapping(MI.getOperand(4).getReg(), MRI, *TRI);
-      break;
-    }
-    case Intrinsic::amdgcn_raw_buffer_load_lds:
-    case Intrinsic::amdgcn_raw_buffer_load_async_lds:
-    case Intrinsic::amdgcn_raw_ptr_buffer_load_lds:
-    case Intrinsic::amdgcn_raw_ptr_buffer_load_async_lds: {
-      OpdsMapping[1] = getSGPROpMapping(MI.getOperand(1).getReg(), MRI, *TRI);
-      OpdsMapping[2] = getSGPROpMapping(MI.getOperand(2).getReg(), MRI, *TRI);
-      OpdsMapping[4] = getVGPROpMapping(MI.getOperand(4).getReg(), MRI, *TRI);
-      OpdsMapping[5] = getSGPROpMapping(MI.getOperand(5).getReg(), MRI, *TRI);
-      break;
-    }
-    case Intrinsic::amdgcn_raw_buffer_store:
-    case Intrinsic::amdgcn_raw_ptr_buffer_store:
-    case Intrinsic::amdgcn_raw_buffer_store_format:
-    case Intrinsic::amdgcn_raw_ptr_buffer_store_format:
-    case Intrinsic::amdgcn_raw_tbuffer_store:
-    case Intrinsic::amdgcn_raw_ptr_tbuffer_store: {
-      OpdsMapping[1] = getVGPROpMapping(MI.getOperand(1).getReg(), MRI, *TRI);
-      OpdsMapping[2] = getSGPROpMapping(MI.getOperand(2).getReg(), MRI, *TRI);
-      OpdsMapping[3] = getVGPROpMapping(MI.getOperand(3).getReg(), MRI, *TRI);
-      OpdsMapping[4] = getSGPROpMapping(MI.getOperand(4).getReg(), MRI, *TRI);
-      break;
-    }
-    case Intrinsic::amdgcn_struct_buffer_load:
-    case Intrinsic::amdgcn_struct_ptr_buffer_load:
-    case Intrinsic::amdgcn_struct_tbuffer_load:
-    case Intrinsic::amdgcn_struct_ptr_tbuffer_load:
-    case Intrinsic::amdgcn_struct_atomic_buffer_load:
-    case Intrinsic::amdgcn_struct_ptr_atomic_buffer_load: {
-      OpdsMapping[0] = getVGPROpMapping(MI.getOperand(0).getReg(), MRI, *TRI);
-      OpdsMapping[2] = getSGPROpMapping(MI.getOperand(2).getReg(), MRI, *TRI);
-      OpdsMapping[3] = getVGPROpMapping(MI.getOperand(3).getReg(), MRI, *TRI);
-      OpdsMapping[4] = getVGPROpMapping(MI.getOperand(4).getReg(), MRI, *TRI);
-      OpdsMapping[5] = getSGPROpMapping(MI.getOperand(5).getReg(), MRI, *TRI);
-      break;
-    }
-    case Intrinsic::amdgcn_struct_buffer_load_lds:
-    case Intrinsic::amdgcn_struct_buffer_load_async_lds:
-    case Intrinsic::amdgcn_struct_ptr_buffer_load_lds:
-    case Intrinsic::amdgcn_struct_ptr_buffer_load_async_lds: {
-      OpdsMapping[1] = getSGPROpMapping(MI.getOperand(1).getReg(), MRI, *TRI);
-      OpdsMapping[2] = getSGPROpMapping(MI.getOperand(2).getReg(), MRI, *TRI);
-      OpdsMapping[4] = getVGPROpMapping(MI.getOperand(4).getReg(), MRI, *TRI);
-      OpdsMapping[5] = getVGPROpMapping(MI.getOperand(5).getReg(), MRI, *TRI);
-      OpdsMapping[6] = getSGPROpMapping(MI.getOperand(6).getReg(), MRI, *TRI);
-      break;
-    }
-    case Intrinsic::amdgcn_struct_buffer_store:
-    case Intrinsic::amdgcn_struct_ptr_buffer_store:
-    case Intrinsic::amdgcn_struct_tbuffer_store:
-    case Intrinsic::amdgcn_struct_ptr_tbuffer_store: {
-      OpdsMapping[1] = getVGPROpMapping(MI.getOperand(1).getReg(), MRI, *TRI);
-      OpdsMapping[2] = getSGPROpMapping(MI.getOperand(2).getReg(), MRI, *TRI);
-      OpdsMapping[3] = getVGPROpMapping(MI.getOperand(3).getReg(), MRI, *TRI);
-      OpdsMapping[4] = getVGPROpMapping(MI.getOperand(4).getReg(), MRI, *TRI);
-      OpdsMapping[5] = getSGPROpMapping(MI.getOperand(5).getReg(), MRI, *TRI);
       break;
     }
     case Intrinsic::amdgcn_init_exec_from_input: {

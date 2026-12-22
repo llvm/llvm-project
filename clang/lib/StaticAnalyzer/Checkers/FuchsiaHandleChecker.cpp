@@ -591,11 +591,11 @@ ProgramStateRef FuchsiaHandleChecker::checkPointerEscape(
   // For out params, we have to deal with derived symbols. See
   // MacOSKeychainAPIChecker for details.
   for (auto I : State->get<HStateMap>()) {
-    if (Escaped.count(I.first) && !UnEscaped.count(I.first))
+    if (Escaped.contains(I.first) && !UnEscaped.contains(I.first))
       State = State->set<HStateMap>(I.first, HandleState::getEscaped());
     if (const auto *SD = dyn_cast<SymbolDerived>(I.first)) {
       auto ParentSym = SD->getParentSymbol();
-      if (Escaped.count(ParentSym))
+      if (Escaped.contains(ParentSym))
         State = State->set<HStateMap>(I.first, HandleState::getEscaped());
     }
   }

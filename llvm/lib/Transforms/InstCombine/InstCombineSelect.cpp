@@ -44,12 +44,12 @@
 #include "llvm/Support/KnownBits.h"
 #include "llvm/Support/MathExtras.h"
 #include "llvm/Transforms/InstCombine/InstCombiner.h"
+#include "llvm/Transforms/Utils/InstructionWorklist.h"
 #include <cassert>
 #include <optional>
 #include <utility>
 
 #define DEBUG_TYPE "instcombine"
-#include "llvm/Transforms/Utils/InstructionWorklist.h"
 
 using namespace llvm;
 using namespace PatternMatch;
@@ -775,18 +775,24 @@ static Value *foldSelectICmpMinMax(const ICmpInst *Cmp, Value *TVal,
   if (Pred == CmpInst::ICMP_SGT &&
       match(FVal, m_NSWAdd(m_Specific(CmpRHS), m_One()))) {
     cast<Instruction>(FVal)->setHasNoUnsignedWrap(false);
+    cast<Instruction>(FVal)->setOperand(1,
+                                        ConstantInt::get(CmpRHS->getType(), 1));
     return Builder.CreateBinaryIntrinsic(Intrinsic::smax, TVal, FVal);
   }
 
   if (Pred == CmpInst::ICMP_SLT &&
       match(FVal, m_NSWAdd(m_Specific(CmpRHS), m_AllOnes()))) {
     cast<Instruction>(FVal)->setHasNoUnsignedWrap(false);
+    cast<Instruction>(FVal)->setOperand(
+        1, ConstantInt::getAllOnesValue(CmpRHS->getType()));
     return Builder.CreateBinaryIntrinsic(Intrinsic::smin, TVal, FVal);
   }
 
   if (Pred == CmpInst::ICMP_UGT &&
       match(FVal, m_NUWAdd(m_Specific(CmpRHS), m_One()))) {
     cast<Instruction>(FVal)->setHasNoSignedWrap(false);
+    cast<Instruction>(FVal)->setOperand(1,
+                                        ConstantInt::get(CmpRHS->getType(), 1));
     return Builder.CreateBinaryIntrinsic(Intrinsic::umax, TVal, FVal);
   }
 
@@ -797,6 +803,8 @@ static Value *foldSelectICmpMinMax(const ICmpInst *Cmp, Value *TVal,
       isKnownNonZero(CmpRHS, SQ)) {
     cast<Instruction>(FVal)->setHasNoSignedWrap(false);
     cast<Instruction>(FVal)->setHasNoUnsignedWrap(false);
+    cast<Instruction>(FVal)->setOperand(
+        1, ConstantInt::getAllOnesValue(CmpRHS->getType()));
     return Builder.CreateBinaryIntrinsic(Intrinsic::umin, TVal, FVal);
   }
 
@@ -1140,6 +1148,10 @@ static Instruction *foldSelectZeroOrFixedOp(SelectInst &SI,
                           : (FalseValI->getOperand(1) == Y ? 1 : 2),
                       FrY);
   }
+  // Drop poison-generating annotations (e.g. range) on calls, but preserve
+  // flags on mul/idiv since 0*y cannot overflow and 0/y remains exact.
+  if (isa<CallBase>(FalseValI))
+    FalseValI->dropPoisonGeneratingAnnotations();
   return IC.replaceInstUsesWith(SI, FalseValI);
 }
 
@@ -1858,31 +1870,6 @@ Instruction *InstCombinerImpl::foldSelectValueEquivalence(SelectInst &Sel,
   if (!FalseInst)
     return nullptr;
 
-  // InstSimplify already performed this fold if it was possible subject to
-  // current poison-generating flags. Check whether dropping poison-generating
-  // flags enables the transform.
-
-  // Try each equivalence substitution possibility.
-  // We have an 'EQ' comparison, so the select's false value will propagate.
-  // Example:
-  // (X == 42) ? 43 : (X + 1) --> (X == 42) ? (X + 1) : (X + 1) --> X + 1
-  SmallVector<Instruction *> DropFlags;
-  if ((CanReplaceCmpLHSWithRHS &&
-       simplifyWithOpReplaced(FalseVal, CmpLHS, CmpRHS, SQ,
-                              /* AllowRefinement */ false,
-                              &DropFlags) == TrueVal) ||
-      (CanReplaceCmpRHSWithLHS &&
-       simplifyWithOpReplaced(FalseVal, CmpRHS, CmpLHS, SQ,
-                              /* AllowRefinement */ false,
-                              &DropFlags) == TrueVal)) {
-    for (Instruction *I : DropFlags) {
-      I->dropPoisonGeneratingAnnotations();
-      Worklist.add(I);
-    }
-
-    return replaceInstUsesWith(Sel, FalseVal);
-  }
-
   Constant *CmpC;
   if (FalseVal->getType()->isIntOrIntVectorTy(1) &&
       match(FalseVal, m_NUWTrunc(m_Specific(CmpLHS))) &&
@@ -2471,6 +2458,11 @@ static Instruction *foldICmpUSubSatWithAndForMostSignificantBitCmp(
                                   m_OneUse(m_Intrinsic<Intrinsic::usub_sat>(
                                       m_Value(B), m_APInt(Constant2))))),
                     m_Zero())))
+    return nullptr;
+
+  // The new instructions have the type of the usub.sat operands, so they can
+  // only replace a select of the same type.
+  if (SI.getType() != A->getType())
     return nullptr;
 
   Value *TrueVal = SI.getTrueValue();
@@ -3814,9 +3806,11 @@ static Instruction *foldNestedSelects(SelectInst &OuterSelVal,
   // of the condition), and some other condition.
   if (matchOuterCond(m_Specific(InnerSel.Cond))) {
     // Done!
-  } else if (Value * NotInnerCond; matchOuterCond(m_CombineAnd(
-                 m_Not(m_Specific(InnerSel.Cond)), m_Value(NotInnerCond)))) {
-    // Done!
+  } else if (Value *NotInnerCond; matchOuterCond(
+                 m_CombineAnd(m_NotForbidPoison(m_Specific(InnerSel.Cond)),
+                              m_Value(NotInnerCond)))) {
+    // Done! The logical operation can hide a poison element of NotInnerCond,
+    // but the new select can't, so there must not be one.
     std::swap(InnerSel.TrueVal, InnerSel.FalseVal);
     InnerSel.Cond = NotInnerCond;
     SwapInnerSelCond = !SwapInnerSelCond;
@@ -3913,10 +3907,10 @@ Instruction *InstCombinerImpl::foldSelectOfBools(SelectInst &SI) {
     if (match(CondVal, m_OneUse(m_Select(m_Value(A), m_One(), m_Value(B)))) &&
         impliesPoisonOrCond(FalseVal, B, /*Expected=*/false, SQ)) {
       // (A || B) || C --> A || (B | C)
-      Value *LOr = Builder.CreateLogicalOr(A, Builder.CreateOr(B, FalseVal));
-      if (auto *I = dyn_cast<Instruction>(LOr)) {
-        setExplicitlyUnknownBranchWeightsIfProfiled(*I, DEBUG_TYPE);
-      }
+      // CondVal is select A, true, B, so its weights describe A.
+      Value *LOr = Builder.CreateLogicalOr(
+          A, Builder.CreateOr(B, FalseVal), "",
+          ProfcheckDisableMetadataFixes ? nullptr : cast<Instruction>(CondVal));
       return replaceInstUsesWith(SI, LOr);
     }
 
@@ -3959,10 +3953,10 @@ Instruction *InstCombinerImpl::foldSelectOfBools(SelectInst &SI) {
     if (match(CondVal, m_OneUse(m_Select(m_Value(A), m_Value(B), m_Zero()))) &&
         impliesPoisonOrCond(TrueVal, B, /*Expected=*/true, SQ)) {
       // (A && B) && C --> A && (B & C)
-      Value *LAnd = Builder.CreateLogicalAnd(A, Builder.CreateAnd(B, TrueVal));
-      if (auto *I = dyn_cast<Instruction>(LAnd)) {
-        setExplicitlyUnknownBranchWeightsIfProfiled(*I, DEBUG_TYPE);
-      }
+      // CondVal is select A, B, false, so its weights describe A.
+      Value *LAnd = Builder.CreateLogicalAnd(
+          A, Builder.CreateAnd(B, TrueVal), "",
+          ProfcheckDisableMetadataFixes ? nullptr : cast<Instruction>(CondVal));
       return replaceInstUsesWith(SI, LAnd);
     }
 
@@ -4303,6 +4297,11 @@ static Instruction *foldBitCeil(SelectInst &SI, IRBuilderBase &Builder,
 // Into ucmp/scmp(x, y), where signedness is determined by the signedness
 // of the comparison in the original sequence.
 Instruction *InstCombinerImpl::foldSelectToCmp(SelectInst &SI) {
+  // If this is a vector select, we need a vector compare: ucmp/scmp operate
+  // per element, so their operands cannot be scalars if the result is a vector.
+  if (SI.getCondition()->getType()->isVectorTy() != SI.getType()->isVectorTy())
+    return nullptr;
+
   Value *TV = SI.getTrueValue();
   Value *FV = SI.getFalseValue();
 
@@ -4738,9 +4737,16 @@ Instruction *InstCombinerImpl::visitSelectInst(SelectInst &SI) {
   if (auto *FPMO = dyn_cast_if_present<FPMathOperator>(&SI))
     FMF = FPMO->getFastMathFlags();
 
-  if (Value *V = simplifySelectInst(CondVal, TrueVal, FalseVal, FMF,
-                                    SQ.getWithInstruction(&SI)))
+  SmallVector<Instruction *> DropAnnotations;
+  if (Value *V =
+          simplifySelectInst(CondVal, TrueVal, FalseVal, FMF,
+                             SQ.getWithInstruction(&SI), &DropAnnotations)) {
+    for (Instruction *I : DropAnnotations) {
+      I->dropPoisonGeneratingAnnotations();
+      addToWorklist(I);
+    }
     return replaceInstUsesWith(SI, V);
+  }
 
   if (Instruction *I = canonicalizeSelectToShuffle(SI))
     return I;

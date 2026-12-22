@@ -24,6 +24,7 @@
 #include "llvm/Support/MemoryBuffer.h"
 #include "llvm/Support/Threading.h"
 #include "llvm/TextAPI/TextAPIReader.h"
+#include <atomic>
 
 #include <vector>
 
@@ -46,6 +47,7 @@ class Symbol;
 class Defined;
 class AliasSymbol;
 class Relocation;
+struct NameEntry;
 enum class RefState : uint8_t;
 
 // If --reproduce option is given, all input files are written
@@ -130,8 +132,14 @@ public:
   // Provides an easy way to sort InputFiles deterministically.
   const int id;
 
-  // True if this is a lazy ObjFile or BitcodeFile.
+  // True if this is a lazy archive member or --start-lib object.
   bool lazy = false;
+
+  // Input order index set by queueInput().
+  uint32_t position = UINT32_MAX;
+
+  std::vector<NameEntry *> refs;
+  std::vector<NameEntry *> defs;
 
 protected:
   InputFile(Kind kind, MemoryBufferRef mb, bool lazy = false)
@@ -164,7 +172,9 @@ public:
           bool builtFromBitcode = false);
   ArrayRef<llvm::MachO::data_in_code_entry> getDataInCode() const;
   ArrayRef<uint8_t> getOptimizationHints() const;
-  template <class LP> void parse();
+  template <class LP> void parsePrepare();
+  template <class LP> void parseFinish();
+  template <class LP> void scan(std::vector<NameEntry *> &hits);
   template <class LP>
   void parseLinkerOptions(llvm::SmallVectorImpl<StringRef> &LinkerOptions);
   void parseDeferredRelocations();
@@ -189,14 +199,36 @@ public:
 
 private:
   llvm::once_flag initDwarf;
-  template <class LP> void parseLazy();
   template <class SectionHeader> void parseSections(ArrayRef<SectionHeader>);
   template <class LP>
-  void parseSymbols(ArrayRef<typename LP::section> sectionHeaders,
-                    ArrayRef<typename LP::nlist> nList, const char *strtab,
-                    bool subsectionsViaSymbols);
+  void parseSymbolsPrepare(ArrayRef<typename LP::section> sectionHeaders,
+                           ArrayRef<typename LP::nlist> nList,
+                           const char *strtab, bool subsectionsViaSymbols);
+  template <class LP> void parseSymbols(ArrayRef<typename LP::nlist> nList);
+
+  // Filled in by parsePrepare(), consumed by parseFinish(). The symbols that
+  // go through the symbol table are recorded with their name already hashed,
+  // so that the half of parsing that runs one file at a time has nothing left
+  // to do with the name but look it up.
+  llvm::SmallVector<StringRef, 4> lcLinkerOptions;
+  struct PendingSymbol {
+    llvm::CachedHashStringRef name;
+    uint32_t symIndex;
+  };
+  std::vector<PendingSymbol> undefineds;
+  std::vector<PendingSymbol> nonSectionSymbols;
+  // An external section symbol, and the subsection it was found to be in.
+  struct PendingDefined {
+    llvm::CachedHashStringRef name;
+    uint32_t symIndex;
+    InputSection *isec;
+    uint64_t value;
+    uint64_t size;
+  };
+  std::vector<PendingDefined> pendingDefineds;
   template <class NList>
-  Symbol *parseNonSectionSymbol(const NList &sym, const char *strtab);
+  Symbol *parseNonSectionSymbol(const NList &sym,
+                                llvm::CachedHashStringRef name);
   template <class SectionHeader>
   void parseRelocations(ArrayRef<SectionHeader> sectionHeaders,
                         const SectionHeader &, Section &);
@@ -233,6 +265,11 @@ public:
 
   void parseLoadCommands(MemoryBufferRef mb);
   void parseReexports(const llvm::MachO::InterfaceFile &interface);
+  // The constructor only records the exported symbols. loadInputs() calls
+  // scan() to claim their names, and then registerExports() to add them to the
+  // symbol table, in input order.
+  void scan();
+  void registerExports();
   bool isReferenced() const { return numReferencedSymbols > 0; }
   bool isExplicitlyLinked() const;
   void setExplicitlyLinked() { explicitlyLinked = true; }
@@ -247,7 +284,7 @@ public:
   uint32_t compatibilityVersion = 0;
   uint32_t currentVersion = 0;
   int64_t ordinal = 0; // Ordinal numbering starts from 1, so 0 is a sentinel
-  unsigned numReferencedSymbols = 0;
+  std::atomic<unsigned> numReferencedSymbols{0};
   RefState refState;
   bool reexport = false;
   bool forceNeeded = false;
@@ -281,6 +318,22 @@ private:
   void parseExportedSymbols(uint32_t offset, uint32_t size);
   void loadReexport(StringRef path, DylibFile *umbrella,
                     const llvm::MachO::InterfaceFile *currentTopLevelTapi);
+  void recordExport(llvm::CachedHashStringRef name, DylibFile *file,
+                    DylibFile *owner, bool isWeakDef, bool isTlv);
+
+  // An exported symbol, as the constructor found it: the dylib to attribute
+  // it to (usually exportingFile, or a synthetic dylib made for a $ld$previous
+  // symbol), and whose `symbols` list it goes on.
+  struct PendingExport {
+    llvm::CachedHashStringRef name;
+    DylibFile *file;
+    DylibFile *owner;
+    // Its slot in owner->symbols.
+    uint32_t ownerIndex;
+    bool isWeakDef;
+    bool isTlv;
+  };
+  std::vector<PendingExport> pendingExports;
 
   llvm::DenseSet<llvm::CachedHashStringRef> hiddenSymbols;
 };
@@ -290,22 +343,33 @@ class ArchiveFile final : public InputFile {
 public:
   explicit ArchiveFile(std::unique_ptr<llvm::object::Archive> &&file,
                        bool forceHidden);
-  void addLazySymbols();
+  // Queues every member that has not been fetched yet as a lazy input.
+  void addLazyMembers();
   void fetch(const llvm::object::Archive::Symbol &);
   // LLD normally doesn't use Error for error-handling, but the underlying
   // Archive library does, so this is the cleanest way to wrap it.
   Error fetch(const llvm::object::Archive::Child &, StringRef reason);
+  Expected<MemoryBufferRef>
+  getCachedMemberBuffer(const llvm::object::Archive::Child &);
   const llvm::object::Archive &getArchive() const { return *file; };
   static bool classof(const InputFile *f) { return f->kind() == ArchiveKind; }
+
+  // Missing thin archive members only error if referenced, so the archive
+  // stands in for them during scan().
+  void scan(std::vector<NameEntry *> &hits);
+  void fetchUnopenable();
 
 private:
   Expected<InputFile *> childToObjectFile(const llvm::object::Archive::Child &c,
                                           bool lazy);
   std::unique_ptr<llvm::object::Archive> file;
+  std::vector<llvm::object::Archive::Symbol> unopenableSymbols;
   // Keep track of children fetched from the archive by tracking
   // which address offsets have been fetched already.
   llvm::DenseSet<uint64_t> seen;
   llvm::DenseSet<uint64_t> seenLazy;
+  // The members of a thin archive that have been opened, by member offset.
+  llvm::DenseMap<uint64_t, MemoryBufferRef> memberBuffers;
   // Load all symbols with hidden visibility (-load_hidden).
   bool forceHidden;
 };
@@ -317,12 +381,10 @@ public:
                        bool forceHidden = false, bool compatArch = true);
   static bool classof(const InputFile *f) { return f->kind() == BitcodeKind; }
   void parse();
+  void scan(std::vector<NameEntry *> &hits);
 
   std::unique_ptr<llvm::lto::InputFile> obj;
   bool forceHidden;
-
-private:
-  void parseLazy();
 };
 
 extern llvm::SetVector<InputFile *> inputFiles;
@@ -333,7 +395,13 @@ std::optional<MemoryBufferRef> readFile(StringRef path);
 
 void parseDeferredRelocations();
 
-void extract(InputFile &file, StringRef reason);
+void queueInput(InputFile &file);
+void loadInputs();
+void referenceSymbol(StringRef name);
+bool definesObjCClass(const InputFile *file);
+bool hasDefinition(StringRef name);
+void finishLoading();
+void resetLoading();
 
 namespace detail {
 

@@ -25,6 +25,7 @@ using namespace clang;
 
 using clang::ast_matchers::cxxRecordDecl;
 using clang::ast_matchers::forStmt;
+using clang::ast_matchers::genericSelectionExpr;
 using clang::ast_matchers::has;
 using clang::ast_matchers::hasName;
 using clang::ast_matchers::initListExpr;
@@ -445,4 +446,23 @@ TEST(ASTExpr, CXXDefaultInitExprHasRewrittenInit) {
   ASSERT_NE(CtorDIE, nullptr);
   EXPECT_FALSE(CtorDIE->hasRewrittenInit());
   EXPECT_EQ(CtorDIE->getExpr(), CtorDIE->getField()->getInClassInitializer());
+}
+
+TEST(ASTExpr, HasSideEffectsResultDependentGenericSelection) {
+  // The controlling expression contains errors, so the selection is
+  // result-dependent and has no result expression (#GH245254).
+  auto AST = buildASTFromCodeWithArgs(R"c(
+    void f(void) {
+      __auto_type v = undeclared;
+      (void)_Generic(v, default: 1);
+    }
+  )c",
+                                      {"-xc"});
+  ASTContext &Ctx = AST->getASTContext();
+  const auto *GSE = selectFirst<GenericSelectionExpr>(
+      "gse", match(genericSelectionExpr().bind("gse"), Ctx));
+  ASSERT_NE(GSE, nullptr);
+  ASSERT_TRUE(GSE->isResultDependent());
+  EXPECT_FALSE(GSE->HasSideEffects(Ctx, /*IncludePossibleEffects=*/false));
+  EXPECT_TRUE(GSE->HasSideEffects(Ctx, /*IncludePossibleEffects=*/true));
 }

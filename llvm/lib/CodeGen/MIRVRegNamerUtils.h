@@ -24,6 +24,7 @@
 
 namespace llvm {
 
+struct CodeGenOptions;
 class MachineBasicBlock;
 class MachineInstr;
 class MachineRegisterInfo;
@@ -37,14 +38,16 @@ class VRegRenamer {
     std::string Name;
 
   public:
-    NamedVReg(Register Reg, std::string Name = "") : Reg(Reg), Name(Name) {}
-    NamedVReg(std::string Name = "") : Reg(~0U), Name(Name) {}
+    NamedVReg(Register Reg, std::string Name = "")
+        : Reg(Reg), Name(std::move(Name)) {}
+    NamedVReg(std::string Name = "") : Reg(~0U), Name(std::move(Name)) {}
 
     const std::string &getName() const { return Name; }
 
     Register getReg() const { return Reg; }
   };
 
+  const CodeGenOptions &Opts;
   MachineRegisterInfo &MRI;
 
   unsigned CurrentBBNumber = 0;
@@ -82,7 +85,8 @@ class VRegRenamer {
 
 public:
   VRegRenamer() = delete;
-  VRegRenamer(MachineRegisterInfo &MRI) : MRI(MRI) {}
+  VRegRenamer(const CodeGenOptions &Opts, MachineRegisterInfo &MRI)
+      : Opts(Opts), MRI(MRI) {}
 
   /// Same as the above, but sets a BBNum depending on BB traversal that
   /// will be used as prefix for the vreg names.

@@ -5,9 +5,11 @@ doesn't influence synchronous user level stepping.
 
 import lldb
 import lldbsuite.test.lldbutil as lldbutil
+from lldbsuite.test.decorators import *
 from lldbsuite.test.lldbtest import *
 
 
+@requireThreadSupport
 class TestStepVrsInterruptTimeout(TestBase):
     NO_DEBUG_INFO_TESTCASE = True
 
@@ -25,7 +27,7 @@ class TestStepVrsInterruptTimeout(TestBase):
         # breakpoint, runs to it, and returns the thread, process & target.
         # It optionally takes an SBLaunchOption argument if you want to pass
         # arguments or environment variables.
-        (target, process, thread, bkpt) = lldbutil.run_to_source_breakpoint(
+        target, process, thread, bkpt = lldbutil.run_to_source_breakpoint(
             self, "Set a breakpoint here", self.main_source_file
         )
         self.dbg.SetAsync(False)

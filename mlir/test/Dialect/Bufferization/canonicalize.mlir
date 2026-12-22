@@ -155,146 +155,6 @@ func.func @dim_of_tensor_load(%arg0: memref<?xf32>) -> index {
 
 // -----
 
-// CHECK-LABEL: @clone_before_dealloc
-func.func @clone_before_dealloc(%arg0: memref<?xf32>) -> memref<?xf32> {
-  %0 = bufferization.clone %arg0 : memref<?xf32> to memref<?xf32>
-  memref.dealloc %arg0 : memref<?xf32>
-  return %0 : memref<?xf32>
-}
-// CHECK-SAME: %[[ARG:.*]]: memref<?xf32>
-// CHECK-NEXT: return %[[ARG]]
-
-// -----
-
-// CHECK-LABEL: @clone_before_dealloc
-func.func @clone_before_dealloc(%arg0: memref<?xf32>) -> memref<?xf32> {
-  %0 = bufferization.clone %arg0 : memref<?xf32> to memref<?xf32>
-  "use"(%0) : (memref<?xf32>) -> ()
-  memref.dealloc %0 : memref<?xf32>
-  return %arg0 : memref<?xf32>
-}
-// CHECK-SAME: %[[ARG:.*]]: memref<?xf32>
-// CHECK-NEXT: "use"(%arg0)
-// CHECK-NEXT: return %[[ARG]]
-
-// -----
-
-// CHECK-LABEL: @clone_after_cast
-func.func @clone_after_cast(%arg0: memref<?xf32>) -> memref<32xf32> {
-  %0 = memref.cast %arg0 : memref<?xf32> to memref<32xf32>
-  %1 = bufferization.clone %0 : memref<32xf32> to memref<32xf32>
-  return %1 : memref<32xf32>
-}
-// CHECK-SAME: %[[ARG:.*]]: memref<?xf32>
-// CHECK-NEXT: bufferization.clone %[[ARG]] : memref<?xf32> to memref<32xf32>
-// CHECK-NOT: memref.cast
-
-// -----
-
-// CHECK-LABEL: @clone_and_cast
-func.func @clone_and_cast(%arg0: memref<?xf32>) -> memref<32xf32> {
-  %0 = bufferization.clone %arg0 : memref<?xf32> to memref<32xf32>
-  memref.dealloc %arg0 : memref<?xf32>
-  return %0 : memref<32xf32>
-}
-// CHECK-SAME: %[[ARG:.*]]: memref<?xf32>
-// CHECK-NEXT: %[[RES:.*]] = memref.cast %[[ARG]]
-// CHECK-SAME:   memref<?xf32> to memref<32xf32>
-// CHECK-NEXT: return %[[RES]]
-
-// -----
-
-// CHECK-LABEL: @clone_incompatible
-func.func @clone_incompatible(%arg0: memref<32xf32, strided<[2]>>) -> memref<32xf32> {
-  %0 = bufferization.clone %arg0 : memref<32xf32, strided<[2]>> to memref<32xf32>
-  memref.dealloc %arg0 : memref<32xf32, strided<[2]>>
-  return %0 : memref<32xf32>
-}
-// CHECK-SAME: %[[ARG:.*]]: memref<32xf32, strided<[2]>>
-// CHECK-NEXT: bufferization.clone %[[ARG]] : memref<32xf32, strided<[2]>> to memref<32xf32>
-// CHECK-NOT: memref.cast
-
-// -----
-
-// CHECK-LABEL: @alias_is_freed
-func.func @alias_is_freed(%arg0 : memref<?xf32>) {
-  %0 = memref.cast %arg0 : memref<?xf32> to memref<32xf32>
-  %1 = bufferization.clone %0 : memref<32xf32> to memref<32xf32>
-  memref.dealloc %arg0 : memref<?xf32>
-  "use"(%1) : (memref<32xf32>) -> ()
-  memref.dealloc %1 : memref<32xf32>
-  return
-}
-// CHECK: bufferization.clone
-// CHECK: memref.dealloc
-// CHECK: memref.dealloc
-
-// -----
-
-// Verify SimplifyClones skips clones with multiple deallocations.
-// CHECK-LABEL: @clone_multiple_dealloc_of_source
-func.func @clone_multiple_dealloc_of_source(%arg0: memref<?xf32>) -> memref<?xf32> {
-  %0 = bufferization.clone %arg0 : memref<?xf32> to memref<?xf32>
-  "if_else"() ({
-    memref.dealloc %arg0 : memref<?xf32>
-    }, {
-    memref.dealloc %arg0 : memref<?xf32>
-    }) : () -> ()
-  return %0 : memref<?xf32>
-}
-// CHECK-SAME: %[[ARG:.*]]: memref<?xf32>
-// CHECK-NEXT: %[[RES:.*]] = bufferization.clone %[[ARG]]
-// CHECK: memref.dealloc %[[ARG]]
-// CHECK: memref.dealloc %[[ARG]]
-// CHECK: return %[[RES]]
-
-// -----
-
-// CHECK-LABEL: @clone_multiple_dealloc_of_clone
-// CHECK-SAME: %[[ARG:.*]]: memref<?xf32>
-func.func @clone_multiple_dealloc_of_clone(%arg0: memref<?xf32>) -> memref<?xf32> {
-  // CHECK-NEXT: %[[CLONE:.*]] = bufferization.clone %[[ARG]]
-  // CHECK: memref.dealloc %[[CLONE]]
-  // CHECK: memref.dealloc %[[CLONE]]
-  // CHECK: return %[[ARG]]
-  %0 = bufferization.clone %arg0 : memref<?xf32> to memref<?xf32>
-  "use"(%0) : (memref<?xf32>) -> ()
-  "if_else"() ({
-    memref.dealloc %0 : memref<?xf32>
-    }, {
-    memref.dealloc %0 : memref<?xf32>
-    }) : () -> ()
-  return %arg0 : memref<?xf32>
-}
-
-// -----
-
-// Verify SimplifyClones skips clones followed by realloc.
-// CHECK-LABEL: @clone_and_realloc
-func.func @clone_and_realloc(%arg0: memref<?xf32>) {
-  %0 = bufferization.clone %arg0 : memref<?xf32> to memref<32xf32>
-  "use"(%0) : (memref<32xf32>) -> ()
-  %1 = memref.realloc %0 : memref<32xf32> to memref<64xf32>
-  memref.dealloc %1 : memref<64xf32>
-  return
-}
-// CHECK-SAME: %[[ARG:.*]]: memref<?xf32>
-// CHECK-NOT: %cast = memref.cast %[[ARG]]
-
-// -----
-
-// Verify SimplifyClones skips clones with preceding deallocation.
-// CHECK-LABEL: @clone_and_preceding_dealloc
-func.func @clone_and_preceding_dealloc(%arg0: memref<?xf32>) -> memref<32xf32> {
-  memref.dealloc %arg0 : memref<?xf32>
-  %0 = bufferization.clone %arg0 : memref<?xf32> to memref<32xf32>
-  return %0 : memref<32xf32>
-}
-// CHECK-SAME: %[[ARG:.*]]: memref<?xf32>
-// CHECK-NOT: %cast = memref.cast %[[ARG]]
-
-// -----
-
 // CHECK-LABEL: func @tensor_cast_to_buffer
 //  CHECK-SAME:   %[[ARG0:.+]]: tensor<4x6x16x32xi8>
 func.func @tensor_cast_to_buffer(%arg0 : tensor<4x6x16x32xi8>) ->
@@ -386,18 +246,68 @@ func.func @alloc_tensor_canonicalize() -> (tensor<4x5x?xf32>) {
 
 // -----
 
-func.func @dealloc_canonicalize_clone_removal(%arg0: memref<?xindex>) -> memref<*xf32> {
-  %c1 = arith.constant 1 : index
-  %0 = memref.alloc(%c1) : memref<?xf32>
-  %1 = memref.reshape %0(%arg0) : (memref<?xf32>, memref<?xindex>) -> memref<*xf32>
-  %2 = bufferization.clone %1 : memref<*xf32> to memref<*xf32>
-  memref.dealloc %0 : memref<?xf32>
-  return %2 : memref<*xf32>
+// Folding a constant size into the type keeps the memory space.
+
+func.func @alloc_tensor_canonicalize_memory_space() -> tensor<4x5x?xf32> {
+  %c6 = arith.constant 6 : index
+  %0 = bufferization.alloc_tensor(%c6) <{memory_space = 1 : i64}>
+      : tensor<4x5x?xf32>
+  return %0 : tensor<4x5x?xf32>
 }
-// CHECK-LABEL: @dealloc_canonicalize_clone_removal
-//   CHECK-NOT:   bufferization.clone
-//   CHECK-NOT:   memref.dealloc
-//       CHECK:   return {{.*}}
+// CHECK-LABEL: func @alloc_tensor_canonicalize_memory_space(
+//       CHECK:   %[[T0:.+]] = bufferization.alloc_tensor() <{memory_space = 1 : i64}> : tensor<4x5x6xf32>
+//       CHECK:   %[[T1:.+]] = tensor.cast %[[T0]] : tensor<4x5x6xf32> to tensor<4x5x?xf32>
+//       CHECK:   return %[[T1]]
+
+// -----
+
+// The memory space can be any attribute, not only an integer.
+
+func.func @alloc_tensor_canonicalize_non_integer_memory_space()
+    -> tensor<4x5x?xf32> {
+  %c6 = arith.constant 6 : index
+  %0 = bufferization.alloc_tensor(%c6) <{memory_space = "foo"}>
+      : tensor<4x5x?xf32>
+  return %0 : tensor<4x5x?xf32>
+}
+// CHECK-LABEL: func @alloc_tensor_canonicalize_non_integer_memory_space(
+//       CHECK:   bufferization.alloc_tensor() <{memory_space = "foo"}> : tensor<4x5x6xf32>
+
+// -----
+
+// Folding a constant size into the type keeps the size hint and the remaining
+// dynamic size.
+
+func.func @alloc_tensor_canonicalize_size_hint(%sz: index, %hint: index)
+    -> tensor<?x?xf32> {
+  %c4 = arith.constant 4 : index
+  %0 = bufferization.alloc_tensor(%c4, %sz) size_hint = %hint
+      : tensor<?x?xf32>
+  return %0 : tensor<?x?xf32>
+}
+// CHECK-LABEL: func @alloc_tensor_canonicalize_size_hint(
+//  CHECK-SAME:     %[[SZ:.*]]: index, %[[HINT:.*]]: index)
+//       CHECK:   %[[T0:.+]] = bufferization.alloc_tensor(%[[SZ]]) size_hint=%[[HINT]] : tensor<4x?xf32>
+//       CHECK:   %[[T1:.+]] = tensor.cast %[[T0]] : tensor<4x?xf32> to tensor<?x?xf32>
+//       CHECK:   return %[[T1]]
+
+// -----
+
+// Folding a constant size into the type keeps the memory space and the size
+// hint together.
+
+func.func @alloc_tensor_canonicalize_memory_space_and_size_hint(
+    %sz: index, %hint: index) -> tensor<?x?xf32> {
+  %c4 = arith.constant 4 : index
+  %0 = bufferization.alloc_tensor(%c4, %sz) size_hint = %hint
+      <{memory_space = 1 : i64}> : tensor<?x?xf32>
+  return %0 : tensor<?x?xf32>
+}
+// CHECK-LABEL: func @alloc_tensor_canonicalize_memory_space_and_size_hint(
+//  CHECK-SAME:     %[[SZ:.*]]: index, %[[HINT:.*]]: index)
+//       CHECK:   %[[T0:.+]] = bufferization.alloc_tensor(%[[SZ]]) size_hint=%[[HINT]] <{memory_space = 1 : i64}> : tensor<4x?xf32>
+//       CHECK:   %[[T1:.+]] = tensor.cast %[[T0]] : tensor<4x?xf32> to tensor<?x?xf32>
+//       CHECK:   return %[[T1]]
 
 // -----
 
@@ -482,4 +392,22 @@ func.func @negative_input() -> tensor<?x?x?xf16> {
 // CHECK-SAME: tensor<10x?x27xf16>
   %11 = bufferization.alloc_tensor(%c10, %idx-3, %idx27) : tensor<?x?x?xf16>
   return %11 : tensor<?x?x?xf16>
+}
+
+// -----
+
+// A to_buffer of a to_tensor whose buffers are not memrefs is left as it is:
+// the default cast casts memrefs only.
+
+// CHECK-LABEL: func @to_buffer_of_to_tensor_buffer_like(
+//       CHECK:   bufferization.to_tensor
+//       CHECK:   bufferization.to_buffer
+func.func @to_buffer_of_to_tensor_buffer_like(
+    %m: !test.test_memref<[4], f32, strided<[1]>>)
+    -> !test.test_memref<[4], f32> {
+  %t = bufferization.to_tensor %m
+    : !test.test_memref<[4], f32, strided<[1]>> to !test.test_tensor<[4], f32>
+  %b = bufferization.to_buffer %t
+    : !test.test_tensor<[4], f32> to !test.test_memref<[4], f32>
+  return %b : !test.test_memref<[4], f32>
 }

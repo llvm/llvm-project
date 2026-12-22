@@ -66,7 +66,22 @@
 // CHECK-LD-RT: "-lc"
 // CHECK-LD-RT: libclang_rt.builtins.a"
 // CHECK-LD-RT: "[[RESDIR]]{{/|\\\\}}lib{{/|\\\\}}x86_64-unknown-linux{{/|\\\\}}clang_rt.crtend.o"
-//
+
+// RUN: %clang -### %s -Werror -no-pie 2>&1 \
+// RUN:     --target=x86_64-unknown-linux \
+// RUN:     -resource-dir=%S/Inputs/resource_dir \
+// RUN:     --sysroot=%S/Inputs/basic_linux_tree \
+// RUN:     --rtlib=none \
+// RUN:   | FileCheck --check-prefix=CHECK-LD-RT-NONE %s
+// CHECK-LD-RT-NONE: "{{.*}}ld{{(.exe)?}}" "--sysroot=[[SYSROOT:[^"]+]]"
+// CHECK-LD-RT-NONE-NOT: "crtbegin.o"
+// CHECK-LD-RT-NONE-NOT: "clang_rt.builtins"
+// CHECK-LD-RT-NONE-NOT: "-lgcc"
+// CHECK-LD-RT-NONE-SAME: "-lc"
+// CHECK-LD-RT-NONE-NOT: "clang_rt.builtins"
+// CHECK-LD-RT-NONE-NOT: "-lgcc"
+// CHECK-LD-RT-NONE-NOT: "crtend.o"
+
 // RUN: %clang -### %s -Werror -no-pie 2>&1 \
 // RUN:     --target=i686-unknown-linux \
 // RUN:     -resource-dir=%S/Inputs/resource_dir \
@@ -1359,6 +1374,10 @@
 //
 // RUN: %clang -### %s -no-pie 2>&1 \
 // RUN:     --target=mips64el-linux-gnu -rtlib=platform --unwindlib=platform -mabi=n32 \
+// RUN:     --sysroot=%S/Inputs/debian_6_mips_tree \
+// RUN:   | FileCheck --check-prefix=CHECK-DEBIAN-ML-MIPS64EL-N32 %s
+// RUN: %clang -### %s -no-pie 2>&1 \
+// RUN:     --target=mips64el-linux-gnuabin32 -rtlib=platform --unwindlib=platform \
 // RUN:     --sysroot=%S/Inputs/debian_6_mips_tree \
 // RUN:   | FileCheck --check-prefix=CHECK-DEBIAN-ML-MIPS64EL-N32 %s
 // CHECK-DEBIAN-ML-MIPS64EL-N32: "{{.*}}ld{{(.exe)?}}" "--sysroot=[[SYSROOT:[^"]+]]"

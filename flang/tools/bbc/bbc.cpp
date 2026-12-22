@@ -69,6 +69,7 @@
 #include "llvm/Support/TargetSelect.h"
 #include "llvm/Support/ToolOutputFile.h"
 #include "llvm/Support/raw_ostream.h"
+#include "llvm/Target/TargetMachine.h"
 #include "llvm/TargetParser/Host.h"
 #include "llvm/TargetParser/Triple.h"
 #include <memory>
@@ -290,6 +291,12 @@ static llvm::cl::opt<bool> initLocalZero(
         "initialization (alias for -finit-local=zero)"),
     llvm::cl::init(false));
 
+static llvm::cl::opt<bool> checkAlreadyAllocated(
+    "fcheck-already-allocated",
+    llvm::cl::desc("Check that an allocatable is not already allocated "
+                   "before an inlined ALLOCATE"),
+    llvm::cl::init(false));
+
 static llvm::cl::opt<bool>
     reallocateLHS("frealloc-lhs",
                   llvm::cl::desc("Follow Fortran 2003 rules for (re)allocating "
@@ -360,7 +367,7 @@ static void printModule(mlir::ModuleOp mlirModule, llvm::raw_ostream &out) {
 
 static void registerAllPasses() {
   fir::support::registerMLIRPassesForFortranTools();
-  fir::registerOptTransformPasses();
+  fir::registerFlangPipelinePasses();
 }
 
 /// Create a target machine that is at least sufficient to get data-layout
@@ -556,6 +563,7 @@ static llvm::LogicalResult convertFortranSourceToMLIR(
       return mlir::failure();
     }
   }
+  loweringOptions.setCheckAlreadyAllocated(checkAlreadyAllocated);
   loweringOptions.setReallocateLHS(reallocateLHS);
   loweringOptions.setSplitSumExpressionTree(fpSumReassociation);
   loweringOptions.setStackRepackArrays(stackRepackArrays);
@@ -569,12 +577,14 @@ static llvm::LogicalResult convertFortranSourceToMLIR(
   loweringOptions.setFPMaxminBehavior(fpMaxminBehavior.getValue());
   std::vector<Fortran::lower::EnvironmentDefault> envDefaults = {};
   Fortran::frontend::TargetOptions targetOpts;
+  targetOpts.cpu = targetMachine.getTargetCPU();
   Fortran::frontend::CodeGenOptions cgOpts;
   auto burnside = Fortran::lower::LoweringBridge::create(
       ctx, semanticsContext, defKinds, semanticsContext.intrinsics(),
       semanticsContext.targetCharacteristics(), parsing.allCooked(),
       targetTriple, kindMap, loweringOptions, envDefaults,
-      semanticsContext.languageFeatures(), targetMachine, targetOpts, cgOpts);
+      semanticsContext.languageFeatures(),
+      targetMachine.getTargetFeatureString(), targetOpts, cgOpts);
   mlir::ModuleOp mlirModule = burnside.getModule();
   if (enableOpenMP) {
     if (enableOpenMPGPU && !enableOpenMPDevice) {
@@ -600,7 +610,10 @@ static llvm::LogicalResult convertFortranSourceToMLIR(
     if (!integerWrapAround)
       mlir::omp::setOpenMPIntegerWrapAround(mlirModule, false);
   }
-  burnside.lower(parseTree, semanticsContext);
+  if (mlir::failed(burnside.lower(parseTree, llvm::errs()))) {
+    llvm::errs() << programPrefix << "lowering errors in " << path << '\n';
+    return mlir::failure();
+  }
   std::error_code ec;
   std::string outputName = outputFilename;
   if (!outputName.size())
@@ -625,7 +638,6 @@ static llvm::LogicalResult convertFortranSourceToMLIR(
   (void)mlir::applyPassManagerCLOptions(pm);
   if (passPipeline.hasAnyOccurrences()) {
     // run the command-line specified pipeline
-    hlfir::registerHLFIRPasses();
     (void)passPipeline.addToPipeline(pm, [&](const llvm::Twine &msg) {
       mlir::emitError(mlir::UnknownLoc::get(&ctx)) << msg;
       return mlir::failure();
@@ -802,8 +814,8 @@ int main(int argc, char **argv) {
   std::string compilerVersion = Fortran::common::getFlangToolFullVersion("bbc");
   std::string compilerOptions = "";
   Fortran::tools::setUpTargetCharacteristics(
-      semanticsContext.targetCharacteristics(), *targetMachine, {},
-      compilerVersion, compilerOptions);
+      semanticsContext.targetCharacteristics(),
+      targetMachine->getTargetTriple(), {}, compilerVersion, compilerOptions);
 
   return mlir::failed(
       convertFortranSourceToMLIR(inputFilename, options, programPrefix,

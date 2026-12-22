@@ -96,10 +96,9 @@ extern "C" SANITIZER_WEAK_ATTRIBUTE const char *strerrorname_np(int);
 #    include <sys/sysmacros.h>
 #  endif
 
-// Hexagon uses statx() instead of stat64().  glibc provides struct statx
-// through <sys/stat.h>, but musl does not — pull it from <linux/stat.h>.
-// On this musl/hexagon combination the two headers coexist without conflict.
-#  if SANITIZER_LINUX && defined(__hexagon__)
+// Hexagon uses statx() instead of stat64(). Older musl headers do not
+// provide struct statx through <sys/stat.h>.
+#  if SANITIZER_LINUX && defined(__hexagon__) && !defined(STATX_BASIC_STATS)
 #    include <linux/stat.h>
 #  endif
 
@@ -435,22 +434,12 @@ static void kernel_stat_to_stat(kstat_t *in, struct stat *out) {
   out->st_size = in->st_size;
   out->st_blksize = in->st_blksize;
   out->st_blocks = in->st_blocks;
-#      if defined(__USE_MISC) || defined(__USE_XOPEN2K8) || \
-          defined(SANITIZER_ANDROID)
   out->st_atim.tv_sec = in->st_atime;
   out->st_atim.tv_nsec = in->st_atime_nsec;
   out->st_mtim.tv_sec = in->st_mtime;
   out->st_mtim.tv_nsec = in->st_mtime_nsec;
   out->st_ctim.tv_sec = in->st_ctime;
   out->st_ctim.tv_nsec = in->st_ctime_nsec;
-#      else
-  out->st_atime = in->st_atime;
-  out->st_atimensec = in->st_atime_nsec;
-  out->st_mtime = in->st_mtime;
-  out->st_mtimensec = in->st_mtime_nsec;
-  out->st_ctime = in->st_ctime;
-  out->st_atimensec = in->st_ctime_nsec;
-#      endif
 }
 #    endif
 
@@ -1026,8 +1015,14 @@ int internal_sigaction_norestorer(int signum, const void *act, void *oldact) {
     k_act.sigaction = u_act->sigaction;
     internal_memcpy(&k_act.sa_mask, &u_act->sa_mask,
                     sizeof(__sanitizer_kernel_sigset_t));
+#      if defined(__hppa__) || defined(__alpha__)
+    // PA-RISC and Alpha have no SA_RESTORER. On PA-RISC the kernel supplies
+    // the signal trampoline.
+    k_act.sa_flags = u_act->sa_flags;
+#      else
     // Without SA_RESTORER kernel ignores the calls (probably returns EINVAL).
     k_act.sa_flags = u_act->sa_flags | SA_RESTORER;
+#      endif
     // FIXME: most often sa_restorer is unset, however the kernel requires it
     // to point to a valid signal restorer that calls the rt_sigreturn syscall.
     // If sa_restorer passed to the kernel is NULL, the program may crash upon
@@ -1036,15 +1031,26 @@ int internal_sigaction_norestorer(int signum, const void *act, void *oldact) {
     // rt_sigaction, so we need to do the same (we'll need to reimplement the
     // restorers; for x86_64 the restorer address can be obtained from
     // oldact->sa_restorer upon a call to sigaction(xxx, NULL, oldact).
-#      if (!SANITIZER_ANDROID || !SANITIZER_MIPS32) && !defined(__alpha__)
+#      if (!SANITIZER_ANDROID || !SANITIZER_MIPS32) && !defined(__alpha__) && \
+          !defined(__hppa__)
     k_act.sa_restorer = u_act->sa_restorer;
 #      endif
   }
 
+#      if defined(__alpha__)
+  // A null restorer makes the kernel write a sigreturn trampoline to the
+  // stack, which can't run if the stack is not executable. That's fine for
+  // the only caller, StopTheWorld, whose handler never returns.
+  uptr result = internal_syscall(SYSCALL(rt_sigaction), (uptr)signum,
+                                 (uptr)(u_act ? &k_act : nullptr),
+                                 (uptr)(u_oldact ? &k_oldact : nullptr),
+                                 (uptr)sizeof(__sanitizer_kernel_sigset_t), 0);
+#      else
   uptr result = internal_syscall(SYSCALL(rt_sigaction), (uptr)signum,
                                  (uptr)(u_act ? &k_act : nullptr),
                                  (uptr)(u_oldact ? &k_oldact : nullptr),
                                  (uptr)sizeof(__sanitizer_kernel_sigset_t));
+#      endif
 
   if ((result == 0) && u_oldact) {
     u_oldact->handler = k_oldact.handler;
@@ -1052,7 +1058,8 @@ int internal_sigaction_norestorer(int signum, const void *act, void *oldact) {
     internal_memcpy(&u_oldact->sa_mask, &k_oldact.sa_mask,
                     sizeof(__sanitizer_kernel_sigset_t));
     u_oldact->sa_flags = k_oldact.sa_flags;
-#      if (!SANITIZER_ANDROID || !SANITIZER_MIPS32) && !defined(__alpha__)
+#      if (!SANITIZER_ANDROID || !SANITIZER_MIPS32) && !defined(__alpha__) && \
+          !defined(__hppa__)
     u_oldact->sa_restorer = k_oldact.sa_restorer;
 #      endif
   }
@@ -2173,6 +2180,8 @@ SignalContext::WriteFlag SignalContext::GetWriteFlag() const {
 #  elif defined(__riscv)
 #    if SANITIZER_FREEBSD
   unsigned long pc = ucontext->uc_mcontext.mc_gpregs.gp_sepc;
+#    elif SANITIZER_HAIKU
+  unsigned long pc = ucontext->uc_mcontext.pc;
 #    else
   unsigned long pc = ucontext->uc_mcontext.__gregs[REG_PC];
 #    endif
@@ -2790,6 +2799,10 @@ static void GetPcSpBp(void *context, uptr *pc, uptr *sp, uptr *bp) {
   *pc = ucontext->uc_mcontext.mc_gpregs.gp_sepc;
   *bp = ucontext->uc_mcontext.mc_gpregs.gp_s[0];
   *sp = ucontext->uc_mcontext.mc_gpregs.gp_sp;
+#    elif SANITIZER_HAIKU
+  *pc = ucontext->uc_mcontext.pc;
+  *bp = ucontext->uc_mcontext.x[7];
+  *sp = ucontext->uc_mcontext.x[1];
 #    else
   *pc = ucontext->uc_mcontext.__gregs[REG_PC];
   *bp = ucontext->uc_mcontext.__gregs[REG_S0];

@@ -76,6 +76,7 @@
 #include "llvm/IR/ConstantRangeList.h"
 #include "llvm/IR/Constants.h"
 #include "llvm/IR/ConvergenceVerifier.h"
+#include "llvm/IR/CoroInstr.h"
 #include "llvm/IR/DataLayout.h"
 #include "llvm/IR/DebugInfo.h"
 #include "llvm/IR/DebugInfoMetadata.h"
@@ -85,6 +86,7 @@
 #include "llvm/IR/EHPersonalities.h"
 #include "llvm/IR/FPEnv.h"
 #include "llvm/IR/Function.h"
+#include "llvm/IR/FunctionLocalMetadata.h"
 #include "llvm/IR/GCStrategy.h"
 #include "llvm/IR/GetElementPtrTypeIterator.h"
 #include "llvm/IR/GlobalAlias.h"
@@ -131,7 +133,6 @@
 #include "llvm/Support/raw_ostream.h"
 #include "llvm/TargetParser/RISCVTargetParser.h"
 #include "llvm/TargetParser/Triple.h"
-#include "llvm/Transforms/Coroutines/CoroInstr.h"
 #include <algorithm>
 #include <cassert>
 #include <cstdint>
@@ -588,7 +589,11 @@ static void forEachUser(const Value *User,
 
 void Verifier::visitGlobalValue(const GlobalValue &GV) {
   Check(!GV.isDeclaration() || GV.hasValidDeclarationLinkage(),
-        "Global is external, but doesn't have external or weak linkage!", &GV);
+        "Global declaration has '" +
+            GlobalValue::getLinkageName(GV.getLinkage()) +
+            "' linkage. A declaration must have 'external' or 'extern_weak' "
+            "linkage.",
+        &GV);
 
   if (const auto *GO = dyn_cast<GlobalObject>(&GV)) {
     if (const MDNode *Associated =
@@ -1195,6 +1200,86 @@ static bool isType(const Metadata *MD) { return !MD || isa<DIType>(MD); }
 static bool isScope(const Metadata *MD) { return !MD || isa<DIScope>(MD); }
 static bool isDINode(const Metadata *MD) { return !MD || isa<DINode>(MD); }
 static bool isMDTuple(const Metadata *MD) { return !MD || isa<MDTuple>(MD); }
+
+void Verifier::visitMDFunctionLocalContext(const MDFunctionLocalContext &N) {
+  for (auto [Idx, Scope] : enumerate(N.getScopes()))
+    CheckDI(Scope.get(), "MDFunctionLocalContext contains invalid scope", &N,
+            Idx);
+  for (auto [Idx, InlinedCall] : enumerate(N.getInlinedCalls()))
+    CheckDI(InlinedCall.getInlinee(),
+            "MDFunctionLocalContext contains InlinedCall with invalid "
+            "InlineeContext",
+            &N, Idx);
+  bool IsNonDebugFLContext = N.isNonDebug();
+  if (IsNonDebugFLContext) {
+    CheckDI(N.getScopes().empty(),
+            "MDFunctionLocalContext that is NonDebug must contain no scopes",
+            &N);
+    CheckDI(N.getSrcLocs().empty(),
+            "MDFunctionLocalContext that is NonDebug must contain no srcLocs",
+            &N);
+    CheckDI(!N.getInlinedCalls().empty(),
+            "MDFunctionLocalContext that is NonDebug must contain at least one "
+            "inlined call",
+            &N);
+  } else {
+    CheckDI(!N.getScopes().empty(),
+            "An MDFunctionLocalContext that is not NonDebug must contain its "
+            "function's subprogram as the first scope",
+            &N);
+    CheckDI(isa<DISubprogram>(N.getScopes()[0].get()),
+            "The first scope in an MDFunctionLocalContext with debug info must "
+            "be the function DISubprogram",
+            &N, N.getScopes()[0].get());
+
+    DISubprogram *FnSP = cast<DISubprogram>(N.getScope(0).get());
+    // Validate scopes.
+    for (FLScope Scope : drop_begin(N.getScopes())) {
+      CheckDI(!isa<DISubprogram>(Scope.get()),
+              "DISubprogram should only appear as the first scope in a "
+              "function-local context",
+              Scope, FnSP, &N);
+      CheckDI(Scope.get()->getSubprogram() == FnSP,
+              "scope in function-local context points at wrong subprogram for "
+              "function",
+              Scope, FnSP, &N);
+    }
+
+    // Validate indexes for SrcLocs and InlinedCalls.
+    for (FLSrcLoc SrcLoc : N.getSrcLocs())
+      CheckDI(SrcLoc.ScopeIdx.get() < N.getScopes().size(),
+              "FLSrcLoc has invalid ScopeIdx", SrcLoc.ScopeIdx.get(), &N);
+  }
+  for (auto [Idx, InlinedCall] : enumerate(N.getInlinedCalls())) {
+    if (!InlinedCall.SrcLocIdx) {
+      CheckDI(IsNonDebugFLContext && !InlinedCall.isInlined(),
+              "FLInlinedCall must have a SrcLocIdx unless it is a nodebug "
+              "inlined call",
+              &N);
+      continue;
+    }
+    if (InlinedCall.isInlined()) {
+      CheckDI(InlinedCall.InlinedAtIdx.get() < Idx,
+              "FLInlinedCall's InlinedAtIdx cannot point to a later "
+              "FLInlinedCall entry",
+              InlinedCall.InlinedAtIdx.get(), &N);
+      auto *InlinedFLMD = InlinedCall.getInlinedAt(&N).InlineeContext;
+      CheckDI(InlinedCall.SrcLocIdx.get() < InlinedFLMD->getSrcLocs().size(),
+              "Inlined FLInlinedCall has invalid SrcLocIdx",
+              InlinedCall.SrcLocIdx.get(), &N, InlinedFLMD);
+    } else {
+      CheckDI(InlinedCall.SrcLocIdx.get() < N.getSrcLocs().size(),
+              "FLInlinedCall has invalid SrcLocIdx",
+              InlinedCall.SrcLocIdx.get(), &N);
+    }
+  }
+  // Visit referenced MDNodes from here; most of the actual validation for the
+  // contents of this class happen in vistFunction, where we have more context.
+  SmallVector<const MDNode *> NodesToVisit;
+  N.getUsedMDNodes(NodesToVisit);
+  for (auto *Node : NodesToVisit)
+    visitMDNode(*Node, AreDebugLocsAllowed::No);
+}
 
 void Verifier::visitDILocation(const DILocation &N) {
   CheckDI(N.getRawScope() && isa<DILocalScope>(N.getRawScope()),
@@ -2622,6 +2707,14 @@ void Verifier::verifyFunctionAttrs(FunctionType *FT, AttributeList Attrs,
       Check(i == FT->getNumParams() - 1,
             "inalloca isn't on the last parameter!", V);
     }
+
+    if (ArgAttrs.hasAttribute(Attribute::Captures)) {
+      CaptureInfo CI = ArgAttrs.getCaptureInfo();
+      bool HasRetOnlyCC =
+          capturesAnything(CI.getRetComponents() & ~CI.getOtherComponents());
+      Check(!HasRetOnlyCC || FT->getReturnType()->isPointerTy(),
+            "Attribute 'captures(ret: ...)' requires a pointer return type", V);
+    }
   }
 
   if (!Attrs.hasFnAttrs())
@@ -2747,6 +2840,10 @@ void Verifier::verifyFunctionAttrs(FunctionType *FT, AttributeList Attrs,
                AllocFnKind::Aligned)) != AllocFnKind::Unknown))
       CheckFailed("'allockind(\"free\")' doesn't allow uninitialized, zeroed, "
                   "or aligned modifiers.");
+    if (Type == AllocFnKind::Free && !FT->getReturnType()->isVoidTy() &&
+        !FT->getReturnType()->isIntegerTy())
+      CheckFailed("'allockind(\"free\")' requires a void or integer return "
+                  "type");
     AllocFnKind ZeroedUninit = AllocFnKind::Uninitialized | AllocFnKind::Zeroed;
     if ((K & ZeroedUninit) == ZeroedUninit)
       CheckFailed("'allockind()' can't be both zeroed and uninitialized");
@@ -2800,6 +2897,19 @@ void Verifier::verifyFunctionAttrs(FunctionType *FT, AttributeList Attrs,
     if (FP != "all" && FP != "non-leaf" && FP != "none" && FP != "reserved" &&
         FP != "non-leaf-no-reserve")
       CheckFailed("invalid value for 'frame-pointer' attribute: " + FP, V);
+  }
+
+  if (Attribute A = Attrs.getFnAttr("align-loops"); A.isValid()) {
+    StringRef S = A.getValueAsString();
+    uint64_t N;
+    if (S.getAsInteger(10, N) || !isPowerOf2_64(N)) {
+      CheckFailed("\"align-loops\" must be a power of two: " + S, V);
+    } else if (N > Value::MaximumAlignment) {
+      CheckFailed("\"align-loops\" is larger than the implementation defined "
+                  "limit: " +
+                      S,
+                  V);
+    }
   }
 
   checkUnsignedBaseTenFuncAttr(Attrs, "tail-pad-to-size", V);
@@ -3168,6 +3278,9 @@ void Verifier::verifyInlineAsmCall(const CallBase &Call) {
     Check(LabelNo == 0, "Label constraints can only be used with callbr",
           &Call);
   }
+
+  Check(!Call.hasMetadata(LLVMContext::MD_callees),
+        "!callees metadata is not allowed on inline asm calls", &Call);
 }
 
 /// Verify that statepoint intrinsic is well formed.
@@ -3546,8 +3659,21 @@ void Verifier::visitFunction(const Function &F) {
 
   if (F.isMaterializable()) {
     // Function has a body somewhere we can't see.
-    Check(MDs.empty(), "unmaterialized function cannot have metadata", &F,
-          MDs.empty() ? nullptr : MDs.front().second);
+    // Except for !kcfi_type: the bitcode writer stores it for definitions as
+    // a module-level attachment (see writeModuleMetadata), so a lazily loaded
+    // module has it before the function body is materialized.
+    unsigned NumKCFIAttachments = 0;
+    for (const auto &I : MDs) {
+      Check(I.first == LLVMContext::MD_kcfi_type,
+            "unmaterialized function cannot have metadata", &F, I.second);
+      if (I.first == LLVMContext::MD_kcfi_type) {
+        ++NumKCFIAttachments;
+        Check(NumKCFIAttachments == 1,
+              "function must have a single !kcfi_type attachment", &F,
+              I.second);
+        visitMDNode(*I.second, AreDebugLocsAllowed::No);
+      }
+    }
   } else if (F.isDeclaration()) {
     for (const auto &I : MDs) {
       // This is used for call site debug information.
@@ -3580,7 +3706,7 @@ void Verifier::visitFunction(const Function &F) {
     }
 
     unsigned NumDebugAttachments = 0, NumProfAttachments = 0,
-             NumKCFIAttachments = 0;
+             NumKCFIAttachments = 0, NumFLMDAttachments = 0;
     // Visit metadata attachments.
     for (const auto &I : MDs) {
       // Verify that the attachment is legal.
@@ -3619,6 +3745,11 @@ void Verifier::visitFunction(const Function &F) {
         break;
       case LLVMContext::MD_annotation:
         visitAnnotationMetadata(I.second);
+        break;
+      case LLVMContext::MD_flmd:
+        ++NumFLMDAttachments;
+        Check(NumFLMDAttachments == 1,
+              "function must have a single !flmd attachment", &F, I.second);
         break;
       }
 
@@ -3670,6 +3801,26 @@ void Verifier::visitFunction(const Function &F) {
   HasDebugInfo = (N != nullptr);
   if (!HasDebugInfo)
     return;
+
+  // Check that the debug info recorded in the FLContext is valid.
+  MDNode *RawFLContext = F.getMetadata(LLVMContext::MD_flmd);
+  if (RawFLContext) {
+    CheckDI(isa<MDFunctionLocalContext>(RawFLContext),
+            "Unexpected !flmd attachment to function", &F, RawFLContext);
+    auto *FLContext = cast<MDFunctionLocalContext>(RawFLContext);
+
+    // Validate that the correct subprogram is present.
+    CheckDI(!FLContext->getScopes().empty(),
+            "Function-local context should contain a subprogram pointing at "
+            "the function",
+            FLContext, &F);
+    CheckDI(!FLContext->getScopes().empty() &&
+                isa_and_nonnull<DISubprogram>(FLContext->getScope(0).get()) &&
+                cast<DISubprogram>(FLContext->getScope(0).get())->describes(&F),
+            "First scope in function-local context should be subprogram "
+            "pointing at the function",
+            FLContext, &F, FLContext->getScope(0).get());
+  }
 
   // Check that all !dbg attachments lead to back to N.
   //
@@ -4297,6 +4448,8 @@ void Verifier::visitCallBase(CallBase &Call) {
       // If the imm-arg is an integer and also has a range attached,
       // check if the given value is within the range.
       if (Call.paramHasAttr(i, Attribute::Range)) {
+        Check(!Attrs.hasParamAttr(i, Attribute::Range),
+              "range for immarg cannot be specified at call-site", Call);
         if (auto *CI = dyn_cast<ConstantInt>(ArgVal)) {
           const ConstantRange &CR =
               Call.getParamAttr(i, Attribute::Range).getValueAsConstantRange();
@@ -6375,8 +6528,6 @@ void Verifier::visitInstruction(Instruction &I) {
 
 /// Allow intrinsics to be verified in different ways.
 void Verifier::visitIntrinsicCall(Intrinsic::ID ID, CallBase &Call) {
-  Function *IF = Call.getCalledFunction();
-
   // If the intrinsic takes MDNode arguments, verify that they are either global
   // or are local to *this* function.
   for (Value *V : Call.args()) {
@@ -6489,25 +6640,9 @@ void Verifier::visitIntrinsicCall(Intrinsic::ID ID, CallBase &Call) {
   }
   case Intrinsic::ucmp:
   case Intrinsic::scmp: {
-    Type *SrcTy = Call.getOperand(0)->getType();
     Type *DestTy = Call.getType();
-
     Check(DestTy->getScalarSizeInBits() >= 2,
           "result type must be at least 2 bits wide", Call);
-
-    bool IsDestTypeVector = DestTy->isVectorTy();
-    Check(SrcTy->isVectorTy() == IsDestTypeVector,
-          "ucmp/scmp argument and result types must both be either vector or "
-          "scalar types",
-          Call);
-    if (IsDestTypeVector) {
-      auto SrcVecLen = cast<VectorType>(SrcTy)->getElementCount();
-      auto DestVecLen = cast<VectorType>(DestTy)->getElementCount();
-      Check(SrcVecLen == DestVecLen,
-            "return type and arguments must have the same number of "
-            "elements",
-            Call);
-    }
     break;
   }
   case Intrinsic::coro_begin:
@@ -6570,21 +6705,7 @@ void Verifier::visitIntrinsicCall(Intrinsic::ID ID, CallBase &Call) {
     break;
   }
   case Intrinsic::convert_to_arbitrary_fp: {
-    // Check that vector element counts are consistent.
-    Type *ValueTy = Call.getArgOperand(0)->getType();
     Type *IntTy = Call.getType();
-
-    if (auto *ValueVecTy = dyn_cast<VectorType>(ValueTy)) {
-      auto *IntVecTy = dyn_cast<VectorType>(IntTy);
-      Check(IntVecTy,
-            "if floating-point operand is a vector, integer operand must also "
-            "be a vector",
-            Call);
-      Check(ValueVecTy->getElementCount() == IntVecTy->getElementCount(),
-            "floating-point and integer vector operands must have the same "
-            "element count",
-            Call);
-    }
 
     // Check interpretation metadata (argoperand 1).
     auto *InterpMAV = dyn_cast<MetadataAsValue>(Call.getArgOperand(1));
@@ -6620,21 +6741,7 @@ void Verifier::visitIntrinsicCall(Intrinsic::ID ID, CallBase &Call) {
     break;
   }
   case Intrinsic::convert_from_arbitrary_fp: {
-    // Check that vector element counts are consistent.
     Type *IntTy = Call.getArgOperand(0)->getType();
-    Type *ValueTy = Call.getType();
-
-    if (auto *ValueVecTy = dyn_cast<VectorType>(ValueTy)) {
-      auto *IntVecTy = dyn_cast<VectorType>(IntTy);
-      Check(IntVecTy,
-            "if floating-point operand is a vector, integer operand must also "
-            "be a vector",
-            Call);
-      Check(ValueVecTy->getElementCount() == IntVecTy->getElementCount(),
-            "floating-point and integer vector operands must have the same "
-            "element count",
-            Call);
-    }
 
     // Check interpretation metadata (argoperand 1).
     auto *InterpMAV = dyn_cast<MetadataAsValue>(Call.getArgOperand(1));
@@ -6687,8 +6794,15 @@ void Verifier::visitIntrinsicCall(Intrinsic::ID ID, CallBase &Call) {
     break;
   case Intrinsic::experimental_memset_pattern: {
     const auto Memset = cast<MemSetPatternInst>(&Call);
-    Check(Memset->getValue()->getType()->isSized(),
+    Type *PatternTy = Memset->getValue()->getType();
+    Check(PatternTy->isSized(),
           "unsized types cannot be used as memset patterns", Call);
+    TypeSize StoreSize = DL.getTypeStoreSize(PatternTy);
+    Check(!StoreSize.isZero(),
+          "zero-sized types cannot be used as memset patterns", Call);
+    Check(StoreSize == DL.getTypeAllocSize(PatternTy),
+          "memset pattern type must have equal store and allocation sizes",
+          Call);
     break;
   }
   case Intrinsic::memcpy_element_unordered_atomic:
@@ -6990,6 +7104,12 @@ void Verifier::visitIntrinsicCall(Intrinsic::ID ID, CallBase &Call) {
           "mask.beforefirst element type must be i1", Call);
     break;
   }
+  case Intrinsic::loop_dependence_war_mask:
+  case Intrinsic::loop_dependence_raw_mask: {
+    Check(Call.getType()->getScalarType()->isIntegerTy(1),
+          "loop_dependence_mask: element type is not i1", Call);
+    break;
+  }
   case Intrinsic::experimental_get_vector_length: {
     auto *VF = cast<ConstantInt>(Call.getArgOperand(1));
     Check(!VF->isNegative() && !VF->isZero(),
@@ -7059,22 +7179,6 @@ void Verifier::visitIntrinsicCall(Intrinsic::ID ID, CallBase &Call) {
       Check(Op3->getZExtValue() <= Op1->getType()->getScalarSizeInBits(),
             "the scale of u[mul|div]_fix[_sat] must be less than or equal "
             "to the width of the operands");
-    }
-    break;
-  }
-  case Intrinsic::lrint:
-  case Intrinsic::llrint:
-  case Intrinsic::lround:
-  case Intrinsic::llround: {
-    Type *ValTy = Call.getArgOperand(0)->getType();
-    Type *ResultTy = Call.getType();
-    Check(ValTy->isVectorTy() == ResultTy->isVectorTy(),
-          IF->getName() + ": argument and result disagree on vector use",
-          &Call);
-    if (auto *VTy = dyn_cast<VectorType>(ValTy)) {
-      auto *RTy = dyn_cast<VectorType>(ResultTy);
-      Check(VTy->getElementCount() == RTy->getElementCount(),
-            IF->getName() + ": argument must be same length as result", &Call);
     }
     break;
   }
@@ -7496,28 +7600,13 @@ void Verifier::visitIntrinsicCall(Intrinsic::ID ID, CallBase &Call) {
 
     Check(Call.paramHasAttr(0, Attribute::ElementType),
           "Intrinsic first parameter is missing an ElementType attribute",
-          &Call);
+          &Call, Call.getOperand(0));
 
     Type *T = Call.getParamAttr(0, Attribute::ElementType).getValueAsType();
     for (unsigned I = 1; I < Call.arg_size(); ++I) {
       Value *Index = Call.getOperand(I);
-      auto *CI = dyn_cast<ConstantInt>(Index);
-      Check(Index->getType()->isIntegerTy(),
-            "Index operand type must be an integer", &Call);
-
-      if (auto *AT = dyn_cast<ArrayType>(T)) {
-        T = AT->getElementType();
-      } else if (auto *ST = dyn_cast<StructType>(T)) {
-        Check(CI, "Indexing into a struct requires a constant int", &Call);
-        Check(CI->getZExtValue() < ST->getNumElements(),
-              "Indexing in a struct should be inbounds", &Call);
-        T = ST->getElementType(CI->getZExtValue());
-      } else if (auto *VT = dyn_cast<VectorType>(T)) {
-        T = VT->getElementType();
-      } else {
-        CheckFailed("Reached a non-composite type with more indices to process",
-                    &Call);
-      }
+      T = StructuredGEPInst::getTypeAtIndex(T, Index);
+      Check(T, "Invalid index for structured gep", &Call, Index);
     }
     break;
   }
@@ -7560,16 +7649,6 @@ void Verifier::visitIntrinsicCall(Intrinsic::ID ID, CallBase &Call) {
           "llvm.ptrmask intrinsic first argument must be pointer or vector "
           "of pointers",
           &Call);
-    Check(
-        Ty0->isVectorTy() == Ty1->isVectorTy(),
-        "llvm.ptrmask intrinsic arguments must be both scalars or both vectors",
-        &Call);
-    if (Ty0->isVectorTy())
-      Check(cast<VectorType>(Ty0)->getElementCount() ==
-                cast<VectorType>(Ty1)->getElementCount(),
-            "llvm.ptrmask intrinsic arguments must have the same number of "
-            "elements",
-            &Call);
     Check(DL.getIndexTypeSizeInBits(Ty0) == Ty1->getScalarSizeInBits(),
           "llvm.ptrmask intrinsic second argument bitwidth must match "
           "pointer index type size of first argument",
@@ -7862,58 +7941,10 @@ void Verifier::visitConstrainedFPIntrinsic(ConstrainedFPIntrinsic &FPI) {
     break;
   }
 
-  case Intrinsic::experimental_constrained_fptosi:
-  case Intrinsic::experimental_constrained_fptoui: {
-    Value *Operand = FPI.getArgOperand(0);
-    ElementCount SrcEC;
-    if (auto *OperandT = dyn_cast<VectorType>(Operand->getType())) {
-      SrcEC = cast<VectorType>(OperandT)->getElementCount();
-    }
-
-    Operand = &FPI;
-    Check(SrcEC.isNonZero() == Operand->getType()->isVectorTy(),
-          "Intrinsic first argument and result disagree on vector use", &FPI);
-    if (auto *OperandT = dyn_cast<VectorType>(Operand->getType())) {
-      Check(SrcEC == cast<VectorType>(OperandT)->getElementCount(),
-            "Intrinsic first argument and result vector lengths must be equal",
-            &FPI);
-    }
-    break;
-  }
-
-  case Intrinsic::experimental_constrained_sitofp:
-  case Intrinsic::experimental_constrained_uitofp: {
-    Value *Operand = FPI.getArgOperand(0);
-    ElementCount SrcEC;
-    if (auto *OperandT = dyn_cast<VectorType>(Operand->getType())) {
-      SrcEC = cast<VectorType>(OperandT)->getElementCount();
-    }
-
-    Operand = &FPI;
-    Check(SrcEC.isNonZero() == Operand->getType()->isVectorTy(),
-          "Intrinsic first argument and result disagree on vector use", &FPI);
-    if (auto *OperandT = dyn_cast<VectorType>(Operand->getType())) {
-      Check(SrcEC == cast<VectorType>(OperandT)->getElementCount(),
-            "Intrinsic first argument and result vector lengths must be equal",
-            &FPI);
-    }
-    break;
-  }
-
   case Intrinsic::experimental_constrained_fptrunc:
   case Intrinsic::experimental_constrained_fpext: {
-    Value *Operand = FPI.getArgOperand(0);
-    Type *OperandTy = Operand->getType();
-    Value *Result = &FPI;
-    Type *ResultTy = Result->getType();
-    Check(OperandTy->isVectorTy() == ResultTy->isVectorTy(),
-          "Intrinsic first argument and result disagree on vector use", &FPI);
-    if (OperandTy->isVectorTy()) {
-      Check(cast<VectorType>(OperandTy)->getElementCount() ==
-                cast<VectorType>(ResultTy)->getElementCount(),
-            "Intrinsic first argument and result vector lengths must be equal",
-            &FPI);
-    }
+    Type *OperandTy = FPI.getArgOperand(0)->getType();
+    Type *ResultTy = FPI.getType();
     if (FPI.getIntrinsicID() == Intrinsic::experimental_constrained_fptrunc) {
       Check(OperandTy->getScalarSizeInBits() > ResultTy->getScalarSizeInBits(),
             "Intrinsic first argument's type must be larger than result type",

@@ -19,6 +19,7 @@
 #include "llvm/ExecutionEngine/Orc/ExecutionUtils.h"
 #include "llvm/ExecutionEngine/Orc/ExecutorProcessControl.h"
 #include "llvm/ExecutionEngine/Orc/ObjectLinkingLayer.h"
+#include "llvm/ExecutionEngine/Orc/Reexports.h"
 #include "llvm/ExecutionEngine/Orc/Shared/ExecutorAddress.h"
 #include "llvm/Support/Compiler.h"
 
@@ -123,7 +124,6 @@ private:
     Error registerObjectPlatformSectionsInBootstrap(jitlink::LinkGraph &G,
                                                     JITDylib &JD);
 
-    std::mutex PluginMutex;
     COFFPlatform &CP;
   };
 

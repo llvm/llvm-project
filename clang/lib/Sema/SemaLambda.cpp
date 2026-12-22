@@ -253,6 +253,9 @@ Sema::createLambdaClosureType(SourceRange IntroducerRange, TypeSourceInfo *Info,
   CXXRecordDecl *Class = CXXRecordDecl::CreateLambda(
       Context, DC, Info, IntroducerRange.getBegin(), LambdaDependencyKind,
       IsGenericLambda, CaptureDefault);
+  // -fpack-struct packs closure types too, as GCC does.
+  if (getLangOpts().PackAllStructs)
+    Class->addAttr(PackedAttr::CreateImplicit(Context));
   DC->addDecl(Class);
 
   return Class;
@@ -1070,6 +1073,7 @@ void Sema::AddTemplateParametersToLambdaCallOperator(
       TemplateParams, CallOperator);
   TemplateMethod->setAccess(AS_public);
   CallOperator->setDescribedFunctionTemplate(TemplateMethod);
+  Class->setLambdaIsGeneric(true);
 }
 
 void Sema::CompleteLambdaCallOperator(
@@ -1103,7 +1107,6 @@ void Sema::CompleteLambdaCallOperator(
   } else {
     LSI->Lambda->addDecl(Method);
   }
-  LSI->Lambda->setLambdaIsGeneric(TemplateParams);
   LSI->Lambda->setLambdaTypeInfo(MethodTyInfo);
 
   Method->setLexicalDeclContext(DC);
@@ -1147,44 +1150,10 @@ void Sema::ActOnLambdaExpressionAfterIntroducer(LambdaIntroducer &Intro,
 
   // Determine if we're within a context where we know that the lambda will
   // be dependent, because there are template parameters in scope.
-  //
-  // FIXME: A lambda in the noexcept specifier of an abbreviated function
-  // template (e.g. `auto&&`) is not marked dependent when it captures
-  // a dependent entity. See:
-  // * clang/unittests/AST/LambdaDependencyTest.cpp
-  // * https://github.com/llvm/llvm-project/issues/232874
-  // * https://github.com/llvm/llvm-project/issues/233102
-  // A temporary guard in PaddingChecker::shouldSkipDecl skips fields of
-  // dependent type as a workaround; remove it together with this FIXME
-  // once the bug is fixed.
   CXXRecordDecl::LambdaDependencyKind LambdaDependencyKind =
       CXXRecordDecl::LDK_Unknown;
-  if (CurScope->getTemplateParamParent() != nullptr) {
+  if (CurrentScope->getTemplateParamParent())
     LambdaDependencyKind = CXXRecordDecl::LDK_AlwaysDependent;
-  } else if (Scope *ParentScope = CurScope->getParent()) {
-    // Given a lambda defined inside a requires expression,
-    //
-    // struct S {
-    //   S(auto var) requires requires { [&] -> decltype(var) { }; }
-    //   {}
-    // };
-    //
-    // The parameter var is not injected into the function Decl at the point of
-    // parsing lambda. In such scenarios, perceiving it as dependent could
-    // result in the constraint being evaluated, which matches what GCC does.
-    Scope *LookupScope = ParentScope;
-    while (LookupScope->getEntity() &&
-           LookupScope->getEntity()->isRequiresExprBody())
-      LookupScope = LookupScope->getParent();
-
-    if (LookupScope != ParentScope &&
-        LookupScope->isFunctionDeclarationScope() &&
-        llvm::any_of(LookupScope->decls(), [](Decl *D) {
-          return isa<ParmVarDecl>(D) &&
-                 cast<ParmVarDecl>(D)->getType()->isTemplateTypeParmType();
-        }))
-      LambdaDependencyKind = CXXRecordDecl::LDK_AlwaysDependent;
-  }
 
   CXXRecordDecl *Class = createLambdaClosureType(
       Intro.Range, /*Info=*/nullptr, LambdaDependencyKind, Intro.Default);
@@ -1464,7 +1433,6 @@ void Sema::ActOnLambdaClosureParameters(
   if (TemplateParams) {
     AddTemplateParametersToLambdaCallOperator(LSI->CallOperator, LSI->Lambda,
                                               TemplateParams);
-    LSI->Lambda->setLambdaIsGeneric(true);
     LSI->ContainsUnexpandedParameterPack |=
         TemplateParams->containsUnexpandedParameterPack();
   }
@@ -2486,7 +2454,7 @@ ExprResult Sema::BuildBlockForLambdaConversion(SourceLocation CurrentLocation,
                                     SC_None);
   BlockDecl::Capture Capture(/*variable=*/CapVar, /*byRef=*/false,
                              /*nested=*/false, /*copy=*/Init.get());
-  Block->setCaptures(Context, Capture, /*CapturesCXXThis=*/false);
+  Block->setCaptures(Context, Capture, /*CXXThisType=*/QualType());
 
   // Add a fake function body to the block. IR generation is responsible
   // for filling in the actual body, which cannot be expressed as an AST.
