@@ -776,7 +776,8 @@ static const MDNode *getCommonMemCacheHint(const RangeT &Nodes) {
     /// potentially may be merged with St are placed in StoreNodes. On success,
     /// returns a chain predecessor to all store candidates.
     SDNode *getStoreMergeCandidates(StoreSDNode *St,
-                                    SmallVectorImpl<MemOpLink> &StoreNodes);
+                                    SmallVectorImpl<MemOpLink> &StoreNodes,
+                                    bool LookThroughStores = false);
 
     /// Helper function for mergeConsecutiveStores. Checks if candidate stores
     /// have indirect dependency through their operands. RootNode is the
@@ -24110,7 +24111,8 @@ bool DAGCombiner::mergeStoresOfConstantsOrVecElts(
 
 SDNode *
 DAGCombiner::getStoreMergeCandidates(StoreSDNode *St,
-                                     SmallVectorImpl<MemOpLink> &StoreNodes) {
+                                     SmallVectorImpl<MemOpLink> &StoreNodes,
+                                     bool LookThroughStores) {
   // This holds the base pointer, index, and the offset in bytes from the base
   // pointer. We must have a base and an offset. Do not handle stores to undef
   // base pointers.
@@ -24260,6 +24262,27 @@ DAGCombiner::getStoreMergeCandidates(StoreSDNode *St,
     // Bail out if we already analyzed this root node and found nothing.
     if (ChainsWithoutMergeableStores.contains(RootNode))
       return nullptr;
+    if (LookThroughStores) {
+      // Walk to the start of an alternating load/store chain, then follow its
+      // users to recover the complete fragmented copy sequence.
+      while (isa<LoadSDNode, StoreSDNode>(RootNode))
+        RootNode = RootNode->getOperand(0).getNode();
+      SmallSetVector<SDNode *, 16> Worklist;
+      Worklist.insert(RootNode);
+      while (!Worklist.empty() && NumNodesExplored++ < MaxSearchNodes) {
+        SDNode *Node = Worklist.pop_back_val();
+        for (SDUse &Use : Node->uses()) {
+          if (Use.getOperandNo() != 0)
+            continue;
+          SDNode *User = Use.getUser();
+          TryToAddCandidate(Use);
+          if (isa<LoadSDNode, StoreSDNode>(User) ||
+              User->getOpcode() == ISD::TokenFactor)
+            Worklist.insert(User);
+        }
+      }
+      return RootNode;
+    }
     for (auto I = RootNode->use_begin(), E = RootNode->use_end();
          I != E && NumNodesExplored < MaxSearchNodes; ++I, ++NumNodesExplored) {
       SDNode *User = I->getUser();
@@ -24704,11 +24727,27 @@ bool DAGCombiner::tryStoreMergeOfLoads(SmallVectorImpl<MemOpLink> &StoreNodes,
     bool isDereferenceable = true;
     bool DoIntegerTruncate = false;
     int64_t StartAddress = LoadNodes[0].OffsetFromBase;
-    SDValue LoadChain = FirstLoad->getChain();
+    SDValue FirstLoadChainForMerge = FirstLoad->getChain();
+    // A 3-element sequence is already handled as a normal pair plus a scalar.
+    // Only relax serial load chains for larger sequences; the normal legality
+    // scan below will choose the widest profitable chunks.
+    bool MergeSerialLoads =
+        LoadNodes.size() == NumConsecutiveStores && NumConsecutiveStores >= 5 &&
+        llvm::any_of(LoadNodes, [&](const MemOpLink &Link) {
+          return Link.MemNode->getChain() != FirstLoadChainForMerge;
+        });
+    if (MergeSerialLoads)
+      FirstLoadChainForMerge =
+          FindBetterChain(FirstLoad, FirstLoadChainForMerge);
     for (unsigned i = 1; i < LoadNodes.size(); ++i) {
-      // All loads must share the same chain.
-      if (LoadNodes[i].MemNode->getChain() != LoadChain)
-        break;
+      if (LoadNodes[i].MemNode->getChain() != FirstLoadChainForMerge) {
+        // Merge serial loads only if alias analysis finds the same safe
+        // predecessor for each load.
+        auto *Load = cast<LoadSDNode>(LoadNodes[i].MemNode);
+        if (!MergeSerialLoads ||
+            FindBetterChain(Load, Load->getChain()) != FirstLoadChainForMerge)
+          break;
+      }
 
       int64_t CurrAddress = LoadNodes[i].OffsetFromBase;
       if (CurrAddress - StartAddress != (ElementSizeBytes * i))
@@ -24892,7 +24931,7 @@ bool DAGCombiner::tryStoreMergeOfLoads(SmallVectorImpl<MemOpLink> &StoreNodes,
     SDValue NewLoad, NewStore;
     if (UseVectorTy || !DoIntegerTruncate) {
       NewLoad = DAG.getLoad(
-          JointMemOpVT, LoadDL, FirstLoad->getChain(), FirstLoad->getBasePtr(),
+          JointMemOpVT, LoadDL, FirstLoadChainForMerge, FirstLoad->getBasePtr(),
           LoadCanReusePtrInfo ? FirstLoad->getPointerInfo()
                               : MachinePointerInfo(FirstLoadAS),
           FirstLoadAlign, LdMMOFlags,
@@ -24919,7 +24958,7 @@ bool DAGCombiner::tryStoreMergeOfLoads(SmallVectorImpl<MemOpLink> &StoreNodes,
           TLI.getTypeToTransformTo(*DAG.getContext(), JointMemOpVT);
       NewLoad =
           DAG.getExtLoad(ISD::EXTLOAD, LoadDL, ExtendedTy,
-                         FirstLoad->getChain(), FirstLoad->getBasePtr(),
+                         FirstLoadChainForMerge, FirstLoad->getBasePtr(),
                          LoadCanReusePtrInfo ? FirstLoad->getPointerInfo()
                                              : MachinePointerInfo(FirstLoadAS),
                          JointMemOpVT, FirstLoadAlign, LdMMOFlags,
@@ -25014,11 +25053,29 @@ bool DAGCombiner::mergeConsecutiveStores(StoreSDNode *St) {
   // front of StoreNodes here.
   bool MadeChange = false;
   while (StoreNodes.size() > 1) {
+    SDNode *FirstCandidate = StoreNodes.front().MemNode;
     unsigned NumConsecutiveStores =
         getConsecutiveStores(StoreNodes, ElementSizeBytes);
     // There are no more stores in the list to examine.
     if (NumConsecutiveStores == 0)
       return MadeChange;
+    if (!MadeChange && NumConsecutiveStores == 2 && MemVT.isScalarInteger() &&
+        ElementSizeBytes >= 2 && StoreSrc == StoreSource::Load &&
+        StoreNodes.front().MemNode != FirstCandidate) {
+      // The trailing pair may be a local optimum. Recover the complete
+      // consecutive copy so the legality scan can choose wider chunks.
+      SmallVector<MemOpLink, 8> AllStoreNodes;
+      getStoreMergeCandidates(St, AllStoreNodes, /*LookThroughStores=*/true);
+      llvm::sort(AllStoreNodes, [](MemOpLink LHS, MemOpLink RHS) {
+        return LHS.OffsetFromBase < RHS.OffsetFromBase;
+      });
+      if (getConsecutiveStores(AllStoreNodes, ElementSizeBytes) ==
+              AllStoreNodes.size() &&
+          AllStoreNodes.size() >= 5) {
+        NumConsecutiveStores = AllStoreNodes.size();
+        StoreNodes = std::move(AllStoreNodes);
+      }
+    }
 
     // We have at least 2 consecutive stores. Try to merge them.
     assert(NumConsecutiveStores >= 2 && "Expected at least 2 stores");
