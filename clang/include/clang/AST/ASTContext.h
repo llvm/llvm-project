@@ -971,6 +971,19 @@ public:
     return BumpAlloc.getTotalMemory();
   }
 
+private:
+  // A PCH can retain the fact that a declaration had an owner without
+  // retaining the module ID. Keep this rare state off the common Decl layout.
+  llvm::DenseSet<const Decl *> DeclsWithLostModuleOwnership;
+
+public:
+  void noteLostModuleOwnership(const Decl *D) {
+    DeclsWithLostModuleOwnership.insert(D);
+  }
+  bool hasLostModuleOwnership(const Decl *D) const {
+    return D->isFromASTFile() && DeclsWithLostModuleOwnership.count(D);
+  }
+
   /// Return the total memory used for various side tables.
   size_t getSideTableAllocatedMemory() const;
 
