@@ -3,6 +3,7 @@ set(TSAN_RTL_TEST_SOURCES
   tsan_mop.cpp
   tsan_mutex.cpp
   tsan_posix.cpp
+  tsan_report_receiver_test.cpp
   tsan_string.cpp
   tsan_test.cpp
   tsan_thread.cpp

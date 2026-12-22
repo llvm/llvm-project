@@ -239,6 +239,7 @@ define amdgpu_ps float @v_fma_sss(float inreg %a, float inreg %b, float inreg %c
 ; GFX11-NEXT:    v_mov_b32_e32 v0, s2
 ; GFX11-NEXT:    s_delay_alu instid0(VALU_DEP_1)
 ; GFX11-NEXT:    v_fma_dx9_zero_f32 v0, s1, s0, v0
+; GFX11-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-NEXT:    ; return to shader part epilog
 ;
 ; GFX12-LABEL: v_fma_sss:

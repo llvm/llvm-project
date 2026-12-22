@@ -1,4 +1,5 @@
 // RUN: %clang_cc1 -fsyntax-only -fcxx-exceptions -fexceptions -Wreturn-type -Winvalid-noreturn -verify %s
+// RUN: %if cir-enabled %{ %clang_cc1 -fclangir -emit-cir -triple x86_64-unknown-linux-gnu -fclangir-analysis-warnings=return-type -fcxx-exceptions -fexceptions -Wreturn-type -Winvalid-noreturn -verify %s -o /dev/null %}
 // expected-no-diagnostics
 
 namespace std {

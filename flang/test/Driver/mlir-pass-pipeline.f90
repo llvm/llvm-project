@@ -129,6 +129,7 @@ end program
 ! ALL-NEXT: 'func.func' Pipeline
 ! ALL-NEXT:   CudaHeapAllocPromotion
 ! ALL-NEXT:   AllocationPlacement
+! ALL-NEXT:   AttachDeclareScope
 
 ! ALL-NEXT: Inliner
 ! ALL-NEXT: SimplifyRegionLite
@@ -187,7 +188,9 @@ end program
 ! ALL-NEXT:    AbstractResultOpt
 ! ALL-NEXT:    RematerializeFIRBoxOpsPass
 ! ALL-NEXT:  'gpu.module' Pipeline
-! ALL-NEXT:   Pipeline Collection : ['func.func', 'gpu.func']
+! ALL-NEXT:   Pipeline Collection : ['fir.global', 'func.func', 'gpu.func']
+! ALL-NEXT:   'fir.global' Pipeline
+! ALL-NEXT:   AbstractResultOpt
 ! ALL-NEXT:   'func.func' Pipeline
 ! ALL-NEXT:   AbstractResultOpt
 ! ALL-NEXT:   'gpu.func' Pipeline

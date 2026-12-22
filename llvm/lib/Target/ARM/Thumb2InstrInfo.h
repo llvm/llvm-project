@@ -27,10 +27,6 @@ public:
   /// Return the noop instruction to use for a noop.
   MCInst getNop() const override;
 
-  // Return the non-pre/post incrementing version of 'Opc'. Return 0
-  // if there is not such an opcode.
-  unsigned getUnindexedOpcode(unsigned Opc) const override;
-
   void ReplaceTailWithBranchTo(MachineBasicBlock::iterator Tail,
                                MachineBasicBlock *NewDest) const override;
 
