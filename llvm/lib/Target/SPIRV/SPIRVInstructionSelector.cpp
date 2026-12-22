@@ -5192,8 +5192,9 @@ bool SPIRVInstructionSelector::selectExtractVal(Register ResVReg,
 
 // An out-of-range index is poison in LLVM IR, but undefined behavior for
 // OpVectorExtractDynamic and OpVectorInsertDynamic, so clamp it to the last
-// component. A poison index is undefined behavior too, so freeze it first when
-// SPV_KHR_poison_freeze is available.
+// component unless every value of the index type is in range. A poison index
+// is undefined behavior too, so freeze it first when SPV_KHR_poison_freeze is
+// available.
 Register SPIRVInstructionSelector::clampVectorIndex(Register VecReg,
                                                     Register IdxReg,
                                                     MachineInstr &I) const {
@@ -5205,6 +5206,8 @@ Register SPIRVInstructionSelector::clampVectorIndex(Register VecReg,
   }
   unsigned NumElts =
       GR.getScalarOrVectorComponentCount(GR.getSPIRVTypeForVReg(VecReg));
+  if (!isUIntN(GR.getScalarOrVectorBitWidth(IdxType), NumElts))
+    return IdxReg;
   Register MaxIdxReg = GR.getOrCreateConstInt(NumElts - 1, I, IdxType, TII);
   Register ClampedReg = MRI->createVirtualRegister(GR.getRegClass(IdxType));
   if (!selectExtInst(ClampedReg, IdxType, I, CL::u_min, GL::UMin,
