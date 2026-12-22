@@ -334,7 +334,11 @@ static Value *findBaseDefiningValueOfVector(Value *I, DefiningValueMapTy &Cache,
     return I;
   }
 
-  if (isa<Constant>(I)) {
+  // A shufflevector with an all-poison mask is poison vector. Its base is null
+  // vector.
+  auto *SV = dyn_cast<ShuffleVectorInst>(I);
+  if (isa<Constant>(I) ||
+      (SV && all_of(SV->getShuffleMask(), equal_to(PoisonMaskElem)))) {
     // Base of constant vector consists only of constant null pointers.
     // For reasoning see similar case inside 'findBaseDefiningValue' function.
     auto *CAZ = ConstantAggregateZero::get(I->getType());
@@ -671,6 +675,16 @@ static bool readsOperand(const ShuffleVectorInst &SV, unsigned OpIdx) {
   });
 }
 
+/// Returns true if some mask element of \p SV is poison.
+static bool hasPoisonElt(const ShuffleVectorInst &SV) {
+  return is_contained(SV.getShuffleMask(), PoisonMaskElem);
+}
+
+/// Returns true if the mask of \p SV selects elements of both operands.
+static bool readsBothOperands(const ShuffleVectorInst &SV) {
+  return readsOperand(SV, 0) && readsOperand(SV, 1);
+}
+
 namespace {
 
 /// Models the state of a single base defining value in the findBasePointer
@@ -859,6 +873,10 @@ static Value *findBasePointer(Value *I, DefiningValueMapTy &Cache,
       for (unsigned OpIdx : {0, 1})
         if (readsOperand(*SV, OpIdx))
           F(SV->getOperand(OpIdx));
+      // Poison mask element means poison in the result vector. Visit it as an
+      // input of the shuffle.
+      if (hasPoisonElt(*SV))
+        F(PoisonValue::get(SV->getOperand(0)->getType()));
     } else {
       llvm_unreachable("unexpected BDV type");
     }
@@ -1097,8 +1115,28 @@ static Value *findBasePointer(Value *I, DefiningValueMapTy &Cache,
     BaseInst->setName(getMangledName(I));
     // Add metadata marking this as a base value
     BaseInst->setMetadata("is_base_value", MDNode::get(I->getContext(), {}));
-    States[I] = BDVState(I, BDVState::Conflict, BaseInst);
     setKnownBase(BaseInst, /* IsKnownBase */true, KnownBases);
+    if (auto *SV = dyn_cast<ShuffleVectorInst>(I);
+        SV && hasPoisonElt(*SV) && readsBothOperands(*SV)) {
+      // We want to make the base reported for a shufflevector with poison
+      // elements contain null in the positions of poison. If the shuffle
+      // doesn't read one of the operands, then we can simply replace it with
+      // null and make the mask select null from that operand. But we can't do
+      // that if the shuffle reads both operands. In such case insert a new
+      // shuffle that selects elements of the base shuffle for non-poison mask
+      // elements, and null for poison mask elements.
+      ArrayRef<int> Mask = SV->getShuffleMask();
+      SmallVector<int> NullMask;
+      for (auto [Idx, M] : enumerate(Mask))
+        NullMask.push_back(M == PoisonMaskElem ? int(Mask.size()) : int(Idx));
+      auto *NullSV = new ShuffleVectorInst(
+          BaseInst, ConstantAggregateZero::get(SV->getType()), NullMask,
+          BaseInst->getName() + ".nopoison", I->getIterator());
+      NullSV->setMetadata("is_base_value", MDNode::get(I->getContext(), {}));
+      setKnownBase(NullSV, /* IsKnownBase */ true, KnownBases);
+      BaseInst = NullSV;
+    }
+    States[I] = BDVState(I, BDVState::Conflict, BaseInst);
   }
 
 #ifndef NDEBUG
@@ -1214,6 +1252,11 @@ static Value *findBasePointer(Value *I, DefiningValueMapTy &Cache,
     } else {
       auto *BaseSV = cast<ShuffleVectorInst>(State.getBaseValue());
       auto *BdvSV = cast<ShuffleVectorInst>(BDV);
+      // For a mask with a poison element that reads both operands, the base is
+      // the second shuffle created above. Its operand 0 is the clone of BdvSV,
+      // whose operands are set here.
+      if (hasPoisonElt(*BdvSV) && readsBothOperands(*BdvSV))
+        BaseSV = cast<ShuffleVectorInst>(BaseSV->getOperand(0));
       auto UpdateOperand = [&](int OperandIdx) {
         Value *InVal = BdvSV->getOperand(OperandIdx);
         Value *Base = getBaseForInput(InVal, BaseSV);
@@ -1227,6 +1270,20 @@ static Value *findBasePointer(Value *I, DefiningValueMapTy &Cache,
           Value *InVal = BdvSV->getOperand(OpIdx);
           BaseSV->setOperand(OpIdx, PoisonValue::get(InVal->getType()));
         }
+      }
+      if (hasPoisonElt(*BdvSV) && !readsBothOperands(*BdvSV)) {
+        // One of the operands is not read. Replace it with zeroinitializer and
+        // select null from it in the mask in places of poison mask elements, so
+        // that null gets reported as base of poison elements.
+        ArrayRef<int> Mask = BdvSV->getShuffleMask();
+        assert(!all_of(Mask, equal_to(PoisonMaskElem)) &&
+               "An all-poison shuffle has a null base");
+        unsigned NullOp = readsOperand(*BdvSV, 1) ? 0 : 1;
+        auto *SrcTy = cast<FixedVectorType>(BdvSV->getOperand(0)->getType());
+        BaseSV->setOperand(NullOp, ConstantAggregateZero::get(SrcTy));
+        SmallVector<int> NewMask(Mask);
+        replace(NewMask, PoisonMaskElem, int(NullOp * SrcTy->getNumElements()));
+        BaseSV->setShuffleMask(NewMask);
       }
     }
   }
