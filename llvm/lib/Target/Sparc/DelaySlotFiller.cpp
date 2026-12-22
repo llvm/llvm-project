@@ -703,9 +703,7 @@ static bool fillSlotsFromBranchTargets(MachineFunction &MF) {
   // The LEON errata workarounds run after this pass and only look at
   // instruction sequences in layout order. The TN0011 workaround aligns
   // instructions when they are printed, which cannot be done in a delay slot.
-  if (Subtarget->insertNOPLoad() || Subtarget->fixTN0009() ||
-      Subtarget->fixTN0010() || Subtarget->fixTN0011() ||
-      Subtarget->fixTN0012() || Subtarget->fixTN0013())
+  if (Subtarget->hasLeonErrataWorkaround())
     return false;
 
   // Collect the branches first, since a fill can split blocks.

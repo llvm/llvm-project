@@ -670,6 +670,8 @@ void SizeClassAllocator64<Config>::init(s32 ReleaseToOsInterval)
   if (Config::getEnableContiguousRegions()) {
     ReservedMemoryT ReservedMemory = {};
     // Reserve the space required for the Primary.
+    const char *PrimaryReserveName =
+        SCUDO_FUCHSIA ? "scudo:primary" : "scudo:primary_reserve";
     if constexpr (DisablePtrCompaction) {
       // Block grouping requires the base address of a Region to be aligned
       // with GroupSize. A pointer is compacted according to the offset to the
@@ -677,10 +679,10 @@ void SizeClassAllocator64<Config>::init(s32 ReleaseToOsInterval)
       // when compaction is disabled, it relies on the base address to be
       // aligned.
       CHECK(ReservedMemory.createAligned(/*Addr=*/0U, RegionSize * NumClasses,
-                                         GroupSize, "scudo:primary_reserve"));
+                                         GroupSize, PrimaryReserveName));
     } else {
       CHECK(ReservedMemory.create(/*Addr=*/0U, RegionSize * NumClasses,
-                                  "scudo:primary_reserve"));
+                                  PrimaryReserveName));
     }
     const uptr PrimaryBase = ReservedMemory.getBase();
 
@@ -1144,14 +1146,16 @@ template <typename Config>
 typename SizeClassAllocator64<Config>::RegionInfo *
 SizeClassAllocator64<Config>::populateNewRegion(uptr ClassId) {
   ReservedMemoryT ReservedMemory = {};
+  const char *PrimaryReserveName =
+      SCUDO_FUCHSIA ? "scudo:primary" : "scudo:primary_reserve";
   bool Created;
   if constexpr (DisablePtrCompaction) {
     Created = ReservedMemory.createAligned(
         /*Addr=*/0U, RegionSize, /*Alignment*/ 1UL << GroupSizeLog,
-        "scudo:primary_reserve", MAP_ALLOWNOMEM);
+        PrimaryReserveName, MAP_ALLOWNOMEM);
   } else {
-    Created = ReservedMemory.create(/*Addr=*/0U, RegionSize,
-                                    "scudo:primary_reserve", MAP_ALLOWNOMEM);
+    Created = ReservedMemory.create(/*Addr=*/0U, RegionSize, PrimaryReserveName,
+                                    MAP_ALLOWNOMEM);
   }
   if (UNLIKELY(!Created)) {
     Printf("Failed to create new region for size class %zu.\n",
@@ -1193,14 +1197,16 @@ u16 SizeClassAllocator64<Config>::populateFreeListAndPopBlocks(
   if (!Config::getEnableContiguousRegions() &&
       !Region->MemMapInfo.MemMap.isAllocated()) {
     ReservedMemoryT ReservedMemory;
+    const char *PrimaryReserveName =
+        SCUDO_FUCHSIA ? "scudo:primary" : "scudo:primary_reserve";
     bool Created;
     if constexpr (DisablePtrCompaction) {
       Created = ReservedMemory.createAligned(
           /*Addr=*/0U, RegionSize, /*Alignment*/ 1UL << GroupSizeLog,
-          "scudo:primary_reserve", MAP_ALLOWNOMEM);
+          PrimaryReserveName, MAP_ALLOWNOMEM);
     } else {
       Created = ReservedMemory.create(/*Addr=*/0U, RegionSize,
-                                      "scudo:primary_reserve", MAP_ALLOWNOMEM);
+                                      PrimaryReserveName, MAP_ALLOWNOMEM);
     }
     if (UNLIKELY(!Created)) {
       Printf("Can't reserve pages for size class %zu.\n",

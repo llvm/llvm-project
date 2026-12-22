@@ -692,7 +692,7 @@ def FunctionAttr : OptTransformPass<"function-attr", "mlir::func::FuncOp"> {
        Option<"tuneCPU", "tune-cpu", "std::string", /*default=*/"",
               "Set the tune-cpu attribute on functions in the module.">,
        Option<"setNoCapture", "set-nocapture", "bool", /*default=*/"false",
-              "Set LLVM nocapture attribute on function arguments, "
+              "Set LLVM captures attribute on function arguments, "
               "if possible">,
        Option<"setNoAlias", "set-noalias", "bool", /*default=*/"false",
               "Set LLVM noalias attribute on function arguments, "
@@ -700,6 +700,14 @@ def FunctionAttr : OptTransformPass<"function-attr", "mlir::func::FuncOp"> {
        Option<"setReadOnly", "set-readonly", "bool", /*default=*/"false",
               "Set LLVM readonly attribute on INTENT(IN) by-reference "
               "function arguments, if possible">,
+       Option<"uwtableKind", "uwtable-kind", "mlir::LLVM::uwtable::UWTableKind",
+              /*default=*/"mlir::LLVM::uwtable::UWTableKind::None",
+              "Set the uwtable attribute on function definitions",
+              [{::llvm::cl::values(
+            clEnumValN(mlir::LLVM::uwtable::UWTableKind::None, "None", ""),
+            clEnumValN(mlir::LLVM::uwtable::UWTableKind::Sync, "Sync", ""),
+            clEnumValN(mlir::LLVM::uwtable::UWTableKind::Async, "Async", "")
+          )}]>,
   ];
   let dependentDialects = ["mlir::LLVM::LLVMDialect"];
 }

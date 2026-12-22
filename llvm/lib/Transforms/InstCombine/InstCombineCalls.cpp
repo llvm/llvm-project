@@ -71,6 +71,7 @@
 #include "llvm/Support/raw_ostream.h"
 #include "llvm/Transforms/InstCombine/InstCombiner.h"
 #include "llvm/Transforms/Utils/AssumeBundleBuilder.h"
+#include "llvm/Transforms/Utils/InstructionWorklist.h"
 #include "llvm/Transforms/Utils/Local.h"
 #include "llvm/Transforms/Utils/SimplifyLibCalls.h"
 #include <algorithm>
@@ -81,7 +82,6 @@
 #include <vector>
 
 #define DEBUG_TYPE "instcombine"
-#include "llvm/Transforms/Utils/InstructionWorklist.h"
 
 using namespace llvm;
 using namespace PatternMatch;
@@ -566,6 +566,12 @@ static Instruction *foldCttzCtlz(IntrinsicInst &II, InstCombinerImpl &IC) {
       return BinaryOperator::CreateSub(Width, X);
     }
   } else {
+    // ctlz(umax(X, Y)) -> ctlz(X | Y)
+    Value *Y;
+    if (match(Op0, m_OneUse(m_UMax(m_Value(X), m_Value(Y)))))
+      return CallInst::Create(II.getCalledFunction(),
+                              {IC.Builder.CreateOr(X, Y), Op1});
+
     // ctlz(X | 1) -> ctlz(X) if X is known nonzero.
     if (match(Op0, m_c_Or(m_Value(X), m_One())) &&
         isKnownNonZero(X, IC.getSimplifyQuery().getWithInstruction(&II)))
@@ -4212,11 +4218,11 @@ Instruction *InstCombinerImpl::visitCallInst(CallInst &CI) {
     // call void @llvm.assume(i1 %A)
     // into
     // call void @llvm.assume(i1 true) [ "nonnull"(i32* %PTR) ]
-    if (match(
-            IIOperand,
-            m_CombineOr(m_SpecificICmp(ICmpInst::ICMP_NE, m_Value(A), m_Zero()),
-                        m_Not(m_SpecificICmp(ICmpInst::ICMP_EQ, m_Value(A),
-                                             m_Zero())))) &&
+    if (match(IIOperand,
+              m_CombineOr(
+                  m_SpecificICmp(ICmpInst::ICMP_NE, m_Value(A), m_NullPtr()),
+                  m_Not(m_SpecificICmp(ICmpInst::ICMP_EQ, m_Value(A),
+                                       m_NullPtr())))) &&
         A->getType()->isPointerTy()) {
       Builder.CreateNonnullAssumption(A);
       return eraseInstFromFunction(*II);

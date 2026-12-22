@@ -867,6 +867,7 @@ Triple::SubArchType Triple::parseSubArch(StringRef SubArchName) {
         .Case("12.50", Triple::AMDGPUSubArch1250)
         .Case("12.50s", Triple::AMDGPUSubArch1250S)
         .Case("12.51", Triple::AMDGPUSubArch1251)
+        .Case("12.60", Triple::AMDGPUSubArch1260)
         .Case("13", Triple::AMDGPUSubArch13)
         .Case("13.10", Triple::AMDGPUSubArch1310)
         .Default(Triple::NoSubArch);
@@ -2769,6 +2770,8 @@ DebuggerKind Triple::getDefaultDebuggerTuning() const {
     return DebuggerKind::SCE;
   if (isOSAIX())
     return DebuggerKind::DBX;
+  if (isOSzOS())
+    return DebuggerKind::Default;
   return DebuggerKind::GDB;
 }
 
