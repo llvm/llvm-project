@@ -1604,7 +1604,7 @@ std::string VPSlotTracker::getOrCreateName(const VPValue *V) const {
 }
 
 bool LoopVectorizationPlanner::getDecisionAndClampRange(
-    const function_ref<bool(ElementCount)> &Predicate, VFRange &Range) {
+    function_ref<bool(ElementCount)> Predicate, VFRange &Range) {
   assert(!Range.isEmpty() && "Trying to test an empty VF range.");
   bool PredicateAtRangeStart = Predicate(Range.Start);
 
