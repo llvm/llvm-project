@@ -266,7 +266,7 @@ add_header_library(
 add_header_library(
   hypot
   HDRS
-    Hypot.h
+    hypot.h
   DEPENDS
     .cast
     .except_value_utils
