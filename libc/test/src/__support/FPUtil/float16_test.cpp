@@ -138,3 +138,54 @@ TEST_F(LlvmLibcFloat16ConversionTest, CompoundAssignmentOperators) {
     }
   }
 }
+
+TEST_F(LlvmLibcFloat16ConversionTest, Operators) {
+  Float16 a(1.0f), b(1.0f), c(2.0f), d(3.0f), pa(1.0f), na(-1.0f);
+
+  // Comparison operators.
+  ASSERT_TRUE(a == b);
+  ASSERT_TRUE(a == Float16(1.0));
+  ASSERT_TRUE(a != c);
+  ASSERT_TRUE(b != c);
+  ASSERT_TRUE(c > b);
+  ASSERT_TRUE(a >= b);
+  ASSERT_TRUE(b <= c);
+  ASSERT_TRUE(a < c);
+  ASSERT_TRUE(na < pa);
+
+  // Unary operators.
+  ASSERT_TRUE(-pa == na);
+  ASSERT_TRUE(-(-pa) == pa);
+
+  // Binary operators.
+  ASSERT_TRUE((a + b) == c);
+  ASSERT_TRUE((a - b) == Float16(0.0f));
+  ASSERT_TRUE((c * d) == Float16(6.0f));
+  ASSERT_TRUE((Float16(6.0f) / d) == Float16(2.0f));
+}
+
+TEST_F(LlvmLibcFloat16ConversionTest, SpecialValues) {
+  Float16 nan = Float16Bits::quiet_nan().get_val();
+
+  ASSERT_TRUE(zero == neg_zero); // +0.0 == -0.0
+  ASSERT_FALSE(zero < neg_zero);
+  ASSERT_TRUE(inf == inf);
+  ASSERT_TRUE(-inf == neg_inf);
+  ASSERT_TRUE(neg_inf < max_normal);
+  ASSERT_TRUE((inf + Float16(1.0f)) == inf);
+  ASSERT_TRUE((inf + inf) == inf);
+
+  // Unary minus flips the sign bit of zero and NaN too.
+  ASSERT_TRUE(Float16Bits(-zero).is_neg());
+  ASSERT_TRUE(Float16Bits(-nan).is_neg());
+  ASSERT_TRUE(Float16Bits(-nan).is_nan());
+
+  // NaN compares unordered with everything, including itself.
+  ASSERT_TRUE(nan != nan);
+  ASSERT_FALSE(nan == nan);
+  ASSERT_FALSE(nan < Float16(0.0f));
+  ASSERT_FALSE(nan > Float16(0.0f));
+  ASSERT_FALSE(nan <= nan);
+  ASSERT_FALSE(nan >= nan);
+  ASSERT_TRUE(nan != Float16(0.0f));
+}

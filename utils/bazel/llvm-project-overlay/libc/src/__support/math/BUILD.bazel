@@ -3852,9 +3852,11 @@ libc_support_library(
     deps = [
         "//libc/include:llvm_libc_macros_float16_macros",
         "//libc/src/__support/FPUtil:basic_operations",
+        "//libc/src/__support/FPUtil:float16",
         "//libc/src/__support/macros:config",
         "//libc/src/__support/macros/properties:architectures",
         "//libc/src/__support/macros/properties:compiler",
+        "//libc/src/__support/macros/properties:types",
     ],
 )
 
