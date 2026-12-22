@@ -329,21 +329,24 @@ void TextOutputSection::finalize() {
   size_t batchBegin = 0;
   size_t finalizedEnd = 0;
   const size_t n = inputs.size();
-  while (batchBegin < n) {
-    // Pre-finalize inputs ahead of `batchBegin` while leaving `slop` bytes of
-    // headroom so any thunks emitted at the frontier remain reachable from
-    // `inputs[batchBegin]`.
+  auto finalizeAhead = [&](uint64_t limitVA) {
     while (finalizedEnd < n) {
       ConcatInputSection *isec = inputs[finalizedEnd];
       uint64_t nextEnd =
           alignToPowerOf2(addr + size, isec->align) + isec->getSize();
-      if (finalizedEnd > batchBegin &&
-          nextEnd + slop >
-              inputs[batchBegin]->getVA() + target->forwardBranchRange)
+      if (nextEnd + slop > limitVA)
         break;
       finalizeOne(isec);
       ++finalizedEnd;
     }
+  };
+  while (batchBegin < n) {
+    // Pre-finalize inputs ahead of `batchBegin` while leaving `slop` bytes of
+    // headroom so any thunks emitted at the frontier remain reachable from
+    // `inputs[batchBegin]`.
+    if (finalizedEnd == batchBegin)
+      finalizeOne(inputs[finalizedEnd++]);
+    finalizeAhead(inputs[batchBegin]->getVA() + target->forwardBranchRange);
 
     const bool isFinalBatch = (finalizedEnd == n);
     // If all inputs are finalized, scan the entire remaining tail in one pass
@@ -376,6 +379,8 @@ void TextOutputSection::finalize() {
       if (isFinalBatch &&
           isTargetStubsAndInRange(*callerIsec, *r, estimatedStubsEnd))
         continue;
+      if (isTargetKnownInRange(*callerIsec, *r))
+        continue;
       if (auto *thunk = findThunkInRange(*callerIsec, *r)) {
         if (!isFinalBatch && !isTargetFinalized(*r))
           deferredBranches.emplace_back(callerIsec, r, thunk);
@@ -383,6 +388,10 @@ void TextOutputSection::finalize() {
           updateBranchTargetToThunk(*r, thunk);
         continue;
       }
+      finalizeAhead(callerIsec->getVA() + r->offset +
+                    target->forwardBranchRange);
+      if (isTargetKnownInRange(*callerIsec, *r))
+        continue;
       createThunk(*callerIsec, *r);
     }
 
