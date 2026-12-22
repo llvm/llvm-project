@@ -1,5 +1,5 @@
 // RUN: llvm-tblgen --gen-fast-isel -I %p/../../include %s | \
-// RUN:   FileCheck --implicit-check-not='MyTarget::{{MUL|AND|OR|SRL}}' %s
+// RUN:   FileCheck --implicit-check-not='MyTarget::{{MUL|AND|SRL}}' %s
 
 include "llvm/Target/Target.td"
 
@@ -19,6 +19,7 @@ def ModeB : HwMode<[HasB]>;
 def GPR32ByMode : RegClassByHwMode<[DefaultMode, ModeA], [GPR32, GPR32Low]>;
 def GPR32Default : RegClassByHwMode<[DefaultMode], [GPR32]>;
 def GPR32OnlyA : RegClassByHwMode<[ModeA], [GPR32]>;
+def GPR32NoDefault : RegClassByHwMode<[ModeA, ModeB], [GPR32, GPR32Low]>;
 def GPR32ByModeOp : RegisterOperand<GPR32ByMode>;
 
 def VTSameByMode : ValueTypeByHwMode<[DefaultMode, ModeA], [i32, i32]>;
@@ -56,6 +57,14 @@ def SUB : I<(outs GPR32ByMode:$rd), (ins GPR32ByMode:$rs, GPR32ByMode:$rt),
 // CHECK-LABEL: Register fastEmit_ISD_SUB_MVT_i32_rr(
 // CHECK: return fastEmitInst_rr(MyTarget::SUB, TII.getRegClass(TII.get(MyTarget::SUB), 0), Op0, Op1);
 
+// GPR32OnlyA only has a class and type in ModeA.
+def UDIV : I<(outs GPR32OnlyA:$rd), (ins GPR32OnlyA:$rs, GPR32OnlyA:$rt),
+             [(set GPR32OnlyA:$rd, (udiv GPR32OnlyA:$rs, GPR32OnlyA:$rt))]>;
+
+// CHECK-LABEL: Register fastEmit_ISD_UDIV_MVT_i32_rr(
+// CHECK: if (((Subtarget->hasA()))) {
+// CHECK-NEXT: return fastEmitInst_rr(MyTarget::UDIV, TII.getRegClass(TII.get(MyTarget::UDIV), 0), Op0, Op1);
+
 // GPR32Default has the same class in every mode.
 def UMIN : I<(outs GPR32Default:$rd), (ins GPR32Default:$rs, GPR32Default:$rt),
              [(set GPR32Default:$rd,
@@ -63,6 +72,16 @@ def UMIN : I<(outs GPR32Default:$rd), (ins GPR32Default:$rs, GPR32Default:$rt),
 
 // CHECK-LABEL: Register fastEmit_ISD_UMIN_MVT_i32_rr(
 // CHECK: return fastEmitInst_rr(MyTarget::UMIN, &MyTarget::GPR32RegClass, Op0, Op1);
+
+// GPR32NoDefault has a class and type in every mode except the default.
+def UREM : I<(outs GPR32NoDefault:$rd),
+             (ins GPR32NoDefault:$rs, GPR32NoDefault:$rt),
+             [(set GPR32NoDefault:$rd,
+                   (urem GPR32NoDefault:$rs, GPR32NoDefault:$rt))]>;
+
+// CHECK-LABEL: Register fastEmit_ISD_UREM_MVT_i32_rr(
+// CHECK: if (((Subtarget->hasA())) || ((Subtarget->hasB()))) {
+// CHECK-NEXT: return fastEmitInst_rr(MyTarget::UREM, TII.getRegClass(TII.get(MyTarget::UREM), 0), Op0, Op1);
 
 // The class of GPR32ByMode is GPR32 or a subclass of it in every mode.
 def XOR : I<(outs GPR32:$rd), (ins GPR32:$rs, GPR32ByMode:$rt),
@@ -78,10 +97,6 @@ def MUL : I<(outs GPR32:$rd), (ins GPR32ByMode:$rs, GPR32:$rt),
 // GPR32Default uses its default class in ModeA.
 def AND : I<(outs GPR32:$rd), (ins GPR32ByMode:$rs, GPR32Default:$rt),
             [(set GPR32:$rd, (and GPR32ByMode:$rs, GPR32Default:$rt))]>;
-
-// GPR32OnlyA has no class or type in ModeB.
-def OR : I<(outs GPR32OnlyA:$rd), (ins GPR32OnlyA:$rs, GPR32OnlyA:$rt),
-           [(set GPR32OnlyA:$rd, (or GPR32OnlyA:$rs, GPR32OnlyA:$rt))]>;
 
 // The type of the immediate predicate is the same in every mode.
 def SRA : I<(outs GPR32ByMode:$rd), (ins GPR32ByMode:$rs, i32imm:$i),
