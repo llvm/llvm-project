@@ -2188,6 +2188,9 @@ static void maybeAddAddressTakenFunction(SymbolRVASet &addressTakenSyms,
     // symbols shouldn't have relocations.
     break;
 
+  case Symbol::PlaceholderKind:
+    llvm_unreachable("unexpected placeholder symbol");
+
   case Symbol::DefinedImportThunkKind:
     // Thunks are always code, include them.
     addSymbolToRVASet(addressTakenSyms, cast<Defined>(s));

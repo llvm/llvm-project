@@ -61,6 +61,10 @@ public:
     LazyObjectKind,
     LazyDLLSymbolKind,
 
+    // What SymbolTable::intern() creates for a name. A placeholder is not in
+    // the symbol table; the first add*() call for the name replaces it.
+    PlaceholderKind,
+
     LastDefinedCOFFKind = DefinedCommonKind,
     LastDefinedKind = DefinedSyntheticKind,
   };
@@ -81,6 +85,10 @@ public:
     return StringRef(nameData, nameSize);
   }
 
+  // Returns the stored name. Unlike getName(), this never computes the name
+  // from the object file, so it can be used on a placeholder.
+  StringRef getRawName() const { return StringRef(nameData, nameSize); }
+
   void replaceKeepingName(Symbol *other, size_t size);
 
   // Returns the file from which this symbol was created.
@@ -94,6 +102,8 @@ public:
     return symbolKind == LazyArchiveKind || symbolKind == LazyObjectKind ||
            symbolKind == LazyDLLSymbolKind;
   }
+
+  bool isPlaceholder() const { return symbolKind == PlaceholderKind; }
 
   // Get the Defined symbol associated with this symbol, either itself or its
   // weak alias.
@@ -110,8 +120,9 @@ protected:
         pendingArchiveLoad(false), isGCRoot(false), isRuntimePseudoReloc(false),
         deferUndefined(false), canInline(true), isWeak(false), isAntiDep(false),
         nameSize(n.size()), nameData(n.empty() ? nullptr : n.data()) {
-    assert((!n.empty() || k <= LastDefinedCOFFKind) &&
-           "If the name is empty, the Symbol must be a DefinedCOFF.");
+    assert((!n.empty() || k <= LastDefinedCOFFKind || k == PlaceholderKind) &&
+           "If the name is empty, the Symbol must be a DefinedCOFF or a "
+           "placeholder.");
   }
 
   unsigned symbolKind : 8;
@@ -470,6 +481,7 @@ inline uint64_t Defined::getRVA() {
   case LazyObjectKind:
   case LazyDLLSymbolKind:
   case UndefinedKind:
+  case PlaceholderKind:
     llvm_unreachable("Cannot get the address for an undefined symbol.");
   }
   llvm_unreachable("unknown symbol kind");
@@ -495,6 +507,7 @@ inline Chunk *Defined::getChunk() {
   case LazyObjectKind:
   case LazyDLLSymbolKind:
   case UndefinedKind:
+  case PlaceholderKind:
     llvm_unreachable("Cannot get the chunk of an undefined symbol.");
   }
   llvm_unreachable("unknown symbol kind");
