@@ -24,3 +24,20 @@ inline namespace std::foo {} // expected-error{{cannot declare the namespace 'st
 namespace foo::inline std {} // expected-note {{previous definition}}
 namespace foo { inline namespace std {} } // OK
 namespace foo { namespace std {} } // expected-warning {{inline namespace reopened as a non-inline namespace}}
+
+namespace GH236734 {
+inline namespace { // expected-note 3 {{previous definition}}
+  namespace N {
+    namespace {} // OK, 'N' is not inline
+  }
+  namespace {} // expected-warning {{inline namespace reopened as a non-inline namespace}}
+  namespace {} // OK, already diagnosed above
+  inline namespace V {
+    namespace {} // expected-warning {{inline namespace reopened as a non-inline namespace}}
+  }
+  inline namespace W {
+    inline namespace {} // OK
+  }
+}
+namespace {} // expected-warning {{inline namespace reopened as a non-inline namespace}}
+}
