@@ -63,6 +63,11 @@ BoolBitmask isBoolBitmaskRdx(
     const SmallDenseMap<Value *, NarrowedLeafInfo> &NarrowedLeafShifts,
     const DataLayout &DL);
 
+/// A select of the successive bit positions against zero packs its condition
+/// as the bits of an OR reduction.
+bool hasSelectOfBitsOperands(ArrayRef<Value *> TrueVals,
+                             ArrayRef<Value *> FalseVals, bool AllowReordering);
+
 /// Matches \p V as the zero-extended fields, placed one after another from the
 /// lowest bit and filling \p V completely. The instructions are looked through
 /// up to \p MaxDepth. Appends the fields in the order of their positions to

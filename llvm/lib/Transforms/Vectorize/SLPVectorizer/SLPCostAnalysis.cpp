@@ -787,14 +787,6 @@ static unsigned getPoorThroughputTypeKey(Type *Ty) {
          Ty->getScalarSizeInBits();
 }
 
-bool isCallUsedOnlyAsSelectArm(const CallInst &CI) {
-  return !CI.use_empty() && !CI.hasNUsesOrMore(UsesLimit) &&
-         all_of(CI.users(), [&](const User *U) {
-           const auto *SI = dyn_cast<SelectInst>(U);
-           return SI && SI->getCondition() != &CI;
-         });
-}
-
 bool isPoorThroughputOp(bool ReVec, Instruction *I,
                         const TargetTransformInfo &TTI,
                         const TargetLibraryInfo &TLI, ScalarEvolution &SE,

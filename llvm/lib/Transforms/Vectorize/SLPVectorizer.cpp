@@ -193,62 +193,6 @@ static std::pair<size_t, size_t> generateKeySubkey(
 
 struct SLPGraphView;
 
-/// Match select condition \p V as a direct comparison or a lane extracted from
-/// a vector comparison. Return {Cmp, IsInverted}, where IsInverted is true if
-/// a constant XOR mask flips the extracted lane. Cmp is null on failure.
-static std::pair<CmpInst *, bool> getSelectConditionCmp(Value *V) {
-  if (auto *Cmp = dyn_cast<CmpInst>(V))
-    return {Cmp, false};
-
-  Value *Mask;
-  uint64_t Lane;
-  if (!match(V, m_ExtractElt(m_Value(Mask), m_ConstantInt(Lane))))
-    return {nullptr, false};
-
-  // An earlier SLP tree may have used an XOR to restore the original scalar
-  // predicates before extracting lanes from its vector comparison.
-  Constant *FlipMask;
-  Value *Uniform;
-  if (match(Mask, m_Xor(m_Value(Uniform), m_Constant(FlipMask)))) {
-    auto *Ty = dyn_cast<FixedVectorType>(Mask->getType());
-    if (!Ty || Lane >= Ty->getNumElements())
-      return {nullptr, false};
-    auto *Bit =
-        dyn_cast_or_null<ConstantInt>(FlipMask->getAggregateElement(Lane));
-    if (!Bit || !Bit->getType()->isIntegerTy(1))
-      return {nullptr, false};
-    return {dyn_cast<CmpInst>(Uniform), Bit->isOne()};
-  }
-
-  return {dyn_cast<CmpInst>(Mask), false};
-}
-
-namespace {
-/// Track state for select operand alignment.
-struct SelectOperandAlignment {
-  /// Scalar conditions whose selects exchanged their true and false operands.
-  /// Key by value so this decision follows each condition through reordering.
-  SmallPtrSet<Value *, 4> InvertedConditions;
-
-  /// Map \p OpIdx between scalar select \p SI and the aligned operand columns.
-  /// If its arms were swapped, indices 1 (true) and 2 (false) map to each
-  /// other in either direction.
-  unsigned getSelectOperandIndex(const SelectInst &SI, unsigned OpIdx) const {
-    if (OpIdx != 0 && InvertedConditions.contains(SI.getCondition()))
-      return 3 - OpIdx;
-    return OpIdx;
-  }
-
-  Constant *getInversionMask(ArrayRef<Value *> Conditions) const {
-    return ConstantVector::get(
-        map_to_vector(Conditions, [&](Value *V) -> Constant * {
-          return ConstantInt::getBool(V->getContext(),
-                                      InvertedConditions.contains(V));
-        }));
-  }
-};
-} // namespace
-
 /// Bottom Up SLP Vectorizer.
 class slpvectorizer::BoUpSLP {
   class TreeEntry;
@@ -13202,109 +13146,6 @@ getReassocColumnsQuality(ArrayRef<BoUpSLP::ValueList> Columns, const BoUpSLP &R,
                          NumBroadcastOrConstCols, -NumUniqueValues);
 }
 
-/// Check whether the mask is available as a vector and both select arms
-/// are already packed in a common lane order. Swapping arms would mix two
-/// source vectors in each arm, even when only the mask needs a shuffle.
-static bool hasPackedSelectOperands(ArrayRef<BoUpSLP::ValueList> Operands) {
-  Value *Sources[3];
-  for (auto [Column, Src] : zip_equal(Operands, Sources)) {
-    auto *Ext = dyn_cast<ExtractElementInst>(Column.front());
-    if (!Ext || Ext->getVectorOperandType()->getElementCount() !=
-                    ElementCount::getFixed(Column.size()))
-      return false;
-    Src = Ext->getVectorOperand();
-  }
-  for (auto [Cond, T, F] : zip_equal(Operands[0], Operands[1], Operands[2])) {
-    uint64_t Idx;
-    if (!match(Cond, m_ExtractElt(m_Specific(Sources[0]), m_Value())) ||
-        !match(T, m_ExtractElt(m_Specific(Sources[1]), m_ConstantInt(Idx))) ||
-        !match(F, m_ExtractElt(m_Specific(Sources[2]), m_SpecificInt(Idx))))
-      return false;
-  }
-  return true;
-}
-
-/// Normalize the select arms in \p Operands to a common predicate before
-/// building their SLP subtrees. An OEQ/UNE bundle uses OEQ regardless of how
-/// many UNE lanes need their arms swapped.
-/// Return the conditions whose arms were swapped, or nullptr if the operands
-/// are already aligned or cannot be aligned.
-static std::unique_ptr<SelectOperandAlignment>
-alignSelectOperands(ArrayRef<Value *> VL,
-                    MutableArrayRef<BoUpSLP::ValueList> Operands,
-                    const TargetTransformInfo &TTI,
-                    TargetTransformInfo::TargetCostKind CostKind) {
-  if (!all_of(VL, IsaPred<SelectInst>))
-    return nullptr;
-
-  const auto &Conditions = Operands[0];
-  auto &TrueVals = Operands[1];
-  auto &FalseVals = Operands[2];
-  auto *FirstLaneCmp = getSelectConditionCmp(Conditions.front()).first;
-  if (!FirstLaneCmp || !Conditions.front()->getType()->isIntegerTy(1) ||
-      VL.front()->getType()->isVectorTy())
-    return nullptr;
-
-  CmpInst::Predicate NormP = FirstLaneCmp->getNormalizedPredicate();
-  CmpInst::Predicate SwappedPred = CmpInst::getSwappedPredicate(NormP);
-  CmpInst::Predicate InversePred = CmpInst::getInversePredicate(NormP);
-  CmpInst::Predicate SwappedInverse = CmpInst::getSwappedPredicate(InversePred);
-  SmallBitVector InvertLane(VL.size());
-  for (auto [I, Cond] : enumerate(Conditions)) {
-    auto [Cmp, IsInverted] = getSelectConditionCmp(Cond);
-    if (!Cmp || Cmp->getParent() != FirstLaneCmp->getParent() ||
-        Cmp->getOperand(0)->getType()->getScalarType() !=
-            FirstLaneCmp->getOperand(0)->getType()->getScalarType())
-      return nullptr;
-    CmpInst::Predicate Pred =
-        IsInverted ? Cmp->getInversePredicate() : Cmp->getPredicate();
-    if (Pred == NormP || Pred == SwappedPred)
-      continue;
-    if (Pred != InversePred && Pred != SwappedInverse)
-      return nullptr;
-    InvertLane.set(I);
-  }
-  if (InvertLane.none() || InvertLane.all() ||
-      canConvertToMinOrMaxIntrinsic(VL).first != Intrinsic::not_intrinsic ||
-      hasPackedSelectOperands(Operands))
-    return nullptr;
-
-  // As with poor-throughput call seeding, a vector library routine can take
-  // its slow path on inputs discarded by the selects. Cheap native intrinsics
-  // do not need this safeguard.
-  for (auto Arm : {ArrayRef(TrueVals), ArrayRef(FalseVals)})
-    for (CallInst *CI : make_isa_range<CallInst>(Arm))
-      if (isCallUsedOnlyAsSelectArm(*CI) &&
-          TTI.getInstructionCost(CI, CostKind) >= TTI::TCC_Expensive)
-        return nullptr;
-
-  auto Alignment = std::make_unique<SelectOperandAlignment>();
-  for (unsigned I : InvertLane.set_bits()) {
-    std::swap(TrueVals[I], FalseVals[I]);
-    Alignment->InvertedConditions.insert(Conditions[I]);
-  }
-  return Alignment;
-}
-
-/// A select of the successive bit positions against zero packs its condition
-/// as the bits of an OR reduction.
-static bool hasSelectOfBitsOperands(ArrayRef<Value *> TrueVals,
-                                    ArrayRef<Value *> FalseVals,
-                                    bool AllowReordering) {
-  if (!TrueVals.front()->getType()->isIntegerTy() ||
-      !all_of(FalseVals, [](Value *V) { return match(V, m_ZeroInt()); }))
-    return false;
-  uint64_t Bits = 0;
-  for (auto [Lane, V] : enumerate(TrueVals)) {
-    uint64_t Bit;
-    if (!match(V, m_ConstantInt(Bit)) || !isPowerOf2_64(Bit) ||
-        (!AllowReordering && Log2_64(Bit) != Lane))
-      return false;
-    Bits |= Bit;
-  }
-  return static_cast<unsigned>(llvm::countr_one(Bits)) == TrueVals.size();
-}
-
 void BoUpSLP::buildTreeRec(ArrayRef<Value *> VLRef, unsigned Depth,
                            const EdgeInfo &UserTreeIdx,
                            unsigned InterleaveFactor) {
@@ -14105,7 +13946,8 @@ void BoUpSLP::buildTreeRec(ArrayRef<Value *> VLRef, unsigned Depth,
           !(isSelectOfBitsRoot(*TE) &&
             hasSelectOfBitsOperands(Operands[1], Operands[2],
                                     /*AllowReordering=*/true))) {
-        TE->SelectAlignment = alignSelectOperands(VL, Operands, *TTI, CostKind);
+        TE->SelectAlignment = alignSelectOperands(VL, Operands[0], Operands[1],
+                                                  Operands[2], *TTI, CostKind);
       } else if (!ReassocScalars.empty())
         RegisterReassocScalars(TE);
       else if (isa<BinaryOperator>(VL0) && isCommutative(VL0)) {
@@ -18071,29 +17913,6 @@ BoUpSLP::getGatherNodeCost(const TreeEntry *E, Type *ScalarTy,
   if (IsCheaper)
     Candidate.GatherChoices.try_emplace(E, std::move(Best));
   return Cost;
-}
-
-/// Return the vector whose elements appear in order across all lanes.
-static Value *getFullWidthExtractSource(ArrayRef<Value *> Lanes) {
-  auto *Ext = dyn_cast<ExtractElementInst>(Lanes.front());
-  if (!Ext)
-    return nullptr;
-  Value *Src = Ext->getVectorOperand();
-  auto *Ty = dyn_cast<FixedVectorType>(Src->getType());
-  if (!Ty || Ty->getNumElements() != Lanes.size() ||
-      any_of(enumerate(Lanes), [&](const auto &P) {
-        return !match(P.value(),
-                      m_ExtractElt(m_Specific(Src), m_SpecificInt(P.index())));
-      }))
-    return nullptr;
-  return Src;
-}
-
-static Value *lookThroughSelectInversion(Value *Cond, Constant *FlipMask) {
-  Value *Uniform;
-  if (match(Cond, m_Xor(m_Value(Uniform), m_Specific(FlipMask))))
-    return Uniform;
-  return nullptr;
 }
 
 std::pair<CmpInst::Predicate, InstructionCost>

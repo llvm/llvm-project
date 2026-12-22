@@ -14,6 +14,7 @@
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/Sequence.h"
 #include "llvm/ADT/SmallBitVector.h"
+#include "llvm/ADT/bit.h"
 #include "llvm/Analysis/IVDescriptors.h"
 #include "llvm/Analysis/LoopAccessAnalysis.h"
 #include "llvm/Analysis/LoopInfo.h"
@@ -26,6 +27,9 @@
 #include "llvm/IR/Intrinsics.h"
 #include "llvm/IR/PatternMatch.h"
 #include "llvm/IR/Type.h"
+#include "llvm/Support/MathExtras.h"
+
+#include <cstdint>
 
 using namespace llvm;
 using namespace llvm::PatternMatch;
@@ -172,6 +176,23 @@ BoolBitmask isBoolBitmaskRdx(
     NeedMask |= !(Known.Zero | L.Mask).isAllOnes();
   }
   return NeedMask ? BoolBitmask::NeedMask : BoolBitmask::NoMask;
+}
+
+bool hasSelectOfBitsOperands(ArrayRef<Value *> TrueVals,
+                             ArrayRef<Value *> FalseVals,
+                             bool AllowReordering) {
+  if (!TrueVals.front()->getType()->isIntegerTy() ||
+      !all_of(FalseVals, [](Value *V) { return match(V, m_ZeroInt()); }))
+    return false;
+  uint64_t Bits = 0;
+  for (auto [Lane, V] : enumerate(TrueVals)) {
+    uint64_t Bit;
+    if (!match(V, m_ConstantInt(Bit)) || !isPowerOf2_64(Bit) ||
+        (!AllowReordering && Log2_64(Bit) != Lane))
+      return false;
+    Bits |= Bit;
+  }
+  return static_cast<unsigned>(llvm::countr_one(Bits)) == TrueVals.size();
 }
 
 bool matchPackedFields(Value *V, unsigned MaxDepth,

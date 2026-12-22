@@ -15,6 +15,7 @@
 #include "llvm/ADT/Sequence.h"
 #include "llvm/ADT/SetVector.h"
 #include "llvm/ADT/SmallPtrSet.h"
+#include "llvm/ADT/SmallVectorExtras.h"
 #include "llvm/Analysis/AliasAnalysis.h"
 #include "llvm/Analysis/AssumptionCache.h"
 #include "llvm/Analysis/LoopInfo.h"
@@ -574,6 +575,21 @@ std::optional<unsigned> getExtractIndex(const Instruction *E) {
   if (EI->getNumIndices() != 1)
     return std::nullopt;
   return *EI->idx_begin();
+}
+
+Value *getFullWidthExtractSource(ArrayRef<Value *> Lanes) {
+  auto *Ext = dyn_cast<ExtractElementInst>(Lanes.front());
+  if (!Ext)
+    return nullptr;
+  Value *Src = Ext->getVectorOperand();
+  auto *Ty = dyn_cast<FixedVectorType>(Src->getType());
+  if (!Ty || Ty->getNumElements() != Lanes.size() ||
+      any_of(enumerate(Lanes), [&](const auto &P) {
+        return !match(P.value(),
+                      m_ExtractElt(m_Specific(Src), m_SpecificInt(P.index())));
+      }))
+    return nullptr;
+  return Src;
 }
 
 void inversePermutation(ArrayRef<unsigned> Indices,
@@ -1204,6 +1220,144 @@ SelectInst *getBlendedLoadSelect(ArrayRef<Value *> VL) {
   if (auto *GEP = dyn_cast<GetElementPtrInst>(Ptr))
     Ptr = GEP->getPointerOperand();
   return cast<SelectInst>(Ptr);
+}
+
+unsigned SelectOperandAlignment::getSelectOperandIndex(const SelectInst &SI,
+                                                       unsigned OpIdx) const {
+  if (OpIdx != 0 && InvertedConditions.contains(SI.getCondition()))
+    return 3 - OpIdx;
+  return OpIdx;
+}
+
+Constant *
+SelectOperandAlignment::getInversionMask(ArrayRef<Value *> Conditions) const {
+  return ConstantVector::get(
+      map_to_vector(Conditions, [&](Value *V) -> Constant * {
+        return ConstantInt::getBool(V->getContext(),
+                                    InvertedConditions.contains(V));
+      }));
+}
+
+/// Match select condition \p V as a direct comparison or a lane extracted from
+/// a vector comparison. Return {Cmp, IsInverted}, where IsInverted is true if
+/// a constant XOR mask flips the extracted lane. Cmp is null on failure.
+static std::pair<CmpInst *, bool> getSelectConditionCmp(Value *V) {
+  if (auto *Cmp = dyn_cast<CmpInst>(V))
+    return {Cmp, false};
+
+  Value *Mask;
+  uint64_t Lane;
+  if (!match(V, m_ExtractElt(m_Value(Mask), m_ConstantInt(Lane))))
+    return {nullptr, false};
+
+  // An earlier SLP tree may have used an XOR to restore the original scalar
+  // predicates before extracting lanes from its vector comparison.
+  Constant *FlipMask;
+  Value *Uniform;
+  if (match(Mask, m_Xor(m_Value(Uniform), m_Constant(FlipMask)))) {
+    auto *Ty = dyn_cast<FixedVectorType>(Mask->getType());
+    if (!Ty || Lane >= Ty->getNumElements())
+      return {nullptr, false};
+    auto *Bit =
+        dyn_cast_or_null<ConstantInt>(FlipMask->getAggregateElement(Lane));
+    if (!Bit || !Bit->getType()->isIntegerTy(1))
+      return {nullptr, false};
+    return {dyn_cast<CmpInst>(Uniform), Bit->isOne()};
+  }
+
+  return {dyn_cast<CmpInst>(Mask), false};
+}
+
+/// Check whether the mask is available as a vector and both select arms
+/// are already packed in a common lane order. Swapping arms would mix two
+/// source vectors in each arm, even when only the mask needs a shuffle.
+static bool hasPackedSelectOperands(ArrayRef<ArrayRef<Value *>> Operands) {
+  Value *Sources[3];
+  for (auto [Column, Src] : zip_equal(Operands, Sources)) {
+    auto *Ext = dyn_cast<ExtractElementInst>(Column.front());
+    if (!Ext || Ext->getVectorOperandType()->getElementCount() !=
+                    ElementCount::getFixed(Column.size()))
+      return false;
+    Src = Ext->getVectorOperand();
+  }
+  for (auto [Cond, T, F] : zip_equal(Operands[0], Operands[1], Operands[2])) {
+    uint64_t Idx;
+    if (!match(Cond, m_ExtractElt(m_Specific(Sources[0]), m_Value())) ||
+        !match(T, m_ExtractElt(m_Specific(Sources[1]), m_ConstantInt(Idx))) ||
+        !match(F, m_ExtractElt(m_Specific(Sources[2]), m_SpecificInt(Idx))))
+      return false;
+  }
+  return true;
+}
+
+std::unique_ptr<SelectOperandAlignment>
+alignSelectOperands(ArrayRef<Value *> VL, ArrayRef<Value *> Conditions,
+                    MutableArrayRef<Value *> TrueVals,
+                    MutableArrayRef<Value *> FalseVals,
+                    const TargetTransformInfo &TTI,
+                    TargetTransformInfo::TargetCostKind CostKind) {
+  if (!all_of(VL, IsaPred<SelectInst>))
+    return nullptr;
+
+  auto *FirstLaneCmp = getSelectConditionCmp(Conditions.front()).first;
+  if (!FirstLaneCmp || !Conditions.front()->getType()->isIntegerTy(1) ||
+      VL.front()->getType()->isVectorTy())
+    return nullptr;
+
+  CmpInst::Predicate NormP = FirstLaneCmp->getNormalizedPredicate();
+  CmpInst::Predicate SwappedPred = CmpInst::getSwappedPredicate(NormP);
+  CmpInst::Predicate InversePred = CmpInst::getInversePredicate(NormP);
+  CmpInst::Predicate SwappedInverse = CmpInst::getSwappedPredicate(InversePred);
+  SmallBitVector InvertLane(VL.size());
+  for (auto [I, Cond] : enumerate(Conditions)) {
+    auto [Cmp, IsInverted] = getSelectConditionCmp(Cond);
+    if (!Cmp || Cmp->getParent() != FirstLaneCmp->getParent() ||
+        Cmp->getOperand(0)->getType()->getScalarType() !=
+            FirstLaneCmp->getOperand(0)->getType()->getScalarType())
+      return nullptr;
+    CmpInst::Predicate Pred =
+        IsInverted ? Cmp->getInversePredicate() : Cmp->getPredicate();
+    if (Pred == NormP || Pred == SwappedPred)
+      continue;
+    if (Pred != InversePred && Pred != SwappedInverse)
+      return nullptr;
+    InvertLane.set(I);
+  }
+  if (InvertLane.none() || InvertLane.all() ||
+      canConvertToMinOrMaxIntrinsic(VL).first != Intrinsic::not_intrinsic ||
+      hasPackedSelectOperands({Conditions, TrueVals, FalseVals}))
+    return nullptr;
+
+  // As with poor-throughput call seeding, a vector library routine can take
+  // its slow path on inputs discarded by the selects. Cheap native intrinsics
+  // do not need this safeguard.
+  for (ArrayRef<Value *> Arm : {TrueVals, FalseVals})
+    for (CallInst *CI : make_isa_range<CallInst>(Arm))
+      if (isCallUsedOnlyAsSelectArm(*CI) &&
+          TTI.getInstructionCost(CI, CostKind) >= TTI::TCC_Expensive)
+        return nullptr;
+
+  auto Alignment = std::make_unique<SelectOperandAlignment>();
+  for (unsigned I : InvertLane.set_bits()) {
+    std::swap(TrueVals[I], FalseVals[I]);
+    Alignment->InvertedConditions.insert(Conditions[I]);
+  }
+  return Alignment;
+}
+
+Value *lookThroughSelectInversion(Value *Cond, Constant *FlipMask) {
+  Value *Uniform;
+  if (match(Cond, m_Xor(m_Value(Uniform), m_Specific(FlipMask))))
+    return Uniform;
+  return nullptr;
+}
+
+bool isCallUsedOnlyAsSelectArm(const CallInst &CI) {
+  return !CI.use_empty() && !CI.hasNUsesOrMore(UsesLimit) &&
+         all_of(CI.users(), [&](const User *U) {
+           const auto *SI = dyn_cast<SelectInst>(U);
+           return SI && SI->getCondition() != &CI;
+         });
 }
 
 Type *getCommonGEPIndexType(ArrayRef<Value *> VL, Instruction *VL0,
