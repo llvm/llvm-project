@@ -896,6 +896,28 @@ class SPIRVLegalizePointerCastImpl {
                          CastedOperand, Alignment);
           continue;
         }
+        if (Intrin->getIntrinsicID() == Intrinsic::spv_cmpxchg) {
+          B.SetInsertPoint(Intrin);
+          Type *AccessTy = Intrin->getArgOperand(1)->getType();
+          Value *AtomicPtr = OriginalOperand;
+          if (shouldReinterpretByteWise(B, AccessTy, OriginalOperand)) {
+            auto *ResourcePtr = getResourceGetPointer(OriginalOperand);
+            if (!ResourcePtr)
+              llvm_unreachable("Atomic byte layout pointer must come from "
+                               "resource.getpointer.");
+            AtomicPtr = B.Insert(ResourcePtr->clone());
+            GR->buildAssignPtr(B, AccessTy, AtomicPtr);
+          } else {
+            auto ResultOpt = getPointerToFirstCompatibleType(
+                B, OriginalOperand, Intrin->getArgOperand(0)->getType(),
+                AccessTy, false);
+            if (!ResultOpt || ResultOpt->second != AccessTy)
+              llvm_unreachable("Failed to legalize atomic pointer.");
+            AtomicPtr = ResultOpt->first;
+          }
+          Intrin->setArgOperand(0, AtomicPtr);
+          continue;
+        }
       }
 
       llvm_unreachable("Unsupported ptrcast user. Please fix.");

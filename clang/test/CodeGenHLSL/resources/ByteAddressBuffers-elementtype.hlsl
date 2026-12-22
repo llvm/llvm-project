@@ -6,7 +6,10 @@
 // CHECK: %"class.hlsl::ByteAddressBuffer" = type {
 // CHECK-SAME: target("spirv.VulkanBuffer", [0 x i8], 12, 0) }
 // CHECK: %"class.hlsl::RWByteAddressBuffer" = type {
-// CHECK-SAME: target("spirv.VulkanBuffer", [0 x i8], 12, 1) }
+// CHECK-SAME: target("spirv.VulkanBuffer", [0 x i8], 12, 1),
+// CHECK-SAME: target("spirv.VulkanBuffer", [0 x i32], 12, 1),
+// CHECK-SAME: target("spirv.VulkanBuffer", [0 x i64], 12, 1),
+// CHECK-SAME: target("spirv.VulkanBuffer", [0 x float], 12, 1) }
 // CHECK: %"class.hlsl::StructuredBuffer" = type {
 // CHECK-SAME: target("spirv.VulkanBuffer", [0 x i8], 12, 0) }
 // CHECK: %"class.hlsl::StructuredBuffer.0" = type {

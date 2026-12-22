@@ -1334,12 +1334,29 @@ Register SPIRVGlobalRegistry::getOrCreateGlobalVariableWithBinding(
   Register VarReg =
       MIRBuilder.getMRI()->createVirtualRegister(&SPIRV::iIDRegClass);
 
-  buildGlobalVariable(VarReg, VarType, Name, nullptr,
+  const Module *M = MIRBuilder.getMF().getFunction().getParent();
+  auto &Names = BoundResourceNames[M][Name];
+  const Type *VarIRType = getTypeForSPIRVType(VarType);
+  auto It = llvm::find_if(Names, [VarIRType](const auto &Entry) {
+    return Entry.first == VarIRType;
+  });
+  std::string VarName;
+  if (It != Names.end())
+    VarName = It->second;
+  else {
+    VarName = Names.empty()
+                  ? Name.str()
+                  : (Twine(Name) + ".view" + Twine(Names.size())).str();
+    Names.emplace_back(VarIRType, VarName);
+  }
+  buildGlobalVariable(VarReg, VarType, VarName, nullptr,
                       getPointerStorageClass(VarType), nullptr, false,
                       std::nullopt, MIRBuilder, false);
 
   buildOpDecorate(VarReg, MIRBuilder, SPIRV::Decoration::DescriptorSet, {Set});
   buildOpDecorate(VarReg, MIRBuilder, SPIRV::Decoration::Binding, {Binding});
+  if (getPointerStorageClass(VarType) == SPIRV::StorageClass::StorageBuffer)
+    buildOpDecorate(VarReg, MIRBuilder, SPIRV::Decoration::Aliased, {});
   return VarReg;
 }
 

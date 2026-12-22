@@ -274,6 +274,7 @@ public:
   template <typename TLHS, typename TRHS>
   BuiltinTypeMethodBuilder &assign(TLHS LHS, TRHS RHS);
   template <typename T> BuiltinTypeMethodBuilder &dereference(T Ptr);
+  Expr *byteOffsetToIndex(unsigned ByteStride);
   template <typename V, typename S>
   BuiltinTypeMethodBuilder &concat(V Vec, S Scalar, QualType ResultTy);
 
@@ -806,6 +807,14 @@ BuiltinTypeMethodBuilder &BuiltinTypeMethodBuilder::dereference(T Ptr) {
   return *this;
 }
 
+Expr *BuiltinTypeMethodBuilder::byteOffsetToIndex(unsigned ByteStride) {
+  Expr *Offset = convertPlaceholder(PlaceHolder::_0);
+  Expr *Stride = DeclBuilder.getConstantUnsignedIntExpr(ByteStride);
+  return BinaryOperator::Create(getASTContext(), Offset, Stride, BO_Div,
+                                Offset->getType(), VK_PRValue, OK_Ordinary,
+                                SourceLocation(), FPOptionsOverride());
+}
+
 template <typename T>
 BuiltinTypeMethodBuilder &
 BuiltinTypeMethodBuilder::accessHandleFieldOnResource(T ResourceRecord) {
@@ -1100,6 +1109,19 @@ BuiltinTypeDeclBuilder::addBufferHandles(ResourceClass RC, bool IsROV,
   return *this;
 }
 
+BuiltinTypeDeclBuilder &
+BuiltinTypeDeclBuilder::addByteAddressBufferViews(ResourceClass RC,
+                                                  bool IsROV) {
+  ASTContext &AST = SemaRef.getASTContext();
+  for (auto [Name, Ty] : {std::pair{"__handle32", AST.UnsignedIntTy},
+                          std::pair{"__handle64", AST.UnsignedLongTy},
+                          std::pair{"__handleFloat", AST.FloatTy}})
+    addResourceMember(Name, RC, ResourceDimension::Unknown, IsROV,
+                      /*RawBuffer=*/true, /*IsCounter=*/false,
+                      /*IsArray=*/false, Ty, nullptr, AS_private);
+  return *this;
+}
+
 BuiltinTypeDeclBuilder &BuiltinTypeDeclBuilder::addTextureHandle(
     ResourceClass RC, bool IsROV, bool IsArray, ResourceDimension RD,
     Expr *SampleCountExpr, AccessSpecifier Access) {
@@ -1229,12 +1251,16 @@ BuiltinTypeDeclBuilder::addDefaultHandleConstructor(AccessSpecifier Access) {
 
   using PH = BuiltinTypeMethodBuilder::PlaceHolder;
   QualType HandleType = getResourceHandleField()->getType();
-  return BuiltinTypeMethodBuilder(*this, "", SemaRef.getASTContext().VoidTy,
-                                  false, true)
-      .callBuiltin("__builtin_hlsl_resource_uninitializedhandle", HandleType,
-                   PH::Handle)
-      .assign(PH::Handle, PH::LastStmt)
-      .finalize(Access);
+  BuiltinTypeMethodBuilder MB(*this, "", SemaRef.getASTContext().VoidTy, false,
+                              true);
+  MB.callBuiltin("__builtin_hlsl_resource_uninitializedhandle", HandleType,
+                 PH::Handle)
+      .assign(PH::Handle, PH::LastStmt);
+  for (FieldDecl *Field : getByteAddressBufferViewFields())
+    MB.callBuiltin("__builtin_hlsl_resource_uninitializedhandle",
+                   Field->getType(), MB.createMemberExpr(PH::This, Field))
+        .setFieldOnResource(PH::This, PH::LastStmt, Field);
+  return MB.finalize(Access);
 }
 
 // Adds constructor that takes hlsl::__detail::heap_resource_info:
@@ -1272,6 +1298,12 @@ BuiltinTypeDeclBuilder::addHeapResourceInfoConstructor(bool HasCounter) {
                    CounterHandleType, PH::Handle)
         .assign(PH::CounterHandle, PH::LastStmt);
   }
+
+  for (FieldDecl *Field : getByteAddressBufferViewFields())
+    MB.callBuiltin("__builtin_hlsl_resource_handlefromheap", Field->getType(),
+                   MB.createMemberExpr(PH::This, Field),
+                   MB.createMemberExpr(PH::_0, IndexField))
+        .setFieldOnResource(PH::This, PH::LastStmt, Field);
 
   return MB.finalize();
 }
@@ -1340,9 +1372,9 @@ BuiltinTypeDeclBuilder &BuiltinTypeDeclBuilder::addCreateFromBinding() {
   QualType RecordType = AST.getTypeDeclType(cast<TypeDecl>(Record));
   BuiltinTypeMethodBuilder::LocalVar TmpVar("tmp", RecordType);
 
-  return BuiltinTypeMethodBuilder(*this, "__createFromBinding", RecordType,
-                                  false, false, SC_Static)
-      .addParam("registerNo", AST.UnsignedIntTy)
+  BuiltinTypeMethodBuilder MB(*this, "__createFromBinding", RecordType, false,
+                              false, SC_Static);
+  MB.addParam("registerNo", AST.UnsignedIntTy)
       .addParam("spaceNo", AST.UnsignedIntTy)
       .addParam("range", AST.IntTy)
       .addParam("index", AST.UnsignedIntTy)
@@ -1351,9 +1383,14 @@ BuiltinTypeDeclBuilder &BuiltinTypeDeclBuilder::addCreateFromBinding() {
       .accessHandleFieldOnResource(TmpVar)
       .callBuiltin("__builtin_hlsl_resource_handlefrombinding", HandleType,
                    PH::LastStmt, PH::_0, PH::_1, PH::_2, PH::_3, PH::_4)
-      .setHandleFieldOnResource(TmpVar, PH::LastStmt)
-      .returnValue(TmpVar)
-      .finalize();
+      .setHandleFieldOnResource(TmpVar, PH::LastStmt);
+  for (FieldDecl *Field : getByteAddressBufferViewFields())
+    MB.accessFieldOnResource(TmpVar, Field)
+        .callBuiltin("__builtin_hlsl_resource_handlefrombinding",
+                     Field->getType(), PH::LastStmt, PH::_0, PH::_1, PH::_2,
+                     PH::_3, PH::_4)
+        .setFieldOnResource(TmpVar, PH::LastStmt, Field);
+  return MB.returnValue(TmpVar).finalize();
 }
 
 // Adds static method that initializes resource from binding:
@@ -1377,9 +1414,9 @@ BuiltinTypeDeclBuilder &BuiltinTypeDeclBuilder::addCreateFromImplicitBinding() {
   QualType RecordType = AST.getTypeDeclType(cast<TypeDecl>(Record));
   BuiltinTypeMethodBuilder::LocalVar TmpVar("tmp", RecordType);
 
-  return BuiltinTypeMethodBuilder(*this, "__createFromImplicitBinding",
-                                  RecordType, false, false, SC_Static)
-      .addParam("orderId", AST.UnsignedIntTy)
+  BuiltinTypeMethodBuilder MB(*this, "__createFromImplicitBinding", RecordType,
+                              false, false, SC_Static);
+  MB.addParam("orderId", AST.UnsignedIntTy)
       .addParam("spaceNo", AST.UnsignedIntTy)
       .addParam("range", AST.IntTy)
       .addParam("index", AST.UnsignedIntTy)
@@ -1389,9 +1426,14 @@ BuiltinTypeDeclBuilder &BuiltinTypeDeclBuilder::addCreateFromImplicitBinding() {
       .callBuiltin("__builtin_hlsl_resource_handlefromimplicitbinding",
                    HandleType, PH::LastStmt, PH::_0, PH::_1, PH::_2, PH::_3,
                    PH::_4)
-      .setHandleFieldOnResource(TmpVar, PH::LastStmt)
-      .returnValue(TmpVar)
-      .finalize();
+      .setHandleFieldOnResource(TmpVar, PH::LastStmt);
+  for (FieldDecl *Field : getByteAddressBufferViewFields())
+    MB.accessFieldOnResource(TmpVar, Field)
+        .callBuiltin("__builtin_hlsl_resource_handlefromimplicitbinding",
+                     Field->getType(), PH::LastStmt, PH::_0, PH::_1, PH::_2,
+                     PH::_3, PH::_4)
+        .setFieldOnResource(TmpVar, PH::LastStmt, Field);
+  return MB.returnValue(TmpVar).finalize();
 }
 
 // Adds static method that initializes resource from binding:
@@ -2559,6 +2601,24 @@ FieldDecl *BuiltinTypeDeclBuilder::getResourceCounterHandleField() const {
   return I->second;
 }
 
+SmallVector<FieldDecl *>
+BuiltinTypeDeclBuilder::getByteAddressBufferViewFields() const {
+  SmallVector<FieldDecl *> Result;
+  for (StringRef Name : {"__handle32", "__handle64", "__handleFloat"})
+    if (FieldDecl *Field = Fields.lookup(Name))
+      Result.push_back(Field);
+  return Result;
+}
+
+FieldDecl *
+BuiltinTypeDeclBuilder::getByteAddressBufferViewField(QualType ValueTy) const {
+  ASTContext &AST = SemaRef.getASTContext();
+  StringRef Name = ValueTy->isFloatingType()        ? "__handleFloat"
+                   : AST.getTypeSize(ValueTy) == 64 ? "__handle64"
+                                                    : "__handle32";
+  return Fields.lookup(Name);
+}
+
 QualType BuiltinTypeDeclBuilder::getFirstTemplateTypeParam() {
   assert(Template && "record it not a template");
   if (const auto *TTD = dyn_cast<TemplateTypeParmDecl>(
@@ -2807,8 +2867,13 @@ BuiltinTypeDeclBuilder::addByteAddressBufferInterlockedMethod(
     if (WithOriginalValue)
       MMB.addParam("OriginalValue", ValueTy,
                    HLSLParamModifierAttr::Keyword_out);
+    FieldDecl *View = getByteAddressBufferViewField(ValueTy);
+    Expr *Handle = View ? MMB.createMemberExpr(PH::This, View)
+                        : MMB.getResourceHandleExpr();
+    Expr *Index = View ? MMB.byteOffsetToIndex(AST.getTypeSize(ValueTy) / 8)
+                       : MMB.convertPlaceholder(PH::_0);
     MMB.callBuiltin("__builtin_hlsl_resource_getpointer_typed", ElemPtrTy,
-                    PH::Handle, PH::_0, ValueTy)
+                    Handle, Index, ValueTy)
         .dereference(PH::LastStmt);
     if (WithOriginalValue)
       MMB.callBuiltin(BuiltinName, AST.VoidTy, PH::LastStmt, PH::_1, PH::_2);
@@ -2841,8 +2906,15 @@ BuiltinTypeDeclBuilder::addByteAddressBufferInterlockedCompareMethod(
       .addParam("Value", ValueTy);
   if (WithOriginalValue)
     MMB.addParam("OriginalValue", ValueTy, HLSLParamModifierAttr::Keyword_out);
-  MMB.callBuiltin("__builtin_hlsl_resource_getpointer_typed", ElemPtrTy,
-                  PH::Handle, PH::_0, ValueTy)
+  FieldDecl *View = ValueTy->isFloatingType()
+                        ? Fields.lookup("__handle32")
+                        : getByteAddressBufferViewField(ValueTy);
+  Expr *Handle =
+      View ? MMB.createMemberExpr(PH::This, View) : MMB.getResourceHandleExpr();
+  Expr *Index = View ? MMB.byteOffsetToIndex(AST.getTypeSize(ValueTy) / 8)
+                     : MMB.convertPlaceholder(PH::_0);
+  MMB.callBuiltin("__builtin_hlsl_resource_getpointer_typed", ElemPtrTy, Handle,
+                  Index, ValueTy)
       .dereference(PH::LastStmt);
   if (WithOriginalValue)
     MMB.callBuiltin(BuiltinName, AST.VoidTy, PH::LastStmt, PH::_1, PH::_2,
