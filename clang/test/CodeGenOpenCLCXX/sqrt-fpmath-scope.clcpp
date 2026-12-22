@@ -1,0 +1,23 @@
+// RUN: %clang_cc1 -disable-llvm-passes -triple spir -finclude-default-header -emit-llvm -o - %s | FileCheck %s
+
+// Test that sqrt in a namespace or class does not get !fpmath.
+
+namespace ns {
+float sqrt(float);
+}
+
+struct S {
+  static float4 sqrt(float4);
+};
+
+// CHECK-LABEL: define {{.*}}sqrt_scopes
+// CHECK: call{{.*}} float @_ZN2ns4sqrtEf({{[^!]*$}}
+// CHECK: call{{.*}} <4 x float> @_ZN{{.*}}1S4sqrtEDv4_f({{[^!]*$}}
+// CHECK: call{{.*}} float @_Z4sqrtf(float noundef %{{.*}}) #{{[0-9]+}}, !fpmath ![[SQRT:[0-9]+]]{{$}}
+float sqrt_scopes(float x, float4 v) {
+  float r = ns::sqrt(x);
+  r += S::sqrt(v).x;
+  return r + sqrt(x);
+}
+
+// CHECK: ![[SQRT]] = !{float 3.000000e+00}

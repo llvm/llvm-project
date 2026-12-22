@@ -60,4 +60,14 @@ __device__ double test_builtin_elementwise_f64(double a) {
   return __builtin_elementwise_sqrt(a);
 }
 
+__device__ float sqrt(float);
+
+// Direct call to sqrt.
+// COMMON-LABEL: @_Z8sqrtcallf
+// NCRDIV: call{{.*}} float @_Z4sqrtf(float noundef %{{.+}}) #{{[0-9]+}}, !fpmath !{{[0-9]+$}}
+// CRDIV: call{{.*}} float @_Z4sqrtf(float noundef %{{.+}}) #{{[0-9]+}}{{$}}
+__device__ float sqrtcall(float a) {
+  return sqrt(a);
+}
+
 // NCRSQRT: ![[MD]] = !{float 2.500000e+00}
