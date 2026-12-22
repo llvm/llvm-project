@@ -842,7 +842,7 @@ static Value *findBasePointer(Value *I, DefiningValueMapTy &Cache,
   };
 #endif
 
-  auto visitBDVOperands = [](Value *BDV, std::function<void (Value*)> F) {
+  auto visitBDVInputs = [](Value *BDV, std::function<void(Value *)> F) {
     if (PHINode *PN = dyn_cast<PHINode>(BDV)) {
       for (Value *InVal : PN->incoming_values())
         F(InVal);
@@ -863,7 +863,6 @@ static Value *findBasePointer(Value *I, DefiningValueMapTy &Cache,
       llvm_unreachable("unexpected BDV type");
     }
   };
-
 
   // Recursively fill in all base defining values reachable from the initial
   // one for which we don't already know a definite base value for
@@ -890,7 +889,7 @@ static Value *findBasePointer(Value *I, DefiningValueMapTy &Cache,
           Worklist.push_back(Base);
       };
 
-      visitBDVOperands(Current, visitIncomingValue);
+      visitBDVInputs(Current, visitIncomingValue);
     }
   }
 
@@ -926,9 +925,8 @@ static Value *findBasePointer(Value *I, DefiningValueMapTy &Cache,
       };
 
       bool CanPrune = true;
-      visitBDVOperands(BDV, [&](Value *Op) {
-        CanPrune = CanPrune && canPruneInput(Op);
-      });
+      visitBDVInputs(
+          BDV, [&](Value *Op) { CanPrune = CanPrune && canPruneInput(Op); });
       if (CanPrune)
         ToRemove.push_back(BDV);
     }
@@ -1011,7 +1009,7 @@ static Value *findBasePointer(Value *I, DefiningValueMapTy &Cache,
                  "why did it get added?");
 
       BDVState NewState(BDV);
-      visitBDVOperands(BDV, [&](Value *Op) {
+      visitBDVInputs(BDV, [&](Value *Op) {
         Value *BDV = findBaseOrBDV(Op, Cache, KnownBases);
         auto OpState = GetStateForBDV(BDV, Op);
         NewState.meet(OpState);
