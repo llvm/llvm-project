@@ -25,7 +25,7 @@
 #include "clang/StaticAnalyzer/Core/CheckerManager.h"
 #include "clang/StaticAnalyzer/Core/PathSensitive/CallDescription.h"
 #include "clang/StaticAnalyzer/Core/PathSensitive/CheckerContext.h"
-#include "clang/StaticAnalyzer/Core/PathSensitive/InvalidationRequest.h"
+#include "clang/StaticAnalyzer/Core/PathSensitive/MemoryEffects.h"
 #include "clang/StaticAnalyzer/Core/PathSensitive/ProgramState.h"
 #include "clang/StaticAnalyzer/Core/PathSensitive/SVals.h"
 #include "llvm/ADT/STLExtras.h"
@@ -259,8 +259,7 @@ ProgramStateRef setErrnoStdMustBeChecked(ProgramStateRef State,
   const MemRegion *ErrnoR = State->get<ErrnoRegion>();
   if (!ErrnoR)
     return State;
-  State =
-      InvalidationRequest(C.getStackFrame()).invalidate(ErrnoR).apply(State);
+  State = MemoryEffects(C.getStackFrame()).overwrites(ErrnoR).apply(State);
   if (!State)
     return nullptr;
   return setErrnoState(State, MustBeChecked);
