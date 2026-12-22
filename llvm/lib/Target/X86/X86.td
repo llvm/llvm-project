@@ -366,6 +366,10 @@ def FeatureAVX10_V2_AUX : SubtargetFeature<"avx10v2aux", "HasAVX10_V2_AUX", "tru
 def FeatureAVX10_3 : SubtargetFeature<"avx10.3", "HasAVX10_3", "true",
                                       "Support AVX10.3 instructions",
                                       [FeatureAVX10_2, FeatureAVX10_V2_AUX]>;
+def FeatureAVX10VPMLDSABFLYDQ
+    : SubtargetFeature<"avx10vpmldsabflydq", "HasAVX10VPMLDSABFLYDQ", "true",
+                       "Support AVX10 VPMLDSABFLYDQ instructions",
+                       [FeatureAVX10_1]>;
 // AMX-TILE is not implied. ACE configures tile palette 2, which supports only
 // LDTILECFG, STTILECFG, TILEZERO and TILERELEASE; those are predicated on
 // HasAMXTILE_Or_ACEV1. A target with both palettes needs -mamx-tile as well.

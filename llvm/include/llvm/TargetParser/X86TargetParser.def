@@ -269,6 +269,7 @@ X86_FEATURE       (JMPABS,             "jmpabs")
 X86_FEATURE       (ACEV1,              "acev1")
 X86_FEATURE       (ACE_OP_FP16,        "aceopfp16")
 X86_FEATURE       (ACE_OP_FP32,        "aceopfp32")
+X86_FEATURE       (AVX10VPMLDSABFLYDQ, "avx10vpmldsabflydq")
 
 // These features aren't really CPU features, but the frontend can set them.
 X86_FEATURE       (RETPOLINE_EXTERNAL_THUNK,    "retpoline-external-thunk")

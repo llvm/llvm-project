@@ -674,6 +674,7 @@ constexpr FeatureBitset ImpliedFeaturesAVX10_2 = FeatureAVX10_1;
 constexpr FeatureBitset ImpliedFeaturesAVX10_V2_AUX = FeatureAVX10_1;
 constexpr FeatureBitset ImpliedFeaturesAVX10_3 =
     FeatureAVX10_2 | FeatureAVX10_V2_AUX;
+constexpr FeatureBitset ImpliedFeaturesAVX10VPMLDSABFLYDQ = FeatureAVX10_1;
 
 // APX Features
 constexpr FeatureBitset ImpliedFeaturesEGPR = {};

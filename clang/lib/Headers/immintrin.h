@@ -512,6 +512,8 @@ _storebe_i64(void * __P, long long __D) {
 
 #include <avx10_3intrin.h>
 
+#include <avx10vpmldsabflydqintrin.h>
+
 #include <sm4evexintrin.h>
 
 #include <enqcmdintrin.h>
