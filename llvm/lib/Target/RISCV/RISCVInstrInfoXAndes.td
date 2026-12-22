@@ -862,7 +862,7 @@ let Predicates = [HasVendorXAndesPerf] in {
 let Predicates = [HasVendorXAndesBFHCvt] in {
   def : Pat<(fpextend (bf16 FPR16:$rs)),
             (NDS_FCVT_S_BF16 (bf16 FPR16:$rs))>;
-  def : Pat<(bf16 (fpround FPR32:$rs)),
+  def : Pat<(bf16 (any_fpround FPR32:$rs)),
             (NDS_FCVT_BF16_S FPR32:$rs)>;
 
   let isCodeGenOnly = 1 in {
