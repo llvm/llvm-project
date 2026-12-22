@@ -616,8 +616,7 @@ body: |
     S_ENDPGM 0
 ...
 ---
-# Split-spill component stores: the first store's implicit super-register
-# def is liveness bookkeeping and must not break the clause.
+# The first spill store's implicit def must not break the clause.
 name: no_break_clause_split_spill_scratch_store
 tracksRegLiveness: false
 body: |
