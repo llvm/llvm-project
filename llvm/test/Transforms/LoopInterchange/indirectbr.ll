@@ -221,6 +221,82 @@ exit:
   ret void
 }
 
+; The outer loop preheader has two predecessors, and one of them ends with an
+; indirectbr instruction. In that case a new preheader is inserted for the
+; outer loop and the indirectbr instruction is not redirected, so we can
+; interchange the loops.
+;
+define void @outer_ph_two_preds_indirectbr(i1 %c, ptr %A) {
+; CHECK-LABEL: define void @outer_ph_two_preds_indirectbr(
+; CHECK-SAME: i1 [[C:%.*]], ptr [[A:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    br i1 [[C]], label %[[ENTRY_0:.*]], label %[[ENTRY_1:.*]]
+; CHECK:       [[ENTRY_0]]:
+; CHECK-NEXT:    br label %[[OUTER_PH:.*]]
+; CHECK:       [[ENTRY_1]]:
+; CHECK-NEXT:    indirectbr ptr blockaddress(@outer_ph_two_preds_indirectbr, %[[OUTER_PH]]), [label %[[OUTER_PH]]]
+; CHECK:       [[OUTER_PH]]:
+; CHECK-NEXT:    br label %[[INNER_PREHEADER:.*]]
+; CHECK:       [[OUTER_HEADER_PREHEADER:.*]]:
+; CHECK-NEXT:    br label %[[OUTER_HEADER:.*]]
+; CHECK:       [[OUTER_HEADER]]:
+; CHECK-NEXT:    [[I:%.*]] = phi i64 [ [[I_INC:%.*]], %[[OUTER_LATCH:.*]] ], [ 0, %[[OUTER_HEADER_PREHEADER]] ]
+; CHECK-NEXT:    br label %[[INNER_SPLIT1:.*]]
+; CHECK:       [[INNER_PREHEADER]]:
+; CHECK-NEXT:    br label %[[INNER:.*]]
+; CHECK:       [[INNER]]:
+; CHECK-NEXT:    [[J:%.*]] = phi i64 [ [[TMP0:%.*]], %[[INNER_SPLIT:.*]] ], [ 0, %[[INNER_PREHEADER]] ]
+; CHECK-NEXT:    br label %[[OUTER_HEADER_PREHEADER]]
+; CHECK:       [[INNER_SPLIT1]]:
+; CHECK-NEXT:    [[GEP:%.*]] = getelementptr inbounds [4 x i8], ptr [[A]], i64 [[J]], i64 [[I]]
+; CHECK-NEXT:    store i8 0, ptr [[GEP]], align 1
+; CHECK-NEXT:    [[J_INC:%.*]] = add i64 [[J]], 1
+; CHECK-NEXT:    [[EC_J:%.*]] = icmp eq i64 [[J_INC]], 4
+; CHECK-NEXT:    br label %[[OUTER_LATCH]]
+; CHECK:       [[INNER_SPLIT]]:
+; CHECK-NEXT:    [[TMP0]] = add i64 [[J]], 1
+; CHECK-NEXT:    [[TMP1:%.*]] = icmp eq i64 [[TMP0]], 4
+; CHECK-NEXT:    br i1 [[TMP1]], label %[[EXIT:.*]], label %[[INNER]]
+; CHECK:       [[OUTER_LATCH]]:
+; CHECK-NEXT:    [[I_INC]] = add i64 [[I]], 1
+; CHECK-NEXT:    [[EC_I:%.*]] = icmp eq i64 [[I_INC]], 4
+; CHECK-NEXT:    br i1 [[EC_I]], label %[[INNER_SPLIT]], label %[[OUTER_HEADER]]
+; CHECK:       [[EXIT]]:
+; CHECK-NEXT:    ret void
+;
+entry:
+  br i1 %c, label %entry.0, label %entry.1
+
+entry.0:
+  br label %outer.ph
+
+entry.1:
+  indirectbr ptr blockaddress(@outer_ph_two_preds_indirectbr, %outer.ph), [ label %outer.ph ]
+
+outer.ph:
+  br label %outer.header
+
+outer.header:
+  %i = phi i64 [ 0, %outer.ph ], [ %i.inc, %outer.latch ]
+  br label %inner
+
+inner:
+  %j = phi i64 [ 0, %outer.header ], [ %j.inc, %inner ]
+  %gep = getelementptr inbounds [4 x i8], ptr %A, i64 %j, i64 %i
+  store i8 0, ptr %gep
+  %j.inc = add i64 %j, 1
+  %ec.j = icmp eq i64 %j.inc, 4
+  br i1 %ec.j, label %outer.latch, label %inner
+
+outer.latch:
+  %i.inc = add i64 %i, 1
+  %ec.i = icmp eq i64 %i.inc, 4
+  br i1 %ec.i, label %exit, label %outer.header
+
+exit:
+  ret void
+}
+
 ; The outer loop header ends with an indirectbr instruction to the inner loop
 ; preheader. Interchanging the loops would redirect it to another block, but
 ; the address it jumps to cannot be updated, so we cannot interchange the
