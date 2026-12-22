@@ -199,12 +199,12 @@ body:             |
     ; GCN-LABEL: name: highest_reg_shift_amt_v7_bundle
     ; GCN: $vgpr7 = IMPLICIT_DEF
     ; GCN-NEXT: $vgpr2_vgpr3 = IMPLICIT_DEF
-    ; GCN-NEXT: BUNDLE implicit-def $vgpr2_vgpr3, implicit-def $vgpr7 {
+    ; GCN-NEXT: BUNDLE implicit-def $vgpr2_vgpr3, implicit-def $vgpr7, implicit-def $vgpr0 {
     ; GCN-NEXT:   S_WAITCNT .Vmcnt_0_Expcnt_0_Lgkmcnt_0
     ; GCN-NEXT:   $vgpr0, $vgpr7 = V_SWAP_B32 undef $vgpr7, undef $vgpr0, implicit $exec
     ; GCN-NEXT:   renamable $vgpr2_vgpr3 = V_LSHRREV_B64_e64 undef $vgpr0, killed $vgpr2_vgpr3, implicit $exec
+    ; GCN-NEXT:   $vgpr7, $vgpr0 = V_SWAP_B32 internal $vgpr0, internal $vgpr7, implicit $exec
     ; GCN-NEXT: }
-    ; GCN-NEXT: $vgpr7, $vgpr0 = V_SWAP_B32 $vgpr0, $vgpr7, implicit $exec
     $vgpr7 = IMPLICIT_DEF
     $vgpr2_vgpr3 = IMPLICIT_DEF
     BUNDLE implicit-def $vgpr2_vgpr3, implicit-def $vgpr7 {
@@ -221,7 +221,7 @@ body:             |
     ; GCN: $vgpr1 = IMPLICIT_DEF
     ; GCN-NEXT: $vgpr7 = IMPLICIT_DEF
     ; GCN-NEXT: $vgpr6_vgpr7 = IMPLICIT_DEF
-    ; GCN-NEXT: BUNDLE internal $vgpr7, implicit-def $vgpr1, implicit-def $vgpr6_vgpr7 {
+    ; GCN-NEXT: BUNDLE internal $vgpr7, implicit-def $vgpr1, implicit-def $vgpr6_vgpr7, implicit-def $vgpr0 {
     ; GCN-NEXT:   $vgpr1 = IMPLICIT_DEF
     ; GCN-NEXT:   $vgpr7 = IMPLICIT_DEF
     ; GCN-NEXT:   $vgpr6_vgpr7 = IMPLICIT_DEF
@@ -231,9 +231,9 @@ body:             |
     ; GCN-NEXT:   S_NOP 0
     ; GCN-NEXT:   $vgpr1, $vgpr7 = V_SWAP_B32 undef $vgpr7, undef $vgpr1, implicit $exec
     ; GCN-NEXT:   $vgpr0_vgpr1 = V_LSHRREV_B64_e64 undef $vgpr1, undef $vgpr0_vgpr1, implicit $exec
+    ; GCN-NEXT:   $vgpr6, $vgpr0 = V_SWAP_B32 internal $vgpr0, internal $vgpr6, implicit $exec
+    ; GCN-NEXT:   $vgpr7, $vgpr1 = V_SWAP_B32 internal $vgpr1, internal $vgpr7, implicit $exec
     ; GCN-NEXT: }
-    ; GCN-NEXT: $vgpr6, $vgpr0 = V_SWAP_B32 $vgpr0, $vgpr6, implicit $exec
-    ; GCN-NEXT: $vgpr7, $vgpr1 = V_SWAP_B32 $vgpr1, $vgpr7, implicit $exec
     $vgpr1 = IMPLICIT_DEF
     $vgpr7 = IMPLICIT_DEF
     $vgpr6_vgpr7 = IMPLICIT_DEF
@@ -243,6 +243,72 @@ body:             |
       $vgpr6_vgpr7 = IMPLICIT_DEF
       $vgpr1 = V_DOT4C_I32_I8_e32 $vgpr7, $vgpr7, $vgpr1, implicit $exec
       renamable $vgpr6_vgpr7 = V_LSHRREV_B64_e64 killed $vgpr7, killed $vgpr6_vgpr7, implicit $exec
+    }
+...
+
+---
+# The swap back stays before the rest of the bundle and reads the swapped
+# registers from inside it.
+name:            highest_reg_shift_amt_v7_mid_bundle
+body:             |
+  bb.0:
+    ; GCN-LABEL: name: highest_reg_shift_amt_v7_mid_bundle
+    ; GCN: $vgpr7 = IMPLICIT_DEF
+    ; GCN-NEXT: $vgpr2_vgpr3 = IMPLICIT_DEF
+    ; GCN-NEXT: BUNDLE implicit-def $vgpr2_vgpr3, implicit-def $vgpr4, implicit $vgpr7, implicit $exec, implicit-def $vgpr7, implicit-def $vgpr0 {
+    ; GCN-NEXT:   S_WAITCNT .Vmcnt_0_Expcnt_0_Lgkmcnt_0
+    ; GCN-NEXT:   $vgpr0, $vgpr7 = V_SWAP_B32 undef $vgpr7, undef $vgpr0, implicit $exec
+    ; GCN-NEXT:   renamable $vgpr2_vgpr3 = V_LSHRREV_B64_e64 undef $vgpr0, $vgpr2_vgpr3, implicit $exec
+    ; GCN-NEXT:   $vgpr7, $vgpr0 = V_SWAP_B32 internal $vgpr0, internal $vgpr7, implicit $exec
+    ; GCN-NEXT:   $vgpr4 = V_MOV_B32_e32 internal $vgpr2, implicit $exec
+    ; GCN-NEXT: }
+    $vgpr7 = IMPLICIT_DEF
+    $vgpr2_vgpr3 = IMPLICIT_DEF
+    BUNDLE implicit-def $vgpr2_vgpr3, implicit-def $vgpr4, implicit $vgpr7, implicit $exec {
+      renamable $vgpr2_vgpr3 = V_LSHRREV_B64_e64 $vgpr7, $vgpr2_vgpr3, implicit $exec
+      $vgpr4 = V_MOV_B32_e32 internal $vgpr2, implicit $exec
+    }
+...
+
+---
+name:            highest_reg_shift_amt_overlapped_mid_bundle
+body:             |
+  bb.0:
+    ; GCN-LABEL: name: highest_reg_shift_amt_overlapped_mid_bundle
+    ; GCN: $vgpr6_vgpr7 = IMPLICIT_DEF
+    ; GCN-NEXT: BUNDLE implicit-def $vgpr6_vgpr7, implicit-def $vgpr4, implicit $vgpr6_vgpr7, implicit $exec, implicit-def $vgpr0, implicit-def $vgpr1 {
+    ; GCN-NEXT:   S_WAITCNT .Vmcnt_0_Expcnt_0_Lgkmcnt_0
+    ; GCN-NEXT:   $vgpr0, $vgpr6 = V_SWAP_B32 undef $vgpr6, undef $vgpr0, implicit $exec
+    ; GCN-NEXT:   $vgpr1, $vgpr7 = V_SWAP_B32 undef $vgpr7, undef $vgpr1, implicit $exec
+    ; GCN-NEXT:   $vgpr0_vgpr1 = V_LSHRREV_B64_e64 undef $vgpr1, undef $vgpr0_vgpr1, implicit $exec
+    ; GCN-NEXT:   $vgpr6, $vgpr0 = V_SWAP_B32 internal $vgpr0, internal $vgpr6, implicit $exec
+    ; GCN-NEXT:   $vgpr7, $vgpr1 = V_SWAP_B32 internal $vgpr1, internal $vgpr7, implicit $exec
+    ; GCN-NEXT:   $vgpr4 = V_MOV_B32_e32 internal $vgpr6, implicit $exec
+    ; GCN-NEXT: }
+    $vgpr6_vgpr7 = IMPLICIT_DEF
+    BUNDLE implicit-def $vgpr6_vgpr7, implicit-def $vgpr4, implicit $vgpr6_vgpr7, implicit $exec {
+      renamable $vgpr6_vgpr7 = V_LSHRREV_B64_e64 $vgpr7, $vgpr6_vgpr7, implicit $exec
+      $vgpr4 = V_MOV_B32_e32 internal $vgpr6, implicit $exec
+    }
+...
+
+---
+# The shift reads its amount from the move into the low half of its result,
+# inside the bundle.
+name:            highest_reg_shift_amt_dst_not_src_bundle
+body:             |
+  bb.0:
+    ; GCN-LABEL: name: highest_reg_shift_amt_dst_not_src_bundle
+    ; GCN: $vgpr7 = IMPLICIT_DEF
+    ; GCN-NEXT: $vgpr2_vgpr3 = IMPLICIT_DEF
+    ; GCN-NEXT: BUNDLE implicit-def $vgpr4_vgpr5, implicit $vgpr7, implicit $vgpr2_vgpr3, implicit $exec {
+    ; GCN-NEXT:   $vgpr4 = V_MOV_B32_e32 $vgpr7, implicit $exec
+    ; GCN-NEXT:   renamable $vgpr4_vgpr5 = V_LSHRREV_B64_e64 internal killed $vgpr4, $vgpr2_vgpr3, implicit $exec
+    ; GCN-NEXT: }
+    $vgpr7 = IMPLICIT_DEF
+    $vgpr2_vgpr3 = IMPLICIT_DEF
+    BUNDLE implicit-def $vgpr4_vgpr5, implicit $vgpr7, implicit $vgpr2_vgpr3, implicit $exec {
+      renamable $vgpr4_vgpr5 = V_LSHRREV_B64_e64 $vgpr7, $vgpr2_vgpr3, implicit $exec
     }
 ...
 

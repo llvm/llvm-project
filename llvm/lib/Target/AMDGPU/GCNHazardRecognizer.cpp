@@ -2996,6 +2996,19 @@ bool GCNHazardRecognizer::fixWMMACoexecutionHazards(MachineInstr *MI) {
   return true;
 }
 
+/// Adds \p MI, inserted right after an instruction of the bundle that \p Bundle
+/// heads, to that bundle. Every register \p MI reads must be written earlier in
+/// the bundle.
+static void appendToBundle(MachineInstr &Bundle, MachineInstr &MI,
+                           const TargetRegisterInfo &TRI) {
+  if (!MI.isBundledWithPred())
+    MI.bundleWithPred();
+  for (MachineOperand &Use : MI.explicit_uses())
+    Use.setIsInternalRead();
+  for (const MachineOperand &Def : MI.defs())
+    Bundle.addRegisterDefined(Def.getReg(), &TRI);
+}
+
 bool GCNHazardRecognizer::fixShift64HighRegBug(MachineInstr *MI) {
   if (!ST.hasShift64HighRegBug())
     return false;
@@ -3028,6 +3041,9 @@ bool GCNHazardRecognizer::fixShift64HighRegBug(MachineInstr *MI) {
   const DebugLoc &DL = MI->getDebugLoc();
   MachineBasicBlock *MBB = MI->getParent();
   MachineOperand *Src1 = TII.getNamedOperand(*MI, AMDGPU::OpName::src1);
+  // Instructions inserted before a bundled shift join its bundle, where a read
+  // of a register defined earlier in the bundle is an internal read.
+  bool InBundle = MI->isBundledWithPred();
 
   // In:
   //
@@ -3049,6 +3065,7 @@ bool GCNHazardRecognizer::fixShift64HighRegBug(MachineInstr *MI) {
     runOnInstruction(MovMI);
     Amt->setReg(DstLo);
     Amt->setIsKill(true);
+    Amt->setIsInternalRead(InBundle);
     return true;
   }
 
@@ -3087,17 +3104,28 @@ bool GCNHazardRecognizer::fixShift64HighRegBug(MachineInstr *MI) {
 
   // Instructions emitted after the current instruction will be processed by the
   // parent loop of the hazard recognizer in a natural way.
-  BuildMI(*MBB, std::next(MI->getIterator()), DL, TII.get(AMDGPU::V_SWAP_B32),
-          AmtReg)
-      .addDef(NewAmt)
-      .addReg(NewAmt)
-      .addReg(AmtReg);
-  if (Overlapped)
-    BuildMI(*MBB, std::next(MI->getIterator()), DL, TII.get(AMDGPU::V_SWAP_B32),
-            AmtReg - 1)
-        .addDef(NewAmtLo)
-        .addReg(NewAmtLo)
-        .addReg(AmtReg - 1);
+  MachineInstr *SwapBack = BuildMI(*MBB, std::next(MI->getIterator()), DL,
+                                   TII.get(AMDGPU::V_SWAP_B32), AmtReg)
+                               .addDef(NewAmt)
+                               .addReg(NewAmt)
+                               .addReg(AmtReg);
+  MachineInstr *SwapBackLo = nullptr;
+  if (Overlapped) {
+    SwapBackLo = BuildMI(*MBB, std::next(MI->getIterator()), DL,
+                         TII.get(AMDGPU::V_SWAP_B32), AmtReg - 1)
+                     .addDef(NewAmtLo)
+                     .addReg(NewAmtLo)
+                     .addReg(AmtReg - 1);
+  }
+
+  if (InBundle) {
+    // Keep the swaps back in the bundle even when the shift ends it: they read
+    // what the swaps before the shift wrote there.
+    MachineInstr &Bundle = *getBundleStart(MI->getIterator());
+    if (SwapBackLo)
+      appendToBundle(Bundle, *SwapBackLo, TRI);
+    appendToBundle(Bundle, *SwapBack, TRI);
+  }
 
   // Re-running hazard recognizer on the modified instruction is not necessary,
   // inserted V_SWAP_B32 has already both read and write new registers so
