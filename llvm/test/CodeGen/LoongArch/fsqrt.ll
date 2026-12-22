@@ -3,6 +3,7 @@
 ; RUN: llc --mtriple=loongarch32 --mattr=+d < %s | FileCheck %s --check-prefix=LA32D
 ; RUN: llc --mtriple=loongarch64 --mattr=+f,-d < %s | FileCheck %s --check-prefix=LA64F
 ; RUN: llc --mtriple=loongarch64 --mattr=+d < %s | FileCheck %s --check-prefix=LA64D
+; RUN: llc --mtriple=loongarch64 --mattr=+d,-lsx < %s | FileCheck %s --check-prefix=LA64NOSIMD
 
 declare float @llvm.sqrt.f32(float)
 declare double @llvm.sqrt.f64(double)
@@ -27,6 +28,11 @@ define float @fsqrt_f32(float %a) nounwind {
 ; LA64D:       # %bb.0:
 ; LA64D-NEXT:    fsqrt.s $fa0, $fa0
 ; LA64D-NEXT:    ret
+;
+; LA64NOSIMD-LABEL: fsqrt_f32:
+; LA64NOSIMD:       # %bb.0:
+; LA64NOSIMD-NEXT:    fsqrt.s $fa0, $fa0
+; LA64NOSIMD-NEXT:    ret
   %1 = call float @llvm.sqrt.f32(float %a)
   ret float %1
 }
@@ -60,6 +66,11 @@ define double @fsqrt_f64(double %a) nounwind {
 ; LA64D:       # %bb.0:
 ; LA64D-NEXT:    fsqrt.d $fa0, $fa0
 ; LA64D-NEXT:    ret
+;
+; LA64NOSIMD-LABEL: fsqrt_f64:
+; LA64NOSIMD:       # %bb.0:
+; LA64NOSIMD-NEXT:    fsqrt.d $fa0, $fa0
+; LA64NOSIMD-NEXT:    ret
   %1 = call double @llvm.sqrt.f64(double %a)
   ret double %1
 }
@@ -84,6 +95,11 @@ define float @frsqrt_f32(float %a) nounwind {
 ; LA64D:       # %bb.0:
 ; LA64D-NEXT:    frsqrt.s $fa0, $fa0
 ; LA64D-NEXT:    ret
+;
+; LA64NOSIMD-LABEL: frsqrt_f32:
+; LA64NOSIMD:       # %bb.0:
+; LA64NOSIMD-NEXT:    frsqrt.s $fa0, $fa0
+; LA64NOSIMD-NEXT:    ret
   %1 = call float @llvm.sqrt.f32(float %a)
   %2 = fdiv float 1.0, %1
   ret float %2
@@ -127,6 +143,14 @@ define double @frsqrt_f64(double %a) nounwind {
 ; LA64D:       # %bb.0:
 ; LA64D-NEXT:    frsqrt.d $fa0, $fa0
 ; LA64D-NEXT:    ret
+;
+; LA64NOSIMD-LABEL: frsqrt_f64:
+; LA64NOSIMD:       # %bb.0:
+; LA64NOSIMD-NEXT:    fsqrt.d $fa0, $fa0
+; LA64NOSIMD-NEXT:    lu52i.d $a0, $zero, 1023
+; LA64NOSIMD-NEXT:    movgr2fr.d $fa1, $a0
+; LA64NOSIMD-NEXT:    fdiv.d $fa0, $fa1, $fa0
+; LA64NOSIMD-NEXT:    ret
   %1 = call double @llvm.sqrt.f64(double %a)
   %2 = fdiv double 1.0, %1
   ret double %2

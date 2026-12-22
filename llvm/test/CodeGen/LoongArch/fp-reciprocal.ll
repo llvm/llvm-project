@@ -3,6 +3,7 @@
 ; RUN: llc --mtriple=loongarch32 --mattr=+d < %s | FileCheck %s --check-prefix=LA32D
 ; RUN: llc --mtriple=loongarch64 --mattr=+f,-d < %s | FileCheck %s --check-prefix=LA64F
 ; RUN: llc --mtriple=loongarch64 --mattr=+d < %s | FileCheck %s --check-prefix=LA64D
+; RUN: llc --mtriple=loongarch64 --mattr=+d,-lsx < %s | FileCheck %s --check-prefix=LA64NOSIMD
 
 
 define float @f32_reciprocal(float %a) nounwind {
@@ -25,6 +26,11 @@ define float @f32_reciprocal(float %a) nounwind {
 ; LA64D:       # %bb.0:
 ; LA64D-NEXT:    frecip.s $fa0, $fa0
 ; LA64D-NEXT:    ret
+;
+; LA64NOSIMD-LABEL: f32_reciprocal:
+; LA64NOSIMD:       # %bb.0:
+; LA64NOSIMD-NEXT:    frecip.s $fa0, $fa0
+; LA64NOSIMD-NEXT:    ret
   %1 = fdiv float 1.0, %a
   ret float %1
 }
@@ -64,6 +70,273 @@ define double @f64_reciprocal(double %a) nounwind {
 ; LA64D:       # %bb.0:
 ; LA64D-NEXT:    frecip.d $fa0, $fa0
 ; LA64D-NEXT:    ret
+;
+; LA64NOSIMD-LABEL: f64_reciprocal:
+; LA64NOSIMD:       # %bb.0:
+; LA64NOSIMD-NEXT:    lu52i.d $a0, $zero, 1023
+; LA64NOSIMD-NEXT:    movgr2fr.d $fa1, $a0
+; LA64NOSIMD-NEXT:    fdiv.d $fa0, $fa1, $fa0
+; LA64NOSIMD-NEXT:    ret
   %1 = fdiv double 1.0, %a
   ret double %1
+}
+
+declare float @llvm.sqrt.f32(float)
+
+define float @f32_shared_numerator(float %a, float %b) nounwind {
+; LA32F-LABEL: f32_shared_numerator:
+; LA32F:       # %bb.0:
+; LA32F-NEXT:    frecip.s $fa0, $fa0
+; LA32F-NEXT:    frsqrt.s $fa1, $fa1
+; LA32F-NEXT:    fadd.s $fa0, $fa0, $fa1
+; LA32F-NEXT:    ret
+;
+; LA32D-LABEL: f32_shared_numerator:
+; LA32D:       # %bb.0:
+; LA32D-NEXT:    frecip.s $fa0, $fa0
+; LA32D-NEXT:    frsqrt.s $fa1, $fa1
+; LA32D-NEXT:    fadd.s $fa0, $fa0, $fa1
+; LA32D-NEXT:    ret
+;
+; LA64F-LABEL: f32_shared_numerator:
+; LA64F:       # %bb.0:
+; LA64F-NEXT:    frecip.s $fa0, $fa0
+; LA64F-NEXT:    frsqrt.s $fa1, $fa1
+; LA64F-NEXT:    fadd.s $fa0, $fa0, $fa1
+; LA64F-NEXT:    ret
+;
+; LA64D-LABEL: f32_shared_numerator:
+; LA64D:       # %bb.0:
+; LA64D-NEXT:    frecip.s $fa0, $fa0
+; LA64D-NEXT:    frsqrt.s $fa1, $fa1
+; LA64D-NEXT:    fadd.s $fa0, $fa0, $fa1
+; LA64D-NEXT:    ret
+;
+; LA64NOSIMD-LABEL: f32_shared_numerator:
+; LA64NOSIMD:       # %bb.0:
+; LA64NOSIMD-NEXT:    frecip.s $fa0, $fa0
+; LA64NOSIMD-NEXT:    frsqrt.s $fa1, $fa1
+; LA64NOSIMD-NEXT:    fadd.s $fa0, $fa0, $fa1
+; LA64NOSIMD-NEXT:    ret
+  %recip = fdiv float 1.0, %a
+  %sqrt = call float @llvm.sqrt.f32(float %b)
+  %rsqrt = fdiv float 1.0, %sqrt
+  %sum = fadd float %recip, %rsqrt
+  ret float %sum
+}
+
+define float @f32_mixed_uses(float %a) nounwind {
+; LA32F-LABEL: f32_mixed_uses:
+; LA32F:       # %bb.0:
+; LA32F-NEXT:    frecip.s $fa0, $fa0
+; LA32F-NEXT:    lu12i.w $a0, 260096
+; LA32F-NEXT:    movgr2fr.w $fa1, $a0
+; LA32F-NEXT:    fadd.s $fa0, $fa0, $fa1
+; LA32F-NEXT:    ret
+;
+; LA32D-LABEL: f32_mixed_uses:
+; LA32D:       # %bb.0:
+; LA32D-NEXT:    frecip.s $fa0, $fa0
+; LA32D-NEXT:    lu12i.w $a0, 260096
+; LA32D-NEXT:    movgr2fr.w $fa1, $a0
+; LA32D-NEXT:    fadd.s $fa0, $fa0, $fa1
+; LA32D-NEXT:    ret
+;
+; LA64F-LABEL: f32_mixed_uses:
+; LA64F:       # %bb.0:
+; LA64F-NEXT:    frecip.s $fa0, $fa0
+; LA64F-NEXT:    lu12i.w $a0, 260096
+; LA64F-NEXT:    movgr2fr.w $fa1, $a0
+; LA64F-NEXT:    fadd.s $fa0, $fa0, $fa1
+; LA64F-NEXT:    ret
+;
+; LA64D-LABEL: f32_mixed_uses:
+; LA64D:       # %bb.0:
+; LA64D-NEXT:    frecip.s $fa0, $fa0
+; LA64D-NEXT:    vldi $vr1, -1168
+; LA64D-NEXT:    fadd.s $fa0, $fa0, $fa1
+; LA64D-NEXT:    ret
+;
+; LA64NOSIMD-LABEL: f32_mixed_uses:
+; LA64NOSIMD:       # %bb.0:
+; LA64NOSIMD-NEXT:    frecip.s $fa0, $fa0
+; LA64NOSIMD-NEXT:    lu12i.w $a0, 260096
+; LA64NOSIMD-NEXT:    movgr2fr.w $fa1, $a0
+; LA64NOSIMD-NEXT:    fadd.s $fa0, $fa0, $fa1
+; LA64NOSIMD-NEXT:    ret
+  %recip = fdiv float 1.0, %a
+  %sum = fadd float %recip, 1.0
+  ret float %sum
+}
+
+declare double @llvm.sqrt.f64(double)
+
+define double @f64_shared_numerator(double %a, double %b) nounwind {
+; LA32F-LABEL: f64_shared_numerator:
+; LA32F:       # %bb.0:
+; LA32F-NEXT:    addi.w $sp, $sp, -32
+; LA32F-NEXT:    st.w $ra, $sp, 28 # 4-byte Folded Spill
+; LA32F-NEXT:    st.w $fp, $sp, 24 # 4-byte Folded Spill
+; LA32F-NEXT:    st.w $s0, $sp, 20 # 4-byte Folded Spill
+; LA32F-NEXT:    st.w $s1, $sp, 16 # 4-byte Folded Spill
+; LA32F-NEXT:    st.w $s2, $sp, 12 # 4-byte Folded Spill
+; LA32F-NEXT:    st.w $s3, $sp, 8 # 4-byte Folded Spill
+; LA32F-NEXT:    move $fp, $a3
+; LA32F-NEXT:    move $s0, $a2
+; LA32F-NEXT:    move $a3, $a1
+; LA32F-NEXT:    move $a2, $a0
+; LA32F-NEXT:    lu12i.w $s1, 261888
+; LA32F-NEXT:    move $a0, $zero
+; LA32F-NEXT:    move $a1, $s1
+; LA32F-NEXT:    bl __divdf3
+; LA32F-NEXT:    move $s2, $a0
+; LA32F-NEXT:    move $s3, $a1
+; LA32F-NEXT:    move $a0, $s0
+; LA32F-NEXT:    move $a1, $fp
+; LA32F-NEXT:    bl sqrt
+; LA32F-NEXT:    move $a2, $a0
+; LA32F-NEXT:    move $a3, $a1
+; LA32F-NEXT:    move $a0, $zero
+; LA32F-NEXT:    move $a1, $s1
+; LA32F-NEXT:    bl __divdf3
+; LA32F-NEXT:    move $a2, $a0
+; LA32F-NEXT:    move $a3, $a1
+; LA32F-NEXT:    move $a0, $s2
+; LA32F-NEXT:    move $a1, $s3
+; LA32F-NEXT:    bl __adddf3
+; LA32F-NEXT:    ld.w $s3, $sp, 8 # 4-byte Folded Reload
+; LA32F-NEXT:    ld.w $s2, $sp, 12 # 4-byte Folded Reload
+; LA32F-NEXT:    ld.w $s1, $sp, 16 # 4-byte Folded Reload
+; LA32F-NEXT:    ld.w $s0, $sp, 20 # 4-byte Folded Reload
+; LA32F-NEXT:    ld.w $fp, $sp, 24 # 4-byte Folded Reload
+; LA32F-NEXT:    ld.w $ra, $sp, 28 # 4-byte Folded Reload
+; LA32F-NEXT:    addi.w $sp, $sp, 32
+; LA32F-NEXT:    ret
+;
+; LA32D-LABEL: f64_shared_numerator:
+; LA32D:       # %bb.0:
+; LA32D-NEXT:    frecip.d $fa0, $fa0
+; LA32D-NEXT:    frsqrt.d $fa1, $fa1
+; LA32D-NEXT:    fadd.d $fa0, $fa0, $fa1
+; LA32D-NEXT:    ret
+;
+; LA64F-LABEL: f64_shared_numerator:
+; LA64F:       # %bb.0:
+; LA64F-NEXT:    addi.d $sp, $sp, -32
+; LA64F-NEXT:    st.d $ra, $sp, 24 # 8-byte Folded Spill
+; LA64F-NEXT:    st.d $fp, $sp, 16 # 8-byte Folded Spill
+; LA64F-NEXT:    st.d $s0, $sp, 8 # 8-byte Folded Spill
+; LA64F-NEXT:    st.d $s1, $sp, 0 # 8-byte Folded Spill
+; LA64F-NEXT:    move $fp, $a1
+; LA64F-NEXT:    move $a1, $a0
+; LA64F-NEXT:    lu52i.d $s0, $zero, 1023
+; LA64F-NEXT:    move $a0, $s0
+; LA64F-NEXT:    pcaddu18i $ra, %call36(__divdf3)
+; LA64F-NEXT:    jirl $ra, $ra, 0
+; LA64F-NEXT:    move $s1, $a0
+; LA64F-NEXT:    move $a0, $fp
+; LA64F-NEXT:    pcaddu18i $ra, %call36(sqrt)
+; LA64F-NEXT:    jirl $ra, $ra, 0
+; LA64F-NEXT:    move $a1, $a0
+; LA64F-NEXT:    move $a0, $s0
+; LA64F-NEXT:    pcaddu18i $ra, %call36(__divdf3)
+; LA64F-NEXT:    jirl $ra, $ra, 0
+; LA64F-NEXT:    move $a1, $a0
+; LA64F-NEXT:    move $a0, $s1
+; LA64F-NEXT:    pcaddu18i $ra, %call36(__adddf3)
+; LA64F-NEXT:    jirl $ra, $ra, 0
+; LA64F-NEXT:    ld.d $s1, $sp, 0 # 8-byte Folded Reload
+; LA64F-NEXT:    ld.d $s0, $sp, 8 # 8-byte Folded Reload
+; LA64F-NEXT:    ld.d $fp, $sp, 16 # 8-byte Folded Reload
+; LA64F-NEXT:    ld.d $ra, $sp, 24 # 8-byte Folded Reload
+; LA64F-NEXT:    addi.d $sp, $sp, 32
+; LA64F-NEXT:    ret
+;
+; LA64D-LABEL: f64_shared_numerator:
+; LA64D:       # %bb.0:
+; LA64D-NEXT:    frecip.d $fa0, $fa0
+; LA64D-NEXT:    frsqrt.d $fa1, $fa1
+; LA64D-NEXT:    fadd.d $fa0, $fa0, $fa1
+; LA64D-NEXT:    ret
+;
+; LA64NOSIMD-LABEL: f64_shared_numerator:
+; LA64NOSIMD:       # %bb.0:
+; LA64NOSIMD-NEXT:    lu52i.d $a0, $zero, 1023
+; LA64NOSIMD-NEXT:    movgr2fr.d $fa2, $a0
+; LA64NOSIMD-NEXT:    fdiv.d $fa0, $fa2, $fa0
+; LA64NOSIMD-NEXT:    fsqrt.d $fa1, $fa1
+; LA64NOSIMD-NEXT:    fdiv.d $fa1, $fa2, $fa1
+; LA64NOSIMD-NEXT:    fadd.d $fa0, $fa0, $fa1
+; LA64NOSIMD-NEXT:    ret
+  %recip = fdiv double 1.0, %a
+  %sqrt = call double @llvm.sqrt.f64(double %b)
+  %rsqrt = fdiv double 1.0, %sqrt
+  %sum = fadd double %recip, %rsqrt
+  ret double %sum
+}
+
+define double @f64_mixed_uses(double %a) nounwind {
+; LA32F-LABEL: f64_mixed_uses:
+; LA32F:       # %bb.0:
+; LA32F-NEXT:    addi.w $sp, $sp, -16
+; LA32F-NEXT:    st.w $ra, $sp, 12 # 4-byte Folded Spill
+; LA32F-NEXT:    st.w $fp, $sp, 8 # 4-byte Folded Spill
+; LA32F-NEXT:    move $a3, $a1
+; LA32F-NEXT:    move $a2, $a0
+; LA32F-NEXT:    lu12i.w $fp, 261888
+; LA32F-NEXT:    move $a0, $zero
+; LA32F-NEXT:    move $a1, $fp
+; LA32F-NEXT:    bl __divdf3
+; LA32F-NEXT:    move $a2, $zero
+; LA32F-NEXT:    move $a3, $fp
+; LA32F-NEXT:    bl __adddf3
+; LA32F-NEXT:    ld.w $fp, $sp, 8 # 4-byte Folded Reload
+; LA32F-NEXT:    ld.w $ra, $sp, 12 # 4-byte Folded Reload
+; LA32F-NEXT:    addi.w $sp, $sp, 16
+; LA32F-NEXT:    ret
+;
+; LA32D-LABEL: f64_mixed_uses:
+; LA32D:       # %bb.0:
+; LA32D-NEXT:    frecip.d $fa0, $fa0
+; LA32D-NEXT:    movgr2fr.w $fa1, $zero
+; LA32D-NEXT:    lu12i.w $a0, 261888
+; LA32D-NEXT:    movgr2frh.w $fa1, $a0
+; LA32D-NEXT:    fadd.d $fa0, $fa0, $fa1
+; LA32D-NEXT:    ret
+;
+; LA64F-LABEL: f64_mixed_uses:
+; LA64F:       # %bb.0:
+; LA64F-NEXT:    addi.d $sp, $sp, -16
+; LA64F-NEXT:    st.d $ra, $sp, 8 # 8-byte Folded Spill
+; LA64F-NEXT:    st.d $fp, $sp, 0 # 8-byte Folded Spill
+; LA64F-NEXT:    move $a1, $a0
+; LA64F-NEXT:    lu52i.d $fp, $zero, 1023
+; LA64F-NEXT:    move $a0, $fp
+; LA64F-NEXT:    pcaddu18i $ra, %call36(__divdf3)
+; LA64F-NEXT:    jirl $ra, $ra, 0
+; LA64F-NEXT:    move $a1, $fp
+; LA64F-NEXT:    pcaddu18i $ra, %call36(__adddf3)
+; LA64F-NEXT:    jirl $ra, $ra, 0
+; LA64F-NEXT:    ld.d $fp, $sp, 0 # 8-byte Folded Reload
+; LA64F-NEXT:    ld.d $ra, $sp, 8 # 8-byte Folded Reload
+; LA64F-NEXT:    addi.d $sp, $sp, 16
+; LA64F-NEXT:    ret
+;
+; LA64D-LABEL: f64_mixed_uses:
+; LA64D:       # %bb.0:
+; LA64D-NEXT:    frecip.d $fa0, $fa0
+; LA64D-NEXT:    vldi $vr1, -912
+; LA64D-NEXT:    fadd.d $fa0, $fa0, $fa1
+; LA64D-NEXT:    ret
+;
+; LA64NOSIMD-LABEL: f64_mixed_uses:
+; LA64NOSIMD:       # %bb.0:
+; LA64NOSIMD-NEXT:    lu52i.d $a0, $zero, 1023
+; LA64NOSIMD-NEXT:    movgr2fr.d $fa1, $a0
+; LA64NOSIMD-NEXT:    fdiv.d $fa0, $fa1, $fa0
+; LA64NOSIMD-NEXT:    fadd.d $fa0, $fa0, $fa1
+; LA64NOSIMD-NEXT:    ret
+  %recip = fdiv double 1.0, %a
+  %sum = fadd double %recip, 1.0
+  ret double %sum
 }
