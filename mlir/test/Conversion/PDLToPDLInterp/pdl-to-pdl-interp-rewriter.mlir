@@ -287,3 +287,184 @@ module @named_pattern {
     rewrite %root with "rewriter"
   }
 }
+
+// -----
+
+// Test that regions and blocks navigated in the matcher are passed to the
+// rewriter for `take_region` / `move_block`.
+// CHECK-LABEL: module @region_block_ops
+module @region_block_ops {
+  // CHECK: module @rewriters
+  // CHECK:   func @pdl_generated_rewriter(%[[R0:.*]]: !pdl.region, %[[R1:.*]]: !pdl.region, %[[B1:.*]]: !pdl.block, %[[B0:.*]]: !pdl.block)
+  // CHECK:     pdl_interp.take_region %[[R0]] before %[[R1]]
+  // CHECK:     pdl_interp.move_block %[[B1]] before %[[B0]]
+  pdl.pattern : benefit(1) {
+    %ty = type : i32
+    %src = operation "test.src" -> (%ty : !pdl.type)
+    %res = result 0 of %src
+    %dst = operation "test.dst"(%res : !pdl.value)
+    %r0 = pdl.region 0 of %src
+    %r1 = pdl.region 0 of %dst
+    %b0 = pdl.block 0 of %r0
+    %b1 = pdl.block 0 of %r1
+    rewrite %src {
+      take_region %r0 before %r1
+      move_block %b1 before %b0
+    }
+  }
+}
+
+// -----
+
+// Test that block arguments matched in the matcher are passed to the rewriter.
+// CHECK-LABEL: module @block_arg_operand
+module @block_arg_operand {
+  // CHECK: module @rewriters
+  // CHECK:   func @pdl_generated_rewriter(%[[ARG:.*]]: !pdl.value, %[[ROOT:.*]]: !pdl.operation)
+  // CHECK:     pdl_interp.create_operation "test.use"(%[[ARG]] : !pdl.value)
+  // CHECK:     pdl_interp.erase %[[ROOT]]
+  pdl.pattern : benefit(1) {
+    %root = operation "test.for"
+    %r = pdl.region 0 of %root
+    %b = pdl.block 0 of %r args(1)
+    %iv = pdl.block_arg 0 of %b
+    rewrite %root {
+      %new = operation "test.use"(%iv : !pdl.value)
+      erase %root
+    }
+  }
+}
+
+// -----
+
+// Test creating an operation with empty regions.
+// CHECK-LABEL: module @create_with_regions
+module @create_with_regions {
+  // CHECK: module @rewriters
+  // CHECK:   func @pdl_generated_rewriter(%[[ROOT:.*]]: !pdl.operation)
+  // CHECK:     pdl_interp.create_operation "test.new" regions(2){{$}}
+  pdl.pattern : benefit(1) {
+    %root = operation "test.op"
+    rewrite %root {
+      %new = operation "test.new" regions(2)
+      erase %root
+    }
+  }
+}
+
+// -----
+
+// Test taking a matched region into the region of an operation created before
+// the root, navigating the new region in the rewriter.
+// CHECK-LABEL: module @take_region_into_created_op
+module @take_region_into_created_op {
+  // CHECK: module @rewriters
+  // CHECK:   func @pdl_generated_rewriter(%[[ROOT:.*]]: !pdl.operation, %[[R:.*]]: !pdl.region)
+  // CHECK:     %[[NEW:.*]] = pdl_interp.create_operation "test.wrapper" regions(1) before %[[ROOT]]
+  // CHECK:     %[[NR:.*]] = pdl_interp.get_region 0 of %[[NEW]]
+  // CHECK:     pdl_interp.take_region %[[R]] before %[[NR]]
+  // CHECK:     pdl_interp.erase %[[ROOT]]
+  pdl.pattern : benefit(1) {
+    %root = operation "test.op"
+    %r = pdl.region 0 of %root
+    rewrite %root {
+      %new = operation "test.wrapper" regions(1) before %root
+      %nr = pdl.region 0 of %new
+      take_region %r before %nr
+      erase %root
+    }
+  }
+}
+
+// -----
+
+// Test replacing a terminator inside the root's region in place.
+// CHECK-LABEL: module @replace_terminator_in_place
+module @replace_terminator_in_place {
+  // CHECK: module @rewriters
+  // CHECK:   func @pdl_generated_rewriter(%[[TERM:.*]]: !pdl.operation)
+  // CHECK:     pdl_interp.create_operation "test.br" -> (%{{.*}} : !pdl.range<type>) before %[[TERM]]
+  // CHECK:     pdl_interp.erase %[[TERM]]
+  pdl.pattern : benefit(1) {
+    %root = operation "test.wrap"
+    %r = pdl.region 0 of %root
+    %b = pdl.block 0 of %r
+    %term = operation "test.yield" in %b
+    rewrite %root {
+      %new = operation "test.br" before %term
+      replace %term with %new
+    }
+  }
+}
+
+// -----
+
+// Test inserting a newly created operation before another operation created in
+// the same rewrite.
+// CHECK-LABEL: module @create_before_created_op
+module @create_before_created_op {
+  // CHECK: module @rewriters
+  // CHECK:   func @pdl_generated_rewriter(%[[ROOT:.*]]: !pdl.operation)
+  // CHECK:     %[[FIRST:.*]] = pdl_interp.create_operation "test.first"
+  // CHECK:     %[[SECOND:.*]] = pdl_interp.create_operation "test.second" before %[[FIRST]]
+  // CHECK:     pdl_interp.erase %[[ROOT]]
+  pdl.pattern : benefit(1) {
+    %root = operation "test.op"
+    rewrite %root {
+      %first = operation "test.first"
+      %second = operation "test.second" before %first
+      erase %root
+    }
+  }
+}
+
+// -----
+
+// Test creating rewrite operations using types extracted from `pdl.block_arg`
+// and `pdl.block_args`.
+// CHECK-LABEL: module @rewrite_using_block_arg_types
+module @rewrite_using_block_arg_types {
+  // CHECK: module @rewriters
+  // CHECK:   func @pdl_generated_rewriter(%[[ARG:.*]]: !pdl.value, %[[TY:.*]]: !pdl.type, %[[ARGS:.*]]: !pdl.range<value>, %[[TYS:.*]]: !pdl.range<type>, %[[ROOT:.*]]: !pdl.operation)
+  // CHECK:     pdl_interp.create_operation "test.use_scalar"(%[[ARG]] : !pdl.value) -> (%[[TY]] : !pdl.type)
+  // CHECK:     pdl_interp.create_operation "test.use_range"(%[[ARGS]] : !pdl.range<value>) -> (%[[TYS]] : !pdl.range<type>)
+  // CHECK:     pdl_interp.erase %[[ROOT]]
+  pdl.pattern : benefit(1) {
+    %ty = type
+    %tys = types
+    %root = operation "test.for"
+    %r = pdl.region 0 of %root
+    %b = pdl.block 0 of %r
+    %iv = pdl.block_arg 0 of %b : %ty
+    %rest = pdl.block_args 1 of %b : %tys -> !pdl.range<value>
+    rewrite %root {
+      %s = operation "test.use_scalar"(%iv : !pdl.value) -> (%ty : !pdl.type)
+      %v = operation "test.use_range"(%rest : !pdl.range<value>) -> (%tys : !pdl.range<type>)
+      erase %root
+    }
+  }
+}
+
+// -----
+
+// Test that when an explicit rewrite root is connected only via `pdl.block_arg`
+// (forcing the outer operation to be the matcher root), created operations
+// without an explicit `before` anchor still insert before the rewrite root.
+// CHECK-LABEL: module @block_arg_only_inner_rewrite_root
+module @block_arg_only_inner_rewrite_root {
+  // CHECK: module @rewriters
+  // CHECK:   func @pdl_generated_rewriter(%[[ARG:.*]]: !pdl.value, %[[USE:.*]]: !pdl.operation)
+  // CHECK:     pdl_interp.create_operation "test.new"(%[[ARG]] : !pdl.value) -> (%{{.*}} : !pdl.range<type>) before %[[USE]]
+  // CHECK:     pdl_interp.erase %[[USE]]
+  pdl.pattern : benefit(1) {
+    %outer = operation "test.outer"
+    %r = pdl.region 0 of %outer
+    %b = pdl.block 0 of %r
+    %arg = pdl.block_arg 0 of %b
+    %use = operation "test.use"(%arg : !pdl.value)
+    rewrite %use {
+      %new = operation "test.new"(%arg : !pdl.value)
+      replace %use with %new
+    }
+  }
+}

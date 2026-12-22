@@ -55,6 +55,7 @@ public:
   /// using the patterns within the given module and return the root matcher
   /// node. `valueToPosition` is a map that is populated with the original
   /// pdl values and their corresponding positions in the matcher tree.
+  /// Returns null, after emitting an error, if a pattern cannot be lowered.
   static std::unique_ptr<MatcherNode>
   generateMatcherTree(ModuleOp module, PredicateBuilder &builder,
                       DenseMap<Value, Position *> &valueToPosition);
