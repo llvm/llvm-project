@@ -7,6 +7,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "CSKY.h"
+#include "CSKYAsmPrinter.h"
 #include "CSKYTargetMachine.h"
 #include "llvm/CodeGen/AtomicExpand.h"
 #include "llvm/Passes/CodeGenPassBuilder.h"
@@ -54,15 +55,15 @@ void CSKYCodeGenPassBuilder::addPreEmitPass(PassManagerWrapper &PMW) {
 }
 
 void CSKYCodeGenPassBuilder::addAsmPrinterBegin(PassManagerWrapper &PMW) {
-  // TODO(XFabian): Add CSKYAsmPrinterBegin
+  addModulePass(CSKYAsmPrinterBeginPass(), PMW, /*Force=*/true);
 }
 
 void CSKYCodeGenPassBuilder::addAsmPrinter(PassManagerWrapper &PMW) {
-  // TODO(XFabian): Add CSKYAsmPrinter
+  addMachineFunctionPass(CSKYAsmPrinterPass(), PMW);
 }
 
 void CSKYCodeGenPassBuilder::addAsmPrinterEnd(PassManagerWrapper &PMW) {
-  // TODO(XFabian): Add CSKYAsmPrinterEnd
+  addModulePass(CSKYAsmPrinterEndPass(), PMW, /*Force=*/true);
 }
 
 } // namespace
