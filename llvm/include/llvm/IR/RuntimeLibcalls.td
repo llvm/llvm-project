@@ -3558,9 +3558,12 @@ foreach Ver = [ 8, 9 ] in {
 }
 
 foreach TypeStr = [ "store", "load" ] in {
-  foreach EndingStr = [ "_noabort", "" ] in {
-    def ASAN_REPORT_#!toupper(TypeStr#"_n"#EndingStr)
-        : NoUnwindLibcall<Void, [SizeT, SizeT]>;
+  foreach ExpStr = [ "exp_", "" ] in {
+    foreach EndingStr = [ "_noabort", "" ] in {
+      def ASAN_REPORT_#!toupper(ExpStr#TypeStr#"_n"#EndingStr)
+          : NoUnwindLibcall<Void, !if(!empty(ExpStr), [SizeT, SizeT],
+                                      [SizeT, SizeT, UInt32])>;
+    }
   }
 }
 
@@ -3580,10 +3583,15 @@ defset list<RuntimeLibcallImpl> AsanImpls = {
   def __asan_handle_no_return : RuntimeLibcallImpl<ASAN_HANDLE_NO_RETURN>;
 
   foreach TypeStr = [ "store", "load" ] in {
-    foreach EndingStr = [ "_noabort", "" ] in {
-      def __asan_report_#TypeStr#"_n"#EndingStr
-          : RuntimeLibcallImpl<!cast<RuntimeLibcall>(
-                "ASAN_REPORT_"#!toupper(TypeStr#"_n"#EndingStr))>;
+    foreach ExpStr = [ "exp_", "" ] in {
+      foreach EndingStr = [ "_noabort", "" ] in {
+        // The runtime does not provide the exp variants of the noabort
+        // reports.
+        if !or(!empty(ExpStr), !empty(EndingStr)) then
+          def __asan_report_#ExpStr#TypeStr#"_n"#EndingStr
+              : RuntimeLibcallImpl<!cast<RuntimeLibcall>(
+                    "ASAN_REPORT_"#!toupper(ExpStr#TypeStr#"_n"#EndingStr))>;
+      }
     }
   }
 }
@@ -3742,9 +3750,18 @@ defvar LibmFrexpLdexpLDbl = [frexpl, ldexpl];
 defvar LibmExp10F32F64 = [exp10f, exp10];
 defvar LibmExp10LDbl = [exp10l];
 
+// C89 only specified the double math functions. The 32-bit x86 MSVC
+// math runtime does not have the float versions of them (only inline
+// wrappers in the headers) frexpf and ldexpf are missing from every
+// Windows runtime and are handled separately.
+defvar LibmC89F32 = [acosf, asinf, atan2f, atanf, ceilf, cosf, coshf, expf,
+                     floorf, fmodf, log10f, logf, modff, powf, sinf, sinhf,
+                     sqrtf, tanf, tanhf];
+
 defvar LibmCoreImpls_core_noFrexpLdexp =
-    !listremove(!listremove(LibmCoreImpls_core, LibmFrexpLdexpF32),
-                LibmExp10F32F64);
+    !listremove(LibmCoreImpls_core,
+                !listconcat(LibmFrexpLdexpF32, LibmExp10F32F64,
+                            LibmC89F32));
 defvar LibmCoreImpls_ldbl_noFrexpLdexp =
     !listremove(!listremove(LibmCoreImpls_ldbl, LibmFrexpLdexpLDbl),
                 LibmExp10LDbl);
@@ -3754,6 +3771,9 @@ def isLongDoubleWideNotWinMath : RuntimeLibcallAvailability<
           (any_of (not IsOSWindows), IsOSCygMing))>;
 def isLongDoubleF128NotWinMath : RuntimeLibcallAvailability<
   (all_of IsLongDoubleF128, (any_of (not IsOSWindows), IsOSCygMing))>;
+
+def isNotX86_32WindowsMSVCOrItanium : RuntimeLibcallAvailability<
+  (not (all_of IsX86_32, (any_of IsWindowsMSVCEnv, IsWindowsItaniumEnv)))>;
 
 def isLongDoubleWideNotDarwin : RuntimeLibcallAvailability<
   (all_of (any_of IsLongDoubleX87, IsLongDoubleF128, IsLongDoublePPCF128),
@@ -3770,6 +3790,7 @@ defvar LibmImpls =
        LibcallImpls<(add LibmCoreImpls_ldbl_noFrexpLdexp), isLongDoubleWide>,
        LibcallImpls<(add LibmFrexpLdexpLDbl), isLongDoubleWideNotWinMath>,
        LibcallImpls<(add LibmExp10LDbl), isLongDoubleWideNotDarwin>,
+       LibcallImpls<(add LibmC89F32), isNotX86_32WindowsMSVCOrItanium>,
        LibcallImpls<(add sincosf, sincos), hasSinCos>,
        LibcallImpls<(add sincosl), isLongDoubleWideAndHasSinCos>);
 
@@ -4570,13 +4591,6 @@ def AVRCompilerRt : LibcallLibrary<"compiler-rt", (add
                  AVR_BUILTIN>,
   avr___divmodsi4, avr___udivmodsi4,
   avr_sin, avr_cos), isAVR>;
-
-// FIXME: libgcc does not provide these.
-def AVRSync : LibcallLibrary<"compiler-rt",
-  (add SyncImpls<!listconcat(["lock_test_and_set", "val_compare_and_swap",
-                              "fetch_and_nand"], SyncMinMaxOps),
-                 [1, 2]>.Impls),
-  isAVR>;
 
 // AVR uses the divmod functions instead of these.
 defvar AVRCompilerRtOptOut = [

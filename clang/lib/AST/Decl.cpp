@@ -3417,8 +3417,8 @@ bool FunctionDecl::isImmediateEscalating() const {
   // - a function that results from the instantiation of a templated entity
   // defined with the constexpr specifier.
   TemplatedKind TK = getTemplatedKind();
-  if (TK != TK_NonTemplate && TK != TK_DependentNonTemplate &&
-      isConstexprSpecified())
+  if (isConstexprSpecified() && (TK != TK_NonTemplate || isTemplated()) &&
+      TK != TK_DependentNonTemplate)
     return true;
   return false;
 }

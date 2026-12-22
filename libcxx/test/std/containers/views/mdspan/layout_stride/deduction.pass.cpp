@@ -15,7 +15,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <mdspan>
-#include <span> // dynamic_extent
+#include <span>
 #include <utility>
 
 #include "test_macros.h"

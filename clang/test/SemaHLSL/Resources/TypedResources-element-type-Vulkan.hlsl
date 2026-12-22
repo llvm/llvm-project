@@ -5,7 +5,7 @@
 // RUN:   -finclude-default-header -verify=common,vk %s
 // RUN: %clang_cc1 -triple dxil-pc-shadermodel6.2-compute -x hlsl -std=hlsl202x -fsyntax-only \
 // RUN:   -finclude-default-header -fnative-half-type -fnative-int16-type \
-// RUN:   -verify=common,dxil %s
+// RUN:   -std=hlsl202x -verify=common,dxil %s
 
 using namespace hlsl;
 
@@ -14,6 +14,7 @@ using namespace hlsl;
 // native 16-bit types, `half` is a 32-bit type.
 
 // Rejected element types.
+using namespace hlsl;
 
 Texture2D<half> TexHalf;
 // vk16-error@-1 {{constraints not satisfied for class template 'Texture2D' [with element_type = half]}}

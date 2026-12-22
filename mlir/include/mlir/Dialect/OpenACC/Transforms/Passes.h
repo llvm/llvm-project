@@ -13,6 +13,8 @@
 #include "mlir/Dialect/Arith/IR/ArithDialect.h"
 #include "mlir/Dialect/MemRef/IR/MemRef.h"
 #include "mlir/Dialect/OpenACC/OpenACC.h"
+#include "mlir/Dialect/OpenACC/OpenACCLaunchPlan.h"
+#include "mlir/Dialect/OpenACC/OpenACCParallelPlan.h"
 #include "mlir/Dialect/SCF/IR/SCF.h"
 #include "mlir/Pass/Pass.h"
 #include "llvm/ADT/SetVector.h"
@@ -68,6 +70,22 @@ void populateACCOrphanToHostPatterns(RewritePatternSet &patterns,
 void populateACCHostFallbackPatterns(RewritePatternSet &patterns,
                                      OpenACCSupport &accSupport,
                                      bool enableLoopConversion = true);
+
+//===----------------------------------------------------------------------===//
+// Parallel Dimension Assignment helpers
+//===----------------------------------------------------------------------===//
+
+/// Assigns parallel dimensions (`acc.par_dims`) and launch widths
+/// (`acc.par_width`) for a single `acc.compute_region`. Returns failure if the
+/// parallel plan fails verification.
+LogicalResult
+assignParallelDims(ComputeRegionOp region, RewriterBase &rewriter,
+                   const ParallelPlanOptions &parallelOptions,
+                   const LaunchPlanOptions &launchOptions,
+                   OpenACCSupport &accSupport,
+                   llvm::ArrayRef<GPUParallelDimAttr> withheldDims = {},
+                   HostValueHoistFn hoistHostValues = {},
+                   LaunchSeedFn seedWidths = {}, bool verifyNesting = true);
 } // namespace acc
 } // namespace mlir
 
