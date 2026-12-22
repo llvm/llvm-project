@@ -222,6 +222,183 @@ Exit:           ; preds = %Loop
   ret i32 0
 }
 
+define i32 @test_dead_select_cycle(i32 %A, i32 %X, i1 %c, i1 %cond) {
+; CHECK-LABEL: @test_dead_select_cycle(
+; CHECK-NEXT:  Entry:
+; CHECK-NEXT:    br label [[LOOP:%.*]]
+; CHECK:       Loop:
+; CHECK-NEXT:    [[B:%.*]] = phi i32 [ [[A:%.*]], [[ENTRY:%.*]] ], [ [[S:%.*]], [[LOOP]] ]
+; CHECK-NEXT:    [[S]] = select i1 [[C:%.*]], i32 [[X:%.*]], i32 [[B]]
+; CHECK-NEXT:    br i1 [[COND:%.*]], label [[LOOP]], label [[EXIT:%.*]]
+; CHECK:       Exit:
+; CHECK-NEXT:    ret i32 0
+;
+Entry:
+  br label %Loop
+
+Loop:
+  %B = phi i32 [ %A, %Entry ], [ %S, %Loop ]
+  %S = select i1 %c, i32 %X, i32 %B
+  br i1 %cond, label %Loop, label %Exit
+
+Exit:
+  ret i32 0
+}
+
+define float @test_dead_select_cycle_phi_true_arm(float %A, float %X, float %L, i1 %cond) {
+; CHECK-LABEL: @test_dead_select_cycle_phi_true_arm(
+; CHECK-NEXT:  Entry:
+; CHECK-NEXT:    br label [[LOOP:%.*]]
+; CHECK:       Loop:
+; CHECK-NEXT:    [[B:%.*]] = phi float [ [[A:%.*]], [[ENTRY:%.*]] ], [ [[S:%.*]], [[LOOP]] ]
+; CHECK-NEXT:    [[C:%.*]] = fcmp olt float [[L:%.*]], [[X:%.*]]
+; CHECK-NEXT:    [[S]] = select i1 [[C]], float [[B]], float [[L]]
+; CHECK-NEXT:    br i1 [[COND:%.*]], label [[LOOP]], label [[EXIT:%.*]]
+; CHECK:       Exit:
+; CHECK-NEXT:    ret float [[L]]
+;
+Entry:
+  br label %Loop
+
+Loop:
+  %B = phi float [ %A, %Entry ], [ %S, %Loop ]
+  %C = fcmp olt float %L, %X
+  %S = select i1 %C, float %B, float %L
+  br i1 %cond, label %Loop, label %Exit
+
+Exit:
+  ret float %L
+}
+
+define void @test_dead_select_cycle_vec(<4 x i32> %A, <4 x i32> %X, <4 x i1> %c, i1 %cond) {
+; CHECK-LABEL: @test_dead_select_cycle_vec(
+; CHECK-NEXT:  Entry:
+; CHECK-NEXT:    br label [[LOOP:%.*]]
+; CHECK:       Loop:
+; CHECK-NEXT:    [[B:%.*]] = phi <4 x i32> [ [[A:%.*]], [[ENTRY:%.*]] ], [ [[S:%.*]], [[LOOP]] ]
+; CHECK-NEXT:    [[S]] = select <4 x i1> [[C:%.*]], <4 x i32> [[X:%.*]], <4 x i32> [[B]]
+; CHECK-NEXT:    br i1 [[COND:%.*]], label [[LOOP]], label [[EXIT:%.*]]
+; CHECK:       Exit:
+; CHECK-NEXT:    ret void
+;
+Entry:
+  br label %Loop
+
+Loop:
+  %B = phi <4 x i32> [ %A, %Entry ], [ %S, %Loop ]
+  %S = select <4 x i1> %c, <4 x i32> %X, <4 x i32> %B
+  br i1 %cond, label %Loop, label %Exit
+
+Exit:
+  ret void
+}
+
+define i32 @test_dead_select_cycle_phi_is_cond(i1 %A, i1 %X, i1 %cond) {
+; CHECK-LABEL: @test_dead_select_cycle_phi_is_cond(
+; CHECK-NEXT:  Entry:
+; CHECK-NEXT:    br label [[LOOP:%.*]]
+; CHECK:       Loop:
+; CHECK-NEXT:    [[B:%.*]] = phi i1 [ [[A:%.*]], [[ENTRY:%.*]] ], [ [[S:%.*]], [[LOOP]] ]
+; CHECK-NEXT:    [[S]] = select i1 [[B]], i1 [[X:%.*]], i1 false
+; CHECK-NEXT:    br i1 [[COND:%.*]], label [[LOOP]], label [[EXIT:%.*]]
+; CHECK:       Exit:
+; CHECK-NEXT:    ret i32 0
+;
+Entry:
+  br label %Loop
+
+Loop:
+  %B = phi i1 [ %A, %Entry ], [ %S, %Loop ]
+  %S = select i1 %B, i1 %X, i1 false
+  br i1 %cond, label %Loop, label %Exit
+
+Exit:
+  ret i32 0
+}
+
+; Negative test: the select is used after the loop.
+define i32 @test_select_cycle_live_out(i32 %A, i32 %X, i1 %c, i1 %cond) {
+; CHECK-LABEL: @test_select_cycle_live_out(
+; CHECK-NEXT:  Entry:
+; CHECK-NEXT:    br label [[LOOP:%.*]]
+; CHECK:       Loop:
+; CHECK-NEXT:    [[B:%.*]] = phi i32 [ [[A:%.*]], [[ENTRY:%.*]] ], [ [[S:%.*]], [[LOOP]] ]
+; CHECK-NEXT:    [[S]] = select i1 [[C:%.*]], i32 [[X:%.*]], i32 [[B]]
+; CHECK-NEXT:    br i1 [[COND:%.*]], label [[LOOP]], label [[EXIT:%.*]]
+; CHECK:       Exit:
+; CHECK-NEXT:    ret i32 [[S]]
+;
+Entry:
+  br label %Loop
+
+Loop:
+  %B = phi i32 [ %A, %Entry ], [ %S, %Loop ]
+  %S = select i1 %c, i32 %X, i32 %B
+  br i1 %cond, label %Loop, label %Exit
+
+Exit:
+  ret i32 %S
+}
+
+; Negative test: the phi also feeds the select's condition, so it has two
+; users.
+define float @test_select_cycle_phi_multi_use(float %A, i1 %cond, ptr %p) {
+; CHECK-LABEL: @test_select_cycle_phi_multi_use(
+; CHECK-NEXT:  Entry:
+; CHECK-NEXT:    br label [[LOOP:%.*]]
+; CHECK:       Loop:
+; CHECK-NEXT:    [[B:%.*]] = phi float [ [[A:%.*]], [[ENTRY:%.*]] ], [ [[S:%.*]], [[LOOP]] ]
+; CHECK-NEXT:    [[L:%.*]] = load float, ptr [[P:%.*]], align 4
+; CHECK-NEXT:    [[C:%.*]] = fcmp olt float [[L]], [[B]]
+; CHECK-NEXT:    [[S]] = select i1 [[C]], float [[L]], float [[B]]
+; CHECK-NEXT:    br i1 [[COND:%.*]], label [[LOOP]], label [[EXIT:%.*]]
+; CHECK:       Exit:
+; CHECK-NEXT:    ret float [[L]]
+;
+Entry:
+  br label %Loop
+
+Loop:
+  %B = phi float [ %A, %Entry ], [ %S, %Loop ]
+  %L = load float, ptr %p, align 4
+  %C = fcmp olt float %L, %B
+  %S = select i1 %C, float %L, float %B
+  br i1 %cond, label %Loop, label %Exit
+
+Exit:
+  ret float %L
+}
+
+; Negative test: the select reaches the phi on two edges, so it has two uses.
+define void @test_select_cycle_two_edges(i32 %A, i32 %X, i1 %c, i32 %sw) {
+; CHECK-LABEL: @test_select_cycle_two_edges(
+; CHECK-NEXT:  Entry:
+; CHECK-NEXT:    br label [[LOOP:%.*]]
+; CHECK:       Loop:
+; CHECK-NEXT:    [[B:%.*]] = phi i32 [ [[A:%.*]], [[ENTRY:%.*]] ], [ [[S:%.*]], [[LOOP]] ], [ [[S]], [[LOOP]] ]
+; CHECK-NEXT:    [[S]] = select i1 [[C:%.*]], i32 [[X:%.*]], i32 [[B]]
+; CHECK-NEXT:    switch i32 [[SW:%.*]], label [[EXIT:%.*]] [
+; CHECK-NEXT:      i32 0, label [[LOOP]]
+; CHECK-NEXT:      i32 1, label [[LOOP]]
+; CHECK-NEXT:    ]
+; CHECK:       Exit:
+; CHECK-NEXT:    ret void
+;
+Entry:
+  br label %Loop
+
+Loop:
+  %B = phi i32 [ %A, %Entry ], [ %S, %Loop ], [ %S, %Loop ]
+  %S = select i1 %c, i32 %X, i32 %B
+  switch i32 %sw, label %Exit [
+  i32 0, label %Loop
+  i32 1, label %Loop
+  ]
+
+Exit:
+  ret void
+}
+
 declare i32 @llvm.uadd.sat.i32(i32, i32)
 
 define i32 @test_dead_cycle_intrin(i32 %A, i1 %cond) {
