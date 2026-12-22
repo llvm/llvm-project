@@ -750,7 +750,8 @@ static RoundingMode getEntryPointRoundingMode(const Function &EP) {
   return RoundingMode::NearestTiesToEven;
 }
 
-// -1 (indeterminable) if reaching entry points disagree or a call is indirect.
+// -1 (indeterminable) if reaching entry points disagree or its address is
+// taken.
 static RoundingMode getRoundingMode(const Function &F) {
   std::optional<RoundingMode> Mode;
   SmallPtrSet<const Function *, 8> Visited = {&F};

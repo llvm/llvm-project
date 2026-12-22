@@ -9,6 +9,7 @@
 ; CHECK-DAG: OpName %[[#RTZLeaf:]] "rtz_leaf"
 ; CHECK-DAG: OpName %[[#Mixed:]] "mixed"
 ; CHECK-DAG: OpName %[[#Indirect:]] "indirect"
+; CHECK-DAG: OpName %[[#Passed:]] "passed"
 ; CHECK-DAG: %[[#I32:]] = OpTypeInt 32 0
 ; CHECK-DAG: %[[#Zero:]] = OpConstantNull %[[#I32]]
 ; CHECK-DAG: %[[#One:]] = OpConstant %[[#I32]] 1
@@ -49,6 +50,17 @@ define spir_func i32 @indirect() {
   ret i32 %r
 }
 
+; CHECK: %[[#Passed]] = OpFunction
+; CHECK: OpReturnValue %[[#MinusOne]]
+define spir_func i32 @passed() {
+  %r = call i32 @llvm.get.rounding()
+  ret i32 %r
+}
+
+define spir_func void @sink(ptr %fp) {
+  ret void
+}
+
 ; CHECK: OpFunction
 ; CHECK: %[[#Out:]] = OpFunctionParameter
 ; CHECK: OpStore %[[#Out]] %[[#One]]
@@ -67,6 +79,13 @@ define spir_kernel void @kernel_rtz(ptr addrspace(1) %out) {
   %a = call i32 @rtz_mid()
   %b = call i32 @mixed()
   store ptr @indirect, ptr addrspace(1) %out
+  call void @sink(ptr @passed)
+  ret void
+}
+
+; A second entry point reaching rtz_leaf with the same mode.
+define spir_kernel void @kernel_rtz_too() {
+  %a = call i32 @rtz_leaf()
   ret void
 }
 
@@ -98,8 +117,9 @@ define spir_kernel void @kernel_rtn(ptr addrspace(1) %out) {
   ret void
 }
 
-!spirv.ExecutionMode = !{!0, !1, !2, !3}
+!spirv.ExecutionMode = !{!0, !1, !2, !3, !4}
 !0 = !{ptr @kernel_rtz, i32 4463, i32 32}
 !1 = !{ptr @kernel_rtz64, i32 4463, i32 64}
 !2 = !{ptr @kernel_rtp, i32 5620, i32 32}
 !3 = !{ptr @kernel_rtn, i32 5621, i32 32}
+!4 = !{ptr @kernel_rtz_too, i32 4463, i32 32}
