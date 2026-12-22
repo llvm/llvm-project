@@ -59,14 +59,13 @@ struct TestSCFForUtilsPass
     });
 
     if (testReplaceWithNewYields) {
-      func.walk([&](scf::ForOp forOp) {
-        if (forOp.getNumResults() == 0)
+      auto replace = [&](LoopLikeOpInterface loop, ValueRange newInitValues) {
+        if (loop->getNumResults() == 0)
           return;
-        auto newInitValues = forOp.getInitArgs();
         if (newInitValues.empty())
           return;
         SmallVector<Value> oldYieldValues =
-            llvm::to_vector(forOp.getYieldedValues());
+            llvm::to_vector(loop.getYieldedValues());
         NewYieldValuesFn fn = [&](OpBuilder &b, Location loc,
                                   ArrayRef<BlockArgument> newBBArgs) {
           SmallVector<Value> newYieldValues;
@@ -76,12 +75,15 @@ struct TestSCFForUtilsPass
           }
           return newYieldValues;
         };
-        IRRewriter rewriter(forOp.getContext());
-        if (failed(forOp.replaceWithAdditionalYields(
+        IRRewriter rewriter(loop.getContext());
+        if (failed(loop.replaceWithAdditionalYields(
                 rewriter, newInitValues, /*replaceInitOperandUsesInLoop=*/true,
                 fn)))
           signalPassFailure();
-      });
+      };
+      func.walk([&](scf::ForOp forOp) { replace(forOp, forOp.getInitArgs()); });
+      func.walk(
+          [&](scf::WhileOp whileOp) { replace(whileOp, whileOp.getInits()); });
     }
   }
 };

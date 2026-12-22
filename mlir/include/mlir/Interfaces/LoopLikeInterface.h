@@ -19,9 +19,9 @@ namespace mlir {
 class RewriterBase;
 
 /// A function that returns the additional yielded values during
-/// `replaceWithAdditionalYields`. `newBbArgs` are the newly added region
-/// iter_args. This function should return as many values as there are block
-/// arguments in `newBbArgs`.
+/// `replaceWithAdditionalYields`. `newBbArgs` are the newly added block
+/// arguments of the region that contains the yielding terminator. This function
+/// should return as many values as there are block arguments in `newBbArgs`.
 using NewYieldValuesFn = std::function<SmallVector<Value>(
     OpBuilder &b, Location loc, ArrayRef<BlockArgument> newBbArgs)>;
 

@@ -127,6 +127,25 @@ std::optional<llvm::APSInt> mlir::scf::computeUbMinusLb(Value lb, Value ub,
   return diff;
 }
 
+static SmallVector<Value> concatValues(ValueRange first, ValueRange second) {
+  return llvm::to_vector(llvm::concat<Value>(first, second));
+}
+
+/// Calls `newValuesFn` with `rewriter` positioned before the owner of
+/// `operands`, passing `loc` and `newBbArgs`, and appends the returned values
+/// to `operands`.
+static void appendOperands(RewriterBase &rewriter, MutableOperandRange operands,
+                           const NewYieldValuesFn &newValuesFn, Location loc,
+                           ArrayRef<BlockArgument> newBbArgs) {
+  Operation *op = operands.getOwner();
+  OpBuilder::InsertionGuard guard(rewriter);
+  rewriter.setInsertionPoint(op);
+  SmallVector<Value> values = newValuesFn(rewriter, loc, newBbArgs);
+  assert(values.size() == newBbArgs.size() &&
+         "expected as many new operands as new block arguments");
+  rewriter.modifyOpInPlace(op, [&] { operands.append(values); });
+}
+
 //===----------------------------------------------------------------------===//
 // ExecuteRegionOp
 //===----------------------------------------------------------------------===//
@@ -642,17 +661,8 @@ ForOp::replaceWithAdditionalYields(RewriterBase &rewriter,
   auto yieldOp = cast<scf::YieldOp>(getBody()->getTerminator());
   ArrayRef<BlockArgument> newIterArgs =
       newLoop.getBody()->getArguments().take_back(newInitOperands.size());
-  {
-    OpBuilder::InsertionGuard g(rewriter);
-    rewriter.setInsertionPoint(yieldOp);
-    SmallVector<Value> newYieldedValues =
-        newYieldValuesFn(rewriter, getLoc(), newIterArgs);
-    assert(newInitOperands.size() == newYieldedValues.size() &&
-           "expected as many new yield values as new iter operands");
-    rewriter.modifyOpInPlace(yieldOp, [&]() {
-      yieldOp.getResultsMutable().append(newYieldedValues);
-    });
-  }
+  appendOperands(rewriter, yieldOp.getResultsMutable(), newYieldValuesFn,
+                 getLoc(), newIterArgs);
 
   // Move the loop body to the new op.
   rewriter.mergeBlocks(getBody(), newLoop.getBody(),
@@ -3287,14 +3297,6 @@ struct MergeNestedParallelLoops : public OpRewritePattern<ParallelOp> {
         builder.clone(op, mapping);
     };
 
-    auto concatValues = [](const auto &first, const auto &second) {
-      SmallVector<Value> ret;
-      ret.reserve(first.size() + second.size());
-      ret.assign(first.begin(), first.end());
-      ret.append(second.begin(), second.end());
-      return ret;
-    };
-
     auto newLowerBounds =
         concatValues(op.getLowerBound(), innerOp.getLowerBound());
     auto newUpperBounds =
@@ -3460,6 +3462,70 @@ Block::BlockArgListType WhileOp::getAfterArguments() {
 
 Block::BlockArgListType WhileOp::getRegionIterArgs() {
   return getBeforeArguments();
+}
+
+WhileOp WhileOp::replaceWithAdditionalYields(
+    RewriterBase &rewriter, ValueRange newInitOperands,
+    bool replaceInitOperandUsesInLoop,
+    const NewYieldValuesFn &newConditionValuesFn,
+    const NewYieldValuesFn &newYieldValuesFn) {
+  OpBuilder::InsertionGuard guard(rewriter);
+  rewriter.setInsertionPoint(getOperation());
+  SmallVector<Value> inits = concatValues(getInits(), newInitOperands);
+  auto resultTypes = llvm::to_vector(
+      llvm::concat<Type>(getResultTypes(), newInitOperands.getTypes()));
+  auto newLoop = WhileOp::create(rewriter, getLoc(), resultTypes, inits,
+                                 /*beforeBuilder=*/nullptr,
+                                 /*afterBuilder=*/nullptr);
+  newLoop->setDiscardableAttrs(getOperation()->getDiscardableAttrDictionary());
+
+  size_t numNewArgs = newInitOperands.size();
+  ArrayRef<BlockArgument> newBeforeArgs =
+      newLoop.getBeforeArguments().take_back(numNewArgs);
+  ArrayRef<BlockArgument> newAfterArgs =
+      newLoop.getAfterArguments().take_back(numNewArgs);
+  appendOperands(rewriter, getConditionOp().getArgsMutable(),
+                 newConditionValuesFn, getLoc(), newBeforeArgs);
+  appendOperands(rewriter, getYieldOp().getResultsMutable(), newYieldValuesFn,
+                 getLoc(), newAfterArgs);
+
+  rewriter.mergeBlocks(getBeforeBody(), newLoop.getBeforeBody(),
+                       newLoop.getBeforeArguments().take_front(
+                           getBeforeBody()->getNumArguments()));
+  rewriter.mergeBlocks(getAfterBody(), newLoop.getAfterBody(),
+                       newLoop.getAfterArguments().take_front(
+                           getAfterBody()->getNumArguments()));
+
+  if (replaceInitOperandUsesInLoop) {
+    for (auto [init, beforeArg, afterArg] :
+         llvm::zip_equal(newInitOperands, newBeforeArgs, newAfterArgs)) {
+      rewriter.replaceUsesWithIf(init, beforeArg, [&](OpOperand &use) {
+        return newLoop.getBefore().findAncestorOpInRegion(*use.getOwner());
+      });
+      rewriter.replaceUsesWithIf(init, afterArg, [&](OpOperand &use) {
+        return newLoop.getAfter().findAncestorOpInRegion(*use.getOwner());
+      });
+    }
+  }
+
+  rewriter.replaceOp(getOperation(),
+                     newLoop->getResults().take_front(getNumResults()));
+  return newLoop;
+}
+
+FailureOr<LoopLikeOpInterface>
+WhileOp::replaceWithAdditionalYields(RewriterBase &rewriter,
+                                     ValueRange newInitOperands,
+                                     bool replaceInitOperandUsesInLoop,
+                                     const NewYieldValuesFn &newYieldValuesFn) {
+  auto forwardNewArgs = [](OpBuilder &, Location,
+                           ArrayRef<BlockArgument> newBbArgs) {
+    return SmallVector<Value>(newBbArgs);
+  };
+  auto newLoop = replaceWithAdditionalYields(rewriter, newInitOperands,
+                                             replaceInitOperandUsesInLoop,
+                                             forwardNewArgs, newYieldValuesFn);
+  return cast<LoopLikeOpInterface>(newLoop.getOperation());
 }
 
 OperandRange WhileOp::getEntrySuccessorOperands(RegionSuccessor successor) {
