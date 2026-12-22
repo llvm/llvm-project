@@ -7355,6 +7355,22 @@ RValue CodeGenFunction::EmitCall(QualType CalleeType,
   RValue Call = EmitCall(FnInfo, Callee, ReturnValue, Args, &LocalCallOrInvoke,
                          E == MustTailCall, E->getExprLoc());
 
+  // OpenCL and CUDA/HIP device code allow a less accurate sqrt, so attach the
+  // allowed error to the library call.
+  if ((getLangOpts().OpenCL || getLangOpts().CUDAIsDevice) &&
+      !getLangOpts().NoBuiltin && LocalCallOrInvoke &&
+      LocalCallOrInvoke->getType()->isFPOrFPVectorTy()) {
+    const FunctionDecl *FD = dyn_cast_or_null<FunctionDecl>(TargetDecl);
+    if (FD && FD->getIdentifier() && FD->getName() == "sqrt" &&
+        FD->getDeclContext()->getRedeclContext()->isTranslationUnit() &&
+        FD->getNumParams() == 1 &&
+        getContext().hasSameUnqualifiedType(FD->getParamDecl(0)->getType(),
+                                            FD->getReturnType()) &&
+        CGM.getCXXABI().getMangleContext().shouldMangleDeclName(FD)) {
+      SetSqrtFPAccuracy(LocalCallOrInvoke);
+    }
+  }
+
   if (auto *CalleeDecl = dyn_cast_or_null<FunctionDecl>(TargetDecl)) {
     if (CalleeDecl->hasAttr<RestrictAttr>() ||
         CalleeDecl->hasAttr<MallocSpanAttr>() ||
