@@ -96,6 +96,9 @@ def loongarch_vflogb: SDNode<"LoongArchISD::VFLOGB", SDTFPUnaryOp>;
 def loongarch_vfmaxa: SDNode<"LoongArchISD::VFMAXA", SDTFPBinOp>;
 def loongarch_vfmina: SDNode<"LoongArchISD::VFMINA", SDTFPBinOp>;
 
+// Vector sign transfer: a < 0 ? -b : (a == 0 ? 0 : b)
+def loongarch_vsigncov: SDNode<"LoongArchISD::VSIGNCOV", SDT_LoongArchV2R>;
+
 // Vector logicial left / right shift by immediate
 def loongarch_vslli : SDNode<"LoongArchISD::VSLLI", SDT_LoongArchV1RUimm>;
 def loongarch_vsrli : SDNode<"LoongArchISD::VSRLI", SDT_LoongArchV1RUimm>;
@@ -3214,6 +3217,9 @@ defm : PatVrVr<avgfloors, "VAVG">;
 defm : PatVrVr<avgceils, "VAVGR">;
 defm : PatVrVrU<avgflooru, "VAVG">;
 defm : PatVrVrU<avgceilu, "VAVGR">;
+
+// VSIGNCOV_{B/H/W/D}
+defm : PatVrVr<loongarch_vsigncov, "VSIGNCOV">;
 
 // abs
 def : Pat<(abs v16i8:$vj), (VSIGNCOV_B v16i8:$vj, v16i8:$vj)>;

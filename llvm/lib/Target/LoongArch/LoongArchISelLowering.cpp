@@ -23,11 +23,13 @@
 #include "llvm/ADT/SmallSet.h"
 #include "llvm/ADT/Statistic.h"
 #include "llvm/ADT/StringExtras.h"
+#include "llvm/CodeGen/Analysis.h"
 #include "llvm/CodeGen/ISDOpcodes.h"
 #include "llvm/CodeGen/MachineInstrBuilder.h"
 #include "llvm/CodeGen/RuntimeLibcallUtil.h"
 #include "llvm/CodeGen/SDPatternMatch.h"
 #include "llvm/CodeGen/SelectionDAGNodes.h"
+#include "llvm/IR/ConstantRange.h"
 #include "llvm/IR/IRBuilder.h"
 #include "llvm/IR/IntrinsicInst.h"
 #include "llvm/IR/IntrinsicsLoongArch.h"
@@ -548,6 +550,7 @@ LoongArchTargetLowering::LoongArchTargetLowering(const TargetMachine &TM,
     setTargetDAGCombine(ISD::INTRINSIC_WO_CHAIN);
     setTargetDAGCombine(ISD::BITCAST);
     setTargetDAGCombine(ISD::VSELECT);
+    setTargetDAGCombine(ISD::SCMP);
     setTargetDAGCombine(ISD::FP_TO_UINT);
     setTargetDAGCombine(ISD::UINT_TO_FP);
     setTargetDAGCombine(ISD::ZERO_EXTEND);
@@ -11327,6 +11330,108 @@ static SDValue combineVectorFMinMaxMag(SDNode *N, SelectionDAG &DAG) {
                      SDLoc(N), VT, MinMax.getOperand(0), MinMax.getOperand(1));
 }
 
+// Match the open-coded [x]vsigncov.{b/h/w/d}, whatever the order of the
+// selects:
+//
+//   a < 0 ? -b : (a == 0 ? 0 : b)
+static SDValue combineVectorSignCov(SDNode *N, SelectionDAG &DAG) {
+  using namespace SDPatternMatch;
+
+  EVT VT = N->getValueType(0);
+  if (!VT.isVector() || !VT.isInteger() ||
+      !DAG.getTargetLoweringInfo().isTypeLegal(VT))
+    return SDValue();
+
+  SDValue Cond = N->getOperand(0);
+  if (Cond.getOpcode() != ISD::SETCC)
+    return SDValue();
+  SDValue A = Cond.getOperand(0);
+  if (A.getValueType() != VT)
+    return SDValue();
+
+  // Evaluate Cond, a comparison of A with a constant, for A within Range.
+  unsigned EltBits = VT.getScalarSizeInBits();
+  auto EvaluateCond = [&](SDValue Cond,
+                          const ConstantRange &Range) -> std::optional<bool> {
+    APInt C;
+    if (Cond.getOpcode() != ISD::SETCC || Cond.getOperand(0) != A ||
+        !isConstantSplatVector(Cond.getOperand(1), C, EltBits) ||
+        C.getBitWidth() != EltBits)
+      return std::nullopt;
+    ICmpInst::Predicate Pred = getICmpCondCode(Cond.getOperandCondCode(2));
+    if (Range.icmp(Pred, C))
+      return true;
+    if (Range.icmp(ICmpInst::getInversePredicate(Pred), C))
+      return false;
+    return std::nullopt;
+  };
+
+  // Find the value selected for A within Range.
+  auto GetSelected = [&](const ConstantRange &Range) {
+    SDValue V(N, 0);
+    while (V.getOpcode() == ISD::VSELECT) {
+      std::optional<bool> CondVal = EvaluateCond(V.getOperand(0), Range);
+      if (!CondVal)
+        break;
+      V = V.getOperand(*CondVal ? 1 : 2);
+    }
+    return V;
+  };
+
+  APInt Zero = APInt::getZero(EltBits);
+  APInt One(EltBits, 1);
+  APInt SignedMin = APInt::getSignedMinValue(EltBits);
+  if (!ISD::isConstantSplatVectorAllZeros(GetSelected(ConstantRange(Zero))))
+    return SDValue();
+  SDValue NegB = GetSelected(ConstantRange(SignedMin, Zero));
+  SDValue B = GetSelected(ConstantRange(One, SignedMin));
+
+  // Check if X is -Y, or can be refined to it. The negation of constants and
+  // subtractions is folded. Elements of X may be undef, as the result of
+  // widening, but an undef element of Y requires that of X to be undef too.
+  auto IsNegOf = [&](SDValue X, SDValue Y) {
+    SDValue LHS, RHS;
+    if (sd_match(X, m_Sub(m_Zero(/*AllowUndefs=*/true), m_Specific(Y))))
+      return true;
+    if (sd_match(Y, m_Sub(m_Value(LHS), m_Value(RHS))) &&
+        sd_match(X, m_Sub(m_Specific(RHS), m_Specific(LHS))))
+      return true;
+    return ISD::matchBinaryPredicate(
+        X, Y,
+        [&](ConstantSDNode *CX, ConstantSDNode *CY) {
+          return !CX || (CY && CX->getAPIntValue().trunc(EltBits) ==
+                                   -CY->getAPIntValue().trunc(EltBits));
+        },
+        /*AllowUndefs=*/true, /*AllowTypeMismatch=*/true);
+  };
+  if (!IsNegOf(NegB, B)) {
+    if (!IsNegOf(B, NegB))
+      return SDValue();
+    // B may be undef where NegB is not, so negate NegB instead of using B.
+    B = DAG.getNegative(NegB, SDLoc(N), VT);
+  } else if (B.getOpcode() == ISD::SUB) {
+    // B was only used where A is positive, so its nuw/nsw may not hold where A
+    // is negative. Drop them.
+    B = DAG.getNode(ISD::SUB, SDLoc(B), VT, B.getOperand(0), B.getOperand(1));
+  }
+
+  return DAG.getNode(LoongArchISD::VSIGNCOV, SDLoc(N), VT, A, B);
+}
+
+// Combine vector signum: (scmp a, 0) -> (vsigncov a, 1)
+static SDValue performSCMPCombine(SDNode *N, SelectionDAG &DAG) {
+  EVT VT = N->getValueType(0);
+  SDValue A = N->getOperand(0);
+  if (!VT.isVector() || A.getValueType() != VT ||
+      !DAG.getTargetLoweringInfo().isTypeLegal(VT) ||
+      !ISD::isConstantSplatVectorAllZeros(N->getOperand(1)))
+    return SDValue();
+
+  SDLoc DL(N);
+  return DAG.getNode(LoongArchISD::VSIGNCOV, DL, VT, A,
+                     DAG.getConstant(1, DL, VT));
+}
+
 static SDValue performVSELECTCombine(SDNode *N, SelectionDAG &DAG,
                                      TargetLowering::DAGCombinerInfo &DCI,
                                      const LoongArchSubtarget &Subtarget) {
@@ -11337,6 +11442,9 @@ static SDValue performVSELECTCombine(SDNode *N, SelectionDAG &DAG,
     return V;
 
   if (SDValue V = combineVectorFMinMaxMag(N, DAG))
+    return V;
+
+  if (SDValue V = combineVectorSignCov(N, DAG))
     return V;
 
   if (DCI.isBeforeLegalizeOps())
@@ -11829,6 +11937,8 @@ SDValue LoongArchTargetLowering::PerformDAGCombine(SDNode *N,
     return performCONCAT_VECTORSCombine(N, DAG, DCI, Subtarget);
   case ISD::VSELECT:
     return performVSELECTCombine(N, DAG, DCI, Subtarget);
+  case ISD::SCMP:
+    return performSCMPCombine(N, DAG);
   case LoongArchISD::VPACKEV:
   case LoongArchISD::VPERMI:
     if (SDValue Result =

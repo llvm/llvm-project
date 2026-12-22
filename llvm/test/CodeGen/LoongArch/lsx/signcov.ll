@@ -7,13 +7,9 @@
 define void @vsigncov_b(ptr %dst, ptr %pa, ptr %pb) {
 ; CHECK-LABEL: vsigncov_b:
 ; CHECK:       # %bb.0: # %entry
-; CHECK-NEXT:    vld $vr0, $a2, 0
-; CHECK-NEXT:    vld $vr1, $a1, 0
-; CHECK-NEXT:    vneg.b $vr2, $vr0
-; CHECK-NEXT:    vslti.b $vr3, $vr1, 0
-; CHECK-NEXT:    vseqi.b $vr1, $vr1, 0
-; CHECK-NEXT:    vandn.v $vr0, $vr1, $vr0
-; CHECK-NEXT:    vbitsel.v $vr0, $vr0, $vr2, $vr3
+; CHECK-NEXT:    vld $vr0, $a1, 0
+; CHECK-NEXT:    vld $vr1, $a2, 0
+; CHECK-NEXT:    vsigncov.b $vr0, $vr0, $vr1
 ; CHECK-NEXT:    vst $vr0, $a0, 0
 ; CHECK-NEXT:    ret
 entry:
@@ -33,13 +29,9 @@ entry:
 define void @vsigncov_h(ptr %dst, ptr %pa, ptr %pb) {
 ; CHECK-LABEL: vsigncov_h:
 ; CHECK:       # %bb.0: # %entry
-; CHECK-NEXT:    vld $vr0, $a2, 0
-; CHECK-NEXT:    vld $vr1, $a1, 0
-; CHECK-NEXT:    vneg.h $vr2, $vr0
-; CHECK-NEXT:    vslti.h $vr3, $vr1, 0
-; CHECK-NEXT:    vseqi.h $vr1, $vr1, 0
-; CHECK-NEXT:    vandn.v $vr0, $vr1, $vr0
-; CHECK-NEXT:    vbitsel.v $vr0, $vr0, $vr2, $vr3
+; CHECK-NEXT:    vld $vr0, $a1, 0
+; CHECK-NEXT:    vld $vr1, $a2, 0
+; CHECK-NEXT:    vsigncov.h $vr0, $vr0, $vr1
 ; CHECK-NEXT:    vst $vr0, $a0, 0
 ; CHECK-NEXT:    ret
 entry:
@@ -59,13 +51,9 @@ entry:
 define void @vsigncov_w(ptr %dst, ptr %pa, ptr %pb) {
 ; CHECK-LABEL: vsigncov_w:
 ; CHECK:       # %bb.0: # %entry
-; CHECK-NEXT:    vld $vr0, $a2, 0
-; CHECK-NEXT:    vld $vr1, $a1, 0
-; CHECK-NEXT:    vneg.w $vr2, $vr0
-; CHECK-NEXT:    vslti.w $vr3, $vr1, 0
-; CHECK-NEXT:    vseqi.w $vr1, $vr1, 0
-; CHECK-NEXT:    vandn.v $vr0, $vr1, $vr0
-; CHECK-NEXT:    vbitsel.v $vr0, $vr0, $vr2, $vr3
+; CHECK-NEXT:    vld $vr0, $a1, 0
+; CHECK-NEXT:    vld $vr1, $a2, 0
+; CHECK-NEXT:    vsigncov.w $vr0, $vr0, $vr1
 ; CHECK-NEXT:    vst $vr0, $a0, 0
 ; CHECK-NEXT:    ret
 entry:
@@ -85,13 +73,9 @@ entry:
 define void @vsigncov_d(ptr %dst, ptr %pa, ptr %pb) {
 ; CHECK-LABEL: vsigncov_d:
 ; CHECK:       # %bb.0: # %entry
-; CHECK-NEXT:    vld $vr0, $a2, 0
-; CHECK-NEXT:    vld $vr1, $a1, 0
-; CHECK-NEXT:    vneg.d $vr2, $vr0
-; CHECK-NEXT:    vslti.d $vr3, $vr1, 0
-; CHECK-NEXT:    vseqi.d $vr1, $vr1, 0
-; CHECK-NEXT:    vandn.v $vr0, $vr1, $vr0
-; CHECK-NEXT:    vbitsel.v $vr0, $vr0, $vr2, $vr3
+; CHECK-NEXT:    vld $vr0, $a1, 0
+; CHECK-NEXT:    vld $vr1, $a2, 0
+; CHECK-NEXT:    vsigncov.d $vr0, $vr0, $vr1
 ; CHECK-NEXT:    vst $vr0, $a0, 0
 ; CHECK-NEXT:    ret
 entry:
@@ -111,13 +95,9 @@ entry:
 define void @vsigncov_w_ne(ptr %dst, ptr %pa, ptr %pb) {
 ; CHECK-LABEL: vsigncov_w_ne:
 ; CHECK:       # %bb.0: # %entry
-; CHECK-NEXT:    vld $vr0, $a2, 0
-; CHECK-NEXT:    vld $vr1, $a1, 0
-; CHECK-NEXT:    vneg.w $vr2, $vr0
-; CHECK-NEXT:    vslti.w $vr3, $vr1, 0
-; CHECK-NEXT:    vseqi.w $vr1, $vr1, 0
-; CHECK-NEXT:    vandn.v $vr0, $vr1, $vr0
-; CHECK-NEXT:    vbitsel.v $vr0, $vr0, $vr2, $vr3
+; CHECK-NEXT:    vld $vr0, $a1, 0
+; CHECK-NEXT:    vld $vr1, $a2, 0
+; CHECK-NEXT:    vsigncov.w $vr0, $vr0, $vr1
 ; CHECK-NEXT:    vst $vr0, $a0, 0
 ; CHECK-NEXT:    ret
 entry:
@@ -137,14 +117,9 @@ entry:
 define void @vsigncov_w_gt_lt(ptr %dst, ptr %pa, ptr %pb) {
 ; CHECK-LABEL: vsigncov_w_gt_lt:
 ; CHECK:       # %bb.0: # %entry
-; CHECK-NEXT:    vld $vr0, $a2, 0
-; CHECK-NEXT:    vld $vr1, $a1, 0
-; CHECK-NEXT:    vneg.w $vr2, $vr0
-; CHECK-NEXT:    vrepli.b $vr3, 0
-; CHECK-NEXT:    vslt.w $vr3, $vr3, $vr1
-; CHECK-NEXT:    vsrai.w $vr1, $vr1, 31
-; CHECK-NEXT:    vand.v $vr1, $vr1, $vr2
-; CHECK-NEXT:    vbitsel.v $vr0, $vr1, $vr0, $vr3
+; CHECK-NEXT:    vld $vr0, $a1, 0
+; CHECK-NEXT:    vld $vr1, $a2, 0
+; CHECK-NEXT:    vsigncov.w $vr0, $vr0, $vr1
 ; CHECK-NEXT:    vst $vr0, $a0, 0
 ; CHECK-NEXT:    ret
 entry:
@@ -164,14 +139,9 @@ entry:
 define void @vsigncov_w_lt_gt(ptr %dst, ptr %pa, ptr %pb) {
 ; CHECK-LABEL: vsigncov_w_lt_gt:
 ; CHECK:       # %bb.0: # %entry
-; CHECK-NEXT:    vld $vr0, $a2, 0
-; CHECK-NEXT:    vld $vr1, $a1, 0
-; CHECK-NEXT:    vneg.w $vr2, $vr0
-; CHECK-NEXT:    vrepli.b $vr3, 0
-; CHECK-NEXT:    vslti.w $vr4, $vr1, 0
-; CHECK-NEXT:    vslt.w $vr1, $vr3, $vr1
-; CHECK-NEXT:    vand.v $vr0, $vr1, $vr0
-; CHECK-NEXT:    vbitsel.v $vr0, $vr0, $vr2, $vr4
+; CHECK-NEXT:    vld $vr0, $a1, 0
+; CHECK-NEXT:    vld $vr1, $a2, 0
+; CHECK-NEXT:    vsigncov.w $vr0, $vr0, $vr1
 ; CHECK-NEXT:    vst $vr0, $a0, 0
 ; CHECK-NEXT:    ret
 entry:
@@ -191,13 +161,9 @@ entry:
 define void @vsigncov_w_eq_lt(ptr %dst, ptr %pa, ptr %pb) {
 ; CHECK-LABEL: vsigncov_w_eq_lt:
 ; CHECK:       # %bb.0: # %entry
-; CHECK-NEXT:    vld $vr0, $a2, 0
-; CHECK-NEXT:    vld $vr1, $a1, 0
-; CHECK-NEXT:    vneg.w $vr2, $vr0
-; CHECK-NEXT:    vslti.w $vr3, $vr1, 0
-; CHECK-NEXT:    vbitsel.v $vr0, $vr0, $vr2, $vr3
-; CHECK-NEXT:    vseqi.w $vr1, $vr1, 0
-; CHECK-NEXT:    vandn.v $vr0, $vr1, $vr0
+; CHECK-NEXT:    vld $vr0, $a1, 0
+; CHECK-NEXT:    vld $vr1, $a2, 0
+; CHECK-NEXT:    vsigncov.w $vr0, $vr0, $vr1
 ; CHECK-NEXT:    vst $vr0, $a0, 0
 ; CHECK-NEXT:    ret
 entry:
@@ -217,14 +183,9 @@ entry:
 define void @vsigncov_w_ne_ge(ptr %dst, ptr %pa, ptr %pb) {
 ; CHECK-LABEL: vsigncov_w_ne_ge:
 ; CHECK:       # %bb.0: # %entry
-; CHECK-NEXT:    vld $vr0, $a2, 0
-; CHECK-NEXT:    vld $vr1, $a1, 0
-; CHECK-NEXT:    vneg.w $vr2, $vr0
-; CHECK-NEXT:    vrepli.b $vr3, -1
-; CHECK-NEXT:    vslt.w $vr3, $vr3, $vr1
-; CHECK-NEXT:    vseqi.w $vr1, $vr1, 0
-; CHECK-NEXT:    vbitsel.v $vr0, $vr2, $vr0, $vr3
-; CHECK-NEXT:    vandn.v $vr0, $vr1, $vr0
+; CHECK-NEXT:    vld $vr0, $a1, 0
+; CHECK-NEXT:    vld $vr1, $a2, 0
+; CHECK-NEXT:    vsigncov.w $vr0, $vr0, $vr1
 ; CHECK-NEXT:    vst $vr0, $a0, 0
 ; CHECK-NEXT:    ret
 entry:
@@ -246,11 +207,8 @@ define void @vsigncov_w_neg(ptr %dst, ptr %pa, ptr %pb) {
 ; CHECK:       # %bb.0: # %entry
 ; CHECK-NEXT:    vld $vr0, $a2, 0
 ; CHECK-NEXT:    vld $vr1, $a1, 0
-; CHECK-NEXT:    vneg.w $vr2, $vr0
-; CHECK-NEXT:    vslti.w $vr3, $vr1, 0
-; CHECK-NEXT:    vseqi.w $vr1, $vr1, 0
-; CHECK-NEXT:    vandn.v $vr1, $vr1, $vr2
-; CHECK-NEXT:    vbitsel.v $vr0, $vr1, $vr0, $vr3
+; CHECK-NEXT:    vneg.w $vr0, $vr0
+; CHECK-NEXT:    vsigncov.w $vr0, $vr1, $vr0
 ; CHECK-NEXT:    vst $vr0, $a0, 0
 ; CHECK-NEXT:    ret
 entry:
@@ -273,11 +231,7 @@ define void @vsigncov_w_sub(ptr %dst, ptr %pa, ptr %pb) {
 ; CHECK-NEXT:    vld $vr0, $a1, 0
 ; CHECK-NEXT:    vld $vr1, $a2, 0
 ; CHECK-NEXT:    vsub.w $vr1, $vr1, $vr0
-; CHECK-NEXT:    vneg.w $vr2, $vr1
-; CHECK-NEXT:    vslti.w $vr3, $vr0, 0
-; CHECK-NEXT:    vseqi.w $vr0, $vr0, 0
-; CHECK-NEXT:    vandn.v $vr0, $vr0, $vr1
-; CHECK-NEXT:    vbitsel.v $vr0, $vr0, $vr2, $vr3
+; CHECK-NEXT:    vsigncov.w $vr0, $vr0, $vr1
 ; CHECK-NEXT:    vst $vr0, $a0, 0
 ; CHECK-NEXT:    ret
 entry:
@@ -301,12 +255,8 @@ define void @vsigncov_w_sub_nuw(ptr %dst, ptr %pa, ptr %pb) {
 ; CHECK-NEXT:    vld $vr0, $a2, 0
 ; CHECK-NEXT:    vld $vr1, $a1, 0
 ; CHECK-NEXT:    vrepli.w $vr2, 15
-; CHECK-NEXT:    vxor.v $vr2, $vr0, $vr2
-; CHECK-NEXT:    vsubi.wu $vr0, $vr0, 15
-; CHECK-NEXT:    vslti.w $vr3, $vr1, 0
-; CHECK-NEXT:    vseqi.w $vr1, $vr1, 0
-; CHECK-NEXT:    vandn.v $vr1, $vr1, $vr2
-; CHECK-NEXT:    vbitsel.v $vr0, $vr1, $vr0, $vr3
+; CHECK-NEXT:    vsub.w $vr0, $vr2, $vr0
+; CHECK-NEXT:    vsigncov.w $vr0, $vr1, $vr0
 ; CHECK-NEXT:    vst $vr0, $a0, 0
 ; CHECK-NEXT:    ret
 entry:
@@ -330,12 +280,7 @@ define void @vsigncov_w_const(ptr %dst, ptr %pa, ptr %pb) {
 ; CHECK-NEXT:    vld $vr0, $a1, 0
 ; CHECK-NEXT:    pcalau12i $a1, %pc_hi20(.LCPI12_0)
 ; CHECK-NEXT:    vld $vr1, $a1, %pc_lo12(.LCPI12_0)
-; CHECK-NEXT:    pcalau12i $a1, %pc_hi20(.LCPI12_1)
-; CHECK-NEXT:    vld $vr2, $a1, %pc_lo12(.LCPI12_1)
-; CHECK-NEXT:    vslti.w $vr3, $vr0, 0
-; CHECK-NEXT:    vseqi.w $vr0, $vr0, 0
-; CHECK-NEXT:    vandn.v $vr0, $vr0, $vr1
-; CHECK-NEXT:    vbitsel.v $vr0, $vr0, $vr2, $vr3
+; CHECK-NEXT:    vsigncov.w $vr0, $vr0, $vr1
 ; CHECK-NEXT:    vst $vr0, $a0, 0
 ; CHECK-NEXT:    ret
 entry:
@@ -454,20 +399,12 @@ entry:
 define void @vsigncov_v32i8(ptr %dst, ptr %pa, ptr %pb) {
 ; CHECK-LABEL: vsigncov_v32i8:
 ; CHECK:       # %bb.0: # %entry
-; CHECK-NEXT:    vld $vr0, $a2, 0
-; CHECK-NEXT:    vld $vr1, $a2, 16
-; CHECK-NEXT:    vld $vr2, $a1, 0
-; CHECK-NEXT:    vld $vr3, $a1, 16
-; CHECK-NEXT:    vneg.b $vr4, $vr0
-; CHECK-NEXT:    vneg.b $vr5, $vr1
-; CHECK-NEXT:    vslti.b $vr6, $vr2, 0
-; CHECK-NEXT:    vslti.b $vr7, $vr3, 0
-; CHECK-NEXT:    vseqi.b $vr2, $vr2, 0
-; CHECK-NEXT:    vandn.v $vr0, $vr2, $vr0
-; CHECK-NEXT:    vseqi.b $vr2, $vr3, 0
-; CHECK-NEXT:    vandn.v $vr1, $vr2, $vr1
-; CHECK-NEXT:    vbitsel.v $vr1, $vr1, $vr5, $vr7
-; CHECK-NEXT:    vbitsel.v $vr0, $vr0, $vr4, $vr6
+; CHECK-NEXT:    vld $vr0, $a1, 0
+; CHECK-NEXT:    vld $vr1, $a1, 16
+; CHECK-NEXT:    vld $vr2, $a2, 16
+; CHECK-NEXT:    vld $vr3, $a2, 0
+; CHECK-NEXT:    vsigncov.b $vr1, $vr1, $vr2
+; CHECK-NEXT:    vsigncov.b $vr0, $vr0, $vr3
 ; CHECK-NEXT:    vst $vr0, $a0, 0
 ; CHECK-NEXT:    vst $vr1, $a0, 16
 ; CHECK-NEXT:    ret
@@ -488,13 +425,9 @@ entry:
 define void @vsigncov_v4i8(ptr %dst, ptr %pa, ptr %pb) {
 ; CHECK-LABEL: vsigncov_v4i8:
 ; CHECK:       # %bb.0: # %entry
-; CHECK-NEXT:    fld.s $fa0, $a2, 0
-; CHECK-NEXT:    fld.s $fa1, $a1, 0
-; CHECK-NEXT:    vneg.b $vr2, $vr0
-; CHECK-NEXT:    vslti.b $vr3, $vr1, 0
-; CHECK-NEXT:    vseqi.b $vr1, $vr1, 0
-; CHECK-NEXT:    vandn.v $vr0, $vr1, $vr0
-; CHECK-NEXT:    vbitsel.v $vr0, $vr0, $vr2, $vr3
+; CHECK-NEXT:    fld.s $fa0, $a1, 0
+; CHECK-NEXT:    fld.s $fa1, $a2, 0
+; CHECK-NEXT:    vsigncov.b $vr0, $vr0, $vr1
 ; CHECK-NEXT:    vstelm.w $vr0, $a0, 0, 0
 ; CHECK-NEXT:    ret
 entry:
@@ -516,31 +449,20 @@ define void @vsigncov_v8i8(ptr %dst, ptr %pa, ptr %pb) {
 ; LA32:       # %bb.0: # %entry
 ; LA32-NEXT:    fld.s $fa0, $a1, 0
 ; LA32-NEXT:    ld.w $a1, $a1, 4
-; LA32-NEXT:    ld.w $a3, $a2, 0
+; LA32-NEXT:    fld.s $fa1, $a2, 0
 ; LA32-NEXT:    ld.w $a2, $a2, 4
 ; LA32-NEXT:    vinsgr2vr.w $vr0, $a1, 1
-; LA32-NEXT:    vinsgr2vr.w $vr1, $a3, 0
 ; LA32-NEXT:    vinsgr2vr.w $vr1, $a2, 1
-; LA32-NEXT:    vneg.b $vr2, $vr1
-; LA32-NEXT:    vinsgr2vr.w $vr1, $a0, 2
-; LA32-NEXT:    vinsgr2vr.w $vr1, $a0, 3
-; LA32-NEXT:    vslti.b $vr3, $vr0, 0
-; LA32-NEXT:    vseqi.b $vr0, $vr0, 0
-; LA32-NEXT:    vandn.v $vr0, $vr0, $vr1
-; LA32-NEXT:    vbitsel.v $vr0, $vr0, $vr2, $vr3
+; LA32-NEXT:    vsigncov.b $vr0, $vr0, $vr1
 ; LA32-NEXT:    vstelm.w $vr0, $a0, 0, 0
 ; LA32-NEXT:    vstelm.w $vr0, $a0, 4, 1
 ; LA32-NEXT:    ret
 ;
 ; LA64-LABEL: vsigncov_v8i8:
 ; LA64:       # %bb.0: # %entry
-; LA64-NEXT:    fld.d $fa0, $a2, 0
-; LA64-NEXT:    fld.d $fa1, $a1, 0
-; LA64-NEXT:    vneg.b $vr2, $vr0
-; LA64-NEXT:    vslti.b $vr3, $vr1, 0
-; LA64-NEXT:    vseqi.b $vr1, $vr1, 0
-; LA64-NEXT:    vandn.v $vr0, $vr1, $vr0
-; LA64-NEXT:    vbitsel.v $vr0, $vr0, $vr2, $vr3
+; LA64-NEXT:    fld.d $fa0, $a1, 0
+; LA64-NEXT:    fld.d $fa1, $a2, 0
+; LA64-NEXT:    vsigncov.b $vr0, $vr0, $vr1
 ; LA64-NEXT:    vstelm.d $vr0, $a0, 0, 0
 ; LA64-NEXT:    ret
 entry:
@@ -562,31 +484,20 @@ define void @vsigncov_v4i16(ptr %dst, ptr %pa, ptr %pb) {
 ; LA32:       # %bb.0: # %entry
 ; LA32-NEXT:    fld.s $fa0, $a1, 0
 ; LA32-NEXT:    ld.w $a1, $a1, 4
-; LA32-NEXT:    ld.w $a3, $a2, 0
+; LA32-NEXT:    fld.s $fa1, $a2, 0
 ; LA32-NEXT:    ld.w $a2, $a2, 4
 ; LA32-NEXT:    vinsgr2vr.w $vr0, $a1, 1
-; LA32-NEXT:    vinsgr2vr.w $vr1, $a3, 0
 ; LA32-NEXT:    vinsgr2vr.w $vr1, $a2, 1
-; LA32-NEXT:    vneg.h $vr2, $vr1
-; LA32-NEXT:    vinsgr2vr.w $vr1, $a0, 2
-; LA32-NEXT:    vinsgr2vr.w $vr1, $a0, 3
-; LA32-NEXT:    vslti.h $vr3, $vr0, 0
-; LA32-NEXT:    vseqi.h $vr0, $vr0, 0
-; LA32-NEXT:    vandn.v $vr0, $vr0, $vr1
-; LA32-NEXT:    vbitsel.v $vr0, $vr0, $vr2, $vr3
+; LA32-NEXT:    vsigncov.h $vr0, $vr0, $vr1
 ; LA32-NEXT:    vstelm.w $vr0, $a0, 0, 0
 ; LA32-NEXT:    vstelm.w $vr0, $a0, 4, 1
 ; LA32-NEXT:    ret
 ;
 ; LA64-LABEL: vsigncov_v4i16:
 ; LA64:       # %bb.0: # %entry
-; LA64-NEXT:    fld.d $fa0, $a2, 0
-; LA64-NEXT:    fld.d $fa1, $a1, 0
-; LA64-NEXT:    vneg.h $vr2, $vr0
-; LA64-NEXT:    vslti.h $vr3, $vr1, 0
-; LA64-NEXT:    vseqi.h $vr1, $vr1, 0
-; LA64-NEXT:    vandn.v $vr0, $vr1, $vr0
-; LA64-NEXT:    vbitsel.v $vr0, $vr0, $vr2, $vr3
+; LA64-NEXT:    fld.d $fa0, $a1, 0
+; LA64-NEXT:    fld.d $fa1, $a2, 0
+; LA64-NEXT:    vsigncov.h $vr0, $vr0, $vr1
 ; LA64-NEXT:    vstelm.d $vr0, $a0, 0, 0
 ; LA64-NEXT:    ret
 entry:
@@ -608,31 +519,20 @@ define void @vsigncov_v2i32(ptr %dst, ptr %pa, ptr %pb) {
 ; LA32:       # %bb.0: # %entry
 ; LA32-NEXT:    fld.s $fa0, $a1, 0
 ; LA32-NEXT:    ld.w $a1, $a1, 4
-; LA32-NEXT:    ld.w $a3, $a2, 0
+; LA32-NEXT:    fld.s $fa1, $a2, 0
 ; LA32-NEXT:    ld.w $a2, $a2, 4
 ; LA32-NEXT:    vinsgr2vr.w $vr0, $a1, 1
-; LA32-NEXT:    vinsgr2vr.w $vr1, $a3, 0
 ; LA32-NEXT:    vinsgr2vr.w $vr1, $a2, 1
-; LA32-NEXT:    vneg.w $vr2, $vr1
-; LA32-NEXT:    vinsgr2vr.w $vr1, $a0, 2
-; LA32-NEXT:    vinsgr2vr.w $vr1, $a0, 3
-; LA32-NEXT:    vslti.w $vr3, $vr0, 0
-; LA32-NEXT:    vseqi.w $vr0, $vr0, 0
-; LA32-NEXT:    vandn.v $vr0, $vr0, $vr1
-; LA32-NEXT:    vbitsel.v $vr0, $vr0, $vr2, $vr3
+; LA32-NEXT:    vsigncov.w $vr0, $vr0, $vr1
 ; LA32-NEXT:    vstelm.w $vr0, $a0, 0, 0
 ; LA32-NEXT:    vstelm.w $vr0, $a0, 4, 1
 ; LA32-NEXT:    ret
 ;
 ; LA64-LABEL: vsigncov_v2i32:
 ; LA64:       # %bb.0: # %entry
-; LA64-NEXT:    fld.d $fa0, $a2, 0
-; LA64-NEXT:    fld.d $fa1, $a1, 0
-; LA64-NEXT:    vneg.w $vr2, $vr0
-; LA64-NEXT:    vslti.w $vr3, $vr1, 0
-; LA64-NEXT:    vseqi.w $vr1, $vr1, 0
-; LA64-NEXT:    vandn.v $vr0, $vr1, $vr0
-; LA64-NEXT:    vbitsel.v $vr0, $vr0, $vr2, $vr3
+; LA64-NEXT:    fld.d $fa0, $a1, 0
+; LA64-NEXT:    fld.d $fa1, $a2, 0
+; LA64-NEXT:    vsigncov.w $vr0, $vr0, $vr1
 ; LA64-NEXT:    vstelm.d $vr0, $a0, 0, 0
 ; LA64-NEXT:    ret
 entry:
@@ -658,11 +558,8 @@ define void @vsigncov_v2i32_neg(ptr %dst, ptr %pa, ptr %pb) {
 ; LA32-NEXT:    ld.w $a2, $a2, 4
 ; LA32-NEXT:    vinsgr2vr.w $vr0, $a1, 1
 ; LA32-NEXT:    vinsgr2vr.w $vr1, $a2, 1
-; LA32-NEXT:    vneg.w $vr2, $vr1
-; LA32-NEXT:    vslti.w $vr3, $vr0, 0
-; LA32-NEXT:    vseqi.w $vr0, $vr0, 0
-; LA32-NEXT:    vandn.v $vr0, $vr0, $vr2
-; LA32-NEXT:    vbitsel.v $vr0, $vr0, $vr1, $vr3
+; LA32-NEXT:    vneg.w $vr1, $vr1
+; LA32-NEXT:    vsigncov.w $vr0, $vr0, $vr1
 ; LA32-NEXT:    vstelm.w $vr0, $a0, 0, 0
 ; LA32-NEXT:    vstelm.w $vr0, $a0, 4, 1
 ; LA32-NEXT:    ret
@@ -671,11 +568,8 @@ define void @vsigncov_v2i32_neg(ptr %dst, ptr %pa, ptr %pb) {
 ; LA64:       # %bb.0: # %entry
 ; LA64-NEXT:    fld.d $fa0, $a2, 0
 ; LA64-NEXT:    fld.d $fa1, $a1, 0
-; LA64-NEXT:    vneg.w $vr2, $vr0
-; LA64-NEXT:    vslti.w $vr3, $vr1, 0
-; LA64-NEXT:    vseqi.w $vr1, $vr1, 0
-; LA64-NEXT:    vandn.v $vr1, $vr1, $vr2
-; LA64-NEXT:    vbitsel.v $vr0, $vr1, $vr0, $vr3
+; LA64-NEXT:    vneg.w $vr0, $vr0
+; LA64-NEXT:    vsigncov.w $vr0, $vr1, $vr0
 ; LA64-NEXT:    vstelm.d $vr0, $a0, 0, 0
 ; LA64-NEXT:    ret
 entry:
@@ -698,12 +592,8 @@ define void @vsigncov_v2i32_const(ptr %dst, ptr %pa, ptr %pb) {
 ; LA32-NEXT:    fld.s $fa0, $a1, 0
 ; LA32-NEXT:    ld.w $a1, $a1, 4
 ; LA32-NEXT:    vinsgr2vr.w $vr0, $a1, 1
-; LA32-NEXT:    vslti.w $vr1, $vr0, 0
-; LA32-NEXT:    vseqi.w $vr0, $vr0, 0
-; LA32-NEXT:    vrepli.w $vr2, 5
-; LA32-NEXT:    vandn.v $vr0, $vr0, $vr2
-; LA32-NEXT:    vrepli.w $vr2, -5
-; LA32-NEXT:    vbitsel.v $vr0, $vr0, $vr2, $vr1
+; LA32-NEXT:    vrepli.w $vr1, 5
+; LA32-NEXT:    vsigncov.w $vr0, $vr0, $vr1
 ; LA32-NEXT:    vstelm.w $vr0, $a0, 0, 0
 ; LA32-NEXT:    vstelm.w $vr0, $a0, 4, 1
 ; LA32-NEXT:    ret
@@ -711,12 +601,8 @@ define void @vsigncov_v2i32_const(ptr %dst, ptr %pa, ptr %pb) {
 ; LA64-LABEL: vsigncov_v2i32_const:
 ; LA64:       # %bb.0: # %entry
 ; LA64-NEXT:    fld.d $fa0, $a1, 0
-; LA64-NEXT:    vslti.w $vr1, $vr0, 0
-; LA64-NEXT:    vseqi.w $vr0, $vr0, 0
-; LA64-NEXT:    vrepli.w $vr2, 5
-; LA64-NEXT:    vandn.v $vr0, $vr0, $vr2
-; LA64-NEXT:    vrepli.w $vr2, -5
-; LA64-NEXT:    vbitsel.v $vr0, $vr0, $vr2, $vr1
+; LA64-NEXT:    vrepli.w $vr1, 5
+; LA64-NEXT:    vsigncov.w $vr0, $vr0, $vr1
 ; LA64-NEXT:    vstelm.d $vr0, $a0, 0, 0
 ; LA64-NEXT:    ret
 entry:
@@ -735,11 +621,9 @@ define void @vsigncov_v4i8_const(ptr %dst, ptr %pa, ptr %pb) {
 ; CHECK-LABEL: vsigncov_v4i8_const:
 ; CHECK:       # %bb.0: # %entry
 ; CHECK-NEXT:    fld.s $fa0, $a1, 0
-; CHECK-NEXT:    vslti.b $vr1, $vr0, 0
-; CHECK-NEXT:    vseqi.b $vr0, $vr0, 0
-; CHECK-NEXT:    vnori.b $vr0, $vr0, 250
-; CHECK-NEXT:    vbitseli.b $vr1, $vr0, 251
-; CHECK-NEXT:    vstelm.w $vr1, $a0, 0, 0
+; CHECK-NEXT:    vrepli.b $vr1, 5
+; CHECK-NEXT:    vsigncov.b $vr0, $vr0, $vr1
+; CHECK-NEXT:    vstelm.w $vr0, $a0, 0, 0
 ; CHECK-NEXT:    ret
 entry:
   %a = load <4 x i8>, ptr %pa
@@ -757,10 +641,8 @@ define void @vsigncov_b_signum(ptr %dst, ptr %pa, ptr %pb) {
 ; CHECK-LABEL: vsigncov_b_signum:
 ; CHECK:       # %bb.0: # %entry
 ; CHECK-NEXT:    vld $vr0, $a1, 0
-; CHECK-NEXT:    vrepli.b $vr1, 0
-; CHECK-NEXT:    vslt.b $vr1, $vr1, $vr0
-; CHECK-NEXT:    vslti.b $vr0, $vr0, 0
-; CHECK-NEXT:    vsub.b $vr0, $vr0, $vr1
+; CHECK-NEXT:    vrepli.b $vr1, 1
+; CHECK-NEXT:    vsigncov.b $vr0, $vr0, $vr1
 ; CHECK-NEXT:    vst $vr0, $a0, 0
 ; CHECK-NEXT:    ret
 entry:
@@ -776,10 +658,8 @@ define void @vsigncov_h_signum(ptr %dst, ptr %pa, ptr %pb) {
 ; CHECK-LABEL: vsigncov_h_signum:
 ; CHECK:       # %bb.0: # %entry
 ; CHECK-NEXT:    vld $vr0, $a1, 0
-; CHECK-NEXT:    vrepli.b $vr1, 0
-; CHECK-NEXT:    vslt.h $vr1, $vr1, $vr0
-; CHECK-NEXT:    vslti.h $vr0, $vr0, 0
-; CHECK-NEXT:    vsub.h $vr0, $vr0, $vr1
+; CHECK-NEXT:    vrepli.h $vr1, 1
+; CHECK-NEXT:    vsigncov.h $vr0, $vr0, $vr1
 ; CHECK-NEXT:    vst $vr0, $a0, 0
 ; CHECK-NEXT:    ret
 entry:
@@ -795,10 +675,8 @@ define void @vsigncov_w_signum(ptr %dst, ptr %pa, ptr %pb) {
 ; CHECK-LABEL: vsigncov_w_signum:
 ; CHECK:       # %bb.0: # %entry
 ; CHECK-NEXT:    vld $vr0, $a1, 0
-; CHECK-NEXT:    vrepli.b $vr1, 0
-; CHECK-NEXT:    vslt.w $vr1, $vr1, $vr0
-; CHECK-NEXT:    vslti.w $vr0, $vr0, 0
-; CHECK-NEXT:    vsub.w $vr0, $vr0, $vr1
+; CHECK-NEXT:    vrepli.w $vr1, 1
+; CHECK-NEXT:    vsigncov.w $vr0, $vr0, $vr1
 ; CHECK-NEXT:    vst $vr0, $a0, 0
 ; CHECK-NEXT:    ret
 entry:
@@ -814,10 +692,8 @@ define void @vsigncov_d_signum(ptr %dst, ptr %pa, ptr %pb) {
 ; CHECK-LABEL: vsigncov_d_signum:
 ; CHECK:       # %bb.0: # %entry
 ; CHECK-NEXT:    vld $vr0, $a1, 0
-; CHECK-NEXT:    vrepli.b $vr1, 0
-; CHECK-NEXT:    vslt.d $vr1, $vr1, $vr0
-; CHECK-NEXT:    vslti.d $vr0, $vr0, 0
-; CHECK-NEXT:    vsub.d $vr0, $vr0, $vr1
+; CHECK-NEXT:    vrepli.d $vr1, 1
+; CHECK-NEXT:    vsigncov.d $vr0, $vr0, $vr1
 ; CHECK-NEXT:    vst $vr0, $a0, 0
 ; CHECK-NEXT:    ret
 entry:
@@ -855,10 +731,8 @@ define void @vsigncov_v2i32_signum(ptr %dst, ptr %pa, ptr %pb) {
 ; LA32-NEXT:    fld.s $fa0, $a1, 0
 ; LA32-NEXT:    ld.w $a1, $a1, 4
 ; LA32-NEXT:    vinsgr2vr.w $vr0, $a1, 1
-; LA32-NEXT:    vrepli.b $vr1, 0
-; LA32-NEXT:    vslt.w $vr1, $vr1, $vr0
-; LA32-NEXT:    vslti.w $vr0, $vr0, 0
-; LA32-NEXT:    vsub.w $vr0, $vr0, $vr1
+; LA32-NEXT:    vrepli.w $vr1, 1
+; LA32-NEXT:    vsigncov.w $vr0, $vr0, $vr1
 ; LA32-NEXT:    vstelm.w $vr0, $a0, 0, 0
 ; LA32-NEXT:    vstelm.w $vr0, $a0, 4, 1
 ; LA32-NEXT:    ret
@@ -866,10 +740,8 @@ define void @vsigncov_v2i32_signum(ptr %dst, ptr %pa, ptr %pb) {
 ; LA64-LABEL: vsigncov_v2i32_signum:
 ; LA64:       # %bb.0: # %entry
 ; LA64-NEXT:    fld.d $fa0, $a1, 0
-; LA64-NEXT:    vrepli.b $vr1, 0
-; LA64-NEXT:    vslt.w $vr1, $vr1, $vr0
-; LA64-NEXT:    vslti.w $vr0, $vr0, 0
-; LA64-NEXT:    vsub.w $vr0, $vr0, $vr1
+; LA64-NEXT:    vrepli.w $vr1, 1
+; LA64-NEXT:    vsigncov.w $vr0, $vr0, $vr1
 ; LA64-NEXT:    vstelm.d $vr0, $a0, 0, 0
 ; LA64-NEXT:    ret
 entry:

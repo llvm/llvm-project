@@ -3074,6 +3074,9 @@ defm : PatXrXr<avgceils, "XVAVGR">;
 defm : PatXrXrU<avgflooru, "XVAVG">;
 defm : PatXrXrU<avgceilu, "XVAVGR">;
 
+// XVSIGNCOV_{B/H/W/D}
+defm : PatXrXr<loongarch_vsigncov, "XVSIGNCOV">;
+
 // abs
 def : Pat<(abs v32i8:$xj), (XVSIGNCOV_B v32i8:$xj, v32i8:$xj)>;
 def : Pat<(abs v16i16:$xj), (XVSIGNCOV_H v16i16:$xj, v16i16:$xj)>;
