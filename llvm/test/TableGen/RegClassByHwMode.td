@@ -232,7 +232,7 @@ include "Common/RegClassByHwModeCommon.td"
 // ISEL-SDAG-NEXT: OPC_RecordMemRef,
 // ISEL-SDAG-NEXT: OPC_RecordNode, // #0 = 'st' chained node
 // ISEL-SDAG-NEXT: OPC_RecordChild1, // #1 = $val
-// ISEL-SDAG-NEXT: OPC_CheckChild1TypeByHwMode, /*{(*:i64),(m1:i64),(m2:i64)}*/1,
+// ISEL-SDAG-NEXT: OPC_CheckChild1TypeI64,
 // ISEL-SDAG-NEXT: OPC_RecordChild2, // #2 = $src
 // ISEL-SDAG-NEXT: OPC_CheckChild2TypeByHwMode0/*{(*:i32),(m3:i64)}*/,
 // ISEL-SDAG-NEXT: OPC_CheckPredicate0,  // Predicate_unindexedstore
@@ -250,8 +250,8 @@ include "Common/RegClassByHwModeCommon.td"
 // ISEL-SDAG-NEXT: OPC_CheckPredicate3,  // Predicate_load
 // ISEL-SDAG-NEXT: OPC_CheckTypeI64,
 // ISEL-SDAG-NEXT: OPC_EmitMergeInputChains1_0,
-// ISEL-SDAG-NEXT: OPC_MorphNodeToByHwMode, TARGET_VAL(MyTarget::MY_LOAD), 0|OPFL_Chain|OPFL_MemRefs,
-// ISEL-SDAG-NEXT:     1/*#VTs*/, /*{(*:i64),(m1:i64),(m2:i64)}*/1, 1/*#Ops*/, /*OperandList*/0, // Ops = #1
+// ISEL-SDAG-NEXT: OPC_MorphNodeTo1, TARGET_VAL(MyTarget::MY_LOAD), 0|OPFL_Chain|OPFL_MemRefs,
+// ISEL-SDAG-NEXT:     MVT::i64, 1/*#Ops*/, /*OperandList*/0, // Ops = #1
 
 // ISEL-SDAG:      static const uint8_t OperandLists[] = {
 // ISEL-SDAG-NEXT:   /* 0 */ 1,
@@ -273,7 +273,7 @@ include "Common/RegClassByHwModeCommon.td"
 // FIXME: This should be a direct check for regbank, not have an incorrect class
 
 // ISEL-GISEL-NEXT:   GIM_RootCheckRegBankForClass, /*Op*/1, /*RC*/GIMT_Encode2(MyTarget::PtrRegs32RegClassID),
-// ISEL-GISEL-NEXT:   // (ld:{ *:[i64] } PtrRegOperand:{ *:[i32] m3:[i64] }:$src)<<P:Predicate_unindexedload>><<P:Predicate_load>>  =>  (MY_LOAD:{ *:[i64] m1:[i64] m2:[i64] } ?:{ *:[i32] m3:[i64] }:$src)
+// ISEL-GISEL-NEXT:   // (ld:{ *:[i64] } PtrRegOperand:{ *:[i32] m3:[i64] }:$src)<<P:Predicate_unindexedload>><<P:Predicate_load>>  =>  (MY_LOAD:{ *:[i64] } ?:{ *:[i32] m3:[i64] }:$src)
 // ISEL-GISEL-NEXT:   GIR_MutateOpcode, /*InsnID*/0, /*RecycleInsnID*/0, /*Opcode*/GIMT_Encode2(MyTarget::MY_LOAD),
 // ISEL-GISEL-NEXT:   GIR_RootConstrainSelectedInstOperands,
 // ISEL-GISEL-NEXT:   // GIR_Coverage, 1,
@@ -289,7 +289,7 @@ include "Common/RegClassByHwModeCommon.td"
 // ISEL-GISEL-NEXT:   // MIs[0] src
 // ISEL-GISEL-NEXT:   GIM_CheckPointerToAnyByHwMode, /*MI*/0, /*Op*/1, /*TypeByHwMode*/0,
 // ISEL-GISEL-NEXT:   GIM_RootCheckRegBankForClass, /*Op*/1, /*RC*/GIMT_Encode2(MyTarget::PtrRegs32RegClassID),
-// ISEL-GISEL-NEXT:   // (st XRegs_EvenIfRequired:{ *:[i64] m1:[i64] m2:[i64] }:$val, MyPtrRC:{ *:[i32] m3:[i64] }:$src)<<P:Predicate_unindexedstore>><<P:Predicate_store>>  =>  (MY_STORE XRegs_EvenIfRequired:{ *:[i64] m1:[i64] m2:[i64] }:$val, ?:{ *:[i32] m3:[i64] }:$src)
+// ISEL-GISEL-NEXT:   // (st XRegs_EvenIfRequired:{ *:[i64] }:$val, MyPtrRC:{ *:[i32] m3:[i64] }:$src)<<P:Predicate_unindexedstore>><<P:Predicate_store>>  =>  (MY_STORE XRegs_EvenIfRequired:{ *:[i64] }:$val, ?:{ *:[i32] m3:[i64] }:$src)
 // ISEL-GISEL-NEXT:   GIR_MutateOpcode, /*InsnID*/0, /*RecycleInsnID*/0, /*Opcode*/GIMT_Encode2(MyTarget::MY_STORE),
 // ISEL-GISEL-NEXT:   GIR_RootConstrainSelectedInstOperands,
 // ISEL-GISEL-NEXT:   // GIR_Coverage, 0,
