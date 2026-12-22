@@ -41,6 +41,7 @@
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/TypeSwitch.h"
+#include "llvm/Support/CheckedArithmetic.h"
 #include "llvm/Support/CommandLine.h"
 
 #include <type_traits>
@@ -323,8 +324,11 @@ bool fir::mayBeAbsentBox(mlir::Value val) {
 
     if (auto viewIface =
             mlir::dyn_cast<fir::FortranObjectViewOpInterface>(defOp)) {
-      val = viewIface.getViewSource(mlir::cast<mlir::OpResult>(val));
-      continue;
+      if (mlir::Value source =
+              viewIface.getViewSource(mlir::cast<mlir::OpResult>(val))) {
+        val = source;
+        continue;
+      }
     }
     break;
   }
@@ -1370,6 +1374,14 @@ std::optional<std::int64_t> fir::ArrayCoorOp::getViewOffset(mlir::OpResult) {
   return std::nullopt;
 }
 
+mlir::Speculation::Speculatability fir::ArrayCoorOp::getSpeculatability() {
+  const mlir::Type refTy = getMemref().getType();
+  if (fir::isa_ref_type(refTy))
+    return mlir::Speculation::Speculatable;
+  return mayBeAbsentBox(getMemref()) ? mlir::Speculation::NotSpeculatable
+                                     : mlir::Speculation::Speculatable;
+}
+
 //===----------------------------------------------------------------------===//
 // BoxAddrOp
 //===----------------------------------------------------------------------===//
@@ -1432,6 +1444,25 @@ mlir::Speculation::Speculatability fir::BoxAddrOp::getSpeculatability() {
     return mlir::Speculation::NotSpeculatable;
   return mayBeAbsentBox(getVal()) ? mlir::Speculation::NotSpeculatable
                                   : mlir::Speculation::Speculatable;
+}
+
+//===----------------------------------------------------------------------===//
+// BoxSetAddrOp
+//===----------------------------------------------------------------------===//
+
+llvm::LogicalResult fir::BoxSetAddrOp::verify() {
+  if (!mlir::isa<fir::BaseBoxType>(fir::unwrapRefType(getBoxRef().getType())))
+    return emitOpError("box_ref must be a reference to a fir.box or fir.class");
+  return mlir::success();
+}
+
+void fir::BoxSetAddrOp::getEffects(
+    llvm::SmallVectorImpl<
+        mlir::SideEffects::EffectInstance<mlir::MemoryEffects::Effect>>
+        &effects) {
+  effects.emplace_back(mlir::MemoryEffects::Write::get(), &getBoxRefMutable(),
+                       mlir::SideEffects::DefaultResource::get());
+  addVolatileMemoryEffects({getBoxRef().getType()}, effects);
 }
 
 //===----------------------------------------------------------------------===//
@@ -1506,6 +1537,11 @@ struct FoldBoxEleSize : public mlir::OpRewritePattern<fir::BoxEleSizeOp> {
 void fir::BoxEleSizeOp::getCanonicalizationPatterns(
     mlir::RewritePatternSet &results, mlir::MLIRContext *context) {
   results.insert<FoldBoxEleSize>(context);
+}
+
+mlir::Speculation::Speculatability fir::BoxEleSizeOp::getSpeculatability() {
+  return mayBeAbsentBox(getVal()) ? mlir::Speculation::NotSpeculatable
+                                  : mlir::Speculation::Speculatable;
 }
 
 //===----------------------------------------------------------------------===//
@@ -2316,10 +2352,13 @@ static mlir::Value getAliasedSlotPointer(mlir::Value value) {
       mlir::dyn_cast<fir::FortranObjectViewOpInterface>(result.getOwner());
   if (!view)
     return {};
+  mlir::Value source = view.getViewSource(result);
+  if (!source)
+    return {};
   std::optional<std::int64_t> offset = view.getViewOffset(result);
   if (!offset || *offset != 0)
     return {};
-  return view.getViewSource(result);
+  return source;
 }
 
 /// Checks whether a write to the slot reached through `pointer` dominates every
@@ -2823,31 +2862,24 @@ static bool isBoxExtent(mlir::Value box, std::int64_t dim, mlir::Value extent) {
 }
 
 /// Returns true if \p lb matches the lower bound of the \p box's
-/// dimension \p dim. If \p mayHaveNonDefaultLowerBounds is false,
-/// then \p lb may be an integer constant 1.
-static bool isBoxLb(mlir::Value box, std::int64_t dim, mlir::Value lb,
-                    bool mayHaveNonDefaultLowerBounds = true) {
+/// dimension \p dim.
+static bool isBoxLb(mlir::Value box, std::int64_t dim, mlir::Value lb) {
   if (auto op = lb.getDefiningOp<fir::BoxDimsOp>()) {
     if (op.getVal() == box && op.getLowerBound() == lb)
       if (auto dimOperand = fir::getIntIfConstant(op.getDim()))
         return *dimOperand == dim;
-  } else if (!mayHaveNonDefaultLowerBounds) {
-    if (auto constantLb = fir::getIntIfConstant(lb))
-      return constantLb->isOne();
   }
   return false;
 }
 
 /// Returns true if \p ub matches the upper bound of the \p box's
-/// dimension \p dim. If \p mayHaveNonDefaultLowerBounds is false,
-/// then the dimension's lower bound may be an integer constant 1.
+/// dimension \p dim.
 /// Note that the upper bound is usually a result of computation
 /// involving the lower bound and the extent, and the function
 /// tries its best to recognize the computation pattern.
 /// The conservative result 'false' does not necessarily mean
 /// that \p ub is not an actual upper bound value.
-static bool isBoxUb(mlir::Value box, std::int64_t dim, mlir::Value ub,
-                    bool mayHaveNonDefaultLowerBounds = true) {
+static bool isBoxUb(mlir::Value box, std::int64_t dim, mlir::Value ub) {
   if (auto sub1 = ub.getDefiningOp<mlir::arith::SubIOp>()) {
     auto one = fir::getIntIfConstant(sub1.getOperand(1));
     if (!one || !one->isOne())
@@ -2858,68 +2890,130 @@ static bool isBoxUb(mlir::Value box, std::int64_t dim, mlir::Value ub,
           (isBoxLb(box, dim, add.getOperand(1)) &&
            isBoxExtent(box, dim, add.getOperand(0))))
         return true;
-  } else if (!mayHaveNonDefaultLowerBounds) {
-    return isBoxExtent(box, dim, ub);
   }
   return false;
 }
 
-/// Checks if the given \p sliceOp specifies a contiguous
-/// array slice. If \p checkWhole is true, then the check
+/// Returns the value of the integer constant \p value, if it fits
+/// into std::int64_t.
+static std::optional<std::int64_t> getInt64IfConstant(mlir::Value value) {
+  if (std::optional<llvm::APInt> cst = fir::getIntIfConstant(value))
+    return cst->trySExtValue();
+  return std::nullopt;
+}
+
+/// Returns true if \p a and \p b are known to be equal integer values.
+static bool isSameInteger(mlir::Value a, mlir::Value b) {
+  if (a == b)
+    return true;
+  std::optional<std::int64_t> cstA = getInt64IfConstant(a);
+  return cstA && cstA == getInt64IfConstant(b);
+}
+
+/// Splits \p value into a root value and a constant offset, looking
+/// through an addition or a subtraction of a constant.
+static std::pair<mlir::Value, std::int64_t>
+splitConstantOffset(mlir::Value value) {
+  if (auto add = value.getDefiningOp<mlir::arith::AddIOp>()) {
+    if (std::optional<std::int64_t> cst = getInt64IfConstant(add.getRhs()))
+      return {add.getLhs(), *cst};
+    if (std::optional<std::int64_t> cst = getInt64IfConstant(add.getLhs()))
+      return {add.getRhs(), *cst};
+  } else if (auto sub = value.getDefiningOp<mlir::arith::SubIOp>()) {
+    if (std::optional<std::int64_t> cst = getInt64IfConstant(sub.getRhs()))
+      if (std::optional<std::int64_t> neg =
+              llvm::checkedSub<std::int64_t>(0, *cst))
+        return {sub.getLhs(), *neg};
+  }
+  return {value, 0};
+}
+
+/// Returns C, if \p value is known to be equal to \p base + C.
+static std::optional<std::int64_t> getConstantOffset(mlir::Value value,
+                                                     mlir::Value base) {
+  if (std::optional<std::int64_t> cstValue = getInt64IfConstant(value))
+    if (std::optional<std::int64_t> cstBase = getInt64IfConstant(base))
+      return llvm::checkedSub(*cstValue, *cstBase);
+  auto [valueRoot, valueOffset] = splitConstantOffset(value);
+  auto [baseRoot, baseOffset] = splitConstantOffset(base);
+  if (!isSameInteger(valueRoot, baseRoot))
+    return std::nullopt;
+  return llvm::checkedSub(valueOffset, baseOffset);
+}
+
+/// Returns true if \p ub is known to be equal to \p lb + \p extent - 1.
+static bool isUpperBound(mlir::Value ub, mlir::Value lb, mlir::Value extent) {
+  auto [sum, offset] = splitConstantOffset(ub);
+  auto add = sum.getDefiningOp<mlir::arith::AddIOp>();
+  if (add && offset == -1 &&
+      ((isSameInteger(add.getLhs(), lb) &&
+        isSameInteger(add.getRhs(), extent)) ||
+       (isSameInteger(add.getLhs(), extent) &&
+        isSameInteger(add.getRhs(), lb))))
+    return true;
+  // The extent of an explicit-shape dimension may be computed as ub - lb + 1.
+  auto [diff, extentOffset] = splitConstantOffset(extent);
+  auto sub = diff.getDefiningOp<mlir::arith::SubIOp>();
+  if (sub && extentOffset == 1 && isSameInteger(sub.getLhs(), ub) &&
+      isSameInteger(sub.getRhs(), lb))
+    return true;
+  // With a constant lb, the computation may be folded.
+  std::optional<std::int64_t> cstLb = getInt64IfConstant(lb);
+  if (!cstLb)
+    return false;
+  std::optional<std::int64_t> ubOffset = getConstantOffset(ub, extent);
+  return ubOffset && ubOffset == llvm::checkedSub<std::int64_t>(*cstLb, 1);
+}
+
+/// Checks if the given \p sliceOp specifies a contiguous section
+/// of a contiguous array. If \p checkWhole is true, then the check
 /// is done for all dimensions, otherwise, only for the innermost
 /// dimension.
-/// The simplest way to prove that this is an contiguous slice
-/// is to check whether the slice stride(s) is 1.
-/// For more complex cases, extra information must be provided
-/// by the caller:
-///   * \p origBox - if not null, then the source array is represented
-///     with this !fir.box value. The box is used to recognize
-///     the full dimension slices, which are specified by the triplets
-///     computed from the dimensions' lower bounds and extents.
-///   * \p mayHaveNonDefaultLowerBounds may be set to false to indicate
-///     that the source entity has default lower bounds, so the full
-///     dimension slices computations may use 1 for the lower bound.
-static bool isContiguousArraySlice(fir::SliceOp sliceOp, bool checkWhole = true,
-                                   mlir::Value origBox = nullptr,
-                                   bool mayHaveNonDefaultLowerBounds = true) {
-  if (sliceOp.getFields().empty() && sliceOp.getSubstr().empty()) {
-    // TODO: generalize code for the triples analysis with
-    // hlfir::designatePreservesContinuity, especially when
-    // recognition of the whole dimension slices is added.
-    auto triples = sliceOp.getTriples();
-    assert((triples.size() % 3) == 0 && "invalid triples size");
-
-    // A slice with step=1 in the innermost dimension preserves
-    // the continuity of the array in the innermost dimension.
-    // If checkWhole is false, then check only the innermost slice triples.
-    std::size_t checkUpTo = checkWhole ? triples.size() : 3;
-    checkUpTo = std::min(checkUpTo, triples.size());
-    for (std::size_t i = 0; i < checkUpTo; i += 3) {
-      if (triples[i] != triples[i + 1]) {
-        // This is a section of the dimension. Only allow it
-        // to be the first triple, if the source of the slice
-        // is a boxed array. If it is a raw pointer, then
-        // the result will still be contiguous, as long as
-        // the strides are all ones.
-        // When origBox is not null, we must prove that the triple
-        // covers the whole dimension and the stride is one,
-        // before claiming contiguity for this dimension.
-        if (i != 0 && origBox) {
-          std::int64_t dim = i / 3;
-          if (!isBoxLb(origBox, dim, triples[i],
-                       mayHaveNonDefaultLowerBounds) ||
-              !isBoxUb(origBox, dim, triples[i + 1],
-                       mayHaveNonDefaultLowerBounds))
-            return false;
-        }
-        auto constantStep = fir::getIntIfConstant(triples[i + 2]);
-        if (!constantStep || !constantStep->isOne())
-          return false;
-      }
-    }
-    return true;
+/// \p isFullDimension(dim, lb, ub) returns true if the triplet
+/// lb:ub:1 selects all elements of the source array's dimension
+/// \p dim. It may conservatively return false.
+static bool isContiguousArraySlice(
+    fir::SliceOp sliceOp, bool checkWhole,
+    llvm::function_ref<bool(std::int64_t, mlir::Value, mlir::Value)>
+        isFullDimension) {
+  if (!sliceOp.getFields().empty() || !sliceOp.getSubstr().empty())
+    return false;
+  // TODO: generalize code for the triples analysis with
+  // hlfir::designatePreservesContinuity.
+  auto triples = sliceOp.getTriples();
+  assert((triples.size() % 3) == 0 && "invalid triples size");
+  auto isUnitStep = [&](std::size_t i) {
+    return getInt64IfConstant(triples[i + 2]) == 1;
+  };
+  // A scalar subscript has an undefined upper bound.
+  auto isScalarSubscript = [&](std::size_t i) {
+    return mlir::isa_and_nonnull<fir::UndefOp>(triples[i + 1].getDefiningOp());
+  };
+  if (!checkWhole) {
+    // A scalar subscript in the first dimension makes another dimension
+    // of the source array the innermost dimension of the section.
+    if (triples.empty())
+      return true;
+    if (isScalarSubscript(0))
+      return false;
+    return isSameInteger(triples[0], triples[1]) || isUnitStep(0);
   }
-  return false;
+  // The section is contiguous if its leading dimensions select all
+  // elements of the source array's dimensions, the next dimension,
+  // if any, selects a part of it with unit stride, and each remaining
+  // dimension selects a single element.
+  bool seenPartial = false;
+  for (std::size_t i = 0; i < triples.size(); i += 3) {
+    if (isScalarSubscript(i) || isSameInteger(triples[i], triples[i + 1])) {
+      seenPartial = true;
+      continue;
+    }
+    if (seenPartial || !isUnitStep(i))
+      return false;
+    if (!isFullDimension(i / 3, triples[i], triples[i + 1]))
+      seenPartial = true;
+  }
+  return true;
 }
 
 bool fir::isContiguousEmbox(fir::EmboxOp embox, bool checkWhole) {
@@ -2927,11 +3021,43 @@ bool fir::isContiguousEmbox(fir::EmboxOp embox, bool checkWhole) {
   if (!sliceArg)
     return true;
 
-  if (auto sliceOp =
-          mlir::dyn_cast_or_null<fir::SliceOp>(sliceArg.getDefiningOp()))
-    return isContiguousArraySlice(sliceOp, checkWhole);
+  auto sliceOp = mlir::dyn_cast_or_null<fir::SliceOp>(sliceArg.getDefiningOp());
+  if (!sliceOp)
+    return false;
 
-  return false;
+  // The shape operand provides the source array's lower bounds
+  // and extents for recognizing the full dimension triplets.
+  llvm::SmallVector<mlir::Value> origins;
+  llvm::SmallVector<mlir::Value> extents;
+  if (mlir::Value shape = embox.getShape()) {
+    if (auto shapeOp = shape.getDefiningOp<fir::ShapeOp>()) {
+      llvm::append_range(extents, shapeOp.getExtents());
+    } else if (auto shapeShiftOp = shape.getDefiningOp<fir::ShapeShiftOp>()) {
+      llvm::append_range(origins, shapeShiftOp.getOrigins());
+      llvm::append_range(extents, shapeShiftOp.getExtents());
+    }
+  }
+  auto isFullDimension = [&](std::int64_t dim, mlir::Value lb, mlir::Value ub) {
+    if (static_cast<std::size_t>(dim) >= extents.size())
+      return false;
+    if (origins.empty() ? getInt64IfConstant(lb) != 1
+                        : !isSameInteger(lb, origins[dim]))
+      return false;
+    mlir::Value extent = extents[dim];
+    if (isUpperBound(ub, lb, extent))
+      return true;
+    // The extent of an explicit-shape array may be computed as max(e, 0).
+    // If e is not positive, the array and its sections have no elements,
+    // so it is enough for the triplet to match the extent e.
+    if (auto max = extent.getDefiningOp<mlir::arith::MaxSIOp>()) {
+      if (getInt64IfConstant(max.getRhs()) == 0)
+        return isUpperBound(ub, lb, max.getLhs());
+      if (getInt64IfConstant(max.getLhs()) == 0)
+        return isUpperBound(ub, lb, max.getRhs());
+    }
+    return false;
+  };
+  return isContiguousArraySlice(sliceOp, checkWhole, isFullDimension);
 }
 
 std::optional<std::int64_t> fir::EmboxOp::getViewOffset(mlir::OpResult) {
@@ -6336,21 +6462,86 @@ mlir::Type fir::applyPathToType(mlir::Type eleTy, mlir::ValueRange path) {
   return eleTy;
 }
 
+/// Return true if the elements of a box of type \p from have the size of the
+/// element type of \p to. The elements of a polymorphic array have the size
+/// of their dynamic type, and lowering changes the element type when it
+/// passes an actual argument to a dummy argument of another type or kind
+/// with !dir$ ignore_tkr.
+static bool hasElementSizeOf(mlir::Type from, mlir::Type to) {
+  // TODO: return true for more element type changes that keep the size,
+  // e.g. from CHARACTER(*) to CHARACTER(10) when the length is 10, or
+  // between two definitions of the same SEQUENCE or BIND(C) type.
+  return !fir::isPolymorphicType(from) &&
+         fir::getFortranElementType(from) == fir::getFortranElementType(to);
+}
+
+/// Return true if fir.rebox of a box of type \p from to type \p to keeps the
+/// element size, so that a contiguous array stays contiguous. fir.rebox
+/// computes the strides of the result from those of the input box. It takes
+/// the element size from the input box if the result is polymorphic. The
+/// element size of a CHARACTER(*) result is the length of the input
+/// characters times the kind of the result. Otherwise, it is the size of the
+/// element type of the result.
+static bool reboxPreservesElementSize(mlir::Type from, mlir::Type to) {
+  if (fir::isPolymorphicType(to))
+    return true;
+  auto toCharTy =
+      mlir::dyn_cast<fir::CharacterType>(fir::getFortranElementType(to));
+  if (toCharTy && toCharTy.hasDynamicLen()) {
+    auto fromCharTy =
+        mlir::dyn_cast<fir::CharacterType>(fir::getFortranElementType(from));
+    return fromCharTy && fromCharTy.getFKind() == toCharTy.getFKind();
+  }
+  return hasElementSizeOf(from, to);
+}
+
+/// Return true if fir.convert of a box of type \p from to type \p to keeps
+/// a contiguous array contiguous. fir.convert keeps the descriptor, but code
+/// that uses the result, like fir.rebox, takes the element size from the
+/// descriptor only if the result is polymorphic or its element type has
+/// a dynamic size, like CHARACTER(*). Otherwise, it uses the size of the
+/// element type of the result.
+static bool convertPreservesElementSize(mlir::Type from, mlir::Type to) {
+  if (fir::isPolymorphicType(to) ||
+      fir::hasDynamicSize(fir::getFortranElementType(to)))
+    return true;
+  return hasElementSizeOf(from, to);
+}
+
 bool fir::reboxPreservesContinuity(fir::ReboxOp rebox,
                                    bool mayHaveNonDefaultLowerBounds,
                                    bool checkWhole) {
+  if (!reboxPreservesElementSize(rebox.getBox().getType(), rebox.getType()))
+    return false;
+
   // If slicing is not involved, then the rebox does not affect
   // the continuity of the array.
   auto sliceArg = rebox.getSlice();
   if (!sliceArg)
     return true;
 
-  if (auto sliceOp =
-          mlir::dyn_cast_or_null<fir::SliceOp>(sliceArg.getDefiningOp()))
-    return isContiguousArraySlice(sliceOp, checkWhole, rebox.getBox(),
-                                  mayHaveNonDefaultLowerBounds);
+  auto sliceOp = mlir::dyn_cast_or_null<fir::SliceOp>(sliceArg.getDefiningOp());
+  if (!sliceOp)
+    return false;
 
-  return false;
+  mlir::Value box = rebox.getBox();
+  // Both bounds of the triplet must follow the same convention: either both
+  // come from the box, or the triplet is 1:extent and the box has default
+  // lower bounds.
+  auto isFullDimension = [&](std::int64_t dim, mlir::Value lb, mlir::Value ub) {
+    if (!mayHaveNonDefaultLowerBounds && getInt64IfConstant(lb) == 1)
+      return isBoxExtent(box, dim, ub);
+    return isBoxLb(box, dim, lb) && isBoxUb(box, dim, ub);
+  };
+  return isContiguousArraySlice(sliceOp, checkWhole, isFullDimension);
+}
+
+bool fir::convertPreservesContinuity(fir::ConvertOp convert) {
+  // Arrays that are not described by a box are always contiguous.
+  mlir::Type to = convert.getType();
+  if (!fir::isBoxAddressOrValue(to))
+    return true;
+  return convertPreservesElementSize(convert.getValue().getType(), to);
 }
 
 std::optional<int64_t> fir::getAllocaByteSize(fir::AllocaOp alloca,
@@ -6607,6 +6798,12 @@ void fir::IsContiguousBoxOp::getCanonicalizationPatterns(
   patterns.add<SimplifyIsContiguousBoxOp>(context);
 }
 
+mlir::Speculation::Speculatability
+fir::IsContiguousBoxOp::getSpeculatability() {
+  return mayBeAbsentBox(getBox()) ? mlir::Speculation::NotSpeculatable
+                                  : mlir::Speculation::Speculatable;
+}
+
 //===----------------------------------------------------------------------===//
 // BoxTotalElementsOp
 //===----------------------------------------------------------------------===//
@@ -6642,6 +6839,12 @@ mlir::LogicalResult SimplifyBoxTotalElementsOp::matchAndRewrite(
 void fir::BoxTotalElementsOp::getCanonicalizationPatterns(
     mlir::RewritePatternSet &patterns, mlir::MLIRContext *context) {
   patterns.add<SimplifyBoxTotalElementsOp>(context);
+}
+
+mlir::Speculation::Speculatability
+fir::BoxTotalElementsOp::getSpeculatability() {
+  return mayBeAbsentBox(getBox()) ? mlir::Speculation::NotSpeculatable
+                                  : mlir::Speculation::Speculatable;
 }
 
 //===----------------------------------------------------------------------===//

@@ -5,9 +5,12 @@
 
 # RUN: llvm-mc -triple=x86_64-windows-gnu %t.dir/main.s -filetype=obj -o %t.dir/main.obj
 # RUN: llvm-mc -triple=x86_64-windows-gnu %t.dir/func.s -filetype=obj -o %t.dir/func.obj
+# RUN: llvm-ar rcs %t.dir/libfunc.a %t.dir/func.obj
 # RUN: env LLD_IN_TEST=1 not lld-link -lldmingw -out:%t.dir/main.exe -entry:main %t.dir/main.obj %t.dir/lib.lib 2>&1 | FileCheck %s --check-prefix=ERR
 
 # RUN: lld-link -lldmingw -out:%t.dir/main.exe -entry:main %t.dir/main.obj %t.dir/func.obj %t.dir/lib.lib 2>&1 | FileCheck %s --check-prefix=NOERR --allow-empty
+
+# RUN: env LLD_IN_TEST=1 not lld-link -lldmingw -out:%t.dir/main2.exe -entry:main %t.dir/main.obj %t.dir/libfunc.a %t.dir/lib.lib 2>&1 | FileCheck %s --check-prefix=ERR
 
 # ERR: error: output image has runtime pseudo relocations, but the function _pei386_runtime_relocator is missing; it is needed for fixing the relocations at runtime
 

@@ -21,7 +21,6 @@
 #include "llvm/ADT/StringRef.h"
 #include "llvm/ADT/iterator_range.h"
 #include "llvm/Analysis/AliasAnalysis.h"
-#include "llvm/Analysis/AssumeBundleQueries.h"
 #include "llvm/Analysis/AssumptionCache.h"
 #include "llvm/Analysis/ConstantFolding.h"
 #include "llvm/Analysis/DomConditionCache.h"
@@ -56,6 +55,7 @@
 #include "llvm/IR/Intrinsics.h"
 #include "llvm/IR/IntrinsicsAArch64.h"
 #include "llvm/IR/IntrinsicsAMDGPU.h"
+#include "llvm/IR/IntrinsicsNVPTX.h"
 #include "llvm/IR/IntrinsicsRISCV.h"
 #include "llvm/IR/IntrinsicsX86.h"
 #include "llvm/IR/LLVMContext.h"
@@ -272,16 +272,6 @@ bool llvm::isOnlyUsedInZeroEqualityComparison(const Instruction *I) {
   });
 }
 
-bool llvm::isKnownToBeAPowerOfTwo(const Value *V, const DataLayout &DL,
-                                  bool OrZero, AssumptionCache *AC,
-                                  const Instruction *CtxI,
-                                  const DominatorTree *DT, bool UseInstrInfo,
-                                  unsigned Depth) {
-  return ::isKnownToBeAPowerOfTwo(
-      V, OrZero, SimplifyQuery(DL, DT, AC, safeCtxI(V, CtxI), UseInstrInfo),
-      Depth);
-}
-
 static bool isKnownNonZero(const Value *V, const APInt &DemandedElts,
                            const SimplifyQuery &Q, unsigned Depth);
 
@@ -335,32 +325,21 @@ bool llvm::MaskedValueIsZero(const Value *V, const APInt &Mask,
   return Mask.isSubsetOf(Known.Zero);
 }
 
-static unsigned ComputeNumSignBits(const Value *V, const APInt &DemandedElts,
+static unsigned computeNumSignBits(const Value *V, const APInt &DemandedElts,
                                    const SimplifyQuery &Q, unsigned Depth);
 
-static unsigned ComputeNumSignBits(const Value *V, const SimplifyQuery &Q,
-                                   unsigned Depth = 0) {
+unsigned llvm::computeNumSignBits(const Value *V, const SimplifyQuery &Q,
+                                  unsigned Depth) {
   auto *FVTy = dyn_cast<FixedVectorType>(V->getType());
   APInt DemandedElts =
       FVTy ? APInt::getAllOnes(FVTy->getNumElements()) : APInt(1, 1);
-  return ComputeNumSignBits(V, DemandedElts, Q, Depth);
+  return ::computeNumSignBits(V, DemandedElts, Q, Depth);
 }
 
-unsigned llvm::ComputeNumSignBits(const Value *V, const DataLayout &DL,
-                                  AssumptionCache *AC, const Instruction *CtxI,
-                                  const DominatorTree *DT, bool UseInstrInfo,
-                                  unsigned Depth) {
-  return ::ComputeNumSignBits(
-      V, SimplifyQuery(DL, DT, AC, safeCtxI(V, CtxI), UseInstrInfo), Depth);
-}
-
-unsigned llvm::ComputeMaxSignificantBits(const Value *V, const DataLayout &DL,
-                                         AssumptionCache *AC,
-                                         const Instruction *CtxI,
-                                         const DominatorTree *DT,
+unsigned llvm::ComputeMaxSignificantBits(const Value *V,
+                                         const SimplifyQuery &SQ,
                                          unsigned Depth) {
-  unsigned SignBits =
-      ComputeNumSignBits(V, DL, AC, CtxI, DT, /*UseInstrInfo=*/true, Depth);
+  unsigned SignBits = computeNumSignBits(V, SQ, Depth);
   return V->getType()->getScalarSizeInBits() - SignBits + 1;
 }
 
@@ -440,6 +419,9 @@ static void computeKnownBitsFromLerpPattern(const Value *Op0, const Value *Op1,
     // has to evaluate first and return true.
     //
     // If Match returns true, it is guaranteed that B != nullptr, C != nullptr.
+    //
+    // A and D are optional, so clear anything a failed attempt bound to them.
+    A = D = nullptr;
     return match(LHS, MatchASubBC()) && match(RHS, MatchCD());
   };
 
@@ -633,7 +615,7 @@ static void computeKnownBitsMul(const Value *Op0, const Value *Op1, bool NSW,
   Known = KnownBits::mul(Known, Known2, SelfMultiply);
 
   if (SelfMultiply) {
-    unsigned SignBits = ComputeNumSignBits(Op0, DemandedElts, Q, Depth + 1);
+    unsigned SignBits = computeNumSignBits(Op0, DemandedElts, Q, Depth + 1);
     unsigned TyBits = Op0->getType()->getScalarSizeInBits();
     unsigned OutValidBits = 2 * (TyBits - SignBits + 1);
 
@@ -780,7 +762,7 @@ static bool hasNoFreeInRange(BasicBlock::const_iterator Begin,
                              BasicBlock::const_iterator End,
                              unsigned &NumChecked) {
   for (const Instruction &I : make_range(Begin, End)) {
-    if (NumChecked++ > MaxInstrsToCheckForFree)
+    if (++NumChecked > MaxInstrsToCheckForFree)
       return false;
     if (auto *CB = dyn_cast<CallBase>(&I)) {
       if (!CB->hasFnAttr(Attribute::NoFree))
@@ -1065,6 +1047,16 @@ static void computeKnownBitsFromCmp(const Value *V, CmpInst::Predicate Pred,
         Known.Zero.setHighBits(
             (*C - (Pred == ICmpInst::ICMP_ULT)).countLeadingZeros());
       }
+    }
+    if (Pred == ICmpInst::ICMP_SGT) {
+      // X | Y s> -1 -> X s> -1 && Y s> -1
+      if (C->isAllOnes() && match(LHS, m_c_Or(m_V, m_Value())))
+        Known.makeNonNegative();
+    }
+    if (Pred == ICmpInst::ICMP_SLT) {
+      // X & Y s< 0 -> X s< 0 && Y s< 0
+      if (C->isZero() && match(LHS, m_c_And(m_V, m_Value())))
+        Known.makeNegative();
     }
   } break;
   }
@@ -2458,28 +2450,6 @@ static void computeKnownBitsFromOperator(const Operator *I,
             I, DemandedElts, Q, Depth, KnownBits::ssub_sat);
         break;
       }
-      case Intrinsic::riscv_vsetvli:
-      case Intrinsic::riscv_vsetvlimax: {
-        bool HasAVL = II->getIntrinsicID() == Intrinsic::riscv_vsetvli;
-        const ConstantRange Range = getVScaleRange(II->getFunction(), BitWidth);
-        uint64_t SEW = RISCVVType::decodeVSEW(
-            cast<ConstantInt>(II->getArgOperand(HasAVL))->getZExtValue());
-        RISCVVType::VLMUL VLMUL = static_cast<RISCVVType::VLMUL>(
-            cast<ConstantInt>(II->getArgOperand(1 + HasAVL))->getZExtValue());
-        uint64_t MaxVLEN =
-            Range.getUnsignedMax().getZExtValue() * RISCV::RVVBitsPerBlock;
-        uint64_t MaxVL = MaxVLEN / RISCVVType::getSEWLMULRatio(SEW, VLMUL);
-
-        // Result of vsetvli must be not larger than AVL.
-        if (HasAVL)
-          if (auto *CI = dyn_cast<ConstantInt>(II->getArgOperand(0)))
-            MaxVL = std::min(MaxVL, CI->getZExtValue());
-
-        unsigned KnownZeroFirstBit = Log2_32(MaxVL) + 1;
-        if (BitWidth > KnownZeroFirstBit)
-          Known.Zero.setBitsFrom(KnownZeroFirstBit);
-        break;
-      }
       case Intrinsic::amdgcn_mbcnt_hi:
       case Intrinsic::amdgcn_mbcnt_lo: {
         // Wave64 mbcnt_lo returns at most 32 + src1. Otherwise these return at
@@ -3194,7 +3164,7 @@ static bool isKnownNonNullFromDominatingCondition(const Value *V,
     const Instruction *UI = cast<Instruction>(U.getUser());
     // If the value is used as an argument to a call or invoke, then argument
     // attributes may provide an answer about null-ness.
-    if (V->getType()->isPointerTy()) {
+    if (V->getType()->isPtrOrPtrVectorTy()) {
       if (const auto *CB = dyn_cast<CallBase>(UI)) {
         if (CB->isArgOperand(&U) &&
             CB->paramHasNonNullAttr(CB->getArgOperandNo(&U),
@@ -3861,12 +3831,13 @@ static bool isKnownNonZeroFromOperator(const Operator *I,
   case Instruction::Call:
   case Instruction::Invoke: {
     const auto *Call = cast<CallBase>(I);
-    if (I->getType()->isPointerTy()) {
+    if (I->getType()->isPtrOrPtrVectorTy()) {
       if (Call->isReturnNonNull())
         return true;
-      if (const auto *RP = getArgumentAliasingToReturnedPointer(
-              Call, /*MustPreserveOffset=*/true))
-        return isKnownNonZero(RP, Q, Depth);
+      if (I->getType()->isPointerTy())
+        if (const auto *RP = getArgumentAliasingToReturnedPointer(
+                Call, /*MustPreserveOffset=*/true))
+          return isKnownNonZero(RP, Q, Depth);
     } else {
       if (MDNode *Ranges = Q.IIQ.getMetadata(Call, LLVMContext::MD_range))
         return rangeMetadataExcludesValue(Ranges, APInt::getZero(BitWidth));
@@ -4003,7 +3974,8 @@ static bool isKnownNonZeroFromOperator(const Operator *I,
 /// defined. For pointers, if the context instruction and dominator tree are
 /// specified, perform context-sensitive analysis and return true if the
 /// pointer couldn't possibly be null at the specified instruction.
-/// Supports values with integer or pointer type and vectors of integers.
+/// Supports values with integer or pointer type and vectors of integers or
+/// pointers.
 bool isKnownNonZero(const Value *V, const APInt &DemandedElts,
                     const SimplifyQuery &Q, unsigned Depth) {
   Type *Ty = V->getType();
@@ -4081,14 +4053,16 @@ bool isKnownNonZero(const Value *V, const APInt &DemandedElts,
 
   // Check for pointer simplifications.
 
-  if (PointerType *PtrTy = dyn_cast<PointerType>(Ty)) {
-    // A byval, inalloca may not be null in a non-default addres space. A
+  if (Ty->isPtrOrPtrVectorTy()) {
+    // A byval, inalloca may not be null in a non-default address space. A
     // nonnull argument is assumed never 0.
     if (const Argument *A = dyn_cast<Argument>(V)) {
-      if (((A->hasPassPointeeByValueCopyAttr() &&
-            !NullPointerIsDefined(A->getParent(), PtrTy->getAddressSpace())) ||
-           A->hasNonNullAttr()))
+      if (A->hasNonNullAttr())
         return true;
+      if (PointerType *PtrTy = dyn_cast<PointerType>(Ty))
+        if (A->hasPassPointeeByValueCopyAttr() &&
+            !NullPointerIsDefined(A->getParent(), PtrTy->getAddressSpace()))
+          return true;
     }
   }
 
@@ -4576,13 +4550,13 @@ static unsigned computeNumSignBitsVectorConstant(const Value *V,
   return MinSignBits;
 }
 
-static unsigned ComputeNumSignBitsImpl(const Value *V,
+static unsigned computeNumSignBitsImpl(const Value *V,
                                        const APInt &DemandedElts,
                                        const SimplifyQuery &Q, unsigned Depth);
 
-static unsigned ComputeNumSignBits(const Value *V, const APInt &DemandedElts,
+static unsigned computeNumSignBits(const Value *V, const APInt &DemandedElts,
                                    const SimplifyQuery &Q, unsigned Depth) {
-  unsigned Result = ComputeNumSignBitsImpl(V, DemandedElts, Q, Depth);
+  unsigned Result = computeNumSignBitsImpl(V, DemandedElts, Q, Depth);
   assert(Result > 0 && "At least one sign bit needs to be present!");
   return Result;
 }
@@ -4594,7 +4568,7 @@ static unsigned ComputeNumSignBits(const Value *V, const APInt &DemandedElts,
 /// other, so we return 3. For vectors, return the number of sign bits for the
 /// vector element with the minimum number of known sign bits of the demanded
 /// elements in the vector specified by DemandedElts.
-static unsigned ComputeNumSignBitsImpl(const Value *V,
+static unsigned computeNumSignBitsImpl(const Value *V,
                                        const APInt &DemandedElts,
                                        const SimplifyQuery &Q, unsigned Depth) {
   Type *Ty = V->getType();
@@ -4654,7 +4628,7 @@ static unsigned ComputeNumSignBitsImpl(const Value *V,
         unsigned Scale = SrcBits / TyBits;
         APInt SrcDemandedElts = APIntOps::ScaleBitMask(
             DemandedElts, DemandedElts.getBitWidth() / Scale);
-        Tmp = ComputeNumSignBits(Src, SrcDemandedElts, Q, Depth + 1);
+        Tmp = computeNumSignBits(Src, SrcDemandedElts, Q, Depth + 1);
         if (Tmp == SrcBits)
           return TyBits;
       }
@@ -4662,7 +4636,7 @@ static unsigned ComputeNumSignBitsImpl(const Value *V,
     }
     case Instruction::SExt:
       Tmp = TyBits - U->getOperand(0)->getType()->getScalarSizeInBits();
-      return ComputeNumSignBits(U->getOperand(0), DemandedElts, Q, Depth + 1) +
+      return computeNumSignBits(U->getOperand(0), DemandedElts, Q, Depth + 1) +
              Tmp;
 
     case Instruction::SDiv: {
@@ -4676,7 +4650,7 @@ static unsigned ComputeNumSignBitsImpl(const Value *V,
 
         // Calculate the incoming numerator bits.
         unsigned NumBits =
-            ComputeNumSignBits(U->getOperand(0), DemandedElts, Q, Depth + 1);
+            computeNumSignBits(U->getOperand(0), DemandedElts, Q, Depth + 1);
 
         // Add floor(log(C)) bits to the numerator bits.
         return std::min(TyBits, NumBits + Denominator->logBase2());
@@ -4685,7 +4659,7 @@ static unsigned ComputeNumSignBitsImpl(const Value *V,
     }
 
     case Instruction::SRem: {
-      Tmp = ComputeNumSignBits(U->getOperand(0), DemandedElts, Q, Depth + 1);
+      Tmp = computeNumSignBits(U->getOperand(0), DemandedElts, Q, Depth + 1);
 
       const APInt *Denominator;
       // srem X, C -> we know that the result is within [-C+1,C) when C is a
@@ -4716,7 +4690,7 @@ static unsigned ComputeNumSignBitsImpl(const Value *V,
     }
 
     case Instruction::AShr: {
-      Tmp = ComputeNumSignBits(U->getOperand(0), DemandedElts, Q, Depth + 1);
+      Tmp = computeNumSignBits(U->getOperand(0), DemandedElts, Q, Depth + 1);
       // ashr X, C   -> adds C sign bits.  Vectors too.
       const APInt *ShAmt;
       if (match(U->getOperand(1), m_APInt(ShAmt))) {
@@ -4739,11 +4713,11 @@ static unsigned ComputeNumSignBitsImpl(const Value *V,
         // all extended bits are shifted out.
         if (match(U->getOperand(0), m_ZExt(m_Value(X))) &&
             ShAmt->uge(TyBits - X->getType()->getScalarSizeInBits())) {
-          Tmp = ComputeNumSignBits(X, DemandedElts, Q, Depth + 1);
+          Tmp = computeNumSignBits(X, DemandedElts, Q, Depth + 1);
           Tmp += TyBits - X->getType()->getScalarSizeInBits();
         } else
           Tmp =
-              ComputeNumSignBits(U->getOperand(0), DemandedElts, Q, Depth + 1);
+              computeNumSignBits(U->getOperand(0), DemandedElts, Q, Depth + 1);
         if (ShAmt->uge(Tmp))
           break; // Shifted all sign bits out.
         Tmp2 = ShAmt->getZExtValue();
@@ -4755,9 +4729,9 @@ static unsigned ComputeNumSignBitsImpl(const Value *V,
     case Instruction::Or:
     case Instruction::Xor: // NOT is handled here.
       // Logical binary ops preserve the number of sign bits at the worst.
-      Tmp = ComputeNumSignBits(U->getOperand(0), DemandedElts, Q, Depth + 1);
+      Tmp = computeNumSignBits(U->getOperand(0), DemandedElts, Q, Depth + 1);
       if (Tmp != 1) {
-        Tmp2 = ComputeNumSignBits(U->getOperand(1), DemandedElts, Q, Depth + 1);
+        Tmp2 = computeNumSignBits(U->getOperand(1), DemandedElts, Q, Depth + 1);
         FirstAnswer = std::min(Tmp, Tmp2);
         // We computed what we know about the sign bits as our first
         // answer. Now proceed to the generic code that uses
@@ -4773,17 +4747,17 @@ static unsigned ComputeNumSignBitsImpl(const Value *V,
       if (isSignedMinMaxClamp(U, X, CLow, CHigh))
         return std::min(CLow->getNumSignBits(), CHigh->getNumSignBits());
 
-      Tmp = ComputeNumSignBits(U->getOperand(1), DemandedElts, Q, Depth + 1);
+      Tmp = computeNumSignBits(U->getOperand(1), DemandedElts, Q, Depth + 1);
       if (Tmp == 1)
         break;
-      Tmp2 = ComputeNumSignBits(U->getOperand(2), DemandedElts, Q, Depth + 1);
+      Tmp2 = computeNumSignBits(U->getOperand(2), DemandedElts, Q, Depth + 1);
       return std::min(Tmp, Tmp2);
     }
 
     case Instruction::Add:
       // Add can have at most one carry bit.  Thus we know that the output
       // is, at worst, one more bit than the inputs.
-      Tmp = ComputeNumSignBits(U->getOperand(0), DemandedElts, Q, Depth + 1);
+      Tmp = computeNumSignBits(U->getOperand(0), DemandedElts, Q, Depth + 1);
       if (Tmp == 1) break;
 
       // Special case decrementing a value (ADD X, -1):
@@ -4803,13 +4777,13 @@ static unsigned ComputeNumSignBitsImpl(const Value *V,
             return Tmp;
         }
 
-      Tmp2 = ComputeNumSignBits(U->getOperand(1), DemandedElts, Q, Depth + 1);
+      Tmp2 = computeNumSignBits(U->getOperand(1), DemandedElts, Q, Depth + 1);
       if (Tmp2 == 1)
         break;
       return std::min(Tmp, Tmp2) - 1;
 
     case Instruction::Sub:
-      Tmp2 = ComputeNumSignBits(U->getOperand(1), DemandedElts, Q, Depth + 1);
+      Tmp2 = computeNumSignBits(U->getOperand(1), DemandedElts, Q, Depth + 1);
       if (Tmp2 == 1)
         break;
 
@@ -4834,7 +4808,7 @@ static unsigned ComputeNumSignBitsImpl(const Value *V,
 
       // Sub can have at most one carry bit.  Thus we know that the output
       // is, at worst, one more bit than the inputs.
-      Tmp = ComputeNumSignBits(U->getOperand(0), DemandedElts, Q, Depth + 1);
+      Tmp = computeNumSignBits(U->getOperand(0), DemandedElts, Q, Depth + 1);
       if (Tmp == 1)
         break;
       return std::min(Tmp, Tmp2) - 1;
@@ -4843,11 +4817,11 @@ static unsigned ComputeNumSignBitsImpl(const Value *V,
       // The output of the Mul can be at most twice the valid bits in the
       // inputs.
       unsigned SignBitsOp0 =
-          ComputeNumSignBits(U->getOperand(0), DemandedElts, Q, Depth + 1);
+          computeNumSignBits(U->getOperand(0), DemandedElts, Q, Depth + 1);
       if (SignBitsOp0 == 1)
         break;
       unsigned SignBitsOp1 =
-          ComputeNumSignBits(U->getOperand(1), DemandedElts, Q, Depth + 1);
+          computeNumSignBits(U->getOperand(1), DemandedElts, Q, Depth + 1);
       if (SignBitsOp1 == 1)
         break;
       unsigned OutValidBits =
@@ -4870,7 +4844,7 @@ static unsigned ComputeNumSignBitsImpl(const Value *V,
       for (unsigned i = 0, e = NumIncomingValues; i != e; ++i) {
         if (Tmp == 1) return Tmp;
         RecQ.CtxI = PN->getIncomingBlock(i)->getTerminator();
-        Tmp = std::min(Tmp, ComputeNumSignBits(PN->getIncomingValue(i),
+        Tmp = std::min(Tmp, computeNumSignBits(PN->getIncomingValue(i),
                                                DemandedElts, RecQ, Depth + 1));
       }
       return Tmp;
@@ -4880,7 +4854,7 @@ static unsigned ComputeNumSignBitsImpl(const Value *V,
       // If the input contained enough sign bits that some remain after the
       // truncation, then we can make use of that. Otherwise we don't know
       // anything.
-      Tmp = ComputeNumSignBits(U->getOperand(0), DemandedElts, Q, Depth + 1);
+      Tmp = computeNumSignBits(U->getOperand(0), DemandedElts, Q, Depth + 1);
       unsigned OperandTyBits = U->getOperand(0)->getType()->getScalarSizeInBits();
       if (Tmp > (OperandTyBits - TyBits))
         return Tmp - (OperandTyBits - TyBits);
@@ -4892,14 +4866,14 @@ static unsigned ComputeNumSignBitsImpl(const Value *V,
       const Value *Vec = U->getOperand(0);
       auto *VecTy = dyn_cast<FixedVectorType>(Vec->getType());
       if (!VecTy)
-        return ComputeNumSignBits(Vec, Q, Depth + 1);
+        return computeNumSignBits(Vec, Q, Depth + 1);
 
       unsigned NumElts = VecTy->getNumElements();
       APInt DemandedVecElts = APInt::getAllOnes(NumElts);
       if (auto *CIdx = dyn_cast<ConstantInt>(U->getOperand(1)))
         if (CIdx->getValue().ult(NumElts))
           DemandedVecElts = APInt::getOneBitSet(NumElts, CIdx->getZExtValue());
-      return ComputeNumSignBits(Vec, DemandedVecElts, Q, Depth + 1);
+      return computeNumSignBits(Vec, DemandedVecElts, Q, Depth + 1);
     }
 
     case Instruction::ShuffleVector: {
@@ -4918,7 +4892,7 @@ static unsigned ComputeNumSignBitsImpl(const Value *V,
       Tmp = std::numeric_limits<unsigned>::max();
       if (!!DemandedLHS) {
         const Value *LHS = Shuf->getOperand(0);
-        Tmp = ComputeNumSignBits(LHS, DemandedLHS, Q, Depth + 1);
+        Tmp = computeNumSignBits(LHS, DemandedLHS, Q, Depth + 1);
       }
       // If we don't know anything, early out and try computeKnownBits
       // fall-back.
@@ -4926,7 +4900,7 @@ static unsigned ComputeNumSignBitsImpl(const Value *V,
         break;
       if (!!DemandedRHS) {
         const Value *RHS = Shuf->getOperand(1);
-        Tmp2 = ComputeNumSignBits(RHS, DemandedRHS, Q, Depth + 1);
+        Tmp2 = computeNumSignBits(RHS, DemandedRHS, Q, Depth + 1);
         Tmp = std::min(Tmp, Tmp2);
       }
       // If we don't know anything, early out and try computeKnownBits
@@ -4943,7 +4917,7 @@ static unsigned ComputeNumSignBitsImpl(const Value *V,
           break;
         case Intrinsic::abs:
           Tmp =
-              ComputeNumSignBits(U->getOperand(0), DemandedElts, Q, Depth + 1);
+              computeNumSignBits(U->getOperand(0), DemandedElts, Q, Depth + 1);
           if (Tmp == 1)
             break;
 
@@ -6216,8 +6190,7 @@ OverflowResult llvm::computeOverflowForSignedMul(const Value *LHS,
 
   // Note that underestimating the number of sign bits gives a more
   // conservative answer.
-  unsigned SignBits =
-      ::ComputeNumSignBits(LHS, SQ) + ::ComputeNumSignBits(RHS, SQ);
+  unsigned SignBits = computeNumSignBits(LHS, SQ) + computeNumSignBits(RHS, SQ);
 
   // First handle the easy case: if we have enough sign bits there's
   // definitely no overflow.
@@ -6275,7 +6248,7 @@ computeOverflowForSignedAdd(const WithCache<const Value *> &LHS,
   //
   // Since the carry into the most significant position is always equal to
   // the carry out of the addition, there is no signed overflow.
-  if (::ComputeNumSignBits(LHS, SQ) > 1 && ::ComputeNumSignBits(RHS, SQ) > 1)
+  if (computeNumSignBits(LHS, SQ) > 1 && computeNumSignBits(RHS, SQ) > 1)
     return OverflowResult::NeverOverflows;
 
   ConstantRange LHSRange =
@@ -6362,7 +6335,7 @@ OverflowResult llvm::computeOverflowForSignedSub(const Value *LHS,
 
   // If LHS and RHS each have at least two sign bits, the subtraction
   // cannot overflow.
-  if (::ComputeNumSignBits(LHS, SQ) > 1 && ::ComputeNumSignBits(RHS, SQ) > 1)
+  if (computeNumSignBits(LHS, SQ) > 1 && computeNumSignBits(RHS, SQ) > 1)
     return OverflowResult::NeverOverflows;
 
   ConstantRange LHSRange =
@@ -6479,6 +6452,16 @@ static bool canCreateUndefOrPoison(const Operator *Op, UndefPoisonKind Kind,
             shiftAmountKnownInRange(II->getArgOperand(1)))
           return false;
         break;
+      case Intrinsic::vscale: {
+        if (!II->getParent() || !II->getFunction())
+          break;
+        std::optional<unsigned> Max =
+            II->getFunction()->getAttributes().getFnAttrs().getVScaleRangeMax();
+        // vscale is poison if it doesn't fit in the result type.
+        if (Max && isUIntN(II->getType()->getScalarSizeInBits(), *Max))
+          return false;
+        break;
+      }
       }
     }
     [[fallthrough]];
@@ -6763,10 +6746,9 @@ static bool isGuaranteedNotToBeUndefOrPoison(
       Dominator = Dominator->getIDom();
     }
 
-  if (AC && getKnowledgeValidInContext(V, {Attribute::NoUndef}, *AC, CtxI, DT))
-    return true;
-
-  return false;
+  return AC && AC->validAssumeBundlesOfKind(
+                   BundleAttr::NoUndef, V,
+                   [&](OperandBundleUse) { return true; }, CtxI, DT);
 }
 
 bool llvm::isGuaranteedNotToBeUndefOrPoison(const Value *V, AssumptionCache *AC,
@@ -6775,6 +6757,12 @@ bool llvm::isGuaranteedNotToBeUndefOrPoison(const Value *V, AssumptionCache *AC,
                                             unsigned Depth) {
   return ::isGuaranteedNotToBeUndefOrPoison(V, AC, CtxI, DT, Depth,
                                             UndefPoisonKind::UndefOrPoison);
+}
+
+bool llvm::isGuaranteedNotToBeUndefOrPoison(
+    const Value *V, UndefPoisonKind Kind, AssumptionCache *AC,
+    const Instruction *CtxI, const DominatorTree *DT, unsigned Depth) {
+  return ::isGuaranteedNotToBeUndefOrPoison(V, AC, CtxI, DT, Depth, Kind);
 }
 
 bool llvm::isGuaranteedNotToBePoison(const Value *V, AssumptionCache *AC,
@@ -6995,6 +6983,94 @@ bool llvm::intrinsicPropagatesPoison(Intrinsic::ID IID) {
   case Intrinsic::experimental_constrained_fma:
   case Intrinsic::fmuladd:
   case Intrinsic::experimental_constrained_fmuladd:
+  case Intrinsic::minnum:
+  case Intrinsic::maxnum:
+  case Intrinsic::minimum:
+  case Intrinsic::maximum:
+  case Intrinsic::minimumnum:
+  case Intrinsic::maximumnum:
+  case Intrinsic::nvvm_fmax_bf16:
+  case Intrinsic::nvvm_fmax_bf16x2:
+  case Intrinsic::nvvm_fmax_d:
+  case Intrinsic::nvvm_fmax_f:
+  case Intrinsic::nvvm_fmax_f16:
+  case Intrinsic::nvvm_fmax_f16x2:
+  case Intrinsic::nvvm_fmax_ftz_bf16:
+  case Intrinsic::nvvm_fmax_ftz_bf16x2:
+  case Intrinsic::nvvm_fmax_ftz_f:
+  case Intrinsic::nvvm_fmax_ftz_f16:
+  case Intrinsic::nvvm_fmax_ftz_f16x2:
+  case Intrinsic::nvvm_fmax_ftz_nan_bf16:
+  case Intrinsic::nvvm_fmax_ftz_nan_bf16x2:
+  case Intrinsic::nvvm_fmax_ftz_nan_f:
+  case Intrinsic::nvvm_fmax_ftz_nan_f16:
+  case Intrinsic::nvvm_fmax_ftz_nan_f16x2:
+  case Intrinsic::nvvm_fmax_ftz_nan_xorsign_abs_bf16:
+  case Intrinsic::nvvm_fmax_ftz_nan_xorsign_abs_bf16x2:
+  case Intrinsic::nvvm_fmax_ftz_nan_xorsign_abs_f:
+  case Intrinsic::nvvm_fmax_ftz_nan_xorsign_abs_f16:
+  case Intrinsic::nvvm_fmax_ftz_nan_xorsign_abs_f16x2:
+  case Intrinsic::nvvm_fmax_ftz_xorsign_abs_bf16:
+  case Intrinsic::nvvm_fmax_ftz_xorsign_abs_bf16x2:
+  case Intrinsic::nvvm_fmax_ftz_xorsign_abs_f:
+  case Intrinsic::nvvm_fmax_ftz_xorsign_abs_f16:
+  case Intrinsic::nvvm_fmax_ftz_xorsign_abs_f16x2:
+  case Intrinsic::nvvm_fmax_nan_bf16:
+  case Intrinsic::nvvm_fmax_nan_bf16x2:
+  case Intrinsic::nvvm_fmax_nan_f:
+  case Intrinsic::nvvm_fmax_nan_f16:
+  case Intrinsic::nvvm_fmax_nan_f16x2:
+  case Intrinsic::nvvm_fmax_nan_xorsign_abs_bf16:
+  case Intrinsic::nvvm_fmax_nan_xorsign_abs_bf16x2:
+  case Intrinsic::nvvm_fmax_nan_xorsign_abs_f:
+  case Intrinsic::nvvm_fmax_nan_xorsign_abs_f16:
+  case Intrinsic::nvvm_fmax_nan_xorsign_abs_f16x2:
+  case Intrinsic::nvvm_fmax_xorsign_abs_bf16:
+  case Intrinsic::nvvm_fmax_xorsign_abs_bf16x2:
+  case Intrinsic::nvvm_fmax_xorsign_abs_f:
+  case Intrinsic::nvvm_fmax_xorsign_abs_f16:
+  case Intrinsic::nvvm_fmax_xorsign_abs_f16x2:
+  case Intrinsic::nvvm_fmin_bf16:
+  case Intrinsic::nvvm_fmin_bf16x2:
+  case Intrinsic::nvvm_fmin_d:
+  case Intrinsic::nvvm_fmin_f:
+  case Intrinsic::nvvm_fmin_f16:
+  case Intrinsic::nvvm_fmin_f16x2:
+  case Intrinsic::nvvm_fmin_ftz_bf16:
+  case Intrinsic::nvvm_fmin_ftz_bf16x2:
+  case Intrinsic::nvvm_fmin_ftz_f:
+  case Intrinsic::nvvm_fmin_ftz_f16:
+  case Intrinsic::nvvm_fmin_ftz_f16x2:
+  case Intrinsic::nvvm_fmin_ftz_nan_bf16:
+  case Intrinsic::nvvm_fmin_ftz_nan_bf16x2:
+  case Intrinsic::nvvm_fmin_ftz_nan_f:
+  case Intrinsic::nvvm_fmin_ftz_nan_f16:
+  case Intrinsic::nvvm_fmin_ftz_nan_f16x2:
+  case Intrinsic::nvvm_fmin_ftz_nan_xorsign_abs_bf16:
+  case Intrinsic::nvvm_fmin_ftz_nan_xorsign_abs_bf16x2:
+  case Intrinsic::nvvm_fmin_ftz_nan_xorsign_abs_f:
+  case Intrinsic::nvvm_fmin_ftz_nan_xorsign_abs_f16:
+  case Intrinsic::nvvm_fmin_ftz_nan_xorsign_abs_f16x2:
+  case Intrinsic::nvvm_fmin_ftz_xorsign_abs_bf16:
+  case Intrinsic::nvvm_fmin_ftz_xorsign_abs_bf16x2:
+  case Intrinsic::nvvm_fmin_ftz_xorsign_abs_f:
+  case Intrinsic::nvvm_fmin_ftz_xorsign_abs_f16:
+  case Intrinsic::nvvm_fmin_ftz_xorsign_abs_f16x2:
+  case Intrinsic::nvvm_fmin_nan_bf16:
+  case Intrinsic::nvvm_fmin_nan_bf16x2:
+  case Intrinsic::nvvm_fmin_nan_f:
+  case Intrinsic::nvvm_fmin_nan_f16:
+  case Intrinsic::nvvm_fmin_nan_f16x2:
+  case Intrinsic::nvvm_fmin_nan_xorsign_abs_bf16:
+  case Intrinsic::nvvm_fmin_nan_xorsign_abs_bf16x2:
+  case Intrinsic::nvvm_fmin_nan_xorsign_abs_f:
+  case Intrinsic::nvvm_fmin_nan_xorsign_abs_f16:
+  case Intrinsic::nvvm_fmin_nan_xorsign_abs_f16x2:
+  case Intrinsic::nvvm_fmin_xorsign_abs_bf16:
+  case Intrinsic::nvvm_fmin_xorsign_abs_bf16x2:
+  case Intrinsic::nvvm_fmin_xorsign_abs_f:
+  case Intrinsic::nvvm_fmin_xorsign_abs_f16:
+  case Intrinsic::nvvm_fmin_xorsign_abs_f16x2:
   case Intrinsic::exp:
   case Intrinsic::experimental_constrained_exp:
   case Intrinsic::exp2:
@@ -7753,7 +7829,12 @@ static SelectPatternResult matchSelectPattern(CmpInst::Predicate Pred,
         m_CombineOr(CmpLHSOrSExt, m_NSWMul(CmpLHSOrSExt, m_StrictlyPositive()),
                     m_NSWShl(CmpLHSOrSExt, m_Value()));
     auto ZeroOrAllOnes = m_CombineOr(m_ZeroInt(), m_AllOnes());
-    auto ZeroOrOne = m_CombineOr(m_ZeroInt(), m_One());
+    // For i1, 1 is true, which is -1 as a signed value, so only treat 1 as +1
+    // for wider types.
+    auto IsZeroOrOne = [](Value *V) {
+      return match(V, m_ZeroInt()) ||
+             (!V->getType()->isIntOrIntVectorTy(1) && match(V, m_One()));
+    };
     if (match(TrueVal, MaybeSExtOrMulCmpLHS)) {
       // Set the return values. If the compare uses the negated value (-X >s 0),
       // swap the return values because the negated value is always 'RHS'.
@@ -7768,12 +7849,12 @@ static SelectPatternResult matchSelectPattern(CmpInst::Predicate Pred,
         return {SPF_ABS, SPNB_NA, false};
 
       // (X >=s 0) ? X : -X or (X >=s 1) ? X : -X --> ABS(X)
-      if (Pred == ICmpInst::ICMP_SGE && match(CmpRHS, ZeroOrOne))
+      if (Pred == ICmpInst::ICMP_SGE && IsZeroOrOne(CmpRHS))
         return {SPF_ABS, SPNB_NA, false};
 
       // (X <s 0) ? X : -X or (X <s 1) ? X : -X --> NABS(X)
       // (-X <s 0) ? -X : X or (-X <s 1) ? -X : X --> NABS(X)
-      if (Pred == ICmpInst::ICMP_SLT && match(CmpRHS, ZeroOrOne))
+      if (Pred == ICmpInst::ICMP_SLT && IsZeroOrOne(CmpRHS))
         return {SPF_NABS, SPNB_NA, false};
     } else if (match(FalseVal, MaybeSExtOrMulCmpLHS)) {
       // Set the return values. If the compare uses the negated value (-X >s 0),
@@ -7790,7 +7871,7 @@ static SelectPatternResult matchSelectPattern(CmpInst::Predicate Pred,
 
       // (X <s 0) ? -X : X or (X <s 1) ? -X : X --> ABS(X)
       // (-X <s 0) ? X : -X or (-X <s 1) ? X : -X --> ABS(X)
-      if (Pred == ICmpInst::ICMP_SLT && match(CmpRHS, ZeroOrOne))
+      if (Pred == ICmpInst::ICMP_SLT && IsZeroOrOne(CmpRHS))
         return {SPF_ABS, SPNB_NA, false};
     }
   }
@@ -9428,6 +9509,20 @@ void llvm::findValuesAffectedByCondition(
             if (match(A, m_And(m_Value(X), m_Value(Y))) ||
                 match(A, m_Or(m_Value(X), m_Value(Y))) ||
                 match(A, m_NUWAdd(m_Value(X), m_Value(Y)))) {
+              AddAffected(X);
+              AddAffected(Y);
+            }
+          }
+          if (ICmpInst::isSigned(Pred)) {
+            // X | Y s> -1 -> X s> -1 && Y s> -1
+            Value *Y = nullptr;
+            if (match(B, m_AllOnes()) &&
+                match(A, m_Or(m_Value(X), m_Value(Y)))) {
+              AddAffected(X);
+              AddAffected(Y);
+            }
+            // X & Y s< 0 -> X s< 0 && Y s< 0
+            if (match(B, m_Zero()) && match(A, m_And(m_Value(X), m_Value(Y)))) {
               AddAffected(X);
               AddAffected(Y);
             }

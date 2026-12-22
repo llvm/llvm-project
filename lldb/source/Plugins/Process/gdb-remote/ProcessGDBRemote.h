@@ -281,6 +281,11 @@ protected:
 
   virtual std::shared_ptr<ThreadGDBRemote> CreateThread(lldb::tid_t tid);
 
+  /// Get the address that names \a process_addr in a packet that has no field
+  /// for an address space. Fails for an address such a packet cannot name.
+  virtual llvm::Expected<lldb::addr_t>
+  GetWireAddress(const ProcessAddress &process_addr);
+
   bool SupportsMemoryTagging() override;
 
   /// Broadcaster event bits definitions.
@@ -485,8 +490,9 @@ protected:
   DynamicLoader *GetDynamicLoader() override;
 
   bool GetGDBServerRegisterInfoXMLAndProcess(
-    ArchSpec &arch_to_use, std::string xml_filename,
-    std::vector<DynamicRegisterInfo::Register> &registers);
+      ArchSpec &arch_to_use, std::string xml_filename,
+      std::vector<DynamicRegisterInfo::Register> &registers,
+      uint32_t &next_regnum);
 
   // Convert DynamicRegisterInfo::Registers into RegisterInfos and add
   // to the dynamic register list.

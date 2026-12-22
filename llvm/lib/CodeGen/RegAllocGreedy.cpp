@@ -34,6 +34,7 @@
 #include "llvm/CodeGen/LiveRangeEdit.h"
 #include "llvm/CodeGen/LiveRegMatrix.h"
 #include "llvm/CodeGen/LiveStacks.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineBasicBlock.h"
 #include "llvm/CodeGen/MachineBlockFrequencyInfo.h"
 #include "llvm/CodeGen/MachineDominators.h"
@@ -108,11 +109,6 @@ static cl::opt<bool> ExhaustiveSearch(
     cl::desc("Exhaustive Search for registers bypassing the depth "
              "and interference cutoffs of last chance recoloring"),
     cl::Hidden);
-
-static cl::opt<bool> CompactSlotIndexes(
-    "greedy-compact-slot-indexes", cl::Hidden, cl::init(false),
-    cl::desc("Drop SlotIndexes entries for erased instructions before "
-             "allocating, so live range sizes reflect real code distance"));
 
 // This option should be deprecated!
 // FIXME: Find a good default for this flag and remove the flag.
@@ -3088,18 +3084,11 @@ bool RAGreedy::run(MachineFunction &mf) {
   DebugVars->canonicalizeIndexes(*Indexes);
 
   // Renumber to get accurate and consistent results from
-  // SlotIndexes::getApproxInstrDistance.
-  bool Compact = CompactSlotIndexes.getNumOccurrences()
-                     ? CompactSlotIndexes
-                     : TRI->shouldCompactSlotIndexes(*MF);
-  if (Compact) {
-    // Compaction unlinks what it erases; this is what makes that safe.
-    LIS->removeUnreferencedIntervals();
-    LSS->canonicalizeIndexes(*Indexes);
-    Indexes->compactIndexes();
-  } else {
-    Indexes->packIndexes();
-  }
+  // SlotIndexes::getApproxInstrDistance. Compaction unlinks what it erases,
+  // so drop unreferenced intervals and canonicalize LiveStacks first.
+  LIS->removeUnreferencedIntervals();
+  LSS->canonicalizeIndexes(*Indexes);
+  Indexes->compactIndexes();
 
   initializeCSRCost();
 

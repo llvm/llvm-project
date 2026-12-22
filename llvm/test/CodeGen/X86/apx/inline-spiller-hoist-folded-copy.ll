@@ -7,6 +7,8 @@
 ; COPY would not be covered by the original live interval. Extending that
 ; interval instead used to make a spill later folded into the COPY fall outside
 ; HoistSpillHelper's snapshot of it, causing a null VNInfo dereference.
+; The empty asm statements lengthen the outer loop; without them, SlotIndexes
+; compaction shortens it enough that no fold that needs that COPY is attempted.
 
 declare i64 @llvm.smax.i64(i64, i64)
 
@@ -63,9 +65,10 @@ define void @test(ptr %arg, ptr %arg1, ptr %arg2, ptr %arg3, ptr %arg4, i1 %arg5
 ; CHECK-NEXT:    cmovleq %r8, %rcx
 ; CHECK-NEXT:    movq %rcx, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
 ; CHECK-NEXT:    movq {{[-0-9]+}}(%r{{[sb]}}p), %r8 # 8-byte Reload
-; CHECK-NEXT:    imulq %rdi, %r8, %r12
-; CHECK-NEXT:    addq {{[-0-9]+}}(%r{{[sb]}}p), %r12 # 8-byte Folded Reload
-; CHECK-NEXT:    shlq $2, %rsi, %r15
+; CHECK-NEXT:    imulq %rdi, %r8, %rcx
+; CHECK-NEXT:    addq {{[-0-9]+}}(%r{{[sb]}}p), %rcx # 8-byte Folded Reload
+; CHECK-NEXT:    movq %rcx, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
+; CHECK-NEXT:    shlq $2, %rsi, %r13
 ; CHECK-NEXT:    shlq $2, %rdi, %r11
 ; CHECK-NEXT:    leaq (%r11,%rsi,4), %rsi
 ; CHECK-NEXT:    imulq %rdx, %rsi, %r8
@@ -88,24 +91,34 @@ define void @test(ptr %arg, ptr %arg1, ptr %arg2, ptr %arg3, ptr %arg4, i1 %arg5
 ; CHECK-NEXT:    leaq (%rcx,%rdx,4), %rdx
 ; CHECK-NEXT:    imulq %rdi, %rdx
 ; CHECK-NEXT:    movabsq $9223372036854775800, %rcx # imm = 0x7FFFFFFFFFFFFFF8
-; CHECK-NEXT:    movq {{[-0-9]+}}(%r{{[sb]}}p), %r13 # 8-byte Reload
-; CHECK-NEXT:    andq %rcx, %r13
+; CHECK-NEXT:    movq {{[-0-9]+}}(%r{{[sb]}}p), %r12 # 8-byte Reload
+; CHECK-NEXT:    andq %r12, %rcx
+; CHECK-NEXT:    movq %rcx, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
+; CHECK-NEXT:    movq {{[-0-9]+}}(%r{{[sb]}}p), %r12 # 8-byte Reload
 ; CHECK-NEXT:    movl $1, %ecx
-; CHECK-NEXT:    movq %r13, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
-; CHECK-NEXT:    subq %r13, %rcx
-; CHECK-NEXT:    movq {{[0-9]+}}(%rsp), %r13
+; CHECK-NEXT:    movq {{[-0-9]+}}(%r{{[sb]}}p), %r15 # 8-byte Reload
+; CHECK-NEXT:    subq %r15, %rcx
+; CHECK-NEXT:    movq {{[0-9]+}}(%rsp), %r15
 ; CHECK-NEXT:    jmp .LBB0_4
 ; CHECK-NEXT:    .p2align 4
 ; CHECK-NEXT:  .LBB0_10: # %bb65
 ; CHECK-NEXT:    # in Loop: Header=BB0_4 Depth=2
+; CHECK-NEXT:    #APP
+; CHECK-NEXT:    #NO_APP
+; CHECK-NEXT:    #APP
+; CHECK-NEXT:    #NO_APP
+; CHECK-NEXT:    #APP
+; CHECK-NEXT:    #NO_APP
+; CHECK-NEXT:    #APP
+; CHECK-NEXT:    #NO_APP
 ; CHECK-NEXT:    incq %rdi
 ; CHECK-NEXT:    movq {{[-0-9]+}}(%r{{[sb]}}p), %r12 # 8-byte Reload
 ; CHECK-NEXT:    addq {{[-0-9]+}}(%r{{[sb]}}p), %r12 # 8-byte Folded Reload
-; CHECK-NEXT:    movq (%rsp), %r8 # 8-byte Reload
+; CHECK-NEXT:    movq {{[-0-9]+}}(%r{{[sb]}}p), %r8 # 8-byte Reload
 ; CHECK-NEXT:    addq {{[-0-9]+}}(%r{{[sb]}}p), %r8 # 8-byte Folded Reload
 ; CHECK-NEXT:    movq {{[-0-9]+}}(%r{{[sb]}}p), %rsi # 8-byte Reload
 ; CHECK-NEXT:    addq $8, %rsi
-; CHECK-NEXT:    movq {{[-0-9]+}}(%r{{[sb]}}p), %rbx # 8-byte Reload
+; CHECK-NEXT:    movq (%rsp), %rbx # 8-byte Reload
 ; CHECK-NEXT:    addq {{[-0-9]+}}(%r{{[sb]}}p), %rbx # 8-byte Folded Reload
 ; CHECK-NEXT:    movq {{[-0-9]+}}(%r{{[sb]}}p), %rdx # 8-byte Reload
 ; CHECK-NEXT:    addq {{[-0-9]+}}(%r{{[sb]}}p), %rdx # 8-byte Folded Reload
@@ -117,20 +130,20 @@ define void @test(ptr %arg, ptr %arg1, ptr %arg2, ptr %arg3, ptr %arg4, i1 %arg5
 ; CHECK-NEXT:    # => This Loop Header: Depth=2
 ; CHECK-NEXT:    # Child Loop BB0_5 Depth 3
 ; CHECK-NEXT:    # Child Loop BB0_8 Depth 4
-; CHECK-NEXT:    movq %rbx, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
+; CHECK-NEXT:    movq %rbx, (%rsp) # 8-byte Spill
 ; CHECK-NEXT:    movq %r12, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
 ; CHECK-NEXT:    movq %rdx, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
 ; CHECK-NEXT:    movq %rdx, %r9
 ; CHECK-NEXT:    movq {{[-0-9]+}}(%r{{[sb]}}p), %rdx # 8-byte Reload
 ; CHECK-NEXT:    movq %rsi, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
 ; CHECK-NEXT:    movq %rsi, %r12
-; CHECK-NEXT:    movq %r8, (%rsp) # 8-byte Spill
+; CHECK-NEXT:    movq %r8, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
 ; CHECK-NEXT:    movq %r8, %rsi
 ; CHECK-NEXT:    jmp .LBB0_5
 ; CHECK-NEXT:    .p2align 4
 ; CHECK-NEXT:  .LBB0_9: # %bb63
 ; CHECK-NEXT:    # in Loop: Header=BB0_5 Depth=3
-; CHECK-NEXT:    addq %r15, %rsi
+; CHECK-NEXT:    addq %r13, %rsi
 ; CHECK-NEXT:    addq $8, %r12
 ; CHECK-NEXT:    addq $8, %rdx
 ; CHECK-NEXT:    addq %r11, %r9
@@ -142,12 +155,12 @@ define void @test(ptr %arg, ptr %arg1, ptr %arg2, ptr %arg3, ptr %arg4, i1 %arg5
 ; CHECK-NEXT:    # => This Loop Header: Depth=3
 ; CHECK-NEXT:    # Child Loop BB0_8 Depth 4
 ; CHECK-NEXT:    testb $1, %r10b
-; CHECK-NEXT:    movq %r13, %rbx
+; CHECK-NEXT:    movq %r15, %rbx
 ; CHECK-NEXT:    jne .LBB0_7
 ; CHECK-NEXT:  # %bb.6: # %bb30
 ; CHECK-NEXT:    # in Loop: Header=BB0_5 Depth=3
 ; CHECK-NEXT:    movl $1, %r8d
-; CHECK-NEXT:    imulq %r13, %r8
+; CHECK-NEXT:    imulq %r15, %r8
 ; CHECK-NEXT:    imulq %rdi, %r8
 ; CHECK-NEXT:    movq {{[-0-9]+}}(%r{{[sb]}}p), %rbx # 8-byte Reload
 ; CHECK-NEXT:    leaq (%rbx,%r8,8), %r8
@@ -253,6 +266,10 @@ bb63:                                             ; preds = %bb32, %bb30
   br i1 %arg8, label %bb24, label %bb65
 
 bb65:                                             ; preds = %bb63
+  call void asm sideeffect "", ""()
+  call void asm sideeffect "", ""()
+  call void asm sideeffect "", ""()
+  call void asm sideeffect "", ""()
   %i66 = add i64 %i23, 1
   br i1 %arg5, label %bb22, label %bb10
 }

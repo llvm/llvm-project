@@ -31,7 +31,7 @@
 ; CHECK: %[[#INIT]] = OpFunction
 ; CHECK-NEXT: %[[#INIT_ARG:]] = OpFunctionParameter %[[#LOCALPTR]]
 ; CHECK-NEXT: OpLabel
-; CHECK: OpBranchConditional %{{[0-9]+}} %[[#INIT_STORE:]] %[[#INIT_READY:]]
+; CHECK: OpBranchConditional %[[#]] %[[#INIT_STORE:]] %[[#INIT_READY:]]
 ; CHECK-NEXT: %[[#INIT_STORE]] = OpLabel
 ; CHECK-NEXT: OpStore %[[#SLOT]] %[[#INIT_ARG]] Aligned 8
 ; CHECK-NEXT: OpBranch %[[#INIT_READY]]
@@ -42,7 +42,7 @@
 ; CHECK: %[[#FINI]] = OpFunction
 ; CHECK-NEXT: %[[#FINI_ARG:]] = OpFunctionParameter %[[#LOCALPTR]]
 ; CHECK-NEXT: OpLabel
-; CHECK: OpBranchConditional %{{[0-9]+}} %[[#FINI_STORE:]] %[[#FINI_READY:]]
+; CHECK: OpBranchConditional %[[#]] %[[#FINI_STORE:]] %[[#FINI_READY:]]
 ; CHECK-NEXT: %[[#FINI_STORE]] = OpLabel
 ; CHECK-NEXT: OpStore %[[#SLOT]] %[[#FINI_ARG]] Aligned 8
 ; CHECK-NEXT: OpBranch %[[#FINI_READY]]

@@ -18,7 +18,7 @@ using namespace markup;
 LogDiagnosticPrinter::LogDiagnosticPrinter(
     raw_ostream &os, DiagnosticOptions &,
     std::unique_ptr<raw_ostream> StreamOwner)
-    : OS(os), StreamOwner(std::move(StreamOwner)), LangOpts(nullptr) {}
+    : OS(os), StreamOwner(std::move(StreamOwner)) {}
 
 static StringRef getLevelName(DiagnosticsEngine::Level Level) {
   switch (Level) {

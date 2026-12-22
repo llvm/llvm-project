@@ -653,7 +653,7 @@ NativeProcessWindows::HandleSingleStepException(const ExceptionRecord &record) {
   NativeThreadWindows *thread = GetThreadByID(record.GetThreadID());
   const bool step_reported = thread && thread->TakePendingSingleStepTrap();
   uint32_t wp_id = LLDB_INVALID_INDEX32;
-#ifndef __aarch64__
+#if !defined(__aarch64__) && !defined(_M_ARM64)
   Log *log = GetLog(WindowsLog::Exception);
   if (thread) {
     NativeRegisterContextWindows &reg_ctx = thread->GetRegisterContext();

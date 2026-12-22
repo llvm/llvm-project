@@ -71,7 +71,6 @@ define i1 @main(ptr %var_117, ptr %arrayinit.element3045, ptr %arrayinit.element
 ; CHECK-NEXT:    vmv1r.v v11, v13
 ; CHECK-NEXT:    addi t6, sp, 16
 ; CHECK-NEXT:    vs4r.v v8, (t6) # vscale x 32-byte Folded Spill
-; CHECK-NEXT:    vmclr.m v12
 ; CHECK-NEXT:    vmv2r.v v26, v20
 ; CHECK-NEXT:    li t6, 1023
 ; CHECK-NEXT:    slli t6, t6, 52
@@ -81,27 +80,27 @@ define i1 @main(ptr %var_117, ptr %arrayinit.element3045, ptr %arrayinit.element
 ; CHECK-NEXT:    # =>This Inner Loop Header: Depth=1
 ; CHECK-NEXT:    vsetvli zero, zero, e64, m2, ta, ma
 ; CHECK-NEXT:    vmv.v.i v8, 0
-; CHECK-NEXT:    vmv.v.i v30, 0
+; CHECK-NEXT:    vmv.v.i v10, 0
 ; CHECK-NEXT:    vmv1r.v v9, v29
 ; CHECK-NEXT:    vsetvli zero, zero, e64, m2, tu, ma
-; CHECK-NEXT:    vle64.v v30, (a4)
-; CHECK-NEXT:    vmv1r.v v10, v29
+; CHECK-NEXT:    vle64.v v10, (a4)
+; CHECK-NEXT:    vmv1r.v v30, v29
 ; CHECK-NEXT:    vle32.v v9, (t4)
-; CHECK-NEXT:    vmv1r.v v11, v29
-; CHECK-NEXT:    vle32.v v10, (t1)
-; CHECK-NEXT:    vmv1r.v v10, v29
-; CHECK-NEXT:    vle32.v v11, (t2)
-; CHECK-NEXT:    vmv1r.v v11, v29
-; CHECK-NEXT:    vle32.v v10, (t3)
-; CHECK-NEXT:    vmv1r.v v10, v29
-; CHECK-NEXT:    vle32.v v11, (a6)
-; CHECK-NEXT:    vmv1r.v v11, v29
-; CHECK-NEXT:    vle32.v v10, (a7)
+; CHECK-NEXT:    vmv1r.v v31, v29
+; CHECK-NEXT:    vle32.v v30, (t1)
+; CHECK-NEXT:    vmv1r.v v30, v29
+; CHECK-NEXT:    vle32.v v31, (t2)
+; CHECK-NEXT:    vmv1r.v v31, v29
+; CHECK-NEXT:    vle32.v v30, (t3)
+; CHECK-NEXT:    vmv1r.v v30, v29
+; CHECK-NEXT:    vle32.v v31, (a6)
+; CHECK-NEXT:    vmv1r.v v31, v29
+; CHECK-NEXT:    vle32.v v30, (a7)
 ; CHECK-NEXT:    vmv1r.v v28, v29
-; CHECK-NEXT:    vle32.v v11, (a5)
-; CHECK-NEXT:    vmv1r.v v11, v29
+; CHECK-NEXT:    vle32.v v31, (a5)
+; CHECK-NEXT:    vmv1r.v v12, v29
 ; CHECK-NEXT:    vle32.v v28, (a2)
-; CHECK-NEXT:    vle32.v v11, (a3)
+; CHECK-NEXT:    vle32.v v12, (a3)
 ; CHECK-NEXT:    addi t5, sp, 16
 ; CHECK-NEXT:    vl1r.v v1, (t5) # vscale x 8-byte Folded Reload
 ; CHECK-NEXT:    csrr t6, vlenb
@@ -118,11 +117,12 @@ define i1 @main(ptr %var_117, ptr %arrayinit.element3045, ptr %arrayinit.element
 ; CHECK-NEXT:    vmv1r.v v6, v17
 ; CHECK-NEXT:    vmv1r.v v7, v18
 ; CHECK-NEXT:    vmv1r.v v8, v19
-; CHECK-NEXT:    vmv1r.v v3, v10
+; CHECK-NEXT:    vmv1r.v v3, v30
 ; CHECK-NEXT:    vmv1r.v v1, v9
 ; CHECK-NEXT:    vsseg8e32.v v1, (a1)
-; CHECK-NEXT:    vmv1r.v v8, v12
-; CHECK-NEXT:    vmv1r.v v0, v12
+; CHECK-NEXT:    vmclr.m v9
+; CHECK-NEXT:    vmv.v.v v8, v9
+; CHECK-NEXT:    vmv.v.v v0, v9
 ; CHECK-NEXT:    csrr t5, vlenb
 ; CHECK-NEXT:    slli t5, t5, 2
 ; CHECK-NEXT:    add t5, sp, t5
@@ -135,16 +135,16 @@ define i1 @main(ptr %var_117, ptr %arrayinit.element3045, ptr %arrayinit.element
 ; CHECK-NEXT:    vsetvli zero, t0, e64, m2, ta, ma
 ; CHECK-NEXT:    vsseg2e64.v v2, (zero)
 ; CHECK-NEXT:    vsetivli zero, 0, e64, m2, ta, mu
-; CHECK-NEXT:    vmv.v.i v6, 0
-; CHECK-NEXT:    vmflt.vv v8, v30, v6, v0.t
+; CHECK-NEXT:    vmv.v.i v30, 0
+; CHECK-NEXT:    vmflt.vv v8, v10, v30, v0.t
 ; CHECK-NEXT:    vmv1r.v v0, v8
 ; CHECK-NEXT:    vsetvli zero, zero, e32, m1, tu, mu
-; CHECK-NEXT:    vssub.vv v11, v29, v28, v0.t
-; CHECK-NEXT:    vmv1r.v v0, v12
+; CHECK-NEXT:    vssub.vv v12, v29, v28, v0.t
+; CHECK-NEXT:    vmv1r.v v0, v9
 ; CHECK-NEXT:    vsetvli zero, zero, e64, m2, ta, ma
 ; CHECK-NEXT:    vsseg4e64.v v20, (zero), v0.t
 ; CHECK-NEXT:    vsetvli zero, zero, e32, m1, ta, ma
-; CHECK-NEXT:    vsseg8e32.v v11, (a0)
+; CHECK-NEXT:    vsseg8e32.v v12, (a0)
 ; CHECK-NEXT:    csrr t5, vlenb
 ; CHECK-NEXT:    slli t5, t5, 3
 ; CHECK-NEXT:    add t5, sp, t5

@@ -1,4 +1,4 @@
-// RUN: mlir-opt -convert-scf-to-spirv %s | FileCheck %s
+// RUN: mlir-opt --convert-scf-to-spirv %s | FileCheck %s
 
 // CHECK-LABEL:   spirv.func @main() "None" {
 // CHECK:           %[[VAL_0:.*]] = spirv.Constant -5 : si32
