@@ -50,13 +50,9 @@ STATISTIC(NumAggregateReconstructionsSimplified,
           "Number of aggregate reconstructions turned into reuse of the "
           "original aggregate");
 
-/// Return true if the value is cheaper to scalarize than it is to leave as a
-/// vector operation. If the extract index \p EI is a constant integer then
-/// some operations may be cheap to scalarize.
-///
-/// FIXME: It's possible to create more instructions than previously existed.
-static bool cheapToScalarize(Value *V, Value *EI) {
-  ConstantInt *CEI = dyn_cast<ConstantInt>(EI);
+/// Check whether `extractelement V, Idx` folds away.
+static bool willExtractFold(Value *V, Value *Idx) {
+  ConstantInt *CEI = dyn_cast<ConstantInt>(Idx);
 
   // If we can pick a scalar constant value out of a vector, that is free.
   if (auto *C = dyn_cast<Constant>(V))
@@ -75,7 +71,16 @@ static bool cheapToScalarize(Value *V, Value *EI) {
   if (match(V, m_InsertElt(m_Value(), m_Value(), m_ConstantInt())))
     return CEI;
 
-  if (match(V, m_OneUse(m_Load(m_Value()))))
+  return match(V, m_OneUse(m_Load(m_Value())));
+}
+
+/// Return true if the value is cheaper to scalarize than it is to leave as a
+/// vector operation. If the extract index \p EI is a constant integer then
+/// some operations may be cheap to scalarize.
+///
+/// FIXME: It's possible to create more instructions than previously existed.
+static bool cheapToScalarize(Value *V, Value *EI) {
+  if (willExtractFold(V, EI))
     return true;
 
   if (match(V, m_OneUse(m_UnOp())))

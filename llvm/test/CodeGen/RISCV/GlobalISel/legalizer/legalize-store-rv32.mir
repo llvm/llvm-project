@@ -20,18 +20,18 @@ body:             |
     ; CHECK: liveins: $x10, $x11
     ; CHECK-NEXT: {{  $}}
     ; CHECK-NEXT: [[COPY:%[0-9]+]]:_(i32) = COPY $x10
+    ; CHECK-NEXT: [[TRUNC:%[0-9]+]]:_(i8) = G_TRUNC [[COPY]](i32)
     ; CHECK-NEXT: [[COPY1:%[0-9]+]]:_(p0) = COPY $x11
-    ; CHECK-NEXT: [[TRUNC:%[0-9]+]]:_(i16) = G_TRUNC [[COPY]](i32)
-    ; CHECK-NEXT: G_STORE [[TRUNC]](i16), [[COPY1]](p0) :: (store (i8))
+    ; CHECK-NEXT: G_STORE [[TRUNC]](i8), [[COPY1]](p0) :: (store (i8))
     ; CHECK-NEXT: PseudoRET
     ;
     ; UNALIGNED-LABEL: name: store_i8
     ; UNALIGNED: liveins: $x10, $x11
     ; UNALIGNED-NEXT: {{  $}}
     ; UNALIGNED-NEXT: [[COPY:%[0-9]+]]:_(i32) = COPY $x10
+    ; UNALIGNED-NEXT: [[TRUNC:%[0-9]+]]:_(i8) = G_TRUNC [[COPY]](i32)
     ; UNALIGNED-NEXT: [[COPY1:%[0-9]+]]:_(p0) = COPY $x11
-    ; UNALIGNED-NEXT: [[TRUNC:%[0-9]+]]:_(i16) = G_TRUNC [[COPY]](i32)
-    ; UNALIGNED-NEXT: G_STORE [[TRUNC]](i16), [[COPY1]](p0) :: (store (i8))
+    ; UNALIGNED-NEXT: G_STORE [[TRUNC]](i8), [[COPY1]](p0) :: (store (i8))
     ; UNALIGNED-NEXT: PseudoRET
     %2:_(i32) = COPY $x10
     %0:_(i8) = G_TRUNC %2(i32)

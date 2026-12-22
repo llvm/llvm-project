@@ -783,8 +783,8 @@ bool TargetTransformInfo::enableSelectOptimize() const {
 }
 
 bool TargetTransformInfo::shouldTreatInstructionLikeSelect(
-    const Instruction *I) const {
-  return TTIImpl->shouldTreatInstructionLikeSelect(I);
+    const Instruction *I, bool IsLeader) const {
+  return TTIImpl->shouldTreatInstructionLikeSelect(I, IsLeader);
 }
 
 bool TargetTransformInfo::enableInterleavedAccessVectorization() const {
