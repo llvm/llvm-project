@@ -140,7 +140,7 @@ exp_denorm(double x, int hi, double r, bool is_exp2) {
   if (LIBC_UNLIKELY(FPBits(res).is_normal())) {
     // res rounded up to min_normal (2^-1022); check underflow according to
     // LIBC_MATH_UNDERFLOW_BOUNDARY (r is already rounded to 53 bits):
-    bool underflow;
+    bool underflow = false;
     if constexpr (fputil::UNDERFLOW_AFTER_ROUNDING)
       underflow =
           (hi == -1022 && r < 1.0) || (hi == -1023 && r < 2.0) || (hi < -1023);
