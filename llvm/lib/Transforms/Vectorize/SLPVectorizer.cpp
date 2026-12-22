@@ -17858,13 +17858,13 @@ InstructionCost BoUpSLP::getLostLSRBenefit(const TreeEntry &TE, bool AsGather,
       return InstructionCost::getInvalid();
     LostOffsets.erase(LostOffsets.begin());
   } else if (*ExistingBaseOffset != 0) {
-    llvm::erase_if(LostOffsets, [&](int64_t &Offset) {
+    size_t WriteIdx = 0;
+    for (int64_t Offset : LostOffsets) {
       auto [Diff, Ovf] = SubOverflow(Offset, *ExistingBaseOffset);
-      if (Ovf)
-        return true;
-      Offset = Diff;
-      return false;
-    });
+      if (!Ovf)
+        LostOffsets[WriteIdx++] = Diff;
+    }
+    LostOffsets.truncate(WriteIdx);
   }
   if (LostOffsets.empty())
     return InstructionCost::getInvalid();
@@ -21743,7 +21743,8 @@ BoUpSLP::calculateTreeCostAndTrimNonProfitable(ArrayRef<Value *> VectorizedVals,
     // reuse, which changes during trimming, so recalculate them for all
     // gather nodes, not just for the transformed ones.
     if (TE->isGather() || !NodesCosts.contains(TE.get()) ||
-        (TE->hasState() && TE->getOpcode() == Instruction::PHI))
+        (TE->State == TreeEntry::Vectorize && TE->hasState() &&
+         TE->getOpcode() == Instruction::PHI))
       NodesCosts[TE.get()] = RecostEntry(TE.get());
   }
 
