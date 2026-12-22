@@ -23,6 +23,7 @@ namespace llvm {
 class APFloat;
 class APSInt;
 class APInt;
+struct fltSemantics;
 }
 namespace clang {
 class QualType;
@@ -111,6 +112,15 @@ uint8_t GFNIAffine(uint8_t XByte, const llvm::APInt &AQword,
                    const llvm::APSInt &Imm, bool Inverse = false);
 llvm::APSInt NormalizeRotateAmount(const llvm::APSInt &Value,
                                    const llvm::APSInt &Amount);
+
+/// Convert between the bits of an APFloat and the integer with the same object
+/// representation on the target. They differ only for ppc_fp128 on big-endian
+/// targets: the high-order double is at the lower address, but
+/// APFloat::bitcastToAPInt puts it in the low 64 bits. The conversion is its
+/// own inverse.
+llvm::APInt ConvertFloatBitsForTarget(const llvm::APInt &Bits,
+                                      const llvm::fltSemantics &Sem,
+                                      bool TargetIsBigEndian);
 
 std::optional<llvm::APFloat>
 EvalScalarMinMaxFp(const llvm::APFloat &A, const llvm::APFloat &B,

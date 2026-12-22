@@ -8291,7 +8291,9 @@ class APValueToBufferConverter {
   }
 
   bool visitFloat(const APFloat &Val, QualType Ty, CharUnits Offset) {
-    APSInt AsInt(Val.bitcastToAPInt());
+    APSInt AsInt(
+        ConvertFloatBitsForTarget(Val.bitcastToAPInt(), Val.getSemantics(),
+                                  Info.Ctx.getTargetInfo().isBigEndian()));
     return visitInt(AsInt, Ty, Offset);
   }
 
@@ -8396,7 +8398,10 @@ class BufferToAPValueConverter {
     if (T->isRealFloatingType()) {
       const llvm::fltSemantics &Semantics =
           Info.Ctx.getFloatTypeSemantics(QualType(T, 0));
-      return APValue(APFloat(Semantics, Val));
+      return APValue(
+          APFloat(Semantics,
+                  ConvertFloatBitsForTarget(
+                      Val, Semantics, Info.Ctx.getTargetInfo().isBigEndian())));
     }
 
     return unsupportedType(QualType(T, 0));
@@ -21679,6 +21684,14 @@ void HandleComplexComplexDiv(APFloat A, APFloat B, APFloat C, APFloat D,
       ResI = APFloat::getZero(ResI.getSemantics()) * (B * C - A * D);
     }
   }
+}
+
+APInt ConvertFloatBitsForTarget(const APInt &Bits,
+                                const llvm::fltSemantics &Sem,
+                                bool TargetIsBigEndian) {
+  if (TargetIsBigEndian && &Sem == &APFloat::PPCDoubleDouble())
+    return Bits.rotl(64);
+  return Bits;
 }
 
 APSInt NormalizeRotateAmount(const APSInt &Value, const APSInt &Amount) {
