@@ -3271,6 +3271,11 @@ static bool isNonZeroRecurrence(const PHINode *PN) {
       !match(Start, m_APInt(StartC)) || StartC->isZero())
     return false;
 
+  // A shift only keeps the phi non-zero if the phi is the shifted value. If the
+  // phi is the shift amount, a zero step makes the next value zero.
+  if (BO->isShift() && BO->getOperand(0) != PN)
+    return false;
+
   switch (BO->getOpcode()) {
   case Instruction::Add:
     // Starting from non-zero and stepping away from zero can never wrap back
