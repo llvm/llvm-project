@@ -1395,6 +1395,9 @@ runThinLTOBackend(CompilerInstance &CI, ModuleSummaryIndex *CombinedIndex,
   Conf.ProfileRemapping = std::move(ProfileRemapping);
   Conf.DebugPassManager = CGOpts.DebugPassManager;
   Conf.VerifyEach = CGOpts.VerifyEach;
+  // Honor -disable-llvm-verifier (the driver's default in no-asserts builds)
+  // for the ThinLTO backend too, matching the non-LTO pipeline and lld.
+  Conf.DisableVerify = !CGOpts.VerifyModule;
   Conf.RemarksWithHotness = CGOpts.DiagnosticsWithHotness;
   Conf.RemarksFilename = CGOpts.OptRecordFile;
   Conf.RemarksPasses = CGOpts.OptRecordPasses;
