@@ -743,6 +743,7 @@ static void LLDBSwigPythonCallPythonLogOutputCallback(const char *str,
   auto *callable = static_cast<PyObject *>(callback->GetValue());
   if (!callable)
     return;
+  PyErr_Cleaner py_err_cleaner(true);
   PyObject *result =
       PyObject_CallFunction(callable, const_cast<char *>("s"), str);
   Py_XDECREF(result);
@@ -783,6 +784,7 @@ static void LLDBSwigPythonCallPythonSBDebuggerTerminateCallback(lldb::user_id_t 
   auto *callable = static_cast<PyObject *>(callback->GetValue());
   if (!callable)
     return;
+  PyErr_Cleaner py_err_cleaner(true);
   PyObject *result =
       PyObject_CallFunction(callable, const_cast<char *>("l"), debugger_id);
   Py_XDECREF(result);
@@ -796,6 +798,7 @@ static bool LLDBSwigPythonCallPythonSBCommandInterpreterSetCommandOverrideCallba
   auto *callable = static_cast<PyObject *>(callback->GetValue());
   if (!callable)
     return false;
+  PyErr_Cleaner py_err_cleaner(true);
   // Create a PyList of items since we're going to pass it to the callback as a tuple
   // of arguments.
   PyObject *py_argv = PyList_New(0);
