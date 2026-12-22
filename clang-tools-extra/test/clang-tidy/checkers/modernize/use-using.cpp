@@ -153,6 +153,10 @@ typedef struct {
 // CHECK-FIXES-NEXT:   /// comment
 // CHECK-FIXES-NEXT:   int n;
 // CHECK-FIXES-NEXT: };
+
+typedef struct { int n; } (/*alias*/ S2Parenthesized);
+// CHECK-MESSAGES: :[[@LINE-1]]:1: warning: use 'using' instead of 'typedef'
+// CHECK-FIXES: using S2Parenthesized = struct { int n; };
 struct Q2 { int c; } typedef S3;
 // CHECK-MESSAGES: :[[@LINE-1]]:1: warning: use 'using' instead of 'typedef'
 // CHECK-FIXES: using S3 = struct Q2 { int c; };
