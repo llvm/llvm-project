@@ -135,6 +135,11 @@ class FileManager : public RefCountedBase<FileManager> {
   /// Fills the RealPathName in file entry.
   void fillRealPathName(FileEntry *UFE, llvm::StringRef FileName);
 
+  /// Implementation for getFileRef and getOptionalFileRef. Uses \c ErrorOr for
+  /// efficiency when an error will be ignored.
+  llvm::ErrorOr<FileEntryRef> getFileRefImpl(StringRef Filename, bool OpenFile,
+                                             bool CacheFailure, bool IsText);
+
   /// Implementation for getDirectoryRef and getOptionalDirectoryRef. Uses
   /// \c ErrorOr for efficiency when an error will be ignored.
   llvm::ErrorOr<DirectoryEntryRef> getDirectoryRefImpl(StringRef DirName,
@@ -204,20 +209,11 @@ public:
                                           bool OpenFile = false,
                                           bool CacheFailure = true,
                                           bool IsText = true) {
-    auto Ref = getErrorOrFileRef(Filename, OpenFile, CacheFailure, IsText);
+    auto Ref = getFileRefImpl(Filename, OpenFile, CacheFailure, IsText);
     if (Ref)
       return *Ref;
     return llvm::createFileError(Filename, Ref.getError());
   }
-
-  /// Like \c getFileRef, but returns a bare \c std::error_code on failure.
-  /// This avoids allocating an \c llvm::Error for callers that look up many
-  /// files that may not exist and only inspect the error code, e.g. header
-  /// search.
-  llvm::ErrorOr<FileEntryRef> getErrorOrFileRef(StringRef Filename,
-                                                bool OpenFile = false,
-                                                bool CacheFailure = true,
-                                                bool IsText = true);
 
   /// Get the FileEntryRef for stdin, returning an error if stdin cannot be
   /// read.
@@ -232,7 +228,7 @@ public:
                                           bool OpenFile = false,
                                           bool CacheFailure = true,
                                           bool IsText = true) {
-    if (auto Ref = getErrorOrFileRef(Filename, OpenFile, CacheFailure, IsText))
+    if (auto Ref = getFileRefImpl(Filename, OpenFile, CacheFailure, IsText))
       return *Ref;
     return std::nullopt;
   }

@@ -139,7 +139,7 @@ float16_t test_vminnmh_f16(float16_t a, float16_t b) {
 // ALL-LABEL: test_vceqzh_f16
 uint16_t test_vceqzh_f16(float16_t a) {
 // CIR:   [[C_0:%.*]] = cir.const #cir.fp<0.000000e+00>
-// CIR:   [[CMP:%.*]] = cir.cmp eq %{{.*}}, [[C_0]] : !cir.f16
+// CIR:   [[CMP:%.*]] = cir.fcmp oeq %{{.*}}, [[C_0]] : !cir.f16
 // CIR:   [[RES:%.*]] = cir.cast bool_to_int [[CMP]] : !cir.bool -> !cir.int<s, 1>
 // CIR:   cir.cast integral [[RES]] : !cir.int<s, 1> -> !u16i
 
@@ -148,6 +148,66 @@ uint16_t test_vceqzh_f16(float16_t a) {
 // LLVM:  [[TMP2:%.*]] = sext i1 [[TMP1]] to i16
 // LLVM:  ret i16 [[TMP2]]
   return vceqzh_f16(a);
+}
+
+//===------------------------------------------------------===//
+// ALL-LABEL: test_vcgezh_f16
+uint16_t test_vcgezh_f16(float16_t a) {
+// CIR:   [[C_0:%.*]] = cir.const #cir.fp<0.000000e+00>
+// CIR:   [[CMP:%.*]] = cir.fcmp oge %{{.*}}, [[C_0]] : !cir.f16
+// CIR:   [[RES:%.*]] = cir.cast bool_to_int [[CMP]] : !cir.bool -> !cir.int<s, 1>
+// CIR:   cir.cast integral [[RES]] : !cir.int<s, 1> -> !u16i
+
+// LLVM-SAME: (half {{.*}} [[A:%.*]])
+// LLVM:  [[TMP1:%.*]] = fcmp oge half [[A]], 0.000000e+00
+// LLVM:  [[TMP2:%.*]] = sext i1 [[TMP1]] to i16
+// LLVM:  ret i16 [[TMP2]]
+  return vcgezh_f16(a);
+}
+
+//===------------------------------------------------------===//
+// ALL-LABEL: test_vclezh_f16
+uint16_t test_vclezh_f16(float16_t a) {
+// CIR:   [[C_0:%.*]] = cir.const #cir.fp<0.000000e+00>
+// CIR:   [[CMP:%.*]] = cir.fcmp ole %{{.*}}, [[C_0]] : !cir.f16
+// CIR:   [[RES:%.*]] = cir.cast bool_to_int [[CMP]] : !cir.bool -> !cir.int<s, 1>
+// CIR:   cir.cast integral [[RES]] : !cir.int<s, 1> -> !u16i
+
+// LLVM-SAME: (half {{.*}} [[A:%.*]])
+// LLVM:  [[TMP1:%.*]] = fcmp ole half [[A]], 0.000000e+00
+// LLVM:  [[TMP2:%.*]] = sext i1 [[TMP1]] to i16
+// LLVM:  ret i16 [[TMP2]]
+  return vclezh_f16(a);
+}
+
+//===------------------------------------------------------===//
+// ALL-LABEL: test_vcgtzh_f16
+uint16_t test_vcgtzh_f16(float16_t a) {
+// CIR:   [[C_0:%.*]] = cir.const #cir.fp<0.000000e+00>
+// CIR:   [[CMP:%.*]] = cir.fcmp ogt %{{.*}}, [[C_0]] : !cir.f16
+// CIR:   [[RES:%.*]] = cir.cast bool_to_int [[CMP]] : !cir.bool -> !cir.int<s, 1>
+// CIR:   cir.cast integral [[RES]] : !cir.int<s, 1> -> !u16i
+
+// LLVM-SAME: (half {{.*}} [[A:%.*]])
+// LLVM:  [[TMP1:%.*]] = fcmp ogt half [[A]], 0.000000e+00
+// LLVM:  [[TMP2:%.*]] = sext i1 [[TMP1]] to i16
+// LLVM:  ret i16 [[TMP2]]
+  return vcgtzh_f16(a);
+}
+
+//===------------------------------------------------------===//
+// ALL-LABEL: test_vcltzh_f16
+uint16_t test_vcltzh_f16(float16_t a) {
+// CIR:   [[C_0:%.*]] = cir.const #cir.fp<0.000000e+00>
+// CIR:   [[CMP:%.*]] = cir.fcmp olt %{{.*}}, [[C_0]] : !cir.f16
+// CIR:   [[RES:%.*]] = cir.cast bool_to_int [[CMP]] : !cir.bool -> !cir.int<s, 1>
+// CIR:   cir.cast integral [[RES]] : !cir.int<s, 1> -> !u16i
+
+// LLVM-SAME: (half {{.*}} [[A:%.*]])
+// LLVM:  [[TMP1:%.*]] = fcmp olt half [[A]], 0.000000e+00
+// LLVM:  [[TMP2:%.*]] = sext i1 [[TMP1]] to i16
+// LLVM:  ret i16 [[TMP2]]
+  return vcltzh_f16(a);
 }
 
 //===------------------------------------------------------===//
@@ -199,6 +259,28 @@ float16_t test_vrecpxh_f16(float16_t a) {
   return vrecpxh_f16(a);
 }
 
+// LLVM-LABEL: @test_vrecpe_f16(
+// CIR-LABEL: @vrecpe_f16(
+float16x4_t test_vrecpe_f16(float16x4_t a) {
+// CIR: cir.call_llvm_intrinsic "aarch64.neon.frecpe" %{{.*}} : (!cir.vector<4 x !cir.f16>) -> !cir.vector<4 x !cir.f16>
+
+// LLVM-SAME: <4 x half>{{.*}} [[A:%.*]])
+// LLVM:  [[RES:%.*]] = call <4 x half> @llvm.aarch64.neon.frecpe.v4f16(<4 x half> {{%.*}})
+// LLVM:  ret <4 x half> [[RES]]
+  return vrecpe_f16(a);
+}
+
+// LLVM-LABEL: @test_vrecpeq_f16(
+// CIR-LABEL: @vrecpeq_f16(
+float16x8_t test_vrecpeq_f16(float16x8_t a) {
+// CIR: cir.call_llvm_intrinsic "aarch64.neon.frecpe" %{{.*}} : (!cir.vector<8 x !cir.f16>) -> !cir.vector<8 x !cir.f16>
+
+// LLVM-SAME: <8 x half>{{.*}} [[A:%.*]])
+// LLVM:  [[RES:%.*]] = call <8 x half> @llvm.aarch64.neon.frecpe.v8f16(<8 x half> {{%.*}})
+// LLVM:  ret <8 x half> [[RES]]
+  return vrecpeq_f16(a);
+}
+
 //===------------------------------------------------------===//
 // 2.5.1.2.2.  Reciprocal square-root estimate
 //===------------------------------------------------------===//
@@ -222,6 +304,50 @@ float16_t test_vrsqrtsh_f16(float16_t a, float16_t b) {
   return vrsqrtsh_f16(a, b);
 }
 
+// LLVM-LABEL: @test_vrsqrte_f16(
+// CIR-LABEL: @vrsqrte_f16(
+float16x4_t test_vrsqrte_f16(float16x4_t a) {
+// CIR: cir.call_llvm_intrinsic "aarch64.neon.frsqrte" %{{.*}} : (!cir.vector<4 x !cir.f16>) -> !cir.vector<4 x !cir.f16>
+
+// LLVM-SAME: <4 x half>{{.*}} [[A:%.*]])
+// LLVM:  [[RES:%.*]] = call <4 x half> @llvm.aarch64.neon.frsqrte.v4f16(<4 x half> {{%.*}})
+// LLVM:  ret <4 x half> [[RES]]
+  return vrsqrte_f16(a);
+}
+
+// LLVM-LABEL: @test_vrsqrteq_f16(
+// CIR-LABEL: @vrsqrteq_f16(
+float16x8_t test_vrsqrteq_f16(float16x8_t a) {
+// CIR: cir.call_llvm_intrinsic "aarch64.neon.frsqrte" %{{.*}} : (!cir.vector<8 x !cir.f16>) -> !cir.vector<8 x !cir.f16>
+
+// LLVM-SAME: <8 x half>{{.*}} [[A:%.*]])
+// LLVM:  [[RES:%.*]] = call <8 x half> @llvm.aarch64.neon.frsqrte.v8f16(<8 x half> {{%.*}})
+// LLVM:  ret <8 x half> [[RES]]
+  return vrsqrteq_f16(a);
+}
+
+// LLVM-LABEL: @test_vrsqrts_f16(
+// CIR-LABEL: @vrsqrts_f16(
+float16x4_t test_vrsqrts_f16(float16x4_t a, float16x4_t b) {
+// CIR: cir.call_llvm_intrinsic "aarch64.neon.frsqrts" %{{.*}}, %{{.*}} : (!cir.vector<4 x !cir.f16>, !cir.vector<4 x !cir.f16>) -> !cir.vector<4 x !cir.f16>
+
+// LLVM-SAME: <4 x half>{{.*}} [[A:%.*]], <4 x half>{{.*}} [[B:%.*]])
+// LLVM: [[RES:%.*]] = call <4 x half> @llvm.aarch64.neon.frsqrts.v4f16(<4 x half> {{%.*}}, <4 x half> {{%.*}})
+// LLVM: ret <4 x half> {{%.*}}
+  return vrsqrts_f16(a, b);
+}
+
+// LLVM-LABEL: @test_vrsqrtsq_f16(
+// CIR-LABEL: @vrsqrtsq_f16(
+float16x8_t test_vrsqrtsq_f16(float16x8_t a, float16x8_t b) {
+// CIR: cir.call_llvm_intrinsic "aarch64.neon.frsqrts" %{{.*}}, %{{.*}} : (!cir.vector<8 x !cir.f16>, !cir.vector<8 x !cir.f16>) -> !cir.vector<8 x !cir.f16>
+
+// LLVM-SAME: <8 x half>{{.*}} [[A:%.*]], <8 x half>{{.*}} [[B:%.*]])
+// LLVM: [[RES:%.*]] = call <8 x half> @llvm.aarch64.neon.frsqrts.v8f16(<8 x half> {{%.*}}, <8 x half> {{%.*}})
+// LLVM: ret <8 x half> {{%.*}}
+  return vrsqrtsq_f16(a, b);
+}
+
 //===------------------------------------------------------===//
 // 2.5.1.2.3.  Reciprocal step
 //===------------------------------------------------------===//
@@ -233,6 +359,28 @@ float16_t test_vrecpsh_f16(float16_t a, float16_t b) {
 // LLVM: [[RECPS:%.*]] = call half @llvm.aarch64.neon.frecps.f16(half [[A]], half [[B]])
 // LLVM: ret half [[RECPS]]
   return vrecpsh_f16(a, b);
+}
+
+// LLVM-LABEL: @test_vrecps_f16(
+// CIR-LABEL: @vrecps_f16(
+float16x4_t test_vrecps_f16(float16x4_t a, float16x4_t b) {
+// CIR: cir.call_llvm_intrinsic "aarch64.neon.frecps" %{{.*}}, %{{.*}} : (!cir.vector<4 x !cir.f16>, !cir.vector<4 x !cir.f16>) -> !cir.vector<4 x !cir.f16>
+
+// LLVM-SAME: <4 x half>{{.*}} [[A:%.*]], <4 x half>{{.*}} [[B:%.*]])
+// LLVM: [[RES:%.*]] = call <4 x half> @llvm.aarch64.neon.frecps.v4f16(<4 x half> {{%.*}}, <4 x half> {{%.*}})
+// LLVM: ret <4 x half> {{%.*}}
+  return vrecps_f16(a, b);
+}
+
+// LLVM-LABEL: @test_vrecpsq_f16(
+// CIR-LABEL: @vrecpsq_f16(
+float16x8_t test_vrecpsq_f16(float16x8_t a, float16x8_t b) {
+// CIR: cir.call_llvm_intrinsic "aarch64.neon.frecps" %{{.*}}, %{{.*}} : (!cir.vector<8 x !cir.f16>, !cir.vector<8 x !cir.f16>) -> !cir.vector<8 x !cir.f16>
+
+// LLVM-SAME: <8 x half>{{.*}} [[A:%.*]], <8 x half>{{.*}} [[B:%.*]])
+// LLVM: [[RES:%.*]] = call <8 x half> @llvm.aarch64.neon.frecps.v8f16(<8 x half> {{%.*}}, <8 x half> {{%.*}})
+// LLVM: ret <8 x half> {{%.*}}
+  return vrecpsq_f16(a, b);
 }
 
 //===------------------------------------------------------===//

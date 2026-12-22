@@ -3,11 +3,13 @@
 
 ; CHECK: OpName %[[#KERNEL:]] "kernel"
 ; CHECK: OpName %[[#FEATURE_PREDICATE_IDS:]] "llvm.amdgcn.feature.predicate.ids"
+; CHECK: OpName %[[#G:]] "g"
 ; CHECK: OpName %[[#SET_FPENV_I64:]] "spirv.llvm_set_fpenv_i64"
 ; CHECK: OpName %[[#ASHR_PK_I8_I32:]] "spirv.llvm_amdgcn_ashr_pk_i8_i32"
 ; CHECK: OpName %[[#S_SLEEP_VAR:]] "spirv.llvm_amdgcn_s_sleep_var"
 ; CHECK: OpName %[[#S_WAIT_EVENT_EXPORT_READY:]] "spirv.llvm_amdgcn_s_wait_event_export_ready"
 ; CHECK: OpName %[[#S_TTRACEDATA_IMM:]] "spirv.llvm_amdgcn_s_ttracedata_imm"
+; CHECK: OpName %[[#P:]] "p"
 ; CHECK: OpDecorate %[[#IS_GFX950:]] SpecId 8
 ; CHECK: OpDecorate %[[#IS_GFX1201:]] SpecId 3
 ; CHECK: OpDecorate %[[#HAS_GFX12_INSTS:]] SpecId 7
@@ -21,10 +23,19 @@
 ; CHECK: OpDecorate %[[#HAS_GFX10_INSTS:]] SpecId 2
 ; CHECK: OpDecorate %[[#HAS_GFX1250_INSTS:]] SpecId 1
 ; CHECK: OpDecorate %[[#HAS_GFX11_INSTS_1:]] SpecId 0
+; CHECK: %[[#VOID:]] = OpTypeVoid
+; CHECK: %[[#FN_VOID:]] = OpTypeFunction %[[#VOID]]{{$}}
+; CHECK: %[[#I64:]] = OpTypeInt 64 0
+; CHECK: %[[#I16:]] = OpTypeInt 16 0
+; CHECK: %[[#I32:]] = OpTypeInt 32 0
 ; CHECK: %[[#BOOL:]] = OpTypeBool
 ; CHECK: %[[#UCHAR:]] = OpTypeInt 8
 ; CHECK: %[[#FEATURE_PREDICATE_IDS_MAP_STRLEN:]] = OpConstant %[[#]] 137
 ; CHECK: %[[#FEATURE_PREDICATE_IDS_MAP_STRTY:]] = OpTypeArray %[[#UCHAR]] %[[#FEATURE_PREDICATE_IDS_MAP_STRLEN]]
+; CHECK: %[[#FALSE:]] = OpConstantFalse %[[#BOOL]]
+; CHECK: %[[#I16_1:]] = OpConstant %[[#I16]] 1
+; CHECK: %[[#I32_8:]] = OpConstant %[[#I32]] 8
+; CHECK: %[[#I64_NEG1:]] = OpConstant %[[#I64]] 18446744073709551615
 ; CHECK: %[[#FEATURE_PREDICATE_IDS_MAP_STRVAL:]] = OpConstantComposite %[[#FEATURE_PREDICATE_IDS_MAP_STRTY]]
 ; CHECK: %[[#FEATURE_PREDICATE_IDS]] = OpUntypedVariableKHR %[[#]] CrossWorkgroup %[[#FEATURE_PREDICATE_IDS_MAP_STRTY]] %[[#FEATURE_PREDICATE_IDS_MAP_STRVAL]]
 ; CHECK: %[[#IS_GFX950]] = OpSpecConstantFalse %[[#BOOL]]
@@ -61,96 +72,96 @@ declare void @llvm.amdgcn.s.ttracedata.imm(i16 immarg) addrspace(4) #6
 @g = external addrspace(1) constant i32
 
 define void @kernel() addrspace(4) {
-; CHECK-DAG: %[[#KERNEL]] = OpFunction %39 None %40 ; -- Begin function kernel
-; CHECK-NEXT: %2 = OpLabel
-; CHECK-NEXT: %111 = OpLoad %44 %84 Aligned 4
-; CHECK-NEXT: OpBranchConditional %[[#IS_GFX950]] %4 %3
-; CHECK-NEXT: %3 = OpLabel
-; CHECK-NEXT: %112 = OpFunctionCall %39 %[[#SET_FPENV_I64]] %56
-; CHECK-NEXT: OpBranch %5
-; CHECK-NEXT: %4 = OpLabel
-; CHECK-NEXT: %113 = OpFunctionCall %43 %[[#ASHR_PK_I8_I32]] %55 %55 %55
-; CHECK-NEXT: OpBranch %5
-; CHECK-NEXT: %5 = OpLabel
-; CHECK-NEXT: OpBranchConditional %[[#IS_GFX1201]] %7 %6
-; CHECK-NEXT: %6 = OpLabel
-; CHECK-NEXT: OpBranchConditional %[[#HAS_GFX12_INSTS]] %7 %8
-; CHECK-NEXT: %7 = OpLabel
-; CHECK-NEXT: %114 = OpFunctionCall %39 %[[#S_SLEEP_VAR]] %111
-; CHECK-NEXT: OpBranch %8
-; CHECK-NEXT: %8 = OpLabel
-; CHECK-NEXT: OpBranchConditional %[[#IS_GFX906]] %10 %9
-; CHECK-NEXT: %9 = OpLabel
-; CHECK-NEXT: %115 = OpFunctionCall %39 %[[#S_WAIT_EVENT_EXPORT_READY]]
-; CHECK-NEXT: OpBranch %14
-; CHECK-NEXT: %10 = OpLabel
-; CHECK-NEXT: OpBranchConditional %[[#IS_GFX1010]] %12 %11
-; CHECK-NEXT: %11 = OpLabel
-; CHECK-NEXT: OpBranchConditional %[[#IS_GFX1101]] %12 %13
-; CHECK-NEXT: %12 = OpLabel
-; CHECK-NEXT: %116 = OpFunctionCall %39 %[[#S_TTRACEDATA_IMM]] %54
-; CHECK-NEXT: OpBranch %13
-; CHECK-NEXT: %13 = OpLabel
-; CHECK-NEXT: OpBranch %14
-; CHECK-NEXT: %14 = OpLabel
-; CHECK-NEXT: OpBranch %15
-; CHECK-NEXT: %15 = OpLabel
-; CHECK-NEXT: OpBranchConditional %[[#IS_GFX1101_1]] %16 %17
-; CHECK-NEXT: %16 = OpLabel
-; CHECK-NEXT: %117 = OpLoad %44 %96 Aligned 4
-; CHECK-NEXT: %118 = OpIAdd %44 %117 %111
-; CHECK-NEXT: OpStore %96 %118 Aligned 4
-; CHECK-NEXT: OpBranch %17
-; CHECK-NEXT: %17 = OpLabel
-; CHECK-NEXT: OpBranch %18
-; CHECK-NEXT: %18 = OpLabel
-; CHECK-NEXT: %119 = OpLoad %44 %96 Aligned 4
-; CHECK-NEXT: %120 = OpISub %44 %119 %111
-; CHECK-NEXT: OpStore %96 %120 Aligned 4
-; CHECK-NEXT: OpBranch %19
-; CHECK-NEXT: %19 = OpLabel
-; CHECK-NEXT: OpBranchConditional %[[#IS_GFX1010_1]] %20 %21
-; CHECK-NEXT: %20 = OpLabel
-; CHECK-NEXT: OpBranch %21
-; CHECK-NEXT: %21 = OpLabel
-; CHECK-NEXT: %121 = OpPhi %48 %53 %19 %53 %20
-; CHECK-NEXT: OpBranchConditional %121 %18 %22
-; CHECK-NEXT: %22 = OpLabel
-; CHECK-NEXT: OpBranch %23
-; CHECK-NEXT:	%23 = OpLabel
-; CHECK-NEXT: OpBranchConditional %[[#IS_GFX1201_1]] %24 %25
-; CHECK-NEXT: %24 = OpLabel
-; CHECK-NEXT: OpBranch %25
-; CHECK-NEXT: %25 = OpLabel
-; CHECK-NEXT: OpBranchConditional %[[#HAS_GFX11_INSTS]] %29 %26
-; CHECK-NEXT: %26 = OpLabel
-;	CHECK-NEXT: OpBranchConditional %[[#HAS_GFX10_INSTS]] %27 %28
-;	CHECK-NEXT: %27 = OpLabel
-; CHECK-NEXT: %122 = OpFunctionCall %39 %[[#S_TTRACEDATA_IMM]] %54
-; CHECK-NEXT: OpBranch %28
-; CHECK-NEXT:	%28 = OpLabel
-; CHECK-NEXT:	OpBranch %30
-; CHECK-NEXT: %29 = OpLabel
-; CHECK-NEXT: %123 = OpFunctionCall %39 %[[#S_WAIT_EVENT_EXPORT_READY]]
-; CHECK-NEXT: OpBranch %30
-; CHECK-NEXT: %30 = OpLabel
-; CHECK-NEXT: OpBranch %31
-; CHECK-NEXT: %31 = OpLabel
-; CHECK-NEXT: %124 = OpLoad %44 %96 Aligned 4
-; CHECK-NEXT: %125 = OpISub %44 %124 %111
-; CHECK-NEXT: OpStore %96 %125 Aligned 4
-; CHECK-NEXT: OpBranch %32
-; CHECK-NEXT: %32 = OpLabel
-; CHECK-NEXT: OpBranchConditional %[[#HAS_GFX1250_INSTS]] %33 %34
-; CHECK-NEXT: %33 = OpLabel
-; CHECK-NEXT: OpBranch %34
-; CHECK-NEXT: %34 = OpLabel
-; CHECK-NEXT: %126 = OpPhi %48 %53 %32 %53 %33
-; CHECK-NEXT:	OpBranchConditional %126 %31 %35
-; CHECK-NEXT: %35 = OpLabel
-; CHECK-NEXT: OpBranch %36
-; CHECK-NEXT: %36 = OpLabel
-; CHECK-NEXT: OpBranchConditional %[[#HAS_GFX11_INSTS_1]] %37 %38
+; CHECK-DAG: %[[#KERNEL]] = OpFunction %[[#VOID]] None %[[#FN_VOID]] ; -- Begin function kernel
+; CHECK-NEXT: %[[#]] = OpLabel
+; CHECK-NEXT: %[[#X:]] = OpLoad %[[#I32]] %[[#G]] Aligned 4
+; CHECK-NEXT: OpBranchConditional %[[#IS_GFX950]] %[[#COND_TRUE:]] %[[#COND_FALSE:]]
+; CHECK-NEXT: %[[#COND_FALSE]] = OpLabel
+; CHECK-NEXT: %[[#]] = OpFunctionCall %[[#VOID]] %[[#SET_FPENV_I64]] %[[#I64_NEG1]]
+; CHECK-NEXT: OpBranch %[[#COND_END:]]
+; CHECK-NEXT: %[[#COND_TRUE]] = OpLabel
+; CHECK-NEXT: %[[#]] = OpFunctionCall %[[#I16]] %[[#ASHR_PK_I8_I32]] %[[#I32_8]] %[[#I32_8]] %[[#I32_8]]
+; CHECK-NEXT: OpBranch %[[#COND_END]]
+; CHECK-NEXT: %[[#COND_END]] = OpLabel
+; CHECK-NEXT: OpBranchConditional %[[#IS_GFX1201]] %[[#IF_THEN:]] %[[#LOR_LHS_FALSE:]]
+; CHECK-NEXT: %[[#LOR_LHS_FALSE]] = OpLabel
+; CHECK-NEXT: OpBranchConditional %[[#HAS_GFX12_INSTS]] %[[#IF_THEN]] %[[#IF_END:]]
+; CHECK-NEXT: %[[#IF_THEN]] = OpLabel
+; CHECK-NEXT: %[[#]] = OpFunctionCall %[[#VOID]] %[[#S_SLEEP_VAR]] %[[#X]]
+; CHECK-NEXT: OpBranch %[[#IF_END]]
+; CHECK-NEXT: %[[#IF_END]] = OpLabel
+; CHECK-NEXT: OpBranchConditional %[[#IS_GFX906]] %[[#IF_ELSE:]] %[[#IF_THEN2:]]
+; CHECK-NEXT: %[[#IF_THEN2]] = OpLabel
+; CHECK-NEXT: %[[#]] = OpFunctionCall %[[#VOID]] %[[#S_WAIT_EVENT_EXPORT_READY]]
+; CHECK-NEXT: OpBranch %[[#IF_END6:]]
+; CHECK-NEXT: %[[#IF_ELSE]] = OpLabel
+; CHECK-NEXT: OpBranchConditional %[[#IS_GFX1010]] %[[#IF_THEN4:]] %[[#LOR_LHS_FALSE3:]]
+; CHECK-NEXT: %[[#LOR_LHS_FALSE3]] = OpLabel
+; CHECK-NEXT: OpBranchConditional %[[#IS_GFX1101]] %[[#IF_THEN4]] %[[#IF_END5:]]
+; CHECK-NEXT: %[[#IF_THEN4]] = OpLabel
+; CHECK-NEXT: %[[#]] = OpFunctionCall %[[#VOID]] %[[#S_TTRACEDATA_IMM]] %[[#I16_1]]
+; CHECK-NEXT: OpBranch %[[#IF_END5]]
+; CHECK-NEXT: %[[#IF_END5]] = OpLabel
+; CHECK-NEXT: OpBranch %[[#IF_END6]]
+; CHECK-NEXT: %[[#IF_END6]] = OpLabel
+; CHECK-NEXT: OpBranch %[[#WHILE_COND:]]
+; CHECK-NEXT: %[[#WHILE_COND]] = OpLabel
+; CHECK-NEXT: OpBranchConditional %[[#IS_GFX1101_1]] %[[#WHILE_BODY:]] %[[#WHILE_END:]]
+; CHECK-NEXT: %[[#WHILE_BODY]] = OpLabel
+; CHECK-NEXT: %[[#LD0:]] = OpLoad %[[#I32]] %[[#P]] Aligned 4
+; CHECK-NEXT: %[[#ADD:]] = OpIAdd %[[#I32]] %[[#LD0]] %[[#X]]
+; CHECK-NEXT: OpStore %[[#P]] %[[#ADD]] Aligned 4
+; CHECK-NEXT: OpBranch %[[#WHILE_END]]
+; CHECK-NEXT: %[[#WHILE_END]] = OpLabel
+; CHECK-NEXT: OpBranch %[[#DO_BODY:]]
+; CHECK-NEXT: %[[#DO_BODY]] = OpLabel
+; CHECK-NEXT: %[[#LD1:]] = OpLoad %[[#I32]] %[[#P]] Aligned 4
+; CHECK-NEXT: %[[#SUB:]] = OpISub %[[#I32]] %[[#LD1]] %[[#X]]
+; CHECK-NEXT: OpStore %[[#P]] %[[#SUB]] Aligned 4
+; CHECK-NEXT: OpBranch %[[#DO_COND:]]
+; CHECK-NEXT: %[[#DO_COND]] = OpLabel
+; CHECK-NEXT: OpBranchConditional %[[#IS_GFX1010_1]] %[[#LAND_RHS:]] %[[#LAND_END:]]
+; CHECK-NEXT: %[[#LAND_RHS]] = OpLabel
+; CHECK-NEXT: OpBranch %[[#LAND_END]]
+; CHECK-NEXT: %[[#LAND_END]] = OpLabel
+; CHECK-NEXT: %[[#C:]] = OpPhi %[[#BOOL]] %[[#FALSE]] %[[#DO_COND]] %[[#FALSE]] %[[#LAND_RHS]]
+; CHECK-NEXT: OpBranchConditional %[[#C]] %[[#DO_BODY]] %[[#DO_END:]]
+; CHECK-NEXT: %[[#DO_END]] = OpLabel
+; CHECK-NEXT: OpBranch %[[#FOR_COND:]]
+; CHECK-NEXT: %[[#FOR_COND]] = OpLabel
+; CHECK-NEXT: OpBranchConditional %[[#IS_GFX1201_1]] %[[#FOR_BODY:]] %[[#FOR_END:]]
+; CHECK-NEXT: %[[#FOR_BODY]] = OpLabel
+; CHECK-NEXT: OpBranch %[[#FOR_END]]
+; CHECK-NEXT: %[[#FOR_END]] = OpLabel
+; CHECK-NEXT: OpBranchConditional %[[#HAS_GFX11_INSTS]] %[[#IF_THEN10:]] %[[#IF_ELSE11:]]
+; CHECK-NEXT: %[[#IF_ELSE11]] = OpLabel
+; CHECK-NEXT: OpBranchConditional %[[#HAS_GFX10_INSTS]] %[[#IF_THEN12:]] %[[#IF_END13:]]
+; CHECK-NEXT: %[[#IF_THEN12]] = OpLabel
+; CHECK-NEXT: %[[#]] = OpFunctionCall %[[#VOID]] %[[#S_TTRACEDATA_IMM]] %[[#I16_1]]
+; CHECK-NEXT: OpBranch %[[#IF_END13]]
+; CHECK-NEXT: %[[#IF_END13]] = OpLabel
+; CHECK-NEXT: OpBranch %[[#IF_END14:]]
+; CHECK-NEXT: %[[#IF_THEN10]] = OpLabel
+; CHECK-NEXT: %[[#]] = OpFunctionCall %[[#VOID]] %[[#S_WAIT_EVENT_EXPORT_READY]]
+; CHECK-NEXT: OpBranch %[[#IF_END14]]
+; CHECK-NEXT: %[[#IF_END14]] = OpLabel
+; CHECK-NEXT: OpBranch %[[#DO_BODY15:]]
+; CHECK-NEXT: %[[#DO_BODY15]] = OpLabel
+; CHECK-NEXT: %[[#LD2:]] = OpLoad %[[#I32]] %[[#P]] Aligned 4
+; CHECK-NEXT: %[[#SUB16:]] = OpISub %[[#I32]] %[[#LD2]] %[[#X]]
+; CHECK-NEXT: OpStore %[[#P]] %[[#SUB16]] Aligned 4
+; CHECK-NEXT: OpBranch %[[#DO_COND17:]]
+; CHECK-NEXT: %[[#DO_COND17]] = OpLabel
+; CHECK-NEXT: OpBranchConditional %[[#HAS_GFX1250_INSTS]] %[[#LAND_RHS9:]] %[[#LAND_END10:]]
+; CHECK-NEXT: %[[#LAND_RHS9]] = OpLabel
+; CHECK-NEXT: OpBranch %[[#LAND_END10]]
+; CHECK-NEXT: %[[#LAND_END10]] = OpLabel
+; CHECK-NEXT: %[[#C1:]] = OpPhi %[[#BOOL]] %[[#FALSE]] %[[#DO_COND17]] %[[#FALSE]] %[[#LAND_RHS9]]
+; CHECK-NEXT: OpBranchConditional %[[#C1]] %[[#DO_BODY15]] %[[#DO_END18:]]
+; CHECK-NEXT: %[[#DO_END18]] = OpLabel
+; CHECK-NEXT: OpBranch %[[#FOR_COND19:]]
+; CHECK-NEXT: %[[#FOR_COND19]] = OpLabel
+; CHECK-NEXT: OpBranchConditional %[[#HAS_GFX11_INSTS_1]] %[[#]] %[[#]]
 
 entry:
   %x = load i32, ptr addrspace(1) @g

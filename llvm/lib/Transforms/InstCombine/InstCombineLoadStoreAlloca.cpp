@@ -1769,6 +1769,13 @@ bool InstCombinerImpl::mergeStoreIntoSuccessor(StoreInst &SI) {
         OtherBr->getSuccessor(1) != StoreBB)
       return false;
 
+    // If StoreBB has the pointer definition, then the pointer's definition runs
+    // again between the two stores, so SI may write a different location than
+    // OtherStore.
+    if (auto *PtrI = dyn_cast<Instruction>(SI.getPointerOperand());
+        PtrI && PtrI->getParent() == StoreBB)
+      return false;
+
     // Okay, we know that OtherBr now goes to Dest and StoreBB, so this is an
     // if/then triangle. See if there is a store to the same ptr as SI that
     // lives in OtherBB.
@@ -1801,12 +1808,14 @@ bool InstCombinerImpl::mergeStoreIntoSuccessor(StoreInst &SI) {
   DebugLoc MergedLoc =
       DebugLoc::getMergedLocation(SI.getDebugLoc(), OtherStore->getDebugLoc());
   if (MergedVal != SI.getValueOperand()) {
-    PHINode *PN =
-        PHINode::Create(SI.getValueOperand()->getType(), 2, "storemerge");
-    PN->addIncoming(SI.getValueOperand(), SI.getParent());
+    Type *PhiTy = getLosslessMergedType(SI.getValueOperand()->getType(),
+                                        MergedVal->getType(), DL);
+    PHINode *PN = PHINode::Create(PhiTy, 2, "storemerge");
+    Builder.SetInsertPoint(&SI);
+    PN->addIncoming(Builder.CreateBitCast(SI.getValueOperand(), PhiTy),
+                    SI.getParent());
     Builder.SetInsertPoint(OtherStore);
-    PN->addIncoming(Builder.CreateBitOrPointerCast(MergedVal, PN->getType()),
-                    OtherBB);
+    PN->addIncoming(Builder.CreateBitCast(MergedVal, PhiTy), OtherBB);
     MergedVal = InsertNewInstBefore(PN, DestBB->begin());
     PN->setDebugLoc(MergedLoc);
   }

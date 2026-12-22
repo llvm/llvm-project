@@ -465,6 +465,9 @@ set(TARGET_LIBC_ENTRYPOINTS
     libc.src.sys.sysmacros.major
     libc.src.sys.sysmacros.minor
 
+    # sys/fanotify.h entrypoints
+    libc.src.sys.fanotify.fanotify_init
+
     # sys/inotify.h entrypoints
     libc.src.sys.inotify.inotify_add_watch
     libc.src.sys.inotify.inotify_init
@@ -544,6 +547,7 @@ set(TARGET_LIBC_ENTRYPOINTS
     libc.src.unistd.readlink
     libc.src.unistd.readlinkat
     libc.src.unistd.rmdir
+    libc.src.unistd.setdomainname
     libc.src.unistd.setpgid
     libc.src.unistd.setsid
     libc.src.unistd.sleep

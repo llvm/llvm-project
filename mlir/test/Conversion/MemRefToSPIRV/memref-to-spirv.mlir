@@ -731,6 +731,53 @@ func.func @copy_dynamic_shape_kernel(%arg0: memref<?xf32, #spirv.storage_class<C
 
 // -----
 
+// Check memref.copy is lowered only for layouts equivalent to identity.
+
+module attributes {
+  spirv.target_env = #spirv.target_env<
+    #spirv.vce<v1.0, [Kernel, Addresses], []>, #spirv.resource_limits<>>
+} {
+
+// CHECK-LABEL: func @copy_canonical_strided
+// CHECK: spirv.CopyMemory
+func.func @copy_canonical_strided(%arg0: memref<2x4xf32, strided<[4, 1]>, #spirv.storage_class<CrossWorkgroup>>, %arg1: memref<2x4xf32, #spirv.storage_class<CrossWorkgroup>>) {
+  memref.copy %arg0, %arg1 : memref<2x4xf32, strided<[4, 1]>, #spirv.storage_class<CrossWorkgroup>> to memref<2x4xf32, #spirv.storage_class<CrossWorkgroup>>
+  return
+}
+
+// CHECK-LABEL: func @copy_transposed
+// CHECK: memref.copy
+func.func @copy_transposed(%arg0: memref<4x4xf32, #spirv.storage_class<CrossWorkgroup>>, %arg1: memref<4x4xf32, strided<[1, 4]>, #spirv.storage_class<CrossWorkgroup>>) {
+  memref.copy %arg0, %arg1 : memref<4x4xf32, #spirv.storage_class<CrossWorkgroup>> to memref<4x4xf32, strided<[1, 4]>, #spirv.storage_class<CrossWorkgroup>>
+  return
+}
+
+// CHECK-LABEL: func @copy_transposed_source
+// CHECK: memref.copy
+func.func @copy_transposed_source(%arg0: memref<4x4xf32, strided<[1, 4]>, #spirv.storage_class<CrossWorkgroup>>, %arg1: memref<4x4xf32, #spirv.storage_class<CrossWorkgroup>>) {
+  memref.copy %arg0, %arg1 : memref<4x4xf32, strided<[1, 4]>, #spirv.storage_class<CrossWorkgroup>> to memref<4x4xf32, #spirv.storage_class<CrossWorkgroup>>
+  return
+}
+
+// CHECK-LABEL: func @copy_offset
+// CHECK: memref.copy
+func.func @copy_offset(%arg0: memref<4xf32, strided<[1], offset: 2>, #spirv.storage_class<CrossWorkgroup>>, %arg1: memref<4xf32, strided<[1], offset: 2>, #spirv.storage_class<CrossWorkgroup>>) {
+  memref.copy %arg0, %arg1 : memref<4xf32, strided<[1], offset: 2>, #spirv.storage_class<CrossWorkgroup>> to memref<4xf32, strided<[1], offset: 2>, #spirv.storage_class<CrossWorkgroup>>
+  return
+}
+
+// Stride 8 makes the converted storage larger than the view.
+// CHECK-LABEL: func @copy_unit_dim_stride
+// CHECK: memref.copy
+func.func @copy_unit_dim_stride(%arg0: memref<1x4xf32, strided<[8, 1]>, #spirv.storage_class<CrossWorkgroup>>, %arg1: memref<1x4xf32, strided<[8, 1]>, #spirv.storage_class<CrossWorkgroup>>) {
+  memref.copy %arg0, %arg1 : memref<1x4xf32, strided<[8, 1]>, #spirv.storage_class<CrossWorkgroup>> to memref<1x4xf32, strided<[8, 1]>, #spirv.storage_class<CrossWorkgroup>>
+  return
+}
+
+} // end module
+
+// -----
+
 // Check Image Support.
 
 // CHECK: #[[$COLMAJMAP:.*]] = affine_map<(d0, d1) -> (d1, d0)>

@@ -35,10 +35,8 @@
 #include "llvm/Support/Debug.h"
 #include <optional>
 
-namespace fir {
 #define GEN_PASS_DEF_TARGETREWRITEPASS
 #include "flang/Optimizer/CodeGen/CGPasses.h.inc"
-} // namespace fir
 
 #define DEBUG_TYPE "flang-target-rewrite"
 

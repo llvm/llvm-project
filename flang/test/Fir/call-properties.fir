@@ -1,5 +1,5 @@
 // RUN: fir-opt --fir-to-llvm-ir="target=x86_64-unknown-linux-gnu" %s | FileCheck %s
-// RUN: fir-opt --fir-to-llvm-ir="target=x86_64-unknown-linux-gnu" %s | mlir-translate --mlir-to-llvmir | FileCheck %s --check-prefix=LLVM
+// RUN: tco --target=x86_64-unknown-linux-gnu %s | FileCheck %s --check-prefix=LLVM
 
 // Preserve the direct callee alongside converted fast-math properties and
 // discardable attributes. An indirect call must keep its function operand.
