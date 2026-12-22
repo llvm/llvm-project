@@ -697,6 +697,71 @@ public:
   }
 };
 
+void diagToAnnotations(const FileCheckDiag &Diag, const SourceMgr &SM,
+                       InputAnnotationLabeler &Labeler,
+                       std::vector<InputAnnotation> &Annotations) {
+  // Build label that is unique for this input annotation before it is
+  // potentially broken across multiple lines.
+  InputAnnotation A;
+  Labeler.makeLabel(Diag, A.Label, A.LabelIndexGlobal);
+
+  // Build the input marker.
+  A.Marker = getMarker(Diag);
+
+  // Does this diagnostic mark text that has been successfully matched?
+  A.FoundAndExpectedMatch = false;
+  if (const MatchFoundDiag *Found = dyn_cast<MatchFoundDiag>(&Diag)) {
+    if (Found->getStatus() == MatchFoundDiag::Success)
+      A.FoundAndExpectedMatch = true;
+  }
+
+  // If Diag has a match range, position the marker there.  Otherwise, position
+  // the marker at the start of the most recent MatchResultDiag, with which it
+  // is associated.
+  MarkerRange InputRange;
+  if (Diag.getMatchRange()) {
+    InputRange = MarkerRange(SM, *Diag.getMatchRange());
+  } else {
+    const MatchResultDiag &MRD = Diag.getMatchResultDiag();
+    InputRange = MRD.getMatchRange() ? MarkerRange(SM, *MRD.getMatchRange())
+                                     : MarkerRange(SM, MRD.getSearchRange());
+    InputRange = MarkerRange(InputRange.getFirstLoc());
+    assert(A.Marker.Head == ' ' && "expected no marker for no match range");
+  }
+
+  // Compute the marker location, and break annotation into multiple annotations
+  // if it spans multiple lines.
+  A.IsFirstLine = true;
+  A.InputLine = InputRange.getFirstLoc().Line;
+  A.InputFirstCol = InputRange.getFirstLoc().Col;
+  if (InputRange.isSingleLine()) {
+    A.InputLastCol = InputRange.getLastLoc().Col;
+    Annotations.push_back(A);
+  } else {
+    A.InputLastCol = UINT_MAX;
+    char MarkerTail = A.Marker.Tail;
+    A.Marker.Tail = A.Marker.Mid;
+    Annotations.push_back(A);
+    for (unsigned L = InputRange.getFirstLoc().Line + 1,
+                  E = InputRange.getLastLoc().Line;
+         L <= E; ++L) {
+      InputAnnotation B;
+      B.LabelIndexGlobal = A.LabelIndexGlobal;
+      B.Label = A.Label;
+      B.IsFirstLine = false;
+      B.InputLine = L;
+      B.Marker = A.Marker;
+      B.Marker.Head = B.Marker.Mid = A.Marker.Mid;
+      B.Marker.Tail = L != E ? A.Marker.Mid : MarkerTail;
+      B.Marker.Note = "";
+      B.InputFirstCol = 1;
+      B.InputLastCol = L != E ? UINT_MAX : InputRange.getLastLoc().Col;
+      B.FoundAndExpectedMatch = A.FoundAndExpectedMatch;
+      Annotations.push_back(B);
+    }
+  }
+}
+
 /// Emits the main annotations for each \c FileCheckDiag as it is encountered.
 class FileCheckDiagAnnotator {
 private:
@@ -728,67 +793,7 @@ public:
   void makeAnnotations(const FileCheckDiag &Diag) {
     if (!makesAnnotationsFor(Diag))
       return;
-
-    // Build label that is unique for this input annotation before it is
-    // potentially broken across multiple lines.
-    InputAnnotation A;
-    Labeler.makeLabel(Diag, A.Label, A.LabelIndexGlobal);
-
-    // Build the input marker.
-    A.Marker = getMarker(Diag);
-
-    // Does this diagnostic mark text that has been successfully matched?
-    A.FoundAndExpectedMatch = false;
-    if (const MatchFoundDiag *Found = dyn_cast<MatchFoundDiag>(&Diag)) {
-      if (Found->getStatus() == MatchFoundDiag::Success)
-        A.FoundAndExpectedMatch = true;
-    }
-
-    // If Diag has a match range, position the marker there.  Otherwise,
-    // position the marker at the start of the most recent MatchResultDiag, with
-    // which it is associated.
-    MarkerRange InputRange;
-    if (Diag.getMatchRange()) {
-      InputRange = MarkerRange(SM, *Diag.getMatchRange());
-    } else {
-      const MatchResultDiag &MRD = Diag.getMatchResultDiag();
-      InputRange = MRD.getMatchRange() ? MarkerRange(SM, *MRD.getMatchRange())
-                                       : MarkerRange(SM, MRD.getSearchRange());
-      InputRange = MarkerRange(InputRange.getFirstLoc());
-      assert(A.Marker.Head == ' ' && "expected no marker for no match range");
-    }
-
-    // Compute the marker location, and break annotation into multiple
-    // annotations if it spans multiple lines.
-    A.IsFirstLine = true;
-    A.InputLine = InputRange.getFirstLoc().Line;
-    A.InputFirstCol = InputRange.getFirstLoc().Col;
-    if (InputRange.isSingleLine()) {
-      A.InputLastCol = InputRange.getLastLoc().Col;
-      Annotations.push_back(A);
-    } else {
-      A.InputLastCol = UINT_MAX;
-      char MarkerTail = A.Marker.Tail;
-      A.Marker.Tail = A.Marker.Mid;
-      Annotations.push_back(A);
-      for (unsigned L = InputRange.getFirstLoc().Line + 1,
-                    E = InputRange.getLastLoc().Line;
-           L <= E; ++L) {
-        InputAnnotation B;
-        B.LabelIndexGlobal = A.LabelIndexGlobal;
-        B.Label = A.Label;
-        B.IsFirstLine = false;
-        B.InputLine = L;
-        B.Marker = A.Marker;
-        B.Marker.Head = B.Marker.Mid = A.Marker.Mid;
-        B.Marker.Tail = L != E ? A.Marker.Mid : MarkerTail;
-        B.Marker.Note = "";
-        B.InputFirstCol = 1;
-        B.InputLastCol = L != E ? UINT_MAX : InputRange.getLastLoc().Col;
-        B.FoundAndExpectedMatch = A.FoundAndExpectedMatch;
-        Annotations.push_back(B);
-      }
-    }
+    diagToAnnotations(Diag, SM, Labeler, Annotations);
   }
 };
 
@@ -821,20 +826,9 @@ private:
     return MRD.isError();
   }
   void addAnnotation(const MatchResultDiag &MRD, std::string Note) {
-    InputAnnotation &A = Annotations.emplace_back();
-    Labeler.makeLabel(MRD, A.Label, A.LabelIndexGlobal);
-    A.IsFirstLine = true;
-    MarkerRange InputRange = MRD.getMatchRange()
-                                 ? MarkerRange(SM, *MRD.getMatchRange())
-                                 : MarkerRange(SM, MRD.getSearchRange());
-    InputRange = MarkerRange(InputRange.getFirstLoc());
-    A.InputLine = InputRange.getFirstLoc().Line;
-    A.InputFirstCol = InputRange.getFirstLoc().Col;
-    A.InputLastCol = InputRange.getLastLoc().Col;
     MatchCustomNoteDiag NoteDiag(Note);
     NoteDiag.setMatchResultDiag(&MRD);
-    A.Marker = getMarker(NoteDiag);
-    A.FoundAndExpectedMatch = false;
+    diagToAnnotations(NoteDiag, SM, Labeler, Annotations);
   }
 
 public:

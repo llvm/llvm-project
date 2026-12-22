@@ -1086,6 +1086,45 @@
 ;   MULTILINE-MARKER-NEXT:>>>>>>
 
 ;--------------------------------------------------
+; Check multiline match with note annotations.
+;
+; Make sure the note annotations are not mistakenly broken across lines like the
+; match annotation.
+;--------------------------------------------------
+
+; RUN: echo '<p'  >  %t.in
+; RUN: echo 'text' >> %t.in
+; RUN: echo '>' >> %t.in
+
+; RUN: echo 'CHECK-NOT: <[[TAG]]{{(.|[[:space:]])*}}>' > %t.chk
+
+; REDEFINE: %{opts} = -DTAG=p
+; REDEFINE: %{pre} = MULTILINE-WITH-NOTES
+; RUN: not %{run-vv}
+; RUN: not %{run-v}
+; RUN: not %{run}
+; REDEFINE: %{opts} =
+
+; Verbose diagnostics are suppressed but not errors.
+; MULTILINE-WITH-NOTES:{{.*}}error:{{.*}}
+
+;         MULTILINE-WITH-NOTES:<<<<<<
+;    MULTILINE-WITH-NOTES-NEXT:              1: <p 
+;    MULTILINE-WITH-NOTES-NEXT:not:1'0         {     search range start (exclusive)
+;    MULTILINE-WITH-NOTES-NEXT:not:1'1          !~~  error: no match expected
+;    MULTILINE-WITH-NOTES-NEXT:not:1'2               for: CHECK-NOT: {{.*}}
+;    MULTILINE-WITH-NOTES-NEXT:not:1'3               at: [[CHK_FILE]]:1
+;    MULTILINE-WITH-NOTES-NEXT:not:1'4               with "TAG" equal to "p"
+;    MULTILINE-WITH-NOTES-NEXT:              2: text 
+;    MULTILINE-WITH-NOTES-NEXT:not:1'1          ~~~~~
+;    MULTILINE-WITH-NOTES-NEXT:              3: > 
+;    MULTILINE-WITH-NOTES-NEXT:not:1'1          ~
+;    MULTILINE-WITH-NOTES-NEXT:not:1'5            } search range end (exclusive)
+; MULTILINE-WITH-NOTES-VV-NEXT:              4: 
+; MULTILINE-WITH-NOTES-VV-NEXT:eof:1            ^
+;    MULTILINE-WITH-NOTES-NEXT:>>>>>>
+
+;--------------------------------------------------
 ; Check empty and single-character match ranges.
 ;--------------------------------------------------
 
