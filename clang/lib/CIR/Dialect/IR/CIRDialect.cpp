@@ -2232,9 +2232,18 @@ LogicalResult cir::TryCallOp::verify() {
   if (!result || result.use_empty())
     return success();
 
+  Block *callBlock = getOperation()->getBlock();
+  // Uses directly in a non-entry block reached only by the normal edge need
+  // no reachability check.
+  if (!normal->isEntryBlock() && normal->getSinglePredecessor() == callBlock &&
+      llvm::all_of(result.getUsers(),
+                   [normal](Operation *user) {
+                     return user->getBlock() == normal;
+                   }))
+    return success();
+
   // Walk backwards from the uses, ignoring the normal edge. Reaching the
   // region entry means the result can be used without the call returning.
-  Block *callBlock = getOperation()->getBlock();
   Region *region = callBlock->getParent();
   SmallVector<Block *, 4> worklist;
   for (Operation *user : result.getUsers())

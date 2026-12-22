@@ -46,3 +46,17 @@ cir.func @normal_block_arguments() {
 ^unwind:
   cir.return
 }
+
+// -----
+
+!s32i = !cir.int<s, 32>
+
+cir.func private @callee() -> !s32i
+
+cir.func @use_on_shared_destination(%dest: !cir.ptr<!s32i>) {
+  // expected-error@+1 {{'cir.try_call' op result used outside its normal edge}}
+  %value = cir.try_call @callee() ^shared, ^shared : () -> !s32i
+^shared:
+  cir.store %value, %dest : !s32i, !cir.ptr<!s32i>
+  cir.return
+}
