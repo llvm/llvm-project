@@ -234,6 +234,26 @@ static LogicalResult verifyImageOperands(Operation *imageOp,
 }
 
 //===----------------------------------------------------------------------===//
+// spirv.ImageGather
+//===----------------------------------------------------------------------===//
+
+LogicalResult spirv::ImageGatherOp::verify() {
+  auto sampledImage =
+      cast<spirv::SampledImageType>(getSampledImage().getType());
+  auto image = cast<spirv::ImageType>(sampledImage.getImageType());
+  int64_t components = image.getDim() == spirv::Dim::Cube ? 3 : 2;
+  if (image.getArrayedInfo() == spirv::ImageArrayedInfo::Arrayed)
+    ++components;
+  auto coord = dyn_cast<VectorType>(getCoordinate().getType());
+  if (!coord || coord.getNumElements() < components)
+    return emitOpError("expected at least ")
+           << components << " coordinate components";
+
+  return verifyImageOperands(getOperation(), getImageOperandsAttr(),
+                             getOperandArguments());
+}
+
+//===----------------------------------------------------------------------===//
 // spirv.ImageDrefGather
 //===----------------------------------------------------------------------===//
 
