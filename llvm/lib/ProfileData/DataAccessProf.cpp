@@ -199,10 +199,8 @@ Error DataAccessProfData::serializeSymbolsAndFilenames(raw_ostream &OS) const {
 
   std::vector<std::string> Strs;
   Strs.reserve(Strings.size() + KnownColdSymbols.size());
-  for (StringRef Str : Strings)
-    Strs.push_back(Str.str());
-  for (const auto &Str : KnownColdSymbols)
-    Strs.push_back(Str.str());
+  llvm::append_range(Strs, Strings);
+  llvm::append_range(Strs, KnownColdSymbols);
 
   std::string CompressedStrings;
   if (!Strs.empty())
