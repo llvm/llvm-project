@@ -32,13 +32,15 @@ TEST(ProtocolEventsTest, StoppedEventBody) {
   body.preserveFocusHint = true;
   body.allThreadsStopped = true;
   body.hitBreakpointIds = {1, 2, 3};
+  body.focusedStackFrameId = 524288;
   expected_body = parse(R"({
     "reason": "breakpoint",
     "allThreadsStopped": true,
     "description": "desc",
     "text": "text",
     "preserveFocusHint": true,
-    "hitBreakpointIds": [1, 2, 3]
+    "hitBreakpointIds": [1, 2, 3],
+    "$__lldb_focusedStackFrameId": 524288
   })");
   ASSERT_THAT_EXPECTED(expected_body, llvm::Succeeded());
   EXPECT_EQ(PrettyPrint(*expected_body), PrettyPrint(body));

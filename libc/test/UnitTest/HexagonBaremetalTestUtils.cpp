@@ -43,9 +43,9 @@ enum HexagonSyscall {
 // Issue a semihosting call: R0 = code, R1 = pointer to argument block.
 // Returns the value the simulator places in R0.
 int hexagon_semihost(int code, size_t *args) {
-  register uintptr_t r0 __asm__("r0") = static_cast<uintptr_t>(code);
-  register uintptr_t r1 __asm__("r1") = reinterpret_cast<uintptr_t>(args);
-  __asm__ __volatile__(HEXAGON_SWI : "=r"(r0), "=r"(r1) : "r"(r0), "r"(r1));
+  register uintptr_t r0 asm("r0") = static_cast<uintptr_t>(code);
+  register uintptr_t r1 asm("r1") = reinterpret_cast<uintptr_t>(args);
+  asm volatile(HEXAGON_SWI : "=r"(r0), "=r"(r1) : "r"(r0), "r"(r1));
   return static_cast<int>(r0);
 }
 
@@ -93,9 +93,9 @@ ssize_t __llvm_libc_stdio_read(void *cookie, char *buf, size_t size) {
 
 [[noreturn]] void __llvm_libc_exit(int status) {
   // The simulator reads the exit status from R2 and the syscall code from R0.
-  register uintptr_t r2 __asm__("r2") = static_cast<uintptr_t>(status);
-  register uintptr_t r0 __asm__("r0") = SYS_EXIT;
-  __asm__ __volatile__(HEXAGON_SWI : : "r"(r0), "r"(r2) : "memory");
+  register uintptr_t r2 asm("r2") = static_cast<uintptr_t>(status);
+  register uintptr_t r0 asm("r0") = SYS_EXIT;
+  asm volatile(HEXAGON_SWI : : "r"(r0), "r"(r2) : "memory");
   __builtin_unreachable();
 }
 
@@ -110,8 +110,8 @@ int *__llvm_libc_errno() {
 // Hexagon simulator's SYS_TIME call returns wall-clock time in whole seconds
 // (R0 = code on entry, R0 = seconds on return).
 bool __llvm_libc_timespec_get_utc(struct timespec *ts) {
-  register uintptr_t r0 __asm__("r0") = SYS_TIME;
-  __asm__ __volatile__(HEXAGON_SWI : "=r"(r0) : "r"(r0));
+  register uintptr_t r0 asm("r0") = SYS_TIME;
+  asm volatile(HEXAGON_SWI : "=r"(r0) : "r"(r0));
   ts->tv_sec = static_cast<time_t>(r0);
   ts->tv_nsec = 0;
   return true;

@@ -415,6 +415,12 @@ loop 0
 loope 0
 loopne 0
 
+movb $7, %al
+movw $511, %ax
+movl $665536, %eax
+movq $665536, %rax
+movabsq $4294967296, %rax
+
 movw (%rax), %ds
 movl %eax, %ds
 movq %rax, %ds
@@ -1406,6 +1412,11 @@ xorq (%rax), %rdi
 # CHECK-NEXT:  7      7     2.00                  U     loop	0
 # CHECK-NEXT:  11     11    2.75                  U     loope	0
 # CHECK-NEXT:  11     11    2.75                  U     loopne	0
+# CHECK-NEXT:  1      1     0.25                        movb	$7, %al
+# CHECK-NEXT:  1      1     0.25                        movw	$511, %ax
+# CHECK-NEXT:  1      1     0.25                        movl	$665536, %eax
+# CHECK-NEXT:  1      1     0.25                        movq	$665536, %rax
+# CHECK-NEXT:  1      1     0.25                        movabsq	$4294967296, %rax
 # CHECK-NEXT:  1      1     0.25    *             U     movw	(%rax), %ds
 # CHECK-NEXT:  1      1     0.25                  U     movl	%eax, %ds
 # CHECK-NEXT:  1      1     0.25                  U     movq	%rax, %ds
@@ -1974,7 +1985,7 @@ xorq (%rax), %rdi
 
 # CHECK:      Resource pressure per iteration:
 # CHECK-NEXT: [0]    [1]    [2]    [3]    [4]    [5]    [6]    [7]    [8]    [9]
-# CHECK-NEXT: 80.00   -     669.25 420.25 371.50 371.50 331.00 318.75 733.75 123.00
+# CHECK-NEXT: 80.00   -     670.50 421.50 371.50 371.50 331.00 320.00 735.00 123.00
 
 # CHECK:      Resource pressure by instruction:
 # CHECK-NEXT: [0]    [1]    [2]    [3]    [4]    [5]    [6]    [7]    [8]    [9]    Instructions:
@@ -2343,6 +2354,11 @@ xorq (%rax), %rdi
 # CHECK-NEXT:  -      -     1.50   1.00    -      -      -     1.00   3.50    -     loop	0
 # CHECK-NEXT:  -      -     3.25   2.25    -      -      -     2.25   3.25    -     loope	0
 # CHECK-NEXT:  -      -     3.25   2.25    -      -      -     2.25   3.25    -     loopne	0
+# CHECK-NEXT:  -      -     0.25   0.25    -      -      -     0.25   0.25    -     movb	$7, %al
+# CHECK-NEXT:  -      -     0.25   0.25    -      -      -     0.25   0.25    -     movw	$511, %ax
+# CHECK-NEXT:  -      -     0.25   0.25    -      -      -     0.25   0.25    -     movl	$665536, %eax
+# CHECK-NEXT:  -      -     0.25   0.25    -      -      -     0.25   0.25    -     movq	$665536, %rax
+# CHECK-NEXT:  -      -     0.25   0.25    -      -      -     0.25   0.25    -     movabsq	$4294967296, %rax
 # CHECK-NEXT:  -      -     0.25   0.25    -      -      -     0.25   0.25    -     movw	(%rax), %ds
 # CHECK-NEXT:  -      -     0.25   0.25    -      -      -     0.25   0.25    -     movl	%eax, %ds
 # CHECK-NEXT:  -      -     0.25   0.25    -      -      -     0.25   0.25    -     movq	%rax, %ds

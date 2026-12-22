@@ -26,10 +26,8 @@
 #include <cassert>
 #include <memory>
 
-namespace mlir {
 #define GEN_PASS_DEF_CONVERTARITHTOSPIRVPASS
 #include "mlir/Conversion/Passes.h.inc"
-} // namespace mlir
 
 #define DEBUG_TYPE "arith-to-spirv-pattern"
 
@@ -1384,24 +1382,13 @@ public:
       return failure();
 
     Location loc = op.getLoc();
+    Value lhsIsNan = spirv::IsNanOp::create(rewriter, loc, adaptor.getLhs());
+    Value rhsIsNan = spirv::IsNanOp::create(rewriter, loc, adaptor.getRhs());
 
-    Value replace;
-    if (bitEnumContainsAll(op.getFastmath(), arith::FastMathFlags::nnan)) {
-      if (op.getPredicate() == arith::CmpFPredicate::ORD) {
-        // Ordered comparsion checks if neither operand is NaN.
-        replace = spirv::ConstantOp::getOne(op.getType(), loc, rewriter);
-      } else {
-        // Unordered comparsion checks if either operand is NaN.
-        replace = spirv::ConstantOp::getZero(op.getType(), loc, rewriter);
-      }
-    } else {
-      Value lhsIsNan = spirv::IsNanOp::create(rewriter, loc, adaptor.getLhs());
-      Value rhsIsNan = spirv::IsNanOp::create(rewriter, loc, adaptor.getRhs());
-
-      replace = spirv::LogicalOrOp::create(rewriter, loc, lhsIsNan, rhsIsNan);
-      if (op.getPredicate() == arith::CmpFPredicate::ORD)
-        replace = spirv::LogicalNotOp::create(rewriter, loc, replace);
-    }
+    Value replace =
+        spirv::LogicalOrOp::create(rewriter, loc, lhsIsNan, rhsIsNan);
+    if (op.getPredicate() == arith::CmpFPredicate::ORD)
+      replace = spirv::LogicalNotOp::create(rewriter, loc, replace);
 
     rewriter.replaceOp(op, replace);
     return success();
