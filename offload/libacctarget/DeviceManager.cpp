@@ -10,6 +10,7 @@
 #include "AccPrint.h"
 #include "Debug.h"
 #include "PluginManager.h"
+#include "QueueManager.h"
 #include "RuntimeState.h"
 #include "openacc.h"
 #include <shared_mutex>
@@ -301,6 +302,46 @@ void DeviceManagerTy::setDeviceType(acc_device_t DeviceType) {
   }
   icv::publishSelection();
   dumpICVs();
+}
+
+acc_device_t DeviceManagerTy::getInitDeviceType(acc_device_t DeviceType) {
+  std::optional<ConcreteDeviceType> Type = resolve(DeviceType);
+  if (!Type || getSingleDeviceTypeMap(*Type).empty())
+    REPORT_FATAL() << "There are no devices of type " << DeviceType;
+  return toAccDeviceType(*Type);
+}
+
+void DeviceManagerTy::initDevices(acc_device_t DeviceType) {
+  // We eagerly initialize the available types as we load their images, so
+  // there is nothing to do other than set the device type.
+  setDeviceType(getInitDeviceType(DeviceType));
+}
+
+void DeviceManagerTy::initDevice(acc_device_t DeviceType, int DeviceNum) {
+  // setDeviceNum accepts a negative number to mean the default device. Filter
+  // it out here.
+  if (DeviceNum < 0)
+    REPORT_FATAL() << "Invalid device number " << DeviceNum
+                   << " for device type " << DeviceType;
+  // We eagerly initialize the available types as we load their images, so
+  // there is nothing to do other than set the device type and num.
+  setDeviceNum(getInitDeviceType(DeviceType), DeviceNum);
+}
+
+void DeviceManagerTy::shutdownDevices(acc_device_t DeviceType) {
+  acc_device_t Type = getInitDeviceType(DeviceType);
+  for (int I = 0, E = getNumDevices(Type); I < E; ++I)
+    shutdownDevice(Type, I);
+}
+
+void DeviceManagerTy::shutdownDevice(acc_device_t DeviceType, int DeviceNum) {
+  acc_device_t Type = getInitDeviceType(DeviceType);
+  DeviceTy &Device = getDeviceOrAbort(Type, DeviceNum);
+  // The host cannot be shut down. Do not do anything.
+  if (Type == acc_device_host)
+    return;
+  // Complete work left on the device.
+  getQM().waitAll(Device);
 }
 
 llvm::Expected<DeviceTy &> DeviceManagerTy::getDevice(acc_device_t DeviceType) {

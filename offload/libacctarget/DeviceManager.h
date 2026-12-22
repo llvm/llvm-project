@@ -96,6 +96,10 @@ private:
   /// if the current device number is not a device of \p Type.
   int getPMDeviceId(ConcreteDeviceType Type);
 
+  /// The concrete device type that the init and shutdown routines use for
+  /// \p DeviceType.
+  acc_device_t getInitDeviceType(acc_device_t DeviceType);
+
   /// Print the ICVs of the calling thread, and the default device type.
   void dumpICVs();
 
@@ -122,6 +126,15 @@ public:
   acc_device_t getDeviceType();
   /// acc_set_device_type.
   void setDeviceType(acc_device_t DeviceType);
+
+  /// acc_init: initialize the devices of \p DeviceType.
+  void initDevices(acc_device_t DeviceType);
+  /// acc_init_device: initialize device \p DeviceNum of \p DeviceType.
+  void initDevice(acc_device_t DeviceType, int DeviceNum);
+  /// acc_shutdown: shut down the devices of \p DeviceType.
+  void shutdownDevices(acc_device_t DeviceType);
+  /// acc_shutdown_device: shut down device \p DeviceNum of \p DeviceType.
+  void shutdownDevice(acc_device_t DeviceType, int DeviceNum);
   /// }
 
   /// Get the PluginManager device ID for the current device of type \p
