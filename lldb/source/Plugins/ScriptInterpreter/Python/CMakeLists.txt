@@ -88,15 +88,10 @@ if (LLDB_ENABLE_DYNAMIC_SCRIPTINTERPRETERS)
   target_link_directories(lldbStaticScriptInterpreterPython
     PUBLIC ${Python3_LIBRARY_DIRS})
 else()
-  set(python_pch_opts)
   if (WIN32 AND LLDB_ENABLE_PYTHON_LIMITED_API)
-    if (TARGET Python3::SABIModule)
-      set(python_link_libs Python3::SABIModule)
-      # Python3::SABIModule defines Py_NO_LINK_LIB.
-      set(python_pch_opts DISABLE_PCH_REUSE)
-    elseif (Python3_SABI_LIBRARIES)
-      # FindPython3 didn't run because the Python3_* variables were provided
-      # manually (e.g. when cross compiling).
+    if (Python3_SABI_LIBRARIES)
+      # Don't use the Python3::SABIModule target, as that adds Py_NO_LINK_LIB
+      # (only used in Python 3.14+).
       set(python_link_libs ${Python3_SABI_LIBRARIES})
 
       # Add the library directories to make pyconfig.h's `#pragma comment(lib, "python3.lib")` work.
@@ -112,7 +107,6 @@ else()
     set(python_lib_dirs ${Python3_LIBRARY_DIRS})
   endif()
   add_lldb_library(lldbPluginScriptInterpreterPython PLUGIN
-    ${python_pch_opts}
     ${python_plugin_sources}
     LINK_COMPONENTS
       Support

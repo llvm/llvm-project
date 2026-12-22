@@ -259,8 +259,9 @@ function(add_python_wrapper target)
 
   add_dependencies(${target} swig_wrapper_python)
   add_swig_wrapper(${target} ${lldb_python_wrapper})
-  if (WIN32 AND LLDB_ENABLE_PYTHON_LIMITED_API AND TARGET Python3::SABIModule)
-    target_link_libraries(${target} PRIVATE Python3::SABIModule)
+  if (WIN32 AND LLDB_ENABLE_PYTHON_LIMITED_API AND Python3_SABI_LIBRARIES)
+    target_link_libraries(${target} PRIVATE ${Python3_SABI_LIBRARIES})
+    target_link_directories(${target} PUBLIC ${Python3_SABI_LIBRARY_DIRS})
   endif()
 
   # lib/pythonX.Y/dist-packages/lldb/_lldb.so is a symlink to lib/liblldb.so,
