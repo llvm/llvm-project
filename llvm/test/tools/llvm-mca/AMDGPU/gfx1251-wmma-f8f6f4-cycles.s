@@ -12,13 +12,13 @@ v_wmma_scale16_f32_16x16x128_f8f6f4 v[0:7], v[8:15], v[16:31], v[40:47], v[48:49
 
 # CHECK:      Iterations:        100
 # CHECK-NEXT: Instructions:      800
-# CHECK-NEXT: Total Cycles:      25601
+# CHECK-NEXT: Total Cycles:      20801
 # CHECK-NEXT: Total uOps:        800
 
 # CHECK:      Dispatch Width:    1
-# CHECK-NEXT: uOps Per Cycle:    0.03
-# CHECK-NEXT: IPC:               0.03
-# CHECK-NEXT: Block RThroughput: 256.0
+# CHECK-NEXT: uOps Per Cycle:    0.04
+# CHECK-NEXT: IPC:               0.04
+# CHECK-NEXT: Block RThroughput: 208.0
 
 # CHECK:      Instruction Info:
 # CHECK-NEXT: [1]: #uOps
@@ -29,13 +29,13 @@ v_wmma_scale16_f32_16x16x128_f8f6f4 v[0:7], v[8:15], v[16:31], v[40:47], v[48:49
 # CHECK-NEXT: [6]: HasSideEffects (U)
 
 # CHECK:      [1]    [2]    [3]    [4]    [5]    [6]    Instructions:
-# CHECK-NEXT:  1      32    32.00                 U     v_wmma_f32_16x16x128_f8f6f4 v[0:7], v[8:15], v[16:23], v[24:31] matrix_a_fmt:MATRIX_FMT_FP4 matrix_b_fmt:MATRIX_FMT_FP4
+# CHECK-NEXT:  1      16    16.00                 U     v_wmma_f32_16x16x128_f8f6f4 v[0:7], v[8:15], v[16:23], v[24:31] matrix_a_fmt:MATRIX_FMT_FP4 matrix_b_fmt:MATRIX_FMT_FP4
 # CHECK-NEXT:  1      32    32.00                 U     v_wmma_f32_16x16x128_f8f6f4 v[0:7], v[8:15], v[16:31], v[32:39] matrix_a_fmt:MATRIX_FMT_FP4
 # CHECK-NEXT:  1      32    32.00                 U     v_wmma_f32_16x16x128_f8f6f4 v[0:7], v[8:15], v[16:27], v[32:39] matrix_a_fmt:MATRIX_FMT_FP4 matrix_b_fmt:MATRIX_FMT_FP6
 # CHECK-NEXT:  1      32    32.00                 U     v_wmma_f32_16x16x128_f8f6f4 v[0:7], v[8:23], v[24:31], v[32:39] matrix_b_fmt:MATRIX_FMT_FP4
-# CHECK-NEXT:  1      32    32.00                 U     v_wmma_scale_f32_16x16x128_f8f6f4 v[0:7], v[8:15], v[16:23], v[40:47], v1, v2 matrix_a_fmt:MATRIX_FMT_FP4 matrix_b_fmt:MATRIX_FMT_FP4
+# CHECK-NEXT:  1      16    16.00                 U     v_wmma_scale_f32_16x16x128_f8f6f4 v[0:7], v[8:15], v[16:23], v[40:47], v1, v2 matrix_a_fmt:MATRIX_FMT_FP4 matrix_b_fmt:MATRIX_FMT_FP4
 # CHECK-NEXT:  1      32    32.00                 U     v_wmma_scale_f32_16x16x128_f8f6f4 v[0:7], v[8:15], v[16:31], v[40:47], v1, v2 matrix_a_fmt:MATRIX_FMT_FP4
-# CHECK-NEXT:  1      32    32.00                 U     v_wmma_scale16_f32_16x16x128_f8f6f4 v[0:7], v[8:15], v[16:23], v[40:47], v[48:49], v[50:51] matrix_a_fmt:MATRIX_FMT_FP4 matrix_b_fmt:MATRIX_FMT_FP4
+# CHECK-NEXT:  1      16    16.00                 U     v_wmma_scale16_f32_16x16x128_f8f6f4 v[0:7], v[8:15], v[16:23], v[40:47], v[48:49], v[50:51] matrix_a_fmt:MATRIX_FMT_FP4 matrix_b_fmt:MATRIX_FMT_FP4
 # CHECK-NEXT:  1      32    32.00                 U     v_wmma_scale16_f32_16x16x128_f8f6f4 v[0:7], v[8:15], v[16:31], v[40:47], v[48:49], v[50:51] matrix_a_fmt:MATRIX_FMT_FP4
 
 # CHECK:      Resources:
@@ -51,15 +51,15 @@ v_wmma_scale16_f32_16x16x128_f8f6f4 v[0:7], v[8:15], v[16:31], v[40:47], v[48:49
 
 # CHECK:      Resource pressure per iteration:
 # CHECK-NEXT: [0]    [1]    [2]    [3]    [4]    [5]    [6]    [7]    [8]
-# CHECK-NEXT:  -      -      -      -      -      -      -      -     256.00
+# CHECK-NEXT:  -      -      -      -      -      -      -      -     208.00
 
 # CHECK:      Resource pressure by instruction:
 # CHECK-NEXT: [0]    [1]    [2]    [3]    [4]    [5]    [6]    [7]    [8]    Instructions:
-# CHECK-NEXT:  -      -      -      -      -      -      -      -     32.00  v_wmma_f32_16x16x128_f8f6f4 v[0:7], v[8:15], v[16:23], v[24:31] matrix_a_fmt:MATRIX_FMT_FP4 matrix_b_fmt:MATRIX_FMT_FP4
+# CHECK-NEXT:  -      -      -      -      -      -      -      -     16.00  v_wmma_f32_16x16x128_f8f6f4 v[0:7], v[8:15], v[16:23], v[24:31] matrix_a_fmt:MATRIX_FMT_FP4 matrix_b_fmt:MATRIX_FMT_FP4
 # CHECK-NEXT:  -      -      -      -      -      -      -      -     32.00  v_wmma_f32_16x16x128_f8f6f4 v[0:7], v[8:15], v[16:31], v[32:39] matrix_a_fmt:MATRIX_FMT_FP4
 # CHECK-NEXT:  -      -      -      -      -      -      -      -     32.00  v_wmma_f32_16x16x128_f8f6f4 v[0:7], v[8:15], v[16:27], v[32:39] matrix_a_fmt:MATRIX_FMT_FP4 matrix_b_fmt:MATRIX_FMT_FP6
 # CHECK-NEXT:  -      -      -      -      -      -      -      -     32.00  v_wmma_f32_16x16x128_f8f6f4 v[0:7], v[8:23], v[24:31], v[32:39] matrix_b_fmt:MATRIX_FMT_FP4
-# CHECK-NEXT:  -      -      -      -      -      -      -      -     32.00  v_wmma_scale_f32_16x16x128_f8f6f4 v[0:7], v[8:15], v[16:23], v[40:47], v1, v2 matrix_a_fmt:MATRIX_FMT_FP4 matrix_b_fmt:MATRIX_FMT_FP4
+# CHECK-NEXT:  -      -      -      -      -      -      -      -     16.00  v_wmma_scale_f32_16x16x128_f8f6f4 v[0:7], v[8:15], v[16:23], v[40:47], v1, v2 matrix_a_fmt:MATRIX_FMT_FP4 matrix_b_fmt:MATRIX_FMT_FP4
 # CHECK-NEXT:  -      -      -      -      -      -      -      -     32.00  v_wmma_scale_f32_16x16x128_f8f6f4 v[0:7], v[8:15], v[16:31], v[40:47], v1, v2 matrix_a_fmt:MATRIX_FMT_FP4
-# CHECK-NEXT:  -      -      -      -      -      -      -      -     32.00  v_wmma_scale16_f32_16x16x128_f8f6f4 v[0:7], v[8:15], v[16:23], v[40:47], v[48:49], v[50:51] matrix_a_fmt:MATRIX_FMT_FP4 matrix_b_fmt:MATRIX_FMT_FP4
+# CHECK-NEXT:  -      -      -      -      -      -      -      -     16.00  v_wmma_scale16_f32_16x16x128_f8f6f4 v[0:7], v[8:15], v[16:23], v[40:47], v[48:49], v[50:51] matrix_a_fmt:MATRIX_FMT_FP4 matrix_b_fmt:MATRIX_FMT_FP4
 # CHECK-NEXT:  -      -      -      -      -      -      -      -     32.00  v_wmma_scale16_f32_16x16x128_f8f6f4 v[0:7], v[8:15], v[16:31], v[40:47], v[48:49], v[50:51] matrix_a_fmt:MATRIX_FMT_FP4
