@@ -314,6 +314,21 @@ bool diagnoseArrayIndex(InterpState &S, CodePtr OpPC, const APSInt &Index,
   return false;
 }
 
+static bool diagnoseDeadBlock(InterpState &S, CodePtr OpPC, const Block *B,
+                              AccessKinds AK) {
+  S.FFDiag(S.Current->getSource(OpPC), diag::note_constexpr_access_uninit, 1)
+      << AK << /*uninitialized=*/false << S.Current->getRange(OpPC);
+  noteValueLocation(S, B);
+  return false;
+}
+
+static bool diagnoseDeadPointer(InterpState &S, CodePtr OpPC,
+                                const Pointer &Ptr, AccessKinds AK) {
+  assert(!Ptr.isLive());
+  assert(Ptr.isBlockPointer());
+  return diagnoseDeadBlock(S, OpPC, Ptr.block(), AK);
+}
+
 void cleanupAfterFunctionCall(InterpState &S, const Function *Func) {
   assert(S.Current);
   assert(Func);
@@ -500,9 +515,7 @@ bool CheckLive(InterpState &S, CodePtr OpPC, const Pointer &Ptr,
                diag::note_constexpr_access_deleted_object)
           << AK;
     } else if (!S.checkingPotentialConstantExpression()) {
-      S.FFDiag(S.Current->getSource(OpPC), diag::note_constexpr_access_uninit)
-          << AK << /*uninitialized=*/false << S.Current->getRange(OpPC);
-      noteValueLocation(S, Ptr);
+      diagnoseDeadPointer(S, OpPC, Ptr, AK);
     }
 
     return false;
@@ -836,11 +849,8 @@ static bool CheckLifetime(InterpState &S, CodePtr OpPC, Lifetime LT,
   if (LT == Lifetime::Started)
     return true;
 
-  if (!S.checkingPotentialConstantExpression()) {
-    S.FFDiag(S.Current->getSource(OpPC), diag::note_constexpr_access_uninit)
-        << AK << /*uninitialized=*/false << S.Current->getRange(OpPC);
-    noteValueLocation(S, B);
-  }
+  if (!S.checkingPotentialConstantExpression())
+    return diagnoseDeadBlock(S, OpPC, B, AK);
   return false;
 }
 static bool CheckLifetime(InterpState &S, CodePtr OpPC, const Pointer &Ptr,
@@ -1700,8 +1710,6 @@ static bool getField(InterpState &S, CodePtr OpPC, const Pointer &Ptr,
 
   if (!CheckRange(S, OpPC, Ptr, CSK_Field))
     return false;
-  if (!CheckArray(S, OpPC, Ptr))
-    return false;
   if (!CheckSubobject(S, OpPC, Ptr, CSK_Field))
     return false;
 
@@ -2340,6 +2348,9 @@ bool DynamicCast(InterpState &S, CodePtr OpPC, const Type *DestTypePtr,
     return false;
   }
 
+  if (!Ptr.isLive())
+    return diagnoseDeadPointer(S, OpPC, Ptr, AK_DynamicCast);
+
   if (!Ptr.isBlockPointer() || !Ptr.getRecord())
     return false;
 
@@ -2672,15 +2683,6 @@ bool CallPtr(InterpState &S, CodePtr OpPC, uint32_t ArgSize,
           F->getDecl()->getType(), CalleeType->getPointeeType())) {
     return false;
   }
-
-  // We nedd to compile (and check) early for function pointer calls
-  // because the Call/CallVirt below might access the instance pointer
-  // but the Function's information about them is wrong.
-  if (!F->isFullyCompiled())
-    compileFunction(S, F, OpPC);
-
-  if (!CheckCallable(S, OpPC, F))
-    return false;
 
   assert(ArgSize >= F->getWrittenArgSize());
   uint32_t VarArgSize = ArgSize - F->getWrittenArgSize();
@@ -3171,8 +3173,8 @@ bool DiagTypeid(InterpState &S, CodePtr OpPC) {
   return false;
 }
 
-bool arePotentiallyOverlappingStringLiterals(const Pointer &LHS,
-                                             const Pointer &RHS) {
+static bool arePotentiallyOverlappingStringLiterals(const Pointer &LHS,
+                                                    const Pointer &RHS) {
   assert(LHS.isStringPointer());
   assert(RHS.isStringPointer());
 
@@ -3220,6 +3222,30 @@ bool arePotentiallyOverlappingStringLiterals(const Pointer &LHS,
       return false;
   }
   return Shorter == Longer.take_front(Shorter.size());
+}
+
+bool maybeDiagnosePotentiallyOverlappingStringLiterals(InterpState &S,
+                                                       CodePtr OpPC,
+                                                       const Pointer &LHS,
+                                                       const Pointer &RHS,
+                                                       unsigned DiagID) {
+  if (!LHS.isStringPointer() || !RHS.isStringPointer() ||
+      !arePotentiallyOverlappingStringLiterals(LHS, RHS))
+    return true;
+
+  S.FFDiag(S.Current->getSource(OpPC), DiagID, 1)
+      << LHS.toDiagnosticString(S.getASTContext())
+      << RHS.toDiagnosticString(S.getASTContext());
+
+  if (DiagID == diag::note_constexpr_literal_arith) {
+    const StringLiteral *LHSLit = LHS.asStringPointer().getLiteral();
+    const StringLiteral *RHSLit = RHS.asStringPointer().getLiteral();
+    if (LHSLit == RHSLit) {
+      S.Note(LHSLit->getExprLoc(), diag::note_constexpr_repeated_literal_eval)
+          << LHSLit->getSourceRange();
+    }
+  }
+  return false;
 }
 
 static void copyPrimitiveMemory(InterpState &S, PtrView Ptr, PrimType T) {

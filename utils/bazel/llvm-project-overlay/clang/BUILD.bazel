@@ -1178,18 +1178,26 @@ workspace_root(name = "workspace_root")
 
 cc_library(
     name = "ast",
-    srcs = glob([
-        "lib/AST/*.cpp",
-        "lib/AST/*.h",
-        "lib/AST/ByteCode/*.cpp",
-        "lib/AST/ByteCode/*.h",
-    ]) + [
+    srcs = glob(
+        [
+            "lib/AST/*.cpp",
+            "lib/AST/*.h",
+            "lib/AST/ByteCode/*.cpp",
+            "lib/AST/ByteCode/*.h",
+        ],
+        exclude = [
+            "lib/AST/ByteCode/Context.h",
+        ],
+    ) + [
         "lib/AST/AttrDocTable.inc",
         "lib/AST/ByteCode/Opcodes.inc",
     ],
     hdrs = glob([
         "include/clang/AST/*.h",
-    ]),
+    ]) + [
+        # Included by lib/Serialization/ASTReaderDecl.cpp.
+        "lib/AST/ByteCode/Context.h",
+    ],
     copts = [
         # FIXME: This is necessary to allow "file relative" include paths from
         # non-generated `srcs` to find generated `srcs` above. Bazel should
@@ -1678,6 +1686,7 @@ cc_library(
         "//llvm:Option",
         "//llvm:Support",
         "//llvm:TargetParser",
+        "//llvm:config",
     ],
 )
 
@@ -2045,7 +2054,8 @@ builtin_headers = glob(
     "lib/Headers/cuda_wrappers/algorithm",
     "lib/Headers/cuda_wrappers/complex",
     "lib/Headers/cuda_wrappers/new",
-    "lib/Headers/meta",
+    "lib/Headers/cxx/meta",
+    "lib/Headers/cxx/module.modulemap",
     "lib/Headers/module.modulemap",
     "lib/Headers/openmp_wrappers/cmath",
     "lib/Headers/openmp_wrappers/complex",
@@ -2406,7 +2416,6 @@ cc_library(
     hdrs = glob([
         "include/clang/Serialization/*.h",
     ]),
-    features = ["-layering_check"],
     includes = ["include"],
     textual_hdrs = glob([
         "include/clang/Serialization/*.def",
@@ -2455,6 +2464,7 @@ cc_library(
     ] + select({
         ":cir_enabled": [
             ":cir_frontend_action",
+            ":cir_lowering_common",
             ":cir_transforms",
             "//mlir:IR",
             "//mlir:Pass",
@@ -2930,6 +2940,15 @@ cc_binary(
     ],
 )
 
+gentbl_cc_library(
+    name = "repl_opts_gen",
+    strip_include_prefix = "tools/clang-repl",
+    tbl_outs = {"tools/clang-repl/Opts.inc": ["-gen-opt-parser-defs"]},
+    tblgen = "//llvm:llvm-tblgen",
+    td_file = "tools/clang-repl/Opts.td",
+    deps = ["//llvm:OptParserTdFiles"],
+)
+
 cc_binary(
     name = "clang-repl",
     srcs = glob(["tools/clang-repl/*.cpp"]),
@@ -2941,6 +2960,7 @@ cc_binary(
         ":frontend",
         ":interpreter",
         ":lex",
+        ":repl_opts_gen",
         ":sema",
         ":tooling",
         "//llvm:Core",
@@ -3388,6 +3408,7 @@ cc_library(
         ":cir_target_lowering",
         "//llvm:ABI",
         "//llvm:Core",
+        "//llvm:FrontendOffloading",
         "//llvm:Support",
         "//llvm:TargetParser",
         "//mlir:ABI",

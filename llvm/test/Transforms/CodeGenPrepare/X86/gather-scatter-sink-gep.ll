@@ -214,7 +214,7 @@ define void @hoisted_splat_base(ptr %p, <4 x i64> %idx, ptr %q, i64 %n) {
 ; CHECK-NEXT:    br label %[[LOOP:.*]]
 ; CHECK:       [[LOOP]]:
 ; CHECK-NEXT:    [[I:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[I_NEXT:%.*]], %[[LOOP]] ]
-; CHECK-NEXT:    [[V:%.*]] = getelementptr i32, ptr [[P]], <4 x i64> [[IDX]]
+; CHECK-NEXT:    [[V:%.*]] = getelementptr [4 x i8], ptr [[P]], <4 x i64> [[IDX]]
 ; CHECK-NEXT:    [[G:%.*]] = call <4 x i32> @llvm.masked.gather.v4i32.v4p0(<4 x ptr> align 4 [[V]], <4 x i1> splat (i1 true), <4 x i32> poison)
 ; CHECK-NEXT:    [[QI:%.*]] = getelementptr <4 x i32>, ptr [[Q]], i64 [[I]]
 ; CHECK-NEXT:    store <4 x i32> [[G]], ptr [[QI]], align 16
@@ -442,11 +442,11 @@ define <4 x i32> @multiple_access_blocks(ptr %p, <4 x i64> %idx, <4 x i1> %m, i1
 ; CHECK-NEXT:  [[ENTRY:.*:]]
 ; CHECK-NEXT:    br i1 [[COND]], label %[[LEFT:.*]], label %[[RIGHT:.*]]
 ; CHECK:       [[LEFT]]:
-; CHECK-NEXT:    [[TMP0:%.*]] = getelementptr i32, ptr [[P]], <4 x i64> [[IDX]]
+; CHECK-NEXT:    [[TMP0:%.*]] = getelementptr [4 x i8], ptr [[P]], <4 x i64> [[IDX]]
 ; CHECK-NEXT:    [[A:%.*]] = call <4 x i32> @llvm.masked.gather.v4i32.v4p0(<4 x ptr> align 4 [[TMP0]], <4 x i1> [[M]], <4 x i32> poison)
 ; CHECK-NEXT:    ret <4 x i32> [[A]]
 ; CHECK:       [[RIGHT]]:
-; CHECK-NEXT:    [[TMP1:%.*]] = getelementptr i32, ptr [[P]], <4 x i64> [[IDX]]
+; CHECK-NEXT:    [[TMP1:%.*]] = getelementptr [4 x i8], ptr [[P]], <4 x i64> [[IDX]]
 ; CHECK-NEXT:    [[B:%.*]] = call <4 x i32> @llvm.masked.gather.v4i32.v4p0(<4 x ptr> align 4 [[TMP1]], <4 x i1> [[M]], <4 x i32> zeroinitializer)
 ; CHECK-NEXT:    ret <4 x i32> [[B]]
 ;

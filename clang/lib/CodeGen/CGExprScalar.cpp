@@ -1671,8 +1671,8 @@ Value *ScalarExprEmitter::EmitScalarConversion(Value *Src, QualType SrcType,
   QualType NoncanonicalSrcType = SrcType;
   QualType NoncanonicalDstType = DstType;
 
-  SrcType = CGF.getContext().getCanonicalType(SrcType);
-  DstType = CGF.getContext().getCanonicalType(DstType);
+  SrcType = SrcType->getCanonicalTypeUnqualified();
+  DstType = DstType->getCanonicalTypeUnqualified();
   if (SrcType == DstType) return Src;
 
   if (DstType->isVoidType()) return nullptr;

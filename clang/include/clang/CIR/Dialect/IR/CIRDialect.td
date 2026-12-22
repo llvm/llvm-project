@@ -65,6 +65,10 @@ defset list<CIR_NamedAttr> CIR_NamedAttrs = {
   def CIR_DontCallWarnAttrName : CIR_NamedAttr<"dontcall-warn">;
   def CIR_SrcLocAttrName : CIR_NamedAttr<"cir.srcloc">;
   def CIR_TypeMetadataAttrName : CIR_NamedAttr<"cir.type_metadata">;
+  def CIR_InternalTypeIdAttrName : CIR_NamedAttr<"cir.internal_type_id">;
+  def CIR_VCallVisibilityAttrName : CIR_NamedAttr<"cir.vcall_visibility">;
+  def CIR_VirtualFunctionElimAttrName
+      : CIR_NamedAttr<"cir.virtual_function_elim">;
   def CIR_NoUnwindAttrName : CIR_NamedUnitAttr<"nounwind">;
   def CIR_WillReturnAttrName : CIR_NamedUnitAttr<"willreturn">;
   def CIR_ModuleLevelAsmAttrName : CIR_NamedAttr<"cir.module_asm">;
@@ -74,6 +78,8 @@ defset list<CIR_NamedAttr> CIR_NamedAttrs = {
   def CIR_GlobalDtorsAttrName : CIR_NamedAttr<"cir.global_dtors">;
   def CIR_OffloadContainerAttrName : CIR_NamedUnitAttr<"cir.offload.container">;
   def CIR_OffloadKindAttrName : CIR_NamedAttr<"cir.offload.kind">;
+  def CIR_OffloadSourceNameAttrName
+      : CIR_NamedAttr<"cir.offload.source_name">;
   def CIR_OperandSegmentSizesAttrName : CIR_NamedAttr<"operandSegmentSizes">;
   def CIR_NoCallerSavedRegsAttrName
       : CIR_NamedUnitAttr<"no_caller_saved_registers">;
@@ -170,6 +176,13 @@ defset list<CIR_NamedAttr> CIR_NamedAttrs = {
   def CIR_SDKVersionAttrName : CIR_NamedAttr<"cir.sdk_version">;
   // Hash of the -cuid compilation unit ID. Absent when no CUID was given.
   def CIR_CUIDHashAttrName : CIR_NamedAttr<"cir.cuid_hash">;
+  // #cir.code_model from -mcmodel. Absent when no (or an unrecognized) code
+  // model was given.
+  def CIR_CodeModelAttrName : CIR_NamedAttr<"cir.code_model">;
+  // -mlarge-data-threshold. Only present for x86-64 medium and large code
+  // models.
+  def CIR_LargeDataThresholdAttrName
+      : CIR_NamedAttr<"cir.large_data_threshold">;
   def CIR_TailCallKindAttrName : CIR_NamedAttr<"tail_call_kind">;
   def CIR_CatchCopyThunkAttrName
       : CIR_NamedUnitAttr<"cir.eh.catch_copy_thunk">;
