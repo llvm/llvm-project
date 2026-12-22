@@ -5148,6 +5148,10 @@ LegalizerHelper::lower(MachineInstr &MI, unsigned TypeIdx, LLT LowerHintTy) {
     return lowerBswap(MI);
   case G_BITREVERSE:
     return lowerBitreverse(MI);
+  case G_PEXT:
+    return lowerPEXT(MI);
+  case G_PDEP:
+    return lowerPDEP(MI);
   case G_READ_REGISTER:
   case G_WRITE_REGISTER:
     return lowerReadWriteRegister(MI);
@@ -10705,6 +10709,103 @@ LegalizerHelper::lowerBitreverse(MachineInstr &MI) {
     }
     MIRBuilder.buildCopy(Dst, Tmp);
   }
+
+  MI.eraseFromParent();
+  return Legalized;
+}
+
+// Parallel prefix XOR, equivalent to clmul(Src, ~0).
+static Register buildPrefixXor(MachineIRBuilder &B, LLT Ty, Register Src) {
+  for (unsigned Sh = 1; Sh < Ty.getScalarSizeInBits(); Sh *= 2)
+    Src = B.buildXor(Ty, Src, B.buildShl(Ty, Src, B.buildConstant(Ty, Sh)))
+              .getReg(0);
+  return Src;
+}
+
+LegalizerHelper::LegalizeResult LegalizerHelper::lowerPEXT(MachineInstr &MI) {
+  auto [Dst, Val, Msk] = MI.getFirst3Regs();
+  LLT Ty = MRI.getType(Dst);
+  unsigned BW = Ty.getScalarSizeInBits();
+
+  // Hacker's Delight 7-4: Compress, or Generalized Extract.
+  Register X = MIRBuilder.buildAnd(Ty, Val, Msk).getReg(0);
+  if (BW > 1) {
+    auto One = MIRBuilder.buildConstant(Ty, 1);
+    Register M = Msk;
+    Register Mk =
+        MIRBuilder.buildShl(Ty, MIRBuilder.buildNot(Ty, Msk), One).getReg(0);
+    // Repeatedly compute which bits would shift to the right by an odd amount,
+    // shift all such bits in parallel using a mask, and double the shift
+    // amount.
+    for (unsigned I = 1; I < BW; I *= 2) {
+      Register Mp = buildPrefixXor(MIRBuilder, Ty, Mk);
+      auto Mv = MIRBuilder.buildAnd(Ty, Mp, M);
+      auto ShiftI = MIRBuilder.buildConstant(Ty, I);
+      auto MvS = MIRBuilder.buildLShr(Ty, Mv, ShiftI);
+      M = MIRBuilder
+              .buildOr(Ty, MIRBuilder.buildXor(Ty, M, Mv), MvS,
+                       MachineInstr::Disjoint)
+              .getReg(0);
+      auto T = MIRBuilder.buildAnd(Ty, X, Mv);
+      auto TS = MIRBuilder.buildLShr(Ty, T, ShiftI);
+      X = MIRBuilder
+              .buildOr(Ty, MIRBuilder.buildXor(Ty, X, T), TS,
+                       MachineInstr::Disjoint)
+              .getReg(0);
+      if (I * 2 < BW)
+        Mk = MIRBuilder.buildAnd(Ty, Mk, MIRBuilder.buildNot(Ty, Mp)).getReg(0);
+    }
+  }
+  MIRBuilder.buildCopy(Dst, X);
+
+  MI.eraseFromParent();
+  return Legalized;
+}
+
+LegalizerHelper::LegalizeResult LegalizerHelper::lowerPDEP(MachineInstr &MI) {
+  auto [Dst, Val, Msk] = MI.getFirst3Regs();
+  LLT Ty = MRI.getType(Dst);
+  unsigned BW = Ty.getScalarSizeInBits();
+
+  // Hacker's Delight 7-5: Expand, or Generalized Insert.
+  unsigned LogBW = Log2_32_Ceil(BW);
+  SmallVector<Register, 8> MvArray(LogBW);
+  Register X = Val;
+  if (BW > 1) {
+    auto One = MIRBuilder.buildConstant(Ty, 1);
+    Register Mc = Msk;
+    Register Mk =
+        MIRBuilder.buildShl(Ty, MIRBuilder.buildNot(Ty, Msk), One).getReg(0);
+
+    // First pass: compute move masks for each power of two that a bit moves
+    // by.
+    for (unsigned S = 0; S < LogBW; ++S) {
+      Register Mp = buildPrefixXor(MIRBuilder, Ty, Mk);
+      MvArray[S] = MIRBuilder.buildAnd(Ty, Mp, Mc).getReg(0);
+      if (S + 1 < LogBW) {
+        auto McXorMv = MIRBuilder.buildXor(Ty, Mc, MvArray[S]);
+        auto MvShifted = MIRBuilder.buildLShr(
+            Ty, MvArray[S], MIRBuilder.buildConstant(Ty, 1u << S));
+        Mc = MIRBuilder.buildOr(Ty, McXorMv, MvShifted, MachineInstr::Disjoint)
+                 .getReg(0);
+        Mk = MIRBuilder.buildAnd(Ty, Mk, MIRBuilder.buildNot(Ty, Mp)).getReg(0);
+      }
+    }
+
+    // Second pass: move bits by 32, 16, 8, 4, 2, 1, using masks, in parallel.
+    // Each pass handles half the shift amount of the previous pass.
+    for (int S = (int)LogBW - 1; S >= 0; --S) {
+      auto T =
+          MIRBuilder.buildShl(Ty, X, MIRBuilder.buildConstant(Ty, 1u << S));
+      auto UnshiftedBits =
+          MIRBuilder.buildAnd(Ty, X, MIRBuilder.buildNot(Ty, MvArray[S]));
+      auto ShiftedBits = MIRBuilder.buildAnd(Ty, T, MvArray[S]);
+      X = MIRBuilder
+              .buildOr(Ty, UnshiftedBits, ShiftedBits, MachineInstr::Disjoint)
+              .getReg(0);
+    }
+  }
+  MIRBuilder.buildAnd(Dst, X, Msk);
 
   MI.eraseFromParent();
   return Legalized;
