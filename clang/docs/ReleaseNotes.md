@@ -564,6 +564,12 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   plugin named `<plugin>`, as `opt -plugin-arg=<plugin>,<arg>` does. It reaches
   plugins loaded with `-fpass-plugin=` and statically linked ones such as Polly.
 
+- Added `-f[no-]openmp-default-none`. When used with `-fopenmp`, Clang behaves
+  as if `default(none)` was specified on every OpenMP directive that allows the
+  `default` clause in the selected OpenMP version. This helps to find variables
+  that are unintentionally shared. An explicit `default` clause on a directive
+  overrides the option. The option is disabled by default.
+
 ### Deprecated Compiler Flags
 
 ### Modified Compiler Flags
