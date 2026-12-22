@@ -4846,19 +4846,40 @@ ASTReader::ReadModuleMapFileBlock(RecordData &Record, ModuleFile &F,
   unsigned Idx = 0;
   F.ModuleMapPath = ReadPath(F, Record, Idx);
 
+  // Check that the module isn't defined by another module file already. Do it
+  // here, without the lookup that the relocation checks below may skip, so
+  // that failing removes the module files loaded along with this one.
+  assert(!F.ModuleName.empty() &&
+         "MODULE_NAME should come before MODULE_MAP_FILE");
+  auto &Map = PP.getHeaderSearchInfo().getModuleMap();
+  if (!bool(PP.getPreprocessorOpts().DisablePCHOrModuleValidation &
+            DisableValidationForModuleKind::Module)) {
+    if (Module *M = Map.findModule(F.ModuleName)) {
+      if (const ModuleFileKey *Key = M->getASTFileKey()) {
+        assert(*Key != F.FileKey && "ModuleManager did not de-duplicate");
+        Diag(diag::err_module_file_conflict)
+            << F.ModuleName << *M->getASTFileName() << F.FileName;
+        OptionalFileEntryRef CurModMapFile = Map.getContainingModuleMapFile(M);
+        OptionalFileEntryRef ModMapFile =
+            FileMgr.getOptionalFileRef(F.ModuleMapPath);
+        if (CurModMapFile && ModMapFile && CurModMapFile != ModMapFile)
+          Diag(diag::note_module_file_conflict)
+              << CurModMapFile->getName() << ModMapFile->getName();
+        return Failure;
+      }
+    }
+  }
+
   // Try to resolve ModuleName in the current header search context and
   // verify that it is found in the same module map file as we saved. If the
   // top-level AST file is a main file, skip this check because there is no
   // usable header search context.
-  assert(!F.ModuleName.empty() &&
-         "MODULE_NAME should come before MODULE_MAP_FILE");
   auto [MaybeM, IgnoreError] =
       getModuleForRelocationChecks(F, /*DirectoryCheck=*/false);
   if (MaybeM.has_value()) {
     // An implicitly-loaded module file should have its module listed in some
     // module map file that we've already loaded.
     Module *M = MaybeM.value();
-    auto &Map = PP.getHeaderSearchInfo().getModuleMap();
     OptionalFileEntryRef ModMap =
         M ? Map.getModuleMapFileForUniquing(M) : std::nullopt;
     if (!IgnoreError && !ModMap) {
@@ -4867,24 +4888,17 @@ ASTReader::ReadModuleMapFileBlock(RecordData &Record, ModuleFile &F,
             << F.ModuleName << F.BaseDirectory << M->Directory->getName();
 
       if (!canRecoverFromOutOfDate(F.FileName, ClientLoadCapabilities)) {
-        if (auto ASTFileName = M ? M->getASTFileName() : nullptr) {
-          // This module was defined by an imported (explicit) module.
-          Diag(diag::err_module_file_conflict)
-              << F.ModuleName << F.FileName << *ASTFileName;
-          // TODO: Add a note with the module map paths if they differ.
-        } else {
-          // This module was built with a different module map.
-          Diag(diag::err_imported_module_not_found)
-              << F.ModuleName << F.FileName
-              << (ImportedBy ? ImportedBy->FileName.str() : "")
-              << F.ModuleMapPath << !ImportedBy;
-          // In case it was imported by a PCH, there's a chance the user is
-          // just missing to include the search path to the directory containing
-          // the modulemap.
-          if (ImportedBy && ImportedBy->Kind == MK_PCH)
-            Diag(diag::note_imported_by_pch_module_not_found)
-                << llvm::sys::path::parent_path(F.ModuleMapPath);
-        }
+        // This module was built with a different module map.
+        Diag(diag::err_imported_module_not_found)
+            << F.ModuleName << F.FileName
+            << (ImportedBy ? ImportedBy->FileName.str() : "") << F.ModuleMapPath
+            << !ImportedBy;
+        // In case it was imported by a PCH, there's a chance the user is
+        // just missing to include the search path to the directory containing
+        // the modulemap.
+        if (ImportedBy && ImportedBy->Kind == MK_PCH)
+          Diag(diag::note_imported_by_pch_module_not_found)
+              << llvm::sys::path::parent_path(F.ModuleMapPath);
       }
       return OutOfDate;
     }
