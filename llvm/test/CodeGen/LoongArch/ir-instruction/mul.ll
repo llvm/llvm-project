@@ -2202,3 +2202,217 @@ define i64 @mul_i64_65280_twice(i64 %a, i64 %b) {
   %e = xor i64 %c, %d
   ret i64 %e
 }
+
+define signext i32 @mulh_i32(i32 signext %a, i32 signext %b) {
+; LA32R-LABEL: mulh_i32:
+; LA32R:       # %bb.0:
+; LA32R-NEXT:    mulh.w $a0, $a0, $a1
+; LA32R-NEXT:    ret
+;
+; LA32S-LABEL: mulh_i32:
+; LA32S:       # %bb.0:
+; LA32S-NEXT:    mulh.w $a0, $a0, $a1
+; LA32S-NEXT:    ret
+;
+; LA64-LABEL: mulh_i32:
+; LA64:       # %bb.0:
+; LA64-NEXT:    mul.d $a0, $a0, $a1
+; LA64-NEXT:    srai.d $a0, $a0, 32
+; LA64-NEXT:    ret
+  %x = sext i32 %a to i64
+  %y = sext i32 %b to i64
+  %p = mul i64 %x, %y
+  %h = lshr i64 %p, 32
+  %r = trunc i64 %h to i32
+  ret i32 %r
+}
+
+define i64 @mulh_i32_high_sext(i32 %a, i32 %b) {
+; LA32R-LABEL: mulh_i32_high_sext:
+; LA32R:       # %bb.0:
+; LA32R-NEXT:    mulh.w $a0, $a0, $a1
+; LA32R-NEXT:    srai.w $a1, $a0, 31
+; LA32R-NEXT:    ret
+;
+; LA32S-LABEL: mulh_i32_high_sext:
+; LA32S:       # %bb.0:
+; LA32S-NEXT:    mulh.w $a0, $a0, $a1
+; LA32S-NEXT:    srai.w $a1, $a0, 31
+; LA32S-NEXT:    ret
+;
+; LA64-LABEL: mulh_i32_high_sext:
+; LA64:       # %bb.0:
+; LA64-NEXT:    mulw.d.w $a0, $a0, $a1
+; LA64-NEXT:    srai.d $a0, $a0, 32
+; LA64-NEXT:    ret
+  %x = sext i32 %a to i64
+  %y = sext i32 %b to i64
+  %p = mul i64 %x, %y
+  %h = ashr i64 %p, 32
+  ret i64 %h
+}
+
+define i64 @mulh_i32_shared(i32 signext %a, i32 signext %b, ptr %out) {
+; LA32R-LABEL: mulh_i32_shared:
+; LA32R:       # %bb.0:
+; LA32R-NEXT:    mul.w $a3, $a0, $a1
+; LA32R-NEXT:    mulh.w $a0, $a0, $a1
+; LA32R-NEXT:    st.w $a0, $a2, 4
+; LA32R-NEXT:    srai.w $a1, $a0, 31
+; LA32R-NEXT:    st.w $a3, $a2, 0
+; LA32R-NEXT:    ret
+;
+; LA32S-LABEL: mulh_i32_shared:
+; LA32S:       # %bb.0:
+; LA32S-NEXT:    mul.w $a3, $a0, $a1
+; LA32S-NEXT:    mulh.w $a0, $a0, $a1
+; LA32S-NEXT:    st.w $a0, $a2, 4
+; LA32S-NEXT:    srai.w $a1, $a0, 31
+; LA32S-NEXT:    st.w $a3, $a2, 0
+; LA32S-NEXT:    ret
+;
+; LA64-LABEL: mulh_i32_shared:
+; LA64:       # %bb.0:
+; LA64-NEXT:    mul.d $a1, $a0, $a1
+; LA64-NEXT:    srai.d $a0, $a1, 32
+; LA64-NEXT:    st.d $a1, $a2, 0
+; LA64-NEXT:    ret
+  %x = sext i32 %a to i64
+  %y = sext i32 %b to i64
+  %p = mul i64 %x, %y
+  store i64 %p, ptr %out
+  %h = ashr i64 %p, 32
+  ret i64 %h
+}
+
+define i64 @mulh_i32_mixed(i32 signext %a, i32 zeroext %b) {
+; LA32R-LABEL: mulh_i32_mixed:
+; LA32R:       # %bb.0:
+; LA32R-NEXT:    srai.w $a2, $a0, 31
+; LA32R-NEXT:    mulh.wu $a0, $a0, $a1
+; LA32R-NEXT:    mul.w $a1, $a2, $a1
+; LA32R-NEXT:    add.w $a0, $a0, $a1
+; LA32R-NEXT:    srai.w $a1, $a0, 31
+; LA32R-NEXT:    ret
+;
+; LA32S-LABEL: mulh_i32_mixed:
+; LA32S:       # %bb.0:
+; LA32S-NEXT:    srai.w $a2, $a0, 31
+; LA32S-NEXT:    mulh.wu $a0, $a0, $a1
+; LA32S-NEXT:    mul.w $a1, $a2, $a1
+; LA32S-NEXT:    add.w $a0, $a0, $a1
+; LA32S-NEXT:    srai.w $a1, $a0, 31
+; LA32S-NEXT:    ret
+;
+; LA64-LABEL: mulh_i32_mixed:
+; LA64:       # %bb.0:
+; LA64-NEXT:    mul.d $a0, $a0, $a1
+; LA64-NEXT:    srai.d $a0, $a0, 32
+; LA64-NEXT:    ret
+  %x = sext i32 %a to i64
+  %y = zext i32 %b to i64
+  %p = mul i64 %x, %y
+  %h = ashr i64 %p, 32
+  ret i64 %h
+}
+
+define i64 @mulh_i32_high_zext(i32 signext %a, i32 signext %b) {
+; LA32R-LABEL: mulh_i32_high_zext:
+; LA32R:       # %bb.0:
+; LA32R-NEXT:    mulh.w $a0, $a0, $a1
+; LA32R-NEXT:    move $a1, $zero
+; LA32R-NEXT:    ret
+;
+; LA32S-LABEL: mulh_i32_high_zext:
+; LA32S:       # %bb.0:
+; LA32S-NEXT:    mulh.w $a0, $a0, $a1
+; LA32S-NEXT:    move $a1, $zero
+; LA32S-NEXT:    ret
+;
+; LA64-LABEL: mulh_i32_high_zext:
+; LA64:       # %bb.0:
+; LA64-NEXT:    mul.d $a0, $a0, $a1
+; LA64-NEXT:    srli.d $a0, $a0, 32
+; LA64-NEXT:    ret
+  %x = sext i32 %a to i64
+  %y = sext i32 %b to i64
+  %p = mul i64 %x, %y
+  %h = lshr i64 %p, 32
+  ret i64 %h
+}
+
+; For 0xffffffff * 0xffffffff the high word is 0xfffffffe. MULH.WU
+; sign-extends that word, so a zero-extended i64 result needs care.
+define signext i32 @mulhu_i32(i32 signext %a, i32 signext %b) {
+; LA32R-LABEL: mulhu_i32:
+; LA32R:       # %bb.0:
+; LA32R-NEXT:    mulh.wu $a0, $a0, $a1
+; LA32R-NEXT:    ret
+;
+; LA32S-LABEL: mulhu_i32:
+; LA32S:       # %bb.0:
+; LA32S-NEXT:    mulh.wu $a0, $a0, $a1
+; LA32S-NEXT:    ret
+;
+; LA64-LABEL: mulhu_i32:
+; LA64:       # %bb.0:
+; LA64-NEXT:    mulw.d.wu $a0, $a0, $a1
+; LA64-NEXT:    srai.d $a0, $a0, 32
+; LA64-NEXT:    ret
+  %x = zext i32 %a to i64
+  %y = zext i32 %b to i64
+  %p = mul i64 %x, %y
+  %h = lshr i64 %p, 32
+  %r = trunc i64 %h to i32
+  ret i32 %r
+}
+
+define i64 @mulhu_i32_high_sext(i32 zeroext %a, i32 zeroext %b) {
+; LA32R-LABEL: mulhu_i32_high_sext:
+; LA32R:       # %bb.0:
+; LA32R-NEXT:    mulh.wu $a0, $a0, $a1
+; LA32R-NEXT:    srai.w $a1, $a0, 31
+; LA32R-NEXT:    ret
+;
+; LA32S-LABEL: mulhu_i32_high_sext:
+; LA32S:       # %bb.0:
+; LA32S-NEXT:    mulh.wu $a0, $a0, $a1
+; LA32S-NEXT:    srai.w $a1, $a0, 31
+; LA32S-NEXT:    ret
+;
+; LA64-LABEL: mulhu_i32_high_sext:
+; LA64:       # %bb.0:
+; LA64-NEXT:    mul.d $a0, $a0, $a1
+; LA64-NEXT:    srai.d $a0, $a0, 32
+; LA64-NEXT:    ret
+  %x = zext i32 %a to i64
+  %y = zext i32 %b to i64
+  %p = mul i64 %x, %y
+  %h = ashr i64 %p, 32
+  ret i64 %h
+}
+
+define i64 @mulhu_i32_high_zext(i32 %a, i32 %b) {
+; LA32R-LABEL: mulhu_i32_high_zext:
+; LA32R:       # %bb.0:
+; LA32R-NEXT:    mulh.wu $a0, $a0, $a1
+; LA32R-NEXT:    move $a1, $zero
+; LA32R-NEXT:    ret
+;
+; LA32S-LABEL: mulhu_i32_high_zext:
+; LA32S:       # %bb.0:
+; LA32S-NEXT:    mulh.wu $a0, $a0, $a1
+; LA32S-NEXT:    move $a1, $zero
+; LA32S-NEXT:    ret
+;
+; LA64-LABEL: mulhu_i32_high_zext:
+; LA64:       # %bb.0:
+; LA64-NEXT:    mulw.d.wu $a0, $a0, $a1
+; LA64-NEXT:    srli.d $a0, $a0, 32
+; LA64-NEXT:    ret
+  %x = zext i32 %a to i64
+  %y = zext i32 %b to i64
+  %p = mul i64 %x, %y
+  %h = lshr i64 %p, 32
+  ret i64 %h
+}
