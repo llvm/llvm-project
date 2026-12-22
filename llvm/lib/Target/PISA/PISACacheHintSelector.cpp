@@ -100,7 +100,8 @@ static bool selectCacheHints(MachineFunction &MF) {
         continue;
 
       unsigned int CacheHint = getLoadCacheHintsFromFlags(MMO->getFlags());
-      if (CacheHint != 1 && (MMO->isStore() || CacheHint != 15)) {
+      if (CacheHint != 0 && CacheHint != 1 &&
+          (MMO->isStore() || CacheHint != 15)) {
         MI.getOperand(CacheHintIdx).setImm(CacheHint);
         Changed = true;
       }

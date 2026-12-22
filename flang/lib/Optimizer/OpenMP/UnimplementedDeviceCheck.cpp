@@ -18,10 +18,8 @@
 
 using namespace mlir;
 
-namespace flangomp {
 #define GEN_PASS_DEF_UNIMPLEMENTEDDEVICECHECKPASS
 #include "flang/Optimizer/OpenMP/Passes.h.inc"
-} // namespace flangomp
 
 /// Check whether all uses of the given symbol inside of the module are only
 /// intended for the host.

@@ -20,10 +20,8 @@
 #include "mlir/Pass/Pass.h"
 #include "mlir/Transforms/CFGToSCF.h"
 
-namespace mlir {
 #define GEN_PASS_DEF_LIFTCONTROLFLOWTOSCFPASS
 #include "mlir/Conversion/Passes.h.inc"
-} // namespace mlir
 
 using namespace mlir;
 
