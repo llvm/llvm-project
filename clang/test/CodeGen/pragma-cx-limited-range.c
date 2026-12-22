@@ -260,10 +260,9 @@ _Complex float pragma_precise_on_mul(_Complex float a, _Complex float b) {
   // FAST-LABEL: @pragma_precise_on_mul(
   // FAST: fmul float
   // FAST-NEXT: fmul float
-  // FAST-NEXT: fmul float
-  // FAST-NEXT: fmul float
-  // FAST-NEXT: fsub float
-  // FAST-NEXT: fadd float
+  // FAST-NEXT: fneg float
+  // FAST-NEXT: call float @llvm.fmuladd.f32
+  // FAST-NEXT: call float @llvm.fmuladd.f32
 
   return a * b;
 }
