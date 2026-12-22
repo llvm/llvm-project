@@ -118,7 +118,7 @@ public:
   bool isControlEquivalentToEntry(const BasicBlock *BB) const {
     auto It = BlockIndices.find(BB);
     return It != BlockIndices.end() &&
-           (PostDom[0] & (uint64_t(1) << It->second)) != 0;
+           (ControlEquivBlocks & (uint64_t(1) << It->second)) != 0;
   }
 
   /// Returns true if \p BB is inside this region and not guaranteed to execute
@@ -162,18 +162,13 @@ private:
   static constexpr unsigned FalsePredIdx = 1;
 
   struct PredicateExpr {
+    // Ordered by split precedence: leaves <= Cond < LogicalAnd < LogicalOr.
     enum PredKind : uint8_t { True, False, Cond, LogicalAnd, LogicalOr };
     PredKind Kind = True;
     bool Inverted = false;
     Value *Condition = nullptr;
     unsigned LHS = 0;
     unsigned RHS = 0;
-
-    PredicateExpr(PredKind Kind = True, bool Inverted = false,
-                  Value *Condition = nullptr, unsigned LHS = 0,
-                  unsigned RHS = 0)
-        : Kind(Kind), Inverted(Inverted), Condition(Condition), LHS(LHS),
-          RHS(RHS) {}
 
     bool operator==(const PredicateExpr &Other) const {
       return Kind == Other.Kind && Inverted == Other.Inverted &&
@@ -195,15 +190,15 @@ private:
   bool isComplementPred(unsigned LHS, unsigned RHS) const;
   unsigned makeLogicalOp(PredicateExpr::PredKind Kind, unsigned LHS,
                          unsigned RHS);
-  unsigned getEdgeMask(unsigned SrcIdx, unsigned DstIdx);
   std::optional<SESELaneMaskExpr> buildLaneMask(ArrayRef<unsigned> LanePreds,
                                                 LLVMContext &Ctx) const;
 
   SmallVector<BasicBlock *> Blocks;
   SmallDenseMap<const BasicBlock *, unsigned, 16> BlockIndices;
   SmallVector<uint64_t> ReachableFrom;
-  SmallVector<uint64_t> PostDom;
+  uint64_t ControlEquivBlocks = 0;
   uint64_t BlockHasBarrier = 0;
+  uint64_t ReachableFromBarrier = 0;
   SmallVector<PredicateExpr> Predicates;
   SmallVector<unsigned> BlockMask;
   bool HasConditionalBlocks = false;

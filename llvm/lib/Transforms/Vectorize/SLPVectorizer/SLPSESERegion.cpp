@@ -9,7 +9,6 @@
 #include "SLPSESERegion.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/SmallPtrSet.h"
-#include "llvm/ADT/bit.h"
 #include "llvm/Analysis/LoopInfo.h"
 #include "llvm/Analysis/ValueTracking.h"
 #include "llvm/IR/CFG.h"
@@ -19,6 +18,8 @@
 #include "llvm/IR/IRBuilder.h"
 #include "llvm/IR/Instructions.h"
 #include "llvm/IR/IntrinsicInst.h"
+
+#include <algorithm>
 
 using namespace llvm;
 
@@ -31,6 +32,12 @@ static bool isExecutionBarrier(const Instruction *I) {
     return II->getIntrinsicID() == Intrinsic::stacksave ||
            II->getIntrinsicID() == Intrinsic::stackrestore;
   return false;
+}
+
+static bool hasExecutionBarrier(BasicBlock::const_iterator Begin,
+                                BasicBlock::const_iterator End) {
+  return any_of(make_range(Begin, End),
+                [](const Instruction &I) { return isExecutionBarrier(&I); });
 }
 
 InstructionCost
@@ -145,7 +152,7 @@ unsigned SLPSESERegion::internPredicate(PredicateExpr Expr) {
 unsigned SLPSESERegion::makeCond(Value *V, bool Inverted) {
   if (auto *CI = dyn_cast<ConstantInt>(V))
     return (CI->isOne() != Inverted) ? TruePredIdx : FalsePredIdx;
-  return internPredicate(PredicateExpr(PredicateExpr::Cond, Inverted, V));
+  return internPredicate({PredicateExpr::Cond, Inverted, V});
 }
 
 bool SLPSESERegion::isComplementPred(unsigned LHS, unsigned RHS) const {
@@ -169,46 +176,36 @@ unsigned SLPSESERegion::makeLogicalOp(PredicateExpr::PredKind Kind,
   if (isComplementPred(LHS, RHS))
     return Absorbing;
 
-  const PredicateExpr LP = Predicates[LHS];
-  const PredicateExpr RP = Predicates[RHS];
   if (IsOr) {
-    // Absorption: A || (!A && B) -> A || B.
-    if (RP.Kind == PredicateExpr::LogicalAnd) {
-      if (isComplementPred(LHS, RP.LHS))
-        return makeLogicalOp(Kind, LHS, RP.RHS);
-      if (isComplementPred(LHS, RP.RHS))
-        return makeLogicalOp(Kind, LHS, RP.LHS);
-    }
-    if (LP.Kind == PredicateExpr::LogicalAnd) {
-      // Keep the unconditional guard on the LHS so the conditional operand
-      // stays short-circuited against poison.
-      if (isComplementPred(RHS, LP.LHS))
-        return makeLogicalOp(Kind, RHS, LP.RHS);
-      if (isComplementPred(RHS, LP.RHS))
-        return makeLogicalOp(Kind, RHS, LP.LHS);
-    }
+    // Absorption: A || (!A && B) -> A || B, keeping the unconditional guard on
+    // the LHS so the conditional operand stays short-circuited against poison.
+    auto TryAbsorb = [&](unsigned Guard,
+                         unsigned AndIdx) -> std::optional<unsigned> {
+      const PredicateExpr And = Predicates[AndIdx];
+      if (And.Kind != PredicateExpr::LogicalAnd)
+        return std::nullopt;
+      if (isComplementPred(Guard, And.LHS))
+        return makeLogicalOp(Kind, Guard, And.RHS);
+      if (isComplementPred(Guard, And.RHS))
+        return makeLogicalOp(Kind, Guard, And.LHS);
+      return std::nullopt;
+    };
+    if (std::optional<unsigned> Res = TryAbsorb(LHS, RHS))
+      return *Res;
+    if (std::optional<unsigned> Res = TryAbsorb(RHS, LHS))
+      return *Res;
   }
-  return internPredicate(PredicateExpr(Kind, false, nullptr, LHS, RHS));
-}
-
-unsigned SLPSESERegion::getEdgeMask(unsigned SrcIdx, unsigned DstIdx) {
-  unsigned PredMask = BlockMask[SrcIdx];
-  if (PredMask == FalsePredIdx)
-    return FalsePredIdx;
-  BasicBlock *Src = Blocks[SrcIdx];
-  if (auto *BI = dyn_cast<CondBrInst>(Src->getTerminator());
-      BI && BI->getSuccessor(0) != BI->getSuccessor(1)) {
-    bool Inverted = BI->getSuccessor(0) != Blocks[DstIdx];
-    return makeLogicalOp(PredicateExpr::LogicalAnd, PredMask,
-                         makeCond(BI->getCondition(), Inverted));
-  }
-  return PredMask;
+  return internPredicate({Kind, false, nullptr, LHS, RHS});
 }
 
 std::unique_ptr<SLPSESERegion>
 SLPSESERegion::build(ArrayRef<Value *> Roots, const DominatorTree &DT,
                      const LoopInfo &LI,
                      function_ref<bool(const BasicBlock *)> IsExcludedBlock) {
+  auto IsInvalidBlock = [&](const BasicBlock *BB) {
+    return BB->isEHPad() || (IsExcludedBlock && IsExcludedBlock(BB));
+  };
+
   SmallPtrSet<BasicBlock *, 8> TargetSet;
   const Loop *L = nullptr;
   BasicBlock *Entry = nullptr;
@@ -216,8 +213,7 @@ SLPSESERegion::build(ArrayRef<Value *> Roots, const DominatorTree &DT,
     BasicBlock *BB = I->getParent();
     if (!TargetSet.insert(BB).second)
       continue;
-    if (BB->isEHPad() || (IsExcludedBlock && IsExcludedBlock(BB)) ||
-        !DT.isReachableFromEntry(BB))
+    if (IsInvalidBlock(BB) || !DT.isReachableFromEntry(BB))
       return nullptr;
     const Loop *BBLoop = LI.getLoopFor(BB);
     if (!Entry) {
@@ -227,12 +223,11 @@ SLPSESERegion::build(ArrayRef<Value *> Roots, const DominatorTree &DT,
       if (BBLoop != L)
         return nullptr;
       Entry = DT.findNearestCommonDominator(Entry, BB);
-      if (!Entry)
-        return nullptr;
+      assert(Entry && "Expected common dominator for reachable blocks.");
     }
   }
-  if (TargetSet.size() <= 1 || Entry->isEHPad() ||
-      (IsExcludedBlock && IsExcludedBlock(Entry)) || LI.getLoopFor(Entry) != L)
+  if (TargetSet.size() <= 1 || IsInvalidBlock(Entry) ||
+      LI.getLoopFor(Entry) != L)
     return nullptr;
 
   // Collect the minimal closed acyclic block set from Entry to Exit.
@@ -240,7 +235,6 @@ SLPSESERegion::build(ArrayRef<Value *> Roots, const DominatorTree &DT,
   SmallDenseMap<const BasicBlock *, unsigned, 16> BlockIndices;
   SmallDenseMap<BasicBlock *, unsigned, 8> PendingPreds;
   SmallVector<BasicBlock *> Ready = {Entry};
-  unsigned UnvisitedTargets = TargetSet.size();
   BasicBlock *Exit = nullptr;
 
   while (!Ready.empty()) {
@@ -250,10 +244,9 @@ SLPSESERegion::build(ArrayRef<Value *> Roots, const DominatorTree &DT,
       return nullptr;
     Blocks.push_back(BB);
     BlockIndices[BB] = Idx;
-    if (TargetSet.contains(BB))
-      --UnvisitedTargets;
+    TargetSet.erase(BB);
 
-    if (UnvisitedTargets == 0 && Ready.empty() && PendingPreds.empty()) {
+    if (TargetSet.empty() && Ready.empty() && PendingPreds.empty()) {
       Exit = BB;
       break;
     }
@@ -262,13 +255,13 @@ SLPSESERegion::build(ArrayRef<Value *> Roots, const DominatorTree &DT,
     if (!isa<UncondBrInst, CondBrInst>(Term))
       return nullptr;
     for (BasicBlock *Succ : successors(Term)) {
-      if (Succ == Entry || Succ->isEHPad() || BlockIndices.contains(Succ) ||
-          (IsExcludedBlock && IsExcludedBlock(Succ)) ||
-          LI.getLoopFor(Succ) != L || !DT.dominates(Entry, Succ))
-        return nullptr;
       auto [It, Inserted] = PendingPreds.try_emplace(Succ, 0);
-      if (Inserted)
+      if (Inserted) {
+        if (BlockIndices.contains(Succ) || IsInvalidBlock(Succ) ||
+            LI.getLoopFor(Succ) != L || !DT.dominates(Entry, Succ))
+          return nullptr;
         It->second = pred_size(Succ);
+      }
       if (--It->second == 0) {
         PendingPreds.erase(It);
         Ready.push_back(Succ);
@@ -286,47 +279,63 @@ SLPSESERegion::build(ArrayRef<Value *> Roots, const DominatorTree &DT,
 
   const unsigned NumBlocks = R->Blocks.size();
   R->ReachableFrom.assign(NumBlocks, 0);
-  R->PostDom.assign(NumBlocks, 0);
+  SmallVector<uint64_t> PostDom(NumBlocks, 0);
   const uint64_t ExitBit = uint64_t(1) << (NumBlocks - 1);
   R->ReachableFrom[NumBlocks - 1] = ExitBit;
-  R->PostDom[NumBlocks - 1] = ExitBit;
+  PostDom[NumBlocks - 1] = ExitBit;
   for (unsigned I = NumBlocks - 1; I-- > 0;) {
     uint64_t Bit = uint64_t(1) << I;
     uint64_t Reach = Bit;
     uint64_t PDom = ~uint64_t(0);
     for (BasicBlock *Succ : successors(R->Blocks[I]->getTerminator())) {
-      unsigned SuccIdx = R->BlockIndices[Succ];
+      unsigned SuccIdx = R->getBlockIndex(Succ);
       Reach |= R->ReachableFrom[SuccIdx];
-      PDom &= R->PostDom[SuccIdx];
+      PDom &= PostDom[SuccIdx];
     }
     R->ReachableFrom[I] = Reach;
-    R->PostDom[I] = Bit | PDom;
+    PostDom[I] = Bit | PDom;
   }
+  R->ControlEquivBlocks = PostDom[0];
 
-  R->Predicates.emplace_back(PredicateExpr::True);
-  R->Predicates.emplace_back(PredicateExpr::False);
-  R->BlockMask.assign(NumBlocks, TruePredIdx);
-  for (unsigned I : seq<unsigned>(1, NumBlocks)) {
+  R->Predicates.push_back({PredicateExpr::True});
+  R->Predicates.push_back({PredicateExpr::False});
+  R->BlockMask.assign(NumBlocks, FalsePredIdx);
+  R->BlockMask[0] = TruePredIdx;
+  auto PushEdge = [&](BasicBlock *Succ, unsigned EdgeMask) {
+    unsigned &DstMask = R->BlockMask[R->getBlockIndex(Succ)];
+    DstMask = R->makeLogicalOp(PredicateExpr::LogicalOr, DstMask, EdgeMask);
+  };
+  for (unsigned I : seq<unsigned>(0, NumBlocks)) {
     BasicBlock *BB = R->Blocks[I];
-    unsigned IDomIdx = R->getBlockIndex(DT.getNode(BB)->getIDom()->getBlock());
-    if ((R->PostDom[IDomIdx] & (uint64_t(1) << I)) != 0) {
-      R->BlockMask[I] = R->BlockMask[IDomIdx];
-    } else {
-      SmallPtrSet<BasicBlock *, 4> SeenPreds;
-      unsigned Mask = FalsePredIdx;
-      for (BasicBlock *Pred : predecessors(BB))
-        if (SeenPreds.insert(Pred).second)
-          Mask = R->makeLogicalOp(PredicateExpr::LogicalOr, Mask,
-                                  R->getEdgeMask(R->BlockIndices[Pred], I));
-      R->BlockMask[I] = Mask;
+    if (I > 0) {
+      uint64_t Bit = uint64_t(1) << I;
+      unsigned IDomIdx =
+          R->getBlockIndex(DT.getNode(BB)->getIDom()->getBlock());
+      if ((PostDom[IDomIdx] & Bit) != 0)
+        R->BlockMask[I] = R->BlockMask[IDomIdx];
+      R->HasConditionalBlocks |= R->BlockMask[I] != TruePredIdx;
+      if (hasExecutionBarrier(BB->begin(),
+                              BB->getTerminator()->getIterator())) {
+        R->BlockHasBarrier |= Bit;
+        R->ReachableFromBarrier |= R->ReachableFrom[I] & ~Bit;
+      }
     }
-    if (R->BlockMask[I] != TruePredIdx)
-      R->HasConditionalBlocks = true;
-
-    if (any_of(
-            make_range(BB->begin(), BB->getTerminator()->getIterator()),
-            [](const Instruction &Inst) { return isExecutionBarrier(&Inst); }))
-      R->BlockHasBarrier |= uint64_t(1) << I;
+    if (I + 1 == NumBlocks || R->BlockMask[I] == FalsePredIdx)
+      continue;
+    unsigned Mask = R->BlockMask[I];
+    Instruction *Term = BB->getTerminator();
+    if (auto *BI = dyn_cast<CondBrInst>(Term);
+        BI && BI->getSuccessor(0) != BI->getSuccessor(1)) {
+      Value *Cond = BI->getCondition();
+      PushEdge(BI->getSuccessor(0),
+               R->makeLogicalOp(PredicateExpr::LogicalAnd, Mask,
+                                R->makeCond(Cond, /*Inverted=*/false)));
+      PushEdge(BI->getSuccessor(1),
+               R->makeLogicalOp(PredicateExpr::LogicalAnd, Mask,
+                                R->makeCond(Cond, /*Inverted=*/true)));
+    } else {
+      PushEdge(Term->getSuccessor(0), Mask);
+    }
   }
 
   return R;
@@ -345,9 +354,11 @@ bool SLPSESERegion::containsNonEntryInsts(ArrayRef<Value *> VL) const {
   bool HasNonEntry = false;
   for (const Instruction *I : make_isa_range<Instruction>(VL)) {
     const BasicBlock *BB = I->getParent();
+    if (BB == Entry)
+      continue;
     if (!contains(BB))
       return false;
-    HasNonEntry |= BB != Entry;
+    HasNonEntry = true;
   }
   return HasNonEntry;
 }
@@ -376,11 +387,8 @@ bool SLPSESERegion::canExecuteBetween(const Instruction *InsertPt,
       return Inst->comesBefore(Other) && Other->comesBefore(InsertPt);
     return !Other->comesBefore(InsertPt) && Other->comesBefore(Inst);
   }
-  if (OtherBB == Entry)
-    return !Other->comesBefore(InsertPt);
-  if (OtherBB == InstBB)
-    return Other->comesBefore(Inst);
-  return canReach(OtherBB, InstBB);
+  return OtherBB == Entry ? !Other->comesBefore(InsertPt)
+                          : canExecuteBefore(Other, Inst);
 }
 
 bool SLPSESERegion::hasExecutionBarrierBetween(const Instruction *InsertPt,
@@ -395,27 +403,16 @@ bool SLPSESERegion::hasExecutionBarrierBetween(const Instruction *InsertPt,
     bool InstBeforePt = Inst->comesBefore(InsertPt);
     const Instruction *From = InstBeforePt ? Inst->getNextNode() : InsertPt;
     const Instruction *To = InstBeforePt ? InsertPt : Inst;
-    return any_of(
-        make_range(From->getIterator(), To->getIterator()),
-        [](const Instruction &Cur) { return isExecutionBarrier(&Cur); });
+    return hasExecutionBarrier(From->getIterator(), To->getIterator());
   }
-  if (any_of(make_range(InsertPt->getIterator(),
-                        Entry->getTerminator()->getIterator()),
-             [](const Instruction &Cur) { return isExecutionBarrier(&Cur); }))
+  uint64_t TargetBit = uint64_t(1) << getBlockIndex(TargetBB);
+  if ((ReachableFromBarrier & TargetBit) != 0)
     return true;
-  unsigned TargetIdx = getBlockIndex(TargetBB);
-  uint64_t TargetBit = uint64_t(1) << TargetIdx;
-  for (uint64_t BarrierBlocks = BlockHasBarrier & ~TargetBit; BarrierBlocks;
-       BarrierBlocks &= BarrierBlocks - 1) {
-    unsigned BlockIdx = llvm::countr_zero(BarrierBlocks);
-    if ((ReachableFrom[BlockIdx] & TargetBit) != 0)
-      return true;
-  }
-  if ((BlockHasBarrier & TargetBit) != 0)
-    return any_of(
-        make_range(TargetBB->begin(), Inst->getIterator()),
-        [](const Instruction &Cur) { return isExecutionBarrier(&Cur); });
-  return false;
+  if (hasExecutionBarrier(InsertPt->getIterator(),
+                          Entry->getTerminator()->getIterator()))
+    return true;
+  return (BlockHasBarrier & TargetBit) != 0 &&
+         hasExecutionBarrier(TargetBB->begin(), Inst->getIterator());
 }
 
 std::optional<SESELaneMaskExpr>
@@ -432,49 +429,39 @@ SLPSESERegion::buildLaneMask(ArrayRef<unsigned> LanePreds,
 
   auto BuildRec = [&](auto &Self, ArrayRef<unsigned> Preds,
                       unsigned Depth) -> std::optional<unsigned> {
-    if (Depth > MaxMaskDepth)
-      return std::nullopt;
-    std::optional<PredicateExpr::PredKind> SplitKind;
-    for (unsigned P : Preds) {
-      if (Predicates[P].Kind == PredicateExpr::LogicalOr) {
-        SplitKind = PredicateExpr::LogicalOr;
-        break;
-      }
-      if (Predicates[P].Kind == PredicateExpr::LogicalAnd)
-        SplitKind = PredicateExpr::LogicalAnd;
-    }
+    PredicateExpr::PredKind SplitKind = PredicateExpr::Cond;
+    for (unsigned P : Preds)
+      SplitKind = std::max(SplitKind, Predicates[P].Kind);
 
-    if (!SplitKind) {
+    if (SplitKind == PredicateExpr::Cond) {
       unsigned LeafIdx = Expr.LeafValues.size();
-      SmallVector<Value *> LeafVL(VF);
+      SmallVector<Value *> &LeafVL = Expr.LeafValues.emplace_back(VF);
       APInt InvertBits = APInt::getZero(VF);
       for (auto [I, P] : enumerate(Preds)) {
         const PredicateExpr &PE = Predicates[P];
-        if (PE.Kind == PredicateExpr::True) {
-          LeafVL[I] = TrueVal;
-        } else if (PE.Kind == PredicateExpr::False) {
-          LeafVL[I] = FalseVal;
-        } else {
-          assert(PE.Kind == PredicateExpr::Cond && "Expected Cond leaf.");
+        if (PE.Kind == PredicateExpr::Cond) {
           LeafVL[I] = PE.Condition;
           if (PE.Inverted)
             InvertBits.setBit(I);
+        } else {
+          LeafVL[I] = PE.Kind == PredicateExpr::True ? TrueVal : FalseVal;
         }
       }
-      Expr.LeafValues.push_back(std::move(LeafVL));
-      unsigned NodeIdx = Expr.Nodes.size();
       Expr.Nodes.push_back(
-          {SESELaneMaskExpr::Node::Leaf, LeafIdx, InvertBits, 0, 0});
-      return NodeIdx;
+          {SESELaneMaskExpr::Node::Leaf, LeafIdx, std::move(InvertBits), 0, 0});
+      return Expr.Nodes.size() - 1;
     }
 
-    const bool IsOr = *SplitKind == PredicateExpr::LogicalOr;
+    if (Depth == MaxMaskDepth)
+      return std::nullopt;
+
+    const bool IsOr = SplitKind == PredicateExpr::LogicalOr;
     const unsigned IdentityPred = IsOr ? FalsePredIdx : TruePredIdx;
     SmallVector<unsigned> LeftPreds(VF);
     SmallVector<unsigned> RightPreds(VF);
     for (auto [I, P] : enumerate(Preds)) {
       const PredicateExpr &PE = Predicates[P];
-      if (PE.Kind == *SplitKind) {
+      if (PE.Kind == SplitKind) {
         LeftPreds[I] = PE.LHS;
         RightPreds[I] = PE.RHS;
       } else {
@@ -489,11 +476,10 @@ SLPSESERegion::buildLaneMask(ArrayRef<unsigned> LanePreds,
     std::optional<unsigned> RHSIdx = Self(Self, RightPreds, Depth + 1);
     if (!RHSIdx)
       return std::nullopt;
-    unsigned NodeIdx = Expr.Nodes.size();
     Expr.Nodes.push_back({IsOr ? SESELaneMaskExpr::Node::LogicalOr
                                : SESELaneMaskExpr::Node::LogicalAnd,
                           0, APInt(), *LHSIdx, *RHSIdx});
-    return NodeIdx;
+    return Expr.Nodes.size() - 1;
   };
 
   if (!BuildRec(BuildRec, LanePreds, /*Depth=*/0))

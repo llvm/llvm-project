@@ -17,6 +17,7 @@
 #include "llvm/IR/Module.h"
 #include "llvm/IR/Verifier.h"
 #include "llvm/Support/SourceMgr.h"
+#include "llvm/Support/raw_ostream.h"
 #include "gtest/gtest.h"
 
 using namespace llvm;
@@ -272,6 +273,35 @@ exit:
   ASSERT_EQ(Mask->getNumLeaves(), 1u);
   EXPECT_EQ(Mask->LeafValues[0][0], ConstantInt::getTrue(Ctx));
   EXPECT_EQ(Mask->LeafValues[0][1], ConstantInt::getFalse(Ctx));
+  // Duplicate edges from one predecessor alongside another predecessor still
+  // deduplicate cleanly.
+  Function *F2 = parseFunction(R"(
+define void @f(i1 %a, i1 %b, i1 %c) {
+entry:
+  br i1 %a, label %dup, label %alt
+dup:
+  br i1 %b, label %join, label %join
+alt:
+  br i1 %c, label %join, label %skip
+join:
+  %j = add i32 1, 2
+  br label %exit
+skip:
+  %s = add i32 3, 4
+  br label %exit
+exit:
+  ret void
+}
+)");
+  Instruction *J = getInst(F2, "j");
+  Instruction *S = getInst(F2, "s");
+  auto R2 = SLPSESERegion::build({J, S}, *DT, *LI);
+  ASSERT_NE(R2, nullptr);
+  // join executes on (a || (!a && c)) -> (a || c), with dup deduplicated.
+  std::optional<SESELaneMaskExpr> JoinMask =
+      R2->buildBlockLaneMask({J, S}, Ctx);
+  ASSERT_TRUE(JoinMask.has_value());
+  EXPECT_EQ(JoinMask->Nodes.back().Kind, SESELaneMaskExpr::Node::LogicalOr);
 }
 
 TEST_F(SLPSESERegionTest, OrderingAndExecutionBarriers) {
@@ -289,6 +319,9 @@ left:
   %l_before = add i32 4, 5
   call void @may_exit()
   %l0 = add i32 5, 6
+  br label %left_cont
+left_cont:
+  %lc = add i32 6, 7
   br label %exit
 right:
   %r0 = add i32 7, 8
@@ -303,6 +336,7 @@ exit:
   Instruction *E1 = getInst(F, "e1");
   Instruction *LBefore = getInst(F, "l_before");
   Instruction *L0 = getInst(F, "l0");
+  Instruction *LC = getInst(F, "lc");
   Instruction *R0 = getInst(F, "r0");
   Instruction *X0 = getInst(F, "x0");
 
@@ -329,13 +363,15 @@ exit:
   EXPECT_FALSE(R->canExecuteBetween(EntryTerm, R0, L0));
 
   // stacksave in entry blocks hoisting/sinking across it; may_exit in left
-  // blocks instructions after it and in exit, not before it or in right.
+  // blocks instructions after it and in transitive successors, not before it
+  // or in right.
   EXPECT_TRUE(R->hasExecutionBarrierBetween(E0, E1));
   EXPECT_TRUE(R->hasExecutionBarrierBetween(E1, E0));
   EXPECT_TRUE(R->hasExecutionBarrierBetween(E0, R0));
   EXPECT_FALSE(R->hasExecutionBarrierBetween(E1, R0));
   EXPECT_FALSE(R->hasExecutionBarrierBetween(EntryTerm, LBefore));
   EXPECT_TRUE(R->hasExecutionBarrierBetween(EntryTerm, L0));
+  EXPECT_TRUE(R->hasExecutionBarrierBetween(EntryTerm, LC));
   EXPECT_FALSE(R->hasExecutionBarrierBetween(EntryTerm, R0));
   EXPECT_TRUE(R->hasExecutionBarrierBetween(EntryTerm, X0));
 }
@@ -475,12 +511,12 @@ exit:
 
   // Region exceeding the 64-block limit.
   {
-    std::string IR =
-        "define void @f() {\nb0:\n  %a = add i32 1, 2\n  br label %b1\n";
+    std::string IR;
+    raw_string_ostream OS(IR);
+    OS << "define void @f() {\nb0:\n  %a = add i32 1, 2\n  br label %b1\n";
     for (unsigned I = 1; I < 64; ++I)
-      IR += "b" + std::to_string(I) + ":\n  br label %b" +
-            std::to_string(I + 1) + "\n";
-    IR += "b64:\n  %b = add i32 3, 4\n  ret void\n}\n";
+      OS << "b" << I << ":\n  br label %b" << (I + 1) << "\n";
+    OS << "b64:\n  %b = add i32 3, 4\n  ret void\n}\n";
     Function *F = parseFunction(IR);
     EXPECT_EQ(
         SLPSESERegion::build({getInst(F, "a"), getInst(F, "b")}, *DT, *LI),
