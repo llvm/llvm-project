@@ -186,15 +186,6 @@ public:
     return InSeq.available(Reg);
   }
 
-  /// The number of instructions that would be saved by outlining every
-  /// candidate of this type.
-  ///
-  /// This is a fixed value which is not updated during the candidate pruning
-  /// process. It is only used for deciding which candidate to keep if two
-  /// candidates overlap. The true benefit is stored in the OutlinedFunction
-  /// for some given candidate.
-  unsigned Benefit = 0;
-
   Candidate(unsigned StartIdx, unsigned Len,
             MachineBasicBlock::iterator &FirstInst,
             MachineBasicBlock::iterator &LastInst, MachineBasicBlock *MBB,
@@ -261,13 +252,11 @@ public:
   /// Return the number of instructions in this sequence.
   unsigned getNumInstrs() const { return Candidates[0].getLength(); }
 
-  OutlinedFunction(std::vector<Candidate> &Candidates, unsigned SequenceSize,
-                   unsigned FrameOverhead, unsigned FrameConstructionID)
+  OutlinedFunction(const std::vector<Candidate> &Candidates,
+                   unsigned SequenceSize, unsigned FrameOverhead,
+                   unsigned FrameConstructionID)
       : Candidates(Candidates), SequenceSize(SequenceSize),
         FrameOverhead(FrameOverhead), FrameConstructionID(FrameConstructionID) {
-    const unsigned B = getBenefit();
-    for (Candidate &C : Candidates)
-      C.Benefit = B;
   }
 
   OutlinedFunction() = delete;
