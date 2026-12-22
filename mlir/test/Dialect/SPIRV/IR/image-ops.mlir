@@ -650,3 +650,148 @@ func.func @sampled_image_sampled_operand(%arg0 : !spirv.image<f32, Dim2D, NoDept
   %0 = spirv.SampledImage %arg0, %arg1 : !spirv.image<f32, Dim2D, NoDepth, NonArrayed, SingleSampled, NoSampler, Unknown>, !spirv.sampler -> !spirv.sampled_image<!spirv.image<f32, Dim2D, NoDepth, NonArrayed, SingleSampled, NoSampler, Unknown>>
   spirv.Return
 }
+
+// -----
+
+!img = !spirv.image<f32, Dim2D, NoDepth, NonArrayed, MultiSampled, NeedSampler, Unknown>
+
+func.func @fetch_sample(%img : !img, %xy : vector<2xi32>, %sample : i32) {
+  // CHECK: spirv.ImageFetch %arg0, %arg1 ["Sample"], %arg2
+  %0 = spirv.ImageFetch %img, %xy ["Sample"], %sample : !img, vector<2xi32>, i32 -> vector<4xf32>
+  return
+}
+
+// -----
+
+!img = !spirv.image<f32, Dim2D, NoDepth, NonArrayed, MultiSampled, NeedSampler, Unknown>
+
+func.func @fetch_missing_sample(%img : !img, %xy : vector<2xi32>) {
+  // expected-error @+1 {{multisampled images require the Sample operand}}
+  %0 = spirv.ImageFetch %img, %xy : !img, vector<2xi32> -> vector<4xf32>
+  return
+}
+
+// -----
+
+!img = !spirv.image<f32, Dim2D, NoDepth, NonArrayed, MultiSampled, NeedSampler, Unknown>
+
+func.func @fetch_missing_sample_index(%img : !img, %xy : vector<2xi32>) {
+  // expected-error @+1 {{Sample operand requires 1 argument}}
+  %0 = spirv.ImageFetch %img, %xy ["Sample"] : !img, vector<2xi32> -> vector<4xf32>
+  return
+}
+
+// -----
+
+!img = !spirv.image<f32, Dim2D, NoDepth, NonArrayed, MultiSampled, NeedSampler, Unknown>
+
+func.func @fetch_invalid_sample(%img : !img, %xy : vector<2xi32>, %sample : f32) {
+  // expected-error @+1 {{Sample must be a 32-bit integer scalar}}
+  %0 = spirv.ImageFetch %img, %xy ["Sample"], %sample : !img, vector<2xi32>, f32 -> vector<4xf32>
+  return
+}
+
+// -----
+
+!img = !spirv.image<f32, Dim2D, NoDepth, NonArrayed, SingleSampled, NeedSampler, Unknown>
+
+func.func @fetch_single_sampled(%img : !img, %xy : vector<2xi32>, %sample : i32) {
+  // expected-error @+1 {{Sample requires a multisampled image}}
+  %0 = spirv.ImageFetch %img, %xy ["Sample"], %sample : !img, vector<2xi32>, i32 -> vector<4xf32>
+  return
+}
+
+// -----
+
+!img = !spirv.sampled_image<!spirv.image<f32, Dim2D, NoDepth, Arrayed, SingleSampled, NeedSampler, Unknown>>
+
+func.func @sample_lod_offset(%img : !img, %uv : vector<3xf32>, %lod : f32) {
+  %offset = spirv.Constant dense<[1, -1]> : vector<2xi32>
+  // CHECK: spirv.ImageSampleExplicitLod %arg0, %arg1 ["Lod|ConstOffset"], %arg2, %{{.*}}
+  %0 = spirv.ImageSampleExplicitLod %img, %uv ["Lod|ConstOffset"], %lod, %offset : !img, vector<3xf32>, f32, vector<2xi32> -> vector<4xf32>
+  return
+}
+
+// -----
+
+!img = !spirv.sampled_image<!spirv.image<f32, Dim2D, NoDepth, NonArrayed, SingleSampled, NeedSampler, Unknown>>
+
+func.func @missing_offset(%img : !img, %uv : vector<2xf32>, %lod : f32) {
+  // expected-error @+1 {{ConstOffset operand requires 1 argument}}
+  %0 = spirv.ImageSampleExplicitLod %img, %uv ["Lod|ConstOffset"], %lod : !img, vector<2xf32>, f32 -> vector<4xf32>
+  return
+}
+
+// -----
+
+!img = !spirv.sampled_image<!spirv.image<f32, Dim2D, NoDepth, NonArrayed, SingleSampled, NeedSampler, Unknown>>
+
+func.func @dynamic_offset(%img : !img, %uv : vector<2xf32>, %lod : f32, %offset : vector<2xi32>) {
+  // expected-error @+1 {{ConstOffset must be a constant instruction}}
+  %0 = spirv.ImageSampleExplicitLod %img, %uv ["Lod|ConstOffset"], %lod, %offset : !img, vector<2xf32>, f32, vector<2xi32> -> vector<4xf32>
+  return
+}
+
+// -----
+
+!img = !spirv.sampled_image<!spirv.image<f32, Dim2D, NoDepth, NonArrayed, SingleSampled, NeedSampler, Unknown>>
+
+func.func @gather(%img : !img, %uv : vector<2xf32>, %component : i32) {
+  %offset = spirv.Constant dense<[0, 1]> : vector<2xi32>
+  // CHECK: spirv.ImageGather %arg0, %arg1, %arg2 ["ConstOffset"], %{{.*}}
+  %0 = spirv.ImageGather %img, %uv, %component ["ConstOffset"], %offset : !img, vector<2xf32>, i32, vector<2xi32> -> vector<4xf32>
+  return
+}
+
+// -----
+
+!img = !spirv.sampled_image<!spirv.image<f32, Dim2D, NoDepth, NonArrayed, SingleSampled, NeedSampler, Unknown>>
+
+func.func @gather_short_offset(%img : !img, %uv : vector<2xf32>, %component : i32) {
+  %offset = spirv.Constant 1 : i32
+  // expected-error @+1 {{ConstOffset must have one component per coordinate excluding the array layer}}
+  %0 = spirv.ImageGather %img, %uv, %component ["ConstOffset"], %offset : !img, vector<2xf32>, i32, i32 -> vector<4xf32>
+  return
+}
+
+// -----
+
+!img = !spirv.sampled_image<!spirv.image<f32, Cube, NoDepth, NonArrayed, SingleSampled, NeedSampler, Unknown>>
+
+func.func @gather_short_coordinate(%img : !img, %uv : vector<2xf32>, %component : i32) {
+  // expected-error @+1 {{expected at least 3 coordinate components}}
+  %0 = spirv.ImageGather %img, %uv, %component : !img, vector<2xf32>, i32 -> vector<4xf32>
+  return
+}
+
+// -----
+
+!img = !spirv.sampled_image<!spirv.image<f32, Dim2D, NoDepth, NonArrayed, SingleSampled, NeedSampler, Unknown>>
+
+func.func @gather_wrong_result(%img : !img, %uv : vector<2xf32>, %component : i32) {
+  // expected-error @+1 {{the result component type must match the image sampled type}}
+  %0 = spirv.ImageGather %img, %uv, %component : !img, vector<2xf32>, i32 -> vector<4xi32>
+  return
+}
+
+// -----
+
+!img = !spirv.image<f32, Dim2D, NoDepth, NonArrayed, MultiSampled, NoSampler, Rgba8>
+
+func.func @read_write_sample(%img : !img, %xy : vector<2xi32>, %sample : i32) {
+  // CHECK: %[[TEXEL:.*]] = spirv.ImageRead %arg0, %arg1 ["Sample"], %arg2
+  %texel = spirv.ImageRead %img, %xy ["Sample"], %sample : !img, vector<2xi32>, i32 -> vector<4xf32>
+  // CHECK: spirv.ImageWrite %arg0, %arg1, %[[TEXEL]] ["Sample"], %arg2
+  spirv.ImageWrite %img, %xy, %texel ["Sample"], %sample : !img, vector<2xi32>, vector<4xf32>, i32
+  return
+}
+
+// -----
+
+!img = !spirv.sampled_image<!spirv.image<f32, Dim2D, NoDepth, NonArrayed, SingleSampled, NeedSampler, Unknown>>
+
+func.func @gather_unsupported_offset(%img : !img, %uv : vector<2xf32>, %component : i32, %offset : vector<2xi32>) {
+  // expected-error @+1 {{unsupported image operands: Offset}}
+  %0 = spirv.ImageGather %img, %uv, %component ["Offset"], %offset : !img, vector<2xf32>, i32, vector<2xi32> -> vector<4xf32>
+  return
+}

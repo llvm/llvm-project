@@ -11,6 +11,8 @@
 //===----------------------------------------------------------------------===//
 
 #include "mlir/Dialect/SPIRV/IR/SPIRVOps.h"
+#include "mlir/IR/Matchers.h"
+#include "mlir/IR/TypeUtilities.h"
 
 using namespace mlir;
 
@@ -22,11 +24,32 @@ static bool isCoreFloat(Type type) {
   return isa<Float16Type, Float32Type, Float64Type>(type);
 }
 
+static int64_t getNumComponents(Type type) {
+  if (auto vector = dyn_cast<VectorType>(type))
+    return vector.getNumElements();
+  return 1;
+}
+
+static spirv::ImageType getImageType(Value image) {
+  Type type = image.getType();
+  if (auto sampledImage = dyn_cast<spirv::SampledImageType>(type))
+    type = sampledImage.getImageType();
+  return cast<spirv::ImageType>(type);
+}
+
 // TODO: In the future we should model image operands better, so we can move
 // some verification into ODS.
-static LogicalResult verifyImageOperands(Operation *imageOp,
+static LogicalResult verifyImageOperands(Operation *imageOp, Value image,
+                                         Value coordinate,
                                          spirv::ImageOperandsAttr attr,
                                          Operation::operand_range operands) {
+  spirv::ImageType imageType = getImageType(image);
+  bool hasSample = attr && spirv::bitEnumContainsAny(
+                               attr.getValue(), spirv::ImageOperands::Sample);
+  if (imageType.getSamplingInfo() == spirv::ImageSamplingInfo::MultiSampled &&
+      !hasSample)
+    return imageOp->emitError("multisampled images require the Sample operand");
+
   if (!attr) {
     if (operands.empty())
       return success();
@@ -57,11 +80,6 @@ static LogicalResult verifyImageOperands(Operation *imageOp,
     if (!isCoreFloat(operands[index].getType()))
       return imageOp->emitError("Bias must be a floating-point type scalar");
 
-    auto samplingOp = cast<spirv::SamplingOpInterface>(imageOp);
-    auto sampledImageType =
-        cast<spirv::SampledImageType>(samplingOp.getSampledImage().getType());
-    auto imageType = cast<spirv::ImageType>(sampledImageType.getImageType());
-
     if (!llvm::is_contained({spirv::Dim::Dim1D, spirv::Dim::Dim2D,
                              spirv::Dim::Dim3D, spirv::Dim::Cube},
                             imageType.getDim()))
@@ -85,24 +103,13 @@ static LogicalResult verifyImageOperands(Operation *imageOp,
     if (index + 1 > operands.size())
       return imageOp->emitError("Lod operand requires 1 argument");
 
-    spirv::ImageType imageType;
-
     if (isa<spirv::SamplingOpInterface>(imageOp)) {
       if (!isCoreFloat(operands[index].getType()))
         return imageOp->emitError("for sampling operations, Lod must be a "
                                   "floating-point type scalar");
-
-      auto samplingOp = cast<spirv::SamplingOpInterface>(imageOp);
-      auto sampledImageType =
-          cast<spirv::SampledImageType>(samplingOp.getSampledImage().getType());
-      imageType = cast<spirv::ImageType>(sampledImageType.getImageType());
-    } else {
-      if (!isa<mlir::IntegerType>(operands[index].getType()))
-        return imageOp->emitError(
-            "for fetch operations, Lod must be an integer type scalar");
-
-      auto fetchOp = cast<spirv::FetchOpInterface>(imageOp);
-      imageType = cast<spirv::ImageType>(fetchOp.getImage().getType());
+    } else if (!isa<IntegerType>(operands[index].getType())) {
+      return imageOp->emitError(
+          "for fetch operations, Lod must be an integer type scalar");
     }
 
     if (!llvm::is_contained({spirv::Dim::Dim1D, spirv::Dim::Dim2D,
@@ -119,6 +126,11 @@ static LogicalResult verifyImageOperands(Operation *imageOp,
     ++index;
   }
 
+  // Neither gradients nor offsets include the array layer.
+  int64_t numCoordComponents = getNumComponents(coordinate.getType());
+  if (imageType.getArrayedInfo() == spirv::ImageArrayedInfo::Arrayed)
+    --numCoordComponents;
+
   if (spirv::bitEnumContainsAny(attr.getValue(), spirv::ImageOperands::Grad)) {
     if (!isa<spirv::ExplicitLodOpInterface>(imageOp))
       return imageOp->emitError(
@@ -128,34 +140,15 @@ static LogicalResult verifyImageOperands(Operation *imageOp,
       return imageOp->emitError(
           "Grad operand requires 2 arguments (scalars or vectors)");
 
-    auto samplingOp = cast<spirv::SamplingOpInterface>(imageOp);
-    auto sampledImageType =
-        cast<spirv::SampledImageType>(samplingOp.getSampledImage().getType());
-    auto imageType = cast<spirv::ImageType>(sampledImageType.getImageType());
-
     if (imageType.getSamplingInfo() != spirv::ImageSamplingInfo::SingleSampled)
       return imageOp->emitError("Grad must only be used with an image type "
                                 "that has a MS operand of 0");
-
-    int64_t numberOfComponents = 0;
-
-    auto coordVector =
-        dyn_cast<mlir::VectorType>(samplingOp.getCoordinate().getType());
-    if (coordVector) {
-      numberOfComponents = coordVector.getNumElements();
-      if (imageType.getArrayedInfo() == spirv::ImageArrayedInfo::Arrayed)
-        numberOfComponents -= 1;
-    } else {
-      numberOfComponents = 1;
-    }
-
-    assert(numberOfComponents > 0);
 
     auto dXVector = dyn_cast<mlir::VectorType>(operands[index].getType());
     auto dYVector = dyn_cast<mlir::VectorType>(operands[index + 1].getType());
     if (dXVector && dYVector) {
       if (dXVector.getNumElements() != dYVector.getNumElements() ||
-          dXVector.getNumElements() != numberOfComponents)
+          dXVector.getNumElements() != numCoordComponents)
         return imageOp->emitError(
             "number of components of each Grad argument must equal the number "
             "of components in coordinate, minus the array layer component, if "
@@ -167,7 +160,7 @@ static LogicalResult verifyImageOperands(Operation *imageOp,
             "Grad arguments must be a vector of floating-point type");
     } else if (isCoreFloat(operands[index].getType()) &&
                isCoreFloat(operands[index + 1].getType())) {
-      if (numberOfComponents != 1)
+      if (numCoordComponents != 1)
         return imageOp->emitError(
             "number of components of each Grad argument must equal the number "
             "of components in coordinate, minus the array layer component, if "
@@ -178,6 +171,45 @@ static LogicalResult verifyImageOperands(Operation *imageOp,
     }
 
     index += 2;
+  }
+
+  if (spirv::bitEnumContainsAny(attr.getValue(),
+                                spirv::ImageOperands::ConstOffset)) {
+    if (spirv::bitEnumContainsAny(attr.getValue(),
+                                  spirv::ImageOperands::Offset |
+                                      spirv::ImageOperands::ConstOffsets))
+      return imageOp->emitError(
+          "ConstOffset cannot be combined with Offset or ConstOffsets");
+    if (imageType.getDim() == spirv::Dim::Cube)
+      return imageOp->emitError("ConstOffset is invalid for cube images");
+    if (index == operands.size())
+      return imageOp->emitError("ConstOffset operand requires 1 argument");
+
+    Value offset = operands[index++];
+    if (!isa_and_present<spirv::ConstantOp, spirv::ReferenceOfOp,
+                         spirv::SpecConstantOperationOp>(
+            offset.getDefiningOp()))
+      return imageOp->emitError("ConstOffset must be a constant instruction");
+    if (!getElementTypeOrSelf(offset).isInteger(32))
+      return imageOp->emitError(
+          "ConstOffset must be a 32-bit integer scalar or vector");
+
+    if (getNumComponents(offset.getType()) != numCoordComponents)
+      return imageOp->emitError("ConstOffset must have one component per "
+                                "coordinate excluding the array layer");
+  }
+
+  if (hasSample) {
+    if (!isa<spirv::FetchOpInterface, spirv::ImageReadOp, spirv::ImageWriteOp>(
+            imageOp))
+      return imageOp->emitError(
+          "Sample is only valid with image fetch, read and write instructions");
+    if (imageType.getSamplingInfo() != spirv::ImageSamplingInfo::MultiSampled)
+      return imageOp->emitError("Sample requires a multisampled image");
+    if (index == operands.size())
+      return imageOp->emitError("Sample operand requires 1 argument");
+    if (!operands[index++].getType().isInteger(32))
+      return imageOp->emitError("Sample must be a 32-bit integer scalar");
   }
 
   if (spirv::bitEnumContainsAll(attr.getValue(),
@@ -216,15 +248,14 @@ static LogicalResult verifyImageOperands(Operation *imageOp,
   }
 
   // TODO: Add the validation rules for the following Image Operands.
-  spirv::ImageOperands noSupportOperands =
-      spirv::ImageOperands::ConstOffset | spirv::ImageOperands::Offset |
-      spirv::ImageOperands::ConstOffsets | spirv::ImageOperands::Sample |
+  constexpr spirv::ImageOperands unsupportedOperands =
+      spirv::ImageOperands::Offset | spirv::ImageOperands::ConstOffsets |
       spirv::ImageOperands::MinLod | spirv::ImageOperands::MakeTexelAvailable |
       spirv::ImageOperands::MakeTexelVisible;
 
-  assert(!spirv::bitEnumContainsAny(attr.getValue(), noSupportOperands) &&
-         "unimplemented operands of Image Operands");
-  (void)noSupportOperands;
+  if (spirv::bitEnumContainsAny(attr.getValue(), unsupportedOperands))
+    return imageOp->emitError("unsupported image operands: ")
+           << stringifyImageOperands(attr.getValue() & unsupportedOperands);
 
   if (index < operands.size())
     return imageOp->emitError(
@@ -234,12 +265,29 @@ static LogicalResult verifyImageOperands(Operation *imageOp,
 }
 
 //===----------------------------------------------------------------------===//
+// spirv.ImageGather
+//===----------------------------------------------------------------------===//
+
+LogicalResult spirv::ImageGatherOp::verify() {
+  spirv::ImageType image = getImageType(getSampledImage());
+  int64_t components = image.getDim() == spirv::Dim::Cube ? 3 : 2;
+  if (image.getArrayedInfo() == spirv::ImageArrayedInfo::Arrayed)
+    ++components;
+  if (getNumComponents(getCoordinate().getType()) < components)
+    return emitOpError("expected at least ")
+           << components << " coordinate components";
+
+  return verifyImageOperands(*this, getSampledImage(), getCoordinate(),
+                             getImageOperandsAttr(), getOperandArguments());
+}
+
+//===----------------------------------------------------------------------===//
 // spirv.ImageDrefGather
 //===----------------------------------------------------------------------===//
 
 LogicalResult spirv::ImageDrefGatherOp::verify() {
-  return verifyImageOperands(getOperation(), getImageOperandsAttr(),
-                             getOperandArguments());
+  return verifyImageOperands(*this, getSampledImage(), getCoordinate(),
+                             getImageOperandsAttr(), getOperandArguments());
 }
 
 //===----------------------------------------------------------------------===//
@@ -255,8 +303,8 @@ LogicalResult spirv::ImageReadOp::verify() {
   // the StorageImageReadWithoutFormat Capability was declared." This function
   // however may not be the suitable place for such verification.
 
-  return verifyImageOperands(getOperation(), getImageOperandsAttr(),
-                             getOperandArguments());
+  return verifyImageOperands(*this, getImage(), getCoordinate(),
+                             getImageOperandsAttr(), getOperandArguments());
 }
 
 //===----------------------------------------------------------------------===//
@@ -272,8 +320,8 @@ LogicalResult spirv::ImageWriteOp::verify() {
   // declared." This function however may not be the suitable place for such
   // verification.
 
-  return verifyImageOperands(getOperation(), getImageOperandsAttr(),
-                             getOperandArguments());
+  return verifyImageOperands(*this, getImage(), getCoordinate(),
+                             getImageOperandsAttr(), getOperandArguments());
 }
 
 //===----------------------------------------------------------------------===//
@@ -345,8 +393,8 @@ LogicalResult spirv::ImageQuerySizeOp::verify() {
 //===----------------------------------------------------------------------===//
 
 LogicalResult spirv::ImageSampleImplicitLodOp::verify() {
-  return verifyImageOperands(getOperation(), getImageOperandsAttr(),
-                             getOperandArguments());
+  return verifyImageOperands(*this, getSampledImage(), getCoordinate(),
+                             getImageOperandsAttr(), getOperandArguments());
 }
 
 //===----------------------------------------------------------------------===//
@@ -357,8 +405,8 @@ LogicalResult spirv::ImageSampleExplicitLodOp::verify() {
   // TODO: It should be verified somewhere that: "Unless the Kernel capability
   // is declared, it [Coordinate] must be floating point."
 
-  return verifyImageOperands(getOperation(), getImageOperandsAttr(),
-                             getOperandArguments());
+  return verifyImageOperands(*this, getSampledImage(), getCoordinate(),
+                             getImageOperandsAttr(), getOperandArguments());
 }
 
 //===----------------------------------------------------------------------===//
@@ -366,8 +414,8 @@ LogicalResult spirv::ImageSampleExplicitLodOp::verify() {
 //===----------------------------------------------------------------------===//
 
 LogicalResult spirv::ImageSampleProjDrefImplicitLodOp::verify() {
-  return verifyImageOperands(getOperation(), getImageOperandsAttr(),
-                             getOperandArguments());
+  return verifyImageOperands(*this, getSampledImage(), getCoordinate(),
+                             getImageOperandsAttr(), getOperandArguments());
 }
 
 //===----------------------------------------------------------------------===//
@@ -375,6 +423,6 @@ LogicalResult spirv::ImageSampleProjDrefImplicitLodOp::verify() {
 //===----------------------------------------------------------------------===//
 
 LogicalResult spirv::ImageFetchOp::verify() {
-  return verifyImageOperands(getOperation(), getImageOperandsAttr(),
-                             getOperandArguments());
+  return verifyImageOperands(*this, getImage(), getCoordinate(),
+                             getImageOperandsAttr(), getOperandArguments());
 }

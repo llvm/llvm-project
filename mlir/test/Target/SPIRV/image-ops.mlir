@@ -71,3 +71,26 @@ spirv.module Logical GLSL450 requires #spirv.vce<v1.0, [Shader, Linkage], []> {
     spirv.Return
   }
 }
+
+// -----
+
+!sampled = !spirv.sampled_image<!spirv.image<f32, Dim2D, NoDepth, NonArrayed, SingleSampled, NeedSampler, Unknown>>
+!ms = !spirv.image<f32, Dim2D, IsDepth, NonArrayed, MultiSampled, NeedSampler, Unknown>
+
+spirv.module Logical GLSL450 requires #spirv.vce<v1.0, [Shader, Linkage], []> {
+  spirv.func @sample(%img : !sampled, %uv : vector<2xf32>, %lod : f32) "None" {
+    %c = spirv.Constant 0 : i32
+    %offset = spirv.Constant dense<[1, -1]> : vector<2xi32>
+    // CHECK: spirv.ImageGather %arg0, %arg1, %{{.*}} : {{.*}}, vector<2xf32>, i32 -> vector<4xf32>
+    %0 = spirv.ImageGather %img, %uv, %c : !sampled, vector<2xf32>, i32 -> vector<4xf32>
+    // CHECK: spirv.ImageSampleExplicitLod %arg0, %arg1 ["Lod|ConstOffset"], %arg2, %{{.*}} : {{.*}}, vector<2xf32>, f32, vector<2xi32> -> vector<4xf32>
+    %1 = spirv.ImageSampleExplicitLod %img, %uv ["Lod|ConstOffset"], %lod, %offset : !sampled, vector<2xf32>, f32, vector<2xi32> -> vector<4xf32>
+    spirv.Return
+  }
+
+  spirv.func @fetch(%img : !ms, %xy : vector<2xi32>, %sample : i32) "None" {
+    // CHECK: spirv.ImageFetch %arg0, %arg1 ["Sample"], %arg2 : {{.*}}, vector<2xi32>, i32 -> vector<4xf32>
+    %0 = spirv.ImageFetch %img, %xy ["Sample"], %sample : !ms, vector<2xi32>, i32 -> vector<4xf32>
+    spirv.Return
+  }
+}
