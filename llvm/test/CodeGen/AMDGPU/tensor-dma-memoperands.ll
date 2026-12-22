@@ -1,14 +1,9 @@
 ; RUN: llc -global-isel=0 -mtriple=amdgpu12.50 -stop-after=finalize-isel < %s | FileCheck %s
 ; RUN: llc -global-isel=1 -mtriple=amdgpu12.50 -stop-after=finalize-isel < %s | FileCheck %s
 
-; A tensor transfer gets an unknown-size operand for each side of the data
-; transfer. Neither side names an object, even when the descriptor carries
-; a real pointer, because integer addresses are not limited to that
-; allocation. A descriptor that may also arrive at an atomic barrier gets
-; a third, monotonic operand for the barrier in LDS.
-;
-; The selectors build the descriptor differently, so check only the selected
-; transfer, which is the part they share.
+; The transfer operands don't name objects, even when a descriptor address
+; comes from a pointer. The selectors produce different descriptor setup,
+; so check only the selected transfer.
 
 declare void @llvm.amdgcn.tensor.load.to.lds(<4 x i32>, <8 x i32>, <4 x i32>, <4 x i32>, <8 x i32>, i32)
 declare void @llvm.amdgcn.tensor.store.from.lds(<4 x i32>, <8 x i32>, <4 x i32>, <4 x i32>, <8 x i32>, i32)
@@ -35,8 +30,8 @@ define amdgpu_ps void @store_barrier_cleared() {
 }
 
 ; An unknown bit 18 may enable the barrier, so the transfer also carries
-; the monotonic barrier operand and stays ordered. The cluster attribute
-; only keeps the multicast rewrite out of this case.
+; the monotonic barrier operand. The cluster attribute only keeps the
+; multicast rewrite out of this case.
 define amdgpu_ps void @load_barrier_unknown(i32 inreg %d0) "amdgpu-cluster-dims"="0,0,0" {
   ; CHECK-LABEL: name: load_barrier_unknown
   ; CHECK: TENSOR_LOAD_TO_LDS_d2 %{{[0-9]+}}, %{{[0-9]+}}, 0, 0, implicit-def{{( dead)?}} $tensorcnt, implicit $exec, implicit $tensorcnt :: (load unknown-size, align 1, addrspace 1), (store unknown-size, align 1, addrspace 3), (load store monotonic unknown-size, align 1, addrspace 3){{$}}
@@ -45,8 +40,7 @@ define amdgpu_ps void @load_barrier_unknown(i32 inreg %d0) "amdgpu-cluster-dims"
   ret void
 }
 
-; A store may arrive at an atomic barrier too. Its barrier operand is a
-; second LDS access, after the LDS read and the global write.
+; A store may arrive at an atomic barrier too.
 define amdgpu_ps void @store_barrier_unknown(i32 inreg %d0) {
   ; CHECK-LABEL: name: store_barrier_unknown
   ; CHECK: TENSOR_STORE_FROM_LDS_d2 %{{[0-9]+}}, %{{[0-9]+}}, 0, 0, implicit-def{{( dead)?}} $tensorcnt, implicit $exec, implicit $tensorcnt :: (load unknown-size, align 1, addrspace 3), (store unknown-size, align 1, addrspace 1), (load store monotonic unknown-size, align 1, addrspace 3){{$}}

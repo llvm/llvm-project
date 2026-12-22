@@ -1505,9 +1505,7 @@ static unsigned parseSyncscopeMDArg(const CallBase &CI, unsigned ArgIdx) {
 }
 
 /// Bit 18 of dword 0 of tensor DMA descriptor (D#) group 1 is
-/// atomic_barrier_enable, in either transfer direction. Frontends usually
-/// build the descriptor with insertelement, which leaves the field visible
-/// here.
+/// atomic_barrier_enable, in either transfer direction.
 static bool tensorDMAMayArriveAtBarrier(const CallBase &CI,
                                         const DataLayout &DL) {
   Value *Group1 = CI.getArgOperand(1);
