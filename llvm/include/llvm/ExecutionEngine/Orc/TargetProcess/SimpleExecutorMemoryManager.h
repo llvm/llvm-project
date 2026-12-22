@@ -65,8 +65,8 @@ private:
   /// range of the slab itself.
   Expected<SlabInfo &> getSlabInfo(ExecutorAddrRange R, StringRef Context);
 
-  /// Create a RegionInfo for the given range, which must not overlap any
-  /// existing region.
+  /// Create a RegionInfo for the given range, which must be non-empty, lie
+  /// within a single slab, and not overlap any existing region in that slab.
   Expected<RegionInfo &> createRegionInfo(ExecutorAddrRange R,
                                           StringRef Context);
 
