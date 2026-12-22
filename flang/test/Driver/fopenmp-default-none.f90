@@ -16,6 +16,18 @@
 ! CHECK-ON: "-fc1"{{.*}} "-fopenmp-default-none"
 ! CHECK-OFF-NOT: "-fopenmp-default-none"
 
+! Test that the frontend option enables the implicit DEFAULT(NONE) check.
+
+! RUN: not %flang_fc1 -fsyntax-only -fopenmp -fopenmp-default-none %s 2>&1 \
+! RUN:   | FileCheck %s --check-prefix=CHECK-ERR
+! RUN: %flang_fc1 -fsyntax-only -fopenmp %s 2>&1 \
+! RUN:   | FileCheck %s --check-prefix=CHECK-NOERR --allow-empty
+! RUN: %flang_fc1 -fsyntax-only -fopenmp -fopenmp-default-none -fno-openmp-default-none %s 2>&1 \
+! RUN:   | FileCheck %s --check-prefix=CHECK-NOERR --allow-empty
+
+! CHECK-ERR: error: The DEFAULT(NONE) clause requires that 'x' must be listed in a data-sharing attribute clause
+! CHECK-NOERR-NOT: error
+
 subroutine s
   integer :: x
   !$omp parallel
