@@ -45,11 +45,7 @@ std::optional<OffsetSymbol> DesignatorFolder::FoldDesignator(
                       }
                     }
                     return result;
-                  } else if (ss.upper()) {
-                    isNonConstant_ = true;
                   }
-                } else {
-                  isNonConstant_ = true;
                 }
               }
             }
