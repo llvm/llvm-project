@@ -52,6 +52,7 @@ if(LIBC_TESTS_CAN_USE_MPFR)
     libc.src.__support.CPP.stringstream
     libc.src.__support.FPUtil.bfloat16
     libc.src.__support.FPUtil.float16
+    libc.src.__support.FPUtil.float80
     libc.src.__support.FPUtil.fp_bits
     libc.src.__support.FPUtil.fpbits_str
     libc.test.UnitTest.FPTestHelpers

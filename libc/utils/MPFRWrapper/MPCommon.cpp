@@ -1,9 +1,14 @@
-//===-- Utils used by both MPCWrapper and MPFRWrapper----------------------===//
+//===----------------------------------------------------------------------===//
 //
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 // See https://llvm.org/LICENSE.txt for license information.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 //
+//===----------------------------------------------------------------------===//
+///
+/// \file
+/// Implementation of common utilities for MPCWrapper and MPFRWrapper.
+///
 //===----------------------------------------------------------------------===//
 
 #include "MPCommon.h"
@@ -23,6 +28,35 @@ namespace mpfr {
 
 MPFRNumber::MPFRNumber() : mpfr_precision(256), mpfr_rounding(MPFR_RNDN) {
   mpfr_init2(value, mpfr_precision);
+}
+
+void MPFRNumber::init_from_float80(float80 x) {
+  FPBits<float80> bits(x);
+  if (bits.is_nan()) {
+    mpfr_set_nan(value);
+    return;
+  }
+  if (bits.is_inf()) {
+    mpfr_set_inf(value, bits.is_neg() ? -1 : 1);
+    return;
+  }
+  uint64_t sig = static_cast<uint64_t>(bits.get_explicit_mantissa());
+  if (bits.is_zero() || sig == 0) {
+    mpfr_set_zero(value, bits.is_neg() ? -1 : 1);
+    return;
+  }
+  int exp = bits.get_explicit_exponent() - FPBits<float80>::FRACTION_LEN;
+  unsigned long hi = static_cast<unsigned long>(sig >> 32);
+  unsigned long lo = static_cast<unsigned long>(sig & 0xFFFF'FFFFULL);
+  mpfr_t tmp;
+  mpfr_init2(tmp, 64);
+  mpfr_set_ui_2exp(tmp, hi, 32, MPFR_RNDN);
+  mpfr_add_ui(tmp, tmp, lo, MPFR_RNDN);
+  mpfr_mul_2si(tmp, tmp, exp, MPFR_RNDN);
+  if (bits.is_neg())
+    mpfr_neg(tmp, tmp, MPFR_RNDN);
+  mpfr_set(value, tmp, mpfr_rounding);
+  mpfr_clear(tmp);
 }
 
 MPFRNumber::MPFRNumber(const MPFRNumber &other)
@@ -741,11 +775,119 @@ template <> float128 MPFRNumber::as<float128>() const {
 }
 #endif // LIBC_TYPES_FLOAT128_IS_NOT_LONG_DOUBLE
 
-#ifdef LIBC_TYPES_LONG_DOUBLE_IS_X86_FLOAT80
-template <> float80 MPFRNumber::as<float80>() const {
-  return fputil::cast<float80>(mpfr_get_ld(value, mpfr_rounding));
+// Convert an MPFR value directly to x86 extended-precision float80 without
+// relying on host long double being X86_Binary80 or sizeof(unsigned long) == 8.
+static float80 mpfr_to_binary80(const mpfr_t value, mpfr_rnd_t mpfr_rounding) {
+  using Bits = FPBits<float80>;
+  using StorageType = typename Bits::StorageType;
+
+  constexpr int PRECISION = Bits::FRACTION_LEN + 1;
+  constexpr mpfr_exp_t MAX_NORMAL_EXP = Bits::EXP_BIAS;
+  constexpr mpfr_exp_t MIN_NORMAL_EXP = 1 - Bits::EXP_BIAS;
+  constexpr mpfr_exp_t MIN_SUBNORMAL_EXP = MIN_NORMAL_EXP - Bits::FRACTION_LEN;
+
+  if (mpfr_nan_p(value))
+    return Bits::quiet_nan().get_val();
+
+  Sign sign = mpfr_signbit(value) ? Sign::NEG : Sign::POS;
+  if (mpfr_inf_p(value))
+    return Bits::inf(sign).get_val();
+  if (mpfr_zero_p(value))
+    return Bits::zero(sign).get_val();
+
+  mpfr_exp_t unbiased_exp = mpfr_get_exp(value) - 1;
+
+  auto overflow_result = [&]() -> float80 {
+    switch (mpfr_rounding) {
+    case MPFR_RNDN:
+      return Bits::inf(sign).get_val();
+    case MPFR_RNDZ:
+      return Bits::max_normal(sign).get_val();
+    case MPFR_RNDD:
+      return sign.is_pos() ? Bits::max_normal(Sign::POS).get_val()
+                           : Bits::inf(Sign::NEG).get_val();
+    case MPFR_RNDU:
+      return sign.is_neg() ? Bits::max_normal(Sign::NEG).get_val()
+                           : Bits::inf(Sign::POS).get_val();
+    default:
+      __builtin_unreachable();
+    }
+  };
+
+  auto extract_u64 = [](const mpfr_t x) -> uint64_t {
+    mpfr_t hi_t, lo_t;
+    mpfr_init2(hi_t, PRECISION);
+    mpfr_init2(lo_t, PRECISION);
+    mpfr_mul_2si(hi_t, x, -32, MPFR_RNDN);
+    mpfr_floor(hi_t, hi_t);
+    unsigned long hi = mpfr_get_ui(hi_t, MPFR_RNDZ);
+    mpfr_mul_2si(hi_t, hi_t, 32, MPFR_RNDN);
+    mpfr_sub(lo_t, x, hi_t, MPFR_RNDN);
+    unsigned long lo = mpfr_get_ui(lo_t, MPFR_RNDZ);
+    mpfr_clear(hi_t);
+    mpfr_clear(lo_t);
+    return (static_cast<uint64_t>(hi) << 32) | static_cast<uint64_t>(lo);
+  };
+
+  if (unbiased_exp > MAX_NORMAL_EXP)
+    return overflow_result();
+
+  if (unbiased_exp < MIN_SUBNORMAL_EXP - 1) {
+    if ((mpfr_rounding == MPFR_RNDU && sign.is_pos()) ||
+        (mpfr_rounding == MPFR_RNDD && sign.is_neg()))
+      return Bits::min_subnormal(sign).get_val();
+    return Bits::zero(sign).get_val();
+  }
+
+  StorageType sign_bits = sign.is_neg() ? Bits::SIGN_MASK : StorageType(0);
+
+  if (unbiased_exp < MIN_NORMAL_EXP) {
+    mpfr_prec_t prec = mpfr_get_prec(value);
+    if (prec < PRECISION)
+      prec = PRECISION;
+    mpfr_t scaled;
+    mpfr_init2(scaled, prec);
+    mpfr_mul_2si(scaled, value, -MIN_SUBNORMAL_EXP, MPFR_RNDN);
+    mpfr_rint(scaled, scaled, mpfr_rounding);
+    mpfr_abs(scaled, scaled, MPFR_RNDN);
+    if (mpfr_zero_p(scaled)) {
+      mpfr_clear(scaled);
+      return Bits::zero(sign).get_val();
+    }
+    if (mpfr_cmp_ui_2exp(scaled, 1, PRECISION - 1) >= 0) {
+      mpfr_clear(scaled);
+      return Bits::min_normal(sign).get_val();
+    }
+    uint64_t k = extract_u64(scaled);
+    mpfr_clear(scaled);
+    return Bits(static_cast<StorageType>(sign_bits |
+                                         static_cast<StorageType>(k)))
+        .get_val();
+  }
+
+  mpfr_t rounded;
+  mpfr_init2(rounded, PRECISION);
+  mpfr_set(rounded, value, mpfr_rounding);
+  if (mpfr_inf_p(rounded) || mpfr_get_exp(rounded) > MAX_NORMAL_EXP + 1) {
+    mpfr_clear(rounded);
+    return overflow_result();
+  }
+
+  mpfr_exp_t e = mpfr_get_exp(rounded);
+  mpfr_abs(rounded, rounded, MPFR_RNDN);
+  mpfr_mul_2si(rounded, rounded, PRECISION - e, MPFR_RNDN);
+  uint64_t sig = extract_u64(rounded);
+  mpfr_clear(rounded);
+  StorageType biased_exp =
+      static_cast<StorageType>(static_cast<uint16_t>((e - 1) + Bits::EXP_BIAS));
+  return Bits(static_cast<StorageType>(sign_bits | (biased_exp << 64) |
+                                       static_cast<StorageType>(sig)))
+      .get_val();
 }
-#endif
+
+template <> float80 MPFRNumber::as<float80>() const {
+  return mpfr_to_binary80(value, mpfr_rounding);
+}
 
 template <> bfloat16 MPFRNumber::as<bfloat16>() const {
   return fputil::cast<bfloat16>(mpfr_get_flt(value, mpfr_rounding));
