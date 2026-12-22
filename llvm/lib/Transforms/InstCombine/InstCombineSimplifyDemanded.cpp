@@ -1379,7 +1379,7 @@ Value *InstCombinerImpl::SimplifyMultipleUseDemandedBits(
     unsigned BitWidth = DemandedMask.getBitWidth();
     if (match(I, m_AShr(m_Shl(m_Value(X), m_ShiftAmt(ShiftLC)),
                         m_APInt(ShiftRC))) &&
-        ShiftLC == ShiftRC &&
+        *ShiftLC == *ShiftRC &&
         DemandedMask.isSubsetOf(APInt::getLowBitsSet(
             BitWidth, BitWidth - ShiftRC->getZExtValue()))) {
       return X;
