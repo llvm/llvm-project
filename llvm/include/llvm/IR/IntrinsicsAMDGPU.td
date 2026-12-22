@@ -537,6 +537,16 @@ def int_amdgcn_tanh : PureIntrinsic<
   [llvm_anyfloat_ty], [LLVMMatchType<0>]
 >;
 
+let TargetFeatures = "half-precision-exp-insts" in {
+def int_amdgcn_exp2_f16_f32 : PureIntrinsic<
+  [llvm_half_ty], [llvm_float_ty]
+>, ClangBuiltin<"__builtin_amdgcn_exp_f16_f32">;
+
+def int_amdgcn_exp2_bf16_f32 : PureIntrinsic<
+  [llvm_bfloat_ty], [llvm_float_ty]
+>, ClangBuiltin<"__builtin_amdgcn_exp_bf16_f32">;
+}
+
 def int_amdgcn_cvt_sr_pk_f16_f32 : PureIntrinsic<
   [llvm_v2f16_ty], [llvm_float_ty, llvm_float_ty, llvm_i32_ty]
 >, ClangBuiltin<"__builtin_amdgcn_cvt_sr_pk_f16_f32">;
