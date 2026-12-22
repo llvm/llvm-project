@@ -593,11 +593,25 @@ bool CodeExtractor::isEligible() const {
         return false;
     }
   }
-  // stacksave as input implies stackrestore in the outlined function.
-  // This can confuse prolog epilog insertion phase.
-  // stacksave's uses must not cross outlined function.
+  Value *SwiftErrorInput = nullptr;
   for (BasicBlock *BB : Blocks) {
     for (Instruction &I : *BB) {
+      // A swifterror value defined outside the region becomes a swifterror
+      // parameter of the new function, and a function can have only one. This
+      // is conservative: it does not consider allocas that extraction could
+      // sink into the new function.
+      for (Value *Op : I.operands()) {
+        if (!isa<Argument, AllocaInst>(Op) || !Op->isSwiftError() ||
+            !definedInCaller(Blocks, Op))
+          continue;
+        if (SwiftErrorInput && SwiftErrorInput != Op)
+          return false;
+        SwiftErrorInput = Op;
+      }
+
+      // stacksave as input implies stackrestore in the outlined function.
+      // This can confuse prolog epilog insertion phase.
+      // stacksave's uses must not cross outlined function.
       IntrinsicInst *II = dyn_cast<IntrinsicInst>(&I);
       if (!II)
         continue;
