@@ -823,7 +823,8 @@ void LoopVersioningPass::runOnOperation() {
             builder.createIntegerConstant(loc, idxTy, llvm::Log2_32(arg.size));
         for (unsigned i = arg.rank - 1; i > 0; i--)
           scales[i] = mlir::arith::ShRSIOp::create(
-              builder, loc, arg.dims[i].getResult(2), elemShift);
+              builder, loc, arg.dims[i].getResult(2), elemShift,
+              builder.getUnitAttr());
       }
       auto insPt = builder.saveInsertionPoint();
       llvm::DenseMap<mlir::Value, mlir::Value> biasedBases;

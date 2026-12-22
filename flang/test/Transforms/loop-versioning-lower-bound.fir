@@ -16,7 +16,7 @@ module attributes {dlti.dl_spec = #dlti.dl_spec<>} {
   // CHECK: fir.if
   // CHECK: %[[ADDR:[^ ]+]] = fir.box_addr
   // CHECK: %[[THREE:[^ ]+]] = arith.constant 3 : index
-  // CHECK: %[[S:[^ ]+]] = arith.shrsi %[[D]]#2, %[[THREE]] : index
+  // CHECK: %[[S:[^ ]+]] = arith.shrsi %[[D]]#2, %[[THREE]] exact : index
   // CHECK: %[[T:[^ ]+]] = arith.muli %[[S]], %[[L1]] : index
   // CHECK: %[[O:[^ ]+]] = arith.addi %[[L0]], %[[T]] : index
   // CHECK: %[[Z:[^ ]+]] = arith.constant 0 : index

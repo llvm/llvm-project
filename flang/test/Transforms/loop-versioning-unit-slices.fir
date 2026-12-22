@@ -1614,7 +1614,7 @@ module attributes {
 // CHECK: fir.box_dims %[[LEADING_SCALAR]],
 // CHECK: %[[LEADING_DIM1:[^ :]+]]:3 = fir.box_dims %[[LEADING_SCALAR]],
 // CHECK: fir.if
-// CHECK-DAG: %[[LEADING_STRIDE:.*]] = arith.shrsi %[[LEADING_DIM1]]#2, {{.*}} : index
+// CHECK-DAG: %[[LEADING_STRIDE:.*]] = arith.shrsi %[[LEADING_DIM1]]#2, {{.*}} exact : index
 // CHECK-DAG: %[[SCALAR_REL1:.*]] = arith.subi %[[SCALAR_INDEX1]], %[[ORIGIN1]] : index
 // CHECK-DAG: %[[SCALAR_ADJUST1:.*]] = arith.subi %[[SECTION_LOWER]], %[[ORIGIN1]] : index
 // CHECK-DAG: %[[SCALAR_COOR1:.*]] = arith.addi %[[SCALAR_REL1]], %[[SCALAR_ADJUST1]] : index
@@ -1722,7 +1722,7 @@ module attributes {
 // CHECK: fir.box_dims %[[A]],
 // CHECK: %[[DIM1:[^ :]+]]:3 = fir.box_dims %[[A]],
 // CHECK: fir.if
-// CHECK: %[[STRIDE:.*]] = arith.shrsi %[[DIM1]]#2, {{.*}} : index
+// CHECK: %[[STRIDE:.*]] = arith.shrsi %[[DIM1]]#2, {{.*}} exact : index
 // CHECK: %[[WIDE1:.*]] = arith.index_cast %[[INDEX1]] : i16 to index
 // CHECK: %[[REL1:.*]] = arith.subi %[[WIDE1]], %[[ORIGIN1]] : index
 // CHECK: %[[LOWER1:.*]] = arith.index_cast %[[SECTION1]] : i64 to index
@@ -1750,7 +1750,7 @@ module attributes {
 // CHECK: fir.box_dims %[[A]],
 // CHECK: %[[DIM1:[^ :]+]]:3 = fir.box_dims %[[A]],
 // CHECK: fir.if
-// CHECK: %[[STRIDE:.*]] = arith.shrsi %[[DIM1]]#2, {{.*}} : index
+// CHECK: %[[STRIDE:.*]] = arith.shrsi %[[DIM1]]#2, {{.*}} exact : index
 // CHECK: %[[SCALAR_REL:.*]] = arith.subi %[[INDEX1]], %[[ORIGIN1]] : index
 // CHECK-NOT: arith.subi %[[SCALAR_LOWER]], %[[ORIGIN1]] : index
 // CHECK: %[[BYTES:.*]] = arith.muli %[[STRIDE]], %[[SCALAR_REL]] : index
@@ -1772,7 +1772,7 @@ module attributes {
 // CHECK: fir.box_dims %[[A]],
 // CHECK: %[[DIM1:[^ :]+]]:3 = fir.box_dims %[[A]],
 // CHECK: fir.if
-// CHECK: %[[STRIDE:.*]] = arith.shrsi %[[DIM1]]#2, {{.*}} : index
+// CHECK: %[[STRIDE:.*]] = arith.shrsi %[[DIM1]]#2, {{.*}} exact : index
 // CHECK: %[[REL1:.*]] = arith.subi %[[INDEX1]], %[[ORIGIN1]] : index
 // CHECK: %[[ADJUST1:.*]] = arith.subi %[[SECTION1]], %[[ORIGIN1]] : index
 // CHECK: %[[COOR1:.*]] = arith.addi %[[REL1]], %[[ADJUST1]] : index

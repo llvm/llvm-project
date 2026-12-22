@@ -363,7 +363,7 @@ func.func @sum1dfixed(%arg0: !fir.ref<!fir.array<?xf64>> {fir.bindc_name = "a"},
 // CHECK: %[[NEWARR:.*]] = fir.convert %[[ARG0]]
 // CHECK: %[[BOXADDR:.*]] = fir.box_addr %[[NEWARR]] : {{.*}} -> !fir.ref<!fir.array<?xf64>>
 // CHECK: %[[ITEMSHIFT:.*]] = arith.constant 3 : index
-// CHECK: %[[STRIDE1:.*]] = arith.shrsi %[[DIMS1]]#2, %[[ITEMSHIFT]]
+// CHECK: %[[STRIDE1:.*]] = arith.shrsi %[[DIMS1]]#2, %[[ITEMSHIFT]] exact
 // CHECK: %[[LOOP_RES:.*]]:2 = fir.do_loop {{.*}}
 // Check the 2D -> 1D coordinate conversion, should have a multiply and a final add.
 // Some other operations are checked to synch the different parts.
@@ -494,8 +494,8 @@ func.func @sum1dfixed(%arg0: !fir.ref<!fir.array<?xf64>> {fir.bindc_name = "a"},
 // CHECK: %[[NEWARR:.*]] = fir.convert %[[ARG0]]
 // CHECK: %[[BOXADDR:.*]] = fir.box_addr %[[NEWARR]] : {{.*}} -> !fir.ref<!fir.array<?xf64>>
 // CHECK: %[[ITEMSHIFT:.*]] = arith.constant 3 : index
-// CHECK: %[[STRIDE2:.*]] = arith.shrsi %[[DIMS2]]#2, %[[ITEMSHIFT]]
-// CHECK: %[[STRIDE1:.*]] = arith.shrsi %[[DIMS1]]#2, %[[ITEMSHIFT]]
+// CHECK: %[[STRIDE2:.*]] = arith.shrsi %[[DIMS2]]#2, %[[ITEMSHIFT]] exact
+// CHECK: %[[STRIDE1:.*]] = arith.shrsi %[[DIMS1]]#2, %[[ITEMSHIFT]] exact
 // CHECK: %[[LOOP_RES:.*]]:2 = fir.do_loop {{.*}}
 // Check the 3D -> 1D coordinate conversion, should have a multiply and a final add.
 // Some other operations are checked to synch the different parts.
@@ -744,7 +744,7 @@ func.func @test_optional_arg(%arg0: !fir.box<!fir.array<?xf32>> {fir.bindc_name 
 // CHECK:               %[[VAL_30:.*]] = fir.convert %[[VAL_6]] : (!fir.box<!fir.array<?x?xf64>>) -> !fir.box<!fir.array<?xf64>>
 // CHECK:               %[[VAL_31:.*]] = fir.box_addr %[[VAL_30]] : (!fir.box<!fir.array<?xf64>>) -> !fir.ref<!fir.array<?xf64>>
 // CHECK:               %[[SHIFT1:.*]] = arith.constant {{[0-9]+}} : index
-// CHECK:               %[[STRIDE1_VAL_26:.*]] = arith.shrsi %[[VAL_26]]#2, %[[SHIFT1]] : index
+// CHECK:               %[[STRIDE1_VAL_26:.*]] = arith.shrsi %[[VAL_26]]#2, %[[SHIFT1]] exact : index
 // CHECK:               %[[BIASED0:.*]] = fir.coordinate_of %[[VAL_31]], %{{.*}} : (!fir.ref<!fir.array<?xf64>>, index) -> !fir.ref<f64>
 // CHECK:               %[[BASE0:.*]] = fir.convert %[[BIASED0]] : (!fir.ref<f64>) -> !fir.ref<!fir.array<?xf64>>
 // CHECK:               %[[VAL_32:.*]]:2 = fir.do_loop %[[VAL_33:.*]] = %[[VAL_3]] to %[[VAL_22]] step %[[VAL_3]] iter_args(%[[VAL_34:.*]] = %[[VAL_17]]) -> (index, i32) {
@@ -908,8 +908,8 @@ func.func @test_optional_arg(%arg0: !fir.box<!fir.array<?xf32>> {fir.bindc_name 
 // CHECK:                 %[[VAL_43:.*]] = fir.convert %[[VAL_8]] : (!fir.box<!fir.array<?x?x?xf64>>) -> !fir.box<!fir.array<?xf64>>
 // CHECK:                 %[[VAL_44:.*]] = fir.box_addr %[[VAL_43]] : (!fir.box<!fir.array<?xf64>>) -> !fir.ref<!fir.array<?xf64>>
 // CHECK:                 %[[SHIFT2:.*]] = arith.constant {{[0-9]+}} : index
-// CHECK:                 %[[STRIDE2_VAL_39:.*]] = arith.shrsi %[[VAL_39]]#2, %[[SHIFT2]] : index
-// CHECK:                 %[[STRIDE2_VAL_37:.*]] = arith.shrsi %[[VAL_37]]#2, %[[SHIFT2]] : index
+// CHECK:                 %[[STRIDE2_VAL_39:.*]] = arith.shrsi %[[VAL_39]]#2, %[[SHIFT2]] exact : index
+// CHECK:                 %[[STRIDE2_VAL_37:.*]] = arith.shrsi %[[VAL_37]]#2, %[[SHIFT2]] exact : index
 // CHECK:                 %[[BIASED1:.*]] = fir.coordinate_of %[[VAL_44]], %{{.*}} : (!fir.ref<!fir.array<?xf64>>, index) -> !fir.ref<f64>
 // CHECK:                 %[[BASE1:.*]] = fir.convert %[[BIASED1]] : (!fir.ref<f64>) -> !fir.ref<!fir.array<?xf64>>
 // CHECK:                 %[[VAL_45:.*]]:2 = fir.do_loop %[[VAL_46:.*]] = %[[VAL_4]] to %[[VAL_32]] step %[[VAL_5]] iter_args(%[[VAL_47:.*]] = %[[VAL_33]]) -> (index, i32) {
@@ -1152,8 +1152,8 @@ func.func @test_optional_arg(%arg0: !fir.box<!fir.array<?xf32>> {fir.bindc_name 
 // CHECK:                 %[[VAL_72:.*]] = fir.convert %[[VAL_37]] : (!fir.box<!fir.array<?x?x?xf32>>) -> !fir.box<!fir.array<?xf32>>
 // CHECK:                 %[[VAL_73:.*]] = fir.box_addr %[[VAL_72]] : (!fir.box<!fir.array<?xf32>>) -> !fir.ref<!fir.array<?xf32>>
 // CHECK:                 %[[SHIFT3:.*]] = arith.constant {{[0-9]+}} : index
-// CHECK:                 %[[STRIDE3_VAL_68:.*]] = arith.shrsi %[[VAL_68]]#2, %[[SHIFT3]] : index
-// CHECK:                 %[[STRIDE3_VAL_66:.*]] = arith.shrsi %[[VAL_66]]#2, %[[SHIFT3]] : index
+// CHECK:                 %[[STRIDE3_VAL_68:.*]] = arith.shrsi %[[VAL_68]]#2, %[[SHIFT3]] exact : index
+// CHECK:                 %[[STRIDE3_VAL_66:.*]] = arith.shrsi %[[VAL_66]]#2, %[[SHIFT3]] exact : index
 // CHECK:                 %[[MUL1:[^ ]+]] = arith.muli %[[STRIDE3_VAL_66]], %[[VAL_32]] : index
 // CHECK:                 %[[ADD1:[^ ]+]] = arith.addi %[[VAL_30]], %[[MUL1]] : index
 // CHECK:                 %[[MUL2:[^ ]+]] = arith.muli %[[STRIDE3_VAL_68]], %[[VAL_34]] : index
@@ -1596,7 +1596,7 @@ func.func @_QPtest_real10(%arg0: !fir.box<!fir.array<?x?xf80>> {fir.bindc_name =
 }
 // CHECK-LABEL:   func.func @_QPtest_real10(
 // CHECK:           fir.if
-// CHECK-DAG:           arith.shrsi %{{[^,]*}}, %[[SHIFT:.*]] : index
+// CHECK-DAG:           arith.shrsi %{{[^,]*}}, %[[SHIFT:[^ ]+]] exact : index
 // CHECK-DAG:           %[[SHIFT]] = arith.constant 4 : index
 // CHECK:             fir.do_loop
 // CHECK:             fir.result
@@ -1640,7 +1640,7 @@ func.func @_QPtest_complex10(%arg0: !fir.box<!fir.array<?x?xcomplex<f80>>> {fir.
 }
 // CHECK-LABEL:   func.func @_QPtest_complex10(
 // CHECK:           fir.if
-// CHECK-DAG:           arith.shrsi %{{[^,]*}}, %[[SHIFT:.*]] : index
+// CHECK-DAG:           arith.shrsi %{{[^,]*}}, %[[SHIFT:[^ ]+]] exact : index
 // CHECK-DAG:           %[[SHIFT]] = arith.constant 5 : index
 // CHECK:             fir.do_loop
 // CHECK:             fir.result

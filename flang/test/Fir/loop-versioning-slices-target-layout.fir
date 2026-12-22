@@ -200,7 +200,7 @@ module attributes {
 // CHECK: %[[STRIDE_PTR:.*]] = llvm.getelementptr %[[DESC]][0, 7, %[[ONE]], 2]
 // CHECK: %[[OUTER_STRIDE:.*]] = llvm.load %[[STRIDE_PTR]]
 // CHECK: llvm.cond_br
-// CHECK: %[[STRIDE:.*]] = llvm.ashr %[[OUTER_STRIDE]], %{{.*}} : i64
+// CHECK: %[[STRIDE:.*]] = llvm.ashr exact %[[OUTER_STRIDE]], %{{.*}} : i64
 // CHECK: %[[REL1:.*]] = llvm.sub %[[INDEX1]], %[[ORIGIN1]] : i64
 // CHECK: %[[ADJUST1:.*]] = llvm.sub %[[SECTION1]], %[[ORIGIN1]] : i64
 // CHECK: %[[COOR1:.*]] = llvm.add %[[REL1]], %[[ADJUST1]] : i64
