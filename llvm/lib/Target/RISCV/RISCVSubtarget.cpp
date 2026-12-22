@@ -254,6 +254,10 @@ void RISCVSubtarget::mirFileLoaded(MachineFunction &MF) const {
   MachineFrameInfo &MFI = MF.getFrameInfo();
   if (!MFI.isMaxCallFrameSizeComputed())
     MFI.computeMaxCallFrameSize(MF);
+
+  // The MIR parser freezes reserved registers before calling this hook.
+  if (getFrameLowering()->updateRVVStackAlignment(MFI))
+    MF.getRegInfo().freezeReservedRegs();
 }
 
   /// Enable use of alias analysis during code generation (during MI

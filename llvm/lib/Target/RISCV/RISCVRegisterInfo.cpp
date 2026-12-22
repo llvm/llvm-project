@@ -162,6 +162,16 @@ RISCVRegisterInfo::getRegClassForTypeOnBank(LLT Ty, const RegisterBank &RB,
   return nullptr;
 }
 
+bool RISCVRegisterInfo::shouldRealignStack(const MachineFunction &MF) const {
+  if (TargetRegisterInfo::shouldRealignStack(MF))
+    return true;
+
+  return MF.getFrameInfo().getStackAlign() <
+             RISCVFrameLowering::MinRVVStackAlign &&
+         MF.getSubtarget<RISCVSubtarget>().hasVInstructions() &&
+         getFrameLowering(MF)->hasRVVCalleeSave(MF);
+}
+
 BitVector RISCVRegisterInfo::getReservedRegs(const MachineFunction &MF) const {
   const RISCVFrameLowering *TFI = getFrameLowering(MF);
   BitVector Reserved(getNumRegs());

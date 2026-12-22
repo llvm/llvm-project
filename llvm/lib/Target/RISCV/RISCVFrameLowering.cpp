@@ -2179,6 +2179,43 @@ RISCVFrameLowering::getDwarfFrameBase(const MachineFunction &MF) const {
   return FrameBase;
 }
 
+// Unlike isPhysRegModified, check the register itself, not its aliases.
+// A definition of one member of a group doesn't clobber the entire group.
+static bool isRVVRegModified(const MachineRegisterInfo &MRI, MCRegister Reg) {
+  return !MRI.def_empty(Reg) || MRI.getUsedPhysRegsMask().test(Reg);
+}
+
+// Vector callee saves have no stack slots until PEI. Predict them using the
+// same criteria as determineCalleeSaves, including grouped registers.
+bool RISCVFrameLowering::hasRVVCalleeSave(const MachineFunction &MF) const {
+  const MachineRegisterInfo &MRI = MF.getRegInfo();
+  const RISCVRegisterInfo &TRI = *STI.getRegisterInfo();
+  for (const MCPhysReg *R = MRI.getCalleeSavedRegs(); *R; ++R)
+    if (RISCV::VRRegClass.contains(getRVVBaseRegister(TRI, *R)) &&
+        isRVVRegModified(MRI, *R))
+      return true;
+  return false;
+}
+
+static bool hasScalableVectorObject(const MachineFrameInfo &MFI) {
+  for (int FI = 0, E = MFI.getObjectIndexEnd(); FI != E; ++FI)
+    if (!MFI.isDeadObjectIndex(FI) &&
+        MFI.getStackID(FI) == TargetStackID::ScalableVector)
+      return true;
+  return false;
+}
+
+// Account for scalable locals before reserving the frame and base pointers.
+bool RISCVFrameLowering::updateRVVStackAlignment(MachineFrameInfo &MFI) const {
+  if (!STI.hasVInstructions() || MFI.getStackAlign() >= MinRVVStackAlign ||
+      !MFI.isStackRealignable() || MFI.getMaxAlign() >= MinRVVStackAlign ||
+      !hasScalableVectorObject(MFI))
+    return false;
+
+  MFI.ensureMaxAlignment(MinRVVStackAlign);
+  return true;
+}
+
 // Return true if an interrupt handler needs a scratch GPR saved because SP
 // adjustments should not spill via the register scavenger.
 static bool interruptNeedsScratchGPR(const MachineFunction &MF,
@@ -2207,12 +2244,7 @@ static bool interruptNeedsScratchGPR(const MachineFunction &MF,
     return true;
 
   // Scalable vector objects on the stack also need a vlenb-based SP adjustment.
-  for (int FI = 0, E = MFI.getObjectIndexEnd(); FI != E; ++FI)
-    if (!MFI.isDeadObjectIndex(FI) &&
-        MFI.getStackID(FI) == TargetStackID::ScalableVector)
-      return true;
-
-  return false;
+  return hasScalableVectorObject(MFI);
 }
 
 void RISCVFrameLowering::determineCalleeSaves(MachineFunction &MF,
@@ -2240,12 +2272,11 @@ void RISCVFrameLowering::determineCalleeSaves(MachineFunction &MF,
 
     auto SubRegs = TRI.subregs(CSReg);
     // Set the register and all its subregisters.
-    if (!MRI.def_empty(CSReg) || MRI.getUsedPhysRegsMask().test(CSReg)) {
+    if (isRVVRegModified(MRI, CSReg)) {
       SavedRegs.set(CSReg);
       for (unsigned Reg : SubRegs)
         SavedRegs.set(Reg);
     }
-
   }
 
   // Unconditionally spill RA and FP only if the function uses a frame
@@ -2522,8 +2553,7 @@ RISCVFrameLowering::assignRVVStackObjectOffsets(MachineFunction &MF) const {
                    RVVCSI[RVVCSI.size() - 1].getFrameIdx() + 1);
   pushRVVObjects(Locals, 0, MFI.getObjectIndexEnd() - RVVCSI.size());
 
-  // The minimum alignment is 16 bytes.
-  Align RVVStackAlign(16);
+  Align RVVStackAlign = MinRVVStackAlign;
   const auto &ST = MF.getSubtarget<RISCVSubtarget>();
 
   if (!ST.hasVInstructions()) {
@@ -2536,15 +2566,17 @@ RISCVFrameLowering::assignRVVStackObjectOffsets(MachineFunction &MF) const {
   for (int FI : concat<const int>(CalleeSaved, Locals))
     RVVStackAlign = std::max(RVVStackAlign, getRVVObjectAlign(MFI, FI));
 
-  // Ensure the entire stack is aligned to at least the RVV requirement: some
-  // scalable-vector object alignments are not considered by the
-  // target-independent code. This can change hasStackRealignment below.
-  MFI.ensureMaxAlignment(RVVStackAlign);
+  // Don't introduce a new need for an FP or BP after callee saves have been
+  // determined. shouldRealignStack already accounts for the RVV area.
+  const TargetRegisterInfo *RI = ST.getRegisterInfo();
+  bool RealignStack = RI->hasStackRealignment(MF);
+  if (RealignStack)
+    MFI.ensureMaxAlignment(RVVStackAlign);
+
   // RVV objects are addressed from above the area (FP) or from below it (SP
   // or BP), see getFrameIndexReference. In a realigned frame the callee saved
   // ones are still addressed from FP, but they need no extra alignment.
-  const TargetRegisterInfo *RI = ST.getRegisterInfo();
-  bool FromTop = hasFP(MF) && !RI->hasStackRealignment(MF);
+  bool FromTop = hasFP(MF) && !RealignStack;
 
   if (Locals.size() > 1)
     Locals = orderRVVLocals(MF, CalleeSaved, Locals, FromTop);
