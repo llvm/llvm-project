@@ -1852,6 +1852,9 @@ public:
   /// isForwardDecl(), and the new arguments would be a definition, mutates the
   /// the type in place.  In either case, returns the type.
   ///
+  /// A function-local forward declaration keeps its scope when it is mutated,
+  /// as it is listed in the retainedNodes of the subprogram it belongs to.
+  ///
   /// If not \a LLVMContext::isODRUniquingDebugTypes(), this function returns
   /// nullptr.
   LLVM_ABI static DICompositeType *

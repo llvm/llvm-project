@@ -183,6 +183,43 @@ TEST(DebugTypeODRUniquingTest, buildODRTypeFields) {
   EXPECT_EQ(&UUID, CT.getRawIdentifier());
 }
 
+TEST(DebugTypeODRUniquingTest, buildODRTypeLocalScope) {
+  LLVMContext Context;
+  Context.enableDebugTypeODRUniquing();
+
+  auto makeSP = [&] {
+    return DISubprogram::getDistinct(
+        Context, nullptr, "", "", nullptr, 0, nullptr, 0, nullptr, 0, 0,
+        DINode::FlagZero, DISubprogram::SPFlagZero, nullptr);
+  };
+  auto build = [&](MDString &UUID, Metadata *Scope, DINode::DIFlags Flags) {
+    return DICompositeType::buildODRType(
+        Context, UUID, dwarf::DW_TAG_class_type, nullptr, nullptr, 0, Scope,
+        nullptr, nullptr, 0, nullptr, nullptr, 0, Flags, nullptr, 0,
+        std::nullopt, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr,
+        nullptr, nullptr, nullptr);
+  };
+  DISubprogram *SP1 = makeSP();
+  DISubprogram *SP2 = makeSP();
+
+  // Completing a function-local forward decl doesn't move it to another scope.
+  for (Metadata *NewScope :
+       {static_cast<Metadata *>(SP2), static_cast<Metadata *>(nullptr)}) {
+    MDString &UUID = *MDString::get(Context, NewScope ? "Local" : "NoScope");
+    DICompositeType *CT = build(UUID, SP1, DINode::FlagFwdDecl);
+    EXPECT_EQ(CT, build(UUID, NewScope, DINode::FlagZero));
+    EXPECT_FALSE(CT->isForwardDecl());
+    EXPECT_EQ(SP1, CT->getRawScope());
+  }
+
+  // A forward decl which isn't local takes the scope of the definition.
+  MDString &UUID = *MDString::get(Context, "Global");
+  DICompositeType *CT = build(UUID, nullptr, DINode::FlagFwdDecl);
+  EXPECT_EQ(CT, build(UUID, SP2, DINode::FlagZero));
+  EXPECT_FALSE(CT->isForwardDecl());
+  EXPECT_EQ(SP2, CT->getRawScope());
+}
+
 TEST(DebugTypeODRUniquingTest, sizeConflict) {
   LLVMContext Context;
   Context.enableDebugTypeODRUniquing();

@@ -1202,6 +1202,14 @@ DICompositeType *DICompositeType::buildODRType(
   if (!CT->isForwardDecl() || (Flags & DINode::FlagFwdDecl))
     return CT;
 
+  // A function-local type is listed in the retainedNodes of its subprogram, so
+  // moving CT out of it, be it to another copy of that subprogram or to a
+  // non-local scope, would leave a stale entry behind. Keep it in the
+  // subprogram it was first loaded with, as the retainedNodes of the incoming
+  // one get cleaned up after loading.
+  if (isa_and_nonnull<DILocalScope>(CT->getRawScope()))
+    Scope = CT->getRawScope();
+
   // Mutate CT in place.  Keep this in sync with getImpl.
   CT->mutate(Tag, Line, RuntimeLang, AlignInBits, NumExtraInhabitants, EnumKind,
              Flags);
