@@ -1526,3 +1526,29 @@ func.func @nclampvec(%arg0 : vector<3xf32>, %min : vector<3xf32>, %max : vector<
   %2 = spirv.GL.NClamp %arg0, %min, %max : vector<3xf32>
   return
 }
+
+// -----
+
+func.func @unpack_unorm(%p : i32) {
+  // CHECK: spirv.GL.UnpackUnorm2x16 %arg0 : i32 -> vector<2xf32>
+  %0 = spirv.GL.UnpackUnorm2x16 %p : i32 -> vector<2xf32>
+  // CHECK: spirv.GL.UnpackUnorm4x8 %arg0 : i32 -> vector<4xf32>
+  %1 = spirv.GL.UnpackUnorm4x8 %p : i32 -> vector<4xf32>
+  return
+}
+
+// -----
+
+func.func @unpack_unorm_invalid_input(%p : i16) {
+  // expected-error @+1 {{op operand #0 must be Int32, but got 'i16'}}
+  %0 = spirv.GL.UnpackUnorm2x16 %p : i16 -> vector<2xf32>
+  return
+}
+
+// -----
+
+func.func @unpack_unorm_invalid_result(%p : i32) {
+  // expected-error @+1 {{op result #0 must be vector of Float32 values of length 4}}
+  %0 = spirv.GL.UnpackUnorm4x8 %p : i32 -> vector<2xf32>
+  return
+}

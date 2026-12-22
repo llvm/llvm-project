@@ -1923,4 +1923,54 @@ def SPIRV_GLUnpackSnorm4x8Op : SPIRV_GLOp<"UnpackSnorm4x8", 63, [Pure]> {
   let hasVerifier = 0;
 }
 
+// -----
+
+class SPIRV_GLUnpackUnormOp<string mnemonic, int opcode, int count> :
+    SPIRV_GLOp<mnemonic, opcode, [Pure]> {
+  let arguments = (ins SPIRV_Int32:$operand);
+  let results = (outs VectorOfLengthAndType<[count], [SPIRV_Float32]>:$result);
+  let assemblyFormat = [{
+    attr-dict $operand `:` type($operand) `->` type($result)
+  }];
+  let hasVerifier = 0;
+}
+
+// -----
+
+def SPIRV_GLUnpackUnorm2x16Op :
+    SPIRV_GLUnpackUnormOp<"UnpackUnorm2x16", 61, 2> {
+  let summary = "Unpack two unsigned normalized 16-bit integers.";
+
+  let description = [{
+    Extract the two 16-bit fields of a 32-bit integer, starting with the
+    least significant bits. Divide each unsigned value by 65535.0 to
+    produce a two-component vector of 32-bit floats.
+
+    #### Example:
+
+    ```mlir
+    %v = spirv.GL.UnpackUnorm2x16 %p : i32 -> vector<2xf32>
+    ```
+  }];
+}
+
+// -----
+
+def SPIRV_GLUnpackUnorm4x8Op :
+    SPIRV_GLUnpackUnormOp<"UnpackUnorm4x8", 64, 4> {
+  let summary = "Unpack four unsigned normalized 8-bit integers.";
+
+  let description = [{
+    Extract the four 8-bit fields of a 32-bit integer, starting with the
+    least significant bits. Divide each unsigned value by 255.0 to
+    produce a four-component vector of 32-bit floats.
+
+    #### Example:
+
+    ```mlir
+    %v = spirv.GL.UnpackUnorm4x8 %p : i32 -> vector<4xf32>
+    ```
+  }];
+}
+
 #endif // MLIR_DIALECT_SPIRV_IR_GL_OPS
