@@ -8484,6 +8484,23 @@ SDValue DAGCombiner::visitAND(SDNode *N) {
     if (SDValue Folded = foldBitwiseOpWithNeg(N, DL, VT))
       return Folded;
 
+  // Fold (and X, (zext (not (shl -1, Y)))) -> (and X, (not (shl -1, Y)))
+  // A low-bits mask built in a narrower type and zero-extended is the same
+  // mask built in the wide type: for shift amounts within the narrow width
+  // the values are equal, and beyond it the narrow shift is poison. The wide
+  // form selects as a single and-not, and nothing needs zero-extending.
+  if (TLI.hasAndNot(SDValue(N, 0)) && VT.isScalarInteger() &&
+      TLI.isTypeLegal(VT) &&
+      (!LegalOperations || TLI.isOperationLegal(ISD::SHL, VT)) &&
+      sd_match(N, m_And(m_Value(X), m_OneUse(m_ZExt(m_OneUse(m_Not(m_OneUse(
+                                        m_Shl(m_AllOnes(), m_Value(Y))))))))))
+    return DAG.getNode(
+        ISD::AND, DL, VT, X,
+        DAG.getNOT(DL,
+                   DAG.getNode(ISD::SHL, DL, VT, DAG.getAllOnesConstant(DL, VT),
+                               DAG.getShiftAmountOperand(VT, Y)),
+                   VT));
+
   // Fold (X >>u Amt) & Mask to X >>u (BitWidth - Mask.countr_one()) for a
   // low-bit mask. If the mask extracts copies of the sign bit, we can extract
   // the same number of bits from the top of X to expose further
@@ -11546,12 +11563,23 @@ SDValue DAGCombiner::visitSHL(SDNode *N) {
     SDValue N01 = N0.getOperand(1);
     if (SDValue Shl1 =
             DAG.FoldConstantArithmetic(ISD::SHL, SDLoc(N1), VT, {N01, N1})) {
-      SDValue Shl0 = DAG.getNode(ISD::SHL, SDLoc(N0), VT, N0.getOperand(0), N1);
+      // If neither the add nor the shift wraps, (x + c1) << c2 fits without
+      // losing bits, so x << c2 and the new add cannot wrap either. The same
+      // holds for the shift of an or, since x has no bits that (x | c1) lacks.
+      bool NUW =
+          N->getFlags().hasNoUnsignedWrap() &&
+          (N0.getOpcode() == ISD::OR || N0->getFlags().hasNoUnsignedWrap());
+      SDNodeFlags ShlFlags;
+      ShlFlags.setNoUnsignedWrap(NUW);
+      SDValue Shl0 =
+          DAG.getNode(ISD::SHL, SDLoc(N0), VT, N0.getOperand(0), N1, ShlFlags);
       AddToWorklist(Shl0.getNode());
       SDNodeFlags Flags;
       // Preserve the disjoint flag for Or.
-      if (N0.getOpcode() == ISD::OR && N0->getFlags().hasDisjoint())
-        Flags |= SDNodeFlags::Disjoint;
+      if (N0.getOpcode() == ISD::OR)
+        Flags.setDisjoint(N0->getFlags().hasDisjoint());
+      else
+        Flags.setNoUnsignedWrap(NUW);
       return DAG.getNode(N0.getOpcode(), DL, VT, Shl0, Shl1, Flags);
     }
   }
@@ -20804,10 +20832,11 @@ SDValue DAGCombiner::visitFDIV(SDNode *N) {
         return RV;
   }
 
-  // Fold X/Sqrt(X) -> Sqrt(X)
-  if ((Flags.hasNoSignedZeros() ||
-       DAG.canIgnoreSignBitOfZeroResult(SDValue(N, 0))) &&
-      Flags.hasAllowReassociation())
+  // Fold X/Sqrt(X) -> Sqrt(X). For zero and positive infinity, the division
+  // produces NaN while the square root does not, so ignoring signed zeros is
+  // not sufficient. With nnan on the division these cases produce poison
+  // instead, so neither nsz nor ninf is required.
+  if (Flags.hasNoNaNs() && Flags.hasAllowReassociation())
     if (N1.getOpcode() == ISD::FSQRT && N0 == N1.getOperand(0))
       return N1;
 

@@ -4,6 +4,7 @@
 
 ;; Without the extension, llvm.trap is dropped silently (existing behavior).
 ; RUN: llc -O0 -mtriple=spirv64-unknown-unknown %s -o - | FileCheck %s --check-prefix=CHECK-NO-EXT
+; RUN: %if spirv-tools %{ llc -O0 -mtriple=spirv64-unknown-unknown %s -o - -filetype=obj | spirv-val %}
 
 ;; llvm.trap lowers to OpAbortKHR with an all-ones (-1) i32 Message constant.
 
