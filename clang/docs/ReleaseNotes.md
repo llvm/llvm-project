@@ -1209,6 +1209,8 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   ends up in the dependency output. (#GH120891)
 - Fixed a rejected `#pragma clang fp` leaving the rest of the pragma to be
   parsed as code when it came from a macro expansion.
+- Macros used in `#pragma clang fp` are now expanded in `-E` output.
+  Previously the output could fail to compile.
 
 #### Bug Fixes to Compiler Builtins
 
