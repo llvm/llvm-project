@@ -729,7 +729,7 @@ namespace llvm {
     int parseInsertValue(Instruction *&Inst, PerFunctionState &PFS);
     bool parseFreeze(Instruction *&I, PerFunctionState &PFS);
 
-    bool verifyGEPIndices(LocTy Loc, Type *Ty, ArrayRef<Value *> Indices);
+    bool checkGEPIndices(LocTy Loc, Type *Ty, ArrayRef<Value *> Indices);
 
     // Use-list order directives.
     bool parseUseListOrder(PerFunctionState *PFS = nullptr);

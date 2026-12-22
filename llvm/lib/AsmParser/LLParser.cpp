@@ -4953,7 +4953,7 @@ bool LLParser::parseValID(ValID &ID, PerFunctionState *PFS, Type *ExpectedTy) {
       if (!ConstantExpr::isSupportedGetElementPtr(Ty))
         return error(ID.Loc, "invalid base element for constant getelementptr");
 
-      if (verifyGEPIndices(
+      if (checkGEPIndices(
               ID.Loc, Ty,
               ArrayRef((Value *const *)Indices.data(), Indices.size())))
         return true;
@@ -9716,8 +9716,7 @@ int LLParser::parseFence(Instruction *&Inst, PerFunctionState &PFS) {
   return InstNormal;
 }
 
-bool LLParser::verifyGEPIndices(LocTy Loc, Type *Ty,
-                                ArrayRef<Value *> Indices) {
+bool LLParser::checkGEPIndices(LocTy Loc, Type *Ty, ArrayRef<Value *> Indices) {
   if (!GetElementPtrInst::getIndexedType(Ty, Indices))
     return error(Loc, "invalid getelementptr indices");
 
@@ -9800,7 +9799,7 @@ int LLParser::parseGetElementPtr(Instruction *&Inst, BasicBlock *BB,
   if (!Indices.empty() && !Ty->isSized())
     return error(Loc, "base element of getelementptr must be sized");
 
-  if (verifyGEPIndices(Loc, Ty, Indices))
+  if (checkGEPIndices(Loc, Ty, Indices))
     return true;
 
   if (CanonicalizeGEPs) {
