@@ -30,10 +30,10 @@ class SBModuleSpec;
 class SBStringList;
 } // namespace lldb
 
+struct swig_type_info;
+
 namespace lldb_private {
 namespace python {
-
-typedef struct swig_type_info swig_type_info;
 
 python::PythonObject ToSWIGHelper(void *obj, swig_type_info *info);
 
