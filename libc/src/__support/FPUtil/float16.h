@@ -7,8 +7,7 @@
 //===----------------------------------------------------------------------===//
 ///
 /// \file
-/// Definition of Float16, a software-emulated IEEE 754 binary16 type that is
-/// available regardless of compiler support for _Float16.
+/// Software-emulated IEEE 754 binary16 type Float16.
 ///
 //===----------------------------------------------------------------------===//
 

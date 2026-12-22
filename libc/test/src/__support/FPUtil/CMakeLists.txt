@@ -166,8 +166,10 @@ add_fp_unittest(
     float16_test.cpp
   DEPENDS
     libc.hdr.stdint_proxy
+    libc.src.__support.CPP.limits
     libc.src.__support.FPUtil.fenv_impl
     libc.src.__support.FPUtil.float16
+    libc.src.__support.FPUtil.fp_bits
 )
 
 add_fp_unittest(
