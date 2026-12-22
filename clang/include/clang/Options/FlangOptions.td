@@ -27,10 +27,6 @@ def finit_integer_EQ : Joined<["-"], "finit-integer=">, Group<gfortran_Group>;
 def finit_logical_EQ : Joined<["-"], "finit-logical=">, Group<gfortran_Group>;
 def finit_real_EQ : Joined<["-"], "finit-real=">, Group<gfortran_Group>;
 def fmax_array_constructor_EQ : Joined<["-"], "fmax-array-constructor=">, Group<gfortran_Group>;
-def fmax_errors_EQ : Joined<["-"], "fmax-errors=">, Group<f_Group>,
-  Visibility<[ClangOption, FlangOption, FC1Option]>,
-  MetaVarName<"<N>">,
-  HelpText<"Stop after reporting <N> errors (0 means no limit)">;
 def fmax_stack_var_size_EQ : Joined<["-"], "fmax-stack-var-size=">, Group<gfortran_Group>;
 def fmax_subrecord_length_EQ : Joined<["-"], "fmax-subrecord-length=">, Group<gfortran_Group>;
 def frecord_marker_EQ : Joined<["-"], "frecord-marker=">, Group<gfortran_Group>;
@@ -441,6 +437,11 @@ def fno_realloc_lhs : Flag<["-"], "fno-realloc-lhs">, Group<f_Group>,
   HelpText<"An allocatable left-hand side of an intrinsic assignment is assumed to be allocated and match the shape/type of the right-hand side">;
 def frealloc_lhs : Flag<["-"], "frealloc-lhs">, Group<f_Group>,
   HelpText<"If an allocatable left-hand side of an intrinsic assignment is unallocated or its shape/type does not match the right-hand side, then it is automatically (re)allocated">;
+
+def fmax_errors_EQ : Joined<["-"], "fmax-errors=">, Group<f_Group>,
+  Visibility<[ClangOption, FlangOption, FC1Option]>,
+  MetaVarName<"<N>">,
+  HelpText<"Stop after reporting <N> errors (0 means no limit)">;
 
 //===----------------------------------------------------------------------===//
 // Coarray Options

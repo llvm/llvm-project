@@ -20,9 +20,9 @@
 ! The limit is larger than the number of errors, so all errors are reported.
 ! RUN: not %flang_fc1 -fsyntax-only -fmax-errors=100 %s 2>&1 | FileCheck %s --check-prefix=ALL
 
-! The limit is exactly the number of errors. No error is hidden, so there is no
-! note.
-! RUN: not %flang_fc1 -fsyntax-only -fmax-errors=3 %s 2>&1 | FileCheck %s --check-prefix=ALL
+! The limit is exactly the number of errors. All errors are reported and the
+! error limit is reached.
+! RUN: not %flang_fc1 -fsyntax-only -fmax-errors=3 %s 2>&1 | FileCheck %s --check-prefix=MAX3
 
 ! Stop after the first error.
 ! RUN: not %flang_fc1 -fsyntax-only -fmax-errors=1 %s 2>&1 | FileCheck %s --check-prefix=MAX1
@@ -58,3 +58,8 @@ end program
 ! MAX2: error: No explicit type declared for 'x2'
 ! MAX2-NOT: error: No explicit type declared for 'x3'
 ! MAX2: compilation terminated: error limit of 2 reached.
+
+! MAX3: error: No explicit type declared for 'x1'
+! MAX3: error: No explicit type declared for 'x2'
+! MAX3: error: No explicit type declared for 'x3'
+! MAX3: compilation terminated: error limit of 3 reached.
