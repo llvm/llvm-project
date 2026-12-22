@@ -966,6 +966,10 @@ public:
   CodeGenRegisterClass *getRegClass(const Record *,
                                     ArrayRef<SMLoc> Loc = {}) const;
 
+  /// Same as getRegClass, but also accepts a RegClassByHwMode.
+  RegClassByHwMode getRegClassByHwMode(const Record *,
+                                       ArrayRef<SMLoc> Loc = {}) const;
+
   /// getRegisterClassForRegister - Find the register class that contains the
   /// specified physical register.  If the register is not in a register
   /// class, return null. If the register is in multiple classes, and the

@@ -184,6 +184,25 @@ RegClassByHwMode::RegClassByHwMode(const Record *R,
   }
 }
 
+bool RegClassByHwMode::hasSubClass(const RegClassByHwMode &SubRC) const {
+  SmallVector<unsigned, 4> Modes;
+  union_modes(*this, SubRC, Modes);
+
+  bool HasCommonMode = false;
+  for (unsigned M : Modes) {
+    if ((!hasMode(M) && !hasDefault()) ||
+        (!SubRC.hasMode(M) && !SubRC.hasDefault()))
+      continue;
+
+    if (!get(M)->hasSubClass(SubRC.get(M)))
+      return false;
+
+    HasCommonMode = true;
+  }
+
+  return HasCommonMode;
+}
+
 SubRegRange::SubRegRange(const Record *R) {
   Size = R->getValueAsInt("Size");
   Offset = R->getValueAsInt("Offset");
