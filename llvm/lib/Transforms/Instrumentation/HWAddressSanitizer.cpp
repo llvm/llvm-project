@@ -321,6 +321,7 @@ private:
 
   unsigned PointerTagShift;
   uint64_t TagMaskByte;
+  bool UseSevenBitStackTags;
 
   Function *HwasanCtorFunction;
 
@@ -522,6 +523,9 @@ void HWAddressSanitizer::initializeModule() {
           "need more than 4 bits of tag to have non-short-granule tags");
     TagMaskByte &= (1ULL << Opts.hwasan_tag_bits) - 1;
   }
+  // Linux reserves 0xFF for native pointers and 0xFE for inaccessible memory
+  UseSevenBitStackTags = CompileKernel && TargetTriple.isOSLinux() &&
+                         TargetTriple.isAArch64() && TagMaskByte == 0xFF;
 
   Mapping.init(Opts, TargetTriple, InstrumentWithCalls, CompileKernel);
 
@@ -1120,6 +1124,12 @@ unsigned HWAddressSanitizer::retagMask(unsigned AllocaNo) {
       0,   128, 64, 192, 32,  96,  224, 112, 240, 48, 16,  120,
       248, 56,  24, 8,   124, 252, 60,  28,  12,  4,  126, 254,
       62,  30,  14, 6,   2,   127, 63,  31,  15,  7,  3,   1};
+  // FastMasks without the entries that have bit 7 set, in the same order.
+  static const unsigned SevenBitFastMasks[] = {
+      0, 64,  32, 96, 112, 48, 16, 120, 56, 24, 8,  124, 60, 28, 12,
+      4, 126, 62, 30, 14,  6,  2,  127, 63, 31, 15, 7,   3,  1};
+  if (UseSevenBitStackTags)
+    return SevenBitFastMasks[AllocaNo % std::size(SevenBitFastMasks)];
   return FastMasks[AllocaNo % std::size(FastMasks)];
 }
 
@@ -1146,6 +1156,8 @@ Value *HWAddressSanitizer::getStackBaseTag(IRBuilder<> &IRB) {
   Value *StackTag =
       applyTagMask(IRB, IRB.CreateXor(FramePointerLong,
                                       IRB.CreateLShr(FramePointerLong, 20)));
+  if (UseSevenBitStackTags)
+    StackTag = IRB.CreateAnd(StackTag, 0x7F);
   StackTag->setName("hwasan.stack.base.tag");
   return StackTag;
 }
@@ -1154,16 +1166,8 @@ Value *HWAddressSanitizer::getAllocaTag(IRBuilder<> &IRB, Value *StackTag,
                                         unsigned AllocaNo) {
   if (Opts.hwasan_generate_tags_with_calls)
     return getNextTagWithCall(IRB);
-  Value *Tag = IRB.CreateXor(
+  return IRB.CreateXor(
       StackTag, ConstantInt::get(StackTag->getType(), retagMask(AllocaNo)));
-  // Linux reserves 0xFF for native pointers and 0xFE for inaccessible memory.
-  if (CompileKernel && TargetTriple.isOSLinux() && TargetTriple.isAArch64() &&
-      TagMaskByte == 0xFF) {
-    Value *IsReserved = IRB.CreateICmpEQ(
-        IRB.CreateAnd(Tag, 0xFE), ConstantInt::get(IntptrTy, 0xFE));
-    Tag = IRB.CreateSelect(IsReserved, IRB.CreateXor(Tag, 0x15), Tag);
-  }
-  return Tag;
 }
 
 Value *HWAddressSanitizer::getUARTag(IRBuilder<> &IRB) {

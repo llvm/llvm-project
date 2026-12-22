@@ -18,33 +18,30 @@ define void @test_alloca() sanitize_hwaddress {
 ; CHECK-NEXT:    [[TMP0:%.*]] = call ptr @llvm.frameaddress.p0(i32 0)
 ; CHECK-NEXT:    [[TMP1:%.*]] = ptrtoint ptr [[TMP0]] to i64
 ; CHECK-NEXT:    [[TMP2:%.*]] = lshr i64 [[TMP1]], 20
-; CHECK-NEXT:    [[HWASAN_STACK_BASE_TAG:%.*]] = xor i64 [[TMP1]], [[TMP2]]
+; CHECK-NEXT:    [[TMP3:%.*]] = xor i64 [[TMP1]], [[TMP2]]
+; CHECK-NEXT:    [[HWASAN_STACK_BASE_TAG:%.*]] = and i64 [[TMP3]], 127
 ; CHECK-NEXT:    [[HWASAN_UAR_TAG:%.*]] = lshr i64 [[TMP1]], 56
 ; CHECK-NEXT:    [[X:%.*]] = alloca { i32, [12 x i8] }, align 16
-; CHECK-NEXT:    [[TMP3:%.*]] = xor i64 [[HWASAN_STACK_BASE_TAG]], 0
-; CHECK-NEXT:    [[TMP4:%.*]] = and i64 [[TMP3]], 254
-; CHECK-NEXT:    [[TMP5:%.*]] = icmp eq i64 [[TMP4]], 254
-; CHECK-NEXT:    [[TMP6:%.*]] = xor i64 [[TMP3]], 21
-; CHECK-NEXT:    [[TMP7:%.*]] = select i1 [[TMP5]], i64 [[TMP6]], i64 [[TMP3]]
-; CHECK-NEXT:    [[TMP8:%.*]] = ptrtoint ptr [[X]] to i64
-; CHECK-NEXT:    [[TMP9:%.*]] = or i64 [[TMP8]], -72057594037927936
-; CHECK-NEXT:    [[TMP10:%.*]] = shl i64 [[TMP7]], 56
-; CHECK-NEXT:    [[TMP11:%.*]] = or i64 [[TMP10]], 72057594037927935
-; CHECK-NEXT:    [[TMP12:%.*]] = and i64 [[TMP9]], [[TMP11]]
-; CHECK-NEXT:    [[X_HWASAN:%.*]] = inttoptr i64 [[TMP12]] to ptr
-; CHECK-NEXT:    [[TMP13:%.*]] = trunc i64 [[TMP7]] to i8
-; CHECK-NEXT:    [[TMP14:%.*]] = ptrtoint ptr [[X]] to i64
-; CHECK-NEXT:    [[TMP15:%.*]] = or i64 [[TMP14]], -72057594037927936
-; CHECK-NEXT:    [[TMP16:%.*]] = lshr i64 [[TMP15]], 4
-; CHECK-NEXT:    [[TMP17:%.*]] = inttoptr i64 [[TMP16]] to ptr
-; CHECK-NEXT:    call void @llvm.memset.p0.i64(ptr align 1 [[TMP17]], i8 [[TMP13]], i64 1, i1 false)
+; CHECK-NEXT:    [[TMP4:%.*]] = xor i64 [[HWASAN_STACK_BASE_TAG]], 0
+; CHECK-NEXT:    [[TMP5:%.*]] = ptrtoint ptr [[X]] to i64
+; CHECK-NEXT:    [[TMP6:%.*]] = or i64 [[TMP5]], -72057594037927936
+; CHECK-NEXT:    [[TMP7:%.*]] = shl i64 [[TMP4]], 56
+; CHECK-NEXT:    [[TMP8:%.*]] = or i64 [[TMP7]], 72057594037927935
+; CHECK-NEXT:    [[TMP9:%.*]] = and i64 [[TMP6]], [[TMP8]]
+; CHECK-NEXT:    [[X_HWASAN:%.*]] = inttoptr i64 [[TMP9]] to ptr
+; CHECK-NEXT:    [[TMP10:%.*]] = trunc i64 [[TMP4]] to i8
+; CHECK-NEXT:    [[TMP11:%.*]] = ptrtoint ptr [[X]] to i64
+; CHECK-NEXT:    [[TMP12:%.*]] = or i64 [[TMP11]], -72057594037927936
+; CHECK-NEXT:    [[TMP13:%.*]] = lshr i64 [[TMP12]], 4
+; CHECK-NEXT:    [[TMP14:%.*]] = inttoptr i64 [[TMP13]] to ptr
+; CHECK-NEXT:    call void @llvm.memset.p0.i64(ptr align 1 [[TMP14]], i8 [[TMP10]], i64 1, i1 false)
 ; CHECK-NEXT:    call void @use32(ptr nonnull [[X_HWASAN]])
-; CHECK-NEXT:    [[TMP18:%.*]] = trunc i64 [[HWASAN_UAR_TAG]] to i8
-; CHECK-NEXT:    [[TMP19:%.*]] = ptrtoint ptr [[X]] to i64
-; CHECK-NEXT:    [[TMP20:%.*]] = or i64 [[TMP19]], -72057594037927936
-; CHECK-NEXT:    [[TMP21:%.*]] = lshr i64 [[TMP20]], 4
-; CHECK-NEXT:    [[TMP22:%.*]] = inttoptr i64 [[TMP21]] to ptr
-; CHECK-NEXT:    call void @llvm.memset.p0.i64(ptr align 1 [[TMP22]], i8 [[TMP18]], i64 1, i1 false)
+; CHECK-NEXT:    [[TMP15:%.*]] = trunc i64 [[HWASAN_UAR_TAG]] to i8
+; CHECK-NEXT:    [[TMP16:%.*]] = ptrtoint ptr [[X]] to i64
+; CHECK-NEXT:    [[TMP17:%.*]] = or i64 [[TMP16]], -72057594037927936
+; CHECK-NEXT:    [[TMP18:%.*]] = lshr i64 [[TMP17]], 4
+; CHECK-NEXT:    [[TMP19:%.*]] = inttoptr i64 [[TMP18]] to ptr
+; CHECK-NEXT:    call void @llvm.memset.p0.i64(ptr align 1 [[TMP19]], i8 [[TMP15]], i64 1, i1 false)
 ; CHECK-NEXT:    ret void
 ;
 ; TAG7-LABEL: define void @test_alloca
