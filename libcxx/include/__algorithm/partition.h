@@ -12,6 +12,10 @@
 #include <__algorithm/iterator_operations.h>
 #include <__config>
 #include <__iterator/iterator_traits.h>
+#include <__type_traits/enable_if.h>
+#include <__type_traits/is_trivially_assignable.h>
+#include <__type_traits/is_trivially_constructible.h>
+#include <__type_traits/is_trivially_copyable.h>
 #include <__type_traits/remove_cvref.h>
 #include <__utility/move.h>
 #include <__utility/pair.h>
@@ -67,6 +71,62 @@ __partition_impl(_BidirectionalIterator __first, _Sentinel __sentinel, _Predicat
     _IterOps<_AlgPolicy>::iter_swap(__first, __last);
     ++__first;
   }
+}
+
+// Branchless Lomuto partition: [__first, __i) holds the elements that don't satisfy the predicate. Every element is
+// swapped with *__first, and __first is only advanced if that element satisfies the predicate.
+template <class _AlgPolicy, class _Iterator>
+_LIBCPP_CONSTEXPR_SINCE_CXX20 void __partition_step(_Iterator& __first, _Iterator __i, bool __satisfied) {
+  typename iterator_traits<_Iterator>::value_type __tmp = _IterOps<_AlgPolicy>::__iter_move(__i);
+  *__i                                                  = _IterOps<_AlgPolicy>::__iter_move(__first);
+  *__first                                              = std::move(__tmp);
+  __first += __satisfied;
+}
+
+template <class _Predicate,
+          class _AlgPolicy,
+          class _Iterator,
+          class _Sentinel,
+          class _Tp          = typename iterator_traits<_Iterator>::value_type,
+          __enable_if_t<__libcpp_is_contiguous_iterator<_Iterator>::value && __is_cheap_to_copy<_Tp> &&
+                            is_trivially_move_constructible<_Tp>::value && is_trivially_move_assignable<_Tp>::value,
+                        int> = 0>
+_LIBCPP_CONSTEXPR_SINCE_CXX20 pair<_Iterator, _Iterator>
+__partition_impl(_Iterator __first, _Sentinel __sentinel, _Predicate __pred, random_access_iterator_tag) {
+  _Iterator __last = _IterOps<_AlgPolicy>::next(__first, __sentinel);
+  _Iterator __i    = __first;
+
+  // Evaluate the predicate on a whole block before moving any element, since that can be vectorized. Blocks where all
+  // the results are the same are then cheap to handle. This isn't worth it for larger types, where fewer elements fit
+  // into a vector register.
+  if (sizeof(_Tp) <= 4) {
+    const int __block_size = 64;
+    for (; __last - __i >= __block_size; __i += __block_size) {
+      bool __satisfied[__block_size];
+      int __count = 0;
+      for (int __j = 0; __j != __block_size; ++__j) {
+        __satisfied[__j] = static_cast<bool>(__pred(__i[__j]));
+        __count += __satisfied[__j];
+      }
+
+      if (__count == 0)
+        continue; // the block already follows the other elements that don't satisfy the predicate
+
+      if (__count != __block_size) {
+        for (int __j = 0; __j != __block_size; ++__j)
+          std::__partition_step<_AlgPolicy>(__first, __i + __j, __satisfied[__j]);
+      } else if (__first != __i) {
+        for (int __j = 0; __j != __block_size; ++__j)
+          std::__partition_step<_AlgPolicy>(__first, __i + __j, true);
+      } else {
+        __first += __block_size; // everything so far satisfies the predicate, so there is nothing to move
+      }
+    }
+  }
+
+  for (; __i != __last; ++__i)
+    std::__partition_step<_AlgPolicy>(__first, __i, static_cast<bool>(__pred(*__i)));
+  return std::make_pair(std::move(__first), std::move(__last));
 }
 
 template <class _AlgPolicy, class _ForwardIterator, class _Sentinel, class _Predicate, class _IterCategory>

@@ -96,8 +96,34 @@ test()
     return true;
 }
 
+// Test a range that is large enough for the implementation to process it in blocks.
+TEST_CONSTEXPR_CXX20 bool test_blocks() {
+  int a[260] = {};
+  for (int i = 0; i != 260; ++i)
+    a[i] = i;
+
+  auto check_partition = [&a] {
+    const int threshold = 75;
+    int* middle         = std::partition(a, a + 260, [](int i) { return i < threshold; });
+    assert(middle == a + threshold);
+
+    // Sorting each side on its own must sort the whole array.
+    std::sort(a, middle);
+    std::sort(middle, a + 260);
+    for (int i = 0; i != 260; ++i)
+      assert(a[i] == i);
+  };
+
+  check_partition(); // already partitioned
+
+  std::reverse(a, a + 260);
+  check_partition(); // everything is on the wrong side
+  return true;
+}
+
 int main(int, char**)
 {
+    test_blocks();
     test<forward_iterator<int*> >();
     test<bidirectional_iterator<int*> >();
     test<random_access_iterator<int*> >();
@@ -108,6 +134,7 @@ int main(int, char**)
     static_assert(test<bidirectional_iterator<int*>>());
     static_assert(test<random_access_iterator<int*>>());
     static_assert(test<int*>());
+    static_assert(test_blocks());
 #endif
 
     return 0;
