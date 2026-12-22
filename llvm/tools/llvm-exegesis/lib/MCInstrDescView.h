@@ -79,7 +79,12 @@ struct Operand {
   unsigned getVariableIndex() const;
   MCRegister getImplicitReg() const;
   const RegisterAliasingTracker &getRegisterAliasing() const;
-  unsigned getExplicitRegClassID() const;
+
+  unsigned getExplicitRegClassID() const {
+    assert(RegClassID >= 0);
+    return RegClassID;
+  }
+
   const MCOperandInfo &getExplicitOperandInfo() const;
 
   // Please use the accessors above and not the following fields.

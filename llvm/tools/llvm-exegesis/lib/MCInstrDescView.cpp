@@ -77,11 +77,6 @@ const RegisterAliasingTracker &Operand::getRegisterAliasing() const {
   return *Tracker;
 }
 
-unsigned Operand::getExplicitRegClassID() const {
-  assert(RegClassID >= 0);
-  return RegClassID;
-}
-
 const MCOperandInfo &Operand::getExplicitOperandInfo() const {
   assert(Info);
   return *Info;
