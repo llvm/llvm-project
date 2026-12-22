@@ -68,7 +68,6 @@ build_signal_string(int sig_num, cpp::span<char> buffer LIBC_LIFETIMEBOUND) {
 }
 
 constexpr size_t SIG_NAME_BUFFER_SIZE = 32;
-LIBC_THREAD_LOCAL char signal_name_buffer[SIG_NAME_BUFFER_SIZE];
 
 constexpr size_t TOTAL_NAME_STR_LEN = total_str_len(PLATFORM_SIGNAL_NAMES);
 constexpr size_t SIG_NAME_ARRAY_SIZE = max_key_val(PLATFORM_SIGNAL_NAMES) + 1;
@@ -115,10 +114,6 @@ cpp::string_view get_signal_string(int sig_num,
     return build_signal_string(sig_num, buffer);
 }
 
-cpp::string_view get_signal_name(int sig_num) {
-  return get_signal_name(sig_num, {signal_name_buffer, SIG_NAME_BUFFER_SIZE});
-}
-
 cpp::string_view get_signal_name(int sig_num, cpp::span<char> buffer) {
   auto opt_str = signal_name_mapper.get_str(sig_num);
   if (opt_str && !opt_str->empty())
@@ -130,14 +125,8 @@ cpp::optional<int> get_signal_number(cpp::string_view sig_name) {
   if (sig_name.empty())
     return cpp::nullopt;
 
-  if (sig_name == "0")
-    return 0;
-
-  for (size_t i = 0; i < PLATFORM_SIGNAL_NAMES.size(); ++i) {
-    if (PLATFORM_SIGNAL_NAMES[i].msg == sig_name &&
-        PLATFORM_SIGNAL_NAMES[i].num != 0)
-      return PLATFORM_SIGNAL_NAMES[i].num;
-  }
+  if (auto num = signal_name_mapper.get_num(sig_name); num && *num != 0)
+    return num;
 
   auto parse_decimal = [](cpp::string_view str) -> cpp::optional<int> {
     if (str.empty() || !internal::isdigit(str[0]))

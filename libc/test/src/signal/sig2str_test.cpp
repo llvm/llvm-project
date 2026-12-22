@@ -54,8 +54,13 @@ TEST(LlvmLibcSig2StrTest, InvalidSignals) {
   EXPECT_EQ(LIBC_NAMESPACE::sig2str(0, buf), -1);
   EXPECT_EQ(LIBC_NAMESPACE::sig2str(-1, buf), -1);
   EXPECT_EQ(LIBC_NAMESPACE::sig2str(12345, buf), -1);
-  EXPECT_EQ(LIBC_NAMESPACE::sig2str(SIGINT, nullptr), -1);
 }
+
+#if defined(LIBC_ADD_NULL_CHECKS)
+TEST(LlvmLibcSig2StrTest, CrashOnNullptr) {
+  EXPECT_DEATH([] { LIBC_NAMESPACE::sig2str(SIGINT, nullptr); }, WITH_SIGNAL(-1));
+}
+#endif // LIBC_ADD_NULL_CHECKS
 
 TEST(LlvmLibcStr2SigTest, StandardNames) {
   int signum = -1;
@@ -95,6 +100,9 @@ TEST(LlvmLibcStr2SigTest, NumericStrings) {
 
   EXPECT_EQ(LIBC_NAMESPACE::str2sig("9", &signum), 0);
   EXPECT_EQ(signum, 9);
+
+  EXPECT_EQ(LIBC_NAMESPACE::str2sig("09", &signum), 0);
+  EXPECT_EQ(signum, 9);
 }
 
 TEST(LlvmLibcStr2SigTest, InvalidStrings) {
@@ -103,8 +111,7 @@ TEST(LlvmLibcStr2SigTest, InvalidStrings) {
   EXPECT_EQ(LIBC_NAMESPACE::str2sig("SIGINT", &signum), -1);
   EXPECT_EQ(LIBC_NAMESPACE::str2sig("NONEXISTENT", &signum), -1);
   EXPECT_EQ(LIBC_NAMESPACE::str2sig("", &signum), -1);
-  EXPECT_EQ(LIBC_NAMESPACE::str2sig(nullptr, &signum), -1);
-  EXPECT_EQ(LIBC_NAMESPACE::str2sig("INT", nullptr), -1);
+  EXPECT_EQ(LIBC_NAMESPACE::str2sig("0", &signum), -1);
   EXPECT_EQ(LIBC_NAMESPACE::str2sig("+9", &signum), -1);
   EXPECT_EQ(LIBC_NAMESPACE::str2sig("-9", &signum), -1);
   EXPECT_EQ(LIBC_NAMESPACE::str2sig("9abc", &signum), -1);
@@ -113,3 +120,13 @@ TEST(LlvmLibcStr2SigTest, InvalidStrings) {
   EXPECT_EQ(LIBC_NAMESPACE::str2sig("RTMIN+1abc", &signum), -1);
   EXPECT_EQ(LIBC_NAMESPACE::str2sig("RTMAX-", &signum), -1);
 }
+
+#if defined(LIBC_ADD_NULL_CHECKS)
+TEST(LlvmLibcStr2SigTest, CrashOnNullptr) {
+  int signum = -1;
+  EXPECT_DEATH([&] { LIBC_NAMESPACE::str2sig(nullptr, &signum); },
+               WITH_SIGNAL(-1));
+  EXPECT_DEATH([] { LIBC_NAMESPACE::str2sig("INT", nullptr); },
+               WITH_SIGNAL(-1));
+}
+#endif // LIBC_ADD_NULL_CHECKS

@@ -137,14 +137,30 @@ add_entrypoint_object(
 
 add_entrypoint_object(
   sig2str
-  ALIAS
+  SRCS
+    sig2str.cpp
+  HDRS
+    sig2str.h
   DEPENDS
-    .${LIBC_TARGET_OS}.sig2str
+    libc.hdr.signal_macros
+    libc.src.__support.CPP.span
+    libc.src.__support.CPP.string_view
+    libc.src.__support.StringUtil.signal_to_string
+    libc.src.__support.common
+    libc.src.__support.macros.config
+    libc.src.__support.macros.null_check
 )
 
 add_entrypoint_object(
   str2sig
-  ALIAS
+  SRCS
+    str2sig.cpp
+  HDRS
+    str2sig.h
   DEPENDS
-    .${LIBC_TARGET_OS}.str2sig
+    libc.src.__support.CPP.string_view
+    libc.src.__support.StringUtil.signal_to_string
+    libc.src.__support.common
+    libc.src.__support.macros.config
+    libc.src.__support.macros.null_check
 )
