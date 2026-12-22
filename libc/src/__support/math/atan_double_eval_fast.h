@@ -7,7 +7,8 @@
 //===----------------------------------------------------------------------===//
 ///
 /// \file
-/// Fast double-precision implementation of atan(x) with ~1 ULP accuracy.
+/// Fast and small-table double-precision implementations of atan(x) with
+/// ~1 ULP accuracy.
 ///
 //===----------------------------------------------------------------------===//
 
@@ -35,13 +36,13 @@ namespace math {
 namespace atan_double_internal {
 namespace fast {
 
-// Lower bound for fast atan main range: 2^-27.
+// Lower bound for fast/small atan main range: 2^-27.
 // For |x| < 2^-27:
 //   |atan(x) - x| < |x|^3 / 3 < |x| * 2^-54 / 3 < ulp(x) / 6.
 // Returning x stays within 1 ULP and avoids subnormal underflow in x^3.
 LIBC_INLINE_VAR constexpr uint64_t ATAN_FAST_MIN = 0x3e40'0000'0000'0000ULL;
 
-// Upper bound for fast atan main range: 2^54.
+// Upper bound for fast/small atan main range: 2^54.
 // For |x| >= 2^54, atan(1 / |x|) <= 2^-54 < pi/2 - PI_OVER_2.hi, so:
 //   0 < |atan(x)| - PI_OVER_2.hi < pi/2 - PI_OVER_2.hi < ulp(pi/2) / 2.
 // Returning sign(x) * PI_OVER_2.hi stays within 1 ULP and avoids overflow.
@@ -53,7 +54,7 @@ LIBC_INLINE_VAR constexpr double S_BASE_TBL[2] = {1.0, -1.0};
 LIBC_INLINE_VAR constexpr double S_NUM_TBL[2] = {-1.0, 1.0};
 
 // Handle inputs outside [ATAN_FAST_MIN, ATAN_FAST_MAX) (including +-0,
-// subnormals, +-Inf, and NaN) for fast atan.
+// subnormals, +-Inf, and NaN) for fast/small atan.
 LIBC_COLD LIBC_NOINLINE LIBC_INLINE double atan_fast_exceptional(double x) {
   using FPBits = fputil::FPBits<double>;
   FPBits x_bits(x);
@@ -176,6 +177,103 @@ LIBC_ALWAYS_INLINE double atan(double x) {
 }
 
 } // namespace double_eval_fast
+
+namespace double_eval_small {
+
+// Small-table double-precision atan(x) using 8 intervals (ATAN_I_SMALL)
+// with error < 1 ULP in FE_TONEAREST and < 2 ULP for all rounding modes.
+//
+// To compute atan(x), we divide it into the following cases:
+// * |x| < ATAN_FAST_MIN:
+//     Return x (error < ulp(x) / 6).
+// * ATAN_FAST_MIN <= |x| <= 1:
+//     Perform range reduction mod 2^-3 = 1/8.
+//     Let k = 2^-3 * idx with idx in [0, 8] approximating round(8 * |x|):
+//       atan(x) = sign(x) * (atan(k) + atan(u))
+//       u = (8 * |x| - idx) / (8 + idx * |x|)
+// * 1 < |x| < ATAN_FAST_MAX:
+//     Apply atan(x) = sign(x) * (pi/2 - atan(1 / |x|)) and reduce 1 / |x|
+//     mod 2^-3 = 1/8:
+//       atan(x) = sign(x) * (pi/2 - atan(k) - atan(u))
+//       u = (8 - idx * |x|) / (8 * |x| + idx)
+// * |x| >= ATAN_FAST_MAX:
+//     Return sign(x) * PI_OVER_2.hi (error < ulp(pi/2) / 2).
+//
+// In the two main ranges, |u| < 2^-4 + 2^-11. We compute u in double-double
+// and approximate atan(u) ~ u + u^3 * P(u^2) with ATAN2_SMALL_COEFFS:
+//   division error:     < 2^-77 * |u.hi|  (< 2^-99 * |u.hi| on FMA)
+//   dropped cross term: <= 2^-51 * |u.hi|^3 < 2^-62
+//   polynomial approx:  < 2^-64  (relative < 2^-60)
+LIBC_ALWAYS_INLINE double atan(double x) {
+  using namespace atan_double_internal;
+  using namespace atan_double_internal::fast;
+
+  uint64_t x_u = FPBits(x).uintval();
+  uint64_t sign_u = x_u & FPBits::SIGN_MASK;
+  uint64_t x_abs = x_u & ~FPBits::SIGN_MASK;
+
+  // Handle inputs outside [ATAN_FAST_MIN, ATAN_FAST_MAX) (including +-0,
+  // subnormals, +-Inf, and NaN).
+  if (LIBC_UNLIKELY((x_abs - ATAN_FAST_MIN) >= (ATAN_FAST_MAX - ATAN_FAST_MIN)))
+    return atan_fast_exceptional(x);
+
+  double ax = FPBits(x_abs).get_val();
+  double sign_d = FPBits(sign_u).get_val();
+  constexpr uint64_t ONE_BITS = 0x3ff0'0000'0000'0000ULL;
+  bool recip = x_abs > ONE_BITS;
+  uint32_t exp_x = static_cast<uint32_t>(x_abs >> FPBits::FRACTION_LEN);
+  uint32_t exp_diff = recip ? (exp_x - 0x3ffu) : (0x3ffu - exp_x);
+  uint64_t max_abs = recip ? x_abs : ONE_BITS;
+  uint64_t min_abs = recip ? ONE_BITS : x_abs;
+
+  // For exp_diff >= 5, num / den < 2^-4 = 1/16 (half of the 1/8 table step),
+  // so round(8 * num / den) = 0.
+  unsigned idx =
+      (exp_diff < 5u) ? atan2_index_small(max_abs, min_abs, exp_diff) : 0u;
+
+  constexpr double SCALE = 8.0;
+  double x_scaled = ax * SCALE;
+  double den = recip ? ax : 1.0;
+  double num = recip ? 1.0 : ax;
+  double den_scaled = recip ? x_scaled : SCALE;
+  double num_scaled = recip ? SCALE : x_scaled;
+
+  // DoubleDouble range reduction:
+  //   u = u.hi + u.lo
+  //     ~ final_sign * (8 * num - k * den) / (8 * den + k * num)
+  double final_sign = fputil::fp_xor(recip ? -1.0 : 1.0, sign_d);
+  double k = idx_to_double(idx);
+  DoubleDouble u = atan2_range_reduction</*N_BITS=*/3>(
+      den, num, den_scaled, num_scaled, final_sign, k);
+
+  // base_hi + base_lo = sign(x) * (recip ? (pi/2 - atan(k/8)) : atan(k/8)).
+  // Since ATAN_I_SMALL[idx].hi is a multiple of 2^-51, base_hi is exact for
+  // all rounding modes.
+  double base_hi_mag =
+      recip ? (PI_OVER_2.hi - ATAN_I_SMALL[idx].hi) : ATAN_I_SMALL[idx].hi;
+  double base_lo_mag =
+      recip ? (PI_OVER_2.lo - ATAN_I_SMALL[idx].lo) : ATAN_I_SMALL[idx].lo;
+  double base_hi = fputil::fp_xor(base_hi_mag, sign_d);
+  double base_lo = fputil::fp_xor(base_lo_mag, sign_d);
+
+  // Evaluate atan(x) ~ base_hi + u.hi + base_lo + u.lo + u.hi^3 * P(u.hi^2):
+  double u_sq = u.hi * u.hi;
+  double u_3 = u.hi * u_sq;
+  // r.hi + r.lo = base_hi + u.hi
+  // Error <= 2^-105 since base_hi == 0 or lsb(base_hi) >= 2^-51.
+  DoubleDouble r = fputil::exact_add</*FAST2SUM=*/true>(base_hi, u.hi);
+  // p ~ -1/3 + u.hi^2/5 - u.hi^4/7 + u.hi^6/9 - u.hi^8/11
+  double p = fputil::estrin_polyeval(u_sq, ATAN2_SMALL_COEFFS);
+  double lo_sum = base_lo + u.lo;
+  // poly_term ~ base_lo + u.lo - u.hi^3/3 + u.hi^5/5 - u.hi^7/7 + u.hi^9/9 -
+  //             u.hi^11/11
+  double poly_term = fputil::multiply_add(u_3, p, lo_sum);
+  // r_lo ~ r.lo + base_lo + u.lo + u.hi^3 * P(u.hi^2)
+  double r_lo = r.lo + poly_term;
+  return r.hi + r_lo;
+}
+
+} // namespace double_eval_small
 
 } // namespace math
 } // namespace LIBC_NAMESPACE_DECL
