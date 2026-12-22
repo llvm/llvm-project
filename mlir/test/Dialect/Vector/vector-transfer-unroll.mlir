@@ -889,16 +889,24 @@ func.func @masked_transfer_read_permutation_passthru_unroll(%mem : memref<6x4xf3
 
 // -----
 
-// The broadcast dim is not in the mask, so the tiles at [0, j] and [2, j] share
-// the same mask and passthru tiles.
+// The broadcast dim is not in the mask, so the tiles at [0, j] and [2, j] slice
+// the mask and the passthru at the same offset, [j].
 
 // TargetShape is [2x2]
 // ALL-LABEL: func @masked_transfer_read_broadcast_passthru_unroll(
 //  ALL-SAME:     %[[MASK:[a-z0-9]+]]: vector<6xi1>, %[[PASS:[a-z0-9]+]]: vector<6xf32>
-//   ALL-DAG:   %[[M4:.*]] = vector.extract_strided_slice %[[MASK]] offsets = [4], sizes = [2]
-//   ALL-DAG:   %[[P4:.*]] = vector.extract_strided_slice %[[PASS]] offsets = [4], sizes = [2]
-//   ALL-DAG:   %[[R04:.*]] = vector.mask %[[M4]], %[[P4]] { vector.transfer_read {{.*}} : memref<4x6xf32>, vector<2x2xf32> } : vector<2xi1> -> vector<2x2xf32>
+// Tile [0, 4]
+//   ALL-DAG:   %[[M04:.*]] = vector.extract_strided_slice %[[MASK]] offsets = [4], sizes = [2]
+//   ALL-DAG:   %[[P04:.*]] = vector.extract_strided_slice %[[PASS]] offsets = [4], sizes = [2]
+//   ALL-DAG:   %[[R04:.*]] = vector.mask %[[M04]], %[[P04]] { vector.transfer_read {{.*}} : memref<4x6xf32>, vector<2x2xf32> } : vector<2xi1> -> vector<2x2xf32>
 //   ALL-DAG:   vector.insert_strided_slice %[[R04]], %{{.*}} offsets = [0, 4]
+//
+// Tile [2, 4]
+//   ALL-DAG:   %[[M24:.*]] = vector.extract_strided_slice %[[MASK]] offsets = [4], sizes = [2]
+//   ALL-DAG:   %[[P24:.*]] = vector.extract_strided_slice %[[PASS]] offsets = [4], sizes = [2]
+//   ALL-DAG:   %[[R24:.*]] = vector.mask %[[M24]], %[[P24]] { vector.transfer_read {{.*}} : memref<4x6xf32>, vector<2x2xf32> } : vector<2xi1> -> vector<2x2xf32>
+//       ALL:   %[[RES:.*]] = vector.insert_strided_slice %[[R24]], %{{.*}} offsets = [2, 4]
+//  ALL-NEXT:   return %[[RES]]
 func.func @masked_transfer_read_broadcast_passthru_unroll(%mem : memref<4x6xf32>, %idx : index, %mask : vector<6xi1>, %pass : vector<6xf32>) -> vector<4x6xf32> {
   %cf0 = arith.constant 0.0 : f32
   %res = vector.mask %mask, %pass { vector.transfer_read %mem[%idx, %idx], %cf0 {permutation_map = affine_map<(d0, d1) -> (0, d1)>} : memref<4x6xf32>, vector<4x6xf32> } : vector<6xi1> -> vector<4x6xf32>
