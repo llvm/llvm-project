@@ -16,6 +16,10 @@
 // RUN: %clang_cc1 %s -O0 -emit-llvm -triple x86_64-unknown-unknown \
 // RUN: -complex-range=full -o - | FileCheck --check-prefix=FULL %s
 
+// RUN: %clang_cc1 %s -O0 -emit-llvm -triple x86_64-unknown-unknown \
+// RUN: -ffast-math -ffp-contract=fast -complex-range=basic -o - \
+// RUN: | FileCheck --check-prefix=FAST %s
+
 _Complex float pragma_on_mul(_Complex float a, _Complex float b) {
 #pragma STDC CX_LIMITED_RANGE ON
   // LABEL: define {{.*}} @pragma_on_mul(
@@ -236,6 +240,42 @@ _Complex float pragma_default_div(_Complex float a, _Complex float b) {
   // PRMTD-NEXT: fdiv double
   // PRMTD-NEXT: fptrunc double {{.*}} to float
   // PRMTD-NEXT: fptrunc double {{.*}} to float
+
+  return a / b;
+}
+
+// GH66555: float_control(precise) changes the fast-math flags of the complex
+// expansion, not the expansion itself.
+_Complex float pragma_precise_on_div(_Complex float a, _Complex float b) {
+#pragma float_control(precise, on)
+  // FAST-LABEL: @pragma_precise_on_div(
+  // FAST: fdiv float
+  // FAST-NEXT: fdiv float
+
+  return a / b;
+}
+
+_Complex float pragma_precise_on_mul(_Complex float a, _Complex float b) {
+#pragma float_control(precise, on)
+  // FAST-LABEL: @pragma_precise_on_mul(
+  // FAST: fmul float
+  // FAST-NEXT: fmul float
+  // FAST-NEXT: fmul float
+  // FAST-NEXT: fmul float
+  // FAST-NEXT: fsub float
+  // FAST-NEXT: fadd float
+
+  return a * b;
+}
+
+_Complex float pragma_precise_off_div(_Complex float a, _Complex float b) {
+#pragma float_control(precise, off)
+  // FULL-LABEL: @pragma_precise_off_div(
+  // FULL: call fast {{.*}} @__divsc3
+
+  // FAST-LABEL: @pragma_precise_off_div(
+  // FAST: fdiv fast float
+  // FAST-NEXT: fdiv fast float
 
   return a / b;
 }

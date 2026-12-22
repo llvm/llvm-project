@@ -168,6 +168,7 @@ private:
   }
   ComplexRendererFns selectVSplat(MachineOperand &Root) const;
 
+  ComplexRendererFns selectVMNOTOp(MachineOperand &Root) const;
   ComplexRendererFns selectSHXADDOp(MachineOperand &Root, unsigned ShAmt) const;
   template <unsigned ShAmt>
   ComplexRendererFns selectSHXADDOp(MachineOperand &Root) const {
@@ -555,6 +556,27 @@ RISCVInstructionSelector::selectVSplat(MachineOperand &Root) const {
     return std::nullopt;
 
   return {{[=](MachineInstrBuilder &MIB) { MIB.addReg(ScalarReg); }}};
+}
+
+// Match a G_XOR with a G_VMSET_VL operand and return the other operand.
+InstructionSelector::ComplexRendererFns
+RISCVInstructionSelector::selectVMNOTOp(MachineOperand &Root) const {
+  if (!Root.isReg())
+    return std::nullopt;
+
+  MachineInstr *Xor = MRI->getVRegDef(Root.getReg());
+  if (!Xor || Xor->getOpcode() != TargetOpcode::G_XOR)
+    return std::nullopt;
+
+  for (unsigned I : {1, 2}) {
+    MachineInstr *Def = MRI->getVRegDef(Xor->getOperand(I).getReg());
+    if (Def && Def->getOpcode() == RISCV::G_VMSET_VL) {
+      Register Src = Xor->getOperand(3 - I).getReg();
+      return {{[=](MachineInstrBuilder &MIB) { MIB.addReg(Src); }}};
+    }
+  }
+
+  return std::nullopt;
 }
 
 InstructionSelector::ComplexRendererFns
@@ -1697,7 +1719,8 @@ bool RISCVInstructionSelector::select(MachineInstr &MI) {
       return false;
     }
 
-    return selectAddr(MI, GV->isDSOLocal(), GV->hasExternalWeakLinkage());
+    return selectAddr(MI, TM.shouldAssumeDSOLocal(GV),
+                      GV->hasExternalWeakLinkage());
   }
   case TargetOpcode::G_JUMP_TABLE:
   case TargetOpcode::G_CONSTANT_POOL:
@@ -2464,6 +2487,10 @@ bool RISCVInstructionSelector::selectFPCompare(MachineInstr &MI) const {
   Register DstReg = CmpMI.getReg(0);
   Register LHS = CmpMI.getLHSReg();
   Register RHS = CmpMI.getRHSReg();
+
+  // Vector compares are selected by the imported patterns.
+  if (MRI->getType(LHS).isVector())
+    return false;
 
   unsigned Size = MRI->getType(LHS).getSizeInBits();
   assert((Size == 16 || Size == 32 || Size == 64) && "Unexpected size");

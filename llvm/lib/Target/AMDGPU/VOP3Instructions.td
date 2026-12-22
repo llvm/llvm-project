@@ -1013,19 +1013,24 @@ let SubtargetPredicate = HasCvtFP8ByteSel in {
 } // End SubtargetPredicate = HasCvtFP8ByteSel
 }
 
-class ThreeOp_i32_Pats <SDPatternOperator op1, SDPatternOperator op2, Instruction inst> : GCNPat <
-  // This matches (op2 (op1 i32:$src0, i32:$src1), i32:$src2) with conditions.
-  (ThreeOpFrag<op1, op2> i32:$src0, i32:$src1, i32:$src2),
+class ThreeOp_Pats <ValueType vt, SDPatternOperator op1, SDPatternOperator op2, Instruction inst> : GCNPat <
+  // This matches (op2 (op1 vt:$src0, vt:$src1), vt:$src2) with conditions.
+  (ThreeOpFrag<op1, op2> vt:$src0, vt:$src1, vt:$src2),
   (inst VSrc_b32:$src0, VSrc_b32:$src1, VSrc_b32:$src2)
 >;
+
+class ThreeOp_i32_Pats <SDPatternOperator op1, SDPatternOperator op2, Instruction inst> :
+  ThreeOp_Pats<i32, op1, op2, inst>;
 
 def : ThreeOp_i32_Pats<cshl_32, add, V_LSHL_ADD_U32_e64>;
 def : ThreeOp_i32_Pats<add, cshl_32, V_ADD_LSHL_U32_e64>;
 def : ThreeOp_i32_Pats<add, add, V_ADD3_U32_e64>;
 def : ThreeOp_i32_Pats<ptradd, ptradd, V_ADD3_U32_e64>;
 def : ThreeOp_i32_Pats<cshl_32, or, V_LSHL_OR_B32_e64>;
-def : ThreeOp_i32_Pats<and, or, V_AND_OR_B32_e64>;
-def : ThreeOp_i32_Pats<or, or, V_OR3_B32_e64>;
+foreach vt = [i32, v2i16] in {
+  def : ThreeOp_Pats<vt, and, or, V_AND_OR_B32_e64>;
+  def : ThreeOp_Pats<vt, or, or, V_OR3_B32_e64>;
+}
 def : ThreeOp_i32_Pats<xor, add, V_XAD_U32_e64>;
 
 class ThreeOp_v2i32_Pats <SDPatternOperator op1, SDPatternOperator op2, Instruction inst> : GCNPat <
@@ -1687,7 +1692,8 @@ let SubtargetPredicate = isGFX10Plus in {
   let isCommutable = 1, isReMaterializable = 1 in {
     defm V_XOR3_B32 : VOP3Inst <"v_xor3_b32", VOP3_Profile<VOP_I32_I32_I32_I32>>;
   } // End isCommutable = 1, isReMaterializable = 1
-  def : ThreeOp_i32_Pats<xor, xor, V_XOR3_B32_e64>;
+  foreach vt = [i32, v2i16] in
+    def : ThreeOp_Pats<vt, xor, xor, V_XOR3_B32_e64>;
 
   let SubtargetPredicate = HasPermlane16Insts in {
     let Constraints = "$vdst = $vdst_in", isConvergent = 1 in {
