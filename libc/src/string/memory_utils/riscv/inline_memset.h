@@ -14,7 +14,7 @@
 #include "src/__support/macros/properties/cpu_features.h"
 #include "src/string/memory_utils/generic/aligned_access.h"
 #include "src/string/memory_utils/op_generic.h"
-#include "src/string/memory_utils/utils.h" // Ptr, align_to_next_boundary
+#include "src/string/memory_utils/utils.h" // Ptr, distance_to_next_aligned
 
 #include <stddef.h> // size_t
 
@@ -22,9 +22,10 @@ namespace LIBC_NAMESPACE_DECL {
 
 [[maybe_unused]] LIBC_INLINE static void
 inline_memset_riscv_fast_misaligned(Ptr dst, uint8_t value, size_t count) {
-  using Block16 = generic::Memset<cpp::array<uint64_t, 2>>;
-  using Block32 = generic::Memset<cpp::array<uint64_t, 4>>;
-  if (count <= Block16::SIZE) {
+  using uint128_t = cpp::array<uint64_t, 2>;
+  using uint256_t = cpp::array<uint64_t, 4>;
+
+  if (count <= 16) {
     if (count <= 3) {
       if (count) {
         generic::Memset<uint8_t>::block(dst, value);
@@ -38,19 +39,19 @@ inline_memset_riscv_fast_misaligned(Ptr dst, uint8_t value, size_t count) {
     return generic::Memset<uint64_t>::head_tail(dst, value, count);
   }
 
-  if (count <= 2 * Block16::SIZE)
-    return Block16::head_tail(dst, value, count);
-  if (count <= 3 * Block32::SIZE) {
-    Block32::block(dst, value);
-    if (count > 2 * Block32::SIZE)
-      Block32::block(dst + Block32::SIZE, value);
-    return Block32::tail(dst, value, count);
+  if (count <= 32)
+    return generic::Memset<uint128_t>::head_tail(dst, value, count);
+  if (count <= 96) {
+    generic::Memset<uint256_t>::block(dst, value);
+    if (count > 64)
+      generic::Memset<uint256_t>::block(dst + 32, value);
+    return generic::Memset<uint256_t>::tail(dst, value, count);
   }
 
-  using Word = generic::Memset<uint64_t>;
-  Word::block(dst, value);
-  const size_t offset = distance_to_next_aligned<Word::SIZE>(dst);
-  return Block32::loop_and_tail_offset(dst, value, count, offset);
+  generic::Memset<uint64_t>::block(dst, value);
+  const size_t offset = distance_to_next_aligned<sizeof(uint64_t)>(dst);
+  return generic::Memset<uint256_t>::loop_and_tail_offset(dst, value, count,
+                                                          offset);
 }
 
 LIBC_FLATTEN LIBC_INLINE static void inline_memset_riscv(Ptr dst, uint8_t value,
