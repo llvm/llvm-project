@@ -2641,7 +2641,8 @@ mlir::Value ScalarExprEmitter::emitSub(const BinOpInfo &ops) {
   // See more in `EmitSub` in CGExprScalar.cpp.
   assert(!cir::MissingFeatures::llvmLoweringPtrDiffConsidersPointee());
   return cir::PtrDiffOp::create(builder, cgf.getLoc(ops.loc), cgf.ptrDiffTy,
-                                ops.lhs, ops.rhs);
+                                ops.lhs, ops.rhs,
+                                !cgf.getLangOpts().PointerOverflowDefined);
 }
 
 mlir::Value ScalarExprEmitter::emitShl(const BinOpInfo &ops) {

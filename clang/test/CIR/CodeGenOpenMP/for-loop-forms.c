@@ -253,7 +253,7 @@ void pointer_induction_var() {
   // tripCount = lastIter + 1.
   // CIR: %[[END_VAL:.*]] = cir.load{{.*}} %[[END]] : !cir.ptr<!cir.ptr<!s32i>>, !cir.ptr<!s32i>
   // CIR-NEXT: %[[BEGIN_VAL:.*]] = cir.load{{.*}} %[[BEGIN]] : !cir.ptr<!cir.ptr<!s32i>>, !cir.ptr<!s32i>
-  // CIR-NEXT: %[[SPAN:.*]] = cir.ptr_diff %[[END_VAL]], %[[BEGIN_VAL]] : !cir.ptr<!s32i> -> !s64i
+  // CIR-NEXT: %[[SPAN:.*]] = cir.ptr_diff %[[END_VAL]], %[[BEGIN_VAL]] no_provenance : !cir.ptr<!s32i> -> !s64i
   // CIR-NEXT: %[[ONE_A:.*]] = cir.const #cir.int<1> : !s64i
   // CIR-NEXT: %[[SPAN_M1:.*]] = cir.sub nsw %[[SPAN]], %[[ONE_A]] : !s64i
   // CIR-NEXT: %[[STEP_A:.*]] = cir.const #cir.int<1> : !s64i
