@@ -271,6 +271,33 @@ StructTy1 A1[2];
 // CHECK: @A2 ={{.*}} local_unnamed_addr addrspace(1) global [2 x %struct.StructTy2] zeroinitializer, align 8
 StructTy2 A2[2];
 
+// Test default initialization of arrays of pointers and of a structure holding
+// one. Every element is a null pointer.
+// FIXME: On AMDGPU the null value of private and local pointers is not zero,
+// but these are initialized with zero bits.
+// SPIR64: @A3 ={{.*}} local_unnamed_addr addrspace(1) global [2 x ptr] zeroinitializer, align 8
+// AMDGCN: @A3 ={{.*}} local_unnamed_addr addrspace(1) global [2 x ptr addrspace(5)] zeroinitializer, align 4
+// AMDGCN-COMMON: @A3 = common local_unnamed_addr addrspace(1) global [2 x ptr addrspace(5)] zeroinitializer, align 4
+private char *A3[2];
+
+// SPIR64: @A4 ={{.*}} local_unnamed_addr addrspace(1) global [2 x [2 x ptr addrspace(3)]] zeroinitializer, align 8
+// AMDGCN: @A4 ={{.*}} local_unnamed_addr addrspace(1) global [2 x [2 x ptr addrspace(3)]] zeroinitializer, align 4
+local char *A4[2][2];
+
+// SPIR64: @A5 ={{.*}} local_unnamed_addr addrspace(1) global [2 x ptr addrspace(2)] zeroinitializer, align 8
+// AMDGCN: @A5 ={{.*}} local_unnamed_addr addrspace(1) global [2 x ptr addrspace(4)] zeroinitializer, align 8
+// AMDGCN-COMMON: @A5 = common local_unnamed_addr addrspace(1) global [2 x ptr addrspace(4)] zeroinitializer, align 8
+constant char *A5[2];
+
+typedef struct {
+  int n;
+  local char *p[2];
+} StructTy4;
+
+// SPIR64: @S4 ={{.*}} local_unnamed_addr addrspace(1) global %struct.StructTy4 zeroinitializer, align 8
+// AMDGCN: @S4 ={{.*}} local_unnamed_addr addrspace(1) global %struct.StructTy4 zeroinitializer, align 4
+StructTy4 S4;
+
 // Test comparison with 0.
 
 // CHECK-LABEL: cmp_private
@@ -608,6 +635,22 @@ typedef struct {
 void test_memset_private(private StructTy3 *ptr) {
   StructTy3 S3 = {0, 0, 0, 0, 0};
   *ptr = S3;
+}
+
+// The same with an array of pointers left out of the initializer.
+// FIXME: On AMDGPU the elements of p are not set to the null value.
+typedef struct {
+  long a, b, c, d;
+  private char *p[2];
+} StructTy5;
+
+// CHECK-LABEL: test_memset_private_array
+// SPIR64: call void @llvm.memset.p0.i64(ptr noundef nonnull align 8 dereferenceable(48) %ptr, i8 0, i64 48, i1 false)
+// AMDGCN: call void @llvm.memset.p5.i64(ptr addrspace(5) noundef align 8 dereferenceable(40) %ptr, i8 0, i64 40, i1 false)
+// AMDGCN-NEXT: ret void
+void test_memset_private_array(private StructTy5 *ptr) {
+  StructTy5 S5 = {0, 0, 0, 0};
+  *ptr = S5;
 }
 
 // Test casting literal 0 to pointer.
