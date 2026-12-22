@@ -145,7 +145,7 @@ TEST(InProcessControllerAccessTest, ConstructAndDestroyWithoutConnect) {
   // An InProcessControllerAccess that is never attached to a Session (so its
   // connect method is never called) must still destroy cleanly. The
   // destructor's `if (C)` guard is what makes this safe.
-  Session S(mockExecutorProcessInfo(), noDispatch, noErrors);
+  Session S(mockExecutorProcessInfo(), noDispatch(), noErrors);
 
   InProcessControllerAccess IPCA(
       S,
@@ -162,7 +162,7 @@ TEST(InProcessControllerAccessTest, ConstructAndDestroyWithoutConnect) {
 TEST(InProcessControllerAccessTest, AttachAndShutdownViaSession) {
   // Smoke test: attach with a successful OnConnect, verify the mock was
   // constructed, then let scope exit drive shutdown.
-  Session S(mockExecutorProcessInfo(), noDispatch, noErrors);
+  Session S(mockExecutorProcessInfo(), noDispatch(), noErrors);
 
   std::unique_ptr<MockIPEPC> Mock;
   attachWithMock(S, Mock);
@@ -177,7 +177,7 @@ TEST(InProcessControllerAccessTest, OnConnectFailureIsReportedAndDetaches) {
   Error Reported = Error::success();
   cantFail(std::move(Reported)); // force checked state
 
-  Session S(mockExecutorProcessInfo(), noDispatch,
+  Session S(mockExecutorProcessInfo(), noDispatch(),
             [&](Session &, Error E) noexcept { Reported = std::move(E); });
 
   S.attach<InProcessControllerAccess>(
@@ -208,7 +208,7 @@ TEST(InProcessControllerAccessTest, OnConnectFailureIsReportedAndDetaches) {
 TEST(InProcessControllerAccessTest, CallControllerSuccess) {
   // A callController call routed through MockIPEPC, which echoes the args
   // back as the result. Verify OnComplete fires with the payload.
-  Session S(mockExecutorProcessInfo(), inlineDispatch, noErrors);
+  Session S(mockExecutorProcessInfo(), inlineDispatch(), noErrors);
 
   std::unique_ptr<MockIPEPC> Mock;
   attachWithMock(S, Mock);
@@ -235,7 +235,7 @@ TEST(InProcessControllerAccessTest, CallControllerSuccess) {
 TEST(InProcessControllerAccessTest, CallControllerOutOfBandError) {
   // A callController call where the mock responds with an out-of-band error.
   // OnComplete should observe the error message intact.
-  Session S(mockExecutorProcessInfo(), inlineDispatch, noErrors);
+  Session S(mockExecutorProcessInfo(), inlineDispatch(), noErrors);
 
   std::unique_ptr<MockIPEPC> Mock;
   attachWithMock(S, Mock);
@@ -263,7 +263,7 @@ TEST(InProcessControllerAccessTest, DisconnectDrainsPendingCalls) {
   // A callController call is in-flight when the connection drops (the mock
   // never responds). Verify that doDisconnect drains the pending handler with
   // a "disconnected" out-of-band error rather than leaving it stranded.
-  Session S(mockExecutorProcessInfo(), inlineDispatch, noErrors);
+  Session S(mockExecutorProcessInfo(), inlineDispatch(), noErrors);
 
   std::unique_ptr<MockIPEPC> Mock;
   attachWithMock(S, Mock);
@@ -306,7 +306,7 @@ TEST(InProcessControllerAccessTest, CallFromControllerSuccess) {
   // arguments back. Verify the mock receives the echoed bytes via
   // ReturnWrapperResult.
   QueueingRunner<>::WorkQueue Tasks;
-  Session S(mockExecutorProcessInfo(), QueueingRunner(Tasks), noErrors);
+  Session S(mockExecutorProcessInfo(), queueingDispatch(Tasks), noErrors);
 
   std::unique_ptr<MockIPEPC> Mock;
   attachWithMock(S, Mock);
@@ -332,7 +332,7 @@ TEST(InProcessControllerAccessTest, CallFromControllerSuccess) {
 }
 
 TEST(InProcessControllerAccessTest, BootstrapValuesExposeSubtargetFeatures) {
-  Session S(mockExecutorProcessInfo(), noDispatch, noErrors);
+  Session S(mockExecutorProcessInfo(), noDispatch(), noErrors);
   std::optional<std::string> Features;
   std::unique_ptr<MockIPEPC> Mock;
   auto BI = BootstrapInfo::CreateDefault(S);
