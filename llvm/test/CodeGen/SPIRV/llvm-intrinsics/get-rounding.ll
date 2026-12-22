@@ -17,6 +17,8 @@
 ; CHECK-DAG: %[[#Three:]] = OpConstant %[[#I32]] 3
 ; CHECK-DAG: %[[#MinusOne:]] = OpConstant %[[#I32]] 4294967295
 
+declare spir_func void @sink(ptr addrspace(9))
+
 ; CHECK: %[[#NotCalled]] = OpFunction
 ; CHECK: OpReturnValue %[[#One]]
 define spir_func i32 @not_called() {
@@ -52,13 +54,9 @@ define spir_func i32 @indirect() {
 
 ; CHECK: %[[#Passed]] = OpFunction
 ; CHECK: OpReturnValue %[[#MinusOne]]
-define spir_func i32 @passed() {
+define spir_func i32 @passed() addrspace(9) {
   %r = call i32 @llvm.get.rounding()
   ret i32 %r
-}
-
-define spir_func void @sink(ptr %fp) {
-  ret void
 }
 
 ; CHECK: OpFunction
@@ -79,7 +77,7 @@ define spir_kernel void @kernel_rtz(ptr addrspace(1) %out) {
   %a = call i32 @rtz_mid()
   %b = call i32 @mixed()
   store ptr @indirect, ptr addrspace(1) %out
-  call void @sink(ptr @passed)
+  call void @sink(ptr addrspace(9) @passed)
   ret void
 }
 
