@@ -808,7 +808,7 @@ struct SgToLaneLoadMatrix : public OpConversionPattern<xegpu::LoadMatrixOp> {
     auto newOp = xegpu::LoadMatrixOp::create(
         rewriter, loc, *distPayloadTyOrFailure, adaptor.getMemDesc(),
         ValueRange(newCoords), newConstOffsetsAttr, op.getSubgroupBlockIoAttr(),
-        xegpu::DistributeLayoutAttr{}, /*contiguity=*/nullptr);
+        xegpu::DistributeLayoutAttr{});
     rewriter.replaceOp(op, newOp.getResult());
     return success();
   }
@@ -1114,8 +1114,7 @@ struct SgToLaneStoreMatrix : public OpConversionPattern<xegpu::StoreMatrixOp> {
         castValueTo(rewriter, cast<TypedValue<VectorType>>(adaptor.getData()),
                     distPayloadTyOrFailure.value()),
         adaptor.getMemDesc(), ValueRange(newCoords), newConstOffsetsAttr,
-        op.getSubgroupBlockIoAttr(), xegpu::DistributeLayoutAttr{},
-        /*contiguity=*/nullptr);
+        op.getSubgroupBlockIoAttr(), xegpu::DistributeLayoutAttr{});
     rewriter.eraseOp(op);
     return success();
   }
@@ -2101,8 +2100,7 @@ struct SgToLaneConvertLayoutViaSLM
             SmallVector<int64_t>(rank, 1));
       xegpu::StoreMatrixOp::create(rewriter, loc, TypeRange{}, data, memDesc,
                                    ValueRange(withBase(coords)), dynamicOffsets,
-                                   nullptr, xegpu::DistributeLayoutAttr{},
-                                   /*contiguity=*/nullptr);
+                                   nullptr, xegpu::DistributeLayoutAttr{});
     }
 
     // The scratch is only exchanged between the lanes of one subgroup, which is
@@ -2131,8 +2129,7 @@ struct SgToLaneConvertLayoutViaSLM
       auto pieceTy = VectorType::get(piece.sizes, elemTy);
       Value loaded = xegpu::LoadMatrixOp::create(
           rewriter, loc, pieceTy, memDesc, ValueRange(withBase(coords)),
-          dynamicOffsets, nullptr, xegpu::DistributeLayoutAttr{},
-          /*contiguity=*/nullptr);
+          dynamicOffsets, nullptr, xegpu::DistributeLayoutAttr{});
       if (!result) {
         result = loaded;
         break;
