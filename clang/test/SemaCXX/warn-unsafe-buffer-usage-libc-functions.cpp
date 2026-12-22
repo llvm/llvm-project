@@ -30,7 +30,24 @@ int swprintf( char* buffer, const char* format, ... );
 int snprintf( char* buffer, unsigned buf_size, const char* format, ... );
 int snwprintf( char* buffer, unsigned buf_size, const char* format, ... );
 int snwprintf_s( char* buffer, unsigned buf_size, const char* format, ... );
-int vsnprintf( char* buffer, unsigned buf_size, const char* format, ... );
+int vprintf(const char *format, __builtin_va_list ap);
+int vfprintf(FILE *stream, const char *format, __builtin_va_list ap);
+int vsprintf(char *buffer, const char *format, __builtin_va_list ap);
+int vsnprintf(char* buffer, unsigned buf_size, const char* format,  __builtin_va_list ap);
+int vdprintf(int fd, const char *format, __builtin_va_list ap);
+int vasprintf(char **strp, const char *format, __builtin_va_list ap);
+int vwprintf(const wchar_t *format, __builtin_va_list ap);
+int vfwprintf(FILE *stream, const wchar_t *format, __builtin_va_list ap);
+int vswprintf(wchar_t *buffer, size_t buf_size, const wchar_t *format, __builtin_va_list ap);
+int vsnwprintf(wchar_t *buffer, size_t buf_size, const wchar_t *format, __builtin_va_list ap);
+int vprintf_s(const char *format, __builtin_va_list ap);
+int vfprintf_s(FILE *stream, const char *format, __builtin_va_list ap);
+int vsprintf_s(char *buffer, size_t buf_size, const char *format, __builtin_va_list ap);
+int vsnprintf_s(char *buffer, size_t buf_size, size_t count, const char *format, __builtin_va_list ap);
+int vwprintf_s(const wchar_t *format, __builtin_va_list ap);
+int vfwprintf_s(FILE *stream, const wchar_t *format, __builtin_va_list ap);
+int vswprintf_s(wchar_t *buffer, size_t buf_size, const wchar_t *format, __builtin_va_list ap);
+int vsnwprintf_s(wchar_t *buffer, size_t buf_size, size_t count, const wchar_t *format, __builtin_va_list ap);
 int sscanf_s(const char * buffer, const char * format, ...);
 int sscanf(const char * buffer, const char * format, ... );
 int wprintf(const wchar_t* format, ... );
@@ -122,7 +139,6 @@ void f(char * p, char * q, std::span<char> s, std::span<char> s2) {
 	      s.data(),             // expected-note{{buffer pointer and size may not match}} // note attached to the buffer
 	      s2.size(),
 	      "%s%d", "hello", *p);
-  vsnprintf(s.data(), s.size_bytes(), "%s%d", "hello", *p); // expected-warning{{function 'vsnprintf' is unsafe}} expected-note{{'va_list' is unsafe}}
   sscanf(p, "%s%d", "hello", *p);    // expected-warning{{function 'sscanf' is unsafe}}
   sscanf_s(p, "%s%d", "hello", *p);  // expected-warning{{function 'sscanf_s' is unsafe}}
   fprintf((FILE*)p, "%P%d%p%i hello world %32s", *p, *p, p, *p, p); // expected-warning{{function 'fprintf' is unsafe}} expected-note{{string argument is not guaranteed to be null-terminated}}
@@ -584,4 +600,46 @@ void qualified_std_memset() {
   std::memset(&i, 0 , 10); // expected-warning{{function 'memset' is unsafe}}
 }
 #endif
+
+// Non-libc functions starting with 'v' and ending with 'printf' should not be
+// treated as libc `va_list` printf functions.
+int vpi_printf(const char *format, ...);
+
+void test_va_list_printf(FILE *fp, char *buf, wchar_t *wbuf, char **strp,
+                         char *p, __builtin_va_list ap) {
+  // Known libc v*printf functions are unsafe.
+  vprintf("%d", ap); // expected-warning{{function 'vprintf' is unsafe}} expected-note{{'va_list' is unsafe}}
+  vfprintf(fp, "%d", ap); // expected-warning{{function 'vfprintf' is unsafe}} expected-note{{'va_list' is unsafe}}
+  vsprintf(buf, "%d", ap); // expected-warning{{function 'vsprintf' is unsafe}} expected-note{{'va_list' is unsafe}}
+  vsnprintf(buf, 10, "%d", ap); // expected-warning{{function 'vsnprintf' is unsafe}} expected-note{{'va_list' is unsafe}}
+  vdprintf(1, "%d", ap); // expected-warning{{function 'vdprintf' is unsafe}} expected-note{{'va_list' is unsafe}}
+  vasprintf(strp, "%d", ap); // expected-warning{{function 'vasprintf' is unsafe}} expected-note{{'va_list' is unsafe}}
+  vwprintf(L"%d", ap); // expected-warning{{function 'vwprintf' is unsafe}} expected-note{{'va_list' is unsafe}}
+  vfwprintf(fp, L"%d", ap); // expected-warning{{function 'vfwprintf' is unsafe}} expected-note{{'va_list' is unsafe}}
+  vswprintf(wbuf, 10, L"%d", ap); // expected-warning{{function 'vswprintf' is unsafe}} expected-note{{'va_list' is unsafe}}
+  vsnwprintf(wbuf, 10, L"%d", ap); // expected-warning{{function 'vsnwprintf' is unsafe}} expected-note{{'va_list' is unsafe}}
+
+  // _s and builtin variants of known libc v*printf functions.
+  vprintf_s("%d", ap); // expected-warning{{function 'vprintf_s' is unsafe}} expected-note{{'va_list' is unsafe}}
+  vfprintf_s(fp, "%d", ap); // expected-warning{{function 'vfprintf_s' is unsafe}} expected-note{{'va_list' is unsafe}}
+  vsprintf_s(buf, 10, "%d", ap); // expected-warning{{function 'vsprintf_s' is unsafe}} expected-note{{'va_list' is unsafe}}
+  vsnprintf_s(buf, 10, 10, "%d", ap); // expected-warning{{function 'vsnprintf_s' is unsafe}} expected-note{{'va_list' is unsafe}}
+  vwprintf_s(L"%d", ap); // expected-warning{{function 'vwprintf_s' is unsafe}} expected-note{{'va_list' is unsafe}}
+  vfwprintf_s(fp, L"%d", ap); // expected-warning{{function 'vfwprintf_s' is unsafe}} expected-note{{'va_list' is unsafe}}
+  vswprintf_s(wbuf, 10, L"%d", ap); // expected-warning{{function 'vswprintf_s' is unsafe}} expected-note{{'va_list' is unsafe}}
+  vsnwprintf_s(wbuf, 10, 10, L"%d", ap); // expected-warning{{function 'vsnwprintf_s' is unsafe}} expected-note{{'va_list' is unsafe}}
+  __builtin___vprintf_chk(0, "%d", ap); // expected-warning{{function '__builtin___vprintf_chk' is unsafe}} expected-note{{'va_list' is unsafe}}
+  __builtin___vsnprintf_chk(buf, 10, 0, 10, "%d", ap); // expected-warning{{function '__builtin___vsnprintf_chk' is unsafe}} expected-note{{'va_list' is unsafe}}
+
+#ifdef TEST_STD_NS
+  std::vprintf("%d", ap); // expected-warning{{function 'vprintf' is unsafe}} expected-note{{'va_list' is unsafe}}
+  std::vsnprintf(buf, 10, "%d", ap); // expected-warning{{function 'vsnprintf' is unsafe}} expected-note{{'va_list' is unsafe}}
+#endif
+
+  // Non-libc functions whose names start with 'v' and end with 'printf'.
+  vpi_printf("hello");
+  vpi_printf("hello %d", 1);
+  vpi_printf("hello %s", p);
+  vpi_printf(p);
+}
 
