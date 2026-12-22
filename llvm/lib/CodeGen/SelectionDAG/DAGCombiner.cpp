@@ -32571,23 +32571,13 @@ static SDValue takeInexpensiveLog2(SelectionDAG &DAG, const SDLoc &DL, EVT VT,
                                    bool AssumeNonZero) {
   assert(VT.isInteger() && "Only integer types are supported!");
 
-  auto PeekThroughCastsAndTrunc = [](SDValue V) {
-    while (true) {
-      switch (V.getOpcode()) {
-      case ISD::TRUNCATE:
-      case ISD::ZERO_EXTEND:
-        V = V.getOperand(0);
-        break;
-      default:
-        return V;
-      }
-    }
-  };
-
   if (VT.isScalableVector())
     return SDValue();
 
-  Op = PeekThroughCastsAndTrunc(Op);
+  // Peek through zext nodes - won't affect non-zero status.
+  // TODO: Add trunc nuw support when we have test coverage.
+  while (Op.getOpcode() == ISD::ZERO_EXTEND)
+    Op = Op.getOperand(0);
 
   // Helper for determining whether a value is a power-2 constant scalar or a
   // vector of such elements.

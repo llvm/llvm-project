@@ -1916,25 +1916,49 @@ define double @fdiv_pow_shl_cnt_knownbits(i64 %cnt) nounwind {
   ret double %mul
 }
 
-; [FIXME] Negative: don't peek through (non-nuw) truncate to shl(1,cnt) (PR233686)
+; Negative: don't peek through (non-nuw) truncate to shl(1,cnt) (PR233686)
 define double @fdiv_pow_trunc_shl_cnt_knownbits(i64 %cnt) nounwind {
 ; CHECK-SSE-LABEL: fdiv_pow_trunc_shl_cnt_knownbits:
 ; CHECK-SSE:       # %bb.0:
-; CHECK-SSE-NEXT:    movzbl %dil, %eax
-; CHECK-SSE-NEXT:    shlq $52, %rax
-; CHECK-SSE-NEXT:    movabsq $4621256167635550208, %rcx # imm = 0x4022000000000000
-; CHECK-SSE-NEXT:    addq %rax, %rcx
-; CHECK-SSE-NEXT:    movq %rcx, %xmm0
+; CHECK-SSE-NEXT:    movq %rdi, %rcx
+; CHECK-SSE-NEXT:    movl $1, %eax
+; CHECK-SSE-NEXT:    # kill: def $cl killed $cl killed $rcx
+; CHECK-SSE-NEXT:    shlq %cl, %rax
+; CHECK-SSE-NEXT:    movzbl %al, %eax
+; CHECK-SSE-NEXT:    cvtsi2sd %eax, %xmm0
+; CHECK-SSE-NEXT:    mulsd {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0
 ; CHECK-SSE-NEXT:    retq
 ;
-; CHECK-AVX-LABEL: fdiv_pow_trunc_shl_cnt_knownbits:
-; CHECK-AVX:       # %bb.0:
-; CHECK-AVX-NEXT:    movzbl %dil, %eax
-; CHECK-AVX-NEXT:    shlq $52, %rax
-; CHECK-AVX-NEXT:    movabsq $4621256167635550208, %rcx # imm = 0x4022000000000000
-; CHECK-AVX-NEXT:    addq %rax, %rcx
-; CHECK-AVX-NEXT:    vmovq %rcx, %xmm0
-; CHECK-AVX-NEXT:    retq
+; CHECK-AVX2-LABEL: fdiv_pow_trunc_shl_cnt_knownbits:
+; CHECK-AVX2:       # %bb.0:
+; CHECK-AVX2-NEXT:    movq %rdi, %rcx
+; CHECK-AVX2-NEXT:    movl $1, %eax
+; CHECK-AVX2-NEXT:    # kill: def $cl killed $cl killed $rcx
+; CHECK-AVX2-NEXT:    shlq %cl, %rax
+; CHECK-AVX2-NEXT:    movzbl %al, %eax
+; CHECK-AVX2-NEXT:    vcvtsi2sd %eax, %xmm15, %xmm0
+; CHECK-AVX2-NEXT:    vmulsd {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0, %xmm0
+; CHECK-AVX2-NEXT:    retq
+;
+; CHECK-ONLY-AVX512F-LABEL: fdiv_pow_trunc_shl_cnt_knownbits:
+; CHECK-ONLY-AVX512F:       # %bb.0:
+; CHECK-ONLY-AVX512F-NEXT:    movq %rdi, %rcx
+; CHECK-ONLY-AVX512F-NEXT:    movl $1, %eax
+; CHECK-ONLY-AVX512F-NEXT:    # kill: def $cl killed $cl killed $rcx
+; CHECK-ONLY-AVX512F-NEXT:    shlq %cl, %rax
+; CHECK-ONLY-AVX512F-NEXT:    movzbl %al, %eax
+; CHECK-ONLY-AVX512F-NEXT:    vcvtsi2sd %eax, %xmm15, %xmm0
+; CHECK-ONLY-AVX512F-NEXT:    vmulsd {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0, %xmm0
+; CHECK-ONLY-AVX512F-NEXT:    retq
+;
+; CHECK-SKX-LABEL: fdiv_pow_trunc_shl_cnt_knownbits:
+; CHECK-SKX:       # %bb.0:
+; CHECK-SKX-NEXT:    movl $1, %eax
+; CHECK-SKX-NEXT:    shlxq %rdi, %rax, %rax
+; CHECK-SKX-NEXT:    movzbl %al, %eax
+; CHECK-SKX-NEXT:    vcvtsi2sd %eax, %xmm15, %xmm0
+; CHECK-SKX-NEXT:    vmulsd {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0, %xmm0
+; CHECK-SKX-NEXT:    retq
   %wide = shl nuw i64 1, %cnt
   %narrow = trunc i64 %wide to i8
   %u = uitofp i8 %narrow to double
