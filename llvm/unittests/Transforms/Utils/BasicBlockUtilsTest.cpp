@@ -542,6 +542,8 @@ exit:
   DominatorTree DT(*F);
   LoopInfo LI(DT);
   BasicBlock *CatchDest = getBasicBlockByName(*F, "catch_dest");
+  Loop *CatchL = LI.getLoopFor(CatchDest);
+  ASSERT_NE(CatchL, nullptr);
 
   EXPECT_TRUE(DT.verify());
   LI.verify();
@@ -552,9 +554,11 @@ exit:
   LI.verify();
   CycleInfo CI;
   CI.compute(*F);
-  // FIXME: The split makes the loop irreducible, so it is erased.
-  EXPECT_FALSE(CI.isReducible(CI.getCycle(CatchDest)));
-  EXPECT_EQ(LI.getLoopFor(CatchDest), nullptr);
+  // The loop stays reducible, so it is kept with the same header.
+  EXPECT_TRUE(CI.isReducible(CI.getCycle(CatchDest)));
+  EXPECT_EQ(LI.getLoopFor(CatchDest), CatchL);
+  EXPECT_EQ(CatchL->getHeader(), CatchDest);
+  EXPECT_TRUE(CatchL->isOutermost());
 }
 
 TEST(BasicBlockUtils, SplitLandingPadPredecessorsLoopStruct) {
@@ -597,6 +601,8 @@ exit:
   DominatorTree DT(*F);
   LoopInfo LI(DT);
   BasicBlock *CatchDest = getBasicBlockByName(*F, "catch_dest");
+  Loop *CatchL = LI.getLoopFor(CatchDest);
+  ASSERT_NE(CatchL, nullptr);
 
   EXPECT_TRUE(DT.verify());
   LI.verify();
@@ -607,10 +613,11 @@ exit:
   LI.verify();
   CycleInfo CI;
   CI.compute(*F);
-  // FIXME: The split makes the loop irreducible, so it is erased and the
-  // innermost loop of catch_dest is superloop.
-  EXPECT_FALSE(CI.isReducible(CI.getCycle(CatchDest)));
-  EXPECT_EQ(LI.getLoopFor(CatchDest),
+  // The loop stays reducible, so it is kept with the same header and parent.
+  EXPECT_TRUE(CI.isReducible(CI.getCycle(CatchDest)));
+  EXPECT_EQ(LI.getLoopFor(CatchDest), CatchL);
+  EXPECT_EQ(CatchL->getHeader(), CatchDest);
+  EXPECT_EQ(CatchL->getParentLoop(),
             LI.getLoopFor(getBasicBlockByName(*F, "superloop")));
 }
 
@@ -680,6 +687,8 @@ lpad.sub.latch:
   DominatorTree DT(*F);
   LoopInfo LI(DT);
   BasicBlock *LPad = getBasicBlockByName(*F, "lpad");
+  Loop *LPadL = LI.getLoopFor(LPad);
+  ASSERT_NE(LPadL, nullptr);
 
   EXPECT_TRUE(DT.verify());
   LI.verify();
@@ -692,10 +701,11 @@ lpad.sub.latch:
   EXPECT_TRUE(OuterL->isRecursivelyLCSSAForm(DT, LI));
   CycleInfo CI;
   CI.compute(*F);
-  // FIXME: The split makes the loop irreducible, so it is erased and the
-  // innermost loop of %lpad is the outer loop.
-  EXPECT_FALSE(CI.isReducible(CI.getCycle(LPad)));
-  EXPECT_EQ(LI.getLoopFor(LPad), OuterL);
+  // The loop stays reducible, so it is kept with the same header and parent.
+  EXPECT_TRUE(CI.isReducible(CI.getCycle(LPad)));
+  EXPECT_EQ(LI.getLoopFor(LPad), LPadL);
+  EXPECT_EQ(LPadL->getHeader(), LPad);
+  EXPECT_EQ(LPadL->getParentLoop(), OuterL);
 }
 
 // %lpad is the header of the outermost loop. Two backedges: one from the
@@ -773,9 +783,10 @@ exit:
                          &LI);
 
   EXPECT_TRUE(DT.verify());
-  // FIXME: %lpad should stay the loop header, and LoopInfo should verify.
+  LI.verify();
+  // The loop is kept, and %lpad is still its header.
   EXPECT_EQ(LI.getLoopFor(LPad), LPadL);
-  EXPECT_NE(LPadL->getHeader(), LPad);
+  EXPECT_EQ(LPadL->getHeader(), LPad);
   EXPECT_TRUE(LPadL->isOutermost());
 }
 
