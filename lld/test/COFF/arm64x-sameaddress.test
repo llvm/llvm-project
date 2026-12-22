@@ -80,6 +80,24 @@ RUN: llvm-objdump -d out-both.dll | FileCheck --check-prefix=DISASM %s
 RUN: llvm-readobj --hex-dump=.test out-both.dll | FileCheck --check-prefix=TESTSEC %s
 RUN: llvm-readobj --coff-load-config out-both.dll | FileCheck --check-prefix=DYNRELOCS %s
 
+Check that the directive can come before the object files that define the
+symbol. The name is longer than the inline buffer of a std::string.
+
+RUN: sed 's/func/a_function_with_a_long_name/g' func-arm64.s > long-arm64.s
+RUN: sed 's/func/a_function_with_a_long_name/g' func-arm64ec.s > long-arm64ec.s
+RUN: sed 's/func/a_function_with_a_long_name/g' ref-arm64.s > long-ref-arm64.s
+RUN: sed 's/func/a_function_with_a_long_name/g' ref-arm64ec.s > long-ref-arm64ec.s
+RUN: sed 's/func/a_function_with_a_long_name/g' drectve.s > long-drectve.s
+RUN: llvm-mc -filetype=obj -triple=aarch64-windows long-arm64.s -o long-arm64.obj
+RUN: llvm-mc -filetype=obj -triple=arm64ec-windows long-arm64ec.s -o long-arm64ec.obj
+RUN: llvm-mc -filetype=obj -triple=aarch64-windows long-ref-arm64.s -o long-ref-arm64.obj
+RUN: llvm-mc -filetype=obj -triple=arm64ec-windows long-ref-arm64ec.s -o long-ref-arm64ec.obj
+RUN: llvm-mc -filetype=obj -triple=arm64ec-windows long-drectve.s -o long-drectve.obj
+RUN: lld-link -machine:arm64x -dll -noentry -out:out-first.dll loadconfig-arm64.obj loadconfig-arm64ec.obj \
+RUN:          long-drectve.obj long-arm64.obj long-arm64ec.obj long-ref-arm64.obj long-ref-arm64ec.obj
+RUN: llvm-objdump -d out-first.dll | FileCheck --check-prefix=DISASM %s
+RUN: llvm-readobj --hex-dump=.test out-first.dll | FileCheck --check-prefix=TESTSEC %s
+
 Check that if any of the sameaddress symbols is not alive, the thunk is not generated.
 
 RUN: lld-link -machine:arm64x -dll -noentry -out:out-live1.dll loadconfig-arm64.obj loadconfig-arm64ec.obj \
