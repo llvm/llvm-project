@@ -27,8 +27,6 @@
 #include "lldb/Target/RegisterContext.h"
 #include "lldb/Target/Target.h"
 #include "lldb/Utility/DataExtractor.h"
-#include "lldb/Utility/LLDBLog.h"
-#include "lldb/Utility/Log.h"
 #include "lldb/Utility/ProcessAddress.h"
 #include "lldb/Utility/RegisterValue.h"
 #include "lldb/Utility/Scalar.h"
@@ -96,19 +94,8 @@ static lldb::TypeSystemSP GetFallbackTypeSystem(Variable &variable,
 
 CompilerType ValueObjectVariable::GetCompilerTypeImpl() {
   Type *var_type = m_variable_sp->GetType();
-  if (var_type) {
-    CompilerType ct = var_type->GetForwardCompilerType();
-    lldb::addr_space_t address_class = m_variable_sp->GetAddressClass();
-    if (address_class != LLDB_DEFAULT_ADDRESS_SPACE_ID) {
-      if (llvm::Expected<CompilerType> qualified_or_err =
-              ct.AddAddressSpaceModifier(address_class))
-        ct = *qualified_or_err;
-      else
-        LLDB_LOG_ERROR(GetLog(LLDBLog::Types), qualified_or_err.takeError(),
-                       "Unable to add address space modifier: {0}");
-    }
-    return ct;
-  }
+  if (var_type)
+    return var_type->GetForwardCompilerType();
 
   // The type didn't resolve. Stay invalid, but attach a fallback type
   // system.
@@ -279,16 +266,18 @@ bool ValueObjectVariable::UpdateValue() {
         if (value_type == Value::ValueType::FileAddress && process_is_alive)
           m_value.ConvertToLoadAddress(GetModule().get(), target);
 
-        // Map non-default address-class variable locations to a flat load
+        // Map non-default address-space variable locations to a flat load
         // address so reads, child offsets, and AddressOf() use the aperture.
         if (m_value.GetValueType() == Value::ValueType::LoadAddress &&
             process) {
-          lldb::addr_space_t address_class = variable->GetAddressClass();
-          if (address_class != LLDB_DEFAULT_ADDRESS_SPACE_ID) {
+          lldb::addr_space_t address_space =
+              compiler_type.GetTargetAddressSpace().value_or(
+                  LLDB_DEFAULT_ADDRESS_SPACE_ID);
+          if (address_space != LLDB_DEFAULT_ADDRESS_SPACE_ID) {
             lldb::addr_t addr =
                 m_value.GetScalar().ULongLong(LLDB_INVALID_ADDRESS);
             llvm::Expected<ProcessAddress> load_addr =
-                process->PointerToLoadAddress(addr, address_class);
+                process->PointerToLoadAddress(addr, address_space);
             if (!load_addr) {
               m_error = Status::FromError(load_addr.takeError());
               break;
@@ -296,7 +285,7 @@ bool ValueObjectVariable::UpdateValue() {
             if (!load_addr->IsInDefaultAddressSpace()) {
               m_error = Status::FromErrorStringWithFormatv(
                   "variable in address space {0} has no flat aperture",
-                  address_class);
+                  address_space);
               break;
             }
             m_value.GetScalar() = load_addr->GetValue();

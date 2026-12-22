@@ -392,6 +392,18 @@ DWARF:
               Form:            DW_FORM_data4
             - Attribute:       DW_AT_location
               Form:            DW_FORM_exprloc
+        - Code:            0x7
+          Tag:             DW_TAG_variable
+          Children:        DW_CHILDREN_no
+          Attributes:
+            - Attribute:       DW_AT_name
+              Form:            DW_FORM_string
+            - Attribute:       DW_AT_type
+              Form:            DW_FORM_ref4
+            - Attribute:       DW_AT_address_class
+              Form:            DW_FORM_data8
+            - Attribute:       DW_AT_location
+              Form:            DW_FORM_exprloc
   debug_info:
     - Version:  5
       UnitType: DW_UT_compile
@@ -415,6 +427,12 @@ DWARF:
             - BlockData: [ 0x34 ]
         - AbbrCode: 0x3
           Values:
+            - CStr:  g_as3_second
+            - Value: 0x0f
+            - Value: 0x03
+            - BlockData: [ 0x34 ]
+        - AbbrCode: 0x3
+          Values:
             - CStr:  g_as0
             - Value: 0x0f
             - Value: 0x00
@@ -429,6 +447,12 @@ DWARF:
             - CStr:  g_invalid
             - Value: 0x0f
             - Value: 0xffffffff
+            - BlockData: [ 0x34 ]
+        - AbbrCode: 0x7
+          Values:
+            - CStr:  g_overflow
+            - Value: 0x0f
+            - Value: 0x100000003
             - BlockData: [ 0x34 ]
         - AbbrCode: 0x5
           Values:
@@ -454,11 +478,20 @@ DWARF:
   ASSERT_NE(globals, nullptr);
 
   auto check_var = [](VariableList &vars, const char *name,
-                      lldb::addr_space_t expected_attr,
                       std::optional<lldb::addr_space_t> expected_type_as) {
     VariableSP var_sp = vars.FindVariable(ConstString(name));
     ASSERT_NE(var_sp, nullptr) << "missing variable " << name;
-    EXPECT_EQ(var_sp->GetAddressClass(), expected_attr) << name;
+    Type *var_type = var_sp->GetType();
+    ASSERT_NE(var_type, nullptr) << name;
+    EXPECT_EQ(var_type->GetForwardCompilerType().GetTargetAddressSpace(),
+              expected_type_as)
+        << name;
+    EXPECT_EQ(var_type->GetFullCompilerType().GetTargetAddressSpace(),
+              expected_type_as)
+        << name;
+    EXPECT_EQ(llvm::expectedToOptional(var_type->GetByteSize(nullptr)),
+              std::optional<uint64_t>(4U))
+        << name;
     ValueObjectSP valobj_sp = ValueObjectVariable::Create(nullptr, var_sp);
     ASSERT_NE(valobj_sp, nullptr) << name;
     EXPECT_EQ(valobj_sp->GetCompilerType().GetTargetAddressSpace(),
@@ -466,10 +499,18 @@ DWARF:
         << name;
   };
 
-  check_var(*globals, "g_as3", 3U, 3U);
-  check_var(*globals, "g_as0", 0U, std::nullopt);
-  check_var(*globals, "g_default", 0U, std::nullopt);
-  check_var(*globals, "g_invalid", 0xffffffffU, std::nullopt);
+  check_var(*globals, "g_as3", 3U);
+  check_var(*globals, "g_as3_second", 3U);
+  check_var(*globals, "g_as0", std::nullopt);
+  check_var(*globals, "g_default", std::nullopt);
+  check_var(*globals, "g_invalid", std::nullopt);
+  check_var(*globals, "g_overflow", std::nullopt);
+  EXPECT_EQ(globals->FindVariable(ConstString("g_as3"))->GetType(),
+            globals->FindVariable(ConstString("g_as3_second"))->GetType());
+  EXPECT_NE(globals->FindVariable(ConstString("g_as3"))->GetType(),
+            globals->FindVariable(ConstString("g_default"))->GetType());
+  EXPECT_EQ(globals->FindVariable(ConstString("g_as0"))->GetType(),
+            globals->FindVariable(ConstString("g_default"))->GetType());
 
   ASSERT_EQ(module_sp->GetSymbolFile()->ParseFunctions(*cu_sp), 1u);
   FunctionSP func_sp =
@@ -478,7 +519,7 @@ DWARF:
   VariableListSP locals = func_sp->GetBlock(/*can_create=*/true)
                               .GetBlockVariableList(/*can_create=*/true);
   ASSERT_NE(locals, nullptr);
-  check_var(*locals, "p_as5", 5U, 5U);
+  check_var(*locals, "p_as5", 5U);
 
   // Verify ValueObjectVariable translates locations through FlatAperture and
   // rejects non-default spaces that lack an aperture.

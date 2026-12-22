@@ -35,8 +35,7 @@ public:
            Declaration *decl, const DWARFExpressionList &location,
            bool external, bool artificial, bool location_is_constant_data,
            bool static_member = false,
-           std::optional<uint64_t> tag_offset = std::nullopt,
-           lldb::addr_space_t address_class = LLDB_DEFAULT_ADDRESS_SPACE_ID);
+           std::optional<uint64_t> tag_offset = std::nullopt);
 
   virtual ~Variable();
 
@@ -86,8 +85,6 @@ public:
   uint64_t GetTagOffset() const { return m_tag_offset.value(); }
 
   bool HasTagOffset() const { return m_tag_offset.has_value(); }
-
-  lldb::addr_space_t GetAddressClass() const { return m_address_class; }
 
   // When given invalid address, it dumps all locations. Otherwise it only dumps
   // the location that contains this address.
@@ -153,8 +150,6 @@ protected:
   unsigned m_static_member : 1;
   /// The value of DW_AT_LLVM_tag_offset if present.
   std::optional<uint64_t> m_tag_offset;
-  /// The value of DW_AT_address_class if present, or the default address space.
-  lldb::addr_space_t m_address_class;
 
 private:
   Variable(const Variable &rhs) = delete;

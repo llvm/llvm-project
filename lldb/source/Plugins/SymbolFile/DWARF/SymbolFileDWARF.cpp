@@ -91,6 +91,7 @@
 #include "llvm/Support/FormatVariadic.h"
 
 #include <algorithm>
+#include <limits>
 #include <map>
 #include <memory>
 #include <optional>
@@ -4113,8 +4114,28 @@ VariableSP SymbolFileDWARF::ParseVariableDIE(const SymbolContext &sc,
     return nullptr;
   }
 
-  auto type_sp = std::make_shared<SymbolFileType>(
-      *this, type_die_form.Reference().GetID());
+  lldb::user_id_t type_uid = type_die_form.Reference().GetID();
+  SymbolFileTypeSP type_sp;
+  if (address_class != LLDB_DEFAULT_ADDRESS_SPACE_ID &&
+      type_uid != LLDB_INVALID_UID) {
+    if (address_class > std::numeric_limits<Type::Payload>::max()) {
+      GetObjectFile()->GetModule()->ReportError(
+          "[{0:x16}]: invalid DW_AT_address_class {1:x}", die.GetOffset(),
+          address_class);
+    } else {
+      auto payload = static_cast<Type::Payload>(address_class);
+      TypeSP &wrapped_type_sp = m_address_space_types[{type_uid, payload}];
+      if (!wrapped_type_sp) {
+        wrapped_type_sp =
+            MakeType(LLDB_INVALID_UID, "", std::nullopt, nullptr, type_uid,
+                     Type::eEncodingIsAddressSpaceUID, Declaration(),
+                     CompilerType(), Type::ResolveState::Unresolved, payload);
+      }
+      type_sp = std::make_shared<SymbolFileType>(*this, wrapped_type_sp);
+    }
+  }
+  if (!type_sp)
+    type_sp = std::make_shared<SymbolFileType>(*this, type_uid);
 
   bool use_type_size_for_value =
       location_is_const_value_data &&
@@ -4142,8 +4163,8 @@ VariableSP SymbolFileDWARF::ParseVariableDIE(const SymbolContext &sc,
   return std::make_shared<Variable>(
       die.GetID(), llvm::StringRef(name).str(), mangled, type_sp, scope,
       symbol_context_scope, scope_ranges, &decl, location_list, is_external,
-      is_artificial, location_is_const_value_data, is_static_member, tag_offset,
-      address_class);
+      is_artificial, location_is_const_value_data, is_static_member,
+      tag_offset);
 }
 
 DWARFDIE
