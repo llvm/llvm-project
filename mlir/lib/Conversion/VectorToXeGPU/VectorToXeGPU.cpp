@@ -13,6 +13,7 @@
 #include "mlir/Conversion/VectorToXeGPU/VectorToXeGPU.h"
 #include "mlir/Conversion/VectorToGPU/VectorToGPU.h"
 
+#include "mlir/Dialect/Affine/IR/AffineOps.h"
 #include "mlir/Dialect/Arith/IR/Arith.h"
 #include "mlir/Dialect/MemRef/IR/MemRef.h"
 #include "mlir/Dialect/SCF/IR/SCF.h"
@@ -43,8 +44,9 @@ using namespace mlir;
 namespace {
 // Returns true if `val` is a zero or poison constant, scalar or splat. An nd
 // block load fills out-of-bounds elements with zero, which either matches.
+// Floats must be +0.0: -0.0 is observable, e.g. 1 / -0.0 is -inf.
 static bool isZeroOrPoison(Value val) {
-  return matchPattern(val, m_Zero()) || matchPattern(val, m_AnyZeroFloat()) ||
+  return matchPattern(val, m_Zero()) || matchPattern(val, m_PosZeroFloat()) ||
          val.getDefiningOp<ub::PoisonOp>();
 }
 
@@ -252,8 +254,75 @@ static bool isOutOfBoundsDimHandledByNdAccess(VectorTransferOpInterface xferOp,
                       [](int64_t size) { return size == 1; });
 }
 
+// Returns true if `numEnabled` is at least min(`dimSize`, `numInBounds`): at
+// least the in-bounds count, at least the whole dim, or a min of terms that
+// each are. E.g. the usual tail mask `affine.min (16, %d - %j)` is, by its two
+// terms, while ValueBounds gives no lower bound for a min to prove it whole.
+static bool
+keepsInBoundsElements(OpFoldResult numEnabled, int64_t dimSize,
+                      const ValueBoundsConstraintSet::Variable &numInBounds) {
+  using VBCS = ValueBoundsConstraintSet;
+  auto isAtLeastInBoundsPart = [&](const VBCS::Variable &v) {
+    return VBCS::compare(v, VBCS::GE, numInBounds) ||
+           VBCS::compare(
+               v, VBCS::GE,
+               VBCS::Variable(
+                   Builder(numInBounds.getContext()).getIndexAttr(dimSize)));
+  };
+  if (isAtLeastInBoundsPart(VBCS::Variable(numEnabled)))
+    return true;
+  auto value = dyn_cast<Value>(numEnabled);
+  if (!value)
+    return false;
+  if (auto minOp = value.getDefiningOp<arith::MinSIOp>())
+    return keepsInBoundsElements(minOp.getLhs(), dimSize, numInBounds) &&
+           keepsInBoundsElements(minOp.getRhs(), dimSize, numInBounds);
+  if (auto minOp = value.getDefiningOp<affine::AffineMinOp>()) {
+    AffineMap map = minOp.getAffineMap();
+    return llvm::all_of(map.getResults(), [&](AffineExpr expr) {
+      return isAtLeastInBoundsPart(VBCS::Variable(
+          AffineMap::get(map.getNumDims(), map.getNumSymbols(), expr),
+          minOp.getOperands()));
+    });
+  }
+  return false;
+}
+
 // Returns true if lowering `xferOp` to xegpu.load_nd/store_nd already masks
-// everything the mask of `xferMask` does, so the mask can be dropped.
+// everything a mask keeping the first `numEnabled` of its `dimSize` elements
+// along memref dim `memrefDim` does, so the mask can be dropped along it. E.g.
+// for an 8x16 read of a memref<?x?xf32> at [%i, %j]:
+//   16 along the columns: true, the mask keeps them all
+//   `dim(%src, 1) - %j` along the columns: true, the boundary check stops at
+//     the same column
+//   `affine.min (16, dim(%src, 1) - %j)` along the columns: true, the mask
+//     keeps every in-bounds column of the tile
+//   `%groupRows` along the rows: false unless ValueBounds proves it at least
+//     `dim(%src, 0) - %i`, as the mask may stop before the bounds do
+static bool isMaskDimImpliedByNdAccess(VectorTransferOpInterface xferOp,
+                                       OpFoldResult numEnabled, int64_t dimSize,
+                                       unsigned memrefDim) {
+  // The mask keeps the whole dim, so it masks nothing along it.
+  std::optional<int64_t> constNumEnabled = getConstantIntValue(numEnabled);
+  if (constNumEnabled && *constNumEnabled >= dimSize)
+    return true;
+  if (!isOutOfBoundsDimHandledByNdAccess(xferOp, memrefDim))
+    return false;
+  using VBCS = ValueBoundsConstraintSet;
+  AffineExpr d0, d1;
+  bindDims(xferOp.getContext(), d0, d1);
+  VBCS::Variable numInBounds(AffineMap::get(2, 0, d0 - d1),
+                             {VBCS::Variable(xferOp.getBase(), memrefDim),
+                              VBCS::Variable(xferOp.getIndices()[memrefDim])});
+  return keepsInBoundsElements(numEnabled, dimSize, numInBounds);
+}
+
+// Succeeds if lowering `xferOp` to xegpu.load_nd/store_nd can stand in for the
+// mask of `xferMask`: it masks the same elements along every dim (see
+// isMaskDimImpliedByNdAccess), and they get the same value.
+// A masked read's masked elements take the passthru of the `vector.mask` op, or
+// the read's padding without one, while an nd load fills them with zero, so
+// that value must be zero or poison.
 //
 // Both mask a box. For an 8x16 tile at [%i, %j] of a dynamic 2D memref:
 //
@@ -274,42 +343,6 @@ static bool isOutOfBoundsDimHandledByNdAccess(VectorTransferOpInterface xferOp,
 // isOutOfBoundsDimHandledByNdAccess). Elements the mask keeps past the bounds
 // need no check: the transfer guarantees there are none, or, while `in_bounds`
 // exists, pads them.
-static bool isMaskImpliedByNdAccess(VectorTransferOpInterface xferOp,
-                                    TransferMask &xferMask) {
-  Value mask = xferMask.mask;
-  FailureOr<SmallVector<OpFoldResult>> enabledSizes = getMaskDimSizes(mask);
-  if (failed(enabledSizes))
-    return false;
-
-  using VBCS = ValueBoundsConstraintSet;
-  ArrayRef<int64_t> maskShape = cast<VectorType>(mask.getType()).getShape();
-  MLIRContext *ctx = xferOp.getContext();
-  AffineExpr d0, d1;
-  bindDims(ctx, d0, d1);
-  AffineMap diffMap = AffineMap::get(2, 0, d0 - d1);
-  for (auto [numEnabled, dimSize, memrefDim] :
-       llvm::zip_equal(*enabledSizes, maskShape, xferMask.memrefDimOfMaskDim)) {
-    // The mask keeps the whole dim, so it masks nothing along it.
-    std::optional<int64_t> constNumEnabled = getConstantIntValue(numEnabled);
-    if (constNumEnabled && *constNumEnabled >= dimSize)
-      continue;
-    if (!isOutOfBoundsDimHandledByNdAccess(xferOp, memrefDim))
-      return false;
-    VBCS::Variable numInBounds(
-        diffMap, {VBCS::Variable(xferOp.getBase(), memrefDim),
-                  VBCS::Variable(xferOp.getIndices()[memrefDim])});
-    if (!VBCS::compare(VBCS::Variable(numEnabled), VBCS::GE, numInBounds))
-      return false;
-  }
-  return true;
-}
-
-// Succeeds if lowering `xferOp` to xegpu.load_nd/store_nd can stand in for the
-// mask of `xferMask`: it masks the same elements (see isMaskImpliedByNdAccess),
-// and they get the same value. A masked
-// read's masked elements take the passthru of the `vector.mask` op, or the
-// read's padding without one, while an nd load fills them with zero, so that
-// value must be zero or poison.
 static LogicalResult
 isMaskReplaceableByNdAccess(PatternRewriter &rewriter,
                             VectorTransferOpInterface xferOp,
@@ -322,9 +355,17 @@ isMaskReplaceableByNdAccess(PatternRewriter &rewriter,
       return rewriter.notifyMatchFailure(
           xferOp, "Masked read needs a zero or poison fill value");
   }
-  if (!isMaskImpliedByNdAccess(xferOp, xferMask))
-    return rewriter.notifyMatchFailure(xferOp,
-                                       "The nd access does not imply the mask");
+  FailureOr<SmallVector<OpFoldResult>> enabledSizes =
+      getMaskDimSizes(xferMask.mask);
+  if (failed(enabledSizes))
+    return rewriter.notifyMatchFailure(xferOp, "Unrecognized mask");
+  ArrayRef<int64_t> maskShape =
+      cast<VectorType>(xferMask.mask.getType()).getShape();
+  for (auto [numEnabled, dimSize, memrefDim] :
+       llvm::zip_equal(*enabledSizes, maskShape, xferMask.memrefDimOfMaskDim))
+    if (!isMaskDimImpliedByNdAccess(xferOp, numEnabled, dimSize, memrefDim))
+      return rewriter.notifyMatchFailure(
+          xferOp, "The nd access does not imply the mask");
   return success();
 }
 
@@ -1231,6 +1272,149 @@ struct LegalizeBroadcastTransferRead
         failed(isMaskReplaceableByNdAccess(rewriter, readOp, xferMask)))
       return failure();
     return lowerBroadcastRead(readOp, xferMask, rewriter);
+  }
+};
+
+// Returns true if the mask of `xferMask` masks rows that are in bounds, but is
+// implied by the boundary check of an nd block access along every other dim.
+// E.g. the mask of a group's rows, for a group that ends before the memref
+// does:
+//
+//   %m = vector.create_mask %groupRows, %c64 : vector<32x64xi1>
+//   %v = vector.mask %m {
+//     vector.transfer_read %src[%start, %k], %pad
+//       : memref<?x128xf16>, vector<32x64xf16>
+//   } : vector<32x64xi1> -> vector<32x64xf16>
+//
+// The mask keeps %groupRows rows, while `dim(%src, 0) - %start` rows are in
+// bounds. Only for the rows of a 2D descriptor.
+static bool masksInBoundsRows(VectorTransferOpInterface xferOp,
+                              TransferMask &xferMask) {
+  if (!xferMask.mask)
+    return false;
+  FailureOr<SmallVector<OpFoldResult>> enabledSizes =
+      getMaskDimSizes(xferMask.mask);
+  if (failed(enabledSizes))
+    return false;
+  int64_t memRank = xferOp.getShapedType().getRank();
+  if (memRank < 2 || std::min(memRank, xferOp.getVectorType().getRank()) > 2)
+    return false;
+  AffineMap map = xferOp.getPermutationMap();
+  for (unsigned v : llvm::seq<unsigned>(map.getNumResults()))
+    if (map.getResult(v).isFunctionOfDim(memRank - 2) &&
+        !xferOp.isDimInBounds(v))
+      return false;
+  ArrayRef<int64_t> maskShape =
+      cast<VectorType>(xferMask.mask.getType()).getShape();
+  bool masksRows = false;
+  for (auto [numEnabled, dimSize, memrefDim] :
+       llvm::zip_equal(*enabledSizes, maskShape, xferMask.memrefDimOfMaskDim)) {
+    if (isMaskDimImpliedByNdAccess(xferOp, numEnabled, dimSize, memrefDim))
+      continue;
+    if (memrefDim != memRank - 2)
+      return false;
+    masksRows = true;
+  }
+  return masksRows;
+}
+
+// Narrows the source of a transfer whose mask masks rows that are in bounds
+// (see masksInBoundsRows) to the rows the mask keeps, so that the boundary
+// check implies the mask. E.g. a 32x64 read of a memref<?x128xf16>:
+//
+//   %m = vector.create_mask %rows, %c64 : vector<32x64xi1>
+//   %v = vector.mask %m { vector.transfer_read %src[%i, %j], %pad ... }
+//
+// becomes
+//
+//   %o = clamp(%i, 0, dim(%src, 0))
+//   %r = min(clamp(%rows, 0, 32), dim(%src, 0) - %o)
+//   %view = memref.subview %src[%o, 0] [%r, 128] [1, 1]
+//   %m2 = vector.create_mask %r, %c64 : vector<32x64xi1>
+//   %v = vector.mask %m2 { vector.transfer_read %view[0, %j], %pad ... }
+//
+// The row count is clamped as create_mask clamps it, and to the rows left past
+// the offset, so that the view is always in bounds. A mask keeping no element
+// (no row, or no column) may start past the end or keep more rows than are
+// left.
+template <typename OpTy>
+struct NarrowSourceToMaskRows : public OpRewritePattern<OpTy> {
+  using OpRewritePattern<OpTy>::OpRewritePattern;
+
+  LogicalResult matchAndRewrite(OpTy xferOp,
+                                PatternRewriter &rewriter) const override {
+    // Only narrow a transfer that may become an nd block access.
+    if (failed(transferPreconditions(rewriter, xferOp)))
+      return failure();
+    if (xegpu::XeGPUDialect::isSharedMemory(
+            cast<MemRefType>(xferOp.getShapedType())))
+      return rewriter.notifyMatchFailure(
+          xferOp, "Shared local memory has no nd block access");
+    TransferMask xferMask = getTransferMask(xferOp);
+    if (!masksInBoundsRows(xferOp, xferMask))
+      return rewriter.notifyMatchFailure(xferOp,
+                                         "Mask masks no in-bounds rows");
+    if constexpr (std::is_same_v<OpTy, vector::TransferReadOp>) {
+      Value fill = xferMask.maskingOp.hasPassthru()
+                       ? xferMask.maskingOp.getPassthru()
+                       : xferOp.getPadding();
+      if (!isZeroOrPoison(fill))
+        return rewriter.notifyMatchFailure(
+            xferOp, "Masked read needs a zero or poison fill value");
+    }
+    auto maskOp = cast<vector::MaskOp>(xferMask.maskingOp.getOperation());
+
+    Location loc = xferOp.getLoc();
+    rewriter.setInsertionPoint(maskOp);
+    auto toValue = [&](OpFoldResult v) -> Value {
+      if (auto val = dyn_cast<Value>(v))
+        return val;
+      return arith::ConstantIndexOp::create(rewriter, loc,
+                                            *getConstantIntValue(v));
+    };
+    auto clamp = [&](OpFoldResult v, OpFoldResult hi) -> Value {
+      Value lo = arith::ConstantIndexOp::create(rewriter, loc, 0);
+      Value clamped = arith::MaxSIOp::create(rewriter, loc, toValue(v), lo);
+      return arith::MinSIOp::create(rewriter, loc, clamped, toValue(hi));
+    };
+
+    Value src = xferOp.getBase();
+    int64_t memRank = xferOp.getShapedType().getRank();
+    int64_t rowDim = memRank - 2;
+    int64_t k = std::distance(xferMask.memrefDimOfMaskDim.begin(),
+                              llvm::find(xferMask.memrefDimOfMaskDim, rowDim));
+    SmallVector<OpFoldResult> enabledSizes = *getMaskDimSizes(xferMask.mask);
+    auto maskTy = cast<VectorType>(xferMask.mask.getType());
+
+    SmallVector<OpFoldResult> offsets(memRank, rewriter.getIndexAttr(0));
+    SmallVector<OpFoldResult> sizes;
+    for (int64_t d = 0; d < memRank; ++d)
+      sizes.push_back(memref::getMixedSize(rewriter, loc, src, d));
+    SmallVector<OpFoldResult> strides(memRank, rewriter.getIndexAttr(1));
+    Value rows =
+        clamp(enabledSizes[k], rewriter.getIndexAttr(maskTy.getDimSize(k)));
+    Value numRows = toValue(sizes[rowDim]);
+    Value rowOffset = clamp(xferOp.getIndices()[rowDim], numRows);
+    Value rowsLeft = arith::SubIOp::create(rewriter, loc, numRows, rowOffset);
+    rows = arith::MinSIOp::create(rewriter, loc, rows, rowsLeft);
+    offsets[rowDim] = rowOffset;
+    sizes[rowDim] = rows;
+    Value view =
+        memref::SubViewOp::create(rewriter, loc, src, offsets, sizes, strides);
+
+    SmallVector<Value> indices(xferOp.getIndices());
+    indices[rowDim] = arith::ConstantIndexOp::create(rewriter, loc, 0);
+    SmallVector<Value> maskSizes = llvm::map_to_vector(enabledSizes, toValue);
+    maskSizes[k] = rows;
+    Value mask = vector::CreateMaskOp::create(rewriter, loc, maskTy, maskSizes);
+
+    rewriter.modifyOpInPlace(xferOp, [&]() {
+      xferOp.getBaseMutable().assign(view);
+      xferOp.getIndicesMutable().assign(indices);
+    });
+    rewriter.modifyOpInPlace(maskOp,
+                             [&]() { maskOp.getMaskMutable().assign(mask); });
+    return success();
   }
 };
 
@@ -2277,4 +2461,8 @@ void mlir::populateVectorToXeGPULegalizationPatterns(
   // Rewrite transfer_reads from column-major memrefs into transposing reads of
   // a row-major view, which the conversion patterns lower as block loads.
   patterns.add<LegalizeColumnMajorTransferRead>(ctx);
+  // Narrow the source of a transfer whose mask keeps fewer rows than are in
+  // bounds to those rows, so that the boundary check implies the mask.
+  patterns.add<NarrowSourceToMaskRows<vector::TransferReadOp>,
+               NarrowSourceToMaskRows<vector::TransferWriteOp>>(ctx);
 }

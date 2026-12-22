@@ -8,6 +8,7 @@ add_mlir_conversion_library(MLIRVectorToXeGPU
   MLIRConversionPassIncGen
 
   LINK_LIBS PUBLIC
+  MLIRAffineDialect
   MLIRArithDialect
   MLIRMemRefDialect
   MLIRSCFDialect

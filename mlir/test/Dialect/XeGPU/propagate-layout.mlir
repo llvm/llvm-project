@@ -1365,6 +1365,25 @@ func.func @loop_result_takes_yield_operand_layout(%a: !xegpu.tensor_desc<8x16xf1
 }
 
 // -----
+
+// A dpas that specifies only a native layout_cd gets the default A / B lane
+// layouts.
+gpu.module @test {
+  // CHECK-LABEL: gpu.func @dpas_ab_from_cd_lane
+  // CHECK: xegpu.dpas
+  // CHECK-SAME: layout_a = #xegpu.layout<lane_layout = [1, 16], lane_data = [1, 1]>
+  // CHECK-SAME: layout_b = #xegpu.layout<lane_layout = [1, 16], lane_data = [2, 1]>
+  // CHECK-SAME: layout_cd = #xegpu.layout<lane_layout = [1, 16], lane_data = [1, 1]>
+  gpu.func @dpas_ab_from_cd_lane() kernel {
+    %a = arith.constant dense<1.0> : vector<8x16xf16>
+    %b = arith.constant dense<2.0> : vector<16x16xf16>
+    %d = xegpu.dpas %a, %b <{layout_cd = #xegpu.layout<lane_layout = [1, 16], lane_data = [1, 1]>}>
+      : vector<8x16xf16>, vector<16x16xf16> -> vector<8x16xf32>
+    gpu.return
+  }
+}
+
+// -----
 // order = [1, 2, 0] walks split dim 1 before dim 2, the wrong way for the
 // row-major source dim, so the consumer layout does not collapse. The
 // shape_cast takes it with the default order instead.
