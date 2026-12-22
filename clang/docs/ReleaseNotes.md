@@ -1610,6 +1610,9 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   then included textually. Whether the error appeared depended on the import
   order. (#GH252028)
 
+- Clang now diagnoses uses of a function template specialization that becomes
+  an immediate function once its template is defined.
+
 #### Bug Fixes to AST Handling
 
 - `Expr::HasSideEffects` no longer crashes on a result-dependent `_Generic`
