@@ -34,6 +34,10 @@ public:
   // LLVM RTTI support
   static char ID;
 
+  /// Returns a new parser for \p type_system if it is a TypeSystemFortran.
+  static std::unique_ptr<DWARFASTParser>
+  CreateInstance(lldb_private::TypeSystem &type_system);
+
   /// If \p type_sp is valid, calculate and set its symbol context scope, and
   /// update the type list for its backing symbol file.
   ///

@@ -5,9 +5,6 @@
 // RUN: %clang_cc1 -triple aarch64-none-linux-gnu -target-feature +neon -target-feature +sve -mvscale-min=1 -mvscale-max=1 -emit-llvm %s -o %t.ll
 // RUN: FileCheck --check-prefixes=LLVM,OGCG --input-file=%t.ll %s
 
-// __mfp8 values are kept out of function signatures here because calling
-// convention lowering does not yet handle the type.
-
 __mfp8 g;
 __mfp8 garr[4];
 __Mfloat8x8_t gv8;
@@ -58,9 +55,9 @@ void copy_local(void) {
 // LLVM-LABEL: define dso_local void @copy_local()
 // LLVM:   %[[A:.*]] = alloca [10 x <1 x i8>], align 1
 // LLVM:   %[[G_VAL:.*]] = load <1 x i8>, ptr @g, align 1
-// LLVM:   %[[ELT:.*]] = getelementptr inbounds [10 x <1 x i8>], ptr %[[A]], i64 0, i64 2
+// LLVM:   %[[ELT:.*]] = getelementptr inbounds i8, ptr %[[A]], i64 2
 // LLVM:   store <1 x i8> %[[G_VAL]], ptr %[[ELT]], align 1
-// LLVM:   %[[ELT2:.*]] = getelementptr inbounds [10 x <1 x i8>], ptr %[[A]], i64 0, i64 2
+// LLVM:   %[[ELT2:.*]] = getelementptr inbounds i8, ptr %[[A]], i64 2
 // LLVM:   %[[ELT_VAL:.*]] = load <1 x i8>, ptr %[[ELT2]], align 1
 // LLVM:   store <1 x i8> %[[ELT_VAL]], ptr @g, align 1
 
@@ -144,7 +141,7 @@ void struct_init(void) {
 
 // LLVM-LABEL: define dso_local void @struct_init()
 // LLVM:      %[[CL:.*]] = alloca %struct.S, align 1
-// LLVM:      %[[X:.*]] = getelementptr inbounds nuw %struct.S, ptr %[[CL]], i32 0, i32 0
+// LLVM:      %[[X:.*]] = getelementptr inbounds nuw i8, ptr %[[CL]], i64 0
 // LLVM:      %[[G_VAL:.*]] = load <1 x i8>, ptr @g, align 1
 // LLVM:      store <1 x i8> %[[G_VAL]], ptr %[[X]], align 1
 // LLVM:      call void @llvm.memcpy.p0.p0.i64(ptr align 1 @s, ptr align 1 %[[CL]], i64 1, i1 false)
@@ -165,3 +162,99 @@ void sve_local(void) {
 // LLVM:   %[[B:.*]] = alloca <vscale x 16 x i8>, align 16
 // LLVM:   %[[B_VAL:.*]] = load <vscale x 16 x i8>, ptr %[[B]], align 16
 // LLVM:   store <vscale x 16 x i8> %[[B_VAL]], ptr %[[A]], align 16
+
+__mfp8 pass_scalar(int i, __mfp8 a) { return a; }
+
+// CIR-LABEL: cir.func {{.*}} @pass_scalar(
+// CIR-SAME:      %{{.*}}: !s32i {llvm.noundef} {{.*}}, %{{.*}}: !cir.mfp8 {{.*}}) -> !cir.mfp8
+
+// LLVM-LABEL: define dso_local <1 x i8> @pass_scalar(
+// LLVM-SAME:      i32 noundef %{{.*}}, <1 x i8> %{{.*}})
+
+__Mfloat8x8_t pass_vec8(__Mfloat8x8_t a) { return a; }
+
+// CIR-LABEL: cir.func {{.*}} @pass_vec8(
+// CIR-SAME:      %{{.*}}: !cir.vector<8 x !cir.mfp8> {{.*}}) -> !cir.vector<8 x !cir.mfp8>
+
+// LLVM-LABEL: define dso_local <8 x i8> @pass_vec8(
+// LLVM-SAME:      <8 x i8> %{{.*}})
+
+__Mfloat8x16_t pass_vec16(__Mfloat8x16_t a) { return a; }
+
+// CIR-LABEL: cir.func {{.*}} @pass_vec16(
+// CIR-SAME:      %{{.*}}: !cir.vector<16 x !cir.mfp8> {{.*}}) -> !cir.vector<16 x !cir.mfp8>
+
+// LLVM-LABEL: define dso_local <16 x i8> @pass_vec16(
+// LLVM-SAME:      <16 x i8> %{{.*}})
+
+struct S pass_struct(struct S a) { return a; }
+
+// CIR-LABEL: cir.func {{.*}} @pass_struct(
+// CIR-SAME:      %{{.*}}: !u8i {{.*}}) -> !u8i
+
+// LLVM-LABEL: define dso_local i8 @pass_struct(
+// LLVM-SAME:      i8 %{{.*}})
+
+typedef struct {
+  __Mfloat8x8_t val[2];
+} mf8x8x2_t;
+
+mf8x8x2_t pass_tuple(mf8x8x2_t a) { return a; }
+
+// CIR-LABEL: cir.func {{.*}} @pass_tuple(
+// CIR-SAME:      %{{.*}}: !cir.array<!cir.vector<8 x !u8i> x 2> {llvm.alignstack = 8 : i64} {{.*}}) -> !rec_mf8x8x2_t
+
+// LLVM-LABEL: define dso_local %struct.mf8x8x2_t @pass_tuple(
+// LLVM-SAME:      [2 x <8 x i8>] alignstack(8) %{{.*}})
+
+void ext(__mfp8 a, __Mfloat8x8_t v);
+
+void call_ext(void) { ext(g, gv8); }
+
+// CIR-LABEL: cir.func {{.*}} @call_ext()
+// CIR:   cir.call @ext(%{{.*}}, %{{.*}}) : (!cir.mfp8, !cir.vector<8 x !cir.mfp8>) -> ()
+
+// LLVM-LABEL: define dso_local void @call_ext()
+// LLVM:   call void @ext(<1 x i8> %{{.*}}, <8 x i8> %{{.*}})
+
+// A variadic __mfp8 is read from the vector register save area through
+// __vr_top and __vr_offs, or from an 8-byte stack slot through __stack.
+__mfp8 va_mfp8(int n, ...) {
+  __builtin_va_list ap;
+  __builtin_va_start(ap, n);
+  __mfp8 v = __builtin_va_arg(ap, __mfp8);
+  __builtin_va_end(ap);
+  return v;
+}
+
+// CIR-LABEL: cir.func {{.*}} @va_mfp8(
+// CIR:   %[[VR_OFFS_P:.*]] = cir.get_member %{{.*}}[4] {name = "__vr_offs"} : !cir.ptr<!rec___va_list> -> !cir.ptr<!s32i>
+// CIR:   %[[VR_OFFS:.*]] = cir.load align(4) %[[VR_OFFS_P]] : !cir.ptr<!s32i>, !s32i
+// CIR:   %[[REG_SIZE:.*]] = cir.const #cir.int<16> : !s32i
+// CIR:   %{{.*}} = cir.add %[[VR_OFFS]], %[[REG_SIZE]] : !s32i
+// CIR:   cir.get_member %{{.*}}[2] {name = "__vr_top"}
+// CIR:   cir.get_member %{{.*}}[0] {name = "__stack"}
+// CIR:   %{{.*}} = cir.const #cir.int<8> : !s64i
+// CIR:   cir.load align(8) %{{.*}} : !cir.ptr<!cir.mfp8>, !cir.mfp8
+
+// LLVM-LABEL: define dso_local <1 x i8> @va_mfp8(
+// LLVM:   %[[VR_OFFS_P:.*]] = getelementptr inbounds nuw i8, ptr %{{.*}}, i64 28
+// LLVM:   %[[VR_OFFS:.*]] = load i32, ptr %[[VR_OFFS_P]], align 4
+// LLVM:   %{{.*}} = add i32 %[[VR_OFFS]], 16
+// LLVM:   getelementptr inbounds nuw i8, ptr %{{.*}}, i64 16
+// LLVM:   getelementptr inbounds nuw i8, ptr %{{.*}}, i64 0
+// LLVM:   getelementptr {{.*}}i8, ptr %{{.*}}, i64 8
+// LLVM:   load <1 x i8>, ptr %{{.*}}, align 8
+
+union U17 {
+  __mfp8 a[17];
+};
+
+union U17 pass_u17(union U17 u) { return u; }
+
+// CIR-LABEL: cir.func {{.*}} @pass_u17(
+// CIR-SAME:      %{{.*}}: !cir.ptr<!rec_U17> {{.*}}llvm.sret = !rec_U17
+// CIR-SAME:      %{{.*}}: !cir.ptr<!rec_U17> {{.*}}llvm.dereferenceable = 17 : i64
+
+// LLVM-LABEL: define dso_local void @pass_u17(
+// LLVM-SAME:      ptr {{.*}}sret(%union.U17) align 1 %{{.*}}, ptr {{.*}}dereferenceable(17) %{{.*}})

@@ -44,15 +44,14 @@ Error LevelZeroPluginContextTy::deinit() {
 }
 
 Error LevelZeroPluginContextTy::initAllocators() {
-  const auto &Options = static_cast<LevelZeroPluginTy &>(Plugin).getOptions();
   for (auto *D : Devices) {
     auto &L0Device = static_cast<L0DeviceTy &>(*D);
     auto Alloc = std::make_unique<MemAllocatorTy>();
-    if (auto Err = Alloc->initDevicePools(L0Device, Options, ZeContext))
+    if (auto Err = Alloc->initDevicePools(L0Device, ZeContext))
       return Err;
     DeviceAllocators.try_emplace(&L0Device, std::move(Alloc));
   }
-  if (auto Err = HostAllocator.initHostPool(Driver, Options, ZeContext))
+  if (auto Err = HostAllocator.initHostPool(Driver, ZeContext))
     return Err;
   // Host MaxAllocSize = min over devices. The default context has no devices,
   // so each device lowers it from L0DeviceTy::initImpl instead.
@@ -78,8 +77,6 @@ LevelZeroPluginContextTy::allocateImpl(GenericDeviceTy &Device, int64_t Size,
   }
   return Allocator->alloc(Size, Alignment, Kind, /*Offset=*/0,
                           /*UserAlloc=*/true, /*DevMalloc=*/false,
-                          /*MemAdvice=*/
-                          std::numeric_limits<uint32_t>::max(),
                           AllocOptionTy::ALLOC_OPT_NONE);
 }
 
@@ -94,22 +91,6 @@ Error LevelZeroPluginContextTy::deallocateImpl(
     return Plugin::error(ErrorCode::INVALID_DEVICE,
                          "device is not part of this context");
   return It->second->dealloc(Ptr);
-}
-
-Expected<PluginAllocInfoTy>
-LevelZeroPluginContextTy::getAllocInfo(const void *Ptr) {
-  void *Raw = const_cast<void *>(Ptr);
-  for (const auto &[Device, Allocator] : DeviceAllocators) {
-    if (auto *Info = Allocator->getAllocInfo(Raw))
-      return PluginAllocInfoTy{Device, static_cast<ol_alloc_type_t>(Info->Kind),
-                               Info->Base, Info->ReqSize};
-  }
-  if (auto *Info = HostAllocator.getAllocInfo(Raw))
-    return PluginAllocInfoTy{nullptr, static_cast<ol_alloc_type_t>(Info->Kind),
-                             Info->Base, Info->ReqSize};
-
-  return Plugin::error(error::ErrorCode::NOT_FOUND,
-                       "pointer is not a known allocation in this context");
 }
 
 } // namespace llvm::offload::plugin

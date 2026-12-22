@@ -626,6 +626,8 @@ SITargetLowering::SITargetLowering(const TargetMachine &TM,
                         ISD::CTPOP},
                        MVT::i16, Promote);
 
+    setOperationAction({ISD::SDIVREM, ISD::UDIVREM}, MVT::i16, Expand);
+
     setOperationAction(ISD::LOAD, MVT::i16, Custom);
 
     setTruncStoreAction(MVT::i64, MVT::i16, Expand);
@@ -664,6 +666,11 @@ SITargetLowering::SITargetLowering(const TargetMachine &TM,
         setOperationAction(ISD::ATOMIC_LOAD, VT, Promote);
         AddPromotedToType(ISD::ATOMIC_LOAD, VT, MVT::i32);
       }
+      setAtomicLoadExtAction({ISD::EXTLOAD, ISD::ZEXTLOAD, ISD::SEXTLOAD},
+                             MVT::i16, MVT::i8, Promote);
+    } else {
+      setAtomicLoadExtAction({ISD::EXTLOAD, ISD::ZEXTLOAD}, MVT::i16, MVT::i8,
+                             Legal);
     }
 
     if (!Subtarget->useRealTrue16Insts()) {
@@ -1011,6 +1018,10 @@ SITargetLowering::SITargetLowering(const TargetMachine &TM,
                       MVT::v16i16, MVT::v16f16, MVT::v16bf16, MVT::v32i16,
                       MVT::v32f16, MVT::v32bf16},
                      Custom);
+
+  for (MVT VT : {MVT::v2i16, MVT::v2f16, MVT::v2bf16, MVT::v2i32, MVT::v2f32,
+                 MVT::v4i16, MVT::v4f16, MVT::v4bf16})
+    setOperationAction(ISD::ATOMIC_SWAP, VT, Legal);
 
   setOperationAction({ISD::SMULO, ISD::UMULO}, MVT::i64, Custom);
 
@@ -1969,8 +1980,6 @@ bool SITargetLowering::getAddrModeArguments(const IntrinsicInst *II,
   case Intrinsic::amdgcn_cluster_load_b128:
   case Intrinsic::amdgcn_cluster_load_b64:
   case Intrinsic::amdgcn_cluster_load_b32:
-  case Intrinsic::amdgcn_ds_append:
-  case Intrinsic::amdgcn_ds_consume:
   case Intrinsic::amdgcn_ds_load_tr8_b64:
   case Intrinsic::amdgcn_ds_load_tr16_b128:
   case Intrinsic::amdgcn_ds_load_tr4_b64:
@@ -7460,7 +7469,11 @@ SITargetLowering::EmitInstrWithCustomInserter(MachineInstr &MI,
     MI.setDesc(TII->get(AMDGPU::COPY));
     return BB;
   case AMDGPU::ENDPGM_TRAP: {
-    if (BB->succ_empty() && std::next(MI.getIterator()) == BB->end()) {
+    if (BB->succ_empty() &&
+        next_nodbg(MachineBasicBlock::iterator(MI), BB->end(),
+                   /*SkipPseudoOp=*/false) == BB->end()) {
+      // S_ENDPGM is a terminator; keep trailing debug instructions before it.
+      BB->splice(BB->end(), BB, MI.getIterator());
       MI.setDesc(TII->get(AMDGPU::S_ENDPGM));
       MI.addOperand(MachineOperand::CreateImm(0));
       return BB;
@@ -9390,14 +9403,17 @@ SDValue SITargetLowering::lowerDEBUGTRAP(SDValue Op, SelectionDAG &DAG) const {
   return DAG.getNode(AMDGPUISD::TRAP, SL, MVT::Other, Ops);
 }
 
-/// When a divergent value (in VGPR) is passed to an inline asm with an SGPR
-/// constraint ('s'), we need to insert v_readfirstlane to move the value from
-/// VGPR to SGPR. This is done by modifying the CopyToReg nodes in the glue
-/// chain that feed into the INLINEASM node.
+/// An inline asm input with an SGPR constraint ('s', a physical SGPR, or a
+/// tied input matched to an SGPR output) must be in an SGPR, but even a
+/// uniform value may be selected into a VGPR. Speculatively insert
+/// v_readfirstlane for every such input; it can be folded away later when the
+/// source is already scalar. This is done by modifying the CopyToReg nodes in
+/// the glue chain that feed into the INLINEASM node.
 SDValue SITargetLowering::LowerINLINEASM(SDValue Op, SelectionDAG &DAG) const {
   unsigned NumOps = Op.getNumOperands();
 
   const SIRegisterInfo *TRI = Subtarget->getRegisterInfo();
+  const MachineRegisterInfo &MRI = DAG.getMachineFunction().getRegInfo();
   SmallSet<Register, 8> SGPRInputRegs;
 
   unsigned NumVals = 0;
@@ -9406,17 +9422,16 @@ SDValue SITargetLowering::LowerINLINEASM(SDValue Op, SelectionDAG &DAG) const {
     const InlineAsm::Flag Flags(Op.getConstantOperandVal(I));
     NumVals = Flags.getNumOperandRegisters();
 
-    unsigned RCID;
-    bool IsSGPRInput = Flags.getKind() == InlineAsm::Kind::RegUse &&
-                       NumVals > 0 && Flags.hasRegClassConstraint(RCID) &&
-                       TRI->isSGPRClass(TRI->getRegClass(RCID));
+    // Tied inputs have no register class constraint of their own, so check
+    // the class of the register the input is copied into instead.
+    bool IsRegInput = Flags.isRegUseKind() && NumVals != 0;
 
     for (unsigned J = 0; J < NumVals; ++J) {
       SDValue Val = Op.getOperand(I + 1 + J);
       if (const RegisterSDNode *RegNode =
               dyn_cast<RegisterSDNode>(Val.getNode())) {
         Register Reg = RegNode->getReg();
-        if (IsSGPRInput || (Reg.isPhysical() && TRI->isSGPRPhysReg(Reg)))
+        if (IsRegInput && TRI->isSGPRReg(MRI, Reg))
           SGPRInputRegs.insert(Reg);
       }
     }
@@ -9425,7 +9440,31 @@ SDValue SITargetLowering::LowerINLINEASM(SDValue Op, SelectionDAG &DAG) const {
   if (SGPRInputRegs.empty())
     return Op;
 
-  // Walk the glue chain and insert readfirstlane for divergent SGPR inputs.
+  // Values that are guaranteed to stay in SGPRs. A readfirstlane on them is
+  // redundant and needlessly constrains the result to sreg_32_xm0. Every
+  // register accepted by read_register is an SGPR. Live-in vregs (inreg
+  // arguments) are copies of physical SGPRs, and glued CopyFromReg nodes are
+  // inline asm or call outputs; their register class cannot be changed later.
+  auto IsKnownSGPRValue = [&](SDValue V) {
+    V = peekThroughBitcasts(V);
+    if (isa<ConstantSDNode, ConstantFPSDNode, FrameIndexSDNode>(V) ||
+        V.getOpcode() == ISD::READ_REGISTER)
+      return true;
+    if (V.getOpcode() == ISD::INTRINSIC_WO_CHAIN) {
+      unsigned IntrID = V.getConstantOperandVal(0);
+      return IntrID == Intrinsic::amdgcn_readfirstlane ||
+             IntrID == Intrinsic::amdgcn_readlane;
+    }
+    if (V.getOpcode() != ISD::CopyFromReg)
+      return false;
+    Register SrcReg = cast<RegisterSDNode>(V.getOperand(1))->getReg();
+    if (!TRI->isSGPRReg(MRI, SrcReg))
+      return false;
+    return SrcReg.isPhysical() || MRI.getLiveInPhysReg(SrcReg) ||
+           V.getOperand(V.getNumOperands() - 1).getValueType() == MVT::Glue;
+  };
+
+  // Walk the glue chain and insert readfirstlane for SGPR inputs.
   SDLoc DL(Op);
   SDNode *N = Op.getOperand(NumOps - 1).getNode();
 
@@ -9433,8 +9472,31 @@ SDValue SITargetLowering::LowerINLINEASM(SDValue Op, SelectionDAG &DAG) const {
     Register Reg = cast<RegisterSDNode>(N->getOperand(1))->getReg();
     SDValue SrcVal = N->getOperand(2);
 
-    // Insert readfirstlane if copying a divergent value to an SGPR input.
-    if (SrcVal->isDivergent() && SGPRInputRegs.count(Reg)) {
+    // A value wider than 32 bits is known to be in SGPRs if all of its pieces
+    // are. This lowering may run again on the same node, so it must recognize
+    // its own output: a wide readfirstlane is legalized to a BUILD_VECTOR of
+    // 32-bit readfirstlanes, bitcast back to the original type if needed. A
+    // 64-bit inreg argument is a BUILD_PAIR of live-in vregs, or a
+    // CONCAT_VECTORS of them for a vector of 16-bit elements. These can nest:
+    // an inreg i128 is a BUILD_PAIR of BUILD_PAIRs, legalized to a
+    // BUILD_VECTOR of constant index extracts from the inner pairs. A variable
+    // index extract is computed and may end up in a VGPR.
+    bool IsKnownSGPR = true;
+    SmallVector<SDValue, 8> Worklist = {SrcVal};
+    while (IsKnownSGPR && !Worklist.empty()) {
+      SDValue Src = peekThroughBitcasts(Worklist.pop_back_val());
+      unsigned SrcOpc = Src.getOpcode();
+      if (SrcOpc == ISD::BUILD_VECTOR || SrcOpc == ISD::BUILD_PAIR ||
+          SrcOpc == ISD::CONCAT_VECTORS)
+        append_range(Worklist, Src->op_values());
+      else if (SrcOpc == ISD::EXTRACT_VECTOR_ELT &&
+               isa<ConstantSDNode>(Src.getOperand(1)))
+        Worklist.push_back(Src.getOperand(0));
+      else
+        IsKnownSGPR = IsKnownSGPRValue(Src);
+    }
+
+    if (SGPRInputRegs.count(Reg) && !IsKnownSGPR) {
       SDValue ReadFirstLaneID =
           DAG.getTargetConstant(Intrinsic::amdgcn_readfirstlane, DL, MVT::i32);
       SDValue ReadFirstLane =
@@ -11071,7 +11133,7 @@ SDValue SITargetLowering::lowerSBuffer(EVT VT, EVT MemVT, SDLoc DL,
   };
   if ((MemVT == MVT::i8 || MemVT == MVT::i16) &&
       Subtarget->hasScalarSubwordLoads()) {
-    setBufferOffsets(Offset, DAG, &Ops[3], Align(4));
+    setBufferOffsets(Offset, DAG, &Ops[3], /*MaxExtraImm=*/0, Align(4));
     SDValue Load = handleByteShortBufferLoads(DAG, MemVT, DL, Ops, MMO);
     SDValue LoadVal = DAG.getAnyExtOrTrunc(Load.getOperand(0), DL, VT);
     if (HasChainResult)
@@ -11093,10 +11155,10 @@ SDValue SITargetLowering::lowerSBuffer(EVT VT, EVT MemVT, SDLoc DL,
 
   SDVTList VTList = DAG.getVTList({LoadVT, MVT::Other});
 
-  // Use the alignment to ensure that the required offsets will fit into the
-  // immediate offsets.
-  setBufferOffsets(Offset, DAG, &Ops[3],
-                   NumLoads > 1 ? Align(16 * NumLoads) : Align(4));
+  // VBUFFER instructions, unlike SBUFFER ones, don't have an alignment
+  // requirement on the immediate offset.
+  setBufferOffsets(Offset, DAG, &Ops[3], /*MaxExtraImm=*/(NumLoads - 1) * 16,
+                   Align(1));
 
   uint64_t InstOffset = Ops[5]->getAsZExtVal();
   unsigned LoadSize = LoadVT.getStoreSize();
@@ -11122,15 +11184,18 @@ SDValue SITargetLowering::lowerSBuffer(EVT VT, EVT MemVT, SDLoc DL,
   return Loads[0];
 }
 
-SDValue SITargetLowering::lowerWaveID(SelectionDAG &DAG, SDValue Op) const {
-  // With architected SGPRs, waveIDinGroup is in TTMP8[29:25].
+SDValue SITargetLowering::lowerArchitectedSGPRRead(SelectionDAG &DAG,
+                                                   SDValue Op, Register Reg,
+                                                   unsigned LowBit,
+                                                   unsigned Width) const {
   if (!Subtarget->hasArchitectedSGPRs())
     return {};
   SDLoc SL(Op);
   MVT VT = MVT::i32;
-  SDValue TTMP8 = DAG.getCopyFromReg(DAG.getEntryNode(), SL, AMDGPU::TTMP8, VT);
-  return DAG.getNode(AMDGPUISD::BFE_U32, SL, VT, TTMP8,
-                     DAG.getConstant(25, SL, VT), DAG.getConstant(5, SL, VT));
+  SDValue ArchReg = DAG.getCopyFromReg(DAG.getEntryNode(), SL, Reg, VT);
+  return DAG.getNode(AMDGPUISD::BFE_U32, SL, VT, ArchReg,
+                     DAG.getConstant(LowBit, SL, VT),
+                     DAG.getConstant(Width, SL, VT));
 }
 
 SDValue SITargetLowering::lowerConstHwRegRead(SelectionDAG &DAG, SDValue Op,
@@ -11567,7 +11632,9 @@ SDValue SITargetLowering::LowerINTRINSIC_WO_CHAIN(SDValue Op,
     return lowerClusterWorkGroupValue(
         DAG, *MFI, VT, AMDGPUFunctionArgInfo::CLUSTER_WORKGROUP_MAX_FLAT_ID);
   case Intrinsic::amdgcn_wave_id:
-    return lowerWaveID(DAG, Op);
+    return lowerArchitectedSGPRRead(DAG, Op, AMDGPU::TTMP8, 25, 5);
+  case Intrinsic::amdgcn_dispatch_index:
+    return lowerArchitectedSGPRRead(DAG, Op, AMDGPU::TTMP8, 0, 25);
   case Intrinsic::amdgcn_lds_kernel_id: {
     if (MFI->isEntryFunction())
       return getLDSKernelId(DAG, DL);
@@ -11607,6 +11674,12 @@ SDValue SITargetLowering::LowerINTRINSIC_WO_CHAIN(SDValue Op,
                        Op.getOperand(2));
   case Intrinsic::amdgcn_mul_i24:
     return DAG.getNode(AMDGPUISD::MUL_I24, DL, VT, Op.getOperand(1),
+                       Op.getOperand(2));
+  case Intrinsic::amdgcn_mulhi_u24:
+    return DAG.getNode(AMDGPUISD::MULHI_U24, DL, VT, Op.getOperand(1),
+                       Op.getOperand(2));
+  case Intrinsic::amdgcn_mulhi_i24:
+    return DAG.getNode(AMDGPUISD::MULHI_I24, DL, VT, Op.getOperand(1),
                        Op.getOperand(2));
 
   case Intrinsic::amdgcn_log_clamp: {
@@ -11668,7 +11741,7 @@ SDValue SITargetLowering::LowerINTRINSIC_WO_CHAIN(SDValue Op,
                        Op.getOperand(2), Op.getOperand(3), Op.getOperand(4));
   case Intrinsic::amdgcn_fmul_legacy:
     return DAG.getNode(AMDGPUISD::FMUL_LEGACY, DL, VT, Op.getOperand(1),
-                       Op.getOperand(2));
+                       Op.getOperand(2), Op->getFlags());
   case Intrinsic::amdgcn_sbfe:
   case Intrinsic::amdgcn_ubfe:
     return lowerBFEIntrinsic(Op, DAG, IntrinsicID);
@@ -13120,9 +13193,12 @@ bool SITargetLowering::canTransformPtrArithOutOfBounds(const Function &F,
 // The raw.(t)buffer and struct.(t)buffer intrinsics have two offset args:
 // offset (the offset that is included in bounds checking and swizzling, to be
 // split between the instruction's voffset and immoffset fields) and soffset
-// (the offset that is excluded from bounds checking and swizzling, to go in
-// the instruction's soffset field).  This function takes the first kind of
-// offset and figures out how to split it between voffset and immoffset.
+// (the offset that goes in the instruction's soffset field). In GFX9 raw mode,
+// the address is out of bounds if:
+//   zext(voffset) + immoffset >= usub_sat(num_records, soffset)
+// The addition is 33-bit and the comparison is unsigned; usub_sat is unsigned
+// subtraction clamped at zero. This function splits the first kind of offset
+// between voffset and immoffset.
 std::pair<SDValue, SDValue>
 SITargetLowering::splitBufferOffsets(SDValue Offset, SelectionDAG &DAG) const {
   SDLoc DL(Offset);
@@ -13182,13 +13258,15 @@ SITargetLowering::splitBufferOffsets(SDValue Offset, SelectionDAG &DAG) const {
 // pointed to by Offsets.
 void SITargetLowering::setBufferOffsets(SDValue CombinedOffset,
                                         SelectionDAG &DAG, SDValue *Offsets,
+                                        uint32_t MaxExtraImm,
                                         Align Alignment) const {
   const SIInstrInfo *TII = getSubtarget()->getInstrInfo();
   SDLoc DL(CombinedOffset);
   if (auto *C = dyn_cast<ConstantSDNode>(CombinedOffset)) {
     uint32_t Imm = C->getZExtValue();
     uint32_t SOffset, ImmOffset;
-    if (TII->splitMUBUFOffset(Imm, SOffset, ImmOffset, Alignment)) {
+    if (TII->splitMUBUFOffset(Imm, SOffset, ImmOffset, MaxExtraImm,
+                              Alignment)) {
       Offsets[0] = DAG.getConstant(0, DL, MVT::i32);
       Offsets[1] = DAG.getConstant(SOffset, DL, MVT::i32);
       Offsets[2] = DAG.getTargetConstant(ImmOffset, DL, MVT::i32);
@@ -13205,7 +13283,8 @@ void SITargetLowering::setBufferOffsets(SDValue CombinedOffset,
     uint32_t SOffset, ImmOffset;
     int Offset = cast<ConstantSDNode>(N1)->getSExtValue();
     if (Offset >= 0 && (!CheckNUW || isNoUnsignedWrap(CombinedOffset)) &&
-        TII->splitMUBUFOffset(Offset, SOffset, ImmOffset, Alignment)) {
+        TII->splitMUBUFOffset(Offset, SOffset, ImmOffset, MaxExtraImm,
+                              Alignment)) {
       Offsets[0] = N0;
       Offsets[1] = DAG.getConstant(SOffset, DL, MVT::i32);
       Offsets[2] = DAG.getTargetConstant(ImmOffset, DL, MVT::i32);
@@ -15114,14 +15193,17 @@ SDValue SITargetLowering::performAndCombine(SDNode *N,
     }
   }
 
-  if (VT == MVT::i32 && (RHS.getOpcode() == ISD::SIGN_EXTEND ||
-                         LHS.getOpcode() == ISD::SIGN_EXTEND)) {
-    // and x, (sext cc from i1) => select cc, x, 0
-    if (RHS.getOpcode() != ISD::SIGN_EXTEND)
-      std::swap(LHS, RHS);
-    if (isBoolSGPR(RHS.getOperand(0)))
+  if (VT == MVT::i32) {
+    bool LHSIsBoolExt = isBoolSGPRExt(LHS);
+    bool RHSIsBoolExt = isBoolSGPRExt(RHS);
+    if (LHSIsBoolExt || RHSIsBoolExt) {
+      // and x, (sext/anyext cc from i1) => select cc, x, 0
+      // Any-extended bits can be chosen to match sign extension.
+      if (!RHSIsBoolExt)
+        std::swap(LHS, RHS);
       return DAG.getSelect(SDLoc(N), MVT::i32, RHS.getOperand(0), LHS,
                            DAG.getConstant(0, SDLoc(N), MVT::i32));
+    }
   }
 
   // and (op x, c1), (op y, c2) -> perm x, y, permute_mask(c1, c2)
@@ -15775,6 +15857,37 @@ static SDValue matchPERM(SDNode *N, TargetLowering::DAGCombinerInfo &DCI) {
   return SDValue();
 }
 
+/// If \p V is a 32-bit value whose low or high 16 bits are known zero because
+/// it was built as a half-zero pack, return the i16 value occupying the other
+/// half and set \p IsHigh to say which half that is. Otherwise return a null
+/// SDValue.
+static SDValue matchHalfZeroPack(SDValue V, bool &IsHigh) {
+  if (V.getOpcode() == ISD::ZERO_EXTEND &&
+      V.getOperand(0).getValueType() == MVT::i16) {
+    IsHigh = false;
+    return V.getOperand(0);
+  }
+
+  if (V.getOpcode() != ISD::BITCAST)
+    return SDValue();
+
+  SDValue BV = V.getOperand(0);
+  if (BV.getOpcode() != ISD::BUILD_VECTOR || BV.getValueType() != MVT::v2i16)
+    return SDValue();
+
+  if (isNullConstant(BV.getOperand(0)) &&
+      BV.getOperand(1).getValueType() == MVT::i16) {
+    IsHigh = true;
+    return BV.getOperand(1);
+  }
+  if (isNullConstant(BV.getOperand(1)) &&
+      BV.getOperand(0).getValueType() == MVT::i16) {
+    IsHigh = false;
+    return BV.getOperand(0);
+  }
+  return SDValue();
+}
+
 SDValue SITargetLowering::performOrCombine(SDNode *N,
                                            DAGCombinerInfo &DCI) const {
   SelectionDAG &DAG = DCI.DAG;
@@ -15842,6 +15955,27 @@ SDValue SITargetLowering::performOrCombine(SDNode *N,
     SDLoc DL(N);
     return DAG.getNode(AMDGPUISD::PERM, DL, MVT::i32, LHS.getOperand(0),
                        LHS.getOperand(1), DAG.getConstant(Sel, DL, MVT::i32));
+  }
+
+  // Rejoin the two 16-bit halves of a 32-bit value into a packed vector:
+  //
+  //   (or (bitcast (v2i16 build_vector 0, Hi)), (zero_extend i16:Lo)) ->
+  //     (bitcast (v2i16 build_vector Lo, Hi))
+  //
+  // The pack selects to v_perm_b32, whose selector mask is a 32-bit literal.
+  // Without a VOP3 literal that mask needs an extra s_mov_b32, so the combine
+  // is not worth it there.
+  if (VT == MVT::i32 && Subtarget->hasVOP3Literal()) {
+    bool LHSIsHigh, RHSIsHigh;
+    SDValue LHSHalf = matchHalfZeroPack(LHS, LHSIsHigh);
+    SDValue RHSHalf = matchHalfZeroPack(RHS, RHSIsHigh);
+    if (LHSHalf && RHSHalf && LHSIsHigh != RHSIsHigh) {
+      SDLoc SL(N);
+      SDValue Vec = DAG.getNode(ISD::BUILD_VECTOR, SL, MVT::v2i16,
+                                LHSIsHigh ? RHSHalf : LHSHalf,
+                                LHSIsHigh ? LHSHalf : RHSHalf);
+      return DAG.getNode(ISD::BITCAST, SL, MVT::i32, Vec);
+    }
   }
 
   // or (op x, c1), (op y, c2) -> perm x, y, permute_mask(c1, c2)
@@ -16319,6 +16453,7 @@ bool SITargetLowering::isCanonicalized(SelectionDAG &DAG, SDValue Op,
   case AMDGPUISD::DIV_SCALE:
   case AMDGPUISD::DIV_FMAS:
   case AMDGPUISD::DIV_FIXUP:
+  case AMDGPUISD::FDOT2:
   case AMDGPUISD::FRACT:
   case AMDGPUISD::CVT_PKRTZ_F16_F32:
   case AMDGPUISD::CVT_F32_UBYTE0:
@@ -16476,6 +16611,15 @@ bool SITargetLowering::isCanonicalized(SelectionDAG &DAG, SDValue Op,
       return OldVal == SrcVal ||
              isCanonicalized(DAG, OldVal, QueryVT, UserFlags, MaxDepth - 1);
     }
+    case Intrinsic::amdgcn_ds_permute:
+    case Intrinsic::amdgcn_ds_bpermute: {
+      return isCanonicalized(DAG, Op.getOperand(2), QueryVT, UserFlags,
+                             MaxDepth - 1);
+    }
+    case Intrinsic::amdgcn_ds_swizzle: {
+      return isCanonicalized(DAG, Op.getOperand(1), QueryVT, UserFlags,
+                             MaxDepth - 1);
+    }
     case Intrinsic::amdgcn_cvt_pkrtz:
     case Intrinsic::amdgcn_cubeid:
     case Intrinsic::amdgcn_frexp_mant:
@@ -16585,6 +16729,32 @@ bool SITargetLowering::isCanonicalized(Register Reg, const MachineFunction &MF,
   case AMDGPU::G_INTRINSIC:
   case AMDGPU::G_INTRINSIC_CONVERGENT:
     switch (cast<GIntrinsic>(MI)->getIntrinsicID()) {
+    case Intrinsic::amdgcn_update_dpp: {
+      enum OperandIdx { Old = 2, Src, DppCtrl, RowMask, BankMask, BoundCtrl };
+
+      LLT Ty = MRI.getType(Reg);
+      if (!Ty.isScalar() || Ty.getSizeInBits() != 32)
+        return false;
+
+      Register SrcReg = MI->getOperand(Src).getReg();
+      if (!isCanonicalized(SrcReg, MF, MaxDepth - 1))
+        return false;
+
+      if (MI->getOperand(RowMask).getImm() == 0xf &&
+          MI->getOperand(BankMask).getImm() == 0xf &&
+          MI->getOperand(BoundCtrl).getImm() != 0)
+        return true;
+
+      Register OldReg = MI->getOperand(Old).getReg();
+      return OldReg == SrcReg || isCanonicalized(OldReg, MF, MaxDepth - 1);
+    }
+    case Intrinsic::amdgcn_ds_permute:
+    case Intrinsic::amdgcn_ds_bpermute: {
+      return isCanonicalized(MI->getOperand(3).getReg(), MF, MaxDepth - 1);
+    }
+    case Intrinsic::amdgcn_ds_swizzle: {
+      return isCanonicalized(MI->getOperand(2).getReg(), MF, MaxDepth - 1);
+    }
     case Intrinsic::amdgcn_fmul_legacy:
     case Intrinsic::amdgcn_fmad_ftz:
     case Intrinsic::amdgcn_sqrt:
@@ -18346,6 +18516,107 @@ SDValue SITargetLowering::performSubCombine(SDNode *N,
   return SDValue();
 }
 
+static bool hasOneLiveUse(SDValue Op) {
+  unsigned NumLiveUses = 0;
+  for (SDUse &U : Op->uses()) {
+    if (U.getResNo() != Op.getResNo() || U.getUser()->use_empty())
+      continue;
+    if (++NumLiveUses > 1)
+      return false;
+  }
+  return NumLiveUses == 1;
+}
+
+static bool isSingleUseFAbs(SDValue Op) {
+  // neg is a source modifier as well, so look through it.
+  if (Op.getOpcode() == ISD::FNEG) {
+    if (!hasOneLiveUse(Op))
+      return false;
+    Op = Op.getOperand(0);
+  }
+  return Op.getOpcode() == ISD::FABS && hasOneLiveUse(Op);
+}
+
+// Return true if every element of \p Op is an fabs, which would be a free
+// source modifier if \p Op were consumed by scalar instructions. Each fabs must
+// have no other live user, otherwise the abs has to be materialized anyway.
+static bool isBuiltFromFAbs(SDValue Op) {
+  if (isSingleUseFAbs(Op))
+    return true;
+
+  if (Op.getOpcode() == ISD::FNEG) {
+    if (!hasOneLiveUse(Op))
+      return false;
+    Op = Op.getOperand(0);
+  }
+
+  if (Op.getOpcode() != ISD::BUILD_VECTOR || !hasOneLiveUse(Op))
+    return false;
+
+  return all_of(Op->op_values(), isSingleUseFAbs);
+}
+
+// Packed math has no abs source modifier, so an fabs feeding one costs a real
+// and per element. Scalarizing lets the abs fold back into a source modifier.
+SDValue
+SITargetLowering::splitPackedMathWithFAbsSource(SDNode *N,
+                                                DAGCombinerInfo &DCI) const {
+  EVT VT = N->getValueType(0);
+  // Only natively packed 32/64-bit FP types: a packed f16 fabs is a single and,
+  // and integer min/max shares this combine entry.
+  if (!VT.isVector() || !VT.isFloatingPoint() ||
+      VT.getScalarSizeInBits() < 32 || !isOperationLegal(N->getOpcode(), VT))
+    return SDValue();
+
+  if (none_of(N->op_values(), isBuiltFromFAbs))
+    return SDValue();
+
+  return DCI.DAG.UnrollVectorOp(N);
+}
+
+// Try to fuse (fadd or fsub (fmul_legacy x, y), z) into amdgcn.fma.legacy.
+// NegMul negates x and NegAcc negates z, which covers the fsub forms. The
+// fused multiply has no intermediate rounding, so both nodes must carry the
+// contract fast math flag.
+SDValue SITargetLowering::fuseFMulLegacyToFMALegacy(SDNode *N, SDValue Mul,
+                                                    SDValue Add,
+                                                    DAGCombinerInfo &DCI,
+                                                    bool NegMul,
+                                                    bool NegAcc) const {
+  if (!Subtarget->hasFmaLegacy32Insts())
+    return SDValue();
+
+  SDValue X, Y;
+  if (!sd_match(Mul, m_OneUse(m_BinOp(AMDGPUISD::FMUL_LEGACY, m_Value(X),
+                                      m_Value(Y)))))
+    return SDValue();
+
+  if (!N->getFlags().hasAllowContract() || !Mul->getFlags().hasAllowContract())
+    return SDValue();
+
+  // A legacy multiply returns positive zero whenever either operand is zero,
+  // so negating a multiplicand cannot produce the negative zero that negating
+  // the product would. The NegMul form therefore needs no signed zeros on the
+  // subtraction.
+  if (NegMul && !N->getFlags().hasNoSignedZeros())
+    return SDValue();
+
+  SelectionDAG &DAG = DCI.DAG;
+  SDLoc SL(N);
+  EVT VT = N->getValueType(0);
+
+  if (NegMul)
+    X = DAG.getNode(ISD::FNEG, SL, VT, X);
+  if (NegAcc)
+    Add = DAG.getNode(ISD::FNEG, SL, VT, Add);
+
+  SDNodeFlags Flags = N->getFlags() & Mul->getFlags();
+  return DAG.getNode(
+      ISD::INTRINSIC_WO_CHAIN, SL, VT,
+      DAG.getTargetConstant(Intrinsic::amdgcn_fma_legacy, SL, MVT::i32), X, Y,
+      Add, Flags);
+}
+
 SDValue SITargetLowering::performFAddCombine(SDNode *N,
                                              DAGCombinerInfo &DCI) const {
   if (DCI.getDAGCombineLevel() < AfterLegalizeDAG)
@@ -18368,7 +18639,7 @@ SDValue SITargetLowering::performFAddCombine(SDNode *N,
       unsigned FusedOp = getFusedOpcode(DAG, N, LHS.getNode());
       if (FusedOp != 0) {
         const SDValue Two = DAG.getConstantFP(2.0, SL, VT);
-        return DAG.getNode(FusedOp, SL, VT, A, Two, RHS);
+        return DAG.getNode(FusedOp, SL, VT, A, Two, RHS, N->getFlags());
       }
     }
   }
@@ -18380,10 +18651,22 @@ SDValue SITargetLowering::performFAddCombine(SDNode *N,
       unsigned FusedOp = getFusedOpcode(DAG, N, RHS.getNode());
       if (FusedOp != 0) {
         const SDValue Two = DAG.getConstantFP(2.0, SL, VT);
-        return DAG.getNode(FusedOp, SL, VT, A, Two, LHS);
+        return DAG.getNode(FusedOp, SL, VT, A, Two, LHS, N->getFlags());
       }
     }
   }
+
+  // fadd (fmul_legacy x, y), z -> fma_legacy x, y, z
+  if (SDValue R = fuseFMulLegacyToFMALegacy(N, LHS, RHS, DCI,
+                                            /*NegMul=*/false,
+                                            /*NegAcc=*/false))
+    return R;
+
+  // fadd z, (fmul_legacy x, y) -> fma_legacy x, y, z
+  if (SDValue R = fuseFMulLegacyToFMALegacy(N, RHS, LHS, DCI,
+                                            /*NegMul=*/false,
+                                            /*NegAcc=*/false))
+    return R;
 
   return SDValue();
 }
@@ -18414,7 +18697,7 @@ SDValue SITargetLowering::performFSubCombine(SDNode *N,
         const SDValue Two = DAG.getConstantFP(2.0, SL, VT);
         SDValue NegRHS = DAG.getNode(ISD::FNEG, SL, VT, RHS);
 
-        return DAG.getNode(FusedOp, SL, VT, A, Two, NegRHS);
+        return DAG.getNode(FusedOp, SL, VT, A, Two, NegRHS, N->getFlags());
       }
     }
   }
@@ -18427,10 +18710,22 @@ SDValue SITargetLowering::performFSubCombine(SDNode *N,
       unsigned FusedOp = getFusedOpcode(DAG, N, RHS.getNode());
       if (FusedOp != 0) {
         const SDValue NegTwo = DAG.getConstantFP(-2.0, SL, VT);
-        return DAG.getNode(FusedOp, SL, VT, A, NegTwo, LHS);
+        return DAG.getNode(FusedOp, SL, VT, A, NegTwo, LHS, N->getFlags());
       }
     }
   }
+
+  // fsub (fmul_legacy x, y), z -> fma_legacy x, y, (fneg z)
+  if (SDValue R = fuseFMulLegacyToFMALegacy(N, LHS, RHS, DCI,
+                                            /*NegMul=*/false,
+                                            /*NegAcc=*/true))
+    return R;
+
+  // fsub z, (fmul_legacy x, y) -> fma_legacy (fneg x), y, z
+  if (SDValue R = fuseFMulLegacyToFMALegacy(N, RHS, LHS, DCI,
+                                            /*NegMul=*/true,
+                                            /*NegAcc=*/false))
+    return R;
 
   return SDValue();
 }
@@ -19118,6 +19413,46 @@ SDValue SITargetLowering::performSetCCCombine(SDNode *N,
       SDValue RHSLo = DAG.getNode(ISD::TRUNCATE, SL, MVT::i32, RHS);
       return DAG.getSetCC(SL, N->getValueType(0), LHSLo, RHSLo, NewCC);
     }
+
+    // For 64-bit uniform relational comparisons convert:
+    //   X>=(2^N)   =>  (X>>N)!=0
+    //   X< (2^N)   =>  (X>>N)==0
+    //   X> (2^N-1) =>  (X>>N)!=0
+    //   X<=(2^N-1) =>  (X>>N)==0
+    // Without these conversions the comparison would be done in VALU
+    // since SALU does not have 64-bit relational comparisons.
+    // The shift instruction sets SCC, which can be used directly.
+    if (Subtarget->hasScalarCompareEq64() && RHSKnown.isConstant() &&
+        !LHS->isDivergent()) {
+      uint64_t RHSVal = RHSKnown.getConstant().getZExtValue();
+
+      ISD::CondCode NewCC = ISD::SETCC_INVALID;
+      unsigned ShiftAmt;
+
+      if (isPowerOf2_64(RHSVal)) {
+        ShiftAmt = Log2_64(RHSVal);
+        if (CC == ISD::SETUGE) {
+          NewCC = ISD::SETNE;
+        } else if (CC == ISD::SETULT) {
+          NewCC = ISD::SETEQ;
+        }
+      } else if (isMask_64(RHSVal) && RHSVal != UINT64_MAX) {
+        ShiftAmt = Log2_64(RHSVal + 1);
+        if (CC == ISD::SETUGT) {
+          NewCC = ISD::SETNE;
+        } else if (CC == ISD::SETULE) {
+          NewCC = ISD::SETEQ;
+        }
+      }
+
+      if (NewCC != ISD::SETCC_INVALID) {
+        SDValue Shift =
+            DAG.getNode(ISD::SRL, SL, MVT::i64, LHS,
+                        DAG.getShiftAmountConstant(ShiftAmt, MVT::i64, SL));
+        SDValue Zero = DAG.getConstant(0, SL, MVT::i64);
+        return DAG.getSetCC(SL, N->getValueType(0), Shift, Zero, NewCC);
+      }
+    }
   }
 
   // Eliminate setcc by using carryout from add/sub instruction
@@ -19215,11 +19550,12 @@ SITargetLowering::performCvtF32UByteNCombine(SDNode *N,
   SDValue Src = N->getOperand(0);
   SDValue Shift = N->getOperand(0);
 
-  // TODO: Extend type shouldn't matter (assuming legal types).
-  if (Shift.getOpcode() == ISD::ZERO_EXTEND)
+  if (Shift.getOpcode() == ISD::ZERO_EXTEND ||
+      Shift.getOpcode() == ISD::ANY_EXTEND)
     Shift = Shift.getOperand(0);
 
-  if (Shift.getOpcode() == ISD::SRL || Shift.getOpcode() == ISD::SHL) {
+  if ((Shift.getOpcode() == ISD::SRL || Shift.getOpcode() == ISD::SHL) &&
+      8 * Offset + 8 <= Shift.getValueSizeInBits()) {
     // cvt_f32_ubyte1 (shl x,  8) -> cvt_f32_ubyte0 x
     // cvt_f32_ubyte3 (shl x, 16) -> cvt_f32_ubyte1 x
     // cvt_f32_ubyte0 (srl x, 16) -> cvt_f32_ubyte2 x
@@ -19549,12 +19885,16 @@ SDValue SITargetLowering::PerformDAGCombine(SDNode *N,
   case ISD::SUB:
     return performSubCombine(N, DCI);
   case ISD::FADD:
+    if (SDValue Res = splitPackedMathWithFAbsSource(N, DCI))
+      return Res;
     return performFAddCombine(N, DCI);
   case ISD::FSUB:
     return performFSubCombine(N, DCI);
   case ISD::FDIV:
     return performFDivCombine(N, DCI);
   case ISD::FMUL:
+    if (SDValue Res = splitPackedMathWithFAbsSource(N, DCI))
+      return Res;
     return performFMulCombine(N, DCI);
   case ISD::SETCC:
     return performSetCCCombine(N, DCI);
@@ -19578,8 +19918,12 @@ SDValue SITargetLowering::PerformDAGCombine(SDNode *N,
   case ISD::UMIN:
   case AMDGPUISD::FMIN_LEGACY:
   case AMDGPUISD::FMAX_LEGACY:
+    if (SDValue Res = splitPackedMathWithFAbsSource(N, DCI))
+      return Res;
     return performMinMaxCombine(N, DCI);
   case ISD::FMA:
+    if (SDValue Res = splitPackedMathWithFAbsSource(N, DCI))
+      return Res;
     return performFMACombine(N, DCI);
   case ISD::AND:
     return performAndCombine(N, DCI);
@@ -20720,7 +21064,7 @@ static void knownBitsForSBFE(const MachineInstr &MI, GISelValueTracking &VT,
   // Width is always [22:16].
   const unsigned Offset =
       Src1Cst & maskTrailingOnes<unsigned>((BFEWidth == 32) ? 5 : 6);
-  const unsigned Width = (Src1Cst >> 16) & maskTrailingOnes<unsigned>(6);
+  const unsigned Width = (Src1Cst >> 16) & maskTrailingOnes<unsigned>(7);
 
   if (Width >= BFEWidth) // Ill-formed.
     return;
@@ -20728,7 +21072,9 @@ static void knownBitsForSBFE(const MachineInstr &MI, GISelValueTracking &VT,
   VT.computeKnownBitsImpl(MI.getOperand(1).getReg(), Known, DemandedElts,
                           Depth + 1);
 
-  Known = Known.extractBits(Width, Offset);
+  // The field can run past the top of the source. The bits past it are zero, or
+  // copies of the sign bit for SExt, so extend the bits that exist.
+  Known = Known.extractBits(std::min(Width, BFEWidth - Offset), Offset);
 
   if (SExt)
     Known = Known.sext(BFEWidth);
@@ -20826,9 +21172,11 @@ void SITargetLowering::computeKnownBitsForTargetInstr(
     break;
   }
   case AMDGPU::G_AMDGPU_BUFFER_LOAD_UBYTE:
+  case AMDGPU::G_AMDGPU_S_BUFFER_LOAD_UBYTE:
     Known.Zero.setHighBits(24);
     break;
   case AMDGPU::G_AMDGPU_BUFFER_LOAD_USHORT:
+  case AMDGPU::G_AMDGPU_S_BUFFER_LOAD_USHORT:
     Known.Zero.setHighBits(16);
     break;
   case AMDGPU::G_AMDGPU_COPY_SCC_VCC:
@@ -20881,9 +21229,19 @@ Align SITargetLowering::computeKnownAlignForTargetInstr(
 }
 
 Align SITargetLowering::getPrefLoopAlignment(
-    MachineLoop *ML, const MachineBasicBlock *BlockToAlign) const {
-  const Align PrefAlign = TargetLowering::getPrefLoopAlignment(ML);
-  const Align CacheLineAlign = Align(64);
+    const MachineFunction &MF, MachineLoop *ML,
+    const MachineBasicBlock *BlockToAlign) const {
+  Align PrefAlign = TargetLowering::getPrefLoopAlignment(MF, ML);
+  if (ML) {
+    // Loop rotation can make the backedge destination a block other than the
+    // LoopInfo header, so prefer the block the caller is actually aligning.
+    if (!BlockToAlign)
+      BlockToAlign = ML->getHeader();
+    // Never lower a user-specified or previously set alignment.
+    PrefAlign = std::max(PrefAlign, BlockToAlign->getAlignment());
+  }
+
+  const Align CacheLineAlign = std::max(PrefAlign, Align(64));
 
   // GFX950: Prevent an 8-byte instruction at the block being aligned from being
   // split by the 32-byte instruction fetch window boundary. This avoids a
@@ -20891,17 +21249,8 @@ Align SITargetLowering::getPrefLoopAlignment(
   // with max padding of 4 bytes (one s_nop), see
   // getMaxPermittedBytesForAlignment().
   if (ML && getSubtarget()->getCLOpts().loop_alignment &&
-      getSubtarget()->hasLoopHeadInstSplitSensitivity()) {
-    // Loop rotation can make the backedge destination a block other than the
-    // LoopInfo header, so prefer the block the caller is actually aligning.
-    if (!BlockToAlign)
-      BlockToAlign = ML->getHeader();
-    // Respect user-specified or previously set alignment.
-    if (BlockToAlign->getAlignment() != PrefAlign)
-      return BlockToAlign->getAlignment();
-    if (needsFetchWindowAlignment(*BlockToAlign))
-      return Align(32);
-  }
+      needsFetchWindowAlignment(*BlockToAlign, PrefAlign))
+    return Align(32);
 
   // Pre-GFX10 target did not benefit from loop alignment
   if (!ML || !getSubtarget()->getCLOpts().loop_alignment ||
@@ -20921,9 +21270,6 @@ Align SITargetLowering::getPrefLoopAlignment(
 
   const SIInstrInfo *TII = getSubtarget()->getInstrInfo();
   const MachineBasicBlock *Header = ML->getHeader();
-  if (Header->getAlignment() != PrefAlign)
-    return Header->getAlignment(); // Already processed.
-
   unsigned LoopSize = 0;
   for (const MachineBasicBlock *MBB : ML->blocks()) {
     // If inner loop block is aligned assume in average half of the alignment
@@ -20979,21 +21325,24 @@ unsigned SITargetLowering::getMaxPermittedBytesForAlignment(
   // GFX950: Limit padding to 4 bytes (one s_nop) for blocks where an 8-byte
   // instruction could be split by the 32-byte fetch window boundary.
   // See getPrefLoopAlignment() for context.
-  if (needsFetchWindowAlignment(*MBB))
+  if (needsFetchWindowAlignment(
+          *MBB, TargetLowering::getPrefLoopAlignment(*MBB->getParent())))
     return 4;
   return TargetLowering::getMaxPermittedBytesForAlignment(MBB);
 }
 
-bool SITargetLowering::needsFetchWindowAlignment(
-    const MachineBasicBlock &MBB) const {
+bool SITargetLowering::needsFetchWindowAlignment(const MachineBasicBlock &MBB,
+                                                 Align PrefAlign) const {
   if (!getSubtarget()->hasLoopHeadInstSplitSensitivity())
     return false;
   const SIInstrInfo *TII = getSubtarget()->getInstrInfo();
   for (const MachineInstr &MI : MBB) {
     if (MI.isMetaInstruction())
       continue;
-    // Instructions larger than 4 bytes can be split by a 32-byte boundary.
-    return TII->getInstSizeInBytes(MI) > 4;
+    // Instructions larger than 4 bytes can be split by a 32-byte boundary,
+    // unless the block is already aligned to at least the instruction size.
+    return TII->getInstSizeInBytes(MI) >
+           std::max<uint64_t>(4, PrefAlign.value());
   }
   return false;
 }
@@ -21234,13 +21583,14 @@ static bool isAtomicRMWLegalIntTy(Type *Ty) {
 }
 
 /// \return true if this atomicrmw xchg type can be selected.
-static bool isAtomicRMWLegalXChgTy(const AtomicRMWInst *RMW) {
+static bool isAtomicRMWLegalXChgTy(const TargetLowering &TLI,
+                                   const AtomicRMWInst *RMW) {
   Type *Ty = RMW->getType();
   if (isAtomicRMWLegalIntTy(Ty))
     return true;
 
+  const DataLayout &DL = RMW->getFunction()->getDataLayout();
   if (PointerType *PT = dyn_cast<PointerType>(Ty)) {
-    const DataLayout &DL = RMW->getFunction()->getDataLayout();
     unsigned BW = DL.getPointerSizeInBits(PT->getAddressSpace());
     return BW == 32 || BW == 64;
   }
@@ -21248,9 +21598,12 @@ static bool isAtomicRMWLegalXChgTy(const AtomicRMWInst *RMW) {
   if (Ty->isFloatTy() || Ty->isDoubleTy())
     return true;
 
-  if (FixedVectorType *VT = dyn_cast<FixedVectorType>(Ty)) {
-    return VT->getNumElements() == 2 &&
-           VT->getElementType()->getPrimitiveSizeInBits() == 16;
+  // TODO: Handle vectors in buffer atomic lowering.
+  if (isa<FixedVectorType>(Ty) &&
+      RMW->getPointerAddressSpace() != AMDGPUAS::BUFFER_FAT_POINTER) {
+    EVT VT = TLI.getValueType(DL, Ty);
+    return TLI.isTypeLegal(VT) &&
+           (VT.getSizeInBits() == 32 || VT.getSizeInBits() == 64);
   }
 
   return false;
@@ -21347,7 +21700,7 @@ SITargetLowering::shouldExpandAtomicRMWInIR(const AtomicRMWInst *RMW) const {
   switch (Op) {
   case AtomicRMWInst::Xchg:
     // PCIe supports add and xchg for system atomics.
-    return isAtomicRMWLegalXChgTy(RMW)
+    return isAtomicRMWLegalXChgTy(*this, RMW)
                ? TargetLowering::AtomicExpansionKind::None
                : TargetLowering::AtomicExpansionKind::CmpXChg;
   case AtomicRMWInst::Add:

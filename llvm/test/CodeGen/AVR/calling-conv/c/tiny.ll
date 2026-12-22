@@ -50,15 +50,15 @@ define i16 @foo3(i16 %a, i16 %b, i16 %c, i16 %d) {
 ; CHECK-NEXT:    in r16, 63
 ; CHECK-NEXT:    subi r28, 251
 ; CHECK-NEXT:    sbci r29, 255
-; CHECK-NEXT:    ld r30, Y+
-; CHECK-NEXT:    ld r31, Y+
+; CHECK-NEXT:    ld r26, Y+
+; CHECK-NEXT:    ld r27, Y+
 ; CHECK-NEXT:    subi r28, 2
 ; CHECK-NEXT:    sbci r29, 0
 ; CHECK-NEXT:    subi r28, 5
 ; CHECK-NEXT:    sbci r29, 0
 ; CHECK-NEXT:    out 63, r16
-; CHECK-NEXT:    sub r20, r30
-; CHECK-NEXT:    sbc r21, r31
+; CHECK-NEXT:    sub r20, r26
+; CHECK-NEXT:    sbc r21, r27
 ; CHECK-NEXT:    sub r24, r22
 ; CHECK-NEXT:    sbc r25, r23
 ; CHECK-NEXT:    add r24, r20
@@ -93,8 +93,8 @@ define i32 @foo4(i32 %a, i32 %b) {
 ; CHECK-NEXT:    in r16, 63
 ; CHECK-NEXT:    subi r28, 249
 ; CHECK-NEXT:    sbci r29, 255
-; CHECK-NEXT:    ld r30, Y+
-; CHECK-NEXT:    ld r31, Y+
+; CHECK-NEXT:    ld r26, Y+
+; CHECK-NEXT:    ld r27, Y+
 ; CHECK-NEXT:    subi r28, 2
 ; CHECK-NEXT:    sbci r29, 0
 ; CHECK-NEXT:    subi r28, 7
@@ -102,12 +102,12 @@ define i32 @foo4(i32 %a, i32 %b) {
 ; CHECK-NEXT:    out 63, r16
 ; CHECK-NEXT:    sub r20, r22
 ; CHECK-NEXT:    sbc r21, r23
-; CHECK-NEXT:    sbc r30, r24
-; CHECK-NEXT:    sbc r31, r25
+; CHECK-NEXT:    sbc r26, r24
+; CHECK-NEXT:    sbc r27, r25
 ; CHECK-NEXT:    mov r22, r20
 ; CHECK-NEXT:    mov r23, r21
-; CHECK-NEXT:    mov r24, r30
-; CHECK-NEXT:    mov r25, r31
+; CHECK-NEXT:    mov r24, r26
+; CHECK-NEXT:    mov r25, r27
 ; CHECK-NEXT:    pop r29
 ; CHECK-NEXT:    pop r28
 ; CHECK-NEXT:    ret

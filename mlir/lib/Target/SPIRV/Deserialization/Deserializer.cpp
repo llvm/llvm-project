@@ -321,6 +321,7 @@ LogicalResult spirv::Deserializer::processDecoration(ArrayRef<uint32_t> words) {
   case spirv::Decoration::Binding:
   case spirv::Decoration::Location:
   case spirv::Decoration::SpecId:
+  case spirv::Decoration::InputAttachmentIndex:
   case spirv::Decoration::Index:
   case spirv::Decoration::Offset:
   case spirv::Decoration::XfbBuffer:
@@ -389,6 +390,7 @@ LogicalResult spirv::Deserializer::processDecoration(ArrayRef<uint32_t> words) {
   case spirv::Decoration::Constant:
   case spirv::Decoration::Invariant:
   case spirv::Decoration::Patch:
+  case spirv::Decoration::PerVertexKHR:
   case spirv::Decoration::Coherent:
   case spirv::Decoration::Volatile:
   case spirv::Decoration::SaturatedConversion:
@@ -1268,6 +1270,9 @@ LogicalResult spirv::Deserializer::processType(spirv::Opcode opcode,
                    spirv::FPEncoding::Float8UnsignedE8M0EXT &&
                bitWidth == 8)
         floatTy = opBuilder.getF8E8M0Type();
+      else if (spirv::FPEncoding(operands[2]) == spirv::FPEncoding::MXInt8EXT &&
+               bitWidth == 8)
+        floatTy = ::mlir::MXI8Type::get(context);
       else
         return emitError(unknownLoc, "unsupported OpTypeFloat FP encoding: ")
                << operands[2] << " and bitWidth " << bitWidth;
@@ -1874,6 +1879,18 @@ LogicalResult spirv::Deserializer::processConstant(ArrayRef<uint32_t> operands,
 
   auto resultID = operands[1];
 
+  if (isa<::mlir::MXI8Type>(resultType)) {
+    if (failed(checkOperandSizeForBitwidth(8)))
+      return failure();
+    auto attr =
+        opBuilder.getIntegerAttr(opBuilder.getI8Type(), APInt(8, operands[2]));
+    if (isSpec)
+      return emitError(unknownLoc,
+                       "mxi8 specialization constants are unsupported");
+    constantMap.try_emplace(resultID, attr, resultType);
+    return success();
+  }
+
   if (auto intType = dyn_cast<IntegerType>(resultType)) {
     auto bitwidth = intType.getWidth();
     if (failed(checkOperandSizeForBitwidth(bitwidth))) {
@@ -2043,7 +2060,7 @@ spirv::Deserializer::processConstantComposite(ArrayRef<uint32_t> operands) {
     return success();
   }
 
-  if (auto tensorType = dyn_cast<TensorArmType>(resultType)) {
+  if (auto shapedType = dyn_cast<ShapedType>(resultType)) {
     SmallVector<Attribute> flattenedElems;
     for (Attribute element : elements) {
       if (auto denseElemAttr = dyn_cast<DenseElementsAttr>(element)) {
@@ -2053,12 +2070,7 @@ spirv::Deserializer::processConstantComposite(ArrayRef<uint32_t> operands) {
         flattenedElems.push_back(element);
       }
     }
-    auto attr = DenseElementsAttr::get(tensorType, flattenedElems);
-    constantMap.try_emplace(resultID, attr, tensorType);
-  } else if (auto shapedType = dyn_cast<ShapedType>(resultType)) {
-    auto attr = DenseElementsAttr::get(shapedType, elements);
-    // For normal constants, we just record the attribute (and its type) for
-    // later materialization at use sites.
+    auto attr = DenseElementsAttr::get(shapedType, flattenedElems);
     constantMap.try_emplace(resultID, attr, shapedType);
   } else if (isa<spirv::ArrayType, spirv::StructType>(resultType)) {
     auto attr = opBuilder.getArrayAttr(elements);
@@ -2265,26 +2277,26 @@ Value spirv::Deserializer::materializeSpecConstantOperation(
           processInstruction(enclosedOpcode, enclosedOpResultTypeAndOperands)))
     return Value();
 
-  // Since the enclosed op is emitted in the current block, split it in a
-  // separate new block.
-  Block *enclosedBlock = curBlock->splitBlock(&curBlock->back());
+  auto enclosedResult = dyn_cast_if_present<OpResult>(valueMap.lookup(fakeID));
+  if (!enclosedResult) {
+    emitError(unknownLoc, "OpSpecConstantOp enclosed opcode ")
+        << spirv::stringifyOpcode(enclosedOpcode) << " did not produce an op";
+    return Value();
+  }
 
   auto loc = createFileLineColLoc(opBuilder);
   auto specConstOperationOp =
       spirv::SpecConstantOperationOp::create(opBuilder, loc, resultType);
 
-  Region &body = specConstOperationOp.getBody();
-  // Move the new block into SpecConstantOperation's body.
-  body.getBlocks().splice(body.end(), curBlock->getParent()->getBlocks(),
-                          Region::iterator(enclosedBlock));
-  Block &block = body.back();
+  Block &block = specConstOperationOp.getBody().emplaceBlock();
+  enclosedResult.getOwner()->moveBefore(&block, block.end());
 
   // RAII guard to reset the insertion point to the module's region after
   // deserializing the body of the specConstantOperation.
   OpBuilder::InsertionGuard moduleInsertionGuard(opBuilder);
   opBuilder.setInsertionPointToEnd(&block);
 
-  spirv::YieldOp::create(opBuilder, loc, block.front().getResult(0));
+  spirv::YieldOp::create(opBuilder, loc, enclosedResult);
   return specConstOperationOp.getResult();
 }
 
@@ -2303,7 +2315,8 @@ spirv::Deserializer::processConstantNull(ArrayRef<uint32_t> operands) {
 
   auto resultID = operands[1];
   Attribute attr;
-  if (resultType.isIntOrFloat() || isa<VectorType>(resultType)) {
+  if (resultType.isIntOrFloat() ||
+      isa<::mlir::MXI8Type, VectorType>(resultType)) {
     attr = opBuilder.getZeroAttr(resultType);
   } else if (auto tensorType = dyn_cast<TensorArmType>(resultType)) {
     if (auto element = opBuilder.getZeroAttr(tensorType.getElementType()))

@@ -584,7 +584,7 @@ public:
 };
 
 // Initialize rules
-RegBankLegalizeRules::RegBankLegalizeRules(const GCNSubtarget &_ST) : ST(&_ST) {
+RegBankLegalizeRules::RegBankLegalizeRules(const GCNSubtarget &ST) {
 
   addRulesForGOpcs({G_ADD, G_SUB}, Standard)
       .Uni(S16, {{Sgpr32Trunc}, {Sgpr32AExt, Sgpr32AExt}})
@@ -614,7 +614,7 @@ RegBankLegalizeRules::RegBankLegalizeRules(const GCNSubtarget &_ST) : ST(&_ST) {
       .Uni(V2S16, {{UniInVgprV2S16}, {VgprV2S16, VgprV2S16}})
       .Div(V2S16, {{VgprV2S16}, {VgprV2S16, VgprV2S16}});
 
-  bool UseVecMulU64 = ST->useVMulU64Inst();
+  bool UseVecMulU64 = ST.useVMulU64Inst();
   addRulesForGOpcs({G_MUL}, Standard)
       .Div(S16, {{Vgpr16}, {Vgpr16, Vgpr16}})
       .Uni(S32, {{Sgpr32}, {Sgpr32, Sgpr32}})
@@ -626,7 +626,7 @@ RegBankLegalizeRules::RegBankLegalizeRules(const GCNSubtarget &_ST) : ST(&_ST) {
       .Div(S64, {{VgprB64}, {VgprB64, VgprB64}}, UseVecMulU64)
       .Div(S64, {{VgprB64}, {VgprB64, VgprB64}, SplitTo32Mul}, !UseVecMulU64);
 
-  bool hasMulHi = ST->hasScalarMulHiInsts();
+  bool hasMulHi = ST.hasScalarMulHiInsts();
   addRulesForGOpcs({G_UMULH, G_SMULH}, Standard)
       .Div(S32, {{Vgpr32}, {Vgpr32, Vgpr32}})
       .Uni(S32, {{Sgpr32}, {Sgpr32, Sgpr32}}, hasMulHi)
@@ -636,7 +636,7 @@ RegBankLegalizeRules::RegBankLegalizeRules(const GCNSubtarget &_ST) : ST(&_ST) {
       .Div(S64, {{Vgpr64, Vcc}, {Vgpr32, Vgpr32, Vgpr64}})
       .Uni(S64, {{Sgpr64, Sgpr32Trunc}, {Sgpr32, Sgpr32, Sgpr64}, UniMAD64});
 
-  bool HasScalarSMulU64 = ST->hasScalarSMulU64();
+  bool HasScalarSMulU64 = ST.hasScalarSMulU64();
   addRulesForGOpcs({G_AMDGPU_S_MUL_U64_U32, G_AMDGPU_S_MUL_I64_I32}, Standard)
       .Uni(S64, {{Sgpr64}, {Sgpr64, Sgpr64}, UniMul64}, HasScalarSMulU64)
       .Div(S64, {{Vgpr64}, {Vgpr64, Vgpr64}, DivSMulToMAD});
@@ -780,20 +780,22 @@ RegBankLegalizeRules::RegBankLegalizeRules(const GCNSubtarget &_ST) : ST(&_ST) {
       .Any({{UniBRC}, {{}, {}, VerifyAllSgprGPHI}})
       .Any({{DivBRC}, {{}, {}, VerifyAllSgprOrVgprGPHI}});
 
+  auto Extract = ST.hasScalarMovrel() ? DoNotLower : ExtrVecEltToSel;
   addRulesForGOpcs({G_EXTRACT_VECTOR_ELT})
-      .Any({{UniB32, UniBRC, UniS32}, {{SgprB32}, {SgprBRC, Sgpr32}}})
+      .Any({{UniB32, UniBRC, UniS32}, {{SgprB32}, {SgprBRC, Sgpr32}, Extract}})
       .Any({{DivB32, DivBRC, UniS32}, {{VgprB32}, {VgprBRC, Sgpr32}}})
       .Any({{DivB32, BRC, DivS32},
             {{VgprB32}, {VgprBRC, Vgpr32}, ExtrVecEltToSel}})
-      .Any({{UniB64, UniBRC, UniS32}, {{SgprB64}, {SgprBRC, Sgpr32}}})
+      .Any({{UniB64, UniBRC, UniS32}, {{SgprB64}, {SgprBRC, Sgpr32}, Extract}})
       .Any({{DivB64, DivBRC, UniS32},
             {{VgprB64}, {VgprBRC, Sgpr32}, ExtrVecEltTo32}})
       .Any({{DivB64, BRC, DivS32},
             {{VgprB64}, {VgprBRC, Vgpr32}, ExtrVecEltToSel}});
 
+  auto Insert = ST.hasScalarMovrel() ? DoNotLower : InsVecEltToSel;
   addRulesForGOpcs({G_INSERT_VECTOR_ELT})
       .Any({{UniBRC, UniBRC, UniB32, UniS32},
-            {{SgprBRC}, {SgprBRC, SgprB32, Sgpr32}}})
+            {{SgprBRC}, {SgprBRC, SgprB32, Sgpr32}, Insert}})
       .Any(
           {{DivBRC, BRC, B32, UniS32}, {{VgprBRC}, {VgprBRC, VgprB32, Sgpr32}}})
       .Any({{DivBRC, BRC, B32, DivS32},
@@ -833,7 +835,7 @@ RegBankLegalizeRules::RegBankLegalizeRules(const GCNSubtarget &_ST) : ST(&_ST) {
     return ICmpInst::isEquality(Pred);
   });
 
-  bool HasScalarCompareEq64 = ST->hasScalarCompareEq64();
+  bool HasScalarCompareEq64 = ST.hasScalarCompareEq64();
   // clang-format off
   addRulesForGOpcs({G_ICMP})
       .Any({{{UniS1, _, S16}, isEqualityICmp}, {{Sgpr32Trunc}, {None, Sgpr32ZExt, Sgpr32ZExt}}})
@@ -882,7 +884,7 @@ RegBankLegalizeRules::RegBankLegalizeRules(const GCNSubtarget &_ST) : ST(&_ST) {
       .Any({{UniS32, S16}, {{Sgpr32}, {Sgpr16}}})
       .Any({{DivS32, S16}, {{Vgpr32}, {Vgpr16}}});
 
-  bool Has16bitCmp = ST->has16BitInsts();
+  bool Has16bitCmp = ST.has16BitInsts();
 
   // In global-isel G_TRUNC in-reg is treated as no-op, inst selected into COPY.
   // It is up to user to deal with truncated bits.
@@ -941,29 +943,26 @@ RegBankLegalizeRules::RegBankLegalizeRules(const GCNSubtarget &_ST) : ST(&_ST) {
       .Any({{UniS64, S64}, {{Sgpr64}, {Sgpr64}}})
       .Any({{DivS64, S64}, {{Vgpr64}, {Vgpr64}, SplitTo32SExtInReg}});
 
-  addRulesForGOpcs({G_ASSERT_ZEXT, G_ASSERT_SEXT}, Standard)
-      .Uni(S32, {{Sgpr32}, {Sgpr32, Imm}})
-      .Div(S32, {{Vgpr32}, {Vgpr32, Imm}})
-      .Uni(S64, {{Sgpr64}, {Sgpr64, Imm}})
-      .Div(S64, {{Vgpr64}, {Vgpr64, Imm}});
-
-  addRulesForGOpcs({G_ASSERT_ALIGN}, Standard)
-      .Uni(S32, {{Sgpr32}, {Sgpr32}})
-      .Div(S32, {{Vgpr32}, {Vgpr32}})
-      .Uni(S64, {{Sgpr64}, {Sgpr64}})
-      .Div(S64, {{Vgpr64}, {Vgpr64}})
-      .Any({{UniPtr32}, {{SgprPtr32}, {SgprPtr32}}})
-      .Any({{DivPtr32}, {{VgprPtr32}, {VgprPtr32}}})
-      .Any({{UniPtr64}, {{SgprPtr64}, {SgprPtr64}}})
-      .Any({{DivPtr64}, {{VgprPtr64}, {VgprPtr64}}});
+  addRulesForGOpcs({G_ASSERT_ZEXT, G_ASSERT_SEXT, G_ASSERT_ALIGN})
+      .Any({{UniBRC}, {{SgprBRC}, {SgprBRC}}})
+      .Any({{DivBRC}, {{VgprBRC}, {VgprBRC}}})
+      .Any({{UniS16}, {{Sgpr16}, {Sgpr16}}});
 
   // Atomic read-modify-write operations: result and value are always VGPR,
   // pointer varies by address space.
-  addRulesForGOpcs({G_ATOMICRMW_ADD, G_ATOMICRMW_SUB, G_ATOMICRMW_XCHG,
-                    G_ATOMICRMW_AND, G_ATOMICRMW_OR, G_ATOMICRMW_XOR,
-                    G_ATOMICRMW_MIN, G_ATOMICRMW_MAX, G_ATOMICRMW_UMIN,
-                    G_ATOMICRMW_UMAX, G_ATOMICRMW_UINC_WRAP,
-                    G_ATOMICRMW_UDEC_WRAP, G_ATOMICRMW_FMIN, G_ATOMICRMW_FMAX})
+  addRulesForGOpcs({G_ATOMICRMW_XCHG})
+      .Any({{DivB32, P0, B32}, {{VgprB32}, {VgprP0, VgprB32}}})
+      .Any({{DivB64, P0, B64}, {{VgprB64}, {VgprP0, VgprB64}}})
+      .Any({{DivB32, P1, B32}, {{VgprB32}, {VgprP1, VgprB32}}})
+      .Any({{DivB64, P1, B64}, {{VgprB64}, {VgprP1, VgprB64}}})
+      .Any({{DivB32, P3, B32}, {{VgprB32}, {VgprP3, VgprB32}}})
+      .Any({{DivB64, P3, B64}, {{VgprB64}, {VgprP3, VgprB64}}});
+
+  addRulesForGOpcs({G_ATOMICRMW_ADD, G_ATOMICRMW_SUB, G_ATOMICRMW_AND,
+                    G_ATOMICRMW_OR, G_ATOMICRMW_XOR, G_ATOMICRMW_MIN,
+                    G_ATOMICRMW_MAX, G_ATOMICRMW_UMIN, G_ATOMICRMW_UMAX,
+                    G_ATOMICRMW_UINC_WRAP, G_ATOMICRMW_UDEC_WRAP,
+                    G_ATOMICRMW_FMIN, G_ATOMICRMW_FMAX})
       .Any({{DivS32, P0, S32}, {{Vgpr32}, {VgprP0, Vgpr32}}})
       .Any({{DivS64, P0, S64}, {{Vgpr64}, {VgprP0, Vgpr64}}})
       .Any({{DivS32, P1, S32}, {{Vgpr32}, {VgprP1, Vgpr32}}})
@@ -976,11 +975,11 @@ RegBankLegalizeRules::RegBankLegalizeRules(const GCNSubtarget &_ST) : ST(&_ST) {
       .Any({{DivS32, P1}, {{Vgpr32}, {VgprP1, Vgpr32}}})
       .Any({{DivS32, P3}, {{Vgpr32}, {VgprP3, Vgpr32}}});
 
-  bool HasAtomicFlatPkAdd16Insts = ST->hasAtomicFlatPkAdd16Insts();
+  bool HasAtomicFlatPkAdd16Insts = ST.hasAtomicFlatPkAdd16Insts();
   bool HasAtomicBufferGlobalPkAddF16Insts =
-      ST->hasAtomicBufferGlobalPkAddF16NoRtnInsts() ||
-      ST->hasAtomicBufferGlobalPkAddF16Insts();
-  bool HasAtomicDsPkAdd16Insts = ST->hasAtomicDsPkAdd16Insts();
+      ST.hasAtomicBufferGlobalPkAddF16NoRtnInsts() ||
+      ST.hasAtomicBufferGlobalPkAddF16Insts();
+  bool HasAtomicDsPkAdd16Insts = ST.hasAtomicDsPkAdd16Insts();
   addRulesForGOpcs({G_ATOMICRMW_FADD})
       .Any({{DivS32, P0, S32}, {{Vgpr32}, {VgprP0, Vgpr32}}})
       .Any({{DivS64, P0, S64}, {{Vgpr64}, {VgprP0, Vgpr64}}})
@@ -1024,9 +1023,9 @@ RegBankLegalizeRules::RegBankLegalizeRules(const GCNSubtarget &_ST) : ST(&_ST) {
       .Div(S32, {{Vgpr32}, {Vgpr32, SgprV4S32_WF, Vgpr32, Vgpr32, Sgpr32_WF}})
       .Div(S64, {{Vgpr64}, {Vgpr64, SgprV4S32_WF, Vgpr32, Vgpr32, Sgpr32_WF}});
 
-  bool hasSMRDx3 = ST->hasScalarDwordx3Loads();
-  bool hasSMRDSmall = ST->hasScalarSubwordLoads();
-  bool usesTrue16 = ST->useRealTrue16Insts();
+  bool hasSMRDx3 = ST.hasScalarDwordx3Loads();
+  bool hasSMRDSmall = ST.hasScalarSubwordLoads();
+  bool usesTrue16 = ST.useRealTrue16Insts();
 
   Predicate isAlign16([](const MachineInstr &MI) -> bool {
     return (*MI.memoperands_begin())->getAlign() >= Align(16);
@@ -1495,7 +1494,7 @@ RegBankLegalizeRules::RegBankLegalizeRules(const GCNSubtarget &_ST) : ST(&_ST) {
       .Any({{_, UniP4}, {{None}, {SgprP4}}})
       .Any({{_, DivP4}, {{None}, {SgprP4Call_WF}}});
 
-  bool hasSALUFloat = ST->hasSALUFloatInsts();
+  bool hasSALUFloat = ST.hasSALUFloatInsts();
 
   addRulesForGOpcs({G_FADD, G_FMUL, G_STRICT_FADD, G_STRICT_FMUL}, Standard)
       .Uni(S16, {{UniInVgprS16}, {Vgpr16, Vgpr16}}, !hasSALUFloat)
@@ -1598,7 +1597,7 @@ RegBankLegalizeRules::RegBankLegalizeRules(const GCNSubtarget &_ST) : ST(&_ST) {
       .Any({{UniV2S64}, {{UniInVgprV2S64}, {VgprV2S64}}})
       .Any({{DivV2S64}, {{VgprV2S64}, {VgprV2S64}}});
 
-  bool hasPST = ST->hasPseudoScalarTrans();
+  bool hasPST = ST.hasPseudoScalarTrans();
   // Only 16-bit G_FSQRT operations are legal. F32/F64 is handled with a custom
   // legalization in the legalizer.
   addRulesForGOpcs({G_FSQRT})
@@ -1644,8 +1643,8 @@ RegBankLegalizeRules::RegBankLegalizeRules(const GCNSubtarget &_ST) : ST(&_ST) {
     return MI.getOperand(3).getImm() != 0;
   });
 
-  bool HasSMemPF = ST->hasSafeSmemPrefetch();
-  bool HasVMemPF = ST->hasVmemPrefInsts();
+  bool HasSMemPF = ST.hasSafeSmemPrefetch();
+  bool HasVMemPF = ST.hasVmemPrefInsts();
   addRulesForGOpcs({G_PREFETCH})
       // Safe smem prefetch keeps both data and instruction prefetch.
       .Any({{UniPtr64}, {{}, {SgprPtr64}}}, HasSMemPF)
@@ -1678,7 +1677,7 @@ RegBankLegalizeRules::RegBankLegalizeRules(const GCNSubtarget &_ST) : ST(&_ST) {
       .Uni(S32, {{UniInVgprS32}, {Vgpr32, Vgpr32}})
       .Div(S32, {{Vgpr32}, {Vgpr32, Vgpr32}});
 
-  bool hasSALUMinimumMaximumInsts = ST->hasSALUMinimumMaximumInsts();
+  bool hasSALUMinimumMaximumInsts = ST.hasSALUMinimumMaximumInsts();
 
   addRulesForGOpcs({G_FMINIMUM, G_FMAXIMUM}, Standard)
       .Uni(S16, {{Sgpr16}, {Sgpr16, Sgpr16}}, hasSALUMinimumMaximumInsts)
@@ -1830,6 +1829,10 @@ RegBankLegalizeRules::RegBankLegalizeRules(const GCNSubtarget &_ST) : ST(&_ST) {
                     amdgcn_s_barrier_leave,
                     amdgcn_s_barrier_signal,
                     amdgcn_s_barrier_wait,
+                    amdgcn_s_dcache_inv,
+                    amdgcn_s_dcache_inv_vol,
+                    amdgcn_s_dcache_wb,
+                    amdgcn_s_dcache_wb_vol,
                     amdgcn_s_decperflevel,
                     amdgcn_s_incperflevel,
                     amdgcn_s_monitor_sleep,
@@ -1845,6 +1848,7 @@ RegBankLegalizeRules::RegBankLegalizeRules(const GCNSubtarget &_ST) : ST(&_ST) {
                     amdgcn_s_wait_event,
                     amdgcn_s_wait_event_export_ready,
                     amdgcn_s_wait_expcnt,
+                    amdgcn_s_wait_idle,
                     amdgcn_s_wait_kmcnt,
                     amdgcn_s_wait_loadcnt,
                     amdgcn_s_wait_samplecnt,
@@ -2468,7 +2472,7 @@ RegBankLegalizeRules::RegBankLegalizeRules(const GCNSubtarget &_ST) : ST(&_ST) {
 
   addRulesForIOpcs(
       {amdgcn_global_load_lds, amdgcn_load_to_lds, amdgcn_load_async_to_lds})
-      .Any({{}, {{}, {IntrId, VgprP1, SgprB32_M0}}});
+      .Any({{}, {{}, {IntrId, VgprPtr64, SgprB32_M0}}});
 
   addRulesForIOpcs({amdgcn_global_load_async_to_lds_b8,
                     amdgcn_global_load_async_to_lds_b32,
@@ -2544,6 +2548,10 @@ RegBankLegalizeRules::RegBankLegalizeRules(const GCNSubtarget &_ST) : ST(&_ST) {
       .Any({{DivB512}, {{VgprB512}, {IntrId, VgprB512}}});
 
   addRulesForIOpcs({amdgcn_init_whole_wave}).Any({{DivS1}, {{Vcc}, {IntrId}}});
+
+  addRulesForIOpcs({amdgcn_wqm_vote})
+      .Any({{DivS1}, {{Vcc}, {IntrId, Vcc}}})
+      .Any({{UniS1}, {{UniInVcc}, {IntrId, Vcc}}});
 
   addRulesForIOpcs({amdgcn_kill, amdgcn_wqm_demote})
       .Any({{}, {{}, {IntrId, Vcc}}});
@@ -2756,7 +2764,7 @@ RegBankLegalizeRules::RegBankLegalizeRules(const GCNSubtarget &_ST) : ST(&_ST) {
       .Uni(S16, {{UniInVgprS16}, {IntrId, Vgpr32}})
       .Div(S16, {{Vgpr16}, {IntrId, Vgpr32}});
 
-  bool HasGFX90AInsts = ST->hasGFX90AInsts();
+  bool HasGFX90AInsts = ST.hasGFX90AInsts();
 
   // On gfx90a+ both AGPR-form and VGPR-form exists
   addRulesForIOpcs({amdgcn_mfma_f32_32x32x1f32,  amdgcn_mfma_f32_16x16x1f32,

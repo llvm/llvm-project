@@ -15,6 +15,7 @@
 
 #include "MCTargetDesc/HexagonBaseInfo.h"
 #include "llvm/ADT/ArrayRef.h"
+#include "llvm/ADT/SetVector.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/CodeGen/MachineBasicBlock.h"
 #include "llvm/CodeGen/TargetInstrInfo.h"
@@ -150,7 +151,7 @@ public:
                     MachineBasicBlock::instr_iterator SrcEnd,
                     MachineBasicBlock::instr_iterator RMII,
                     const MIUseDefMap &MIUseDefs,
-                    SmallPtrSetImpl<MachineInstr *> *DepSet = nullptr,
+                    SmallSetVector<MachineInstr *, 4> *DepSet = nullptr,
                     bool PreventDuplexSep = true,
                     bool IsPullDown = false) const;
 

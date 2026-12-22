@@ -263,7 +263,7 @@ namespace llvm {
 template <> struct format_provider<FindUninitializedField::FieldChainTy> {
   static void format(const FindUninitializedField::FieldChainTy &V,
                      raw_ostream &Stream, StringRef Style) {
-    if (V.size() == 0)
+    if (V.empty())
       return;
     else if (V.size() == 1)
       Stream << " (e.g., field: '" << *V[0] << "')";
