@@ -1624,7 +1624,7 @@ public:
       return isLoadLegal(ValVT, MemVT, Alignment, AddrSpace, ExtType);
     LegalizeAction Action =
         getLoadAction(ValVT, MemVT, Alignment, AddrSpace, ExtType);
-    return Action == Legal || Action == Custom;
+    return Action == Legal || (!LegalOnly && Action == Custom);
   }
 
   /// Return how this atomic load with extension should be treated: either it
