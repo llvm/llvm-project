@@ -3,6 +3,8 @@
 ; RUN: llubi --verbose --entry-function=param_prov < %s 2>&1 | FileCheck %s --check-prefix=PARAM-PROV
 ; RUN: not llubi --verbose --entry-function=callsite_none_oracle_prov < %s 2>&1 | FileCheck %s --check-prefix=CALLSITE-NONE
 
+target datalayout = "e-p:64:64:64"
+
 @a = global [16 x i8] zeroinitializer, align 16
 
 define internal i64 @oracle_ptrtoint_cnone(ptr captures(address) %q) memory(argmem: read) nounwind nosync willreturn "oracle-function" {
