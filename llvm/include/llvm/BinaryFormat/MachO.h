@@ -370,6 +370,7 @@ enum StabType {
   N_SO = 0x64u,
   N_OSO = 0x66u,
   N_LIB = 0x68u,
+  N_LIBADDR = 0x6Au,
   N_LSYM = 0x80u,
   N_BINCL = 0x82u,
   N_SOL = 0x84u,

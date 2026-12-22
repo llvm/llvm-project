@@ -98,6 +98,17 @@ MipsSubtarget::MipsSubtarget(const Triple &TT, StringRef CPU, StringRef FS,
         "FPU with 64-bit registers is not available on MIPS32 pre revision 2. "
         "Use -mcpu=mips32r2 or greater.", false);
 
+  // MIPS I and MIPS II have no Status.FR bit, so only 32-bit FPRs, and FPXX
+  // code needs ldc1 and sdc1, which MIPS I lacks.
+  if (isFP64bit() && !hasMips3() && !hasMips32())
+    report_fatal_error("FPU with 64-bit registers is not available on MIPS I "
+                       "or MIPS II. Use -mcpu=mips3 or greater.",
+                       false);
+
+  if (IsFPXX && !hasMips2())
+    report_fatal_error(
+        "FPXX is not available on MIPS I. Use -mcpu=mips2 or greater.", false);
+
   if (IsFPXX && (isABI_N32() || isABI_N64()))
     report_fatal_error("FPXX is not permitted for the N32/N64 ABI's.", false);
 
@@ -246,7 +257,8 @@ MipsSubtarget::initializeSubtargetDependencies(StringRef CPU, StringRef FS,
 
   // Parse features string.
   ParseSubtargetFeatures(CPUName, /*TuneCPU*/ CPUName, FS);
-  MIPS_MC::setDefaultFP64(*this, FS);
+  MIPS_MC::setDefaultRegisterSizes(*this, FS);
+  IsGP64bit = hasFeature(Mips::FeatureGP64Bit);
   IsFP64bit = hasFeature(Mips::FeatureFP64Bit);
   if (hasMips32r6() && !IsFP64bit)
     report_fatal_error(StringRef(hasMips64r6() ? "MIPS64r6" : "MIPS32r6") +

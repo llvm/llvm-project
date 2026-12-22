@@ -33,26 +33,21 @@ RISCVAsmBackend::RISCVAsmBackend(const MCSubtargetInfo &STI, uint8_t OSABI,
       CLOpts(RISCV_MC::getCLOpts(Options)), STI(STI), OSABI(OSABI),
       Is64Bit(Is64Bit) {
   RISCVFeatures::validate(STI.getTargetTriple(), STI.getFeatureBits());
-}
-
-std::optional<MCFixupKind> RISCVAsmBackend::getFixupKind(StringRef Name) const {
-  if (STI.getTargetTriple().isOSBinFormatELF()) {
-    unsigned Type;
-    Type = llvm::StringSwitch<unsigned>(Name)
-#define ELF_RELOC(NAME, ID) .Case(#NAME, ID)
+  constexpr EnumStringDef<uint16_t> RelocKindDefs[] = {
+#define ELF_RELOC(X, Y) {{#X}, Y},
 #include "llvm/BinaryFormat/ELFRelocs/RISCV.def"
 #undef ELF_RELOC
-#define ELF_RISCV_NONSTANDARD_RELOC(_VENDOR, NAME, ID) .Case(#NAME, ID)
+#define ELF_RISCV_NONSTANDARD_RELOC(_VENDOR, NAME, ID) {{#NAME}, ID},
 #include "llvm/BinaryFormat/ELFRelocs/RISCV_nonstandard.def"
 #undef ELF_RISCV_NONSTANDARD_RELOC
-               .Case("BFD_RELOC_NONE", ELF::R_RISCV_NONE)
-               .Case("BFD_RELOC_32", ELF::R_RISCV_32)
-               .Case("BFD_RELOC_64", ELF::R_RISCV_64)
-               .Default(-1u);
-    if (Type != -1u)
-      return static_cast<MCFixupKind>(FirstLiteralRelocationKind + Type);
-  }
-  return std::nullopt;
+      {{"BFD_RELOC_NONE"}, ELF::R_RISCV_NONE},
+      {{"BFD_RELOC_32"}, ELF::R_RISCV_32},
+      {{"BFD_RELOC_64"}, ELF::R_RISCV_64},
+  };
+  static constexpr auto RelocKinds = BUILD_ENUM_STRINGS(RelocKindDefs);
+
+  if (STI.getTargetTriple().isOSBinFormatELF())
+    TargetRelocKinds = RelocKinds;
 }
 
 MCFixupKindInfo RISCVAsmBackend::getFixupKindInfo(MCFixupKind Kind) const {
@@ -898,6 +893,22 @@ static bool relaxableFixupNeedsRelocation(const MCFixupKind Kind) {
 bool RISCVAsmBackend::addReloc(const MCFragment &F, const MCFixup &Fixup,
                                const MCValue &Target, uint64_t &FixedValue,
                                bool IsResolved) {
+  // A PC-relative symbol difference is not an address, even if it folds. Only
+  // re-evaluate a target that is not `sym + C`.
+  if (Fixup.isPCRel() && (!Target.getAddSym() || Target.getSubSym())) {
+    const MCExpr *Expr = Fixup.getValue();
+    if (auto *SE = dyn_cast<MCSpecifierExpr>(Expr))
+      Expr = SE->getSubExpr();
+    MCValue Raw;
+    if (Expr->evaluateAsRelocatable(Raw, nullptr) && Raw.getSubSym()) {
+      getContext().reportError(
+          Fixup.getLoc(),
+          "unsupported symbol difference in PC-relative operand");
+      FixedValue = 0;
+      return false;
+    }
+  }
+
   uint64_t FixedValueA, FixedValueB;
   if (Target.getSubSym()) {
     assert(Target.getSpecifier() == 0 &&
@@ -925,7 +936,11 @@ bool RISCVAsmBackend::addReloc(const MCFragment &F, const MCFixup &Fixup,
       TB = ELF::R_RISCV_SUB_ULEB128;
       break;
     default:
-      llvm_unreachable("unsupported fixup size");
+      // Instruction fields have no ADD/SUB relocation pair.
+      getContext().reportError(Fixup.getLoc(),
+                               "unsupported symbol difference in instruction");
+      FixedValue = 0;
+      return false;
     }
     MCValue A = MCValue::get(Target.getAddSym(), nullptr, Target.getConstant());
     MCValue B = MCValue::get(Target.getSubSym());
