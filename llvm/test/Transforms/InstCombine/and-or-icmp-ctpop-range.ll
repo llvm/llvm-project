@@ -14,12 +14,7 @@ declare <vscale x 4 x i32> @llvm.ctpop.nxv4i32(<vscale x 4 x i32>)
 define i1 @and_pow2_none(i64 %x) {
 ; CHECK-LABEL: define i1 @and_pow2_none(
 ; CHECK-SAME: i64 [[X:%.*]]) {
-; CHECK-NEXT:    [[SUB:%.*]] = add i64 [[X]], -9
-; CHECK-NEXT:    [[IN_RANGE:%.*]] = icmp ult i64 [[SUB]], 7
-; CHECK-NEXT:    [[POP:%.*]] = call range(i64 0, 65) i64 @llvm.ctpop.i64(i64 [[X]])
-; CHECK-NEXT:    [[IS_POW2:%.*]] = icmp eq i64 [[POP]], 1
-; CHECK-NEXT:    [[RES:%.*]] = and i1 [[IN_RANGE]], [[IS_POW2]]
-; CHECK-NEXT:    ret i1 [[RES]]
+; CHECK-NEXT:    ret i1 false
 ;
   %sub = add i64 %x, -9
   %in_range = icmp ult i64 %sub, 7
@@ -32,12 +27,7 @@ define i1 @and_pow2_none(i64 %x) {
 define i1 @or_not_pow2_or_zero_none(i32 %x) {
 ; CHECK-LABEL: define i1 @or_not_pow2_or_zero_none(
 ; CHECK-SAME: i32 [[X:%.*]]) {
-; CHECK-NEXT:    [[TMP1:%.*]] = add i32 [[X]], -16
-; CHECK-NEXT:    [[OUT_RANGE:%.*]] = icmp ult i32 [[TMP1]], -7
-; CHECK-NEXT:    [[POP:%.*]] = call range(i32 0, 33) i32 @llvm.ctpop.i32(i32 [[X]])
-; CHECK-NEXT:    [[GT1:%.*]] = icmp samesign ugt i32 [[POP]], 1
-; CHECK-NEXT:    [[RES:%.*]] = or i1 [[OUT_RANGE]], [[GT1]]
-; CHECK-NEXT:    ret i1 [[RES]]
+; CHECK-NEXT:    ret i1 true
 ;
   %sub = add i32 %x, -9
   %out_range = icmp ugt i32 %sub, 6
@@ -52,11 +42,7 @@ define i1 @or_not_pow2_or_zero_none(i32 %x) {
 define i1 @and_pow2_one(i64 %x) {
 ; CHECK-LABEL: define i1 @and_pow2_one(
 ; CHECK-SAME: i64 [[X:%.*]]) {
-; CHECK-NEXT:    [[SUB:%.*]] = add i64 [[X]], -5
-; CHECK-NEXT:    [[IN_RANGE:%.*]] = icmp ult i64 [[SUB]], 8
-; CHECK-NEXT:    [[POP:%.*]] = call range(i64 0, 65) i64 @llvm.ctpop.i64(i64 [[X]])
-; CHECK-NEXT:    [[IS_POW2:%.*]] = icmp eq i64 [[POP]], 1
-; CHECK-NEXT:    [[RES:%.*]] = and i1 [[IN_RANGE]], [[IS_POW2]]
+; CHECK-NEXT:    [[RES:%.*]] = icmp eq i64 [[X]], 8
 ; CHECK-NEXT:    ret i1 [[RES]]
 ;
   %sub = add i64 %x, -5
@@ -70,11 +56,7 @@ define i1 @and_pow2_one(i64 %x) {
 define i1 @or_not_pow2_one(i32 %x) {
 ; CHECK-LABEL: define i1 @or_not_pow2_one(
 ; CHECK-SAME: i32 [[X:%.*]]) {
-; CHECK-NEXT:    [[TMP1:%.*]] = add i32 [[X]], -13
-; CHECK-NEXT:    [[OUT_RANGE:%.*]] = icmp ult i32 [[TMP1]], -8
-; CHECK-NEXT:    [[POP:%.*]] = call range(i32 0, 33) i32 @llvm.ctpop.i32(i32 [[X]])
-; CHECK-NEXT:    [[NOT_POW2:%.*]] = icmp ne i32 [[POP]], 1
-; CHECK-NEXT:    [[RES:%.*]] = or i1 [[NOT_POW2]], [[OUT_RANGE]]
+; CHECK-NEXT:    [[RES:%.*]] = icmp ne i32 [[X]], 8
 ; CHECK-NEXT:    ret i1 [[RES]]
 ;
   %sub = add i32 %x, -5
@@ -88,10 +70,7 @@ define i1 @or_not_pow2_one(i32 %x) {
 define i1 @and_pow2_signed_neg(i8 %x) {
 ; CHECK-LABEL: define i1 @and_pow2_signed_neg(
 ; CHECK-SAME: i8 [[X:%.*]]) {
-; CHECK-NEXT:    [[NEG:%.*]] = icmp slt i8 [[X]], 0
-; CHECK-NEXT:    [[POP:%.*]] = call range(i8 0, 9) i8 @llvm.ctpop.i8(i8 [[X]])
-; CHECK-NEXT:    [[IS_POW2:%.*]] = icmp eq i8 [[POP]], 1
-; CHECK-NEXT:    [[RES:%.*]] = and i1 [[NEG]], [[IS_POW2]]
+; CHECK-NEXT:    [[RES:%.*]] = icmp eq i8 [[X]], -128
 ; CHECK-NEXT:    ret i1 [[RES]]
 ;
   %neg = icmp slt i8 %x, 0
@@ -104,11 +83,7 @@ define i1 @and_pow2_signed_neg(i8 %x) {
 define i1 @and_pow2_masked_range(i32 %x) {
 ; CHECK-LABEL: define i1 @and_pow2_masked_range(
 ; CHECK-SAME: i32 [[X:%.*]]) {
-; CHECK-NEXT:    [[M:%.*]] = and i32 [[X]], -16
-; CHECK-NEXT:    [[IN_RANGE:%.*]] = icmp eq i32 [[M]], 16
-; CHECK-NEXT:    [[POP:%.*]] = call range(i32 0, 33) i32 @llvm.ctpop.i32(i32 [[X]])
-; CHECK-NEXT:    [[IS_POW2:%.*]] = icmp eq i32 [[POP]], 1
-; CHECK-NEXT:    [[RES:%.*]] = and i1 [[IN_RANGE]], [[IS_POW2]]
+; CHECK-NEXT:    [[RES:%.*]] = icmp eq i32 [[X]], 16
 ; CHECK-NEXT:    ret i1 [[RES]]
 ;
   %m = and i32 %x, -16
@@ -146,10 +121,8 @@ define i1 @and_pow2_two(i64 %x) {
 ; CHECK-LABEL: define i1 @and_pow2_two(
 ; CHECK-SAME: i64 [[X:%.*]]) {
 ; CHECK-NEXT:    [[SUB:%.*]] = add i64 [[X]], -8
-; CHECK-NEXT:    [[IN_RANGE:%.*]] = icmp ult i64 [[SUB]], 9
-; CHECK-NEXT:    [[POP:%.*]] = call range(i64 0, 65) i64 @llvm.ctpop.i64(i64 [[X]])
-; CHECK-NEXT:    [[IS_POW2:%.*]] = icmp eq i64 [[POP]], 1
-; CHECK-NEXT:    [[RES:%.*]] = and i1 [[IN_RANGE]], [[IS_POW2]]
+; CHECK-NEXT:    [[TMP2:%.*]] = and i64 [[SUB]], -9
+; CHECK-NEXT:    [[RES:%.*]] = icmp eq i64 [[TMP2]], 0
 ; CHECK-NEXT:    ret i1 [[RES]]
 ;
   %sub = add i64 %x, -8
@@ -163,11 +136,9 @@ define i1 @and_pow2_two(i64 %x) {
 define i1 @or_not_pow2_two_commuted(i64 %x) {
 ; CHECK-LABEL: define i1 @or_not_pow2_two_commuted(
 ; CHECK-SAME: i64 [[X:%.*]]) {
-; CHECK-NEXT:    [[TMP1:%.*]] = add i64 [[X]], -17
-; CHECK-NEXT:    [[OUT_RANGE:%.*]] = icmp ult i64 [[TMP1]], -9
-; CHECK-NEXT:    [[POP:%.*]] = call range(i64 0, 65) i64 @llvm.ctpop.i64(i64 [[X]])
-; CHECK-NEXT:    [[NOT_POW2:%.*]] = icmp ne i64 [[POP]], 1
-; CHECK-NEXT:    [[RES:%.*]] = or i1 [[NOT_POW2]], [[OUT_RANGE]]
+; CHECK-NEXT:    [[TMP1:%.*]] = add i64 [[X]], -8
+; CHECK-NEXT:    [[TMP2:%.*]] = and i64 [[TMP1]], -9
+; CHECK-NEXT:    [[RES:%.*]] = icmp ne i64 [[TMP2]], 0
 ; CHECK-NEXT:    ret i1 [[RES]]
 ;
   %sub = add i64 %x, -8
@@ -182,10 +153,8 @@ define i1 @and_pow2_or_zero_two(i32 %x) {
 ; CHECK-LABEL: define i1 @and_pow2_or_zero_two(
 ; CHECK-SAME: i32 [[X:%.*]]) {
 ; CHECK-NEXT:    [[SUB:%.*]] = add i32 [[X]], -8
-; CHECK-NEXT:    [[IN_RANGE:%.*]] = icmp ult i32 [[SUB]], 9
-; CHECK-NEXT:    [[POP:%.*]] = call range(i32 0, 33) i32 @llvm.ctpop.i32(i32 [[X]])
-; CHECK-NEXT:    [[IS_POW2_OR_0:%.*]] = icmp samesign ult i32 [[POP]], 2
-; CHECK-NEXT:    [[RES:%.*]] = and i1 [[IN_RANGE]], [[IS_POW2_OR_0]]
+; CHECK-NEXT:    [[TMP2:%.*]] = and i32 [[SUB]], -9
+; CHECK-NEXT:    [[RES:%.*]] = icmp eq i32 [[TMP2]], 0
 ; CHECK-NEXT:    ret i1 [[RES]]
 ;
   %sub = add i32 %x, -8
@@ -201,10 +170,7 @@ define i1 @and_pow2_adjacent_1_2(i64 %x) {
 ; CHECK-LABEL: define i1 @and_pow2_adjacent_1_2(
 ; CHECK-SAME: i64 [[X:%.*]]) {
 ; CHECK-NEXT:    [[SUB:%.*]] = add i64 [[X]], -1
-; CHECK-NEXT:    [[IN_RANGE:%.*]] = icmp ult i64 [[SUB]], 3
-; CHECK-NEXT:    [[POP:%.*]] = call range(i64 0, 65) i64 @llvm.ctpop.i64(i64 [[X]])
-; CHECK-NEXT:    [[IS_POW2:%.*]] = icmp eq i64 [[POP]], 1
-; CHECK-NEXT:    [[RES:%.*]] = and i1 [[IN_RANGE]], [[IS_POW2]]
+; CHECK-NEXT:    [[RES:%.*]] = icmp ult i64 [[SUB]], 2
 ; CHECK-NEXT:    ret i1 [[RES]]
 ;
   %sub = add i64 %x, -1
@@ -218,11 +184,8 @@ define i1 @and_pow2_adjacent_1_2(i64 %x) {
 define i1 @or_not_pow2_adjacent_1_2(i64 %x) {
 ; CHECK-LABEL: define i1 @or_not_pow2_adjacent_1_2(
 ; CHECK-SAME: i64 [[X:%.*]]) {
-; CHECK-NEXT:    [[TMP1:%.*]] = add i64 [[X]], -4
-; CHECK-NEXT:    [[OUT_RANGE:%.*]] = icmp ult i64 [[TMP1]], -3
-; CHECK-NEXT:    [[POP:%.*]] = call range(i64 0, 65) i64 @llvm.ctpop.i64(i64 [[X]])
-; CHECK-NEXT:    [[NOT_POW2:%.*]] = icmp ne i64 [[POP]], 1
-; CHECK-NEXT:    [[RES:%.*]] = or i1 [[OUT_RANGE]], [[NOT_POW2]]
+; CHECK-NEXT:    [[TMP1:%.*]] = add i64 [[X]], -3
+; CHECK-NEXT:    [[RES:%.*]] = icmp ult i64 [[TMP1]], -2
 ; CHECK-NEXT:    ret i1 [[RES]]
 ;
   %sub = add i64 %x, -1
@@ -237,10 +200,7 @@ define i1 @logical_and_pow2_or_zero_adjacent_0_1(i64 %x) {
 ; CHECK-LABEL: define i1 @logical_and_pow2_or_zero_adjacent_0_1(
 ; CHECK-SAME: i64 [[X:%.*]]) {
 ; CHECK-NEXT:    [[IN_RANGE:%.*]] = icmp ult i64 [[X]], 2
-; CHECK-NEXT:    [[POP:%.*]] = call range(i64 0, 65) i64 @llvm.ctpop.i64(i64 [[X]])
-; CHECK-NEXT:    [[IS_POW2_OR_0:%.*]] = icmp samesign ult i64 [[POP]], 2
-; CHECK-NEXT:    [[RES:%.*]] = select i1 [[IN_RANGE]], i1 [[IS_POW2_OR_0]], i1 false
-; CHECK-NEXT:    ret i1 [[RES]]
+; CHECK-NEXT:    ret i1 [[IN_RANGE]]
 ;
   %in_range = icmp ult i64 %x, 2
   %pop = call i64 @llvm.ctpop.i64(i64 %x)
@@ -253,10 +213,8 @@ define i1 @logical_and_pow2_or_zero_adjacent_0_1(i64 %x) {
 define i1 @and_pow2_or_zero_wrapped(i8 %x) {
 ; CHECK-LABEL: define i1 @and_pow2_or_zero_wrapped(
 ; CHECK-SAME: i8 [[X:%.*]]) {
-; CHECK-NEXT:    [[IN_WRAPPED:%.*]] = icmp slt i8 [[X]], 1
-; CHECK-NEXT:    [[POP:%.*]] = call range(i8 0, 9) i8 @llvm.ctpop.i8(i8 [[X]])
-; CHECK-NEXT:    [[IS_POW2_OR_0:%.*]] = icmp samesign ult i8 [[POP]], 2
-; CHECK-NEXT:    [[RES:%.*]] = and i1 [[IN_WRAPPED]], [[IS_POW2_OR_0]]
+; CHECK-NEXT:    [[TMP1:%.*]] = and i8 [[X]], 127
+; CHECK-NEXT:    [[RES:%.*]] = icmp eq i8 [[TMP1]], 0
 ; CHECK-NEXT:    ret i1 [[RES]]
 ;
   %sub = add i8 %x, -1
@@ -270,10 +228,8 @@ define i1 @and_pow2_or_zero_wrapped(i8 %x) {
 define i1 @or_not_pow2_or_zero_wrapped(i8 %x) {
 ; CHECK-LABEL: define i1 @or_not_pow2_or_zero_wrapped(
 ; CHECK-SAME: i8 [[X:%.*]]) {
-; CHECK-NEXT:    [[IN_MID:%.*]] = icmp sgt i8 [[X]], 0
-; CHECK-NEXT:    [[POP:%.*]] = call range(i8 0, 9) i8 @llvm.ctpop.i8(i8 [[X]])
-; CHECK-NEXT:    [[GT1:%.*]] = icmp samesign ugt i8 [[POP]], 1
-; CHECK-NEXT:    [[RES:%.*]] = or i1 [[IN_MID]], [[GT1]]
+; CHECK-NEXT:    [[TMP1:%.*]] = and i8 [[X]], 127
+; CHECK-NEXT:    [[RES:%.*]] = icmp ne i8 [[TMP1]], 0
 ; CHECK-NEXT:    ret i1 [[RES]]
 ;
   %sub = add i8 %x, -1
@@ -288,10 +244,8 @@ define i1 @or_not_pow2_or_zero_wrapped(i8 %x) {
 define i1 @and_pow2_i2_trunc_nuw(i2 %x) {
 ; CHECK-LABEL: define i1 @and_pow2_i2_trunc_nuw(
 ; CHECK-SAME: i2 [[X:%.*]]) {
-; CHECK-NEXT:    [[NZ:%.*]] = trunc nuw i2 [[X]] to i1
-; CHECK-NEXT:    [[POP:%.*]] = call range(i2 0, -1) i2 @llvm.ctpop.i2(i2 [[X]])
-; CHECK-NEXT:    [[IS_POW2:%.*]] = icmp eq i2 [[POP]], 1
-; CHECK-NEXT:    [[RES:%.*]] = select i1 [[NZ]], i1 [[IS_POW2]], i1 false
+; CHECK-NEXT:    [[TMP1:%.*]] = add i2 [[X]], -1
+; CHECK-NEXT:    [[RES:%.*]] = icmp sgt i2 [[TMP1]], -1
 ; CHECK-NEXT:    ret i1 [[RES]]
 ;
   %nz = trunc nuw i2 %x to i1
@@ -306,11 +260,9 @@ define i1 @and_pow2_i2_trunc_nuw(i2 %x) {
 define i1 @logical_and_pow2_two(i64 %x) {
 ; CHECK-LABEL: define i1 @logical_and_pow2_two(
 ; CHECK-SAME: i64 [[X:%.*]]) {
-; CHECK-NEXT:    [[SUB:%.*]] = add nsw i64 [[X]], -8
-; CHECK-NEXT:    [[IN_RANGE:%.*]] = icmp ult i64 [[SUB]], 9
-; CHECK-NEXT:    [[POP:%.*]] = call range(i64 0, 6) i64 @llvm.ctpop.i64(i64 [[X]])
-; CHECK-NEXT:    [[IS_POW2:%.*]] = icmp eq i64 [[POP]], 1
-; CHECK-NEXT:    [[RES:%.*]] = select i1 [[IN_RANGE]], i1 [[IS_POW2]], i1 false
+; CHECK-NEXT:    [[TMP1:%.*]] = add i64 [[X]], -8
+; CHECK-NEXT:    [[TMP2:%.*]] = and i64 [[TMP1]], -9
+; CHECK-NEXT:    [[RES:%.*]] = icmp eq i64 [[TMP2]], 0
 ; CHECK-NEXT:    ret i1 [[RES]]
 ;
   %sub = add nsw i64 %x, -8
@@ -341,11 +293,9 @@ define i1 @logical_and_pow2_two_commuted(i64 %x) {
 define i1 @logical_or_not_pow2_two(i64 %x) {
 ; CHECK-LABEL: define i1 @logical_or_not_pow2_two(
 ; CHECK-SAME: i64 [[X:%.*]]) {
-; CHECK-NEXT:    [[TMP1:%.*]] = add i64 [[X]], -17
-; CHECK-NEXT:    [[OUT_RANGE:%.*]] = icmp ult i64 [[TMP1]], -9
-; CHECK-NEXT:    [[POP:%.*]] = call range(i64 0, 65) i64 @llvm.ctpop.i64(i64 [[X]])
-; CHECK-NEXT:    [[NOT_POW2:%.*]] = icmp ne i64 [[POP]], 1
-; CHECK-NEXT:    [[RES:%.*]] = select i1 [[OUT_RANGE]], i1 true, i1 [[NOT_POW2]]
+; CHECK-NEXT:    [[TMP1:%.*]] = add i64 [[X]], -8
+; CHECK-NEXT:    [[TMP2:%.*]] = and i64 [[TMP1]], -9
+; CHECK-NEXT:    [[RES:%.*]] = icmp ne i64 [[TMP2]], 0
 ; CHECK-NEXT:    ret i1 [[RES]]
 ;
   %sub = add i64 %x, -8
@@ -362,10 +312,8 @@ define <4 x i1> @and_pow2_two_vec(<4 x i32> %x) {
 ; CHECK-LABEL: define <4 x i1> @and_pow2_two_vec(
 ; CHECK-SAME: <4 x i32> [[X:%.*]]) {
 ; CHECK-NEXT:    [[SUB:%.*]] = add <4 x i32> [[X]], splat (i32 -8)
-; CHECK-NEXT:    [[IN_RANGE:%.*]] = icmp ult <4 x i32> [[SUB]], splat (i32 9)
-; CHECK-NEXT:    [[POP:%.*]] = call range(i32 0, 33) <4 x i32> @llvm.ctpop.v4i32(<4 x i32> [[X]])
-; CHECK-NEXT:    [[IS_POW2:%.*]] = icmp eq <4 x i32> [[POP]], splat (i32 1)
-; CHECK-NEXT:    [[RES:%.*]] = and <4 x i1> [[IN_RANGE]], [[IS_POW2]]
+; CHECK-NEXT:    [[TMP2:%.*]] = and <4 x i32> [[SUB]], splat (i32 -9)
+; CHECK-NEXT:    [[RES:%.*]] = icmp eq <4 x i32> [[TMP2]], zeroinitializer
 ; CHECK-NEXT:    ret <4 x i1> [[RES]]
 ;
   %sub = add <4 x i32> %x, splat (i32 -8)
@@ -380,10 +328,8 @@ define <4 x i1> @logical_and_pow2_two_vec(<4 x i32> %x) {
 ; CHECK-LABEL: define <4 x i1> @logical_and_pow2_two_vec(
 ; CHECK-SAME: <4 x i32> [[X:%.*]]) {
 ; CHECK-NEXT:    [[SUB:%.*]] = add <4 x i32> [[X]], splat (i32 -8)
-; CHECK-NEXT:    [[IN_RANGE:%.*]] = icmp ult <4 x i32> [[SUB]], splat (i32 9)
-; CHECK-NEXT:    [[POP:%.*]] = call range(i32 0, 33) <4 x i32> @llvm.ctpop.v4i32(<4 x i32> [[X]])
-; CHECK-NEXT:    [[IS_POW2:%.*]] = icmp eq <4 x i32> [[POP]], splat (i32 1)
-; CHECK-NEXT:    [[RES:%.*]] = select <4 x i1> [[IN_RANGE]], <4 x i1> [[IS_POW2]], <4 x i1> zeroinitializer
+; CHECK-NEXT:    [[TMP2:%.*]] = and <4 x i32> [[SUB]], splat (i32 -9)
+; CHECK-NEXT:    [[RES:%.*]] = icmp eq <4 x i32> [[TMP2]], zeroinitializer
 ; CHECK-NEXT:    ret <4 x i1> [[RES]]
 ;
   %sub = add <4 x i32> %x, splat (i32 -8)
@@ -398,10 +344,8 @@ define <vscale x 4 x i1> @and_pow2_two_scalable_vec(<vscale x 4 x i32> %x) {
 ; CHECK-LABEL: define <vscale x 4 x i1> @and_pow2_two_scalable_vec(
 ; CHECK-SAME: <vscale x 4 x i32> [[X:%.*]]) {
 ; CHECK-NEXT:    [[SUB:%.*]] = add <vscale x 4 x i32> [[X]], splat (i32 -8)
-; CHECK-NEXT:    [[IN_RANGE:%.*]] = icmp ult <vscale x 4 x i32> [[SUB]], splat (i32 9)
-; CHECK-NEXT:    [[POP:%.*]] = call range(i32 0, 33) <vscale x 4 x i32> @llvm.ctpop.nxv4i32(<vscale x 4 x i32> [[X]])
-; CHECK-NEXT:    [[IS_POW2:%.*]] = icmp eq <vscale x 4 x i32> [[POP]], splat (i32 1)
-; CHECK-NEXT:    [[RES:%.*]] = and <vscale x 4 x i1> [[IN_RANGE]], [[IS_POW2]]
+; CHECK-NEXT:    [[TMP2:%.*]] = and <vscale x 4 x i32> [[SUB]], splat (i32 -9)
+; CHECK-NEXT:    [[RES:%.*]] = icmp eq <vscale x 4 x i32> [[TMP2]], zeroinitializer
 ; CHECK-NEXT:    ret <vscale x 4 x i1> [[RES]]
 ;
   %sub = add <vscale x 4 x i32> %x, splat (i32 -8)
@@ -464,7 +408,7 @@ define i1 @and_pow2_one_multiuse_both(i64 %x) {
 ; CHECK-NEXT:    [[POP:%.*]] = call range(i64 0, 65) i64 @llvm.ctpop.i64(i64 [[X]])
 ; CHECK-NEXT:    [[IS_POW2:%.*]] = icmp eq i64 [[POP]], 1
 ; CHECK-NEXT:    call void @use(i1 [[IS_POW2]])
-; CHECK-NEXT:    [[RES:%.*]] = and i1 [[IN_RANGE]], [[IS_POW2]]
+; CHECK-NEXT:    [[RES:%.*]] = icmp eq i64 [[X]], 8
 ; CHECK-NEXT:    ret i1 [[RES]]
 ;
   %sub = add i64 %x, -5
