@@ -8328,9 +8328,11 @@ bool AArch64DAGToDAGISel::tryCombineConsecutiveLoads(LoadSDNode *N) {
   SmallMapVector<SDValue, SmallVector<LoadSDNode *, 4>, 4> LoadGroups;
 
   // Group load instructions according to base pointer.
-  for (SDNode *User : Chain->users()) {
-    auto *LoadUser = dyn_cast<LoadSDNode>(User);
-    if (!LoadUser)
+  for (SDUse &Use : Chain->uses()) {
+    auto *LoadUser = dyn_cast<LoadSDNode>(Use.getUser());
+    // Only add the load when Use is the chain, otherwise we may add the same
+    // instruction twice if it uses multiple results from the Chain node.
+    if (!LoadUser || Use.get() != Chain)
       continue;
     SDValue BasePtr = BaseIndexOffset::match(LoadUser, *CurDAG).getBase();
     if (BasePtr)
@@ -8352,22 +8354,22 @@ bool AArch64DAGToDAGISel::tryCombineConsecutiveLoads(LoadSDNode *N) {
         }))
       continue;
 
-    // Calculate the distance of each load in the group from the first
-    // and sort based on distance. The second value of OrderedLoads is
-    // the index into `LoadInsts`.
-    auto Size = MemVT.getStoreSize();
+    // Calculate the distance of each load in the group from the first and sort
+    // based on distance. The second value of OrderedLoads is the index into
+    // `LoadInsts`.
+    TypeSize Size = MemVT.getStoreSize();
     SmallVector<std::pair<int64_t, size_t>, 4> OrderedLoads;
     for (auto [Index, Ld] : llvm::enumerate(LoadInsts))
       if (auto Dist =
               CurDAG->getNonVolatileLoadOrStoreDistance(Ld, LoadInsts[0], Size))
         OrderedLoads.emplace_back(*Dist, Index);
-    llvm::sort(OrderedLoads);
 
-    // There should not be any duplicate distances in OrderedLoads.
-    assert(llvm::adjacent_find(
-               OrderedLoads,
-               [](auto &A, auto &B) { return A.first == B.first; }) &&
-           "Unexpected duplicate load instructions found.");
+    // Sort OrderedLoads & remove any duplicates.
+    llvm::sort(OrderedLoads);
+    OrderedLoads.erase(
+        llvm::unique(OrderedLoads,
+                     [](auto &A, auto &B) { return A.first == B.first; }),
+        OrderedLoads.end());
 
     // Rewrite consecutive loads into multi-vector load intrinsics.
     ArrayRef RemainingLoads(OrderedLoads);

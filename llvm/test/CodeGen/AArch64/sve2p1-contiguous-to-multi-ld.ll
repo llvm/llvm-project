@@ -550,4 +550,86 @@ define void @ld_partial_vscale(ptr %a) {
   ret void
 }
 
+; Negative: invariant metadata prevents CSE, but a duplicate load should not be included in the group.
+define void @ld_duplicate_distinct(ptr %p) {
+; CHECK-SVE-SME2-LABEL: ld_duplicate_distinct:
+; CHECK-SVE-SME2:         ldr z0, [x0]
+; CHECK-SVE-SME2-NEXT:    ldr z1, [x0, #1, mul vl]
+; CHECK-SVE-SME2-NEXT:    ldr z2, [x0, #3, mul vl]
+; CHECK-SVE-SME2-NEXT:    ret
+;
+; CHECK-SVE2p1-LABEL: ld_duplicate_distinct:
+; CHECK-SVE2p1:         ptrue pn8.s
+; CHECK-SVE2p1-NEXT:    ld1w { z0.s, z1.s }, pn8/z, [x0]
+; CHECK-SVE2p1-NEXT:    ldr z2, [x0, #1, mul vl]
+; CHECK-SVE2p1-NEXT:    ldr z3, [x0, #3, mul vl]
+; CHECK-SVE2p1-NEXT:    ret
+;
+; CHECK-STREAMING-LABEL: ld_duplicate_distinct:
+; CHECK-STREAMING:         ptrue pn8.s
+; CHECK-STREAMING-NEXT:    ld1w { z16.s, z24.s }, pn8/z, [x0]
+; CHECK-STREAMING-NEXT:    ldr z0, [x0, #1, mul vl]
+; CHECK-STREAMING-NEXT:    ldr z1, [x0, #3, mul vl]
+; CHECK-STREAMING-NEXT:    ret
+  %p1 = getelementptr <vscale x 4 x i32>, ptr %p, i64 1
+  %p3 = getelementptr <vscale x 4 x i32>, ptr %p, i64 3
+  %a = load <vscale x 4 x i32>, ptr %p
+  %b = load <vscale x 4 x i32>, ptr %p1
+  %c = load <vscale x 4 x i32>, ptr %p1, !invariant.load !1
+  %d = load <vscale x 4 x i32>, ptr %p3
+  call void (...) @llvm.fake.use(<vscale x 4 x i32> %a)
+  call void (...) @llvm.fake.use(<vscale x 4 x i32> %b)
+  call void (...) @llvm.fake.use(<vscale x 4 x i32> %c)
+  call void (...) @llvm.fake.use(<vscale x 4 x i32> %d)
+  ret void
+}
+
+; Negative: volatile load is the chain & address for %ld_base later. Ensure this isn't added to group twice.
+define void @ld_duplicate_chain_use(ptr %pp) {
+; CHECK-SME2-LABEL: ld_duplicate_chain_use:
+; CHECK-SME2:         ldr x8, [x0]
+; CHECK-SME2-NEXT:    ldr z0, [x8, #-1, mul vl]
+; CHECK-SME2-NEXT:    ldr z1, [x8]
+; CHECK-SME2-NEXT:    ldr z2, [x8, #1, mul vl]
+; CHECK-SME2-NEXT:    ret
+;
+; CHECK-SVE-LABEL: ld_duplicate_chain_use:
+; CHECK-SVE:         ldr x9, [x0]
+; CHECK-SVE-NEXT:    rdvl x8, #1
+; CHECK-SVE-NEXT:    sub x8, x9, x8
+; CHECK-SVE-NEXT:    ldr z1, [x9]
+; CHECK-SVE-NEXT:    ldr z2, [x9, #1, mul vl]
+; CHECK-SVE-NEXT:    ldr z0, [x8]
+; CHECK-SVE-NEXT:    ret
+;
+; CHECK-SVE2p1-LABEL: ld_duplicate_chain_use:
+; CHECK-SVE2p1:         ldr x8, [x0]
+; CHECK-SVE2p1-NEXT:    ptrue pn8.s
+; CHECK-SVE2p1-NEXT:    mov x9, x8
+; CHECK-SVE2p1-NEXT:    decb x9
+; CHECK-SVE2p1-NEXT:    ld1w { z0.s, z1.s }, pn8/z, [x9]
+; CHECK-SVE2p1-NEXT:    ldr z2, [x8, #1, mul vl]
+; CHECK-SVE2p1-NEXT:    ret
+;
+; CHECK-STREAMING-LABEL: ld_duplicate_chain_use:
+; CHECK-STREAMING:         ldr x8, [x0]
+; CHECK-STREAMING-NEXT:    ptrue pn8.s
+; CHECK-STREAMING-NEXT:    mov x9, x8
+; CHECK-STREAMING-NEXT:    decb x9
+; CHECK-STREAMING-NEXT:    ld1w { z16.s, z24.s }, pn8/z, [x9]
+; CHECK-STREAMING-NEXT:    ldr z0, [x8, #1, mul vl]
+; CHECK-STREAMING-NEXT:    ret
+  %base = load volatile ptr, ptr %pp
+  %before = getelementptr <vscale x 4 x i32>, ptr %base, i64 -1
+  %after = getelementptr <vscale x 4 x i32>, ptr %base, i64 1
+  %ld_before = load <vscale x 4 x i32>, ptr %before
+  %ld_base = load <vscale x 4 x i32>, ptr %base
+  %ld_after = load <vscale x 4 x i32>, ptr %after
+  call void (...) @llvm.fake.use(<vscale x 4 x i32> %ld_before)
+  call void (...) @llvm.fake.use(<vscale x 4 x i32> %ld_base)
+  call void (...) @llvm.fake.use(<vscale x 4 x i32> %ld_after)
+  ret void
+}
+
 !0 = !{ i32 1 }
+!1 = !{}
