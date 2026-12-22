@@ -316,9 +316,10 @@ bool llvm::getObjectSize(const Value *Ptr, uint64_t &Size, const DataLayout &DL,
 /// its type, made for the call. An sret, byref or inalloca argument may point
 /// into a larger object, so its type does not bound the object.
 static Type *getArgumentObjectType(const Argument &A) {
-  if (!A.hasByValAttr() && !A.hasPreallocatedAttr())
-    return nullptr;
-  return A.getPointeeInMemoryValueType();
+  AttributeSet Attrs = A.getAttributes();
+  if (Type *ByValTy = Attrs.getByValType())
+    return ByValTy;
+  return Attrs.getPreallocatedType();
 }
 
 std::optional<TypeSize> llvm::getBaseObjectSize(const Value *Ptr,
