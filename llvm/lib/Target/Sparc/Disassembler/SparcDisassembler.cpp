@@ -329,6 +329,7 @@ DecodeStatus SparcDisassembler::getInstruction(MCInst &Instr, uint64_t &Size,
                                                ArrayRef<uint8_t> Bytes,
                                                uint64_t Address,
                                                raw_ostream &CStream) const {
+  CommentStream = &CStream;
   uint32_t Insn;
   bool isLittleEndian = getContext().getAsmInfo().isLittleEndian();
   DecodeStatus Result =
