@@ -1492,4 +1492,4 @@ multiclass avx10_vpmldsabflydq<X86SchedWriteWidths sched> {
 }
 
 defm VPMLDSABFLYDQ : avx10_vpmldsabflydq<SchedWriteVecIMul>, EVEX, VVVV, TA, PD,
-                     REX_W, EVEX_CD8<32, CD8VF>;
+                     REX_W, EVEX_CD8<64, CD8VF>;

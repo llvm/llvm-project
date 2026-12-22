@@ -112,7 +112,7 @@ public:
   using Thread::PushPlan;
 
   lldb::addr_t GetStoppedAtUnexpectedBP() const {
-    return m_stopped_at_unexecuted_bp;
+    return m_stopped_at_unexecuted_bp.GetValue();
   }
 };
 

@@ -10,7 +10,7 @@
 #define LLVM_LIB_TOOLDRIVERS_DSYMUTIL_LINKJOB_H
 
 #include "LinkUtils.h"
-#include <optional>
+#include "llvm/ADT/STLFunctionalExtras.h"
 
 namespace llvm::dsymutil {
 enum class DWARFVerify : uint8_t {
@@ -47,22 +47,9 @@ struct LinkJob {
   dsymutil::LinkOptions LinkOpts;
 };
 
-class LinkDiagnostics;
-
-struct OutputLocation {
-  OutputLocation(std::string DWARFFile,
-                 std::optional<std::string> ResourceDir = {})
-      : DWARFFile(DWARFFile), ResourceDir(ResourceDir) {}
-  /// This method is a workaround for older compilers.
-  std::optional<std::string> getResourceDir() const { return ResourceDir; }
-  std::string DWARFFile;
-  std::optional<std::string> ResourceDir;
-};
-
-Expected<OutputLocation> getOutputFileName(StringRef InputFile,
-                                           const LinkJob &Options,
-                                           LinkDiagnostics &Diagnostics);
-bool verifyOutput(StringRef OutputFile, StringRef Arch, LinkJob Options,
-                  LinkDiagnostics &Messages);
+// The CLI supplies its crash reproducer; library callers run directly.
+Error linkInput(StringRef Input, LinkJob &Options, raw_ostream &Diagnostics,
+                function_ref<bool(function_ref<void()>)> Run,
+                function_ref<Error(StringRef)> AfterLink);
 } // namespace llvm::dsymutil
 #endif

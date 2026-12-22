@@ -1456,7 +1456,8 @@ Value *IRBuilderBase::CreateGEP(Type *Ty, Value *OrigPtr,
     return Insert(GetElementPtrInst::Create(Ty, Ptr, IdxList, NW), Name);
 
   unsigned IdxSize = DL.getIndexTypeSizeInBits(Ptr->getType());
-  if (Ty->isIntegerTy(8) && IdxList[0]->getType()->isIntOrIntVectorTy(IdxSize))
+  if (Ty->isIntegerTy(8) && IdxList.size() == 1 &&
+      IdxList[0]->getType()->isIntOrIntVectorTy(IdxSize))
     return CreatePtrAdd(Ptr, IdxList[0], Name, NW);
 
   // Combine multiple constant-offset ptradds into one.
@@ -1501,13 +1502,26 @@ Value *IRBuilderBase::CreateGEP(Type *Ty, Value *OrigPtr,
     }
 
     if (Op->getType() != IdxTy) {
-      if (Op->getType()->getScalarSizeInBits() > IdxSize)
-        Op = CreateTrunc(Op, IdxTy, "", NW.hasNoUnsignedWrap(),
-                         NW.hasNoUnsignedSignedWrap());
-      else if (NW.hasNoUnsignedWrap() && NW.hasNoUnsignedSignedWrap())
-        Op = CreateZExt(Op, IdxTy, "", /*IsNonNeg=*/true);
-      else
-        Op = CreateSExt(Op, IdxTy);
+      auto CastOpToIdxTy = [&](Value *Op) -> Value * {
+        // Explicitly constant fold cast so that we don't create sext/trunc
+        // of constants even if NoFolder is used.
+        unsigned OpSize = Op->getType()->getScalarSizeInBits();
+        if (auto *OpC = dyn_cast<Constant>(Op)) {
+          unsigned Opcode =
+              OpSize > IdxSize ? Instruction::Trunc : Instruction::SExt;
+          if (Constant *Folded =
+                  ConstantFoldCastInstruction(Opcode, OpC, IdxTy))
+            return Folded;
+        }
+
+        if (OpSize > IdxSize)
+          return CreateTrunc(Op, IdxTy, "", NW.hasNoUnsignedWrap(),
+                             NW.hasNoUnsignedSignedWrap());
+        if (NW.hasNoUnsignedWrap() && NW.hasNoUnsignedSignedWrap())
+          return CreateZExt(Op, IdxTy, "", /*IsNonNeg=*/true);
+        return CreateSExt(Op, IdxTy);
+      };
+      Op = CastOpToIdxTy(Op);
     }
 
     TypeSize Stride = GTI.getSequentialElementStride(DL);
