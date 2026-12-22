@@ -944,9 +944,9 @@ RegBankLegalizeRules::RegBankLegalizeRules(const GCNSubtarget &ST) {
       .Any({{DivS64, S64}, {{Vgpr64}, {Vgpr64}, SplitTo32SExtInReg}});
 
   addRulesForGOpcs({G_ASSERT_ZEXT, G_ASSERT_SEXT, G_ASSERT_ALIGN})
-      .Any({{UniBRC}, {{SgprBRC}, {SgprBRC, Imm}}})
-      .Any({{DivBRC}, {{VgprBRC}, {VgprBRC, Imm}}})
-      .Any({{UniS16}, {{Sgpr16}, {Sgpr16, Imm}}});
+      .Any({{UniBRC}, {{SgprBRC}, {SgprBRC}}})
+      .Any({{DivBRC}, {{VgprBRC}, {VgprBRC}}})
+      .Any({{UniS16}, {{Sgpr16}, {Sgpr16}}});
 
   // Atomic read-modify-write operations: result and value are always VGPR,
   // pointer varies by address space.
