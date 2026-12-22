@@ -1196,6 +1196,10 @@ static void combineIRFlags(Instruction &From, Value *To) {
         (I->hasPoisonGeneratingFlags() && !programUndefinedIfPoison(I)))
       I->andIRFlags(&From);
   }
+  Value *CondFrom, *CondTo, *A, *B;
+  if (matchSelectWithOptionalNotCond(&From, CondFrom, A, B) &&
+      matchSelectWithOptionalNotCond(To, CondTo, A, B) && CondFrom != CondTo)
+    cast<CmpInst>(CondTo)->andIRFlags(CondFrom);
   if (isa<CallBase>(&From) && isa<CallBase>(To)) {
     // NB: Intersection of attrs between InVal.first and Inst is overly
     // conservative. Since we only CSE readonly functions that have the same
