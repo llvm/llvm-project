@@ -40,15 +40,15 @@ struct maptest {
     // CHECK: [[SZ:%.+]] = sub i64 [[END_BC]], [[BEG_BC]]
 
     // Fill mapping arrays
-    // CHECK: [[BPTR0:%.+]] = getelementptr inbounds [2 x ptr], ptr [[BPTRS]], i32 0, i32 0
+    // CHECK: [[BPTR0:%.+]] = getelementptr inbounds i8, ptr [[BPTRS]], i64 0
     // CHECK: store ptr [[THIS]], ptr [[BPTR0]],
-    // CHECK: [[PTR0:%.+]] = getelementptr inbounds [2 x ptr], ptr [[PTRS]], i32 0, i32 0
+    // CHECK: [[PTR0:%.+]] = getelementptr inbounds i8, ptr [[PTRS]], i64 0
     // CHECK: store ptr [[S_DATA_0_ADDR]], ptr [[PTR0]],
-    // CHECK: [[SIZE0:%.+]] = getelementptr inbounds [2 x i64], ptr [[SIZES]], i32 0, i32 0
+    // CHECK: [[SIZE0:%.+]] = getelementptr inbounds i8, ptr [[SIZES]], i64 0
     // CHECK: store i64 [[SZ]], ptr [[SIZE0]],
-    // CHECK: [[BPTR1:%.+]] = getelementptr inbounds [2 x ptr], ptr [[BPTRS]], i32 0, i32 1
+    // CHECK: [[BPTR1:%.+]] = getelementptr inbounds i8, ptr [[BPTRS]], i64 8
     // CHECK: store ptr [[THIS]], ptr [[BPTR1]],
-    // CHECK: [[PTR1:%.+]] = getelementptr inbounds [2 x ptr], ptr [[PTRS]], i32 0, i32 1
+    // CHECK: [[PTR1:%.+]] = getelementptr inbounds i8, ptr [[PTRS]], i64 8
     // CHECK: store ptr [[S_DATA_0_ADDR]], ptr [[PTR1]],
     // CHECK: call void @__tgt_target_data_begin_mapper(ptr @{{.+}}, i64 -1, i32 2, ptr [[BPTRS]], ptr [[PTRS]], ptr [[SIZES]], ptr [[MAP_ENTER]], ptr null, ptr null)
 #pragma omp target enter data map(alloc : s.data[:6])
@@ -72,15 +72,15 @@ struct maptest {
     // CHECK: [[SZ:%.+]] = sub i64 [[END_BC]], [[BEG_BC]]
 
     // Fill mapping arrays
-    // CHECK: [[BPTR0:%.+]] = getelementptr inbounds [2 x ptr], ptr [[BPTRS]], i32 0, i32 0
+    // CHECK: [[BPTR0:%.+]] = getelementptr inbounds i8, ptr [[BPTRS]], i64 0
     // CHECK: store ptr [[THIS]], ptr [[BPTR0]],
-    // CHECK: [[PTR0:%.+]] = getelementptr inbounds [2 x ptr], ptr [[PTRS]], i32 0, i32 0
+    // CHECK: [[PTR0:%.+]] = getelementptr inbounds i8, ptr [[PTRS]], i64 0
     // CHECK: store ptr [[S_DATA_0_ADDR]], ptr [[PTR0]],
-    // CHECK: [[SIZE0:%.+]] = getelementptr inbounds [2 x i64], ptr [[SIZES]], i32 0, i32 0
+    // CHECK: [[SIZE0:%.+]] = getelementptr inbounds i8, ptr [[SIZES]], i64 0
     // CHECK: store i64 [[SZ]], ptr [[SIZE0]],
-    // CHECK: [[BPTR1:%.+]] = getelementptr inbounds [2 x ptr], ptr [[BPTRS]], i32 0, i32 1
+    // CHECK: [[BPTR1:%.+]] = getelementptr inbounds i8, ptr [[BPTRS]], i64 8
     // CHECK: store ptr [[THIS]], ptr [[BPTR1]],
-    // CHECK: [[PTR1:%.+]] = getelementptr inbounds [2 x ptr], ptr [[PTRS]], i32 0, i32 1
+    // CHECK: [[PTR1:%.+]] = getelementptr inbounds i8, ptr [[PTRS]], i64 8
     // CHECK: store ptr [[S_DATA_0_ADDR]], ptr [[PTR1]],
     // CHECK: call void @__tgt_target_data_end_mapper(ptr @{{.+}}, i64 -1, i32 2, ptr [[BPTRS]], ptr [[PTRS]], ptr [[SIZES]], ptr [[MAP_EXIT]], ptr null, ptr null)
 #pragma omp target exit data map(delete : s.data[:6])

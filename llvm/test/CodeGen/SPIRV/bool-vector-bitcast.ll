@@ -80,16 +80,16 @@
 ; CHECK:   %[[#OR2:]] = OpBitwiseOr %[[#I8]] %[[#OR1]] %[[#SHL2]]
 ;
 ; CHECK:   OpCompositeExtract %[[#BOOL]] %[[#B2S_ARG]] 3
-; CHECK:   OpShiftLeftLogical %[[#I8]] %{{.*}} %[[#C3]]
+; CHECK:   OpShiftLeftLogical %[[#I8]] %[[#]] %[[#C3]]
 ; CHECK:   %[[#OR3:]] = OpBitwiseOr %[[#I8]]
 ; CHECK:   OpCompositeExtract %[[#BOOL]] %[[#B2S_ARG]] 4
-; CHECK:   OpShiftLeftLogical %[[#I8]] %{{.*}} %[[#FOUR]]
+; CHECK:   OpShiftLeftLogical %[[#I8]] %[[#]] %[[#FOUR]]
 ; CHECK:   %[[#OR4:]] = OpBitwiseOr %[[#I8]]
 ; CHECK:   OpCompositeExtract %[[#BOOL]] %[[#B2S_ARG]] 5
-; CHECK:   OpShiftLeftLogical %[[#I8]] %{{.*}} %[[#C5]]
+; CHECK:   OpShiftLeftLogical %[[#I8]] %[[#]] %[[#C5]]
 ; CHECK:   %[[#OR5:]] = OpBitwiseOr %[[#I8]]
 ; CHECK:   OpCompositeExtract %[[#BOOL]] %[[#B2S_ARG]] 6
-; CHECK:   OpShiftLeftLogical %[[#I8]] %{{.*}} %[[#C6]]
+; CHECK:   OpShiftLeftLogical %[[#I8]] %[[#]] %[[#C6]]
 ; CHECK:   %[[#OR6:]] = OpBitwiseOr %[[#I8]]
 ;
 ; CHECK:   %[[#E7:]] = OpCompositeExtract %[[#BOOL]] %[[#B2S_ARG]] 7
@@ -124,16 +124,16 @@ define i8 @boolvec_to_scalar(<8 x i1> %v) {
 ; CHECK:   %[[#B2V_OR2:]] = OpBitwiseOr %[[#I8]] %[[#B2V_OR1]] %[[#B2V_SHL2]]
 ;
 ; CHECK:   OpCompositeExtract %[[#BOOL]] %[[#B2V_ARG]] 3
-; CHECK:   OpShiftLeftLogical %[[#I8]] %{{.*}} %[[#C3]]
+; CHECK:   OpShiftLeftLogical %[[#I8]] %[[#]] %[[#C3]]
 ; CHECK:   %[[#B2V_OR3:]] = OpBitwiseOr %[[#I8]]
 ; CHECK:   OpCompositeExtract %[[#BOOL]] %[[#B2V_ARG]] 4
-; CHECK:   OpShiftLeftLogical %[[#I8]] %{{.*}} %[[#FOUR]]
+; CHECK:   OpShiftLeftLogical %[[#I8]] %[[#]] %[[#FOUR]]
 ; CHECK:   %[[#B2V_OR4:]] = OpBitwiseOr %[[#I8]]
 ; CHECK:   OpCompositeExtract %[[#BOOL]] %[[#B2V_ARG]] 5
-; CHECK:   OpShiftLeftLogical %[[#I8]] %{{.*}} %[[#C5]]
+; CHECK:   OpShiftLeftLogical %[[#I8]] %[[#]] %[[#C5]]
 ; CHECK:   %[[#B2V_OR5:]] = OpBitwiseOr %[[#I8]]
 ; CHECK:   OpCompositeExtract %[[#BOOL]] %[[#B2V_ARG]] 6
-; CHECK:   OpShiftLeftLogical %[[#I8]] %{{.*}} %[[#C6]]
+; CHECK:   OpShiftLeftLogical %[[#I8]] %[[#]] %[[#C6]]
 ; CHECK:   %[[#B2V_OR6:]] = OpBitwiseOr %[[#I8]]
 ;
 ; CHECK:   %[[#B2V_E7:]] = OpCompositeExtract %[[#BOOL]] %[[#B2V_ARG]] 7
@@ -155,7 +155,7 @@ define <1 x i8> @boolvec_to_vec(<8 x i1> %v) {
 ;
 ; CHECK:   %[[#V2B_A0:]] = OpBitwiseAnd %[[#I8]] %[[#V2B_ARG]] %[[#ONE]]
 ; CHECK:   %[[#V2B_C0:]] = OpINotEqual %[[#BOOL]] %[[#V2B_A0]] %[[#ZERO]]
-; CHECK:   %[[#V2B_I0:]] = OpCompositeInsert %[[#BVEC8]] %[[#V2B_C0]] %{{.*}} 0
+; CHECK:   %[[#V2B_I0:]] = OpCompositeInsert %[[#BVEC8]] %[[#V2B_C0]] %[[#]] 0
 ;
 ; CHECK:   %[[#V2B_A1:]] = OpBitwiseAnd %[[#I8]] %[[#V2B_ARG]] %[[#TWO]]
 ; CHECK:   %[[#V2B_C1:]] = OpINotEqual %[[#BOOL]] %[[#V2B_A1]] %[[#ZERO]]
@@ -167,16 +167,16 @@ define <1 x i8> @boolvec_to_vec(<8 x i1> %v) {
 ;
 ; CHECK:   OpBitwiseAnd %[[#I8]] %[[#V2B_ARG]] %[[#EIGHT]]
 ; CHECK:   OpINotEqual %[[#BOOL]]
-; CHECK:   %[[#V2B_I3:]] = OpCompositeInsert %[[#BVEC8]] %{{.*}} %[[#V2B_I2]] 3
+; CHECK:   %[[#V2B_I3:]] = OpCompositeInsert %[[#BVEC8]] %[[#]] %[[#V2B_I2]] 3
 ; CHECK:   OpBitwiseAnd %[[#I8]] %[[#V2B_ARG]] %[[#C16]]
 ; CHECK:   OpINotEqual %[[#BOOL]]
-; CHECK:   %[[#V2B_I4:]] = OpCompositeInsert %[[#BVEC8]] %{{.*}} %[[#V2B_I3]] 4
+; CHECK:   %[[#V2B_I4:]] = OpCompositeInsert %[[#BVEC8]] %[[#]] %[[#V2B_I3]] 4
 ; CHECK:   OpBitwiseAnd %[[#I8]] %[[#V2B_ARG]] %[[#C32]]
 ; CHECK:   OpINotEqual %[[#BOOL]]
-; CHECK:   %[[#V2B_I5:]] = OpCompositeInsert %[[#BVEC8]] %{{.*}} %[[#V2B_I4]] 5
+; CHECK:   %[[#V2B_I5:]] = OpCompositeInsert %[[#BVEC8]] %[[#]] %[[#V2B_I4]] 5
 ; CHECK:   OpBitwiseAnd %[[#I8]] %[[#V2B_ARG]] %[[#C64]]
 ; CHECK:   OpINotEqual %[[#BOOL]]
-; CHECK:   %[[#V2B_I6:]] = OpCompositeInsert %[[#BVEC8]] %{{.*}} %[[#V2B_I5]] 6
+; CHECK:   %[[#V2B_I6:]] = OpCompositeInsert %[[#BVEC8]] %[[#]] %[[#V2B_I5]] 6
 ;
 ; CHECK:   %[[#V2B_A7:]] = OpBitwiseAnd %[[#I8]] %[[#V2B_ARG]] %[[#C128]]
 ; CHECK:   %[[#V2B_C7:]] = OpINotEqual %[[#BOOL]] %[[#V2B_A7]] %[[#ZERO]]
@@ -197,7 +197,7 @@ define <8 x i1> @vec_to_boolvec(<1 x i8> %v) {
 ;
 ; CHECK:   %[[#A0:]] = OpBitwiseAnd %[[#I8]] %[[#S2B_ARG]] %[[#ONE]]
 ; CHECK:   %[[#C0:]] = OpINotEqual %[[#BOOL]] %[[#A0]] %[[#ZERO]]
-; CHECK:   %[[#I0:]] = OpCompositeInsert %[[#BVEC8]] %[[#C0]] %{{.*}} 0
+; CHECK:   %[[#I0:]] = OpCompositeInsert %[[#BVEC8]] %[[#C0]] %[[#]] 0
 ;
 ; CHECK:   %[[#A1:]] = OpBitwiseAnd %[[#I8]] %[[#S2B_ARG]] %[[#TWO]]
 ; CHECK:   %[[#C1:]] = OpINotEqual %[[#BOOL]] %[[#A1]] %[[#ZERO]]
@@ -209,16 +209,16 @@ define <8 x i1> @vec_to_boolvec(<1 x i8> %v) {
 ;
 ; CHECK:   OpBitwiseAnd %[[#I8]] %[[#S2B_ARG]] %[[#EIGHT]]
 ; CHECK:   OpINotEqual %[[#BOOL]]
-; CHECK:   %[[#I3:]] = OpCompositeInsert %[[#BVEC8]] %{{.*}} %[[#I2]] 3
+; CHECK:   %[[#I3:]] = OpCompositeInsert %[[#BVEC8]] %[[#]] %[[#I2]] 3
 ; CHECK:   OpBitwiseAnd %[[#I8]] %[[#S2B_ARG]] %[[#C16]]
 ; CHECK:   OpINotEqual %[[#BOOL]]
-; CHECK:   %[[#I4:]] = OpCompositeInsert %[[#BVEC8]] %{{.*}} %[[#I3]] 4
+; CHECK:   %[[#I4:]] = OpCompositeInsert %[[#BVEC8]] %[[#]] %[[#I3]] 4
 ; CHECK:   OpBitwiseAnd %[[#I8]] %[[#S2B_ARG]] %[[#C32]]
 ; CHECK:   OpINotEqual %[[#BOOL]]
-; CHECK:   %[[#I5:]] = OpCompositeInsert %[[#BVEC8]] %{{.*}} %[[#I4]] 5
+; CHECK:   %[[#I5:]] = OpCompositeInsert %[[#BVEC8]] %[[#]] %[[#I4]] 5
 ; CHECK:   OpBitwiseAnd %[[#I8]] %[[#S2B_ARG]] %[[#C64]]
 ; CHECK:   OpINotEqual %[[#BOOL]]
-; CHECK:   %[[#I6:]] = OpCompositeInsert %[[#BVEC8]] %{{.*}} %[[#I5]] 6
+; CHECK:   %[[#I6:]] = OpCompositeInsert %[[#BVEC8]] %[[#]] %[[#I5]] 6
 ;
 ; CHECK:   %[[#A7:]] = OpBitwiseAnd %[[#I8]] %[[#S2B_ARG]] %[[#C128]]
 ; CHECK:   %[[#C7B:]] = OpINotEqual %[[#BOOL]] %[[#A7]] %[[#ZERO]]
@@ -251,40 +251,40 @@ define <8 x i1> @scalar_to_boolvec(i8 %v) {
 ; CHECK:   %[[#B2S16_OR2:]] = OpBitwiseOr %[[#I16]] %[[#B2S16_OR1]] %[[#B2S16_SHL2]]
 ;
 ; CHECK:   OpCompositeExtract %[[#BOOL]] %[[#B2S16_ARG]] 3
-; CHECK:   OpShiftLeftLogical %[[#I16]] %{{.*}} %[[#C3_16]]
+; CHECK:   OpShiftLeftLogical %[[#I16]] %[[#]] %[[#C3_16]]
 ; CHECK:   %[[#B2S16_OR3:]] = OpBitwiseOr %[[#I16]]
 ; CHECK:   OpCompositeExtract %[[#BOOL]] %[[#B2S16_ARG]] 4
-; CHECK:   OpShiftLeftLogical %[[#I16]] %{{.*}} %[[#C4_16]]
+; CHECK:   OpShiftLeftLogical %[[#I16]] %[[#]] %[[#C4_16]]
 ; CHECK:   %[[#B2S16_OR4:]] = OpBitwiseOr %[[#I16]]
 ; CHECK:   OpCompositeExtract %[[#BOOL]] %[[#B2S16_ARG]] 5
-; CHECK:   OpShiftLeftLogical %[[#I16]] %{{.*}} %[[#C5_16]]
+; CHECK:   OpShiftLeftLogical %[[#I16]] %[[#]] %[[#C5_16]]
 ; CHECK:   %[[#B2S16_OR5:]] = OpBitwiseOr %[[#I16]]
 ; CHECK:   OpCompositeExtract %[[#BOOL]] %[[#B2S16_ARG]] 6
-; CHECK:   OpShiftLeftLogical %[[#I16]] %{{.*}} %[[#C6_16]]
+; CHECK:   OpShiftLeftLogical %[[#I16]] %[[#]] %[[#C6_16]]
 ; CHECK:   %[[#B2S16_OR6:]] = OpBitwiseOr %[[#I16]]
 ; CHECK:   OpCompositeExtract %[[#BOOL]] %[[#B2S16_ARG]] 7
-; CHECK:   OpShiftLeftLogical %[[#I16]] %{{.*}} %[[#C7_16]]
+; CHECK:   OpShiftLeftLogical %[[#I16]] %[[#]] %[[#C7_16]]
 ; CHECK:   %[[#B2S16_OR7:]] = OpBitwiseOr %[[#I16]]
 ; CHECK:   OpCompositeExtract %[[#BOOL]] %[[#B2S16_ARG]] 8
-; CHECK:   OpShiftLeftLogical %[[#I16]] %{{.*}} %[[#C8_16]]
+; CHECK:   OpShiftLeftLogical %[[#I16]] %[[#]] %[[#C8_16]]
 ; CHECK:   %[[#B2S16_OR8:]] = OpBitwiseOr %[[#I16]]
 ; CHECK:   OpCompositeExtract %[[#BOOL]] %[[#B2S16_ARG]] 9
-; CHECK:   OpShiftLeftLogical %[[#I16]] %{{.*}} %[[#C9_16]]
+; CHECK:   OpShiftLeftLogical %[[#I16]] %[[#]] %[[#C9_16]]
 ; CHECK:   %[[#B2S16_OR9:]] = OpBitwiseOr %[[#I16]]
 ; CHECK:   OpCompositeExtract %[[#BOOL]] %[[#B2S16_ARG]] 10
-; CHECK:   OpShiftLeftLogical %[[#I16]] %{{.*}} %[[#C10_16]]
+; CHECK:   OpShiftLeftLogical %[[#I16]] %[[#]] %[[#C10_16]]
 ; CHECK:   %[[#B2S16_OR10:]] = OpBitwiseOr %[[#I16]]
 ; CHECK:   OpCompositeExtract %[[#BOOL]] %[[#B2S16_ARG]] 11
-; CHECK:   OpShiftLeftLogical %[[#I16]] %{{.*}} %[[#C11_16]]
+; CHECK:   OpShiftLeftLogical %[[#I16]] %[[#]] %[[#C11_16]]
 ; CHECK:   %[[#B2S16_OR11:]] = OpBitwiseOr %[[#I16]]
 ; CHECK:   OpCompositeExtract %[[#BOOL]] %[[#B2S16_ARG]] 12
-; CHECK:   OpShiftLeftLogical %[[#I16]] %{{.*}} %[[#C12_16]]
+; CHECK:   OpShiftLeftLogical %[[#I16]] %[[#]] %[[#C12_16]]
 ; CHECK:   %[[#B2S16_OR12:]] = OpBitwiseOr %[[#I16]]
 ; CHECK:   OpCompositeExtract %[[#BOOL]] %[[#B2S16_ARG]] 13
-; CHECK:   OpShiftLeftLogical %[[#I16]] %{{.*}} %[[#C13_16]]
+; CHECK:   OpShiftLeftLogical %[[#I16]] %[[#]] %[[#C13_16]]
 ; CHECK:   %[[#B2S16_OR13:]] = OpBitwiseOr %[[#I16]]
 ; CHECK:   OpCompositeExtract %[[#BOOL]] %[[#B2S16_ARG]] 14
-; CHECK:   OpShiftLeftLogical %[[#I16]] %{{.*}} %[[#C14_16]]
+; CHECK:   OpShiftLeftLogical %[[#I16]] %[[#]] %[[#C14_16]]
 ; CHECK:   %[[#B2S16_OR14:]] = OpBitwiseOr %[[#I16]]
 ;
 ; CHECK:   %[[#B2S16_E15:]] = OpCompositeExtract %[[#BOOL]] %[[#B2S16_ARG]] 15
@@ -306,7 +306,7 @@ define i16 @boolvec16_to_scalar(<16 x i1> %v) {
 ;
 ; CHECK:   %[[#S2B16_A0:]] = OpBitwiseAnd %[[#I16]] %[[#S2B16_ARG]] %[[#ONE16]]
 ; CHECK:   %[[#S2B16_C0:]] = OpINotEqual %[[#BOOL]] %[[#S2B16_A0]] %[[#ZERO16]]
-; CHECK:   %[[#S2B16_I0:]] = OpCompositeInsert %[[#BVEC16]] %[[#S2B16_C0]] %{{.*}} 0
+; CHECK:   %[[#S2B16_I0:]] = OpCompositeInsert %[[#BVEC16]] %[[#S2B16_C0]] %[[#]] 0
 ;
 ; CHECK:   %[[#S2B16_A1:]] = OpBitwiseAnd %[[#I16]] %[[#S2B16_ARG]] %[[#TWO16]]
 ; CHECK:   %[[#S2B16_C1:]] = OpINotEqual %[[#BOOL]] %[[#S2B16_A1]] %[[#ZERO16]]
@@ -318,40 +318,40 @@ define i16 @boolvec16_to_scalar(<16 x i1> %v) {
 ;
 ; CHECK:   OpBitwiseAnd %[[#I16]] %[[#S2B16_ARG]] %[[#C8_16]]
 ; CHECK:   OpINotEqual %[[#BOOL]]
-; CHECK:   %[[#S2B16_I3:]] = OpCompositeInsert %[[#BVEC16]] %{{.*}} %[[#S2B16_I2]] 3
+; CHECK:   %[[#S2B16_I3:]] = OpCompositeInsert %[[#BVEC16]] %[[#]] %[[#S2B16_I2]] 3
 ; CHECK:   OpBitwiseAnd %[[#I16]] %[[#S2B16_ARG]] %[[#C16_16]]
 ; CHECK:   OpINotEqual %[[#BOOL]]
-; CHECK:   %[[#S2B16_I4:]] = OpCompositeInsert %[[#BVEC16]] %{{.*}} %[[#S2B16_I3]] 4
+; CHECK:   %[[#S2B16_I4:]] = OpCompositeInsert %[[#BVEC16]] %[[#]] %[[#S2B16_I3]] 4
 ; CHECK:   OpBitwiseAnd %[[#I16]] %[[#S2B16_ARG]] %[[#C32_16]]
 ; CHECK:   OpINotEqual %[[#BOOL]]
-; CHECK:   %[[#S2B16_I5:]] = OpCompositeInsert %[[#BVEC16]] %{{.*}} %[[#S2B16_I4]] 5
+; CHECK:   %[[#S2B16_I5:]] = OpCompositeInsert %[[#BVEC16]] %[[#]] %[[#S2B16_I4]] 5
 ; CHECK:   OpBitwiseAnd %[[#I16]] %[[#S2B16_ARG]] %[[#C64_16]]
 ; CHECK:   OpINotEqual %[[#BOOL]]
-; CHECK:   %[[#S2B16_I6:]] = OpCompositeInsert %[[#BVEC16]] %{{.*}} %[[#S2B16_I5]] 6
+; CHECK:   %[[#S2B16_I6:]] = OpCompositeInsert %[[#BVEC16]] %[[#]] %[[#S2B16_I5]] 6
 ; CHECK:   OpBitwiseAnd %[[#I16]] %[[#S2B16_ARG]] %[[#C128_16]]
 ; CHECK:   OpINotEqual %[[#BOOL]]
-; CHECK:   %[[#S2B16_I7:]] = OpCompositeInsert %[[#BVEC16]] %{{.*}} %[[#S2B16_I6]] 7
+; CHECK:   %[[#S2B16_I7:]] = OpCompositeInsert %[[#BVEC16]] %[[#]] %[[#S2B16_I6]] 7
 ; CHECK:   OpBitwiseAnd %[[#I16]] %[[#S2B16_ARG]] %[[#C256_16]]
 ; CHECK:   OpINotEqual %[[#BOOL]]
-; CHECK:   %[[#S2B16_I8:]] = OpCompositeInsert %[[#BVEC16]] %{{.*}} %[[#S2B16_I7]] 8
+; CHECK:   %[[#S2B16_I8:]] = OpCompositeInsert %[[#BVEC16]] %[[#]] %[[#S2B16_I7]] 8
 ; CHECK:   OpBitwiseAnd %[[#I16]] %[[#S2B16_ARG]] %[[#C512_16]]
 ; CHECK:   OpINotEqual %[[#BOOL]]
-; CHECK:   %[[#S2B16_I9:]] = OpCompositeInsert %[[#BVEC16]] %{{.*}} %[[#S2B16_I8]] 9
+; CHECK:   %[[#S2B16_I9:]] = OpCompositeInsert %[[#BVEC16]] %[[#]] %[[#S2B16_I8]] 9
 ; CHECK:   OpBitwiseAnd %[[#I16]] %[[#S2B16_ARG]] %[[#C1024_16]]
 ; CHECK:   OpINotEqual %[[#BOOL]]
-; CHECK:   %[[#S2B16_I10:]] = OpCompositeInsert %[[#BVEC16]] %{{.*}} %[[#S2B16_I9]] 10
+; CHECK:   %[[#S2B16_I10:]] = OpCompositeInsert %[[#BVEC16]] %[[#]] %[[#S2B16_I9]] 10
 ; CHECK:   OpBitwiseAnd %[[#I16]] %[[#S2B16_ARG]] %[[#C2048_16]]
 ; CHECK:   OpINotEqual %[[#BOOL]]
-; CHECK:   %[[#S2B16_I11:]] = OpCompositeInsert %[[#BVEC16]] %{{.*}} %[[#S2B16_I10]] 11
+; CHECK:   %[[#S2B16_I11:]] = OpCompositeInsert %[[#BVEC16]] %[[#]] %[[#S2B16_I10]] 11
 ; CHECK:   OpBitwiseAnd %[[#I16]] %[[#S2B16_ARG]] %[[#C4096_16]]
 ; CHECK:   OpINotEqual %[[#BOOL]]
-; CHECK:   %[[#S2B16_I12:]] = OpCompositeInsert %[[#BVEC16]] %{{.*}} %[[#S2B16_I11]] 12
+; CHECK:   %[[#S2B16_I12:]] = OpCompositeInsert %[[#BVEC16]] %[[#]] %[[#S2B16_I11]] 12
 ; CHECK:   OpBitwiseAnd %[[#I16]] %[[#S2B16_ARG]] %[[#C8192_16]]
 ; CHECK:   OpINotEqual %[[#BOOL]]
-; CHECK:   %[[#S2B16_I13:]] = OpCompositeInsert %[[#BVEC16]] %{{.*}} %[[#S2B16_I12]] 13
+; CHECK:   %[[#S2B16_I13:]] = OpCompositeInsert %[[#BVEC16]] %[[#]] %[[#S2B16_I12]] 13
 ; CHECK:   OpBitwiseAnd %[[#I16]] %[[#S2B16_ARG]] %[[#C16384_16]]
 ; CHECK:   OpINotEqual %[[#BOOL]]
-; CHECK:   %[[#S2B16_I14:]] = OpCompositeInsert %[[#BVEC16]] %{{.*}} %[[#S2B16_I13]] 14
+; CHECK:   %[[#S2B16_I14:]] = OpCompositeInsert %[[#BVEC16]] %[[#]] %[[#S2B16_I13]] 14
 ;
 ; CHECK:   %[[#S2B16_A15:]] = OpBitwiseAnd %[[#I16]] %[[#S2B16_ARG]] %[[#C32768_16]]
 ; CHECK:   %[[#S2B16_C15:]] = OpINotEqual %[[#BOOL]] %[[#S2B16_A15]] %[[#ZERO16]]

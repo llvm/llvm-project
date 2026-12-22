@@ -254,8 +254,9 @@ what to add to your calendar invite.
        [gcal](https://calendar.google.com/calendar/u/0?cid=MmQ3N2Y5YTI2MjRkMThjZDQ2ZTUyOTlkMTVjYzBmYTBjOTBkY2E1M2ZkNjg4MDIyNjFkNTIxMjFkMjFhMDU3M0Bncm91cC5jYWxlbmRhci5nb29nbGUuY29t)
      - [Meeting notes](https://docs.google.com/document/d/1DkCik6BTnO-cox_9y_BTKzPaJJOo_hBxiNFP3lInvOM/edit?tab=t.nvvd6cfloi81)
    * - [HLSL Working Group](https://github.com/llvm/wg-hlsl)
-     - Every week on Thursday
-     -
+     - Weekly, Thursday at 9:30am PT
+     - [ics](https://calendar.google.com/calendar/ical/c6904f7954ee1198f2f7a7a093f7be158c5731c52a78d202f3558d13034f8e0c%40group.calendar.google.com/public/basic.ics)
+       [gcal](https://calendar.google.com/calendar/u/0/embed?src=c6904f7954ee1198f2f7a7a093f7be158c5731c52a78d202f3558d13034f8e0c@group.calendar.google.com)
      - [Meeting notes](https://github.com/llvm/wg-hlsl/tree/main/meetings)
    * - BOLT
      - Monthly, 2nd Wednesday of the month at 11:00am PT
