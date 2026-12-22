@@ -1884,7 +1884,9 @@ ASTReader::readSLocOffset(ModuleFile *F, unsigned Index) {
   }
 }
 
-int ASTReader::getSLocEntryID(SourceLocation::UIntTy SLocOffset) {
+int ASTReader::getSLocEntryID(SourceLocation::UIntTy SLocOffset,
+                              SourceLocation::UIntTy *StartOffset,
+                              SourceLocation::UIntTy *EndOffset) {
   auto SLocMapI =
       GlobalSLocOffsetMap.find(SourceManager::MaxLoadedOffset - SLocOffset - 1);
   assert(SLocMapI != GlobalSLocOffsetMap.end() &&
@@ -1892,6 +1894,9 @@ int ASTReader::getSLocEntryID(SourceLocation::UIntTy SLocOffset) {
   ModuleFile *F = SLocMapI->second;
 
   bool Invalid = false;
+  SourceLocation::UIntTy BestStart = 0;
+  SourceLocation::UIntTy BestEnd =
+      SourceManager::MaxLoadedOffset - SLocMapI->first;
 
   auto It = llvm::upper_bound(
       llvm::index_range(0, F->LocalNumSLocEntries), SLocOffset,
@@ -1910,11 +1915,23 @@ int ASTReader::getSLocEntryID(SourceLocation::UIntTy SLocOffset) {
               SrcMgr::SLocEntry::getOffsetOnly(*MaybeEntryOffset);
           SourceMgr.SLocEntryOffsetLoaded[Index] = true;
         }
-        return Offset < SourceMgr.LoadedSLocEntryTable[Index].getOffset();
+        SourceLocation::UIntTy EntryOffset =
+            SourceMgr.LoadedSLocEntryTable[Index].getOffset();
+        if (Offset < EntryOffset) {
+          BestEnd = std::min(BestEnd, EntryOffset);
+          return true;
+        }
+        BestStart = std::max(BestStart, EntryOffset);
+        return false;
       });
 
   if (Invalid)
     return 0;
+
+  if (StartOffset)
+    *StartOffset = BestStart;
+  if (EndOffset)
+    *EndOffset = BestEnd;
 
   // The iterator points to the first entry with start offset greater than the
   // offset of interest. The previous entry must contain the offset of interest.
