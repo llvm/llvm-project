@@ -100,6 +100,7 @@
 #include "llvm/Support/raw_ostream.h"
 #include "llvm/Transforms/InstCombine/InstCombine.h"
 #include "llvm/Transforms/Utils/BasicBlockUtils.h"
+#include "llvm/Transforms/Utils/InstructionWorklist.h"
 #include "llvm/Transforms/Utils/Local.h"
 #include <algorithm>
 #include <cassert>
@@ -110,7 +111,6 @@
 #include <utility>
 
 #define DEBUG_TYPE "instcombine"
-#include "llvm/Transforms/Utils/InstructionWorklist.h"
 #include <optional>
 
 using namespace llvm;
@@ -5398,7 +5398,7 @@ Instruction *InstCombinerImpl::foldFreezeIntoRecurrence(FreezeInst &FI,
     return nullptr;
 
   SmallPtrSet<Value *, 32> Visited;
-  SmallVector<Instruction *> DropFlags;
+  SmallVector<Instruction *> DropFlags = {PN};
   while (!Worklist.empty()) {
     Value *V = Worklist.pop_back_val();
     if (!Visited.insert(V).second)
@@ -5416,12 +5416,20 @@ Instruction *InstCombinerImpl::foldFreezeIntoRecurrence(FreezeInst &FI,
                                      /*ConsiderFlagsAndMetadata*/ false))
       return nullptr;
 
+    if (Value *Splat = getSplatValue(I)) {
+      // For splats we only need to check the value being splatted.
+      Worklist.push_back(Splat);
+      continue;
+    }
+
     DropFlags.push_back(I);
     append_range(Worklist, I->operands());
   }
 
-  for (Instruction *I : DropFlags)
+  for (Instruction *I : DropFlags) {
     I->dropPoisonGeneratingAnnotations();
+    addToWorklist(I);
+  }
 
   if (StartNeedsFreeze) {
     Builder.SetInsertPoint(StartBB->getTerminator());
@@ -6303,7 +6311,7 @@ static bool combineInstructionsOverFunction(
                         !F.hasFnAttribute("instcombine-no-verify-fixpoint");
 
   ReversePostOrderTraversal<BasicBlock *> RPOT(&F.front());
-  InstructionWorklist Worklist(F);
+  InstructionWorklist Worklist(F, DEBUG_TYPE);
 
   // Lower dbg.declare intrinsics otherwise their value may be clobbered
   // by instcombiner.
