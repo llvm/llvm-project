@@ -624,6 +624,97 @@ static bool privatizesOnParallel(EmissionContext ctx) {
   return distributesAcrossTeams(ctx);
 }
 
+//===----------------------------------------------------------------------===//
+// Loops inside a user-written omp.target region
+//===----------------------------------------------------------------------===//
+//
+// With -fdo-concurrent-to-openmp=device, a `do concurrent` loop that is
+// already inside a user's `!$omp target` region is converted in place,
+// without a new omp.target. For
+//
+//   !$omp target map(tofrom: a) map(to: n)
+//   do concurrent (i = 1:n)
+//     a(i) = a(i) + 1
+//   end do
+//   !$omp end target
+//
+// the target region reaches the pass as
+//
+//   omp.target kernel_type(generic) map_entries(%ma -> %a_arg, %mn -> %n_arg) {
+//     %a:2 = hlfir.declare %a_arg(%shape) ...   // declarations (and the code
+//     %n:2 = hlfir.declare %n_arg ...           //   computing their shapes)
+//     %lb = ...                                 // bound computations
+//     %ub = fir.convert (fir.load %n#0)
+//     fir.do_concurrent {
+//       %i_storage = fir.alloca i32             // loop variable storage
+//       fir.do_concurrent.loop (%iv) = (%lb) to (%ub) step (%st) {
+//         ...body, using %a#0...
+//       }
+//     }
+//     omp.terminator
+//   }
+//
+// and becomes one of two nests.
+//
+// (1) If canEmitTeamsInTarget accepts the loop (EmissionContext
+// TeamsInUserTarget), a `teams distribute parallel do` nest, with the user's
+// target turned into an SPMD kernel. The declarations stay where they are;
+// the bound computations move, differently in the two modules:
+//
+//   // device module: every thread computes the bounds
+//   omp.target kernel_type(spmd) map_entries(%ma -> %a_arg, %mn -> %n_arg) {
+//     %a:2 = hlfir.declare %a_arg(%shape) ...
+//     %n:2 = hlfir.declare %n_arg ...
+//     omp.teams {
+//       omp.parallel {
+//         %lb' = ...  %ub' = fir.convert (fir.load %n#0)   // cloned
+//         omp.distribute { omp.wsloop {
+//           omp.loop_nest (%iv) = (%lb') to (%ub') step (%st') { ...body... }
+//     } } } } {omp.combined}
+//   }
+//
+//   // host module: the bounds are computed before the target
+//   %n_h:2 = hlfir.declare ...                  // the host's declaration of n
+//   %lb_h = ...  %ub_h = fir.convert (fir.load %n_h#0)     // cloned
+//   omp.target kernel_type(spmd) host_eval(%lb_h -> %hlb, %ub_h -> %hub, ...)
+//       map_entries(...) {
+//     ...declarations...
+//     omp.teams { omp.parallel { omp.distribute { omp.wsloop {
+//       omp.loop_nest (%iv) = (%hlb) to (%hub) step (%hst) { ...body... }
+//     } } } } {omp.combined}
+//   }
+//
+// (2) Otherwise (EmissionContext ParallelInUserTarget), a `parallel do` nest
+// in the user's target, which is left as it was, including its kernel type:
+//
+//   omp.target kernel_type(generic) map_entries(...) {
+//     ...declarations, bound computations (unchanged)...
+//     omp.parallel { omp.wsloop {
+//       omp.loop_nest (%iv) = (%lb) to (%ub) step (%st) { ...body... }
+//     } } {omp.combined}
+//   }
+//
+// The teams nest is only correct under conditions on the code around the
+// loop, which canEmitTeamsInTarget checks (it documents all six); the
+// helpers below each serve one of them:
+//  - The code left before omp.teams runs on every thread of every team:
+//    isSafeToRunRepeatedly (condition 3).
+//  - The computations the loop depends on, found by
+//    collectTargetBodyDependencies, are re-run by every thread too, so they
+//    must not read memory that the loop may write: isByCopySnapshotLoad,
+//    loopMayModify, readsOnlyMemoryLoopDoesNotModify (condition 4).
+//  - The ops in the `fir.do_concurrent` wrapper move into omp.parallel:
+//    getLoopVariableStorageOps (condition 5).
+//  - The bound computations must be repeatable on the host, before the
+//    target: collectHostEvaluableBoundComputations, which replaces map block
+//    arguments by the map's `var_ptr` and target-side declarations by the
+//    host's (findHostDeclaration) (condition 6).
+// computeEmissionContexts records the decision for every loop before the
+// conversion starts. The nests themselves are built by
+// DoConcurrentConversion::matchAndRewrite, which uses
+// cloneTargetBodyValuesIntoParallel (device module) and
+// hostEvaluateLoopBounds (host module) to place the bound computations.
+
 /// Returns true if \p op can be executed many times instead of once without
 /// changing the program's results: \p op (including any ops nested in its
 /// regions) either has no memory effects, only reads memory, or only touches
@@ -653,6 +744,33 @@ static bool isSafeToRunRepeatedly(mlir::Operation *op) {
         return mlir::isa<mlir::MemoryEffects::Read>(effect.getEffect()) ||
                mlir::isa<fir::DebuggingResource>(effect.getResource());
       });
+}
+
+/// Returns the `omp.map.info` op of the `map` clause entry that \p value is
+/// the entry block argument of, in \p targetOp. Returns a null op if
+/// \p value is not a map entry block argument of \p targetOp (e.g. it is
+/// defined by an op, or is a `host_eval` or `private` block argument).
+///
+///   %m = omp.map.info var_ptr(%x : ...) ...
+///   omp.target ... map_entries(%m -> %arg3 : ...) {
+///     ... %arg3 ...                 // getMapInfoOfBlockArg(%arg3) == %m
+static mlir::omp::MapInfoOp getMapInfoOfBlockArg(mlir::Value value,
+                                                 mlir::omp::TargetOp targetOp) {
+  auto blockArg = mlir::dyn_cast<mlir::BlockArgument>(value);
+  if (!blockArg || blockArg.getOwner() != &targetOp.getRegion().front())
+    return {};
+  auto argIface = mlir::cast<mlir::omp::BlockArgOpenMPOpInterface>(*targetOp);
+  llvm::ArrayRef<mlir::BlockArgument> mapArgs = argIface.getMapBlockArgs();
+  auto it = llvm::find(mapArgs, blockArg);
+  if (it == mapArgs.end())
+    return {};
+  // The map entry block arguments correspond one-to-one, in order, to the
+  // target's `map_entries` operands, and the omp.target verifier requires each
+  // of those operands to be defined by an omp.map.info op. The cast therefore
+  // cannot fail on valid IR.
+  return mlir::cast<mlir::omp::MapInfoOp>(
+      targetOp.getMapVars()[std::distance(mapArgs.begin(), it)]
+          .getDefiningOp());
 }
 
 /// Returns true if \p op is a `fir.load` that reads a by-copy snapshot passed
@@ -687,27 +805,13 @@ static bool isByCopySnapshotLoad(mlir::Operation *op,
   if (!load)
     return false;
 
-  auto blockArg = mlir::dyn_cast<mlir::BlockArgument>(load.getMemref());
-  if (!blockArg || blockArg.getOwner() != &targetOp.getRegion().front())
+  mlir::omp::MapInfoOp mapInfo =
+      getMapInfoOfBlockArg(load.getMemref(), targetOp);
+  if (!mapInfo ||
+      mapInfo.getMapCaptureType() != mlir::omp::VariableCaptureKind::ByCopy)
     return false;
 
-  // Find the map clause the block argument belongs to.
-  auto argIface = mlir::cast<mlir::omp::BlockArgOpenMPOpInterface>(*targetOp);
-  llvm::ArrayRef<mlir::BlockArgument> mapArgs = argIface.getMapBlockArgs();
-  auto it = llvm::find(mapArgs, blockArg);
-  if (it == mapArgs.end())
-    return false;
-  // The map entry block arguments correspond one-to-one, in order, to the
-  // target's `map_entries` operands, and the omp.target verifier requires each
-  // of those operands to be defined by an omp.map.info op. The cast therefore
-  // cannot fail on valid IR.
-  auto mapInfo = mlir::cast<mlir::omp::MapInfoOp>(
-      targetOp.getMapVars()[std::distance(mapArgs.begin(), it)]
-          .getDefiningOp());
-  if (mapInfo.getMapCaptureType() != mlir::omp::VariableCaptureKind::ByCopy)
-    return false;
-
-  return llvm::all_of(blockArg.getUsers(), [](mlir::Operation *user) {
+  return llvm::all_of(load.getMemref().getUsers(), [](mlir::Operation *user) {
     return mlir::isa<fir::LoadOp>(user);
   });
 }
@@ -939,9 +1043,6 @@ getLoopVariableStorageOps(fir::DoConcurrentOp loop) {
 /// declaration are by-copy snapshots of the host's values, so they are equal
 /// at the launch.
 ///
-/// The map's `var_ptr` is looked up instead of, e.g., matching the
-/// declarations' `uniq_name`s, so that no names are compared.
-///
 /// Not handled: a `var_ptr` that is not a declaration. For an assumed-shape
 /// dummy `a(:)`, lowering maps a temporary holding the descriptor, filled by
 /// two stores (a placeholder, then the real descriptor if the dummy is
@@ -949,19 +1050,10 @@ getLoopVariableStorageOps(fir::DoConcurrentOp loop) {
 /// assumed-shape dummy can be computed on the host too.
 static hlfir::DeclareOp findHostDeclaration(hlfir::DeclareOp targetDecl,
                                             mlir::omp::TargetOp targetOp) {
-  auto blockArg = mlir::dyn_cast<mlir::BlockArgument>(targetDecl.getMemref());
-  if (!blockArg || blockArg.getOwner() != &targetOp.getRegion().front())
+  mlir::omp::MapInfoOp mapInfo =
+      getMapInfoOfBlockArg(targetDecl.getMemref(), targetOp);
+  if (!mapInfo)
     return {};
-  auto argIface = mlir::cast<mlir::omp::BlockArgOpenMPOpInterface>(*targetOp);
-  llvm::ArrayRef<mlir::BlockArgument> mapArgs = argIface.getMapBlockArgs();
-  auto it = llvm::find(mapArgs, blockArg);
-  if (it == mapArgs.end())
-    return {};
-  // As in isByCopySnapshotLoad, the omp.target verifier guarantees that each
-  // map operand is defined by an omp.map.info op.
-  auto mapInfo = mlir::cast<mlir::omp::MapInfoOp>(
-      targetOp.getMapVars()[std::distance(mapArgs.begin(), it)]
-          .getDefiningOp());
 
   auto varPtr = mlir::dyn_cast<mlir::OpResult>(mapInfo.getVarPtr());
   if (!varPtr || varPtr.getResultNumber() != 1)
@@ -1021,8 +1113,6 @@ collectHostEvaluableBoundComputations(fir::DoConcurrentOp loop,
                                       mlir::omp::TargetOp targetOp) {
   auto loopOp = mlir::cast<fir::DoConcurrentLoopOp>(
       loop.getRegion().back().getTerminator());
-  auto argIface = mlir::cast<mlir::omp::BlockArgOpenMPOpInterface>(*targetOp);
-  llvm::ArrayRef<mlir::BlockArgument> mapArgs = argIface.getMapBlockArgs();
 
   HostEvaluableBounds result;
   llvm::SetVector<mlir::Operation *> ops;
@@ -1037,9 +1127,8 @@ collectHostEvaluableBoundComputations(fir::DoConcurrentOp loop,
 
     // An entry block argument of the target: only map block arguments have a
     // host counterpart (the map's `var_ptr`).
-    if (auto blockArg = mlir::dyn_cast<mlir::BlockArgument>(value)) {
-      if (blockArg.getOwner()->getParentOp() == targetOp.getOperation() &&
-          llvm::is_contained(mapArgs, blockArg))
+    if (mlir::isa<mlir::BlockArgument>(value)) {
+      if (getMapInfoOfBlockArg(value, targetOp))
         continue;
       return std::nullopt;
     }
