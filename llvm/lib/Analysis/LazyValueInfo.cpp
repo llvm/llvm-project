@@ -1629,8 +1629,8 @@ static ValueLatticeElement constantFoldUser(User *Usr, Value *Op,
   if (auto *CI = dyn_cast<CastInst>(Usr)) {
     assert(CI->getOperand(0) == Op && "Operand 0 isn't Op");
     if (auto *C = dyn_cast_or_null<ConstantInt>(
-            simplifyCastInst(CI->getOpcode(), OpConst,
-                             CI->getDestTy(), DL))) {
+            simplifyCastInst(CI->getOpcode(), OpConst, CI->getDestTy(),
+                             /*IsNonNeg=*/false, DL))) {
       return ValueLatticeElement::getRange(ConstantRange(C->getValue()));
     }
   } else if (auto *BO = dyn_cast<BinaryOperator>(Usr)) {

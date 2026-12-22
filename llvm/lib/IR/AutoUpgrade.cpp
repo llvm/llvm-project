@@ -6815,21 +6815,35 @@ MDNode *llvm::UpgradeTBAANode(MDNode &MD) {
 
 MDNode *llvm::UpgradeTBAAStructNode(MDNode &MD) {
   // !tbaa.struct is a list of (offset, size, tag) triples. Upgrade any
-  // old-style scalar field tag to struct-path form via UpgradeTBAANode.
+  // old-style scalar field tag to struct-path form via UpgradeTBAANode, and
+  // drop nodes with decreasing field offsets (as older Clang emitted for
+  // unions).
   unsigned NumOperands = MD.getNumOperands();
   if (NumOperands == 0 || NumOperands % 3 != 0)
     return &MD; // Malformed; leave it for the verifier to reject.
 
+  std::optional<APInt> PrevOffset;
   SmallVector<Metadata *, 12> Elts(MD.op_begin(), MD.op_end());
   bool Changed = false;
-  for (unsigned I = 2; I < NumOperands; I += 3) {
-    auto *Tag = dyn_cast_or_null<MDNode>(Elts[I]);
+  for (unsigned I = 0; I < NumOperands; I += 3) {
+    if (auto *OffsetCI = mdconst::dyn_extract_or_null<ConstantInt>(Elts[I])) {
+      const APInt &Offset = OffsetCI->getValue();
+      if (PrevOffset) {
+        unsigned Width =
+            std::max(PrevOffset->getBitWidth(), Offset.getBitWidth());
+        if (PrevOffset->zext(Width).ugt(Offset.zext(Width)))
+          return nullptr;
+      }
+      PrevOffset = Offset;
+    }
+
+    auto *Tag = dyn_cast_or_null<MDNode>(Elts[I + 2]);
     if (!Tag)
       continue;
     MDNode *Upgraded = UpgradeTBAANode(*Tag);
     if (Upgraded == Tag)
       continue;
-    Elts[I] = Upgraded;
+    Elts[I + 2] = Upgraded;
     Changed = true;
   }
   return Changed ? MDNode::get(MD.getContext(), Elts) : &MD;
