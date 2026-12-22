@@ -82,6 +82,7 @@ public:
   bool VisitExpr(const Expr *Node);
   bool VisitDeclRefExpr(const DeclRefExpr *DRE);
   bool VisitCXXThisExpr(const CXXThisExpr *ThisE);
+  bool VisitTemplateParameters(ArrayRef<NamedDecl *> Parameters);
   bool VisitLambdaExpr(const LambdaExpr *Lambda);
   bool VisitPseudoObjectExpr(const PseudoObjectExpr *POE);
   bool VisitCoawaitExpr(const CoawaitExpr *E);
@@ -165,13 +166,33 @@ bool CheckDefaultArgumentVisitor::VisitPseudoObjectExpr(
   return Invalid;
 }
 
+bool CheckDefaultArgumentVisitor::VisitTemplateParameters(
+    ArrayRef<NamedDecl *> Parameters) {
+  bool Invalid = false;
+  for (NamedDecl *P : Parameters) {
+    if (const auto *NTTP = dyn_cast<NonTypeTemplateParmDecl>(P)) {
+      if (NTTP->hasDefaultArgument()) {
+        const TemplateArgument &Arg = NTTP->getDefaultArgument().getArgument();
+        if (Arg.getKind() == TemplateArgument::Expression)
+          Invalid |= Visit(Arg.getAsExpr());
+      }
+    } else if (const auto *TTP = dyn_cast<TemplateTemplateParmDecl>(P)) {
+      Invalid |=
+          VisitTemplateParameters(TTP->getTemplateParameters()->asArray());
+    }
+  }
+  return Invalid;
+}
+
 bool CheckDefaultArgumentVisitor::VisitLambdaExpr(const LambdaExpr *Lambda) {
+  bool Invalid =
+      VisitTemplateParameters(Lambda->getExplicitTemplateParameters());
+
   // [expr.prim.lambda.capture]p9
   // a lambda-expression appearing in a default argument cannot implicitly or
   // explicitly capture any local entity. Such a lambda-expression can still
   // have an init-capture if any full-expression in its initializer satisfies
   // the constraints of an expression appearing in a default argument.
-  bool Invalid = false;
   for (const LambdaCapture &LC : Lambda->captures()) {
     if (!Lambda->isInitCapture(&LC))
       return S.Diag(LC.getLocation(), diag::err_lambda_capture_default_arg);
@@ -703,8 +724,7 @@ bool Sema::MergeCXXFunctionDecl(FunctionDecl *New, FunctionDecl *Old,
         << static_cast<int>(Old->getConstexprKind());
     Diag(Old->getLocation(), diag::note_previous_declaration);
     Invalid = true;
-  } else if (!Old->getMostRecentDecl()->isInlined() && New->isInlined() &&
-             Old->isDefined(Def) &&
+  } else if (New->isInlined() && Old->isDefined(Def) && !Def->isInlined() &&
              // If a friend function is inlined but does not have 'inline'
              // specifier, it is a definition. Do not report attribute conflict
              // in this case, redefinition will be diagnosed later.
@@ -12182,6 +12202,10 @@ void Sema::CheckConversionDeclarator(Declarator &D, QualType &R,
   if (D.isInvalidType())
     R = Context.getFunctionType(ConvType, {}, Proto->getExtProtoInfo());
 
+  if (!D.isInvalidType() && getLangOpts().HLSL &&
+      getLangOpts().getHLSLVersion() < LangOptions::HLSL_202x)
+    Diag(D.getIdentifierLoc(), diag::ext_hlsl_user_defined_conversion);
+
   // C++0x explicit conversion operators.
   if (DS.hasExplicitSpecifier())
     DiagCompat(DS.getExplicitSpecLoc(),
@@ -17598,6 +17622,11 @@ bool Sema::CheckOverloadedOperatorDeclaration(FunctionDecl *FnDecl) {
                << FnDecl;
     }
   } else {
+    if (getLangOpts().HLSL &&
+        getLangOpts().getHLSLVersion() < LangOptions::HLSL_202x &&
+        !inTemplateInstantiation())
+      Diag(FnDecl->getLocation(), diag::ext_hlsl_non_member_operator);
+
     bool ClassOrEnumParam = false;
     for (auto *Param : FnDecl->parameters()) {
       QualType ParamType = Param->getType().getNonReferenceType();
@@ -18682,10 +18711,7 @@ Decl *Sema::BuildStaticAssertDeclaration(SourceLocation StaticAssertLoc,
                      !Str.empty();
         Msg << Str;
       }
-      Expr *InnerCond = nullptr;
-      std::string InnerCondDescription;
-      std::tie(InnerCond, InnerCondDescription) =
-        findFailedBooleanCondition(Converted.get());
+      Expr *InnerCond = findFailedBooleanCondition(Converted.get());
       if (const auto *ConceptIDExpr =
               dyn_cast_or_null<ConceptSpecializationExpr>(InnerCond)) {
         const ASTConstraintSatisfaction &Satisfaction =
@@ -18701,7 +18727,7 @@ Decl *Sema::BuildStaticAssertDeclaration(SourceLocation StaticAssertLoc,
                  !isa<IntegerLiteral>(InnerCond)) {
         Diag(InnerCond->getBeginLoc(),
              diag::err_static_assert_requirement_failed)
-            << InnerCondDescription << !HasMessage << Msg.str()
+            << InnerCond << !HasMessage << Msg.str()
             << InnerCond->getSourceRange();
         DiagnoseStaticAssertDetails(InnerCond);
       } else {
@@ -20026,7 +20052,7 @@ void Sema::LoadExternalVTableUses() {
 }
 
 void Sema::MarkVTableUsed(SourceLocation Loc, CXXRecordDecl *Class,
-                          bool DefinitionRequired) {
+                          bool DefinitionRequired, bool ForOpenMPOffload) {
   // Ignore any vtable uses in unevaluated operands or for classes that do
   // not have a vtable.
   if (!Class->isDynamicClass() || Class->isDependentContext() ||
@@ -20035,7 +20061,7 @@ void Sema::MarkVTableUsed(SourceLocation Loc, CXXRecordDecl *Class,
   // Do not mark as used if compiling for the device outside of the target
   // region.
   if (TUKind != TU_Prefix && LangOpts.OpenMP && LangOpts.OpenMPIsTargetDevice &&
-      !OpenMP().isInOpenMPDeclareTargetContext() &&
+      !ForOpenMPOffload && !OpenMP().isInOpenMPDeclareTargetContext() &&
       !OpenMP().isInOpenMPTargetExecutionDirective()) {
     if (!DefinitionRequired)
       MarkVirtualMembersReferenced(Loc, Class);
@@ -20064,7 +20090,7 @@ void Sema::MarkVTableUsed(SourceLocation Loc, CXXRecordDecl *Class,
     // destructor definition as in the Itanium ABI.
     if (Context.getTargetInfo().getCXXABI().isMicrosoft()) {
       CXXDestructorDecl *DD = Class->getDestructor();
-      if (DD && DD->isVirtual() && !DD->isDeleted()) {
+      if (DD && DD->isVirtual() && !DD->isDeleted() && !DD->isPureVirtual()) {
         if (Class->hasUserDeclaredDestructor() && !DD->isDefined()) {
           // If this is an out-of-line declaration, marking it referenced will
           // not do anything. Manually call CheckDestructor to look up operator

@@ -179,11 +179,6 @@ auto expectedErrorAssignment() {
                              hasArgument(1, hasUnexpectedType()));
 }
 
-auto stdForwardCall() {
-  return callExpr(callee(functionDecl(hasName("std::forward"))),
-                  argumentCountIs(1), hasArgument(0, hasExpectedType()));
-}
-
 auto isCallReturningExpected() { return callExpr(hasExpectedType()); }
 
 /// Ensures that `E` is mapped to a `BoolValue` and returns its formula.
@@ -376,12 +371,6 @@ void transferErrorAssignment(const CXXOperatorCallExpr *E,
   assignExpected(*E, State.Env.getBoolLiteralValue(false), State.Env);
 }
 
-void transferStdForwardCall(const CallExpr *E, const MatchFinder::MatchResult &,
-                            LatticeTransferState &State) {
-  if (StorageLocation *Loc = State.Env.getStorageLocation(*E->getArg(0)))
-    State.Env.setStorageLocation(*E, *Loc);
-}
-
 void transferCallReturningExpected(const CallExpr *E,
                                    const MatchFinder::MatchResult &,
                                    LatticeTransferState &State) {
@@ -442,8 +431,6 @@ auto buildTransferMatchSwitch() {
       // expected::operator= (value)
       .CaseOfCFGStmt<CXXOperatorCallExpr>(expectedAssignment(),
                                           transferValueAssignment)
-      // std::forward
-      .CaseOfCFGStmt<CallExpr>(stdForwardCall(), transferStdForwardCall)
       // other cases of returning expected
       .CaseOfCFGStmt<CallExpr>(isCallReturningExpected(),
                                transferCallReturningExpected)
@@ -475,43 +462,52 @@ diagnoseAccess(SourceLocation AccessLoc, UncheckedExpectedAccessKind Kind,
   return {{AccessLoc, Kind, getExpectedTypeName(ExpectedClass)}};
 }
 
-auto buildDiagnoseMatchSwitch() {
-  return CFGMatchSwitchBuilder<
-             const Environment,
-             llvm::SmallVector<UncheckedExpectedAccessDiagnostic>>()
-      // expected::value
-      .CaseOfCFGStmt<CXXMemberCallExpr>(
-          expectedMemberCall(hasName("value")),
-          [](const CXXMemberCallExpr *E, const MatchFinder::MatchResult &,
-             const Environment &Env) {
-            return diagnoseAccess(E->getExprLoc(),
-                                  UncheckedExpectedAccessKind::Value,
-                                  *E->getMethodDecl()->getParent(),
-                                  getImplicitObjectLocation(*E, Env), Env);
-          })
-      // expected::operator*, expected::operator->
-      .CaseOfCFGStmt<CXXOperatorCallExpr>(
-          expectedOperatorCall({"*", "->"}),
-          [](const CXXOperatorCallExpr *E, const MatchFinder::MatchResult &,
-             const Environment &Env) {
-            // `getExprLoc` of `operator->` is the start of the object
-            // expression, so point at the operator token instead.
-            return diagnoseAccess(
-                E->getOperatorLoc(), UncheckedExpectedAccessKind::Value,
-                *cast<CXXMethodDecl>(E->getCalleeDecl())->getParent(),
-                Env.get<RecordStorageLocation>(*E->getArg(0)), Env);
-          })
-      // expected::error
-      .CaseOfCFGStmt<CXXMemberCallExpr>(
-          expectedMemberCall(hasName("error")),
-          [](const CXXMemberCallExpr *E, const MatchFinder::MatchResult &,
-             const Environment &Env) {
-            return diagnoseAccess(E->getExprLoc(),
-                                  UncheckedExpectedAccessKind::Error,
-                                  *E->getMethodDecl()->getParent(),
-                                  getImplicitObjectLocation(*E, Env), Env);
-          })
-      .Build();
+auto buildDiagnoseMatchSwitch(
+    const UncheckedExpectedAccessModelOptions &Options) {
+  auto DiagBuilder =
+      CFGMatchSwitchBuilder<
+          const Environment,
+          llvm::SmallVector<UncheckedExpectedAccessDiagnostic>>()
+          // expected::operator*, expected::operator->
+          .CaseOfCFGStmt<CXXOperatorCallExpr>(
+              expectedOperatorCall({"*", "->"}),
+              [](const CXXOperatorCallExpr *E, const MatchFinder::MatchResult &,
+                 const Environment &Env) {
+                // `getExprLoc` of `operator->` is the start of the object
+                // expression, so point at the operator token instead.
+                return diagnoseAccess(
+                    E->getOperatorLoc(), UncheckedExpectedAccessKind::Value,
+                    *cast<CXXMethodDecl>(E->getCalleeDecl())->getParent(),
+                    Env.get<RecordStorageLocation>(*E->getArg(0)), Env);
+              })
+          // expected::error
+          .CaseOfCFGStmt<CXXMemberCallExpr>(
+              expectedMemberCall(hasName("error")),
+              [](const CXXMemberCallExpr *E, const MatchFinder::MatchResult &,
+                 const Environment &Env) {
+                return diagnoseAccess(E->getExprLoc(),
+                                      UncheckedExpectedAccessKind::Error,
+                                      *E->getMethodDecl()->getParent(),
+                                      getImplicitObjectLocation(*E, Env), Env);
+              });
+
+  auto Builder =
+      Options.IgnoreValueCalls
+          ? std::move(DiagBuilder)
+          : std::move(DiagBuilder)
+                // expected::value
+                .CaseOfCFGStmt<CXXMemberCallExpr>(
+                    expectedMemberCall(hasName("value")),
+                    [](const CXXMemberCallExpr *E,
+                       const MatchFinder::MatchResult &,
+                       const Environment &Env) {
+                      return diagnoseAccess(
+                          E->getExprLoc(), UncheckedExpectedAccessKind::Value,
+                          *E->getMethodDecl()->getParent(),
+                          getImplicitObjectLocation(*E, Env), Env);
+                    });
+
+  return std::move(Builder).Build();
 }
 
 } // namespace
@@ -539,8 +535,9 @@ void UncheckedExpectedAccessModel::transfer(const CFGElement &Elt,
   TransferMatchSwitch(Elt, getASTContext(), State);
 }
 
-UncheckedExpectedAccessDiagnoser::UncheckedExpectedAccessDiagnoser()
-    : DiagnoseMatchSwitch(buildDiagnoseMatchSwitch()) {}
+UncheckedExpectedAccessDiagnoser::UncheckedExpectedAccessDiagnoser(
+    UncheckedExpectedAccessModelOptions Options)
+    : DiagnoseMatchSwitch(buildDiagnoseMatchSwitch(Options)) {}
 
 } // namespace dataflow
 } // namespace clang

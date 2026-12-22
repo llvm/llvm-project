@@ -2307,6 +2307,27 @@ static void AddAttributesFromFunctionProtoType(ASTContext &Ctx,
     FuncAttrs.addAttribute("aarch64_out_zt0");
   if (FunctionType::getArmZT0State(SMEBits) == FunctionType::ARM_InOut)
     FuncAttrs.addAttribute("aarch64_inout_zt0");
+
+  unsigned RISCVBits = FPT->getRISCVAttributes();
+  switch (FunctionType::getRISCVXsfmmState(RISCVBits)) {
+  case FunctionType::RISCVNone:
+    break;
+  case FunctionType::RISCVIn:
+    FuncAttrs.addAttribute("riscv_in");
+    break;
+  case FunctionType::RISCVOut:
+    FuncAttrs.addAttribute("riscv_out");
+    break;
+  case FunctionType::RISCVInOut:
+    FuncAttrs.addAttribute("riscv_inout");
+    break;
+  case FunctionType::RISCVPreserves:
+    FuncAttrs.addAttribute("riscv_preserves");
+    break;
+  case FunctionType::RISCVNew:
+    FuncAttrs.addAttribute("riscv_new");
+    break;
+  }
 }
 
 static void AddAttributesFromOMPAssumes(llvm::AttrBuilder &FuncAttrs,
@@ -2486,6 +2507,11 @@ static void getTrivialDefaultFunctionAttributes(
         CodeGenOpts.PreferVectorWidth != "none")
       FuncAttrs.addAttribute("prefer-vector-width",
                              CodeGenOpts.PreferVectorWidth);
+
+    if (CodeGenOpts.LoopAlignment) {
+      FuncAttrs.addAttribute("align-loops",
+                             llvm::utostr(CodeGenOpts.LoopAlignment));
+    }
 
     if (CodeGenOpts.StackRealignment)
       FuncAttrs.addAttribute("stackrealign");
@@ -6531,7 +6557,7 @@ RValue CodeGenFunction::EmitCall(const CGFunctionInfo &CallInfo,
   }
   if (callOrInvoke) {
     *callOrInvoke = CI;
-    if (CGM.getCodeGenOpts().CallGraphSection) {
+    if (CGM.getCodeGenOpts().CallGraphSection && CI->isIndirectCall()) {
       QualType CST;
       if (TargetDecl && TargetDecl->getFunctionType())
         CST = QualType(TargetDecl->getFunctionType(), 0);
@@ -6682,8 +6708,13 @@ RValue CodeGenFunction::EmitCall(const CGFunctionInfo &CallInfo,
       if (IsMIPS) {
         if (HasMips16)
           CGM.getDiags().Report(Loc, diag::err_mips_impossible_musttail) << 0;
-        else if (const auto *FD = dyn_cast_or_null<FunctionDecl>(TargetDecl))
-          CGM.addUndefinedGlobalForTailCall({FD, Loc});
+        else if (const auto *FD = dyn_cast_or_null<FunctionDecl>(TargetDecl)) {
+          // The N32 and N64 ABIs make $gp callee-saved, so PIC code can only
+          // tail call functions that bind locally. O32 has no such limit.
+          if (CGM.getCodeGenOpts().RelocationModel == llvm::Reloc::PIC_ &&
+              getTarget().getABI() != "o32")
+            CGM.addUndefinedGlobalForTailCall({FD, Loc});
+        }
       }
       Call->setTailCallKind(llvm::CallInst::TCK_MustTail);
     }
@@ -6989,7 +7020,7 @@ CGCallee CGCallee::prepareConcreteCallee(CodeGenFunction &CGF) const {
     const CallExpr *CE = getVirtualCallExpr();
     return CGF.CGM.getCXXABI().getVirtualFunctionPointer(
         CGF, getVirtualMethodDecl(), getThisAddress(), getVirtualFunctionType(),
-        CE ? CE->getBeginLoc() : SourceLocation());
+        CE ? CE->getBeginLoc() : SourceLocation(), CE);
   }
 
   return *this;

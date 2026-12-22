@@ -96,6 +96,7 @@ define amdgpu_kernel void @trap(ptr addrspace(1) nocapture readonly %arg0) {
 ; HSA-TRAP-GFX1100-O0-NEXT:    s_mov_b32 m0, s0
 ; HSA-TRAP-GFX1100-O0-NEXT:    s_sendmsg sendmsg(MSG_INTERRUPT)
 ; HSA-TRAP-GFX1100-O0-NEXT:    s_mov_b32 m0, ttmp2
+; HSA-TRAP-GFX1100-O0-NEXT:    s_branch .LBB0_1
 ; HSA-TRAP-GFX1100-O0-NEXT:  .LBB0_1: ; =>This Inner Loop Header: Depth=1
 ; HSA-TRAP-GFX1100-O0-NEXT:    s_sethalt 5
 ; HSA-TRAP-GFX1100-O0-NEXT:    s_branch .LBB0_1
@@ -252,7 +253,8 @@ define amdgpu_kernel void @non_entry_trap(ptr addrspace(1) nocapture readonly %a
 ; HSA-TRAP-GFX1100-O0-NEXT:    v_cmp_eq_u32_e64 s0, v0, s0
 ; HSA-TRAP-GFX1100-O0-NEXT:    s_and_b32 vcc_lo, exec_lo, s0
 ; HSA-TRAP-GFX1100-O0-NEXT:    s_cbranch_vccnz .LBB1_2
-; HSA-TRAP-GFX1100-O0-NEXT:  ; %bb.1: ; %trap
+; HSA-TRAP-GFX1100-O0-NEXT:    s_branch .LBB1_1
+; HSA-TRAP-GFX1100-O0-NEXT:  .LBB1_1: ; %trap
 ; HSA-TRAP-GFX1100-O0-NEXT:    s_trap 2
 ; HSA-TRAP-GFX1100-O0-NEXT:    s_sendmsg_rtn_b32 s0, sendmsg(MSG_RTN_GET_DOORBELL)
 ; HSA-TRAP-GFX1100-O0-NEXT:    s_mov_b32 ttmp2, m0
@@ -453,6 +455,7 @@ define amdgpu_kernel void @trap_with_use_after(ptr addrspace(1) %arg0, ptr addrs
 ; HSA-TRAP-GFX1100-O0-NEXT:    s_mov_b32 m0, s0
 ; HSA-TRAP-GFX1100-O0-NEXT:    s_sendmsg sendmsg(MSG_INTERRUPT)
 ; HSA-TRAP-GFX1100-O0-NEXT:    s_mov_b32 m0, ttmp2
+; HSA-TRAP-GFX1100-O0-NEXT:    s_branch .LBB2_3
 ; HSA-TRAP-GFX1100-O0-NEXT:  .LBB2_3: ; =>This Inner Loop Header: Depth=1
 ; HSA-TRAP-GFX1100-O0-NEXT:    s_sethalt 5
 ; HSA-TRAP-GFX1100-O0-NEXT:    s_branch .LBB2_3
@@ -617,7 +620,8 @@ define amdgpu_kernel void @trap_with_constant_after(i1 %continue, ptr addrspace(
 ; HSA-TRAP-GFX1100-O0-NEXT:    scratch_store_b32 off, v2, off ; 4-byte Folded Spill
 ; HSA-TRAP-GFX1100-O0-NEXT:    s_mov_b32 exec_lo, s3
 ; HSA-TRAP-GFX1100-O0-NEXT:    s_cbranch_scc1 .LBB3_3
-; HSA-TRAP-GFX1100-O0-NEXT:  ; %bb.1: ; %trap
+; HSA-TRAP-GFX1100-O0-NEXT:    s_branch .LBB3_1
+; HSA-TRAP-GFX1100-O0-NEXT:  .LBB3_1: ; %trap
 ; HSA-TRAP-GFX1100-O0-NEXT:    s_cbranch_execnz .LBB3_4
 ; HSA-TRAP-GFX1100-O0-NEXT:  ; %bb.2: ; %trap
 ; HSA-TRAP-GFX1100-O0-NEXT:    s_or_saveexec_b32 s3, -1
@@ -642,6 +646,7 @@ define amdgpu_kernel void @trap_with_constant_after(i1 %continue, ptr addrspace(
 ; HSA-TRAP-GFX1100-O0-NEXT:    s_mov_b32 m0, s0
 ; HSA-TRAP-GFX1100-O0-NEXT:    s_sendmsg sendmsg(MSG_INTERRUPT)
 ; HSA-TRAP-GFX1100-O0-NEXT:    s_mov_b32 m0, ttmp2
+; HSA-TRAP-GFX1100-O0-NEXT:    s_branch .LBB3_5
 ; HSA-TRAP-GFX1100-O0-NEXT:  .LBB3_5: ; =>This Inner Loop Header: Depth=1
 ; HSA-TRAP-GFX1100-O0-NEXT:    s_sethalt 5
 ; HSA-TRAP-GFX1100-O0-NEXT:    s_branch .LBB3_5
