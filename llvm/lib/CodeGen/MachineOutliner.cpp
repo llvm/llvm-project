@@ -561,7 +561,6 @@ struct MachineOutlinerImpl {
                               const StringMap<unsigned> &FunctionToInstrCount);
 };
 
-/// Legacy pass manager wrapper around MachineOutlinerImpl.
 struct MachineOutlinerLegacy : public ModulePass {
   static char ID;
 
@@ -1899,7 +1898,6 @@ PreservedAnalyses MachineOutlinerPass::run(Module &M,
     return PreservedAnalyses::all();
 
   PreservedAnalyses PA;
-  PA.preserve<MachineModuleAnalysis>();
   PA.preserve<FunctionAnalysisManagerModuleProxy>();
   return PA;
 }
