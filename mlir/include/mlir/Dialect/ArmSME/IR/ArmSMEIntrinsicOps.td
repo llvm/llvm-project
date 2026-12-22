@@ -139,7 +139,9 @@ def LLVM_aarch64_set_fpmr
                       /*list<int> overloadedOperands=*/[],
                       /*list<Trait> traits=*/[],
                       /*int numResults=*/0>,
-      Arguments<(ins I64:$value)>;
+      Arguments<(ins I64:$value)> {
+  let partition = ArmSME_IntrinsicPartition;
+}
 
 class ArmSME_IntrLoadStoreOp<string mnemonic>
     : ArmSME_IntrOp<mnemonic,
