@@ -14,17 +14,15 @@
 // UNSUPPORTED: ios
 
 #include <dispatch/dispatch.h>
-#include <stdio.h>
-#include <unistd.h>
 #include <xpc/xpc.h>
 
+#include "../test.h"
+
 static long global;
-static int ran;
 
 static void check_ordering(
     const char *name, dispatch_queue_t handler_q, dispatch_queue_t sync_q,
     void (*sync_fn)(dispatch_queue_t, DISPATCH_NOESCAPE dispatch_block_t)) {
-  __atomic_store_n(&ran, 0, __ATOMIC_RELAXED);
   xpc_connection_t listener = xpc_connection_create(NULL, handler_q);
   xpc_connection_set_event_handler(listener, ^(xpc_object_t peer) {
     if (xpc_get_type(peer) != XPC_TYPE_CONNECTION)
@@ -32,7 +30,7 @@ static void check_ordering(
     xpc_connection_set_event_handler(peer, ^(xpc_object_t msg) {
       if (xpc_get_type(msg) == XPC_TYPE_DICTIONARY) {
         global += 5;
-        __atomic_store_n(&ran, 1, __ATOMIC_RELAXED);
+        barrier_wait(&barrier);
       }
     });
     // Set after the handler, so TSan must look up the queue at run time.
@@ -56,9 +54,9 @@ static void check_ordering(
   xpc_connection_send_message(client, msg);
   xpc_release(msg);
 
-  // ran is relaxed, so only the queue orders the handler before the read.
-  while (!__atomic_load_n(&ran, __ATOMIC_RELAXED))
-    usleep(1000);
+  // barrier_wait is invisible to TSan.
+  // Only the queue can order the handler before the read.
+  barrier_wait(&barrier);
   __block long seen;
   sync_fn(sync_q, ^{
     seen = global;
@@ -72,6 +70,7 @@ static void check_ordering(
 }
 
 int main() {
+  barrier_init(&barrier, 2);
   dispatch_queue_t serial =
       dispatch_queue_create("xpc.test.serial", DISPATCH_QUEUE_SERIAL);
   dispatch_queue_t workloop = dispatch_workloop_create("xpc.test.workloop");

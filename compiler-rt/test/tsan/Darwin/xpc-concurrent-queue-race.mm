@@ -1,17 +1,22 @@
+// Check that TSan still reports a race between an XPC event handler and
+// another block on the same concurrent queue.
+// - XPC orders one connection's event handlers with each other.
+// - It does not order them with other blocks on that queue.
+
 // RUN: %clangxx_tsan %s -o %t
 // RUN: %deflake %run %t 2>&1 | FileCheck %s
 
 // UNSUPPORTED: ios
 
 #include <dispatch/dispatch.h>
-#include <stdio.h>
-#include <unistd.h>
 #include <xpc/xpc.h>
 
+#include "../test.h"
+
 long global;
-int ran;
 
 int main() {
+  barrier_init(&barrier, 2);
   dispatch_queue_t concurrent =
       dispatch_queue_create("xpc.race.concurrent", DISPATCH_QUEUE_CONCURRENT);
 
@@ -21,10 +26,13 @@ int main() {
       return;
     xpc_connection_set_target_queue(peer, concurrent);
     xpc_connection_set_event_handler(peer, ^(xpc_object_t msg) {
-      if (xpc_get_type(msg) == XPC_TYPE_DICTIONARY) {
-        global = 1;
-        __atomic_store_n(&ran, 1, __ATOMIC_RELAXED);
+      if (xpc_get_type(msg) != XPC_TYPE_DICTIONARY)
+        return;
+      if (xpc_dictionary_get_bool(msg, "done")) {
+        barrier_wait(&barrier);
+        return;
       }
+      global = 1;
     });
     xpc_connection_activate(peer);
   });
@@ -38,15 +46,17 @@ int main() {
   });
   xpc_connection_activate(client);
 
-  xpc_object_t msg = xpc_dictionary_create(NULL, NULL, 0);
-  xpc_connection_send_message(client, msg);
-  xpc_release(msg);
+  xpc_object_t write_msg = xpc_dictionary_create(NULL, NULL, 0);
+  xpc_connection_send_message(client, write_msg);
+  xpc_release(write_msg);
+  xpc_object_t done_msg = xpc_dictionary_create(NULL, NULL, 0);
+  xpc_dictionary_set_bool(done_msg, "done", true);
+  xpc_connection_send_message(client, done_msg);
+  xpc_release(done_msg);
 
-  while (!__atomic_load_n(&ran, __ATOMIC_RELAXED))
-    usleep(1000);
-  // Let the handler finish before the read below.
-  // If TSan wrongly ordered the two, the race would go unreported.
-  usleep(20000);
+  // XPC delivers the messages in order, one handler at a time.
+  // So past the barrier, the handler that wrote global has returned.
+  barrier_wait(&barrier);
 
   __block long seen;
   dispatch_sync(concurrent, ^{
