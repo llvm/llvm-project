@@ -7765,12 +7765,12 @@ Value *llvm::simplifyIntrinsic(Intrinsic::ID IID, Type *ReturnType,
     Value *Idx = Args[2];
 
     // (insert_vector Y, (extract_vector X, 0), 0) -> X
-    // where: Y is X, or Y is undef
+    // where: Y is X, or Y is poison (if Y is undef, X may be more poisonous)
     unsigned IdxN = cast<ConstantInt>(Idx)->getZExtValue();
     Value *X = nullptr;
     if (match(SubVec,
               m_Intrinsic<Intrinsic::vector_extract>(m_Value(X), m_Zero())) &&
-        (Q.isUndefValue(Vec) || Vec == X) && IdxN == 0 &&
+        (isa<PoisonValue>(Vec) || Vec == X) && IdxN == 0 &&
         X->getType() == ReturnType)
       return X;
 
