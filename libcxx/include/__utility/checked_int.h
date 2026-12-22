@@ -22,9 +22,9 @@ _LIBCPP_BEGIN_NAMESPACE_STD
 
 template <class _From, class _To>
 inline const bool __is_lossless_conversion_v =
-    is_signed<_From>::value == is_signed<_To>::value
+    __is_signed_v<_From> == __is_signed_v<_To>
         ? sizeof(_From) <= sizeof(_To)
-        : is_signed<_To>::value && sizeof(_From) < sizeof(_To);
+        : __is_signed_v<_To> && sizeof(_From) < sizeof(_To);
 
 // __checked_int is an integer-like class that tracks whether any operation on it overflowed and always has modular
 // arithmetic. Since it's unclear how this class should handle division or modulo by zero, these operations are not

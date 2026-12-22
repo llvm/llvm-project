@@ -711,15 +711,15 @@ template <class _Iter>
 inline const bool __string_is_trivial_iterator_v = false;
 
 template <class _Tp>
-inline const bool __string_is_trivial_iterator_v<_Tp*> = is_arithmetic<_Tp>::value;
+inline const bool __string_is_trivial_iterator_v<_Tp*> = __is_arithmetic_v<_Tp>;
 
 template <class _Iter>
 inline const bool __string_is_trivial_iterator_v<__wrap_iter<_Iter> > = __string_is_trivial_iterator_v<_Iter>;
 
 template <class _CharT, class _Traits, class _Tp>
 inline const bool __can_be_converted_to_string_view_v =
-    is_convertible<const _Tp&, basic_string_view<_CharT, _Traits> >::value &&
-    !is_convertible<const _Tp&, const _CharT*>::value;
+    __is_convertible_v<const _Tp&, basic_string_view<_CharT, _Traits> > &&
+    !__is_convertible_v<const _Tp&, const _CharT*>;
 
 struct __uninitialized_size_tag {};
 struct __init_with_sentinel_tag {};
@@ -2531,7 +2531,7 @@ struct __default_three_way_comparator<basic_string<_CharT, _Traits, _Alloc>, bas
 
 template <class _Comparator, class _CharT2, class _CharT, class _Traits, class _Alloc>
 inline const bool __is_transparently_comparable_v<_Comparator, basic_string<_CharT, _Traits, _Alloc>, _CharT2*> =
-    is_same<_CharT, __remove_cv_t<_CharT2> >::value &&
+    __is_same_v<_CharT, __remove_cv_t<_CharT2> > &&
     (__desugars_to_v<__less_tag,
                      _Comparator,
                      basic_string<_CharT, _Traits, _Alloc>,

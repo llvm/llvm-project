@@ -13,6 +13,7 @@
 #include <__type_traits/integral_constant.h>
 #include <__type_traits/is_floating_point.h>
 #include <__type_traits/is_integral.h>
+#include <__type_traits/remove_cv.h>
 
 #if !defined(_LIBCPP_HAS_NO_PRAGMA_SYSTEM_HEADER)
 #  pragma GCC system_header
@@ -21,12 +22,14 @@
 _LIBCPP_BEGIN_NAMESPACE_STD
 
 template <class _Tp>
-struct _LIBCPP_NO_SPECIALIZATIONS is_arithmetic
-    : integral_constant<bool, is_integral<_Tp>::value || is_floating_point<_Tp>::value> {};
+inline const bool __is_arithmetic_v = __is_integral_v<_Tp> || __is_floating_point_impl<__remove_cv_t<_Tp> >;
+
+template <class _Tp>
+struct _LIBCPP_NO_SPECIALIZATIONS is_arithmetic : integral_constant<bool, __is_arithmetic_v<_Tp> > {};
 
 #if _LIBCPP_STD_VER >= 17
 template <class _Tp>
-_LIBCPP_NO_SPECIALIZATIONS inline constexpr bool is_arithmetic_v = is_arithmetic<_Tp>::value;
+_LIBCPP_NO_SPECIALIZATIONS inline constexpr bool is_arithmetic_v = __is_arithmetic_v<_Tp>;
 #endif
 
 _LIBCPP_END_NAMESPACE_STD

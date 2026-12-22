@@ -19,6 +19,9 @@
 _LIBCPP_BEGIN_NAMESPACE_STD
 
 template <class _Tp>
+inline const bool __is_pointer_v = __is_pointer(_Tp);
+
+template <class _Tp>
 struct _LIBCPP_NO_SPECIALIZATIONS is_pointer : _BoolConstant<__is_pointer(_Tp)> {};
 
 #  if _LIBCPP_STD_VER >= 17

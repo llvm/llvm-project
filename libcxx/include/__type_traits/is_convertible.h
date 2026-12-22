@@ -18,6 +18,9 @@
 
 _LIBCPP_BEGIN_NAMESPACE_STD
 
+template <class _From, class _To>
+inline const bool __is_convertible_v = __is_convertible(_From, _To);
+
 template <class _T1, class _T2>
 struct _LIBCPP_NO_SPECIALIZATIONS is_convertible : integral_constant<bool, __is_convertible(_T1, _T2)> {};
 

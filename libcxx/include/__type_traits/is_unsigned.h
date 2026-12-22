@@ -22,6 +22,9 @@ _LIBCPP_BEGIN_NAMESPACE_STD
 #if __has_builtin(__is_unsigned)
 
 template <class _Tp>
+inline const bool __is_unsigned_v = __is_unsigned(_Tp);
+
+template <class _Tp>
 struct _LIBCPP_NO_SPECIALIZATIONS is_unsigned : _BoolConstant<__is_unsigned(_Tp)> {};
 
 #  if _LIBCPP_STD_VER >= 17
@@ -31,14 +34,14 @@ _LIBCPP_NO_SPECIALIZATIONS inline constexpr bool is_unsigned_v = __is_unsigned(_
 
 #else // __has_builtin(__is_unsigned)
 
-template <class _Tp, bool = is_integral<_Tp>::value>
+template <class _Tp, bool = __is_integral_v<_Tp> >
 inline constexpr bool __is_unsigned_v = false;
 
 template <class _Tp>
 inline constexpr bool __is_unsigned_v<_Tp, true> = _Tp(0) < _Tp(-1);
 
 template <class _Tp>
-struct is_unsigned : integral_constant<bool, __is_unsigned_v<_Tp>> {};
+struct is_unsigned : integral_constant<bool, __is_unsigned_v<_Tp> > {};
 
 #  if _LIBCPP_STD_VER >= 17
 template <class _Tp>

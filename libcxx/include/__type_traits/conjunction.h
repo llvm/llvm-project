@@ -46,22 +46,21 @@ struct __all : _IsSame<__all_dummy<_Pred...>, __all_dummy<((void)_Pred, true)...
 
 #if _LIBCPP_STD_VER >= 17
 
-template <class...>
-struct _LIBCPP_NO_SPECIALIZATIONS conjunction : true_type {};
+template <bool _FirstIsTrue, class _First, class...>
+inline constexpr bool __conjunction_impl = _First::value;
 
-_LIBCPP_DIAGNOSTIC_PUSH
-#  if __has_warning("-Winvalid-specialization")
-_LIBCPP_CLANG_DIAGNOSTIC_IGNORED("-Winvalid-specialization")
-#  endif
-template <class _Arg>
-struct conjunction<_Arg> : _Arg {};
+template <class _First, class _Last>
+inline constexpr bool __conjunction_impl<true, _First, _Last> = _Last::value;
 
-template <class _Arg, class... _Args>
-struct conjunction<_Arg, _Args...> : conditional_t<!bool(_Arg::value), _Arg, conjunction<_Args...>> {};
-_LIBCPP_DIAGNOSTIC_POP
+template <class _First, class _Second, class _Third, class... _Rest>
+inline constexpr bool __conjunction_impl<true, _First, _Second, _Third, _Rest...> =
+    __conjunction_impl<bool(_Second::value), _Second, _Third, _Rest...>;
+
+template <class... _Args...>
+struct _LIBCPP_NO_SPECIALIZATIONS conjunction : integral_constant<bool, __conjunction_impl<true, true_type, _Args...> {};
 
 template <class... _Args>
-_LIBCPP_NO_SPECIALIZATIONS inline constexpr bool conjunction_v = conjunction<_Args...>::value;
+_LIBCPP_NO_SPECIALIZATIONS inline constexpr bool conjunction_v = __conjunction_impl<true, true_type, _Args...>;
 
 #endif // _LIBCPP_STD_VER >= 17
 

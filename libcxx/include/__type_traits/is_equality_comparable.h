@@ -55,15 +55,15 @@ inline const bool __is_trivially_equality_comparable_impl<_Tp, _Tp>
 #if __has_builtin(__is_trivially_equality_comparable)
     = __is_trivially_equality_comparable(_Tp) && __is_equality_comparable_v<_Tp, _Tp>;
 #else
-    = is_integral<_Tp>::value;
+    = __is_integral_v<_Tp>;
 #endif // __has_builtin(__is_trivially_equality_comparable)
 
 template <class _Tp, class _Up>
 inline const bool __is_trivially_equality_comparable_impl<
     _Tp,
     _Up,
-    __enable_if_t<is_integral<_Tp>::value && is_integral<_Up>::value && !is_same<_Tp, _Up>::value> > =
-    is_signed<_Tp>::value == is_signed<_Up>::value && sizeof(_Tp) == sizeof(_Up);
+    __enable_if_t<__is_integral_v<_Tp> && __is_integral_v<_Up> && !__is_same_v<_Tp, _Up> > > =
+    __is_signed_v<_Tp> == __is_signed_v<_Up> && sizeof(_Tp) == sizeof(_Up);
 
 template <class _Tp>
 inline const bool __is_trivially_equality_comparable_impl<_Tp*, _Tp*> = true;
@@ -72,7 +72,7 @@ inline const bool __is_trivially_equality_comparable_impl<_Tp*, _Tp*> = true;
 template <class _Tp, class _Up>
 inline const bool __is_trivially_equality_comparable_impl<_Tp*, _Up*> =
     __is_equality_comparable_v<_Tp*, _Up*> &&
-    (is_same<__remove_cv_t<_Tp>, __remove_cv_t<_Up> >::value || is_void<_Tp>::value || is_void<_Up>::value);
+    (__is_same_v<__remove_cv_t<_Tp>, __remove_cv_t<_Up> > || __is_void_v<_Tp> || __is_void_v<_Up>);
 
 template <class _Tp, class _Up>
 inline const bool __is_trivially_equality_comparable_v =

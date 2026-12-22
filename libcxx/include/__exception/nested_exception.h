@@ -82,7 +82,7 @@ template <class _Tp>
 
 template <class _From, class _To>
 inline const bool __can_dynamic_cast_v =
-    is_polymorphic<_From>::value && (!is_base_of<_To, _From>::value || is_convertible<const _From*, const _To*>::value);
+    __is_polymorphic_v<_From> && (!__is_base_of_v<_To, _From> || __is_convertible_v<const _From*, const _To*>);
 
 template <class _Ep, __enable_if_t<__can_dynamic_cast_v<_Ep, nested_exception>, int> = 0>
 inline _LIBCPP_HIDE_FROM_ABI void rethrow_if_nested(const _Ep& __e) {

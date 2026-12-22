@@ -20,6 +20,9 @@
 _LIBCPP_BEGIN_NAMESPACE_STD
 
 template <class _Tp, class... _Args>
+inline const bool __is_constructible_v = __is_constructible(_Tp, _Args...);
+
+template <class _Tp, class... _Args>
 struct _LIBCPP_NO_SPECIALIZATIONS is_constructible : integral_constant<bool, __is_constructible(_Tp, _Args...)> {};
 
 #if _LIBCPP_STD_VER >= 17
@@ -28,13 +31,19 @@ _LIBCPP_NO_SPECIALIZATIONS inline constexpr bool is_constructible_v = __is_const
 #endif
 
 template <class _Tp>
+inline const bool __is_copy_constructible_v = __is_constructible(_Tp, __add_lvalue_reference_t<const _Tp>);
+
+template <class _Tp>
 struct _LIBCPP_NO_SPECIALIZATIONS is_copy_constructible
     : integral_constant<bool, __is_constructible(_Tp, __add_lvalue_reference_t<const _Tp>)> {};
 
 #if _LIBCPP_STD_VER >= 17
 template <class _Tp>
-_LIBCPP_NO_SPECIALIZATIONS inline constexpr bool is_copy_constructible_v = is_copy_constructible<_Tp>::value;
+_LIBCPP_NO_SPECIALIZATIONS inline constexpr bool is_copy_constructible_v = __is_copy_constructible_v<_Tp>;
 #endif
+
+template <class _Tp>
+inline const bool __is_move_constructible_v = __is_constructible(_Tp, __add_rvalue_reference_t<_Tp>);
 
 template <class _Tp>
 struct _LIBCPP_NO_SPECIALIZATIONS is_move_constructible
@@ -42,8 +51,11 @@ struct _LIBCPP_NO_SPECIALIZATIONS is_move_constructible
 
 #if _LIBCPP_STD_VER >= 17
 template <class _Tp>
-_LIBCPP_NO_SPECIALIZATIONS inline constexpr bool is_move_constructible_v = is_move_constructible<_Tp>::value;
+_LIBCPP_NO_SPECIALIZATIONS inline constexpr bool is_move_constructible_v = __is_move_constructible_v<_Tp>;
 #endif
+
+template <class _Tp>
+inline const bool __is_default_constructible_v = __is_constructible(_Tp);
 
 template <class _Tp>
 struct _LIBCPP_NO_SPECIALIZATIONS is_default_constructible : integral_constant<bool, __is_constructible(_Tp)> {};

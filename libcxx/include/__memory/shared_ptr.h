@@ -210,7 +210,7 @@ template <class _Yp, class _Tp>
 inline const bool __compatible_with_v = is_convertible_v<_Yp*, _Tp*> || __bounded_convertible_to_unbounded_v<_Yp, _Tp>;
 #else
 template <class _Yp, class _Tp>
-inline const bool __compatible_with_v = is_convertible<_Yp*, _Tp*>::value;
+inline const bool __compatible_with_v = __is_convertible_v<_Yp*, _Tp*>;
 #endif // _LIBCPP_STD_VER >= 17
 
 // Constructors that take raw pointers have a different set of "compatible" constraints
@@ -232,7 +232,7 @@ inline const bool __raw_pointer_compatible_with_v<_Yp, _Up[], enable_if_t<is_con
 
 #else
 template <class _Yp, class _Tp>
-inline const bool __raw_pointer_compatible_with_v = is_convertible<_Yp*, _Tp*>::value;
+inline const bool __raw_pointer_compatible_with_v = __is_convertible_v<_Yp*, _Tp*>;
 #endif // _LIBCPP_STD_VER >= 17
 
 template <class _Ptr, class = void>
@@ -254,12 +254,11 @@ inline const bool __well_formed_deleter_v<_Dp, _Pt, __void_t<decltype(std::declv
 
 template <class _Dp, class _Yp, class _Tp>
 inline const bool __shared_ptr_deleter_ctor_reqs_v =
-    __raw_pointer_compatible_with_v<_Yp, _Tp> && is_move_constructible<_Dp>::value &&
-    __well_formed_deleter_v<_Dp, _Yp*>;
+    __raw_pointer_compatible_with_v<_Yp, _Tp> && __is_move_constructible_v<_Dp> && __well_formed_deleter_v<_Dp, _Yp*>;
 
 template <class _Dp>
 inline const bool __shared_ptr_nullptr_deleter_ctor_reqs_v =
-    is_move_constructible<_Dp>::value && __well_formed_deleter_v<_Dp, nullptr_t>;
+    __is_move_constructible_v<_Dp> && __well_formed_deleter_v<_Dp, nullptr_t>;
 
 #if defined(_LIBCPP_ABI_ENABLE_SHARED_PTR_TRIVIAL_ABI)
 #  define _LIBCPP_SHARED_PTR_TRIVIAL_ABI __attribute__((__trivial_abi__))
