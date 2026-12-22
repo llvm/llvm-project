@@ -1377,7 +1377,7 @@ Type *SPIRVEmitIntrinsicsImpl::deduceElementType(Value *I,
   return IntegerType::getInt8Ty(I->getContext());
 }
 
-static inline Type *getAtomicElemTy(SPIRVGlobalRegistry *GR, Value *V,
+static inline Type *getAtomicElemTy(SPIRVGlobalRegistry *GR, const Value *V,
                                     Value *PointerOperand) {
   Type *PointeeTy = GR->findDeducedElementType(PointerOperand);
   if (PointeeTy && !isUntypedPointerTy(PointeeTy))
