@@ -131,6 +131,17 @@ private:
   ValueListIterator<DSV> values_;
 };
 
+// A named constant that remains in an expression after folding is one whose
+// value could not be computed, and that has already been reported.
+static bool RefersToUnfoldedNamedConstant(const SomeExpr &expr) {
+  for (const Symbol &symbol : evaluate::CollectSymbols(expr)) {
+    if (IsNamedConstant(symbol)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 template <typename DSV>
 bool DataInitializationCompiler<DSV>::Scan(
     const parser::DataStmtObject &object) {
@@ -197,9 +208,11 @@ bool DataInitializationCompiler<DSV>::Scan(const parser::DataImpliedDo &ido) {
       auto foldedStep{evaluate::Fold(context, SomeExpr{*stepExpr})};
       auto step{ToInt64(foldedStep)};
       if (!step) {
-        exprAnalyzer_.Say(name.source,
-            "DATA statement implied DO loop step (%s) cannot be computed as a constant value"_err_en_US,
-            foldedStep.AsFortran());
+        if (!RefersToUnfoldedNamedConstant(foldedStep)) {
+          exprAnalyzer_.Say(name.source,
+              "DATA statement implied DO loop step (%s) cannot be computed as a constant value"_err_en_US,
+              foldedStep.AsFortran());
+        }
         return false;
       }
       stepVal = *step;
@@ -212,17 +225,21 @@ bool DataInitializationCompiler<DSV>::Scan(const parser::DataImpliedDo &ido) {
     auto foldedLower{evaluate::Fold(context, SomeExpr{*lowerExpr})};
     auto lower{ToInt64(foldedLower)};
     if (!lower) {
-      exprAnalyzer_.Say(name.source,
-          "DATA statement implied DO loop lower bound (%s) cannot be computed as a constant value"_err_en_US,
-          foldedLower.AsFortran());
+      if (!RefersToUnfoldedNamedConstant(foldedLower)) {
+        exprAnalyzer_.Say(name.source,
+            "DATA statement implied DO loop lower bound (%s) cannot be computed as a constant value"_err_en_US,
+            foldedLower.AsFortran());
+      }
       return false;
     }
     auto foldedUpper{evaluate::Fold(context, SomeExpr{*upperExpr})};
     auto upper{ToInt64(foldedUpper)};
     if (!upper) {
-      exprAnalyzer_.Say(name.source,
-          "DATA statement implied DO loop upper bound (%s) cannot be computed as a constant value"_err_en_US,
-          foldedUpper.AsFortran());
+      if (!RefersToUnfoldedNamedConstant(foldedUpper)) {
+        exprAnalyzer_.Say(name.source,
+            "DATA statement implied DO loop upper bound (%s) cannot be computed as a constant value"_err_en_US,
+            foldedUpper.AsFortran());
+      }
       return false;
     }
     int kind{evaluate::ResultKind<evaluate::ImpliedDoIndex>};
@@ -299,9 +316,11 @@ bool DataInitializationCompiler<DSV>::InitDesignator(
     }
   }
   if (folder.isNonConstant()) {
-    exprAnalyzer_.context().Say(
-        "DATA statement designator '%s' cannot be computed as a constant value"_err_en_US,
-        designator.AsFortran());
+    if (!RefersToUnfoldedNamedConstant(designator)) {
+      exprAnalyzer_.context().Say(
+          "DATA statement designator '%s' cannot be computed as a constant value"_err_en_US,
+          designator.AsFortran());
+    }
     return false;
   }
   return folder.isEmpty();

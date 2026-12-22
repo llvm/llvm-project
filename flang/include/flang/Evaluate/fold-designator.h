@@ -71,8 +71,8 @@ public:
 
   bool isEmpty() const { return isEmpty_; }
   bool isOutOfRange() const { return isOutOfRange_; }
-  // True when a subscript, section triplet, or substring bound could not be
-  // folded to a constant value.
+  // True when a subscript or section triplet could not be folded to a
+  // constant value.
   bool isNonConstant() const { return isNonConstant_; }
 
   template <typename T>

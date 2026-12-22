@@ -34,3 +34,11 @@ subroutine s6
   !ERROR: DATA statement designator 'a(__builtin_int(nint(cosd(9.e1_4)),kind=8))' cannot be computed as a constant value
   data (a(i+nint(cosd(90.0))), i = 0, 4) / 5*5 /
 end subroutine
+subroutine s7
+  ! Only the named constant's own error, nothing more for the DATA uses
+  !ERROR: Value of named constant 'k' (nint(cosd(9.e1_4))) cannot be computed as a constant value
+  integer, parameter :: k = nint(cosd(90.0))
+  integer :: a(0:1), b(0:1), i
+  data a(k) / 1 /
+  data (b(i), i = 0, k) / 2 /
+end subroutine
