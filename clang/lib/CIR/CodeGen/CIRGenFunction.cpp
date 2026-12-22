@@ -48,7 +48,7 @@ static bool functionMightHaveBypass(const Stmt *s) {
 CIRGenFunction::CIRGenFunction(CIRGenModule &cgm, CIRGenBuilderTy &builder,
                                bool suppressNewContext)
     : CIRGenTypeCache(cgm), cgm{cgm}, builder(builder),
-      curFPFeatures(cgm.getLangOpts()) {
+      sanOpts(cgm.getLangOpts().Sanitize), curFPFeatures(cgm.getLangOpts()) {
   ehStack.setCGF(this);
   shouldEmitLifetimeMarkers = CodeGenUtils::shouldEmitLifetimeMarkers(
       cgm.getCodeGenOpts(), getContext().getLangOpts());
@@ -501,9 +501,8 @@ void CIRGenFunction::emitFunctionProlog(const FunctionArgList &args,
                                         const FunctionDecl *fd,
                                         SourceLocation bodyBeginLoc) {
   // Naked functions don't have prologues.
-  if (fd && fd->hasAttr<NakedAttr>()) {
-    cgm.errorNYI(bodyBeginLoc, "naked function decl");
-  }
+  if (fd && fd->hasAttr<NakedAttr>())
+    return;
 
   // If this is an implicit-return-zero function, initialize the return value.
   if (fd && fd->hasImplicitReturnZero()) {
@@ -547,8 +546,11 @@ void CIRGenFunction::emitFunctionProlog(const FunctionArgList &args,
     // Location of the store to the param storage tracked as beginning of
     // the function body.
     mlir::Location fnBodyBegin = getLoc(bodyBeginLoc);
-    builder.CIRBaseBuilderTy::createStore(fnBodyBegin, paramVal,
-                                          addr.getPointer());
+    cir::StoreOp store = builder.CIRBaseBuilderTy::createStore(
+        fnBodyBegin, paramVal, addr.getPointer());
+    if (hasScalarEvaluationKind(paramVar->getType()))
+      decorateOperationWithTBAA(store,
+                                cgm.getTBAAAccessInfo(paramVar->getType()));
 
     if (paramVar->hasAttr<AnnotateAttr>())
       emitVarAnnotations(paramVar, addr.getPointer());
@@ -570,6 +572,8 @@ void CIRGenFunction::startFunction(GlobalDecl gd, QualType returnType,
   didCallStackSave = false;
   curCodeDecl = d;
   const auto *fd = dyn_cast_or_null<FunctionDecl>(d);
+  if (fd && fd->usesSEHTry())
+    curSEHParent = gd;
   curFuncDecl = (d ? d->getNonClosureContext() : nullptr);
 
   // Recursion is disallowed for C++ main, OpenCL, HLSL, SYCL device code and
@@ -578,8 +582,7 @@ void CIRGenFunction::startFunction(GlobalDecl gd, QualType returnType,
       ((getLangOpts().CPlusPlus && fd->isMain()) || getLangOpts().OpenCL ||
        getLangOpts().HLSL || getLangOpts().SYCLIsDevice ||
        (getLangOpts().CUDA && fd->hasAttr<CUDAGlobalAttr>())))
-    fn->setAttr(cir::CIRDialect::getNoRecurseAttrName(),
-                mlir::UnitAttr::get(fn.getContext()));
+    cir::setUnitAttr(fn, cir::UnitAttrKind::NoRecurse);
 
   // This is an artifact of the legacy handling of constrained floating-point
   // modes. The rounding mode and exception behavior tracked in
@@ -596,15 +599,33 @@ void CIRGenFunction::startFunction(GlobalDecl gd, QualType returnType,
       (!fd && (eb != LangOptions::FPExceptionModeKind::FPE_Ignore ||
                rm != llvm::RoundingMode::NearestTiesToEven))) {
     builder.setIsFPConstrained(true);
-    fn->setAttr(cir::CIRDialect::getStrictFPAttrName(),
-                mlir::UnitAttr::get(fn.getContext()));
+    cir::setUnitAttr(fn, cir::UnitAttrKind::StrictFP);
   }
+
+  // Add the vscale_range attribute if the target bounds vscale.
+  TargetInfo::ArmStreamingKind armStreaming =
+      TargetInfo::ArmStreamingKind::NotStreaming;
+  if (fd) {
+    if (const auto *fpt = fd->getType()->getAs<FunctionProtoType>())
+      if (fpt->getAArch64SMEAttributes() &
+          FunctionType::SME_PStateSMCompatibleMask)
+        armStreaming = TargetInfo::ArmStreamingKind::StreamingCompatible;
+    if (IsArmStreamingFunction(fd, /*IncludeLocallyStreaming=*/true))
+      armStreaming = TargetInfo::ArmStreamingKind::Streaming;
+  }
+  const llvm::StringMap<bool> *featureMap =
+      fd ? &getContext().getFunctionFeatureMap(fd) : nullptr;
+  if (std::optional<std::pair<unsigned, unsigned>> vscaleRange =
+          getTarget().getVScaleRange(getLangOpts(), armStreaming, featureMap))
+    fn.setVscaleRangeAttr(cir::VScaleRangeAttr::get(
+        fn.getContext(), vscaleRange->first, vscaleRange->second));
+
   mlir::Block *entryBB = &fn.getBlocks().front();
   builder.setInsertionPointToStart(entryBB);
 
   // When the current function is not void, create an address to store the
   // result value.
-  if (!returnType->isVoidType()) {
+  if (!returnType->isVoidType() && !(fd && fd->hasAttr<NakedAttr>())) {
     // Determine the function body end location.  A function without a body
     // uses its declaration's location, and a null fd uses loc.
     SourceLocation bodyEndLoc = loc;
@@ -728,6 +749,18 @@ void CIRGenFunction::finishFunction(SourceLocation endLoc) {
          "deferred conditional cleanups were not consumed by a "
          "FullExprCleanupScope");
 
+  // Naked functions supply their own epilogue in assembly.
+  if (curCodeDecl && curCodeDecl->hasAttr<NakedAttr>()) {
+    mlir::Location loc = getLoc(endLoc);
+    cir::UnreachableOp::create(builder, loc, /*implicit=*/true);
+    if (ehSpecTryOp) {
+      // The enclosing block also needs a terminator after the try.
+      mlir::OpBuilder::InsertionGuard guard(builder);
+      builder.setInsertionPointAfter(ehSpecTryOp);
+      cir::UnreachableOp::create(builder, loc, /*implicit=*/true);
+    }
+  }
+
   emitEndEHSpec(curCodeDecl);
 }
 
@@ -835,8 +868,7 @@ cir::FuncOp CIRGenFunction::generateCode(clang::GlobalDecl gd, cir::FuncOp fn,
       llvm::append_range(fnArgs, funcDecl->parameters());
 
     if (checkIfFunctionMustProgress())
-      fn->setAttr(cir::CIRDialect::getMustProgressAttrName(),
-                  mlir::UnitAttr::get(&getMLIRContext()));
+      cir::setUnitAttr(fn, cir::UnitAttrKind::MustProgress);
 
     if (shouldEmitLifetimeMarkers)
       fnHasBypassStmt = functionMightHaveBypass(body);
@@ -1088,7 +1120,6 @@ LValue CIRGenFunction::makeNaturalAlignPointeeAddrLValue(mlir::Value val,
   // FIXME(cir): is it safe to assume Op->getResult(0) is valid? Perhaps
   // assert on the result type first.
   LValueBaseInfo baseInfo;
-  assert(!cir::MissingFeatures::opTBAA());
   CharUnits align = cgm.getNaturalTypeAlignment(ty, &baseInfo);
   return makeAddrLValue(Address(val, align), ty, baseInfo);
 }
@@ -1098,7 +1129,6 @@ LValue CIRGenFunction::makeNaturalAlignAddrLValue(mlir::Value val,
   LValueBaseInfo baseInfo;
   CharUnits alignment = cgm.getNaturalTypeAlignment(ty, &baseInfo);
   Address addr(val, convertTypeForMem(ty), alignment);
-  assert(!cir::MissingFeatures::opTBAA());
   return makeAddrLValue(addr, ty, baseInfo);
 }
 
@@ -1329,7 +1359,7 @@ LValue CIRGenFunction::emitLValue(const Expr *e) {
       mlir::Value v = addr.getPointer();
       scope.exit({&v});
       return LValue::makeAddr(addr.withPointer(v), lv.getType(),
-                              lv.getBaseInfo());
+                              lv.getBaseInfo(), lv.getTBAAInfo());
     }
     // FIXME: Is it possible to create an ExprWithCleanups that produces a
     // bitfield lvalue or some other non-simple lvalue?
@@ -1355,9 +1385,11 @@ LValue CIRGenFunction::emitLValue(const Expr *e) {
     getCIRGenModule().errorNYI(e->getSourceRange(),
                                "emitLValue: ObjCIvarRefExpr");
     return LValue();
-  case Expr::StmtExprClass:
-    getCIRGenModule().errorNYI(e->getSourceRange(), "emitLValue: StmtExpr");
-    return LValue();
+  case Expr::StmtExprClass: {
+    RValue rv = emitAnyExprToTemp(e);
+    return makeAddrLValue(rv.getAggregateAddress(), e->getType(),
+                          AlignmentSource::Decl);
+  }
   case Expr::UnaryOperatorClass:
     return emitUnaryOpLValue(cast<UnaryOperator>(e));
   case Expr::ArraySubscriptExprClass:

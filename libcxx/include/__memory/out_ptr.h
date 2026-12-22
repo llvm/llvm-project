@@ -87,8 +87,11 @@ private:
 
 template <class _Pointer = void, class _Smart, class... _Args>
 [[nodiscard]] auto out_ptr(_Smart& __s, _Args&&... __args) {
-  using _Ptr = conditional_t<is_void_v<_Pointer>, __pointer_of_t<_Smart>, _Pointer>;
-  return std::out_ptr_t<_Smart, _Ptr, _Args&&...>(__s, std::forward<_Args>(__args)...);
+  if constexpr (!is_void_v<_Pointer>) {
+    return std::out_ptr_t<_Smart, _Pointer, _Args&&...>(__s, std::forward<_Args>(__args)...);
+  } else {
+    return std::out_ptr_t<_Smart, __pointer_of_t<_Smart>, _Args&&...>(__s, std::forward<_Args>(__args)...);
+  }
 }
 
 _LIBCPP_END_NAMESPACE_STD

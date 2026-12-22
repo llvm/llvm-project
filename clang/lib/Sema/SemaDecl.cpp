@@ -2239,7 +2239,8 @@ void Sema::DiagnoseUnusedButSetDecl(const VarDecl *VD,
     return;
 
   //  In C++, `_` variables behave as if they were maybe_unused
-  if (VD->hasAttr<UnusedAttr>() || VD->isPlaceholderVar(getLangOpts()))
+  if (VD->hasAttr<UnusedAttr>() || VD->hasAttr<UsedAttr>() ||
+      VD->isPlaceholderVar(getLangOpts()))
     return;
 
   const auto *Ty = VD->getType().getTypePtr()->getBaseElementTypeUnsafe();
@@ -4938,8 +4939,8 @@ void Sema::MergeVarDecl(VarDecl *New, LookupResult &Previous) {
     return New->setInvalidDecl();
   }
 
-  if (New->isInline() && !Old->getMostRecentDecl()->isInline()) {
-    if (VarDecl *Def = Old->getDefinition()) {
+  if (New->isInline()) {
+    if (VarDecl *Def = Old->getDefinition(); Def && !Def->isInline()) {
       // C++1z [dcl.fcn.spec]p4:
       //   If the definition of a variable appears in a translation unit before
       //   its first declaration as inline, the program is ill-formed.
@@ -9075,10 +9076,12 @@ void Sema::CheckVariableDeclarationType(VarDecl *NewVD) {
   }
 
   // The top-level type of a variable declaration cannot have a SYCL address
-  // space qualifier.
+  // space qualifier. The exception is an extern declaration of an array of
+  // unknown bound in the local address space which is mapped to the
+  // dynamically allocated local memory region for a kernel launch.
   if (getLangOpts().isSYCL()) {
     LangAS AS = Context.getBaseElementType(T).getAddressSpace();
-    if (isSYCLAddressSpace(AS)) {
+    if (isSYCLAddressSpace(AS) && !SemaSYCL::isDynamicLocalMemoryDecl(NewVD)) {
       Diag(NewVD->getLocation(), diag::err_sycl_address_space_qualified_object)
           << Qualifiers::getAddrSpaceAsString(AS);
       NewVD->setInvalidDecl();
@@ -9414,19 +9417,6 @@ bool Sema::CheckVariableDeclaration(VarDecl *NewVD, LookupResult &Previous) {
     return true;
   }
   return false;
-}
-
-void Sema::CheckPragmaWeakAliasRedeclaration(NamedDecl *NewD,
-                                             LookupResult &Previous) {
-  assert(CurContext->isTranslationUnit() &&
-         "#pragma weak alias is declared at translation unit scope");
-  if (auto *FD = dyn_cast<FunctionDecl>(NewD))
-    CheckFunctionDeclaration(TUScope, FD, Previous,
-                             /*IsMemberSpecialization=*/false,
-                             /*DeclIsDefn=*/false);
-  else
-    CheckVariableDeclaration(cast<VarDecl>(NewD), Previous);
-  checkAttributesAfterMerging(*this, *NewD);
 }
 
 bool Sema::AddOverriddenMethods(CXXRecordDecl *DC, CXXMethodDecl *MD) {
@@ -10889,6 +10879,10 @@ Sema::ActOnFunctionDeclarator(Scope *S, Declarator &D, DeclContext *DC,
   // Finally, we know we have the right number of parameters, install them.
   NewFD->setParams(Params);
 
+  // Now that the parameter types are known, find the hidden friends of
+  // imported class template instantiations that this may redeclare.
+  LookupImportedHiddenFriendRedeclarations(NewFD, Previous);
+
   // If this declarator is a declaration and not a definition, its parameters
   // will not be pushed onto a scope chain. That means we will not issue any
   // reserved identifier warnings for the declaration, but we will for the
@@ -11273,6 +11267,13 @@ Sema::ActOnFunctionDeclarator(Scope *S, Declarator &D, DeclContext *DC,
       Diag(NewFD->getLocation(), diag::ext_out_of_line_declaration)
         << D.getCXXScopeSpec().getRange();
     }
+  }
+
+  if (getLangOpts().HLSL &&
+      getLangOpts().getHLSLVersion() < LangOptions::HLSL_202x) {
+    if (const auto *MD = dyn_cast<CXXMethodDecl>(NewFD);
+        MD && !MD->isStatic() && MD->isConst())
+      Diag(MD->getLocation(), diag::ext_hlsl_const_member_function);
   }
 
   if (getLangOpts().HLSL && D.isFunctionDefinition()) {
@@ -14360,6 +14361,15 @@ void Sema::AddInitializerToDecl(Decl *RealDecl, Expr *Init, bool DirectInit) {
     return;
   }
 
+  // Dynamic local memory cannot be initialized.
+  if (getLangOpts().isSYCL() &&
+      VDecl->getType().getAddressSpace() == LangAS::sycl_local) {
+    Diag(VDecl->getLocation(), diag::err_sycl_address_space_qualified_object)
+        << Qualifiers::getAddrSpaceAsString(LangAS::sycl_local);
+    VDecl->setInvalidDecl();
+    return;
+  }
+
   // The LoaderUninitialized attribute acts as a definition (of undef).
   if (VDecl->hasAttr<LoaderUninitializedAttr>()) {
     Diag(VDecl->getLocation(), diag::err_loader_uninitialized_cant_init);
@@ -14771,6 +14781,12 @@ void Sema::ActOnUninitializedDecl(Decl *RealDecl) {
       return;
 
     this->CheckAttributesOnDeducedType(RealDecl);
+
+    // Don't diagnose dynamic local memory declarations in template
+    // instantiations. We would have already diagnosed them in the template or,
+    // if the type is dependent, once the type is known.
+    if (getLangOpts().isSYCL() && !inTemplateInstantiation())
+      SYCL().CheckDynamicLocalMemoryDecl(Var);
 
     // C++11 [class.static.data]p3: A static data member can be declared with
     // the constexpr specifier; if so, its declaration shall specify
@@ -16519,14 +16535,8 @@ LambdaScopeInfo *Sema::RebuildLambdaScopeInfo(CXXMethodDecl *CallOperator) {
   LSI->AfterParameterList = CurContext == CallOperator;
   LSI->BeforeCompoundStatement = false;
 
-  // GLTemplateParameterList is necessary for getCurGenericLambda() which is
-  // used at the point of dealing with potential captures.
-  //
-  // We don't use LambdaClass->isGenericLambda() because this value doesn't
-  // flip for instantiated generic lambdas, where no FunctionTemplateDecls are
-  // associated. (Technically, we could recover that list from their
-  // instantiation patterns, but for now, the GLTemplateParameterList seems
-  // unnecessary in these cases.)
+  // A generic lambda's call operator specialization has no template parameter
+  // list, even though the closure is still marked as generic.
   if (FunctionTemplateDecl *FTD = CallOperator->getDescribedFunctionTemplate())
     LSI->GLTemplateParameterList = FTD->getTemplateParameters();
   const LambdaCaptureDefault LCD = LambdaClass->getLambdaCaptureDefault();
@@ -18473,8 +18483,6 @@ Sema::ActOnTag(Scope *S, unsigned TagSpec, TagUseKind TUK, SourceLocation KWLoc,
       // parsing of the struct).
       if (TUK == TagUseKind::Definition &&
           (!SkipBody || !SkipBody->ShouldSkip)) {
-        if (LangOpts.HLSL)
-          RD->addAttr(PackedAttr::CreateImplicit(Context));
         AddAlignmentAttributesForRecord(RD);
         AddMsStructLayoutForRecord(RD);
       }
@@ -19163,6 +19171,10 @@ CreateNewDecl:
                                cast_or_null<RecordDecl>(PrevDecl));
   }
 
+  // Impossible to declare struct/union/class in enum.
+  if (TUK == TagUseKind::Declaration && DC->getDeclKind() == Decl::Enum)
+    Invalid = true;
+
   // Only C23 and later allow defining new types in 'offsetof()'.
   if (OOK != OffsetOfKind::Outside && TUK == TagUseKind::Definition &&
       !getLangOpts().CPlusPlus && !getLangOpts().C23)
@@ -19217,8 +19229,6 @@ CreateNewDecl:
     // the #pragma tokens are effectively skipped over during the
     // parsing of the struct).
     if (TUK == TagUseKind::Definition && (!SkipBody || !SkipBody->ShouldSkip)) {
-      if (LangOpts.HLSL)
-        RD->addAttr(PackedAttr::CreateImplicit(Context));
       AddAlignmentAttributesForRecord(RD);
       AddMsStructLayoutForRecord(RD);
     }

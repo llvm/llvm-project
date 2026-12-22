@@ -1090,6 +1090,15 @@ public:
   /// space, target-specific global or constant address space may be returned.
   LangAS GetGlobalVarAddressSpace(const VarDecl *D);
 
+  /// Return whether loads from an address space are invariant.
+  bool isInvariantAddressSpace(LangAS AS) const {
+    return AS == LangAS::opencl_constant || AS == LangAS::cuda_constant ||
+           AS == LangAS::hlsl_constant;
+  }
+
+  /// Return whether loads from a global variable are invariant.
+  bool isGlobalVarInvariant(const VarDecl *D);
+
   /// Return the AST address space of constant literal, which is used to emit
   /// the constant literal as global variable in LLVM IR.
   /// Note: This is not necessarily the address space of the constant literal
@@ -1495,7 +1504,7 @@ public:
 
   /// Set the LLVM function attributes which only apply to a function
   /// definition.
-  void SetLLVMFunctionAttributesForDefinition(const Decl *D, llvm::Function *F);
+  void SetLLVMFunctionAttributesForDefinition(GlobalDecl GD, llvm::Function *F);
 
   /// Return true iff the given type uses 'sret' when used as a return type.
   bool ReturnTypeUsesSRet(const CGFunctionInfo &FI);
@@ -1538,6 +1547,9 @@ public:
   /// Like the overload taking a `Function &`, but intended specifically
   /// for frontends that want to build on Clang's target-configuration logic.
   void addDefaultFunctionDefinitionAttributes(llvm::AttrBuilder &attrs);
+
+  /// Add optsize and minsize as requested by -Os and -Oz.
+  void addOptimizeForSizeAttrs(llvm::AttrBuilder &Attrs) const;
 
   StringRef getMangledName(GlobalDecl GD);
   std::string getMangledNameIgnoringAsmLabel(GlobalDecl GD,
@@ -2048,6 +2060,10 @@ private:
                                    llvm::AttrBuilder &AttrBuilder,
                                    bool SetTargetFeatures = true);
   void setNonAliasAttributes(GlobalDecl GD, llvm::GlobalObject *GO);
+
+  /// Set the section and the target attributes of \p GO: the part of
+  /// setNonAliasAttributes which describes the definition, not its symbol.
+  void setSectionAndTargetAttributes(GlobalDecl GD, llvm::GlobalObject *GO);
 
   /// Set function attributes for a function declaration.
   void SetFunctionAttributes(GlobalDecl GD, llvm::Function *F,

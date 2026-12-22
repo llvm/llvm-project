@@ -897,6 +897,8 @@ def err_arm_invalid_specialreg : Error<"invalid special register for builtin">;
 def err_arm_invalid_coproc : Error<"coprocessor %0 must be configured as "
   "%select{GCP|CDE}1">;
 def warn_invalid_cpu_supports : Warning<"invalid cpu feature string for builtin">;
+def err_cpu_builtin_string_literal_char_width : Error<
+  "CPU builtin argument must be a narrow string literal">;
 def err_invalid_cpu_is : Error<"invalid cpu name for builtin">;
 def err_invalid_cpu_specific_dispatch_value : Error<
 "invalid option '%0' for %select{cpu_specific|cpu_dispatch}1">;
@@ -1225,6 +1227,9 @@ def warn_pragma_pack_invalid_alignment : Warning<
   InGroup<IgnoredPragmas>;
 def err_pragma_pack_invalid_alignment : Error<
   warn_pragma_pack_invalid_alignment.Summary>;
+def warn_pragma_pack_fpack_struct : Warning<
+  "#pragma pack has no effect with -fpack-struct; ignored">,
+  InGroup<IgnoredPragmas>;
 def warn_pragma_pack_non_default_at_include : Warning<
   "non-default #pragma pack value changes the alignment of struct or union "
   "members in the included file">, InGroup<PragmaPackSuspiciousInclude>,
@@ -1824,7 +1829,7 @@ def err_constexpr_if_condition_expression_is_not_constant : Error<
   "constexpr if condition is not a constant expression">;
 def err_static_assert_failed : Error<"static assertion failed%select{: %1|}0">;
 def err_static_assert_requirement_failed : Error<
-  "static assertion failed due to requirement '%0'%select{: %2|}1">;
+  "static assertion failed due to requirement %q0%select{: %2|}1">;
 def note_expr_evaluates_to : Note<
   "expression evaluates to '%0 %1 %2'">;
 
@@ -3059,6 +3064,9 @@ def err_objc_for_range_init_stmt : Error<
 def warn_cxx98_compat_constexpr : Warning<
   "'constexpr' specifier is incompatible with C++98">,
   InGroup<CXX98Compat>, DefaultIgnore;
+def ext_hlsl_constexpr : ExtWarn<
+  "'constexpr' specifier is an HLSL 202x extension">,
+  InGroup<HLSL202x>;
 // FIXME: Maybe this should also go in -Wc++14-compat?
 def warn_cxx14_compat_constexpr_not_const : Warning<
   "'constexpr' non-static member function will not be implicitly 'const' "
@@ -3233,9 +3241,9 @@ def err_non_bool_atomic_constraint : Error<
   "atomic constraint must be of type 'bool' (found %0)">;
 def err_template_arg_list_constraints_not_satisfied : Error<
   "constraints not satisfied for %select{class template|function template|variable template|alias template|"
-  "template template parameter|template}0 %1%2">;
+  "template template parameter|template}0 %1 %2">;
 def note_substituted_constraint_expr_is_ill_formed : Note<
-  "because substituted constraint expression is ill-formed%0">;
+  "because substituted constraint expression is ill-formed: %0">;
 def note_constraint_references_error
     : Note<"constraint depends on a previously diagnosed expression">;
 def note_atomic_constraint_evaluated_to_false
@@ -3278,7 +3286,7 @@ def note_type_requirement_substitution_error : Note<
 def note_type_requirement_unknown_substitution_error : Note<
   "%select{and|because}0 '%1' would be invalid">;
 def note_nested_requirement_substitution_error : Note<
-  "%select{and|because}0 '%1' would be invalid%2">;
+  "%select{and|because}0 '%1' would be invalid: %2">;
 def note_nested_requirement_unknown_substitution_error : Note<
   "%select{and|because}0 '%1' would be invalid">;
 def note_ambiguous_atomic_constraints : Note<
@@ -5353,7 +5361,7 @@ def note_ovl_candidate_substitution_failure : Note<
 def note_ovl_candidate_disabled_by_enable_if : Note<
     "candidate template ignored: disabled by %0%1">;
 def note_ovl_candidate_disabled_by_requirement : Note<
-    "candidate template ignored: requirement '%0' was not satisfied%1">;
+    "candidate template ignored: requirement %q0 was not satisfied%1">;
 def note_ovl_candidate_has_pass_object_size_params: Note<
     "candidate address cannot be taken because parameter %0 has "
     "pass_object_size attribute">;
@@ -6259,7 +6267,7 @@ def err_typename_nested_not_found_enable_if : Error<
   "no type named 'type' in %0; 'enable_if' cannot be used to disable "
   "this declaration">;
 def err_typename_nested_not_found_requirement : Error<
-  "failed requirement '%0'; 'enable_if' cannot be used to disable this "
+  "failed requirement %q0; 'enable_if' cannot be used to disable this "
   "declaration">;
 def err_typename_nested_not_type : Error<
     "typename specifier refers to non-type member %0 in %1">;
@@ -7302,6 +7310,12 @@ def note_counted_by_counter_field : Note<
 
 def err_counted_by_on_nested_pointer : Error<
   "'%select{counted_by|sized_by|counted_by_or_null|sized_by_or_null}0' attribute on nested pointer type is not allowed">;
+def err_counted_by_on_return_type : Error<
+  "'%select{counted_by|sized_by|counted_by_or_null|sized_by_or_null}0' attribute on a function return type is not yet supported">;
+def err_counted_by_on_bounds_attributed_type : Error<
+  "'%select{counted_by|sized_by|counted_by_or_null|sized_by_or_null}0' attribute "
+  "cannot be applied to a pointer that already has a "
+  "'%select{counted_by|sized_by|counted_by_or_null|sized_by_or_null}1' attribute">;
 
 let CategoryName = "ARC Semantic Issue" in {
 
@@ -12400,6 +12414,10 @@ def warn_omp_flatten_omitted_depth : Warning<
 def note_omp_flatten_insert_depth : Note<
   "add 'depth(2)' to make it explicit that only the two outermost loops are "
   "flattened and to silence this warning">;
+def err_omp_atomic_memscope_size : Error<
+  "'memscope(%0)' on '#pragma omp atomic' requires the atomically accessed "
+  "storage to be 8, 16, 32 or 64 bits wide, but %1 is %2 bits; "
+  "use 'memscope(cgroup)'">;
 def err_omp_clause_not_supported_yet : Error<
   "'%0' clause is not yet supported on '#pragma omp %1' directive">;
 def err_omp_not_for : Error<
@@ -13758,6 +13776,10 @@ def err_sycl_device_invalid_target : Error<
 def err_sycl_address_space_qualified_object : Error<
   "the top-level type of a variable declaration cannot be qualified with the "
   "'%0' address space attribute">;
+def warn_sycl_dynamic_local_memory_decl : Warning<
+  "'extern' arrays of unknown bound declared with the '%0' attribute are "
+  "reserved for the SYCL implementation">,
+  InGroup<DiagGroup<"sycl-dynamic-local-memory-decl">>;
 
 // SYCL external attribute diagnostics
 def err_sycl_external_invalid_linkage : Error<
@@ -13906,6 +13928,15 @@ def warn_riscv_attribute_interrupt_duplicate_type : Warning<
 def err_riscv_attribute_interrupt_invalid_combination : Error<
   "RISC-V 'interrupt' attribute contains invalid combination of interrupt types">;
 def err_riscv_builtin_invalid_twiden : Error<"RISC-V XSfmm twiden must be 1, 2 or 4">;
+// RISC-V errors
+def err_riscv_call_invalid_features : Error<
+  "call to an attributed function requires %0">;
+def err_missing_riscv_state : Error<"missing state for %0">;
+def err_unknown_riscv_state : Error<"unknown state '%0'">;
+def err_conflicting_attributes_riscv_state : Error<
+  "conflicting attribute. Description: %0">;
+def err_mutually_exclusive_attributes_riscv_state : Error<
+  "mutually exclusive attributes for state '%0'">;
 
 def err_std_source_location_impl_not_found : Error<
   "'std::source_location::__impl' was not found; it must be defined before '__builtin_source_location' is called">;
@@ -13977,11 +14008,14 @@ def err_hlsl_semantic_invalid_type
             "%select{scalar|scalar or vector of up to %2 components|vector of %2 components}1 of "
             "%select{16 or 32 bit integer|32 bit integer|"
             "16 or 32 bit floating-point|16 or 32 bit unsigned integer|"
-            "32 bit unsigned integer|bool or 32 bit integer}3 type "
+            "32 bit unsigned integer|bool or 32 bit integer|"
+            "32 bit floating-point}3 type "
             "(was %4)">;
 def err_hlsl_init_priority_unsupported : Error<
   "initializer priorities are not supported in HLSL">;
 def err_hlsl_semantic_index_overlap : Error<"semantic index overlap %0">;
+def err_hlsl_semantic_mutually_exclusive
+    : Error<"semantics '%0' and '%1' are mutually exclusive in %2 shader %3">;
 def err_hlsl_semantic_unsupported_iotype_for_stage
     : Error<"semantic %0 is not supported in %1 shader %2">;
 def err_hlsl_semantic_in_wrong_shader_model
@@ -14030,9 +14064,18 @@ def err_hlsl_rootsignature_entry: Error<
 def err_hlsl_operator_unsupported : Error<
   "the '%select{&|*|->}0' operator is unsupported in HLSL">;
 
-def warn_hlsl_groupshared_202x : Warning<
-  "support for groupshared parameter annotation not added until HLSL 202x">,
-  InGroup<HLSLAvailability>;
+def ext_hlsl_non_member_operator : ExtWarn<
+  "non-member operator overloading is an HLSL 202x extension">,
+  InGroup<HLSL202x>;
+def ext_hlsl_groupshared_202x : ExtWarn<
+  "'groupshared' parameter annotation is an HLSL 202x extension">,
+  InGroup<HLSL202x>;
+def ext_hlsl_user_defined_conversion : ExtWarn<
+  "user-defined conversions are an HLSL 202x extension">,
+  InGroup<HLSL202x>;
+def ext_hlsl_const_member_function : ExtWarn<
+  "const-qualified non-static member functions are an HLSL 202x extension">,
+  InGroup<HLSL202x>;
 def warn_hlsl_groupshared_inout : Warning<
   "passing groupshared variable to a parameter annotated with inout. "
   "See 'groupshared' parameter annotation added in 202x">,

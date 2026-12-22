@@ -27,4 +27,18 @@ define void @f(ptr addrspace(1) %p) #0 {
   ret void
 }
 
+; SGPR spills to VGPR lanes are scored as copies.
+; CHECK: context: g
+; CHECK: reward: 3.4
+; CHECK-NOT: observation:
+
+define amdgpu_kernel void @g() #1 {
+  %a = call <8 x i32> asm sideeffect "; def $0", "=s"()
+  %b = call <8 x i32> asm sideeffect "; def $0", "=s"()
+  call void asm sideeffect "; use $0", "s"(<8 x i32> %b)
+  call void asm sideeffect "; use $0", "s"(<8 x i32> %a)
+  ret void
+}
+
 attributes #0 = { "amdgpu-num-vgpr"="2" }
+attributes #1 = { "amdgpu-num-sgpr"="12" }

@@ -1,6 +1,8 @@
 ! UNSUPPORTED: system-windows, system-darwin, system-aix
+! On SystemZ, disable the ABI check for the input .ll: its main has no
+! extension attribute on the return value.
 
-! RUN: %flang -x ir -o %t.c-object -c %S/Inputs/no_duplicate_main.ll
+! RUN: %flang -x ir %if target=s390x{{.*}} %{-mllvm -argext-abi-check=false%} -o %t.c-object -c %S/Inputs/no_duplicate_main.ll
 ! RUN: %flang -o %t -c %s
 ! RUN: not %flang -o %t.exe %t %t.c-object 2>&1
 

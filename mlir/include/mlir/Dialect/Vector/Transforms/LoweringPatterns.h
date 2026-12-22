@@ -96,6 +96,8 @@ void populateVectorMultiReductionFlatteningPatterns(
 /// dimension, unroll the outer dimension to obtain a sequence of extract +
 /// vector.reduction + insert. This can further lower to horizontal reduction
 /// ops.
+///
+/// Both 2-D patterns bail out if the outer (unrolled) dimension is scalable.
 void populateVectorMultiReductionUnrollingPatterns(
     RewritePatternSet &patterns, VectorMultiReductionLowering options,
     PatternBenefit benefit = 1);
@@ -116,8 +118,8 @@ void populateVectorBroadcastLoweringPatterns(RewritePatternSet &patterns,
 /// [ConstantMaskOp]
 /// Progressive lowering of ConstantMaskOp to lower-D ConstantMaskOp until
 /// dim 1.
-void populateVectorMaskOpLoweringPatterns(RewritePatternSet &patterns,
-                                          PatternBenefit benefit = 1);
+void populateVectorCreateMaskAndConstantMaskOpLoweringPatterns(
+    RewritePatternSet &patterns, PatternBenefit benefit = 1);
 
 /// Collects patterns that lower scalar vector transfer ops to memref loads and
 /// stores when beneficial. If `allowMultipleUses` is set to true, the patterns

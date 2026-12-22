@@ -13,6 +13,7 @@
 #include "Mips16RegisterInfo.h"
 #include "Mips16InstrInfo.h"
 #include "MipsInstrInfo.h"
+#include "MipsMachineFunction.h"
 #include "llvm/CodeGen/MachineFrameInfo.h"
 #include "llvm/CodeGen/MachineFunction.h"
 #include "llvm/CodeGen/TargetFrameLowering.h"
@@ -81,11 +82,14 @@ void Mips16RegisterInfo::eliminateFI(MachineBasicBlock::iterator II,
   //  1. Outgoing arguments.
   //  2. Pointer to dynamically allocated stack space.
   //  3. Locations for callee-saved registers.
+  //  4. Locations for eh data registers.
   // Everything else is referenced relative to whatever register
   // getFrameRegister() returns.
   Register FrameReg;
+  const MipsFunctionInfo *MipsFI = MF.getInfo<MipsFunctionInfo>();
 
-  if (FrameIndex >= MinCSFI && FrameIndex <= MaxCSFI)
+  if ((FrameIndex >= MinCSFI && FrameIndex <= MaxCSFI) ||
+      MipsFI->isEhDataRegFI(FrameIndex))
     FrameReg = Mips::SP;
   else {
     const TargetFrameLowering *TFI = MF.getSubtarget().getFrameLowering();

@@ -5,7 +5,7 @@
 ; RUN: %if spirv-tools %{ llc -O0 -mtriple=spirv64-unknown-unknown %s -o - -filetype=obj | spirv-val %}
 
 ; CHECK: OpDecorate %[[#Id:]] BuiltIn GlobalLinearId
-; CHECK: %[[#Id:]] = OpVariable %[[#]]
+; CHECK:  %[[#Id]] = OpVariable %[[#]]
 
 @__spirv_BuiltInGlobalLinearId = external addrspace(1) global i32
 

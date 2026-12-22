@@ -1,4 +1,4 @@
-# RUN: llc -march=hexagon -start-after if-converter -enable-pullup-pred=0 %s -o - | FileCheck %s
+# RUN: llc -enable-global-sched=true -march=hexagon -start-after if-converter -enable-pullup-pred=0 %s -o - | FileCheck %s
 
 # Make sure that the stack pointer setup is not speculated across any branch.
 # CHECK: r29 = add(r29,#-8)

@@ -72,6 +72,15 @@ def SaturationModeAttr : EnumAttr<NVVM_Dialect, SaturationMode, "sat_mode"> {
 }];
 }
 
+def SaturationModeSatOrNone :
+  ConfinedAttr<SaturationModeAttr, [EnumAttrIsOneOf<SaturationModeAttr,
+                [SaturationModeNone, SaturationModeSat]>]>;
+
+def FPArithRoundingMode :
+  ConfinedAttr<FPRoundingModeAttr, [EnumAttrIsOneOf<FPRoundingModeAttr,
+                [FPRoundingModeNone, FPRoundingModeRM, FPRoundingModeRN,
+                 FPRoundingModeRP, FPRoundingModeRZ]>]>;
+
 //===----------------------------------------------------------------------===//
 // Memory space, scope, ordering and proxy enums
 //===----------------------------------------------------------------------===//
@@ -212,6 +221,22 @@ def PrefetchCacheLevelAttr : EnumAttr<NVVM_Dialect, PrefetchCacheLevel, "prefetc
 //===----------------------------------------------------------------------===//
 // Synchronization, warp-level and control enums
 //===----------------------------------------------------------------------===//
+
+// Mbarrier wait phase kinds.
+def NVVM_MBarrierPhaseNone : I32EnumAttrCase<"NONE", 0, "none">;
+def NVVM_MBarrierPhasePrimary : I32EnumAttrCase<"PRIMARY", 1, "primary">;
+def NVVM_MBarrierPhaseConditional : I32EnumAttrCase<"CONDITIONAL", 2, "conditional">;
+
+def NVVM_MBarrierPhase :
+    I32EnumAttr<"MBarrierPhase", "NVVM mbarrier phase type",
+                [NVVM_MBarrierPhaseNone, NVVM_MBarrierPhasePrimary,
+                 NVVM_MBarrierPhaseConditional]> {
+  let genSpecializedAttr = 0;
+  let cppNamespace = "::mlir::NVVM";
+}
+def NVVM_MBarrierPhaseAttr :
+    EnumAttr<NVVM_Dialect, NVVM_MBarrierPhase, "mbarrier_phase">;
+
 
 // Attrs describing the reduction operations for the barrier operation.
 def BarrierReductionPopc : I32EnumAttrCase<"POPC", 0, "popc">;
@@ -355,6 +380,29 @@ def DotAccumulateType : I32EnumAttr<"DotAccumulateType",
   let genSpecializedAttr = 0;
 }
 def DotAccumulateTypeAttr : EnumAttr<NVVM_Dialect, DotAccumulateType, "dot_accumulate_type">;
+
+// Comparison operators for the packed integer compare and set operation.
+def CompareOpKindUeq : I32EnumAttrCase<"UEQ", 0, "ueq">;
+def CompareOpKindUne : I32EnumAttrCase<"UNE", 1, "une">;
+def CompareOpKindUgt : I32EnumAttrCase<"UGT", 2, "ugt">;
+def CompareOpKindUge : I32EnumAttrCase<"UGE", 3, "uge">;
+def CompareOpKindUlt : I32EnumAttrCase<"ULT", 4, "ult">;
+def CompareOpKindUle : I32EnumAttrCase<"ULE", 5, "ule">;
+def CompareOpKindSeq : I32EnumAttrCase<"SEQ", 6, "seq">;
+def CompareOpKindSne : I32EnumAttrCase<"SNE", 7, "sne">;
+def CompareOpKindSgt : I32EnumAttrCase<"SGT", 8, "sgt">;
+def CompareOpKindSge : I32EnumAttrCase<"SGE", 9, "sge">;
+def CompareOpKindSlt : I32EnumAttrCase<"SLT", 10, "slt">;
+def CompareOpKindSle : I32EnumAttrCase<"SLE", 11, "sle">;
+
+def CompareOpKind : I32EnumAttr<"CompareOpKind", "NVVM compare op kind",
+  [CompareOpKindUeq, CompareOpKindUne, CompareOpKindUgt, CompareOpKindUge,
+   CompareOpKindUlt, CompareOpKindUle, CompareOpKindSeq, CompareOpKindSne,
+   CompareOpKindSgt, CompareOpKindSge, CompareOpKindSlt, CompareOpKindSle]> {
+  let genSpecializedAttr = 0;
+  let cppNamespace = "::mlir::NVVM";
+}
+def CompareOpKindAttr : EnumAttr<NVVM_Dialect, CompareOpKind, "compare_op_kind">;
 
 //===----------------------------------------------------------------------===//
 // MMA, WMMA and ldmatrix/stmatrix enums
