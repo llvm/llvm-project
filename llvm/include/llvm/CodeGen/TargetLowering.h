@@ -1620,8 +1620,6 @@ public:
   bool isLoadLegalOrCustom(EVT ValVT, EVT MemVT, Align Alignment,
                            unsigned AddrSpace, unsigned ExtType,
                            bool LegalOnly = false) const {
-    if (LegalOnly)
-      return isLoadLegal(ValVT, MemVT, Alignment, AddrSpace, ExtType);
     LegalizeAction Action =
         getLoadAction(ValVT, MemVT, Alignment, AddrSpace, ExtType);
     return Action == Legal || (!LegalOnly && Action == Custom);
