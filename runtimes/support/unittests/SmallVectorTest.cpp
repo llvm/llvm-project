@@ -39,8 +39,22 @@ TYPED_TEST(SmallVectorTest, DefaultConstruction) {
   EXPECT_TRUE(v.empty());
 }
 
+TYPED_TEST(SmallVectorTest, CopyListDefaultConstruction) {
+  using Vec = typename TypeParam::template Vec<int>;
+  static_assert(std::is_nothrow_default_constructible<Vec>::value, "");
+
+  Vec v = {};
+  auto make_empty = []() -> Vec { return {}; };
+  Vec v2 = make_empty();
+  EXPECT_TRUE(v.empty());
+  EXPECT_TRUE(v2.empty());
+}
+
 TYPED_TEST(SmallVectorTest, ConstructWithCapacity) {
-  typename TypeParam::template Vec<int> v(10);
+  using Vec = typename TypeParam::template Vec<int>;
+  // Capacity constructor must remain explicit.
+  static_assert(!std::is_convertible<size_t, Vec>::value, "");
+  Vec v(10);
   EXPECT_EQ(v.size(), 0u);
   EXPECT_TRUE(v.empty());
 }
@@ -655,6 +669,14 @@ int Tracked::live = 0;
 
 static_assert(!std::is_trivially_copyable<Tracked>::value, "");
 static_assert(!std::is_default_constructible<Tracked>::value, "");
+
+TYPED_TEST(SmallVectorTest, NonTrivialDefaultConstruction) {
+  using Vec = typename TypeParam::template Vec<Tracked>;
+  static_assert(std::is_nothrow_default_constructible<Vec>::value, "");
+  Vec v = {};
+  EXPECT_TRUE(v.empty());
+  EXPECT_EQ(Tracked::live, 0);
+}
 
 TYPED_TEST(SmallVectorTest, NonTrivialPushBackGrowth) {
   {

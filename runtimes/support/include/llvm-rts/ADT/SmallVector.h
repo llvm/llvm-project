@@ -144,7 +144,9 @@ template <typename T, size_t N, typename Ops> class SmallVector final {
 public:
   ~SmallVector() { reset(); }
 
-  explicit SmallVector(size_t InitCapacity = 0) { reserve(InitCapacity); }
+  SmallVector() noexcept {}
+
+  explicit SmallVector(size_t InitCapacity) { reserve(InitCapacity); }
 
   SmallVector(const T *InitData, size_t InitCount) {
     init(InitData, InitCount);
