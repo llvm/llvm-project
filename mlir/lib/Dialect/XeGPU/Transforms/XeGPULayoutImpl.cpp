@@ -575,6 +575,25 @@ static xegpu::DistributeLayoutAttr buildSgLayoutWithInstData(
   return layout.setLaneLayoutAndData(laneLayout, laneData);
 }
 
+/// Returns true if the lane_layout of `layout` numbers its lanes the same way
+/// with the order of `other`. The position of unit dims in an order does not
+/// matter: for lane_layout = [1, 16], [0, 1] and [1, 0] are equivalent. Without
+/// a lane_layout, any order is.
+static bool hasEquivalentLaneOrder(xegpu::DistributeLayoutAttr layout,
+                                   xegpu::DistributeLayoutAttr other) {
+  SmallVector<int64_t> laneLayout = layout.getEffectiveLaneLayoutAsInt();
+  if (laneLayout.empty())
+    return true;
+  if (layout.getRank() != other.getRank())
+    return false;
+  auto isUnitDim = [&](int64_t dim) { return laneLayout[dim] == 1; };
+  SmallVector<int64_t> order = layout.getEffectiveOrderAsInt();
+  SmallVector<int64_t> otherOrder = other.getEffectiveOrderAsInt();
+  llvm::erase_if(order, isUnitDim);
+  llvm::erase_if(otherOrder, isUnitDim);
+  return order == otherOrder;
+}
+
 /// Infers the source layout attribute for a broadcast operation given the
 /// result layout attribute, result shape, source shape.
 xegpu::DistributeLayoutAttr
@@ -2177,11 +2196,9 @@ xegpu::DistributeLayoutAttr xegpu::setupLoadNdAnchorLayout(
     if (!lowLevelAnchorLayout ||
         lowLevelAnchorLayout.getEffectiveInstDataAsInt().empty())
       return consumerLayout;
-    // The consumer's order is kept: a different one could map the subgroups to
-    // other data and need a cross-subgroup redistribution.
-    if (lowLevelAnchorLayout.getOrder() &&
-        lowLevelAnchorLayout.getEffectiveOrderAsInt() !=
-            consumerLayout.getEffectiveOrderAsInt())
+    // The result takes the consumer's order, which must not renumber the user's
+    // lanes.
+    if (!hasEquivalentLaneOrder(lowLevelAnchorLayout, consumerLayout))
       return nullptr;
     return buildSgLayoutWithInstData(
         consumerLayout, lowLevelAnchorLayout.getEffectiveInstDataAsInt(),

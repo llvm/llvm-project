@@ -150,16 +150,33 @@ gpu.module @test {
 
 // -----
 
-// The load's order differs from the store's, which could need a cross-subgroup
-// redistribution.
+// The load follows the store's subgroup layout and order, but that order would
+// map the load's lanes to other data.
 gpu.module @test {
   gpu.func @load_order_differs_from_consumer(%src: memref<64x64xf16>, %dst: memref<64x64xf16>) kernel {
     %srcd = xegpu.create_nd_tdesc %src : memref<64x64xf16> -> !xegpu.tensor_desc<64x64xf16>
     %dstd = xegpu.create_nd_tdesc %dst : memref<64x64xf16> -> !xegpu.tensor_desc<64x64xf16>
-    // expected-error@+1 {{The specified order [0, 1] differs from the consumer's order [1, 0].}}
+    // expected-error@+1 {{The load_nd order [0, 1] differs from the consumer's order [1, 0].}}
     %v = xegpu.load_nd %srcd[0, 0] <{layout = #xegpu.layout<inst_data = [8, 16], lane_layout = [2, 8], lane_data = [1, 1], order = [0, 1]>}>
       : !xegpu.tensor_desc<64x64xf16> -> vector<64x64xf16>
     xegpu.store_nd %v, %dstd[0, 0] <{layout = #xegpu.layout<sg_layout = [2, 4], sg_data = [32, 16]>}>
+      : vector<64x64xf16>, !xegpu.tensor_desc<64x64xf16>
+    gpu.return
+  }
+}
+
+// -----
+
+// The load's lane fields have no order, so they use the default [1, 0]. The
+// store's order would map the lanes to other data.
+gpu.module @test {
+  gpu.func @load_default_lane_order_differs_from_consumer(%src: memref<64x64xf16>, %dst: memref<64x64xf16>) kernel {
+    %srcd = xegpu.create_nd_tdesc %src : memref<64x64xf16> -> !xegpu.tensor_desc<64x64xf16>
+    %dstd = xegpu.create_nd_tdesc %dst : memref<64x64xf16> -> !xegpu.tensor_desc<64x64xf16>
+    // expected-error@+1 {{The load_nd order [1, 0] differs from the consumer's order [0, 1].}}
+    %v = xegpu.load_nd %srcd[0, 0] <{layout = #xegpu.layout<inst_data = [8, 16], lane_layout = [2, 8], lane_data = [1, 1]>}>
+      : !xegpu.tensor_desc<64x64xf16> -> vector<64x64xf16>
+    xegpu.store_nd %v, %dstd[0, 0] <{layout = #xegpu.layout<sg_layout = [2, 4], sg_data = [32, 16], order = [0, 1]>}>
       : vector<64x64xf16>, !xegpu.tensor_desc<64x64xf16>
     gpu.return
   }

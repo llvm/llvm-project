@@ -427,7 +427,7 @@ describeInstDataMismatch(xegpu::DistributeLayoutAttr anchorLayout,
        << llvm::interleaved(sgData) << "].";
     return message;
   }
-  os << "The specified order ["
+  os << "The load_nd order ["
      << llvm::interleaved(anchorLayout.getEffectiveOrderAsInt())
      << "] differs from the consumer's order ["
      << llvm::interleaved(consumerLayout.getEffectiveOrderAsInt()) << "].";

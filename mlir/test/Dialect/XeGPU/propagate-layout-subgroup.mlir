@@ -1115,13 +1115,13 @@ gpu.module @test {
   // CHECK: xegpu.load_nd {{.*}} <{layout = #xegpu.layout<sg_layout = [4, 2], sg_data = [16, 32], inst_data = [8, 32]>}>
   // CHECK-NOT: xegpu.convert_layout
   // CHECK: xegpu.store_nd {{.*}} <{layout = #xegpu.layout<sg_layout = [4, 2], sg_data = [16, 32], inst_data = [8, 32]>}>
-  gpu.func @load_store_same_inst_data(%src: memref<64x64xf16>, %dst: memref<64x64xf16>) kernel attributes {known_block_size = array<i32: 128, 1, 1>} {
-    %srcd = xegpu.create_nd_tdesc %src : memref<64x64xf16> -> !xegpu.tensor_desc<64x64xf16>
-    %dstd = xegpu.create_nd_tdesc %dst : memref<64x64xf16> -> !xegpu.tensor_desc<64x64xf16>
+  gpu.func @load_store_same_inst_data(%src: memref<64x64xi8>, %dst: memref<64x64xi8>) kernel attributes {known_block_size = array<i32: 128, 1, 1>} {
+    %srcd = xegpu.create_nd_tdesc %src : memref<64x64xi8> -> !xegpu.tensor_desc<64x64xi8>
+    %dstd = xegpu.create_nd_tdesc %dst : memref<64x64xi8> -> !xegpu.tensor_desc<64x64xi8>
     %v = xegpu.load_nd %srcd[0, 0] <{layout = #xegpu.layout<inst_data = [8, 32]>}>
-      : !xegpu.tensor_desc<64x64xf16> -> vector<64x64xf16>
+      : !xegpu.tensor_desc<64x64xi8> -> vector<64x64xi8>
     xegpu.store_nd %v, %dstd[0, 0] <{layout = #xegpu.layout<inst_data = [8, 32]>}>
-      : vector<64x64xf16>, !xegpu.tensor_desc<64x64xf16>
+      : vector<64x64xi8>, !xegpu.tensor_desc<64x64xi8>
     gpu.return
   }
 }
@@ -1133,9 +1133,9 @@ gpu.module @test {
 gpu.module @test {
   // CHECK-LABEL: gpu.func @prefetch_inst_data
   // CHECK: xegpu.prefetch_nd {{.*}} <{layout = #xegpu.layout<sg_layout = [4, 2], sg_data = [16, 32], inst_data = [8, 32]>}>
-  gpu.func @prefetch_inst_data(%src: memref<64x64xf16>) kernel attributes {known_block_size = array<i32: 128, 1, 1>} {
-    %srcd = xegpu.create_nd_tdesc %src : memref<64x64xf16> -> !xegpu.tensor_desc<64x64xf16>
-    xegpu.prefetch_nd %srcd[0, 0] <{layout = #xegpu.layout<inst_data = [8, 32]>}> : !xegpu.tensor_desc<64x64xf16>
+  gpu.func @prefetch_inst_data(%src: memref<64x64xi8>) kernel attributes {known_block_size = array<i32: 128, 1, 1>} {
+    %srcd = xegpu.create_nd_tdesc %src : memref<64x64xi8> -> !xegpu.tensor_desc<64x64xi8>
+    xegpu.prefetch_nd %srcd[0, 0] <{layout = #xegpu.layout<inst_data = [8, 32]>}> : !xegpu.tensor_desc<64x64xi8>
     gpu.return
   }
 }
@@ -1177,6 +1177,25 @@ gpu.module @test {
     %v = xegpu.load_nd %srcd[0, 0] <{layout = #xegpu.layout<inst_data = [8, 16], lane_layout = [2, 8], lane_data = [1, 1], order = [1, 0]>}>
       : !xegpu.tensor_desc<64x64xf16> -> vector<64x64xf16>
     xegpu.store_nd %v, %dstd[0, 0] <{layout = #xegpu.layout<sg_layout = [8, 1], sg_data = [8, 64]>}>
+      : vector<64x64xf16>, !xegpu.tensor_desc<64x64xf16>
+    gpu.return
+  }
+}
+
+// -----
+
+// The user's order applies to the lanes. For [1, 16] lanes, [0, 1] gives the same
+// numbering as the consumer's default [1, 0], so the load is accepted.
+gpu.module @test {
+  // CHECK-LABEL: gpu.func @load_equivalent_lane_order
+  // CHECK: xegpu.load_nd {{.*}} <{layout = #xegpu.layout<sg_layout = [2, 4], sg_data = [32, 16], inst_data = [8, 16], lane_layout = [1, 16], lane_data = [1, 1]>}>
+  // CHECK-NOT: xegpu.convert_layout
+  gpu.func @load_equivalent_lane_order(%src: memref<64x64xf16>, %dst: memref<64x64xf16>) kernel {
+    %srcd = xegpu.create_nd_tdesc %src : memref<64x64xf16> -> !xegpu.tensor_desc<64x64xf16>
+    %dstd = xegpu.create_nd_tdesc %dst : memref<64x64xf16> -> !xegpu.tensor_desc<64x64xf16>
+    %v = xegpu.load_nd %srcd[0, 0] <{layout = #xegpu.layout<inst_data = [8, 16], lane_layout = [1, 16], lane_data = [1, 1], order = [0, 1]>}>
+      : !xegpu.tensor_desc<64x64xf16> -> vector<64x64xf16>
+    xegpu.store_nd %v, %dstd[0, 0] <{layout = #xegpu.layout<sg_layout = [2, 4], sg_data = [32, 16]>}>
       : vector<64x64xf16>, !xegpu.tensor_desc<64x64xf16>
     gpu.return
   }
