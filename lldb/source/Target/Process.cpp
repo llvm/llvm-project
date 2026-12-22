@@ -2156,6 +2156,21 @@ void Process::VerifyMemoryRead(addr_t addr, const void *cache_buf,
 }
 #endif
 
+bool Process::ShouldUseMemoryCache(const ProcessAddress &process_addr) {
+  if (!process_addr.IsInDefaultAddressSpace())
+    return false;
+  const lldb::addr_t addr = process_addr.GetValue();
+  for (const AddressSpaceInfo &info : m_address_spaces) {
+    if (!info.is_thread_specific || !info.flat_aperture)
+      continue;
+    const FlatAperture &aperture = *info.flat_aperture;
+    if (addr >= aperture.base &&
+        (aperture.size == 0 || addr - aperture.base < aperture.size))
+      return false;
+  }
+  return true;
+}
+
 size_t Process::ReadMemory(const ProcessAddress &process_addr, void *buf,
                            size_t size, Status &error) {
   error.Clear();

@@ -3087,10 +3087,9 @@ protected:
                                   ThreadList &new_thread_list) = 0;
 
   /// Whether ReadMemory should serve reads of \a process_addr out of the
-  /// memory cache.
-  virtual bool ShouldUseMemoryCache(const ProcessAddress &process_addr) {
-    return true;
-  }
+  /// memory cache. Non-default address spaces and addresses inside
+  /// thread-specific flat apertures bypass the cache by default.
+  virtual bool ShouldUseMemoryCache(const ProcessAddress &process_addr);
 
   /// Actually do the reading of memory from a process.
   ///
