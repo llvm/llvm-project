@@ -418,10 +418,10 @@ void ComputeOffsetsHelper::DoEquivalenceSet(const EquivalenceSet &set) {
   CHECK(representative);
   const SymbolAndOffset &base{symbolOffsets[*representative]};
   // Two objects of one variable that the set puts at one storage unit.
-  auto sameFirstStorageUnit{[&](const Symbol &symbol, std::size_t offset1,
-                                const EquivalenceObject &object1,
-                                std::size_t offset2,
-                                const EquivalenceObject &object2) {
+  auto sayStorageConflict{[&](const Symbol &symbol, std::size_t offset1,
+                              const EquivalenceObject &object1,
+                              std::size_t offset2,
+                              const EquivalenceObject &object2) {
     auto x{evaluate::OffsetToDesignator(
         context_.foldingContext(), symbol, offset1, 1)};
     auto y{evaluate::OffsetToDesignator(
@@ -446,8 +446,7 @@ void ComputeOffsetsHelper::DoEquivalenceSet(const EquivalenceSet &set) {
   for (const auto &[symbol, offset, object, offsetOverflow] : symbolOffsets) {
     if (symbol == base.symbol) {
       if (offset != base.offset) {
-        sameFirstStorageUnit(
-            *symbol, base.offset, *base.object, offset, *object);
+        sayStorageConflict(*symbol, base.offset, *base.object, offset, *object);
       }
     } else {
       SymbolAndOffset dependent{*base.symbol, base.offset - offset, *object};
@@ -455,7 +454,7 @@ void ComputeOffsetsHelper::DoEquivalenceSet(const EquivalenceSet &set) {
       auto [iter, inserted]{dependents_.emplace(*symbol, dependent)};
       if (!inserted && iter->second.offset != dependent.offset) {
         // The same variable is at two offsets from the base in this set.
-        sameFirstStorageUnit(*symbol, base.offset - iter->second.offset,
+        sayStorageConflict(*symbol, base.offset - iter->second.offset,
             *iter->second.object, offset, *object);
       }
     }

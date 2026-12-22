@@ -262,3 +262,12 @@ subroutine s20
   equivalence (a(1:1), b(2:2))
   equivalence (a(2:2), b(2:2))
 end
+
+subroutine s21
+  integer :: a(4), b(4), c(8)
+  ! The statements share no object, but the first one makes a(3) the same
+  ! storage as b(3), so 'b' is at two offsets from the base 'c'.
+  !CHECK: error: 'b(3_8)' and 'b(2_8)' cannot have the same first storage unit
+  equivalence (a(1), b(1))
+  equivalence (a(3), b(2), c(5))
+end
