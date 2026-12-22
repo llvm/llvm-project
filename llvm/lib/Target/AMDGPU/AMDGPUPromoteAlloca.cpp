@@ -111,7 +111,6 @@ private:
   unsigned MaxVGPRs;
   unsigned VGPRBudgetRatio;
   unsigned MaxVectorRegs;
-  unsigned DivergentSelectRatio;
 
   bool IsAMDGCN = false;
   bool IsAMDHSA = false;
@@ -343,9 +342,6 @@ void AMDGPUPromoteAllocaImpl::setFunctionLimits(const Function &F) {
       F.getFnAttributeAsParsedInteger(
           "amdgpu-promote-alloca-to-vector-max-regs",
           IsAMDGCN ? 32 : R600MaxVectorRegs));
-  DivergentSelectRatio = CLOpts.promote_alloca_to_vector_select_ratio.value_or(
-      F.getFnAttributeAsParsedInteger(
-          "amdgpu-promote-alloca-to-vector-select-ratio", 16));
   VGPRBudgetRatio = CLOpts.promote_alloca_to_vector_vgpr_ratio.value_or(
       F.getFnAttributeAsParsedInteger(
           "amdgpu-promote-alloca-to-vector-vgpr-ratio", 4));
@@ -1168,7 +1164,9 @@ void AMDGPUPromoteAllocaImpl::analyzePromoteToVector(AllocaAnalysis &AA) const {
     return;
 
   // Check if removing memory access is worth extra `cmp`/`cndmask`
-  // instructions.
+  // instructions. A removed memory access is considered to be worth this many
+  // introduced selects.
+  constexpr uint64_t SelectsPerRemovedAccess = 16;
   const uint64_t SelectsPerAccess =
       static_cast<uint64_t>(AA.Vector.Ty->getNumElements()) *
       divideCeil(DL.getTypeSizeInBits(VecEltTy).getFixedValue(), 32);
@@ -1177,7 +1175,7 @@ void AMDGPUPromoteAllocaImpl::analyzePromoteToVector(AllocaAnalysis &AA) const {
   // it is likely a win on average even if we introduce some select chains for
   // divergent cases.
   const uint64_t RemovedMemAccessBenefit =
-      static_cast<uint64_t>(DivergentSelectRatio) *
+      SelectsPerRemovedAccess *
       (NumDivergentAccesses + NumNonDivergentAccesses);
   if (AddedSelectsCost > RemovedMemAccessBenefit)
     return RejectUser(AA.Alloca,

@@ -55,33 +55,6 @@ define void @i32_17_elements(ptr addrspace(1) %in, ptr %out) #0 {
   ret void
 }
 
-; Same as above, but the ratio is raised to 17 via the function attribute:
-; chain 34 vs benefit 34, promoted.
-
-define void @i32_17_elements_ratio_attr(ptr addrspace(1) %in, ptr %out) #1 {
-; CHECK-LABEL: define void @i32_17_elements_ratio_attr(
-; CHECK-SAME: ptr addrspace(1) [[IN:%.*]], ptr [[OUT:%.*]]) #[[ATTR1:[0-9]+]] {
-; CHECK-NEXT:    [[ID:%.*]] = tail call i32 @llvm.amdgcn.workitem.id.x()
-; CHECK-NEXT:    [[ID_Y:%.*]] = tail call i32 @llvm.amdgcn.workitem.id.y()
-; CHECK-NEXT:    [[ALLOCA:%.*]] = freeze <17 x i32> poison
-; CHECK-NEXT:    [[V0:%.*]] = load i32, ptr addrspace(1) [[IN]], align 4
-; CHECK-NEXT:    [[TMP1:%.*]] = insertelement <17 x i32> [[ALLOCA]], i32 [[V0]], i32 [[ID_Y]]
-; CHECK-NEXT:    [[TMP2:%.*]] = extractelement <17 x i32> [[TMP1]], i32 [[ID]]
-; CHECK-NEXT:    store i32 [[TMP2]], ptr [[OUT]], align 4
-; CHECK-NEXT:    ret void
-;
-  %id = tail call i32 @llvm.amdgcn.workitem.id.x()
-  %id.y = tail call i32 @llvm.amdgcn.workitem.id.y()
-  %alloca = alloca [17 x i32], align 16, addrspace(5)
-  %v0 = load i32, ptr addrspace(1) %in
-  %gep.y = getelementptr inbounds [17 x i32], ptr addrspace(5) %alloca, i32 0, i32 %id.y
-  store i32 %v0, ptr addrspace(5) %gep.y
-  %gep = getelementptr inbounds [17 x i32], ptr addrspace(5) %alloca, i32 0, i32 %id
-  %load = load i32, ptr addrspace(5) %gep
-  store i32 %load, ptr %out
-  ret void
-}
-
 ; 16 elements in 8 registers, one select per element: chain 32 vs benefit 32,
 ; promoted.
 
@@ -484,4 +457,3 @@ exit:
 }
 
 attributes #0 = { nounwind "amdgpu-flat-work-group-size"="64,64" }
-attributes #1 = { nounwind "amdgpu-flat-work-group-size"="64,64" "amdgpu-promote-alloca-to-vector-select-ratio"="17" }
