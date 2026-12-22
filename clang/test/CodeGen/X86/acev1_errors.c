@@ -147,7 +147,7 @@ void test_scale_group_helpers(__m512i i) {
 }
 
 void test_scale_group_struct_api(__acetile *t, __m512i i, unsigned char s) {
-  // The struct API uses the internal builtins, where the group is argument 3.
+  // The struct API uses the internal builtins, where the group comes first.
   __tile_ace_top4mxhf8ps(t, i, i, 0x04);  // expected-error {{scale group argument must have bits 2, 5, 6, and 7 clear}}
   __tile_ace_top4mxbhf8ps(t, i, i, 0x20); // expected-error {{scale group argument must have bits 2, 5, 6, and 7 clear}}
   __tile_ace_top4mxhbf8ps(t, i, i, 0x40); // expected-error {{scale group argument must have bits 2, 5, 6, and 7 clear}}

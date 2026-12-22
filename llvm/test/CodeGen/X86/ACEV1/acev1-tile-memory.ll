@@ -20,8 +20,7 @@ define void @accumulate_in_memory(<64 x i8> %a, <64 x i8> %b) nounwind {
 ; CHECK:           tilerelease
   %old = load <256 x i32>, ptr @G, align 64
   %tile = call x86_amx @llvm.x86.cast.vector.to.tile.v256i32(<256 x i32> %old)
-  %acc = call x86_amx @llvm.x86.acev1.top4buud.internal(i16 16, i16 64,
-                                                       x86_amx %tile,
+  %acc = call x86_amx @llvm.x86.acev1.top4buud.internal(                                                       x86_amx %tile,
                                                        <64 x i8> %a,
                                                        <64 x i8> %b)
   %new = call <256 x i32> @llvm.x86.cast.tile.to.vector.v256i32(x86_amx %acc)
@@ -29,6 +28,6 @@ define void @accumulate_in_memory(<64 x i8> %a, <64 x i8> %b) nounwind {
   ret void
 }
 
-declare x86_amx @llvm.x86.acev1.top4buud.internal(i16, i16, x86_amx, <64 x i8>, <64 x i8>)
+declare x86_amx @llvm.x86.acev1.top4buud.internal(x86_amx, <64 x i8>, <64 x i8>)
 declare x86_amx @llvm.x86.cast.vector.to.tile.v256i32(<256 x i32>)
 declare <256 x i32> @llvm.x86.cast.tile.to.vector.v256i32(x86_amx)

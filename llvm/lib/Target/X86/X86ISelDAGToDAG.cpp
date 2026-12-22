@@ -5691,6 +5691,14 @@ void X86DAGToDAGISel::Select(SDNode *Node) {
       ReplaceNode(Node, Res);
       return;
     }
+    case Intrinsic::x86_tilezero_internal: {
+      if (!Subtarget->hasAMXTILE())
+        break;
+      auto *MFI =
+          CurDAG->getMachineFunction().getInfo<X86MachineFunctionInfo>();
+      MFI->setAMXProgModel(AMXProgModelEnum::ManagedRA);
+      break;
+    }
     case Intrinsic::x86_tileloaddrs64_internal:
     case Intrinsic::x86_tileloaddrst164_internal:
       if (!Subtarget->hasAMXMOVRS())
@@ -5823,6 +5831,14 @@ void X86DAGToDAGISel::Select(SDNode *Node) {
       CNode = CurDAG->getMachineNode(Opc, dl, MVT::Other, Ops);
       ReplaceNode(Node, CNode);
       return;
+    }
+    case Intrinsic::x86_tilezero: {
+      if (!Subtarget->hasAMXTILE())
+        break;
+      auto *MFI =
+          CurDAG->getMachineFunction().getInfo<X86MachineFunctionInfo>();
+      MFI->setAMXProgModel(AMXProgModelEnum::DirectReg);
+      break;
     }
     case Intrinsic::x86_tileloaddrs64:
     case Intrinsic::x86_tileloaddrst164:

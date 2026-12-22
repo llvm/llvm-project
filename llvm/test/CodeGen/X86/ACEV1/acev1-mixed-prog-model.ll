@@ -8,15 +8,15 @@
 define void @mixed_models(ptr %p) nounwind {
   call void @llvm.x86.acev1.tilezero(i8 0)
   call void @llvm.x86.acev1.tilezero(i8 1)
-  %t = call x86_amx @llvm.x86.acev1.tilezero.internal(i16 16, i16 64)
+  %t = call x86_amx @llvm.x86.acev1.tilezero.internal()
   %v = call <256 x i32> @llvm.x86.cast.tile.to.vector.v256i32(x86_amx %t)
   store <256 x i32> %v, ptr %p
-  %t2 = call x86_amx @llvm.x86.acev1.tilezero.internal(i16 16, i16 64)
+  %t2 = call x86_amx @llvm.x86.acev1.tilezero.internal()
   %v2 = call <256 x i32> @llvm.x86.cast.tile.to.vector.v256i32(x86_amx %t2)
   store <256 x i32> %v2, ptr %p
   ret void
 }
 
 declare void @llvm.x86.acev1.tilezero(i8 immarg)
-declare x86_amx @llvm.x86.acev1.tilezero.internal(i16, i16)
+declare x86_amx @llvm.x86.acev1.tilezero.internal()
 declare <256 x i32> @llvm.x86.cast.tile.to.vector.v256i32(x86_amx)
