@@ -5416,6 +5416,12 @@ Instruction *InstCombinerImpl::foldFreezeIntoRecurrence(FreezeInst &FI,
                                      /*ConsiderFlagsAndMetadata*/ false))
       return nullptr;
 
+    if (Value *Splat = getSplatValue(I)) {
+      // For splats we only need to check the value being splatted.
+      Worklist.push_back(Splat);
+      continue;
+    }
+
     DropFlags.push_back(I);
     append_range(Worklist, I->operands());
   }
