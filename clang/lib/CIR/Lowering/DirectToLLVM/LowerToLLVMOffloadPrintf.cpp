@@ -25,11 +25,8 @@ mlir::LogicalResult CIRToLLVMOffloadPrintfOpLowering::matchAndRewrite(
     cir::OffloadPrintfOp op, OpAdaptor adaptor,
     mlir::ConversionPatternRewriter &rewriter) const {
   auto mod = op->getParentOfType<mlir::ModuleOp>();
-  llvm::StringRef tripleStr;
-  if (auto tripleAttr = mod->getAttrOfType<mlir::StringAttr>(
-          cir::CIRDialect::getTripleAttrName()))
-    tripleStr = tripleAttr.getValue();
-  llvm::Triple triple(tripleStr);
+  llvm::Triple triple =
+      cir::getTripleFromNearestModule(op).value_or(llvm::Triple());
 
   if (triple.isNVPTX())
     return lowerNVPTXPrintf(op, adaptor.getFormat(), adaptor.getArgs(),
@@ -50,7 +47,7 @@ mlir::LogicalResult CIRToLLVMOffloadPrintfOpLowering::matchAndRewrite(
   }
 
   return op.emitError() << "offload printf lowering is NYI for target '"
-                        << tripleStr << "'";
+                        << triple.str() << "'";
 }
 
 } // namespace direct
