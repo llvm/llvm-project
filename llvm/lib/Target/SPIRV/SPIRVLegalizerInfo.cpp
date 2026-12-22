@@ -260,10 +260,14 @@ SPIRVLegalizerInfo::SPIRVLegalizerInfo(const SPIRVSubtarget &ST) {
                            0, ElementCount::getFixed(MaxVectorSize)))
       .custom();
 
+  // OpenCL.std fma only accepts 2, 3, 4, 8 or 16 components.
+  bool IsLongVecFma =
+      IsLongVecs && (!ST.canUseExtInstSet(SPIRV::InstructionSet::OpenCL_std) ||
+                     ST.canUseExtension(SPIRV::Extension::SPV_KHR_fma));
   getActionDefinitionsBuilder({G_FMA, G_STRICT_FMA})
       .legalFor(allScalars)
       .legalFor(allowedVectorTypes)
-      .legalIf(typeOfLongVectors(0, IsLongVecs))
+      .legalIf(typeOfLongVectors(0, IsLongVecFma))
       .moreElementsToNextPow2(0)
       .fewerElementsIf(vectorElementCountIsGreaterThan(0, MaxVectorSize),
                        LegalizeMutations::changeElementCountTo(

@@ -390,3 +390,37 @@ def testSpecialRegisterInferredResults():
     nvvm.Clock64Op()
     # CHECK: %{{.*}} = nvvm.read.ptx.sreg.globaltimer : i64
     nvvm.GlobalTimerOp()
+
+
+# CHECK-LABEL: TEST: test_mbarrier_wait_results
+@constructAndPrintInModule
+def test_mbarrier_wait_results():
+    pair = Type.parse("!llvm.struct<(i1, i1)>")
+    triple = Type.parse("!llvm.struct<(i1, i1, i32)>")
+
+    @func.FuncOp.from_py_func(llvm.PointerType.get(3), T.i64(), T.i32())
+    def mbarrier_wait_results(addr, state, phase):
+        for wait_op in (nvvm.MBarrierTestWaitOp, nvvm.MBarrierTryWaitOp):
+            wait_op(addr, state)
+            wait_op(addr, phase, mbarrierPhase=nvvm.MBarrierPhase.CONDITIONAL)
+            wait_op(addr, state, mbarrierPhase=nvvm.MBarrierPhase.PRIMARY)
+            for result_type in (pair, triple):
+                wait_op(
+                    addr,
+                    state,
+                    mbarrierPhase=nvvm.MBarrierPhase.PRIMARY,
+                    results=[result_type],
+                )
+
+
+# CHECK-LABEL: func.func @mbarrier_wait_results
+# CHECK: nvvm.mbarrier.test.wait %{{.*}}, %{{.*}} : !llvm.ptr<3>, i64 -> i1{{$}}
+# CHECK-NEXT: nvvm.mbarrier.test.wait %{{.*}}, %{{.*}} phase = conditional : !llvm.ptr<3>, i32 -> i1
+# CHECK-NEXT: nvvm.mbarrier.test.wait %{{.*}}, %{{.*}} phase = primary : !llvm.ptr<3>, i64 -> i1
+# CHECK-NEXT: nvvm.mbarrier.test.wait %{{.*}}, %{{.*}} phase = primary : !llvm.ptr<3>, i64 -> !llvm.struct<(i1, i1)>
+# CHECK-NEXT: nvvm.mbarrier.test.wait %{{.*}}, %{{.*}} phase = primary : !llvm.ptr<3>, i64 -> !llvm.struct<(i1, i1, i32)>
+# CHECK-NEXT: nvvm.mbarrier.try_wait %{{.*}}, %{{.*}} : !llvm.ptr<3>, i64 -> i1{{$}}
+# CHECK-NEXT: nvvm.mbarrier.try_wait %{{.*}}, %{{.*}} phase = conditional : !llvm.ptr<3>, i32 -> i1
+# CHECK-NEXT: nvvm.mbarrier.try_wait %{{.*}}, %{{.*}} phase = primary : !llvm.ptr<3>, i64 -> i1
+# CHECK-NEXT: nvvm.mbarrier.try_wait %{{.*}}, %{{.*}} phase = primary : !llvm.ptr<3>, i64 -> !llvm.struct<(i1, i1)>
+# CHECK-NEXT: nvvm.mbarrier.try_wait %{{.*}}, %{{.*}} phase = primary : !llvm.ptr<3>, i64 -> !llvm.struct<(i1, i1, i32)>
