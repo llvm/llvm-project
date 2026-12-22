@@ -1,16 +1,16 @@
-// RUN: llvm-tblgen --gen-subtarget -I %p/../../include -I %S %s -o - | FileCheck --check-prefix=SUBTARGET %s
-// RUN: llvm-tblgen --gen-instr-info -I %p/../../include -I %S %s -o - | FileCheck --check-prefix=INSTRINFO %s
-// RUN: llvm-tblgen --gen-asm-matcher -I %p/../../include -I %S %s -o - | FileCheck --check-prefix=ASMMATCHER %s
-// RUN: llvm-tblgen --gen-pseudo-lowering -I %p/../../include -I %S %s -o - | FileCheck --check-prefix=PSEUDO %s
-// RUN: llvm-tblgen --gen-asm-writer -I %p/../../include -I %S %s -o - | FileCheck --check-prefix=ASMWRITER %s
+// RUN: llvm-tblgen --gen-subtarget -I %llvm_include -I %S %s -o - | FileCheck --check-prefix=SUBTARGET %s
+// RUN: llvm-tblgen --gen-instr-info -I %llvm_include -I %S %s -o - | FileCheck --check-prefix=INSTRINFO %s
+// RUN: llvm-tblgen --gen-asm-matcher -I %llvm_include -I %S %s -o - | FileCheck --check-prefix=ASMMATCHER %s
+// RUN: llvm-tblgen --gen-pseudo-lowering -I %llvm_include -I %S %s -o - | FileCheck --check-prefix=PSEUDO %s
+// RUN: llvm-tblgen --gen-asm-writer -I %llvm_include -I %S %s -o - | FileCheck --check-prefix=ASMWRITER %s
 /// The RegInfo output is split over multiple files:
-// RUN: llvm-tblgen --gen-register-info -I %p/../../include -I %S %s -o %t.inc
+// RUN: llvm-tblgen --gen-register-info -I %llvm_include -I %S %s -o %t.inc
 // RUN: FileCheck %s --input-file=%tEnums.inc --check-prefix=REGINFO-HEADER
 // RUN: FileCheck %s --input-file=%tMCDesc.inc --check-prefix=REGINFO-MCDESC
 /// Note: No impact on disassembler (handled by the alias expansion), so not tested here
 /// Note: DAGIsel is not supported yet
-// RUNTODO: llvm-tblgen --gen-dag-isel -I %p/../../include -I %S %s -o -
-// RUNTODO: llvm-tblgen --gen-global-isel -I %p/../../include -I %S %s -o -
+// RUNTODO: llvm-tblgen --gen-dag-isel -I %llvm_include -I %S %s -o -
+// RUNTODO: llvm-tblgen --gen-global-isel -I %llvm_include -I %S %s -o -
 
 // REGINFO-HEADER-LABEL: // Registers by HwMode
 // REGINFO-HEADER-NEXT: class MCRegister;

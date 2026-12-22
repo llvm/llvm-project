@@ -1,4 +1,4 @@
-// RUN: not llvm-tblgen -gen-runtime-libcalls -I %p/../../include %s 2>&1 | FileCheck -check-prefix=ERR %s
+// RUN: not llvm-tblgen -gen-runtime-libcalls -I %llvm_include %s 2>&1 | FileCheck -check-prefix=ERR %s
 
 include "llvm/IR/RuntimeLibcallsImpl.td"
 

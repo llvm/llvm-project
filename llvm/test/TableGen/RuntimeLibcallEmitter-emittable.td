@@ -1,4 +1,4 @@
-// RUN: llvm-tblgen -gen-runtime-libcalls -I %p/../../include %s | FileCheck %s
+// RUN: llvm-tblgen -gen-runtime-libcalls -I %llvm_include %s | FileCheck %s
 
 // Check that libcalls which are not emittable are numbered after the emittable
 // libcalls, and their implementations are not RTLIB::LibcallImpls.

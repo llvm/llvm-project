@@ -1,4 +1,4 @@
-// RUN: llvm-tblgen -gen-disassembler -I %p/../../../include %s | FileCheck %s --check-prefixes=CHECK
+// RUN: llvm-tblgen -gen-disassembler -I %llvm_include %s | FileCheck %s --check-prefixes=CHECK
 
 include "llvm/Target/Target.td"
 

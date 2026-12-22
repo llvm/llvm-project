@@ -1,5 +1,5 @@
-// RUN: not llvm-tblgen -gen-macro-fusion-pred -DFUSION_FOR -I %p/../../include %s 2>&1 | FileCheck --check-prefix=FUSION-FOR %s
-// RUN: not llvm-tblgen -gen-macro-fusion-pred -DFUSION -I %p/../../include %s 2>&1 | FileCheck --check-prefix=FUSION %s
+// RUN: not llvm-tblgen -gen-macro-fusion-pred -DFUSION_FOR -I %llvm_include %s 2>&1 | FileCheck --check-prefix=FUSION-FOR %s
+// RUN: not llvm-tblgen -gen-macro-fusion-pred -DFUSION -I %llvm_include %s 2>&1 | FileCheck --check-prefix=FUSION %s
 
 // Check that a subtarget feature may only have one set of fusion predicates.
 

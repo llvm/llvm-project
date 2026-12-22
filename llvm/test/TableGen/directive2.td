@@ -1,5 +1,5 @@
-// RUN: llvm-tblgen -gen-directive-decl -I %p/../../include %s | FileCheck -match-full-lines %s
-// RUN: llvm-tblgen -gen-directive-impl -I %p/../../include %s | FileCheck -match-full-lines %s -check-prefix=IMPL
+// RUN: llvm-tblgen -gen-directive-decl -I %llvm_include %s | FileCheck -match-full-lines %s
+// RUN: llvm-tblgen -gen-directive-impl -I %llvm_include %s | FileCheck -match-full-lines %s -check-prefix=IMPL
 
 include "llvm/Frontend/Directive/DirectiveBase.td"
 

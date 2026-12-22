@@ -1,4 +1,4 @@
-// RUN: llvm-tblgen -gen-register-info -I %p/../../include %s | FileCheck %s
+// RUN: llvm-tblgen -gen-register-info -I %llvm_include %s | FileCheck %s
 
 // Checks that identical super-register class masks are emitted once and
 // shared, and that classes refer to them by offset.

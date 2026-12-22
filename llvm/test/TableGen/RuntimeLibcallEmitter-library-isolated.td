@@ -1,4 +1,4 @@
-// RUN: llvm-tblgen -gen-runtime-libcalls -I %p/../../include %s | FileCheck %s
+// RUN: llvm-tblgen -gen-runtime-libcalls -I %llvm_include %s | FileCheck %s
 
 // An isolated LibcallLibrary shares a linker name with a merged library but is
 // emitted as its own setAvailableLibFuncs_<defname> containing only its members.

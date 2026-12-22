@@ -1,4 +1,4 @@
-// RUN: not llvm-tblgen -gen-dag-isel -I %p/../../include -o /dev/null %s 2>&1 | FileCheck %s
+// RUN: not llvm-tblgen -gen-dag-isel -I %llvm_include -o /dev/null %s 2>&1 | FileCheck %s
 
 include "llvm/Target/Target.td"
 

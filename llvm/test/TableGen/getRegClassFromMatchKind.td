@@ -1,8 +1,8 @@
-// RUN: llvm-tblgen -gen-asm-matcher -I %p/../../include %s | FileCheck %s --check-prefixes=CHECK,UNIQUE
-// RUN: llvm-tblgen -gen-register-info -I %p/../../include %s -o %t.inc
+// RUN: llvm-tblgen -gen-asm-matcher -I %llvm_include %s | FileCheck %s --check-prefixes=CHECK,UNIQUE
+// RUN: llvm-tblgen -gen-register-info -I %llvm_include %s -o %t.inc
 // RUN: FileCheck %s --check-prefix=REGINFO-ENUM --input-file=%tEnums.inc
 // RUN: FileCheck %s --check-prefix=REGINFO-DESC --input-file=%tMCDesc.inc
-// RUN: llvm-tblgen -gen-asm-matcher -I %p/../../include %s -DAMBIGUOUS | FileCheck %s --check-prefixes=CHECK
+// RUN: llvm-tblgen -gen-asm-matcher -I %llvm_include %s -DAMBIGUOUS | FileCheck %s --check-prefixes=CHECK
 
 /// This test verifies that TableGen's AsmMatcherEmitter correctly generates
 /// the target-independent `getRegClassFromMatchKind` mapping function.

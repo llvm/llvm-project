@@ -1,4 +1,4 @@
-// RUN: not llvm-tblgen -gen-register-info -register-info-debug -I %p/../../include %s -o - 2>&1  | FileCheck %s
+// RUN: not llvm-tblgen -gen-register-info -register-info-debug -I %llvm_include %s -o - 2>&1  | FileCheck %s
 include "llvm/Target/Target.td"
 def TestTarget : Target;
 

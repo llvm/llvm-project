@@ -1,4 +1,4 @@
-// RUN: llvm-tblgen -gen-register-info -register-info-debug -I %p/../../include %s -o - 2>&1 >/dev/null | FileCheck %s --implicit-check-not=RegisterClass
+// RUN: llvm-tblgen -gen-register-info -register-info-debug -I %llvm_include %s -o - 2>&1 >/dev/null | FileCheck %s --implicit-check-not=RegisterClass
 
 include "llvm/Target/Target.td"
 
