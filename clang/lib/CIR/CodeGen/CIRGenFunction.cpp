@@ -1033,7 +1033,7 @@ void CIRGenFunction::emitDestructorBody(FunctionArgList &args) {
   const auto *tryStmt = dyn_cast_if_present<CXXTryStmt>(body);
   if (!tryStmt) {
     (void)emitDestructorBodyAndCleanups(dtor, dtorType, body,
-                                       /*isTryBody=*/false);
+                                        /*isTryBody=*/false);
     return;
   }
 
@@ -1055,7 +1055,7 @@ void CIRGenFunction::emitDestructorBody(FunctionArgList &args) {
       // A 'this' value laundered in the try body cannot be used in a handler.
       llvm::SaveAndRestore restoreThis(cgf.cxxThisValue);
       return cgf.emitDestructorBodyAndCleanups(dtor, dtorType, body,
-                                              /*isTryBody=*/true);
+                                               /*isTryBody=*/true);
     }
   };
 
