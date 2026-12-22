@@ -11535,12 +11535,23 @@ SDValue DAGCombiner::visitSHL(SDNode *N) {
     SDValue N01 = N0.getOperand(1);
     if (SDValue Shl1 =
             DAG.FoldConstantArithmetic(ISD::SHL, SDLoc(N1), VT, {N01, N1})) {
-      SDValue Shl0 = DAG.getNode(ISD::SHL, SDLoc(N0), VT, N0.getOperand(0), N1);
+      // If neither the add nor the shift wraps, (x + c1) << c2 fits without
+      // losing bits, so x << c2 and the new add cannot wrap either. The same
+      // holds for the shift of an or, since x has no bits that (x | c1) lacks.
+      bool NUW =
+          N->getFlags().hasNoUnsignedWrap() &&
+          (N0.getOpcode() == ISD::OR || N0->getFlags().hasNoUnsignedWrap());
+      SDNodeFlags ShlFlags;
+      ShlFlags.setNoUnsignedWrap(NUW);
+      SDValue Shl0 =
+          DAG.getNode(ISD::SHL, SDLoc(N0), VT, N0.getOperand(0), N1, ShlFlags);
       AddToWorklist(Shl0.getNode());
       SDNodeFlags Flags;
       // Preserve the disjoint flag for Or.
-      if (N0.getOpcode() == ISD::OR && N0->getFlags().hasDisjoint())
-        Flags |= SDNodeFlags::Disjoint;
+      if (N0.getOpcode() == ISD::OR)
+        Flags.setDisjoint(N0->getFlags().hasDisjoint());
+      else
+        Flags.setNoUnsignedWrap(NUW);
       return DAG.getNode(N0.getOpcode(), DL, VT, Shl0, Shl1, Flags);
     }
   }
