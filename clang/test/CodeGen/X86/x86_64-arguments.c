@@ -643,6 +643,14 @@ struct s81 f81(void) {
 void f82(struct s81 a) {
 }
 
+// CHECK-LABEL: define{{.*}} void @f83(i48 noundef %x1, i48 noundef %x2, i48 noundef %x3, i48 noundef %x4, i48 noundef %x5, i48 noundef %x6, i64 noundef %x7.coerce)
+void f83(_BitInt(48) x1, _BitInt(48) x2, _BitInt(48) x3, _BitInt(48) x4, _BitInt(48) x5, _BitInt(48) x6, _BitInt(48) x7) {
+}
+
+// CHECK-LABEL: define{{.*}} void @f84(i64 noundef %x1.coerce0, i64 noundef %x1.coerce1, i64 noundef %x2.coerce0, i64 noundef %x2.coerce1, i64 noundef %x3.coerce0, i64 noundef %x3.coerce1, ptr noundef byval(i128) align 8 %0)
+void f84(_BitInt(100) x1, _BitInt(100) x2, _BitInt(100) x3, _BitInt(100) x4) {
+}
+
 /// The synthesized __va_list_tag does not have file/line fields.
 // CHECK:      = distinct !DICompositeType(tag: DW_TAG_structure_type, name: "__va_list_tag",
 // CHECK-NOT:  file:
