@@ -109,56 +109,6 @@ STATISTIC(
 STATISTIC(NumShiftUntilZero,
           "Number of uncountable loops recognized as 'shift until zero' idiom");
 
-namespace llvm {
-bool DisableLIRP::All;
-static cl::opt<bool, true>
-    DisableLIRPAll("disable-" DEBUG_TYPE "-all",
-                   cl::desc("Options to disable Loop Idiom Recognize Pass."),
-                   cl::location(DisableLIRP::All), cl::init(false),
-                   cl::ReallyHidden);
-
-bool DisableLIRP::Memset;
-static cl::opt<bool, true>
-    DisableLIRPMemset("disable-" DEBUG_TYPE "-memset",
-                      cl::desc("Proceed with loop idiom recognize pass, but do "
-                               "not convert loop(s) to memset."),
-                      cl::location(DisableLIRP::Memset), cl::init(false),
-                      cl::ReallyHidden);
-
-bool DisableLIRP::Memcpy;
-static cl::opt<bool, true>
-    DisableLIRPMemcpy("disable-" DEBUG_TYPE "-memcpy",
-                      cl::desc("Proceed with loop idiom recognize pass, but do "
-                               "not convert loop(s) to memcpy."),
-                      cl::location(DisableLIRP::Memcpy), cl::init(false),
-                      cl::ReallyHidden);
-
-bool DisableLIRP::Strlen;
-static cl::opt<bool, true>
-    DisableLIRPStrlen("disable-loop-idiom-strlen",
-                      cl::desc("Proceed with loop idiom recognize pass, but do "
-                               "not convert loop(s) to strlen."),
-                      cl::location(DisableLIRP::Strlen), cl::init(false),
-                      cl::ReallyHidden);
-
-bool DisableLIRP::Wcslen;
-static cl::opt<bool, true>
-    EnableLIRPWcslen("disable-loop-idiom-wcslen",
-                     cl::desc("Proceed with loop idiom recognize pass, "
-                              "enable conversion of loop(s) to wcslen."),
-                     cl::location(DisableLIRP::Wcslen), cl::init(false),
-                     cl::ReallyHidden);
-
-bool DisableLIRP::HashRecognize;
-static cl::opt<bool, true>
-    DisableLIRPHashRecognize("disable-" DEBUG_TYPE "-hashrecognize",
-                             cl::desc("Proceed with loop idiom recognize pass, "
-                                      "but do not do hash-recognize analysis."),
-                             cl::location(DisableLIRP::HashRecognize),
-                             cl::init(false), cl::ReallyHidden);
-
-} // namespace llvm
-
 namespace {
 
 class LoopIdiomRecognize {
@@ -246,7 +196,7 @@ private:
                                   Instruction *TheLoad,
                                   const SCEVAddRecExpr *StoreEv,
                                   const SCEVAddRecExpr *LoadEv,
-                                  const SCEV *BECount);
+                                  const SCEV *BECount, bool IsNegStride);
   bool avoidLIRForMultiBlockLoop(bool IsMemset = false,
                                  bool IsLoopMemset = false);
   bool optimizeCRCLoop(const PolynomialInfo &Info);
@@ -287,7 +237,8 @@ private:
 PreservedAnalyses LoopIdiomRecognizePass::run(Loop &L, LoopAnalysisManager &AM,
                                               LoopStandardAnalysisResults &AR,
                                               LPMUpdater &) {
-  if (DisableLIRP::All)
+  const ScalarOptions &Opts = getScalarOptions(L);
+  if (Opts.disable_loop_idiom_all)
     return PreservedAnalyses::all();
 
   const auto *DL = &L.getHeader()->getDataLayout();
@@ -297,7 +248,6 @@ PreservedAnalyses LoopIdiomRecognizePass::run(Loop &L, LoopAnalysisManager &AM,
   // but ORE cannot be preserved (see comment before the pass definition).
   OptimizationRemarkEmitter ORE(L.getHeader()->getParent());
 
-  const ScalarOptions &Opts = getScalarOptions(L);
   LoopIdiomRecognize LIR(Opts, &AR.AA, &AR.DT, &AR.LI, &AR.SE, &AR.TLI, &AR.TTI,
                          AR.MSSA, DL, ORE);
   if (!LIR.runOnLoop(&L))
@@ -348,7 +298,7 @@ bool LoopIdiomRecognize::runOnLoop(Loop *L) {
 
   if (HasMemset || HasMemsetPattern ||
       Opts.loop_idiom_force_memset_pattern_intrinsic || HasMemcpy ||
-      !DisableLIRP::HashRecognize)
+      !Opts.disable_loop_idiom_hashrecognize)
     if (SE->hasLoopInvariantBackedgeTakenCount(L))
       return runOnCountableLoop();
 
@@ -392,7 +342,7 @@ bool LoopIdiomRecognize::runOnCountableLoop() {
   }
 
   // Attempt to optimize a CRC loop if one is detected by HashRecognize.
-  if (!DisableLIRP::HashRecognize &&
+  if (!Opts.disable_loop_idiom_hashrecognize &&
       Opts.loop_idiom_crc_strategy != CRCStrategyKind::Disable)
     if (auto Res = HashRecognize(*CurLoop, *SE).getResult())
       MadeChange |= optimizeCRCLoop(*Res);
@@ -432,6 +382,11 @@ static Constant *getMemSetPatternValue(Value *V, const DataLayout *DL) {
 
   // Convert to size in bytes.
   Size /= 8;
+
+  // memset.pattern places one copy per allocation size, and requires the
+  // allocation size to equal the store size.
+  if (DL->getTypeAllocSize(V->getType()) != TypeSize::getFixed(Size))
+    return nullptr;
 
   // TODO: If CI is larger than 16-bytes, we can try slicing it in half to see
   // if the top and bottom are the same (e.g. for vectors and large integers).
@@ -506,7 +461,7 @@ LoopIdiomRecognize::isLegalStore(StoreInst *SI) {
   // If we're allowed to form a memset, and the stored value would be
   // acceptable for memset, use it.
   if (!MustPreserveExternalState && !UnorderedAtomic && HasMemset &&
-      SplatValue && !DisableLIRP::Memset &&
+      SplatValue && !Opts.disable_loop_idiom_memset &&
       // Verify that the stored value is loop invariant.  If not, we can't
       // promote the memset.
       CurLoop->isLoopInvariant(SplatValue)) {
@@ -515,7 +470,7 @@ LoopIdiomRecognize::isLegalStore(StoreInst *SI) {
   }
   if (!MustPreserveExternalState && !UnorderedAtomic &&
       (HasMemsetPattern || Opts.loop_idiom_force_memset_pattern_intrinsic) &&
-      !DisableLIRP::Memset &&
+      !Opts.disable_loop_idiom_memset &&
       // Don't create memset_pattern16s with address spaces.
       StorePtr->getType()->getPointerAddressSpace() == 0 &&
       getMemSetPatternValue(StoredVal, DL)) {
@@ -524,7 +479,7 @@ LoopIdiomRecognize::isLegalStore(StoreInst *SI) {
   }
 
   // Otherwise, see if the store can be turned into a memcpy.
-  if (HasMemcpy && !DisableLIRP::Memcpy) {
+  if (HasMemcpy && !Opts.disable_loop_idiom_memcpy) {
     // Check to see if the stride matches the size of the store.  If so, then we
     // know that every byte is touched in the loop.
     unsigned StoreSize = DL->getTypeStoreSize(SI->getValueOperand()->getType());
@@ -804,17 +759,35 @@ bool LoopIdiomRecognize::processLoopMemIntrinsic(
   return MadeChange;
 }
 
+/// Check that the stride and size match, i.e. an iteration reads from/writes to
+/// the whole region between the current and the next without any gaps.
+///
+/// Returns `nullopt` when stride and size don't match. Otherwise returns
+/// whether the stride is negative.
+static std::optional<bool>
+matchStrideToSize(const SCEV *Stride, const SCEV *Size, ScalarEvolution &SE) {
+  Type *Ty = SE.getWiderType(Stride->getType(), Size->getType());
+  Stride = SE.getNoopOrSignExtend(Stride, Ty);
+  Size = SE.getNoopOrZeroExtend(Size, Ty);
+  if (Stride == Size)
+    return false;
+  const SCEV *NegStride = SE.getNegativeSCEV(Stride);
+  if (NegStride == Size)
+    return true;
+  return std::nullopt;
+}
+
 /// processLoopMemCpy - See if this memcpy can be promoted to a large memcpy
 bool LoopIdiomRecognize::processLoopMemCpy(MemCpyInst *MCI,
                                            const SCEV *BECount) {
-  // We can only handle non-volatile memcpys with a constant size.
-  if (MCI->isVolatile() || !isa<ConstantInt>(MCI->getLength()))
+  // We can only handle non-volatile memcpys.
+  if (MCI->isVolatile())
     return false;
 
   // If we're not allowed to hack on memcpy, we fail. We don't mess with the
   // inlined version as generating a larger inline mempcy could affect code
   // size.
-  if (!HasMemcpy || MCI->isForceInlined() || DisableLIRP::Memcpy)
+  if (!HasMemcpy || MCI->isForceInlined() || Opts.disable_loop_idiom_memcpy)
     return false;
 
   Value *Dest = MCI->getDest();
@@ -827,26 +800,27 @@ bool LoopIdiomRecognize::processLoopMemCpy(MemCpyInst *MCI,
   // something else, it's a random load or store we can't handle.
   const SCEV *StoreEv = SE->getSCEV(Dest);
   const SCEV *LoadEv = SE->getSCEV(Source);
-  const APInt *StoreStrideValue, *LoadStrideValue;
-  if (!match(StoreEv,
-             m_scev_AffineAddRec(m_SCEV(), m_scev_APInt(StoreStrideValue),
-                                 m_SpecificLoop(CurLoop))) ||
-      !match(LoadEv,
-             m_scev_AffineAddRec(m_SCEV(), m_scev_APInt(LoadStrideValue),
-                                 m_SpecificLoop(CurLoop))))
+  const SCEV *StoreStrideEv, *LoadStrideEv;
+  if (!match(StoreEv, m_scev_AffineAddRec(m_SCEV(), m_SCEV(StoreStrideEv),
+                                          m_SpecificLoop(CurLoop))) ||
+      !match(LoadEv, m_scev_AffineAddRec(m_SCEV(), m_SCEV(LoadStrideEv),
+                                         m_SpecificLoop(CurLoop))))
     return false;
 
-  // Reject memcpys that are so large that they overflow an unsigned.
-  uint64_t SizeInBytes = cast<ConstantInt>(MCI->getLength())->getZExtValue();
-  if ((SizeInBytes >> 32) != 0)
+  // The size needs to be loop-invariant.
+  const SCEV *SizeEv = SE->getSCEV(MCI->getLength());
+  if (!SE->isLoopInvariant(SizeEv, CurLoop))
     return false;
 
-  // Huge stride value - give up
-  if (StoreStrideValue->getBitWidth() > 64 ||
-      LoadStrideValue->getBitWidth() > 64)
+  // processLoopStoreOfLoopLoad extends constant sizes 64 bits.
+  const APInt *ConstSize;
+  if (match(SizeEv, m_scev_APInt(ConstSize)) && ConstSize->getActiveBits() > 64)
     return false;
 
-  if (SizeInBytes != *StoreStrideValue && SizeInBytes != -*StoreStrideValue) {
+  // Each iteration should update a stride-sized memory.
+  std::optional<bool> IsNegStride =
+      matchStrideToSize(StoreStrideEv, SizeEv, *SE);
+  if (!IsNegStride) {
     ORE.emit([&]() {
       return OptimizationRemarkMissed(DEBUG_TYPE, "SizeStrideUnequal", MCI)
              << ore::NV("Inst", "memcpy") << " in "
@@ -856,17 +830,13 @@ bool LoopIdiomRecognize::processLoopMemCpy(MemCpyInst *MCI,
     });
     return false;
   }
-
-  int64_t StoreStrideInt = StoreStrideValue->getSExtValue();
-  int64_t LoadStrideInt = LoadStrideValue->getSExtValue();
-  // Check if the load stride matches the store stride.
-  if (StoreStrideInt != LoadStrideInt)
+  if (matchStrideToSize(LoadStrideEv, SizeEv, *SE) != IsNegStride)
     return false;
 
   return processLoopStoreOfLoopLoad(
-      Dest, Source, SE->getConstant(Dest->getType(), SizeInBytes),
-      MCI->getDestAlign(), MCI->getSourceAlign(), MCI, MCI,
-      cast<SCEVAddRecExpr>(StoreEv), cast<SCEVAddRecExpr>(LoadEv), BECount);
+      Dest, Source, SizeEv, MCI->getDestAlign(), MCI->getSourceAlign(), MCI,
+      MCI, cast<SCEVAddRecExpr>(StoreEv), cast<SCEVAddRecExpr>(LoadEv), BECount,
+      *IsNegStride);
 }
 
 /// processLoopMemSet - See if this memset can be promoted to a large memset.
@@ -878,7 +848,7 @@ bool LoopIdiomRecognize::processLoopMemSet(MemSetInst *MSI,
 
   // If we're not allowed to hack on memset, we fail. We don't mess with the
   // inlined version as generating a larger memset could affect code size.
-  if (!HasMemset || MSI->isForceInlined() || DisableLIRP::Memset)
+  if (!HasMemset || MSI->isForceInlined() || Opts.disable_loop_idiom_memset)
     return false;
 
   Value *Pointer = MSI->getDest();
@@ -1329,9 +1299,10 @@ bool LoopIdiomRecognize::processLoopStoreOfLoopLoad(StoreInst *SI,
   const SCEVAddRecExpr *LoadEv = cast<SCEVAddRecExpr>(SE->getSCEV(LoadPtr));
 
   const SCEV *StoreSizeSCEV = SE->getConstant(StorePtr->getType(), StoreSize);
+  bool IsNegStride = StoreSize == -getStoreStride(StoreEv);
   return processLoopStoreOfLoopLoad(StorePtr, LoadPtr, StoreSizeSCEV,
                                     SI->getAlign(), LI->getAlign(), SI, LI,
-                                    StoreEv, LoadEv, BECount);
+                                    StoreEv, LoadEv, BECount, IsNegStride);
 }
 
 namespace {
@@ -1388,7 +1359,7 @@ bool LoopIdiomRecognize::processLoopStoreOfLoopLoad(
     Value *DestPtr, Value *SourcePtr, const SCEV *StoreSizeSCEV,
     MaybeAlign StoreAlign, MaybeAlign LoadAlign, Instruction *TheStore,
     Instruction *TheLoad, const SCEVAddRecExpr *StoreEv,
-    const SCEVAddRecExpr *LoadEv, const SCEV *BECount) {
+    const SCEVAddRecExpr *LoadEv, const SCEV *BECount, bool IsNegStride) {
   // We currently don't convert inline intrinsics into larger ones, to avoid
   // code size increase. `processLoopMemCpy` checks that the intrinsic is not
   // inline before calling this function.
@@ -1410,14 +1381,14 @@ bool LoopIdiomRecognize::processLoopStoreOfLoopLoad(
   unsigned StrAS = DestPtr->getType()->getPointerAddressSpace();
   Type *IntIdxTy = Builder.getIntNTy(DL->getIndexSizeInBits(StrAS));
 
-  APInt Stride = getStoreStride(StoreEv);
+  // The size is constant except when the store is a memcpy with a
+  // loop-invariant non-constant length. The size is only used on paths that
+  // require a constant size (atomics, load/store memmove, the range attribute).
   const SCEVConstant *ConstStoreSize = dyn_cast<SCEVConstant>(StoreSizeSCEV);
-
-  // TODO: Deal with non-constant size; Currently expect constant store size
-  assert(ConstStoreSize && "store size is expected to be a constant");
-
-  int64_t StoreSize = ConstStoreSize->getValue()->getZExtValue();
-  bool IsNegStride = StoreSize == -Stride;
+  assert((ConstStoreSize || isa<MemCpyInst>(TheStore)) &&
+         "only memcpy can have a non-constant size");
+  int64_t StoreSize =
+      ConstStoreSize ? ConstStoreSize->getValue()->getZExtValue() : 0;
 
   // Handle negative strided loops.
   if (IsNegStride)
@@ -1507,6 +1478,8 @@ bool LoopIdiomRecognize::processLoopStoreOfLoopLoad(
   bool UseMemMove = IsMemCpy ? Verifier.IsSameObject : LoopAccessStore;
 
   if (IsAtomic) {
+    assert(ConstStoreSize && "atomic store size is expected to be a constant");
+
     // For now don't support unordered atomic memmove.
     if (UseMemMove)
       return Changed;
@@ -1568,7 +1541,8 @@ bool LoopIdiomRecognize::processLoopStoreOfLoopLoad(
         StoreBasePtr, *StoreAlign, LoadBasePtr, *LoadAlign, NumBytes, StoreSize,
         AATags);
   }
-  addRangeAttrFromTripCount(NewCall, StoreSize, CurLoop, SE);
+  if (ConstStoreSize)
+    addRangeAttrFromTripCount(NewCall, StoreSize, CurLoop, SE);
   NewCall->setDebugLoc(TheStore->getDebugLoc());
 
   if (MSSAU) {
@@ -2260,7 +2234,7 @@ public:
 /// \endcode
 ///
 bool LoopIdiomRecognize::recognizeAndInsertStrLen() {
-  if (DisableLIRP::All)
+  if (Opts.disable_loop_idiom_all)
     return false;
 
   StrlenVerifier Verifier(CurLoop, SE);
@@ -2276,12 +2250,12 @@ bool LoopIdiomRecognize::recognizeAndInsertStrLen() {
          "Should be verified to be valid by StrlenVerifier");
 
   if (Verifier.OpWidth == 8) {
-    if (DisableLIRP::Strlen)
+    if (Opts.disable_loop_idiom_strlen)
       return false;
     if (!isLibFuncEmittable(Preheader->getModule(), TLI, LibFunc_strlen))
       return false;
   } else {
-    if (DisableLIRP::Wcslen)
+    if (Opts.disable_loop_idiom_wcslen)
       return false;
     if (!isLibFuncEmittable(Preheader->getModule(), TLI, LibFunc_wcslen))
       return false;

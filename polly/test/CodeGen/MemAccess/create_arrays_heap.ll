@@ -45,7 +45,7 @@
 ; Check if the new access for array E is present.
 ; CODEGEN: %polly.access.mul.{{.*}} = mul nsw i64 %polly.indvar, 200000
 ; CODEGEN: %polly.access.add.{{.*}} = add nsw i64 %polly.access.mul.{{.*}}, %
-; CODEGEN: %polly.access.{{.*}} = getelementptr double, ptr %E, i64 %polly.access.add.{{.*}}
+; CODEGEN: %polly.access.{{.*}} = getelementptr [8 x i8], ptr %E, i64 %polly.access.add.{{.*}}
 ;
 ; ModuleID = 'create_arrays_heap.ll'
 ;

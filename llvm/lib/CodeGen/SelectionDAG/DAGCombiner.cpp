@@ -134,13 +134,15 @@ static const MDNode *getCommonMemCacheHint(const RangeT &Nodes) {
     /// The worklist will not contain duplicates but may contain null entries
     /// due to nodes being deleted from the underlying DAG. For fast lookup and
     /// deduplication, the index of the node in this vector is stored in the
-    /// node in SDNode::CombinerWorklistIndex.
+    /// node, see SDNode::getCombinerWorklistIndex().
     SmallVector<SDNode *, 64> Worklist;
 
     /// This records all nodes attempted to be added to the worklist since we
-    /// considered a new worklist entry. As we keep do not add duplicate nodes
-    /// in the worklist, this is different from the tail of the worklist.
-    SmallSetVector<SDNode *, 32> PruningList;
+    /// considered a new worklist entry. As we do not add duplicate nodes
+    /// in the worklist, this is different from the tail of the worklist. For
+    /// fast deduplication, whether a node is in this list is stored in the
+    /// node, see SDNode::isInCombinerPruningList().
+    SmallVector<SDNode *, 32> PruningList;
 
     /// Map from candidate StoreNode to the pair of RootNode and count.
     /// The count is used to track how many times we have seen the StoreNode
@@ -178,6 +180,7 @@ static const MDNode *getCommonMemCacheHint(const RangeT &Nodes) {
       // Check any nodes added to the worklist to see if they are prunable.
       while (!PruningList.empty()) {
         auto *N = PruningList.pop_back_val();
+        N->setInCombinerPruningList(false);
         if (N->use_empty())
           recursivelyDeleteUnusedNodes(N);
       }
@@ -217,7 +220,10 @@ static const MDNode *getCommonMemCacheHint(const RangeT &Nodes) {
 
     void ConsiderForPruning(SDNode *N) {
       // Mark this for potential pruning.
-      PruningList.insert(N);
+      if (N->isInCombinerPruningList())
+        return;
+      N->setInCombinerPruningList(true);
+      PruningList.push_back(N);
     }
 
     /// Add to the worklist making sure its instance is at the back (next to be
@@ -246,7 +252,10 @@ static const MDNode *getCommonMemCacheHint(const RangeT &Nodes) {
 
     /// Remove all instances of N from the worklist.
     void removeFromWorklist(SDNode *N) {
-      PruningList.remove(N);
+      if (N->isInCombinerPruningList()) {
+        llvm::erase(PruningList, N);
+        N->setInCombinerPruningList(false);
+      }
       StoreRootCountMap.erase(N);
 
       int WorklistIndex = N->getCombinerWorklistIndex();
@@ -529,6 +538,9 @@ static const MDNode *getCommonMemCacheHint(const RangeT &Nodes) {
 
     SDValue visitFADDForFMACombine(SDNode *N);
     SDValue visitFSUBForFMACombine(SDNode *N);
+    SDValue foldFAbsOfFMulToFMA(SDValue AbsXY, SDValue Z, const SDLoc &SL,
+                                bool HasFMAD, bool Aggressive, bool NegMul,
+                                bool NegAcc);
     SDValue visitFMULForFMADistributiveCombine(SDNode *N);
 
     SDValue XformToShuffleWithZero(SDNode *N);
@@ -1917,6 +1929,8 @@ void DAGCombiner::Run(CombineLevel AtLevel) {
     recursivelyDeleteUnusedNodes(N);
   }
 
+  assert(PruningList.empty() && "Nodes left marked as in the pruning list");
+
   // If the root changed (e.g. it was a dead load, update the root).
   DAG.setRoot(Dummy.getValue());
   DAG.RemoveDeadNodes();
@@ -2264,7 +2278,7 @@ SDValue DAGCombiner::visitTokenFactor(SDNode *N) {
 
   SmallVector<SDNode *, 8> TFs;     // List of token factors to visit.
   SmallVector<SDValue, 8> Ops;      // Ops for replacing token factor.
-  SmallPtrSet<SDNode*, 16> SeenOps;
+  SmallDenseMap<SDNode *, unsigned, 16> SeenOps; // Index in Ops of each node.
   bool Changed = false;             // If we should replace this token factor.
 
   // Start out with this token factor.
@@ -2306,7 +2320,7 @@ SDValue DAGCombiner::visitTokenFactor(SDNode *N) {
 
       default:
         // Only add if it isn't already in the list.
-        if (SeenOps.insert(Op.getNode()).second)
+        if (SeenOps.try_emplace(Op.getNode(), Ops.size()).second)
           Ops.push_back(Op);
         else
           Changed = true;
@@ -2341,13 +2355,12 @@ SDValue DAGCombiner::visitTokenFactor(SDNode *N) {
   auto AddToWorklist = [&](unsigned CurIdx, SDNode *Op, unsigned OpNumber) {
     // If this is an Op, we can remove the op from the list. Remark any
     // search associated with it as from the current OpNumber.
-    if (SeenOps.contains(Op)) {
+    auto SeenIt = SeenOps.find(Op);
+    if (SeenIt != SeenOps.end()) {
       Changed = true;
       DidPruneOps = true;
-      unsigned OrigOpNumber = 0;
-      while (OrigOpNumber < Ops.size() && Ops[OrigOpNumber].getNode() != Op)
-        OrigOpNumber++;
-      assert((OrigOpNumber != Ops.size()) &&
+      unsigned OrigOpNumber = SeenIt->second;
+      assert(Ops[OrigOpNumber].getNode() == Op &&
              "expected to find TokenFactor Operand");
       // Re-mark worklist from OrigOpNumber to OpNumber
       for (unsigned i = CurIdx + 1; i < Worklist.size(); ++i) {
@@ -3669,7 +3682,8 @@ SDValue DAGCombiner::visitUADDOLike(SDValue N0, SDValue N1, SDNode *N) {
 
   // (uaddo X, (uaddo_carry Y, 0, Carry)) -> (uaddo_carry X, Y, Carry)
   // If Y + 1 cannot overflow.
-  if (N1.getOpcode() == ISD::UADDO_CARRY && isNullConstant(N1.getOperand(1))) {
+  if (N1.getOpcode() == ISD::UADDO_CARRY && isNullConstant(N1.getOperand(1)) &&
+      N1.getResNo() == 0) {
     SDValue Y = N1.getOperand(0);
     SDValue One = DAG.getConstant(1, SDLoc(N), Y.getValueType());
     if (DAG.computeOverflowForUnsignedAdd(Y, One) == SelectionDAG::OFK_Never)
@@ -3956,11 +3970,12 @@ static SDValue combineOrOfSetCCToUSUBOCarry(SDNode *N, SelectionDAG &DAG,
     return SDValue();
 
   EVT IntVT = A.getValueType();
-  // Skip vectors: USUBO_CARRY on a vector type has no legalization path and
-  // would crash.
-  if (IntVT.isVector() || !TLI.isOperationLegalOrCustom(
-                              ISD::USUBO_CARRY, TLI.getLegalTypeToTransformTo(
-                                                    *DAG.getContext(), IntVT)))
+  // SETULT and SETEQ can also represent floating-point comparisons, and
+  // USUBO_CARRY has no vector legalization path.
+  if (!IntVT.isScalarInteger() ||
+      !TLI.isOperationLegalOrCustom(
+          ISD::USUBO_CARRY,
+          TLI.getLegalTypeToTransformTo(*DAG.getContext(), IntVT)))
     return SDValue();
 
   // USUBO_CARRY's carry-in must match boolean contents, which the matched
@@ -3976,6 +3991,40 @@ static SDValue combineOrOfSetCCToUSUBOCarry(SDNode *N, SelectionDAG &DAG,
   SDLoc DL(N);
   SDVTList VTs = DAG.getVTList(IntVT, N->getValueType(0));
   return DAG.getNode(ISD::USUBO_CARRY, DL, VTs, A, B, CarryIn).getValue(1);
+}
+
+// Reconstruct the borrow chain for a signed comparison of two-word integers.
+//   or(icmp slt HiA, HiB, and(icmp eq HiA, HiB, icmp ult LoA, LoB))
+static SDValue combineOrOfSetCCToSETCCCarry(SDNode *N, SelectionDAG &DAG,
+                                            const TargetLowering &TLI) {
+  SDValue HiA, HiB, LoA, LoB;
+  auto HiLT = m_SpecificSetCC(ISD::SETLT, m_Value(HiA), m_Value(HiB));
+  auto HiEQ = m_c_SpecificSetCC(ISD::SETEQ, m_Deferred(HiA), m_Deferred(HiB));
+  auto LoULT = m_SpecificSetCC(ISD::SETULT, m_Value(LoA), m_Value(LoB));
+
+  // Require one use so the new chain can replace all three comparisons.
+  if (!sd_match(N, m_Or(m_OneUse(HiLT),
+                        m_OneUse(m_And(m_OneUse(HiEQ), m_OneUse(LoULT))))))
+    return SDValue();
+
+  EVT IntVT = HiA.getValueType();
+  if (!IntVT.isScalarInteger() || LoA.getValueType() != IntVT ||
+      !TLI.isOperationLegalOrCustom(ISD::USUBO, IntVT) ||
+      !TLI.isOperationLegalOrCustom(ISD::SETCCCARRY, IntVT))
+    return SDValue();
+
+  EVT BoolVT = N->getValueType(0);
+  if (BoolVT != TLI.getSetCCResultType(DAG.getDataLayout(), *DAG.getContext(),
+                                       IntVT) ||
+      TLI.getBooleanContents(IntVT) != TargetLowering::ZeroOrOneBooleanContent)
+    return SDValue();
+
+  SDLoc DL(N);
+  SDValue Borrow =
+      DAG.getNode(ISD::USUBO, DL, DAG.getVTList(IntVT, BoolVT), LoA, LoB)
+          .getValue(1);
+  return DAG.getNode(ISD::SETCCCARRY, DL, BoolVT, HiA, HiB, Borrow,
+                     DAG.getCondCode(ISD::SETLT));
 }
 
 SDValue DAGCombiner::visitUADDO_CARRYLike(SDValue N0, SDValue N1,
@@ -5799,11 +5848,13 @@ SDValue DAGCombiner::visitMULHU(SDNode *N) {
   if (N0.isUndef() || N1.isUndef())
     return DAG.getConstant(0, DL, VT);
 
-  // fold (mulhu x, (1 << c)) -> x >> (bitwidth - c)
+  // fold (mulhu x, (1 << c)) -> x >> (bitwidth - c), for c > 0.
+  // Exclude c == 0 (i.e. lane == 1) since shifting by bitwidth is poison.
   if (isConstantOrConstantVector(N1, /*NoOpaques=*/true,
                                  /*AllowTruncation=*/true) &&
       (!LegalOperations || hasOperation(ISD::SRL, VT))) {
-    if (SDValue LogBase2 = BuildLogBase2(N1, DL)) {
+    if (SDValue LogBase2 = BuildLogBase2(N1, DL);
+        LogBase2 && DAG.isKnownNeverZero(LogBase2)) {
       unsigned NumEltBits = VT.getScalarSizeInBits();
       SDValue SRLAmt = DAG.getNode(
           ISD::SUB, DL, VT, DAG.getConstant(NumEltBits, DL, VT), LogBase2);
@@ -6589,6 +6640,34 @@ SDValue DAGCombiner::visitIMINMAX(SDNode *N) {
     }
   }
 
+  // Narrow min/max of an extend and a constant that fits in the narrow type, as
+  // InstCombine does. Extends can also be formed later by target combines.
+  //   min/max (sext X), C -> sext (min/max X, trunc C)
+  //   umin/umax (zext X), C -> zext (umin/umax X, trunc C)
+  //   smin/smax (zext X), C -> zext (umin/umax X, trunc C)
+  // In the last form C fits in X's type, so both operands are non-negative and
+  // signed and unsigned agree. Only do this before operation legalization, as
+  // targets such as AMDGPU promote narrow min/max back to the wider type.
+  if (!LegalOperations &&
+      (N0.getOpcode() == ISD::SIGN_EXTEND ||
+       N0.getOpcode() == ISD::ZERO_EXTEND) &&
+      N0.hasOneUse() && sd_match(N1, m_ConstInt(C))) {
+    SDValue X = N0.getOperand(0);
+    EVT NarrowVT = X.getValueType();
+    unsigned NarrowBits = NarrowVT.getScalarSizeInBits();
+    bool IsSExt = N0.getOpcode() == ISD::SIGN_EXTEND;
+    bool IsSigned = Opcode == ISD::SMIN || Opcode == ISD::SMAX;
+    unsigned NarrowOpc = !IsSExt && IsSigned
+                             ? ISD::getOppositeSignednessMinMaxOpcode(Opcode)
+                             : Opcode;
+    if ((IsSExt ? C.isSignedIntN(NarrowBits) : C.isIntN(NarrowBits)) &&
+        TLI.isOperationLegalOrCustom(NarrowOpc, NarrowVT)) {
+      SDValue NarrowC = DAG.getConstant(C.trunc(NarrowBits), DL, NarrowVT);
+      SDValue MinMax = DAG.getNode(NarrowOpc, DL, NarrowVT, X, NarrowC);
+      return DAG.getNode(N0.getOpcode(), DL, VT, MinMax);
+    }
+  }
+
   if (Opcode == ISD::SMIN || Opcode == ISD::SMAX)
     if (SDValue S = PerformMinMaxFpToSatCombine(
             N0, N1, N0, N1, Opcode == ISD::SMIN ? ISD::SETLT : ISD::SETGT, DAG))
@@ -7231,6 +7310,18 @@ static SDValue foldAndOrOfSETCC(SDNode *LogicOp, SelectionDAG &DAG) {
   if (TargetPreference == AndOrSETCCFoldKind::None)
     return SDValue();
 
+  // The smaller of two unsigned values is zero if either of them is.
+  // (icmp eq A, 0) | (icmp eq B, 0) -> (icmp eq umin(A, B), 0)
+  // (icmp ne A, 0) & (icmp ne B, 0) -> (icmp ne umin(A, B), 0)
+  if ((TargetPreference & AndOrSETCCFoldKind::UMin) &&
+      TLI.isOperationLegal(ISD::UMIN, OpVT) && CCL == CCR &&
+      CCL == (LogicOp->getOpcode() == ISD::AND ? ISD::SETNE : ISD::SETEQ) &&
+      isNullOrNullSplat(LHS1) && isNullOrNullSplat(RHS1) &&
+      OpVT == RHS0.getValueType()) {
+    SDValue Min = DAG.getNode(ISD::UMIN, DL, OpVT, LHS0, RHS0);
+    return DAG.getSetCC(DL, VT, Min, LHS1, CCL);
+  }
+
   if (CCL == CCR &&
       CCL == (LogicOp->getOpcode() == ISD::AND ? ISD::SETNE : ISD::SETEQ) &&
       LHS0 == RHS0 && LHS1C && RHS1C && OpVT.isInteger()) {
@@ -7323,6 +7414,66 @@ static SDValue combineSelectAsExtAnd(SDValue Cond, SDValue T, SDValue F,
   return DAG.getNode(ISD::AND, DL, OpVT, CondMask, T.getOperand(0));
 }
 
+/// The mask that the single-bit-test select fold ANDs with the selected value:
+/// bit \p BitIdx of \p X copied into every bit, built as
+/// `sra (shl X, BW - 1 - BitIdx), BW - 1`. Returns an empty value if the target
+/// keeps such selects (shouldFoldSelectWithSingleBitTest).
+static SDValue getSingleBitTestMask(SelectionDAG &DAG, const SDLoc &DL,
+                                    SDValue X, unsigned BitIdx) {
+  EVT VT = X.getValueType();
+  unsigned ShCt = VT.getScalarSizeInBits() - 1;
+  if (!DAG.getTargetLoweringInfo().shouldFoldSelectWithSingleBitTest(
+          VT, APInt::getOneBitSet(ShCt + 1, BitIdx)))
+    return SDValue();
+  SDValue Shl = DAG.getNode(ISD::SHL, DL, VT, X,
+                            DAG.getShiftAmountConstant(ShCt - BitIdx, VT, DL));
+  return DAG.getNode(ISD::SRA, DL, VT, Shl,
+                     DAG.getShiftAmountConstant(ShCt, VT, DL));
+}
+
+// The single-bit-test fold of SimplifySelectCC, for a bit test that is a
+// truncate rather than a setcc:
+//   `(select (trunc (srl X, C) to i1), T, 0)`
+//   -> `(and (sra (shl X, BW - 1 - C), BW - 1), (freeze T))`.
+// The condition takes this form when it is an i1 value held in a wider
+// register, or when SimplifySetCC has already turned `(and X, 1 << C) != 0`
+// into a truncate.
+static SDValue foldSelectOfTruncatedBitTest(SDValue Cond, SDValue T, SDValue F,
+                                            const SDLoc &DL,
+                                            SelectionDAG &DAG) {
+  EVT VT = T.getValueType();
+  if (Cond.getOpcode() != ISD::TRUNCATE || Cond.getValueType() != MVT::i1 ||
+      !Cond.hasOneUse() || !VT.isScalarInteger() || !isNullConstant(F))
+    return SDValue();
+
+  // Unlike the setcc form, this also matches every select on a bool held in a
+  // wider register. That only pays off with several condition registers (lane
+  // masks, condition register bits), where a compare has to write the bit into
+  // one of them for the select. Otherwise the select reads the flags or an
+  // integer register, which is as cheap as the mask.
+  const TargetLowering &TLI = DAG.getTargetLoweringInfo();
+  if (!TLI.hasMultipleConditionRegisters(MVT::i1))
+    return SDValue();
+
+  SDValue X = Cond.getOperand(0);
+  if (X.getValueType() != VT)
+    return SDValue();
+
+  unsigned BW = VT.getScalarSizeInBits();
+  unsigned BitIdx = 0;
+  if (X.getOpcode() == ISD::SRL) {
+    auto *Amt = dyn_cast<ConstantSDNode>(X.getOperand(1));
+    if (!Amt || Amt->getAPIntValue().uge(BW))
+      return SDValue();
+    BitIdx = Amt->getZExtValue();
+    X = X.getOperand(0);
+  }
+
+  if (SDValue Mask = getSingleBitTestMask(DAG, DL, X, BitIdx))
+    return DAG.getNode(ISD::AND, DL, VT, Mask, DAG.getFreeze(T));
+  return SDValue();
+}
+
 /// This contains all DAGCombine rules which reduce two values combined by
 /// an And operation to a single value. This makes them reusable in the context
 /// of visitSELECT(). Rules involving constants are not included as
@@ -7391,7 +7542,7 @@ bool DAGCombiner::isAndLoadExtLoad(ConstantSDNode *AndC, LoadSDNode *LoadN,
   if (ExtVT == LoadedVT &&
       (!LegalOperations ||
        TLI.isLoadLegal(LoadResultTy, ExtVT, LoadN->getAlign(),
-                       LoadN->getAddressSpace(), ISD::ZEXTLOAD, false))) {
+                       LoadN->getAddressSpace(), ISD::ZEXTLOAD))) {
     // ZEXTLOAD will match without needing to change the size of the value being
     // loaded.
     return true;
@@ -7408,7 +7559,7 @@ bool DAGCombiner::isAndLoadExtLoad(ConstantSDNode *AndC, LoadSDNode *LoadN,
 
   if (LegalOperations &&
       !TLI.isLoadLegal(LoadResultTy, ExtVT, LoadN->getAlign(),
-                       LoadN->getAddressSpace(), ISD::ZEXTLOAD, false))
+                       LoadN->getAddressSpace(), ISD::ZEXTLOAD))
     return false;
 
   if (!TLI.shouldReduceLoadWidth(LoadN, ISD::ZEXTLOAD, ExtVT, /*ByteOffset=*/0))
@@ -7472,7 +7623,7 @@ bool DAGCombiner::isLegalNarrowLdSt(LSBaseSDNode *LDST,
 
     if (LegalOperations &&
         !TLI.isLoadLegal(Load->getValueType(0), MemVT, Load->getAlign(),
-                         Load->getAddressSpace(), ExtType, false))
+                         Load->getAddressSpace(), ExtType))
       return false;
 
     // For the transform to be legal, the load must produce only two values
@@ -8020,7 +8171,7 @@ SDValue DAGCombiner::visitAND(SDNode *N) {
     if (MLoad && MLoad->getExtensionType() == ISD::EXTLOAD && Splat) {
       EVT MemVT = MLoad->getMemoryVT();
       if (TLI.isLoadLegal(VT, MemVT, MLoad->getAlign(),
-                          MLoad->getAddressSpace(), ISD::ZEXTLOAD, false)) {
+                          MLoad->getAddressSpace(), ISD::ZEXTLOAD)) {
         // For this AND to be a zero extension of the masked load the elements
         // of the BuildVec must mask the bottom bits of the extended element
         // type
@@ -8179,7 +8330,7 @@ SDValue DAGCombiner::visitAND(SDNode *N) {
     // optimisation.
     bool CanZextLoadProfitably = TLI.isLoadLegal(
         Load->getValueType(0), Load->getMemoryVT(), Load->getAlign(),
-        Load->getAddressSpace(), ISD::ZEXTLOAD, false);
+        Load->getAddressSpace(), ISD::ZEXTLOAD);
 
     // Resize the constant to the same size as the original memory access before
     // extension. If it is still the AllOnesValue then this AND is completely
@@ -8333,15 +8484,39 @@ SDValue DAGCombiner::visitAND(SDNode *N) {
     if (SDValue Folded = foldBitwiseOpWithNeg(N, DL, VT))
       return Folded;
 
-  // Fold (and (srl X, C), 1) -> (srl X, BW-1) for signbit extraction
-  // If we are shifting down an extended sign bit, see if we can simplify
-  // this to shifting the MSB directly to expose further simplifications.
-  // This pattern often appears after sext_inreg legalization.
+  // Fold (and X, (zext (not (shl -1, Y)))) -> (and X, (not (shl -1, Y)))
+  // A low-bits mask built in a narrower type and zero-extended is the same
+  // mask built in the wide type: for shift amounts within the narrow width
+  // the values are equal, and beyond it the narrow shift is poison. The wide
+  // form selects as a single and-not, and nothing needs zero-extending.
+  if (TLI.hasAndNot(SDValue(N, 0)) && VT.isScalarInteger() &&
+      TLI.isTypeLegal(VT) &&
+      (!LegalOperations || TLI.isOperationLegal(ISD::SHL, VT)) &&
+      sd_match(N, m_And(m_Value(X), m_OneUse(m_ZExt(m_OneUse(m_Not(m_OneUse(
+                                        m_Shl(m_AllOnes(), m_Value(Y))))))))))
+    return DAG.getNode(
+        ISD::AND, DL, VT, X,
+        DAG.getNOT(DL,
+                   DAG.getNode(ISD::SHL, DL, VT, DAG.getAllOnesConstant(DL, VT),
+                               DAG.getShiftAmountOperand(VT, Y)),
+                   VT));
+
+  // Fold (X >>u Amt) & Mask to X >>u (BitWidth - Mask.countr_one()) for a
+  // low-bit mask. If the mask extracts copies of the sign bit, we can extract
+  // the same number of bits from the top of X to expose further
+  // simplifications. This pattern often appears after sext_inreg legalization.
   APInt Amt;
-  if (sd_match(N, m_And(m_Srl(m_Value(X), m_ConstInt(Amt)), m_One())) &&
-      Amt.ult(BitWidth - 1) && Amt.uge(BitWidth - DAG.ComputeNumSignBits(X)))
-    return DAG.getNode(ISD::SRL, DL, VT, X,
-                       DAG.getShiftAmountConstant(BitWidth - 1, VT, DL));
+  if (sd_match(N0, m_Srl(m_Value(X), m_ConstInt(Amt)))) {
+    auto *Mask = isConstOrConstSplat(N1, /*AllowUndefs=*/false,
+                                     /*AllowTruncation=*/true);
+    if (Mask && (Mask->isOne() || (VT.isScalarInteger() && N0.hasOneUse() &&
+                                   Mask->getAPIntValue().isMask()))) {
+      unsigned NewShift = BitWidth - Mask->getAPIntValue().countr_one();
+      if (Amt.ult(NewShift) && Amt.uge(BitWidth - DAG.ComputeNumSignBits(X)))
+        return DAG.getNode(ISD::SRL, DL, VT, X,
+                           DAG.getShiftAmountConstant(NewShift, VT, DL));
+    }
+  }
 
   // Masking the negated extension of a boolean is just the zero-extended
   // boolean:
@@ -8379,7 +8554,7 @@ SDValue DAGCombiner::visitAND(SDNode *N) {
     if (DAG.MaskedValueIsZero(N1, ExtBits) &&
         ((!LegalOperations && LN0->isSimple()) ||
          TLI.isLoadLegal(VT, MemVT, LN0->getAlign(), LN0->getAddressSpace(),
-                         ISD::ZEXTLOAD, false))) {
+                         ISD::ZEXTLOAD))) {
       SDValue ExtLoad =
           DAG.getExtLoad(ISD::ZEXTLOAD, SDLoc(N0), VT, LN0->getChain(),
                          LN0->getBasePtr(), MemVT, LN0->getMemOperand());
@@ -9120,6 +9295,9 @@ SDValue DAGCombiner::visitOR(SDNode *N) {
   if (SDValue Combined = combineOrOfSetCCToUSUBOCarry(N, DAG, TLI))
     return Combined;
 
+  if (SDValue Combined = combineOrOfSetCCToSETCCCarry(N, DAG, TLI))
+    return Combined;
+
   // Recognize halfword bswaps as (bswap + rotl 16) or (bswap + shl 16)
   if (SDValue BSwap = MatchBSwapHWord(N, N0, N1))
     return BSwap;
@@ -9842,8 +10020,7 @@ using SDByteProvider = ByteProvider<SDNode *>;
 static std::optional<SDByteProvider>
 calculateByteProvider(SDValue Op, unsigned Index, unsigned Depth,
                       std::optional<uint64_t> VectorIndex,
-                      unsigned StartingIndex = 0,
-                      MutableArrayRef<uint8_t> ByteMask = {}) {
+                      unsigned StartingIndex = 0, uint8_t *ByteMask = nullptr) {
 
   // Typical i64 by i8 pattern requires recursion up to 8 calls depth
   if (Depth == 10)
@@ -9945,8 +10122,8 @@ calculateByteProvider(SDValue Op, unsigned Index, unsigned Depth,
     // Only record the mask if this byte is actually provided (not zero).
     // A ConstantZero result may be discarded by the OR handler in favor of
     // the other operand, so writing the mask here would corrupt ByteMask.
-    if (MaskByte != 0xFF && !ByteMask.empty() && !Result->isConstantZero())
-      ByteMask[StartingIndex] &= MaskByte;
+    if (MaskByte != 0xFF && ByteMask && !Result->isConstantZero())
+      *ByteMask &= MaskByte;
 
     return Result;
   }
@@ -10333,6 +10510,7 @@ SDValue DAGCombiner::MatchLoadCombine(SDNode *N) {
   SmallPtrSet<LoadSDNode *, 8> Loads;
   std::optional<SDByteProvider> FirstByteProvider;
   int64_t FirstOffset = INT64_MAX;
+  uint64_t ByteOffsetInFirstLoad = 0;
 
   // Check if all the bytes of the OR we are looking at are loaded from the same
   // base address. Collect bytes offsets from Base address in ByteOffsets.
@@ -10342,7 +10520,7 @@ SDValue DAGCombiner::MatchLoadCombine(SDNode *N) {
   for (int i = ByteWidth - 1; i >= 0; --i) {
     auto P =
         calculateByteProvider(SDValue(N, 0), i, 0, /*VectorIndex*/ std::nullopt,
-                              /*StartingIndex*/ i, ByteMasks);
+                              /*StartingIndex*/ i, &ByteMasks[i]);
     if (!P)
       return SDValue();
 
@@ -10374,11 +10552,12 @@ SDValue DAGCombiner::MatchLoadCombine(SDNode *N) {
     // due to different ExtractElement indices. To accurately determine the
     // byte position of an ExtractElement, we offset the base load ptr with
     // the index multiplied by the byte size of each element in the vector.
+    uint64_t ByteOffsetFromVector = 0;
     if (L->getMemoryVT().isVector()) {
       unsigned LoadWidthInBit = L->getMemoryVT().getScalarSizeInBits();
       if (LoadWidthInBit % 8 != 0)
         return SDValue();
-      unsigned ByteOffsetFromVector = P->SrcOffset * LoadWidthInBit / 8;
+      ByteOffsetFromVector = P->SrcOffset * LoadWidthInBit / 8;
       Ptr.addToOffset(ByteOffsetFromVector);
     }
 
@@ -10396,6 +10575,7 @@ SDValue DAGCombiner::MatchLoadCombine(SDNode *N) {
     if (ByteOffsetFromBase < FirstOffset) {
       FirstByteProvider = P;
       FirstOffset = ByteOffsetFromBase;
+      ByteOffsetInFirstLoad = ByteOffsetFromVector + MemoryByteOffset(*P);
     }
 
     Loads.insert(L);
@@ -10424,20 +10604,17 @@ SDValue DAGCombiner::MatchLoadCombine(SDNode *N) {
 
   assert(FirstByteProvider && "must be set");
 
-  // Ensure that the first byte is loaded from zero offset of the first load.
-  // So the combined value can be loaded from the first load address.
-  if (MemoryByteOffset(*FirstByteProvider) != 0)
-    return SDValue();
   auto *FirstLoad = cast<LoadSDNode>(FirstByteProvider->Src.value());
+  Align FirstAlign =
+      commonAlignment(FirstLoad->getAlign(), ByteOffsetInFirstLoad);
 
   // Before legalization we allow introducing loads that are wider than legal,
   // which will later be split into legally sized loads. This enables us to
   // combine, for example, i8 loads forming an i64 into an i64 load, which get
   // then gets split up into couple of i32 loads on 32 bit targets.
   if (LegalOperations &&
-      !TLI.isLoadLegal(VT, MemVT, FirstLoad->getAlign(),
-                       FirstLoad->getAddressSpace(),
-                       NeedsZext ? ISD::ZEXTLOAD : ISD::NON_EXTLOAD, false))
+      !TLI.isLoadLegal(VT, MemVT, FirstAlign, FirstLoad->getAddressSpace(),
+                       NeedsZext ? ISD::ZEXTLOAD : ISD::NON_EXTLOAD))
     return SDValue();
 
   // The node we are looking at matches with the pattern, check if we can
@@ -10466,16 +10643,22 @@ SDValue DAGCombiner::MatchLoadCombine(SDNode *N) {
   unsigned Fast = 0;
   bool Allowed =
       TLI.allowsMemoryAccess(*DAG.getContext(), DAG.getDataLayout(), MemVT,
-                             *FirstLoad->getMemOperand(), &Fast);
+                             FirstLoad->getAddressSpace(), FirstAlign,
+                             FirstLoad->getMemOperand()->getFlags(), &Fast);
   if (!Allowed || !Fast)
     return SDValue();
 
   const MDNode *MemCacheHint = getCommonMemCacheHint(Loads);
 
+  SDValue Ptr = FirstLoad->getBasePtr();
+  if (ByteOffsetInFirstLoad)
+    Ptr = DAG.getMemBasePlusOffset(
+        Ptr, TypeSize::getFixed(ByteOffsetInFirstLoad), SDLoc(N));
+
   SDValue NewLoad = DAG.getExtLoad(
-      NeedsZext ? ISD::ZEXTLOAD : ISD::NON_EXTLOAD, SDLoc(N), VT, Chain,
-      FirstLoad->getBasePtr(), FirstLoad->getPointerInfo(), MemVT,
-      FirstLoad->getAlign(), MachineMemOperand::MONone,
+      NeedsZext ? ISD::ZEXTLOAD : ISD::NON_EXTLOAD, SDLoc(N), VT, Chain, Ptr,
+      FirstLoad->getPointerInfo().getWithOffset(ByteOffsetInFirstLoad), MemVT,
+      FirstAlign, MachineMemOperand::MONone,
       MMOMetadata(AAMDNodes(), nullptr, MemCacheHint));
 
   // Transfer chain users from old loads to the new load.
@@ -11815,7 +11998,7 @@ SDValue DAGCombiner::visitSRA(SDNode *N) {
     if (ConstantSDNode *AddC = isConstOrConstSplat(N0.getOperand(1))) {
       const APInt &ShAmt = N1C->getAPIntValue();
       const APInt &AddVal = AddC->getAPIntValue();
-      if (ShAmt.ult(AddVal.countr_zero())) {
+      if (ShAmt.ule(AddVal.countr_zero())) {
         SDNodeFlags ShiftFlags = N->getFlags();
         SDValue NewSra =
             DAG.getNode(ISD::SRA, DL, VT, N0.getOperand(0), N1, ShiftFlags);
@@ -12105,7 +12288,7 @@ SDValue DAGCombiner::visitSRL(SDNode *N) {
     if (ConstantSDNode *AddC = isConstOrConstSplat(N0.getOperand(1))) {
       const APInt &ShAmt = N1C->getAPIntValue();
       const APInt &AddVal = AddC->getAPIntValue();
-      if (ShAmt.ult(AddVal.countr_zero())) {
+      if (ShAmt.ule(AddVal.countr_zero())) {
         SDNodeFlags ShiftFlags = N->getFlags();
         SDValue NewSrl =
             DAG.getNode(ISD::SRL, DL, VT, N0.getOperand(0), N1, ShiftFlags);
@@ -13362,14 +13545,16 @@ static SDValue foldVSelectToSignBitSplatMask(SDNode *N, SelectionDAG &DAG) {
 // (select (setcc a, b, set?ge), (sub a, b), (sub b, a)) --> (abd? a, b)
 // (select (setcc a, b, set?lt), (sub b, a), (sub a, b)) --> (abd? a, b)
 // (select (setcc a, b, set?le), (sub b, a), (sub a, b)) --> (abd? a, b)
+// Subs may use sext (signed) / zext (unsigned) of a, b --> (zext (abd? a, b))
 SDValue DAGCombiner::foldSelectToABD(SDValue LHS, SDValue RHS, SDValue True,
                                      SDValue False, ISD::CondCode CC,
                                      const SDLoc &DL) {
   bool IsSigned = isSignedIntSetCC(CC);
   unsigned ABDOpc = IsSigned ? ISD::ABDS : ISD::ABDU;
-  EVT VT = LHS.getValueType();
+  EVT VT = True.getValueType();
+  EVT AbdVT = LHS.getValueType();
 
-  if (LegalOperations && !hasOperation(ABDOpc, VT))
+  if (LegalOperations && !hasOperation(ABDOpc, AbdVT))
     return SDValue();
 
   // (setcc 0, b set???) --> (setcc b, 0, set???)
@@ -13394,38 +13579,47 @@ SDValue DAGCombiner::foldSelectToABD(SDValue LHS, SDValue RHS, SDValue True,
       TLI.isTypeLegal(VT) || TLI.getTypeAction(*DAG.getContext(), VT) ==
                                  TargetLowering::TypePromoteInteger;
 
+  auto LHSPat =
+      IsSigned ? m_SExtOrSelf(m_Specific(LHS)) : m_ZExtOrSelf(m_Specific(LHS));
+  auto RHSPat =
+      IsSigned ? m_SExtOrSelf(m_Specific(RHS)) : m_ZExtOrSelf(m_Specific(RHS));
+  auto GetAbdNode = [&] {
+    auto AbdNode = DAG.getNode(ABDOpc, DL, AbdVT, LHS, RHS);
+    return DAG.getNode(ISD::ZERO_EXTEND, DL, VT, AbdNode);
+  };
+
   switch (CC) {
   case ISD::SETGT:
   case ISD::SETGE:
   case ISD::SETUGT:
   case ISD::SETUGE:
-    if (sd_match(True, m_AnyOf(m_Sub(m_Specific(LHS), m_Specific(RHS)),
+    if (sd_match(True, m_AnyOf(m_Sub(LHSPat, RHSPat),
                                m_Add(m_Specific(LHS), m_SpecificNeg(RHS)))) &&
-        sd_match(False, m_AnyOf(m_Sub(m_Specific(RHS), m_Specific(LHS)),
+        sd_match(False, m_AnyOf(m_Sub(RHSPat, LHSPat),
                                 m_Add(m_Specific(RHS), m_SpecificNeg(LHS)))))
-      return DAG.getNode(ABDOpc, DL, VT, LHS, RHS);
-    if (sd_match(True, m_AnyOf(m_Sub(m_Specific(RHS), m_Specific(LHS)),
+      return GetAbdNode();
+    if (sd_match(True, m_AnyOf(m_Sub(RHSPat, LHSPat),
                                m_Add(m_Specific(RHS), m_SpecificNeg(LHS)))) &&
-        sd_match(False, m_AnyOf(m_Sub(m_Specific(LHS), m_Specific(RHS)),
+        sd_match(False, m_AnyOf(m_Sub(LHSPat, RHSPat),
                                 m_Add(m_Specific(LHS), m_SpecificNeg(RHS)))) &&
         IsTypeLegalOrPromote)
-      return DAG.getNegative(DAG.getNode(ABDOpc, DL, VT, LHS, RHS), DL, VT);
+      return DAG.getNegative(GetAbdNode(), DL, VT);
     break;
   case ISD::SETLT:
   case ISD::SETLE:
   case ISD::SETULT:
   case ISD::SETULE:
-    if (sd_match(True, m_AnyOf(m_Sub(m_Specific(RHS), m_Specific(LHS)),
+    if (sd_match(True, m_AnyOf(m_Sub(RHSPat, LHSPat),
                                m_Add(m_Specific(RHS), m_SpecificNeg(LHS)))) &&
-        sd_match(False, m_AnyOf(m_Sub(m_Specific(LHS), m_Specific(RHS)),
+        sd_match(False, m_AnyOf(m_Sub(LHSPat, RHSPat),
                                 m_Add(m_Specific(LHS), m_SpecificNeg(RHS)))))
-      return DAG.getNode(ABDOpc, DL, VT, LHS, RHS);
-    if (sd_match(True, m_AnyOf(m_Sub(m_Specific(LHS), m_Specific(RHS)),
+      return GetAbdNode();
+    if (sd_match(True, m_AnyOf(m_Sub(LHSPat, RHSPat),
                                m_Add(m_Specific(LHS), m_SpecificNeg(RHS)))) &&
-        sd_match(False, m_AnyOf(m_Sub(m_Specific(RHS), m_Specific(LHS)),
+        sd_match(False, m_AnyOf(m_Sub(RHSPat, LHSPat),
                                 m_Add(m_Specific(RHS), m_SpecificNeg(LHS)))) &&
         IsTypeLegalOrPromote)
-      return DAG.getNegative(DAG.getNode(ABDOpc, DL, VT, LHS, RHS), DL, VT);
+      return DAG.getNegative(GetAbdNode(), DL, VT);
     break;
   default:
     break;
@@ -13839,6 +14033,9 @@ SDValue DAGCombiner::visitSELECT(SDNode *N) {
       return BinOp;
 
   if (SDValue R = combineSelectAsExtAnd(N0, N1, N2, DL, DAG))
+    return R;
+
+  if (SDValue R = foldSelectOfTruncatedBitTest(N0, N1, N2, DL, DAG))
     return R;
 
   if (SDValue R = combineSelectToPseudoMinMax(DAG, N))
@@ -14926,8 +15123,7 @@ SDValue DAGCombiner::visitVSELECT(SDNode *N) {
         LoadSDNode *Ld = cast<LoadSDNode>(LHS);
 
         if (TLI.isLoadLegalOrCustom(WideVT, NarrowVT, Ld->getAlign(),
-                                    Ld->getAddressSpace(), LoadExtOpcode,
-                                    false)) {
+                                    Ld->getAddressSpace(), LoadExtOpcode)) {
           // Both compare operands can be widened for free. The LHS can use an
           // extended load, and the RHS is a constant:
           //   vselect (ext (setcc load(X), C)), N1, N2 -->
@@ -15040,9 +15236,10 @@ SDValue DAGCombiner::visitVSELECT(SDNode *N) {
               // If the RHS is a constant we have to reverse the const
               // canonicalization.
               // x > C-1 ? x+-C : 0 --> usubsat x, C
+              // This doesn't hold for C = 0, where x > -1 is never true.
               auto MatchUSUBSAT = [](ConstantSDNode *Op, ConstantSDNode *Cond) {
                 return (!Op && !Cond) ||
-                       (Op && Cond &&
+                       (Op && Cond && !Op->isZero() &&
                         Cond->getAPIntValue() == (-Op->getAPIntValue() - 1));
               };
               if (SatCC == ISD::SETUGT && Other.getOpcode() == ISD::ADD &&
@@ -15391,9 +15588,9 @@ static SDValue tryToFoldExtendSelectLoad(SDNode *N, const TargetLowering &TLI,
   LoadSDNode *Load1 = cast<LoadSDNode>(Op1);
   LoadSDNode *Load2 = cast<LoadSDNode>(Op2);
   if (!TLI.isLoadLegal(VT, Load1->getMemoryVT(), Load1->getAlign(),
-                       Load1->getAddressSpace(), ExtLoadOpcode, false) ||
+                       Load1->getAddressSpace(), ExtLoadOpcode) ||
       !TLI.isLoadLegal(VT, Load2->getMemoryVT(), Load2->getAlign(),
-                       Load2->getAddressSpace(), ExtLoadOpcode, false) ||
+                       Load2->getAddressSpace(), ExtLoadOpcode) ||
       (N0->getOpcode() == ISD::VSELECT && Level >= AfterLegalizeTypes &&
        TLI.getOperationAction(ISD::VSELECT, VT) != TargetLowering::Legal))
     return SDValue();
@@ -15625,14 +15822,14 @@ SDValue DAGCombiner::CombineExtLoad(SDNode *N) {
   EVT SplitSrcVT = SrcVT;
   EVT SplitDstVT = DstVT;
   while (!TLI.isLoadLegalOrCustom(SplitDstVT, SplitSrcVT, LN0->getAlign(),
-                                  LN0->getAddressSpace(), ExtType, false) &&
+                                  LN0->getAddressSpace(), ExtType) &&
          SplitSrcVT.getVectorNumElements() > 1) {
     SplitDstVT = DAG.GetSplitDestVTs(SplitDstVT).first;
     SplitSrcVT = DAG.GetSplitDestVTs(SplitSrcVT).first;
   }
 
   if (!TLI.isLoadLegalOrCustom(SplitDstVT, SplitSrcVT, LN0->getAlign(),
-                               LN0->getAddressSpace(), ExtType, false))
+                               LN0->getAddressSpace(), ExtType))
     return SDValue();
 
   assert(!DstVT.isScalableVector() && "Unexpected scalable vector type");
@@ -15706,7 +15903,7 @@ SDValue DAGCombiner::CombineZExtLogicopShiftLoad(SDNode *N) {
   LoadSDNode *Load = cast<LoadSDNode>(N1.getOperand(0));
   EVT MemVT = Load->getMemoryVT();
   if (!TLI.isLoadLegal(VT, MemVT, Load->getAlign(), Load->getAddressSpace(),
-                       ISD::ZEXTLOAD, false) ||
+                       ISD::ZEXTLOAD) ||
       Load->getExtensionType() == ISD::SEXTLOAD || Load->isIndexed())
     return SDValue();
 
@@ -15820,7 +16017,7 @@ static SDValue tryToFoldExtOfExtload(SelectionDAG &DAG, DAGCombiner &Combiner,
   EVT MemVT = OldExtLoad->getMemoryVT();
   if ((LegalOperations || !OldExtLoad->isSimple() || VT.isVector()) &&
       !TLI.isLoadLegal(VT, MemVT, OldExtLoad->getAlign(),
-                       OldExtLoad->getAddressSpace(), ExtLoadType, false))
+                       OldExtLoad->getAddressSpace(), ExtLoadType))
     return SDValue();
 
   SDLoc DL(OldExtLoad);
@@ -15882,7 +16079,7 @@ static SDValue tryToFoldExtOfLoad(SelectionDAG &DAG, DAGCombiner &Combiner,
   // isVectorLoadExtDesirable().
   if ((LegalOperations || VT.isFixedLengthVector() || !Load->isSimple()) &&
       !TLI.isLoadLegal(VT, Load->getValueType(0), Load->getAlign(),
-                       Load->getAddressSpace(), ExtLoadType, false))
+                       Load->getAddressSpace(), ExtLoadType))
     return {};
 
   bool DoXform = true;
@@ -16023,7 +16220,7 @@ tryToFoldExtOfMaskedLoad(SelectionDAG &DAG, const TargetLowering &TLI, EVT VT,
 
   if ((LegalOperations || !cast<MaskedLoadSDNode>(N0)->isSimple()) &&
       !TLI.isLoadLegalOrCustom(VT, Ld->getValueType(0), Ld->getAlign(),
-                               Ld->getAddressSpace(), ExtLoadType, false))
+                               Ld->getAddressSpace(), ExtLoadType))
     return SDValue();
 
   if (!TLI.isVectorLoadExtDesirable(SDValue(N, 0)))
@@ -16048,8 +16245,7 @@ static SDValue tryToFoldExtOfAtomicLoad(SelectionDAG &DAG,
   if (!ALoad || ALoad->getOpcode() != ISD::ATOMIC_LOAD)
     return {};
   EVT MemoryVT = ALoad->getMemoryVT();
-  if (!TLI.isLoadLegal(VT, MemoryVT, ALoad->getAlign(),
-                       ALoad->getAddressSpace(), ExtLoadType, true))
+  if (!TLI.isAtomicLoadLegal(VT, MemoryVT, ExtLoadType))
     return {};
   // Can't fold into ALoad if it is already extending differently.
   ISD::LoadExtType ALoadExtTy = ALoad->getExtensionType();
@@ -16175,7 +16371,7 @@ SDValue DAGCombiner::foldSextSetcc(SDNode *N) {
 
         if (!Ld->isSimple() ||
             !TLI.isLoadLegal(VT, V.getValueType(), Ld->getAlign(),
-                             Ld->getAddressSpace(), LoadOpcode, false))
+                             Ld->getAddressSpace(), LoadOpcode))
           return false;
 
         // Non-chain users of this value must either be the setcc in this
@@ -16375,7 +16571,7 @@ SDValue DAGCombiner::visitSIGN_EXTEND(SDNode *N) {
     LoadSDNode *LN00 = cast<LoadSDNode>(N0.getOperand(0));
     EVT MemVT = LN00->getMemoryVT();
     if (TLI.isLoadLegal(VT, MemVT, LN00->getAlign(), LN00->getAddressSpace(),
-                        ISD::SEXTLOAD, false) &&
+                        ISD::SEXTLOAD) &&
         LN00->getExtensionType() != ISD::ZEXTLOAD && LN00->isUnindexed()) {
       SmallVector<SDNode*, 4> SetCCs;
       bool DoXform = ExtendUsesToFormExtLoad(VT, N0.getNode(), N0.getOperand(0),
@@ -16654,13 +16850,17 @@ SDValue DAGCombiner::visitZERO_EXTEND(SDNode *N) {
   // Also handles (zext (and (bitcast (extract_subvector vNi1, 0)) cst))
   // by treating the bitcast+extract as equivalent to a truncate of the
   // wider bitcast, e.g. on AVX512DQ where v8i1 extract replaces truncate.
+  // That equivalence only holds on little-endian targets: on big-endian
+  // lane 0 is the most significant bit of the bitcast, so the low K bits
+  // of the wider bitcast hold the last K lanes instead of the first K.
   if (N0.getOpcode() == ISD::AND &&
       N0.getOperand(1).getOpcode() == ISD::Constant) {
     SDValue AndSrc = N0.getOperand(0);
     SDValue X;
     if (AndSrc.getOpcode() == ISD::TRUNCATE) {
       X = AndSrc.getOperand(0);
-    } else if (AndSrc.getOpcode() == ISD::BITCAST &&
+    } else if (DAG.getDataLayout().isLittleEndian() &&
+               AndSrc.getOpcode() == ISD::BITCAST &&
                AndSrc.getOperand(0).getOpcode() == ISD::EXTRACT_SUBVECTOR &&
                AndSrc.getOperand(0).getConstantOperandVal(1) == 0) {
       // (bitcast (extract_subvector vNi1, 0) -> iK) is equivalent to
@@ -16714,7 +16914,7 @@ SDValue DAGCombiner::visitZERO_EXTEND(SDNode *N) {
     LoadSDNode *LN00 = cast<LoadSDNode>(N0.getOperand(0));
     EVT MemVT = LN00->getMemoryVT();
     if (TLI.isLoadLegal(VT, MemVT, LN00->getAlign(), LN00->getAddressSpace(),
-                        ISD::ZEXTLOAD, false) &&
+                        ISD::ZEXTLOAD) &&
         LN00->getExtensionType() != ISD::SEXTLOAD && LN00->isUnindexed()) {
       bool DoXform = true;
       SmallVector<SDNode*, 4> SetCCs;
@@ -16937,14 +17137,18 @@ SDValue DAGCombiner::visitANY_EXTEND(SDNode *N) {
   // not cheaper than zero-extending it (which would indicate the target prefers
   // to keep operations at the narrower width).
   // Also handles (aext (and (bitcast (extract_subvector vNi1, 0)) cst))
-  // which arises on AVX512DQ where v8i1 extract replaces truncate.
+  // which arises on AVX512DQ where v8i1 extract replaces truncate. That
+  // equivalence only holds on little-endian targets: on big-endian lane 0 is
+  // the most significant bit of the bitcast, so the low K bits of the wider
+  // bitcast hold the last K lanes instead of the first K.
   if (N0.getOpcode() == ISD::AND &&
       N0.getOperand(1).getOpcode() == ISD::Constant) {
     SDValue AndSrc = N0.getOperand(0);
     SDValue X;
     if (AndSrc.getOpcode() == ISD::TRUNCATE) {
       X = AndSrc.getOperand(0);
-    } else if (AndSrc.getOpcode() == ISD::BITCAST &&
+    } else if (DAG.getDataLayout().isLittleEndian() &&
+               AndSrc.getOpcode() == ISD::BITCAST &&
                AndSrc.getOperand(0).getOpcode() == ISD::EXTRACT_SUBVECTOR &&
                AndSrc.getOperand(0).getConstantOperandVal(1) == 0) {
       SDValue Src = AndSrc.getOperand(0).getOperand(0);
@@ -16984,8 +17188,7 @@ SDValue DAGCombiner::visitANY_EXTEND(SDNode *N) {
         ISD::isUNINDEXEDLoad(LoadOp.getNode())) {
       LoadSDNode *LN0 = cast<LoadSDNode>(LoadOp);
       if (TLI.isLoadLegalOrCustom(VT, LoadVT, LN0->getAlign(),
-                                  LN0->getAddressSpace(), ISD::EXTLOAD,
-                                  false)) {
+                                  LN0->getAddressSpace(), ISD::EXTLOAD)) {
         bool DoXform = true;
         SmallVector<SDNode *, 4> SetCCs;
         // N0 is a Load and has multiple uses.
@@ -17023,9 +17226,8 @@ SDValue DAGCombiner::visitANY_EXTEND(SDNode *N) {
     LoadSDNode *LN0 = cast<LoadSDNode>(N0);
     ISD::LoadExtType ExtType = LN0->getExtensionType();
     EVT MemVT = LN0->getMemoryVT();
-    if (!LegalOperations ||
-        TLI.isLoadLegal(VT, MemVT, LN0->getAlign(), LN0->getAddressSpace(),
-                        ExtType, false)) {
+    if (!LegalOperations || TLI.isLoadLegal(VT, MemVT, LN0->getAlign(),
+                                            LN0->getAddressSpace(), ExtType)) {
       SDValue ExtLoad =
           DAG.getExtLoad(ExtType, DL, VT, LN0->getChain(), LN0->getBasePtr(),
                          MemVT, LN0->getMemOperand());
@@ -17382,7 +17584,7 @@ SDValue DAGCombiner::reduceLoadWidth(SDNode *N) {
         // If the mask is smaller, recompute the type.
         if ((ExtVT.getScalarSizeInBits() > MaskedVT.getScalarSizeInBits()) &&
             TLI.isLoadLegal(SRL.getValueType(), MaskedVT, LN->getAlign(),
-                            LN->getAddressSpace(), ExtType, false))
+                            LN->getAddressSpace(), ExtType))
           ExtVT = MaskedVT;
       } else if (ExtType == ISD::ZEXTLOAD &&
                  ShiftMask.isShiftedMask(Offset, ActiveBits) &&
@@ -17392,7 +17594,7 @@ SDValue DAGCombiner::reduceLoadWidth(SDNode *N) {
         // the trailing zeros.
         if (((Offset + ActiveBits) <= ExtVT.getScalarSizeInBits()) &&
             TLI.isLoadLegal(SRL.getValueType(), MaskedVT, LN->getAlign(),
-                            LN->getAddressSpace(), ExtType, false)) {
+                            LN->getAddressSpace(), ExtType)) {
           ExtVT = MaskedVT;
           ShAmt = Offset + ShAmt;
           ShiftedOffset = Offset;
@@ -17674,7 +17876,7 @@ SDValue DAGCombiner::visitSIGN_EXTEND_INREG(SDNode *N) {
     if (ExtVT == LN0->getMemoryVT() &&
         ((!LegalOperations && LN0->isSimple() && N0.hasOneUse()) ||
          TLI.isLoadLegal(VT, ExtVT, LN0->getAlign(), LN0->getAddressSpace(),
-                         ISD::SEXTLOAD, false))) {
+                         ISD::SEXTLOAD))) {
       SDValue ExtLoad =
           DAG.getExtLoad(ISD::SEXTLOAD, DL, VT, LN0->getChain(),
                          LN0->getBasePtr(), ExtVT, LN0->getMemOperand());
@@ -17692,7 +17894,7 @@ SDValue DAGCombiner::visitSIGN_EXTEND_INREG(SDNode *N) {
     if (N0.hasOneUse() && ExtVT == LN0->getMemoryVT() &&
         ((!LegalOperations && LN0->isSimple()) &&
          TLI.isLoadLegal(VT, ExtVT, LN0->getAlign(), LN0->getAddressSpace(),
-                         ISD::SEXTLOAD, false))) {
+                         ISD::SEXTLOAD))) {
       SDValue ExtLoad =
           DAG.getExtLoad(ISD::SEXTLOAD, DL, VT, LN0->getChain(),
                          LN0->getBasePtr(), ExtVT, LN0->getMemOperand());
@@ -17709,7 +17911,7 @@ SDValue DAGCombiner::visitSIGN_EXTEND_INREG(SDNode *N) {
     if (ExtVT == Ld->getMemoryVT() && Ld->hasNUsesOfValue(1, 0) &&
         Ld->getExtensionType() != ISD::LoadExtType::NON_EXTLOAD &&
         TLI.isLoadLegal(VT, ExtVT, Ld->getAlign(), Ld->getAddressSpace(),
-                        ISD::SEXTLOAD, false)) {
+                        ISD::SEXTLOAD)) {
       // The pass-through lanes need the same sign extension. When the load is
       // frozen, freeze the pass-through first, so that a poison lane still gets
       // sign-extended upper bits. A frozen undef or poison pass-through can
@@ -18018,8 +18220,9 @@ SDValue DAGCombiner::visitTRUNCATE(SDNode *N) {
   //   i64 x = EXTRACT_VECTOR_ELT(v2i64 val, i32 1)
   //   i32 y = TRUNCATE(i64 x)
   //        -- becomes --
-  //   v16i8 b = BITCAST (v2i64 val)
-  //   i8 x = EXTRACT_VECTOR_ELT(v16i8 b, i32 8)
+  //   v4i32 b = BITCAST(v2i64 val)
+  //   i32 y = EXTRACT_VECTOR_ELT(v4i32 b, i32 2) // little-endian
+  //   i32 y = EXTRACT_VECTOR_ELT(v4i32 b, i32 3) // big-endian
   //
   // Note: We only run this optimization after type legalization (which often
   // creates this pattern) and before operation legalization after which
@@ -19012,12 +19215,50 @@ SDValue DAGCombiner::visitFREEZE(SDNode *N) {
   return DAG.getNode(N0.getOpcode(), DL, N0->getVTList(), Ops, SafeFlags);
 }
 
-// Returns true if floating point contraction is allowed on the FMUL-SDValue
-// `N`
-static bool isContractableFMUL(SDValue N) {
-  assert(N.getOpcode() == ISD::FMUL);
+// Returns true if N is an FMUL that may be contracted into a fused multiply
+// and add. This is the case when FMAD is legal, since FMAD keeps the
+// intermediate rounding and is always safe to form, or when the multiply
+// carries the contract fast math flag.
+static bool isContractableFMUL(SDValue N, bool HasFMAD) {
+  if (N.getOpcode() != ISD::FMUL)
+    return false;
+  return HasFMAD || N->getFlags().hasAllowContract();
+}
 
-  return N->getFlags().hasAllowContract();
+/// Fold (fabs (fmul x, y)) with addend Z to (fma (fabs x), (fabs y), Z),
+/// using |x * y| == |x| * |y|. Requires the target to report fabs as free.
+/// NegMul negates the product and NegAcc negates Z, for use by FSUB combines.
+SDValue DAGCombiner::foldFAbsOfFMulToFMA(SDValue AbsXY, SDValue Z,
+                                         const SDLoc &SL, bool HasFMAD,
+                                         bool Aggressive, bool NegMul,
+                                         bool NegAcc) {
+  EVT VT = AbsXY.getValueType();
+
+  if (!TLI.isFAbsFree(VT))
+    return SDValue();
+
+  SDValue Mul, X, Y;
+  if (!sd_match(AbsXY,
+                m_OneUse(m_FAbs(m_Value(Mul, m_FMul(m_Value(X), m_Value(Y)))))))
+    return SDValue();
+
+  if (!isContractableFMUL(Mul, HasFMAD))
+    return SDValue();
+
+  // Fusing a multiply that has other uses only pays off with aggressive FMA
+  // fusion, since the multiply must be kept alive for those uses anyway.
+  if (!Aggressive && !Mul.hasOneUse())
+    return SDValue();
+
+  SDValue AbsX = DAG.getNode(ISD::FABS, SL, VT, X);
+  SDValue AbsY = DAG.getNode(ISD::FABS, SL, VT, Y);
+  if (NegMul)
+    AbsX = DAG.getNode(ISD::FNEG, SL, VT, AbsX);
+  if (NegAcc)
+    Z = DAG.getNode(ISD::FNEG, SL, VT, Z);
+
+  unsigned PreferredFusedOpcode = HasFMAD ? ISD::FMAD : ISD::FMA;
+  return DAG.getNode(PreferredFusedOpcode, SL, VT, AbsX, AbsY, Z);
 }
 
 /// Try to perform FMA combining on a given FADD node.
@@ -19039,11 +19280,8 @@ SDValue DAGCombiner::visitFADDForFMACombine(SDNode *N) {
   if (!HasFMAD && !HasFMA)
     return SDValue();
 
-  // FMAD (with intermediate rounding) is always safe to form; FMA requires the
-  // contract fast-math flag.
-  bool AllowFusionGlobally = HasFMAD;
   // If the addition is not contractable, do not combine.
-  if (!AllowFusionGlobally && !N->getFlags().hasAllowContract())
+  if (!HasFMAD && !N->getFlags().hasAllowContract())
     return SDValue();
 
   // Folding fadd (fmul x, y), (fmul x, y) -> fma x, y, (fmul x, y) is never
@@ -19065,32 +19303,36 @@ SDValue DAGCombiner::visitFADDForFMACombine(SDNode *N) {
     return Opcode == ISD::FMA || Opcode == ISD::FMAD;
   };
 
-  // Is the node an FMUL and contractable either due to global flags or
-  // SDNodeFlags.
-  auto isContractableFMUL = [AllowFusionGlobally](SDValue N) {
-    if (N.getOpcode() != ISD::FMUL)
-      return false;
-    return AllowFusionGlobally || N->getFlags().hasAllowContract();
-  };
   // If we have two choices trying to fold (fadd (fmul u, v), (fmul x, y)),
   // prefer to fold the multiply with fewer uses.
-  if (Aggressive && isContractableFMUL(N0) && isContractableFMUL(N1)) {
+  if (Aggressive && isContractableFMUL(N0, HasFMAD) &&
+      isContractableFMUL(N1, HasFMAD)) {
     if (N0->use_size() > N1->use_size())
       std::swap(N0, N1);
   }
 
   // fold (fadd (fmul x, y), z) -> (fma x, y, z)
-  if (isContractableFMUL(N0) && (Aggressive || N0->hasOneUse())) {
+  if (isContractableFMUL(N0, HasFMAD) && (Aggressive || N0->hasOneUse())) {
     return DAG.getNode(PreferredFusedOpcode, SL, VT, N0.getOperand(0),
                        N0.getOperand(1), N1);
   }
 
   // fold (fadd x, (fmul y, z)) -> (fma y, z, x)
   // Note: Commutes FADD operands.
-  if (isContractableFMUL(N1) && (Aggressive || N1->hasOneUse())) {
+  if (isContractableFMUL(N1, HasFMAD) && (Aggressive || N1->hasOneUse())) {
     return DAG.getNode(PreferredFusedOpcode, SL, VT, N1.getOperand(0),
                        N1.getOperand(1), N0);
   }
+
+  // fold (fadd (fabs (fmul x, y)), z) -> (fma (fabs x), (fabs y), z)
+  if (SDValue R = foldFAbsOfFMulToFMA(N0, N1, SL, HasFMAD, Aggressive,
+                                      /*NegMul=*/false, /*NegAcc=*/false))
+    return R;
+
+  // fold (fadd z, (fabs (fmul x, y))) -> (fma (fabs x), (fabs y), z)
+  if (SDValue R = foldFAbsOfFMulToFMA(N1, N0, SL, HasFMAD, Aggressive,
+                                      /*NegMul=*/false, /*NegAcc=*/false))
+    return R;
 
   // fadd (fma A, B, (fmul C, D)), E --> fma A, B, (fma C, D, E)
   // fadd E, (fma A, B, (fmul C, D)) --> fma A, B, (fma C, D, E)
@@ -19102,34 +19344,34 @@ SDValue DAGCombiner::visitFADDForFMACombine(SDNode *N) {
   // This requires reassociation because it changes the order of operations.
   bool CanReassociate = N->getFlags().hasAllowReassociation();
   if (CanReassociate) {
-    SDValue FMA, E;
-    if (isFusedOp(N0) && N0.hasOneUse()) {
-      FMA = N0;
-      E = N1;
-    } else if (isFusedOp(N1) && N1.hasOneUse()) {
-      FMA = N1;
-      E = N0;
-    }
+    // Both operands may be fused ops, so try both of them as the FMA chain.
+    auto FoldFAddFMAChain = [&](SDValue FMA, SDValue E) {
+      SmallVector<SDValue, 4> FMAChain;
+      SDValue TmpFMA = FMA;
+      while (isFusedOp(TmpFMA) && TmpFMA.hasOneUse()) {
+        FMAChain.push_back(TmpFMA);
+        SDValue FMul = TmpFMA->getOperand(2);
+        if (FMul.getOpcode() == ISD::FMUL && FMul.hasOneUse()) {
+          SDValue C = FMul.getOperand(0);
+          SDValue D = FMul.getOperand(1);
+          SDValue Res = DAG.getNode(PreferredFusedOpcode, SL, VT, C, D, E);
+          // Rebuild the chain; mutating it in place could CSE N away.
+          for (SDValue Outer : reverse(FMAChain))
+            Res = DAG.getNode(Outer.getOpcode(), SDLoc(Outer), VT,
+                              Outer.getOperand(0), Outer.getOperand(1), Res,
+                              Outer->getFlags());
+          return Res;
+        }
 
-    SmallVector<SDValue, 4> FMAChain;
-    SDValue TmpFMA = FMA;
-    while (E && isFusedOp(TmpFMA) && TmpFMA.hasOneUse()) {
-      FMAChain.push_back(TmpFMA);
-      SDValue FMul = TmpFMA->getOperand(2);
-      if (FMul.getOpcode() == ISD::FMUL && FMul.hasOneUse()) {
-        SDValue C = FMul.getOperand(0);
-        SDValue D = FMul.getOperand(1);
-        SDValue Res = DAG.getNode(PreferredFusedOpcode, SL, VT, C, D, E);
-        // Rebuild the chain; mutating it in place could CSE N away.
-        for (SDValue Outer : reverse(FMAChain))
-          Res = DAG.getNode(Outer.getOpcode(), SDLoc(Outer), VT,
-                            Outer.getOperand(0), Outer.getOperand(1), Res,
-                            Outer->getFlags());
-        return Res;
+        TmpFMA = TmpFMA->getOperand(2);
       }
+      return SDValue();
+    };
 
-      TmpFMA = TmpFMA->getOperand(2);
-    }
+    if (SDValue Res = FoldFAddFMAChain(N0, N1))
+      return Res;
+    if (SDValue Res = FoldFAddFMAChain(N1, N0))
+      return Res;
   }
 
   // Look through FP_EXTEND nodes to do more combining.
@@ -19137,7 +19379,7 @@ SDValue DAGCombiner::visitFADDForFMACombine(SDNode *N) {
   // fold (fadd (fpext (fmul x, y)), z) -> (fma (fpext x), (fpext y), z)
   if (N0.getOpcode() == ISD::FP_EXTEND) {
     SDValue N00 = N0.getOperand(0);
-    if (isContractableFMUL(N00) &&
+    if (isContractableFMUL(N00, HasFMAD) &&
         TLI.isFPExtFoldable(DAG, PreferredFusedOpcode, VT,
                             N00.getValueType())) {
       return DAG.getNode(PreferredFusedOpcode, SL, VT,
@@ -19151,7 +19393,7 @@ SDValue DAGCombiner::visitFADDForFMACombine(SDNode *N) {
   // Note: Commutes FADD operands.
   if (N1.getOpcode() == ISD::FP_EXTEND) {
     SDValue N10 = N1.getOperand(0);
-    if (isContractableFMUL(N10) &&
+    if (isContractableFMUL(N10, HasFMAD) &&
         TLI.isFPExtFoldable(DAG, PreferredFusedOpcode, VT,
                             N10.getValueType())) {
       return DAG.getNode(PreferredFusedOpcode, SL, VT,
@@ -19177,7 +19419,7 @@ SDValue DAGCombiner::visitFADDForFMACombine(SDNode *N) {
       SDValue N02 = N0.getOperand(2);
       if (N02.getOpcode() == ISD::FP_EXTEND) {
         SDValue N020 = N02.getOperand(0);
-        if (isContractableFMUL(N020) &&
+        if (isContractableFMUL(N020, HasFMAD) &&
             TLI.isFPExtFoldable(DAG, PreferredFusedOpcode, VT,
                                 N020.getValueType())) {
           return FoldFAddFMAFPExtFMul(N0.getOperand(0), N0.getOperand(1),
@@ -19205,7 +19447,7 @@ SDValue DAGCombiner::visitFADDForFMACombine(SDNode *N) {
       SDValue N00 = N0.getOperand(0);
       if (isFusedOp(N00)) {
         SDValue N002 = N00.getOperand(2);
-        if (isContractableFMUL(N002) &&
+        if (isContractableFMUL(N002, HasFMAD) &&
             TLI.isFPExtFoldable(DAG, PreferredFusedOpcode, VT,
                                 N00.getValueType())) {
           return FoldFAddFPExtFMAFMul(N00.getOperand(0), N00.getOperand(1),
@@ -19221,7 +19463,7 @@ SDValue DAGCombiner::visitFADDForFMACombine(SDNode *N) {
       SDValue N12 = N1.getOperand(2);
       if (N12.getOpcode() == ISD::FP_EXTEND) {
         SDValue N120 = N12.getOperand(0);
-        if (isContractableFMUL(N120) &&
+        if (isContractableFMUL(N120, HasFMAD) &&
             TLI.isFPExtFoldable(DAG, PreferredFusedOpcode, VT,
                                 N120.getValueType())) {
           return FoldFAddFMAFPExtFMul(N1.getOperand(0), N1.getOperand(1),
@@ -19240,7 +19482,7 @@ SDValue DAGCombiner::visitFADDForFMACombine(SDNode *N) {
       SDValue N10 = N1.getOperand(0);
       if (isFusedOp(N10)) {
         SDValue N102 = N10.getOperand(2);
-        if (isContractableFMUL(N102) &&
+        if (isContractableFMUL(N102, HasFMAD) &&
             TLI.isFPExtFoldable(DAG, PreferredFusedOpcode, VT,
                                 N10.getValueType())) {
           return FoldFAddFPExtFMAFMul(N10.getOperand(0), N10.getOperand(1),
@@ -19274,12 +19516,9 @@ SDValue DAGCombiner::visitFSUBForFMACombine(SDNode *N) {
     return SDValue();
 
   const SDNodeFlags Flags = N->getFlags();
-  // FMAD (with intermediate rounding) is always safe to form; FMA requires the
-  // contract fast-math flag.
-  bool AllowFusionGlobally = HasFMAD;
 
   // If the subtraction is not contractable, do not combine.
-  if (!AllowFusionGlobally && !N->getFlags().hasAllowContract())
+  if (!HasFMAD && !N->getFlags().hasAllowContract())
     return SDValue();
 
   // Folding fsub (fmul x, y), (fmul x, y) -> fma x, y, (fneg (fmul x, y)) is
@@ -19298,17 +19537,9 @@ SDValue DAGCombiner::visitFSUBForFMACombine(SDNode *N) {
   bool Aggressive = TLI.enableAggressiveFMAFusion(VT);
   bool NoSignedZero = Flags.hasNoSignedZeros();
 
-  // Is the node an FMUL and contractable either due to global flags or
-  // SDNodeFlags.
-  auto isContractableFMUL = [AllowFusionGlobally](SDValue N) {
-    if (N.getOpcode() != ISD::FMUL)
-      return false;
-    return AllowFusionGlobally || N->getFlags().hasAllowContract();
-  };
-
   // fold (fsub (fmul x, y), z) -> (fma x, y, (fneg z))
   auto tryToFoldXYSubZ = [&](SDValue XY, SDValue Z) {
-    if (isContractableFMUL(XY) && (Aggressive || XY->hasOneUse())) {
+    if (isContractableFMUL(XY, HasFMAD) && (Aggressive || XY->hasOneUse())) {
       return DAG.getNode(PreferredFusedOpcode, SL, VT, XY.getOperand(0),
                          XY.getOperand(1), DAG.getNode(ISD::FNEG, SL, VT, Z));
     }
@@ -19318,7 +19549,7 @@ SDValue DAGCombiner::visitFSUBForFMACombine(SDNode *N) {
   // fold (fsub x, (fmul y, z)) -> (fma (fneg y), z, x)
   // Note: Commutes FSUB operands.
   auto tryToFoldXSubYZ = [&](SDValue X, SDValue YZ) {
-    if (isContractableFMUL(YZ) && (Aggressive || YZ->hasOneUse())) {
+    if (isContractableFMUL(YZ, HasFMAD) && (Aggressive || YZ->hasOneUse())) {
       return DAG.getNode(PreferredFusedOpcode, SL, VT,
                          DAG.getNode(ISD::FNEG, SL, VT, YZ.getOperand(0)),
                          YZ.getOperand(1), X);
@@ -19328,7 +19559,7 @@ SDValue DAGCombiner::visitFSUBForFMACombine(SDNode *N) {
 
   // If we have two choices trying to fold (fsub (fmul u, v), (fmul x, y)),
   // prefer to fold the multiply with fewer uses.
-  if (isContractableFMUL(N0) && isContractableFMUL(N1) &&
+  if (isContractableFMUL(N0, HasFMAD) && isContractableFMUL(N1, HasFMAD) &&
       (N0->use_size() > N1->use_size())) {
     // fold (fsub (fmul a, b), (fmul c, d)) -> (fma (fneg c), d, (fmul a, b))
     if (SDValue V = tryToFoldXSubYZ(N0, N1))
@@ -19345,8 +19576,19 @@ SDValue DAGCombiner::visitFSUBForFMACombine(SDNode *N) {
       return V;
   }
 
+  // fold (fsub (fabs (fmul x, y)), z) -> (fma (fabs x), (fabs y), (fneg z))
+  if (SDValue R = foldFAbsOfFMulToFMA(N0, N1, SL, HasFMAD, Aggressive,
+                                      /*NegMul=*/false, /*NegAcc=*/true))
+    return R;
+
+  // fold (fsub z, (fabs (fmul x, y))) -> (fma (fneg (fabs x)), (fabs y), z)
+  if (SDValue R = foldFAbsOfFMulToFMA(N1, N0, SL, HasFMAD, Aggressive,
+                                      /*NegMul=*/true, /*NegAcc=*/false))
+    return R;
+
   // fold (fsub (fneg (fmul, x, y)), z) -> (fma (fneg x), y, (fneg z))
-  if (N0.getOpcode() == ISD::FNEG && isContractableFMUL(N0.getOperand(0)) &&
+  if (N0.getOpcode() == ISD::FNEG &&
+      isContractableFMUL(N0.getOperand(0), HasFMAD) &&
       (Aggressive || (N0->hasOneUse() && N0.getOperand(0).hasOneUse()))) {
     SDValue N00 = N0.getOperand(0).getOperand(0);
     SDValue N01 = N0.getOperand(0).getOperand(1);
@@ -19361,7 +19603,7 @@ SDValue DAGCombiner::visitFSUBForFMACombine(SDNode *N) {
   //   -> (fma (fpext x), (fpext y), (fneg z))
   if (N0.getOpcode() == ISD::FP_EXTEND) {
     SDValue N00 = N0.getOperand(0);
-    if (isContractableFMUL(N00) &&
+    if (isContractableFMUL(N00, HasFMAD) &&
         TLI.isFPExtFoldable(DAG, PreferredFusedOpcode, VT,
                             N00.getValueType())) {
       return DAG.getNode(PreferredFusedOpcode, SL, VT,
@@ -19376,7 +19618,7 @@ SDValue DAGCombiner::visitFSUBForFMACombine(SDNode *N) {
   // Note: Commutes FSUB operands.
   if (N1.getOpcode() == ISD::FP_EXTEND) {
     SDValue N10 = N1.getOperand(0);
-    if (isContractableFMUL(N10) &&
+    if (isContractableFMUL(N10, HasFMAD) &&
         TLI.isFPExtFoldable(DAG, PreferredFusedOpcode, VT,
                             N10.getValueType())) {
       return DAG.getNode(
@@ -19397,7 +19639,7 @@ SDValue DAGCombiner::visitFSUBForFMACombine(SDNode *N) {
     SDValue N00 = N0.getOperand(0);
     if (N00.getOpcode() == ISD::FNEG) {
       SDValue N000 = N00.getOperand(0);
-      if (isContractableFMUL(N000) &&
+      if (isContractableFMUL(N000, HasFMAD) &&
           TLI.isFPExtFoldable(DAG, PreferredFusedOpcode, VT,
                               N00.getValueType())) {
         return DAG.getNode(
@@ -19420,7 +19662,7 @@ SDValue DAGCombiner::visitFSUBForFMACombine(SDNode *N) {
     SDValue N00 = N0.getOperand(0);
     if (N00.getOpcode() == ISD::FP_EXTEND) {
       SDValue N000 = N00.getOperand(0);
-      if (isContractableFMUL(N000) &&
+      if (isContractableFMUL(N000, HasFMAD) &&
           TLI.isFPExtFoldable(DAG, PreferredFusedOpcode, VT,
                               N000.getValueType())) {
         return DAG.getNode(
@@ -19433,8 +19675,9 @@ SDValue DAGCombiner::visitFSUBForFMACombine(SDNode *N) {
     }
   }
 
-  auto isContractableAndReassociableFMUL = [&isContractableFMUL](SDValue N) {
-    return isContractableFMUL(N) && N->getFlags().hasAllowReassociation();
+  auto isContractableAndReassociableFMUL = [HasFMAD](SDValue N) {
+    return isContractableFMUL(N, HasFMAD) &&
+           N->getFlags().hasAllowReassociation();
   };
 
   auto isFusedOp = [&](SDValue N) {
@@ -19589,7 +19832,7 @@ SDValue DAGCombiner::visitFMULForFMADistributiveCombine(SDNode *N) {
 
   // Floating-point multiply-add without intermediate rounding.
   bool HasFMA =
-      isContractableFMUL(SDValue(N, 0)) &&
+      N->getFlags().hasAllowContract() &&
       (!LegalOperations || TLI.isOperationLegalOrCustom(ISD::FMA, VT)) &&
       TLI.isFMAFasterThanFMulAndFAdd(DAG.getMachineFunction(), VT);
 
@@ -21349,7 +21592,7 @@ SDValue DAGCombiner::visitFP_EXTEND(SDNode *N) {
   if (ISD::isNormalLoad(N0.getNode()) && N0.hasOneUse()) {
     LoadSDNode *LN0 = cast<LoadSDNode>(N0);
     if (TLI.isLoadLegalOrCustom(VT, N0.getValueType(), LN0->getAlign(),
-                                LN0->getAddressSpace(), ISD::EXTLOAD, false)) {
+                                LN0->getAddressSpace(), ISD::EXTLOAD)) {
       SDValue ExtLoad = DAG.getExtLoad(ISD::EXTLOAD, DL, VT, LN0->getChain(),
                                        LN0->getBasePtr(), N0.getValueType(),
                                        LN0->getMemOperand());
@@ -24525,13 +24768,13 @@ bool DAGCombiner::tryStoreMergeOfLoads(SmallVectorImpl<MemOpLink> &StoreNodes,
                                  DAG.getMachineFunction()) &&
             TLI.isLoadLegal(LegalizedStoredValTy, StoreTy,
                             FirstLoad->getAlign(), FirstLoad->getAddressSpace(),
-                            ISD::ZEXTLOAD, false) &&
+                            ISD::ZEXTLOAD) &&
             TLI.isLoadLegal(LegalizedStoredValTy, StoreTy,
                             FirstLoad->getAlign(), FirstLoad->getAddressSpace(),
-                            ISD::SEXTLOAD, false) &&
+                            ISD::SEXTLOAD) &&
             TLI.isLoadLegal(LegalizedStoredValTy, StoreTy,
                             FirstLoad->getAlign(), FirstLoad->getAddressSpace(),
-                            ISD::EXTLOAD, false) &&
+                            ISD::EXTLOAD) &&
             TLI.allowsMemoryAccess(Context, DL, StoreTy,
                                    *FirstInChain->getMemOperand(), &IsFastSt) &&
             IsFastSt &&
@@ -31927,6 +32170,10 @@ SDValue DAGCombiner::convertSelectOfFPConstantsToLoadOffset(
   SDValue Cond =
       DAG.getSetCC(DL, getSetCCResultType(N0.getValueType()), N0, N1, CC);
   AddToWorklist(Cond.getNode());
+  // If the condition is poison, the select is only poison, but a load from a
+  // poison offset would be UB. Freeze the condition to prevent this.
+  Cond = DAG.getFreeze(Cond);
+  AddToWorklist(Cond.getNode());
   SDValue CstOffset = DAG.getSelect(DL, Zero.getValueType(), Cond, One, Zero);
   AddToWorklist(CstOffset.getNode());
   CPIdx = DAG.getNode(ISD::ADD, DL, CPIdx.getValueType(), CPIdx, CstOffset);
@@ -31979,20 +32226,34 @@ SDValue DAGCombiner::SimplifySelectCC(const SDLoc &DL, SDValue N0, SDValue N1,
     SDValue AndLHS = N0->getOperand(0);
     auto *ConstAndRHS = dyn_cast<ConstantSDNode>(N0->getOperand(1));
     if (ConstAndRHS && ConstAndRHS->getAPIntValue().isPowerOf2()) {
-      // Shift the tested bit over the sign bit.
-      const APInt &AndMask = ConstAndRHS->getAPIntValue();
-      if (TLI.shouldFoldSelectWithSingleBitTest(VT, AndMask)) {
-        unsigned ShCt = AndMask.getBitWidth() - 1;
-        SDValue ShlAmt = DAG.getShiftAmountConstant(AndMask.countl_zero(), VT,
-                                                    SDLoc(AndLHS));
-        SDValue Shl = DAG.getNode(ISD::SHL, SDLoc(N0), VT, AndLHS, ShlAmt);
+      unsigned BitIdx = ConstAndRHS->getAPIntValue().logBase2();
+      if (SDValue Mask = getSingleBitTestMask(DAG, SDLoc(N0), AndLHS, BitIdx))
+        return DAG.getNode(ISD::AND, DL, VT, Mask, N3);
+    }
+  }
 
-        // Now arithmetic right shift it all the way over, so the result is
-        // either all-ones, or zero.
-        SDValue ShrAmt = DAG.getShiftAmountConstant(ShCt, VT, SDLoc(Shl));
-        SDValue Shr = DAG.getNode(ISD::SRA, SDLoc(N0), VT, Shl, ShrAmt);
-
-        return DAG.getNode(ISD::AND, DL, VT, Shr, N3);
+  // Likewise for a bit test extracted from a vector AND:
+  //   (select_cc seteq (extract_vector_elt (and x, y), i), 0, 0, A)
+  //   (select_cc setne (extract_vector_elt (and x, y), i), 0, A, 0)
+  // Keep a zero-extended SETNE as a single-bit value.
+  if (CmpOpVT == VT && isNullConstant(N1) &&
+      ((CC == ISD::SETEQ && isNullConstant(N2)) ||
+       (CC == ISD::SETNE && isNullConstant(N3) && !(N2C && N2C->isOne())))) {
+    SDValue X, Masks;
+    uint64_t Lane;
+    auto MaskVector = m_Value(Masks, m_SpecificOpc<ISD::BUILD_VECTOR>());
+    if (sd_match(N0, m_ExtractElt(m_And(m_Value(X), MaskVector),
+                                  m_ConstInt(Lane))) &&
+        X.getValueType().getVectorElementType() == VT &&
+        Lane < Masks.getNumOperands()) {
+      auto *C = dyn_cast<ConstantSDNode>(Masks.getOperand(Lane));
+      if (C && C->getAPIntValue().getBitWidth() == VT.getSizeInBits() &&
+          C->getAPIntValue().isPowerOf2()) {
+        SDValue Elt = DAG.getExtractVectorElt(DL, VT, X, Lane);
+        if (SDValue Mask = getSingleBitTestMask(DAG, DL, Elt,
+                                                C->getAPIntValue().logBase2()))
+          return DAG.getNode(ISD::AND, DL, VT, Mask,
+                             DAG.getFreeze(CC == ISD::SETEQ ? N3 : N2));
       }
     }
   }

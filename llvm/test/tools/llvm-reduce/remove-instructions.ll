@@ -1,11 +1,14 @@
 ; Test that llvm-reduce can remove uninteresting instructions.
 ;
-; RUN: llvm-reduce -abort-on-invalid-reduction --test %python --test-arg %p/Inputs/remove-instructions.py %s -o %t
+; RUN: llvm-reduce -abort-on-invalid-reduction --test FileCheck --test-arg --check-prefix=INTERESTING --test-arg %s --test-arg --input-file %s -o %t
 ; RUN: cat %t | FileCheck -implicit-check-not=uninteresting %s
 ; REQUIRES: plugins
 
 ; We're testing all direct uses of %interesting are conserved. The terminator
 ; (ret) must also be preserved.
+
+; INTERESTING-COUNT-5: %interesting
+; INTERESTING-NOT: %interesting
 
 ; CHECK-COUNT-5: %interesting
 ; CHECK: ret

@@ -780,20 +780,22 @@ RegBankLegalizeRules::RegBankLegalizeRules(const GCNSubtarget &ST) {
       .Any({{UniBRC}, {{}, {}, VerifyAllSgprGPHI}})
       .Any({{DivBRC}, {{}, {}, VerifyAllSgprOrVgprGPHI}});
 
+  auto Extract = ST.hasScalarMovrel() ? DoNotLower : ExtrVecEltToSel;
   addRulesForGOpcs({G_EXTRACT_VECTOR_ELT})
-      .Any({{UniB32, UniBRC, UniS32}, {{SgprB32}, {SgprBRC, Sgpr32}}})
+      .Any({{UniB32, UniBRC, UniS32}, {{SgprB32}, {SgprBRC, Sgpr32}, Extract}})
       .Any({{DivB32, DivBRC, UniS32}, {{VgprB32}, {VgprBRC, Sgpr32}}})
       .Any({{DivB32, BRC, DivS32},
             {{VgprB32}, {VgprBRC, Vgpr32}, ExtrVecEltToSel}})
-      .Any({{UniB64, UniBRC, UniS32}, {{SgprB64}, {SgprBRC, Sgpr32}}})
+      .Any({{UniB64, UniBRC, UniS32}, {{SgprB64}, {SgprBRC, Sgpr32}, Extract}})
       .Any({{DivB64, DivBRC, UniS32},
             {{VgprB64}, {VgprBRC, Sgpr32}, ExtrVecEltTo32}})
       .Any({{DivB64, BRC, DivS32},
             {{VgprB64}, {VgprBRC, Vgpr32}, ExtrVecEltToSel}});
 
+  auto Insert = ST.hasScalarMovrel() ? DoNotLower : InsVecEltToSel;
   addRulesForGOpcs({G_INSERT_VECTOR_ELT})
       .Any({{UniBRC, UniBRC, UniB32, UniS32},
-            {{SgprBRC}, {SgprBRC, SgprB32, Sgpr32}}})
+            {{SgprBRC}, {SgprBRC, SgprB32, Sgpr32}, Insert}})
       .Any(
           {{DivBRC, BRC, B32, UniS32}, {{VgprBRC}, {VgprBRC, VgprB32, Sgpr32}}})
       .Any({{DivBRC, BRC, B32, DivS32},
@@ -959,11 +961,19 @@ RegBankLegalizeRules::RegBankLegalizeRules(const GCNSubtarget &ST) {
 
   // Atomic read-modify-write operations: result and value are always VGPR,
   // pointer varies by address space.
-  addRulesForGOpcs({G_ATOMICRMW_ADD, G_ATOMICRMW_SUB, G_ATOMICRMW_XCHG,
-                    G_ATOMICRMW_AND, G_ATOMICRMW_OR, G_ATOMICRMW_XOR,
-                    G_ATOMICRMW_MIN, G_ATOMICRMW_MAX, G_ATOMICRMW_UMIN,
-                    G_ATOMICRMW_UMAX, G_ATOMICRMW_UINC_WRAP,
-                    G_ATOMICRMW_UDEC_WRAP, G_ATOMICRMW_FMIN, G_ATOMICRMW_FMAX})
+  addRulesForGOpcs({G_ATOMICRMW_XCHG})
+      .Any({{DivB32, P0, B32}, {{VgprB32}, {VgprP0, VgprB32}}})
+      .Any({{DivB64, P0, B64}, {{VgprB64}, {VgprP0, VgprB64}}})
+      .Any({{DivB32, P1, B32}, {{VgprB32}, {VgprP1, VgprB32}}})
+      .Any({{DivB64, P1, B64}, {{VgprB64}, {VgprP1, VgprB64}}})
+      .Any({{DivB32, P3, B32}, {{VgprB32}, {VgprP3, VgprB32}}})
+      .Any({{DivB64, P3, B64}, {{VgprB64}, {VgprP3, VgprB64}}});
+
+  addRulesForGOpcs({G_ATOMICRMW_ADD, G_ATOMICRMW_SUB, G_ATOMICRMW_AND,
+                    G_ATOMICRMW_OR, G_ATOMICRMW_XOR, G_ATOMICRMW_MIN,
+                    G_ATOMICRMW_MAX, G_ATOMICRMW_UMIN, G_ATOMICRMW_UMAX,
+                    G_ATOMICRMW_UINC_WRAP, G_ATOMICRMW_UDEC_WRAP,
+                    G_ATOMICRMW_FMIN, G_ATOMICRMW_FMAX})
       .Any({{DivS32, P0, S32}, {{Vgpr32}, {VgprP0, Vgpr32}}})
       .Any({{DivS64, P0, S64}, {{Vgpr64}, {VgprP0, Vgpr64}}})
       .Any({{DivS32, P1, S32}, {{Vgpr32}, {VgprP1, Vgpr32}}})
@@ -1830,6 +1840,10 @@ RegBankLegalizeRules::RegBankLegalizeRules(const GCNSubtarget &ST) {
                     amdgcn_s_barrier_leave,
                     amdgcn_s_barrier_signal,
                     amdgcn_s_barrier_wait,
+                    amdgcn_s_dcache_inv,
+                    amdgcn_s_dcache_inv_vol,
+                    amdgcn_s_dcache_wb,
+                    amdgcn_s_dcache_wb_vol,
                     amdgcn_s_decperflevel,
                     amdgcn_s_incperflevel,
                     amdgcn_s_monitor_sleep,
@@ -2545,6 +2559,10 @@ RegBankLegalizeRules::RegBankLegalizeRules(const GCNSubtarget &ST) {
       .Any({{DivB512}, {{VgprB512}, {IntrId, VgprB512}}});
 
   addRulesForIOpcs({amdgcn_init_whole_wave}).Any({{DivS1}, {{Vcc}, {IntrId}}});
+
+  addRulesForIOpcs({amdgcn_wqm_vote})
+      .Any({{DivS1}, {{Vcc}, {IntrId, Vcc}}})
+      .Any({{UniS1}, {{UniInVcc}, {IntrId, Vcc}}});
 
   addRulesForIOpcs({amdgcn_kill, amdgcn_wqm_demote})
       .Any({{}, {{}, {IntrId, Vcc}}});

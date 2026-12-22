@@ -1,6 +1,9 @@
-# RUN: llvm-ifs --output-ifs=- %s | FileCheck %s
-# RUN: llvm-ifs --output-format=IFS --output=- %s | FileCheck %s
-# RUN: llvm-ifs --input-format=ELF --output-ifs=- %p/Inputs/gnu_hash.so | FileCheck %s
+# RUN: llvm-ifs --output-ifs=- --output-ifs-version=latest %s | FileCheck %s --check-prefix=LATEST
+# RUN: llvm-ifs --output-format=IFS --output=- --output-ifs-version=latest %s | FileCheck %s --check-prefix=LATEST
+# RUN: llvm-ifs --input-format=ELF --output-ifs=- --output-ifs-version=latest %p/Inputs/gnu_hash.so | FileCheck %s --check-prefix=LATEST
+# RUN: llvm-ifs --output-ifs=- %s | FileCheck %s --check-prefix=AUTO
+# RUN: llvm-ifs --output-format=IFS --output=- %s | FileCheck %s --check-prefix=AUTO
+# RUN: llvm-ifs --input-format=ELF --output-ifs=- %p/Inputs/gnu_hash.so | FileCheck %s --check-prefix=AUTO
 
 --- !ifs-v1
 IfsVersion: 3.0
@@ -8,8 +11,13 @@ Target: { ObjectFormat: ELF, Arch: aarch64, Endianness: little, BitWidth: 64 }
 Symbols: []
 ...
 
-# As the IFS reader/writer is updated, update this check to ensure llvm-ifs
-# emits the latest IFS version by default.
+# As the IFS reader/writer is updated, update the LATEST check to ensure
+# --output-ifs-version=latest emits the latest IFS version. Default (auto)
+# preserves 3.0 for 3.0 IFS input and emits 3.0 for ELF input without 3.1+
+# features.
 
-# CHECK:      --- !ifs-v1
-# CHECK-NEXT: IfsVersion: 3.1{{$}}
+# LATEST:      --- !ifs-v1
+# LATEST-NEXT: IfsVersion: 3.1{{$}}
+
+# AUTO:      --- !ifs-v1
+# AUTO-NEXT: IfsVersion: 3.0{{$}}

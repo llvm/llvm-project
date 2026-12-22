@@ -17,8 +17,12 @@ tilemovrow $256, %zmm2, %tmm1
 // CHECK: [[#@LINE+1]]:23: error: invalid register name
 bsrmovf %zmm1, %zmm2, %bsr1
 
+// Test BSRINIT takes no operands (BSR0 is implicit)
+// CHECK: [[#@LINE+1]]:9: error: invalid operand for instruction
+bsrinit %bsr0
+
 // Test 32-bit mode rejection (ACEV1 is 64-bit only)
 // RUN: not llvm-mc -triple i386-unknown-unknown -mattr=+acev1 %s -o /dev/null 2>&1 | FileCheck %s --check-prefix=NO32BIT
 
 // NO32BIT: [[#@LINE+1]]:1: error: instruction requires: 64-bit mode
-bsrinit %bsr0
+bsrinit

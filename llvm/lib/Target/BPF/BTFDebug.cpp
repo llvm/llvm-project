@@ -626,7 +626,7 @@ void BTFTypeFuncProto::completeType(BTFDebug &BDebug) {
   IsCompleted = true;
 
   DITypeArray Elements = STy->getTypeArray();
-  if (VoidReturn) {
+  if (VoidReturn || Elements.empty()) {
     BTFType.Type = 0;
   } else {
     auto RetType = tryRemoveAtomicType(Elements[0]);
@@ -858,7 +858,10 @@ void BTFDebug::visitSubroutineType(
     const SmallDenseMap<uint32_t, StringRef> &FuncArgNames, uint32_t &TypeId,
     bool VoidReturn) {
   DITypeArray Elements = STy->getTypeArray();
-  uint32_t VLen = Elements.size() - 1;
+  // The type array is empty, without even a return type, if the debug info
+  // has no types, e.g. with -gline-tables-only. Emit a prototype without
+  // return type and parameters then.
+  uint32_t VLen = Elements.empty() ? 0 : Elements.size() - 1;
   if (VLen > BTF::MAX_VLEN)
     return;
 
@@ -1105,7 +1108,8 @@ void BTFDebug::visitEnumType(const DICompositeType *CTy, uint32_t &TypeId) {
   // No BaseType implies forward declaration in which case a
   // BTFTypeEnum with Vlen = 0 is emitted.
   if (CTy->getBaseType() != nullptr) {
-    const auto *BTy = cast<DIBasicType>(CTy->getBaseType());
+    const auto *BTy =
+        cast<DIBasicType>(stripDITypeAttributes(CTy->getBaseType()));
     IsSigned = BTy->getEncoding() == dwarf::DW_ATE_signed ||
                BTy->getEncoding() == dwarf::DW_ATE_signed_char;
     NumBits = BTy->getSizeInBits();
@@ -1604,8 +1608,15 @@ void BTFDebug::beginFunctionImpl(const MachineFunction *MF) {
 
   // Construct subprogram func proto type.
   uint32_t ProtoTypeId, FuncTypeId;
-  uint8_t Scope = SP->isLocalToUnit() ? BTF::FUNC_STATIC : BTF::FUNC_GLOBAL;
-  bool IsNocall = SP->getType()->getCC() == dwarf::DW_CC_nocall;
+  // A function is static if it has local linkage. This is usually because it
+  // is local to its compile unit, but it may also have been internalized
+  // later, e.g. by bpf-linker. The verifier checks global functions on their
+  // own, so this must match the symbol binding.
+  uint8_t Scope =
+      MF->getFunction().hasLocalLinkage() ? BTF::FUNC_STATIC : BTF::FUNC_GLOBAL;
+  // The DW_CC_nocall handling below needs the types in the debug info.
+  bool IsNocall = SP->getType()->getCC() == dwarf::DW_CC_nocall &&
+                  !SP->getType()->getTypeArray().empty();
   bool UseFilteredParams = false;
   bool VoidReturn = MF->getFunction().getReturnType()->isVoidTy();
 
