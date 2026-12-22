@@ -50,6 +50,13 @@ public:
     return true;
   }
 
+  // A failed store-to-load forward is a CPU store-buffer stall. Do not inherit
+  // the scheduling-model default for NVPTX memory, including shared memory.
+  InstructionCost
+  getStoreLoadForwardingConflictCost(TTI::TargetCostKind) const override {
+    return TTI::TCC_Free;
+  }
+
   unsigned getFlatAddressSpace() const override {
     return AddressSpace::ADDRESS_SPACE_GENERIC;
   }

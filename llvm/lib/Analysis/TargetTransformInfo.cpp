@@ -35,6 +35,11 @@ static cl::opt<unsigned> CacheLineSize(
     cl::desc("Use this to override the target cache line size when "
              "specified by the user."));
 
+static cl::opt<unsigned> StoreLoadForwardingConflictCost(
+    "store-load-forwarding-conflict-cost", cl::init(0), cl::Hidden,
+    cl::desc("Override the per-occurrence store-to-load forwarding conflict "
+             "cost (0 disables the check)."));
+
 static cl::opt<unsigned> MinPageSize(
     "min-page-size", cl::init(0), cl::Hidden,
     cl::desc("Use this to override the target's minimum page size."));
@@ -941,6 +946,15 @@ bool TargetTransformInfo::shouldConsiderAddressTypePromotion(
 unsigned TargetTransformInfo::getCacheLineSize() const {
   return CacheLineSize.getNumOccurrences() > 0 ? CacheLineSize
                                                : TTIImpl->getCacheLineSize();
+}
+
+InstructionCost TargetTransformInfo::getStoreLoadForwardingConflictCost(
+    TargetCostKind CostKind) const {
+  if (CostKind != TCK_RecipThroughput && CostKind != TCK_Latency)
+    return TCC_Free;
+  if (StoreLoadForwardingConflictCost.getNumOccurrences() > 0)
+    return InstructionCost(StoreLoadForwardingConflictCost);
+  return TTIImpl->getStoreLoadForwardingConflictCost(CostKind);
 }
 
 std::optional<unsigned>
