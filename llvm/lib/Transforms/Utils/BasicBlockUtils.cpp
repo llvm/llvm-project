@@ -1426,99 +1426,73 @@ static void SplitLandingPadPredecessorsImpl(
     MemorySSAUpdater *MSSAU, bool PreserveLCSSA) {
   assert(OrigBB->isLandingPad() && "Trying to split a non-landing pad!");
 
-  // Create a new basic block for OrigBB's predecessors listed in Preds. Insert
-  // it right before the original block.
-  BasicBlock *NewBB1 = BasicBlock::Create(OrigBB->getContext(),
-                                          OrigBB->getName() + Suffix1,
-                                          OrigBB->getParent(), OrigBB);
-  NewBBs.push_back(NewBB1);
+  LandingPadInst *LPad = OrigBB->getLandingPadInst();
+  // The clones of LPad in the new blocks.
+  SmallVector<Instruction *, 2> Clones;
 
-  // The new block unconditionally branches to the old block.
-  UncondBrInst *BI1 = UncondBrInst::Create(OrigBB, NewBB1);
-  BI1->setDebugLoc(OrigBB->getFirstNonPHIIt()->getDebugLoc());
-
-  // Move the edges from Preds to point to NewBB1 instead of OrigBB.
-  for (BasicBlock *Pred : Preds) {
-    // This is slightly more strict than necessary; the minimum requirement
-    // is that there be no more than one indirectbr branching to BB. And
-    // all BlockAddress uses would need to be updated.
-    assert(!isa<IndirectBrInst>(Pred->getTerminator()) &&
-           "Cannot split an edge from an IndirectBrInst");
-    Pred->getTerminator()->replaceUsesOfWith(OrigBB, NewBB1);
-  }
-
-  bool HasLoopExit = false;
-  UpdateAnalysisInformation(OrigBB, NewBB1, Preds, DTU, DT, LI, MSSAU,
-                            PreserveLCSSA, HasLoopExit);
-
-  // Update the PHI nodes in OrigBB with the values coming from NewBB1.
-  UpdatePHINodes(OrigBB, NewBB1, Preds, BI1, HasLoopExit);
-
-  // Move the remaining edges from OrigBB to point to NewBB2.
-  SmallVector<BasicBlock*, 8> NewBB2Preds;
-  for (pred_iterator i = pred_begin(OrigBB), e = pred_end(OrigBB);
-       i != e; ) {
-    BasicBlock *Pred = *i++;
-    if (Pred == NewBB1) continue;
-    assert(!isa<IndirectBrInst>(Pred->getTerminator()) &&
-           "Cannot split an edge from an IndirectBrInst");
-    NewBB2Preds.push_back(Pred);
-    e = pred_end(OrigBB);
-  }
-
-  BasicBlock *NewBB2 = nullptr;
-  if (!NewBB2Preds.empty()) {
-    // Create another basic block for the rest of OrigBB's predecessors.
-    NewBB2 = BasicBlock::Create(OrigBB->getContext(),
-                                OrigBB->getName() + Suffix2,
-                                OrigBB->getParent(), OrigBB);
-    NewBBs.push_back(NewBB2);
+  // Create a new basic block for OrigBB's predecessors listed in BBPreds.
+  // Insert it right before OrigBB, redirect the edges from BBPreds to it and
+  // clone the landingpad instruction into it.
+  auto CreateBlockForPreds = [&](ArrayRef<BasicBlock *> BBPreds,
+                                 const Twine &Suffix) {
+    BasicBlock *NewBB =
+        BasicBlock::Create(OrigBB->getContext(), OrigBB->getName() + Suffix,
+                           OrigBB->getParent(), OrigBB);
+    NewBBs.push_back(NewBB);
 
     // The new block unconditionally branches to the old block.
-    UncondBrInst *BI2 = UncondBrInst::Create(OrigBB, NewBB2);
-    BI2->setDebugLoc(OrigBB->getFirstNonPHIIt()->getDebugLoc());
+    UncondBrInst *BI = UncondBrInst::Create(OrigBB, NewBB);
+    BI->setDebugLoc(OrigBB->getFirstNonPHIIt()->getDebugLoc());
 
-    // Move the remaining edges from OrigBB to point to NewBB2.
-    for (BasicBlock *NewBB2Pred : NewBB2Preds)
-      NewBB2Pred->getTerminator()->replaceUsesOfWith(OrigBB, NewBB2);
+    for (BasicBlock *Pred : BBPreds) {
+      // This is slightly more strict than necessary; the minimum requirement
+      // is that there be no more than one indirectbr branching to BB. And
+      // all BlockAddress uses would need to be updated.
+      assert(!isa<IndirectBrInst>(Pred->getTerminator()) &&
+             "Cannot split an edge from an IndirectBrInst");
+      Pred->getTerminator()->replaceUsesOfWith(OrigBB, NewBB);
+    }
 
-    // Update DominatorTree, LoopInfo, and LCCSA analysis information.
-    HasLoopExit = false;
-    UpdateAnalysisInformation(OrigBB, NewBB2, NewBB2Preds, DTU, DT, LI, MSSAU,
+    bool HasLoopExit = false;
+    UpdateAnalysisInformation(OrigBB, NewBB, BBPreds, DTU, DT, LI, MSSAU,
                               PreserveLCSSA, HasLoopExit);
 
-    // Update the PHI nodes in OrigBB with the values coming from NewBB2.
-    UpdatePHINodes(OrigBB, NewBB2, NewBB2Preds, BI2, HasLoopExit);
+    // Update the PHI nodes in OrigBB with the values coming from NewBB.
+    UpdatePHINodes(OrigBB, NewBB, BBPreds, BI, HasLoopExit);
+
+    Instruction *Clone = LPad->clone();
+    Clone->setName(Twine("lpad") + Suffix);
+    Clone->insertInto(NewBB, NewBB->getFirstInsertionPt());
+    Clones.push_back(Clone);
+    return NewBB;
+  };
+
+  BasicBlock *NewBB1 = CreateBlockForPreds(Preds, Suffix1);
+
+  // Create another basic block for the rest of OrigBB's predecessors.
+  SmallVector<BasicBlock *, 8> NewBB2Preds;
+  for (BasicBlock *Pred : predecessors(OrigBB))
+    if (Pred != NewBB1)
+      NewBB2Preds.push_back(Pred);
+  if (!NewBB2Preds.empty())
+    CreateBlockForPreds(NewBB2Preds, Suffix2);
+
+  if (Clones.size() == 1) {
+    // There is only one clone. Just replace the landing pad with it.
+    LPad->replaceAllUsesWith(Clones.front());
+  } else if (!LPad->use_empty()) {
+    // Create a PHI node for the cloned landingpad instructions only if the
+    // original landingpad instruction has some uses.
+    assert(!LPad->getType()->isTokenTy() &&
+           "Split cannot be applied if LPad is token type. Otherwise an "
+           "invalid PHINode of token type would be created.");
+    PHINode *PN = PHINode::Create(LPad->getType(), Clones.size(), "lpad.phi",
+                                  LPad->getIterator());
+    for (Instruction *Clone : Clones)
+      PN->addIncoming(Clone, Clone->getParent());
+    LPad->replaceAllUsesWith(PN);
   }
-
-  LandingPadInst *LPad = OrigBB->getLandingPadInst();
-  Instruction *Clone1 = LPad->clone();
-  Clone1->setName(Twine("lpad") + Suffix1);
-  Clone1->insertInto(NewBB1, NewBB1->getFirstInsertionPt());
-
-  if (NewBB2) {
-    Instruction *Clone2 = LPad->clone();
-    Clone2->setName(Twine("lpad") + Suffix2);
-    Clone2->insertInto(NewBB2, NewBB2->getFirstInsertionPt());
-
-    // Create a PHI node for the two cloned landingpad instructions only
-    // if the original landingpad instruction has some uses.
-    if (!LPad->use_empty()) {
-      assert(!LPad->getType()->isTokenTy() &&
-             "Split cannot be applied if LPad is token type. Otherwise an "
-             "invalid PHINode of token type would be created.");
-      PHINode *PN = PHINode::Create(LPad->getType(), 2, "lpad.phi", LPad->getIterator());
-      PN->addIncoming(Clone1, NewBB1);
-      PN->addIncoming(Clone2, NewBB2);
-      LPad->replaceAllUsesWith(PN);
-    }
-    LPad->eraseFromParent();
-  } else {
-    // There is no second clone. Just replace the landing pad with the first
-    // clone.
-    LPad->replaceAllUsesWith(Clone1);
-    LPad->eraseFromParent();
-  }
+  LPad->eraseFromParent();
 }
 
 void llvm::SplitLandingPadPredecessors(BasicBlock *OrigBB,
