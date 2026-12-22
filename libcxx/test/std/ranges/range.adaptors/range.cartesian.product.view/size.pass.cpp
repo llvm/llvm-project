@@ -59,7 +59,8 @@ static_assert(!std::ranges::range<const NonConstSizedView>);
 static_assert(HasSize<std::ranges::cartesian_product_view<NonConstSizedView>>);
 static_assert(!HasSize<const std::ranges::cartesian_product_view<NonConstSizedView>>);
 
-// check that a single non-const-only-sized member makes the const size() disappear even when First is fine.
+// Check that a factor view that is sized only when non-const causes the cartesian_product_view to have no const size()
+// even when other factor views have it.
 static_assert(HasSize<std::ranges::cartesian_product_view<SizeTypeView<unsigned short>, NonConstSizedView>>);
 static_assert(!HasSize<const std::ranges::cartesian_product_view<SizeTypeView<unsigned short>, NonConstSizedView>>);
 
