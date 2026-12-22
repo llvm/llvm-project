@@ -1978,10 +1978,9 @@ void CombinerHelper::applyShiftImmedChain(MachineInstr &MI,
   // shift has too.
   const MachineInstr *Inner = MRI.getVRegDef(MI.getOperand(1).getReg());
   Observer.changingInstr(MI);
-  for (MachineInstr::MIFlag Flag :
-       {MachineInstr::NoUWrap, MachineInstr::NoSWrap, MachineInstr::IsExact})
-    if (!Inner->getFlag(Flag))
-      MI.clearFlag(Flag);
+  MI.clearFlags(
+      (MachineInstr::NoUWrap | MachineInstr::NoSWrap | MachineInstr::IsExact) &
+      ~Inner->getFlags());
   MI.getOperand(1).setReg(MatchInfo.Reg);
   MI.getOperand(2).setReg(NewImm);
   Observer.changedInstr(MI);
