@@ -22,6 +22,7 @@
 #include "MCTargetDesc/SPIRVBaseInfo.h"
 #include "MCTargetDesc/SPIRVMCTargetDesc.h"
 #include "SPIRV.h"
+#include "SPIRVMetadata.h"
 #include "SPIRVSubtarget.h"
 #include "SPIRVTargetMachine.h"
 #include "SPIRVUtils.h"
@@ -32,6 +33,7 @@
 #include "llvm/CodeGen/MachineModuleInfo.h"
 #include "llvm/CodeGen/TargetPassConfig.h"
 #include "llvm/IR/InstIterator.h"
+#include <optional>
 
 using namespace llvm;
 
@@ -116,6 +118,9 @@ getSymbolicOperandRequirements(SPIRV::OperandCategory::OperandCategory Category,
         }
       }
     }
+    // No capability is available and no extension can stand in for it.
+    if (ReqExts.empty())
+      return {false, {}, {}, VersionTuple(), VersionTuple()};
   }
   // If there are no capabilities, or we can't satisfy the version or
   // capability requirements, use the list of extensions (if the subtarget
@@ -148,12 +153,14 @@ void SPIRVModuleAnalysisImpl::setBaseInfo(const Module &M) {
   MAI.Reqs.initAvailableCapabilities(*ST);
 
   // TODO: determine memory model and source language from the configuratoin.
-  if (auto MemModel = M.getNamedMetadata("spirv.MemoryModel")) {
-    auto MemMD = MemModel->getOperand(0);
-    MAI.Addr = static_cast<SPIRV::AddressingModel::AddressingModel>(
-        getMetadataUInt(MemMD, 0));
-    MAI.Mem =
-        static_cast<SPIRV::MemoryModel::MemoryModel>(getMetadataUInt(MemMD, 1));
+  // Invalid metadata is already diagnosed in resolveEnvFromModule() during IR
+  // compilation, so fall back to defaults here without emitting another error.
+  std::optional<SPIRVMemoryModel> MemModel;
+  if (const NamedMDNode *MD = M.getNamedMetadata("spirv.MemoryModel"))
+    MemModel = expectedToOptional(getSPIRVMemoryModel(*MD));
+  if (MemModel) {
+    MAI.Addr = MemModel->AddressingModel;
+    MAI.Mem = MemModel->MemoryModel;
   } else {
     // TODO: Add support for VulkanMemoryModel.
     MAI.Mem = ST->isShader() ? SPIRV::MemoryModel::GLSL450
@@ -195,7 +202,7 @@ void SPIRVModuleAnalysisImpl::setBaseInfo(const Module &M) {
         MAI.SrcLang = SPIRV::SourceLanguage::CPP_for_OpenCL;
         MAI.SrcLangVersion = CxxVer;
       } else {
-        report_fatal_error(
+        M.getContext().emitError(
             "opencl cxx version is not compatible with opencl c version!");
       }
     }
@@ -465,7 +472,9 @@ void SPIRVModuleAnalysisImpl::visitDecl(
 
   MCRegister GReg;
   bool IsFunDef = false;
-  if (TII->isSpecConstantInstr(MI)) {
+  // Spec constants with a SpecId are distinct even when identical, so never
+  // merge them. OpSpecConstantOp has no SpecId, so dedup it like a constant.
+  if (TII->isSpecConstantInstr(MI) && Opcode != SPIRV::OpSpecConstantOp) {
     GReg = MAI.getNextIDRegister();
     MAI.MS[SPIRV::MB_TypeConstVars].push_back(&MI);
   } else if (Opcode == SPIRV::OpFunction ||
@@ -1230,6 +1239,15 @@ static void addOpDecorateReqs(const MachineInstr &MI, unsigned DecIndex,
   Reqs.addRequirements(getSymbolicOperandRequirements(
       SPIRV::OperandCategory::DecorationOperand, Dec, ST, Reqs));
 
+  // The integer wrap decorations need ArithmeticPoisonKHR, see
+  // handleMIFlagDecoration.
+  if ((Dec == SPIRV::Decoration::NoSignedWrap ||
+       Dec == SPIRV::Decoration::NoUnsignedWrap) &&
+      ST.canUseExtension(SPIRV::Extension::SPV_KHR_poison_freeze)) {
+    Reqs.addExtension(SPIRV::Extension::SPV_KHR_poison_freeze);
+    Reqs.addCapability(SPIRV::Capability::PoisonFreezeKHR);
+  }
+
   if (Dec == SPIRV::Decoration::BuiltIn) {
     int64_t BuiltInOp = MI.getOperand(DecIndex + 1).getImm();
     auto BuiltIn = static_cast<SPIRV::BuiltIn::BuiltIn>(BuiltInOp);
@@ -1727,9 +1745,9 @@ static void AddDotProductRequirements(const MachineInstr &MI,
     SPIRVTypeInst ScalarTypeDef =
         MRI.getVRegDef(TypeDef->getOperand(1).getReg());
     assert(ScalarTypeDef->getOpcode() == SPIRV::OpTypeInt);
-    if (ScalarTypeDef->getOperand(1).getImm() == 8) {
-      assert(TypeDef->getOperand(2).getImm() == 4 &&
-             "Dot operand of 8-bit integer type requires 4 components");
+    if (ScalarTypeDef->getOperand(1).getImm() == 8 &&
+        TypeDef->getOpcode() == SPIRV::OpTypeVector &&
+        TypeDef->getOperand(2).getImm() == 4) {
       Reqs.addCapability(SPIRV::Capability::DotProductInput4x8Bit);
     } else {
       Reqs.addCapability(SPIRV::Capability::DotProductInputAll);
@@ -1866,6 +1884,13 @@ void addInstrRequirements(const MachineInstr &MI,
       } else {
         Reqs.addCapability(SPIRV::Capability::Float16);
       }
+    } else if (BitWidth == 8) {
+      if (!ST.canUseExtension(SPIRV::Extension::SPV_EXT_float8))
+        reportFatalUsageError("OpTypeFloat type with an 8-bit encoding "
+                              "requires the following SPIR-V extension: "
+                              "SPV_EXT_float8");
+      Reqs.addExtension(SPIRV::Extension::SPV_EXT_float8);
+      Reqs.addCapability(SPIRV::Capability::Float8EXT);
     }
     break;
   }
@@ -2700,6 +2725,7 @@ void addInstrRequirements(const MachineInstr &MI,
 
     if (isImageTypeWithUnknownFormat(TypeDef) && ST.isShader())
       Reqs.addCapability(SPIRV::Capability::StorageImageReadWithoutFormat);
+    addImageOperandReqs(MI, Reqs, ST, 4);
     break;
   }
   case SPIRV::OpImageWrite: {
@@ -2714,6 +2740,7 @@ void addInstrRequirements(const MachineInstr &MI,
 
     if (isImageTypeWithUnknownFormat(TypeDef) && ST.isShader())
       Reqs.addCapability(SPIRV::Capability::StorageImageWriteWithoutFormat);
+    addImageOperandReqs(MI, Reqs, ST, 3);
     break;
   }
   case SPIRV::OpTypeStructContinuedINTEL:
@@ -2805,6 +2832,33 @@ void addInstrRequirements(const MachineInstr &MI,
           false);
     Reqs.addExtension(SPIRV::Extension::SPV_INTEL_ternary_bitwise_function);
     Reqs.addCapability(SPIRV::Capability::TernaryBitwiseFunctionINTEL);
+    break;
+  }
+  case SPIRV::OpFSigmoidINTEL: {
+    if (!ST.canUseExtension(SPIRV::Extension::SPV_INTEL_sigmoid)) {
+      reportUnsupported(MI, "OpFSigmoidINTEL instruction requires the "
+                            "following SPIR-V extension: SPV_INTEL_sigmoid");
+      break;
+    }
+    const MachineRegisterInfo &MRI = MI.getMF()->getRegInfo();
+    SPIRVTypeInst TypeDef = MRI.getVRegDef(MI.getOperand(1).getReg());
+    if (ST.getSPIRVGlobalRegistry()->getSPIRVTypeForVReg(
+            MI.getOperand(2).getReg(), MI.getMF()) != TypeDef) {
+      reportUnsupported(MI, "OpFSigmoidINTEL requires the operand type to be "
+                            "the same as the result type");
+      break;
+    }
+    if (isVectorType(TypeDef))
+      TypeDef = MRI.getVRegDef(TypeDef->getOperand(1).getReg());
+    if (TypeDef->getOpcode() != SPIRV::OpTypeFloat || isBFloat16Type(TypeDef) ||
+        !is_contained({16, 32}, TypeDef->getOperand(1).getImm())) {
+      reportUnsupported(
+          MI, "OpFSigmoidINTEL requires a scalar or vector of "
+              "16-bit or 32-bit floating-point type (excluding bfloat16)");
+      break;
+    }
+    Reqs.addExtension(SPIRV::Extension::SPV_INTEL_sigmoid);
+    Reqs.addCapability(SPIRV::Capability::SigmoidINTEL);
     break;
   }
   case SPIRV::OpCopyMemorySized: {
@@ -3165,8 +3219,9 @@ static bool isFastMathModeAvailable(const SPIRVSubtarget &ST) {
 
 static bool handleMIFlagDecoration(
     MachineInstr &I, const SPIRVSubtarget &ST, const SPIRVInstrInfo &TII,
-    SPIRV::RequirementHandler &Reqs, const SPIRVGlobalRegistry *GR,
-    SPIRV::FPFastMathDefaultInfoVector &FPFastMathDefaultInfoVec) {
+    const SPIRV::PrepareModuleAnalysisCache &Cache,
+    const SPIRVGlobalRegistry *GR,
+    const SPIRV::FPFastMathDefaultInfoVector &FPFastMathDefaultInfoVec) {
   bool Changed = false;
   // Insert after I so that the decorated register is defined before its use.
   MachineBasicBlock::iterator InsertPt = std::next(I.getIterator());
@@ -3177,18 +3232,16 @@ static bool handleMIFlagDecoration(
     buildOpDecorate(I.getOperand(0).getReg(), MIRBuilder, Dec, DecArgs);
     Changed = true;
   };
-  if (TII.canUseIntegerWrapDecoration(I)) {
-    if (I.getFlag(MachineInstr::MIFlag::NoSWrap) &&
-        getSymbolicOperandRequirements(
-            SPIRV::OperandCategory::DecorationOperand,
-            SPIRV::Decoration::NoSignedWrap, ST, Reqs)
-            .IsSatisfiable)
+  // An overflow under NoSignedWrap/NoUnsignedWrap is undefined behavior unless
+  // the ArithmeticPoisonKHR execution mode makes it poison, as nsw/nuw are in
+  // LLVM IR. That execution mode needs SPV_KHR_poison_freeze, so only emit the
+  // decorations when it can be used. addOpDecorateReqs then requires
+  // PoisonFreezeKHR, which declares ArithmeticPoisonKHR on every entry point.
+  if (TII.canUseIntegerWrapDecoration(I) &&
+      ST.canUseExtension(SPIRV::Extension::SPV_KHR_poison_freeze)) {
+    if (I.getFlag(MachineInstr::MIFlag::NoSWrap) && Cache.CanUseNoSignedWrap)
       Decorate(SPIRV::Decoration::NoSignedWrap, {});
-    if (I.getFlag(MachineInstr::MIFlag::NoUWrap) &&
-        getSymbolicOperandRequirements(
-            SPIRV::OperandCategory::DecorationOperand,
-            SPIRV::Decoration::NoUnsignedWrap, ST, Reqs)
-            .IsSatisfiable)
+    if (I.getFlag(MachineInstr::MIFlag::NoUWrap) && Cache.CanUseNoUnsignedWrap)
       Decorate(SPIRV::Decoration::NoUnsignedWrap, {});
   }
   // In Kernel environments, FPFastMathMode on OpExtInst is valid per core
@@ -3219,7 +3272,7 @@ static bool handleMIFlagDecoration(
 
     // Match instruction type with the FPFastMathDefaultInfoVec.
     bool Emit = false;
-    for (SPIRV::FPFastMathDefaultInfo &Elem : FPFastMathDefaultInfoVec) {
+    for (const SPIRV::FPFastMathDefaultInfo &Elem : FPFastMathDefaultInfoVec) {
       if (Ty == Elem.Ty) {
         FMFlags = Elem.FastMathFlags;
         Emit = Elem.ContractionOff || Elem.SignedZeroInfNanPreserve ||
@@ -3292,7 +3345,7 @@ static SPIRV::FPFastMathDefaultInfo &getFPFastMathDefaultInfo(
 static void collectFPFastMathDefaults(
     const Module &M,
     SPIRV::FPFastMathDefaultInfoMapTy &FPFastMathDefaultInfoMap,
-    const SPIRVSubtarget &ST, const Function *OnlyF = nullptr) {
+    const SPIRVSubtarget &ST) {
   if (!ST.canUseExtension(SPIRV::Extension::SPV_KHR_float_controls2))
     return;
 
@@ -3311,8 +3364,6 @@ static void collectFPFastMathDefaults(
     assert(MDN->getNumOperands() >= 2 && "Expected at least 2 operands");
     const Function *F = cast<Function>(
         cast<ConstantAsMetadata>(MDN->getOperand(0))->getValue());
-    if (OnlyF && F != OnlyF)
-      continue;
     const auto EM =
         cast<ConstantInt>(
             cast<ConstantAsMetadata>(MDN->getOperand(1))->getValue())
@@ -3434,31 +3485,52 @@ SPIRVModuleAnalysis::run(Module &M, ModuleAnalysisManager &MAM) {
   return MAI;
 }
 
-static bool prepareModuleAnalysis(MachineFunction &MF) {
+static bool prepareModuleAnalysis(MachineFunction &MF,
+                                  SPIRV::PrepareModuleAnalysisCache &Cache) {
   const auto &ST = MF.getSubtarget<SPIRVSubtarget>();
   SPIRVGlobalRegistry *GR = ST.getSPIRVGlobalRegistry();
   const SPIRVInstrInfo &TII = *ST.getInstrInfo();
-  SPIRV::RequirementHandler Reqs;
-  Reqs.initAvailableCapabilities(ST);
-  SPIRV::FPFastMathDefaultInfoMapTy FPFastMathDefaultInfoMap;
   const Function &F = MF.getFunction();
-  collectFPFastMathDefaults(*F.getParent(), FPFastMathDefaultInfoMap, ST, &F);
+  const Module &M = *F.getParent();
+  if (Cache.CachedModule != &M) {
+    SPIRV::RequirementHandler Reqs;
+    Reqs.initAvailableCapabilities(ST);
+    auto IsSatisfiable = [&](SPIRV::Decoration::Decoration Dec) {
+      return getSymbolicOperandRequirements(
+                 SPIRV::OperandCategory::DecorationOperand, Dec, ST, Reqs)
+          .IsSatisfiable;
+    };
+    Cache.CachedModule = &M;
+    Cache.CanUseNoSignedWrap = IsSatisfiable(SPIRV::Decoration::NoSignedWrap);
+    Cache.CanUseNoUnsignedWrap =
+        IsSatisfiable(SPIRV::Decoration::NoUnsignedWrap);
+    Cache.FPFastMathDefaultInfoMap.clear();
+    collectFPFastMathDefaults(M, Cache.FPFastMathDefaultInfoMap, ST);
+  }
+  SPIRV::FPFastMathDefaultInfoVector FPFastMathDefaultInfoVec =
+      Cache.FPFastMathDefaultInfoMap.lookup(&F);
   // Add decorations related to MI flags.
   bool Changed = false;
   for (auto &MBB : MF)
     for (auto &MI : make_early_inc_range(MBB))
-      Changed |= handleMIFlagDecoration(MI, ST, TII, Reqs, GR,
-                                        FPFastMathDefaultInfoMap[&F]);
+      Changed |= handleMIFlagDecoration(MI, ST, TII, Cache, GR,
+                                        FPFastMathDefaultInfoVec);
   return Changed;
 }
 
 namespace {
 class SPIRVPrepareModuleAnalysisLegacy : public MachineFunctionPass {
+  SPIRV::PrepareModuleAnalysisCache Cache;
+
 public:
   static char ID;
   SPIRVPrepareModuleAnalysisLegacy() : MachineFunctionPass(ID) {}
   bool runOnMachineFunction(MachineFunction &MF) override {
-    return prepareModuleAnalysis(MF);
+    return prepareModuleAnalysis(MF, Cache);
+  }
+  bool doFinalization(Module &) override {
+    Cache = {};
+    return false;
   }
 };
 } // namespace
@@ -3476,6 +3548,7 @@ FunctionPass *llvm::createSPIRVPrepareModuleAnalysisLegacyPass() {
 PreservedAnalyses
 SPIRVPrepareModuleAnalysisPass::run(MachineFunction &MF,
                                     MachineFunctionAnalysisManager &MFAM) {
-  return prepareModuleAnalysis(MF) ? getMachineFunctionPassPreservedAnalyses()
-                                   : PreservedAnalyses::all();
+  return prepareModuleAnalysis(MF, Cache)
+             ? getMachineFunctionPassPreservedAnalyses()
+             : PreservedAnalyses::all();
 }

@@ -97,6 +97,7 @@
 ; O2-NEXT:   machine-function
 ; O2-NEXT:     loongarch-isel
 ; O2-NEXT:     finalize-isel
+; O2-NEXT:     loongarch-fold-mem-offset
 ; O2-NEXT:     early-tailduplication
 ; O2-NEXT:     opt-phis
 ; O2-NEXT:     stack-coloring
@@ -111,6 +112,7 @@
 ; O2-64-NEXT:  loongarch-opt-w-instrs
 ; O2-NEXT:     loongarch-pre-ra-expand-pseudo
 ; O2-NEXT:     loongarch-merge-base-offset
+; O2-NEXT:     loongarch-avoid-sfb
 ; O2-NEXT:     detect-dead-lanes
 ; O2-NEXT:     init-undef
 ; O2-NEXT:     process-implicit-defs
@@ -125,6 +127,7 @@
 ; O2-NEXT:     loongarch-dead-register-definitions
 ; O2-NEXT:     greedy<all>
 ; O2-NEXT:     virt-reg-rewriter
+; O2-NEXT:     regalloc-scoring
 ; O2-NEXT:     stack-slot-coloring
 ; O2-NEXT:     machine-cp
 ; O2-NEXT:     machinelicm
@@ -144,6 +147,9 @@
 ; O2-NEXT:     fentry-insert
 ; O2-NEXT:     xray-instrumentation
 ; O2-NEXT:     patchable-function
+; O2-NEXT:     machine-cp
+; O2-NEXT:     loongarch-late-branch-opt
+; O2-NEXT:     loongarch-post-ra-fold-load-offset
 ; O2-NEXT:     branch-relaxation
 ; O2-NEXT:     funclet-layout
 ; O2-NEXT:     remove-loads-into-fake-uses

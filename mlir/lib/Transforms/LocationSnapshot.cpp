@@ -17,10 +17,8 @@
 #include "llvm/Support/ToolOutputFile.h"
 #include <optional>
 
-namespace mlir {
 #define GEN_PASS_DEF_LOCATIONSNAPSHOT
 #include "mlir/Transforms/Passes.h.inc"
-} // namespace mlir
 
 using namespace mlir;
 

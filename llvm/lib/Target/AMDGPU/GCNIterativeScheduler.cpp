@@ -394,14 +394,13 @@ void GCNIterativeScheduler::scheduleRegion(Region &R, Range &&Schedule,
     if (MII != Top) {
       bool NonDebugReordered =
           !MI->isDebugInstr() && skipDebugInstructionsForward(Top, MII) != MII;
-      BB->remove(MI);
-      BB->insert(Top, MI);
+      BB->splice(Top, BB, MII);
       if (NonDebugReordered)
         LIS->handleMove(*MI, true);
     }
     if (!MI->isDebugInstr())
       RegisterOperands::restoreLivenessFlags(*MI, *TRI, MRI, *LIS);
-    Top = std::next(MI->getIterator());
+    Top = std::next(MII);
   }
   RegionBegin = getMachineInstr(Schedule.front());
 

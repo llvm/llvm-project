@@ -1,10 +1,9 @@
 // RUN: cir-translate -cir-to-llvmir --disable-cc-lowering -o - %s | FileCheck -check-prefix=LLVM %s
 // RUN: cir-translate -target aarch64 -cir-to-llvmir --disable-cc-lowering -o - %s | FileCheck -check-prefix=LLVM %s
-// REQUIRES: target={{x86_64-.*-linux.*}}
 
 !s32i = !cir.int<s, 32>
 
-module {
+module attributes {cir.triple = "x86_64-unknown-linux-gnu"} {
   cir.func @select_int(%arg0 : !cir.bool, %arg1 : !s32i, %arg2 : !s32i) -> !s32i {
     %0 = cir.select if %arg0 then %arg1 else %arg2 : (!cir.bool, !s32i, !s32i) -> !s32i
     cir.return %0 : !s32i

@@ -85,7 +85,8 @@ protected:
     Loop *L = LI->getLoopFor(LoopHeader);
     PredicatedScalarEvolution PSE(*SE, *L);
     auto Plan = VPlanTransforms::buildVPlan0(
-        L, *LI, IntegerType::get(*Ctx, 64), PSE, /*LVer=*/nullptr,
+        L, *LI, IntegerType::get(*Ctx, 64), PSE,
+        PSE.getSymbolicMaxBackedgeTakenCount(), /*LVer=*/nullptr,
         [this]() -> const BranchProbabilityInfo & { return *BPI; });
 
     OptimizationRemarkEmitter ORE(&F);
@@ -111,10 +112,11 @@ protected:
                                               AC.get());
     } else
       VPlanTransforms::handleCountableEarlyExits(*Plan);
-    VPlanTransforms::addMiddleCheck(*Plan);
 
-    if (CreateLoopRegions)
+    if (CreateLoopRegions) {
       VPlanTransforms::createLoopRegions(*Plan, {});
+      VPlanTransforms::addMiddleCheck(*Plan);
+    }
     return Plan;
   }
 };

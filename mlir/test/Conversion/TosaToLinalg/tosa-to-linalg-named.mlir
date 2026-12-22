@@ -442,6 +442,71 @@ func.func @matmul_b_zero_point(%arg0: tensor<5x3xi8>, %arg1: tensor<3x6xi8>) -> 
 
 // -----
 
+// CHECK-LABEL: @matmul_non_const_b_zp_rank2
+func.func @matmul_non_const_b_zp_rank2(%a: tensor<2x3xi8>, %b: tensor<3x4xi8>, %b_zp: tensor<1xi8>) -> tensor<2x4xi32> {
+  // CHECK: %[[BZP_IDX:.+]] = arith.constant 0 : index
+  // CHECK: %[[BZP:.+]] = tensor.extract %arg2[%[[BZP_IDX]]] : tensor<1xi8>
+  // CHECK: linalg.fill
+  // CHECK: %[[AZP32:.+]] = arith.constant 0 : i32
+  // CHECK: %[[BZP32:.+]] = arith.extsi %[[BZP]] : i8 to i32
+  // CHECK: linalg.quantized_matmul ins(%arg0, %arg1, %[[AZP32]], %[[BZP32]] : tensor<2x3xi8>, tensor<3x4xi8>, i32, i32)
+  %a_zp = "tosa.const"() <{values = dense<0> : tensor<1xi8>}> : () -> tensor<1xi8>
+  %0 = tosa.matmul %a, %b, %a_zp, %b_zp : (tensor<2x3xi8>, tensor<3x4xi8>, tensor<1xi8>, tensor<1xi8>) -> tensor<2x4xi32>
+  return %0 : tensor<2x4xi32>
+}
+
+// -----
+
+// CHECK-LABEL: @matmul_non_const_zps_rank3
+func.func @matmul_non_const_zps_rank3(%a: tensor<2x2x3xi8>, %b: tensor<2x3x4xi8>, %a_zp: tensor<1xi8>, %b_zp: tensor<1xi8>) -> tensor<2x2x4xi32> {
+  // CHECK: %[[AZP_IDX:.+]] = arith.constant 0 : index
+  // CHECK: %[[AZP:.+]] = tensor.extract %arg2[%[[AZP_IDX]]] : tensor<1xi8>
+  // CHECK-NOT: cf.assert
+  // CHECK: %[[BZP_IDX:.+]] = arith.constant 0 : index
+  // CHECK: %[[BZP:.+]] = tensor.extract %arg3[%[[BZP_IDX]]] : tensor<1xi8>
+  // CHECK-NOT: cf.assert
+  // CHECK: %[[AZP32:.+]] = arith.extsi %[[AZP]] : i8 to i32
+  // CHECK: %[[BZP32:.+]] = arith.extsi %[[BZP]] : i8 to i32
+  // CHECK: linalg.quantized_batch_matmul ins(%arg0, %arg1, %[[AZP32]], %[[BZP32]] : tensor<2x2x3xi8>, tensor<2x3x4xi8>, i32, i32)
+  %0 = tosa.matmul %a, %b, %a_zp, %b_zp : (tensor<2x2x3xi8>, tensor<2x3x4xi8>, tensor<1xi8>, tensor<1xi8>) -> tensor<2x2x4xi32>
+  return %0 : tensor<2x2x4xi32>
+}
+
+// -----
+
+// CHECK-LABEL: @matmul_non_const_a_zp_rank4
+func.func @matmul_non_const_a_zp_rank4(%a: tensor<2x2x2x3xi8>, %b: tensor<2x2x3x4xi8>, %a_zp: tensor<1xi8>) -> tensor<2x2x2x4xi32> {
+  // CHECK: %[[AZP_IDX:.+]] = arith.constant 0 : index
+  // CHECK: %[[AZP:.+]] = tensor.extract %arg2[%[[AZP_IDX]]] : tensor<1xi8>
+  // CHECK: %[[AZP32:.+]] = arith.extsi %[[AZP]] : i8 to i32
+  // CHECK: %[[BZP32:.+]] = arith.constant 0 : i32
+  // CHECK: linalg.quantized_batch_matmul ins({{.*}}, %[[AZP32]], %[[BZP32]] : tensor<4x2x3xi8>, tensor<4x3x4xi8>, i32, i32)
+  %b_zp = "tosa.const"() <{values = dense<0> : tensor<1xi8>}> : () -> tensor<1xi8>
+  %0 = tosa.matmul %a, %b, %a_zp, %b_zp : (tensor<2x2x2x3xi8>, tensor<2x2x3x4xi8>, tensor<1xi8>, tensor<1xi8>) -> tensor<2x2x2x4xi32>
+  return %0 : tensor<2x2x2x4xi32>
+}
+
+// -----
+
+// CHECK-LABEL: @matmul_non_const_f32_zps
+func.func @matmul_non_const_f32_zps(%a: tensor<2x2x3xf32>, %b: tensor<2x3x4xf32>, %a_zp: tensor<1xf32>, %b_zp: tensor<1xf32>) -> tensor<2x2x4xf32> {
+  // CHECK: %[[AZP_IDX:.+]] = arith.constant 0 : index
+  // CHECK: %[[AZP:.+]] = tensor.extract %arg2[%[[AZP_IDX]]] : tensor<1xf32>
+  // CHECK: %[[AZERO:.+]] = arith.constant 0.000000e+00 : f32
+  // CHECK: %[[ACMP:.+]] = arith.cmpf oeq, %[[AZP]], %[[AZERO]] : f32
+  // CHECK: cf.assert %[[ACMP]], "tosa.matmul: a_zp must be zero for non-int8 types"
+  // CHECK: %[[BZP_IDX:.+]] = arith.constant 0 : index
+  // CHECK: %[[BZP:.+]] = tensor.extract %arg3[%[[BZP_IDX]]] : tensor<1xf32>
+  // CHECK: %[[BZERO:.+]] = arith.constant 0.000000e+00 : f32
+  // CHECK: %[[BCMP:.+]] = arith.cmpf oeq, %[[BZP]], %[[BZERO]] : f32
+  // CHECK: cf.assert %[[BCMP]], "tosa.matmul: b_zp must be zero for non-int8 types"
+  // CHECK: linalg.batch_matmul ins(%arg0, %arg1 : tensor<2x2x3xf32>, tensor<2x3x4xf32>)
+  %0 = tosa.matmul %a, %b, %a_zp, %b_zp : (tensor<2x2x3xf32>, tensor<2x3x4xf32>, tensor<1xf32>, tensor<1xf32>) -> tensor<2x2x4xf32>
+  return %0 : tensor<2x2x4xf32>
+}
+
+// -----
+
 // Derive dynamic M from A and dynamic N from the last dimension of B.
 // CHECK-LABEL: @matmul_rank2_dynamic_matrix
 func.func @matmul_rank2_dynamic_matrix(%arg0: tensor<?x3xf32>, %arg1: tensor<3x?xf32>) -> tensor<?x?xf32> {
@@ -1402,12 +1467,12 @@ func.func @conv2d_non_const_zps_f32(%input: tensor<1x2x2x1xf32>, %weights: tenso
   // CHECK: %[[IZP:.+]] = tensor.extract %arg3[%[[IZP_IDX]]] : tensor<1xf32>
   // CHECK: %[[IZERO:.+]] = arith.constant 0.000000e+00 : f32
   // CHECK: %[[ICMP:.+]] = arith.cmpf oeq, %[[IZP]], %[[IZERO]] : f32
-  // CHECK: cf.assert %[[ICMP]], "tosa.conv input zero point must be zero for non-int8 types"
+  // CHECK: cf.assert %[[ICMP]], "tosa.conv2d: input_zp must be zero for non-int8 types"
   // CHECK: %[[WZP_IDX:.+]] = arith.constant 0 : index
   // CHECK: %[[WZP:.+]] = tensor.extract %arg4[%[[WZP_IDX]]] : tensor<1xf32>
   // CHECK: %[[WZERO:.+]] = arith.constant 0.000000e+00 : f32
   // CHECK: %[[WCMP:.+]] = arith.cmpf oeq, %[[WZP]], %[[WZERO]] : f32
-  // CHECK: cf.assert %[[WCMP]], "tosa.conv weight zero point must be zero for non-int8 types"
+  // CHECK: cf.assert %[[WCMP]], "tosa.conv2d: weight_zp must be zero for non-int8 types"
   // CHECK: %[[PADDED:.+]] = tensor.pad %arg0
   // CHECK: tensor.yield %[[IZP]] : f32
   // CHECK: linalg.conv_2d_nhwc_fhwc {
@@ -1424,12 +1489,12 @@ func.func @conv2d_non_const_zps_f16_f32_acc(%input: tensor<1x2x2x1xf16>, %weight
   // CHECK: %[[IZP:.+]] = tensor.extract %arg3[%[[IZP_IDX]]] : tensor<1xf16>
   // CHECK: %[[IZERO:.+]] = arith.constant 0.000000e+00 : f16
   // CHECK: %[[ICMP:.+]] = arith.cmpf oeq, %[[IZP]], %[[IZERO]] : f16
-  // CHECK: cf.assert %[[ICMP]], "tosa.conv input zero point must be zero for non-int8 types"
+  // CHECK: cf.assert %[[ICMP]], "tosa.conv2d: input_zp must be zero for non-int8 types"
   // CHECK: %[[WZP_IDX:.+]] = arith.constant 0 : index
   // CHECK: %[[WZP:.+]] = tensor.extract %arg4[%[[WZP_IDX]]] : tensor<1xf16>
   // CHECK: %[[WZERO:.+]] = arith.constant 0.000000e+00 : f16
   // CHECK: %[[WCMP:.+]] = arith.cmpf oeq, %[[WZP]], %[[WZERO]] : f16
-  // CHECK: cf.assert %[[WCMP]], "tosa.conv weight zero point must be zero for non-int8 types"
+  // CHECK: cf.assert %[[WCMP]], "tosa.conv2d: weight_zp must be zero for non-int8 types"
   // CHECK: %[[PADDED:.+]] = tensor.pad %arg0 low[0, 1, 1, 0] high[0, 1, 1, 0]
   // CHECK: tensor.yield %[[IZP]] : f16
   // CHECK: %[[CONV:.+]] = linalg.conv_2d_nhwc_fhwc {
@@ -1464,7 +1529,7 @@ func.func @conv2d_non_const_input_zp_const_zero_weight_zp_f32(%input: tensor<1x2
   // CHECK: %[[IZP:.+]] = tensor.extract %arg3[%[[IZP_IDX]]] : tensor<1xf32>
   // CHECK: %[[IZERO:.+]] = arith.constant 0.000000e+00 : f32
   // CHECK: %[[ICMP:.+]] = arith.cmpf oeq, %[[IZP]], %[[IZERO]] : f32
-  // CHECK: cf.assert %[[ICMP]], "tosa.conv input zero point must be zero for non-int8 types"
+  // CHECK: cf.assert %[[ICMP]], "tosa.conv2d: input_zp must be zero for non-int8 types"
   // CHECK: %[[PADDED:.+]] = tensor.pad %arg0 low[0, 1, 1, 0] high[0, 1, 1, 0]
   // CHECK: tensor.yield %[[IZP]] : f32
   // CHECK: linalg.conv_2d_nhwc_fhwc {
@@ -1500,7 +1565,7 @@ func.func @conv2d_const_zero_input_zp_non_const_weight_zp_f32(%input: tensor<1x2
   // CHECK: %[[WZP:.+]] = tensor.extract %arg3[%[[WZP_IDX]]] : tensor<1xf32>
   // CHECK: %[[WZERO:.+]] = arith.constant 0.000000e+00 : f32
   // CHECK: %[[WCMP:.+]] = arith.cmpf oeq, %[[WZP]], %[[WZERO]] : f32
-  // CHECK: cf.assert %[[WCMP]], "tosa.conv weight zero point must be zero for non-int8 types"
+  // CHECK: cf.assert %[[WCMP]], "tosa.conv2d: weight_zp must be zero for non-int8 types"
   // CHECK: %[[PAD_ZERO:.+]] = arith.constant 0.000000e+00 : f32
   // CHECK: %[[PADDED:.+]] = tensor.pad %arg0 low[0, 1, 1, 0] high[0, 1, 1, 0]
   // CHECK: tensor.yield %[[PAD_ZERO]] : f32
@@ -1519,7 +1584,7 @@ func.func @conv2d_non_const_weight_zp_i4(%input: tensor<1x2x2x1xi8>, %weights: t
   // CHECK: %[[WZP:.+]] = tensor.extract %arg3[%[[WZP_IDX]]] : tensor<1xi4>
   // CHECK: %[[WZERO:.+]] = arith.constant 0 : i4
   // CHECK: %[[WCMP:.+]] = arith.cmpi eq, %[[WZP]], %[[WZERO]] : i4
-  // CHECK: cf.assert %[[WCMP]], "tosa.conv weight zero point must be zero for non-int8 types"
+  // CHECK: cf.assert %[[WCMP]], "tosa.conv2d: weight_zp must be zero for non-int8 types"
   // CHECK: linalg.conv_2d_nhwc_fhwc {
   // CHECK-SAME: ins(%arg0, %arg1 : tensor<1x2x2x1xi8>, tensor<1x1x1x1xi4>) outs(%{{.+}} : tensor<1x2x2x1xi32>) -> tensor<1x2x2x1xi32>
   %input_zp = "tosa.const"() <{values = dense<0> : tensor<1xi8>}> : () -> tensor<1xi8>
@@ -1535,7 +1600,7 @@ func.func @conv2d_non_zero_input_zp_non_const_weight_zp_i4(%input: tensor<1x2x2x
   // CHECK: %[[WZP:.+]] = tensor.extract %arg3[%[[WZP_IDX]]] : tensor<1xi4>
   // CHECK: %[[WZERO:.+]] = arith.constant 0 : i4
   // CHECK: %[[WCMP:.+]] = arith.cmpi eq, %[[WZP]], %[[WZERO]] : i4
-  // CHECK: cf.assert %[[WCMP]], "tosa.conv weight zero point must be zero for non-int8 types"
+  // CHECK: cf.assert %[[WCMP]], "tosa.conv2d: weight_zp must be zero for non-int8 types"
   // CHECK: %[[IZP32:.+]] = arith.constant 1 : i32
   // CHECK: %[[WZP32:.+]] = arith.constant 0 : i32
   // CHECK: linalg.conv_2d_nhwc_fhwc_q {
@@ -1571,7 +1636,7 @@ func.func @conv2d_non_const_zps_i16_i8(%input: tensor<1x2x2x1xi16>, %weights: te
   // CHECK: %[[IZP:.+]] = tensor.extract %arg3[%[[IZP_IDX]]] : tensor<1xi16>
   // CHECK: %[[IZERO:.+]] = arith.constant 0 : i16
   // CHECK: %[[ICMP:.+]] = arith.cmpi eq, %[[IZP]], %[[IZERO]] : i16
-  // CHECK: cf.assert %[[ICMP]], "tosa.conv input zero point must be zero for non-int8 types"
+  // CHECK: cf.assert %[[ICMP]], "tosa.conv2d: input_zp must be zero for non-int8 types"
   // CHECK: %[[WZP_IDX:.+]] = arith.constant 0 : index
   // CHECK: %[[WZP:.+]] = tensor.extract %arg4[%[[WZP_IDX]]] : tensor<1xi8>
   // CHECK-NOT: cf.assert
@@ -1593,7 +1658,7 @@ func.func @conv2d_non_const_i16_input_zp_const_zero_i8_weight_zp(%input: tensor<
   // CHECK: %[[IZP:.+]] = tensor.extract %arg3[%[[IZP_IDX]]] : tensor<1xi16>
   // CHECK: %[[IZERO:.+]] = arith.constant 0 : i16
   // CHECK: %[[ICMP:.+]] = arith.cmpi eq, %[[IZP]], %[[IZERO]] : i16
-  // CHECK: cf.assert %[[ICMP]], "tosa.conv input zero point must be zero for non-int8 types"
+  // CHECK: cf.assert %[[ICMP]], "tosa.conv2d: input_zp must be zero for non-int8 types"
   // CHECK: %[[PADDED:.+]] = tensor.pad %arg0
   // CHECK: tensor.yield %[[IZP]] : i16
   // CHECK: linalg.conv_2d_nhwc_fhwc {
@@ -1994,6 +2059,84 @@ func.func @depthwise_int_conv_zero_zp(%arg0 : tensor<1x7x5x3xi8>, %arg1 : tensor
 
 // -----
 
+// CHECK-LABEL: @depthwise_conv_non_const_zps_i8
+func.func @depthwise_conv_non_const_zps_i8(%input: tensor<1x2x2x2xi8>, %weights: tensor<1x1x2x2xi8>, %bias: tensor<4xi32>, %input_zp: tensor<1xi8>, %weight_zp: tensor<1xi8>) -> tensor<1x3x3x4xi32> {
+  // CHECK: %[[IZP_IDX:.+]] = arith.constant 0 : index
+  // CHECK: %[[IZP:.+]] = tensor.extract %arg3[%[[IZP_IDX]]] : tensor<1xi8>
+  // CHECK: %[[WZP_IDX:.+]] = arith.constant 0 : index
+  // CHECK: %[[WZP:.+]] = tensor.extract %arg4[%[[WZP_IDX]]] : tensor<1xi8>
+  // CHECK: %[[PADDED:.+]] = tensor.pad %arg0 low[0, 1, 0, 0] high[0, 0, 1, 0]
+  // CHECK: tensor.yield %[[IZP]] : i8
+  // CHECK: %[[IZP32:.+]] = arith.extsi %[[IZP]] : i8 to i32
+  // CHECK: %[[WZP32:.+]] = arith.extsi %[[WZP]] : i8 to i32
+  // CHECK: linalg.depthwise_conv_2d_nhwc_hwcm_q {
+  // CHECK-SAME: ins(%[[PADDED]], %arg1, %[[IZP32]], %[[WZP32]] : tensor<1x3x3x2xi8>, tensor<1x1x2x2xi8>, i32, i32)
+  %0 = tosa.depthwise_conv2d %input, %weights, %bias, %input_zp, %weight_zp pad([1, 0, 0, 1]) stride([1, 1]) dilation([1, 1]) acc_type(i32) : (tensor<1x2x2x2xi8>, tensor<1x1x2x2xi8>, tensor<4xi32>, tensor<1xi8>, tensor<1xi8>) -> tensor<1x3x3x4xi32>
+  return %0 : tensor<1x3x3x4xi32>
+}
+
+// -----
+
+// CHECK-LABEL: @depthwise_conv_non_const_zps_f32
+func.func @depthwise_conv_non_const_zps_f32(%input: tensor<1x2x2x2xf32>, %weights: tensor<1x1x2x2xf32>, %bias: tensor<4xf32>, %input_zp: tensor<1xf32>, %weight_zp: tensor<1xf32>) -> tensor<1x2x2x4xf32> {
+  // CHECK: %[[IZP_IDX:.+]] = arith.constant 0 : index
+  // CHECK: %[[IZP:.+]] = tensor.extract %arg3[%[[IZP_IDX]]] : tensor<1xf32>
+  // CHECK: %[[IZERO:.+]] = arith.constant 0.000000e+00 : f32
+  // CHECK: %[[ICMP:.+]] = arith.cmpf oeq, %[[IZP]], %[[IZERO]] : f32
+  // CHECK: cf.assert %[[ICMP]], "tosa.depthwise_conv2d: input_zp must be zero for non-int8 types"
+  // CHECK: %[[WZP_IDX:.+]] = arith.constant 0 : index
+  // CHECK: %[[WZP:.+]] = tensor.extract %arg4[%[[WZP_IDX]]] : tensor<1xf32>
+  // CHECK: %[[WZERO:.+]] = arith.constant 0.000000e+00 : f32
+  // CHECK: %[[WCMP:.+]] = arith.cmpf oeq, %[[WZP]], %[[WZERO]] : f32
+  // CHECK: cf.assert %[[WCMP]], "tosa.depthwise_conv2d: weight_zp must be zero for non-int8 types"
+  // CHECK: linalg.depthwise_conv_2d_nhwc_hwcm {
+  // CHECK-SAME: ins(%arg0, %arg1 : tensor<1x2x2x2xf32>, tensor<1x1x2x2xf32>)
+  %0 = tosa.depthwise_conv2d %input, %weights, %bias, %input_zp, %weight_zp pad([0, 0, 0, 0]) stride([1, 1]) dilation([1, 1]) acc_type(f32) : (tensor<1x2x2x2xf32>, tensor<1x1x2x2xf32>, tensor<4xf32>, tensor<1xf32>, tensor<1xf32>) -> tensor<1x2x2x4xf32>
+  return %0 : tensor<1x2x2x4xf32>
+}
+
+// -----
+
+// CHECK-LABEL: @depthwise_conv_non_zero_input_zp_non_const_weight_zp_i4
+func.func @depthwise_conv_non_zero_input_zp_non_const_weight_zp_i4(%input: tensor<1x2x2x2xi8>, %weights: tensor<1x1x2x2xi4>, %bias: tensor<4xi32>, %weight_zp: tensor<1xi4>) -> tensor<1x3x3x4xi32> {
+  // CHECK: %[[WZP_IDX:.+]] = arith.constant 0 : index
+  // CHECK: %[[WZP:.+]] = tensor.extract %arg3[%[[WZP_IDX]]] : tensor<1xi4>
+  // CHECK: %[[WZERO:.+]] = arith.constant 0 : i4
+  // CHECK: %[[WCMP:.+]] = arith.cmpi eq, %[[WZP]], %[[WZERO]] : i4
+  // CHECK: cf.assert %[[WCMP]], "tosa.depthwise_conv2d: weight_zp must be zero for non-int8 types"
+  // CHECK: %[[PAD_VALUE:.+]] = arith.constant -3 : i8
+  // CHECK: %[[PADDED:.+]] = tensor.pad %arg0
+  // CHECK: tensor.yield %[[PAD_VALUE]] : i8
+  // CHECK: %[[IZP32:.+]] = arith.constant -3 : i32
+  // CHECK: %[[WZP32:.+]] = arith.constant 0 : i32
+  // CHECK: linalg.depthwise_conv_2d_nhwc_hwcm_q {
+  // CHECK-SAME: ins(%[[PADDED]], %arg1, %[[IZP32]], %[[WZP32]] : tensor<1x3x3x2xi8>, tensor<1x1x2x2xi4>, i32, i32)
+  %input_zp = "tosa.const"() <{values = dense<-3> : tensor<1xi8>}> : () -> tensor<1xi8>
+  %0 = tosa.depthwise_conv2d %input, %weights, %bias, %input_zp, %weight_zp pad([1, 0, 0, 1]) stride([1, 1]) dilation([1, 1]) acc_type(i32) : (tensor<1x2x2x2xi8>, tensor<1x1x2x2xi4>, tensor<4xi32>, tensor<1xi8>, tensor<1xi4>) -> tensor<1x3x3x4xi32>
+  return %0 : tensor<1x3x3x4xi32>
+}
+
+// -----
+
+// CHECK-LABEL: @depthwise_conv_non_const_weight_zp_i8
+func.func @depthwise_conv_non_const_weight_zp_i8(%input: tensor<1x2x2x2xi8>, %weights: tensor<1x1x2x2xi8>, %bias: tensor<4xi32>, %weight_zp: tensor<1xi8>) -> tensor<1x3x3x4xi32> {
+  // CHECK: %[[WZP_IDX:.+]] = arith.constant 0 : index
+  // CHECK: %[[WZP:.+]] = tensor.extract %arg3[%[[WZP_IDX]]] : tensor<1xi8>
+  // CHECK: %[[PAD_VALUE:.+]] = arith.constant 0 : i8
+  // CHECK: %[[PADDED:.+]] = tensor.pad %arg0 low[0, 1, 0, 0] high[0, 0, 1, 0]
+  // CHECK: tensor.yield %[[PAD_VALUE]] : i8
+  // CHECK: linalg.fill
+  // CHECK: %[[IZP32:.+]] = arith.constant 0 : i32
+  // CHECK: %[[WZP32:.+]] = arith.extsi %[[WZP]] : i8 to i32
+  // CHECK: linalg.depthwise_conv_2d_nhwc_hwcm_q {
+  // CHECK-SAME: ins(%[[PADDED]], %arg1, %[[IZP32]], %[[WZP32]] : tensor<1x3x3x2xi8>, tensor<1x1x2x2xi8>, i32, i32)
+  %input_zp = "tosa.const"() <{values = dense<0> : tensor<1xi8>}> : () -> tensor<1xi8>
+  %0 = tosa.depthwise_conv2d %input, %weights, %bias, %input_zp, %weight_zp pad([1, 0, 0, 1]) stride([1, 1]) dilation([1, 1]) acc_type(i32) : (tensor<1x2x2x2xi8>, tensor<1x1x2x2xi8>, tensor<4xi32>, tensor<1xi8>, tensor<1xi8>) -> tensor<1x3x3x4xi32>
+  return %0 : tensor<1x3x3x4xi32>
+}
+
+// -----
+
 // CHECK-LABEL: @depthwise_conv2d_bf16_f32_acc
 // CHECK: %[[CONV:.*]] = linalg.depthwise_conv_2d_nhwc_hwcm
 // CHECK-SAME: outs(%{{.*}} : tensor<1x2x2x2x3xf32>)
@@ -2065,12 +2208,12 @@ func.func @conv3d_non_const_zps_f32(%input: tensor<1x3x3x3x1xf32>, %weights: ten
   // CHECK: %[[IZP:.+]] = tensor.extract %arg3[%[[IZP_IDX]]] : tensor<1xf32>
   // CHECK: %[[IZERO:.+]] = arith.constant 0.000000e+00 : f32
   // CHECK: %[[ICMP:.+]] = arith.cmpf oeq, %[[IZP]], %[[IZERO]] : f32
-  // CHECK: cf.assert %[[ICMP]], "tosa.conv input zero point must be zero for non-int8 types"
+  // CHECK: cf.assert %[[ICMP]], "tosa.conv3d: input_zp must be zero for non-int8 types"
   // CHECK: %[[WZP_IDX:.+]] = arith.constant 0 : index
   // CHECK: %[[WZP:.+]] = tensor.extract %arg4[%[[WZP_IDX]]] : tensor<1xf32>
   // CHECK: %[[WZERO:.+]] = arith.constant 0.000000e+00 : f32
   // CHECK: %[[WCMP:.+]] = arith.cmpf oeq, %[[WZP]], %[[WZERO]] : f32
-  // CHECK: cf.assert %[[WCMP]], "tosa.conv weight zero point must be zero for non-int8 types"
+  // CHECK: cf.assert %[[WCMP]], "tosa.conv3d: weight_zp must be zero for non-int8 types"
   // CHECK: %[[PADDED:.+]] = tensor.pad %arg0 low[0, 1, 0, 1, 0] high[0, 0, 1, 0, 0]
   // CHECK: tensor.yield %[[IZP]] : f32
   // CHECK: %[[TRANSPOSE:.+]] = linalg.transpose ins(%arg1 : tensor<2x2x1x1x1xf32>) outs(%{{.+}} : tensor<2x1x1x1x2xf32>) permutation = [1, 2, 3, 4, 0]

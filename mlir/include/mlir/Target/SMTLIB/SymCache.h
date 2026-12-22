@@ -34,10 +34,6 @@ public:
     addDefinition(op.getNameAttr(), op);
   }
 
-  /// Populate the symbol cache with all symbol-defining operations within the
-  /// 'top' operation.
-  void addDefinitions(mlir::Operation *top);
-
   /// Lookup a definition for 'symbol' in the cache.
   virtual mlir::Operation *getDefinition(mlir::Attribute symbol) const = 0;
 

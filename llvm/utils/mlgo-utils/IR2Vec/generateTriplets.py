@@ -23,7 +23,7 @@ import random
 import subprocess
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
-from typing import List, Set, Tuple
+from typing import List, Optional, Set, Tuple
 
 # Configuration
 OPT_LEVELS = ["O0", "O1", "O2", "O3", "Os", "Oz"]
@@ -55,12 +55,14 @@ class IR2VecTripletGenerator:
         output_dir: Path,
         max_workers: int = DEFAULT_MAX_WORKERS,
         mode: str = "llvm",
+        max_arg_index: Optional[int] = None,
     ):
         self.llvm_build_dir = llvm_build_dir
         self.num_optimizations = num_optimizations
         self.output_dir = output_dir
         self.max_workers = max_workers
         self.mode = mode  # "llvm" or "mir"
+        self.max_arg_index = max_arg_index
 
         # Tool paths
         self.opt_binary = os.path.join(llvm_build_dir, "bin", "opt")
@@ -131,6 +133,13 @@ class IR2VecTripletGenerator:
 
         return TripletResult(all_triplets, max_relation)
 
+    def _triplets_cmd(self, mode: str) -> List[str]:
+        """Build the llvm-ir2vec triplets command (without input/output)."""
+        cmd = [self.ir2vec_binary, "triplets", f"--mode={mode}"]
+        if self.max_arg_index is not None:
+            cmd.append(f"--max-arg-index={self.max_arg_index}")
+        return cmd
+
     def _run_pipeline(self, input_file: Path, opt_level: str) -> Tuple[Set[str], int]:
         """Run opt | llvm-ir2vec pipeline using subprocess pipes."""
         try:
@@ -144,7 +153,7 @@ class IR2VecTripletGenerator:
 
             # Run llvm-ir2vec with opt's output as input
             ir2vec_proc = subprocess.Popen(
-                [self.ir2vec_binary, "triplets", "--mode=llvm", "-", "-o", "-"],
+                [*self._triplets_cmd("llvm"), "-", "-o", "-"],
                 stdin=opt_proc.stdout,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,
@@ -168,14 +177,7 @@ class IR2VecTripletGenerator:
         try:
             # Run llvm-ir2vec directly on MIR file
             result = subprocess.run(
-                [
-                    self.ir2vec_binary,
-                    "triplets",
-                    "--mode=mir",
-                    str(input_file),
-                    "-o",
-                    "-",
-                ],
+                [*self._triplets_cmd("mir"), str(input_file), "-o", "-"],
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,
                 text=True,
@@ -268,15 +270,17 @@ class IR2VecTripletGenerator:
         entity2id_file = os.path.join(self.output_dir, "entity2id.txt")
         relation2id_file = os.path.join(self.output_dir, "relation2id.txt")
 
+        all_triplets = self._generate_entity2id(entity2id_file, all_triplets)
+
         with open(train2id_file, "w") as f:
             f.write(f"{len(all_triplets)}\n")
             f.writelines(f"{triplet}\n" for triplet in all_triplets)
 
-        self._generate_entity2id(entity2id_file)
         self._generate_relation2id(relation2id_file, max_relation)
 
-    def _generate_entity2id(self, output_file: Path) -> None:
-        """Generate entity2id.txt using llvm-ir2vec"""
+    def _generate_entity2id(self, output_file: Path, triplets: Set[str]) -> Set[str]:
+        """Generate entity2id.txt using llvm-ir2vec and return the triplets
+        renumbered to match it"""
         if self.mode == "mir":
             # For MIR mode, we need to provide a sample MIR file to determine target
             # Use the first file from the processed list
@@ -296,18 +300,35 @@ class IR2VecTripletGenerator:
                 check=True,
                 capture_output=True,
             )
-        else:
-            subprocess.run(
-                [
-                    str(self.ir2vec_binary),
-                    "entities",
-                    "--mode=llvm",
-                    "-o",
-                    str(output_file),
-                ],
-                check=True,
-                capture_output=True,
-            )
+            return triplets
+
+        result = subprocess.run(
+            [str(self.ir2vec_binary), "entities", "--mode=llvm", "-o", "-"],
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+        names = [line.split("\t")[0] for line in result.stdout.splitlines()[1:]]
+
+        # Unused intrinsics would keep random embeddings and dilute negative
+        # sampling, so keep only those the corpus references.
+        used = {int(e) for t in triplets for e in t.split("\t")[:2]}
+        kept = [
+            i
+            for i, name in enumerate(names)
+            if i in used or not name.startswith("llvm.")
+        ]
+        new_ids = {old: new for new, old in enumerate(kept)}
+
+        with open(output_file, "w") as f:
+            f.write(f"{len(kept)}\n")
+            f.writelines(f"{names[old]}\t{new}\n" for new, old in enumerate(kept))
+
+        renumbered = set()
+        for t in triplets:
+            head, tail, relation = t.split("\t")
+            renumbered.add(f"{new_ids[int(head)]}\t{new_ids[int(tail)]}\t{relation}")
+        return renumbered
 
     def _generate_relation2id(self, output_file: Path, max_relation: int) -> None:
         """Generate relation2id.txt from max relation"""
@@ -367,6 +388,12 @@ def main():
         help=f"Maximum number of parallel workers (default: {DEFAULT_MAX_WORKERS})",
     )
     parser.add_argument(
+        "--max-arg-index",
+        type=int,
+        help="Passed to llvm-ir2vec: operands at index N or above share the "
+        "relation ArgN (not passed by default)",
+    )
+    parser.add_argument(
         "-v", "--verbose", action="store_true", help="Enable debug logging"
     )
     parser.add_argument(
@@ -393,6 +420,7 @@ def main():
         args.output_dir,
         args.max_workers,
         args.mode,
+        args.max_arg_index,
     )
     generator.generate_triplets(args.input_file_list)
 

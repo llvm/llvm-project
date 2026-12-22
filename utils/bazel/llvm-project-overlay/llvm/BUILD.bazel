@@ -44,6 +44,27 @@ config_setting(
     },
 )
 
+# Build LLVM with threads, like LLVM_ENABLE_THREADS. Usage:
+#   bazel build --@llvm-project//llvm:enable_threads=false @llvm-project//llvm:llvm
+bool_flag(
+    name = "enable_threads",
+    build_setting_default = True,
+)
+
+config_setting(
+    name = "threads_enabled",
+    flag_values = {
+        ":enable_threads": "true",
+    },
+)
+
+config_setting(
+    name = "threads_disabled",
+    flag_values = {
+        ":enable_threads": "false",
+    },
+)
+
 # Use LLVM libunwind's per-FDE registration API. This does not link libunwind.
 # Usage: --@llvm-project//llvm:use_libunwind_for_eh_frame_registration=true
 bool_flag(
@@ -95,6 +116,7 @@ exports_files([
     "include/llvm/Option/OptParser.td",
     # Needed to run TargetParser regression lit tests in downstream sandboxed builds.
     "include/llvm/TargetParser/TripleName.def",
+    "tools/llvm-cov/CoverageExclusions.cpp",  # Needed for test/tools/llvm-cov tests
     "utils/extract_symbols.py",  # Needed for test/tools/extract_symbols tests
     "utils/get_triple_system_name.py",
     # This one is needed for building and vendoring out lldb from off tree.
@@ -336,9 +358,11 @@ cc_library(
     ]),
     hdrs = glob([
         "include/llvm/Demangle/*.h",
-        "include/llvm/Demangle/*.def",
     ]),
     copts = llvm_copts,
+    textual_hdrs = glob([
+        "include/llvm/Demangle/*.def",
+    ]),
     deps = [":config"],
 )
 
@@ -470,8 +494,6 @@ cc_library(
         "lib/Support/*.h",
         "lib/Support/*.inc",
         "lib/Support/LSP/*.cpp",
-        # To avoid a dependency cycle.
-        "include/llvm/Option/*.h",
     ]) + select({
         "@platforms//os:windows": glob([
             "lib/Support/Windows/*.inc",
@@ -494,10 +516,18 @@ cc_library(
         "//conditions:default": [
         ],
     }),
-    hdrs = glob([
-        "include/llvm/Support/**/*.h",
-        "include/llvm/ADT/*.h",
-    ]) + [
+    hdrs = glob(
+        [
+            "include/llvm/Support/**/*.h",
+            "include/llvm/ADT/*.h",
+        ],
+        exclude = [
+            "include/llvm/Support/PluginLoader.h",
+            "include/llvm/Support/Solaris/sys/regset.h",
+            "include/llvm/Support/SystemZ/zos_wrappers/string.h",
+            "include/llvm/Support/Windows/WindowsSupport.h",
+        ],
+    ) + [
         "include/llvm-c/Core.h",
         "include/llvm-c/DataTypes.h",
         "include/llvm-c/Deprecated.h",
@@ -510,11 +540,9 @@ cc_library(
         "include/llvm-c/Visibility.h",
         "include/llvm-c/blake3.h",
         "include/llvm/ExecutionEngine/JITSymbol.h",
-        "include/llvm/Support/Extension.def",
         "include/llvm/Support/VCSRevision.h",
     ],
     copts = llvm_copts,
-    features = ["-parse_headers"],
     includes = ["include"],
     linkopts = select({
         ":is_windows_clang_mingw": [
@@ -572,7 +600,13 @@ cc_library(
     }),
     textual_hdrs = glob([
         "include/llvm/Support/*.def",
-    ]),
+    ]) + [
+        "include/llvm/Support/Extension.def",
+        "include/llvm/Support/PluginLoader.h",
+        "include/llvm/Support/Solaris/sys/regset.h",
+        "include/llvm/Support/SystemZ/zos_wrappers/string.h",
+        "include/llvm/Support/Windows/WindowsSupport.h",
+    ],
     deps = [
         ":config",
         ":Demangle",
@@ -659,10 +693,15 @@ cc_library(
     ) + [
         "include/llvm-c/Comdat.h",
         "include/llvm-c/DebugInfo.h",
-        "include/llvm/IR/Value.def",
     ],
     copts = llvm_copts,
-    features = ["-parse_headers"],
+    features = [
+        "-header_modules",
+        "-parse_headers",
+    ],
+    textual_hdrs = [
+        "include/llvm/IR/Value.def",
+    ],
 )
 
 cc_library(
@@ -673,6 +712,10 @@ cc_library(
     ],
     hdrs = ["include/llvm/BinaryFormat/ELF.h"],
     copts = llvm_copts,
+    # ELF.h includes TargetParser/Triple.h, which lives in :TargetParser and
+    # depends on this target; keep this wrapper non-modular and let
+    # :BinaryFormat own ELF.h's header module.
+    features = ["-header_modules"],
     includes = ["include"],
     textual_hdrs = glob([
         "include/llvm/BinaryFormat/*.def",
@@ -696,6 +739,7 @@ cc_library(
     ]),
     deps = [
         ":BinaryFormatELF",
+        ":PISATargetParser",
         ":PPCTargetParser",
         ":SparcTargetParser",
         ":Support",
@@ -730,10 +774,11 @@ cc_library(
     srcs = glob([
         "lib/DebugInfo/BTF/*.cpp",
     ]),
-    hdrs = glob(["include/llvm/DebugInfo/BTF/*.h"]) + [
+    hdrs = glob(["include/llvm/DebugInfo/BTF/*.h"]),
+    copts = llvm_copts,
+    textual_hdrs = [
         "include/llvm/DebugInfo/BTF/BTF.def",
     ],
-    copts = llvm_copts,
     deps = [
         ":DebugInfo",
         ":Object",
@@ -854,11 +899,17 @@ cc_library(
         "lib/MC/*.cpp",
         "lib/MC/*.h",
     ]),
-    hdrs = glob([
-        "include/llvm/MC/*.h",
-    ]),
+    hdrs = glob(
+        [
+            "include/llvm/MC/*.h",
+        ],
+        exclude = [
+            # Includes llvm/MC/MCDisassembler/MCDisassembler.h; owned by
+            # :MCDisassembler.
+            "include/llvm/MC/MCDecoder.h",
+        ],
+    ),
     copts = llvm_copts,
-    features = ["-parse_headers"],
     deps = [
         ":BinaryFormat",
         ":DebugInfoCodeView",
@@ -991,8 +1042,13 @@ cc_binary(
         "utils/TableGen/Basic/RuntimeLibcallsEmitter.cpp",
         "utils/TableGen/Basic/SDNodeProperties.cpp",
         "utils/TableGen/Basic/TableGen.cpp",
+        "utils/TableGen/Basic/TargetFeaturesEmitter.cpp",
         "utils/TableGen/Basic/VTEmitter.cpp",
         "utils/TableGen/llvm-min-tblgen.cpp",
+
+        # TargetParser depends on llvm-min-tblgen outputs, so it cannot be a
+        # regular dependency.
+        "include/llvm/TargetParser/SubtargetFeature.h",
     ],
     copts = llvm_copts,
     stamp = 0,
@@ -1312,23 +1368,26 @@ cc_library(
             "include/llvm/*.h",
             "include/llvm/IR/*.h",
         ],
-        exclude = ["include/llvm/LinkAllPasses.h"],
+        exclude = [
+            "include/llvm/LinkAllPasses.h",
+            "include/llvm/PassAnalysisSupport.h",
+            "include/llvm/PassSupport.h",
+        ],
     ) + [
         "include/llvm-c/Comdat.h",
         "include/llvm-c/DebugInfo.h",
-        "include/llvm/Analysis/SimplifyQuery.h",
-        "include/llvm/Analysis/ValueTracking.h",
-        "include/llvm/Analysis/WithCache.h",
-        "include/llvm/ProfileData/InstrProf.h",
-        "include/llvm/ProfileData/InstrProfData.inc",
-        # Resolves circular-dep b/w Coroutines, Scalar, and Core.
-        "include/llvm/Transforms/Coroutines/CoroInstr.h",
     ] + [":llvm_intrinsics_headers"],
     copts = llvm_copts,
-    features = ["-parse_headers"],
     textual_hdrs = glob([
         "include/llvm/IR/*.def",
-    ]),
+    ]) + [
+        "include/llvm/PassAnalysisSupport.h",
+        "include/llvm/PassSupport.h",
+        # Included by lib/IR/Verifier.cpp; kept textual so :ProfileData owns its
+        # header module.
+        "include/llvm/ProfileData/InstrProf.h",
+        "include/llvm/ProfileData/InstrProfData.inc",
+    ],
     deps = [
         ":BinaryFormat",
         ":Demangle",
@@ -1417,7 +1476,6 @@ cc_library(
     hdrs = glob(
         [
             "include/llvm/TextAPI/**/*.h",
-            "include/llvm/TextAPI/**/*.def",
             "lib/TextAPI/**/*.h",
         ],
         exclude = [
@@ -1426,6 +1484,9 @@ cc_library(
         ],
     ),
     copts = llvm_copts,
+    textual_hdrs = glob([
+        "include/llvm/TextAPI/**/*.def",
+    ]),
     deps = [
         ":BinaryFormat",
         ":Support",
@@ -1579,9 +1640,9 @@ cc_library(
 )
 
 copy_file(
-    name = "generate_inliner_model1_h",
+    name = "generate_inliner_model1_inc",
     src = "lib/Analysis/models/inline-oz-test-model.inc",
-    out = "include/llvm/Analysis/inliner_Model1.h",
+    out = "include/llvm/Analysis/inliner_Model1.inc",
 )
 
 write_file(
@@ -1600,13 +1661,13 @@ write_file(
 )
 
 write_file(
-    name = "generate_inliner_models_h",
-    out = "include/llvm/Analysis/InlinerModels.h",
+    name = "generate_inliner_models_inc",
+    out = "include/llvm/Analysis/InlinerModels.inc",
     content = [
         "/* Auto-generated */",
         "namespace llvm {",
         "namespace inliner_Model1_ns {",
-        "#include \"llvm/Analysis/inliner_Model1.h\"",
+        "#include \"llvm/Analysis/inliner_Model1.inc\"",
         "} // namespace inliner_Model1_ns",
         "using inliner_Model1 = inliner_Model1_ns::Model;",
         "} // namespace llvm",
@@ -1639,8 +1700,6 @@ cc_library(
         ],
     ) + [
         "include/llvm-c/Analysis.h",
-        "include/llvm/Analysis/InlinerModels.h",
-        "include/llvm/Analysis/inliner_Model1.h",
     ],
     copts = llvm_copts + select({
         ":is_windows_clang_cl": ["/fp:except"],
@@ -1653,6 +1712,8 @@ cc_library(
         "include/llvm/Analysis/*.def",
     ]) + [
         "include/llvm/Analysis/InlinerModels.def",
+        "include/llvm/Analysis/InlinerModels.inc",
+        "include/llvm/Analysis/inliner_Model1.inc",
     ],
     deps = [
         ":AnalysisOptionsTableGen",
@@ -1790,6 +1851,24 @@ gentbl_cc_library(
 )
 
 td_library(
+    name = "AVRTargetTdFiles",
+    srcs = glob([
+        "lib/Target/AVR/**/*.td",
+    ]),
+)
+
+gentbl_cc_library(
+    name = "AVRGenTargetFeaturesGen",
+    tbl_outs = {"include/llvm/TargetParser/AVRGenTargetFeatures.inc": ["-gen-target-features"]},
+    tblgen = ":llvm-min-tblgen",
+    td_file = "lib/Target/AVR/AVRTargetParserDef.td",
+    deps = [
+        ":AVRTargetTdFiles",
+        ":CommonTargetTdFiles",
+    ],
+)
+
+td_library(
     name = "RISCVTargetTdFiles",
     srcs = glob([
         "lib/Target/RISCV/**/*.td",
@@ -1800,6 +1879,13 @@ td_library(
     name = "PPCTargetTdFiles",
     srcs = glob([
         "lib/Target/PowerPC/**/*.td",
+    ]),
+)
+
+td_library(
+    name = "PISATargetTdFiles",
+    srcs = glob([
+        "lib/Target/PISA/**/*.td",
     ]),
 )
 
@@ -1882,6 +1968,31 @@ cc_library(
 )
 
 gentbl_cc_library(
+    name = "PISAGenTargetFeaturesGen",
+    tbl_outs = {"include/llvm/TargetParser/PISAGenTargetFeatures.inc": ["-gen-target-features"]},
+    tblgen = ":llvm-tblgen",
+    td_file = "lib/Target/PISA/PISA.td",
+    deps = [
+        ":CommonTargetTdFiles",
+        ":PISATargetTdFiles",
+    ],
+)
+
+cc_library(
+    name = "PISATargetParser",
+    srcs = ["lib/TargetParser/PISATargetParser.cpp"],
+    hdrs = ["include/llvm/TargetParser/PISATargetParser.h"],
+    copts = llvm_copts,
+    includes = ["include"],
+    textual_hdrs = ["include/llvm/TargetParser/PISATargetParser.def"],
+    deps = [
+        ":PISAGenTargetFeaturesGen",
+        ":Support",
+        ":TargetParser",
+    ],
+)
+
+gentbl_cc_library(
     name = "SparcGenTargetFeaturesGen",
     tbl_outs = {"include/llvm/TargetParser/SparcGenTargetFeatures.inc": ["-gen-target-features"]},
     tblgen = ":llvm-tblgen",
@@ -1910,6 +2021,7 @@ cc_library(
     srcs = glob(
         include = ["lib/TargetParser/*.cpp"],
         exclude = [
+            "lib/TargetParser/PISATargetParser.cpp",
             "lib/TargetParser/PPCTargetParser.cpp",
             "lib/TargetParser/SparcTargetParser.cpp",
         ],
@@ -1921,7 +2033,10 @@ cc_library(
             "lib/TargetParser/Unix/*.inc",
         ]),
     }),
-    hdrs = glob(["include/llvm/TargetParser/*.h"]),
+    hdrs = glob([
+        "include/llvm/TargetParser/*.h",
+        "lib/TargetParser/*.h",
+    ]),
     copts = llvm_copts,
     includes = ["include"],
     textual_hdrs = [
@@ -1929,6 +2044,7 @@ cc_library(
         "include/llvm/TargetParser/AArch64FeatPriorities.inc",
         "include/llvm/TargetParser/AArch64TargetParserDef.inc",
         "include/llvm/TargetParser/AMDGPUTargetParserDef.inc",
+        "include/llvm/TargetParser/AVRGenTargetFeatures.inc",
         "include/llvm/TargetParser/RISCVTargetParserDef.inc",
         "include/llvm/TargetParser/R600TargetParserDef.inc",
     ] + glob([
@@ -1964,11 +2080,17 @@ cc_library(
     srcs = glob([
         "lib/Transforms/Utils/*.cpp",
     ]),
-    hdrs = glob(["include/llvm/Transforms/Utils/*.h"]) + [
+    hdrs = glob(
+        ["include/llvm/Transforms/Utils/*.h"],
+        exclude = [
+            # Includes llvm/Transforms/Scalar/LoopPassManager.h; owned by
+            # :Scalar.
+            "include/llvm/Transforms/Utils/ExtraPassManager.h",
+        ],
+    ) + [
         "include/llvm/Transforms/Utils.h",
     ],
     copts = llvm_copts,
-    features = ["-parse_headers"],
     deps = [
         ":Analysis",
         ":BinaryFormat",
@@ -2136,6 +2258,7 @@ cc_library(
     ]),
     hdrs = glob(["include/llvm/Transforms/Scalar/*.h"]) + [
         "include/llvm/Transforms/Scalar.h",
+        "include/llvm/Transforms/Utils/ExtraPassManager.h",
     ],
     copts = llvm_copts,
     deps = [
@@ -2298,6 +2421,7 @@ cc_library(
     ]),
     copts = llvm_copts,
     deps = [
+        ":Analysis",
         ":Core",
         ":Support",
     ],
@@ -2675,9 +2799,9 @@ gentbl_cc_library(
 )
 
 copy_file(
-    name = "generate_regalloc_model1_h",
+    name = "generate_regalloc_model1_inc",
     src = "lib/Analysis/models/regalloc-eviction-test-model.inc",
-    out = "include/llvm/CodeGen/regalloc_Model1.h",
+    out = "include/llvm/CodeGen/regalloc_Model1.inc",
 )
 
 write_file(
@@ -2696,13 +2820,13 @@ write_file(
 )
 
 write_file(
-    name = "generate_regalloc_evict_models_h",
-    out = "include/llvm/CodeGen/RegAllocEvictModels.h",
+    name = "generate_regalloc_evict_models_inc",
+    out = "include/llvm/CodeGen/RegAllocEvictModels.inc",
     content = [
         "/* Auto-generated */",
         "namespace llvm {",
         "namespace regalloc_Model1_ns {",
-        "#include \"llvm/CodeGen/regalloc_Model1.h\"",
+        "#include \"llvm/CodeGen/regalloc_Model1.inc\"",
         "} // namespace regalloc_Model1_ns",
         "using regalloc_Model1 = regalloc_Model1_ns::Model;",
         "} // namespace llvm",
@@ -2719,13 +2843,13 @@ cc_library(
             "lib/CodeGen/SelectionDAG/*.h",
         ],
     ),
-    hdrs = [
-        "include/llvm/CodeGen/RegAllocEvictModels.h",
-        "include/llvm/CodeGen/regalloc_Model1.h",
-        "include/llvm/LinkAllPasses.h",
-    ] + glob(
+    hdrs = glob(
         [
             "include/llvm/CodeGen/**/*.h",
+        ],
+        exclude = [
+            "include/llvm/CodeGen/LinkAllAsmWriterComponents.h",
+            "include/llvm/CodeGen/LinkAllCodegenComponents.h",
         ],
     ),
     copts = llvm_copts,
@@ -2733,7 +2857,12 @@ cc_library(
     textual_hdrs = glob([
         "include/llvm/CodeGen/**/*.def",
     ]) + [
+        "include/llvm/CodeGen/LinkAllAsmWriterComponents.h",
+        "include/llvm/CodeGen/LinkAllCodegenComponents.h",
         "include/llvm/CodeGen/RegAllocEvictModels.def",
+        "include/llvm/CodeGen/RegAllocEvictModels.inc",
+        "include/llvm/CodeGen/regalloc_Model1.inc",
+        "include/llvm/LinkAllPasses.h",
     ],
     deps = [
         ":AggressiveInstCombine",
@@ -2784,6 +2913,7 @@ cc_library(
         "include/llvm/MC/MCDisassembler/*.h",
     ]) + [
         "include/llvm-c/Disassembler.h",
+        "include/llvm/MC/MCDecoder.h",
     ],
     copts = llvm_copts,
     deps = [
@@ -3181,6 +3311,9 @@ llvm_target_lib_list = [lib for lib in [
                 "lib/Target/BPF/BPFGenSDNodeInfo.inc",
             ),
         ],
+        "tbl_deps": [
+            ":BPFOptionsTableGen",
+        ],
     },
     {
         "name": "Hexagon",
@@ -3346,6 +3479,10 @@ llvm_target_lib_list = [lib for lib in [
                 ["-gen-subtarget"],
                 "lib/Target/LoongArch/LoongArchGenSubtargetInfo.inc",
             ),
+        ],
+        "tbl_deps": [
+            ":LoongArchMCOptionsTableGen",
+            ":LoongArchOptionsTableGen",
         ],
     },
     {
@@ -4333,6 +4470,15 @@ gentbl_cc_library(
 )
 
 gentbl_cc_library(
+    name = "BPFOptionsTableGen",
+    strip_include_prefix = "lib/Target/BPF",
+    tbl_outs = {"lib/Target/BPF/BPFOptions.inc": ["-gen-opt-parser-defs"]},
+    tblgen = ":llvm-tblgen",
+    td_file = "lib/Target/BPF/BPFOptions.td",
+    deps = [":OptParserTdFiles"],
+)
+
+gentbl_cc_library(
     name = "HexagonOptionsTableGen",
     strip_include_prefix = "lib/Target/Hexagon",
     tbl_outs = {"lib/Target/Hexagon/HexagonOptions.inc": ["-gen-opt-parser-defs"]},
@@ -4365,6 +4511,24 @@ gentbl_cc_library(
     tbl_outs = {"lib/Target/Lanai/LanaiOptions.inc": ["-gen-opt-parser-defs"]},
     tblgen = ":llvm-tblgen",
     td_file = "lib/Target/Lanai/LanaiOptions.td",
+    deps = [":OptParserTdFiles"],
+)
+
+gentbl_cc_library(
+    name = "LoongArchMCOptionsTableGen",
+    strip_include_prefix = "lib/Target/LoongArch",
+    tbl_outs = {"lib/Target/LoongArch/LoongArchMCOptions.inc": ["-gen-opt-parser-defs"]},
+    tblgen = ":llvm-tblgen",
+    td_file = "lib/Target/LoongArch/MCTargetDesc/LoongArchMCOptions.td",
+    deps = [":OptParserTdFiles"],
+)
+
+gentbl_cc_library(
+    name = "LoongArchOptionsTableGen",
+    strip_include_prefix = "lib/Target/LoongArch",
+    tbl_outs = {"lib/Target/LoongArch/LoongArchOptions.inc": ["-gen-opt-parser-defs"]},
+    tblgen = ":llvm-tblgen",
+    td_file = "lib/Target/LoongArch/LoongArchOptions.td",
     deps = [":OptParserTdFiles"],
 )
 
@@ -4581,6 +4745,7 @@ gentbl_cc_library(
                 "lib/Target/" + target["name"] + "/Utils/*.h",
             ],
             allow_empty = True,
+            exclude = ["lib/Target/Hexagon/Utils/*"] if target["name"] == "Hexagon" else [],
         ),
         hdrs = glob(
             [
@@ -4609,6 +4774,7 @@ gentbl_cc_library(
                 "lib/Target/" + target["name"] + "/MCTargetDesc/*.def",
             ],
             allow_empty = True,
+            exclude = ["lib/Target/Hexagon/Utils/*"] if target["name"] == "Hexagon" else [],
         ),
         copts = llvm_copts,
         features = [
@@ -4636,12 +4802,14 @@ gentbl_cc_library(
             ":config",
             ":" + target["name"] + "CommonTableGen",
             ":" + target["name"] + "Info",
-        ] + target.get("tbl_deps", []),
+        ] + target.get("tbl_deps", []) + ([":HexagonUtils"] if target["name"] == "Hexagon" else []),
     )],
     [cc_library(
         name = target["name"] + "CodeGen",
         srcs = glob(
             [
+                "lib/Target/" + target["name"] + "/AMDGPUSim/*.cpp",
+                "lib/Target/" + target["name"] + "/AMDGPUSim/*.h",
                 "lib/Target/" + target["name"] + "/Analysis/*.cpp",
                 "lib/Target/" + target["name"] + "/Analysis/*.h",
                 "lib/Target/" + target["name"] + "/GISel/*.cpp",
@@ -4663,11 +4831,16 @@ gentbl_cc_library(
         #
         # This breaks when using include scanning, so include them explicitly here.
         additional_compiler_inputs = glob(
-            ["lib/Target/" + target["name"] + "/*.def"],
+            [
+                "lib/Target/" + target["name"] + "/*.def",
+                "lib/Target/" + target["name"] + "/AMDGPUSim/*.def",
+            ],
             allow_empty = True,
         ),
         copts = llvm_copts,
         features = [
+            # Shares `lib/Target/<target>/*.h` with `<target>UtilsAndDesc`.
+            "-header_modules",
             "-layering_check",
             "-parse_headers",
         ],
@@ -4677,6 +4850,7 @@ gentbl_cc_library(
             [
                 "lib/Target/" + target["name"] + "/*.def",
                 "lib/Target/" + target["name"] + "/*.inc",
+                "lib/Target/" + target["name"] + "/AMDGPUSim/*.def",
             ],
             allow_empty = True,
         ),
@@ -4803,6 +4977,25 @@ gentbl_cc_library(
         ],
     )],
 ] for target in llvm_target_lib_list]
+
+# Standalone relocation-application helpers used by RuntimeDyldELF without
+# pulling in Hexagon's MCTargetDesc, TargetInfo, or TableGen targets.
+cc_library(
+    name = "HexagonUtils",
+    srcs = [
+        "lib/Target/Hexagon/Utils/HexagonFindMask.cpp",
+        "lib/Target/Hexagon/Utils/HexagonRelocationInfo.h",
+    ],
+    copts = llvm_copts,
+    textual_hdrs = [
+        "lib/Target/Hexagon/Utils/HexagonDepMask.h",
+    ],
+    deps = [
+        ":BinaryFormat",
+        ":Support",
+        ":Target",
+    ],
+)
 
 cc_library(
     name = "AllTargetsCodeGens",
@@ -4939,6 +5132,7 @@ cc_shared_library(
         ":OrcJIT",
         ":OrcShared",
         ":OrcTargetProcess",
+        ":PISATargetParser",
         ":PPCTargetParser",
         ":Passes",
         ":Plugins",
@@ -4965,7 +5159,7 @@ cc_shared_library(
             "Info",
             "UtilsAndDesc",
         ]
-    ],
+    ] + ([":HexagonUtils"] if "Hexagon" in llvm_targets else []),
 )
 
 cc_library(
@@ -4991,10 +5185,12 @@ cc_library(
     ]),
     hdrs = glob([
         "include/llvm/Passes/*.h",
-        "include/llvm/Passes/*.def",
-        "include/llvm/Passes/*.inc",
     ]) + ["include/llvm-c/Transforms/PassBuilder.h"],
     copts = llvm_copts,
+    textual_hdrs = glob([
+        "include/llvm/Passes/*.def",
+        "include/llvm/Passes/*.inc",
+    ]),
     deps = [
         ":AggressiveInstCombine",
         ":Analysis",
@@ -5129,7 +5325,7 @@ cc_library(
         ":Target",
         ":TargetParser",
         ":config",
-    ] + ([":HexagonUtilsAndDesc"] if "Hexagon" in llvm_targets else []),
+    ] + ([":HexagonUtils"] if "Hexagon" in llvm_targets else []),
 )
 
 cc_library(
@@ -5166,7 +5362,10 @@ cc_library(
         "include/llvm/ExecutionEngine/JITLink/**/*.h",
     ]),
     copts = llvm_copts,
-    features = ["-parse_headers"],
+    features = [
+        "-header_modules",
+        "-parse_headers",
+    ],
 )
 
 cc_library(
@@ -5487,11 +5686,14 @@ cc_library(
     srcs = glob([
         "lib/WindowsDriver/*.cpp",
     ]),
-    hdrs = glob([
-        "include/llvm/WindowsDriver/*.h",
-    ]),
+    hdrs = glob(
+        ["include/llvm/WindowsDriver/*.h"],
+        exclude = ["include/llvm/WindowsDriver/MSVCSetupApi.h"],
+    ),
     copts = llvm_copts,
-    features = ["-parse_headers"],
+    textual_hdrs = [
+        "include/llvm/WindowsDriver/MSVCSetupApi.h",
+    ],
     deps = [
         ":Option",
         ":Support",
@@ -5708,10 +5910,12 @@ gentbl_cc_library(
 )
 
 cc_library(
-    name = "dsymutil-lib",
+    name = "Dsymutil",
     srcs = glob([
-        "tools/dsymutil/*.cpp",
-        "tools/dsymutil/*.h",
+        "lib/ToolDrivers/dsymutil/*.cpp",
+    ]),
+    hdrs = glob([
+        "lib/ToolDrivers/dsymutil/*.h",
     ]),
     copts = llvm_copts,
     linkopts = select({
@@ -5722,7 +5926,6 @@ cc_library(
         "//conditions:default": [],
     }),
     deps = [
-        ":AllTargetsCodeGens",
         ":BinaryFormat",
         ":BitReader",
         ":BitstreamReader",
@@ -5734,16 +5937,32 @@ cc_library(
         ":DebugInfo",
         ":DebugInfoDWARF",
         ":DebugInfoDWARFLowLevel",
-        ":DsymutilTableGen",
         ":MC",
         ":Object",
-        ":Option",
         ":Remarks",
         ":Support",
         ":Target",
         ":TargetParser",
         ":config",
         ":remark_linker",
+    ],
+)
+
+cc_library(
+    name = "dsymutil-lib",
+    srcs = glob([
+        "tools/dsymutil/*.cpp",
+        "tools/dsymutil/*.h",
+    ]),
+    copts = llvm_copts,
+    deps = [
+        ":AllTargetsCodeGens",
+        ":Dsymutil",
+        ":DsymutilTableGen",
+        ":Object",
+        ":Option",
+        ":Remarks",
+        ":Support",
     ],
 )
 
