@@ -4517,6 +4517,17 @@ static bool isTULocalInNamedModules(NamedDecl *D) {
   return D->getLinkageInternal() == Linkage::Internal;
 }
 
+/// Whether D is a hidden friend that can be left out of its namespace's lookup
+/// table, because it's found through a class template instantiation instead;
+/// see isHiddenFriendOfImplicitInstantiation. Only friends defined in the
+/// class are omitted: a friend that's only declared there is meant to be
+/// declared again outside it.
+static bool isOmittableHiddenFriend(const NamedDecl *D) {
+  return isHiddenFriendOfImplicitInstantiation(D) &&
+         cast<FunctionDecl>(D)
+             ->isThisDeclarationInstantiatedFromAFriendDefinition();
+}
+
 class ASTDeclContextNameLookupTrait
     : public ASTDeclContextNameTrivialLookupTrait {
 public:
@@ -4599,6 +4610,14 @@ public:
       if (Writer.isGeneratingReducedBMI() &&
           !DeclForLocalLookup->isFromExplicitGlobalModule() &&
           IsInternalDeclFromFileContext(DeclForLocalLookup))
+        return;
+
+      // A hidden friend of a class template instantiation can only be found
+      // through that class (see isHiddenFriendOfImplicitInstantiation). Leave
+      // it out of the namespace's lookup table, so that argument-dependent
+      // lookup doesn't have to deserialize the friends of every instantiation
+      // in the AST file just to discard those of unrelated classes.
+      if (DC.isFileContext() && isOmittableHiddenFriend(DeclForLocalLookup))
         return;
 
       auto ID = Writer.GetDeclRef(DeclForLocalLookup);
@@ -8539,7 +8558,11 @@ void OMPClauseWriter::VisitOMPThreadsClause(OMPThreadsClause *) {}
 
 void OMPClauseWriter::VisitOMPSIMDClause(OMPSIMDClause *) {}
 
-void OMPClauseWriter::VisitOMPNogroupClause(OMPNogroupClause *) {}
+void OMPClauseWriter::VisitOMPNogroupClause(OMPNogroupClause *C) {
+  VisitOMPClauseWithPreInit(C);
+  Record.AddStmt(C->getCondition());
+  Record.AddSourceLocation(C->getLParenLoc());
+}
 
 void OMPClauseWriter::VisitOMPInitClause(OMPInitClause *C) {
   // Sizes for CreateEmpty on the read side: varlist_size = 1 + NumPrefs, then

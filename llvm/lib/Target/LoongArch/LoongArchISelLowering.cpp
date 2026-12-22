@@ -131,6 +131,14 @@ LoongArchTargetLowering::LoongArchTargetLowering(const TargetMachine &TM,
   setOperationAction(ISD::BR_CC, GRLenVT, Expand);
   setOperationAction(ISD::BRCOND, MVT::Other, Custom);
   setOperationAction(ISD::SELECT_CC, GRLenVT, Expand);
+  // LoongArch has no single setcc instruction for these condition codes.
+  // Expand them into a setlt/setult/setgt/setugt plus an inversion, so the
+  // resulting (xor (setcc ...), 1) form can be folded with the immediate when
+  // possible, matching what RISC-V does.
+  setCondCodeAction(ISD::SETGE, GRLenVT, Expand);
+  setCondCodeAction(ISD::SETLE, GRLenVT, Expand);
+  setCondCodeAction(ISD::SETUGE, GRLenVT, Expand);
+  setCondCodeAction(ISD::SETULE, GRLenVT, Expand);
   setOperationAction(ISD::SIGN_EXTEND_INREG, MVT::i1, Expand);
   setOperationAction({ISD::SMUL_LOHI, ISD::UMUL_LOHI}, GRLenVT, Expand);
 
@@ -224,8 +232,15 @@ LoongArchTargetLowering::LoongArchTargetLowering(const TargetMachine &TM,
     setOperationAction(ISD::SET_ROUNDING, MVT::Other, Custom);
     setOperationAction(ISD::GET_ROUNDING, GRLenVT, Custom);
 
-    if (Subtarget.is64Bit())
+    if (Subtarget.is64Bit()) {
       setOperationAction(ISD::FRINT, MVT::f32, Legal);
+
+      // FLDEXP is keyed by the FP type during operation legalization and by
+      // the exponent type when promoting or expanding an illegal exponent.
+      setOperationAction(
+          ISD::FLDEXP,
+          {MVT::f32, MVT::i1, MVT::i8, MVT::i16, MVT::i32, MVT::i128}, Custom);
+    }
 
     if (!Subtarget.hasBasicD()) {
       setOperationAction(ISD::FP_TO_UINT, MVT::i32, Custom);
@@ -272,8 +287,10 @@ LoongArchTargetLowering::LoongArchTargetLowering(const TargetMachine &TM,
     setOperationAction(ISD::FP_TO_BF16, MVT::f64,
                        Subtarget.isSoftFPABI() ? LibCall : Custom);
 
-    if (Subtarget.is64Bit())
+    if (Subtarget.is64Bit()) {
       setOperationAction(ISD::FRINT, MVT::f64, Legal);
+      setOperationAction(ISD::FLDEXP, MVT::f64, Custom);
+    }
   }
 
   // Set operations for 'LSX' feature.
@@ -637,6 +654,8 @@ SDValue LoongArchTargetLowering::LowerOperation(SDValue Op,
     return lowerShiftRightParts(Op, DAG, false);
   case ISD::ConstantPool:
     return lowerConstantPool(Op, DAG);
+  case ISD::FLDEXP:
+    return lowerFLDEXP(Op, DAG);
   case ISD::FP_TO_SINT:
     return lowerFP_TO_SINT(Op, DAG);
   case ISD::FP_TO_UINT:
@@ -4905,6 +4924,38 @@ SDValue LoongArchTargetLowering::lowerBITCAST(SDValue Op,
   return Op;
 }
 
+SDValue LoongArchTargetLowering::lowerFLDEXP(SDValue Op,
+                                             SelectionDAG &DAG) const {
+  EVT VT = Op.getValueType();
+  if ((VT != MVT::f32 && VT != MVT::f64) || !isTypeLegal(VT))
+    return SDValue();
+
+  // FSCALEB.{S,D} reads a signed integer exponent of the FP width from an FPR.
+  // Clamp wider exponents before truncating so they cannot wrap around.
+  SDLoc DL(Op);
+  SDValue Exp = Op.getOperand(1);
+  EVT ExpVT = Exp.getValueType();
+  unsigned ExpBits = ExpVT.getSizeInBits();
+  unsigned FPBits = VT.getSizeInBits();
+  if (ExpBits > FPBits && DAG.ComputeNumSignBits(Exp) <= ExpBits - FPBits) {
+    Exp = DAG.getNode(ISD::SMIN, DL, ExpVT, Exp,
+                      DAG.getSignedConstant(maxIntN(FPBits), DL, ExpVT));
+    Exp = DAG.getNode(ISD::SMAX, DL, ExpVT, Exp,
+                      DAG.getSignedConstant(minIntN(FPBits), DL, ExpVT));
+  }
+
+  SDValue FPExp;
+  if (VT == MVT::f32) {
+    if (ExpBits < FPBits)
+      Exp = DAG.getNode(ISD::SIGN_EXTEND, DL, MVT::i32, Exp);
+    Exp = DAG.getAnyExtOrTrunc(Exp, DL, MVT::i64);
+    FPExp = DAG.getNode(LoongArchISD::MOVGR2FR_W_LA64, DL, VT, Exp);
+  } else {
+    FPExp = DAG.getBitcast(VT, DAG.getSExtOrTrunc(Exp, DL, MVT::i64));
+  }
+  return DAG.getNode(LoongArchISD::FSCALEB, DL, VT, Op.getOperand(0), FPExp);
+}
+
 SDValue LoongArchTargetLowering::lowerFP_TO_SINT(SDValue Op,
                                                  SelectionDAG &DAG) const {
 
@@ -7171,10 +7222,36 @@ static SDValue performADDCombine(SDNode *N, SelectionDAG &DAG,
 
   SDValue X = Shr.getOperand(0);
   SDValue Shift = Shr.getOperand(1);
+  unsigned EltBits = EltVT.getSizeInBits();
   APInt ShiftVal;
+  APInt SplatVal;
 
-  if (!isConstantSplatVector(Shift, ShiftVal, EltVT.getSizeInBits()))
-    return SDValue();
+  if (!isConstantSplatVector(Shift, ShiftVal, EltBits)) {
+    // Variable shift amount, match:
+    //
+    //   ((X << 1) >> shift) & 1 == shift ? (X >> (shift-1)) & 1 : 0
+
+    if (!isConstantSplatVector(And.getOperand(1), SplatVal, EltBits) ||
+        SplatVal != 1)
+      return SDValue();
+
+    SDValue Srl = And.getOperand(0);
+    if (Srl.getOpcode() != ISD::SRL || Srl.getOperand(1) != Shift)
+      return SDValue();
+
+    SDValue Shl = Srl.getOperand(0);
+    if (Shl.getOpcode() != ISD::SHL || Shl.getOperand(0) != X)
+      return SDValue();
+
+    if (!isConstantSplatVector(Shl.getOperand(1), SplatVal, EltBits) ||
+        SplatVal != 1)
+      return SDValue();
+
+    SDLoc DL(N);
+    return DAG.getNode(Shr.getOpcode() == ISD::SRL ? LoongArchISD::VSRLR
+                                                   : LoongArchISD::VSRAR,
+                       DL, VT, X, Shift);
+  }
 
   if (ShiftVal == 0)
     return SDValue();
@@ -7186,9 +7263,8 @@ static SDValue performADDCombine(SDNode *N, SelectionDAG &DAG,
   //      1
 
   SDValue One = And.getOperand(1);
-  APInt SplatVal;
 
-  if (!isConstantSplatVector(One, SplatVal, EltVT.getSizeInBits()))
+  if (!isConstantSplatVector(One, SplatVal, EltBits))
     return SDValue();
 
   if (SplatVal != 1)
@@ -8297,6 +8373,87 @@ static SDValue performXORCombine(SDNode *N, SelectionDAG &DAG,
 
   if (SDValue V = combineInvertedVMSK(N, DAG, DCI, Subtarget))
     return V;
+
+  SDValue N0 = N->getOperand(0);
+  SDValue N1 = N->getOperand(1);
+
+  // Fold (xor (setcc constant, y, setlt), 1) -> (setcc y, constant + 1, setlt).
+  // After SETGE/SETLE/SETUGE/SETULE are expanded into an inverted SETLT, this
+  // re-folds the inversion back into a single slti/sltui when the constant ends
+  // up on the left hand side of the comparison.
+  // The setcc may be wrapped in an any_extend/truncate (e.g. a zext whose
+  // upper bits are known to be zero), as in the SIGN_EXTEND_INREG combine.
+  SDValue Cmp = N0;
+  if (Cmp.getOpcode() == ISD::ANY_EXTEND ||
+      Cmp.getOpcode() == ISD::ZERO_EXTEND || Cmp.getOpcode() == ISD::TRUNCATE)
+    Cmp = Cmp.getOperand(0);
+  // A xor with 1 produces a normalized 0/1 value, but xor with -1 only
+  // inverts the low bit; only fold the latter when the xor feeds a sign
+  // extension, which consumes just that bit.
+  bool IsNot = isAllOnesConstant(N1);
+  if (IsNot) {
+    if (!N->hasOneUse())
+      return SDValue();
+    SDNode *User = N->use_begin()->getUser();
+    if (User->getOpcode() != ISD::SIGN_EXTEND_INREG)
+      return SDValue();
+    // The xor -1 only flips the low bit, so it can be folded only when the
+    // sign extension consumes a single bit.  A wider SIGN_EXTEND_INREG (e.g.
+    // from i2) observes the other bits produced by the xor.
+    EVT ExtVT = cast<VTSDNode>(User->getOperand(1))->getVT();
+    if (ExtVT != MVT::i1)
+      return SDValue();
+  }
+
+  if (Cmp.getOpcode() == ISD::SETCC && (isOneConstant(N1) || IsNot) &&
+      Cmp.hasOneUse()) {
+    ISD::CondCode CC = cast<CondCodeSDNode>(Cmp.getOperand(2))->get();
+    EVT VT = N->getValueType(0);
+    EVT CmpVT = Cmp.getOperand(0).getValueType();
+    SDLoc DL(N);
+    if (auto *CLHS = dyn_cast<ConstantSDNode>(Cmp.getOperand(0))) {
+      // (xor (setcc C, y, setlt), 1) -> (setcc y, C + 1, setlt)
+      APInt C = CLHS->getAPIntValue();
+      // C == INT_MAX would wrap C + 1 and change the result.
+      if (CC == ISD::SETLT && C != APInt::getSignedMaxValue(C.getBitWidth()) &&
+          (C + 1).isSignedIntN(12))
+        return DAG.getSetCC(DL, VT, Cmp.getOperand(1),
+                            DAG.getConstant(C + 1, DL, CmpVT), ISD::SETLT);
+    } else if (auto *CRHS = dyn_cast<ConstantSDNode>(Cmp.getOperand(1))) {
+      APInt C = CRHS->getAPIntValue();
+      APInt C1 = C + 1;
+      // (xor (setcc x, C, setlt), 1) -> (setcc C - 1, x, setlt).
+      // This avoids materializing C and emitting an extra xori when C does
+      // not fit simm12.  C == INT_MIN makes the compare always true.
+      if (CC == ISD::SETLT) {
+        if (C == APInt::getSignedMinValue(C.getBitWidth()))
+          return DAG.getBoolConstant(true, DL, VT, CmpVT);
+        if (!C.isSignedIntN(12) || C == 1)
+          return DAG.getSetCC(DL, VT, DAG.getConstant(C - 1, DL, CmpVT),
+                              Cmp.getOperand(0), ISD::SETLT);
+      }
+      // (xor (setcc x, C, setult), 1) -> (setcc C - 1, x, setult).
+      // C == 0 makes the compare always true.
+      if (CC == ISD::SETULT) {
+        if (C.isZero())
+          return DAG.getBoolConstant(true, DL, VT, CmpVT);
+        if (!C.isSignedIntN(12) || C == 1)
+          return DAG.getSetCC(DL, VT, DAG.getConstant(C - 1, DL, CmpVT),
+                              Cmp.getOperand(0), ISD::SETULT);
+      }
+      // (xor (setcc x, C, setgt), 1) -> (setcc x, C + 1, setlt)
+      // Even when C + 1 does not fit simm12 the compare can materialize the
+      // constant, which is still better than materializing C and emitting an
+      // extra xori.  Exclude C == INT_MAX (the increment would wrap).
+      if (CC == ISD::SETGT && C != APInt::getSignedMaxValue(C.getBitWidth()))
+        return DAG.getSetCC(DL, VT, Cmp.getOperand(0),
+                            DAG.getConstant(C1, DL, CmpVT), ISD::SETLT);
+      // (xor (setcc x, C, setugt), 1) -> (setcc x, C + 1, setult)
+      if (CC == ISD::SETUGT && !C.isAllOnes())
+        return DAG.getSetCC(DL, VT, Cmp.getOperand(0),
+                            DAG.getConstant(C1, DL, CmpVT), ISD::SETULT);
+    }
+  }
 
   EVT VT = N->getValueType(0);
   // LA64 promotes i32 integer operations to GPR-width operations during
@@ -10651,10 +10808,104 @@ static SDValue combineGuardedVectorDiv(SDNode *N, SelectionDAG &DAG) {
                      SDLoc(N), VT, A, B);
 }
 
+// Match the open-coded [x]vflogb.{s/d}, where bits is the integer
+// representation of x, and mag is that of fabs(x):
+//
+//   exp = mag >> MantBits
+//   e = exp == 0 ? (EltBits - MantBits - Bias) - ctlz(mag) : exp - Bias
+//   mag == 0 ? -inf : bits >=u inf ? sqrt(x) : sitofp(e)
+//
+// The square root is +inf for +inf, and NaN for NaNs and negative numbers. The
+// NaN returned by the instruction is one of those allowed for the square root:
+// the quieted input if it is a NaN, and the default NaN otherwise.
+static SDValue combineVectorFLogB(SDNode *N, SelectionDAG &DAG) {
+  using namespace SDPatternMatch;
+
+  EVT VT = N->getValueType(0);
+  if (!VT.isVector() || !VT.isFloatingPoint() ||
+      !DAG.getTargetLoweringInfo().isTypeLegal(VT))
+    return SDValue();
+
+  EVT EltVT = VT.getVectorElementType();
+  if (EltVT != MVT::f32 && EltVT != MVT::f64)
+    return SDValue();
+
+  const fltSemantics &Sem = EltVT.getFltSemantics();
+  unsigned EltBits = EltVT.getSizeInBits();
+  unsigned MantBits = APFloat::semanticsPrecision(Sem) - 1;
+  int Bias = APFloat::semanticsMaxExponent(Sem);
+  APInt Inf = APFloat::getInf(Sem).bitcastToAPInt();
+
+  // The splat found may be wider than an element, reject it in that case.
+  auto IsSplat = [&](SDValue V, const APInt &C) {
+    APInt SplatVal;
+    return isConstantSplatVector(V, SplatVal, EltBits) &&
+           SplatVal.getBitWidth() == EltBits && SplatVal == C;
+  };
+  auto IsSplatInt = [&](SDValue V, int64_t C) {
+    return IsSplat(V, APInt(EltBits, C, /*isSigned=*/true));
+  };
+
+  // Match the selects of the special values.
+  SDValue Mag, Bits, Zero, InfMinus1, NegInf, X, E;
+  if (!sd_match(
+          N, m_VSelect(m_SpecificSetCC(ISD::SETEQ, m_Value(Mag), m_Value(Zero)),
+                       m_Value(NegInf),
+                       m_VSelect(m_SpecificSetCC(ISD::SETUGT, m_Value(Bits),
+                                                 m_Value(InfMinus1)),
+                                 m_UnaryOp(ISD::FSQRT, m_Value(X)),
+                                 m_UnaryOp(ISD::SINT_TO_FP, m_Value(E))))))
+    return SDValue();
+
+  EVT IntVT = VT.changeVectorElementTypeToInteger();
+  if (Bits.getValueType() != IntVT || Mag.getValueType() != IntVT ||
+      E.getValueType() != IntVT)
+    return SDValue();
+
+  // The comparison with infinity is canonicalized to bits >u (inf - 1).
+  if (!IsSplatInt(Zero, 0) || !IsSplat(InfMinus1, Inf - 1) ||
+      !IsSplat(NegInf,
+               APFloat::getInf(Sem, /*Negative=*/true).bitcastToAPInt()))
+    return SDValue();
+
+  // Bits must be those of X, and Mag the same with the sign bits cleared.
+  if (peekThroughBitcasts(Bits) != peekThroughBitcasts(X))
+    return SDValue();
+  SDValue Abs = peekThroughBitcasts(Mag);
+  if (Abs.getOpcode() == ISD::FABS) {
+    if (Abs.getValueType() != VT)
+      return SDValue();
+  } else if (Abs.getOpcode() != ISD::AND || Abs.getValueType() != IntVT ||
+             !IsSplat(Abs.getOperand(1), APInt::getSignedMaxValue(EltBits))) {
+    return SDValue();
+  }
+  if (peekThroughBitcasts(Abs.getOperand(0)) != peekThroughBitcasts(X))
+    return SDValue();
+
+  // Match the exponent of normals and subnormals.
+  SDValue Exp, Zero1, MantShift, SubBias, NormBias;
+  if (!sd_match(E, m_VSelect(m_SpecificSetCC(ISD::SETEQ, m_Value(Exp),
+                                             m_Value(Zero1)),
+                             m_Sub(m_Value(SubBias), m_Ctlz(m_Specific(Mag))),
+                             m_Add(m_Deferred(Exp), m_Value(NormBias)))) ||
+      !sd_match(Exp, m_Srl(m_Specific(Mag), m_Value(MantShift))))
+    return SDValue();
+
+  if (!IsSplatInt(Zero1, 0) || !IsSplatInt(MantShift, MantBits) ||
+      !IsSplatInt(NormBias, -Bias) ||
+      !IsSplatInt(SubBias, (int)(EltBits - MantBits) - Bias))
+    return SDValue();
+
+  return DAG.getNode(LoongArchISD::VFLOGB, SDLoc(N), VT, X);
+}
+
 static SDValue performVSELECTCombine(SDNode *N, SelectionDAG &DAG,
                                      TargetLowering::DAGCombinerInfo &DCI,
                                      const LoongArchSubtarget &Subtarget) {
   if (SDValue V = combineGuardedVectorDiv(N, DAG))
+    return V;
+
+  if (SDValue V = combineVectorFLogB(N, DAG))
     return V;
 
   if (DCI.isBeforeLegalizeOps())
@@ -11032,6 +11283,11 @@ performSIGN_EXTEND_INREGCombine(SDNode *N, TargetLowering::DAGCombinerInfo &DCI,
     // otherwise dead.  Inverting a shared compare duplicates it (e.g. an FP
     // compare used by a zext as well).
     if (!XorOp.hasOneUse())
+      return SDValue();
+
+    // A constant on the left-hand side cannot use the slti/sltui immediate
+    // forms; leave it for the generic combiner to canonicalize.
+    if (isa<ConstantSDNode>(XorOp.getOperand(0)))
       return SDValue();
 
     // A constant compare with a greater-than style condition code cannot use
