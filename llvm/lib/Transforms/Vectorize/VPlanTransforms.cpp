@@ -6038,6 +6038,29 @@ void VPlanTransforms::createPartialReductions(VPlan &Plan,
   }
 }
 
+static bool isUniformSelectBase(VPValue *Base, PredicatedScalarEvolution &PSE,
+                                const Loop *L) {
+  Value *UnderlyingV = Base->getUnderlyingValue();
+  return vputils::isSingleScalar(Base) && UnderlyingV &&
+         PSE.getSE()->isLoopInvariant(PSE.getSCEV(UnderlyingV), L);
+}
+
+static bool hasUnitStrideGEPIndex(Value *Index, Type *IndexTy,
+                                  PredicatedScalarEvolution &PSE,
+                                  const Loop *L) {
+  ScalarEvolution &SE = *PSE.getSE();
+  const SCEV *IndexSCEV = PSE.getSCEV(Index);
+  if (!match(IndexSCEV,
+             m_scev_AffineAddRec(m_SCEV(), m_SCEV(), m_SpecificLoop(L))))
+    return false;
+
+  // GEP indices are sign-extended or truncated to the pointer index type.
+  // Require the converted recurrence to still have unit stride.
+  IndexSCEV = SE.getTruncateOrSignExtend(IndexSCEV, IndexTy);
+  return match(IndexSCEV,
+               m_scev_AffineAddRec(m_SCEV(), m_scev_One(), m_SpecificLoop(L)));
+}
+
 static bool trySplitSelectBaseMemOp(VPInstruction *VPI, VFRange &Range,
                                     VPCostContext &CostCtx) {
   assert(
@@ -6049,8 +6072,7 @@ static bool trySplitSelectBaseMemOp(VPInstruction *VPI, VFRange &Range,
   // is. Split it into one consecutive access per base.
   VPValue *Ptr = VPI->getOperand(!IsLoad);
   Instruction *I = VPI->getUnderlyingInstr();
-  Type *ScalarTy =
-      IsLoad ? VPI->getScalarType() : VPI->getOperand(0)->getScalarType();
+  Type *ScalarTy = vputils::getLoadStoreValueType(VPI);
   Align Alignment = getLoadStoreAlignment(I);
   if (!CostCtx.Config.isLegalMaskedLoadOrStore(IsLoad, ScalarTy, Alignment,
                                                getLoadStoreAddressSpace(I)))
@@ -6065,17 +6087,12 @@ static bool trySplitSelectBaseMemOp(VPInstruction *VPI, VFRange &Range,
       GEPOperands.size() != 2)
     return false;
 
-  ScalarEvolution &SE = *CostCtx.PSE.getSE();
-  auto IsUniformBase = [&](VPValue *Base) {
-    Value *UnderlyingV = Base->getUnderlyingValue();
-    return vputils::isSingleScalar(Base) && UnderlyingV &&
-           SE.isLoopInvariant(CostCtx.PSE.getSCEV(UnderlyingV), CostCtx.L);
-  };
   VPValue *Cond = nullptr, *TrueBase = nullptr, *FalseBase = nullptr;
   if (!match(GEPOperands[0], m_Select(m_VPValue(Cond), m_VPValue(TrueBase),
                                       m_VPValue(FalseBase))) ||
-      vputils::isSingleScalar(Cond) || !IsUniformBase(TrueBase) ||
-      !IsUniformBase(FalseBase))
+      vputils::isSingleScalar(Cond) ||
+      !isUniformSelectBase(TrueBase, CostCtx.PSE, CostCtx.L) ||
+      !isUniformSelectBase(FalseBase, CostCtx.PSE, CostCtx.L))
     return false;
 
   auto AreKnownNoAlias = [](VPValue *A, VPValue *B) {
@@ -6087,22 +6104,15 @@ static bool trySplitSelectBaseMemOp(VPInstruction *VPI, VFRange &Range,
     return false;
 
   VPlan &Plan = *VPI->getParent()->getPlan();
-  TypeSize TypeScale = Plan.getDataLayout().getTypeAllocSize(SourceElementTy);
-  assert(!TypeScale.isScalable() && "unexpected scalable GEP element type");
-  if (TypeScale != Plan.getDataLayout().getTypeStoreSize(ScalarTy))
+  const DataLayout &Layout = Plan.getDataLayout();
+  TypeSize ElementSize = Layout.getTypeAllocSize(SourceElementTy);
+  assert(!ElementSize.isScalable() && "unexpected scalable GEP element type");
+  if (ElementSize != Layout.getTypeStoreSize(ScalarTy))
     return false;
 
-  Value *Index = *GEP->idx_begin();
-  const SCEV *IndexSCEV = CostCtx.PSE.getSCEV(Index);
-  if (!match(IndexSCEV, m_scev_AffineAddRec(m_SCEV(), m_SCEV(),
-                                            m_SpecificLoop(CostCtx.L))))
-    return false;
-  // GEP indices are sign-extended or truncated to the pointer index type.
-  // Make sure the converted recurrence still has unit stride.
-  Type *GEPIndexTy = Plan.getDataLayout().getIndexType(GEP->getType());
-  IndexSCEV = SE.getTruncateOrSignExtend(IndexSCEV, GEPIndexTy);
-  if (!match(IndexSCEV, m_scev_AffineAddRec(m_SCEV(), m_scev_One(),
-                                            m_SpecificLoop(CostCtx.L))))
+  Type *GEPIndexTy = Layout.getIndexType(GEP->getType());
+  if (!hasUnitStrideGEPIndex(*GEP->idx_begin(), GEPIndexTy, CostCtx.PSE,
+                             CostCtx.L))
     return false;
 
   auto ComputeMemOpCost = [&](ElementCount VF, VPValue *Addr, VPValue *Mask,
@@ -6162,12 +6172,11 @@ static bool trySplitSelectBaseMemOp(VPInstruction *VPI, VFRange &Range,
   VPValue *TruePtr = CreatePointer(TrueBase);
   VPValue *FalsePtr = CreatePointer(FalseBase);
 
-  VPValue *FalseCond = Builder.createNot(Cond, DL);
   VPValue *TrueMask = Cond;
-  VPValue *FalseMask = FalseCond;
+  VPValue *FalseMask = Builder.createNot(Cond, DL);
   if (VPValue *Mask = VPI->getMask()) {
-    TrueMask = Builder.createLogicalAnd(Mask, Cond, DL);
-    FalseMask = Builder.createLogicalAnd(Mask, FalseCond, DL);
+    TrueMask = Builder.createLogicalAnd(Mask, TrueMask, DL);
+    FalseMask = Builder.createLogicalAnd(Mask, FalseMask, DL);
   }
 
   auto CreateMemOp = [&](VPValue *Ptr, VPValue *Mask) -> VPRecipeBase * {
