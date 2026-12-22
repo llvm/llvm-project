@@ -472,14 +472,13 @@ std::optional<VOPDMatchInfo> llvm::tryMatchVOPDPair(const SIInstrInfo &TII,
                                                     unsigned NumVGPRs) {
   const GCNSubtarget &ST = TII.getSubtarget();
   unsigned EncodingFamily = AMDGPU::getVOPDEncodingFamily(ST);
-  if (std::optional<VOPDMatchInfo> Match =
-          tryMatchVOPDPairVariant(TII, EncodingFamily, FirstMI, SecondMI,
-                                  /*IsVOPD3=*/false, NumVGPRs)) {
+  if (std::optional<VOPDMatchInfo> Match = tryMatchVOPDPairVariant(
+          TII, EncodingFamily, FirstMI, SecondMI, /*IsVOPD3=*/false, NumVGPRs))
     return Match;
-  }
-  if (ST.hasVOPD3())
+  if (ST.hasVOPD3()) {
     return tryMatchVOPDPairVariant(TII, EncodingFamily, FirstMI, SecondMI,
                                    /*IsVOPD3=*/true, NumVGPRs);
+  }
   return std::nullopt;
 }
 
@@ -644,9 +643,8 @@ struct VOPDPairingMutation : ScheduleDAGMutation {
          ++ISUI, ++IIdx) {
       const MachineInstr *IMI = ISUI->getInstr();
       if (shouldScheduleVOPDAdjacent(TII, nullptr, *IMI, *NumVGPRs) &&
-          hasLessThanNumFused(*ISUI, 2)) {
+          hasLessThanNumFused(*ISUI, 2))
         VOPDCapable[IIdx] = true;
-      }
     }
 
     IIdx = 0;
