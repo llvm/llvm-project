@@ -7352,9 +7352,21 @@ bool CombinerHelper::matchFPSelectToMinMax(Register Dst, Register Cond,
   unsigned Opc = getFPMinMaxOpcForSelect(Pred, DstTy, ResWithKnownNaNInfo);
   if (!Opc || !isLegal({Opc, {DstTy}}))
     return false;
-  // Comparisons between signed zero and zero may have different results...
-  // unless we have fmaximum/fminimum. In that case, we know -0 < 0.
-  if (Opc != TargetOpcode::G_FMAXIMUM && Opc != TargetOpcode::G_FMINIMUM) {
+  if (Opc == TargetOpcode::G_FMAXIMUM || Opc == TargetOpcode::G_FMINIMUM) {
+    // -0.0 and +0.0 compare equal, so the select returns the same side for both
+    // orders: the RHS if the predicate is strict. But G_FMAXIMUM always returns
+    // +0.0, and G_FMINIMUM -0.0. Only proceed if that can't be the other side.
+    Register Returned = CmpLHS, Other = CmpRHS;
+    if (CmpInst::isStrictPredicate(Pred))
+      std::swap(Returned, Other);
+    FPClassTest MinMaxZero = fcPosZero, OtherZero = fcNegZero;
+    if (Opc == TargetOpcode::G_FMINIMUM)
+      std::swap(MinMaxZero, OtherZero);
+    if (!MRI.getVRegDef(Dst)->getFlag(MachineInstr::FmNsz) &&
+        !VT->computeKnownFPClass(Returned, OtherZero).isKnownNever(OtherZero) &&
+        !VT->computeKnownFPClass(Other, MinMaxZero).isKnownNever(MinMaxZero))
+      return false;
+  } else {
     // We don't know if a comparison between two 0s will give us a consistent
     // result. Be conservative and only proceed if at least one side is
     // non-zero.

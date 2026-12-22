@@ -11,8 +11,9 @@ body:             |
     ; CHECK-NEXT: {{  $}}
     ; CHECK-NEXT: [[COPY:%[0-9]+]]:_(f16) = COPY $h0
     ; CHECK-NEXT: [[C:%[0-9]+]]:_(f16) = G_FCONSTANT half 0.000000e+00
-    ; CHECK-NEXT: [[FMAXIMUM:%[0-9]+]]:_(f16) = G_FMAXIMUM [[COPY]], [[C]]
-    ; CHECK-NEXT: $h0 = COPY [[FMAXIMUM]](f16)
+    ; CHECK-NEXT: [[FCMP:%[0-9]+]]:_(i1) = G_FCMP floatpred(olt), [[COPY]](f16), [[C]]
+    ; CHECK-NEXT: [[SELECT:%[0-9]+]]:_(f16) = G_SELECT [[FCMP]](i1), [[C]], [[COPY]]
+    ; CHECK-NEXT: $h0 = COPY [[SELECT]](f16)
     ; CHECK-NEXT: RET_ReallyLR implicit $h0
     %0:_(f16) = COPY $h0
     %1:_(f16) = G_FCONSTANT half 0xH0000
@@ -33,8 +34,9 @@ body:             |
     ; CHECK-NEXT: {{  $}}
     ; CHECK-NEXT: [[COPY:%[0-9]+]]:_(f32) = COPY $s0
     ; CHECK-NEXT: [[C:%[0-9]+]]:_(f32) = G_FCONSTANT float 0.000000e+00
-    ; CHECK-NEXT: [[FMAXIMUM:%[0-9]+]]:_(f32) = G_FMAXIMUM [[COPY]], [[C]]
-    ; CHECK-NEXT: $s0 = COPY [[FMAXIMUM]](f32)
+    ; CHECK-NEXT: [[FCMP:%[0-9]+]]:_(i1) = G_FCMP floatpred(olt), [[COPY]](f32), [[C]]
+    ; CHECK-NEXT: [[SELECT:%[0-9]+]]:_(f32) = G_SELECT [[FCMP]](i1), [[C]], [[COPY]]
+    ; CHECK-NEXT: $s0 = COPY [[SELECT]](f32)
     ; CHECK-NEXT: RET_ReallyLR implicit $s0
     %0:_(f32) = COPY $s0
     %1:_(f32) = G_FCONSTANT float 0.000000e+00
@@ -55,8 +57,9 @@ body:             |
     ; CHECK-NEXT: {{  $}}
     ; CHECK-NEXT: [[COPY:%[0-9]+]]:_(f64) = COPY $d0
     ; CHECK-NEXT: [[C:%[0-9]+]]:_(f64) = G_FCONSTANT double 0.000000e+00
-    ; CHECK-NEXT: [[FMAXIMUM:%[0-9]+]]:_(f64) = G_FMAXIMUM [[COPY]], [[C]]
-    ; CHECK-NEXT: $d0 = COPY [[FMAXIMUM]](f64)
+    ; CHECK-NEXT: [[FCMP:%[0-9]+]]:_(i1) = G_FCMP floatpred(olt), [[COPY]](f64), [[C]]
+    ; CHECK-NEXT: [[SELECT:%[0-9]+]]:_(f64) = G_SELECT [[FCMP]](i1), [[C]], [[COPY]]
+    ; CHECK-NEXT: $d0 = COPY [[SELECT]](f64)
     ; CHECK-NEXT: RET_ReallyLR implicit $d0
     %0:_(f64) = COPY $d0
     %1:_(f64) = G_FCONSTANT double 0.000000e+00
@@ -100,8 +103,9 @@ body:             |
     ; CHECK-NEXT: [[COPY:%[0-9]+]]:_(<8 x f16>) = COPY $q0
     ; CHECK-NEXT: [[C:%[0-9]+]]:_(f16) = G_FCONSTANT half 0.000000e+00
     ; CHECK-NEXT: [[BUILD_VECTOR:%[0-9]+]]:_(<8 x f16>) = G_BUILD_VECTOR [[C]](f16), [[C]](f16), [[C]](f16), [[C]](f16), [[C]](f16), [[C]](f16), [[C]](f16), [[C]](f16)
-    ; CHECK-NEXT: [[FMAXIMUM:%[0-9]+]]:_(<8 x f16>) = G_FMAXIMUM [[COPY]], [[BUILD_VECTOR]]
-    ; CHECK-NEXT: $q0 = COPY [[FMAXIMUM]](<8 x f16>)
+    ; CHECK-NEXT: [[FCMP:%[0-9]+]]:_(<8 x i1>) = G_FCMP floatpred(olt), [[COPY]](<8 x f16>), [[BUILD_VECTOR]]
+    ; CHECK-NEXT: [[SELECT:%[0-9]+]]:_(<8 x f16>) = G_SELECT [[FCMP]](<8 x i1>), [[BUILD_VECTOR]], [[COPY]]
+    ; CHECK-NEXT: $q0 = COPY [[SELECT]](<8 x f16>)
     ; CHECK-NEXT: RET_ReallyLR implicit $q0
     %0:_(<8 x f16>) = COPY $q0
     %2:_(f16) = G_FCONSTANT half 0xH0000
@@ -125,8 +129,9 @@ body:             |
     ; CHECK-NEXT: [[BITCAST:%[0-9]+]]:_(<4 x f32>) = G_BITCAST [[COPY]](<2 x i64>)
     ; CHECK-NEXT: [[C:%[0-9]+]]:_(f32) = G_FCONSTANT float 0.000000e+00
     ; CHECK-NEXT: [[BUILD_VECTOR:%[0-9]+]]:_(<4 x f32>) = G_BUILD_VECTOR [[C]](f32), [[C]](f32), [[C]](f32), [[C]](f32)
-    ; CHECK-NEXT: [[FMAXIMUM:%[0-9]+]]:_(<4 x f32>) = G_FMAXIMUM [[BITCAST]], [[BUILD_VECTOR]]
-    ; CHECK-NEXT: $q0 = COPY [[FMAXIMUM]](<4 x f32>)
+    ; CHECK-NEXT: [[FCMP:%[0-9]+]]:_(<4 x i1>) = G_FCMP floatpred(olt), [[BITCAST]](<4 x f32>), [[BUILD_VECTOR]]
+    ; CHECK-NEXT: [[SELECT:%[0-9]+]]:_(<4 x f32>) = G_SELECT [[FCMP]](<4 x i1>), [[BUILD_VECTOR]], [[BITCAST]]
+    ; CHECK-NEXT: $q0 = COPY [[SELECT]](<4 x f32>)
     ; CHECK-NEXT: RET_ReallyLR implicit $q0
     %1:_(<2 x i64>) = COPY $q0
     %0:_(<4 x f32>) = G_BITCAST %1(<2 x i64>)
@@ -150,8 +155,9 @@ body:             |
     ; CHECK-NEXT: [[COPY:%[0-9]+]]:_(<2 x f64>) = COPY $q0
     ; CHECK-NEXT: [[C:%[0-9]+]]:_(f64) = G_FCONSTANT double 0.000000e+00
     ; CHECK-NEXT: [[BUILD_VECTOR:%[0-9]+]]:_(<2 x f64>) = G_BUILD_VECTOR [[C]](f64), [[C]](f64)
-    ; CHECK-NEXT: [[FMAXIMUM:%[0-9]+]]:_(<2 x f64>) = G_FMAXIMUM [[COPY]], [[BUILD_VECTOR]]
-    ; CHECK-NEXT: $q0 = COPY [[FMAXIMUM]](<2 x f64>)
+    ; CHECK-NEXT: [[FCMP:%[0-9]+]]:_(<2 x i1>) = G_FCMP floatpred(olt), [[COPY]](<2 x f64>), [[BUILD_VECTOR]]
+    ; CHECK-NEXT: [[SELECT:%[0-9]+]]:_(<2 x f64>) = G_SELECT [[FCMP]](<2 x i1>), [[BUILD_VECTOR]], [[COPY]]
+    ; CHECK-NEXT: $q0 = COPY [[SELECT]](<2 x f64>)
     ; CHECK-NEXT: RET_ReallyLR implicit $q0
     %0:_(<2 x f64>) = COPY $q0
     %2:_(f64) = G_FCONSTANT double 0.000000e+00
@@ -219,8 +225,9 @@ body:             |
     ; CHECK-NEXT: {{  $}}
     ; CHECK-NEXT: [[COPY:%[0-9]+]]:_(f32) = COPY $s0
     ; CHECK-NEXT: [[C:%[0-9]+]]:_(f32) = G_FCONSTANT float 0.000000e+00
-    ; CHECK-NEXT: [[FMINIMUM:%[0-9]+]]:_(f32) = G_FMINIMUM [[COPY]], [[C]]
-    ; CHECK-NEXT: $s0 = COPY [[FMINIMUM]](f32)
+    ; CHECK-NEXT: [[FCMP:%[0-9]+]]:_(i1) = G_FCMP floatpred(ult), [[COPY]](f32), [[C]]
+    ; CHECK-NEXT: [[SELECT:%[0-9]+]]:_(f32) = G_SELECT [[FCMP]](i1), [[COPY]], [[C]]
+    ; CHECK-NEXT: $s0 = COPY [[SELECT]](f32)
     ; CHECK-NEXT: RET_ReallyLR implicit $s0
     %0:_(f32) = COPY $s0
     %1:_(f32) = G_FCONSTANT float 0.000000e+00
@@ -285,8 +292,9 @@ body:             |
     ; CHECK-NEXT: {{  $}}
     ; CHECK-NEXT: [[COPY:%[0-9]+]]:_(f32) = COPY $s0
     ; CHECK-NEXT: [[C:%[0-9]+]]:_(f32) = G_FCONSTANT float -0.000000e+00
-    ; CHECK-NEXT: [[FMINIMUM:%[0-9]+]]:_(f32) = G_FMINIMUM [[COPY]], [[C]]
-    ; CHECK-NEXT: $s0 = COPY [[FMINIMUM]](f32)
+    ; CHECK-NEXT: [[FCMP:%[0-9]+]]:_(i1) = G_FCMP floatpred(ogt), [[COPY]](f32), [[C]]
+    ; CHECK-NEXT: [[SELECT:%[0-9]+]]:_(f32) = G_SELECT [[FCMP]](i1), [[C]], [[COPY]]
+    ; CHECK-NEXT: $s0 = COPY [[SELECT]](f32)
     ; CHECK-NEXT: RET_ReallyLR implicit $s0
     %0:_(f32) = COPY $s0
     %1:_(f32) = G_FCONSTANT float -0.000000e+00
