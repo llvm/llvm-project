@@ -3869,6 +3869,7 @@ VariableSP SymbolFileDWARF::ParseVariableDIE(const SymbolContext &sc,
   bool is_external = false;
   bool is_artificial = false;
   std::optional<uint64_t> tag_offset = std::nullopt;
+  lldb::addr_space_t address_class = LLDB_DEFAULT_ADDRESS_SPACE_ID;
   DWARFFormValue const_value_form, location_form;
   Variable::RangeList scope_ranges;
 
@@ -3881,6 +3882,10 @@ VariableSP SymbolFileDWARF::ParseVariableDIE(const SymbolContext &sc,
     switch (attr) {
     case DW_AT_LLVM_tag_offset:
       tag_offset = form_value.Unsigned();
+      break;
+    case DW_AT_address_class:
+      if (tag == DW_TAG_variable || tag == DW_TAG_formal_parameter)
+        address_class = form_value.Unsigned();
       break;
     case DW_AT_decl_file:
       decl.SetFile(
@@ -4137,8 +4142,8 @@ VariableSP SymbolFileDWARF::ParseVariableDIE(const SymbolContext &sc,
   return std::make_shared<Variable>(
       die.GetID(), llvm::StringRef(name).str(), mangled, type_sp, scope,
       symbol_context_scope, scope_ranges, &decl, location_list, is_external,
-      is_artificial, location_is_const_value_data, is_static_member,
-      tag_offset);
+      is_artificial, location_is_const_value_data, is_static_member, tag_offset,
+      address_class);
 }
 
 DWARFDIE

@@ -17,6 +17,9 @@ add_lldb_unittest(SymbolFileDWARFTests
     lldbCore
     lldbHost
     lldbSymbol
+    lldbTarget
+    lldbUtility
+    lldbValueObject
     lldbPluginObjectFilePECOFF
     lldbPluginSymbolFileDWARF
     lldbPluginTypeSystemClang
