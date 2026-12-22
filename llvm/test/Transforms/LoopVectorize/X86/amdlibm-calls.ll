@@ -61,7 +61,7 @@ define void @sin_f64(ptr nocapture %varray) {
 ; CHECK-VF2:    [[TMP5:%.*]] = call <2 x double> @amd_vrd2_sin(<2 x double> [[TMP4:%.*]])
 ; CHECK-VF4:    [[TMP5:%.*]] = call <4 x double> @amd_vrd4_sin(<4 x double> [[TMP4:%.*]])
 ; CHECK-VF8:    [[TMP5:%.*]] = call <8 x double> @amd_vrd8_sin(<8 x double> [[TMP4:%.*]])
-; CHECK-VF16:   [[TMP5:%.*]] = call <16 x double> @llvm.sin.v16f64(<16 x double> [[TMP4:%.*]])
+; CHECK-VF16-COUNT-2: call <8 x double> @amd_vrd8_sin(<8 x double>
 ; CHECK:        ret void
 ;
 entry:
@@ -113,7 +113,7 @@ define void @sin_f64_intrinsic(ptr nocapture %varray) {
 ; CHECK-VF2:    [[TMP5:%.*]] = call <2 x double> @amd_vrd2_sin(<2 x double> [[TMP4:%.*]])
 ; CHECK-VF4:    [[TMP5:%.*]] = call <4 x double> @amd_vrd4_sin(<4 x double> [[TMP4:%.*]])
 ; CHECK-VF8:    [[TMP5:%.*]] = call <8 x double> @amd_vrd8_sin(<8 x double> [[TMP4:%.*]])
-; CHECK-VF16:   [[TMP5:%.*]] = call <16 x double> @llvm.sin.v16f64(<16 x double> [[TMP4:%.*]])
+; CHECK-VF16-COUNT-2: call <8 x double> @amd_vrd8_sin(<8 x double>
 ; CHECK:        ret void
 ;
 entry:
@@ -165,7 +165,7 @@ define void @cos_f64(ptr nocapture %varray) {
 ; CHECK-VF2:    [[TMP5:%.*]] = call <2 x double> @amd_vrd2_cos(<2 x double> [[TMP4:%.*]])
 ; CHECK-VF4:    [[TMP5:%.*]] = call <4 x double> @amd_vrd4_cos(<4 x double> [[TMP4:%.*]])
 ; CHECK-VF8:    [[TMP5:%.*]] = call <8 x double> @amd_vrd8_cos(<8 x double> [[TMP4:%.*]])
-; CHECK-VF16:   [[TMP5:%.*]] = call <16 x double> @llvm.cos.v16f64(<16 x double> [[TMP4:%.*]])
+; CHECK-VF16-COUNT-2: call <8 x double> @amd_vrd8_cos(<8 x double>
 ; CHECK:        ret void
 ;
 entry:
@@ -217,7 +217,7 @@ define void @cos_f64_intrinsic(ptr nocapture %varray) {
 ; CHECK-VF2:    [[TMP5:%.*]] = call <2 x double> @amd_vrd2_cos(<2 x double> [[TMP4:%.*]])
 ; CHECK-VF4:    [[TMP5:%.*]] = call <4 x double> @amd_vrd4_cos(<4 x double> [[TMP4:%.*]])
 ; CHECK-VF8:    [[TMP5:%.*]] = call <8 x double> @amd_vrd8_cos(<8 x double> [[TMP4:%.*]])
-; CHECK-VF16:   [[TMP5:%.*]] = call <16 x double> @llvm.cos.v16f64(<16 x double> [[TMP4:%.*]])
+; CHECK-VF16-COUNT-2: call <8 x double> @amd_vrd8_cos(<8 x double>
 ; CHECK:        ret void
 ;
 entry:
@@ -269,7 +269,7 @@ define void @tan_f64(ptr nocapture %varray) {
 ; CHECK-VF2:    [[TMP5:%.*]] = call <2 x double> @amd_vrd2_tan(<2 x double> [[TMP4:%.*]])
 ; CHECK-VF4:    [[TMP5:%.*]] = call <4 x double> @amd_vrd4_tan(<4 x double> [[TMP4:%.*]])
 ; CHECK-VF8:    [[TMP5:%.*]] = call <8 x double> @amd_vrd8_tan(<8 x double> [[TMP4:%.*]])
-; CHECK-VF16:   [[TMP5:%.*]] = call <16 x double> @llvm.tan.v16f64(<16 x double> [[TMP4:%.*]])
+; CHECK-VF16-COUNT-2: call <8 x double> @amd_vrd8_tan(<8 x double>
 ; CHECK:        ret void
 ;
 entry:
@@ -321,7 +321,7 @@ define void @tan_f64_intrinsic(ptr nocapture %varray) {
 ; CHECK-VF2:    [[TMP5:%.*]] = call <2 x double> @amd_vrd2_tan(<2 x double> [[TMP4:%.*]])
 ; CHECK-VF4:    [[TMP5:%.*]] = call <4 x double> @amd_vrd4_tan(<4 x double> [[TMP4:%.*]])
 ; CHECK-VF8:    [[TMP5:%.*]] = call <8 x double> @amd_vrd8_tan(<8 x double> [[TMP4:%.*]])
-; CHECK-VF16:   [[TMP5:%.*]] = call <16 x double> @llvm.tan.v16f64(<16 x double> [[TMP4:%.*]])
+; CHECK-VF16-COUNT-2: call <8 x double> @amd_vrd8_tan(<8 x double>
 ; CHECK:        ret void
 ;
 entry:
@@ -373,7 +373,7 @@ define void @acos_f64(ptr nocapture %varray) {
 ; CHECK-VF2:    [[TMP5:%.*]] = call <2 x double> @amd_vrd2_acos(<2 x double> [[TMP4:%.*]])
 ; CHECK-VF4:    [[TMP5:%.*]] = call <4 x double> @amd_vrd4_acos(<4 x double> [[TMP4:%.*]])
 ; CHECK-VF8:    [[TMP5:%.*]] = call <8 x double> @amd_vrd8_acos(<8 x double> [[TMP4:%.*]])
-; CHECK-VF16:   [[TMP5:%.*]] = call <16 x double> @llvm.acos.v16f64(<16 x double> [[TMP4:%.*]])
+; CHECK-VF16-COUNT-2: call <8 x double> @amd_vrd8_acos(<8 x double>
 ; CHECK:        ret void
 ;
 entry:
@@ -425,7 +425,7 @@ define void @acos_f64_intrinsic(ptr nocapture %varray) {
 ; CHECK-VF2:    [[TMP5:%.*]] = call <2 x double> @amd_vrd2_acos(<2 x double> [[TMP4:%.*]])
 ; CHECK-VF4:    [[TMP5:%.*]] = call <4 x double> @amd_vrd4_acos(<4 x double> [[TMP4:%.*]])
 ; CHECK-VF8:    [[TMP5:%.*]] = call <8 x double> @amd_vrd8_acos(<8 x double> [[TMP4:%.*]])
-; CHECK-VF16:   [[TMP5:%.*]] = call <16 x double> @llvm.acos.v16f64(<16 x double> [[TMP4:%.*]])
+; CHECK-VF16-COUNT-2: call <8 x double> @amd_vrd8_acos(<8 x double>
 ; CHECK:        ret void
 ;
 entry:
@@ -477,7 +477,7 @@ define void @asin_f64(ptr nocapture %varray) {
 ; CHECK-VF2:    [[TMP5:%.*]] = call <2 x double> @amd_vrd2_asin(<2 x double> [[TMP4:%.*]])
 ; CHECK-VF4:    [[TMP5:%.*]] = call <4 x double> @amd_vrd4_asin(<4 x double> [[TMP4:%.*]])
 ; CHECK-VF8:    [[TMP5:%.*]] = call <8 x double> @amd_vrd8_asin(<8 x double> [[TMP4:%.*]])
-; CHECK-VF16:   [[TMP5:%.*]] = call <16 x double> @llvm.asin.v16f64(<16 x double> [[TMP4:%.*]])
+; CHECK-VF16-COUNT-2: call <8 x double> @amd_vrd8_asin(<8 x double>
 ; CHECK:        ret void
 ;
 entry:
@@ -529,7 +529,7 @@ define void @asin_f64_intrinsic(ptr nocapture %varray) {
 ; CHECK-VF2:    [[TMP5:%.*]] = call <2 x double> @amd_vrd2_asin(<2 x double> [[TMP4:%.*]])
 ; CHECK-VF4:    [[TMP5:%.*]] = call <4 x double> @amd_vrd4_asin(<4 x double> [[TMP4:%.*]])
 ; CHECK-VF8:    [[TMP5:%.*]] = call <8 x double> @amd_vrd8_asin(<8 x double> [[TMP4:%.*]])
-; CHECK-VF16:   [[TMP5:%.*]] = call <16 x double> @llvm.asin.v16f64(<16 x double> [[TMP4:%.*]])
+; CHECK-VF16-COUNT-2: call <8 x double> @amd_vrd8_asin(<8 x double>
 ; CHECK:        ret void
 ;
 entry:
@@ -581,7 +581,7 @@ define void @atan_f64(ptr nocapture %varray) {
 ; CHECK-VF2:    [[TMP5:%.*]] = call <2 x double> @amd_vrd2_atan(<2 x double> [[TMP4:%.*]])
 ; CHECK-VF4:    [[TMP5:%.*]] = call <4 x double> @amd_vrd4_atan(<4 x double> [[TMP4:%.*]])
 ; CHECK-VF8:    [[TMP5:%.*]] = call <8 x double> @amd_vrd8_atan(<8 x double> [[TMP4:%.*]])
-; CHECK-VF16:   [[TMP5:%.*]] = call <16 x double> @llvm.atan.v16f64(<16 x double> [[TMP4:%.*]])
+; CHECK-VF16-COUNT-2: call <8 x double> @amd_vrd8_atan(<8 x double>
 ; CHECK:        ret void
 ;
 entry:
@@ -633,7 +633,7 @@ define void @atan_f64_intrinsic(ptr nocapture %varray) {
 ; CHECK-VF2:    [[TMP5:%.*]] = call <2 x double> @amd_vrd2_atan(<2 x double> [[TMP4:%.*]])
 ; CHECK-VF4:    [[TMP5:%.*]] = call <4 x double> @amd_vrd4_atan(<4 x double> [[TMP4:%.*]])
 ; CHECK-VF8:    [[TMP5:%.*]] = call <8 x double> @amd_vrd8_atan(<8 x double> [[TMP4:%.*]])
-; CHECK-VF16:   [[TMP5:%.*]] = call <16 x double> @llvm.atan.v16f64(<16 x double> [[TMP4:%.*]])
+; CHECK-VF16-COUNT-2: call <8 x double> @amd_vrd8_atan(<8 x double>
 ; CHECK:        ret void
 ;
 entry:
@@ -789,7 +789,7 @@ define void @cosh_f64(ptr nocapture %varray) {
 ; CHECK-VF2:    [[TMP5:%.*]] = call <2 x double> @amd_vrd2_cosh(<2 x double> [[TMP4:%.*]])
 ; CHECK-VF4:    [[TMP5:%.*]] = call <4 x double> @amd_vrd4_cosh(<4 x double> [[TMP4:%.*]])
 ; CHECK-VF8:    [[TMP5:%.*]] = call <8 x double> @amd_vrd8_cosh(<8 x double> [[TMP4:%.*]])
-; CHECK-VF16:   [[TMP5:%.*]] = call <16 x double> @llvm.cosh.v16f64(<16 x double> [[TMP4:%.*]])
+; CHECK-VF16-COUNT-2: call <8 x double> @amd_vrd8_cosh(<8 x double>
 ; CHECK:        ret void
 ;
 entry:
@@ -841,7 +841,7 @@ define void @cosh_f64_intrinsic(ptr nocapture %varray) {
 ; CHECK-VF2:    [[TMP5:%.*]] = call <2 x double> @amd_vrd2_cosh(<2 x double> [[TMP4:%.*]])
 ; CHECK-VF4:    [[TMP5:%.*]] = call <4 x double> @amd_vrd4_cosh(<4 x double> [[TMP4:%.*]])
 ; CHECK-VF8:    [[TMP5:%.*]] = call <8 x double> @amd_vrd8_cosh(<8 x double> [[TMP4:%.*]])
-; CHECK-VF16:   [[TMP5:%.*]] = call <16 x double> @llvm.cosh.v16f64(<16 x double> [[TMP4:%.*]])
+; CHECK-VF16-COUNT-2: call <8 x double> @amd_vrd8_cosh(<8 x double>
 ; CHECK:        ret void
 ;
 entry:
@@ -893,7 +893,7 @@ define void @tanh_f64(ptr nocapture %varray) {
 ; CHECK-VF2:    [[TMP5:%.*]] = call <2 x double> @amd_vrd2_tanh(<2 x double> [[TMP4:%.*]])
 ; CHECK-VF4:    [[TMP5:%.*]] = call <4 x double> @amd_vrd4_tanh(<4 x double> [[TMP4:%.*]])
 ; CHECK-VF8:    [[TMP5:%.*]] = call <8 x double> @amd_vrd8_tanh(<8 x double> [[TMP4:%.*]])
-; CHECK-VF16:   [[TMP5:%.*]] = call <16 x double> @llvm.tanh.v16f64(<16 x double> [[TMP4:%.*]])
+; CHECK-VF16-COUNT-2: call <8 x double> @amd_vrd8_tanh(<8 x double>
 ; CHECK:        ret void
 ;
 entry:
@@ -945,7 +945,7 @@ define void @tanh_f64_intrinsic(ptr nocapture %varray) {
 ; CHECK-VF2:    [[TMP5:%.*]] = call <2 x double> @amd_vrd2_tanh(<2 x double> [[TMP4:%.*]])
 ; CHECK-VF4:    [[TMP5:%.*]] = call <4 x double> @amd_vrd4_tanh(<4 x double> [[TMP4:%.*]])
 ; CHECK-VF8:    [[TMP5:%.*]] = call <8 x double> @amd_vrd8_tanh(<8 x double> [[TMP4:%.*]])
-; CHECK-VF16:   [[TMP5:%.*]] = call <16 x double> @llvm.tanh.v16f64(<16 x double> [[TMP4:%.*]])
+; CHECK-VF16-COUNT-2: call <8 x double> @amd_vrd8_tanh(<8 x double>
 ; CHECK:        ret void
 ;
 entry:
@@ -997,7 +997,7 @@ define void @pow_f64(ptr nocapture %varray, ptr nocapture readonly %exp) {
 ; CHECK-VF2:    [[TMP8:%.*]] = call <2 x double> @amd_vrd2_pow(<2 x double> [[TMP4:%.*]], <2 x double> [[WIDE_LOAD:%.*]])
 ; CHECK-VF4:    [[TMP8:%.*]] = call <4 x double> @amd_vrd4_pow(<4 x double> [[TMP4:%.*]], <4 x double> [[WIDE_LOAD:%.*]])
 ; CHECK-VF8:    [[TMP8:%.*]] = call <8 x double> @amd_vrd8_pow(<8 x double> [[TMP4:%.*]], <8 x double> [[WIDE_LOAD:%.*]])
-; CHECK-VF16:   [[TMP8:%.*]] = call <16 x double> @llvm.pow.v16f64(<16 x double> [[TMP4:%.*]], <16 x double> [[WIDE_LOAD:%.*]])
+; CHECK-VF16-COUNT-2: call <8 x double> @amd_vrd8_pow(<8 x double>
 ; CHECK:        ret void
 ;
 entry:
@@ -1025,7 +1025,7 @@ define void @pow_f64_intrinsic(ptr nocapture %varray, ptr nocapture readonly %ex
 ; CHECK-VF2:    [[TMP8:%.*]] = call <2 x double> @amd_vrd2_pow(<2 x double> [[TMP4:%.*]], <2 x double> [[WIDE_LOAD:%.*]])
 ; CHECK-VF4:    [[TMP8:%.*]] = call <4 x double> @amd_vrd4_pow(<4 x double> [[TMP4:%.*]], <4 x double> [[WIDE_LOAD:%.*]])
 ; CHECK-VF8:    [[TMP8:%.*]] = call <8 x double> @amd_vrd8_pow(<8 x double> [[TMP4:%.*]], <8 x double> [[WIDE_LOAD:%.*]])
-; CHECK-VF16:   [[TMP8:%.*]] = call <16 x double> @llvm.pow.v16f64(<16 x double> [[TMP4:%.*]], <16 x double> [[WIDE_LOAD:%.*]])
+; CHECK-VF16-COUNT-2: call <8 x double> @amd_vrd8_pow(<8 x double>
 ; CHECK:        ret void
 ;
 entry:
@@ -1053,7 +1053,7 @@ define void @atan2_f64(ptr nocapture %varray, ptr nocapture readonly %x) {
 ; CHECK-VF2:    [[TMP8:%.*]] = call <2 x double> @amd_vrd2_atan2(<2 x double> [[TMP4:%.*]], <2 x double> [[WIDE_LOAD:%.*]])
 ; CHECK-VF4:    [[TMP8:%.*]] = call <4 x double> @amd_vrd4_atan2(<4 x double> [[TMP4:%.*]], <4 x double> [[WIDE_LOAD:%.*]])
 ; CHECK-VF8:    [[TMP8:%.*]] = call <8 x double> @amd_vrd8_atan2(<8 x double> [[TMP4:%.*]], <8 x double> [[WIDE_LOAD:%.*]])
-; CHECK-VF16:   [[TMP8:%.*]] = call <16 x double> @llvm.atan2.v16f64(<16 x double> [[TMP4:%.*]], <16 x double> [[WIDE_LOAD:%.*]])
+; CHECK-VF16-COUNT-2: call <8 x double> @amd_vrd8_atan2(<8 x double>
 ; CHECK:        ret void
 ;
 entry:
@@ -1081,7 +1081,7 @@ define void @atan2_f64_intrinsic(ptr nocapture %varray, ptr nocapture readonly %
 ; CHECK-VF2:    [[TMP8:%.*]] = call <2 x double> @amd_vrd2_atan2(<2 x double> [[TMP4:%.*]], <2 x double> [[WIDE_LOAD:%.*]])
 ; CHECK-VF4:    [[TMP8:%.*]] = call <4 x double> @amd_vrd4_atan2(<4 x double> [[TMP4:%.*]], <4 x double> [[WIDE_LOAD:%.*]])
 ; CHECK-VF8:    [[TMP8:%.*]] = call <8 x double> @amd_vrd8_atan2(<8 x double> [[TMP4:%.*]], <8 x double> [[WIDE_LOAD:%.*]])
-; CHECK-VF16:   [[TMP8:%.*]] = call <16 x double> @llvm.atan2.v16f64(<16 x double> [[TMP4:%.*]], <16 x double> [[WIDE_LOAD:%.*]])
+; CHECK-VF16-COUNT-2: call <8 x double> @amd_vrd8_atan2(<8 x double>
 ; CHECK:        ret void
 ;
 entry:
@@ -1165,7 +1165,7 @@ define void @exp_f64(ptr nocapture %varray) {
 ; CHECK-VF2:    [[TMP5:%.*]] = call <2 x double> @amd_vrd2_exp(<2 x double> [[TMP4:%.*]])
 ; CHECK-VF4:    [[TMP5:%.*]] = call <4 x double> @amd_vrd4_exp(<4 x double> [[TMP4:%.*]])
 ; CHECK-VF8:    [[TMP5:%.*]] = call <8 x double> @amd_vrd8_exp(<8 x double> [[TMP4:%.*]])
-; CHECK-VF16:   [[TMP5:%.*]] = call <16 x double> @llvm.exp.v16f64(<16 x double> [[TMP4:%.*]])
+; CHECK-VF16-COUNT-2: call <8 x double> @amd_vrd8_exp(<8 x double>
 ; CHECK:        ret void
 ;
 entry:
@@ -1217,7 +1217,7 @@ define void @exp_f64_intrinsic(ptr nocapture %varray) {
 ; CHECK-VF2:    [[TMP5:%.*]] = call <2 x double> @amd_vrd2_exp(<2 x double> [[TMP4:%.*]])
 ; CHECK-VF4:    [[TMP5:%.*]] = call <4 x double> @amd_vrd4_exp(<4 x double> [[TMP4:%.*]])
 ; CHECK-VF8:    [[TMP5:%.*]] = call <8 x double> @amd_vrd8_exp(<8 x double> [[TMP4:%.*]])
-; CHECK-VF16:   [[TMP5:%.*]] = call <16 x double> @llvm.exp.v16f64(<16 x double> [[TMP4:%.*]])
+; CHECK-VF16-COUNT-2: call <8 x double> @amd_vrd8_exp(<8 x double>
 ; CHECK:        ret void
 ;
 entry:
@@ -1269,7 +1269,7 @@ define void @log_f64(ptr nocapture %varray) {
 ; CHECK-VF2:    [[TMP5:%.*]] = call <2 x double> @amd_vrd2_log(<2 x double> [[TMP4:%.*]])
 ; CHECK-VF4:    [[TMP5:%.*]] = call <4 x double> @amd_vrd4_log(<4 x double> [[TMP4:%.*]])
 ; CHECK-VF8:    [[TMP5:%.*]] = call <8 x double> @amd_vrd8_log(<8 x double> [[TMP4:%.*]])
-; CHECK-VF16:   [[TMP5:%.*]] = call <16 x double> @llvm.log.v16f64(<16 x double> [[TMP4:%.*]])
+; CHECK-VF16-COUNT-2: call <8 x double> @amd_vrd8_log(<8 x double>
 ; CHECK:        ret void
 ;
 entry:
@@ -1321,7 +1321,7 @@ define void @log_f64_intrinsic(ptr nocapture %varray) {
 ; CHECK-VF2:    [[TMP5:%.*]] = call <2 x double> @amd_vrd2_log(<2 x double> [[TMP4:%.*]])
 ; CHECK-VF4:    [[TMP5:%.*]] = call <4 x double> @amd_vrd4_log(<4 x double> [[TMP4:%.*]])
 ; CHECK-VF8:    [[TMP5:%.*]] = call <8 x double> @amd_vrd8_log(<8 x double> [[TMP4:%.*]])
-; CHECK-VF16:   [[TMP5:%.*]] = call <16 x double> @llvm.log.v16f64(<16 x double> [[TMP4:%.*]])
+; CHECK-VF16-COUNT-2: call <8 x double> @amd_vrd8_log(<8 x double>
 ; CHECK:        ret void
 ;
 entry:
@@ -1373,7 +1373,7 @@ define void @log2_f64(ptr nocapture %varray) {
 ; CHECK-VF2:    [[TMP5:%.*]] = call <2 x double> @amd_vrd2_log2(<2 x double> [[TMP4:%.*]])
 ; CHECK-VF4:    [[TMP5:%.*]] = call <4 x double> @amd_vrd4_log2(<4 x double> [[TMP4:%.*]])
 ; CHECK-VF8:    [[TMP5:%.*]] = call <8 x double> @amd_vrd8_log2(<8 x double> [[TMP4:%.*]])
-; CHECK-VF16:   [[TMP5:%.*]] = call <16 x double> @llvm.log2.v16f64(<16 x double> [[TMP4:%.*]])
+; CHECK-VF16-COUNT-2: call <8 x double> @amd_vrd8_log2(<8 x double>
 ; CHECK:        ret void
 ;
 entry:
@@ -1425,7 +1425,7 @@ define void @log2_f64_intrinsic(ptr nocapture %varray) {
 ; CHECK-VF2:    [[TMP5:%.*]] = call <2 x double> @amd_vrd2_log2(<2 x double> [[TMP4:%.*]])
 ; CHECK-VF4:    [[TMP5:%.*]] = call <4 x double> @amd_vrd4_log2(<4 x double> [[TMP4:%.*]])
 ; CHECK-VF8:    [[TMP5:%.*]] = call <8 x double> @amd_vrd8_log2(<8 x double> [[TMP4:%.*]])
-; CHECK-VF16:   [[TMP5:%.*]] = call <16 x double> @llvm.log2.v16f64(<16 x double> [[TMP4:%.*]])
+; CHECK-VF16-COUNT-2: call <8 x double> @amd_vrd8_log2(<8 x double>
 ; CHECK:        ret void
 ;
 entry:
@@ -1475,9 +1475,9 @@ for.end:
 define void @log10_f64(ptr nocapture %varray) {
 ; CHECK-LABEL: @log10_f64(
 ; CHECK-VF2:    [[TMP5:%.*]] = call <2 x double> @amd_vrd2_log10(<2 x double> [[TMP4:%.*]])
-; CHECK-VF4:    [[TMP5:%.*]] = call <4 x double> @llvm.log10.v4f64(<4 x double> [[TMP4:%.*]])
-; CHECK-VF8:    [[TMP5:%.*]] = call <8 x double> @llvm.log10.v8f64(<8 x double> [[TMP4:%.*]])
-; CHECK-VF16:   [[TMP5:%.*]] = call <16 x double> @llvm.log10.v16f64(<16 x double> [[TMP4:%.*]])
+; CHECK-VF4-COUNT-2: call <2 x double> @amd_vrd2_log10(<2 x double>
+; CHECK-VF8-COUNT-4: call <2 x double> @amd_vrd2_log10(<2 x double>
+; CHECK-VF16-COUNT-8: call <2 x double> @amd_vrd2_log10(<2 x double>
 ; CHECK:        ret void
 ;
 entry:
@@ -1527,9 +1527,9 @@ for.end:
 define void @log10_f64_intrinsic(ptr nocapture %varray) {
 ; CHECK-LABEL: @log10_f64_intrinsic(
 ; CHECK-VF2:    [[TMP5:%.*]] = call <2 x double> @amd_vrd2_log10(<2 x double> [[TMP4:%.*]])
-; CHECK-VF4:    [[TMP5:%.*]] = call <4 x double> @llvm.log10.v4f64(<4 x double> [[TMP4:%.*]])
-; CHECK-VF8:    [[TMP5:%.*]] = call <8 x double> @llvm.log10.v8f64(<8 x double> [[TMP4:%.*]])
-; CHECK-VF16:   [[TMP5:%.*]] = call <16 x double> @llvm.log10.v16f64(<16 x double> [[TMP4:%.*]])
+; CHECK-VF4-COUNT-2: call <2 x double> @amd_vrd2_log10(<2 x double>
+; CHECK-VF8-COUNT-4: call <2 x double> @amd_vrd2_log10(<2 x double>
+; CHECK-VF16-COUNT-8: call <2 x double> @amd_vrd2_log10(<2 x double>
 ; CHECK:        ret void
 ;
 entry:
@@ -1581,7 +1581,7 @@ define void @exp2_f64(ptr nocapture %varray) {
 ; CHECK-VF2:    [[TMP5:%.*]] = call <2 x double> @amd_vrd2_exp2(<2 x double> [[TMP4:%.*]])
 ; CHECK-VF4:    [[TMP5:%.*]] = call <4 x double> @amd_vrd4_exp2(<4 x double> [[TMP4:%.*]])
 ; CHECK-VF8:    [[TMP5:%.*]] = call <8 x double> @amd_vrd8_exp2(<8 x double> [[TMP4:%.*]])
-; CHECK-VF16:   [[TMP5:%.*]] = call <16 x double> @llvm.exp2.v16f64(<16 x double> [[TMP4:%.*]])
+; CHECK-VF16-COUNT-2: call <8 x double> @amd_vrd8_exp2(<8 x double>
 ; CHECK:        ret void
 ;
 entry:
@@ -1633,7 +1633,7 @@ define void @exp2_f64_intrinsic(ptr nocapture %varray) {
 ; CHECK-VF2:    [[TMP5:%.*]] = call <2 x double> @amd_vrd2_exp2(<2 x double> [[TMP4:%.*]])
 ; CHECK-VF4:    [[TMP5:%.*]] = call <4 x double> @amd_vrd4_exp2(<4 x double> [[TMP4:%.*]])
 ; CHECK-VF8:    [[TMP5:%.*]] = call <8 x double> @amd_vrd8_exp2(<8 x double> [[TMP4:%.*]])
-; CHECK-VF16:   [[TMP5:%.*]] = call <16 x double> @llvm.exp2.v16f64(<16 x double> [[TMP4:%.*]])
+; CHECK-VF16-COUNT-2: call <8 x double> @amd_vrd8_exp2(<8 x double>
 ; CHECK:        ret void
 ;
 entry:
@@ -1685,7 +1685,7 @@ define void @exp10_f64(ptr nocapture %varray) {
 ; CHECK-VF2:    [[TMP5:%.*]] = call <2 x double> @amd_vrd2_exp10(<2 x double> [[TMP4:%.*]])
 ; CHECK-VF4:    call <4 x double> @amd_vrd4_exp10(<4 x double> [[TMP4:%.*]])
 ; CHECK-VF8:    call <8 x double> @amd_vrd8_exp10(<8 x double> [[TMP4:%.*]])
-; CHECK-VF16:    call <16 x double> @llvm.exp10.v16f64(<16 x double> [[TMP4:%.*]])
+; CHECK-VF16-COUNT-2: call <8 x double> @amd_vrd8_exp10(<8 x double>
 ; CHECK:        ret void
 ;
 entry:
@@ -1737,7 +1737,7 @@ define void @exp10_f64_intrinsic(ptr nocapture %varray) {
 ; CHECK-VF2:    [[TMP5:%.*]] = call <2 x double> @amd_vrd2_exp10(<2 x double> [[TMP4:%.*]])
 ; CHECK-VF4:    [[TMP5:%.*]] = call <4 x double> @amd_vrd4_exp10(<4 x double> [[TMP4:%.*]])
 ; CHECK-VF8:    [[TMP5:%.*]] = call <8 x double> @amd_vrd8_exp10(<8 x double> [[TMP4:%.*]])
-; CHECK-VF16:    [[TMP5:%.*]] = call <16 x double> @llvm.exp10.v16f64(<16 x double> [[TMP4:%.*]])
+; CHECK-VF16-COUNT-2: call <8 x double> @amd_vrd8_exp10(<8 x double>
 ; CHECK:        ret void
 ;
 entry:

@@ -19,6 +19,7 @@
 #include "llvm/Analysis/GlobalsModRef.h"
 #include "llvm/Analysis/OptimizationRemarkEmitter.h"
 #include "llvm/Analysis/TargetLibraryInfo.h"
+#include "llvm/Analysis/TargetTransformInfo.h"
 #include "llvm/Analysis/VectorUtils.h"
 #include "llvm/CodeGen/Passes.h"
 #include "llvm/IR/DerivedTypes.h"
@@ -263,7 +264,78 @@ static bool trySplitVectorSinCos(const TargetLibraryInfo &TLI,
   return true;
 }
 
-static bool runImpl(const TargetLibraryInfo &TLI, Function &F) {
+/// If \p II is a fixed-width vector intrinsic with no vector library mapping at
+/// its width but one at a narrower width that divides it, split it into calls
+/// on slices of the operands and replace each with the vector library function.
+/// Without this, SelectionDAG scalarizes e.g. llvm.exp.v16f64 into 16 calls.
+static bool trySplitWideVectorCall(const TargetLibraryInfo &TLI,
+                                   const TargetTransformInfo &TTI,
+                                   IntrinsicInst *II,
+                                   SmallVectorImpl<Instruction *> &Replaced) {
+  Intrinsic::ID IID = II->getIntrinsicID();
+  auto *VTy = dyn_cast<FixedVectorType>(II->getType());
+  if (!VTy || !Intrinsic::isOverloaded(IID) ||
+      any_of(II->args(), [&](Value *Arg) { return Arg->getType() != VTy; }))
+    return false;
+
+  Module *M = II->getModule();
+  Type *ScalarTy = VTy->getElementType();
+  std::string ScalarName = Intrinsic::getName(IID, ScalarTy, M);
+
+  // Find the widest power-of-two width that divides the call's width, fits in
+  // a vector register and has a mapping. Libraries also map widths that need a
+  // wider ISA than the target has.
+  unsigned NumElts = VTy->getNumElements();
+  uint64_t RegBits =
+      TTI.getRegisterBitWidth(TargetTransformInfo::RGK_FixedWidthVector)
+          .getFixedValue();
+  unsigned VF = 0;
+  for (unsigned Width = 2; Width < NumElts && NumElts % Width == 0 &&
+                           Width * ScalarTy->getScalarSizeInBits() <= RegBits;
+       Width *= 2)
+    if (TLI.isFunctionVectorizable(ScalarName, ElementCount::getFixed(Width)))
+      VF = Width;
+  if (!VF)
+    return false;
+
+  // As in the loop vectorizer, keep the intrinsic if it is no more expensive
+  // than a call.
+  auto *SubTy = FixedVectorType::get(ScalarTy, VF);
+  SmallVector<Type *> SubArgTys(II->arg_size(), SubTy);
+  FastMathFlags FMF = II->getFastMathFlagsOrNone();
+  auto CostKind = TargetTransformInfo::TCK_RecipThroughput;
+  if (TTI.getIntrinsicInstrCost(
+          IntrinsicCostAttributes(IID, SubTy, SubArgTys, FMF), CostKind) <=
+      TTI.getCallInstrCost(nullptr, SubTy, SubArgTys, CostKind))
+    return false;
+
+  LLVM_DEBUG(dbgs() << DEBUG_TYPE << ": Splitting " << *II
+                    << " into calls of width " << VF << ".\n");
+  IRBuilder<> B(II);
+  Function *SubFn = Intrinsic::getOrInsertDeclaration(M, IID, SubTy);
+  SmallVector<OperandBundleDef, 1> OpBundles;
+  II->getOperandBundlesAsDefs(OpBundles);
+  SmallVector<Value *> Parts;
+  for (unsigned Offset = 0; Offset < NumElts; Offset += VF) {
+    SmallVector<int> Mask = createSequentialMask(Offset, VF, 0);
+    SmallVector<Value *> Args;
+    for (Value *Arg : II->args())
+      Args.push_back(B.CreateShuffleVector(Arg, Mask));
+    CallInst *Call = B.CreateCall(SubFn, Args, OpBundles, /*FMFSource=*/FMF);
+    Call->copyMetadata(*II, {LLVMContext::MD_fpmath});
+    Parts.push_back(Call);
+  }
+  II->replaceAllUsesWith(concatenateVectors(B, Parts));
+
+  // Replace each new call with the vector library function.
+  for (Value *Part : Parts)
+    if (replaceWithCallToVeclib(TLI, cast<IntrinsicInst>(Part)))
+      Replaced.push_back(cast<Instruction>(Part));
+  return true;
+}
+
+static bool runImpl(const TargetLibraryInfo &TLI,
+                    const TargetTransformInfo &TTI, Function &F) {
   SmallVector<Instruction *> ReplacedCalls;
   for (auto &I : instructions(F)) {
     auto *II = dyn_cast<IntrinsicInst>(&I);
@@ -282,7 +354,8 @@ static bool runImpl(const TargetLibraryInfo &TLI, Function &F) {
     if (!II->getType()->isVectorTy() && !II->getType()->isVoidTy())
       continue;
 
-    if (replaceWithCallToVeclib(TLI, II))
+    if (replaceWithCallToVeclib(TLI, II) ||
+        trySplitWideVectorCall(TLI, TTI, II, ReplacedCalls))
       ReplacedCalls.push_back(&I);
   }
   // Erase any intrinsic calls that were replaced with vector library calls.
@@ -297,7 +370,8 @@ static bool runImpl(const TargetLibraryInfo &TLI, Function &F) {
 PreservedAnalyses ReplaceWithVeclib::run(Function &F,
                                          FunctionAnalysisManager &AM) {
   const TargetLibraryInfo &TLI = AM.getResult<TargetLibraryAnalysis>(F);
-  auto Changed = runImpl(TLI, F);
+  const TargetTransformInfo &TTI = AM.getResult<TargetIRAnalysis>(F);
+  auto Changed = runImpl(TLI, TTI, F);
   if (Changed) {
     LLVM_DEBUG(dbgs() << "Intrinsic calls replaced with vector libraries: "
                       << NumCallsReplaced << "\n");
@@ -322,12 +396,15 @@ PreservedAnalyses ReplaceWithVeclib::run(Function &F,
 bool ReplaceWithVeclibLegacy::runOnFunction(Function &F) {
   const TargetLibraryInfo &TLI =
       getAnalysis<TargetLibraryInfoWrapperPass>().getTLI(F);
-  return runImpl(TLI, F);
+  const TargetTransformInfo &TTI =
+      getAnalysis<TargetTransformInfoWrapperPass>().getTTI(F);
+  return runImpl(TLI, TTI, F);
 }
 
 void ReplaceWithVeclibLegacy::getAnalysisUsage(AnalysisUsage &AU) const {
   AU.setPreservesCFG();
   AU.addRequired<TargetLibraryInfoWrapperPass>();
+  AU.addRequired<TargetTransformInfoWrapperPass>();
   AU.addPreserved<TargetLibraryInfoWrapperPass>();
   AU.addPreserved<ScalarEvolutionWrapperPass>();
   AU.addPreserved<AAResultsWrapperPass>();
@@ -344,6 +421,7 @@ INITIALIZE_PASS_BEGIN(ReplaceWithVeclibLegacy, DEBUG_TYPE,
                       "Replace intrinsics with calls to vector library", false,
                       false)
 INITIALIZE_PASS_DEPENDENCY(TargetLibraryInfoWrapperPass)
+INITIALIZE_PASS_DEPENDENCY(TargetTransformInfoWrapperPass)
 INITIALIZE_PASS_END(ReplaceWithVeclibLegacy, DEBUG_TYPE,
                     "Replace intrinsics with calls to vector library", false,
                     false)
