@@ -871,7 +871,12 @@ public:
            Pat.substr(P, CheckLocStart - P).find_if(IsEOL) == StringRef::npos &&
            "expected directive or command-line option on the pattern line");
 
-    // Now find its start, and trim off everything before it.
+    // Skip any modifier list, which might contains spaces (e.g.,
+    // "CHECK{ LITERAL, LITERAL }:").
+    if (Pat.take_front(P + 1).ends_with("}:"))
+      P = Pat.rfind('{', P);
+
+    // Find the start, and trim off everything before it.
     P = Pat.rfind_if(isSpace, P);
     if (P != StringRef::npos)
       Pat = Pat.drop_front(P + 1);

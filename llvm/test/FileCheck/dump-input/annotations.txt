@@ -1306,3 +1306,45 @@
 ;  SEARCH-LINE-BOUNDS-V-NEXT:check:15          ^~~
 ; SEARCH-LINE-BOUNDS-VV-NEXT:not:14'1          }     search range end (exclusive)
 ;    SEARCH-LINE-BOUNDS-NEXT:>>>>>>
+
+;--------------------------------------------------
+; Directive modifier list
+;
+; Check that spaces in the modifier list do not break "at:" annotations.
+;--------------------------------------------------
+
+; RUN: echo 'x: foo' >  %t.in
+; RUN: echo 'y: foo' >> %t.in
+
+; RUN: echo 'CHECK-LABEL: x:'                >  %t.chk
+; RUN: echo 'CHECK{LITERAL}: bar'            >> %t.chk
+; RUN: echo 'CHECK-LABEL: y:'                >> %t.chk
+; RUN: echo 'CHECK{ LITERAL, LITERAL }: bar' >> %t.chk
+
+; REDEFINE: %{pre} = LITERAL
+; RUN: not %{run-vv}
+; RUN: not %{run-v}
+; RUN: not %{run}
+
+; Verbose diagnostics are suppressed but not errors.
+; LITERAL:{{.*}}error:{{.*}}
+; LITERAL:{{.*}}error:{{.*}}
+
+;         LITERAL:<<<<<<
+;    LITERAL-NEXT:              1: x: foo 
+;  LITERAL-V-NEXT:label:1'0        ^~
+;  LITERAL-V-NEXT:label:1'1        ^~
+;    LITERAL-NEXT:check:2'0         {       search range start (exclusive)
+;    LITERAL-NEXT:check:2'1                 error: no match found in search range
+;    LITERAL-NEXT:check:2'2                 for: CHECK{LITERAL}: bar
+;    LITERAL-NEXT:check:2'3                 at: [[CHK_FILE]]:2
+;    LITERAL-NEXT:check:2'4           ?     possible intended match
+;    LITERAL-NEXT:              2: y: foo 
+;  LITERAL-V-NEXT:label:3          ^~
+;    LITERAL-NEXT:check:2'5          }      search range end (exclusive)
+;    LITERAL-NEXT:check:4'0         {     } search range (exclusive bounds)
+;    LITERAL-NEXT:check:4'1                 error: no match found in search range
+;    LITERAL-NEXT:check:4'2                 for: CHECK{ LITERAL, LITERAL }: bar
+;    LITERAL-NEXT:check:4'3                 at: [[CHK_FILE]]:4
+;    LITERAL-NEXT:check:4'4           ?     possible intended match
+;    LITERAL-NEXT:>>>>>>
