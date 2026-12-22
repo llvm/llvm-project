@@ -1,0 +1,67 @@
+# REQUIRES: asserts
+# RUN: llc -mtriple=riscv64 -mcpu=sifive-x280 -run-pass=post-mi-sched \
+# RUN:   -enable-post-misched -misched-postra-break-antideps=none \
+# RUN:   -mattr=+fusion-logic-reg-reg,+fusion-logic-imm-reg \
+# RUN:   -verify-machineinstrs -debug-only=machine-scheduler -o /dev/null %s 2>&1 \
+# RUN:   | FileCheck %s
+
+# CHECK-LABEL: original_source:%bb.0
+# CHECK: Macro fuse: {{.*}}AND - OR
+---
+name: original_source
+body: |
+  bb.0:
+    liveins: $x10, $x11, $x12
+    $x13 = AND $x10, $x11
+    $x13 = OR $x13, $x12
+    PseudoRET implicit $x13
+...
+
+# CHECK-LABEL: commuted_source:%bb.0
+# CHECK: Macro fuse: {{.*}}AND - OR
+---
+name: commuted_source
+body: |
+  bb.0:
+    liveins: $x10, $x11, $x12
+    $x13 = AND $x10, $x11
+    $x13 = OR $x12, $x13
+    PseudoRET implicit $x13
+...
+
+# The in-place check would match source 1, while the tie would match source 2.
+# CHECK-LABEL: different_sources:%bb.0
+# CHECK: Macro fuse: {{.*}}AND - OR
+---
+name: different_sources
+body: |
+  bb.0:
+    liveins: $x10, $x11, $x12
+    $x13 = AND $x10, $x11
+    $x12 = OR $x12, $x13
+    PseudoRET implicit $x12
+...
+
+# CHECK-LABEL: commuted_imm_source:%bb.0
+# CHECK: Macro fuse: {{.*}}ANDI - OR
+---
+name: commuted_imm_source
+body: |
+  bb.0:
+    liveins: $x10, $x12
+    $x13 = ANDI $x10, 31
+    $x13 = OR $x12, $x13
+    PseudoRET implicit $x13
+...
+
+# CHECK-LABEL: different_imm_sources:%bb.0
+# CHECK: Macro fuse: {{.*}}ANDI - OR
+---
+name: different_imm_sources
+body: |
+  bb.0:
+    liveins: $x10, $x12
+    $x13 = ANDI $x10, 31
+    $x12 = OR $x12, $x13
+    PseudoRET implicit $x12
+...
