@@ -405,7 +405,7 @@ LIBC_INLINE T round_small_add(T x, [[maybe_unused]] Sign s) {
 
 #ifdef LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
   // Under round-to-nearest-even, |x * 2^-(FRACTION_LEN + 3)| < ulp(x) / 4, so
-  // the rounded result is always x:
+  // the rounded result is always x (flushed to +-0.0 under FTZ):
   bool underflow;
   if constexpr (UnderflowAfterRounding)
     underflow = x_abs < MIN_NORMAL_U;
@@ -415,6 +415,10 @@ LIBC_INLINE T round_small_add(T x, [[maybe_unused]] Sign s) {
     if constexpr (SetErrno)
       set_errno_if_required(ERANGE);
     raise_underflow_except_if_required<T>();
+    if (x_abs < MIN_NORMAL_U) {
+      return Bits(xbits.uintval() | MIN_NORMAL_U).get_val() -
+             Bits::min_normal(xbits.sign()).get_val();
+    }
   } else {
     raise_except_if_required(FE_INEXACT);
   }
@@ -429,17 +433,21 @@ LIBC_INLINE T round_small_add(T x, [[maybe_unused]] Sign s) {
     // so FMA does not raise a spurious FE_UNDERFLOW at |x| == min_normal:
     T scale = s.is_neg() ? -internal::SMALL_SCALE_DOWN<T>
                          : internal::SMALL_SCALE_DOWN<T>;
+    LIBC_DO_NOT_OPTIMIZE(scale);
     res = multiply_add(x, scale, x);
     if constexpr (!SetErrno && (UnderflowAfterRounding ==
                                 TARGET_CPU_UNDERFLOW_AFTER_ROUNDING)) {
       return res;
     }
   } else if (LIBC_LIKELY(x_abs > MIN_NORMAL_U)) {
-    // Normal |x| > min_normal: scale up before adding (-1)^s * x so neither
-    // intermediate nor output is subnormal (avoids subnormal rounding errors
-    // and spurious FE_UNDERFLOW without FMA):
-    T x_scaled =
-        multiply_add(x, internal::SMALL_SCALE_UP<T>, s.is_neg() ? -x : x);
+    // Normal |x| > min_normal: without FMA, x * 2^-(FRACTION_LEN + 3) becomes
+    // subnormal for small normal |x| and can round to ulp(x) / 2, flush in
+    // directed rounding, or raise spurious FE_UNDERFLOW. Scaling up by
+    // 2^(FRACTION_LEN + 3) before adding (-1)^s * x keeps both intermediate
+    // and final results normal while keeping |x| < ulp(x_scaled) / 2:
+    T scale = internal::SMALL_SCALE_UP<T>;
+    LIBC_DO_NOT_OPTIMIZE(scale);
+    T x_scaled = multiply_add(x, scale, s.is_neg() ? -x : x);
     return x_scaled * internal::SMALL_SCALE_DOWN<T>;
   } else {
     // |x| <= min_normal (non-FMA, or after-rounding on before-rounding
