@@ -114,7 +114,7 @@ llvm::SPIRV::getConvergenceToken(const BasicBlock *BB) {
 
 ConvergenceRegion::ConvergenceRegion(DominatorTree &DT, LoopInfo &LI,
                                      Function &F)
-    : DT(DT), LI(LI), Parent(nullptr) {
+    : Parent(nullptr) {
   Entry = &F.getEntryBlock();
   ConvergenceToken = getConvergenceToken(Entry);
   for (auto &B : F) {
@@ -128,8 +128,8 @@ ConvergenceRegion::ConvergenceRegion(
     DominatorTree &DT, LoopInfo &LI,
     std::optional<IntrinsicInst *> ConvergenceToken, BasicBlock *Entry,
     SmallPtrSet<BasicBlock *, 8> &&Blocks, SmallPtrSet<BasicBlock *, 2> &&Exits)
-    : DT(DT), LI(LI), ConvergenceToken(ConvergenceToken), Entry(Entry),
-      Exits(std::move(Exits)), Blocks(std::move(Blocks)) {
+    : ConvergenceToken(ConvergenceToken), Entry(Entry), Exits(std::move(Exits)),
+      Blocks(std::move(Blocks)) {
   for ([[maybe_unused]] auto *BB : this->Exits)
     assert(this->Blocks.count(BB) != 0);
   assert(this->Blocks.count(this->Entry) != 0);

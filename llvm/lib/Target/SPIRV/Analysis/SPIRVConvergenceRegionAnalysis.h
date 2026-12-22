@@ -35,9 +35,6 @@ std::optional<const IntrinsicInst *> getConvergenceToken(const BasicBlock *BB);
 // starting from the entry block, but should reconverge back before the end of
 // the exit blocks.
 class ConvergenceRegion {
-  DominatorTree &DT;
-  LoopInfo &LI;
-
 public:
   // The parent region of this region, if any.
   ConvergenceRegion *Parent = nullptr;
