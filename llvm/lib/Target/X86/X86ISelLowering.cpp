@@ -31732,6 +31732,8 @@ static SDValue LowerShiftByScalarVariable(SDValue Op, SelectionDAG &DAG,
         BitMask = DAG.getVectorShuffle(VT, dl, BitMask, BitMask,
                                        SmallVector<int, 64>(NumElts, 0));
 
+        // Freeze before the bitcast so poison cannot spread between bytes.
+        R = DAG.getFreeze(R);
         SDValue Res =
             getTargetVShiftNode(LogicalOp, dl, ExtVT, DAG.getBitcast(ExtVT, R),
                                 BaseShAmt, BaseShAmtIdx, Subtarget, DAG);
