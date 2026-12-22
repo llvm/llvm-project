@@ -532,15 +532,16 @@ define <2 x float> @vselect_icmp(<2 x i32> %x, <2 x i32> %y, <2 x float> %a, <2 
 ; CHECK-NEXT:     r3:2 = memd(r29+#0)
 ; CHECK-NEXT:    }
 ; CHECK-NEXT:    {
-; CHECK-NEXT:     r1 = p0
+; CHECK-NEXT:     r0 = p0
+; CHECK-NEXT:    }
+; CHECK-NEXT:    {
+; CHECK-NEXT:     p1 = tstbit(r0,#4)
+; CHECK-NEXT:     p0 = tstbit(r0,#0)
+; CHECK-NEXT:    }
+; CHECK-NEXT:    {
 ; CHECK-NEXT:     r0 = mux(p0,r4,r2)
-; CHECK-NEXT:    }
-; CHECK-NEXT:    {
-; CHECK-NEXT:     p0 = tstbit(r1,#4)
-; CHECK-NEXT:    }
-; CHECK-NEXT:    {
-; CHECK-NEXT:     r1 = mux(p0,r5,r3)
 ; CHECK-NEXT:     jumpr r31
+; CHECK-NEXT:     r1 = mux(p1,r5,r3)
 ; CHECK-NEXT:    }
   %c = icmp slt <2 x i32> %x, %y
   %r = select <2 x i1> %c, <2 x float> %a, <2 x float> %b
