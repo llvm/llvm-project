@@ -249,6 +249,12 @@ features cannot lower the translation-unit ABI level;
   `-Xclang -faddress-space-map-mangling=yes` in the device compilation keeps
   the old names.
 
+- Clang now correctly mangles `__real__` and `__imag__` operators in template
+  definitions. Previously these operators were simply dropped from the mangled
+  expressions. This is technically an ABI break, however the specific
+  requirements needed to encounter this change are extremely unlikely to exist
+  in any real world code.
+
 ### AST Dumping Potentially Breaking Changes
 
 - The AST printer (`-ast-print`) now prints a floating-point literal as the
@@ -1201,6 +1207,8 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   file in an operand of a `#if` expression whose value is not used, such as the
   right-hand side of `0 &&`, matching GCC. A file that is never used no longer
   ends up in the dependency output. (#GH120891)
+- Fixed a rejected `#pragma clang fp` leaving the rest of the pragma to be
+  parsed as code when it came from a macro expansion.
 
 #### Bug Fixes to Compiler Builtins
 
@@ -2112,6 +2120,8 @@ The `alpha.cplusplus.UseAfterLifetimeEnd` checker was renamed to `alpha.core.Use
 - Fixed an OpenMP `requires` directive read from a PCH or module losing its effect on
   semantic checks, which caused spurious `reverse_offload` errors.
 - Fixed a crash on `cancel taskgroup` inside a `masked taskloop` directive. (#GH154552)
+- Added parsing and semantic analysis for the OpenMP 6.0 `taskgraph`
+  directive. Code generation is not supported yet.
 - Added the OpenMP 6.1 `#pragma omp flatten` loop transformation and the
   `depth` clause. Flatten combines perfectly nested canonical loops into one
   loop. `depth(k)` selects how many outermost loops to combine (default 2).
