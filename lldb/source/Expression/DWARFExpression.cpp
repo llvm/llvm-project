@@ -26,6 +26,7 @@
 #include "lldb/Utility/DataEncoder.h"
 #include "lldb/Utility/LLDBLog.h"
 #include "lldb/Utility/Log.h"
+#include "lldb/Utility/ProcessAddress.h"
 #include "lldb/Utility/RegisterValue.h"
 #include "lldb/Utility/Scalar.h"
 #include "lldb/Utility/StreamString.h"
@@ -984,6 +985,19 @@ static Scalar DerefSizeExtractDataHelper(uint8_t *addr_bytes,
   return addr_data.GetAddress(&addr_data_offset);
 }
 
+static llvm::Error ValidateDerefSize(const char *op_name, LocationAtom opcode,
+                                     unsigned size, size_t size_addr_bytes) {
+  if (size == 0 || size > 8)
+    return llvm::createStringError("Invalid address size for %s: %u", op_name,
+                                   size);
+
+  if ((opcode == DW_OP_deref_size || opcode == DW_OP_xderef_size) &&
+      size > size_addr_bytes)
+    return llvm::createStringError("%s size (%u) exceeds address size (%zu)",
+                                   op_name, size, size_addr_bytes);
+  return llvm::Error::success();
+}
+
 static llvm::Error Evaluate_DW_OP_deref(EvalContext &eval_ctx,
                                         LocationAtom opcode, unsigned size,
                                         size_t size_addr_bytes) {
@@ -991,14 +1005,9 @@ static llvm::Error Evaluate_DW_OP_deref(EvalContext &eval_ctx,
   if (eval_ctx.stack.empty())
     return llvm::createStringError("expression stack empty for %s", op_name);
 
-  if (size == 0 || size > 8)
-    return llvm::createStringError("Invalid address size for %s: %u", op_name,
-                                   size);
-
-  if (opcode == DW_OP_deref_size && size > size_addr_bytes)
-    return llvm::createStringError(
-        "DW_OP_deref_size size (%u) exceeds address size (%zu)", size,
-        size_addr_bytes);
+  if (llvm::Error err =
+          ValidateDerefSize(op_name, opcode, size, size_addr_bytes))
+    return err;
 
   // Deref a register or implicit location and truncate the value to `size`
   // bytes. See the corresponding comment in DW_OP_deref for more details on
@@ -1129,6 +1138,61 @@ static llvm::Error Evaluate_DW_OP_deref(EvalContext &eval_ctx,
   // `size` bytes is unnecessary here because the branches above already limit
   // the value to `size` bytes; it is only done for consistency with the
   // Register/Implicit path above.
+  eval_ctx.stack.back().GetScalar().TruncOrExtendTo(size * 8, /*sign=*/false);
+  eval_ctx.stack.back().GetScalar().TruncOrExtendTo(size_addr_bytes * 8,
+                                                    /*sign=*/false);
+  return llvm::Error::success();
+}
+
+static llvm::Error Evaluate_DW_OP_xderef(EvalContext &eval_ctx,
+                                         LocationAtom opcode, unsigned size,
+                                         size_t size_addr_bytes) {
+  assert(eval_ctx.stack.size() >= 2 && "OperationArity checked by Evaluate");
+  const char *op_name = DW_OP_value_to_name(opcode);
+  if (llvm::Error err =
+          ValidateDerefSize(op_name, opcode, size, size_addr_bytes))
+    return err;
+
+  if (!eval_ctx.exe_ctx)
+    return llvm::createStringError("no execution context for %s", op_name);
+  if (!eval_ctx.process)
+    return llvm::createStringError("no process for %s", op_name);
+
+  const Value &addr_val = eval_ctx.stack.back();
+  const Value &space_val = eval_ctx.stack[eval_ctx.stack.size() - 2];
+  if (addr_val.GetValueType() == Value::ValueType::Invalid ||
+      space_val.GetValueType() == Value::ValueType::Invalid)
+    return llvm::createStringError("invalid value for %s", op_name);
+
+  lldb::addr_t pointer_addr =
+      addr_val.GetScalar().ULongLong(LLDB_INVALID_ADDRESS);
+  lldb::addr_space_t addr_space =
+      space_val.GetScalar().ULongLong(LLDB_INVALID_ADDRESS_SPACE_ID);
+
+  llvm::Expected<ProcessAddress> load_addr =
+      eval_ctx.process->PointerToLoadAddress(pointer_addr, addr_space);
+  if (!load_addr)
+    return llvm::createStringError(
+        "failed to resolve address 0x%" PRIx64 " in address space %" PRIu64
+        " for %s: %s",
+        pointer_addr, addr_space, op_name,
+        llvm::toString(load_addr.takeError()).c_str());
+
+  uint8_t addr_bytes[sizeof(lldb::addr_t)];
+  Status error;
+  if (eval_ctx.process->ReadMemory(*load_addr, &addr_bytes, size, error) !=
+      size)
+    return llvm::createStringError(
+        "failed to dereference pointer from 0x%" PRIx64
+        " in address space %" PRIu64 " for %s: %s",
+        pointer_addr, addr_space, op_name, error.AsCString());
+
+  eval_ctx.loc_desc_kind = Memory;
+  eval_ctx.stack.pop_back();
+  eval_ctx.stack.back().SetValueType(Value::ValueType::LoadAddress);
+  eval_ctx.stack.back().GetScalar() = DerefSizeExtractDataHelper(
+      addr_bytes, sizeof(addr_bytes), eval_ctx.process->GetByteOrder(), size);
+  eval_ctx.stack.back().ClearContext();
   eval_ctx.stack.back().GetScalar().TruncOrExtendTo(size * 8, /*sign=*/false);
   eval_ctx.stack.back().GetScalar().TruncOrExtendTo(size_addr_bytes * 8,
                                                     /*sign=*/false);
@@ -1662,6 +1726,19 @@ llvm::Expected<Value> DWARFExpression::Evaluate(
       size_t size = op->getRawOperand(0);
       if (llvm::Error err =
               Evaluate_DW_OP_deref(eval_ctx, opcode, size, address_size))
+        return err;
+    } break;
+
+    case DW_OP_xderef: {
+      size_t size = address_size;
+      if (llvm::Error err = Evaluate_DW_OP_xderef(eval_ctx, opcode, size, size))
+        return err;
+    } break;
+
+    case DW_OP_xderef_size: {
+      size_t size = op->getRawOperand(0);
+      if (llvm::Error err =
+              Evaluate_DW_OP_xderef(eval_ctx, opcode, size, address_size))
         return err;
     } break;
 
@@ -2386,8 +2463,6 @@ llvm::Expected<Value> DWARFExpression::Evaluate(
     }
 
     // These opcodes are decoded but not evaluated here.
-    case DW_OP_xderef:
-    case DW_OP_xderef_size:
     case DW_OP_call2:
     case DW_OP_call4:
     case DW_OP_call_ref:

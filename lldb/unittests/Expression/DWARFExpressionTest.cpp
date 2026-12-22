@@ -149,12 +149,17 @@ struct MockProcess : Process {
   using addr_t = lldb::addr_t;
 
   MockMemory m_memory;
+  lldb::addr_space_t m_last_read_space = LLDB_DEFAULT_ADDRESS_SPACE_ID;
 
   MockProcess(lldb::TargetSP target_sp, lldb::ListenerSP listener_sp,
               MockMemory memory)
       : Process(target_sp, listener_sp), m_memory(std::move(memory)) {}
+  void SetAddressSpaces(std::vector<AddressSpaceInfo> spaces) {
+    m_address_spaces = std::move(spaces);
+  }
   size_t DoReadMemory(const ProcessAddress &process_addr, void *buf,
                       size_t size, Status &error) override {
+    m_last_read_space = process_addr.GetAddressSpace();
     addr_t vm_addr = process_addr.GetValue();
     auto expected_memory = m_memory.ReadMemory(vm_addr, size);
     if (!expected_memory) {
@@ -1664,20 +1669,25 @@ TEST(DWARFExpression, DW_OP_deref_size_too_large) {
                        llvm::Failed());
 }
 
-// Status-locking tests for opcodes that today return a clean error. These
-// catch any change in implemented/unimplemented status.
-
-TEST(DWARFExpression, DW_OP_xderef_unimplemented) {
+TEST(DWARFExpression, DW_OP_xderef_errors) {
+  EXPECT_THAT_EXPECTED(
+      Evaluate({DW_OP_lit0, DW_OP_xderef}),
+      llvm::FailedWithMessage(
+          "DW_OP_xderef needs at least 2 stack entries (stack has 1 entries)"));
+  EXPECT_THAT_EXPECTED(
+      Evaluate({DW_OP_lit0, DW_OP_lit0, DW_OP_xderef_size, 0x00}),
+      llvm::FailedWithMessage("Invalid address size for DW_OP_xderef_size: 0"));
+  EXPECT_THAT_EXPECTED(
+      Evaluate({DW_OP_lit0, DW_OP_lit0, DW_OP_xderef_size, 0x08}),
+      llvm::FailedWithMessage(
+          "DW_OP_xderef_size size (8) exceeds address size (4)"));
   EXPECT_THAT_EXPECTED(
       Evaluate({DW_OP_lit0, DW_OP_lit0, DW_OP_xderef}),
-      llvm::FailedWithMessage("unimplemented opcode DW_OP_xderef"));
+      llvm::FailedWithMessage("no execution context for DW_OP_xderef"));
 }
 
-TEST(DWARFExpression, DW_OP_xderef_size_unimplemented) {
-  EXPECT_THAT_EXPECTED(
-      Evaluate({DW_OP_lit0, DW_OP_lit0, DW_OP_xderef_size, 4}),
-      llvm::FailedWithMessage("unimplemented opcode DW_OP_xderef_size"));
-}
+// Status-locking tests for opcodes that today return a clean error. These
+// catch any change in implemented/unimplemented status.
 
 TEST(DWARFExpression, DW_OP_call2_unimplemented) {
   EXPECT_THAT_EXPECTED(
@@ -1812,6 +1822,59 @@ TEST(DWARFExpression, DW_OP_LLVM_piece_end_multiple) {
       llvm::FailedWithMessage(
           "DW_OP_LLVM_piece_end is only supported at the end of an "
           "expression"));
+}
+
+TEST_F(DWARFExpressionMockProcessTest, DW_OP_xderef_address_spaces) {
+  MockMemory::Map mem = {
+      {{0x20, 4}, {0x01, 0x02, 0x03, 0x04}},
+      // Address space 5 has base 0x200000 and pointer_unit 4: pointer 0x04 ->
+      // 0x200010.
+      {{0x200010, 4}, {0x78, 0x56, 0x34, 0x12}},
+      {{0x200010, 1}, {0xab}},
+      {{0x200010, 2}, {0xcd, 0xef}},
+      // Address space 7 has no flat aperture: pointer 0x08 stays 0x08 in AS 7.
+      {{0x08, 4}, {0xde, 0xad, 0xbe, 0xef}},
+  };
+  TestContext ctx;
+  ASSERT_TRUE(CreateTestContext(&ctx, "i386-pc-linux", {}, std::move(mem)));
+  auto *mock_process = static_cast<MockProcess *>(ctx.process_sp.get());
+  mock_process->SetAddressSpaces({
+      {"aperture", 5, /*is_thread_specific=*/false,
+       FlatAperture{/*base=*/0x200000ULL, /*size=*/0x400ULL,
+                    /*pointer_unit=*/4ULL}},
+      {"direct", 7, /*is_thread_specific=*/false, std::nullopt},
+  });
+  ExecutionContext exe_ctx(ctx.process_sp);
+
+  // Stack order: [address_space, address].
+  EXPECT_THAT_EXPECTED(Evaluate({DW_OP_lit0, DW_OP_const1u, 0x20, DW_OP_xderef},
+                                {}, {}, &exe_ctx),
+                       ExpectLoadAddress(0x04030201));
+  EXPECT_EQ(mock_process->m_last_read_space, 0U);
+
+  EXPECT_THAT_EXPECTED(
+      Evaluate({DW_OP_lit5, DW_OP_lit4, DW_OP_xderef}, {}, {}, &exe_ctx),
+      ExpectLoadAddress(0x12345678));
+  EXPECT_EQ(mock_process->m_last_read_space, 0U);
+
+  // DW_OP_xderef_size zero-extends sub-address reads to the address size.
+  EXPECT_THAT_EXPECTED(Evaluate({DW_OP_lit5, DW_OP_lit4, DW_OP_xderef_size, 1},
+                                {}, {}, &exe_ctx),
+                       ExpectLoadAddress(0x000000ab));
+  EXPECT_THAT_EXPECTED(Evaluate({DW_OP_lit5, DW_OP_lit4, DW_OP_xderef_size, 2},
+                                {}, {}, &exe_ctx),
+                       ExpectLoadAddress(0x0000efcd));
+
+  // Non-default space without a flat aperture passes the space ID through.
+  EXPECT_THAT_EXPECTED(
+      Evaluate({DW_OP_lit7, DW_OP_lit8, DW_OP_xderef}, {}, {}, &exe_ctx),
+      ExpectLoadAddress(0xefbeadde));
+  EXPECT_EQ(mock_process->m_last_read_space, 7U);
+
+  // Unknown address space fails.
+  EXPECT_THAT_EXPECTED(
+      Evaluate({DW_OP_lit9, DW_OP_lit0, DW_OP_xderef}, {}, {}, &exe_ctx),
+      llvm::Failed());
 }
 
 TEST_F(DWARFExpressionMockProcessTest, DW_OP_deref_size_zero) {
