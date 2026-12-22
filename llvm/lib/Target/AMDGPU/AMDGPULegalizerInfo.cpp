@@ -2083,9 +2083,10 @@ AMDGPULegalizerInfo::AMDGPULegalizerInfo(const GCNSubtarget &ST_,
 
                      const unsigned TargetEltSize =
                          DstEltSize % 64 == 0 ? 64 : 32;
-                     return std::pair(VecTypeIdx,
-                                      LLT::fixed_vector(VecSize / TargetEltSize,
-                                                        TargetEltSize));
+                     return std::pair(
+                         VecTypeIdx,
+                         LLT::fixed_vector(VecSize / TargetEltSize,
+                                           LLT::integer(TargetEltSize)));
                    })
         .clampScalar(EltTypeIdx, S32, S64)
         .clampScalar(VecTypeIdx, S32, S64)
