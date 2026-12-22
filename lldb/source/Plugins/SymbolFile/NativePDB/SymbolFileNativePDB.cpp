@@ -2386,6 +2386,8 @@ void SymbolFileNativePDB::CacheInlineSiteNames() {
   LazyRandomTypeCollection &ids = m_index->ipi().typeCollection();
   for (uint16_t modi = 0; modi < GetNumCompileUnits(); ++modi) {
     CompilandIndexItem &cci = m_index->compilands().GetOrCreateCompiland(modi);
+    if (cci.m_inline_map.empty())
+      continue;
     const CVSymbolArray &syms = cci.m_debug_stream.getSymbolArray();
     for (auto iter = syms.begin(); iter != syms.end(); ++iter) {
       if (iter->kind() != S_INLINESITE)
@@ -2396,6 +2398,8 @@ void SymbolFileNativePDB::CacheInlineSiteNames() {
         llvm::consumeError(std::move(error));
         continue;
       }
+      if (!cci.m_inline_map.count(inline_site.Inlinee))
+        continue;
       std::optional<CVType> inlinee = ids.tryGetType(inline_site.Inlinee);
       if (!inlinee)
         continue;
@@ -2421,7 +2425,6 @@ void SymbolFileNativePDB::CacheInlineSiteNames() {
           llvm::consumeError(std::move(error));
           continue;
         }
-        // The class type is a TPI index, the lookup can fail.
         LazyRandomTypeCollection &types = m_index->tpi().typeCollection();
         std::optional<CVType> class_type = types.tryGetType(mfr.getClassType());
         if (!class_type || !IsTagRecord(*class_type))
