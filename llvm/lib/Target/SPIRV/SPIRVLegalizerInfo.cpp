@@ -15,6 +15,8 @@
 #include "SPIRVGlobalRegistry.h"
 #include "SPIRVSubtarget.h"
 #include "SPIRVUtils.h"
+#include "llvm/ADT/FloatingPointMode.h"
+#include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/CodeGen/GlobalISel/GenericMachineInstrs.h"
 #include "llvm/CodeGen/GlobalISel/LegalizerHelper.h"
 #include "llvm/CodeGen/GlobalISel/MachineIRBuilder.h"
@@ -260,10 +262,14 @@ SPIRVLegalizerInfo::SPIRVLegalizerInfo(const SPIRVSubtarget &ST) {
                            0, ElementCount::getFixed(MaxVectorSize)))
       .custom();
 
+  // OpenCL.std fma only accepts 2, 3, 4, 8 or 16 components.
+  bool IsLongVecFma =
+      IsLongVecs && (!ST.canUseExtInstSet(SPIRV::InstructionSet::OpenCL_std) ||
+                     ST.canUseExtension(SPIRV::Extension::SPV_KHR_fma));
   getActionDefinitionsBuilder({G_FMA, G_STRICT_FMA})
       .legalFor(allScalars)
       .legalFor(allowedVectorTypes)
-      .legalIf(typeOfLongVectors(0, IsLongVecs))
+      .legalIf(typeOfLongVectors(0, IsLongVecFma))
       .moreElementsToNextPow2(0)
       .fewerElementsIf(vectorElementCountIsGreaterThan(0, MaxVectorSize),
                        LegalizeMutations::changeElementCountTo(
@@ -666,6 +672,8 @@ SPIRVLegalizerInfo::SPIRVLegalizerInfo(const SPIRVSubtarget &ST) {
 
   getActionDefinitionsBuilder(G_IS_FPCLASS).lower();
 
+  getActionDefinitionsBuilder(G_GET_ROUNDING).customFor({s32});
+
   getActionDefinitionsBuilder({G_INTRINSIC, G_INTRINSIC_CONVERGENT,
                                G_INTRINSIC_CONVERGENT_W_SIDE_EFFECTS})
       .alwaysLegal();
@@ -715,6 +723,66 @@ static bool legalizeBoolThreewayCompare(LegalizerHelper &Helper,
   Helper.widenScalarSrc(MI, DstTy, 1, ExtOpc);
   Helper.widenScalarSrc(MI, DstTy, 2, ExtOpc);
   Helper.Observer.changedInstr(MI);
+  return true;
+}
+
+// Only 32-bit float modes count.
+static RoundingMode getEntryPointRoundingMode(const Function &EP) {
+  const NamedMDNode *Node =
+      EP.getParent()->getNamedMetadata("spirv.ExecutionMode");
+  if (!Node)
+    return RoundingMode::NearestTiesToEven;
+  for (const MDNode *MDN : Node->operands()) {
+    if (MDN->getNumOperands() != 3 ||
+        mdconst::dyn_extract_or_null<Function>(MDN->getOperand(0)) != &EP)
+      continue;
+    auto *EM = mdconst::dyn_extract_or_null<ConstantInt>(MDN->getOperand(1));
+    auto *Width = mdconst::dyn_extract_or_null<ConstantInt>(MDN->getOperand(2));
+    if (!EM || !Width || Width->getZExtValue() != 32)
+      continue;
+    switch (EM->getZExtValue()) {
+    case SPIRV::ExecutionMode::RoundingModeRTZ:
+      return RoundingMode::TowardZero;
+    case SPIRV::ExecutionMode::RoundingModeRTPINTEL:
+      return RoundingMode::TowardPositive;
+    case SPIRV::ExecutionMode::RoundingModeRTNINTEL:
+      return RoundingMode::TowardNegative;
+    }
+  }
+  return RoundingMode::NearestTiesToEven;
+}
+
+// -1 (indeterminable) if reaching entry points disagree or its address is
+// taken.
+static RoundingMode getRoundingMode(const Function &F) {
+  std::optional<RoundingMode> Mode;
+  SmallPtrSet<const Function *, 8> Visited = {&F};
+  SmallVector<const Function *, 8> Worklist = {&F};
+  while (!Worklist.empty()) {
+    const Function *G = Worklist.pop_back_val();
+    if (isEntryPoint(*G)) {
+      RoundingMode RM = getEntryPointRoundingMode(*G);
+      if (Mode && *Mode != RM)
+        return RoundingMode::Invalid;
+      Mode = RM;
+      continue;
+    }
+    for (const Use &U : G->uses()) {
+      const auto *CB = dyn_cast<CallBase>(U.getUser());
+      if (!CB || !CB->isCallee(&U))
+        return RoundingMode::Invalid;
+      if (Visited.insert(CB->getFunction()).second)
+        Worklist.push_back(CB->getFunction());
+    }
+  }
+  return Mode.value_or(RoundingMode::NearestTiesToEven);
+}
+
+static bool legalizeGetRounding(LegalizerHelper &Helper, MachineInstr &MI) {
+  RoundingMode RM = getRoundingMode(MI.getMF()->getFunction());
+  Helper.MIRBuilder.buildConstant(MI.getOperand(0).getReg(),
+                                  static_cast<int64_t>(RM));
+  MI.eraseFromParent();
   return true;
 }
 
@@ -854,6 +922,8 @@ bool SPIRVLegalizerInfo::legalizeCustom(
   case TargetOpcode::G_SCMP:
   case TargetOpcode::G_UCMP:
     return legalizeBoolThreewayCompare(Helper, MI);
+  case TargetOpcode::G_GET_ROUNDING:
+    return legalizeGetRounding(Helper, MI);
   case TargetOpcode::G_ICMP: {
     auto &Op0 = MI.getOperand(2);
     auto &Op1 = MI.getOperand(3);
