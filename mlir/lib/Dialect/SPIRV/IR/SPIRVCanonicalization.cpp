@@ -1264,6 +1264,10 @@ struct ConvertSelectionOpToSelect final : OpRewritePattern<spirv::SelectionOp> {
       return failure();
     }
 
+    // The results are not replaced, so they must be unused.
+    if (!op->use_empty())
+      return failure();
+
     // Check that region consists of 4 blocks:
     // header block, `true` block, `false` block and merge block.
     if (llvm::range_size(body) != 4) {

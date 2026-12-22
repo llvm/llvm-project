@@ -2592,3 +2592,58 @@ func.func @cannot_canonicalize_selection_op_5(%cond: i1, %ptr: !spirv.untyped_pt
   }
   spirv.Return
 }
+
+// -----
+
+// CHECK-LABEL: cannot_canonicalize_selection_op_6
+
+// The value yielded by the selection is used.
+func.func @cannot_canonicalize_selection_op_6(%cond: i1, %ptr: !spirv.ptr<i32, Function>, %a: i32, %b: i32) -> i32 {
+  // CHECK: %[[RES:.*]] = spirv.mlir.selection -> i32 {
+  %0 = spirv.mlir.selection -> i32 {
+    // CHECK: spirv.BranchConditional
+    spirv.BranchConditional %cond, ^then, ^else
+
+  ^then:
+    // CHECK: spirv.Store
+    spirv.Store "Function" %ptr, %a : i32
+    spirv.Branch ^merge(%a : i32)
+
+  ^else:
+    spirv.Store "Function" %ptr, %b : i32
+    spirv.Branch ^merge(%b : i32)
+
+  ^merge(%m: i32):
+    // CHECK: spirv.mlir.merge
+    spirv.mlir.merge %m : i32
+  }
+  // CHECK: return %[[RES]]
+  return %0 : i32
+}
+
+// -----
+
+// CHECK-LABEL: canonicalize_selection_op_unused_result
+// CHECK-SAME: (%[[COND:.*]]: i1, %[[PTR:.*]]: !spirv.ptr<i32, Function>, %[[A:.*]]: i32, %[[B:.*]]: i32)
+
+// The value yielded by the selection is unused.
+func.func @canonicalize_selection_op_unused_result(%cond: i1, %ptr: !spirv.ptr<i32, Function>, %a: i32, %b: i32) -> () {
+  // CHECK-NEXT: %[[SRC_VALUE:.*]] = spirv.Select %[[COND]], %[[A]], %[[B]] : i1, i32
+  // CHECK-NEXT: spirv.Store "Function" %[[PTR]], %[[SRC_VALUE]] : i32
+  // CHECK-NEXT: spirv.Return
+  %0 = spirv.mlir.selection -> i32 {
+    spirv.BranchConditional %cond, ^then, ^else
+
+  ^then:
+    spirv.Store "Function" %ptr, %a : i32
+    spirv.Branch ^merge(%a : i32)
+
+  ^else:
+    spirv.Store "Function" %ptr, %b : i32
+    spirv.Branch ^merge(%b : i32)
+
+  ^merge(%m: i32):
+    spirv.mlir.merge %m : i32
+  }
+  spirv.Return
+}
