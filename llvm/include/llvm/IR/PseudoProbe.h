@@ -30,7 +30,7 @@ enum class PseudoProbeReservedId { Invalid = 0, Last = Invalid };
 enum class PseudoProbeType { Block = 0, IndirectCall, DirectCall };
 
 enum class PseudoProbeAttributes {
-  Reserved = 0x1,
+  HasAddress = 0x1,       // for sentinel probes with an address, not a GUID
   Sentinel = 0x2,         // A place holder for split function entry address.
   HasDiscriminator = 0x4, // for probes with a discriminator
 };
@@ -128,6 +128,10 @@ struct PseudoProbe {
 
 static inline bool isSentinelProbe(uint32_t Flags) {
   return Flags & (uint32_t)PseudoProbeAttributes::Sentinel;
+}
+
+static inline bool hasAddress(uint32_t Flags) {
+  return Flags & (uint32_t)PseudoProbeAttributes::HasAddress;
 }
 
 static inline bool hasDiscriminator(uint32_t Flags) {
