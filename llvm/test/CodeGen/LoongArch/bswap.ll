@@ -814,16 +814,8 @@ define i64 @masked64_zext(i32 %w) {
 ;
 ; LA64-LABEL: masked64_zext:
 ; LA64:       # %bb.0:
-; LA64-NEXT:    srli.d $a1, $a0, 8
-; LA64-NEXT:    lu12i.w $a2, 4080
-; LA64-NEXT:    ori $a2, $a2, 255
-; LA64-NEXT:    and $a1, $a1, $a2
-; LA64-NEXT:    slli.d $a0, $a0, 8
-; LA64-NEXT:    lu12i.w $a2, -4081
-; LA64-NEXT:    ori $a2, $a2, 3840
-; LA64-NEXT:    lu32i.d $a2, 0
-; LA64-NEXT:    and $a0, $a0, $a2
-; LA64-NEXT:    or $a0, $a1, $a0
+; LA64-NEXT:    bstrpick.d $a0, $a0, 31, 0
+; LA64-NEXT:    revb.4h $a0, $a0
 ; LA64-NEXT:    ret
   %y = zext i32 %w to i64
   %a = lshr i64 %y, 8
@@ -919,15 +911,7 @@ define i64 @masked64_zext_mask_before_shift(ptr %p) {
 ; LA64-LABEL: masked64_zext_mask_before_shift:
 ; LA64:       # %bb.0:
 ; LA64-NEXT:    ld.wu $a0, $a0, 0
-; LA64-NEXT:    lu12i.w $a1, -4081
-; LA64-NEXT:    ori $a1, $a1, 3840
-; LA64-NEXT:    and $a1, $a0, $a1
-; LA64-NEXT:    srli.d $a1, $a1, 8
-; LA64-NEXT:    lu12i.w $a2, 4080
-; LA64-NEXT:    ori $a2, $a2, 255
-; LA64-NEXT:    and $a0, $a0, $a2
-; LA64-NEXT:    slli.d $a0, $a0, 8
-; LA64-NEXT:    or $a0, $a1, $a0
+; LA64-NEXT:    revb.4h $a0, $a0
 ; LA64-NEXT:    ret
   %w = load i32, ptr %p
   %y = zext i32 %w to i64

@@ -7998,19 +7998,30 @@ static SDValue performORCombine(SDNode *N, SelectionDAG &DAG,
   if (ValBits != 32 && ValBits != 64)
     return SDValue();
 
-  // Match revb.4h after legalization; masks may precede or follow shifts.
+  // Match revb.4h with masks before or after the shifts.
   if (Subtarget.is64Bit() && ValTy == MVT::i64) {
     using namespace SDPatternMatch;
-    SDValue X;
-    auto Lo = m_SpecificInt(0x00ff00ff00ff00ff);
-    auto Hi = m_SpecificInt(0xff00ff00ff00ff00);
+    SDValue X, R, L;
+    uint64_t RM, LM;
     auto Shift = m_SpecificInt(8);
-    auto Right = m_AnyOf(m_And(m_Srl(m_Value(X), Shift), Lo),
-                         m_Srl(m_And(m_Value(X), Hi), Shift));
-    auto Left = m_AnyOf(m_And(m_Shl(m_Deferred(X), Shift), Hi),
-                        m_Shl(m_And(m_Deferred(X), Lo), Shift));
-    if (sd_match(N, m_Or(Right, Left)))
-      return DAG.getNode(LoongArchISD::REVB_4H, DL, ValTy, X);
+    auto Right = m_AnyOf(m_And(m_Srl(m_Value(X), Shift), m_ConstInt(RM)),
+                         m_Srl(m_And(m_Value(X), m_ConstInt(RM)), Shift));
+    auto Left = m_AnyOf(m_And(m_Shl(m_Deferred(X), Shift), m_ConstInt(LM)),
+                        m_Shl(m_And(m_Deferred(X), m_ConstInt(LM)), Shift));
+    if (sd_match(N, m_Or(m_Value(R, Right), m_Value(L, Left)))) {
+      // Express both masks in input bits, ignoring bytes shifted out.
+      RM = R.getOpcode() == ISD::AND ? RM << 8 : RM & ~0xffULL;
+      LM = L.getOpcode() == ISD::AND ? LM >> 8 : LM & ~(0xffULL << 56);
+      constexpr uint64_t Lo = 0x00ff00ff00ff00ff;
+      uint64_t Diff = (RM ^ ~Lo) | (LM ^ Lo);
+      if (!Diff || DAG.MaskedValueIsZero(X, APInt(64, Diff)))
+        return DAG.getNode(LoongArchISD::REVB_4H, DL, ValTy, X);
+
+      // Restore a zero extension removed by demanded bits simplification.
+      if (RM == 0xff00ff00 && LM == 0x00ff00ff)
+        return DAG.getNode(LoongArchISD::REVB_4H, DL, ValTy,
+                           DAG.getZeroExtendInReg(X, DL, MVT::i32));
+    }
   }
 
   // Match on the AND form of the operands, but build results from the
