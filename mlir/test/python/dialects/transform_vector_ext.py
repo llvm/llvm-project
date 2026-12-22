@@ -43,8 +43,8 @@ def non_configurable_patterns():
     vector.ApplyTransferPermutationPatternsOp()
     # CHECK: transform.apply_patterns.vector.lower_broadcast
     vector.ApplyLowerBroadcastPatternsOp()
-    # CHECK: transform.apply_patterns.vector.lower_masks
-    vector.ApplyLowerMasksPatternsOp()
+    # CHECK: transform.apply_patterns.vector.lower_create_mask
+    vector.ApplyLowerCreateMaskPatternsOp()
     # CHECK: transform.apply_patterns.vector.lower_masked_transfers
     vector.ApplyLowerMaskedTransfersPatternsOp()
     # CHECK: transform.apply_patterns.vector.materialize_masks

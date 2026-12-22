@@ -23,6 +23,7 @@
 #include "lldb/lldb-private-types.h"
 #include "lldb/lldb-types.h"
 
+#include "llvm/ADT/ArrayRef.h"
 #include "llvm/Support/Error.h"
 
 #include <cstddef>
@@ -528,6 +529,12 @@ public:
   static bool GetBestRegisterKindAndNumber(const RegisterInfo *reg_info,
                                            lldb::RegisterKind &reg_kind,
                                            uint32_t &reg_num);
+
+  /// Returns the register of `reg_infos` whose number of kind `reg_kind` is
+  /// `reg_num`.
+  static std::optional<RegisterInfo>
+  FindRegisterInfo(llvm::ArrayRef<RegisterInfo> reg_infos,
+                   lldb::RegisterKind reg_kind, uint32_t reg_num);
 
   static uint32_t GetInternalRegisterNumber(RegisterContext *reg_ctx,
                                             const RegisterInfo &reg_info);

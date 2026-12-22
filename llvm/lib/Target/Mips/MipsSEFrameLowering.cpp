@@ -62,14 +62,22 @@ static std::pair<unsigned, unsigned> getMFHiLoOpc(unsigned Src) {
 
 /// Return the number of instructions that save (or restore) the callee-saved
 /// registers in \p CSI. On MIPS I an AFGR64 register has no sdc1/ldc1 and is
-/// saved and restored with two swc1/lwc1.
-static unsigned getNumCSRInstrs(const MipsSubtarget &STI,
+/// saved and restored with two swc1/lwc1. An interrupt handler saves and
+/// restores HI and LO through $k0, which takes one more instruction for each
+/// of them (mfhi/mflo or mthi/mtlo).
+static unsigned getNumCSRInstrs(const MachineFunction &MF,
                                 ArrayRef<CalleeSavedInfo> CSI) {
+  const MipsSubtarget &STI = MF.getSubtarget<MipsSubtarget>();
+  bool IsISR = MF.getFunction().hasFnAttribute("interrupt");
   unsigned N = CSI.size();
-  if (!STI.hasMips2())
-    N += llvm::count_if(CSI, [](const CalleeSavedInfo &I) {
-      return Mips::AFGR64RegClass.contains(I.getReg());
-    });
+  for (const CalleeSavedInfo &I : CSI) {
+    MCRegister Reg = I.getReg();
+    if (!STI.hasMips2() && Mips::AFGR64RegClass.contains(Reg))
+      ++N;
+    else if (IsISR && (Mips::HI32DSPRegClass.contains(Reg) ||
+                       Mips::LO32DSPRegClass.contains(Reg)))
+      ++N;
+  }
   return N;
 }
 
@@ -430,14 +438,16 @@ void MipsSEFrameLowering::emitPrologue(MachineFunction &MF,
   TII.adjustStackPtr(SP, -StackSize, MBB, MBBI);
   CFIBuilder.buildDefCFAOffset(StackSize);
 
+  // The ISR stub spills to stack slots, so it must come after the stack
+  // adjustment.
   if (MF.getFunction().hasFnAttribute("interrupt"))
-    emitInterruptPrologueStub(MF, MBB);
+    emitInterruptPrologueStub(MF, MBB, MBBI);
 
   const std::vector<CalleeSavedInfo> &CSI = MFI.getCalleeSavedInfo();
 
   // Find the instruction past the last instruction that saves a callee-saved
   // register to the stack.
-  std::advance(MBBI, getNumCSRInstrs(STI, CSI));
+  std::advance(MBBI, getNumCSRInstrs(MF, CSI));
   CFIBuilder.setInsertPoint(MBBI);
 
   if (!CSI.empty()) {
@@ -526,9 +536,9 @@ void MipsSEFrameLowering::emitPrologue(MachineFunction &MF,
 }
 
 void MipsSEFrameLowering::emitInterruptPrologueStub(
-    MachineFunction &MF, MachineBasicBlock &MBB) const {
+    MachineFunction &MF, MachineBasicBlock &MBB,
+    MachineBasicBlock::iterator MBBI) const {
   MipsFunctionInfo *MipsFI = MF.getInfo<MipsFunctionInfo>();
-  MachineBasicBlock::iterator MBBI = MBB.begin();
   DebugLoc DL = MBBI != MBB.end() ? MBBI->getDebugLoc() : DebugLoc();
 
   // Report an error the target doesn't support Mips32r2 or later.
@@ -668,7 +678,7 @@ void MipsSEFrameLowering::emitEpilogue(MachineFunction &MF,
     // Find the first instruction that restores a callee-saved register.
     MachineBasicBlock::iterator I = MBBI;
 
-    std::advance(I, -int(getNumCSRInstrs(STI, MFI.getCalleeSavedInfo())));
+    std::advance(I, -int(getNumCSRInstrs(MF, MFI.getCalleeSavedInfo())));
 
     // Insert instruction "move $sp, $fp" at this location.
     BuildMI(MBB, I, DL, TII.get(MOVE), SP).addReg(FP).addReg(ZERO);
@@ -680,7 +690,7 @@ void MipsSEFrameLowering::emitEpilogue(MachineFunction &MF,
 
     // Find first instruction that restores a callee-saved register.
     MachineBasicBlock::iterator I = MBBI;
-    std::advance(I, -int(getNumCSRInstrs(STI, MFI.getCalleeSavedInfo())));
+    std::advance(I, -int(getNumCSRInstrs(MF, MFI.getCalleeSavedInfo())));
 
     // Insert instructions that restore eh data registers.
     for (int J = 0; J < 4; ++J) {
@@ -780,6 +790,18 @@ bool MipsSEFrameLowering::spillCalleeSavedRegisters(
       }
       BuildMI(MBB, MI, DL, TII.get(Op), Mips::R26)
           .setMIFlag(MachineInstr::FrameSetup);
+    } else if (Func.hasFnAttribute("interrupt") &&
+               (Mips::HI32DSPRegClass.contains(Reg) ||
+                Mips::LO32DSPRegClass.contains(Reg))) {
+      // The same goes for the HI and LO halves of the DSP accumulators.
+      bool IsHI = Mips::HI32DSPRegClass.contains(Reg);
+      MCRegister Acc = TRI->getMatchingSuperReg(
+          Reg, IsHI ? Mips::sub_hi : Mips::sub_lo, &Mips::ACC64DSPRegClass);
+      BuildMI(MBB, MI, MI->getDebugLoc(),
+              TII.get(IsHI ? Mips::MFHI_DSP : Mips::MFLO_DSP), Mips::R26)
+          .addReg(Acc)
+          .setMIFlag(MachineInstr::FrameSetup);
+      Reg = Mips::R26;
     }
 
     // Insert the spill to the stack frame.

@@ -226,6 +226,8 @@ let mayLoad = 1, isAsmParserOnly = 1 in {
 
 def : Pat<(i64 (load_gdop ADDRrr:$addr, tconstpool:$sym)),
           (GDOP_LDXrr ADDRrr:$addr, tconstpool:$sym)>;
+def : Pat<(i64 (load_gdop ADDRrr:$addr, tjumptable:$sym)),
+          (GDOP_LDXrr ADDRrr:$addr, tjumptable:$sym)>;
 def : Pat<(i64 (load_gdop ADDRrr:$addr, tblockaddress:$sym)),
           (GDOP_LDXrr ADDRrr:$addr, tblockaddress:$sym)>;
 
@@ -486,12 +488,16 @@ def : Pat<(SPhi tglobaladdr:$in), (SETHIi tglobaladdr:$in)>;
 def : Pat<(SPlo tglobaladdr:$in), (ORri (i64 G0), tglobaladdr:$in)>;
 def : Pat<(SPhi tconstpool:$in), (SETHIi tconstpool:$in)>;
 def : Pat<(SPlo tconstpool:$in), (ORri (i64 G0), tconstpool:$in)>;
+def : Pat<(SPhi tjumptable:$in), (SETHIi tjumptable:$in)>;
+def : Pat<(SPlo tjumptable:$in), (ORri (i64 G0), tjumptable:$in)>;
 
 // GOTDATA_OP hix22/lox10 pairs.
 def : Pat<(xor (SPhi tglobaladdr:$in1), (SPlo tglobaladdr:$in2)),
           (XORri (SETHIi tglobaladdr:$in1), (tglobaladdr:$in2))>;
 def : Pat<(xor (SPhi tconstpool:$in1), (SPlo tconstpool:$in2)),
           (XORri (SETHIi tconstpool:$in1), (tconstpool:$in2))>;
+def : Pat<(xor (SPhi tjumptable:$in1), (SPlo tjumptable:$in2)),
+          (XORri (SETHIi tjumptable:$in1), (tjumptable:$in2))>;
 def : Pat<(xor (SPhi tblockaddress:$in1), (SPlo tblockaddress:$in2)),
           (XORri (SETHIi tblockaddress:$in1), (tblockaddress:$in2))>;
 
@@ -510,6 +516,7 @@ def : Pat<(SPlo tblockaddress:$in), (ORri (i64 G0), tblockaddress:$in)>;
 // Add reg, lo.  This is used when taking the addr of a global/constpool entry.
 def : Pat<(add iPTR:$r, (SPlo tglobaladdr:$in)), (ADDri $r, tglobaladdr:$in)>;
 def : Pat<(add iPTR:$r, (SPlo tconstpool:$in)),  (ADDri $r, tconstpool:$in)>;
+def : Pat<(add iPTR:$r, (SPlo tjumptable:$in)),  (ADDri $r, tjumptable:$in)>;
 def : Pat<(add iPTR:$r, (SPlo tblockaddress:$in)),
                         (ADDri $r, tblockaddress:$in)>;
 }
