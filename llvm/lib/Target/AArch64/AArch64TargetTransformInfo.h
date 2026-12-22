@@ -578,6 +578,10 @@ public:
 
   std::optional<unsigned> getMinPageSize() const override { return 4096; }
 
+  InstructionCost
+  getConstantOffsetIVsLSRBenefit(Type *Ty, ArrayRef<int64_t> Offsets,
+                                 TTI::TargetCostKind CostKind) const override;
+
   bool isLSRCostLess(const TargetTransformInfo::LSRCost &C1,
                      const TargetTransformInfo::LSRCost &C2) const override;
 
