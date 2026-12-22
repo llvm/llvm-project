@@ -17,6 +17,7 @@
 # CHECK-NEXT: >>> prevailing definition is in b.o
 # CHECK-NEXT: >>> or the symbol in the prevailing group {{.*}}
 # CHECK-NEXT: >>> referenced by a.o:(.text+0x1)
+# CHECK-NEXT: >>> referenced by a.o:(.text+0x6)
 # CHECK-EMPTY:
 # CHECK-NEXT: error: relocation refers to a discarded section: .text.foo
 # CHECK-NEXT: >>> defined in a.o
@@ -33,6 +34,7 @@
 #--- a.s
 .globl _start
 _start:
+  jmp bar
   jmp bar
 
 .section .text.foo,"axG",@progbits,foo,comdat

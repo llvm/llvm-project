@@ -641,9 +641,10 @@ void elf::reportUndefinedSymbols(Ctx &ctx) {
 
   // Enable the spell corrector and the COMDAT owner search, which are slow, for
   // the first 2 diagnostics.
-  for (auto [i, undef] : llvm::enumerate(ctx.undefErrs))
+  size_t numReported = 0;
+  for (const UndefinedDiag &undef : ctx.undefErrs)
     if (!undef.locs.empty())
-      reportUndefinedSymbol(ctx, undef, i < 2);
+      reportUndefinedSymbol(ctx, undef, numReported++ < 2);
 }
 
 // Report an undefined symbol if necessary.

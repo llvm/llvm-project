@@ -2095,7 +2095,9 @@ void BitcodeFile::parse() {
   for (std::pair<StringRef, Comdat::SelectionKind> s : obj->getComdatTable()) {
     bool keep = s.second == Comdat::NoDeduplicate;
     if (!keep) {
-      Symbol *sig = ctx.symtab->intern(CachedHashStringRef(s.first));
+      // Save the name, as LTO may free it together with `obj`.
+      Symbol *sig = ctx.symtab->intern(
+          CachedHashStringRef(ctx.uniqueSaver.save(s.first)));
       keep = !sig->comdatKept;
       sig->comdatKept = true;
       if (keep)
