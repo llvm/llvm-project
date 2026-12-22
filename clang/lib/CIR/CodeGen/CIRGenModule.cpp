@@ -1873,11 +1873,8 @@ void CIRGenModule::emitGlobalVarDefinition(const clang::VarDecl *vd,
                                                   /*ExcludeCtor=*/true,
                                                   /*ExcludeDtor=*/true)));
   // If it is in a read-only section, mark it 'constant'.
-  if (const SectionAttr *sa = vd->getAttr<SectionAttr>()) {
-    const ASTContext::SectionInfo &si = astContext.SectionInfos[sa->getName()];
-    if ((si.SectionFlags & ASTContext::PSF_Write) == 0)
-      gv.setConstant(true);
-  }
+  if (vd->hasAttr<SectionAttr>() && !astContext.isInWritableSection(vd))
+    gv.setConstant(true);
 
   // The global may have been created without a declaration, e.g. as the target
   // of a weakref, so make sure the alignment comes from the definition.

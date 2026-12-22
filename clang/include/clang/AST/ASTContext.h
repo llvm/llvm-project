@@ -4056,15 +4056,26 @@ public:
     NamedDecl *Decl;
     SourceLocation PragmaSectionLocation;
     int SectionFlags;
+    /// The module that uses the section, or null outside of modules.
+    Module *OwningModule;
 
     SectionInfo() = default;
     SectionInfo(NamedDecl *Decl, SourceLocation PragmaSectionLocation,
-                int SectionFlags)
+                int SectionFlags, Module *OwningModule)
         : Decl(Decl), PragmaSectionLocation(PragmaSectionLocation),
-          SectionFlags(SectionFlags) {}
+          SectionFlags(SectionFlags), OwningModule(OwningModule) {}
   };
 
-  llvm::StringMap<SectionInfo> SectionInfos;
+  /// The entries for each section, at most one per module that uses it. Some
+  /// of the modules might not be visible.
+  llvm::StringMap<SmallVector<SectionInfo, 1>> SectionInfos;
+
+  /// Add an entry, or replace the one from the same module if it was implicit.
+  void addSectionInfo(StringRef SectionName, const SectionInfo &Info);
+
+  /// Whether the section of the given variable is writable, according to the
+  /// module that defines the variable.
+  bool isInWritableSection(const VarDecl *VD) const;
 
   /// Return a new OMPTraitInfo object owned by this context.
   OMPTraitInfo &getNewOMPTraitInfo();

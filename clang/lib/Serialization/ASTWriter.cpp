@@ -997,6 +997,7 @@ void ASTWriter::WriteBlockInfoBlock() {
   RECORD(PP_UNSAFE_BUFFER_USAGE);
   RECORD(VTABLES_TO_EMIT);
   RECORD(RISCV_VECTOR_INTRINSICS_PRAGMA);
+  RECORD(SECTION_INFOS);
 
   // SourceManager Block.
   BLOCK(SOURCE_MANAGER_BLOCK);
@@ -6103,6 +6104,28 @@ void ASTWriter::WriteSpecialDeclRecords(Sema &SemaRef) {
 
   if (!ModularCodegenDecls.empty())
     Stream.EmitRecord(MODULAR_CODEGEN_DECLS, ModularCodegenDecls);
+
+  // Only write entries for the module or PCH being built, in a stable order.
+  SmallVector<StringRef> SectionNames(Context.SectionInfos.keys());
+  llvm::sort(SectionNames);
+  RecordData Sections;
+  for (StringRef Name : SectionNames) {
+    for (const auto &Info : Context.SectionInfos.at(Name)) {
+      if (WritingModule != (Info.OwningModule
+                                ? Info.OwningModule->getTopLevelModule()
+                                : nullptr))
+        continue;
+      AddString(Name, Sections);
+      // The declaration is only used for diagnostics.
+      AddDeclRef(Info.Decl && wasDeclEmitted(Info.Decl) ? Info.Decl : nullptr,
+                 Sections);
+      AddSourceLocation(Info.PragmaSectionLocation, Sections);
+      Sections.push_back(Info.SectionFlags);
+      Sections.push_back(getSubmoduleID(Info.OwningModule));
+    }
+  }
+  if (!Sections.empty())
+    Stream.EmitRecord(SECTION_INFOS, Sections);
 
   // Write the record containing tentative definitions.
   RecordData TentativeDefinitions;

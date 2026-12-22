@@ -4599,6 +4599,17 @@ llvm::Error ASTReader::ReadASTBlock(ModuleFile &F,
       }
       break;
 
+    case SECTION_INFOS:
+      for (unsigned I = 0, N = Record.size(); I != N;) {
+        auto Name = ReadString(Record, I);
+        GlobalDeclID ID = ReadDeclID(F, Record, I);
+        SourceLocation Loc = ReadSourceLocation(F, Record, I);
+        int Flags = Record[I++];
+        SubmoduleID ModID = getGlobalSubmoduleID(F, Record[I++]);
+        PendingSectionInfos.push_back({std::move(Name), ID, Loc, Flags, ModID});
+      }
+      break;
+
     case TENTATIVE_DEFINITIONS:
       for (unsigned I = 0, N = Record.size(); I != N; /*in loop*/)
         TentativeDefinitions.push_back(ReadDeclID(F, Record, I));
@@ -5966,6 +5977,18 @@ void ASTReader::InitializeContext() {
         cast_or_null<FunctionDecl>(GetDecl(CUDASpecialDeclRefs[1])));
     Context.setcudaLaunchDeviceDecl(
         cast_or_null<FunctionDecl>(GetDecl(CUDASpecialDeclRefs[2])));
+  }
+
+  // Restore section flags before passing imported definitions to CodeGen.
+  if (!PendingSectionInfos.empty()) {
+    auto Sections = std::move(PendingSectionInfos);
+    PendingSectionInfos.clear();
+    for (const auto &Section : Sections) {
+      auto *D = cast_or_null<NamedDecl>(GetDecl(Section.DeclID));
+      Context.addSectionInfo(Section.Name,
+                             {D, Section.PragmaLoc, Section.Flags,
+                              getSubmodule(Section.OwningModuleID)});
+    }
   }
 
   // Re-export any modules that were imported by a non-module AST file.

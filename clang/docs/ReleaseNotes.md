@@ -1303,6 +1303,9 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   `interrupt` attribute whose first parameter uses a typedef for a pointer
   type. (#GH204756)
 
+- Fixed variables with a section attribute from a PCH or module being emitted as
+  constant, and causing bogus section type conflicts. (#GH251824)
+
 #### Bug Fixes to C++ Support
 - Clang now recovers from invalid single pointer declarators in structured
   bindings (such as ``auto *[x, y] = s;``) by removing the pointer declarator.
