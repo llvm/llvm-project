@@ -618,6 +618,14 @@ struct BasicAAResult::DecomposedGEP {
   SmallVector<VariableGEPIndex, 4> VarIndices;
   // Nowrap flags common to all GEP operations involved in expression.
   GEPNoWrapFlags NWFlags = GEPNoWrapFlags::all();
+  // Whether one of the GEPs has a constant non-zero offset.
+  bool HasNonZeroConstantGEP = false;
+
+  /// Return true if Base is known to be in bounds of its underlying object. An
+  /// inbounds GEP only implies this if its offset is not zero.
+  bool isBaseInBounds() const {
+    return NWFlags.isInBounds() && HasNonZeroConstantGEP;
+  }
 
   void dump() const {
     print(dbgs());
@@ -733,14 +741,17 @@ BasicAAResult::DecomposeGEPExpression(const Value *V, const DataLayout &DL,
     if (GEPOp->getSourceElementType()->isIntegerTy(8) &&
         GEPOp->getNumOperands() == 2) {
       if (const auto *CIdx = dyn_cast<ConstantInt>(GEPOp->getOperand(1))) {
-        if (!CIdx->isZero())
+        if (!CIdx->isZero()) {
           Decomposed.Offset += CIdx->getValue().sextOrTrunc(IndexSize);
+          Decomposed.HasNonZeroConstantGEP = true;
+        }
         V = GEPOp->getOperand(0);
         continue;
       }
     }
 
     // Walk the indices of the GEP, accumulating them into BaseOff/VarIndices.
+    const APInt PrevOffset = Decomposed.Offset;
     gep_type_iterator GTI = gep_type_begin(GEPOp);
     for (User::const_op_iterator I = GEPOp->op_begin() + 1, E = GEPOp->op_end();
          I != E; ++I, ++GTI) {
@@ -821,6 +832,9 @@ BasicAAResult::DecomposeGEPExpression(const Value *V, const DataLayout &DL,
         Decomposed.VarIndices.push_back(Entry);
       }
     }
+
+    if (Decomposed.Offset != PrevOffset && GEPOp->hasAllConstantIndices())
+      Decomposed.HasNonZeroConstantGEP = true;
 
     // Analyze the base pointer next.
     V = GEPOp->getOperand(0);
@@ -1211,17 +1225,19 @@ AliasResult BasicAAResult::aliasGEP(
   subtractDecomposedGEPs(DecompGEP1, DecompGEP2, AAQI);
 
   // If an inbounds GEP would have to start from an out of bounds address
-  // for the two to alias, then we can assume noalias.
+  // for the two to alias, then we can assume noalias. The pointers may be the
+  // bases of the accessed pointers and not accessed themselves (see below), so
+  // the base has to be known to be in bounds.
   // TODO: Remove !isScalable() once BasicAA fully support scalable location
   // size.
-  if (DecompGEP1.NWFlags.isInBounds() && DecompGEP1.VarIndices.empty() &&
+  if (DecompGEP1.isBaseInBounds() && DecompGEP1.VarIndices.empty() &&
       V2Size.hasValue() && !V2Size.isScalable() &&
       DecompGEP1.Offset.sge(V2Size.getValue()) &&
       isBaseOfObject(DecompGEP2.Base))
     return AliasResult::NoAlias;
 
   // Symmetric case to above.
-  if (DecompGEP2.NWFlags.isInBounds() && DecompGEP1.VarIndices.empty() &&
+  if (DecompGEP2.isBaseInBounds() && DecompGEP1.VarIndices.empty() &&
       V1Size.hasValue() && !V1Size.isScalable() &&
       DecompGEP1.Offset.sle(-V1Size.getValue()) &&
       isBaseOfObject(DecompGEP1.Base))
