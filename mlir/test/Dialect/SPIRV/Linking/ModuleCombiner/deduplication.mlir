@@ -112,12 +112,12 @@ spirv.module Logical GLSL450 {
 // CHECK-NEXT:     spirv.SpecConstant @foo spec_id(5)
 
 // CHECK-NEXT:     spirv.func @use_foo()
-// CHECK-NEXT:       %0 = spirv.mlir.referenceof @foo
+// CHECK-NEXT:       spirv.mlir.referenceof @foo
 // CHECK-NEXT:       spirv.ReturnValue
 // CHECK-NEXT:     }
 
 // CHECK-NEXT:     spirv.func @use_bar()
-// CHECK-NEXT:       %0 = spirv.mlir.referenceof @foo
+// CHECK-NEXT:       spirv.mlir.referenceof @foo
 // CHECK-NEXT:       spirv.FAdd
 // CHECK-NEXT:       spirv.ReturnValue
 // CHECK-NEXT:     }

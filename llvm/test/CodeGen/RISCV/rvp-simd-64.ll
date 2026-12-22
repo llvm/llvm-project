@@ -2213,7 +2213,7 @@ define <2 x i32> @test_pssla_w(<2 x i32> %a, <2 x i32> %b) {
 ; RV64-NEXT:    pack a1, a1, a3
 ; RV64-NEXT:    lui a3, 524288
 ; RV64-NEXT:    pmsltz.w a4, a0
-; RV64-NEXT:    addiw a3, a3, -1
+; RV64-NEXT:    addi a3, a3, -1
 ; RV64-NEXT:    pmv.ws a3, a3
 ; RV64-NEXT:    plui.w a5, -512
 ; RV64-NEXT:    pmseq.w a0, a0, a1
@@ -2971,14 +2971,12 @@ define <2 x i32> @test_pssha_s_i32x2_neg_imm_max(<2 x i32> %a) {
 define <2 x i32> @test_pssha_s_i32x2_neg_imm_too_large(<2 x i32> %a) {
 ; RV32-LABEL: test_pssha_s_i32x2_neg_imm_too_large:
 ; RV32:       # %bb.0:
-; RV32-NEXT:    li a2, -32
-; RV32-NEXT:    pssha.dws a0, a0, a2
+; RV32-NEXT:    psrai.dw a0, a0, 31
 ; RV32-NEXT:    ret
 ;
 ; RV64-LABEL: test_pssha_s_i32x2_neg_imm_too_large:
 ; RV64:       # %bb.0:
-; RV64-NEXT:    li a1, -32
-; RV64-NEXT:    pssha.ws a0, a0, a1
+; RV64-NEXT:    psrai.w a0, a0, 31
 ; RV64-NEXT:    ret
   %res = call <2 x i32> @llvm.riscv.pssha.v2i32.i32(<2 x i32> %a, i32 -32)
   ret <2 x i32> %res
@@ -6866,6 +6864,66 @@ define i64 @test_pabdsumau_u8x8_u64(i64 %rd, <8 x i8> %a, <8 x i8> %b) {
 }
 
 ; Packed Saturating Absolute Value
+define <8 x i8> @sat_abs_v8i8(<8 x i8> %x) {
+; RV32-LABEL: sat_abs_v8i8:
+; RV32:       # %bb.0:
+; RV32-NEXT:    psabs.db a0, a0
+; RV32-NEXT:    ret
+;
+; RV64-LABEL: sat_abs_v8i8:
+; RV64:       # %bb.0:
+; RV64-NEXT:    psabs.b a0, a0
+; RV64-NEXT:    ret
+  %neg = call <8 x i8> @llvm.ssub.sat.v8i8(<8 x i8> zeroinitializer, <8 x i8> %x)
+  %abs = call <8 x i8> @llvm.smax.v8i8(<8 x i8> %x, <8 x i8> %neg)
+  ret <8 x i8> %abs
+}
+
+define <4 x i16> @sat_abs_v4i16(<4 x i16> %x) {
+; RV32-LABEL: sat_abs_v4i16:
+; RV32:       # %bb.0:
+; RV32-NEXT:    psabs.dh a0, a0
+; RV32-NEXT:    ret
+;
+; RV64-LABEL: sat_abs_v4i16:
+; RV64:       # %bb.0:
+; RV64-NEXT:    psabs.h a0, a0
+; RV64-NEXT:    ret
+  %neg = call <4 x i16> @llvm.ssub.sat.v4i16(<4 x i16> zeroinitializer, <4 x i16> %x)
+  %abs = call <4 x i16> @llvm.smax.v4i16(<4 x i16> %neg, <4 x i16> %x)
+  ret <4 x i16> %abs
+}
+
+define <8 x i8> @sat_abs_umin_v8i8(<8 x i8> %x) {
+; RV32-LABEL: sat_abs_umin_v8i8:
+; RV32:       # %bb.0:
+; RV32-NEXT:    psabs.db a0, a0
+; RV32-NEXT:    ret
+;
+; RV64-LABEL: sat_abs_umin_v8i8:
+; RV64:       # %bb.0:
+; RV64-NEXT:    psabs.b a0, a0
+; RV64-NEXT:    ret
+  %neg = call <8 x i8> @llvm.ssub.sat.v8i8(<8 x i8> zeroinitializer, <8 x i8> %x)
+  %abs = call <8 x i8> @llvm.umin.v8i8(<8 x i8> %x, <8 x i8> %neg)
+  ret <8 x i8> %abs
+}
+
+define <4 x i16> @sat_abs_umin_v4i16(<4 x i16> %x) {
+; RV32-LABEL: sat_abs_umin_v4i16:
+; RV32:       # %bb.0:
+; RV32-NEXT:    psabs.dh a0, a0
+; RV32-NEXT:    ret
+;
+; RV64-LABEL: sat_abs_umin_v4i16:
+; RV64:       # %bb.0:
+; RV64-NEXT:    psabs.h a0, a0
+; RV64-NEXT:    ret
+  %neg = call <4 x i16> @llvm.ssub.sat.v4i16(<4 x i16> zeroinitializer, <4 x i16> %x)
+  %abs = call <4 x i16> @llvm.umin.v4i16(<4 x i16> %neg, <4 x i16> %x)
+  ret <4 x i16> %abs
+}
+
 define <8 x i8> @test_psabs_v8i8(<8 x i8> %a) {
 ; RV32-LABEL: test_psabs_v8i8:
 ; RV32:       # %bb.0:
@@ -10357,4 +10415,63 @@ define <8 x i8> @mm_pusati_v8i8_neg(<8 x i8> %x) {
   %a = call <8 x i8> @llvm.smin.v8i8(<8 x i8> %x, <8 x i8> splat (i8 15))
   %b = call <8 x i8> @llvm.smax.v8i8(<8 x i8> %a, <8 x i8> zeroinitializer)
   ret <8 x i8> %b
+}
+
+define <8 x i8> @test_padd_bs_ashr(<8 x i8> %a, i32 %b) {
+; RV32-LABEL: test_padd_bs_ashr:
+; RV32:       # %bb.0:
+; RV32-NEXT:    srai a2, a2, 25
+; RV32-NEXT:    padd.dbs a0, a0, a2
+; RV32-NEXT:    ret
+;
+; RV64-LABEL: test_padd_bs_ashr:
+; RV64:       # %bb.0:
+; RV64-NEXT:    sraiw a1, a1, 25
+; RV64-NEXT:    padd.bs a0, a0, a1
+; RV64-NEXT:    ret
+  %shift = ashr i32 %b, 25
+  %scalar = trunc i32 %shift to i8
+  %insert = insertelement <8 x i8> poison, i8 %scalar, i32 0
+  %splat = shufflevector <8 x i8> %insert, <8 x i8> poison, <8 x i32> zeroinitializer
+  %res = add <8 x i8> %a, %splat
+  ret <8 x i8> %res
+}
+
+define <4 x i16> @test_padd_hs_ashr(<4 x i16> %a, i32 %b) {
+; RV32-LABEL: test_padd_hs_ashr:
+; RV32:       # %bb.0:
+; RV32-NEXT:    srai a2, a2, 17
+; RV32-NEXT:    padd.dhs a0, a0, a2
+; RV32-NEXT:    ret
+;
+; RV64-LABEL: test_padd_hs_ashr:
+; RV64:       # %bb.0:
+; RV64-NEXT:    sraiw a1, a1, 17
+; RV64-NEXT:    padd.hs a0, a0, a1
+; RV64-NEXT:    ret
+  %shift = ashr i32 %b, 17
+  %scalar = trunc i32 %shift to i16
+  %insert = insertelement <4 x i16> poison, i16 %scalar, i32 0
+  %splat = shufflevector <4 x i16> %insert, <4 x i16> poison, <4 x i32> zeroinitializer
+  %res = add <4 x i16> %a, %splat
+  ret <4 x i16> %res
+}
+
+define <2 x i32> @test_padd_ws_ashr(<2 x i32> %a, i32 %b) {
+; RV32-LABEL: test_padd_ws_ashr:
+; RV32:       # %bb.0:
+; RV32-NEXT:    srai a2, a2, 1
+; RV32-NEXT:    padd.dws a0, a0, a2
+; RV32-NEXT:    ret
+;
+; RV64-LABEL: test_padd_ws_ashr:
+; RV64:       # %bb.0:
+; RV64-NEXT:    sraiw a1, a1, 1
+; RV64-NEXT:    padd.ws a0, a0, a1
+; RV64-NEXT:    ret
+  %shift = ashr i32 %b, 1
+  %insert = insertelement <2 x i32> poison, i32 %shift, i32 0
+  %splat = shufflevector <2 x i32> %insert, <2 x i32> poison, <2 x i32> zeroinitializer
+  %res = add <2 x i32> %a, %splat
+  ret <2 x i32> %res
 }

@@ -264,7 +264,7 @@ static LogicalResult verifyMemoryAccessAttribute(MemoryOpTy memoryOp,
 static Type
 getIndexedType(Type resultType, ValueRange indices,
                function_ref<InFlightDiagnostic(StringRef)> emitErrorFn) {
-  int32_t index = 0;
+  int64_t index = 0;
 
   for (auto indexSSA : indices) {
     auto cType = dyn_cast<spirv::CompositeType>(resultType);
@@ -282,8 +282,6 @@ getIndexedType(Type resultType, ValueRange indices,
         return nullptr;
       }
 
-      // TODO: this should be relaxed to allow
-      // integer literals of other bitwidths.
       if (failed(spirv::extractValueFromConstOp(op, index))) {
         emitErrorFn("index must be an integer spirv.Constant to access "
                     "element of spirv.struct, but provided ")

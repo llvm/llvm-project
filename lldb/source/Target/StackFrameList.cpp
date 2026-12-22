@@ -38,6 +38,59 @@
 using namespace lldb;
 using namespace lldb_private;
 
+void StackFrameCollection::push_back(StackFrameSP frame_sp) {
+  m_frames.push_back(std::move(frame_sp));
+  AddToIndex(m_frames.size() - 1);
+}
+
+void StackFrameCollection::resize(size_t size) {
+  for (size_t idx = size; idx < m_frames.size(); ++idx)
+    RemoveFromIndex(idx);
+  m_frames.resize(size);
+}
+
+void StackFrameCollection::clear() {
+  m_frames.clear();
+  m_indices_by_cfa.clear();
+}
+
+void StackFrameCollection::Replace(uint32_t idx, StackFrameSP frame_sp) {
+  RemoveFromIndex(idx);
+  m_frames[idx] = std::move(frame_sp);
+  AddToIndex(idx);
+}
+
+StackFrameSP StackFrameCollection::Find(const StackID &stack_id) const {
+  auto it =
+      m_indices_by_cfa.find(stack_id.GetCallFrameAddressWithoutMetadata());
+  if (it == m_indices_by_cfa.end())
+    return {};
+  for (uint32_t idx : it->second)
+    if (m_frames[idx]->GetStackID() == stack_id)
+      return m_frames[idx];
+  return {};
+}
+
+void StackFrameCollection::AddToIndex(uint32_t idx) {
+  if (!m_frames[idx])
+    return;
+  // Use m_id instead of GetStackID(), as the method attempts to resolve the
+  // SymbolContext.
+  addr_t cfa = m_frames[idx]->m_id.GetCallFrameAddressWithoutMetadata();
+  auto &indices = m_indices_by_cfa[cfa];
+  indices.insert(llvm::upper_bound(indices, idx), idx);
+}
+
+void StackFrameCollection::RemoveFromIndex(uint32_t idx) {
+  if (!m_frames[idx])
+    return;
+  auto it = m_indices_by_cfa.find(
+      m_frames[idx]->m_id.GetCallFrameAddressWithoutMetadata());
+  assert(it != m_indices_by_cfa.end() && llvm::is_contained(it->second, idx) &&
+         "index out of sync with m_frames");
+  llvm::erase(it->second, idx);
+}
+
 // StackFrameList constructor
 StackFrameList::StackFrameList(Thread &thread,
                                const lldb::StackFrameListSP &prev_frames_sp,
@@ -643,7 +696,7 @@ bool StackFrameList::FetchFramesUpTo(uint32_t end_idx,
       prev_frame->UpdatePreviousFrameFromCurrentFrame(*curr_frame);
       // Now copy the fixed up previous frame into the current frames so the
       // pointer doesn't change.
-      m_frames[curr_frame_idx] = prev_frame_sp;
+      m_frames.Replace(curr_frame_idx, prev_frame_sp);
 
 #if defined(DEBUG_STACK_FRAMES)
       s.PutCString("\n    Copying previous frame to current frame");
@@ -776,15 +829,9 @@ StackFrameSP StackFrameList::GetFrameWithStackID(const StackID &stack_id) {
       // First see if the frame is already realized.  This is the scope for
       // the shared mutex:
       llvm::sys::ScopedReader guard(m_list_mutex);
-      // Look for the stack frame in our cache. Ordering frames can require the
-      // language runtimes (see StackID::IsYoungerThan()), so compare them for
-      // equality instead of doing a binary search.
-      collection::const_iterator pos =
-          llvm::find_if(m_frames, [&](const StackFrameSP &frame_sp) {
-            return frame_sp->GetStackID() == stack_id;
-          });
-      if (pos != m_frames.end())
-        return *pos;
+      frame_sp = m_frames.Find(stack_id);
+      if (frame_sp || GetAllFramesFetched())
+        return frame_sp;
     }
     // If we needed to add more frames, we would get to here.
     do {
@@ -803,7 +850,7 @@ bool StackFrameList::SetFrameAtIndex(uint32_t idx, StackFrameSP &frame_sp) {
     m_frames.resize(idx + 1);
   // Make sure allocation succeeded by checking bounds again
   if (idx < m_frames.size()) {
-    m_frames[idx] = frame_sp;
+    m_frames.Replace(idx, frame_sp);
     return true;
   }
   return false; // resize failed, out of memory?

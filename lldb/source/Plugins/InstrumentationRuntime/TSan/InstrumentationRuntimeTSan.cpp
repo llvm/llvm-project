@@ -888,7 +888,8 @@ InstrumentationRuntimeTSan::GetPatternForRuntimeLibrary() {
 
 bool InstrumentationRuntimeTSan::CheckIfRuntimeIsValid(
     const lldb::ModuleSP module_sp) {
-  static ConstString g_tsan_get_current_report("__tsan_get_current_report");
+  static constexpr llvm::StringLiteral g_tsan_get_current_report(
+      "__tsan_get_current_report");
   const Symbol *symbol = module_sp->FindFirstSymbolWithNameAndType(
       g_tsan_get_current_report, lldb::eSymbolTypeAny);
   return symbol != nullptr;
@@ -902,7 +903,7 @@ void InstrumentationRuntimeTSan::Activate() {
   if (!process_sp)
     return;
 
-  ConstString symbol_name("__tsan_on_report");
+  static constexpr llvm::StringLiteral symbol_name("__tsan_on_report");
   const Symbol *symbol = GetRuntimeModuleSP()->FindFirstSymbolWithNameAndType(
       symbol_name, eSymbolTypeCode);
 

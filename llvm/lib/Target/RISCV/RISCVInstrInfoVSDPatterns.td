@@ -28,6 +28,8 @@ def rvv_vmnot : PatFrag<(ops node:$in),
 // can check both operands of the xor without needing tablegen to emit
 // multiple isel patterns.
 def rvv_vmnot_op : ComplexPattern<vAny, 1, "selectVMNOTOp", [xor], [], 3>;
+def gi_rvv_vmnot_op : GIComplexOperandMatcher<s32, "selectVMNOTOp">,
+                      GIComplexPatternEquiv<rvv_vmnot_op>;
 
 multiclass VPatUSLoadStoreSDNode<ValueType type,
                                  RegisterClass regclass,
@@ -1229,10 +1231,10 @@ foreach mti = AllMasks in {
 
     def : Pat<(mti.Mask (and VR:$rs1, rvv_vmnot_op:$rs2)),
               (!cast<Instruction>("PseudoVMANDN_MM_"#mti.BX)
-                   VR:$rs1, VR:$rs2, mti.AVL, mti.Log2SEW)>;
+                   VR:$rs1, rvv_vmnot_op:$rs2, mti.AVL, mti.Log2SEW)>;
     def : Pat<(mti.Mask (or VR:$rs1, rvv_vmnot_op:$rs2)),
               (!cast<Instruction>("PseudoVMORN_MM_"#mti.BX)
-                   VR:$rs1, VR:$rs2, mti.AVL, mti.Log2SEW)>;
+                   VR:$rs1, rvv_vmnot_op:$rs2, mti.AVL, mti.Log2SEW)>;
 
     // Handle rvv_vmnot_op the same as the vmnot.m pseudoinstruction.
     def : Pat<(mti.Mask rvv_vmnot_op:$rs),
@@ -1605,6 +1607,7 @@ foreach vti = !listconcat(NoGroupFloatVectors, NoGroupBF16Vectors) in {
   // other index will have been custom-lowered to slide the vector correctly
   // into place.
   let Predicates = GetVTypePredicates<vti>.Predicates in
-  def : Pat<(vti.Scalar (extractelt (vti.Vector vti.RegClass:$rs2), 0)),
+  def : Pat<(vti.Scalar (extractelt (vti.Vector vti.RegClass:$rs2),
+                                    (XLenVT 0))),
             (vfmv_f_s_inst vti.RegClass:$rs2, vti.Log2SEW)>;
 }

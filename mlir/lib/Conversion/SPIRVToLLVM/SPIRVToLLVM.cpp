@@ -268,6 +268,8 @@ static std::optional<Type> convertRuntimeArrayType(spirv::RuntimeArrayType type,
   if (type.getArrayStride() != 0)
     return std::nullopt;
   auto elementType = converter.convertType(type.getElementType());
+  if (!elementType)
+    return std::nullopt;
   return LLVM::LLVMArrayType::get(elementType, 0);
 }
 
@@ -2921,25 +2923,20 @@ public:
       newFuncOp.setMemoryEffectsAttr(LLVM::MemoryEffectsAttr::get(
           funcOp.getContext(), info, info, info, info, info, info));
     };
-    switch (funcOp.getFunctionControl()) {
-    case spirv::FunctionControl::Inline:
-      newFuncOp.setAlwaysInline(true);
-      break;
-    case spirv::FunctionControl::DontInline:
-      newFuncOp.setNoInline(true);
-      break;
-    case spirv::FunctionControl::Pure:
-      setMemoryEffects(LLVM::ModRefInfo::Ref);
-      break;
-    case spirv::FunctionControl::Const:
-      setMemoryEffects(LLVM::ModRefInfo::NoModRef);
-      break;
-
-    // Default: if `spirv::FunctionControl::None`, then no attributes are
-    // needed.
-    default:
-      break;
+    spirv::FunctionControl control = funcOp.getFunctionControl();
+    bool isInline =
+        spirv::bitEnumContainsAny(control, spirv::FunctionControl::Inline);
+    bool isDontInline =
+        spirv::bitEnumContainsAny(control, spirv::FunctionControl::DontInline);
+    // LLVM rejects alwaysinline together with noinline.
+    if (isInline != isDontInline) {
+      newFuncOp.setAlwaysInline(isInline);
+      newFuncOp.setNoInline(isDontInline);
     }
+    if (spirv::bitEnumContainsAny(control, spirv::FunctionControl::Const))
+      setMemoryEffects(LLVM::ModRefInfo::NoModRef);
+    else if (spirv::bitEnumContainsAny(control, spirv::FunctionControl::Pure))
+      setMemoryEffects(LLVM::ModRefInfo::Ref);
 
     rewriter.inlineRegionBefore(funcOp.getBody(), newFuncOp.getBody(),
                                 newFuncOp.end());
@@ -3263,6 +3260,13 @@ void mlir::populateSPIRVToLLVMConversionPatterns(
            DirectConversionPattern<spirv::CLAtanOp, LLVM::ATanOp>,
            DirectConversionPattern<spirv::CLAtan2Op, LLVM::ATan2Op>,
            DirectConversionPattern<spirv::CLSqrtOp, LLVM::SqrtOp>,
+           DirectConversionPattern<spirv::CLNativeCosOp, LLVM::CosOp>,
+           DirectConversionPattern<spirv::CLNativeExpOp, LLVM::ExpOp>,
+           DirectConversionPattern<spirv::CLNativeExp2Op, LLVM::Exp2Op>,
+           DirectConversionPattern<spirv::CLNativeLogOp, LLVM::LogOp>,
+           DirectConversionPattern<spirv::CLNativeLog2Op, LLVM::Log2Op>,
+           DirectConversionPattern<spirv::CLNativeLog10Op, LLVM::Log10Op>,
+           DirectConversionPattern<spirv::CLNativeSinOp, LLVM::SinOp>,
            DirectConversionPattern<spirv::CLNativeSqrtOp, LLVM::SqrtOp>,
            DirectConversionPattern<spirv::CLTruncOp, LLVM::FTruncOp>,
            DirectConversionPattern<spirv::CLCopysignOp, LLVM::CopySignOp>,

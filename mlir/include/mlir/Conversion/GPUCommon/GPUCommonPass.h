@@ -40,10 +40,12 @@ class GPUModuleOp;
 namespace LLVM {
 class CallOp;
 } // namespace LLVM
+} // namespace mlir
 
 #define GEN_PASS_DECL_GPUTOLLVMCONVERSIONPASS
 #include "mlir/Conversion/Passes.h.inc"
 
+namespace mlir {
 using LoweringCallback = std::function<std::unique_ptr<llvm::Module>(
     Operation *, llvm::LLVMContext &, StringRef)>;
 

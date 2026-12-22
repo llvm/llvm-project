@@ -2397,7 +2397,7 @@ void RISCVDAGToDAGISel::Select(SDNode *Node) {
         return;
       }
 
-      if (IsCmpConstant) {
+      if (IsCmpConstant && (Subtarget->is64Bit() || CVal != INT32_MIN)) {
         SDValue Imm =
             selectImm(CurDAG, SDLoc(Src2), XLenVT, CVal - 1, *Subtarget);
 
@@ -2520,7 +2520,7 @@ void RISCVDAGToDAGISel::Select(SDNode *Node) {
       SDValue PolicyOp =
           CurDAG->getTargetConstant(RISCVVType::TAIL_AGNOSTIC, DL, XLenVT);
 
-      if (IsCmpConstant) {
+      if (IsCmpConstant && (Subtarget->is64Bit() || CVal != INT32_MIN)) {
         SDValue Imm =
             selectImm(CurDAG, SDLoc(Src2), XLenVT, CVal - 1, *Subtarget);
 
@@ -4797,6 +4797,18 @@ bool RISCVDAGToDAGISel::hasAllNBitUsers(SDNode *Node, unsigned Bits,
       return false;
     case RISCV::PACK:
       if (Bits >= (Subtarget->getXLen() / 2))
+        break;
+      return false;
+    case RISCV::PADD_WS:
+      if (Use.getOperandNo() == 1 && Bits >= 32)
+        break;
+      return false;
+    case RISCV::PADD_HS:
+      if (Use.getOperandNo() == 1 && Bits >= 16)
+        break;
+      return false;
+    case RISCV::PADD_BS:
+      if (Use.getOperandNo() == 1 && Bits >= 8)
         break;
       return false;
     case RISCV::PPAIRE_H:

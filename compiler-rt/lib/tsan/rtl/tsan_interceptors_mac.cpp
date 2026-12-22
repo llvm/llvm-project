@@ -380,6 +380,69 @@ TSAN_INTERCEPTOR(void, os_unfair_lock_unlock, os_unfair_lock_t lock) {
   REAL(os_unfair_lock_unlock)(lock);
 }
 
+// os_unfair_recursive_lock: OSX 10.14, iOS 12.0, tvOS 12.0, watchOS 5.0
+typedef void* os_unfair_recursive_lock_t;
+typedef u32 os_unfair_recursive_lock_flags_t;
+SANITIZER_WEAK_IMPORT void os_unfair_recursive_lock_lock(
+    os_unfair_recursive_lock_t lock);
+SANITIZER_WEAK_IMPORT void os_unfair_recursive_lock_lock_with_flags(
+    os_unfair_recursive_lock_t lock, os_unfair_recursive_lock_flags_t flags);
+
+TSAN_INTERCEPTOR(void, os_unfair_recursive_lock_lock,
+                 os_unfair_recursive_lock_t lock) {
+  if (!cur_thread()->is_inited || cur_thread()->is_dead) {
+    return REAL(os_unfair_recursive_lock_lock)(lock);
+  }
+  SCOPED_TSAN_INTERCEPTOR(os_unfair_recursive_lock_lock, lock);
+  REAL(os_unfair_recursive_lock_lock)(lock);
+  Acquire(thr, pc, (uptr)lock);
+}
+
+TSAN_INTERCEPTOR(void, os_unfair_recursive_lock_lock_with_flags,
+                 os_unfair_recursive_lock_t lock,
+                 os_unfair_recursive_lock_flags_t flags) {
+  if (!cur_thread()->is_inited || cur_thread()->is_dead) {
+    return REAL(os_unfair_recursive_lock_lock_with_flags)(lock, flags);
+  }
+  SCOPED_TSAN_INTERCEPTOR(os_unfair_recursive_lock_lock_with_flags, lock,
+                          flags);
+  REAL(os_unfair_recursive_lock_lock_with_flags)(lock, flags);
+  Acquire(thr, pc, (uptr)lock);
+}
+
+TSAN_INTERCEPTOR(void, os_unfair_recursive_lock_lock_with_options,
+                 os_unfair_recursive_lock_t lock, u32 options) {
+  if (!cur_thread()->is_inited || cur_thread()->is_dead) {
+    return REAL(os_unfair_recursive_lock_lock_with_options)(lock, options);
+  }
+  SCOPED_TSAN_INTERCEPTOR(os_unfair_recursive_lock_lock_with_options, lock,
+                          options);
+  REAL(os_unfair_recursive_lock_lock_with_options)(lock, options);
+  Acquire(thr, pc, (uptr)lock);
+}
+
+TSAN_INTERCEPTOR(bool, os_unfair_recursive_lock_trylock,
+                 os_unfair_recursive_lock_t lock) {
+  if (!cur_thread()->is_inited || cur_thread()->is_dead) {
+    return REAL(os_unfair_recursive_lock_trylock)(lock);
+  }
+  SCOPED_TSAN_INTERCEPTOR(os_unfair_recursive_lock_trylock, lock);
+  bool result = REAL(os_unfair_recursive_lock_trylock)(lock);
+  if (result)
+    Acquire(thr, pc, (uptr)lock);
+  return result;
+}
+
+TSAN_INTERCEPTOR(void, os_unfair_recursive_lock_unlock,
+                 os_unfair_recursive_lock_t lock) {
+  if (!cur_thread()->is_inited || cur_thread()->is_dead) {
+    return REAL(os_unfair_recursive_lock_unlock)(lock);
+  }
+  SCOPED_TSAN_INTERCEPTOR(os_unfair_recursive_lock_unlock, lock);
+  Release(thr, pc, (uptr)lock);
+  REAL(os_unfair_recursive_lock_unlock)(lock);
+}
+
 #  if defined(__has_include) && __has_include(<xpc/xpc.h>)
 
 TSAN_INTERCEPTOR(void, xpc_connection_set_event_handler,

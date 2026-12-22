@@ -344,3 +344,152 @@ cir.func @f51() {
   cir.call @f50() nothrow tail : () -> ()
   cir.return
 }
+
+// -----
+// Result extension signedness regression tests
+
+!s8i = !cir.int<s, 8>
+module {
+  cir.func private @signed_result() -> !s8i
+  cir.func @bad_direct_call() {
+    // expected-error@+1 {{llvm.zeroext is incompatible with a signed result type}}
+    %0 = cir.call @signed_result() : () -> (!s8i {llvm.zeroext})
+    cir.return
+  }
+}
+
+// -----
+
+!u8i = !cir.int<u, 8>
+module {
+  cir.func @bad_indirect_call(%fn: !cir.ptr<!cir.func<() -> !u8i>>) {
+    // expected-error@+1 {{llvm.signext is incompatible with an unsigned result type}}
+    %0 = cir.call %fn() : (!cir.ptr<!cir.func<() -> !u8i>>) -> (!u8i {llvm.signext})
+    cir.return
+  }
+}
+
+// -----
+
+!s8i = !cir.int<s, 8>
+module {
+  cir.func private @signed_result() -> !s8i
+  cir.func @bad_try_call() {
+    // expected-error@+1 {{llvm.zeroext is incompatible with a signed result type}}
+    %0 = cir.try_call @signed_result() ^normal, ^unwind
+        : () -> (!s8i {llvm.zeroext})
+  ^normal:
+    cir.br ^end
+  ^unwind:
+    cir.br ^end
+  ^end:
+    cir.return
+  }
+}
+
+// -----
+// Argument extension attribute regression tests.
+
+!s8i = !cir.int<s, 8>
+module {
+  cir.func private @takes_signed(!s8i)
+  cir.func @bad_direct_arg(%arg0: !s8i) {
+    // expected-error@+1 {{llvm.zeroext is incompatible with a signed argument type}}
+    cir.call @takes_signed(%arg0) : (!s8i {llvm.zeroext}) -> ()
+    cir.return
+  }
+}
+
+// -----
+
+!u8i = !cir.int<u, 8>
+module {
+  cir.func @bad_indirect_arg(%fn: !cir.ptr<!cir.func<(!u8i)>>, %arg0: !u8i) {
+    // expected-error@+1 {{llvm.signext is incompatible with an unsigned argument type}}
+    cir.call %fn(%arg0) : (!cir.ptr<!cir.func<(!u8i)>>, !u8i {llvm.signext}) -> ()
+    cir.return
+  }
+}
+
+// -----
+
+!s8i = !cir.int<s, 8>
+module {
+  cir.func private @takes_signed(!s8i)
+  cir.func @bad_try_call_arg(%arg0: !s8i) {
+    // expected-error@+1 {{llvm.zeroext is incompatible with a signed argument type}}
+    cir.try_call @takes_signed(%arg0) ^normal, ^unwind
+        : (!s8i {llvm.zeroext}) -> ()
+  ^normal:
+    cir.br ^end
+  ^unwind:
+    cir.br ^end
+  ^end:
+    cir.return
+  }
+}
+
+// -----
+
+module {
+  cir.func private @takes_float(!cir.float)
+  cir.func @bad_non_integer_arg(%arg0: !cir.float) {
+    // expected-error@+1 {{extension attributes are incompatible with a non-integer argument type}}
+    cir.call @takes_float(%arg0) : (!cir.float {llvm.signext}) -> ()
+    cir.return
+  }
+}
+
+// -----
+
+module {
+  cir.func private @returns_float() -> !cir.float
+  cir.func @bad_non_integer_result() {
+    // expected-error@+1 {{extension attributes are incompatible with a non-integer result type}}
+    %0 = cir.call @returns_float() : () -> (!cir.float {llvm.zeroext})
+    cir.return
+  }
+}
+
+// -----
+
+!s8i = !cir.int<s, 8>
+!u8i = !cir.int<u, 8>
+module {
+  cir.func private @variadic(!s8i, ...)
+  cir.func @bad_variadic_arg(%arg0: !s8i, %arg1: !u8i) {
+    // expected-error@+1 {{llvm.signext is incompatible with an unsigned argument type}}
+    cir.call @variadic(%arg0, %arg1) : (!s8i, !u8i {llvm.signext}) -> ()
+    cir.return
+  }
+}
+
+// -----
+
+!s8i = !cir.int<s, 8>
+!u8i = !cir.int<u, 8>
+module {
+  cir.func no_proto private @unprototyped(!s8i)
+  cir.func @bad_no_proto_arg(%arg0: !u8i) {
+    // expected-error@+1 {{llvm.signext is incompatible with an unsigned argument type}}
+    cir.call @unprototyped(%arg0) : (!u8i {llvm.signext}) -> ()
+    cir.return
+  }
+}
+
+// -----
+
+!s8i = !cir.int<s, 8>
+!u8i = !cir.int<u, 8>
+module {
+  cir.func private @takes_valid_args(!s8i, !u8i, !cir.bool)
+  cir.func @valid_direct_args(%arg0: !s8i, %arg1: !u8i, %arg2: !cir.bool) {
+    cir.call @takes_valid_args(%arg0, %arg1, %arg2) : (!s8i {llvm.signext}, !u8i {llvm.zeroext}, !cir.bool {llvm.zeroext}) -> ()
+    cir.return
+  }
+
+  cir.func @valid_indirect_arg(%fn: !cir.ptr<!cir.func<(!s8i)>>, %arg0: !s8i) {
+    cir.call %fn(%arg0) : (!cir.ptr<!cir.func<(!s8i)>>, !s8i {llvm.signext}) -> ()
+    cir.return
+  }
+}

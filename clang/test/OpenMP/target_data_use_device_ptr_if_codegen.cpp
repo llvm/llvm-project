@@ -32,14 +32,16 @@ void add_one(float *b, int dm)
   // CK1:     [[RB_2:%.*]] = load ptr, ptr [[B]]
   // CK1:     [[RB0_1:%.*]] = getelementptr inbounds nuw i8, ptr [[RB_2]], i{{.*}} 0
 
-  // CK1:     [[BP0:%.+]] = getelementptr inbounds [2 x ptr], ptr [[BP:%.offload_baseptrs.*]], i32 0, i32 0
+  // CK1:     [[BP0:%.+]] = getelementptr inbounds i8, ptr [[BP:%.offload_baseptrs.*]], {{i32|i64}} 0
   // CK1:     store ptr [[RB_1]], ptr [[BP0]]
-  // CK1:     [[P0:%.+]] = getelementptr inbounds [2 x ptr], ptr [[P:%.offload_ptrs.*]], i32 0, i32 0
+  // CK1:     [[P0:%.+]] = getelementptr inbounds i8, ptr [[P:%.offload_ptrs.*]], {{i32|i64}} 0
   // CK1:     store ptr [[RB0_1]], ptr [[P0]]
 
-  // CK1:     [[BP1:%.+]] = getelementptr inbounds [2 x ptr], ptr [[BP]], i32 0, i32 1
+  // CK1-64:  [[BP1:%.+]] = getelementptr inbounds i8, ptr [[BP]], i64 8
+  // CK1-32:  [[BP1:%.+]] = getelementptr inbounds i8, ptr [[BP]], i32 4
   // CK1:     store ptr [[B]], ptr [[BP1]]
-  // CK1:     [[P1:%.+]] = getelementptr inbounds [2 x ptr], ptr [[P]], i32 0, i32 1
+  // CK1-64:  [[P1:%.+]] = getelementptr inbounds i8, ptr [[P]], i64 8
+  // CK1-32:  [[P1:%.+]] = getelementptr inbounds i8, ptr [[P]], i32 4
   // CK1:     store ptr [[RB0_1]], ptr [[P1]]
 
   // CK1:     call void @__tgt_target_data_begin{{.+}}ptr [[MYSIZE00]], ptr [[MTYPE00]]
