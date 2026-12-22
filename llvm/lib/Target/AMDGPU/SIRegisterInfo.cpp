@@ -4662,9 +4662,11 @@ SIRegisterInfo::getNumAllocatedVGPRsRequired(const MachineFunction &MF) const {
 
 bool SIRegisterInfo::mayBeLastAllocatedVGPR(MCRegister Reg,
                                             unsigned NumVGPRs) const {
+  assert(AMDGPU::VGPR_32RegClass.contains(Reg) && "expected a 32-bit VGPR");
   unsigned Granule =
       AMDGPU::getVGPRAllocGranule(ST.getTargetID().getGPUKind(), ST.isWave32());
   unsigned Idx = getHWRegIndex(Reg);
+  // A Reg above NumVGPRs can still be the last VGPR the wave owns.
   return (Idx + 1) % Granule == 0 && Idx + 1 >= NumVGPRs;
 }
 
