@@ -7111,10 +7111,10 @@ static bool MaybeHandleUnionActiveMemberChange(EvalInfo &Info,
     return false;
 
   llvm::SmallVector<std::pair<unsigned, const FieldDecl*>, 4> UnionPathLengths;
-  // The steps of the walk, outermost first: the path length after the step,
-  // and the member (null for a subscript); or BaseClassStep.
-  llvm::SmallVector<std::pair<unsigned, const FieldDecl *>, 4> Steps;
-  const unsigned BaseClassStep = ~0u;
+  // The steps of the walk, outermost subexpression first: a member access,
+  // subscript, or derived-to-base conversion, and the length of the path to
+  // what it designates.
+  llvm::SmallVector<std::pair<unsigned, const Expr *>, 4> Steps;
   // C++ [class.union]p5:
   //   define the set S(E) of subexpressions of E as follows:
   unsigned PathLength = LHS.Designator.Entries.size();
@@ -7138,7 +7138,7 @@ static bool MaybeHandleUnionActiveMemberChange(EvalInfo &Info,
           UnionPathLengths.push_back({PathLength - 1, FD});
       }
 
-      Steps.push_back({PathLength, FD});
+      Steps.push_back({PathLength, ME});
       E = ME->getBase();
       --PathLength;
       assert(declaresSameEntity(FD,
@@ -7153,7 +7153,7 @@ static bool MaybeHandleUnionActiveMemberChange(EvalInfo &Info,
       if (!Base->getType()->isArrayType())
         break;
 
-      Steps.push_back({PathLength, nullptr});
+      Steps.push_back({PathLength, ASE});
       E = Base;
       --PathLength;
 
@@ -7165,8 +7165,7 @@ static bool MaybeHandleUnionActiveMemberChange(EvalInfo &Info,
       if (ICE->getCastKind() != CK_DerivedToBase &&
           ICE->getCastKind() != CK_UncheckedDerivedToBase)
         break;
-      // A base class subobject is not a union elemental subobject.
-      Steps.push_back({BaseClassStep, nullptr});
+      Steps.push_back({PathLength, ICE});
       // Walk path backwards as we walk up from the base to the derived class.
       for (const CXXBaseSpecifier *Elt : llvm::reverse(ICE->path())) {
         if (Elt->isVirtual()) {
@@ -7199,24 +7198,18 @@ static bool MaybeHandleUnionActiveMemberChange(EvalInfo &Info,
   llvm::SmallVector<unsigned, 4> ElementPathLengths;
   if (Info.getLangOpts().CPlusPlus26) {
     bool UnionElemental = false;
-    for (auto [Length, FD] : llvm::reverse(Steps)) {
-      if (Length == BaseClassStep) {
+    for (auto [Length, Step] : llvm::reverse(Steps)) {
+      if (auto *ME = dyn_cast<MemberExpr>(Step)) {
+        UnionElemental =
+            cast<FieldDecl>(ME->getMemberDecl())->getParent()->isUnion();
+      } else if (!isa<ArraySubscriptExpr>(Step)) {
+        // A base class subobject is not a union elemental subobject.
         UnionElemental = false;
-      } else if (FD) {
-        UnionElemental = FD->getParent()->isUnion();
       } else if (UnionElemental) {
-        QualType ElemTy = LHS.Base.getType();
-        // The element's type: walk the designator to this entry.
-        for (unsigned I = 0; I != Length; ++I) {
-          if (const FieldDecl *F = getAsField(LHS.Designator.Entries[I]))
-            ElemTy = F->getType();
-          else if (const CXXRecordDecl *B =
-                       getAsBaseClass(LHS.Designator.Entries[I]))
-            ElemTy = Info.Ctx.getCanonicalTagType(B);
-          else
-            ElemTy = Info.Ctx.getAsArrayType(ElemTy)->getElementType();
-        }
-        auto *RD = ElemTy->getBaseElementTypeUnsafe()->getAsCXXRecordDecl();
+        // (Take the element's type from the expression: the path's entries
+        // don't say whether they are array indices or members.)
+        auto *RD =
+            Step->getType()->getBaseElementTypeUnsafe()->getAsCXXRecordDecl();
         if (!RD || RD->hasTrivialDefaultConstructor())
           ElementPathLengths.push_back(Length);
       }

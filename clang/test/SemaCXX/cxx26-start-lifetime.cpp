@@ -239,6 +239,67 @@ constexpr int read_hole() {
 static_assert(read_hole()); // expected-error {{not an integral constant expression}} \
                             // expected-note {{in call to 'read_hole()'}}
 
+// Array indices are not to be mistaken for members in the path to the element.
+// (Small ones happen to look like null pointers, so these are all >= 8.)
+namespace large_index {
+struct S { int x; };
+struct Base { union { char c[16]; S s[16]; int m[12][12]; }; };
+struct Derived : Base { };
+struct Outer { Derived d[16]; };
+
+struct Anon {
+  union {
+    char a[16];
+  };
+  static constexpr auto make() {
+    Anon tmp;
+    tmp.a[15] = 1;
+    return tmp;
+  }
+};
+static_assert(Anon::make().a[15] == 1);
+
+constexpr int scalar() { Base b; b.c[15] = 1; b.c[8] = 2; return b.c[15] + b.c[8]; }
+static_assert(scalar() == 3);
+constexpr int member() { Base b; b.s[9].x = 4; return b.s[9].x; }
+static_assert(member() == 4);
+constexpr int whole_class() { Base b; b.s[9] = S{5}; return b.s[9].x; }
+static_assert(whole_class() == 5);
+constexpr int multidimensional() { Base b; b.m[9][11] = 6; return b.m[9][11]; }
+static_assert(multidimensional() == 6);
+constexpr int nested() { Outer o[10]; o[9].d[15].c[14] = 7; return o[9].d[15].c[14]; }
+static_assert(nested() == 7);
+constexpr int allocated() {
+  Outer *o = new Outer[10];
+  o[9].d[15].s[14].x = 8;
+  int r = o[9].d[15].s[14].x;
+  delete[] o;
+  return r;
+}
+static_assert(allocated() == 8);
+constexpr int destroyed() {
+  Base b;
+  b.s[9].x = 1;
+  b.s[10].x = 9;
+  destroy_at(&b.s[9]);
+  return b.s[10].x;
+}
+static_assert(destroyed() == 9);
+constexpr int hole() {
+  Base b; // expected-note {{declared here}}
+  b.c[15] = 1;
+  return b.c[14]; // expected-note {{read of object outside its lifetime}}
+}
+static_assert(hole()); // expected-error {{not an integral constant expression}} \
+                       // expected-note {{in call to 'hole()'}}
+
+// Overflow checking evaluates these too, whether or not they are constant.
+void not_constant(Outer &o, Outer *p) {
+  o.d[15].c[14] = 1;
+  p[9].d[15].m[10][11] = 1;
+}
+} // namespace large_index
+
 // Not for an element of a class type with a non-trivial default constructor.
 struct NT {
   int v;
