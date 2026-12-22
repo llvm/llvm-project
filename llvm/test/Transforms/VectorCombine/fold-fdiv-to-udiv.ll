@@ -5,7 +5,9 @@ define <2 x i32> @no_fold_poison(<2 x i16> %x) {
 ; CHECK-LABEL: define <2 x i32> @no_fold_poison(
 ; CHECK-SAME: <2 x i16> [[X:%.*]]) {
 ; CHECK-NEXT:    [[XZ:%.*]] = zext <2 x i16> [[X]] to <2 x i32>
-; CHECK-NEXT:    [[R:%.*]] = udiv <2 x i32> [[XZ]], <i32 2, i32 poison>
+; CHECK-NEXT:    [[XF:%.*]] = uitofp <2 x i32> [[XZ]] to <2 x float>
+; CHECK-NEXT:    [[D:%.*]] = fdiv <2 x float> [[XF]], <float 2.000000e+00, float poison>
+; CHECK-NEXT:    [[R:%.*]] = fptoui <2 x float> [[D]] to <2 x i32>
 ; CHECK-NEXT:    ret <2 x i32> [[R]]
 ;
   %xz = zext <2 x i16> %x to <2 x i32>
