@@ -2450,28 +2450,6 @@ static void computeKnownBitsFromOperator(const Operator *I,
             I, DemandedElts, Q, Depth, KnownBits::ssub_sat);
         break;
       }
-      case Intrinsic::riscv_vsetvli:
-      case Intrinsic::riscv_vsetvlimax: {
-        bool HasAVL = II->getIntrinsicID() == Intrinsic::riscv_vsetvli;
-        const ConstantRange Range = getVScaleRange(II->getFunction(), BitWidth);
-        uint64_t SEW = RISCVVType::decodeVSEW(
-            cast<ConstantInt>(II->getArgOperand(HasAVL))->getZExtValue());
-        RISCVVType::VLMUL VLMUL = static_cast<RISCVVType::VLMUL>(
-            cast<ConstantInt>(II->getArgOperand(1 + HasAVL))->getZExtValue());
-        uint64_t MaxVLEN =
-            Range.getUnsignedMax().getZExtValue() * RISCV::RVVBitsPerBlock;
-        uint64_t MaxVL = MaxVLEN / RISCVVType::getSEWLMULRatio(SEW, VLMUL);
-
-        // Result of vsetvli must be not larger than AVL.
-        if (HasAVL)
-          if (auto *CI = dyn_cast<ConstantInt>(II->getArgOperand(0)))
-            MaxVL = std::min(MaxVL, CI->getZExtValue());
-
-        unsigned KnownZeroFirstBit = Log2_32(MaxVL) + 1;
-        if (BitWidth > KnownZeroFirstBit)
-          Known.Zero.setBitsFrom(KnownZeroFirstBit);
-        break;
-      }
       case Intrinsic::amdgcn_mbcnt_hi:
       case Intrinsic::amdgcn_mbcnt_lo: {
         // Wave64 mbcnt_lo returns at most 32 + src1. Otherwise these return at

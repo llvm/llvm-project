@@ -427,6 +427,33 @@ define <4 x i1> @load_cmp_vec_offset_at_end(i32 %idx) {
   ret <4 x i1> %cmp
 }
 
+; The constant offset is past the end of the global (but smaller than the
+; stride), so every load is out of bounds.
+define i1 @load_cmp_offset_past_end(i32 %idx) {
+; CHECK-LABEL: @load_cmp_offset_past_end(
+; CHECK-NEXT:    ret i1 false
+;
+  %row = shl nuw nsw i32 %idx, 7
+  %base = getelementptr inbounds i8, ptr @g_i32_lo, i32 %row
+  %p = getelementptr inbounds i8, ptr %base, i32 20
+  %v = load i32, ptr %p, align 4
+  %cmp = icmp eq i32 %v, 0
+  ret i1 %cmp
+}
+
+; Same as above, without nusw/nuw (the index is masked in this case).
+define i1 @load_cmp_offset_past_end_no_flags(i32 %idx) {
+; CHECK-LABEL: @load_cmp_offset_past_end_no_flags(
+; CHECK-NEXT:    ret i1 false
+;
+  %row = shl i32 %idx, 7
+  %base = getelementptr i8, ptr @g_i32_lo, i32 %row
+  %p = getelementptr i8, ptr %base, i32 20
+  %v = load i32, ptr %p, align 4
+  %cmp = icmp eq i32 %v, 0
+  ret i1 %cmp
+}
+
 ; Mask is 0b10101010
 define i1 @load_vs_array_type_mismatch1(i32 %idx) {
 ; CHECK-LABEL: @load_vs_array_type_mismatch1(

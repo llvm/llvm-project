@@ -721,6 +721,9 @@ Makes programs 10x faster by doing Special New Thing.
   options have been removed and are now ignored.
 * LLDB now supports native user-space debugging on OpenBSD for i386, x86_64,
   ARM, AArch64, PPC, PPC64 and RISCV64.
+* The libedit based readline module for the embedded Python interpreter is now
+  enabled on OpenBSD. GNU readline is no longer loaded together with libedit,
+  which fixes the symbol size mismatch warnings printed when LLDB starts.
 
 #### SBAPI
 
