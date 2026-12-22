@@ -3878,8 +3878,23 @@ LegalizerHelper::lowerBitcast(MachineInstr &MI) {
       getUnmergePieces(SrcRegs, MIRBuilder, Src, SrcPartTy);
       for (Register &SrcReg : SrcRegs)
         SrcReg = MIRBuilder.buildBitcast(DstCastTy, SrcReg).getReg(0);
-    } else
+    } else {
       getUnmergePieces(SrcRegs, MIRBuilder, Src, SrcEltTy);
+      // Widening the merge needs integer pieces and an integer result, so
+      // merge float elements as integers, and bitcast the result to a float.
+      if (SrcEltTy.isFloat()) {
+        LLT IntEltTy = SrcEltTy.changeToInteger();
+        for (Register &SrcReg : SrcRegs)
+          SrcReg = MIRBuilder.buildBitcast(IntEltTy, SrcReg).getReg(0);
+      }
+      if (DstTy.isFloat()) {
+        auto Merge =
+            MIRBuilder.buildMergeLikeInstr(DstTy.changeToInteger(), SrcRegs);
+        MIRBuilder.buildBitcast(Dst, Merge);
+        MI.eraseFromParent();
+        return Legalized;
+      }
+    }
 
     MIRBuilder.buildMergeLikeInstr(Dst, SrcRegs);
     MI.eraseFromParent();
