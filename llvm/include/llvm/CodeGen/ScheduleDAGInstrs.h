@@ -196,6 +196,15 @@ protected:
   DbgValueVector DbgValues;
   MachineInstr *FirstDbgValue = nullptr;
 
+  /// Choose where to reinsert the instructions in DbgValues, once the
+  /// non-debug instructions in [Begin, End) are in their final order, by
+  /// updating the instruction each one is paired with. This places every
+  /// DBG_INSTR_REF below the instruction it refers to, and keeps assignments
+  /// to the same variable in their original order. Does nothing without
+  /// instruction referencing.
+  void orderDbgValues(MachineBasicBlock::iterator Begin,
+                      MachineBasicBlock::iterator End);
+
   /// Set of live physical registers for updating kill flags.
   LiveRegUnits LiveRegs;
 
