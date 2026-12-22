@@ -29,9 +29,9 @@
 #include "llvm/Analysis/MemorySSA.h"
 #include "llvm/Analysis/MemorySSAUpdater.h"
 #include "llvm/Analysis/PostDominators.h"
-#include "llvm/Analysis/TargetLibraryInfo.h"
 #include "llvm/Analysis/ValueTracking.h"
 #include "llvm/IR/BasicBlock.h"
+#include "llvm/IR/ConstantRange.h"
 #include "llvm/IR/Constants.h"
 #include "llvm/IR/DataLayout.h"
 #include "llvm/IR/DerivedTypes.h"
@@ -1389,8 +1389,8 @@ bool MemCpyOptPass::processMemSetMemCpyDependence(MemCpyInst *MemCpy,
   // loop if BasicAA is smart enough to understand that dst and dst + src_size
   // are still MustAlias after the transform.
   Value *SrcSize = MemCpy->getLength();
-  if (!isKnownNonZero(SrcSize,
-                      SimplifyQuery(MemCpy->getDataLayout(), DT, AC, MemCpy)))
+  SimplifyQuery SQ(MemCpy->getDataLayout(), DT, AC, MemCpy);
+  if (!isKnownNonZero(SrcSize, SQ))
     return false;
 
   // Check that src and dst of the memcpy aren't the same. While memcpy
@@ -1418,6 +1418,24 @@ bool MemCpyOptPass::processMemSetMemCpyDependence(MemCpyInst *MemCpy,
   if (DestSize == SrcSize) {
     eraseInstruction(MemSet);
     return true;
+  }
+
+  if (auto *SetLen = dyn_cast<ConstantInt>(DestSize);
+      SetLen && !MemSet->isForceInlined() && !isa<ConstantInt>(SrcSize)) {
+    APInt MinCopied =
+        computeConstantRangeIncludingKnownBits(SrcSize, /*ForSigned=*/false, SQ)
+            .getUnsignedMin();
+    if (MinCopied.isZero())
+      MinCopied = 1; // SrcSize is known nonzero.
+    unsigned Width = std::max(SetLen->getBitWidth(), MinCopied.getBitWidth());
+    if (MinCopied.zext(Width).uge(SetLen->getValue().zext(Width))) {
+      eraseInstruction(MemSet);
+      return true;
+    }
+
+    // A variable-length tail may turn a few fixed stores into branches or a
+    // library call.
+    return false;
   }
 
   // By default, create an unaligned memset.
@@ -2350,14 +2368,13 @@ bool MemCpyOptPass::iterateOnFunction(Function &F) {
 }
 
 PreservedAnalyses MemCpyOptPass::run(Function &F, FunctionAnalysisManager &AM) {
-  auto &TLI = AM.getResult<TargetLibraryAnalysis>(F);
   auto *AA = &AM.getResult<AAManager>(F);
   auto *AC = &AM.getResult<AssumptionAnalysis>(F);
   auto *DT = &AM.getResult<DominatorTreeAnalysis>(F);
   auto *PDT = &AM.getResult<PostDominatorTreeAnalysis>(F);
   auto *MSSA = &AM.getResult<MemorySSAAnalysis>(F);
 
-  bool MadeChange = runImpl(F, &TLI, AA, AC, DT, PDT, &MSSA->getMSSA());
+  bool MadeChange = runImpl(F, AA, AC, DT, PDT, &MSSA->getMSSA());
   if (!MadeChange)
     return PreservedAnalyses::all();
 
@@ -2367,12 +2384,10 @@ PreservedAnalyses MemCpyOptPass::run(Function &F, FunctionAnalysisManager &AM) {
   return PA;
 }
 
-bool MemCpyOptPass::runImpl(Function &F, TargetLibraryInfo *TLI_,
-                            AliasAnalysis *AA_, AssumptionCache *AC_,
-                            DominatorTree *DT_, PostDominatorTree *PDT_,
-                            MemorySSA *MSSA_) {
+bool MemCpyOptPass::runImpl(Function &F, AliasAnalysis *AA_,
+                            AssumptionCache *AC_, DominatorTree *DT_,
+                            PostDominatorTree *PDT_, MemorySSA *MSSA_) {
   bool MadeChange = false;
-  TLI = TLI_;
   AA = AA_;
   AC = AC_;
   DT = DT_;
