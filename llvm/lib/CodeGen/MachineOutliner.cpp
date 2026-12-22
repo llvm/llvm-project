@@ -58,6 +58,7 @@
 #include "CodeGenOptions.h"
 #include "llvm/ADT/BitVector.h"
 #include "llvm/ADT/DenseMap.h"
+#include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/SmallSet.h"
 #include "llvm/ADT/Statistic.h"
 #include "llvm/ADT/Twine.h"
@@ -412,7 +413,7 @@ struct MachineOutliner : public ModulePass {
   /// which will be dead-stripped not going to the final binary.
   /// A post-process using llvm-cgdata, lld, or ThinLTO can merge them into
   /// a global oulined hash tree for the subsequent codegen.
-  std::unique_ptr<OutlinedHashTree> LocalHashTree;
+  std::unique_ptr<MutableOutlinedHashTree> LocalHashTree;
 
   /// The mode of the outliner.
   /// When is's CGDataMode::None, candidates are populated with the suffix tree
@@ -428,7 +429,7 @@ struct MachineOutliner : public ModulePass {
   /// invalidated by outlining. Their surviving sites are recounted at the end.
   SmallVector<SmallVector<stable_hash>> UnprofitableCandidates;
   // Terminals store one-based indices into UnprofitableCandidates.
-  OutlinedHashTree UnprofitableCandidateHashTree;
+  MutableOutlinedHashTree UnprofitableCandidateHashTree;
 
   StringRef getPassName() const override { return "Machine Outliner"; }
 
@@ -663,7 +664,7 @@ getMatchedEntries(InstructionMapper &Mapper, const OutlinedHashTree &HashTree) {
   SmallVector<MatchedEntry> MatchedEntries;
   auto Size = UnsignedVec.size();
 
-  const auto *RootNode = HashTree.getRoot();
+  auto RootCursor = HashTree.getRootCursor();
 
   auto getValidInstr = [&](unsigned Index) -> const MachineInstr * {
     if (UnsignedVec[Index] >= Mapper.LegalInstrNumber)
@@ -672,19 +673,20 @@ getMatchedEntries(InstructionMapper &Mapper, const OutlinedHashTree &HashTree) {
   };
 
   auto getStableHashAndFollow =
-      [](const MachineInstr &MI, const HashNode *CurrNode) -> const HashNode * {
+      [&HashTree](const MachineInstr &MI,
+                  const OutlinedHashTree::HashNodeCursor &CurrNode)
+      -> std::optional<OutlinedHashTree::HashNodeCursor> {
     stable_hash StableHash = hashInstruction(MI);
     if (!StableHash)
-      return nullptr;
-    auto It = CurrNode->Successors.find(StableHash);
-    return (It == CurrNode->Successors.end()) ? nullptr : It->second.get();
+      return std::nullopt;
+    return CurrNode.getSuccessor(HashTree, StableHash);
   };
 
   for (unsigned I = 0; I < Size; ++I) {
     const MachineInstr *MI = getValidInstr(I);
     if (!MI || MI->isDebugInstr())
       continue;
-    const HashNode *CurrNode = getStableHashAndFollow(*MI, RootNode);
+    auto CurrNode = getStableHashAndFollow(*MI, RootCursor);
     if (!CurrNode)
       continue;
 
@@ -695,12 +697,12 @@ getMatchedEntries(InstructionMapper &Mapper, const OutlinedHashTree &HashTree) {
       // Skip debug instructions as we did for the outlined function.
       if (MJ->isDebugInstr())
         continue;
-      CurrNode = getStableHashAndFollow(*MJ, CurrNode);
+      CurrNode = getStableHashAndFollow(*MJ, *CurrNode);
       if (!CurrNode)
         break;
       // Even with a match ending with a terminal, we continue finding
       // matches to populate all candidates.
-      if (auto Count = CurrNode->Terminals)
+      if (auto Count = CurrNode->getTerminals(HashTree))
         MatchedEntries.emplace_back(I, J, *Count);
     }
   }
@@ -1356,23 +1358,15 @@ bool MachineOutliner::outline(
       LLVM_DEBUG(dbgs() << "   .. " << *CallInst);
 #endif
 
-      // If the caller tracks liveness, then we need to make sure that
-      // anything we outline doesn't break liveness assumptions. The outlined
-      // functions themselves currently don't track liveness, but we should
-      // make sure that the ranges we yank things out of aren't wrong.
+      // Preserve liveness information in the caller.
       if (MBB.getParent()->getProperties().hasTracksLiveness()) {
-        // The following code is to add implicit def and use operands to the
-        // call instruction. It also updates call site information for moved
-        // code.
-        SmallSet<Register, 2> UseRegs, DefRegs;
-        LiveRegUnits LiveUnits(
-            *MBB.getParent()->getSubtarget().getRegisterInfo());
-        // Copy over the defs in the outlined range.
-        // First inst in outlined range <-- Anything that's defined in this
-        // ...                           .. range has to be added as an
-        // implicit Last inst in outlined range  <-- def to the call
-        // instruction. Also remove call site information for outlined block
-        // of code. The exposed uses need to be copied in the outlined range.
+        const TargetRegisterInfo &TRI =
+            *MBB.getParent()->getSubtarget().getRegisterInfo();
+        SmallSet<Register, 2> DefRegs;
+        LivePhysRegs LiveRegs(TRI);
+
+        // Collect the registers defined by the outlined instructions and the
+        // live-in registers they use.
         for (MachineBasicBlock::reverse_iterator
                  Iter = EndIt.getReverse(),
                  Last = std::next(CallInst.getReverse());
@@ -1380,16 +1374,10 @@ bool MachineOutliner::outline(
           MachineInstr *MI = &*Iter;
           if (MI->isDebugInstr())
             continue;
-          LiveUnits.stepBackward(*MI);
-          for (MachineOperand &MOP : MI->operands()) {
-            if (!MOP.isReg() || !MOP.getReg())
-              continue;
-
-            if (MOP.isDef())
-              DefRegs.insert(MOP.getReg());
-            else if (MOP.readsReg() && MOP.getReg().isPhysical())
-              UseRegs.insert(MOP.getReg());
-          }
+          LiveRegs.stepBackward(*MI);
+          for (const MachineOperand &MO : phys_regs_and_masks(*MI))
+            if (MO.isReg() && MO.isDef())
+              DefRegs.insert(MO.getReg());
           if (MI->isCandidateForAdditionalCallInfo())
             MI->getMF()->eraseAdditionalCallInfo(MI);
         }
@@ -1400,12 +1388,17 @@ bool MachineOutliner::outline(
               MachineOperand::CreateReg(I, true, /* isDef = true */
                                         true /* isImp = true */));
 
-        // If it's live into the range, add it to the call instruction.
-        for (const Register &I : UseRegs)
-          if (!LiveUnits.available(I.asMCReg()))
-            CallInst->addOperand(
-                MachineOperand::CreateReg(I, false, /* isDef = false */
-                                          true /* isImp = true */));
+        // Add the input registers as implicit uses on the outlined call.
+        for (MCPhysReg Reg : LiveRegs) {
+          // A live super-register already covers its sub-registers.
+          if (llvm::any_of(TRI.superregs(Reg), [&](MCPhysReg Super) {
+                return LiveRegs.contains(Super);
+              }))
+            continue;
+          CallInst->addOperand(
+              MachineOperand::CreateReg(Reg, false, /* isDef = false */
+                                        true /* isImp = true */));
+        }
       }
 
       // Erase from the point after where the call was inserted up to, and
@@ -1660,7 +1653,7 @@ void MachineOutliner::initializeOutlinerMode(const Module &M) {
   if (cgdata::emitCGData(LibraryOptions)) {
     OutlinerMode = CGDataMode::Write;
     // Create a local outlined hash tree to be published.
-    LocalHashTree = std::make_unique<OutlinedHashTree>();
+    LocalHashTree = std::make_unique<MutableOutlinedHashTree>();
     // We don't need to read the outlined hash tree from the previous codegen
   } else if (cgdata::hasOutlinedHashTree(LibraryOptions))
     OutlinerMode = CGDataMode::Read;

@@ -428,7 +428,8 @@ PreservedAnalyses LegalizerPass::run(MachineFunction &MF,
   if (!Changed)
     return PreservedAnalyses::all();
   PreservedAnalyses PA = getMachineFunctionPassPreservedAnalyses();
-  PA.preserve<GISelCSEAnalysis>();
+  if (isCSEEnabled())
+    PA.preserve<GISelCSEAnalysis>();
   PA.preserve<GISelValueTrackingAnalysis>();
   return PA;
 }

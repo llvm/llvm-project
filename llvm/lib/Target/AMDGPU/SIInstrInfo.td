@@ -28,7 +28,8 @@ def SIEncodingFamily {
   int GFX1170 = 11;
   int GFX12 = 12;
   int GFX1250 = 13;
-  int GFX13 = 14;
+  int GFX1260 = 14;
+  int GFX13 = 15;
 }
 
 //===----------------------------------------------------------------------===//
@@ -44,6 +45,7 @@ class GFXGen<Predicate pred, string dn, string suffix, int sub> {
 
 def GFX13Gen         : GFXGen<isGFX13Only, "GFX13", "_gfx13", SIEncodingFamily.GFX13>;
 def GFX1250Gen       : GFXGen<isGFX125xOnly, "GFX1250", "_gfx1250", SIEncodingFamily.GFX1250>;
+def GFX1260Gen       : GFXGen<isGFX1260Only, "GFX1260", "_gfx1260", SIEncodingFamily.GFX1260>;
 def GFX12Not12_50Gen : GFXGen<isGFX12Not12_50, "GFX12", "_gfx12", SIEncodingFamily.GFX12>;
 def GFX12Gen         : GFXGen<isGFX12Only, "GFX12", "_gfx12", SIEncodingFamily.GFX12>;
 def GFX1170Gen       : GFXGen<isGFX1170Only, "GFX1170", "_gfx1170", SIEncodingFamily.GFX1170>;
@@ -893,6 +895,52 @@ defm atomic_load_xor : SIAtomicM0Glue2 <"LOAD_XOR">;
 defm atomic_load_umin : SIAtomicM0Glue2 <"LOAD_UMIN">;
 defm atomic_load_umax : SIAtomicM0Glue2 <"LOAD_UMAX">;
 defm atomic_swap : SIAtomicM0Glue2 <"SWAP">;
+
+// atomic_swap only accepts integer types.
+def SDTAtomicSwapAnyTy : SDTypeProfile<1, 2, [
+  SDTCisSameAs<0, 2>, SDTCisPtrTy<1>
+]>;
+def atomic_swap_anyty : SDNode<"ISD::ATOMIC_SWAP", SDTAtomicSwapAnyTy,
+  [SDNPHasChain, SDNPMayStore, SDNPMayLoad, SDNPMemOperand]>;
+def atomic_swap_anyty_glue : SDNode<"ISD::ATOMIC_SWAP", SDTAtomicSwapAnyTy,
+  [SDNPHasChain, SDNPMayStore, SDNPMayLoad, SDNPMemOperand, SDNPInGlue]>;
+
+defvar atomic_swap_b32_types =
+  !listconcat([v2i16, v2f16, v2bf16], Reg32PtrTypes.types);
+defvar atomic_swap_b64_types =
+  !listconcat([v2i32, v2f32, v4i16, v4f16, v4bf16], Reg64PtrTypes.types);
+defvar atomic_swap_types =
+  !listconcat(atomic_swap_b32_types, atomic_swap_b64_types);
+
+// The memory type of a swap is always the value type, so don't check it. This
+// also avoids pointer MemoryVTs, which do not exist in SelectionDAG.
+multiclass binary_atomic_op_vt<SDNode atomic_op, list<ValueType> vts> {
+  foreach vt = vts in {
+    def _#vt : PatFrag<(ops node:$ptr, node:$val),
+                       (atomic_op node:$ptr, node:$val)> {
+      let IsAtomic = true;
+    }
+  }
+}
+
+foreach as = atomic_addrspace_names in {
+  let AddressSpaces = !cast<AddressSpaceList>("LoadAddress_"#as).AddrSpaces in {
+    defm "atomic_swap_"#as : binary_atomic_op_vt<atomic_swap_anyty,
+                                                 atomic_swap_types>;
+    let HasNoUse = true in
+    defm "atomic_swap_"#as#"_noret" : binary_atomic_op_vt<atomic_swap_anyty,
+                                                          atomic_swap_types>;
+  }
+}
+
+let AddressSpaces = StoreAddress_local.AddrSpaces in
+defm atomic_swap_local_m0 : binary_atomic_op_vt<atomic_swap_anyty_glue,
+                                                atomic_swap_types>;
+
+let AddressSpaces = StoreAddress_region.AddrSpaces in
+defm atomic_swap_region_m0 : binary_atomic_op_vt<atomic_swap_anyty_glue,
+                                                 atomic_swap_types>;
+
 defm atomic_load_fadd : SIAtomicM0Glue2 <"LOAD_FADD", 0, SDTAtomic2_f32, 0>;
 defm atomic_load_fmin : SIAtomicM0Glue2 <"LOAD_FMIN", 0, SDTAtomic2_f32, 0>;
 defm atomic_load_fmax : SIAtomicM0Glue2 <"LOAD_FMAX", 0, SDTAtomic2_f32, 0>;
@@ -3512,6 +3560,7 @@ def getMCOpcodeGen : InstrMapping {
                    [!cast<string>(SIEncodingFamily.GFX1170)],
                    [!cast<string>(SIEncodingFamily.GFX12)],
                    [!cast<string>(SIEncodingFamily.GFX1250)],
+                   [!cast<string>(SIEncodingFamily.GFX1260)],
                    [!cast<string>(SIEncodingFamily.GFX13)]];
 }
 

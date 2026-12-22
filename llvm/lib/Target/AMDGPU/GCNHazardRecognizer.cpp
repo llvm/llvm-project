@@ -2631,7 +2631,7 @@ bool GCNHazardRecognizer::fixReturnToEpilogVALUHazards(MachineInstr *MI) {
   // Instructions which cause va_vdst==0 expire the hazard.
   auto IsExpiredFn = [](const MachineInstr &I, int) {
     return SIInstrInfo::isVMEM(I) || SIInstrInfo::isDS(I) ||
-           SIInstrInfo::isEXP(I) ||
+           SIInstrInfo::isEXP(I) || I.getOpcode() == AMDGPU::S_WAIT_IDLE ||
            (I.getOpcode() == AMDGPU::S_WAITCNT_DEPCTR &&
             AMDGPU::DepCtr::decodeFieldVaVdst(
                 static_cast<unsigned>(I.getOperand(0).getImm())) == 0);
@@ -3040,8 +3040,12 @@ bool GCNHazardRecognizer::fixShift64HighRegBug(MachineInstr *MI) {
   Register DstReg = MI->getOperand(0).getReg();
   if (!Src1->isReg() || Src1->getReg() != DstReg) {
     Register DstLo = TRI.getSubReg(DstReg, AMDGPU::sub0);
-    runOnInstruction(
-        BuildMI(*MBB, MI, DL, TII.get(AMDGPU::V_MOV_B32_e32), DstLo).add(*Amt));
+    MachineInstr *MovMI =
+        BuildMI(*MBB, MI, DL, TII.get(AMDGPU::V_MOV_B32_e32), DstLo).add(*Amt);
+    // The shift might still read the shift amount register as part of Src1.
+    if (Src1->isReg() && TRI.regsOverlap(Src1->getReg(), AmtReg))
+      MovMI->getOperand(1).setIsKill(false);
+    runOnInstruction(MovMI);
     Amt->setReg(DstLo);
     Amt->setIsKill(true);
     return true;

@@ -62,6 +62,30 @@ TEST_F(DefineOutlineTest, TriggersOnFunctionDecl) {
       return;
     }]]]])cpp");
 
+  // Not available for declarations that already have an out-of-line definition
+  // in the same translation unit.
+  EXPECT_UNAVAILABLE(R"cpp(
+    struct Foo {
+      void f^oo();
+    };
+
+    void Foo::foo() {}
+  )cpp");
+
+  EXPECT_UNAVAILABLE(R"cpp(
+    template <typename T>
+    struct W {
+      T& val^ue();
+      const T& val^ue() const;
+    };
+
+    template <typename T>
+    T& W<T>::value() { static T v; return v; }
+
+    template <typename T>
+    const T& W<T>::value() const { static T v; return v; }
+  )cpp");
+
   FileName = "Test.hpp";
   // Not available unless function name or fully body is selected.
   EXPECT_UNAVAILABLE(R"cpp(

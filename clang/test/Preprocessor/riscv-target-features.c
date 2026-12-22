@@ -43,11 +43,15 @@
 // CHECK-NOT: __riscv_smidctrl {{.*$}}
 // CHECK-NOT: __riscv_smijt {{.*$}}
 // CHECK-NOT: __riscv_smip {{.*$}}
+// CHECK-NOT: __riscv_smlwid {{.*$}}
+// CHECK-NOT: __riscv_smlwidlist {{.*$}}
 // CHECK-NOT: __riscv_smmpm{{.*$}}
 // CHECK-NOT: __riscv_smnip {{.*$}}
 // CHECK-NOT: __riscv_smnpm{{.*$}}
 // CHECK-NOT: __riscv_smpmpdeleg {{.*$}}
 // CHECK-NOT: __riscv_smpmpmt {{.*$}}
+// CHECK-NOT: __riscv_smwid {{.*$}}
+// CHECK-NOT: __riscv_smwiddeleg {{.*$}}
 // CHECK-NOT: __riscv_smrnmi {{.*$}}
 // CHECK-NOT: __riscv_smstateen {{.*$}}
 // CHECK-NOT: __riscv_ssaia {{.*$}}
@@ -64,6 +68,7 @@
 // CHECK-NOT: __riscv_ssijt {{.*$}}
 // CHECK-NOT: __riscv_ssip {{.*$}}
 // CHECK-NOT: __riscv_ssnip {{.*$}}
+// CHECK-NOT: __riscv_sswid {{.*$}}
 // CHECK-NOT: __riscv_ssnpm{{.*$}}
 // CHECK-NOT: __riscv_sspm{{.*$}}
 // CHECK-NOT: __riscv_sspmp {{.*$}}
@@ -1370,6 +1375,51 @@
 // RUN:   -march=rv64isscsrind1p0 -E -dM %s \
 // RUN:   -o - | FileCheck --check-prefix=CHECK-SSCSRIND-EXT %s
 // CHECK-SSCSRIND-EXT: __riscv_sscsrind  1000000{{$}}
+
+// RUN: %clang --target=riscv32 -menable-experimental-extensions \
+// RUN:   -march=rv32ismwid0p9 -E -dM %s \
+// RUN:   -o - | FileCheck --check-prefix=CHECK-SMWID-EXT %s
+// RUN: %clang --target=riscv64 -menable-experimental-extensions \
+// RUN:   -march=rv64ismwid0p9 -E -dM %s \
+// RUN:   -o - | FileCheck --check-prefix=CHECK-SMWID-EXT %s
+// CHECK-SMWID-EXT: __riscv_smwid 9000{{$}}
+
+// RUN: %clang --target=riscv32 -menable-experimental-extensions \
+// RUN:   -march=rv32i_smlwid0p9 -E -dM %s \
+// RUN:   -o - | FileCheck --check-prefix=CHECK-SMLWID-EXT %s
+// RUN: %clang --target=riscv64 -menable-experimental-extensions \
+// RUN:   -march=rv64i_smlwid0p9 -E -dM %s \
+// RUN:   -o - | FileCheck --check-prefix=CHECK-SMLWID-EXT %s
+// CHECK-SMLWID-EXT: __riscv_smlwid 9000{{$}}
+
+// RUN: %clang --target=riscv32 -menable-experimental-extensions \
+// RUN:   -march=rv32i_smlwidlist0p9 -E -dM %s \
+// RUN:   -o - | FileCheck --check-prefix=CHECK-SMLWIDLIST-EXT %s
+// RUN: %clang --target=riscv64 -menable-experimental-extensions \
+// RUN:   -march=rv64i_smlwidlist0p9 -E -dM %s \
+// RUN:   -o - | FileCheck --check-prefix=CHECK-SMLWIDLIST-EXT %s
+// CHECK-SMLWIDLIST-EXT: __riscv_smlwid 9000{{$}}
+// CHECK-SMLWIDLIST-EXT: __riscv_smlwidlist 9000{{$}}
+// CHECK-SMLWIDLIST-EXT: __riscv_smwid 9000{{$}}
+
+// RUN: %clang --target=riscv32 -menable-experimental-extensions \
+// RUN:   -march=rv32i_smwiddeleg0p9 -E -dM %s \
+// RUN:   -o - | FileCheck --check-prefix=CHECK-SMWIDDELEG-EXT %s
+// RUN: %clang --target=riscv64 -menable-experimental-extensions \
+// RUN:   -march=rv64i_smwiddeleg0p9 -E -dM %s \
+// RUN:   -o - | FileCheck --check-prefix=CHECK-SMWIDDELEG-EXT %s
+// CHECK-SMWIDDELEG-EXT: __riscv_smlwid 9000{{$}}
+// CHECK-SMWIDDELEG-EXT: __riscv_smwiddeleg 9000{{$}}
+
+// RUN: %clang --target=riscv32 -menable-experimental-extensions \
+// RUN:   -march=rv32i_sswid0p9 -E -dM %s \
+// RUN:   -o - | FileCheck --check-prefix=CHECK-SSWID-EXT %s
+// RUN: %clang --target=riscv64 -menable-experimental-extensions \
+// RUN:   -march=rv64i_sswid0p9 -E -dM %s \
+// RUN:   -o - | FileCheck --check-prefix=CHECK-SSWID-EXT %s
+// CHECK-SSWID-EXT: __riscv_smlwid 9000{{$}}
+// CHECK-SSWID-EXT: __riscv_smwiddeleg 9000{{$}}
+// CHECK-SSWID-EXT: __riscv_sswid 9000{{$}}
 
 // RUN: %clang --target=riscv32 \
 // RUN:   -march=rv32isspmp1p0 -E -dM %s \
