@@ -56,12 +56,43 @@ mlir::Block *replaceThrowWithTryThrow(cir::ThrowOp throwOp,
                                       mlir::Location loc,
                                       mlir::RewriterBase &rewriter);
 
+/// Move the static alloca \p alloca into \p destBlock, after the allocas
+/// already at the start of that block, and clear its `const` attribute.
+/// \p insertPoint holds the first non-alloca op of \p destBlock. If it is
+/// null, it is computed and stored so that later calls for the same block
+/// place their allocas after this one, preserving their relative order.
+void hoistAlloca(cir::AllocaOp alloca, mlir::Block &destBlock,
+                 mlir::Operation *&insertPoint);
+
 /// Collect ops in blocks that are unreachable from their region's entry,
 /// appending them to \p ops. Used by CIR passes that drive
 /// `applyPartialConversion` and need to feed it operations the conversion
 /// driver's dominance-order traversal would otherwise skip.
 void collectUnreachable(mlir::Operation *parent,
                         llvm::SmallVectorImpl<mlir::Operation *> &ops);
+
+/// Returns true if \p region holds only cir.lifetime.end operations and its
+/// terminator. Such a cleanup participates in existing EH paths but does not
+/// require an unwind edge of its own.
+bool isLifetimeMarkerOnly(mlir::Region &region);
+
+/// Returns the innermost operation that an exception escaping \p op reaches
+/// within its function, or null if there is none. The result is one of:
+///   - a cir.try whose try region contains \p op and that has a handler other
+///     than `unwind`,
+///   - a cir.cleanup.scope whose body region contains \p op and whose cleanup
+///     runs on the EH path and does more than end lifetimes, or
+///   - a loop whose cleanup has not yet been rewritten to a cir.cleanup.scope,
+///     where \p op is outside that cleanup and the cleanup meets the same
+///     condition.
+/// A cir.try does not catch exceptions from its own handlers, and a cleanup
+/// does not protect itself, so the search follows regions rather than parent
+/// operations.
+mlir::Operation *getEnclosingEHScope(mlir::Operation *op);
+
+/// Returns true if \p tryOp is a terminate scope, which has a single catch-all
+/// handler whose region begins with cir.eh.terminate.
+bool isTerminateScope(cir::TryOp tryOp);
 
 } // namespace cir
 

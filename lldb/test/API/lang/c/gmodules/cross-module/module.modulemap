@@ -1,0 +1,9 @@
+module ModA {
+  header "a.h"
+  export *
+}
+
+module ModB {
+  header "b.h"
+  export *
+}

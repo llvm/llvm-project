@@ -15,6 +15,7 @@
 #include "MCTargetDesc/RISCVMatInt.h"
 #include "RISCV.h"
 #include "RISCVMachineFunctionInfo.h"
+#include "RISCVStateAttributes.h"
 #include "RISCVSubtarget.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/SmallVector.h"
@@ -593,50 +594,36 @@ void RISCVInstrInfo::copyPhysReg(MachineBasicBlock &MBB,
     return;
   }
 
-  if (RISCV::FPR16RegClass.contains(DstReg) &&
-      RISCV::GPRRegClass.contains(SrcReg)) {
-    assert(STI.hasHalfFPLoadStoreMove() && "Unexpected extensions");
-    BuildMI(MBB, MBBI, DL, get(RISCV::FMV_H_X), DstReg)
-        .addReg(SrcReg, KillFlag);
-    return;
-  }
+  if (!STI.is64Bit()) {
+    if (RISCV::FPR32RegClass.contains(DstReg) &&
+        RISCV::GPRRegClass.contains(SrcReg)) {
+      BuildMI(MBB, MBBI, DL, get(RISCV::FMV_W_X), DstReg)
+          .addReg(SrcReg, KillFlag);
+      return;
+    }
 
-  if (RISCV::GPRRegClass.contains(DstReg) &&
-      RISCV::FPR16RegClass.contains(SrcReg)) {
-    assert(STI.hasHalfFPLoadStoreMove() && "Unexpected extensions");
-    BuildMI(MBB, MBBI, DL, get(RISCV::FMV_X_H), DstReg)
-        .addReg(SrcReg, KillFlag);
-    return;
-  }
+    if (RISCV::GPRRegClass.contains(DstReg) &&
+        RISCV::FPR32RegClass.contains(SrcReg)) {
+      BuildMI(MBB, MBBI, DL, get(RISCV::FMV_X_W), DstReg)
+          .addReg(SrcReg, KillFlag);
+      return;
+    }
+  } else {
+    if (RISCV::FPR64RegClass.contains(DstReg) &&
+        RISCV::GPRRegClass.contains(SrcReg)) {
+      assert(STI.getXLen() == 64 && "Unexpected GPR size");
+      BuildMI(MBB, MBBI, DL, get(RISCV::FMV_D_X), DstReg)
+          .addReg(SrcReg, KillFlag);
+      return;
+    }
 
-  if (RISCV::FPR32RegClass.contains(DstReg) &&
-      RISCV::GPRRegClass.contains(SrcReg)) {
-    BuildMI(MBB, MBBI, DL, get(RISCV::FMV_W_X), DstReg)
-        .addReg(SrcReg, KillFlag);
-    return;
-  }
-
-  if (RISCV::GPRRegClass.contains(DstReg) &&
-      RISCV::FPR32RegClass.contains(SrcReg)) {
-    BuildMI(MBB, MBBI, DL, get(RISCV::FMV_X_W), DstReg)
-        .addReg(SrcReg, KillFlag);
-    return;
-  }
-
-  if (RISCV::FPR64RegClass.contains(DstReg) &&
-      RISCV::GPRRegClass.contains(SrcReg)) {
-    assert(STI.getXLen() == 64 && "Unexpected GPR size");
-    BuildMI(MBB, MBBI, DL, get(RISCV::FMV_D_X), DstReg)
-        .addReg(SrcReg, KillFlag);
-    return;
-  }
-
-  if (RISCV::GPRRegClass.contains(DstReg) &&
-      RISCV::FPR64RegClass.contains(SrcReg)) {
-    assert(STI.getXLen() == 64 && "Unexpected GPR size");
-    BuildMI(MBB, MBBI, DL, get(RISCV::FMV_X_D), DstReg)
-        .addReg(SrcReg, KillFlag);
-    return;
+    if (RISCV::GPRRegClass.contains(DstReg) &&
+        RISCV::FPR64RegClass.contains(SrcReg)) {
+      assert(STI.getXLen() == 64 && "Unexpected GPR size");
+      BuildMI(MBB, MBBI, DL, get(RISCV::FMV_X_D), DstReg)
+          .addReg(SrcReg, KillFlag);
+      return;
+    }
   }
 
   // VR->VR copies.
@@ -906,21 +893,42 @@ std::optional<unsigned> getFoldedOpcode(MachineFunction &MF, MachineInstr &MI,
   }
 }
 
-// This is the version used during InlineSpiller::spillAroundUses
-MachineInstr *
-RISCVInstrInfo::foldMemoryOperandImpl(MachineFunction &MF, MachineInstr &MI,
-                                      ArrayRef<unsigned> Ops, int FrameIndex,
-                                      MachineInstr *&CopyMI, LiveIntervals *LIS,
-                                      VirtRegMap *VRM) const {
-  MachineBasicBlock::iterator InsertPt = MI;
-  std::optional<unsigned> LoadOpc = getFoldedOpcode(MF, MI, Ops, STI);
-  if (!LoadOpc)
-    return nullptr;
-  Register DstReg = MI.getOperand(0).getReg();
-  return BuildMI(*MI.getParent(), InsertPt, MI.getDebugLoc(), get(*LoadOpc),
-                 DstReg)
-      .addFrameIndex(FrameIndex)
-      .addImm(0);
+// Returns the number of bytes read by an integer load, or 0 if Opcode isn't
+// one of the supported RVI or Xqcilo loads.
+static unsigned getGPRLoadWidthInBytes(unsigned Opcode) {
+  switch (Opcode) {
+  case RISCV::LB:
+  case RISCV::LBU:
+  case RISCV::QC_E_LB:
+  case RISCV::QC_E_LBU:
+    return 1;
+  case RISCV::LH:
+  case RISCV::LHU:
+  case RISCV::QC_E_LH:
+  case RISCV::QC_E_LHU:
+    return 2;
+  case RISCV::LW:
+  case RISCV::LWU:
+  case RISCV::QC_E_LW:
+    return 4;
+  case RISCV::LD:
+    return 8;
+  default:
+    return 0;
+  }
+}
+
+static bool isXqciloLoadOpcode(unsigned Opcode) {
+  switch (Opcode) {
+  case RISCV::QC_E_LB:
+  case RISCV::QC_E_LBU:
+  case RISCV::QC_E_LH:
+  case RISCV::QC_E_LHU:
+  case RISCV::QC_E_LW:
+    return true;
+  default:
+    return false;
+  }
 }
 
 static unsigned getLoadPredicatedOpcode(unsigned Opcode) {
@@ -954,54 +962,214 @@ static unsigned getLoadPredicatedOpcode(unsigned Opcode) {
   }
 }
 
+// Validate the fold and build the destination and preserved-value operands.
+// The predicated load ties its destination to the value kept when the load is
+// not selected. Callers add the load address before finishPredicatedLoadFold.
+static std::optional<MachineInstrBuilder> beginPredicatedLoadFold(
+    MachineInstr &MI, unsigned PredOpc, ArrayRef<unsigned> Ops,
+    MachineBasicBlock::iterator InsertPt, MachineRegisterInfo &MRI,
+    const RISCVInstrInfo &TII, bool &Invert) {
+  if (Ops.size() != 1 || (Ops[0] != 1 && Ops[0] != 2))
+    return std::nullopt;
+
+  Invert = Ops[0] == 1;
+  const MachineOperand &FalseOp = MI.getOperand(Invert ? 2 : 1);
+  const MachineOperand &DestOp = MI.getOperand(0);
+  using RegSubRegPair = TargetInstrInfo::RegSubRegPair;
+  RegSubRegPair Dest(DestOp.getReg(), DestOp.getSubReg());
+  RegSubRegPair False(FalseOp.getReg(), FalseOp.getSubReg());
+
+  // The predicated load ties operand 0 (destination) to operand 1 (preserved
+  // value). Check each register view against its operand class, accounting for
+  // subregisters in both the class check and the tie.
+  const MCInstrDesc &PredDesc = TII.get(PredOpc);
+  const TargetRegisterInfo *TRI = MRI.getTargetRegisterInfo();
+  auto getPhysicalReg = [&](RegSubRegPair Reg) {
+    MCRegister PhysReg = Reg.Reg.asMCReg();
+    return Reg.SubReg ? TRI->getSubReg(PhysReg, Reg.SubReg) : PhysReg;
+  };
+  auto getCompatibleRegClass =
+      [&](RegSubRegPair Reg, unsigned OpIdx) -> const TargetRegisterClass * {
+    const TargetRegisterClass *RC =
+        TRI->getRegClass(PredDesc.operands()[OpIdx].RegClass);
+    if (Reg.Reg.isVirtual())
+      return Reg.SubReg ? TRI->getMatchingSuperRegClass(
+                              MRI.getRegClass(Reg.Reg), RC, Reg.SubReg)
+                        : TRI->getCommonSubClass(MRI.getRegClass(Reg.Reg), RC);
+
+    MCRegister PhysReg = getPhysicalReg(Reg);
+    return PhysReg && RC->contains(PhysReg) ? RC : nullptr;
+  };
+
+  const TargetRegisterClass *DestRC = getCompatibleRegClass(Dest, 0);
+  const TargetRegisterClass *FalseRC = getCompatibleRegClass(False, 1);
+  if (!DestRC || !FalseRC)
+    return std::nullopt;
+
+  // Two distinct physical registers are fixed and the allocator cannot coalesce
+  // them to satisfy the tie.
+  if (Dest.Reg.isPhysical() && False.Reg.isPhysical() &&
+      getPhysicalReg(Dest) != getPhysicalReg(False))
+    return std::nullopt;
+
+  if (Dest.Reg == False.Reg && Dest.SubReg != False.SubReg)
+    return std::nullopt;
+
+  // The tied virtual register views must have a common class so allocation can
+  // assign them to the same physical register.
+  if (Dest.Reg != False.Reg && False.Reg.isVirtual() && Dest.Reg.isVirtual()) {
+    // findCommonRegClass may return a superregister class when either operand
+    // has a subregister index. That class cannot constrain both registers: one
+    // may be a scalar and the other a register pair.
+    if (!TRI->findCommonRegClass(DestRC, Dest.SubReg, FalseRC, False.SubReg))
+      return std::nullopt;
+  }
+
+  // Commit the operand constraints only after validating the fold.
+  if (Dest.Reg.isVirtual())
+    MRI.setRegClass(Dest.Reg, DestRC);
+  if (False.Reg.isVirtual())
+    MRI.setRegClass(False.Reg, FalseRC);
+
+  MachineInstrBuilder NewMI =
+      BuildMI(*MI.getParent(), InsertPt, MI.getDebugLoc(), TII.get(PredOpc));
+  NewMI.add(DestOp);
+  NewMI.add(FalseOp);
+  return NewMI;
+}
+
+// Append PseudoCCMOVGPR's branch condition, inverted when folding its false
+// value operand.
+static MachineInstr *finishPredicatedLoadFold(MachineInstrBuilder NewMI,
+                                              MachineInstr &MI, bool Invert) {
+  unsigned BCC = MI.getOperand(MI.getNumExplicitOperands() - 3).getImm();
+  if (Invert)
+    BCC = RISCVCC::getInverseBranchOpcode(BCC);
+  NewMI.addImm(BCC);
+
+  NewMI.add({MI.getOperand(MI.getNumExplicitOperands() - 2),
+             MI.getOperand(MI.getNumExplicitOperands() - 1)});
+  return NewMI;
+}
+
+// This is the version used during InlineSpiller::spillAroundUses
+MachineInstr *
+RISCVInstrInfo::foldMemoryOperandImpl(MachineFunction &MF, MachineInstr &MI,
+                                      ArrayRef<unsigned> Ops, int FrameIndex,
+                                      MachineInstr *&CopyMI, LiveIntervals *LIS,
+                                      VirtRegMap *VRM) const {
+  // The fold here is already known to be a load
+
+  MachineBasicBlock::iterator InsertPt = MI;
+
+  // Fold a spilled PseudoCCMOVGPR operand into an SFB predicated load. A
+  // spilled GPR has no narrower value type here, so reload at XLEN.
+  if (MI.getOpcode() == RISCV::PseudoCCMOVGPR) {
+    if (!STI.hasShortForwardBranchILoad())
+      return nullptr;
+
+    unsigned BaseLoadOpc = STI.getXLen() == 32 ? RISCV::LW : RISCV::LD;
+    unsigned PredOpc = getLoadPredicatedOpcode(BaseLoadOpc);
+    MachineRegisterInfo &MRI = MF.getRegInfo();
+    bool Invert;
+    std::optional<MachineInstrBuilder> NewMI =
+        beginPredicatedLoadFold(MI, PredOpc, Ops, InsertPt, MRI, *this, Invert);
+    if (!NewMI)
+      return nullptr;
+    NewMI->addFrameIndex(FrameIndex).addImm(0);
+    return finishPredicatedLoadFold(*NewMI, MI, Invert);
+  }
+
+  // Fold a narrowing consumer into a load from the same address.
+  std::optional<unsigned> LoadOpc = getFoldedOpcode(MF, MI, Ops, STI);
+  if (!LoadOpc)
+    return nullptr;
+  Register DstReg = MI.getOperand(0).getReg();
+  return BuildMI(*MI.getParent(), InsertPt, MI.getDebugLoc(), get(*LoadOpc),
+                 DstReg)
+      .addFrameIndex(FrameIndex)
+      .addImm(0);
+}
+
+// Return DesiredOpc if it reads no more bytes than LoadOpc. The narrowed load
+// reads fresh data from the same address, so LoadOpc's signedness is
+// irrelevant.
+static std::optional<unsigned>
+reconcileNarrowedLoadOpcode(unsigned LoadOpc, unsigned DesiredOpc) {
+  unsigned LoadWidth = getGPRLoadWidthInBytes(LoadOpc);
+  unsigned DesiredWidth = getGPRLoadWidthInBytes(DesiredOpc);
+  if (!LoadWidth || !DesiredWidth || DesiredWidth > LoadWidth)
+    return std::nullopt;
+
+  // Preserve the wide-offset encoding when narrowing an Xqcilo load.
+  if (isXqciloLoadOpcode(LoadOpc)) {
+    switch (DesiredOpc) {
+    case RISCV::LB:
+      return RISCV::QC_E_LB;
+    case RISCV::LBU:
+      return RISCV::QC_E_LBU;
+    case RISCV::LH:
+      return RISCV::QC_E_LH;
+    case RISCV::LHU:
+      return RISCV::QC_E_LHU;
+    case RISCV::LW:
+      return RISCV::QC_E_LW;
+    default:
+      return std::nullopt;
+    }
+  }
+  return DesiredOpc;
+}
+
 MachineInstr *RISCVInstrInfo::foldMemoryOperandImpl(
     MachineFunction &MF, MachineInstr &MI, ArrayRef<unsigned> Ops,
     MachineInstr &LoadMI, MachineInstr *&CopyMI, LiveIntervals *LIS,
     VirtRegMap *VRM) const {
+  // These folds are only valid for a simple, non-atomic, non-volatile integer
+  // load at least as wide as the replacement. The replacement reads fresh data,
+  // so LoadMI's signedness does not matter.
+  if (!LoadMI.hasOneMemOperand())
+    return nullptr;
+  const MachineMemOperand *MMO = *LoadMI.memoperands_begin();
+  if (MMO->isVolatile() || MMO->isAtomic())
+    return nullptr;
+
   MachineBasicBlock::iterator InsertPt = MI;
-  // For now, only handle RISCV::PseudoCCMOVGPR.
-  if (MI.getOpcode() != RISCV::PseudoCCMOVGPR)
+
+  // Fold a loaded value with a SFB predicated use into an SFB predicated load.
+  if (MI.getOpcode() == RISCV::PseudoCCMOVGPR) {
+    unsigned PredOpc = getLoadPredicatedOpcode(LoadMI.getOpcode());
+    if (!STI.hasShortForwardBranchILoad() || !PredOpc)
+      return nullptr;
+
+    MachineRegisterInfo &MRI = MF.getRegInfo();
+    bool Invert;
+    std::optional<MachineInstrBuilder> NewMI =
+        beginPredicatedLoadFold(MI, PredOpc, Ops, InsertPt, MRI, *this, Invert);
+    if (!NewMI)
+      return nullptr;
+
+    const MCInstrDesc &DefDesc = LoadMI.getDesc();
+    for (unsigned i = 1, e = DefDesc.getNumOperands(); i != e; ++i)
+      NewMI->add(LoadMI.getOperand(i));
+
+    return finishPredicatedLoadFold(*NewMI, MI, Invert);
+  }
+
+  // Fold a narrowing consumer into a load from the same address.
+  std::optional<unsigned> DesiredOpc = getFoldedOpcode(MF, MI, Ops, STI);
+  if (!DesiredOpc)
+    return nullptr;
+  std::optional<unsigned> NarrowOpc =
+      reconcileNarrowedLoadOpcode(LoadMI.getOpcode(), *DesiredOpc);
+  if (!NarrowOpc)
     return nullptr;
 
-  unsigned PredOpc = getLoadPredicatedOpcode(LoadMI.getOpcode());
-
-  if (!STI.hasShortForwardBranchILoad() || !PredOpc)
-    return nullptr;
-
-  MachineRegisterInfo &MRI = MF.getRegInfo();
-  if (Ops.size() != 1 || (Ops[0] != 1 && Ops[0] != 2))
-    return nullptr;
-
-  bool Invert = Ops[0] == 2;
-  const MachineOperand &FalseReg = MI.getOperand(!Invert ? 2 : 1);
-  Register DestReg = MI.getOperand(0).getReg();
-  const TargetRegisterClass *PreviousClass = MRI.getRegClass(FalseReg.getReg());
-  if (!MRI.constrainRegClass(DestReg, PreviousClass))
-    return nullptr;
-
-  // Create a new predicated version of DefMI.
-  MachineInstrBuilder NewMI = BuildMI(*MI.getParent(), InsertPt,
-                                      MI.getDebugLoc(), get(PredOpc), DestReg);
-
-  // Copy the false register.
-  NewMI.add(FalseReg);
-
-  // Copy all the DefMI operands.
-  const MCInstrDesc &DefDesc = LoadMI.getDesc();
-  for (unsigned i = 1, e = DefDesc.getNumOperands(); i != e; ++i)
-    NewMI.add(LoadMI.getOperand(i));
-
-  // Add branch opcode, inverting if necessary.
-  unsigned BCC = MI.getOperand(MI.getNumExplicitOperands() - 3).getImm();
-  if (!Invert)
-    BCC = RISCVCC::getInverseBranchOpcode(BCC);
-  NewMI.addImm(BCC);
-
-  // Copy condition portion
-  NewMI.add({MI.getOperand(MI.getNumExplicitOperands() - 2),
-             MI.getOperand(MI.getNumExplicitOperands() - 1)});
-  NewMI.cloneMemRefs(LoadMI);
-  return NewMI;
+  Register DstReg = MI.getOperand(0).getReg();
+  return BuildMI(*MI.getParent(), InsertPt, MI.getDebugLoc(), get(*NarrowOpc),
+                 DstReg)
+      .add(LoadMI.getOperand(1))
+      .add(LoadMI.getOperand(2));
 }
 
 void RISCVInstrInfo::movImm(MachineBasicBlock &MBB,
@@ -2459,6 +2627,24 @@ bool RISCVInstrInfo::areRVVInstsReassociable(const MachineInstr &Root,
 
   // Mask
   if (RISCVII::usesMaskPolicy(TSFlags)) {
+    auto GetMaskSource = [&](const MachineInstr &MI) {
+      const auto *Info = RISCV::getMaskedPseudoInfo(MI.getOpcode());
+      assert(Info && "Expected a masked pseudo");
+      Register Reg =
+          MI.getOperand(Info->MaskOpIdx + MI.getNumExplicitDefs()).getReg();
+      while (Reg.isVirtual()) {
+        const MachineInstr *Def = MRI->getVRegDef(Reg);
+        if (!Def || !Def->isFullCopy() ||
+            !Def->getOperand(1).getReg().isVirtual())
+          break;
+        Reg = Def->getOperand(1).getReg();
+      }
+      return Reg;
+    };
+
+    if (GetMaskSource(Root) != GetMaskSource(Prev))
+      return false;
+
     const MachineBasicBlock *MBB = Root.getParent();
     const MachineBasicBlock::const_reverse_iterator It1(&Root);
     const MachineBasicBlock::const_reverse_iterator It2(&Prev);
@@ -3865,8 +4051,7 @@ bool RISCVInstrInfo::analyzeCandidate(outliner::Candidate &C) const {
     return false;
 
   // Otherwise, try to save X5 into t1-t6 (MachineOutlinerRegSave).
-  if (STI.getCLOpts().outliner_regsave && !C.getMF()->isOutlined() &&
-      findRegisterToSaveX5To(C, RegInfo))
+  if (!C.getMF()->isOutlined() && findRegisterToSaveX5To(C, RegInfo))
     return false;
 
   return true;
@@ -3874,7 +4059,6 @@ bool RISCVInstrInfo::analyzeCandidate(outliner::Candidate &C) const {
 
 std::optional<std::unique_ptr<outliner::OutlinedFunction>>
 RISCVInstrInfo::getOutliningCandidateInfo(
-    const MachineModuleInfo &MMI,
     std::vector<outliner::Candidate> &RepeatedSequenceLocs,
     unsigned MinRepeats) const {
 
@@ -3934,7 +4118,7 @@ RISCVInstrInfo::getOutliningCandidateInfo(
   if (MOCI != MachineOutlinerTailCall && CFICount > 0)
     return std::nullopt;
 
-  if (STI.getCLOpts().outliner_regsave && MOCI == MachineOutlinerDefault) {
+  if (MOCI == MachineOutlinerDefault) {
     // Set per-candidate overhead based on X5 availability
     for (auto &C : RepeatedSequenceLocs) {
 
@@ -3962,10 +4146,9 @@ RISCVInstrInfo::getOutliningCandidateInfo(
       RepeatedSequenceLocs, SequenceSize, FrameOverhead, MOCI);
 }
 
-outliner::InstrType
-RISCVInstrInfo::getOutliningTypeImpl(const MachineModuleInfo &MMI,
-                                     MachineBasicBlock::iterator &MBBI,
-                                     unsigned Flags) const {
+outliner::InstrType RISCVInstrInfo::getOutliningTypeImpl(
+    function_ref<MachineFunction *(const Function &)> GetMF,
+    MachineBasicBlock::iterator &MBBI, unsigned Flags) const {
   MachineInstr &MI = *MBBI;
   MachineBasicBlock *MBB = MI.getParent();
   const TargetRegisterInfo *TRI =

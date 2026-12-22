@@ -50,7 +50,8 @@ enum {
   GFX1170 = 11,
   GFX12 = 12,
   GFX1250 = 13,
-  GFX13 = 14,
+  GFX1260 = 14,
+  GFX13 = 15,
 };
 }
 
@@ -426,6 +427,8 @@ enum ClassFlags : unsigned {
 
 namespace AMDGPU {
 
+inline constexpr uint8_t BitOp3SrcBits[3] = {0xf0, 0xcc, 0xaa};
+
 enum OperandType : unsigned {
   /// Operands with register, 32-bit, or 64-bit immediate
   OPERAND_REG_IMM_INT32 = MCOI::OPERAND_FIRST_TARGET,
@@ -478,6 +481,45 @@ enum OperandType : unsigned {
   // Operand for source modifiers for VOP instructions
   OPERAND_INPUT_MODS,
 
+  // Register only operands
+  OPERAND_REG_BF16,
+  OPERAND_REG_FP16,
+  OPERAND_REG_FP32,
+  OPERAND_REG_FP64,
+  OPERAND_REG_INT1,
+  OPERAND_REG_INT16,
+  OPERAND_REG_INT32,
+  OPERAND_REG_INT64,
+  OPERAND_REG_V16BF16,
+  OPERAND_REG_V16FP16,
+  OPERAND_REG_V16FP32,
+  OPERAND_REG_V16INT16,
+  OPERAND_REG_V16INT32,
+  OPERAND_REG_V2BF16,
+  OPERAND_REG_V2FP16,
+  OPERAND_REG_V2FP32,
+  OPERAND_REG_V2FP64,
+  OPERAND_REG_V2INT16,
+  OPERAND_REG_V2INT32,
+  OPERAND_REG_V2INT64,
+  OPERAND_REG_V32BF16,
+  OPERAND_REG_V32FP16,
+  OPERAND_REG_V32FP32,
+  OPERAND_REG_V32INT32,
+  OPERAND_REG_V3INT32,
+  OPERAND_REG_V4FP16,
+  OPERAND_REG_V4FP32,
+  OPERAND_REG_V4FP64,
+  OPERAND_REG_V4INT16,
+  OPERAND_REG_V4INT32,
+  OPERAND_REG_V6INT32,
+  OPERAND_REG_V8BF16,
+  OPERAND_REG_V8FP16,
+  OPERAND_REG_V8FP32,
+  OPERAND_REG_V8FP64,
+  OPERAND_REG_V8INT16,
+  OPERAND_REG_V8INT32,
+
   // Operand for SDWA instructions
   OPERAND_SDWA_VOPC_DST,
 
@@ -492,6 +534,9 @@ enum OperandType : unsigned {
 
   OPERAND_SRC_FIRST = OPERAND_REG_IMM_INT32,
   OPERAND_SRC_LAST = OPERAND_REG_INLINE_C_LAST,
+
+  OPERAND_REG_FIRST = OPERAND_REG_BF16,
+  OPERAND_REG_LAST = OPERAND_SDWA_VOPC_DST,
 
   OPERAND_KIMM_FIRST = OPERAND_KIMM32,
   OPERAND_KIMM_LAST = OPERAND_KIMM64
@@ -664,6 +709,10 @@ enum CPol {
   TH_TYPE_STORE = 1 << 28,  // TH_STORE policy
   TH_TYPE_ATOMIC = 1 << 29, // TH_ATOMIC policy
   TH_REAL_BYPASS = 1 << 30, // is TH=3 bypass policy or not
+  // A numeric TH, encoded as is.
+  TH_TYPE_RAW = TH_TYPE_LOAD | TH_TYPE_STORE | TH_TYPE_ATOMIC,
+  // TH_PREFETCH policy
+  TH_TYPE_PREFETCH = 1 << 26,
 
   // Volatile (used to preserve/signal operation volatility for buffer
   // operations not a real instruction bit)
@@ -671,6 +720,17 @@ enum CPol {
   // The set of "cache policy" bits used for compiler features that
   // do not correspond to handware features.
   VIRTUAL_BITS = VOLATILE,
+};
+
+// TH values of vmem prefetch instructions.
+enum PrefetchTH {
+  PREFETCH_RT_SPEC = 0,
+  PREFETCH_RT_NONSPEC = 1,
+  PREFETCH_HT_SPEC = 2,
+  PREFETCH_HT_NONSPEC = 3,
+  PREFETCH_NT_RT_SPEC = 4,
+  PREFETCH_RT_NT_SPEC = 5,
+  PREFETCH_NT_HT_SPEC = 6,
 };
 
 } // namespace CPol
@@ -1356,6 +1416,8 @@ namespace VirtRegFlag {
 enum Register_Flag : uint8_t {
   // Register operand in a whole-wave mode operation.
   WWM_REG = 1 << 0,
+  // Scratch register written under a widened EXEC mask for an LDS flush.
+  LDS_FLUSH_SCRATCH = 1 << 1,
 };
 
 } // namespace VirtRegFlag

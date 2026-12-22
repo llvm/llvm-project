@@ -16,11 +16,15 @@
 #include <atomic>
 #include <cassert>
 #include <condition_variable>
+#include <cstdlib>
 #include <functional>
 #include <iostream>
 #include <mutex>
 #include <thread>
 #include <vector>
+#ifdef _WIN32
+#include <malloc.h>
+#endif
 
 #include "llvm/ADT/StringMap.h"
 #include "llvm/Support/ThreadPool.h"
@@ -252,6 +256,27 @@ extern "C" AsyncGroup *mlirAsyncRuntimeCreateGroup(int64_t size) {
   return group;
 }
 
+extern "C" void *mlirAsyncRuntimeAlignedAlloc(int64_t alignment, int64_t size) {
+#ifdef _WIN32
+  return _aligned_malloc(size, alignment);
+#elif defined(__APPLE__)
+  // aligned_alloc was added in macOS 10.15.
+  void *result = nullptr;
+  (void)::posix_memalign(&result, alignment, size);
+  return result;
+#else
+  return ::aligned_alloc(alignment, size);
+#endif
+}
+
+extern "C" void mlirAsyncRuntimeAlignedFree(void *ptr) {
+#ifdef _WIN32
+  _aligned_free(ptr);
+#else
+  ::free(ptr);
+#endif
+}
+
 extern "C" int64_t mlirAsyncRuntimeAddTokenToGroup(AsyncToken *token,
                                                    AsyncGroup *group) {
   std::unique_lock<std::mutex> lockToken(token->mu);
@@ -446,7 +471,7 @@ extern "C" int64_t mlirAsyncRuntimGetNumWorkerThreads() {
 
 extern "C" void mlirAsyncRuntimePrintCurrentThreadId() {
   static thread_local std::thread::id thisId = std::this_thread::get_id();
-  std::cout << "Current thread id: " << thisId << '\n';
+  std::cout << "Current thread id: " << thisId << '\n' << std::flush;
 }
 
 //===----------------------------------------------------------------------===//
@@ -511,6 +536,10 @@ void __mlir_execution_engine_init(llvm::StringMap<void *> &exportSymbols) {
                &mlir::runtime::mlirAsyncRuntimeAwaitAllInGroup);
   exportSymbol("mlirAsyncRuntimeAwaitAllInGroupAndExecute",
                &mlir::runtime::mlirAsyncRuntimeAwaitAllInGroupAndExecute);
+  exportSymbol("mlirAsyncRuntimeAlignedAlloc",
+               &mlir::runtime::mlirAsyncRuntimeAlignedAlloc);
+  exportSymbol("mlirAsyncRuntimeAlignedFree",
+               &mlir::runtime::mlirAsyncRuntimeAlignedFree);
   exportSymbol("mlirAsyncRuntimGetNumWorkerThreads",
                &mlir::runtime::mlirAsyncRuntimGetNumWorkerThreads);
   exportSymbol("mlirAsyncRuntimePrintCurrentThreadId",

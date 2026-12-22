@@ -60,8 +60,8 @@ struct Task {
 // OGCG: store double %[[OG_IMAG]], ptr %[[OG_IMAG_TMP:.*]], align 8
 // OGCG: %[[OG_RESUMED_REAL:.*]] = load double, ptr %[[OG_REAL_TMP]], align 8
 // OGCG: %[[OG_RESUMED_IMAG:.*]] = load double, ptr %[[OG_IMAG_TMP]], align 8
-// OGCG: %[[OG_VALUE_REAL:.*]] = getelementptr {{.*}}, ptr %[[OG_VALUE]], i32 0, i32 0
-// OGCG: %[[OG_VALUE_IMAG:.*]] = getelementptr {{.*}}, ptr %[[OG_VALUE]], i32 0, i32 1
+// OGCG: %[[OG_VALUE_REAL:.*]] = getelementptr {{.*}}, ptr %[[OG_VALUE]], i64 0
+// OGCG: %[[OG_VALUE_IMAG:.*]] = getelementptr {{.*}}, ptr %[[OG_VALUE]], i64 8
 // OGCG: store double %[[OG_RESUMED_REAL]], ptr %[[OG_VALUE_REAL]], align 8
 // OGCG: store double %[[OG_RESUMED_IMAG]], ptr %[[OG_VALUE_IMAG]], align 8
 Task test_complex_yield() {
@@ -131,16 +131,16 @@ Task discarded_complex_yield() {
 // OGCG: %[[OG_INT_VALUE:.*]] = alloca { i32, i32 }, align 4
 // OGCG: %[[OG_INT_RESULT:.*]] = call noundef i64 @_ZN26IntegerComplexYieldAwaiter12await_resumeEv
 // OGCG: store i64 %[[OG_INT_RESULT]], ptr %[[OG_INT_COERCE:.*]], align 4
-// OGCG: %[[OG_INT_COERCE_REAL:.*]] = getelementptr {{.*}}, ptr %[[OG_INT_COERCE]], i32 0, i32 0
+// OGCG: %[[OG_INT_COERCE_REAL:.*]] = getelementptr {{.*}}, ptr %[[OG_INT_COERCE]], i64 0
 // OGCG: %[[OG_INT_REAL:.*]] = load i32, ptr %[[OG_INT_COERCE_REAL]], align 4
 // OGCG: store i32 %[[OG_INT_REAL]], ptr %[[OG_INT_REAL_TMP:.*]], align 4
-// OGCG: %[[OG_INT_COERCE_IMAG:.*]] = getelementptr {{.*}}, ptr %[[OG_INT_COERCE]], i32 0, i32 1
+// OGCG: %[[OG_INT_COERCE_IMAG:.*]] = getelementptr {{.*}}, ptr %[[OG_INT_COERCE]], i64 4
 // OGCG: %[[OG_INT_IMAG:.*]] = load i32, ptr %[[OG_INT_COERCE_IMAG]], align 4
 // OGCG: store i32 %[[OG_INT_IMAG]], ptr %[[OG_INT_IMAG_TMP:.*]], align 4
 // OGCG: %[[OG_INT_RESUMED_REAL:.*]] = load i32, ptr %[[OG_INT_REAL_TMP]], align 4
 // OGCG: %[[OG_INT_RESUMED_IMAG:.*]] = load i32, ptr %[[OG_INT_IMAG_TMP]], align 4
-// OGCG: %[[OG_INT_VALUE_REAL:.*]] = getelementptr {{.*}}, ptr %[[OG_INT_VALUE]], i32 0, i32 0
-// OGCG: %[[OG_INT_VALUE_IMAG:.*]] = getelementptr {{.*}}, ptr %[[OG_INT_VALUE]], i32 0, i32 1
+// OGCG: %[[OG_INT_VALUE_REAL:.*]] = getelementptr {{.*}}, ptr %[[OG_INT_VALUE]], i64 0
+// OGCG: %[[OG_INT_VALUE_IMAG:.*]] = getelementptr {{.*}}, ptr %[[OG_INT_VALUE]], i64 4
 // OGCG: store i32 %[[OG_INT_RESUMED_REAL]], ptr %[[OG_INT_VALUE_REAL]], align 4
 // OGCG: store i32 %[[OG_INT_RESUMED_IMAG]], ptr %[[OG_INT_VALUE_IMAG]], align 4
 struct IntegerComplexYieldAwaiter {

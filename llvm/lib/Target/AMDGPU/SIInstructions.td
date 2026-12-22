@@ -284,7 +284,7 @@ def FPTRUNC_ROUND_F16_F32_PSEUDO_fake16_e32 : VPseudoInstSI <(outs VGPR_32:$vdst
 
 let True16Predicate = UseRealTrue16Insts in
 // The operands of these pseudos should match V_CVT_F16_F32_t16_e64
-def FPTRUNC_ROUND_F16_F32_PSEUDO_t16_e64 : VPseudoInstSI <(outs VOPDstOperand_t16:$vdst),
+def FPTRUNC_ROUND_F16_F32_PSEUDO_t16_e64 : VPseudoInstSI <(outs VOPDstOperand_t16<f16>:$vdst),
   (ins FP32InputMods:$src0_modifiers, VSrc_f32:$src0, Clamp0:$clamp, omod0:$omod, op_sel0:$op_sel, i32imm:$round)> {
    let FPClamp = 1;
    let ClampLo = 1;
@@ -1338,7 +1338,7 @@ defm SI_SPILL_S384 : SI_SPILL_SGPR <SReg_384>;
 defm SI_SPILL_S512 : SI_SPILL_SGPR <SReg_512>;
 defm SI_SPILL_S1024 : SI_SPILL_SGPR <SReg_1024>;
 
-let Spill = 1, VALU = 1, isConvergent = 1 in {
+let Spill = 1, VALU = 1, isConvergent = 1, isMoveReg = 1 in {
 def SI_SPILL_S32_TO_VGPR : PseudoInstSI <(outs VGPR_32:$vdst),
   (ins SReg_32:$src0, i32imm:$src1, VGPR_32:$vdst_in)> {
   let Size = 4;
@@ -1360,7 +1360,7 @@ def SI_RESTORE_S32_FROM_VGPR : PseudoInstSI <(outs SReg_32:$sdst),
   let mayStore = 0;
   let hasExtraSrcRegAllocReq = 1;
 }
-} // End Spill = 1, VALU = 1, isConvergent = 1
+} // End Spill = 1, VALU = 1, isConvergent = 1, isMoveReg = 1
 
 // VGPR or AGPR spill instructions. In case of AGPR spilling a temp register
 // needs to be used and an extra instruction to move between VGPR and AGPR.
@@ -1681,7 +1681,10 @@ def : GCNPat <
                              SRCMODS.NONE, $src2, DSTCLAMP.NONE, DSTOMOD.NONE)
 >;
 
-let SubtargetPredicate = Has16BitInsts in
+// V_MAD_F16 (v_mad_f16 on GFX8, v_mad_legacy_f16 on GFX9) and V_MAC_F16
+// only exist on GFX8 and GFX9. The newer v_mad_f16 (V_MAD_F16_gfx9) is
+// GFX9-only and not selected by these patterns.
+let SubtargetPredicate = isGFX8GFX9 in
 def : FMADPat <f16, V_MAC_F16_e64>;
 } // AddedComplexity = 9
 
