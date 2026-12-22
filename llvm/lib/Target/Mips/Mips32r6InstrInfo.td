@@ -699,16 +699,13 @@ class COP2ST_DESC_BASE<string instr_asm, RegisterOperand COPOpnd> {
 class SDC2_R6_DESC : COP2ST_DESC_BASE<"sdc2", COP2Opnd>;
 class SWC2_R6_DESC : COP2ST_DESC_BASE<"swc2", COP2Opnd>;
 
-class LSA_R6_DESC_BASE<string instr_asm, RegisterOperand GPROpnd,
-                       Operand ImmOpnd>
-      : MipsR6Arch<instr_asm> {
-  dag OutOperandList = (outs GPROpnd:$rd);
-  dag InOperandList = (ins GPROpnd:$rs, GPROpnd:$rt, ImmOpnd:$imm2);
-  string AsmString = !strconcat(instr_asm, "\t$rd, $rs, $rt, $imm2");
-  list<dag> Pattern = [];
+// Keep using the MSA instructions when both encodings are available.
+class LSA_R6_DESC_BASE<string instr_asm, RegisterOperand RO>
+    : MipsR6Arch<instr_asm>, LSA_DESC_BASE<instr_asm, RO> {
+  list<Predicate> ASEPredicate = [NoMSA];
 }
 
-class LSA_R6_DESC : LSA_R6_DESC_BASE<"lsa", GPR32Opnd, uimm2_plus1>;
+class LSA_R6_DESC : LSA_R6_DESC_BASE<"lsa", GPR32Opnd>;
 
 class LL_R6_DESC_BASE<string instr_asm, RegisterOperand GPROpnd,
                       Operand MemOpnd>

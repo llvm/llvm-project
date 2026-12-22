@@ -27,8 +27,7 @@ entry:
 ; MIPS32R2:      sll $[[T1:[0-9]+]], $5, 2
 ; MIPS32R2:      lwxc1 $f0, $[[T1]]($4)
 
-; MIPS32R6:      sll $[[T1:[0-9]+]], $5, 2
-; MIPS32R6:      addu $[[T3:[0-9]+]], $4, $[[T1]]
+; MIPS32R6:      lsa $[[T3:[0-9]+]], $5, $4, 2
 ; MIPS32R6:      lwc1 $f0, 0($[[T3]])
 
 ; MIPS4:         sll $[[T0:[0-9]+]], $5, 0
@@ -36,8 +35,7 @@ entry:
 ; MIPS4:         lwxc1 $f0, $[[T1]]($4)
 
 ; MIPS64R6:      sll $[[T0:[0-9]+]], $5, 0
-; MIPS64R6:      dsll $[[T1:[0-9]+]], $[[T0]], 2
-; MIPS64R6:      daddu $[[T3:[0-9]+]], $4, $[[T1]]
+; MIPS64R6:      dlsa $[[T3:[0-9]+]], $[[T0]], $4, 2
 ; MIPS64R6:      lwc1 $f0, 0($[[T3]])
 
   %arrayidx = getelementptr inbounds float, ptr %b, i32 %o
@@ -56,8 +54,7 @@ entry:
 ; MIPS32R2:      sll $[[T1:[0-9]+]], $5, 3
 ; MIPS32R2:      ldxc1 $f0, $[[T1]]($4)
 
-; MIPS32R6:      sll $[[T1:[0-9]+]], $5, 3
-; MIPS32R6:      addu $[[T3:[0-9]+]], $4, $[[T1]]
+; MIPS32R6:      lsa $[[T3:[0-9]+]], $5, $4, 3
 ; MIPS32R6:      ldc1 $f0, 0($[[T3]])
 
 ; MIPS4:         sll $[[T0:[0-9]+]], $5, 0
@@ -65,8 +62,7 @@ entry:
 ; MIPS4:         ldxc1 $f0, $[[T1]]($4)
 
 ; MIPS64R6:      sll $[[T0:[0-9]+]], $5, 0
-; MIPS64R6:      dsll $[[T1:[0-9]+]], $[[T0]], 3
-; MIPS64R6:      daddu $[[T3:[0-9]+]], $4, $[[T1]]
+; MIPS64R6:      dlsa $[[T3:[0-9]+]], $[[T0]], $4, 3
 ; MIPS64R6:      ldc1 $f0, 0($[[T3]])
 
   %arrayidx = getelementptr inbounds double, ptr %b, i32 %o
@@ -110,14 +106,14 @@ entry:
 ; MIPS32R2:      swxc1 $[[T0]], ${{[0-9]+}}($4)
 
 ; MIPS32R6-DAG:  lwc1 $[[T0:f0]], 0(${{[0-9]+}})
-; MIPS32R6-DAG:  addu $[[T1:[0-9]+]], $4, ${{[0-9]+}}
+; MIPS32R6-DAG:  lsa $[[T1:[0-9]+]], $5, $4, 2
 ; MIPS32R6-DAG:  swc1 $[[T0]], 0($[[T1]])
 
 ; MIPS4:         lwc1 $[[T0:f0]], 0(${{[0-9]+}})
 ; MIPS4:         swxc1 $[[T0]], ${{[0-9]+}}($4)
 
 ; MIPS64R6-DAG:  lwc1 $[[T0:f0]], 0(${{[0-9]+}})
-; MIPS64R6-DAG:  daddu $[[T1:[0-9]+]], $4, ${{[0-9]+}}
+; MIPS64R6-DAG:  dlsa $[[T1:[0-9]+]], ${{[0-9]+}}, $4, 2
 ; MIPS64R6-DAG:  swc1 $[[T0]], 0($[[T1]])
 
   %0 = load float, ptr @gf, align 4
@@ -138,14 +134,14 @@ entry:
 ; MIPS32R2:      sdxc1 $[[T0]], ${{[0-9]+}}($4)
 
 ; MIPS32R6-DAG:  ldc1 $[[T0:f0]], 0(${{[0-9]+}})
-; MIPS32R6-DAG:  addu $[[T1:[0-9]+]], $4, ${{[0-9]+}}
+; MIPS32R6-DAG:  lsa $[[T1:[0-9]+]], $5, $4, 3
 ; MIPS32R6-DAG:  sdc1 $[[T0]], 0($[[T1]])
 
 ; MIPS4:         ldc1 $[[T0:f0]], 0(${{[0-9]+}})
 ; MIPS4:         sdxc1 $[[T0]], ${{[0-9]+}}($4)
 
 ; MIPS64R6-DAG:  ldc1 $[[T0:f0]], 0(${{[0-9]+}})
-; MIPS64R6-DAG:  daddu $[[T1:[0-9]+]], $4, ${{[0-9]+}}
+; MIPS64R6-DAG:  dlsa $[[T1:[0-9]+]], ${{[0-9]+}}, $4, 3
 ; MIPS64R6-DAG:  sdc1 $[[T0]], 0($[[T1]])
 
   %0 = load double, ptr @gd, align 8

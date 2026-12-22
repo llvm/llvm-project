@@ -2,44 +2,30 @@
 ; Test the SPECIAL-format LSA and DLSA instructions shared by MSA and R6.
 
 ; RUN: llc -mtriple=mips-elf -mattr=+msa,+fp64,+mips32r2 < %s | \
-; RUN:   FileCheck %s --check-prefixes=MIPS32,MSA32
+; RUN:   FileCheck %s --check-prefix=MIPS32
 ; RUN: llc -mtriple=mips64-elf -mcpu=mips64r2 -mattr=+msa,+fp64 < %s | \
-; RUN:   FileCheck %s --check-prefixes=MIPS64,MSA64
+; RUN:   FileCheck %s --check-prefix=MIPS64
 ; RUN: llc -mtriple=mips-elf -mcpu=mips32r6 -mattr=+msa < %s | \
-; RUN:   FileCheck %s --check-prefixes=MIPS32,MSA32
+; RUN:   FileCheck %s --check-prefix=MIPS32
 ; RUN: llc -mtriple=mips64-elf -mcpu=mips64r6 -mattr=+msa < %s | \
-; RUN:   FileCheck %s --check-prefixes=MIPS64,MSA64
+; RUN:   FileCheck %s --check-prefix=MIPS64
 ; RUN: llc -mtriple=mips-elf -mcpu=mips32r6 < %s | \
-; RUN:   FileCheck %s --check-prefixes=MIPS32,R6_32
+; RUN:   FileCheck %s --check-prefix=MIPS32
 ; RUN: llc -mtriple=mips64-elf -mcpu=mips64r6 < %s | \
-; RUN:   FileCheck %s --check-prefixes=MIPS64,R6_64
+; RUN:   FileCheck %s --check-prefix=MIPS64
 
 define i32 @llvm_mips_lsa_test(i32 %a, i32 %b) nounwind {
-; MSA32-LABEL: llvm_mips_lsa_test:
-; MSA32:       # %bb.0: # %entry
-; MSA32-NEXT:    jr $ra
-; MSA32-NEXT:    lsa $2, $5, $4, 2
+; MIPS32-LABEL: llvm_mips_lsa_test:
+; MIPS32:       # %bb.0: # %entry
+; MIPS32-NEXT:    jr $ra
+; MIPS32-NEXT:    lsa $2, $5, $4, 2
 ;
-; MSA64-LABEL: llvm_mips_lsa_test:
-; MSA64:       # %bb.0: # %entry
-; MSA64-NEXT:    sll $1, $4, 0
-; MSA64-NEXT:    sll $2, $5, 0
-; MSA64-NEXT:    jr $ra
-; MSA64-NEXT:    lsa $2, $2, $1, 2
-;
-; R6_32-LABEL: llvm_mips_lsa_test:
-; R6_32:       # %bb.0: # %entry
-; R6_32-NEXT:    sll $1, $5, 2
-; R6_32-NEXT:    jr $ra
-; R6_32-NEXT:    addu $2, $4, $1
-;
-; R6_64-LABEL: llvm_mips_lsa_test:
-; R6_64:       # %bb.0: # %entry
-; R6_64-NEXT:    sll $1, $4, 0
-; R6_64-NEXT:    sll $2, $5, 0
-; R6_64-NEXT:    sll $2, $2, 2
-; R6_64-NEXT:    jr $ra
-; R6_64-NEXT:    addu $2, $1, $2
+; MIPS64-LABEL: llvm_mips_lsa_test:
+; MIPS64:       # %bb.0: # %entry
+; MIPS64-NEXT:    sll $1, $4, 0
+; MIPS64-NEXT:    sll $2, $5, 0
+; MIPS64-NEXT:    jr $ra
+; MIPS64-NEXT:    lsa $2, $2, $1, 2
 entry:
   %0 = tail call i32 @llvm.mips.lsa(i32 %a, i32 %b, i32 2)
   ret i32 %0
@@ -48,31 +34,17 @@ entry:
 declare i32 @llvm.mips.lsa(i32, i32, i32) nounwind
 
 define i32 @lsa_test(i32 %a, i32 %b) nounwind {
-; MSA32-LABEL: lsa_test:
-; MSA32:       # %bb.0: # %entry
-; MSA32-NEXT:    jr $ra
-; MSA32-NEXT:    lsa $2, $5, $4, 2
+; MIPS32-LABEL: lsa_test:
+; MIPS32:       # %bb.0: # %entry
+; MIPS32-NEXT:    jr $ra
+; MIPS32-NEXT:    lsa $2, $5, $4, 2
 ;
-; MSA64-LABEL: lsa_test:
-; MSA64:       # %bb.0: # %entry
-; MSA64-NEXT:    sll $1, $4, 0
-; MSA64-NEXT:    sll $2, $5, 0
-; MSA64-NEXT:    jr $ra
-; MSA64-NEXT:    lsa $2, $2, $1, 2
-;
-; R6_32-LABEL: lsa_test:
-; R6_32:       # %bb.0: # %entry
-; R6_32-NEXT:    sll $1, $5, 2
-; R6_32-NEXT:    jr $ra
-; R6_32-NEXT:    addu $2, $4, $1
-;
-; R6_64-LABEL: lsa_test:
-; R6_64:       # %bb.0: # %entry
-; R6_64-NEXT:    sll $1, $4, 0
-; R6_64-NEXT:    sll $2, $5, 0
-; R6_64-NEXT:    sll $2, $2, 2
-; R6_64-NEXT:    jr $ra
-; R6_64-NEXT:    addu $2, $1, $2
+; MIPS64-LABEL: lsa_test:
+; MIPS64:       # %bb.0: # %entry
+; MIPS64-NEXT:    sll $1, $4, 0
+; MIPS64-NEXT:    sll $2, $5, 0
+; MIPS64-NEXT:    jr $ra
+; MIPS64-NEXT:    lsa $2, $2, $1, 2
 entry:
   %0 = shl i32 %b, 2
   %1 = add i32 %a, %0
@@ -80,39 +52,21 @@ entry:
 }
 
 define i64 @llvm_mips_dlsa_test(i64 %a, i64 %b) nounwind {
-; MSA32-LABEL: llvm_mips_dlsa_test:
-; MSA32:       # %bb.0: # %entry
-; MSA32-NEXT:    lsa $3, $7, $5, 2
-; MSA32-NEXT:    sltu $1, $3, $5
-; MSA32-NEXT:    srl $2, $7, 30
-; MSA32-NEXT:    sll $5, $6, 2
-; MSA32-NEXT:    or $2, $5, $2
-; MSA32-NEXT:    addu $2, $4, $2
-; MSA32-NEXT:    jr $ra
-; MSA32-NEXT:    addu $2, $2, $1
+; MIPS32-LABEL: llvm_mips_dlsa_test:
+; MIPS32:       # %bb.0: # %entry
+; MIPS32-NEXT:    lsa $3, $7, $5, 2
+; MIPS32-NEXT:    sltu $1, $3, $5
+; MIPS32-NEXT:    srl $2, $7, 30
+; MIPS32-NEXT:    sll $5, $6, 2
+; MIPS32-NEXT:    or $2, $5, $2
+; MIPS32-NEXT:    addu $2, $4, $2
+; MIPS32-NEXT:    jr $ra
+; MIPS32-NEXT:    addu $2, $2, $1
 ;
-; MSA64-LABEL: llvm_mips_dlsa_test:
-; MSA64:       # %bb.0: # %entry
-; MSA64-NEXT:    jr $ra
-; MSA64-NEXT:    dlsa $2, $5, $4, 2
-;
-; R6_32-LABEL: llvm_mips_dlsa_test:
-; R6_32:       # %bb.0: # %entry
-; R6_32-NEXT:    sll $1, $7, 2
-; R6_32-NEXT:    addu $3, $5, $1
-; R6_32-NEXT:    sltu $1, $3, $5
-; R6_32-NEXT:    srl $2, $7, 30
-; R6_32-NEXT:    sll $5, $6, 2
-; R6_32-NEXT:    or $2, $5, $2
-; R6_32-NEXT:    addu $2, $4, $2
-; R6_32-NEXT:    jr $ra
-; R6_32-NEXT:    addu $2, $2, $1
-;
-; R6_64-LABEL: llvm_mips_dlsa_test:
-; R6_64:       # %bb.0: # %entry
-; R6_64-NEXT:    dsll $1, $5, 2
-; R6_64-NEXT:    jr $ra
-; R6_64-NEXT:    daddu $2, $4, $1
+; MIPS64-LABEL: llvm_mips_dlsa_test:
+; MIPS64:       # %bb.0: # %entry
+; MIPS64-NEXT:    jr $ra
+; MIPS64-NEXT:    dlsa $2, $5, $4, 2
 entry:
   %0 = tail call i64 @llvm.mips.dlsa(i64 %a, i64 %b, i32 2)
   ret i64 %0
@@ -121,39 +75,21 @@ entry:
 declare i64 @llvm.mips.dlsa(i64, i64, i32) nounwind
 
 define i64 @dlsa_test(i64 %a, i64 %b) nounwind {
-; MSA32-LABEL: dlsa_test:
-; MSA32:       # %bb.0: # %entry
-; MSA32-NEXT:    lsa $3, $7, $5, 2
-; MSA32-NEXT:    sltu $1, $3, $5
-; MSA32-NEXT:    srl $2, $7, 30
-; MSA32-NEXT:    sll $5, $6, 2
-; MSA32-NEXT:    or $2, $5, $2
-; MSA32-NEXT:    addu $2, $4, $2
-; MSA32-NEXT:    jr $ra
-; MSA32-NEXT:    addu $2, $2, $1
+; MIPS32-LABEL: dlsa_test:
+; MIPS32:       # %bb.0: # %entry
+; MIPS32-NEXT:    lsa $3, $7, $5, 2
+; MIPS32-NEXT:    sltu $1, $3, $5
+; MIPS32-NEXT:    srl $2, $7, 30
+; MIPS32-NEXT:    sll $5, $6, 2
+; MIPS32-NEXT:    or $2, $5, $2
+; MIPS32-NEXT:    addu $2, $4, $2
+; MIPS32-NEXT:    jr $ra
+; MIPS32-NEXT:    addu $2, $2, $1
 ;
-; MSA64-LABEL: dlsa_test:
-; MSA64:       # %bb.0: # %entry
-; MSA64-NEXT:    jr $ra
-; MSA64-NEXT:    dlsa $2, $5, $4, 2
-;
-; R6_32-LABEL: dlsa_test:
-; R6_32:       # %bb.0: # %entry
-; R6_32-NEXT:    sll $1, $7, 2
-; R6_32-NEXT:    addu $3, $5, $1
-; R6_32-NEXT:    sltu $1, $3, $5
-; R6_32-NEXT:    srl $2, $7, 30
-; R6_32-NEXT:    sll $5, $6, 2
-; R6_32-NEXT:    or $2, $5, $2
-; R6_32-NEXT:    addu $2, $4, $2
-; R6_32-NEXT:    jr $ra
-; R6_32-NEXT:    addu $2, $2, $1
-;
-; R6_64-LABEL: dlsa_test:
-; R6_64:       # %bb.0: # %entry
-; R6_64-NEXT:    dsll $1, $5, 2
-; R6_64-NEXT:    jr $ra
-; R6_64-NEXT:    daddu $2, $4, $1
+; MIPS64-LABEL: dlsa_test:
+; MIPS64:       # %bb.0: # %entry
+; MIPS64-NEXT:    jr $ra
+; MIPS64-NEXT:    dlsa $2, $5, $4, 2
 entry:
   %0 = shl i64 %b, 2
   %1 = add i64 %a, %0
@@ -161,70 +97,38 @@ entry:
 }
 
 define i32 @lsa_shift_4(i32 %a, i32 %b) nounwind {
-; MSA32-LABEL: lsa_shift_4:
-; MSA32:       # %bb.0:
-; MSA32-NEXT:    jr $ra
-; MSA32-NEXT:    lsa $2, $5, $4, 4
+; MIPS32-LABEL: lsa_shift_4:
+; MIPS32:       # %bb.0:
+; MIPS32-NEXT:    jr $ra
+; MIPS32-NEXT:    lsa $2, $5, $4, 4
 ;
-; MSA64-LABEL: lsa_shift_4:
-; MSA64:       # %bb.0:
-; MSA64-NEXT:    sll $1, $4, 0
-; MSA64-NEXT:    sll $2, $5, 0
-; MSA64-NEXT:    jr $ra
-; MSA64-NEXT:    lsa $2, $2, $1, 4
-;
-; R6_32-LABEL: lsa_shift_4:
-; R6_32:       # %bb.0:
-; R6_32-NEXT:    sll $1, $5, 4
-; R6_32-NEXT:    jr $ra
-; R6_32-NEXT:    addu $2, $4, $1
-;
-; R6_64-LABEL: lsa_shift_4:
-; R6_64:       # %bb.0:
-; R6_64-NEXT:    sll $1, $4, 0
-; R6_64-NEXT:    sll $2, $5, 0
-; R6_64-NEXT:    sll $2, $2, 4
-; R6_64-NEXT:    jr $ra
-; R6_64-NEXT:    addu $2, $1, $2
+; MIPS64-LABEL: lsa_shift_4:
+; MIPS64:       # %bb.0:
+; MIPS64-NEXT:    sll $1, $4, 0
+; MIPS64-NEXT:    sll $2, $5, 0
+; MIPS64-NEXT:    jr $ra
+; MIPS64-NEXT:    lsa $2, $2, $1, 4
   %shift = shl i32 %b, 4
   %sum = add i32 %a, %shift
   ret i32 %sum
 }
 
 define i64 @dlsa_shift_4(i64 %a, i64 %b) nounwind {
-; MSA32-LABEL: dlsa_shift_4:
-; MSA32:       # %bb.0:
-; MSA32-NEXT:    lsa $3, $7, $5, 4
-; MSA32-NEXT:    sltu $1, $3, $5
-; MSA32-NEXT:    srl $2, $7, 28
-; MSA32-NEXT:    sll $5, $6, 4
-; MSA32-NEXT:    or $2, $5, $2
-; MSA32-NEXT:    addu $2, $4, $2
-; MSA32-NEXT:    jr $ra
-; MSA32-NEXT:    addu $2, $2, $1
+; MIPS32-LABEL: dlsa_shift_4:
+; MIPS32:       # %bb.0:
+; MIPS32-NEXT:    lsa $3, $7, $5, 4
+; MIPS32-NEXT:    sltu $1, $3, $5
+; MIPS32-NEXT:    srl $2, $7, 28
+; MIPS32-NEXT:    sll $5, $6, 4
+; MIPS32-NEXT:    or $2, $5, $2
+; MIPS32-NEXT:    addu $2, $4, $2
+; MIPS32-NEXT:    jr $ra
+; MIPS32-NEXT:    addu $2, $2, $1
 ;
-; MSA64-LABEL: dlsa_shift_4:
-; MSA64:       # %bb.0:
-; MSA64-NEXT:    jr $ra
-; MSA64-NEXT:    dlsa $2, $5, $4, 4
-;
-; R6_32-LABEL: dlsa_shift_4:
-; R6_32:       # %bb.0:
-; R6_32-NEXT:    sll $1, $7, 4
-; R6_32-NEXT:    addu $3, $5, $1
-; R6_32-NEXT:    sltu $1, $3, $5
-; R6_32-NEXT:    srl $2, $7, 28
-; R6_32-NEXT:    sll $5, $6, 4
-; R6_32-NEXT:    or $2, $5, $2
-; R6_32-NEXT:    addu $2, $4, $2
-; R6_32-NEXT:    jr $ra
-; R6_32-NEXT:    addu $2, $2, $1
-;
-; R6_64-LABEL: dlsa_shift_4:
-; R6_64:       # %bb.0:
-; R6_64-NEXT:    dsll $1, $5, 4
-; R6_64-NEXT:    jr $ra
-; R6_64-NEXT:    daddu $2, $4, $1
+; MIPS64-LABEL: dlsa_shift_4:
+; MIPS64:       # %bb.0:
+; MIPS64-NEXT:    jr $ra
+; MIPS64-NEXT:    dlsa $2, $5, $4, 4
   %shift = shl i64 %b, 4
   %sum = add i64 %a, %shift
   ret i64 %sum

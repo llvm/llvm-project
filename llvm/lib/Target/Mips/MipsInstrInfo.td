@@ -256,6 +256,7 @@ def HasEVA       :    Predicate<"Subtarget->hasEVA()">,
                       AssemblerPredicate<(all_of FeatureEVA)>;
 def HasMSA : Predicate<"Subtarget->hasMSA()">,
              AssemblerPredicate<(all_of FeatureMSA)>;
+def NoMSA : Predicate<"!Subtarget->hasMSA()">;
 def HasMadd4 : Predicate<"!Subtarget->disableMadd4()">,
                AssemblerPredicate<(none_of FeatureNoMadd4)>;
 def HasMT  : Predicate<"Subtarget->hasMT()">,
@@ -1340,6 +1341,8 @@ def immSExt32  : PatLeaf<(imm), [{ return isInt<32>(N->getSExtValue()); }]>;
 
 // Note immediate fits as a 32 bit zero extended on target immediate.
 def immZExt32  : PatLeaf<(imm), [{ return isUInt<32>(N->getZExtValue()); }]>;
+
+def immZExt2Lsa : ImmLeaf<i32, [{ return Imm >= 1 && Imm <= 4; }]>;
 
 // shamt field must fit in 5 bits.
 def immZExt5 : ImmLeaf<i32, [{return Imm == (Imm & 0x1f);}]>;
@@ -2578,6 +2581,13 @@ let AdditionalPredicates = [NotInMicroMips] in {
   let isCTI = 1 in
   def PAUSE : MMRel, StdMMR6Rel, Barrier<"pause">, BARRIER_FM<5>,
               ISA_MIPS32R2;
+}
+
+class LSA_DESC_BASE<string instr_asm, RegisterOperand RO> {
+  dag OutOperandList = (outs RO:$rd);
+  dag InOperandList = (ins RO:$rs, RO:$rt, uimm2_plus1:$sa);
+  string AsmString = !strconcat(instr_asm, "\t$rd, $rs, $rt, $sa");
+  list<dag> Pattern = [(set RO:$rd, (add RO:$rt, (shl RO:$rs, immZExt2Lsa:$sa)))];
 }
 
 // JR_HB and JALR_HB are defined here using the new style naming
