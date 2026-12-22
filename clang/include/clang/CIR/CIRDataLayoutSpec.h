@@ -37,8 +37,15 @@ namespace cir {
 ///   TargetInfo::getMaxVectorAlign(), in bits. Vector language alignment
 ///   clamps to that cap. Zero means the target imposes no cap, and the entry
 ///   is omitted.
+/// - a #cir.vtable_kind entry keyed on !cir.vtable_entry, present when
+///   \p relativeVTables is set. It records that the C++ vtables of the module
+///   have the relative layout, whose entries are 32 bits wide, where an entry
+///   of a standard layout vtable is the size of a pointer. That is what gives
+///   !cir.vtable_entry its size. A module without the entry has standard
+///   vtables.
 void setMLIRDataLayout(mlir::ModuleOp mod, const llvm::DataLayout &dl,
-                       unsigned bitIntMaxAlign, unsigned maxVectorAlign);
+                       unsigned bitIntMaxAlign, unsigned maxVectorAlign,
+                       bool relativeVTables);
 
 } // namespace cir
 

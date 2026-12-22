@@ -25,27 +25,27 @@
 // HST-NEXT:    store ptr [[TMP3]], ptr [[DOTADDR3]], align 4
 // HST-NEXT:    [[KERNEL_ARGS:%.*]] = alloca ptr, i32 4, align 16
 // HST-NEXT:    [[KERNEL_ARG_SIZES:%.*]] = alloca i32, i32 4, align 16
-// HST-NEXT:    [[TMP4:%.*]] = getelementptr inbounds nuw [[TMP0]], ptr [[KERNEL_LAUNCH_PARAMS]], i32 0, i32 0
+// HST-NEXT:    [[TMP4:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_LAUNCH_PARAMS]], i32 0
 // HST-NEXT:    store ptr [[KERNEL_ARGS]], ptr [[TMP4]], align 16
-// HST-NEXT:    [[TMP5:%.*]] = getelementptr inbounds nuw [[TMP0]], ptr [[KERNEL_LAUNCH_PARAMS]], i32 0, i32 1
+// HST-NEXT:    [[TMP5:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_LAUNCH_PARAMS]], i32 8
 // HST-NEXT:    store i64 4, ptr [[TMP5]], align 8
-// HST-NEXT:    [[TMP6:%.*]] = getelementptr inbounds nuw [[TMP0]], ptr [[KERNEL_LAUNCH_PARAMS]], i32 0, i32 2
+// HST-NEXT:    [[TMP6:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_LAUNCH_PARAMS]], i32 16
 // HST-NEXT:    store ptr [[KERNEL_ARG_SIZES]], ptr [[TMP6]], align 16
-// HST-NEXT:    [[TMP7:%.*]] = getelementptr ptr, ptr [[KERNEL_ARGS]], i32 0
+// HST-NEXT:    [[TMP7:%.*]] = getelementptr i8, ptr [[KERNEL_ARGS]], i32 0
 // HST-NEXT:    store ptr [[DOTADDR]], ptr [[TMP7]], align 4
-// HST-NEXT:    [[TMP8:%.*]] = getelementptr i32, ptr [[KERNEL_ARG_SIZES]], i32 0
+// HST-NEXT:    [[TMP8:%.*]] = getelementptr i8, ptr [[KERNEL_ARG_SIZES]], i32 0
 // HST-NEXT:    store i32 4, ptr [[TMP8]], align 4
-// HST-NEXT:    [[TMP9:%.*]] = getelementptr ptr, ptr [[KERNEL_ARGS]], i32 1
+// HST-NEXT:    [[TMP9:%.*]] = getelementptr i8, ptr [[KERNEL_ARGS]], i32 4
 // HST-NEXT:    store ptr [[DOTADDR1]], ptr [[TMP9]], align 4
-// HST-NEXT:    [[TMP10:%.*]] = getelementptr i32, ptr [[KERNEL_ARG_SIZES]], i32 1
+// HST-NEXT:    [[TMP10:%.*]] = getelementptr i8, ptr [[KERNEL_ARG_SIZES]], i32 4
 // HST-NEXT:    store i32 2, ptr [[TMP10]], align 4
-// HST-NEXT:    [[TMP11:%.*]] = getelementptr ptr, ptr [[KERNEL_ARGS]], i32 2
+// HST-NEXT:    [[TMP11:%.*]] = getelementptr i8, ptr [[KERNEL_ARGS]], i32 8
 // HST-NEXT:    store ptr [[DOTADDR2]], ptr [[TMP11]], align 4
-// HST-NEXT:    [[TMP12:%.*]] = getelementptr i32, ptr [[KERNEL_ARG_SIZES]], i32 2
+// HST-NEXT:    [[TMP12:%.*]] = getelementptr i8, ptr [[KERNEL_ARG_SIZES]], i32 8
 // HST-NEXT:    store i32 4, ptr [[TMP12]], align 4
-// HST-NEXT:    [[TMP13:%.*]] = getelementptr ptr, ptr [[KERNEL_ARGS]], i32 3
+// HST-NEXT:    [[TMP13:%.*]] = getelementptr i8, ptr [[KERNEL_ARGS]], i32 12
 // HST-NEXT:    store ptr [[DOTADDR3]], ptr [[TMP13]], align 4
-// HST-NEXT:    [[TMP14:%.*]] = getelementptr i32, ptr [[KERNEL_ARG_SIZES]], i32 3
+// HST-NEXT:    [[TMP14:%.*]] = getelementptr i8, ptr [[KERNEL_ARG_SIZES]], i32 12
 // HST-NEXT:    store i32 4, ptr [[TMP14]], align 4
 // HST-NEXT:    [[TMP15:%.*]] = call i32 @__llvmPopCallConfiguration(ptr [[GRID_DIM]], ptr [[BLOCK_DIM]], ptr [[SHMEM_SIZE]], ptr [[STREAM]])
 // HST-NEXT:    [[TMP16:%.*]] = load i32, ptr [[SHMEM_SIZE]], align 4

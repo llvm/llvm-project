@@ -54,7 +54,7 @@ __INTPTR_TYPE__ test_read_globals() {
   // CHECK: for.body:
   // CHECK: [[IDX:%.*]] = load i32, ptr [[IDX_ADDR]]
   // CHECK: [[IDXPROM:%.*]] = sext i32 [[IDX]] to i64
-  // CHECK: [[ARRAYIDX:%.*]] = getelementptr inbounds [3 x i64], ptr @ga, i64 0, i64 [[IDXPROM]]
+  // CHECK: [[ARRAYIDX:%.*]] = getelementptr inbounds [8 x i8], ptr @ga, i64 [[IDXPROM]]
   // CHECK: [[VALUE:%.*]] = load i64, ptr [[ARRAYIDX]]
   // CHECK: [[CASTIDX:%.*]] = ptrtoint ptr [[ARRAYIDX]] to i64
   // CHECK: [[BLENDED:%.*]] = call i64 @llvm.ptrauth.blend(i64 [[CASTIDX]], i64 712)
@@ -110,7 +110,7 @@ void test_set_A(struct A *a, __INTPTR_TYPE__ x, int y) {
   // CHECK: [[SIGNED:%.*]] = call i64 @llvm.ptrauth.sign(i64 [[CONV]], i32 1, i64 9182)
   a->f2 = 0;
   // CHECK: [[A:%.*]] = load ptr, ptr %a.addr
-  // CHECK: [[F2:%.*]] = getelementptr inbounds nuw %struct.A, ptr [[A]], i32 0, i32 2
+  // CHECK: [[F2:%.*]] = getelementptr inbounds nuw i8, ptr [[A]], i64 16
   // CHECK: store i64 0, ptr [[F2]]
 }
 
@@ -123,7 +123,7 @@ void test_set_B(struct B *b, __INTPTR_TYPE__ x, int y) {
   // CHECK: [[SIGNED:%.*]] = call i64 @llvm.ptrauth.sign(i64 [[X]], i32 1, i64 [[BLENDED]])
   b->f1 = y;
   // CHECK: [[B:%.*]] = load ptr, ptr %b.addr
-  // CHECK: [[F1_ADDR:%.*]] = getelementptr inbounds nuw %struct.B, ptr [[B]], i32 0, i32 1
+  // CHECK: [[F1_ADDR:%.*]] = getelementptr inbounds nuw i8, ptr [[B]], i64 8
   // CHECK: [[Y:%.*]] = load i32, ptr %y.addr, align 4
   // CHECK: [[CONV:%.*]] = sext i32 [[Y]] to i64
   // CHECK: [[CAST_ADDR:%.*]] = ptrtoint ptr [[F1_ADDR]] to i64
@@ -131,7 +131,7 @@ void test_set_B(struct B *b, __INTPTR_TYPE__ x, int y) {
   // CHECK: [[SIGNED:%.*]] = call i64 @llvm.ptrauth.sign(i64 [[CONV]], i32 1, i64 [[BLENDED]])
   b->f2 = 0;
   // CHECK: [[B:%.*]] = load ptr, ptr %b.addr
-  // CHECK: [[F2_ADDR:%.*]] = getelementptr inbounds nuw %struct.B, ptr [[B]], i32 0, i32 2
+  // CHECK: [[F2_ADDR:%.*]] = getelementptr inbounds nuw i8, ptr [[B]], i64 16
   // CHECK: store i64 0, ptr [[F2_ADDR]]
 }
 
@@ -139,15 +139,15 @@ void test_set_B(struct B *b, __INTPTR_TYPE__ x, int y) {
 __INTPTR_TYPE__ test_get_A(struct A *a) {
   return a->f0 + a->f1 + a->f2;
   // CHECK: [[A:%.*]] = load ptr, ptr %a.addr
-  // CHECK: [[F0_ADDR:%.*]] = getelementptr inbounds nuw %struct.A, ptr [[A]], i32 0, i32 0
+  // CHECK: [[F0_ADDR:%.*]] = getelementptr inbounds nuw i8, ptr [[A]], i64 0
   // CHECK: [[F0:%.*]] = load i64, ptr [[F0_ADDR]]
   // CHECK: [[AUTH:%.*]] = call i64 @llvm.ptrauth.auth(i64 [[F0]], i32 1, i64 431)
   // CHECK: [[A:%.*]] = load ptr, ptr %a.addr
-  // CHECK: [[F1_ADDR:%.*]] = getelementptr inbounds nuw %struct.A, ptr [[A]], i32 0, i32 1
+  // CHECK: [[F1_ADDR:%.*]] = getelementptr inbounds nuw i8, ptr [[A]], i64 8
   // CHECK: [[F1:%.*]] = load i64, ptr [[F1_ADDR]]
   // CHECK: [[AUTH:%.*]] = call i64 @llvm.ptrauth.auth(i64 [[F1]], i32 1, i64 9182)
   // CHECK: [[A:%.*]] = load ptr, ptr %a.addr
-  // CHECK: [[F2_ADDR:%.*]] = getelementptr inbounds nuw %struct.A, ptr [[A]], i32 0, i32 2
+  // CHECK: [[F2_ADDR:%.*]] = getelementptr inbounds nuw i8, ptr [[A]], i64 16
   // CHECK: [[F2:%.*]] = load i64, ptr [[F2_ADDR]]
   // CHECK: [[AUTH:%.*]] = call i64 @llvm.ptrauth.auth(i64 [[F2]], i32 1, i64 783)
 }
@@ -156,19 +156,19 @@ __INTPTR_TYPE__ test_get_A(struct A *a) {
 __INTPTR_TYPE__ test_get_B(struct B *b) {
   return b->f0 + b->f1 + b->f2;
   // CHECK: [[B:%.*]] = load ptr, ptr %b.addr
-  // CHECK: [[F0:%.*]] = getelementptr inbounds nuw %struct.B, ptr [[B]], i32 0, i32 0
+  // CHECK: [[F0:%.*]] = getelementptr inbounds nuw i8, ptr [[B]], i64 0
   // CHECK: [[VALUE:%.*]] = load i64, ptr [[F0]]
   // CHECK: [[CASTF0:%.*]] = ptrtoint ptr %f0 to i64
   // CHECK: [[BLENDED:%.*]] = call i64 @llvm.ptrauth.blend(i64 [[CASTF0]], i64 1276)
   // CHECK: [[AUTHED:%.*]] = call i64 @llvm.ptrauth.auth(i64 [[VALUE]], i32 1, i64 [[BLENDED]])
   // CHECK: [[B:%.*]] = load ptr, ptr %b.addr
-  // CHECK: [[ADDR:%.*]] = getelementptr inbounds nuw %struct.B, ptr [[B]], i32 0, i32 1
+  // CHECK: [[ADDR:%.*]] = getelementptr inbounds nuw i8, ptr [[B]], i64 8
   // CHECK: [[VALUE:%.*]] = load i64, ptr [[ADDR]]
   // CHECK: [[CAST_ADDR:%.*]] = ptrtoint ptr [[ADDR]] to i64
   // CHECK: [[BLENDED:%.*]] = call i64 @llvm.ptrauth.blend(i64 [[CAST_ADDR]], i64 23674)
   // CHECK: [[AUTHED:%.*]] = call i64 @llvm.ptrauth.auth(i64 [[VALUE]], i32 1, i64 [[BLENDED]])
   // CHECK: [[B:%.*]] = load ptr, ptr %b.addr
-  // CHECK: [[ADDR:%.*]] = getelementptr inbounds nuw %struct.B, ptr [[B]], i32 0, i32 2
+  // CHECK: [[ADDR:%.*]] = getelementptr inbounds nuw i8, ptr [[B]], i64 16
   // CHECK: [[VALUE:%.*]] = load i64, ptr [[ADDR]]
   // CHECK: [[CAST_ADDR:%.*]] = ptrtoint ptr [[ADDR]] to i64
   // CHECK: [[BLENDED:%.*]] = call i64 @llvm.ptrauth.blend(i64 [[CAST_ADDR]], i64 163)
@@ -179,9 +179,9 @@ __INTPTR_TYPE__ test_get_B(struct B *b) {
 void test_resign(struct A* a, const struct B *b) {
   a->f0 = b->f0;
   // CHECK: [[A:%.*]] = load ptr, ptr %a.addr, align 8
-  // CHECK: [[F0:%.*]] = getelementptr inbounds nuw %struct.A, ptr [[A]], i32 0, i32 0
+  // CHECK: [[F0:%.*]] = getelementptr inbounds nuw i8, ptr [[A]], i64 0
   // CHECK: [[B:%.*]] = load ptr, ptr %b.addr, align 8
-  // CHECK: [[F01:%.*]] = getelementptr inbounds nuw %struct.B, ptr [[B]], i32 0, i32 0
+  // CHECK: [[F01:%.*]] = getelementptr inbounds nuw i8, ptr [[B]], i64 0
   // CHECK: [[F01VALUE:%.*]] = load i64, ptr [[F01]]
   // CHECK: [[CASTF01:%.*]] = ptrtoint ptr %f01 to i64
   // CHECK: [[BLENDED:%.*]] = call i64 @llvm.ptrauth.blend(i64 [[CASTF01]], i64 1276)

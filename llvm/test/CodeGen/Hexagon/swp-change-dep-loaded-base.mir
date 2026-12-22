@@ -1,0 +1,159 @@
+# RUN: llc -mtriple=hexagon -mcpu=hexagonv73 -run-pass pipeliner %s -o - | FileCheck %s
+
+# The loop walks a linked list: out[i] = p->key; p = p->next.
+#
+#   %1 = PHI %head, %4                ; the address of the next pointer
+#   %11 = L2_loadri_io %1, 0          ; p = *slot
+#   %12, %4 = L2_loadri_pi %11, 4     ; key = p->key, %4 = p + 4 = &p->next
+#
+# The loop value of the Phi, %4, is a post-increment, but of %11, not of the
+# Phi. The base of the next iteration is therefore not %1 + 4, and the load of
+# p must not be rewritten to [%1 + 4] when it is scheduled ahead of the
+# post-increment. The rewritten load read *(head + 4) in the first iteration,
+# and the walk then followed garbage pointers (McCat/01-qbsort in the
+# test-suite crashed with a misaligned load).
+
+# CHECK-LABEL: name: walk
+# CHECK-NOT:   L2_loadri_io {{%[0-9]+}}, 4 :: (load {{.*}} from %ir.slot
+# CHECK:       L2_loadri_io {{%[0-9]+}}, 0 :: (load {{.*}} from %ir.slot
+# CHECK-NOT:   L2_loadri_io {{%[0-9]+}}, 4 :: (load {{.*}} from %ir.slot
+
+# The next pointer is the first member: key = p->key; p = p->next.
+#
+#   %1 = PHI %head, %4                ; p
+#   %12 = L2_loadri_io %1, 4          ; key = p->key
+#   %4, %11 = L2_loadri_pi %1, 4      ; %4 = p->next, %11 = p + 4 = &p->key
+#
+# The post-increment advances the Phi, but the loop value of the Phi, %4, is
+# the value it loads, not the advanced base %11. The base of the next iteration
+# is therefore not %1 + 4, and the load of the key must not be rewritten to
+# [%1 + 8] when it is scheduled ahead of the post-increment.
+
+# CHECK-LABEL: name: walk_next_first
+# CHECK-NOT:   L2_loadri_io {{%[0-9]+}}, 8 :: (load {{.*}} from %ir.kaddr
+# CHECK:       L2_loadri_io {{%[0-9]+}}, 4 :: (load {{.*}} from %ir.kaddr
+# CHECK-NOT:   L2_loadri_io {{%[0-9]+}}, 8 :: (load {{.*}} from %ir.kaddr
+
+--- |
+  target triple = "hexagon"
+
+  define void @walk(ptr %head, ptr noalias %out, i32 %n) {
+  entry:
+    %cmp0 = icmp sgt i32 %n, 0
+    br i1 %cmp0, label %loop, label %exit
+
+  loop:
+    %lsr.iv = phi i32 [ %lsr.iv.next, %loop ], [ %n, %entry ]
+    %slot = phi ptr [ %next, %loop ], [ %head, %entry ]
+    %dst = phi ptr [ %dst.next, %loop ], [ %out, %entry ]
+    %p = load ptr, ptr %slot, align 4
+    %key = load i32, ptr %p, align 4
+    store i32 %key, ptr %dst, align 4
+    %lsr.iv.next = add i32 %lsr.iv, -1
+    %done = icmp eq i32 %lsr.iv.next, 0
+    %next = getelementptr inbounds i8, ptr %p, i32 4
+    %dst.next = getelementptr inbounds i8, ptr %dst, i32 4
+    br i1 %done, label %exit, label %loop
+
+  exit:
+    ret void
+  }
+
+  define void @walk_next_first(ptr %head, ptr %out, ptr noalias %out2, i32 %n) {
+  entry:
+    %cmp0 = icmp sgt i32 %n, 0
+    br i1 %cmp0, label %loop, label %exit
+
+  loop:
+    %lsr.iv = phi i32 [ %lsr.iv.next, %loop ], [ %n, %entry ]
+    %p = phi ptr [ %next, %loop ], [ %head, %entry ]
+    %dst = phi ptr [ %dst.next, %loop ], [ %out, %entry ]
+    %dst2 = phi ptr [ %dst2.next, %loop ], [ %out2, %entry ]
+    %kaddr = getelementptr inbounds i8, ptr %p, i32 4
+    %key = load i32, ptr %kaddr, align 4
+    %sq = mul i32 %key, %key
+    store i32 %sq, ptr %dst, align 4
+    %next = load ptr, ptr %p, align 4
+    store ptr %kaddr, ptr %dst2, align 4
+    %lsr.iv.next = add i32 %lsr.iv, -1
+    %done = icmp eq i32 %lsr.iv.next, 0
+    %dst.next = getelementptr inbounds i8, ptr %dst, i32 4
+    %dst2.next = getelementptr inbounds i8, ptr %dst2, i32 4
+    br i1 %done, label %exit, label %loop
+
+  exit:
+    ret void
+  }
+...
+---
+name:            walk
+tracksRegLiveness: true
+body:             |
+  bb.0.entry:
+    successors: %bb.3(0x50000000), %bb.2(0x30000000)
+    liveins: $r0, $r1, $r2
+
+    %8:intregs = COPY $r2
+    %15:intregs = COPY %8
+    %7:intregs = COPY $r1
+    %6:intregs = COPY $r0
+    %9:predregs = C2_cmpgti %8, 0
+    J2_jumpf %9, %bb.2, implicit-def $pc
+
+  bb.3:
+    successors: %bb.1(0x80000000)
+
+    J2_loop0r %bb.1, %15, implicit-def $lc0, implicit-def $sa0, implicit-def $usr
+
+  bb.1.loop (machine-block-address-taken):
+    successors: %bb.2(0x04000000), %bb.1(0x7c000000)
+
+    %1:intregs = PHI %6, %bb.3, %4, %bb.1
+    %2:intregs = PHI %7, %bb.3, %5, %bb.1
+    %11:intregs = L2_loadri_io %1, 0 :: (load (s32) from %ir.slot)
+    %12:intregs, %4:intregs = L2_loadri_pi %11, 4 :: (load (s32) from %ir.p)
+    %5:intregs = S2_storeri_pi %2, 4, %12 :: (store (s32) into %ir.dst)
+    ENDLOOP0 %bb.1, implicit-def $pc, implicit-def $lc0, implicit $sa0, implicit $lc0
+    J2_jump %bb.2, implicit-def dead $pc
+
+  bb.2.exit:
+    PS_jmpret $r31, implicit-def dead $pc
+...
+---
+name:            walk_next_first
+tracksRegLiveness: true
+body:             |
+  bb.0.entry:
+    successors: %bb.3(0x50000000), %bb.2(0x30000000)
+    liveins: $r0, $r1, $r2, $r3
+
+    %8:intregs = COPY $r3
+    %15:intregs = COPY %8
+    %20:intregs = COPY $r2
+    %7:intregs = COPY $r1
+    %6:intregs = COPY $r0
+    %9:predregs = C2_cmpgti %8, 0
+    J2_jumpf %9, %bb.2, implicit-def $pc
+
+  bb.3:
+    successors: %bb.1(0x80000000)
+
+    J2_loop0r %bb.1, %15, implicit-def $lc0, implicit-def $sa0, implicit-def $usr
+
+  bb.1.loop (machine-block-address-taken):
+    successors: %bb.2(0x04000000), %bb.1(0x7c000000)
+
+    %1:intregs = PHI %6, %bb.3, %4, %bb.1
+    %2:intregs = PHI %7, %bb.3, %5, %bb.1
+    %21:intregs = PHI %20, %bb.3, %22, %bb.1
+    %12:intregs = L2_loadri_io %1, 4 :: (load (s32) from %ir.kaddr)
+    %13:intregs = M2_mpyi %12, %12
+    %5:intregs = S2_storeri_pi %2, 4, %13 :: (store (s32) into %ir.dst)
+    %4:intregs, %11:intregs = L2_loadri_pi %1, 4 :: (load (s32) from %ir.p)
+    %22:intregs = S2_storeri_pi %21, 4, %11 :: (store (s32) into %ir.dst2)
+    ENDLOOP0 %bb.1, implicit-def $pc, implicit-def $lc0, implicit $sa0, implicit $lc0
+    J2_jump %bb.2, implicit-def dead $pc
+
+  bb.2.exit:
+    PS_jmpret $r31, implicit-def dead $pc
+...

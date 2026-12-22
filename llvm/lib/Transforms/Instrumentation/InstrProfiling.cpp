@@ -2391,6 +2391,10 @@ bool InstrLowerer::emitRuntimeHook() {
   if (TT.isGPU())
     return false;
 
+  // Don't add the hook if the user opted out.
+  if (!Opts.instrprof_runtime_hook)
+    return false;
+
   // We expect the linker to be invoked with -u<hook_var> flag for Linux
   // in which case there is no need to emit the external variable.
   if (TT.isOSLinux() || TT.isOSAIX())

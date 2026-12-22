@@ -63,7 +63,7 @@
 ; CHECK:                  OpBranch %[[#bb22]]
 ; CHECK:                  OpFunctionEnd
 
-; CHECK: %[[#func_18:]] = OpFunction %[[#void:]] None %[[#]]
+; CHECK: %[[#func_18:]] = OpFunction %[[#void]] None %[[#]]
 ; CHECK:    %[[#bb28:]] = OpLabel
 ; CHECK:                  OpReturn
 ; CHECK:                  OpFunctionEnd

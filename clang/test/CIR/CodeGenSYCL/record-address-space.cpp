@@ -30,5 +30,5 @@ struct S {
 // POST: cir.get_member %{{.*}}[0] {name = "p"} : !cir.ptr<!rec_S, target_address_space(4)> -> !cir.ptr<!cir.ptr<!s32i, target_address_space(1)>, target_address_space(4)>
 
 // LLVM-LABEL: define {{.*}}@_Z12store_memberPU3AS1i
-// LLVM: %[[P:.*]] = getelementptr inbounds nuw %struct.S, ptr {{.*}}, i32 0, i32 0
+// LLVM: %[[P:.*]] = getelementptr inbounds nuw i8, ptr {{.*}}, i64 0
 // LLVM: store ptr addrspace(1) %{{.*}}, ptr {{.*}}%[[P]], align 8
