@@ -2,6 +2,8 @@
 ; RUN:   | FileCheck %s -check-prefix CHECK-SOFT -check-prefix CHECK
 ; RUN: llc -mtriple armv7 -target-abi aapcs -float-abi hard -O0 -o - < %s \
 ; RUN:   | FileCheck %s -check-prefix CHECK-HARD -check-prefix CHECK
+; RUN: llc -mtriple armebv7 -target-abi aapcs -mattr=+soft-float -o - < %s \
+; RUN:   | FileCheck %s -check-prefix LIBCALL
 
 ; Tests for passing floating-point regs. Variadic functions will always use
 ; general-purpose registers. Standard functions will use the floating-point
@@ -46,4 +48,19 @@ define void @variadic_fp_big(float %x, float %y) {
 entry:
   %call = tail call i1 (float, ...) @variadic(float %y, float %x, float %x, float %y, float %x, float %y)
   ret void
+}
+
+; The result is returned in a register pair, which is swapped on big-endian.
+define double @div(double %x, double %y) {
+; LIBCALL-LABEL: div:
+; LIBCALL: bl __divdf3
+  %r = fdiv double %x, %y
+  ret double %r
+}
+
+define i64 @to_i64(double %x) {
+; LIBCALL-LABEL: to_i64:
+; LIBCALL: bl __fixdfdi
+  %r = fptosi double %x to i64
+  ret i64 %r
 }

@@ -378,3 +378,64 @@ define float @strict_minnum_f32(float %x, float %y) nounwind strictfp {
   %r = call float @llvm.experimental.constrained.minnum.f32(float %x, float %y, metadata !"fpexcept.strict") strictfp
   ret float %r
 }
+
+define double @strict_minnum_f64_after_store(double %x, double %y, ptr %p) nounwind strictfp {
+; R32-LABEL: strict_minnum_f64_after_store:
+; R32:       # %bb.0:
+; R32-NEXT:    addi sp, sp, -16
+; R32-NEXT:    sw ra, 12(sp) # 4-byte Folded Spill
+; R32-NEXT:    li a5, 42
+; R32-NEXT:    sw a5, 0(a4)
+; R32-NEXT:    call fmin
+; R32-NEXT:    lw ra, 12(sp) # 4-byte Folded Reload
+; R32-NEXT:    addi sp, sp, 16
+; R32-NEXT:    ret
+;
+; R64-LABEL: strict_minnum_f64_after_store:
+; R64:       # %bb.0:
+; R64-NEXT:    addi sp, sp, -16
+; R64-NEXT:    sd ra, 8(sp) # 8-byte Folded Spill
+; R64-NEXT:    li a3, 42
+; R64-NEXT:    sw a3, 0(a2)
+; R64-NEXT:    call fmin
+; R64-NEXT:    ld ra, 8(sp) # 8-byte Folded Reload
+; R64-NEXT:    addi sp, sp, 16
+; R64-NEXT:    ret
+  store volatile i32 42, ptr %p, align 4
+  %r = call double @llvm.experimental.constrained.minnum.f64(double %x, double %y, metadata !"fpexcept.strict") strictfp
+  ret double %r
+}
+
+; A strict libcall must stay before the side effects chained after it.
+define double @strict_minnum_f64_before_store(double %x, double %y, ptr %p) nounwind strictfp {
+; R32-LABEL: strict_minnum_f64_before_store:
+; R32:       # %bb.0:
+; R32-NEXT:    addi sp, sp, -16
+; R32-NEXT:    sw ra, 12(sp) # 4-byte Folded Spill
+; R32-NEXT:    sw s0, 8(sp) # 4-byte Folded Spill
+; R32-NEXT:    mv s0, a4
+; R32-NEXT:    call fmin
+; R32-NEXT:    li a2, 42
+; R32-NEXT:    sw a2, 0(s0)
+; R32-NEXT:    lw ra, 12(sp) # 4-byte Folded Reload
+; R32-NEXT:    lw s0, 8(sp) # 4-byte Folded Reload
+; R32-NEXT:    addi sp, sp, 16
+; R32-NEXT:    ret
+;
+; R64-LABEL: strict_minnum_f64_before_store:
+; R64:       # %bb.0:
+; R64-NEXT:    addi sp, sp, -16
+; R64-NEXT:    sd ra, 8(sp) # 8-byte Folded Spill
+; R64-NEXT:    sd s0, 0(sp) # 8-byte Folded Spill
+; R64-NEXT:    mv s0, a2
+; R64-NEXT:    call fmin
+; R64-NEXT:    li a1, 42
+; R64-NEXT:    sw a1, 0(s0)
+; R64-NEXT:    ld ra, 8(sp) # 8-byte Folded Reload
+; R64-NEXT:    ld s0, 0(sp) # 8-byte Folded Reload
+; R64-NEXT:    addi sp, sp, 16
+; R64-NEXT:    ret
+  %r = call double @llvm.experimental.constrained.minnum.f64(double %x, double %y, metadata !"fpexcept.strict") strictfp
+  store volatile i32 42, ptr %p, align 4
+  ret double %r
+}

@@ -604,3 +604,67 @@ define i64 @atomicrmw_nand_i64_seq_cst(ptr %a, i64 %b) nounwind {
   %1 = atomicrmw nand ptr %a, i64 %b seq_cst
   ret i64 %1
 }
+
+; The integer return needs a register transfer with the D ABI.
+define i64 @sin_bits(double %x) nounwind {
+; RV32IFD-ILP32D-LABEL: sin_bits:
+; RV32IFD-ILP32D:       # %bb.0:
+; RV32IFD-ILP32D-NEXT:    addi sp, sp, -16
+; RV32IFD-ILP32D-NEXT:    sw ra, 12(sp) # 4-byte Folded Spill
+; RV32IFD-ILP32D-NEXT:    call sin
+; RV32IFD-ILP32D-NEXT:    fsd fa0, 0(sp)
+; RV32IFD-ILP32D-NEXT:    lw a0, 0(sp)
+; RV32IFD-ILP32D-NEXT:    lw a1, 4(sp)
+; RV32IFD-ILP32D-NEXT:    lw ra, 12(sp) # 4-byte Folded Reload
+; RV32IFD-ILP32D-NEXT:    addi sp, sp, 16
+; RV32IFD-ILP32D-NEXT:    ret
+;
+; RV32IF-ILP32F-LABEL: sin_bits:
+; RV32IF-ILP32F:       # %bb.0:
+; RV32IF-ILP32F-NEXT:    addi sp, sp, -16
+; RV32IF-ILP32F-NEXT:    sw ra, 12(sp) # 4-byte Folded Spill
+; RV32IF-ILP32F-NEXT:    call sin
+; RV32IF-ILP32F-NEXT:    lw ra, 12(sp) # 4-byte Folded Reload
+; RV32IF-ILP32F-NEXT:    addi sp, sp, 16
+; RV32IF-ILP32F-NEXT:    ret
+;
+; RV32-ILP32-ALL-LABEL: sin_bits:
+; RV32-ILP32-ALL:       # %bb.0:
+; RV32-ILP32-ALL-NEXT:    addi sp, sp, -16
+; RV32-ILP32-ALL-NEXT:    sw ra, 12(sp) # 4-byte Folded Spill
+; RV32-ILP32-ALL-NEXT:    call sin
+; RV32-ILP32-ALL-NEXT:    lw ra, 12(sp) # 4-byte Folded Reload
+; RV32-ILP32-ALL-NEXT:    addi sp, sp, 16
+; RV32-ILP32-ALL-NEXT:    ret
+;
+; RV64IFD-LP64D-LABEL: sin_bits:
+; RV64IFD-LP64D:       # %bb.0:
+; RV64IFD-LP64D-NEXT:    addi sp, sp, -16
+; RV64IFD-LP64D-NEXT:    sd ra, 8(sp) # 8-byte Folded Spill
+; RV64IFD-LP64D-NEXT:    call sin
+; RV64IFD-LP64D-NEXT:    fmv.x.d a0, fa0
+; RV64IFD-LP64D-NEXT:    ld ra, 8(sp) # 8-byte Folded Reload
+; RV64IFD-LP64D-NEXT:    addi sp, sp, 16
+; RV64IFD-LP64D-NEXT:    ret
+;
+; RV64IF-LP64F-LABEL: sin_bits:
+; RV64IF-LP64F:       # %bb.0:
+; RV64IF-LP64F-NEXT:    addi sp, sp, -16
+; RV64IF-LP64F-NEXT:    sd ra, 8(sp) # 8-byte Folded Spill
+; RV64IF-LP64F-NEXT:    call sin
+; RV64IF-LP64F-NEXT:    ld ra, 8(sp) # 8-byte Folded Reload
+; RV64IF-LP64F-NEXT:    addi sp, sp, 16
+; RV64IF-LP64F-NEXT:    ret
+;
+; RV64-LP64-ALL-LABEL: sin_bits:
+; RV64-LP64-ALL:       # %bb.0:
+; RV64-LP64-ALL-NEXT:    addi sp, sp, -16
+; RV64-LP64-ALL-NEXT:    sd ra, 8(sp) # 8-byte Folded Spill
+; RV64-LP64-ALL-NEXT:    call sin
+; RV64-LP64-ALL-NEXT:    ld ra, 8(sp) # 8-byte Folded Reload
+; RV64-LP64-ALL-NEXT:    addi sp, sp, 16
+; RV64-LP64-ALL-NEXT:    ret
+  %r = call double @llvm.sin.f64(double %x)
+  %bits = bitcast double %r to i64
+  ret i64 %bits
+}
