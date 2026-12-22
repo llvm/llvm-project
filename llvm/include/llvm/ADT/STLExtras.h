@@ -595,8 +595,6 @@ class early_inc_iterator_impl
                                    WrappedIteratorT, std::input_iterator_tag> {
   using BaseT = typename early_inc_iterator_impl::iterator_adaptor_base;
 
-  using PointerT = typename std::iterator_traits<WrappedIteratorT>::pointer;
-
 protected:
 #if LLVM_ENABLE_ABI_BREAKING_CHECKS
   bool IsEarlyIncremented = false;

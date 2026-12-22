@@ -100,7 +100,7 @@ define amdgpu_ps void @flat_prefetch_se_nt(ptr %ptr) {
 ; GCN-NEXT:    s_mov_b64 s[64:65], 0
 ; GCN-NEXT:    v_nop
 ; GCN-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
-; GCN-NEXT:    flat_prefetch_b8 v[0:1] th:TH_LOAD_NT scope:SCOPE_SE
+; GCN-NEXT:    flat_prefetch_b8 v[0:1] th:TH_PREFETCH_RT_NONSPEC scope:SCOPE_SE
 ; GCN-NEXT:    s_endpgm
 entry:
   tail call void @llvm.amdgcn.flat.prefetch(ptr %ptr, i32 9)
@@ -114,7 +114,7 @@ define amdgpu_ps void @flat_prefetch_dev_ht(ptr %ptr) {
 ; GCN-NEXT:    s_mov_b64 s[64:65], 0
 ; GCN-NEXT:    v_nop
 ; GCN-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
-; GCN-NEXT:    flat_prefetch_b8 v[0:1] th:TH_LOAD_HT scope:SCOPE_DEV
+; GCN-NEXT:    flat_prefetch_b8 v[0:1] th:TH_PREFETCH_HT_SPEC scope:SCOPE_DEV
 ; GCN-NEXT:    s_endpgm
 entry:
   tail call void @llvm.amdgcn.flat.prefetch(ptr %ptr, i32 18)
@@ -128,7 +128,7 @@ define amdgpu_ps void @flat_prefetch_sys_lu(ptr %ptr) {
 ; GCN-NEXT:    s_mov_b64 s[64:65], 0
 ; GCN-NEXT:    v_nop
 ; GCN-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
-; GCN-NEXT:    flat_prefetch_b8 v[0:1] th:TH_LOAD_BYPASS scope:SCOPE_SYS
+; GCN-NEXT:    flat_prefetch_b8 v[0:1] th:TH_PREFETCH_HT_NONSPEC scope:SCOPE_SYS
 ; GCN-NEXT:    s_endpgm
 entry:
   tail call void @llvm.amdgcn.flat.prefetch(ptr %ptr, i32 27)

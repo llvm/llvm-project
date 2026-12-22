@@ -23,6 +23,8 @@
 
 #cmakedefine01 HAVE_GETEXECPATH
 
+#cmakedefine01 HAVE_CLOSE_RANGE
+
 #cmakedefine01 HAVE_PROCESS_VM_READV
 
 #cmakedefine01 HAVE_NR_PROCESS_VM_READV

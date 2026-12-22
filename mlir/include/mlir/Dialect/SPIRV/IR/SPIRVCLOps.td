@@ -67,7 +67,7 @@ class SPIRV_CLUnaryArithmeticOp<string mnemonic, int opcode, Type type,
 // Base class for OpenCL binary ops.
 class SPIRV_CLBinaryOp<string mnemonic, int opcode, Type resultType,
                        Type operandType, list<Trait> traits = []> :
-  SPIRV_CLOp<mnemonic, opcode, !listconcat([Pure], traits)> {
+  SPIRV_CLOp<mnemonic, opcode, !listconcat([NoMemoryEffect], traits)> {
 
   let arguments = (ins
     SPIRV_ScalarOrVectorOf<operandType>:$lhs,
@@ -121,7 +121,7 @@ class SPIRV_CLTernaryArithmeticOp<string mnemonic, int opcode, Type type,
 
 // -----
 
-def SPIRV_CLAtan2Op : SPIRV_CLBinaryArithmeticOp<"atan2", 7, SPIRV_Float > {
+def SPIRV_CLAtan2Op : SPIRV_CLBinaryArithmeticOp<"atan2", 7, SPIRV_Float, [AlwaysSpeculatable]> {
   let summary = "Compute the arc tangent of y / x.";
 
   let description = [{
@@ -327,7 +327,7 @@ def SPIRV_CLCeilOp : SPIRV_CLUnaryArithmeticOp<"ceil", 12, SPIRV_Float> {
 
 // -----
 
-def SPIRV_CLCopysignOp : SPIRV_CLBinaryArithmeticOp<"copysign", 13, SPIRV_Float> {
+def SPIRV_CLCopysignOp : SPIRV_CLBinaryArithmeticOp<"copysign", 13, SPIRV_Float, [AlwaysSpeculatable]> {
   let summary = "Computes the value with the magnitude of x and the sign of y.";
 
   let description = [{
@@ -545,7 +545,7 @@ def SPIRV_CLFAbsOp : SPIRV_CLUnaryArithmeticOp<"fabs", 23, SPIRV_Float> {
 
 // -----
 
-def SPIRV_CLFMaxOp : SPIRV_CLBinaryArithmeticOp<"fmax", 27, SPIRV_Float> {
+def SPIRV_CLFMaxOp : SPIRV_CLBinaryArithmeticOp<"fmax", 27, SPIRV_Float, [AlwaysSpeculatable]> {
   let summary = "Return maximum of two floating-point operands";
 
   let description = [{
@@ -569,7 +569,31 @@ def SPIRV_CLFMaxOp : SPIRV_CLBinaryArithmeticOp<"fmax", 27, SPIRV_Float> {
 
 // -----
 
-def SPIRV_CLFMinOp : SPIRV_CLBinaryArithmeticOp<"fmin", 28, SPIRV_Float> {
+def SPIRV_CLFMaxCommonOp : SPIRV_CLBinaryArithmeticOp<"fmax_common", 97, SPIRV_Float> {
+  let summary = "Return maximum of two finite floating-point operands";
+
+  let description = [{
+    Returns y if x < y, otherwise it returns x. If x or y are infinite or NaN,
+    the resulting values are poison.
+
+    Result Type, x and y must be floating-point or vector(2,3,4,8,16) of
+    floating-point values.
+
+    All of the operands, including the Result Type operand, must be of the
+    same type.
+
+    #### Example:
+
+    ```mlir
+    %2 = spirv.CL.fmax_common %0, %1 : f32
+    %3 = spirv.CL.fmax_common %0, %1 : vector<3xf16>
+    ```
+  }];
+}
+
+// -----
+
+def SPIRV_CLFMinOp : SPIRV_CLBinaryArithmeticOp<"fmin", 28, SPIRV_Float, [AlwaysSpeculatable]> {
   let summary = "Return minimum of two floating-point operands";
 
   let description = [{
@@ -585,6 +609,30 @@ def SPIRV_CLFMinOp : SPIRV_CLBinaryArithmeticOp<"fmin", 28, SPIRV_Float> {
     ```mlir
     %2 = spirv.CL.fmin %0, %1 : f32
     %3 = spirv.CL.fmin %0, %1 : vector<3xf16>
+    ```
+  }];
+}
+
+// -----
+
+def SPIRV_CLFMinCommonOp : SPIRV_CLBinaryArithmeticOp<"fmin_common", 98, SPIRV_Float> {
+  let summary = "Return minimum of two finite floating-point operands";
+
+  let description = [{
+    Returns y if y < x, otherwise it returns x. If x or y are infinite or NaN,
+    the resulting values are poison.
+
+    Result Type, x and y must be floating-point or vector(2,3,4,8,16) of
+    floating-point values.
+
+    All of the operands, including the Result Type operand, must be of the
+    same type.
+
+    #### Example:
+
+    ```mlir
+    %2 = spirv.CL.fmin_common %0, %1 : f32
+    %3 = spirv.CL.fmin_common %0, %1 : vector<3xf16>
     ```
   }];
 }
@@ -615,7 +663,7 @@ def SPIRV_CLFClampOp : SPIRV_CLTernaryArithmeticOp<"fclamp", 95, SPIRV_Float> {
 
 // -----
 
-def SPIRV_CLFdimOp : SPIRV_CLBinaryArithmeticOp<"fdim", 24, SPIRV_Float> {
+def SPIRV_CLFdimOp : SPIRV_CLBinaryArithmeticOp<"fdim", 24, SPIRV_Float, [AlwaysSpeculatable]> {
   let summary = "Compute the positive difference between x and y.";
 
   let description = [{
@@ -638,7 +686,7 @@ def SPIRV_CLFdimOp : SPIRV_CLBinaryArithmeticOp<"fdim", 24, SPIRV_Float> {
 
 // -----
 
-def SPIRV_CLFmodOp : SPIRV_CLBinaryArithmeticOp<"fmod", 29, SPIRV_Float> {
+def SPIRV_CLFmodOp : SPIRV_CLBinaryArithmeticOp<"fmod", 29, SPIRV_Float, [AlwaysSpeculatable]> {
   let summary = [{
     Modulus. Returns x - y * trunc(x / y), with the same sign as x.
   }];
@@ -758,7 +806,7 @@ def SPIRV_CLFrexpOp : SPIRV_CLOp<"frexp", 31, [
 
 // -----
 
-def SPIRV_CLHypotOp : SPIRV_CLBinaryArithmeticOp<"hypot", 32, SPIRV_Float> {
+def SPIRV_CLHypotOp : SPIRV_CLBinaryArithmeticOp<"hypot", 32, SPIRV_Float, [AlwaysSpeculatable]> {
   let summary = "Compute the square root of x^2 + y^2.";
 
   let description = [{
@@ -1225,7 +1273,7 @@ def SPIRV_CLNativeSqrtOp : SPIRV_CLUnaryArithmeticOp<"native_sqrt", 93, SPIRV_Fl
 
 // -----
 
-def SPIRV_CLPowOp : SPIRV_CLBinaryArithmeticOp<"pow", 48, SPIRV_Float> {
+def SPIRV_CLPowOp : SPIRV_CLBinaryArithmeticOp<"pow", 48, SPIRV_Float, [AlwaysSpeculatable]> {
   let summary = "Compute x to the power y.";
 
   let description = [{
@@ -1416,7 +1464,7 @@ def SPIRV_CLSAbsOp : SPIRV_CLUnaryArithmeticOp<"s_abs", 141, SPIRV_Integer> {
 
 // -----
 
-def SPIRV_CLSAddSatOp : SPIRV_CLBinaryArithmeticOp<"s_add_sat", 143, SPIRV_Integer> {
+def SPIRV_CLSAddSatOp : SPIRV_CLBinaryArithmeticOp<"s_add_sat", 143, SPIRV_Integer, [AlwaysSpeculatable]> {
   let summary = "Saturating addition of two signed integer operands";
 
   let description = [{
@@ -1440,7 +1488,7 @@ def SPIRV_CLSAddSatOp : SPIRV_CLBinaryArithmeticOp<"s_add_sat", 143, SPIRV_Integ
 
 // -----
 
-def SPIRV_CLUAddSatOp : SPIRV_CLBinaryArithmeticOp<"u_add_sat", 144, SPIRV_Integer> {
+def SPIRV_CLUAddSatOp : SPIRV_CLBinaryArithmeticOp<"u_add_sat", 144, SPIRV_Integer, [AlwaysSpeculatable]> {
   let summary = "Saturating addition of two unsigned integer operands";
 
   let description = [{
@@ -1562,7 +1610,7 @@ def SPIRV_CLCtzOp : SPIRV_CLUnaryArithmeticOp<"ctz", 152, SPIRV_Integer> {
 
 // -----
 
-def SPIRV_CLSMaxOp : SPIRV_CLBinaryArithmeticOp<"s_max", 156, SPIRV_Integer> {
+def SPIRV_CLSMaxOp : SPIRV_CLBinaryArithmeticOp<"s_max", 156, SPIRV_Integer, [AlwaysSpeculatable]> {
   let summary = "Return maximum of two signed integer operands";
 
   let description = [{
@@ -1583,7 +1631,7 @@ def SPIRV_CLSMaxOp : SPIRV_CLBinaryArithmeticOp<"s_max", 156, SPIRV_Integer> {
 
 // -----
 
-def SPIRV_CLSMinOp : SPIRV_CLBinaryArithmeticOp<"s_min", 158, SPIRV_Integer> {
+def SPIRV_CLSMinOp : SPIRV_CLBinaryArithmeticOp<"s_min", 158, SPIRV_Integer, [AlwaysSpeculatable]> {
   let summary = "Return minimum of two signed integer operands";
 
   let description = [{
@@ -1604,7 +1652,7 @@ def SPIRV_CLSMinOp : SPIRV_CLBinaryArithmeticOp<"s_min", 158, SPIRV_Integer> {
 
 // -----
 
-def SPIRV_CLSSubSatOp : SPIRV_CLBinaryArithmeticOp<"s_sub_sat", 162, SPIRV_Integer> {
+def SPIRV_CLSSubSatOp : SPIRV_CLBinaryArithmeticOp<"s_sub_sat", 162, SPIRV_Integer, [AlwaysSpeculatable]> {
   let summary = "Saturating subtraction of two signed integer operands";
 
   let description = [{
@@ -1628,7 +1676,7 @@ def SPIRV_CLSSubSatOp : SPIRV_CLBinaryArithmeticOp<"s_sub_sat", 162, SPIRV_Integ
 
 // -----
 
-def SPIRV_CLUSubSatOp : SPIRV_CLBinaryArithmeticOp<"u_sub_sat", 163, SPIRV_Integer> {
+def SPIRV_CLUSubSatOp : SPIRV_CLBinaryArithmeticOp<"u_sub_sat", 163, SPIRV_Integer, [AlwaysSpeculatable]> {
   let summary = "Saturating subtraction of two unsigned integer operands";
 
   let description = [{
@@ -1828,7 +1876,7 @@ def SPIRV_CLTruncOp : SPIRV_CLUnaryArithmeticOp<"trunc", 66, SPIRV_Float> {
 
 // -----
 
-def SPIRV_CLUMaxOp : SPIRV_CLBinaryArithmeticOp<"u_max", 157, SPIRV_Integer> {
+def SPIRV_CLUMaxOp : SPIRV_CLBinaryArithmeticOp<"u_max", 157, SPIRV_Integer, [AlwaysSpeculatable]> {
   let summary = "Return maximum of two unsigned integer operands";
 
   let description = [{
@@ -1849,7 +1897,7 @@ def SPIRV_CLUMaxOp : SPIRV_CLBinaryArithmeticOp<"u_max", 157, SPIRV_Integer> {
 
 // -----
 
-def SPIRV_CLUMinOp : SPIRV_CLBinaryArithmeticOp<"u_min", 159, SPIRV_Integer> {
+def SPIRV_CLUMinOp : SPIRV_CLBinaryArithmeticOp<"u_min", 159, SPIRV_Integer, [AlwaysSpeculatable]> {
   let summary = "Return minimum of two unsigned integer operands";
 
   let description = [{
