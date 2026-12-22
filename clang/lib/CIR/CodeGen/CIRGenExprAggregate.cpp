@@ -1137,6 +1137,12 @@ void AggExprEmitter::withReturnValueSlot(
     emitFinalDestCopy(retTy, result);
     return;
   }
+
+  // If it makes no observable difference, save a memcpy + temporary.
+  //
+  // We need to always provide our own temporary if destruction is required.
+  // Otherwise, fn will emit its own, notice that it's "unused", and end its
+  // lifetime before we have the chance to emit a proper destructor call.
   fn(ReturnValueSlot(dest.getAddress()));
 }
 

@@ -28,6 +28,15 @@ void init(void) {
   consume(&local);
 }
 
+// CIR-LABEL: cir.func {{.*}}@init(
+// CIR-NOT: cir.copy
+// CIR: %[[LOCAL:.*]] = cir.alloca "local" {{.*}} : !cir.ptr<!rec_Value>
+// CIR-NOT: cir.copy
+// CIR: %[[RESULT:.*]] = cir.call @build()
+// CIR-NEXT: cir.store {{.*}}%[[RESULT]], %[[LOCAL]] :
+// CIR-NEXT: cir.call @consume(%[[LOCAL]])
+// CIR-NEXT: cir.return
+
 // LLVM-LABEL: define {{.*}}@init(
 // LLVM: %[[LOCAL:.*]] = alloca %struct.Value
 // LLVM: call void @build(ptr {{.*}}sret(%struct.Value) align 8 %[[LOCAL]])
