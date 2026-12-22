@@ -1038,6 +1038,9 @@ TEST(VocabStorageTest, SparseSections) {
 
   EXPECT_EQ(Storage.getNumSections(), 3u);
   EXPECT_EQ(Storage.size(), 3u);
+  EXPECT_EQ(Storage.getSectionSize(0), 1u);
+  EXPECT_EQ(Storage.getSectionSize(1), 2u);
+  EXPECT_EQ(Storage.getSectionSize(2), 0u);
   ASSERT_NE(Storage.find(0, 0), nullptr);
   EXPECT_THAT(Storage.find(0, 0)->getData(), ElementsAre(1.0));
   EXPECT_EQ(Storage.find(0, 1), nullptr);
@@ -1055,6 +1058,12 @@ TEST(VocabStorageTest, SparseSections) {
   EXPECT_THAT(Keys, ElementsAre(std::pair(0u, 0u), std::pair(1u, 2u),
                                 std::pair(1u, 7u)));
   EXPECT_THAT(Values, ElementsAre(1.0, 2.0, 3.0));
+
+#if GTEST_HAS_DEATH_TEST
+#ifndef NDEBUG
+  EXPECT_DEATH(Storage[1], "sparse section");
+#endif // NDEBUG
+#endif // GTEST_HAS_DEATH_TEST
 }
 
 // Helper class for creating temporary vocabulary files for testing

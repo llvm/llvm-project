@@ -200,10 +200,17 @@ public:
     return static_cast<unsigned>(Sections.size());
   }
 
-  /// Section-based access: Storage[sectionId][localIndex]. Embeddings of a
-  /// sparse section are in local index order but not at their local index.
-  const std::vector<Embedding> &operator[](unsigned SectionId) const {
+  /// Get number of embeddings in a section
+  size_t getSectionSize(unsigned SectionId) const {
     assert(SectionId < Sections.size() && "Invalid section ID");
+    return Sections[SectionId].size();
+  }
+
+  /// Dense section access: Storage[sectionId][localIndex]. Use find() for
+  /// sparse sections.
+  const std::vector<Embedding> &operator[](unsigned SectionId) const {
+    assert(SectionId < getNumDenseSections() &&
+           "Invalid section ID or sparse section");
     return Sections[SectionId];
   }
 
@@ -376,9 +383,9 @@ public:
   bool isValid() const {
     return Storage.getNumSections() ==
                static_cast<unsigned>(Section::MaxSections) &&
-           Storage.size() ==
-               NumCanonicalEntries +
-                   Storage[static_cast<unsigned>(Section::Intrinsics)].size();
+           Storage.size() == NumCanonicalEntries +
+                                 Storage.getSectionSize(static_cast<unsigned>(
+                                     Section::Intrinsics));
   }
 
   unsigned getDimension() const {
