@@ -15,6 +15,7 @@
 #include "llvm/ADT/Statistic.h"
 #include "llvm/Analysis/AliasAnalysis.h"
 #include "llvm/Analysis/CFG.h"
+#include "llvm/Analysis/CycleAnalysis.h"
 #include "llvm/Analysis/LoopInfo.h"
 #include "llvm/Analysis/PostDominators.h"
 #include "llvm/Analysis/TargetTransformInfo.h"
@@ -80,7 +81,7 @@ static bool isSafeToMove(Instruction *Inst, AliasAnalysis &AA,
 /// IsAcceptableTarget - Return true if it is possible to sink the instruction
 /// in the specified basic block.
 static bool IsAcceptableTarget(Instruction *Inst, BasicBlock *SuccToSinkTo,
-                               DominatorTree &DT, LoopInfo &LI) {
+                               DominatorTree &DT, LoopInfo &LI, CycleInfo &CI) {
   assert(Inst && "Instruction to be sunk is null");
   assert(SuccToSinkTo && "Candidate sink target is null");
 
@@ -103,6 +104,11 @@ static bool IsAcceptableTarget(Instruction *Inst, BasicBlock *SuccToSinkTo,
     Loop *succ = LI.getLoopFor(SuccToSinkTo);
     Loop *cur = LI.getLoopFor(Inst->getParent());
     if (succ != nullptr && succ != cur)
+      return false;
+
+    // LoopInfo doesn't describe irreducible cycles.
+    if (CycleRef C = CI.getCycle(SuccToSinkTo);
+        C && !CI.contains(C, Inst->getParent()))
       return false;
   }
 
@@ -188,8 +194,9 @@ static bool increasesLiveBits(Instruction *Inst, BasicBlock *Dest,
 /// instruction out of its current block into a successor.
 static bool SinkInstruction(Instruction *Inst,
                             SmallPtrSetImpl<Instruction *> &Stores,
-                            DominatorTree &DT, LoopInfo &LI, AAResults &AA,
-                            PostDominatorTree *PDT, const UniformityInfo *UI) {
+                            DominatorTree &DT, LoopInfo &LI, CycleInfo &CI,
+                            AAResults &AA, PostDominatorTree *PDT,
+                            const UniformityInfo *UI) {
 
   // Check if it's safe to move the instruction.
   if (!isSafeToMove(Inst, AA, Stores))
@@ -232,7 +239,7 @@ static bool SinkInstruction(Instruction *Inst,
     // The nearest common dominator may be in a parent loop of BB, which may not
     // be beneficial. Find an ancestor.
     while (SuccToSinkTo != BB &&
-           !IsAcceptableTarget(Inst, SuccToSinkTo, DT, LI))
+           !IsAcceptableTarget(Inst, SuccToSinkTo, DT, LI, CI))
       SuccToSinkTo = DT.getNode(SuccToSinkTo)->getIDom()->getBlock();
     if (SuccToSinkTo == BB)
       SuccToSinkTo = nullptr;
@@ -268,7 +275,7 @@ static bool SinkInstruction(Instruction *Inst,
 }
 
 static bool ProcessBlock(BasicBlock &BB, DominatorTree &DT, LoopInfo &LI,
-                         AAResults &AA, PostDominatorTree *PDT,
+                         CycleInfo &CI, AAResults &AA, PostDominatorTree *PDT,
                          const UniformityInfo *UI) {
   // Don't bother sinking code out of unreachable blocks. In addition to being
   // unprofitable, it can also lead to infinite looping, because in an
@@ -294,7 +301,7 @@ static bool ProcessBlock(BasicBlock &BB, DominatorTree &DT, LoopInfo &LI,
     if (isa<PseudoProbeInst>(Inst))
       continue;
 
-    if (SinkInstruction(Inst, Stores, DT, LI, AA, PDT, UI)) {
+    if (SinkInstruction(Inst, Stores, DT, LI, CI, AA, PDT, UI)) {
       ++NumSunk;
       MadeChange = true;
     }
@@ -306,8 +313,8 @@ static bool ProcessBlock(BasicBlock &BB, DominatorTree &DT, LoopInfo &LI,
 }
 
 static bool iterativelySinkInstructions(Function &F, DominatorTree &DT,
-                                        LoopInfo &LI, AAResults &AA,
-                                        PostDominatorTree *PDT,
+                                        LoopInfo &LI, CycleInfo &CI,
+                                        AAResults &AA, PostDominatorTree *PDT,
                                         const UniformityInfo *UI) {
   bool MadeChange, EverMadeChange = false;
 
@@ -316,7 +323,7 @@ static bool iterativelySinkInstructions(Function &F, DominatorTree &DT,
     LLVM_DEBUG(dbgs() << "Sinking iteration " << NumSinkIter << "\n");
     // Process all basic blocks.
     for (BasicBlock &I : F)
-      MadeChange |= ProcessBlock(I, DT, LI, AA, PDT, UI);
+      MadeChange |= ProcessBlock(I, DT, LI, CI, AA, PDT, UI);
     EverMadeChange |= MadeChange;
     NumSinkIter++;
   } while (MadeChange);
@@ -327,6 +334,7 @@ static bool iterativelySinkInstructions(Function &F, DominatorTree &DT,
 PreservedAnalyses SinkingPass::run(Function &F, FunctionAnalysisManager &AM) {
   auto &DT = AM.getResult<DominatorTreeAnalysis>(F);
   auto &LI = AM.getResult<LoopAnalysis>(F);
+  auto &CI = AM.getResult<CycleAnalysis>(F);
   auto &AA = AM.getResult<AAManager>(F);
   PostDominatorTree *PDT = nullptr;
   const UniformityInfo *UI = nullptr;
@@ -336,7 +344,7 @@ PreservedAnalyses SinkingPass::run(Function &F, FunctionAnalysisManager &AM) {
       UI = &AM.getResult<UniformityInfoAnalysis>(F);
   }
 
-  if (!iterativelySinkInstructions(F, DT, LI, AA, PDT, UI))
+  if (!iterativelySinkInstructions(F, DT, LI, CI, AA, PDT, UI))
     return PreservedAnalyses::all();
 
   PreservedAnalyses PA;
@@ -366,6 +374,7 @@ namespace {
     bool runOnFunction(Function &F) override {
       auto &DT = getAnalysis<DominatorTreeWrapperPass>().getDomTree();
       auto &LI = getAnalysis<LoopInfoWrapperPass>().getLoopInfo();
+      auto &CI = getAnalysis<CycleInfoWrapperPass>().getResult();
       auto &AA = getAnalysis<AAResultsWrapperPass>().getAAResults();
       PostDominatorTree *PDT = nullptr;
       const UniformityInfo *UI = nullptr;
@@ -377,7 +386,7 @@ namespace {
           UI = &getAnalysis<UniformityInfoWrapperPass>().getUniformityInfo();
       }
 
-      return iterativelySinkInstructions(F, DT, LI, AA, PDT, UI);
+      return iterativelySinkInstructions(F, DT, LI, CI, AA, PDT, UI);
     }
 
     void getAnalysisUsage(AnalysisUsage &AU) const override {
@@ -386,6 +395,7 @@ namespace {
       AU.addRequired<AAResultsWrapperPass>();
       AU.addRequired<DominatorTreeWrapperPass>();
       AU.addRequired<LoopInfoWrapperPass>();
+      AU.addRequired<CycleInfoWrapperPass>();
       if (AvoidPostDominators) {
         AU.addRequired<PostDominatorTreeWrapperPass>();
         AU.addRequired<TargetTransformInfoWrapperPass>();
@@ -398,6 +408,7 @@ namespace {
 char SinkingLegacyPass::ID = 0;
 INITIALIZE_PASS_BEGIN(SinkingLegacyPass, "sink", "Code sinking", false, false)
 INITIALIZE_PASS_DEPENDENCY(LoopInfoWrapperPass)
+INITIALIZE_PASS_DEPENDENCY(CycleInfoWrapperPass)
 INITIALIZE_PASS_DEPENDENCY(DominatorTreeWrapperPass)
 INITIALIZE_PASS_DEPENDENCY(AAResultsWrapperPass)
 INITIALIZE_PASS_DEPENDENCY(PostDominatorTreeWrapperPass)
