@@ -9,7 +9,7 @@
 # RUN: env SHELL=bogus not %lldb %t.out -b -o 'process launch -X 1 --' 2>&1 | FileCheck %s --check-prefix ERROR
 # env -i also drops the LLDB_DEFAULT_INDEX_CACHE_DIR that lit sets; set it
 # again so lldb doesn't write to the user's index cache.
-# RUN: env -i ASAN_OPTIONS='detect_container_overflow=0' LLDB_DEFAULT_INDEX_CACHE_DIR=%t.cache %lldb %t.out -b -o 'process launch -X 1 --' 2>&1 | FileCheck %s
+# RUN: env -i ASAN_OPTIONS='detect_container_overflow=0' LLDB_DEFAULT_INDEX_CACHE_DIR=%{lldb-index-cache} %lldb %t.out -b -o 'process launch -X 1 --' 2>&1 | FileCheck %s
 
 # ERROR: error: shell expansion failed
 # CHECK-NOT: error: shell expansion failed

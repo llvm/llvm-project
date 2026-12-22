@@ -563,7 +563,6 @@ def setupIndexCacheDir(args):
     # is no top-level lldb/test/API/shared for this to collide with.
     if cache_dir == base_dir:
         cache_dir = os.path.join(base_dir, "shared")
-    configuration.lldb_index_cache_dir = cache_dir
     shutil.rmtree(cache_dir, ignore_errors=True)
     os.environ["LLDB_DEFAULT_INDEX_CACHE_DIR"] = cache_dir
 

@@ -92,14 +92,21 @@ class ShTestLldb(ShTest):
         # program that the test runs, so that what one test caches (the system
         # libraries' Bloom filters, say) can't change what another one does.
         # lit doesn't empty the Output directory that it is in, so empty it
-        # before each run of the test, reruns of flaky tests included.
+        # before each run of the test, reruns of flaky tests included.  A RUN
+        # line that replaces the environment can pass the directory on as
+        # %{lldb-index-cache}.
         _, tmp_base = lit.TestRunner.getTempPaths(test)
         index_cache = tmp_base + ".lldb-index-cache"
         test.config.environment["LLDB_DEFAULT_INDEX_CACHE_DIR"] = index_cache
 
         def run_with_empty_index_cache():
             shutil.rmtree(index_cache, ignore_errors=True)
-            return ShTest.execute(self, test, litConfig)
+            return lit.TestRunner.executeShTest(
+                test,
+                litConfig,
+                self.extra_substitutions + [("%{lldb-index-cache}", index_cache)],
+                self.preamble_commands,
+            )
 
         # Run each Shell test in a separate directory (on remote).
 
