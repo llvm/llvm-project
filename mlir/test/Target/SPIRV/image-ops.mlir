@@ -52,6 +52,43 @@ spirv.module Logical GLSL450 requires #spirv.vce<v1.0, [Shader, ImageQuery, Link
 
 // -----
 
+!sampled1d = !spirv.sampled_image<!spirv.image<f32, Dim1D, NoDepth, NonArrayed, SingleSampled, NeedSampler, Unknown>>
+!sampled = !spirv.sampled_image<!spirv.image<f32, Dim2D, NoDepth, NonArrayed, SingleSampled, NeedSampler, Unknown>>
+!ms = !spirv.image<f32, Dim2D, IsDepth, NonArrayed, MultiSampled, NeedSampler, Unknown>
+!ms_storage = !spirv.image<f32, Dim2D, NoDepth, NonArrayed, MultiSampled, NoSampler, Rgba8>
+
+spirv.module Logical GLSL450 requires #spirv.vce<v1.0, [Shader, Linkage, Sampled1D, StorageImageMultisample], []> {
+  spirv.func @sample_1d(%img : !sampled1d, %u : f32, %lod : f32) "None" {
+    %offset = spirv.Constant 1 : i32
+    // CHECK: spirv.ImageSampleExplicitLod %arg0, %arg1 ["Lod|ConstOffset"], %arg2, %{{.*}} : {{.*}}, f32, f32, i32 -> vector<4xf32>
+    %0 = spirv.ImageSampleExplicitLod %img, %u ["Lod|ConstOffset"], %lod, %offset : !sampled1d, f32, f32, i32 -> vector<4xf32>
+    spirv.Return
+  }
+
+  spirv.func @sample(%img : !sampled, %uv : vector<2xf32>, %lod : f32) "None" {
+    %offset = spirv.Constant dense<[1, -1]> : vector<2xi32>
+    // CHECK: spirv.ImageSampleExplicitLod %arg0, %arg1 ["Lod|ConstOffset"], %arg2, %{{.*}} : {{.*}}, vector<2xf32>, f32, vector<2xi32> -> vector<4xf32>
+    %0 = spirv.ImageSampleExplicitLod %img, %uv ["Lod|ConstOffset"], %lod, %offset : !sampled, vector<2xf32>, f32, vector<2xi32> -> vector<4xf32>
+    spirv.Return
+  }
+
+  spirv.func @fetch(%img : !ms, %xy : vector<2xi32>, %sample : i32) "None" {
+    // CHECK: spirv.ImageFetch %arg0, %arg1 ["Sample"], %arg2 : {{.*}}, vector<2xi32>, i32 -> vector<4xf32>
+    %0 = spirv.ImageFetch %img, %xy ["Sample"], %sample : !ms, vector<2xi32>, i32 -> vector<4xf32>
+    spirv.Return
+  }
+
+  spirv.func @read_write_sample(%img : !ms_storage, %xy : vector<2xi32>, %sample : i32) "None" {
+    // CHECK: %[[TEXEL:.*]] = spirv.ImageRead %arg0, %arg1 ["Sample"], %arg2
+    %texel = spirv.ImageRead %img, %xy ["Sample"], %sample : !ms_storage, vector<2xi32>, i32 -> vector<4xf32>
+    // CHECK: spirv.ImageWrite %arg0, %arg1, %[[TEXEL]] ["Sample"], %arg2
+    spirv.ImageWrite %img, %xy, %texel ["Sample"], %sample : !ms_storage, vector<2xi32>, vector<4xf32>, i32
+    spirv.Return
+  }
+}
+
+// -----
+
 spirv.module Logical GLSL450 requires #spirv.vce<v1.0, [Shader, StorageImageWriteWithoutFormat, StorageImageReadWithoutFormat, Linkage], []> {
   spirv.func @image_read_write(%arg0 : !spirv.image<f32, Dim2D, NoDepth, NonArrayed, SingleSampled, NoSampler, Unknown>, %arg1 : vector<2xsi32>) "None" {
     // CHECK: spirv.ImageRead {{%.*}}, {{%.*}} : !spirv.image<f32, Dim2D, NoDepth, NonArrayed, SingleSampled, NoSampler, Unknown>, vector<2xsi32> -> vector<4xf32>
