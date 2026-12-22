@@ -9765,12 +9765,20 @@ X86TargetLowering::LowerBUILD_VECTOR(SDValue Op, SelectionDAG &DAG) const {
       if (VT.is512BitVector() &&
           NumUpperUndefsOrZeros >= (NumElems - (NumElems / 4)))
         UpperElems = NumElems - (NumElems / 4);
-      // If freeze(undef) is in any upper elements, force to zero.
-      bool UndefUpper = UndefMask.countl_one() >= UpperElems;
       MVT LowerVT = MVT::getVectorVT(EltVT, NumElems - UpperElems);
       SDValue NewBV =
           DAG.getBuildVector(LowerVT, dl, Op->ops().drop_back(UpperElems));
-      return widenSubVector(VT, NewBV, !UndefUpper, Subtarget, DAG, dl);
+      // If freeze(undef) is in any upper elements, force to zero.
+      if (UndefMask.countl_one() < UpperElems) {
+        return widenSubVector(VT, NewBV, /*ZeroNewElements=*/true, Subtarget,
+                              DAG, dl);
+      }
+
+      bool UpperPoison = all_of(Op->ops().take_back(UpperElems), [](SDValue V) {
+        return V.getOpcode() == ISD::POISON;
+      });
+      SDValue Base = UpperPoison ? DAG.getPOISON(VT) : DAG.getUNDEF(VT);
+      return DAG.getInsertSubvector(dl, Base, NewBV, 0);
     }
   }
 
