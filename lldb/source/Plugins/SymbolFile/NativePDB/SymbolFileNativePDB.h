@@ -389,10 +389,12 @@ private:
   /// method basename -> Global ID(s)
   lldb_private::UniqueCStringMap<uint32_t> m_func_method_names;
 
-  /// inlined function basename/full name -> UID(s) of its S_INLINESITEs
+  /// inlined function basename/full name/method basename -> UID(s) of its
+  /// S_INLINESITEs
   bool m_cached_inline_site_names = false;
   lldb_private::UniqueCStringMap<uint64_t> m_inline_site_base_names;
   lldb_private::UniqueCStringMap<uint64_t> m_inline_site_full_names;
+  lldb_private::UniqueCStringMap<uint64_t> m_inline_site_method_names;
 
   /// global variable basename -> Global ID(s)
   lldb_private::UniqueCStringMap<uint32_t> m_global_variable_base_names;

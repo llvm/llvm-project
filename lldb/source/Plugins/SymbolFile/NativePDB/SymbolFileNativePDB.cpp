@@ -2367,8 +2367,10 @@ void SymbolFileNativePDB::FindFunctions(
   std::vector<uint64_t> inline_site_uids;
   if (name_type_mask & eFunctionNameTypeFull)
     m_inline_site_full_names.GetValues(name, inline_site_uids);
-  if (name_type_mask & (eFunctionNameTypeBase | eFunctionNameTypeMethod))
+  if (name_type_mask & eFunctionNameTypeBase)
     m_inline_site_base_names.GetValues(name, inline_site_uids);
+  if (name_type_mask & eFunctionNameTypeMethod)
+    m_inline_site_method_names.GetValues(name, inline_site_uids);
 
   std::set<uint64_t> resolved_sites;
   for (uint64_t uid : inline_site_uids)
@@ -2408,9 +2410,9 @@ void SymbolFileNativePDB::CacheInlineSiteNames() {
           continue;
         }
         basename = fir.getName();
-        if (!fir.getParentScope().isNoneType())
-          full_name =
-              (ids.getTypeName(fir.getParentScope()) + "::" + basename).str();
+        TypeIndex scope = fir.getParentScope();
+        if (!scope.isNoneType() && ids.tryGetType(scope))
+          full_name = (ids.getTypeName(scope) + "::" + basename).str();
       } else if (inlinee->kind() == LF_MFUNC_ID) {
         MemberFuncIdRecord mfr;
         if (llvm::Error error =
@@ -2419,23 +2421,29 @@ void SymbolFileNativePDB::CacheInlineSiteNames() {
           llvm::consumeError(std::move(error));
           continue;
         }
+        // The class type is a TPI index, the lookup can fail.
+        LazyRandomTypeCollection &types = m_index->tpi().typeCollection();
+        std::optional<CVType> class_type = types.tryGetType(mfr.getClassType());
+        if (!class_type || !IsTagRecord(*class_type))
+          continue;
         basename = mfr.getName();
         full_name =
-            (m_index->tpi().typeCollection().getTypeName(mfr.getClassType()) +
-             "::" + basename)
-                .str();
+            (types.getTypeName(mfr.getClassType()) + "::" + basename).str();
       } else {
         continue;
       }
 
       uint64_t uid = toOpaqueUid(PdbCompilandSymId(modi, iter.offset()));
       m_inline_site_base_names.Append(ConstString(basename), uid);
+      if (inlinee->kind() == LF_MFUNC_ID)
+        m_inline_site_method_names.Append(ConstString(basename), uid);
       m_inline_site_full_names.Append(
           ConstString(full_name.empty() ? basename : full_name), uid);
     }
   }
   m_inline_site_base_names.Sort(std::less<uint64_t>());
   m_inline_site_full_names.Sort(std::less<uint64_t>());
+  m_inline_site_method_names.Sort(std::less<uint64_t>());
 }
 
 void SymbolFileNativePDB::AppendInlineSite(PdbCompilandSymId inline_site_id,
