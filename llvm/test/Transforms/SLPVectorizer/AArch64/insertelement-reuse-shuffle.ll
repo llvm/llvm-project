@@ -7,12 +7,7 @@ define <16 x i8> @insert_two_values_v16i8(<16 x i8> %y, i8 %a, i8 %b) {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
 ; CHECK-NEXT:    [[TMP0:%.*]] = insertelement <16 x i8> [[Y]], i8 [[A]], i64 1
 ; CHECK-NEXT:    [[TMP1:%.*]] = insertelement <16 x i8> [[TMP0]], i8 [[B]], i64 2
-; CHECK-NEXT:    [[V2:%.*]] = insertelement <16 x i8> [[TMP1]], i8 [[A]], i64 4
-; CHECK-NEXT:    [[V3:%.*]] = insertelement <16 x i8> [[V2]], i8 [[B]], i64 6
-; CHECK-NEXT:    [[V4:%.*]] = insertelement <16 x i8> [[V3]], i8 [[A]], i64 7
-; CHECK-NEXT:    [[V5:%.*]] = insertelement <16 x i8> [[V4]], i8 [[B]], i64 12
-; CHECK-NEXT:    [[V6:%.*]] = insertelement <16 x i8> [[V5]], i8 [[A]], i64 13
-; CHECK-NEXT:    [[V71:%.*]] = insertelement <16 x i8> [[V6]], i8 [[B]], i64 14
+; CHECK-NEXT:    [[V71:%.*]] = shufflevector <16 x i8> [[TMP1]], <16 x i8> poison, <16 x i32> <i32 0, i32 1, i32 2, i32 3, i32 1, i32 5, i32 2, i32 1, i32 8, i32 9, i32 10, i32 11, i32 2, i32 1, i32 2, i32 15>
 ; CHECK-NEXT:    ret <16 x i8> [[V71]]
 ;
 entry:
@@ -32,11 +27,7 @@ define <8 x i16> @insert_six_same_v8i16(<8 x i16> %y, i16 %x) {
 ; CHECK-SAME: <8 x i16> [[Y:%.*]], i16 [[X:%.*]]) #[[ATTR0]] {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
 ; CHECK-NEXT:    [[V0:%.*]] = insertelement <8 x i16> [[Y]], i16 [[X]], i64 0
-; CHECK-NEXT:    [[V1:%.*]] = insertelement <8 x i16> [[V0]], i16 [[X]], i64 2
-; CHECK-NEXT:    [[V2:%.*]] = insertelement <8 x i16> [[V1]], i16 [[X]], i64 3
-; CHECK-NEXT:    [[V3:%.*]] = insertelement <8 x i16> [[V2]], i16 [[X]], i64 5
-; CHECK-NEXT:    [[V4:%.*]] = insertelement <8 x i16> [[V3]], i16 [[X]], i64 6
-; CHECK-NEXT:    [[V51:%.*]] = insertelement <8 x i16> [[V4]], i16 [[X]], i64 7
+; CHECK-NEXT:    [[V51:%.*]] = shufflevector <8 x i16> [[V0]], <8 x i16> poison, <8 x i32> <i32 0, i32 1, i32 0, i32 0, i32 4, i32 0, i32 0, i32 0>
 ; CHECK-NEXT:    ret <8 x i16> [[V51]]
 ;
 entry:
@@ -54,10 +45,7 @@ define <16 x i8> @insert_nine_same_v16i8(<16 x i8> %y, i8 %x) {
 ; CHECK-SAME: <16 x i8> [[Y:%.*]], i8 [[X:%.*]]) #[[ATTR0]] {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
 ; CHECK-NEXT:    [[V0:%.*]] = insertelement <16 x i8> [[Y]], i8 [[X]], i64 1
-; CHECK-NEXT:    [[TMP0:%.*]] = insertelement <8 x i8> poison, i8 [[X]], i64 0
-; CHECK-NEXT:    [[TMP1:%.*]] = shufflevector <8 x i8> [[TMP0]], <8 x i8> poison, <8 x i32> zeroinitializer
-; CHECK-NEXT:    [[TMP2:%.*]] = shufflevector <8 x i8> [[TMP1]], <8 x i8> poison, <16 x i32> <i32 0, i32 1, i32 poison, i32 2, i32 3, i32 poison, i32 4, i32 poison, i32 poison, i32 5, i32 6, i32 poison, i32 7, i32 poison, i32 poison, i32 poison>
-; CHECK-NEXT:    [[V81:%.*]] = shufflevector <16 x i8> [[V0]], <16 x i8> [[TMP2]], <16 x i32> <i32 0, i32 1, i32 2, i32 16, i32 17, i32 5, i32 19, i32 20, i32 8, i32 22, i32 10, i32 11, i32 25, i32 26, i32 14, i32 28>
+; CHECK-NEXT:    [[V81:%.*]] = shufflevector <16 x i8> [[V0]], <16 x i8> poison, <16 x i32> <i32 0, i32 1, i32 2, i32 1, i32 1, i32 5, i32 1, i32 1, i32 8, i32 1, i32 10, i32 11, i32 1, i32 1, i32 14, i32 1>
 ; CHECK-NEXT:    ret <16 x i8> [[V81]]
 ;
 entry:

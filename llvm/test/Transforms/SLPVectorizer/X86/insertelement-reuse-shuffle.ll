@@ -20,10 +20,7 @@ define <16 x i8> @insert_same_value_v16i8(<16 x i8> %y, i8 %x) {
 ; SSE42_AVX-SAME: <16 x i8> [[Y:%.*]], i8 [[X:%.*]]) #[[ATTR0:[0-9]+]] {
 ; SSE42_AVX-NEXT:  [[ENTRY:.*:]]
 ; SSE42_AVX-NEXT:    [[V0:%.*]] = insertelement <16 x i8> [[Y]], i8 [[X]], i64 1
-; SSE42_AVX-NEXT:    [[V1:%.*]] = insertelement <16 x i8> [[V0]], i8 [[X]], i64 4
-; SSE42_AVX-NEXT:    [[V2:%.*]] = insertelement <16 x i8> [[V1]], i8 [[X]], i64 6
-; SSE42_AVX-NEXT:    [[V3:%.*]] = insertelement <16 x i8> [[V2]], i8 [[X]], i64 7
-; SSE42_AVX-NEXT:    [[V41:%.*]] = insertelement <16 x i8> [[V3]], i8 [[X]], i64 12
+; SSE42_AVX-NEXT:    [[V41:%.*]] = shufflevector <16 x i8> [[V0]], <16 x i8> poison, <16 x i32> <i32 0, i32 1, i32 2, i32 3, i32 1, i32 5, i32 1, i32 1, i32 8, i32 9, i32 10, i32 11, i32 1, i32 13, i32 14, i32 15>
 ; SSE42_AVX-NEXT:    ret <16 x i8> [[V41]]
 ;
 entry:
@@ -50,10 +47,7 @@ define <16 x i8> @insert_same_value_unordered_v16i8(<16 x i8> %y, i8 %x) {
 ; SSE42_AVX-SAME: <16 x i8> [[Y:%.*]], i8 [[X:%.*]]) #[[ATTR0]] {
 ; SSE42_AVX-NEXT:  [[ENTRY:.*:]]
 ; SSE42_AVX-NEXT:    [[TMP0:%.*]] = insertelement <16 x i8> [[Y]], i8 [[X]], i64 12
-; SSE42_AVX-NEXT:    [[V1:%.*]] = insertelement <16 x i8> [[TMP0]], i8 [[X]], i64 6
-; SSE42_AVX-NEXT:    [[V2:%.*]] = insertelement <16 x i8> [[V1]], i8 [[X]], i64 4
-; SSE42_AVX-NEXT:    [[V3:%.*]] = insertelement <16 x i8> [[V2]], i8 [[X]], i64 7
-; SSE42_AVX-NEXT:    [[V41:%.*]] = insertelement <16 x i8> [[V3]], i8 [[X]], i64 1
+; SSE42_AVX-NEXT:    [[V41:%.*]] = shufflevector <16 x i8> [[TMP0]], <16 x i8> poison, <16 x i32> <i32 0, i32 12, i32 2, i32 3, i32 12, i32 5, i32 12, i32 12, i32 8, i32 9, i32 10, i32 11, i32 12, i32 13, i32 14, i32 15>
 ; SSE42_AVX-NEXT:    ret <16 x i8> [[V41]]
 ;
 entry:
@@ -66,16 +60,24 @@ entry:
 }
 
 define <16 x i8> @insert_two_values_v16i8(<16 x i8> %y, i8 %a, i8 %b) {
-; CHECK-LABEL: define <16 x i8> @insert_two_values_v16i8(
-; CHECK-SAME: <16 x i8> [[Y:%.*]], i8 [[A:%.*]], i8 [[B:%.*]]) #[[ATTR0:[0-9]+]] {
-; CHECK-NEXT:  [[ENTRY:.*:]]
-; CHECK-NEXT:    [[V0:%.*]] = insertelement <16 x i8> [[Y]], i8 [[A]], i64 1
-; CHECK-NEXT:    [[V1:%.*]] = insertelement <16 x i8> [[V0]], i8 [[B]], i64 2
-; CHECK-NEXT:    [[V2:%.*]] = insertelement <16 x i8> [[V1]], i8 [[A]], i64 4
-; CHECK-NEXT:    [[V3:%.*]] = insertelement <16 x i8> [[V2]], i8 [[B]], i64 6
-; CHECK-NEXT:    [[V4:%.*]] = insertelement <16 x i8> [[V3]], i8 [[A]], i64 7
-; CHECK-NEXT:    [[V5:%.*]] = insertelement <16 x i8> [[V4]], i8 [[B]], i64 12
-; CHECK-NEXT:    ret <16 x i8> [[V5]]
+; SSE2-LABEL: define <16 x i8> @insert_two_values_v16i8(
+; SSE2-SAME: <16 x i8> [[Y:%.*]], i8 [[A:%.*]], i8 [[B:%.*]]) #[[ATTR0]] {
+; SSE2-NEXT:  [[ENTRY:.*:]]
+; SSE2-NEXT:    [[V0:%.*]] = insertelement <16 x i8> [[Y]], i8 [[A]], i64 1
+; SSE2-NEXT:    [[V1:%.*]] = insertelement <16 x i8> [[V0]], i8 [[B]], i64 2
+; SSE2-NEXT:    [[V2:%.*]] = insertelement <16 x i8> [[V1]], i8 [[A]], i64 4
+; SSE2-NEXT:    [[V3:%.*]] = insertelement <16 x i8> [[V2]], i8 [[B]], i64 6
+; SSE2-NEXT:    [[V4:%.*]] = insertelement <16 x i8> [[V3]], i8 [[A]], i64 7
+; SSE2-NEXT:    [[V5:%.*]] = insertelement <16 x i8> [[V4]], i8 [[B]], i64 12
+; SSE2-NEXT:    ret <16 x i8> [[V5]]
+;
+; SSE42_AVX-LABEL: define <16 x i8> @insert_two_values_v16i8(
+; SSE42_AVX-SAME: <16 x i8> [[Y:%.*]], i8 [[A:%.*]], i8 [[B:%.*]]) #[[ATTR0]] {
+; SSE42_AVX-NEXT:  [[ENTRY:.*:]]
+; SSE42_AVX-NEXT:    [[TMP0:%.*]] = insertelement <16 x i8> [[Y]], i8 [[A]], i64 1
+; SSE42_AVX-NEXT:    [[TMP1:%.*]] = insertelement <16 x i8> [[TMP0]], i8 [[B]], i64 2
+; SSE42_AVX-NEXT:    [[V51:%.*]] = shufflevector <16 x i8> [[TMP1]], <16 x i8> poison, <16 x i32> <i32 0, i32 1, i32 2, i32 3, i32 1, i32 5, i32 2, i32 1, i32 8, i32 9, i32 10, i32 11, i32 2, i32 13, i32 14, i32 15>
+; SSE42_AVX-NEXT:    ret <16 x i8> [[V51]]
 ;
 entry:
   %v0 = insertelement <16 x i8> %y, i8 %a, i64 1
@@ -88,13 +90,20 @@ entry:
 }
 
 define <16 x i8> @insert_three_same_v16i8(<16 x i8> %y, i8 %x) {
-; CHECK-LABEL: define <16 x i8> @insert_three_same_v16i8(
-; CHECK-SAME: <16 x i8> [[Y:%.*]], i8 [[X:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:  [[ENTRY:.*:]]
-; CHECK-NEXT:    [[V0:%.*]] = insertelement <16 x i8> [[Y]], i8 [[X]], i64 1
-; CHECK-NEXT:    [[V1:%.*]] = insertelement <16 x i8> [[V0]], i8 [[X]], i64 4
-; CHECK-NEXT:    [[V2:%.*]] = insertelement <16 x i8> [[V1]], i8 [[X]], i64 12
-; CHECK-NEXT:    ret <16 x i8> [[V2]]
+; SSE2-LABEL: define <16 x i8> @insert_three_same_v16i8(
+; SSE2-SAME: <16 x i8> [[Y:%.*]], i8 [[X:%.*]]) #[[ATTR0]] {
+; SSE2-NEXT:  [[ENTRY:.*:]]
+; SSE2-NEXT:    [[V0:%.*]] = insertelement <16 x i8> [[Y]], i8 [[X]], i64 1
+; SSE2-NEXT:    [[V1:%.*]] = insertelement <16 x i8> [[V0]], i8 [[X]], i64 4
+; SSE2-NEXT:    [[V2:%.*]] = insertelement <16 x i8> [[V1]], i8 [[X]], i64 12
+; SSE2-NEXT:    ret <16 x i8> [[V2]]
+;
+; SSE42_AVX-LABEL: define <16 x i8> @insert_three_same_v16i8(
+; SSE42_AVX-SAME: <16 x i8> [[Y:%.*]], i8 [[X:%.*]]) #[[ATTR0]] {
+; SSE42_AVX-NEXT:  [[ENTRY:.*:]]
+; SSE42_AVX-NEXT:    [[TMP0:%.*]] = insertelement <16 x i8> [[Y]], i8 [[X]], i64 1
+; SSE42_AVX-NEXT:    [[V21:%.*]] = shufflevector <16 x i8> [[TMP0]], <16 x i8> poison, <16 x i32> <i32 0, i32 1, i32 2, i32 3, i32 1, i32 5, i32 6, i32 7, i32 8, i32 9, i32 10, i32 11, i32 1, i32 13, i32 14, i32 15>
+; SSE42_AVX-NEXT:    ret <16 x i8> [[V21]]
 ;
 entry:
   %v0 = insertelement <16 x i8> %y, i8 %x, i64 1
@@ -104,15 +113,23 @@ entry:
 }
 
 define <16 x i8> @insert_base_reuse_v16i8(<16 x i8> %y, i8 %x, ptr %p) {
-; CHECK-LABEL: define <16 x i8> @insert_base_reuse_v16i8(
-; CHECK-SAME: <16 x i8> [[Y:%.*]], i8 [[X:%.*]], ptr [[P:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:  [[ENTRY:.*:]]
-; CHECK-NEXT:    [[B0:%.*]] = insertelement <16 x i8> [[Y]], i8 [[X]], i64 1
-; CHECK-NEXT:    store <16 x i8> [[B0]], ptr [[P]], align 16
-; CHECK-NEXT:    [[V0:%.*]] = insertelement <16 x i8> [[B0]], i8 [[X]], i64 4
-; CHECK-NEXT:    [[V1:%.*]] = insertelement <16 x i8> [[V0]], i8 [[X]], i64 6
-; CHECK-NEXT:    [[V2:%.*]] = insertelement <16 x i8> [[V1]], i8 [[X]], i64 12
-; CHECK-NEXT:    ret <16 x i8> [[V2]]
+; SSE2-LABEL: define <16 x i8> @insert_base_reuse_v16i8(
+; SSE2-SAME: <16 x i8> [[Y:%.*]], i8 [[X:%.*]], ptr [[P:%.*]]) #[[ATTR0]] {
+; SSE2-NEXT:  [[ENTRY:.*:]]
+; SSE2-NEXT:    [[B0:%.*]] = insertelement <16 x i8> [[Y]], i8 [[X]], i64 1
+; SSE2-NEXT:    store <16 x i8> [[B0]], ptr [[P]], align 16
+; SSE2-NEXT:    [[V0:%.*]] = insertelement <16 x i8> [[B0]], i8 [[X]], i64 4
+; SSE2-NEXT:    [[V1:%.*]] = insertelement <16 x i8> [[V0]], i8 [[X]], i64 6
+; SSE2-NEXT:    [[V2:%.*]] = insertelement <16 x i8> [[V1]], i8 [[X]], i64 12
+; SSE2-NEXT:    ret <16 x i8> [[V2]]
+;
+; SSE42_AVX-LABEL: define <16 x i8> @insert_base_reuse_v16i8(
+; SSE42_AVX-SAME: <16 x i8> [[Y:%.*]], i8 [[X:%.*]], ptr [[P:%.*]]) #[[ATTR0]] {
+; SSE42_AVX-NEXT:  [[ENTRY:.*:]]
+; SSE42_AVX-NEXT:    [[B0:%.*]] = insertelement <16 x i8> [[Y]], i8 [[X]], i64 1
+; SSE42_AVX-NEXT:    store <16 x i8> [[B0]], ptr [[P]], align 16
+; SSE42_AVX-NEXT:    [[V21:%.*]] = shufflevector <16 x i8> [[B0]], <16 x i8> poison, <16 x i32> <i32 0, i32 1, i32 2, i32 3, i32 1, i32 5, i32 1, i32 7, i32 8, i32 9, i32 10, i32 11, i32 1, i32 13, i32 14, i32 15>
+; SSE42_AVX-NEXT:    ret <16 x i8> [[V21]]
 ;
 entry:
   %b0 = insertelement <16 x i8> %y, i8 %x, i64 1
@@ -124,15 +141,24 @@ entry:
 }
 
 define <16 x i8> @insert_two_base_reuse_v16i8(<16 x i8> %y, i8 %a, i8 %b, ptr %p) {
-; CHECK-LABEL: define <16 x i8> @insert_two_base_reuse_v16i8(
-; CHECK-SAME: <16 x i8> [[Y:%.*]], i8 [[A:%.*]], i8 [[B:%.*]], ptr [[P:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:  [[ENTRY:.*:]]
-; CHECK-NEXT:    [[B0:%.*]] = insertelement <16 x i8> [[Y]], i8 [[A]], i64 0
-; CHECK-NEXT:    [[B1:%.*]] = insertelement <16 x i8> [[B0]], i8 [[B]], i64 1
-; CHECK-NEXT:    store <16 x i8> [[B1]], ptr [[P]], align 16
-; CHECK-NEXT:    [[V0:%.*]] = insertelement <16 x i8> [[B1]], i8 [[A]], i64 5
-; CHECK-NEXT:    [[V1:%.*]] = insertelement <16 x i8> [[V0]], i8 [[B]], i64 11
-; CHECK-NEXT:    ret <16 x i8> [[V1]]
+; SSE2-LABEL: define <16 x i8> @insert_two_base_reuse_v16i8(
+; SSE2-SAME: <16 x i8> [[Y:%.*]], i8 [[A:%.*]], i8 [[B:%.*]], ptr [[P:%.*]]) #[[ATTR0]] {
+; SSE2-NEXT:  [[ENTRY:.*:]]
+; SSE2-NEXT:    [[B0:%.*]] = insertelement <16 x i8> [[Y]], i8 [[A]], i64 0
+; SSE2-NEXT:    [[B1:%.*]] = insertelement <16 x i8> [[B0]], i8 [[B]], i64 1
+; SSE2-NEXT:    store <16 x i8> [[B1]], ptr [[P]], align 16
+; SSE2-NEXT:    [[V0:%.*]] = insertelement <16 x i8> [[B1]], i8 [[A]], i64 5
+; SSE2-NEXT:    [[V1:%.*]] = insertelement <16 x i8> [[V0]], i8 [[B]], i64 11
+; SSE2-NEXT:    ret <16 x i8> [[V1]]
+;
+; SSE42_AVX-LABEL: define <16 x i8> @insert_two_base_reuse_v16i8(
+; SSE42_AVX-SAME: <16 x i8> [[Y:%.*]], i8 [[A:%.*]], i8 [[B:%.*]], ptr [[P:%.*]]) #[[ATTR0]] {
+; SSE42_AVX-NEXT:  [[ENTRY:.*:]]
+; SSE42_AVX-NEXT:    [[B0:%.*]] = insertelement <16 x i8> [[Y]], i8 [[A]], i64 0
+; SSE42_AVX-NEXT:    [[B1:%.*]] = insertelement <16 x i8> [[B0]], i8 [[B]], i64 1
+; SSE42_AVX-NEXT:    store <16 x i8> [[B1]], ptr [[P]], align 16
+; SSE42_AVX-NEXT:    [[V11:%.*]] = shufflevector <16 x i8> [[B1]], <16 x i8> poison, <16 x i32> <i32 0, i32 1, i32 2, i32 3, i32 4, i32 0, i32 6, i32 7, i32 8, i32 9, i32 10, i32 1, i32 12, i32 13, i32 14, i32 15>
+; SSE42_AVX-NEXT:    ret <16 x i8> [[V11]]
 ;
 entry:
   %b0 = insertelement <16 x i8> %y, i8 %a, i64 0
@@ -144,15 +170,22 @@ entry:
 }
 
 define <16 x i8> @insert_nine_same_v16i8(<16 x i8> %y, i8 %x) {
-; CHECK-LABEL: define <16 x i8> @insert_nine_same_v16i8(
-; CHECK-SAME: <16 x i8> [[Y:%.*]], i8 [[X:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:  [[ENTRY:.*:]]
-; CHECK-NEXT:    [[V0:%.*]] = insertelement <16 x i8> [[Y]], i8 [[X]], i64 1
-; CHECK-NEXT:    [[TMP0:%.*]] = insertelement <8 x i8> poison, i8 [[X]], i64 0
-; CHECK-NEXT:    [[TMP1:%.*]] = shufflevector <8 x i8> [[TMP0]], <8 x i8> poison, <8 x i32> zeroinitializer
-; CHECK-NEXT:    [[TMP2:%.*]] = shufflevector <8 x i8> [[TMP1]], <8 x i8> poison, <16 x i32> <i32 0, i32 1, i32 poison, i32 2, i32 3, i32 poison, i32 4, i32 poison, i32 poison, i32 5, i32 6, i32 poison, i32 7, i32 poison, i32 poison, i32 poison>
-; CHECK-NEXT:    [[V81:%.*]] = shufflevector <16 x i8> [[V0]], <16 x i8> [[TMP2]], <16 x i32> <i32 0, i32 1, i32 2, i32 16, i32 17, i32 5, i32 19, i32 20, i32 8, i32 22, i32 10, i32 11, i32 25, i32 26, i32 14, i32 28>
-; CHECK-NEXT:    ret <16 x i8> [[V81]]
+; SSE2-LABEL: define <16 x i8> @insert_nine_same_v16i8(
+; SSE2-SAME: <16 x i8> [[Y:%.*]], i8 [[X:%.*]]) #[[ATTR0]] {
+; SSE2-NEXT:  [[ENTRY:.*:]]
+; SSE2-NEXT:    [[V0:%.*]] = insertelement <16 x i8> [[Y]], i8 [[X]], i64 1
+; SSE2-NEXT:    [[TMP0:%.*]] = insertelement <8 x i8> poison, i8 [[X]], i64 0
+; SSE2-NEXT:    [[TMP1:%.*]] = shufflevector <8 x i8> [[TMP0]], <8 x i8> poison, <8 x i32> zeroinitializer
+; SSE2-NEXT:    [[TMP2:%.*]] = shufflevector <8 x i8> [[TMP1]], <8 x i8> poison, <16 x i32> <i32 0, i32 1, i32 poison, i32 2, i32 3, i32 poison, i32 4, i32 poison, i32 poison, i32 5, i32 6, i32 poison, i32 7, i32 poison, i32 poison, i32 poison>
+; SSE2-NEXT:    [[V81:%.*]] = shufflevector <16 x i8> [[V0]], <16 x i8> [[TMP2]], <16 x i32> <i32 0, i32 1, i32 2, i32 16, i32 17, i32 5, i32 19, i32 20, i32 8, i32 22, i32 10, i32 11, i32 25, i32 26, i32 14, i32 28>
+; SSE2-NEXT:    ret <16 x i8> [[V81]]
+;
+; SSE42_AVX-LABEL: define <16 x i8> @insert_nine_same_v16i8(
+; SSE42_AVX-SAME: <16 x i8> [[Y:%.*]], i8 [[X:%.*]]) #[[ATTR0]] {
+; SSE42_AVX-NEXT:  [[ENTRY:.*:]]
+; SSE42_AVX-NEXT:    [[TMP0:%.*]] = insertelement <16 x i8> [[Y]], i8 [[X]], i64 1
+; SSE42_AVX-NEXT:    [[V81:%.*]] = shufflevector <16 x i8> [[TMP0]], <16 x i8> poison, <16 x i32> <i32 0, i32 1, i32 2, i32 1, i32 1, i32 5, i32 1, i32 1, i32 8, i32 1, i32 10, i32 11, i32 1, i32 1, i32 14, i32 1>
+; SSE42_AVX-NEXT:    ret <16 x i8> [[V81]]
 ;
 entry:
   %v0 = insertelement <16 x i8> %y, i8 %x, i64 1
@@ -169,14 +202,10 @@ entry:
 
 define <8 x i16> @insert_six_same_v8i16(<8 x i16> %y, i16 %x) {
 ; CHECK-LABEL: define <8 x i16> @insert_six_same_v8i16(
-; CHECK-SAME: <8 x i16> [[Y:%.*]], i16 [[X:%.*]]) #[[ATTR0]] {
+; CHECK-SAME: <8 x i16> [[Y:%.*]], i16 [[X:%.*]]) #[[ATTR0:[0-9]+]] {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
 ; CHECK-NEXT:    [[V0:%.*]] = insertelement <8 x i16> [[Y]], i16 [[X]], i64 0
-; CHECK-NEXT:    [[V1:%.*]] = insertelement <8 x i16> [[V0]], i16 [[X]], i64 2
-; CHECK-NEXT:    [[V2:%.*]] = insertelement <8 x i16> [[V1]], i16 [[X]], i64 3
-; CHECK-NEXT:    [[V3:%.*]] = insertelement <8 x i16> [[V2]], i16 [[X]], i64 5
-; CHECK-NEXT:    [[V4:%.*]] = insertelement <8 x i16> [[V3]], i16 [[X]], i64 6
-; CHECK-NEXT:    [[V51:%.*]] = insertelement <8 x i16> [[V4]], i16 [[X]], i64 7
+; CHECK-NEXT:    [[V51:%.*]] = shufflevector <8 x i16> [[V0]], <8 x i16> poison, <8 x i32> <i32 0, i32 1, i32 0, i32 0, i32 4, i32 0, i32 0, i32 0>
 ; CHECK-NEXT:    ret <8 x i16> [[V51]]
 ;
 entry:
@@ -204,10 +233,7 @@ define <8 x i32> @insert_five_v8i32(<8 x i32> %y, i32 %x) {
 ; SSE42-SAME: <8 x i32> [[Y:%.*]], i32 [[X:%.*]]) #[[ATTR0]] {
 ; SSE42-NEXT:  [[ENTRY:.*:]]
 ; SSE42-NEXT:    [[V0:%.*]] = insertelement <8 x i32> [[Y]], i32 [[X]], i64 1
-; SSE42-NEXT:    [[V1:%.*]] = insertelement <8 x i32> [[V0]], i32 [[X]], i64 2
-; SSE42-NEXT:    [[V2:%.*]] = insertelement <8 x i32> [[V1]], i32 [[X]], i64 4
-; SSE42-NEXT:    [[V3:%.*]] = insertelement <8 x i32> [[V2]], i32 [[X]], i64 5
-; SSE42-NEXT:    [[V41:%.*]] = insertelement <8 x i32> [[V3]], i32 [[X]], i64 7
+; SSE42-NEXT:    [[V41:%.*]] = shufflevector <8 x i32> [[V0]], <8 x i32> poison, <8 x i32> <i32 0, i32 1, i32 1, i32 3, i32 1, i32 1, i32 6, i32 1>
 ; SSE42-NEXT:    ret <8 x i32> [[V41]]
 ;
 ; AVX-LABEL: define <8 x i32> @insert_five_v8i32(
@@ -249,9 +275,7 @@ define <16 x i8> @insert_overwritten_base_lane(<16 x i8> %y, i8 %x, i8 %z, ptr %
 ; SSE42_AVX-NEXT:    [[B1:%.*]] = insertelement <16 x i8> [[B0]], i8 [[Z]], i64 1
 ; SSE42_AVX-NEXT:    store <16 x i8> [[B1]], ptr [[P]], align 16
 ; SSE42_AVX-NEXT:    [[TMP0:%.*]] = insertelement <16 x i8> [[B1]], i8 [[X]], i64 4
-; SSE42_AVX-NEXT:    [[V1:%.*]] = insertelement <16 x i8> [[TMP0]], i8 [[X]], i64 6
-; SSE42_AVX-NEXT:    [[V2:%.*]] = insertelement <16 x i8> [[V1]], i8 [[X]], i64 7
-; SSE42_AVX-NEXT:    [[V31:%.*]] = insertelement <16 x i8> [[V2]], i8 [[X]], i64 12
+; SSE42_AVX-NEXT:    [[V31:%.*]] = shufflevector <16 x i8> [[TMP0]], <16 x i8> poison, <16 x i32> <i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 4, i32 4, i32 8, i32 9, i32 10, i32 11, i32 4, i32 13, i32 14, i32 15>
 ; SSE42_AVX-NEXT:    ret <16 x i8> [[V31]]
 ;
 entry:
@@ -285,9 +309,7 @@ define <16 x i8> @insert_dynamic_base_lane(<16 x i8> %y, i8 %x, i8 %z, i64 %idx,
 ; SSE42_AVX-NEXT:    [[B1:%.*]] = insertelement <16 x i8> [[B0]], i8 [[Z]], i64 [[IDX]]
 ; SSE42_AVX-NEXT:    store <16 x i8> [[B1]], ptr [[P]], align 16
 ; SSE42_AVX-NEXT:    [[TMP0:%.*]] = insertelement <16 x i8> [[B1]], i8 [[X]], i64 4
-; SSE42_AVX-NEXT:    [[V1:%.*]] = insertelement <16 x i8> [[TMP0]], i8 [[X]], i64 6
-; SSE42_AVX-NEXT:    [[V2:%.*]] = insertelement <16 x i8> [[V1]], i8 [[X]], i64 7
-; SSE42_AVX-NEXT:    [[V31:%.*]] = insertelement <16 x i8> [[V2]], i8 [[X]], i64 12
+; SSE42_AVX-NEXT:    [[V31:%.*]] = shufflevector <16 x i8> [[TMP0]], <16 x i8> poison, <16 x i32> <i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 4, i32 4, i32 8, i32 9, i32 10, i32 11, i32 4, i32 13, i32 14, i32 15>
 ; SSE42_AVX-NEXT:    ret <16 x i8> [[V31]]
 ;
 entry:
@@ -321,9 +343,7 @@ define <16 x i8> @insert_oob_base_lane(<16 x i8> %y, i8 %x, i8 %z, ptr %p) {
 ; SSE42_AVX-NEXT:    [[B1:%.*]] = insertelement <16 x i8> [[B0]], i8 [[Z]], i64 99
 ; SSE42_AVX-NEXT:    store <16 x i8> [[B1]], ptr [[P]], align 16
 ; SSE42_AVX-NEXT:    [[TMP0:%.*]] = insertelement <16 x i8> [[B1]], i8 [[X]], i64 4
-; SSE42_AVX-NEXT:    [[V1:%.*]] = insertelement <16 x i8> [[TMP0]], i8 [[X]], i64 6
-; SSE42_AVX-NEXT:    [[V2:%.*]] = insertelement <16 x i8> [[V1]], i8 [[X]], i64 7
-; SSE42_AVX-NEXT:    [[V31:%.*]] = insertelement <16 x i8> [[V2]], i8 [[X]], i64 12
+; SSE42_AVX-NEXT:    [[V31:%.*]] = shufflevector <16 x i8> [[TMP0]], <16 x i8> poison, <16 x i32> <i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 4, i32 4, i32 8, i32 9, i32 10, i32 11, i32 4, i32 13, i32 14, i32 15>
 ; SSE42_AVX-NEXT:    ret <16 x i8> [[V31]]
 ;
 entry:
@@ -338,16 +358,26 @@ entry:
 }
 
 define <16 x i8> @insert_swap_lane_avoid_clobber(<16 x i8> %y, i8 %x, i8 %z, ptr %p) {
-; CHECK-LABEL: define <16 x i8> @insert_swap_lane_avoid_clobber(
-; CHECK-SAME: <16 x i8> [[Y:%.*]], i8 [[X:%.*]], i8 [[Z:%.*]], ptr [[P:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:  [[ENTRY:.*:]]
-; CHECK-NEXT:    [[B0:%.*]] = insertelement <16 x i8> [[Y]], i8 [[X]], i64 1
-; CHECK-NEXT:    store <16 x i8> [[B0]], ptr [[P]], align 16
-; CHECK-NEXT:    [[V0:%.*]] = insertelement <16 x i8> [[B0]], i8 [[Z]], i64 1
-; CHECK-NEXT:    [[V1:%.*]] = insertelement <16 x i8> [[V0]], i8 [[X]], i64 4
-; CHECK-NEXT:    [[V2:%.*]] = insertelement <16 x i8> [[V1]], i8 [[X]], i64 6
-; CHECK-NEXT:    [[V3:%.*]] = insertelement <16 x i8> [[V2]], i8 [[Z]], i64 9
-; CHECK-NEXT:    ret <16 x i8> [[V3]]
+; SSE2-LABEL: define <16 x i8> @insert_swap_lane_avoid_clobber(
+; SSE2-SAME: <16 x i8> [[Y:%.*]], i8 [[X:%.*]], i8 [[Z:%.*]], ptr [[P:%.*]]) #[[ATTR0]] {
+; SSE2-NEXT:  [[ENTRY:.*:]]
+; SSE2-NEXT:    [[B0:%.*]] = insertelement <16 x i8> [[Y]], i8 [[X]], i64 1
+; SSE2-NEXT:    store <16 x i8> [[B0]], ptr [[P]], align 16
+; SSE2-NEXT:    [[V0:%.*]] = insertelement <16 x i8> [[B0]], i8 [[Z]], i64 1
+; SSE2-NEXT:    [[V1:%.*]] = insertelement <16 x i8> [[V0]], i8 [[X]], i64 4
+; SSE2-NEXT:    [[V2:%.*]] = insertelement <16 x i8> [[V1]], i8 [[X]], i64 6
+; SSE2-NEXT:    [[V3:%.*]] = insertelement <16 x i8> [[V2]], i8 [[Z]], i64 9
+; SSE2-NEXT:    ret <16 x i8> [[V3]]
+;
+; SSE42_AVX-LABEL: define <16 x i8> @insert_swap_lane_avoid_clobber(
+; SSE42_AVX-SAME: <16 x i8> [[Y:%.*]], i8 [[X:%.*]], i8 [[Z:%.*]], ptr [[P:%.*]]) #[[ATTR0]] {
+; SSE42_AVX-NEXT:  [[ENTRY:.*:]]
+; SSE42_AVX-NEXT:    [[B0:%.*]] = insertelement <16 x i8> [[Y]], i8 [[X]], i64 1
+; SSE42_AVX-NEXT:    store <16 x i8> [[B0]], ptr [[P]], align 16
+; SSE42_AVX-NEXT:    [[TMP0:%.*]] = insertelement <16 x i8> [[B0]], i8 [[Z]], i64 1
+; SSE42_AVX-NEXT:    [[TMP1:%.*]] = insertelement <16 x i8> [[TMP0]], i8 [[X]], i64 4
+; SSE42_AVX-NEXT:    [[V31:%.*]] = shufflevector <16 x i8> [[TMP1]], <16 x i8> poison, <16 x i32> <i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 4, i32 7, i32 8, i32 1, i32 10, i32 11, i32 12, i32 13, i32 14, i32 15>
+; SSE42_AVX-NEXT:    ret <16 x i8> [[V31]]
 ;
 entry:
   %b0 = insertelement <16 x i8> %y, i8 %x, i64 1
@@ -373,9 +403,7 @@ define <16 x i8> @insert_poison_lane_in_chain(<16 x i8> %y, i8 %x) {
 ; SSE42_AVX-SAME: <16 x i8> [[Y:%.*]], i8 [[X:%.*]]) #[[ATTR0]] {
 ; SSE42_AVX-NEXT:  [[ENTRY:.*:]]
 ; SSE42_AVX-NEXT:    [[TMP0:%.*]] = insertelement <16 x i8> [[Y]], i8 [[X]], i64 1
-; SSE42_AVX-NEXT:    [[V1:%.*]] = insertelement <16 x i8> [[TMP0]], i8 poison, i64 4
-; SSE42_AVX-NEXT:    [[V2:%.*]] = insertelement <16 x i8> [[V1]], i8 [[X]], i64 6
-; SSE42_AVX-NEXT:    [[V31:%.*]] = insertelement <16 x i8> [[V2]], i8 [[X]], i64 12
+; SSE42_AVX-NEXT:    [[V31:%.*]] = shufflevector <16 x i8> [[TMP0]], <16 x i8> poison, <16 x i32> <i32 0, i32 1, i32 2, i32 3, i32 poison, i32 5, i32 1, i32 7, i32 8, i32 9, i32 10, i32 11, i32 1, i32 13, i32 14, i32 15>
 ; SSE42_AVX-NEXT:    ret <16 x i8> [[V31]]
 ;
 entry:
@@ -405,14 +433,10 @@ define <16 x i8> @insert_two_chains_in_block(<16 x i8> %y, i8 %a, i8 %b, ptr %p)
 ; SSE42_AVX-SAME: <16 x i8> [[Y:%.*]], i8 [[A:%.*]], i8 [[B:%.*]], ptr [[P:%.*]]) #[[ATTR0]] {
 ; SSE42_AVX-NEXT:  [[ENTRY:.*:]]
 ; SSE42_AVX-NEXT:    [[TMP0:%.*]] = insertelement <16 x i8> [[Y]], i8 [[A]], i64 1
-; SSE42_AVX-NEXT:    [[A1:%.*]] = insertelement <16 x i8> [[TMP0]], i8 [[A]], i64 4
-; SSE42_AVX-NEXT:    [[A2:%.*]] = insertelement <16 x i8> [[A1]], i8 [[A]], i64 6
-; SSE42_AVX-NEXT:    [[A31:%.*]] = insertelement <16 x i8> [[A2]], i8 [[A]], i64 12
+; SSE42_AVX-NEXT:    [[A31:%.*]] = shufflevector <16 x i8> [[TMP0]], <16 x i8> poison, <16 x i32> <i32 0, i32 1, i32 2, i32 3, i32 1, i32 5, i32 1, i32 7, i32 8, i32 9, i32 10, i32 11, i32 1, i32 13, i32 14, i32 15>
 ; SSE42_AVX-NEXT:    store <16 x i8> [[A31]], ptr [[P]], align 16
 ; SSE42_AVX-NEXT:    [[TMP1:%.*]] = insertelement <16 x i8> [[A31]], i8 [[B]], i64 2
-; SSE42_AVX-NEXT:    [[B1:%.*]] = insertelement <16 x i8> [[TMP1]], i8 [[B]], i64 5
-; SSE42_AVX-NEXT:    [[B2:%.*]] = insertelement <16 x i8> [[B1]], i8 [[B]], i64 8
-; SSE42_AVX-NEXT:    [[B32:%.*]] = insertelement <16 x i8> [[B2]], i8 [[B]], i64 14
+; SSE42_AVX-NEXT:    [[B32:%.*]] = shufflevector <16 x i8> [[TMP1]], <16 x i8> poison, <16 x i32> <i32 0, i32 1, i32 2, i32 3, i32 4, i32 2, i32 6, i32 7, i32 2, i32 9, i32 10, i32 11, i32 12, i32 13, i32 2, i32 15>
 ; SSE42_AVX-NEXT:    ret <16 x i8> [[B32]]
 ;
 entry:
@@ -433,8 +457,7 @@ define <4 x float> @insert_same_value_v4f32(<4 x float> %y, float %x) {
 ; CHECK-SAME: <4 x float> [[Y:%.*]], float [[X:%.*]]) #[[ATTR0]] {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
 ; CHECK-NEXT:    [[V0:%.*]] = insertelement <4 x float> [[Y]], float [[X]], i64 1
-; CHECK-NEXT:    [[V1:%.*]] = insertelement <4 x float> [[V0]], float [[X]], i64 2
-; CHECK-NEXT:    [[V2:%.*]] = insertelement <4 x float> [[V1]], float [[X]], i64 3
+; CHECK-NEXT:    [[V2:%.*]] = shufflevector <4 x float> [[V0]], <4 x float> poison, <4 x i32> <i32 0, i32 1, i32 1, i32 1>
 ; CHECK-NEXT:    ret <4 x float> [[V2]]
 ;
 entry:
@@ -445,14 +468,21 @@ entry:
 }
 
 define <16 x i8> @insert_zero_base_const_reuse(i8 %x) {
-; CHECK-LABEL: define <16 x i8> @insert_zero_base_const_reuse(
-; CHECK-SAME: i8 [[X:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:  [[ENTRY:.*:]]
-; CHECK-NEXT:    [[V0:%.*]] = insertelement <16 x i8> zeroinitializer, i8 [[X]], i64 1
-; CHECK-NEXT:    [[V1:%.*]] = insertelement <16 x i8> [[V0]], i8 0, i64 4
-; CHECK-NEXT:    [[V2:%.*]] = insertelement <16 x i8> [[V1]], i8 [[X]], i64 6
-; CHECK-NEXT:    [[V3:%.*]] = insertelement <16 x i8> [[V2]], i8 [[X]], i64 12
-; CHECK-NEXT:    ret <16 x i8> [[V3]]
+; SSE2-LABEL: define <16 x i8> @insert_zero_base_const_reuse(
+; SSE2-SAME: i8 [[X:%.*]]) #[[ATTR0]] {
+; SSE2-NEXT:  [[ENTRY:.*:]]
+; SSE2-NEXT:    [[V0:%.*]] = insertelement <16 x i8> zeroinitializer, i8 [[X]], i64 1
+; SSE2-NEXT:    [[V1:%.*]] = insertelement <16 x i8> [[V0]], i8 0, i64 4
+; SSE2-NEXT:    [[V2:%.*]] = insertelement <16 x i8> [[V1]], i8 [[X]], i64 6
+; SSE2-NEXT:    [[V3:%.*]] = insertelement <16 x i8> [[V2]], i8 [[X]], i64 12
+; SSE2-NEXT:    ret <16 x i8> [[V3]]
+;
+; SSE42_AVX-LABEL: define <16 x i8> @insert_zero_base_const_reuse(
+; SSE42_AVX-SAME: i8 [[X:%.*]]) #[[ATTR0]] {
+; SSE42_AVX-NEXT:  [[ENTRY:.*:]]
+; SSE42_AVX-NEXT:    [[TMP0:%.*]] = insertelement <16 x i8> zeroinitializer, i8 [[X]], i64 1
+; SSE42_AVX-NEXT:    [[V31:%.*]] = shufflevector <16 x i8> [[TMP0]], <16 x i8> poison, <16 x i32> <i32 0, i32 1, i32 2, i32 3, i32 0, i32 5, i32 1, i32 7, i32 8, i32 9, i32 10, i32 11, i32 1, i32 13, i32 14, i32 15>
+; SSE42_AVX-NEXT:    ret <16 x i8> [[V31]]
 ;
 entry:
   %v0 = insertelement <16 x i8> zeroinitializer, i8 %x, i64 1
@@ -469,8 +499,7 @@ define <4 x i32> @insert_constexpr_base_v4i32(i32 %x) {
 ; CHECK-SAME: i32 [[X:%.*]]) #[[ATTR0]] {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
 ; CHECK-NEXT:    [[TMP0:%.*]] = insertelement <4 x i32> bitcast (i128 ptrtoint (ptr @g to i128) to <4 x i32>), i32 [[X]], i64 0
-; CHECK-NEXT:    [[V1:%.*]] = insertelement <4 x i32> [[TMP0]], i32 [[X]], i64 1
-; CHECK-NEXT:    [[V21:%.*]] = insertelement <4 x i32> [[V1]], i32 [[X]], i64 2
+; CHECK-NEXT:    [[V21:%.*]] = shufflevector <4 x i32> [[TMP0]], <4 x i32> poison, <4 x i32> <i32 0, i32 0, i32 0, i32 3>
 ; CHECK-NEXT:    ret <4 x i32> [[V21]]
 ;
 entry:
@@ -551,16 +580,26 @@ entry:
 }
 
 define <16 x i8> @insert_overwrite_base_reused_lane(<16 x i8> %y, i8 %x, i8 %z, ptr %p) {
-; CHECK-LABEL: define <16 x i8> @insert_overwrite_base_reused_lane(
-; CHECK-SAME: <16 x i8> [[Y:%.*]], i8 [[X:%.*]], i8 [[Z:%.*]], ptr [[P:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:  [[ENTRY:.*:]]
-; CHECK-NEXT:    [[B0:%.*]] = insertelement <16 x i8> [[Y]], i8 [[X]], i64 1
-; CHECK-NEXT:    store <16 x i8> [[B0]], ptr [[P]], align 16
-; CHECK-NEXT:    [[V0:%.*]] = insertelement <16 x i8> [[B0]], i8 [[Z]], i64 1
-; CHECK-NEXT:    [[V1:%.*]] = insertelement <16 x i8> [[V0]], i8 [[X]], i64 4
-; CHECK-NEXT:    [[V2:%.*]] = insertelement <16 x i8> [[V1]], i8 [[X]], i64 6
-; CHECK-NEXT:    [[V3:%.*]] = insertelement <16 x i8> [[V2]], i8 [[X]], i64 7
-; CHECK-NEXT:    ret <16 x i8> [[V3]]
+; SSE2-LABEL: define <16 x i8> @insert_overwrite_base_reused_lane(
+; SSE2-SAME: <16 x i8> [[Y:%.*]], i8 [[X:%.*]], i8 [[Z:%.*]], ptr [[P:%.*]]) #[[ATTR0]] {
+; SSE2-NEXT:  [[ENTRY:.*:]]
+; SSE2-NEXT:    [[B0:%.*]] = insertelement <16 x i8> [[Y]], i8 [[X]], i64 1
+; SSE2-NEXT:    store <16 x i8> [[B0]], ptr [[P]], align 16
+; SSE2-NEXT:    [[V0:%.*]] = insertelement <16 x i8> [[B0]], i8 [[Z]], i64 1
+; SSE2-NEXT:    [[V1:%.*]] = insertelement <16 x i8> [[V0]], i8 [[X]], i64 4
+; SSE2-NEXT:    [[V2:%.*]] = insertelement <16 x i8> [[V1]], i8 [[X]], i64 6
+; SSE2-NEXT:    [[V3:%.*]] = insertelement <16 x i8> [[V2]], i8 [[X]], i64 7
+; SSE2-NEXT:    ret <16 x i8> [[V3]]
+;
+; SSE42_AVX-LABEL: define <16 x i8> @insert_overwrite_base_reused_lane(
+; SSE42_AVX-SAME: <16 x i8> [[Y:%.*]], i8 [[X:%.*]], i8 [[Z:%.*]], ptr [[P:%.*]]) #[[ATTR0]] {
+; SSE42_AVX-NEXT:  [[ENTRY:.*:]]
+; SSE42_AVX-NEXT:    [[B0:%.*]] = insertelement <16 x i8> [[Y]], i8 [[X]], i64 1
+; SSE42_AVX-NEXT:    store <16 x i8> [[B0]], ptr [[P]], align 16
+; SSE42_AVX-NEXT:    [[TMP0:%.*]] = insertelement <16 x i8> [[B0]], i8 [[Z]], i64 1
+; SSE42_AVX-NEXT:    [[TMP1:%.*]] = insertelement <16 x i8> [[TMP0]], i8 [[X]], i64 4
+; SSE42_AVX-NEXT:    [[V31:%.*]] = shufflevector <16 x i8> [[TMP1]], <16 x i8> poison, <16 x i32> <i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 4, i32 4, i32 8, i32 9, i32 10, i32 11, i32 12, i32 13, i32 14, i32 15>
+; SSE42_AVX-NEXT:    ret <16 x i8> [[V31]]
 ;
 entry:
   %b0 = insertelement <16 x i8> %y, i8 %x, i64 1
