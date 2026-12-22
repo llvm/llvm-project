@@ -16,7 +16,10 @@
 #include "flang/Semantics/module-dependences.h"
 #include "flang/Semantics/omp-declare-variant.h"
 #include "flang/Support/Fortran.h"
+#include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/DenseMapInfo.h"
+#include "llvm/ADT/SmallPtrSet.h"
+#include "llvm/ADT/SmallVector.h"
 #include "llvm/Frontend/OpenMP/OMP.h"
 
 #include <array>
@@ -64,6 +67,16 @@ public:
     ompAtomicDefaultMemOrder_ = flags;
   }
 
+  const llvm::omp::Clauses &ompAssumes() const { return ompAssumes_; }
+  void set_ompAssumes(llvm::omp::Clauses clauses) { ompAssumes_ = clauses; }
+
+  const llvm::omp::Directives &ompAssumesAbsent() const {
+    return ompAssumesAbsent_;
+  }
+  void add_ompAssumesAbsent(llvm::omp::Directive directive) {
+    ompAssumesAbsent_.set(directive);
+  }
+
   const llvm::omp::Clauses &ompDeclTarget() const { return ompDeclTarget_; }
   void set_ompDeclTarget(llvm::omp::Clauses clauses) {
     ompDeclTarget_ = clauses;
@@ -109,6 +122,8 @@ private:
   // The argument to ATOMIC_DEFAULT_MEM_ORDER. Only needed when the ADMO
   // clause is present in the ompRequires_ set.
   std::optional<common::OmpMemoryOrderType> ompAtomicDefaultMemOrder_;
+  llvm::omp::Clauses ompAssumes_;
+  llvm::omp::Directives ompAssumesAbsent_;
   // The set of clauses on DECLARE_TARGET directive that apply to this
   // symbol.
   llvm::omp::Clauses ompDeclTarget_;
@@ -454,6 +469,11 @@ public:
   }
   common::IgnoreTKRSet ignoreTKR() const { return ignoreTKR_; }
   void set_ignoreTKR(common::IgnoreTKRSet set) { ignoreTKR_ = set; }
+  // Byte alignment requested with !DIR$ ALIGN, if any.
+  std::optional<std::uint64_t> alignment() const { return alignment_; }
+  void set_alignment(std::optional<std::uint64_t> alignment) {
+    alignment_ = alignment;
+  }
   bool IsArray() const { return !shape_.empty(); }
   bool IsCoarray() const { return !coshape_.empty(); }
   bool IsAssumedShape() const {
@@ -489,6 +509,7 @@ private:
   ArraySpec coshape_;
   std::vector<Bound> droppedBoundsToCheck_;
   common::IgnoreTKRSet ignoreTKR_;
+  std::optional<std::uint64_t> alignment_; // from !DIR$ ALIGN
   const Symbol *commonBlock_{nullptr}; // common block this object is in
   std::optional<common::CUDADataAttr> cudaDataAttr_;
   bool cudaDataAttrIsImplicit_{false}; // Tracks whether cudaDataAttr_ was
@@ -841,50 +862,28 @@ llvm::raw_ostream &operator<<(llvm::raw_ostream &, const GenericDetails &);
 // with the same name) to use for a given type.
 class UserReductionDetails {
 public:
-  using TypeVector = std::vector<const DeclTypeSpec *>;
-  using DeclVector = std::vector<const parser::OpenMPDeclarativeConstruct *>;
+  // For each type, map it to the DECLARE_REDUCTION directives that
+  // list this type for the given reduction identifier. In a valid
+  // scenario there should only be one such directive.
+  using DeclSet =
+      llvm::SmallPtrSet<const parser::OpenMPDeclarativeConstruct *, 2>;
+  using TypeMap = llvm::DenseMap<const DeclTypeSpec *, DeclSet>;
 
   UserReductionDetails() = default;
+  void AddDecl(const parser::OpenMPDeclarativeConstruct *decl);
+  bool SupportsType(const DeclTypeSpec &type) const;
 
-  void AddType(const DeclTypeSpec &type) { typeList_.push_back(&type); }
-  const TypeVector &GetTypeList() const { return typeList_; }
-
-  bool SupportsType(const DeclTypeSpec &type) const {
-    // We have to compare the actual type, not the pointer, as some
-    // types are not guaranteed to be the same object.
-    for (auto t : typeList_) {
-      if (*t == type) {
-        return true;
-      }
-    }
-    // For derived and class-derived types, match on the type symbol pointer.
-    if (type.category() == DeclTypeSpec::TypeDerived ||
-        type.category() == DeclTypeSpec::ClassDerived) {
-      const auto &rhs = type.derivedTypeSpec();
-      const auto &rhsSym = rhs.typeSymbol();
-      for (auto t : typeList_) {
-        if (t->category() == DeclTypeSpec::TypeDerived ||
-            t->category() == DeclTypeSpec::ClassDerived) {
-          const auto &lhs = t->derivedTypeSpec();
-          const auto &lhsSym = lhs.typeSymbol();
-          if (&lhsSym == &rhsSym) {
-            return true;
-          }
-        }
-      }
-    }
-    return false;
-  }
-
-  void AddDecl(const parser::OpenMPDeclarativeConstruct *decl) {
-    declList_.emplace_back(decl);
-  }
-  const DeclVector &GetDeclList() const { return declList_; }
+  const TypeMap &GetTypeMap() const { return typeMap_; }
+  // Return a list of unique directives (with respect to their address)
+  // ordered in a stable manner (independent of map key ordering).
+  llvm::SmallVector<const parser::OpenMPDeclarativeConstruct *>
+  GetSortedDirectives(SemanticsContext &semaCtx) const;
 
 private:
-  TypeVector typeList_;
-  DeclVector declList_;
+  TypeMap typeMap_;
 };
+llvm::raw_ostream &operator<<(
+    llvm::raw_ostream &os, const UserReductionDetails &x);
 
 // Used for OpenMP DECLARE MAPPER, it holds the declaration constructs
 // so they can be serialized into module files and later re-parsed when
@@ -947,7 +946,8 @@ public:
       AccPrivate, AccFirstPrivate, AccShared,
       // OpenACC data-mapping attribute
       AccCopy, AccCopyIn, AccCopyInReadOnly, AccCopyOut, AccCreate, AccDelete,
-      AccPresent, AccLink, AccDeviceResident, AccDevicePtr, AccUseDevice,
+      AccNoCreate, AccPresent, AccLink, AccDeviceResident, AccDevicePtr,
+      AccUseDevice,
       // OpenACC declare
       AccDeclare,
       // OpenACC declare on allocatable/pointer needs cross-TU action recipes
@@ -973,7 +973,7 @@ public:
       OmpThreadprivate, OmpDeclareReduction, OmpFlushed, OmpCriticalLock,
       OmpIfSpecified, OmpNone, OmpPreDetermined, OmpExplicit, OmpImplicit,
       OmpDependObject, OmpInclusiveScan, OmpExclusiveScan, OmpInScanReduction,
-      OmpUniform, OmpAssumesNoOpenmp);
+      OmpUniform);
   using Flags = common::EnumSet<Flag, Flag_enumSize>;
 
   const Scope &owner() const { return *owner_; }

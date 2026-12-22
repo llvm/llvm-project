@@ -297,16 +297,15 @@ ModuleFileName HeaderSearch::getCachedModuleFileNameImpl(
   return ModuleFileName::makeImplicit(Result, Result.size() - SuffixBegin);
 }
 
-Module *HeaderSearch::lookupModule(StringRef ModuleName,
-                                   SourceLocation ImportLoc, bool AllowSearch,
+Module *HeaderSearch::lookupModule(StringRef ModuleName, bool AllowSearch,
                                    bool AllowExtraModuleMapSearch) {
   // Look in the module map to determine if there is a module by this name.
   Module *Module = ModMap.findOrLoadModule(ModuleName);
   if (Module || !AllowSearch || !HSOpts.ImplicitModuleMaps)
     return Module;
 
-  if (!lookupModuleWithPrivateFallbacks(
-          ModuleName, ImportLoc, AllowExtraModuleMapSearch, /*Load=*/true))
+  if (!lookupModuleWithPrivateFallbacks(ModuleName, AllowExtraModuleMapSearch,
+                                        /*Load=*/true))
     return nullptr;
   return ModMap.findOrLoadModule(ModuleName);
 }
@@ -320,8 +319,7 @@ HeaderSearch::lookupModuleMapFileForModule(StringRef ModuleName,
     if (!HSOpts.ImplicitModuleMaps)
       return std::nullopt;
     // If the module map has not already been parsed, look it up.
-    if (!lookupModuleWithPrivateFallbacks(ModuleName, SourceLocation(),
-                                          AllowExtraModuleMapSearch,
+    if (!lookupModuleWithPrivateFallbacks(ModuleName, AllowExtraModuleMapSearch,
                                           /*Load=*/false))
       return std::nullopt;
   }
@@ -329,11 +327,9 @@ HeaderSearch::lookupModuleMapFileForModule(StringRef ModuleName,
 }
 
 bool HeaderSearch::lookupModuleWithPrivateFallbacks(
-    StringRef ModuleName, SourceLocation ImportLoc,
-    bool AllowExtraModuleMapSearch, bool Load) {
+    StringRef ModuleName, bool AllowExtraModuleMapSearch, bool Load) {
   StringRef SearchName = ModuleName;
-  if (lookupModuleImpl(ModuleName, SearchName, ImportLoc,
-                       AllowExtraModuleMapSearch, Load))
+  if (lookupModuleImpl(ModuleName, SearchName, AllowExtraModuleMapSearch, Load))
     return true;
 
   // The facility for "private modules" -- adjacent, optional module maps named
@@ -346,18 +342,15 @@ bool HeaderSearch::lookupModuleWithPrivateFallbacks(
   // could force building unwanted dependencies into the parent module and cause
   // dependency cycles.
   if (SearchName.consume_back("_Private") &&
-      lookupModuleImpl(ModuleName, SearchName, ImportLoc,
-                       AllowExtraModuleMapSearch, Load))
+      lookupModuleImpl(ModuleName, SearchName, AllowExtraModuleMapSearch, Load))
     return true;
   if (SearchName.consume_back("Private") &&
-      lookupModuleImpl(ModuleName, SearchName, ImportLoc,
-                       AllowExtraModuleMapSearch, Load))
+      lookupModuleImpl(ModuleName, SearchName, AllowExtraModuleMapSearch, Load))
     return true;
   return false;
 }
 
 bool HeaderSearch::lookupModuleImpl(StringRef ModuleName, StringRef SearchName,
-                                    SourceLocation ImportLoc,
                                     bool AllowExtraModuleMapSearch, bool Load) {
   auto FindModule = [&] {
     return Load ? ModMap.findOrLoadModule(ModuleName) != nullptr
@@ -2123,12 +2116,14 @@ HeaderSearch::getModuleMapHomeDir(FileEntryRef File,
     StringRef DirName(Dir->getName());
     if (llvm::sys::path::filename(DirName) == "Modules") {
       DirName = llvm::sys::path::parent_path(DirName);
-      if (DirName.ends_with(".framework"))
-        if (auto MaybeDir = FileMgr.getOptionalDirectoryRef(DirName))
+      if (DirName.ends_with(".framework")) {
+        auto MaybeDir = FileMgr.getOptionalDirectoryRef(DirName);
+        // The framework directory may have been removed since we looked up
+        // its Modules subdirectory.
+        assert(MaybeDir && "framework directory must exist");
+        if (MaybeDir)
           Dir = *MaybeDir;
-      // FIXME: This assert can fail if there's a race between the above check
-      // and the removal of the directory.
-      assert(Dir && "parent must exist");
+      }
     }
   }
   return Dir;
@@ -2307,40 +2302,9 @@ HeaderSearch::ModuleMapResult
 HeaderSearch::parseAndLoadModuleMapFile(DirectoryEntryRef Dir, bool IsSystem,
                                         bool ImplicitlyDiscovered,
                                         bool IsFramework) {
-  auto InsertRes = DirectoryModuleMap.insert(std::pair{
-      Dir, ModuleMapDirectoryState{{}, {}, ModuleMapDirectoryState::Invalid}});
-  ModuleMapDirectoryState &MMState = InsertRes.first->second;
-  if (!InsertRes.second) {
-    switch (MMState.Status) {
-    case ModuleMapDirectoryState::Parsed:
-      break;
-    case ModuleMapDirectoryState::Loaded:
-      return MMR_AlreadyProcessed;
-    case ModuleMapDirectoryState::Invalid:
-      return MMR_InvalidModuleMap;
-    };
-  }
-
-  if (!MMState.ModuleMapFile) {
-    MMState.ModuleMapFile = lookupModuleMapFile(Dir, IsFramework);
-    if (MMState.ModuleMapFile)
-      MMState.PrivateModuleMapFile =
-          getPrivateModuleMap(*MMState.ModuleMapFile, FileMgr, Diags);
-  }
-
-  if (MMState.ModuleMapFile) {
-    ModuleMapResult Result = parseAndLoadModuleMapFileImpl(
-        *MMState.ModuleMapFile, IsSystem, ImplicitlyDiscovered, Dir);
-    // Add Dir explicitly in case ModuleMapFile is in a subdirectory.
-    // E.g. Foo.framework/Modules/module.modulemap
-    //      ^Dir                  ^ModuleMapFile
-    if (Result == MMR_NewlyProcessed)
-      MMState.Status = ModuleMapDirectoryState::Loaded;
-    else if (Result == MMR_InvalidModuleMap)
-      MMState.Status = ModuleMapDirectoryState::Invalid;
-    return Result;
-  }
-  return MMR_InvalidModuleMap;
+  return parseModuleMapFileImpl(Dir, IsSystem, ImplicitlyDiscovered,
+                                IsFramework,
+                                /*Load=*/true);
 }
 
 HeaderSearch::ModuleMapResult
@@ -2356,16 +2320,24 @@ HeaderSearch::parseModuleMapFile(StringRef DirName, bool IsSystem,
 HeaderSearch::ModuleMapResult
 HeaderSearch::parseModuleMapFile(DirectoryEntryRef Dir, bool IsSystem,
                                  bool ImplicitlyDiscovered, bool IsFramework) {
-  if (!HSOpts.LazyLoadModuleMaps)
-    return parseAndLoadModuleMapFile(Dir, IsSystem, ImplicitlyDiscovered,
-                                     IsFramework);
+  return parseModuleMapFileImpl(Dir, IsSystem, ImplicitlyDiscovered,
+                                IsFramework,
+                                /*Load=*/!HSOpts.LazyLoadModuleMaps);
+}
 
+HeaderSearch::ModuleMapResult
+HeaderSearch::parseModuleMapFileImpl(DirectoryEntryRef Dir, bool IsSystem,
+                                     bool ImplicitlyDiscovered,
+                                     bool IsFramework, bool Load) {
   auto InsertRes = DirectoryModuleMap.insert(std::pair{
       Dir, ModuleMapDirectoryState{{}, {}, ModuleMapDirectoryState::Invalid}});
   ModuleMapDirectoryState &MMState = InsertRes.first->second;
   if (!InsertRes.second) {
     switch (MMState.Status) {
     case ModuleMapDirectoryState::Parsed:
+      if (Load)
+        break;
+      [[fallthrough]];
     case ModuleMapDirectoryState::Loaded:
       return MMR_AlreadyProcessed;
     case ModuleMapDirectoryState::Invalid:
@@ -2381,13 +2353,17 @@ HeaderSearch::parseModuleMapFile(DirectoryEntryRef Dir, bool IsSystem,
   }
 
   if (MMState.ModuleMapFile) {
-    ModuleMapResult Result = parseModuleMapFileImpl(
-        *MMState.ModuleMapFile, IsSystem, ImplicitlyDiscovered, Dir);
+    ModuleMapResult Result =
+        Load ? parseAndLoadModuleMapFileImpl(*MMState.ModuleMapFile, IsSystem,
+                                             ImplicitlyDiscovered, Dir)
+             : parseModuleMapFileImpl(*MMState.ModuleMapFile, IsSystem,
+                                      ImplicitlyDiscovered, Dir);
     // Add Dir explicitly in case ModuleMapFile is in a subdirectory.
     // E.g. Foo.framework/Modules/module.modulemap
     //      ^Dir                  ^ModuleMapFile
     if (Result == MMR_NewlyProcessed)
-      MMState.Status = ModuleMapDirectoryState::Parsed;
+      MMState.Status = Load ? ModuleMapDirectoryState::Loaded
+                            : ModuleMapDirectoryState::Parsed;
     else if (Result == MMR_InvalidModuleMap)
       MMState.Status = ModuleMapDirectoryState::Invalid;
     return Result;

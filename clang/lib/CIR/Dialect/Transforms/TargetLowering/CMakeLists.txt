@@ -1,5 +1,6 @@
 add_clang_library(MLIRCIRTargetLowering
   CIRABIRewriteContext.cpp
+  CIRABIRewriteContextAArch64.cpp
   CIRCXXABI.cpp
   LowerModule.cpp
   LowerItaniumCXXABI.cpp
@@ -8,10 +9,6 @@ add_clang_library(MLIRCIRTargetLowering
   Targets/AMDGPU.cpp
   Targets/NVPTX.cpp
   Targets/SPIRV.cpp
-
-  DEPENDS
-  clangBasic
-  mlir-headers
 
   LINK_COMPONENTS
   TargetParser

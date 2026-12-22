@@ -8,7 +8,6 @@
 ///
 /// \file
 /// This file provides a LoopVectorizationPlanner class.
-/// InnerLoopVectorizer vectorizes loops which contain only one basic
 /// LoopVectorizationPlanner - drives the vectorization process after having
 /// passed Legality checks.
 /// The planner builds and optimizes the Vectorization Plans which record the
@@ -434,7 +433,8 @@ public:
                                   const VPIRMetadata &Metadata = {}) {
     return tryInsertInstruction(new VPInstruction(
         Opcode, Op, Flags.value_or(VPIRFlags::getDefaultFlags(Opcode)),
-        Metadata, DL, "", ResultTy));
+        Metadata, DL, "", ResultTy, /*Attrs=*/{},
+        /*GeneratesSingleScalar=*/true));
   }
 
   /// Create a scalar call to the intrinsic \p IntrinsicID with \p Operands, and
@@ -501,7 +501,8 @@ public:
     if (Instruction::isCast(Opcode)) {
       assert(!Mask && "Cast cannot be predicated");
       auto *VPI = new VPInstruction(Opcode, Operands, Flags, Metadata, DL,
-                                    UV->getName(), ResultTy);
+                                    UV->getName(), ResultTy, /*Attrs=*/{},
+                                    /*GeneratesSingleScalar=*/true);
       VPI->setUnderlyingValue(UV);
       return VPI;
     }
@@ -553,6 +554,15 @@ public:
     Type *StrideTy = Plan.getDataLayout().getIndexType(Ptr->getScalarType());
     VPValue *StrideOne = Plan.getConstantInt(StrideTy, 1);
     return createVectorPointer(Ptr, SourceElementTy, StrideOne, Flags, DL);
+  }
+
+  VPWidenIntrinsicRecipe *
+  createWidenIntrinsic(Intrinsic::ID VectorIntrinsicID,
+                       ArrayRef<VPValue *> CallArguments, Type *Ty,
+                       const VPIRFlags &Flags = {}, const VPIRMetadata &MD = {},
+                       DebugLoc DL = DebugLoc::getUnknown()) {
+    return tryInsertInstruction(new VPWidenIntrinsicRecipe(
+        VectorIntrinsicID, CallArguments, Ty, Flags, MD, DL));
   }
 
   VPWidenMemIntrinsicRecipe *createWidenMemIntrinsic(
@@ -665,16 +675,32 @@ struct FixedScalableVFPair {
 /// Holds state needed to make cost decisions before computing costs per-VF,
 /// including the maximum VFs.
 class VFSelectionContext {
+  using VectorKind = TargetTransformInfo::VectorKind;
   /// \return True if maximizing vector bandwidth is enabled by the target or
   /// user options, for the given register kind (scalable or fixed-width).
-  bool useMaxBandwidth(bool IsScalable) const;
+  bool useMaxBandwidth(VectorKind Kind, Type *ElementTy = nullptr) const;
+  bool useMaxBandwidth(bool IsScalable, Type *ElementTy = nullptr) const {
+    return useMaxBandwidth(
+        IsScalable ? VectorKind::Scalable : VectorKind::FixedWidth, ElementTy);
+  }
+
+  struct TypeWidths {
+    unsigned SmallestTypeForMaxBandwidth;
+    unsigned SmallestType;
+    unsigned WidestType;
+  };
+
+  /// \return The size (in bits) of the of the types used to determine the
+  /// possible VFs. That is the widest type in the loop and the smallest type
+  /// the target wants to maximize vector bandwidth for. We ignore values that
+  /// remain scalar such as 64 bit loop indices.
+  TypeWidths getTypeWidthsForVFSelection() const;
 
   /// \return the maximized element count based on the targets vector
   /// registers and the loop trip-count, but limited to a maximum safe VF.
   /// This is a helper function of computeFeasibleMaxVF.
   ElementCount getMaximizedVFForTarget(unsigned MaxTripCount,
-                                       unsigned SmallestType,
-                                       unsigned WidestType,
+                                       const TypeWidths &TyWidths,
                                        ElementCount MaxSafeVF, unsigned UserIC,
                                        bool FoldTailByMasking,
                                        bool RequiresScalarEpilogue);
@@ -788,11 +814,6 @@ public:
   void collectElementTypesForWidening(
       const SmallPtrSetImpl<const Value *> *ValuesToIgnore = nullptr);
 
-  /// \return The size (in bits) of the smallest and widest types in the code
-  /// that need to be vectorized. We ignore values that remain scalar such as
-  /// 64 bit loop indices.
-  std::pair<unsigned, unsigned> getSmallestAndWidestTypes() const;
-
   /// \return An upper bound for the vectorization factors for both
   /// fixed and scalable vectorization, where the minimum-known number of
   /// elements is a power-of-2 larger than zero. If scalable vectorization is
@@ -887,9 +908,9 @@ class LoopVectorizationPlanner {
   /// The legality analysis.
   LoopVectorizationLegality *Legal;
 
-  /// The profitability analysis. Cleared after making cost based decisions.
-  /// This instance should never be used in any function that takes an explicit
-  /// PlanCM reference, since that instance overrides this one.
+  /// The profitability analysis. Cleared after making cost-based decisions.
+  /// Replaced by the epilogue cost model for the duration of
+  /// planForEpilogueTF().
   std::unique_ptr<LoopVectorizationCostModel> CM;
 
   /// VF selection state independent of cost-modeling decisions.
@@ -910,8 +931,7 @@ class LoopVectorizationPlanner {
   /// A builder used to construct the current plan.
   VPBuilder Builder;
 
-  /// Computes the cost of \p Plan for vectorization factor \p VF, using
-  /// \p PlanCM as the cost model.
+  /// Computes the cost of \p Plan for vectorization factor \p VF.
   ///
   /// The current implementation requires access to the
   /// LoopVectorizationLegality to handle inductions and reductions, which is
@@ -919,8 +939,7 @@ class LoopVectorizationPlanner {
   ///
   /// TODO: Move to VPlan::cost once the use of LoopVectorizationLegality has
   /// been retired.
-  InstructionCost cost(VPlan &Plan, ElementCount VF, VPRegisterUsage *RU,
-                       LoopVectorizationCostModel &PlanCM) const;
+  InstructionCost cost(VPlan &Plan, ElementCount VF, VPRegisterUsage *RU) const;
 
   /// Precompute costs for certain instructions using the legacy cost model. The
   /// function is used to bring up the VPlan-based cost model to initially avoid
@@ -979,7 +998,8 @@ public:
                                  InstructionCost LoopCost);
 
   /// Generate the IR code for the vectorized loop captured in VPlan \p BestPlan
-  /// according to the best selected \p VF and  \p UF.
+  /// according to the best selected \p VF and \p UF. \p HasRuntimeChecks is
+  /// used to decide whether runtime unrolling of the scalar loop is disabled.
   ///
   /// TODO: \p EpilogueVecKind should be removed once the re-use issue has been
   /// fixed.
@@ -997,7 +1017,7 @@ public:
   };
   DenseMap<const SCEV *, Value *>
   executePlan(ElementCount VF, unsigned UF, VPlan &BestPlan,
-              InnerLoopVectorizer &LB, DominatorTree *DT,
+              bool HasRuntimeChecks,
               EpilogueVectorizationKind EpilogueVecKind =
                   EpilogueVectorizationKind::None,
               MutableArrayRef<VPBasicBlock *> TrackedBlocks = {});
@@ -1033,9 +1053,10 @@ public:
   /// Emit remarks for recipes with invalid costs in the available VPlans.
   void emitInvalidCostRemarks(OptimizationRemarkEmitter *ORE);
 
-  /// Create a check to \p Plan to see if the vector loop should be executed
-  /// based on its trip count.
-  void addMinimumIterationCheck(VPlan &Plan, ElementCount VF, unsigned UF,
+  /// Create a check to the entry of \p Plan to see if the vector loop in \p
+  /// GuardedPlan should be executed based on its trip count.
+  void addMinimumIterationCheck(VPlan &Plan, const VPlan &GuardedPlan,
+                                ElementCount VF, unsigned UF,
                                 ElementCount MinProfitableTripCount) const;
 
   /// Attach the runtime checks of \p RTChecks to \p Plan. \p VF and \p UF are
@@ -1061,11 +1082,14 @@ public:
       bool DisableRuntimeUnroll, bool UnrollVectorizedLoop);
 
 private:
+  /// Build VPlan for the forced epilogue VF. If vectorization and tail-folding
+  /// should be avoided up-front, no tail-folded plans are generated.
+  bool planForEpilogueTF();
+
   /// Build an initial VPlan, with HCFG wrapping the original scalar loop and
   /// scalar transformations applied. Returns null if an initial VPlan cannot
-  /// be built. \p PlanCM is the cost model to use for decisions made while
-  /// building the plan.
-  VPlanPtr tryToBuildVPlan1(LoopVectorizationCostModel &PlanCM);
+  /// be built.
+  VPlanPtr tryToBuildVPlan1();
 
   /// Build a VPlan using VPRecipes according to the information gathered by
   /// Legal and VPlan-based analysis. For outer loops, performs basic recipe
@@ -1074,36 +1098,31 @@ private:
   /// can be built for the input range, set the largest included VF to the
   /// maximum VF for which no plan could be built. Each VPlan is built starting
   /// from a copy of \p InitialPlan, which is a plain CFG VPlan wrapping the
-  /// original scalar loop. \p PlanCM is the cost model used for legality
-  /// and widening decisions while building the plan.
-  VPlanPtr tryToBuildVPlan(VPlanPtr InitialPlan, VFRange &Range,
-                           LoopVectorizationCostModel &PlanCM);
+  /// original scalar loop.
+  VPlanPtr tryToBuildVPlan(VPlanPtr InitialPlan, VFRange &Range);
 
   /// Build VPlans for power-of-2 VF's between \p MinVF and \p MaxVF inclusive,
   /// based on \p VPlan1 and according to the information gathered by Legal
-  /// when it checked if it is legal to vectorize the loop. \p PlanCM is
-  /// the cost model to build these VPlans.
-  void buildVPlans(VPlan &VPlan1, ElementCount MinVF, ElementCount MaxVF,
-                   LoopVectorizationCostModel &PlanCM);
+  /// when it checked if it is legal to vectorize the loop.
+  void buildVPlans(VPlan &VPlan1, ElementCount MinVF, ElementCount MaxVF);
 
   /// Add ComputeReductionResult recipes to the middle block to compute the
   /// final reduction results. Add Select recipes to the latch block when
   /// folding tail, to feed ComputeReductionResult with the last or penultimate
-  /// iteration values according to the header mask. \p PlanCM is the cost
-  /// model used to build \p Plan.
-  void addReductionResultComputation(VPlanPtr &Plan, ElementCount MinVF,
-                                     LoopVectorizationCostModel &PlanCM);
+  /// iteration values according to the header mask.
+  void addReductionResultComputation(VPlanPtr &Plan, ElementCount MinVF);
 
   /// Returns true if the per-lane cost of VectorizationFactor A is lower than
-  /// that of B.
-  bool isMoreProfitable(const VectorizationFactor &A,
-                        const VectorizationFactor &B, bool HasTail,
-                        bool IsEpilogue = false) const;
+  /// that of B. \p PlanA and \p PlanB are the plans for \p A and \p B.
+  bool isMoreProfitable(const VectorizationFactor &A, const VPlan &PlanA,
+                        const VectorizationFactor &B, const VPlan &PlanB,
+                        bool HasTail, bool IsEpilogue = false) const;
 
   /// Returns true if the per-lane cost of VectorizationFactor A is lower than
   /// that of B in the context of vectorizing a loop with known \p MaxTripCount.
-  bool isMoreProfitable(const VectorizationFactor &A,
-                        const VectorizationFactor &B,
+  /// \p PlanA and \p PlanB are the plans for \p A and \p B.
+  bool isMoreProfitable(const VectorizationFactor &A, const VPlan &PlanA,
+                        const VectorizationFactor &B, const VPlan &PlanB,
                         const unsigned MaxTripCount, bool HasTail,
                         bool IsEpilogue = false) const;
 

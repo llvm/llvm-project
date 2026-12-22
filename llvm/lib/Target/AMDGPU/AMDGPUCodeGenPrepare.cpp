@@ -32,6 +32,7 @@
 #include "llvm/Pass.h"
 #include "llvm/Support/KnownBits.h"
 #include "llvm/Support/KnownFPClass.h"
+#include "llvm/Transforms/InstCombine/InstCombiner.h"
 #include "llvm/Transforms/Utils/BasicBlockUtils.h"
 #include "llvm/Transforms/Utils/IntegerDivision.h"
 #include "llvm/Transforms/Utils/Local.h"
@@ -43,59 +44,10 @@ using namespace llvm::PatternMatch;
 
 namespace {
 
-static cl::opt<bool> WidenLoads(
-  "amdgpu-codegenprepare-widen-constant-loads",
-  cl::desc("Widen sub-dword constant address space loads in AMDGPUCodeGenPrepare"),
-  cl::ReallyHidden,
-  cl::init(false));
-
-static cl::opt<bool>
-    BreakLargePHIs("amdgpu-codegenprepare-break-large-phis",
-                   cl::desc("Break large PHI nodes for DAGISel"),
-                   cl::ReallyHidden, cl::init(true));
-
-static cl::opt<bool>
-    ForceBreakLargePHIs("amdgpu-codegenprepare-force-break-large-phis",
-                        cl::desc("For testing purposes, always break large "
-                                 "PHIs even if it isn't profitable."),
-                        cl::ReallyHidden, cl::init(false));
-
-static cl::opt<unsigned> BreakLargePHIsThreshold(
-    "amdgpu-codegenprepare-break-large-phis-threshold",
-    cl::desc("Minimum type size in bits for breaking large PHI nodes"),
-    cl::ReallyHidden, cl::init(32));
-
-static cl::opt<bool> UseMul24Intrin(
-  "amdgpu-codegenprepare-mul24",
-  cl::desc("Introduce mul24 intrinsics in AMDGPUCodeGenPrepare"),
-  cl::ReallyHidden,
-  cl::init(true));
-
-// Legalize 64-bit division by using the generic IR expansion.
-static cl::opt<bool> ExpandDiv64InIR(
-  "amdgpu-codegenprepare-expand-div64",
-  cl::desc("Expand 64-bit division in AMDGPUCodeGenPrepare"),
-  cl::ReallyHidden,
-  cl::init(false));
-
-// Leave all division operations as they are. This supersedes ExpandDiv64InIR
-// and is used for testing the legalizer.
-static cl::opt<bool> DisableIDivExpand(
-  "amdgpu-codegenprepare-disable-idiv-expansion",
-  cl::desc("Prevent expanding integer division in AMDGPUCodeGenPrepare"),
-  cl::ReallyHidden,
-  cl::init(false));
-
-// Disable processing of fdiv so we can better test the backend implementations.
-static cl::opt<bool> DisableFDivExpand(
-  "amdgpu-codegenprepare-disable-fdiv-expansion",
-  cl::desc("Prevent expanding floating point division in AMDGPUCodeGenPrepare"),
-  cl::ReallyHidden,
-  cl::init(false));
-
 class AMDGPUCodeGenPrepareImpl
     : public InstVisitor<AMDGPUCodeGenPrepareImpl, bool> {
 public:
+  const AMDGPUOptions &CLOpts;
   Function &F;
   const GCNSubtarget &ST;
   const AMDGPUTargetMachine &TM;
@@ -105,6 +57,7 @@ public:
   const DataLayout &DL;
   SimplifyQuery SQ;
   const bool HasFP32DenormalFlush;
+  const bool ExpandDiv64InIR;
   bool FlowChanged = false;
   mutable Function *SqrtF32 = nullptr;
   mutable Function *LdexpF32 = nullptr;
@@ -115,11 +68,14 @@ public:
   AMDGPUCodeGenPrepareImpl(Function &F, const AMDGPUTargetMachine &TM,
                            const TargetTransformInfo &TTI,
                            const TargetLibraryInfo *TLI, AssumptionCache *AC,
-                           const DominatorTree *DT, const UniformityInfo &UA)
-      : F(F), ST(TM.getSubtarget<GCNSubtarget>(F)), TM(TM), TTI(TTI), TLI(TLI),
-        UA(UA), DL(F.getDataLayout()), SQ(DL, TLI, DT, AC),
+                           const DominatorTree *DT, const UniformityInfo &UA,
+                           bool ExpandDiv64InIR)
+      : CLOpts(TM.getCLOpts()), F(F), ST(TM.getSubtarget<GCNSubtarget>(F)),
+        TM(TM), TTI(TTI), TLI(TLI), UA(UA), DL(F.getDataLayout()),
+        SQ(DL, TLI, DT, AC),
         HasFP32DenormalFlush(SIModeRegisterDefaults(F, ST).FP32Denormals ==
-                             DenormalMode::getPreserveSign()) {}
+                             DenormalMode::getPreserveSign()),
+        ExpandDiv64InIR(ExpandDiv64InIR) {}
 
   Function *getSqrtF32() const {
     if (SqrtF32)
@@ -173,9 +129,16 @@ public:
   /// SelectionDAG has an issue where an and asserting the bits are known
   bool replaceMulWithMul24(BinaryOperator &I) const;
 
+  /// \returns true if \p I should stay a plain i64 mul so SelectionDAG can
+  /// fold it into v_mad_[iu]64_[iu]32.
+  bool shouldKeepMulForMad64(const BinaryOperator &I) const;
+
   /// Perform same function as equivalently named function in DAGCombiner. Since
   /// we expand some divisions here, we need to perform this before obscuring.
   bool foldBinOpIntoSelect(BinaryOperator &I) const;
+
+  /// Fold select (X == 0 || Y == 0), +0.0, X * Y into fmul_legacy(X, Y).
+  bool foldSelectToFMulLegacy(SelectInst &I) const;
 
   bool divHasSpecialOptimization(BinaryOperator &I,
                                  Value *Num, Value *Den) const;
@@ -257,6 +220,7 @@ public:
   bool visitBinaryOperator(BinaryOperator &I);
   bool visitLoadInst(LoadInst &I);
   bool visitSelectInst(SelectInst &I);
+  bool visitSIToFPInst(SIToFPInst &I);
   bool visitPHINode(PHINode &I);
   bool visitAddrSpaceCastInst(AddrSpaceCastInst &I);
 
@@ -274,7 +238,8 @@ public:
 class AMDGPUCodeGenPrepare : public FunctionPass {
 public:
   static char ID;
-  AMDGPUCodeGenPrepare() : FunctionPass(ID) {}
+  explicit AMDGPUCodeGenPrepare(bool ExpandDiv64InIR = false)
+      : FunctionPass(ID), ExpandDiv64InIR(ExpandDiv64InIR) {}
   void getAnalysisUsage(AnalysisUsage &AU) const override {
     AU.addRequired<AssumptionCacheTracker>();
     AU.addRequired<UniformityInfoWrapperPass>();
@@ -287,6 +252,9 @@ public:
   }
   bool runOnFunction(Function &F) override;
   StringRef getPassName() const override { return "AMDGPU IR optimizations"; }
+
+private:
+  bool ExpandDiv64InIR;
 };
 
 } // end anonymous namespace
@@ -335,7 +303,7 @@ AMDGPUCodeGenPrepareImpl::numBitsUnsigned(Value *Op,
 unsigned
 AMDGPUCodeGenPrepareImpl::numBitsSigned(Value *Op,
                                         const Instruction *CtxI) const {
-  return ComputeMaxSignificantBits(Op, SQ.DL, SQ.AC, CtxI, SQ.DT);
+  return ComputeMaxSignificantBits(Op, SQ.getWithInstruction(CtxI));
 }
 
 static void extractValues(IRBuilder<> &Builder,
@@ -907,7 +875,7 @@ Value *AMDGPUCodeGenPrepareImpl::visitFDivElement(
 //
 // NOTE: rcp is the preference in cases that both are legal.
 bool AMDGPUCodeGenPrepareImpl::visitFDiv(BinaryOperator &FDiv) {
-  if (DisableFDivExpand)
+  if (!CLOpts.codegenprepare_fdiv_expansion)
     return false;
 
   Type *Ty = FDiv.getType()->getScalarType();
@@ -1024,7 +992,7 @@ static Value* getMulHu(IRBuilder<> &Builder, Value *LHS, Value *RHS) {
 
 /// Figure out how many bits are really needed for this division.
 /// \p MaxDivBits is an optimization hint to bypass the second
-/// ComputeNumSignBits/computeKnownBits call if the first one is
+/// computeNumSignBits/computeKnownBits call if the first one is
 /// insufficient.
 unsigned AMDGPUCodeGenPrepareImpl::getDivNumBits(BinaryOperator &I, Value *Num,
                                                  Value *Den,
@@ -1034,13 +1002,13 @@ unsigned AMDGPUCodeGenPrepareImpl::getDivNumBits(BinaryOperator &I, Value *Num,
          Den->getType()->getScalarSizeInBits());
   unsigned SSBits = Num->getType()->getScalarSizeInBits();
   if (IsSigned) {
-    unsigned RHSSignBits = ComputeNumSignBits(Den, SQ.DL, SQ.AC, &I, SQ.DT);
+    unsigned RHSSignBits = computeNumSignBits(Den, SQ.getWithInstruction(&I));
     // A sign bit needs to be reserved for shrinking.
     unsigned DivBits = SSBits - RHSSignBits + 1;
     if (DivBits > MaxDivBits)
       return SSBits;
 
-    unsigned LHSSignBits = ComputeNumSignBits(Num, SQ.DL, SQ.AC, &I);
+    unsigned LHSSignBits = computeNumSignBits(Num, SQ.getWithInstruction(&I));
 
     unsigned SignBits = std::min(LHSSignBits, RHSSignBits);
     DivBits = SSBits - SignBits + 1;
@@ -1389,17 +1357,12 @@ within the byte are all 0.
 */
 bool AMDGPUCodeGenPrepareImpl::tryNarrowMathIfNoOverflow(Instruction *I) {
   unsigned Opc = I->getOpcode();
-  Type *OldType = I->getType();
 
   if (Opc != Instruction::Add && Opc != Instruction::Mul)
     return false;
 
+  Type *OldType = I->getType();
   unsigned OrigBit = OldType->getScalarSizeInBits();
-
-  if (Opc != Instruction::Add && Opc != Instruction::Mul)
-    llvm_unreachable("Unexpected opcode, only valid for Instruction::Add and "
-                     "Instruction::Mul.");
-
   unsigned MaxBitsNeeded = computeKnownBits(I, DL).countMaxActiveBits();
 
   MaxBitsNeeded = std::max<unsigned>(bit_ceil(MaxBitsNeeded), 8);
@@ -1446,14 +1409,40 @@ bool AMDGPUCodeGenPrepareImpl::tryNarrowMathIfNoOverflow(Instruction *I) {
   return true;
 }
 
+// Mirrors the selector choice in addCoreISelPasses. GlobalISel can be enabled
+// through TargetOptions without the -global-isel flag.
+static bool usesGlobalISel(const TargetMachine &TM) {
+  CGPassBuilderOption Opt = getCGPassBuilderOption(TM);
+  if (Opt.EnableFastISelOption == cl::boolOrDefault::BOU_TRUE)
+    return false;
+  return Opt.EnableGlobalISelOption == cl::boolOrDefault::BOU_TRUE ||
+         (TM.Options.EnableGlobalISel &&
+          Opt.EnableGlobalISelOption != cl::boolOrDefault::BOU_FALSE);
+}
+
+// Mul24 or narrowing would hide the ISD::MUL that tryFoldToMad64_32 matches.
+bool AMDGPUCodeGenPrepareImpl::shouldKeepMulForMad64(
+    const BinaryOperator &I) const {
+  if (I.getOpcode() != Instruction::Mul || !I.getType()->isIntegerTy(64))
+    return false;
+  if (AMDGPU::isNotGFX9Plus(ST) || UA.isUniformAtDef(&I))
+    return false;
+  // Only the SelectionDAG add combine fuses the mul into the mad.
+  if (usesGlobalISel(TM))
+    return false;
+  return I.hasOneUse() && match(I.user_back(), m_Add(m_Value(), m_Value()));
+}
+
 bool AMDGPUCodeGenPrepareImpl::visitBinaryOperator(BinaryOperator &I) {
   if (foldBinOpIntoSelect(I))
     return true;
 
-  if (UseMul24Intrin && replaceMulWithMul24(I))
-    return true;
-  if (tryNarrowMathIfNoOverflow(&I))
-    return true;
+  if (!shouldKeepMulForMad64(I)) {
+    if (CLOpts.codegenprepare_mul24 && replaceMulWithMul24(I))
+      return true;
+    if (tryNarrowMathIfNoOverflow(&I))
+      return true;
+  }
 
   bool Changed = false;
   Instruction::BinaryOps Opc = I.getOpcode();
@@ -1465,8 +1454,7 @@ bool AMDGPUCodeGenPrepareImpl::visitBinaryOperator(BinaryOperator &I) {
 
   if ((Opc == Instruction::URem || Opc == Instruction::UDiv ||
        Opc == Instruction::SRem || Opc == Instruction::SDiv) &&
-      ScalarSize <= 64 &&
-      !DisableIDivExpand) {
+      ScalarSize <= 64 && CLOpts.codegenprepare_idiv_expansion) {
     Value *Num = I.getOperand(0);
     Value *Den = I.getOperand(1);
     IRBuilder<> Builder(&I);
@@ -1510,8 +1498,13 @@ bool AMDGPUCodeGenPrepareImpl::visitBinaryOperator(BinaryOperator &I) {
         NewDiv = expandDivRem32(Builder, I, Num, Den);
       else {
         NewDiv = shrinkDivRem64(Builder, I, Num, Den);
-        if (!NewDiv)
-          Div64ToExpand.push_back(&I);
+        if (!NewDiv && ExpandDiv64InIR) {
+          // The expansion erases its input. Expand a copy so that I is erased
+          // through DeadVals.
+          auto *Copy = cast<BinaryOperator>(Builder.Insert(I.clone()));
+          Div64ToExpand.push_back(Copy);
+          NewDiv = Copy;
+        }
       }
     }
 
@@ -1535,7 +1528,7 @@ bool AMDGPUCodeGenPrepareImpl::visitBinaryOperator(BinaryOperator &I) {
 }
 
 bool AMDGPUCodeGenPrepareImpl::visitLoadInst(LoadInst &I) {
-  if (!WidenLoads)
+  if (!CLOpts.codegenprepare_widen_constant_loads)
     return false;
 
   if ((I.getPointerAddressSpace() == AMDGPUAS::CONSTANT_ADDRESS ||
@@ -1578,10 +1571,71 @@ bool AMDGPUCodeGenPrepareImpl::visitLoadInst(LoadInst &I) {
   return false;
 }
 
+// select (X == 0 || Y == 0), +0.0, (X * Y) -> fmul_legacy(X, Y)
+bool AMDGPUCodeGenPrepareImpl::foldSelectToFMulLegacy(SelectInst &I) const {
+  if (!I.getType()->isFloatTy())
+    return false;
+
+  // Inverted form: select (X != 0 && Y != 0), X * Y, +0.0.
+  bool Inverted = match(I.getFalseValue(), m_PosZeroFP());
+  if (!Inverted && !match(I.getTrueValue(), m_PosZeroFP()))
+    return false;
+
+  Value *Mul = Inverted ? I.getTrueValue() : I.getFalseValue();
+  Value *X, *Y;
+  if (!match(Mul, m_OneUse(m_FMul(m_Value(X), m_Value(Y)))))
+    return false;
+
+  // The condition must zero-test both fmul operands:
+  //   select (A == 0 || B == 0), +0.0, X * Y
+  //   select (A != 0 && B != 0), X * Y, +0.0
+  // X * X only needs one compare, so B = A.
+  FCmpInst::Predicate ZeroCmpPred =
+      Inverted ? FCmpInst::FCMP_UNE : FCmpInst::FCMP_OEQ;
+  Value *A, *B;
+  auto ZeroCmpA = m_SpecificFCmp(ZeroCmpPred, m_Value(A), m_AnyZeroFP());
+  auto ZeroCmpB = m_SpecificFCmp(ZeroCmpPred, m_Value(B), m_AnyZeroFP());
+  Value *Cond = I.getCondition();
+  if (Inverted ? !match(Cond, m_And(ZeroCmpA, ZeroCmpB))
+               : !match(Cond, m_Or(ZeroCmpA, ZeroCmpB))) {
+    if (!match(Cond, ZeroCmpA))
+      return false;
+    B = A;
+  }
+
+  Value *SA = InstCombiner::stripSignOnlyFPOps(A);
+  Value *SB = InstCombiner::stripSignOnlyFPOps(B);
+  Value *SX = InstCombiner::stripSignOnlyFPOps(X);
+  Value *SY = InstCombiner::stripSignOnlyFPOps(Y);
+  if (!((SA == SX && SB == SY) || (SA == SY && SB == SX)))
+    return false;
+
+  // A stripped nnan/ninf op could create poison that the select hides.
+  if (!impliesPoison(X, SX) || !impliesPoison(Y, SY))
+    return false;
+
+  // The select may hide NaN, Inf or a signed zero from the fmul.
+  FastMathFlags FMF = cast<Instruction>(Mul)->getFastMathFlags();
+  FMF.setNoNaNs(false);
+  FMF.setNoInfs(false);
+  FMF.setNoSignedZeros(I.hasNoSignedZeros());
+
+  IRBuilder<> Builder(&I);
+  Value *LegacyMul =
+      Builder.CreateIntrinsic(Intrinsic::amdgcn_fmul_legacy, {X, Y}, FMF);
+  LegacyMul->takeName(&I);
+  I.replaceAllUsesWith(LegacyMul);
+  DeadVals.push_back(&I);
+  return true;
+}
+
 bool AMDGPUCodeGenPrepareImpl::visitSelectInst(SelectInst &I) {
   FPMathOperator *FPOp = dyn_cast<FPMathOperator>(&I);
   if (!FPOp)
     return false;
+
+  if (foldSelectToFMulLegacy(I))
+    return true;
 
   Value *X;
   Value *Fract = nullptr;
@@ -1661,6 +1715,61 @@ bool AMDGPUCodeGenPrepareImpl::visitSelectInst(SelectInst &I) {
 
   Fract->takeName(&I);
   I.replaceAllUsesWith(Fract);
+  DeadVals.push_back(&I);
+  return true;
+}
+
+// sitofp ((X > 0.0) - (X < 0.0))
+// -> select (fcmp one X, 0.0), copysign(1.0, X), +0.0
+//
+// The resulting sequence (v_bfi_b32, v_cmp_lg_f32, v_cndmask_b32) is better
+// than the naive expansion with two compares, integer arithmetic and
+// conversion.
+//
+// Only handle divergent inputs. For uniform inputs the sequence with v_bfi for
+// copysign may not be faster than the longer all-SALU sequence.
+bool AMDGPUCodeGenPrepareImpl::visitSIToFPInst(SIToFPInst &I) {
+  if (!I.getType()->isFloatTy() || UA.isUniformAtDef(&I))
+    return false;
+
+  // Match the canonical form of zext(Pos) - zext(Neg) in either add operand
+  // order: add(zext(Pos), sext(Neg)).
+  Value *Pos, *Neg;
+  if (!match(I.getOperand(0),
+             m_OneUse(m_c_Add(m_OneUse(m_ZExt(m_OneUse(m_Value(Pos)))),
+                              m_OneUse(m_SExt(m_OneUse(m_Value(Neg))))))))
+    return false;
+
+  // Pos and Neg compare X with 0.0 using (ogt, olt) or (ugt, ult). If the
+  // predicates are reversed (olt, ogt) or (ult, ugt), then negate the result
+  // of copysign.
+  Value *X;
+  CmpPredicate PosPred, NegPred;
+  if (!match(Pos, m_FCmp(PosPred, m_Value(X), m_AnyZeroFP())) ||
+      !match(Neg, m_FCmp(NegPred, m_Specific(X), m_AnyZeroFP())) ||
+      X->getType() != I.getType() ||
+      NegPred != FCmpInst::getSwappedPredicate(PosPred))
+    return false;
+
+  bool Negate = PosPred == FCmpInst::FCMP_OLT || PosPred == FCmpInst::FCMP_ULT;
+  if (!Negate && PosPred != FCmpInst::FCMP_OGT && PosPred != FCmpInst::FCMP_UGT)
+    return false;
+
+  IRBuilder<> Builder(&I);
+  // The replacement uses X twice, so freeze it if needed, so both use the same
+  // value.
+  if (!isGuaranteedNotToBeUndef(X, SQ.AC, &I, SQ.DT))
+    X = Builder.CreateFreeze(X);
+  FMFSource FMF = FMFSource::intersect(Pos, Neg);
+  Constant *Zero = ConstantFP::getZero(I.getType());
+  Value *NonZero = Builder.CreateFCmpFMF(FCmpInst::FCMP_ONE, X, Zero, FMF);
+  Value *SignedOne =
+      Builder.CreateCopySign(ConstantFP::get(I.getType(), 1.0), X, FMF);
+  if (Negate)
+    SignedOne = Builder.CreateFNegFMF(SignedOne, FMF);
+  Value *Sign = Builder.CreateSelect(NonZero, SignedOne, Zero);
+  Sign->takeName(&I);
+  I.replaceAllUsesWith(Sign);
   DeadVals.push_back(&I);
   return true;
 }
@@ -1881,16 +1990,18 @@ bool AMDGPUCodeGenPrepareImpl::visitPHINode(PHINode &I) {
   // operations with most elements being "undef". This inhibits a lot of
   // optimization opportunities and can result in unreasonably high register
   // pressure and the inevitable stack spilling.
-  if (!BreakLargePHIs || getCGPassBuilderOption(TM).EnableGlobalISelOption ==
-                             cl::boolOrDefault::BOU_TRUE)
+  if (!CLOpts.codegenprepare_break_large_phis ||
+      getCGPassBuilderOption(TM).EnableGlobalISelOption ==
+          cl::boolOrDefault::BOU_TRUE)
     return false;
 
   FixedVectorType *FVT = dyn_cast<FixedVectorType>(I.getType());
   if (!FVT || FVT->getNumElements() == 1 ||
-      DL.getTypeSizeInBits(FVT) <= BreakLargePHIsThreshold)
+      DL.getTypeSizeInBits(FVT) <=
+          CLOpts.codegenprepare_break_large_phis_threshold)
     return false;
 
-  if (!ForceBreakLargePHIs && !canBreakPHINode(I))
+  if (!CLOpts.codegenprepare_force_break_large_phis && !canBreakPHINode(I))
     return false;
 
   std::vector<VectorSlice> Slices;
@@ -2274,7 +2385,8 @@ bool AMDGPUCodeGenPrepare::runOnFunction(Function &F) {
   const DominatorTree *DT = DTWP ? &DTWP->getDomTree() : nullptr;
   const UniformityInfo &UA =
       getAnalysis<UniformityInfoWrapperPass>().getUniformityInfo();
-  return AMDGPUCodeGenPrepareImpl(F, TM, TTI, TLI, AC, DT, UA).run();
+  return AMDGPUCodeGenPrepareImpl(F, TM, TTI, TLI, AC, DT, UA, ExpandDiv64InIR)
+      .run();
 }
 
 PreservedAnalyses AMDGPUCodeGenPreparePass::run(Function &F,
@@ -2285,7 +2397,8 @@ PreservedAnalyses AMDGPUCodeGenPreparePass::run(Function &F,
   AssumptionCache *AC = &FAM.getResult<AssumptionAnalysis>(F);
   const DominatorTree *DT = FAM.getCachedResult<DominatorTreeAnalysis>(F);
   const UniformityInfo &UA = FAM.getResult<UniformityInfoAnalysis>(F);
-  AMDGPUCodeGenPrepareImpl Impl(F, ATM, TTI, TLI, AC, DT, UA);
+  AMDGPUCodeGenPrepareImpl Impl(F, ATM, TTI, TLI, AC, DT, UA,
+                                ATM.getCLOpts().codegenprepare_expand_div64);
   if (!Impl.run())
     return PreservedAnalyses::all();
   PreservedAnalyses PA = PreservedAnalyses::none();
@@ -2546,6 +2659,6 @@ bool AMDGPUCodeGenPrepareImpl::visitSaturatingAdd(IntrinsicInst &I) {
 
 char AMDGPUCodeGenPrepare::ID = 0;
 
-FunctionPass *llvm::createAMDGPUCodeGenPreparePass() {
-  return new AMDGPUCodeGenPrepare();
+FunctionPass *llvm::createAMDGPUCodeGenPreparePass(bool ExpandDiv64InIR) {
+  return new AMDGPUCodeGenPrepare(ExpandDiv64InIR);
 }

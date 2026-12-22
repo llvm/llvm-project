@@ -252,11 +252,17 @@ OffloadBinary::extractHeader(MemoryBufferRef Buf) {
 
   uint64_t EntriesCount =
       (TheHeader->Version == 1) ? 1 : TheHeader->EntriesCount;
-  uint64_t EntriesSize = sizeof(Entry) * EntriesCount;
-  if (TheHeader->EntriesOffset > TheHeader->Size - EntriesSize ||
-      // v1/v2 headers are 32 bytes; sizeof(Header) grew in v3.
-      EntriesSize > TheHeader->Size - offsetof(Header, InflatedSize))
+  // v1/v2 headers are 32 bytes; sizeof(Header) grew in v3.
+  const uint64_t MaxEntriesSize =
+      TheHeader->Size - offsetof(Header, InflatedSize);
+  if (EntriesCount > MaxEntriesSize / sizeof(Entry))
     return errorCodeToError(object_error::unexpected_eof);
+  uint64_t EntriesSize = sizeof(Entry) * EntriesCount;
+  if (TheHeader->EntriesOffset > TheHeader->Size - EntriesSize)
+    return errorCodeToError(object_error::unexpected_eof);
+  if (EntriesCount > 0 &&
+      !isAligned(Align(alignof(Entry)), TheHeader->EntriesOffset))
+    return errorCodeToError(object_error::parse_failed);
 
   return TheHeader;
 }
@@ -303,6 +309,12 @@ OffloadBinary::create(MemoryBufferRef Buf, std::optional<uint64_t> Index) {
         TheEntry->NumStrings >
             (BufSize - TheEntry->StringOffset) / StringEntrySize)
       return errorCodeToError(object_error::unexpected_eof);
+
+    const size_t StringEntryAlign =
+        TheHeader->Version == 1 ? alignof(StringEntryV1) : alignof(StringEntry);
+    if (TheEntry->NumStrings > 0 &&
+        !isAligned(Align(StringEntryAlign), TheEntry->StringOffset))
+      return errorCodeToError(object_error::parse_failed);
     return Error::success();
   };
 
@@ -487,6 +499,7 @@ OffloadKind object::getOffloadKind(StringRef Name) {
       .Case("cuda", OFK_Cuda)
       .Case("hip", OFK_HIP)
       .Case("sycl", OFK_SYCL)
+      .Case("openacc", OFK_OpenACC)
       .Default(OFK_None);
 }
 
@@ -500,6 +513,8 @@ StringRef object::getOffloadKindName(OffloadKind Kind) {
     return "hip";
   case OFK_SYCL:
     return "sycl";
+  case OFK_OpenACC:
+    return "openacc";
   default:
     return "none";
   }
@@ -537,30 +552,37 @@ StringRef object::getImageKindName(ImageKind Kind) {
 
 bool object::areTargetsEquivalent(const OffloadFile::TargetID &LHS,
                                   const OffloadFile::TargetID &RHS) {
-  llvm::Triple LHSTT(LHS.first);
-  llvm::Triple RHSTT(RHS.first);
+  if (LHS.Code != RHS.Code)
+    return false;
+
+  llvm::Triple LHSTT(LHS.Triple);
+  llvm::Triple RHSTT(RHS.Triple);
 
   // Check for logical AMDGPU target-id equivalence.
   if (LHSTT.isAMDGPU()) {
-    AMDGPU::TargetID LHSID(LHSTT, LHS.second);
-    AMDGPU::TargetID RHSID(RHSTT, RHS.second);
+    AMDGPU::TargetID LHSID(LHSTT, LHS.Arch);
+    AMDGPU::TargetID RHSID(RHSTT, RHS.Arch);
     return LHSID.isEquivalent(RHSID);
   }
 
   // For other targets the triples must be compatible and the arch must match.
-  return LHSTT.isCompatibleWith(RHSTT) && LHS.second == RHS.second;
+  return LHSTT.isCompatibleWith(RHSTT) && LHS.Arch == RHS.Arch;
 }
 
 bool object::areTargetsCompatible(const OffloadFile::TargetID &Provided,
                                   const OffloadFile::TargetID &Requested) {
-  llvm::Triple ProvidedTT(Provided.first);
-  llvm::Triple RequestedTT(Requested.first);
+  // The "code" lists must be identical.
+  if (Provided.Code != Requested.Code)
+    return false;
+
+  llvm::Triple ProvidedTT(Provided.Triple);
+  llvm::Triple RequestedTT(Requested.Triple);
 
   // The AMDGPU target requires target-id aware checks (base processor plus
   // xnack/sramecc features).
   if (ProvidedTT.isAMDGPU()) {
-    AMDGPU::TargetID ProvidedID(ProvidedTT, Provided.second);
-    AMDGPU::TargetID RequestedID(RequestedTT, Requested.second);
+    AMDGPU::TargetID ProvidedID(ProvidedTT, Provided.Arch);
+    AMDGPU::TargetID RequestedID(RequestedTT, Requested.Arch);
     return ProvidedID.providesFor(RequestedID);
   }
 
@@ -568,9 +590,5 @@ bool object::areTargetsCompatible(const OffloadFile::TargetID &Provided,
   if (!ProvidedTT.isCompatibleWith(RequestedTT))
     return false;
 
-  // If the architecture is "generic" we assume it is always compatible.
-  if (Provided.second == "generic" || Requested.second == "generic")
-    return true;
-
-  return Provided.second == Requested.second;
+  return Provided.Arch == Requested.Arch;
 }

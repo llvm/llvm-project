@@ -8,8 +8,18 @@ add_fp_unittest(
   SRCS
     dyadic_float_test.cpp
   DEPENDS
+    libc.hdr.errno_macros
+    libc.hdr.fenv_macros
+    libc.hdr.math_macros
+    libc.src.__support.FPUtil.bfloat16
     libc.src.__support.FPUtil.dyadic_float
+    libc.src.__support.FPUtil.fenv_impl
+    libc.src.__support.FPUtil.fp_bits
+    libc.src.__support.big_int
+    libc.src.__support.libc_errno
+    libc.src.__support.macros.config
     libc.src.__support.macros.properties.types
+    libc.src.__support.sign
   COMPILE_OPTIONS
     # Prevent constant folding with a default rounding mode.
     "-frounding-math"
@@ -40,9 +50,11 @@ add_fp_unittest(
     libc.hdr.fenv_macros
     libc.hdr.math_macros
     libc.src.__support.FPUtil.bfloat16
+    libc.src.__support.FPUtil.cast
     libc.src.__support.FPUtil.except_value_utils
     libc.src.__support.FPUtil.fenv_impl
     libc.src.__support.FPUtil.fp_bits
+    libc.src.__support.FPUtil.hypot
     libc.src.__support.libc_errno
     libc.src.__support.macros.attributes
     libc.src.__support.macros.config
@@ -64,6 +76,33 @@ add_fp_unittest(
 )
 
 add_fp_unittest(
+  multiply_add_test
+  SUITE
+    libc-fputil-tests
+  SRCS
+    multiply_add_test.cpp
+  DEPENDS
+    libc.src.__support.FPUtil.double_double
+    libc.src.__support.FPUtil.dyadic_float
+    libc.src.__support.FPUtil.multiply_add
+    libc.src.__support.frac128
+)
+
+add_fp_unittest(
+  polyeval_test
+  SUITE
+    libc-fputil-tests
+  SRCS
+    polyeval_test.cpp
+  DEPENDS
+    libc.src.__support.FPUtil.double_double
+    libc.src.__support.FPUtil.dyadic_float
+    libc.src.__support.FPUtil.multiply_add
+    libc.src.__support.FPUtil.polyeval
+    libc.src.__support.frac128
+)
+
+add_fp_unittest(
   rounding_mode_test
   SUITE
     libc-fputil-tests
@@ -71,6 +110,18 @@ add_fp_unittest(
     rounding_mode_test.cpp
   DEPENDS
     libc.src.__support.FPUtil.rounding_mode
+)
+
+add_fp_unittest(
+  double_double_test
+  SUITE
+    libc-fputil-tests
+  SRCS
+    double_double_test.cpp
+  DEPENDS
+    libc.src.__support.FPUtil.double_double
+    libc.src.__support.macros.config
+    libc.src.__support.macros.optimization
 )
 
 add_fp_unittest(
@@ -114,6 +165,18 @@ add_fp_unittest(
     bfloat16_test.cpp
   DEPENDS
     libc.src.__support.FPUtil.bfloat16
+)
+
+add_fp_unittest(
+  float16_mpfr_test
+  NEED_MPFR
+  SUITE
+    libc-fputil-tests
+  SRCS
+    float16_mpfr_test.cpp
+  DEPENDS
+    libc.src.__support.FPUtil.fp_bits
+    libc.src.__support.macros.properties.types
 )
 
 add_fp_unittest(

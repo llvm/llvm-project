@@ -64,7 +64,7 @@ AllocaInst *llvm::DemoteRegToStack(Instruction &I, bool VolatileLoads,
 
   // Change all of the users of the instruction to read from the stack slot.
   while (!I.use_empty()) {
-    Instruction *U = cast<Instruction>(I.user_back());
+    Instruction *U = I.user_back();
     if (PHINode *PN = dyn_cast<PHINode>(U)) {
       // If this is a PHI node, we can't insert a load of the value before the
       // use.  Instead insert the load in the predecessor block corresponding
@@ -168,8 +168,7 @@ AllocaInst *llvm::DemotePHIToStack(PHINode *P, std::optional<BasicBlock::iterato
   if (isa<CatchSwitchInst>(InsertPt)) {
     // We need a separate load before each actual use of the PHI
     SmallVector<Instruction *, 4> Users;
-    for (User *U : P->users()) {
-      Instruction *User = cast<Instruction>(U);
+    for (Instruction *User : P->users()) {
       Users.push_back(User);
     }
     for (Instruction *User : Users) {

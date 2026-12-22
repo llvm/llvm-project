@@ -41,6 +41,12 @@
 // RUN: not %clang --target=x86_64-unknown-linux-gnu -ffixed-r16 -### %s 2>&1 | FileCheck --check-prefix=CHECK-NO-APX %s
 // CHECK-NO-APX: error: unsupported option '-ffixed-r16' for target 'x86_64-unknown-linux-gnu'
 
+// EGPR implied by -march is detected, and an explicit -mno-apx-features=egpr
+// wins.
+// RUN: %clang --target=x86_64-unknown-linux-gnu -march=novalake -ffixed-r16 -### %s 2>&1 | FileCheck --check-prefix=CHECK-MARCH-EGPR %s
+// CHECK-MARCH-EGPR: "-target-feature" "+reserve-r16"
+// RUN: not %clang --target=x86_64-unknown-linux-gnu -march=novalake -mno-apx-features=egpr -ffixed-r16 -### %s 2>&1 | FileCheck --check-prefix=CHECK-NO-APX %s
+
 // Test multiple of reserve-r# options together.
 // RUN: %clang --target=x86_64-unknown-linux-gnu \
 // RUN: -ffixed-r8 \

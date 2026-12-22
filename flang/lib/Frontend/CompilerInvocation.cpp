@@ -127,6 +127,9 @@ bool Fortran::frontend::parseDiagnosticArgs(clang::DiagnosticOptions &opts,
   opts.setShowColors(parseShowColorsArgs(args) ? clang::ShowColorsKind::On
                                                : clang::ShowColorsKind::Off);
 
+  opts.AbsolutePath =
+      args.hasArg(clang::options::OPT_fdiagnostics_absolute_paths);
+
   return true;
 }
 
@@ -392,6 +395,8 @@ static void parseCodeGenArgs(Fortran::frontend::CodeGenOptions &opts,
 
   for (auto *a : args.filtered(clang::options::OPT_fpass_plugin_EQ))
     opts.LLVMPassPlugins.push_back(a->getValue());
+  for (auto *a : args.filtered(clang::options::OPT_fpass_plugin_arg_EQ))
+    opts.LLVMPassPluginArgs.push_back(a->getValue());
 
   opts.Reciprocals = clang::parseMRecipOption(diags, args);
 
@@ -406,6 +411,17 @@ static void parseCodeGenArgs(Fortran::frontend::CodeGenOptions &opts,
 
   if (args.hasArg(clang::options::OPT_fno_optimize_sibling_calls))
     opts.DisableTailCalls = 1;
+
+  // -funwind-tables=1 (synchronous) or -funwind-tables=2 (asynchronous).
+  if (const llvm::opt::Arg *a =
+          args.getLastArg(clang::options::OPT_funwind_tables_EQ)) {
+    unsigned level;
+    if (llvm::StringRef(a->getValue()).getAsInteger(10, level) || level > 2)
+      diags.Report(clang::diag::err_drv_invalid_value)
+          << a->getAsString(args) << a->getValue();
+    else
+      opts.UnwindTables = level;
+  }
 
   // -fplt / -fno-plt. The driver forwards only -fno-plt, and only for ELF
   // x86 and AArch64. Last flag wins if both reach the frontend.
@@ -605,6 +621,9 @@ static void parseCodeGenArgs(Fortran::frontend::CodeGenOptions &opts,
           << arg->getAsString(args) << arg->getValue();
     }
   }
+
+  if (args.hasArg(clang::options::OPT_fcompensated_sum))
+    opts.CompensatedSum = 1;
 }
 
 /// Parses all target input arguments and populates the target
@@ -833,8 +852,11 @@ static bool parseFrontendArgs(FrontendOptions &opts, llvm::opt::ArgList &args,
   opts.dependencyTargets = args.getAllArgValues(clang::options::OPT_MT);
   opts.showHelp = args.hasArg(clang::options::OPT_help);
   opts.showVersion = args.hasArg(clang::options::OPT_version);
+  // -mtune=help is an alias of --print-supported-tune-cpus.
+  // FIXME: Flang does not distinguish between the CPU and tuning CPU lists.
   opts.printSupportedCPUs =
-      args.hasArg(clang::options::OPT_print_supported_cpus);
+      args.hasArg(clang::options::OPT_print_supported_cpus) ||
+      args.hasArg(clang::options::OPT_print_supported_tune_cpus);
 
   // Get the input kind (from the value passed via `-x`)
   InputKind dashX(Language::Unknown);
@@ -1133,6 +1155,11 @@ static bool parseSemaArgs(CompilerInvocation &res, llvm::opt::ArgList &args,
     res.setHermeticModuleFileOutput(true);
   }
 
+  // -fno-runtime-type-info
+  if (args.hasArg(clang::options::OPT_fno_runtime_type_info)) {
+    res.setRuntimeTypeInfo(false);
+  }
+
   // -module-suffix
   if (const auto *moduleSuffix =
           args.getLastArg(clang::options::OPT_module_suffix)) {
@@ -1160,9 +1187,31 @@ static bool parseDiagArgs(CompilerInvocation &res, llvm::opt::ArgList &args,
   if (args.hasArg(clang::options::OPT_pedantic)) {
     features.WarnOnAllNonstandard();
     features.WarnOnAllUsage();
-    res.setEnableConformanceChecks();
-    res.setEnableUsageChecks();
   }
+
+  // SystemClockStrict warning check
+  // Fortran 2023 introduced restrictions to the arguments of SYSTEM_CLOCK.
+  // Since violations of these restrictions can cause unexpected or incorrect
+  // runtime results, violations should be reported to users at compile time
+  // by default. However, since these restrictions are not in Fortran 2018,
+  // these reports should be warnings and not errors. There are two ways to
+  // enable/disable these warnings:
+  //  -W{no-}system-clock-strict
+  //  -std=f20{18,23,28}
+  // Scheme for setting the SystemClockStrict warning:
+  //  - If Fortran 2018 has been set as the Fortran standard to follow, that
+  //    is `-std=f2018` is the last `std` flag, then this warning is
+  //    disabled. Otherwise, the warning is enabled.
+  //  - Later, when the warning flags are parsed, if one or more of
+  //    `-W{no-}system-clock-strict` appear, then the last dictates whether
+  //    or not the warnings are enabled. In this case, whatever is set below
+  //    is overwritten by the last of those flags.
+  // Note: `-pedantic` has no effect on this warning, because the setting
+  // below always overrides it. '-w' still disables it.
+  const bool enableWarning = res.getLangOpts().getFortranStandard() !=
+                             Fortran::common::LangOptions::Fortran2018;
+  res.getFrontendOpts().features.EnableWarning(
+      Fortran::common::UsageWarning::SystemClockStrict, enableWarning);
 
   // -Werror option
   // TODO: Currently throws a Diagnostic for anything other than -W<error>,
@@ -1200,7 +1249,6 @@ static bool parseDiagArgs(CompilerInvocation &res, llvm::opt::ArgList &args,
   // -w
   if (args.hasArg(clang::options::OPT_w)) {
     features.DisableAllWarnings();
-    res.setDisableWarnings();
   }
 
   // Default to off for `flang -fc1`.
@@ -1210,6 +1258,10 @@ static bool parseDiagArgs(CompilerInvocation &res, llvm::opt::ArgList &args,
   diags.getDiagnosticOptions().setShowColors(colorsMode);
   res.getDiagnosticOpts().setShowColors(colorsMode);
   res.getFrontendOpts().showColors = showColors;
+
+  // -fdiagnostics-absolute-paths
+  res.getDiagnosticOpts().AbsolutePath =
+      args.hasArg(clang::options::OPT_fdiagnostics_absolute_paths);
   return !diags.hasUncompilableErrorOccurred();
 }
 
@@ -1302,22 +1354,30 @@ static bool parseDialectArgs(CompilerInvocation &res, llvm::opt::ArgList &args,
         Fortran::common::LanguageFeature::OpenACC);
   }
 
-  // -std=f2018
-  // TODO: Set proper options when more fortran standards
-  // are supported.
+  // -std=f20**
   if (args.hasArg(clang::options::OPT_std_EQ)) {
     auto standard = args.getLastArgValue(clang::options::OPT_std_EQ);
-    // We only allow f2018 as the given standard
     if (standard == "f2018") {
-      res.setEnableConformanceChecks();
       res.getFrontendOpts().features.WarnOnAllNonstandard();
+      res.getLangOpts().setFortranStandard(
+          Fortran::common::LangOptions::Fortran2018);
+    } else if (standard == "f2023") {
+      res.getFrontendOpts().features.WarnOnAllNonstandard();
+      res.getLangOpts().setFortranStandard(
+          Fortran::common::LangOptions::Fortran2023);
+    } else if (standard == "f2028") {
+      res.getFrontendOpts().features.WarnOnAllNonstandard();
+      res.getLangOpts().setFortranStandard(
+          Fortran::common::LangOptions::Fortran2028);
     } else {
       const unsigned diagID =
           diags.getCustomDiagID(clang::DiagnosticsEngine::Error,
-                                "Only -std=f2018 is allowed currently.");
+                                "Only 'f2018', 'f2023', or 'f2028' are "
+                                "accepted to -std= currently.");
       diags.Report(diagID);
     }
   }
+
   // -fcoarray
   if (args.hasArg(clang::options::OPT_fcoarray)) {
     res.getFrontendOpts().features.Enable(
@@ -1351,7 +1411,7 @@ static bool parseOpenMPArgs(CompilerInvocation &res, llvm::opt::ArgList &args,
   llvm::Triple t(res.getTargetOpts().triple);
 
   constexpr unsigned newestFullySupported = 31;
-  constexpr unsigned latestFinalized = 60;
+  constexpr unsigned latestFinalized = 61;
   // By default OpenMP is set to the most recent fully supported version
   res.getLangOpts().OpenMPVersion = newestFullySupported;
   res.getFrontendOpts().features.Enable(
@@ -1873,6 +1933,11 @@ bool CompilerInvocation::createFromArgs(
       invoc.getDiagnosticOpts().Remarks.push_back(a->getValue());
   }
 
+  // -fno-check-already-allocated is the default.
+  invoc.loweringOpts.setCheckAlreadyAllocated(args.hasFlag(
+      clang::options::OPT_fcheck_already_allocated,
+      clang::options::OPT_fno_check_already_allocated, /*default=*/false));
+
   // -frealloc-lhs is the default.
   if (!args.hasFlag(clang::options::OPT_frealloc_lhs,
                     clang::options::OPT_fno_realloc_lhs, true)) {
@@ -1941,6 +2006,9 @@ bool CompilerInvocation::createFromArgs(
 
   if (args.hasArg(clang::options::OPT_foffload_device))
     invoc.getLangOpts().OffloadDevice = 1;
+
+  if (args.hasArg(clang::options::OPT_fexperimental_openacc_exec))
+    invoc.getLangOpts().ExperimentalOpenACCExec = 1;
 
   success &= parseLangOptionsArgs(invoc, args, diags);
 
@@ -2144,6 +2212,9 @@ void CompilerInvocation::setFortranOpts() {
   if (frontendOptions.showColors)
     fortranOptions.showColors = true;
 
+  if (getDiagnosticOpts().AbsolutePath)
+    fortranOptions.showAbsolutePaths = true;
+
   if (frontendOptions.needProvenanceRangeToCharBlockMappings)
     fortranOptions.needProvenanceRangeToCharBlockMappings = true;
 
@@ -2153,7 +2224,7 @@ void CompilerInvocation::setFortranOpts() {
 std::unique_ptr<Fortran::semantics::SemanticsContext>
 CompilerInvocation::getSemanticsCtx(
     Fortran::parser::AllCookedSources &allCookedSources,
-    const llvm::TargetMachine &targetMachine) {
+    llvm::StringRef targetFeatures) {
   auto &fortranOptions = getFortranOpts();
 
   auto semanticsContext = std::make_unique<semantics::SemanticsContext>(
@@ -2166,19 +2237,21 @@ CompilerInvocation::getSemanticsCtx(
       .set_maxErrors(getMaxErrors())
       .set_warningsAreErrors(getWarnAsErr())
       .set_moduleFileSuffix(getModuleFileSuffix())
+      .set_runtimeTypeInfo(getRuntimeTypeInfo())
       .set_underscoring(getCodeGenOpts().Underscoring)
       .set_openAccDefaultNoneScalarsStrictDisableOption(
           clang::getDriverOptTable()
               .getOptionPrefixedName(
                   clang::options::OPT_fno_openacc_default_none_scalars_strict)
               .str())
-      .set_targetTriple(targetMachine.getTargetTriple().str())
-      .set_targetFeatures(targetMachine.getTargetFeatureString().str());
+      .set_targetTriple(getTargetOpts().triple)
+      .set_targetFeatures(targetFeatures.str());
 
   std::string compilerVersion = Fortran::common::getFlangFullVersion();
   Fortran::tools::setUpTargetCharacteristics(
-      semanticsContext->targetCharacteristics(), targetMachine, getTargetOpts(),
-      compilerVersion, allCompilerInvocOpts);
+      semanticsContext->targetCharacteristics(),
+      llvm::Triple(getTargetOpts().triple), getTargetOpts(), compilerVersion,
+      allCompilerInvocOpts);
   return semanticsContext;
 }
 

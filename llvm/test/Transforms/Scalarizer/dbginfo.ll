@@ -4,21 +4,21 @@ target datalayout = "e-p:64:64:64-i1:8:8-i8:8:8-i16:16:16-i32:32:32-i64:64:64-f3
 ; Function Attrs: nounwind uwtable
 define void @f1(ptr nocapture %a, ptr nocapture readonly %b, ptr nocapture readonly %c) !dbg !4 {
 ; CHECK: @f1(
-; CHECK: %a.i1 = getelementptr i32, ptr %a, i32 1
-; CHECK: %a.i2 = getelementptr i32, ptr %a, i32 2
-; CHECK: %a.i3 = getelementptr i32, ptr %a, i32 3
-; CHECK: %c.i1 = getelementptr i32, ptr %c, i32 1
-; CHECK: %c.i2 = getelementptr i32, ptr %c, i32 2
-; CHECK: %c.i3 = getelementptr i32, ptr %c, i32 3
+; CHECK: %a.i1 = getelementptr i8, ptr %a, i64 4
+; CHECK: %a.i2 = getelementptr i8, ptr %a, i64 8
+; CHECK: %a.i3 = getelementptr i8, ptr %a, i64 12
+; CHECK: %c.i1 = getelementptr i8, ptr %c, i64 4
+; CHECK: %c.i2 = getelementptr i8, ptr %c, i64 8
+; CHECK: %c.i3 = getelementptr i8, ptr %c, i64 12
 ; CHECK: #dbg_value(ptr %a, !{{[0-9]+}}, {{.*}},  !{{[0-9]+}}
 ; CHECK: #dbg_value(ptr %b, !{{[0-9]+}}, {{.*}},  !{{[0-9]+}}
 ; CHECK: #dbg_value(ptr %c, !{{[0-9]+}}, {{.*}},  !{{[0-9]+}}
 ; CHECK: %bval.i0 = load i32, ptr %b, align 16, !dbg ![[TAG1:[0-9]+]], !tbaa ![[TAG2:[0-9]+]]
-; CHECK: %b.i1 = getelementptr i32, ptr %b, i32 1
+; CHECK: %b.i1 = getelementptr i8, ptr %b, i64 4
 ; CHECK: %bval.i1 = load i32, ptr %b.i1, align 4, !dbg ![[TAG1]], !tbaa ![[TAG2]]
-; CHECK: %b.i2 = getelementptr i32, ptr %b, i32 2
+; CHECK: %b.i2 = getelementptr i8, ptr %b, i64 8
 ; CHECK: %bval.i2 = load i32, ptr %b.i2, align 8, !dbg ![[TAG1]], !tbaa ![[TAG2]]
-; CHECK: %b.i3 = getelementptr i32, ptr %b, i32 3
+; CHECK: %b.i3 = getelementptr i8, ptr %b, i64 12
 ; CHECK: %bval.i3 = load i32, ptr %b.i3, align 4, !dbg ![[TAG1]], !tbaa ![[TAG2]]
 ; CHECK: %cval.i0 = load i32, ptr %c, align 16, !dbg ![[TAG1]], !tbaa ![[TAG2]]
 ; CHECK: %cval.i1 = load i32, ptr %c.i1, align 4, !dbg ![[TAG1]], !tbaa ![[TAG2]]
