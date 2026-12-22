@@ -1742,10 +1742,7 @@ static bool getConstraintFromMemoryAccess(GetElementPtrInst &GEP,
   if (auto *InnerGEP = dyn_cast<GetElementPtrInst>(Base))
     Base = InnerGEP->getPointerOperand();
 
-  // Set RoundToAlign=true to be conservative, since we are not clear on
-  // whether an out of bounds access to the padding is UB or not.
-  std::optional<TypeSize> Size =
-      getBaseObjectSize(Base, DL, &TLI, /*RoundToAlign=*/true);
+  std::optional<TypeSize> Size = getBaseObjectSize(Base, DL, &TLI);
   if (!Size || Size->isScalable())
     return false;
 

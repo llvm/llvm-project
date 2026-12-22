@@ -1745,9 +1745,9 @@ static void AddDotProductRequirements(const MachineInstr &MI,
     SPIRVTypeInst ScalarTypeDef =
         MRI.getVRegDef(TypeDef->getOperand(1).getReg());
     assert(ScalarTypeDef->getOpcode() == SPIRV::OpTypeInt);
-    if (ScalarTypeDef->getOperand(1).getImm() == 8) {
-      assert(TypeDef->getOperand(2).getImm() == 4 &&
-             "Dot operand of 8-bit integer type requires 4 components");
+    if (ScalarTypeDef->getOperand(1).getImm() == 8 &&
+        TypeDef->getOpcode() == SPIRV::OpTypeVector &&
+        TypeDef->getOperand(2).getImm() == 4) {
       Reqs.addCapability(SPIRV::Capability::DotProductInput4x8Bit);
     } else {
       Reqs.addCapability(SPIRV::Capability::DotProductInputAll);

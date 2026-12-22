@@ -454,6 +454,7 @@ Makes programs 10x faster by doing Special New Thing.
 * Added `-mcpu=xt-c908x1fdv` and `-mcpu=xt-c908x1fdvt` for the XuanTie C908X processor.
 * Added `-mcpu=xt-c9061t` and `-mcpu=xt-c9061fdt` for the XuanTie C906 processor.
 * Added `-mcpu=xt-c9071t`, `-mcpu=xt-c9071fdt`, `-mcpu=xt-c9071fdvt`, `-mcpu=xt-c9071t-rv32`, `-mcpu=xt-c9071fdt-rv32` and `-mcpu=xt-c9071fdvt-rv32` for the XuanTie C907 processor.
+* Added `-mcpu=xt-c9251fdt`, `-mcpu=xt-c9251fdvt`, `-mcpu=xt-c9251fdvkt`, `-mcpu=xt-c9301fdt` and `-mcpu=xt-c9301fdvkt` for the XuanTie C925/C930 processor.
 * `-mcpu=xt-c910v2` and `-mcpu=xt-c920v2` are deprecated in favor of `-mcpu=xt-c9202fdt` and `-mcpu=xt-c9202fdvt`; they are retained as aliases.
 * Added experimental MC support for the ACLIC v0.21 extensions: `Smidctrl`,
   `Ssidctrl`, `Smnip`, `Ssnip`, `Smijt`, `Ssijt`, `Smehv`, `Ssehv`, `Smcsps`,
@@ -505,6 +506,8 @@ Makes programs 10x faster by doing Special New Thing.
   instruction set.
 * Added `avx10.3` target feature and assembler and code generation support for
   the AVX10.3 `VPINTERLEAVE` instructions.
+* Added assembler and code generation support for the `AVX10_VPMLDSABFLYDQ`
+  instruction set.
 * AMD Bulldozer CPUs (bdver1/2/3/4) now only vectorize to 128-bit vector widths
   by default to improve multi-threaded performance.
 * The AMX intrinsics that name tile registers (`llvm.x86.tileloadd64`,
@@ -720,6 +723,9 @@ Makes programs 10x faster by doing Special New Thing.
   options have been removed and are now ignored.
 * LLDB now supports native user-space debugging on OpenBSD for i386, x86_64,
   ARM, AArch64, PPC, PPC64 and RISCV64.
+* The libedit based readline module for the embedded Python interpreter is now
+  enabled on OpenBSD. GNU readline is no longer loaded together with libedit,
+  which fixes the symbol size mismatch warnings printed when LLDB starts.
 
 #### SBAPI
 

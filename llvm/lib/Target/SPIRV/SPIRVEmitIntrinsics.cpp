@@ -1377,15 +1377,15 @@ Type *SPIRVEmitIntrinsicsImpl::deduceElementType(Value *I,
   return IntegerType::getInt8Ty(I->getContext());
 }
 
-static inline Type *getAtomicElemTy(SPIRVGlobalRegistry *GR, Instruction *I,
+static inline Type *getAtomicElemTy(SPIRVGlobalRegistry *GR, const Value *V,
                                     Value *PointerOperand) {
   Type *PointeeTy = GR->findDeducedElementType(PointerOperand);
   if (PointeeTy && !isUntypedPointerTy(PointeeTy))
     return nullptr;
-  auto *PtrTy = dyn_cast<PointerType>(I->getType());
+  auto *PtrTy = dyn_cast<PointerType>(V->getType());
   if (!PtrTy)
-    return I->getType();
-  if (Type *NestedTy = GR->findDeducedElementType(I))
+    return V->getType();
+  if (Type *NestedTy = GR->findDeducedElementType(V))
     return getTypedPointerWrapper(NestedTy, PtrTy->getAddressSpace());
   return nullptr;
 }
@@ -1631,7 +1631,12 @@ void SPIRVEmitIntrinsicsImpl::deduceOperandElementType(
     Ops.push_back(std::make_pair(Ref->getPointerOperand(),
                                  StoreInst::getPointerOperandIndex()));
   } else if (auto *Ref = dyn_cast<AtomicCmpXchgInst>(I)) {
-    KnownElemTy = Ref->getCompareOperand()->getType();
+    Value *ValOp = Ref->getNewValOperand();
+    KnownElemTy = isPointerTy(ValOp->getType())
+                      ? getAtomicElemTy(GR, ValOp, Ref->getPointerOperand())
+                      : ValOp->getType();
+    if (!KnownElemTy)
+      return;
     Incomplete = isTodoType(Ref->getPointerOperand());
     Ops.push_back(std::make_pair(Ref->getPointerOperand(),
                                  AtomicCmpXchgInst::getPointerOperandIndex()));
