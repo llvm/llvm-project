@@ -1180,6 +1180,13 @@ public:
     return .some(^*self->p_++);
   }
 
+  // The last element not yet yielded, taken from the back, for
+  // views::reverse.
+  optional<T^/a> next_back(self^) noexcept safe {
+    if (self->p_ == self->end_) { return .none; }
+    unsafe { return .some(^*--self->end_); }
+  }
+
   // The elements not yet yielded, for the whole of a; this iterator is then
   // at the end, so it yields none of them again (as Rust's mem::take).
   auto take_rest(self^) noexcept safe -> slice_iterator<T>/a {
@@ -3049,6 +3056,16 @@ class into_iterator
   optional<value_type> next(self^) noexcept safe {
     if (self->p_ < self->end_) {
       unsafe { return .some(__rel_read(self->p_++)); }
+    } else {
+      return .none;
+    }
+  }
+
+  // The last element not yet yielded, taken from the back, for
+  // views::reverse.
+  optional<value_type> next_back(self^) noexcept safe {
+    if (self->p_ < self->end_) {
+      unsafe { return .some(__rel_read(--self->end_)); }
     } else {
       return .none;
     }
@@ -6821,6 +6838,15 @@ impl rc<T> : from<T>::conv {
 
 namespace views {
 
+namespace detail {
+
+// An iterator that can also be stepped from the back (Rust's
+// DoubleEndedIterator): it has a member next_back.
+template<class I>
+concept double_ended = requires { &I::next_back; };
+
+} // namespace detail
+
 // f applied to each item.
 template<class I, class F>
 class transform_iterator
@@ -6839,6 +6865,13 @@ public:
 
   optional<item_type> next(self^) safe {
     return match(impl<I, iterator>::next(^self->it_)) -> optional<item_type> {
+      .some(x) => .some(mut self->f_(rel x));
+      .none => .none;
+    };
+  }
+
+  optional<item_type> next_back(self^) safe requires detail::double_ended<I> {
+    return match(mut self->it_.next_back()) -> optional<item_type> {
       .some(x) => .some(mut self->f_(rel x));
       .none => .none;
     };
@@ -6868,6 +6901,18 @@ public:
   optional<item_type> next(self^) safe {
     while (true) {
       optional<item_type> x = impl<I, iterator>::next(^self->it_);
+      if (x.is_none()) return .none;
+      bool keep = match(x) -> bool {
+        .some(^const item) => mut self->pred_(item);
+        .none => false;
+      };
+      if (keep) return rel x;
+    }
+  }
+
+  optional<item_type> next_back(self^) safe requires detail::double_ended<I> {
+    while (true) {
+      optional<item_type> x = mut self->it_.next_back();
       if (x.is_none()) return .none;
       bool keep = match(x) -> bool {
         .some(^const item) => mut self->pred_(item);
@@ -7064,6 +7109,297 @@ by_ref_iterator<I> by_ref(I^ it) safe {
 
 namespace detail {
 
+template<class T>
+struct optional_value;
+
+template<class T>
+struct optional_value<optional<T>> {
+  using type = T;
+};
+
+} // namespace detail
+
+// The items from the last to the first, for an iterator that can be stepped
+// from the back: a slice's, a vector's by value, and transform and filter
+// of those.
+template<class I>
+class reverse_iterator
+{
+  I it_;
+
+public:
+  using item_type = typename impl<I, iterator>::item_type;
+
+  explicit reverse_iterator(I it) safe
+    : it_(rel it)
+  {
+  }
+
+  optional<item_type> next(self^) safe {
+    return mut self->it_.next_back();
+  }
+
+  optional<item_type> next_back(self^) safe {
+    return impl<I, iterator>::next(^self->it_);
+  }
+};
+
+template<iterator I>
+  requires detail::double_ended<I>
+reverse_iterator<I> reverse(I it) safe {
+  return reverse_iterator<I>(rel it);
+}
+
+// The items up to the first one for which pred, given a shared borrow of
+// the item, is false; that item and the rest are not given.
+template<class I, class P>
+class take_while_iterator
+{
+  I it_;
+  P pred_;
+  bool done_;
+
+public:
+  using item_type = typename impl<I, iterator>::item_type;
+
+  take_while_iterator(I it, P pred) safe
+    : it_(rel it), pred_(rel pred), done_(false)
+  {
+  }
+
+  optional<item_type> next(self^) safe {
+    if (self->done_) return .none;
+    optional<item_type> x = impl<I, iterator>::next(^self->it_);
+    bool keep = match(x) -> bool {
+      .some(^const item) => mut self->pred_(item);
+      .none => false;
+    };
+    if (keep) return rel x;
+    self->done_ = true;
+    return .none;
+  }
+};
+
+template<iterator I, class P>
+take_while_iterator<I, P> take_while(I it, P pred) safe {
+  return take_while_iterator<I, P>(rel it, rel pred);
+}
+
+// The items from the first one for which pred, given a shared borrow of the
+// item, is false.
+template<class I, class P>
+class drop_while_iterator
+{
+  I it_;
+  P pred_;
+  bool dropping_;
+
+public:
+  using item_type = typename impl<I, iterator>::item_type;
+
+  drop_while_iterator(I it, P pred) safe
+    : it_(rel it), pred_(rel pred), dropping_(true)
+  {
+  }
+
+  optional<item_type> next(self^) safe {
+    while (self->dropping_) {
+      optional<item_type> x = impl<I, iterator>::next(^self->it_);
+      bool drop = match(x) -> bool {
+        .some(^const item) => mut self->pred_(item);
+        .none => false;
+      };
+      if (!drop) {
+        self->dropping_ = false;
+        return rel x;
+      }
+    }
+    return impl<I, iterator>::next(^self->it_);
+  }
+};
+
+template<iterator I, class P>
+drop_while_iterator<I, P> drop_while(I it, P pred) safe {
+  return drop_while_iterator<I, P>(rel it, rel pred);
+}
+
+// The first item and then every n-th after it (Rust's step_by).
+template<class I>
+class stride_iterator
+{
+  I it_;
+  std::size_t step_;
+  bool started_;
+
+public:
+  using item_type = typename impl<I, iterator>::item_type;
+
+  stride_iterator(I it, std::size_t step) safe
+    : it_(rel it), step_(step), started_(false)
+  {
+    if (step == 0) panic("views::stride with a step of zero");
+  }
+
+  optional<item_type> next(self^) safe {
+    if (self->started_) {
+      for (std::size_t i = 1; i < self->step_; ++i)
+        if (impl<I, iterator>::next(^self->it_).is_none()) return .none;
+    }
+    self->started_ = true;
+    return impl<I, iterator>::next(^self->it_);
+  }
+};
+
+template<iterator I>
+stride_iterator<I> stride(I it, std::size_t step) safe {
+  return stride_iterator<I>(rel it, step);
+}
+
+// The items of each item in turn, for an iterator whose items are
+// themselves iterators (Rust's flatten).
+template<class I>
+class join_iterator
+{
+  using inner_type = typename impl<I, iterator>::item_type;
+
+  I it_;
+  optional<inner_type> inner_;
+
+public:
+  using item_type = typename impl<inner_type, iterator>::item_type;
+
+  explicit join_iterator(I it) safe
+    : it_(rel it), inner_(.none)
+  {
+  }
+
+  optional<item_type> next(self^) safe {
+    while (true) {
+      optional<item_type> x = match(mut self->inner_) -> optional<item_type> {
+        .some(^inner) => impl<inner_type, iterator>::next(inner);
+        .none => .none;
+      };
+      if (x.is_some()) return rel x;
+      optional<inner_type> next_inner = impl<I, iterator>::next(^self->it_);
+      if (next_inner.is_none()) return .none;
+      std2::replace<optional<inner_type>>(^self->inner_, rel next_inner);
+    }
+  }
+};
+
+template<iterator I>
+  requires (impl<typename impl<I, iterator>::item_type, iterator>)
+join_iterator<I> join(I it) safe {
+  return join_iterator<I>(rel it);
+}
+
+// The items of the iterators f gives for each item in turn (Rust's
+// flat_map): views::join(views::transform(it, f)).
+template<iterator I, class F>
+join_iterator<transform_iterator<I, F>> flat_map(I it, F f) safe {
+  return join_iterator<transform_iterator<I, F>>(transform_iterator<I, F>(rel it, rel f));
+}
+
+// The items of an iterator, with a look at the next one before it is
+// taken (Rust's Peekable).
+template<class I>
+class peekable_iterator
+{
+public:
+  using item_type = typename impl<I, iterator>::item_type;
+
+private:
+  I it_;
+  // none: nothing looked at; some(x): x is what next gives.
+  optional<optional<item_type>> peeked_;
+
+public:
+  explicit peekable_iterator(I it) safe
+    : it_(rel it), peeked_(.none)
+  {
+  }
+
+  // A shared borrow of the next item, which stays to be given by next;
+  // none at the end.
+  optional<const item_type^> peek(self^) safe {
+    if (self->peeked_.is_none()) {
+      optional<optional<item_type>> fresh = .some(impl<I, iterator>::next(^self->it_));
+      std2::replace<optional<optional<item_type>>>(^self->peeked_, rel fresh);
+    }
+    return match(self->peeked_) -> optional<const item_type^> {
+      .some(^const p) => match(*p) -> optional<const item_type^> {
+        .some(^const x) => .some(x);
+        .none => .none;
+      };
+      .none => .none;
+    };
+  }
+
+  // The next item if pred, given a shared borrow of it, is true; otherwise
+  // none, and the item stays to be given by next.
+  template<class P>
+  optional<item_type> next_if(self^, P pred) safe {
+    bool take = match(self.peek()) -> bool {
+      .some(x) => pred(x);
+      .none => false;
+    };
+    if (!take) return .none;
+    return self.next();
+  }
+
+  optional<item_type> next(self^) safe {
+    optional<optional<item_type>> p = mut self->peeked_.take();
+    if (p.is_some()) return (rel p).or_panic();
+    return impl<I, iterator>::next(^self->it_);
+  }
+};
+
+template<iterator I>
+peekable_iterator<I> peekable(I it) safe {
+  return peekable_iterator<I>(rel it);
+}
+
+// The results of f(^state, item) for each item, until f gives none (Rust's
+// scan). f updates the state through the mutable borrow it is given.
+template<class I, class S, class F>
+class scan_iterator
+{
+  using source_type = typename impl<I, iterator>::item_type;
+  using result_type = decltype(std::declval<F&>()(std::declval<S^>(), std::declval<source_type>()));
+
+  I it_;
+  S state_;
+  F f_;
+  bool done_;
+
+public:
+  using item_type = typename detail::optional_value<result_type>::type;
+
+  scan_iterator(I it, S state, F f) safe
+    : it_(rel it), state_(rel state), f_(rel f), done_(false)
+  {
+  }
+
+  optional<item_type> next(self^) safe {
+    if (self->done_) return .none;
+    optional<source_type> x = impl<I, iterator>::next(^self->it_);
+    if (x.is_none()) {
+      self->done_ = true;
+      return .none;
+    }
+    optional<item_type> r = mut self->f_(^self->state_, (rel x).or_panic());
+    if (r.is_none()) self->done_ = true;
+    return rel r;
+  }
+};
+
+template<iterator I, class S, class F>
+scan_iterator<I, S, F> scan(I it, S state, F f) safe {
+  return scan_iterator<I, S, F>(rel it, rel state, rel f);
+}
+
+namespace detail {
+
 // A copy of a view, for iterating a view that is named rather than
 // relocated. A view over mutable borrows can't be copied: two copies would
 // yield the same element twice.
@@ -7175,7 +7511,9 @@ impl views::transform_iterator<I, F>: make_iter {
 template<class I, class P>
 impl views::filter_iterator<I, P>: iterator
 {
-  using item_type = typename views::filter_iterator<I, P>::item_type;
+  // Named through the source alone, so that the items are traced to it and
+  // not to what the predicate borrows.
+  using item_type = typename impl<I, iterator>::item_type;
 
   optional<item_type> next(self^) safe override {
     return self.next();
@@ -7256,6 +7594,157 @@ impl views::drop_iterator<I>: make_iter {
   into_iter_type iter(self) safe override { return self; }
 };
 
+template<class I>
+impl views::reverse_iterator<I>: iterator
+{
+  using item_type = typename views::reverse_iterator<I>::item_type;
+
+  optional<item_type> next(self^) safe override {
+    return self.next();
+  }
+};
+
+template<class I>
+impl views::reverse_iterator<I>: make_iter {
+  using iter_type = views::reverse_iterator<I>;
+  using iter_mut_type = views::reverse_iterator<I>;
+  using into_iter_type = views::reverse_iterator<I>;
+
+  iter_type      iter(const self^) safe override { return views::detail::copy_view(self); }
+  iter_mut_type  iter(self^) safe override { return views::detail::copy_view(^const *self); }
+  into_iter_type iter(self) safe override { return self; }
+};
+
+template<class I, class P>
+impl views::take_while_iterator<I, P>: iterator
+{
+  // Named through the source alone, so that the items are traced to it and
+  // not to what the predicate borrows.
+  using item_type = typename impl<I, iterator>::item_type;
+
+  optional<item_type> next(self^) safe override {
+    return self.next();
+  }
+};
+
+template<class I, class P>
+impl views::take_while_iterator<I, P>: make_iter {
+  using iter_type = views::take_while_iterator<I, P>;
+  using iter_mut_type = views::take_while_iterator<I, P>;
+  using into_iter_type = views::take_while_iterator<I, P>;
+
+  iter_type      iter(const self^) safe override { return views::detail::copy_view(self); }
+  iter_mut_type  iter(self^) safe override { return views::detail::copy_view(^const *self); }
+  into_iter_type iter(self) safe override { return self; }
+};
+
+template<class I, class P>
+impl views::drop_while_iterator<I, P>: iterator
+{
+  // Named through the source alone, so that the items are traced to it and
+  // not to what the predicate borrows.
+  using item_type = typename impl<I, iterator>::item_type;
+
+  optional<item_type> next(self^) safe override {
+    return self.next();
+  }
+};
+
+template<class I, class P>
+impl views::drop_while_iterator<I, P>: make_iter {
+  using iter_type = views::drop_while_iterator<I, P>;
+  using iter_mut_type = views::drop_while_iterator<I, P>;
+  using into_iter_type = views::drop_while_iterator<I, P>;
+
+  iter_type      iter(const self^) safe override { return views::detail::copy_view(self); }
+  iter_mut_type  iter(self^) safe override { return views::detail::copy_view(^const *self); }
+  into_iter_type iter(self) safe override { return self; }
+};
+
+template<class I>
+impl views::stride_iterator<I>: iterator
+{
+  using item_type = typename views::stride_iterator<I>::item_type;
+
+  optional<item_type> next(self^) safe override {
+    return self.next();
+  }
+};
+
+template<class I>
+impl views::stride_iterator<I>: make_iter {
+  using iter_type = views::stride_iterator<I>;
+  using iter_mut_type = views::stride_iterator<I>;
+  using into_iter_type = views::stride_iterator<I>;
+
+  iter_type      iter(const self^) safe override { return views::detail::copy_view(self); }
+  iter_mut_type  iter(self^) safe override { return views::detail::copy_view(^const *self); }
+  into_iter_type iter(self) safe override { return self; }
+};
+
+template<class I>
+impl views::join_iterator<I>: iterator
+{
+  using item_type = typename views::join_iterator<I>::item_type;
+
+  optional<item_type> next(self^) safe override {
+    return self.next();
+  }
+};
+
+template<class I>
+impl views::join_iterator<I>: make_iter {
+  using iter_type = views::join_iterator<I>;
+  using iter_mut_type = views::join_iterator<I>;
+  using into_iter_type = views::join_iterator<I>;
+
+  iter_type      iter(const self^) safe override { return views::detail::copy_view(self); }
+  iter_mut_type  iter(self^) safe override { return views::detail::copy_view(^const *self); }
+  into_iter_type iter(self) safe override { return self; }
+};
+
+template<class I>
+impl views::peekable_iterator<I>: iterator
+{
+  using item_type = typename views::peekable_iterator<I>::item_type;
+
+  optional<item_type> next(self^) safe override {
+    return self.next();
+  }
+};
+
+template<class I>
+impl views::peekable_iterator<I>: make_iter {
+  using iter_type = views::peekable_iterator<I>;
+  using iter_mut_type = views::peekable_iterator<I>;
+  using into_iter_type = views::peekable_iterator<I>;
+
+  iter_type      iter(const self^) safe override { return views::detail::copy_view(self); }
+  iter_mut_type  iter(self^) safe override { return views::detail::copy_view(^const *self); }
+  into_iter_type iter(self) safe override { return self; }
+};
+
+template<class I, class S, class F>
+impl views::scan_iterator<I, S, F>: iterator
+{
+  using item_type = typename views::scan_iterator<I, S, F>::item_type;
+
+  optional<item_type> next(self^) safe override {
+    return self.next();
+  }
+};
+
+template<class I, class S, class F>
+impl views::scan_iterator<I, S, F>: make_iter {
+  using iter_type = views::scan_iterator<I, S, F>;
+  using iter_mut_type = views::scan_iterator<I, S, F>;
+  using into_iter_type = views::scan_iterator<I, S, F>;
+
+  iter_type      iter(const self^) safe override { return views::detail::copy_view(self); }
+  iter_mut_type  iter(self^) safe override { return views::detail::copy_view(^const *self); }
+  into_iter_type iter(self) safe override { return self; }
+};
+
 // init combined with each item in turn by f(accumulated, item)
 // (std::ranges::fold_left).
 template<iterator I, class T, class F>
@@ -7312,6 +7801,234 @@ vector<typename impl<I, iterator>::item_type> to_vector(I it) safe {
         impl<I, iterator>::next(^it);
     if (x.is_none()) return rel out;
     mut out.push_back((rel x).or_panic());
+  }
+}
+
+// The first item for which pred, given a shared borrow of the item, is true
+// (std::ranges::find_if; Rust's find).
+template<iterator I, class P>
+optional<typename impl<I, iterator>::item_type> find_if(I it, P pred) safe {
+  while (true) {
+    optional<typename impl<I, iterator>::item_type> x =
+        impl<I, iterator>::next(^it);
+    if (x.is_none()) return .none;
+    bool hit = match(x) -> bool {
+      .some(^const item) => mut pred(item);
+      .none => false;
+    };
+    if (hit) return rel x;
+  }
+}
+
+// The position, counted from zero, of the first item for which pred, given
+// the item, is true (Rust's position).
+template<iterator I, class P>
+optional<std::size_t> position(I it, P pred) safe {
+  std::size_t i = 0;
+  while (true) {
+    optional<typename impl<I, iterator>::item_type> x =
+        impl<I, iterator>::next(^it);
+    if (x.is_none()) return .none;
+    if (mut pred((rel x).or_panic())) return .some(i);
+    ++i;
+  }
+}
+
+// The least item, the first of equal least ones; none when there are no
+// items. Items are compared as std2's containers compare them (11), so a
+// borrow compares as what it borrows.
+template<iterator I>
+optional<typename impl<I, iterator>::item_type> min(I it) safe {
+  using item_type = typename impl<I, iterator>::item_type;
+  optional<item_type> first = impl<I, iterator>::next(^it);
+  if (first.is_none()) return .none;
+  item_type best = (rel first).or_panic();
+  while (true) {
+    optional<item_type> x = impl<I, iterator>::next(^it);
+    if (x.is_none()) return .some(rel best);
+    item_type v = (rel x).or_panic();
+    if (detail::less_than<item_type>(^const v, ^const best)) best = rel v;
+  }
+}
+
+// The greatest item, the last of equal greatest ones (as Rust's max).
+template<iterator I>
+optional<typename impl<I, iterator>::item_type> max(I it) safe {
+  using item_type = typename impl<I, iterator>::item_type;
+  optional<item_type> first = impl<I, iterator>::next(^it);
+  if (first.is_none()) return .none;
+  item_type best = (rel first).or_panic();
+  while (true) {
+    optional<item_type> x = impl<I, iterator>::next(^it);
+    if (x.is_none()) return .some(rel best);
+    item_type v = (rel x).or_panic();
+    if (!detail::less_than<item_type>(^const v, ^const best)) best = rel v;
+  }
+}
+
+namespace detail {
+
+// The number an item of sum and product stands for: the item, or what it
+// borrows.
+template<class T>
+struct number_of {
+  using type = T;
+};
+template<class T>
+struct number_of<const T^> {
+  using type = T;
+};
+template<class T>
+struct number_of<T^> {
+  using type = T;
+};
+
+template<class T>
+using number_of_t = typename number_of<T>::type;
+
+template<class T>
+concept summable = std::is_arithmetic_v<T> && !std::is_same_v<T, bool> &&
+  !std::is_same_v<T, char> && !std::is_same_v<T, wchar_t> &&
+  !std::is_same_v<T, char8_t> && !std::is_same_v<T, char16_t> &&
+  !std::is_same_v<T, char32_t>;
+
+template<class T>
+T number_value(T x) safe requires std::is_arithmetic_v<T> { return x; }
+template<class T>
+T number_value(const T^ x) safe { return *x; }
+template<class T>
+T number_value(T^ x) safe { return *x; }
+
+} // namespace detail
+
+// The items added up, starting from zero. Integer overflow panics, as in
+// Rust's debug builds.
+template<iterator I>
+  requires detail::summable<detail::number_of_t<typename impl<I, iterator>::item_type>>
+detail::number_of_t<typename impl<I, iterator>::item_type> sum(I it) safe {
+  using T = detail::number_of_t<typename impl<I, iterator>::item_type>;
+  T total = 0;
+  while (true) {
+    optional<typename impl<I, iterator>::item_type> x =
+        impl<I, iterator>::next(^it);
+    if (x.is_none()) return total;
+    T v = detail::number_value((rel x).or_panic());
+    if constexpr (std::is_integral_v<T>) {
+      unsafe { bool bad = __builtin_add_overflow(total, v, &total); }
+      if (bad) panic("sum overflowed");
+    } else {
+      total = total + v;
+    }
+  }
+}
+
+// The items multiplied together, starting from one. Integer overflow
+// panics.
+template<iterator I>
+  requires detail::summable<detail::number_of_t<typename impl<I, iterator>::item_type>>
+detail::number_of_t<typename impl<I, iterator>::item_type> product(I it) safe {
+  using T = detail::number_of_t<typename impl<I, iterator>::item_type>;
+  T total = 1;
+  while (true) {
+    optional<typename impl<I, iterator>::item_type> x =
+        impl<I, iterator>::next(^it);
+    if (x.is_none()) return total;
+    T v = detail::number_value((rel x).or_panic());
+    if constexpr (std::is_integral_v<T>) {
+      unsafe { bool bad = __builtin_mul_overflow(total, v, &total); }
+      if (bad) panic("product overflowed");
+    } else {
+      total = total * v;
+    }
+  }
+}
+
+namespace detail {
+
+// Adds one item to a container being collected by to<C>.
+template<class T>
+void collect_into(vector<T>^ out, T x) safe { out.push_back(rel x); }
+template<class T>
+void collect_into(deque<T>^ out, T x) safe { out.push_back(rel x); }
+template<class K>
+void collect_into(set<K>^ out, K x) safe { out.insert(rel x); }
+template<class K>
+void collect_into(unordered_set<K>^ out, K x) safe { out.insert(rel x); }
+template<class K, class V>
+void collect_into(map<K, V>^ out, pair<K, V> x) safe {
+  out.insert(rel x.first, rel x.second);
+}
+template<class K, class V>
+void collect_into(unordered_map<K, V>^ out, pair<K, V> x) safe {
+  out.insert(rel x.first, rel x.second);
+}
+inline void collect_into(string^ out, char32_t c) safe { out.push(c); }
+inline void collect_into(string^ out, string_view s) safe { out.append(s); }
+
+template<class C, class T>
+void collect_into(C^ out, T x) safe {
+  static_assert(!__is_same(C, C),
+                "to<C> makes a vector, deque, set or unordered_set of the items, "
+                "a map or unordered_map from pairs, or a string from characters "
+                "or string views; for a container of borrows, name only the "
+                "template: to<std2::vector>(it)");
+}
+
+} // namespace detail
+
+// The items collected into a new container of type C
+// (std::ranges::to<C>; Rust's collect): pushed onto the back of a vector or
+// deque, inserted into a set or unordered_set (a repeated key is dropped),
+// inserted as key and value from pairs into a map or unordered_map (a
+// repeated key's later value wins), or appended to a string from
+// characters or string views.
+template<class C, iterator I>
+C to(I it) safe {
+  C out{};
+  while (true) {
+    optional<typename impl<I, iterator>::item_type> x =
+        impl<I, iterator>::next(^it);
+    if (x.is_none()) return rel out;
+    detail::collect_into(^out, (rel x).or_panic());
+  }
+}
+
+namespace detail {
+
+// The container to<C> makes from items of type T: C<T>, except that a map
+// or unordered_map is made from pairs as C<K, V>, and a basic_string is a
+// string.
+template<template<class...> class C, class T>
+struct collect_type {
+  using type = C<T>;
+};
+template<class K, class V>
+struct collect_type<map, pair<K, V>> {
+  using type = map<K, V>;
+};
+template<class K, class V>
+struct collect_type<unordered_map, pair<K, V>> {
+  using type = unordered_map<K, V>;
+};
+template<class T>
+struct collect_type<basic_string, T> {
+  using type = string;
+};
+
+} // namespace detail
+
+// As to<C>, with the element types taken from the items
+// (std::ranges::to<std::vector>): to<vector>(it) is a vector of the items.
+// A container of borrows has to be made this way, so that its borrows keep
+// the lifetimes of the items.
+template<template<class...> class C, iterator I>
+typename detail::collect_type<C, typename impl<I, iterator>::item_type>::type to(I it) safe {
+  typename detail::collect_type<C, typename impl<I, iterator>::item_type>::type out{};
+  while (true) {
+    optional<typename impl<I, iterator>::item_type> x =
+        impl<I, iterator>::next(^it);
+    if (x.is_none()) return rel out;
+    detail::collect_into(^out, (rel x).or_panic());
   }
 }
 

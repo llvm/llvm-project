@@ -1,7 +1,8 @@
 /*===---- std2/sync.h - Safe C++ standard library --------------------------===
  *
  * Threads and what is shared between them: atomic, arc, mutex,
- * shared_mutex, condition_variable, once_flag, latch, thread and this_thread.
+ * shared_mutex, condition_variable, once_flag, once_lock, lazy_lock, latch,
+ * barrier, channels, thread (with scoped threads) and this_thread.
  *
  * Derived from libsafecxx, https://github.com/cppalliance/safe-cpp, and
  * distributed under the Boost Software License, Version 1.0:
@@ -791,6 +792,145 @@ requires requires(F g) { requires safe(g()); }
   unsafe { flag.run(^f); }
 }
 
+// A value set at most once, by whichever thread gets there first, and read
+// by any thread after that (Rust's OnceLock). Every reader sees the one
+// value; none is changed once set.
+template<class T+>
+class [[unsafe::send(T~is_send), unsafe::sync(T~is_send && T~is_sync)]] once_lock
+{
+  struct state
+  {
+    std::mutex lock;
+    std::atomic<bool> done;
+
+    state() : lock(), done(false) { }
+  };
+
+  // Boxed, so that the mutex keeps its address when the lock is relocated.
+  box<unsafe_cell<state>> state_;
+  // Written once, under the mutex, before done is set; read only after.
+  unsafe_cell<optional<T>> value_;
+
+  // Stores value unless a value is stored; gives it back if one was.
+  optional<T> store(self const^, T value) safe {
+    unsafe {
+      state* st = self->state_->get();
+      if (st->done.load(std::memory_order_acquire)) return .some(rel value);
+      detail::lock_must_be_free(&st->lock);
+      std::lock_guard<std::mutex> guard(mut st->lock);
+      if (st->done.load(std::memory_order_relaxed)) return .some(rel value);
+      std2::replace<optional<T>>(^*self->value_.get(), .some(rel value));
+      mut st->done.store(true, std::memory_order_release);
+    }
+    return .none;
+  }
+
+  template<class F>
+  void init(self const^, F^ f) {
+    state* st = self->state_->get();
+    if (st->done.load(std::memory_order_acquire)) return;
+    // A get_or_init of this lock from inside f would lock again.
+    detail::lock_must_be_free(&st->lock);
+    std::lock_guard<std::mutex> guard(mut st->lock);
+    detail::held_lock_scope held(&st->lock);
+    if (st->done.load(std::memory_order_relaxed)) return;
+    T value = mut (*f)();
+    std2::replace<optional<T>>(^*self->value_.get(), .some(rel value));
+    mut st->done.store(true, std::memory_order_release);
+  }
+
+public:
+  once_lock() safe
+    : unsafe state_(box<unsafe_cell<state>>(
+        allocated_or_panic(new(std::nothrow) unsafe_cell<state>())))
+    , value_(.none)
+  {
+  }
+
+  once_lock(once_lock const^) = delete;
+
+  // The value, if one has been set.
+  optional<const T^> get(self const^) noexcept safe {
+    unsafe {
+      if (!self->state_->get()->done.load(std::memory_order_acquire)) return .none;
+      return match(*self->value_.get()) -> optional<const T^> {
+        .some(^const x) => .some(x);
+        .none => .none;
+      };
+    }
+  }
+
+  // Sets the value if none is set; otherwise gives value back as the error.
+  expected<(), T> set(self const^, T value) safe {
+    optional<T> back = self.store(rel value);
+    if (back.is_some()) return .err((rel back).or_panic());
+    return .ok((,));
+  }
+
+  // The value, set first to f() if none is set. Threads that ask while f
+  // runs wait for it and don't call theirs. Calling get_or_init on the same
+  // lock from inside f panics.
+  template<class F>
+  const T^ get_or_init(self const^, F f) safe
+  requires requires(F g) { requires safe(g()); }
+  {
+    unsafe { self.init(^f); }
+    return self.get().or_panic();
+  }
+
+  // The value for writing, through a mutable borrow, which no other thread
+  // can hold meanwhile.
+  optional<T^> get_mut(self^) noexcept safe {
+    unsafe {
+      return match(mut *self->value_.get()) -> optional<T^> {
+        .some(^x) => .some(x);
+        .none => .none;
+      };
+    }
+  }
+
+  // The value taken out, leaving the lock unset.
+  optional<T> take(self^) noexcept safe {
+    unsafe {
+      mut self->state_->get()->done.store(false, std::memory_order_relaxed);
+      return std2::replace<optional<T>>(^*self->value_.get(), .none);
+    }
+  }
+};
+
+// A value computed by f the first time it is asked for, by whichever
+// thread asks first (Rust's LazyLock).
+template<class T+, class F+ = T (*)() safe>
+class [[unsafe::send(T~is_send && F~is_send),
+        unsafe::sync(T~is_send && T~is_sync && F~is_send)]] lazy_lock
+{
+  once_lock<T> cell_;
+  // Taken, under the once_lock's mutex, by the one call that runs it.
+  unsafe_cell<optional<F>> init_;
+
+public:
+  explicit lazy_lock(F f) safe
+    : cell_(), init_(.some(rel f))
+  {
+  }
+
+  lazy_lock(lazy_lock const^) = delete;
+
+  // The value, computed now if this is the first call.
+  const T^ get(self const^) safe {
+    unsafe { optional<F>* slot = self->init_.get(); }
+    return self->cell_.get_or_init([slot]() safe -> T {
+      unsafe { F f = (mut slot->take()).or_panic(); }
+      return mut f();
+    });
+  }
+
+  const T^ operator*(self const^) safe { return self.get(); }
+};
+
+template<class F>
+lazy_lock(F) -> lazy_lock<decltype(std::declval<F&>()()), F>;
+
 // A counter that threads wait on until it reaches zero, as std::latch. It
 // only counts down.
 class [[unsafe::send, unsafe::sync]] latch
@@ -854,6 +994,245 @@ public:
   }
 };
 
+// Threads that wait at a barrier until n of them have arrived, and then go
+// on together; it can be used again (std::barrier without a completion
+// function, Rust's Barrier).
+class [[unsafe::send, unsafe::sync]] barrier
+{
+  struct state
+  {
+    std::mutex lock;
+    std::condition_variable all_here;
+    std::size_t n;
+    std::size_t waiting;
+    std::size_t generation;
+
+    state() : lock(), all_here(), n(0), waiting(0), generation(0) { }
+  };
+
+  // Boxed, so that the mutex keeps its address when the barrier is relocated.
+  box<unsafe_cell<state>> state_;
+
+public:
+  explicit barrier(std::size_t n) safe
+    : unsafe state_(box<unsafe_cell<state>>(
+        allocated_or_panic(new(std::nothrow) unsafe_cell<state>())))
+  {
+    unsafe { state_->get()->n = n; }
+  }
+
+  barrier(barrier const^) = delete;
+
+  // Blocks until n threads have called wait since the barrier last
+  // released; true in one of them, the leader (the last to arrive). With n
+  // of zero or one, every call returns at once as the leader.
+  bool wait(self const^) noexcept safe {
+    unsafe {
+      state* st = self->state_->get();
+      std::unique_lock<std::mutex> guard(mut st->lock);
+      if (st->waiting + 1 >= st->n) {
+        st->waiting = 0;
+        ++st->generation;
+        mut st->all_here.notify_all();
+        return true;
+      }
+      ++st->waiting;
+      std::size_t generation = st->generation;
+      while (generation == st->generation) mut st->all_here.wait(mut guard);
+      return false;
+    }
+  }
+};
+
+namespace detail {
+
+// What the sender and receiver of one channel share.
+template<class T>
+struct channel_state
+{
+  std::mutex lock;
+  std::condition_variable ready;
+  deque<T> queue;
+  std::size_t senders;
+  bool receiver_alive;
+  std::atomic<std::size_t> refs;
+
+  channel_state() : lock(), ready(), queue(), senders(1), receiver_alive(true), refs(2) { }
+};
+
+template<class T>
+void channel_release(channel_state<T>* st) noexcept {
+  if (mut st->refs.fetch_sub(1, std::memory_order_acq_rel) == 1) delete st;
+}
+
+} // namespace detail
+
+template<class T+>
+class sender;
+template<class T+>
+class receiver;
+
+template<class T>
+(sender<T>, receiver<T>) channel() safe;
+
+// The sending end of a channel (Rust's mpsc::Sender). It can be copied, and
+// each copy sent to another thread; the channel stays open while one is
+// alive.
+template<class T+>
+class [[unsafe::send(T~is_send), unsafe::sync(T~is_send)]] sender
+{
+  detail::channel_state<T>* unsafe st_;
+
+  explicit sender(detail::channel_state<T>* st) noexcept
+    : st_(st)
+  {
+  }
+
+  template<class U>
+  friend (sender<U>, receiver<U>) channel() safe;
+
+public:
+  sender(sender const^ rhs) safe
+    : st_(rhs->st_)
+  {
+    unsafe {
+      std::lock_guard<std::mutex> guard(mut st_->lock);
+      ++st_->senders;
+      mut st_->refs.fetch_add(1, std::memory_order_relaxed);
+    }
+  }
+
+  ~sender() safe {
+    unsafe {
+      {
+        std::lock_guard<std::mutex> guard(mut st_->lock);
+        if (--st_->senders == 0) mut st_->ready.notify_all();
+      }
+      detail::channel_release(st_);
+    }
+  }
+
+  // Puts value at the back of the channel's queue, for the receiver; it is
+  // given back as the error if the receiver has been dropped. Sending never
+  // blocks.
+  expected<(), T> send(self const^, T value) safe {
+    unsafe {
+      detail::channel_state<T>* st = self->st_;
+      std::lock_guard<std::mutex> guard(mut st->lock);
+      if (!st->receiver_alive) return .err(rel value);
+      mut st->queue.push_back(rel value);
+      mut st->ready.notify_one();
+    }
+    return .ok((,));
+  }
+};
+
+// The receiving end of a channel (Rust's mpsc::Receiver). There is one; it
+// can be sent to another thread but not shared. It is an iterator, whose
+// next waits for a value and ends when every sender is gone and the queue
+// is empty.
+template<class T+>
+class [[unsafe::send(T~is_send), unsafe::sync(false)]] receiver
+{
+  detail::channel_state<T>* unsafe st_;
+
+  explicit receiver(detail::channel_state<T>* st) noexcept
+    : st_(st)
+  {
+  }
+
+  template<class U>
+  friend (sender<U>, receiver<U>) channel() safe;
+
+public:
+  receiver(receiver const^) = delete;
+
+  // Values not yet received are dropped now, after the lock is released,
+  // so that a value whose destructor sends on this channel doesn't wait
+  // for itself.
+  ~receiver() safe {
+    unsafe {
+      std::unique_lock<std::mutex> guard(mut st_->lock);
+      st_->receiver_alive = false;
+      deque<T> left = std2::replace<deque<T>>(^st_->queue, deque<T>{});
+      mut guard.unlock();
+    }
+    drp left;
+    unsafe { detail::channel_release(st_); }
+  }
+
+  // The value at the front of the queue, waiting for one; none once every
+  // sender is gone and the queue is empty.
+  optional<T> recv(self const^) noexcept safe {
+    unsafe {
+      detail::channel_state<T>* st = self->st_;
+      std::unique_lock<std::mutex> guard(mut st->lock);
+      while (st->queue.empty() && st->senders != 0) mut st->ready.wait(mut guard);
+      return mut st->queue.pop_front();
+    }
+  }
+
+  // The value at the front of the queue if there is one now.
+  optional<T> try_recv(self const^) noexcept safe {
+    unsafe {
+      detail::channel_state<T>* st = self->st_;
+      std::lock_guard<std::mutex> guard(mut st->lock);
+      return mut st->queue.pop_front();
+    }
+  }
+
+  // As recv, giving up after the timeout.
+  optional<T> recv_for(self const^, chrono::duration timeout) noexcept safe {
+    unsafe {
+      detail::channel_state<T>* st = self->st_;
+      auto deadline = std::chrono::steady_clock::now() +
+                      std::chrono::nanoseconds(timeout.count() > 0 ? timeout.count() : 0);
+      std::unique_lock<std::mutex> guard(mut st->lock);
+      while (st->queue.empty() && st->senders != 0) {
+        if (mut st->ready.wait_until(mut guard, deadline) == std::cv_status::timeout) break;
+      }
+      return mut st->queue.pop_front();
+    }
+  }
+
+  optional<T> next(self^) noexcept safe { return self.recv(); }
+};
+
+// A new channel: values sent through any copy of the sender arrive at the
+// receiver in the order each sender sent them (Rust's mpsc::channel).
+template<class T>
+(sender<T>, receiver<T>) channel() safe {
+  unsafe {
+    detail::channel_state<T>* st = allocated_or_panic(new(std::nothrow) detail::channel_state<T>());
+    return (sender<T>(st), receiver<T>(st));
+  }
+}
+
+template<class T>
+impl receiver<T>: iterator
+{
+  using item_type = T;
+
+  optional<item_type> next(self^) safe override {
+    return self.recv();
+  }
+};
+
+template<class T>
+impl receiver<T>: make_iter {
+  using iter_type = receiver<T>;
+  using iter_mut_type = receiver<T>;
+  using into_iter_type = receiver<T>;
+
+  iter_type iter(const self^) safe override {
+    static_assert(!__is_same(T, T), "iterate a receiver by value, or with views::by_ref(^rx)");
+  }
+  iter_mut_type iter(self^) safe override {
+    static_assert(!__is_same(T, T), "iterate a receiver by value, or with views::by_ref(^rx)");
+  }
+  into_iter_type iter(self) safe override { return rel self; }
+};
+
 ////////////////////////////////////////////////////////////////////////////////
 // thread.h
 
@@ -871,6 +1250,100 @@ class thread
 
     auto tup = p rel.into_inner();
     mut tup.0 rel.(rel tup.1.[:] ...);
+  }
+
+  // Scoped threads: each function or item runs on a thread of its own, and
+  // the call returns only when every thread has returned. Since the threads
+  // are joined before the call's arguments go away, what the functions
+  // borrow need only outlive the call, not be /static.
+  //
+  // A thread is given only void pointers, which run_scoped and
+  // run_scoped_each cast back: std::thread's argument storage can't hold
+  // types that carry lifetimes.
+  template<class F>
+  static void run_scoped(const void* f, void*) noexcept {
+    mut (*static_cast<F*>(const_cast<void*>(f)))();
+  }
+
+  // The item is relocated out of its manually_drop slot, which is not
+  // dropped, so it is dropped once, by the thread.
+  template<class F, class X>
+  static void run_scoped_each(const void* f, void* x) noexcept {
+    X* slot = const_cast<X*>(addr *static_cast<manually_drop<X>*>(x)->get());
+    (*static_cast<const F*>(f))(__rel_read(slot));
+  }
+
+  // Starts a thread that runs run(f, x); false if none could be started.
+  static bool start(std::vector<std::thread>* threads,
+                    void (*run)(const void*, void*), const void* f, void* x) noexcept {
+    try {
+      mut threads->emplace_back(run, f, x);
+      return true;
+    } catch (...) {
+      return false;
+    }
+  }
+
+  static void join_all(std::vector<std::thread>* threads) noexcept {
+    for (std::size_t i = 0; i < threads->size(); ++i) mut (*threads)[i].join();
+  }
+
+public:
+  // Calls each of fs on a thread of its own and returns when all have
+  // returned (Rust's thread::scope, with a spawn for each function). The
+  // functions may borrow locals: two can share a borrow when what it
+  // borrows is sync, and one that borrows mutably has the borrow to itself.
+  // Panics, after the threads that did start have returned, if a thread
+  // can't be started.
+  template<class... F+>
+  static void scope(F... fs) safe
+  requires((F~is_send && ...) && (safe(mut fs()) && ...))
+  {
+    unsafe {
+      std::vector<std::thread> threads;
+      bool started = false;
+      try {
+        mut threads.reserve(sizeof...(F));
+        started = (start(&threads, &run_scoped<F>, &fs, nullptr) && ...);
+      } catch (...) {
+      }
+      join_all(&threads);
+    }
+    if (!started) panic("thread::scope could not start a thread");
+  }
+
+  // Calls f(item) for each item of it, each on a thread of its own, and
+  // returns when all have returned. The items are moved to their threads,
+  // so they must be send; f is shared by all of them, so it must be sync
+  // and callable through a shared borrow.
+  template<iterator I, class F>
+  static void scope_each(I it, F f) safe
+  requires(
+    typename impl<I, iterator>::item_type~is_send && F~is_sync &&
+    requires(const F g, typename impl<I, iterator>::item_type x) { requires safe(g(rel x)); })
+  {
+    using item_type = typename impl<I, iterator>::item_type;
+    vector<manually_drop<item_type>> items{};
+    while (true) {
+      optional<item_type> x = impl<I, iterator>::next(^it);
+      if (x.is_none()) break;
+      mut items.push_back(manually_drop<item_type>((rel x).or_panic()));
+    }
+    unsafe {
+      std::vector<std::thread> threads;
+      bool started = true;
+      try {
+        mut threads.reserve(items.size());
+      } catch (...) {
+        started = false;
+      }
+      const void* fp = &f;
+      manually_drop<item_type>* p = (mut items).data();
+      for (std::size_t i = 0; started && i < items.size(); ++i)
+        started = start(&threads, &run_scoped_each<F, item_type>, fp, p + i);
+      join_all(&threads);
+    }
+    if (!started) panic("thread::scope_each could not start a thread");
   }
 
 public:

@@ -15,6 +15,7 @@
 #include "TreeTransform.h"
 #include "TypeLocBuilder.h"
 #include "clang/AST/ASTContext.h"
+#include "clang/AST/ASTLambda.h"
 #include "clang/AST/DeclCXX.h"
 #include "clang/AST/DeclTemplate.h"
 #include "clang/AST/EvaluatedExprVisitor.h"
@@ -312,7 +313,35 @@ public:
       Visit(S);
   }
 
-  void VisitUnsafeStmt(const UnsafeStmt *) {}
+  /// An unsafe-block, unsafe condition or unsafe mem-initializer that the
+  /// search passed over, with the location to report it at. The kinds match
+  /// warn_unused_unsafe.
+  struct UnsafeRegion {
+    enum KindTy { Block, Condition, MemInit };
+    const Stmt *S;
+    SourceLocation Loc;
+    KindTy Kind;
+  };
+  SmallVector<UnsafeRegion, 2> UnsafeRegions;
+
+  /// Whether unsafe-blocks and unsafe conditions are searched as ordinary
+  /// code, to learn whether an unsafe region has any use.
+  bool SearchUnsafeRegions = false;
+
+  /// Whether the search also counts what an unsafe-block allows the borrow
+  /// checker: a mutable borrow there initializes the object it borrows. The
+  /// borrow checker runs later, so a use of a local variable declared
+  /// without an initializer, or of a member in a constructor, counts.
+  const FunctionDecl *CountInitializingBorrowsIn = nullptr;
+
+  void VisitUnsafeStmt(const UnsafeStmt *S) {
+    if (!SearchUnsafeRegions) {
+      UnsafeRegions.push_back({S, S->getUnsafeLoc(), UnsafeRegion::Block});
+      return;
+    }
+    for (const Stmt *Sub : S->body())
+      visitIfPresent(Sub);
+  }
 
   void VisitIfStmt(const IfStmt *S) {
     visitIfPresent(S->getInit());
@@ -610,6 +639,8 @@ public:
   void VisitMemberExpr(const MemberExpr *E) {
     const Expr *Base = E->getBase();
     bool BaseIsThis = isa<CXXThisExpr>(Base->IgnoreParenImpCasts());
+    if (BaseIsThis && isa_and_nonnull<CXXConstructorDecl>(CountInitializingBorrowsIn))
+      found(E, UnsafeOpKind::Unmodelled);
     if (const auto *FD = dyn_cast<FieldDecl>(E->getMemberDecl())) {
       QualType ObjectType = E->isArrow()
                                 ? Base->getType()->getPointeeType()
@@ -647,6 +678,8 @@ public:
     const auto *VD = dyn_cast<VarDecl>(E->getDecl());
     if (!VD)
       return;
+    if (CountInitializingBorrowsIn && VD->isLocalVarDecl() && !VD->hasInit())
+      found(E, UnsafeOpKind::Unmodelled);
     if (isMutableGlobal(VD))
       found(E, UnsafeOpKind::MutableGlobal);
     // Implicit references, such as the range of a range-based for loop, are
@@ -798,9 +831,16 @@ private:
   /// naming the variable; neither is checked when the initializer is marked.
   void visitCondition(const DeclStmt *CondDeclStmt, const VarDecl *CondVar,
                       const Expr *Cond) {
-    if ((CondVar && Context.isSafeCxxUnsafeOperand(CondVar->getInit())) ||
-        Context.isSafeCxxUnsafeOperand(Cond))
+    if (!SearchUnsafeRegions &&
+        ((CondVar && Context.isSafeCxxUnsafeOperand(CondVar->getInit())) ||
+         Context.isSafeCxxUnsafeOperand(Cond))) {
+      const Stmt *Region = CondDeclStmt ? static_cast<const Stmt *>(CondDeclStmt)
+                                        : Cond;
+      if (Region)
+        UnsafeRegions.push_back(
+            {Region, Region->getBeginLoc(), UnsafeRegion::Condition});
       return;
+    }
     visitIfPresent(CondDeclStmt);
     if (!CondVar)
       visitIfPresent(Cond);
@@ -842,8 +882,14 @@ static void findUnsafeOperationsInDefinition(UnsafeOperationFinder &Finder,
   if (const auto *Ctor = dyn_cast<CXXConstructorDecl>(FD)) {
     for (const CXXCtorInitializer *Init : Ctor->inits()) {
       const Expr *E = Init->getInit();
-      if (E && !Ctx.isSafeCxxUnsafeOperand(E))
+      if (!E)
+        continue;
+      if (!Ctx.isSafeCxxUnsafeOperand(E))
         Finder.Visit(E);
+      else if (Init->isWritten())
+        Finder.UnsafeRegions.push_back(
+            {E, Init->getSourceLocation(),
+             UnsafeOperationFinder::UnsafeRegion::MemInit});
     }
   }
 
@@ -951,6 +997,129 @@ getUnsafeBlockFixIt(Sema &S, const ParentMap &Parents, const Stmt *Op,
                         FixItHint::CreateInsertion(After, " }"));
 }
 
+/// Whether \p FD is, or is defined inside, an instantiation of a template.
+/// An unsafe region there may be needed by other instantiations.
+static bool isInTemplateInstantiation(const FunctionDecl *FD) {
+  for (const DeclContext *DC = FD; DC; DC = DC->getParent()) {
+    if (const auto *F = dyn_cast<FunctionDecl>(DC);
+        F && F->getTemplateInstantiationPattern())
+      return true;
+    if (const auto *RD = dyn_cast<CXXRecordDecl>(DC);
+        RD && (isa<ClassTemplateSpecializationDecl>(RD) ||
+               RD->getInstantiatedFromMemberClass()))
+      return true;
+  }
+  return false;
+}
+
+/// Warns about each unsafe region \p Finder passed over in the definition of
+/// \p FD that holds no unsafe operation, as Rust's 'unused_unsafe'. A region
+/// nested in another is searched as part of it and not reported on its own.
+static void diagnoseUnusedUnsafeRegions(Sema &S, const FunctionDecl *FD,
+                                        const UnsafeOperationFinder &Finder) {
+  // Code that failed to compile is not in the AST, so a region holding it
+  // may look empty.
+  if (Finder.UnsafeRegions.empty() || isInTemplateInstantiation(FD) ||
+      S.Diags.hasUncompilableErrorOccurred())
+    return;
+  const SourceManager &SM = S.getSourceManager();
+  for (const UnsafeOperationFinder::UnsafeRegion &R : Finder.UnsafeRegions) {
+    const Stmt *Region = R.S;
+    SourceLocation Loc = R.Loc;
+    if (Loc.isInvalid() || Loc.isMacroID() ||
+        S.Diags.isIgnored(diag::warn_unused_unsafe, Loc))
+      continue;
+    UnsafeOperationFinder Search(S.Context, /*StopAtFirst=*/true);
+    Search.SearchUnsafeRegions = true;
+    Search.CountInitializingBorrowsIn = FD;
+    Search.Visit(Region);
+    if (!Search.Found.empty())
+      continue;
+    const auto *Block = dyn_cast<UnsafeStmt>(Region);
+    auto D = S.Diag(Loc, diag::warn_unused_unsafe)
+             << static_cast<unsigned>(R.Kind);
+    // Without 'unsafe' the braces open a scope, so a block that declares
+    // something keeps its keyword.
+    if (Block && !Block->getLBraceLoc().isMacroID() &&
+        SM.isWrittenInSameFile(Block->getUnsafeLoc(), Block->getLBraceLoc()) &&
+        llvm::none_of(Block->body(),
+                      [](const Stmt *Sub) { return isa<DeclStmt>(Sub); }))
+      D << FixItHint::CreateRemoval(CharSourceRange::getCharRange(
+               Block->getUnsafeLoc(), Block->getLBraceLoc()));
+  }
+}
+
+/// The location to insert ' safe' at in the declaration of \p FD: after the
+/// exception specification, or else after the parameter list and any cv-
+/// and ref-qualifiers. Invalid when the declarator can't be followed.
+static SourceLocation getSafeSpecifierInsertLoc(Sema &S,
+                                                const FunctionDecl *FD) {
+  const SourceManager &SM = S.getSourceManager();
+  const LangOptions &LO = S.getLangOpts();
+  SourceRange ExceptionSpec = FD->getExceptionSpecSourceRange();
+  if (ExceptionSpec.isValid()) {
+    if (ExceptionSpec.getEnd().isMacroID())
+      return SourceLocation();
+    return S.getLocForEndOfToken(ExceptionSpec.getEnd());
+  }
+  FunctionTypeLoc FTL = FD->getFunctionTypeLoc();
+  if (!FTL || FTL.getRParenLoc().isInvalid() || FTL.getRParenLoc().isMacroID())
+    return SourceLocation();
+  SourceLocation Last = FTL.getRParenLoc();
+  // The qualifiers are few; the bound only guards against malformed source.
+  for (unsigned Steps = 0; Steps != 8; ++Steps) {
+    std::optional<Token> Next = Lexer::findNextToken(Last, SM, LO);
+    if (!Next || Next->getLocation().isMacroID())
+      return SourceLocation();
+    bool Qualifier =
+        Next->isOneOf(tok::amp, tok::ampamp) ||
+        (Next->is(tok::raw_identifier) &&
+         (Next->getRawIdentifier() == "const" ||
+          Next->getRawIdentifier() == "volatile"));
+    if (!Qualifier)
+      break;
+    Last = Next->getLocation();
+  }
+  return S.getLocForEndOfToken(Last);
+}
+
+/// Notes where \p Callee, which a safe function calls although it is not
+/// safe, is first declared. When that declaration is the callee's only one, is
+/// its definition, and the definition performs only safe operations, the
+/// note offers to declare it 'safe'.
+static void noteUnsafeCallee(Sema &S, const FunctionDecl *Callee) {
+  Callee = Callee->getFirstDecl();
+  SourceLocation Loc = Callee->getLocation();
+  if (Callee->isImplicit() || Loc.isInvalid() ||
+      S.getSourceManager().isInSystemHeader(Loc))
+    return;
+  const FunctionDecl *Def = nullptr;
+  bool IsLambda = isLambdaCallOperator(Callee);
+  bool CanBeSafe =
+      !Loc.isMacroID() && Callee->getFirstDecl() == Callee->getMostRecentDecl() &&
+      Callee->isDefined(Def) && Def == Callee && Def->getBody() &&
+      !Def->isDefaulted() && !Def->isDeleted() && !Def->isMain() &&
+      !Def->isTemplated() && !Def->isTemplateInstantiation() &&
+      !Def->getTemplateInstantiationPattern() && !IsLambda &&
+      !(isa<CXXMethodDecl>(Def) && cast<CXXMethodDecl>(Def)->isVirtual()) &&
+      !Def->isInvalidDecl() &&
+      S.PP.isSafeCxxFeatureEnabled(Preprocessor::SafeCxxFeature::Safety, Loc);
+  SourceLocation Insert;
+  if (CanBeSafe) {
+    UnsafeOperationFinder Finder(S.Context, /*StopAtFirst=*/true);
+    findUnsafeOperationsInDefinition(Finder, S.Context, Def, Def->getBody());
+    if (Finder.Found.empty())
+      Insert = getSafeSpecifierInsertLoc(S, Def);
+  }
+  if (Insert.isValid())
+    S.Diag(Loc, diag::note_unsafe_callee_declared) << Callee << 1
+        << FixItHint::CreateInsertion(Insert, " safe");
+  else if (IsLambda)
+    S.Diag(Loc, diag::note_unsafe_lambda_declared);
+  else
+    S.Diag(Loc, diag::note_unsafe_callee_declared) << Callee << 0;
+}
+
 void Sema::CheckSafeFunctionBody(FunctionDecl *FD, Stmt *Body) {
   UnsafeOperationFinder Finder(Context, /*StopAtFirst=*/false);
   // The definition of a defaulted function is the compiler's: its reference
@@ -986,6 +1155,7 @@ void Sema::CheckSafeFunctionBody(FunctionDecl *FD, Stmt *Body) {
               static_cast<unsigned>(UnsafeOpKind::Call))
           << Op.Callee;
       SuggestUnsafeBlock(Op);
+      noteUnsafeCallee(*this, Op.Callee);
       continue;
     }
     UnsafeOpKind Kind =
@@ -994,6 +1164,9 @@ void Sema::CheckSafeFunctionBody(FunctionDecl *FD, Stmt *Body) {
         << static_cast<unsigned>(Kind);
     SuggestUnsafeBlock(Op);
   }
+
+  if (!Defaulted)
+    diagnoseUnusedUnsafeRegions(*this, FD, Finder);
 }
 
 /// A fix-it adding the outlives-constraint \p Constraint to the lifetime

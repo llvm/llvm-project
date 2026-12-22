@@ -4234,6 +4234,16 @@ def err_safe_context_unsafe_call : Error<
   "which is not 'safe', is unsafe in a safe context">;
 def note_safe_context_unsafe_block : Note<
   "wrap the statement in an 'unsafe' block">;
+def note_unsafe_callee_declared : Note<
+  "%0 is declared here without 'safe'"
+  "%select{|; its definition performs only safe operations, so it can be "
+  "declared 'safe'}1">;
+def note_unsafe_lambda_declared : Note<
+  "the lambda is declared here without 'safe'">;
+def warn_unused_unsafe : Warning<
+  "unnecessary 'unsafe' %select{block|condition|mem-initializer}0: "
+  "it contains no unsafe operation">,
+  InGroup<UnusedUnsafe>;
 def err_borrow_invalid_pointee : Error<
   "%select{cannot form|'%1' declared as}0 a borrow of "
   "%select{reference|void|function}2 type %3">;
