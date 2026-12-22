@@ -4805,14 +4805,12 @@ SDValue DAGTypeLegalizer::SplitVecOp_VP_STRIDED_STORE(VPStridedStoreSDNode *N,
       MachineMemOperand::MOStore, LocationSize::beforeOrAfterPointer(),
       Alignment, MMOMetadata(N->getAAInfo(), N->getRanges()));
 
-  SDValue Hi = DAG.getStridedStoreVP(
-      N->getChain(), DL, HiData, Ptr, N->getOffset(), N->getStride(), HiMask,
-      HiEVL, HiMemVT, MMO, N->getAddressingMode(), N->isTruncatingStore(),
-      N->isCompressingStore());
-
-  // Build a factor node to remember that this store is independent of the
-  // other one.
-  return DAG.getNode(ISD::TokenFactor, DL, MVT::Other, Lo, Hi);
+  // Chain the high half after the low half to preserve lane order when
+  // elements overlap in memory.
+  return DAG.getStridedStoreVP(Lo, DL, HiData, Ptr, N->getOffset(),
+                               N->getStride(), HiMask, HiEVL, HiMemVT, MMO,
+                               N->getAddressingMode(), N->isTruncatingStore(),
+                               N->isCompressingStore());
 }
 
 SDValue DAGTypeLegalizer::SplitVecOp_MSTORE(MaskedStoreSDNode *N,

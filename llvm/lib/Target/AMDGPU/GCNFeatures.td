@@ -338,6 +338,10 @@ defm VmemPrefInsts : AMDGPUSubtargetFeature<"vmem-pref-insts",
   "Has flat_prefect_b8 and global_prefetch_b8 instructions"
 >;
 
+defm VMEMPrefetch512B : AMDGPUSubtargetFeature<"vmem-prefetch-512b",
+  "Has 512B GL2 prefetch size hint for vmem prefetch instructions"
+>;
+
 defm SmemPrefetchInsts : AMDGPUSubtargetFeature<"smem-prefetch-insts",
   "Has s_prefetch_inst, s_prefetch_inst_pc_rel, s_prefetch_data and s_prefetch_data_pc_rel instructions"
 >;
@@ -2867,7 +2871,8 @@ def FeatureISAVersion12_5_Generic : FeatureSet<
 
 def FeatureISAVersion12_60 : FeatureSet<
   !listconcat(FeatureISAVersion12_5_Generic_Common.Features,
-    [FeatureGFX1260Insts])>;
+    [FeatureGFX1260Insts,
+     FeatureVMEMPrefetch512B])>;
 
 def FeatureISAVersion13 : FeatureSet<
   [FeatureGFX13,
