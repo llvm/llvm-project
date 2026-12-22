@@ -139,7 +139,7 @@ public:
 
   SValBuilder& getSValBuilder() { return svalBuilder; }
 
-  virtual Loc getLValueVar(const VarDecl *VD, const StackFrame *SF) {
+  Loc getLValueVar(const VarDecl *VD, const StackFrame *SF) {
     return svalBuilder.makeLoc(MRMgr.getVarRegion(VD, SF));
   }
 
@@ -148,13 +148,13 @@ public:
     return loc::MemRegionVal(MRMgr.getCompoundLiteralRegion(CL, SF));
   }
 
-  virtual SVal getLValueIvar(const ObjCIvarDecl *decl, SVal base);
+  SVal getLValueIvar(const ObjCIvarDecl *decl, SVal base);
 
-  virtual SVal getLValueField(const FieldDecl *D, SVal Base) {
+  SVal getLValueField(const FieldDecl *D, SVal Base) {
     return getLValueFieldOrIvar(D, Base);
   }
 
-  virtual SVal getLValueElement(QualType elementType, NonLoc offset, SVal Base);
+  SVal getLValueElement(QualType elementType, NonLoc offset, SVal Base);
 
   /// ArrayToPointer - Used by ExprEngine::VistCast to handle implicit
   ///  conversions between arrays and pointers.
@@ -239,11 +239,13 @@ public:
   ///   invalidated. This should include any regions explicitly invalidated
   ///   even if they do not currently have bindings. Pass \c NULL if this
   ///   information will not be used.
-  virtual StoreRef invalidateRegions(
-      Store store, ArrayRef<SVal> Values, ConstCFGElementRef Elem,
-      unsigned Count, const StackFrame *SF, const CallEvent *Call,
-      InvalidatedSymbols &IS, RegionAndSymbolInvalidationTraits &ITraits,
-      InvalidatedRegions *TopLevelRegions, InvalidatedRegions *Invalidated) = 0;
+  virtual StoreRef invalidateRegions(Store store, ArrayRef<SVal> Values,
+                                     const StackFrame *SF,
+                                     const CallEvent *Call,
+                                     InvalidatedSymbols &IS,
+                                     RegionAndSymbolInvalidationTraits &ITraits,
+                                     InvalidatedRegions *TopLevelRegions,
+                                     InvalidatedRegions *Invalidated) = 0;
 
   /// enterStackFrame - Let the StoreManager to do something when execution
   /// engine is about to execute into a callee.

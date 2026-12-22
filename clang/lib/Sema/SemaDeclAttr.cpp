@@ -407,13 +407,13 @@ static void checkAttrArgsAreCapabilityObjs(Sema &S, Decl *D,
 
     QualType ArgTy = ArgExp->getType();
 
-    // A pointer to member expression of the form  &MyClass::mu is treated
-    // specially -- we need to look at the type of the member.
+    // A pointer to member expression of the form &MyClass::mu is treated
+    // specially -- we need to look at the type of the member. The analysis
+    // reads it as that member of any object.
     if (const auto *UOp = dyn_cast<UnaryOperator>(ArgExp))
       if (UOp->getOpcode() == UO_AddrOf)
-        if (const auto *DRE = dyn_cast<DeclRefExpr>(UOp->getSubExpr()))
-          if (DRE->getDecl()->isCXXInstanceMember())
-            ArgTy = DRE->getDecl()->getType();
+        if (const auto *MPT = ArgTy->getAs<MemberPointerType>())
+          ArgTy = MPT->getPointeeType();
 
     // First see if we can just cast to record type, or pointer to record type.
     const auto *RD = getRecordDecl(ArgTy);
@@ -528,11 +528,15 @@ bool Sema::checkInstantiatedThreadSafetyAttrs(const Decl *D, const Attr *A) {
   return checkThreadSafetyValueDeclIsFunPtr(*this, VD, *A);
 }
 
+template <typename AttrType> static bool isAttrWithoutArgsImpl(const Attr *A) {
+  const auto *TA = dyn_cast<AttrType>(A);
+  return TA && TA->args_size() == 0;
+}
+
+// Note: avoid folding over a lambda that names the pack; GCC 7 rejects it
+// ("parameter packs not expanded with '...'").
 template <typename... AttrTypes> static bool isAttrWithoutArgs(const Attr *A) {
-  return (... || [A] {
-    const auto *TA = dyn_cast<AttrTypes>(A);
-    return TA && TA->args_size() == 0;
-  }());
+  return (... || isAttrWithoutArgsImpl<AttrTypes>(A));
 }
 
 void Sema::CheckFieldCapabilityAttrs(const RecordDecl *Record) {
@@ -1660,11 +1664,16 @@ static void handleOwnershipAttr(Sema &S, Decl *D, const ParsedAttr &AL) {
   for (unsigned i = 1; i < AL.getNumArgs(); ++i) {
     Expr *Ex = AL.getArgAsExpr(i);
     ParamIdx Idx;
-    if (!S.checkFunctionOrMethodParameterIndex(D, AL, i, Ex, Idx))
+    if (!S.checkFunctionOrMethodParameterIndex(D, AL, i, Ex, Idx,
+                                               /*CanIndexImplicitThis=*/true))
       return;
 
-    // Is the function argument a pointer type?
-    QualType T = getFunctionOrMethodParamType(D, Idx.getASTIndex());
+    // Is the function argument a pointer type? The implicit 'this' parameter is
+    // always a pointer type, so it is accepted by ownership_takes/holds and
+    // rejected by ownership_returns (which requires an integer).
+    QualType T = Idx.isThis()
+                     ? cast<CXXMethodDecl>(D)->getThisType()
+                     : getFunctionOrMethodParamType(D, Idx.getASTIndex());
     int Err = -1;  // No error
     switch (K) {
       case OwnershipAttr::Takes:
@@ -7147,41 +7156,35 @@ static void handleNoPFPAttrField(Sema &S, Decl *D, const ParsedAttr &AL) {
   D->addAttr(NoFieldProtectionAttr::Create(S.Context, AL));
 }
 
+// Only reached for a GNU counted_by-family attribute that
+// -fexperimental-late-parse-attributes late-parses as a declaration attribute;
+// every other one is handled by HandleCountedByAttrOnType.
+// FIXME: Remove once late parsing switches over to the type-attribute path.
+// See https://github.com/llvm/llvm-project/issues/166411.
 static void handleCountedByAttrField(Sema &S, Decl *D, const ParsedAttr &AL) {
+  // Already applied, or diagnosed, as a type attribute.
+  if (AL.isUsedAsTypeAttr())
+    return;
+
   auto *CountExpr = AL.getArgAsExpr(0);
   if (!CountExpr)
     return;
 
-  bool CountInBytes;
-  bool OrNull;
-  switch (AL.getKind()) {
-  case ParsedAttr::AT_CountedBy:
-    CountInBytes = false;
-    OrNull = false;
-    break;
-  case ParsedAttr::AT_CountedByOrNull:
-    CountInBytes = false;
-    OrNull = true;
-    break;
-  case ParsedAttr::AT_SizedBy:
-    CountInBytes = true;
-    OrNull = false;
-    break;
-  case ParsedAttr::AT_SizedByOrNull:
-    CountInBytes = true;
-    OrNull = true;
-    break;
-  default:
-    llvm_unreachable("unexpected counted_by family attribute");
-  }
-
-  FieldDecl *FD = cast<FieldDecl>(D);
-  if (S.CheckCountedByAttrOnField(FD, CountExpr, CountInBytes, OrNull))
+  auto *FD = cast<FieldDecl>(D);
+  Sema::BoundsAttrFlags Flags = Sema::BoundsAttrFlags::get(AL.getKind());
+  if (!S.ValidateBoundsAttrTypeShape(FD->getType(), AL.getLoc(), AL.getRange(),
+                                     Flags, /*AttrSpelling=*/{},
+                                     /*AllowRedecl=*/false, /*AttrArg=*/nullptr,
+                                     /*UpdateFlags=*/false))
+    return;
+  if (S.CheckCountedByAttrOnField(FD, CountExpr, Flags.CountInBytes,
+                                  Flags.OrNull))
     return;
 
   QualType CAT = S.BuildCountAttributedArrayOrPointerType(
-      FD->getType(), CountExpr, CountInBytes, OrNull);
-  FD->setType(CAT);
+      FD->getType(), CountExpr, Flags.CountInBytes, Flags.OrNull);
+  if (!CAT.isNull())
+    FD->setType(CAT);
 }
 
 static void handleFunctionReturnThunksAttr(Sema &S, Decl *D,
@@ -8914,7 +8917,7 @@ void Sema::DeclApplyPragmaWeak(Scope *S, NamedDecl *ND, const WeakInfo &W) {
     NewD->addAttr(
         AliasAttr::CreateImplicit(Context, NDId->getName(), W.getLocation()));
     NewD->addAttr(WeakAttr::CreateImplicit(Context, W.getLocation()));
-    WeakTopLevelDecl.push_back(NewD);
+    addSynthesizedTopLevelDecl(NewD);
     // FIXME: "hideous" code from Sema::LazilyCreateBuiltin
     // to insert Decl at TU scope, sorry.
     DeclContext *SavedContext = CurContext;

@@ -14,6 +14,7 @@ include "mlir/IR/DialectBase.td"
 def LLVM_Dialect : Dialect {
   let name = "llvm";
   let cppNamespace = "::mlir::LLVM";
+  let useDefaultOperationRegistration = 1;
 
   let hasConstantMaterializer = 1;
   let hasAttributes = 1;
@@ -50,6 +51,7 @@ def LLVM_Dialect : Dialect {
     static StringRef getAllocatedPointerAttrName() { return "llvm.allocptr"; }
     static StringRef getByValAttrName() { return "llvm.byval"; }
     static StringRef getByRefAttrName() { return "llvm.byref"; }
+    static StringRef getCapturesAttrName() { return "llvm.captures"; }
     static StringRef getNoUndefAttrName() { return "llvm.noundef"; }
     static StringRef getDereferenceableAttrName() { return "llvm.dereferenceable"; }
     static StringRef getDereferenceableOrNullAttrName() { return "llvm.dereferenceable_or_null"; }
@@ -58,7 +60,8 @@ def LLVM_Dialect : Dialect {
     static StringRef getInRegAttrName() { return "llvm.inreg"; }
     static StringRef getNestAttrName() { return "llvm.nest"; }
     static StringRef getNoAliasAttrName() { return "llvm.noalias"; }
-    static StringRef getNoCaptureAttrName() { return "llvm.nocapture"; }
+    [[deprecated("use getCapturesAttrName() with CapturesAttr instead")]]
+    static StringRef getNoCaptureAttrName() { return LLVM::detail::kNoCaptureAttrName; }
     static StringRef getNoExtAttrName() { return "llvm.noext"; }
     static StringRef getNoFreeAttrName() { return "llvm.nofree"; }
     static StringRef getNoFreeObjAttrName() { return "llvm.nofreeobj"; }

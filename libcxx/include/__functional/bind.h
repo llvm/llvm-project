@@ -103,11 +103,11 @@ __mu(_Ti&, _Uj& __uj) {
   return std::forward<typename tuple_element<__indx, _Uj>::type>(std::get<__indx>(__uj));
 }
 
-template <class _Ti,
-          class _Uj,
-          __enable_if_t<!is_bind_expression<_Ti>::value && is_placeholder<_Ti>::value == 0 &&
-                            !__is_reference_wrapper<_Ti>::value,
-                        int> = 0>
+template <
+    class _Ti,
+    class _Uj,
+    __enable_if_t<!is_bind_expression<_Ti>::value && is_placeholder<_Ti>::value == 0 && !__is_reference_wrapper_v<_Ti>,
+                  int> = 0>
 inline _LIBCPP_CONSTEXPR_SINCE_CXX20 _Ti& __mu(_Ti& __ti, _Uj&) {
   return __ti;
 }
@@ -149,7 +149,7 @@ template <class _Ti, class _TupleUj>
 struct __mu_return
     : public __mu_return_impl<
           _Ti,
-          __is_reference_wrapper<_Ti>::value,
+          __is_reference_wrapper_v<_Ti>,
           is_bind_expression<_Ti>::value,
           0 < is_placeholder<_Ti>::value && is_placeholder<_Ti>::value <= tuple_size<_TupleUj>::value,
           _TupleUj> {};
@@ -243,18 +243,20 @@ public:
   _LIBCPP_CONSTEXPR_SINCE_CXX20 explicit __bind_r(_Gp&& __f, _BA&&... __bound_args)
       : base(std::forward<_Gp>(__f), std::forward<_BA>(__bound_args)...) {}
 
-  template <
-      class... _Args,
-      __enable_if_t<is_convertible<typename __bind_return<_Fd, _Td, tuple<_Args&&...> >::type, result_type>::value ||
-                        is_void<_Rp>::value,
-                    int> = 0>
+  template < class... _Args,
+             __enable_if_t<
+                 __is_core_convertible_rejecting_temporary<typename __bind_return<_Fd, _Td, tuple<_Args&&...> >::type,
+                                                           result_type>::value ||
+                     is_void<_Rp>::value,
+                 int> = 0>
   _LIBCPP_CONSTEXPR_SINCE_CXX20 result_type operator()(_Args&&... __args) {
     return std::__invoke_r<_Rp>(static_cast<base&>(*this), std::forward<_Args>(__args)...);
   }
 
   template <class... _Args,
-            __enable_if_t<is_convertible<typename __bind_return<const _Fd, const _Td, tuple<_Args&&...> >::type,
-                                         result_type>::value ||
+            __enable_if_t<__is_core_convertible_rejecting_temporary<
+                              typename __bind_return<const _Fd, const _Td, tuple<_Args&&...> >::type,
+                              result_type>::value ||
                               is_void<_Rp>::value,
                           int> = 0>
   _LIBCPP_CONSTEXPR_SINCE_CXX20 result_type operator()(_Args&&... __args) const {

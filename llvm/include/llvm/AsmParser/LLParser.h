@@ -45,6 +45,7 @@ namespace llvm {
   class Comdat;
   class MDString;
   class MDNode;
+  class MDFunctionLocalContext;
   struct SlotMapping;
 
   /// ValID - Represents a reference of a definition of some sort with no type.
@@ -187,6 +188,13 @@ namespace llvm {
         PendingDbgRecords;
     SmallVector<std::tuple<LocTy, Instruction *, TrackingMDNodeRef>>
         PendingDbgInsts;
+
+    DenseMap<MDFunctionLocalContext *,
+             SmallVector<std::pair<uint32_t, TrackingMDNodeRef>>>
+        FLForwardRefScopes;
+    DenseMap<MDFunctionLocalContext *,
+             SmallVector<std::pair<uint32_t, TrackingMDNodeRef>>>
+        FLForwardRefFLMDs;
 
     bool SeenNewDbgInfoFormat = false;
     bool SeenOldDbgInfoFormat = false;
@@ -424,9 +432,11 @@ namespace llvm {
     bool parseBlockCount();
     bool parseCfiFunctions();
     bool parseGVEntry(unsigned ID);
-    bool parseFunctionSummary(std::string Name, GlobalValue::GUID, unsigned ID);
-    bool parseVariableSummary(std::string Name, GlobalValue::GUID, unsigned ID);
-    bool parseAliasSummary(std::string Name, GlobalValue::GUID, unsigned ID);
+    bool parseFunctionSummary(std::string Name, GlobalValue::GUID &,
+                              unsigned ID);
+    bool parseVariableSummary(std::string Name, GlobalValue::GUID &,
+                              unsigned ID);
+    bool parseAliasSummary(std::string Name, GlobalValue::GUID &, unsigned ID);
     bool parseGVFlags(GlobalValueSummary::GVFlags &GVFlags);
     bool parseGVarFlags(GlobalVarSummary::GVarFlags &GVarFlags);
     bool parseOptionalFFlags(FunctionSummary::FFlags &FFlags);
@@ -467,7 +477,7 @@ namespace llvm {
         std::map<std::vector<uint64_t>, WholeProgramDevirtResolution::ByArg>
             &ResByArg);
     bool parseArgs(std::vector<uint64_t> &Args);
-    bool addGlobalValueToIndex(std::string Name, GlobalValue::GUID,
+    bool addGlobalValueToIndex(std::string Name, GlobalValue::GUID &,
                                GlobalValue::LinkageTypes Linkage, unsigned ID,
                                std::unique_ptr<GlobalValueSummary> Summary,
                                LocTy Loc);
@@ -624,6 +634,15 @@ namespace llvm {
     bool parseGlobalObjectMetadataAttachment(GlobalObject &GO);
     bool parseOptionalFunctionMetadata(Function &F);
 
+    bool parseFLMDEntry(LocTy Loc, FLScope &Result, uint32_t Index,
+                        MDFunctionLocalContext *Context);
+    bool parseFLMDEntry(LocTy Loc, FLSrcLoc &Result, uint32_t Index,
+                        MDFunctionLocalContext *Context);
+    bool parseFLMDEntry(LocTy Loc, FLInlinedCall &Result, uint32_t Index,
+                        MDFunctionLocalContext *Context);
+    template <class FLMDTy>
+    bool parseFLMDStorage(LocTy Loc, SmallVectorImpl<FLMDTy> &Result,
+                          MDFunctionLocalContext *Context);
     template <class FieldTy>
     bool parseMDField(LocTy Loc, StringRef Name, FieldTy &Result);
     template <class FieldTy> bool parseMDField(StringRef Name, FieldTy &Result);
@@ -704,7 +723,8 @@ namespace llvm {
     int parseCmpXchg(Instruction *&Inst, PerFunctionState &PFS);
     int parseAtomicRMW(Instruction *&Inst, PerFunctionState &PFS);
     int parseFence(Instruction *&Inst, PerFunctionState &PFS);
-    int parseGetElementPtr(Instruction *&Inst, PerFunctionState &PFS);
+    int parseGetElementPtr(Instruction *&Inst, BasicBlock *BB,
+                           PerFunctionState &PFS);
     int parseExtractValue(Instruction *&Inst, PerFunctionState &PFS);
     int parseInsertValue(Instruction *&Inst, PerFunctionState &PFS);
     bool parseFreeze(Instruction *&I, PerFunctionState &PFS);

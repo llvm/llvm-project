@@ -73,6 +73,7 @@
 #include "llvm/Support/ErrorHandling.h"
 #include "llvm/Support/GraphWriter.h"
 #include "llvm/Support/IOSandbox.h"
+#include "llvm/Support/SaveAndRestore.h"
 #include "llvm/Support/TimeProfiler.h"
 #include "llvm/Support/raw_ostream.h"
 #include <cassert>
@@ -184,8 +185,8 @@ public:
 };
 } // namespace
 
-typedef llvm::ImmutableMap<ConstructedObjectKey, SVal>
-    ObjectsUnderConstructionMap;
+using ObjectsUnderConstructionMap =
+    llvm::ImmutableMap<ConstructedObjectKey, SVal>;
 REGISTER_TRAIT_WITH_PROGRAMSTATE(ObjectsUnderConstruction,
                                  ObjectsUnderConstructionMap)
 
@@ -195,22 +196,22 @@ REGISTER_TRAIT_WITH_PROGRAMSTATE(ObjectsUnderConstruction,
 // memory region, which is important for multi-dimensional arrays. E.g:: int
 // arr[2][2]; assume arr[1][1] will be the next element under construction, so
 // the index is 3.
-typedef llvm::ImmutableMap<
-    std::pair<const CXXConstructExpr *, const StackFrame *>, unsigned>
-    IndexOfElementToConstructMap;
+using IndexOfElementToConstructMap =
+    llvm::ImmutableMap<std::pair<const CXXConstructExpr *, const StackFrame *>,
+                       unsigned>;
 REGISTER_TRAIT_WITH_PROGRAMSTATE(IndexOfElementToConstruct,
                                  IndexOfElementToConstructMap)
 
 // This trait is responsible for holding our pending ArrayInitLoopExprs.
 // It pairs the StackFrame and the initializer CXXConstructExpr with
 // the size of the array that's being copy initialized.
-typedef llvm::ImmutableMap<
-    std::pair<const CXXConstructExpr *, const StackFrame *>, unsigned>
-    PendingInitLoopMap;
+using PendingInitLoopMap =
+    llvm::ImmutableMap<std::pair<const CXXConstructExpr *, const StackFrame *>,
+                       unsigned>;
 REGISTER_TRAIT_WITH_PROGRAMSTATE(PendingInitLoop, PendingInitLoopMap)
 
-typedef llvm::ImmutableMap<const StackFrame *, unsigned>
-    PendingArrayDestructionMap;
+using PendingArrayDestructionMap =
+    llvm::ImmutableMap<const StackFrame *, unsigned>;
 REGISTER_TRAIT_WITH_PROGRAMSTATE(PendingArrayDestruction,
                                  PendingArrayDestructionMap)
 
@@ -421,9 +422,8 @@ ProgramStateRef ExprEngine::createTemporaryRegionIfNeeded(
       break;
     case SubobjectAdjustment::MemberPointerAdjustment:
       // FIXME: Unimplemented.
-      State = State->invalidateRegions(Reg, getCFGElementRef(),
-                                       getNumVisitedCurrent(), SF, true,
-                                       nullptr, nullptr, nullptr);
+      State =
+          State->invalidateRegions(Reg, SF, true, nullptr, nullptr, nullptr);
       return State;
     }
   }
@@ -438,8 +438,7 @@ ProgramStateRef ExprEngine::createTemporaryRegionIfNeeded(
   // values inside Reg would be correct.
   SVal InitVal = State->getSVal(Init, SF);
   if (InitVal.isUnknown()) {
-    InitVal = getSValBuilder().conjureSymbolVal(
-        getCFGElementRef(), SF, Init->getType(), getNumVisitedCurrent());
+    InitVal = getSValBuilder().conjureSymbolVal(Init->getType());
     State = State->bindLoc(BaseReg.castAs<Loc>(), InitVal, SF, false);
 
     // Then we'd need to take the value that certainly exists and bind it
@@ -447,9 +446,8 @@ ProgramStateRef ExprEngine::createTemporaryRegionIfNeeded(
     if (InitValWithAdjustments.isUnknown()) {
       // Try to recover some path sensitivity in case we couldn't
       // compute the value.
-      InitValWithAdjustments = getSValBuilder().conjureSymbolVal(
-          getCFGElementRef(), SF, InitWithAdjustments->getType(),
-          getNumVisitedCurrent());
+      InitValWithAdjustments =
+          getSValBuilder().conjureSymbolVal(InitWithAdjustments->getType());
     }
     State =
         State->bindLoc(Reg.castAs<Loc>(), InitValWithAdjustments, SF, false);
@@ -951,7 +949,7 @@ void ExprEngine::processEndWorklist() {
 
 void ExprEngine::processCFGElement(const CFGElement E, ExplodedNode *Pred,
                                    unsigned StmtIdx) {
-  currStmtIdx = StmtIdx;
+  SaveAndRestore CurrStmtIDSave{CurrStmtIdx, std::optional(StmtIdx)};
 
   switch (E.getKind()) {
     case CFGElement::Statement:
@@ -1091,7 +1089,7 @@ void ExprEngine::removeDead(ExplodedNode *Pred, ExplodedNodeSet &Out,
         StateMgr.getPersistentStateWithGDM(CleanedState, CheckerState);
     const ProgramPoint &L = ProgramPoint::getProgramPoint(
         DiagnosticStmt, K, I->getStackFrame(), cleanupNodeTag());
-    Out.insert(Engine.makeNode(L, CleanedCheckerSt.get(), I));
+    Out.insert(Engine.makeNode(L, CleanedCheckerSt, I));
   }
 }
 
@@ -1196,10 +1194,6 @@ static bool shouldJustCallCheckers(const Stmt *S, VisitKind K) {
   case Stmt::DeclRefExprClass:
     return false;
 
-  // Checkers are called manually with custom logic in this case
-  case Stmt::DeclStmtClass:
-    return false;
-
   // FIXME: These do not call checkers
   // (ConstructInitList)
   case Stmt::InitListExprClass:
@@ -1229,10 +1223,6 @@ static bool shouldJustCallCheckers(const Stmt *S, VisitKind K) {
 
   // FIXME: Does not call checkers
   case Stmt::StmtExprClass:
-    return false;
-
-  // Checkers are called manually with custom logic in this case
-  case Stmt::UnaryOperatorClass:
     return false;
 
   // FIXME: Does not call checkers
@@ -1305,7 +1295,7 @@ void ExprEngine::ProcessStmt(const Stmt *currStmt, ExplodedNode *Pred) {
     PostVisited.insert(Visited);
 
   // Enqueue the new nodes onto the work list.
-  Engine.enqueueStmtNodes(PostVisited, getCurrBlock(), currStmtIdx);
+  enqueueStmtNodes(PostVisited);
 }
 
 void ExprEngine::ProcessLoopExit(const Stmt* S, ExplodedNode *Pred) {
@@ -1317,8 +1307,8 @@ void ExprEngine::ProcessLoopExit(const Stmt* S, ExplodedNode *Pred) {
     NewState = processLoopEnd(S, NewState);
 
   LoopExit PP(S, Pred->getStackFrame());
-  if (ExplodedNode *N = Engine.makeNode(PP, NewState.get(), Pred))
-    Engine.enqueueStmtNode(N, getCurrBlock(), currStmtIdx);
+  if (ExplodedNode *N = Engine.makeNode(PP, NewState, Pred))
+    enqueueStmtNodes(N);
 }
 
 void ExprEngine::ProcessLifetimeEnd(const Stmt *S, const VarDecl *D,
@@ -1326,11 +1316,11 @@ void ExprEngine::ProcessLifetimeEnd(const Stmt *S, const VarDecl *D,
   PrettyStackTraceStmt CrashInfo(getContext().getSourceManager(), S,
                                  "Error evaluating end of a lifetime");
   LifetimeEnd PP(S, D, Pred->getStackFrame());
-  ExplodedNode *Src = Engine.makeNode(PP, Pred->getState().get(), Pred);
+  ExplodedNode *Src = Engine.makeNode(PP, Pred->getState(), Pred);
 
   ExplodedNodeSet Dst;
   getCheckerManager().runCheckersForLifetimeEnd(Dst, Src, D, *this);
-  Engine.enqueueStmtNodes(Dst, getCurrBlock(), currStmtIdx);
+  enqueueStmtNodes(Dst);
 }
 
 void ExprEngine::ProcessInitializer(const CFGInitializer CFGInit,
@@ -1361,7 +1351,7 @@ void ExprEngine::ProcessInitializer(const CFGInitializer CFGInit,
       // But we still need to stop tracking the object under construction.
       State = finishObjectConstruction(State, BMI, SF);
       PostStore PS(Init, SF, /*Loc*/ nullptr, /*tag*/ nullptr);
-      Tmp.insert(Engine.makeNode(PS, State.get(), Pred));
+      Tmp.insert(Engine.makeNode(PS, State, Pred));
     } else {
       const ValueDecl *Field;
       if (BMI->isIndirectMemberInitializer()) {
@@ -1385,8 +1375,7 @@ void ExprEngine::ProcessInitializer(const CFGInitializer CFGInit,
         // If we fail to get the value for some reason, use a symbolic value.
         if (InitVal.isUnknownOrUndef()) {
           SValBuilder &SVB = getSValBuilder();
-          InitVal = SVB.conjureSymbolVal(
-              getCFGElementRef(), SF, Field->getType(), getNumVisitedCurrent());
+          InitVal = SVB.conjureSymbolVal(Field->getType());
         }
       } else {
         InitVal = State->getSVal(BMI->getInit(), SF);
@@ -1415,9 +1404,9 @@ void ExprEngine::ProcessInitializer(const CFGInitializer CFGInit,
 
   ExplodedNodeSet Dst;
   for (ExplodedNode *Pred : Tmp)
-    Dst.insert(Engine.makeNode(PP, Pred->getState().get(), Pred));
+    Dst.insert(Engine.makeNode(PP, Pred->getState(), Pred));
   // Enqueue the new nodes onto the work list.
-  Engine.enqueueStmtNodes(Dst, getCurrBlock(), currStmtIdx);
+  enqueueStmtNodes(Dst);
 }
 
 std::pair<ProgramStateRef, uint64_t>
@@ -1481,7 +1470,7 @@ void ExprEngine::ProcessImplicitDtor(const CFGImplicitDtor D,
   }
 
   // Enqueue the new nodes onto the work list.
-  Engine.enqueueStmtNodes(Dst, getCurrBlock(), currStmtIdx);
+  enqueueStmtNodes(Dst);
 }
 
 void ExprEngine::ProcessNewAllocator(const CXXNewExpr *NE,
@@ -1498,9 +1487,9 @@ void ExprEngine::ProcessNewAllocator(const CXXNewExpr *NE,
     const StackFrame *SF = Pred->getStackFrame();
     PostImplicitCall PP(NE->getOperatorNew(), NE->getBeginLoc(), SF,
                         getCFGElementRef());
-    Dst.insert(Engine.makeNode(PP, Pred->getState().get(), Pred));
+    Dst.insert(Engine.makeNode(PP, Pred->getState(), Pred));
   }
-  Engine.enqueueStmtNodes(Dst, getCurrBlock(), currStmtIdx);
+  enqueueStmtNodes(Dst);
 }
 
 void ExprEngine::ProcessAutomaticObjDtor(const CFGAutomaticObjDtor Dtor,
@@ -1547,7 +1536,7 @@ void ExprEngine::ProcessAutomaticObjDtor(const CFGAutomaticObjDtor Dtor,
                           "which shouldn't be in the CFG.");
         PostImplicitCall PP(DtorDecl, varDecl->getLocation(), SF,
                             getCFGElementRef(), &PT);
-        Engine.makeNode(PP, Pred->getState().get(), Pred, /*MarkAsSink=*/true);
+        Engine.makeNode(PP, Pred->getState(), Pred, /*MarkAsSink=*/true);
         return;
       }
     }
@@ -1562,7 +1551,7 @@ void ExprEngine::ProcessAutomaticObjDtor(const CFGAutomaticObjDtor Dtor,
                                   "Prepare for object destruction");
   PreImplicitCall PP(DtorDecl, varDecl->getLocation(), SF, getCFGElementRef(),
                      &PT);
-  Pred = Engine.makeNode(PP, state.get(), Pred);
+  Pred = Engine.makeNode(PP, state, Pred);
 
   if (!Pred)
     return;
@@ -1589,7 +1578,7 @@ void ExprEngine::ProcessDeleteDtor(const CFGDeleteDtor Dtor,
     const CXXDestructorDecl *Dtor = RD->getDestructor();
 
     PostImplicitCall PP(Dtor, DE->getBeginLoc(), SF, getCFGElementRef());
-    Dst.insert(Engine.makeNode(PP, Pred->getState().get(), Pred));
+    Dst.insert(Engine.makeNode(PP, Pred->getState(), Pred));
     return;
   }
 
@@ -1622,7 +1611,7 @@ void ExprEngine::ProcessDeleteDtor(const CFGDeleteDtor Dtor,
             "ExprEngine", "Skipping 0 length array delete destruction");
         PostImplicitCall PP(getDtorDecl(DTy), DE->getBeginLoc(), SF,
                             getCFGElementRef(), &PT);
-        Dst.insert(Engine.makeNode(PP, Pred->getState().get(), Pred));
+        Dst.insert(Engine.makeNode(PP, Pred->getState(), Pred));
         return;
       }
 
@@ -1635,7 +1624,7 @@ void ExprEngine::ProcessDeleteDtor(const CFGDeleteDtor Dtor,
                                   "Prepare for object destruction");
   PreImplicitCall PP(getDtorDecl(DTy), DE->getBeginLoc(), SF,
                      getCFGElementRef(), &PT);
-  Pred = Engine.makeNode(PP, State.get(), Pred);
+  Pred = Engine.makeNode(PP, State, Pred);
 
   if (!Pred)
     return;
@@ -1693,7 +1682,7 @@ void ExprEngine::ProcessMemberDtor(const CFGMemberDtor D,
                           "shouldn't be in the CFG.");
         PostImplicitCall PP(DtorDecl, Member->getLocation(), SF,
                             getCFGElementRef(), &PT);
-        Engine.makeNode(PP, Pred->getState().get(), Pred, /*MarkAsSink=*/true);
+        Engine.makeNode(PP, Pred->getState(), Pred, /*MarkAsSink=*/true);
         return;
       }
     }
@@ -1707,7 +1696,7 @@ void ExprEngine::ProcessMemberDtor(const CFGMemberDtor D,
                                   "Prepare for object destruction");
   PreImplicitCall PP(DtorDecl, Member->getLocation(), SF, getCFGElementRef(),
                      &PT);
-  Pred = Engine.makeNode(PP, State.get(), Pred);
+  Pred = Engine.makeNode(PP, State, Pred);
 
   if (!Pred)
     return;
@@ -1738,11 +1727,11 @@ void ExprEngine::ProcessTemporaryDtor(const CFGTemporaryDtor D,
     State = cleanupElidedDestructor(State, BTE, SF);
     PostImplicitCall PP(D.getDestructorDecl(getContext()), BTE->getBeginLoc(),
                         SF, getCFGElementRef());
-    Dst.insert(Engine.makeNode(PP, State.get(), Pred));
+    Dst.insert(Engine.makeNode(PP, State, Pred));
     return;
   }
 
-  ExplodedNode *CleanPred = Engine.makePostStmtNode(BTE, State.get(), Pred);
+  ExplodedNode *CleanPred = Engine.makePostStmtNode(BTE, State, Pred);
   if (!CleanPred) {
     // FIXME: We can get a null node here due to temporaries being
     // bound to default parameters.
@@ -1797,7 +1786,7 @@ void ExprEngine::processCleanupTemporaryBranch(const CXXBindTemporaryExpr *BTE,
   std::optional<SVal> Obj = getObjectUnderConstruction(State, BTE, SF);
   if (const CFGBlock *DstBlock = Obj ? DstT : DstF) {
     BlockEdge BE(getCurrBlock(), DstBlock, SF);
-    Dst.insert(Engine.makeNode(BE, State.get(), Pred));
+    Dst.insert(Engine.makeNode(BE, State, Pred));
   }
 }
 
@@ -1822,7 +1811,7 @@ void ExprEngine::VisitCXXBindTemporaryExpr(const CXXBindTemporaryExpr *BTE,
     // temporary destructor nodes.
     State = addObjectUnderConstruction(State, BTE, SF, UnknownVal());
   }
-  Dst.insert(Engine.makePostStmtNode(BTE, State.get(), Pred));
+  Dst.insert(Engine.makePostStmtNode(BTE, State, Pred));
 }
 
 ProgramStateRef ExprEngine::escapeValues(ProgramStateRef State,
@@ -1914,6 +1903,7 @@ void ExprEngine::Visit(const Stmt *S, ExplodedNode *Pred,
     case Stmt::OMPTaskyieldDirectiveClass:
     case Stmt::OMPBarrierDirectiveClass:
     case Stmt::OMPTaskwaitDirectiveClass:
+    case Stmt::OMPTaskgraphDirectiveClass:
     case Stmt::OMPErrorDirectiveClass:
     case Stmt::OMPTaskgroupDirectiveClass:
     case Stmt::OMPFlushDirectiveClass:
@@ -1995,7 +1985,7 @@ void ExprEngine::Visit(const Stmt *S, ExplodedNode *Pred,
     case Stmt::OMPMetaDirectiveClass:
     case Stmt::HLSLOutArgExprClass: {
       const ExplodedNode *Node = Engine.makePostStmtNode(
-          S, Pred->getState().get(), Pred, /*MarkAsSink=*/true);
+          S, Pred->getState(), Pred, /*MarkAsSink=*/true);
       Engine.addAbortedBlock(Node, getCurrBlock());
       break;
     }
@@ -2151,7 +2141,7 @@ void ExprEngine::Visit(const Stmt *S, ExplodedNode *Pred,
       if (IsTemporary)
         State = createTemporaryRegionIfNeeded(State, SF, cast<Expr>(S),
                                               cast<Expr>(S));
-      Dst.insert(Engine.makePostStmtNode(S, State.get(), Pred));
+      Dst.insert(Engine.makePostStmtNode(S, State, Pred));
 
       break;
     }
@@ -2165,9 +2155,7 @@ void ExprEngine::Visit(const Stmt *S, ExplodedNode *Pred,
       QualType resultType = Ex->getType();
 
       const StackFrame *SF = Pred->getStackFrame();
-      SVal result = svalBuilder.conjureSymbolVal(
-          /*symbolTag=*/nullptr, getCFGElementRef(), SF, resultType,
-          getNumVisitedCurrent());
+      SVal result = svalBuilder.conjureSymbolVal(resultType);
       ProgramStateRef State = Pred->getState()->BindExpr(Ex, SF, result);
 
       // Escape pointers passed into the list, unless it's an ObjC boxed
@@ -2181,7 +2169,7 @@ void ExprEngine::Visit(const Stmt *S, ExplodedNode *Pred,
           State = escapeValues(State, Val, PSK_EscapeOther);
         }
 
-      Dst.insert(Engine.makePostStmtNode(S, State.get(), Pred));
+      Dst.insert(Engine.makePostStmtNode(S, State, Pred));
       break;
     }
 
@@ -2217,14 +2205,7 @@ void ExprEngine::Visit(const Stmt *S, ExplodedNode *Pred,
         break;
       }
 
-      if (AMgr.options.ShouldEagerlyAssume &&
-          (B->isRelationalOp() || B->isEqualityOp())) {
-        ExplodedNodeSet Tmp;
-        VisitBinaryOperator(cast<BinaryOperator>(S), Pred, Tmp);
-        evalEagerlyAssumeBifurcation(Dst, Tmp, cast<Expr>(S));
-      }
-      else
-        VisitBinaryOperator(cast<BinaryOperator>(S), Pred, Dst);
+      VisitBinaryOperator(cast<BinaryOperator>(S), Pred, Dst);
 
       break;
     }
@@ -2347,8 +2328,7 @@ void ExprEngine::Visit(const Stmt *S, ExplodedNode *Pred,
     case Stmt::CXXThrowExprClass:
       // FIXME: This is not complete.  We basically treat @throw as
       // an abort.
-      Engine.makePostStmtNode(S, Pred->getState().get(), Pred,
-                              /*MarkAsSink=*/true);
+      Engine.makePostStmtNode(S, Pred->getState(), Pred, /*MarkAsSink=*/true);
       break;
 
     case Stmt::ReturnStmtClass:
@@ -2369,14 +2349,7 @@ void ExprEngine::Visit(const Stmt *S, ExplodedNode *Pred,
       break;
 
     case Stmt::UnaryOperatorClass: {
-      const auto *U = cast<UnaryOperator>(S);
-      if (AMgr.options.ShouldEagerlyAssume && (U->getOpcode() == UO_LNot)) {
-        ExplodedNodeSet Tmp;
-        VisitUnaryOperator(U, Pred, Tmp);
-        evalEagerlyAssumeBifurcation(Dst, Tmp, U);
-      }
-      else
-        VisitUnaryOperator(U, Pred, Dst);
+      VisitUnaryOperator(cast<UnaryOperator>(S), Pred, Dst);
       break;
     }
 
@@ -2477,10 +2450,11 @@ ExplodedNode *ExprEngine::processCFGBlockEntrance(const BlockEntrance &BE,
   // then consider completely unrolling it.
   if (AMgr.options.ShouldUnrollLoops) {
     if (Term)
-      State = updateLoopStack(Term, AMgr.getASTContext(), Pred, MaxBlockVisit);
+      State = updateLoopStack(Term, AMgr.getASTContext(), Pred, MaxBlockVisit,
+                              LoopCache);
     // Is we are inside an unrolled loop then no need the check the counters.
     if (isUnrolledState(State))
-      return Engine.makeNode(BE, State.get(), Pred);
+      return Engine.makeNode(BE, State, Pred);
   }
 
   // If this block is terminated by a loop and it has already been visited the
@@ -2488,27 +2462,21 @@ ExplodedNode *ExprEngine::processCFGBlockEntrance(const BlockEntrance &BE,
   unsigned int BlockCount = getNumVisitedCurrent();
   if (BlockCount == MaxBlockVisit - 1 && AMgr.options.ShouldWidenLoops) {
     if (!isa_and_nonnull<ForStmt, WhileStmt, DoStmt, CXXForRangeStmt>(Term))
-      return Engine.makeNode(BE, State.get(), Pred);
+      return Engine.makeNode(BE, State, Pred);
 
-    // FIXME:
-    // We cannot use the CFG element from the via `ExprEngine::getCFGElementRef`
-    // since we are currently at the block entrance and the current reference
-    // would be stale.  Ideally, we should pass on the terminator of the CFG
-    // block, but the terminator cannot be referred as a CFG element.
-    // Here we just pass the the first CFG element in the block.
-    ProgramStateRef WidenedState = getWidenedLoopState(
-        State, SF, BlockCount, *getCurrBlock()->ref_begin());
-    return Engine.makeNode(BE, WidenedState.get(), Pred);
+    ProgramStateRef WidenedState =
+        getWidenedLoopState(State, SF, BlockCount, getCFGElementRef());
+    return Engine.makeNode(BE, WidenedState, Pred);
   }
 
   // If we did not reach MaxBlockVisitOnPath, continue the analysis normally.
   if (BlockCount < MaxBlockVisit)
-    return Engine.makeNode(BE, State.get(), Pred);
+    return Engine.makeNode(BE, State, Pred);
 
   // ... otherwise, discard this execution path.
   static SimpleProgramPointTag Tag(TagProviderName, "Block count exceeded");
   const ExplodedNode *Sink =
-      Engine.makeNode(BE.withTag(&Tag), State.get(), Pred, /*MarkAsSink=*/true);
+      Engine.makeNode(BE.withTag(&Tag), State, Pred, /*MarkAsSink=*/true);
 
   if (!SF->inTopFrame()) {
     // FIXME: This will unconditionally prevent inlining this function (even
@@ -2759,7 +2727,7 @@ void ExprEngine::processBranch(
       return;
     }
     BlockEdge BE(getCurrBlock(), DstT, SF);
-    Dst.insert(Engine.makeNode(BE, Pred->getState().get(), Pred));
+    Dst.insert(Engine.makeNode(BE, Pred->getState(), Pred));
     return;
   }
 
@@ -2824,7 +2792,7 @@ void ExprEngine::processBranch(
       if (!SkipTrueBranch || AMgr.options.ShouldWidenLoops) {
         if (DstT) {
           BlockEdge BE(getCurrBlock(), DstT, SF);
-          Dst.insert(Engine.makeNode(BE, StTrue.get(), PredN));
+          Dst.insert(Engine.makeNode(BE, StTrue, PredN));
         }
       } else if (!AMgr.options.InlineFunctionsWithAmbiguousLoops) {
         // FIXME: There is an ancient and arbitrary heuristic in
@@ -2866,7 +2834,7 @@ void ExprEngine::processBranch(
                              AMgr.options.ShouldAssumeAtLeastOneIteration;
       if (!SkipFalseBranch && DstF) {
         BlockEdge BE(getCurrBlock(), DstF, SF);
-        Dst.insert(Engine.makeNode(BE, StFalse.get(), PredN));
+        Dst.insert(Engine.makeNode(BE, StFalse, PredN));
       }
     }
   }
@@ -2890,7 +2858,7 @@ void ExprEngine::processStaticInitializer(const DeclStmt *DS,
 
   if (const CFGBlock *DstBlock = InitHasRun ? DstT : DstF) {
     BlockEdge BE(getCurrBlock(), DstBlock, Pred->getStackFrame());
-    Dst.insert(Engine.makeNode(BE, State.get(), Pred));
+    Dst.insert(Engine.makeNode(BE, State, Pred));
   }
 }
 
@@ -2922,7 +2890,7 @@ void ExprEngine::processIndirectGoto(ExplodedNodeSet &Dst, const Expr *Tgt,
       // FIXME: If 'V' was a symbolic value, then record that on this execution
       // path it is equal to the address of the label leading to 'Succ'.
       BlockEdge BE(getCurrBlock(), Succ, Pred->getStackFrame());
-      Dst.insert(Engine.makeNode(BE, State.get(), Pred));
+      Dst.insert(Engine.makeNode(BE, State, Pred));
     }
   }
 }
@@ -2974,7 +2942,7 @@ void ExprEngine::processEndOfFunction(ExplodedNode *Pred,
 
   // Perform the transition with cleanups.
   if (State != Pred->getState()) {
-    Pred = Engine.makeNode(Pred->getLocation(), State.get(), Pred);
+    Pred = Engine.makeNode(Pred->getLocation(), State, Pred);
     if (!Pred) {
       // The node with clean temporaries already exists. We might have reached
       // it on a path on which we initialize different temporaries.
@@ -3068,7 +3036,7 @@ void ExprEngine::processSwitch(const SwitchStmt *Switch, ExplodedNode *Pred,
 
       if (StateMatching) {
         BlockEdge BE(SwitchBlock, CaseBlock, SF);
-        Dst.insert(Engine.makeNode(BE, StateMatching.get(), Node));
+        Dst.insert(Engine.makeNode(BE, StateMatching, Node));
       }
 
       // If _not_ entering the current case is infeasible, then we are done
@@ -3096,7 +3064,7 @@ void ExprEngine::processSwitch(const SwitchStmt *Switch, ExplodedNode *Pred,
     }
 
     BlockEdge BE(SwitchBlock, DefaultBlock, SF);
-    Dst.insert(Engine.makeNode(BE, State.get(), Node));
+    Dst.insert(Engine.makeNode(BE, State, Node));
   }
 }
 
@@ -3410,7 +3378,7 @@ void ExprEngine::VisitArraySubscriptExpr(const ArraySubscriptExpr *A,
         Engine.makeNodeWithBinding(Pred, A, V, ProgramPoint::PostLValueKind));
   } else if (IsVectorType) {
     // FIXME: non-glvalue vector reads are not modelled.
-    Dst.insert(Engine.makePostStmtNode(A, state.get(), Pred));
+    Dst.insert(Engine.makePostStmtNode(A, state, Pred));
   } else {
     llvm_unreachable("Array subscript should be an lValue when not \
 a vector and not a forbidden lvalue type");
@@ -3504,8 +3472,7 @@ void ExprEngine::VisitAtomicExpr(const AtomicExpr *AE, ExplodedNode *Pred,
     ValuesToInvalidate.push_back(SubExprVal);
   }
 
-  State = State->invalidateRegions(ValuesToInvalidate, getCFGElementRef(),
-                                   getNumVisitedCurrent(), SF,
+  State = State->invalidateRegions(ValuesToInvalidate, SF,
                                    /*CausedByPointerEscape*/ true,
                                    /*Symbols=*/nullptr);
 
@@ -3645,7 +3612,7 @@ void ExprEngine::evalBind(ExplodedNodeSet &Dst, const Stmt *StoreE,
     }
 
     PostStore PS(StoreE, SF, Location.getAsRegion(), /*tag=*/nullptr);
-    Dst.insert(Engine.makeNode(PS, State.get(), PredI));
+    Dst.insert(Engine.makeNode(PS, State, PredI));
   }
 }
 
@@ -3715,7 +3682,7 @@ void ExprEngine::evalLoad(ExplodedNodeSet &Dst,
 
     const auto *SF = I->getStackFrame();
     PostLoad Loc(NodeEx, SF, tag);
-    Dst.insert(Engine.makeNode(Loc, state->BindExpr(BoundEx, SF, V).get(), I));
+    Dst.insert(Engine.makeNode(Loc, state->BindExpr(BoundEx, SF, V), I));
   }
 }
 
@@ -3744,7 +3711,7 @@ void ExprEngine::evalLocation(ExplodedNodeSet &Dst, const Stmt *NodeEx,
 
     static SimpleProgramPointTag tag(TagProviderName, "Location");
     PostStmt Loc(NodeEx, Pred->getStackFrame(), &tag);
-    Src.insert(Engine.makeNode(Loc, state.get(), Pred));
+    Src.insert(Engine.makeNode(Loc, state, Pred));
   }
 
   ExplodedNodeSet Tmp;
@@ -3768,13 +3735,15 @@ REGISTER_TRAIT_WITH_PROGRAMSTATE(LastEagerlyAssumeExprIfSuccessful,
                                  const Expr *)
 
 void ExprEngine::evalEagerlyAssumeBifurcation(ExplodedNodeSet &Dst,
-                                              ExplodedNodeSet &Src,
+                                              const ExplodedNodeSet &Src,
                                               const Expr *Ex) {
   for (ExplodedNode *Pred : Src) {
     const StackFrame *SF = Pred->getStackFrame();
     // Test if the previous node was as the same expression.  This can happen
     // when the expression fails to evaluate to anything meaningful and
     // (as an optimization) we don't generate a node.
+    // FIXME: This defensive logic was introduced in 2009 and I'm pretty sure
+    // this can no longer happen (in particular no LIT test triggers it).
     ProgramPoint P = Pred->getLocation();
     if (!P.getAs<PostStmt>() || P.castAs<PostStmt>().getStmt() != Ex) {
       Dst.insert(Pred);
@@ -3800,7 +3769,7 @@ void ExprEngine::evalEagerlyAssumeBifurcation(ExplodedNodeSet &Dst,
         SVal Val = svalBuilder.makeIntVal(1U, Ex->getType());
         StateTrue = StateTrue->BindExpr(Ex, SF, Val);
         PostStmt PostStmtTrue(Ex, SF, TrueTag);
-        Dst.insert(Engine.makeNode(PostStmtTrue, StateTrue.get(), Pred));
+        Dst.insert(Engine.makeNode(PostStmtTrue, StateTrue, Pred));
       }
 
       // Next, assume that the condition is false.
@@ -3808,7 +3777,7 @@ void ExprEngine::evalEagerlyAssumeBifurcation(ExplodedNodeSet &Dst,
         SVal Val = svalBuilder.makeIntVal(0U, Ex->getType());
         StateFalse = StateFalse->BindExpr(Ex, SF, Val);
         PostStmt PostStmtFalse(Ex, SF, FalseTag);
-        Dst.insert(Engine.makeNode(PostStmtFalse, StateFalse.get(), Pred));
+        Dst.insert(Engine.makeNode(PostStmtFalse, StateFalse, Pred));
       }
     } else {
       Dst.insert(Pred);
@@ -3837,9 +3806,7 @@ void ExprEngine::VisitGCCAsmStmt(const GCCAsmStmt *A, ExplodedNode *Pred,
     assert(!isa<NonLoc>(X)); // Should be an Lval, or unknown, undef.
 
     if (std::optional<Loc> LV = X.getAs<Loc>())
-      state = state->invalidateRegions(*LV, getCFGElementRef(),
-                                       getNumVisitedCurrent(),
-                                       Pred->getStackFrame(),
+      state = state->invalidateRegions(*LV, Pred->getStackFrame(),
                                        /*CausedByPointerEscape=*/true);
   }
 
@@ -3848,18 +3815,16 @@ void ExprEngine::VisitGCCAsmStmt(const GCCAsmStmt *A, ExplodedNode *Pred,
     SVal X = state->getSVal(I, Pred->getStackFrame());
 
     if (std::optional<Loc> LV = X.getAs<Loc>())
-      state = state->invalidateRegions(*LV, getCFGElementRef(),
-                                       getNumVisitedCurrent(),
-                                       Pred->getStackFrame(),
+      state = state->invalidateRegions(*LV, Pred->getStackFrame(),
                                        /*CausedByPointerEscape=*/true);
   }
 
-  Dst.insert(Engine.makePostStmtNode(A, state.get(), Pred));
+  Dst.insert(Engine.makePostStmtNode(A, state, Pred));
 }
 
 void ExprEngine::VisitMSAsmStmt(const MSAsmStmt *A, ExplodedNode *Pred,
                                 ExplodedNodeSet &Dst) {
-  Dst.insert(Engine.makePostStmtNode(A, Pred->getState().get(), Pred));
+  Dst.insert(Engine.makePostStmtNode(A, Pred->getState(), Pred));
 }
 
 //===----------------------------------------------------------------------===//
@@ -4044,4 +4009,16 @@ void ExprEngine::ConstructInitList(const Expr *E, ArrayRef<Expr *> Args,
     Val = S->getSVal(Args.front(), SF);
   }
   Dst.insert(Engine.makeNodeWithBinding(Pred, E, Val));
+}
+
+const StackFrame *AccessToCurrAnalysisStep::getCurrStackFrame() const {
+  return EE.getCurrStackFrame();
+}
+
+ConstCFGElementRef AccessToCurrAnalysisStep::getCFGElementRef() const {
+  return EE.getCFGElementRef();
+}
+
+unsigned AccessToCurrAnalysisStep::getNumVisitedCurrent() const {
+  return EE.getNumVisitedCurrent();
 }
