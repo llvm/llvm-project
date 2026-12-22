@@ -80,10 +80,9 @@ public:
   LLVM_ABI std::optional<uint64_t>
   getProfileCountFromFreq(BlockFrequency Freq) const;
 
-  /// incrementally calculate block frequencies when we split edges, to avoid
-  /// full CFG traversal.
-  LLVM_ABI void onEdgeSplit(const MachineBasicBlock &NewPredecessor,
-                            const MachineBasicBlock &NewSuccessor,
+  /// Update the frequency of a block inserted on one or more edges.
+  /// Call this after redirecting all incoming edges to NewBlock.
+  LLVM_ABI void onEdgeSplit(const MachineBasicBlock &NewBlock,
                             const MachineBranchProbabilityInfo &MBPI);
 
   LLVM_ABI const MachineFunction *getFunction() const;
