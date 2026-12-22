@@ -308,16 +308,16 @@ struct CUDADeviceTy : public GenericDeviceTy {
       return Err;
 
     if (FormerPrimaryCtxIsActive) {
-      INFO(OMP_INFOTYPE_PLUGIN_KERNEL, DeviceId,
-           "The primary context is active, no change to its flags\n");
+      INFO(OMP_INFOTYPE_PLUGIN_KERNEL, DeviceId)
+          << "The primary context is active, no change to its flags";
       if ((FormerPrimaryCtxFlags & CU_CTX_SCHED_MASK) !=
           CU_CTX_SCHED_BLOCKING_SYNC)
-        INFO(OMP_INFOTYPE_PLUGIN_KERNEL, DeviceId,
-             "Warning: The current flags are not CU_CTX_SCHED_BLOCKING_SYNC\n");
+        INFO(OMP_INFOTYPE_PLUGIN_KERNEL, DeviceId)
+            << "Warning: The current flags are not CU_CTX_SCHED_BLOCKING_SYNC";
     } else {
-      INFO(OMP_INFOTYPE_PLUGIN_KERNEL, DeviceId,
-           "The primary context is inactive, set its flags to "
-           "CU_CTX_SCHED_BLOCKING_SYNC\n");
+      INFO(OMP_INFOTYPE_PLUGIN_KERNEL, DeviceId)
+          << "The primary context is inactive, set its flags to "
+             "CU_CTX_SCHED_BLOCKING_SYNC";
       Res = cuDevicePrimaryCtxSetFlags(Device, CU_CTX_SCHED_BLOCKING_SYNC);
       if (auto Err =
               Plugin::check(Res, "error in cuDevicePrimaryCtxSetFlags: %s"))
@@ -1577,8 +1577,10 @@ Error CUDAKernelTy::launchImpl(GenericDeviceTy &GenericDevice,
 
   // If we are running an RPC server we want to wake up the server thread
   // whenever there is a kernel running and let it sleep otherwise.
-  if (GenericDevice.getRPCServer())
-    GenericDevice.Plugin.getRPCServer().Thread->notify();
+  // Read once: an image loaded during the launch may set the server.
+  RPCServerTy *RPCServer = GenericDevice.getRPCServer();
+  if (RPCServer)
+    RPCServer->Thread->notify();
 
   // In case we require more memory than the current limit.
   if (DynBlockMemSize >= MaxDynBlockMemSize) {
@@ -1605,7 +1607,7 @@ Error CUDAKernelTy::launchImpl(GenericDeviceTy &GenericDevice,
                                   /*extra=*/nullptr);
 
   // Register a callback to indicate when the kernel is complete.
-  if (GenericDevice.getRPCServer())
+  if (RPCServer)
     cuLaunchHostFunc(
         Stream,
         [](void *Data) {
@@ -1718,68 +1720,6 @@ struct CUDAPluginContextTy final : public PluginContextTy {
                            "CUDA context handle is only defined for a "
                            "single-device context");
     return static_cast<CUDADeviceTy &>(*Devices.front()).getCUDAContext();
-  }
-
-  Expected<PluginAllocInfoTy> getAllocInfo(const void *Ptr) override {
-    if (Devices.empty())
-      return Plugin::error(error::ErrorCode::NOT_FOUND,
-                           "pointer is not a known allocation in this context");
-
-    // Any device in the context can service the query; use the first.
-    auto &Ctx0 = static_cast<CUDADeviceTy &>(*Devices.front());
-    if (auto Err = Ctx0.setContext())
-      return std::move(Err);
-
-    CUdeviceptr CUPtr = reinterpret_cast<CUdeviceptr>(Ptr);
-
-    CUpointer_attribute Attrs[] = {
-        CU_POINTER_ATTRIBUTE_MEMORY_TYPE,
-        CU_POINTER_ATTRIBUTE_IS_MANAGED,
-        CU_POINTER_ATTRIBUTE_DEVICE_ORDINAL,
-        CU_POINTER_ATTRIBUTE_RANGE_START_ADDR,
-        CU_POINTER_ATTRIBUTE_RANGE_SIZE,
-    };
-    unsigned MemType = 0;
-    int IsManaged = 0;
-    int Ordinal = -1;
-    CUdeviceptr RangeStart = 0;
-    size_t RangeSize = 0;
-    void *Data[] = {&MemType, &IsManaged, &Ordinal, &RangeStart, &RangeSize};
-    if (CUresult Res = cuPointerGetAttributes(sizeof(Attrs) / sizeof(Attrs[0]),
-                                              Attrs, Data, CUPtr))
-      return Plugin::error(error::ErrorCode::NOT_FOUND,
-                           "cuPointerGetAttributes failed: %d", Res);
-
-    // For pointers CUDA does not know about (e.g. plain host memory), some
-    // driver versions report success but leave the attributes unset. A valid
-    // CUmemorytype is never 0.
-    if (MemType == 0)
-      return Plugin::error(error::ErrorCode::NOT_FOUND,
-                           "pointer is not a known allocation in this context");
-
-    ol_alloc_type_t Kind = OL_ALLOC_TYPE_DEVICE;
-    if (IsManaged)
-      Kind = OL_ALLOC_TYPE_MANAGED;
-    else if (MemType == CU_MEMORYTYPE_HOST)
-      Kind = OL_ALLOC_TYPE_HOST;
-
-    // Ordinal is the CUDA driver ordinal (matches CUdevice); compare against
-    // that rather than the offload-side device index, which can differ under
-    // CUDA_VISIBLE_DEVICES or plugin-side device filtering.
-    GenericDeviceTy *OwnerDevice = nullptr;
-    for (auto *D : Devices) {
-      auto &CD = static_cast<CUDADeviceTy &>(*D);
-      if (static_cast<int>(CD.getCUDADevice()) == Ordinal) {
-        OwnerDevice = D;
-        break;
-      }
-    }
-    if (!OwnerDevice)
-      return Plugin::error(error::ErrorCode::NOT_FOUND,
-                           "allocation owner is not a device of this context");
-
-    return PluginAllocInfoTy{OwnerDevice, Kind,
-                             reinterpret_cast<void *>(RangeStart), RangeSize};
   }
 };
 

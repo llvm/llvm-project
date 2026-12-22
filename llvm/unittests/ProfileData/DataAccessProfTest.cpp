@@ -122,9 +122,8 @@ TEST(MemProf, DataAccessProfile) {
   {
     std::string serializedData;
     llvm::raw_string_ostream OS(serializedData);
-    llvm::ProfOStream POS(OS);
 
-    EXPECT_FALSE(Data.serialize(POS));
+    EXPECT_FALSE(Data.serialize(OS));
 
     const unsigned char *p =
         reinterpret_cast<const unsigned char *>(serializedData.data());

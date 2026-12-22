@@ -27,6 +27,7 @@ set(LLVM_LINK_COMPONENTS
 
 add_llvm_tool(dsymutil
   dsymutil.cpp
+  DsymutilLink.cpp
   BinaryHolder.cpp
   CFBundle.cpp
   DebugMap.cpp

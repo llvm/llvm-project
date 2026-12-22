@@ -76,6 +76,7 @@ set(SANITIZER_COVERAGE_SOURCES
 set(SANITIZER_SYMBOLIZER_SOURCES
   sanitizer_allocator_report.cpp
   sanitizer_chained_origin_depot.cpp
+  sanitizer_report_receiver.cpp
   sanitizer_stack_store.cpp
   sanitizer_stackdepot.cpp
   sanitizer_stacktrace.cpp
@@ -166,6 +167,7 @@ set(SANITIZER_IMPL_HEADERS
   sanitizer_lzw.h
   sanitizer_mac.h
   sanitizer_malloc_mac.inc
+  sanitizer_mem_inline.h
   sanitizer_mutex.h
   sanitizer_new_handler.h
   sanitizer_new_operators.inc
@@ -186,6 +188,7 @@ set(SANITIZER_IMPL_HEADERS
   sanitizer_range.h
   sanitizer_redefine_builtins.h
   sanitizer_report_decorator.h
+  sanitizer_report_receiver.h
   sanitizer_ring_buffer.h
   sanitizer_signal_interceptors.inc
   sanitizer_stack_store.h

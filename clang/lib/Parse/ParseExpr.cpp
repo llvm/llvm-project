@@ -166,8 +166,8 @@ ExprResult Parser::ParseArrayBoundExpression() {
       break;
     Iter->InConditionallyConstantEvaluateContext = true;
   }
-  return ParseConstantExpressionInExprEvalContext(
-      TypoCorrectionTypeBehavior::AllowNonTypes);
+  return Actions.ActOnArrayBound(ParseConstantExpressionInExprEvalContext(
+      TypoCorrectionTypeBehavior::AllowNonTypes));
 }
 
 ExprResult Parser::ParseCaseExpression(SourceLocation CaseLoc) {
@@ -3182,8 +3182,7 @@ void Parser::injectEmbedTokens() {
     }
     I += 2;
   }
-  PP.EnterTokenStream(std::move(Toks), /*DisableMacroExpansion=*/true,
-                      /*IsReinject=*/true);
+  PP.EnterTokenStream(std::move(Toks), TokenStreamMode::Reinject);
   ConsumeAnyToken(/*ConsumeCodeCompletionTok=*/true);
 }
 
