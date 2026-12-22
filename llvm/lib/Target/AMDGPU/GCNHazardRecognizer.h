@@ -87,6 +87,11 @@ private:
 
   bool RunLdsBranchVmemWARHazardFixup;
 
+  /// How many VGPRs a wave running the function must own, set by the
+  /// constructor when fixing hazards on a subtarget with the 64-bit shift bug.
+  /// Fixing hazards never stops naming a VGPR, so it stays valid.
+  unsigned NumAllocatedVGPRsRequired = 0;
+
   //===--------------------------------------------------------------------===//
   // WMMA Co-execution Window State
   //===--------------------------------------------------------------------===//
