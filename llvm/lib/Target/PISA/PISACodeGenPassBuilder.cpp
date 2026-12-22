@@ -114,7 +114,7 @@ Error PISACodeGenPassBuilder::addIRTranslator(PassManagerWrapper &PMW) {
 void PISACodeGenPassBuilder::addPreLegalizeMachineIR(PassManagerWrapper &PMW) {
   if (getOptLevel() != CodeGenOptLevel::None) {
     addMachineFunctionPass(PISALegalizePredicatesPass(), PMW);
-    // TODO(boomanaiden154): Add PISAPreLegalizerCombinerPass
+    addMachineFunctionPass(PISAPreLegalizerCombinerPass(), PMW);
   }
 }
 
