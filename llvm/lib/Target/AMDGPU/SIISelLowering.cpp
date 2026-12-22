@@ -7469,7 +7469,11 @@ SITargetLowering::EmitInstrWithCustomInserter(MachineInstr &MI,
     MI.setDesc(TII->get(AMDGPU::COPY));
     return BB;
   case AMDGPU::ENDPGM_TRAP: {
-    if (BB->succ_empty() && std::next(MI.getIterator()) == BB->end()) {
+    if (BB->succ_empty() &&
+        next_nodbg(MachineBasicBlock::iterator(MI), BB->end(),
+                   /*SkipPseudoOp=*/false) == BB->end()) {
+      // S_ENDPGM is a terminator; keep trailing debug instructions before it.
+      BB->splice(BB->end(), BB, MI.getIterator());
       MI.setDesc(TII->get(AMDGPU::S_ENDPGM));
       MI.addOperand(MachineOperand::CreateImm(0));
       return BB;

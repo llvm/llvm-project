@@ -8176,7 +8176,8 @@ bool AMDGPULegalizerInfo::legalizeTrapEndpgm(LegalizerHelper &Helper,
   MachineBasicBlock &BB = B.getMBB();
   MachineFunction *MF = BB.getParent();
 
-  if (BB.succ_empty() && std::next(MI.getIterator()) == BB.end()) {
+  if (BB.succ_empty() && next_nodbg(MachineBasicBlock::iterator(MI), BB.end(),
+                                    /*SkipPseudoOp=*/false) == BB.end()) {
     BuildMI(BB, BB.end(), DL, B.getTII().get(AMDGPU::S_ENDPGM))
       .addImm(0);
     MI.eraseFromParent();
