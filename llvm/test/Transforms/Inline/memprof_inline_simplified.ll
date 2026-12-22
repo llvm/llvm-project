@@ -1,4 +1,4 @@
-; RUN: opt -passes=inline -S %s | FileCheck %s
+; RUN: opt -passes=inline -S < %s | FileCheck %s
 
 ; Ensure that when an inlined call simplifies to a pre-existing call in the
 ; caller (updating VMap via RAUW), memprof metadata propagation does not

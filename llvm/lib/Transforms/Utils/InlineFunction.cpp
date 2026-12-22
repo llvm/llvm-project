@@ -926,6 +926,7 @@ static void propagateMemProfMetadata(CallBase &CB, bool ContainsMemProfMetadata,
       auto *ClonedCall = dyn_cast<CallBase>(&I);
       if (!ClonedCall)
         continue;
+
       // If the inlined callsite did not have any callsite metadata, then it
       // isn't involved in any profiled call contexts, and we can remove any
       // memprof metadata on the cloned call.
@@ -934,6 +935,7 @@ static void propagateMemProfMetadata(CallBase &CB, bool ContainsMemProfMetadata,
         removeCallsiteMetadata(ClonedCall);
         continue;
       }
+      
       propagateMemProfHelper(ClonedCall, CallsiteMD, ORE);
     }
   }
