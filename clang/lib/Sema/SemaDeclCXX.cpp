@@ -20108,6 +20108,16 @@ bool Sema::CheckOverridingFunctionAttributes(CXXMethodDecl *New,
     return true;
   }
 
+  // Safe C++: a safe call to a noreturn function is compiled as if it never
+  // returned, whichever override it reaches. A destructor calls the one it
+  // overrides, so it doesn't return either.
+  if (OldFT->isSafe() && Old->isNoReturn() && !New->isNoReturn() &&
+      !isa<CXXDestructorDecl>(New)) {
+    Diag(New->getLocation(), diag::err_safecxx_override_not_noreturn) << New;
+    Diag(Old->getLocation(), diag::note_overridden_virtual_function);
+    return true;
+  }
+
   // Virtual overrides must have the same code_seg.
   const auto *OldCSA = Old->getAttr<CodeSegAttr>();
   const auto *NewCSA = New->getAttr<CodeSegAttr>();

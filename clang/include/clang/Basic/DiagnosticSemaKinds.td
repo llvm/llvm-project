@@ -4303,6 +4303,20 @@ def note_safecxx_moved_here : Note<
 def err_safecxx_ctor_member_uninitialized : Error<
   "constructor %select{does not initialize|may not initialize|does not fully "
   "initialize}0 %select{member|base class}1 %2">;
+def err_safecxx_missing_return : Error<
+  "%select{safe function %1|safe lambda}0 can reach its end without returning "
+  "a value">;
+def note_safecxx_switch_not_exhaustive : Note<
+  "this switch has a case for every enumerator, but an enumeration can hold "
+  "other values; add a 'default'">;
+def err_safecxx_noreturn_returns : Error<
+  "%select{safe function %1|safe lambda}0 is declared 'noreturn' but can "
+  "return">;
+def err_safecxx_override_not_noreturn : Error<
+  "%0 overrides a safe function declared 'noreturn', so it must be declared "
+  "'noreturn' too">;
+def err_safecxx_noreturn_after_definition : Error<
+  "safe function %0 must be declared 'noreturn' before it is defined">;
 def err_safecxx_this_before_init : Error<
   "cannot use 'this' before every member is initialized">;
 def note_safecxx_member_not_initialized : Note<
@@ -4413,6 +4427,9 @@ def err_safecxx_impl_missing_method : Error<
   "%1 does not implement '%0'">;
 def err_safecxx_impl_missing_override : Error<
   "'%0' implements '%1' and must be marked 'override'">;
+def err_safecxx_impl_not_noreturn : Error<
+  "'%0' implements '%1', which is declared 'noreturn', so it must be declared "
+  "'noreturn' too">;
 def err_safecxx_impl_overrides_nothing : Error<
   "'%0' is marked 'override' but does not implement a method of interface "
   "%1">;

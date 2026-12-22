@@ -3986,6 +3986,20 @@ bool Sema::MergeFunctionDecl(FunctionDecl *New, NamedDecl *&OldD, Scope *S,
     }
   }
 
+  // Safe C++: a safe function that is noreturn is checked not to return
+  // where it is defined, so it must be known to be one there.
+  if ((NewTypeInfo.getNoReturn() || New->hasAttr<C11NoReturnAttr>()) &&
+      !Old->isNoReturn())
+    if (const auto *FPT = NewType->getAs<FunctionProtoType>();
+        FPT && FPT->isSafe())
+      if (const FunctionDecl *Def = nullptr;
+          Old->isDefined(Def) && !Def->isImplicit()) {
+        Diag(New->getLocation(), diag::err_safecxx_noreturn_after_definition)
+            << New;
+        Diag(Def->getLocation(), diag::note_previous_definition);
+        return true;
+      }
+
   // FIXME: diagnose the other way around?
   if (OldTypeInfo.getNoReturn() && !NewTypeInfo.getNoReturn()) {
     NewTypeInfo = NewTypeInfo.withNoReturn(true);

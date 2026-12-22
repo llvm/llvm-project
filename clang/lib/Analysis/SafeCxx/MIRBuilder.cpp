@@ -1936,6 +1936,84 @@ void Builder::lowerElement(const CFGElement &Elt) {
   }
 }
 
+/// The block that control passes to from \p Blk along the edge \p Succ, or
+/// null if it doesn't. The CFG ties a block that ends in a noreturn call, or
+/// in a throw that no handler catches, to the exit block. The exit block
+/// stands for the function's return, which such a path doesn't reach.
+static const CFGBlock *followedSuccessor(const CFG &Cfg, const CFGBlock *Blk,
+                                         const CFGBlock::AdjacentBlock &Succ) {
+  if (Blk->hasNoReturnElement())
+    return nullptr;
+  const CFGBlock *S = Succ.getReachableBlock();
+  if (S != &Cfg.getExit())
+    return S;
+  if (isa_and_nonnull<CXXTryStmt>(Blk->getTerminatorStmt()))
+    return nullptr;
+  if (!Blk->empty())
+    if (std::optional<CFGStmt> Last = Blk->back().getAs<CFGStmt>();
+        Last && isa<CXXThrowExpr>(Last->getStmt()))
+      return nullptr;
+  return S;
+}
+
+/// Finds out how control leaves the function: B.CanReturn, B.FallsOffEnd and
+/// B.FallsOffAtSwitch.
+static void computeReturns(const CFG &Cfg, Body &B) {
+  // Whether the exit block can be reached, if \p PastReturn is false only
+  // without passing a return statement. \p Uncovered collects the switches
+  // with a case for every enumerator whose missing default is on the way, or
+  // is null to leave out those edges.
+  auto ReachesExit = [&](bool PastReturn,
+                         SmallVectorImpl<const SwitchStmt *> *Uncovered) {
+    llvm::DenseSet<const CFGBlock *> Visited;
+    SmallVector<const CFGBlock *, 16> Work;
+    auto Add = [&](const CFGBlock *Blk) {
+      if (Visited.insert(Blk).second)
+        Work.push_back(Blk);
+    };
+    Add(&Cfg.getEntry());
+    // The CFG has no edges for exceptions from calls, so handlers are
+    // entered on their own.
+    for (const CFGBlock *Try :
+         llvm::make_range(Cfg.try_blocks_begin(), Cfg.try_blocks_end()))
+      Add(Try);
+    while (!Work.empty()) {
+      const CFGBlock *Blk = Work.pop_back_val();
+      if (Blk == &Cfg.getExit())
+        return true;
+      if (!PastReturn && llvm::any_of(*Blk, [](const CFGElement &E) {
+            std::optional<CFGStmt> S = E.getAs<CFGStmt>();
+            return S && isa<ReturnStmt, CoreturnStmt>(S->getStmt());
+          }))
+        continue;
+      const auto *Switch =
+          dyn_cast_or_null<SwitchStmt>(Blk->getTerminatorStmt());
+      if (Switch && !Switch->isAllEnumCasesCovered())
+        Switch = nullptr;
+      for (const CFGBlock::AdjacentBlock &Succ : Blk->succs()) {
+        const CFGBlock *S = followedSuccessor(Cfg, Blk, Succ);
+        if (!S)
+          continue;
+        if (Switch && !isa_and_nonnull<SwitchCase>(S->getLabel())) {
+          if (!Uncovered)
+            continue;
+          Uncovered->push_back(Switch);
+        }
+        Add(S);
+      }
+    }
+    return false;
+  };
+
+  SmallVector<const SwitchStmt *, 2> Uncovered;
+  B.CanReturn = ReachesExit(/*PastReturn=*/true, &Uncovered);
+  Uncovered.clear();
+  B.FallsOffEnd = ReachesExit(/*PastReturn=*/false, &Uncovered);
+  if (B.FallsOffEnd && !Uncovered.empty() &&
+      !ReachesExit(/*PastReturn=*/false, nullptr))
+    B.FallsOffAtSwitch = Uncovered.front();
+}
+
 bool Builder::build(Stmt *BodyStmt) {
   if (!BodyStmt)
     return false;
@@ -1950,6 +2028,9 @@ bool Builder::build(Stmt *BodyStmt) {
   Opts.AddCXXDefaultInitExprInCtors = true;
   // Such a function can return, so what follows a call to it is checked.
   Opts.IgnoreAnalyzerNoReturn = true;
+  // An enumeration can hold values that are none of its enumerators, so a
+  // switch with a case for each may still match none.
+  Opts.AssumeReachableDefaultInSwitchStatements = true;
   Opts.setAllAlwaysAdd();
   std::unique_ptr<CFG> Cfg = CFG::buildCFG(FD, BodyStmt, &Ctx, Opts);
   if (!Cfg)
@@ -1981,12 +2062,7 @@ bool Builder::build(Stmt *BodyStmt) {
     }
   prepare(BodyStmt);
 
-  // The CFG ties a block that ends in a noreturn call to the exit block.
-  // Control doesn't get there, and the exit block stands for the function's
-  // return, so the edge is not followed.
-  auto SuccBegin = [](const CFGBlock *Blk) {
-    return Blk->hasNoReturnElement() ? Blk->succ_end() : Blk->succ_begin();
-  };
+  computeReturns(*Cfg, B);
 
   // Number blocks in reverse post-order from the entry; unreachable blocks
   // follow.
@@ -1999,7 +2075,7 @@ bool Builder::build(Stmt *BodyStmt) {
         Stack;
     const CFGBlock *Entry = &Cfg->getEntry();
     Visited.insert(Entry);
-    Stack.push_back({Entry, SuccBegin(Entry)});
+    Stack.push_back({Entry, Entry->succ_begin()});
     while (!Stack.empty()) {
       auto &[Blk, It] = Stack.back();
       if (It == Blk->succ_end()) {
@@ -2007,10 +2083,10 @@ bool Builder::build(Stmt *BodyStmt) {
         Stack.pop_back();
         continue;
       }
-      const CFGBlock *Succ = It->getReachableBlock();
+      const CFGBlock *Succ = followedSuccessor(*Cfg, Blk, *It);
       ++It;
       if (Succ && Visited.insert(Succ).second)
-        Stack.push_back({Succ, SuccBegin(Succ)});
+        Stack.push_back({Succ, Succ->succ_begin()});
     }
     Order.assign(PostOrder.rbegin(), PostOrder.rend());
     for (const CFGBlock *Blk : *Cfg)
@@ -2038,9 +2114,8 @@ bool Builder::build(Stmt *BodyStmt) {
       T.Loc = BodyStmt->getEndLoc();
       continue;
     }
-    for (const CFGBlock::AdjacentBlock &Succ :
-         llvm::make_range(SuccBegin(Blk), Blk->succ_end()))
-      if (const CFGBlock *S = Succ.getReachableBlock())
+    for (const CFGBlock::AdjacentBlock &Succ : Blk->succs())
+      if (const CFGBlock *S = followedSuccessor(*Cfg, Blk, Succ))
         T.Targets.push_back(Ids[S]);
     if (const Stmt *TS = Blk->getTerminatorStmt())
       T.Loc = TS->getBeginLoc();

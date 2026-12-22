@@ -1378,6 +1378,27 @@ void Sema::CheckSafeCxxFunctionDefinition(FunctionDecl *FD, Stmt *Body) {
     MIR->print(llvm::outs(), Context);
   llvm::SaveAndRestore Checking(SafeCxxChecking, true);
 
+  // The caller of a noreturn function is compiled as if the call never
+  // returned, and the caller of a function that returns a value reads one,
+  // so a safe function must do as it is declared. '-Winvalid-noreturn' and
+  // '-Wreturn-type' don't serve: they can be turned off.
+  if (FD->getType()->castAs<FunctionProtoType>()->isSafe() &&
+      !FD->hasAttr<NakedAttr>() && !FD->isCPUDispatchMultiVersion()) {
+    bool IsLambda = isLambdaCallOperator(FD);
+    if (FD->isNoReturn()) {
+      if (MIR->CanReturn)
+        Diag(Body->getEndLoc(), diag::err_safecxx_noreturn_returns)
+            << IsLambda << FD;
+    } else if (MIR->FallsOffEnd && !FD->getReturnType()->isVoidType() &&
+               !FD->isMain() && !isa<CoroutineBodyStmt>(Body)) {
+      Diag(Body->getEndLoc(), diag::err_safecxx_missing_return)
+          << IsLambda << FD;
+      if (MIR->FallsOffAtSwitch)
+        Diag(MIR->FallsOffAtSwitch->getSwitchLoc(),
+             diag::note_safecxx_switch_not_exhaustive);
+    }
+  }
+
   // A local variable declared without an initializer can be given one; the
   // fix is offered once per variable.
   llvm::SmallPtrSet<const VarDecl *, 4> InitFixOffered;
@@ -5807,6 +5828,14 @@ void Sema::CheckSafeCxxImpl(ClassTemplateSpecializationDecl *Impl) {
       Implementing.insert(Match);
       if (!Match->hasAttr<OverrideAttr>()) {
         Diag(Match->getLocation(), diag::err_safecxx_impl_missing_override)
+            << ImplMember(Match) << InterfaceMember(IM);
+        Diag(IMPattern->getLocation(),
+             diag::note_safecxx_interface_member_here)
+            << InterfaceMember(IM);
+      }
+      // A call through the interface is compiled as if it never returned.
+      if (IMPattern->isNoReturn() && !Match->isNoReturn()) {
+        Diag(Match->getLocation(), diag::err_safecxx_impl_not_noreturn)
             << ImplMember(Match) << InterfaceMember(IM);
         Diag(IMPattern->getLocation(),
              diag::note_safecxx_interface_member_here)

@@ -294,6 +294,16 @@ public:
   unsigned NumRegions = 0;
   /// The 'this' parameter of an implicit-object member function.
   std::optional<LocalId> This;
+  /// Whether control can return to the caller, by a return statement or by
+  /// reaching the end of the function.
+  bool CanReturn = false;
+  /// Whether control can reach the end of the function without passing a
+  /// return statement.
+  bool FallsOffEnd = false;
+  /// If the only way to fall off the end is a value that is none of the
+  /// enumerators, the first switch without a default that such a value would
+  /// pass through.
+  const SwitchStmt *FallsOffAtSwitch = nullptr;
 
   RegionId newRegion() { return NumRegions++; }
 
