@@ -36,7 +36,7 @@ private:
   bool foldOffset(Register OrigReg, int64_t InitialOffset,
                   const MachineRegisterInfo &MRI,
                   DenseMap<MachineInstr *, int64_t> &FoldableInstrs,
-                  SmallVectorImpl<Register> &MovedRegs);
+                  DenseMap<Register, int64_t> &RegToOffsetMap);
 };
 
 class RISCVFoldMemOffsetLegacy : public MachineFunctionPass {
@@ -99,9 +99,7 @@ FunctionPass *llvm::createRISCVFoldMemOffsetLegacyPass() {
 bool RISCVFoldMemOffsetImpl::foldOffset(
     Register OrigReg, int64_t InitialOffset, const MachineRegisterInfo &MRI,
     DenseMap<MachineInstr *, int64_t> &FoldableInstrs,
-    SmallVectorImpl<Register> &MovedRegs) {
-  // Map to hold how much the offset contributes to the value of this register.
-  DenseMap<Register, int64_t> RegToOffsetMap;
+    DenseMap<Register, int64_t> &RegToOffsetMap) {
 
   // Insert root offset into the map.
   RegToOffsetMap[OrigReg] = InitialOffset;
@@ -240,10 +238,6 @@ bool RISCVFoldMemOffsetImpl::foldOffset(
     }
   }
 
-  for (const auto &[Reg, Offset] : RegToOffsetMap)
-    if (Offset != 0)
-      MovedRegs.emplace_back(Reg);
-
   return true;
 }
 
@@ -274,10 +268,12 @@ bool RISCVFoldMemOffsetImpl::run(MachineFunction &MF) {
       assert(isInt<12>(Offset));
 
       DenseMap<MachineInstr *, int64_t> FoldableInstrs;
-      SmallVector<Register> MovedRegs;
+      // Map to hold how much the offset contributes to the value of this
+      // register.
+      DenseMap<Register, int64_t> RegToOffsetMap;
 
       if (!foldOffset(MI.getOperand(0).getReg(), Offset, MRI, FoldableInstrs,
-                      MovedRegs))
+                      RegToOffsetMap))
         continue;
 
       if (FoldableInstrs.empty())
@@ -285,11 +281,15 @@ bool RISCVFoldMemOffsetImpl::run(MachineFunction &MF) {
 
       // We can fold this ADDI.
       // Rewrite all the instructions.
-      for (const Register Reg : MovedRegs) {
+
+      for (const auto &[Reg, Delta] : RegToOffsetMap) {
+        if (Delta == 0)
+          continue;
         MRI.markUsesInDebugValueAsUndef(Reg);
         if (MachineInstr *DefMI = MRI.getVRegDef(Reg))
           DefMI->dropDebugNumber();
       }
+
       for (auto [MemMI, NewOffset] : FoldableInstrs)
         MemMI->getOperand(2).setImm(NewOffset);
 
