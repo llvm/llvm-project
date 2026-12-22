@@ -339,6 +339,8 @@ CGPassBuilderOption llvm::getCGPassBuilderOption(const TargetMachine &TM) {
   Opt.DisableSelectOptimize = Opts.disable_select_optimize;
   Opt.PrintISelInput = Opts.print_isel_input;
   Opt.PrintRegUsage = Opts.print_regusage;
+  Opt.PrintMIR2Vec = Opts.print_mir2vec;
+  Opt.PrintMIR2VecVocab = Opts.print_mir2vec_vocab;
   Opt.DebugifyAndStripAll = toBoolOrDefault(Opts.debugify_and_strip_all_safe);
   Opt.DebugifyCheckAndStripAll =
       toBoolOrDefault(Opts.debugify_check_and_strip_all_safe);

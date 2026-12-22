@@ -46,6 +46,7 @@
 #include "llvm/CodeGen/LiveIntervals.h"
 #include "llvm/CodeGen/LocalStackSlotAllocation.h"
 #include "llvm/CodeGen/LowerEmuTLS.h"
+#include "llvm/CodeGen/MIR2Vec.h"
 #include "llvm/CodeGen/MIRFSDiscriminator.h"
 #include "llvm/CodeGen/MIRPrinter.h"
 #include "llvm/CodeGen/MachineBlockPlacement.h"
@@ -301,6 +302,13 @@ Error CodeGenPassBuilder::buildPipelineImpl(
   addISelPasses(PMW);
   flushFPMsToMPM(PMW);
 
+  if (Opt.PrintMIR2VecVocab)
+    addModulePass(MIR2VecVocabPrinterPass(errs()), PMW, /*Force=*/true);
+  // MIR2VecPrinterPass can only use a cached vocabulary.
+  if (Opt.PrintMIR2Vec)
+    addModulePass(RequireAnalysisPass<MIR2VecVocabAnalysis, Module>(), PMW,
+                  /*Force=*/true);
+
   if (PrintAsm) {
     if (auto Err = registerAsmPrinter(MAM, Out, DwoOut, FileType, Ctx))
       return Err;
@@ -321,6 +329,9 @@ Error CodeGenPassBuilder::buildPipelineImpl(
   // final output so that -stop-before=<target>-asm-printer works. When printing
   // MIR as the final output, we never end up running AsmPrinter.
   addAsmPrinter(PMW);
+
+  if (Opt.PrintMIR2Vec)
+    addMachineFunctionPass(MIR2VecPrinterPass(errs()), PMW, /*Force=*/true);
 
   flushFPMsToMPM(PMW, /*FreeMachineFunctions=*/!PrintMIR);
   if (PrintAsm)

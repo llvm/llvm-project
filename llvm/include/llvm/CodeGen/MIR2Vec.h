@@ -295,10 +295,6 @@ public:
 
   const_iterator end() const { return Storage.end(); }
 
-  /// The vocabulary stays valid unless explicitly invalidated.
-  LLVM_ABI bool invalidate(Module &M, const PreservedAnalyses &PA,
-                           ModuleAnalysisManager::Invalidator &Inv) const;
-
   MIRVocabulary() = delete;
 
   /// Factory method to create MIRVocabulary from vocabulary map
@@ -486,7 +482,14 @@ class MIR2VecVocabAnalysis : public AnalysisInfoMixin<MIR2VecVocabAnalysis> {
   LLVM_ABI static AnalysisKey Key;
 
 public:
-  using Result = const mir2vec::MIRVocabulary;
+  struct Result {
+    /// Empty for a module without function definitions, which has no subtarget.
+    std::optional<mir2vec::MIRVocabulary> Vocab;
+
+    /// The vocabulary stays valid unless explicitly invalidated.
+    LLVM_ABI bool invalidate(Module &M, const PreservedAnalyses &PA,
+                             ModuleAnalysisManager::Invalidator &Inv) const;
+  };
   LLVM_ABI Result run(Module &M, ModuleAnalysisManager &MAM);
 };
 

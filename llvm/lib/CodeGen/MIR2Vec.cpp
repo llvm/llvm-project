@@ -559,19 +559,23 @@ StringRef MIR2VecVocabLegacyAnalysis::getPassName() const {
 
 AnalysisKey MIR2VecVocabAnalysis::Key;
 
-bool MIRVocabulary::invalidate(Module &M, const PreservedAnalyses &PA,
-                               ModuleAnalysisManager::Invalidator &Inv) const {
+bool MIR2VecVocabAnalysis::Result::invalidate(
+    Module &M, const PreservedAnalyses &PA,
+    ModuleAnalysisManager::Invalidator &Inv) const {
   return !PA.getChecker<MIR2VecVocabAnalysis>().preservedWhenStateless();
 }
 
 MIR2VecVocabAnalysis::Result
 MIR2VecVocabAnalysis::run(Module &M, ModuleAnalysisManager &MAM) {
+  if (M.getFunctionDefs().empty())
+    return {std::nullopt};
+
   auto VocabOrErr =
       MIR2VecVocabProvider(MAM.getResult<MachineModuleAnalysis>(M).getMMI())
           .getVocabulary(M);
   if (!VocabOrErr)
     reportFatalUsageError(VocabOrErr.takeError());
-  return std::move(*VocabOrErr);
+  return {std::move(*VocabOrErr)};
 }
 
 //===----------------------------------------------------------------------===//
@@ -705,7 +709,8 @@ llvm::createMIR2VecVocabPrinterLegacyPass(raw_ostream &OS) {
 
 PreservedAnalyses MIR2VecVocabPrinterPass::run(Module &M,
                                                ModuleAnalysisManager &MAM) {
-  printVocabulary(MAM.getResult<MIR2VecVocabAnalysis>(M), OS);
+  if (const auto &Vocab = MAM.getResult<MIR2VecVocabAnalysis>(M).Vocab)
+    printVocabulary(*Vocab, OS);
   return PreservedAnalyses::all();
 }
 
@@ -768,11 +773,11 @@ MachineFunctionPass *llvm::createMIR2VecPrinterLegacyPass(raw_ostream &OS) {
 PreservedAnalyses
 MIR2VecPrinterPass::run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM) {
-  const auto *Vocab =
+  const auto *Result =
       MFAM.getResult<ModuleAnalysisManagerMachineFunctionProxy>(MF)
           .getCachedResult<MIR2VecVocabAnalysis>(*MF.getFunction().getParent());
-  if (!Vocab)
+  if (!Result || !Result->Vocab)
     reportFatalUsageError("print<mir2vec> requires mir2vec-vocab");
-  printEmbeddings(MF, *Vocab, OS);
+  printEmbeddings(MF, *Result->Vocab, OS);
   return PreservedAnalyses::all();
 }
