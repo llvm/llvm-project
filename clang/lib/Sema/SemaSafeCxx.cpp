@@ -141,6 +141,9 @@ static bool isSafeBuiltin(unsigned BuiltinID) {
   }
 }
 
+static const CXXDestructorDecl *findDestructionInCall(Sema &S,
+                                                      const FunctionDecl *FD,
+                                                      SourceLocation Loc);
 static bool isSafeDefaultedSpecialMember(Sema &S, const FunctionDecl *FD);
 static bool destroysUnsafeElement(Sema &S, const CXXDestructorDecl *Dtor);
 
@@ -255,6 +258,7 @@ enum class UnsafeOpKind {
   Construct,
   Destroy,
   Allocate,
+  DestroyingCall,
 };
 
 struct UnsafeOp {
@@ -262,7 +266,24 @@ struct UnsafeOp {
   SourceLocation Loc;
   UnsafeOpKind Kind;
   const FunctionDecl *Callee;
+  /// For a DestroyingCall, the destructor that is not safe.
+  const CXXDestructorDecl *Destroys = nullptr;
 };
+
+/// Whether \p FD is, or is defined inside, an instantiation of a template.
+/// An unsafe region there may be needed by other instantiations.
+static bool isInTemplateInstantiation(const FunctionDecl *FD) {
+  for (const DeclContext *DC = FD; DC; DC = DC->getParent()) {
+    if (const auto *F = dyn_cast<FunctionDecl>(DC);
+        F && F->getTemplateInstantiationPattern())
+      return true;
+    if (const auto *RD = dyn_cast<CXXRecordDecl>(DC);
+        RD && (isa<ClassTemplateSpecializationDecl>(RD) ||
+               RD->getInstantiatedFromMemberClass()))
+      return true;
+  }
+  return false;
+}
 
 /// Finds the operations in a statement or expression that are not allowed in
 /// a safe context. The draft lists: dereferencing pointers and legacy
@@ -335,6 +356,14 @@ public:
   /// Whether unsafe-blocks and unsafe conditions are searched as ordinary
   /// code, to learn whether an unsafe region has any use.
   bool SearchUnsafeRegions = false;
+
+  /// Whether to look into the templates that are called for objects they
+  /// destroy. A template is written without knowing whether destroying a T is
+  /// safe, so its caller answers for the T it chose.
+  bool CheckDestroyingCalls = false;
+
+  /// If set, collects the functions called.
+  SmallVectorImpl<const FunctionDecl *> *Callees = nullptr;
 
   /// Whether the search also counts what an unsafe-block allows the borrow
   /// checker: a mutable borrow there initializes the object it borrows. The
@@ -518,7 +547,16 @@ public:
         found(CE, UnsafeOpKind::Call, FD);
       else
         found(CE, UnsafeOpKind::IndirectCall);
+    } else if (CheckDestroyingCalls && FD && !CE->containsErrors() &&
+               !isExemptCall(CE)) {
+      if (const CXXDestructorDecl *Dtor =
+              findDestructionInCall(SemaRef, FD, CE->getExprLoc())) {
+        found(CE, UnsafeOpKind::DestroyingCall, FD);
+        Found.back().Destroys = Dtor;
+      }
     }
+    if (Callees && FD)
+      Callees->push_back(FD);
     Inherited::VisitCallExpr(CE);
   }
 
@@ -633,6 +671,24 @@ public:
           RD && RD->hasDefinition() && RD->isPolymorphic() &&
           !RD->isEffectivelyFinal() && mayDenoteBase(E->getLHS()))
         found(E, UnsafeOpKind::ReplacePolymorphic);
+    // It destroys the old object. If the new one is a temporary, that has the
+    // same destructor and has been reported.
+    if (E->getOpcode() == BO_Assign &&
+        !isUnsafeQualifiedOperand(E->getLHS()) &&
+        !isUnsafeQualifiedOperand(E->getRHS()))
+      if (const CXXDestructorDecl *Dtor =
+              getNonTrivialDestructor(Ctx, E->getLHS()->getType());
+          Dtor && !isSafeToCall(SemaRef, Dtor)) {
+        size_t Before = Found.size();
+        Inherited::VisitStmt(E);
+        if (llvm::none_of(llvm::drop_begin(Found, Before),
+                          [&](const UnsafeOp &Op) {
+                            return Op.Kind == UnsafeOpKind::Destroy &&
+                                   Op.Callee == Dtor;
+                          }))
+          found(E, UnsafeOpKind::Destroy, Dtor);
+        return;
+      }
     if (isUnsafeQualifiedOperand(E->getLHS()) ||
         isUnsafeQualifiedOperand(E->getRHS())) {
       Inherited::VisitStmt(E);
@@ -1208,6 +1264,94 @@ static bool isSafeDefaultedSpecialMember(Sema &S, const FunctionDecl *FD) {
   return IsSafe;
 }
 
+/// The destructor that destroying an object of type \p T runs, if it is not
+/// safe to call.
+static const CXXDestructorDecl *getUnsafeDestructor(Sema &S, QualType T,
+                                                    SourceLocation Loc) {
+  if (T.isNull() || T->isDependentType() || isUnsafeQualified(T))
+    return nullptr;
+  const CXXDestructorDecl *Dtor = completeDestructor(S, T, Loc);
+  return Dtor && !isSafeToCall(S, Dtor) ? Dtor : nullptr;
+}
+
+/// If \p FD can destroy an object that a parameter, or its object, borrows or
+/// points to, or a part of one, and doing so is not safe, returns the
+/// destructor.
+static const CXXDestructorDecl *
+getUnsafeDestructorOfParams(Sema &S, const FunctionDecl *FD,
+                            SourceLocation Loc) {
+  auto Check = [&](QualType T) -> const CXXDestructorDecl * {
+    QualType Pointee;
+    if (const auto *Borrow = T->getAs<BorrowType>())
+      Pointee = Borrow->getPointeeType();
+    else
+      Pointee = T->getPointeeType();
+    if (Pointee.isNull() || Pointee.isConstQualified())
+      return nullptr;
+    if (Pointee->isSafeCxxSliceType())
+      Pointee = S.Context.getSafeCxxSliceElementType(Pointee);
+    return getUnsafeDestructor(S, Pointee, Loc);
+  };
+  for (const ParmVarDecl *P : FD->parameters())
+    if (const CXXDestructorDecl *Dtor = Check(P->getType()))
+      return Dtor;
+  if (const auto *MD = dyn_cast<CXXMethodDecl>(FD);
+      MD && MD->isImplicitObjectMemberFunction() && !MD->isConst())
+    return getUnsafeDestructor(
+        S, QualType(S.Context.getCanonicalTagType(MD->getParent())), Loc);
+  return nullptr;
+}
+
+/// Looks for an object that \p FD, an instantiation of a template, destroys
+/// although its destructor is not safe. Unsafe regions are searched too:
+/// their author answers for everything but the choice of template arguments.
+/// Returns the destructor, or null.
+static const CXXDestructorDecl *
+findDestructionInBody(Sema &S, const FunctionDecl *FD, SourceLocation Loc,
+                      llvm::SmallPtrSetImpl<const Decl *> &Visited) {
+  if (!FD->getTemplateInstantiationPattern() ||
+      !Visited.insert(FD->getCanonicalDecl()).second)
+    return nullptr;
+  const CXXDestructorDecl *OfParams = getUnsafeDestructorOfParams(S, FD, Loc);
+  if (!OfParams)
+    return nullptr;
+  if (!FD->isDefined())
+    S.InstantiateFunctionDefinition(Loc, const_cast<FunctionDecl *>(FD));
+  const FunctionDecl *Def = nullptr;
+  if (!FD->isDefined(Def) || !Def->getBody())
+    return OfParams;
+
+  UnsafeOperationFinder Finder(S, /*StopAtFirst=*/false);
+  Finder.SearchUnsafeRegions = true;
+  SmallVector<const FunctionDecl *, 8> Callees;
+  Finder.Callees = &Callees;
+  findUnsafeOperationsInDefinition(Finder, S, Def, Def->getBody());
+  for (const UnsafeOp &Op : Finder.Found) {
+    if (Op.Kind == UnsafeOpKind::Destroy)
+      return cast<CXXDestructorDecl>(Op.Callee);
+    QualType T;
+    if (Op.Kind == UnsafeOpKind::Delete)
+      T = cast<CXXDeleteExpr>(Op.S)->getDestroyedType();
+    else if (Op.Kind == UnsafeOpKind::ExplicitDestructorCall)
+      if (const auto *MCE = dyn_cast<CXXMemberCallExpr>(Op.S))
+        T = MCE->getObjectType();
+    if (const CXXDestructorDecl *Dtor = getUnsafeDestructor(S, T, Loc))
+      return Dtor;
+  }
+  for (const FunctionDecl *Callee : Callees)
+    if (const CXXDestructorDecl *Dtor =
+            findDestructionInBody(S, Callee, Loc, Visited))
+      return Dtor;
+  return nullptr;
+}
+
+static const CXXDestructorDecl *findDestructionInCall(Sema &S,
+                                                      const FunctionDecl *FD,
+                                                      SourceLocation Loc) {
+  llvm::SmallPtrSet<const Decl *, 8> Visited;
+  return findDestructionInBody(S, FD, Loc, Visited);
+}
+
 const Stmt *Sema::findUnsafeOperation(const Expr *E) {
   assert(!E->isInstantiationDependent() &&
          "safeness of a dependent expression is not known");
@@ -1250,21 +1394,6 @@ getUnsafeBlockFixIt(Sema &S, const ParentMap &Parents, const Stmt *Op,
   Wrapped = Cur;
   return std::make_pair(FixItHint::CreateInsertion(Begin, "unsafe { "),
                         FixItHint::CreateInsertion(After, " }"));
-}
-
-/// Whether \p FD is, or is defined inside, an instantiation of a template.
-/// An unsafe region there may be needed by other instantiations.
-static bool isInTemplateInstantiation(const FunctionDecl *FD) {
-  for (const DeclContext *DC = FD; DC; DC = DC->getParent()) {
-    if (const auto *F = dyn_cast<FunctionDecl>(DC);
-        F && F->getTemplateInstantiationPattern())
-      return true;
-    if (const auto *RD = dyn_cast<CXXRecordDecl>(DC);
-        RD && (isa<ClassTemplateSpecializationDecl>(RD) ||
-               RD->getInstantiatedFromMemberClass()))
-      return true;
-  }
-  return false;
 }
 
 /// Warns about each unsafe region \p Finder passed over in the definition of
@@ -1439,6 +1568,8 @@ void Sema::CheckSafeFunctionBody(FunctionDecl *FD, Stmt *Body) {
   bool Defaulted = FD->isDefaulted();
   if (Defaulted)
     Finder.TrustedParamsOf = FD;
+  // An instantiation's own caller looks through it.
+  Finder.CheckDestroyingCalls = !isInTemplateInstantiation(FD);
   findUnsafeOperationsInDefinition(Finder, *this, FD, Body);
 
   // Each statement is offered an unsafe-block once, however many unsafe
@@ -1477,6 +1608,17 @@ void Sema::CheckSafeFunctionBody(FunctionDecl *FD, Stmt *Body) {
               << Context.getCanonicalTagType(Cause.Dtor->getParent());
         continue;
       }
+    }
+    if (Op.Kind == UnsafeOpKind::DestroyingCall) {
+      llvm::SmallPtrSet<const Decl *, 8> Visited;
+      UnsafeDestruction Cause =
+          findUnsafeDestruction(*this, Op.Destroys, Visited)
+              .value_or(UnsafeDestruction{Op.Destroys});
+      Diag(Op.Loc, diag::err_safe_context_destroying_call)
+          << Op.Callee << Cause.ByOverride << Cause.Dtor;
+      SuggestUnsafeBlock(Op);
+      noteUnsafeCallee(*this, Cause.Dtor);
+      continue;
     }
     if (Op.Kind >= UnsafeOpKind::Call && Op.Callee) {
       Diag(Op.Loc, diag::err_safe_context_unsafe_call)

@@ -4238,6 +4238,10 @@ def err_safe_context_unsafe_destroy : Error<
   "destroying %0 is unsafe in a safe context, because it "
   "%select{calls|may call an override of}1 %2, which is not "
   "%select{|declared }1'safe'">;
+def err_safe_context_destroying_call : Error<
+  "calling %0 is unsafe in a safe context, because it may destroy an object "
+  "and so call %select{|an override of }1%2, which is not "
+  "%select{|declared }1'safe'">;
 def note_safe_context_unsafe_element : Note<
   "qualify the element type 'unsafe' to take responsibility for destroying "
   "%0">;
