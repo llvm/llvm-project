@@ -627,15 +627,6 @@ Status NativeProcessOpenBSD::PopulateMemoryRegionCache() {
   return Status();
 }
 
-llvm::Expected<lldb::addr_t>
-NativeProcessOpenBSD::AllocateMemory(size_t size, uint32_t permissions) {
-  return llvm::make_error<UnimplementedError>();
-}
-
-llvm::Error NativeProcessOpenBSD::DeallocateMemory(lldb::addr_t addr) {
-  return llvm::make_error<UnimplementedError>();
-}
-
 size_t NativeProcessOpenBSD::UpdateThreads() { return m_threads.size(); }
 
 Status NativeProcessOpenBSD::SetBreakpoint(lldb::addr_t addr, uint32_t size,
