@@ -603,9 +603,6 @@ bool SelectionDAGISel::runOnMachineFunction(MachineFunction &mf) {
 
   bool InstrRef = mf.useDebugInstrRef();
 
-  // FuncInfo->ValueMap is indexed by instruction number, which can be sparse
-  // after the optimization pipeline.
-  MF->getFunction().renumberInstructions();
   FuncInfo->set(MF->getFunction(), *MF, CurDAG);
 
   ISEL_DUMP(dbgs() << "\n\n\n=== " << FuncName << '\n');
