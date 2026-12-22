@@ -911,9 +911,6 @@ bool CodeGenTypes::isPointerZeroInitializable(QualType T) {
 }
 
 bool CodeGenTypes::isZeroInitializable(QualType T) {
-  if (T->getAs<PointerType>() || T->isNullPtrType())
-    return Context.getTargetNullPointerValue(T) == 0;
-
   if (const auto *AT = Context.getAsArrayType(T)) {
     if (isa<IncompleteArrayType>(AT))
       return true;
@@ -922,6 +919,11 @@ bool CodeGenTypes::isZeroInitializable(QualType T) {
         return true;
     T = Context.getBaseElementType(T);
   }
+
+  // Test pointers after stripping arrays, so that an array of pointers whose
+  // null value is not zero is not zero-initializable either.
+  if (T->getAs<PointerType>() || T->isNullPtrType())
+    return Context.getTargetNullPointerValue(T) == 0;
 
   // Records are non-zero-initializable if they contain any
   // non-zero-initializable subobjects.
