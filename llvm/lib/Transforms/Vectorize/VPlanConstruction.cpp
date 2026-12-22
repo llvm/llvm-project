@@ -2056,13 +2056,16 @@ bool VPlanTransforms::handleFindLastReductions(VPlan &Plan) {
     VPValue *BackedgeSelect = PhiR->getBackedgeValue();
     VPValue *CondSelect = BackedgeSelect;
 
-    // If there's a header mask, the backedge select will not be the find-last
-    // select.
+    // With a header mask, the out of loop findlast requires a guarding select.
+    // The in loop variant can feed the update directly into the phi.
     if (HeaderMask &&
         !match(BackedgeSelect,
                m_SelectLike(m_Specific(HeaderMask), m_VPValue(CondSelect),
-                            m_Specific(PhiR))))
-      return false;
+                            m_Specific(PhiR)))) {
+      if (!PhiR->isInLoop())
+        return false;
+      CondSelect = BackedgeSelect;
+    }
 
     VPValue *Cond = nullptr, *Op1 = nullptr, *Op2 = nullptr;
 
