@@ -33,6 +33,31 @@ llvm.func @fold_icmp_alloca() -> i1 {
 
 // -----
 
+// CHECK-LABEL: @fold_icmp_slt_same_value
+// CHECK-SAME: %[[x:[[:alnum:]]+]]
+llvm.func @fold_icmp_slt_same_value(%x: i32) -> i1 {
+  // CHECK-NOT: %[[x]]
+  // CHECK-NEXT: %[[result:.*]] = llvm.mlir.constant(false) : i1
+  // CHECK-NEXT: llvm.return %[[result]] : i1
+  %0 = llvm.icmp "slt" %x, %x : i32
+  llvm.return %0 : i1
+}
+
+// -----
+
+// Negative test
+// CHECK-LABEL: @fold_icmp_slt_diff_value
+// CHECK-SAME: %[[x:[[:alnum:]]+]]
+// CHECK-SAME: %[[y:[[:alnum:]]+]]
+llvm.func @fold_icmp_slt_diff_value(%x: i32, %y: i32) -> i1 {
+  // CHECK-NEXT: %[[result:.*]] = llvm.icmp "slt" %[[x]], %[[y]] : i32
+  // CHECK-NEXT: llvm.return %[[result]] : i1
+  %0 = llvm.icmp "slt" %x, %y : i32
+  llvm.return %0 : i1
+}
+
+// -----
+
 // CHECK-LABEL: @canonicalize_constant_array_alloca
 llvm.func @canonicalize_constant_array_alloca() -> !llvm.ptr {
   // CHECK-NEXT: %[[ONE:.*]] = llvm.mlir.constant(1 : i32) : i32
