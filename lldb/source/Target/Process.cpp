@@ -1947,13 +1947,11 @@ void Process::RemoveConstituentFromBreakpointSite(
     if (IsAlive())
       llvm::consumeError(ExecuteBreakpointSiteAction(
           *bp_site_sp, BreakpointAction::Disable, /*forbid_delay=*/false));
-    // If the process is running and disabling the site was delayed, the
-    // inferior may still hit the trap. Keep the site until
-    // FlushDelayedBreakpoints() removes it: a site without constituents is not
-    // valid for any thread, so the thread gets no stop reason and the process
-    // resumes. For a stopped process, remove the site from the list
-    // immediately; this helps to generate correct descriptions for one-shot
-    // breakpoints (see StopInfoBreakpoint::GetDescription()).
+    // For a stopped process, remove the site from the list immediately because
+    // StopInfoBreakpoint::GetDescription() relies on that to describe one-shot
+    // breakpoints. For a running process, if disabling was delayed,
+    // FlushDelayedBreakpoints() updates the list after the site is actually
+    // disabled.
     bool disable_was_delayed = IsBreakpointSitePhysicallyEnabled(*bp_site_sp) &&
                                !IsBreakpointSiteEnabled(*bp_site_sp);
     if (!disable_was_delayed || !StateIsRunningState(GetPrivateState()))
