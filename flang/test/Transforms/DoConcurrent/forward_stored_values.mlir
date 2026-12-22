@@ -102,3 +102,81 @@ func.func @hlfir_assign(%land_arg: !i32_array, %val_arg: !f64_array, %flag_arg: 
 // CHECK:           %[[SUM:.*]] = arith.addf %[[FLUX]], %[[VAL]] : f64
 // CHECK:           hlfir.assign %[[SUM]] to %{{.*}} : f64, !fir.ref<f64>
 // CHECK:           omp.yield
+
+// Only the loops converted from `do concurrent` are forwarded. The loads in the
+// OpenMP loop and in the `do` loop, which the conversion leaves alone, are
+// kept.
+//
+//   !$omp parallel do
+//   do i = 1, 100
+//     x = i
+//     a(i) = x
+//   end do
+//   do i = 1, 100
+//     x = i
+//     a(i) = x
+//   end do
+//   do concurrent (i = 1:100)
+//     x = i
+//     a(i) = x
+//   end do
+func.func @not_converted(%a_arg: !i32_array, %x_arg: !fir.ref<i32>) {
+  %c1 = arith.constant 1 : index
+  %c100 = arith.constant 100 : index
+  %scope = fir.dummy_scope : !fir.dscope
+  %shape = fir.shape %c100 : (index) -> !fir.shape<1>
+  %a:2 = hlfir.declare %a_arg(%shape) dummy_scope %scope arg 1 uniq_name("a") : (!i32_array, !fir.shape<1>, !fir.dscope) -> (!i32_array, !i32_array)
+  %x:2 = hlfir.declare %x_arg dummy_scope %scope arg 2 uniq_name("x") : (!fir.ref<i32>, !fir.dscope) -> (!fir.ref<i32>, !fir.ref<i32>)
+  omp.parallel {
+    omp.wsloop {
+      omp.loop_nest (%iv) : index = (%c1) to (%c100) inclusive step (%c1) {
+        %0 = fir.convert %iv : (index) -> i32
+        fir.store %0 to %x#0 : !fir.ref<i32>
+        %1 = fir.load %x#0 : !fir.ref<i32>
+        %2 = hlfir.designate %a#0 (%iv) : (!i32_array, index) -> !fir.ref<i32>
+        fir.store %1 to %2 : !fir.ref<i32>
+        omp.yield
+      }
+    }
+    omp.terminator
+  }
+  fir.do_loop %iv = %c1 to %c100 step %c1 {
+    %0 = fir.convert %iv : (index) -> i32
+    fir.store %0 to %x#0 : !fir.ref<i32>
+    %1 = fir.load %x#0 : !fir.ref<i32>
+    %2 = hlfir.designate %a#0 (%iv) : (!i32_array, index) -> !fir.ref<i32>
+    fir.store %1 to %2 : !fir.ref<i32>
+  }
+  fir.do_concurrent {
+    %i_alloca = fir.alloca i32
+    %i_addr:2 = hlfir.declare %i_alloca uniq_name("i") : (!fir.ref<i32>) -> (!fir.ref<i32>, !fir.ref<i32>)
+    fir.do_concurrent.loop (%iv) = (%c1) to (%c100) step (%c1) {
+      %iv_i32 = fir.convert %iv : (index) -> i32
+      fir.store %iv_i32 to %i_addr#0 : !fir.ref<i32>
+      %0 = fir.load %i_addr#0 : !fir.ref<i32>
+      fir.store %0 to %x#0 : !fir.ref<i32>
+      %1 = fir.load %x#0 : !fir.ref<i32>
+      %2 = hlfir.designate %a#0 (%iv) : (!i32_array, index) -> !fir.ref<i32>
+      fir.store %1 to %2 : !fir.ref<i32>
+    }
+  }
+  return
+}
+
+// CHECK-LABEL: func.func @not_converted(
+// CHECK:         omp.loop_nest
+// CHECK:           fir.store %{{.*}} to %[[X:.*]] : !fir.ref<i32>
+// CHECK:           %[[OMP_X:.*]] = fir.load %[[X]] : !fir.ref<i32>
+// CHECK:           fir.store %[[OMP_X]] to %{{.*}} : !fir.ref<i32>
+// CHECK:         fir.do_loop
+// CHECK:           fir.store %{{.*}} to %[[X]] : !fir.ref<i32>
+// CHECK:           %[[DO_X:.*]] = fir.load %[[X]] : !fir.ref<i32>
+// CHECK:           fir.store %[[DO_X]] to %{{.*}} : !fir.ref<i32>
+// CHECK:         omp.loop_nest
+// CHECK:           %[[DC_X:.*]] = fir.convert %{{.*}} : (index) -> i32
+// CHECK:           fir.store %[[DC_X]] to %{{.*}} : !fir.ref<i32>
+// CHECK-NOT:       fir.load
+// CHECK:           fir.store %[[DC_X]] to %[[X]] : !fir.ref<i32>
+// CHECK-NOT:       fir.load
+// CHECK:           fir.store %[[DC_X]] to %{{.*}} : !fir.ref<i32>
+// CHECK:           omp.yield
