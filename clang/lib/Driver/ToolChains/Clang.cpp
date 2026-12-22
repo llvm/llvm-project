@@ -9,6 +9,7 @@
 #include "Clang.h"
 #include "Arch/AArch64.h"
 #include "Arch/ARM.h"
+#include "Arch/CSKY.h"
 #include "Arch/LoongArch.h"
 #include "Arch/Mips.h"
 #include "Arch/PPC.h"
@@ -1622,6 +1623,16 @@ void Clang::AddAMDGPUTargetArgs(const ArgList &Args,
     A->render(Args, CmdArgs);
 }
 
+void Clang::AddCSKYTargetArgs(const ArgList &Args,
+                              ArgStringList &CmdArgs) const {
+  // softfp uses floating point instructions with the soft float calling
+  // convention, so it is passed as soft.
+  csky::FloatABI FloatABI =
+      csky::getCSKYFloatABI(getToolChain().getDriver(), Args);
+  CmdArgs.push_back("-mfloat-abi");
+  CmdArgs.push_back(FloatABI == csky::FloatABI::Hard ? "hard" : "soft");
+}
+
 void Clang::RenderTargetOptions(const llvm::Triple &EffectiveTriple,
                                 const ArgList &Args, bool KernelOrKext,
                                 ArgStringList &CmdArgs) const {
@@ -1651,6 +1662,10 @@ void Clang::RenderTargetOptions(const llvm::Triple &EffectiveTriple,
 
   case llvm::Triple::amdgpu:
     AddAMDGPUTargetArgs(Args, CmdArgs);
+    break;
+
+  case llvm::Triple::csky:
+    AddCSKYTargetArgs(Args, CmdArgs);
     break;
 
   case llvm::Triple::loongarch32:

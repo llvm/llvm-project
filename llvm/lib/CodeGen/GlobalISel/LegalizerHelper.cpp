@@ -4080,6 +4080,45 @@ LegalizerHelper::bitcastInsertVectorElt(MachineInstr &MI, unsigned TypeIdx,
   unsigned OldNumElts = VecTy.getNumElements();
 
   Register CastVec = MIRBuilder.buildBitcast(CastTy, SrcVec).getReg(0);
+  if (NewNumElts > OldNumElts) {
+    // Decreasing the element size, so each old element spans a run of
+    // NewNumElts / OldNumElts new ones: bitcast the inserted value the same
+    // way and write it across that run, starting at idx * NewNumElts /
+    // OldNumElts. Mirrors the same case in bitcastExtractVectorElt.
+    if (NewNumElts % OldNumElts != 0)
+      return UnableToLegalize;
+
+    // Type holding one old element's worth of new elements.
+    const unsigned NewEltsPerOldElt = NewNumElts / OldNumElts;
+    LLT MidTy =
+        CastTy.changeElementCount(ElementCount::getFixed(NewEltsPerOldElt));
+
+    // Val is bitcast to MidTy below. Bail out rather than build a G_BITCAST
+    // the verifier would reject.
+    if (ValTy.getSizeInBits() != MidTy.getSizeInBits() ||
+        ValTy.isPointerOrPointerVector() || MidTy.isPointerOrPointerVector())
+      return UnableToLegalize;
+
+    auto NewEltsPerOldEltK = MIRBuilder.buildConstant(IdxTy, NewEltsPerOldElt);
+    auto NewBaseIdx = MIRBuilder.buildMul(IdxTy, Idx, NewEltsPerOldEltK);
+    auto CastVal = MIRBuilder.buildBitcast(MidTy, Val);
+    auto ValElts = MIRBuilder.buildUnmerge(NewEltTy, CastVal);
+
+    Register CurVec = CastVec;
+    for (unsigned I = 0; I < NewEltsPerOldElt; ++I) {
+      auto IdxOffset = MIRBuilder.buildConstant(IdxTy, I);
+      auto TmpIdx = MIRBuilder.buildAdd(IdxTy, NewBaseIdx, IdxOffset);
+      CurVec = MIRBuilder
+                   .buildInsertVectorElement(CastTy, CurVec, ValElts.getReg(I),
+                                             TmpIdx)
+                   .getReg(0);
+    }
+
+    MIRBuilder.buildBitcast(Dst, CurVec);
+    MI.eraseFromParent();
+    return Legalized;
+  }
+
   if (NewNumElts < OldNumElts) {
     if (NewEltSize % OldEltSize != 0)
       return UnableToLegalize;
@@ -7160,6 +7199,27 @@ LegalizerHelper::moreElementsVector(MachineInstr &MI, unsigned TypeIdx,
           DstTy.getElementCount() != MoreTy.getElementCount())
         return UnableToLegalize;
 
+      // When changing the condition from a scalar to vector type, make sure the
+      // difference in BooleanContents is accounted for.
+      if (CondTy.getSizeInBits() != 1) {
+        unsigned ScalarExt = MIRBuilder.getBoolExtOp(/*IsVec=*/false);
+        unsigned VectorExt = MIRBuilder.getBoolExtOp(/*IsVec=*/true);
+        if (ScalarExt != VectorExt) {
+          switch (VectorExt) {
+          case TargetOpcode::G_SEXT:
+            CondReg = MIRBuilder.buildSExtInReg(CondTy, CondReg, 1).getReg(0);
+            break;
+          case TargetOpcode::G_ZEXT:
+            CondReg = MIRBuilder.buildZExtInReg(CondTy, CondReg, 1).getReg(0);
+            break;
+          case TargetOpcode::G_ANYEXT:
+            break;
+          default:
+            llvm_unreachable("Unexpected BooleanContent type");
+          }
+        }
+      }
+
       // This is turning a scalar select of vectors into a vector
       // select. Broadcast the select condition.
       auto ShufSplat = MIRBuilder.buildShuffleSplat(MoreTy, CondReg);
@@ -7169,10 +7229,12 @@ LegalizerHelper::moreElementsVector(MachineInstr &MI, unsigned TypeIdx,
       return Legalized;
     }
 
-    if (CondTy.isVector())
-      return UnableToLegalize;
-
     Observer.changingInstr(MI);
+    if (CondTy.isVector()) {
+      assert(DstTy.getElementCount() == CondTy.getElementCount());
+      LLT MoreCondTy = MoreTy.changeElementType(CondTy.getScalarType());
+      moreElementsVectorSrc(MI, MoreCondTy, 1);
+    }
     moreElementsVectorSrc(MI, MoreTy, 2);
     moreElementsVectorSrc(MI, MoreTy, 3);
     moreElementsVectorDst(MI, MoreTy, 0);

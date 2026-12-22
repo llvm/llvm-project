@@ -33,8 +33,8 @@ public:
   void writePltHeader(uint8_t *buf) const override;
   void writePlt(uint8_t *buf, const Symbol &sym,
                 uint64_t pltEntryAddr) const override;
-  void scanSectionImpl(InputSection &, ArrayRef<Elf_Rela>, unsigned shard);
-  void scanSection(InputSection &, unsigned shard) override;
+  void scanSectionImpl(InputSection &, ArrayRef<Elf_Rela>,
+                       unsigned shard) override;
   bool needsThunk(RelExpr expr, RelType type, const InputFile *file,
                   uint64_t branchAddr, const Symbol &s,
                   int64_t a) const override;
@@ -732,10 +732,6 @@ void MIPS::scanSectionImpl(InputSection &sec, ArrayRef<Elf_Rela> rels,
       rs.process(expr, type, offset, sym, addend);
     }
   }
-}
-
-void MIPS::scanSection(InputSection &sec, unsigned shard) {
-  elf::scanSection1(*this, sec, shard);
 }
 
 void MIPS::relocate(uint8_t *loc, const Relocation &rel, uint64_t val) const {

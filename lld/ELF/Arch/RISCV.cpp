@@ -39,8 +39,8 @@ public:
   void writePltHeader(uint8_t *buf) const override;
   void writePlt(uint8_t *buf, const Symbol &sym,
                 uint64_t pltEntryAddr) const override;
-  void scanSectionImpl(InputSection &, ArrayRef<Elf_Rela>, unsigned shard);
-  void scanSection(InputSection &, unsigned shard) override;
+  void scanSectionImpl(InputSection &, ArrayRef<Elf_Rela>,
+                       unsigned shard) override;
   RelType getDynRel(RelType type) const override;
   RelExpr getRelExpr(RelType type, const Symbol &s,
                      const uint8_t *loc) const override;
@@ -497,10 +497,6 @@ void RISCV::scanSectionImpl(InputSection &sec, ArrayRef<Elf_Rela> rels,
                     [](const Relocation &lhs, const Relocation &rhs) {
                       return lhs.offset < rhs.offset;
                     });
-}
-
-void RISCV::scanSection(InputSection &sec, unsigned shard) {
-  elf::scanSection1(*this, sec, shard);
 }
 
 void RISCV::relocate(uint8_t *loc, const Relocation &rel, uint64_t val) const {

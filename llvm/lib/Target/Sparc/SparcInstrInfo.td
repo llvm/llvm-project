@@ -101,6 +101,9 @@ def HasHardQuad : Predicate<"Subtarget->hasHardQuad()">;
 // instruction.
 def HasLeonCASA : Predicate<"Subtarget->hasLeonCasa()">;
 
+// IsLeon - This is true for the LEON processors.
+def IsLeon : Predicate<"Subtarget->isLeon()">;
+
 // HasCASA - This is true when the target processor supports CASA instruction.
 def HasCASA : Predicate<"Subtarget->hasLeonCasa() || Subtarget->isV9()">,
               AssemblerPredicate<(any_of LeonCASA, FeatureV9)>;
@@ -2322,9 +2325,13 @@ let Predicates = [HasNoV9, HasV8] in {
   def : Pat<(atomic_fence timm, timm), (V8BAR)>;
 }
 
-// V7 has no stbar. As in GCC, a fence is only a compiler barrier there.
+// V7 has no stbar. As in GCC, a fence is only a compiler barrier there,
+// except on the V7 LEON3. It is TSO like the other LEON3s, so a sequentially
+// consistent fence still needs ldstub as a store-load barrier.
 let Predicates = [HasNoV8] in
   def : Pat<(atomic_fence timm, timm), (MEMBARRIER)>;
+let Predicates = [HasNoV8, IsLeon] in
+  def : Pat<(atomic_fence (i32 7), timm), (V8BAR)>;
 
 // We have to handle both 32 and 64-bit cases.
 let Predicates = [HasV9] in {

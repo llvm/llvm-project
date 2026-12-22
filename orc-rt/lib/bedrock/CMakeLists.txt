@@ -10,7 +10,8 @@ set(ORC_RT_BEDROCK_SOURCES
   Session.cpp
   SimpleNativeMemoryMap.cpp
   SimpleSymbolTable.cpp
-  ThreadPoolRunner.cpp
+  TaskDispatcher.cpp
+  ThreadPoolTaskDispatcher.cpp
   sps/AllSPSCI.cpp
   sps/CallSPSCI.cpp
   sps/GDBJITRegistrarSPSCI.cpp
