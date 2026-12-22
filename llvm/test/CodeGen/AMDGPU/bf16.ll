@@ -5260,8 +5260,8 @@ define { <32 x i32>, bfloat } @test_overflow_stack(bfloat %a, <32 x i32> %b) #0 
 ; GFX900-NEXT:    buffer_store_dword v27, v0, s[0:3], 0 offen offset:100
 ; GFX900-NEXT:    buffer_store_dword v26, v0, s[0:3], 0 offen offset:96
 ; GFX900-NEXT:    buffer_store_dword v25, v0, s[0:3], 0 offen offset:92
-; GFX900-NEXT:    buffer_load_dword v25, off, s[0:3], s32 offset:8
 ; GFX900-NEXT:    s_nop 0
+; GFX900-NEXT:    buffer_load_dword v25, off, s[0:3], s32 offset:8
 ; GFX900-NEXT:    buffer_load_dword v26, off, s[0:3], s32 offset:4
 ; GFX900-NEXT:    buffer_load_dword v27, off, s[0:3], s32
 ; GFX900-NEXT:    s_nop 0

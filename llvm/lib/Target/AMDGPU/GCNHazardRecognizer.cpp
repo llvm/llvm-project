@@ -1309,6 +1309,7 @@ int GCNHazardRecognizer::checkSoftClauseHazards(MachineInstr *MEM) const {
   // (including itself). If we encounter this situation, we need to break the
   // clause by inserting a non SMEM instruction.
 
+  bool ClauseEmpty = true;
   for (MachineInstr *MI : EmittedInstrs) {
     // When we hit a non-SMEM instruction then we have passed the start of the
     // clause and we can stop.
@@ -1318,17 +1319,25 @@ int GCNHazardRecognizer::checkSoftClauseHazards(MachineInstr *MEM) const {
     if (IsSMRD ? breaksSMEMSoftClause(MI) : breaksVMEMSoftClause(MI))
       break;
 
+    ClauseEmpty = false;
     addClauseInst(*MI);
   }
 
-  if (ClauseDefs.none())
+  // An empty ClauseDefs can still be a clause of stores, which a load can
+  // conflict with.
+  if (ClauseEmpty)
     return 0;
 
   // We need to make sure not to put loads and stores in the same clause if they
   // use the same address. For now, just start a new clause whenever we see a
-  // store.
-  if (MEM->mayStore())
-    return 1;
+  // store after an instruction that defines a register. A store with no
+  // explicit destination writes no register, but a returning atomic does.
+  if (MEM->mayStore()) {
+    if (ClauseDefs.any())
+      return 1;
+    if (MEM->getNumExplicitDefs() == 0)
+      return 0;
+  }
 
   addClauseInst(*MEM);
 

@@ -679,6 +679,7 @@ define protected amdgpu_kernel void @may_alias_atomic_cmpxchg(ptr addrspace(1) %
 ; GCN-NEXT:    s_waitcnt lgkmcnt(0)
 ; GCN-NEXT:    v_mov_b32_e32 v0, s6
 ; GCN-NEXT:    global_atomic_cmpswap v2, v[0:1], s[2:3]
+; GCN-NEXT:    s_nop 0
 ; GCN-NEXT:    global_load_dword v0, v2, s[0:1]
 ; GCN-NEXT:    s_waitcnt vmcnt(0)
 ; GCN-NEXT:    global_store_dword v2, v0, s[2:3]
@@ -706,6 +707,7 @@ define protected amdgpu_kernel void @may_alias_atomic_rmw(ptr addrspace(1) %in, 
 ; GCN-NEXT:    v_mov_b32_e32 v1, 5
 ; GCN-NEXT:    s_waitcnt lgkmcnt(0)
 ; GCN-NEXT:    global_atomic_add v0, v1, s[2:3]
+; GCN-NEXT:    s_nop 0
 ; GCN-NEXT:    global_load_dword v1, v0, s[0:1]
 ; GCN-NEXT:    s_waitcnt vmcnt(0)
 ; GCN-NEXT:    global_store_dword v0, v1, s[2:3]
@@ -1005,6 +1007,7 @@ define amdgpu_kernel void @no_alias_store_release(ptr addrspace(1) noalias %out,
 ; GCN-NEXT:    v_mov_b32_e32 v1, 1
 ; GCN-NEXT:    s_waitcnt lgkmcnt(0)
 ; GCN-NEXT:    global_store_dword v0, v1, s[6:7]
+; GCN-NEXT:    s_nop 0
 ; GCN-NEXT:    global_load_dword v1, v0, s[2:3]
 ; GCN-NEXT:    s_waitcnt vmcnt(0)
 ; GCN-NEXT:    global_store_dword v0, v1, s[0:1]
@@ -1116,6 +1119,7 @@ define amdgpu_kernel void @no_alias_rmw_release(ptr addrspace(1) noalias %out, p
 ; GCN-NEXT:    v_mov_b32_e32 v1, 1
 ; GCN-NEXT:    s_waitcnt lgkmcnt(0)
 ; GCN-NEXT:    global_atomic_add v0, v1, s[6:7]
+; GCN-NEXT:    s_nop 0
 ; GCN-NEXT:    global_load_dword v1, v0, s[2:3]
 ; GCN-NEXT:    s_waitcnt vmcnt(0)
 ; GCN-NEXT:    global_store_dword v0, v1, s[0:1]
@@ -1201,6 +1205,7 @@ define amdgpu_kernel void @no_alias_cmpxchg_release(ptr addrspace(1) noalias %ou
 ; GCN-NEXT:    v_mov_b32_e32 v1, 1
 ; GCN-NEXT:    s_waitcnt lgkmcnt(0)
 ; GCN-NEXT:    global_atomic_cmpswap v2, v[0:1], s[6:7]
+; GCN-NEXT:    s_nop 0
 ; GCN-NEXT:    global_load_dword v0, v2, s[2:3]
 ; GCN-NEXT:    s_waitcnt vmcnt(0)
 ; GCN-NEXT:    global_store_dword v2, v0, s[0:1]
