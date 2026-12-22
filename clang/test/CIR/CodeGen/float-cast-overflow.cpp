@@ -2,6 +2,7 @@
 // RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -fno-strict-float-cast-overflow -fclangir -emit-llvm %s -o - | FileCheck %s --check-prefix=SAT
 // RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -fno-strict-float-cast-overflow -emit-llvm %s -o - | FileCheck %s --check-prefix=SAT
 // RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -fclangir -emit-llvm %s -o - | FileCheck %s --check-prefix=DEFAULT
+// RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -emit-llvm %s -o - | FileCheck %s --check-prefix=DEFAULT
 
 using FloatVec = float __attribute__((vector_size(16)));
 using IntVec = int __attribute__((vector_size(16)));

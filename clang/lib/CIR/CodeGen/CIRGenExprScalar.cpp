@@ -570,7 +570,8 @@ public:
         // If we can't recognize overflow as undefined behavior, assume that
         // overflow saturates. This protects against normal optimizations if we
         // are compiling with non-standard FP semantics.
-        // __builtin_convertvector uses a regular vector cast in Clang.
+        // Restrict saturation to scalars. For vector and matrix casts, dstTy
+        // is the element type, so it differs from fullDstTy.
         if (!cgf.cgm.getCodeGenOpts().StrictFloatCastOverflow &&
             fullDstTy == dstTy)
           return builder.createFPToIntSat(src.getLoc(), src,
