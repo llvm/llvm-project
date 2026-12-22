@@ -462,6 +462,13 @@ void UseUsingCheck::check(const MatchFinder::MatchResult &Result) {
         LastTagDeclRange->second.getEnd(), 0, SM, LO);
 
     SuffixTextInfo = getRangeTextInfo(AfterTag, NameLoc, SM, LO);
+    const StringRef Suffix = SuffixTextInfo.Text;
+    const StringRef::size_type First = findFirstNonWhitespace(Suffix);
+
+    if (First != StringRef::npos && Suffix[First] == '(' &&
+        !SuffixTextInfo.Tokens.HasPointerOrRef) {
+      SuffixTextInfo = {};
+    }
   }
 
   const bool SuffixHasComment = SuffixTextInfo.Tokens.HasComment;
