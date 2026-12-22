@@ -25,3 +25,23 @@ entry:
   %0 = tail call i32 asm sideeffect "vmovd ${1:k}, $0", "=r,x,~{dirflag},~{fpsr},~{flags}"(<2 x i64> <i64 240518168632, i64 240518168632>)
   ret i32 %0
 }
+
+; CHECK: error: nested variants found in inline asm string: '$(a$(b$)$)'
+define void @nested_variants() {
+  call void asm "$(a$(b$)$)", ""()
+  ret void
+}
+
+; CHECK: error: invalid operand in inline asm: '#SRCLOC $1'
+define void @operand_past_srcloc() {
+  call void asm "#SRCLOC $1", ""(), !srcloc !0
+  ret void
+}
+
+; CHECK: error: invalid operand in inline asm: '#STRICTFP $0'
+define void @operand_past_strictfp_defs() strictfp {
+  call void asm "#STRICTFP $0", ""()
+  ret void
+}
+
+!0 = !{i64 1}

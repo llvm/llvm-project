@@ -63,6 +63,7 @@
 ; CHECK-NEXT:     machine-scheduler
 ; CHECK-NEXT:     greedy<all>
 ; CHECK-NEXT:     virt-reg-rewriter
+; CHECK-NEXT:     regalloc-scoring
 ; CHECK-NEXT:     stack-slot-coloring
 ; CHECK-NEXT:     machine-cp
 ; CHECK-NEXT:     machinelicm

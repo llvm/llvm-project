@@ -1,0 +1,33 @@
+# RUN: llc -mtriple=s390x-linux-gnu -mcpu=zEC12 -start-before=post-ra-pseudos \
+# RUN:   -stop-after=post-ra-pseudos -verify-machineinstrs %s -o - \
+# RUN:   | FileCheck %s
+#
+# Check that copyPhysReg() adds implicit uses of the super register to the two
+# 64-bit moves it splits a GR128 COPY into. This matters when only one of the
+# sub-registers of the source is defined: the machine verifier accepts the use
+# of the undefined half only because of the implicit use of the super register.
+
+---
+name:            copy_gr128_high_undef
+body:             |
+  bb.0:
+    liveins: $r2d
+
+    ; CHECK-LABEL: name: copy_gr128_high_undef
+    ; CHECK: $r4d = LGR $r2d, implicit $r2q
+    ; CHECK-NEXT: $r5d = LGR $r3d, implicit $r2q
+    $r4q = COPY renamable $r2q
+    Return implicit $r4q
+...
+---
+name:            copy_gr128_low_undef_killed
+body:             |
+  bb.0:
+    liveins: $r3d
+
+    ; CHECK-LABEL: name: copy_gr128_low_undef_killed
+    ; CHECK: $r4d = LGR killed $r2d, implicit $r2q
+    ; CHECK-NEXT: $r5d = LGR killed $r3d, implicit killed $r2q
+    $r4q = COPY killed renamable $r2q
+    Return implicit $r4q
+...

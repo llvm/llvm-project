@@ -142,10 +142,10 @@ def sm3p1 : RISCVBuiltin<"unsigned int(unsigned int)">;
 //===----------------------------------------------------------------------===//
 // Zihintntl extension.
 //===----------------------------------------------------------------------===//
-let Features = "zihintntl", Attributes = [CustomTypeChecking] in {
+let Features = "zihintntl", Attributes = [NoThrow, CustomTypeChecking] in {
 def ntl_load : RISCVBuiltin<"void(...)">;
 def ntl_store : RISCVBuiltin<"void(...)">;
-} // Features = "zihintntl", Attributes = [CustomTypeChecking]
+} // Features = "zihintntl", Attributes = [NoThrow, CustomTypeChecking]
 
 //===----------------------------------------------------------------------===//
 // Zihintpause extension.

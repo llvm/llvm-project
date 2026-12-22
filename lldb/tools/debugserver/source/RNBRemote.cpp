@@ -257,8 +257,8 @@ RNBRemote::RNBRemote()
     : m_ctx(), m_comm(), m_arch(), m_continue_thread(-1), m_thread(-1),
       m_mutex(), m_dispatch_queue_offsets(),
       m_dispatch_queue_offsets_addr(INVALID_NUB_ADDRESS), m_recent_reads(),
-      m_qSymbol_index(UINT32_MAX), m_packets_recvd(0), m_packets(),
-      m_rx_packets(), m_rx_partial_data(), m_rx_pthread(0),
+      m_short_reads(), m_qSymbol_index(UINT32_MAX), m_packets_recvd(0),
+      m_packets(), m_rx_packets(), m_rx_partial_data(), m_rx_pthread(0),
       m_max_payload_size(DEFAULT_GDB_REMOTE_PROTOCOL_BUFSIZE - 4),
       m_extended_mode(false), m_noack_mode(false),
       m_thread_suffix_supported(false), m_list_threads_in_stop_reply(false),
@@ -374,8 +374,6 @@ void RNBRemote::CreatePacketTable() {
                      "List valid continue-with-thread-actions actions"));
   t.push_back(Packet(read_data_from_memory, &RNBRemote::HandlePacket_x, NULL,
                      "x", "Read data from memory"));
-  t.push_back(Packet(write_data_to_memory, &RNBRemote::HandlePacket_X, NULL,
-                     "X", "Write data to memory"));
   t.push_back(Packet(insert_hardware_bp, &RNBRemote::HandlePacket_z, NULL, "Z1",
                      "Insert hardware breakpoint"));
   t.push_back(Packet(remove_hardware_bp, &RNBRemote::HandlePacket_z, NULL, "z1",
@@ -1346,32 +1344,6 @@ static cpu_type_t best_guess_cpu_type() {
   }
 #endif
   return 0;
-}
-
-/* Read the bytes in STR which are GDB Remote Protocol binary encoded bytes
- (8-bit bytes).
- This encoding uses 0x7d ('}') as an escape character for
- 0x7d ('}'), 0x23 ('#'), 0x24 ('$'), 0x2a ('*').
- LEN is the number of bytes to be processed.  If a character is escaped,
- it is 2 characters for LEN.  A LEN of -1 means decode-until-nul-byte
- (end of string).  */
-static std::vector<uint8_t> decode_binary_data(const char *str, size_t len) {
-  std::vector<uint8_t> bytes;
-  if (len == 0) {
-    return bytes;
-  }
-  if (len == (size_t)-1)
-    len = strlen(str);
-
-  while (len--) {
-    unsigned char c = *str++;
-    if (c == 0x7d && len > 0) {
-      len--;
-      c = *str++ ^ 0x20;
-    }
-    bytes.push_back(c);
-  }
-  return bytes;
 }
 
 // If the value side of a key-value pair in JSON is a string,
@@ -2782,6 +2754,13 @@ static_assert(k_expedite_stack_arg_size <= k_expedite_stack_window,
 static const size_t k_recent_reads_count = 16;
 static const nub_size_t k_recent_read_max_size = 512;
 
+// Reads of at most k_short_read_max_size bytes (pointers, such as each
+// thread's Swift task pointer) are re-read at every stop and sent in the stop
+// reply.  Up to k_short_reads_per_thread per thread are kept.
+static const nub_size_t k_short_read_max_size = 8;
+static const size_t k_short_reads_per_thread = 1;
+static const size_t k_short_reads_min_count = 16;
+
 // Heuristic to decide whether frame 0's $fp looks like a valid frame pointer.
 static bool FrameZeroFPLooksValid(nub_process_t pid, nub_thread_t tid,
                                   uint64_t sp, uint64_t fp,
@@ -2844,6 +2823,13 @@ void RNBRemote::RecordRecentRead(nub_addr_t addr, nub_size_t size) {
   if (size == 0 || size > k_recent_read_max_size)
     return;
 
+  if (size <= k_short_read_max_size) {
+    RecordShortRead(addr, size);
+    // Keep short reads out of the ring of recent reads, so that they do not
+    // push out the larger ranges that jThreadsInfo expedites.
+    return;
+  }
+
   auto entry = std::make_pair(addr, size);
   auto pos = std::find(m_recent_reads.begin(), m_recent_reads.end(), entry);
   if (pos != m_recent_reads.end())
@@ -2852,6 +2838,23 @@ void RNBRemote::RecordRecentRead(nub_addr_t addr, nub_size_t size) {
 
   while (m_recent_reads.size() > k_recent_reads_count)
     m_recent_reads.pop_front();
+}
+
+void RNBRemote::RecordShortRead(nub_addr_t addr, nub_size_t size) {
+  auto entry = std::make_pair(addr, size);
+  auto pos = std::find(m_short_reads.begin(), m_short_reads.end(), entry);
+  if (pos != m_short_reads.end())
+    m_short_reads.erase(pos);
+  m_short_reads.push_back(entry);
+  TrimShortReads();
+}
+
+void RNBRemote::TrimShortReads() {
+  const size_t max_count = std::max<size_t>(
+      k_short_reads_min_count,
+      k_short_reads_per_thread * DNBProcessGetNumThreads(m_ctx.ProcessID()));
+  while (m_short_reads.size() > max_count)
+    m_short_reads.pop_front();
 }
 
 rnb_err_t RNBRemote::SendStopReplyPacketForThread(nub_thread_t tid) {
@@ -2873,6 +2876,7 @@ rnb_err_t RNBRemote::SendStopReplyPacketForThread(nub_thread_t tid) {
       m_dispatch_queue_offsets_addr = INVALID_NUB_ADDRESS;
       m_dispatch_queue_offsets.Clear();
       m_recent_reads.clear();
+      m_short_reads.clear();
     }
 
     std::ostringstream ostrm;
@@ -3106,6 +3110,12 @@ rnb_err_t RNBRemote::SendStopReplyPacketForThread(nub_thread_t tid) {
     ReadStackMemory(pid, tid, stack_chunks, 2);
     AppendExpeditedMemoryToStopReply(stack_chunks, ostrm);
 
+    TrimShortReads();
+    std::vector<ExpeditedMemory> short_read_chunks;
+    for (const auto &[addr, size] : m_short_reads)
+      AppendExpeditedMemory(pid, addr, size, short_read_chunks);
+    AppendExpeditedMemoryToStopReply(short_read_chunks, ostrm);
+
     std::vector<uint64_t> added_binaries;
     JSONGenerator::ObjectSP detailed_binary_infos;
 
@@ -3263,12 +3273,13 @@ rnb_err_t RNBRemote::HandlePacket_M(const char *p) {
     return HandlePacket_ILLFORMED(__FILE__, __LINE__, p,
                                   "Uneven # of hex chars for data in M packet");
   }
-  if (datalen == 0) {
-    return SendPacket("OK");
+  if (datalen / 2 != length) {
+    return HandlePacket_ILLFORMED(
+        __FILE__, __LINE__, p, "Data bytes in M packet does not match length");
   }
 
-  uint8_t *buf = (uint8_t *)alloca(datalen / 2);
-  uint8_t *i = buf;
+  std::vector<uint8_t> buf(datalen / 2);
+  uint8_t *i = buf.data();
 
   while (*p != '\0' && *(p + 1) != '\0') {
     char hexbuf[3];
@@ -3286,7 +3297,7 @@ rnb_err_t RNBRemote::HandlePacket_M(const char *p) {
   }
 
   nub_size_t wrote =
-      DNBProcessMemoryWrite(m_ctx.ProcessID(), addr, length, buf);
+      DNBProcessMemoryWrite(m_ctx.ProcessID(), addr, length, buf.data());
   if (wrote != length)
     return SendErrorPacket("E09");
   else
@@ -3557,59 +3568,6 @@ rnb_err_t RNBRemote::HandlePacket_x(const char *p) {
   return SendPacket(ostrm.str());
 }
 
-rnb_err_t RNBRemote::HandlePacket_X(const char *p) {
-  if (p == NULL || p[0] == '\0' || strlen(p) < 3) {
-    return HandlePacket_ILLFORMED(__FILE__, __LINE__, p, "Too short X packet");
-  }
-
-  char *c;
-  p++;
-  errno = 0;
-  nub_addr_t addr = strtoull(p, &c, 16);
-  if (errno != 0 && addr == 0) {
-    return HandlePacket_ILLFORMED(__FILE__, __LINE__, p,
-                                  "Invalid address in X packet");
-  }
-  if (*c != ',') {
-    return HandlePacket_ILLFORMED(__FILE__, __LINE__, p,
-                                  "Comma sep missing in X packet");
-  }
-
-  /* Advance 'p' to the length part of the packet.  NB this is the length of the
-     packet
-     including any escaped chars.  The data payload may be a little bit smaller
-     after
-     decoding.  */
-  p += (c - p) + 1;
-
-  errno = 0;
-  auto length = strtoul(p, NULL, 16);
-  if (errno != 0 && length == 0) {
-    return HandlePacket_ILLFORMED(__FILE__, __LINE__, p,
-                                  "Invalid length in X packet");
-  }
-
-  // I think gdb sends a zero length write request to test whether this
-  // packet is accepted.
-  if (length == 0) {
-    return SendPacket("OK");
-  }
-
-  std::vector<uint8_t> data = decode_binary_data(c, -1);
-  std::vector<uint8_t>::const_iterator it;
-  uint8_t *buf = (uint8_t *)alloca(data.size());
-  uint8_t *i = buf;
-  for (it = data.begin(); it != data.end(); ++it) {
-    *i++ = *it;
-  }
-
-  nub_size_t wrote =
-      DNBProcessMemoryWrite(m_ctx.ProcessID(), addr, data.size(), buf);
-  if (wrote != data.size())
-    return SendErrorPacket("E08");
-  return SendPacket("OK");
-}
-
 static bool RNBRemoteShouldCancelCallback(void *not_used) {
   RNBRemoteSP remoteSP(g_remoteSP);
   if (remoteSP.get() != NULL) {
@@ -3852,6 +3810,7 @@ rnb_err_t RNBRemote::HandlePacket_qSupported(const char *p) {
   // The stopped thread's frame 0 stack memory is expedited in jThreadsInfo.
   reply << "ExpediteStack+;";
   reply << "ExpediteRecentReads+;";
+  reply << "ExpediteShortReads+;";
   return SendPacket(reply.str().c_str());
 }
 
