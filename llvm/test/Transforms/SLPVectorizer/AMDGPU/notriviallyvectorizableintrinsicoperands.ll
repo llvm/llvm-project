@@ -779,13 +779,16 @@ define void @affine_phis_constant_offset_updates_vectorizable_users(ptr addrspac
 ; GCN-NEXT:  [[ENTRY:.*]]:
 ; GCN-NEXT:    br label %[[LOOP:.*]]
 ; GCN:       [[LOOP]]:
-; GCN-NEXT:    [[TMP0:%.*]] = phi <2 x i32> [ <i32 0, i32 1>, %[[ENTRY]] ], [ [[TMP1:%.*]], %[[LOOP]] ]
-; GCN-NEXT:    [[TMP1]] = add <2 x i32> [[TMP0]], splat (i32 64)
+; GCN-NEXT:    [[I0:%.*]] = phi i32 [ 0, %[[ENTRY]] ], [ [[N0:%.*]], %[[LOOP]] ]
+; GCN-NEXT:    [[I1:%.*]] = phi i32 [ 1, %[[ENTRY]] ], [ [[N1:%.*]], %[[LOOP]] ]
+; GCN-NEXT:    [[N0]] = add i32 [[I0]], 64
+; GCN-NEXT:    [[N1]] = add i32 [[I1]], 64
+; GCN-NEXT:    [[TMP0:%.*]] = insertelement <2 x i32> poison, i32 [[N0]], i64 0
+; GCN-NEXT:    [[TMP1:%.*]] = insertelement <2 x i32> [[TMP0]], i32 [[N1]], i64 1
 ; GCN-NEXT:    [[TMP2:%.*]] = sitofp <2 x i32> [[TMP1]] to <2 x float>
 ; GCN-NEXT:    [[TMP3:%.*]] = fmul <2 x float> [[TMP2]], splat (float 3.000000e+00)
 ; GCN-NEXT:    [[TMP4:%.*]] = fadd <2 x float> [[TMP3]], splat (float 1.000000e+00)
 ; GCN-NEXT:    store <2 x float> [[TMP4]], ptr addrspace(1) [[OUT]], align 4
-; GCN-NEXT:    [[N0:%.*]] = extractelement <2 x i32> [[TMP1]], i64 0
 ; GCN-NEXT:    [[C:%.*]] = icmp slt i32 [[N0]], [[N]]
 ; GCN-NEXT:    br i1 [[C]], label %[[LOOP]], label %[[EXIT:.*]]
 ; GCN:       [[EXIT]]:

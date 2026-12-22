@@ -17982,6 +17982,13 @@ InstructionCost BoUpSLP::getLostLSRBenefit(const TreeEntry &TE, bool AsGather,
   if (!TE.hasState() || TE.getOpcode() != Instruction::PHI ||
       TE.getMainOp()->getNumOperands() > MaxPHINumOperands)
     return InstructionCost::getInvalid();
+  Type *ScalarTy = TE.getMainOp()->getType();
+  if (!ScalarTy->isIntegerTy())
+    return InstructionCost::getInvalid();
+  if (InstructionCost Probe =
+          TTI->getConstantOffsetIVsLSRBenefit(ScalarTy, int64_t{0}, CostKind);
+      !Probe.isValid() || Probe == 0)
+    return InstructionCost::getInvalid();
   const bool IsGather = AsGather || TE.isGather() ||
                         Shared.TransformedToGatherNodes.contains(&TE);
   if (!IsGather && (TE.State == TreeEntry::SplitVectorize ||
@@ -21078,6 +21085,8 @@ BoUpSLP::calculateTreeCostAndTrimNonProfitable(ArrayRef<Value *> VectorizedVals,
   SmallPtrSet<Value *, 4> CheckedExtracts;
   SmallSetVector<TreeEntry *, 4> GatheredLoadsNodes;
   SmallDenseMap<const TreeEntry *, InstructionCost> ExtractCosts;
+  SmallBitVector HasLSRBenefit(Candidate.VectorizableTree.size());
+  SmallBitVector SubtreeHasLSRBenefit(Candidate.VectorizableTree.size());
   LLVM_DEBUG(dbgs() << "SLP: Calculating cost for tree of size "
                     << Candidate.VectorizableTree.size() << ".\n");
   // The V-only-dependent part of the predicate. Same V is commonly seen in
@@ -21190,8 +21199,10 @@ BoUpSLP::calculateTreeCostAndTrimNonProfitable(ArrayRef<Value *> VectorizedVals,
       }
     }
     if (InstructionCost LSRBenefit = getLostLSRBenefit(TE);
-        LSRBenefit.isValid())
+        LSRBenefit.isValid()) {
       C += LSRBenefit;
+      HasLSRBenefit.set(TE.Idx);
+    }
     Cost += C;
     NodesCosts.try_emplace(&TE, C);
     LLVM_DEBUG(dbgs() << "SLP: Adding cost " << C << " for bundle "
@@ -21276,16 +21287,20 @@ BoUpSLP::calculateTreeCostAndTrimNonProfitable(ArrayRef<Value *> VectorizedVals,
     SubtreeCosts.assign(
         Candidate.VectorizableTree.size(),
         std::tuple<InstructionCost, InstructionCost, SmallVector<unsigned>>());
+    SubtreeHasLSRBenefit.reset();
     auto UpdateParentNodes =
         [&](const TreeEntry *UserTE, const TreeEntry *TE,
             InstructionCost TotalCost, InstructionCost Cost,
             SmallDenseSet<std::pair<const TreeEntry *, const TreeEntry *>, 4>
                 &VisitedUser,
             bool AddToList = true) {
+          const bool PropagateLSR = SubtreeHasLSRBenefit.test(TE->Idx);
           while (UserTE &&
                  VisitedUser.insert(std::make_pair(TE, UserTE)).second) {
             std::get<0>(SubtreeCosts[UserTE->Idx]) += TotalCost;
             std::get<1>(SubtreeCosts[UserTE->Idx]) += Cost;
+            if (PropagateLSR)
+              SubtreeHasLSRBenefit.set(UserTE->Idx);
             if (AddToList)
               std::get<2>(SubtreeCosts[UserTE->Idx]).push_back(TE->Idx);
             UserTE = UserTE->UserTreeIndex.UserTE;
@@ -21302,6 +21317,8 @@ BoUpSLP::calculateTreeCostAndTrimNonProfitable(ArrayRef<Value *> VectorizedVals,
       InstructionCost ExtractCost = ExtractCosts.lookup(&TE);
       std::get<0>(SubtreeCosts[TE.Idx]) += C + ExtractCost;
       std::get<1>(SubtreeCosts[TE.Idx]) += C;
+      if (HasLSRBenefit.test(TE.Idx))
+        SubtreeHasLSRBenefit.set(TE.Idx);
       if (const TreeEntry *UserTE = TE.UserTreeIndex.UserTE) {
         SmallDenseSet<std::pair<const TreeEntry *, const TreeEntry *>, 4>
             VisitedUser;
@@ -21378,11 +21395,13 @@ BoUpSLP::calculateTreeCostAndTrimNonProfitable(ArrayRef<Value *> VectorizedVals,
     }
     return BVCost;
   };
-  auto RecostEntry = [&](const TreeEntry *TE) {
+  auto RecostEntry = [&](const TreeEntry *TE, bool UpdateLSR = true) {
     InstructionCost C =
         ScaleCost(getEntryCost(TE, VectorizedVals, CheckedExtracts), TE);
-    if (InstructionCost LSRBenefit = getLostLSRBenefit(*TE);
-        LSRBenefit.isValid())
+    InstructionCost LSRBenefit = getLostLSRBenefit(*TE);
+    if (UpdateLSR)
+      HasLSRBenefit[TE->Idx] = LSRBenefit.isValid();
+    if (LSRBenefit.isValid())
       C += LSRBenefit;
     return C;
   };
@@ -21448,7 +21467,7 @@ BoUpSLP::calculateTreeCostAndTrimNonProfitable(ArrayRef<Value *> VectorizedVals,
     DroppedGathersCost = 0;
     auto HasCost = [&](const auto &P) { return NodesCosts.contains(P.first); };
     for (const auto &[BVE, _] : make_filter_range(ValuesToInsert, HasCost))
-      DroppedGathersCost += RecostEntry(BVE);
+      DroppedGathersCost += RecostEntry(BVE, /*UpdateLSR=*/false);
     if (SavedGatherChoices)
       Candidate.GatherChoices = std::move(*SavedGatherChoices);
     else if (!Candidate.GatherChoices.empty())
@@ -21512,6 +21531,15 @@ BoUpSLP::calculateTreeCostAndTrimNonProfitable(ArrayRef<Value *> VectorizedVals,
       C += P.second;
     return C;
   };
+  auto RecostPHINodes = [&]() {
+    for (const std::unique_ptr<TreeEntry> &TE : Candidate.VectorizableTree) {
+      if (Shared.DeletedNodes.contains(TE.get()) || !TE->hasState() ||
+          TE->getOpcode() != Instruction::PHI || !NodesCosts.contains(TE.get()))
+        continue;
+      if (TE->isGather() || TE->State == TreeEntry::Vectorize)
+        NodesCosts[TE.get()] = RecostEntry(TE.get());
+    }
+  };
   // The splat subtrees are speculative. The ones that do not pay off even in
   // the full tree are dropped before the trimming: the reusing gathers are
   // priced for the broadcast from the subtree vector while the subtree is
@@ -21520,6 +21548,7 @@ BoUpSLP::calculateTreeCostAndTrimNonProfitable(ArrayRef<Value *> VectorizedVals,
   // profitable.
   if (DropUnprofitableSplatSubtrees(/*EraseCosts=*/true)) {
     DropDeadGatheredLoads(/*EraseCosts=*/true);
+    RecostPHINodes();
     ComputeSubtreeCosts();
     Cost = SumNodesCosts();
   }
@@ -21605,7 +21634,9 @@ BoUpSLP::calculateTreeCostAndTrimNonProfitable(ArrayRef<Value *> VectorizedVals,
     // Calculate the gather cost of the root node.
     const uint64_t Scale = GetEntryScale(TE);
     const InstructionCost MinSubtreeCost =
-        InstructionCost(TE->Scalars.size()) * Scale;
+        SubtreeHasLSRBenefit.test(TE->Idx)
+            ? InstructionCost(1)
+            : InstructionCost(TE->Scalars.size()) * Scale;
     InstructionCost TotalSubtreeCost = std::get<0>(Worklist.top().second);
     InstructionCost SubtreeCost = std::get<1>(Worklist.top().second);
     if (TotalSubtreeCost < MinSubtreeCost) {
@@ -21957,7 +21988,11 @@ BoUpSLP::calculateTreeCostAndTrimNonProfitable(ArrayRef<Value *> VectorizedVals,
     // gather nodes, not just for the transformed ones.
     if (TE->isGather() || !NodesCosts.contains(TE.get()) ||
         (TE->State == TreeEntry::Vectorize && TE->hasState() &&
-         TE->getOpcode() == Instruction::PHI))
+         TE->getOpcode() == Instruction::PHI &&
+         TE->getMainOp()->getType()->isIntegerTy() &&
+         TTI->getConstantOffsetIVsLSRBenefit(TE->getMainOp()->getType(),
+                                             int64_t{0},
+                                             CostKind) != TTI::TCC_Free))
       NodesCosts[TE.get()] = RecostEntry(TE.get());
   }
 
@@ -21988,12 +22023,15 @@ BoUpSLP::calculateTreeCostAndTrimNonProfitable(ArrayRef<Value *> VectorizedVals,
       for (const std::unique_ptr<TreeEntry> &TE : Candidate.VectorizableTree)
         if (TE->isGather() && !Shared.DeletedNodes.contains(TE.get()))
           NodesCosts[TE.get()] = RecostEntry(TE.get());
-      DropUnprofitableSplatSubtrees(/*EraseCosts=*/false);
+      const bool DroppedSplat =
+          DropUnprofitableSplatSubtrees(/*EraseCosts=*/false);
       // Dropping the splat subtrees may leave the gathered loads subtrees
       // built for them without surviving gather users.
       DropDeadGatheredLoads(/*EraseCosts=*/false);
       for (const TreeEntry *TE : Shared.DeletedNodes)
         NodesCosts.erase(TE);
+      if (DroppedSplat)
+        RecostPHINodes();
     }
     return SumNodesCosts();
   };

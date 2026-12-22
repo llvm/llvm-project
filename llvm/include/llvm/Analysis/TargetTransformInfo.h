@@ -912,7 +912,8 @@ public:
   /// \returns the estimated per-iteration cost saved by LSR when scalar IVs of
   /// type \p Ty, differing from a base IV by the constant \p Offsets, are
   /// rewritten in terms of that single IV. This benefit is lost if the
-  /// recurrences become hidden from SCEV by vectorization.
+  /// recurrences become hidden from SCEV by vectorization. Returning TCC_Free
+  /// for an offset of 0 indicates no constant-offset LSR benefit for \p Ty.
   LLVM_ABI InstructionCost getConstantOffsetIVsLSRBenefit(
       Type *Ty, ArrayRef<int64_t> Offsets, TargetCostKind CostKind) const;
 
