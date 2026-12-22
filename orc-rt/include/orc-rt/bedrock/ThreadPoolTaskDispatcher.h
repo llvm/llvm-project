@@ -1,4 +1,4 @@
-//===- ThreadPoolRunner.h - Run tasks in a thread pool ----------*- C++ -*-===//
+//===- ThreadPoolTaskDispatcher.h - Run tasks in a thread pool --*- C++ -*-===//
 //
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 // See https://llvm.org/LICENSE.txt for license information.
@@ -6,12 +6,12 @@
 //
 //===----------------------------------------------------------------------===//
 //
-// ThreadPoolRunner implementation.
+// ThreadPoolTaskDispatcher implementation.
 //
 //===----------------------------------------------------------------------===//
 
-#ifndef ORC_RT_BEDROCK_THREADPOOLRUNNER_H
-#define ORC_RT_BEDROCK_THREADPOOLRUNNER_H
+#ifndef ORC_RT_BEDROCK_THREADPOOLTASKDISPATCHER_H
+#define ORC_RT_BEDROCK_THREADPOOLTASKDISPATCHER_H
 
 #include "orc-rt/bedrock/TaskDispatcher.h"
 
@@ -30,19 +30,20 @@ namespace orc_rt {
 ///
 /// shutdown() stops new dispatches (subsequent tasks are discarded), waits for
 /// the workers to drain any pending tasks, and joins them. It must not be
-/// called from one of the runner's own worker threads. shutdown() must have
-/// been called before the runner is destroyed (asserted). Session guarantees
-/// this for its dispatcher.
-class ThreadPoolRunner : public TaskDispatcher {
+/// called from one of the dispatcher's own worker threads. shutdown() must have
+/// been called before the dispatcher is destroyed (asserted). Session
+/// guarantees this for its dispatcher.
+class ThreadPoolTaskDispatcher : public TaskDispatcher {
 public:
-  ThreadPoolRunner(size_t NumThreads);
+  ThreadPoolTaskDispatcher(size_t NumThreads);
   /// Requires that shutdown() has been called.
-  ~ThreadPoolRunner() override;
+  ~ThreadPoolTaskDispatcher() override;
 
-  ThreadPoolRunner(const ThreadPoolRunner &) = delete;
-  ThreadPoolRunner &operator=(const ThreadPoolRunner &) = delete;
-  ThreadPoolRunner(ThreadPoolRunner &&) = delete;
-  ThreadPoolRunner &operator=(ThreadPoolRunner &&) = delete;
+  ThreadPoolTaskDispatcher(const ThreadPoolTaskDispatcher &) = delete;
+  ThreadPoolTaskDispatcher &
+  operator=(const ThreadPoolTaskDispatcher &) = delete;
+  ThreadPoolTaskDispatcher(ThreadPoolTaskDispatcher &&) = delete;
+  ThreadPoolTaskDispatcher &operator=(ThreadPoolTaskDispatcher &&) = delete;
 
   /// Enqueue a task to be run by a worker thread. Discards the task if
   /// shutdown has been called.
@@ -67,4 +68,4 @@ private:
 
 } // namespace orc_rt
 
-#endif // ORC_RT_BEDROCK_THREADPOOLRUNNER_H
+#endif // ORC_RT_BEDROCK_THREADPOOLTASKDISPATCHER_H

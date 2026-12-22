@@ -11,7 +11,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "orc-rt/bedrock/Session.h"
-#include "orc-rt/bedrock/QueueingRunner.h"
+#include "orc-rt/bedrock/QueueingTaskDispatcher.h"
 #include "orc-rt/support/sps/SPSWrapperFunction.h"
 
 #include "orc-rt-c/bedrock/Session.h"
@@ -127,8 +127,8 @@ public:
   /// Hook used to defer controller-side work (the simulated controller
   /// handler invocation, and the OnComplete callback for completed calls).
   /// Tests typically wire this to push onto the same WorkQueue that the
-  /// Session's QueueingRunner uses, so that a single drain advances both
-  /// sides.
+  /// Session's QueueingTaskDispatcher uses, so that a single drain advances
+  /// both sides.
   using PostFn = move_only_function<void(move_only_function<void()>)>;
 
   MockControllerAccess(Session &SS, PostFn Post = {},
@@ -317,9 +317,11 @@ private:
 };
 
 /// Build a PostFn for MockControllerAccess that pushes its work onto the
-/// supplied queue. With this, a single QueueingRunner::runFIFOUntilEmpty(Q)
-/// call advances both Session-side and controller-side work.
-inline MockControllerAccess::PostFn postOnto(QueueingRunner<>::WorkQueue &Q) {
+/// supplied queue. With this, a single
+/// QueueingTaskDispatcher::runFIFOUntilEmpty(Q) call advances both Session-side
+/// and controller-side work.
+inline MockControllerAccess::PostFn
+postOnto(QueueingTaskDispatcher<>::WorkQueue &Q) {
   return
       [&Q](move_only_function<void()> Work) { Q.push_back(std::move(Work)); };
 }
@@ -473,7 +475,7 @@ TEST(SessionTest, ScheduleShutdownFromOnDetachHandler) {
 
 TEST(SessionTest, RedundantAsyncShutdown) {
   // Check that redundant calls to shutdown have their callbacks run.
-  QueueingRunner<>::WorkQueue Tasks;
+  QueueingTaskDispatcher<>::WorkQueue Tasks;
   Session S(mockExecutorProcessInfo(), queueingDispatch(Tasks), noErrors);
 
   // Initiate shutdown here, and wait for the on-shutdown callbacks to start
@@ -497,7 +499,7 @@ TEST(SessionTest, ExpectedShutdownSequenceWithNoOutstandingKeepalives) {
   bool SessionShutdownComplete = false;
 
   {
-    QueueingRunner<>::WorkQueue Tasks;
+    QueueingTaskDispatcher<>::WorkQueue Tasks;
     Session S(mockExecutorProcessInfo(), queueingDispatch(Tasks), noErrors);
     S.addService(
         std::make_unique<MockService>(DetachOpIdx, ShutdownOpIdx, OpIdx));
@@ -513,7 +515,7 @@ TEST(SessionTest, ExpectedShutdownSequenceWithNoOutstandingKeepalives) {
 }
 
 TEST(SessionTest, OutstandingKeepalivesDelayShutdown) {
-  QueueingRunner<>::WorkQueue Tasks;
+  QueueingTaskDispatcher<>::WorkQueue Tasks;
   Session S(mockExecutorProcessInfo(), queueingDispatch(Tasks), noErrors);
 
   size_t OpIdx = 0;
@@ -706,11 +708,11 @@ TEST(SessionTest, InstanceSymbolsConflictingAddFails) {
 TEST(ControllerAccessTest, Basics) {
   // Test that we can set the ControllerAccess implementation and still shut
   // down as expected.
-  QueueingRunner<>::WorkQueue Tasks;
+  QueueingTaskDispatcher<>::WorkQueue Tasks;
   Session S(mockExecutorProcessInfo(), queueingDispatch(Tasks), noErrors);
   S.attach<MockControllerAccess>(BootstrapInfo(S), postOnto(Tasks));
 
-  QueueingRunner<>::runFIFOUntilEmpty(Tasks);
+  QueueingTaskDispatcher<>::runFIFOUntilEmpty(Tasks);
 }
 
 // A ControllerAccess that is attached but whose controller connection is
@@ -797,7 +799,7 @@ TEST(ControllerAccessTest, CAPICallControllerRoundTrip) {
   // (orc_rt_Session_callController) and confirm that the result bytes, the
   // session handle, and the caller-supplied context are all threaded back to
   // the C return function.
-  QueueingRunner<>::WorkQueue Tasks;
+  QueueingTaskDispatcher<>::WorkQueue Tasks;
   Session S(mockExecutorProcessInfo(), queueingDispatch(Tasks), noErrors);
   S.attach<MockControllerAccess>(BootstrapInfo(S), postOnto(Tasks));
 
@@ -807,7 +809,7 @@ TEST(ControllerAccessTest, CAPICallControllerRoundTrip) {
       WrapperFunctionBuffer::copyFrom("hello", 5).release(),
       &capiCallControllerReturn, &R);
 
-  QueueingRunner<>::runFIFOUntilEmpty(Tasks);
+  QueueingTaskDispatcher<>::runFIFOUntilEmpty(Tasks);
 
   EXPECT_TRUE(R.Ran) << "C return function never fired";
   EXPECT_EQ(R.S, wrap(&S)) << "Session handle not threaded through";
@@ -816,7 +818,7 @@ TEST(ControllerAccessTest, CAPICallControllerRoundTrip) {
 
 TEST(ControllerAccessTest, ValidCallToController) {
   // Simulate a call to a controller handler.
-  QueueingRunner<>::WorkQueue Tasks;
+  QueueingTaskDispatcher<>::WorkQueue Tasks;
   Session S(mockExecutorProcessInfo(), queueingDispatch(Tasks), noErrors);
   S.attach<MockControllerAccess>(BootstrapInfo(S), postOnto(Tasks));
 
@@ -830,14 +832,14 @@ TEST(ControllerAccessTest, ValidCallToController) {
       },
       41, 1);
 
-  QueueingRunner<>::runFIFOUntilEmpty(Tasks);
+  QueueingTaskDispatcher<>::runFIFOUntilEmpty(Tasks);
 
   EXPECT_EQ(Result, 42);
 }
 
 TEST(ControllerAccessTest, CallToControllerBeforeAttach) {
   // Expect calls to the controller prior to attaching to fail.
-  QueueingRunner<>::WorkQueue Tasks;
+  QueueingTaskDispatcher<>::WorkQueue Tasks;
   Session S(mockExecutorProcessInfo(), queueingDispatch(Tasks), noErrors);
 
   Error Err = Error::success();
@@ -856,7 +858,7 @@ TEST(ControllerAccessTest, CallToControllerBeforeAttach) {
 
 TEST(ControllerAccessTest, CallToControllerAfterDetach) {
   // Expect calls to the controller prior to attaching to fail.
-  QueueingRunner<>::WorkQueue Tasks;
+  QueueingTaskDispatcher<>::WorkQueue Tasks;
   Session S(mockExecutorProcessInfo(), queueingDispatch(Tasks), noErrors);
   S.attach<MockControllerAccess>(BootstrapInfo(S), postOnto(Tasks));
 
@@ -878,7 +880,7 @@ TEST(ControllerAccessTest, CallToControllerAfterDetach) {
 
 TEST(ControllerAccessTest, CallFromController) {
   // Simulate a call from the controller.
-  QueueingRunner<>::WorkQueue Tasks;
+  QueueingTaskDispatcher<>::WorkQueue Tasks;
   Session S(mockExecutorProcessInfo(), queueingDispatch(Tasks), noErrors);
   MockControllerAccess *CA = nullptr;
   S.attach<MockControllerAccess>(BootstrapInfo(S), postOnto(Tasks),
@@ -893,7 +895,7 @@ TEST(ControllerAccessTest, CallFromController) {
       },
       41, 1);
 
-  QueueingRunner<>::runFIFOUntilEmpty(Tasks);
+  QueueingTaskDispatcher<>::runFIFOUntilEmpty(Tasks);
 
   EXPECT_EQ(Result, 42);
 }
@@ -919,7 +921,7 @@ TEST(ControllerAccessTest, WrapperCallTokenReleasedWhenFnReturns) {
   // policy in docs/Design.md. Check this by having Fn defer its Return call
   // past its own return, then confirming that Session shutdown's drain phase
   // does not wait on that deferred call.
-  QueueingRunner<>::WorkQueue Tasks;
+  QueueingTaskDispatcher<>::WorkQueue Tasks;
   Session S(mockExecutorProcessInfo(), queueingDispatch(Tasks), noErrors);
   MockControllerAccess *CA = nullptr;
   S.attach<MockControllerAccess>(BootstrapInfo(S), postOnto(Tasks),
@@ -936,7 +938,7 @@ TEST(ControllerAccessTest, WrapperCallTokenReleasedWhenFnReturns) {
       },
       &DeferredReturn);
 
-  QueueingRunner<>::runFIFOUntilEmpty(Tasks);
+  QueueingTaskDispatcher<>::runFIFOUntilEmpty(Tasks);
 
   // Fn ran and deferred its Return call, so no result should have been sent
   // back yet.
@@ -999,7 +1001,7 @@ TEST(ControllerAccessTest, BootstrapInfoPassedToConnect) {
 
 TEST(ControllerAccessTest, PlainAttach) {
   // Attach a with pre-constructed ControllerAccess instance.
-  QueueingRunner<>::WorkQueue Tasks;
+  QueueingTaskDispatcher<>::WorkQueue Tasks;
   Session S(mockExecutorProcessInfo(), queueingDispatch(Tasks), noErrors);
   auto CA = MockControllerAccess::Create(S, false, postOnto(Tasks));
   ASSERT_THAT_EXPECTED(CA, Succeeded());
@@ -1015,7 +1017,7 @@ TEST(ControllerAccessTest, PlainAttach) {
       },
       41, 1);
 
-  QueueingRunner<>::runFIFOUntilEmpty(Tasks);
+  QueueingTaskDispatcher<>::runFIFOUntilEmpty(Tasks);
 
   EXPECT_EQ(Result, 42);
 }
@@ -1023,7 +1025,7 @@ TEST(ControllerAccessTest, PlainAttach) {
 TEST(ControllerAccessTest, TryAttachSuccess) {
   // A successful Create attaches the controller, which then services calls
   // just like one attached via attach<T>.
-  QueueingRunner<>::WorkQueue Tasks;
+  QueueingTaskDispatcher<>::WorkQueue Tasks;
   Session S(mockExecutorProcessInfo(), queueingDispatch(Tasks), noErrors);
   ASSERT_THAT_ERROR(S.tryAttach<MockControllerAccess>(
                         BootstrapInfo(S), /*Fail=*/false, postOnto(Tasks)),
@@ -1039,7 +1041,7 @@ TEST(ControllerAccessTest, TryAttachSuccess) {
       },
       41, 1);
 
-  QueueingRunner<>::runFIFOUntilEmpty(Tasks);
+  QueueingTaskDispatcher<>::runFIFOUntilEmpty(Tasks);
 
   EXPECT_EQ(Result, 42);
 }

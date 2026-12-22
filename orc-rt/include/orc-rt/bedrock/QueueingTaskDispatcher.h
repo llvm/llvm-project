@@ -1,4 +1,4 @@
-//===------------------------ QueueingRunner.h ------------------*- C++ -*-===//
+//===- QueueingTaskDispatcher.h - Queue tasks for later ---------*- C++ -*-===//
 //
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 // See https://llvm.org/LICENSE.txt for license information.
@@ -6,12 +6,12 @@
 //
 //===----------------------------------------------------------------------===//
 //
-// QueueingRunner class template.
+// QueueingTaskDispatcher class template.
 //
 //===----------------------------------------------------------------------===//
 
-#ifndef ORC_RT_BEDROCK_QUEUEINGRUNNER_H
-#define ORC_RT_BEDROCK_QUEUEINGRUNNER_H
+#ifndef ORC_RT_BEDROCK_QUEUEINGTASKDISPATCHER_H
+#define ORC_RT_BEDROCK_QUEUEINGTASKDISPATCHER_H
 
 #include "orc-rt/bedrock/TaskDispatcher.h"
 
@@ -73,9 +73,9 @@ private:
 /// queue, leaving the caller free to drain the queue however and whenever they
 /// choose.
 ///
-/// QueueingRunner is intended for use on systems where threads are not
+/// QueueingTaskDispatcher is intended for use on systems where threads are not
 /// available, and for unit tests. For most uses of the ORC runtime,
-/// alternatives like ThreadPoolRunner are preferred.
+/// alternatives like ThreadPoolTaskDispatcher are preferred.
 ///
 /// WorkQueue may be any container that stores Task values and supports:
 ///   - `void push_back(T)`, which appends, or discards its argument if the
@@ -90,16 +90,16 @@ private:
 /// close() must be atomic with respect to push_back, so that no value is
 /// enqueued after close() returns.
 ///
-/// Since the caller, not the runner, runs queued tasks, shutdown() cannot wait
-/// for them to complete: it closes the queue, so subsequent dispatches are
+/// Since the caller, not the dispatcher, runs queued tasks, shutdown() cannot
+/// wait for them to complete: it closes the queue, so subsequent dispatches are
 /// discarded. Tasks already in the queue at shutdown remain there for the
 /// caller to run or destroy.
 template <typename WorkQueueT = detail::SynchronizedDeque<Task>>
-class QueueingRunner : public TaskDispatcher {
+class QueueingTaskDispatcher : public TaskDispatcher {
 public:
   using WorkQueue = WorkQueueT;
 
-  QueueingRunner(WorkQueueT &Pending) : Pending(Pending) {}
+  QueueingTaskDispatcher(WorkQueueT &Pending) : Pending(Pending) {}
 
   /// Enqueue a task to be run later. Discards the task if shutdown has been
   /// called.
@@ -127,8 +127,8 @@ private:
 };
 
 template <typename WorkQueueT>
-QueueingRunner(WorkQueueT &) -> QueueingRunner<WorkQueueT>;
+QueueingTaskDispatcher(WorkQueueT &) -> QueueingTaskDispatcher<WorkQueueT>;
 
 } // namespace orc_rt
 
-#endif // ORC_RT_BEDROCK_QUEUEINGRUNNER_H
+#endif // ORC_RT_BEDROCK_QUEUEINGTASKDISPATCHER_H
