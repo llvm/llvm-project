@@ -1612,6 +1612,9 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   then included textually. Whether the error appeared depended on the import
   order. (#GH252028)
 
+- Clang no longer rejects immediate-escalating expressions in constexpr member
+  functions of class templates.
+
 #### Bug Fixes to AST Handling
 
 - `Expr::HasSideEffects` no longer crashes on a result-dependent `_Generic`
@@ -1764,8 +1767,10 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 #### X86 Support
 
 - Support `AVX10_V2_AUX` ISA (`-mavx10v2aux`).
+- Support ACE FP16/FP32 outer product ISAs (`-maceopfp16`, `-maceopfp32`).
 - Support `AVX10.3` ISA (`-mavx10.3`), including the `VPINTERLEAVE`
   intrinsics.
+- Support `AVX10_VPMLDSABFLYDQ` ISA (`-mavx10vpmldsabflydq`).
 - `__FLT_EVAL_METHOD__` is now 0 instead of 2 when SSE is disabled and float
   and double are not evaluated in x87 registers: when x87 is also disabled, for
   example with `-mno-sse -mno-x87`, `-mgeneral-regs-only` or `-march=lakemont`,

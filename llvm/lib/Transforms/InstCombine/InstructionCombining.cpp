@@ -1585,8 +1585,8 @@ void InstCombinerImpl::freelyInvertAllUsersOf(Value *I, Value *IgnoredUser) {
     for (unsigned Idx = 0, End = DbgVal->getNumVariableLocationOps();
          Idx != End; ++Idx)
       if (DbgVal->getVariableLocationOp(Idx) == I)
-        DbgVal->setExpression(
-            DIExpression::appendOpsToArg(DbgVal->getExpression(), Ops, Idx));
+        DbgVal->setExpression(DIExpression::appendOpsToArg(
+            DbgVal->getExpression(), Ops, Idx, /*StackValue=*/true));
   }
 }
 
