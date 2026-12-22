@@ -939,7 +939,7 @@ bool SIShrinkInstructions::tryInvertCndMaskCondition(
   };
   SmallVector<MachineInstr *, 4> CndMasks;
   int Gain = 0;
-  for (MachineOperand &Use : MRI->use_operands(CondReg)) {
+  for (MachineOperand &Use : MRI->use_nodbg_operands(CondReg)) {
     MachineInstr &UseMI = *Use.getParent();
     unsigned Opc = UseMI.getOpcode();
     if (Opc != AMDGPU::V_CNDMASK_B32_e64 || Use.getSubReg() ||
@@ -960,6 +960,19 @@ bool SIShrinkInstructions::tryInvertCndMaskCondition(
     return false;
 
   LLVM_DEBUG(dbgs() << "Inverting " << CmpMI);
+
+  // Debug info that refers to the condition would see the inverted value, so
+  // make it undef instead. That covers DBG_VALUEs of the register, DBG_PHIs of
+  // it, and DBG_INSTR_REFs to the V_CMP's debug instruction number.
+  MRI->markUsesInDebugValueAsUndef(CondReg);
+  SmallVector<MachineInstr *, 1> DbgPHIs;
+  for (MachineInstr &DbgMI : MRI->use_instructions(CondReg))
+    if (DbgMI.isDebugPHI())
+      DbgPHIs.push_back(&DbgMI);
+  for (MachineInstr *DbgPHI : DbgPHIs)
+    DbgPHI->eraseFromParent();
+  CmpMI.dropDebugNumber();
+
   if (ClassMask)
     ClassMask->setImm(NewClassMask);
   else
@@ -1115,8 +1128,11 @@ bool SIShrinkInstructions::run(MachineFunction &MF) {
       if (!TII->isVOP3(MI))
         continue;
 
-      if (!IsPostRA)
-        Changed |= tryInvertCndMaskCondition(MI);
+      if (!IsPostRA && tryInvertCndMaskCondition(MI)) {
+        Changed = true;
+        // This may have erased a DBG_PHI, which could have been Next.
+        Next = std::next(I);
+      }
 
       if (MI.getOpcode() == AMDGPU::V_MAD_F32_e64 ||
           MI.getOpcode() == AMDGPU::V_FMA_F32_e64 ||
