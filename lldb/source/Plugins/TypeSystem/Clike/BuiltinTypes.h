@@ -100,8 +100,7 @@ public:
     if (m_kind)
       return *m_kind == BuiltinKind::Void;
     // We might have a bespoke 'void' type.
-    return m_encoding == lldb::eEncodingInvalid &&
-           GetName().GetName() == "void";
+    return m_encoding == lldb::eEncodingInvalid && GetName() == "void";
   }
 
   /// True for a builtin the C++ integral promotions apply to ([conv.prom]).

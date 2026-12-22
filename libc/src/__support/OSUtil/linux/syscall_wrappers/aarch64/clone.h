@@ -35,21 +35,23 @@ LIBC_INLINE long clone_impl(int flags, void *child_stack, pid_t *parent_tid,
   register void *x3 asm("x3") = tls;
   register pid_t *x4 asm("x4") = child_tid;
 
-  LIBC_INLINE_ASM("svc #0\n\t"
-                  "cbnz x0, 1f\n\t"
-                  // Child execution:
-                  // Zero frame pointer to terminate call stack unwinding.
-                  "mov x29, #0\n\t"
-                  "ldp x1, x0, [sp], #16\n\t"
-                  "blr x1\n\t"
-                  "mov x8, %[sys_exit]\n\t"
-                  // Does not return.
-                  "svc #0\n\t"
-                  // Just in case it does..
-                  "brk #0\n\t"
-                  "1:\n\t" : "+r"(x0) : "r"(x8),
-                  "r"(x1), "r"(x2), "r"(x3),
-                  "r"(x4), [sys_exit] "i"(SYS_exit) : "memory", "cc");
+  asm volatile("svc #0\n\t"
+               "cbnz x0, 1f\n\t"
+               // Child execution:
+               // Zero frame pointer to terminate call stack unwinding.
+               "mov x29, #0\n\t"
+               "ldp x1, x0, [sp], #16\n\t"
+               "blr x1\n\t"
+               "mov x8, %[sys_exit]\n\t"
+               // Does not return.
+               "svc #0\n\t"
+               // Just in case it does..
+               "brk #0\n\t"
+               "1:\n\t"
+               : "+r"(x0)
+               : "r"(x8), "r"(x1), "r"(x2), "r"(x3),
+                 "r"(x4), [sys_exit] "i"(SYS_exit)
+               : "memory", "cc");
   return x0;
 }
 

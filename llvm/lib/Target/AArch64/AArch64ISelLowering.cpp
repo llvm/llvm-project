@@ -983,6 +983,8 @@ AArch64TargetLowering::AArch64TargetLowering(const TargetMachine &TM,
     setOperationAction(ISD::ATOMIC_STORE, MVT::i128, Custom);
   }
 
+  setAtomicLoadExtAction(ISD::ZEXTLOAD, MVT::i32, {MVT::i8, MVT::i16}, Legal);
+
   // 256 bit non-temporal stores can be lowered to STNP. Do this as part of the
   // custom lowering, as there are no un-paired non-temporal stores and
   // legalization will break up 256 bit inputs.
@@ -1396,15 +1398,6 @@ AArch64TargetLowering::AArch64TargetLowering(const TargetMachine &TM,
           setOperationAction(Op, Ty, Legal);
     }
 
-    // LRINT and LLRINT.
-    for (auto Op : {ISD::LRINT, ISD::LLRINT}) {
-      for (MVT Ty : {MVT::v2f32, MVT::v4f32, MVT::v2f64})
-        setOperationAction(Op, Ty, Custom);
-      if (Subtarget->hasFullFP16())
-        for (MVT Ty : {MVT::v4f16, MVT::v8f16})
-          setOperationAction(Op, Ty, Custom);
-    }
-
     setTruncStoreAction(MVT::v4i16, MVT::v4i8, Custom);
     setTruncStoreAction(MVT::v2i32, MVT::v2i16, Custom);
 
@@ -1790,8 +1783,6 @@ AArch64TargetLowering::AArch64TargetLowering(const TargetMachine &TM,
       setOperationAction({ISD::FFLOOR, ISD::STRICT_FFLOOR}, VT, Custom);
       setOperationAction({ISD::FNEARBYINT, ISD::STRICT_FNEARBYINT}, VT, Custom);
       setOperationAction({ISD::FRINT, ISD::STRICT_FRINT}, VT, Custom);
-      setOperationAction(ISD::LRINT, VT, Custom);
-      setOperationAction(ISD::LLRINT, VT, Custom);
       setOperationAction({ISD::FROUND, ISD::STRICT_FROUND}, VT, Custom);
       setOperationAction({ISD::FROUNDEVEN, ISD::STRICT_FROUNDEVEN}, VT, Custom);
       setOperationAction({ISD::FTRUNC, ISD::STRICT_FTRUNC}, VT, Custom);
@@ -2644,8 +2635,6 @@ void AArch64TargetLowering::addTypeForFixedLengthSVE(MVT VT) {
   setOperationAction(ISD::FP_TO_UINT_SAT, VT, Custom);
   setOperationAction(ISD::FP_TO_SINT_SAT, VT, Custom);
   setOperationAction(ISD::FRINT, VT, Default);
-  setOperationAction(ISD::LRINT, VT, Default);
-  setOperationAction(ISD::LLRINT, VT, Default);
   setOperationAction(ISD::FROUND, VT, Default);
   setOperationAction(ISD::FROUNDEVEN, VT, Default);
   setOperationAction(ISD::FSQRT, VT, Default);
@@ -3041,9 +3030,8 @@ void AArch64TargetLowering::computeKnownBitsForTargetNode(
     }
     break;
   }
-  case AArch64ISD::SHL_PRED:
-  case AArch64ISD::SRL_PRED:
-  case AArch64ISD::SRA_PRED: {
+  case AArch64ISD::LSL_PRED:
+  case AArch64ISD::LSR_PRED: {
     SDValue Pg = Op->getOperand(0);
     if (!isAllActivePredicate(DAG, Pg))
       break;
@@ -3052,13 +3040,39 @@ void AArch64TargetLowering::computeKnownBitsForTargetNode(
         DAG.computeKnownBits(Op->getOperand(1), DemandedElts, Depth + 1);
     KnownBits KnownAmt =
         DAG.computeKnownBits(Op->getOperand(2), DemandedElts, Depth + 1);
+    unsigned BitWidth = KnownVal.getBitWidth();
 
-    if (Op.getOpcode() == AArch64ISD::SHL_PRED)
-      Known = KnownBits::shl(KnownVal, KnownAmt);
-    else if (Op.getOpcode() == AArch64ISD::SRL_PRED)
-      Known = KnownBits::lshr(KnownVal, KnownAmt);
-    else
-      Known = KnownBits::ashr(KnownVal, KnownAmt);
+    // KnownBits shift operators assume out-of-range shift amounts are poison,
+    // but SVE logical shifts return zero.
+    if (KnownAmt.getMinValue().ult(BitWidth)) {
+      if (Op.getOpcode() == AArch64ISD::LSL_PRED)
+        Known = KnownBits::shl(KnownVal, KnownAmt);
+      else
+        Known = KnownBits::lshr(KnownVal, KnownAmt);
+
+      if (KnownAmt.getMaxValue().uge(BitWidth))
+        Known = Known.intersectWith(
+            KnownBits::makeConstant(APInt::getZero(BitWidth)));
+    } else
+      Known.setAllZero();
+    break;
+  }
+  case AArch64ISD::ASR_PRED: {
+    SDValue Pg = Op->getOperand(0);
+    if (!isAllActivePredicate(DAG, Pg))
+      break;
+
+    KnownBits KnownVal =
+        DAG.computeKnownBits(Op->getOperand(1), DemandedElts, Depth + 1);
+    KnownBits KnownAmt =
+        DAG.computeKnownBits(Op->getOperand(2), DemandedElts, Depth + 1);
+    unsigned BitWidth = KnownVal.getBitWidth();
+    // KnownBits shift operators assume out-of-range shift amounts are poison,
+    // but SVE arthmitic shifts effectively saturate them at BitWidth - 1.
+    APInt MaxShiftAmt(KnownAmt.getBitWidth(), BitWidth - 1);
+    KnownAmt = KnownBits::umin(KnownAmt, KnownBits::makeConstant(MaxShiftAmt));
+
+    Known = KnownBits::ashr(KnownVal, KnownAmt);
     break;
   }
   case ISD::INTRINSIC_WO_CHAIN:
@@ -3118,6 +3132,20 @@ unsigned AArch64TargetLowering::ComputeNumSignBitsForTargetNode(
     unsigned Tmp =
         DAG.ComputeNumSignBits(Op.getOperand(0), DemandedElts, Depth + 1);
     return std::min<uint64_t>(Tmp + Op.getConstantOperandVal(1), VTBits);
+  }
+  case AArch64ISD::ADDHN: {
+    // Mirroring the logic for ISD::ADD
+    unsigned Tmp =
+        DAG.ComputeNumSignBits(Op.getOperand(0), DemandedElts, Depth + 1);
+    if (Tmp == 1)
+      return 1;
+    unsigned Tmp2 =
+        DAG.ComputeNumSignBits(Op.getOperand(1), DemandedElts, Depth + 1);
+    if (Tmp2 == 1)
+      return 1;
+    unsigned SignBitsOfAdd = std::min(Tmp, Tmp2) - 1;
+    // High half of the sum, which keeps at most VTBits of its sign bits.
+    return std::min(SignBitsOfAdd, VTBits);
   }
   }
 
@@ -5523,26 +5551,6 @@ SDValue AArch64TargetLowering::LowerFP_TO_INT_SAT(SDValue Op,
   return DAG.getNode(ISD::TRUNCATE, DL, DstVT, Sat);
 }
 
-SDValue AArch64TargetLowering::LowerVectorXRINT(SDValue Op,
-                                                SelectionDAG &DAG) const {
-  EVT VT = Op.getValueType();
-  SDValue Src = Op.getOperand(0);
-  SDLoc DL(Op);
-
-  assert(VT.isVector() && "Expected vector type");
-
-  EVT CastVT = VT.changeVectorElementType(
-      *DAG.getContext(), Src.getValueType().getVectorElementType());
-
-  // Round the floating-point value into a floating-point register with the
-  // current rounding mode.
-  SDValue FOp = DAG.getNode(ISD::FRINT, DL, CastVT, Src);
-
-  // Truncate the rounded floating point to an integer.
-  return DAG.getNode(ISD::FP_TO_SINT_SAT, DL, VT, FOp,
-                     DAG.getValueType(VT.getVectorElementType()));
-}
-
 SDValue AArch64TargetLowering::LowerVectorINT_TO_FP(SDValue Op,
                                                     SelectionDAG &DAG) const {
   // Warning: We maintain cost tables in AArch64TargetTransformInfo.cpp.
@@ -7529,7 +7537,7 @@ bool AArch64TargetLowering::isVectorLoadExtDesirable(SDValue ExtVal) const {
   // multiple sets of vector unpacks after each load.
   if (auto *Ld = dyn_cast<MaskedLoadSDNode>(ExtVal->getOperand(0))) {
     if (!isLoadLegalOrCustom(ExtVT, Ld->getValueType(0), Ld->getAlign(),
-                             Ld->getAddressSpace(), ISD::ZEXTLOAD, false)) {
+                             Ld->getAddressSpace(), ISD::ZEXTLOAD)) {
       // Disable extending masked loads for fixed-width for now, since the code
       // quality doesn't look great.
       if (!ExtVT.isScalableVector())
@@ -7550,9 +7558,10 @@ bool AArch64TargetLowering::isVectorLoadExtDesirable(SDValue ExtVal) const {
          PreExtScalarVT == MVT::i32 || PreExtScalarVT == MVT::i64;
 }
 
-TargetLoweringBase::LegalizeAction AArch64TargetLowering::getCustomLoadAction(
-    EVT ValVT, EVT MemVT, Align Alignment, unsigned AddrSpace, unsigned ExtType,
-    bool Atomic) const {
+TargetLoweringBase::LegalizeAction
+AArch64TargetLowering::getCustomLoadAction(EVT ValVT, EVT MemVT,
+                                           Align Alignment, unsigned AddrSpace,
+                                           unsigned ExtType) const {
   // LowerLOAD lowers extending loads of these small vectors with SVE or with
   // tryLowerSmallVectorExtLoad. Expand the ones that neither can lower, such
   // as under-aligned loads when strict alignment is required, so that the DAG
@@ -9186,9 +9195,6 @@ SDValue AArch64TargetLowering::LowerOperation(SDValue Op,
     return LowerVectorMatch(Op, DAG);
   case ISD::LRINT:
   case ISD::LLRINT:
-    if (Op.getValueType().isVector())
-      return LowerVectorXRINT(Op, DAG);
-    [[fallthrough]];
   case ISD::LROUND:
   case ISD::LLROUND: {
     assert((Op.getOperand(0).getValueType() == MVT::f16 ||
@@ -12167,7 +12173,8 @@ SDValue AArch64TargetLowering::LowerGlobalTLSAddress(SDValue Op,
 //   Load a signed pointer for symbol 'sym' from a stub slot named
 //   'sym$auth_ptr$key$disc' filled by dynamic linker during relocation
 //   resolving. This usually lowers to adrp+ldr, but also emits an entry into
-//   .data with an @AUTH relocation. See LowerLOADauthptrstatic.
+//   .data.rel.ro on ELF (or __DATA,__auth_ptr on MachO) with an @AUTH
+//   relocation. See LowerLOADauthptrstatic.
 //
 // All 3 are pseudos that are expand late to longer sequences: this lets us
 // provide integrity guarantees on the to-be-signed intermediate values.
@@ -16923,18 +16930,18 @@ static SDValue tryLowerToSLI(SDNode *N, SelectionDAG &DAG) {
   // a BICi in order to use an immediate instead of a register.
   // Is the other operand an shl or lshr? This will have been turned into:
   // AArch64ISD::VSHL vector, #shift or AArch64ISD::VLSHR vector, #shift
-  // or (AArch64ISD::SHL_PRED || AArch64ISD::SRL_PRED) mask, vector, #shiftVec.
+  // or (AArch64ISD::LSL_PRED || AArch64ISD::LSR_PRED) mask, vector, #shiftVec.
   if ((FirstOpc == ISD::AND || FirstOpc == AArch64ISD::BICi) &&
       (SecondOpc == AArch64ISD::VSHL || SecondOpc == AArch64ISD::VLSHR ||
-       SecondOpc == AArch64ISD::SHL_PRED ||
-       SecondOpc == AArch64ISD::SRL_PRED)) {
+       SecondOpc == AArch64ISD::LSL_PRED ||
+       SecondOpc == AArch64ISD::LSR_PRED)) {
     And = FirstOp;
     Shift = SecondOp;
 
   } else if ((SecondOpc == ISD::AND || SecondOpc == AArch64ISD::BICi) &&
              (FirstOpc == AArch64ISD::VSHL || FirstOpc == AArch64ISD::VLSHR ||
-              FirstOpc == AArch64ISD::SHL_PRED ||
-              FirstOpc == AArch64ISD::SRL_PRED)) {
+              FirstOpc == AArch64ISD::LSL_PRED ||
+              FirstOpc == AArch64ISD::LSR_PRED)) {
     And = SecondOp;
     Shift = FirstOp;
   } else
@@ -16942,9 +16949,9 @@ static SDValue tryLowerToSLI(SDNode *N, SelectionDAG &DAG) {
 
   bool IsAnd = And.getOpcode() == ISD::AND;
   bool IsShiftRight = Shift.getOpcode() == AArch64ISD::VLSHR ||
-                      Shift.getOpcode() == AArch64ISD::SRL_PRED;
-  bool ShiftHasPredOp = Shift.getOpcode() == AArch64ISD::SHL_PRED ||
-                        Shift.getOpcode() == AArch64ISD::SRL_PRED;
+                      Shift.getOpcode() == AArch64ISD::LSR_PRED;
+  bool ShiftHasPredOp = Shift.getOpcode() == AArch64ISD::LSL_PRED ||
+                        Shift.getOpcode() == AArch64ISD::LSR_PRED;
 
   // Is the shift amount constant and are all lanes active?
   uint64_t C2;
@@ -18436,7 +18443,7 @@ SDValue AArch64TargetLowering::LowerVectorSRA_SRL_SHL(SDValue Op,
   case ISD::SHL:
     if (VT.isScalableVector() ||
         useSVEForFixedLengthVectorVT(VT, !Subtarget->isNeonAvailable()))
-      return LowerToPredicatedOp(Op, DAG, AArch64ISD::SHL_PRED);
+      return LowerToPredicatedOp(Op, DAG, AArch64ISD::LSL_PRED);
 
     if (isVShiftLImm(Op.getOperand(1), VT, false, Cnt) && Cnt < EltSize)
       return DAG.getNode(AArch64ISD::VSHL, DL, VT, Op.getOperand(0),
@@ -18460,8 +18467,8 @@ SDValue AArch64TargetLowering::LowerVectorSRA_SRL_SHL(SDValue Op,
 
     if (VT.isScalableVector() ||
         useSVEForFixedLengthVectorVT(VT, !Subtarget->isNeonAvailable())) {
-      unsigned Opc = Op.getOpcode() == ISD::SRA ? AArch64ISD::SRA_PRED
-                                                : AArch64ISD::SRL_PRED;
+      unsigned Opc = Op.getOpcode() == ISD::SRA ? AArch64ISD::ASR_PRED
+                                                : AArch64ISD::LSR_PRED;
       return LowerToPredicatedOp(Op, DAG, Opc);
     }
 
@@ -22467,8 +22474,8 @@ static SDValue performANDORCSELCombine(SDNode *N, SelectionDAG &DAG) {
 // Attempt to use REVs for half-rotations of vectors of i16, i32 and i64.
 // Patterns for i32:
 //
-// (OR (SHL_PRED Pg, X, (splat 16)),
-//     (SRL_PRED Pg, X, (splat 16)))
+// (OR (LSL_PRED Pg, X, (splat 16)),
+//     (LSR_PRED Pg, X, (splat 16)))
 // =>
 // REVH Pg, X, poison
 //
@@ -22495,10 +22502,10 @@ static SDValue tryCombineToREV(SDNode *N, SelectionDAG &DAG,
   SDValue N1 = N->getOperand(1);
 
   if (VT.isScalableVector()) {
-    if (N0.getOpcode() == AArch64ISD::SRL_PRED)
+    if (N0.getOpcode() == AArch64ISD::LSR_PRED)
       std::swap(N0, N1);
-    if (N0.getOpcode() != AArch64ISD::SHL_PRED ||
-        N1.getOpcode() != AArch64ISD::SRL_PRED)
+    if (N0.getOpcode() != AArch64ISD::LSL_PRED ||
+        N1.getOpcode() != AArch64ISD::LSR_PRED)
       return SDValue();
 
     // Ensure we have common inputs.
@@ -26137,13 +26144,13 @@ static SDValue performIntrinsicCombine(SDNode *N,
     return DAG.getNode(AArch64ISD::UMAX_PRED, SDLoc(N), N->getValueType(0),
                        N->getOperand(1), N->getOperand(2), N->getOperand(3));
   case Intrinsic::aarch64_sve_lsl_u:
-    return DAG.getNode(AArch64ISD::SHL_PRED, SDLoc(N), N->getValueType(0),
+    return DAG.getNode(AArch64ISD::LSL_PRED, SDLoc(N), N->getValueType(0),
                        N->getOperand(1), N->getOperand(2), N->getOperand(3));
   case Intrinsic::aarch64_sve_lsr_u:
-    return DAG.getNode(AArch64ISD::SRL_PRED, SDLoc(N), N->getValueType(0),
+    return DAG.getNode(AArch64ISD::LSR_PRED, SDLoc(N), N->getValueType(0),
                        N->getOperand(1), N->getOperand(2), N->getOperand(3));
   case Intrinsic::aarch64_sve_asr_u:
-    return DAG.getNode(AArch64ISD::SRA_PRED, SDLoc(N), N->getValueType(0),
+    return DAG.getNode(AArch64ISD::ASR_PRED, SDLoc(N), N->getValueType(0),
                        N->getOperand(1), N->getOperand(2), N->getOperand(3));
   case Intrinsic::aarch64_sve_fadd_u:
     return DAG.getNode(AArch64ISD::FADD_PRED, SDLoc(N), N->getValueType(0),
@@ -32269,6 +32276,70 @@ static bool isDeinterleave4ForWideningUToFP(SDNode *N) {
   return llvm::all_of(Users, [](SDNode *User) { return User != nullptr; });
 }
 
+// Match:
+//   X0, X1, X2, X3 = four consecutive EXTRACT_SUBVECTORs(Wide)
+//   (A, B, C, D) = VECTOR_DEINTERLEAVE(X0, X1, X2, X3)
+// Replace the four-way deinterleave with:
+//   (AC, BD) = VECTOR_DEINTERLEAVE(WideLo, WideHi)
+//   (A, C) = VECTOR_DEINTERLEAVE(ACLo, ACHi)
+//   (B, D) = VECTOR_DEINTERLEAVE(BDLo, BDHi)
+// WideLo and WideHi are full SVE vectors, so the first deinterleave can unzip
+// them before the partial vectors are unpacked. If Wide is a load, type
+// legalization can split it into consecutive loads that
+// performLegalizedVectorDeinterleaveCombine folds into an LD2.
+static SDValue tryPartialSVEDeinterleave(SDNode *N,
+                                         TargetLowering::DAGCombinerInfo &DCI,
+                                         SelectionDAG &DAG,
+                                         const TargetLowering &TLI) {
+  if (!DCI.isBeforeLegalize())
+    return SDValue();
+
+  if (N->getNumOperands() != 4)
+    return SDValue();
+
+  // Check that VT is half an SVE vector
+  EVT VT = N->getValueType(0);
+  EVT FullVecType = VT.getDoubleNumVectorElementsVT(*DAG.getContext());
+  if (FullVecType.isFixedLengthVector() || !TLI.isTypeLegal(FullVecType) ||
+      !isPackedVectorType(FullVecType, DAG))
+    return SDValue();
+
+  // Ensure each extract is consecutive and from the same widevec
+  unsigned MinNumElements = VT.getVectorMinNumElements();
+  SDValue Op0 = N->getOperand(0);
+  for (unsigned I = 0; I != N->getNumOperands(); ++I) {
+    SDValue OpI = N->getOperand(I);
+    if (OpI.getOpcode() != ISD::EXTRACT_SUBVECTOR ||
+        OpI->getOperand(0) != Op0->getOperand(0))
+      return SDValue();
+    if (OpI->getConstantOperandVal(1) != I * MinNumElements)
+      return SDValue();
+  }
+
+  SDValue WideVec = Op0->getOperand(0);
+  if (WideVec.getValueSizeInBits() != 2 * FullVecType.getSizeInBits())
+    return SDValue();
+
+  SDLoc DL(N);
+  auto [WideLo, WideHi] = DAG.SplitVector(WideVec, DL);
+  SDValue DeinterleaveWide =
+      DAG.getNode(ISD::VECTOR_DEINTERLEAVE, DL,
+                  DAG.getVTList(FullVecType, FullVecType), {WideLo, WideHi});
+  SDValue AC = DeinterleaveWide.getValue(0);
+  SDValue BD = DeinterleaveWide.getValue(1);
+  auto [ACLo, ACHi] = DAG.SplitVector(AC, DL);
+  auto [BDLo, BDHi] = DAG.SplitVector(BD, DL);
+
+  SDVTList DeinterleaveTypes = DAG.getVTList(VT, VT);
+  SDValue DeinterleaveAC = DAG.getNode(ISD::VECTOR_DEINTERLEAVE, DL,
+                                       DeinterleaveTypes, {ACLo, ACHi});
+  SDValue DeinterleaveBD = DAG.getNode(ISD::VECTOR_DEINTERLEAVE, DL,
+                                       DeinterleaveTypes, {BDLo, BDHi});
+  SDValue Results[] = {DeinterleaveAC.getValue(0), DeinterleaveBD.getValue(0),
+                       DeinterleaveAC.getValue(1), DeinterleaveBD.getValue(1)};
+  return DCI.CombineTo(N, Results);
+}
+
 static SDValue performLegalizedVectorDeinterleaveCombine(
     SDNode *N, TargetLowering::DAGCombinerInfo &DCI, SelectionDAG &DAG) {
   // Type legalization splits a wide load into consecutive legal loads. Combine
@@ -32368,6 +32439,10 @@ static SDValue performLegalizedVectorDeinterleaveCombine(
 
 static SDValue performVectorDeinterleaveCombine(
     SDNode *N, TargetLowering::DAGCombinerInfo &DCI, SelectionDAG &DAG) {
+  const TargetLowering &TLI = DAG.getTargetLoweringInfo();
+  if (SDValue Res = tryPartialSVEDeinterleave(N, DCI, DAG, TLI))
+    return Res;
+
   if (SDValue Res = performLegalizedVectorDeinterleaveCombine(N, DCI, DAG))
     return Res;
 
@@ -32379,7 +32454,6 @@ static SDValue performVectorDeinterleaveCombine(
     return SDValue();
 
   EVT SubVecTy = N->getValueType(0);
-  const TargetLowering &TLI = DAG.getTargetLoweringInfo();
   const AArch64Subtarget &Subtarget = DAG.getSubtarget<AArch64Subtarget>();
 
   bool IsScalable = SubVecTy.isScalableVector();
@@ -37213,6 +37287,28 @@ SDValue AArch64TargetLowering::LowerFixedLengthVECTOR_SHUFFLEToSVE(
   // This may allow the shuffle to be matched as something cheaper like ZIP1.
   if (SDValue WideOp = tryWidenMaskForShuffle(Op, DAG))
     return WideOp;
+
+  // A insert-subvector mask with insert-index 0, that is also a select mask,
+  // selects contiguous lanes from one operand and the rest from the other
+  // operand preserving lane order. This can be lowered efficiently with a
+  // predicate ptrue vl<N> and a sel.
+  int NumSubElts = 0;
+  int InsertIndex = 0;
+  bool IsInsertSubvector = ShuffleVectorInst::isInsertSubvectorMask(
+      ShuffleMask, NumElts, NumSubElts, InsertIndex);
+  if (IsInsertSubvector && InsertIndex == 0) {
+    if (std::optional<unsigned> Pattern =
+            getSVEPredPatternFromNumElements(NumSubElts)) {
+      EVT PredVT =
+          ContainerVT.changeVectorElementType(*DAG.getContext(), MVT::i1);
+      SDValue Pred = getPTrue(DAG, DL, PredVT, *Pattern);
+      SDValue SubVec = ShuffleMask[InsertIndex] == 0 ? Op1 : Op2;
+      SDValue Base = ShuffleMask[InsertIndex] == 0 ? Op2 : Op1;
+      SDValue Result =
+          DAG.getNode(ISD::VSELECT, DL, ContainerVT, Pred, SubVec, Base);
+      return convertFromScalableVector(DAG, VT, Result);
+    }
+  }
 
   // Avoid producing TBL instruction if we don't know SVE register minimal size,
   // unless NEON is not available and we can assume minimal SVE register size is

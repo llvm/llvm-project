@@ -4492,6 +4492,7 @@ cc_library(
         ":Analysis",
         ":ArithDialect",
         ":ArithUtils",
+        ":DataLayoutInterfaces",
         ":DialectUtils",
         ":FuncDialect",
         ":FunctionInterfaces",
@@ -6912,6 +6913,7 @@ cc_library(
         "//llvm:AsmParser",
         "//llvm:Core",
         "//llvm:Support",
+        "//llvm:TargetParser",
     ],
 )
 
@@ -11460,6 +11462,7 @@ cc_library(
     deps = [
         ":ArithDialect",
         ":ArithUtils",
+        ":CallOpInterfaces",
         ":ComplexDialect",
         ":DataLayoutInterfaces",
         ":DialectUtils",
@@ -11477,6 +11480,7 @@ cc_library(
         ":OpenACCTypeInterfacesIncGen",
         ":SCFDialect",
         ":SCFUtils",
+        ":SideEffectInterfaces",
         ":Support",
         ":TransformUtils",
         ":ValueBoundsOpInterface",
@@ -11706,6 +11710,7 @@ cc_library(
         ":OpenMPPassIncGen",
         ":OpenMPUtils",
         ":Pass",
+        ":SideEffectInterfaces",
         ":Support",
         ":Transforms",
         "//llvm:Support",
@@ -12930,6 +12935,7 @@ cc_library(
         ":MemRefDialect",
         ":Pass",
         ":TransformUtils",
+        ":VectorUtils",
         "//llvm:Support",
     ],
 )
@@ -14667,9 +14673,11 @@ cc_library(
     includes = ["include"],
     deps = [
         ":AllocationOpInterface",
+        ":ArithDialect",
         ":BufferizationDialect",
         ":IR",
         ":MemRefDialect",
+        ":SCFDialect",
     ],
 )
 
