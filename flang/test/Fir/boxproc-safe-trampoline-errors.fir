@@ -1,7 +1,10 @@
 // RUN: fir-opt --split-input-file --boxed-procedure="use-safe-trampoline=true" --verify-diagnostics %s
+// RUN: not fir-opt --split-input-file --boxed-procedure="use-safe-trampoline=true" %s 2>&1 | FileCheck %s
+
+// CHECK: error: fir.emboxproc with host link requires an enclosing func.func for safe trampolines
 
 // fir.emboxproc with a host link outside any func.func (e.g. in a fir.global)
-// must emit a diagnostic and fail the pass rather than crashing.
+// must emit a diagnostic and exit status is not 0
 module {
   fir.global @tup : tuple<!fir.ref<i32>> {
     %0 = fir.undefined tuple<!fir.ref<i32>>
