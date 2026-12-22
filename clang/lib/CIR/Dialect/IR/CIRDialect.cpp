@@ -2236,10 +2236,9 @@ LogicalResult cir::TryCallOp::verify() {
   // Uses directly in a non-entry block reached only by the normal edge need
   // no reachability check.
   if (!normal->isEntryBlock() && normal->getSinglePredecessor() == callBlock &&
-      llvm::all_of(result.getUsers(),
-                   [normal](Operation *user) {
-                     return user->getBlock() == normal;
-                   }))
+      llvm::all_of(result.getUsers(), [normal](Operation *user) {
+        return user->getBlock() == normal;
+      }))
     return success();
 
   // Walk backwards from the uses, ignoring the normal edge. Reaching the
