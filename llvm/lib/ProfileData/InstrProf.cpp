@@ -606,24 +606,33 @@ Error readAndDecodeStrings(StringRef NameStrings,
   return Error::success();
 }
 
+// The symbol table rejects empty names, so a name blob read into it never
+// starts with a zero byte. Leading zero bytes are linker padding, e.g. MSVC
+// link.exe on ARM64 aligns the first .lprfn$M contribution after the 1-byte
+// .lprfn$A section start sentinel.
+static StringRef dropLeadingPadding(StringRef NameStrings) {
+  return NameStrings.drop_while([](char C) { return C == '\0'; });
+}
+
 Error InstrProfSymtab::create(StringRef NameStrings) {
-  return readAndDecodeStrings(NameStrings,
+  return readAndDecodeStrings(dropLeadingPadding(NameStrings),
                               [&](StringRef S) { return addFuncName(S); });
 }
 
 Error InstrProfSymtab::create(StringRef FuncNameStrings,
                               StringRef VTableNameStrings) {
-  if (Error E = readAndDecodeStrings(
-          FuncNameStrings, [&](StringRef S) { return addFuncName(S); }))
+  if (Error E =
+          readAndDecodeStrings(dropLeadingPadding(FuncNameStrings),
+                               [&](StringRef S) { return addFuncName(S); }))
     return E;
 
-  return readAndDecodeStrings(VTableNameStrings,
+  return readAndDecodeStrings(dropLeadingPadding(VTableNameStrings),
                               [&](StringRef S) { return addVTableName(S); });
 }
 
 Error InstrProfSymtab::initVTableNamesFromCompressedStrings(
     StringRef CompressedVTableStrings) {
-  return readAndDecodeStrings(CompressedVTableStrings,
+  return readAndDecodeStrings(dropLeadingPadding(CompressedVTableStrings),
                               [&](StringRef S) { return addVTableName(S); });
 }
 

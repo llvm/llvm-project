@@ -2091,9 +2091,12 @@ TEST(SymtabTest, instr_prof_symtab_compression_test) {
                           FuncNameStrings2),
                       Succeeded());
 
-    for (int Padding = 0; Padding < 2; Padding++) {
-      // Join with paddings :
-      std::string FuncNameStrings = FuncNameStrings1;
+    for (int Padding = 0; Padding < 4; Padding++) {
+      // Join with paddings. The linker may also pad before the first blob,
+      // e.g. MSVC link.exe on ARM64 aligns the first .lprfn$M contribution
+      // after the 1-byte section start sentinel.
+      std::string FuncNameStrings(Padding, '\0');
+      FuncNameStrings += FuncNameStrings1;
       for (int P = 0; P < Padding; P++) {
         FuncNameStrings.push_back('\0');
       }
