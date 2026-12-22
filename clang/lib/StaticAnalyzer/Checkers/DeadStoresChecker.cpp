@@ -131,10 +131,9 @@ public:
 // `ObjCPreciseLifetimeAttr` attribute and is not a placeholder variable the
 // function returns true.
 bool isIntentionallyUnused(const VarDecl *VD, const ASTContext &Ctx) {
-  if (!(VD->hasAttr<UnusedAttr>() || VD->hasAttr<ObjCPreciseLifetimeAttr>() ||
-        VD->isPlaceholderVar(Ctx.getLangOpts())))
-    return true;
-  return false;
+  return (!(VD->hasAttr<UnusedAttr>() ||
+            VD->hasAttr<ObjCPreciseLifetimeAttr>() ||
+            VD->isPlaceholderVar(Ctx.getLangOpts())));
 }
 
 class DeadStoreObs : public LiveVariables::Observer {
