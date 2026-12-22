@@ -4,11 +4,9 @@
 define <4 x i64> @add_zext_mask(<4 x i64> %x, <4 x i64> %y) {
 ; CHECK-LABEL: add_zext_mask:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    vsetivli zero, 4, e64, m2, ta, ma
+; CHECK-NEXT:    vsetivli zero, 4, e64, m2, ta, mu
 ; CHECK-NEXT:    vmsltu.vv v0, v10, v8
-; CHECK-NEXT:    vmv.v.i v10, 0
-; CHECK-NEXT:    vmerge.vim v10, v10, 1, v0
-; CHECK-NEXT:    vadd.vv v8, v8, v10
+; CHECK-NEXT:    vadd.vi v8, v8, 1, v0.t
 ; CHECK-NEXT:    ret
   %c = icmp ult <4 x i64> %y, %x
   %z = zext <4 x i1> %c to <4 x i64>
@@ -19,11 +17,9 @@ define <4 x i64> @add_zext_mask(<4 x i64> %x, <4 x i64> %y) {
 define <4 x i64> @add_sext_mask(<4 x i64> %x, <4 x i64> %y) {
 ; CHECK-LABEL: add_sext_mask:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    vsetivli zero, 4, e64, m2, ta, ma
+; CHECK-NEXT:    vsetivli zero, 4, e64, m2, ta, mu
 ; CHECK-NEXT:    vmsltu.vv v0, v10, v8
-; CHECK-NEXT:    vmv.v.i v10, 0
-; CHECK-NEXT:    vmerge.vim v10, v10, -1, v0
-; CHECK-NEXT:    vadd.vv v8, v8, v10
+; CHECK-NEXT:    vadd.vi v8, v8, -1, v0.t
 ; CHECK-NEXT:    ret
   %c = icmp ult <4 x i64> %y, %x
   %z = sext <4 x i1> %c to <4 x i64>

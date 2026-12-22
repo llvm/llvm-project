@@ -20122,6 +20122,33 @@ static SDValue combineSelectAndUseCommutative(SDNode *N, SelectionDAG &DAG,
   return SDValue();
 }
 
+// (add x, (zext i1 vec y)) -> (vselect y, (add x, 1), x)
+// (add x, (sext i1 vec y)) -> (vselect y, (add x, -1), x)
+// This lets us use a masked vadd.vi instead of materializing the zext/sext
+// with a vmerge.
+// FIXME: Do this for sub or other binops?
+static SDValue combineAddOfMaskExt(SDNode *N, SelectionDAG &DAG,
+                                   const TargetLowering &TLI) {
+  EVT VT = N->getValueType(0);
+  if (!VT.isVector() || !TLI.isTypeLegal(VT))
+    return SDValue();
+  // Try operand 1 first.
+  for (unsigned I = 2; I-- != 0;) {
+    SDValue Ext = N->getOperand(I);
+    SDValue X = N->getOperand(1 - I);
+    bool IsSExt = Ext.getOpcode() == ISD::SIGN_EXTEND;
+    if ((Ext.getOpcode() != ISD::ZERO_EXTEND && !IsSExt) || !Ext.hasOneUse() ||
+        Ext.getOperand(0).getValueType().getVectorElementType() != MVT::i1)
+      continue;
+    SDLoc DL(N);
+    X = DAG.getFreeze(X);
+    SDValue Inc = DAG.getNode(ISD::ADD, DL, VT, X,
+                              DAG.getSignedConstant(IsSExt ? -1 : 1, DL, VT));
+    return DAG.getSelect(DL, VT, Ext.getOperand(0), Inc, X);
+  }
+  return SDValue();
+}
+
 // Transform (add (mul x, c0), c1) ->
 //           (add (mul (add x, c1/c0), c0), c1%c0).
 // if c1/c0 and c1%c0 are simm12, while c1 is not. A special corner case
@@ -20717,6 +20744,8 @@ static SDValue performADDCombine(SDNode *N,
                                  const RISCVSubtarget &Subtarget) {
   SelectionDAG &DAG = DCI.DAG;
   if (SDValue V = combineAddOfBooleanXor(N, DAG))
+    return V;
+  if (SDValue V = combineAddOfMaskExt(N, DAG, DCI.DAG.getTargetLoweringInfo()))
     return V;
   if (SDValue V = transformAddImmMulImm(N, DAG, Subtarget))
     return V;
