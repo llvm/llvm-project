@@ -78,9 +78,10 @@ public:
       // instruction fetch/predecoding conditions.
       const TargetSubtargetInfo &STI = Filler.MF.getSubtarget();
       unsigned CacheLineSize = STI.getCacheLineSize();
-      Align LoopAlign = CacheLineSize
-                            ? Align(CacheLineSize)
-                            : STI.getTargetLowering()->getPrefLoopAlignment();
+      Align LoopAlign =
+          CacheLineSize
+              ? Align(CacheLineSize)
+              : STI.getTargetLowering()->getPrefLoopAlignment(Filler.MF);
       Loop.MBB->setAlignment(LoopAlign);
 
       const unsigned LoopUnrollFactor =
