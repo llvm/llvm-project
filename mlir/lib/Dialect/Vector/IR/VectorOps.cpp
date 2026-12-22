@@ -8744,6 +8744,11 @@ struct StepCompareFolder : public OpRewritePattern<StepOp> {
 
   LogicalResult matchAndRewrite(StepOp stepOp,
                                 PatternRewriter &rewriter) const override {
+    // For a scalable vector, `getNumElements` is only the minimum number of
+    // elements, so none of the folds below are safe.
+    if (stepOp.getResult().getType().isScalable())
+      return failure();
+
     const int64_t stepSize = stepOp.getResult().getType().getNumElements();
 
     for (OpOperand &use : stepOp.getResult().getUses()) {
