@@ -1940,6 +1940,7 @@ LogicalResult spirv::ModuleOp::verifyRegions() {
   Dialect *dialect = (*this)->getDialect();
   DenseMap<std::pair<spirv::FuncOp, spirv::ExecutionModel>, spirv::EntryPointOp>
       entryPoints;
+  DenseSet<StringRef> entryPointFns;
   mlir::SymbolTable table(*this);
 
   for (auto &op : *getBody()) {
@@ -1978,7 +1979,12 @@ LogicalResult spirv::ModuleOp::verifyRegions() {
           funcOp, entryPointOp.getExecutionModel());
       if (!entryPoints.try_emplace(key, entryPointOp).second)
         return entryPointOp.emitError("duplicate of a previous EntryPointOp");
+      entryPointFns.insert(entryPointOp.getFn());
     } else if (auto funcOp = dyn_cast<spirv::FuncOp>(op)) {
+      // The EntryPointOp for these is only created by spirv-lower-abi-attrs.
+      if (spirv::lookupEntryPointABI(funcOp))
+        entryPointFns.insert(funcOp.getSymName());
+
       // If the function is external and does not have 'Import'
       // linkage_attributes(LinkageAttributes), throw an error. 'Import'
       // LinkageAttributes is used to import external functions.
@@ -1999,6 +2005,16 @@ LogicalResult spirv::ModuleOp::verifyRegions() {
                 "functions in 'spirv.module' can only contain spirv.* ops");
         }
     }
+  }
+
+  // Execution modes may precede the entry point they refer to.
+  for (Operation &op : *getBody()) {
+    if (!isa<spirv::ExecutionModeOp, spirv::ExecutionModeIdOp>(op))
+      continue;
+    auto fn = op.getAttrOfType<FlatSymbolRefAttr>(kFnNameAttrName);
+    if (!entryPointFns.contains(fn.getValue()))
+      return op.emitOpError("function '")
+             << fn.getValue() << "' is not referenced by any spirv.EntryPoint";
   }
 
   return success();
