@@ -481,6 +481,8 @@ Status NativeProcessOpenBSD::Signal(int signo) {
   return Status();
 }
 
+Status NativeProcessOpenBSD::Interrupt() { return Halt(); }
+
 Status NativeProcessOpenBSD::Kill() {
   Log *log = GetLog(POSIXLog::Process);
   LLDB_LOG(log, "pid {0}", GetID());
