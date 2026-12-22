@@ -374,6 +374,7 @@ define amdgpu_ps void @image_store_wait(<8 x i32> inreg %arg, <8 x i32> inreg %a
 ; GCN-LABEL: image_store_wait:
 ; GCN:       ; %bb.0: ; %main_body
 ; GCN-NEXT:    image_store v[0:3], v4, s[0:7] dmask:0xf unorm
+; GCN-NEXT:    s_nop 0
 ; GCN-NEXT:    image_load v[0:3], v4, s[8:15] dmask:0xf unorm
 ; GCN-NEXT:    s_waitcnt vmcnt(0)
 ; GCN-NEXT:    image_store v[0:3], v4, s[16:23] dmask:0xf unorm

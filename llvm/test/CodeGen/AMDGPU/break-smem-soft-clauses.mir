@@ -286,6 +286,7 @@ body: |
     liveins: $sgpr8, $sgpr10_sgpr11, $sgpr12_sgpr13
     ; GCN-LABEL: name: break_smem_clause_store_load_into_data_smrd4
     ; GCN: S_STORE_DWORD_IMM $sgpr8, $sgpr10_sgpr11, 0, 0
+    ; XNACK-NEXT: S_NOP 0
     ; GCN-NEXT: $sgpr8 = S_LOAD_DWORD_IMM $sgpr12_sgpr13, 0, 0
     ; GCN-NEXT: S_ENDPGM 0
     S_STORE_DWORD_IMM $sgpr8, $sgpr10_sgpr11, 0, 0

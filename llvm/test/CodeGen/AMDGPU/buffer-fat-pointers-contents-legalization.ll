@@ -3394,6 +3394,7 @@ define <2 x i4> @load_v2i4(ptr addrspace(8) inreg %buf) {
 ; SDAG-NEXT:    buffer_load_ubyte v0, off, s[16:19], 0
 ; SDAG-NEXT:    s_waitcnt vmcnt(0)
 ; SDAG-NEXT:    buffer_store_byte v0, off, s[0:3], s32
+; SDAG-NEXT:    s_nop 0
 ; SDAG-NEXT:    buffer_load_ubyte v0, off, s[0:3], s32
 ; SDAG-NEXT:    s_waitcnt vmcnt(0)
 ; SDAG-NEXT:    v_lshrrev_b16_e32 v1, 4, v0
@@ -3422,6 +3423,7 @@ define void @store_v2i4(<2 x i4> %data, ptr addrspace(8) inreg %buf) {
 ; SDAG-NEXT:    v_and_b32_e32 v0, 15, v0
 ; SDAG-NEXT:    v_or_b32_e32 v0, v0, v1
 ; SDAG-NEXT:    buffer_store_byte v0, off, s[0:3], s32
+; SDAG-NEXT:    s_nop 0
 ; SDAG-NEXT:    buffer_load_ubyte v0, off, s[0:3], s32
 ; SDAG-NEXT:    s_waitcnt vmcnt(0)
 ; SDAG-NEXT:    buffer_store_byte v0, off, s[16:19], 0

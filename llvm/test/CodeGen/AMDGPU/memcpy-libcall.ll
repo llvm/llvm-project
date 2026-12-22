@@ -114,12 +114,14 @@ define amdgpu_kernel void @memcpy_p5_p4_minsize(ptr addrspace(5) %local, ptr add
 ; CHECK-NEXT:    buffer_store_dword v2, v25, s[20:23], 0 offen offset:120
 ; CHECK-NEXT:    buffer_store_dword v1, v25, s[20:23], 0 offen offset:116
 ; CHECK-NEXT:    buffer_store_dword v0, v25, s[20:23], 0 offen offset:112
+; CHECK-NEXT:    s_nop 0
 ; CHECK-NEXT:    global_load_dwordx4 v[0:3], v24, s[0:1] offset:16
 ; CHECK-NEXT:    s_waitcnt vmcnt(9)
 ; CHECK-NEXT:    buffer_store_dword v7, v25, s[20:23], 0 offen offset:108
 ; CHECK-NEXT:    buffer_store_dword v6, v25, s[20:23], 0 offen offset:104
 ; CHECK-NEXT:    buffer_store_dword v5, v25, s[20:23], 0 offen offset:100
 ; CHECK-NEXT:    buffer_store_dword v4, v25, s[20:23], 0 offen offset:96
+; CHECK-NEXT:    s_nop 0
 ; CHECK-NEXT:    global_load_dwordx4 v[4:7], v24, s[0:1]
 ; CHECK-NEXT:    s_waitcnt vmcnt(13)
 ; CHECK-NEXT:    buffer_store_dword v11, v25, s[20:23], 0 offen offset:92
@@ -402,12 +404,14 @@ define amdgpu_kernel void @memcpy_p5_p4_optsize(ptr addrspace(5) %local, ptr add
 ; CHECK-NEXT:    buffer_store_dword v2, v25, s[20:23], 0 offen offset:120
 ; CHECK-NEXT:    buffer_store_dword v1, v25, s[20:23], 0 offen offset:116
 ; CHECK-NEXT:    buffer_store_dword v0, v25, s[20:23], 0 offen offset:112
+; CHECK-NEXT:    s_nop 0
 ; CHECK-NEXT:    global_load_dwordx4 v[0:3], v24, s[0:1] offset:16
 ; CHECK-NEXT:    s_waitcnt vmcnt(9)
 ; CHECK-NEXT:    buffer_store_dword v7, v25, s[20:23], 0 offen offset:108
 ; CHECK-NEXT:    buffer_store_dword v6, v25, s[20:23], 0 offen offset:104
 ; CHECK-NEXT:    buffer_store_dword v5, v25, s[20:23], 0 offen offset:100
 ; CHECK-NEXT:    buffer_store_dword v4, v25, s[20:23], 0 offen offset:96
+; CHECK-NEXT:    s_nop 0
 ; CHECK-NEXT:    global_load_dwordx4 v[4:7], v24, s[0:1]
 ; CHECK-NEXT:    s_waitcnt vmcnt(13)
 ; CHECK-NEXT:    buffer_store_dword v11, v25, s[20:23], 0 offen offset:92
