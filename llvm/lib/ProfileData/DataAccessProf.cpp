@@ -13,15 +13,21 @@
 namespace llvm {
 namespace memprof {
 
-// If `Map` has an entry keyed by `Str`, returns the entry iterator. Otherwise,
-// creates an owned copy of `Str`, adds a map entry for it and returns the
-// iterator.
+// If `Map` has an entry keyed by `Str`, returns the entry. Otherwise,
+// creates an owned copy of `Str`, appends it to `Strings`, adds a map entry
+// for it, and returns the entry.
 static std::pair<StringRef, uint64_t>
-saveStringToMap(DataAccessProfData::StringToIndexMap &Map,
+saveStringToMap(llvm::DenseMap<StringRef, uint64_t> &Map,
+                llvm::SmallVectorImpl<StringRef> &Strings,
                 llvm::UniqueStringSaver &Saver, StringRef Str) {
-  if (auto Iter = Map.find(Str); Iter != Map.end())
-    return *Iter;
-  auto [Iter, Inserted] = Map.try_emplace(Saver.save(Str), Map.size());
+  auto [Iter, Inserted] = Map.try_emplace(Str, Strings.size());
+  if (Inserted) {
+    // Replace the key with an owned copy. Safe because the saved StringRef has
+    // identical contents, hash, and equality.
+    StringRef Saved = Saver.save(Str);
+    Iter->first = Saved;
+    Strings.push_back(Saved);
+  }
   return *Iter;
 }
 
@@ -76,7 +82,7 @@ Error DataAccessProfData::setDataAccessProfile(SymbolHandleRef Symbol,
     if (!CanonicalName)
       return CanonicalName.takeError();
     std::tie(Key, RecordID) =
-        saveStringToMap(StrToIndexMap, Saver, *CanonicalName);
+        saveStringToMap(StrToIndexMap, Strings, Saver, *CanonicalName);
   }
 
   auto [Iter, Inserted] =
@@ -99,7 +105,8 @@ Error DataAccessProfData::setDataAccessProfile(
   auto &Record = Records.back().second;
   for (const auto &Location : Locations)
     Record.Locations.push_back(
-        {saveStringToMap(StrToIndexMap, Saver, Location.FileName).first,
+        {saveStringToMap(StrToIndexMap, Strings, Saver, Location.FileName)
+             .first,
          Location.Line});
 
   return Error::success();
@@ -115,7 +122,7 @@ Error DataAccessProfData::addKnownSymbolWithoutSamples(
   if (!CanonicalName)
     return CanonicalName.takeError();
   KnownColdSymbols.insert(
-      saveStringToMap(StrToIndexMap, Saver, *CanonicalName).first);
+      saveStringToMap(StrToIndexMap, Strings, Saver, *CanonicalName).first);
   return Error::success();
 }
 
@@ -134,7 +141,7 @@ void DataAccessProfData::merge(const DataAccessProfData &Other,
     } else {
       StringRef CanonicalName = std::get<StringRef>(SymHandleRef);
       std::tie(Key, RecordID) =
-          saveStringToMap(StrToIndexMap, Saver, CanonicalName);
+          saveStringToMap(StrToIndexMap, Strings, Saver, CanonicalName);
       // Other has samples for this symbol, so it is no longer known-cold.
       KnownColdSymbols.remove(CanonicalName);
     }
@@ -147,7 +154,8 @@ void DataAccessProfData::merge(const DataAccessProfData &Other,
 
     for (const internal::SourceLocationRef &Loc : RecordRef.Locations) {
       internal::SourceLocationRef SavedLoc(
-          saveStringToMap(StrToIndexMap, Saver, Loc.FileName).first, Loc.Line);
+          saveStringToMap(StrToIndexMap, Strings, Saver, Loc.FileName).first,
+          Loc.Line);
       if (!llvm::is_contained(Record.Locations, SavedLoc))
         Record.Locations.push_back(SavedLoc);
     }
@@ -156,7 +164,7 @@ void DataAccessProfData::merge(const DataAccessProfData &Other,
   for (StringRef ColdSym : Other.getKnownColdSymbols()) {
     if (!Records.contains(ColdSym))
       KnownColdSymbols.insert(
-          saveStringToMap(StrToIndexMap, Saver, ColdSym).first);
+          saveStringToMap(StrToIndexMap, Strings, Saver, ColdSym).first);
   }
 
   for (uint64_t ColdHash : Other.getKnownColdHashes()) {
@@ -186,13 +194,13 @@ Error DataAccessProfData::deserialize(const unsigned char *&Ptr) {
 
 Error DataAccessProfData::serializeSymbolsAndFilenames(raw_ostream &OS) const {
   support::endian::Writer LE(OS, llvm::endianness::little);
-  LE.write<uint64_t>(StrToIndexMap.size());
+  LE.write<uint64_t>(Strings.size());
   LE.write<uint64_t>(KnownColdSymbols.size());
 
   std::vector<std::string> Strs;
-  Strs.reserve(StrToIndexMap.size() + KnownColdSymbols.size());
-  for (const auto &Str : StrToIndexMap)
-    Strs.push_back(Str.first.str());
+  Strs.reserve(Strings.size() + KnownColdSymbols.size());
+  for (StringRef Str : Strings)
+    Strs.push_back(Str.str());
   for (const auto &Str : KnownColdSymbols)
     Strs.push_back(Str.str());
 
@@ -298,20 +306,23 @@ Error DataAccessProfData::deserializeSymbolsAndFilenames(
   uint64_t Len =
       support::endian::readNext<uint64_t, llvm::endianness::little>(Ptr);
 
-  // Size the tables up front. Note both containers (MapVector and SetVector)
-  // are insertion-ordered, so their iteration order does not depend on the
+  // Size the tables up front. Note `Strings` and `KnownColdSymbols` are
+  // insertion-ordered, so their iteration order does not depend on the
   // reserved capacity.
   StrToIndexMap.reserve(StrToIndexMap.size() + NumSampledSymbols);
+  Strings.reserve(Strings.size() + NumSampledSymbols);
   KnownColdSymbols.reserve(KnownColdSymbols.size() + NumColdKnownSymbols);
 
   // The first NumSampledSymbols strings are symbols with samples, and next
   // NumColdKnownSymbols strings are known cold symbols.
   uint64_t StringCnt = 0;
   std::function<Error(StringRef)> addName = [&](StringRef Name) {
-    if (StringCnt < NumSampledSymbols)
-      StrToIndexMap.try_emplace(Name, StrToIndexMap.size());
-    else
+    if (StringCnt < NumSampledSymbols) {
+      if (StrToIndexMap.try_emplace(Name, Strings.size()).second)
+        Strings.push_back(Name);
+    } else {
       KnownColdSymbols.insert(Name);
+    }
     ++StringCnt;
     return Error::success();
   };
@@ -324,9 +335,6 @@ Error DataAccessProfData::deserializeSymbolsAndFilenames(
 }
 
 Error DataAccessProfData::deserializeRecords(const unsigned char *&Ptr) {
-  SmallVector<StringRef> Strings =
-      llvm::to_vector(llvm::make_first_range(getStrToIndexMapRef()));
-
   uint64_t NumRecords =
       support::endian::readNext<uint64_t, llvm::endianness::little>(Ptr);
   Records.reserve(Records.size() + NumRecords);

@@ -18,6 +18,7 @@
 #define LLVM_PROFILEDATA_DATAACCESSPROF_H_
 
 #include "llvm/ADT/ArrayRef.h"
+#include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/DenseMapInfoVariant.h"
 #include "llvm/ADT/MapVector.h"
 #include "llvm/ADT/SetVector.h"
@@ -148,10 +149,6 @@ struct YamlDataAccessProfData {
 /// deserialization.
 class DataAccessProfData {
 public:
-  // Use MapVector to keep input order of strings for serialization and
-  // deserialization.
-  using StringToIndexMap = llvm::MapVector<StringRef, uint64_t>;
-
   DataAccessProfData() : Saver(Allocator) {}
 
   /// Serialize profile data to the output stream.
@@ -205,9 +202,7 @@ public:
 
   /// The following methods return array reference for various internal data
   /// structures.
-  ArrayRef<StringToIndexMap::value_type> getStrToIndexMapRef() const {
-    return StrToIndexMap.getArrayRef();
-  }
+  ArrayRef<StringRef> getStrings() const { return Strings; }
   ArrayRef<
       MapVector<SymbolHandleRef, internal::DataAccessProfRecordRef>::value_type>
   getRecords() const {
@@ -250,11 +245,12 @@ private:
   // `Records` stores the records.
   MapVector<SymbolHandleRef, internal::DataAccessProfRecordRef> Records;
 
-  // A MapVector from string to integer.
-  // Strings are numbered by insertion order so records can store integer
-  // indices instead of raw names; for encoding and decoding correctness,
-  // iteration order must match insertion order.
-  StringToIndexMap StrToIndexMap;
+  // Maps each owned string to its insertion-order index in `Strings` so
+  // records can store integer indices instead of raw names. For encoding and
+  // decoding correctness, `Strings` preserves insertion order and
+  // `StrToIndexMap[Strings[i]] == i`.
+  llvm::DenseMap<StringRef, uint64_t> StrToIndexMap;
+  llvm::SmallVector<StringRef> Strings;
   // Use SetVector to preserve insertion order during iteration so serialized
   // profiles stay deterministic.
   llvm::SetVector<uint64_t> KnownColdHashes;
