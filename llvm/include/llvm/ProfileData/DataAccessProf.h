@@ -103,7 +103,7 @@ struct DataAccessProfRecordRef {
 // SymbolID is either a string representing symbol name if the symbol has
 // stable mangled name relative to source code, or a uint64_t representing the
 // content hash of a string literal (with unstable name patterns like
-// `.str.N[.llvm.hash]`). The StringRef is owned by the class's saver object.
+// `.str.N[.llvm.hash]`). The StringRef is owned by `DataAccessProfData`.
 using SymbolHandleRef = std::variant<StringRef, uint64_t>;
 
 // The senamtic is the same as `SymbolHandleRef` above. The strings are owned.
@@ -148,8 +148,6 @@ struct YamlDataAccessProfData {
 /// deserialization.
 class DataAccessProfData {
 public:
-  DataAccessProfData() = default;
-
   /// Serialize profile data to the output stream.
   /// Storage layout:
   /// - Serialized strings.
