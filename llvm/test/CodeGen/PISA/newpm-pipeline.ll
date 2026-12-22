@@ -138,6 +138,7 @@
 ; O2-NEXT:     machine-scheduler
 ; O2-NEXT:     pisa-legalize-subreg-access
 ; O2-NEXT:     pisa-optimize-subreg-access
+; O2-NEXT:     pisa-optimize-redundant-copies
 ; O2-NEXT:     remove-redundant-debug-values
 ; O2-NEXT:     fixup-statepoint-caller-saved
 ; O2-NEXT:     branch-folder
