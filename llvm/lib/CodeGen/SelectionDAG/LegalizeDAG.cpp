@@ -1570,9 +1570,9 @@ SDValue SelectionDAGLegalize::ExpandExtractFromVectorThroughStack(SDValue Op) {
                           ElementAlignment);
   } else {
     StackPtr = TLI.getVectorElementPointer(DAG, StackPtr, VecVT, Idx);
-    NewLoad = DAG.getExtLoad(ISD::EXTLOAD, dl, Op.getValueType(), Ch, StackPtr,
-                             PtrInfo, VecVT.getVectorElementType(),
-                             ElementAlignment);
+    NewLoad =
+        DAG.getExtLoad(ISD::EXTLOAD, dl, Op.getValueType(), Ch, StackPtr,
+                       PtrInfo, VecVT.getVectorElementType(), ElementAlignment);
   }
 
   // Replace the chain going out of the store, by the one out of the load.
