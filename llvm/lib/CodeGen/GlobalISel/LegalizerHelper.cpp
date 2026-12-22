@@ -3789,6 +3789,38 @@ LegalizerHelper::lowerFConstant(MachineInstr &MI) {
   return Legalized;
 }
 
+/// Build a cast from \p SrcReg to \p DstTy for one piece of a split vector
+/// bitcast. G_BITCAST cannot convert between pointer and non-pointer types, so
+/// when exactly one side is a pointer (or pointer vector) go through an
+/// integer of the same size using G_PTRTOINT / G_INTTOPTR.
+static Register buildBitcastAcrossPointers(MachineIRBuilder &B,
+                                           MachineRegisterInfo &MRI, LLT DstTy,
+                                           Register SrcReg) {
+  const LLT SrcTy = MRI.getType(SrcReg);
+  const bool DstIsPtr = DstTy.isPointerOrPointerVector();
+  const bool SrcIsPtr = SrcTy.isPointerOrPointerVector();
+
+  if (DstIsPtr == SrcIsPtr)
+    return B.buildBitcast(DstTy, SrcReg).getReg(0);
+
+  if (SrcIsPtr) {
+    // p0 -> <2 x i32>: G_PTRTOINT to i64, then bitcast.
+    LLT IntTy =
+        SrcTy.changeElementType(LLT::integer(SrcTy.getScalarSizeInBits()));
+    auto AsInt = B.buildPtrToInt(IntTy, SrcReg);
+    if (IntTy == DstTy)
+      return AsInt.getReg(0);
+    return B.buildBitcast(DstTy, AsInt).getReg(0);
+  }
+
+  // <2 x i32> -> p0: bitcast to i64, then G_INTTOPTR.
+  LLT IntTy =
+      DstTy.changeElementType(LLT::integer(DstTy.getScalarSizeInBits()));
+  Register AsInt =
+      IntTy == SrcTy ? SrcReg : B.buildBitcast(IntTy, SrcReg).getReg(0);
+  return B.buildIntToPtr(DstTy, AsInt).getReg(0);
+}
+
 LegalizerHelper::LegalizeResult
 LegalizerHelper::lowerBitcast(MachineInstr &MI) {
   auto [Dst, DstTy, Src, SrcTy] = MI.getFirst2RegLLTs();
@@ -3877,7 +3909,7 @@ LegalizerHelper::lowerBitcast(MachineInstr &MI) {
 
       getUnmergePieces(SrcRegs, MIRBuilder, Src, SrcPartTy);
       for (Register &SrcReg : SrcRegs)
-        SrcReg = MIRBuilder.buildBitcast(DstCastTy, SrcReg).getReg(0);
+        SrcReg = buildBitcastAcrossPointers(MIRBuilder, MRI, DstCastTy, SrcReg);
     } else
       getUnmergePieces(SrcRegs, MIRBuilder, Src, SrcEltTy);
 
