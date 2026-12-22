@@ -46,7 +46,8 @@ namespace {
 /// The effective policy of one load: the loop's policy with the load's fields
 /// applied on top.
 struct PrefetchPolicy {
-  int64_t distance = 0;
+  /// Unset if neither the loop nor the load has a policy.
+  std::optional<int64_t> distance;
   xegpu::PrefetchPlacement placement = xegpu::PrefetchPlacement::NearLoad;
   /// Workgroup layout of the prefetches. If null, layout propagation assigns
   /// one.
@@ -68,7 +69,11 @@ consumePrefetchPolicy(Operation *op, PrefetchPolicy policy = {}) {
   if (isa<scf::ForOp>(op) && explicitPolicy.getLayout())
     return op->emitOpError() << "expected the " << kPrefetchPolicyAttr
                              << " layout on a load_nd, not on the loop";
-  policy.distance = explicitPolicy.getDistance().value_or(policy.distance);
+  // Attaching a policy asks for prefetching, so its distance defaults to 1.
+  if (std::optional<int64_t> distance = explicitPolicy.getDistance())
+    policy.distance = distance;
+  else if (!policy.distance)
+    policy.distance = 1;
   policy.placement = explicitPolicy.getPlacement().value_or(policy.placement);
   policy.layout = explicitPolicy.getLayout();
   return policy;
@@ -129,37 +134,44 @@ static std::pair<int64_t, int64_t> getExecutingSubgroups(Operation *op,
 }
 
 /// Checks whether the tile read by `load` can be block prefetched: with
-/// `layout` if given, otherwise with a layout the target can infer. Sets
-/// `issuingSubgroups` if `layout` covers only some of the executing subgroups.
-static bool
-isPrefetchable(xegpu::LoadNdOp load, xegpu::LayoutAttr layout,
-               std::optional<std::pair<int64_t, int64_t>> &issuingSubgroups) {
+/// `layout` if given, otherwise with a layout the target can infer. Returns
+/// the reason if not, and an empty string otherwise. Sets `issuingSubgroups` if
+/// `layout` covers only some of the executing subgroups.
+static StringRef checkPrefetchable(
+    xegpu::LoadNdOp load, xegpu::LayoutAttr layout,
+    std::optional<std::pair<int64_t, int64_t>> &issuingSubgroups) {
+  xegpu::TensorDescType tdescTy = load.getTensorDescType();
+  if (tdescTy.getRank() < 2)
+    return "the tile has rank below two";
   std::optional<std::string> chip = xegpu::getChipStr(load);
   const xegpu::uArch::uArch *uArch =
       chip ? xegpu::uArch::getUArch(*chip) : nullptr;
-  xegpu::TensorDescType tdescTy = load.getTensorDescType();
-  if (!uArch || tdescTy.getRank() < 2)
-    return false;
+  if (!uArch)
+    return "the number of subgroups is unknown without a supported Xe target";
   FailureOr<int64_t> numSg =
       xegpu::getNumSubgroupsFromBlockSize(load, uArch->getSubgroupSize());
   if (failed(numSg))
-    return false;
-  if (!layout)
-    return static_cast<bool>(xegpu::setupPrefetchNdAnchorLayout(
-        xegpu::LayoutKind::Subgroup, tdescTy.dropLayouts(), *numSg, uArch));
+    return "the number of subgroups is unknown without a valid "
+           "known_block_size on the kernel";
+  if (!layout) {
+    if (!xegpu::setupPrefetchNdAnchorLayout(
+            xegpu::LayoutKind::Subgroup, tdescTy.dropLayouts(), *numSg, uArch))
+      return "no block prefetch layout for the tile on the target";
+    return "";
+  }
 
   // The layout may cover fewer subgroups than execute the load. The first ones
-  // then issue the prefetches, so that no two subgroups repeat a prefetch.
+  // then issue the prefetches, so that the others do not repeat them.
   auto [start, end] = getExecutingSubgroups(load, *numSg);
   int64_t layoutSg = layout.getNumSubgroups();
   if (layoutSg > end - start || layout.getRank() != tdescTy.getRank() ||
       !cast<xegpu::DistributeLayoutAttr>(layout).isDistributable(
           llvm::to_vector(tdescTy.getShape())))
-    return false;
-  issuingSubgroups.reset();
+    return "the prefetch layout does not match the tile or the available "
+           "subgroups";
   if (layoutSg < end - start)
     issuingSubgroups = std::make_pair(start, start + layoutSg);
-  return true;
+  return "";
 }
 
 /// Checks whether the tile read by `load` can be prefetched with `layout`
@@ -183,11 +195,9 @@ static bool analyzeLoad(scf::ForOp forOp, xegpu::LoadNdOp load,
   if (!desc || !dom.properlyDominates(desc.getResult(), forOp))
     return skip("descriptor is not a loop-invariant create_nd_tdesc");
 
-  if (!isPrefetchable(load, layout, cand.issuingSubgroups))
-    return skip(layout ? "the prefetch layout does not match the tile or the "
-                         "available subgroups"
-                       : "no block prefetch layout for the tile on the target "
-                         "and kernel known_block_size");
+  if (StringRef reason = checkPrefetchable(load, layout, cand.issuingSubgroups);
+      !reason.empty())
+    return skip(reason);
 
   // Collect the loop-body ops the dynamic offsets are computed from, in
   // topological order. The slice stops at block arguments (the induction
@@ -290,10 +300,30 @@ private:
 };
 } // namespace
 
+/// The `scf.if` ops guarding prefetches, with the `[start, end)` subgroup ids
+/// that execute them.
+using PrefetchGuards = DenseMap<Operation *, std::pair<int64_t, int64_t>>;
+
 /// Emits a prefetch_nd for `cand` with its induction variables taken from
 /// `iteration`.
 static void emitPrefetch(OpBuilder &b, PrefetchCandidate &cand,
-                         IterationValues &iteration) {
+                         IterationValues &iteration, PrefetchGuards &guards) {
+  // Consecutive prefetches issued by the same subgroups share one guard.
+  // Canonicalization would merge separate ones and drop their `sg_id_range`.
+  OpBuilder::InsertionGuard insertionGuard(b);
+  scf::IfOp guard;
+  if (cand.issuingSubgroups &&
+      b.getInsertionPoint() != b.getInsertionBlock()->begin()) {
+    Operation *prev = &*std::prev(b.getInsertionPoint());
+    auto it = guards.find(prev);
+    if (it != guards.end() && it->second == *cand.issuingSubgroups) {
+      guard = cast<scf::IfOp>(prev);
+      b.setInsertionPoint(guard);
+    }
+  }
+
+  // The offsets are computed outside the guard, since later prefetches may
+  // reuse the induction variable values.
   IRMapping mapping;
   iteration.mapInto(mapping, cand.ivs);
   for (Operation *op : cand.slice)
@@ -307,28 +337,23 @@ static void emitPrefetch(OpBuilder &b, PrefetchCandidate &cand,
   auto cached =
       xegpu::CachePolicyAttr::get(b.getContext(), xegpu::CachePolicy::CACHED);
   Location loc = cand.load.getLoc();
-  if (!cand.issuingSubgroups) {
-    xegpu::PrefetchNdOp::create(b, loc, cand.prefetchDesc, offsets, cached,
-                                cached, cached, cand.policy.layout);
-    return;
+  if (cand.issuingSubgroups && !guard) {
+    // Subgroups below `start` do not execute the load, so checking the upper
+    // bound is enough.
+    auto [start, end] = *cand.issuingSubgroups;
+    Value sgId = gpu::SubgroupIdOp::create(b, loc, /*upper_bound=*/nullptr);
+    Value issues =
+        arith::CmpIOp::create(b, loc, arith::CmpIPredicate::ult, sgId,
+                              arith::ConstantIndexOp::create(b, loc, end));
+    guard = scf::IfOp::create(b, loc, issues, /*withElseRegion=*/false);
+    guard->setDiscardableAttr("sg_id_range",
+                              xegpu::RangeAttr::get(b.getContext(),
+                                                    b.getI64IntegerAttr(start),
+                                                    b.getI64IntegerAttr(end)));
+    guards[guard] = *cand.issuingSubgroups;
   }
-
-  // Only the issuing subgroups prefetch. The offsets are computed outside the
-  // guard, since later prefetches may reuse the induction variable values.
-  // Subgroups below `start` do not execute the load, so checking the upper
-  // bound is enough.
-  auto [start, end] = *cand.issuingSubgroups;
-  Value sgId = gpu::SubgroupIdOp::create(b, loc, /*upper_bound=*/nullptr);
-  Value issues =
-      arith::CmpIOp::create(b, loc, arith::CmpIPredicate::ult, sgId,
-                            arith::ConstantIndexOp::create(b, loc, end));
-  auto guard = scf::IfOp::create(b, loc, issues, /*withElseRegion=*/false);
-  guard->setDiscardableAttr("sg_id_range",
-                            xegpu::RangeAttr::get(b.getContext(),
-                                                  b.getI64IntegerAttr(start),
-                                                  b.getI64IntegerAttr(end)));
-  OpBuilder::InsertionGuard insertionGuard(b);
-  b.setInsertionPointToStart(guard.thenBlock());
+  if (guard)
+    b.setInsertionPoint(guard.thenBlock()->getTerminator());
   xegpu::PrefetchNdOp::create(b, loc, cand.prefetchDesc, offsets, cached,
                               cached, cached, cand.policy.layout);
 }
@@ -351,7 +376,7 @@ static LogicalResult insertPrefetches(scf::ForOp forOp, DominanceInfo &dom) {
     FailureOr<PrefetchPolicy> policy = consumePrefetchPolicy(load, *loopPolicy);
     if (failed(policy))
       return failure();
-    if (policy->distance == 0)
+    if (policy->distance.value_or(0) == 0)
       continue;
     PrefetchCandidate cand;
     if (!analyzeLoad(forOp, load, policy->layout, secondaryIVs, dom, cand,
@@ -398,14 +423,15 @@ static LogicalResult insertPrefetches(scf::ForOp forOp, DominanceInfo &dom) {
   // prefetched.
   int64_t maxDistance = 0;
   for (PrefetchCandidate &cand : candidates)
-    maxDistance = std::max(maxDistance, cand.policy.distance);
+    maxDistance = std::max(maxDistance, *cand.policy.distance);
   if (tripCount)
     maxDistance = tripCount->getLimitedValue(maxDistance);
+  PrefetchGuards guards;
   for (int64_t j = 0; j < maxDistance; ++j) {
     IterationValues iteration(b, loc, entryValues, incs, j);
     for (PrefetchCandidate &cand : candidates)
-      if (j < cand.policy.distance)
-        emitPrefetch(b, cand, iteration);
+      if (j < *cand.policy.distance)
+        emitPrefetch(b, cand, iteration, guards);
   }
 
   // Steady state: iteration `iv + distance`, at the start of the loop body or
@@ -414,7 +440,7 @@ static LogicalResult insertPrefetches(scf::ForOp forOp, DominanceInfo &dom) {
   // then the near-load ones in program order.
   SmallVector<PrefetchCandidate *> loopStart, nearLoad;
   for (PrefetchCandidate &cand : candidates) {
-    if (tripCount && tripCount->ule(cand.policy.distance))
+    if (tripCount && tripCount->ule(*cand.policy.distance))
       continue;
     if (cand.policy.placement == xegpu::PrefetchPlacement::LoopStart)
       loopStart.push_back(&cand);
@@ -423,12 +449,12 @@ static LogicalResult insertPrefetches(scf::ForOp forOp, DominanceInfo &dom) {
   }
   DenseMap<int64_t, std::unique_ptr<IterationValues>> ahead;
   auto emitAhead = [&](PrefetchCandidate &cand) {
-    int64_t distance = cand.policy.distance;
+    int64_t distance = *cand.policy.distance;
     auto &iteration = ahead[distance];
     if (!iteration)
       iteration =
           std::make_unique<IterationValues>(b, loc, bodyValues, incs, distance);
-    emitPrefetch(b, cand, *iteration);
+    emitPrefetch(b, cand, *iteration, guards);
   };
   b.setInsertionPointToStart(forOp.getBody());
   for (PrefetchCandidate *cand : loopStart)

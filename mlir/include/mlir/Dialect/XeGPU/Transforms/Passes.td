@@ -112,7 +112,8 @@ def XeGPUInsertPrefetch : XeGPUPass<"xegpu-insert-prefetch"> {
     prefetches the tiles read by the `xegpu.load_nd` ops in the loop body N
     iterations ahead. A `load_nd` may carry its own `xegpu.prefetch` to
     override individual fields of the loop's policy; a distance of 0 disables
-    prefetching for that load. See `#xegpu.prefetch_policy` for the fields.
+    prefetching for that load. If neither sets a distance, it is 1. See
+    `#xegpu.prefetch_policy` for the fields.
 
     For a loop `for %iv = %lb to %ub step %s`, prefetching distance N emits
       - a prologue before the loop prefetching iterations 0 .. N-1, and

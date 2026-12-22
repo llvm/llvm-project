@@ -983,18 +983,20 @@ def XeGPU_PrefetchPolicyAttr : XeGPUAttr<"PrefetchPolicy", "prefetch_policy"> {
     `PrefetchPolicyAttr` configures the `xegpu-insert-prefetch` pass. It is
     attached as the discardable attribute `xegpu.prefetch` to an `scf.for`,
     where it sets the defaults for the `xegpu.load_nd` ops in the loop body,
-    or to one of these loads, where it overrides the loop's fields.
+    or to one of these loads, where it overrides the loop's fields. Fields
+    that a load does not set are inherited from the loop.
 
     All parameters are optional:
       - `distance`: how many iterations ahead to prefetch. 0 disables
-        prefetching. Defaults to 0.
+        prefetching. Defaults to 1.
       - `placement`: where the in-loop prefetch goes. `near_load` (default)
         places it right before its load, `loop_start` at the start of the
         loop body.
       - `layout`: the workgroup layout of the inserted prefetches,
         independent of the load's layout. It may cover fewer subgroups than
         execute the load, in which case only that many subgroups prefetch.
-        Only valid on a load.
+        A layout that assigns the same data to several subgroups repeats the
+        prefetch. Only valid on a load.
 
     Example:
     ```mlir
