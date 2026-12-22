@@ -119,16 +119,6 @@ static bool isAsyncLDSLoadStore(const MachineInstr &MI) {
   }
 }
 
-static bool needsLDSFlush(const MachineFunction &MF) {
-  if (!MF.getSubtarget<GCNSubtarget>().hasNeedsLDSFlushForAsyncLDSAccess())
-    return false;
-  for (const MachineBasicBlock &MBB : MF)
-    for (const MachineInstr &MI : MBB)
-      if (isAsyncLDSLoadStore(MI))
-        return true;
-  return false;
-}
-
 static void updateMDT(MachineBasicBlock *MBB, MachineBasicBlock *SplitBB,
                       MachineDominatorTree *MDT) {
   if (!MDT || SplitBB == MBB)
@@ -228,6 +218,11 @@ void AMDGPUPreRAHazardRecognizer::createScratchVGPR(MachineFunction &MF) {
 bool AMDGPUPreRAHazardRecognizer::run(MachineFunction &MF,
                                       LiveIntervals &Intervals) {
   ST = &MF.getSubtarget<GCNSubtarget>();
+
+  // At the moment below w/a is the only one handled by the pass.
+  if (!ST->hasNeedsLDSFlushForAsyncLDSAccess())
+    return false;
+
   MRI = &MF.getRegInfo();
   TII = ST->getInstrInfo();
   LIS = &Intervals;
@@ -270,8 +265,6 @@ bool AMDGPUPreRAHazardRecognizer::run(MachineFunction &MF,
 
 bool AMDGPUPreRAHazardRecognizerLegacy::runOnMachineFunction(
     MachineFunction &MF) {
-  if (!needsLDSFlush(MF))
-    return false;
   return AMDGPUPreRAHazardRecognizer().run(
       MF, getAnalysis<LiveIntervalsWrapperPass>().getLIS());
 }
@@ -279,9 +272,6 @@ bool AMDGPUPreRAHazardRecognizerLegacy::runOnMachineFunction(
 PreservedAnalyses
 AMDGPUPreRAHazardRecognizerPass::run(MachineFunction &MF,
                                      MachineFunctionAnalysisManager &MFAM) {
-  if (!needsLDSFlush(MF))
-    return PreservedAnalyses::all();
-
   if (!AMDGPUPreRAHazardRecognizer().run(
           MF, MFAM.getResult<LiveIntervalsAnalysis>(MF)))
     return PreservedAnalyses::all();

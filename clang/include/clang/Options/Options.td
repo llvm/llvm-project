@@ -7618,6 +7618,14 @@ def macev1 : Flag<["-"], "macev1">, Group<m_x86_Features_Group>,
              HelpText<"Enable ACE V1 instructions">;
 def mno_acev1 : Flag<["-"], "mno-acev1">, Group<m_x86_Features_Group>,
                 HelpText<"Disable ACE V1 instructions">;
+def maceopfp16 : Flag<["-"], "maceopfp16">, Group<m_x86_Features_Group>,
+                 HelpText<"Enable ACE FP16 rank-2 outer product instructions">;
+def mno_aceopfp16 : Flag<["-"], "mno-aceopfp16">, Group<m_x86_Features_Group>,
+                    HelpText<"Disable ACE FP16 rank-2 outer product instructions">;
+def maceopfp32 : Flag<["-"], "maceopfp32">, Group<m_x86_Features_Group>,
+                 HelpText<"Enable ACE FP32 rank-1 outer product instructions">;
+def mno_aceopfp32 : Flag<["-"], "mno-aceopfp32">, Group<m_x86_Features_Group>,
+                    HelpText<"Disable ACE FP32 rank-1 outer product instructions">;
 def mcmpccxadd : Flag<["-"], "mcmpccxadd">, Group<m_x86_Features_Group>;
 def mno_cmpccxadd : Flag<["-"], "mno-cmpccxadd">, Group<m_x86_Features_Group>;
 def msse : Flag<["-"], "msse">, Group<m_x86_Features_Group>;
@@ -7653,6 +7661,10 @@ def mavx10_3 : Flag<["-"], "mavx10.3">, Group<m_x86_Features_Group>;
 def mno_avx10_3 : Flag<["-"], "mno-avx10.3">, Group<m_x86_Features_Group>;
 def mavx10v2aux : Flag<["-"], "mavx10v2aux">, Group<m_x86_Features_Group>;
 def mno_avx10v2aux : Flag<["-"], "mno-avx10v2aux">, Group<m_x86_Features_Group>;
+def mavx10vpmldsabflydq : Flag<["-"], "mavx10vpmldsabflydq">,
+                          Group<m_x86_Features_Group>;
+def mno_avx10vpmldsabflydq : Flag<["-"], "mno-avx10vpmldsabflydq">,
+                             Group<m_x86_Features_Group>;
 def mavx2 : Flag<["-"], "mavx2">, Group<m_x86_Features_Group>;
 def mno_avx2 : Flag<["-"], "mno-avx2">, Group<m_x86_Features_Group>;
 def mavx512f : Flag<["-"], "mavx512f">, Group<m_x86_Features_Group>;
