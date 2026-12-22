@@ -18,6 +18,7 @@
 #include "hdr/stdint_proxy.h"
 #include "src/__support/CPP/limits.h"
 #include "src/__support/CPP/type_traits.h"
+#include "src/__support/FPUtil/FEnvImpl.h"
 #include "src/__support/FPUtil/FPBits.h"
 #include "src/__support/FPUtil/cast.h"
 #include "src/__support/FPUtil/comparison_operations.h"
@@ -87,6 +88,33 @@ struct Float16 {
 
   template <typename T, cpp::enable_if_t<cpp::is_integral_v<T>, int> = 0>
   LIBC_INLINE constexpr explicit operator T() const {
+    constexpr T MIN_T = cpp::numeric_limits<T>::min();
+    constexpr T MAX_T = cpp::numeric_limits<T>::max();
+    FPBits<Float16> x_bits(*this);
+    // Raise FE_INVALID for inf and NaN.
+    if (x_bits.is_inf_or_nan()) {
+      raise_except_if_required(FE_INVALID);
+      return x_bits.is_neg() ? MIN_T : MAX_T;
+    }
+    int exponent = x_bits.get_explicit_exponent();
+    // An unsigned T cannot hold x <= -1; x in (-1, 0] truncates to 0.
+    if constexpr (!cpp::is_signed_v<T>) {
+      if (x_bits.is_neg()) {
+        // get_explicit_exponent() is also 0 for zero, so exclude -0.0.
+        if (exponent >= 0 && !x_bits.is_zero())
+          raise_except_if_required(FE_INVALID);
+        return 0;
+      }
+    }
+    // |x| >= 2^digits(T) does not fit, except -2^digits(T) for a signed T.
+    constexpr int EXPONENT_LIMIT = cpp::numeric_limits<T>::digits;
+    if (exponent > EXPONENT_LIMIT ||
+        (exponent == EXPONENT_LIMIT &&
+         (x_bits.is_pos() || x_bits.get_mantissa() != 0))) {
+      raise_except_if_required(FE_INVALID);
+      return x_bits.is_neg() ? MIN_T : MAX_T;
+    }
+    // x is in range and exact in float, so this cast is well defined.
     return static_cast<T>(static_cast<float>(*this));
   }
 
@@ -156,6 +184,10 @@ struct Float16 {
     return *this;
   }
 }; // struct Float16
+
+// FPBits and cpp::bit_cast require Float16 to stay a trivial 2-byte value.
+static_assert(cpp::is_trivially_constructible<Float16>::value);
+static_assert(cpp::is_trivially_copyable<Float16>::value);
 
 } // namespace fputil
 } // namespace LIBC_NAMESPACE_DECL

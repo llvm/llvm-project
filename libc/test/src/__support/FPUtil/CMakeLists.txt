@@ -165,6 +165,8 @@ add_fp_unittest(
   SRCS
     float16_test.cpp
   DEPENDS
+    libc.hdr.stdint_proxy
+    libc.src.__support.FPUtil.fenv_impl
     libc.src.__support.FPUtil.float16
 )
 

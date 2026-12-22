@@ -346,6 +346,7 @@ add_header_library(
     .cast
     .comparison_operations
     .dyadic_float
+    .fenv_impl
     .fp_bits
     libc.hdr.stdint_proxy
     libc.src.__support.CPP.bit

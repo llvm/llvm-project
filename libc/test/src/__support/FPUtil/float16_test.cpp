@@ -11,7 +11,9 @@
 ///
 //===----------------------------------------------------------------------===//
 
+#include "hdr/stdint_proxy.h"
 #include "src/__support/CPP/limits.h"
+#include "src/__support/FPUtil/FEnvImpl.h"
 #include "src/__support/FPUtil/FPBits.h"
 #include "src/__support/FPUtil/float16.h"
 #include "test/UnitTest/FPMatcher.h"
@@ -188,4 +190,90 @@ TEST_F(LlvmLibcFloat16ConversionTest, SpecialValues) {
   ASSERT_FALSE(nan <= nan);
   ASSERT_FALSE(nan >= nan);
   ASSERT_TRUE(nan != Float16(0.0f));
+}
+
+TEST_F(LlvmLibcFloat16ConversionTest, IntegerConversion) {
+  using LIBC_NAMESPACE::fputil::clear_except;
+  using LIBC_NAMESPACE::fputil::test_except;
+  constexpr int INT_MAX_V = LIBC_NAMESPACE::cpp::numeric_limits<int>::max();
+  constexpr int INT_MIN_V = LIBC_NAMESPACE::cpp::numeric_limits<int>::min();
+
+  // Float16 to Integer conversion test
+  // In-range values truncate toward zero and raise no exception.
+  clear_except(FE_ALL_EXCEPT);
+  ASSERT_EQ(static_cast<int>(Float16(0.0f)), 0);
+  ASSERT_EQ(static_cast<int>(Float16(-0.0f)), 0);
+  ASSERT_EQ(static_cast<int>(Float16(0.5f)), 0);
+  ASSERT_EQ(static_cast<int>(Float16(-0.5f)), 0);
+  ASSERT_EQ(static_cast<int>(Float16(1.5f)), 1);
+  ASSERT_EQ(static_cast<int>(Float16(-1.5f)), -1);
+  ASSERT_EQ(static_cast<unsigned>(Float16(7.0f)), 7U);
+  ASSERT_EQ(static_cast<int>(max_normal), 65504);
+  ASSERT_EQ(static_cast<int>(neg_max_normal), -65504);
+  EXPECT_EQ(test_except(FE_INVALID), 0);
+
+  // Border values of narrow integer types still fit.
+  clear_except(FE_ALL_EXCEPT);
+  ASSERT_EQ(static_cast<int>(static_cast<int8_t>(Float16(127))), 127);
+  ASSERT_EQ(static_cast<int>(static_cast<int8_t>(Float16(-128))), -128);
+  ASSERT_EQ(static_cast<int>(static_cast<uint8_t>(Float16(255))), 255);
+  // 32752 is the largest Float16 value below 2^15.
+  ASSERT_EQ(static_cast<int>(static_cast<int16_t>(Float16(32752))), 32752);
+  ASSERT_EQ(static_cast<int>(static_cast<int16_t>(Float16(-32768))), -32768);
+  ASSERT_EQ(static_cast<int>(static_cast<uint16_t>(max_normal)), 65504);
+  EXPECT_EQ(test_except(FE_INVALID), 0);
+
+  // Values too large for the target type saturate and raise FE_INVALID.
+  clear_except(FE_ALL_EXCEPT);
+  ASSERT_EQ(static_cast<int>(static_cast<int8_t>(Float16(128))), 127);
+  EXPECT_FP_EXCEPTION(FE_INVALID);
+
+  clear_except(FE_ALL_EXCEPT);
+  ASSERT_EQ(static_cast<int>(static_cast<int8_t>(Float16(-129))), -128);
+  EXPECT_FP_EXCEPTION(FE_INVALID);
+
+  clear_except(FE_ALL_EXCEPT);
+  ASSERT_EQ(static_cast<int>(static_cast<uint8_t>(Float16(256))), 255);
+  EXPECT_FP_EXCEPTION(FE_INVALID);
+
+  clear_except(FE_ALL_EXCEPT);
+  ASSERT_EQ(static_cast<int>(static_cast<int16_t>(Float16(32768))), 32767);
+  EXPECT_FP_EXCEPTION(FE_INVALID);
+
+  clear_except(FE_ALL_EXCEPT);
+  ASSERT_EQ(static_cast<int>(static_cast<int16_t>(neg_max_normal)), -32768);
+  EXPECT_FP_EXCEPTION(FE_INVALID);
+
+  // Negative values in (-1, 0] truncate to 0 in an unsigned type.
+  clear_except(FE_ALL_EXCEPT);
+  ASSERT_EQ(static_cast<int>(static_cast<uint8_t>(Float16(-0.5f))), 0);
+  ASSERT_EQ(static_cast<unsigned>(Float16(-0.0f)), 0U);
+  EXPECT_EQ(test_except(FE_INVALID), 0);
+
+  // Values <= -1 do not fit in an unsigned type: they saturate to 0 and raise
+  // FE_INVALID.
+  clear_except(FE_ALL_EXCEPT);
+  ASSERT_EQ(static_cast<int>(static_cast<uint8_t>(Float16(-1))), 0);
+  EXPECT_FP_EXCEPTION(FE_INVALID);
+
+  clear_except(FE_ALL_EXCEPT);
+  ASSERT_EQ(static_cast<int>(static_cast<uint8_t>(Float16(-256))), 0);
+  EXPECT_FP_EXCEPTION(FE_INVALID);
+
+  clear_except(FE_ALL_EXCEPT);
+  ASSERT_EQ(static_cast<unsigned>(neg_max_normal), 0U);
+  EXPECT_FP_EXCEPTION(FE_INVALID);
+
+  // inf and NaN saturate by sign and raise FE_INVALID.
+  clear_except(FE_ALL_EXCEPT);
+  ASSERT_EQ(static_cast<int>(inf), INT_MAX_V);
+  EXPECT_FP_EXCEPTION(FE_INVALID);
+
+  clear_except(FE_ALL_EXCEPT);
+  ASSERT_EQ(static_cast<int>(neg_inf), INT_MIN_V);
+  EXPECT_FP_EXCEPTION(FE_INVALID);
+
+  clear_except(FE_ALL_EXCEPT);
+  ASSERT_EQ(static_cast<int>(Float16Bits::quiet_nan().get_val()), INT_MAX_V);
+  EXPECT_FP_EXCEPTION(FE_INVALID);
 }
