@@ -4936,6 +4936,21 @@ void X86FrameLowering::spillFPBP(MachineFunction &MF) const {
                (FPLive || BPLive ||
                 isFPBPAccess(*MI, FP, BP, TRI, AccessFP, AccessBP)));
 
+      // An INLINEASM_BR can go to an indirect target from inside the asm, so
+      // there's no one place after it to restore FP or BP. GCC rejects an asm
+      // that clobbers the frame pointer, too. Check before the
+      // llvm.frameaddress case below, since reading FP before the asm doesn't
+      // make the asm's clobber of it harmless.
+      if (KillMI->getOpcode() == TargetOpcode::INLINEASM_BR) {
+        if (!FPLive || SpillBP || (FP && KillMI->modifiesRegister(FP, TRI))) {
+          StringRef Regs = SpillFP && SpillBP ? "frame and base pointers"
+                           : SpillFP          ? "frame pointer"
+                                              : "base pointer";
+          KillMI->emitInlineAsmError("asm goto cannot clobber the " + Regs);
+        }
+        continue;
+      }
+
       // Don't need to save/restore if FP is accessed through llvm.frameaddress.
       if (FPLive && !SpillBP)
         continue;
