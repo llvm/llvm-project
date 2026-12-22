@@ -17,13 +17,11 @@
 // has state or virtual methods, which is an important part of this gross/neat
 // hack working.
 //
-// The helpful comment above is borrowed from llvm/IntrinsicInst.h, we keep
-// coroutine intrinsic wrappers here since they are only used by the passes in
-// the Coroutine library.
+// The helpful comment above is borrowed from llvm/IR/IntrinsicInst.h.
 //===----------------------------------------------------------------------===//
 
-#ifndef LLVM_TRANSFORMS_COROUTINES_COROINSTR_H
-#define LLVM_TRANSFORMS_COROUTINES_COROINSTR_H
+#ifndef LLVM_IR_COROINSTR_H
+#define LLVM_IR_COROINSTR_H
 
 #include "llvm/IR/GlobalVariable.h"
 #include "llvm/IR/IntrinsicInst.h"
@@ -829,4 +827,4 @@ public:
 
 } // End namespace llvm.
 
-#endif // LLVM_TRANSFORMS_COROUTINES_COROINSTR_H
+#endif // LLVM_IR_COROINSTR_H

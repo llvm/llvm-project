@@ -17,5 +17,16 @@
 #define MODULE_PASS(NAME, CREATE_PASS)
 #endif
 MODULE_PASS("pisa-kernel-byval-args-lowering",
-            PISA::KernelByValArgsLoweringPass())
+            PISAKernelByValArgsLoweringPass())
+MODULE_PASS("pisa-legalize-calls", PISALegalizeCallsPass())
+MODULE_PASS("pisa-propagate-null-pointers", PISAPropagateNullPointersPass())
+MODULE_PASS("pisa-verifier", PISAVerifierPass())
 #undef MODULE_PASS
+
+#ifndef FUNCTION_PASS
+#define FUNCTION_PASS(NAME, CREATE_PASS)
+#endif
+FUNCTION_PASS("pisa-emit-intrinsics", PISAEmitIntrinsicsPass())
+FUNCTION_PASS("pisa-expand-intrinsics", PISAExpandIntrinsicsPass(*this))
+FUNCTION_PASS("pisa-layout", PISALayoutPass())
+#undef FUNCTION_PASS
