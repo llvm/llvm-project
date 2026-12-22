@@ -133,6 +133,130 @@ define half @fmul_extract_lo_and_multi_use(i32 %x, half %y, ptr addrspace(1) %pt
   ret half %mul
 }
 
+; The and has another use and the select cannot fold the fabs.
+define half @select_extract_lo_and_multi_use(i32 %x, half %y, i1 %c, ptr addrspace(1) %ptr) nounwind {
+; GFX6-LABEL: select_extract_lo_and_multi_use:
+; GFX6:       ; %bb.0:
+; GFX6-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX6-NEXT:    s_mov_b32 s6, 0
+; GFX6-NEXT:    v_and_b32_e32 v2, 1, v2
+; GFX6-NEXT:    s_mov_b32 s7, 0xf000
+; GFX6-NEXT:    s_mov_b32 s4, s6
+; GFX6-NEXT:    s_mov_b32 s5, s6
+; GFX6-NEXT:    v_and_b32_e32 v0, 0x7fff, v0
+; GFX6-NEXT:    v_cmp_eq_u32_e32 vcc, 1, v2
+; GFX6-NEXT:    buffer_store_dword v0, v[3:4], s[4:7], 0 addr64
+; GFX6-NEXT:    s_waitcnt expcnt(0)
+; GFX6-NEXT:    v_cndmask_b32_e32 v0, v1, v0, vcc
+; GFX6-NEXT:    s_waitcnt vmcnt(0)
+; GFX6-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX9-LABEL: select_extract_lo_and_multi_use:
+; GFX9:       ; %bb.0:
+; GFX9-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX9-NEXT:    v_and_b32_e32 v2, 1, v2
+; GFX9-NEXT:    v_and_b32_e32 v0, 0x7fff, v0
+; GFX9-NEXT:    v_cmp_eq_u32_e32 vcc, 1, v2
+; GFX9-NEXT:    global_store_dword v[3:4], v0, off
+; GFX9-NEXT:    v_cndmask_b32_e32 v0, v1, v0, vcc
+; GFX9-NEXT:    s_waitcnt vmcnt(0)
+; GFX9-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX11-LABEL: select_extract_lo_and_multi_use:
+; GFX11:       ; %bb.0:
+; GFX11-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX11-NEXT:    v_and_b32_e32 v5, 1, v2
+; GFX11-NEXT:    v_and_b16 v2.l, 0x7fff, v0.l
+; GFX11-NEXT:    v_and_b32_e32 v6, 0x7fff, v0
+; GFX11-NEXT:    s_delay_alu instid0(VALU_DEP_3)
+; GFX11-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 1, v5
+; GFX11-NEXT:    global_store_b32 v[3:4], v6, off
+; GFX11-NEXT:    v_cndmask_b16 v0.l, v1.l, v2.l, vcc_lo
+; GFX11-NEXT:    s_setpc_b64 s[30:31]
+  %and = and i32 %x, 32767
+  store i32 %and, ptr addrspace(1) %ptr
+  %bc = bitcast i32 %and to <2 x half>
+  %elt = extractelement <2 x half> %bc, i32 0
+  %sel = select i1 %c, half %elt, half %y
+  ret half %sel
+}
+
+; The or has another use and the store cannot fold the fneg.
+define void @store_extract_lo_or_multi_use(i32 %x, ptr addrspace(1) %ptr0, ptr addrspace(1) %ptr1) nounwind {
+; GFX6-LABEL: store_extract_lo_or_multi_use:
+; GFX6:       ; %bb.0:
+; GFX6-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX6-NEXT:    s_mov_b32 s6, 0
+; GFX6-NEXT:    s_mov_b32 s7, 0xf000
+; GFX6-NEXT:    s_mov_b32 s4, s6
+; GFX6-NEXT:    s_mov_b32 s5, s6
+; GFX6-NEXT:    v_or_b32_e32 v0, 0x8000, v0
+; GFX6-NEXT:    buffer_store_dword v0, v[1:2], s[4:7], 0 addr64
+; GFX6-NEXT:    buffer_store_short v0, v[3:4], s[4:7], 0 addr64
+; GFX6-NEXT:    s_waitcnt vmcnt(0) expcnt(0)
+; GFX6-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX9-LABEL: store_extract_lo_or_multi_use:
+; GFX9:       ; %bb.0:
+; GFX9-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX9-NEXT:    v_or_b32_e32 v0, 0x8000, v0
+; GFX9-NEXT:    global_store_dword v[1:2], v0, off
+; GFX9-NEXT:    global_store_short v[3:4], v0, off
+; GFX9-NEXT:    s_waitcnt vmcnt(0)
+; GFX9-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX11-LABEL: store_extract_lo_or_multi_use:
+; GFX11:       ; %bb.0:
+; GFX11-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX11-NEXT:    v_or_b32_e32 v5, 0x8000, v0
+; GFX11-NEXT:    v_or_b16 v0.l, 0x8000, v0.l
+; GFX11-NEXT:    global_store_b32 v[1:2], v5, off
+; GFX11-NEXT:    global_store_b16 v[3:4], v0, off
+; GFX11-NEXT:    s_setpc_b64 s[30:31]
+  %or = or i32 %x, 32768
+  store i32 %or, ptr addrspace(1) %ptr0
+  %bc = bitcast i32 %or to <2 x half>
+  %elt = extractelement <2 x half> %bc, i32 0
+  store half %elt, ptr addrspace(1) %ptr1
+  ret void
+}
+
+; The xor has another use and the return cannot fold the fneg.
+define half @ret_extract_lo_xor_multi_use(i32 %x, ptr addrspace(1) %ptr) nounwind {
+; GFX6-LABEL: ret_extract_lo_xor_multi_use:
+; GFX6:       ; %bb.0:
+; GFX6-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX6-NEXT:    s_mov_b32 s6, 0
+; GFX6-NEXT:    s_mov_b32 s7, 0xf000
+; GFX6-NEXT:    s_mov_b32 s4, s6
+; GFX6-NEXT:    s_mov_b32 s5, s6
+; GFX6-NEXT:    v_xor_b32_e32 v0, 0x8000, v0
+; GFX6-NEXT:    buffer_store_dword v0, v[1:2], s[4:7], 0 addr64
+; GFX6-NEXT:    s_waitcnt vmcnt(0) expcnt(0)
+; GFX6-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX9-LABEL: ret_extract_lo_xor_multi_use:
+; GFX9:       ; %bb.0:
+; GFX9-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX9-NEXT:    v_xor_b32_e32 v0, 0x8000, v0
+; GFX9-NEXT:    global_store_dword v[1:2], v0, off
+; GFX9-NEXT:    s_waitcnt vmcnt(0)
+; GFX9-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX11-LABEL: ret_extract_lo_xor_multi_use:
+; GFX11:       ; %bb.0:
+; GFX11-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX11-NEXT:    v_xor_b32_e32 v3, 0x8000, v0
+; GFX11-NEXT:    v_xor_b16 v0.l, 0x8000, v0.l
+; GFX11-NEXT:    global_store_b32 v[1:2], v3, off
+; GFX11-NEXT:    s_setpc_b64 s[30:31]
+  %xor = xor i32 %x, 32768
+  store i32 %xor, ptr addrspace(1) %ptr
+  %bc = bitcast i32 %xor to <2 x half>
+  %elt = extractelement <2 x half> %bc, i32 0
+  ret half %elt
+}
+
 ; TODO: Should fold to fabs
 define float @fmul_extract_lo_and_i64(i64 %x, float %y) nounwind {
 ; GFX6-LABEL: fmul_extract_lo_and_i64:
