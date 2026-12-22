@@ -709,6 +709,9 @@ public:
     return *FrontendTimer;
   }
 
+  /// Emit any active pass/frontend timing report and clear global timers.
+  void printTimerReport();
+
   /// }
   /// @name Output Files
   /// @{

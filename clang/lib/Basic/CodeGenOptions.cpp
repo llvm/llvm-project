@@ -33,6 +33,8 @@ void CodeGenOptions::resetNonModularOptions(StringRef ModuleFormat) {
     set##Name(Default);
 #include "clang/Basic/CodeGenOptions.def"
 
+  TimeReportJsonDir.clear();
+
   // Conditionally reset debug options that only matter when the debug info is
   // emitted into the PCM (-gmodules).
   if (ModuleFormat == "raw" && !DebugTypeExtRefs) {

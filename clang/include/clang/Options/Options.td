@@ -4911,6 +4911,13 @@ def ftime_report_json
       Group<f_Group>,
       Visibility<[ClangOption, CC1Option, FlangOption, FC1Option]>,
       MarshallingInfoFlag<CodeGenOpts<"TimePassesJson">>;
+def ftime_report_json_dir_EQ
+    : Joined<["-"], "ftime-report-json-dir=">,
+      Group<f_Group>,
+      Flags<[NoXarchOption, NoArgumentUnused]>,
+      Visibility<[ClangOption, CC1Option]>,
+      HelpText<"Save pass timing report in JSON format to the specified directory">,
+      MarshallingInfoString<CodeGenOpts<"TimeReportJsonDir">>;
 def ftime_report_EQ: Joined<["-"], "ftime-report=">, Group<f_Group>,
   Visibility<[ClangOption, CC1Option]>, Values<"per-pass,per-pass-run">,
   MarshallingInfoFlag<CodeGenOpts<"TimePassesPerRun">>,
@@ -7036,6 +7043,11 @@ def save_stats_EQ : Joined<["-", "--"], "save-stats=">, Flags<[NoXarchOption]>,
 def save_stats : Flag<["-", "--"], "save-stats">, Flags<[NoXarchOption]>,
   Alias<save_stats_EQ>, AliasArgs<["cwd"]>,
   HelpText<"Save llvm statistics.">;
+def save_stats_dir_EQ : Joined<["-", "--"], "save-stats-dir=">,
+  Flags<[NoXarchOption, NoArgumentUnused]>,
+  Visibility<[ClangOption, CC1Option]>,
+  HelpText<"Save llvm statistics to the specified directory.">,
+  MarshallingInfoString<FrontendOpts<"StatsDir">>;
 def via_file_asm : Flag<["-", "--"], "via-file-asm">, InternalDebugOpt,
   HelpText<"Write assembly to file for input to assemble jobs">;
 def sectalign : MultiArg<["-"], "sectalign", 3>;

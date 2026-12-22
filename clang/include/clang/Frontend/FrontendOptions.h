@@ -550,6 +550,9 @@ public:
   /// Filename to write statistics to.
   std::string StatsFile;
 
+  /// Directory to write uniquely named statistics files to.
+  std::string StatsDir;
+
   /// Minimum time granularity (in microseconds) traced by time profiler.
   unsigned TimeTraceGranularity;
 

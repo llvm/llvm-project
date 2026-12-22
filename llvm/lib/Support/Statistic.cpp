@@ -29,6 +29,7 @@
 #include "llvm/Support/Compiler.h"
 #include "llvm/Support/Debug.h"
 #include "llvm/Support/Format.h"
+#include "llvm/Support/JSON.h"
 #include "llvm/Support/ManagedStatic.h"
 #include "llvm/Support/Mutex.h"
 #include "llvm/Support/Timer.h"
@@ -69,6 +70,8 @@ class StatisticInfo {
   friend void llvm::PrintStatistics();
   friend void llvm::PrintStatistics(raw_ostream &OS);
   friend void llvm::PrintStatisticsJSON(raw_ostream &OS);
+  friend void llvm::PrintStatisticsJSON(raw_ostream &OS, StringRef Filename,
+                                        bool ClearTimers);
 
   /// Sort statistics by debugtype,name,description.
   void sort();
@@ -201,6 +204,11 @@ void llvm::PrintStatistics(raw_ostream &OS) {
 }
 
 void llvm::PrintStatisticsJSON(raw_ostream &OS) {
+  PrintStatisticsJSON(OS, "", /*ClearTimers=*/true);
+}
+
+void llvm::PrintStatisticsJSON(raw_ostream &OS, StringRef Filename,
+                               bool ClearTimers) {
   sys::SmartScopedLock<true> Reader(*StatLock);
   StatisticInfo &Stats = *StatInfo;
 
@@ -209,18 +217,22 @@ void llvm::PrintStatisticsJSON(raw_ostream &OS) {
   // Print all of the statistics.
   OS << "{\n";
   const char *delim = "";
+  if (!Filename.empty()) {
+    OS << "\t\"file\": " << json::Value(Filename);
+    delim = ",\n";
+  }
   for (const TrackingStatistic *Stat : Stats.Stats) {
     OS << delim;
     assert(yaml::needsQuotes(Stat->getDebugType()) == yaml::QuotingType::None &&
            "Statistic group/type name is simple.");
     assert(yaml::needsQuotes(Stat->getName()) == yaml::QuotingType::None &&
            "Statistic name is simple");
-    OS << "\t\"" << Stat->getDebugType() << '.' << Stat->getName() << "\": "
-       << Stat->getValue();
+    OS << "\t\"" << Stat->getDebugType() << '.' << Stat->getName()
+       << "\": " << Stat->getValue();
     delim = ",\n";
   }
   // Print timers.
-  TimerGroup::printAllJSONValues(OS, delim);
+  TimerGroup::printAllJSONValues(OS, delim, ClearTimers);
 
   OS << "\n}\n";
   OS.flush();

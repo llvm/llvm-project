@@ -34,6 +34,7 @@
 #include "llvm/IR/LegacyPassManager.h"
 #include "llvm/IR/Mangler.h"
 #include "llvm/IR/Metadata.h"
+#include "llvm/IR/PassTimingInfo.h"
 #include "llvm/IR/RuntimeLibcalls.h"
 #include "llvm/LTO/LTOBackend.h"
 #include "llvm/Linker/IRMover.h"
@@ -54,6 +55,7 @@
 #include "llvm/Support/ThreadPool.h"
 #include "llvm/Support/Threading.h"
 #include "llvm/Support/TimeProfiler.h"
+#include "llvm/Support/Timer.h"
 #include "llvm/Support/ToolOutputFile.h"
 #include "llvm/Support/VCSRevision.h"
 #include "llvm/Support/raw_ostream.h"
@@ -1502,7 +1504,9 @@ Error LTO::run(AddStreamFn AddStream, FileCache Cache,
                                   isPrevailing, Conf.OptLevel > 0);
 
   // Setup output file to emit statistics.
-  auto StatsFileOrErr = setupStatsFile(Conf.StatsFile);
+  StringRef StatsFilename =
+      !Conf.StatsFile.empty() ? StringRef(Conf.StatsFile) : getLTOStatsFile();
+  auto StatsFileOrErr = setupStatsFile(StatsFilename);
   if (!StatsFileOrErr)
     return StatsFileOrErr.takeError();
   std::unique_ptr<ToolOutputFile> StatsFile = std::move(StatsFileOrErr.get());
@@ -1526,8 +1530,10 @@ Error LTO::run(AddStreamFn AddStream, FileCache Cache,
     // reduce peak memory before importing.
     Result = runThinLTO(AddStream, Cache, GUIDPreservedSymbols);
 
-  if (StatsFile)
+  if (StatsFile) {
     PrintStatisticsJSON(StatsFile->os());
+    TimerGroup::clearAll();
+  }
 
   return Result;
 }
@@ -2534,19 +2540,67 @@ Expected<LLVMRemarkFileHandle> lto::setupLLVMOptimizationRemarks(
   return ResultOrErr;
 }
 
+static cl::opt<std::string>
+    LTOStatsFile("lto-stats-file",
+                 cl::desc("Save statistics to the specified file"), cl::Hidden);
+
+static cl::opt<std::string>
+    LTOStatsDir("lto-stats-dir",
+                cl::desc("Save statistics files to the specified directory"),
+                cl::Hidden);
+
+static cl::opt<std::string> LTOTimeReportDir(
+    "lto-time-report-dir",
+    cl::desc("Save JSON time report files to the specified directory"),
+    cl::Hidden);
+
+StringRef lto::getLTOStatsFile() { return LTOStatsFile; }
+
 Expected<std::unique_ptr<ToolOutputFile>>
 lto::setupStatsFile(StringRef StatsFilename) {
-  // Setup output file to emit statistics.
-  if (StatsFilename.empty())
-    return nullptr;
+  if (!StatsFilename.empty()) {
+    llvm::EnableStatistics(false);
+    std::error_code EC;
+    auto StatsFile =
+        std::make_unique<ToolOutputFile>(StatsFilename, EC, sys::fs::OF_None);
+    if (EC)
+      return errorCodeToError(EC);
+    StatsFile->keep();
+    return std::move(StatsFile);
+  }
 
-  llvm::EnableStatistics(false);
-  std::error_code EC;
-  auto StatsFile =
-      std::make_unique<ToolOutputFile>(StatsFilename, EC, sys::fs::OF_None);
-  if (EC)
+  StringRef StatsDir = LTOStatsDir;
+  StringRef TimeDir = LTOTimeReportDir;
+  auto EnvStats = sys::Process::GetEnv("CLANG_STATS_DIR");
+  auto EnvTime = sys::Process::GetEnv("CLANG_TIME_REPORT_DIR");
+  if (StatsDir.empty() && EnvStats && !EnvStats->empty())
+    StatsDir = *EnvStats;
+  if (TimeDir.empty() && EnvTime && !EnvTime->empty())
+    TimeDir = *EnvTime;
+
+  StringRef Dir;
+  StringRef Ext;
+  if (!StatsDir.empty()) {
+    Dir = StatsDir;
+    Ext = "stats";
+    llvm::EnableStatistics(false);
+    if (!TimeDir.empty())
+      llvm::TimePassesIsEnabled = true;
+  } else if (!TimeDir.empty()) {
+    Dir = TimeDir;
+    Ext = "time.json";
+    llvm::TimePassesIsEnabled = true;
+  } else {
+    return nullptr;
+  }
+
+  int FD = -1;
+  std::string Path;
+  if (std::error_code EC =
+          llvm::createUniqueOutputFileInDir(Dir, "lto", Ext, FD, &Path))
     return errorCodeToError(EC);
 
+  auto StatsFile = std::make_unique<ToolOutputFile>(Path, FD);
   StatsFile->keep();
   return std::move(StatsFile);
 }

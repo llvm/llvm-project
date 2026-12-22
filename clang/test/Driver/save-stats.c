@@ -56,3 +56,19 @@
 // RUN: %clang -target x86_64-apple-darwin %s -### 2>&1 | FileCheck %s -check-prefix=CHECK-ENV-FILE
 // CHECK-ENV-FILE: "-stats-file=/tmp/stats.json"
 // CHECK-ENV-FILE: "-stats-file-append"
+
+// RUN: %clang -target x86_64-apple-darwin -save-stats-dir=statsdir -c %s -### 2>&1 | FileCheck %s -check-prefix=CHECK-DIR
+// RUN: env CLANG_STATS_DIR=statsdir %clang -target x86_64-apple-darwin -c %s -### 2>&1 | FileCheck %s -check-prefix=CHECK-DIR
+// CHECK-DIR: "-save-stats-dir=statsdir"
+// CHECK-DIR-NOT: "-stats-file="
+// CHECK-DIR-NOT: "-stats-file-append"
+
+// RUN: env CLANG_STATS_DIR=statsdir %clang -target x86_64-apple-darwin -save-stats=cwd -c %s -### 2>&1 | FileCheck %s
+
+// RUN: %clang -target x86_64-apple-darwin -save-stats-dir=statsdir -flto -o obj/dir/app %s -### 2>&1 | FileCheck %s -check-prefix=CHECK-DARWIN-LTO-DIR
+// CHECK-DARWIN-LTO-DIR: "-save-stats-dir=statsdir"
+// CHECK-DARWIN-LTO-DIR: "-mllvm" "--lto-stats-dir=statsdir"
+
+// RUN: %clang --target=x86_64-unknown-linux -save-stats-dir=statsdir -flto -o obj/dir/save-stats.exe %s -### 2>&1 | FileCheck %s -check-prefix=CHECK-LINUX-LTO-DIR
+// CHECK-LINUX-LTO-DIR: "-save-stats-dir=statsdir"
+// CHECK-LINUX-LTO-DIR: "-plugin-opt=-lto-stats-dir=statsdir"

@@ -108,6 +108,9 @@ LLVM_ABI Expected<LLVMRemarkFileHandle> setupLLVMOptimizationRemarks(
     StringRef RemarksFormat, bool RemarksWithHotness,
     std::optional<uint64_t> RemarksHotnessThreshold = 0, int Count = -1);
 
+/// Returns the statistics file path specified via -lto-stats-file.
+LLVM_ABI StringRef getLTOStatsFile();
+
 /// Setups the output file for saving statistics.
 LLVM_ABI Expected<std::unique_ptr<ToolOutputFile>>
 setupStatsFile(StringRef StatsFilename);

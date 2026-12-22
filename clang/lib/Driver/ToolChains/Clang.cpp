@@ -7517,7 +7517,6 @@ void Clang::ConstructJob(Compilation &C, const JobAction &JA,
   Args.AddLastArg(CmdArgs, options::OPT_fdiagnostics_parseable_fixits);
   Args.AddLastArg(CmdArgs, options::OPT_ftime_report);
   Args.AddLastArg(CmdArgs, options::OPT_ftime_report_EQ);
-  Args.AddLastArg(CmdArgs, options::OPT_ftime_report_json);
   Args.AddLastArg(CmdArgs, options::OPT_ftrapv);
   Args.AddLastArg(CmdArgs, options::OPT_malign_double);
   Args.AddLastArg(CmdArgs, options::OPT_fno_temp_file);
@@ -8445,13 +8444,24 @@ void Clang::ConstructJob(Compilation &C, const JobAction &JA,
         options::OPT_fno_experimental_pointer_field_protection_tagged);
   }
 
-  // Setup statistics file output.
-  SmallString<128> StatsFile = getStatsFileName(Args, Output, Input, D);
-  if (!StatsFile.empty()) {
-    CmdArgs.push_back(Args.MakeArgString(Twine("-stats-file=") + StatsFile));
-    if (D.CCPrintInternalStats)
-      CmdArgs.push_back("-stats-file-append");
+  // Setup statistics and JSON time report output.
+  std::string StatsDir = getStatsDir(Args, D);
+  if (!StatsDir.empty()) {
+    CmdArgs.push_back(Args.MakeArgString(Twine("-save-stats-dir=") + StatsDir));
+  } else {
+    SmallString<128> StatsFile = getStatsFileName(Args, Output, Input, D);
+    if (!StatsFile.empty()) {
+      CmdArgs.push_back(Args.MakeArgString(Twine("-stats-file=") + StatsFile));
+      if (D.CCPrintInternalStats && !Args.hasArg(options::OPT_save_stats_EQ))
+        CmdArgs.push_back("-stats-file-append");
+    }
   }
+  std::string TimeReportDir = getTimeReportDir(Args, D);
+  if (!TimeReportDir.empty())
+    CmdArgs.push_back(
+        Args.MakeArgString(Twine("-ftime-report-json-dir=") + TimeReportDir));
+  else if (!D.CCGenDiagnostics)
+    Args.AddLastArg(CmdArgs, options::OPT_ftime_report_json);
 
   // Forward -Xclang arguments to -cc1, and -mllvm arguments to the LLVM option
   // parser.
@@ -9988,6 +9998,12 @@ void LinkerWrapper::ConstructJob(Compilation &C, const JobAction &JA,
       OPT_Xcuda_ptxas,
       OPT_ptxas_path_EQ,
       OPT_ftime_report,
+      OPT_ftime_report_EQ,
+      OPT_ftime_report_json,
+      OPT_ftime_report_json_dir_EQ,
+      OPT_save_stats,
+      OPT_save_stats_EQ,
+      OPT_save_stats_dir_EQ,
       OPT_ftime_trace,
       OPT_ftime_trace_EQ,
       OPT_ftime_trace_granularity_EQ,

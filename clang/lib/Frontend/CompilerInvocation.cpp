@@ -1723,7 +1723,7 @@ void CompilerInvocationBase::GenerateCodeGenArgs(const CodeGenOptions &Opts,
     else
       GenerateArg(Consumer, OPT_ftime_report);
 
-    if (Opts.TimePassesJson)
+    if (Opts.TimePassesJson && Opts.TimeReportJsonDir.empty())
       GenerateArg(Consumer, OPT_ftime_report_json);
   }
 
@@ -2025,7 +2025,7 @@ bool CompilerInvocation::ParseCodeGenArgs(CodeGenOptions &Opts, ArgList &Args,
   }
 
   if (Args.hasArg(OPT_ftime_report, OPT_ftime_report_EQ, OPT_ftime_report_json,
-                  OPT_stats_file_timers)) {
+                  OPT_ftime_report_json_dir_EQ, OPT_stats_file_timers)) {
     Opts.TimePasses = true;
 
     // -ftime-report= is only for new pass manager.
@@ -2040,7 +2040,7 @@ bool CompilerInvocation::ParseCodeGenArgs(CodeGenOptions &Opts, ArgList &Args,
             << EQ->getAsString(Args) << EQ->getValue();
     }
 
-    if (Args.getLastArg(OPT_ftime_report_json))
+    if (Args.hasArg(OPT_ftime_report_json, OPT_ftime_report_json_dir_EQ))
       Opts.TimePassesJson = true;
   }
 
@@ -5593,6 +5593,8 @@ void CowCompilerInvocation::visitMutPaths(
   RETURN_IF_MANY(FrontendOpts, FrontendOpts->ASTMergeFiles);
   RETURN_IF(FrontendOpts, FrontendOpts->OverrideRecordLayoutsFile);
   RETURN_IF(FrontendOpts, FrontendOpts->StatsFile);
+  RETURN_IF(FrontendOpts, FrontendOpts->StatsDir);
+  RETURN_IF(CodeGenOpts, CodeGenOpts->TimeReportJsonDir);
 
   // Filesystem options.
   RETURN_IF(FSOpts, FSOpts->WorkingDir);
@@ -5658,6 +5660,8 @@ void CompilerInvocation::resetNonModularOptions() {
   getLangOpts().resetNonModularOptions();
   getPreprocessorOpts().resetNonModularOptions();
   getCodeGenOpts().resetNonModularOptions(getHeaderSearchOpts().ModuleFormat);
+  getFrontendOpts().StatsFile.clear();
+  getFrontendOpts().StatsDir.clear();
 }
 
 void CompilerInvocation::clearImplicitModuleBuildOptions() {
