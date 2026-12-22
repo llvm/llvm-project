@@ -36,6 +36,7 @@
 #include <cstdint>
 #include <functional>
 #include <optional>
+#include <type_traits>
 
 #define DEBUG_TYPE "vector-to-vector"
 
@@ -61,7 +62,6 @@ static std::optional<int64_t> getResultIndex(AffineMap map, int64_t index) {
 }
 
 namespace {
-
 /// Convert MulIOp/MulFOp + MultiDimReductionOp<add> into ContractionOp.
 /// Ex:
 /// ```
@@ -1471,8 +1471,12 @@ public:
     if (xferOp.getVectorType().getRank() > 1 || xferOp.getIndices().empty())
       return failure();
 
-    // Do not insert helpers into a `vector.mask` region.
-    if (xferOp.isMasked())
+    // Region-masked transfer_read with a passthru: leave for a later change.
+    // Intersecting the bounds mask is fine, but rematerializing / rewriting the
+    // passthru interaction is still unresolved.
+    if (xferOp.isMasked() &&
+        isa<vector::TransferReadOp>(xferOp.getOperation()) &&
+        xferOp.getMaskingOp().hasPassthru())
       return failure();
 
     Location loc = xferOp->getLoc();
@@ -1483,26 +1487,69 @@ public:
     //
     // TODO: when the leaf transfer rank is k > 1, we need the last `k`
     //       dimensions here.
+    //
+    // Insert helpers before the transfer, or before the enclosing
+    // `vector.mask` so they never land inside the mask region.
+    OpBuilder::InsertionGuard guard(rewriter);
+    rewriter.setInsertionPoint(vector::getMaskingOpOrSelf(xferOp));
+
     unsigned lastIndex = llvm::size(xferOp.getIndices()) - 1;
     Value off = xferOp.getIndices()[lastIndex];
     Value dim =
         vector::createOrFoldDimOp(rewriter, loc, xferOp.getBase(), lastIndex);
     Value b = arith::SubIOp::create(rewriter, loc, dim.getType(), dim, off);
-    Value mask = vector::CreateMaskOp::create(
+    Value boundsMask = vector::CreateMaskOp::create(
         rewriter, loc,
         VectorType::get(vtp.getShape(), rewriter.getI1Type(),
                         vtp.getScalableDims()),
         b);
-    if (xferOp.getMask()) {
-      // Intersect the in-bounds with the mask specified as an op parameter.
-      mask = arith::AndIOp::create(rewriter, loc, mask, xferOp.getMask());
+
+    // Mask operand already set: keep the historical behavior. No new tests for
+    // this path; the operand is on the way out (see #239511).
+    if (Value existingMask = xferOp.getMask()) {
+      Value mask =
+          arith::AndIOp::create(rewriter, loc, boundsMask, existingMask);
+      rewriter.modifyOpInPlace(xferOp, [&]() {
+        xferOp.getMaskMutable().assign(mask);
+        xferOp.setInBoundsAttr(rewriter.getBoolArrayAttr({true}));
+      });
+      return success();
     }
 
-    rewriter.modifyOpInPlace(xferOp, [&]() {
-      xferOp.getMaskMutable().assign(mask);
-      xferOp.setInBoundsAttr(rewriter.getBoolArrayAttr({true}));
-    });
+    // Already under `vector.mask`: AND the bounds mask into the region mask.
+    if (xferOp.isMasked()) {
+      auto maskOp = cast<vector::MaskOp>(xferOp.getMaskingOp().getOperation());
+      Value newMask =
+          arith::AndIOp::create(rewriter, loc, boundsMask, maskOp.getMask());
+      rewriter.modifyOpInPlace(
+          maskOp, [&]() { maskOp.getMaskMutable().assign(newMask); });
+      rewriter.modifyOpInPlace(xferOp, [&]() {
+        xferOp.setInBoundsAttr(rewriter.getBoolArrayAttr({true}));
+      });
+      return success();
+    }
 
+    // Unmasked transfer: wrap a new in-bounds clone in `vector.mask` instead
+    // of setting the mask operand. Create a fresh op so `maskOperation` does
+    // not move the matched op out from under the insertion point.
+    auto inBoundsAttr = rewriter.getBoolArrayAttr({true});
+    Operation *newXfer;
+    if constexpr (std::is_same_v<ConcreteOp, vector::TransferReadOp>) {
+      newXfer = vector::TransferReadOp::create(
+          rewriter, loc, xferOp.getVectorType(), xferOp.getBase(),
+          xferOp.getIndices(), xferOp.getPermutationMapAttr(),
+          xferOp.getPadding(), /*mask=*/Value(), inBoundsAttr);
+    } else {
+      newXfer = vector::TransferWriteOp::create(
+          rewriter, loc, xferOp.getVector(), xferOp.getBase(),
+          xferOp.getIndices(), xferOp.getPermutationMapAttr(),
+          /*mask=*/Value(), inBoundsAttr);
+    }
+    Operation *newMaskOp = vector::maskOperation(rewriter, newXfer, boundsMask);
+    if (xferOp->getNumResults() == 0)
+      rewriter.eraseOp(xferOp);
+    else
+      rewriter.replaceOp(xferOp, newMaskOp->getResults());
     return success();
   }
 
@@ -2486,7 +2533,6 @@ struct FoldArithToVectorOuterProduct : public OpRewritePattern<MulOpType> {
     return success();
   }
 };
-
 } // namespace
 
 void mlir::vector::populateFoldArithExtensionPatterns(
