@@ -1,7 +1,6 @@
-# RUN: llc -mtriple=amdgcn-amd-amdhsa -mcpu=gfx950 --amdgpu-xnack=true -passes=post-RA-hazard-rec %s -o - | FileCheck %s
+# RUN: llc -mtriple=amdgpu9.50 --amdgpu-xnack=true -passes=post-RA-hazard-rec %s -o - | FileCheck %s
 ---
-# Split-spill component stores (ST mode, as spilled on gfx950): the first
-# store's implicit super-register def must not break the clause.
+# The first spill store's implicit def must not break the clause.
 name: no_break_clause_split_spill_scratch_store_st
 tracksRegLiveness: false
 body: |

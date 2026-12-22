@@ -1269,13 +1269,11 @@ static void addRegUnits(const SIRegisterInfo &TRI, BitVector &BV,
 }
 
 void GCNHazardRecognizer::addClauseInst(const MachineInstr &MI) const {
-  // Only explicit destinations are GPR writes performed by a clause
-  // instruction. The implicit defs that reach here are liveness
-  // bookkeeping: split spills carry one for the whole super-register,
-  // which the verifier requires for partially undef tuples.
+  // Implicit defs are liveness bookkeeping, not register writes. Split
+  // spills need one for the whole super-register when a tuple is partially
+  // undef.
   for (const MachineOperand &Op : MI.defs())
-    if (Op.isReg())
-      addRegUnits(TRI, ClauseDefs, Op.getReg().asMCReg());
+    addRegUnits(TRI, ClauseDefs, Op.getReg().asMCReg());
   for (const MachineOperand &Op : MI.all_uses())
     addRegUnits(TRI, ClauseUses, Op.getReg().asMCReg());
 }
