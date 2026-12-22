@@ -289,12 +289,6 @@ static BaseIndexOffset matchLSNode(const LSBaseSDNode *N,
     Index = Base->getOperand(1);
     SDValue PotentialBase = Base->getOperand(0);
 
-    // Skip signextends.
-    if (Index->getOpcode() == ISD::SIGN_EXTEND) {
-      Index = Index->getOperand(0);
-      IsIndexSignExt = true;
-    }
-
     // Check if Index Offset pattern
     if (!Index->isAnyAdd() || !isa<ConstantSDNode>(Index->getOperand(1)))
       return BaseIndexOffset(PotentialBase, Index, Offset, IsIndexSignExt);
