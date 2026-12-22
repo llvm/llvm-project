@@ -188,8 +188,23 @@ body:             |
 
     ; GCN-LABEL: name: fold_sreg_64_to_sreg_64
     ; GCN: [[S_MOV_B64_:%[0-9]+]]:sreg_64 = S_MOV_B64 1311768467750121200
-    ; GCN-NEXT: SI_RETURN_TO_EPILOG [[S_MOV_B64_]]
+    ; GCN-NEXT: [[S_MOV_B:%[0-9]+]]:sreg_64 = S_MOV_B64_IMM_PSEUDO 1311768467750121200
+    ; GCN-NEXT: SI_RETURN_TO_EPILOG [[S_MOV_B]]
     %0:sreg_64 = S_MOV_B64 1311768467750121200
+    %1:sreg_64 = COPY %0
+    SI_RETURN_TO_EPILOG %1
+
+...
+
+---
+name:            fold_sreg_64_imm_pseudo_to_sreg_64
+body:             |
+  bb.0:
+
+    ; GCN-LABEL: name: fold_sreg_64_imm_pseudo_to_sreg_64
+    ; GCN: [[S_MOV_B:%[0-9]+]]:sreg_64 = S_MOV_B64_IMM_PSEUDO -4638707616191610880
+    ; GCN-NEXT: SI_RETURN_TO_EPILOG [[S_MOV_B]]
+    %0:sreg_64 = S_MOV_B64_IMM_PSEUDO -4638707616191610880
     %1:sreg_64 = COPY %0
     SI_RETURN_TO_EPILOG %1
 
