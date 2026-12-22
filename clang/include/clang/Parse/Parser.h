@@ -224,7 +224,7 @@ public:
 
   void ParseLexedAttributes() override;
 
-  void addDecl(Decl *D) { Decls.push_back(D); }
+  void addDecl(Decl *D);
 
   Kind getKind() const { return K; }
 

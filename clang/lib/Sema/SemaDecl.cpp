@@ -17493,6 +17493,14 @@ Decl *Sema::ActOnFinishFunctionBody(Decl *dcl, Stmt *Body, bool IsInstantiation,
   return dcl;
 }
 
+void Sema::ActOnDelayAttribute(Decl *D) {
+  if (auto *TD = dyn_cast<TemplateDecl>(D))
+    D = TD->getTemplatedDecl();
+  auto *RD = dyn_cast_or_null<CXXRecordDecl>(D->getDeclContext());
+  if (RD && RD->isDependentContext() && RD->getDeclContext()->isRecord())
+    ++PendingMemberAttributes[D].Unparsed;
+}
+
 /// When we finish delayed parsing of an attribute, we must attach it to the
 /// relevant Decl.
 void Sema::ActOnFinishDelayedAttribute(Scope *S, Decl *D,
@@ -17506,6 +17514,8 @@ void Sema::ActOnFinishDelayedAttribute(Scope *S, Decl *D,
   if (CXXMethodDecl *Method = dyn_cast_or_null<CXXMethodDecl>(D))
     if (Method->isStatic())
       checkThisInStaticMemberFunctionAttributes(Method);
+
+  FinishPendingMemberAttrs(D);
 }
 
 NamedDecl *Sema::ImplicitlyDefineFunction(SourceLocation Loc,

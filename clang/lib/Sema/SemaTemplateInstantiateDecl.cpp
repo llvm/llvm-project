@@ -1119,6 +1119,18 @@ void Sema::InstantiateAttrs(const MultiLevelTemplateArgumentList &TemplateArgs,
 
   // An attribute may name a later class member or parameter. Keep one copy
   // of the scope until all those declarations have been instantiated.
+  if (!LateAttrs)
+    return;
+  if (!PendingMemberAttributes.empty()) {
+    auto It = PendingMemberAttributes.find(Tmpl);
+    if (It != PendingMemberAttributes.end()) {
+      // Even the class instantiation scope will be gone by the time the
+      // enclosing class is complete and the parser can resolve member names.
+      It->second.Instantiations.emplace_back(
+          Tmpl, CurrentInstantiationScope->cloneScopes(nullptr), New);
+      return;
+    }
+  }
   if (DeferAttrs)
     LateAttrs->emplace_back(
         Tmpl, CurrentInstantiationScope->cloneScopes(OuterMostScope), New);
@@ -1142,6 +1154,29 @@ void Sema::InstantiateLateAttrs(
            "deferred scope did not extend the outermost scope");
   }
   LateAttrs.clear();
+}
+
+void Sema::FinishPendingMemberAttrs(Decl *D) {
+  auto It = PendingMemberAttributes.find(D);
+  if (It == PendingMemberAttributes.end() || --It->second.Unparsed)
+    return;
+
+  auto Pending = std::move(It->second.Instantiations);
+  PendingMemberAttributes.erase(It);
+  llvm::SaveAndRestore<LocalInstantiationScope *> SavedScope(
+      CurrentInstantiationScope, nullptr);
+  for (const auto &LA : Pending) {
+    auto *Owner = cast<CXXRecordDecl>(LA.NewDecl->getDeclContext());
+    InstantiatingTemplate Inst(*this, Owner->getLocation(), Owner);
+    if (Inst.isInvalid() || Owner->isInvalidDecl() ||
+        LA.NewDecl->isInvalidDecl()) {
+      LocalInstantiationScope::deleteScopes(LA.Scope, nullptr);
+      continue;
+    }
+    ContextRAII SavedContext(*this, Owner);
+    LateInstantiatedAttrVec Attrs{LA};
+    InstantiateLateAttrs(getTemplateInstantiationArgs(Owner), Attrs, nullptr);
+  }
 }
 
 void Sema::updateAttrsForLateParsedTemplate(const Decl *Pattern, Decl *Inst) {

@@ -4439,6 +4439,8 @@ public:
   Decl *ActOnSkippedFunctionBody(Decl *Decl);
   void ActOnFinishInlineFunctionDef(FunctionDecl *D);
 
+  void ActOnDelayAttribute(Decl *D);
+
   /// ActOnFinishDelayedAttribute - Invoked when we have finished parsing an
   /// attribute for which parsing is delayed.
   void ActOnFinishDelayedAttribute(Scope *S, Decl *D, ParsedAttributes &Attrs);
@@ -14128,6 +14130,14 @@ public:
         : Pattern(Pattern), Scope(Scope), NewDecl(NewDecl) {}
   };
   using LateInstantiatedAttrVec = SmallVector<LateInstantiatedAttrs, 1>;
+
+  // A nested class can be instantiated while its attributes are still tokens.
+  struct PendingMemberAttrs {
+    unsigned Unparsed = 0;
+    LateInstantiatedAttrVec Instantiations;
+  };
+  llvm::DenseMap<const Decl *, PendingMemberAttrs> PendingMemberAttributes;
+  void FinishPendingMemberAttrs(Decl *D);
 
   /// A form of SubstType intended specifically for instantiating the
   /// type of a FunctionDecl.  Its purpose is solely to force the
