@@ -880,6 +880,12 @@ HANDLE_TARGET_OPCODE(G_CLMULH)
 // Generic reversed carry-less multiply instruction.
 HANDLE_TARGET_OPCODE(G_CLMULR)
 
+/// Generic parallel bit extract.
+HANDLE_TARGET_OPCODE(G_PEXT)
+
+/// Generic parallel bit deposit.
+HANDLE_TARGET_OPCODE(G_PDEP)
+
 /// Floating point ceil.
 HANDLE_TARGET_OPCODE(G_FCEIL)
 
