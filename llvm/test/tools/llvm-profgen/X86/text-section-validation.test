@@ -1,11 +1,16 @@
-## Verify that function ranges are validated against executable text sections
-## when p_vaddr < p_offset makes getPreferredBaseAddress() underflow. Valid
-## DWARF functions and symbol table functions must still be loaded, while
-## undefined, non-text, and out-of-section symbols are skipped.
+## Verify that function ranges are validated against allocated executable text
+## sections:
+## 1. When p_vaddr < p_offset makes getPreferredBaseAddress() underflow, valid
+##    DWARF and symtab-only functions are still loaded, while undefined,
+##    non-text, and out-of-section symbols are skipped.
+## 2. A non-allocated ELF section with SHF_EXECINSTR at address 0 is ignored,
+##    so discarded DWARF ranges at [0, 4) and symbols in that section are
+##    filtered out in both DWARF and probe modes.
 
 # RUN: rm -rf %t
 # RUN: split-file %s %t
 # RUN: yaml2obj %t/binary.yaml -o %t/vaddr_lt_offset.exe
+# RUN: yaml2obj %t/non-alloc-exec.yaml -o %t/non_alloc_exec.exe
 
 # RUN: llvm-profgen --format=extbinary --populate-profile-symbol-list=1 \
 # RUN:   --use-dwarf-correlation --llvm-sample-profile=%t/sample.prof \
@@ -14,8 +19,8 @@
 # RUN: FileCheck %s --allow-empty --input-file=%t/dwarf.err --check-prefix=ERR
 # RUN: llvm-profdata show --sample --all-functions \
 # RUN:   --show-prof-sym-list %t/dwarf.prof | FileCheck %s --check-prefix=DWARF-OUT \
-# RUN:   --implicit-check-not=undef_func --implicit-check-not=data_func \
-# RUN:   --implicit-check-not=oob_func
+# RUN:   --implicit-check-not=symtab_only --implicit-check-not=undef_func \
+# RUN:   --implicit-check-not=data_func --implicit-check-not=oob_func
 
 ## Probe mode exercises loadSymbolsFromSymtab().
 # RUN: llvm-profgen --format=extbinary --populate-profile-symbol-list=1 \
@@ -27,6 +32,28 @@
 # RUN:   --show-prof-sym-list %t/probe.prof | FileCheck %s --check-prefix=PROBE-OUT \
 # RUN:   --implicit-check-not=undef_func --implicit-check-not=data_func \
 # RUN:   --implicit-check-not=oob_func
+
+## Non-allocated SHF_EXECINSTR section at address 0 must not admit discarded
+## DWARF ranges or non-allocated symbols in either DWARF or probe mode.
+# RUN: llvm-profgen --format=extbinary --populate-profile-symbol-list=1 \
+# RUN:   --use-dwarf-correlation --llvm-sample-profile=%t/sample.prof \
+# RUN:   --binary=%t/non_alloc_exec.exe --output=%t/nonalloc-dwarf.prof \
+# RUN:   --show-detailed-warning 2>%t/nonalloc-dwarf.err
+# RUN: FileCheck %s --allow-empty --input-file=%t/nonalloc-dwarf.err --check-prefix=ERR
+# RUN: llvm-profdata show --sample --all-functions \
+# RUN:   --show-prof-sym-list %t/nonalloc-dwarf.prof \
+# RUN:   | FileCheck %s --check-prefix=NONALLOC-OUT \
+# RUN:   --implicit-check-not=dead_zero --implicit-check-not=nonalloc_sym
+
+# RUN: llvm-profgen --format=extbinary --populate-profile-symbol-list=1 \
+# RUN:   --llvm-sample-profile=%t/sample.prof \
+# RUN:   --binary=%t/non_alloc_exec.exe --output=%t/nonalloc-probe.prof \
+# RUN:   --show-detailed-warning 2>%t/nonalloc-probe.err
+# RUN: FileCheck %s --allow-empty --input-file=%t/nonalloc-probe.err --check-prefix=ERR
+# RUN: llvm-profdata show --sample --all-functions \
+# RUN:   --show-prof-sym-list %t/nonalloc-probe.prof \
+# RUN:   | FileCheck %s --check-prefix=NONALLOC-OUT \
+# RUN:   --implicit-check-not=dead_zero --implicit-check-not=nonalloc_sym
 
 # ERR-NOT: Function range is invalid
 # ERR-NOT: no binary functions have been retrieved
@@ -40,6 +67,10 @@
 
 # PROBE-OUT: Dump profile symbol list
 # PROBE-OUT-NEXT: foo
+# PROBE-OUT-NEXT: symtab_only
+
+# NONALLOC-OUT: Dump profile symbol list
+# NONALLOC-OUT-NEXT: foo
 
 #--- binary.yaml
 --- !ELF
@@ -54,15 +85,16 @@ Sections:
     Type:         SHT_PROGBITS
     Flags:        [ SHF_ALLOC, SHF_EXECINSTR ]
     Address:      0x1000
-    Offset:       0x1000
+    Offset:       0x2000
     AddressAlign: 0x10
-    ## 1000: foo (4B): nop; nop; nop; retq
-    Content:      909090C3
+    ## 1000: foo         (4B): nop; nop; nop; retq
+    ## 1004: symtab_only (4B): nop; nop; nop; retq
+    Content:      909090C3909090C3
   - Name:         .data
     Type:         SHT_PROGBITS
     Flags:        [ SHF_ALLOC, SHF_WRITE ]
     Address:      0x2000
-    Offset:       0x2000
+    Offset:       0x3000
     AddressAlign: 0x10
     Content:      '00000000'
   - Name:         .pseudo_probe_desc
@@ -76,8 +108,8 @@ Sections:
 ProgramHeaders:
   - Type:     PT_LOAD
     Flags:    [ PF_X, PF_R ]
-    Offset:   0x1000
-    VAddr:    0x0
+    Offset:   0x2000
+    VAddr:    0x1000
     Align:    0x1000
     FirstSec: .text
     LastSec:  .text
@@ -87,6 +119,12 @@ Symbols:
     Section: .text
     Binding: STB_GLOBAL
     Value:   0x1000
+    Size:    0x4
+  - Name:    symtab_only
+    Type:    STT_FUNC
+    Section: .text
+    Binding: STB_GLOBAL
+    Value:   0x1004
     Size:    0x4
   - Name:    undef_func
     Type:    STT_FUNC
@@ -135,6 +173,96 @@ DWARF:
           Values:
             - CStr:  foo
             - Value: 0x1000
+            - Value: 0x4
+        - AbbrCode: 0
+
+#--- non-alloc-exec.yaml
+--- !ELF
+FileHeader:
+  Class:   ELFCLASS64
+  Data:    ELFDATA2LSB
+  Type:    ET_EXEC
+  Machine: EM_X86_64
+  Entry:   0x401000
+Sections:
+  - Name:         .text
+    Type:         SHT_PROGBITS
+    Flags:        [ SHF_ALLOC, SHF_EXECINSTR ]
+    Address:      0x401000
+    Offset:       0x1000
+    AddressAlign: 0x10
+    ## 401000: foo (4B): nop; nop; nop; retq
+    Content:      909090C3
+  - Name:         .nonalloc_exec
+    Type:         SHT_PROGBITS
+    Flags:        [ SHF_EXECINSTR ]
+    Address:      0x0
+    AddressAlign: 0x1
+    Content:      909090C3
+  - Name:         .pseudo_probe_desc
+    Type:         SHT_PROGBITS
+    Flags:        [ ]
+    Size:         0x0
+  - Name:         .pseudo_probe
+    Type:         SHT_PROGBITS
+    Flags:        [ ]
+    Size:         0x0
+ProgramHeaders:
+  - Type:     PT_LOAD
+    Flags:    [ PF_X, PF_R ]
+    Offset:   0x1000
+    VAddr:    0x401000
+    Align:    0x1000
+    FirstSec: .text
+    LastSec:  .text
+Symbols:
+  - Name:    foo
+    Type:    STT_FUNC
+    Section: .text
+    Binding: STB_GLOBAL
+    Value:   0x401000
+    Size:    0x4
+  - Name:    nonalloc_sym
+    Type:    STT_FUNC
+    Section: .nonalloc_exec
+    Binding: STB_GLOBAL
+    Value:   0x0
+    Size:    0x4
+DWARF:
+  debug_abbrev:
+    - Table:
+        - Code:     1
+          Tag:      DW_TAG_compile_unit
+          Children: DW_CHILDREN_yes
+          Attributes:
+            - Attribute: DW_AT_name
+              Form:      DW_FORM_string
+        - Code:     2
+          Tag:      DW_TAG_subprogram
+          Children: DW_CHILDREN_no
+          Attributes:
+            - Attribute: DW_AT_name
+              Form:      DW_FORM_string
+            - Attribute: DW_AT_low_pc
+              Form:      DW_FORM_addr
+            - Attribute: DW_AT_high_pc
+              Form:      DW_FORM_data4
+  debug_info:
+    - Version: 4
+      AddrSize: 8
+      Entries:
+        - AbbrCode: 1
+          Values:
+            - CStr:  test.c
+        - AbbrCode: 2
+          Values:
+            - CStr:  foo
+            - Value: 0x401000
+            - Value: 0x4
+        - AbbrCode: 2
+          Values:
+            - CStr:  dead_zero
+            - Value: 0x0
             - Value: 0x4
         - AbbrCode: 0
 

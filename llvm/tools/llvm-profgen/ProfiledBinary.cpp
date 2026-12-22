@@ -475,9 +475,19 @@ void ProfiledBinary::setPreferredTextSegmentAddresses(const ObjectFile *Obj) {
     llvm_unreachable("invalid object format");
 }
 
+static bool isExecutableTextSection(const SectionRef &Section) {
+  if (!Section.isText())
+    return false;
+  // ELF SectionRef::isText() only checks SHF_EXECINSTR; require SHF_ALLOC as
+  // well so non-allocated sections are not treated as runtime code.
+  if (isa<ELFObjectFileBase>(Section.getObject()))
+    return ELFSectionRef(Section).getFlags() & ELF::SHF_ALLOC;
+  return true;
+}
+
 void ProfiledBinary::collectTextSections(const ObjectFile *Obj) {
   for (const SectionRef &Section : Obj->sections()) {
-    if (!Section.isText())
+    if (!isExecutableTextSection(Section))
       continue;
     const uint64_t Size = Section.getSize();
     if (Size == 0)
@@ -893,7 +903,7 @@ void ProfiledBinary::disassemble(const ObjectFile *Obj) {
   for (section_iterator SI = Obj->section_begin(), SE = Obj->section_end();
        SI != SE; ++SI) {
     const SectionRef &Section = *SI;
-    if (!Section.isText())
+    if (!isExecutableTextSection(Section))
       continue;
 
     uint64_t SectSize = Section.getSize();
@@ -1005,7 +1015,7 @@ void ProfiledBinary::loadSymbolsFromSymtab(const ObjectFile *Obj) {
     if (Type != SymbolRef::ST_Function)
       continue;
     section_iterator SecI = unwrapOrError(Symbol.getSection(), FileName);
-    if (SecI == Obj->section_end() || !SecI->isText())
+    if (SecI == Obj->section_end() || !isExecutableTextSection(*SecI))
       continue;
 
     const uint64_t StartAddr = unwrapOrError(Symbol.getAddress(), FileName);
