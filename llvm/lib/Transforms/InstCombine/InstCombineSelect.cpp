@@ -3806,9 +3806,11 @@ static Instruction *foldNestedSelects(SelectInst &OuterSelVal,
   // of the condition), and some other condition.
   if (matchOuterCond(m_Specific(InnerSel.Cond))) {
     // Done!
-  } else if (Value * NotInnerCond; matchOuterCond(m_CombineAnd(
-                 m_Not(m_Specific(InnerSel.Cond)), m_Value(NotInnerCond)))) {
-    // Done!
+  } else if (Value *NotInnerCond; matchOuterCond(
+                 m_CombineAnd(m_NotForbidPoison(m_Specific(InnerSel.Cond)),
+                              m_Value(NotInnerCond)))) {
+    // Done! The logical operation can hide a poison element of NotInnerCond,
+    // but the new select can't, so there must not be one.
     std::swap(InnerSel.TrueVal, InnerSel.FalseVal);
     InnerSel.Cond = NotInnerCond;
     SwapInnerSelCond = !SwapInnerSelCond;

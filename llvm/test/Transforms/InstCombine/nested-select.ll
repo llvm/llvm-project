@@ -344,8 +344,10 @@ define i8 @orcond.100.inv.inner.cond.in.outer.cond(i1 %inner.cond, i1 %alt.cond,
 define <2 x i1> @andcond.100.inv.inner.cond.in.outer.cond.poison.elt(<2 x i1> %inner.cond, <2 x i1> %alt.cond, <2 x i1> %inner.sel.falseval, <2 x i1> %outer.sel.trueval) {
 ; CHECK-LABEL: @andcond.100.inv.inner.cond.in.outer.cond.poison.elt(
 ; CHECK-NEXT:    [[NOT_INNER_COND:%.*]] = xor <2 x i1> [[INNER_COND:%.*]], <i1 poison, i1 true>
-; CHECK-NEXT:    [[INNER_SEL:%.*]] = select <2 x i1> [[ALT_COND:%.*]], <2 x i1> [[OUTER_SEL_TRUEVAL:%.*]], <2 x i1> [[INNER_SEL_FALSEVAL:%.*]]
-; CHECK-NEXT:    [[OUTER_SEL:%.*]] = select <2 x i1> [[NOT_INNER_COND]], <2 x i1> [[INNER_SEL]], <2 x i1> zeroinitializer
+; CHECK-NEXT:    [[OUTER_COND:%.*]] = select <2 x i1> [[ALT_COND:%.*]], <2 x i1> [[NOT_INNER_COND]], <2 x i1> zeroinitializer
+; CHECK-NEXT:    [[NOT_INNER_COND1:%.*]] = xor <2 x i1> [[INNER_COND]], splat (i1 true)
+; CHECK-NEXT:    [[INNER_SEL:%.*]] = select <2 x i1> [[NOT_INNER_COND1]], <2 x i1> [[INNER_SEL_FALSEVAL:%.*]], <2 x i1> zeroinitializer
+; CHECK-NEXT:    [[OUTER_SEL:%.*]] = select <2 x i1> [[OUTER_COND]], <2 x i1> [[OUTER_SEL_TRUEVAL:%.*]], <2 x i1> [[INNER_SEL]]
 ; CHECK-NEXT:    ret <2 x i1> [[OUTER_SEL]]
 ;
   %not.inner.cond = xor <2 x i1> %inner.cond, <i1 poison, i1 true>
@@ -357,8 +359,10 @@ define <2 x i1> @andcond.100.inv.inner.cond.in.outer.cond.poison.elt(<2 x i1> %i
 define <2 x i1> @orcond.100.inv.inner.cond.in.outer.cond.poison.elt(<2 x i1> %inner.cond, <2 x i1> %alt.cond, <2 x i1> %inner.sel.trueval, <2 x i1> %outer.sel.falseval) {
 ; CHECK-LABEL: @orcond.100.inv.inner.cond.in.outer.cond.poison.elt(
 ; CHECK-NEXT:    [[NOT_INNER_COND:%.*]] = xor <2 x i1> [[INNER_COND:%.*]], <i1 poison, i1 true>
-; CHECK-NEXT:    [[INNER_SEL:%.*]] = select <2 x i1> [[ALT_COND:%.*]], <2 x i1> [[INNER_SEL_TRUEVAL:%.*]], <2 x i1> [[OUTER_SEL_FALSEVAL:%.*]]
-; CHECK-NEXT:    [[OUTER_SEL:%.*]] = select <2 x i1> [[NOT_INNER_COND]], <2 x i1> splat (i1 true), <2 x i1> [[INNER_SEL]]
+; CHECK-NEXT:    [[OUTER_COND:%.*]] = select <2 x i1> [[ALT_COND:%.*]], <2 x i1> splat (i1 true), <2 x i1> [[NOT_INNER_COND]]
+; CHECK-NEXT:    [[NOT_INNER_COND1:%.*]] = xor <2 x i1> [[INNER_COND]], splat (i1 true)
+; CHECK-NEXT:    [[INNER_SEL:%.*]] = select <2 x i1> [[NOT_INNER_COND1]], <2 x i1> splat (i1 true), <2 x i1> [[INNER_SEL_TRUEVAL:%.*]]
+; CHECK-NEXT:    [[OUTER_SEL:%.*]] = select <2 x i1> [[OUTER_COND]], <2 x i1> [[INNER_SEL]], <2 x i1> [[OUTER_SEL_FALSEVAL:%.*]]
 ; CHECK-NEXT:    ret <2 x i1> [[OUTER_SEL]]
 ;
   %not.inner.cond = xor <2 x i1> %inner.cond, <i1 poison, i1 true>
