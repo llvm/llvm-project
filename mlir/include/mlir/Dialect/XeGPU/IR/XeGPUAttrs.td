@@ -995,8 +995,8 @@ def XeGPU_PrefetchPolicyAttr : XeGPUAttr<"PrefetchPolicy", "prefetch_policy"> {
       - `layout`: the workgroup layout of the inserted prefetches,
         independent of the load's layout. It may cover fewer subgroups than
         execute the load, in which case only that many subgroups prefetch.
-        A layout that assigns the same data to several subgroups repeats the
-        prefetch. Only valid on a load.
+        If `sg_data` covers the whole tile in a dimension where `sg_layout` is
+        above 1, those subgroups prefetch the same data. Only valid on a load.
 
     Example:
     ```mlir
