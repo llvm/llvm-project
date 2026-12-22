@@ -359,10 +359,17 @@ AArch64LegalizerInfo::AArch64LegalizerInfo(const AArch64Subtarget &ST)
       .customFor({{i32, i32}, {i32, i64}, {i64, i64}})
       .lower();
 
+  // Rotate i8 and i16 values on 32 bits, with the value repeated to fill the
+  // register, and extend narrow amounts of 32-bit rotates.
   getActionDefinitionsBuilder(G_ROTR)
       .legalFor({{i32, i32}, {i32, i64}, {i64, i64}})
+      .widenScalarIf(typeInSet(0, {i8, i16}), changeTo(0, i32))
+      .minScalarIf(typeIs(0, i32), 1, i32)
       .lower();
-  getActionDefinitionsBuilder(G_ROTL).lower();
+  getActionDefinitionsBuilder(G_ROTL)
+      .widenScalarIf(typeInSet(0, {i8, i16}), changeTo(0, i32))
+      .minScalarIf(typeIs(0, i32), 1, i32)
+      .lower();
 
   getActionDefinitionsBuilder({G_SBFX, G_UBFX})
       .customFor({{s32, s32}, {s64, s64}});
