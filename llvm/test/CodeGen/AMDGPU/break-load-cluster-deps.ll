@@ -120,17 +120,16 @@ define protected amdgpu_kernel void @_Z12uavReadSpeedI15HIP_vector_typeIfLj4EEEv
 ; CHECK-NEXT:    v_add_co_u32_e32 v32, vcc, s0, v24
 ; CHECK-NEXT:    v_addc_co_u32_e32 v33, vcc, v17, v25, vcc
 ; CHECK-NEXT:    v_lshlrev_b64 v[24:25], 4, v[2:3]
-; CHECK-NEXT:    v_mov_b32_e32 v38, s1
 ; CHECK-NEXT:    v_mov_b32_e32 v2, v10
 ; CHECK-NEXT:    v_add_co_u32_e32 v34, vcc, s0, v24
-; CHECK-NEXT:    v_addc_co_u32_e32 v35, vcc, v38, v25, vcc
+; CHECK-NEXT:    v_addc_co_u32_e32 v35, vcc, v17, v25, vcc
 ; CHECK-NEXT:    v_lshlrev_b64 v[36:37], 4, v[2:3]
 ; CHECK-NEXT:    v_mov_b32_e32 v2, v5
 ; CHECK-NEXT:    v_add_co_u32_e32 v40, vcc, s0, v36
-; CHECK-NEXT:    v_addc_co_u32_e32 v41, vcc, v38, v37, vcc
+; CHECK-NEXT:    v_addc_co_u32_e32 v41, vcc, v17, v37, vcc
 ; CHECK-NEXT:    v_lshlrev_b64 v[36:37], 4, v[2:3]
 ; CHECK-NEXT:    v_add_co_u32_e32 v42, vcc, s0, v36
-; CHECK-NEXT:    v_addc_co_u32_e32 v43, vcc, v38, v37, vcc
+; CHECK-NEXT:    v_addc_co_u32_e32 v43, vcc, v17, v37, vcc
 ; CHECK-NEXT:    global_load_dwordx4 v[24:27], v[32:33], off
 ; CHECK-NEXT:    global_load_dwordx4 v[28:31], v[34:35], off
 ; CHECK-NEXT:    global_load_dwordx4 v[36:39], v[42:43], off
