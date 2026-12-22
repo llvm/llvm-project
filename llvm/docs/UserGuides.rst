@@ -82,6 +82,7 @@ intermediate LLVM representation.
    TableGenFundamentals
    Telemetry
    Vectorizers
+   WaveTransform
    WritingAnLLVMPass
    WritingAnLLVMNewPMPass
    WritingAnLLVMBackend
