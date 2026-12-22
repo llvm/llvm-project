@@ -5389,13 +5389,14 @@ void ASTContext::collectLifetimeArgs(QualType T,
     // specialization SubstClass is nested in, stands for that class's
     // invented lifetime parameters, which SubstClass has too.
     if (const auto *ST = dyn_cast<SubstTemplateTypeParmType>(T.getTypePtr());
-        ST && SubstClass && !ST->getPackIndex()) {
+        ST && SubstClass) {
       if (const auto *Owner =
               dyn_cast<CXXRecordDecl>(ST->getAssociatedDecl())) {
         std::optional<unsigned> Within =
             getEnclosingInventedLifetimeBase(SubstClass, Owner);
         std::optional<unsigned> InOwner =
-            Within ? getInventedClassLifetimeBase(Owner, ST->getIndex())
+            Within ? getInventedClassLifetimeBase(Owner, ST->getIndex(),
+                                                  ST->getPackIndex())
                    : std::nullopt;
         if (InOwner) {
           unsigned OwnerNamed = 0;
@@ -5506,7 +5507,8 @@ void ASTContext::collectLifetimeArgs(QualType T,
 
 std::optional<unsigned>
 ASTContext::getInventedClassLifetimeBase(const CXXRecordDecl *RD,
-                                         unsigned Index) const {
+                                         unsigned Index,
+                                         UnsignedOrNone PackIndex) const {
   // A specialization instantiated from a partial specialization substitutes
   // the partial specialization's parameters, which don't line up with the
   // template arguments the invented parameters follow.
@@ -5516,8 +5518,11 @@ ASTContext::getInventedClassLifetimeBase(const CXXRecordDecl *RD,
           Spec->getSpecializedTemplateOrPartial()))
     return std::nullopt;
   ArrayRef<TemplateArgument> TArgs = Spec->getTemplateArgs().asArray();
-  if (Index >= TArgs.size() ||
-      TArgs[Index].getKind() != TemplateArgument::Type)
+  if (Index >= TArgs.size())
+    return std::nullopt;
+  if (PackIndex ? TArgs[Index].getKind() != TemplateArgument::Pack ||
+                      *PackIndex >= TArgs[Index].pack_size()
+                : TArgs[Index].getKind() != TemplateArgument::Type)
     return std::nullopt;
   unsigned Base = 0;
   if (auto Named = getClassLifetimeParams(RD))
@@ -5537,6 +5542,11 @@ ASTContext::getInventedClassLifetimeBase(const CXXRecordDecl *RD,
     else
       Count(TArgs[I]);
   }
+  // Pack indices count from the last element.
+  if (PackIndex)
+    for (const TemplateArgument &P :
+         TArgs[Index].pack_elements().drop_back(*PackIndex + 1))
+      Count(P);
   return Base;
 }
 

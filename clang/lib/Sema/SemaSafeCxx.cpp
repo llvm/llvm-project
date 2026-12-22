@@ -5261,9 +5261,15 @@ void Sema::BuildSafeCxxTupleFields(ClassTemplateSpecializationDecl *Tuple,
                     Loc, T, diag::err_safecxx_tuple_element_abstract, I);
     }
 
+    // The type records the template argument it is, as in a class template
+    // that is written out, so that the lifetimes of the field are found among
+    // those of the tuple. Pack indices count from the last element.
+    QualType FieldType = Context.getSubstTemplateTypeParmType(
+        T, Tuple, /*Index=*/0, Args[0].pack_size() - 1 - I, /*Final=*/false);
     auto *Field = FieldDecl::Create(
-        Context, Tuple, Loc, Loc, &Context.Idents.get(llvm::utostr(I)), T,
-        Context.getTrivialTypeSourceInfo(T, Loc), /*BW=*/nullptr,
+        Context, Tuple, Loc, Loc, &Context.Idents.get(llvm::utostr(I)),
+        FieldType, Context.getTrivialTypeSourceInfo(FieldType, Loc),
+        /*BW=*/nullptr,
         /*Mutable=*/false, ICIS_NoInit);
     Field->setAccess(AS_public);
     // An empty element takes no space, as with Circle's
@@ -5900,6 +5906,10 @@ void Sema::BuildSafeCxxArrayFields(ClassTemplateSpecializationDecl *Array,
       Context.getSizeType(), Loc);
   // The checks of a builtin array's element type apply: no references,
   // functions, void, incomplete or abstract types.
+  // The element type records the template argument it is; see
+  // BuildSafeCxxTupleFields.
+  ElemTy = Context.getSubstTemplateTypeParmType(
+      ElemTy, Array, /*Index=*/0, /*PackIndex=*/std::nullopt, /*Final=*/false);
   QualType T = BuildArrayType(ElemTy, ArraySizeModifier::Normal, BoundExpr,
                               /*Quals=*/0, SourceRange(Loc), DeclarationName());
   bool Invalid = T.isNull();

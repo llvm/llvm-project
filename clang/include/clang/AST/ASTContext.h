@@ -1549,10 +1549,12 @@ private:
   const CXXRecordDecl *findClassLifetimeDecl(const CXXRecordDecl *RD) const;
 
   /// Safe C++: the index of the first invented lifetime parameter of the
-  /// class template specialization \p RD that its non-pack template argument
-  /// \p Index fills, or none.
-  std::optional<unsigned> getInventedClassLifetimeBase(const CXXRecordDecl *RD,
-                                                       unsigned Index) const;
+  /// class template specialization \p RD that its template argument \p Index
+  /// fills, or none. For a pack, \p PackIndex says which element, counted from
+  /// the last, as SubstTemplateTypeParmType does.
+  std::optional<unsigned> getInventedClassLifetimeBase(
+      const CXXRecordDecl *RD, unsigned Index,
+      UnsignedOrNone PackIndex = std::nullopt) const;
 
   /// Safe C++: how many lifetime parameters the class template
   /// specialization \p RD invents for its own template arguments; 0 for a

@@ -589,12 +589,22 @@ void ConstraintBuilder::visitCall(const Statement &S) {
       flowAll(R, Dest->Regions);
   };
 
-  // __slice_pointer(p, n) points to the elements p points to: its result has
-  // the regions of p, position for position.
-  if (S.Callee && S.Callee->getBuiltinID() == Builtin::BI__slice_pointer &&
+  // The lifetimes of these builtins are not in a signature. __slice_pointer(p,
+  // n) points to the elements p points to and __rel_read(p) is the object p
+  // points to: their results have the regions of p, position for position.
+  // __rel_write(p, v) puts v there.
+  unsigned Builtin = S.Callee ? S.Callee->getBuiltinID() : 0;
+  if ((Builtin == Builtin::BI__slice_pointer ||
+       Builtin == Builtin::BI__rel_read) &&
       Dest && !ArgRegions.empty() &&
       ArgRegions.front().size() == Dest->Regions.size()) {
     flow(ArgRegions.front(), *Dest);
+    return;
+  }
+  if (Builtin == Builtin::BI__rel_write && ArgRegions.size() == 2 &&
+      ArgRegions[0].size() == ArgRegions[1].size()) {
+    for (auto [To, From] : llvm::zip(ArgRegions[0], ArgRegions[1]))
+      outlives(From, To);
     return;
   }
 
