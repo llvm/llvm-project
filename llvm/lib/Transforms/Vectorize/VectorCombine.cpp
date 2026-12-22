@@ -2404,12 +2404,6 @@ bool VectorCombine::shrinkLoadForExtracts(Instruction &I) {
   if (UI && UI->isUniformAtDef(OldLoad->getPointerOperand()))
     LoadOpInfo.Kind = TTI::OK_UniformValue;
 
-  InstructionCost OldLoadCost = TTI.getMemoryOpCost(
-      Instruction::Load, OldLoadTy, OldLoad->getAlign(),
-      OldLoad->getPointerAddressSpace(), CostKind, LoadOpInfo, OldLoad);
-  if (!OldLoadCost.isValid())
-    return false;
-
   struct ChunkRun {
     unsigned Start;
     unsigned Length;
@@ -2460,6 +2454,19 @@ bool VectorCombine::shrinkLoadForExtracts(Instruction &I) {
 
     ElementRuns.push_back({Start, Length});
   }
+
+  // Codegen can drop the undemanded elements after the last demanded one, so
+  // the new loads have to beat the cheaper of the whole load and that prefix.
+  auto *PrefixTy = FixedVectorType::get(EltTy, DemandedElts.getActiveBits());
+  InstructionCost OldLoadCost = std::min(
+      TTI.getMemoryOpCost(Instruction::Load, OldLoadTy, OldLoad->getAlign(),
+                          OldLoad->getPointerAddressSpace(), CostKind,
+                          LoadOpInfo, OldLoad),
+      TTI.getMemoryOpCost(Instruction::Load, PrefixTy, OldLoad->getAlign(),
+                          OldLoad->getPointerAddressSpace(), CostKind,
+                          LoadOpInfo, OldLoad));
+  if (!OldLoadCost.isValid())
+    return false;
 
   InstructionCost NewLoadCost = 0;
   for (const ChunkRun &Run : ElementRuns) {

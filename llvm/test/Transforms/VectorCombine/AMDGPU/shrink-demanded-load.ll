@@ -642,6 +642,86 @@ entry:
   ret void
 }
 
+define amdgpu_ps void @do_not_shrink_uniform_global_prefix_runs(ptr addrspace(1) inreg %p, ptr addrspace(1) %out) {
+; CHECK-LABEL: define amdgpu_ps void @do_not_shrink_uniform_global_prefix_runs(
+; CHECK-SAME: ptr addrspace(1) inreg [[P:%.*]], ptr addrspace(1) [[OUT:%.*]]) {
+; CHECK-NEXT:    [[V:%.*]] = load <12 x i32>, ptr addrspace(1) [[P]], align 8, !invariant.load [[META1]]
+; CHECK-NEXT:    [[E0:%.*]] = extractelement <12 x i32> [[V]], i32 0
+; CHECK-NEXT:    [[E1:%.*]] = extractelement <12 x i32> [[V]], i32 1
+; CHECK-NEXT:    [[E4:%.*]] = extractelement <12 x i32> [[V]], i32 4
+; CHECK-NEXT:    [[E5:%.*]] = extractelement <12 x i32> [[V]], i32 5
+; CHECK-NEXT:    [[A0:%.*]] = add i32 [[E0]], [[E1]]
+; CHECK-NEXT:    [[A1:%.*]] = add i32 [[A0]], [[E4]]
+; CHECK-NEXT:    [[A2:%.*]] = add i32 [[A1]], [[E5]]
+; CHECK-NEXT:    store i32 [[A2]], ptr addrspace(1) [[OUT]], align 4
+; CHECK-NEXT:    ret void
+;
+  %v = load <12 x i32>, ptr addrspace(1) %p, align 8, !invariant.load !1
+  %e0 = extractelement <12 x i32> %v, i32 0
+  %e1 = extractelement <12 x i32> %v, i32 1
+  %e4 = extractelement <12 x i32> %v, i32 4
+  %e5 = extractelement <12 x i32> %v, i32 5
+  %a0 = add i32 %e0, %e1
+  %a1 = add i32 %a0, %e4
+  %a2 = add i32 %a1, %e5
+  store i32 %a2, ptr addrspace(1) %out
+  ret void
+}
+
+define amdgpu_ps void @do_not_shrink_uniform_global_wide_load(ptr addrspace(1) inreg %p, ptr addrspace(1) %out) {
+; CHECK-LABEL: define amdgpu_ps void @do_not_shrink_uniform_global_wide_load(
+; CHECK-SAME: ptr addrspace(1) inreg [[P:%.*]], ptr addrspace(1) [[OUT:%.*]]) {
+; CHECK-NEXT:    [[V:%.*]] = load <16 x i32>, ptr addrspace(1) [[P]], align 8, !invariant.load [[META1]]
+; CHECK-NEXT:    [[E0:%.*]] = extractelement <16 x i32> [[V]], i32 0
+; CHECK-NEXT:    [[E1:%.*]] = extractelement <16 x i32> [[V]], i32 1
+; CHECK-NEXT:    [[E12:%.*]] = extractelement <16 x i32> [[V]], i32 12
+; CHECK-NEXT:    [[E13:%.*]] = extractelement <16 x i32> [[V]], i32 13
+; CHECK-NEXT:    [[A0:%.*]] = add i32 [[E0]], [[E1]]
+; CHECK-NEXT:    [[A1:%.*]] = add i32 [[A0]], [[E12]]
+; CHECK-NEXT:    [[A2:%.*]] = add i32 [[A1]], [[E13]]
+; CHECK-NEXT:    store i32 [[A2]], ptr addrspace(1) [[OUT]], align 4
+; CHECK-NEXT:    ret void
+;
+  %v = load <16 x i32>, ptr addrspace(1) %p, align 8, !invariant.load !1
+  %e0 = extractelement <16 x i32> %v, i32 0
+  %e1 = extractelement <16 x i32> %v, i32 1
+  %e12 = extractelement <16 x i32> %v, i32 12
+  %e13 = extractelement <16 x i32> %v, i32 13
+  %a0 = add i32 %e0, %e1
+  %a1 = add i32 %a0, %e12
+  %a2 = add i32 %a1, %e13
+  store i32 %a2, ptr addrspace(1) %out
+  ret void
+}
+
+define amdgpu_ps void @shrink_uniform_global_load_same_count(ptr addrspace(1) inreg %p, ptr addrspace(1) %out) {
+; CHECK-LABEL: define amdgpu_ps void @shrink_uniform_global_load_same_count(
+; CHECK-SAME: ptr addrspace(1) inreg [[P:%.*]], ptr addrspace(1) [[OUT:%.*]]) {
+; CHECK-NEXT:    [[TMP1:%.*]] = load <2 x i32>, ptr addrspace(1) [[P]], align 8, !invariant.load [[META1]]
+; CHECK-NEXT:    [[TMP2:%.*]] = getelementptr i8, ptr addrspace(1) [[P]], i64 64
+; CHECK-NEXT:    [[TMP3:%.*]] = load <2 x i32>, ptr addrspace(1) [[TMP2]], align 8, !invariant.load [[META1]]
+; CHECK-NEXT:    [[E0:%.*]] = extractelement <2 x i32> [[TMP1]], i32 0
+; CHECK-NEXT:    [[E1:%.*]] = extractelement <2 x i32> [[TMP1]], i32 1
+; CHECK-NEXT:    [[E16:%.*]] = extractelement <2 x i32> [[TMP3]], i32 0
+; CHECK-NEXT:    [[E17:%.*]] = extractelement <2 x i32> [[TMP3]], i32 1
+; CHECK-NEXT:    [[A0:%.*]] = add i32 [[E0]], [[E1]]
+; CHECK-NEXT:    [[A1:%.*]] = add i32 [[A0]], [[E16]]
+; CHECK-NEXT:    [[A2:%.*]] = add i32 [[A1]], [[E17]]
+; CHECK-NEXT:    store i32 [[A2]], ptr addrspace(1) [[OUT]], align 4
+; CHECK-NEXT:    ret void
+;
+  %v = load <32 x i32>, ptr addrspace(1) %p, align 8, !invariant.load !1
+  %e0 = extractelement <32 x i32> %v, i32 0
+  %e1 = extractelement <32 x i32> %v, i32 1
+  %e16 = extractelement <32 x i32> %v, i32 16
+  %e17 = extractelement <32 x i32> %v, i32 17
+  %a0 = add i32 %e0, %e1
+  %a1 = add i32 %a0, %e16
+  %a2 = add i32 %a1, %e17
+  store i32 %a2, ptr addrspace(1) %out
+  ret void
+}
+
 !0 = !{i64 0, i64 4294967296}
 !1 = !{}
 !2 = !{!3, !3, i64 0, i64 4}
