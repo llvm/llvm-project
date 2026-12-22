@@ -44,9 +44,6 @@ class GPUFuncOp(GPUFuncOp):
     __doc__ = GPUFuncOp.__doc__
 
     KERNEL_ATTR_NAME = "gpu.kernel"
-    KNOWN_BLOCK_SIZE_ATTR_NAME = "known_block_size"
-    KNOWN_GRID_SIZE_ATTR_NAME = "known_grid_size"
-
     FUNCTION_TYPE_ATTR_NAME = "function_type"
     SYM_NAME_ATTR_NAME = "sym_name"
 
