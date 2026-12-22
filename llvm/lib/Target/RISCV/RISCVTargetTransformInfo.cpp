@@ -1290,6 +1290,14 @@ RISCVTTIImpl::getMemIntrinsicInstrCost(const MemIntrinsicCostAttributes &MICA,
                                        TTI::TargetCostKind CostKind) const {
   Type *DataTy = MICA.getDataType();
   Align Alignment = MICA.getAlignment();
+  auto LT = getTypeLegalizationCost(DataTy);
+
+  // Split scalable vectors will operate at VLMAX, which may cause performance
+  // regressions when the runtime VL is smaller than VLMAX.
+  if (CostKind == TTI::TCK_RecipThroughput && isa<ScalableVectorType>(DataTy) &&
+      LT.first.isValid() && LT.first > 1)
+    return 3000000;
+
   switch (MICA.getID()) {
   case Intrinsic::vp_load_ff: {
     EVT DataTypeVT = TLI->getValueType(DL, DataTy);
@@ -1495,23 +1503,18 @@ RISCVTTIImpl::getGatherScatterOpCost(const MemIntrinsicCostAttributes &MICA,
     return BaseT::getMemIntrinsicInstrCost(MICA, CostKind);
 
   // Splitting vp intrinsics involves additional evl arithmetic and vl toggles.
-  InstructionCost SplitCost = 0;
-  if (MICA.getID() == Intrinsic::vp_gather ||
-      MICA.getID() == Intrinsic::vp_scatter) {
-    auto DataLT = getTypeLegalizationCost(DataTy);
-    auto PtrLT = getTypeLegalizationCost(PtrTy);
-    if (DataLT.first > 1)
-      SplitCost += DataLT.first * TTI::TCC_Expensive;
-    if (PtrLT.first > 1)
-      SplitCost += PtrLT.first * TTI::TCC_Expensive;
-  }
+  auto PtrLT = getTypeLegalizationCost(PtrTy);
+  if ((MICA.getID() == Intrinsic::vp_gather ||
+       MICA.getID() == Intrinsic::vp_scatter) &&
+      PtrLT.first > 1)
+    return 3000000;
 
   // Cost is proportional to the number of memory operations implied.  For
   // scalable vectors, we use an estimate on that number since we don't
   // know exactly what VL will be.
   auto &VTy = *cast<VectorType>(DataTy);
   unsigned NumLoads = getEstimatedVLFor(&VTy);
-  return SplitCost + NumLoads * TTI::TCC_Basic;
+  return NumLoads * TTI::TCC_Basic;
 }
 
 InstructionCost RISCVTTIImpl::getExpandCompressMemoryOpCost(
@@ -2690,11 +2693,17 @@ InstructionCost RISCVTTIImpl::getMemoryOpCost(unsigned Opcode, Type *Src,
     return BaseT::getMemoryOpCost(Opcode, Src, Alignment, AddressSpace,
                                   CostKind, OpInfo, I);
 
+  std::pair<InstructionCost, MVT> LT = getTypeLegalizationCost(Src);
+  // Split scalable vectors will operate at VLMAX, which may cause performance
+  // regressions when the runtime VL is smaller than VLMAX.
+  if (CostKind == TTI::TCK_RecipThroughput && isa<ScalableVectorType>(Src) &&
+      LT.first.isValid() && LT.first > 1)
+    return 3000000;
+
   InstructionCost Cost = 0;
   if (Opcode == Instruction::Store && OpInfo.isConstant())
     Cost += getStoreImmCost(Src, OpInfo, CostKind);
 
-  std::pair<InstructionCost, MVT> LT = getTypeLegalizationCost(Src);
 
   InstructionCost BaseCost = [&]() {
     InstructionCost Cost = LT.first;
