@@ -112,6 +112,10 @@
 //             internally, such as the unordered containers.
 // #define _LIBCPP_ABI_BOUNDED_UNIQUE_PTR
 
+// Move the parent link into the base shared with the end node of an ordered associative container.
+// ABI impact: changes the layout of the container and its nodes. Iterators still store one pointer.
+// #define _LIBCPP_ABI_CHECKED_TREE_ITERATORS
+
 #if _LIBCPP_COMPILER_CLANG_BASED
 #  if defined(__APPLE__)
 #    if defined(__i386__) || defined(__x86_64__)

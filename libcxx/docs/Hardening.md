@@ -102,8 +102,8 @@ categories are considered internal to the library and subject to change.
   element, whether through the container object or through an iterator, are
   valid and do not attempt to go out of bounds or otherwise access
   a non-existent element. This also includes operations that set up an imminent
-  invalid access (e.g. incrementing an end iterator). For iterator checks to
-  work, bounded iterators must be enabled in the ABI. Types like
+  invalid access (e.g. incrementing an end iterator). Some iterator checks
+  require container-specific ABI options (see below). Types like
   `std::optional` and `std::function` are considered containers (with at
   most one element) for the purposes of this check.
 
@@ -379,6 +379,17 @@ Vendors can use some ABI options at CMake configuration time (when building libc
 itself) to enable additional hardening checks. This is done by passing these
 macros as `-DLIBCXX_ABI_DEFINES="_LIBCPP_ABI_FOO;_LIBCPP_ABI_BAR;etc"` at
 CMake configuration time. The available options are:
+
+- `_LIBCPP_ABI_CHECKED_TREE_ITERATORS` -- enables `valid-element-access` checks
+  for dereferencing past-the-end and value-initialized iterators of `map`,
+  `multimap`, `set` and `multiset`. The check does not track lifetimes or detect
+  erased nodes. The option is off by default and works with the `fast`,
+  `extensive` and `debug` hardening modes.
+
+  ABI impact: the end node gains a parent link. The parent link of an
+  element node moves to a different offset. Iterators still store one pointer.
+  All translation units exchanging these objects must use the same ABI
+  configuration, even when hardening is disabled.
 
 - `_LIBCPP_ABI_BOUNDED_ITERATORS` -- changes the iterator type of select
   containers (see below) to a bounded iterator that keeps track of whether it's
