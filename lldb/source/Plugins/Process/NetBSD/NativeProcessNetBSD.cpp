@@ -615,6 +615,17 @@ Status NativeProcessNetBSD::Kill() {
     break;
   }
 
+  // SIGKILL alone does not release the threads of a stopped process, which then
+  // never finishes exiting. PT_KILL does, but does not wake up a thread that
+  // was stopped while sleeping, so SIGKILL is needed as well.
+  if (StateIsStoppedState(m_state, false)) {
+    error = PtraceWrapper(PT_KILL, GetID());
+    if (error.Fail())
+      return error;
+  }
+
+  m_kill_requested = true;
+
   if (kill(GetID(), SIGKILL) != 0) {
     error = Status::FromErrno();
     return error;
@@ -828,7 +839,12 @@ void NativeProcessNetBSD::SigchldHandler() {
     MonitorExited(wait_pid, wait_status);
   else {
     assert(wait_status.type == WaitStatus::Stop);
-    MonitorCallback(wait_pid, wait_status.status);
+    // Another thread can still report a stop after the process was killed.
+    if (m_kill_requested) {
+      SetState(StateType::eStateStopped, false);
+      Kill();
+    } else
+      MonitorCallback(wait_pid, wait_status.status);
   }
 }
 
