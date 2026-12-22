@@ -92,6 +92,9 @@ gpu.module @load_store_check {
         // CHECK-DAG: %[[C64_I32:.*]] = arith.constant 64 : i32
         // CHECK-DAG: %[[C16_I64:.*]] = arith.constant 16 : i64
         // CHECK-DAG: %[[C64_I64:.*]] = arith.constant 64 : i64
+        // CHECK-DAG: %[[C0_I32:.*]] = arith.constant 0 : i32
+        // CHECK-DAG: %[[C48_I32:.*]] = arith.constant 48 : i32
+        // CHECK-DAG: %[[C0_I8:.*]] = arith.constant 0 : i8
         %srcce = memref.memory_space_cast %src : memref<64x128xi4, 1> to memref<64x128xi4>
         %dstte = memref.memory_space_cast %dst : memref<64x128xi4, 1> to memref<64x128xi4>
 
@@ -127,6 +130,54 @@ gpu.module @load_store_check {
         %row_loaded = xegpu.load_nd %row_tdesc[%row, 32] <{l1_hint = #xegpu.cache_hint<cached>, l2_hint = #xegpu.cache_hint<uncached>}>
             : !xegpu.tensor_desc<1x32xi4, #xegpu.block_tdesc_attr<boundary_check = false>> -> vector<2xi4>
         vector.store %row_loaded, %dstte[%row, %c0] : memref<64x128xi4>, vector<2xi4>
+
+        // The same row with a boundary check, read through a 32x96 view, is a
+        // byte gather. Lane i loads byte 16 + i of the row. A lane outside the
+        // 32 rows or the 48 bytes of a row reads the base instead, and a
+        // select puts 0 in its result.
+        // CHECK: %[[G_BASE:.*]] = vector.extract %{{.*}}[0] : i64 from vector<4xi64>
+        // CHECK: %[[G_ROW:.*]] = arith.index_cast %[[ROW]] : index to i32
+        // CHECK: %[[LANE:.*]] = gpu.lane_id
+        // CHECK: %[[LANE_I32:.*]] = arith.index_cast %[[LANE]] : index to i32
+        // CHECK: %[[COL:.*]] = arith.addi %[[LANE_I32]], %[[C16_I32]] : i32
+        // CHECK: %[[G_ROW_I64:.*]] = arith.extsi %[[G_ROW]] : i32 to i64
+        // CHECK: %[[G_ROW_OFF:.*]] = arith.muli %[[G_ROW_I64]], %[[C64_I64]] : i64
+        // CHECK: %[[COL_I64:.*]] = arith.extsi %[[COL]] : i32 to i64
+        // CHECK: %[[G_OFF:.*]] = arith.addi %[[G_ROW_OFF]], %[[COL_I64]] : i64
+        // CHECK: %[[G_ADDR:.*]] = arith.addi %[[G_BASE]], %[[G_OFF]] : i64
+        // CHECK: %[[ROW_GE:.*]] = arith.cmpi sge, %[[G_ROW]], %[[C0_I32]] : i32
+        // CHECK: %[[ROW_LT:.*]] = arith.cmpi slt, %[[G_ROW]], %[[C32_I32]] : i32
+        // CHECK: %[[ROW_IN:.*]] = arith.andi %[[ROW_GE]], %[[ROW_LT]] : i1
+        // CHECK: %[[COL_GE:.*]] = arith.cmpi sge, %[[COL]], %[[C0_I32]] : i32
+        // CHECK: %[[COL_LT:.*]] = arith.cmpi slt, %[[COL]], %[[C48_I32]] : i32
+        // CHECK: %[[COL_IN:.*]] = arith.andi %[[COL_GE]], %[[COL_LT]] : i1
+        // CHECK: %[[IN:.*]] = arith.andi %[[ROW_IN]], %[[COL_IN]] : i1
+        // CHECK: %[[SAFE:.*]] = arith.select %[[IN]], %[[G_ADDR]], %[[G_BASE]] : i64
+        // CHECK: %[[G_PTR:.*]] = llvm.inttoptr %[[SAFE]] : i64 to !llvm.ptr<1>
+        // CHECK: %[[G_BYTE:.*]] = llvm.load %[[G_PTR]] {cache_control = #xevm.load_cache_control<L1c_L2uc_L3c>} : !llvm.ptr<1> -> i8
+        // CHECK: %[[G_SEL:.*]] = arith.select %[[IN]], %[[G_BYTE]], %[[C0_I8]] : i8
+        // CHECK: %[[G_VEC:.*]] = vector.broadcast %[[G_SEL]] : i8 to vector<1xi8>
+        // CHECK: %[[G_LOADED:.*]] = vector.bitcast %[[G_VEC]] : vector<1xi8> to vector<2xi4>
+        // CHECK: vector.store %[[G_LOADED]]
+        %row_src = memref.subview %srcce[0, 0] [32, 96] [1, 1]
+            : memref<64x128xi4> to memref<32x96xi4, strided<[128, 1]>>
+        %row_tdesc_bc = xegpu.create_nd_tdesc %row_src
+            : memref<32x96xi4, strided<[128, 1]>> -> !xegpu.tensor_desc<1x32xi4>
+        %row_gathered = xegpu.load_nd %row_tdesc_bc[%row, 32] <{l1_hint = #xegpu.cache_hint<cached>, l2_hint = #xegpu.cache_hint<uncached>}>
+            : !xegpu.tensor_desc<1x32xi4> -> vector<2xi4>
+        vector.store %row_gathered, %dstte[%row, %c0] : memref<64x128xi4>, vector<2xi4>
+
+        // Column 2 starts one byte into the row, which is not 4 byte aligned,
+        // so it is a byte gather. There is no boundary check, so there is no
+        // bounds test and no select.
+        // CHECK: %[[U_LANE:.*]] = gpu.lane_id
+        // CHECK-NOT: arith.select
+        // CHECK: %[[U_BYTE:.*]] = llvm.load %{{.*}} {cache_control = #xevm.load_cache_control<L1c_L2uc_L3c>} : !llvm.ptr<1> -> i8
+        // CHECK-NOT: arith.select
+        // CHECK: vector.broadcast %[[U_BYTE]] : i8 to vector<1xi8>
+        %row_unaligned = xegpu.load_nd %row_tdesc[%row, 2] <{l1_hint = #xegpu.cache_hint<cached>, l2_hint = #xegpu.cache_hint<uncached>}>
+            : !xegpu.tensor_desc<1x32xi4, #xegpu.block_tdesc_attr<boundary_check = false>> -> vector<2xi4>
+        vector.store %row_unaligned, %dstte[%row, %c0] : memref<64x128xi4>, vector<2xi4>
         gpu.return
     }
 }

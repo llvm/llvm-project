@@ -164,21 +164,7 @@ gpu.module @test_kernel {
 
 // -----
 
-// A one-row i4 tile with one byte per lane is lowered to a 1D block read. The
-// read has no boundary check, so a tile that asks for one is rejected.
-
-gpu.module @test_kernel {
-  gpu.func @load_nd_row_one_byte_per_lane_boundary_check(%src: memref<32x512xi4>, %row: index) -> vector<2xi4> {
-    %t = xegpu.create_nd_tdesc %src : memref<32x512xi4> -> !xegpu.tensor_desc<1x32xi4>
-    // expected-error@+1 {{failed to legalize operation 'xegpu.load_nd' that was explicitly marked illegal}}
-    %v = xegpu.load_nd %t[%row, 0] : !xegpu.tensor_desc<1x32xi4> -> vector<2xi4>
-    gpu.return %v : vector<2xi4>
-  }
-}
-
-// -----
-
-// The same row with more than one byte per lane is rejected.
+// A 1x32xi4 tile needs one byte per lane, so a 4-element result is rejected.
 
 gpu.module @test_kernel {
   gpu.func @load_nd_row_two_bytes_per_lane(%src: memref<32x512xi4>, %row: index) -> vector<4xi4> {
@@ -191,14 +177,14 @@ gpu.module @test_kernel {
 
 // -----
 
-// The 1D block read needs a 4 byte aligned address. A column offset of two i4
-// is one byte in, so it is rejected. An odd offset fails the same check.
+// A 1x32xi4 tile reads whole bytes. An odd column offset would put the two
+// values of a lane in two bytes, so it is rejected.
 
 gpu.module @test_kernel {
-  gpu.func @load_nd_row_unaligned_column(%src: memref<32x512xi4>, %row: index) -> vector<2xi4> {
+  gpu.func @load_nd_row_odd_column(%src: memref<32x512xi4>, %row: index) -> vector<2xi4> {
     %t = xegpu.create_nd_tdesc %src : memref<32x512xi4> -> !xegpu.tensor_desc<1x32xi4, #xegpu.block_tdesc_attr<boundary_check = false>>
     // expected-error@+1 {{failed to legalize operation 'xegpu.load_nd' that was explicitly marked illegal}}
-    %v = xegpu.load_nd %t[%row, 2] : !xegpu.tensor_desc<1x32xi4, #xegpu.block_tdesc_attr<boundary_check = false>> -> vector<2xi4>
+    %v = xegpu.load_nd %t[%row, 1] : !xegpu.tensor_desc<1x32xi4, #xegpu.block_tdesc_attr<boundary_check = false>> -> vector<2xi4>
     gpu.return %v : vector<2xi4>
   }
 }

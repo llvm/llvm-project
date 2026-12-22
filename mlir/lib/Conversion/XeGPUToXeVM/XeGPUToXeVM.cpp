@@ -550,6 +550,8 @@ class LoadStorePrefetchNdToXeVMPattern : public OpConversionPattern<OpType> {
     uint64_t wScaleFactor = 1;
     // Set for a one-row sub byte load that is lowered to a 1D block read.
     bool useBlockLoad1D = false;
+    // Set for a one-row sub byte load that is lowered to a byte gather.
+    bool useByteGather = false;
 
     if (!isSubByte && (elemBitSize % 8 != 0))
       return rewriter.notifyMatchFailure(
@@ -587,37 +589,51 @@ class LoadStorePrefetchNdToXeVMPattern : public OpConversionPattern<OpType> {
           // Usage case for a one-row tile with one byte per lane, such as a
           // row of per-column quantization parameters. The row is 16 bytes.
           // Plain 2D block loads of 8 or 4 bit elements need rows of 32
-          // bytes, so this row is read with a 1D block read below. A 1D block
-          // read has no boundary check and reads a single block. Only the
-          // load changes. On a known target, create_nd_tdesc still checks a
-          // static surface width and pitch against the 2D block limits.
-          if (tdescTy.getBoundaryCheck() || tdescTy.getArrayLength() != 1 ||
-              op.getTranspose())
+          // bytes, so this row is read below in one of two ways. Lane i
+          // gets byte i of the row in both:
+          // - a 1D block read, when the tile has no boundary check and the
+          //   column is 4 byte aligned. A 1D block read has no boundary
+          //   check and needs a 4 byte aligned address.
+          // - otherwise a byte gather. With a boundary check, a lane whose
+          //   byte is outside the surface reads the surface base instead and
+          //   returns 0, so the gather needs no branch. The surface base must
+          //   therefore be readable, even for an empty surface.
+          // Only the load changes. On a known target, create_nd_tdesc still
+          // checks a static surface width and pitch against the 2D block
+          // limits.
+          if (tdescTy.getArrayLength() != 1 || op.getTranspose())
             return rewriter.notifyMatchFailure(
-                op, "A one-row sub byte load needs a single block, no "
-                    "transpose and no boundary check.");
+                op, "A one-row sub byte load needs a single block and no "
+                    "transpose.");
           if (cast<VectorType>(op.getValue().getType()).getNumElements() !=
               subByteFactor)
             return rewriter.notifyMatchFailure(
                 op, "A one-row sub byte load needs one byte per lane.");
-          // The 1D block read needs a 4 byte aligned address. The surface
-          // base and pitch are the caller's contract, as for 2D block ops.
-          // The load adds the column offset, so that is checked here. A
-          // static column offset must be a multiple of 4 bytes, which also
-          // rules out an odd i4 column. A dynamic one is assumed to be
-          // aligned, as in the rank-1 load_nd lowering.
+          // The surface base and pitch are the caller's contract, as for 2D
+          // block ops. The load adds the column offset, so that is checked
+          // here. A static column offset must start on a byte. An odd i4
+          // column would put the two values of a lane in two bytes. A
+          // static column that is not 4 byte aligned takes the byte gather.
+          // A dynamic column is assumed to start on a byte. Without a
+          // boundary check it is also assumed to be 4 byte aligned, as in
+          // the rank-1 load_nd lowering.
           constexpr int64_t blockReadAlignBytes = 4;
           std::optional<int64_t> offsetWElems =
               getConstantIntValue(mixedOffsets[tileRank - 1]);
-          if (offsetWElems &&
-              *offsetWElems % (blockReadAlignBytes * subByteFactor) != 0)
+          if (offsetWElems && *offsetWElems % subByteFactor != 0)
             return rewriter.notifyMatchFailure(
                 op, "A one-row sub byte load needs a column offset that is a "
-                    "multiple of 4 bytes.");
+                    "whole number of bytes.");
+          bool aligned =
+              !offsetWElems ||
+              *offsetWElems % (blockReadAlignBytes * subByteFactor) == 0;
           elemType = rewriter.getIntegerType(8);
           tileW = executionSize;
           wScaleFactor = subByteFactor;
-          useBlockLoad1D = true;
+          if (tdescTy.getBoundaryCheck() || !aligned)
+            useByteGather = true;
+          else
+            useBlockLoad1D = true;
         }
       }
       // If not handled by the cases above, handle other cases.
@@ -713,6 +729,68 @@ class LoadStorePrefetchNdToXeVMPattern : public OpConversionPattern<OpType> {
       // Get vblocks from the tensor descriptor type.
       int32_t vblocks = tdescTy.getArrayLength();
       if constexpr (std::is_same_v<OpType, xegpu::LoadNdOp>) {
+        if (useByteGather) {
+          // offsetH counts rows, including the rows of any leading dims. The
+          // pitch, the width and offsetW are in bytes here. Lane i loads the
+          // byte at column offsetW + i of row offsetH. With a boundary check,
+          // a lane whose byte is outside the surface reads the surface base
+          // instead, and a select puts 0 in its result.
+          Type i32Ty = rewriter.getI32Type();
+          Type i64Ty = rewriter.getI64Type();
+          Value laneId = arith::IndexCastOp::create(
+              rewriter, loc, i32Ty,
+              gpu::LaneIdOp::create(rewriter, loc, rewriter.getIndexType(),
+                                    /*upperBound=*/mlir::IntegerAttr()));
+          Value byteCol = arith::AddIOp::create(rewriter, loc, offsetW, laneId);
+          Value rowOffset = arith::MulIOp::create(
+              rewriter, loc,
+              arith::ExtSIOp::create(rewriter, loc, i64Ty, offsetH),
+              arith::ExtSIOp::create(rewriter, loc, i64Ty, basePitchBytes));
+          Value byteOffset = arith::AddIOp::create(
+              rewriter, loc, rowOffset,
+              arith::ExtSIOp::create(rewriter, loc, i64Ty, byteCol));
+          Value addr =
+              arith::AddIOp::create(rewriter, loc, basePtr, byteOffset);
+          Value inBounds;
+          if (tdescTy.getBoundaryCheck()) {
+            Value zero = arith::ConstantIntOp::create(rewriter, loc, i32Ty, 0);
+            auto inRange = [&](Value v, Value end) -> Value {
+              Value notNegative = arith::CmpIOp::create(
+                  rewriter, loc, arith::CmpIPredicate::sge, v, zero);
+              Value belowEnd = arith::CmpIOp::create(
+                  rewriter, loc, arith::CmpIPredicate::slt, v, end);
+              return arith::AndIOp::create(rewriter, loc, notNegative,
+                                           belowEnd);
+            };
+            inBounds = arith::AndIOp::create(
+                rewriter, loc, inRange(offsetH, baseShapeH),
+                inRange(byteCol, baseShapeWInBytes));
+            addr =
+                arith::SelectOp::create(rewriter, loc, inBounds, addr, basePtr);
+          }
+          Value ptr =
+              LLVM::IntToPtrOp::create(rewriter, loc, ptrTypeLLVM, addr);
+          Type i8Ty = rewriter.getI8Type();
+          auto load = LLVM::LoadOp::create(rewriter, loc, i8Ty, ptr);
+          load->setDiscardableAttr(
+              "cache_control", xevm::LoadCacheControlAttr::get(
+                                   ctxt, translateLoadXeGPUCacheHint(
+                                             op.getL1Hint(), op.getL3Hint())));
+          Value byte = load.getResult();
+          if (inBounds)
+            byte = arith::SelectOp::create(
+                rewriter, loc, inBounds, byte,
+                arith::ConstantIntOp::create(rewriter, loc, i8Ty, 0));
+          VectorType byteVecTy = VectorType::get(1, i8Ty);
+          Value result =
+              vector::FromElementsOp::create(rewriter, loc, byteVecTy, byte);
+          VectorType dstVecTy = cast<VectorType>(op.getValue().getType());
+          result = vector::BitCastOp::create(
+              rewriter, loc,
+              encodeVectorTypeTo(byteVecTy, dstVecTy.getElementType()), result);
+          rewriter.replaceOp(op, result);
+          return success();
+        }
         if (useBlockLoad1D) {
           // offsetH counts rows. The pitch and offsetW are in bytes here.
           // Lane i reads byte i of the row at basePtr + offsetH * pitch +
