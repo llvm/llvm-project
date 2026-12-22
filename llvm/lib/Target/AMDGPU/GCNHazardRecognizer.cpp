@@ -2996,6 +2996,19 @@ bool GCNHazardRecognizer::fixWMMACoexecutionHazards(MachineInstr *MI) {
   return true;
 }
 
+/// Adds \p MI, inserted right after an instruction of the bundle that \p Bundle
+/// heads, to that bundle. Every register \p MI reads must be written earlier in
+/// the bundle.
+static void appendToBundle(MachineInstr &Bundle, MachineInstr &MI,
+                           const TargetRegisterInfo &TRI) {
+  if (!MI.isBundledWithPred())
+    MI.bundleWithPred();
+  for (MachineOperand &Use : MI.explicit_uses())
+    Use.setIsInternalRead();
+  for (const MachineOperand &Def : MI.defs())
+    Bundle.addRegisterDefined(Def.getReg(), &TRI);
+}
+
 bool GCNHazardRecognizer::fixShift64HighRegBug(MachineInstr *MI) {
   if (!ST.hasShift64HighRegBug())
     return false;
@@ -3097,28 +3110,21 @@ bool GCNHazardRecognizer::fixShift64HighRegBug(MachineInstr *MI) {
                                .addReg(NewAmt)
                                .addReg(AmtReg);
   MachineInstr *SwapBackLo = nullptr;
-  if (Overlapped)
+  if (Overlapped) {
     SwapBackLo = BuildMI(*MBB, std::next(MI->getIterator()), DL,
                          TII.get(AMDGPU::V_SWAP_B32), AmtReg - 1)
                      .addDef(NewAmtLo)
                      .addReg(NewAmtLo)
                      .addReg(AmtReg - 1);
+  }
 
   if (InBundle) {
-    // Keep the swaps back in the bundle even when the shift ends it. They read
-    // what the swaps before the shift wrote there, and the BUNDLE has to list
-    // what they write.
+    // Keep the swaps back in the bundle even when the shift ends it: they read
+    // what the swaps before the shift wrote there.
     MachineInstr &Bundle = *getBundleStart(MI->getIterator());
-    for (MachineInstr *Swap : {SwapBackLo, SwapBack}) {
-      if (!Swap)
-        continue;
-      if (!Swap->isBundledWithPred())
-        Swap->bundleWithPred();
-      for (MachineOperand &Use : Swap->explicit_uses())
-        Use.setIsInternalRead();
-      for (const MachineOperand &Def : Swap->defs())
-        Bundle.addRegisterDefined(Def.getReg(), &TRI);
-    }
+    if (SwapBackLo)
+      appendToBundle(Bundle, *SwapBackLo, TRI);
+    appendToBundle(Bundle, *SwapBack, TRI);
   }
 
   // Re-running hazard recognizer on the modified instruction is not necessary,
