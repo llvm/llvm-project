@@ -1547,6 +1547,14 @@ static llvm::dwarf::Tag getTagForRecord(const RecordDecl *RD) {
   return Tag;
 }
 
+/// Get the record described by \p Ty, which can be an alias of the record when
+/// it has a preferred name.
+static llvm::DICompositeType *getUnderlyingRecord(llvm::DIType *Ty) {
+  while (auto *Alias = dyn_cast_or_null<llvm::DIDerivedType>(Ty))
+    Ty = Alias->getBaseType();
+  return cast_or_null<llvm::DICompositeType>(Ty);
+}
+
 llvm::DICompositeType *
 CGDebugInfo::getOrCreateRecordFwdDecl(const RecordType *Ty,
                                       llvm::DIScope *Ctx) {
@@ -4653,7 +4661,7 @@ llvm::DICompositeType *CGDebugInfo::CreateLimitedType(const RecordType *Ty) {
 
   // If we ended up creating the type during the context chain construction,
   // just return that.
-  auto *T = cast_or_null<llvm::DICompositeType>(
+  llvm::DICompositeType *T = getUnderlyingRecord(
       getTypeOrNull(CGM.getContext().getCanonicalTagType(RD)));
   if (T && (!T->isForwardDecl() || !RD->getDefinition()))
     return T;
@@ -6219,7 +6227,9 @@ CGDebugInfo::getOrCreateStaticDataMemberDeclarationOrNull(const VarDecl *D) {
   // If the member wasn't found in the cache, lazily construct and add it to the
   // type (used when a limited form of the type is emitted).
   auto DC = D->getDeclContext();
-  auto *Ctxt = cast<llvm::DICompositeType>(getDeclContextDescriptor(D));
+  // The declaration must be a member of the record itself, not of an alias.
+  llvm::DICompositeType *Ctxt =
+      getUnderlyingRecord(cast<llvm::DIType>(getDeclContextDescriptor(D)));
   return CreateRecordStaticField(D, Ctxt, cast<RecordDecl>(DC));
 }
 

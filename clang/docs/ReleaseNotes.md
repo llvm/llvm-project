@@ -1713,6 +1713,9 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 - Fixed an assertion failure in the Itanium mangler when a CUDA or HIP kernel
   is used as a template argument, or is named in an expression in a function
   template signature.
+- Fixed crashes when generating debug info tuned for LLDB (`-glldb`) for a class
+  with the `preferred_name` attribute, if the class had a static data member with
+  a definition, or was nested in a class which used its preferred name.
 
 ### OpenACC Specific Changes
 
