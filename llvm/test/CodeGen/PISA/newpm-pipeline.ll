@@ -33,6 +33,7 @@
 ; O0-NEXT:   safe-stack
 ; O0-NEXT:   stack-protector
 ; O0-NEXT:   verify
+; O0-NEXT: pisa-asm-printer-begin
 ; O0-NEXT: function
 ; O0-NEXT:   machine-function
 ; O0-NEXT:     ir-translator
@@ -57,7 +58,9 @@
 ; O0-NEXT:     machine-sanmd
 ; O0-NEXT:     stack-frame-layout
 ; O0-NEXT:     verify
+; O0-NEXT:     pisa-asm-printer
 ; O0-NEXT:   free-machine-function
+; O0-NEXT: pisa-asm-printer-end
 
 ; O2: require<MachineModuleAnalysis>
 ; O2-NEXT: require<profile-summary>
@@ -99,6 +102,7 @@
 ; O2-NEXT:   safe-stack
 ; O2-NEXT:   stack-protector
 ; O2-NEXT:   verify
+; O2-NEXT: pisa-asm-printer-begin
 ; O2-NEXT: function
 ; O2-NEXT:   machine-function
 ; O2-NEXT:     ir-translator
@@ -150,4 +154,6 @@
 ; O2-NEXT:     machine-sanmd
 ; O2-NEXT:     stack-frame-layout
 ; O2-NEXT:     verify
+; O2-NEXT:     pisa-asm-printer
 ; O2-NEXT:   free-machine-function
+; O2-NEXT: pisa-asm-printer-end

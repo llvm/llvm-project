@@ -16,6 +16,8 @@
 #ifndef MODULE_PASS
 #define MODULE_PASS(NAME, CREATE_PASS)
 #endif
+MODULE_PASS("pisa-asm-printer-begin", PISAAsmPrinterBeginPass())
+MODULE_PASS("pisa-asm-printer-end", PISAAsmPrinterEndPass())
 MODULE_PASS("pisa-kernel-byval-args-lowering",
             PISAKernelByValArgsLoweringPass())
 MODULE_PASS("pisa-legalize-calls", PISALegalizeCallsPass())
@@ -34,6 +36,7 @@ FUNCTION_PASS("pisa-layout", PISALayoutPass())
 #ifndef MACHINE_FUNCTION_PASS
 #define MACHINE_FUNCTION_PASS(NAME, CREATE_PASS)
 #endif
+MACHINE_FUNCTION_PASS("pisa-asm-printer", PISAAsmPrinterPass())
 MACHINE_FUNCTION_PASS("pisa-cache-hint-selector", PISACacheHintSelectorPass())
 MACHINE_FUNCTION_PASS("pisa-insert-lifetime-start",
                       PISAInsertLifetimeStartPass())
