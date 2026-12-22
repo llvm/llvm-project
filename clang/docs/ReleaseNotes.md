@@ -1273,6 +1273,9 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 - Clang now diagnoses incompatible `weak` and `ifunc` attributes, including
   weak linkage introduced through redeclarations or `#pragma weak`. (#GH220923)
 
+- Fixed `visibility` and `type_visibility` attributes being lost when a later
+  redeclaration without them was imported from a module. (#GH255108)
+
 - Fixed crash (assertion) when the `alloc_align` attribute was applied to a declaration whose type has a `FunctionProtoType` but which is not itself a `FunctionDecl`, such as a function-pointer variable. (#GH122058)
 
 - Fixed a crash on `bool` vectors declared with `ext_vector_type` and more than
