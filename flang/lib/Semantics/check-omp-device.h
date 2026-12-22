@@ -30,6 +30,12 @@ namespace Fortran::semantics {
 // seen. Accesses and calls of all other procedures are therefore recorded, and
 // those reachable from device code are diagnosed at the end of the compilation
 // unit when compiling for a target device.
+//
+// TODO: The declarative form of METADIRECTIVE is not implemented yet and is
+// ignored. Once it is, a THREADPRIVATE directive selected by a variant, e.g.
+// `!$omp metadirective when(construct={target}: threadprivate(t))`, needs to
+// be taken into account here. The variant analysis should be shared with
+// OmpStructureChecker (see openmp-utils.cpp).
 class OmpDeviceChecker : public virtual BaseChecker {
 public:
   explicit OmpDeviceChecker(SemanticsContext &);

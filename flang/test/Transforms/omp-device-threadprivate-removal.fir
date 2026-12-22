@@ -1,13 +1,19 @@
-// RUN: fir-opt --omp-device-threadprivate-check -split-input-file -verify-diagnostics %s | FileCheck %s
+// RUN: fir-opt --omp-device-threadprivate-removal -split-input-file -verify-diagnostics %s | FileCheck %s
 
-// Accesses to threadprivate variables in device code are diagnosed.
+// Threadprivate operations in device code are replaced by the original
+// variable. The pass does not emit diagnostics, since accesses that passed
+// the semantic checks have an unspecified effect.
 
 module attributes {omp.is_gpu = true, omp.is_target_device = true} {
-  // expected-note @below {{declared here}}
   fir.global common @c_(dense<0> : vector<4xi8>) {alignment = 4 : i64} : !fir.array<4xi8>
-  // expected-note @below {{declared here}}
   fir.global internal @_QFsave_varEy : i32
 
+  // CHECK-LABEL: func.func @common_member
+  // CHECK-NOT:     omp.threadprivate
+  // CHECK:         %[[ADDR:.*]] = fir.address_of(@c_)
+  // CHECK:         %[[COOR:.*]] = fir.coordinate_of %[[ADDR]], %{{.*}}
+  // CHECK:         %[[CONV:.*]] = fir.convert %[[COOR]]
+  // CHECK:         fir.store %{{.*}} to %[[CONV]]
   func.func @common_member(%arg0: !fir.ref<i32>) attributes {omp.declare_target = #omp.declaretarget<device_type = any, capture_clause = to, implicit = true>} {
     %c0 = arith.constant 0 : index
     %0 = fir.address_of(@c_) : !fir.ref<!fir.array<4xi8>>
@@ -15,17 +21,35 @@ module attributes {omp.is_gpu = true, omp.is_target_device = true} {
     %2 = fir.coordinate_of %1, %c0 : (!fir.ref<!fir.array<4xi8>>, index) -> !fir.ref<i8>
     %3 = fir.convert %2 : (!fir.ref<i8>) -> !fir.ref<i32>
     %4 = fir.load %arg0 : !fir.ref<i32>
-    // expected-error @below {{THREADPRIVATE common block '/c/' cannot be accessed in target device code}}
     fir.store %4 to %3 : !fir.ref<i32>
     return
   }
 
+  // CHECK-LABEL: func.func @save_var
+  // CHECK-NOT:     omp.threadprivate
+  // CHECK:         %[[ADDR:.*]] = fir.address_of(@_QFsave_varEy)
+  // CHECK:         fir.load %[[ADDR]]
   func.func @save_var(%arg0: !fir.ref<i32>) attributes {omp.declare_target = #omp.declaretarget<device_type = nohost, capture_clause = to, implicit = true>} {
     %0 = fir.address_of(@_QFsave_varEy) : !fir.ref<i32>
     %1 = omp.threadprivate %0 : !fir.ref<i32> -> !fir.ref<i32>
-    // expected-error @below {{THREADPRIVATE variable 'y' cannot be accessed in target device code}}
     %2 = fir.load %1 : !fir.ref<i32>
     fir.store %2 to %arg0 : !fir.ref<i32>
+    return
+  }
+
+  // CHECK-LABEL: func.func @target_region
+  // CHECK:         omp.target
+  // CHECK-NOT:       omp.threadprivate
+  // CHECK:           %[[ADDR:.*]] = fir.address_of(@_QFsave_varEy)
+  // CHECK:           fir.store %{{.*}} to %[[ADDR]]
+  func.func @target_region() {
+    omp.target kernel_type(generic) {
+      %c1 = arith.constant 1 : i32
+      %0 = fir.address_of(@_QFsave_varEy) : !fir.ref<i32>
+      %1 = omp.threadprivate %0 : !fir.ref<i32> -> !fir.ref<i32>
+      fir.store %c1 to %1 : !fir.ref<i32>
+      omp.terminator
+    }
     return
   }
 }
@@ -33,7 +57,7 @@ module attributes {omp.is_gpu = true, omp.is_target_device = true} {
 // -----
 
 // Threadprivate operations of variables that are not accessed in device code
-// are removed. Host code is not modified.
+// are removed as well. Host code is not modified.
 
 module attributes {omp.is_gpu = true, omp.is_target_device = true} {
   fir.global common @c_(dense<0> : vector<4xi8>) {alignment = 4 : i64} : !fir.array<4xi8>
@@ -41,8 +65,6 @@ module attributes {omp.is_gpu = true, omp.is_target_device = true} {
 
   // CHECK-LABEL: func.func @unused
   // CHECK-NOT:     omp.threadprivate
-  // CHECK-NOT:     fir.coordinate_of
-  // CHECK-NOT:     fir.declare
   // CHECK:         return
   func.func @unused() attributes {omp.declare_target = #omp.declaretarget<device_type = any, capture_clause = to, implicit = true>} {
     %c0 = arith.constant 0 : index
