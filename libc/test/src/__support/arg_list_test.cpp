@@ -75,7 +75,7 @@ long int check_primitives(int first, ...) {
   count += static_cast<long int>(args.next_var<double>());
   count += static_cast<long int>(args.next_var<double>());
   count += static_cast<long int>(args.next_var<long double>());
-  count += *args.next_var<int *>();
+  count += *args.next_var<long *>();
   return count;
 }
 
