@@ -1184,25 +1184,14 @@ define <4 x float> @freeze_fadd_nnan_zero_elt(<4 x float> %x, <4 x float> %y) {
 ; The shift lowering freezes its operand. Only the low half of the source is
 ; extended, so its undef upper half must not keep the freeze.
 define <16 x i8> @freeze_zext_vector_inreg(<2 x i64> %a) {
-; X86-LABEL: freeze_zext_vector_inreg:
-; X86:       # %bb.0:
-; X86-NEXT:    vpshufd {{.*#+}} xmm0 = xmm0[2,3,2,3]
-; X86-NEXT:    vpcmpeqd %xmm1, %xmm1, %xmm1
-; X86-NEXT:    vpxor %xmm1, %xmm0, %xmm0
-; X86-NEXT:    vpmovzxdq {{.*#+}} xmm0 = xmm0[0],zero,xmm0[1],zero
-; X86-NEXT:    vpand {{\.?LCPI[0-9]+_[0-9]+}}, %xmm0, %xmm0
-; X86-NEXT:    vpaddb %xmm0, %xmm0, %xmm0
-; X86-NEXT:    retl
-;
-; X64-LABEL: freeze_zext_vector_inreg:
-; X64:       # %bb.0:
-; X64-NEXT:    vpshufd {{.*#+}} xmm0 = xmm0[2,3,2,3]
-; X64-NEXT:    vpcmpeqd %xmm1, %xmm1, %xmm1
-; X64-NEXT:    vpxor %xmm1, %xmm0, %xmm0
-; X64-NEXT:    vpmovzxdq {{.*#+}} xmm0 = xmm0[0],zero,xmm0[1],zero
-; X64-NEXT:    vpand {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0, %xmm0
-; X64-NEXT:    vpaddb %xmm0, %xmm0, %xmm0
-; X64-NEXT:    retq
+; CHECK-LABEL: freeze_zext_vector_inreg:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vpshufd {{.*#+}} xmm0 = xmm0[2,3,2,3]
+; CHECK-NEXT:    vpcmpeqd %xmm1, %xmm1, %xmm1
+; CHECK-NEXT:    vpxor %xmm1, %xmm0, %xmm0
+; CHECK-NEXT:    vpshufb {{.*#+}} xmm0 = xmm0[0],zero,xmm0[2],zero,zero,zero,zero,zero,xmm0[4],zero,xmm0[6],zero,zero,zero,zero,zero
+; CHECK-NEXT:    vpaddb %xmm0, %xmm0, %xmm0
+; CHECK-NEXT:    ret{{[l|q]}}
   %bc = bitcast <2 x i64> %a to <4 x i32>
   %hi = shufflevector <4 x i32> %bc, <4 x i32> poison, <2 x i32> <i32 2, i32 3>
   %not = xor <2 x i32> %hi, splat (i32 -1)
