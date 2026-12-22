@@ -758,6 +758,14 @@ def : MnemonicAlias<"subccc", "subxcc">, Requires<[HasV9]>;
 
 def : MnemonicAlias<"lzd", "lzcnt">;
 
+// Other names for the VIS 3 unsigned partitioned compares.
+def : MnemonicAlias<"fucmple8", "fpcmpule8">;
+def : MnemonicAlias<"fucmpne8", "fpcmpune8">;
+def : MnemonicAlias<"fpcmpne8", "fpcmpune8">;
+def : MnemonicAlias<"fucmpgt8", "fpcmpugt8">;
+def : MnemonicAlias<"fucmpeq8", "fpcmpueq8">;
+def : MnemonicAlias<"fpcmpeq8", "fpcmpueq8">;
+
 // Solaris Natural Instructions extension
 // We match GCC's coverage of the extension; everything except setn & setnhi.
 // See also: https://docs.oracle.com/cd/E53394_01/html/E54833/gmael.html

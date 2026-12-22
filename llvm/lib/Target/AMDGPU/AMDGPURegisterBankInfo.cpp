@@ -936,9 +936,11 @@ bool AMDGPURegisterBankInfo::executeInWaterfallLoop(
   BuildMI(MBB, MBB.end(), DL, TII->get(LMC.MovOpc), SaveExecReg)
       .addReg(LMC.ExecReg);
 
-  // Restore the EXEC mask after the loop.
+  // Restore the EXEC mask after the loop. Not a terminator: the loop leaves
+  // EXEC zero, and register allocation puts spill and split code before a
+  // block's terminators.
   B.setMBB(*RestoreExecBB);
-  B.buildInstr(LMC.MovTermOpc).addDef(LMC.ExecReg).addReg(SaveExecReg);
+  B.buildInstr(LMC.MovOpc).addDef(LMC.ExecReg).addReg(SaveExecReg);
 
   // Set the insert point after the original instruction, so any new
   // instructions will be in the remainder.

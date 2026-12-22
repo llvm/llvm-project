@@ -68,10 +68,8 @@ InputSection::InputSection(InputFile *file, StringRef name, uint32_t type,
 
   // If SHF_COMPRESSED is set, parse the header. The legacy .zdebug format is no
   // longer supported.
-  if (flags & SHF_COMPRESSED) {
-    Ctx &ctx = file->ctx;
-    invokeELFT(parseCompressedHeader, ctx);
-  }
+  if (flags & SHF_COMPRESSED)
+    parseCompressedHeader(file->ctx);
 }
 
 // SHF_INFO_LINK and SHF_GROUP are normally resolved and not copied to the
@@ -90,7 +88,7 @@ InputSection::InputSection(ObjFile &file, const ELF64LE::Shdr &hdr,
                    hdr.sh_addralign, hdr.sh_entsize,
                    hdr.sh_type == SHT_NOBITS
                        ? ArrayRef<uint8_t>(nullptr, hdr.sh_size)
-                       : check(file.getSectionContents(hdr)),
+                       : file.checkOrDefault(file.getSectionContents(hdr)),
                    sectionKind) {
   shndx = &hdr - file.getELFShdrs().data();
   // We reject object files having insanely large alignments even though
@@ -110,12 +108,26 @@ size_t InputSection::getSize() const {
   return size;
 }
 
-template <class ELFT>
+// Read the Elf_Chdr at the start of `in`. Return its size, or 0 if truncated.
+static size_t readChdr(const InputSection &sec, ArrayRef<uint8_t> in,
+                       ELF64LE::Chdr &hdr) {
+  return invokeOnKind(*cast<ELFFileBase>(sec.file), [&](auto e) -> size_t {
+    using Chdr = typename decltype(e)::Chdr;
+    if (in.size() < sizeof(Chdr))
+      return 0;
+    auto *h = reinterpret_cast<const Chdr *>(in.data());
+    hdr.ch_type = h->ch_type;
+    hdr.ch_size = h->ch_size;
+    hdr.ch_addralign = h->ch_addralign;
+    return sizeof(Chdr);
+  });
+}
+
 static void decompressAux(Ctx &ctx, const InputSection &sec,
                           ArrayRef<uint8_t> in, uint8_t *out, size_t size) {
-  auto *hdr = reinterpret_cast<const typename ELFT::Chdr *>(in.data());
-  in = in.slice(sizeof(typename ELFT::Chdr));
-  if (Error e = hdr->ch_type == ELFCOMPRESS_ZLIB
+  ELF64LE::Chdr hdr;
+  in = in.slice(readChdr(sec, in, hdr));
+  if (Error e = hdr.ch_type == ELFCOMPRESS_ZLIB
                     ? compression::zlib::decompress(in, out, size)
                     : compression::zstd::decompress(in, out, size))
     Err(ctx) << &sec << ": decompress failed: " << std::move(e);
@@ -131,20 +143,20 @@ static ArrayRef<uint8_t> compressedContent(const InputSection &sec) {
 void InputSection::decompress() const {
   Ctx &ctx = getCtx();
   uint8_t *buf = makeThreadLocalN<uint8_t>(size);
-  invokeELFT(decompressAux, ctx, *this, compressedContent(*this), buf, size);
+  decompressAux(ctx, *this, compressedContent(*this), buf, size);
   content_ = buf;
   compressed = false;
 }
 
 template <class ELFT>
 static void decodeRelas(const InputSection &sec,
-                        SmallVectorImpl<ELF64LE::Rela> &out) {
+                        SmallVectorImpl<Elf_Rela> &out) {
   Ctx &ctx = sec.file->ctx;
   const bool isMips64EL = ctx.arg.isMips64EL;
   const RelsOrRelas<ELFT> rels = sec.relsOrRelas<ELFT>();
   out.resize_for_overwrite(rels.rels.size() + rels.relas.size() +
                            rels.crels.size());
-  ELF64LE::Rela *p = out.data();
+  Elf_Rela *p = out.data();
   auto add = [&](uint64_t offset, uint32_t symIdx, RelType type,
                  int64_t addend) {
     p->r_offset = offset;
@@ -164,34 +176,19 @@ static void decodeRelas(const InputSection &sec,
   }
 }
 
-ArrayRef<ELF64LE::Rela>
-InputSection::relas(SmallVectorImpl<ELF64LE::Rela> &storage) const {
+ArrayRef<Elf_Rela>
+InputSection::relas(SmallVectorImpl<Elf_Rela> &storage) const {
   if (relSecIdx == 0)
     return {};
   auto *f = cast<ELFFileBase>(file);
   if (LLVM_LIKELY(f->ekind == ELF64LEKind)) {
     const ELF64LE::Shdr &shdr = f->getELFShdrs()[relSecIdx];
     if (LLVM_LIKELY(shdr.sh_type == SHT_RELA))
-      return {reinterpret_cast<const ELF64LE::Rela *>(f->mb.getBufferStart() +
-                                                      shdr.sh_offset),
-              size_t(shdr.sh_size / sizeof(ELF64LE::Rela))};
+      return {reinterpret_cast<const Elf_Rela *>(f->mb.getBufferStart() +
+                                                 shdr.sh_offset),
+              size_t(shdr.sh_size / sizeof(Elf_Rela))};
   }
-  switch (f->ekind) {
-  case ELF32LEKind:
-    decodeRelas<ELF32LE>(*this, storage);
-    break;
-  case ELF32BEKind:
-    decodeRelas<ELF32BE>(*this, storage);
-    break;
-  case ELF64LEKind:
-    decodeRelas<ELF64LE>(*this, storage);
-    break;
-  case ELF64BEKind:
-    decodeRelas<ELF64BE>(*this, storage);
-    break;
-  default:
-    llvm_unreachable("unknown ELFKind");
-  }
+  invokeOnKind(*f, [&](auto e) { decodeRelas<decltype(e)>(*this, storage); });
   return storage;
 }
 
@@ -277,24 +274,23 @@ OutputSection *InputSection::getOutputSection() const {
 // When a section is compressed, `rawData` consists with a header followed
 // by zlib-compressed data. This function parses a header to initialize
 // `uncompressedSize` member and remove the header from `rawData`.
-template <typename ELFT> void InputSection::parseCompressedHeader(Ctx &ctx) {
+void InputSection::parseCompressedHeader(Ctx &ctx) {
   flags &= ~(uint64_t)SHF_COMPRESSED;
 
-  // New-style header
-  if (content().size() < sizeof(typename ELFT::Chdr)) {
+  ELF64LE::Chdr hdr;
+  if (!readChdr(*this, content(), hdr)) {
     ErrAlways(ctx) << this << ": corrupted compressed section";
     return;
   }
 
-  auto *hdr = reinterpret_cast<const typename ELFT::Chdr *>(content().data());
-  if (hdr->ch_type == ELFCOMPRESS_ZLIB) {
+  if (hdr.ch_type == ELFCOMPRESS_ZLIB) {
     if (!compression::zlib::isAvailable()) {
       ErrAlways(ctx) << this
                      << " is compressed with ELFCOMPRESS_ZLIB, but lld is "
                         "not built with zlib support";
       return;
     }
-  } else if (hdr->ch_type == ELFCOMPRESS_ZSTD) {
+  } else if (hdr.ch_type == ELFCOMPRESS_ZSTD) {
     if (!compression::zstd::isAvailable()) {
       ErrAlways(ctx) << this
                      << " is compressed with ELFCOMPRESS_ZSTD, but lld is "
@@ -303,20 +299,20 @@ template <typename ELFT> void InputSection::parseCompressedHeader(Ctx &ctx) {
     }
   } else {
     ErrAlways(ctx) << this << ": unsupported compression type ("
-                   << uint32_t(hdr->ch_type) << ")";
+                   << uint32_t(hdr.ch_type) << ")";
     return;
   }
 
-  setAddralign(std::max<uint32_t>(hdr->ch_addralign, 1));
+  setAddralign(std::max<uint32_t>(hdr.ch_addralign, 1));
   // SHF_ALLOC sections are read via content(). Decompress now.
   if (flags & SHF_ALLOC) {
-    uint8_t *buf = makeThreadLocalN<uint8_t>(hdr->ch_size);
-    decompressAux<ELFT>(ctx, *this, content(), buf, hdr->ch_size);
+    uint8_t *buf = makeThreadLocalN<uint8_t>(hdr.ch_size);
+    decompressAux(ctx, *this, content(), buf, hdr.ch_size);
     content_ = buf;
   } else {
     compressed = true;
   }
-  size = hdr->ch_size;
+  size = hdr.ch_size;
 }
 
 uint32_t InputSection::link() const {
@@ -1116,10 +1112,10 @@ void InputSection::relocateNonAlloc(Ctx &ctx, uint8_t *buf) {
 
   const InputFile *f = this->file;
   const bool implicit = implicitAddends;
-  SmallVector<Rela, 0> storage;
-  ArrayRef<Rela> rels = relas(storage);
+  SmallVector<Elf_Rela, 0> storage;
+  ArrayRef<Elf_Rela> rels = relas(storage);
   for (auto it = rels.begin(), end = rels.end(); it != end; ++it) {
-    const Rela &rel = *it;
+    const Elf_Rela &rel = *it;
     const RelType type = rel.getType(ctx.arg.isMips64EL);
     const uint64_t offset = rel.r_offset;
     uint8_t *bufLoc = buf + offset;
@@ -1386,7 +1382,7 @@ template <class ELFT> void InputSection::writeTo(Ctx &ctx, uint8_t *buf) {
   // If this is a compressed section, uncompress section contents directly
   // to the buffer.
   if (compressed) {
-    decompressAux<ELFT>(ctx, *this, compressedContent(*this), buf, size);
+    decompressAux(ctx, *this, compressedContent(*this), buf, size);
     relocate<ELFT>(ctx, buf, buf + size);
     return;
   }
@@ -1474,10 +1470,10 @@ template <llvm::endianness E> void EhInputSection::split() {
 
 void EhInputSection::preprocessRelocs() {
   Ctx &ctx = file->ctx;
-  SmallVector<Rela, 0> storage;
-  ArrayRef<Rela> elfRels = relas(storage);
+  SmallVector<Elf_Rela, 0> storage;
+  ArrayRef<Elf_Rela> elfRels = relas(storage);
   rels.reserve(elfRels.size());
-  for (const Rela &rel : elfRels) {
+  for (const Elf_Rela &rel : elfRels) {
     uint64_t offset = rel.r_offset;
     Symbol &sym = file->getSymbol(rel.getSymbol(ctx.arg.isMips64EL));
     RelType type = rel.getType(ctx.arg.isMips64EL);

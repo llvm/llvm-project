@@ -66,3 +66,25 @@ namespace {
     // expected-warning@-1 {{Unknown}}
   }
 }
+
+namespace gh_251993 {
+using nullptr_t = decltype(nullptr);
+// Guaranteed by [basic.fundamental]; [bit.cast] needs the sizes to match.
+static_assert(sizeof(nullptr_t) == sizeof(void *));
+void take_nullptr(nullptr_t);
+void bitcast_pointer_to_nullptr_t() {
+  extern int i;
+  take_nullptr(__builtin_bit_cast(nullptr_t, static_cast<void *>(&i))); // no-crash
+
+  // Any nullptr_t value is null, no matter which bits it was made from.
+  clang_analyzer_dump(__builtin_bit_cast(nullptr_t, static_cast<void *>(&i)));
+  // expected-warning@-1 {{0 (Loc)}}
+}
+
+void bitcast_uninit_pointer_to_nullptr_t() {
+  void *p;
+  // Uninitialized values stay uninitialized, so their use is still reported.
+  take_nullptr(__builtin_bit_cast(nullptr_t, p));
+  // expected-warning@-1 {{1st function call argument is an uninitialized value}}
+}
+} // namespace gh_251993
