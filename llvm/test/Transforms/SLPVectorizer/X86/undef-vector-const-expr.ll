@@ -12,7 +12,7 @@ define <16 x i8> @const_expr_base_reuse(i8 %x, ptr %p) {
 ; CHECK-NEXT:    [[TMP0:%.*]] = insertelement <4 x i8> poison, i8 [[X]], i64 0
 ; CHECK-NEXT:    [[TMP1:%.*]] = shufflevector <4 x i8> [[TMP0]], <4 x i8> poison, <4 x i32> zeroinitializer
 ; CHECK-NEXT:    [[TMP2:%.*]] = shufflevector <4 x i8> [[TMP1]], <4 x i8> poison, <16 x i32> <i32 0, i32 poison, i32 poison, i32 1, i32 poison, i32 2, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 3, i32 poison, i32 poison, i32 poison, i32 poison>
-; CHECK-NEXT:    [[V31:%.*]] = shufflevector <16 x i8> [[B0]], <16 x i8> [[TMP2]], <16 x i32> <i32 0, i32 16, i32 poison, i32 poison, i32 19, i32 poison, i32 21, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 27, i32 poison, i32 poison, i32 poison>
+; CHECK-NEXT:    [[V31:%.*]] = shufflevector <16 x i8> [[B0]], <16 x i8> [[TMP2]], <16 x i32> <i32 0, i32 16, i32 2, i32 3, i32 19, i32 5, i32 21, i32 7, i32 8, i32 9, i32 10, i32 11, i32 27, i32 13, i32 14, i32 15>
 ; CHECK-NEXT:    ret <16 x i8> [[V31]]
 ;
 entry:
@@ -32,7 +32,7 @@ define <16 x i8> @const_expr_direct_base(i8 %x) {
 ; CHECK-NEXT:    [[TMP0:%.*]] = insertelement <4 x i8> poison, i8 [[X]], i64 0
 ; CHECK-NEXT:    [[TMP1:%.*]] = shufflevector <4 x i8> [[TMP0]], <4 x i8> poison, <4 x i32> zeroinitializer
 ; CHECK-NEXT:    [[TMP2:%.*]] = shufflevector <4 x i8> [[TMP1]], <4 x i8> poison, <16 x i32> <i32 0, i32 poison, i32 poison, i32 1, i32 poison, i32 2, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 3, i32 poison, i32 poison, i32 poison, i32 poison>
-; CHECK-NEXT:    [[V31:%.*]] = shufflevector <16 x i8> [[TMP2]], <16 x i8> poison, <16 x i32> <i32 poison, i32 0, i32 poison, i32 poison, i32 3, i32 poison, i32 5, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 11, i32 poison, i32 poison, i32 poison>
+; CHECK-NEXT:    [[V31:%.*]] = shufflevector <16 x i8> bitcast (i128 ptrtoint (ptr @g to i128) to <16 x i8>), <16 x i8> [[TMP2]], <16 x i32> <i32 0, i32 16, i32 2, i32 3, i32 19, i32 5, i32 21, i32 7, i32 8, i32 9, i32 10, i32 11, i32 27, i32 13, i32 14, i32 15>
 ; CHECK-NEXT:    ret <16 x i8> [[V31]]
 ;
 entry:
@@ -47,7 +47,7 @@ define <4 x i8> @extract_const_expr(<16 x i8> %v, <4 x i8> %w) {
 ; CHECK-LABEL: define <4 x i8> @extract_const_expr(
 ; CHECK-SAME: <16 x i8> [[V:%.*]], <4 x i8> [[W:%.*]]) {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
-; CHECK-NEXT:    [[TMP0:%.*]] = shufflevector <16 x i8> [[V]], <16 x i8> poison, <4 x i32> <i32 0, i32 poison, i32 poison, i32 3>
+; CHECK-NEXT:    [[TMP0:%.*]] = shufflevector <16 x i8> [[V]], <16 x i8> bitcast (i128 ptrtoint (ptr @g to i128) to <16 x i8>), <4 x i32> <i32 0, i32 17, i32 18, i32 3>
 ; CHECK-NEXT:    [[TMP1:%.*]] = add <4 x i8> [[TMP0]], [[W]]
 ; CHECK-NEXT:    ret <4 x i8> [[TMP1]]
 ;
@@ -75,7 +75,8 @@ define <4 x i32> @extract_partial_poison_const(<4 x i32> %v, <4 x i32> %w) {
 ; CHECK-LABEL: define <4 x i32> @extract_partial_poison_const(
 ; CHECK-SAME: <4 x i32> [[V:%.*]], <4 x i32> [[W:%.*]]) {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
-; CHECK-NEXT:    [[TMP1:%.*]] = add <4 x i32> [[V]], [[W]]
+; CHECK-NEXT:    [[TMP0:%.*]] = shufflevector <4 x i32> [[V]], <4 x i32> <i32 poison, i32 10, i32 20, i32 30>, <4 x i32> <i32 0, i32 5, i32 6, i32 3>
+; CHECK-NEXT:    [[TMP1:%.*]] = add <4 x i32> [[TMP0]], [[W]]
 ; CHECK-NEXT:    ret <4 x i32> [[TMP1]]
 ;
 entry:
@@ -102,7 +103,7 @@ define <4 x i8> @extract_wide_const(<66 x i8> %v, <4 x i8> %w) {
 ; CHECK-LABEL: define <4 x i8> @extract_wide_const(
 ; CHECK-SAME: <66 x i8> [[V:%.*]], <4 x i8> [[W:%.*]]) {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
-; CHECK-NEXT:    [[TMP0:%.*]] = shufflevector <66 x i8> [[V]], <66 x i8> poison, <4 x i32> <i32 0, i32 poison, i32 2, i32 3>
+; CHECK-NEXT:    [[TMP0:%.*]] = shufflevector <66 x i8> [[V]], <66 x i8> <i8 poison, i8 poison, i8 poison, i8 poison, i8 poison, i8 poison, i8 poison, i8 poison, i8 poison, i8 poison, i8 poison, i8 poison, i8 poison, i8 poison, i8 poison, i8 poison, i8 poison, i8 poison, i8 poison, i8 poison, i8 poison, i8 poison, i8 poison, i8 poison, i8 poison, i8 poison, i8 poison, i8 poison, i8 poison, i8 poison, i8 poison, i8 poison, i8 poison, i8 poison, i8 poison, i8 poison, i8 poison, i8 poison, i8 poison, i8 poison, i8 poison, i8 poison, i8 poison, i8 poison, i8 poison, i8 poison, i8 poison, i8 poison, i8 poison, i8 poison, i8 poison, i8 poison, i8 poison, i8 poison, i8 poison, i8 poison, i8 poison, i8 poison, i8 poison, i8 poison, i8 poison, i8 poison, i8 poison, i8 poison, i8 poison, i8 65>, <4 x i32> <i32 0, i32 131, i32 2, i32 3>
 ; CHECK-NEXT:    [[TMP1:%.*]] = add <4 x i8> [[TMP0]], [[W]]
 ; CHECK-NEXT:    ret <4 x i8> [[TMP1]]
 ;
