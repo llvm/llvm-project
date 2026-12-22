@@ -485,3 +485,43 @@ if.then:
 if.else:
   ret i1 false
 }
+
+define i1 @simplify_fcmp_implied_by_dom_cond_denormal_preservesign(float %x) denormal_fpenv(preservesign) {
+; CHECK-LABEL: @simplify_fcmp_implied_by_dom_cond_denormal_preservesign(
+; CHECK-NEXT:    [[DOM_COND:%.*]] = fcmp oeq float [[X:%.*]], f0x00400000
+; CHECK-NEXT:    br i1 [[DOM_COND]], label [[IF_THEN:%.*]], label [[IF_ELSE:%.*]]
+; CHECK:       if.then:
+; CHECK-NEXT:    ret i1 true
+; CHECK:       if.else:
+; CHECK-NEXT:    ret i1 false
+;
+  %dom.cond = fcmp oeq float %x, 0x3800000000000000
+  br i1 %dom.cond, label %if.then, label %if.else
+
+if.then:
+  %cmp = fcmp ogt float %x, 0.0
+  ret i1 %cmp
+
+if.else:
+  ret i1 false
+}
+
+define i1 @simplify_fcmp_implied_by_dom_cond_denormal_dynamic(float %x) denormal_fpenv(dynamic) {
+; CHECK-LABEL: @simplify_fcmp_implied_by_dom_cond_denormal_dynamic(
+; CHECK-NEXT:    [[DOM_COND:%.*]] = fcmp oeq float [[X:%.*]], f0x00400000
+; CHECK-NEXT:    br i1 [[DOM_COND]], label [[IF_THEN:%.*]], label [[IF_ELSE:%.*]]
+; CHECK:       if.then:
+; CHECK-NEXT:    ret i1 true
+; CHECK:       if.else:
+; CHECK-NEXT:    ret i1 false
+;
+  %dom.cond = fcmp oeq float %x, 0x3800000000000000
+  br i1 %dom.cond, label %if.then, label %if.else
+
+if.then:
+  %cmp = fcmp ogt float %x, 0.0
+  ret i1 %cmp
+
+if.else:
+  ret i1 false
+}
