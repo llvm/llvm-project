@@ -101,5 +101,6 @@ program t
                 acc_get_num_devices(types(i)) == counts(i))
   end do
 
+  call libacctarget_deinit()
   print '(A)', 'PASS'
 end program
