@@ -43,7 +43,7 @@ TEST_F(ContextTest, GetBuiltinTypeBespokeFallback) {
       "unusual_int_type", 4, lldb::eEncodingSint, lldb::eFormatDecimal);
   ASSERT_NE(bespoke, nullptr);
   EXPECT_NE(bespoke, context.GetBuiltinType(BuiltinKind::Int));
-  EXPECT_EQ(bespoke->GetName().GetName(), "unusual_int_type");
+  EXPECT_EQ(bespoke->GetName(), "unusual_int_type");
   EXPECT_FALSE(bespoke->GetBuiltinKind().has_value());
 }
 

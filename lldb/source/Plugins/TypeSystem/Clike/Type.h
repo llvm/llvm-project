@@ -219,7 +219,7 @@ public:
   }
 
   /// The type's qualified name.
-  virtual Identifier GetName() const { return Identifier(); }
+  virtual std::string GetName() const { return std::string(); }
 
   /// The scope this type is declared in.
   virtual const DeclarationContext &GetDeclContext() const;

@@ -46,13 +46,9 @@ struct B : A {
 
 void test_B() {
   B b(S(1, 2), 3);
-  // FIXME: There should be no execution path on which this is false.
   clang_analyzer_eval(b.s.x == 1); // expected-warning{{TRUE}}
-                                   // expected-warning@-1{{FALSE}}
 
-  // FIXME: There should be no execution path on which this is false.
   clang_analyzer_eval(b.s.y == 2); // expected-warning{{TRUE}}
-                                   // expected-warning@-1{{FALSE}}
 
   clang_analyzer_eval(b.z == 3); // expected-warning{{TRUE}}
 }
