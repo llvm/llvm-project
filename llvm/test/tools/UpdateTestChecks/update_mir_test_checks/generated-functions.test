@@ -28,6 +28,20 @@
 # RUN: %update_mir_test_checks %t/shared.mir
 # RUN: diff -u %t/before.mir %t/shared.mir
 
+## Only the first RUN produces the outlined function, so it cannot use COMMON.
+# RUN: sed 's/^# CMD:/# RUN:/; s/--check-prefix=/--check-prefixes=COMMON,/' %t/input.mir > %t/mixed.mir
+# RUN: sed '1h; 1d; 2G' %t/mixed.mir > %t/reversed.mir
+# RUN: %update_mir_test_checks --include-generated-funcs %t/mixed.mir
+# RUN: FileCheck %s --check-prefix=GENERATED < %t/mixed.mir
+# RUN: llc -mtriple=arm-- -run-pass=prolog-epilog -run-pass=machine-outliner %t/mixed.mir -o - | FileCheck %t/mixed.mir --check-prefixes=COMMON,OUTLINE
+# RUN: llc -mtriple=arm-- -run-pass=prolog-epilog %t/mixed.mir -o - | FileCheck %t/mixed.mir --check-prefixes=COMMON,PLAIN
+
+## A function first seen in the second RUN cannot use COMMON either.
+# RUN: %update_mir_test_checks --include-generated-funcs %t/reversed.mir
+# RUN: FileCheck %s --check-prefix=REVERSED < %t/reversed.mir
+# RUN: llc -mtriple=arm-- -run-pass=prolog-epilog %t/reversed.mir -o - | FileCheck %t/reversed.mir --check-prefixes=COMMON,PLAIN
+# RUN: llc -mtriple=arm-- -run-pass=prolog-epilog -run-pass=machine-outliner %t/reversed.mir -o - | FileCheck %t/reversed.mir --check-prefixes=COMMON,OUTLINE
+
 # DEFAULT: OUTLINE-LABEL: name: first
 # DEFAULT: OUTLINE-LABEL: name: second
 # GENERATED: OUTLINE-LABEL: name: first
@@ -35,6 +49,8 @@
 # GENERATED: OUTLINE-LABEL: name: OUTLINED_FUNCTION_0
 # GENERATED: PLAIN-LABEL: name: first
 # GENERATED: PLAIN-LABEL: name: second
+# REVERSED: PLAIN-LABEL: name: first
+# REVERSED: OUTLINE-LABEL: name: OUTLINED_FUNCTION_0
 # SHARED: COMMON-LABEL: name: first
 # SHARED: COMMON-LABEL: name: second
 # SHARED: COMMON-LABEL: name: OUTLINED_FUNCTION_0

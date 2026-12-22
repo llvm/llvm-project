@@ -92,10 +92,14 @@ def update_test_file(ti):
     run_lines = common.find_run_lines(test, input_lines)
     run_list = build_run_list(test, run_lines, args.verbose)
 
+    include_generated_funcs = common.find_arg_in_test(
+        ti,
+        lambda args: args.include_generated_funcs,
+        "--include-generated-funcs",
+        True,
+    )
+
     func_dict = {}
-    for run in run_list:
-        for prefix in run[0]:
-            func_dict.update({prefix: dict()})
     for prefixes, run, triple_in_cmd in run_list:
         log("Extracted LLC cmd: {}".format(run.tool.to_shell()), args.verbose)
         log("Extracted FileCheck prefixes: {}".format(prefixes), args.verbose)
@@ -118,17 +122,11 @@ def update_test_file(ti):
             func_dict,
             args.verbose,
             filters=args.filters,
+            common_only=include_generated_funcs,
         )
 
-    prefix_set = set([prefix for run in run_list for prefix in run[0]])
+    prefix_set = set(func_dict)
     log("Rewriting FileCheck prefixes: {}".format(prefix_set), args.verbose)
-
-    include_generated_funcs = common.find_arg_in_test(
-        ti,
-        lambda args: args.include_generated_funcs,
-        "--include-generated-funcs",
-        True,
-    )
 
     if include_generated_funcs:
         output_lines = []

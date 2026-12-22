@@ -127,10 +127,26 @@ def define_vregs_of_removed_defs(lines):
 
 
 def build_function_info_dictionary(
-    test, raw_tool_output, triple, prefixes, func_dict, verbose, filters=None
+    test,
+    raw_tool_output,
+    triple,
+    prefixes,
+    func_dict,
+    verbose,
+    filters=None,
+    *,
+    common_only=False,
 ):
+    # For a shared prefix, keep only functions emitted by every RUN using it.
+    shared = func_dict.keys() & prefixes if common_only else set()
+    missing = {f for p in shared for f in func_dict[p]}
+    for prefix in prefixes:
+        func_dict.setdefault(prefix, {})
+
     for m in MIR_FUNC_RE.finditer(raw_tool_output):
         func = m.group("func")
+        if missing:
+            missing.discard(func)
         fixedStack = m.group("fixedStack")
         body = m.group("body")
         if verbose:
@@ -172,8 +188,12 @@ def build_function_info_dictionary(
                     or func_dict[prefix][func].extrascrub != info.extrascrub
                 ):
                     func_dict[prefix][func] = None
-            else:
+            elif prefix not in shared:
                 func_dict[prefix][func] = info
+
+    for func in missing:
+        for prefix in shared:
+            func_dict[prefix].pop(func, None)
 
 
 def mangle_vreg(opcode, current_names):
