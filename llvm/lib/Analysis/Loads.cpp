@@ -1135,12 +1135,28 @@ std::optional<ConstGlobalLoad> ConstGlobalLoad::fromLoadInst(LoadInst *LI) {
   if (Offset < Size && LoadSize <= Size - Offset)
     ArrayElementCount = (Size - Offset - LoadSize) / Stride.getZExtValue() + 1;
 
-  return ConstGlobalLoad(DL, Expr, ArrayElementCount, GV, EltTy);
+  // For defined loads, we know that the base is aligned by the global's
+  // alignment, and the load address `Base + Offset` should also be aligned by
+  // the load's alignment. We have three cases:
+  // - Base and load are same aligned, e.g. 4. In this case only offsets that
+  //   are also 4 byte aligned are defined. (0, 4, 8, ..)
+  // - Base is more aligned than the load, e.g. 4-byte aligned base at 0x100 and
+  //   1-byte aligned load. In this case all loads are defined, and the required
+  //   offset alignment is 1.
+  // - Base is less aligned than the load, e.g. 2-byte aligned base at 0x112 and
+  //   4-byte aligned load. The valid offsets are 2, 6, 10, i.e. 2-byte aligned.
+  // So the min. of base and load alignment gives the alignment of the offsets
+  // that may be defined.
+  Align OffsetAlign = std::min(LI->getAlign(), GV->getPointerAlignment(DL));
+
+  return ConstGlobalLoad(DL, Expr, ArrayElementCount, GV, EltTy, OffsetAlign);
 }
 
 Constant *ConstGlobalLoad::getElementAt(uint64_t Idx) const {
   assert(Idx < ElementCount);
   APInt Offset = Expr.Offset + (Expr.Scale * Idx);
+  if (!isAligned(OffsetAlign, Offset.getZExtValue()))
+    return PoisonValue::get(EltTy);
   GlobalVariable *GV = cast<GlobalVariable>(Expr.BasePtr);
   return ConstantFoldLoadFromConst(GV->getInitializer(), EltTy, Offset,
                                    GV->getDataLayout());

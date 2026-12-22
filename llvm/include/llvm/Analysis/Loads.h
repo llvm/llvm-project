@@ -259,9 +259,14 @@ class ConstGlobalLoad {
   uint64_t ElementCount;
   Type *EltTy;
 
+  /// The load is UB at offsets to the global that are not a multiple of this.
+  Align OffsetAlign;
+
   ConstGlobalLoad(const DataLayout &DL, LinearExpression Expr,
-                  uint64_t ArrayElementCount, GlobalVariable *GV, Type *EltTy)
-      : Expr(std::move(Expr)), ElementCount(ArrayElementCount), EltTy(EltTy) {}
+                  uint64_t ArrayElementCount, GlobalVariable *GV, Type *EltTy,
+                  Align OffsetAlign)
+      : Expr(std::move(Expr)), ElementCount(ArrayElementCount), EltTy(EltTy),
+        OffsetAlign(OffsetAlign) {}
 
 public:
   /// Analyze a load instruction to a linear expression that loads from a
@@ -274,9 +279,14 @@ public:
   /// This uses `ConstantFoldLoadFromConst` and returns null under the same
   /// circumstances that `ConstantFoldLoadFromConst` returns null. (e.g. when
   /// the value being loaded cannot be reinterpreted as the load type)
+  ///
+  /// Returns poison when the load is misaligned for the given index, as the
+  /// load is UB in that case. This is common when the stride is smaller than
+  /// the load size, e.g. when the global is indexed with byte offsets.
   LLVM_ABI Constant *getElementAt(uint64_t Idx) const;
 
-  /// Number of elements that can be read from the global.
+  /// Number of elements that can be read from the global, including the
+  /// misaligned ones that `getElementAt` returns poison for.
   ///
   /// 0 means the `load` is UB.
   uint64_t getElementCount() const { return ElementCount; }

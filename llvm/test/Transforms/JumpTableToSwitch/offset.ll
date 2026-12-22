@@ -39,7 +39,7 @@ define i32 @offset_zero(i64 %idx) {
 ; CHECK-LABEL: define i32 @offset_zero(
 ; CHECK-SAME: i64 [[IDX:%.*]]) {
 ; CHECK-NEXT:    [[P:%.*]] = getelementptr inbounds [[STRUCT0:%.*]], ptr @table0, i64 [[IDX]], i32 0
-; CHECK-NEXT:    [[F:%.*]] = load ptr, ptr [[P]], align 8
+; CHECK-NEXT:    [[F:%.*]] = load ptr, ptr [[P]], align 1
 ; CHECK-NEXT:    switch i64 [[IDX]], label %[[DEFAULT_SWITCH_CASE_UNREACHABLE:.*]] [
 ; CHECK-NEXT:      i64 0, label %[[CALL_0:.*]]
 ; CHECK-NEXT:      i64 1, label %[[CALL_1:.*]]
@@ -57,7 +57,7 @@ define i32 @offset_zero(i64 %idx) {
 ; CHECK-NEXT:    ret i32 [[TMP3]]
 ;
   %p = getelementptr inbounds %struct0, ptr @table0, i64 %idx, i32 0
-  %f = load ptr, ptr %p
+  %f = load ptr, ptr %p, align 1
   %res = call i32 %f()
   ret i32 %res
 }
@@ -67,7 +67,7 @@ define i32 @offset_less_than_stride(i64 %idx) {
 ; CHECK-LABEL: define i32 @offset_less_than_stride(
 ; CHECK-SAME: i64 [[IDX:%.*]]) {
 ; CHECK-NEXT:    [[P:%.*]] = getelementptr inbounds [[STRUCT1:%.*]], ptr @table1, i64 [[IDX]], i32 1
-; CHECK-NEXT:    [[F:%.*]] = load ptr, ptr [[P]], align 8
+; CHECK-NEXT:    [[F:%.*]] = load ptr, ptr [[P]], align 1
 ; CHECK-NEXT:    switch i64 [[IDX]], label %[[DEFAULT_SWITCH_CASE_UNREACHABLE:.*]] [
 ; CHECK-NEXT:      i64 0, label %[[CALL_0:.*]]
 ; CHECK-NEXT:      i64 1, label %[[CALL_1:.*]]
@@ -85,7 +85,7 @@ define i32 @offset_less_than_stride(i64 %idx) {
 ; CHECK-NEXT:    ret i32 [[RES]]
 ;
   %p = getelementptr inbounds %struct1, ptr @table1, i64 %idx, i32 1
-  %f = load ptr, ptr %p
+  %f = load ptr, ptr %p, align 1
   %res = call i32 %f()
   ret i32 %res
 }
