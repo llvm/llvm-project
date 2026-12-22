@@ -268,6 +268,41 @@ module attributes {transform.with_named_sequence} {
 
 // -----
 
+// The static dim `n` equals the scalable vector size [16] only for vscale = 1,
+// so the transfers that access it are masked.
+
+func.func @matmul_static_scalable(%A: tensor<8x4xf32>, %B: tensor<4x16xf32>,
+    %C: tensor<8x16xf32>) -> tensor<8x16xf32> {
+  %0 = linalg.matmul
+    ins(%A, %B : tensor<8x4xf32>, tensor<4x16xf32>)
+    outs(%C: tensor<8x16xf32>) -> tensor<8x16xf32>
+  return %0 : tensor<8x16xf32>
+}
+
+// CHECK-LABEL: func.func @matmul_static_scalable(
+// CHECK-SAME:    %[[A:.*]]: tensor<8x4xf32>, %[[B:.*]]: tensor<4x16xf32>,
+// CHECK-SAME:    %[[C:.*]]: tensor<8x16xf32>)
+//      CHECK: %[[LOAD_A:.*]] = vector.transfer_read %[[A]]{{.*}}: tensor<8x4xf32>, vector<8x4xf32>
+//      CHECK: %[[C4:.*]] = arith.constant 4 : index
+//      CHECK: %[[C16:.*]] = arith.constant 16 : index
+//      CHECK: %[[MASK_B:.*]] = vector.create_mask %[[C4]], %[[C16]] : vector<4x[16]xi1>
+//      CHECK: %[[LOAD_B:.*]] = vector.mask %[[MASK_B]] { vector.transfer_read %[[B]]{{.*}}: tensor<4x16xf32>, vector<4x[16]xf32> }
+//      CHECK: %[[LOAD_C:.*]] = vector.mask{{.*}}{ vector.transfer_read %[[C]]{{.*}}: tensor<8x16xf32>, vector<8x[16]xf32> }
+//      CHECK: %[[CONTRACT:.*]] = {{.*}}vector.contract
+// CHECK-SAME:   %[[LOAD_A]], %[[LOAD_B]], %[[LOAD_C]]
+//      CHECK: vector.mask{{.*}}{ vector.transfer_write %[[CONTRACT]], %[[C]]{{.*}}: vector<8x[16]xf32>, tensor<8x16xf32> }
+
+module attributes {transform.with_named_sequence} {
+  transform.named_sequence @__transform_main(%arg1: !transform.any_op {transform.readonly}) {
+    %0 = transform.structured.match ops{["linalg.matmul"]} in %arg1 : (!transform.any_op) -> !transform.any_op
+    transform.structured.vectorize %0 vector_sizes [8, [16], 4]
+      create_named_contraction : !transform.any_op
+    transform.yield
+  }
+}
+
+// -----
+
 func.func @matmul_transpose(%A: tensor<4x8xf32>, %B: tensor<16x4xf32>,
     %C: tensor<8x16xf32>) -> tensor<8x16xf32> {
   %0 = linalg.matmul
