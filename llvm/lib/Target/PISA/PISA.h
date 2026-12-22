@@ -85,7 +85,14 @@ public:
 };
 
 FunctionPass *createPISALegalizeSubregAccessLegacyPass();
-FunctionPass *createPISAOptimizeSubregAccess();
+
+class PISAOptimizeSubregAccessPass
+    : public OptionalPassInfoMixin<PISAOptimizeSubregAccessPass> {
+public:
+  PreservedAnalyses run(MachineFunction &MF, MachineFunctionAnalysisManager &);
+};
+
+FunctionPass *createPISAOptimizeSubregAccessLegacyPass();
 FunctionPass *createPISAOptimizeRedundantCopies();
 FunctionPass *createPISAInsertLifetimeStart();
 FunctionPass *createPISAMarkConvergentNoMerge();
@@ -161,7 +168,7 @@ void initializePISALegalizeCallsLegacyPass(PassRegistry &);
 void initializePISALegalizeSubregAccessLegacyPass(PassRegistry &);
 void initializePISAMarkConvergentNoMergePass(PassRegistry &);
 void initializePISAOptimizeRedundantCopiesPass(PassRegistry &);
-void initializePISAOptimizeSubregAccessPass(PassRegistry &);
+void initializePISAOptimizeSubregAccessLegacyPass(PassRegistry &);
 void initializePISALegalizePredicatesLegacyPass(PassRegistry &);
 void initializePISAPostLegalizerCombinerLegacyPass(PassRegistry &);
 void initializePISAPreLegalizerCombinerLegacyPass(PassRegistry &);
