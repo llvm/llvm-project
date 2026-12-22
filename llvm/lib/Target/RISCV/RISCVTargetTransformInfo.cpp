@@ -1296,7 +1296,7 @@ RISCVTTIImpl::getMemIntrinsicInstrCost(const MemIntrinsicCostAttributes &MICA,
   // regressions when the runtime VL is smaller than VLMAX.
   if (CostKind == TTI::TCK_RecipThroughput && isa<ScalableVectorType>(DataTy) &&
       LT.first.isValid() && LT.first > 1)
-    return 3000000;
+    return InstructionCost::getMax();
 
   switch (MICA.getID()) {
   case Intrinsic::vp_load_ff: {
@@ -1507,7 +1507,7 @@ RISCVTTIImpl::getGatherScatterOpCost(const MemIntrinsicCostAttributes &MICA,
   if ((MICA.getID() == Intrinsic::vp_gather ||
        MICA.getID() == Intrinsic::vp_scatter) &&
       PtrLT.first > 1)
-    return 3000000;
+    return InstructionCost::getMax();
 
   // Cost is proportional to the number of memory operations implied.  For
   // scalable vectors, we use an estimate on that number since we don't
@@ -2698,7 +2698,7 @@ InstructionCost RISCVTTIImpl::getMemoryOpCost(unsigned Opcode, Type *Src,
   // regressions when the runtime VL is smaller than VLMAX.
   if (CostKind == TTI::TCK_RecipThroughput && isa<ScalableVectorType>(Src) &&
       LT.first.isValid() && LT.first > 1)
-    return 3000000;
+    return InstructionCost::getMax();
 
   InstructionCost Cost = 0;
   if (Opcode == Instruction::Store && OpInfo.isConstant())
