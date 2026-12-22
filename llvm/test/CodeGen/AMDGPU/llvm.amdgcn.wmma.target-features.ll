@@ -6,7 +6,7 @@
 ; CHECK: llvm.amdgcn.wmma.f16.16x16x16.f16.tied requires target feature 'wmma-256b-insts'
 ; CHECK: llvm.amdgcn.wmma.f32.16x16x16.f16 requires target feature 'wmma-256b-insts|wmma-128b-insts'
 ; CHECK: llvm.amdgcn.wmma.f32.16x16x16.fp8.fp8 requires target feature 'wmma-128b-insts'
-; CHECK: llvm.amdgcn.wmma.f32.16x16x4.f32 requires target feature 'wmma-n16-insts'
+; CHECK: llvm.amdgcn.wmma.f32.16x16x4.f32 requires target feature 'wmma-16x16x4-f32-insts'
 ; CHECK: llvm.amdgcn.wmma.f64.16x16x4.f64 requires target feature 'gfx1251-gemm-insts'
 ; CHECK: llvm.amdgcn.wmma.f32.16x16x32.bf16 requires target feature 'wmma-n16-insts'
 

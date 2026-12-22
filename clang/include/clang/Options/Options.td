@@ -1790,7 +1790,6 @@ def fassume_sane_operator_new : Flag<["-"], "fassume-sane-operator-new">, Group<
 def fastcp : Flag<["-"], "fastcp">, Group<f_Group>;
 def fastf : Flag<["-"], "fastf">, Group<f_Group>;
 def fast : Flag<["-"], "fast">, Group<f_Group>;
-def fasynchronous_unwind_tables : Flag<["-"], "fasynchronous-unwind-tables">, Group<f_Group>;
 
 defm double_square_bracket_attributes : BoolFOption<"double-square-bracket-attributes",
   LangOpts<"DoubleSquareBracketAttributes">, DefaultTrue, PosFlag<SetTrue>,
@@ -1933,6 +1932,10 @@ def fcoverage_compilation_dir_EQ : Joined<["-"], "fcoverage-compilation-dir=">,
     Group<f_Group>, Visibility<[ClangOption, CC1Option, CC1AsOption, CLOption]>,
     HelpText<"The compilation directory to embed in the coverage mapping.">,
     MarshallingInfoString<CodeGenOpts<"CoverageCompilationDir">>;
+def fsanitize_compilation_dir_EQ : Joined<["-"], "fsanitize-compilation-dir=">,
+    Group<f_Group>, Visibility<[ClangOption, CC1Option, CLOption]>,
+    HelpText<"The compilation directory to use for sanitizer metadata.">,
+    MarshallingInfoString<CodeGenOpts<"SanitizeCompilationDir">>;
 def ffile_compilation_dir_EQ : Joined<["-"], "ffile-compilation-dir=">, Group<f_Group>,
     Visibility<[ClangOption, CLOption, DXCOption]>,
     HelpText<"The compilation directory to embed in the debug info and coverage mapping.">;
@@ -4075,7 +4078,6 @@ def fmudflap : Flag<["-"], "fmudflap">, Group<f_Group>;
 def fnested_functions : Flag<["-"], "fnested-functions">, Group<f_Group>;
 def fnext_runtime : Flag<["-"], "fnext-runtime">, Group<f_Group>;
 def fno_asm : Flag<["-"], "fno-asm">, Group<f_Group>;
-def fno_asynchronous_unwind_tables : Flag<["-"], "fno-asynchronous-unwind-tables">, Group<f_Group>;
 def fno_assume_sane_operator_new : Flag<["-"], "fno-assume-sane-operator-new">, Group<f_Group>,
   HelpText<"Don't assume that C++'s global operator new can't alias any pointer">,
   Visibility<[ClangOption, CC1Option]>,
@@ -4159,7 +4161,7 @@ defm operator_names : BoolFOption<"operator-names",
           "Do not treat C++ operator name keywords as synonyms for operators">,
   PosFlag<SetTrue>>;
 def fdiagnostics_absolute_paths : Flag<["-"], "fdiagnostics-absolute-paths">, Group<f_Group>,
-  Visibility<[ClangOption, CC1Option, CLOption, DXCOption]>,
+  Visibility<[ClangOption, CC1Option, CLOption, DXCOption, FlangOption, FC1Option]>,
   HelpText<"Print absolute paths in diagnostics">,
   MarshallingInfoFlag<DiagnosticOpts<"AbsolutePath">>;
 defm diagnostics_show_line_numbers : BoolFOption<"diagnostics-show-line-numbers",
@@ -4185,7 +4187,6 @@ defm use_cxa_atexit : BoolFOption<"use-cxa-atexit",
   NegFlag<SetFalse, [], [ClangOption, CC1Option],
           "Don't use __cxa_atexit for calling destructors">,
   PosFlag<SetTrue>>;
-def fno_unwind_tables : Flag<["-"], "fno-unwind-tables">, Group<f_Group>;
 def fno_verbose_asm : Flag<["-"], "fno-verbose-asm">, Group<f_Group>,
   Visibility<[ClangOption, CC1Option, FlangOption, FC1Option]>,
   MarshallingInfoNegativeFlag<CodeGenOpts<"AsmVerbose">>;
@@ -4866,6 +4867,13 @@ def : Flag<["-"], "ftree-slp-vectorize">, Alias<fslp_vectorize>;
 def : Flag<["-"], "fno-tree-slp-vectorize">, Alias<fno_slp_vectorize>;
 }
 
+let Visibility = [ClangOption, FlangOption] in {
+def fasynchronous_unwind_tables : Flag<["-"], "fasynchronous-unwind-tables">, Group<f_Group>;
+def fno_asynchronous_unwind_tables : Flag<["-"], "fno-asynchronous-unwind-tables">, Group<f_Group>;
+def funwind_tables : Flag<["-"], "funwind-tables">, Group<f_Group>;
+def fno_unwind_tables : Flag<["-"], "fno-unwind-tables">, Group<f_Group>;
+} // let Visibility = [ClangOption, FlangOption]
+
 def Wlarge_by_value_copy_def : Flag<["-"], "Wlarge-by-value-copy">,
   HelpText<"Warn if a function definition returns or accepts an object larger "
            "in bytes than a given value">, Flags<[HelpHidden]>;
@@ -4996,7 +5004,6 @@ def unique_source_file_identifier_EQ: Joined<["-"], "funique-source-file-identif
 def funsigned_bitfields : Flag<["-"], "funsigned-bitfields">, Group<f_Group>;
 def funsigned_char : Flag<["-"], "funsigned-char">, Group<f_Group>;
 def fno_unsigned_char : Flag<["-"], "fno-unsigned-char">;
-def funwind_tables : Flag<["-"], "funwind-tables">, Group<f_Group>;
 defm register_global_dtors_with_atexit : BoolFOption<"register-global-dtors-with-atexit",
   CodeGenOpts<"RegisterGlobalDtorsWithAtExit">, DefaultFalse,
   PosFlag<SetTrue, [], [ClangOption, CC1Option], "Use">,
@@ -6762,6 +6769,12 @@ def mno_odd_spreg : Flag<["-"], "mno-odd-spreg">, Group<m_mips_Features_Group>,
   HelpText<"Disable odd single-precision floating point registers, except in "
            "loads, stores and GPR moves with 32-bit FPRs">,
   Flags<[HelpHidden]>;
+def mllsc : Flag<["-"], "mllsc">, Group<m_mips_Features_Group>,
+  HelpText<"Use ll, sc and sync even if the ISA does not have them, for an "
+           "operating system that emulates them (MIPS only)">;
+def mno_llsc : Flag<["-"], "mno-llsc">, Group<m_mips_Features_Group>,
+  HelpText<"Do not use ll, sc and sync, and make atomic operations library "
+           "calls (MIPS only)">;
 def mrelax_pic_calls : Flag<["-"], "mrelax-pic-calls">,
   Group<m_mips_Features_Group>,
   HelpText<"Produce relaxation hints for linkers to try optimizing PIC "
@@ -8394,6 +8407,9 @@ def vectorize_loops : Flag<["-"], "vectorize-loops">,
 def vectorize_slp : Flag<["-"], "vectorize-slp">,
   HelpText<"Run the SLP vectorization passes">,
   MarshallingInfoFlag<CodeGenOpts<"VectorizeSLP">>;
+def funwind_tables_EQ : Joined<["-"], "funwind-tables=">,
+  HelpText<"Generate unwinding tables for all functions">,
+  MarshallingInfoInt<CodeGenOpts<"UnwindTables">>;
 } // let Visibility = [CC1Option, FC1Option]
 
 let Visibility = [CC1Option] in {
@@ -8496,9 +8512,6 @@ def mregparm : Separate<["-"], "mregparm">,
 def msmall_data_limit : Separate<["-"], "msmall-data-limit">,
   HelpText<"Put global and static data smaller than the limit into a special section">,
   MarshallingInfoInt<CodeGenOpts<"SmallDataLimit">>;
-def funwind_tables_EQ : Joined<["-"], "funwind-tables=">,
-  HelpText<"Generate unwinding tables for all functions">,
-  MarshallingInfoInt<CodeGenOpts<"UnwindTables">>;
 defm constructor_aliases
     : BoolMOption<"constructor-aliases", CodeGenOpts<"CXXCtorDtorAliases">,
                   DefaultFalse, PosFlag<SetTrue, [], [ClangOption], "Enable">,
@@ -9579,13 +9592,22 @@ def defsym : Separate<["--"], "defsym">,
 //===----------------------------------------------------------------------===//
 
 def cl_Group : OptionGroup<"<clang-cl options>">,
-  HelpText<"CL.EXE COMPATIBILITY OPTIONS">;
+  HelpText<"CL.EXE COMPATIBILITY OPTIONS">,
+  DocName<"clang-cl options">, DocBrief<[{
+cl.exe compatibility options, accepted by the `clang-cl` driver. Each of these
+options can be spelled with either a `/` or a `-` prefix. Options listed
+without a description are recognized for compatibility with cl.exe but are not
+currently supported; `clang-cl` ignores them, with a warning for most of them.
+`clang-cl` also accepts a subset of the GCC-compatible options documented
+elsewhere on this page. Run `clang-cl /?` for the full list of options it
+supports, and see the {ref}`clang-cl` section of the User's Manual for
+details.}]>;
 
 def cl_compile_Group : OptionGroup<"<clang-cl compile-only options>">,
-  Group<cl_Group>;
+  Group<cl_Group>, DocFlatten;
 
 def cl_ignored_Group : OptionGroup<"<clang-cl ignored options>">,
-  Group<cl_Group>;
+  Group<cl_Group>, DocFlatten;
 
 class CLFlag<string name, list<OptionVisibility> vis = [CLOption]> :
   Option<["/", "-"], name, KIND_FLAG>,
@@ -9993,7 +10015,7 @@ def _SLASH_winsysroot : CLJoinedOrSeparate<"winsysroot">,
   HelpText<"Same as \"/diasdkdir <dir>/DIA SDK\" /vctoolsdir <dir>/VC/Tools/MSVC/<vctoolsversion> \"/winsdkdir <dir>/Windows Kits/10\"">,
   MetaVarName<"<dir>">;
 def _SLASH_volatile_iso : Option<["/", "-"], "volatile:iso", KIND_FLAG>,
-  Visibility<[CLOption]>, Alias<fno_ms_volatile>,
+  Group<_SLASH_volatile_Group>, Visibility<[CLOption]>, Alias<fno_ms_volatile>,
   HelpText<"Volatile loads and stores have standard semantics">;
 def _SLASH_vmb : CLFlag<"vmb">,
   HelpText<"Use a best-case representation method for member pointers">;
@@ -10008,7 +10030,7 @@ def _SLASH_vmv : CLFlag<"vmv">,
   HelpText<"Set the default most-general representation to "
            "virtual inheritance">;
 def _SLASH_volatile_ms  : Option<["/", "-"], "volatile:ms", KIND_FLAG>,
-  Visibility<[CLOption]>, Alias<fms_volatile>,
+  Group<_SLASH_volatile_Group>, Visibility<[CLOption]>, Alias<fms_volatile>,
   HelpText<"Volatile loads and stores have acquire and release semantics">;
 def _SLASH_clang : CLJoined<"clang:">,
   HelpText<"Pass <arg> to the clang driver">, MetaVarName<"<arg>">;

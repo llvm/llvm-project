@@ -1873,7 +1873,7 @@ def NVVM_CpAsyncMBarrierArriveOp : NVVM_VoidIntrinsicOp<"cp.async.mbarrier.arriv
 //===----------------------------------------------------------------------===//
 
 let partition = NVVM_ConvertPartition in {
-def NVVM_ConvertFloatToTF32Op : NVVM_Op<"convert.float.to.tf32"> {
+def NVVM_ConvertFloatToTF32Op : NVVM_Op<"convert.float.to.tf32", [Pure]> {
   let summary = "Convert the given float input to TF32";
   let description = [{
     This Op converts the given f32 input to tf32.
@@ -1911,7 +1911,7 @@ def NVVM_ConvertFloatToTF32Op : NVVM_Op<"convert.float.to.tf32"> {
   }];
 }
 
-def NVVM_ConvertF32x2ToF4x2Op : NVVM_Op<"convert.f32x2.to.f4x2"> {
+def NVVM_ConvertF32x2ToF4x2Op : NVVM_Op<"convert.f32x2.to.f4x2", [Pure]> {
   let summary = "Convert a pair of float inputs to f4x2";
   let description = [{
     This Op converts each of the given float inputs to the specified fp4 type.
@@ -1958,7 +1958,7 @@ def NVVM_ConvertF32x2ToF4x2Op : NVVM_Op<"convert.f32x2.to.f4x2"> {
 }
 
 class NVVM_ConvertFPx2ToF4x2Op<string srcType>
-    : NVVM_Op<"convert."#!tolower(srcType)#"x2.to.f4x2"> {
+    : NVVM_Op<"convert."#!tolower(srcType)#"x2.to.f4x2", [Pure]> {
   let summary = "Convert an " # !tolower(srcType) # "x2 input to f4x2";
   let description = [{
     This Op converts each of the given }]#srcType#[{ inputs in an }]#!tolower
@@ -2007,7 +2007,7 @@ class NVVM_ConvertFPx2ToF4x2Op<string srcType>
 def NVVM_ConvertF16x2ToF4x2Op : NVVM_ConvertFPx2ToF4x2Op<"F16">;
 def NVVM_ConvertBF16x2ToF4x2Op : NVVM_ConvertFPx2ToF4x2Op<"BF16">;
 
-def NVVM_ConvertF32x2ToF6x2Op : NVVM_Op<"convert.f32x2.to.f6x2"> {
+def NVVM_ConvertF32x2ToF6x2Op : NVVM_Op<"convert.f32x2.to.f6x2", [Pure]> {
   let summary = "Convert a pair of float inputs to f6x2";
   let description = [{
     This Op converts each of the given float inputs to the specified fp6 type.
@@ -2067,7 +2067,7 @@ def NVVM_ConvertF32x2ToF6x2Op : NVVM_Op<"convert.f32x2.to.f6x2"> {
 }
 
 class NVVM_ConvertFPx2ToF6x2Op<string srcType>
-    : NVVM_Op<"convert."#!tolower(srcType)#"x2.to.f6x2"> {
+    : NVVM_Op<"convert."#!tolower(srcType)#"x2.to.f6x2", [Pure]> {
   let summary = "Convert an " # !tolower(srcType) # "x2 input to f6x2";
   let description = [{
     This Op converts each of the given }]#srcType#[{ inputs in an }]#!tolower
@@ -2125,7 +2125,7 @@ class NVVM_ConvertFPx2ToF6x2Op<string srcType>
 def NVVM_ConvertF16x2ToF6x2Op : NVVM_ConvertFPx2ToF6x2Op<"F16">;
 def NVVM_ConvertBF16x2ToF6x2Op : NVVM_ConvertFPx2ToF6x2Op<"BF16">;
 
-def NVVM_ConvertF32x2ToF8x2Op : NVVM_Op<"convert.f32x2.to.f8x2"> {
+def NVVM_ConvertF32x2ToF8x2Op : NVVM_Op<"convert.f32x2.to.f8x2", [Pure]> {
   let summary = "Convert a pair of float inputs to f8x2";
   let description = [{
     This Op converts each of the given float inputs to the specified fp8 type.
@@ -2182,7 +2182,7 @@ def NVVM_ConvertF32x2ToF8x2Op : NVVM_Op<"convert.f32x2.to.f8x2"> {
   }];
 }
 
-def NVVM_ConvertF16x2ToF8x2Op : NVVM_Op<"convert.f16x2.to.f8x2"> {
+def NVVM_ConvertF16x2ToF8x2Op : NVVM_Op<"convert.f16x2.to.f8x2", [Pure]> {
   let summary = "Convert an f16x2 input to f8x2";
   let description = [{
     This Op converts the given f16 inputs in an f16x2 vector to the specified 
@@ -2241,7 +2241,8 @@ def NVVM_ConvertF16x2ToF8x2Op : NVVM_Op<"convert.f16x2.to.f8x2"> {
   }];
 }
 
-def NVVM_ConvertBF16x2ToF8x2Op : NVVM_Op<"convert.bf16x2.to.f8x2"> {
+def NVVM_ConvertBF16x2ToF8x2Op
+    : NVVM_Op<"convert.bf16x2.to.f8x2", [Pure]> {
   let summary = "Convert a pair of bf16 inputs to f8x2";
   let description = [{
     This Op converts the given bf16 inputs in a bf16x2 vector to the specified 
@@ -2307,7 +2308,7 @@ def SaturationModeSatfiniteOrNone :
                 [SaturationModeNone, SaturationModeFinite]>]>;
 
 class NVVM_ConvertToFP16x2Op_Base <string srcTypeStr, Type srcStorageType, string dstTypeStr, list<Type> supportedTypes, int needVerify = 0>
-: NVVM_SingleResultIntrinsicOp<"convert." # !tolower(srcTypeStr) # "x2.to." # !tolower(dstTypeStr) # "x2", [], "$dst"> {
+: NVVM_SingleResultIntrinsicOp<"convert." # !tolower(srcTypeStr) # "x2.to." # !tolower(dstTypeStr) # "x2", [Pure], "$dst"> {
   let summary = "Convert a pair of " # !tolower(srcTypeStr) # " inputs to " # !tolower(dstTypeStr) # "x2";
   let description = [{
     This Op converts the given }] # !tolower(srcTypeStr) # [{ inputs in a }] #
@@ -2428,7 +2429,8 @@ def NVVM_ConvertF4x2ToBF16x2Op :
   }];
 }
 
-def NVVM_ConvertF32x2ToS2F6x2Op : NVVM_Op<"convert.f32x2.to.s2f6x2"> {
+def NVVM_ConvertF32x2ToS2F6x2Op
+    : NVVM_Op<"convert.f32x2.to.s2f6x2", [Pure]> {
   let summary = "Convert a pair of f32 inputs to S2F6x2";
   let description = [{
     This Op converts each of the given f32 inputs to the
@@ -2471,7 +2473,8 @@ def NVVM_ConvertF32x2ToS2F6x2Op : NVVM_Op<"convert.f32x2.to.s2f6x2"> {
   }];
 }
 
-def NVVM_ConvertBF16x2ToS2F6x2Op : NVVM_Op<"convert.bf16x2.to.s2f6x2"> {
+def NVVM_ConvertBF16x2ToS2F6x2Op
+    : NVVM_Op<"convert.bf16x2.to.s2f6x2", [Pure]> {
   let summary = "Convert a pair of BF16 inputs to S2F6x2";
   let description = [{
     This Op converts each of the given BF16 inputs in a bf16x2 vector to the
@@ -2516,7 +2519,7 @@ def NVVM_ConvertBF16x2ToS2F6x2Op : NVVM_Op<"convert.bf16x2.to.s2f6x2"> {
   }];
 }
 
-def NVVM_ConvertS2F6x2ToBF16x2Op : NVVM_SingleResultIntrinsicOp<"convert.s2f6x2.to.bf16x2", [], "$dst"> {
+def NVVM_ConvertS2F6x2ToBF16x2Op : NVVM_SingleResultIntrinsicOp<"convert.s2f6x2.to.bf16x2", [Pure], "$dst"> {
   let summary = "Convert s2f6x2 to bf16x2";
   let description = [{
     This Op converts a pair of s2f6x2 inputs to bf16x2 type. The result `dst` 
@@ -4903,6 +4906,232 @@ def NVVM_CpAsyncBulkSharedCTAToGlobalOp :
   }];
 
 }
+
+} // let partition = NVVM_AsyncCopyPartition
+
+//===----------------------------------------------------------------------===//
+// NVVM Applypriority Ops
+//===----------------------------------------------------------------------===//
+
+// Cache eviction priority attribute restricted only to have `evict_normal`.
+def NVVM_EvictNormalPriorityAttr
+    : DefaultValuedAttr<ConfinedAttr<CacheEvictionPriorityAttr,
+                         [EnumAttrIsOneOf<CacheEvictionPriorityAttr,
+                                          [EvictNormal]>]>,
+                        "NVVM::CacheEvictionPriority::EvictNormal">;
+
+let partition = NVVM_AsyncCopyPartition in {
+def NVVM_ApplyPriorityAsyncBulkOp :
+  NVVM_Op<"applypriority.async.bulk", [NVVMRequiresSM<[SM107f]>]> {
+  let summary = "Applies the evict_normal L2 cache eviction priority to a "
+                "global address range";
+  let description = [{
+    Applies the `evict_normal` L2 cache eviction priority
+    to the address range `[ptr, ptr + size)`.
+    Cache lines in that range that are present in L2
+    and were previously marked `evict_last` are re-marked `evict_normal`;
+    other L2 cache lines in the range are unaffected.
+    The operation does not fetch data into L2.
+
+    `ptr` must be a global pointer aligned to 128 bytes.
+    `size` is the length of the range in bytes;
+    it may be a runtime value and must be a multiple of 16.
+
+    `evictPriority` defaults to `evict_normal` when omitted, which is the only
+    legal value.
+
+    The instruction completes as part of the bulk async-group;
+    use the existing bulk-group commit and wait operations
+    to synchronize with it.
+
+    Example:
+    ```mlir
+    nvvm.applypriority.async.bulk %ptr, %size
+    nvvm.applypriority.async.bulk %ptr, %size evict_priority = evict_normal
+    ```
+
+    [For more information, see PTX ISA](https://docs.nvidia.com/cuda/parallel-thread-execution/index.html#data-movement-and-conversion-instructions-applypriority)
+  }];
+
+  let arguments = (ins
+    LLVM_PointerGlobal:$ptr,
+    I32:$size,
+    NVVM_EvictNormalPriorityAttr:$evictPriority);
+
+  let assemblyFormat = [{
+    $ptr `,` $size oilist(`evict_priority` `=` enum($evictPriority))
+    attr-dict
+  }];
+
+  let llvmBuilder = [{
+    createIntrinsicCall(builder, llvm::Intrinsic::nvvm_applypriority_async_bulk_evict_priority,
+        builder.getVoidTy(), {$ptr, $size, builder.getInt32(static_cast<uint32_t>($evictPriority))});
+  }];
+}
+
+def NVVM_ApplyPriorityAsyncBulkTensorOp
+    : NVVM_VoidIntrinsicOp<"applypriority.async.bulk.tensor",
+                           [AttrSizedOperandSegments, NVVMRequiresSM<[SM107f]>]> {
+  let summary = "Applies the evict_normal L2 cache eviction priority to a "
+                "tensor region";
+  let description = [{
+    Applies the `evict_normal` L2 cache eviction priority
+    to the tensor region of the tensor map `tmaDescriptor`
+    selected by `coordinates` and `mode`.
+    Cache lines in that region that are present in L2
+    and were previously marked `evict_last` are re-marked `evict_normal`;
+    other L2 cache lines in the region are unaffected.
+    The operation does not fetch data into L2.
+
+    `tmaDescriptor` must be a generic pointer to the tensor map.
+    `mode` selects how the region is described:
+
+    - `tile`: 1 to 5 `i32` coordinates, no `im2colOffsets`.
+    - `im2col`: 3 to 5 `i32` coordinates and `dims - 2` `i16` `im2colOffsets`.
+    - `im2col_w` and `im2col_w_128`: 3 to 5 `i32` coordinates
+      and exactly two `i16` `im2colOffsets`, the `wHalo` and `wOffset`.
+    - `tile_gather4`: exactly five `i32` coordinates describing a 2D tensor:
+      the column index `x0` followed by the four row indices `y0` to `y3`.
+
+    `evictPriority` defaults to `evict_normal` when omitted, which is the only
+    legal value.
+
+    The instruction completes as part of the bulk async-group;
+    use the existing bulk-group commit and wait operations
+    to synchronize with it.
+
+    Examples:
+    ```mlir
+    nvvm.applypriority.async.bulk.tensor %desc, box[%x] : !llvm.ptr
+    nvvm.applypriority.async.bulk.tensor %desc, box[%x, %y, %z] im2col[%off] mode = im2col : !llvm.ptr
+    nvvm.applypriority.async.bulk.tensor %desc, box[%x, %y0, %y1, %y2, %y3] mode = tile_gather4 : !llvm.ptr
+    ```
+
+    [For more information, see PTX ISA](https://docs.nvidia.com/cuda/parallel-thread-execution/index.html#data-movement-and-conversion-instructions-applypriority)
+  }];
+
+  let arguments = (ins
+    LLVM_PointerGeneric:$tmaDescriptor,
+    Variadic<I32>:$coordinates,
+    Variadic<I16>:$im2colOffsets,
+    DefaultValuedAttr<TMALoadModeAttr, "TMALoadMode::TILE">:$mode,
+    NVVM_EvictNormalPriorityAttr:$evictPriority);
+
+  let assemblyFormat = [{
+    $tmaDescriptor `,`
+    `box` `[`$coordinates `]`
+    oilist(
+      `im2col` `[` $im2colOffsets `]`
+      | `mode` `=` enum($mode)
+      | `evict_priority` `=` enum($evictPriority)
+    )
+    attr-dict `:` type($tmaDescriptor)
+  }];
+
+  let hasVerifier = 1;
+}
+
+def NVVM_ApplyPriorityAsyncBulkTensorOverrideOp
+    : NVVM_VoidIntrinsicOp<"applypriority.async.bulk.tensor.override",
+                           [AttrSizedOperandSegments, NVVMRequiresSM<[SM107f]>]> {
+  let summary = "Applies the evict_normal L2 cache eviction priority to a "
+                "tensor region with tensor-map field overrides";
+  let description = [{
+    Applies the `evict_normal` L2 cache eviction priority
+    to the tensor region of the tensor map `tmaDescriptor`
+    while overriding fields of the tensor map with explicit operands.
+    Cache lines in that region that are present in L2
+    and were previously marked `evict_last` are re-marked `evict_normal`;
+    other L2 cache lines in the region are unaffected.
+    The operation does not fetch data into L2.
+
+    `tmaDescriptor` must be a generic pointer to the tensor map
+    and `overrideAddr` must be a global pointer.
+    The override variant is selected by which optional operands are provided:
+
+    - Address-only: only `overrideAddr` is given;
+      the global base address of the tensor map is replaced.
+      Supported in `tile` (1D to 5D),
+      `im2col` and `im2col_w`/`im2col_w_128` (3D to 5D),
+      and `tile_gather4` (2D, requires five coordinates).
+    - Dimension override (`tile`, 1D only):
+      `overrideAddr` plus one `tensorSize` element;
+      the global dimension is replaced too.
+    - Dimension and stride override (`tile`, 2D to 5D only):
+      `overrideAddr` plus `tensorSize`, `lowerStride`, and `upperStride`;
+      the global dimensions and strides are replaced too.
+
+    Each `i16` `tensorSize` element carries an 8-bit dimension value
+    in its low eight bits;
+    the high eight bits must be zero.
+
+    `lowerStride` contains one `i32` element per stride.
+    `upperStride` is a single `i16` packing one 4-bit upper field per stride,
+    starting with stride 0 in the least significant nibble.
+    For a tensor with `dims` dimensions, there are `dims - 1` stride fields;
+    any unused bits of `upperStride` must be zero.
+    For zero-based stride index `i`, the byte stride is computed as:
+    ```text
+    upper_i = (zext(upperStride) >> (4 * i)) & 0xf
+    stride_i = ((upper_i << 32) | zext(lowerStride[i])) << 4
+    ```
+    For example, for a 3D tensor, `upperStride = 0x21` supplies
+    upper fields 1 and 2 for strides 0 and 1, respectively.
+
+    `overrideAddr` must be 16-byte aligned,
+    and the 128 KiB range beginning at that address
+    must be allocated and accessible while the instruction executes.
+    When dimensions or strides are overridden,
+    the tensor start coordinates must be zero at execution time.
+
+    `coordinates`, `im2colOffsets`, and `mode` follow the same rules as
+    `nvvm.applypriority.async.bulk.tensor`.
+
+    `evictPriority` defaults to `evict_normal` when omitted, which is the only
+    legal value.
+
+    The instruction completes as part of the bulk async-group;
+    use the existing bulk-group commit and wait operations
+    to synchronize with it.
+
+    Examples:
+    ```mlir
+    nvvm.applypriority.async.bulk.tensor.override %desc, %addr, box[%x] : !llvm.ptr, !llvm.ptr<1>
+    nvvm.applypriority.async.bulk.tensor.override %desc, %addr, box[%zero] tensor_size[%ts] : !llvm.ptr, !llvm.ptr<1>
+    nvvm.applypriority.async.bulk.tensor.override %desc, %addr, box[%zero, %zero] tensor_size[%ts0, %ts1] lower_stride[%stride] upper_stride[%upper] : !llvm.ptr, !llvm.ptr<1>
+    ```
+
+    [For more information, see PTX ISA](https://docs.nvidia.com/cuda/parallel-thread-execution/index.html#data-movement-and-conversion-instructions-applypriority)
+  }];
+
+  let arguments = (ins
+    LLVM_PointerGeneric:$tmaDescriptor,
+    LLVM_PointerGlobal:$overrideAddr,
+    Variadic<I32>:$coordinates,
+    Variadic<I16>:$tensorSize,
+    Variadic<I32>:$lowerStride,
+    Optional<I16>:$upperStride,
+    Variadic<I16>:$im2colOffsets,
+    DefaultValuedAttr<TMALoadModeAttr, "TMALoadMode::TILE">:$mode,
+    NVVM_EvictNormalPriorityAttr:$evictPriority);
+
+  let assemblyFormat = [{
+    $tmaDescriptor `,`
+    $overrideAddr `,`
+    `box` `[`$coordinates `]`
+    oilist(
+      `tensor_size` `[` $tensorSize `]`
+      | `lower_stride` `[` $lowerStride `]`
+      | `upper_stride` `[` $upperStride `]`
+      | `im2col` `[` $im2colOffsets `]`
+      | `mode` `=` enum($mode)
+      | `evict_priority` `=` enum($evictPriority)
+    )
+    attr-dict `:` type($tmaDescriptor) `,` type($overrideAddr)
+  }];
+
+  let hasVerifier = 1;
+}
 } // let partition = NVVM_AsyncCopyPartition
 
 //===----------------------------------------------------------------------===//
@@ -5513,7 +5742,7 @@ def NVVM_Tcgen05CpOp : NVVM_Op<"tcgen05.cp", [NVVMRequiresSM<[SM100f, SM110f]>]>
 def NVVM_Tcgen05MmaSmemDescOp : NVVM_Op<"tcgen05.mma_smem_desc", []> {
   let summary = "Constructs a Shared Memory descriptor for MMA Operands A or B";
   let description = [{
-    The `nvvm.tcgen05_mma_smem_desc` constructs a Shared Memory descriptor
+    The `nvvm.tcgen05.mma_smem_desc` constructs a Shared Memory descriptor
     for tcgen05.mma. This descriptor is a 64-bit value which describes the
     properties of multiplicand matrix in shared memory including its location
     in the shared memory of the current CTA.
@@ -5522,10 +5751,10 @@ def NVVM_Tcgen05MmaSmemDescOp : NVVM_Op<"tcgen05.mma_smem_desc", []> {
     +-----------+------+------------------------------------------------------+
     | Bit-field | Size | Description                                          |
     +-----------+------+------------------------------------------------------+
-    | 0-13      | 14   | Matrix start address                                 |
-    | 14-15     | 2    | Reserved                                             |
-    | 16-29     | 14   | Leading dim relative-offset (or) absolute-address    |
-    | 30-31     | 2    | Reserved                                             |
+    | 0-14      | 15   | Matrix start address                                 |
+    | 15        | 1    | Reserved                                             |
+    | 16-30     | 15   | Leading dim relative-offset (or) absolute-address    |
+    | 31        | 1    | Reserved                                             |
     | 32-45     | 14   | Stride dimension byte offset                         |
     | 46-48     | 3    | Fixed constant value of 0b001                        |
     | 49-51     | 3    | Matrix base offset                                   |
@@ -5543,6 +5772,14 @@ def NVVM_Tcgen05MmaSmemDescOp : NVVM_Op<"tcgen05.mma_smem_desc", []> {
     +-----------+------+------------------------------------------------------+    
     ```
 
+    The start, leading, and stride operands are encoded values in 16-byte
+    units; the four lowest bits of the byte address are omitted. The two
+    address-bearing fields preserve 15 bits independently of the
+    compilation target for family portability across targets with more
+    than 256 KiB of shared memory. On Blackwell, bits 14 and 30 are
+    reserved, but valid addresses leave them clear, so the emitted
+    descriptors are unchanged.
+
     Example:
     ```mlir
       %desc = nvvm.tcgen05.mma_smem_desc (%startAddr, %leadingDimOffset, %strideDimOffset,
@@ -5552,8 +5789,8 @@ def NVVM_Tcgen05MmaSmemDescOp : NVVM_Op<"tcgen05.mma_smem_desc", []> {
   }];
 
   let arguments = (ins
-      I32:$startAddr,        // Matrix A or B start address (bits 13-0)
-      I32:$leadingDimOffset, // Matrix A or B leading dim byte offset (bits 29-16)
+      I32:$startAddr,        // Encoded matrix A or B start address (bits 14-0)
+      I32:$leadingDimOffset, // Encoded matrix A or B leading dim relative-offset (or) absolute-address (bits 30-16)
       I32:$strideDimOffset,  // Matrix A or B stride  dim byte offset (bits 45-32)
       I8:$baseOffset,        // Matrix A or B base offset (bits 51-49)
       I1:$leadingDimMode,    // Matrix A or B leading dim mode (bit 52)
@@ -5953,7 +6190,8 @@ def NVVM_Tcgen05StOp : NVVM_Op<"tcgen05.st", [NVVMRequiresSM<[SM100f, SM110f]>]>
 //===----------------------------------------------------------------------===//
 
 let partition = NVVM_ArithPartition in {
-def NVVM_DotAccumulate4WayOp : NVVM_SingleResultIntrinsicOp<"dot.accumulate.4way"> {
+def NVVM_DotAccumulate4WayOp
+    : NVVM_SingleResultIntrinsicOp<"dot.accumulate.4way", [Pure]> {
   let summary = "Four-way byte dot product-accumulate instruction";
   let description = [{
     Performs a four-way byte dot-product which is accumulated in a 32-bit
@@ -5987,7 +6225,8 @@ def NVVM_DotAccumulate4WayOp : NVVM_SingleResultIntrinsicOp<"dot.accumulate.4way
   let assemblyFormat = "$a $a_type `,` $b $b_type `,` $c attr-dict `:` type($a) `,` type($b)";
 }
 
-def NVVM_DotAccumulate2WayOp : NVVM_SingleResultIntrinsicOp<"dot.accumulate.2way"> {
+def NVVM_DotAccumulate2WayOp
+    : NVVM_SingleResultIntrinsicOp<"dot.accumulate.2way", [Pure]> {
   let summary = "Two-way 16-bit to 8-bit dot product-accumulate instruction";
   let description = [{
     Performs a two-way 16-bit to 8-bit dot-product which is accumulated in a 
@@ -6882,15 +7121,6 @@ def NVVM_SparseDecompressOp : NVVM_Op<"sparse.decompress",
 
 def SIMTFloatType : AnyTypeOf<[F16, BF16, F32, F64,
                       VectorOfLengthAndType<[2], [F16, BF16, F32, F64]>]>;
-
-def SaturationModeSatOrNone : 
-  ConfinedAttr<SaturationModeAttr, [EnumAttrIsOneOf<SaturationModeAttr, 
-                [SaturationModeNone, SaturationModeSat]>]>;
-
-def FPArithRoundingMode : 
-  ConfinedAttr<FPRoundingModeAttr, [EnumAttrIsOneOf<FPRoundingModeAttr, 
-                [FPRoundingModeNone, FPRoundingModeRM, FPRoundingModeRN, 
-                 FPRoundingModeRP, FPRoundingModeRZ]>]>;
 
 class NVVM_FloatBinaryOp<string mnemonic, list<Trait> traits = []> :
     NVVM_Op<mnemonic, traits # [Pure, SameOperandsAndResultType]>,

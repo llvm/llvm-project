@@ -2,4 +2,4 @@
 
 // RUN: clang-repl --help | FileCheck %s
 
-// CHECK: --history-file=<path>
+// CHECK: -history-file=<path>

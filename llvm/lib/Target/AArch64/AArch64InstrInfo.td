@@ -5979,25 +5979,37 @@ def : Pat<(v1f64 (int_aarch64_neon_frint64x (v1f64 FPR64:$Rn))),
 // not an integer the inexact exception will happen in the FRINTX but not then
 // in the FCVTZS as the output of FRINTX is an integer).
 let Predicates = [HasFullFP16] in {
-  def : Pat<(i32 (any_lrint f16:$Rn)),
+  def : Pat<(i32 (strict_lrint f16:$Rn)),
             (FCVTZSUWHr (FRINTXHr f16:$Rn))>;
-  def : Pat<(i64 (any_lrint f16:$Rn)),
+  def : Pat<(i64 (strict_lrint f16:$Rn)),
             (FCVTZSUXHr (FRINTXHr f16:$Rn))>;
-  def : Pat<(i64 (any_llrint f16:$Rn)),
+  def : Pat<(i64 (strict_llrint f16:$Rn)),
             (FCVTZSUXHr (FRINTXHr f16:$Rn))>;
 }
-def : Pat<(i32 (any_lrint f32:$Rn)),
+def : Pat<(i32 (strict_lrint f32:$Rn)),
           (FCVTZSUWSr (FRINTXSr f32:$Rn))>;
-def : Pat<(i32 (any_lrint f64:$Rn)),
+def : Pat<(i32 (strict_lrint f64:$Rn)),
           (FCVTZSUWDr (FRINTXDr f64:$Rn))>;
-def : Pat<(i64 (any_lrint f32:$Rn)),
+def : Pat<(i64 (strict_lrint f32:$Rn)),
           (FCVTZSUXSr (FRINTXSr f32:$Rn))>;
-def : Pat<(i64 (any_lrint f64:$Rn)),
+def : Pat<(i64 (strict_lrint f64:$Rn)),
           (FCVTZSUXDr (FRINTXDr f64:$Rn))>;
-def : Pat<(i64 (any_llrint f32:$Rn)),
+def : Pat<(i64 (strict_llrint f32:$Rn)),
           (FCVTZSUXSr (FRINTXSr f32:$Rn))>;
-def : Pat<(i64 (any_llrint f64:$Rn)),
+def : Pat<(i64 (strict_llrint f64:$Rn)),
           (FCVTZSUXDr (FRINTXDr f64:$Rn))>;
+
+let Predicates = [HasFullFP16] in {
+  def : Pat<(i32 (lrint f16:$Rn)), (FCVTNSUWHr f16:$Rn)>;
+  def : Pat<(i64 (lrint f16:$Rn)), (FCVTNSUXHr f16:$Rn)>;
+  def : Pat<(i64 (llrint f16:$Rn)), (FCVTNSUXHr f16:$Rn)>;
+}
+def : Pat<(i32 (lrint f32:$Rn)), (FCVTNSUWSr f32:$Rn)>;
+def : Pat<(i32 (lrint f64:$Rn)), (FCVTNSUWDr f64:$Rn)>;
+def : Pat<(i64 (lrint f32:$Rn)), (FCVTNSUXSr f32:$Rn)>;
+def : Pat<(i64 (lrint f64:$Rn)), (FCVTNSUXDr f64:$Rn)>;
+def : Pat<(i64 (llrint f32:$Rn)), (FCVTNSUXSr f32:$Rn)>;
+def : Pat<(i64 (llrint f64:$Rn)), (FCVTNSUXDr f64:$Rn)>;
 
 let Predicates = [HasFullFP16] in {
   def : Pat<(bf16 (fabs (bf16 FPR16:$Rn))),
@@ -6723,6 +6735,40 @@ def : Pat<(AArch64bsp (v8i16 V128:$Rd), V128:$Rn, V128:$Rm),
 def : Pat<(AArch64bsp (v4i32 V128:$Rd), V128:$Rn, V128:$Rm),
           (BSPv16i8 V128:$Rd, V128:$Rn, V128:$Rm)>;
 def : Pat<(AArch64bsp (v2i64 V128:$Rd), V128:$Rn, V128:$Rm),
+          (BSPv16i8 V128:$Rd, V128:$Rn, V128:$Rm)>;
+
+def : Pat<(v8i8 (select (v8i8 V64:$Rd), V64:$Rn, V64:$Rm)),
+          (BSPv8i8 V64:$Rd, V64:$Rn, V64:$Rm)>;
+def : Pat<(v4i16 (select (v4i16 V64:$Rd), V64:$Rn, V64:$Rm)),
+          (BSPv8i8 V64:$Rd, V64:$Rn, V64:$Rm)>;
+def : Pat<(v2i32 (select (v2i32 V64:$Rd), V64:$Rn, V64:$Rm)),
+          (BSPv8i8 V64:$Rd, V64:$Rn, V64:$Rm)>;
+def : Pat<(v1i64 (select (v1i64 V64:$Rd), V64:$Rn, V64:$Rm)),
+          (BSPv8i8 V64:$Rd, V64:$Rn, V64:$Rm)>;
+def : Pat<(v4f16 (select (v4i16 V64:$Rd), V64:$Rn, V64:$Rm)),
+          (BSPv8i8 V64:$Rd, V64:$Rn, V64:$Rm)>;
+def : Pat<(v4bf16 (select (v4i16 V64:$Rd), V64:$Rn, V64:$Rm)),
+          (BSPv8i8 V64:$Rd, V64:$Rn, V64:$Rm)>;
+def : Pat<(v2f32 (select (v2i32 V64:$Rd), V64:$Rn, V64:$Rm)),
+          (BSPv8i8 V64:$Rd, V64:$Rn, V64:$Rm)>;
+def : Pat<(v1f64 (select (v1i64 V64:$Rd), V64:$Rn, V64:$Rm)),
+          (BSPv8i8 V64:$Rd, V64:$Rn, V64:$Rm)>;
+
+def : Pat<(v16i8 (select (v16i8 V128:$Rd), V128:$Rn, V128:$Rm)),
+          (BSPv16i8 V128:$Rd, V128:$Rn, V128:$Rm)>;
+def : Pat<(v8i16 (select (v8i16 V128:$Rd), V128:$Rn, V128:$Rm)),
+          (BSPv16i8 V128:$Rd, V128:$Rn, V128:$Rm)>;
+def : Pat<(v4i32 (select (v4i32 V128:$Rd), V128:$Rn, V128:$Rm)),
+          (BSPv16i8 V128:$Rd, V128:$Rn, V128:$Rm)>;
+def : Pat<(v2i64 (select (v2i64 V128:$Rd), V128:$Rn, V128:$Rm)),
+          (BSPv16i8 V128:$Rd, V128:$Rn, V128:$Rm)>;
+def : Pat<(v8f16 (select (v8i16 V128:$Rd), V128:$Rn, V128:$Rm)),
+          (BSPv16i8 V128:$Rd, V128:$Rn, V128:$Rm)>;
+def : Pat<(v8bf16 (select (v8i16 V128:$Rd), V128:$Rn, V128:$Rm)),
+          (BSPv16i8 V128:$Rd, V128:$Rn, V128:$Rm)>;
+def : Pat<(v4f32 (select (v4i32 V128:$Rd), V128:$Rn, V128:$Rm)),
+          (BSPv16i8 V128:$Rd, V128:$Rn, V128:$Rm)>;
+def : Pat<(v2f64 (select (v2i64 V128:$Rd), V128:$Rn, V128:$Rm)),
           (BSPv16i8 V128:$Rd, V128:$Rn, V128:$Rm)>;
 
 // The following SetCC patterns are used for GlobalISel only

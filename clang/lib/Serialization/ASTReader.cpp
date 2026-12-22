@@ -1263,6 +1263,11 @@ IdentifierInfo *ASTIdentifierLookupTrait::ReadData(const internal_key_type& k,
   if (!IsInteresting) {
     // For uninteresting identifiers, there's nothing else to do. Just notify
     // the reader that we've finished loading this identifier.
+    // A module file (e.g., a C++20 named module) can emit an uninteresting
+    // entry for an identifier whose macro definitions live in dependency
+    // modules, so do not prune dependency lookups.
+    if (F.isModule())
+      HasMoreInformationInDependencies = true;
     Reader.SetIdentifierInfo(ID, II);
     return II;
   }
@@ -1275,6 +1280,7 @@ IdentifierInfo *ASTIdentifierLookupTrait::ReadData(const internal_key_type& k,
   bool Poisoned = readBit(Bits);
   bool ExtensionToken = readBit(Bits);
   bool HasMacroDefinition = readBit(Bits);
+  bool HasMacroDefinitionInDeps = readBit(Bits);
 
   assert(Bits == 0 && "Extra bits in the identifier?");
   DataLen -= sizeof(uint16_t) * 2;
@@ -1315,8 +1321,14 @@ IdentifierInfo *ASTIdentifierLookupTrait::ReadData(const internal_key_type& k,
 
     if (MacroDirectivesOffset)
       Reader.addPendingMacro(II, &F, MacroDirectivesOffset);
-    else
-      hasMacroDefinitionInDependencies = true;
+    if (!MacroDirectivesOffset || HasMacroDefinitionInDeps)
+      HasMoreInformationInDependencies = true;
+  } else if (F.isModule()) {
+    // A module file can serialize an interesting identifier without running
+    // WritePreprocessor on it (e.g., an identifier that was poisoned or had
+    // its keyword status reverted while still out-of-date with respect to an
+    // imported module), so dependency modules may still hold macro definitions.
+    HasMoreInformationInDependencies = true;
   }
 
   Reader.SetIdentifierInfo(ID, II);
@@ -2669,7 +2681,7 @@ void ASTReader::resolvePendingMacro(IdentifierInfo *II,
   }
 
   struct ModuleMacroRecord {
-    SubmoduleID SubModID;
+    Module *Owner;
     MacroInfo *MI;
     SmallVector<SubmoduleID, 8> Overrides;
   };
@@ -2704,10 +2716,17 @@ void ASTReader::resolvePendingMacro(IdentifierInfo *II,
       break;
 
     case PP_MODULE_MACRO: {
+      unsigned Idx = 0;
+      SubmoduleID SubModID = getGlobalSubmoduleID(M, Record[Idx++]);
+      Module *Owner = getSubmodule(SubModID);
+      // If this (Owner, II) module macro was already loaded from another AST
+      // file (or created locally), PP.addModuleMacro would ignore it; skip
+      // deserializing its MacroInfo and override list.
+      if (Owner && PP.getModuleMacro(Owner, II))
+        continue;
       ModuleMacros.push_back(ModuleMacroRecord());
       auto &Info = ModuleMacros.back();
-      unsigned Idx = 0;
-      Info.SubModID = getGlobalSubmoduleID(M, Record[Idx++]);
+      Info.Owner = Owner;
       Info.MI = getMacro(ReadMacroID(M, Record, Idx));
       for (int I = Idx, N = Record.size(); I != N; ++I)
         Info.Overrides.push_back(getGlobalSubmoduleID(M, Record[I]));
@@ -2738,8 +2757,10 @@ void ASTReader::resolvePendingMacro(IdentifierInfo *II,
       }
 
       bool Inserted = false;
-      Module *Owner = getSubmodule(MMR.SubModID);
-      PP.addModuleMacro(Owner, II, MMR.MI, Overrides, Inserted);
+      ModuleMacro *MM =
+          PP.addModuleMacro(MMR.Owner, II, MMR.MI, Overrides, Inserted);
+      if (Inserted && MM)
+        MM->setFromAST(true);
     }
   }
 
@@ -3439,10 +3460,10 @@ ASTReader::ReadControlBlock(ModuleFile &F,
         continue;
 
       case OPTIONS_BLOCK_ID:
-        // If we're reading the first module for this group, check its options
-        // are compatible with ours. For modules it imports, no further checking
-        // is required, because we checked them when we built it.
-        if (Listener && !ImportedBy) {
+        // The importer already checked its dependencies, but -fmodule-file
+        // can select a different BMI for a C++20 named module. Recheck its
+        // options even on a transitive import.
+        if (Listener && (!ImportedBy || F.StandardCXXModule)) {
           // Should we allow the configuration of the module file to differ from
           // the configuration of the current translation unit in a compatible
           // way?
@@ -10683,8 +10704,10 @@ ASTRecordReader::readNestedNameSpecifierLoc() {
       break;
     }
 
-    case NestedNameSpecifier::Kind::Null:
-      llvm_unreachable("unexpected null nested name specifier");
+    default:
+      // Null is not valid here, and any other value is not a kind at all;
+      // either means the AST file is malformed.
+      reportFatalError("invalid serialized NestedNameSpecifier::Kind");
     }
   }
 
@@ -10998,18 +11021,52 @@ void ASTReader::finishPendingActions() {
       SmallVector<PendingMacroInfo, 2> GlobalIDs;
       GlobalIDs.swap(PendingMacroIDs.begin()[I].second);
       // Initialize the macro history from chained-PCHs ahead of module imports.
-      for (unsigned IDIdx = 0, NumIDs = GlobalIDs.size(); IDIdx != NumIDs;
-           ++IDIdx) {
-        const PendingMacroInfo &Info = GlobalIDs[IDIdx];
-        if (!Info.M->isModule())
+      unsigned NumPendingModules = 0;
+      PendingMacroInfo *SingleModule = nullptr;
+      for (PendingMacroInfo &Info : GlobalIDs) {
+        if (!Info.M->isModule()) {
           resolvePendingMacro(II, Info);
+          Info.M = nullptr;
+        } else {
+          ++NumPendingModules;
+          SingleModule = &Info;
+        }
       }
-      // Handle module imports.
-      for (unsigned IDIdx = 0, NumIDs = GlobalIDs.size(); IDIdx != NumIDs;
-           ++IDIdx) {
-        const PendingMacroInfo &Info = GlobalIDs[IDIdx];
-        if (Info.M->isModule())
-          resolvePendingMacro(II, Info);
+      // Handle module imports in forward visitation order (preserving sibling
+      // order for ambiguous macros), while resolving any pending transitive
+      // dependencies of a module before resolving that module itself so
+      // overridden module macros exist before their overrides. Note that
+      // ModuleManager::visit appends entries in reverse-dependency order
+      // (importers before dependencies), so we cannot simply iterate in
+      // reverse without also flipping sibling order for ambiguous macros (or
+      // breaking across multiple visits accumulated during nested
+      // deserialization).
+      if (NumPendingModules == 1) {
+        resolvePendingMacro(II, *SingleModule);
+      } else if (NumPendingModules > 1) {
+        llvm::SmallDenseMap<ModuleFile *, PendingMacroInfo *, 8> PendingByMod;
+        for (PendingMacroInfo &Info : GlobalIDs) {
+          if (Info.M)
+            PendingByMod.try_emplace(Info.M, &Info);
+        }
+        auto ResolveRec = [&](auto &&Self, PendingMacroInfo &Info) -> void {
+          if (!Info.M)
+            return;
+          PendingMacroInfo Saved = Info;
+          Info.M = nullptr;
+          if (!Saved.M->ModuleOffsetMap.empty())
+            ReadModuleOffsetMap(*Saved.M);
+          for (ModuleFile *Dep : Saved.M->TransitiveImports) {
+            auto It = PendingByMod.find(Dep);
+            if (It != PendingByMod.end() && It->second->M)
+              Self(Self, *It->second);
+          }
+          resolvePendingMacro(II, Saved);
+        };
+        for (PendingMacroInfo &Info : GlobalIDs) {
+          if (Info.M)
+            ResolveRec(ResolveRec, Info);
+        }
       }
     }
     PendingMacroIDs.clear();
@@ -12453,7 +12510,11 @@ void OMPClauseReader::VisitOMPThreadsClause(OMPThreadsClause *) {}
 
 void OMPClauseReader::VisitOMPSIMDClause(OMPSIMDClause *) {}
 
-void OMPClauseReader::VisitOMPNogroupClause(OMPNogroupClause *) {}
+void OMPClauseReader::VisitOMPNogroupClause(OMPNogroupClause *C) {
+  VisitOMPClauseWithPreInit(C);
+  C->setCondition(Record.readSubExpr());
+  C->setLParenLoc(Record.readSourceLocation());
+}
 
 void OMPClauseReader::VisitOMPInitClause(OMPInitClause *C) {
   unsigned NumVars = C->varlist_size();
