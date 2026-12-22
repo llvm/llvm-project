@@ -105,7 +105,7 @@ define void @xvexth_q_d(ptr %a, ptr %r) nounwind {
 ; LA32:       # %bb.0: # %entry
 ; LA32-NEXT:    xvld $xr0, $a0, 0
 ; LA32-NEXT:    xvpickve2gr.w $a0, $xr0, 7
-; LA32-NEXT:    xvpickve2gr.w $a2, $xr0, 3
+; LA32-NEXT:    vpickve2gr.w $a2, $vr0, 3
 ; LA32-NEXT:    srai.w $a2, $a2, 31
 ; LA32-NEXT:    srai.w $a0, $a0, 31
 ; LA32-NEXT:    xvstelm.w $xr0, $a1, 20, 7
@@ -122,7 +122,7 @@ define void @xvexth_q_d(ptr %a, ptr %r) nounwind {
 ; LA64:       # %bb.0: # %entry
 ; LA64-NEXT:    xvld $xr0, $a0, 0
 ; LA64-NEXT:    xvpickve2gr.d $a0, $xr0, 3
-; LA64-NEXT:    xvpickve2gr.d $a2, $xr0, 1
+; LA64-NEXT:    vpickve2gr.d $a2, $vr0, 1
 ; LA64-NEXT:    srai.d $a2, $a2, 63
 ; LA64-NEXT:    srai.d $a0, $a0, 63
 ; LA64-NEXT:    xvstelm.d $xr0, $a1, 16, 3

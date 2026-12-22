@@ -121,6 +121,10 @@ static bool isSignTest(ICmpInst::Predicate &Pred, const APInt &C) {
 Instruction *InstCombinerImpl::foldCmpLoadFromIndexedGlobal(
     LoadInst *LI, CmpPredicate Pred, Constant *RHSC, Instruction &CtxI,
     ConstantInt *AndCst) {
+  // We only track a single comparison result per index.
+  if (LI->getType()->isVectorTy())
+    return nullptr;
+
   std::optional<ConstGlobalLoad> GlobalLoad = ConstGlobalLoad::fromLoadInst(LI);
   if (!GlobalLoad)
     return nullptr;
@@ -7854,7 +7858,7 @@ static Instruction *foldICmpInvariantGroup(ICmpInst &I) {
   Value *Ptr;
   if (match(I.getOperand(0),
             m_Intrinsic<Intrinsic::launder_invariant_group>(m_Value(Ptr))) &&
-      match(I.getOperand(1), m_Zero())) {
+      match(I.getOperand(1), m_NullPtr())) {
     return ICmpInst::Create(Instruction::ICmp, I.getPredicate(), Ptr,
                             I.getOperand(1));
   }

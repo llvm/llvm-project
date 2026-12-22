@@ -279,8 +279,10 @@ bool DynamicLoaderMacOSXDYLD::ReadDYLDInfoFromMemoryAndSetNotificationCallback(
     lldb::addr_t addr) {
   std::lock_guard<std::recursive_mutex> baseclass_guard(GetMutex());
   DataExtractor data; // Load command data
-  static ConstString g_dyld_all_image_infos("dyld_all_image_infos");
-  static ConstString g_new_dyld_all_image_infos("dyld4::dyld_all_image_infos");
+  static constexpr llvm::StringLiteral g_dyld_all_image_infos(
+      "dyld_all_image_infos");
+  static constexpr llvm::StringLiteral g_new_dyld_all_image_infos(
+      "dyld4::dyld_all_image_infos");
   if (ReadMachHeader(addr, &m_dyld.header, &data)) {
     if (m_dyld.header.filetype == llvm::MachO::MH_DYLINKER) {
       m_dyld.address = addr;

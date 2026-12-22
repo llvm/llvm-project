@@ -275,6 +275,12 @@ static cl::opt<int> BenchmarkProcessCPU(
     cl::desc("The CPU number that the benchmarking process should executon on"),
     cl::cat(BenchmarkOptions), cl::init(-1));
 
+static cl::opt<bool> WarmCaches(
+    "warm-caches",
+    cl::desc("Warm the caches for mapped memory regions before executing the "
+             "snippet (only supported in subprocess execution mode)"),
+    cl::cat(BenchmarkOptions), cl::init(false));
+
 static cl::opt<std::string> MAttr(
     "mattr", cl::desc("comma-separated list of target architecture features"),
     cl::value_desc("+feature1,-feature2,..."), cl::cat(Options), cl::init(""));
@@ -420,7 +426,7 @@ static void runBenchmarkConfigurations(
          Repetitors) {
       for (unsigned IterationRepetitions : MinInstructionCounts) {
         auto RC = ExitOnErr(Runner.getRunnableConfiguration(
-            Conf, IterationRepetitions, LoopBodySize, *Repetitor));
+            Conf, IterationRepetitions, LoopBodySize, *Repetitor, WarmCaches));
         std::optional<StringRef> DumpFile;
         if (DumpObjectToDisk.getNumOccurrences())
           DumpFile = DumpObjectToDisk;
@@ -444,12 +450,19 @@ static void runBenchmarkConfigurations(
 
     Benchmark &Result = AllResults.front();
 
-    // If any of our measurements failed, pretend they all have failed.
-    if (AllResults.size() > 1 &&
-        any_of(AllResults, [](const Benchmark &R) {
+    // If any of our measurements failed, pretend they all have failed, and
+    // report the first error. Clearing only the first result would leave the
+    // aggregator with results of different sizes when the first one failed
+    // (an assertion), or no measurement and no error when a later one did.
+    if (AllResults.size() > 1 && any_of(AllResults, [](const Benchmark &R) {
           return R.Measurements.empty();
-        }))
-      Result.Measurements.clear();
+        })) {
+      for (Benchmark &R : AllResults) {
+        if (Result.Error.empty() && !R.Error.empty())
+          Result.Error = R.Error;
+        R.Measurements.clear();
+      }
+    }
 
     std::unique_ptr<ResultAggregator> ResultAgg =
         ResultAggregator::CreateAggregator(RepetitionMode);
@@ -499,6 +512,11 @@ void benchmarkMain(const cl::LibraryOptionsContext &LibraryOptions) {
       UseDummyPerfCounters)
     ExitWithError("Dummy perf counters are not supported in the subprocess "
                   "execution mode.");
+
+  if (WarmCaches &&
+      ExecutionMode != BenchmarkRunner::ExecutionModeE::SubProcess)
+    ExitWithError(
+        "--warm-caches is only supported in the subprocess execution mode.");
 
   const std::unique_ptr<BenchmarkRunner> Runner =
       ExitOnErr(State.getExegesisTarget().createBenchmarkRunner(

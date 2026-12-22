@@ -82,8 +82,8 @@ module attributes {omp.target_triples = ["amdgcn-amd-amdhsa"]} {
 // size is (ub - lb + 1) * sizeof(i32) and the map type carries MEMBER_OF(1)
 // (1 << 48) | TOFROM (3) shifted by the number of pre-existing components.
 // CHECK: omp_mapper.iterator.body:
-// CHECK: %[[FIELD:.*]] = getelementptr %mapper_type, ptr %omp.arraymap.ptrcurrent, i32 0, i32 0
-// CHECK: %[[ELEM:.*]] = getelementptr inbounds [10 x i32], ptr %[[FIELD]], i64 0, i64 %[[IV:.*]]
+// CHECK: %[[FIELD:.*]] = getelementptr i8, ptr %omp.arraymap.ptrcurrent, i64 0
+// CHECK: %[[ELEM:.*]] = getelementptr inbounds [4 x i8], ptr %[[FIELD]], i64 %[[IV:.*]]
 // CHECK: %[[EXT:.*]] = sub i64 %[[IV]], %[[IV]]
 // CHECK: %[[CNT:.*]] = add i64 %[[EXT]], 1
 // CHECK: %[[CNT1:.*]] = mul i64 1, %[[CNT]]
@@ -126,8 +126,8 @@ module attributes {omp.target_triples = ["amdgcn-amd-amdhsa"]} {
 
 // CHECK-LABEL: define internal void @.omp_mapper.outer_mapper_with_iterator
 // CHECK: omp_mapper.iterator.body:
-// CHECK: %[[FIELD2:.*]] = getelementptr %outer, ptr %omp.arraymap.ptrcurrent, i32 0, i32 0
-// CHECK: %[[ELEM2:.*]] = getelementptr inbounds [2 x %inner], ptr %[[FIELD2]], i64 0, i64 %{{.*}}
+// CHECK: %[[FIELD2:.*]] = getelementptr i8, ptr %omp.arraymap.ptrcurrent, i64 0
+// CHECK: %[[ELEM2:.*]] = getelementptr inbounds [4 x i8], ptr %[[FIELD2]], i64 %{{.*}}
 // CHECK: call void @.omp_mapper.inner_mapper(ptr %{{.*}}, ptr %[[FIELD2]], ptr %[[ELEM2]], i64 %{{.*}}, i64 %{{.*}}, ptr null)
 
 // -----
@@ -187,8 +187,9 @@ module attributes {omp.target_triples = ["amdgcn-amd-amdhsa"]} {
 // first-dimension factor folds away; the innermost element size (i32) is
 // used, not the size of the inner array.
 // CHECK: omp_mapper.iterator.body:
-// CHECK: %[[A:.*]] = getelementptr %s, ptr %omp.arraymap.ptrcurrent, i32 0, i32 0
-// CHECK: %[[AELEM:.*]] = getelementptr inbounds [4 x [3 x i32]], ptr %[[A]], i64 0, i64 %[[AIV:.*]], i64 1
+// CHECK: %[[A:.*]] = getelementptr i8, ptr %omp.arraymap.ptrcurrent, i64 0
+// CHECK: %[[AROW:.*]] = getelementptr inbounds [12 x i8], ptr %[[A]], i64 %[[AIV:.*]]
+// CHECK: %[[AELEM:.*]] = getelementptr inbounds i8, ptr %[[AROW]], i64 4
 // CHECK: %[[AEXT:.*]] = sub i64 %[[AIV]], %[[AIV]]
 // CHECK: %[[ACNT:.*]] = add i64 %[[AEXT]], 1
 // CHECK: %[[ACNT1:.*]] = mul i64 1, %[[ACNT]]
@@ -197,8 +198,8 @@ module attributes {omp.target_triples = ["amdgcn-amd-amdhsa"]} {
 //
 // c(2*j-1 : 2*j): one bound with ub = lb + 1, so (ub - lb + 1) * 4 bytes.
 // CHECK: omp_mapper.iterator.body{{[0-9]+}}:
-// CHECK: %[[C:.*]] = getelementptr %s, ptr %omp.arraymap.ptrcurrent, i32 0, i32 1
-// CHECK: %[[CELEM:.*]] = getelementptr inbounds [8 x i32], ptr %[[C]], i64 0, i64 %[[CLB:.*]]
+// CHECK: %[[C:.*]] = getelementptr i8, ptr %omp.arraymap.ptrcurrent, i64 48
+// CHECK: %[[CELEM:.*]] = getelementptr inbounds [4 x i8], ptr %[[C]], i64 %[[CLB:.*]]
 // CHECK: %[[CEXT:.*]] = sub i64 %{{.*}}, %[[CLB]]
 // CHECK: %[[CCNT:.*]] = add i64 %[[CEXT]], 1
 // CHECK: %[[CCNT1:.*]] = mul i64 1, %[[CCNT]]

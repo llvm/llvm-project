@@ -38,6 +38,13 @@ DWARFASTParserFortran::DWARFASTParserFortran(
 
 DWARFASTParserFortran::~DWARFASTParserFortran() {}
 
+std::unique_ptr<DWARFASTParser>
+DWARFASTParserFortran::CreateInstance(TypeSystem &type_system) {
+  if (auto *ast = llvm::dyn_cast<TypeSystemFortran>(&type_system))
+    return std::make_unique<DWARFASTParserFortran>(*ast);
+  return nullptr;
+}
+
 TypeSP DWARFASTParserFortran::UpdateSymbolContextScopeForType(
     const SymbolContext &sc, const DWARFDIE &die, TypeSP type_sp) {
   if (!type_sp)
@@ -121,7 +128,7 @@ lldb::TypeSP DWARFASTParserFortran::ParseTypeFromDWARF(
   if (type_is_new_ptr)
     *type_is_new_ptr = true;
 
-  ConstString type_name;
+  std::string type_name;
   const char *type_name_cstr = nullptr;
   CompilerType compiler_type;
   DWARFAttributes attributes;
@@ -143,9 +150,9 @@ lldb::TypeSP DWARFASTParserFortran::ParseTypeFromDWARF(
           type_name_cstr = form_value.AsCString();
 
           if (type_name_cstr && type_name_cstr[0] != '\0')
-            type_name.SetString(llvm::StringRef(type_name_cstr).upper());
+            type_name = llvm::StringRef(type_name_cstr).upper();
           else
-            type_name.SetCString("UNKNOWN_FORTRAN_TYPE");
+            type_name = "UNKNOWN_FORTRAN_TYPE";
 
           break;
         case DW_AT_encoding:
@@ -184,9 +191,9 @@ lldb::TypeSP DWARFASTParserFortran::ParseTypeFromDWARF(
       case DW_AT_name: {
         const char *type_name_cstr = form_value.AsCString();
         if (type_name_cstr && type_name_cstr[0] != '\0')
-          type_name.SetString(type_name_cstr);
+          type_name = type_name_cstr;
         else
-          type_name.SetCString("UNKNOWN_FORTRAN_FUNCTION");
+          type_name = "UNKNOWN_FORTRAN_FUNCTION";
 
         break;
       }

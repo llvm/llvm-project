@@ -41,6 +41,7 @@
 #include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/ADT/StringMap.h"
 #include "llvm/ADT/StringRef.h"
+#include "llvm/Support/Alignment.h"
 #include "llvm/TargetParser/Triple.h"
 
 namespace clang {
@@ -96,6 +97,10 @@ private:
   /// Cached data layout for the module. Built lazily: the layout spec is
   /// attached after construction, in CIRGenerator::Initialize.
   mutable std::optional<cir::CIRDataLayout> dataLayout;
+
+  /// The alignment that the target's data layout requires of function
+  /// pointers, if it does.
+  llvm::MaybeAlign functionPtrAlign;
 
   clang::DiagnosticsEngine &diags;
 
@@ -170,8 +175,13 @@ private:
   /// A queue of (optional) vtables to consider emitting.
   std::vector<const CXXRecordDecl *> deferredVTables;
 
-  /// Cache of type ids for virtual member function pointer types.
+  /// Caches of type ids for types and virtual member function pointer types.
+  llvm::DenseMap<QualType, mlir::StringAttr> metadataIdMap;
   llvm::DenseMap<QualType, mlir::StringAttr> virtualMetadataIdMap;
+
+  mlir::StringAttr
+  getTypeIdImpl(QualType t, llvm::DenseMap<QualType, mlir::StringAttr> &map,
+                llvm::StringRef suffix);
 
   /// A queue of (optional) vtables that may be emitted opportunistically.
   std::vector<const CXXRecordDecl *> opportunisticVTables;
@@ -252,6 +262,9 @@ public:
 
   /// Emit llvm.used and llvm.compiler.used globals.
   void emitLLVMUsed();
+
+  /// Exclude a compiler-generated global from sanitizer instrumentation.
+  void disableSanitizerForGlobal(cir::GlobalOp gv);
 
   /// Tell the consumer that this variable has been instantiated.
   void handleCXXStaticMemberVarInstantiation(VarDecl *vd);
@@ -487,6 +500,7 @@ public:
     [[maybe_unused]] bool ok = emittedCompoundLiterals.insert({e, gv}).second;
     assert(ok && "compound literal global already emitted");
   }
+  cir::GlobalOp getAddrOfConstantCompoundLiteral(const CompoundLiteralExpr *e);
 
   /// Return a constant array for the given string.
   mlir::Attribute getConstantArrayFromStringLiteral(const StringLiteral *e);
@@ -574,6 +588,14 @@ public:
   /// given type.
   TBAAAccessInfo getTBAAAccessInfo(QualType accessType);
 
+  /// Returns the TBAA information that describes an access to a vtable
+  /// pointer.
+  TBAAAccessInfo getTBAAVTablePtrAccessInfo();
+
+  /// Returns the tbaa.struct fields to be used for a copy of the given type,
+  /// or null if TBAA is disabled or the copy is not described.
+  mlir::ArrayAttr getTBAAStructInfo(QualType qty);
+
   /// Returns the type descriptor that describes the given base access type, or
   /// null if the type is not suitable for use in TBAA access tags.
   cir::TBAATypeDescriptorAttr getTBAABaseTypeInfo(QualType qty);
@@ -597,11 +619,13 @@ public:
     return getTBAAAccessInfo(accessType);
   }
 
-  /// Attaches the TBAA access tag of \p tbaaInfo to the load or store \p op.
+  /// Attaches the TBAA access tag of \p tbaaInfo to \p op, which is a load, a
+  /// store, or an operation lowered to a vtable pointer load.
   template <typename OpTy>
   void decorateOperationWithTBAA(OpTy op, TBAAAccessInfo tbaaInfo) {
-    static_assert(llvm::is_one_of<OpTy, cir::LoadOp, cir::StoreOp>::value,
-                  "expected a load or a store");
+    static_assert(llvm::is_one_of<OpTy, cir::LoadOp, cir::StoreOp,
+                                  cir::GetMethodOp, cir::DynamicCastOp>::value,
+                  "expected an operation that can carry an access tag");
     if (cir::TBAATagAttr tag = getTBAAAccessTagInfo(tbaaInfo))
       op.setTbaaAttr(tag);
   }
@@ -637,7 +661,7 @@ public:
   std::vector<cir::CIRGlobalValueInterface> llvmUsed;
   std::vector<cir::CIRGlobalValueInterface> llvmCompilerUsed;
 
-  mlir::Type getVTableComponentType();
+  cir::VTableEntryType getVTableComponentType();
   CIRGenVTables &getVTables() { return vtables; }
 
   ItaniumVTableContext &getItaniumVTableContext() {
@@ -711,6 +735,8 @@ public:
   /// can be marked unnamed_addr.
   bool mayVTableBeDuplicated(cir::GlobalLinkageKind linkage) const;
 
+  bool hasHiddenLTOVisibility(const CXXRecordDecl *rd) const;
+
   /// Attach !type metadata to \p vtable.
   void emitVTableTypeMetadata(const CXXRecordDecl *rd, cir::GlobalOp vtable,
                               const VTableLayout &vtLayout);
@@ -718,6 +744,9 @@ public:
   /// Type metadata entry \p typeId for \p t at \p offset.
   cir::TypeMetadataAttr createTypeMetadata(QualType t, CharUnits offset,
                                            mlir::StringAttr typeId);
+
+  /// Type id of \p t.
+  mlir::StringAttr getTypeId(QualType t);
 
   /// Type id of the virtual member function pointer type \p t.
   mlir::StringAttr getVirtualMemPtrTypeId(QualType t);
@@ -763,6 +792,9 @@ public:
   /// This must be called after dllimport/dllexport is set.
   void setGVProperties(mlir::Operation *op, const NamedDecl *d) const;
   void setGVPropertiesAux(mlir::Operation *op, const NamedDecl *d) const;
+
+  /// Apply -fsymbol-partition to a global value, if one was requested.
+  void setPartition(mlir::Operation *op) const;
 
   /// Set TLS mode for the given operation based on the given variable
   /// declaration. If `isExtendingDecl` is true, then the operation is a

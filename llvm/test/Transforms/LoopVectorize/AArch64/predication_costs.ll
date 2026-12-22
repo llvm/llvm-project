@@ -351,8 +351,7 @@ exit:
 ; CHECK:   Scalarizing and predicating: %tmp2 = udiv i32 %tmp1, %x
 ; CHECK:   Scalarizing and predicating: %tmp3 = udiv i32 %tmp2, %y
 ; CHECK:   Cost of 5 for VF 2: REPLICATE ir<%tmp2> = udiv ir<%tmp1>, ir<%x> (S->V)
-; DEFAULT:    Cost of 2.5 for VF 2: REPLICATE ir<%tmp3> = udiv vp<{{.+}}>, ir<%y> (S->V)
-; VPLAN: Cost of 1.5 for VF 2: REPLICATE ir<%tmp3> = udiv vp<{{.+}}>, ir<%y> (S->V)
+; CHECK:   Cost of 2.5 for VF 2: REPLICATE ir<%tmp3> = udiv vp<{{.+}}>, ir<%y> (S->V)
 ;
 define void @predicated_udiv_operand_from_other_region(ptr %a, i1 %c, i1 %c2, i32 %x, i32 %y, i64 %n) {
 entry:
@@ -390,15 +389,14 @@ for.end:
 ; of %tmp2:
 ;
 ; Cost of %tmp2:
-;   (udiv(2) + extractelement(4) + insertelement(4)) / 2 = 5
+;   (udiv(2) + extractelement(4)) / 2 = 3
 ; Cost of %tmp3, including extracting the lanes of %tmp2:
 ;   (udiv(2) + extractelement(4) + insertelement(4)) / 4 = 2.5
 ;
 ; CHECK:   Scalarizing and predicating: %tmp2 = udiv i32 %tmp1, %x
 ; CHECK:   Scalarizing and predicating: %tmp3 = udiv i32 %tmp2, %y
-; CHECK:   Cost of 5 for VF 2: REPLICATE ir<%tmp2> = udiv ir<%tmp1>, ir<%x>{{$}}
-; DEFAULT:    Cost of 2.5 for VF 2: REPLICATE ir<%tmp3> = udiv vp<{{.+}}>, ir<%y> (S->V)
-; VPLAN: Cost of 1.5 for VF 2: REPLICATE ir<%tmp3> = udiv vp<{{.+}}>, ir<%y> (S->V)
+; CHECK:   Cost of 3 for VF 2: REPLICATE ir<%tmp2> = udiv ir<%tmp1>, ir<%x>{{$}}
+; CHECK:   Cost of 1.5 for VF 2: REPLICATE ir<%tmp3> = udiv vp<{{.+}}>, ir<%y> (S->V)
 ;
 define void @predicated_udiv_operand_from_other_region_no_vector_user(ptr %a, i1 %c, i1 %c2, i32 %x, i32 %y, i64 %n) {
 entry:
@@ -440,7 +438,7 @@ for.end:
 ;
 ; CHECK: Scalarizing and predicating: %tmp2 = load i32, ptr %gep.b, align 4
 ; CHECK: Scalarizing and predicating: %tmp3 = udiv i32 %tmp2, %y
-; CHECK: Cost of 1.5 for VF 2: REPLICATE ir<%tmp3> = udiv vp<{{.+}}>, ir<%y> (S->V)
+; CHECK: Cost of 2.5 for VF 2: REPLICATE ir<%tmp3> = udiv vp<{{.+}}>, ir<%y> (S->V)
 ;
 define void @predicated_load_operand_from_other_region(ptr %a, ptr %b, i1 %c, i1 %c2, i32 %y, i64 %n) {
 entry:
@@ -487,7 +485,7 @@ for.end:
 ; CHECK: Scalarizing: %tmp3 = call i32 @foo(i32 %tmp2)
 ; CHECK: Scalarizing and predicating: %tmp2 = udiv i32 %tmp1, %x
 ; CHECK: Cost of 5 for VF 2: REPLICATE ir<%tmp2> = udiv ir<%tmp1>, ir<%x> (S->V)
-; CHECK: Cost of 24 for VF 2: REPLICATE ir<%tmp3> = call @foo(vp<{{.+}}>)
+; CHECK: Cost of 28 for VF 2: REPLICATE ir<%tmp3> = call @foo(vp<{{.+}}>)
 ;
 define void @predicated_udiv_used_by_call(ptr %a, i1 %c, i32 %x, i64 %n) {
 entry:
@@ -522,13 +520,13 @@ for.end:
 ; is not packed. We compute the costs as:
 ;
 ; Cost of %tmp2:
-;   (udiv(2) + extractelement(4) + insertelement(4)) / 2 = 5
+;   (udiv(2) + extractelement(4)) / 2 = 3
 ; Cost of %tmp3:
 ;   call(20) + insertelement(4) = 24
 ;
 ; CHECK: Scalarizing: %tmp3 = call i32 @foo(i32 %tmp2)
 ; CHECK: Scalarizing and predicating: %tmp2 = udiv i32 %tmp1, %x
-; CHECK: Cost of 5 for VF 2: REPLICATE ir<%tmp2> = udiv ir<%tmp1>, ir<%x>{{$}}
+; CHECK: Cost of 3 for VF 2: REPLICATE ir<%tmp2> = udiv ir<%tmp1>, ir<%x>{{$}}
 ; CHECK: Cost of 24 for VF 2: REPLICATE ir<%tmp3> = call @foo(vp<{{.+}}>)
 ;
 define void @predicated_udiv_used_by_call_no_vector_user(ptr %a, i1 %c, i32 %x, i64 %n) {
@@ -554,6 +552,32 @@ loop.latch:
   br i1 %cond, label %loop.header, label %for.end
 
 for.end:
+  ret void
+}
+
+; CHECK-LABEL: replicated_call_used_by_call
+; CHECK: LV: Scalarizing:  %call.0 = call i32 @foo(i32 %l) #2
+; CHECK: LV: Scalarizing:  %call.1 = call i32 @foo(i32 %call.0) #2
+; CHECK: Cost of 28 for VF 2: REPLICATE ir<%call.0> = call @foo(ir<%l>)
+; CHECK: Cost of 24 for VF 2: REPLICATE ir<%call.1> = call @foo(ir<%call.0>)
+
+define void @replicated_call_used_by_call(ptr %a, i64 %n) {
+entry:
+  br label %loop
+
+loop:
+  %iv = phi i64 [ 0, %entry ], [ %iv.next, %loop ]
+  %gep.a = getelementptr inbounds i32, ptr %a, i64 %iv
+  %l = load i32, ptr %gep.a, align 4
+  %call.0 = call i32 @foo(i32 %l) #0
+  %call.1 = call i32 @foo(i32 %call.0) #0
+  %add = add i32 %call.0, %call.1
+  store i32 %add, ptr %gep.a, align 4
+  %iv.next = add nuw nsw i64 %iv, 1
+  %ec = icmp slt i64 %iv.next, %n
+  br i1 %ec, label %loop, label %exit
+
+exit:
   ret void
 }
 

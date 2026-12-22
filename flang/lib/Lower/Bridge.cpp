@@ -77,6 +77,7 @@
 #include "mlir/Parser/Parser.h"
 #include "mlir/Support/StateStack.h"
 #include "mlir/Transforms/RegionUtils.h"
+#include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/ScopeExit.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/StringSet.h"
@@ -550,38 +551,119 @@ private:
 
 using IncrementLoopNestInfo = llvm::SmallVector<IncrementLoopInfo, 8>;
 
+static void collectInternalProcedureSymbols(
+    const Fortran::lower::pft::FunctionLikeUnit &host,
+    llvm::SmallPtrSetImpl<const Fortran::semantics::Symbol *> &symbols) {
+  for (const Fortran::lower::pft::ContainedUnit &unit : host.containedUnitList)
+    if (const auto *internal =
+            std::get_if<Fortran::lower::pft::FunctionLikeUnit>(&unit)) {
+      for (const auto &[symbol, evaluation] : internal->entryPointList)
+        if (symbol)
+          symbols.insert(&symbol->GetUltimate());
+      collectInternalProcedureSymbols(*internal, symbols);
+    }
+}
+
 /// Expression visitor that collects the symbols whose address is taken by a
-/// LOC or %LOC reference.
+/// LOC or %LOC reference, and records local dummy argument bindings.
 struct LocArgumentSymbols
     : public Fortran::evaluate::SetTraverse<
           LocArgumentSymbols, Fortran::semantics::UnorderedSymbolSet> {
   using Base =
       Fortran::evaluate::SetTraverse<LocArgumentSymbols,
                                      Fortran::semantics::UnorderedSymbolSet>;
+  using DummyActuals =
+      llvm::DenseMap<const Fortran::semantics::Symbol *,
+                     llvm::SmallPtrSet<const Fortran::semantics::Symbol *, 2>>;
   LocArgumentSymbols() : Base{*this} {}
   using Base::operator();
 
+  static const Fortran::semantics::Symbol *
+  getArgumentSymbol(const Fortran::evaluate::ActualArgument &arg) {
+    if (const Fortran::lower::SomeExpr *expr = arg.UnwrapExpr())
+      return Fortran::evaluate::GetFirstSymbol(*expr);
+    return arg.GetAssumedTypeDummy();
+  }
+
+  static bool
+  passesByValueOrCopy(const Fortran::semantics::Symbol &dummy,
+                      const Fortran::evaluate::ActualArgument &actual,
+                      bool isElemental) {
+    // A VALUE dummy has its own storage.
+    if (dummy.attrs().test(Fortran::semantics::Attr::VALUE))
+      return true;
+    // %VAL passes the actual's contents instead of its address.
+    if (actual.isPercentVal())
+      return true;
+    // Non-elemental calls copy vector-subscripted sections. For elemental
+    // calls, ConvertCall.cpp passes the addresses of the original elements.
+    return !isElemental && Fortran::evaluate::HasVectorSubscript(actual);
+  }
+
+  const Fortran::semantics::SubprogramDetails *
+  recordCall(const Fortran::evaluate::ProcedureRef &call) {
+    const Fortran::evaluate::SymbolRef *callee = call.proc().UnwrapSymbolRef();
+    if (!callee)
+      return nullptr;
+    const Fortran::semantics::Symbol &symbol = (*callee)->GetUltimate();
+    const auto *details =
+        symbol.detailsIf<Fortran::semantics::SubprogramDetails>();
+    if (!details ||
+        (!details->stmtFunction() && !internalProcedures.contains(&symbol)))
+      return nullptr;
+    const bool isElemental = call.IsElemental();
+    // Semantics has put the effective arguments in dummy argument order.
+    for (auto [dummy, actual] :
+         llvm::zip(details->dummyArgs(), call.arguments())) {
+      if (!dummy || !actual ||
+          passesByValueOrCopy(*dummy, *actual, isElemental))
+        continue;
+      if (const Fortran::semantics::Symbol *base = getArgumentSymbol(*actual))
+        dummyActuals[&dummy->GetUltimate()].insert(&base->GetUltimate());
+    }
+    return details;
+  }
+
+  // Match the FunctionRef overload in Traverse with a non-const overload so
+  // it does not compete with the ProcedureRef overload below.
+  template <typename T>
   Fortran::semantics::UnorderedSymbolSet
-  operator()(const Fortran::evaluate::ProcedureRef &call) const {
+  operator()(const Fortran::evaluate::FunctionRef<T> &call) {
+    return (*this)(static_cast<const Fortran::evaluate::ProcedureRef &>(call));
+  }
+
+  Fortran::semantics::UnorderedSymbolSet
+  operator()(const Fortran::evaluate::ProcedureRef &call) {
     Fortran::semantics::UnorderedSymbolSet symbols = Base::operator()(call);
+    if (const Fortran::semantics::SubprogramDetails *details = recordCall(call);
+        details && details->stmtFunction() &&
+        seenStatementFunctions.insert(details).second)
+      symbols = Combine(std::move(symbols), (*this)(*details->stmtFunction()));
     const Fortran::evaluate::SpecificIntrinsic *intrinsic =
         call.proc().GetSpecificIntrinsic();
     if (!intrinsic || intrinsic->name != "loc" ||
         call.arguments().size() != 1 || !call.arguments()[0])
       return symbols;
-    const Fortran::evaluate::ActualArgument &arg = *call.arguments()[0];
-    const Fortran::semantics::Symbol *symbol = arg.GetAssumedTypeDummy();
-    if (const Fortran::lower::SomeExpr *expr = arg.UnwrapExpr())
-      symbol = Fortran::evaluate::GetFirstSymbol(*expr);
-    if (symbol)
+    if (const Fortran::semantics::Symbol *symbol =
+            getArgumentSymbol(*call.arguments()[0]))
       symbols.insert(*symbol);
     return symbols;
   }
+
+  llvm::SmallPtrSet<const Fortran::semantics::Symbol *, 4> internalProcedures;
+  llvm::SmallPtrSet<const Fortran::semantics::SubprogramDetails *, 4>
+      seenStatementFunctions;
+  DummyActuals dummyActuals;
 };
 
 /// Parse tree visitor that collects the symbols whose address is taken by a
 /// LOC or %LOC reference.
 struct LocArgumentVisitor {
+  explicit LocArgumentVisitor(
+      const Fortran::lower::pft::FunctionLikeUnit &host) {
+    collectInternalProcedureSymbols(host, expressions.internalProcedures);
+  }
+
   template <typename A>
   bool Pre(const A &) {
     return true;
@@ -596,13 +678,20 @@ struct LocArgumentVisitor {
         Fortran::semantics::GetExpr(nullptr, expr);
     if (!typedExpr)
       return true;
-    for (const Fortran::semantics::Symbol &symbol :
-         LocArgumentSymbols{}(*typedExpr))
+    for (const Fortran::semantics::Symbol &symbol : expressions(*typedExpr))
       symbols.push_back(&symbol);
     // The typed expression already covers the operands.
     return false;
   }
 
+  bool Pre(const Fortran::parser::CallStmt &stmt) {
+    if (stmt.typedCall)
+      expressions.recordCall(*stmt.typedCall);
+    // Visit argument expressions, which can contain LOC or function calls.
+    return true;
+  }
+
+  LocArgumentSymbols expressions;
   llvm::SmallVector<const Fortran::semantics::Symbol *> symbols;
 };
 } // namespace
@@ -780,10 +869,10 @@ public:
   /// Declare a function.
   void declareFunction(Fortran::lower::pft::FunctionLikeUnit &funit) {
     CHECK(builder && "declareFunction called with uninitialized builder");
-    setCurrentPosition(funit.getStartingSourceLoc());
     for (int entryIndex = 0, last = funit.entryPointList.size();
          entryIndex < last; ++entryIndex) {
       funit.setActiveEntry(entryIndex);
+      setCurrentPosition(funit.getActiveEntrySourceLoc());
       // Calling CalleeInterface ctor will build a declaration
       // mlir::func::FuncOp with no other side effects.
       // TODO: when doing some compiler profiling on real apps, it may be worth
@@ -1383,6 +1472,10 @@ public:
     return bridge.getSemanticsContext().FindScope(currentPosition);
   }
 
+  Fortran::lower::pft::Evaluation *getCurrentEvaluation() override final {
+    return evalPtr;
+  }
+
   fir::FirOpBuilder &getFirOpBuilder() override final {
     CHECK(builder && "builder is not set before calling getFirOpBuilder");
     return *builder;
@@ -1502,7 +1595,15 @@ public:
 
   bool isVisibleCrayPointerTarget(
       const Fortran::semantics::Symbol &sym) const override final {
-    return visibleCrayPointerTargets.contains(&sym.GetUltimate());
+    const Fortran::semantics::Symbol &ultimate = sym.GetUltimate();
+    if (visibleCrayPointerTargets.contains(&ultimate))
+      return true;
+    if (visibleCrayPointerCommonBlocks.empty())
+      return false;
+    const auto *block = Fortran::semantics::FindCommonBlockContaining(ultimate);
+    return block && visibleCrayPointerCommonBlocks.contains(
+                        Fortran::semantics::GetCommonBlockObjectName(
+                            *block, getLoweringOptions().getUnderscoring()));
   }
 
   void checkCoarrayEnabled() override final {
@@ -1850,7 +1951,9 @@ private:
         getEval().getOwningProcedure()->labelEvaluationMap;
     const auto iter = labelEvaluationMap.find(label);
     assert(iter != labelEvaluationMap.end() && "label missing from map");
-    return *iter->second;
+    // The label of an OpenACC loop's DO statement is the loop's label for
+    // branches from outside the loop; see resolveBranchTarget.
+    return Fortran::lower::pft::resolveBranchTarget(*iter->second, getEval());
   }
 
   void genBranch(mlir::Block *targetBlock) {
@@ -2452,11 +2555,8 @@ private:
     llvm::SmallVector<Fortran::parser::Label> labelList;
     labelList.push_back(std::get<1>(stmt.t));
     labelList.push_back(std::get<3>(stmt.t));
-    const Fortran::lower::pft::LabelEvalMap &labelEvaluationMap =
-        getEval().getOwningProcedure()->labelEvaluationMap;
-    const auto iter = labelEvaluationMap.find(std::get<2>(stmt.t));
-    assert(iter != labelEvaluationMap.end() && "label missing from map");
-    genMultiwayBranch(expr, valueList, labelList, *iter->second);
+    genMultiwayBranch(expr, valueList, labelList,
+                      evalOfLabel(std::get<2>(stmt.t)));
   }
 
   void genFIR(const Fortran::parser::AssignedGotoStmt &stmt) {
@@ -3871,10 +3971,12 @@ private:
   /// gets reported instead of miscompiled.
   ///
   /// This uses mlir::emitWarning rather than SemanticsContext::Warn:
-  /// SemanticsContext::EmitMessages runs once, immediately after semantic
+  /// Semantics::EmitMessages runs once, immediately after semantic
   /// analysis and before lowering ever starts (see FrontendAction.cpp and
-  /// bbc.cpp), so a Warn() call made here during lowering would be buffered
-  /// into the SemanticsContext's message list and never flushed to output.
+  /// bbc.cpp), so a Warn() call made here without an explicit buffer would go
+  /// into the SemanticsContext's message list and never be flushed to output.
+  /// Use mlir::emitWarning for immediate output, or pass getLoweringMessages()
+  /// to Warn() to honor Flang's warning flags and -Werror.
   void diagnoseSkippedEvaluations(
       llvm::ArrayRef<Fortran::lower::pft::Evaluation *> skipped) {
     for (Fortran::lower::pft::Evaluation *e : skipped) {
@@ -5782,17 +5884,213 @@ private:
            attr == Fortran::common::CUDADataAttr::Device;
   }
 
+  /// Return \p val as a cuf.data_transfer operand: a fir.boxchar is converted
+  /// to a descriptor, any other value is returned unchanged.
+  static mlir::Value genCUDATransferOperand(fir::FirOpBuilder &builder,
+                                            mlir::Location loc,
+                                            mlir::Value val) {
+    if (!mlir::isa<fir::BoxCharType>(val.getType()))
+      return val;
+    return hlfir::genVariableBox(loc, builder, hlfir::Entity{val});
+  }
+
+  /// Return true if \p rhs is assigned to a character \p lhs that keeps its
+  /// length, and the two lengths are not known to be equal.
+  static bool needsCUDACharacterLengthConversion(hlfir::Entity lhs,
+                                                 hlfir::Entity rhs,
+                                                 bool lhsTakesRhsLength) {
+    auto lhsTy =
+        mlir::dyn_cast<fir::CharacterType>(lhs.getFortranElementType());
+    auto rhsTy =
+        mlir::dyn_cast<fir::CharacterType>(rhs.getFortranElementType());
+    if (!lhsTy || !rhsTy || lhsTy.getFKind() != rhsTy.getFKind() ||
+        lhsTakesRhsLength)
+      return false;
+    return lhsTy != rhsTy || lhsTy.hasDynamicLen();
+  }
+
+  /// Create a host temporary with the shape of \p shapeMold and the character
+  /// type and length of \p lenMold. It has the lower bounds of \p shapeMold if
+  /// \p keepLowerBounds is set. The second result tells if it must be freed.
+  static std::pair<hlfir::Entity, bool>
+  genCUDACharacterHostTemp(mlir::Location loc, fir::FirOpBuilder &builder,
+                           hlfir::Entity shapeMold, hlfir::Entity lenMold,
+                           bool keepLowerBounds) {
+    llvm::SmallVector<mlir::Value> lenParams;
+    hlfir::genLengthParameters(loc, builder, lenMold, lenParams);
+    mlir::Type type = lenMold.getFortranElementType();
+    mlir::Value shape;
+    mlir::Value declareShape;
+    llvm::SmallVector<mlir::Value> extents;
+    if (shapeMold.isArray()) {
+      shapeMold = hlfir::derefPointersAndAllocatables(loc, builder, shapeMold);
+      shape = hlfir::genShape(loc, builder, shapeMold);
+      extents = hlfir::getExplicitExtentsFromShape(shape, builder);
+      auto seqTy =
+          mlir::cast<fir::SequenceType>(shapeMold.getElementOrSequenceType());
+      type = fir::SequenceType::get(seqTy.getShape(), type);
+      declareShape = shape;
+      if (keepLowerBounds && shapeMold.mayHaveNonDefaultLowerBounds()) {
+        mlir::Type idxTy = builder.getIndexType();
+        llvm::SmallVector<mlir::Value> lbAndExtents;
+        for (unsigned dim = 0; dim < extents.size(); ++dim) {
+          lbAndExtents.push_back(builder.createConvert(
+              loc, idxTy, hlfir::genLBound(loc, builder, shapeMold, dim)));
+          lbAndExtents.push_back(
+              builder.createConvert(loc, idxTy, extents[dim]));
+        }
+        declareShape = fir::ShapeShiftOp::create(
+            builder, loc,
+            fir::ShapeShiftType::get(builder.getContext(), extents.size()),
+            lbAndExtents);
+      }
+    }
+    auto genDeclare =
+        [declareShape](fir::FirOpBuilder &builder, mlir::Location loc,
+                       mlir::Value memref, llvm::StringRef name,
+                       mlir::Value shape,
+                       llvm::ArrayRef<mlir::Value> typeParams,
+                       fir::FortranVariableFlagsAttr attrs) -> mlir::Value {
+      auto declareOp = hlfir::DeclareOp::create(
+          builder, loc, memref, name, declareShape, typeParams,
+          /*dummy_scope=*/nullptr, /*storage=*/nullptr, /*storage_offset=*/0,
+          attrs);
+      return declareOp.getBase();
+    };
+    // As in hlfir::createTempFromMold, only a scalar of constant length is
+    // allocated on the stack.
+    bool useStack = !shape && mlir::cast<fir::CharacterType>(
+                                  lenMold.getFortranElementType())
+                                  .hasConstantLen();
+    auto [base, isHeapAlloc] = builder.createAndDeclareTemp(
+        loc, type, shape, extents, lenParams, genDeclare,
+        /*polymorphicMold=*/nullptr, useStack, ".cuf_host_tmp");
+    return {hlfir::Entity{base}, isHeapAlloc};
+  }
+
+  /// Return the address that \p val was loaded from or declared with, or
+  /// \p val itself.
+  static mlir::Value getCUDARefFromValue(mlir::Value val) {
+    if (auto loadOp = mlir::dyn_cast_or_null<fir::LoadOp>(val.getDefiningOp()))
+      return loadOp.getMemref();
+    if (!mlir::isa<fir::BaseBoxType>(val.getType()))
+      return val;
+    if (auto declOp =
+            mlir::dyn_cast_or_null<hlfir::DeclareOp>(val.getDefiningOp())) {
+      if (!declOp.getShape())
+        return val;
+      if (mlir::isa<fir::ReferenceType>(declOp.getMemref().getType()))
+        return declOp.getResults()[1];
+    }
+    return val;
+  }
+
+  /// Return the shape that the descriptor \p val was declared with, if any.
+  static mlir::Value getCUDAShapeFromDecl(mlir::Value val) {
+    if (!mlir::isa<fir::BaseBoxType>(val.getType()))
+      return {};
+    if (auto declOp =
+            mlir::dyn_cast_or_null<hlfir::DeclareOp>(val.getDefiningOp()))
+      return declOp.getShape();
+    return {};
+  }
+
+  /// Transfer between \p var and the host temporary \p temp, passed as a
+  /// descriptor so that the runtime gets its length, shape and bounds.
+  static void
+  genCUDAHostTempTransfer(mlir::Location loc, fir::FirOpBuilder &builder,
+                          hlfir::Entity var, hlfir::Entity temp,
+                          cuf::DataTransferKind kind,
+                          mlir::UnitAttr hasManagedOrUnifiedSymbols) {
+    mlir::Value varVal = genCUDATransferOperand(
+        builder, loc, getCUDARefFromValue(var.getBase()));
+    mlir::Value tempVal = hlfir::genVariableBox(loc, builder, temp);
+    mlir::Value transferShape;
+    if (fir::isa_ref_type(varVal.getType()))
+      transferShape = getCUDAShapeFromDecl(var.getBase());
+    bool toDevice = kind == cuf::DataTransferKind::HostDevice;
+    cuf::DataTransferOp::create(
+        builder, loc, toDevice ? tempVal : varVal, toDevice ? varVal : tempVal,
+        transferShape,
+        cuf::DataTransferKindAttr::get(builder.getContext(), kind),
+        hasManagedOrUnifiedSymbols);
+  }
+
+  /// Assign the character \p rhs to \p lhs on the host, where it is padded or
+  /// truncated, and transfer data that has the length of the device side.
+  static void
+  genCUDACharacterAssignOnHost(mlir::Location loc, fir::FirOpBuilder &builder,
+                               hlfir::Entity lhs, hlfir::Entity rhs,
+                               bool lhsIsDevice, bool rhsIsDevice,
+                               bool isWholeAllocatableAssignment,
+                               bool keepLhsLengthInAllocatableAssignment,
+                               mlir::UnitAttr hasManagedOrUnifiedSymbols) {
+    // An allocation by the assignment takes the bounds of the right-hand side.
+    const bool keepLowerBounds = isWholeAllocatableAssignment;
+    // Copy a device right-hand side to the host first.
+    hlfir::Entity hostRhs = rhs;
+    bool mustFreeHostRhs = false;
+    if (rhsIsDevice) {
+      hlfir::Entity deviceRhs =
+          hlfir::derefPointersAndAllocatables(loc, builder, rhs);
+      auto [temp, mustFree] = genCUDACharacterHostTemp(
+          loc, builder, deviceRhs, deviceRhs, keepLowerBounds);
+      hostRhs = temp;
+      mustFreeHostRhs = mustFree;
+      genCUDAHostTempTransfer(loc, builder, rhs, hostRhs,
+                              cuf::DataTransferKind::DeviceHost,
+                              hasManagedOrUnifiedSymbols);
+    }
+    if (lhsIsDevice) {
+      // A scalar is expanded on the host, unless the left-hand side may be
+      // allocated by the transfer.
+      hlfir::Entity shapeMold =
+          hostRhs.isArray() || isWholeAllocatableAssignment ? hostRhs : lhs;
+      auto [temp, mustFree] = genCUDACharacterHostTemp(loc, builder, shapeMold,
+                                                       lhs, keepLowerBounds);
+      hlfir::AssignOp::create(builder, loc, hostRhs, temp);
+      genCUDAHostTempTransfer(loc, builder, lhs, temp,
+                              cuf::DataTransferKind::HostDevice,
+                              hasManagedOrUnifiedSymbols);
+      hlfir::genFreeTempFromMold(loc, builder, temp, mustFree);
+    } else {
+      hlfir::AssignOp::create(builder, loc, hostRhs, lhs,
+                              isWholeAllocatableAssignment,
+                              keepLhsLengthInAllocatableAssignment);
+    }
+    hlfir::genFreeTempFromMold(loc, builder, hostRhs, mustFreeHostRhs);
+  }
+
+  /// Return an i1 that is true if the characters \p lhs and \p rhs have the
+  /// same length at runtime.
+  static mlir::Value genCUDASameCharacterLength(mlir::Location loc,
+                                                fir::FirOpBuilder &builder,
+                                                hlfir::Entity lhs,
+                                                hlfir::Entity rhs) {
+    mlir::Type idxTy = builder.getIndexType();
+    mlir::Value lhsLen = builder.createConvert(
+        loc, idxTy, hlfir::genCharLength(loc, builder, lhs));
+    mlir::Value rhsLen = builder.createConvert(
+        loc, idxTy, hlfir::genCharLength(loc, builder, rhs));
+    return mlir::arith::CmpIOp::create(
+        builder, loc, mlir::arith::CmpIPredicate::eq, lhsLen, rhsLen);
+  }
+
   void genCUDADataTransfer(fir::FirOpBuilder &builder, mlir::Location loc,
                            const Fortran::evaluate::Assignment &assign,
                            hlfir::Entity &lhs, hlfir::Entity &rhs,
                            bool isWholeAllocatableAssignment,
-                           bool keepLhsLengthInAllocatableAssignment) {
-    bool lhsIsDevice = Fortran::evaluate::HasCUDADeviceAttrs(assign.lhs);
+                           bool keepLhsLengthInAllocatableAssignment,
+                           bool sameCharacterLength = false) {
+    bool lhsIsDevice =
+        Fortran::evaluate::HasEffectiveCUDADeviceData(assign.lhs);
     // A managed/unified/device function result is not visible to the symbol
-    // collection used by HasCUDADeviceAttrs (a ProcedureRef contributes no
-    // symbols), so treat such a result as a device side for transfer direction.
-    bool rhsIsDevice = Fortran::evaluate::HasCUDADeviceAttrs(assign.rhs) ||
-                       isCUDAFunctionResultTransfer(assign);
+    // collection used by HasEffectiveCUDADeviceData (a ProcedureRef contributes
+    // no symbols), so treat such a result as a device side for transfer
+    // direction.
+    bool rhsIsDevice =
+        Fortran::evaluate::HasEffectiveCUDADeviceData(assign.rhs) ||
+        isCUDAFunctionResultTransfer(assign);
     mlir::UnitAttr hasManagedOrUnifedSymbols =
         (Fortran::evaluate::GetNbOfCUDAManagedOrUnifiedSymbols(assign.lhs) >
              0 ||
@@ -5800,41 +6098,53 @@ private:
             ? mlir::UnitAttr::get(builder.getContext())
             : nullptr;
 
-    auto getRefFromValue = [](mlir::Value val) -> mlir::Value {
-      if (auto loadOp =
-              mlir::dyn_cast_or_null<fir::LoadOp>(val.getDefiningOp()))
-        return loadOp.getMemref();
-      if (!mlir::isa<fir::BaseBoxType>(val.getType()))
-        return val;
-      if (auto declOp =
-              mlir::dyn_cast_or_null<hlfir::DeclareOp>(val.getDefiningOp())) {
-        if (!declOp.getShape())
-          return val;
-        if (mlir::isa<fir::ReferenceType>(declOp.getMemref().getType()))
-          return declOp.getResults()[1];
+    // A character assignment pads or truncates each element when the lengths
+    // differ, which is not a copy of bytes. Do it on the host and transfer
+    // data that has the length of the device side.
+    if (!sameCharacterLength && (rhs.isVariable() || !rhsIsDevice) &&
+        needsCUDACharacterLengthConversion(
+            lhs, rhs,
+            /*lhsTakesRhsLength=*/isWholeAllocatableAssignment &&
+                !keepLhsLengthInAllocatableAssignment)) {
+      auto genOnHost = [&]() {
+        genCUDACharacterAssignOnHost(loc, builder, lhs, rhs, lhsIsDevice,
+                                     rhsIsDevice, isWholeAllocatableAssignment,
+                                     keepLhsLengthInAllocatableAssignment,
+                                     hasManagedOrUnifedSymbols);
+      };
+      auto lhsTy = mlir::cast<fir::CharacterType>(lhs.getFortranElementType());
+      auto rhsTy = mlir::cast<fir::CharacterType>(rhs.getFortranElementType());
+      if (lhsTy.hasConstantLen() && rhsTy.hasConstantLen()) {
+        genOnHost();
+        return;
       }
-      return val;
-    };
+      // Lengths that are equal at runtime need no conversion.
+      builder
+          .genIfThenElse(loc,
+                         genCUDASameCharacterLength(loc, builder, lhs, rhs))
+          .genThen([&]() {
+            genCUDADataTransfer(builder, loc, assign, lhs, rhs,
+                                isWholeAllocatableAssignment,
+                                keepLhsLengthInAllocatableAssignment,
+                                /*sameCharacterLength=*/true);
+          })
+          .genElse(genOnHost)
+          .end();
+      return;
+    }
 
-    auto getShapeFromDecl = [](mlir::Value val) -> mlir::Value {
-      if (!mlir::isa<fir::BaseBoxType>(val.getType()))
-        return {};
-      if (auto declOp =
-              mlir::dyn_cast_or_null<hlfir::DeclareOp>(val.getDefiningOp()))
-        return declOp.getShape();
-      return {};
-    };
-
-    mlir::Value rhsVal = getRefFromValue(rhs.getBase());
-    mlir::Value lhsVal = getRefFromValue(lhs.getBase());
+    mlir::Value rhsVal = genCUDATransferOperand(
+        builder, loc, getCUDARefFromValue(rhs.getBase()));
+    mlir::Value lhsVal = genCUDATransferOperand(
+        builder, loc, getCUDARefFromValue(lhs.getBase()));
     // Get shape from the rhs if available otherwise get it from lhs.
     mlir::Value shape;
     if (fir::isa_ref_type(rhsVal.getType()) ||
         fir::isa_ref_type(lhsVal.getType())) {
-      if (mlir::Value rhsShape = getShapeFromDecl(rhs.getBase()))
+      if (mlir::Value rhsShape = getCUDAShapeFromDecl(rhs.getBase()))
         shape = rhsShape;
       else
-        shape = getShapeFromDecl(lhs.getBase());
+        shape = getCUDAShapeFromDecl(lhs.getBase());
     }
 
     // device = host
@@ -5854,8 +6164,10 @@ private:
         } else {
           auto associate = hlfir::genAssociateExpr(
               loc, builder, rhs, rhs.getType(), ".cuf_host_tmp");
-          cuf::DataTransferOp::create(builder, loc, associate.getBase(), lhsVal,
-                                      shape, transferKindAttr,
+          mlir::Value hostTemp =
+              genCUDATransferOperand(builder, loc, associate.getBase());
+          cuf::DataTransferOp::create(builder, loc, hostTemp, lhsVal, shape,
+                                      transferKindAttr,
                                       hasManagedOrUnifedSymbols);
           hlfir::EndAssociateOp::create(builder, loc, associate);
         }
@@ -5877,7 +6189,7 @@ private:
         builder.setInsertionPoint(firstElOp);
         // Create a temp to transfer the rhs before applying the conversion.
         hlfir::Entity entity{designateOp.getMemref()};
-        auto [temp, cleanup] = hlfir::createTempFromMold(loc, builder, entity);
+        auto [temp, mustFree] = hlfir::createTempFromMold(loc, builder, entity);
         auto transferKindAttr = cuf::DataTransferKindAttr::get(
             builder.getContext(), cuf::DataTransferKind::DeviceHost);
         cuf::DataTransferOp::create(builder, loc, designateOp.getMemref(), temp,
@@ -5888,6 +6200,7 @@ private:
         hlfir::AssignOp::create(builder, loc, elOp, lhs,
                                 isWholeAllocatableAssignment,
                                 keepLhsLengthInAllocatableAssignment);
+        hlfir::genFreeTempFromMold(loc, builder, temp, mustFree);
         return;
       }
       auto transferKindAttr = cuf::DataTransferKindAttr::get(
@@ -5983,9 +6296,10 @@ private:
                       hlfir::translateToExtendedValue(loc, builder, temp).first,
                       /*forced=*/true);
           }
-          cuf::DataTransferOp::create(builder, loc, addr, temp,
-                                      /*shape=*/mlir::Value{},
-                                      transferKindAttr);
+          cuf::DataTransferOp::create(
+              builder, loc, genCUDATransferOperand(builder, loc, addr),
+              genCUDATransferOperand(builder, loc, temp),
+              /*shape=*/mlir::Value{}, transferKindAttr);
           stmtCtx.finalizeAndPop();
           ++nbDeviceResidentObject;
         }
@@ -6143,16 +6457,18 @@ private:
             attachInlineAttributes(*lhs.getDefiningOp(), dirs);
         }
         if (isCUDATransfer && hasCUDAImplicitTransfer &&
-            Fortran::evaluate::HasCUDADeviceAttrs(assign.lhs)) {
-          auto [temp, cleanup] = hlfir::createTempFromMold(loc, builder, lhs);
+            Fortran::evaluate::HasEffectiveCUDADeviceData(assign.lhs)) {
+          auto [temp, mustFree] = hlfir::createTempFromMold(loc, builder, lhs);
           hlfir::AssignOp::create(builder, loc, rhs, temp,
                                   isWholeAllocatableAssignment,
                                   keepLhsLengthInAllocatableAssignment);
           auto transferKindAttr = cuf::DataTransferKindAttr::get(
               builder.getContext(), cuf::DataTransferKind::HostDevice);
-          cuf::DataTransferOp::create(builder, loc, temp, lhs,
-                                      /*shape=*/mlir::Value{},
-                                      transferKindAttr);
+          cuf::DataTransferOp::create(
+              builder, loc, genCUDATransferOperand(builder, loc, temp),
+              genCUDATransferOperand(builder, loc, lhs),
+              /*shape=*/mlir::Value{}, transferKindAttr);
+          hlfir::genFreeTempFromMold(loc, builder, temp, mustFree);
         } else {
           hlfir::AssignOp::create(builder, loc, rhs, lhs,
                                   isWholeAllocatableAssignment,
@@ -6580,6 +6896,11 @@ private:
         localSymbols.popScope();
     });
 
+    // A parent may continue lowering after its nested evaluations, for example
+    // an ELSE IF condition, so restore the parent as the current evaluation.
+    Fortran::lower::pft::Evaluation *previousEval{evalPtr};
+    llvm::scope_exit restoreEval([&]() { evalPtr = previousEval; });
+
     // Generate evaluation specific code. Even nop calls should usually reach
     // here in case they start a new block or require generation of a generic
     // end-of-block branch. An alternative is to add special case code
@@ -6603,8 +6924,17 @@ private:
     auto mapPassedEntity = [&](const auto arg, bool isResult = false) {
       // Count only actual source-level dummy arguments (not results or
       // host assoc tuples)
-      if (!isResult && arg.entity.has_value())
+      if (!isResult && arg.entity.has_value()) {
         argPosition++;
+        // Visible Cray pointer targets are collected after functions are
+        // declared. Mark the dummy here so it is not assumed to be nocapture.
+        if (isVisibleCrayPointerTarget(arg.entity->get())) {
+          auto blockArg = mlir::cast<mlir::BlockArgument>(arg.firArgument);
+          builder->getFunction().setArgAttr(blockArg.getArgNumber(),
+                                            fir::getTargetAttrName(),
+                                            builder->getUnitAttr());
+        }
+      }
 
       if (arg.passBy == PassBy::AddressAndLength) {
         if (callee.characterize().IsBindC())
@@ -6759,7 +7089,8 @@ private:
     }
     if (!noOpenmp && !noParallelism && absent.empty())
       return;
-    std::string assumptions = noOpenmp ? "omp_no_openmp" : "";
+    std::string assumptions =
+        noOpenmp ? Fortran::lower::omp::noOpenMPAssumption.str() : "";
     if (noParallelism) {
       if (!assumptions.empty())
         assumptions += ',';
@@ -6786,6 +7117,8 @@ private:
   /// Start translation of a function.
   void startNewFunction(Fortran::lower::pft::FunctionLikeUnit &funit) {
     assert(!builder && "expected nullptr");
+    // Specification expressions have no current executable evaluation.
+    evalPtr = nullptr;
     bridge.fctCtx().pushScope();
     bridge.cudaCleanupCtx().pushScope();
     bridge.openAccCtx().pushScope();
@@ -7241,8 +7574,8 @@ private:
   /// If \p host or one of its internal procedures uses a Cray pointer, collect
   /// the entities that the Cray pointer may visibly be associated with: the
   /// arguments of LOC and %LOC references anywhere in \p host and its internal
-  /// procedures, and the entities that share storage with them through
-  /// EQUIVALENCE or COMMON.
+  /// procedures, actual arguments reached through local dummies, and the
+  /// entities that share storage with them through EQUIVALENCE or COMMON.
   void collectVisibleCrayPointerTargets(
       const Fortran::lower::pft::FunctionLikeUnit &host) {
     // Do not walk the symbols of every procedure nest in programs without
@@ -7263,7 +7596,7 @@ private:
         });
     if (!usesCrayPointer)
       return;
-    LocArgumentVisitor visitor;
+    LocArgumentVisitor visitor{host};
     host.visit([&](const auto &functionParserNode) {
       Fortran::parser::Walk(functionParserNode, visitor);
     });
@@ -7271,13 +7604,17 @@ private:
         std::move(visitor.symbols);
     llvm::SmallPtrSet<const Fortran::semantics::EquivalenceSet *, 4>
         visitedEquivalenceSets;
-    llvm::SmallPtrSet<const Fortran::semantics::Symbol *, 4>
-        visitedCommonBlocks;
     while (!worklist.empty()) {
       const Fortran::semantics::Symbol &symbol =
           worklist.pop_back_val()->GetUltimate();
       if (!visibleCrayPointerTargets.insert(&symbol).second)
         continue;
+      // An address taken through a local dummy can reach any actual bound
+      // to that dummy by a call in this procedure nest.
+      LocArgumentSymbols::DummyActuals::iterator actuals =
+          visitor.expressions.dummyActuals.find(&symbol);
+      if (actuals != visitor.expressions.dummyActuals.end())
+        llvm::append_range(worklist, actuals->second);
       worklist.push_back(&Fortran::semantics::GetAssociationRoot(symbol));
       // A symbol can be in several equivalence sets, for instance an array in
       // `equivalence (a(1), b), (a(2), c)`.
@@ -7295,14 +7632,11 @@ private:
              equivalenceSet)
           worklist.push_back(&object.symbol);
       }
-      const Fortran::semantics::Symbol *commonBlock =
-          Fortran::semantics::FindCommonBlockContaining(symbol);
-      if (commonBlock && visitedCommonBlocks.insert(commonBlock).second) {
-        for (const Fortran::semantics::MutableSymbolRef &object :
-             commonBlock->get<Fortran::semantics::CommonBlockDetails>()
-                 .objects())
-          worklist.push_back(&*object);
-      }
+      if (const auto *block =
+              Fortran::semantics::FindCommonBlockContaining(symbol))
+        visibleCrayPointerCommonBlocks.insert(
+            Fortran::semantics::GetCommonBlockObjectName(
+                *block, getLoweringOptions().getUnderscoring()));
     }
   }
 
@@ -7312,19 +7646,20 @@ private:
     const bool hasGlobals = hostAssociations.hasGlobalAssociations();
     if (hasGlobals)
       hostAssociations.prepareGlobalBindings(funit);
-    setCurrentPosition(funit.getStartingSourceLoc());
     setCurrentFunctionUnit(&funit);
     // Internal procedures share the Cray pointer targets of their host.
     const bool isInternalProcedure =
         funit.parent.isA<Fortran::lower::pft::FunctionLikeUnit>();
     if (!isInternalProcedure) {
       assert(visibleCrayPointerTargets.empty() &&
+             visibleCrayPointerCommonBlocks.empty() &&
              "Cray pointer targets must not outlive a procedure nest");
       collectVisibleCrayPointerTargets(funit);
     }
     for (int entryIndex = 0, last = funit.entryPointList.size();
          entryIndex < last; ++entryIndex) {
       funit.setActiveEntry(entryIndex);
+      setCurrentPosition(funit.getActiveEntrySourceLoc());
       startNewFunction(funit); // the entry point for lowering this procedure
       wrapUnstructuredCount = 0;
 
@@ -7348,8 +7683,10 @@ private:
     for (Fortran::lower::pft::ContainedUnit &unit : funit.containedUnitList)
       if (auto *f = std::get_if<Fortran::lower::pft::FunctionLikeUnit>(&unit))
         lowerFunc(*f); // internal procedure
-    if (!isInternalProcedure)
+    if (!isInternalProcedure) {
       visibleCrayPointerTargets.clear();
+      visibleCrayPointerCommonBlocks.clear();
+    }
     if (hasGlobals)
       hostAssociations.releaseGlobalBindings(funit);
   }
@@ -7534,6 +7871,10 @@ private:
   llvm::SmallPtrSet<const Fortran::semantics::Symbol *, 4>
       visibleCrayPointerTargets;
 
+  /// Object names of COMMON blocks that a Cray pointer may reach in the
+  /// current procedure nest.
+  llvm::StringSet<> visibleCrayPointerCommonBlocks;
+
   /// Whether a scope of the program declares a Cray pointer. Computed when the
   /// first procedure nest is lowered.
   std::optional<bool> programDeclaresCrayPointer;
@@ -7629,13 +7970,21 @@ Fortran::lower::LoweringBridge::createFoldingContext() {
           getLanguageFeatures(), tempNames};
 }
 
-void Fortran::lower::LoweringBridge::lower(
-    const Fortran::parser::Program &prg,
-    const Fortran::semantics::SemanticsContext &semanticsContext) {
+mlir::LogicalResult
+Fortran::lower::LoweringBridge::lower(const Fortran::parser::Program &prg,
+                                      llvm::raw_ostream &diagnostics) {
   std::unique_ptr<Fortran::lower::pft::Program> pft =
       Fortran::lower::createPFT(prg, semanticsContext, getLoweringOptions());
   FirConverter converter{*this};
   converter.run(*pft);
+
+  auto &messages = converter.getLoweringMessages();
+  const bool warningsAreErrors = semanticsContext.warningsAreErrors();
+  messages.ResolveProvenances(semanticsContext.allCookedSources());
+  messages.Emit(diagnostics, semanticsContext.allCookedSources(),
+                /*echoSourceLines=*/true, &semanticsContext.languageFeatures(),
+                semanticsContext.maxErrors(), warningsAreErrors);
+  return mlir::failure(messages.AnyFatalError(warningsAreErrors));
 }
 
 void Fortran::lower::LoweringBridge::parseSourceFile(llvm::SourceMgr &srcMgr) {

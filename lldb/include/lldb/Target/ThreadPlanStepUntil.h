@@ -16,7 +16,8 @@ namespace lldb_private {
 
 class ThreadPlanStepUntil : public ThreadPlan {
 public:
-  ThreadPlanStepUntil(Thread &thread, llvm::ArrayRef<lldb::addr_t> address_list,
+  ThreadPlanStepUntil(Thread &thread,
+                      llvm::ArrayRef<ProcessAddress> address_list,
                       bool stop_others, uint32_t frame_idx = 0);
 
   ~ThreadPlanStepUntil() override;
@@ -37,15 +38,18 @@ protected:
 
 private:
   StackID m_stack_id;
-  lldb::addr_t m_step_from_insn;
+  ProcessAddress m_step_from_insn;
   lldb::break_id_t m_return_bp_id;
-  lldb::addr_t m_return_addr;
+  ProcessAddress m_return_addr;
   bool m_stepped_out;
   bool m_should_stop;
   bool m_ran_analyze;
   bool m_explains_stop;
 
-  typedef std::map<lldb::addr_t, lldb::break_id_t> until_collection;
+  /// Keyed by address space and address.
+  typedef std::map<std::pair<lldb::addr_space_t, lldb::addr_t>,
+                   lldb::break_id_t>
+      until_collection;
   until_collection m_until_points;
   bool m_stop_others;
 
