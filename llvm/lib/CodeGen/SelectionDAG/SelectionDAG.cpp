@@ -3276,8 +3276,10 @@ SelectionDAG::getValidShiftAmountRange(SDValue V, const APInt &DemandedElts,
 
   // Use computeKnownBits to find a hidden constant/knownbits (usually type
   // legalized). e.g. Hidden behind multiple bitcasts/build_vector/casts etc.
+  // Conflicting known bits mean the amount is poison. They would give an empty
+  // range, which has no minimum or maximum amount.
   KnownBits KnownAmt = computeKnownBits(V.getOperand(1), DemandedElts, Depth);
-  if (KnownAmt.getMaxValue().ult(BitWidth))
+  if (!KnownAmt.hasConflict() && KnownAmt.getMaxValue().ult(BitWidth))
     return ConstantRange::fromKnownBits(KnownAmt, /*IsSigned=*/false);
 
   return std::nullopt;
