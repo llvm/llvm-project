@@ -37,6 +37,18 @@ MLIR_CAPI_EXPORTED MlirType mlirPDLAttributeTypeGet(MlirContext ctx);
 MLIR_CAPI_EXPORTED MlirStringRef mlirPDLAttributeTypeGetName(void);
 
 //===---------------------------------------------------------------------===//
+// BlockType
+//===---------------------------------------------------------------------===//
+
+MLIR_CAPI_EXPORTED bool mlirTypeIsAPDLBlockType(MlirType type);
+
+MLIR_CAPI_EXPORTED MlirTypeID mlirPDLBlockTypeGetTypeID(void);
+
+MLIR_CAPI_EXPORTED MlirType mlirPDLBlockTypeGet(MlirContext ctx);
+
+MLIR_CAPI_EXPORTED MlirStringRef mlirPDLBlockTypeGetName(void);
+
+//===---------------------------------------------------------------------===//
 // OperationType
 //===---------------------------------------------------------------------===//
 
@@ -61,6 +73,18 @@ MLIR_CAPI_EXPORTED MlirType mlirPDLRangeTypeGet(MlirType elementType);
 MLIR_CAPI_EXPORTED MlirStringRef mlirPDLRangeTypeGetName(void);
 
 MLIR_CAPI_EXPORTED MlirType mlirPDLRangeTypeGetElementType(MlirType type);
+
+//===---------------------------------------------------------------------===//
+// RegionType
+//===---------------------------------------------------------------------===//
+
+MLIR_CAPI_EXPORTED bool mlirTypeIsAPDLRegionType(MlirType type);
+
+MLIR_CAPI_EXPORTED MlirTypeID mlirPDLRegionTypeGetTypeID(void);
+
+MLIR_CAPI_EXPORTED MlirType mlirPDLRegionTypeGet(MlirContext ctx);
+
+MLIR_CAPI_EXPORTED MlirStringRef mlirPDLRegionTypeGetName(void);
 
 //===---------------------------------------------------------------------===//
 // TypeType
