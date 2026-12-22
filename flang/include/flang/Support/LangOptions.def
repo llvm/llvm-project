@@ -54,6 +54,9 @@ LANGOPT(ExperimentalOpenACCExec, 1, false)
 LANGOPT(OpenMPIsGPU, 1, false)
 /// Generate OpenMP target code only for GPUs
 LANGOPT(OpenMPForceUSM, 1, false)
+/// Behave as if DEFAULT(NONE) was specified on all OpenMP directives that
+/// allow the DEFAULT clause (-fopenmp-default-none)
+LANGOPT(OpenMPDefaultNone, 1, false)
 /// Enable debugging in the OpenMP offloading device RTL
 LANGOPT(OpenMPTargetDebug, 32, 0)
 /// Assume work-shared loops do not have more iterations than participating

@@ -1517,6 +1517,9 @@ void Flang::ConstructJob(Compilation &C, const JobAction &JA,
 
       if (Args.hasArg(options::OPT_fopenmp_force_usm))
         CmdArgs.push_back("-fopenmp-force-usm");
+      if (Args.hasFlag(options::OPT_fopenmp_default_none,
+                       options::OPT_fno_openmp_default_none, false))
+        CmdArgs.push_back("-fopenmp-default-none");
       Args.AddLastArg(CmdArgs, options::OPT_fopenmp_simd,
                       options::OPT_fno_openmp_simd);
 
