@@ -260,6 +260,14 @@ Expected<SimpleExecutorMemoryManager::RegionInfo &>
 SimpleExecutorMemoryManager::createRegionInfo(ExecutorAddrRange R,
                                               StringRef Context) {
 
+  // Regions are keyed by start address, and the overlap checks below don't
+  // reject empty ranges on another region's boundary, so an empty region
+  // could silently replace an existing region's entry.
+  if (R.empty())
+    return make_error<StringError>(Context + ", region " + formatv("{0:x}", R) +
+                                       " is empty",
+                                   inconvertibleErrorCode());
+
   auto Slab = getSlabInfo(R, Context);
   if (!Slab)
     return Slab.takeError();
