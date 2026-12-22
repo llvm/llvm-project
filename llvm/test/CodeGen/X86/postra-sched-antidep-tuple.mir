@@ -14,9 +14,9 @@ body:             |
   ; CHECK-NEXT:   successors: %bb.1(0x80000000)
   ; CHECK-NEXT:   liveins: $rdi, $rsi, $rdx, $k1, $k2, $k3
   ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT:   $k0 = KMOVWkm killed renamable $rdi, 1, $noreg, 0, $noreg :: (load (s16))
   ; CHECK-NEXT:   renamable $k4 = KANDWkk killed renamable $k3, killed renamable $k1
-  ; CHECK-NEXT:   renamable $k3 = KMOVWkm killed renamable $rdi, 1, $noreg, 0, $noreg :: (load (s16))
-  ; CHECK-NEXT:   KMOVWmk killed renamable $rsi, 1, $noreg, 0, $noreg, killed renamable $k3 :: (store (s16))
+  ; CHECK-NEXT:   KMOVWmk killed renamable $rsi, 1, $noreg, 0, $noreg, killed $k0 :: (store (s16))
   ; CHECK-NEXT:   KMOVWmk killed renamable $rdx, 1, $noreg, 0, $noreg, killed renamable $k4 :: (store (s16))
   ; CHECK-NEXT:   JMP_1 %bb.1
   ; CHECK-NEXT: {{  $}}
@@ -51,9 +51,9 @@ body:             |
     ; CHECK-LABEL: name: rename_reg_sharing_tuple_with_def_and_use
     ; CHECK: liveins: $rdi, $rsi, $rdx, $rcx, $k1, $k3
     ; CHECK-NEXT: {{  $}}
+    ; CHECK-NEXT: $k0 = KMOVWkm killed renamable $rdi, 1, $noreg, 0, $noreg :: (load (s16))
     ; CHECK-NEXT: renamable $k4 = KANDWkk killed renamable $k3, killed renamable $k1
-    ; CHECK-NEXT: renamable $k3 = KMOVWkm killed renamable $rdi, 1, $noreg, 0, $noreg :: (load (s16))
-    ; CHECK-NEXT: KMOVWmk killed renamable $rsi, 1, $noreg, 0, $noreg, killed renamable $k3 :: (store (s16))
+    ; CHECK-NEXT: KMOVWmk killed renamable $rsi, 1, $noreg, 0, $noreg, killed $k0 :: (store (s16))
     ; CHECK-NEXT: renamable $k2 = KMOVWkm killed renamable $rcx, 1, $noreg, 0, $noreg :: (load (s16))
     ; CHECK-NEXT: renamable $k4 = KORWkk killed renamable $k4, killed renamable $k2
     ; CHECK-NEXT: KMOVWmk killed renamable $rdx, 1, $noreg, 0, $noreg, killed renamable $k4 :: (store (s16))
@@ -144,4 +144,103 @@ body:             |
     KMOVWmk killed renamable $r8, 1, $noreg, 0, $noreg, killed renamable $k2 :: (store (s16))
     KMOVWmk killed renamable $r9, 1, $noreg, 0, $noreg, killed renamable $k6 :: (store (s16))
     RET64
+...
+
+# Both $k2 and $k3 are live into bb.1, covering all regunits of $k2_k3.
+# $k3 is redefined before the jump, so its earlier live range in bb.0 is
+# independent of bb.1's live-in $k2 and its anti-dependence can be broken.
+---
+name:            rename_reg_sharing_tuple_with_both_halves_livein
+tracksRegLiveness: true
+body:             |
+  ; CHECK-LABEL: name: rename_reg_sharing_tuple_with_both_halves_livein
+  ; CHECK: bb.0:
+  ; CHECK-NEXT:   successors: %bb.1(0x80000000)
+  ; CHECK-NEXT:   liveins: $rdi, $rsi, $rdx, $r9, $k1, $k2, $k3
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT:   $k0 = KMOVWkm killed renamable $rdi, 1, $noreg, 0, $noreg :: (load (s16))
+  ; CHECK-NEXT:   renamable $k4 = KANDWkk killed renamable $k3, killed renamable $k1
+  ; CHECK-NEXT:   KMOVWmk killed renamable $rsi, 1, $noreg, 0, $noreg, killed $k0 :: (store (s16))
+  ; CHECK-NEXT:   renamable $k3 = KMOVWkm killed renamable $r9, 1, $noreg, 0, $noreg :: (load (s16))
+  ; CHECK-NEXT:   KMOVWmk killed renamable $rdx, 1, $noreg, 0, $noreg, killed renamable $k4 :: (store (s16))
+  ; CHECK-NEXT:   JMP_1 %bb.1
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT: bb.1:
+  ; CHECK-NEXT:   liveins: $rcx, $r8, $k2, $k3
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT:   KMOVWmk killed renamable $rcx, 1, $noreg, 0, $noreg, killed renamable $k2 :: (store (s16))
+  ; CHECK-NEXT:   KMOVWmk killed renamable $r8, 1, $noreg, 0, $noreg, killed renamable $k3 :: (store (s16))
+  ; CHECK-NEXT:   RET64
+  bb.0:
+    successors: %bb.1
+    liveins: $rdi, $rsi, $rdx, $r9, $k1, $k2, $k3
+    renamable $k4 = KANDWkk killed renamable $k3, killed renamable $k1
+    renamable $k3 = KMOVWkm killed renamable $rdi, 1, $noreg, 0, $noreg :: (load (s16))
+    KMOVWmk killed renamable $rsi, 1, $noreg, 0, $noreg, killed renamable $k3 :: (store (s16))
+    renamable $k3 = KMOVWkm killed renamable $r9, 1, $noreg, 0, $noreg :: (load (s16))
+    KMOVWmk killed renamable $rdx, 1, $noreg, 0, $noreg, killed renamable $k4 :: (store (s16))
+    JMP_1 %bb.1
+
+  bb.1:
+    liveins: $rcx, $r8, $k2, $k3
+    KMOVWmk killed renamable $rcx, 1, $noreg, 0, $noreg, killed renamable $k2 :: (store (s16))
+    KMOVWmk killed renamable $r8, 1, $noreg, 0, $noreg, killed renamable $k3 :: (store (s16))
+    RET64
+...
+
+# The kill of $rdx has an early-clobber def of $eax (a sub-register of $rax).
+# Breaking the anti-dependence on $rdx must not pick $rax, which would overlap
+# the early-clobber def.
+---
+name:            no_rename_to_superreg_of_early_clobber_def
+tracksRegLiveness: true
+body:             |
+  bb.0:
+    liveins: $rdi, $rdx
+    ; CHECK-LABEL: name: no_rename_to_superreg_of_early_clobber_def
+    ; CHECK: liveins: $rdi, $rdx
+    ; CHECK-NEXT: {{  $}}
+    ; CHECK-NEXT: $rcx = MOV64rm killed renamable $rdi, 1, $noreg, 0, $noreg :: (load (s64))
+    ; CHECK-NEXT: renamable $r8 = IMUL64rri8 killed renamable $rdx, 3, implicit-def dead $eflags
+    ; CHECK-NEXT: early-clobber renamable $eax = MOV32rm killed $rcx, 1, $noreg, 0, $noreg :: (load (s32))
+    ; CHECK-NEXT: renamable $r8d = ADD32rr killed renamable $r8d, killed renamable $eax, implicit-def dead $eflags
+    ; CHECK-NEXT: $eax = MOV32rr killed renamable $r8d
+    ; CHECK-NEXT: RET64 killed $eax
+    renamable $r8 = IMUL64rri8 killed renamable $rdx, 3, implicit-def dead $eflags
+    renamable $rdx = MOV64rm killed renamable $rdi, 1, $noreg, 0, $noreg :: (load (s64))
+    early-clobber renamable $eax = MOV32rm killed renamable $rdx, 1, $noreg, 0, $noreg :: (load (s32))
+    renamable $r8d = ADD32rr killed renamable $r8d, killed renamable $eax, implicit-def dead $eflags
+    $eax = MOV32rr killed renamable $r8d
+    RET64 killed $eax
+...
+
+# Breaking an anti-dependence on the tuple $k2_k3 must also clear liveness for
+# its sub-registers ($k2 and $k3). Here $k2 is used before the tuple def, while
+# $k3 is free and needed to break an earlier anti-dependence on $k4 in the same
+# scheduling region.
+---
+name:            reuse_subreg_of_renamed_antidep_tuple
+tracksRegLiveness: true
+body:             |
+  bb.0:
+    liveins: $rdi, $rsi, $rdx, $zmm0, $zmm1, $k0, $k1, $k2, $k4, $k5, $k6, $k7
+    ; CHECK-LABEL: name: reuse_subreg_of_renamed_antidep_tuple
+    ; CHECK: liveins: $rdi, $rsi, $rdx, $zmm0, $zmm1, $k0, $k1, $k2, $k4, $k5, $k6, $k7
+    ; CHECK-NEXT: {{  $}}
+    ; CHECK-NEXT: $k3 = KMOVWkm killed renamable $rdi, 1, $noreg, 0, $noreg :: (load (s16))
+    ; CHECK-NEXT: renamable $k7 = KANDWkk killed renamable $k0, killed renamable $k1
+    ; CHECK-NEXT: renamable $k5 = KANDWkk killed renamable $k4, killed renamable $k5
+    ; CHECK-NEXT: $k0_k1 = VP2INTERSECTDZrr killed renamable $zmm0, killed renamable $zmm1
+    ; CHECK-NEXT: MASKPAIR16STORE killed renamable $rsi, 1, $noreg, 0, $noreg, killed $k0_k1 :: (store (s32))
+    ; CHECK-NEXT: renamable $k6 = KANDWkk killed $k3, killed renamable $k2
+    ; CHECK-NEXT: KMOVWmk killed renamable $rdx, 1, $noreg, 0, $noreg, killed renamable $k6 :: (store (s16))
+    ; CHECK-NEXT: RET64 killed $k5, killed $k7
+    renamable $k5 = KANDWkk killed renamable $k4, killed renamable $k5
+    renamable $k4 = KMOVWkm killed renamable $rdi, 1, $noreg, 0, $noreg :: (load (s16))
+    renamable $k6 = KANDWkk killed renamable $k4, killed renamable $k2
+    renamable $k7 = KANDWkk killed renamable $k0, killed renamable $k1
+    renamable $k2_k3 = VP2INTERSECTDZrr killed renamable $zmm0, killed renamable $zmm1
+    MASKPAIR16STORE killed renamable $rsi, 1, $noreg, 0, $noreg, killed renamable $k2_k3 :: (store (s32))
+    KMOVWmk killed renamable $rdx, 1, $noreg, 0, $noreg, killed renamable $k6 :: (store (s16))
+    RET64 killed $k5, killed $k7
 ...

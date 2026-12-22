@@ -62,34 +62,29 @@ void CriticalAntiDepBreaker::StartBlock(MachineBasicBlock *BB) {
   KeepRegs.reset();
 
   bool IsReturnBlock = BB->isReturnBlock();
+  auto MarkLiveOut = [&](MCRegister Reg) {
+    for (MCPhysReg SubReg : TRI->subregs_inclusive(Reg)) {
+      Classes[SubReg] = reinterpret_cast<TargetRegisterClass *>(-1);
+      KillIndices[SubReg] = BBSize;
+      DefIndices[SubReg] = ~0u;
+    }
+  };
 
   // Examine the live-in regs of all successors.
   for (const MachineBasicBlock *Succ : BB->successors())
-    for (const auto &LI : Succ->liveins()) {
-      for (MCRegAliasIterator AI(LI.PhysReg, TRI, true); AI.isValid(); ++AI) {
-        MCRegister Reg = *AI;
-        Classes[Reg.id()] = reinterpret_cast<TargetRegisterClass *>(-1);
-        KillIndices[Reg.id()] = BBSize;
-        DefIndices[Reg.id()] = ~0u;
-      }
-    }
+    for (const auto &LI : Succ->liveins())
+      MarkLiveOut(LI.PhysReg);
 
   // Mark live-out callee-saved registers. In a return block this is
   // all callee-saved registers. In non-return this is any
   // callee-saved register that is not saved in the prolog.
   const MachineFrameInfo &MFI = MF.getFrameInfo();
   BitVector Pristine = MFI.getPristineRegs(MF);
-  for (const MCPhysReg *I = MF.getRegInfo().getCalleeSavedRegs(); *I;
-       ++I) {
+  for (const MCPhysReg *I = MF.getRegInfo().getCalleeSavedRegs(); *I; ++I) {
     unsigned Reg = *I;
     if (!IsReturnBlock && !Pristine.test(Reg))
       continue;
-    for (MCRegAliasIterator AI(*I, TRI, true); AI.isValid(); ++AI) {
-      MCRegister Reg = *AI;
-      Classes[Reg.id()] = reinterpret_cast<TargetRegisterClass *>(-1);
-      KillIndices[Reg.id()] = BBSize;
-      DefIndices[Reg.id()] = ~0u;
-    }
+    MarkLiveOut(*I);
   }
 }
 
@@ -301,9 +296,6 @@ void CriticalAntiDepBreaker::ScanInstruction(MachineInstr &MI, unsigned Count) {
         if (!Keep)
           KeepRegs.reset(SubregReg);
       }
-      // Conservatively mark super-registers as unusable.
-      for (MCPhysReg SR : TRI->superregs(Reg))
-        Classes[SR] = reinterpret_cast<TargetRegisterClass *>(-1);
     }
   }
   for (unsigned i = 0, e = MI.getNumOperands(); i != e; ++i) {
@@ -328,12 +320,14 @@ void CriticalAntiDepBreaker::ScanInstruction(MachineInstr &MI, unsigned Count) {
     RegRefs.emplace(Reg, &MO);
 
     // It wasn't previously live but now it is, this is a kill.
-    // Repeat for all aliases.
-    for (MCRegAliasIterator AI(Reg, TRI, true); AI.isValid(); ++AI) {
-      MCRegister AliasReg = *AI;
-      if (KillIndices[AliasReg.id()] == ~0u) {
-        KillIndices[AliasReg.id()] = Count;
-        DefIndices[AliasReg.id()] = ~0u;
+    // Repeat for all subregisters. Do not mark super-registers as live here,
+    // since a super-register may only partially overlap.
+    // For example a tuple of indendent registers.
+    // and a subsequent def of Reg only clears subregs_inclusive(Reg).
+    for (MCPhysReg SubregReg : TRI->subregs_inclusive(Reg)) {
+      if (KillIndices[SubregReg] == ~0u) {
+        KillIndices[SubregReg] = Count;
+        DefIndices[SubregReg] = ~0u;
       }
     }
   }
@@ -365,11 +359,13 @@ bool CriticalAntiDepBreaker::isNewRegClobberedByRefs(RegRefIter RegRefBegin,
     // Handle cases in which this instruction defines NewReg.
     MachineInstr *MI = RefOper->getParent();
     for (const MachineOperand &CheckOper : MI->operands()) {
-      if (CheckOper.isRegMask() && CheckOper.clobbersPhysReg(NewReg))
+      if (CheckOper.isRegMask() &&
+          any_of(TRI->subregs_inclusive(NewReg),
+                 [&](MCPhysReg SR) { return CheckOper.clobbersPhysReg(SR); }))
         return true;
 
       if (!CheckOper.isReg() || !CheckOper.isDef() ||
-          CheckOper.getReg() != NewReg)
+          !TRI->regsOverlap(CheckOper.getReg(), NewReg))
         continue;
 
       // Don't allow the instruction to define NewReg and AntiDepReg.
@@ -412,12 +408,18 @@ MCRegister CriticalAntiDepBreaker::findSuitableFreeRegister(
     assert(((KillIndices[AntiDepReg.id()] == ~0u) !=
             (DefIndices[AntiDepReg.id()] == ~0u)) &&
            "Kill and Def maps aren't consistent for AntiDepReg!");
-    assert(((KillIndices[NewReg.id()] == ~0u) !=
-            (DefIndices[NewReg.id()] == ~0u)) &&
-           "Kill and Def maps aren't consistent for NewReg!");
-    if (KillIndices[NewReg.id()] != ~0u ||
-        Classes[NewReg.id()] == reinterpret_cast<TargetRegisterClass *>(-1) ||
-        KillIndices[AntiDepReg.id()] > DefIndices[NewReg.id()])
+    bool SubRegConflict = false;
+    for (MCPhysReg SubReg : TRI->subregs_inclusive(NewReg)) {
+      assert(((KillIndices[SubReg] == ~0u) != (DefIndices[SubReg] == ~0u)) &&
+             "Kill and Def maps aren't consistent for NewReg!");
+      if (KillIndices[SubReg] != ~0u ||
+          Classes[SubReg] == reinterpret_cast<TargetRegisterClass *>(-1) ||
+          KillIndices[AntiDepReg.id()] > DefIndices[SubReg]) {
+        SubRegConflict = true;
+        break;
+      }
+    }
+    if (SubRegConflict)
       continue;
     // If NewReg overlaps any of the forbidden registers, we can't use it.
     bool Forbidden = false;
@@ -465,7 +467,8 @@ BreakAntiDependencies(const std::vector<SUnit> &SUnits,
                       << (Max->getDepth() + Max->Latency) << "\n");
     LLVM_DEBUG(dbgs() << "Available regs:");
     for (unsigned Reg = 1; Reg < TRI->getNumRegs(); ++Reg) {
-      if (KillIndices[Reg] == ~0u)
+      if (all_of(TRI->subregs_inclusive(Reg),
+                 [&](MCPhysReg SR) { return KillIndices[SR] == ~0u; }))
         LLVM_DEBUG(dbgs() << " " << printReg(Reg, TRI));
     }
     LLVM_DEBUG(dbgs() << '\n');
@@ -675,12 +678,15 @@ BreakAntiDependencies(const std::vector<SUnit> &SUnits,
                 (DefIndices[NewReg.id()] == ~0u)) &&
                "Kill and Def maps aren't consistent for NewReg!");
 
-        Classes[AntiDepReg.id()] = nullptr;
-        DefIndices[AntiDepReg.id()] = KillIndices[AntiDepReg.id()];
-        KillIndices[AntiDepReg.id()] = ~0u;
-        assert(((KillIndices[AntiDepReg.id()] == ~0u) !=
-                (DefIndices[AntiDepReg.id()] == ~0u)) &&
-               "Kill and Def maps aren't consistent for AntiDepReg!");
+        unsigned AntiDepKill = KillIndices[AntiDepReg.id()];
+        for (MCPhysReg SubReg : TRI->subregs_inclusive(AntiDepReg)) {
+          Classes[SubReg] = nullptr;
+          DefIndices[SubReg] = AntiDepKill;
+          KillIndices[SubReg] = ~0u;
+          assert(((KillIndices[SubReg] == ~0u) !=
+                  (DefIndices[SubReg] == ~0u)) &&
+                 "Kill and Def maps aren't consistent for AntiDepReg!");
+        }
 
         RegRefs.erase(AntiDepReg);
         LastNewReg[AntiDepReg.id()] = NewReg;
