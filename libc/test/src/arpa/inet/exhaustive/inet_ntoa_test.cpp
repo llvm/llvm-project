@@ -17,19 +17,10 @@
 #include "src/__support/net/byte_order.h"
 #include "src/arpa/inet/inet_ntoa.h"
 #include "test/UnitTest/Test.h"
+#include "test/src/arpa/inet/exhaustive/exhaustive_test.h"
 
-#include <atomic>
 #include <cstddef>
-#include <iostream>
-#include <sstream>
-#include <thread>
-#include <vector>
 
-static constexpr uint64_t NUM_ADDRESSES = 1ULL << 32;
-// Number of consecutive addresses a thread claims at a time.
-static constexpr uint64_t CHUNK_SIZE = 1ULL << 20;
-// Progress is reported each time this many addresses have been claimed.
-static constexpr uint64_t PROGRESS_INTERVAL = NUM_ADDRESSES / 64;
 // Longest result is "255.255.255.255" plus the terminating null byte.
 static constexpr size_t MAX_RESULT_SIZE = 16;
 
@@ -74,65 +65,15 @@ static bool check(uint32_t value) {
   return actual != nullptr && matches_expected(expected, actual);
 }
 
-static void record_first_failure(std::atomic<uint64_t> &first_failure,
-                                 uint64_t value) {
-  uint64_t current = first_failure.load();
-  while (value < current &&
-         !first_failure.compare_exchange_weak(current, value))
-    ;
-}
-
 TEST(LlvmLibcInetNtoaExhaustiveTest, AllAddresses) {
-  unsigned n_threads = std::thread::hardware_concurrency();
-#ifdef LIBC_TEST_MAX_CONCURRENCY
-  if (n_threads == 0 || n_threads > LIBC_TEST_MAX_CONCURRENCY)
-    n_threads = LIBC_TEST_MAX_CONCURRENCY;
-#endif
-  if (n_threads == 0)
-    n_threads = 1;
-
-  std::atomic<uint64_t> next_chunk(0);
-  std::atomic<uint64_t> failed(0);
-  // NUM_ADDRESSES means that no address has failed.
-  std::atomic<uint64_t> first_failure(NUM_ADDRESSES);
-
-  std::vector<std::thread> thread_list;
-  thread_list.reserve(n_threads);
-  for (unsigned i = 0; i < n_threads; ++i) {
-    thread_list.emplace_back([&]() {
-      while (true) {
-        uint64_t begin = next_chunk.fetch_add(CHUNK_SIZE);
-        if (begin >= NUM_ADDRESSES)
-          return;
-        if (begin % PROGRESS_INTERVAL == 0) {
-          std::stringstream msg;
-          msg << (100 * begin / NUM_ADDRESSES) << "% is in process     \r";
-          std::cout << msg.str() << std::flush;
-        }
-
-        uint64_t failed_in_chunk = 0;
-        for (uint64_t value = begin; value < begin + CHUNK_SIZE; ++value) {
-          if (check(static_cast<uint32_t>(value)))
-            continue;
-          if (failed_in_chunk == 0)
-            record_first_failure(first_failure, value);
-          ++failed_in_chunk;
-        }
-        if (failed_in_chunk > 0)
-          failed.fetch_add(failed_in_chunk);
-      }
-    });
-  }
-  for (std::thread &thread : thread_list)
-    thread.join();
-  std::cout << std::endl;
+  ExhaustiveResult result = check_all_uint32(check);
 
   // Repeat the lowest failing address on this thread to report its strings.
-  if (first_failure.load() < NUM_ADDRESSES) {
-    uint32_t value = static_cast<uint32_t>(first_failure.load());
+  if (result.failed > 0) {
     char expected[MAX_RESULT_SIZE];
-    format_expected(value, expected);
-    EXPECT_STREQ(expected, LIBC_NAMESPACE::inet_ntoa(make_addr(value)));
+    format_expected(result.first_failure, expected);
+    EXPECT_STREQ(expected,
+                 LIBC_NAMESPACE::inet_ntoa(make_addr(result.first_failure)));
   }
-  ASSERT_EQ(failed.load(), uint64_t{0});
+  ASSERT_EQ(result.failed, uint64_t{0});
 }

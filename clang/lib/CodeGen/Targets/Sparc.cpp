@@ -296,6 +296,23 @@ private:
       Size = Offset + Bits;
     }
 
+    // Add a vector element of Bits bits at Offset. As in GCC, a vector is
+    // passed like a floating-point value of the same size: a 4-byte vector
+    // like a float and each 8 bytes of a larger vector like a double. GCC
+    // puts a vector of less than 4 bytes in the low bits of a float register,
+    // which cannot be expressed here, so such a vector stays in an integer
+    // register.
+    void addVector(uint64_t Offset, uint64_t Bits) {
+      if (Bits == 32) {
+        addFloat(Offset, llvm::Type::getFloatTy(Context), 32);
+        return;
+      }
+      if (Bits % 64 != 0)
+        return;
+      for (uint64_t I = 0; I != Bits; I += 64)
+        addFloat(Offset + I, llvm::Type::getDoubleTy(Context), 64);
+    }
+
     // Add a struct type to the coercion type, starting at Offset (in bits).
     void addStruct(uint64_t Offset, llvm::StructType *StrTy) {
       const llvm::StructLayout *Layout = DL.getStructLayout(StrTy);
@@ -314,6 +331,9 @@ private:
           break;
         case llvm::Type::FP128TyID:
           addFloat(ElemOffset, ElemTy, 128);
+          break;
+        case llvm::Type::FixedVectorTyID:
+          addVector(ElemOffset, DL.getTypeSizeInBits(ElemTy));
           break;
         case llvm::Type::PointerTyID:
           if (ElemOffset % 64 == 0) {

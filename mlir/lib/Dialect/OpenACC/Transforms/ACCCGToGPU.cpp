@@ -424,6 +424,8 @@ private:
   void processReductionCombineOp(acc::ReductionCombineOp op);
   /// Lower `acc.reduction_combine_region`.
   void processCombineRegionOp(acc::ReductionCombineRegionOp op);
+  /// Lower `acc.reduction_destroy`.
+  void processReductionDestroyOp(acc::ReductionDestroyOp op);
   /// Clone a leaf operation into the lowered region.
   void processGenericOp(Operation *op);
   /// Clone and recursively lower an operation with nested regions.
@@ -896,8 +898,8 @@ ACCCGToGPULowering::isEligibleForSharedMemory(acc::PrivateLocalOp privateLocal,
   if (!isCandidate.value())
     return std::nullopt;
   std::optional<int64_t> upperBound =
-      getPrivateLocalSharedMemoryUpperBoundBytes(privateLocal, computeRegion,
-                                                 module, defaultPolicy);
+      getPrivateLocalSharedMemoryUpperBoundBytes(
+          privateLocal, computeRegion, module, defaultPolicy, &accSupport);
   assert(upperBound && "candidate private_local must have an upper bound");
   int64_t elementSize =
       getElementSizeInBytes(privateLocal.getLoc(), baseTy.getElementType());
@@ -4676,6 +4678,12 @@ void ACCCGToGPULowering::processCombineRegionOp(
   });
 }
 
+void ACCCGToGPULowering::processReductionDestroyOp(acc::ReductionDestroyOp op) {
+  // Inline the destroy code in place of the op.
+  for (Operation &innerOp : op.getRegion().front().without_terminator())
+    processOp(&innerOp);
+}
+
 void ACCCGToGPULowering::processGenericOp(Operation *op) {
   // Operations with no regions or operations for which we know
   // no recursive processing is needed can be fully cloned.
@@ -4757,6 +4765,8 @@ void ACCCGToGPULowering::processOp(Operation *op) {
   } else if (auto combineRegionOp =
                  dyn_cast<acc::ReductionCombineRegionOp>(op)) {
     processCombineRegionOp(combineRegionOp);
+  } else if (auto destroyOp = dyn_cast<acc::ReductionDestroyOp>(op)) {
+    processReductionDestroyOp(destroyOp);
   } else if (acc::ReductionOp accReductionOp = dyn_cast<acc::ReductionOp>(op)) {
     mapping.map(accReductionOp->getResult(0), accReductionOp.getVarPtr());
   } else if (mapping.contains(op)) {

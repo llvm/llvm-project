@@ -60,11 +60,10 @@ void ExprEngine::VisitBinaryOperator(const BinaryOperator* B,
         // Ensure that if `p` is a pointer and `i` is an integer with Unknown
         // value, then `p+i`, `i+p` and `p-i` are evaluated to element regions
         // (with a symbolic offset) instead of Unknown.
-        auto ConjureIfNeeded = [this, SF](SVal &V, SVal Other, QualType VTy) {
+        auto ConjureIfNeeded = [this](SVal &V, SVal Other, QualType VTy) {
           if (isa<Loc>(Other) && VTy->isIntegralOrEnumerationType() &&
               V.isUnknown()) {
-            V = svalBuilder.conjureSymbolVal(getCFGElementRef(), SF, VTy,
-                                             getNumVisitedCurrent());
+            V = svalBuilder.conjureSymbolVal(VTy);
           }
         };
         ConjureIfNeeded(RightV, LeftV, RHS->getType());
@@ -138,9 +137,7 @@ void ExprEngine::VisitBinaryOperator(const BinaryOperator* B,
         // The symbolic value is actually for the type of the left-hand side
         // expression, not the computation type, as this is the value the
         // LValue on the LHS will bind to.
-        StoredInLeftV = svalBuilder.conjureSymbolVal(
-            /*symbolTag=*/nullptr, getCFGElementRef(), SF, LTy,
-            getNumVisitedCurrent());
+        StoredInLeftV = svalBuilder.conjureSymbolVal(LTy);
         // However, we need to convert the symbol to the computation type.
         Result = svalBuilder.evalCast(StoredInLeftV, CTy, LTy);
       } else {
@@ -437,9 +434,7 @@ void ExprEngine::VisitCastExpr(const CastExpr *CastE, ExplodedNode *Pred,
     } else {
       // If we don't know if the cast succeeded, conjure a new symbol.
       if (val.isUnknown()) {
-        DefinedOrUnknownSVal NewSym = svalBuilder.conjureSymbolVal(
-            /*symbolTag=*/nullptr, getCFGElementRef(), SF, resultType,
-            getNumVisitedCurrent());
+        DefinedOrUnknownSVal NewSym = svalBuilder.conjureSymbolVal(resultType);
         State = State->BindExpr(CastE, SF, NewSym);
       } else
         // Else, bind to the derived region value.
@@ -460,11 +455,8 @@ void ExprEngine::VisitCastExpr(const CastExpr *CastE, ExplodedNode *Pred,
     }
 
     // Failed to cast or the result is unknown, fall back to conservative.
-    if (val.isUnknown()) {
-      val = svalBuilder.conjureSymbolVal(
-          /*symbolTag=*/nullptr, getCFGElementRef(), SF, resultType,
-          getNumVisitedCurrent());
-    }
+    if (val.isUnknown())
+      val = svalBuilder.conjureSymbolVal(resultType);
     Dst.insert(Engine.makeNodeWithBinding(Pred, CastE, val));
     return;
   }
@@ -504,9 +496,7 @@ void ExprEngine::VisitCastExpr(const CastExpr *CastE, ExplodedNode *Pred,
     QualType resultType = CastE->getType();
     if (CastE->isGLValue())
       resultType = getContext().getPointerType(resultType);
-    SVal result = svalBuilder.conjureSymbolVal(
-        /*symbolTag=*/nullptr, getCFGElementRef(), SF, resultType,
-        getNumVisitedCurrent());
+    SVal result = svalBuilder.conjureSymbolVal(resultType);
     Dst.insert(Engine.makeNodeWithBinding(Pred, CastE, result));
     return;
   }
@@ -595,9 +585,7 @@ void ExprEngine::VisitDeclStmt(const DeclStmt *DS, ExplodedNode *Pred,
       Ty = getContext().getPointerType(Ty);
     }
 
-    InitVal = svalBuilder.conjureSymbolVal(
-        /*symbolTag=*/nullptr, getCFGElementRef(), SF, Ty,
-        getNumVisitedCurrent());
+    InitVal = svalBuilder.conjureSymbolVal(Ty);
   }
 
   evalBind(Dst, DS, Pred, State->getLValue(VD, SF), InitVal, true);
