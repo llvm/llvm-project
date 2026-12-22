@@ -5,6 +5,7 @@
 
 typedef __INTPTR_TYPE__ intptr_t;
 typedef __PTRDIFF_TYPE__ ptrdiff_t;
+typedef __SIZE_TYPE__ size_t;
 
 _Static_assert(1, "");
 
@@ -497,3 +498,10 @@ const union u {
   char c[2];
 } str[] = {"", ""};
 const int strcmpFoo = strcmp((const char *)str, (const char *)str); // all-error {{not a compile-time constant}}
+
+extern void *memchr(const void *, int, size_t);
+#define A(expr) ((expr) ? (void)0 : (void)1)
+static const char s[1] = "1";
+void testMemchr(void) {
+  A(memchr(&s, 0, sizeof s) == 0);
+}
