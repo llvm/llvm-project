@@ -29,7 +29,7 @@ define void @main() {
 ; CHECK-NEXT: Exiting function: retonly_capture_provenance
 ; CHECK-NEXT:   %p1 = call ptr @retonly_capture_provenance(ptr %p) => ptr 0x14 [p]
 ; CHECK-NEXT:   store i32 1, ptr %p1, align 4
-; CHECK-NEXT:   %p2 = load ptr, ptr @g, align 8 => ptr 0x14 [p none]
+; CHECK-NEXT:   %p2 = load ptr, ptr @g, align 8 => ptr 0x14 [p NoModRef]
 ; CHECK-NEXT: Stacktrace:
 ; CHECK-NEXT: #0   store i32 1, ptr %p2, align 4 at @main <stdin>:20
 ; CHECK-NEXT: Immediate UB detected: Invalid memory access via a pointer with nullary provenance.

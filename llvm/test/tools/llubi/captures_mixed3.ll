@@ -40,11 +40,11 @@ define void @main() {
 ; CHECK-NEXT:   store ptr %a, ptr @g, align 8
 ; CHECK-NEXT:   ret ptr %a
 ; CHECK-NEXT: Exiting function: capture_both
-; CHECK-NEXT:   %ret = call ptr @capture_both(ptr %p) => ptr 0x14 [p read_provenance]
-; CHECK-NEXT:   %mem = load ptr, ptr @g, align 8 => ptr 0x14 [p read_provenance]
+; CHECK-NEXT:   %ret = call ptr @capture_both(ptr %p) => ptr 0x14 [p Ref]
+; CHECK-NEXT:   %mem = load ptr, ptr @g, align 8 => ptr 0x14 [p Ref]
 ; CHECK-NEXT: Entering function: mix_pointer
-; CHECK-NEXT:   ptr %pa = ptr 0x14 [p read_provenance]
-; CHECK-NEXT:   ptr %pb = ptr 0x14 [p read_provenance]
+; CHECK-NEXT:   ptr %pa = ptr 0x14 [p Ref]
+; CHECK-NEXT:   ptr %pb = ptr 0x14 [p Ref]
 ; CHECK-NEXT:   %ba = bitcast ptr %pa to <2 x b32> => { b32 00010100(10001011) 00000000(11111001) 00000000(01000000) 00000000(00111110) , b32 00000000(01111100) 00000000(00111010) 00000000(11111101) 00000000(11111101)  }
 ; CHECK-NEXT:   %bb = bitcast ptr %pb to <2 x b32> => { b32 00010100(00111110) 00000000(11011100) 00000000(01000001) 00000000(11001011) , b32 00000000(11000101) 00000000(00110111) 00000000(11101000) 00000000(00101000)  }
 ; CHECK-NEXT:   %bc = shufflevector <2 x b32> %ba, <2 x b32> %bb, <2 x i32> <i32 0, i32 3> => { b32 00010100(10001011) 00000000(11111001) 00000000(01000000) 00000000(00111110) , b32 00000000(11000101) 00000000(00110111) 00000000(11101000) 00000000(00101000)  }

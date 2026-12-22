@@ -46,17 +46,17 @@ define void @main() {
 ; CHECK-NEXT:   ptr %a = ptr 0x14 [p1]
 ; CHECK-NEXT:   ret ptr %a
 ; CHECK-NEXT: Exiting function: capture_read_provenance
-; CHECK-NEXT:   %p2 = call ptr @capture_read_provenance(ptr %p1) => ptr 0x14 [p1 read_provenance]
+; CHECK-NEXT:   %p2 = call ptr @capture_read_provenance(ptr %p1) => ptr 0x14 [p1 Ref]
 ; CHECK-NEXT: Entering function: captured_by_mem
-; CHECK-NEXT:   ptr %a = ptr 0x14 [p1 read_provenance]
+; CHECK-NEXT:   ptr %a = ptr 0x14 [p1 Ref]
 ; CHECK-NEXT:   store ptr %a, ptr @g, align 8
 ; CHECK-NEXT:   ret void
 ; CHECK-NEXT: Exiting function: captured_by_mem
 ; CHECK-NEXT:   call void @captured_by_mem(ptr %p2)
-; CHECK-NEXT:   %p3 = load ptr, ptr @g, align 8 => ptr 0x14 [p1 read_provenance]
+; CHECK-NEXT:   %p3 = load ptr, ptr @g, align 8 => ptr 0x14 [p1 Ref]
 ; CHECK-NEXT: Entering function: mix_pointer
-; CHECK-NEXT:   ptr %pa = ptr 0x14 [p1 read_provenance]
-; CHECK-NEXT:   ptr %pb = ptr 0x14 [p1 read_provenance]
+; CHECK-NEXT:   ptr %pa = ptr 0x14 [p1 Ref]
+; CHECK-NEXT:   ptr %pb = ptr 0x14 [p1 Ref]
 ; CHECK-NEXT:   %ba = bitcast ptr %pa to <2 x b32> => { b32 00010100(10001011) 00000000(11111001) 00000000(01000000) 00000000(00111110) , b32 00000000(01111100) 00000000(00111010) 00000000(11111101) 00000000(11111101)  }
 ; CHECK-NEXT:   %bb = bitcast ptr %pb to <2 x b32> => { b32 00010100(00111110) 00000000(11011100) 00000000(01000001) 00000000(11001011) , b32 00000000(11000101) 00000000(00110111) 00000000(11101000) 00000000(00101000)  }
 ; CHECK-NEXT:   %bc = shufflevector <2 x b32> %ba, <2 x b32> %bb, <2 x i32> <i32 0, i32 3> => { b32 00010100(10001011) 00000000(11111001) 00000000(01000000) 00000000(00111110) , b32 00000000(11000101) 00000000(00110111) 00000000(11101000) 00000000(00101000)  }

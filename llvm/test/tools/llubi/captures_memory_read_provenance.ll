@@ -30,7 +30,7 @@ define void @main() {
 ; CHECK-NEXT:   ret void
 ; CHECK-NEXT: Exiting function: capture_read_provenance
 ; CHECK-NEXT:   call void @capture_read_provenance(ptr %p)
-; CHECK-NEXT:   %q = load ptr, ptr @g, align 8 => ptr 0x14 [p read_provenance]
+; CHECK-NEXT:   %q = load ptr, ptr @g, align 8 => ptr 0x14 [p Ref]
 ; CHECK-NEXT:   %v = load i32, ptr %q, align 4 => i32 0
 ; CHECK-NEXT: Stacktrace:
 ; CHECK-NEXT: #0   store i32 1, ptr %q, align 4 at @main <stdin>:21

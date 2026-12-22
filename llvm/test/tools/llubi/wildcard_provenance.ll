@@ -31,7 +31,7 @@ define void @main() {
 ; CHECK-NEXT:   ptr %p = ptr 0x8 [p]
 ; CHECK-NEXT:   ret ptr %p
 ; CHECK-NEXT: Exiting function: identity
-; CHECK-NEXT:   %p_read_provenance_only = call ptr @identity(ptr captures(read_provenance) %p) => ptr 0x8 [p read_provenance]
+; CHECK-NEXT:   %p_read_provenance_only = call ptr @identity(ptr captures(read_provenance) %p) => ptr 0x8 [p Ref]
 ; CHECK-NEXT: Entering function: identity
 ; CHECK-NEXT:   ptr %p = ptr 0x8 [p]
 ; CHECK-NEXT:   ret ptr %p

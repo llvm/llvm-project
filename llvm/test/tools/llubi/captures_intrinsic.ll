@@ -18,7 +18,7 @@ define void @main() {
 ; CHECK: Entering function: main
 ; CHECK-NEXT:   %p = alloca i32, align 4 => ptr 0x8 [p]
 ; CHECK-NEXT:   store i32 0, ptr %p, align 4
-; CHECK-NEXT:   %q = call ptr @llvm.ssa.copy.p0(ptr captures(read_provenance) %p) => ptr 0x8 [p read_provenance]
+; CHECK-NEXT:   %q = call ptr @llvm.ssa.copy.p0(ptr captures(read_provenance) %p) => ptr 0x8 [p Ref]
 ; CHECK-NEXT:   %v = load i32, ptr %q, align 4 => i32 0
 ; CHECK-NEXT: Stacktrace:
 ; CHECK-NEXT: #0   store i32 1, ptr %q, align 4 at @main <stdin>:15

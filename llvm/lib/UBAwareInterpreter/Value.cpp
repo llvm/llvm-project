@@ -51,9 +51,9 @@ void Pointer::print(raw_ostream &OS) const {
   } else {
     OS << (Prov->isWildcard() ? "wildcard" : "nullary");
   }
-  CaptureComponents CC = Prov->getCapability();
-  if (CC != CaptureComponents::Provenance)
-    OS << ' ' << CC;
+  ModRefInfo MR = Prov->getCapability();
+  if (MR != ModRefInfo::ModRef)
+    OS << ' ' << MR;
   OS << "]";
 }
 

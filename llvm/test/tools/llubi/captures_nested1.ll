@@ -66,11 +66,11 @@ define void @main() {
 ; CHECK-NEXT:   store i32 0, ptr %a, align 4
 ; CHECK-NEXT:   ret ptr %a
 ; CHECK-NEXT: Exiting function: g
-; CHECK-NEXT:   %r = call ptr @g(ptr %a) => ptr 0x8 [p read_provenance]
+; CHECK-NEXT:   %r = call ptr @g(ptr %a) => ptr 0x8 [p Ref]
 ; CHECK-NEXT:   %v = load i32, ptr %r, align 4 => i32 0
 ; CHECK-NEXT:   ret ptr %r
 ; CHECK-NEXT: Exiting function: keep
-; CHECK-NEXT:   %p_keep = call ptr @keep(ptr %p) => ptr 0x8 [p read_provenance]
+; CHECK-NEXT:   %p_keep = call ptr @keep(ptr %p) => ptr 0x8 [p Ref]
 ; CHECK-NEXT:   %v1 = load i32, ptr %p_keep, align 4 => i32 0
 ; CHECK-NEXT: Entering function: recover_ret
 ; CHECK-NEXT:   ptr %a = ptr 0x8 [p]
@@ -80,10 +80,10 @@ define void @main() {
 ; CHECK-NEXT:   store i32 0, ptr %a, align 4
 ; CHECK-NEXT:   ret ptr %a
 ; CHECK-NEXT: Exiting function: g
-; CHECK-NEXT:   %r = call ptr @g(ptr %a) => ptr 0x8 [p read_provenance]
+; CHECK-NEXT:   %r = call ptr @g(ptr %a) => ptr 0x8 [p Ref]
 ; CHECK-NEXT:   ret ptr %r
 ; CHECK-NEXT: Exiting function: recover_ret
-; CHECK-NEXT:   %p_recover = call ptr @recover_ret(ptr %p) => ptr 0x8 [p read_provenance]
+; CHECK-NEXT:   %p_recover = call ptr @recover_ret(ptr %p) => ptr 0x8 [p Ref]
 ; CHECK-NEXT:   %v2 = load i32, ptr %p_recover, align 4 => i32 0
 ; CHECK-NEXT: Entering function: narrow
 ; CHECK-NEXT:   ptr %a = ptr 0x8 [p]
@@ -93,11 +93,11 @@ define void @main() {
 ; CHECK-NEXT:   store i32 0, ptr %a, align 4
 ; CHECK-NEXT:   ret ptr %a
 ; CHECK-NEXT: Exiting function: g
-; CHECK-NEXT:   %r = call ptr @g(ptr %a) => ptr 0x8 [p read_provenance]
+; CHECK-NEXT:   %r = call ptr @g(ptr %a) => ptr 0x8 [p Ref]
 ; CHECK-NEXT:   %v = load i32, ptr %r, align 4 => i32 0
 ; CHECK-NEXT:   ret ptr %r
 ; CHECK-NEXT: Exiting function: narrow
-; CHECK-NEXT:   %p_narrow = call ptr @narrow(ptr %p) => ptr 0x8 [p none]
+; CHECK-NEXT:   %p_narrow = call ptr @narrow(ptr %p) => ptr 0x8 [p NoModRef]
 ; CHECK-NEXT: Stacktrace:
 ; CHECK-NEXT: #0   %v3 = load i32, ptr %p_narrow, align 4 at @main <stdin>:55
 ; CHECK-NEXT: Immediate UB detected: Invalid memory access via a pointer with nullary provenance.

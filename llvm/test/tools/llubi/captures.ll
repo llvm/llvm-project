@@ -88,17 +88,17 @@ define void @main() {
 ; CHECK-NEXT:   ptr %p = ptr 0x11 [p]
 ; CHECK-NEXT:   ret ptr %p
 ; CHECK-NEXT: Exiting function: address_only
-; CHECK-NEXT:   %p_address_only = call ptr @address_only(ptr %p) => ptr 0x11 [p none]
+; CHECK-NEXT:   %p_address_only = call ptr @address_only(ptr %p) => ptr 0x11 [p NoModRef]
 ; CHECK-NEXT: Entering function: address_is_null_only
 ; CHECK-NEXT:   ptr %p = ptr 0x11 [p]
 ; CHECK-NEXT:   ret ptr %p
 ; CHECK-NEXT: Exiting function: address_is_null_only
-; CHECK-NEXT:   %p_address_is_null_only = call ptr @address_is_null_only(ptr %p) => ptr 0x11 [p none]
+; CHECK-NEXT:   %p_address_is_null_only = call ptr @address_is_null_only(ptr %p) => ptr 0x11 [p NoModRef]
 ; CHECK-NEXT: Entering function: read_provenance_only
 ; CHECK-NEXT:   ptr %p = ptr 0x11 [p]
 ; CHECK-NEXT:   ret ptr %p
 ; CHECK-NEXT: Exiting function: read_provenance_only
-; CHECK-NEXT:   %p_read_provenance = call ptr @read_provenance_only(ptr %p) => ptr 0x11 [p read_provenance]
+; CHECK-NEXT:   %p_read_provenance = call ptr @read_provenance_only(ptr %p) => ptr 0x11 [p Ref]
 ; CHECK-NEXT: Entering function: provenance_only
 ; CHECK-NEXT:   ptr %p = ptr 0x11 [p]
 ; CHECK-NEXT:   ret ptr %p
@@ -108,20 +108,20 @@ define void @main() {
 ; CHECK-NEXT:   ptr %p = ptr 0x11 [p]
 ; CHECK-NEXT:   ret ptr %p
 ; CHECK-NEXT: Exiting function: read_provenance_only
-; CHECK-NEXT:   %p_read_provenance_2 = call ptr @read_provenance_only(ptr %p_provenance) => ptr 0x11 [p read_provenance]
+; CHECK-NEXT:   %p_read_provenance_2 = call ptr @read_provenance_only(ptr %p_provenance) => ptr 0x11 [p Ref]
 ; CHECK-NEXT: Entering function: provenance_only
-; CHECK-NEXT:   ptr %p = ptr 0x11 [p none]
+; CHECK-NEXT:   ptr %p = ptr 0x11 [p NoModRef]
 ; CHECK-NEXT:   ret ptr %p
 ; CHECK-NEXT: Exiting function: provenance_only
-; CHECK-NEXT:   %p_none = call ptr @provenance_only(ptr %p_address_only) => ptr 0x11 [p none]
+; CHECK-NEXT:   %p_none = call ptr @provenance_only(ptr %p_address_only) => ptr 0x11 [p NoModRef]
 ; CHECK-NEXT: Entering function: ret_capture_read_provenance_other_capture_address
 ; CHECK-NEXT:   ptr %p = ptr 0x11 [p]
 ; CHECK-NEXT:   store ptr %p, ptr @g, align 8
 ; CHECK-NEXT:   %p2 = load ptr, ptr @g, align 8 => ptr 0x11 [p]
 ; CHECK-NEXT:   ret ptr %p2
 ; CHECK-NEXT: Exiting function: ret_capture_read_provenance_other_capture_address
-; CHECK-NEXT:   %p_read_provenance2 = call ptr @ret_capture_read_provenance_other_capture_address(ptr %p) => ptr 0x11 [p read_provenance]
-; CHECK-NEXT:   %p_address_only2 = load ptr, ptr @g, align 8 => ptr 0x11 [p none]
+; CHECK-NEXT:   %p_read_provenance2 = call ptr @ret_capture_read_provenance_other_capture_address(ptr %p) => ptr 0x11 [p Ref]
+; CHECK-NEXT:   %p_address_only2 = load ptr, ptr @g, align 8 => ptr 0x11 [p NoModRef]
 ; CHECK-NEXT:   call void @llvm.assume(i1 true) [ "dereferenceable"(ptr %p_read_provenance, i32 1) ]
 ; CHECK-NEXT:   %val = load i8, ptr %p_read_provenance, align 1 => i8 1
 ; CHECK-NEXT:   store i8 0, ptr %p_provenance, align 1

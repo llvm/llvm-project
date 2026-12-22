@@ -22,7 +22,7 @@ define void @main() {
 ; CHECK-NEXT:   ptr %p = ptr 0x10 [p]
 ; CHECK-NEXT:   ret ptr %p
 ; CHECK-NEXT: Exiting function: ret_read_provenance
-; CHECK-NEXT:   %p2 = call ptr @ret_read_provenance(ptr %p) => ptr 0x10 [p read_provenance]
+; CHECK-NEXT:   %p2 = call ptr @ret_read_provenance(ptr %p) => ptr 0x10 [p Ref]
 ; CHECK-NEXT: Stacktrace:
 ; CHECK-NEXT: #0   call void @free(ptr %p2) at @main <stdin>:16
 ; CHECK-NEXT: Immediate UB detected: freeing a pointer with nullary provenance.

@@ -109,8 +109,7 @@ static bool violatesDereferenceableBytesAttr(const AnyValue &V, uint64_t Bytes,
   }
 
   auto *MO = Ctx.checkProvenance(Ptr, [&](const Provenance &Prov) {
-    CaptureComponents CC = Prov.getCapability();
-    if (!capturesAnyProvenance(CC))
+    if (!isRefSet(Prov.getCapability()))
       return false;
     // TODO: check nofree for attributes/metadata.
     return true;
@@ -2663,11 +2662,13 @@ public:
     }
   }
 
-  /// Drop the address components, which are not modeled.
-  static CaptureInfo getProvenanceCaptureInfo(CaptureInfo CI) {
-    constexpr CaptureComponents Mask = CaptureComponents::Provenance;
-    return CaptureInfo(CI.getOtherComponents() & Mask,
-                       CI.getRetComponents() & Mask);
+  /// Convert provenance capture components to ModRefInfo capability.
+  static ModRefInfo getProvenanceModRefInfo(CaptureComponents CC) {
+    if (capturesFullProvenance(CC))
+      return ModRefInfo::ModRef;
+    if (capturesAnyProvenance(CC))
+      return ModRefInfo::Ref;
+    return ModRefInfo::NoModRef;
   }
 
   /// Update all provenances derived from captured arguments and the scalar
@@ -2675,30 +2676,32 @@ public:
   void applyCaptures(Frame::CapturedProvenanceList &Captures,
                      AnyValue &RetVal) {
     for (auto &[Prov, CI] : Captures) {
+      ModRefInfo OtherMR = getProvenanceModRefInfo(CI.getOtherComponents());
+      ModRefInfo RetMR = getProvenanceModRefInfo(CI.getRetComponents());
       Provenance *RetProv = nullptr;
-      CaptureComponents RetCapability = CaptureComponents::None;
+      ModRefInfo RetCapability = ModRefInfo::NoModRef;
       bool OnlyCapabilityDiff = false;
       if (RetVal.isPointer()) {
         auto &RetProvRef = RetVal.asPointer().provenance();
         if (RetProvRef.isDerivedFrom(*Prov, &OnlyCapabilityDiff)) {
           RetProv = &RetProvRef;
-          RetCapability = RetProvRef.getCapability() & CI.getRetComponents();
+          RetCapability = RetProvRef.getCapability() & RetMR;
         }
       }
 
-      Prov->restrictCapability(CI.getOtherComponents());
+      Prov->restrictCapability(OtherMR);
 
       if (!RetProv)
         continue;
-      // Update the provenance of returned pointer derived from this argument.
 
+      // Update the provenance of returned pointer derived from this argument.
       const Pointer &RetPtr = RetVal.asPointer();
       Provenance *RetParent = Prov->getParent();
       assert(RetParent && "Captured provenance must have a parent.");
       // Recover the original provenance and tag only when the returned
       // provenance only differs from it in capability, and doing so does not
       // add back permissions that an inner capture already removed.
-      if (capturesFullProvenance(CI.getRetComponents()) && OnlyCapabilityDiff &&
+      if (isModAndRefSet(RetMR) && OnlyCapabilityDiff &&
           RetParent->getCapability() == RetCapability) {
         RetVal = RetPtr.getWithNewProvenance(RetParent);
       } else {
@@ -2868,11 +2871,12 @@ public:
       if (!HandleCaptures || !ArgVal.isPointer() || CB.isByValArgument(ArgNo))
         return;
 
-      CaptureInfo CI = getProvenanceCaptureInfo(
-          AttrsAtCallSite.getCaptureInfo() & AttrsAtCallee.getCaptureInfo());
+      CaptureInfo CI =
+          AttrsAtCallSite.getCaptureInfo() & AttrsAtCallee.getCaptureInfo();
+      ModRefInfo OtherMR = getProvenanceModRefInfo(CI.getOtherComponents());
+      ModRefInfo RetMR = getProvenanceModRefInfo(CI.getRetComponents());
       // Don't create new provenance when the full provenance is captured.
-      if (capturesFullProvenance(CI.getOtherComponents()) &&
-          capturesFullProvenance(CI.getRetComponents()))
+      if (isModAndRefSet(OtherMR) && isModAndRefSet(RetMR))
         return;
 
       auto NewProv = ArgVal.asPointer().provenance().clone();

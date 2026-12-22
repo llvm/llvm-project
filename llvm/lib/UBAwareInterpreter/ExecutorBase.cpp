@@ -63,8 +63,8 @@ std::pair<MemoryObject *, uint64_t>
 ExecutorBase::verifyMemAccess(const Pointer &Ptr, uint64_t AccessSize,
                               Align Alignment, bool IsStore) {
   auto *MO = Ctx.checkProvenance(Ptr, [IsStore](const Provenance &Prov) {
-    CaptureComponents CC = Prov.getCapability();
-    if (IsStore ? !capturesFullProvenance(CC) : !capturesAnyProvenance(CC))
+    ModRefInfo MR = Prov.getCapability();
+    if (IsStore ? !isModSet(MR) : !isRefSet(MR))
       return false;
 
     // TODO: check inrange(S, E)

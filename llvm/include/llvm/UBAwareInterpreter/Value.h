@@ -211,8 +211,11 @@ class Provenance : public RefCountedBase<Provenance> {
   // Null if it is concrete.
   IntrusiveRefCntPtr<WildcardProvenance> Wildcard;
 
-  // Address components are ignored.
-  CaptureComponents Capability;
+  // The capability of the provenance. Full provenance is modeled as ModRef,
+  // read-only provenance as Ref, and no provenance as NoModRef. The Mod bit
+  // indicates that the pointer may be stored through, and the Ref bit
+  // indicates that it may be loaded through.
+  ModRefInfo Capability;
 
   // True iff this node differs from its parent only in Capability.
   // Changing another non-capability property like nofree must clear this flag.
@@ -228,20 +231,13 @@ class Provenance : public RefCountedBase<Provenance> {
 
 public:
   Provenance(IntrusiveRefCntPtr<MemoryObject> Obj,
-             CaptureComponents Capability = CaptureComponents::Provenance)
-      : Obj(std::move(Obj)), Capability(Capability) {
-    assert((Capability & CaptureComponents::Address) ==
-               CaptureComponents::None &&
-           "Address capture is not modeled.");
-  }
+             ModRefInfo Capability = ModRefInfo::ModRef)
+      : Obj(std::move(Obj)), Capability(Capability) {}
 
   Provenance(Provenance &Parent, IntrusiveRefCntPtr<MemoryObject> Obj,
-             CaptureComponents Capability, bool OnlyCapabilityDiffFromParent)
+             ModRefInfo Capability, bool OnlyCapabilityDiffFromParent)
       : Parent(&Parent), Obj(std::move(Obj)), Capability(Capability),
         OnlyCapabilityDiffFromParent(OnlyCapabilityDiffFromParent) {
-    assert((Capability & CaptureComponents::Address) ==
-               CaptureComponents::None &&
-           "Address capture is not modeled.");
     assert(
         (Capability & Parent.Capability) == Capability &&
         "A derived provenance cannot have more permissions than its parent.");
@@ -266,7 +262,7 @@ public:
   bool isWildcard() const { return Wildcard != nullptr; }
 
   IntrusiveRefCntPtr<Provenance>
-  cloneWithCapability(CaptureComponents NewCapability, Provenance &NewParent,
+  cloneWithCapability(ModRefInfo NewCapability, Provenance &NewParent,
                       bool OnlyCapabilityDiffFromParent) {
     IntrusiveRefCntPtr<Provenance> Res = makeIntrusiveRefCnt<Provenance>(
         NewParent, Obj, NewCapability, OnlyCapabilityDiffFromParent);
@@ -277,14 +273,14 @@ public:
     return cloneWithCapability(Capability, *this,
                                /*OnlyCapabilityDiffFromParent=*/true);
   }
-  void restrictCapability(CaptureComponents CapturedMask) {
+  void restrictCapability(ModRefInfo CapturedMask) {
     // A child never has more permissions than its parent, so an unchanged
     // node implies an unchanged subtree.
     SmallVector<Provenance *, 8> Worklist;
     Worklist.push_back(this);
     while (!Worklist.empty()) {
       Provenance *Cur = Worklist.pop_back_val();
-      CaptureComponents NewCapability = Cur->Capability & CapturedMask;
+      ModRefInfo NewCapability = Cur->Capability & CapturedMask;
       if (NewCapability == Cur->Capability)
         continue;
       Cur->Capability = NewCapability;
@@ -308,7 +304,7 @@ public:
     return false;
   }
   Provenance *getParent() const { return Parent.get(); }
-  CaptureComponents getCapability() const { return Capability; }
+  ModRefInfo getCapability() const { return Capability; }
 };
 
 class Pointer {
