@@ -863,6 +863,7 @@ public:
 
   /// Transform (fadd (fmul x, y), z) -> (fma x, y, z)
   ///           (fadd (fmul x, y), z) -> (fmad x, y, z)
+  ///           (fadd (fabs (fmul x, y)), z) -> (fma (fabs x), (fabs y), z)
   LLVM_ABI bool matchCombineFAddFMulToFMadOrFMA(MachineInstr &MI,
                                                 BuildFnTy &MatchInfo) const;
 
@@ -887,6 +888,8 @@ public:
 
   /// Transform (fsub (fmul x, y), z) -> (fma x, y, -z)
   ///           (fsub (fmul x, y), z) -> (fmad x, y, -z)
+  ///           (fsub (fabs (fmul x, y)), z) -> (fma (fabs x), (fabs y), -z)
+  ///           (fsub z, (fabs (fmul x, y))) -> (fma -(fabs x), (fabs y), z)
   LLVM_ABI bool matchCombineFSubFMulToFMadOrFMA(MachineInstr &MI,
                                                 BuildFnTy &MatchInfo) const;
 

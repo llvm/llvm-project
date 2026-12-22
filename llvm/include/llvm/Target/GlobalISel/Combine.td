@@ -2134,6 +2134,7 @@ def fsub_to_fneg: GICombineRule<
 //           (fadd x, (fmul y, z)) -> (fmad y, z, x)
 // Transform (fadd (fmul x, y), z) -> (fma x, y, z)
 //           (fadd (fmul x, y), z) -> (fmad x, y, z)
+// Transform (fadd (fabs (fmul x, y)), z) -> (fma (fabs x), (fabs y), z)
 def combine_fadd_fmul_to_fmad_or_fma: GICombineRule<
   (defs root:$root, build_fn_matchinfo:$info),
   (match (G_FADD $dst, $src1, $src2):$root,
@@ -2174,6 +2175,8 @@ def combine_fadd_fpext_fma_fmul_to_fmad_or_fma: GICombineRule<
 
 // Transform (fsub (fmul x, y), z) -> (fma x, y, -z)
 //                                 -> (fmad x, y, -z)
+// Transform (fsub (fabs (fmul x, y)), z) -> (fma (fabs x), (fabs y), -z)
+//           (fsub z, (fabs (fmul x, y))) -> (fma -(fabs x), (fabs y), z)
 def combine_fsub_fmul_to_fmad_or_fma: GICombineRule<
   (defs root:$root, build_fn_matchinfo:$info),
   (match (G_FSUB $dst, $src1, $src2):$root,

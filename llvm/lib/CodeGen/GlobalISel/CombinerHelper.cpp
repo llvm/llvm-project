@@ -6556,6 +6556,44 @@ bool CombinerHelper::canCombineFMadOrFMA(MachineInstr &MI,
   return true;
 }
 
+/// Fuse (fabs (fmul x, y)) with an addend into FMA or FMAD, negating as needed.
+static bool matchFAbsOfFMulToFMA(MachineInstr &MI, Register AbsXY, Register Z,
+                                 bool HasFMAD, bool Aggressive, bool NegMul,
+                                 bool NegAcc, const MachineRegisterInfo &MRI,
+                                 BuildFnTy &MatchInfo) {
+  const TargetLowering &TLI = *MI.getMF()->getSubtarget().getTargetLowering();
+  LLT Ty = MRI.getType(MI.getOperand(0).getReg());
+  if (!TLI.isFAbsFree(Ty))
+    return false;
+
+  MachineInstr *Mul;
+  if (!MRI.hasOneNonDBGUse(AbsXY) ||
+      !mi_match(AbsXY, MRI, m_GFabs(m_MInstr(Mul))))
+    return false;
+
+  if (!isContractableFMul(*Mul, HasFMAD))
+    return false;
+
+  // Fusing a multiply that has other uses only pays off with aggressive FMA
+  // fusion, since the multiply must be kept alive for those uses anyway.
+  if (!Aggressive && !MRI.hasOneNonDBGUse(Mul->getOperand(0).getReg()))
+    return false;
+
+  unsigned Opc = HasFMAD ? TargetOpcode::G_FMAD : TargetOpcode::G_FMA;
+  Register X = Mul->getOperand(1).getReg();
+  Register Y = Mul->getOperand(2).getReg();
+  unsigned Flags = MI.getFlags() & Mul->getFlags();
+  MatchInfo = [=, &MI](MachineIRBuilder &B) {
+    Register AbsX = B.buildFAbs(Ty, X).getReg(0);
+    Register AbsY = B.buildFAbs(Ty, Y).getReg(0);
+    if (NegMul)
+      AbsX = B.buildFNeg(Ty, AbsX).getReg(0);
+    Register Acc = NegAcc ? B.buildFNeg(Ty, Z).getReg(0) : Z;
+    B.buildInstr(Opc, {MI.getOperand(0).getReg()}, {AbsX, AbsY, Acc}, Flags);
+  };
+  return true;
+}
+
 bool CombinerHelper::matchCombineFAddFMulToFMadOrFMA(
     MachineInstr &MI,
     std::function<void(MachineIRBuilder &)> &MatchInfo) const {
@@ -6609,6 +6647,16 @@ bool CombinerHelper::matchCombineFAddFMulToFMadOrFMA(
     };
     return true;
   }
+
+  // fold (fadd (fabs (fmul x, y)), z) -> (fma (fabs x), (fabs y), z)
+  if (matchFAbsOfFMulToFMA(MI, Op1, Op2, HasFMAD, Aggressive, /*NegMul=*/false,
+                           /*NegAcc=*/false, MRI, MatchInfo))
+    return true;
+
+  // fold (fadd z, (fabs (fmul x, y))) -> (fma (fabs x), (fabs y), z)
+  if (matchFAbsOfFMulToFMA(MI, Op2, Op1, HasFMAD, Aggressive,
+                           /*NegMul=*/false, /*NegAcc=*/false, MRI, MatchInfo))
+    return true;
 
   return false;
 }
@@ -6940,6 +6988,16 @@ bool CombinerHelper::matchCombineFSubFMulToFMadOrFMA(
     };
     return true;
   }
+
+  // fold (fsub (fabs (fmul x, y)), z) -> (fma (fabs x), (fabs y), -z)
+  if (matchFAbsOfFMulToFMA(MI, Op1, Op2, HasFMAD, Aggressive, /*NegMul=*/false,
+                           /*NegAcc=*/true, MRI, MatchInfo))
+    return true;
+
+  // fold (fsub z, (fabs (fmul x, y))) -> (fma -(fabs x), (fabs y), z)
+  if (matchFAbsOfFMulToFMA(MI, Op2, Op1, HasFMAD, Aggressive,
+                           /*NegMul=*/true, /*NegAcc=*/false, MRI, MatchInfo))
+    return true;
 
   return false;
 }
