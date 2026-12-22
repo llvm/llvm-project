@@ -540,6 +540,9 @@ private:
   LogicalResult codeCompleteOperationName(StringRef dialectName);
   LogicalResult codeCompletePatternMetadata();
   LogicalResult codeCompleteIncludeFilename(StringRef curPath);
+  LogicalResult codeCompleteOperationBody(std::optional<StringRef> opName);
+  LogicalResult codeCompleteRegionBody();
+  LogicalResult codeCompleteBlockLabel();
 
   void codeCompleteCallSignature(ast::Node *parent, unsigned currentNumArgs);
   void codeCompleteOperationOperandsSignature(std::optional<StringRef> opName,
@@ -2098,6 +2101,8 @@ FailureOr<ast::Expr *> Parser::parseAttributeExpr() {
 
 LogicalResult Parser::parseBlockBody(SmallVectorImpl<ast::Expr *> &children) {
   while (curToken.isNot(Token::r_brace)) {
+    if (curToken.is(Token::code_complete))
+      return codeCompleteRegionBody();
     if (curToken.is(Token::eof))
       return emitError("expected `}` to close block body");
     FailureOr<ast::Expr *> child = parseExpr();
@@ -2214,6 +2219,8 @@ FailureOr<ast::BlockExpr *> Parser::parseBlockExpr() {
 FailureOr<ast::Expr *> Parser::parseCaretExpr() {
   consumeToken(Token::caret);
 
+  if (curToken.is(Token::code_complete))
+    return codeCompleteBlockLabel();
   if (curToken.isNot(Token::identifier) && !curToken.isDependentKeyword())
     return emitError("expected identifier after `^`");
 
@@ -2463,11 +2470,8 @@ Parser::parseOperationExpr(OpResultTypeContext inputResultTypeContext) {
     SMRange braceLoc = curToken.getLoc();
     consumeToken(Token::l_brace);
 
-    if (curToken.is(Token::code_complete)) {
-      if (opName)
-        codeCompleteContext->codeCompleteOperationAttributeName(*opName);
-      return failure();
-    }
+    if (curToken.is(Token::code_complete))
+      return codeCompleteOperationBody(opName);
     bool isAttrDict = false;
     if (curToken.is(Token::identifier) || curToken.isKeyword() ||
         curToken.isString()) {
@@ -2601,6 +2605,8 @@ FailureOr<ast::RegionExpr *> Parser::parseRegionExpr() {
                                    /*isUnconstrained=*/true);
   }
   consumeToken(Token::l_brace);
+  if (curToken.is(Token::code_complete))
+    return codeCompleteRegionBody();
 
   // A region contains either explicit blocks, each starting with `^`, or
   // statements that form the shorthand for the entry block. `{}` is an empty
@@ -3898,6 +3904,27 @@ LogicalResult Parser::codeCompletePatternMetadata() {
 
 LogicalResult Parser::codeCompleteIncludeFilename(StringRef curPath) {
   codeCompleteContext->codeCompleteIncludeFilename(curPath);
+  return failure();
+}
+
+LogicalResult
+Parser::codeCompleteOperationBody(std::optional<StringRef> opName) {
+  // A `{` after an operation starts either an attribute dictionary or a
+  // region, so offer completions for both. Regions created in a rewrite must
+  // be empty, so only offer attribute names there.
+  if (opName)
+    codeCompleteContext->codeCompleteOperationAttributeName(*opName);
+  return codeCompleteRegionBody();
+}
+
+LogicalResult Parser::codeCompleteRegionBody() {
+  if (parserContext != ParserContext::Rewrite)
+    codeCompleteContext->codeCompleteRegionBody(curDeclScope);
+  return failure();
+}
+
+LogicalResult Parser::codeCompleteBlockLabel() {
+  codeCompleteContext->codeCompleteBlockLabel(curDeclScope);
   return failure();
 }
 
