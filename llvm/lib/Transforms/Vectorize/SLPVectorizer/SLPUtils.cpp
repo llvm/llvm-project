@@ -8,14 +8,19 @@
 
 #include "SLPUtils.h"
 #include "SLPMemoryUtils.h"
+#include "SLPTypeUtils.h"
 
 #include "llvm/ADT/APInt.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/Sequence.h"
+#include "llvm/ADT/SetVector.h"
 #include "llvm/ADT/SmallPtrSet.h"
+#include "llvm/Analysis/AliasAnalysis.h"
 #include "llvm/Analysis/AssumptionCache.h"
 #include "llvm/Analysis/LoopInfo.h"
 #include "llvm/Analysis/ScalarEvolution.h"
+#include "llvm/Analysis/ScalarEvolutionExpressions.h"
+#include "llvm/Analysis/TargetLibraryInfo.h"
 #include "llvm/Analysis/ValueTracking.h"
 #include "llvm/Analysis/VectorUtils.h"
 #include "llvm/IR/Constants.h"
@@ -27,11 +32,14 @@
 #include "llvm/IR/IRBuilder.h"
 #include "llvm/IR/Instructions.h"
 #include "llvm/IR/IntrinsicInst.h"
+#include "llvm/IR/Module.h"
 #include "llvm/IR/PatternMatch.h"
+#include "llvm/IR/VectorTypeUtils.h"
 #include "llvm/Support/Casting.h"
 #include "llvm/Support/ErrorHandling.h"
 #include "llvm/Support/MathExtras.h"
 #include "llvm/Support/raw_ostream.h"
+#include "llvm/Transforms/Utils/Local.h"
 #include "llvm/Transforms/Utils/LoopUtils.h"
 
 #include <algorithm>
@@ -191,6 +199,254 @@ Intrinsic::ID isEquivalentIntrinsicID(Intrinsic::ID LHS, Intrinsic::ID RHS) {
       (RHS == Intrinsic::fma || RHS == Intrinsic::fmuladd))
     return Intrinsic::fma;
   return Intrinsic::not_intrinsic;
+}
+
+bool isVectorizableArgMemCall(const CallInst *CI, const TargetLibraryInfo &TLI,
+                              bool ReVec) {
+  return !isa<IntrinsicInst>(CI) && !CI->isMustTailCall() &&
+         CI->onlyAccessesArgMemory() &&
+         (CI->hasFnAttr(VFABI::MappingsAttrName) ||
+          (ReVec && TLI.getScalarizedMappingInfo(*CI)));
+}
+
+/// Returns true if the trailing arguments of the calls \p VL are the linear
+/// arguments of the vector variant \p Info, which advance by the linear steps
+/// for each \p LaneVF elements across the lanes.
+static bool isLinearVariant(const VFInfo &Info, ArrayRef<Value *> VL,
+                            unsigned LaneVF, ScalarEvolution &SE) {
+  ArrayRef<VFParameter> Params = Info.Shape.Parameters;
+  const VFParameter *FirstLinear = find_if(Params, [](const VFParameter &P) {
+    return P.ParamKind != VFParamKind::Vector;
+  });
+  if (FirstLinear == Params.end() ||
+      any_of(make_range(FirstLinear, Params.end()), [](const VFParameter &P) {
+        return P.ParamKind != VFParamKind::OMP_Linear || P.LinearStepOrPos == 0;
+      }))
+    return false;
+  // The vector function may require the aligned pointers. The linear arguments
+  // are passed by the first lane, the vector ones by all the lanes.
+  const DataLayout &DL = SE.getDataLayout();
+  for (const VFParameter &P : Params) {
+    if (P.Alignment == Align())
+      continue;
+    ArrayRef<Value *> Lanes =
+        P.ParamKind == VFParamKind::OMP_Linear ? VL.take_front() : VL;
+    if (any_of(Lanes, [&](Value *V) {
+          Value *Arg = cast<CallInst>(V)->getArgOperand(P.ParamPos);
+          return !Arg->getType()->isPointerTy() ||
+                 getKnownAlignment(Arg, DL) < P.Alignment;
+        }))
+      return false;
+  }
+  for (const VFParameter &P : make_range(FirstLinear, Params.end())) {
+    Value *Lane0Arg = cast<CallInst>(VL.front())->getArgOperand(P.ParamPos);
+    if (!SE.isSCEVable(Lane0Arg->getType()))
+      return false;
+    const SCEV *Lane0SCEV = SE.getSCEV(Lane0Arg);
+    int64_t Step = static_cast<int64_t>(LaneVF) * P.LinearStepOrPos;
+    for (auto [Lane, V] : drop_begin(enumerate(VL))) {
+      std::optional<APInt> Diff = SE.computeConstantDifference(
+          SE.getSCEV(cast<CallInst>(V)->getArgOperand(P.ParamPos)), Lane0SCEV);
+      if (!Diff || Diff->trySExtValue() != static_cast<int64_t>(Lane) * Step)
+        return false;
+    }
+  }
+  return true;
+}
+
+/// Returns true if the vector function of \p Info is declared in the module of
+/// \p CI with the function type matching \p Info.
+static bool hasMatchingVectorDecl(const VFInfo &Info, const CallInst *CI) {
+  const Function *VecF = CI->getModule()->getFunction(Info.VectorName);
+  return VecF && VecF->getFunctionType() ==
+                     VFABI::createFunctionType(Info, CI->getFunctionType());
+}
+
+/// Returns the narrowest variant of \p Mappings for more than \p VF elements
+/// with all the arguments of \p CI vectorized, or nullptr if there is none.
+static const VFInfo *getPaddedVariant(ArrayRef<VFInfo> Mappings,
+                                      const CallInst *CI, unsigned VF) {
+  const VFInfo *Padded = nullptr;
+  for (const VFInfo &Info : Mappings) {
+    ElementCount InfoVF = Info.Shape.VF;
+    if (InfoVF.isScalable() || InfoVF.getFixedValue() <= VF ||
+        (Padded &&
+         Padded->Shape.VF.getFixedValue() <= InfoVF.getFixedValue()) ||
+        !(Info.Shape == VFShape::get(CI->getFunctionType(), InfoVF,
+                                     /*HasGlobalPred=*/false)) ||
+        !hasMatchingVectorDecl(Info, CI))
+      continue;
+    Padded = &Info;
+  }
+  return Padded;
+}
+
+std::optional<VFInfo> getCallVectorVariant(const CallInst *CI, unsigned VF,
+                                           ArrayRef<Value *> VL,
+                                           ScalarEvolution &SE,
+                                           const TargetLibraryInfo &TLI,
+                                           bool AllowLinear) {
+  if (CI->isNoBuiltin() || CI->getFunctionType()->isVarArg())
+    return std::nullopt;
+  // The calls of the vector function, processing LaneVF elements each, use the
+  // vector function of the same scalar function for all the elements.
+  unsigned LaneVF = 1;
+  bool HasScalarizedMapping = false;
+  ElementCount EC = ElementCount::getFixed(VF);
+  SmallVector<VFInfo, 8> Mappings;
+  if (const VecDesc *VD = TLI.getScalarizedMappingInfo(*CI)) {
+    HasScalarizedMapping = true;
+    LaneVF = VD->getVectorizationFactor().getFixedValue();
+    if (VF <= LaneVF || VF % LaneVF != 0)
+      return std::nullopt;
+    const VecDesc *WideVD =
+        TLI.getVectorMappingInfo(VD->getScalarFnName(), EC, /*Masked=*/false);
+    if (!WideVD)
+      return std::nullopt;
+    FunctionType *ScalarFTy = toScalarizedFunctionTy(CI->getFunctionType());
+    std::optional<VFInfo> Info = VFABI::tryDemangleForVFABI(
+        WideVD->getVectorFunctionABIVariantString(), ScalarFTy);
+    if (!Info)
+      return std::nullopt;
+    // The wider vector function, if declared, must be the external function
+    // matching the variant and its calling convention. Its name must not be
+    // taken by another global.
+    const GlobalValue *WideGV =
+        CI->getModule()->getNamedValue(Info->VectorName);
+    const auto *WideF = dyn_cast_if_present<Function>(WideGV);
+    CallingConv::ID WideCC = WideVD->getCallingConv().value_or(CallingConv::C);
+    if (!WideGV ? CI->getCalledFunction()->getCallingConv() != WideCC
+                : (!WideF || WideF->hasLocalLinkage() ||
+                   WideF->getCallingConv() != WideCC ||
+                   WideF->getFunctionType() !=
+                       VFABI::createFunctionType(*Info, ScalarFTy)))
+      return std::nullopt;
+    Mappings.push_back(*Info);
+  } else if (CI->hasFnAttr(VFABI::MappingsAttrName) &&
+             (CI->getType()->isVoidTy() ||
+              isValidElementType(CI->getType(), /*ReVec=*/false)) &&
+             all_of(CI->getFunctionType()->params(), [](Type *Ty) {
+               return VectorType::isValidElementType(Ty) &&
+                      isValidElementType(Ty, /*ReVec=*/false);
+             })) {
+    // The vector variants are defined for the scalar functions of the
+    // vectorizable types only.
+    Mappings = VFDatabase::getMappings(*CI);
+  }
+  if (Mappings.empty() || any_of(VL, [](Value *V) {
+        auto *Call = dyn_cast<CallInst>(V);
+        return Call && Call->isNoBuiltin();
+      }))
+    return std::nullopt;
+  auto IsValidMapping = [&](const VFInfo &Info) {
+    return HasScalarizedMapping || hasMatchingVectorDecl(Info, CI);
+  };
+  // Each lane of the vector call accesses the memory through the linear
+  // pointers, so all the lanes must be the calls to the same function. The
+  // intrinsic calls are vectorized without the linear arguments.
+  if (AllowLinear && VL.size() * LaneVF == VF &&
+      getVectorIntrinsicIDForCall(CI, &TLI) == Intrinsic::not_intrinsic &&
+      all_of(VL, [&](Value *V) {
+        auto *Call = dyn_cast<CallInst>(V);
+        return Call && Call->getCalledFunction() == CI->getCalledFunction();
+      })) {
+    const auto *It = find_if(Mappings, [&](const VFInfo &Info) {
+      return Info.Shape.VF == EC && !Info.isMasked() &&
+             isLinearVariant(Info, VL, LaneVF, SE) && IsValidMapping(Info);
+    });
+    if (It != Mappings.end())
+      return *It;
+  }
+  VFShape Shape =
+      VFShape::get(CI->getFunctionType(), EC, /*HasGlobalPred=*/false);
+  const auto *It = find_if(Mappings, [&](const VFInfo &Info) {
+    return Info.Shape == Shape && IsValidMapping(Info);
+  });
+  if (It != Mappings.end())
+    return *It;
+  // The non-power-of-2 lanes of the calls without memory accesses are padded
+  // up to the narrowest wider variant with all the arguments vectorized. The
+  // padded lanes repeat a lane, so none of the calls may access memory or be
+  // non-duplicable.
+  auto CanPadCall = [](const CallInst *Call) {
+    return Call->doesNotAccessMemory() && !Call->cannotDuplicate() &&
+           !Call->isConvergent();
+  };
+  if (!HasScalarizedMapping && !has_single_bit(VF) &&
+      !CI->getType()->isStructTy() && CanPadCall(CI) &&
+      all_of(VL, [&](Value *V) {
+        auto *Call = dyn_cast<CallInst>(V);
+        return !Call || CanPadCall(Call);
+      })) {
+    if (const VFInfo *Padded = getPaddedVariant(Mappings, CI, VF))
+      return *Padded;
+  }
+  return std::nullopt;
+}
+
+/// Returns the number of the elements, processed by the calls \p VL.
+static unsigned getNumCallElements(ArrayRef<Value *> VL) {
+  return VL.size() * getNumElements(getValueType(VL.front(), /*ReVec=*/true));
+}
+
+unsigned getCallVariantPartVF(ArrayRef<Value *> VL, ScalarEvolution &SE,
+                              const TargetLibraryInfo &TLI) {
+  auto *CI = cast<CallInst>(VL.front());
+  if (getCallVectorVariant(CI, getNumCallElements(VL), VL, SE, TLI))
+    return VL.size();
+  if (VL.size() < 4)
+    return 0;
+  for (unsigned PartVF = bit_floor(VL.size() - 2); PartVF >= 2; PartVF /= 2) {
+    ArrayRef<Value *> Part = VL.take_front(PartVF);
+    if (getCallVectorVariant(CI, getNumCallElements(Part), Part, SE, TLI))
+      return getCallVariantPartVF(VL.drop_front(PartVF), SE, TLI) ? PartVF : 0;
+  }
+  return 0;
+}
+
+unsigned getNumVectorCallArgs(const CallInst *CI, ArrayRef<Value *> VL,
+                              ScalarEvolution &SE,
+                              const TargetLibraryInfo &TLI) {
+  std::optional<VFInfo> Variant =
+      getCallVectorVariant(CI, getNumCallElements(VL), VL, SE, TLI);
+  if (!Variant)
+    return CI->arg_size();
+  const auto *It = find_if(Variant->Shape.Parameters, [](const VFParameter &P) {
+    return P.ParamKind == VFParamKind::OMP_Linear;
+  });
+  return It == Variant->Shape.Parameters.end() ? CI->arg_size() : It->ParamPos;
+}
+
+bool mayOverlapCallPointers(const CallInst *CI, ArrayRef<Value *> VL,
+                            BatchAAResults &BatchAA,
+                            const TargetLibraryInfo &TLI) {
+  SmallVector<unsigned> PtrArgs;
+  for (auto [Idx, Arg] : enumerate(CI->args()))
+    if (Arg->getType()->isPointerTy())
+      PtrArgs.push_back(Idx);
+  if (PtrArgs.size() < 2)
+    return false;
+  return any_of(VL, [&](Value *V) {
+    auto *Call = dyn_cast<CallInst>(V);
+    if (!Call || !Call->mayWriteToMemory())
+      return false;
+    for (auto [Idx, I] : enumerate(PtrArgs)) {
+      MemoryLocation LocI = MemoryLocation::getForArgument(Call, I, &TLI);
+      for (unsigned J : drop_begin(PtrArgs, Idx + 1)) {
+        if (!BatchAA.isNoAlias(LocI,
+                               MemoryLocation::getForArgument(Call, J, &TLI)))
+          return true;
+      }
+    }
+    return false;
+  });
+}
+
+SmallVector<int> createPaddingMask(unsigned VF, unsigned PaddedVF) {
+  assert(VF <= PaddedVF && "Expected wider padded VF.");
+  SmallVector<int> Mask(PaddedVF, 0);
+  std::iota(Mask.begin(), Mask.begin() + VF, 0);
+  return Mask;
 }
 
 bool isCommutative(const Instruction *I, const Value *ValWithUses,
@@ -842,7 +1098,7 @@ template SmallBitVector isUndefVector<true>(const Value *,
                                             const SmallBitVector &);
 
 bool doesInTreeUserNeedToExtract(Value *Scalar, Instruction *UserInst,
-                                 TargetLibraryInfo *TLI,
+                                 unsigned NumVecArgs, TargetLibraryInfo *TLI,
                                  const TargetTransformInfo *TTI) {
   if (!UserInst)
     return false;
@@ -859,9 +1115,12 @@ bool doesInTreeUserNeedToExtract(Value *Scalar, Instruction *UserInst,
   case Instruction::Call: {
     CallInst *CI = cast<CallInst>(UserInst);
     Intrinsic::ID ID = getVectorIntrinsicIDForCall(CI, TLI);
+    if (ID == Intrinsic::not_intrinsic)
+      return NumVecArgs < CI->arg_size() &&
+             is_contained(drop_begin(CI->args(), NumVecArgs), Scalar);
     return any_of(enumerate(CI->args()), [&](auto &&Arg) {
-      return isVectorIntrinsicWithScalarOpAtArg(ID, Arg.index(), TTI) &&
-             Arg.value().get() == Scalar;
+      return Arg.value().get() == Scalar &&
+             isVectorIntrinsicWithScalarOpAtArg(ID, Arg.index(), TTI);
     });
   }
   default:
@@ -1711,6 +1970,155 @@ unsigned getLoopTripCount(const Loop *L, ScalarEvolution &SE,
   return LoopAwareTripCount;
 }
 
+/// Checks if the instructions in \p Blocks (by the block numbers) use the
+/// values of \p L, directly or through the other instructions.
+static bool usesLoopValues(const Loop &L, const SmallBitVector &Blocks) {
+  SmallVector<const Instruction *> Worklist;
+  for (BasicBlock *BB : L.blocks())
+    for (const Instruction &I : *BB)
+      Worklist.push_back(&I);
+  SmallPtrSet<const Instruction *, 16> Visited;
+  while (!Worklist.empty()) {
+    for (const Instruction *UI :
+         map_range(Worklist.pop_back_val()->users(), CastTo<Instruction>)) {
+      if (L.contains(UI) || !Visited.insert(UI).second)
+        continue;
+      if (Blocks.test(UI->getParent()->getNumber()))
+        return true;
+      Worklist.push_back(UI);
+    }
+  }
+  return false;
+}
+
+SmallVector<SiblingLoopRegions> collectSiblingLoopRegions(const LoopInfo &LI,
+                                                          ScalarEvolution &SE) {
+  SmallVector<SiblingLoopRegions> Regions;
+  if (LI.empty())
+    return Regions;
+  SmallVector<Loop *, 4> Loops = LI.getLoopsInPreorder();
+  unsigned NumBlocks =
+      Loops.front()->getHeader()->getParent()->getMaxBlockNumber();
+  // The walks below visit the blocks after each sibling loop, so the loops of
+  // the headers are looked up by the block numbers.
+  SmallVector<const Loop *> HeaderLoops(NumBlocks);
+  for (const Loop *L : Loops)
+    HeaderLoops[L->getHeader()->getNumber()] = L;
+  // The trip counts of the loops with the exits, not affine in them, need the
+  // brute force evaluation, too expensive for the visit order only, so such
+  // loops are not compared.
+  SmallDenseMap<const Loop *, const SCEV *> TripCounts;
+  auto GetTripCount = [&](const Loop *L) -> const SCEV * {
+    auto [It, Inserted] = TripCounts.try_emplace(L);
+    if (!Inserted)
+      return It->second;
+    auto IsAffineIn = [&](const SCEV *S) {
+      const auto *AR = dyn_cast<SCEVAddRecExpr>(S);
+      return AR && AR->getLoop() == L && AR->isAffine();
+    };
+    SmallVector<BasicBlock *> Exiting;
+    L->getExitingBlocks(Exiting);
+    if (all_of(Exiting, [&](BasicBlock *BB) {
+          Value *LHS, *RHS;
+          if (!match(BB->getTerminator(),
+                     m_Br(m_ICmp(m_Value(LHS), m_Value(RHS)), m_BasicBlock(),
+                          m_BasicBlock())))
+            return false;
+          const SCEV *LHSS = SE.getSCEV(LHS);
+          const SCEV *RHSS = SE.getSCEV(RHS);
+          return (IsAffineIn(LHSS) && SE.isLoopInvariant(RHSS, L)) ||
+                 (IsAffineIn(RHSS) && SE.isLoopInvariant(LHSS, L));
+        })) {
+      if (const SCEV *BTC = SE.getBackedgeTakenCount(L);
+          !isa<SCEVCouldNotCompute>(BTC))
+        It->second = BTC;
+    }
+    return It->second;
+  };
+  auto CollectRegions = [&](ArrayRef<Loop *> Siblings, const Loop *Parent) {
+    if (Siblings.size() < 2)
+      return;
+    for (Loop *Producer : Siblings) {
+      // The values, used only inside of the producer, are not gathered.
+      if (none_of(Producer->blocks(), [&](BasicBlock *BB) {
+            return any_of(*BB, [&](Instruction &I) {
+              return any_of(I.users(), [&](User *U) {
+                return !Producer->contains(cast<Instruction>(U));
+              });
+            });
+          }))
+        continue;
+      // The blocks, reachable from Starts, not crossing the producer and the
+      // headers of the parent loops. With StopAt, only the blocks of the parent
+      // loop up to the sibling headers, collected in StopAt, except for the
+      // sibling loops with the trip count, equal to BTC.
+      auto CollectReachable =
+          [&](ArrayRef<BasicBlock *> Starts, SmallBitVector &Reachable,
+              SmallSetVector<BasicBlock *, 4> *StopAt, const SCEV *BTC) {
+            Reachable.resize(NumBlocks);
+            SmallVector<BasicBlock *> Worklist(Starts);
+            while (!Worklist.empty()) {
+              BasicBlock *BB = Worklist.pop_back_val();
+              const Loop *L = HeaderLoops[BB->getNumber()];
+              if (Reachable.test(BB->getNumber()) || L == Producer ||
+                  (Parent && ((StopAt && !Parent->contains(BB)) ||
+                              (L && L->contains(Parent)))))
+                continue;
+              if (StopAt && L && L->getParentLoop() == Parent &&
+                  (!BTC || BTC != GetTripCount(L))) {
+                StopAt->insert(BB);
+                continue;
+              }
+              Reachable.set(BB->getNumber());
+              append_range(Worklist, successors(BB));
+            }
+          };
+      SmallVector<BasicBlock *> Exits;
+      Producer->getExitBlocks(Exits);
+      SmallBitVector Between;
+      SmallSetVector<BasicBlock *, 4> ConsumerHeaders;
+      SiblingLoopRegions R;
+      // Only the trees, which use the producer values, gather them. The early
+      // visited producer may gather the values of the later loops, carried by
+      // the parent loop, so it is not visited early without such trees.
+      auto CollectConsumers = [&](const SCEV *BTC) {
+        Between.clear();
+        ConsumerHeaders.clear();
+        R.Consumer.clear();
+        CollectReachable(Exits, Between, &ConsumerHeaders, BTC);
+        if (ConsumerHeaders.empty())
+          return false;
+        CollectReachable(ConsumerHeaders.getArrayRef(), R.Consumer,
+                         /*StopAt=*/nullptr, /*BTC=*/nullptr);
+        return usesLoopValues(*Producer, R.Consumer);
+      };
+      // The trip counts are expensive: they are computed only if the producer
+      // values are used after the next sibling loops. The next sibling loops
+      // with the proven equal trip count join the producer trees, so the
+      // consumers are collected again over them.
+      if (!CollectConsumers(/*BTC=*/nullptr))
+        continue;
+      const SCEV *BTC = GetTripCount(Producer);
+      if (BTC &&
+          any_of(ConsumerHeaders,
+                 [&](BasicBlock *Header) {
+                   return BTC == GetTripCount(HeaderLoops[Header->getNumber()]);
+                 }) &&
+          !CollectConsumers(BTC))
+        continue;
+      Between.reset(R.Consumer);
+      R.Producer = std::move(Between);
+      for (BasicBlock *BB : Producer->blocks())
+        R.Producer.set(BB->getNumber());
+      Regions.push_back(std::move(R));
+    }
+  };
+  CollectRegions(LI.getTopLevelLoops(), /*Parent=*/nullptr);
+  for (Loop *L : Loops)
+    CollectRegions(L->getSubLoops(), L);
+  return Regions;
+}
+
 bool areTwoInsertFromSameBuildVector(
     InsertElementInst *VU, InsertElementInst *V,
     function_ref<Value *(InsertElementInst *)> GetBaseOperand) {
@@ -1759,6 +2167,16 @@ bool areTwoInsertFromSameBuildVector(
     }
   } while (!IsReusedIdx && (IE1 || IE2));
   return false;
+}
+
+Value *createFreezeAfterDef(IRBuilderBase &Builder, Value *V, Function &F,
+                            const Twine &Name) {
+  IRBuilderBase::InsertPointGuard Guard(Builder);
+  if (auto *I = dyn_cast<Instruction>(V))
+    Builder.SetInsertPoint(*I->getInsertionPointAfterDef());
+  else
+    Builder.SetInsertPoint(F.getEntryBlock().getFirstInsertionPt());
+  return Builder.CreateFreeze(V, Name);
 }
 
 } // namespace llvm::slpvectorizer

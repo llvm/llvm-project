@@ -987,6 +987,40 @@ bool isVectorType(SPIRVTypeInst SPVTy) {
          SPVTy->getOpcode() == SPIRV::OpTypeVectorIdEXT;
 }
 
+bool needsVectorLegalization(unsigned NumElements, const SPIRVSubtarget &ST) {
+  if (ST.canUseExtension(SPIRV::Extension::SPV_EXT_long_vector))
+    return false;
+  unsigned MaxVectorSize = ST.isShader() ? 4 : 16;
+  return (NumElements > 4 && !isPowerOf2_32(NumElements)) ||
+         NumElements > MaxVectorSize;
+}
+
+bool needsVectorLegalization(const Type *Ty, const SPIRVSubtarget &ST) {
+  auto *VTy = dyn_cast<FixedVectorType>(Ty);
+  return VTy && needsVectorLegalization(VTy->getNumElements(), ST);
+}
+
+bool needsVectorLegalization(const LLT &Ty, const SPIRVSubtarget &ST) {
+  return Ty.isVector() && needsVectorLegalization(Ty.getNumElements(), ST);
+}
+
+Type *getLegalizedVectorPointeeType(const Type *Ty, const DataLayout &DL,
+                                    const SPIRVSubtarget &ST) {
+  if (!needsVectorLegalization(Ty, ST))
+    return nullptr;
+  auto *VTy = const_cast<FixedVectorType *>(cast<FixedVectorType>(Ty));
+  Type *EltTy = VTy->getElementType();
+  TypeSize EltAllocSize = DL.getTypeAllocSize(EltTy);
+  // Element I of the vector must be at the same offset as element I of the
+  // array.
+  if (DL.getTypeSizeInBits(EltTy) != DL.getTypeAllocSizeInBits(EltTy))
+    return nullptr;
+  TypeSize VecAllocSize = DL.getTypeAllocSize(VTy);
+  if (VecAllocSize % EltAllocSize != 0)
+    return nullptr;
+  return ArrayType::get(EltTy, VecAllocSize / EltAllocSize);
+}
+
 CallInst *buildIntrWithMD(Intrinsic::ID IntrID, ArrayRef<Type *> Types,
                           Value *Arg, Value *Arg2, ArrayRef<Constant *> Imms,
                           IRBuilder<> &B) {

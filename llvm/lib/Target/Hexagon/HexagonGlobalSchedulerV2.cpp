@@ -339,11 +339,6 @@ static cl::opt<bool> EnableClusterPullup(
     "enable-cluster-pullup", cl::Hidden, cl::init(true),
     cl::desc("Enable pullup for dependent instruction groups"));
 
-extern cl::opt<bool> EnableDefUseSamePacket;
-
-extern cl::opt<bool> OneFloatPerPacket;
-extern cl::opt<bool> OneComplexPerPacket;
-
 namespace {
 
 using MIIterType = MachineBasicBlock::iterator;
@@ -475,8 +470,8 @@ public:
 
   // Functions to optimize for auto-and predicates
   bool failsSpecialConditions(MachineInstr *BundleMI, Register DestReg);
-  bool canNewifyPredReg(Register Reg, MICInstIterType Producer,
-                        MICInstIterType Sentinel) const;
+  bool canNewifyPredUse(Register Reg, MICInstIterType Producer,
+                        MICInstIterType Sentinel, const MachineInstr &Consumer);
   bool getDefinitions(MachineInstr *MI, MachineInstr *&Def1,
                       MachineInstr *&Def2, MachineInstr *&Def3);
   void generateAutoAndPredicates();
@@ -998,6 +993,8 @@ collectRegmaskMOs(const MachineBasicBlock &MBB) {
 // Check if MI is invariant in a single-block loop.
 // 1) All its uses are loop invariant
 // 2) It's not redefined
+// 3) If it is a load, the loop has no stores, calls or ordered memory accesses
+//    (as in MachineLICM), unless it is an invariant load.
 // Call-clobbered registers are found from the regmask operands in the block.
 bool GlobalScheduler::isLoopInvariant(MachineInstr &MI) {
   auto *MBB = MI.getParent();
@@ -1005,6 +1002,11 @@ bool GlobalScheduler::isLoopInvariant(MachineInstr &MI) {
   if (!Loop)
     return true;
   if (!isSuperblockLoop(Loop))
+    return false;
+  if (MI.mayLoad() && !MI.isDereferenceableInvariantLoad() &&
+      any_of(MBB->instrs(), [](const MachineInstr &I) {
+        return I.mayStore() || I.isCall() || I.hasOrderedMemoryRef();
+      }))
     return false;
   MICInstIterType DefUseR = MBB->instr_end();
 
@@ -2049,16 +2051,18 @@ bool GlobalScheduler::failsSpecialConditions(MachineInstr *BundleMI,
 // Returns true if Reg can be used as a .new predicate source in a packet,
 // i.e. it is a non-fake predicate register whose definition (Producer) is
 // not a late-predicate instruction (e.g. A4_addp_c, A4_subp_c).
+// Consumer must also be newifiable on Reg (see isNewifiable).
 // Sentinel marks the end of the valid iterator range for Producer.
-bool GlobalScheduler::canNewifyPredReg(Register Reg, MICInstIterType Producer,
-                                       MICInstIterType Sentinel) const {
+bool GlobalScheduler::canNewifyPredUse(Register Reg, MICInstIterType Producer,
+                                       MICInstIterType Sentinel,
+                                       const MachineInstr &Consumer) {
   if (TRI->isFakeReg(Reg))
     return false;
   if (TRI->getMinimalPhysRegClass(Reg) != &Hexagon::PredRegsRegClass)
     return false;
   if (Producer != Sentinel && QII->isPredicateLate(Producer->getOpcode()))
     return false;
-  return true;
+  return isNewifiable(Consumer, &Hexagon::PredRegsRegClass);
 }
 
 // Given a machine instruction, get the defs of the uses and return them as
@@ -2365,8 +2369,13 @@ void GlobalScheduler::replaceUsageOfReg(Register Reg, Register ScratchReg,
     if (&MI == ExceptMI)
       continue;
     for (MachineOperand &MO : MI.operands()) {
-      if (MO.isReg() && (MO.getReg() == Reg))
+      if (!MO.isReg() || !MO.getReg())
+        continue;
+      if (MO.getReg() == Reg)
         MO.setReg(ScratchReg);
+      // A debug value of a super-register of Reg is no longer available.
+      else if (MI.isDebugInstr() && TRI->regsOverlap(MO.getReg(), Reg))
+        MO.setReg(Register());
     }
   }
 }
@@ -2737,7 +2746,12 @@ int GlobalScheduler::dstDependence(MICInstIterType DestBeg,
       assert(UseIdx >= 0);
       // TODO: Packet can have both .cur and .new
       bool DefViaRegMask = !MO.isReg(); // regmask clobber has no def operand
-      if (!EnableDefUseSamePacket || !DepInDestBundle ||
+      if (!MI->getParent()
+               ->getParent()
+               ->getSubtarget<HexagonSubtarget>()
+               .getCLOpts()
+               .def_use_same_packet ||
+          !DepInDestBundle ||
           !QII->isSafeInBundleWAR(*MI, OpIdx, *DepMI, UseIdx, IsPullDown,
                                   DefViaRegMask)) {
         Dep |= Dependency::WAR;
@@ -3211,7 +3225,15 @@ void GlobalScheduler::localPullupHLXStore(MachineBasicBlock *SR,
                     DepTrue, DepAnti, HLXStoreSrcReg);
 
   // .new HLX store cannot have dependence on any instruction other than
-  // feeder copy in source packet. Skip srcDependence check.
+  // feeder copy in source packet. Skip srcDependence check. dstDependence
+  // stops before the source packet, but the store also moves above the memory
+  // accesses in it, e.g. a load of the stored address. Packet order does not
+  // matter for the other instructions in it, such as a return.
+  for (MIInstIterType I = std::next(StoreBundleStart);
+       I != MBB->instr_end() && I->isInsideBundle(); ++I)
+    if (&*I != HLXStoreMI && I->mayLoadOrStore() && !I->isCall() &&
+        QII->areMemAccessesDependent(AA, &*I, HLXStoreMI))
+      return;
 
   // Speculate when there are no dependencies across scheduling path.
   if (!Dependency::hasOnly(DstDep, Dependency::Independent))
@@ -4266,9 +4288,8 @@ MIIterType GlobalScheduler::findInsertPtPred(MachineInstr *SrcMI,
                          << "Read after write dependency with: " << *DepTrue;);
           Register DefP;
           if ((InsPos != DepTrue) && hasOneDef(&*DepTrue, DefP)) {
-            if (canNewifyPredReg(DefP, DepTrue, DstBB->instr_end()) &&
-                SrcMI->readsRegister(DefP, /*TRI=*/nullptr) &&
-                isNewifiable(*SrcMI, &Hexagon::PredRegsRegClass)) {
+            if (canNewifyPredUse(DefP, DepTrue, DstBB->instr_end(), *SrcMI) &&
+                SrcMI->readsRegister(DefP, /*TRI=*/nullptr)) {
               InsPos = MI->getIterator();
               WithinPacket = DepTrue;
               NeedToNewify = true;
@@ -4291,7 +4312,7 @@ MIIterType GlobalScheduler::findInsertPtPred(MachineInstr *SrcMI,
                 MIBundle == DstBB->end()
                     ? DstBB->instr_end()
                     : std::next(MIBundle).getInstrIterator();
-            if (canNewifyPredReg(DepReg, DepTrue, Sentinel)) {
+            if (canNewifyPredUse(DepReg, DepTrue, Sentinel, *SrcMI)) {
               // WAR for one and RAW for the predicate ins.
               InsPos = MI->getIterator();
               WithinPacket = laterOfTheTwo(DepTrue, DepAnti, Sentinel);
@@ -4461,7 +4482,12 @@ bool GlobalScheduler::lastChanceGlobalPullup(
       continue;
 
     // We have our candidate; Check if we can place it in the outer scope.
+    // Its def must not reach another successor of the predecessor.
     auto *Pred = Loop->getLoopPredecessor();
+    if (Pred && any_of(Pred->successors(), [&](MachineBasicBlock *Succ) {
+          return Succ != MBB && HLV->isDefLiveIn(Cand.first, Succ);
+        }))
+      continue;
 
     if (Pred) {
       auto TargetPacket = findInsertPtSpec(Cand.first, Pred, false, true);
@@ -4698,9 +4724,21 @@ bool GlobalScheduler::safeToSpeculate(MachineInstr *MI,
         if (HLV->isDefinedWithin(MII->getIterator(), DstBB->instr_end(), UseP,
                                  DefUseP))
           return false;
-        // We have to check the immediate part also!
         if (MMO->isVolatile() || !MMO->getValue() ||
             !QII->getBaseAndOffsetPosition(*MII, BaseP, OffP))
+          continue;
+        // The bytes MI accesses must be within the bytes MII accesses, at an
+        // offset that is a multiple of MI's size. MII's address is aligned to
+        // its size, so MI's address is then aligned too, e.g. memb(r0+#1) or
+        // memh(r0+#2) within memw(r0+#0).
+        const MachineOperand &MIOff = MI->getOperand(OffR);
+        const MachineOperand &MIIOff = MII->getOperand(OffP);
+        if (!MIOff.isImm() || !MIIOff.isImm())
+          continue;
+        int64_t Delta = MIOff.getImm() - MIIOff.getImm();
+        int64_t Size = QII->getMemAccessSize(*MI);
+        if (Delta < 0 || Delta % Size != 0 ||
+            Delta + Size > QII->getMemAccessSize(*MII))
           continue;
         // Cannot safely speculate a load with a stricter alignment
         // requirement.
@@ -4751,8 +4789,9 @@ bool GlobalScheduler::preciousMICanBeSpeculated(MachineInstr *MI,
   // of DefR recursively for OtherBB and all its successors. That is not
   // worth it for speculating a single instruction.
   bool SplitEdge = false;
-  if (HLV->isLiveOut(OtherBB, DefR))
-    SplitEdge = true;
+  for (MCRegAliasIterator AI(DefR, TRI, true); AI.isValid(); ++AI)
+    if (HLV->isLiveOut(OtherBB, *AI))
+      SplitEdge = true;
   MachineBasicBlock *LP = nullptr;
   if (OtherBB->pred_size() > 1) {
     LP = shouldSplitCriticalEdge(DstBB, OtherBB);
@@ -4809,9 +4848,16 @@ bool GlobalScheduler::preciousMICanBeSpeculated(MachineInstr *MI,
   for (const MachineInstr &OtherMI : OtherBB->instrs()) {
     if (OtherMI.modifiesRegister(ScratchReg, TRI))
       return false;
-    // We cannot replace implicit register uses.
+    // We cannot replace implicit register uses, or accesses of a sub- or
+    // super-register of DefR such as a register pair.
     if (OtherMI.hasRegisterImplicitUseOperand(DefR))
       return false;
+    if (OtherMI.isDebugInstr())
+      continue;
+    for (const MachineOperand &MO : OtherMI.operands())
+      if (MO.isReg() && MO.getReg() && MO.getReg() != DefR &&
+          TRI->regsOverlap(MO.getReg(), DefR))
+        return false;
   }
 
   // Compensation code is created in OtherBB and then moved to DstBB.
@@ -5068,6 +5114,7 @@ bool GlobalScheduler::predicateMI(MachineInstr *MI, MachineBasicBlock *SrcBB,
   // Convert to dot.new as well.
   if (NeedToNewify) {
     int NewOpcode = QII->getDotNewPredOp(*MI, MBPI);
+    assert(NewOpcode > 0 && "No .new form; analysis should have rejected");
     MI->setDesc(QII->get(NewOpcode));
   }
 

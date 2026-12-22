@@ -27,6 +27,7 @@
 #include "clang/CIR/MissingFeatures.h"
 #include "llvm/ADT/StringRef.h"
 #include "llvm/ADT/TypeSwitch.h"
+#include "llvm/Frontend/Offloading/Utility.h"
 #include "llvm/IR/Instructions.h"
 #include "llvm/Support/ErrorHandling.h"
 #include "llvm/Support/Path.h"
@@ -39,10 +40,8 @@
 using namespace mlir;
 using namespace cir;
 
-namespace mlir {
 #define GEN_PASS_DEF_LOWERINGPREPARE
 #include "clang/CIR/Dialect/Passes.h.inc"
-} // namespace mlir
 
 static SmallString<128> getTransformedFileName(mlir::ModuleOp mlirModule) {
   SmallString<128> fileName;
@@ -204,6 +203,7 @@ struct LoweringPreparePass
                              FuncOp regGlobalFunc);
   void buildCUDARegisterGlobalFunctions(cir::CIRBaseBuilderTy &builder,
                                         FuncOp regGlobalFunc);
+  void buildCUDAOffloadEntries();
 
   /// Handle static local variable initialization with guard variables.
   void handleStaticLocal(cir::GlobalOp globalOp, cir::LocalInitOp localInitOp);
@@ -412,6 +412,7 @@ struct LoweringPreparePass
     case clang::TargetCXXABI::GenericARM:
     case clang::TargetCXXABI::iOS:
     case clang::TargetCXXABI::WatchOS:
+    case clang::TargetCXXABI::AppleARM64:
     case clang::TargetCXXABI::GenericAArch64:
     case clang::TargetCXXABI::WebAssembly:
       return true;
@@ -666,8 +667,7 @@ cir::FuncOp LoweringPreparePass::buildRuntimeFunction(
     mlir::SymbolTable::setSymbolVisibility(
         f, mlir::SymbolTable::Visibility::Private);
     if (!hasDefaultFuncAttrs) {
-      f->setAttr(cir::CIRDialect::getRuntimeFuncAttrName(),
-                 builder.getUnitAttr());
+      cir::setUnitAttr(f, cir::UnitAttrKind::RuntimeFunc);
     } else {
       // Give the function the TU-wide target-cpu/target-features that CIRGen
       // recorded on the module, as classic codegen does for every function.
@@ -1027,6 +1027,7 @@ static mlir::Value lowerComplexFDiv(LoweringPreparePass &pass,
                                     mlir::Value rhsReal, mlir::Value rhsImag,
                                     mlir::MLIRContext &mlirCx,
                                     const clang::TargetInfo &targetInfo) {
+  assert(!cir::MissingFeatures::fpConstraints());
   cir::ComplexType complexTy = op.getType();
   cir::ComplexRangeKind range = op.getRange();
   switch (range) {
@@ -1160,6 +1161,7 @@ static mlir::Value lowerComplexFMul(LoweringPreparePass &pass,
     return algebraicResult;
 
   assert(!cir::MissingFeatures::fastMathFlags());
+  assert(!cir::MissingFeatures::fpConstraints());
 
   // Check whether the real part and the imaginary part of the result are both
   // NaN. If so, emit a library call to compute the multiplication instead.
@@ -1437,8 +1439,7 @@ LoweringPreparePass::buildCXXGlobalVarDeclInitFunc(cir::GlobalOp op) {
   // CodeGen onto the generated initializer function. The marker on the global
   // is no longer meaningful once its regions have been moved out, so clear it.
   if (op.getStrictfp()) {
-    f->setAttr(cir::CIRDialect::getStrictFPAttrName(),
-               mlir::UnitAttr::get(&getContext()));
+    cir::setUnitAttr(f, cir::UnitAttrKind::StrictFP);
     op.setStrictfp(false);
   }
 
@@ -2883,6 +2884,17 @@ static std::string addUnderscoredPrefix(llvm::StringRef prefix,
   return ("__" + prefix + name).str();
 }
 
+/// Exclude a compiler-generated global from sanitizer instrumentation.
+static void disableSanitizerForGlobal(cir::GlobalOp gv,
+                                      const clang::SanitizerSet &sanitize) {
+  bool noAddress = sanitize.hasOneOf(clang::SanitizerKind::Address |
+                                     clang::SanitizerKind::KernelAddress);
+  bool noHWAddress = sanitize.has(clang::SanitizerKind::HWAddress);
+  if (noAddress || noHWAddress)
+    gv.setSanitizerMetadataAttr(cir::SanitizerMetadataAttr::get(
+        gv.getContext(), noAddress, noHWAddress));
+}
+
 /// Creates a global constructor function for the module:
 ///
 /// For CUDA:
@@ -2977,6 +2989,7 @@ void LoweringPreparePass::buildCUDAModuleCtor() {
       builder, loc, fatbinWrapperName, fatbinWrapperType,
       /*isConstant=*/true, {}, GlobalLinkageKind::PrivateLinkage);
   fatbinWrapper.setSection(fatbinSectionName);
+  disableSanitizerForGlobal(fatbinWrapper, getLangOpts().Sanitize);
 
   constexpr unsigned cudaFatMagic = 0x466243b1;
   constexpr unsigned hipFatMagic = 0x48495046;
@@ -3532,6 +3545,71 @@ void LoweringPreparePass::buildCUDARegisterVars(cir::CIRBaseBuilderTy &builder,
   }
 }
 
+// Under -fgpu-rdc the linker wrapper registers globals from these entries.
+void LoweringPreparePass::buildCUDAOffloadEntries() {
+  if (cudaKernelMap.empty() && cudaDeviceVars.empty())
+    return;
+
+  mlir::MLIRContext *ctx = &getContext();
+  bool isHIP = getLangOpts().HIP;
+  uint16_t kind = isHIP ? llvm::object::OffloadKind::OFK_HIP
+                        : llvm::object::OffloadKind::OFK_Cuda;
+  cir::CIRDataLayout dataLayout(mlirModule);
+  llvm::SmallVector<mlir::Attribute> entries;
+
+  for (auto kernelName : cudaKernelMap.keys()) {
+    // Under HIP the kernel handle is a global named after the kernel.
+    llvm::StringRef handle =
+        isHIP ? kernelName : cudaKernelMap[kernelName].getSymName();
+    entries.push_back(cir::CUDAOffloadEntryAttr::get(
+        ctx, kind, mlir::FlatSymbolRefAttr::get(ctx, handle),
+        mlir::StringAttr::get(ctx, kernelName), /*size=*/0, /*flags=*/0,
+        /*data=*/0, /*aux_addr=*/{}));
+  }
+
+  for (auto &[global, regAttr] : cudaDeviceVars) {
+    uint64_t size =
+        dataLayout.getTypeAllocSize(global.getSymType()).getFixedValue();
+    uint32_t flags = 0;
+    if (regAttr.getIsExtern())
+      flags |= llvm::offloading::OffloadGlobalExtern;
+    if (regAttr.getIsConstant())
+      flags |= llvm::offloading::OffloadGlobalConstant;
+    if (regAttr.getNormalized())
+      flags |= llvm::offloading::OffloadGlobalNormalized;
+    uint64_t data = 0;
+    mlir::FlatSymbolRefAttr auxAddr;
+    switch (regAttr.getKind()) {
+    case cir::CUDADeviceVarKind::Variable:
+      if (regAttr.getIsManaged()) {
+        llvm::StringRef name = global.getSymName();
+        assert(name.ends_with(".managed") &&
+               "HIP managed variables not transformed");
+        flags |= llvm::offloading::OffloadGlobalManagedEntry;
+        data = global.getAlignment().value_or(1);
+        auxAddr = mlir::FlatSymbolRefAttr::get(
+            ctx, name.drop_back(llvm::StringRef(".managed").size()));
+      }
+      break;
+    case cir::CUDADeviceVarKind::Surface:
+      flags |= llvm::offloading::OffloadGlobalSurfaceEntry;
+      data = regAttr.getSurfTexType();
+      break;
+    case cir::CUDADeviceVarKind::Texture:
+      flags |= llvm::offloading::OffloadGlobalTextureEntry;
+      data = regAttr.getSurfTexType();
+      break;
+    }
+    entries.push_back(cir::CUDAOffloadEntryAttr::get(
+        ctx, kind, mlir::FlatSymbolRefAttr::get(global.getSymNameAttr()),
+        mlir::StringAttr::get(ctx, regAttr.getDeviceSideName()), size, flags,
+        data, auxAddr));
+  }
+
+  mlirModule->setAttr(CIRDialect::getCUDAOffloadEntriesAttrName(),
+                      mlir::ArrayAttr::get(ctx, entries));
+}
+
 void LoweringPreparePass::runOnOperation() {
   mlirModule = getOperation();
 
@@ -3573,7 +3651,10 @@ void LoweringPreparePass::runOnOperation() {
   mlirModule->removeAttr(CIRDialect::getCXXModuleImportedInitsAttrName());
   buildCXXGlobalTlsFunc();
   if (getLangOpts().CUDA && !getLangOpts().CUDAIsDevice) {
-    buildCUDAModuleCtor();
+    if (getLangOpts().GPURelocatableDeviceCode)
+      buildCUDAOffloadEntries();
+    else
+      buildCUDAModuleCtor();
     // The fatbin global now references the same attribute; drop the module's
     // reference so an emitted .cir doesn't print the bytes twice. This has to
     // happen out here because the ctor and the CUDA dtor builder test the
