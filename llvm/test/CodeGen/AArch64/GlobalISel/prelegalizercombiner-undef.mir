@@ -31,6 +31,22 @@ body:             |
 
 ...
 ---
+name:            uitofp_to_zero_v4f16
+alignment:       4
+body:             |
+  bb.0:
+    ; CHECK-LABEL: name: uitofp_to_zero_v4f16
+    ; CHECK: [[C:%[0-9]+]]:_(f16) = G_FCONSTANT half 0.000000e+00
+    ; CHECK-NEXT: [[BUILD_VECTOR:%[0-9]+]]:_(<4 x f16>) = G_BUILD_VECTOR [[C]](f16), [[C]](f16), [[C]](f16), [[C]](f16)
+    ; CHECK-NEXT: $d0 = COPY [[BUILD_VECTOR]](<4 x f16>)
+    ; CHECK-NEXT: RET_ReallyLR implicit $d0
+    %0:_(<4 x i16>) = G_IMPLICIT_DEF
+    %1:_(<4 x f16>) = G_UITOFP %0(<4 x i16>)
+    $d0 = COPY %1(<4 x f16>)
+    RET_ReallyLR implicit $d0
+
+...
+---
 name:            and_to_zero
 alignment:       4
 body:             |

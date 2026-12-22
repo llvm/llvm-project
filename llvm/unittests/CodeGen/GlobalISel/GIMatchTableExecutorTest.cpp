@@ -52,32 +52,36 @@ TEST(GlobalISelLEB128Test, fastDecodeULEB128) {
 
 namespace {
 
-/// Runs the match table that GIReplaceRegWithConstant/FConstant emits on a
-/// G_IMPLICIT_DEF of type \p Ty, and returns the register that now holds the
-/// constant.
-class BuildConstantInPlaceExecutor : public GIMatchTableExecutor {
+/// Executes the match table that a combine rule gets when it redefines its root
+/// with a G_FCONSTANT.
+class BuildFConstantInPlaceExecutor : public GIMatchTableExecutor {
 public:
   using PredicateBitset = Bitset<1>;
   using ComplexMatcherMemFn = ComplexRendererFns (
-      BuildConstantInPlaceExecutor::*)(MachineOperand &) const;
-  using CustomRendererFn = void (BuildConstantInPlaceExecutor::*)(
+      BuildFConstantInPlaceExecutor::*)(MachineOperand &) const;
+  using CustomRendererFn = void (BuildFConstantInPlaceExecutor::*)(
       MachineInstrBuilder &, const MachineInstr &, int) const;
 
-  static const char *getName() { return "BuildConstantInPlaceExecutor"; }
+  static const char *getName() { return "BuildFConstantInPlaceExecutor"; }
   void setupGeneratedPerFunctionState(MachineFunction &) override {}
 
-  Register run(MachineIRBuilder &B, LLT Ty, uint8_t Opcode, uint64_t Bits) {
-    auto Root = B.buildUndef(Ty);
-    Register RootReg = Root.getReg(0);
-    auto Copy = B.buildCopy(Ty, Root);
+  /// Replaces a G_IMPLICIT_DEF of type \p Ty with a constant whose immediate is
+  /// \p Bits.
+  ///
+  /// \returns the value of the constant.
+  APFloat run(MachineIRBuilder &B, LLT Ty, uint64_t Bits) {
+    MachineInstrBuilder Root = B.buildUndef(Ty);
+    Register Reg = Root.getReg(0);
 
-    SmallVector<uint8_t> Table = {Opcode, /*InsnID*/ 0, /*OpIdx*/ 0};
+    SmallVector<uint8_t> Table = {GIR_BuildFConstantInPlace, /*InsnID=*/0,
+                                  /*OpIdx=*/0};
     Table.append(reinterpret_cast<uint8_t *>(&Bits),
                  reinterpret_cast<uint8_t *>(&Bits + 1));
     Table.push_back(GIR_EraseRootFromParent_Done);
 
     ExecInfoTy<PredicateBitset, ComplexMatcherMemFn, CustomRendererFn> ExecInfo(
-        &Ty, 1, nullptr, nullptr, nullptr);
+        &Ty, /*NumTypeObjects=*/1, /*FeatureBitsets=*/nullptr,
+        /*ComplexPredicates=*/nullptr, /*CustomRenderers=*/nullptr);
     MatcherState State(/*MaxRenderers=*/0);
     State.MIs.push_back(Root);
     const TargetSubtargetInfo &STI = B.getMF().getSubtarget();
@@ -86,44 +90,23 @@ public:
                                   *STI.getRegisterInfo(), *STI.getRegBankInfo(),
                                   PredicateBitset(), /*CoverageInfo=*/nullptr));
 
-    // The constant must define the root's register rather than a new one.
-    Register Reg = Copy->getOperand(1).getReg();
-    EXPECT_EQ(Reg, RootReg);
-    EXPECT_TRUE(B.getMRI()->hasOneDef(Reg));
-    return Reg;
-  }
-
-  APFloat runFP(MachineIRBuilder &B, LLT Ty, uint64_t Bits) {
-    Register Reg = run(B, Ty, GIR_BuildFConstantInPlace, Bits);
     // Read the immediate directly: the look-through constant helpers rebuild
     // the APFloat from its bit width, which turns bf16 into half.
     return getConstantFPVRegVal(Reg, *B.getMRI())->getValueAPF();
   }
 };
 
-TEST_F(AArch64GISelMITest, BuildConstantInPlace) {
-  setUp();
-  if (!TM)
-    GTEST_SKIP();
-
-  BuildConstantInPlaceExecutor Exec;
-  Register Reg =
-      Exec.run(B, LLT::scalar(32), GIR_BuildConstantInPlace, uint64_t(-1));
-  EXPECT_EQ(getIConstantVRegSExtVal(Reg, *B.getMRI()), -1);
-
-  Reg = Exec.run(B, LLT::fixed_vector(2, 32), GIR_BuildConstantInPlace, 7);
-  EXPECT_EQ(getIConstantSplatSExtVal(Reg, *B.getMRI()), 7);
-}
+} // namespace
 
 TEST_F(AArch64GISelMITest, BuildFConstantInPlaceTruncatesBits) {
   setUp();
   if (!TM)
     GTEST_SKIP();
 
-  BuildConstantInPlaceExecutor Exec;
+  BuildFConstantInPlaceExecutor Exec;
   // -1 is truncated to the type's width instead of asserting in APInt.
   for (LLT Ty : {LLT::float16(), LLT::float32()})
-    EXPECT_TRUE(Exec.runFP(B, Ty, ~0ULL).bitcastToAPInt().isAllOnes());
+    EXPECT_TRUE(Exec.run(B, Ty, ~0ULL).bitcastToAPInt().isAllOnes());
 }
 
 TEST_F(AArch64GISelMITest, BuildFConstantInPlaceFPSemantics) {
@@ -131,15 +114,15 @@ TEST_F(AArch64GISelMITest, BuildFConstantInPlaceFPSemantics) {
   if (!TM)
     GTEST_SKIP();
 
-  BuildConstantInPlaceExecutor Exec;
+  BuildFConstantInPlaceExecutor Exec;
   // 0x3f80 is 1.0 as bf16, but 1.875 as half.
-  EXPECT_TRUE(Exec.runFP(B, LLT::bfloat16(), 0x3f80).isExactlyValue(1.0));
+  EXPECT_TRUE(Exec.run(B, LLT::bfloat16(), 0x3f80).isExactlyValue(1.0));
   // s16 could be either, so only +0.0 (the same bits in both) is accepted.
-  EXPECT_TRUE(Exec.runFP(B, LLT::scalar(16), 0).isPosZero());
-  EXPECT_DEATH_IF_SUPPORTED(Exec.runFP(B, LLT::scalar(16), 0x3f80),
+  EXPECT_TRUE(Exec.run(B, LLT::scalar(16), 0).isPosZero());
+  EXPECT_DEATH_IF_SUPPORTED(Exec.run(B, LLT::scalar(16), 0x3f80),
                             "does not distinguish half from bfloat");
-  EXPECT_DEATH_IF_SUPPORTED(Exec.runFP(B, LLT::float128(), 1),
+  // Likewise for types wider than the immediate.
+  EXPECT_TRUE(Exec.run(B, LLT::float128(), 0).isPosZero());
+  EXPECT_DEATH_IF_SUPPORTED(Exec.run(B, LLT::float128(), 1),
                             "wider than 64 bits");
 }
-
-} // namespace

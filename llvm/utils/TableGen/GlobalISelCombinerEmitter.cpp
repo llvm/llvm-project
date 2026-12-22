@@ -742,6 +742,21 @@ private:
                                    DenseSet<const Pattern *> &SeenPats,
                                    StringMap<unsigned> &OperandToTempRegID);
 
+  /// \returns true if \p P is a G_CONSTANT/G_FCONSTANT that redefines a def of
+  /// the match root, and whose immediate is GITypeOf that same def.
+  ///
+  /// The type of such a constant is only known at runtime, and it has to be
+  /// splatted if that type is a fixed vector. A single BuildMIAction cannot do
+  /// that, so it needs \ref emitInPlaceRootConstant instead.
+  bool isInPlaceRootConstant(const CodeGenInstructionPattern &P) const;
+
+  /// Emits the action that builds \p P directly into the def of the match root.
+  /// \p P must satisfy \ref isInPlaceRootConstant.
+  ///
+  /// \returns false, after printing an error, if \p P has MIFlags.
+  bool emitInPlaceRootConstant(RuleMatcher &M,
+                               const CodeGenInstructionPattern &P);
+
   bool emitCodeGenInstructionApplyImmOperand(RuleMatcher &M,
                                              BuildMIAction &DstMI,
                                              const CodeGenInstructionPattern &P,
@@ -1364,10 +1379,8 @@ bool CombineRuleBuilder::checkSemantics() {
       }
       break;
     }
-    case BI_ReplaceReg:
-    case BI_ReplaceRegWithConstant:
-    case BI_ReplaceRegWithFConstant: {
-      // (can only be used on the root instruction)
+    case BI_ReplaceReg: {
+      // (GIReplaceReg can only be used on the root instruction)
       // TODO: When we allow rewriting non-root instructions, also allow this.
       StringRef OldRegName = BIP->getOperand(0).getOperandName();
       auto *Def = MatchOpTable.getDef(OldRegName);
@@ -1380,12 +1393,6 @@ bool CombineRuleBuilder::checkSemantics() {
         PrintError(Name + " cannot replace '" + OldRegName +
                    "': this builtin can only replace a register defined by the "
                    "match root");
-        return false;
-      }
-      if ((BIP->getBuiltinKind() == BI_ReplaceRegWithConstant ||
-           BIP->getBuiltinKind() == BI_ReplaceRegWithFConstant) &&
-          !BIP->getOperand(1).hasImmValue()) {
-        PrintError(Name + " expects an immediate value as its second operand");
         return false;
       }
       break;
@@ -2029,6 +2036,9 @@ bool CombineRuleBuilder::emitInstructionApplyPattern(
 
   auto &CGIP = cast<CodeGenInstructionPattern>(P);
 
+  if (isInPlaceRootConstant(CGIP))
+    return emitInPlaceRootConstant(M, CGIP);
+
   // Now render this inst.
   auto &DstMI =
       M.addAction<BuildMIAction>(M.allocateOutputInsnID(), M, &CGIP.getInst());
@@ -2163,6 +2173,40 @@ bool CombineRuleBuilder::emitInstructionApplyPattern(
   return true;
 }
 
+bool CombineRuleBuilder::isInPlaceRootConstant(
+    const CodeGenInstructionPattern &P) const {
+  if (!P.is("G_CONSTANT") && !P.is("G_FCONSTANT"))
+    return false;
+
+  // An immediate with an explicit type has to keep using that type, as it may
+  // carry information the register does not have (e.g. f16 on an s16 register).
+  const InstructionOperand &Imm = P.getOperand(1);
+  if (!Imm.hasImmValue() || Imm.isNamedImmediate() || !Imm.getType().isTypeOf())
+    return false;
+
+  StringRef DefName = P.getOperand(0).getOperandName();
+  return Imm.getType().getTypeOfOpName() == DefName &&
+         MatchOpTable.getDef(DefName) == MatchRoot;
+}
+
+bool CombineRuleBuilder::emitInPlaceRootConstant(
+    RuleMatcher &M, const CodeGenInstructionPattern &P) {
+  assert(isInPlaceRootConstant(P) && "Not a constant redefining the root!");
+
+  if (P.getMIFlagsInfo()) {
+    PrintError("'" + P.getInstName() +
+               "' cannot have MIFlags when redefining the match root");
+    return false;
+  }
+
+  const OperandMatcher &OM =
+      M.getOperandMatcher(P.getOperand(0).getOperandName());
+  M.addAction<BuildConstantInPlaceAction>(OM.getInsnVarID(), OM.getOpIdx(),
+                                          P.getOperand(1).getImmValue(),
+                                          /*IsFP=*/P.is("G_FCONSTANT"));
+  return true;
+}
+
 bool CombineRuleBuilder::emitCodeGenInstructionApplyImmOperand(
     RuleMatcher &M, BuildMIAction &DstMI, const CodeGenInstructionPattern &P,
     const InstructionOperand &O) {
@@ -2258,21 +2302,6 @@ bool CombineRuleBuilder::emitBuiltinApplyPattern(
     }
     // checkSemantics should have ensured that we can only rewrite the root.
     // Ensure we're deleting it.
-    assert(MatchOpTable.getDef(Old) == MatchRoot);
-    return true;
-  }
-  case BI_ReplaceRegWithConstant:
-  case BI_ReplaceRegWithFConstant: {
-    StringRef Old = P.getOperand(0).getOperandName();
-    // For GIReplaceRegWithFConstant, Imm is the IEEE bit pattern of $reg's
-    // (scalar) type.
-    int64_t Val = P.getOperand(1).getImmValue();
-
-    // The constant defines $reg itself, which relies on the root being erased.
-    auto &OldOM = M.getOperandMatcher(Old);
-    M.addAction<BuildConstantInPlaceAction>(
-        OldOM.getInsnVarID(), OldOM.getOpIdx(), Val,
-        P.getBuiltinKind() == BI_ReplaceRegWithFConstant);
     assert(MatchOpTable.getDef(Old) == MatchRoot);
     return true;
   }

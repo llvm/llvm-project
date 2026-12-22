@@ -54,16 +54,17 @@ def FPImmBF16 : GICombineRule<
   (match (G_FCONSTANT $a, (bf16 0))),
   (apply (G_FCONSTANT $a, (bf16 0x3f80)))>;
 
-// GITypeOf +0.0. Bit pattern 0 is +0.0 for every FP width, so this is the
-// portable "replace with a typed zero" form used with nested matches.
+// GITypeOf an operand other than the def, from a nested match. The immediate
+// uses the type recorded for $src, so the constant is not built in place.
 def FPImmTypeOfZero : GICombineRule<
   (defs root:$dst),
   (match (G_FNEG $t, $src),
          (G_FNEG f32:$dst, $t)),
-  (apply (G_FCONSTANT $dst, (GITypeOf<"$dst"> 0)))>;
+  (apply (G_FCONSTANT $dst, (GITypeOf<"$src"> 0)))>;
 
 // GITypeOf with a non-zero pattern that has both an integer and a fractional
-// part as f32 (0x3fc00000 == 1.5f). The bits are applied using $a's matched type.
+// part as f32 (0x3fc00000 == 1.5f). The type is that of the def being replaced,
+// so the constant is built in place, using $a's type at runtime.
 def FPImmTypeOfFrac : GICombineRule<
   (defs root:$a),
   (match (G_FABS f32:$a, $src)),
@@ -201,12 +202,11 @@ def MyCombiner: GICombiner<"GenMyCombiner", [
 // DEFAULT-NEXT:      GIM_Try, /*On fail goto*//*Label 19*/ GIMT_Encode4([[LBL19:[0-9]+]]), // Rule ID 7 //
 // DEFAULT-NEXT:        GIM_CheckSimplePredicate, GIMT_Encode2(GICXXPred_Simple_IsRule7Enabled),
 // DEFAULT-NEXT:        GIM_RootCheckType, /*Op*/0, /*Type*/GILLT_s32,
-// DEFAULT-NEXT:        GIM_RecordRegType, /*MI*/0, /*Op*/0, /*TempTypeIdx*/255,
 // DEFAULT-NEXT:        // MIs[0] t
 // DEFAULT-NEXT:        GIM_RecordInsnIgnoreCopies, /*DefineMI*/1, /*MI*/0, /*OpIdx*/1, // MIs[1]
 // DEFAULT-NEXT:        GIM_CheckOpcode, /*MI*/1, GIMT_Encode2(TargetOpcode::G_FNEG),
 // DEFAULT-NEXT:        // MIs[1] src
-// DEFAULT-NEXT:        // No operand predicates
+// DEFAULT-NEXT:        GIM_RecordRegType, /*MI*/1, /*Op*/1, /*TempTypeIdx*/255,
 // DEFAULT-NEXT:        GIM_CheckIsSafeToFold, /*NumInsns*/1,
 // DEFAULT-NEXT:        // Combiner Rule #7: FPImmTypeOfZero
 // DEFAULT-NEXT:        GIR_BuildRootMI, /*Opcode*/GIMT_Encode2(TargetOpcode::G_FCONSTANT),
@@ -219,13 +219,10 @@ def MyCombiner: GICombiner<"GenMyCombiner", [
 // DEFAULT-NEXT:      GIM_Try, /*On fail goto*//*Label 20*/ GIMT_Encode4([[LBL20:[0-9]+]]), // Rule ID 8 //
 // DEFAULT-NEXT:        GIM_CheckSimplePredicate, GIMT_Encode2(GICXXPred_Simple_IsRule8Enabled),
 // DEFAULT-NEXT:        GIM_RootCheckType, /*Op*/0, /*Type*/GILLT_s32,
-// DEFAULT-NEXT:        GIM_RecordRegType, /*MI*/0, /*Op*/0, /*TempTypeIdx*/255,
 // DEFAULT-NEXT:        // MIs[0] src
 // DEFAULT-NEXT:        // No operand predicates
 // DEFAULT-NEXT:        // Combiner Rule #8: FPImmTypeOfFrac
-// DEFAULT-NEXT:        GIR_BuildRootMI, /*Opcode*/GIMT_Encode2(TargetOpcode::G_FCONSTANT),
-// DEFAULT-NEXT:        GIR_RootToRootCopy, /*OpIdx*/0, // a
-// DEFAULT-NEXT:        GIR_AddCFPImm, /*InsnID*/0, /*Type*/255, /*Imm*/GIMT_Encode8(1069547520),
+// DEFAULT-NEXT:        GIR_BuildFConstantInPlace, /*InsnID*/0, /*OpIdx*/0, /*Val*/GIMT_Encode8(1069547520),
 // DEFAULT-NEXT:        GIR_EraseRootFromParent_Done,
 // DEFAULT-NEXT:      // Label 20: @[[LBL20]]
 // DEFAULT-NEXT:      GIM_Reject,
@@ -362,12 +359,11 @@ def MyCombiner: GICombiner<"GenMyCombiner", [
 // EXTLLT-NEXT:      GIM_Try, /*On fail goto*//*Label 19*/ GIMT_Encode4([[LBL19:[0-9]+]]), // Rule ID 7 //
 // EXTLLT-NEXT:        GIM_CheckSimplePredicate, GIMT_Encode2(GICXXPred_Simple_IsRule7Enabled),
 // EXTLLT-NEXT:        GIM_RootCheckType, /*Op*/0, /*Type*/GILLT_f32,
-// EXTLLT-NEXT:        GIM_RecordRegType, /*MI*/0, /*Op*/0, /*TempTypeIdx*/255,
 // EXTLLT-NEXT:        // MIs[0] t
 // EXTLLT-NEXT:        GIM_RecordInsnIgnoreCopies, /*DefineMI*/1, /*MI*/0, /*OpIdx*/1, // MIs[1]
 // EXTLLT-NEXT:        GIM_CheckOpcode, /*MI*/1, GIMT_Encode2(TargetOpcode::G_FNEG),
 // EXTLLT-NEXT:        // MIs[1] src
-// EXTLLT-NEXT:        // No operand predicates
+// EXTLLT-NEXT:        GIM_RecordRegType, /*MI*/1, /*Op*/1, /*TempTypeIdx*/255,
 // EXTLLT-NEXT:        GIM_CheckIsSafeToFold, /*NumInsns*/1,
 // EXTLLT-NEXT:        // Combiner Rule #7: FPImmTypeOfZero
 // EXTLLT-NEXT:        GIR_BuildRootMI, /*Opcode*/GIMT_Encode2(TargetOpcode::G_FCONSTANT),
@@ -380,13 +376,10 @@ def MyCombiner: GICombiner<"GenMyCombiner", [
 // EXTLLT-NEXT:      GIM_Try, /*On fail goto*//*Label 20*/ GIMT_Encode4([[LBL20:[0-9]+]]), // Rule ID 8 //
 // EXTLLT-NEXT:        GIM_CheckSimplePredicate, GIMT_Encode2(GICXXPred_Simple_IsRule8Enabled),
 // EXTLLT-NEXT:        GIM_RootCheckType, /*Op*/0, /*Type*/GILLT_f32,
-// EXTLLT-NEXT:        GIM_RecordRegType, /*MI*/0, /*Op*/0, /*TempTypeIdx*/255,
 // EXTLLT-NEXT:        // MIs[0] src
 // EXTLLT-NEXT:        // No operand predicates
 // EXTLLT-NEXT:        // Combiner Rule #8: FPImmTypeOfFrac
-// EXTLLT-NEXT:        GIR_BuildRootMI, /*Opcode*/GIMT_Encode2(TargetOpcode::G_FCONSTANT),
-// EXTLLT-NEXT:        GIR_RootToRootCopy, /*OpIdx*/0, // a
-// EXTLLT-NEXT:        GIR_AddCFPImm, /*InsnID*/0, /*Type*/255, /*Imm*/GIMT_Encode8(1069547520),
+// EXTLLT-NEXT:        GIR_BuildFConstantInPlace, /*InsnID*/0, /*OpIdx*/0, /*Val*/GIMT_Encode8(1069547520),
 // EXTLLT-NEXT:        GIR_EraseRootFromParent_Done,
 // EXTLLT-NEXT:      // Label 20: @[[LBL20]]
 // EXTLLT-NEXT:      GIM_Reject,

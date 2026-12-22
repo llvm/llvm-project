@@ -211,55 +211,6 @@ Semantics:
 - If both old/new are operands of matched instructions,
   `canReplaceReg` is checked before applying the rule.
 
-#### GIReplaceRegWithConstant
-
-```{code-block} text
-:caption: Usage
-
-(apply (GIReplaceRegWithConstant $reg, Imm))
-```
-
-Operands:
-
-- `$reg` (out) register defined by the match root
-- `Imm`: an integer literal
-
-Semantics:
-
-- Can only appear in an 'apply' pattern.
-- `$reg` must be a register defined by the match root.
-- Builds a `G_CONSTANT` that defines `$reg` itself and erases the match root,
-  so the uses of `$reg` are left untouched. If `$reg` is a fixed vector, the
-  constant is splatted across all lanes.
-
-#### GIReplaceRegWithFConstant
-
-```{code-block} text
-:caption: Usage
-
-(apply (GIReplaceRegWithFConstant $reg, Imm))
-```
-
-Operands:
-
-- `$reg` (out) register defined by the match root
-- `Imm`: an integer literal
-
-```{warning}
-`Imm` is the **IEEE bit pattern** of `$reg`'s (scalar) type, not a decimal fp
-value: f32 `0` is `+0.0`. Truncate to that width. Above 64 bits only `0` can
-be represented. For 16-bit types, a non-zero pattern needs `$reg` to have an FP
-type (`f16` or `bf16`), since a scalar `s16` does not say which one it is.
-```
-
-Semantics:
-
-- Can only appear in an 'apply' pattern.
-- `$reg` must be a register defined by the match root.
-- Builds a `G_FCONSTANT` that defines `$reg` itself and erases the match root,
-  so the uses of `$reg` are left untouched. If `$reg` is a fixed vector, the
-  constant is splatted across all lanes.
-
 #### GIEraseRoot
 
 ```{code-block} text
@@ -490,25 +441,6 @@ def ReplaceTemp : GICombineRule<
           (GIReplaceReg $b, $new))>
 ```
 
-#### Common Pattern #1b: Replace a Register with a Constant
-
-To turn a match root's def into a constant, use
-`GIReplaceRegWithConstant` (or `GIReplaceRegWithFConstant` for a
-`G_FCONSTANT`, where `Imm` is an IEEE bit pattern rather than a decimal fp
-value).
-
-```text
-def Foo : GICombineRule<
-  (defs root:$dst),
-  (match (G_AND $dst, $x, $undef):$mi, (G_IMPLICIT_DEF $undef)),
-  (apply (GIReplaceRegWithConstant $dst, 0))>;
-
-def Bar : GICombineRule<
-  (defs root:$dst),
-  (match (G_UITOFP $dst, 0)),
-  (apply (GIReplaceRegWithFConstant $dst, 0))>;
-```
-
 #### Common Pattern #2: Erasing a Def-less Root
 
 If we simply want to erase a def-less match root, we can use the
@@ -540,6 +472,21 @@ always be typed, and an FP immediate is added (`MachineInstrBuilder::addFPImm`).
 Since the pattern grammar has no fp literals, the integer is the IEEE bit
 pattern of that type (`0` is `+0.0` for every FP width; `0x3f800000` is `1.0`
 as `f32`).
+
+To replace a def of the match root with a constant of its own type, use
+`GITypeOf` with that def as the type of the immediate. The constant is then
+built in place, using `MachineIRBuilder::buildConstant` or `buildFConstant`. If
+the def is a fixed vector, the scalar constant is splatted with a
+`G_BUILD_VECTOR`. In this form:
+
+- `MIFlags` are not allowed.
+- A `G_FCONSTANT` immediate is truncated to the scalar width of the def. A
+  non-zero immediate is a fatal error at runtime if that width is above 64 bits,
+  or if the scalar type is `s16`, which could be either `f16` or `bf16`.
+
+In all other cases, `G_CONSTANT` and `G_FCONSTANT` are not splatted and must
+define a scalar. This includes immediates with an explicit type, such as
+`(i32 0)`, and constants that define a new register.
 
 ```{code-block} text
 :caption: 'Constant Emission Examples:'
@@ -578,8 +525,11 @@ def Baz : GICombineRule<
 // GITypeOf can be combined with this to reuse an already-matched register's
 // type instead of hardcoding one, which is handy when replacing the root:
 //
-// Example output:
+// Example output, if $dst is a scalar:
 //    %dst = G_FCONSTANT float 0.0
+// Example output, if $dst is a fixed vector:
+//    %0 = G_FCONSTANT float 0.0
+//    %dst = G_BUILD_VECTOR %0, %0
 def Qux : GICombineRule<
   (defs root:$dst),
   (match (G_FOO $dst, $src)),
