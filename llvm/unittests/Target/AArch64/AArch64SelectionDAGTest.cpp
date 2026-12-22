@@ -1889,4 +1889,15 @@ TEST_F(AArch64SelectionDAGTest, ComputeKnownFPClass_UndefAndPoison) {
   EXPECT_FALSE(*Known.getSignBit());
 }
 
+TEST_F(AArch64SelectionDAGTest, CanCreateUndefOrPoison_ORRi) {
+  SDLoc Loc;
+  auto VecVT = MVT::v4i32;
+  auto X = DAG->getConstant(0x04, Loc, VecVT);
+  auto Imm = DAG->getConstant(0x01, Loc, MVT::i32);
+  auto Shift = DAG->getConstant(0x08, Loc, MVT::i32);
+  auto Op = DAG->getNode(AArch64ISD::ORRi, Loc, VecVT, X, Imm, Shift);
+  EXPECT_FALSE(DAG->canCreateUndefOrPoison(Op));
+  EXPECT_TRUE(DAG->isGuaranteedNotToBeUndefOrPoison(Op));
+}
+
 } // end namespace llvm

@@ -37481,6 +37481,7 @@ bool AArch64TargetLowering::canCreateUndefOrPoisonForTargetNode(
   case AArch64ISD::VASHR:
   case AArch64ISD::VLSHR:
   case AArch64ISD::VSHL:
+  case AArch64ISD::ORRi:
     return false;
   }
   return TargetLowering::canCreateUndefOrPoisonForTargetNode(
