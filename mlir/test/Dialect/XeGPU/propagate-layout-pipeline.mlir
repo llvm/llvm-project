@@ -1,4 +1,4 @@
-// RUN: mlir-opt %s --pass-pipeline="builtin.module(xevm-attach-target{chip=cri},gpu.module(xegpu-propagate-layout{layout-kind=subgroup},xegpu-wg-to-sg-distribute,cse,lower-affine,cse,xegpu-propagate-layout{layout-kind=inst},xegpu-blocking))" | FileCheck %s
+// RUN: mlir-opt %s -split-input-file --pass-pipeline="builtin.module(xevm-attach-target{chip=cri},gpu.module(xegpu-propagate-layout{layout-kind=subgroup},xegpu-wg-to-sg-distribute,cse,lower-affine,cse,xegpu-propagate-layout{layout-kind=inst},xegpu-blocking))" | FileCheck %s
 
 // layout_cd has both subgroup and instruction fields. Subgroup propagation
 // infers the subgroup layouts of A and B, wg-to-sg drops them, and instruction
@@ -34,13 +34,19 @@ module attributes {gpu.container_module} {
         : vector<16x64xf32>, !xegpu.tensor_desc<16x64xf32>
       gpu.return
     }
+  }
+}
 
-    // The consumer of the load_nd has a sliced layout with an order. The user's
-    // inst_data and the slice survive subgroup propagation, and instruction
-    // propagation completes the inst_data from the slice.
-    // CHECK-LABEL: gpu.func @load_inst_data_sliced_consumer
-    // CHECK-COUNT-4: xegpu.load_nd {{.*}} -> vector<1x1x16xf16>
-    // CHECK-NOT: xegpu.load_nd
+// -----
+
+// The consumer of the load_nd has a sliced layout with an order. The user's
+// inst_data and the slice survive subgroup propagation, and instruction
+// propagation completes the inst_data from the slice.
+// CHECK-LABEL: gpu.func @load_inst_data_sliced_consumer
+// CHECK-COUNT-4: xegpu.load_nd {{.*}} -> vector<1x1x16xf16>
+// CHECK-NOT: xegpu.load_nd
+module attributes {gpu.container_module} {
+  gpu.module @test {
     gpu.func @load_inst_data_sliced_consumer(%metadata: memref<1x1x64xf16>, %output: memref<64x64xf16>) kernel attributes {intel_reqd_sub_group_size = 16 : i32, known_block_size = array<i32: 64, 1, 1>} {
       %desc = xegpu.create_nd_tdesc %metadata : memref<1x1x64xf16> -> !xegpu.tensor_desc<1x1x64xf16, #xegpu.block_tdesc_attr<boundary_check = false>>
       %loaded = xegpu.load_nd %desc[0, 0, 0] <{layout = #xegpu.layout<inst_data = [1, 1, 16]>}> : !xegpu.tensor_desc<1x1x64xf16, #xegpu.block_tdesc_attr<boundary_check = false>> -> vector<1x1x64xf16>
