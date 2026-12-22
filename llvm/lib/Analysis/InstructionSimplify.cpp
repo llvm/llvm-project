@@ -2316,11 +2316,13 @@ static Value *simplifyOrLogic(Value *X, Value *Y) {
                        m_Value(B))) &&
       match(Y, m_Not(m_c_Or(m_Specific(A), m_Specific(B)))))
     return NotA;
-  // The same is true of Logical And
+  // The same is true of Logical And, but it can hide a poison element of NotA,
+  // so the 'not' op must contain a complete -1 operand.
   // TODO: This could share the logic of the version above if there was a
   // version of LogicalAnd that allowed more than just i1 types.
-  if (match(X, m_c_LogicalAnd(m_CombineAnd(m_Value(NotA), m_Not(m_Value(A))),
-                              m_Value(B))) &&
+  if (match(X, m_c_LogicalAnd(
+                   m_CombineAnd(m_Value(NotA), m_NotForbidPoison(m_Value(A))),
+                   m_Value(B))) &&
       match(Y, m_Not(m_c_LogicalOr(m_Specific(A), m_Specific(B)))))
     return NotA;
 

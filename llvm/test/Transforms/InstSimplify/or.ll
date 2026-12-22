@@ -535,7 +535,11 @@ define <2 x i4> @and_or_not_or_commute7_poison_elt(<2 x i4> %A, <2 x i4> %B) {
 define <2 x i1> @and_or_not_or_logical_rev_poison_elt(<2 x i1> %A, <2 x i1> %B) {
 ; CHECK-LABEL: @and_or_not_or_logical_rev_poison_elt(
 ; CHECK-NEXT:    [[V:%.*]] = xor <2 x i1> [[A:%.*]], <i1 poison, i1 true>
-; CHECK-NEXT:    ret <2 x i1> [[V]]
+; CHECK-NEXT:    [[X:%.*]] = select <2 x i1> [[B:%.*]], <2 x i1> [[V]], <2 x i1> zeroinitializer
+; CHECK-NEXT:    [[W:%.*]] = or <2 x i1> [[B]], [[A]]
+; CHECK-NEXT:    [[Y:%.*]] = xor <2 x i1> [[W]], splat (i1 true)
+; CHECK-NEXT:    [[Z:%.*]] = or <2 x i1> [[X]], [[Y]]
+; CHECK-NEXT:    ret <2 x i1> [[Z]]
 ;
   %V = xor <2 x i1> %A, <i1 poison, i1 true>
   %X = select <2 x i1> %B, <2 x i1> %V, <2 x i1> zeroinitializer
@@ -548,7 +552,11 @@ define <2 x i1> @and_or_not_or_logical_rev_poison_elt(<2 x i1> %A, <2 x i1> %B) 
 define <2 x i1> @and_or_not_logical_or_logical_rev_poison_elt(<2 x i1> %A, <2 x i1> %B) {
 ; CHECK-LABEL: @and_or_not_logical_or_logical_rev_poison_elt(
 ; CHECK-NEXT:    [[V:%.*]] = xor <2 x i1> [[A:%.*]], <i1 poison, i1 true>
-; CHECK-NEXT:    ret <2 x i1> [[V]]
+; CHECK-NEXT:    [[X:%.*]] = select <2 x i1> [[B:%.*]], <2 x i1> [[V]], <2 x i1> zeroinitializer
+; CHECK-NEXT:    [[W:%.*]] = select <2 x i1> [[B]], <2 x i1> splat (i1 true), <2 x i1> [[A]]
+; CHECK-NEXT:    [[Y:%.*]] = xor <2 x i1> [[W]], splat (i1 true)
+; CHECK-NEXT:    [[Z:%.*]] = or <2 x i1> [[X]], [[Y]]
+; CHECK-NEXT:    ret <2 x i1> [[Z]]
 ;
   %V = xor <2 x i1> %A, <i1 poison, i1 true>
   %X = select <2 x i1> %B, <2 x i1> %V, <2 x i1> zeroinitializer
