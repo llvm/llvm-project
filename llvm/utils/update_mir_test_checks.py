@@ -129,6 +129,7 @@ def update_test_file(ti):
     log("Rewriting FileCheck prefixes: {}".format(prefix_set), args.verbose)
 
     if include_generated_funcs:
+        common.warn_on_conflicting_output(run_list, func_dict, test)
         output_lines = []
         for line_info in ti.iterlines(output_lines):
             line = line_info.line

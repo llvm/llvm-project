@@ -31,7 +31,8 @@
 ## Only the first RUN produces the outlined function, so it cannot use COMMON.
 # RUN: sed 's/^# CMD:/# RUN:/; s/--check-prefix=/--check-prefixes=COMMON,/' %t/input.mir > %t/mixed.mir
 # RUN: sed '1h; 1d; 2G' %t/mixed.mir > %t/reversed.mir
-# RUN: %update_mir_test_checks --include-generated-funcs %t/mixed.mir
+# RUN: %update_mir_test_checks --include-generated-funcs %t/mixed.mir 2>&1 | FileCheck %s --check-prefix=MIXED --allow-empty
+# MIXED-NOT: WARNING: {{.*}}conflicting output
 # RUN: FileCheck %s --check-prefix=GENERATED < %t/mixed.mir
 # RUN: llc -mtriple=arm-- -run-pass=prolog-epilog -run-pass=machine-outliner %t/mixed.mir -o - | FileCheck %t/mixed.mir --check-prefixes=COMMON,OUTLINE
 # RUN: llc -mtriple=arm-- -run-pass=prolog-epilog %t/mixed.mir -o - | FileCheck %t/mixed.mir --check-prefixes=COMMON,PLAIN
@@ -41,6 +42,11 @@
 # RUN: FileCheck %s --check-prefix=REVERSED < %t/reversed.mir
 # RUN: llc -mtriple=arm-- -run-pass=prolog-epilog %t/reversed.mir -o - | FileCheck %t/reversed.mir --check-prefixes=COMMON,PLAIN
 # RUN: llc -mtriple=arm-- -run-pass=prolog-epilog -run-pass=machine-outliner %t/reversed.mir -o - | FileCheck %t/reversed.mir --check-prefixes=COMMON,OUTLINE
+
+# RUN: sed 's/^# CMD:/# RUN:/; s/--check-prefix=.*/--check-prefix=COMMON/' %t/input.mir > %t/conflict.mir
+# RUN: %update_mir_test_checks --include-generated-funcs %t/conflict.mir 2>&1 | FileCheck %s --check-prefix=CONFLICT --implicit-check-not=OUTLINED_FUNCTION_0
+# CONFLICT: WARNING: For function 'first', the following RUN lines will not generate checks due to conflicting output: RUN #1 (prefixes: COMMON), RUN #2 (prefixes: COMMON)
+# CONFLICT: WARNING: For function 'second',
 
 # DEFAULT: OUTLINE-LABEL: name: first
 # DEFAULT: OUTLINE-LABEL: name: second
