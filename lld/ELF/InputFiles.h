@@ -232,6 +232,14 @@ public:
   Expected<ArrayRef<llvm::object::ELF64LE::Word>>
   getSectionWords(const llvm::object::ELF64LE::Shdr &sec) const;
 
+  // Return the value. On failure, report an error and return T().
+  template <class T> T checkOrDefault(Expected<T> v) const {
+    if (LLVM_LIKELY(!!v))
+      return std::move(*v);
+    ErrAlways(ctx) << this << ": " << v.takeError();
+    return {};
+  }
+
   // Get cached DWARF information.
   DWARFCache *getDwarf();
 
@@ -421,6 +429,22 @@ public:
   static bool classof(const InputFile *f) { return f->kind() == BinaryKind; }
   void parse();
 };
+
+// Call fn with the ELFType of the file's kind.
+template <class F> decltype(auto) invokeOnKind(const ELFFileBase &f, F &&fn) {
+  switch (f.ekind) {
+  case ELF32LEKind:
+    return fn(llvm::object::ELF32LE());
+  case ELF32BEKind:
+    return fn(llvm::object::ELF32BE());
+  case ELF64LEKind:
+    return fn(llvm::object::ELF64LE());
+  case ELF64BEKind:
+    return fn(llvm::object::ELF64BE());
+  default:
+    llvm_unreachable("unknown ELFKind");
+  }
+}
 
 InputFile *createInternalFile(Ctx &, StringRef name);
 std::unique_ptr<ELFFileBase> createObjFile(Ctx &, MemoryBufferRef mb,

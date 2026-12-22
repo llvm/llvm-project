@@ -1694,7 +1694,7 @@ Instruction *InstCombinerImpl::visitLShr(BinaryOperator &I) {
     const APInt *MulC;
     if (match(Op0, m_NUWMul(m_Value(X), m_APInt(MulC)))) {
       if (BitWidth > 2 && (*MulC - 1).isPowerOf2() &&
-          MulC->logBase2() == ShAmtC) {
+          (*MulC - 1).logBase2() == ShAmtC) {
         // Look for a "splat" mul pattern - it replicates bits across each half
         // of a value, so a right shift simplifies back to just X:
         // lshr i[2N] (mul nuw X, (2^N)+1), N --> X
@@ -1733,7 +1733,7 @@ Instruction *InstCombinerImpl::visitLShr(BinaryOperator &I) {
     // lshr (mul nsw (X, 2^N + 1)), N -> add nsw (X, lshr(X, N))
     if (match(Op0, m_OneUse(m_NSWMul(m_Value(X), m_APInt(MulC))))) {
       if (BitWidth > 2 && (*MulC - 1).isPowerOf2() &&
-          MulC->logBase2() == ShAmtC) {
+          (*MulC - 1).logBase2() == ShAmtC) {
         return BinaryOperator::CreateNSWAdd(
             X, Builder.CreateLShr(X, ConstantInt::get(Ty, ShAmtC), "",
                                   I.isExact()));
@@ -1954,7 +1954,7 @@ Instruction *InstCombinerImpl::visitAShr(BinaryOperator &I) {
     const APInt *MulC;
     if (match(Op0, m_OneUse(m_NSWMul(m_Value(X), m_APInt(MulC)))) &&
         (BitWidth > 2 && (*MulC - 1).isPowerOf2() &&
-         MulC->logBase2() == ShAmt &&
+         (*MulC - 1).logBase2() == ShAmt &&
          (ShAmt < BitWidth - 1))) /* Minus 1 for the sign bit */ {
 
       // ashr (mul nsw (X, 2^N + 1)), N -> add nsw (X, ashr(X, N))

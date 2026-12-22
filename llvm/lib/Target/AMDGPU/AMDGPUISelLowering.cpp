@@ -20,7 +20,9 @@
 #include "AMDGPUSelectionDAGInfo.h"
 #include "SIMachineFunctionInfo.h"
 #include "llvm/CodeGen/Analysis.h"
+#include "llvm/CodeGen/GlobalISel/CombinerHelper.h"
 #include "llvm/CodeGen/GlobalISel/GISelValueTracking.h"
+#include "llvm/CodeGen/GlobalISel/GenericMachineInstrs.h"
 #include "llvm/CodeGen/MachineFrameInfo.h"
 #include "llvm/IR/DiagnosticInfo.h"
 #include "llvm/IR/IntrinsicsAMDGPU.h"
@@ -2637,6 +2639,49 @@ static bool valueIsKnownNeverF32Denorm(SDValue Src) {
   llvm_unreachable("covered opcode switch");
 }
 
+/// Return a lower bound on the finite values \p Src can take.
+static std::optional<float> getKnownFiniteMinF32(SDValue Src) {
+  switch (Src.getOpcode()) {
+  case ISD::FFREXP:
+    return -1.0f;
+  case ISD::FSQRT:
+  case AMDGPUISD::EXP:
+    return 0.0f;
+  case AMDGPUISD::LOG:
+    // Denormal inputs are flushed.
+    return -126.0f;
+  case ISD::INTRINSIC_WO_CHAIN: {
+    switch (Src.getConstantOperandVal(0)) {
+    case Intrinsic::amdgcn_frexp_mant:
+      return -1.0f;
+    case Intrinsic::amdgcn_exp2:
+    case Intrinsic::amdgcn_sqrt:
+      return 0.0f;
+    case Intrinsic::amdgcn_log:
+      return -126.0f;
+    default:
+      return std::nullopt;
+    }
+  }
+  default:
+    return std::nullopt;
+  }
+}
+
+/// Return true if an exp lowering which needs to handle denormal results for
+/// inputs less than \p Threshold needs to handle them for \p Src.
+static bool needsExpDenormHandlingF32(const SelectionDAG &DAG, SDValue Src,
+                                      float Threshold) {
+  // The handling is useless if denormal results are flushed anyway.
+  if (DAG.getMachineFunction()
+          .getDenormalMode(APFloat::IEEEsingle())
+          .outputsAreZero())
+    return false;
+
+  std::optional<float> Min = getKnownFiniteMinF32(Src);
+  return !Min || *Min < Threshold;
+}
+
 bool AMDGPUTargetLowering::allowApproxFunc(const SelectionDAG &DAG,
                                            SDNodeFlags Flags) {
   return Flags.hasApproximateFuncs();
@@ -3010,14 +3055,15 @@ SDValue AMDGPUTargetLowering::lowerFEXP2(SDValue Op, SelectionDAG &DAG) const {
 
   assert(VT == MVT::f32);
 
-  if (!needsDenormHandlingF32(DAG, Src, Flags))
-    return DAG.getNode(AMDGPUISD::EXP, SL, MVT::f32, Src, Flags);
-
   // bool needs_scaling = x < -0x1.f80000p+6f;
   // v_exp_f32(x + (s ? 0x1.0p+6f : 0.0f)) * (s ? 0x1.0p-64f : 1.0f);
 
   // -nextafter(128.0, -1)
-  SDValue RangeCheckConst = DAG.getConstantFP(-0x1.f80000p+6f, SL, VT);
+  const float RangeCheck = -0x1.f80000p+6f;
+  if (!needsExpDenormHandlingF32(DAG, Src, RangeCheck))
+    return DAG.getNode(AMDGPUISD::EXP, SL, MVT::f32, Src, Flags);
+
+  SDValue RangeCheckConst = DAG.getConstantFP(RangeCheck, SL, VT);
 
   EVT SetCCVT = getSetCCResultType(DAG.getDataLayout(), *DAG.getContext(), VT);
 
@@ -3061,12 +3107,13 @@ SDValue AMDGPUTargetLowering::lowerFEXPUnsafe(SDValue X, const SDLoc &SL,
                                               SelectionDAG &DAG,
                                               SDNodeFlags Flags) const {
   EVT VT = X.getValueType();
-  if (VT != MVT::f32 || !needsDenormHandlingF32(DAG, X, Flags))
+  const float ScaleThreshold = -0x1.5d58a0p+6f;
+  if (VT != MVT::f32 || !needsExpDenormHandlingF32(DAG, X, ScaleThreshold))
     return lowerFEXPUnsafeImpl(X, SL, DAG, Flags, /*IsExp10=*/false);
 
   EVT SetCCVT = getSetCCResultType(DAG.getDataLayout(), *DAG.getContext(), VT);
 
-  SDValue Threshold = DAG.getConstantFP(-0x1.5d58a0p+6f, SL, VT);
+  SDValue Threshold = DAG.getConstantFP(ScaleThreshold, SL, VT);
   SDValue NeedsScaling = DAG.getSetCC(SL, SetCCVT, X, Threshold, ISD::SETOLT);
 
   SDValue ScaleOffset = DAG.getConstantFP(0x1.0p+6f, SL, VT);
@@ -3099,7 +3146,8 @@ SDValue AMDGPUTargetLowering::lowerFEXP10Unsafe(SDValue X, const SDLoc &SL,
   const unsigned Exp2Op = VT == MVT::f32 ? static_cast<unsigned>(AMDGPUISD::EXP)
                                          : static_cast<unsigned>(ISD::FEXP2);
 
-  if (VT != MVT::f32 || !needsDenormHandlingF32(DAG, X, Flags)) {
+  const float ScaleThreshold = -0x1.2f7030p+5f;
+  if (VT != MVT::f32 || !needsExpDenormHandlingF32(DAG, X, ScaleThreshold)) {
     // exp2(x * 0x1.a92000p+1f) * exp2(x * 0x1.4f0978p-11f);
     SDValue K0 = DAG.getConstantFP(0x1.a92000p+1f, SL, VT);
     SDValue K1 = DAG.getConstantFP(0x1.4f0978p-11f, SL, VT);
@@ -3119,7 +3167,7 @@ SDValue AMDGPUTargetLowering::lowerFEXP10Unsafe(SDValue X, const SDLoc &SL,
 
   EVT SetCCVT = getSetCCResultType(DAG.getDataLayout(), *DAG.getContext(), VT);
 
-  SDValue Threshold = DAG.getConstantFP(-0x1.2f7030p+5f, SL, VT);
+  SDValue Threshold = DAG.getConstantFP(ScaleThreshold, SL, VT);
   SDValue NeedsScaling = DAG.getSetCC(SL, SetCCVT, X, Threshold, ISD::SETOLT);
 
   SDValue ScaleOffset = DAG.getConstantFP(0x1.0p+5f, SL, VT);
@@ -3157,7 +3205,7 @@ SDValue AMDGPUTargetLowering::lowerFEXP(SDValue Op, SelectionDAG &DAG) const {
   const bool IsExp10 = Op.getOpcode() == ISD::FEXP10;
 
   // TODO: Interpret allowApproxFunc as ignoring DAZ. This is currently copying
-  // library behavior. Also, is known-not-daz source sufficient?
+  // library behavior.
   if (allowApproxFunc(DAG, Flags)) { // TODO: Does this really require fast?
     return IsExp10 ? lowerFEXP10Unsafe(X, SL, DAG, Flags)
                    : lowerFEXPUnsafe(X, SL, DAG, Flags);
@@ -4254,6 +4302,10 @@ SDValue AMDGPUTargetLowering::performAssertSZExtCombine(SDNode *N,
   return SDValue();
 }
 
+APInt AMDGPUTargetLowering::getCvtPkF8VDstInBits(bool WordSel) {
+  return WordSel ? APInt::getLowBitsSet(32, 16) : APInt::getHighBitsSet(32, 16);
+}
+
 SDValue AMDGPUTargetLowering::performIntrinsicWOChainCombine(
   SDNode *N, DAGCombinerInfo &DCI) const {
   unsigned IID = N->getConstantOperandVal(0);
@@ -4263,6 +4315,14 @@ SDValue AMDGPUTargetLowering::performIntrinsicWOChainCombine(
   case Intrinsic::amdgcn_mulhi_i24:
   case Intrinsic::amdgcn_mulhi_u24:
     return simplifyMul24(N, DCI);
+  case Intrinsic::amdgcn_cvt_pk_fp8_f32:
+  case Intrinsic::amdgcn_cvt_pk_bf8_f32:
+  case Intrinsic::amdgcn_cvt_pk_fp8_f32_e5m3: {
+    SDValue Op(N, 0);
+    if (SimplifyDemandedBits(Op, APInt::getAllOnes(32), DCI))
+      return Op;
+    return SDValue();
+  }
   case Intrinsic::amdgcn_fract:
   case Intrinsic::amdgcn_rsq:
   case Intrinsic::amdgcn_rcp_legacy:
@@ -5536,6 +5596,15 @@ SDValue AMDGPUTargetLowering::performFAbsCombine(SDNode *N,
     return DAG.getNode(ISD::FP_ROUND, SL, N->getValueType(0), Abs,
                        N0.getOperand(1), N0->getFlags());
   }
+  case AMDGPUISD::FMUL_LEGACY: {
+    // fabs (fmul_legacy x, y) -> fmul_legacy (fabs x), (fabs y)
+    SDLoc SL(N);
+    EVT VT = N->getValueType(0);
+    SDValue LHS = DAG.getNode(ISD::FABS, SL, VT, N0.getOperand(0));
+    SDValue RHS = DAG.getNode(ISD::FABS, SL, VT, N0.getOperand(1));
+    return DAG.getNode(AMDGPUISD::FMUL_LEGACY, SL, VT, LHS, RHS,
+                       N0->getFlags());
+  }
   default:
     return SDValue();
   }
@@ -5839,6 +5908,31 @@ bool AMDGPUTargetLowering::SimplifyDemandedBitsForTargetNode(
   switch (Op.getOpcode()) {
   case ISD::INTRINSIC_WO_CHAIN: {
     switch (Op.getConstantOperandVal(0)) {
+    case Intrinsic::amdgcn_cvt_pk_fp8_f32:
+    case Intrinsic::amdgcn_cvt_pk_bf8_f32:
+    case Intrinsic::amdgcn_cvt_pk_fp8_f32_e5m3: {
+      // vdst_in is only observed through the half kept in the result.
+      SDValue VDstIn = Op.getOperand(CvtPkF8VDstInIdx);
+      APInt VDstInDemandedBits =
+          OriginalDemandedBits &
+          getCvtPkF8VDstInBits(Op.getConstantOperandVal(CvtPkF8WordSelIdx));
+
+      KnownBits KnownVDstIn;
+      if (SimplifyDemandedBits(VDstIn, VDstInDemandedBits, OriginalDemandedElts,
+                               KnownVDstIn, TLO, Depth + 1))
+        return true;
+
+      if (SDValue NewVDstIn = SimplifyMultipleUseDemandedBits(
+              VDstIn, VDstInDemandedBits, OriginalDemandedElts, TLO.DAG,
+              Depth + 1)) {
+        SmallVector<SDValue, 5> Ops(Op->op_values());
+        Ops[CvtPkF8VDstInIdx] = NewVDstIn;
+        return TLO.CombineTo(Op,
+                             TLO.DAG.getNode(Op.getOpcode(), SDLoc(Op),
+                                             MVT::i32, Ops, Op->getFlags()));
+      }
+      return false;
+    }
     case Intrinsic::amdgcn_readfirstlane:
     case Intrinsic::amdgcn_readlane:
     case Intrinsic::amdgcn_wwm: {
@@ -5873,6 +5967,35 @@ bool AMDGPUTargetLowering::SimplifyDemandedBitsForTargetNode(
   }
 
   return false;
+}
+
+bool AMDGPUTargetLowering::simplifyDemandedBitsForTargetInstr(
+    const CombinerHelper &Helper, MachineInstr &MI, const APInt &DemandedBits,
+    KnownBits &Known, unsigned Depth, bool DoRewrite) const {
+  auto *Intrin = dyn_cast<GIntrinsic>(&MI);
+  if (!Intrin)
+    return false;
+
+  switch (Intrin->getIntrinsicID()) {
+  case Intrinsic::amdgcn_cvt_pk_fp8_f32:
+  case Intrinsic::amdgcn_cvt_pk_bf8_f32:
+  case Intrinsic::amdgcn_cvt_pk_fp8_f32_e5m3: {
+    // vdst_in is only observed through the half kept in the result.
+    APInt VDstInBits =
+        getCvtPkF8VDstInBits(MI.getOperand(CvtPkF8WordSelMIIdx).getImm());
+    KnownBits KnownVDstIn(32);
+    bool Changed = Helper.simplifyDemandedBits(
+        MI, CvtPkF8VDstInMIIdx, DemandedBits & VDstInBits, KnownVDstIn,
+        Depth + 1, DoRewrite);
+    // Nothing is known about the half the conversion writes.
+    Known = KnownBits(32);
+    Known.Zero = KnownVDstIn.Zero & VDstInBits;
+    Known.One = KnownVDstIn.One & VDstInBits;
+    return Changed;
+  }
+  default:
+    return false;
+  }
 }
 
 //===----------------------------------------------------------------------===//
@@ -6372,6 +6495,7 @@ bool AMDGPUTargetLowering::isKnownNeverNaNForTargetNode(
   case AMDGPUISD::DIV_SCALE:
   case AMDGPUISD::DIV_FMAS:
   case AMDGPUISD::DIV_FIXUP:
+  case AMDGPUISD::FDOT2:
     // TODO: Refine on operands.
     return SNaN;
   case AMDGPUISD::SIN_HW:

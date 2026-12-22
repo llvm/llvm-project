@@ -76,6 +76,22 @@ def fdiv_by_sqrt_to_rsq_f16 : GICombineRule<
          [{ return matchFDivSqrtToRsqF16(*${root}); }]),
   (apply [{ applyFDivSqrtToRsqF16(*${root}, ${x}.getReg()); }])>;
 
+// Intrinsics that read only some bits of an operand can share this rule.
+// Add patterns here and operand demands in the target demanded-bits hook.
+// The matcher starts analysis with all result bits demanded.
+def intrinsic_demanded_bits_frags : GICombinePatFrag<
+  (outs root:$dst), (ins),
+  !foreach(op, [int_amdgcn_cvt_pk_fp8_f32, int_amdgcn_cvt_pk_bf8_f32,
+                int_amdgcn_cvt_pk_fp8_f32_e5m3],
+           (pattern (op $dst, $src0, $src1, $vdst_in, $sel)))>;
+
+def intrinsic_demanded_bits : GICombineRule<
+  (defs root:$dst, build_fn_matchinfo:$matchinfo),
+  (match (intrinsic_demanded_bits_frags $dst):$root,
+         [{ return Helper.matchSimplifyDemandedBitsForTargetInstr(
+                     *${root}, ${matchinfo}); }]),
+  (apply [{ Helper.applyBuildFnNoErase(*${root}, ${matchinfo}); }])>;
+
 def cvt_f32_ubyteN_matchdata : GIDefMatchData<"CvtF32UByteMatchInfo">;
 
 def cvt_f32_ubyteN_frags : GICombinePatFrag<
@@ -176,6 +192,12 @@ def smulu64 : GICombineRule<
   (match (G_MUL $dst, $src0, $src1):$smul,
          [{ return matchCombine_s_mul_u64(*${smul}, ${matchinfo}); }]),
   (apply [{ Helper.replaceOpcodeWith(*${smul}, ${matchinfo}); }])>;
+
+def narrow_shl_to_i32 : GICombineRule<
+  (defs root:$shl, unsigned_matchinfo:$amt, unsigned_matchinfo:$flags),
+  (match (G_SHL i64:$dst, $src0, $src1):$shl,
+         [{ return matchCombineNarrowShlTo32(*${shl}, ${amt}, ${flags}); }]),
+  (apply [{ applyCombineNarrowShlTo32(*${shl}, ${amt}, ${flags}); }])>;
 
 def sign_exension_in_reg_matchdata : GIDefMatchData<"std::pair<MachineInstr *, unsigned>">;
 
@@ -425,11 +447,11 @@ def AMDGPUPostLegalizerCombiner: GICombiner<
   [all_combines, gfx6gfx7_combines, gfx8_combines, combine_fmul_with_select_to_fldexp,
    uchar_to_float, cvt_f32_ubyteN, remove_fcanonicalize, foldable_fneg,
    fold_fabs_fptrunc, rcp_sqrt_to_rsq, fdiv_by_sqrt_to_rsq_f16,
-   sign_extension_in_reg, smulu64, trunc_lshr16_to_unmerge,
+   sign_extension_in_reg, smulu64, narrow_shl_to_i32, trunc_lshr16_to_unmerge,
    shift_known_ge_half_width_combines,
    binop_s64_with_s32_mask_combines, combine_or_s64_s32,
    fold_carry_into_addsub_combines, simplify_demanded_bits,
-   bfe_constant_offset_combines]> {
+   bfe_constant_offset_combines, intrinsic_demanded_bits]> {
   let CombineAllMethodName = "tryCombineAllImpl";
 }
 
