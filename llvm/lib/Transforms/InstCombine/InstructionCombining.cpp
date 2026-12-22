@@ -5398,7 +5398,7 @@ Instruction *InstCombinerImpl::foldFreezeIntoRecurrence(FreezeInst &FI,
     return nullptr;
 
   SmallPtrSet<Value *, 32> Visited;
-  SmallVector<Instruction *> DropFlags;
+  SmallVector<Instruction *> DropFlags = {PN};
   while (!Worklist.empty()) {
     Value *V = Worklist.pop_back_val();
     if (!Visited.insert(V).second)
