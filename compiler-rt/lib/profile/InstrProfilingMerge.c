@@ -151,7 +151,14 @@ int __llvm_profile_merge_from_buffer(const char *ProfileData,
   uintptr_t SrcBitmapStart =
       SrcCountersEnd +
       __llvm_profile_get_num_padding_bytes(SrcCountersEnd - SrcCountersStart);
-  uintptr_t SrcNameStart = SrcBitmapStart + Header->NumBitmapBytes;
+  uintptr_t SrcBitmapEnd = SrcBitmapStart + Header->NumBitmapBytes;
+  uintptr_t SrcUniformCountersStart =
+      SrcBitmapEnd +
+      __llvm_profile_get_num_padding_bytes(Header->NumBitmapBytes);
+  uint64_t UniformCountersSize = Header->NumUniformCounters * sizeof(uint64_t);
+  uintptr_t SrcNameStart =
+      SrcUniformCountersStart + UniformCountersSize +
+      __llvm_profile_get_num_padding_bytes(UniformCountersSize);
   uintptr_t SrcValueProfDataStart =
       SrcNameStart + getDistanceFromCounterToValueProf(Header);
   if (SrcNameStart < SrcCountersStart || SrcNameStart < SrcBitmapStart)
@@ -225,7 +232,7 @@ int __llvm_profile_merge_from_buffer(const char *ProfileData,
     unsigned NB = SrcData->NumBitmapBytes;
     // NumBitmapBytes may legitimately be 0. Just keep going.
     if (NB != 0) {
-      if (SrcBitmap < SrcBitmapStart || (SrcBitmap + NB) > SrcNameStart)
+      if (SrcBitmap < SrcBitmapStart || (SrcBitmap + NB) > SrcBitmapEnd)
         return 1;
       // Merge Src and Dst Bitmap bytes by simply ORing them together.
       for (unsigned I = 0; I < NB; I++)
