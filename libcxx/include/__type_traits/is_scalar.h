@@ -36,30 +36,23 @@ _LIBCPP_NO_SPECIALIZATIONS inline constexpr bool is_scalar_v = __is_scalar(_Tp);
 #else // __has_builtin(__is_scalar)
 
 template <class _Tp>
-struct __is_block : false_type {};
+inline const bool __is_block_v = false;
 #  if __has_extension(blocks)
 template <class _Rp, class... _Args>
-struct __is_block<_Rp (^)(_Args...)> : true_type {};
+inline const bool __is_block_v<_Rp (^)(_Args...)> = true;
 #  endif
 
-// clang-format off
 template <class _Tp>
-struct is_scalar
-    : integral_constant<
-          bool, is_arithmetic<_Tp>::value ||
-                is_member_pointer<_Tp>::value ||
-                is_pointer<_Tp>::value ||
-                __is_null_pointer_v<_Tp> ||
-                __is_block<_Tp>::value ||
-                is_enum<_Tp>::value> {};
-// clang-format on
+inline const bool __is_scalar_v =
+    __is_arithmetic_v<_Tp> || __is_member_pointer_v<_Tp> || __is_pointer_v<_Tp> || __is_null_pointer_v<_Tp> ||
+    __is_block_v<_Tp> || __is_enum_v<_Tp>;
 
-template <>
-struct is_scalar<nullptr_t> : true_type {};
+template <class _Tp>
+struct is_scalar : integral_constant<bool, __is_scalar_v<_Tp> > {};
 
 #  if _LIBCPP_STD_VER >= 17
 template <class _Tp>
-inline constexpr bool is_scalar_v = is_scalar<_Tp>::value;
+inline constexpr bool is_scalar_v = __is_scalar_v<_Tp>;
 #  endif
 
 #endif // __has_builtin(__is_scalar)

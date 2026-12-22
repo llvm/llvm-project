@@ -31,7 +31,7 @@ template <class _Tp, class = void>
 inline const bool __is_trivially_relocatable_v = __is_trivially_relocatable(_Tp);
 #else
 template <class _Tp, class = void>
-inline const bool __is_trivially_relocatable_v = is_trivially_copyable<_Tp>::value;
+inline const bool __is_trivially_relocatable_v = __is_trivially_copyable_v<_Tp>;
 #endif
 
 // __trivially_relocatable on libc++'s builtin types does not currently return the right answer with PFP
@@ -39,8 +39,7 @@ inline const bool __is_trivially_relocatable_v = is_trivially_copyable<_Tp>::val
 #if !defined(__POINTER_FIELD_PROTECTION_TAGGED__)
 template <class _Tp>
 inline const bool
-    __is_trivially_relocatable_v<_Tp, __enable_if_t<is_same<_Tp, typename _Tp::__trivially_relocatable>::value> > =
-        true;
+    __is_trivially_relocatable_v<_Tp, __enable_if_t<__is_same_v<_Tp, typename _Tp::__trivially_relocatable> > > = true;
 #endif
 
 _LIBCPP_END_NAMESPACE_STD

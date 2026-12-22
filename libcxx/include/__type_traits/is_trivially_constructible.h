@@ -36,7 +36,7 @@ struct _LIBCPP_NO_SPECIALIZATIONS is_trivially_copy_constructible
 #if _LIBCPP_STD_VER >= 17
 template <class _Tp>
 _LIBCPP_NO_SPECIALIZATIONS inline constexpr bool is_trivially_copy_constructible_v =
-    is_trivially_copy_constructible<_Tp>::value;
+    is_trivially_constructible_v<_Tp, __add_lvalue_reference_t<const _Tp> >;
 #endif
 
 template <class _Tp>
@@ -46,7 +46,7 @@ struct _LIBCPP_NO_SPECIALIZATIONS is_trivially_move_constructible
 #if _LIBCPP_STD_VER >= 17
 template <class _Tp>
 _LIBCPP_NO_SPECIALIZATIONS inline constexpr bool is_trivially_move_constructible_v =
-    is_trivially_move_constructible<_Tp>::value;
+    is_trivially_constructible_v<_Tp, __add_rvalue_reference_t<_Tp> >;
 #endif
 
 template <class _Tp>

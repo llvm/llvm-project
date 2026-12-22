@@ -117,7 +117,7 @@ inline const bool __is_invocable_r_impl = false;
 
 template <class _Ret, class... _Args>
 inline const bool __is_invocable_r_impl<_Ret, true, _Args...> =
-    __is_core_convertible_rejecting_temporary<__direct_invoke_result_t<_Args...>, _Ret>::value || is_void<_Ret>::value;
+    __is_core_convertible_rejecting_temporary<__direct_invoke_result_t<_Args...>, _Ret>::value || __is_void_v<_Ret>;
 
 template <class _Ret, class... _Args>
 _LIBCPP_NO_SPECIALIZATIONS inline const bool __is_invocable_r_v =
@@ -142,7 +142,7 @@ inline const bool __is_nothrow_invocable_r_impl = false;
 
 template <class _Ret, class... _Args>
 inline const bool __is_nothrow_invocable_r_impl<true, _Ret, _Args...> =
-    __is_nothrow_core_convertible_v<__direct_invoke_result_t<_Args...>, _Ret> || is_void<_Ret>::value;
+    __is_nothrow_core_convertible_v<__direct_invoke_result_t<_Args...>, _Ret> || __is_void_v<_Ret>;
 
 template <class _Ret, class... _Args>
 inline const bool __is_nothrow_invocable_r_v =

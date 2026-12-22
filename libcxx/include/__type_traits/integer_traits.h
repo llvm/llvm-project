@@ -44,12 +44,12 @@ inline const bool __is_character_v<char32_t> = true;
 
 template <class _Tp>
 inline const bool __is_signed_integer_v =
-    is_integral<_Tp>::value && is_signed<_Tp>::value && !__is_character_v<_Tp> && !is_same<_Tp, bool>::value &&
+    __is_integral_v<_Tp> && __is_signed_v<_Tp> && !__is_character_v<_Tp> && !__is_same_v<_Tp, bool> &&
     __is_unqualified_v<_Tp>;
 
 template <class _Tp>
 inline const bool __is_unsigned_integer_v =
-    is_integral<_Tp>::value && is_unsigned<_Tp>::value && !__is_character_v<_Tp> && !is_same<_Tp, bool>::value &&
+    __is_integral_v<_Tp> && __is_unsigned_v<_Tp> && !__is_character_v<_Tp> && !__is_same_v<_Tp, bool> &&
     __is_unqualified_v<_Tp>;
 
 #if _LIBCPP_STD_VER >= 20
