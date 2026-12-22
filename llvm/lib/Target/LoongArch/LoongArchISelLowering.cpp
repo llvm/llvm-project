@@ -6980,11 +6980,12 @@ static SDValue matchExtendedHalfElts(SDValue V, bool IsOdd, bool IsSigned,
                                EVT::getIntegerVT(*DAG.getContext(), HalfBits),
                                VT.getVectorNumElements() * 2);
 
-  // The splat found may be wider than an element, reject it in that case.
+  // The splat found may be wider than an element, e.g. if the number of
+  // elements is not a power of two.
   auto IsSplat = [&](SDValue C, const APInt &Val) {
     APInt SplatVal;
     return isConstantSplatVector(C, SplatVal, EltBits) &&
-           SplatVal.getBitWidth() == EltBits && SplatVal == Val;
+           SplatVal == APInt::getSplat(SplatVal.getBitWidth(), Val);
   };
   auto IsHalfShift = [&](SDValue Shift) {
     return IsSplat(Shift.getOperand(1), APInt(EltBits, HalfBits));
