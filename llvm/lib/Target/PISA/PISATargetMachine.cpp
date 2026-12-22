@@ -58,7 +58,7 @@ extern "C" LLVM_EXTERNAL_VISIBILITY void LLVMInitializePISATarget() {
   initializePISALegalizePredicatesLegacyPass(PR);
   initializePISAReplaceIntrinsicsLegacyPass(PR);
   initializePISAPropagateNullPointersLegacyPass(PR);
-  initializePISACacheHintSelectorPass(PR);
+  initializePISACacheHintSelectorLegacyPass(PR);
   initializePISAVerifierLegacyPass(PR);
   initializePISAOptimizeRedundantCopiesPass(PR);
   initializePISAOptimizeSubregAccessPass(PR);
@@ -259,7 +259,7 @@ bool PISAPassConfig::addGlobalInstructionSelect() {
 
   addPass(new InstructionSelectLegacy(getOptLevel()));
   addPass(createPISAScopeSelectorLegacyPass());
-  addPass(createPISACacheHintSelectorPass());
+  addPass(createPISACacheHintSelectorLegacyPass());
   // G_BUILD_VECTOR will produce IMPLICIT_DEFS that must be removed.
   if (getOptLevel() == CodeGenOptLevel::None)
     addPass(&ProcessImplicitDefsID);

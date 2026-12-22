@@ -116,7 +116,14 @@ public:
 };
 
 MachineFunctionPass *createPISALegalizePredicatesLegacyPass();
-MachineFunctionPass *createPISACacheHintSelectorPass();
+
+class PISACacheHintSelectorPass
+    : public RequiredPassInfoMixin<PISACacheHintSelectorPass> {
+public:
+  PreservedAnalyses run(MachineFunction &MF, MachineFunctionAnalysisManager &);
+};
+
+MachineFunctionPass *createPISACacheHintSelectorLegacyPass();
 
 class PISAScopeSelectorPass
     : public RequiredPassInfoMixin<PISAScopeSelectorPass> {
@@ -138,7 +145,7 @@ public:
 
 FunctionPass *createPISALayoutLegacyPass();
 
-void initializePISACacheHintSelectorPass(PassRegistry &);
+void initializePISACacheHintSelectorLegacyPass(PassRegistry &);
 void initializePISAEmitIntrinsicsLegacyPass(PassRegistry &);
 void initializePISAExpandIntrinsicsLegacyPass(PassRegistry &);
 void initializePISAInsertLifetimeStartPass(PassRegistry &);

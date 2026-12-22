@@ -41,6 +41,7 @@
 ; O0-NEXT:     reg-bank-select
 ; O0-NEXT:     instruction-select
 ; O0-NEXT:     pisa-scope-selector
+; O0-NEXT:     pisa-cache-hint-selector
 ; O0-NEXT:     process-implicit-defs
 ; O0-NEXT:     reset-machine-function
 ; O0-NEXT:     finalize-isel
@@ -109,6 +110,7 @@
 ; O2-NEXT:     machine-cse
 ; O2-NEXT:     instruction-select
 ; O2-NEXT:     pisa-scope-selector
+; O2-NEXT:     pisa-cache-hint-selector
 ; O2-NEXT:     reset-machine-function
 ; O2-NEXT:     finalize-isel
 ; O2-NEXT:     early-tailduplication
