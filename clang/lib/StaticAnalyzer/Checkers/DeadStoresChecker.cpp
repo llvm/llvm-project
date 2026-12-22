@@ -130,9 +130,8 @@ public:
 // The object referenced by a variable with the precise lifetime attribute
 // stays alive until the end of the enclosing scope instead of being released
 // early, so the checker should not consider its store dead.
-//
-// FIXME: Extend the function with the `BlocksAttr`.
 bool isIntentionallyUnused(const VarDecl *VD, const ASTContext &Ctx) {
+  // FIXME: Extend the function with the `BlocksAttr`.
   return !(VD->hasAttr<UnusedAttr>() ||
            VD->hasAttr<ObjCPreciseLifetimeAttr>() ||
            VD->isPlaceholderVar(Ctx.getLangOpts()));
