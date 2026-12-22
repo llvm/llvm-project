@@ -55,8 +55,8 @@ constexpr void does_escalate(T p) {
   (void)std::is_within_lifetime(p);
 }
 void test_escalation(int* i, void* v) {
-  does_escalate(
-      i); // expected-error-re {{call to immediate function 'does_escalate<{{.*}}>' is not a constant expression}}
-  does_escalate(
-      v); // expected-error-re {{call to immediate function 'does_escalate<{{.*}}>' is not a constant expression}}
+  // expected-error-re@+1 {{call to immediate function 'does_escalate<{{.*}}>' is not a constant expression}}
+  does_escalate(i);
+  // expected-error-re@+1 {{call to immediate function 'does_escalate<{{.*}}>' is not a constant expression}}
+  does_escalate(v);
 }
