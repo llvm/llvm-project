@@ -1544,6 +1544,110 @@ TEST_F(TUSchedulerTests, IncluderFromIndex) {
          "command";
 }
 
+TEST_F(TUSchedulerTests, MayReplaceGuessedCommand) {
+  static std::string Main = testPath("main.cpp"), Gone = testPath("gone.cpp"),
+                     Header = testPath("header.h");
+  struct HeaderlessCDB : public GlobalCompilationDatabase {
+    std::optional<tooling::CompileCommand>
+    getCompileCommand(PathRef File) const override {
+      if (File == Header) // A guess that Main confirms.
+        return tooling::transferCompileCommand(*getCompileCommand(Main), File);
+      auto Basic = getFallbackCommand(File);
+      Basic.Heuristic = File == Gone ? "not reliable" : "";
+      return Basic;
+    }
+  } CDB;
+  IncluderIndex Index;
+  TUScheduler S(CDB, optsForTest());
+  auto Update = [&](PathRef File) {
+    ParseInputs Inputs = getInputs(File, ";");
+    Inputs.Index = &Index;
+    S.update(File, std::move(Inputs), WantDiagnostics::Auto);
+    EXPECT_TRUE(S.blockUntilIdle(timeoutSeconds(60)));
+  };
+  auto SetIncluder = [&](PathRef File, PathRef Includer) {
+    Index.MainFiles[URI::create(File).toString()] =
+        URI::create(Includer).toString();
+  };
+  FS.Files[Header] = ";";
+  FS.Files[Main] = ";";
+
+  SetIncluder(Header, Main);
+  EXPECT_FALSE(S.mayReplaceGuessedCommand(Header, Index)) << "not open";
+  Index.MainFiles.clear();
+  Update(Header);
+  EXPECT_FALSE(S.mayReplaceGuessedCommand(Header, Index)) << "no includer";
+  SetIncluder(Header, Gone);
+  EXPECT_TRUE(S.mayReplaceGuessedCommand(Header, Index));
+  Update(Header);
+  EXPECT_TRUE(S.mayReplaceGuessedCommand(Header, Index)) << "still a guess";
+  SetIncluder(Header, Main);
+  EXPECT_TRUE(S.mayReplaceGuessedCommand(Header, Index));
+  Update(Header);
+  SetIncluder(Header, testPath("main2.cpp"));
+  EXPECT_FALSE(S.mayReplaceGuessedCommand(Header, Index))
+      << "the command is borrowed, not guessed";
+
+  Update(Main);
+  SetIncluder(Main, Gone);
+  EXPECT_FALSE(S.mayReplaceGuessedCommand(Main, Index))
+      << "the file has its own command";
+}
+
+TEST_F(TUSchedulerTests, MayReplaceGuessedCommandDuringUpdate) {
+  static std::string Lender = testPath("lender.cpp"),
+                     Gone = testPath("gone.cpp"), Main = testPath("main.cpp"),
+                     Header = testPath("header.h");
+  struct BlockingCDB : public GlobalCompilationDatabase {
+    std::optional<tooling::CompileCommand>
+    getCompileCommand(PathRef File) const override {
+      if (File == Header)
+        return std::nullopt;
+      auto Basic = getFallbackCommand(File);
+      Basic.Heuristic = File == Gone || LenderGone ? "not reliable" : "";
+      if (File == Gone) {
+        AskedForGone.notify();
+        Continue.wait();
+      }
+      return Basic;
+    }
+    std::atomic<bool> LenderGone{false};
+    mutable Notification AskedForGone, Continue;
+  };
+  FS.Files[Header] = ";";
+
+  for (bool HadLender : {false, true}) {
+    SCOPED_TRACE(HadLender);
+    BlockingCDB CDB;
+    IncluderIndex Index;
+    auto SetIncluder = [&](PathRef Includer) {
+      Index.MainFiles[URI::create(Header).toString()] =
+          URI::create(Includer).toString();
+    };
+    TUScheduler S(CDB, optsForTest());
+    auto Update = [&] {
+      ParseInputs Inputs = getInputs(Header, ";");
+      Inputs.Index = &Index;
+      S.update(Header, std::move(Inputs), WantDiagnostics::Yes);
+    };
+    if (HadLender) {
+      SetIncluder(Lender);
+      Update();
+      ASSERT_TRUE(S.blockUntilIdle(timeoutSeconds(60)));
+      EXPECT_FALSE(S.mayReplaceGuessedCommand(Header, Index));
+      CDB.LenderGone = true;
+    }
+    SetIncluder(Gone);
+    Update();
+    ASSERT_TRUE(CDB.AskedForGone.wait(timeoutSeconds(60)));
+    SetIncluder(Main);
+    EXPECT_TRUE(S.mayReplaceGuessedCommand(Header, Index))
+        << "the running update did not see the new includer";
+    CDB.Continue.notify();
+    ASSERT_TRUE(S.blockUntilIdle(timeoutSeconds(60)));
+  }
+}
+
 TEST_F(TUSchedulerTests, PreservesLastActiveFile) {
   for (bool Sync : {false, true}) {
     auto Opts = optsForTest();

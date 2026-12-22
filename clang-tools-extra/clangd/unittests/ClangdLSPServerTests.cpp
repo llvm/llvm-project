@@ -34,6 +34,7 @@
 #include "gmock/gmock.h"
 #include "gtest/gtest.h"
 #include <cassert>
+#include <chrono>
 #include <condition_variable>
 #include <cstddef>
 #include <deque>
@@ -122,6 +123,39 @@ private:
   std::optional<std::thread> ServerThread;
   LSPClient Client;
 };
+
+// Any message triggers the reparse, also one that no request follows.
+TEST_F(LSPTest, NewIncluderReparsesHeader) {
+  FS.Files["foo.h"] = "";
+  FS.Files["main.cpp"] = "#include \"foo.h\"";
+  Opts.BackgroundIndex = true;
+  auto &Client = start();
+  Client.didOpen("foo.h", "#ifndef RIGHT\n#error wrong\n#endif");
+  EXPECT_THAT(Client.diagnostics("foo.h"), llvm::ValueIs(testing::SizeIs(1)));
+  Client.notify(
+      "workspace/didChangeConfiguration",
+      llvm::json::Object{
+          {"settings",
+           llvm::json::Object{
+               {"compilationDatabaseChanges",
+                llvm::json::Object{
+                    {testPath("main.cpp"),
+                     llvm::json::Object{{"workingDirectory", testRoot()},
+                                        {"compilationCommand",
+                                         llvm::json::Array{"clang", "-DRIGHT",
+                                                           "main.cpp"}}}}}}}}});
+  Client.sync(); // The index is ready when this returns.
+  Client.notify("$/unknown", nullptr);
+  // Polls, as sync() is a request and would trigger the reparse itself.
+  bool Fixed = false;
+  for (int I = 0; I < 200 && !Fixed; ++I) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    for (const llvm::json::Value &V :
+         Client.takeNotifications("textDocument/publishDiagnostics"))
+      Fixed |= V.getAsObject()->getArray("diagnostics")->empty();
+  }
+  EXPECT_TRUE(Fixed);
+}
 
 TEST_F(LSPTest, GoToDefinition) {
   Annotations Code(R"cpp(

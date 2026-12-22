@@ -687,6 +687,39 @@ TEST_F(BackgroundIndexTest, IncludersKnownBeforeRebuild) {
   EXPECT_THAT(IncluderAtRebuild, ElementsAre(Cmd.Filename));
 }
 
+TEST_F(BackgroundIndexTest, TakeIncludersChanged) {
+  MockFS FS;
+  FS.Files[testPath("root/a.cc")] = "";
+  llvm::StringMap<std::string> Storage;
+  size_t CacheHits = 0;
+  MemoryShardStorage MSS(Storage, CacheHits);
+  tooling::CompileCommand Cmd;
+  Cmd.Filename = testPath("root/a.cc");
+  Cmd.Directory = testPath("root");
+  Cmd.CommandLine = {"clang++", Cmd.Filename};
+  // The first index loads nothing and indexes a.cc. The second one only loads.
+  for (int I = 0; I < 2; ++I) {
+    OverlayCDB CDB(/*Base=*/nullptr);
+    // The context is needed before a.cc is loaded, and again before it is
+    // indexed. Resetting the state there isolates the step that follows.
+    std::atomic<BackgroundIndex *> IdxPtr = {nullptr};
+    BackgroundIndex::Options Opts;
+    Opts.ContextProvider = [&](PathRef) {
+      if (BackgroundIndex *Idx = IdxPtr)
+        Idx->takeIncludersChanged();
+      return Context::current().clone();
+    };
+    BackgroundIndex Idx(
+        FS, CDB, [&](llvm::StringRef) { return &MSS; }, std::move(Opts));
+    IdxPtr = &Idx;
+    EXPECT_FALSE(Idx.takeIncludersChanged());
+    CDB.setCompileCommand(Cmd.Filename, Cmd);
+    ASSERT_TRUE(Idx.blockUntilIdleForTest());
+    EXPECT_TRUE(Idx.takeIncludersChanged());
+    EXPECT_FALSE(Idx.takeIncludersChanged());
+  }
+}
+
 TEST_F(BackgroundIndexTest, IncludersUnityBuild) {
   MockFS FS;
   FS.Files[testPath("root/x.h")] = "";

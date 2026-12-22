@@ -21,6 +21,12 @@
 # RUN: sed -e "s|file://%/t|file://%/t/link|g" %t/header.jsonrpc > %t/link.jsonrpc
 # RUN: clangd -background-index -compile-commands-dir=%t -lit-test < %t/link.jsonrpc | FileCheck %t/header.jsonrpc
 
+# No file includes orphan.h, so there is no reason to parse it again.
+# RUN: sed -e "s|foo.h|orphan.h|g" %t/header.jsonrpc > %t/orphan.jsonrpc
+# RUN: clangd -background-index -lit-test < %t/orphan.jsonrpc 2>&1 | FileCheck %s --check-prefix=ORPHAN
+# ORPHAN:     ASTWorker building file {{.*}}orphan.h
+# ORPHAN-NOT: ASTWorker building file {{.*}}orphan.h
+
 #--- compile_commands.json.tmpl
 [
   {"directory": "DIR", "command": "clang -DWRONG foo.cpp", "file": "DIR/foo.cpp"},
@@ -34,8 +40,10 @@ int unrelated;
 #include "foo.h"
 
 #--- foo.h
-#ifndef RIGHT
-#error borrowed the wrong command
+#ifdef RIGHT
+int right;
+#else
+int wrong;
 #endif
 
 #--- header.jsonrpc.tmpl
@@ -52,7 +60,7 @@ int unrelated;
 }
 ---
 # Opening the header starts the background index. The first parse does not
-# wait for it, so its diagnostics are not checked.
+# wait for it, so it may use the wrong command.
 {
   "jsonrpc": "2.0",
   "method": "textDocument/didOpen",
@@ -61,7 +69,7 @@ int unrelated;
       "uri": "file://DIR/foo.h",
       "languageId": "cpp",
       "version": 1,
-      "text": "#ifndef RIGHT\n#error borrowed the wrong command\n#endif\n"
+      "text": "#ifdef RIGHT\nint right;\n#else\nint wrong;\n#endif\n"
     }
   }
 }
@@ -76,28 +84,22 @@ int unrelated;
 # CHECK-NEXT: "jsonrpc": "2.0",
 # CHECK-NEXT: "result": null
 ---
-# The index knows the includer now; the next parse uses its command.
+# The index knows the includer now. Any message lets the header use its command,
+# without an edit.
 {
   "jsonrpc": "2.0",
-  "method": "textDocument/didChange",
+  "id": 2,
+  "method": "textDocument/documentSymbol",
   "params": {
     "textDocument": {
-      "uri": "file://DIR/foo.h",
-      "version": 2
-    },
-    "contentChanges": [
-      {
-        "text": "#ifndef RIGHT\n#error borrowed the wrong command\n#endif\n// v2\n"
-      }
-    ]
+      "uri": "file://DIR/foo.h"
+    }
   }
 }
-# CHECK:      "method": "textDocument/publishDiagnostics",
-# CHECK-NEXT: "params": {
-# CHECK-NEXT:   "diagnostics": [],
-# CHECK-NEXT:   "uri": "file://{{.*}}/foo.h",
-# CHECK-NEXT:   "version": 2
+# CHECK:     "id": 2,
+# CHECK-NOT: "name": "wrong"
+# CHECK:     "name": "right"
 ---
-{"jsonrpc":"2.0","id":2,"method":"shutdown"}
+{"jsonrpc":"2.0","id":3,"method":"shutdown"}
 ---
 {"jsonrpc":"2.0","method":"exit"}

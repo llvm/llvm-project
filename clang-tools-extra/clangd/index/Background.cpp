@@ -362,6 +362,7 @@ void BackgroundIndex::update(
       Includers.setIncludes(IGN);
     }
   }
+  IncludersChanged = true;
 
   // Shard slabs into files.
   FileShardedIndex ShardedIndex(std::move(Index));
@@ -558,6 +559,7 @@ BackgroundIndex::loadProject(std::vector<std::string> MainFiles) {
   for (const std::string &File : MainFiles)
     MainFileURIs.push_back(URI::create(File).toString());
   Includers.addMainFiles(MainFileURIs);
+  IncludersChanged = true;
   Rebuilder.loadedShard(LoadedShards);
   Rebuilder.doneLoading();
 

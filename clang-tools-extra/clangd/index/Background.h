@@ -233,6 +233,9 @@ public:
   std::optional<std::string>
   mainFileIncluding(llvm::StringRef FileURI) const override;
 
+  /// Returns whether includers were recorded since the last call.
+  bool takeIncludersChanged() { return IncludersChanged.exchange(false); }
+
   // Cause background threads to stop after ther current task, any remaining
   // tasks will be discarded.
   void stop() {
@@ -276,6 +279,9 @@ private:
   std::mutex ShardVersionsMu;
 
   IncluderGraph Includers;
+  // Set after Includers changes. Only once for all files of a main file or a
+  // project, as each change makes the server ask for new includers again.
+  std::atomic<bool> IncludersChanged = {false};
 
   BackgroundIndexStorage::Factory IndexStorageFactory;
   // Tries to load shards for the MainFiles and their dependencies.

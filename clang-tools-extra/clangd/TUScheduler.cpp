@@ -652,6 +652,9 @@ public:
   /// Returns compile command from the current file inputs.
   tooling::CompileCommand getCurrentCompileCommand() const;
 
+  /// Implements TUScheduler::mayReplaceGuessedCommand().
+  bool mayReplaceGuessedCommand(const SymbolIndex &Index) const;
+
   /// Wait for the first build of preamble to finish. Preamble itself can be
   /// accessed via getPossiblyStalePreamble(). Note that this function will
   /// return after an unsuccessful build of the preamble too, i.e. result of
@@ -741,6 +744,9 @@ private:
   /// Writes and reads from unknown threads are locked. Reads from the worker
   /// thread are not locked, as it's the only writer.
   ParseInputs FileInputs; /* GUARDED_BY(Mutex) */
+  /// Whether the file has neither a reliable nor a borrowed command. Also true
+  /// while an update asks the index for a command to borrow.
+  bool CommandIsGuess = false; /* GUARDED_BY(Mutex) */
   /// Times of recent AST rebuilds, used for UpdateDebounce computation.
   llvm::SmallVector<DebouncePolicy::clock::duration>
       RebuildTimes; /* GUARDED_BY(Mutex) */
@@ -880,7 +886,8 @@ void ASTWorker::update(ParseInputs Inputs, WantDiagnostics WantDiags,
     auto Cmd = CDB.getCompileCommand(FileName);
     // If we don't have a reliable command for this file, it may be a header.
     // Try to find a file that includes it, to borrow its command.
-    if (!Cmd || !isReliable(*Cmd)) {
+    bool IsGuess = !Cmd || !isReliable(*Cmd);
+    if (IsGuess) {
       auto ReliableCommand =
           [&](PathRef File) -> std::optional<tooling::CompileCommand> {
         auto ProxyCmd = CDB.getCompileCommand(File);
@@ -903,6 +910,13 @@ void ASTWorker::update(ParseInputs Inputs, WantDiagnostics WantDiags,
       if (!ProxyCmd && !IndexedIncluder.empty())
         ProxyCmd = ReliableCommand(IndexedIncluder);
       if (!ProxyCmd && Inputs.Index) {
+        {
+          // If the index learns an includer after the query below, this update
+          // misses it. mayReplaceGuessedCommand() must not report the result of
+          // the previous update then.
+          std::lock_guard<std::mutex> Lock(Mutex);
+          CommandIsGuess = true;
+        }
         if (auto MainFile = Inputs.Index->mainFileIncluding(
                 URI::create(FileName).toString())) {
           if (auto Path = URI::resolve(*MainFile, FileName)) {
@@ -926,6 +940,7 @@ void ASTWorker::update(ParseInputs Inputs, WantDiagnostics WantDiags,
                 Cmd->CommandLine.begin(), Cmd->CommandLine.end(),
                 Borrowed.CommandLine.begin(), Borrowed.CommandLine.end()))
           Cmd = std::move(Borrowed);
+        IsGuess = false;
       }
     }
     if (Cmd)
@@ -946,6 +961,7 @@ void ASTWorker::update(ParseInputs Inputs, WantDiagnostics WantDiags,
     {
       std::lock_guard<std::mutex> Lock(Mutex);
       FileInputs = Inputs;
+      CommandIsGuess = IsGuess;
     }
 
     log("ASTWorker building file {0} version {1} with command {2}\n[{3}]\n{4}",
@@ -1012,6 +1028,15 @@ void ASTWorker::update(ParseInputs Inputs, WantDiagnostics WantDiags,
   };
   startTask(TaskName, std::move(Task), UpdateType{WantDiags, ContentChanged},
             TUScheduler::NoInvalidation);
+}
+
+bool ASTWorker::mayReplaceGuessedCommand(const SymbolIndex &Index) const {
+  {
+    std::lock_guard<std::mutex> Lock(Mutex);
+    if (!CommandIsGuess)
+      return false;
+  }
+  return Index.mainFileIncluding(URI::create(FileName).toString()).has_value();
 }
 
 void ASTWorker::runWithAST(
@@ -1711,6 +1736,13 @@ bool TUScheduler::blockUntilIdle(Deadline D) const {
     if (!PreambleTasks->wait(D))
       return false;
   return true;
+}
+
+bool TUScheduler::mayReplaceGuessedCommand(PathRef File,
+                                           const SymbolIndex &Index) const {
+  auto It = Files.find(File);
+  return It != Files.end() &&
+         It->second->Worker->mayReplaceGuessedCommand(Index);
 }
 
 bool TUScheduler::update(PathRef File, ParseInputs Inputs,
