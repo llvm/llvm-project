@@ -822,7 +822,7 @@ TEST(ParsedASTTest, PreambleMacroOverridesCommandLine) {
       #ifdef A
       #error A foo
       #endif
-      static_assert(true);
+      static_assert(true, "");
       #ifdef A
       #error A bar
       #endif
@@ -880,7 +880,7 @@ TEST(ParsedASTTest, PreambleMacroOverridesCommandLine) {
   {
     auto TU = TestTU::withCode(R"cpp(
       #include "flag.h"
-      static_assert(MY_FLAG == 2);
+      static_assert(MY_FLAG == 2, "");
     )cpp");
     TU.AdditionalFiles["flag.h"] = R"cpp(
       #ifdef MY_FLAG
@@ -913,8 +913,8 @@ TEST(ParsedASTTest, PreambleMacroOverridesCommandLine) {
   {
     auto TU = TestTU::withCode(R"cpp(
       #undef NUM
-      static_assert(X == 5);
-      static_assert(EXTRA == 7);
+      static_assert(X == 5, "");
+      static_assert(EXTRA == 7, "");
       #ifdef NUM
       #error NUM re-defined when reusing preamble
       #endif
