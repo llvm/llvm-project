@@ -4,13 +4,13 @@
 //
 // RUN: rm -f %t.report.*
 // RUN: %clangxx_copyprof -O0 %s -o %t
-// RUN: %env_copyprof_opts=obj_size_threshold=47:report_output_file=%t.report %run %t 2>&1 | FileCheck %s --check-prefix=STDERR --allow-empty
+// RUN: %env_copyprof_opts=obj_size_threshold=48:report_output_file=%t.report %run %t 2>&1 | FileCheck %s --check-prefix=STDERR --allow-empty
 // RUN: ls %t.report.*.copyprof | count 1
 // RUN: od -An -t x1 -N 8 %t.report.*.copyprof | FileCheck %s --check-prefix=MAGIC
 // Byte offset 32 is `Header::NumReports`.
 // RUN: od -An -t u8 -j 32 -N 8 %t.report.*.copyprof | FileCheck %s --check-prefix=COUNT
 // RUN: rm -f %t.report.*
-// RUN: %env_copyprof_opts=obj_size_threshold=47:report_output_file=/dev/null/INVALID not %run %t 2>&1 | FileCheck %s --check-prefix=ERR
+// RUN: %env_copyprof_opts=obj_size_threshold=48:report_output_file=/dev/null/INVALID not %run %t 2>&1 | FileCheck %s --check-prefix=ERR
 
 #include <cstddef>
 #include <cstring>
@@ -39,7 +39,7 @@ struct AllocatingObject {
 private:
   std::unique_ptr<char[]> data_;
   size_t len_;
-  // Pad to 24 bytes so size is above the default static threshold.
+  // Pad to 24 bytes so size meets the default static threshold.
   [[maybe_unused]] size_t reserved_ = 0;
 };
 static_assert(sizeof(AllocatingObject) == 24);

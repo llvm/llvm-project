@@ -1,7 +1,7 @@
 // RUN: %clangxx_copyprof -O0 -pthread %s -o %t
-// RUN: %env_copyprof_opts=must_allocate=1:obj_size_threshold=47 %run %t 2>&1 | FileCheck %s --implicit-check-not="[copyprof] Destroyed unnecessary copy"
+// RUN: %env_copyprof_opts=must_allocate=1:obj_size_threshold=48 %run %t 2>&1 | FileCheck %s --implicit-check-not="[copyprof] Destroyed unnecessary copy"
 // RUN: %clangxx_copyprof -O2 -pthread %s -o %t
-// RUN: %env_copyprof_opts=must_allocate=1:obj_size_threshold=47 %run %t 2>&1 | FileCheck %s --implicit-check-not="[copyprof] Destroyed unnecessary copy"
+// RUN: %env_copyprof_opts=must_allocate=1:obj_size_threshold=48 %run %t 2>&1 | FileCheck %s --implicit-check-not="[copyprof] Destroyed unnecessary copy"
 
 #include <cstddef>
 #include <cstring>

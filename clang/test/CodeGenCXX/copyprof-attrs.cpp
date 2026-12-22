@@ -1,4 +1,5 @@
 // REQUIRES: x86-registered-target
+// RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -emit-llvm -disable-llvm-passes -fcopyprof %s -o - | FileCheck %s --check-prefix=DEFAULT
 // RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -emit-llvm -disable-llvm-passes -fcopyprof -fcopyprof-static-size-threshold=16 %s -o - | FileCheck %s --check-prefix=T16
 // RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -emit-llvm -disable-llvm-passes -fcopyprof -fcopyprof-static-size-threshold=8 %s -o - | FileCheck %s --check-prefix=T8
 
@@ -32,6 +33,22 @@ struct Large {
 };
 static_assert(sizeof(Large) == 16);
 
+struct ExtraLarge {
+  long a[3];
+  ExtraLarge() : a{0, 0, 0} {}
+  ExtraLarge(const ExtraLarge &other) {
+    for (int i = 0; i < 3; ++i)
+      a[i] = other.a[i];
+  }
+  ExtraLarge &operator=(const ExtraLarge &other) {
+    for (int i = 0; i < 3; ++i)
+      a[i] = other.a[i];
+    return *this;
+  }
+  ~ExtraLarge() {}
+};
+static_assert(sizeof(ExtraLarge) == 24);
+
 void test() {
   Small s1;
   Small s2(s1);
@@ -40,7 +57,33 @@ void test() {
   Large l1;
   Large l2(l1);
   l1 = l2;
+
+  ExtraLarge xl1;
+  ExtraLarge xl2(xl1);
+  xl1 = xl2;
 }
+
+// Default threshold (24): only `ExtraLarge` is annotated.
+
+// DEFAULT: define {{.*}} @_ZN5SmallC1Ev({{.*}}#[[UNANNOTATED:[0-9]+]]
+// DEFAULT: define {{.*}} @_ZN5SmallC1ERKS_({{.*}}#[[UNANNOTATED]]
+// DEFAULT: define {{.*}} @_ZN5SmallaSERKS_({{.*}}#[[UNANNOTATED]]
+// DEFAULT: define {{.*}} @_ZN5LargeC1Ev({{.*}}#[[UNANNOTATED]]
+// DEFAULT: define {{.*}} @_ZN5LargeC1ERKS_({{.*}}#[[UNANNOTATED]]
+// DEFAULT: define {{.*}} @_ZN5LargeaSERKS_({{.*}}#[[UNANNOTATED]]
+// DEFAULT: define {{.*}} @_ZN10ExtraLargeC1Ev({{.*}}#[[XL_CTOR:[0-9]+]]
+// DEFAULT: define {{.*}} @_ZN10ExtraLargeC1ERKS_({{.*}}#[[XL_COPY_CTOR:[0-9]+]]
+// DEFAULT: define {{.*}} @_ZN10ExtraLargeaSERKS_({{.*}}#[[XL_ASSIGN:[0-9]+]]
+// DEFAULT: define {{.*}} @_ZN10ExtraLargeD1Ev({{.*}}#[[XL_DTOR:[0-9]+]]
+// DEFAULT: define {{.*}} @_ZN5LargeD1Ev({{.*}}#[[UNANNOTATED]]
+// DEFAULT: define {{.*}} @_ZN5SmallD1Ev({{.*}}#[[UNANNOTATED]]
+
+// DEFAULT: attributes #[[UNANNOTATED]] =
+// DEFAULT-NOT: "copyprof-
+// DEFAULT: attributes #[[XL_CTOR]] = {{{.*}}"copyprof-ctor"="24"{{.*}}}
+// DEFAULT: attributes #[[XL_COPY_CTOR]] = {{{.*}}"copyprof-copy-ctor"="24"{{.*}}}
+// DEFAULT: attributes #[[XL_ASSIGN]] = {{{.*}}"copyprof-copy-assign-op"="24"{{.*}}}
+// DEFAULT: attributes #[[XL_DTOR]] = {{{.*}}"copyprof-dtor"="24"{{.*}}}
 
 // Threshold 16: `Small` must not be annotated but `Large` must be.
 
