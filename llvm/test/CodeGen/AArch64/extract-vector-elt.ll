@@ -1240,10 +1240,9 @@ define i32 @extract_v4i32_phi(i64 %val, i32  %limit, ptr %ptr) {
 ; CHECK-GI-NEXT:  .LBB47_1: // %loop
 ; CHECK-GI-NEXT:    // =>This Inner Loop Header: Depth=1
 ; CHECK-GI-NEXT:    fmov w8, s1
-; CHECK-GI-NEXT:    fmov w9, s1
 ; CHECK-GI-NEXT:    add v1.2s, v1.2s, v0.2s
 ; CHECK-GI-NEXT:    cmp w8, w1
-; CHECK-GI-NEXT:    add w0, w9, #10
+; CHECK-GI-NEXT:    add w0, w8, #10
 ; CHECK-GI-NEXT:    str w0, [x2, w8, sxtw #2]
 ; CHECK-GI-NEXT:    b.lo .LBB47_1
 ; CHECK-GI-NEXT:  // %bb.2: // %ret

@@ -141,7 +141,7 @@ define void @f8(i32 %limit, i64 %base, i64 %index) {
 define void @f9(i32 %limit, ptr %ptr) {
 ; CHECK-LABEL: f9:
 ; CHECK-NOT: loc
-; CHECK: lfh
+; CHECK: l %r0, 0(%r3)
 ; CHECK: br %r14
 entry:
   %easy = call i32 asm "stepa $0", "=h"()

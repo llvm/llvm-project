@@ -1543,11 +1543,11 @@ bool PeepholeOptimizer::foldRedundantCopy(MachineInstr &MI) {
 
   Register PrevDstReg = PrevCopy->getOperand(0).getReg();
 
-  // Only replace if the copy register class is the same.
+  // Only replace if the copy register classes have a common subclass.
   //
-  // TODO: If we have multiple copies to different register classes, we may want
-  // to track multiple copies of the same source register.
-  if (MRI->getRegClass(DstReg) != MRI->getRegClass(PrevDstReg))
+  // TODO: If we have multiple copies to register classes without a common
+  // subclass, we may want to track multiple copies of the same source register.
+  if (!MRI->constrainRegAttrs(PrevDstReg, DstReg))
     return false;
 
   MRI->replaceRegWith(DstReg, PrevDstReg);
