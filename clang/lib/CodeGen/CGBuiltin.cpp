@@ -2803,6 +2803,19 @@ static std::string getSPIRVBuiltinName(unsigned BuiltinID, bool IsFloat = false,
   llvm_unreachable("Unsupported builtin");
 }
 
+static std::string getCoopMatConvertName(QualType SrcTy, QualType DstTy) {
+  bool IsSrcSigned = SrcTy->isSignedIntegerType();
+  if (SrcTy->isFloatingType()) {
+    if (DstTy->isFloatingType())
+      return "__spirv_FConvert";
+    return DstTy->isSignedIntegerType() ? "__spirv_ConvertFToS"
+                                        : "__spirv_ConvertFToU";
+  }
+  if (DstTy->isFloatingType())
+    return IsSrcSigned ? "__spirv_ConvertSToF" : "__spirv_ConvertUToF";
+  return IsSrcSigned ? "__spirv_SConvert" : "__spirv_UConvert";
+}
+
 static llvm::TargetExtType *getTargetExtType(CodeGenModule &CGM,
                                              const CooperativeMatrixType *MTy) {
   llvm::Type *Ty = CGM.getTypes().ConvertTypeForCoopMat(MTy);
@@ -5034,12 +5047,21 @@ RValue CodeGenFunction::EmitBuiltinExpr(const GlobalDecl GD, unsigned BuiltinID,
     const auto *MTy = E->getType()->getAs<CooperativeMatrixType>();
     auto Init = EmitScalarExpr(E->getArg(1));
     auto *RetType = getTargetExtType(CGM, MTy);
+    std::string Name = getSPIRVBuiltinName(BuiltinIDIfNoAsmLabel);
+    if (const auto *SrcMTy =
+            E->getArg(1)->getType()->getAs<CooperativeMatrixType>()) {
+      // Integer components that differ only in signedness need no conversion.
+      if (Init->getType() == RetType)
+        return RValue::get(Init);
+      Name = getCoopMatConvertName(SrcMTy->getElementType(),
+                                   MTy->getElementType()) +
+             getCoopMatFullSuffix(Init->getType());
+    }
     // Set function type.
     llvm::FunctionType *FTy =
         llvm::FunctionType::get(RetType, {Init->getType()}, false);
     // Function name mangling.
-    std::string Name = getSPIRVBuiltinName(BuiltinIDIfNoAsmLabel) +
-                       getCoopMatFullSuffix(ConvertType(E->getType()));
+    Name += getCoopMatFullSuffix(ConvertType(E->getType()));
     llvm::FunctionCallee InitFn =
         CGM.getModule().getOrInsertFunction(Name, FTy);
     if (auto *F = llvm::dyn_cast<llvm::Function>(InitFn.getCallee()))

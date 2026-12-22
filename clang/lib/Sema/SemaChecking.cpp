@@ -17944,8 +17944,13 @@ ExprResult Sema::BuiltinCoopMatInit(CallExpr *TheCall, ExprResult CallResult) {
   QualType ArgTy = Arg->getType();
 
   // coop_mat_init(coop_mat)
-  if (ArgTy->isCooperativeMatrixType())
+  if (ArgTy->isCooperativeMatrixType()) {
+    if (!areCoopMatrixTypesCompatible(ArgTy, RetValRef->getType())) {
+      Diag(Arg->getBeginLoc(), diag::err_incompatible_coopmat_types);
+      return ExprError();
+    }
     return CallResult;
+  }
 
   // coop_mat_init(component_type)
   if (ArgTy->isArithmeticType())
