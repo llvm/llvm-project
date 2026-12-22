@@ -342,7 +342,8 @@ define void @missing_fabs(float %f32, double %f64, half %f16) #0 {
 ; fabs(x) is never less than a negative constant, but it can be zero.
 define i1 @denormal_input_preserve_sign_fcmp_oge_negative_smallest_normalized(float %x) #0 {
 ; CHECK-LABEL: @denormal_input_preserve_sign_fcmp_oge_negative_smallest_normalized(
-; CHECK-NEXT:    [[CMP:%.*]] = fcmp one float [[X:%.*]], 0.000000e+00
+; CHECK-NEXT:    [[FABS:%.*]] = call float @llvm.fabs.f32(float [[X:%.*]])
+; CHECK-NEXT:    [[CMP:%.*]] = fcmp oge float [[FABS]], f0x80800000
 ; CHECK-NEXT:    ret i1 [[CMP]]
 ;
   %fabs = call float @llvm.fabs.f32(float %x)
@@ -352,7 +353,8 @@ define i1 @denormal_input_preserve_sign_fcmp_oge_negative_smallest_normalized(fl
 
 define i1 @denormal_input_positive_zero_fcmp_ult_negative_smallest_normalized(float %x) #1 {
 ; CHECK-LABEL: @denormal_input_positive_zero_fcmp_ult_negative_smallest_normalized(
-; CHECK-NEXT:    [[CMP:%.*]] = fcmp ueq float [[X:%.*]], 0.000000e+00
+; CHECK-NEXT:    [[FABS:%.*]] = call float @llvm.fabs.f32(float [[X:%.*]])
+; CHECK-NEXT:    [[CMP:%.*]] = fcmp ult float [[FABS]], f0x80800000
 ; CHECK-NEXT:    ret i1 [[CMP]]
 ;
   %fabs = call float @llvm.fabs.f32(float %x)
@@ -363,7 +365,8 @@ define i1 @denormal_input_positive_zero_fcmp_ult_negative_smallest_normalized(fl
 ; The two compares are combined into fcmp oge fabs(x), -smallest_normalized_number.
 define i1 @denormal_input_preserve_sign_or_fcmp_negative_smallest_normalized(float %x) #0 {
 ; CHECK-LABEL: @denormal_input_preserve_sign_or_fcmp_negative_smallest_normalized(
-; CHECK-NEXT:    [[OR:%.*]] = fcmp one float [[X:%.*]], 0.000000e+00
+; CHECK-NEXT:    [[TMP1:%.*]] = call float @llvm.fabs.f32(float [[X:%.*]])
+; CHECK-NEXT:    [[OR:%.*]] = fcmp oge float [[TMP1]], f0x80800000
 ; CHECK-NEXT:    ret i1 [[OR]]
 ;
   %cmp1 = fcmp oge float %x, f0x80800000
