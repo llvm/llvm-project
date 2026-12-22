@@ -1969,7 +1969,7 @@ bool HadUseError(
         auto &attachment{msg.Attach(location,
             "'%s' was use-associated from module '%s'"_en_US, at,
             sym->owner().GetName().value())};
-        if (&*sym != &ultimate) {
+        if (&*sym != &ultimate && ultimate.owner().GetName().has_value()) {
           // For incompatible definitions where one comes from a hermetic
           // module file's incorporated dependences and the other from another
           // module of the same name.
