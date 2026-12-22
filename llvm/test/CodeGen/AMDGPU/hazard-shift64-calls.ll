@@ -3,9 +3,7 @@
 
 ; v7 is the highest VGPR each test function uses and holds the amount of a
 ; 64-bit shift, so v7 can be the last VGPR the wave owns unless a higher one is
-; counted. A call's own operands and clobber mask are not counted. The tests
-; with a call that returns are kernels, since any other function keeps its
-; return address in a VGPR across the call, which can put it past v7.
+; counted. A call's own operands and clobber mask are not counted.
 
 define void @empty_callee() #0 {
 ; CHECK-LABEL: empty_callee:

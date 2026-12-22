@@ -296,13 +296,12 @@ body:             |
 name:            not_highest_reg_shift_amt_v7_v8_used
 body:             |
   bb.0:
+    liveins: $vgpr7, $vgpr2_vgpr3
     ; GCN-LABEL: name: not_highest_reg_shift_amt_v7_v8_used
-    ; GCN: $vgpr7 = IMPLICIT_DEF
-    ; GCN-NEXT: $vgpr2_vgpr3 = IMPLICIT_DEF
+    ; GCN: liveins: $vgpr7, $vgpr2_vgpr3
+    ; GCN-NEXT: {{  $}}
     ; GCN-NEXT: $vgpr8 = V_MOV_B32_e32 0, implicit $exec
     ; GCN-NEXT: renamable $vgpr2_vgpr3 = V_LSHRREV_B64_e64 killed $vgpr7, killed $vgpr2_vgpr3, implicit $exec
-    $vgpr7 = IMPLICIT_DEF
-    $vgpr2_vgpr3 = IMPLICIT_DEF
     $vgpr8 = V_MOV_B32_e32 0, implicit $exec
     renamable $vgpr2_vgpr3 = V_LSHRREV_B64_e64 killed $vgpr7, killed $vgpr2_vgpr3, implicit $exec
 ...
@@ -312,13 +311,12 @@ body:             |
 name:            not_highest_reg_shift_amt_v7_v9_used
 body:             |
   bb.0:
+    liveins: $vgpr7, $vgpr2_vgpr3
     ; GCN-LABEL: name: not_highest_reg_shift_amt_v7_v9_used
-    ; GCN: $vgpr7 = IMPLICIT_DEF
-    ; GCN-NEXT: $vgpr2_vgpr3 = IMPLICIT_DEF
+    ; GCN: liveins: $vgpr7, $vgpr2_vgpr3
+    ; GCN-NEXT: {{  $}}
     ; GCN-NEXT: $vgpr9 = V_MOV_B32_e32 0, implicit $exec
     ; GCN-NEXT: renamable $vgpr2_vgpr3 = V_LSHRREV_B64_e64 killed $vgpr7, killed $vgpr2_vgpr3, implicit $exec
-    $vgpr7 = IMPLICIT_DEF
-    $vgpr2_vgpr3 = IMPLICIT_DEF
     $vgpr9 = V_MOV_B32_e32 0, implicit $exec
     renamable $vgpr2_vgpr3 = V_LSHRREV_B64_e64 killed $vgpr7, killed $vgpr2_vgpr3, implicit $exec
 ...
@@ -328,14 +326,13 @@ body:             |
 name:            not_highest_reg_shift_amt_v7_v8_implicit_def
 body:             |
   bb.0:
+    liveins: $vgpr7, $vgpr2_vgpr3
     ; GCN-LABEL: name: not_highest_reg_shift_amt_v7_v8_implicit_def
-    ; GCN: $vgpr7 = IMPLICIT_DEF
+    ; GCN: liveins: $vgpr7, $vgpr2_vgpr3
+    ; GCN-NEXT: {{  $}}
     ; GCN-NEXT: $vgpr8 = IMPLICIT_DEF
-    ; GCN-NEXT: $vgpr2_vgpr3 = IMPLICIT_DEF
     ; GCN-NEXT: renamable $vgpr2_vgpr3 = V_LSHRREV_B64_e64 killed $vgpr7, killed $vgpr2_vgpr3, implicit $exec
-    $vgpr7 = IMPLICIT_DEF
     $vgpr8 = IMPLICIT_DEF
-    $vgpr2_vgpr3 = IMPLICIT_DEF
     renamable $vgpr2_vgpr3 = V_LSHRREV_B64_e64 killed $vgpr7, killed $vgpr2_vgpr3, implicit $exec
 ...
 
@@ -345,12 +342,11 @@ body:             |
 name:            not_granule_end_shift_amt_v11
 body:             |
   bb.0:
+    liveins: $vgpr11, $vgpr2_vgpr3
     ; GCN-LABEL: name: not_granule_end_shift_amt_v11
-    ; GCN: $vgpr11 = IMPLICIT_DEF
-    ; GCN-NEXT: $vgpr2_vgpr3 = IMPLICIT_DEF
+    ; GCN: liveins: $vgpr11, $vgpr2_vgpr3
+    ; GCN-NEXT: {{  $}}
     ; GCN-NEXT: renamable $vgpr2_vgpr3 = V_LSHRREV_B64_e64 killed $vgpr11, killed $vgpr2_vgpr3, implicit $exec
-    $vgpr11 = IMPLICIT_DEF
-    $vgpr2_vgpr3 = IMPLICIT_DEF
     renamable $vgpr2_vgpr3 = V_LSHRREV_B64_e64 killed $vgpr11, killed $vgpr2_vgpr3, implicit $exec
 ...
 
@@ -361,19 +357,15 @@ frameInfo:
   hasCalls:        true
 body:             |
   bb.0:
-    liveins: $sgpr16_sgpr17
+    liveins: $sgpr16_sgpr17, $vgpr7, $vgpr2_vgpr3
     ; GCN-LABEL: name: highest_reg_shift_amt_v7_call
-    ; GCN: liveins: $sgpr16_sgpr17
+    ; GCN: liveins: $sgpr16_sgpr17, $vgpr7, $vgpr2_vgpr3
     ; GCN-NEXT: {{  $}}
-    ; GCN-NEXT: $vgpr7 = IMPLICIT_DEF
-    ; GCN-NEXT: $vgpr2_vgpr3 = IMPLICIT_DEF
     ; GCN-NEXT: S_WAITCNT .Vmcnt_0_Expcnt_0_Lgkmcnt_0
     ; GCN-NEXT: $vgpr0, $vgpr7 = V_SWAP_B32 undef $vgpr7, undef $vgpr0, implicit $exec
     ; GCN-NEXT: renamable $vgpr2_vgpr3 = V_LSHRREV_B64_e64 undef $vgpr0, killed $vgpr2_vgpr3, implicit $exec
     ; GCN-NEXT: $vgpr7, $vgpr0 = V_SWAP_B32 $vgpr0, $vgpr7, implicit $exec
     ; GCN-NEXT: $sgpr30_sgpr31 = SI_CALL killed $sgpr16_sgpr17, 0, csr_amdgpu_gfx90ainsts
-    $vgpr7 = IMPLICIT_DEF
-    $vgpr2_vgpr3 = IMPLICIT_DEF
     renamable $vgpr2_vgpr3 = V_LSHRREV_B64_e64 killed $vgpr7, killed $vgpr2_vgpr3, implicit $exec
     $sgpr30_sgpr31 = SI_CALL killed $sgpr16_sgpr17, 0, csr_amdgpu_gfx90ainsts
 ...
@@ -385,21 +377,17 @@ frameInfo:
   hasCalls:        true
 body:             |
   bb.0:
-    liveins: $sgpr16_sgpr17
+    liveins: $sgpr16_sgpr17, $vgpr7, $vgpr2_vgpr3
     ; GCN-LABEL: name: highest_reg_shift_amt_v7_call_v8_implicit_def
-    ; GCN: liveins: $sgpr16_sgpr17
+    ; GCN: liveins: $sgpr16_sgpr17, $vgpr7, $vgpr2_vgpr3
     ; GCN-NEXT: {{  $}}
-    ; GCN-NEXT: $vgpr7 = IMPLICIT_DEF
     ; GCN-NEXT: $vgpr8 = IMPLICIT_DEF
-    ; GCN-NEXT: $vgpr2_vgpr3 = IMPLICIT_DEF
     ; GCN-NEXT: S_WAITCNT .Vmcnt_0_Expcnt_0_Lgkmcnt_0
     ; GCN-NEXT: $vgpr0, $vgpr7 = V_SWAP_B32 undef $vgpr7, undef $vgpr0, implicit $exec
     ; GCN-NEXT: renamable $vgpr2_vgpr3 = V_LSHRREV_B64_e64 undef $vgpr0, killed $vgpr2_vgpr3, implicit $exec
     ; GCN-NEXT: $vgpr7, $vgpr0 = V_SWAP_B32 $vgpr0, $vgpr7, implicit $exec
     ; GCN-NEXT: $sgpr30_sgpr31 = SI_CALL killed $sgpr16_sgpr17, 0, csr_amdgpu_gfx90ainsts
-    $vgpr7 = IMPLICIT_DEF
     $vgpr8 = IMPLICIT_DEF
-    $vgpr2_vgpr3 = IMPLICIT_DEF
     renamable $vgpr2_vgpr3 = V_LSHRREV_B64_e64 killed $vgpr7, killed $vgpr2_vgpr3, implicit $exec
     $sgpr30_sgpr31 = SI_CALL killed $sgpr16_sgpr17, 0, csr_amdgpu_gfx90ainsts
 ...
@@ -411,20 +399,16 @@ frameInfo:
   hasCalls:        true
 body:             |
   bb.0:
-    liveins: $sgpr16_sgpr17
+    liveins: $sgpr16_sgpr17, $vgpr7, $vgpr2_vgpr3
     ; GCN-LABEL: name: highest_reg_shift_amt_v7_call_v8_undef_arg
-    ; GCN: liveins: $sgpr16_sgpr17
+    ; GCN: liveins: $sgpr16_sgpr17, $vgpr7, $vgpr2_vgpr3
     ; GCN-NEXT: {{  $}}
-    ; GCN-NEXT: $vgpr7 = IMPLICIT_DEF
-    ; GCN-NEXT: $vgpr2_vgpr3 = IMPLICIT_DEF
     ; GCN-NEXT: S_WAITCNT .Vmcnt_0_Expcnt_0_Lgkmcnt_0
     ; GCN-NEXT: $vgpr0, $vgpr7 = V_SWAP_B32 undef $vgpr7, undef $vgpr0, implicit $exec
     ; GCN-NEXT: renamable $vgpr2_vgpr3 = V_LSHRREV_B64_e64 undef $vgpr0, killed $vgpr2_vgpr3, implicit $exec
     ; GCN-NEXT: $vgpr7, $vgpr0 = V_SWAP_B32 $vgpr0, $vgpr7, implicit $exec
     ; GCN-NEXT: $vgpr8 = IMPLICIT_DEF
     ; GCN-NEXT: $sgpr30_sgpr31 = SI_CALL killed $sgpr16_sgpr17, 0, csr_amdgpu_gfx90ainsts, implicit killed $vgpr8
-    $vgpr7 = IMPLICIT_DEF
-    $vgpr2_vgpr3 = IMPLICIT_DEF
     renamable $vgpr2_vgpr3 = V_LSHRREV_B64_e64 killed $vgpr7, killed $vgpr2_vgpr3, implicit $exec
     $vgpr8 = IMPLICIT_DEF
     $sgpr30_sgpr31 = SI_CALL killed $sgpr16_sgpr17, 0, csr_amdgpu_gfx90ainsts, implicit killed $vgpr8
@@ -437,19 +421,15 @@ frameInfo:
   hasCalls:        true
 body:             |
   bb.0:
-    liveins: $sgpr16_sgpr17
+    liveins: $sgpr16_sgpr17, $vgpr7, $vgpr2_vgpr3
     ; GCN-LABEL: name: highest_reg_shift_amt_v7_call_v8_result
-    ; GCN: liveins: $sgpr16_sgpr17
+    ; GCN: liveins: $sgpr16_sgpr17, $vgpr7, $vgpr2_vgpr3
     ; GCN-NEXT: {{  $}}
-    ; GCN-NEXT: $vgpr7 = IMPLICIT_DEF
-    ; GCN-NEXT: $vgpr2_vgpr3 = IMPLICIT_DEF
     ; GCN-NEXT: S_WAITCNT .Vmcnt_0_Expcnt_0_Lgkmcnt_0
     ; GCN-NEXT: $vgpr0, $vgpr7 = V_SWAP_B32 undef $vgpr7, undef $vgpr0, implicit $exec
     ; GCN-NEXT: renamable $vgpr2_vgpr3 = V_LSHRREV_B64_e64 undef $vgpr0, killed $vgpr2_vgpr3, implicit $exec
     ; GCN-NEXT: $vgpr7, $vgpr0 = V_SWAP_B32 $vgpr0, $vgpr7, implicit $exec
     ; GCN-NEXT: $sgpr30_sgpr31 = SI_CALL killed $sgpr16_sgpr17, 0, csr_amdgpu_gfx90ainsts, implicit-def dead $vgpr8
-    $vgpr7 = IMPLICIT_DEF
-    $vgpr2_vgpr3 = IMPLICIT_DEF
     renamable $vgpr2_vgpr3 = V_LSHRREV_B64_e64 killed $vgpr7, killed $vgpr2_vgpr3, implicit $exec
     $sgpr30_sgpr31 = SI_CALL killed $sgpr16_sgpr17, 0, csr_amdgpu_gfx90ainsts, implicit-def dead $vgpr8
 ...
@@ -461,20 +441,16 @@ frameInfo:
   hasTailCall:     true
 body:             |
   bb.0:
-    liveins: $sgpr16_sgpr17
+    liveins: $sgpr16_sgpr17, $vgpr7, $vgpr2_vgpr3
     ; GCN-LABEL: name: highest_reg_shift_amt_v7_tail_call_v8_undef_arg
-    ; GCN: liveins: $sgpr16_sgpr17
+    ; GCN: liveins: $sgpr16_sgpr17, $vgpr7, $vgpr2_vgpr3
     ; GCN-NEXT: {{  $}}
-    ; GCN-NEXT: $vgpr7 = IMPLICIT_DEF
-    ; GCN-NEXT: $vgpr2_vgpr3 = IMPLICIT_DEF
     ; GCN-NEXT: S_WAITCNT .Vmcnt_0_Expcnt_0_Lgkmcnt_0
     ; GCN-NEXT: $vgpr0, $vgpr7 = V_SWAP_B32 undef $vgpr7, undef $vgpr0, implicit $exec
     ; GCN-NEXT: renamable $vgpr2_vgpr3 = V_LSHRREV_B64_e64 undef $vgpr0, killed $vgpr2_vgpr3, implicit $exec
     ; GCN-NEXT: $vgpr7, $vgpr0 = V_SWAP_B32 $vgpr0, $vgpr7, implicit $exec
     ; GCN-NEXT: $vgpr8 = IMPLICIT_DEF
     ; GCN-NEXT: SI_TCRETURN killed $sgpr16_sgpr17, 0, 0, csr_amdgpu_gfx90ainsts, implicit killed $vgpr8
-    $vgpr7 = IMPLICIT_DEF
-    $vgpr2_vgpr3 = IMPLICIT_DEF
     renamable $vgpr2_vgpr3 = V_LSHRREV_B64_e64 killed $vgpr7, killed $vgpr2_vgpr3, implicit $exec
     $vgpr8 = IMPLICIT_DEF
     SI_TCRETURN killed $sgpr16_sgpr17, 0, 0, csr_amdgpu_gfx90ainsts, implicit killed $vgpr8
@@ -487,17 +463,13 @@ frameInfo:
   hasCalls:        true
 body:             |
   bb.0:
-    liveins: $sgpr16_sgpr17
+    liveins: $sgpr16_sgpr17, $vgpr7, $vgpr2_vgpr3
     ; GCN-LABEL: name: not_highest_reg_shift_amt_v7_call_v8_used
-    ; GCN: liveins: $sgpr16_sgpr17
+    ; GCN: liveins: $sgpr16_sgpr17, $vgpr7, $vgpr2_vgpr3
     ; GCN-NEXT: {{  $}}
-    ; GCN-NEXT: $vgpr7 = IMPLICIT_DEF
-    ; GCN-NEXT: $vgpr2_vgpr3 = IMPLICIT_DEF
     ; GCN-NEXT: $vgpr8 = V_MOV_B32_e32 0, implicit $exec
     ; GCN-NEXT: renamable $vgpr2_vgpr3 = V_LSHRREV_B64_e64 killed $vgpr7, killed $vgpr2_vgpr3, implicit $exec
     ; GCN-NEXT: $sgpr30_sgpr31 = SI_CALL killed $sgpr16_sgpr17, 0, csr_amdgpu_gfx90ainsts
-    $vgpr7 = IMPLICIT_DEF
-    $vgpr2_vgpr3 = IMPLICIT_DEF
     $vgpr8 = V_MOV_B32_e32 0, implicit $exec
     renamable $vgpr2_vgpr3 = V_LSHRREV_B64_e64 killed $vgpr7, killed $vgpr2_vgpr3, implicit $exec
     $sgpr30_sgpr31 = SI_CALL killed $sgpr16_sgpr17, 0, csr_amdgpu_gfx90ainsts
@@ -510,16 +482,12 @@ frameInfo:
   hasCalls:        true
 body:             |
   bb.0:
-    liveins: $sgpr16_sgpr17
+    liveins: $sgpr16_sgpr17, $vgpr11, $vgpr2_vgpr3
     ; GCN-LABEL: name: not_granule_end_shift_amt_v11_call
-    ; GCN: liveins: $sgpr16_sgpr17
+    ; GCN: liveins: $sgpr16_sgpr17, $vgpr11, $vgpr2_vgpr3
     ; GCN-NEXT: {{  $}}
-    ; GCN-NEXT: $vgpr11 = IMPLICIT_DEF
-    ; GCN-NEXT: $vgpr2_vgpr3 = IMPLICIT_DEF
     ; GCN-NEXT: renamable $vgpr2_vgpr3 = V_LSHRREV_B64_e64 killed $vgpr11, killed $vgpr2_vgpr3, implicit $exec
     ; GCN-NEXT: $sgpr30_sgpr31 = SI_CALL killed $sgpr16_sgpr17, 0, csr_amdgpu_gfx90ainsts
-    $vgpr11 = IMPLICIT_DEF
-    $vgpr2_vgpr3 = IMPLICIT_DEF
     renamable $vgpr2_vgpr3 = V_LSHRREV_B64_e64 killed $vgpr11, killed $vgpr2_vgpr3, implicit $exec
     $sgpr30_sgpr31 = SI_CALL killed $sgpr16_sgpr17, 0, csr_amdgpu_gfx90ainsts
 ...
@@ -531,19 +499,15 @@ frameInfo:
   hasCalls:        true
 body:             |
   bb.0:
-    liveins: $sgpr16_sgpr17
+    liveins: $sgpr16_sgpr17, $vgpr7, $vgpr2_vgpr3
     ; GCN-LABEL: name: not_highest_reg_shift_amt_v7_call_v8_used_bundle
-    ; GCN: liveins: $sgpr16_sgpr17
+    ; GCN: liveins: $sgpr16_sgpr17, $vgpr7, $vgpr2_vgpr3
     ; GCN-NEXT: {{  $}}
-    ; GCN-NEXT: $vgpr7 = IMPLICIT_DEF
-    ; GCN-NEXT: $vgpr2_vgpr3 = IMPLICIT_DEF
     ; GCN-NEXT: BUNDLE implicit-def $vgpr8, implicit-def $vgpr2_vgpr3, implicit $vgpr7, implicit $exec {
     ; GCN-NEXT:   $vgpr8 = V_MOV_B32_e32 0, implicit $exec
     ; GCN-NEXT:   renamable $vgpr2_vgpr3 = V_LSHRREV_B64_e64 $vgpr7, killed $vgpr2_vgpr3, implicit $exec
     ; GCN-NEXT: }
     ; GCN-NEXT: $sgpr30_sgpr31 = SI_CALL killed $sgpr16_sgpr17, 0, csr_amdgpu_gfx90ainsts
-    $vgpr7 = IMPLICIT_DEF
-    $vgpr2_vgpr3 = IMPLICIT_DEF
     BUNDLE implicit-def $vgpr8, implicit-def $vgpr2_vgpr3, implicit $vgpr7, implicit $exec {
       $vgpr8 = V_MOV_B32_e32 0, implicit $exec
       renamable $vgpr2_vgpr3 = V_LSHRREV_B64_e64 $vgpr7, killed $vgpr2_vgpr3, implicit $exec
@@ -559,19 +523,15 @@ frameInfo:
   hasCalls:        true
 body:             |
   bb.0:
-    liveins: $sgpr16_sgpr17
+    liveins: $sgpr16_sgpr17, $vgpr7, $vgpr2_vgpr3
     ; GCN-LABEL: name: not_highest_reg_shift_amt_v7_call_v8_implicit_def_bundle
-    ; GCN: liveins: $sgpr16_sgpr17
+    ; GCN: liveins: $sgpr16_sgpr17, $vgpr7, $vgpr2_vgpr3
     ; GCN-NEXT: {{  $}}
-    ; GCN-NEXT: $vgpr7 = IMPLICIT_DEF
-    ; GCN-NEXT: $vgpr2_vgpr3 = IMPLICIT_DEF
     ; GCN-NEXT: BUNDLE implicit-def $vgpr8, implicit-def $vgpr2_vgpr3, implicit $vgpr7 {
     ; GCN-NEXT:   $vgpr8 = IMPLICIT_DEF
     ; GCN-NEXT:   renamable $vgpr2_vgpr3 = V_LSHRREV_B64_e64 $vgpr7, killed $vgpr2_vgpr3, implicit $exec
     ; GCN-NEXT: }
     ; GCN-NEXT: $sgpr30_sgpr31 = SI_CALL killed $sgpr16_sgpr17, 0, csr_amdgpu_gfx90ainsts
-    $vgpr7 = IMPLICIT_DEF
-    $vgpr2_vgpr3 = IMPLICIT_DEF
     BUNDLE implicit-def $vgpr8, implicit-def $vgpr2_vgpr3, implicit $vgpr7 {
       $vgpr8 = IMPLICIT_DEF
       renamable $vgpr2_vgpr3 = V_LSHRREV_B64_e64 $vgpr7, killed $vgpr2_vgpr3, implicit $exec
