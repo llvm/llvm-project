@@ -1319,8 +1319,10 @@ static bool runImpl(Function &F, DominatorTree &DT, LoopInfo &LI,
   SmallMapVector<Loop *, MDNode *, 8> LoopIDs;
   for (auto [Header, LoopID] : OldLoops) {
     if (Loop *L = LI.getLoopFor(Header)) {
-      if (auto [It, Inserted] = LoopIDs.try_emplace(L, LoopID); !Inserted)
+      if (auto [It, Inserted] = LoopIDs.try_emplace(L, LoopID); !Inserted) {
+        assert(!L->getLoopID() && "Merged loop kept an old loop ID");
         It->second = nullptr;
+      }
     }
   }
   for (auto [L, LoopID] : LoopIDs) {
