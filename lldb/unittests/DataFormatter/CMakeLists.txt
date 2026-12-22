@@ -14,7 +14,9 @@ add_lldb_unittest(LLDBFormatterTests
     lldbInterpreter
     lldbPluginObjectFileELF
     lldbPluginPlatformLinux
+    lldbPluginScriptInterpreterNone
     lldbPluginSymbolFileSymtab
+    lldbPluginTypeSystemClang
     lldbSymbol
     lldbTarget
     lldbUtility

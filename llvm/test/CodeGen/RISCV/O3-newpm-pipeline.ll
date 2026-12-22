@@ -110,7 +110,7 @@
 ; CHECK-NEXT:     riscv-expand-pseudo-post-ra
 ; CHECK-NEXT:     kcfi
 ; CHECK-NEXT:     riscv-load-store-opt
-; CHECK-NEXT:     post-RA-sched
+; CHECK-NEXT:     post-mi-sched
 ; CHECK-NEXT:     block-placement
 ; CHECK-NEXT:     fentry-insert
 ; CHECK-NEXT:     xray-instrumentation

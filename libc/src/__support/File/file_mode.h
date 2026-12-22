@@ -25,6 +25,9 @@ namespace LIBC_NAMESPACE_DECL {
 // opening mode or content type.
 class FileMode {
 public:
+  // Default-constructed FileMode represents an invalid mode.
+  LIBC_INLINE constexpr FileMode() : file_mode_(0) {}
+
   // FileMode constructor accepts the mode string as an argument.
   // It performs validation against several rules and records the `file_mode`
   // property to the specific mode.

@@ -45,17 +45,17 @@
 // CK-HELP: {{.*}}one. The resulting file can also be unbundled into different files by
 // CK-HELP: {{.*}}this tool if -unbundle is provided.
 // CK-HELP: {{.*}}USAGE: clang-offload-bundler [options]
-// CK-HELP: {{.*}}-### {{.*}}- Print any external commands that are to be executed instead of actually executing them - for testing purposes.
-// CK-HELP: {{.*}}-allow-missing-bundles {{.*}}- Create empty files if bundles are missing when unbundling.
-// CK-HELP: {{.*}}-bundle-align=<uint> {{.*}}- Alignment of bundle for binary files
-// CK-HELP: {{.*}}-hip-openmp-compatible {{.*}}- Treat hip and hipv4 offload kinds as compatible with openmp kind, and vice versa.
-// CK-HELP: {{.*}}-input=<string>  - Input file.  Can be specified multiple times for multiple input files.
-// CK-HELP: {{.*}}-inputs=<string>  - [<input file>,...] (deprecated)
-// CK-HELP: {{.*}}-list {{.*}}- List bundle IDs in the bundled file.
-// CK-HELP: {{.*}}-output=<string>  - Output file.  Can be specified multiple times for multiple output files.
-// CK-HELP: {{.*}}-outputs=<string> - [<output file>,...] (deprecated)
-// CK-HELP: {{.*}}-targets=<string> - [<offload kind>-<target triple>,...]
-// CK-HELP: {{.*}}-type=<string>    - Type of the files to be bundled/unbundled.
+// CK-HELP: {{.*}}-### {{.*}}Print any external commands that are to be executed instead of actually executing them - for testing purposes.
+// CK-HELP: {{.*}}-allow-missing-bundles {{.*}}Create empty files if bundles are missing when unbundling.
+// CK-HELP: {{.*}}-bundle-align=<uint> {{.*}}Alignment of bundle for binary files
+// CK-HELP: {{.*}}-hip-openmp-compatible {{.*}}Treat hip and hipv4 offload kinds as compatible with openmp kind, and vice versa.
+// CK-HELP: {{.*}}-inputs=<string> {{.*}}[<input file>,...] (deprecated)
+// CK-HELP: {{.*}}-input=<string> {{.*}}Input file. Can be specified multiple times for multiple input files.
+// CK-HELP: {{.*}}-list {{.*}}List bundle IDs in the bundled file.
+// CK-HELP: {{.*}}-outputs=<string> {{.*}}[<output file>,...] (deprecated)
+// CK-HELP: {{.*}}-output=<string> {{.*}}Output file. Can be specified multiple times for multiple output files.
+// CK-HELP: {{.*}}-targets=<string> {{.*}}[<offload kind>-<target triple>,...]
+// CK-HELP: {{.*}}-type=<string> {{.*}}Type of the files to be bundled/unbundled.
 // CK-HELP: {{.*}}Current supported types are:
 // CK-HELP: {{.*}}i {{.*}}- cpp-output
 // CK-HELP: {{.*}}ii {{.*}}- c++-cpp-output
@@ -66,7 +66,7 @@
 // CK-HELP: {{.*}}a {{.*}}- archive of objects
 // CK-HELP: {{.*}}gch {{.*}}- precompiled-header
 // CK-HELP: {{.*}}ast {{.*}}- clang AST file
-// CK-HELP: {{.*}}-unbundle {{.*}}- Unbundle bundled file into several output files.
+// CK-HELP: {{.*}}-unbundle {{.*}}Unbundle bundled file into several output files.
 
 //
 // Check errors.
@@ -98,7 +98,7 @@
 // CK-ERR6: error: '[[TYPE]]': invalid file type specified
 
 // RUN: not clang-offload-bundler 2>&1 | FileCheck %s --check-prefix CK-ERR7
-// CK-ERR7: clang-offload-bundler: for the --type option: must be specified at least once!
+// CK-ERR7: error: for the --type option: must be specified at least once!
 
 // RUN: not clang-offload-bundler -type=i -input=%t.i -input=%t.tgt1 -input=%t.tgt2 2>&1 | FileCheck %s -check-prefix=CK-ERR7A
 // CK-ERR7A: error: no output file specified!

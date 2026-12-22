@@ -26,12 +26,9 @@
 
 namespace {
 long semihosting_call(int val, const void *ptr) {
-  register long v __asm__("r0") = val;
-  register const void *p __asm__("r1") = ptr;
-  __asm__ __volatile__(SEMIHOST_INSTRUCTION
-                       : "+r"(v), "+r"(p)
-                       :
-                       : "memory", "cc");
+  register long v asm("r0") = val;
+  register const void *p asm("r1") = ptr;
+  asm volatile(SEMIHOST_INSTRUCTION : "+r"(v), "+r"(p) : : "memory", "cc");
   return v;
 }
 } // namespace

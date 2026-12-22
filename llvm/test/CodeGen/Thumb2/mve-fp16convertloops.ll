@@ -510,3 +510,42 @@ define arm_aapcs_vfpcc <8 x half> @nonconstoffset(<8 x float> %v, <4 x float> %a
   %r = fptrunc <8 x float> %w to <8 x half>
   ret <8 x half> %r
 }
+
+define arm_aapcs_vfpcc <4 x float> @fpext_nonconstindex(<8 x half> %x, i32 %idx) {
+; CHECK-LABEL: fpext_nonconstindex:
+; CHECK:       @ %bb.0:
+; CHECK-NEXT:    .save {r4, r6, r7, lr}
+; CHECK-NEXT:    push {r4, r6, r7, lr}
+; CHECK-NEXT:    .setfp r7, sp, #8
+; CHECK-NEXT:    add r7, sp, #8
+; CHECK-NEXT:    .pad #16
+; CHECK-NEXT:    sub sp, #16
+; CHECK-NEXT:    mov r4, sp
+; CHECK-NEXT:    bfc r4, #0, #4
+; CHECK-NEXT:    mov sp, r4
+; CHECK-NEXT:    and r0, r0, #7
+; CHECK-NEXT:    mov r1, sp
+; CHECK-NEXT:    vstrw.32 q0, [r1]
+; CHECK-NEXT:    sub.w r4, r7, #8
+; CHECK-NEXT:    orr.w r0, r1, r0, lsl #1
+; CHECK-NEXT:    vcvtb.f32.f16 s3, s3
+; CHECK-NEXT:    vldr.16 s4, [r0]
+; CHECK-NEXT:    vcvtb.f32.f16 s2, s2
+; CHECK-NEXT:    vcvtb.f32.f16 s0, s0
+; CHECK-NEXT:    vcvtb.f32.f16 s1, s4
+; CHECK-NEXT:    mov sp, r4
+; CHECK-NEXT:    pop {r4, r6, r7, pc}
+  %e0 = extractelement <8 x half> %x, i32 0
+  %e1 = extractelement <8 x half> %x, i32 %idx
+  %e2 = extractelement <8 x half> %x, i32 4
+  %e3 = extractelement <8 x half> %x, i32 6
+  %f0 = fpext half %e0 to float
+  %f1 = fpext half %e1 to float
+  %f2 = fpext half %e2 to float
+  %f3 = fpext half %e3 to float
+  %v0 = insertelement <4 x float> poison, float %f0, i32 0
+  %v1 = insertelement <4 x float> %v0, float %f1, i32 1
+  %v2 = insertelement <4 x float> %v1, float %f2, i32 2
+  %v3 = insertelement <4 x float> %v2, float %f3, i32 3
+  ret <4 x float> %v3
+}

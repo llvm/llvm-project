@@ -404,4 +404,33 @@ namespace GH145956 {
   constexpr auto lambda = retlambda();
   static_assert(lambda() == 1);
 }
+
+namespace GH174514 {
+template <class>
+void foo() {
+  constexpr auto bar = [](auto) -> int {
+    return 0;
+  };
+  constexpr auto result = bar(0);
+  static_assert(result == 0);
+}
+
+#if __cpp_constexpr >= 201907L
+template <class>
+void bar() {
+  constexpr auto baz = []<class T>(T) -> int {
+    return 0;
+  };
+  constexpr auto result = baz(0);
+  static_assert(result == 0);
+}
+#endif
+
+void test() {
+  foo<int>();
+#if __cpp_constexpr >= 201907L
+  bar<int>();
+#endif
+}
+} // namespace GH174514
 #endif

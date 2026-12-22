@@ -153,6 +153,50 @@ concept HasNoexceptSpaceship = requires(L l, R r) {
   { l <=> r } noexcept;
 };
 
+// It is unspecified whether comparison category types are structural, and the structuralness status is inconsistent
+// among implementations. The following helpers handle both structural and non-structural comparison category types.
+
+template <class ComparisonCategory>
+concept IsComparisonCategoryStructural = requires { typename std::constant_wrapper<ComparisonCategory::equivalent>; };
+
+enum class raw_order_value : signed char {
+  unordered  = -127,
+  less       = -1,
+  equal      = 0,
+  equivalent = 0,
+  greater    = 1,
+};
+
+template <class ComparisonCategory, raw_order_value RawOrder, auto V1, auto V2>
+constexpr void assert_spaceship_result() {
+  constexpr auto expected_result = [] consteval {
+    if constexpr (std::same_as<ComparisonCategory, std::strong_ordering> ||
+                  std::same_as<ComparisonCategory, std::weak_ordering> ||
+                  std::same_as<ComparisonCategory, std::partial_ordering>) {
+      using enum raw_order_value;
+      if constexpr (RawOrder == less)
+        return ComparisonCategory::less;
+      else if constexpr (RawOrder == equivalent)
+        return ComparisonCategory::equivalent;
+      else if constexpr (RawOrder == greater)
+        return ComparisonCategory::greater;
+      else if constexpr (std::same_as<ComparisonCategory, std::partial_ordering> && RawOrder == unordered)
+        return ComparisonCategory::unordered;
+      else
+        static_assert(false);
+    } else {
+      static_assert(false);
+    }
+  }();
+  if constexpr (IsComparisonCategoryStructural<ComparisonCategory>) {
+    std::same_as<std::constant_wrapper<expected_result>> decltype(auto) result = V1 <=> V2;
+    static_assert(static_cast<ComparisonCategory>(result) == expected_result);
+  } else {
+    std::same_as<ComparisonCategory> decltype(auto) result = V1 <=> V2;
+    assert(result == expected_result);
+  }
+}
+
 // Concept checks for int comparisons
 static_assert(HasEqual<std::constant_wrapper<6>, std::constant_wrapper<3>>);
 static_assert(HasNotEqual<std::constant_wrapper<6>, std::constant_wrapper<3>>);
@@ -186,9 +230,10 @@ static_assert(HasNoexceptLess<std::constant_wrapper<WithOps{6}>, std::constant_w
 static_assert(HasNoexceptLessEqual<std::constant_wrapper<WithOps{6}>, std::constant_wrapper<WithOps{3}>>);
 static_assert(HasNoexceptGreater<std::constant_wrapper<WithOps{6}>, std::constant_wrapper<WithOps{3}>>);
 static_assert(HasNoexceptGreaterEqual<std::constant_wrapper<WithOps{6}>, std::constant_wrapper<WithOps{3}>>);
-static_assert(!HasNoexceptSpaceship<std::constant_wrapper<WithOps{6}>, std::constant_wrapper<WithOps{3}>>,
-              "strong_ordering is not a structural type, so the call falls back to runtime implicit conversion and "
-              "operator<=>, which is noexcept(false)");
+static_assert(HasNoexceptSpaceship<std::constant_wrapper<WithOps{6}>, std::constant_wrapper<WithOps{3}>> ==
+                  IsComparisonCategoryStructural<std::strong_ordering>,
+              "When strong_ordering is not a structural type, the call falls back to runtime implicit conversion and "
+              "operator<=>, which is noexcept(false).");
 
 // clang-format off
 // Non-structural types use implicit conversion to underlying type
@@ -231,9 +276,33 @@ constexpr bool test() {
     std::same_as<std::constant_wrapper<true>> decltype(auto) greater_equal = cw6 >= cw3;
     static_assert(static_cast<bool>(greater_equal));
 
-    // strong_ordering is not a structural type
-    std::same_as<std::strong_ordering> decltype(auto) spaceship = cw6 <=> cw3;
-    assert(spaceship == std::strong_ordering::greater);
+    assert_spaceship_result<std::strong_ordering, raw_order_value::greater, cw6, cw3>();
+  }
+
+  {
+    // double comparisons: 6.0 vs 3.0 - returns constant_wrapper<bool_value>
+    std::constant_wrapper<6.0> cw6;
+    std::constant_wrapper<3.0> cw3;
+
+    std::same_as<std::constant_wrapper<false>> decltype(auto) equal = cw6 == cw3;
+    static_assert(!static_cast<bool>(equal));
+
+    std::same_as<std::constant_wrapper<true>> decltype(auto) not_equal = cw6 != cw3;
+    static_assert(static_cast<bool>(not_equal));
+
+    std::same_as<std::constant_wrapper<false>> decltype(auto) less = cw6 < cw3;
+    static_assert(!static_cast<bool>(less));
+
+    std::same_as<std::constant_wrapper<false>> decltype(auto) less_equal = cw6 <= cw3;
+    static_assert(!static_cast<bool>(less_equal));
+
+    std::same_as<std::constant_wrapper<true>> decltype(auto) greater = cw6 > cw3;
+    static_assert(static_cast<bool>(greater));
+
+    std::same_as<std::constant_wrapper<true>> decltype(auto) greater_equal = cw6 >= cw3;
+    static_assert(static_cast<bool>(greater_equal));
+
+    assert_spaceship_result<std::partial_ordering, raw_order_value::greater, cw6, cw3>();
   }
 
   {
@@ -259,8 +328,33 @@ constexpr bool test() {
     std::same_as<std::constant_wrapper<false>> decltype(auto) greater_cmp = cw3a > cw3b;
     static_assert(!static_cast<bool>(greater_cmp));
 
-    std::same_as<std::strong_ordering> decltype(auto) spaceship = cw3a <=> cw3b;
-    assert(spaceship == std::strong_ordering::equal);
+    assert_spaceship_result<std::strong_ordering, raw_order_value::equal, cw3a, cw3b>();
+  }
+
+  {
+    // double comparisons: equal values
+    std::constant_wrapper<3.0> cw3a;
+    std::constant_wrapper<3.0> cw3b;
+
+    std::same_as<std::constant_wrapper<true>> decltype(auto) equal = cw3a == cw3b;
+    static_assert(static_cast<bool>(equal));
+
+    std::same_as<std::constant_wrapper<false>> decltype(auto) not_equal = cw3a != cw3b;
+    static_assert(!static_cast<bool>(not_equal));
+
+    std::same_as<std::constant_wrapper<false>> decltype(auto) less = cw3a < cw3b;
+    static_assert(!static_cast<bool>(less));
+
+    std::same_as<std::constant_wrapper<true>> decltype(auto) less_equal = cw3a <= cw3b;
+    static_assert(static_cast<bool>(less_equal));
+
+    std::same_as<std::constant_wrapper<true>> decltype(auto) greater = cw3a >= cw3b;
+    static_assert(static_cast<bool>(greater));
+
+    std::same_as<std::constant_wrapper<false>> decltype(auto) greater_cmp = cw3a > cw3b;
+    static_assert(!static_cast<bool>(greater_cmp));
+
+    assert_spaceship_result<std::partial_ordering, raw_order_value::equal, cw3a, cw3b>();
   }
 
   {
@@ -286,8 +380,7 @@ constexpr bool test() {
     std::same_as<std::constant_wrapper<true>> decltype(auto) greater_equal = cwWithOps6 >= cwWithOps3;
     static_assert(static_cast<bool>(greater_equal));
 
-    std::same_as<std::strong_ordering> decltype(auto) spaceship = cwWithOps6 <=> cwWithOps3;
-    assert(spaceship == std::strong_ordering::greater);
+    assert_spaceship_result<std::strong_ordering, raw_order_value::greater, cwWithOps6, cwWithOps3>();
   }
 
   {
@@ -313,8 +406,7 @@ constexpr bool test() {
     std::same_as<std::constant_wrapper<false>> decltype(auto) greater = cwWithOps3a > cwWithOps3b;
     static_assert(!static_cast<bool>(greater));
 
-    std::same_as<std::strong_ordering> decltype(auto) spaceship = cwWithOps3a <=> cwWithOps3b;
-    assert(spaceship == std::strong_ordering::equal);
+    assert_spaceship_result<std::strong_ordering, raw_order_value::equal, cwWithOps3a, cwWithOps3b>();
   }
 
   {
@@ -345,7 +437,7 @@ constexpr bool test() {
   }
 
   {
-    // Mix with runtime param: these operators are not used (built-in operators)
+    // Mix with runtime param: these operators are not used (built-in operators), comparing int values
     std::constant_wrapper<6> cw6;
     int i = 3;
 
@@ -372,7 +464,34 @@ constexpr bool test() {
   }
 
   {
-    // with integral_constant
+    // Mix with runtime param: these operators are not used (built-in operators), comparing double values
+    std::constant_wrapper<6.0> cw6;
+    double x = 3.0;
+
+    std::same_as<bool> decltype(auto) equal = cw6 == x;
+    assert(!equal);
+
+    std::same_as<bool> decltype(auto) not_equal = cw6 != x;
+    assert(not_equal);
+
+    std::same_as<bool> decltype(auto) less = cw6 < x;
+    assert(!less);
+
+    std::same_as<bool> decltype(auto) less_equal = cw6 <= x;
+    assert(!less_equal);
+
+    std::same_as<bool> decltype(auto) greater = cw6 > x;
+    assert(greater);
+
+    std::same_as<bool> decltype(auto) greater_equal = cw6 >= x;
+    assert(greater_equal);
+
+    std::same_as<std::partial_ordering> decltype(auto) spaceship = cw6 <=> x;
+    assert(spaceship == std::partial_ordering::greater);
+  }
+
+  {
+    // with integral_constant, comparing int values
     std::constant_wrapper<6> cw6;
     std::integral_constant<int, 3> ic3;
 
@@ -394,9 +513,33 @@ constexpr bool test() {
     std::same_as<std::constant_wrapper<true>> decltype(auto) greater_equal = cw6 >= ic3;
     static_assert(static_cast<bool>(greater_equal));
 
-    // strong_ordering is not a structural type
-    std::same_as<std::strong_ordering> decltype(auto) spaceship = cw6 <=> ic3;
-    assert(spaceship == std::strong_ordering::greater);
+    assert_spaceship_result<std::strong_ordering, raw_order_value::greater, cw6, ic3>();
+  }
+
+  {
+    // with integral_constant, comparing double values
+    std::constant_wrapper<6.0> cw6;
+    std::integral_constant<double, 3.0> ic3;
+
+    std::same_as<std::constant_wrapper<false>> decltype(auto) equal = cw6 == ic3;
+    static_assert(!static_cast<bool>(equal));
+
+    std::same_as<std::constant_wrapper<true>> decltype(auto) not_equal = cw6 != ic3;
+    static_assert(static_cast<bool>(not_equal));
+
+    std::same_as<std::constant_wrapper<false>> decltype(auto) less = cw6 < ic3;
+    static_assert(!static_cast<bool>(less));
+
+    std::same_as<std::constant_wrapper<false>> decltype(auto) less_equal = cw6 <= ic3;
+    static_assert(!static_cast<bool>(less_equal));
+
+    std::same_as<std::constant_wrapper<true>> decltype(auto) greater = cw6 > ic3;
+    static_assert(static_cast<bool>(greater));
+
+    std::same_as<std::constant_wrapper<true>> decltype(auto) greater_equal = cw6 >= ic3;
+    static_assert(static_cast<bool>(greater_equal));
+
+    assert_spaceship_result<std::partial_ordering, raw_order_value::greater, cw6, ic3>();
   }
 
   return true;
