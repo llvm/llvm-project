@@ -5663,6 +5663,12 @@ bool Sema::addInstantiatedParametersToScope(
       assert(FParamIdx < Function->getNumParams());
       ParmVarDecl *FunctionParam = Function->getParamDecl(FParamIdx);
       FunctionParam->setDeclName(PatternParam->getDeclName());
+      FunctionParam->setLocation(PatternParam->getLocation());
+      FunctionParam->setInnerLocStart(PatternParam->getInnerLocStart());
+      FunctionParam->setExplicitObjectParameterLoc(
+          PatternParam->getExplicitObjectParamThisLoc());
+      FunctionParam->setHasInheritedDefaultArg(
+          PatternParam->hasInheritedDefaultArg());
       // If the parameter's type is not dependent, update it to match the type
       // in the pattern. They can differ in top-level cv-qualifiers, and we want
       // the pattern's type here. If the type is dependent, they can't differ,
@@ -5693,6 +5699,8 @@ bool Sema::addInstantiatedParametersToScope(
       for (unsigned Arg = 0; Arg < *NumArgumentsInExpansion; ++Arg) {
         ParmVarDecl *FunctionParam = Function->getParamDecl(FParamIdx);
         FunctionParam->setDeclName(PatternParam->getDeclName());
+        FunctionParam->setLocation(PatternParam->getLocation());
+        FunctionParam->setInnerLocStart(PatternParam->getInnerLocStart());
         if (!PatternDecl->getType()->isDependentType()) {
           Sema::ArgPackSubstIndexRAII SubstIndex(*this, Arg);
           QualType T =
