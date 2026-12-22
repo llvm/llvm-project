@@ -731,11 +731,17 @@ def XeGPU_LoadGatherOp : XeGPU_Op<"load", [MemoryEffects<[MemRead]>, AnchorLayou
 
     - `l1_hint`, `l2_hint`, `l3_hint`: [optional] cache hints for each level of cache.
 
-    - `contiguity`: [optional] the number of neighbouring elements in the
-      innermost dimension that are contiguous in memory. It is an upper bound,
-      not the final access width: `xegpu-propagate-layout` turns it into
-      `lane_data`, capped by what one lane can access in one instruction. It
-      must be at least 2 and must divide the innermost offsets dimension.
+    - `contiguity`: [optional] the length of the contiguous runs along the
+      innermost dimension. `contiguity = C` splits that dimension into runs of
+      C elements, at positions 0, C, 2*C, ... The offsets in each run step by
+      1, so its elements are next to each other in memory. It must be at least
+      2 and must divide the innermost offsets dimension.
+      It is not the final access width. When choosing a layout,
+      `xegpu-propagate-layout` selects a power-of-two chunk that divides
+      both `contiguity` and the per-lane extent and stays within the
+      per-lane cap. It uses one element per lane unless the mask is known
+      to be uniform. A chunk that does not divide `contiguity` may cross
+      a run boundary.
 
     - `layout`: [optional] Describes the expected layout of the `tensor_desc` operand or the result
       of load. Only valid at workgroup and subgroup levels.
@@ -867,11 +873,17 @@ def XeGPU_StoreScatterOp : XeGPU_Op<"store", [MemoryEffects<[MemWrite]>, AnchorL
 
     - `l1_hint`, `l2_hint`, `l3_hint`: [optional] cache hints for each level of cache.
 
-    - `contiguity`: [optional] the number of neighbouring elements in the
-      innermost dimension that are contiguous in memory. It is an upper bound,
-      not the final access width: `xegpu-propagate-layout` turns it into
-      `lane_data`, capped by what one lane can access in one instruction. It
-      must be at least 2 and must divide the innermost offsets dimension.
+    - `contiguity`: [optional] the length of the contiguous runs along the
+      innermost dimension. `contiguity = C` splits that dimension into runs of
+      C elements, at positions 0, C, 2*C, ... The offsets in each run step by
+      1, so its elements are next to each other in memory. It must be at least
+      2 and must divide the innermost offsets dimension.
+      It is not the final access width. When choosing a layout,
+      `xegpu-propagate-layout` selects a power-of-two chunk that divides
+      both `contiguity` and the per-lane extent and stays within the
+      per-lane cap. It uses one element per lane unless the mask is known
+      to be uniform. A chunk that does not divide `contiguity` may cross
+      a run boundary.
 
     - `layout`: [optional] Describes the expected layout of the `tensor_desc` operand or the value
       to be stored. Only valid at workgroup and subgroup levels.
