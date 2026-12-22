@@ -11,36 +11,20 @@
 //
 //===----------------------------------------------------------------------===//
 
-#include <stdint.h>
+#include "DD.h"
 
-// Conversions from signed and unsigned 64-bit int to long double.
-long double __floatditf(int64_t);
-long double __floatunditf(uint64_t);
-
-// Convert a signed 128-bit integer to long double.
-// This uses the following property:  Let hi and lo be 64-bits each,
-// and let signed_val_k() and unsigned_val_k() be the value of the
-// argument interpreted as a signed or unsigned k-bit integer. Then,
-//
-// signed_val_128(hi,lo) = signed_val_64(hi) * 2^64 + unsigned_val_64(lo)
-// = (long double)hi * 2^64 + (long double)lo,
-//
-// where (long double)hi and (long double)lo are signed and
-// unsigned 64-bit integer to long double conversions, respectively.
+// Convert a signed 128-bit integer to long double: round it to double, then
+// round the exact remainder.
 long double __floattitf(__int128_t arg) {
-  // Split the int128 argument into 64-bit high and low int64 parts.
-  int64_t ArgHiPart = (int64_t)(arg >> 64);
-  uint64_t ArgLoPart = (uint64_t)arg;
+  const double high = (double)arg;
+  // high can be 2^127, which only fits in an unsigned integer.
+  const __uint128_t highInt =
+      arg < 0 ? (__uint128_t)(__int128_t)high : (__uint128_t)high;
+  const double low = (double)(__int128_t)((__uint128_t)arg - highInt);
 
-  // Convert each 64-bit part into long double. The high part
-  // must be a signed conversion and the low part an unsigned conversion
-  // to ensure the correct result.
-  long double ConvertedHiPart = __floatditf(ArgHiPart);
-  long double ConvertedLoPart = __floatunditf(ArgLoPart);
-
-  // The low bit of ArgHiPart corresponds to the 2^64 bit in arg.
-  // Multiply the high part by 2^64 to undo the right shift by 64-bits
-  // done in the splitting. Then, add to the low part to obtain the
-  // final result.
-  return ((ConvertedHiPart * 0x1.0p64) + ConvertedLoPart);
+  // low can round to half an ulp of high, so renormalize.
+  DD result;
+  result.s.hi = high + low;
+  result.s.lo = (high - result.s.hi) + low;
+  return result.ld;
 }
