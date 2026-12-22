@@ -5910,10 +5910,12 @@ gentbl_cc_library(
 )
 
 cc_library(
-    name = "dsymutil-lib",
+    name = "Dsymutil",
     srcs = glob([
-        "tools/dsymutil/*.cpp",
-        "tools/dsymutil/*.h",
+        "lib/ToolDrivers/dsymutil/*.cpp",
+    ]),
+    hdrs = glob([
+        "lib/ToolDrivers/dsymutil/*.h",
     ]),
     copts = llvm_copts,
     linkopts = select({
@@ -5924,7 +5926,6 @@ cc_library(
         "//conditions:default": [],
     }),
     deps = [
-        ":AllTargetsCodeGens",
         ":BinaryFormat",
         ":BitReader",
         ":BitstreamReader",
@@ -5936,16 +5937,32 @@ cc_library(
         ":DebugInfo",
         ":DebugInfoDWARF",
         ":DebugInfoDWARFLowLevel",
-        ":DsymutilTableGen",
         ":MC",
         ":Object",
-        ":Option",
         ":Remarks",
         ":Support",
         ":Target",
         ":TargetParser",
         ":config",
         ":remark_linker",
+    ],
+)
+
+cc_library(
+    name = "dsymutil-lib",
+    srcs = glob([
+        "tools/dsymutil/*.cpp",
+        "tools/dsymutil/*.h",
+    ]),
+    copts = llvm_copts,
+    deps = [
+        ":AllTargetsCodeGens",
+        ":Dsymutil",
+        ":DsymutilTableGen",
+        ":Object",
+        ":Option",
+        ":Remarks",
+        ":Support",
     ],
 )
 
