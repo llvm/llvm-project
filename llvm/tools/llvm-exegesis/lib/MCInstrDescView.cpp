@@ -77,6 +77,11 @@ const RegisterAliasingTracker &Operand::getRegisterAliasing() const {
   return *Tracker;
 }
 
+unsigned Operand::getExplicitRegClassID() const {
+  assert(RegClassID >= 0);
+  return RegClassID;
+}
+
 const MCOperandInfo &Operand::getExplicitOperandInfo() const {
   assert(Info);
   return *Info;
@@ -107,7 +112,7 @@ Instruction::Instruction(const MCInstrDesc *Description, StringRef Name,
 
 std::unique_ptr<Instruction> Instruction::create(
     const MCInstrInfo &InstrInfo, const RegisterAliasingTrackerCache &RATC,
-    const BitVectorCache &BVC, unsigned Opcode, const MCSubtargetInfo *STI) {
+    const BitVectorCache &BVC, unsigned Opcode, const MCSubtargetInfo &STI) {
   const MCInstrDesc *const Description = &InstrInfo.get(Opcode);
   unsigned OpIndex = 0;
   SmallVector<Operand, 8> Operands;
@@ -119,12 +124,10 @@ std::unique_ptr<Instruction> Instruction::create(
     Operand.IsDef = (OpIndex < Description->getNumDefs());
     Operand.IsEarlyClobber =
         (Description->getOperandConstraint(OpIndex, MCOI::EARLY_CLOBBER) != -1);
-    int16_t RegClass = OpInfo.RegClass;
-    if (OpInfo.isLookupRegClassByHwMode() && STI)
-      RegClass = InstrInfo.getOpRegClassID(
-          OpInfo, STI->getHwMode(MCSubtargetInfo::HwMode_RegInfo));
-    if (RegClass >= 0)
-      Operand.Tracker = &RATC.getRegisterClass(RegClass);
+    Operand.RegClassID = InstrInfo.getOpRegClassID(
+        OpInfo, STI.getHwMode(MCSubtargetInfo::HwMode_RegInfo));
+    if (Operand.RegClassID >= 0)
+      Operand.Tracker = &RATC.getRegisterClass(Operand.RegClassID);
     int TiedToIndex = Description->getOperandConstraint(OpIndex, MCOI::TIED_TO);
     assert((TiedToIndex == -1 ||
             (0 <= TiedToIndex &&
@@ -287,7 +290,7 @@ void Instruction::dump(const MCRegisterInfo &RegInfo,
       else
         Stream << " RegClass("
                << RegInfo.getRegClassName(
-                      &RegInfo.getRegClass(Op.Info->RegClass))
+                      &RegInfo.getRegClass(Op.getExplicitRegClassID()))
                << ")";
     }
     if (Op.isTied())
@@ -312,7 +315,7 @@ void Instruction::dump(const MCRegisterInfo &RegInfo,
 
 InstructionsCache::InstructionsCache(const MCInstrInfo &InstrInfo,
                                      const RegisterAliasingTrackerCache &RATC,
-                                     const MCSubtargetInfo *STI)
+                                     const MCSubtargetInfo &STI)
     : InstrInfo(InstrInfo), RATC(RATC), STI(STI), BVC() {}
 
 const Instruction &InstructionsCache::getInstr(unsigned Opcode) const {
