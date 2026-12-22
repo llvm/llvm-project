@@ -23,5 +23,5 @@ define void @main() {
 ; CHECK-NEXT:   %g_address_only = call ptr @address_only(ptr @g) => ptr 0x8 [@g NoModRef]
 ; CHECK-NEXT: Stacktrace:
 ; CHECK-NEXT: #0   %res = load i8, ptr %g_address_only, align 1 at @main <stdin>:15
-; CHECK-NEXT: Immediate UB detected: Invalid memory access via a pointer with nullary provenance.
+; CHECK-NEXT: Immediate UB detected: Invalid memory access via ptr 0x8 [@g NoModRef]: missing ref capability.
 ; CHECK-NEXT: error: Execution of function 'main' failed.

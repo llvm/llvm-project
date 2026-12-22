@@ -21,7 +21,7 @@ define void @param_none() {
 ; PARAM-NONE-NEXT:   %p = inttoptr i64 16 to ptr => ptr 0x10 [wildcard]
 ; PARAM-NONE-NEXT: Stacktrace:
 ; PARAM-NONE-NEXT: #0   %v = load i8, ptr %p, align 1 at @param_none <stdin>:{{[0-9]+}}
-; PARAM-NONE-NEXT: Immediate UB detected: Invalid memory access via a pointer with nullary provenance.
+; PARAM-NONE-NEXT: Immediate UB detected: Invalid memory access via ptr 0x10 [wildcard]: missing ref capability.
 ; PARAM-NONE-NEXT: error: Execution of function 'param_none' failed.
   %r = call <16 x i8> (ptr, i1, ...) @llvm.speculative.load.v16i8.p0(ptr @a, i1 false, ptr @oracle_ptrtoint_cnone, ptr @a)
   %p = inttoptr i64 16 to ptr
@@ -46,7 +46,7 @@ define void @param_read() {
 ; PARAM-READ-NEXT:   %v = load i8, ptr %p, align 1 => i8 0
 ; PARAM-READ-NEXT: Stacktrace:
 ; PARAM-READ-NEXT: #0   store i8 1, ptr %p, align 1 at @param_read <stdin>:{{[0-9]+}}
-; PARAM-READ-NEXT: Immediate UB detected: Invalid memory access via a pointer with nullary provenance.
+; PARAM-READ-NEXT: Immediate UB detected: Invalid memory access via ptr 0x10 [wildcard]: missing mod capability.
 ; PARAM-READ-NEXT: error: Execution of function 'param_read' failed.
   %r = call <16 x i8> (ptr, i1, ...) @llvm.speculative.load.v16i8.p0(ptr @a, i1 false, ptr @oracle_ptrtoint_read, ptr @a)
   %p = inttoptr i64 16 to ptr
@@ -93,7 +93,7 @@ define void @callsite_none_oracle_prov() {
 ; CALLSITE-NONE-NEXT:   %p = inttoptr i64 16 to ptr => ptr 0x10 [wildcard]
 ; CALLSITE-NONE-NEXT: Stacktrace:
 ; CALLSITE-NONE-NEXT: #0   %v = load i8, ptr %p, align 1 at @callsite_none_oracle_prov <stdin>:{{[0-9]+}}
-; CALLSITE-NONE-NEXT: Immediate UB detected: Invalid memory access via a pointer with nullary provenance.
+; CALLSITE-NONE-NEXT: Immediate UB detected: Invalid memory access via ptr 0x10 [wildcard]: missing ref capability.
 ; CALLSITE-NONE-NEXT: error: Execution of function 'callsite_none_oracle_prov' failed.
   %r = call <16 x i8> (ptr, i1, ...) @llvm.speculative.load.v16i8.p0(ptr @a, i1 false, ptr @oracle_ptrtoint_prov, ptr captures(address) @a)
   %p = inttoptr i64 16 to ptr

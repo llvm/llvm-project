@@ -12,5 +12,5 @@ define void @main() {
 ; CHECK: Entering function: main
 ; CHECK-NEXT: Stacktrace:
 ; CHECK-NEXT: #0   call void @callee(ptr byval(i32) null) at @main <stdin>:9
-; CHECK-NEXT: Immediate UB detected: Invalid memory access via a pointer with nullary provenance.
+; CHECK-NEXT: Immediate UB detected: Invalid memory access via ptr 0x0 [nullary]: missing ref capability.
 ; CHECK-NEXT: error: Execution of function 'main' failed.

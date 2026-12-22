@@ -21,5 +21,5 @@ define void @main() {
 ; CHECK-NEXT:   %g_address_read_provenance = call ptr @address_read_provenance(ptr @g) => ptr 0x8 [@g Ref]
 ; CHECK-NEXT: Stacktrace:
 ; CHECK-NEXT: #0   store i8 1, ptr %g_address_read_provenance, align 1 at @main <stdin>:13
-; CHECK-NEXT: Immediate UB detected: Invalid memory access via a pointer with nullary provenance.
+; CHECK-NEXT: Immediate UB detected: Invalid memory access via ptr 0x8 [@g Ref]: missing mod capability.
 ; CHECK-NEXT: error: Execution of function 'main' failed.

@@ -25,5 +25,5 @@ define void @main() {
 ; CHECK-NEXT:   %p2 = call ptr @ret_read_provenance(ptr %p) => ptr 0x10 [p Ref]
 ; CHECK-NEXT: Stacktrace:
 ; CHECK-NEXT: #0   call void @free(ptr %p2) at @main <stdin>:16
-; CHECK-NEXT: Immediate UB detected: freeing a pointer with nullary provenance.
+; CHECK-NEXT: Immediate UB detected: freeing ptr 0x10 [p Ref]: missing mod capability.
 ; CHECK-NEXT: error: Execution of function 'main' failed.

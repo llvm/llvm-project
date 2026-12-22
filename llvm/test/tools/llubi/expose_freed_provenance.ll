@@ -19,5 +19,5 @@ define void @main() {
 ; CHECK-NEXT:   %q = inttoptr i64 %i to ptr => ptr 0x10 [nullary]
 ; CHECK-NEXT: Stacktrace:
 ; CHECK-NEXT: #0   store i8 0, ptr %q, align 1 at @main <stdin>:12
-; CHECK-NEXT: Immediate UB detected: Invalid memory access via a pointer with nullary provenance.
+; CHECK-NEXT: Immediate UB detected: Invalid memory access via ptr 0x10 [nullary]: missing mod capability.
 ; CHECK-NEXT: error: Execution of function 'main' failed.

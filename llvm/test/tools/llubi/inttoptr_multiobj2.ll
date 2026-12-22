@@ -37,5 +37,5 @@ define void @main() {
 ; CHECK-NEXT:   %gep2 = getelementptr inbounds i8, ptr %p, i64 %ptrdiff => poison
 ; CHECK-NEXT: Stacktrace:
 ; CHECK-NEXT: #0   store i32 0, ptr %gep, align 4 at @main <stdin>:24
-; CHECK-NEXT: Immediate UB detected: Invalid memory access via a pointer with nullary provenance.
+; CHECK-NEXT: Immediate UB detected: Invalid memory access via ptr 0x10 [wildcard]: missing mod capability.
 ; CHECK-NEXT: error: Execution of function 'main' failed.

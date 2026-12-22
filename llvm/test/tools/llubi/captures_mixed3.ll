@@ -54,5 +54,5 @@ define void @main() {
 ; CHECK-NEXT:   %mixed = call ptr @mix_pointer(ptr %ret, ptr %mem) => ptr 0x14 [nullary]
 ; CHECK-NEXT: Stacktrace:
 ; CHECK-NEXT: #0   store i32 0, ptr %mixed, align 4 at @main <stdin>:33
-; CHECK-NEXT: Immediate UB detected: Invalid memory access via a pointer with nullary provenance.
+; CHECK-NEXT: Immediate UB detected: Invalid memory access via ptr 0x14 [nullary]: missing mod capability.
 ; CHECK-NEXT: error: Execution of function 'main' failed.

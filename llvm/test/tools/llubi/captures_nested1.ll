@@ -100,5 +100,5 @@ define void @main() {
 ; CHECK-NEXT:   %p_narrow = call ptr @narrow(ptr %p) => ptr 0x8 [p NoModRef]
 ; CHECK-NEXT: Stacktrace:
 ; CHECK-NEXT: #0   %v3 = load i32, ptr %p_narrow, align 4 at @main <stdin>:55
-; CHECK-NEXT: Immediate UB detected: Invalid memory access via a pointer with nullary provenance.
+; CHECK-NEXT: Immediate UB detected: Invalid memory access via ptr 0x8 [p NoModRef]: missing ref capability.
 ; CHECK-NEXT: error: Execution of function 'main' failed.

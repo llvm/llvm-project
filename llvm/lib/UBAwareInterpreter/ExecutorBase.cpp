@@ -71,8 +71,8 @@ ExecutorBase::verifyMemAccess(const Pointer &Ptr, uint64_t AccessSize,
     return true;
   });
   if (!MO) {
-    reportImmediateUB()
-        << "Invalid memory access via a pointer with nullary provenance.";
+    reportImmediateUB() << "Invalid memory access via " << Ptr << ": missing "
+                        << (IsStore ? "mod" : "ref") << " capability.";
     return {};
   }
   const APInt &Address = Ptr.address();

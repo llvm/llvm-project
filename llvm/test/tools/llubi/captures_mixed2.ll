@@ -66,5 +66,5 @@ define void @main() {
 ; CHECK-NEXT:   %mixed = call ptr @mix_pointer(ptr %p2, ptr %p3) => ptr 0x14 [nullary]
 ; CHECK-NEXT: Stacktrace:
 ; CHECK-NEXT: #0   %v = load i32, ptr %mixed, align 4 at @main <stdin>:40
-; CHECK-NEXT: Immediate UB detected: Invalid memory access via a pointer with nullary provenance.
+; CHECK-NEXT: Immediate UB detected: Invalid memory access via ptr 0x14 [nullary]: missing ref capability.
 ; CHECK-NEXT: error: Execution of function 'main' failed.

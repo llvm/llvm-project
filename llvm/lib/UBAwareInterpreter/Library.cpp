@@ -99,7 +99,7 @@ AnyValue Library::executeFree(ArrayRef<AnyValue> Args, unsigned AS) {
   });
   if (!Obj) {
     Executor.reportImmediateUB()
-        << "freeing a pointer with nullary provenance.";
+        << "freeing " << Ptr << ": missing mod capability.";
     return AnyValue();
   }
 
