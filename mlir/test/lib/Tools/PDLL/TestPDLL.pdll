@@ -26,3 +26,254 @@ Pattern {
   TestConstraintWithNamedOpOperand(op);
   replace op with op<test.success>;
 }
+
+//===----------------------------------------------------------------------===//
+// Regions and blocks
+//===----------------------------------------------------------------------===//
+//
+// Each pattern below is an example from mlir/docs/PDLL.md. The doc versions use
+// `my_dialect.*` (and `scf.if`) op names; the test versions are otherwise
+// identical but use unique `test.*` names, because all patterns here are
+// applied together.
+
+// PDLL.md "Shorthand Form".
+Pattern MatchInnerOp {
+  erase op<test.outer> {
+    op<test.inner>;
+  };
+}
+
+// Explicit entry block with exactly zero arguments.
+Pattern MatchInnerOpExplicit {
+  erase op<test.outer_explicit> { ^(): { op<test.inner_explicit>; } };
+}
+
+// PDLL.md "Multiple Regions" (`scf.if` -> `test.if`).
+Pattern MatchIfElse {
+  erase op<test.if>
+    { op<test.then_op>; }
+    { op<test.else_op>; };
+}
+
+// PDLL.md "Multiple Regions", region placeholders. Each `scf.if` pattern of the
+// doc gets its own root name here.
+Pattern ThenHasA => erase op<test.if_then> { op<test.a>; };
+Pattern ElseHasA => erase op<test.if_else> _ { op<test.a>; };
+Pattern NoElse => erase op<test.if_no_else> _ {};
+Pattern ThenHasANoElse => erase op<test.if_then_no_else> { op<test.a>; } {};
+
+// PDLL.md "Explicit Blocks with `^`".
+Pattern MatchMultiBlock {
+  erase op<test.branch> {
+    ^: { op<test.entry>; }
+    ^bb: { op<test.exit>; }
+  };
+}
+
+// PDLL.md "Block Arguments".
+Pattern MatchInductionVar {
+  let forOp = op<test.for> {
+    ^(iv: Value, iterArg: Value): {
+      op<test.addi>(iv, iterArg);
+    }
+  };
+  erase forOp;
+}
+
+// PDLL.md "Block Arguments", typed argument.
+Pattern MatchTypedBlockArg {
+  erase op<test.typed_region> {
+    ^(iv: Value<type<"i32">>): {
+      op<test.typed_use>(iv);
+    }
+  };
+}
+
+// PDLL.md "Variadic Block Argument Capture".
+Pattern MatchForWithVarArgs {
+  erase op<test.for_var_args> {
+    ^(iv: Value, rest: ValueRange): {
+      op<test.custom_op>(iv);
+    }
+  };
+}
+
+// PDLL.md "Block Labels".
+Pattern MoveEntryBlock {
+  let wrapper = op<test.move_wrapper> {
+    op<test.move_source> {
+      ^entry: { op<test.move_body>; }
+    };
+    op<test.move_dest> {
+      ^target: {}
+    };
+  };
+  rewrite wrapper with {
+    move_block ^entry before ^target;
+  };
+}
+
+// PDLL.md "Block Labels", native constraint taking a Region and a Block.
+// `GetRegion` is registered in TestPDLL.cpp.
+Constraint GetRegion(op: Op, index: Attr) -> Region;
+Constraint IsOnlyBlockOf(r: Region, b: Block) [{
+  return ::mlir::success(r->hasOneBlock() && &r->front() == b);
+}];
+Pattern MatchOnlyBlock {
+  let root = op<test.only_block> {
+    ^body: { op<test.only_block_inner>; }
+  };
+  let region0: Region = GetRegion(root, attr<"0 : i32">);
+  IsOnlyBlockOf(region0, ^body);
+  erase root;
+}
+
+// PDLL.md "Referencing Op Variables in a Block Body".
+Pattern MatchAndTakeRegion {
+  let src = op<test.take_source> {
+    op<test.take_payload>;
+  };
+  let dst = op<test.take_dest> {};
+  let wrapper = op<test.take_wrapper> {
+    src;
+    dst;
+  };
+  rewrite wrapper with {
+    take_region src before dst;
+  };
+}
+
+// PDLL.md "Nested Regions".
+Pattern MatchNested {
+  erase op<test.pipeline> {
+    op<test.stage> {
+      op<test.compute>;
+    };
+  };
+}
+
+// PDLL.md "Regions or Attributes", attributes followed by a region.
+Pattern MatchAttrThenRegion {
+  erase op<test.attr_then_region> {value = attr<"1 : i32">} {
+    op<test.attr_then_region_body>;
+  };
+}
+
+// PDLL.md "Regions or Attributes", a region after the result list.
+Pattern MatchResultsThenRegion {
+  let inner = op<test.results_then_region_body>;
+  erase op<test.results_then_region> -> (t: Type) { inner; };
+}
+
+// PDLL.md "Regions in Rewrites": wrap a body in a newly created op.
+Pattern WrapBody {
+  let old = op<test.wrap_old>;
+  rewrite old with {
+    let wrapper = op<test.wrap_new> -> () {};
+    take_region old before wrapper;
+    erase old;
+  };
+}
+
+// PDLL.md "Regions in Rewrites": two regions; region 1 is filled by a native
+// rewrite taking a Region (from the native constraint `GetRegion`).
+Rewrite TakeIntoSecondRegion(src: Region, dest: Op) [{
+  rewriter.inlineRegionBefore(*src, dest->getRegion(1),
+                              dest->getRegion(1).begin());
+}];
+Pattern SplitRegions {
+  let ifOp = op<test.split_if> _ _;
+  let elseRegion: Region = GetRegion(ifOp, attr<"1 : i32">);
+  rewrite ifOp with {
+    let pair = op<test.split_pair> -> () {} {};
+    take_region ifOp before pair;
+    TakeIntoSecondRegion(elseRegion, pair);
+    erase ifOp;
+  };
+}
+
+// PDLL.md "`take_region` statement".
+Pattern TakeRegionIntoUser {
+  let src = op<test.tr_source> -> (type<"i32">);
+  let dest = op<test.tr_dest>(src.0) {};
+  rewrite src with {
+    take_region src before dest;
+  };
+}
+
+// PDLL.md "`move_block` statement", Op operands.
+Pattern MoveBlockIntoUser {
+  let src = op<test.mb_source> -> (type<"i32">);
+  let dest = op<test.mb_dest>(src.0);
+  rewrite src with {
+    move_block src before dest;
+  };
+}
+
+// PDLL.md "`move_block` statement", labeled block.
+Pattern MoveLabeledBlock {
+  let outer = op<test.mb_outer> -> (type<"i32">) {
+    ^body: {
+      op<test.mb_inner>;
+    }
+  };
+  let dest = op<test.mb_label_dest>(outer.0);
+  rewrite outer with {
+    move_block ^body before dest;
+  };
+}
+
+// PDLL.md "`move_block` statement" and "`replace` statement": the new
+// terminator is created in place of `term`, inside the moved block.
+Pattern InlineWithTerminatorRewrite {
+  let wrapper = op<test.inline_wrapper> {
+    op<test.inline_source> {
+      ^body(iv: Value): {
+        op<test.work>;
+        term: Op<test.old_terminator>;
+      }
+    };
+    op<test.inline_dest> {
+      ^target(): {}
+    };
+  };
+  rewrite wrapper with {
+    move_block ^body before ^target;
+    replace term with op<test.new_terminator>(iv);
+  };
+}
+
+// PDLL.md "Limitations": exact block counts via a native constraint.
+Constraint HasOneBlock(op: Op) [{
+  return ::mlir::success(op->getNumRegions() == 1 &&
+                         op->getRegion(0).hasOneBlock());
+}];
+Pattern MatchSingleBlockOp {
+  let root = op<test.single_block> { op<test.single_block_body>; };
+  HasOneBlock(root);
+  erase root;
+}
+
+// Trailing `_` region placeholders enforce the minimum region count.
+Pattern MatchTwoRegions {
+  erase op<test.two_regions> _ _;
+}
+
+// `move_block` with a `Region` operand coerces to its entry block.
+Pattern MoveBlockFromRegion {
+  let src = op<test.mb_reg_src> -> (type<"i32">);
+  let srcRegion: Region = GetRegion(src, attr<"1 : i32">);
+  let dest = op<test.mb_reg_dest>(src.0);
+  rewrite src with {
+    move_block srcRegion before dest;
+  };
+}
+
+// Block argument referenced by a sibling operation ordered before its owner.
+Constraint GetValueType(v: Value) -> Type;
+Pattern SiblingBlockArgOrder {
+  let inner = op<test.sib_inner> { ^(iv: Value): {} };
+  let user = op<test.sib_user> -> (GetValueType(iv));
+  let outer = op<test.sib_outer> { user; inner; };
+  erase outer;
+}

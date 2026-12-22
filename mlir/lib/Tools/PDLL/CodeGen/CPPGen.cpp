@@ -173,12 +173,14 @@ void CodeGen::generate(const ast::UserRewriteDecl *decl,
 StringRef CodeGen::getNativeTypeName(ast::Type type) {
   return llvm::TypeSwitch<ast::Type, StringRef>(type)
       .Case([&](ast::AttributeType) { return "::mlir::Attribute"; })
+      .Case([&](ast::BlockType) { return "::mlir::Block *"; })
       .Case([&](ast::OperationType opType) -> StringRef {
         // Use the derived Op class when available.
         if (const auto *odsOp = opType.getODSOperation())
           return odsOp->getNativeClassName();
         return "::mlir::Operation *";
       })
+      .Case([&](ast::RegionType) { return "::mlir::Region *"; })
       .Case([&](ast::TypeType) { return "::mlir::Type"; })
       .Case([&](ast::ValueType) { return "::mlir::Value"; })
       .Case([&](ast::TypeRangeType) { return "::mlir::TypeRange"; })
