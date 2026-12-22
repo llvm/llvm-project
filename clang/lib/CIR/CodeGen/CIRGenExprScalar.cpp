@@ -3344,7 +3344,8 @@ mlir::Value ScalarExprEmitter::VisitRealImag(const UnaryOperator *e,
     mlir::Value operand = promotionTy.isNull()
                               ? Visit(op)
                               : cgf.emitPromotedScalarExpr(op, promotionTy);
-    return builder.createComplexReal(loc, operand);
+    // Operand can be nullptr in case the result of the expression is ignored
+    return operand ? builder.createComplexReal(loc, operand) : operand;
   }
 
   // __imag on a scalar returns zero. Emit the subexpr to ensure side
