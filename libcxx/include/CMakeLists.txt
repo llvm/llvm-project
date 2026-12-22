@@ -561,6 +561,7 @@ set(files
   __locale_dir/support/apple.h
   __locale_dir/support/bsd_like.h
   __locale_dir/support/default/get_c_locale.h
+  __locale_dir/support/default/rune_table.h
   __locale_dir/support/freebsd.h
   __locale_dir/support/fuchsia.h
   __locale_dir/support/linux.h
@@ -666,6 +667,7 @@ set(files
   __node_handle
   __numeric/accumulate.h
   __numeric/adjacent_difference.h
+  __numeric/clmul.h
   __numeric/exclusive_scan.h
   __numeric/gcd_lcm.h
   __numeric/inclusive_scan.h
@@ -680,6 +682,7 @@ set(files
   __numeric/transform_exclusive_scan.h
   __numeric/transform_inclusive_scan.h
   __numeric/transform_reduce.h
+  __numeric/wide_result.h
   __optional/common.h
   __optional/comparison.h
   __optional/hash.h
@@ -693,7 +696,7 @@ set(files
   __ostream/put_character_sequence.h
   __pstl/backend.h
   __pstl/backend_fwd.h
-  __pstl/backends/default.h
+  __pstl/backends/composition.h
   __pstl/backends/serial.h
   __pstl/backends/statpart.h
   __pstl/backends/statpart/any_of.h
@@ -710,6 +713,7 @@ set(files
   __pstl/backends/statpart/min_element.h
   __pstl/backends/statpart/minmax_element.h
   __pstl/backends/statpart/mismatch.h
+  __pstl/backends/statpart/remove_if.h
   __pstl/backends/statpart/reverse.h
   __pstl/backends/statpart/search.h
   __pstl/backends/statpart/search_n.h
@@ -966,6 +970,7 @@ set(files
   __type_traits/strip_signature.h
   __type_traits/type_identity.h
   __type_traits/type_list.h
+  __type_traits/uint_fast_bits.h
   __type_traits/underlying_type.h
   __type_traits/unwrap_ref.h
   __type_traits/void_t.h

@@ -18,6 +18,11 @@
 
     Enables building the Python bindings. Defaults to `OFF`.
 
+*   **`MLIR_PYTHON_SOURCE_INSTALL_DIR`**:`STRING`
+
+    Directory for Python and C++ binding sources used by downstream CMake
+    projects, relative to `CMAKE_INSTALL_PREFIX`. Defaults to `src/python`.
+
 *   **`Python3_EXECUTABLE`**:`STRING`
 
     Specifies the `python` executable used for the LLVM build, including for
@@ -1481,3 +1486,8 @@ The exceptions to the free-threading compatibility:
 - Usage of `Module.dump` is unsafe (due to thread-unsafe `llvm::raw_ostream`).
 - Usage of `mlir.dialects.transform.interpreter` is unsafe.
 - Usage of `mlir.dialects.gpu` and `gpu-module-to-binary` is unsafe.
+
+## Building a DSL in Python
+
+`mlir.dsl` traces decorated Python functions that use these bindings into
+MLIR modules. See [MLIR Python DSL](Python-DSL.md).

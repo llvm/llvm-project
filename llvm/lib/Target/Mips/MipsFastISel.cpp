@@ -1163,13 +1163,15 @@ bool MipsFastISel::processCallArgs(CallLoweringInfo &CLI,
     const Value *ArgVal = CLI.OutVals[VA.getValNo()];
     MVT ArgVT = OutVTs[VA.getValNo()];
 
+    // The first two floating-point arguments go in $f12 and $f14. With 64-bit
+    // FPRs those are D12_64 and D14_64, with 32-bit FPRs the pairs D6 and D7.
     if (i == 0) {
       firstMVT = ArgVT;
       if (ArgVT == MVT::f32) {
         VA.convertToReg(Mips::F12);
       } else if (ArgVT == MVT::f64) {
         if (Subtarget->isFP64bit())
-          VA.convertToReg(Mips::D6_64);
+          VA.convertToReg(Mips::D12_64);
         else
           VA.convertToReg(Mips::D6);
       }
@@ -1179,7 +1181,7 @@ bool MipsFastISel::processCallArgs(CallLoweringInfo &CLI,
           VA.convertToReg(Mips::F14);
         } else if (ArgVT == MVT::f64) {
           if (Subtarget->isFP64bit())
-            VA.convertToReg(Mips::D7_64);
+            VA.convertToReg(Mips::D14_64);
           else
             VA.convertToReg(Mips::D7);
         }
