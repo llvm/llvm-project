@@ -31430,9 +31430,8 @@ bool BoUpSLP::storeConflictsWithLoad(StoreInst *BaseStore,
         return BaseStore;
       uint64_t Idx = static_cast<uint64_t>(ByteOff) / StoreEltBytes;
       assert(Idx < StoreE->Scalars.size() && "Store lane out of range");
-      auto *SI = dyn_cast<StoreInst>(StoreE->Scalars[Idx]);
-      if (!SI || SI->getParent() != StoreBB)
-        return nullptr;
+      auto *SI = cast<StoreInst>(StoreE->Scalars[Idx]);
+      assert(SI->getParent() == StoreBB && "Expected store in same block");
       return SI;
     };
     // For gap or undef lanes, use the bundle insertion point. Vectorized
@@ -31465,10 +31464,7 @@ bool BoUpSLP::storeConflictsWithLoad(StoreInst *BaseStore,
         if (!LOff || *LOff >= StoreBytes ||
             *LOff <= -static_cast<int64_t>(LoadEltBytes))
           continue;
-        StoreInst *SI = GetStoreAt(std::max<int64_t>(0, *LOff));
-        if (!SI)
-          continue;
-        return SI->comesBefore(LI);
+        return GetStoreAt(std::max<int64_t>(0, *LOff))->comesBefore(LI);
       }
       return AnchorPrecedes();
     }
@@ -31493,8 +31489,7 @@ bool BoUpSLP::storeConflictsWithLoad(StoreInst *BaseStore,
         continue;
       int64_t ByteOff =
           std::max(Lo, Offset + static_cast<int64_t>(Lane * LoadEltBytes));
-      if (StoreInst *SI = GetStoreAt(ByteOff))
-        return SI->comesBefore(LI);
+      return GetStoreAt(ByteOff)->comesBefore(LI);
     }
     return AnchorPrecedes();
   };
