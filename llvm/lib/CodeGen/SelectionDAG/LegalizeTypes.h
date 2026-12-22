@@ -573,8 +573,7 @@ private:
   std::pair<SDValue, SDValue> makeSoftFloatLibCall(
       SDNode *N, RTLIB::LibcallImpl LCImpl, EVT NVT, ArrayRef<SDValue> Ops,
       TargetLowering::MakeLibCallOptions CallOptions, SDValue Chain);
-  SDValue SoftenFloatRes_LibCall(SDNode *N, RTLIB::Libcall LC,
-                                 bool AllowTailCall = false);
+  SDValue SoftenFloatRes_LibCall(SDNode *N, RTLIB::Libcall LC);
   bool SoftenFloatRes_UnaryWithTwoFPResults(
       SDNode *N, RTLIB::Libcall LC, std::optional<unsigned> CallRetResNo = {});
   SDValue SoftenFloatRes_MERGE_VALUES(SDNode *N, unsigned ResNo);

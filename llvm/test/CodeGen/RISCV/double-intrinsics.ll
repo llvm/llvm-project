@@ -43,12 +43,7 @@ define double @sqrt_f64(double %a) nounwind {
 ;
 ; RV64I-LABEL: sqrt_f64:
 ; RV64I:       # %bb.0:
-; RV64I-NEXT:    addi sp, sp, -16
-; RV64I-NEXT:    sd ra, 8(sp) # 8-byte Folded Spill
-; RV64I-NEXT:    call sqrt
-; RV64I-NEXT:    ld ra, 8(sp) # 8-byte Folded Reload
-; RV64I-NEXT:    addi sp, sp, 16
-; RV64I-NEXT:    ret
+; RV64I-NEXT:    tail sqrt
   %1 = call double @llvm.sqrt.f64(double %a)
   ret double %1
 }
@@ -98,13 +93,8 @@ define double @powi_f64(double %a, i32 %b) nounwind {
 ;
 ; RV64I-LABEL: powi_f64:
 ; RV64I:       # %bb.0:
-; RV64I-NEXT:    addi sp, sp, -16
-; RV64I-NEXT:    sd ra, 8(sp) # 8-byte Folded Spill
 ; RV64I-NEXT:    sext.w a1, a1
-; RV64I-NEXT:    call __powidf2
-; RV64I-NEXT:    ld ra, 8(sp) # 8-byte Folded Reload
-; RV64I-NEXT:    addi sp, sp, 16
-; RV64I-NEXT:    ret
+; RV64I-NEXT:    tail __powidf2
   %1 = call double @llvm.powi.f64.i32(double %a, i32 %b)
   ret double %1
 }
@@ -138,12 +128,7 @@ define double @sin_f64(double %a) nounwind {
 ;
 ; RV64I-LABEL: sin_f64:
 ; RV64I:       # %bb.0:
-; RV64I-NEXT:    addi sp, sp, -16
-; RV64I-NEXT:    sd ra, 8(sp) # 8-byte Folded Spill
-; RV64I-NEXT:    call sin
-; RV64I-NEXT:    ld ra, 8(sp) # 8-byte Folded Reload
-; RV64I-NEXT:    addi sp, sp, 16
-; RV64I-NEXT:    ret
+; RV64I-NEXT:    tail sin
   %1 = call double @llvm.sin.f64(double %a)
   ret double %1
 }
@@ -177,12 +162,7 @@ define double @cos_f64(double %a) nounwind {
 ;
 ; RV64I-LABEL: cos_f64:
 ; RV64I:       # %bb.0:
-; RV64I-NEXT:    addi sp, sp, -16
-; RV64I-NEXT:    sd ra, 8(sp) # 8-byte Folded Spill
-; RV64I-NEXT:    call cos
-; RV64I-NEXT:    ld ra, 8(sp) # 8-byte Folded Reload
-; RV64I-NEXT:    addi sp, sp, 16
-; RV64I-NEXT:    ret
+; RV64I-NEXT:    tail cos
   %1 = call double @llvm.cos.f64(double %a)
   ret double %1
 }
@@ -309,12 +289,11 @@ define double @sincos_f64(double %a) nounwind {
 ; RV64I-NEXT:    call cos
 ; RV64I-NEXT:    mv a1, a0
 ; RV64I-NEXT:    mv a0, s1
-; RV64I-NEXT:    call __adddf3
 ; RV64I-NEXT:    ld ra, 24(sp) # 8-byte Folded Reload
 ; RV64I-NEXT:    ld s0, 16(sp) # 8-byte Folded Reload
 ; RV64I-NEXT:    ld s1, 8(sp) # 8-byte Folded Reload
 ; RV64I-NEXT:    addi sp, sp, 32
-; RV64I-NEXT:    ret
+; RV64I-NEXT:    tail __adddf3
   %1 = call double @llvm.sin.f64(double %a)
   %2 = call double @llvm.cos.f64(double %a)
   %3 = fadd double %1, %2
@@ -350,12 +329,7 @@ define double @pow_f64(double %a, double %b) nounwind {
 ;
 ; RV64I-LABEL: pow_f64:
 ; RV64I:       # %bb.0:
-; RV64I-NEXT:    addi sp, sp, -16
-; RV64I-NEXT:    sd ra, 8(sp) # 8-byte Folded Spill
-; RV64I-NEXT:    call pow
-; RV64I-NEXT:    ld ra, 8(sp) # 8-byte Folded Reload
-; RV64I-NEXT:    addi sp, sp, 16
-; RV64I-NEXT:    ret
+; RV64I-NEXT:    tail pow
   %1 = call double @llvm.pow.f64(double %a, double %b)
   ret double %1
 }
@@ -389,12 +363,7 @@ define double @exp_f64(double %a) nounwind {
 ;
 ; RV64I-LABEL: exp_f64:
 ; RV64I:       # %bb.0:
-; RV64I-NEXT:    addi sp, sp, -16
-; RV64I-NEXT:    sd ra, 8(sp) # 8-byte Folded Spill
-; RV64I-NEXT:    call exp
-; RV64I-NEXT:    ld ra, 8(sp) # 8-byte Folded Reload
-; RV64I-NEXT:    addi sp, sp, 16
-; RV64I-NEXT:    ret
+; RV64I-NEXT:    tail exp
   %1 = call double @llvm.exp.f64(double %a)
   ret double %1
 }
@@ -428,12 +397,7 @@ define double @exp2_f64(double %a) nounwind {
 ;
 ; RV64I-LABEL: exp2_f64:
 ; RV64I:       # %bb.0:
-; RV64I-NEXT:    addi sp, sp, -16
-; RV64I-NEXT:    sd ra, 8(sp) # 8-byte Folded Spill
-; RV64I-NEXT:    call exp2
-; RV64I-NEXT:    ld ra, 8(sp) # 8-byte Folded Reload
-; RV64I-NEXT:    addi sp, sp, 16
-; RV64I-NEXT:    ret
+; RV64I-NEXT:    tail exp2
   %1 = call double @llvm.exp2.f64(double %a)
   ret double %1
 }
@@ -467,12 +431,7 @@ define double @exp10_f64(double %a) nounwind {
 ;
 ; RV64I-LABEL: exp10_f64:
 ; RV64I:       # %bb.0:
-; RV64I-NEXT:    addi sp, sp, -16
-; RV64I-NEXT:    sd ra, 8(sp) # 8-byte Folded Spill
-; RV64I-NEXT:    call exp10
-; RV64I-NEXT:    ld ra, 8(sp) # 8-byte Folded Reload
-; RV64I-NEXT:    addi sp, sp, 16
-; RV64I-NEXT:    ret
+; RV64I-NEXT:    tail exp10
   %1 = call double @llvm.exp10.f64(double %a)
   ret double %1
 }
@@ -506,12 +465,7 @@ define double @log_f64(double %a) nounwind {
 ;
 ; RV64I-LABEL: log_f64:
 ; RV64I:       # %bb.0:
-; RV64I-NEXT:    addi sp, sp, -16
-; RV64I-NEXT:    sd ra, 8(sp) # 8-byte Folded Spill
-; RV64I-NEXT:    call log
-; RV64I-NEXT:    ld ra, 8(sp) # 8-byte Folded Reload
-; RV64I-NEXT:    addi sp, sp, 16
-; RV64I-NEXT:    ret
+; RV64I-NEXT:    tail log
   %1 = call double @llvm.log.f64(double %a)
   ret double %1
 }
@@ -545,12 +499,7 @@ define double @log10_f64(double %a) nounwind {
 ;
 ; RV64I-LABEL: log10_f64:
 ; RV64I:       # %bb.0:
-; RV64I-NEXT:    addi sp, sp, -16
-; RV64I-NEXT:    sd ra, 8(sp) # 8-byte Folded Spill
-; RV64I-NEXT:    call log10
-; RV64I-NEXT:    ld ra, 8(sp) # 8-byte Folded Reload
-; RV64I-NEXT:    addi sp, sp, 16
-; RV64I-NEXT:    ret
+; RV64I-NEXT:    tail log10
   %1 = call double @llvm.log10.f64(double %a)
   ret double %1
 }
@@ -584,12 +533,7 @@ define double @log2_f64(double %a) nounwind {
 ;
 ; RV64I-LABEL: log2_f64:
 ; RV64I:       # %bb.0:
-; RV64I-NEXT:    addi sp, sp, -16
-; RV64I-NEXT:    sd ra, 8(sp) # 8-byte Folded Spill
-; RV64I-NEXT:    call log2
-; RV64I-NEXT:    ld ra, 8(sp) # 8-byte Folded Reload
-; RV64I-NEXT:    addi sp, sp, 16
-; RV64I-NEXT:    ret
+; RV64I-NEXT:    tail log2
   %1 = call double @llvm.log2.f64(double %a)
   ret double %1
 }
@@ -621,12 +565,7 @@ define double @fma_f64(double %a, double %b, double %c) nounwind {
 ;
 ; RV64I-LABEL: fma_f64:
 ; RV64I:       # %bb.0:
-; RV64I-NEXT:    addi sp, sp, -16
-; RV64I-NEXT:    sd ra, 8(sp) # 8-byte Folded Spill
-; RV64I-NEXT:    call fma
-; RV64I-NEXT:    ld ra, 8(sp) # 8-byte Folded Reload
-; RV64I-NEXT:    addi sp, sp, 16
-; RV64I-NEXT:    ret
+; RV64I-NEXT:    tail fma
   %1 = call double @llvm.fma.f64(double %a, double %b, double %c)
   ret double %1
 }
@@ -673,11 +612,10 @@ define double @fmuladd_f64(double %a, double %b, double %c) nounwind {
 ; RV64I-NEXT:    mv s0, a2
 ; RV64I-NEXT:    call __muldf3
 ; RV64I-NEXT:    mv a1, s0
-; RV64I-NEXT:    call __adddf3
 ; RV64I-NEXT:    ld ra, 8(sp) # 8-byte Folded Reload
 ; RV64I-NEXT:    ld s0, 0(sp) # 8-byte Folded Reload
 ; RV64I-NEXT:    addi sp, sp, 16
-; RV64I-NEXT:    ret
+; RV64I-NEXT:    tail __adddf3
   %1 = call double @llvm.fmuladd.f64(double %a, double %b, double %c)
   ret double %1
 }
@@ -868,12 +806,7 @@ define double @floor_f64(double %a) nounwind {
 ;
 ; RV64I-LABEL: floor_f64:
 ; RV64I:       # %bb.0:
-; RV64I-NEXT:    addi sp, sp, -16
-; RV64I-NEXT:    sd ra, 8(sp) # 8-byte Folded Spill
-; RV64I-NEXT:    call floor
-; RV64I-NEXT:    ld ra, 8(sp) # 8-byte Folded Reload
-; RV64I-NEXT:    addi sp, sp, 16
-; RV64I-NEXT:    ret
+; RV64I-NEXT:    tail floor
   %1 = call double @llvm.floor.f64(double %a)
   ret double %1
 }
@@ -932,12 +865,7 @@ define double @ceil_f64(double %a) nounwind {
 ;
 ; RV64I-LABEL: ceil_f64:
 ; RV64I:       # %bb.0:
-; RV64I-NEXT:    addi sp, sp, -16
-; RV64I-NEXT:    sd ra, 8(sp) # 8-byte Folded Spill
-; RV64I-NEXT:    call ceil
-; RV64I-NEXT:    ld ra, 8(sp) # 8-byte Folded Reload
-; RV64I-NEXT:    addi sp, sp, 16
-; RV64I-NEXT:    ret
+; RV64I-NEXT:    tail ceil
   %1 = call double @llvm.ceil.f64(double %a)
   ret double %1
 }
@@ -996,12 +924,7 @@ define double @trunc_f64(double %a) nounwind {
 ;
 ; RV64I-LABEL: trunc_f64:
 ; RV64I:       # %bb.0:
-; RV64I-NEXT:    addi sp, sp, -16
-; RV64I-NEXT:    sd ra, 8(sp) # 8-byte Folded Spill
-; RV64I-NEXT:    call trunc
-; RV64I-NEXT:    ld ra, 8(sp) # 8-byte Folded Reload
-; RV64I-NEXT:    addi sp, sp, 16
-; RV64I-NEXT:    ret
+; RV64I-NEXT:    tail trunc
   %1 = call double @llvm.trunc.f64(double %a)
   ret double %1
 }
@@ -1060,12 +983,7 @@ define double @rint_f64(double %a) nounwind {
 ;
 ; RV64I-LABEL: rint_f64:
 ; RV64I:       # %bb.0:
-; RV64I-NEXT:    addi sp, sp, -16
-; RV64I-NEXT:    sd ra, 8(sp) # 8-byte Folded Spill
-; RV64I-NEXT:    call rint
-; RV64I-NEXT:    ld ra, 8(sp) # 8-byte Folded Reload
-; RV64I-NEXT:    addi sp, sp, 16
-; RV64I-NEXT:    ret
+; RV64I-NEXT:    tail rint
   %1 = call double @llvm.rint.f64(double %a)
   ret double %1
 }
@@ -1099,12 +1017,7 @@ define double @nearbyint_f64(double %a) nounwind {
 ;
 ; RV64I-LABEL: nearbyint_f64:
 ; RV64I:       # %bb.0:
-; RV64I-NEXT:    addi sp, sp, -16
-; RV64I-NEXT:    sd ra, 8(sp) # 8-byte Folded Spill
-; RV64I-NEXT:    call nearbyint
-; RV64I-NEXT:    ld ra, 8(sp) # 8-byte Folded Reload
-; RV64I-NEXT:    addi sp, sp, 16
-; RV64I-NEXT:    ret
+; RV64I-NEXT:    tail nearbyint
   %1 = call double @llvm.nearbyint.f64(double %a)
   ret double %1
 }
@@ -1163,12 +1076,7 @@ define double @round_f64(double %a) nounwind {
 ;
 ; RV64I-LABEL: round_f64:
 ; RV64I:       # %bb.0:
-; RV64I-NEXT:    addi sp, sp, -16
-; RV64I-NEXT:    sd ra, 8(sp) # 8-byte Folded Spill
-; RV64I-NEXT:    call round
-; RV64I-NEXT:    ld ra, 8(sp) # 8-byte Folded Reload
-; RV64I-NEXT:    addi sp, sp, 16
-; RV64I-NEXT:    ret
+; RV64I-NEXT:    tail round
   %1 = call double @llvm.round.f64(double %a)
   ret double %1
 }
@@ -1227,12 +1135,7 @@ define double @roundeven_f64(double %a) nounwind {
 ;
 ; RV64I-LABEL: roundeven_f64:
 ; RV64I:       # %bb.0:
-; RV64I-NEXT:    addi sp, sp, -16
-; RV64I-NEXT:    sd ra, 8(sp) # 8-byte Folded Spill
-; RV64I-NEXT:    call roundeven
-; RV64I-NEXT:    ld ra, 8(sp) # 8-byte Folded Reload
-; RV64I-NEXT:    addi sp, sp, 16
-; RV64I-NEXT:    ret
+; RV64I-NEXT:    tail roundeven
   %1 = call double @llvm.roundeven.f64(double %a)
   ret double %1
 }
@@ -1534,12 +1437,7 @@ define double @tan_f64(double %a) nounwind {
 ;
 ; RV64I-LABEL: tan_f64:
 ; RV64I:       # %bb.0:
-; RV64I-NEXT:    addi sp, sp, -16
-; RV64I-NEXT:    sd ra, 8(sp) # 8-byte Folded Spill
-; RV64I-NEXT:    call tan
-; RV64I-NEXT:    ld ra, 8(sp) # 8-byte Folded Reload
-; RV64I-NEXT:    addi sp, sp, 16
-; RV64I-NEXT:    ret
+; RV64I-NEXT:    tail tan
   %1 = call double @llvm.tan.f64(double %a)
   ret double %1
 }
@@ -1575,16 +1473,7 @@ define double @maximumnum_double(double %x, double %y) {
 ;
 ; RV64I-LABEL: maximumnum_double:
 ; RV64I:       # %bb.0:
-; RV64I-NEXT:    addi sp, sp, -16
-; RV64I-NEXT:    .cfi_def_cfa_offset 16
-; RV64I-NEXT:    sd ra, 8(sp) # 8-byte Folded Spill
-; RV64I-NEXT:    .cfi_offset ra, -8
-; RV64I-NEXT:    call fmaximum_num
-; RV64I-NEXT:    ld ra, 8(sp) # 8-byte Folded Reload
-; RV64I-NEXT:    .cfi_restore ra
-; RV64I-NEXT:    addi sp, sp, 16
-; RV64I-NEXT:    .cfi_def_cfa_offset 0
-; RV64I-NEXT:    ret
+; RV64I-NEXT:    tail fmaximum_num
   %z = call double @llvm.maximumnum.f64(double %x, double %y)
   ret double %z
 }
@@ -1620,16 +1509,7 @@ define double @minimumnum_double(double %x, double %y) {
 ;
 ; RV64I-LABEL: minimumnum_double:
 ; RV64I:       # %bb.0:
-; RV64I-NEXT:    addi sp, sp, -16
-; RV64I-NEXT:    .cfi_def_cfa_offset 16
-; RV64I-NEXT:    sd ra, 8(sp) # 8-byte Folded Spill
-; RV64I-NEXT:    .cfi_offset ra, -8
-; RV64I-NEXT:    call fminimum_num
-; RV64I-NEXT:    ld ra, 8(sp) # 8-byte Folded Reload
-; RV64I-NEXT:    .cfi_restore ra
-; RV64I-NEXT:    addi sp, sp, 16
-; RV64I-NEXT:    .cfi_def_cfa_offset 0
-; RV64I-NEXT:    ret
+; RV64I-NEXT:    tail fminimum_num
   %z = call double @llvm.minimumnum.f64(double %x, double %y)
   ret double %z
 }
@@ -1677,12 +1557,7 @@ define double @ldexp_double(double %x, i32 signext %y) nounwind {
 ;
 ; RV64I-LABEL: ldexp_double:
 ; RV64I:       # %bb.0:
-; RV64I-NEXT:    addi sp, sp, -16
-; RV64I-NEXT:    sd ra, 8(sp) # 8-byte Folded Spill
-; RV64I-NEXT:    call ldexp
-; RV64I-NEXT:    ld ra, 8(sp) # 8-byte Folded Reload
-; RV64I-NEXT:    addi sp, sp, 16
-; RV64I-NEXT:    ret
+; RV64I-NEXT:    tail ldexp
   %z = call double @llvm.ldexp.f64.i32(double %x, i32 %y)
   ret double %z
 }
@@ -1795,12 +1670,7 @@ define double @asin_f64(double %a) nounwind {
 ;
 ; RV64I-LABEL: asin_f64:
 ; RV64I:       # %bb.0:
-; RV64I-NEXT:    addi sp, sp, -16
-; RV64I-NEXT:    sd ra, 8(sp) # 8-byte Folded Spill
-; RV64I-NEXT:    call asin
-; RV64I-NEXT:    ld ra, 8(sp) # 8-byte Folded Reload
-; RV64I-NEXT:    addi sp, sp, 16
-; RV64I-NEXT:    ret
+; RV64I-NEXT:    tail asin
   %1 = call double @llvm.asin.f64(double %a)
   ret double %1
 }
@@ -1834,12 +1704,7 @@ define double @acos_f64(double %a) nounwind {
 ;
 ; RV64I-LABEL: acos_f64:
 ; RV64I:       # %bb.0:
-; RV64I-NEXT:    addi sp, sp, -16
-; RV64I-NEXT:    sd ra, 8(sp) # 8-byte Folded Spill
-; RV64I-NEXT:    call acos
-; RV64I-NEXT:    ld ra, 8(sp) # 8-byte Folded Reload
-; RV64I-NEXT:    addi sp, sp, 16
-; RV64I-NEXT:    ret
+; RV64I-NEXT:    tail acos
   %1 = call double @llvm.acos.f64(double %a)
   ret double %1
 }
@@ -1873,12 +1738,7 @@ define double @atan_f64(double %a) nounwind {
 ;
 ; RV64I-LABEL: atan_f64:
 ; RV64I:       # %bb.0:
-; RV64I-NEXT:    addi sp, sp, -16
-; RV64I-NEXT:    sd ra, 8(sp) # 8-byte Folded Spill
-; RV64I-NEXT:    call atan
-; RV64I-NEXT:    ld ra, 8(sp) # 8-byte Folded Reload
-; RV64I-NEXT:    addi sp, sp, 16
-; RV64I-NEXT:    ret
+; RV64I-NEXT:    tail atan
   %1 = call double @llvm.atan.f64(double %a)
   ret double %1
 }
@@ -1912,12 +1772,7 @@ define double @atan2_f64(double %a, double %b) nounwind {
 ;
 ; RV64I-LABEL: atan2_f64:
 ; RV64I:       # %bb.0:
-; RV64I-NEXT:    addi sp, sp, -16
-; RV64I-NEXT:    sd ra, 8(sp) # 8-byte Folded Spill
-; RV64I-NEXT:    call atan2
-; RV64I-NEXT:    ld ra, 8(sp) # 8-byte Folded Reload
-; RV64I-NEXT:    addi sp, sp, 16
-; RV64I-NEXT:    ret
+; RV64I-NEXT:    tail atan2
   %1 = call double @llvm.atan2.f64(double %a, double %b)
   ret double %1
 }
@@ -1951,12 +1806,7 @@ define double @sinh_f64(double %a) nounwind {
 ;
 ; RV64I-LABEL: sinh_f64:
 ; RV64I:       # %bb.0:
-; RV64I-NEXT:    addi sp, sp, -16
-; RV64I-NEXT:    sd ra, 8(sp) # 8-byte Folded Spill
-; RV64I-NEXT:    call sinh
-; RV64I-NEXT:    ld ra, 8(sp) # 8-byte Folded Reload
-; RV64I-NEXT:    addi sp, sp, 16
-; RV64I-NEXT:    ret
+; RV64I-NEXT:    tail sinh
   %1 = call double @llvm.sinh.f64(double %a)
   ret double %1
 }
@@ -1990,12 +1840,7 @@ define double @cosh_f64(double %a) nounwind {
 ;
 ; RV64I-LABEL: cosh_f64:
 ; RV64I:       # %bb.0:
-; RV64I-NEXT:    addi sp, sp, -16
-; RV64I-NEXT:    sd ra, 8(sp) # 8-byte Folded Spill
-; RV64I-NEXT:    call cosh
-; RV64I-NEXT:    ld ra, 8(sp) # 8-byte Folded Reload
-; RV64I-NEXT:    addi sp, sp, 16
-; RV64I-NEXT:    ret
+; RV64I-NEXT:    tail cosh
   %1 = call double @llvm.cosh.f64(double %a)
   ret double %1
 }
@@ -2029,12 +1874,7 @@ define double @tanh_f64(double %a) nounwind {
 ;
 ; RV64I-LABEL: tanh_f64:
 ; RV64I:       # %bb.0:
-; RV64I-NEXT:    addi sp, sp, -16
-; RV64I-NEXT:    sd ra, 8(sp) # 8-byte Folded Spill
-; RV64I-NEXT:    call tanh
-; RV64I-NEXT:    ld ra, 8(sp) # 8-byte Folded Reload
-; RV64I-NEXT:    addi sp, sp, 16
-; RV64I-NEXT:    ret
+; RV64I-NEXT:    tail tanh
   %1 = call double @llvm.tanh.f64(double %a)
   ret double %1
 }

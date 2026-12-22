@@ -30,12 +30,7 @@ define float @fcvt_s_d(double %a) nounwind {
 ;
 ; RV32I-LABEL: fcvt_s_d:
 ; RV32I:       # %bb.0:
-; RV32I-NEXT:    addi sp, sp, -16
-; RV32I-NEXT:    sw ra, 12(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    call __truncdfsf2
-; RV32I-NEXT:    lw ra, 12(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    addi sp, sp, 16
-; RV32I-NEXT:    ret
+; RV32I-NEXT:    tail __truncdfsf2
 ;
 ; RV64I-LABEL: fcvt_s_d:
 ; RV64I:       # %bb.0:
@@ -76,12 +71,7 @@ define double @fcvt_d_s(float %a) nounwind {
 ;
 ; RV64I-LABEL: fcvt_d_s:
 ; RV64I:       # %bb.0:
-; RV64I-NEXT:    addi sp, sp, -16
-; RV64I-NEXT:    sd ra, 8(sp) # 8-byte Folded Spill
-; RV64I-NEXT:    call __extendsfdf2
-; RV64I-NEXT:    ld ra, 8(sp) # 8-byte Folded Reload
-; RV64I-NEXT:    addi sp, sp, 16
-; RV64I-NEXT:    ret
+; RV64I-NEXT:    tail __extendsfdf2
   %1 = fpext float %a to double
   ret double %1
 }
@@ -487,13 +477,8 @@ define double @fcvt_d_w(i32 %a) nounwind {
 ;
 ; RV64I-LABEL: fcvt_d_w:
 ; RV64I:       # %bb.0:
-; RV64I-NEXT:    addi sp, sp, -16
-; RV64I-NEXT:    sd ra, 8(sp) # 8-byte Folded Spill
 ; RV64I-NEXT:    sext.w a0, a0
-; RV64I-NEXT:    call __floatsidf
-; RV64I-NEXT:    ld ra, 8(sp) # 8-byte Folded Reload
-; RV64I-NEXT:    addi sp, sp, 16
-; RV64I-NEXT:    ret
+; RV64I-NEXT:    tail __floatsidf
   %1 = sitofp i32 %a to double
   ret double %1
 }
@@ -529,13 +514,8 @@ define double @fcvt_d_w_load(ptr %p) nounwind {
 ;
 ; RV64I-LABEL: fcvt_d_w_load:
 ; RV64I:       # %bb.0:
-; RV64I-NEXT:    addi sp, sp, -16
-; RV64I-NEXT:    sd ra, 8(sp) # 8-byte Folded Spill
 ; RV64I-NEXT:    lw a0, 0(a0)
-; RV64I-NEXT:    call __floatsidf
-; RV64I-NEXT:    ld ra, 8(sp) # 8-byte Folded Reload
-; RV64I-NEXT:    addi sp, sp, 16
-; RV64I-NEXT:    ret
+; RV64I-NEXT:    tail __floatsidf
   %a = load i32, ptr %p
   %1 = sitofp i32 %a to double
   ret double %1
@@ -568,13 +548,8 @@ define double @fcvt_d_wu(i32 %a) nounwind {
 ;
 ; RV64I-LABEL: fcvt_d_wu:
 ; RV64I:       # %bb.0:
-; RV64I-NEXT:    addi sp, sp, -16
-; RV64I-NEXT:    sd ra, 8(sp) # 8-byte Folded Spill
 ; RV64I-NEXT:    sext.w a0, a0
-; RV64I-NEXT:    call __floatunsidf
-; RV64I-NEXT:    ld ra, 8(sp) # 8-byte Folded Reload
-; RV64I-NEXT:    addi sp, sp, 16
-; RV64I-NEXT:    ret
+; RV64I-NEXT:    tail __floatunsidf
   %1 = uitofp i32 %a to double
   ret double %1
 }
@@ -610,13 +585,8 @@ define double @fcvt_d_wu_load(ptr %p) nounwind {
 ;
 ; RV64I-LABEL: fcvt_d_wu_load:
 ; RV64I:       # %bb.0:
-; RV64I-NEXT:    addi sp, sp, -16
-; RV64I-NEXT:    sd ra, 8(sp) # 8-byte Folded Spill
 ; RV64I-NEXT:    lw a0, 0(a0)
-; RV64I-NEXT:    call __floatunsidf
-; RV64I-NEXT:    ld ra, 8(sp) # 8-byte Folded Reload
-; RV64I-NEXT:    addi sp, sp, 16
-; RV64I-NEXT:    ret
+; RV64I-NEXT:    tail __floatunsidf
   %a = load i32, ptr %p
   %1 = uitofp i32 %a to double
   ret double %1
@@ -1162,12 +1132,7 @@ define double @fcvt_d_l(i64 %a) nounwind {
 ;
 ; RV64I-LABEL: fcvt_d_l:
 ; RV64I:       # %bb.0:
-; RV64I-NEXT:    addi sp, sp, -16
-; RV64I-NEXT:    sd ra, 8(sp) # 8-byte Folded Spill
-; RV64I-NEXT:    call __floatdidf
-; RV64I-NEXT:    ld ra, 8(sp) # 8-byte Folded Reload
-; RV64I-NEXT:    addi sp, sp, 16
-; RV64I-NEXT:    ret
+; RV64I-NEXT:    tail __floatdidf
   %1 = sitofp i64 %a to double
   ret double %1
 }
@@ -1212,12 +1177,7 @@ define double @fcvt_d_lu(i64 %a) nounwind {
 ;
 ; RV64I-LABEL: fcvt_d_lu:
 ; RV64I:       # %bb.0:
-; RV64I-NEXT:    addi sp, sp, -16
-; RV64I-NEXT:    sd ra, 8(sp) # 8-byte Folded Spill
-; RV64I-NEXT:    call __floatundidf
-; RV64I-NEXT:    ld ra, 8(sp) # 8-byte Folded Reload
-; RV64I-NEXT:    addi sp, sp, 16
-; RV64I-NEXT:    ret
+; RV64I-NEXT:    tail __floatundidf
   %1 = uitofp i64 %a to double
   ret double %1
 }
@@ -1265,12 +1225,7 @@ define double @fmv_d_x(i64 %a, i64 %b) nounwind {
 ;
 ; RV64I-LABEL: fmv_d_x:
 ; RV64I:       # %bb.0:
-; RV64I-NEXT:    addi sp, sp, -16
-; RV64I-NEXT:    sd ra, 8(sp) # 8-byte Folded Spill
-; RV64I-NEXT:    call __adddf3
-; RV64I-NEXT:    ld ra, 8(sp) # 8-byte Folded Reload
-; RV64I-NEXT:    addi sp, sp, 16
-; RV64I-NEXT:    ret
+; RV64I-NEXT:    tail __adddf3
   %1 = bitcast i64 %a to double
   %2 = bitcast i64 %b to double
   %3 = fadd double %1, %2
@@ -1304,12 +1259,7 @@ define double @fcvt_d_w_i8(i8 signext %a) nounwind {
 ;
 ; RV64I-LABEL: fcvt_d_w_i8:
 ; RV64I:       # %bb.0:
-; RV64I-NEXT:    addi sp, sp, -16
-; RV64I-NEXT:    sd ra, 8(sp) # 8-byte Folded Spill
-; RV64I-NEXT:    call __floatsidf
-; RV64I-NEXT:    ld ra, 8(sp) # 8-byte Folded Reload
-; RV64I-NEXT:    addi sp, sp, 16
-; RV64I-NEXT:    ret
+; RV64I-NEXT:    tail __floatsidf
   %1 = sitofp i8 %a to double
   ret double %1
 }
@@ -1341,12 +1291,7 @@ define double @fcvt_d_wu_i8(i8 zeroext %a) nounwind {
 ;
 ; RV64I-LABEL: fcvt_d_wu_i8:
 ; RV64I:       # %bb.0:
-; RV64I-NEXT:    addi sp, sp, -16
-; RV64I-NEXT:    sd ra, 8(sp) # 8-byte Folded Spill
-; RV64I-NEXT:    call __floatunsidf
-; RV64I-NEXT:    ld ra, 8(sp) # 8-byte Folded Reload
-; RV64I-NEXT:    addi sp, sp, 16
-; RV64I-NEXT:    ret
+; RV64I-NEXT:    tail __floatunsidf
   %1 = uitofp i8 %a to double
   ret double %1
 }
@@ -1378,12 +1323,7 @@ define double @fcvt_d_w_i16(i16 signext %a) nounwind {
 ;
 ; RV64I-LABEL: fcvt_d_w_i16:
 ; RV64I:       # %bb.0:
-; RV64I-NEXT:    addi sp, sp, -16
-; RV64I-NEXT:    sd ra, 8(sp) # 8-byte Folded Spill
-; RV64I-NEXT:    call __floatsidf
-; RV64I-NEXT:    ld ra, 8(sp) # 8-byte Folded Reload
-; RV64I-NEXT:    addi sp, sp, 16
-; RV64I-NEXT:    ret
+; RV64I-NEXT:    tail __floatsidf
   %1 = sitofp i16 %a to double
   ret double %1
 }
@@ -1415,12 +1355,7 @@ define double @fcvt_d_wu_i16(i16 zeroext %a) nounwind {
 ;
 ; RV64I-LABEL: fcvt_d_wu_i16:
 ; RV64I:       # %bb.0:
-; RV64I-NEXT:    addi sp, sp, -16
-; RV64I-NEXT:    sd ra, 8(sp) # 8-byte Folded Spill
-; RV64I-NEXT:    call __floatunsidf
-; RV64I-NEXT:    ld ra, 8(sp) # 8-byte Folded Reload
-; RV64I-NEXT:    addi sp, sp, 16
-; RV64I-NEXT:    ret
+; RV64I-NEXT:    tail __floatunsidf
   %1 = uitofp i16 %a to double
   ret double %1
 }

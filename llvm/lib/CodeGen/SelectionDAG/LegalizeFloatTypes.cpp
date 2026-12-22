@@ -235,8 +235,7 @@ std::pair<SDValue, SDValue> DAGTypeLegalizer::makeSoftFloatLibCall(
   return Tmp;
 }
 
-SDValue DAGTypeLegalizer::SoftenFloatRes_LibCall(SDNode *N, RTLIB::Libcall LC,
-                                                 bool AllowTailCall) {
+SDValue DAGTypeLegalizer::SoftenFloatRes_LibCall(SDNode *N, RTLIB::Libcall LC) {
   bool IsStrict = N->isStrictFPOpcode();
   EVT NVT = TLI.getTypeToTransformTo(*DAG.getContext(), N->getValueType(0));
   SmallVector<SDValue, 3> Ops;
@@ -252,10 +251,7 @@ SDValue DAGTypeLegalizer::SoftenFloatRes_LibCall(SDNode *N, RTLIB::Libcall LC,
   TargetLowering::MakeLibCallOptions CallOptions;
   CallOptions.setTypeListBeforeSoften(OpsVT, N->getValueType(0));
   std::pair<SDValue, SDValue> Tmp =
-      AllowTailCall
-          ? makeSoftFloatLibCall(N, LCImpl, NVT, Ops, CallOptions, Chain)
-          : TLI.makeLibCall(DAG, LCImpl, NVT, Ops, CallOptions, SDLoc(N),
-                            Chain);
+      makeSoftFloatLibCall(N, LCImpl, NVT, Ops, CallOptions, Chain);
   if (IsStrict)
     ReplaceValueWith(SDValue(N, 1), Tmp.second);
   return Tmp.first;
@@ -373,15 +369,13 @@ SDValue DAGTypeLegalizer::SoftenFloatRes_FCANONICALIZE(SDNode *N) {
 SDValue DAGTypeLegalizer::SoftenFloatRes_FMINNUM(SDNode *N) {
   if (SDValue SelCC = TLI.createSelectForFMINNUM_FMAXNUM(N, DAG))
     return SoftenFloatRes_SELECT_CC(SelCC.getNode());
-  return SoftenFloatRes_LibCall(N, RTLIB::getFMIN(N->getValueType(0)),
-                                /*AllowTailCall=*/true);
+  return SoftenFloatRes_LibCall(N, RTLIB::getFMIN(N->getValueType(0)));
 }
 
 SDValue DAGTypeLegalizer::SoftenFloatRes_FMAXNUM(SDNode *N) {
   if (SDValue SelCC = TLI.createSelectForFMINNUM_FMAXNUM(N, DAG))
     return SoftenFloatRes_SELECT_CC(SelCC.getNode());
-  return SoftenFloatRes_LibCall(N, RTLIB::getFMAX(N->getValueType(0)),
-                                /*AllowTailCall=*/true);
+  return SoftenFloatRes_LibCall(N, RTLIB::getFMAX(N->getValueType(0)));
 }
 
 SDValue DAGTypeLegalizer::SoftenFloatRes_FMINIMUMNUM(SDNode *N) {
@@ -583,7 +577,7 @@ SDValue DAGTypeLegalizer::SoftenFloatRes_FP_EXTEND(SDNode *N) {
   EVT OpVT = N->getOperand(IsStrict ? 1 : 0).getValueType();
   CallOptions.setTypeListBeforeSoften(OpVT, N->getValueType(0));
   std::pair<SDValue, SDValue> Tmp =
-      TLI.makeLibCall(DAG, LCImpl, NVT, Op, CallOptions, SDLoc(N), Chain);
+      makeSoftFloatLibCall(N, LCImpl, NVT, Op, CallOptions, Chain);
   if (IsStrict)
     ReplaceValueWith(SDValue(N, 1), Tmp.second);
   return Tmp.first;
@@ -649,7 +643,7 @@ SDValue DAGTypeLegalizer::SoftenFloatRes_FP_ROUND(SDNode *N) {
   EVT OpVT = N->getOperand(IsStrict ? 1 : 0).getValueType();
   CallOptions.setTypeListBeforeSoften(OpVT, N->getValueType(0));
   std::pair<SDValue, SDValue> Tmp =
-      TLI.makeLibCall(DAG, LCImpl, NVT, Op, CallOptions, SDLoc(N), Chain);
+      makeSoftFloatLibCall(N, LCImpl, NVT, Op, CallOptions, Chain);
   if (IsStrict)
     ReplaceValueWith(SDValue(N, 1), Tmp.second);
   return Tmp.first;
@@ -698,7 +692,7 @@ SDValue DAGTypeLegalizer::SoftenFloatRes_ExpOp(SDNode *N) {
   CallOptions.setTypeListBeforeSoften(OpsVT, N->getValueType(0));
   CallOptions.setIsSigned();
   std::pair<SDValue, SDValue> Tmp =
-      TLI.makeLibCall(DAG, LCImpl, NVT, Ops, CallOptions, SDLoc(N), Chain);
+      makeSoftFloatLibCall(N, LCImpl, NVT, Ops, CallOptions, Chain);
   if (IsStrict)
     ReplaceValueWith(SDValue(N, 1), Tmp.second);
   return Tmp.first;
@@ -1030,7 +1024,7 @@ SDValue DAGTypeLegalizer::SoftenFloatRes_XINT_TO_FP(SDNode *N) {
   CallOptions.setIsSigned(Signed);
   CallOptions.setTypeListBeforeSoften(SVT, RVT);
   std::pair<SDValue, SDValue> Tmp =
-      TLI.makeLibCall(DAG, LCImpl, NRVT, Op, CallOptions, dl, Chain);
+      makeSoftFloatLibCall(N, LCImpl, NRVT, Op, CallOptions, Chain);
 
   if (IsStrict)
     ReplaceValueWith(SDValue(N, 1), Tmp.second);

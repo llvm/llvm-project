@@ -56,12 +56,7 @@ define float @fminimum_f32(float %a, float %b) nounwind {
 ;
 ; RV32I-LABEL: fminimum_f32:
 ; RV32I:       # %bb.0:
-; RV32I-NEXT:    addi sp, sp, -16
-; RV32I-NEXT:    sw ra, 12(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    call fminimumf
-; RV32I-NEXT:    lw ra, 12(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    addi sp, sp, 16
-; RV32I-NEXT:    ret
+; RV32I-NEXT:    tail fminimumf
 ;
 ; RV64IF-LABEL: fminimum_f32:
 ; RV64IF:       # %bb.0:
@@ -136,12 +131,7 @@ define float @fmaximum_f32(float %a, float %b) nounwind {
 ;
 ; RV32I-LABEL: fmaximum_f32:
 ; RV32I:       # %bb.0:
-; RV32I-NEXT:    addi sp, sp, -16
-; RV32I-NEXT:    sw ra, 12(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    call fmaximumf
-; RV32I-NEXT:    lw ra, 12(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    addi sp, sp, 16
-; RV32I-NEXT:    ret
+; RV32I-NEXT:    tail fmaximumf
 ;
 ; RV64IF-LABEL: fmaximum_f32:
 ; RV64IF:       # %bb.0:
@@ -197,12 +187,7 @@ define float @fminimum_nnan_f32(float %a, float %b) nounwind {
 ;
 ; RV32I-LABEL: fminimum_nnan_f32:
 ; RV32I:       # %bb.0:
-; RV32I-NEXT:    addi sp, sp, -16
-; RV32I-NEXT:    sw ra, 12(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    call fminimumf
-; RV32I-NEXT:    lw ra, 12(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    addi sp, sp, 16
-; RV32I-NEXT:    ret
+; RV32I-NEXT:    tail fminimumf
 ;
 ; RV64IF-LABEL: fminimum_nnan_f32:
 ; RV64IF:       # %bb.0:
@@ -239,12 +224,7 @@ define float @fmaximum_nnan_f32(float %a, float %b) nounwind {
 ;
 ; RV32I-LABEL: fmaximum_nnan_f32:
 ; RV32I:       # %bb.0:
-; RV32I-NEXT:    addi sp, sp, -16
-; RV32I-NEXT:    sw ra, 12(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    call fmaximumf
-; RV32I-NEXT:    lw ra, 12(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    addi sp, sp, 16
-; RV32I-NEXT:    ret
+; RV32I-NEXT:    tail fmaximumf
 ;
 ; RV64IF-LABEL: fmaximum_nnan_f32:
 ; RV64IF:       # %bb.0:
@@ -281,12 +261,7 @@ define float @fminimum_nnan_attr_f32(float %a, float %b) nounwind {
 ;
 ; RV32I-LABEL: fminimum_nnan_attr_f32:
 ; RV32I:       # %bb.0:
-; RV32I-NEXT:    addi sp, sp, -16
-; RV32I-NEXT:    sw ra, 12(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    call fminimumf
-; RV32I-NEXT:    lw ra, 12(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    addi sp, sp, 16
-; RV32I-NEXT:    ret
+; RV32I-NEXT:    tail fminimumf
 ;
 ; RV64IF-LABEL: fminimum_nnan_attr_f32:
 ; RV64IF:       # %bb.0:
@@ -352,11 +327,10 @@ define float @fminimum_nnan_op_f32(float %a, float %b) nounwind {
 ; RV32I-NEXT:    call __addsf3
 ; RV32I-NEXT:    mv a1, a0
 ; RV32I-NEXT:    mv a0, s0
-; RV32I-NEXT:    call fminimumf
 ; RV32I-NEXT:    lw ra, 12(sp) # 4-byte Folded Reload
 ; RV32I-NEXT:    lw s0, 8(sp) # 4-byte Folded Reload
 ; RV32I-NEXT:    addi sp, sp, 16
-; RV32I-NEXT:    ret
+; RV32I-NEXT:    tail fminimumf
 ;
 ; RV64IF-LABEL: fminimum_nnan_op_f32:
 ; RV64IF:       # %bb.0:
@@ -440,13 +414,12 @@ define float @fmaximum_nnan_op_f32(float %a, float %b) nounwind {
 ; RV32I-NEXT:    call __subsf3
 ; RV32I-NEXT:    mv a1, a0
 ; RV32I-NEXT:    mv a0, s2
-; RV32I-NEXT:    call fmaximumf
 ; RV32I-NEXT:    lw ra, 12(sp) # 4-byte Folded Reload
 ; RV32I-NEXT:    lw s0, 8(sp) # 4-byte Folded Reload
 ; RV32I-NEXT:    lw s1, 4(sp) # 4-byte Folded Reload
 ; RV32I-NEXT:    lw s2, 0(sp) # 4-byte Folded Reload
 ; RV32I-NEXT:    addi sp, sp, 16
-; RV32I-NEXT:    ret
+; RV32I-NEXT:    tail fmaximumf
 ;
 ; RV64IF-LABEL: fmaximum_nnan_op_f32:
 ; RV64IF:       # %bb.0:

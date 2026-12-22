@@ -885,11 +885,8 @@ define float @test_fpextend_float(ptr %p) {
 ; CHECK-LIBCALL-VFP-NEXT:    pop {r11, pc}
 ;
 ; CHECK-NOVFP-LABEL: test_fpextend_float:
-; CHECK-NOVFP:         .save {r11, lr}
-; CHECK-NOVFP-NEXT:    push {r11, lr}
-; CHECK-NOVFP-NEXT:    ldrh r0, [r0]
-; CHECK-NOVFP-NEXT:    bl __aeabi_h2f
-; CHECK-NOVFP-NEXT:    pop {r11, pc}
+; CHECK-NOVFP:         ldrh r0, [r0]
+; CHECK-NOVFP-NEXT:    b __aeabi_h2f
   %a = load half, ptr %p, align 2
   %r = fpext half %a to float
   ret float %r
