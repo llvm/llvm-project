@@ -1182,4 +1182,140 @@ for.exit:
   ret double %add5
 }
 
+; A select group whose first select is highly predictable should not be
+; converted to a branch if a later select in the group is unpredictable.
+define i32 @high_pred_group_later_unpred(i32 %a, i32 %b, i32 %c, i32 %d, i1 %cmp) {
+; CHECKOO-LABEL: @high_pred_group_later_unpred(
+; CHECKOO-NEXT:  entry:
+; CHECKOO-NEXT:    [[SEL1:%.*]] = select i1 [[CMP:%.*]], i32 [[A:%.*]], i32 [[B:%.*]], !prof [[PROF1:![0-9]+]]
+; CHECKOO-NEXT:    [[SEL2:%.*]] = select i1 [[CMP]], i32 [[C:%.*]], i32 [[D:%.*]], !unpredictable [[META0]]
+; CHECKOO-NEXT:    [[RES:%.*]] = add i32 [[SEL1]], [[SEL2]]
+; CHECKOO-NEXT:    ret i32 [[RES]]
+;
+; CHECKII-LABEL: @high_pred_group_later_unpred(
+; CHECKII-NEXT:  entry:
+; CHECKII-NEXT:    [[SEL1:%.*]] = select i1 [[CMP:%.*]], i32 [[A:%.*]], i32 [[B:%.*]], !prof [[PROF1:![0-9]+]]
+; CHECKII-NEXT:    [[SEL2:%.*]] = select i1 [[CMP]], i32 [[C:%.*]], i32 [[D:%.*]], !unpredictable [[META0]]
+; CHECKII-NEXT:    [[RES:%.*]] = add i32 [[SEL1]], [[SEL2]]
+; CHECKII-NEXT:    ret i32 [[RES]]
+;
+entry:
+  %sel1 = select i1 %cmp, i32 %a, i32 %b, !prof !1
+  %sel2 = select i1 %cmp, i32 %c, i32 %d, !unpredictable !0
+  %res = add i32 %sel1, %sel2
+  ret i32 %res
+}
+
+; A select group with an expensive cold operand on the first select should not
+; be converted to a branch if a later select in the group is unpredictable.
+define i32 @expensive_cold_operand_group_later_unpred(ptr %p, i32 %a, i32 %c, i32 %d, i1 %cmp) {
+; CHECKOO-LABEL: @expensive_cold_operand_group_later_unpred(
+; CHECKOO-NEXT:  entry:
+; CHECKOO-NEXT:    [[LOAD:%.*]] = load i32, ptr [[P:%.*]], align 4
+; CHECKOO-NEXT:    [[SEL1:%.*]] = select i1 [[CMP:%.*]], i32 [[LOAD]], i32 [[A:%.*]], !prof [[PROF2:![0-9]+]]
+; CHECKOO-NEXT:    [[SEL2:%.*]] = select i1 [[CMP]], i32 [[C:%.*]], i32 [[D:%.*]], !unpredictable [[META0]]
+; CHECKOO-NEXT:    [[RES:%.*]] = add i32 [[SEL1]], [[SEL2]]
+; CHECKOO-NEXT:    ret i32 [[RES]]
+;
+; CHECKII-LABEL: @expensive_cold_operand_group_later_unpred(
+; CHECKII-NEXT:  entry:
+; CHECKII-NEXT:    [[LOAD:%.*]] = load i32, ptr [[P:%.*]], align 4
+; CHECKII-NEXT:    [[SEL1:%.*]] = select i1 [[CMP:%.*]], i32 [[LOAD]], i32 [[A:%.*]], !prof [[PROF2:![0-9]+]]
+; CHECKII-NEXT:    [[SEL2:%.*]] = select i1 [[CMP]], i32 [[C:%.*]], i32 [[D:%.*]], !unpredictable [[META0]]
+; CHECKII-NEXT:    [[RES:%.*]] = add i32 [[SEL1]], [[SEL2]]
+; CHECKII-NEXT:    ret i32 [[RES]]
+;
+entry:
+  %load = load i32, ptr %p, align 4
+  %sel1 = select i1 %cmp, i32 %load, i32 %a, !prof !2
+  %sel2 = select i1 %cmp, i32 %c, i32 %d, !unpredictable !0
+  %res = add i32 %sel1, %sel2
+  ret i32 %res
+}
+
+; A big select group in an outer-loop latch should not be converted to a branch
+; if a later select in the group is unpredictable, even when leading elements
+; are select-like binary operations that cannot carry !unpredictable metadata.
+define void @outer_latch_group_later_unpred(i64 %n, i64 %a, i64 %b, i1 %cmp, ptr %dst) {
+; CHECKOO-LABEL: @outer_latch_group_later_unpred(
+; CHECKOO-NEXT:  entry:
+; CHECKOO-NEXT:    br label [[OUTER:%.*]]
+; CHECKOO:       outer:
+; CHECKOO-NEXT:    [[K:%.*]] = phi i64 [ 0, [[ENTRY:%.*]] ], [ [[K_NEXT:%.*]], [[LATCH:%.*]] ]
+; CHECKOO-NEXT:    br label [[INNER:%.*]]
+; CHECKOO:       inner:
+; CHECKOO-NEXT:    [[IV:%.*]] = phi i64 [ 0, [[OUTER]] ], [ [[IV_NEXT:%.*]], [[INNER]] ]
+; CHECKOO-NEXT:    [[IV_NEXT]] = add i64 [[IV]], 1
+; CHECKOO-NEXT:    [[INNER_DONE:%.*]] = icmp eq i64 [[IV_NEXT]], [[N:%.*]]
+; CHECKOO-NEXT:    br i1 [[INNER_DONE]], label [[LATCH]], label [[INNER]]
+; CHECKOO:       latch:
+; CHECKOO-NEXT:    [[INC:%.*]] = zext i1 [[CMP:%.*]] to i64
+; CHECKOO-NEXT:    [[S1:%.*]] = add i64 [[K]], [[INC]]
+; CHECKOO-NEXT:    [[S2:%.*]] = select i1 [[CMP]], i64 [[A:%.*]], i64 [[B:%.*]]
+; CHECKOO-NEXT:    [[S3:%.*]] = select i1 [[CMP]], i64 [[B]], i64 [[A]], !unpredictable [[META0]]
+; CHECKOO-NEXT:    store i64 [[S1]], ptr [[DST:%.*]], align 8
+; CHECKOO-NEXT:    store i64 [[S2]], ptr [[DST]], align 8
+; CHECKOO-NEXT:    store i64 [[S3]], ptr [[DST]], align 8
+; CHECKOO-NEXT:    [[K_NEXT]] = add i64 [[K]], 1
+; CHECKOO-NEXT:    [[OUTER_DONE:%.*]] = icmp eq i64 [[K_NEXT]], [[N]]
+; CHECKOO-NEXT:    br i1 [[OUTER_DONE]], label [[EXIT:%.*]], label [[OUTER]]
+; CHECKOO:       exit:
+; CHECKOO-NEXT:    ret void
+;
+; CHECKII-LABEL: @outer_latch_group_later_unpred(
+; CHECKII-NEXT:  entry:
+; CHECKII-NEXT:    br label [[OUTER:%.*]]
+; CHECKII:       outer:
+; CHECKII-NEXT:    [[K:%.*]] = phi i64 [ 0, [[ENTRY:%.*]] ], [ [[K_NEXT:%.*]], [[LATCH:%.*]] ]
+; CHECKII-NEXT:    br label [[INNER:%.*]]
+; CHECKII:       inner:
+; CHECKII-NEXT:    [[IV:%.*]] = phi i64 [ 0, [[OUTER]] ], [ [[IV_NEXT:%.*]], [[INNER]] ]
+; CHECKII-NEXT:    [[IV_NEXT]] = add i64 [[IV]], 1
+; CHECKII-NEXT:    [[INNER_DONE:%.*]] = icmp eq i64 [[IV_NEXT]], [[N:%.*]]
+; CHECKII-NEXT:    br i1 [[INNER_DONE]], label [[LATCH]], label [[INNER]]
+; CHECKII:       latch:
+; CHECKII-NEXT:    [[INC:%.*]] = zext i1 [[CMP:%.*]] to i64
+; CHECKII-NEXT:    [[S1:%.*]] = add i64 [[K]], [[INC]]
+; CHECKII-NEXT:    [[S2:%.*]] = select i1 [[CMP]], i64 [[A:%.*]], i64 [[B:%.*]]
+; CHECKII-NEXT:    [[S3:%.*]] = select i1 [[CMP]], i64 [[B]], i64 [[A]], !unpredictable [[META0]]
+; CHECKII-NEXT:    store i64 [[S1]], ptr [[DST:%.*]], align 8
+; CHECKII-NEXT:    store i64 [[S2]], ptr [[DST]], align 8
+; CHECKII-NEXT:    store i64 [[S3]], ptr [[DST]], align 8
+; CHECKII-NEXT:    [[K_NEXT]] = add i64 [[K]], 1
+; CHECKII-NEXT:    [[OUTER_DONE:%.*]] = icmp eq i64 [[K_NEXT]], [[N]]
+; CHECKII-NEXT:    br i1 [[OUTER_DONE]], label [[EXIT:%.*]], label [[OUTER]]
+; CHECKII:       exit:
+; CHECKII-NEXT:    ret void
+;
+entry:
+  br label %outer
+
+outer:
+  %k = phi i64 [ 0, %entry ], [ %k.next, %latch ]
+  br label %inner
+
+inner:
+  %iv = phi i64 [ 0, %outer ], [ %iv.next, %inner ]
+  %iv.next = add i64 %iv, 1
+  %inner.done = icmp eq i64 %iv.next, %n
+  br i1 %inner.done, label %latch, label %inner
+
+latch:
+  %inc = zext i1 %cmp to i64
+  %s1 = add i64 %k, %inc
+  %s2 = select i1 %cmp, i64 %a, i64 %b
+  %s3 = select i1 %cmp, i64 %b, i64 %a, !unpredictable !0
+  store i64 %s1, ptr %dst
+  store i64 %s2, ptr %dst
+  store i64 %s3, ptr %dst
+  %k.next = add i64 %k, 1
+  %outer.done = icmp eq i64 %k.next, %n
+  br i1 %outer.done, label %exit, label %outer
+
+exit:
+  ret void
+}
+
 !0 = !{}
+!1 = !{!"branch_weights", i32 100, i32 1}
+!2 = !{!"branch_weights", i32 1, i32 99}

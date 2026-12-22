@@ -151,12 +151,20 @@ define amdgpu_ps i32 @v_udot4_s_s_s(i32 inreg %a, i32 inreg %b, i32 inreg %c) {
 ; GFX906-NEXT:    v_readfirstlane_b32 s0, v0
 ; GFX906-NEXT:    ; return to shader part epilog
 ;
-; GFX10PLUS-LABEL: v_udot4_s_s_s:
-; GFX10PLUS:       ; %bb.0:
-; GFX10PLUS-NEXT:    v_mov_b32_e32 v0, s2
-; GFX10PLUS-NEXT:    v_dot4_u32_u8 v0, s0, s1, v0
-; GFX10PLUS-NEXT:    v_readfirstlane_b32 s0, v0
-; GFX10PLUS-NEXT:    ; return to shader part epilog
+; GFX10-LABEL: v_udot4_s_s_s:
+; GFX10:       ; %bb.0:
+; GFX10-NEXT:    v_mov_b32_e32 v0, s2
+; GFX10-NEXT:    v_dot4_u32_u8 v0, s0, s1, v0
+; GFX10-NEXT:    v_readfirstlane_b32 s0, v0
+; GFX10-NEXT:    ; return to shader part epilog
+;
+; GFX11-LABEL: v_udot4_s_s_s:
+; GFX11:       ; %bb.0:
+; GFX11-NEXT:    v_mov_b32_e32 v0, s2
+; GFX11-NEXT:    v_dot4_u32_u8 v0, s0, s1, v0
+; GFX11-NEXT:    v_readfirstlane_b32 s0, v0
+; GFX11-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
+; GFX11-NEXT:    ; return to shader part epilog
   %r = call i32 @llvm.amdgcn.udot4(i32 %a, i32 %b, i32 %c, i1 false)
   ret i32 %r
 }

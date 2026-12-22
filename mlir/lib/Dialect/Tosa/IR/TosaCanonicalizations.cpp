@@ -288,13 +288,14 @@ struct AvgPool2dIsNoOp : public OpRewritePattern<tosa::AvgPool2dOp> {
       return rewriter.notifyMatchFailure(op,
                                          "expected floating-point input type");
 
-    // For statically known zero points, the verifier ensures zero points are
-    // zero for floating-point types
-    if (!matchPattern(op.getInputZp(), m_Constant()) ||
-        !matchPattern(op.getOutputZp(), m_Constant()))
+    // Ensure zero points are statically known and zero for floating-point
+    // types.
+    FailureOr<int64_t> maybeIZp = op.getInputZeroPoint();
+    FailureOr<int64_t> maybeOZp = op.getOutputZeroPoint();
+    if (failed(maybeIZp) || *maybeIZp != 0 || failed(maybeOZp) ||
+        *maybeOZp != 0)
       return rewriter.notifyMatchFailure(
-          op,
-          "expected input and output zero points to be statically verifiable");
+          op, "expected input and output zero points to be zero");
 
     if (!llvm::all_of(op.getKernel(), [](int64_t val) { return val == 1; }))
       return rewriter.notifyMatchFailure(op, "expected unit kernel");

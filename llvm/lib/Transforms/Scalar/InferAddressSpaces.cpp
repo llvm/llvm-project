@@ -372,6 +372,10 @@ bool InferAddressSpacesImpl::isAddressExpression(
     assert(Op->getType()->isPtrOrPtrVectorTy());
     return true;
   case Instruction::BitCast:
+    // A bitcast from or to a non-pointer, e.g. b64 to ptr, is not an address
+    // expression.
+    return Op->getType()->isPtrOrPtrVectorTy() &&
+           Op->getOperand(0)->getType()->isPtrOrPtrVectorTy();
   case Instruction::AddrSpaceCast:
   case Instruction::GetElementPtr:
     return true;
@@ -1575,6 +1579,9 @@ void InferAddressSpacesImpl::performPointerReplacement(
 
     if (Value *OtherNewV = ValueWithNewAddrSpace.lookup(OtherSrc)) {
       if (OtherNewV->getType()->getPointerAddressSpace() == NewAS) {
+        // FIXME: As with a constant operand below, an ordered comparison is
+        // not preserved across a non-noop cast, e.g. if one of the inferred
+        // pointers is a null value that differs between the address spaces.
         Cmp->setOperand(OtherIdx, OtherNewV);
         Cmp->setOperand(SrcIdx, NewV);
         return;
@@ -1583,7 +1590,14 @@ void InferAddressSpacesImpl::performPointerReplacement(
 
     // Even if the type mismatches, we can cast the constant.
     if (auto *KOtherSrc = dyn_cast<Constant>(OtherSrc)) {
-      if (isSafeToCastConstAddrSpace(KOtherSrc, NewAS)) {
+      // An ordered comparison is only preserved if the cast does not change
+      // pointer values. A non-noop cast, e.g. from 64-bit flat to 32-bit
+      // local, may map the constant to an unrelated value (this includes
+      // null, whose value may differ between the address spaces), so keep
+      // the comparison in the original address space.
+      unsigned SrcAS = KOtherSrc->getType()->getPointerAddressSpace();
+      if (isSafeToCastConstAddrSpace(KOtherSrc, NewAS) &&
+          (Cmp->isEquality() || TTI->isNoopAddrSpaceCast(SrcAS, NewAS))) {
         Cmp->setOperand(SrcIdx, NewV);
         Cmp->setOperand(OtherIdx, ConstantExpr::getAddrSpaceCast(
                                       KOtherSrc, NewV->getType()));
