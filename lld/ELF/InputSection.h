@@ -17,7 +17,6 @@
 #include "llvm/ADT/CachedHashString.h"
 #include "llvm/ADT/DenseSet.h"
 #include "llvm/ADT/StringExtras.h"
-#include "llvm/ADT/TinyPtrVector.h"
 #include "llvm/Object/ELF.h"
 #include "llvm/Support/Compiler.h"
 
@@ -57,6 +56,10 @@ struct RelaxAux {
   // For relocations[i], the actual type is relocTypes[i].
   std::unique_ptr<RelType[]> relocTypes;
   SmallVector<uint32_t, 0> writes;
+  // The section size before relaxation.
+  uint64_t origSize = 0;
+
+  JumpInstrMod jumpInstrMod;
 };
 
 // This corresponds to a section of an input file, or a linker-synthesized
@@ -102,16 +105,34 @@ public:
   // but may be an InputFile of InternalKind (for a synthetic section).
   InputFile *file;
 
-  StringRef name;
+  // The output section this section is assigned to, or the placeholder of a
+  // section class. For .eh_frame and merge sections, use getOutputSection().
+  OutputSection *parent = nullptr;
+
+  uint64_t size;
+
+  union {
+    // Offset in the output section, set by assignAddresses.
+    uint64_t outSecOff = 0;
+
+    // Used by ICF, which runs before assignAddresses.
+    uint32_t eqClass[2];
+
+    // If `folded`, the section that ICF kept. See repl().
+    InputSection *keptSec;
+  };
+
+  mutable const uint8_t *content_;
 
   // These corresponds to the fields in Elf_Shdr.
   uint64_t flags;
   uint32_t type;
-  uint32_t link = 0;
-  uint32_t info = 0;
-  uint32_t entsize;
-  // log2 of sh_addralign.
-  uint8_t p2align;
+
+  // Section index of the relocation section if exists.
+  uint32_t relSecIdx = 0;
+
+  // Index in file's section headers; 0 if the section has no header.
+  uint32_t shndx = 0;
 
   Kind sectionKind;
   // 0 (dead) or 1 (live).
@@ -134,14 +155,27 @@ public:
   LLVM_PREFERRED_TYPE(bool)
   uint8_t implicitAddends : 1;
 
-  mutable bool compressed = false;
+  LLVM_PREFERRED_TYPE(bool)
+  mutable uint8_t compressed : 1;
 
-  // The output section this section is assigned to, or the placeholder of a
-  // section class. For .eh_frame and merge sections, use getOutputSection().
-  OutputSection *parent = nullptr;
+  // Whether ICF folded this section into `keptSec`.
+  LLVM_PREFERRED_TYPE(bool)
+  uint8_t folded : 1;
 
-  // Section index of the relocation section if exists.
-  uint32_t relSecIdx = 0;
+  // log2 of sh_addralign.
+  uint8_t p2align;
+
+  // Members above are frequently accessed and fit in a cache line.
+
+  const char *nameData;
+  uint32_t entsize;
+  uint32_t nameSize;
+
+  StringRef name() const { return {nameData, nameSize}; }
+  void setName(StringRef s) {
+    nameData = s.data();
+    nameSize = s.size();
+  }
 
   // Getter when the dynamic type is ObjFile.
   ObjFile *getFile() const;
@@ -167,25 +201,7 @@ public:
   void markLive() { partition = 1; }
   void markDead() { partition = 0; }
 
-  // Used by --optimize-bb-jumps and RISC-V linker relaxation temporarily to
-  // indicate the number of bytes which is not counted in the size. This should
-  // be reset to zero after uses.
-  uint32_t bytesDropped = 0;
-
-  void drop_back(unsigned num) {
-    assert(bytesDropped + num < 256);
-    bytesDropped += num;
-  }
-
-  mutable const uint8_t *content_;
-  uint64_t size;
-
-  void trim() {
-    if (bytesDropped) {
-      size -= bytesDropped;
-      bytesDropped = 0;
-    }
-  }
+  void drop_back(unsigned num) { size -= num; }
 
   ArrayRef<uint8_t> content() const {
     return ArrayRef<uint8_t>(content_, size);
@@ -196,22 +212,29 @@ public:
     return content();
   }
 
-  // The next member in the section group if this section is in a group. This is
-  // used by --gc-sections.
-  InputSection *nextInSectionGroup = nullptr;
-
   template <class ELFT> RelsOrRelas<ELFT> relsOrRelas() const;
 
   // Return the relocations of this section in the ELF64LE RELA layout: in
   // place for an ELF64LE SHT_RELA section, otherwise decoded into `storage`.
   // r_addend is 0 for SHT_REL relocations.
-  ArrayRef<Rela> relas(llvm::SmallVectorImpl<Rela> &storage) const;
-
-  // InputSections that are dependent on us (reverse dependency for GC)
-  llvm::TinyPtrVector<InputSection *> dependentSections;
+  ArrayRef<Elf_Rela> relas(llvm::SmallVectorImpl<Elf_Rela> &storage) const;
 
   // Returns the size of this section (even if this is a common or BSS.)
   size_t getSize() const;
+
+  uint32_t link() const;
+  uint32_t info() const;
+
+  // Null for a section without a header (e.g. a synthetic section).
+  RelaxAux *relaxAux() const;
+  void setRelaxAux(RelaxAux *aux);
+
+  // InputSections that are dependent on us (reverse dependency for GC)
+  ArrayRef<InputSection *> dependentSections() const;
+
+  // The next member if this section is in a group, or null. This is used by
+  // --gc-sections.
+  InputSection *nextInSectionGroup() const;
 
   InputSection *getLinkOrderDep() const;
 
@@ -243,21 +266,6 @@ public:
   MutableArrayRef<Relocation> relocs() { return relocations; }
   ArrayRef<Relocation> relocs() const { return relocations; }
 
-  union {
-    // These are modifiers to jump instructions that are necessary when basic
-    // block sections are enabled.  Basic block sections creates opportunities
-    // to relax jump instructions at basic block boundaries after reordering the
-    // basic blocks.
-    JumpInstrMod *jumpInstrMod = nullptr;
-
-    // Auxiliary information for RISC-V and LoongArch linker relaxation.
-    // They do not use jumpInstrMod.
-    RelaxAux *relaxAux;
-
-    // The compressed content size when `compressed` is true.
-    size_t compressedSize;
-  };
-
   // A function compiled with -fsplit-stack calling a function
   // compiled without -fsplit-stack needs its prologue adjusted. Find
   // such functions and adjust their prologues.  This is very similar
@@ -279,30 +287,20 @@ public:
 
   OutputSection *getParent() const { return parent; }
 
-  // This variable has two usages. Initially, it represents an index in the
-  // OutputSection's InputSection list, and is used when ordering SHF_LINK_ORDER
-  // sections. After assignAddresses is called, it represents the offset from
-  // the beginning of the output section this section was assigned to.
-  uint64_t outSecOff = 0;
-
   // Each section knows how to relocate itself. These functions apply
   // relocations, assuming that `buf` points to this section's copy in
   // the mmap'ed output buffer.
   template <unsigned bits> void relocateNonAlloc(Ctx &, uint8_t *buf);
   template <class ELFT> void relocate(Ctx &, uint8_t *buf, uint8_t *bufEnd);
 
-  // Points to the canonical section. If ICF folds two sections, repl pointer of
-  // one section points to the other.
-  InputSection *repl = this;
-
-  // Used by ICF.
-  uint32_t eqClass[2] = {0, 0};
+  // The canonical section: the section that ICF kept, or this one.
+  InputSection *repl() { return folded ? keptSec : this; }
 
   // Called by ICF to merge two input sections.
   void replace(InputSection *other);
 
 private:
-  template <typename ELFT> void parseCompressedHeader(Ctx &);
+  void parseCompressedHeader(Ctx &);
   void decompress() const;
 
   template <class ELFT, class RelTy> void copyRelocations(Ctx &, uint8_t *buf);
@@ -440,7 +438,7 @@ public:
 };
 
 #ifndef _WIN32
-static_assert(sizeof(InputSection) <= 152, "InputSection is too big");
+static_assert(sizeof(InputSection) <= 96, "InputSection is too big");
 #endif
 
 class SyntheticSection : public InputSection {
@@ -473,7 +471,7 @@ inline bool isStaticRelSecType(uint32_t type) {
 
 inline bool isDebugSection(const InputSection &sec) {
   return (sec.flags & llvm::ELF::SHF_ALLOC) == 0 &&
-         sec.name.starts_with(".debug");
+         sec.name().starts_with(".debug");
 }
 
 std::string toStr(elf::Ctx &, const elf::InputSection *);

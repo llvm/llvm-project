@@ -3750,9 +3750,18 @@ defvar LibmFrexpLdexpLDbl = [frexpl, ldexpl];
 defvar LibmExp10F32F64 = [exp10f, exp10];
 defvar LibmExp10LDbl = [exp10l];
 
+// C89 only specified the double math functions. The 32-bit x86 MSVC
+// math runtime does not have the float versions of them (only inline
+// wrappers in the headers) frexpf and ldexpf are missing from every
+// Windows runtime and are handled separately.
+defvar LibmC89F32 = [acosf, asinf, atan2f, atanf, ceilf, cosf, coshf, expf,
+                     floorf, fmodf, log10f, logf, modff, powf, sinf, sinhf,
+                     sqrtf, tanf, tanhf];
+
 defvar LibmCoreImpls_core_noFrexpLdexp =
-    !listremove(!listremove(LibmCoreImpls_core, LibmFrexpLdexpF32),
-                LibmExp10F32F64);
+    !listremove(LibmCoreImpls_core,
+                !listconcat(LibmFrexpLdexpF32, LibmExp10F32F64,
+                            LibmC89F32));
 defvar LibmCoreImpls_ldbl_noFrexpLdexp =
     !listremove(!listremove(LibmCoreImpls_ldbl, LibmFrexpLdexpLDbl),
                 LibmExp10LDbl);
@@ -3762,6 +3771,9 @@ def isLongDoubleWideNotWinMath : RuntimeLibcallAvailability<
           (any_of (not IsOSWindows), IsOSCygMing))>;
 def isLongDoubleF128NotWinMath : RuntimeLibcallAvailability<
   (all_of IsLongDoubleF128, (any_of (not IsOSWindows), IsOSCygMing))>;
+
+def isNotX86_32WindowsMSVCOrItanium : RuntimeLibcallAvailability<
+  (not (all_of IsX86_32, (any_of IsWindowsMSVCEnv, IsWindowsItaniumEnv)))>;
 
 def isLongDoubleWideNotDarwin : RuntimeLibcallAvailability<
   (all_of (any_of IsLongDoubleX87, IsLongDoubleF128, IsLongDoublePPCF128),
@@ -3778,6 +3790,7 @@ defvar LibmImpls =
        LibcallImpls<(add LibmCoreImpls_ldbl_noFrexpLdexp), isLongDoubleWide>,
        LibcallImpls<(add LibmFrexpLdexpLDbl), isLongDoubleWideNotWinMath>,
        LibcallImpls<(add LibmExp10LDbl), isLongDoubleWideNotDarwin>,
+       LibcallImpls<(add LibmC89F32), isNotX86_32WindowsMSVCOrItanium>,
        LibcallImpls<(add sincosf, sincos), hasSinCos>,
        LibcallImpls<(add sincosl), isLongDoubleWideAndHasSinCos>);
 

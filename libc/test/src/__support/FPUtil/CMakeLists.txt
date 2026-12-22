@@ -54,6 +54,7 @@ add_fp_unittest(
     libc.src.__support.FPUtil.except_value_utils
     libc.src.__support.FPUtil.fenv_impl
     libc.src.__support.FPUtil.fp_bits
+    libc.src.__support.FPUtil.hypot
     libc.src.__support.libc_errno
     libc.src.__support.macros.attributes
     libc.src.__support.macros.config

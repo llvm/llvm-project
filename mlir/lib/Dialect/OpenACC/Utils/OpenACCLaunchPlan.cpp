@@ -12,16 +12,20 @@
 #include "mlir/Dialect/OpenACC/OpenACCParMapping.h"
 #include "mlir/Dialect/OpenACC/OpenACCUtils.h"
 #include "mlir/Dialect/OpenACC/OpenACCUtilsCG.h"
+#include "mlir/Dialect/OpenACC/OpenACCUtilsType.h"
 #include "mlir/Dialect/SCF/IR/SCF.h"
 #include "mlir/Dialect/Utils/StaticValueUtils.h"
 #include "mlir/IR/BuiltinOps.h"
+#include "mlir/IR/BuiltinTypes.h"
 #include "mlir/IR/IRMapping.h"
 #include "mlir/IR/PatternMatch.h"
 #include "mlir/IR/SymbolTable.h"
 #include "mlir/Interfaces/CallInterfaces.h"
 #include "mlir/Interfaces/FunctionInterfaces.h"
 #include "mlir/Interfaces/SideEffectInterfaces.h"
+#include "mlir/Interfaces/ViewLikeInterface.h"
 #include "llvm/ADT/STLExtras.h"
+#include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/Support/Debug.h"
 #include "llvm/Support/MathExtras.h"
 #include <algorithm>
@@ -709,47 +713,301 @@ bool hasBlockReduction(ComputeRegionOp computeRegion) {
   return hasBlockParallelReduction(computeRegion);
 }
 
-Value getMaxGridDimSize(Location loc, RewriterBase &rewriter,
-                        GPUParallelDimAttr parDim,
-                        ComputeRegionOp computeRegion,
-                        const LaunchPlanOptions &options) {
+bool isAddressableEffect(const MemoryEffects::EffectInstance &effect) {
+  SideEffects::Resource *res = effect.getResource();
+  return !res || res->isAddressable();
+}
+
+bool parallelHasThreadX(scf::ParallelOp op) {
+  GPUParallelDimsAttr parDims = getParDimsAttr(op);
+  return parDims && llvm::any_of(parDims.getArray(), [](GPUParallelDimAttr d) {
+           return d.isThreadX();
+         });
+}
+
+bool isInThreadXLoop(Operation *op, ComputeRegionOp computeRegion) {
+  for (auto loop = op->getParentOfType<scf::ParallelOp>();
+       loop && computeRegion->isProperAncestor(loop);
+       loop = loop->getParentOfType<scf::ParallelOp>()) {
+    if (parallelHasThreadX(loop))
+      return true;
+  }
+  return false;
+}
+
+// Return true if \p op allocates stack/automatic storage (e.g. memref.alloca,
+// llvm.alloca) via MemoryEffectOpInterface.
+bool isAutomaticAllocation(Operation *op) {
+  auto memEffectOp = dyn_cast<MemoryEffectOpInterface>(op);
+  if (!memEffectOp)
+    return false;
+  SmallVector<MemoryEffects::EffectInstance> effects;
+  memEffectOp.getEffects(effects);
+  return llvm::any_of(effects, [](const MemoryEffects::EffectInstance &effect) {
+    return isa<MemoryEffects::Allocate>(effect.getEffect()) &&
+           isAddressableEffect(effect) && effect.getValue() &&
+           isa_and_nonnull<SideEffects::AutomaticAllocationScopeResource>(
+               effect.getResource());
+  });
+}
+
+// Return true if \p computeRegion contains an allocation that may be lowered
+// to grid-scaled global private memory (gang/worker/vector private). Small
+// static thread_x allocas (< maxPrivateLocalBytes) lower to per-thread stack,
+// and small gang/worker allocas (< maxSharedMemoryBytes total) fit in shared
+// memory.
+bool hasPotentiallyGlobalPrivateAlloc(ComputeRegionOp computeRegion,
+                                      const LaunchTargetLimits &targetLimits) {
+  if (llvm::any_of(computeRegion.getInputArgs(),
+                   [](Value v) { return isa<PrivateType>(v.getType()); }))
+    return true;
+
+  ModuleOp module = computeRegion->getParentOfType<ModuleOp>();
+  std::optional<DataLayout> dl = module ? getDataLayout(module) : std::nullopt;
+  uint64_t nonThreadXStaticBytes = 0;
+  bool foundGlobalPrivate = false;
+
+  computeRegion.walk([&](Operation *op) -> WalkResult {
+    if (isa<PrivatizeOp>(op)) {
+      foundGlobalPrivate = true;
+      return WalkResult::interrupt();
+    }
+
+    auto memEffectOp = dyn_cast<MemoryEffectOpInterface>(op);
+    if (!memEffectOp)
+      return WalkResult::advance();
+
+    SmallVector<MemoryEffects::EffectInstance> effects;
+    memEffectOp.getEffects(effects);
+    for (const auto &effect : effects) {
+      if (!isa<MemoryEffects::Allocate>(effect.getEffect()) ||
+          !isAddressableEffect(effect))
+        continue;
+      Value allocVal = effect.getValue();
+      if (!allocVal)
+        continue;
+      // Non-automatic allocations (e.g. memref.alloc, acc.alloc) may allocate
+      // grid-scaled global memory.
+      if (!isa_and_nonnull<SideEffects::AutomaticAllocationScopeResource>(
+              effect.getResource())) {
+        foundGlobalPrivate = true;
+        return WalkResult::interrupt();
+      }
+
+      Type allocType = allocVal.getType();
+      if (!module || !dl || !isa<ShapedType, MappableType>(allocType)) {
+        foundGlobalPrivate = true;
+        return WalkResult::interrupt();
+      }
+      std::optional<TypeSizeAndAlignment> sizeAndAlign =
+          getTypeSizeAndAlignment(allocType, module, *dl, /*support=*/nullptr,
+                                  allocVal);
+      if (!sizeAndAlign || sizeAndAlign->first.isScalable()) {
+        foundGlobalPrivate = true;
+        return WalkResult::interrupt();
+      }
+      uint64_t bytes = sizeAndAlign->first.getFixedValue();
+      if (isInThreadXLoop(op, computeRegion)) {
+        if (targetLimits.maxPrivateLocalBytes <= 0 ||
+            bytes >= static_cast<uint64_t>(targetLimits.maxPrivateLocalBytes)) {
+          foundGlobalPrivate = true;
+          return WalkResult::interrupt();
+        }
+      } else {
+        if (targetLimits.maxSharedMemoryBytes <= 0) {
+          foundGlobalPrivate = true;
+          return WalkResult::interrupt();
+        }
+        uint64_t maxShared =
+            static_cast<uint64_t>(targetLimits.maxSharedMemoryBytes);
+        if (bytes >= maxShared || nonThreadXStaticBytes >= maxShared - bytes) {
+          foundGlobalPrivate = true;
+          return WalkResult::interrupt();
+        }
+        nonThreadXStaticBytes += bytes;
+      }
+    }
+    return WalkResult::advance();
+  });
+
+  return foundGlobalPrivate;
+}
+
+Value stripMemoryBase(Value v) {
+  while (Operation *def = v.getDefiningOp()) {
+    Value next;
+    if (auto entity = dyn_cast<PartialEntityAccessOpInterface>(def))
+      next = entity.getBaseEntity();
+    else if (auto view = dyn_cast<ViewLikeOpInterface>(def))
+      next = view.getViewSource();
+    if (!next || next == v)
+      break;
+    v = next;
+  }
+  return v;
+}
+
+// Estimate unique-array streaming bytes per iteration of \p loop across
+// distinct non-alloca base addresses (counted at most once for loads and once
+// for stores). Returns std::nullopt when \p loop contains a sequential inner
+// loop or call, signalling that one pass per block already carries enough work
+// not to be CTA-launch-rate bound.
+std::optional<uint64_t> estimateLoopStreamBytes(scf::ParallelOp loop,
+                                                ComputeRegionOp computeRegion) {
+  ModuleOp module = computeRegion->getParentOfType<ModuleOp>();
+  std::optional<DataLayout> dl = module ? getDataLayout(module) : std::nullopt;
+  SmallPtrSet<Value, 16> loadedBases;
+  SmallPtrSet<Value, 16> storedBases;
+  uint64_t uniqueStreamBytes = 0;
+  bool isHeavy = false;
+
+  auto recordMemAccess = [&](Value mem, Type elemType, bool isStore) {
+    if (!module || !dl)
+      return;
+    Value base = stripMemoryBase(mem);
+    if (Operation *def = base.getDefiningOp()) {
+      if (isAutomaticAllocation(def))
+        return;
+    }
+    auto &seen = isStore ? storedBases : loadedBases;
+    if (!seen.insert(base).second)
+      return;
+    std::optional<TypeSizeAndAlignment> sizeAndAlign;
+    if (elemType)
+      sizeAndAlign = getTypeSizeAndAlignment(elemType, module, *dl);
+    if (!sizeAndAlign && isa<MappableType>(mem.getType()) &&
+        !isa<ShapedType>(mem.getType())) {
+      sizeAndAlign = getTypeSizeAndAlignment(mem.getType(), module, *dl,
+                                             /*support=*/nullptr, mem);
+    }
+    if (sizeAndAlign && !sizeAndAlign->first.isScalable())
+      uniqueStreamBytes += sizeAndAlign->first.getFixedValue();
+  };
+
+  loop.getBody()->walk([&](Operation *op) -> WalkResult {
+    if (isa<scf::ForOp, scf::WhileOp, CallOpInterface>(op)) {
+      isHeavy = true;
+      return WalkResult::interrupt();
+    }
+    if (auto nestedPar = dyn_cast<scf::ParallelOp>(op)) {
+      GPUParallelDimsAttr parDims = getParDimsAttr(nestedPar);
+      if (!parDims || hasSeqParDims(nestedPar)) {
+        isHeavy = true;
+        return WalkResult::interrupt();
+      }
+      return WalkResult::advance();
+    }
+    auto memEffectOp = dyn_cast<MemoryEffectOpInterface>(op);
+    if (!memEffectOp)
+      return WalkResult::advance();
+    SmallVector<MemoryEffects::EffectInstance> effects;
+    memEffectOp.getEffects(effects);
+    for (const auto &effect : effects) {
+      if (!isAddressableEffect(effect))
+        continue;
+      bool isRead = isa<MemoryEffects::Read>(effect.getEffect());
+      bool isWrite = isa<MemoryEffects::Write>(effect.getEffect());
+      if (!isRead && !isWrite)
+        continue;
+      Value mem = effect.getValue();
+      if (!mem)
+        continue;
+      Type elemType;
+      if (auto ptrLike = dyn_cast<PointerLikeType>(mem.getType()))
+        elemType = ptrLike.getElementType();
+      else if (auto shaped = dyn_cast<ShapedType>(mem.getType()))
+        elemType = shaped.getElementType();
+      if (!elemType && isRead && op->getNumResults() == 1)
+        elemType = op->getResult(0).getType();
+      recordMemAccess(mem, elemType, /*isStore=*/isWrite);
+    }
+    return WalkResult::advance();
+  });
+
+  if (isHeavy)
+    return std::nullopt;
+  return std::max<uint64_t>(uniqueStreamBytes, 4);
+}
+
+std::optional<int64_t>
+getConstantTotalBlockThreads(ArrayRef<Value> threadWidths) {
+  int64_t total = 1;
+  for (unsigned i = 0; i < 3 && i < threadWidths.size(); ++i) {
+    if (!threadWidths[i])
+      continue;
+    std::optional<int64_t> val = getConstantIntValue(threadWidths[i]);
+    if (!val || *val <= 0)
+      return std::nullopt;
+    total *= *val;
+  }
+  return total;
+}
+
+// Return true when one pass per block of \p loop carries enough work not to be
+// CTA-launch-rate bound: either it contains an inner sequential loop or call,
+// or its single-pass unique-array streaming volume is at least
+// heavyLoopMinBytesPerBlock.
+bool isHeavyBlockXLoop(scf::ParallelOp loop, ArrayRef<Value> threadWidths,
+                       ComputeRegionOp computeRegion) {
+  std::optional<uint64_t> streamBytes =
+      estimateLoopStreamBytes(loop, computeRegion);
+  if (!streamBytes)
+    return true;
+  std::optional<int64_t> constTotalThreads =
+      getConstantTotalBlockThreads(threadWidths);
+  if (!constTotalThreads)
+    return false;
+  return *streamBytes >=
+         llvm::divideCeil(LaunchPlanOptions::heavyLoopMinBytesPerBlock,
+                          static_cast<uint64_t>(*constTotalThreads));
+}
+
+int64_t getMaxGridDimSizeValue(GPUParallelDimAttr parDim, scf::ParallelOp loop,
+                               ArrayRef<Value> threadWidths,
+                               ComputeRegionOp computeRegion,
+                               const LaunchPlanOptions &options) {
   if (parDim.isBlockX()) {
     // A block reduction accumulates across the grid, so BlockX is clamped to
-    // the smaller BlockY cap instead of its own. Either way the planner's
-    // preferred grid size applies on top of that limit.
+    // the smaller BlockY cap instead of its own. Heavy non-reduction loops
+    // without potentially grid-scaled private allocations bypass
+    // preferredMaxBlocksX and use the hardware gridDim.x limit.
+    bool isReduction = hasBlockReduction(computeRegion);
     int64_t maxBlockX =
-        hasBlockReduction(computeRegion)
-            ? options.targetLimits.maxBlockWidths[gpu::Dimension::y]
-            : options.targetLimits.maxBlockWidths[gpu::Dimension::x];
-    if (options.preferredMaxBlocksX > 0)
-      maxBlockX = std::min(maxBlockX, options.preferredMaxBlocksX);
+        isReduction ? options.targetLimits.maxBlockWidths[gpu::Dimension::y]
+                    : options.targetLimits.maxBlockWidths[gpu::Dimension::x];
+    if (options.preferredMaxBlocksX > 0) {
+      bool uncapHeavyLoop =
+          !isReduction &&
+          !hasPotentiallyGlobalPrivateAlloc(computeRegion,
+                                            options.targetLimits) &&
+          isHeavyBlockXLoop(loop, threadWidths, computeRegion);
+      if (!uncapHeavyLoop)
+        maxBlockX = std::min(maxBlockX, options.preferredMaxBlocksX);
+    }
     LLVM_DEBUG(llvm::dbgs() << "max block x: " << maxBlockX << "\n");
-    return arith::ConstantIndexOp::create(rewriter, loc, maxBlockX);
+    return maxBlockX;
   }
-  if (parDim.isBlockY()) {
-    return arith::ConstantIndexOp::create(
-        rewriter, loc, options.targetLimits.maxBlockWidths[gpu::Dimension::y]);
-  }
-  if (parDim.isBlockZ()) {
-    return arith::ConstantIndexOp::create(
-        rewriter, loc, options.targetLimits.maxBlockWidths[gpu::Dimension::z]);
-  }
+  if (parDim.isBlockY())
+    return options.targetLimits.maxBlockWidths[gpu::Dimension::y];
+  if (parDim.isBlockZ())
+    return options.targetLimits.maxBlockWidths[gpu::Dimension::z];
   llvm_unreachable("expected grid parallel dimension");
 }
 
-// Only BlockX without a block reduction qualifies, and only while the grid
-// cap is not known to bind: a constant grid size above the cap leaves several
-// iterations per lane. A grid size that does not fold is assumed to fit.
+// Only BlockX without a block reduction qualifies, and only when the launched
+// grid is not statically known to be smaller than the uncapped grid (leaving
+// several iterations per lane). A runtime grid size is assumed to cover the
+// trip count so runtime unrolling stays disabled on the grid-stride loop.
 // Callers record a true result on the loop.
 bool gridCoversTripCount(GPUParallelDimsAttr pDimsAttr,
                          GPUParallelDimAttr parDim,
                          ComputeRegionOp computeRegion,
-                         Value uncappedGridDimSize, Value maxGridDimSize) {
+                         Value uncappedGridDimSize, Value launchedGridDimSize) {
   if (!parDim.isBlockX() || hasBlockReduction(computeRegion))
     return false;
   auto uncapped = getConstantIntValue(uncappedGridDimSize);
-  auto cap = getConstantIntValue(maxGridDimSize);
-  if (uncapped && cap && *uncapped > *cap)
+  auto launched = getConstantIntValue(launchedGridDimSize);
+  if (uncapped && launched && *launched < *uncapped)
     return false;
   // A loop spread over several grid dimensions gets each of them sized to its
   // full trip count, so the argument above does not carry over.
@@ -846,8 +1104,10 @@ void getGridConfig(PlanningContext &ctx, Location loc,
           rewriter.createOrFold<arith::CeilDivUIOp>(loc, tripCount, divisor);
       gridDimSize = rewriter.createOrFold<arith::MaxUIOp>(
           loc, gridDimSize, getMinSizeOfParDim(loc, rewriter));
-      Value maxGridDimSize =
-          getMaxGridDimSize(loc, rewriter, pardim, ctx.region, options);
+      Value maxGridDimSize = arith::ConstantIndexOp::create(
+          rewriter, loc,
+          getMaxGridDimSizeValue(pardim, op, threadWidths, ctx.region,
+                                 options));
       Value cappedGridDimSize = rewriter.createOrFold<arith::MinUIOp>(
           loc, gridDimSize, maxGridDimSize);
       (*gridDimLoc) = cappedGridDimSize;
@@ -860,7 +1120,7 @@ void getGridConfig(PlanningContext &ctx, Location loc,
           llvm::dbgs() << "runtime\n";
       });
       if (gridCoversTripCount(pDimsAttr, pardim, ctx.region, gridDimSize,
-                              maxGridDimSize))
+                              cappedGridDimSize))
         gridCoversTripCountLoops.push_back(op);
     }
   });

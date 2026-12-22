@@ -2,25 +2,23 @@
 
 ; RUN: llc -mtriple=amdgpu9.50-amd-amdhsa -amdgpu-avgpr-banking=1 \
 ; RUN:     -debug-only=machine-scheduler %s -o - 2>&1 \
-; RUN:     | FileCheck %s -check-prefixes=BANK,NOSPILL,GENERIC \
-; RUN:     -implicit-check-not="Region is known to spill"
+; RUN:     | FileCheck %s -check-prefixes=BANK,NOSPILL \
+; RUN:     -implicit-check-not="Region is known to spill" \
+; RUN:     -implicit-check-not="Reverting scheduling"
 ; RUN: llc -mtriple=amdgpu9.50-amd-amdhsa -amdgpu-avgpr-banking=0 \
 ; RUN:     -debug-only=machine-scheduler %s -o - 2>&1 \
-; RUN:     | FileCheck %s -check-prefixes=NOBANK,NOSPILL,GENERIC \
-; RUN:     -implicit-check-not="Region is known to spill"
+; RUN:     | FileCheck %s -check-prefixes=NOBANK,NOSPILL
 ; RUN: llc -mtriple=amdgpu9.50-amd-amdhsa -amdgpu-use-amdgpu-trackers=1 \
 ; RUN:     -amdgpu-avgpr-banking=1 -debug-only=machine-scheduler %s -o - 2>&1 \
-; RUN:     | FileCheck %s -check-prefixes=BANK,NOSPILL,GCNTRACKERS \
+; RUN:     | FileCheck %s -check-prefixes=BANK,NOSPILL \
 ; RUN:     -implicit-check-not="Region is known to spill" \
 ; RUN:     -implicit-check-not="Reverting scheduling"
 ; RUN: llc -mtriple=amdgpu9.50-amd-amdhsa -amdgpu-use-amdgpu-trackers=1 \
 ; RUN:     -amdgpu-avgpr-banking=0 -debug-only=machine-scheduler %s -o - 2>&1 \
-; RUN:     | FileCheck %s -check-prefixes=NOBANK,NOSPILL,GCNTRACKERS \
-; RUN:     -implicit-check-not="Region is known to spill" \
-; RUN:     -implicit-check-not="Reverting scheduling"
+; RUN:     | FileCheck %s -check-prefixes=NOBANK,NOSPILL
 
-; Many of this kernel's vector values are av_* values, which the register
-; allocator may place in either the ArchVGPR or the AGPR bank.
+; Nearly all of this kernel's vector pressure sits in av_* values, which the
+; register allocator may place in either the ArchVGPR or the AGPR bank.
 ;
 ; The IR is shared with coexec-rewrite-mfma.ll, reduced there from a
 ; Triton-generated GEMM with 30 MFMAs in a phi-carried loop.
@@ -28,22 +26,13 @@
 ; BANK: Region register pressure: VGPRs: {{[0-9]+}} (AV: {{[0-9]+}}) AGPRs: {{[0-9]+}}
 ; NOBANK: Region register pressure: VGPRs: {{[0-9]+}} (AV: {{[0-9]+}}) AGPRs: {{[0-9]+}}
 
-; EarlyMachineLICM sees the pressure of the av_* copies of the MFMA operands
-; and keeps most of them in the loop, so no configuration predicts a spill and
-; the kernel does not spill. avgpr-banking.mir checks the spill predictions
-; with and without banking on this kernel with the copies hoisted out of the
-; loop.
-;
-; The kernel does not reach the occupancy of 6 that "amdgpu-waves-per-eu"
-; allows. With the generic tracker, the initial schedule of the loop drops the
-; occupancy to 5 and is reverted; with the AMDGPU trackers, the register
-; allocator uses 100 VGPRs. Many of the copies left in the loop are identical;
-; hoisting and CSEing them in EarlyMachineLICM gives the occupancy of 6.
-; GENERIC: Occupancy before scheduling: 6, after 5.
-; GENERIC-NEXT: Reverting scheduling for region 1
+; The two stages report these in either order depending on the tracker in use.
+; NOBANK-DAG: Region is known to spill
+; NOBANK-DAG: Reverting scheduling for region
+
+; The checks above are what the scheduler predicts. Neither configuration
+; spills in the end.
 ; NOSPILL: ScratchSize: 0
-; GENERIC: Occupancy: 5
-; GCNTRACKERS: Occupancy: 4
 
 define amdgpu_kernel void @mfma_loop_high_av_pressure() #0 {
 entry:
@@ -216,4 +205,4 @@ loop:                                                ; preds = %loop, %entry
 
 declare <4 x float> @llvm.amdgcn.mfma.f32.16x16x32.f16(<8 x half>, <8 x half>, <4 x float>, i32 immarg, i32 immarg, i32 immarg)
 
-attributes #0 = { "amdgpu-flat-work-group-size"="1,256" "amdgpu-waves-per-eu"="1,6" }
+attributes #0 = { "amdgpu-flat-work-group-size"="1,256" }

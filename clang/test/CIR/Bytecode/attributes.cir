@@ -7,6 +7,7 @@
 //
 // Check the attributes are not string-encoded in the blob.
 // NATIVE-NOT: #cir.
+// NATIVE-NOT: #cir<
 
 !u8i = !cir.int<u, 8>
 !s32i = !cir.int<s, 32>
@@ -17,6 +18,7 @@ module attributes {
   test.bitfield = #cir.bitfield_info<name = "f", storage_type = !u8i, size = 3,
                                      offset = 5, is_signed = true>,
   test.blockaddr = #cir.block_addr_info<@some_func, "some_label"> : !cir.ptr<!cir.void>,
+  test.label = #cir<label "some_label">,
   test.addrpoint = #cir.address_point<index = 1, offset = -2>,
   test.oclversion = #cir.cl.version<3, 0>,
   test.i8 = #cir.int<127> : !u8i,
@@ -40,6 +42,7 @@ module attributes {
 // CHECK-DAG: cir.opt_info = #cir.opt_info<level = 2, size = 1>
 // CHECK-DAG: test.addrpoint = #cir.address_point<index = 1, offset = -2>
 // CHECK-DAG: test.blockaddr = #cir.block_addr_info<@some_func, "some_label"> : !cir.ptr<!void>
+// CHECK-DAG: test.label = #cir<label "some_label">
 // CHECK-DAG: test.oclversion = #cir.cl.version<3, 0>
 // CHECK-DAG: test.i8 = #cir.int<127> : !u8i
 // CHECK-DAG: test.s32 = #cir.int<-559038737> : !s32i

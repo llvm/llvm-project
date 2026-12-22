@@ -163,10 +163,9 @@ body: |
     ; GCN: liveins: $sgpr0
     ; GCN-NEXT: {{  $}}
     ; GCN-NEXT: [[COPY:%[0-9]+]]:_(i32) = COPY $sgpr0
-    ; GCN-NEXT: [[C:%[0-9]+]]:_(i32) = G_CONSTANT i32 0
-    ; GCN-NEXT: [[C1:%[0-9]+]]:_(i32) = G_CONSTANT i32 25
-    ; GCN-NEXT: [[UBFX:%[0-9]+]]:_(i32) = G_UBFX [[COPY]], [[C]](i32), [[C1]]
-    ; GCN-NEXT: $sgpr0 = COPY [[UBFX]](i32)
+    ; GCN-NEXT: [[C:%[0-9]+]]:_(i32) = G_CONSTANT i32 33554431
+    ; GCN-NEXT: [[AND:%[0-9]+]]:_(i32) = G_AND [[COPY]], [[C]]
+    ; GCN-NEXT: $sgpr0 = COPY [[AND]](i32)
     %0:_(i32) = COPY $sgpr0
     %1:_(i32) = G_CONSTANT i32 0
     %2:_(i32) = G_CONSTANT i32 25
@@ -187,10 +186,9 @@ body: |
     ; GCN: liveins: $vgpr0
     ; GCN-NEXT: {{  $}}
     ; GCN-NEXT: [[COPY:%[0-9]+]]:_(i32) = COPY $vgpr0
-    ; GCN-NEXT: [[C:%[0-9]+]]:_(i32) = G_CONSTANT i32 0
-    ; GCN-NEXT: [[C1:%[0-9]+]]:_(i32) = G_CONSTANT i32 1
-    ; GCN-NEXT: [[UBFX:%[0-9]+]]:_(i32) = G_UBFX [[COPY]], [[C]](i32), [[C1]]
-    ; GCN-NEXT: $vgpr0 = COPY [[UBFX]](i32)
+    ; GCN-NEXT: [[C:%[0-9]+]]:_(i32) = G_CONSTANT i32 1
+    ; GCN-NEXT: [[AND:%[0-9]+]]:_(i32) = G_AND [[COPY]], [[C]]
+    ; GCN-NEXT: $vgpr0 = COPY [[AND]](i32)
     %0:_(i32) = COPY $vgpr0
     %1:_(i32) = G_CONSTANT i32 0
     %2:_(i32) = G_CONSTANT i32 1
@@ -211,10 +209,7 @@ body: |
     ; GCN: liveins: $vgpr0
     ; GCN-NEXT: {{  $}}
     ; GCN-NEXT: [[COPY:%[0-9]+]]:_(i32) = COPY $vgpr0
-    ; GCN-NEXT: [[C:%[0-9]+]]:_(i32) = G_CONSTANT i32 0
-    ; GCN-NEXT: [[C1:%[0-9]+]]:_(i32) = G_CONSTANT i32 32
-    ; GCN-NEXT: [[UBFX:%[0-9]+]]:_(i32) = G_UBFX [[COPY]], [[C]](i32), [[C1]]
-    ; GCN-NEXT: $vgpr0 = COPY [[UBFX]](i32)
+    ; GCN-NEXT: $vgpr0 = COPY [[COPY]](i32)
     %0:_(i32) = COPY $vgpr0
     %1:_(i32) = G_CONSTANT i32 0
     %2:_(i32) = G_CONSTANT i32 32
@@ -239,10 +234,7 @@ body: |
     ; GCN-NEXT: [[COPY:%[0-9]+]]:_(i32) = COPY $vgpr0
     ; GCN-NEXT: [[C:%[0-9]+]]:_(i32) = G_CONSTANT i32 255
     ; GCN-NEXT: [[AND:%[0-9]+]]:_(i32) = G_AND [[COPY]], [[C]]
-    ; GCN-NEXT: [[C1:%[0-9]+]]:_(i32) = G_CONSTANT i32 0
-    ; GCN-NEXT: [[C2:%[0-9]+]]:_(i32) = G_CONSTANT i32 16
-    ; GCN-NEXT: [[UBFX:%[0-9]+]]:_(i32) = G_UBFX [[AND]], [[C1]](i32), [[C2]]
-    ; GCN-NEXT: $vgpr0 = COPY [[UBFX]](i32)
+    ; GCN-NEXT: $vgpr0 = COPY [[AND]](i32)
     %0:_(i32) = COPY $vgpr0
     %1:_(i32) = G_CONSTANT i32 255
     %2:_(i32) = G_AND %0, %1
@@ -313,10 +305,9 @@ body: |
     ; GCN: liveins: $vgpr0_vgpr1
     ; GCN-NEXT: {{  $}}
     ; GCN-NEXT: [[COPY:%[0-9]+]]:_(i64) = COPY $vgpr0_vgpr1
-    ; GCN-NEXT: [[C:%[0-9]+]]:_(i32) = G_CONSTANT i32 0
-    ; GCN-NEXT: [[C1:%[0-9]+]]:_(i32) = G_CONSTANT i32 8
-    ; GCN-NEXT: [[UBFX:%[0-9]+]]:_(s64) = G_UBFX [[COPY]], [[C]](i32), [[C1]]
-    ; GCN-NEXT: $vgpr0_vgpr1 = COPY [[UBFX]](s64)
+    ; GCN-NEXT: [[C:%[0-9]+]]:_(s64) = G_CONSTANT i64 255
+    ; GCN-NEXT: [[AND:%[0-9]+]]:_(s64) = G_AND [[COPY]], [[C]]
+    ; GCN-NEXT: $vgpr0_vgpr1 = COPY [[AND]](s64)
     %0:_(i64) = COPY $vgpr0_vgpr1
     %1:_(i32) = G_CONSTANT i32 0
     %2:_(i32) = G_CONSTANT i32 8

@@ -16105,14 +16105,14 @@ define amdgpu_kernel void @test_limited_sgpr(ptr addrspace(1) %out, ptr addrspac
 ;
 ; GFX8-LABEL: test_limited_sgpr:
 ; GFX8:       ; %bb.0: ; %entry
-; GFX8-NEXT:    s_load_dwordx4 s[28:31], s[4:5], 0x24
+; GFX8-NEXT:    s_load_dwordx4 s[4:7], s[4:5], 0x24
 ; GFX8-NEXT:    v_mbcnt_lo_u32_b32 v0, -1, 0
 ; GFX8-NEXT:    v_mbcnt_hi_u32_b32 v0, -1, v0
 ; GFX8-NEXT:    v_lshlrev_b32_e32 v9, 8, v0
 ; GFX8-NEXT:    s_mov_b32 s76, SCRATCH_RSRC_DWORD0
 ; GFX8-NEXT:    s_waitcnt lgkmcnt(0)
-; GFX8-NEXT:    v_add_u32_e32 v2, vcc, s30, v9
-; GFX8-NEXT:    v_mov_b32_e32 v0, s31
+; GFX8-NEXT:    v_add_u32_e32 v2, vcc, s6, v9
+; GFX8-NEXT:    v_mov_b32_e32 v0, s7
 ; GFX8-NEXT:    v_addc_u32_e32 v3, vcc, 0, v0, vcc
 ; GFX8-NEXT:    v_add_u32_e32 v0, vcc, 0xf0, v2
 ; GFX8-NEXT:    v_addc_u32_e32 v1, vcc, 0, v3, vcc
@@ -16279,19 +16279,19 @@ define amdgpu_kernel void @test_limited_sgpr(ptr addrspace(1) %out, ptr addrspac
 ; GFX8-NEXT:    ; def s[36:43]
 ; GFX8-NEXT:    ;;#ASMEND
 ; GFX8-NEXT:    ;;#ASMSTART
-; GFX8-NEXT:    ; def s[20:27]
+; GFX8-NEXT:    ; def s[24:31]
 ; GFX8-NEXT:    ;;#ASMEND
 ; GFX8-NEXT:    ;;#ASMSTART
-; GFX8-NEXT:    ; def s[12:19]
+; GFX8-NEXT:    ; def s[16:23]
 ; GFX8-NEXT:    ;;#ASMEND
 ; GFX8-NEXT:    ;;#ASMSTART
-; GFX8-NEXT:    ; def s[8:11]
+; GFX8-NEXT:    ; def s[12:15]
 ; GFX8-NEXT:    ;;#ASMEND
 ; GFX8-NEXT:    ;;#ASMSTART
-; GFX8-NEXT:    ; def s[6:7]
+; GFX8-NEXT:    ; def s[8:9]
 ; GFX8-NEXT:    ;;#ASMEND
 ; GFX8-NEXT:    ;;#ASMSTART
-; GFX8-NEXT:    ; def s4
+; GFX8-NEXT:    ; def s6
 ; GFX8-NEXT:    ;;#ASMEND
 ; GFX8-NEXT:    buffer_load_dword v0, off, s[76:79], s0 ; 4-byte Folded Reload
 ; GFX8-NEXT:    buffer_load_dword v1, off, s[76:79], s0 offset:4 ; 4-byte Folded Reload
@@ -16303,7 +16303,7 @@ define amdgpu_kernel void @test_limited_sgpr(ptr addrspace(1) %out, ptr addrspac
 ; GFX8-NEXT:    s_cbranch_execz .LBB1_2
 ; GFX8-NEXT:  ; %bb.1: ; %bb0
 ; GFX8-NEXT:    ;;#ASMSTART
-; GFX8-NEXT:    ; use s[44:51],s[36:43],s[20:27],s[12:19],s[8:11],s[6:7]
+; GFX8-NEXT:    ; use s[44:51],s[36:43],s[24:31],s[16:23],s[12:15],s[8:9]
 ; GFX8-NEXT:    ;;#ASMEND
 ; GFX8-NEXT:    ;;#ASMSTART
 ; GFX8-NEXT:    ;;#ASMEND
@@ -16326,8 +16326,8 @@ define amdgpu_kernel void @test_limited_sgpr(ptr addrspace(1) %out, ptr addrspac
 ; GFX8-NEXT:    buffer_load_dword v6, off, s[76:79], s0 offset:8 ; 4-byte Folded Reload
 ; GFX8-NEXT:    buffer_load_dword v7, off, s[76:79], s0 offset:12 ; 4-byte Folded Reload
 ; GFX8-NEXT:    s_waitcnt vmcnt(5)
-; GFX8-NEXT:    v_add_u32_e32 v2, vcc, s28, v9
-; GFX8-NEXT:    v_mov_b32_e32 v0, s29
+; GFX8-NEXT:    v_add_u32_e32 v2, vcc, s4, v9
+; GFX8-NEXT:    v_mov_b32_e32 v0, s5
 ; GFX8-NEXT:    s_waitcnt vmcnt(4)
 ; GFX8-NEXT:    v_addc_u32_e32 v3, vcc, 0, v0, vcc
 ; GFX8-NEXT:    s_mov_b32 s0, 0x80800

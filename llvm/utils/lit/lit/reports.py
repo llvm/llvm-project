@@ -196,9 +196,12 @@ class XunitReport(Report):
 def gen_resultdb_test_entry(
     test_name, start_time, elapsed_time, test_output, result_code, is_expected
 ):
+    start = datetime.datetime.fromtimestamp(start_time, datetime.timezone.utc)
     test_data = {
         "testId": test_name,
-        "start_time": datetime.datetime.fromtimestamp(start_time).isoformat() + "Z",
+        # Use "Z" to make UTC explicit and produce canonical RFC 3339, which
+        # ResultDB consumers use by default.
+        "start_time": start.isoformat().replace("+00:00", "Z"),
         "duration": "%.9fs" % elapsed_time,
         "summary_html": '<p><text-artifact artifact-id="artifact-content-in-request"></p>',
         "artifacts": {
@@ -258,12 +261,16 @@ class ResultDBReport(Report):
                     tests_data.append(
                         gen_resultdb_test_entry(
                             test_name=micro_full_name,
-                            start_time=micro_test.start
-                            if micro_test.start
-                            else test.result.start,
-                            elapsed_time=micro_test.elapsed
-                            if micro_test.elapsed
-                            else test.result.elapsed,
+                            start_time=(
+                                micro_test.start
+                                if micro_test.start
+                                else test.result.start
+                            ),
+                            elapsed_time=(
+                                micro_test.elapsed
+                                if micro_test.elapsed
+                                else test.result.elapsed
+                            ),
                             test_output=micro_test.output,
                             result_code=micro_test.code,
                             is_expected=not micro_test.code.isFailure,
