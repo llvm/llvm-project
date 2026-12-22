@@ -5936,6 +5936,33 @@ let TargetPrefix = "x86" in {
 }
 
 //===----------------------------------------------------------------------===//
+// ACE_OP_FP16 / ACE_OP_FP32
+
+let TargetPrefix = "x86" in {
+  // ACE FP16/FP32 outer products - user-facing intrinsics
+  def int_x86_acev2_top2phps : ClangBuiltin<"__builtin_ia32_top2phps">,
+              Intrinsic<[], [llvm_i8_ty, llvm_v32f16_ty, llvm_v32f16_ty],
+                        [ImmArg<ArgIndex<0>>]>;
+  def int_x86_acev2_top1ps : ClangBuiltin<"__builtin_ia32_top1ps_round">,
+              Intrinsic<[], [llvm_i8_ty, llvm_v16f32_ty, llvm_v16f32_ty,
+                             llvm_i32_ty],
+                        [ImmArg<ArgIndex<0>>, ImmArg<ArgIndex<3>>]>;
+
+  // ACE FP16/FP32 outer products - internal intrinsics
+  def int_x86_acev2_top2phps_internal :
+              ClangBuiltin<"__builtin_ia32_top2phps_internal">,
+              Intrinsic<[llvm_x86amx_ty],
+                        [llvm_i16_ty, llvm_i16_ty, llvm_x86amx_ty,
+                         llvm_v32f16_ty, llvm_v32f16_ty], []>;
+  def int_x86_acev2_top1ps_internal :
+              ClangBuiltin<"__builtin_ia32_top1ps_internal">,
+              Intrinsic<[llvm_x86amx_ty],
+                        [llvm_i16_ty, llvm_i16_ty, llvm_x86amx_ty,
+                         llvm_v16f32_ty, llvm_v16f32_ty, llvm_i32_ty],
+                        [ImmArg<ArgIndex<5>>]>;
+}
+
+//===----------------------------------------------------------------------===//
 let TargetPrefix = "x86" in {
 // CMPCCXADD
 def int_x86_cmpccxadd32
