@@ -50,8 +50,8 @@ body:             |
     ; CHECK-NEXT: $x9 = ADDXri $x9, 16, 0
     ; CHECK-NEXT: $x9 = ADDXri $x9, 16, 0
     ; CHECK-NEXT: $x9 = ADDXri $x9, 16, 0
-    ; CHECK-NEXT: BL @OUTLINED_FUNCTION_0, implicit-def $lr, implicit $sp, implicit-def $lr, implicit-def $x8, implicit-def $x9, implicit $sp, implicit $x0, implicit $x9
-    ; CHECK-NEXT: BL @OUTLINED_FUNCTION_0, implicit-def $lr, implicit $sp, implicit-def $lr, implicit-def $x8, implicit-def $x9, implicit $sp, implicit $x0, implicit $x9
+    ; CHECK-NEXT: BL @OUTLINED_FUNCTION_0, implicit-def $lr, implicit $sp, implicit-def $lr, implicit-def $x8, implicit-def $x9, implicit $x9, implicit $x0, implicit $sp
+    ; CHECK-NEXT: BL @OUTLINED_FUNCTION_0, implicit-def $lr, implicit $sp, implicit-def $lr, implicit-def $x8, implicit-def $x9, implicit $x9, implicit $x0, implicit $sp
     ; CHECK-NEXT: RET undef $x9
 
     ; CHECK-LABEL: name: OUTLINED_FUNCTION_0
