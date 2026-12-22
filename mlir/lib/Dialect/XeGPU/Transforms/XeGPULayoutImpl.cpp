@@ -3473,7 +3473,9 @@ xegpu::DistributeLayoutAttr xegpu::inferSourceLayoutFromResultForNonAnchorOp(
 // For a loop terminator operand (scf.for's scf.yield, scf.while's
 // scf.condition), returns the layout of the region iter_arg it forwards into,
 // which is the authoritative loop-carried layout, or nullptr when that position
-// was never assigned a layout.
+// was never assigned a layout. An scf.for with a static trip count of one never
+// branches back into its body, so its yield operands feed no iter_arg; for
+// those, returns the layout of the loop result instead.
 static xegpu::DistributeLayoutAttr getLoopCarriedLayoutForYieldOperand(
     RegionBranchTerminatorOpInterface terminator, OpOperand &operand) {
   auto branch = dyn_cast<RegionBranchOpInterface>(terminator->getParentOp());
@@ -3485,6 +3487,15 @@ static xegpu::DistributeLayoutAttr getLoopCarriedLayoutForYieldOperand(
   auto it = mapping.find(&operand);
   if (it == mapping.end())
     return nullptr;
+  // `it->second` lists where the yield operand flows: iter_arg and/or loop
+  // result. A loop that runs exactly once has no iter_arg in the list; use the
+  // loop result.
+  if (llvm::none_of(it->second, llvm::IsaPred<BlockArgument>)) {
+    for (Value input : it->second)
+      if (auto result = dyn_cast<OpResult>(input))
+        return xegpu::getDistributeLayoutAttr(result);
+    return nullptr;
+  }
   xegpu::DistributeLayoutAttr iterArgLayout;
   for (auto arg : llvm::make_isa_range<BlockArgument>(it->second)) {
     xegpu::DistributeLayoutAttr layout = xegpu::getDistributeLayoutAttr(arg);
