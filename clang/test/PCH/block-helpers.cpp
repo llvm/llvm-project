@@ -11,9 +11,9 @@
 // CHECK: %[[X:.*]] = alloca %[[STRUCT_BLOCK_BYREF_X]], align 8
 // CHECK: %[[Y:.*]] = alloca %[[STRUCT_BLOCK_BYREF_Y]], align 8
 // CHECK: %[[BLOCK:.*]] = alloca <{ ptr, i32, i32, ptr, ptr, ptr, ptr }>, align 8
-// CHECK: %[[BLOCK_CAPTURED:.*]] = getelementptr inbounds nuw <{ ptr, i32, i32, ptr, ptr, ptr, ptr }>, ptr %[[BLOCK]], i32 0, i32 5
+// CHECK: %[[BLOCK_CAPTURED:.*]] = getelementptr inbounds nuw i8, ptr %[[BLOCK]], i64 32
 // CHECK: store ptr %[[X]], ptr %[[BLOCK_CAPTURED]], align 8
-// CHECK: %[[BLOCK_CAPTURED10:.*]] = getelementptr inbounds nuw <{ ptr, i32, i32, ptr, ptr, ptr, ptr }>, ptr %[[BLOCK]], i32 0, i32 6
+// CHECK: %[[BLOCK_CAPTURED10:.*]] = getelementptr inbounds nuw i8, ptr %[[BLOCK]], i64 40
 // CHECK: store ptr %[[Y]], ptr %[[BLOCK_CAPTURED10]], align 8
 
 // CHECK-LABEL: define internal void @___ZN1S1mEv_block_invoke(
@@ -30,7 +30,7 @@
 // The block captures 'this'; its type comes from the PCH.
 // CHECK-LABEL: define internal noundef i32 @___ZN1T1nEv_block_invoke(
 // CHECK: %[[THIS:.*]] = load ptr, ptr %block.captured-this
-// CHECK: getelementptr inbounds nuw %struct.T, ptr %[[THIS]], i32 0, i32 0
+// CHECK: getelementptr inbounds nuw i8, ptr %[[THIS]], i64 0
 void test() {
   S s;
   s.m();

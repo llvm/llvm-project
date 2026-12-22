@@ -333,7 +333,8 @@ exit:
 }
 
 ; The offset is loaded in the loop, so the addresses are not recurrences of
-; the loop and the index arithmetic is vectorized as before.
+; the loop. With AVX-512 the loads are gathered; with AVX2 extracting the
+; index lanes for scalar loads is not profitable.
 
 define i32 @variant_offset(ptr %base, ptr %dims, i64 %n) {
 ; AVX2-LABEL: define i32 @variant_offset(
@@ -341,29 +342,30 @@ define i32 @variant_offset(ptr %base, ptr %dims, i64 %n) {
 ; AVX2-NEXT:  [[ENTRY:.*]]:
 ; AVX2-NEXT:    [[STRIDE:%.*]] = load i64, ptr [[DIMS]], align 8
 ; AVX2-NEXT:    [[OFF_PTR:%.*]] = getelementptr i8, ptr [[DIMS]], i64 8
-; AVX2-NEXT:    [[TMP0:%.*]] = insertelement <4 x i64> poison, i64 [[STRIDE]], i64 0
-; AVX2-NEXT:    [[TMP1:%.*]] = shufflevector <4 x i64> [[TMP0]], <4 x i64> poison, <4 x i32> zeroinitializer
 ; AVX2-NEXT:    br label %[[LOOP:.*]]
 ; AVX2:       [[LOOP]]:
 ; AVX2-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
 ; AVX2-NEXT:    [[ACC:%.*]] = phi i32 [ 0, %[[ENTRY]] ], [ [[ACC_NEXT:%.*]], %[[LOOP]] ]
 ; AVX2-NEXT:    [[OFF:%.*]] = load i64, ptr [[OFF_PTR]], align 8
-; AVX2-NEXT:    [[TMP2:%.*]] = insertelement <4 x i64> poison, i64 [[IV]], i64 0
-; AVX2-NEXT:    [[TMP3:%.*]] = shufflevector <4 x i64> [[TMP2]], <4 x i64> poison, <4 x i32> zeroinitializer
-; AVX2-NEXT:    [[TMP4:%.*]] = add <4 x i64> [[TMP3]], <i64 1, i64 2, i64 3, i64 4>
+; AVX2-NEXT:    [[I1:%.*]] = add i64 [[IV]], 1
+; AVX2-NEXT:    [[I2:%.*]] = add i64 [[IV]], 2
+; AVX2-NEXT:    [[I3:%.*]] = add i64 [[IV]], 3
 ; AVX2-NEXT:    [[IV_NEXT]] = add i64 [[IV]], 4
-; AVX2-NEXT:    [[TMP5:%.*]] = mul <4 x i64> [[TMP1]], [[TMP4]]
-; AVX2-NEXT:    [[TMP6:%.*]] = insertelement <4 x i64> poison, i64 [[OFF]], i64 0
-; AVX2-NEXT:    [[TMP7:%.*]] = shufflevector <4 x i64> [[TMP6]], <4 x i64> poison, <4 x i32> zeroinitializer
-; AVX2-NEXT:    [[TMP8:%.*]] = add <4 x i64> [[TMP7]], [[TMP5]]
-; AVX2-NEXT:    [[TMP9:%.*]] = shl <4 x i64> [[TMP8]], splat (i64 2)
-; AVX2-NEXT:    [[TMP10:%.*]] = extractelement <4 x i64> [[TMP9]], i64 0
+; AVX2-NEXT:    [[M0:%.*]] = mul i64 [[STRIDE]], [[I1]]
+; AVX2-NEXT:    [[M1:%.*]] = mul i64 [[STRIDE]], [[I2]]
+; AVX2-NEXT:    [[M2:%.*]] = mul i64 [[STRIDE]], [[I3]]
+; AVX2-NEXT:    [[M3:%.*]] = mul i64 [[STRIDE]], [[IV_NEXT]]
+; AVX2-NEXT:    [[A0:%.*]] = add i64 [[OFF]], [[M0]]
+; AVX2-NEXT:    [[A1:%.*]] = add i64 [[OFF]], [[M1]]
+; AVX2-NEXT:    [[A2:%.*]] = add i64 [[OFF]], [[M2]]
+; AVX2-NEXT:    [[A3:%.*]] = add i64 [[OFF]], [[M3]]
+; AVX2-NEXT:    [[TMP10:%.*]] = shl i64 [[A0]], 2
+; AVX2-NEXT:    [[TMP11:%.*]] = shl i64 [[A1]], 2
+; AVX2-NEXT:    [[TMP12:%.*]] = shl i64 [[A2]], 2
+; AVX2-NEXT:    [[TMP13:%.*]] = shl i64 [[A3]], 2
 ; AVX2-NEXT:    [[P0:%.*]] = getelementptr i8, ptr [[BASE]], i64 [[TMP10]]
-; AVX2-NEXT:    [[TMP11:%.*]] = extractelement <4 x i64> [[TMP9]], i64 1
 ; AVX2-NEXT:    [[P1:%.*]] = getelementptr i8, ptr [[BASE]], i64 [[TMP11]]
-; AVX2-NEXT:    [[TMP12:%.*]] = extractelement <4 x i64> [[TMP9]], i64 2
 ; AVX2-NEXT:    [[P2:%.*]] = getelementptr i8, ptr [[BASE]], i64 [[TMP12]]
-; AVX2-NEXT:    [[TMP13:%.*]] = extractelement <4 x i64> [[TMP9]], i64 3
 ; AVX2-NEXT:    [[P3:%.*]] = getelementptr i8, ptr [[BASE]], i64 [[TMP13]]
 ; AVX2-NEXT:    [[L0:%.*]] = load i32, ptr [[P0]], align 4
 ; AVX2-NEXT:    [[L1:%.*]] = load i32, ptr [[P1]], align 4
@@ -694,6 +696,77 @@ loop:
 
 exit:
   ret i32 %acc.next
+}
+
+; Header PHIs that are affine recurrences of the loop differing only by
+; constants can be rewritten by LSR in terms of a single induction variable.
+; Vectorizing them loses this benefit, which is accounted for in the cost of
+; the PHI node.
+
+; The offset is a legal add immediate, so LSR can share one induction variable
+; and vectorizing the PHIs is not profitable.
+define void @iv2_i64_foldable_offset(ptr %out, i64 %n) {
+; CHECK-LABEL: define void @iv2_i64_foldable_offset(
+; CHECK-SAME: ptr [[OUT:%.*]], i64 [[N:%.*]]) #[[ATTR0]] {
+; CHECK-NEXT:  [[ENTRY:.*]]:
+; CHECK-NEXT:    br label %[[LOOP:.*]]
+; CHECK:       [[LOOP]]:
+; CHECK-NEXT:    [[TMP0:%.*]] = phi <2 x i64> [ <i64 0, i64 1>, %[[ENTRY]] ], [ [[TMP1:%.*]], %[[LOOP]] ]
+; CHECK-NEXT:    store <2 x i64> [[TMP0]], ptr [[OUT]], align 8
+; CHECK-NEXT:    [[TMP1]] = add <2 x i64> [[TMP0]], splat (i64 64)
+; CHECK-NEXT:    [[N0:%.*]] = extractelement <2 x i64> [[TMP1]], i64 0
+; CHECK-NEXT:    [[C:%.*]] = icmp slt i64 [[N0]], [[N]]
+; CHECK-NEXT:    br i1 [[C]], label %[[LOOP]], label %[[EXIT:.*]]
+; CHECK:       [[EXIT]]:
+; CHECK-NEXT:    ret void
+;
+entry:
+  br label %loop
+loop:
+  %i0 = phi i64 [ 0, %entry ], [ %n0, %loop ]
+  %i1 = phi i64 [ 1, %entry ], [ %n1, %loop ]
+  %p1 = getelementptr i64, ptr %out, i64 1
+  store i64 %i0, ptr %out
+  store i64 %i1, ptr %p1
+  %n0 = add i64 %i0, 64
+  %n1 = add i64 %i1, 64
+  %c = icmp slt i64 %n0, %n
+  br i1 %c, label %loop, label %exit
+exit:
+  ret void
+}
+
+; The offset is not a legal add immediate, so there is no LSR benefit to lose
+; and the PHIs are vectorized.
+define void @iv2_i64_non_foldable_offset(ptr %out, i64 %n) {
+; CHECK-LABEL: define void @iv2_i64_non_foldable_offset(
+; CHECK-SAME: ptr [[OUT:%.*]], i64 [[N:%.*]]) #[[ATTR0]] {
+; CHECK-NEXT:  [[ENTRY:.*]]:
+; CHECK-NEXT:    br label %[[LOOP:.*]]
+; CHECK:       [[LOOP]]:
+; CHECK-NEXT:    [[TMP0:%.*]] = phi <2 x i64> [ <i64 0, i64 8589934592>, %[[ENTRY]] ], [ [[TMP1:%.*]], %[[LOOP]] ]
+; CHECK-NEXT:    store <2 x i64> [[TMP0]], ptr [[OUT]], align 8
+; CHECK-NEXT:    [[TMP1]] = add <2 x i64> [[TMP0]], splat (i64 64)
+; CHECK-NEXT:    [[TMP2:%.*]] = extractelement <2 x i64> [[TMP1]], i64 0
+; CHECK-NEXT:    [[C:%.*]] = icmp slt i64 [[TMP2]], [[N]]
+; CHECK-NEXT:    br i1 [[C]], label %[[LOOP]], label %[[EXIT:.*]]
+; CHECK:       [[EXIT]]:
+; CHECK-NEXT:    ret void
+;
+entry:
+  br label %loop
+loop:
+  %i0 = phi i64 [ 0, %entry ], [ %n0, %loop ]
+  %i1 = phi i64 [ 8589934592, %entry ], [ %n1, %loop ]
+  %p1 = getelementptr i64, ptr %out, i64 1
+  store i64 %i0, ptr %out
+  store i64 %i1, ptr %p1
+  %n0 = add i64 %i0, 64
+  %n1 = add i64 %i1, 64
+  %c = icmp slt i64 %n0, %n
+  br i1 %c, label %loop, label %exit
+exit:
+  ret void
 }
 
 declare void @use(ptr)

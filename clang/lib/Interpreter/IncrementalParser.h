@@ -27,7 +27,10 @@ class Parser;
 class Sema;
 class TranslationUnitDecl;
 class IncrementalAction;
+class IncrementalStateTracker;
 struct PartialTranslationUnit;
+class PTUMutationActions;
+class PTUMutationRecorder;
 
 /// Provides support for incremental compilation. Keeps track of the state
 /// changes between the subsequent incremental input.
@@ -50,6 +53,10 @@ protected:
   IncrementalAction *Act = nullptr;
 
   std::list<PartialTranslationUnit> &PTUs;
+
+  std::unique_ptr<IncrementalStateTracker> Tracker;
+  std::unique_ptr<PTUMutationActions> MutationActions;
+  std::unique_ptr<PTUMutationRecorder> MutationRecorder;
 
 public:
   IncrementalParser(CompilerInstance &Instance, IncrementalAction *Act,

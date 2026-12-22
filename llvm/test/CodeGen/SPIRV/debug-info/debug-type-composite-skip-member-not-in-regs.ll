@@ -7,7 +7,7 @@
 ; composite itself is still emitted, with no members.
 
 ; CHECK-SPIRV: OpExtInstImport "NonSemantic.Shader.DebugInfo.100"
-; CHECK-SPIRV: OpExtInst {{%[0-9]+}} {{%[0-9]+}} DebugTypeComposite
+; CHECK-SPIRV: OpExtInst %[[#]] %[[#]] DebugTypeComposite
 
 define spir_func void @test() !dbg !13 {
 entry:

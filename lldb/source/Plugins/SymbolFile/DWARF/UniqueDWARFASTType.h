@@ -11,7 +11,7 @@
 
 #include <vector>
 
-#include "llvm/ADT/DenseMap.h"
+#include "llvm/ADT/StringMap.h"
 
 #include "DWARFDIE.h"
 #include "lldb/Core/Declaration.h"
@@ -81,15 +81,14 @@ public:
 
   ~UniqueDWARFASTTypeMap() = default;
 
-  void Insert(ConstString name, const UniqueDWARFASTType &entry) {
-    m_collection[name.GetCString()].Append(entry);
+  void Insert(llvm::StringRef name, const UniqueDWARFASTType &entry) {
+    m_collection[name].Append(entry);
   }
 
-  UniqueDWARFASTType *Find(ConstString name, const DWARFDIE &die,
+  UniqueDWARFASTType *Find(llvm::StringRef name, const DWARFDIE &die,
                            const Declaration &decl, const int32_t byte_size,
                            bool is_forward_declaration) {
-    const char *unique_name_cstr = name.GetCString();
-    collection::iterator pos = m_collection.find(unique_name_cstr);
+    collection::iterator pos = m_collection.find(name);
     if (pos != m_collection.end()) {
       return pos->second.Find(die, decl, byte_size, is_forward_declaration);
     }
@@ -97,8 +96,7 @@ public:
   }
 
 protected:
-  // A unique name string should be used
-  typedef llvm::DenseMap<const char *, UniqueDWARFASTTypeList> collection;
+  typedef llvm::StringMap<UniqueDWARFASTTypeList> collection;
   collection m_collection;
 };
 } // namespace dwarf

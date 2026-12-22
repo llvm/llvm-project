@@ -3,7 +3,7 @@
 // RUN: %clang_cc1 -triple aarch64-none-linux-android21 -std=c++20 -mconstructor-aliases -O0 -fclangir -emit-llvm %s -o %t-cir.ll
 // RUN: FileCheck --check-prefix=LLVM --input-file=%t-cir.ll %s
 // RUN: %clang_cc1 -triple aarch64-none-linux-android21 -std=c++20 -mconstructor-aliases -O0 -emit-llvm %s -o %t.ll
-// RUN: FileCheck --check-prefix=OGCG --input-file=%t.ll %s
+// RUN: FileCheck --check-prefix=LLVM --input-file=%t.ll %s
 
 // TODO(cir): Try to emit base destructor as an alias at O1 or higher.
 
@@ -30,10 +30,6 @@ B::~B() { }
 // LLVM: @_ZN1BD1Ev = unnamed_addr alias void (ptr), ptr @_ZN1BD2Ev
 // LLVM: @_ZN1CD1Ev = unnamed_addr alias void (ptr), ptr @_ZN1CD2Ev
 
-// OGCG: @_ZN1BD1Ev = unnamed_addr alias void (ptr), ptr @_ZN1BD2Ev
-// OGCG: @_ZN1CD1Ev = unnamed_addr alias void (ptr), ptr @_ZN1CD2Ev
-
-
 // Base (D2) dtor for B: calls A's base dtor.
 
 // CIR: cir.func{{.*}} @_ZN1BD2Ev
@@ -44,14 +40,10 @@ B::~B() { }
 // LLVM:   call void @_ZN6MemberD1Ev
 // LLVM:   call void @_ZN1AD2Ev
 
-// OGCG: define{{.*}} @_ZN1BD2Ev
-// OGCG:   call void @_ZN6MemberD1Ev
-// OGCG:   call void @_ZN1AD2Ev
-
 // Complete (D1) dtor for B: just an alias because there are no virtual bases.
 
 // CIR: cir.func{{.*}} @_ZN1BD1Ev(!cir.ptr<!rec_B>) alias(@_ZN1BD2Ev)
-// This is defined above for LLVM and OGCG.
+// This is defined above for LLVM.
 
 // Deleting (D0) dtor for B: defers to the complete dtor but also calls operator delete.
 
@@ -63,11 +55,7 @@ B::~B() { }
 
 // LLVM: define{{.*}} void @_ZN1BD0Ev
 // LLVM:   call void @_ZN1BD1Ev(ptr {{.*}} %[[THIS:.*]])
-// LLVM:   call void @_ZdlPvm(ptr {{.*}} %[[THIS]], i64 {{.*}} 16)
-
-// OGCG: define{{.*}} @_ZN1BD0Ev
-// OGCG:   call void @_ZN1BD1Ev(ptr{{.*}} %[[THIS:.*]])
-// OGCG:   call void @_ZdlPvm(ptr{{.*}} %[[THIS]], i64{{.*}} 16)
+// LLVM:   call void @_ZdlPvm(ptr allocptr noundef %[[THIS]], i64 noundef 16)
 
 struct C : B {
   ~C();
@@ -84,13 +72,10 @@ C::~C() { }
 // LLVM: define{{.*}} void @_ZN1CD2Ev
 // LLVM:   call void @_ZN1BD2Ev
 
-// OGCG: define{{.*}} @_ZN1CD2Ev
-// OGCG:   call void @_ZN1BD2Ev
-
 // Complete (D1) dtor for C: just an alias because there are no virtual bases.
 
 // CIR: cir.func{{.*}} @_ZN1CD1Ev(!cir.ptr<!rec_C>) alias(@_ZN1CD2Ev)
-// This is defined above for LLVM and OGCG.
+// This is defined above for LLVM.
 
 
 // Deleting (D0) dtor for C: defers to the complete dtor but also calls operator delete.
@@ -103,11 +88,7 @@ C::~C() { }
 
 // LLVM: define{{.*}} void @_ZN1CD0Ev
 // LLVM:   call void @_ZN1CD1Ev(ptr {{.*}} %[[THIS:.*]])
-// LLVM:   call void @_ZdlPvm(ptr {{.*}} %[[THIS]], i64 {{.*}} 16)
-
-// OGCG: define{{.*}} @_ZN1CD0Ev
-// OGCG:   call void @_ZN1CD1Ev(ptr{{.*}} %[[THIS:.*]])
-// OGCG:   call void @_ZdlPvm(ptr{{.*}} %[[THIS]], i64{{.*}} 16)
+// LLVM:   call void @_ZdlPvm(ptr allocptr noundef %[[THIS]], i64 noundef 16)
 
 namespace PR12798 {
   // A qualified call to a base class destructor should not undergo virtual
@@ -120,9 +101,6 @@ namespace PR12798 {
 
   // LLVM: define{{.*}} @_ZN7PR127981fINS_1AEEEvPT_
   // LLVM:   call void @_ZN7PR127981AD1Ev
-
-  // OGCG: define{{.*}} @_ZN7PR127981fINS_1AEEEvPT_
-  // OGCG:   call void @_ZN7PR127981AD1Ev
 
   template void f(A*);
 }
@@ -145,12 +123,6 @@ D::~D() = default;
 // LLVM: %[[THIS1:.*]] = load ptr, ptr %[[THIS_ADDR]], align 8
 // LLVM: ret void
 
-// OGCG: define {{.*}} @_ZN1DD2Ev
-// OGCG: %[[THIS_ADDR:.*]] = alloca ptr, align 8
-// OGCG: store ptr %[[THIS:.*]], ptr %[[THIS_ADDR]], align 8
-// OGCG: %[[THIS1:.*]] = load ptr, ptr %[[THIS_ADDR]], align 8
-// OGCG: ret void
-
 // CIR: cir.func {{.*}} @_ZN1DD1Ev(!cir.ptr<!rec_D>) alias(@_ZN1DD2Ev)
 
 // CIR: cir.func{{.*}} @_ZN1DD0Ev
@@ -165,10 +137,3 @@ D::~D() = default;
 // LLVM:  %[[THIS1:.*]] = load ptr, ptr %[[THIS_ADDR]], align 8
 // LLVM:  call void @llvm.trap()
 // LLVM:  unreachable
-
-// OGCG: define {{.*}} @_ZN1DD0Ev
-// OGCG:  %[[THIS_ADDR:.*]] = alloca ptr, align 8
-// OGCG:  store ptr %[[THIS:.*]], ptr %[[THIS_ADDR]], align 8
-// OGCG:  %[[THIS1:.*]] = load ptr, ptr %[[THIS_ADDR]], align 8
-// OGCG:  call void @llvm.trap()
-// OGCG:  unreachable

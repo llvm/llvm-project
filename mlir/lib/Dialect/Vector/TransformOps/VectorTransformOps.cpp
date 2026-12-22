@@ -110,11 +110,6 @@ void transform::ApplyVectorReductionToContractPatternsOp::populatePatterns(
   vector::populateVectorReductionToContractPatterns(patterns);
 }
 
-void transform::ApplyLowerCreateMaskPatternsOp::populatePatterns(
-    RewritePatternSet &patterns) {
-  vector::populateVectorMaskOpLoweringPatterns(patterns);
-}
-
 void transform::ApplyRankReducingSubviewPatternsOp::populatePatterns(
     RewritePatternSet &patterns) {
   vector::populateVectorTransferDropUnitDimsPatterns(patterns);
@@ -152,9 +147,17 @@ void transform::ApplyLowerContractionPatternsOp::populatePatterns(
                                          /*disableOuterProductLowering=*/true);
 }
 
-void transform::ApplyLowerMasksPatternsOp::populatePatterns(
+//===----------------------------------------------------------------------===//
+// Mask-related patterns
+//===----------------------------------------------------------------------===//
+void transform::ApplyRemoveMasksFromComputeOpsPatternsOp::populatePatterns(
     RewritePatternSet &patterns) {
-  populateVectorMaskOpLoweringPatterns(patterns);
+  vector::populateVectorRemoveMaskFromComputeOpsPatterns(patterns);
+}
+
+void transform::ApplyLowerCreateMaskPatternsOp::populatePatterns(
+    RewritePatternSet &patterns) {
+  populateVectorCreateMaskAndConstantMaskOpLoweringPatterns(patterns);
 }
 
 void transform::ApplyLowerMaskedTransfersPatternsOp::populatePatterns(
@@ -282,6 +285,11 @@ void transform::ApplyLowerTransposePatternsOp::populatePatterns(
     x86::avx2::populateSpecializedTransposeLoweringPatterns(
         patterns, avx2LoweringOptions, /*benefit=*/10);
   }
+}
+
+void transform::ApplyLowerTransposeToInterleavePatternsOp::populatePatterns(
+    RewritePatternSet &patterns) {
+  vector::populateVectorTransposeToInterleaveLoweringPatterns(patterns);
 }
 
 void transform::ApplyLowerInterleavePatternsOp::populatePatterns(

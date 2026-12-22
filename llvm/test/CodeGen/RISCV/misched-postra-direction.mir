@@ -1,25 +1,25 @@
-# RUN: llc -mtriple=riscv64 -mcpu=sifive-x280 -run-pass=postmisched \
+# RUN: llc -mtriple=riscv64 -mcpu=sifive-x280 -run-pass=post-mi-sched \
 # RUN:   -enable-post-misched -debug-only=machine-scheduler \
 # RUN:  -misched-dump-schedule-trace -misched-postra-direction=topdown \
 # RUN:  -o - %s 2>&1 | FileCheck --check-prefix=TOPDOWN %s
-# RUN: llc -mtriple=riscv64 -mcpu=sifive-x280 -run-pass=postmisched \
+# RUN: llc -mtriple=riscv64 -mcpu=sifive-x280 -run-pass=post-mi-sched \
 # RUN:   -enable-post-misched -debug-only=machine-scheduler \
 # RUN:   -misched-dump-schedule-trace -misched-postra-direction=bottomup \
 # RUN:   -o - %s 2>&1 | FileCheck --check-prefix=BOTTOMUP %s
-# RUN: llc -mtriple=riscv64 -mcpu=sifive-x280 -run-pass=postmisched \
+# RUN: llc -mtriple=riscv64 -mcpu=sifive-x280 -run-pass=post-mi-sched \
 # RUN:   -enable-post-misched -debug-only=machine-scheduler \
 # RUN:   -misched-dump-schedule-trace -misched-postra-direction=bidirectional \
 # RUN:   -o - %s 2>&1 | FileCheck --check-prefix=BIDIRECTIONAL %s
 
-# RUN: llc -mtriple=riscv64 -mcpu=sifive-x280 -passes=postmisched \
+# RUN: llc -mtriple=riscv64 -mcpu=sifive-x280 -passes=post-mi-sched \
 # RUN:   -enable-post-misched -debug-only=machine-scheduler \
 # RUN:  -misched-dump-schedule-trace -misched-postra-direction=topdown \
 # RUN:  -o - %s 2>&1 | FileCheck --check-prefix=TOPDOWN %s
-# RUN: llc -mtriple=riscv64 -mcpu=sifive-x280 -passes=postmisched \
+# RUN: llc -mtriple=riscv64 -mcpu=sifive-x280 -passes=post-mi-sched \
 # RUN:   -enable-post-misched -debug-only=machine-scheduler \
 # RUN:   -misched-dump-schedule-trace -misched-postra-direction=bottomup \
 # RUN:   -o - %s 2>&1 | FileCheck --check-prefix=BOTTOMUP %s
-# RUN: llc -mtriple=riscv64 -mcpu=sifive-x280 -passes=postmisched \
+# RUN: llc -mtriple=riscv64 -mcpu=sifive-x280 -passes=post-mi-sched \
 # RUN:   -enable-post-misched -debug-only=machine-scheduler \
 # RUN:   -misched-dump-schedule-trace -misched-postra-direction=bidirectional \
 # RUN:   -o - %s 2>&1 | FileCheck --check-prefix=BIDIRECTIONAL %s

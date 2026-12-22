@@ -1449,6 +1449,12 @@ TEST(SmallVectorTest, ConstructFromArrayRefOfConvertibleType) {
   }
 }
 
+TEST(SmallVectorTest, ConstructFromRange) {
+  std::list<int> L = {1, 2, 3};
+  SmallVector<int, 2> V(llvm::from_range, L);
+  EXPECT_THAT(V, testing::ElementsAre(1, 2, 3));
+}
+
 TEST(SmallVectorTest, ToVectorOf) {
   To to1{1}, to2{2}, to3{3};
   std::vector<From> StdVector = {From(to1), From(to2), From(to3)};

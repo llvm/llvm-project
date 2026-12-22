@@ -24,7 +24,7 @@ class TestDAP_launch_sourcePath(DAPTestCaseBase):
 
         output = session.get_console()
         self.assertTrue(output and len(output) > 0, "expect console output")
-        prefix = '(lldb) settings set target.source-map "." '
+        prefix = '(lldb) settings append target.source-map "." '
         found = False
         for line in output.splitlines():
             if line.startswith(prefix):

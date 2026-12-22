@@ -226,7 +226,7 @@ public:
   bool hasSSEPrefetch() const {
     // We also implicitly enable these when we have a write prefix supporting
     // cache level OR if we have prfchw.
-    return hasSSE1() || hasPRFCHW() || hasPREFETCHI();
+    return hasSSE1() || is64Bit() || hasPRFCHW() || hasPREFETCHI();
   }
   bool canUseLAHFSAHF() const { return hasLAHFSAHF64() || !is64Bit(); }
   // These are generic getters that OR together all of the thunk types

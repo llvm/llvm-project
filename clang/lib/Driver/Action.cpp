@@ -176,6 +176,23 @@ StringRef Action::GetOffloadKindName(OffloadKind Kind) {
   llvm_unreachable("invalid offload kind");
 }
 
+llvm::object::OffloadKind Action::GetObjectOffloadKind(OffloadKind Kind) {
+  switch (Kind) {
+  case OFK_None:
+  case OFK_Host:
+    return llvm::object::OFK_None;
+  case OFK_Cuda:
+    return llvm::object::OFK_Cuda;
+  case OFK_OpenMP:
+    return llvm::object::OFK_OpenMP;
+  case OFK_HIP:
+    return llvm::object::OFK_HIP;
+  case OFK_SYCL:
+    return llvm::object::OFK_SYCL;
+  }
+  llvm_unreachable("invalid offload kind");
+}
+
 void InputAction::anchor() {}
 
 InputAction::InputAction(const Arg &_Input, types::ID _Type, StringRef _Id)

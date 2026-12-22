@@ -11,7 +11,7 @@ target triple = "spirv1.6-unknown-vulkan1.3-compute"
 ; CHECK-DAG: OpCapability ShaderNonUniformEXT
 ; CHECK-DAG: OpCapability StorageTexelBufferArrayNonUniformIndexingEXT
 ; CHECK-DAG: %[[#phi:]] = OpPhi %[[#]]
-; CHECK-DAG: %[[#access:]] = OpAccessChain {{%[0-9]+}} {{%[0-9]+}} %[[#phi]]
+; CHECK-DAG: %[[#access:]] = OpAccessChain %[[#]] %[[#]] %[[#phi]]
 ; CHECK-DAG: OpDecorate %[[#phi]] NonUniformEXT
 ; CHECK-DAG: OpDecorate %[[#access]] NonUniformEXT
 @ReadWriteBuf.str = private unnamed_addr constant [13 x i8] c"ReadWriteBuf\00", align 1

@@ -78,6 +78,7 @@
 ///
 //===----------------------------------------------------------------------===//
 
+#include "InstrRefBasedImpl.h"
 #include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/PostOrderIterator.h"
 #include "llvm/ADT/STLExtras.h"
@@ -124,7 +125,6 @@
 #include <utility>
 #include <vector>
 
-#include "InstrRefBasedImpl.h"
 #include "LiveDebugValues.h"
 #include <optional>
 
@@ -496,9 +496,9 @@ public:
     for (auto Location : MTracker->locations()) {
       LocIdx Idx = Location.Idx;
       ValueIDNum &VNum = MLocs[Idx.asU64()];
+      VarLocs.push_back(VNum);
       if (VNum == ValueIDNum::EmptyValue)
         continue;
-      VarLocs.push_back(VNum);
 
       // Is there a variable that wants a location for this value? If not, skip.
       ValueLocPair Probe(VNum, LocationAndQuality());
@@ -768,7 +768,8 @@ public:
     }
 
     // If there _is_ no new location, all we had to do was erase.
-    if (NewLocs.empty()) {
+    // Entry values can't be clobbered, so they aren't tracked either.
+    if (NewLocs.empty() || Properties.DIExpr->isEntryValue()) {
       if (It != ActiveVLocs.end())
         ActiveVLocs.erase(It);
       return;
@@ -1041,8 +1042,8 @@ void DbgValue::dump(const MLocTracker *MTrack,
 MLocTracker::MLocTracker(MachineFunction &MF, const TargetInstrInfo &TII,
                          const TargetRegisterInfo &TRI,
                          const TargetLowering &TLI)
-    : MF(MF), TII(TII), TRI(TRI), TLI(TLI),
-      LocIdxToIDNum(ValueIDNum::EmptyValue), LocIdxToLocID(0) {
+    : MF(MF), TII(TII), TRI(TRI), LocIdxToIDNum(ValueIDNum::EmptyValue),
+      LocIdxToLocID(0) {
   NumRegs = TRI.getNumRegs();
   reset();
   LocIDToLocIdx.resize(NumRegs, LocIdx::MakeIllegalLoc());

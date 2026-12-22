@@ -129,6 +129,10 @@ class CheckerManager {
   CheckerNameRef CurrentCheckerName;
   DiagnosticsEngine &Diags;
   std::unique_ptr<CheckerRegistryData> RegistryData;
+  /// Whether -ftime-trace is enabled. It cannot change during the analysis,
+  /// and caching it avoids querying the thread-local profiler instance for
+  /// every checker callback.
+  const bool TimeTraceEnabled;
 
 public:
   // These constructors are defined in the Frontend library, because
@@ -159,6 +163,8 @@ public:
 
   void setCurrentCheckerName(CheckerNameRef name) { CurrentCheckerName = name; }
   CheckerNameRef getCurrentCheckerName() const { return CurrentCheckerName; }
+
+  bool isTimeTraceEnabled() const { return TimeTraceEnabled; }
 
   bool hasPathSensitiveCheckers() const;
 
@@ -197,7 +203,7 @@ public:
   CHECKER *getChecker(AT &&...Args) {
     CheckerTag Tag = getTag<CHECKER>();
 
-    std::unique_ptr<CheckerBackend> &Ref = CheckerTags[Tag];
+    std::unique_ptr<CheckerBackend> &Ref = getCheckerSlot(Tag);
     if (!Ref) {
       std::unique_ptr<CHECKER> Checker =
           std::make_unique<CHECKER>(std::forward<AT>(Args)...);
@@ -220,7 +226,7 @@ public:
   }
 
   template <typename CHECKER> bool isRegisteredChecker() {
-    return CheckerTags.contains(getTag<CHECKER>());
+    return hasCheckerWithTag(getTag<CHECKER>());
   }
 
 //===----------------------------------------------------------------------===//
@@ -631,79 +637,27 @@ public:
   //===--------------------------------------------------------------------===//
 
 private:
+  /// Out-of-line accessors of `CheckerTags`, so that the `DenseMap`
+  /// instantiations are not repeated in every checker's translation unit.
+  std::unique_ptr<CheckerBackend> &getCheckerSlot(CheckerTag Tag);
+  bool hasCheckerWithTag(CheckerTag Tag) const;
+
   template <typename T>
   static void *getTag() { static int tag; return &tag; }
 
   llvm::DenseMap<CheckerTag, std::unique_ptr<CheckerBackend>> CheckerTags;
 
-  struct DeclCheckerInfo {
-    CheckDeclFunc CheckFn;
-    HandlesDeclFunc IsForDeclFn;
+  /// The checkers registered for each kind of callback. They live in a
+  /// separate struct, defined in CheckerManager.cpp, because every checker
+  /// translation unit includes this header, and instantiating that many
+  /// distinct std::vector<CheckerFn<...>> types is expensive.
+  struct CallbackLists;
+  struct CallbackListsDeleter {
+    void operator()(CallbackLists *Lists) const;
   };
-  std::vector<DeclCheckerInfo> DeclCheckers;
-
-  std::vector<CheckDeclFunc> BodyCheckers;
-
-  using CachedDeclCheckers = SmallVector<CheckDeclFunc, 4>;
-  using CachedDeclCheckersMapTy = llvm::DenseMap<unsigned, CachedDeclCheckers>;
-  CachedDeclCheckersMapTy CachedDeclCheckersMap;
-
-  struct StmtCheckerInfo {
-    CheckStmtFunc CheckFn;
-    HandlesStmtFunc IsForStmtFn;
-    bool IsPreVisit;
-  };
-  std::vector<StmtCheckerInfo> StmtCheckers;
-
-  using CachedStmtCheckers = SmallVector<CheckStmtFunc, 4>;
-  using CachedStmtCheckersMapTy = llvm::DenseMap<unsigned, CachedStmtCheckers>;
-  CachedStmtCheckersMapTy CachedStmtCheckersMap;
-
-  const CachedStmtCheckers &getCachedStmtCheckersFor(const Stmt *S,
-                                                     bool isPreVisit);
-
-  /// Returns the checkers that have registered for callbacks of the
-  /// given \p Kind.
-  const std::vector<CheckObjCMessageFunc> &
-  getObjCMessageCheckers(ObjCMessageVisitKind Kind) const;
-
-  std::vector<CheckObjCMessageFunc> PreObjCMessageCheckers;
-  std::vector<CheckObjCMessageFunc> PostObjCMessageCheckers;
-  std::vector<CheckObjCMessageFunc> ObjCMessageNilCheckers;
-
-  std::vector<CheckCallFunc> PreCallCheckers;
-  std::vector<CheckCallFunc> PostCallCheckers;
-
-  std::vector<CheckLifetimeEndFunc> LifetimeEndCheckers;
-
-  std::vector<CheckLocationFunc> LocationCheckers;
-
-  std::vector<CheckBindFunc> BindCheckers;
-
-  std::vector<CheckBlockEntranceFunc> BlockEntranceCheckers;
-
-  std::vector<CheckEndAnalysisFunc> EndAnalysisCheckers;
-
-  std::vector<CheckBeginFunctionFunc> BeginFunctionCheckers;
-  std::vector<CheckEndFunctionFunc> EndFunctionCheckers;
-
-  std::vector<CheckBranchConditionFunc> BranchConditionCheckers;
-
-  std::vector<CheckNewAllocatorFunc> NewAllocatorCheckers;
-
-  std::vector<CheckLiveSymbolsFunc> LiveSymbolsCheckers;
-
-  std::vector<CheckDeadSymbolsFunc> DeadSymbolsCheckers;
-
-  std::vector<CheckRegionChangesFunc> RegionChangesCheckers;
-
-  std::vector<CheckPointerEscapeFunc> PointerEscapeCheckers;
-
-  std::vector<EvalAssumeFunc> EvalAssumeCheckers;
-
-  std::vector<EvalCallFunc> EvalCallCheckers;
-
-  std::vector<CheckEndOfTranslationUnit> EndOfTranslationUnitCheckers;
+  static CallbackLists *createCallbackLists();
+  std::unique_ptr<CallbackLists, CallbackListsDeleter> Lists{
+      createCallbackLists()};
 
   struct EventInfo {
     SmallVector<CheckEventFunc, 4> Checkers;

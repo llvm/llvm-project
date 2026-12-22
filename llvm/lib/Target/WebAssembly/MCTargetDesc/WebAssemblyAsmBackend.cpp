@@ -35,9 +35,16 @@ class WebAssemblyAsmBackend final : public MCAsmBackend {
 public:
   explicit WebAssemblyAsmBackend(bool Is64Bit, bool IsEmscripten)
       : MCAsmBackend(llvm::endianness::little), Is64Bit(Is64Bit),
-        IsEmscripten(IsEmscripten) {}
+        IsEmscripten(IsEmscripten) {
+    constexpr EnumStringDef<uint16_t> RelocKindDefs[] = {
+#define WASM_RELOC(X, Y) {{#X}, Y},
+#include "llvm/BinaryFormat/WasmRelocs.def"
+#undef WASM_RELOC
+    };
+    static constexpr auto RelocKinds = BUILD_ENUM_STRINGS(RelocKindDefs);
+    TargetRelocKinds = RelocKinds;
+  }
 
-  std::optional<MCFixupKind> getFixupKind(StringRef Name) const override;
   MCFixupKindInfo getFixupKindInfo(MCFixupKind Kind) const override;
 
   void applyFixup(const MCFragment &, const MCFixup &, const MCValue &Target,
@@ -49,18 +56,6 @@ public:
   bool writeNopData(raw_ostream &OS, uint64_t Count,
                     const MCSubtargetInfo *STI) const override;
 };
-
-std::optional<MCFixupKind>
-WebAssemblyAsmBackend::getFixupKind(StringRef Name) const {
-  unsigned Type = llvm::StringSwitch<unsigned>(Name)
-#define WASM_RELOC(NAME, ID) .Case(#NAME, ID)
-#include "llvm/BinaryFormat/WasmRelocs.def"
-#undef WASM_RELOC
-                      .Default(-1u);
-  if (Type != -1u)
-    return static_cast<MCFixupKind>(FirstLiteralRelocationKind + Type);
-  return std::nullopt;
-}
 
 MCFixupKindInfo
 WebAssemblyAsmBackend::getFixupKindInfo(MCFixupKind Kind) const {

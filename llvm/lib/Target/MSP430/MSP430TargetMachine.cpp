@@ -32,8 +32,9 @@ extern "C" LLVM_ABI LLVM_EXTERNAL_VISIBILITY void LLVMInitializeMSP430Target() {
   initializeMSP430DAGToDAGISelLegacyPass(PR);
 }
 
-static Reloc::Model getEffectiveRelocModel(std::optional<Reloc::Model> RM) {
-  return RM.value_or(Reloc::Static);
+static Reloc::Model getEffectiveRelocModel(const Triple &TT,
+                                           std::optional<Reloc::Model> RM) {
+  return RM ? *RM : TT.getDefaultRelocModel();
 }
 
 MSP430TargetMachine::MSP430TargetMachine(const Target &T, const Triple &TT,
@@ -43,7 +44,7 @@ MSP430TargetMachine::MSP430TargetMachine(const Target &T, const Triple &TT,
                                          std::optional<CodeModel::Model> CM,
                                          CodeGenOptLevel OL, bool JIT)
     : CodeGenTargetMachineImpl(T, TT, CPU, FS, Options,
-                               getEffectiveRelocModel(RM),
+                               getEffectiveRelocModel(TT, RM),
                                getEffectiveCodeModel(CM, CodeModel::Small), OL),
       CLOpts(cl::LibraryOptionsContext::get<MSP430Options>(
           Options.MCOptions.LibraryOptions)),

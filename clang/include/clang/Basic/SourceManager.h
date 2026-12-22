@@ -1286,11 +1286,11 @@ public:
   /// The first element is the FileID, the second is the offset from the
   /// start of the buffer of the location.
   FileIDAndOffset getDecomposedLoc(SourceLocation Loc) const {
-    FileID FID = getFileID(Loc);
-    auto *Entry = getSLocEntryOrNull(FID);
-    if (!Entry)
-      return std::make_pair(FileID(), 0);
-    return std::make_pair(FID, Loc.getOffset() - Entry->getOffset());
+    SourceLocation::UIntTy SLocOffset = Loc.getOffset();
+    if (SLocOffset >= LastLookupStartOffset && SLocOffset < LastLookupEndOffset)
+      return std::make_pair(LastFileIDLookup,
+                            SLocOffset - LastLookupStartOffset);
+    return getDecomposedLocSlow(SLocOffset);
   }
 
   /// Decompose the specified location into a raw FileID + Offset pair.
@@ -1990,6 +1990,7 @@ private:
   FileID getFileIDSlow(SourceLocation::UIntTy SLocOffset) const;
   FileID getFileIDLocal(SourceLocation::UIntTy SLocOffset) const;
   FileID getFileIDLoaded(SourceLocation::UIntTy SLocOffset) const;
+  FileIDAndOffset getDecomposedLocSlow(SourceLocation::UIntTy SLocOffset) const;
 
   SourceLocation getExpansionLocSlowCase(SourceLocation Loc) const;
   SourceLocation getSpellingLocSlowCase(SourceLocation Loc) const;

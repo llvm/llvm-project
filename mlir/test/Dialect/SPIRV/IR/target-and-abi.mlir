@@ -1,4 +1,4 @@
-// RUN: mlir-opt -split-input-file -verify-diagnostics %s | FileCheck %s
+// RUN: mlir-opt --split-input-file --verify-diagnostics %s | FileCheck %s
 
 // expected-error @+1 {{found unsupported 'spirv.something' attribute on operation}}
 func.func @unknown_attr_on_op() attributes {
@@ -37,6 +37,20 @@ func.func @spv_entry_point() attributes {
   // expected-error @+2 {{failed to parse SPIRV_EntryPointABIAttr parameter 'workgroup_size' which is to be a `DenseI32ArrayAttr`}}
   // expected-error @+1 {{expected '['}}
   spirv.entry_point_abi = #spirv.entry_point_abi<workgroup_size = 64>
+} { return }
+
+// -----
+
+func.func @spv_entry_point() attributes {
+  // expected-error @+1 {{expected 3 workgroup size values, but got 2}}
+  spirv.entry_point_abi = #spirv.entry_point_abi<workgroup_size = [32, 1]>
+} { return }
+
+// -----
+
+func.func @spv_entry_point() attributes {
+  // expected-error @+1 {{expected positive workgroup size values}}
+  spirv.entry_point_abi = #spirv.entry_point_abi<workgroup_size = [32, 0, 1]>
 } { return }
 
 // -----

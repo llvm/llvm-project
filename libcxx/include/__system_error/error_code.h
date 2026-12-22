@@ -40,7 +40,7 @@ namespace __adl_only {
 void make_error_code() = delete;
 } // namespace __adl_only
 
-class _LIBCPP_EXPORTED_FROM_ABI error_code {
+class error_code {
   int __val_;
   const error_category* __cat_;
 
@@ -48,6 +48,7 @@ public:
   _LIBCPP_HIDE_FROM_ABI error_code() _NOEXCEPT : __val_(0), __cat_(&system_category()) {}
 
   _LIBCPP_HIDE_FROM_ABI error_code(int __val, const error_category& __cat) _NOEXCEPT : __val_(__val), __cat_(&__cat) {}
+  error_code(int, const error_category&&) = delete;
 
   template <class _Ep, __enable_if_t<is_error_code_enum<_Ep>::value, int> = 0>
   _LIBCPP_HIDE_FROM_ABI error_code(_Ep __e) _NOEXCEPT {
@@ -59,6 +60,7 @@ public:
     __val_ = __val;
     __cat_ = &__cat;
   }
+  void assign(int, const error_category&&) = delete;
 
   template <class _Ep, __enable_if_t<is_error_code_enum<_Ep>::value, int> = 0>
   _LIBCPP_HIDE_FROM_ABI error_code& operator=(_Ep __e) _NOEXCEPT {
@@ -80,7 +82,7 @@ public:
     return __cat_->default_error_condition(__val_);
   }
 
-  [[__nodiscard__]] string message() const;
+  [[__nodiscard__]] _LIBCPP_EXPORTED_FROM_ABI string message() const;
 
   _LIBCPP_HIDE_FROM_ABI explicit operator bool() const _NOEXCEPT { return __val_ != 0; }
 };

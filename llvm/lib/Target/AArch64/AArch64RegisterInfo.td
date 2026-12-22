@@ -2022,7 +2022,7 @@ let isAllocatable = 0, GeneratePressureSet = 0 in {
 // Register categories.
 //
 
-def GeneralPurposeRegisters : RegisterCategory<[GPR64, GPR32]>;
+def GeneralPurposeRegisters : RegisterCategory<[GPR64, GPR32, GPR64x8Class]>;
 
 def FIXED_REGS : RegisterClass<"AArch64", [i64], 64, (add FP, SP, VG, FFR)> {
   let isAllocatable = 0;

@@ -40,6 +40,10 @@ static bool g_is_segfaulting = false;
 
 static char g_message[256];
 
+// The thread objects that a forked child has for threads that only exist in
+// the parent. They are never joined or destroyed.
+static std::vector<std::thread> *g_inherited_threads = nullptr;
+
 static volatile char g_c1 = '0';
 static volatile char g_c2 = '1';
 
@@ -357,6 +361,17 @@ int main(int argc, char **argv) {
       pid_t fork_pid = fork();
       assert(fork_pid != -1);
       is_child = fork_pid == 0;
+      if (is_child) {
+        // The threads started before fork() only exist in the parent, so the
+        // child must not join them. Destroying a joinable std::thread calls
+        // std::terminate(), so keep the child's copies where they are never
+        // destroyed.
+        if (!g_inherited_threads)
+          g_inherited_threads = new std::vector<std::thread>;
+        for (std::thread &thread : threads)
+          g_inherited_threads->push_back(std::move(thread));
+        threads.clear();
+      }
     } else if (arg == "vfork") {
       if (vfork() == 0)
         _exit(0);

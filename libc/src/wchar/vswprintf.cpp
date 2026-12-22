@@ -41,7 +41,7 @@ LLVM_LIBC_FUNCTION(int, vswprintf,
       buffer, (bufsz > 0 ? bufsz - 1 : 0));
 
 #ifdef LIBC_COPT_PRINTF_MODULAR
-  LIBC_INLINE_ASM(".reloc ., BFD_RELOC_NONE, __printf_float");
+  asm volatile(".reloc ., BFD_RELOC_NONE, __printf_float");
   auto ret_val = printf_core::printf_main_modular(&writer, format, args);
 #else
   auto ret_val = printf_core::printf_main(&writer, format, args);
@@ -55,7 +55,8 @@ LLVM_LIBC_FUNCTION(int, vswprintf,
     wb.buff[wb.buff_cur] = L'\0';
   }
 
-  if (ret_val.value() > static_cast<size_t>(cpp::numeric_limits<int>::max())) {
+  if (ret_val.value() > static_cast<size_t>(cpp::numeric_limits<int>::max()) ||
+      ret_val.value() >= bufsz) {
     libc_errno =
         printf_core::internal_error_to_errno(-printf_core::OVERFLOW_ERROR);
     return -1;

@@ -385,10 +385,7 @@ CallBase &llvm::versionCallSite(CallBase &CB, Value *Callee,
 
   IRBuilder<> Builder(&CB);
 
-  // Create the compare. The called value and callee must have the same type to
-  // be compared.
-  if (CB.getCalledOperand()->getType() != Callee->getType())
-    Callee = Builder.CreateBitCast(Callee, CB.getCalledOperand()->getType());
+  // Create the compare.
   auto *Cond = Builder.CreateICmpEQ(CB.getCalledOperand(), Callee);
 
   // The address comparison has made the callee's address significant.
@@ -416,6 +413,19 @@ bool llvm::isLegalToPromote(const CallBase &CB, Function *Callee,
         *FailureReason = "Return type mismatch";
       return false;
     }
+
+  // Capture components that are captured through only the return value require
+  // a pointer return type.
+  if (!FuncRetTy->isPointerTy()) {
+    for (unsigned I = 0, E = CB.arg_size(); I != E; ++I) {
+      CaptureInfo CI = CB.getParamAttributes(I).getCaptureInfo();
+      if (capturesAnything(CI.getRetComponents() & ~CI.getOtherComponents())) {
+        if (FailureReason)
+          *FailureReason = "captures(ret: ...) with non-pointer return type";
+        return false;
+      }
+    }
+  }
 
   // The number of formal arguments of the callee.
   unsigned NumParams = Callee->getFunctionType()->getNumParams();
@@ -479,6 +489,20 @@ bool llvm::isLegalToPromote(const CallBase &CB, Function *Callee,
     if (CB.paramHasAttr(I, Attribute::StructRet)) {
       if (FailureReason)
         *FailureReason = "SRet arg to vararg function";
+      return false;
+    }
+  }
+
+  // If the indirect call has a kcfi operand bundle, only promote to a callee
+  // with matching !kcfi_type metadata so promotion does not bypass the KCFI
+  // check on the direct-call fast path.
+  if (auto Bundle = CB.getOperandBundle(LLVMContext::OB_kcfi)) {
+    MDNode *MD = Callee->getMetadata(LLVMContext::MD_kcfi_type);
+    if (!MD ||
+        mdconst::extract<ConstantInt>(MD->getOperand(0))->getZExtValue() !=
+            cast<ConstantInt>(Bundle->Inputs[0])->getZExtValue()) {
+      if (FailureReason)
+        *FailureReason = "KCFI type mismatch";
       return false;
     }
   }

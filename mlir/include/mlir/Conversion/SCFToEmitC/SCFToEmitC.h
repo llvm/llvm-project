@@ -16,10 +16,12 @@ namespace mlir {
 class DialectRegistry;
 class Pass;
 class RewritePatternSet;
+} // namespace mlir
 
 #define GEN_PASS_DECL_SCFTOEMITC
 #include "mlir/Conversion/Passes.h.inc"
 
+namespace mlir {
 /// Collect a set of patterns to convert SCF operations to the EmitC dialect.
 void populateSCFToEmitCConversionPatterns(RewritePatternSet &patterns,
                                           TypeConverter &typeConverter);

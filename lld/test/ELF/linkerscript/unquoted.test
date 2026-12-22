@@ -23,3 +23,11 @@ INCLUDE "empty.lds"
 # RUN: not ld.lld -shared 0.o -T 2.lds 2>&1 | FileCheck %s --check-prefix=CHECK2 --match-full-lines --strict-whitespace
 #      CHECK2:{{.*}}error: 2.lds:2: unclosed quote
 # CHECK2-NOT:{{.}}
+
+#--- 3.lds
+SECTIONS { x = /*
+# RUN: not ld.lld -shared 0.o -T 3.lds 2>&1 | FileCheck %s --check-prefix=CHECK3 --match-full-lines --strict-whitespace
+#      CHECK3:{{.*}}error: 3.lds:1: unclosed comment in a linker script
+# CHECK3-NEXT:>>> SECTIONS { x = /*
+# CHECK3-NEXT:>>>              ^
+# CHECK3-NOT:{{.}}

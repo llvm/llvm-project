@@ -1,5 +1,29 @@
 // RUN: mlir-opt %s -split-input-file -verify-diagnostics
 
+func.func @extract_slice_scalable_offset(%source: tensor<16xf32>) {
+  // expected-error@below {{scalable indices are not supported}}
+  %0 = tensor.extract_slice %source[[4]] [8] [1] : tensor<16xf32> to tensor<8xf32>
+  return
+}
+
+// -----
+
+func.func @extract_slice_scalable_size(%source: tensor<16xf32>) {
+  // expected-error@below {{scalable indices are not supported}}
+  %0 = tensor.extract_slice %source[4] [[8]] [1] : tensor<16xf32> to tensor<8xf32>
+  return
+}
+
+// -----
+
+func.func @extract_slice_scalable_stride(%source: tensor<16xf32>) {
+  // expected-error@below {{scalable indices are not supported}}
+  %0 = tensor.extract_slice %source[4] [8] [[1]] : tensor<16xf32> to tensor<8xf32>
+  return
+}
+
+// -----
+
 // Asking the dimension of a 0-D shape doesn't make sense.
 func.func @dim_0_ranked(%arg : tensor<f32>, %arg1 : index) {
   tensor.dim %arg, %arg1 : tensor<f32> // expected-error {{'tensor.dim' op operand #0 must be non-0-ranked or unranked tensor, but got 'tensor<f32>'}}
@@ -786,4 +810,14 @@ func.func @expand_shape_num_elements_overflow(%arg0: tensor<4611686018427387904x
   // expected-error@+1 {{'tensor.expand_shape' op number of elements exceeds the int64 range}}
   %0 = tensor.expand_shape %arg0 [[0], [1]] output_shape [4611686018427387904, 2] : tensor<4611686018427387904x2xf32> into tensor<4611686018427387904x2xf32>
   return
+}
+
+// -----
+
+func.func @generate_forward_ref_in_region(%c: index) -> i32 {
+  // expected-note@below {{used here}}
+  return %0 : i32
+  %b = tensor.generate %c {
+    // expected-error@below {{SSA value '%0' is used outside the region that defines it}}
+    %0 = arith.constant 0 : i32
 }

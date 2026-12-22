@@ -231,6 +231,15 @@ public:
   /// does not aborts the compiler.
   static bool IsSupportedForArchitecture(const ArchSpec &arch);
 
+  /// Returns true if an Objective-C runtime must not be created for the given
+  /// process because the 'symbols.experimental.typesystem-clang-thread-safety'
+  /// setting is enabled, and reports an error to the user in that case.
+  ///
+  /// The Objective-C runtime runs expressions in the inferior from within
+  /// TypeSystemClang calls (e.g., to read class data). These expressions use
+  /// other threads that try to take the TypeSystemClang lock, which deadlocks.
+  static bool IsBlockedByTypeSystemClangThreadSafety(Process &process);
+
   virtual TaggedPointerVendor *GetTaggedPointerVendor() { return nullptr; }
 
   bool IsTaggedPointerValue(ValueObject &in_value);

@@ -11,51 +11,6 @@
 
 #include <arm_fp16.h>
 
-// COMMON-LABEL: test_vceqzh_f16
-// UNCONSTRAINED:  [[TMP1:%.*]] = fcmp oeq half %a, 0.000000e+00
-// CONSTRAINED:    [[TMP1:%.*]] = call i1 @llvm.experimental.constrained.fcmp.f16(half %a, half 0.000000e+00, metadata !"oeq", metadata !"fpexcept.strict")
-// COMMONIR:       [[TMP2:%.*]] = sext i1 [[TMP1]] to i16
-// COMMONIR:       ret i16 [[TMP2]]
-uint16_t test_vceqzh_f16(float16_t a) {
-  return vceqzh_f16(a);
-}
-
-// COMMON-LABEL: test_vcgezh_f16
-// UNCONSTRAINED:  [[TMP1:%.*]] = fcmp oge half %a, 0.000000e+00
-// CONSTRAINED:    [[TMP1:%.*]] = call i1 @llvm.experimental.constrained.fcmps.f16(half %a, half 0.000000e+00, metadata !"oge", metadata !"fpexcept.strict")
-// COMMONIR:       [[TMP2:%.*]] = sext i1 [[TMP1]] to i16
-// COMMONIR:       ret i16 [[TMP2]]
-uint16_t test_vcgezh_f16(float16_t a) {
-  return vcgezh_f16(a);
-}
-
-// COMMON-LABEL: test_vcgtzh_f16
-// UNCONSTRAINED:  [[TMP1:%.*]] = fcmp ogt half %a, 0.000000e+00
-// CONSTRAINED:    [[TMP1:%.*]] = call i1 @llvm.experimental.constrained.fcmps.f16(half %a, half 0.000000e+00, metadata !"ogt", metadata !"fpexcept.strict")
-// COMMONIR:       [[TMP2:%.*]] = sext i1 [[TMP1]] to i16
-// COMMONIR:       ret i16 [[TMP2]]
-uint16_t test_vcgtzh_f16(float16_t a) {
-  return vcgtzh_f16(a);
-}
-
-// COMMON-LABEL: test_vclezh_f16
-// UNCONSTRAINED:  [[TMP1:%.*]] = fcmp ole half %a, 0.000000e+00
-// CONSTRAINED:    [[TMP1:%.*]] = call i1 @llvm.experimental.constrained.fcmps.f16(half %a, half 0.000000e+00, metadata !"ole", metadata !"fpexcept.strict")
-// COMMONIR:       [[TMP2:%.*]] = sext i1 [[TMP1]] to i16
-// COMMONIR:       ret i16 [[TMP2]]
-uint16_t test_vclezh_f16(float16_t a) {
-  return vclezh_f16(a);
-}
-
-// COMMON-LABEL: test_vcltzh_f16
-// UNCONSTRAINED:  [[TMP1:%.*]] = fcmp olt half %a, 0.000000e+00
-// CONSTRAINED:    [[TMP1:%.*]] = call i1 @llvm.experimental.constrained.fcmps.f16(half %a, half 0.000000e+00, metadata !"olt", metadata !"fpexcept.strict")
-// COMMONIR:       [[TMP2:%.*]] = sext i1 [[TMP1]] to i16
-// COMMONIR:       ret i16 [[TMP2]]
-uint16_t test_vcltzh_f16(float16_t a) {
-  return vcltzh_f16(a);
-}
-
 // COMMON-LABEL: test_vcvth_f16_s16
 // UNCONSTRAINED:  [[VCVT:%.*]] = sitofp i16 %a to half
 // CONSTRAINED:    [[VCVT:%.*]] = call half @llvm.experimental.constrained.sitofp.f16.i16(i16 %a, metadata !"round.tonearest", metadata !"fpexcept.strict")

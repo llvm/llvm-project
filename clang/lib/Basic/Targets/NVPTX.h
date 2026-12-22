@@ -154,6 +154,8 @@ public:
   void adjust(DiagnosticsEngine &Diags, LangOptions &Opts,
               const TargetInfo *Aux) override;
 
+  void setAuxTarget(const TargetInfo *Aux) override;
+
   void setSupportedOpenCLOpts() override {
     auto &Opts = getSupportedOpenCLOpts();
     Opts["cl_clang_storage_class_specifiers"] = true;

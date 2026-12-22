@@ -28,7 +28,8 @@ void populateVectorToSPIRVPatterns(const SPIRVTypeConverter &typeConverter,
 ///   vector.reduction <add>, (muli (ext %lhs), (ext %rhs)), [%acc]
 /// ```
 ///
-/// to SPIR-V integer dot product ops.
+/// to SPIR-V integer dot product ops. The accumulator, if present, is added
+/// with a wrapping `spirv.IAdd`, as the reduction wraps on overflow.
 void populateVectorReductionToSPIRVDotProductPatterns(
     RewritePatternSet &patterns);
 

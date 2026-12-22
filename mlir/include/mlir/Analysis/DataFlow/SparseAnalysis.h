@@ -490,9 +490,6 @@ private:
   /// Otherwise, the operation transfer function is invoked.
   LogicalResult visitOperation(Operation *op);
 
-  /// Visit a block.
-  void visitBlock(Block *block);
-
   /// Visit an op with regions (like e.g. `scf.while`)
   void visitRegionSuccessors(RegionBranchOpInterface branch,
                              ArrayRef<AbstractSparseLattice *> operands);

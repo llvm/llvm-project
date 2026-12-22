@@ -64,7 +64,7 @@ InstrumentationRuntimeASan::GetPatternForRuntimeLibrary() {
 bool InstrumentationRuntimeASan::CheckIfRuntimeIsValid(
     const lldb::ModuleSP module_sp) {
   const Symbol *symbol = module_sp->FindFirstSymbolWithNameAndType(
-      ConstString("__asan_get_alloc_stack"), lldb::eSymbolTypeAny);
+      "__asan_get_alloc_stack", lldb::eSymbolTypeAny);
 
   return symbol != nullptr;
 }
@@ -299,7 +299,7 @@ void InstrumentationRuntimeASan::Activate() {
     return;
 
   const Symbol *symbol = module_sp->FindFirstSymbolWithNameAndType(
-      ConstString("_ZN6__asanL7AsanDieEv"), eSymbolTypeCode);
+      "_ZN6__asanL7AsanDieEv", eSymbolTypeCode);
   if (!symbol)
     return;
 

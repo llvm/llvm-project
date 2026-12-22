@@ -81,15 +81,16 @@ struct Data {
 template <class Iter1, class Sent1, class Iter2, class Sent2, int N, int M>
 constexpr void test(Data<N, M> d) {
   {
-    std::same_as<bool> decltype(auto) ret = std::ranges::is_permutation(Iter1(d.input1.data()),
-                                                                        Sent1(Iter1(d.input1.data() + N)),
-                                                                        Iter1(d.input2.data()),
-                                                                        Sent1(Iter1(d.input2.data() + M)));
+    std::same_as<bool> decltype(auto) ret = std::ranges::is_permutation(
+        Iter1(d.input1.data()),
+        Sent1(Iter1(d.input1.data() + N)),
+        Iter2(d.input2.data()),
+        Sent2(Iter2(d.input2.data() + M)));
     assert(ret == d.expected);
   }
   {
     auto range1 = std::ranges::subrange(Iter1(d.input1.data()), Sent1(Iter1(d.input1.data() + N)));
-    auto range2 = std::ranges::subrange(Iter1(d.input2.data()), Sent1(Iter1(d.input2.data() + M)));
+    auto range2 = std::ranges::subrange(Iter2(d.input2.data()), Sent2(Iter2(d.input2.data() + M)));
     std::same_as<bool> decltype(auto) ret = std::ranges::is_permutation(range1, range2);
     assert(ret == d.expected);
   }
@@ -131,9 +132,12 @@ constexpr void test_iterators() {
 template <class Iter1, class Sent1 = Iter1>
 constexpr void test_iterators1() {
   test_iterators<Iter1, Sent1, forward_iterator<int*>, sentinel_wrapper<forward_iterator<int*>>>();
+  test_iterators<Iter1, Sent1, forward_iterator<int*>, sized_sentinel<forward_iterator<int*>>>();
   test_iterators<Iter1, Sent1, forward_iterator<int*>>();
   test_iterators<Iter1, Sent1, bidirectional_iterator<int*>>();
+  test_iterators<Iter1, Sent1, random_access_iterator<int*>, sized_sentinel<random_access_iterator<int*>>>();
   test_iterators<Iter1, Sent1, random_access_iterator<int*>>();
+  test_iterators<Iter1, Sent1, contiguous_iterator<int*>, sized_sentinel<contiguous_iterator<int*>>>();
   test_iterators<Iter1, Sent1, contiguous_iterator<int*>>();
   test_iterators<Iter1, Sent1, int*>();
   test_iterators<Iter1, Sent1, const int*>();
@@ -141,9 +145,12 @@ constexpr void test_iterators1() {
 
 constexpr bool test() {
   test_iterators1<forward_iterator<int*>, sentinel_wrapper<forward_iterator<int*>>>();
+  test_iterators1<forward_iterator<int*>, sized_sentinel<forward_iterator<int*>>>();
   test_iterators1<forward_iterator<int*>>();
   test_iterators1<bidirectional_iterator<int*>>();
+  test_iterators1<random_access_iterator<int*>, sized_sentinel<random_access_iterator<int*>>>();
   test_iterators1<random_access_iterator<int*>>();
+  test_iterators1<contiguous_iterator<int*>, sized_sentinel<contiguous_iterator<int*>>>();
   test_iterators1<contiguous_iterator<int*>>();
   test_iterators1<int*>();
   test_iterators1<const int*>();

@@ -87,9 +87,9 @@ llvm.func @missordered_blocks_(%arg0: !llvm.ptr {fir.bindc_name = "x"}, %arg1: !
 // CHECK:       omp.par.region10:                                 ; preds = %[[VAL_39]]
 // CHECK:         br label %[[VAL_43:.*]]
 // CHECK:       omp.region.cont9:                                 ; preds = %[[VAL_41]]
-// CHECK:         %[[VAL_44:.*]] = getelementptr inbounds [2 x ptr], ptr %[[VAL_22]], i64 0, i64 0
+// CHECK:         %[[VAL_44:.*]] = getelementptr inbounds i8, ptr %[[VAL_22]], i64 0
 // CHECK:         store ptr %[[VAL_20]], ptr %[[VAL_44]], align 8
-// CHECK:         %[[VAL_45:.*]] = getelementptr inbounds [2 x ptr], ptr %[[VAL_22]], i64 0, i64 1
+// CHECK:         %[[VAL_45:.*]] = getelementptr inbounds i8, ptr %[[VAL_22]], i64 8
 // CHECK:         store ptr %[[VAL_21]], ptr %[[VAL_45]], align 8
 // CHECK:         %[[VAL_46:.*]] = call i32 @__kmpc_global_thread_num(ptr @1)
 // CHECK:         %[[VAL_47:.*]] = call i32 @__kmpc_reduce(ptr @1, i32 %[[VAL_46]], i32 2, i64 16, ptr %[[VAL_22]], ptr @.omp.reduction.func, ptr @.gomp_critical_user_.reduction.var)

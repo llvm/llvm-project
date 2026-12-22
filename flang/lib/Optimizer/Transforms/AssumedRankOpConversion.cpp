@@ -20,10 +20,8 @@
 #include "mlir/Transforms/DialectConversion.h"
 #include "mlir/Transforms/GreedyPatternRewriteDriver.h"
 
-namespace fir {
 #define GEN_PASS_DEF_ASSUMEDRANKOPCONVERSION
 #include "flang/Optimizer/Transforms/Passes.h.inc"
-} // namespace fir
 
 using namespace fir;
 using namespace mlir;

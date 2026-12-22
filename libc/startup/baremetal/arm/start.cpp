@@ -221,9 +221,9 @@ namespace LIBC_NAMESPACE_DECL {
 #if defined(__ARM_FEATURE_MVE)
   // Initialize low-overhead-loop tail predication to its neutral state
   uint32_t fpscr;
-  __asm__ __volatile__("vmrs %0, FPSCR" : "=r"(fpscr) : :);
+  asm volatile("vmrs %0, FPSCR" : "=r"(fpscr) : :);
   fpscr |= (0x4 << 16);
-  __asm__ __volatile__("vmsr FPSCR, %0" : : "r"(fpscr) :);
+  asm volatile("vmsr FPSCR, %0" : : "r"(fpscr) :);
 #endif
 #elif (__ARM_ARCH_PROFILE == 'A' || __ARM_ARCH_PROFILE == 'R') &&              \
     defined(__ARM_FP)
@@ -237,9 +237,9 @@ namespace LIBC_NAMESPACE_DECL {
   __isb(0xF);
   // Set FPEXC.EN
   uint32_t fpexc;
-  __asm__ __volatile__("vmrs %0, FPEXC" : "=r"(fpexc) : :);
+  asm volatile("vmrs %0, FPEXC" : "=r"(fpexc) : :);
   fpexc |= (0x1 << 30);
-  __asm__ __volatile__("vmsr FPEXC, %0" : : "r"(fpexc) :);
+  asm volatile("vmsr FPEXC, %0" : : "r"(fpexc) :);
 #endif
 
   // Perform the equivalent of scatterloading

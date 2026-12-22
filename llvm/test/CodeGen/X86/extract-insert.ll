@@ -70,8 +70,7 @@ define i32 @trunc_i64_to_i32_le(i64 %x) {
 define i16 @trunc_i64_to_i16_le(i64 %x) {
 ; X86-LABEL: trunc_i64_to_i16_le:
 ; X86:       # %bb.0:
-; X86-NEXT:    movl {{[0-9]+}}(%esp), %eax
-; X86-NEXT:    # kill: def $ax killed $ax killed $eax
+; X86-NEXT:    movzwl {{[0-9]+}}(%esp), %eax
 ; X86-NEXT:    retl
 ;
 ; X64-LABEL: trunc_i64_to_i16_le:

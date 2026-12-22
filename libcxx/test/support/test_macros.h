@@ -109,7 +109,7 @@
 #    define TEST_STD_VER 20
 #  elif __cplusplus <= 202302L
 #    define TEST_STD_VER 23
-#  elif __cplusplus <= 202603L
+#  elif __cplusplus <= 202611L
 #    define TEST_STD_VER 26
 #  else
 #    define TEST_STD_VER 99 // greater than current standard
@@ -469,16 +469,16 @@ inline Tp const& DoNotOptimize(Tp const& value) {
 #  define TEST_HAS_NO_THREADS
 #endif
 
+#ifdef __has_feature
+#  if !__has_feature(cxx_thread_local)
+#    define TEST_HAS_NO_THREAD_LOCAL
+#  endif
+#endif
+
 #if defined(_LIBCPP_VERSION) && defined(_LIBCPP_HAS_FILESYSTEM) && !_LIBCPP_HAS_FILESYSTEM
 #  define TEST_HAS_NO_FILESYSTEM
 #elif defined(_LIBCPP_VERSION) && defined(_LIBCPP_HAS_NO_FILESYSTEM) /* old libc++ version */
 #  define TEST_HAS_NO_FILESYSTEM
-#endif
-
-#if defined(_LIBCPP_VERSION) && defined(_LIBCPP_HAS_C8RTOMB_MBRTOC8) && !_LIBCPP_HAS_C8RTOMB_MBRTOC8
-#  define TEST_HAS_NO_C8RTOMB_MBRTOC8
-#elif defined(_LIBCPP_VERSION) && defined(_LIBCPP_HAS_NO_C8RTOMB_MBRTOC8) /* old libc++ version */
-#  define TEST_HAS_NO_C8RTOMB_MBRTOC8
 #endif
 
 #if defined(_LIBCPP_VERSION) && defined(_LIBCPP_HAS_RANDOM_DEVICE) && !_LIBCPP_HAS_RANDOM_DEVICE

@@ -116,7 +116,7 @@ lldb_private::formatters::MsvcStlAtomicSyntheticFrontEndCreator(
 
 static CompilerType FindLockedPointeeType(Target &target,
                                           const CompilerType &locked_ptr_type) {
-  ConstString locked_name = locked_ptr_type.GetTypeName();
+  std::string locked_name = locked_ptr_type.GetTypeName();
   llvm::StringRef pointee_name = locked_name;
   if (!pointee_name.consume_front("std::_Locked_pointer<"))
     return {};

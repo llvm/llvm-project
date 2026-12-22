@@ -1,5 +1,3 @@
-get_property(dialect_libs GLOBAL PROPERTY MLIR_DIALECT_LIBS)
-
 add_flang_library(HLFIRTransforms
   BufferizeHLFIR.cpp
   ConvertToFIR.cpp
@@ -14,11 +12,6 @@ add_flang_library(HLFIRTransforms
   SimplifyHLFIRIntrinsics.cpp
   OptimizedBufferization.cpp
   PropagateFortranVariableAttributes.cpp
-
-  DEPENDS
-  CUFAttrsIncGen
-  FIRDialect
-  HLFIROpsIncGen
 
   LINK_LIBS
   CUFAttrs
@@ -37,11 +30,11 @@ add_flang_library(HLFIRTransforms
   AsmPrinter
   Remarks
 
-  MLIR_DEPS
-  ${dialect_libs}
-
   MLIR_LIBS
   MLIRAnalysisBase
   MLIRIR
-  ${dialect_libs}
+  MLIRArithDialect
+  MLIRDLTIDialect
+  MLIRFuncDialect
+  MLIRLLVMDialect
 )

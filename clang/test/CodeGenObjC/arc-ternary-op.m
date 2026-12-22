@@ -158,40 +158,40 @@ void test3(int cond) {
   // CHECK: %[[V2:.*]] = load ptr, ptr @g0, align 8
   // CHECK: %[[V3:.*]] = call ptr @llvm.objc.retain(ptr %[[V2]])
   // CHECK: store ptr %[[V3]], ptr %[[_COMPOUNDLITERAL]], align 8
-  // CHECK: %[[ARRAYINIT_ELEMENT:.*]] = getelementptr inbounds ptr, ptr %[[_COMPOUNDLITERAL]], i64 1
+  // CHECK: %[[ARRAYINIT_ELEMENT:.*]] = getelementptr inbounds i8, ptr %[[_COMPOUNDLITERAL]], i64 8
   // CHECK: %[[V4:.*]] = load ptr, ptr @g1, align 8
   // CHECK: %[[V5:.*]] = call ptr @llvm.objc.retain(ptr %[[V4]])
   // CHECK: store ptr %[[V5]], ptr %[[ARRAYINIT_ELEMENT]], align 8
   // CHECK: store i1 true, ptr %[[CLEANUP_COND]], align 1
-  // CHECK: %[[ARRAYDECAY:.*]] = getelementptr inbounds [2 x ptr], ptr %[[_COMPOUNDLITERAL]], i64 0, i64 0
+  // CHECK: %[[ARRAYDECAY:.*]] = getelementptr inbounds i8, ptr %[[_COMPOUNDLITERAL]], i64 0
 
   // CHECK: %[[V6:.*]] = load ptr, ptr @g1, align 8
   // CHECK: %[[V7:.*]] = call ptr @llvm.objc.retain(ptr %[[V6]])
   // CHECK: store ptr %[[V7]], ptr %[[_COMPOUNDLITERAL1]], align 8
-  // CHECK: %[[ARRAYINIT_ELEMENT3:.*]] = getelementptr inbounds ptr, ptr %[[_COMPOUNDLITERAL1]], i64 1
+  // CHECK: %[[ARRAYINIT_ELEMENT3:.*]] = getelementptr inbounds i8, ptr %[[_COMPOUNDLITERAL1]], i64 8
   // CHECK: %[[V8:.*]] = load ptr, ptr @g0, align 8
   // CHECK: %[[V9:.*]] = call ptr @llvm.objc.retain(ptr %[[V8]])
   // CHECK: store ptr %[[V9]], ptr %[[ARRAYINIT_ELEMENT3]], align 8
   // CHECK: store i1 true, ptr %[[CLEANUP_COND4]], align 1
-  // CHECK: %[[ARRAYDECAY5:.*]] = getelementptr inbounds [2 x ptr], ptr %[[_COMPOUNDLITERAL1]], i64 0, i64 0
+  // CHECK: %[[ARRAYDECAY5:.*]] = getelementptr inbounds i8, ptr %[[_COMPOUNDLITERAL1]], i64 0
 
   // CHECK: %[[COND6:.*]] = phi ptr [ %[[ARRAYDECAY]], %{{.*}} ], [ %[[ARRAYDECAY5]], %{{.*}} ]
   // CHECK: store ptr %[[COND6]], ptr %[[P]], align 8
   // CHECK: call void @test2(
 
-  // CHECK: %[[ARRAY_BEGIN:.*]] = getelementptr inbounds [2 x ptr], ptr %[[_COMPOUNDLITERAL1]], i32 0, i32 0
-  // CHECK: %[[V11:.*]] = getelementptr inbounds ptr, ptr %[[ARRAY_BEGIN]], i64 2
+  // CHECK: %[[ARRAY_BEGIN:.*]] = getelementptr inbounds i8, ptr %[[_COMPOUNDLITERAL1]], i64 0
+  // CHECK: %[[V11:.*]] = getelementptr inbounds i8, ptr %[[ARRAY_BEGIN]], i64 16
 
   // CHECK: %[[ARRAYDESTROY_ELEMENTPAST:.*]] = phi ptr [ %[[V11]], %{{.*}} ], [ %[[ARRAYDESTROY_ELEMENT:.*]], %{{.*}} ]
-  // CHECK: %[[ARRAYDESTROY_ELEMENT]] = getelementptr inbounds ptr, ptr %[[ARRAYDESTROY_ELEMENTPAST]], i64 -1
+  // CHECK: %[[ARRAYDESTROY_ELEMENT]] = getelementptr inbounds i8, ptr %[[ARRAYDESTROY_ELEMENTPAST]], i64 -8
   // CHECK: %[[V12:.*]] = load ptr, ptr %[[ARRAYDESTROY_ELEMENT]], align 8
   // CHECK: call void @llvm.objc.release(ptr %[[V12]])
 
-  // CHECK: %[[ARRAY_BEGIN10:.*]] = getelementptr inbounds [2 x ptr], ptr %[[_COMPOUNDLITERAL]], i32 0, i32 0
-  // CHECK: %[[V13:.*]] = getelementptr inbounds ptr, ptr %[[ARRAY_BEGIN10]], i64 2
+  // CHECK: %[[ARRAY_BEGIN10:.*]] = getelementptr inbounds i8, ptr %[[_COMPOUNDLITERAL]], i64 0
+  // CHECK: %[[V13:.*]] = getelementptr inbounds i8, ptr %[[ARRAY_BEGIN10]], i64 16
 
   // CHECK: %[[ARRAYDESTROY_ELEMENTPAST12:.*]] = phi ptr [ %[[V13]], %{{.*}} ], [ %[[ARRAYDESTROY_ELEMENT13:.*]], %{{.*}} ]
-  // CHECK: %[[ARRAYDESTROY_ELEMENT13]] = getelementptr inbounds ptr, ptr %[[ARRAYDESTROY_ELEMENTPAST12]], i64 -1
+  // CHECK: %[[ARRAYDESTROY_ELEMENT13]] = getelementptr inbounds i8, ptr %[[ARRAYDESTROY_ELEMENTPAST12]], i64 -8
   // CHECK: %[[V14:.*]] = load ptr, ptr %[[ARRAYDESTROY_ELEMENT13]], align 8
   // CHECK: call void @llvm.objc.release(ptr %[[V14]])
 }

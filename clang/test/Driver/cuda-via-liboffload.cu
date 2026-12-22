@@ -34,3 +34,17 @@
 
 // LEGACY-DEFAULT-STREAM-NOT: LLVMOffloadKernelPerThreadDefaultStream.o
 // LEGACY-DEFAULT-STREAM: "-lLLVMOffloadKernel"
+
+/// -fno-offload-via-llvm, also after -foffload-via-llvm, keeps the CUDA fat
+/// binary.
+// RUN: %clang -### -target x86_64-linux-gnu -fno-offload-via-llvm -nocudainc \
+// RUN:        -nocudalib -ccc-print-bindings --offload-arch=sm_70 -c %s 2>&1 \
+// RUN: | FileCheck -check-prefix NO-VIA-LLVM %s
+// RUN: %clang -### -target x86_64-linux-gnu -foffload-via-llvm \
+// RUN:        -fno-offload-via-llvm -nocudainc -nocudalib -ccc-print-bindings \
+// RUN:        --offload-arch=sm_70 -c %s 2>&1 \
+// RUN: | FileCheck -check-prefix NO-VIA-LLVM %s
+
+// NO-VIA-LLVM-NOT: Offload::Packager
+// NO-VIA-LLVM: "nvptx64-nvidia-cuda" - "NVPTX::Linker", inputs: [{{.*}}], output: "[[FATBIN:.+]].fatbin"
+// NO-VIA-LLVM-NOT: Offload::Packager

@@ -14,13 +14,5 @@ licenses(["notice"])
             "//lldb/test/Shell:lit_data",
         ],
     )
-    for src in glob(
-        ["*.test"],
-        exclude = [
-            # This runs lldb itself through %lldb, which sources the
-            # lit-lldb-init-quiet file CMake writes into the test execution
-            # root. Bazel can't put a generated file there yet.
-            "symtab-wasm.test",
-        ],
-    )
+    for src in glob(["*.test"])
 ]

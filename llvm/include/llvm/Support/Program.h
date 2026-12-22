@@ -235,6 +235,16 @@ LLVM_ABI ProcessInfo Wait(
 /// Print a command argument, and optionally quote it.
 LLVM_ABI void printArg(llvm::raw_ostream &OS, StringRef Arg, bool Quote);
 
+/// Print \p Arg to a command line or response file so that a Windows tool,
+/// such as link.exe or lld-link, reads exactly \p Arg. For example:
+/// \code
+///   my file.lib       ->  "my file.lib"
+///   \\srv\share\x.lib ->  "\\srv\share\x.lib"
+///   C:\dir\           ->  "C:\dir\\"
+///   a"b               ->  "a\"b"
+/// \endcode
+LLVM_ABI void printWindowsArg(llvm::raw_ostream &OS, StringRef Arg);
+
 #if defined(_WIN32)
 /// Given a list of command line arguments, quote and escape them as necessary
 /// to build a single flat command line appropriate for calling CreateProcess

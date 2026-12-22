@@ -182,7 +182,7 @@ func.func @contract_broadcast(
 // CHECK-SAME:        iterator_types = ["parallel", "parallel", "reduction"],
 // CHECK-SAME:        kind = #vector.kind<add>}
 // CHECK-SAME:        %[[ARG0]], %[[ARG1]], %[[C0]] : vector<32x16xf32>, vector<8x32x16xf32> into vector<8x32xf32>
-// CHECK-SAME       } : vector<8x32x16xi1> -> vector<8x32xf32>
+// CHECK-SAME:      } : vector<8x32x16xi1> -> vector<8x32xf32>
 // CHECK:           return %[[R]] : vector<8x32xf32>
 func.func @contract_broadcast_masked(
   %arg0: vector<32x16xf32>, %arg1: vector<8x32x16xf32>, %mask: vector<8x32x16xi1>) -> vector<8x32xf32> {
@@ -211,26 +211,26 @@ func.func @contract_broadcast_masked(
 // CHECK-LABEL: contract_broadcast_masked_scalable
 // CHECK-SAME:      %[[ARG0:.*]]: vector<[32]x16xf32>,
 // CHECK-SAME:      %[[ARG1:.*]]: vector<8x[32]x16xf32>,
-// CHECK-SAME:      %[[MASK:.*]]: vector<8x[32]x16xi1>) -> vector<8x32xf32> {
-// CHECK:           %[[C0:.*]] = arith.constant dense<0.000000e+00> : vector<8x32xf32>
+// CHECK-SAME:      %[[MASK:.*]]: vector<8x[32]x16xi1>) -> vector<8x[32]xf32> {
+// CHECK:           %[[C0:.*]] = arith.constant dense<0.000000e+00> : vector<8x[32]xf32>
 // CHECK:           %[[R:.*]] = vector.mask %[[MASK]] {
 // CHECK-SAME:        vector.contract {indexing_maps = [#[[$MAP0]], #[[$MAP1]], #[[$MAP2]]],
 // CHECK-SAME:        iterator_types = ["parallel", "parallel", "reduction"],
 // CHECK-SAME:        kind = #vector.kind<add>}
-// CHECK-SAME:        %[[ARG0]], %[[ARG1]], %[[C0]] : vector<[32]x16xf32>, vector<8x[32]x16xf32> into vector<8x32xf32>
-// CHECK-SAME       } : vector<8x[32]x16xi1> -> vector<8x32xf32>
-// CHECK:           return %[[R]] : vector<8x32xf32>
+// CHECK-SAME:        %[[ARG0]], %[[ARG1]], %[[C0]] : vector<[32]x16xf32>, vector<8x[32]x16xf32> into vector<8x[32]xf32>
+// CHECK-SAME:      } : vector<8x[32]x16xi1> -> vector<8x[32]xf32>
+// CHECK:           return %[[R]] : vector<8x[32]xf32>
 func.func @contract_broadcast_masked_scalable(
-  %arg0: vector<[32]x16xf32>, %arg1: vector<8x[32]x16xf32>, %mask: vector<8x[32]x16xi1>) -> vector<8x32xf32> {
-  %cst = arith.constant dense<0.000000e+00> : vector<8x32xf32>
+  %arg0: vector<[32]x16xf32>, %arg1: vector<8x[32]x16xf32>, %mask: vector<8x[32]x16xi1>) -> vector<8x[32]xf32> {
+  %cst = arith.constant dense<0.000000e+00> : vector<8x[32]xf32>
   %0 = vector.broadcast %arg0 : vector<[32]x16xf32> to vector<8x[32]x16xf32>
   %1 = vector.mask %mask {
     vector.contract {indexing_maps = [#map0, #map0, #map1],
     iterator_types = ["parallel", "parallel", "reduction"],
     kind = #vector.kind<add>
-    } %0, %arg1, %cst : vector<8x[32]x16xf32>, vector<8x[32]x16xf32> into vector<8x32xf32>
-  } : vector<8x[32]x16xi1> -> vector<8x32xf32>
-  return %1 : vector<8x32xf32>
+    } %0, %arg1, %cst : vector<8x[32]x16xf32>, vector<8x[32]x16xf32> into vector<8x[32]xf32>
+  } : vector<8x[32]x16xi1> -> vector<8x[32]xf32>
+  return %1 : vector<8x[32]xf32>
 }
 
 // -----

@@ -35,6 +35,12 @@ enum class Extension : uint32_t;
 enum class Vendor : uint32_t;
 enum class Version : uint32_t;
 
+/// Returns the type represented by a constant value attribute. For ArrayAttr,
+/// constructs a SPIR-V array type recursively from the first element.
+/// An expected `mxi8` type allows signless i8 attributes to hold its raw bits,
+/// including in nested arrays. Returns a null type for unsupported attributes.
+Type getConstantValueType(Attribute attr, Type expectedType = {});
+
 namespace detail {
 struct InterfaceVarABIAttributeStorage;
 struct TargetEnvAttributeStorage;

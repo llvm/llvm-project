@@ -1,6 +1,7 @@
 ; RUN: llc -verify-machineinstrs -mtriple=spirv64-unknown-unknown --spirv-ext=+SPV_KHR_fma %s -o - | FileCheck %s
 ; RUN: llc -verify-machineinstrs -mtriple=spirv64-unknown-unknown < %s | FileCheck --check-prefix=CHECK-NO-EXT %s
 ; RUN: %if spirv-tools %{ llc -verify-machineinstrs -mtriple=spirv64-unknown-unknown --spirv-ext=+SPV_KHR_fma %s -o - -filetype=obj | spirv-val %}
+; RUN: %if spirv-tools %{ llc -mtriple=spirv64-unknown-unknown < %s -o - -filetype=obj | spirv-val %}
 
 ; CHECK: OpCapability FmaKHR
 ; CHECK: OpExtension "SPV_KHR_fma"

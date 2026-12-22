@@ -78,8 +78,7 @@ ClangFunctionCaller::CompileFunction(lldb::ThreadSP thread_to_use_sp,
   // that case.
   unsigned num_errors = 0;
 
-  std::string return_type_str(
-      m_function_return_type.GetTypeName().AsCString(""));
+  std::string return_type_str = m_function_return_type.GetTypeName();
 
   // Cons up the function we're going to wrap our call in, then compile it...
   // We declare the function "extern "C"" because the compiler might be in C++
@@ -128,14 +127,13 @@ ClangFunctionCaller::CompileFunction(lldb::ThreadSP thread_to_use_sp,
     std::string type_name;
 
     if (trust_function) {
-      type_name = function_clang_type.GetFunctionArgumentTypeAtIndex(i)
-                      .GetTypeName()
-                      .AsCString("");
+      type_name =
+          function_clang_type.GetFunctionArgumentTypeAtIndex(i).GetTypeName();
     } else {
       CompilerType clang_qual_type =
           m_arg_values.GetValueAtIndex(i)->GetCompilerType();
       if (clang_qual_type) {
-        type_name = clang_qual_type.GetTypeName().AsCString("");
+        type_name = clang_qual_type.GetTypeName();
       } else {
         diagnostic_manager.Printf(
             lldb::eSeverityError,

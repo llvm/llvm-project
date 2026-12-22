@@ -206,8 +206,6 @@ define void @PR46178(ptr %0) {
 ; X86-NEXT:    vinserti128 $1, %xmm1, %ymm0, %ymm0
 ; X86-NEXT:    vpsllw $8, %ymm0, %ymm0
 ; X86-NEXT:    vpsraw $8, %ymm0, %ymm0
-; X86-NEXT:    vpxor %xmm1, %xmm1, %xmm1
-; X86-NEXT:    vpblendd {{.*#+}} ymm0 = ymm0[0,1],ymm1[2,3],ymm0[4,5,6,7]
 ; X86-NEXT:    vpermq {{.*#+}} ymm0 = ymm0[0,2,1,1]
 ; X86-NEXT:    vmovdqu %ymm0, (%eax)
 ; X86-NEXT:    vzeroupper
@@ -222,8 +220,6 @@ define void @PR46178(ptr %0) {
 ; X64-NEXT:    vinserti128 $1, %xmm1, %ymm0, %ymm0
 ; X64-NEXT:    vpsllw $8, %ymm0, %ymm0
 ; X64-NEXT:    vpsraw $8, %ymm0, %ymm0
-; X64-NEXT:    vpxor %xmm1, %xmm1, %xmm1
-; X64-NEXT:    vpblendd {{.*#+}} ymm0 = ymm0[0,1],ymm1[2,3],ymm0[4,5,6,7]
 ; X64-NEXT:    vpermq {{.*#+}} ymm0 = ymm0[0,2,1,1]
 ; X64-NEXT:    vmovdqu %ymm0, (%rdi)
 ; X64-NEXT:    vzeroupper
@@ -350,4 +346,64 @@ define <32 x i16> @insert_concat_select(i1 %cond, <16 x i16> %a, <16 x i16> %b, 
   %ins = call <32 x i16> @llvm.vector.insert.v32i16.v4i16(<32 x i16> %wide, <4 x i16> %sub, i64 16)
   %sel = select i1 %cond, <32 x i16> %ins, <32 x i16> %alt
   ret <32 x i16> %sel
+}
+
+define <8 x i16> @vzext_movl_abs_trunc_v2i64(<2 x i64> %a) {
+; CHECK-LABEL: vzext_movl_abs_trunc_v2i64:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vpmovqw %xmm0, %xmm0
+; CHECK-NEXT:    vpabsw %xmm0, %xmm0
+; CHECK-NEXT:    ret{{[l|q]}}
+  %t = trunc <2 x i64> %a to <2 x i16>
+  %b = call <2 x i16> @llvm.abs.v2i16(<2 x i16> %t, i1 false)
+  %w = shufflevector <2 x i16> %b, <2 x i16> zeroinitializer, <8 x i32> <i32 0, i32 1, i32 2, i32 2, i32 2, i32 2, i32 2, i32 2>
+  ret <8 x i16> %w
+}
+
+define <8 x i16> @vzext_movl_and_trunc_v4i64(<4 x i64> %x) {
+; X86-LABEL: vzext_movl_and_trunc_v4i64:
+; X86:       # %bb.0:
+; X86-NEXT:    vpmovqw %ymm0, %xmm0
+; X86-NEXT:    vpand {{\.?LCPI[0-9]+_[0-9]+}}, %xmm0, %xmm0
+; X86-NEXT:    vzeroupper
+; X86-NEXT:    retl
+;
+; X64-LABEL: vzext_movl_and_trunc_v4i64:
+; X64:       # %bb.0:
+; X64-NEXT:    vpmovqw %ymm0, %xmm0
+; X64-NEXT:    vpand {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0, %xmm0
+; X64-NEXT:    vzeroupper
+; X64-NEXT:    retq
+  %t = trunc <4 x i64> %x to <4 x i16>
+  %a = and <4 x i16> %t, <i16 255, i16 15, i16 7, i16 3>
+  %w = shufflevector <4 x i16> %a, <4 x i16> zeroinitializer, <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 6, i32 7>
+  ret <8 x i16> %w
+}
+
+define <8 x i16> @permvar_add_vpmovdw_v8i16(<4 x i32> %x, <8 x i16> %y, <8 x i16> %idx) {
+; CHECK-LABEL: permvar_add_vpmovdw_v8i16:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vpmovdw %xmm0, %xmm0
+; CHECK-NEXT:    vpaddw %xmm1, %xmm0, %xmm0
+; CHECK-NEXT:    vpermw %xmm0, %xmm2, %xmm0
+; CHECK-NEXT:    ret{{[l|q]}}
+  %t = call <8 x i16> @llvm.x86.avx512.mask.pmov.dw.128(<4 x i32> %x, <8 x i16> poison, i8 -1)
+  %a = add <8 x i16> %t, %y
+  %p = call <8 x i16> @llvm.x86.avx512.permvar.hi.128(<8 x i16> %a, <8 x i16> %idx)
+  ret <8 x i16> %p
+}
+
+define <4 x i32> @pshufd_and_vpmovdw_v4i32(<4 x i32> %x, <4 x i32> %y) {
+; CHECK-LABEL: pshufd_and_vpmovdw_v4i32:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vpmovdw %xmm0, %xmm0
+; CHECK-NEXT:    vpand %xmm1, %xmm0, %xmm0
+; CHECK-NEXT:    vpshufd {{.*#+}} xmm0 = xmm0[1,0,3,2]
+; CHECK-NEXT:    ret{{[l|q]}}
+  %t = trunc <4 x i32> %x to <4 x i16>
+  %w = shufflevector <4 x i16> %t, <4 x i16> zeroinitializer, <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 6, i32 7>
+  %b = bitcast <8 x i16> %w to <4 x i32>
+  %a = and <4 x i32> %b, %y
+  %s = shufflevector <4 x i32> %a, <4 x i32> poison, <4 x i32> <i32 1, i32 0, i32 3, i32 2>
+  ret <4 x i32> %s
 }

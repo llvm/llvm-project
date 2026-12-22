@@ -16,6 +16,7 @@ def GPR : RegisterClass<"TestTarget", [i32], 32, (add REG)>;
 // CHECK-NEXT: Results = #2 #3
 // CHECK-NEXT: OPC_Coverage, COVERAGE_IDX_VAL(0),
 // CHECK-NEXT: OPC_CompleteMatch, 2, 3, 2
+// CHECK: Total Array size is 21 bytes
 def INSTR : Instruction {
   let OutOperandList = (outs GPR:$r1, GPR:$r0);
   let InOperandList = (ins GPR:$t0, GPR:$t1);

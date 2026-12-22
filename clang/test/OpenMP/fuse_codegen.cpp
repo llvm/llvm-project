@@ -669,14 +669,14 @@ extern "C" void foo5() {
 // CHECK1-NEXT:    store i32 42, ptr [[C]], align 4
 // CHECK1-NEXT:    store ptr [[ARR]], ptr [[__RANGE2]], align 8
 // CHECK1-NEXT:    [[TMP8:%.*]] = load ptr, ptr [[__RANGE2]], align 8, !nonnull [[META5:![0-9]+]], !align [[META6:![0-9]+]]
-// CHECK1-NEXT:    [[ARRAYDECAY:%.*]] = getelementptr inbounds [256 x double], ptr [[TMP8]], i64 0, i64 0
-// CHECK1-NEXT:    [[ADD_PTR:%.*]] = getelementptr inbounds double, ptr [[ARRAYDECAY]], i64 256
+// CHECK1-NEXT:    [[ARRAYDECAY:%.*]] = getelementptr inbounds i8, ptr [[TMP8]], i64 0
+// CHECK1-NEXT:    [[ADD_PTR:%.*]] = getelementptr inbounds i8, ptr [[ARRAYDECAY]], i64 2048
 // CHECK1-NEXT:    store ptr [[ADD_PTR]], ptr [[__END2]], align 8
 // CHECK1-NEXT:    [[TMP9:%.*]] = load ptr, ptr [[__RANGE2]], align 8, !nonnull [[META5]], !align [[META6]]
-// CHECK1-NEXT:    [[ARRAYDECAY7:%.*]] = getelementptr inbounds [256 x double], ptr [[TMP9]], i64 0, i64 0
+// CHECK1-NEXT:    [[ARRAYDECAY7:%.*]] = getelementptr inbounds i8, ptr [[TMP9]], i64 0
 // CHECK1-NEXT:    store ptr [[ARRAYDECAY7]], ptr [[__BEGIN2]], align 8
 // CHECK1-NEXT:    [[TMP10:%.*]] = load ptr, ptr [[__RANGE2]], align 8, !nonnull [[META5]], !align [[META6]]
-// CHECK1-NEXT:    [[ARRAYDECAY9:%.*]] = getelementptr inbounds [256 x double], ptr [[TMP10]], i64 0, i64 0
+// CHECK1-NEXT:    [[ARRAYDECAY9:%.*]] = getelementptr inbounds i8, ptr [[TMP10]], i64 0
 // CHECK1-NEXT:    store ptr [[ARRAYDECAY9]], ptr [[DOTCAPTURE_EXPR_8]], align 8
 // CHECK1-NEXT:    [[TMP11:%.*]] = load ptr, ptr [[__END2]], align 8
 // CHECK1-NEXT:    store ptr [[TMP11]], ptr [[DOTCAPTURE_EXPR_10]], align 8
@@ -699,14 +699,14 @@ extern "C" void foo5() {
 // CHECK1-NEXT:    store i32 37, ptr [[CC]], align 4
 // CHECK1-NEXT:    store ptr [[ARR]], ptr [[__RANGE221]], align 8
 // CHECK1-NEXT:    [[TMP15:%.*]] = load ptr, ptr [[__RANGE221]], align 8, !nonnull [[META5]], !align [[META6]]
-// CHECK1-NEXT:    [[ARRAYDECAY23:%.*]] = getelementptr inbounds [256 x double], ptr [[TMP15]], i64 0, i64 0
-// CHECK1-NEXT:    [[ADD_PTR24:%.*]] = getelementptr inbounds double, ptr [[ARRAYDECAY23]], i64 256
+// CHECK1-NEXT:    [[ARRAYDECAY23:%.*]] = getelementptr inbounds i8, ptr [[TMP15]], i64 0
+// CHECK1-NEXT:    [[ADD_PTR24:%.*]] = getelementptr inbounds i8, ptr [[ARRAYDECAY23]], i64 2048
 // CHECK1-NEXT:    store ptr [[ADD_PTR24]], ptr [[__END222]], align 8
 // CHECK1-NEXT:    [[TMP16:%.*]] = load ptr, ptr [[__RANGE221]], align 8, !nonnull [[META5]], !align [[META6]]
-// CHECK1-NEXT:    [[ARRAYDECAY26:%.*]] = getelementptr inbounds [256 x double], ptr [[TMP16]], i64 0, i64 0
+// CHECK1-NEXT:    [[ARRAYDECAY26:%.*]] = getelementptr inbounds i8, ptr [[TMP16]], i64 0
 // CHECK1-NEXT:    store ptr [[ARRAYDECAY26]], ptr [[__BEGIN225]], align 8
 // CHECK1-NEXT:    [[TMP17:%.*]] = load ptr, ptr [[__RANGE221]], align 8, !nonnull [[META5]], !align [[META6]]
-// CHECK1-NEXT:    [[ARRAYDECAY28:%.*]] = getelementptr inbounds [256 x double], ptr [[TMP17]], i64 0, i64 0
+// CHECK1-NEXT:    [[ARRAYDECAY28:%.*]] = getelementptr inbounds i8, ptr [[TMP17]], i64 0
 // CHECK1-NEXT:    store ptr [[ARRAYDECAY28]], ptr [[DOTCAPTURE_EXPR_27]], align 8
 // CHECK1-NEXT:    [[TMP18:%.*]] = load ptr, ptr [[__END222]], align 8
 // CHECK1-NEXT:    store ptr [[TMP18]], ptr [[DOTCAPTURE_EXPR_29]], align 8
@@ -834,7 +834,7 @@ extern "C" void foo5() {
 // CHECK1-NEXT:    [[TMP58:%.*]] = load ptr, ptr [[DOTCAPTURE_EXPR_8]], align 8
 // CHECK1-NEXT:    [[TMP59:%.*]] = load i64, ptr [[DOTOMP_IV120]], align 8
 // CHECK1-NEXT:    [[MUL79:%.*]] = mul nsw i64 [[TMP59]], 1
-// CHECK1-NEXT:    [[ADD_PTR80:%.*]] = getelementptr inbounds double, ptr [[TMP58]], i64 [[MUL79]]
+// CHECK1-NEXT:    [[ADD_PTR80:%.*]] = getelementptr inbounds [8 x i8], ptr [[TMP58]], i64 [[MUL79]]
 // CHECK1-NEXT:    store ptr [[ADD_PTR80]], ptr [[__BEGIN2]], align 8
 // CHECK1-NEXT:    [[TMP60:%.*]] = load ptr, ptr [[__BEGIN2]], align 8
 // CHECK1-NEXT:    store ptr [[TMP60]], ptr [[V]], align 8
@@ -858,7 +858,7 @@ extern "C" void foo5() {
 // CHECK1-NEXT:    [[TMP69:%.*]] = load ptr, ptr [[DOTCAPTURE_EXPR_27]], align 8
 // CHECK1-NEXT:    [[TMP70:%.*]] = load i64, ptr [[DOTOMP_IV2]], align 8
 // CHECK1-NEXT:    [[MUL86:%.*]] = mul nsw i64 [[TMP70]], 1
-// CHECK1-NEXT:    [[ADD_PTR87:%.*]] = getelementptr inbounds double, ptr [[TMP69]], i64 [[MUL86]]
+// CHECK1-NEXT:    [[ADD_PTR87:%.*]] = getelementptr inbounds [8 x i8], ptr [[TMP69]], i64 [[MUL86]]
 // CHECK1-NEXT:    store ptr [[ADD_PTR87]], ptr [[__BEGIN225]], align 8
 // CHECK1-NEXT:    [[TMP71:%.*]] = load ptr, ptr [[__BEGIN225]], align 8
 // CHECK1-NEXT:    store ptr [[TMP71]], ptr [[VV]], align 8
@@ -996,11 +996,11 @@ extern "C" void foo5() {
 // CHECK1-NEXT:    store i32 42, ptr [[C]], align 4
 // CHECK1-NEXT:    store ptr [[ARR]], ptr [[__RANGE2]], align 8
 // CHECK1-NEXT:    [[TMP25:%.*]] = load ptr, ptr [[__RANGE2]], align 8, !nonnull [[META5]], !align [[META6]]
-// CHECK1-NEXT:    [[ARRAYDECAY:%.*]] = getelementptr inbounds [256 x double], ptr [[TMP25]], i64 0, i64 0
+// CHECK1-NEXT:    [[ARRAYDECAY:%.*]] = getelementptr inbounds i8, ptr [[TMP25]], i64 0
 // CHECK1-NEXT:    store ptr [[ARRAYDECAY]], ptr [[__BEGIN2]], align 8
 // CHECK1-NEXT:    [[TMP26:%.*]] = load ptr, ptr [[__RANGE2]], align 8, !nonnull [[META5]], !align [[META6]]
-// CHECK1-NEXT:    [[ARRAYDECAY18:%.*]] = getelementptr inbounds [256 x double], ptr [[TMP26]], i64 0, i64 0
-// CHECK1-NEXT:    [[ADD_PTR:%.*]] = getelementptr inbounds double, ptr [[ARRAYDECAY18]], i64 256
+// CHECK1-NEXT:    [[ARRAYDECAY18:%.*]] = getelementptr inbounds i8, ptr [[TMP26]], i64 0
+// CHECK1-NEXT:    [[ADD_PTR:%.*]] = getelementptr inbounds i8, ptr [[ARRAYDECAY18]], i64 2048
 // CHECK1-NEXT:    store ptr [[ADD_PTR]], ptr [[__END2]], align 8
 // CHECK1-NEXT:    br label %[[FOR_COND19:.*]]
 // CHECK1:       [[FOR_COND19]]:
@@ -1018,7 +1018,7 @@ extern "C" void foo5() {
 // CHECK1-NEXT:    br label %[[FOR_INC22:.*]]
 // CHECK1:       [[FOR_INC22]]:
 // CHECK1-NEXT:    [[TMP33:%.*]] = load ptr, ptr [[__BEGIN2]], align 8
-// CHECK1-NEXT:    [[INCDEC_PTR:%.*]] = getelementptr inbounds nuw double, ptr [[TMP33]], i32 1
+// CHECK1-NEXT:    [[INCDEC_PTR:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP33]], i64 8
 // CHECK1-NEXT:    store ptr [[INCDEC_PTR]], ptr [[__BEGIN2]], align 8
 // CHECK1-NEXT:    br label %[[FOR_COND19]]
 // CHECK1:       [[FOR_END23]]:
@@ -1109,14 +1109,14 @@ extern "C" void foo5() {
 // CHECK1-NEXT:    store i32 42, ptr [[C]], align 4
 // CHECK1-NEXT:    store ptr [[ARR]], ptr [[__RANGE2]], align 8
 // CHECK1-NEXT:    [[TMP8:%.*]] = load ptr, ptr [[__RANGE2]], align 8, !nonnull [[META5]], !align [[META6]]
-// CHECK1-NEXT:    [[ARRAYDECAY:%.*]] = getelementptr inbounds [256 x double], ptr [[TMP8]], i64 0, i64 0
-// CHECK1-NEXT:    [[ADD_PTR:%.*]] = getelementptr inbounds double, ptr [[ARRAYDECAY]], i64 256
+// CHECK1-NEXT:    [[ARRAYDECAY:%.*]] = getelementptr inbounds i8, ptr [[TMP8]], i64 0
+// CHECK1-NEXT:    [[ADD_PTR:%.*]] = getelementptr inbounds i8, ptr [[ARRAYDECAY]], i64 2048
 // CHECK1-NEXT:    store ptr [[ADD_PTR]], ptr [[__END2]], align 8
 // CHECK1-NEXT:    [[TMP9:%.*]] = load ptr, ptr [[__RANGE2]], align 8, !nonnull [[META5]], !align [[META6]]
-// CHECK1-NEXT:    [[ARRAYDECAY7:%.*]] = getelementptr inbounds [256 x double], ptr [[TMP9]], i64 0, i64 0
+// CHECK1-NEXT:    [[ARRAYDECAY7:%.*]] = getelementptr inbounds i8, ptr [[TMP9]], i64 0
 // CHECK1-NEXT:    store ptr [[ARRAYDECAY7]], ptr [[__BEGIN2]], align 8
 // CHECK1-NEXT:    [[TMP10:%.*]] = load ptr, ptr [[__RANGE2]], align 8, !nonnull [[META5]], !align [[META6]]
-// CHECK1-NEXT:    [[ARRAYDECAY9:%.*]] = getelementptr inbounds [256 x double], ptr [[TMP10]], i64 0, i64 0
+// CHECK1-NEXT:    [[ARRAYDECAY9:%.*]] = getelementptr inbounds i8, ptr [[TMP10]], i64 0
 // CHECK1-NEXT:    store ptr [[ARRAYDECAY9]], ptr [[DOTCAPTURE_EXPR_8]], align 8
 // CHECK1-NEXT:    [[TMP11:%.*]] = load ptr, ptr [[__END2]], align 8
 // CHECK1-NEXT:    store ptr [[TMP11]], ptr [[DOTCAPTURE_EXPR_10]], align 8
@@ -1247,7 +1247,7 @@ extern "C" void foo5() {
 // CHECK1-NEXT:    [[TMP50:%.*]] = load ptr, ptr [[DOTCAPTURE_EXPR_8]], align 8
 // CHECK1-NEXT:    [[TMP51:%.*]] = load i64, ptr [[DOTOMP_IV120]], align 8
 // CHECK1-NEXT:    [[MUL58:%.*]] = mul nsw i64 [[TMP51]], 1
-// CHECK1-NEXT:    [[ADD_PTR59:%.*]] = getelementptr inbounds double, ptr [[TMP50]], i64 [[MUL58]]
+// CHECK1-NEXT:    [[ADD_PTR59:%.*]] = getelementptr inbounds [8 x i8], ptr [[TMP50]], i64 [[MUL58]]
 // CHECK1-NEXT:    store ptr [[ADD_PTR59]], ptr [[__BEGIN2]], align 8
 // CHECK1-NEXT:    [[TMP52:%.*]] = load ptr, ptr [[__BEGIN2]], align 8
 // CHECK1-NEXT:    store ptr [[TMP52]], ptr [[V]], align 8
@@ -1267,11 +1267,11 @@ extern "C" void foo5() {
 // CHECK1-NEXT:    store i32 37, ptr [[CC]], align 4
 // CHECK1-NEXT:    store ptr [[ARR]], ptr [[__RANGE264]], align 8
 // CHECK1-NEXT:    [[TMP57:%.*]] = load ptr, ptr [[__RANGE264]], align 8, !nonnull [[META5]], !align [[META6]]
-// CHECK1-NEXT:    [[ARRAYDECAY66:%.*]] = getelementptr inbounds [256 x double], ptr [[TMP57]], i64 0, i64 0
+// CHECK1-NEXT:    [[ARRAYDECAY66:%.*]] = getelementptr inbounds i8, ptr [[TMP57]], i64 0
 // CHECK1-NEXT:    store ptr [[ARRAYDECAY66]], ptr [[__BEGIN265]], align 8
 // CHECK1-NEXT:    [[TMP58:%.*]] = load ptr, ptr [[__RANGE264]], align 8, !nonnull [[META5]], !align [[META6]]
-// CHECK1-NEXT:    [[ARRAYDECAY68:%.*]] = getelementptr inbounds [256 x double], ptr [[TMP58]], i64 0, i64 0
-// CHECK1-NEXT:    [[ADD_PTR69:%.*]] = getelementptr inbounds double, ptr [[ARRAYDECAY68]], i64 256
+// CHECK1-NEXT:    [[ARRAYDECAY68:%.*]] = getelementptr inbounds i8, ptr [[TMP58]], i64 0
+// CHECK1-NEXT:    [[ADD_PTR69:%.*]] = getelementptr inbounds i8, ptr [[ARRAYDECAY68]], i64 2048
 // CHECK1-NEXT:    store ptr [[ADD_PTR69]], ptr [[__END267]], align 8
 // CHECK1-NEXT:    br label %[[FOR_COND70:.*]]
 // CHECK1:       [[FOR_COND70]]:
@@ -1289,7 +1289,7 @@ extern "C" void foo5() {
 // CHECK1-NEXT:    br label %[[FOR_INC73:.*]]
 // CHECK1:       [[FOR_INC73]]:
 // CHECK1-NEXT:    [[TMP65:%.*]] = load ptr, ptr [[__BEGIN265]], align 8
-// CHECK1-NEXT:    [[INCDEC_PTR:%.*]] = getelementptr inbounds nuw double, ptr [[TMP65]], i32 1
+// CHECK1-NEXT:    [[INCDEC_PTR:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP65]], i64 8
 // CHECK1-NEXT:    store ptr [[INCDEC_PTR]], ptr [[__BEGIN265]], align 8
 // CHECK1-NEXT:    br label %[[FOR_COND70]]
 // CHECK1:       [[FOR_END74]]:
@@ -1590,14 +1590,14 @@ extern "C" void foo5() {
 // CHECK2-NEXT:    store i32 42, ptr [[C]], align 4
 // CHECK2-NEXT:    store ptr [[ARR]], ptr [[__RANGE2]], align 8
 // CHECK2-NEXT:    [[TMP8:%.*]] = load ptr, ptr [[__RANGE2]], align 8, !nonnull [[META4:![0-9]+]], !align [[META5:![0-9]+]]
-// CHECK2-NEXT:    [[ARRAYDECAY:%.*]] = getelementptr inbounds [256 x double], ptr [[TMP8]], i64 0, i64 0
-// CHECK2-NEXT:    [[ADD_PTR:%.*]] = getelementptr inbounds double, ptr [[ARRAYDECAY]], i64 256
+// CHECK2-NEXT:    [[ARRAYDECAY:%.*]] = getelementptr inbounds i8, ptr [[TMP8]], i64 0
+// CHECK2-NEXT:    [[ADD_PTR:%.*]] = getelementptr inbounds i8, ptr [[ARRAYDECAY]], i64 2048
 // CHECK2-NEXT:    store ptr [[ADD_PTR]], ptr [[__END2]], align 8
 // CHECK2-NEXT:    [[TMP9:%.*]] = load ptr, ptr [[__RANGE2]], align 8, !nonnull [[META4]], !align [[META5]]
-// CHECK2-NEXT:    [[ARRAYDECAY7:%.*]] = getelementptr inbounds [256 x double], ptr [[TMP9]], i64 0, i64 0
+// CHECK2-NEXT:    [[ARRAYDECAY7:%.*]] = getelementptr inbounds i8, ptr [[TMP9]], i64 0
 // CHECK2-NEXT:    store ptr [[ARRAYDECAY7]], ptr [[__BEGIN2]], align 8
 // CHECK2-NEXT:    [[TMP10:%.*]] = load ptr, ptr [[__RANGE2]], align 8, !nonnull [[META4]], !align [[META5]]
-// CHECK2-NEXT:    [[ARRAYDECAY9:%.*]] = getelementptr inbounds [256 x double], ptr [[TMP10]], i64 0, i64 0
+// CHECK2-NEXT:    [[ARRAYDECAY9:%.*]] = getelementptr inbounds i8, ptr [[TMP10]], i64 0
 // CHECK2-NEXT:    store ptr [[ARRAYDECAY9]], ptr [[DOTCAPTURE_EXPR_8]], align 8
 // CHECK2-NEXT:    [[TMP11:%.*]] = load ptr, ptr [[__END2]], align 8
 // CHECK2-NEXT:    store ptr [[TMP11]], ptr [[DOTCAPTURE_EXPR_10]], align 8
@@ -1620,14 +1620,14 @@ extern "C" void foo5() {
 // CHECK2-NEXT:    store i32 37, ptr [[CC]], align 4
 // CHECK2-NEXT:    store ptr [[ARR]], ptr [[__RANGE221]], align 8
 // CHECK2-NEXT:    [[TMP15:%.*]] = load ptr, ptr [[__RANGE221]], align 8, !nonnull [[META4]], !align [[META5]]
-// CHECK2-NEXT:    [[ARRAYDECAY23:%.*]] = getelementptr inbounds [256 x double], ptr [[TMP15]], i64 0, i64 0
-// CHECK2-NEXT:    [[ADD_PTR24:%.*]] = getelementptr inbounds double, ptr [[ARRAYDECAY23]], i64 256
+// CHECK2-NEXT:    [[ARRAYDECAY23:%.*]] = getelementptr inbounds i8, ptr [[TMP15]], i64 0
+// CHECK2-NEXT:    [[ADD_PTR24:%.*]] = getelementptr inbounds i8, ptr [[ARRAYDECAY23]], i64 2048
 // CHECK2-NEXT:    store ptr [[ADD_PTR24]], ptr [[__END222]], align 8
 // CHECK2-NEXT:    [[TMP16:%.*]] = load ptr, ptr [[__RANGE221]], align 8, !nonnull [[META4]], !align [[META5]]
-// CHECK2-NEXT:    [[ARRAYDECAY26:%.*]] = getelementptr inbounds [256 x double], ptr [[TMP16]], i64 0, i64 0
+// CHECK2-NEXT:    [[ARRAYDECAY26:%.*]] = getelementptr inbounds i8, ptr [[TMP16]], i64 0
 // CHECK2-NEXT:    store ptr [[ARRAYDECAY26]], ptr [[__BEGIN225]], align 8
 // CHECK2-NEXT:    [[TMP17:%.*]] = load ptr, ptr [[__RANGE221]], align 8, !nonnull [[META4]], !align [[META5]]
-// CHECK2-NEXT:    [[ARRAYDECAY28:%.*]] = getelementptr inbounds [256 x double], ptr [[TMP17]], i64 0, i64 0
+// CHECK2-NEXT:    [[ARRAYDECAY28:%.*]] = getelementptr inbounds i8, ptr [[TMP17]], i64 0
 // CHECK2-NEXT:    store ptr [[ARRAYDECAY28]], ptr [[DOTCAPTURE_EXPR_27]], align 8
 // CHECK2-NEXT:    [[TMP18:%.*]] = load ptr, ptr [[__END222]], align 8
 // CHECK2-NEXT:    store ptr [[TMP18]], ptr [[DOTCAPTURE_EXPR_29]], align 8
@@ -1755,7 +1755,7 @@ extern "C" void foo5() {
 // CHECK2-NEXT:    [[TMP58:%.*]] = load ptr, ptr [[DOTCAPTURE_EXPR_8]], align 8
 // CHECK2-NEXT:    [[TMP59:%.*]] = load i64, ptr [[DOTOMP_IV120]], align 8
 // CHECK2-NEXT:    [[MUL79:%.*]] = mul nsw i64 [[TMP59]], 1
-// CHECK2-NEXT:    [[ADD_PTR80:%.*]] = getelementptr inbounds double, ptr [[TMP58]], i64 [[MUL79]]
+// CHECK2-NEXT:    [[ADD_PTR80:%.*]] = getelementptr inbounds [8 x i8], ptr [[TMP58]], i64 [[MUL79]]
 // CHECK2-NEXT:    store ptr [[ADD_PTR80]], ptr [[__BEGIN2]], align 8
 // CHECK2-NEXT:    [[TMP60:%.*]] = load ptr, ptr [[__BEGIN2]], align 8
 // CHECK2-NEXT:    store ptr [[TMP60]], ptr [[V]], align 8
@@ -1779,7 +1779,7 @@ extern "C" void foo5() {
 // CHECK2-NEXT:    [[TMP69:%.*]] = load ptr, ptr [[DOTCAPTURE_EXPR_27]], align 8
 // CHECK2-NEXT:    [[TMP70:%.*]] = load i64, ptr [[DOTOMP_IV2]], align 8
 // CHECK2-NEXT:    [[MUL86:%.*]] = mul nsw i64 [[TMP70]], 1
-// CHECK2-NEXT:    [[ADD_PTR87:%.*]] = getelementptr inbounds double, ptr [[TMP69]], i64 [[MUL86]]
+// CHECK2-NEXT:    [[ADD_PTR87:%.*]] = getelementptr inbounds [8 x i8], ptr [[TMP69]], i64 [[MUL86]]
 // CHECK2-NEXT:    store ptr [[ADD_PTR87]], ptr [[__BEGIN225]], align 8
 // CHECK2-NEXT:    [[TMP71:%.*]] = load ptr, ptr [[__BEGIN225]], align 8
 // CHECK2-NEXT:    store ptr [[TMP71]], ptr [[VV]], align 8
@@ -1917,11 +1917,11 @@ extern "C" void foo5() {
 // CHECK2-NEXT:    store i32 42, ptr [[C]], align 4
 // CHECK2-NEXT:    store ptr [[ARR]], ptr [[__RANGE2]], align 8
 // CHECK2-NEXT:    [[TMP25:%.*]] = load ptr, ptr [[__RANGE2]], align 8, !nonnull [[META4]], !align [[META5]]
-// CHECK2-NEXT:    [[ARRAYDECAY:%.*]] = getelementptr inbounds [256 x double], ptr [[TMP25]], i64 0, i64 0
+// CHECK2-NEXT:    [[ARRAYDECAY:%.*]] = getelementptr inbounds i8, ptr [[TMP25]], i64 0
 // CHECK2-NEXT:    store ptr [[ARRAYDECAY]], ptr [[__BEGIN2]], align 8
 // CHECK2-NEXT:    [[TMP26:%.*]] = load ptr, ptr [[__RANGE2]], align 8, !nonnull [[META4]], !align [[META5]]
-// CHECK2-NEXT:    [[ARRAYDECAY18:%.*]] = getelementptr inbounds [256 x double], ptr [[TMP26]], i64 0, i64 0
-// CHECK2-NEXT:    [[ADD_PTR:%.*]] = getelementptr inbounds double, ptr [[ARRAYDECAY18]], i64 256
+// CHECK2-NEXT:    [[ARRAYDECAY18:%.*]] = getelementptr inbounds i8, ptr [[TMP26]], i64 0
+// CHECK2-NEXT:    [[ADD_PTR:%.*]] = getelementptr inbounds i8, ptr [[ARRAYDECAY18]], i64 2048
 // CHECK2-NEXT:    store ptr [[ADD_PTR]], ptr [[__END2]], align 8
 // CHECK2-NEXT:    br label %[[FOR_COND19:.*]]
 // CHECK2:       [[FOR_COND19]]:
@@ -1939,7 +1939,7 @@ extern "C" void foo5() {
 // CHECK2-NEXT:    br label %[[FOR_INC22:.*]]
 // CHECK2:       [[FOR_INC22]]:
 // CHECK2-NEXT:    [[TMP33:%.*]] = load ptr, ptr [[__BEGIN2]], align 8
-// CHECK2-NEXT:    [[INCDEC_PTR:%.*]] = getelementptr inbounds nuw double, ptr [[TMP33]], i32 1
+// CHECK2-NEXT:    [[INCDEC_PTR:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP33]], i64 8
 // CHECK2-NEXT:    store ptr [[INCDEC_PTR]], ptr [[__BEGIN2]], align 8
 // CHECK2-NEXT:    br label %[[FOR_COND19]]
 // CHECK2:       [[FOR_END23]]:
@@ -2030,14 +2030,14 @@ extern "C" void foo5() {
 // CHECK2-NEXT:    store i32 42, ptr [[C]], align 4
 // CHECK2-NEXT:    store ptr [[ARR]], ptr [[__RANGE2]], align 8
 // CHECK2-NEXT:    [[TMP8:%.*]] = load ptr, ptr [[__RANGE2]], align 8, !nonnull [[META4]], !align [[META5]]
-// CHECK2-NEXT:    [[ARRAYDECAY:%.*]] = getelementptr inbounds [256 x double], ptr [[TMP8]], i64 0, i64 0
-// CHECK2-NEXT:    [[ADD_PTR:%.*]] = getelementptr inbounds double, ptr [[ARRAYDECAY]], i64 256
+// CHECK2-NEXT:    [[ARRAYDECAY:%.*]] = getelementptr inbounds i8, ptr [[TMP8]], i64 0
+// CHECK2-NEXT:    [[ADD_PTR:%.*]] = getelementptr inbounds i8, ptr [[ARRAYDECAY]], i64 2048
 // CHECK2-NEXT:    store ptr [[ADD_PTR]], ptr [[__END2]], align 8
 // CHECK2-NEXT:    [[TMP9:%.*]] = load ptr, ptr [[__RANGE2]], align 8, !nonnull [[META4]], !align [[META5]]
-// CHECK2-NEXT:    [[ARRAYDECAY7:%.*]] = getelementptr inbounds [256 x double], ptr [[TMP9]], i64 0, i64 0
+// CHECK2-NEXT:    [[ARRAYDECAY7:%.*]] = getelementptr inbounds i8, ptr [[TMP9]], i64 0
 // CHECK2-NEXT:    store ptr [[ARRAYDECAY7]], ptr [[__BEGIN2]], align 8
 // CHECK2-NEXT:    [[TMP10:%.*]] = load ptr, ptr [[__RANGE2]], align 8, !nonnull [[META4]], !align [[META5]]
-// CHECK2-NEXT:    [[ARRAYDECAY9:%.*]] = getelementptr inbounds [256 x double], ptr [[TMP10]], i64 0, i64 0
+// CHECK2-NEXT:    [[ARRAYDECAY9:%.*]] = getelementptr inbounds i8, ptr [[TMP10]], i64 0
 // CHECK2-NEXT:    store ptr [[ARRAYDECAY9]], ptr [[DOTCAPTURE_EXPR_8]], align 8
 // CHECK2-NEXT:    [[TMP11:%.*]] = load ptr, ptr [[__END2]], align 8
 // CHECK2-NEXT:    store ptr [[TMP11]], ptr [[DOTCAPTURE_EXPR_10]], align 8
@@ -2168,7 +2168,7 @@ extern "C" void foo5() {
 // CHECK2-NEXT:    [[TMP50:%.*]] = load ptr, ptr [[DOTCAPTURE_EXPR_8]], align 8
 // CHECK2-NEXT:    [[TMP51:%.*]] = load i64, ptr [[DOTOMP_IV120]], align 8
 // CHECK2-NEXT:    [[MUL58:%.*]] = mul nsw i64 [[TMP51]], 1
-// CHECK2-NEXT:    [[ADD_PTR59:%.*]] = getelementptr inbounds double, ptr [[TMP50]], i64 [[MUL58]]
+// CHECK2-NEXT:    [[ADD_PTR59:%.*]] = getelementptr inbounds [8 x i8], ptr [[TMP50]], i64 [[MUL58]]
 // CHECK2-NEXT:    store ptr [[ADD_PTR59]], ptr [[__BEGIN2]], align 8
 // CHECK2-NEXT:    [[TMP52:%.*]] = load ptr, ptr [[__BEGIN2]], align 8
 // CHECK2-NEXT:    store ptr [[TMP52]], ptr [[V]], align 8
@@ -2188,11 +2188,11 @@ extern "C" void foo5() {
 // CHECK2-NEXT:    store i32 37, ptr [[CC]], align 4
 // CHECK2-NEXT:    store ptr [[ARR]], ptr [[__RANGE264]], align 8
 // CHECK2-NEXT:    [[TMP57:%.*]] = load ptr, ptr [[__RANGE264]], align 8, !nonnull [[META4]], !align [[META5]]
-// CHECK2-NEXT:    [[ARRAYDECAY66:%.*]] = getelementptr inbounds [256 x double], ptr [[TMP57]], i64 0, i64 0
+// CHECK2-NEXT:    [[ARRAYDECAY66:%.*]] = getelementptr inbounds i8, ptr [[TMP57]], i64 0
 // CHECK2-NEXT:    store ptr [[ARRAYDECAY66]], ptr [[__BEGIN265]], align 8
 // CHECK2-NEXT:    [[TMP58:%.*]] = load ptr, ptr [[__RANGE264]], align 8, !nonnull [[META4]], !align [[META5]]
-// CHECK2-NEXT:    [[ARRAYDECAY68:%.*]] = getelementptr inbounds [256 x double], ptr [[TMP58]], i64 0, i64 0
-// CHECK2-NEXT:    [[ADD_PTR69:%.*]] = getelementptr inbounds double, ptr [[ARRAYDECAY68]], i64 256
+// CHECK2-NEXT:    [[ARRAYDECAY68:%.*]] = getelementptr inbounds i8, ptr [[TMP58]], i64 0
+// CHECK2-NEXT:    [[ADD_PTR69:%.*]] = getelementptr inbounds i8, ptr [[ARRAYDECAY68]], i64 2048
 // CHECK2-NEXT:    store ptr [[ADD_PTR69]], ptr [[__END267]], align 8
 // CHECK2-NEXT:    br label %[[FOR_COND70:.*]]
 // CHECK2:       [[FOR_COND70]]:
@@ -2210,7 +2210,7 @@ extern "C" void foo5() {
 // CHECK2-NEXT:    br label %[[FOR_INC73:.*]]
 // CHECK2:       [[FOR_INC73]]:
 // CHECK2-NEXT:    [[TMP65:%.*]] = load ptr, ptr [[__BEGIN265]], align 8
-// CHECK2-NEXT:    [[INCDEC_PTR:%.*]] = getelementptr inbounds nuw double, ptr [[TMP65]], i32 1
+// CHECK2-NEXT:    [[INCDEC_PTR:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP65]], i64 8
 // CHECK2-NEXT:    store ptr [[INCDEC_PTR]], ptr [[__BEGIN265]], align 8
 // CHECK2-NEXT:    br label %[[FOR_COND70]]
 // CHECK2:       [[FOR_END74]]:

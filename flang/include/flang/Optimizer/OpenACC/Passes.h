@@ -22,11 +22,12 @@
 
 #include <memory>
 
-namespace fir {
-namespace acc {
 #define GEN_PASS_DECL
 #define GEN_PASS_REGISTRATION
 #include "flang/Optimizer/OpenACC/Passes.h.inc"
+
+namespace fir {
+namespace acc {
 
 std::unique_ptr<mlir::Pass> createACCInitializeFIRAnalysesPass();
 std::unique_ptr<mlir::Pass> createACCOptimizeFirstprivateMapPass();

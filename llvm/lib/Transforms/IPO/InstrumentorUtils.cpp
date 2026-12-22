@@ -414,7 +414,7 @@ private:
       // Check if the pointer is a constant null.
       bool IsNull = false;
       if (auto *C = dyn_cast<Constant>(LHS)) {
-        IsNull = C->isNullValue();
+        IsNull = isa<ConstantPointerNull>(C);
       } else {
         // Non-constant pointer - assume filter passes (conservative)
         return true;

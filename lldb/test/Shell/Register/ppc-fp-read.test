@@ -1,0 +1,21 @@
+# REQUIRES: native && target=powerpc-{{.*}}
+# RUN: %clangxx_host %p/Inputs/ppc-fp-read.cpp -o %t
+# RUN: %lldb -b -s %s %t | FileCheck %s
+process launch
+
+register read f0
+register read f1
+register read f2
+register read f3
+register read f4
+register read f5
+register read f6
+register read f7
+# CHECK-DAG: f0 = 0.5
+# CHECK-DAG: f1 = 1.5
+# CHECK-DAG: f2 = 2.5
+# CHECK-DAG: f3 = 3.5
+# CHECK-DAG: f4 = 4.5
+# CHECK-DAG: f5 = 5.5
+# CHECK-DAG: f6 = 6.5
+# CHECK-DAG: f7 = 7.5

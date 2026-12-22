@@ -1554,3 +1554,28 @@ define <vscale x 1 x i1> @extract_nxv1i1_nxv16i1_15(<vscale x 16 x i1> %in) {
   %res = call <vscale x 1 x i1> @llvm.vector.extract.nxv1i1.nxv16i1(<vscale x 16 x i1> %in, i64 15)
   ret <vscale x 1 x i1> %res
 }
+
+;
+; Extract from a poison vector
+;
+
+; An extract from a poison vector is poison, so an OR or AND with it is poison
+; too. As undef, it would need an all-ones or a zero vector.
+
+define <vscale x 4 x i32> @or_extract_nxv4i32_nxv8i32_poison(<vscale x 4 x i32> %x) {
+; CHECK-LABEL: or_extract_nxv4i32_nxv8i32_poison:
+; CHECK:       // %bb.0:
+; CHECK-NEXT:    ret
+  %e = call <vscale x 4 x i32> @llvm.vector.extract.nxv4i32.nxv8i32(<vscale x 8 x i32> poison, i64 0)
+  %r = or <vscale x 4 x i32> %x, %e
+  ret <vscale x 4 x i32> %r
+}
+
+define <vscale x 4 x i32> @and_extract_nxv4i32_nxv8i32_poison(<vscale x 4 x i32> %x) {
+; CHECK-LABEL: and_extract_nxv4i32_nxv8i32_poison:
+; CHECK:       // %bb.0:
+; CHECK-NEXT:    ret
+  %e = call <vscale x 4 x i32> @llvm.vector.extract.nxv4i32.nxv8i32(<vscale x 8 x i32> poison, i64 4)
+  %r = and <vscale x 4 x i32> %x, %e
+  ret <vscale x 4 x i32> %r
+}

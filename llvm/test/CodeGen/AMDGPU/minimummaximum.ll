@@ -9,10 +9,27 @@
 ; RUN: llc -global-isel -mtriple=amdgpu12.00 -mattr=-real-true16 < %s | FileCheck -check-prefixes=GCN,GFX12-GISEL,GFX12-GISEL-FAKE16 %s
 
 define amdgpu_ps float @test_minmax_f32(float %a, float %b, float %c) {
-; GCN-LABEL: test_minmax_f32:
-; GCN:       ; %bb.0:
-; GCN-NEXT:    v_maximumminimum_f32 v0, v0, v1, v2
-; GCN-NEXT:    ; return to shader part epilog
+; TRUE16-LABEL: test_minmax_f32:
+; TRUE16:       ; %bb.0:
+; TRUE16-NEXT:    v_maximumminimum_f32 v0, v0, v1, v2
+; TRUE16-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
+; TRUE16-NEXT:    ; return to shader part epilog
+;
+; FAKE16-LABEL: test_minmax_f32:
+; FAKE16:       ; %bb.0:
+; FAKE16-NEXT:    v_maximumminimum_f32 v0, v0, v1, v2
+; FAKE16-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
+; FAKE16-NEXT:    ; return to shader part epilog
+;
+; GFX12-SDAG-LABEL: test_minmax_f32:
+; GFX12-SDAG:       ; %bb.0:
+; GFX12-SDAG-NEXT:    v_maximumminimum_f32 v0, v0, v1, v2
+; GFX12-SDAG-NEXT:    ; return to shader part epilog
+;
+; GFX12-GISEL-LABEL: test_minmax_f32:
+; GFX12-GISEL:       ; %bb.0:
+; GFX12-GISEL-NEXT:    v_maximumminimum_f32 v0, v0, v1, v2
+; GFX12-GISEL-NEXT:    ; return to shader part epilog
   %max = call float @llvm.maximum.f32(float %a, float %b)
   %minmax = call float @llvm.minimum.f32(float %max, float %c)
   ret float %minmax
@@ -69,30 +86,81 @@ define amdgpu_ps void @s_test_minmax_f32(float inreg %a, float inreg %b, float i
 }
 
 define amdgpu_ps float @test_minmax_commuted_f32(float %a, float %b, float %c) {
-; GCN-LABEL: test_minmax_commuted_f32:
-; GCN:       ; %bb.0:
-; GCN-NEXT:    v_maximumminimum_f32 v0, v0, v1, v2
-; GCN-NEXT:    ; return to shader part epilog
+; TRUE16-LABEL: test_minmax_commuted_f32:
+; TRUE16:       ; %bb.0:
+; TRUE16-NEXT:    v_maximumminimum_f32 v0, v0, v1, v2
+; TRUE16-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
+; TRUE16-NEXT:    ; return to shader part epilog
+;
+; FAKE16-LABEL: test_minmax_commuted_f32:
+; FAKE16:       ; %bb.0:
+; FAKE16-NEXT:    v_maximumminimum_f32 v0, v0, v1, v2
+; FAKE16-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
+; FAKE16-NEXT:    ; return to shader part epilog
+;
+; GFX12-SDAG-LABEL: test_minmax_commuted_f32:
+; GFX12-SDAG:       ; %bb.0:
+; GFX12-SDAG-NEXT:    v_maximumminimum_f32 v0, v0, v1, v2
+; GFX12-SDAG-NEXT:    ; return to shader part epilog
+;
+; GFX12-GISEL-LABEL: test_minmax_commuted_f32:
+; GFX12-GISEL:       ; %bb.0:
+; GFX12-GISEL-NEXT:    v_maximumminimum_f32 v0, v0, v1, v2
+; GFX12-GISEL-NEXT:    ; return to shader part epilog
   %max = call float @llvm.maximum.f32(float %a, float %b)
   %minmax = call float @llvm.minimum.f32(float %c, float %max)
   ret float %minmax
 }
 
 define amdgpu_ps float @test_maxmin_f32(float %a, float %b, float %c) {
-; GCN-LABEL: test_maxmin_f32:
-; GCN:       ; %bb.0:
-; GCN-NEXT:    v_minimummaximum_f32 v0, v0, v1, v2
-; GCN-NEXT:    ; return to shader part epilog
+; TRUE16-LABEL: test_maxmin_f32:
+; TRUE16:       ; %bb.0:
+; TRUE16-NEXT:    v_minimummaximum_f32 v0, v0, v1, v2
+; TRUE16-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
+; TRUE16-NEXT:    ; return to shader part epilog
+;
+; FAKE16-LABEL: test_maxmin_f32:
+; FAKE16:       ; %bb.0:
+; FAKE16-NEXT:    v_minimummaximum_f32 v0, v0, v1, v2
+; FAKE16-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
+; FAKE16-NEXT:    ; return to shader part epilog
+;
+; GFX12-SDAG-LABEL: test_maxmin_f32:
+; GFX12-SDAG:       ; %bb.0:
+; GFX12-SDAG-NEXT:    v_minimummaximum_f32 v0, v0, v1, v2
+; GFX12-SDAG-NEXT:    ; return to shader part epilog
+;
+; GFX12-GISEL-LABEL: test_maxmin_f32:
+; GFX12-GISEL:       ; %bb.0:
+; GFX12-GISEL-NEXT:    v_minimummaximum_f32 v0, v0, v1, v2
+; GFX12-GISEL-NEXT:    ; return to shader part epilog
   %min = call float @llvm.minimum.f32(float %a, float %b)
   %maxmin = call float @llvm.maximum.f32(float %min, float %c)
   ret float %maxmin
 }
 
 define amdgpu_ps float @test_maxmin_commuted_f32(float %a, float %b, float %c) {
-; GCN-LABEL: test_maxmin_commuted_f32:
-; GCN:       ; %bb.0:
-; GCN-NEXT:    v_minimummaximum_f32 v0, v0, v1, v2
-; GCN-NEXT:    ; return to shader part epilog
+; TRUE16-LABEL: test_maxmin_commuted_f32:
+; TRUE16:       ; %bb.0:
+; TRUE16-NEXT:    v_minimummaximum_f32 v0, v0, v1, v2
+; TRUE16-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
+; TRUE16-NEXT:    ; return to shader part epilog
+;
+; FAKE16-LABEL: test_maxmin_commuted_f32:
+; FAKE16:       ; %bb.0:
+; FAKE16-NEXT:    v_minimummaximum_f32 v0, v0, v1, v2
+; FAKE16-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
+; FAKE16-NEXT:    ; return to shader part epilog
+;
+; GFX12-SDAG-LABEL: test_maxmin_commuted_f32:
+; GFX12-SDAG:       ; %bb.0:
+; GFX12-SDAG-NEXT:    v_minimummaximum_f32 v0, v0, v1, v2
+; GFX12-SDAG-NEXT:    ; return to shader part epilog
+;
+; GFX12-GISEL-LABEL: test_maxmin_commuted_f32:
+; GFX12-GISEL:       ; %bb.0:
+; GFX12-GISEL-NEXT:    v_minimummaximum_f32 v0, v0, v1, v2
+; GFX12-GISEL-NEXT:    ; return to shader part epilog
   %min = call float @llvm.minimum.f32(float %a, float %b)
   %maxmin = call float @llvm.maximum.f32(float %c, float %min)
   ret float %maxmin
@@ -102,11 +170,13 @@ define amdgpu_ps half @test_minmax_f16(half %a, half %b, half %c) {
 ; TRUE16-LABEL: test_minmax_f16:
 ; TRUE16:       ; %bb.0:
 ; TRUE16-NEXT:    v_maximumminimum_f16 v0.l, v0.l, v1.l, v2.l
+; TRUE16-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; TRUE16-NEXT:    ; return to shader part epilog
 ;
 ; FAKE16-LABEL: test_minmax_f16:
 ; FAKE16:       ; %bb.0:
 ; FAKE16-NEXT:    v_maximumminimum_f16 v0, v0, v1, v2
+; FAKE16-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; FAKE16-NEXT:    ; return to shader part epilog
 ;
 ; GFX12-SDAG-TRUE16-LABEL: test_minmax_f16:
@@ -137,11 +207,13 @@ define amdgpu_ps half @test_minmax_commuted_f16(half %a, half %b, half %c) {
 ; TRUE16-LABEL: test_minmax_commuted_f16:
 ; TRUE16:       ; %bb.0:
 ; TRUE16-NEXT:    v_maximumminimum_f16 v0.l, v0.l, v1.l, v2.l
+; TRUE16-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; TRUE16-NEXT:    ; return to shader part epilog
 ;
 ; FAKE16-LABEL: test_minmax_commuted_f16:
 ; FAKE16:       ; %bb.0:
 ; FAKE16-NEXT:    v_maximumminimum_f16 v0, v0, v1, v2
+; FAKE16-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; FAKE16-NEXT:    ; return to shader part epilog
 ;
 ; GFX12-SDAG-TRUE16-LABEL: test_minmax_commuted_f16:
@@ -172,11 +244,13 @@ define amdgpu_ps half @test_maxmin_commuted_f16(half %a, half %b, half %c) {
 ; TRUE16-LABEL: test_maxmin_commuted_f16:
 ; TRUE16:       ; %bb.0:
 ; TRUE16-NEXT:    v_minimummaximum_f16 v0.l, v0.l, v1.l, v2.l
+; TRUE16-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; TRUE16-NEXT:    ; return to shader part epilog
 ;
 ; FAKE16-LABEL: test_maxmin_commuted_f16:
 ; FAKE16:       ; %bb.0:
 ; FAKE16-NEXT:    v_minimummaximum_f16 v0, v0, v1, v2
+; FAKE16-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; FAKE16-NEXT:    ; return to shader part epilog
 ;
 ; GFX12-SDAG-TRUE16-LABEL: test_maxmin_commuted_f16:
@@ -303,3 +377,5 @@ declare half @llvm.minimum.f16(half, half)
 declare half @llvm.maximum.f16(half, half)
 declare float @llvm.minimum.f32(float, float)
 declare float @llvm.maximum.f32(float, float)
+;; NOTE: These prefixes are unused and the list is autogenerated. Do not add tests below this line:
+; GCN: {{.*}}

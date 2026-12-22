@@ -19,6 +19,8 @@
 
 static constexpr llvm::StringRef cudaDeviceModuleName = "cuda_device_mod";
 static constexpr llvm::StringRef cudaSharedMemSuffix = "__shared_mem__";
+/// Part of the name of every kernel generated for a CUF kernel directive.
+static constexpr llvm::StringRef cudaKernelInfix = "_cufk_";
 /// Appended to the name of the device copy of a procedure while it lives in
 /// the host module, where it cannot share the symbol of the original. The dot
 /// keeps it clear of any Fortran or C identifier.
@@ -123,6 +125,9 @@ void setDeviceAllocationPolicy(mlir::Operation *func);
 void genPointerSync(mlir::Location loc, const mlir::Value box,
                     fir::FirOpBuilder &builder);
 
+/// Return the size in bytes of an element of \p type, an intrinsic type or an
+/// array of one. A CHARACTER element is sized with its length. Return 0 when
+/// the size is not known at compile time.
 int computeElementByteSize(mlir::Location loc, mlir::Type type,
                            fir::KindMapping &kindMap,
                            bool emitErrorOnFailure = true);

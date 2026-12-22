@@ -1,5 +1,5 @@
-// RUN: %clang_cc1 -std=c++20 -verify -fsyntax-only -fnamed-loops %s
-// RUN: %clang_cc1 -std=c++20 -verify -fsyntax-only -fnamed-loops %s -fexperimental-new-constant-interpreter
+// RUN: %clang_cc1 -std=c++2d -verify -fsyntax-only %s
+// RUN: %clang_cc1 -std=c++2d -verify -fsyntax-only %s -fexperimental-new-constant-interpreter
 
 int a[10]{};
 struct S {
@@ -84,5 +84,27 @@ void f7() {
       for (;;) continue l1; // expected-note {{cannot continue to a label outside the current evaluation context}}
       1;
     });
+  }
+}
+
+void f8() {
+  a: b: while (true) {
+    break a;
+    continue a;
+    break b;
+    continue b;
+  }
+}
+
+void f9() {
+  switch (0) {
+  a: default: while (true) {
+    break a;
+    continue a;
+  }
+  b: case 0: while (true) {
+    break b;
+    continue b;
+  }
   }
 }

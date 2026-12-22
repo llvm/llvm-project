@@ -10,13 +10,11 @@
 #define LLVM_CLANG_FRONTEND_LOGDIAGNOSTICPRINTER_H
 
 #include "clang/Basic/Diagnostic.h"
-#include "clang/Basic/SourceLocation.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/StringRef.h"
 
 namespace clang {
 class DiagnosticOptions;
-class LangOptions;
 
 class LogDiagnosticPrinter : public DiagnosticConsumer {
   struct DiagEntry {
@@ -50,10 +48,6 @@ class LogDiagnosticPrinter : public DiagnosticConsumer {
   // ownership eventually - it seems to pop up often enough.
   raw_ostream &OS;
   std::unique_ptr<raw_ostream> StreamOwner;
-  const LangOptions *LangOpts;
-
-  SourceLocation LastWarningLoc;
-  FullSourceLoc LastLoc;
 
   SmallVector<DiagEntry, 8> Entries;
 
@@ -66,10 +60,6 @@ public:
 
   void setDwarfDebugFlags(StringRef Value) {
     DwarfDebugFlags = std::string(Value);
-  }
-
-  void BeginSourceFile(const LangOptions &LO, const Preprocessor *PP) override {
-    LangOpts = &LO;
   }
 
   void EndSourceFile() override;

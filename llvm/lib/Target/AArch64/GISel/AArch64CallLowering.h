@@ -18,14 +18,11 @@
 #include "llvm/CodeGen/GlobalISel/CallLowering.h"
 #include "llvm/IR/CallingConv.h"
 #include <cstdint>
-#include <functional>
 
 namespace llvm {
 
 class AArch64TargetLowering;
-class CCValAssign;
 class MachineIRBuilder;
-class Type;
 
 class AArch64CallLowering: public CallLowering {
 public:
@@ -60,12 +57,6 @@ public:
   bool isTypeIsValidForThisReturn(EVT Ty) const override;
 
 private:
-  using RegHandler = std::function<void(MachineIRBuilder &, Type *, unsigned,
-                                        CCValAssign &)>;
-
-  using MemHandler =
-      std::function<void(MachineIRBuilder &, int, CCValAssign &)>;
-
   void saveVarArgRegisters(MachineIRBuilder &MIRBuilder,
                            CallLowering::IncomingValueHandler &Handler,
                            CCState &CCInfo) const;

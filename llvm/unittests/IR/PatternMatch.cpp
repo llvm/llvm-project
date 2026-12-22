@@ -1574,6 +1574,22 @@ TEST_F(PatternMatchTest, BitOps) {
   EXPECT_FALSE(match(BI, m_BitExtract(m_Value(), m_Value())));
 }
 
+TEST_F(PatternMatchTest, NullPtr) {
+  Type *PtrTy = IRB.getPtrTy();
+  Type *VecPtrTy = FixedVectorType::get(PtrTy, 2);
+
+  EXPECT_TRUE(match(ConstantPointerNull::get(PtrTy), m_NullPtr()));
+  EXPECT_TRUE(match(ConstantPointerNull::get(VecPtrTy), m_NullPtr()));
+  EXPECT_TRUE(match(Constant::getNullValue(VecPtrTy), m_NullPtr()));
+
+  // Integer and floating-point zero, and pointers that are not null.
+  EXPECT_FALSE(match(IRB.getInt64(0), m_NullPtr()));
+  EXPECT_FALSE(match(ConstantFP::getZero(IRB.getDoubleTy()), m_NullPtr()));
+  EXPECT_FALSE(match(PoisonValue::get(PtrTy), m_NullPtr()));
+  EXPECT_FALSE(
+      match(ConstantExpr::getIntToPtr(IRB.getInt64(1), PtrTy), m_NullPtr()));
+}
+
 TEST_F(PatternMatchTest, UndefPoisonMix) {
   Type *ScalarTy = IRB.getInt8Ty();
   ArrayType *ArrTy = ArrayType::get(ScalarTy, 2);
@@ -2757,8 +2773,7 @@ TEST_F(PatternMatchTest, PtrAdd) {
   Constant *Null = Constant::getNullValue(PtrTy);
   Constant *Offset = ConstantInt::get(IdxTy, 42);
   Value *PtrAdd = IRB.CreatePtrAdd(Null, Offset);
-  IRB.disableGEPCanonicalization();
-  Value *OtherGEP = IRB.CreateGEP(IdxTy, Null, Offset);
+  Value *OtherGEP = IRB.CreateScaledPtrAdd(Null, 8, Offset);
   Value *PtrAddConst = ConstantExpr::getPtrAdd(Null, Offset);
 
   Value *A, *B;

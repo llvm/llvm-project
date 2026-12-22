@@ -117,14 +117,16 @@ def LLVM_AnyVector : Type<CPred<"::mlir::LLVM::isCompatibleVectorType($_self)">,
                          "::mlir::VectorType">;
 
 // Type constraint accepting any LLVM fixed-length vector type.
-def LLVM_AnyFixedVector : Type<CPred<
-                                "!::mlir::LLVM::isScalableVectorType($_self)">,
+// Note: isScalableVectorType asserts on non-vector types, so the predicate has
+// to establish first that the type is a vector at all.
+def LLVM_AnyFixedVector : Type<And<[LLVM_AnyVector.predicate,
+                                CPred<"!::mlir::LLVM::isScalableVectorType($_self)">]>,
                                 "LLVM dialect-compatible fixed-length vector type",
                                 "::mlir::VectorType">;
 
 // Type constraint accepting any LLVM scalable vector type.
-def LLVM_AnyScalableVector : Type<CPred<
-                                "::mlir::LLVM::isScalableVectorType($_self)">,
+def LLVM_AnyScalableVector : Type<And<[LLVM_AnyVector.predicate,
+                                CPred<"::mlir::LLVM::isScalableVectorType($_self)">]>,
                                 "LLVM dialect-compatible scalable vector type",
                                 "::mlir::VectorType">;
 
@@ -346,6 +348,11 @@ class LLVM_MemAccessOpBase<string mnemonic, list<Trait> traits = []> :
                     OptionalAttr<LLVM_TBAATagArrayAttr>:$tbaa);
 }
 
+def LLVM_VerifyCallCaptureAttrs : NativeOpTrait<"VerifyCallCaptureAttrs"> {
+  let cppNamespace = "::mlir::LLVM";
+  let cppIncludes = ["mlir/Dialect/LLVMIR/LLVMInterfaces.h"];
+}
+
 // Base class for LLVM intrinsics operation. It is similar to LLVM_Op, but
 // provides the "llvmBuilder" field for constructing the intrinsic.
 // The builder relies on the contents of "overloadedResults" and
@@ -390,7 +397,8 @@ class LLVM_IntrOpBase<Dialect dialect, string opName, string enumName,
         !if(!gt(requiresFastmath, 0),
             [DeclareOpInterfaceMethods<FastmathFlagsInterface>], []),
         !if(!gt(requiresArgAndResultAttrs, 0),
-            [DeclareOpInterfaceMethods<ArgAndResultAttrsOpInterface>], []),
+            [DeclareOpInterfaceMethods<ArgAndResultAttrsOpInterface>,
+             LLVM_VerifyCallCaptureAttrs], []),
         traits)>,
       LLVM_MemOpPatterns,
       Results<!if(!gt(numResults, 0), (outs LLVM_Type:$res), (outs))> {

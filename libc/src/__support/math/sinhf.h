@@ -1,9 +1,14 @@
-//===-- Single-precision sinh function ------------------------------------===//
+//===----------------------------------------------------------------------===//
 //
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 // See https://llvm.org/LICENSE.txt for license information.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 //
+//===----------------------------------------------------------------------===//
+///
+/// \file
+/// Single-precision sinh implementation.
+///
 //===----------------------------------------------------------------------===//
 
 #ifndef LLVM_LIBC_SRC___SUPPORT_MATH_SINHF_H
@@ -41,11 +46,9 @@ LIBC_INLINE float sinhf(float x) {
       }
 #endif // !LIBC_MATH_HAS_SKIP_ACCURATE_PASS
 
-      // |x| <= 2^-26
-      if (LIBC_UNLIKELY(x_abs <= 0x3280'0000U)) {
-        return static_cast<float>(
-            LIBC_UNLIKELY(x_abs == 0) ? x : (x + 0.25 * x * x * x));
-      }
+      // |x| <= 2^-26: 0 <= (|sinh(x)| - |x|) / |x| ~ x^2 / 6 < 2^-54.
+      if (LIBC_UNLIKELY(x_abs <= 0x3280'0000U))
+        return fputil::round_small_away_from_zero(x);
 
       double xdbl = x;
       double x2 = xdbl * xdbl;

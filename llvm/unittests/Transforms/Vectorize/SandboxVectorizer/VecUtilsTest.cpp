@@ -543,28 +543,28 @@ bb1:
   auto *C3 = cast<sandboxir::Constant>(IC->getOperand(1));
   // Check getLowest(ArrayRef<Instruction *>)
   SmallVector<sandboxir::Instruction *> A({IA});
-  EXPECT_EQ(sandboxir::VecUtils::getLowest(A), IA);
+  EXPECT_EQ(sandboxir::VecUtils::getLowest<sandboxir::Instruction>(A), IA);
   SmallVector<sandboxir::Instruction *> ABC({IA, IB, IC});
-  EXPECT_EQ(sandboxir::VecUtils::getLowest(ABC), IC);
+  EXPECT_EQ(sandboxir::VecUtils::getLowest<sandboxir::Instruction>(ABC), IC);
   SmallVector<sandboxir::Instruction *> ACB({IA, IC, IB});
-  EXPECT_EQ(sandboxir::VecUtils::getLowest(ACB), IC);
+  EXPECT_EQ(sandboxir::VecUtils::getLowest<sandboxir::Instruction>(ACB), IC);
   SmallVector<sandboxir::Instruction *> CAB({IC, IA, IB});
-  EXPECT_EQ(sandboxir::VecUtils::getLowest(CAB), IC);
+  EXPECT_EQ(sandboxir::VecUtils::getLowest<sandboxir::Instruction>(CAB), IC);
   SmallVector<sandboxir::Instruction *> CBA({IC, IB, IA});
-  EXPECT_EQ(sandboxir::VecUtils::getLowest(CBA), IC);
+  EXPECT_EQ(sandboxir::VecUtils::getLowest<sandboxir::Instruction>(CBA), IC);
 
   {
     // Check getHighest(ArrayRef<Instruction *>)
     SmallVector<sandboxir::Instruction *> A({IA});
-    EXPECT_EQ(sandboxir::VecUtils::getHighest(A), IA);
+    EXPECT_EQ(sandboxir::VecUtils::getHighest<sandboxir::Instruction>(A), IA);
     SmallVector<sandboxir::Instruction *> ABC({IA, IB, IC});
-    EXPECT_EQ(sandboxir::VecUtils::getHighest(ABC), IA);
+    EXPECT_EQ(sandboxir::VecUtils::getHighest<sandboxir::Instruction>(ABC), IA);
     SmallVector<sandboxir::Instruction *> ACB({IA, IC, IB});
-    EXPECT_EQ(sandboxir::VecUtils::getHighest(ACB), IA);
+    EXPECT_EQ(sandboxir::VecUtils::getHighest<sandboxir::Instruction>(ACB), IA);
     SmallVector<sandboxir::Instruction *> CAB({IC, IA, IB});
-    EXPECT_EQ(sandboxir::VecUtils::getHighest(CAB), IA);
+    EXPECT_EQ(sandboxir::VecUtils::getHighest<sandboxir::Instruction>(CAB), IA);
     SmallVector<sandboxir::Instruction *> CBA({IC, IB, IA});
-    EXPECT_EQ(sandboxir::VecUtils::getHighest(CBA), IA);
+    EXPECT_EQ(sandboxir::VecUtils::getHighest<sandboxir::Instruction>(CBA), IA);
   }
 
   // Check getLowest(ArrayRef<Value *>)
@@ -1242,6 +1242,43 @@ entry:
   // is collected, so %gep0 survives even though it is now dead.
   It = BB.begin();
   EXPECT_EQ(&*It++, Gep0);
+  EXPECT_EQ(&*It++, Ret);
+  EXPECT_EQ(It, BB.end());
+}
+
+// Make sure we can collect values of different kinds and erase the dead ones.
+TEST_F(VecUtilsTest, DeadInstructionMorgueCollectValuesOfDiffKinds) {
+  parseIR(R"IR(
+define void @valuesOfDiffKinds(ptr %ptr, i8 %v) {
+  %ld0 = load i8, ptr %ptr
+  %ld1 = load i8, ptr %ptr   ; Not dead
+  %add2 = add i8 %v, 42
+  store i8 %ld1, ptr %ptr
+  ret void
+}
+)IR");
+  Function &LLVMF = *M->getFunction("valuesOfDiffKinds");
+
+  sandboxir::Context Ctx(C);
+  auto &F = *Ctx.createFunction(&LLVMF);
+  auto *Arg1 = F.getArg(1);
+  auto &BB = *F.begin();
+  auto It = BB.begin();
+  auto *Ld0 = cast<sandboxir::LoadInst>(&*It++);
+  auto *Ld1 = cast<sandboxir::LoadInst>(&*It++);
+  auto *Add2 = cast<sandboxir::BinaryOperator>(&*It++);
+  auto *St = cast<sandboxir::StoreInst>(&*It++);
+  auto *Ret = cast<sandboxir::ReturnInst>(&*It++);
+  auto *FortyTwo = Add2->getOperand(1);
+
+  sandboxir::VecUtils::DeadInstructionMorgue Morgue;
+  Morgue.collectPotentiallyDeadInstrs<sandboxir::Value>(
+      {Ld0, Ld1, Add2, Arg1, FortyTwo});
+  Morgue.tryEraseDeadInstrs();
+
+  It = BB.begin();
+  EXPECT_EQ(&*It++, Ld1);
+  EXPECT_EQ(&*It++, St);
   EXPECT_EQ(&*It++, Ret);
   EXPECT_EQ(It, BB.end());
 }

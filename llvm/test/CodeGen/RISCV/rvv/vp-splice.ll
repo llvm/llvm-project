@@ -498,16 +498,16 @@ define <vscale x 16 x i64> @test_vp_splice_nxv16i64(<vscale x 16 x i64> %va, <vs
 ; CHECK-NEXT:    sltu a5, a3, a7
 ; CHECK-NEXT:    add t1, a0, a1
 ; CHECK-NEXT:    addi t2, a5, -1
-; CHECK-NEXT:    slli a6, a4, 4
-; CHECK-NEXT:    slli a5, a2, 3
+; CHECK-NEXT:    slli a5, a4, 4
+; CHECK-NEXT:    slli a6, a2, 3
 ; CHECK-NEXT:    vsetvli zero, t0, e64, m8, ta, ma
 ; CHECK-NEXT:    vse64.v v16, (t1)
 ; CHECK-NEXT:    and a2, t2, a7
-; CHECK-NEXT:    bltu a5, a6, .LBB22_4
+; CHECK-NEXT:    bltu a6, a5, .LBB22_4
 ; CHECK-NEXT:  # %bb.3:
-; CHECK-NEXT:    mv a5, a6
+; CHECK-NEXT:    mv a6, a5
 ; CHECK-NEXT:  .LBB22_4:
-; CHECK-NEXT:    add a0, a0, a5
+; CHECK-NEXT:    add a0, a0, a6
 ; CHECK-NEXT:    add a5, a0, a1
 ; CHECK-NEXT:    vsetvli zero, a2, e64, m8, ta, ma
 ; CHECK-NEXT:    vse64.v v0, (a5)

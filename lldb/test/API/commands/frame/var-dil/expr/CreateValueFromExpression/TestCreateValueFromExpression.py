@@ -13,7 +13,7 @@ class TestCreateValueFromExpression(TestBase):
 
     def test_formatter(self):
         self.build()
-        (_, _, thread, _) = lldbutil.run_to_source_breakpoint(
+        _, _, thread, _ = lldbutil.run_to_source_breakpoint(
             self, "Set a breakpoint here", lldb.SBFileSpec("main.cpp")
         )
 
@@ -23,7 +23,6 @@ class TestCreateValueFromExpression(TestBase):
             os.remove(log_file)
         self.runCmd("log enable -f '%s' lldb expr" % (log_file))
 
-        self.runCmd("settings set target.experimental.use-DIL true")
         self.runCmd("settings set target.experimental.use-DIL-for-creating-values true")
 
         # Check expression results

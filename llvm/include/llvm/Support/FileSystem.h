@@ -870,11 +870,12 @@ LLVM_ABI void createUniquePath(const Twine &Model,
 /// renaming them. For example, when running 'clang -c foo.o', the file can
 /// be first created as foo-abc123.o and then renamed.
 ///
-/// @param Model Name to base unique path off of.
+/// @param Model Name to base unique path off of. Must contain at least one '%'.
+///        It must not alias \a ResultPath.
 /// @param ResultFD Set to the opened file's file descriptor.
 /// @param ResultPath Set to the opened file's absolute path.
-/// @param Flags Set to the opened file's flags.
-/// @param Mode Set to the opened file's permissions.
+/// @param Flags Flags used to open the file.
+/// @param Mode Permissions of the created file.
 /// @returns errc::success if Result{FD,Path} have been successfully set,
 ///          otherwise a platform-specific error_code.
 LLVM_ABI std::error_code createUniqueFile(const Twine &Model, int &ResultFD,
@@ -884,6 +885,8 @@ LLVM_ABI std::error_code createUniqueFile(const Twine &Model, int &ResultFD,
 
 /// Simpler version for clients that don't want an open file. An empty
 /// file will still be created.
+///
+/// \a Model must not alias \a ResultPath.
 LLVM_ABI std::error_code createUniqueFile(const Twine &Model,
                                           SmallVectorImpl<char> &ResultPath,
                                           unsigned Mode = all_read | all_write);

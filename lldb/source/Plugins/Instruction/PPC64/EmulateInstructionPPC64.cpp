@@ -12,6 +12,7 @@
 #include <optional>
 
 #include "Register/Arch/lldb-ppc64le-register-enums.h"
+#include "Utility/PPC64LE_DWARF_Registers.h"
 #include "lldb/Core/PluginManager.h"
 #include "lldb/Symbol/UnwindPlan.h"
 #include "lldb/Utility/ArchSpec.h"
@@ -59,7 +60,13 @@ bool EmulateInstructionPPC64::SetTargetTriple(const ArchSpec &arch) {
   return arch.GetTriple().isPPC64();
 }
 
-static std::optional<RegisterInfo> LLDBTableGetRegisterInfo(uint32_t reg_num) {
+/// Returns the register of the emulator's table whose number of kind `reg_kind`
+/// is `reg_num`.
+static std::optional<RegisterInfo>
+LLDBTableGetRegisterInfo(RegisterKind reg_kind, uint32_t reg_num) {
+  if (reg_kind != eRegisterKindLLDB)
+    return EmulateInstruction::FindRegisterInfo(g_register_infos_ppc64le,
+                                                reg_kind, reg_num);
   if (reg_num >= std::size(g_register_infos_ppc64le))
     return {};
   return g_register_infos_ppc64le[reg_num];
@@ -92,9 +99,7 @@ EmulateInstructionPPC64::GetRegisterInfo(RegisterKind reg_kind,
     }
   }
 
-  if (reg_kind == eRegisterKindLLDB)
-    return LLDBTableGetRegisterInfo(reg_num);
-  return {};
+  return LLDBTableGetRegisterInfo(reg_kind, reg_num);
 }
 
 bool EmulateInstructionPPC64::ReadInstruction() {
@@ -116,19 +121,20 @@ bool EmulateInstructionPPC64::ReadInstruction() {
 bool EmulateInstructionPPC64::CreateFunctionEntryUnwind(
     UnwindPlan &unwind_plan) {
   unwind_plan.Clear();
-  unwind_plan.SetRegisterKind(eRegisterKindLLDB);
+  // eRegisterKindLLDB numbers index this emulator's table, not the thread's.
+  unwind_plan.SetRegisterKind(eRegisterKindDWARF);
 
   UnwindPlan::Row row;
 
   // Our previous Call Frame Address is the stack pointer
-  row.GetCFAValue().SetIsRegisterPlusOffset(gpr_r1_ppc64le, 0);
+  row.GetCFAValue().SetIsRegisterPlusOffset(ppc64le_dwarf::dwarf_r1_ppc64le, 0);
 
   unwind_plan.AppendRow(std::move(row));
   unwind_plan.SetSourceName("EmulateInstructionPPC64");
   unwind_plan.SetSourcedFromCompiler(eLazyBoolNo);
   unwind_plan.SetUnwindPlanValidAtAllInstructions(eLazyBoolYes);
   unwind_plan.SetUnwindPlanForSignalTrap(eLazyBoolNo);
-  unwind_plan.SetReturnAddressRegister(gpr_lr_ppc64le);
+  unwind_plan.SetReturnAddressRegister(ppc64le_dwarf::dwarf_lr_ppc64le);
   return true;
 }
 

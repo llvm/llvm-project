@@ -7,16 +7,16 @@
 ; LocalInt is a typedef inside wrap, so emitting LocalInt emits wrap before
 ; wrap's declaration. wrap's DebugFunction must still point at that declaration.
 
-; CHECK-DAG: [[EXT:%[0-9]+]] = OpExtInstImport "NonSemantic.Shader.DebugInfo.100"
-; CHECK-DAG: [[VOID:%[0-9]+]] = OpTypeVoid
-; CHECK-DAG: [[NAME:%[0-9]+]] = OpString "add_one"
-; CHECK-DAG: [[DECL:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugFunctionDeclaration [[NAME]] {{.*}} [[NAME]] {{.*}}
-; CHECK-DAG: [[DF:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugFunction [[NAME]] {{.*}} [[DECL]]
-; CHECK-DAG: [[WRAP_NAME:%[0-9]+]] = OpString "wrap"
-; CHECK-DAG: [[LOCAL_NAME:%[0-9]+]] = OpString "LocalInt"
-; CHECK-DAG: [[WRAP_DECL:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugFunctionDeclaration [[WRAP_NAME]]
-; CHECK-DAG: [[WRAP:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugFunction [[WRAP_NAME]] {{.*}} [[WRAP_DECL]]{{$}}
-; CHECK-DAG: OpExtInst [[VOID]] [[EXT]] DebugTypedef [[LOCAL_NAME]] {{%[0-9]+}} {{%[0-9]+}} {{%[0-9]+}} {{%[0-9]+}} [[WRAP]]
+; CHECK-DAG: %[[#EXT:]] = OpExtInstImport "NonSemantic.Shader.DebugInfo.100"
+; CHECK-DAG: %[[#VOID:]] = OpTypeVoid
+; CHECK-DAG: %[[#NAME:]] = OpString "add_one"
+; CHECK-DAG: %[[#DECL:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugFunctionDeclaration %[[#NAME]] {{.*}} %[[#NAME]] {{.*}}
+; CHECK-DAG: %[[#DF:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugFunction %[[#NAME]] {{.*}} %[[#DECL]]
+; CHECK-DAG: %[[#WRAP_NAME:]] = OpString "wrap"
+; CHECK-DAG: %[[#LOCAL_NAME:]] = OpString "LocalInt"
+; CHECK-DAG: %[[#WRAP_DECL:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugFunctionDeclaration %[[#WRAP_NAME]]
+; CHECK-DAG: %[[#WRAP:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugFunction %[[#WRAP_NAME]] {{.*}} %[[#WRAP_DECL]]{{$}}
+; CHECK-DAG: OpExtInst %[[#VOID]] %[[#EXT]] DebugTypedef %[[#LOCAL_NAME]] %[[#]] %[[#]] %[[#]] %[[#]] %[[#WRAP]]
 
 target triple = "spirv64-unknown-unknown"
 

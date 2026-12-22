@@ -1,4 +1,5 @@
 ; UNSUPPORTED: target={{.*}}-aix{{.*}}
+; XFAIL: padded-dwarf-in-goff
 ; RUN: %llc_dwarf < %s -filetype=obj | llvm-dwarfdump -v - | FileCheck %s
 
 ; Expect no line table entry since there are no functions and file references in this compile unit

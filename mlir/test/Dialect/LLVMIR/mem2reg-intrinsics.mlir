@@ -52,7 +52,8 @@ llvm.func @memset_float(%memset_value: i8) -> f32 {
 llvm.func @basic_memset_inline(%memset_value: i8) -> i32 {
   %0 = llvm.mlir.constant(1 : i32) : i32
   %1 = llvm.alloca %0 x i32 {alignment = 4 : i64} : (i32) -> !llvm.ptr
-  "llvm.intr.memset.inline"(%1, %memset_value) <{isVolatile = false, len = 4 : i32}> : (!llvm.ptr, i8) -> ()
+  %memset_len = llvm.mlir.constant(4 : i32) : i32
+  "llvm.intr.memset.inline"(%1, %memset_value, %memset_len) <{isVolatile = false}> : (!llvm.ptr, i8, i32) -> ()
   // CHECK-NOT: "llvm.intr.memset.inline"
   // CHECK: %[[VALUE_8:.*]] = llvm.zext %[[MEMSET_VALUE]] : i8 to i32
   // CHECK: %[[C8:.*]] = llvm.mlir.constant(8 : i32) : i32
@@ -104,7 +105,8 @@ llvm.func @basic_memset_inline_constant() -> i32 {
   %0 = llvm.mlir.constant(1 : i32) : i32
   %1 = llvm.alloca %0 x i32 {alignment = 4 : i64} : (i32) -> !llvm.ptr
   %memset_value = llvm.mlir.constant(42 : i8) : i8
-  "llvm.intr.memset.inline"(%1, %memset_value) <{isVolatile = false, len = 4}> : (!llvm.ptr, i8) -> ()
+  %memset_len = llvm.mlir.constant(4 : i64) : i64
+  "llvm.intr.memset.inline"(%1, %memset_value, %memset_len) <{isVolatile = false}> : (!llvm.ptr, i8, i64) -> ()
   %2 = llvm.load %1 <alignment = 4> : !llvm.ptr -> i32
   // CHECK: %[[CONSTANT_VAL:..*]] = llvm.mlir.constant(707406378 : i32) : i32
   // CHECK: llvm.return %[[CONSTANT_VAL]] : i32
@@ -144,7 +146,8 @@ llvm.func @exotic_target_memset(%memset_value: i8) -> i40 {
 llvm.func @exotic_target_memset_inline(%memset_value: i8) -> i40 {
   %0 = llvm.mlir.constant(1 : i32) : i32
   %1 = llvm.alloca %0 x i40 {alignment = 4 : i64} : (i32) -> !llvm.ptr
-  "llvm.intr.memset.inline"(%1, %memset_value) <{isVolatile = false, len = 5}> : (!llvm.ptr, i8) -> ()
+  %memset_len = llvm.mlir.constant(5 : i64) : i64
+  "llvm.intr.memset.inline"(%1, %memset_value, %memset_len) <{isVolatile = false}> : (!llvm.ptr, i8, i64) -> ()
   // CHECK-NOT: "llvm.intr.memset.inline"
   // CHECK: %[[VALUE_8:.*]] = llvm.zext %[[MEMSET_VALUE]] : i8 to i40
   // CHECK: %[[C8:.*]] = llvm.mlir.constant(8 : i40) : i40
@@ -190,8 +193,10 @@ llvm.func @no_volatile_memset_inline() -> i32 {
   %0 = llvm.mlir.constant(1 : i32) : i32
   %1 = llvm.alloca %0 x i32 {alignment = 4 : i64} : (i32) -> !llvm.ptr
   %memset_value = llvm.mlir.constant(42 : i8) : i8
-  // CHECK: "llvm.intr.memset.inline"(%[[ALLOCA]], %[[MEMSET_VALUE]]) <{isVolatile = true, len = 4 : i64}>
-  "llvm.intr.memset.inline"(%1, %memset_value) <{isVolatile = true, len = 4}> : (!llvm.ptr, i8) -> ()
+  // CHECK: %[[MEMSET_LEN:.*]] = llvm.mlir.constant(4 : i64) : i64
+  // CHECK: "llvm.intr.memset.inline"(%[[ALLOCA]], %[[MEMSET_VALUE]], %[[MEMSET_LEN]]) <{isVolatile = true}>
+  %memset_len = llvm.mlir.constant(4 : i64) : i64
+  "llvm.intr.memset.inline"(%1, %memset_value, %memset_len) <{isVolatile = true}> : (!llvm.ptr, i8, i64) -> ()
   %2 = llvm.load %1 <alignment = 4> : !llvm.ptr -> i32
   llvm.return %2 : i32
 }
@@ -224,8 +229,10 @@ llvm.func @no_partial_memset_inline() -> i32 {
   %0 = llvm.mlir.constant(1 : i32) : i32
   %1 = llvm.alloca %0 x i32 {alignment = 4 : i64} : (i32) -> !llvm.ptr
   %memset_value = llvm.mlir.constant(42 : i8) : i8
-  // CHECK: "llvm.intr.memset.inline"(%[[ALLOCA]], %[[MEMSET_VALUE]]) <{isVolatile = false, len = 2 : i64}>
-  "llvm.intr.memset.inline"(%1, %memset_value) <{isVolatile = false, len = 2}> : (!llvm.ptr, i8) -> ()
+  // CHECK: %[[MEMSET_LEN:.*]] = llvm.mlir.constant(2 : i64) : i64
+  // CHECK: "llvm.intr.memset.inline"(%[[ALLOCA]], %[[MEMSET_VALUE]], %[[MEMSET_LEN]]) <{isVolatile = false}>
+  %memset_len = llvm.mlir.constant(2 : i64) : i64
+  "llvm.intr.memset.inline"(%1, %memset_value, %memset_len) <{isVolatile = false}> : (!llvm.ptr, i8, i64) -> ()
   %2 = llvm.load %1 <alignment = 4> : !llvm.ptr -> i32
   llvm.return %2 : i32
 }
@@ -258,8 +265,10 @@ llvm.func @no_overflowing_memset_inline() -> i32 {
   %0 = llvm.mlir.constant(1 : i32) : i32
   %1 = llvm.alloca %0 x i32 {alignment = 4 : i64} : (i32) -> !llvm.ptr
   %memset_value = llvm.mlir.constant(42 : i8) : i8
-  // CHECK: "llvm.intr.memset.inline"(%[[ALLOCA]], %[[MEMSET_VALUE]]) <{isVolatile = false, len = 6 : i64}>
-  "llvm.intr.memset.inline"(%1, %memset_value) <{isVolatile = false, len = 6}> : (!llvm.ptr, i8) -> ()
+  // CHECK: %[[MEMSET_LEN:.*]] = llvm.mlir.constant(6 : i64) : i64
+  // CHECK: "llvm.intr.memset.inline"(%[[ALLOCA]], %[[MEMSET_VALUE]], %[[MEMSET_LEN]]) <{isVolatile = false}>
+  %memset_len = llvm.mlir.constant(6 : i64) : i64
+  "llvm.intr.memset.inline"(%1, %memset_value, %memset_len) <{isVolatile = false}> : (!llvm.ptr, i8, i64) -> ()
   %2 = llvm.load %1 <alignment = 4> : !llvm.ptr -> i32
   llvm.return %2 : i32
 }
@@ -292,8 +301,10 @@ llvm.func @only_byte_aligned_integers_memset_inline() -> i10 {
   %0 = llvm.mlir.constant(1 : i32) : i32
   %1 = llvm.alloca %0 x i10 {alignment = 4 : i64} : (i32) -> !llvm.ptr
   %memset_value = llvm.mlir.constant(42 : i8) : i8
-  // CHECK: "llvm.intr.memset.inline"(%[[ALLOCA]], %[[MEMSET_VALUE]]) <{isVolatile = false, len = 2 : i64}>
-  "llvm.intr.memset.inline"(%1, %memset_value) <{isVolatile = false, len = 2}> : (!llvm.ptr, i8) -> ()
+  // CHECK: %[[MEMSET_LEN:.*]] = llvm.mlir.constant(2 : i64) : i64
+  // CHECK: "llvm.intr.memset.inline"(%[[ALLOCA]], %[[MEMSET_VALUE]], %[[MEMSET_LEN]]) <{isVolatile = false}>
+  %memset_len = llvm.mlir.constant(2 : i64) : i64
+  "llvm.intr.memset.inline"(%1, %memset_value, %memset_len) <{isVolatile = false}> : (!llvm.ptr, i8, i64) -> ()
   %2 = llvm.load %1 <alignment = 4> : !llvm.ptr -> i10
   llvm.return %2 : i10
 }
@@ -443,7 +454,8 @@ llvm.func @basic_memcpy_inline(%source: !llvm.ptr) -> i32 {
   %0 = llvm.mlir.constant(1 : i32) : i32
   %1 = llvm.alloca %0 x i32 : (i32) -> !llvm.ptr
   %is_volatile = llvm.mlir.constant(false) : i1
-  "llvm.intr.memcpy.inline"(%1, %source) <{isVolatile = false, len = 4 : i32}> : (!llvm.ptr, !llvm.ptr) -> ()
+  %memcpy_len = llvm.mlir.constant(4 : i32) : i32
+  "llvm.intr.memcpy.inline"(%1, %source, %memcpy_len) <{isVolatile = false}> : (!llvm.ptr, !llvm.ptr, i32) -> ()
   // CHECK-NOT: "llvm.intr.memcpy.inline"
   // CHECK: %[[LOADED:.*]] = llvm.load %[[SOURCE]] : !llvm.ptr -> i32
   // CHECK-NOT: "llvm.intr.memcpy.inline"

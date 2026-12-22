@@ -144,6 +144,7 @@ REGISTER_ENUM_TYPE(CConv);
 REGISTER_ENUM_TYPE(TailCallKind);
 REGISTER_ENUM_TYPE(ThreadLocalMode);
 REGISTER_ENUM_TYPE(Visibility);
+REGISTER_ENUM_TYPE(DLLStorageClass);
 
 #undef REGISTER_ENUM_TYPE
 } // namespace detail

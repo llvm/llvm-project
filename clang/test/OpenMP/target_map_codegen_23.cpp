@@ -115,18 +115,17 @@ int explicit_maps_struct_fields(int a){
 
 // Region 01
 // CK24-DAG: call i32 @__tgt_target_kernel(ptr @{{.+}}, i64 -1, i32 -1, i32 0, ptr @.{{.+}}.region_id, ptr [[ARGS:%.+]])
-// CK24-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 2
-// CK24-DAG: store ptr [[BPGEP:%.+]], ptr [[BPARG]]
-// CK24-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 3
-// CK24-DAG: store ptr [[PGEP:%.+]], ptr [[PARG]]
-// CK24-DAG: [[BPGEP]] = getelementptr inbounds {{.+}}[[BP:%[^,]+]]
-// CK24-DAG: [[PGEP]] = getelementptr inbounds {{.+}}[[P:%[^,]+]]
+// CK24-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i{{32|64}} 8
+// CK24-DAG: store ptr [[BP:%[^,]+]], ptr [[BPARG]]
+// CK24-64-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i64 16
+// CK24-32-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 12
+// CK24-DAG: store ptr [[P:%[^,]+]], ptr [[PARG]]
 
-// CK24-DAG: [[BP0:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0, i{{.+}} 0
-// CK24-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0, i{{.+}} 0
+// CK24-DAG: [[BP0:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0
+// CK24-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0
 // CK24-DAG: store ptr [[VAR0:%.+]], ptr [[BP0]]
 // CK24-DAG: store ptr [[SEC0:%.+]], ptr [[P0]]
-// CK24-DAG: [[SEC0]] = getelementptr {{.*}}ptr [[VAR0]], i{{.+}} 0, i{{.+}} 0
+// CK24-DAG: [[SEC0]] = getelementptr {{.*}}ptr [[VAR0]], i{{.+}} 0
 
 // CK24: call void [[CALL01:@.+]](ptr {{[^,]+}}, ptr null)
 #pragma omp target map(s.a)
@@ -141,24 +140,25 @@ int explicit_maps_struct_fields(int a){
 //  &p,    &p->a, sizeof(p),    ATTACH
 
 // CK24-DAG: call i32 @__tgt_target_kernel(ptr @{{.+}}, i64 -1, i32 -1, i32 0, ptr @.{{.+}}.region_id, ptr [[ARGS:%.+]])
-// CK24-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 2
-// CK24-DAG: store ptr [[BPGEP:%.+]], ptr [[BPARG]]
-// CK24-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 3
-// CK24-DAG: store ptr [[PGEP:%.+]], ptr [[PARG]]
-// CK24-DAG: [[BPGEP]] = getelementptr inbounds {{.+}}[[BP:%[^,]+]]
-// CK24-DAG: [[PGEP]] = getelementptr inbounds {{.+}}[[P:%[^,]+]]
+// CK24-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i{{32|64}} 8
+// CK24-DAG: store ptr [[BP:%[^,]+]], ptr [[BPARG]]
+// CK24-64-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i64 16
+// CK24-32-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 12
+// CK24-DAG: store ptr [[P:%[^,]+]], ptr [[PARG]]
 
-// CK24-DAG: [[BP0:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0, i{{.+}} 0
-// CK24-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0, i{{.+}} 0
+// CK24-DAG: [[BP0:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0
+// CK24-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0
 // CK24-DAG: store ptr [[VAR0:%.+]], ptr [[BP0]]
 // CK24-DAG: store ptr [[SEC0:%.+]], ptr [[P0]]
-// CK24-DAG: [[SEC0]] = getelementptr {{.*}}ptr [[VAR00:%.+]], i{{.+}} 0, i{{.+}} 0
+// CK24-DAG: [[SEC0]] = getelementptr {{.*}}ptr [[VAR00:%.+]], i{{.+}} 0
 
-// CK24-DAG: [[BP1:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0, i{{.+}} 1
-// CK24-DAG: [[P1:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0, i{{.+}} 1
+// CK24-64-DAG: [[BP1:%.+]] = getelementptr inbounds {{.+}}[[BP]], i64 8
+// CK24-32-DAG: [[BP1:%.+]] = getelementptr inbounds {{.+}}[[BP]], i32 4
+// CK24-64-DAG: [[P1:%.+]] = getelementptr inbounds {{.+}}[[P]], i64 8
+// CK24-32-DAG: [[P1:%.+]] = getelementptr inbounds {{.+}}[[P]], i32 4
 // CK24-DAG: store ptr [[VAR:[^,]+]], ptr [[BP1]]
 // CK24-DAG: store ptr [[SEC1:%.+]], ptr [[P1]]
-// CK24-DAG: [[SEC1]] = getelementptr {{.*}}ptr [[VAR1:%.+]], i{{.+}} 0, i{{.+}} 0
+// CK24-DAG: [[SEC1]] = getelementptr {{.*}}ptr [[VAR1:%.+]], i{{.+}} 0
 
 // CK24-DAG: [[VAR0]] = load ptr, ptr [[VAR]]
 // CK24-DAG: [[VAR00]] = load ptr, ptr [[VAR]]
@@ -175,26 +175,27 @@ int explicit_maps_struct_fields(int a){
 //  &p,    &p->s.s, sizeof(p),      ATTACH
 
 // CK24-DAG: call i32 @__tgt_target_kernel(ptr @{{.+}}, i64 -1, i32 -1, i32 0, ptr @.{{.+}}.region_id, ptr [[ARGS:%.+]])
-// CK24-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 2
-// CK24-DAG: store ptr [[BPGEP:%.+]], ptr [[BPARG]]
-// CK24-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 3
-// CK24-DAG: store ptr [[PGEP:%.+]], ptr [[PARG]]
-// CK24-DAG: [[BPGEP]] = getelementptr inbounds {{.+}}[[BP:%[^,]+]]
-// CK24-DAG: [[PGEP]] = getelementptr inbounds {{.+}}[[P:%[^,]+]]
+// CK24-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i{{32|64}} 8
+// CK24-DAG: store ptr [[BP:%[^,]+]], ptr [[BPARG]]
+// CK24-64-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i64 16
+// CK24-32-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 12
+// CK24-DAG: store ptr [[P:%[^,]+]], ptr [[PARG]]
 
-// CK24-DAG: [[BP0:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0, i{{.+}} 0
-// CK24-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0, i{{.+}} 0
+// CK24-DAG: [[BP0:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0
+// CK24-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0
 // CK24-DAG: store ptr [[VAR0:%.+]], ptr [[BP0]]
 // CK24-DAG: store ptr [[SEC0:%.+]], ptr [[P0]]
-// CK24-DAG: [[SEC0]] = getelementptr {{.*}}ptr [[SEC00:%[^,]+]], i{{.+}} 0, i{{.+}} 1
-// CK24-DAG: [[SEC00]] = getelementptr {{.*}}ptr [[VAR00:%.+]], i{{.+}} 0, i{{.+}} 1
+// CK24-DAG: [[SEC0]] = getelementptr {{.*}}ptr [[SEC00:%[^,]+]], i{{.+}} {{4|8}}
+// CK24-DAG: [[SEC00]] = getelementptr {{.*}}ptr [[VAR00:%.+]], i{{.+}} {{4|8}}
 
-// CK24-DAG: [[BP1:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0, i{{.+}} 1
-// CK24-DAG: [[P1:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0, i{{.+}} 1
+// CK24-64-DAG: [[BP1:%.+]] = getelementptr inbounds {{.+}}[[BP]], i64 8
+// CK24-32-DAG: [[BP1:%.+]] = getelementptr inbounds {{.+}}[[BP]], i32 4
+// CK24-64-DAG: [[P1:%.+]] = getelementptr inbounds {{.+}}[[P]], i64 8
+// CK24-32-DAG: [[P1:%.+]] = getelementptr inbounds {{.+}}[[P]], i32 4
 // CK24-DAG: store ptr [[VAR:%[^,]+]], ptr [[BP1]]
 // CK24-DAG: store ptr [[SEC1:%.+]], ptr [[P1]]
-// CK24-DAG: [[SEC1]] = getelementptr {{.*}}ptr [[SEC11:%[^,]+]], i{{.+}} 0, i{{.+}} 1
-// CK24-DAG: [[SEC11]] = getelementptr {{.*}}ptr [[VAR1:%.+]], i{{.+}} 0, i{{.+}} 1
+// CK24-DAG: [[SEC1]] = getelementptr {{.*}}ptr [[SEC11:%[^,]+]], i{{.+}} {{4|8}}
+// CK24-DAG: [[SEC11]] = getelementptr {{.*}}ptr [[VAR1:%.+]], i{{.+}} {{4|8}}
 
 // CK24-DAG: [[VAR0]] = load ptr, ptr [[VAR]]
 // CK24-DAG: [[VAR00]] = load ptr, ptr [[VAR]]
@@ -209,28 +210,29 @@ int explicit_maps_struct_fields(int a){
 //  &p, &p->s.s.a, sizeof(p), ATTACH
 
 // CK24-DAG: call i32 @__tgt_target_kernel(ptr @{{.+}}, i64 -1, i32 -1, i32 0, ptr @.{{.+}}.region_id, ptr [[ARGS:%.+]])
-// CK24-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 2
-// CK24-DAG: store ptr [[BPGEP:%.+]], ptr [[BPARG]]
-// CK24-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 3
-// CK24-DAG: store ptr [[PGEP:%.+]], ptr [[PARG]]
-// CK24-DAG: [[BPGEP]] = getelementptr inbounds {{.+}}[[BP:%[^,]+]]
-// CK24-DAG: [[PGEP]] = getelementptr inbounds {{.+}}[[P:%[^,]+]]
+// CK24-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i{{32|64}} 8
+// CK24-DAG: store ptr [[BP:%[^,]+]], ptr [[BPARG]]
+// CK24-64-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i64 16
+// CK24-32-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 12
+// CK24-DAG: store ptr [[P:%[^,]+]], ptr [[PARG]]
 
-// CK24-DAG: [[BP0:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0, i{{.+}} 0
-// CK24-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0, i{{.+}} 0
+// CK24-DAG: [[BP0:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0
+// CK24-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0
 // CK24-DAG: store ptr [[VAR0:%.+]], ptr [[BP0]]
 // CK24-DAG: store ptr [[SEC0:%.+]], ptr [[P0]]
-// CK24-DAG: [[SEC0]] = getelementptr {{.*}}ptr [[SEC00:%[^,]+]], i{{.+}} 0, i{{.+}} 0
-// CK24-DAG: [[SEC00]] = getelementptr {{.*}}ptr [[SEC000:%[^,]+]], i{{.+}} 0, i{{.+}} 1
-// CK24-DAG: [[SEC000]] = getelementptr {{.*}}ptr [[VAR00:%.+]], i{{.+}} 0, i{{.+}} 1
+// CK24-DAG: [[SEC0]] = getelementptr {{.*}}ptr [[SEC00:%[^,]+]], i{{.+}} 0
+// CK24-DAG: [[SEC00]] = getelementptr {{.*}}ptr [[SEC000:%[^,]+]], i{{.+}} {{4|8}}
+// CK24-DAG: [[SEC000]] = getelementptr {{.*}}ptr [[VAR00:%.+]], i{{.+}} {{4|8}}
 
-// CK24-DAG: [[BP1:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0, i{{.+}} 1
-// CK24-DAG: [[P1:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0, i{{.+}} 1
+// CK24-64-DAG: [[BP1:%.+]] = getelementptr inbounds {{.+}}[[BP]], i64 8
+// CK24-32-DAG: [[BP1:%.+]] = getelementptr inbounds {{.+}}[[BP]], i32 4
+// CK24-64-DAG: [[P1:%.+]] = getelementptr inbounds {{.+}}[[P]], i64 8
+// CK24-32-DAG: [[P1:%.+]] = getelementptr inbounds {{.+}}[[P]], i32 4
 // CK24-DAG: store ptr [[VAR:%[^,]+]], ptr [[BP1]]
 // CK24-DAG: store ptr [[SEC1:%.+]], ptr [[P1]]
-// CK24-DAG: [[SEC1]] = getelementptr {{.*}}ptr [[SEC11:%[^,]+]], i{{.+}} 0, i{{.+}} 0
-// CK24-DAG: [[SEC11]] = getelementptr {{.*}}ptr [[SEC111:%[^,]+]], i{{.+}} 0, i{{.+}} 1
-// CK24-DAG: [[SEC111]] = getelementptr {{.*}}ptr [[VAR1:%.+]], i{{.+}} 0, i{{.+}} 1
+// CK24-DAG: [[SEC1]] = getelementptr {{.*}}ptr [[SEC11:%[^,]+]], i{{.+}} 0
+// CK24-DAG: [[SEC11]] = getelementptr {{.*}}ptr [[SEC111:%[^,]+]], i{{.+}} {{4|8}}
+// CK24-DAG: [[SEC111]] = getelementptr {{.*}}ptr [[VAR1:%.+]], i{{.+}} {{4|8}}
 
 // CK24-DAG: [[VAR0]] = load ptr, ptr [[VAR]]
 // CK24-DAG: [[VAR00]] = load ptr, ptr [[VAR]]
@@ -247,32 +249,35 @@ int explicit_maps_struct_fields(int a){
 //  &p,    &p->b[0], sizeof(p),         ATTACH
 
 // CK24-DAG: call i32 @__tgt_target_kernel(ptr @{{.+}}, i64 -1, i32 -1, i32 0, ptr @.{{.+}}.region_id, ptr [[ARGS:%.+]])
-// CK24-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 2
-// CK24-DAG: store ptr [[BPGEP:%.+]], ptr [[BPARG]]
-// CK24-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 3
-// CK24-DAG: store ptr [[PGEP:%.+]], ptr [[PARG]]
-// CK24-DAG: [[SARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 4
-// CK24-DAG: store ptr [[SIZES:%.+]], ptr [[SARG]]
-// CK24-DAG: [[BPGEP]] = getelementptr inbounds {{.+}}[[BP:%[^,]+]]
-// CK24-DAG: [[PGEP]] = getelementptr inbounds {{.+}}[[P:%[^,]+]]
-// CK24-DAG: [[SIZES]] = getelementptr inbounds {{.+}}[[S:%[^,]+]]
+// CK24-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i{{32|64}} 8
+// CK24-DAG: store ptr [[BP:%[^,]+]], ptr [[BPARG]]
+// CK24-64-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i64 16
+// CK24-32-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 12
+// CK24-DAG: store ptr [[P:%[^,]+]], ptr [[PARG]]
+// CK24-64-DAG: [[SARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i64 24
+// CK24-32-DAG: [[SARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 16
+// CK24-DAG: store ptr [[S:%[^,]+]], ptr [[SARG]]
 
-// CK24-DAG: [[BP0:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0, i{{.+}} 0
-// CK24-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0, i{{.+}} 0
-// CK24-DAG: [[S0:%.+]] = getelementptr inbounds {{.+}}[[S]], i{{.+}} 0, i{{.+}} 0
+// CK24-DAG: [[BP0:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0
+// CK24-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0
+// CK24-DAG: [[S0:%.+]] = getelementptr inbounds {{.+}}[[S]], i{{.+}} 0
 // CK24-DAG: store ptr [[VAR0:%.+]], ptr [[BP0]]
 // CK24-DAG: store ptr [[SEC0:%.+]], ptr [[P0]]
 // CK24-DAG: store i64 {{%.+}}, ptr [[S0]]
-// CK24-DAG: [[SEC0]] = getelementptr {{.*}}ptr [[SEC00:%[^,]+]], i{{.+}} 0, i{{.+}} 0
-// CK24-DAG: [[SEC00]] = getelementptr {{.*}}ptr [[VAR00:%.+]], i{{.+}} 0, i{{.+}} 3
+// CK24-DAG: [[SEC0]] = getelementptr {{.*}}ptr [[SEC00:%[^,]+]], i{{.+}} 0
+// CK24-DAG: [[SEC00]] = getelementptr {{.*}}ptr [[VAR00:%.+]], i{{.+}} {{584|728}}
 
-// CK24-DAG: [[BP1:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0, i{{.+}} 1
-// CK24-DAG: [[P1:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0, i{{.+}} 1
+// CK24-64-DAG: [[BP1:%.+]] = getelementptr inbounds {{.+}}[[BP]], i64 8
+// CK24-32-DAG: [[BP1:%.+]] = getelementptr inbounds {{.+}}[[BP]], i32 4
+// CK24-64-DAG: [[P1:%.+]] = getelementptr inbounds {{.+}}[[P]], i64 8
+// CK24-32-DAG: [[P1:%.+]] = getelementptr inbounds {{.+}}[[P]], i32 4
 // CK24-DAG: store ptr [[VAR0]], ptr [[BP1]]
 // CK24-DAG: store ptr [[SEC0]], ptr [[P1]]
 
-// CK24-DAG: [[BP2:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0, i{{.+}} 2
-// CK24-DAG: [[P2:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0, i{{.+}} 2
+// CK24-64-DAG: [[BP2:%.+]] = getelementptr inbounds {{.+}}[[BP]], i64 16
+// CK24-32-DAG: [[BP2:%.+]] = getelementptr inbounds {{.+}}[[BP]], i32 8
+// CK24-64-DAG: [[P2:%.+]] = getelementptr inbounds {{.+}}[[P]], i64 16
+// CK24-32-DAG: [[P2:%.+]] = getelementptr inbounds {{.+}}[[P]], i32 8
 // CK24-DAG: store ptr [[VAR:%[^,]+]], ptr [[BP2]]
 // CK24-DAG: store ptr [[SEC0]], ptr [[P2]]
 
@@ -290,33 +295,36 @@ int explicit_maps_struct_fields(int a){
 //  &p->p,    &p->p[/*lb=*/0], sizeof(p),         ATTACH
 
 // CK24-DAG: call i32 @__tgt_target_kernel(ptr @{{.+}}, i64 -1, i32 -1, i32 0, ptr @.{{.+}}.region_id, ptr [[ARGS:%.+]])
-// CK24-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 2
-// CK24-DAG: store ptr [[BPGEP:%.+]], ptr [[BPARG]]
-// CK24-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 3
-// CK24-DAG: store ptr [[PGEP:%.+]], ptr [[PARG]]
-// CK24-DAG: [[BPGEP]] = getelementptr inbounds {{.+}}[[BP:%[^,]+]]
-// CK24-DAG: [[PGEP]] = getelementptr inbounds {{.+}}[[P:%[^,]+]]
+// CK24-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i{{32|64}} 8
+// CK24-DAG: store ptr [[BP:%[^,]+]], ptr [[BPARG]]
+// CK24-64-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i64 16
+// CK24-32-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 12
+// CK24-DAG: store ptr [[P:%[^,]+]], ptr [[PARG]]
 
-// CK24-DAG: [[BP0:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0, i{{.+}} 0
-// CK24-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0, i{{.+}} 0
+// CK24-DAG: [[BP0:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0
+// CK24-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0
 // CK24-DAG: store ptr [[VAR0:%.+]], ptr [[BP0]]
 // CK24-DAG: store ptr [[VAR0]], ptr [[P0]]
 // CK24-DAG: [[VAR0]] = load ptr, ptr %p
 
-// CK24-DAG: [[BP1:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0, i{{.+}} 1
-// CK24-DAG: [[P1:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0, i{{.+}} 1
+// CK24-64-DAG: [[BP1:%.+]] = getelementptr inbounds {{.+}}[[BP]], i64 8
+// CK24-32-DAG: [[BP1:%.+]] = getelementptr inbounds {{.+}}[[BP]], i32 4
+// CK24-64-DAG: [[P1:%.+]] = getelementptr inbounds {{.+}}[[P]], i64 8
+// CK24-32-DAG: [[P1:%.+]] = getelementptr inbounds {{.+}}[[P]], i32 4
 // CK24-DAG: store ptr [[VAR1:%.+]], ptr [[BP1]]
 // CK24-DAG: store ptr [[SEC1:%.+]], ptr [[P1]]
 // CK24-DAG: [[VAR1]] = load ptr, ptr [[VAR11:%[^,]+]],
-// CK24-DAG: [[VAR11]] = getelementptr {{.*}}%struct.SC, ptr [[VAR111:%.+]], i{{.+}} 0, i{{.+}} 2
+// CK24-DAG: [[VAR11]] = getelementptr {{.*}}i8, ptr [[VAR111:%.+]], i{{.+}} {{580|720}}
 // CK24-DAG: [[VAR111]] = load ptr, ptr %p
-// CK24-DAG: [[SEC1]] = getelementptr {{.*}}%struct.SB, ptr [[SEC11:%[^,]+]], i{{.+}} 0
+// CK24-DAG: [[SEC1]] = getelementptr {{.*}}i8, ptr [[SEC11:%[^,]+]], i{{.+}} 0
 // CK24-DAG: [[SEC11]] = load ptr, ptr [[SEC111:%[^,]+]],
-// CK24-DAG: [[SEC111]] = getelementptr {{.*}}%struct.SC, ptr [[SEC1111:%.+]], i{{.+}} 0, i{{.+}} 2
+// CK24-DAG: [[SEC111]] = getelementptr {{.*}}i8, ptr [[SEC1111:%.+]], i{{.+}} {{580|720}}
 // CK24-DAG: [[SEC1111]] = load ptr, ptr %p
 
-// CK24-DAG: [[BP2:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0, i{{.+}} 2
-// CK24-DAG: [[P2:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0, i{{.+}} 2
+// CK24-64-DAG: [[BP2:%.+]] = getelementptr inbounds {{.+}}[[BP]], i64 16
+// CK24-32-DAG: [[BP2:%.+]] = getelementptr inbounds {{.+}}[[BP]], i32 8
+// CK24-64-DAG: [[P2:%.+]] = getelementptr inbounds {{.+}}[[P]], i64 16
+// CK24-32-DAG: [[P2:%.+]] = getelementptr inbounds {{.+}}[[P]], i32 8
 // CK24-DAG: store ptr [[VAR11]], ptr [[BP2]]
 // CK24-DAG: store ptr [[SEC1]], ptr [[P2]]
 
@@ -330,30 +338,31 @@ int explicit_maps_struct_fields(int a){
 //  &p,    &p->s.sa[3].a sizeof(p), ATTACH
 
 // CK24-DAG: call i32 @__tgt_target_kernel(ptr @{{.+}}, i64 -1, i32 -1, i32 0, ptr @.{{.+}}.region_id, ptr [[ARGS:%.+]])
-// CK24-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 2
-// CK24-DAG: store ptr [[BPGEP:%.+]], ptr [[BPARG]]
-// CK24-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 3
-// CK24-DAG: store ptr [[PGEP:%.+]], ptr [[PARG]]
-// CK24-DAG: [[BPGEP]] = getelementptr inbounds {{.+}}[[BP:%[^,]+]]
-// CK24-DAG: [[PGEP]] = getelementptr inbounds {{.+}}[[P:%[^,]+]]
+// CK24-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i{{32|64}} 8
+// CK24-DAG: store ptr [[BP:%[^,]+]], ptr [[BPARG]]
+// CK24-64-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i64 16
+// CK24-32-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 12
+// CK24-DAG: store ptr [[P:%[^,]+]], ptr [[PARG]]
 
-// CK24-DAG: [[BP0:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0, i{{.+}} 0
-// CK24-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0, i{{.+}} 0
+// CK24-DAG: [[BP0:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0
+// CK24-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0
 // CK24-DAG: store ptr [[VAR0:%.+]], ptr [[BP0]]
 // CK24-DAG: store ptr [[SEC0:%.+]], ptr [[P0]]
-// CK24-DAG: [[SEC0]] = getelementptr {{.*}}ptr [[SEC00:%[^,]+]], i{{.+}} 0, i{{.+}} 0
-// CK24-DAG: [[SEC00]] = getelementptr {{.*}}ptr [[SEC000:%[^,]+]], i{{.+}} 0, i{{.+}} 3
-// CK24-DAG: [[SEC000]] = getelementptr {{.*}}ptr [[SEC0000:%[^,]+]], i{{.+}} 0, i{{.+}} 2
-// CK24-DAG: [[SEC0000]] = getelementptr {{.*}}ptr [[VAR00:%.+]], i{{.+}} 0, i{{.+}} 1
+// CK24-DAG: [[SEC0]] = getelementptr {{.*}}ptr [[SEC00:%[^,]+]], i{{.+}} 0
+// CK24-DAG: [[SEC00]] = getelementptr {{.*}}ptr [[SEC000:%[^,]+]], i{{.+}} {{144|168}}
+// CK24-DAG: [[SEC000]] = getelementptr {{.*}}ptr [[SEC0000:%[^,]+]], i{{.+}} {{52|64}}
+// CK24-DAG: [[SEC0000]] = getelementptr {{.*}}ptr [[VAR00:%.+]], i{{.+}} {{4|8}}
 
-// CK24-DAG: [[BP1:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0, i{{.+}} 1
-// CK24-DAG: [[P1:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0, i{{.+}} 1
+// CK24-64-DAG: [[BP1:%.+]] = getelementptr inbounds {{.+}}[[BP]], i64 8
+// CK24-32-DAG: [[BP1:%.+]] = getelementptr inbounds {{.+}}[[BP]], i32 4
+// CK24-64-DAG: [[P1:%.+]] = getelementptr inbounds {{.+}}[[P]], i64 8
+// CK24-32-DAG: [[P1:%.+]] = getelementptr inbounds {{.+}}[[P]], i32 4
 // CK24-DAG: store ptr [[VAR:%[^,]+]], ptr [[BP1]]
 // CK24-DAG: store ptr [[SEC1:%.+]], ptr [[P1]]
-// CK24-DAG: [[SEC1]] = getelementptr {{.*}}ptr [[SEC11:%[^,]+]], i{{.+}} 0, i{{.+}} 0
-// CK24-DAG: [[SEC11]] = getelementptr {{.*}}ptr [[SEC111:%[^,]+]], i{{.+}} 0, i{{.+}} 3
-// CK24-DAG: [[SEC111]] = getelementptr {{.*}}ptr [[SEC1111:%[^,]+]], i{{.+}} 0, i{{.+}} 2
-// CK24-DAG: [[SEC1111]] = getelementptr {{.*}}ptr [[VAR11:%.+]], i{{.+}} 0, i{{.+}} 1
+// CK24-DAG: [[SEC1]] = getelementptr {{.*}}ptr [[SEC11:%[^,]+]], i{{.+}} 0
+// CK24-DAG: [[SEC11]] = getelementptr {{.*}}ptr [[SEC111:%[^,]+]], i{{.+}} {{144|168}}
+// CK24-DAG: [[SEC111]] = getelementptr {{.*}}ptr [[SEC1111:%[^,]+]], i{{.+}} {{52|64}}
+// CK24-DAG: [[SEC1111]] = getelementptr {{.*}}ptr [[VAR11:%.+]], i{{.+}} {{4|8}}
 
 // CK24-DAG: [[VAR0]] = load ptr, ptr [[VAR]]
 // CK24-DAG: [[VAR00]] = load ptr, ptr [[VAR]]
@@ -370,38 +379,41 @@ int explicit_maps_struct_fields(int a){
 //  &p->s.sp[3],    &p->s.sp[3]->a, sizeof(p),             ATTACH
 
 // CK24-DAG: call i32 @__tgt_target_kernel(ptr @{{.+}}, i64 -1, i32 -1, i32 0, ptr @.{{.+}}.region_id, ptr [[ARGS:%.+]])
-// CK24-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 2
-// CK24-DAG: store ptr [[BPGEP:%.+]], ptr [[BPARG]]
-// CK24-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 3
-// CK24-DAG: store ptr [[PGEP:%.+]], ptr [[PARG]]
-// CK24-DAG: [[BPGEP]] = getelementptr inbounds {{.+}}[[BP:%[^,]+]]
-// CK24-DAG: [[PGEP]] = getelementptr inbounds {{.+}}[[P:%[^,]+]]
+// CK24-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i{{32|64}} 8
+// CK24-DAG: store ptr [[BP:%[^,]+]], ptr [[BPARG]]
+// CK24-64-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i64 16
+// CK24-32-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 12
+// CK24-DAG: store ptr [[P:%[^,]+]], ptr [[PARG]]
 
-// CK24-DAG: [[BP0:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0, i{{.+}} 0
-// CK24-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0, i{{.+}} 0
+// CK24-DAG: [[BP0:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0
+// CK24-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0
 // CK24-DAG: store ptr [[VAR0:%.+]], ptr [[BP0]]
 // CK24-DAG: store ptr [[VAR0]], ptr [[P0]]
 // CK24-DAG: [[VAR0]] = load ptr, ptr %p
 
-// CK24-DAG: [[BP1:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0, i{{.+}} 1
-// CK24-DAG: [[P1:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0, i{{.+}} 1
+// CK24-64-DAG: [[BP1:%.+]] = getelementptr inbounds {{.+}}[[BP]], i64 8
+// CK24-32-DAG: [[BP1:%.+]] = getelementptr inbounds {{.+}}[[BP]], i32 4
+// CK24-64-DAG: [[P1:%.+]] = getelementptr inbounds {{.+}}[[P]], i64 8
+// CK24-32-DAG: [[P1:%.+]] = getelementptr inbounds {{.+}}[[P]], i32 4
 // CK24-DAG: store ptr [[VAR1:%.+]], ptr [[BP1]]
 // CK24-DAG: store ptr [[SEC1:%.+]], ptr [[P1]]
 // CK24-DAG: [[VAR1]] = load ptr, ptr [[VAR11:%[^,]+]]
-// CK24-DAG: [[VAR11]] = getelementptr {{.*}}[10 x ptr], ptr [[VAR111:%[^,]+]], i{{.+}} 0, i{{.+}} 3
-// CK24-DAG: [[VAR111]] = getelementptr {{.*}}%struct.SB, ptr [[VAR1111:%[^,]+]], i{{.+}} 0, i{{.+}} 3
-// CK24-DAG: [[VAR1111]] = getelementptr {{.*}}%struct.SC, ptr [[VAR11111:%.+]], i{{.+}} 0, i{{.+}} 1
+// CK24-DAG: [[VAR11]] = getelementptr {{.*}}i8, ptr [[VAR111:%[^,]+]], i{{.+}} {{12|24}}
+// CK24-DAG: [[VAR111]] = getelementptr {{.*}}i8, ptr [[VAR1111:%[^,]+]], i{{.+}} {{532|624}}
+// CK24-DAG: [[VAR1111]] = getelementptr {{.*}}i8, ptr [[VAR11111:%.+]], i{{.+}} {{4|8}}
 // CK24-DAG: [[VAR11111]] = load ptr, ptr %p
 
-// CK24-DAG: [[SEC1]] = getelementptr {{.*}}%struct.SA, ptr [[SEC11:%.+]], i{{.*}} 0, i{{.*}} 0
+// CK24-DAG: [[SEC1]] = getelementptr {{.*}}i8, ptr [[SEC11:%.+]], i{{.*}} 0
 // CK24-DAG: [[SEC11]] = load ptr, ptr [[SEC111:%[^,]+]]
-// CK24-DAG: [[SEC111]] = getelementptr {{.*}}[10 x ptr], ptr [[SEC1111:%[^,]+]], i{{.+}} 0, i{{.+}} 3
-// CK24-DAG: [[SEC1111]] = getelementptr {{.*}}%struct.SB, ptr [[SEC11111:%[^,]+]], i{{.+}} 0, i{{.+}} 3
-// CK24-DAG: [[SEC11111]] = getelementptr {{.*}}%struct.SC, ptr [[SEC111111:%.+]], i{{.+}} 0, i{{.+}} 1
+// CK24-DAG: [[SEC111]] = getelementptr {{.*}}i8, ptr [[SEC1111:%[^,]+]], i{{.+}} {{12|24}}
+// CK24-DAG: [[SEC1111]] = getelementptr {{.*}}i8, ptr [[SEC11111:%[^,]+]], i{{.+}} {{532|624}}
+// CK24-DAG: [[SEC11111]] = getelementptr {{.*}}i8, ptr [[SEC111111:%.+]], i{{.+}} {{4|8}}
 // CK24-DAG: [[SEC111111]] = load ptr, ptr %p
 
-// CK24-DAG: [[BP2:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0, i{{.+}} 2
-// CK24-DAG: [[P2:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0, i{{.+}} 2
+// CK24-64-DAG: [[BP2:%.+]] = getelementptr inbounds {{.+}}[[BP]], i64 16
+// CK24-32-DAG: [[BP2:%.+]] = getelementptr inbounds {{.+}}[[BP]], i32 8
+// CK24-64-DAG: [[P2:%.+]] = getelementptr inbounds {{.+}}[[P]], i64 16
+// CK24-32-DAG: [[P2:%.+]] = getelementptr inbounds {{.+}}[[P]], i32 8
 // CK24-DAG: store ptr [[VAR11]], ptr [[BP2]]
 // CK24-DAG: store ptr [[SEC1]], ptr [[P2]]
 
@@ -416,34 +428,37 @@ int explicit_maps_struct_fields(int a){
 //  &p->p,    &p->p->a, sizeof(p),       ATTACH
 
 // CK24-DAG: call i32 @__tgt_target_kernel(ptr @{{.+}}, i64 -1, i32 -1, i32 0, ptr @.{{.+}}.region_id, ptr [[ARGS:%.+]])
-// CK24-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 2
-// CK24-DAG: store ptr [[BPGEP:%.+]], ptr [[BPARG]]
-// CK24-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 3
-// CK24-DAG: store ptr [[PGEP:%.+]], ptr [[PARG]]
-// CK24-DAG: [[BPGEP]] = getelementptr inbounds {{.+}}[[BP:%[^,]+]]
-// CK24-DAG: [[PGEP]] = getelementptr inbounds {{.+}}[[P:%[^,]+]]
+// CK24-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i{{32|64}} 8
+// CK24-DAG: store ptr [[BP:%[^,]+]], ptr [[BPARG]]
+// CK24-64-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i64 16
+// CK24-32-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 12
+// CK24-DAG: store ptr [[P:%[^,]+]], ptr [[PARG]]
 
-// CK24-DAG: [[BP0:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0, i{{.+}} 0
-// CK24-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0, i{{.+}} 0
+// CK24-DAG: [[BP0:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0
+// CK24-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0
 // CK24-DAG: store ptr [[VAR0:%.+]], ptr [[BP0]]
 // CK24-DAG: store ptr [[VAR0]], ptr [[P0]]
 // CK24-DAG: [[VAR0]] = load ptr, ptr %p
 
-// CK24-DAG: [[BP1:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0, i{{.+}} 1
-// CK24-DAG: [[P1:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0, i{{.+}} 1
+// CK24-64-DAG: [[BP1:%.+]] = getelementptr inbounds {{.+}}[[BP]], i64 8
+// CK24-32-DAG: [[BP1:%.+]] = getelementptr inbounds {{.+}}[[BP]], i32 4
+// CK24-64-DAG: [[P1:%.+]] = getelementptr inbounds {{.+}}[[P]], i64 8
+// CK24-32-DAG: [[P1:%.+]] = getelementptr inbounds {{.+}}[[P]], i32 4
 // CK24-DAG: store ptr [[VAR1:%.+]], ptr [[BP1]]
 // CK24-DAG: store ptr [[SEC1:%.+]], ptr [[P1]]
 // CK24-DAG: [[VAR1]] = load ptr, ptr [[VAR11:%[^,]+]]
-// CK24-DAG: [[VAR11]] = getelementptr {{.*}}%struct.SC, ptr [[VAR111:.+]], i{{.*}} 0, i{{.*}} 2
+// CK24-DAG: [[VAR11]] = getelementptr {{.*}}i8, ptr [[VAR111:.+]], i{{.*}} {{580|720}}
 // CK24-DAG: [[VAR111]] = load ptr, ptr %p
 
-// CK24-DAG: [[SEC1]] = getelementptr {{.*}}%struct.SB, ptr [[SEC11:%[^,]+]], i{{.+}} 0
+// CK24-DAG: [[SEC1]] = getelementptr {{.*}}i8, ptr [[SEC11:%[^,]+]], i{{.+}}
 // CK24-DAG: [[SEC11]] = load ptr, ptr [[SEC111:%[^,]+]]
-// CK24-DAG: [[SEC111]] = getelementptr {{.*}}%struct.SC, ptr [[SEC1111:.+]], i{{.*}} 0, i{{.*}} 2
+// CK24-DAG: [[SEC111]] = getelementptr {{.*}}i8, ptr [[SEC1111:.+]], i{{.*}} {{580|720}}
 // CK24-DAG: [[SEC1111]] = load ptr, ptr %p
 
-// CK24-DAG: [[BP2:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0, i{{.+}} 2
-// CK24-DAG: [[P2:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0, i{{.+}} 2
+// CK24-64-DAG: [[BP2:%.+]] = getelementptr inbounds {{.+}}[[BP]], i64 16
+// CK24-32-DAG: [[BP2:%.+]] = getelementptr inbounds {{.+}}[[BP]], i32 8
+// CK24-64-DAG: [[P2:%.+]] = getelementptr inbounds {{.+}}[[P]], i64 16
+// CK24-32-DAG: [[P2:%.+]] = getelementptr inbounds {{.+}}[[P]], i32 8
 // CK24-DAG: store ptr [[VAR11]], ptr [[BP2]]
 // CK24-DAG: store ptr [[SEC1]], ptr [[P2]]
 
@@ -458,35 +473,38 @@ int explicit_maps_struct_fields(int a){
 //  &p->s.p,    &p->s.p->a, sizeof(p),         ATTACH
 
 // CK24-DAG: call i32 @__tgt_target_kernel(ptr @{{.+}}, i64 -1, i32 -1, i32 0, ptr @.{{.+}}.region_id, ptr [[ARGS:%.+]])
-// CK24-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 2
-// CK24-DAG: store ptr [[BPGEP:%.+]], ptr [[BPARG]]
-// CK24-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 3
-// CK24-DAG: store ptr [[PGEP:%.+]], ptr [[PARG]]
-// CK24-DAG: [[BPGEP]] = getelementptr inbounds {{.+}}[[BP:%[^,]+]]
-// CK24-DAG: [[PGEP]] = getelementptr inbounds {{.+}}[[P:%[^,]+]]
+// CK24-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i{{32|64}} 8
+// CK24-DAG: store ptr [[BP:%[^,]+]], ptr [[BPARG]]
+// CK24-64-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i64 16
+// CK24-32-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 12
+// CK24-DAG: store ptr [[P:%[^,]+]], ptr [[PARG]]
 
-// CK24-DAG: [[BP0:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0, i{{.+}} 0
-// CK24-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0, i{{.+}} 0
+// CK24-DAG: [[BP0:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0
+// CK24-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0
 // CK24-DAG: store ptr [[VAR0:%.+]], ptr [[BP0]]
 // CK24-DAG: store ptr [[VAR0]], ptr [[P0]]
 // CK24-DAG: [[VAR0]] = load ptr, ptr %p
 
-// CK24-DAG: [[BP1:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0, i{{.+}} 1
-// CK24-DAG: [[P1:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0, i{{.+}} 1
+// CK24-64-DAG: [[BP1:%.+]] = getelementptr inbounds {{.+}}[[BP]], i64 8
+// CK24-32-DAG: [[BP1:%.+]] = getelementptr inbounds {{.+}}[[BP]], i32 4
+// CK24-64-DAG: [[P1:%.+]] = getelementptr inbounds {{.+}}[[P]], i64 8
+// CK24-32-DAG: [[P1:%.+]] = getelementptr inbounds {{.+}}[[P]], i32 4
 // CK24-DAG: store ptr [[VAR1:%.+]], ptr [[BP1]]
 // CK24-DAG: store ptr [[SEC1:%.+]], ptr [[P1]]
 // CK24-DAG: [[VAR1]] = load ptr, ptr [[VAR11:%[^,]+]]
-// CK24-DAG: [[VAR11]] = getelementptr {{.*}}%struct.SB, ptr [[VAR111:[^,]+]], i{{.+}} 0, i{{.+}} 4
-// CK24-DAG: [[VAR111]] = getelementptr {{.*}}%struct.SC, ptr [[VAR1111:%.+]], i{{.+}} 0, i{{.+}} 1
+// CK24-DAG: [[VAR11]] = getelementptr {{.*}}i8, ptr [[VAR111:[^,]+]], i{{.+}} {{572|704}}
+// CK24-DAG: [[VAR111]] = getelementptr {{.*}}i8, ptr [[VAR1111:%.+]], i{{.+}} {{4|8}}
 // CK24-DAG: [[VAR1111]] = load ptr, ptr %p
-// CK24-DAG: [[SEC1]] = getelementptr {{.*}}%struct.SA, ptr [[SEC11:%[^,]+]], i{{.+}} 0
+// CK24-DAG: [[SEC1]] = getelementptr {{.*}}i8, ptr [[SEC11:%[^,]+]], i{{.+}}
 // CK24-DAG: [[SEC11]] = load ptr, ptr [[SEC111:%[^,]+]]
-// CK24-DAG: [[SEC111]] = getelementptr {{.*}}%struct.SB, ptr [[SEC1111:[^,]+]], i{{.+}} 0, i{{.+}} 4
-// CK24-DAG: [[SEC1111]] = getelementptr {{.*}}%struct.SC, ptr [[SEC11111:%.+]], i{{.+}} 0, i{{.+}} 1
+// CK24-DAG: [[SEC111]] = getelementptr {{.*}}i8, ptr [[SEC1111:[^,]+]], i{{.+}} {{572|704}}
+// CK24-DAG: [[SEC1111]] = getelementptr {{.*}}i8, ptr [[SEC11111:%.+]], i{{.+}} {{4|8}}
 // CK24-DAG: [[SEC11111]] = load ptr, ptr %p
 
-// CK24-DAG: [[BP2:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0, i{{.+}} 2
-// CK24-DAG: [[P2:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0, i{{.+}} 2
+// CK24-64-DAG: [[BP2:%.+]] = getelementptr inbounds {{.+}}[[BP]], i64 16
+// CK24-32-DAG: [[BP2:%.+]] = getelementptr inbounds {{.+}}[[BP]], i32 8
+// CK24-64-DAG: [[P2:%.+]] = getelementptr inbounds {{.+}}[[P]], i64 16
+// CK24-32-DAG: [[P2:%.+]] = getelementptr inbounds {{.+}}[[P]], i32 8
 // CK24-DAG: store ptr [[VAR11]], ptr [[BP2]]
 // CK24-DAG: store ptr [[SEC1]], ptr [[P2]]
 
@@ -501,34 +519,37 @@ int explicit_maps_struct_fields(int a){
 //  &p,    &p->s.s.b[0], sizeof(p),             ATTACH
 
 // CK24-DAG: call i32 @__tgt_target_kernel(ptr @{{.+}}, i64 -1, i32 -1, i32 0, ptr @.{{.+}}.region_id, ptr [[ARGS:%.+]])
-// CK24-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 2
-// CK24-DAG: store ptr [[BPGEP:%.+]], ptr [[BPARG]]
-// CK24-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 3
-// CK24-DAG: store ptr [[PGEP:%.+]], ptr [[PARG]]
-// CK24-DAG: [[SARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 4
-// CK24-DAG: store ptr [[SIZES:%.+]], ptr [[SARG]]
-// CK24-DAG: [[BPGEP]] = getelementptr inbounds {{.+}}[[BP:%[^,]+]]
-// CK24-DAG: [[PGEP]] = getelementptr inbounds {{.+}}[[P:%[^,]+]]
-// CK24-DAG: [[SIZES]] = getelementptr inbounds {{.+}}[[S:%[^,]+]]
+// CK24-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i{{32|64}} 8
+// CK24-DAG: store ptr [[BP:%[^,]+]], ptr [[BPARG]]
+// CK24-64-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i64 16
+// CK24-32-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 12
+// CK24-DAG: store ptr [[P:%[^,]+]], ptr [[PARG]]
+// CK24-64-DAG: [[SARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i64 24
+// CK24-32-DAG: [[SARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 16
+// CK24-DAG: store ptr [[S:%[^,]+]], ptr [[SARG]]
 
-// CK24-DAG: [[BP0:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0, i{{.+}} 0
-// CK24-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0, i{{.+}} 0
-// CK24-DAG: [[S0:%.+]] = getelementptr inbounds {{.+}}[[S]], i{{.+}} 0, i{{.+}} 0
+// CK24-DAG: [[BP0:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0
+// CK24-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0
+// CK24-DAG: [[S0:%.+]] = getelementptr inbounds {{.+}}[[S]], i{{.+}} 0
 // CK24-DAG: store ptr [[VAR0:%.+]], ptr [[BP0]]
 // CK24-DAG: store ptr [[SEC0:%.+]], ptr [[P0]]
 // CK24-DAG: store i64 {{%.+}}, ptr [[S0]]
-// CK24-DAG: [[SEC0]] = getelementptr {{.*}}ptr [[SEC00:%[^,]+]], i{{.+}} 0, i{{.+}} 0
-// CK24-DAG: [[SEC00]] = getelementptr {{.*}}ptr [[SEC000:%[^,]+]], i{{.+}} 0, i{{.+}} 2
-// CK24-DAG: [[SEC000]] = getelementptr {{.*}}ptr [[SEC0000:%[^,]+]], i{{.+}} 0, i{{.+}} 1
-// CK24-DAG: [[SEC0000]] = getelementptr {{.*}}ptr [[VAR00:%.+]], i{{.+}} 0, i{{.+}} 1
+// CK24-DAG: [[SEC0]] = getelementptr {{.*}}ptr [[SEC00:%[^,]+]], i{{.+}} 0
+// CK24-DAG: [[SEC00]] = getelementptr {{.*}}ptr [[SEC000:%[^,]+]], i{{.+}} {{16|8}}
+// CK24-DAG: [[SEC000]] = getelementptr {{.*}}ptr [[SEC0000:%[^,]+]], i{{.+}} {{4|8}}
+// CK24-DAG: [[SEC0000]] = getelementptr {{.*}}ptr [[VAR00:%.+]], i{{.+}} {{4|8}}
 
-// CK24-DAG: [[BP1:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0, i{{.+}} 1
-// CK24-DAG: [[P1:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0, i{{.+}} 1
+// CK24-64-DAG: [[BP1:%.+]] = getelementptr inbounds {{.+}}[[BP]], i64 8
+// CK24-32-DAG: [[BP1:%.+]] = getelementptr inbounds {{.+}}[[BP]], i32 4
+// CK24-64-DAG: [[P1:%.+]] = getelementptr inbounds {{.+}}[[P]], i64 8
+// CK24-32-DAG: [[P1:%.+]] = getelementptr inbounds {{.+}}[[P]], i32 4
 // CK24-DAG: store ptr [[VAR0]], ptr [[BP1]]
 // CK24-DAG: store ptr [[SEC0]], ptr [[P1]]
 
-// CK24-DAG: [[BP2:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0, i{{.+}} 2
-// CK24-DAG: [[P2:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0, i{{.+}} 2
+// CK24-64-DAG: [[BP2:%.+]] = getelementptr inbounds {{.+}}[[BP]], i64 16
+// CK24-32-DAG: [[BP2:%.+]] = getelementptr inbounds {{.+}}[[BP]], i32 8
+// CK24-64-DAG: [[P2:%.+]] = getelementptr inbounds {{.+}}[[P]], i64 16
+// CK24-32-DAG: [[P2:%.+]] = getelementptr inbounds {{.+}}[[P]], i32 8
 // CK24-DAG: store ptr [[VAR:%[^,]+]], ptr [[BP2]]
 // CK24-DAG: store ptr [[SEC0]], ptr [[P2]]
 
@@ -547,47 +568,52 @@ int explicit_maps_struct_fields(int a){
 //  &p->s.p,    &p->s.p->b[0], sizeof(p),             ATTACH
 
 // CK24-DAG: call i32 @__tgt_target_kernel(ptr @{{.+}}, i64 -1, i32 -1, i32 0, ptr @.{{.+}}.region_id, ptr [[ARGS:%.+]])
-// CK24-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 2
-// CK24-DAG: store ptr [[BPGEP:%.+]], ptr [[BPARG]]
-// CK24-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 3
-// CK24-DAG: store ptr [[PGEP:%.+]], ptr [[PARG]]
-// CK24-DAG: [[SARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 4
-// CK24-DAG: store ptr [[SIZES:%.+]], ptr [[SARG]]
-// CK24-DAG: [[BPGEP]] = getelementptr inbounds {{.+}}[[BP:%[^,]+]]
-// CK24-DAG: [[PGEP]] = getelementptr inbounds {{.+}}[[P:%[^,]+]]
-// CK24-DAG: [[SIZES]] = getelementptr inbounds {{.+}}[[S:%[^,]+]]
+// CK24-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i{{32|64}} 8
+// CK24-DAG: store ptr [[BP:%[^,]+]], ptr [[BPARG]]
+// CK24-64-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i64 16
+// CK24-32-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 12
+// CK24-DAG: store ptr [[P:%[^,]+]], ptr [[PARG]]
+// CK24-64-DAG: [[SARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i64 24
+// CK24-32-DAG: [[SARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 16
+// CK24-DAG: store ptr [[S:%[^,]+]], ptr [[SARG]]
 
-// CK24-DAG: [[BP0:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0, i{{.+}} 0
-// CK24-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0, i{{.+}} 0
+// CK24-DAG: [[BP0:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0
+// CK24-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0
 // CK24-DAG: store ptr [[VAR0:%.+]], ptr [[BP0]]
 // CK24-DAG: store ptr [[VAR0]], ptr [[P0]]
 // CK24-DAG: [[VAR0]] = load ptr, ptr %p
 
-// CK24-DAG: [[BP1:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0, i{{.+}} 1
-// CK24-DAG: [[P1:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0, i{{.+}} 1
-// CK24-DAG: [[S1:%.+]] = getelementptr inbounds {{.+}}[[S]], i{{.+}} 0, i{{.+}} 1
+// CK24-64-DAG: [[BP1:%.+]] = getelementptr inbounds {{.+}}[[BP]], i64 8
+// CK24-32-DAG: [[BP1:%.+]] = getelementptr inbounds {{.+}}[[BP]], i32 4
+// CK24-64-DAG: [[P1:%.+]] = getelementptr inbounds {{.+}}[[P]], i64 8
+// CK24-32-DAG: [[P1:%.+]] = getelementptr inbounds {{.+}}[[P]], i32 4
+// CK24-DAG: [[S1:%.+]] = getelementptr inbounds {{.+}}[[S]], i{{32|64}} 8
 // CK24-DAG: store ptr [[VAR1:%.+]], ptr [[BP1]]
 // CK24-DAG: store ptr [[SEC1:%.+]], ptr [[P1]]
 // CK24-DAG: store i64 {{%.+}}, ptr [[S1]]
 // CK24-DAG: [[VAR1]] = load ptr, ptr [[VAR11:%[^,]+]]
-// CK24-DAG: [[VAR11]] = getelementptr {{.*}}%struct.SB, ptr [[VAR111:%.+]], i{{.*}} 0, i{{.*}} 4
-// CK24-DAG: [[VAR111]] = getelementptr {{.*}}%struct.SC, ptr [[VAR1111:%.+]], i{{.*}} 0, i{{.*}} 1
+// CK24-DAG: [[VAR11]] = getelementptr {{.*}}i8, ptr [[VAR111:%.+]], i{{.*}} {{572|704}}
+// CK24-DAG: [[VAR111]] = getelementptr {{.*}}i8, ptr [[VAR1111:%.+]], i{{.*}} {{4|8}}
 // CK24-DAG: [[VAR1111]] = load ptr, ptr %p
 
-// CK24-DAG: [[SEC1]] = getelementptr {{.*}}[10 x i{{.*}}], ptr [[SEC11:%.+]], i{{.*}} 0, i{{.*}} 0
-// CK24-DAG: [[SEC11]] = getelementptr {{.*}}%struct.SA, ptr [[SEC111:%.+]], i{{.*}} 0, i{{.*}} 2
+// CK24-DAG: [[SEC1]] = getelementptr {{.*}}i8, ptr [[SEC11:%.+]], i{{.*}} 0
+// CK24-DAG: [[SEC11]] = getelementptr {{.*}}i8, ptr [[SEC111:%.+]], i{{.*}} {{16|8}}
 // CK24-DAG: [[SEC111]] = load ptr, ptr [[SEC1111:%[^,]+]]
-// CK24-DAG: [[SEC1111]] = getelementptr {{.*}}%struct.SB, ptr [[SEC11111:%.+]], i{{.*}} 0, i{{.*}} 4
-// CK24-DAG: [[SEC11111]] = getelementptr {{.*}}%struct.SC, ptr [[SEC111111:%.+]], i{{.*}} 0, i{{.*}} 1
+// CK24-DAG: [[SEC1111]] = getelementptr {{.*}}i8, ptr [[SEC11111:%.+]], i{{.*}} {{572|704}}
+// CK24-DAG: [[SEC11111]] = getelementptr {{.*}}i8, ptr [[SEC111111:%.+]], i{{.*}} {{4|8}}
 // CK24-DAG: [[SEC111111]] = load ptr, ptr %p
 
-// CK24-DAG: [[BP2:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0, i{{.+}} 2
-// CK24-DAG: [[P2:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0, i{{.+}} 2
+// CK24-64-DAG: [[BP2:%.+]] = getelementptr inbounds {{.+}}[[BP]], i64 16
+// CK24-32-DAG: [[BP2:%.+]] = getelementptr inbounds {{.+}}[[BP]], i32 8
+// CK24-64-DAG: [[P2:%.+]] = getelementptr inbounds {{.+}}[[P]], i64 16
+// CK24-32-DAG: [[P2:%.+]] = getelementptr inbounds {{.+}}[[P]], i32 8
 // CK24-DAG: store ptr [[VAR1]], ptr [[BP2]]
 // CK24-DAG: store ptr [[SEC1]], ptr [[P2]]
 
-// CK24-DAG: [[BP3:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0, i{{.+}} 3
-// CK24-DAG: [[P3:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0, i{{.+}} 3
+// CK24-64-DAG: [[BP3:%.+]] = getelementptr inbounds {{.+}}[[BP]], i64 24
+// CK24-32-DAG: [[BP3:%.+]] = getelementptr inbounds {{.+}}[[BP]], i32 12
+// CK24-64-DAG: [[P3:%.+]] = getelementptr inbounds {{.+}}[[P]], i64 24
+// CK24-32-DAG: [[P3:%.+]] = getelementptr inbounds {{.+}}[[P]], i32 12
 // CK24-DAG: store ptr [[VAR11]], ptr [[BP3]]
 // CK24-DAG: store ptr [[SEC1]], ptr [[P3]]
 
@@ -602,42 +628,45 @@ int explicit_maps_struct_fields(int a){
 //  &p->p->p->p,    &p->p->p->p->a, sizeof(p),             ATTACH
 
 // CK24-DAG: call i32 @__tgt_target_kernel(ptr @{{.+}}, i64 -1, i32 -1, i32 0, ptr @.{{.+}}.region_id, ptr [[ARGS:%.+]])
-// CK24-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 2
-// CK24-DAG: store ptr [[BPGEP:%.+]], ptr [[BPARG]]
-// CK24-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 3
-// CK24-DAG: store ptr [[PGEP:%.+]], ptr [[PARG]]
-// CK24-DAG: [[BPGEP]] = getelementptr inbounds {{.+}}[[BP:%[^,]+]]
-// CK24-DAG: [[PGEP]] = getelementptr inbounds {{.+}}[[P:%[^,]+]]
+// CK24-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i{{32|64}} 8
+// CK24-DAG: store ptr [[BP:%[^,]+]], ptr [[BPARG]]
+// CK24-64-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i64 16
+// CK24-32-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 12
+// CK24-DAG: store ptr [[P:%[^,]+]], ptr [[PARG]]
 
-// CK24-DAG: [[BP0:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0, i{{.+}} 0
-// CK24-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0, i{{.+}} 0
+// CK24-DAG: [[BP0:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0
+// CK24-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0
 // CK24-DAG: store ptr [[VAR0:%.+]], ptr [[BP0]]
 // CK24-DAG: store ptr [[VAR0]], ptr [[P0]]
 // CK24-DAG: [[VAR0]] = load ptr, ptr %p
 
-// CK24-DAG: [[BP1:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0, i{{.+}} 1
-// CK24-DAG: [[P1:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0, i{{.+}} 1
+// CK24-64-DAG: [[BP1:%.+]] = getelementptr inbounds {{.+}}[[BP]], i64 8
+// CK24-32-DAG: [[BP1:%.+]] = getelementptr inbounds {{.+}}[[BP]], i32 4
+// CK24-64-DAG: [[P1:%.+]] = getelementptr inbounds {{.+}}[[P]], i64 8
+// CK24-32-DAG: [[P1:%.+]] = getelementptr inbounds {{.+}}[[P]], i32 4
 // CK24-DAG: store ptr [[VAR1:%.+]], ptr [[BP1]]
 // CK24-DAG: store ptr [[SEC1:%.+]], ptr [[P1]]
 // CK24-DAG: [[VAR1]] = load ptr, ptr [[VAR11:%[^,]+]]
-// CK24-DAG: [[VAR11]] = getelementptr {{.*}}%struct.SA, ptr [[VAR111:%.+]], i{{.*}} 0, i{{.*}} 1
+// CK24-DAG: [[VAR11]] = getelementptr {{.*}}i8, ptr [[VAR111:%.+]], i{{.*}} {{4|8}}
 // CK24-DAG: [[VAR111]] = load ptr, ptr [[VAR1111:%[^,]+]]
-// CK24-DAG: [[VAR1111]] = getelementptr {{.*}}%struct.SB, ptr [[VAR11111:%.+]], i{{.*}} 0, i{{.*}} 4
+// CK24-DAG: [[VAR1111]] = getelementptr {{.*}}i8, ptr [[VAR11111:%.+]], i{{.*}} {{572|704}}
 // CK24-DAG: [[VAR11111]] = load ptr, ptr [[VAR111111:%[^,]+]]
-// CK24-DAG: [[VAR111111]] = getelementptr {{.*}}%struct.SC, ptr [[VAR1111111:%.+]], i{{.*}} 0, i{{.*}} 2
+// CK24-DAG: [[VAR111111]] = getelementptr {{.*}}i8, ptr [[VAR1111111:%.+]], i{{.*}} {{580|720}}
 // CK24-DAG: [[VAR1111111]] = load ptr, ptr %p
 
-// CK24-DAG: [[SEC1:%.+]] = getelementptr {{.*}}%struct.SA, ptr [[SEC11:%.+]], i{{.*}} 0, i{{.*}} 0
+// CK24-DAG: [[SEC1:%.+]] = getelementptr {{.*}}i8, ptr [[SEC11:%.+]], i{{.*}} 0
 // CK24-DAG: [[SEC11]] = load ptr, ptr [[SEC111:%[^,]+]]
-// CK24-DAG: [[SEC111]] = getelementptr {{.*}}%struct.SA, ptr [[SEC1111:%.+]], i{{.*}} 0, i{{.*}} 1
+// CK24-DAG: [[SEC111]] = getelementptr {{.*}}i8, ptr [[SEC1111:%.+]], i{{.*}} {{4|8}}
 // CK24-DAG: [[SEC1111]] = load ptr, ptr [[SEC11111:%[^,]+]]
-// CK24-DAG: [[SEC11111]] = getelementptr {{.*}}%struct.SB, ptr [[SEC111111:%.+]], i{{.*}} 0, i{{.*}} 4
+// CK24-DAG: [[SEC11111]] = getelementptr {{.*}}i8, ptr [[SEC111111:%.+]], i{{.*}} {{572|704}}
 // CK24-DAG: [[SEC111111]] = load ptr, ptr [[SEC1111111:%[^,]+]]
-// CK24-DAG: [[SEC1111111]] = getelementptr {{.*}}%struct.SC, ptr [[SEC11111111:%.+]], i{{.*}} 0, i{{.*}} 2
+// CK24-DAG: [[SEC1111111]] = getelementptr {{.*}}i8, ptr [[SEC11111111:%.+]], i{{.*}} {{580|720}}
 // CK24-DAG: [[SEC11111111]] = load ptr, ptr %p
 
-// CK24-DAG: [[BP2:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0, i{{.+}} 2
-// CK24-DAG: [[P2:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0, i{{.+}} 2
+// CK24-64-DAG: [[BP2:%.+]] = getelementptr inbounds {{.+}}[[BP]], i64 16
+// CK24-32-DAG: [[BP2:%.+]] = getelementptr inbounds {{.+}}[[BP]], i32 8
+// CK24-64-DAG: [[P2:%.+]] = getelementptr inbounds {{.+}}[[P]], i64 16
+// CK24-32-DAG: [[P2:%.+]] = getelementptr inbounds {{.+}}[[P]], i32 8
 // CK24-DAG: store ptr [[VAR11]], ptr [[BP2]]
 // CK24-DAG: store ptr [[SEC1]], ptr [[P2]]
 

@@ -346,7 +346,8 @@ public:
 
   CGCallee getVirtualFunctionPointer(CodeGenFunction &CGF, GlobalDecl GD,
                                      Address This, llvm::Type *Ty,
-                                     SourceLocation Loc) override;
+                                     SourceLocation Loc,
+                                     const CallExpr *CE) override;
 
   llvm::Value *
   EmitVirtualDestructorCall(CodeGenFunction &CGF, const CXXDestructorDecl *Dtor,
@@ -1745,10 +1746,11 @@ void MicrosoftCXXABI::EmitDestructorCall(CodeGenFunction &CGF,
   llvm::Value *Implicit =
       getCXXDestructorImplicitParam(CGF, DD, Type, ForVirtualBase,
                                     Delegating); // = nullptr
-  CGF.EmitCXXDestructorCall(GD, Callee, CGF.getAsNaturalPointerTo(This, ThisTy),
-                            ThisTy,
-                            /*ImplicitParam=*/Implicit,
-                            /*ImplicitParamTy=*/QualType(), /*E=*/nullptr);
+  // FIXME: Plumb a SourceLocation from EmitDestructorCall callers.
+  CGF.EmitCXXDestructorCall(
+      GD, Callee, CGF.getAsNaturalPointerTo(This, ThisTy), ThisTy,
+      /*ImplicitParam=*/Implicit,
+      /*ImplicitParamTy=*/QualType(), /*E=*/nullptr, SourceLocation{});
   if (BaseDtorEndBB) {
     // Complete object handler should continue to be the remaining
     CGF.Builder.CreateBr(BaseDtorEndBB);
@@ -2014,10 +2016,10 @@ llvm::GlobalVariable *MicrosoftCXXABI::getAddrOfVTable(const CXXRecordDecl *RD,
 }
 
 CGCallee MicrosoftCXXABI::getVirtualFunctionPointer(CodeGenFunction &CGF,
-                                                    GlobalDecl GD,
-                                                    Address This,
+                                                    GlobalDecl GD, Address This,
                                                     llvm::Type *Ty,
-                                                    SourceLocation Loc) {
+                                                    SourceLocation Loc,
+                                                    const CallExpr *) {
   CGBuilderTy &Builder = CGF.Builder;
 
   Ty = CGF.DefaultPtrTy;
@@ -2105,9 +2107,10 @@ llvm::Value *MicrosoftCXXABI::EmitVirtualDestructorCall(
     ThisTy = ATy->getElementType();
 
   This = adjustThisArgumentForVirtualFunctionCall(CGF, GD, This, true);
-  RValue RV =
-      CGF.EmitCXXDestructorCall(GD, Callee, This.emitRawPointer(CGF), ThisTy,
-                                ImplicitParam, Context.IntTy, CE, CallOrInvoke);
+  RValue RV = CGF.EmitCXXDestructorCall(
+      GD, Callee, This.emitRawPointer(CGF), ThisTy, ImplicitParam,
+      Context.IntTy, CE, CE ? CE->getExprLoc() : D->getBeginLoc(),
+      CallOrInvoke);
   return RV.getScalarVal();
 }
 

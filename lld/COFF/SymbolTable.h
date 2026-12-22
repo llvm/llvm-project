@@ -15,6 +15,7 @@
 #include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/DenseMapInfo.h"
 #include "llvm/ADT/SmallPtrSet.h"
+#include "llvm/ADT/SmallVector.h"
 #include "llvm/Support/raw_ostream.h"
 
 namespace llvm {
@@ -191,10 +192,10 @@ public:
   void parseAlternateName(StringRef);
   void parseAligncomm(StringRef);
 
-  // Iterates symbols in non-determinstic hash table order.
+  // Iterates symbols in deterministic insertion order.
   template <typename T> void forEachSymbol(T callback) {
-    for (auto &pair : symMap)
-      callback(pair.second);
+    for (Symbol *sym : symVector)
+      callback(sym);
   }
 
   std::vector<BitcodeFile *> bitcodeFileInstances;
@@ -218,6 +219,7 @@ private:
   std::vector<Symbol *> getSymsWithPrefix(StringRef prefix);
 
   llvm::DenseMap<llvm::CachedHashStringRef, Symbol *> symMap;
+  llvm::SmallVector<Symbol *, 0> symVector;
   std::unique_ptr<BitcodeCompiler> lto;
   std::vector<std::pair<Symbol *, Symbol *>> entryThunks;
   llvm::DenseMap<Symbol *, Symbol *> exitThunks;

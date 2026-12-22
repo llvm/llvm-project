@@ -36,7 +36,7 @@ namespace llvm {
 }
 
 [[noreturn]] inline void exitWithError(Error E, StringRef Whence) {
-  exitWithError(errorToErrorCode(std::move(E)), Whence);
+  exitWithError(toString(std::move(E)), Whence);
 }
 
 template <typename T, typename... Ts>

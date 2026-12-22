@@ -534,13 +534,21 @@ def PDL_ReplaceOp : PDL_Op<"replace", [
 // pdl::ResultOp
 //===----------------------------------------------------------------------===//
 
-def PDL_ResultOp : PDL_Op<"result", [Pure]> {
+def PDL_ResultOp : PDL_Op<"result"> {
   let summary = "Extract a result from an operation";
   let description = [{
     `pdl.result` operations extract result edges from an operation node within
     a pattern or rewrite region. The provided index is zero-based, and
     represents the concrete result to extract, i.e. this is not the result index
     as defined by the ODS definition of the operation.
+
+    Within a matcher (`pdl.pattern`), extracting a result also constrains the
+    matched operation to have a result at the given index; if the index is out
+    of range, the match fails even if the extracted `!pdl.value` is otherwise
+    unused. Because of this constraint semantics, `pdl.result` is intentionally
+    not `Pure`, so dead-code elimination prior to lowering (such as in
+    `FrozenRewritePatternSet`) cannot erase an unused `pdl.result` and silently
+    change what the pattern matches.
 
     Example:
 
@@ -566,7 +574,7 @@ def PDL_ResultOp : PDL_Op<"result", [Pure]> {
 // pdl::ResultsOp
 //===----------------------------------------------------------------------===//
 
-def PDL_ResultsOp : PDL_Op<"results", [Pure]> {
+def PDL_ResultsOp : PDL_Op<"results"> {
   let summary = "Extract a result group from an operation";
   let description = [{
     `pdl.results` operations extract a result group from an operation within a
@@ -576,6 +584,15 @@ def PDL_ResultsOp : PDL_Op<"results", [Pure]> {
     a `pdl.range<value>`, depending on the constraint of the result in ODS. If
     no index is provided, this operation extracts the full result range of the
     operation.
+
+    Within a matcher (`pdl.pattern`), when an index is provided, extracting a
+    result group also constrains the matched operation to have that result group
+    (and, for a single `!pdl.value` result type, for the group to contain a
+    single value); if the index is out of range, the match fails even if the
+    extracted handle is otherwise unused. Because of this constraint semantics,
+    `pdl.results` is intentionally not `Pure`, so dead-code elimination prior to
+    lowering (such as in `FrozenRewritePatternSet`) cannot erase an unused
+    `pdl.results` and silently change what the pattern matches.
 
     Example:
 

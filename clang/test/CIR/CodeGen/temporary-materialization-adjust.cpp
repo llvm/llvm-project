@@ -19,7 +19,7 @@ void Field() {
 // LLVM-LABEL: define {{.*}}@_Z5Fieldv()
 // LLVM-DAG: %[[TEMP_ALLOCA:.*]] = alloca %struct.Base
 // LLVM-DAG: %[[R_ALLOCA:.*]] = alloca ptr
-// LLVM: %[[GET_MEM:.*]] = getelementptr inbounds nuw %struct.Base, ptr %[[TEMP_ALLOCA]], i32 0, i32 0
+// LLVM: %[[GET_MEM:.*]] = getelementptr inbounds nuw i8, ptr %[[TEMP_ALLOCA]], i64 0
 // LLVM: store ptr %[[GET_MEM]], ptr %[[R_ALLOCA]], align 8
 
 void MemPtr(int Base::*mp) {
@@ -57,5 +57,5 @@ void DerivedToBase() {
 // LLVM-LABEL: define {{.*}}@_Z13DerivedToBasev
 // LLVM-DAG: %[[TEMP_ALLOCA:.*]] = alloca %struct.Derived
 // LLVM-DAG: %[[R_ALLOCA:.*]] = alloca ptr
-// LLVM: %[[GET_MEM:.*]] = getelementptr inbounds nuw %struct.Base, ptr %[[TEMP_ALLOCA]], i32 0, i32 0
+// LLVM: %[[GET_MEM:.*]] = getelementptr inbounds nuw i8, ptr %[[TEMP_ALLOCA]], i64 0
 // LLVM: store ptr %[[GET_MEM]], ptr %[[R_ALLOCA]], align 8

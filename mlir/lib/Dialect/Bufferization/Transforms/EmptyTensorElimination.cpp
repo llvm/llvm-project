@@ -18,12 +18,8 @@
 #include "mlir/Interfaces/SubsetOpInterface.h"
 #include "mlir/Transforms/RegionUtils.h"
 
-namespace mlir {
-namespace bufferization {
 #define GEN_PASS_DEF_EMPTYTENSORELIMINATIONPASS
 #include "mlir/Dialect/Bufferization/Transforms/Passes.h.inc"
-} // namespace bufferization
-} // namespace mlir
 
 using namespace mlir;
 using namespace mlir::bufferization;
@@ -155,6 +151,9 @@ LogicalResult mlir::bufferization::eliminateEmptyTensors(
     for (Value v : emptyTensors) {
       auto emptyTensorOp = v.getDefiningOp<tensor::EmptyOp>();
       assert(emptyTensorOp && "expected tensor.empty op");
+      // Do not replace a tensor.empty with a subset of itself.
+      if (op.getDestinationOperand().get() == v)
+        continue;
       // Find all the uses that are in the reverse use-def chain and whose
       // immediate defining op is the tensor.empty op.
       SmallVector<OpOperand *> usesForReplacement;
@@ -170,8 +169,6 @@ LogicalResult mlir::bufferization::eliminateEmptyTensors(
         auto replacement =
             subsetsExtractionFn(rewriter, op, emptyTensorOp, user);
         if (!replacement)
-          continue;
-        if (emptyTensorOp == replacement.getDefiningOp())
           continue;
         if (replacement.getType() != v.getType()) {
           if (cast<ShapedType>(replacement.getType()).getElementType() !=

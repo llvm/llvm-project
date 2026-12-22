@@ -62,7 +62,8 @@ llvm.func @tile_trivial_loop(%baseptr: !llvm.ptr, %tc: i32, %ts: i32) -> () {
 // CHECK-NEXT:    br label %[[OMP_LOOP_REGION:.+]]
 // CHECK-EMPTY:
 // CHECK-NEXT:  [[OMP_LOOP_REGION]]:
-// CHECK-NEXT:    %[[TMP12:.+]] = getelementptr inbounds float, ptr %[[TMP0:.+]], i32 %[[TMP11:.+]]
+// CHECK-NEXT:    %[[TMP12_EXT:.+]] = sext i32 %[[TMP11:.+]] to i64
+// CHECK-NEXT:    %[[TMP12:.+]] = getelementptr inbounds [4 x i8], ptr %[[TMP0:.+]], i64 %[[TMP12_EXT]]
 // CHECK-NEXT:    store float 4.200000e+01, ptr %[[TMP12:.+]], align 4
 // CHECK-NEXT:    br label %[[OMP_REGION_CONT:.+]]
 // CHECK-EMPTY:

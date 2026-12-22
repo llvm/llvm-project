@@ -19,8 +19,9 @@ void private_array(int i) {
 // LLVM:         %[[A:.*]] = alloca [4 x i32], align 4, addrspace(5)
 // LLVM:         %[[SEXT:.*]] = sext i32 %{{.+}} to i64
 // LLVMCIR-NEXT: %[[TRUNC:.*]] = trunc i64 %[[SEXT]] to i32
-// LLVMCIR-NEXT: getelementptr inbounds [4 x i32], ptr addrspace(5) %[[A]], i32 0, i32 %[[TRUNC]]
-// OGCG-NEXT:    getelementptr inbounds [4 x i32], ptr addrspace(5) %[[A]], i64 0, i64 %[[SEXT]]
+// LLVMCIR-NEXT: getelementptr inbounds [4 x i8], ptr addrspace(5) %[[A]], i32 %[[TRUNC]]
+// OGCG-NEXT:    %[[TRUNC:.*]] = trunc nsw i64 %[[SEXT]] to i32
+// OGCG-NEXT:    getelementptr inbounds [4 x i8], ptr addrspace(5) %[[A]], i32 %[[TRUNC]]
 
 int local_array(local int (*p)[4], int i) {
   return (*p)[i];
@@ -35,5 +36,6 @@ int local_array(local int (*p)[4], int i) {
 // LLVM:         %[[P:.*]] = load ptr addrspace(3), ptr addrspace(5) %{{.+}}, align 4
 // LLVM:         %[[SEXT:.*]] = sext i32 %{{.+}} to i64
 // LLVMCIR-NEXT: %[[TRUNC:.*]] = trunc i64 %[[SEXT]] to i32
-// LLVMCIR-NEXT: getelementptr inbounds [4 x i32], ptr addrspace(3) %[[P]], i32 0, i32 %[[TRUNC]]
-// OGCG-NEXT:    getelementptr inbounds [4 x i32], ptr addrspace(3) %[[P]], i64 0, i64 %[[SEXT]]
+// LLVMCIR-NEXT: getelementptr inbounds [4 x i8], ptr addrspace(3) %[[P]], i32 %[[TRUNC]]
+// OGCG-NEXT:    %[[TRUNC:.*]] = trunc nsw i64 %[[SEXT]] to i32
+// OGCG-NEXT:    getelementptr inbounds [4 x i8], ptr addrspace(3) %[[P]], i32 %[[TRUNC]]

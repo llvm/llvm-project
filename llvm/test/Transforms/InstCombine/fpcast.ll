@@ -233,12 +233,12 @@ declare float @llvm.fabs.f32(float) nounwind readonly
 
 define <1 x float> @test6(<1 x double> %V) {
 ; CHECK-LABEL: @test6(
-; CHECK-NEXT:    [[FREM:%.*]] = frem <1 x double> [[V:%.*]], [[V]]
-; CHECK-NEXT:    [[TRUNC:%.*]] = fptrunc <1 x double> [[FREM]] to <1 x float>
+; CHECK-NEXT:    [[NAN_OR_ZERO:%.*]] = fmul <1 x double> [[V:%.*]], zeroinitializer
+; CHECK-NEXT:    [[TRUNC:%.*]] = fptrunc <1 x double> [[NAN_OR_ZERO]] to <1 x float>
 ; CHECK-NEXT:    ret <1 x float> [[TRUNC]]
 ;
-  %frem = frem <1 x double> %V, %V
-  %trunc = fptrunc <1 x double> %frem to <1 x float>
+  %nan.or.zero = fmul <1 x double> %V, zeroinitializer
+  %trunc = fptrunc <1 x double> %nan.or.zero to <1 x float>
   ret <1 x float> %trunc
 }
 

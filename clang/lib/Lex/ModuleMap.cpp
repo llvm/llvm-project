@@ -38,7 +38,6 @@
 #include "llvm/Support/VirtualFileSystem.h"
 #include "llvm/Support/raw_ostream.h"
 #include <cassert>
-#include <cstring>
 #include <optional>
 #include <string>
 #include <system_error>
@@ -1780,8 +1779,6 @@ class ModuleMapLoader {
   /// is used with implicit module maps. Warn when private modules are written
   /// in other ways (FooPrivate and Foo.Private), providing notes and fixits.
   void diagnosePrivateModules(SourceLocation StartLoc);
-
-  using Attributes = ModuleMap::Attributes;
 
 public:
   ModuleMapLoader(SourceManager &SourceMgr, DiagnosticsEngine &Diags,

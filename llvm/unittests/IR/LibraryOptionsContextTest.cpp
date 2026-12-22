@@ -29,10 +29,10 @@ static std::string printRet(LLVMContext &C) {
 // parseCommandLineOptions sets IR's options in the given context only, so two
 // contexts in one process print instructions differently.
 TEST(LibraryOptionsContextTest, IR) {
-  LLVMContext C1, C2;
+  cl::LibraryOptionsContext Options;
   const char *Args[] = {"prog", "-print-inst-addrs"};
-  ASSERT_TRUE(
-      cl::parseCommandLineOptions(C2.getLibraryOptions(), Args, "", &nulls()));
+  ASSERT_TRUE(cl::parseCommandLineOptions(Options, Args, "", &nulls()));
+  LLVMContext C1, C2(&Options);
   EXPECT_EQ(printRet(C1), "  ret void");
   EXPECT_NE(printRet(C2).find("ret void ; 0x"), std::string::npos);
 }

@@ -39,7 +39,7 @@ extern "C" void call_memptr(std::reference_wrapper<Callable> wrapper) {
   // CHECK:      define dso_local void @call_memptr
   // CHECK-NEXT: entry:
   // CHECK-NEXT:   %wrapper = alloca %"class.std::reference_wrapper", align 8
-  // CHECK-NEXT:   %coerce.dive = getelementptr inbounds nuw %"class.std::reference_wrapper", ptr %wrapper, i32 0, i32 0
+  // CHECK-NEXT:   %coerce.dive = getelementptr inbounds nuw i8, ptr %wrapper, i64 0
   // CHECK-NEXT:   store ptr %wrapper.coerce, ptr %coerce.dive, align 8
   // CHECK-NEXT:   %call = call noundef nonnull align 1 dereferenceable(1) ptr @_ZNSt17reference_wrapperI8CallableE3getEv(ptr noundef nonnull align 8 dereferenceable(8) %wrapper)
   // CHECK-NEXT:   %0 = getelementptr inbounds i8, ptr %call, i64 0

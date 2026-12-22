@@ -22,12 +22,8 @@
 
 #include <optional>
 
-namespace mlir {
-namespace xegpu {
 #define GEN_PASS_DEF_XEGPUVECTORLINEARIZE
 #include "mlir/Dialect/XeGPU/Transforms/Passes.h.inc"
-} // namespace xegpu
-} // namespace mlir
 
 #define DEBUG_TYPE "xegpu-vector-linearize"
 

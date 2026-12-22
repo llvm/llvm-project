@@ -12,9 +12,9 @@
 // class because we don't need a full-fledged archive file generator in LLVM
 // at the moment.
 //
-// The filename field in the Unix V7 tar header is 100 bytes. Longer filenames
-// are stored using the PAX extension. The PAX header is standardized in
-// POSIX.1-2001.
+// The filename field in the Unix V7 tar header is 100 bytes, and the size
+// field holds at most 8 GiB - 1. Longer filenames and larger files are stored
+// using the PAX extension. The PAX header is standardized in POSIX.1-2001.
 //
 // The struct definition of UstarHeader is copied from
 // https://www.freebsd.org/cgi/man.cgi?query=tar&sektion=5
@@ -23,14 +23,21 @@
 
 #include "llvm/Support/TarWriter.h"
 #include "llvm/ADT/StringRef.h"
+#include "llvm/Support/Alignment.h"
 #include "llvm/Support/FileSystem.h"
 #include "llvm/Support/MathExtras.h"
 #include "llvm/Support/Path.h"
+#include <optional>
 
 using namespace llvm;
 
 // Each file in an archive must be aligned to this block size.
 static const int BlockSize = 512;
+
+// The Size field of a ustar header holds 11 octal digits plus a terminating
+// NUL, so this is the largest file size it can represent (8 GiB - 1). Larger
+// sizes are stored in a PAX header instead.
+static const uint64_t MaxUstarSize = 077777777777;
 
 struct UstarHeader {
   char Name[100];
@@ -97,22 +104,42 @@ static void computeChecksum(UstarHeader &Hdr) {
   snprintf(Hdr.Checksum, sizeof(Hdr.Checksum), "%06o", Chksum);
 }
 
-// Create a tar header and write it to a given output stream.
-static void writePaxHeader(raw_fd_ostream &OS, StringRef Path) {
+// Writes a file size to the Size field of a tar header. Callers store sizes
+// larger than MaxUstarSize in a PAX header instead.
+static void writeSize(UstarHeader &Hdr, uint64_t Size) {
+  assert(Size <= MaxUstarSize && "size must be stored in a PAX header");
+  // The clamp never changes the value. In builds without assertions, it lets
+  // the compiler prove that the output fits, which avoids -Wformat-truncation
+  // warnings.
+  Size = std::min(Size, MaxUstarSize);
+  snprintf(Hdr.Size, sizeof(Hdr.Size), "%011llo",
+           static_cast<unsigned long long>(Size));
+}
+
+// Create a PAX header for the attributes of the next file that do not fit in
+// its ustar header and write it to a given output stream. The caller decides
+// which attributes go in the PAX header: an empty Path or an empty Size means
+// that the attribute fits in the ustar header.
+static void writePaxHeader(raw_ostream &OS, StringRef Path,
+                           std::optional<uint64_t> Size) {
   // A PAX header consists of a 512-byte header followed
   // by key-value strings. First, create key-value strings.
-  std::string PaxAttr = formatPax("path", Path);
+  std::string PaxAttr;
+  if (!Path.empty())
+    PaxAttr += formatPax("path", Path);
+  if (Size)
+    PaxAttr += formatPax("size", Twine(*Size).str());
 
   // Create a 512-byte header.
   UstarHeader Hdr = makeUstarHeader();
-  snprintf(Hdr.Size, sizeof(Hdr.Size), "%011zo", PaxAttr.size());
+  writeSize(Hdr, PaxAttr.size());
   Hdr.TypeFlag = 'x'; // PAX magic
   computeChecksum(Hdr);
 
   // Write them down.
   OS << StringRef(reinterpret_cast<char *>(&Hdr), sizeof(Hdr));
   OS << PaxAttr;
-  pad(OS);
+  OS.write_zeros(offsetToAlignment(PaxAttr.size(), Align(BlockSize)));
 }
 
 // Path fits in a Ustar header if
@@ -154,15 +181,29 @@ static bool splitUstar(StringRef Path, StringRef &Prefix, StringRef &Name) {
 
 // The PAX header is an extended format, so a PAX header needs
 // to be followed by a "real" header.
-static void writeUstarHeader(raw_fd_ostream &OS, StringRef Prefix,
-                             StringRef Name, size_t Size) {
+static void writeUstarHeader(raw_ostream &OS, StringRef Prefix, StringRef Name,
+                             uint64_t Size) {
   UstarHeader Hdr = makeUstarHeader();
   memcpy(Hdr.Name, Name.data(), Name.size());
   memcpy(Hdr.Mode, "0000664", 8);
-  snprintf(Hdr.Size, sizeof(Hdr.Size), "%011zo", Size);
+  writeSize(Hdr, Size);
   memcpy(Hdr.Prefix, Prefix.data(), Prefix.size());
   computeChecksum(Hdr);
   OS << StringRef(reinterpret_cast<char *>(&Hdr), sizeof(Hdr));
+}
+
+void tar::writeFileHeaders(raw_ostream &OS, StringRef Path, uint64_t Size) {
+  StringRef Prefix;
+  StringRef Name;
+  bool PathFits = splitUstar(Path, Prefix, Name);
+  bool SizeFits = Size <= MaxUstarSize;
+  if (!PathFits || !SizeFits)
+    writePaxHeader(OS, PathFits ? StringRef() : Path,
+                   SizeFits ? std::nullopt : std::optional<uint64_t>(Size));
+  // If the path or size is in the PAX header, the matching ustar field is left
+  // empty or zero. Readers use the PAX value instead.
+  writeUstarHeader(OS, PathFits ? Prefix : "", PathFits ? Name : "",
+                   SizeFits ? Size : 0);
 }
 
 // Creates a TarWriter instance and returns it.
@@ -189,15 +230,7 @@ void TarWriter::append(StringRef Path, StringRef Data) {
   if (!Files.insert(Fullpath).second)
     return;
 
-  StringRef Prefix;
-  StringRef Name;
-  if (splitUstar(Fullpath, Prefix, Name)) {
-    writeUstarHeader(OS, Prefix, Name, Data.size());
-  } else {
-    writePaxHeader(OS, Fullpath);
-    writeUstarHeader(OS, "", "", Data.size());
-  }
-
+  tar::writeFileHeaders(OS, Fullpath, Data.size());
   OS << Data;
   pad(OS);
 

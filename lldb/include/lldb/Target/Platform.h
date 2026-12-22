@@ -496,6 +496,13 @@ public:
 
   virtual bool GetProcessInfo(lldb::pid_t pid, ProcessInstanceInfo &proc_info);
 
+  /// Get the process info of \a process, which is being debugged. A platform
+  /// whose host cannot fully describe another process can fill in the rest
+  /// from the process itself. By default, this is GetProcessInfo() with the
+  /// ID of the process.
+  virtual bool GetDebuggedProcessInfo(Process &process,
+                                      ProcessInstanceInfo &proc_info);
+
   // Set a breakpoint on all functions that can end up creating a thread for
   // this platform. This is needed when running expressions and also for
   // process control.

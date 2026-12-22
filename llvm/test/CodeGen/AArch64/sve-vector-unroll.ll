@@ -113,9 +113,9 @@ define <vscale x 2 x double> @unroll_single_result_op_vscale_2_2(<vscale x 2 x d
 ; CHECK-NEXT:    ptrue p0.d
 ; CHECK-NEXT:    mov z2.d, x8
 ; CHECK-NEXT:    mov w9, #2 // =0x2
-; CHECK-NEXT:    str z1, [sp, #2, mul vl] // 16-byte Folded Spill
+; CHECK-NEXT:    str z1, [sp, #3, mul vl] // 16-byte Folded Spill
 ; CHECK-NEXT:    mov z3.d, x9
-; CHECK-NEXT:    str z0, [sp, #3, mul vl] // 16-byte Folded Spill
+; CHECK-NEXT:    str z0, [sp, #2, mul vl] // 16-byte Folded Spill
 ; CHECK-NEXT:    mov z0.d, z0.d[2]
 ; CHECK-NEXT:    mov z1.d, z1.d[2]
 ; CHECK-NEXT:    // kill: def $d0 killed $d0 killed $z0
@@ -126,8 +126,8 @@ define <vscale x 2 x double> @unroll_single_result_op_vscale_2_2(<vscale x 2 x d
 ; CHECK-NEXT:    str p1, [sp, #15, mul vl] // 2-byte Spill
 ; CHECK-NEXT:    bl pow
 ; CHECK-NEXT:    fmov d8, d0
-; CHECK-NEXT:    ldr z0, [sp, #3, mul vl] // 16-byte Folded Reload
-; CHECK-NEXT:    ldr z1, [sp, #2, mul vl] // 16-byte Folded Reload
+; CHECK-NEXT:    ldr z0, [sp, #2, mul vl] // 16-byte Folded Reload
+; CHECK-NEXT:    ldr z1, [sp, #3, mul vl] // 16-byte Folded Reload
 ; CHECK-NEXT:    mov z0.d, z0.d[3]
 ; CHECK-NEXT:    mov z1.d, z1.d[3]
 ; CHECK-NEXT:    // kill: def $d0 killed $d0 killed $z0
@@ -135,23 +135,23 @@ define <vscale x 2 x double> @unroll_single_result_op_vscale_2_2(<vscale x 2 x d
 ; CHECK-NEXT:    bl pow
 ; CHECK-NEXT:    // kill: def $d0 killed $d0 def $z0
 ; CHECK-NEXT:    ldr p0, [sp, #15, mul vl] // 2-byte Reload
-; CHECK-NEXT:    ldr z1, [sp, #2, mul vl] // 16-byte Folded Reload
+; CHECK-NEXT:    ldr z1, [sp, #3, mul vl] // 16-byte Folded Reload
 ; CHECK-NEXT:    mov z0.d, d0
 ; CHECK-NEXT:    mov z1.d, z1.d[1]
 ; CHECK-NEXT:    mov z0.d, p0/m, d8
 ; CHECK-NEXT:    // kill: def $d1 killed $d1 killed $z1
 ; CHECK-NEXT:    str z0, [sp] // 16-byte Folded Spill
-; CHECK-NEXT:    ldr z0, [sp, #3, mul vl] // 16-byte Folded Reload
+; CHECK-NEXT:    ldr z0, [sp, #2, mul vl] // 16-byte Folded Reload
 ; CHECK-NEXT:    mov z0.d, z0.d[1]
 ; CHECK-NEXT:    // kill: def $d0 killed $d0 killed $z0
 ; CHECK-NEXT:    bl pow
 ; CHECK-NEXT:    ldr p0, [sp, #39, mul vl] // 2-byte Reload
 ; CHECK-NEXT:    ldr z1, [sp] // 16-byte Folded Reload
 ; CHECK-NEXT:    mov z1.d, p0/m, d0
-; CHECK-NEXT:    ldr z0, [sp, #3, mul vl] // 16-byte Folded Reload
+; CHECK-NEXT:    ldr z0, [sp, #2, mul vl] // 16-byte Folded Reload
 ; CHECK-NEXT:    // kill: def $d0 killed $d0 killed $z0
 ; CHECK-NEXT:    str z1, [sp] // 16-byte Folded Spill
-; CHECK-NEXT:    ldr z1, [sp, #2, mul vl] // 16-byte Folded Reload
+; CHECK-NEXT:    ldr z1, [sp, #3, mul vl] // 16-byte Folded Reload
 ; CHECK-NEXT:    // kill: def $d1 killed $d1 killed $z1
 ; CHECK-NEXT:    bl pow
 ; CHECK-NEXT:    ldr z1, [sp] // 16-byte Folded Reload
@@ -233,9 +233,9 @@ define <vscale x 2 x double> @unroll_single_result_op_vscale_1_2(<vscale x 2 x d
 ; CHECK-NEXT:    ptrue p0.d
 ; CHECK-NEXT:    mov z2.d, x8
 ; CHECK-NEXT:    mov w9, #2 // =0x2
-; CHECK-NEXT:    str z1, [sp, #2, mul vl] // 16-byte Folded Spill
+; CHECK-NEXT:    str z1, [sp, #3, mul vl] // 16-byte Folded Spill
 ; CHECK-NEXT:    mov z3.d, x9
-; CHECK-NEXT:    str z0, [sp, #3, mul vl] // 16-byte Folded Spill
+; CHECK-NEXT:    str z0, [sp, #2, mul vl] // 16-byte Folded Spill
 ; CHECK-NEXT:    mov z0.d, z0.d[2]
 ; CHECK-NEXT:    mov z1.d, z1.d[2]
 ; CHECK-NEXT:    // kill: def $d0 killed $d0 killed $z0
@@ -246,8 +246,8 @@ define <vscale x 2 x double> @unroll_single_result_op_vscale_1_2(<vscale x 2 x d
 ; CHECK-NEXT:    str p1, [sp, #15, mul vl] // 2-byte Spill
 ; CHECK-NEXT:    bl pow
 ; CHECK-NEXT:    fmov d8, d0
-; CHECK-NEXT:    ldr z0, [sp, #3, mul vl] // 16-byte Folded Reload
-; CHECK-NEXT:    ldr z1, [sp, #2, mul vl] // 16-byte Folded Reload
+; CHECK-NEXT:    ldr z0, [sp, #2, mul vl] // 16-byte Folded Reload
+; CHECK-NEXT:    ldr z1, [sp, #3, mul vl] // 16-byte Folded Reload
 ; CHECK-NEXT:    mov z0.d, z0.d[3]
 ; CHECK-NEXT:    mov z1.d, z1.d[3]
 ; CHECK-NEXT:    // kill: def $d0 killed $d0 killed $z0
@@ -255,23 +255,23 @@ define <vscale x 2 x double> @unroll_single_result_op_vscale_1_2(<vscale x 2 x d
 ; CHECK-NEXT:    bl pow
 ; CHECK-NEXT:    // kill: def $d0 killed $d0 def $z0
 ; CHECK-NEXT:    ldr p0, [sp, #15, mul vl] // 2-byte Reload
-; CHECK-NEXT:    ldr z1, [sp, #2, mul vl] // 16-byte Folded Reload
+; CHECK-NEXT:    ldr z1, [sp, #3, mul vl] // 16-byte Folded Reload
 ; CHECK-NEXT:    mov z0.d, d0
 ; CHECK-NEXT:    mov z1.d, z1.d[1]
 ; CHECK-NEXT:    mov z0.d, p0/m, d8
 ; CHECK-NEXT:    // kill: def $d1 killed $d1 killed $z1
 ; CHECK-NEXT:    str z0, [sp] // 16-byte Folded Spill
-; CHECK-NEXT:    ldr z0, [sp, #3, mul vl] // 16-byte Folded Reload
+; CHECK-NEXT:    ldr z0, [sp, #2, mul vl] // 16-byte Folded Reload
 ; CHECK-NEXT:    mov z0.d, z0.d[1]
 ; CHECK-NEXT:    // kill: def $d0 killed $d0 killed $z0
 ; CHECK-NEXT:    bl pow
 ; CHECK-NEXT:    ldr p0, [sp, #39, mul vl] // 2-byte Reload
 ; CHECK-NEXT:    ldr z1, [sp] // 16-byte Folded Reload
 ; CHECK-NEXT:    mov z1.d, p0/m, d0
-; CHECK-NEXT:    ldr z0, [sp, #3, mul vl] // 16-byte Folded Reload
+; CHECK-NEXT:    ldr z0, [sp, #2, mul vl] // 16-byte Folded Reload
 ; CHECK-NEXT:    // kill: def $d0 killed $d0 killed $z0
 ; CHECK-NEXT:    str z1, [sp] // 16-byte Folded Spill
-; CHECK-NEXT:    ldr z1, [sp, #2, mul vl] // 16-byte Folded Reload
+; CHECK-NEXT:    ldr z1, [sp, #3, mul vl] // 16-byte Folded Reload
 ; CHECK-NEXT:    // kill: def $d1 killed $d1 killed $z1
 ; CHECK-NEXT:    bl pow
 ; CHECK-NEXT:    ldr z1, [sp] // 16-byte Folded Reload
@@ -353,9 +353,9 @@ define <vscale x 2 x double> @unroll_single_result_op_vscale_2_4(<vscale x 2 x d
 ; CHECK-NEXT:    ptrue p0.d
 ; CHECK-NEXT:    mov z3.d, x8
 ; CHECK-NEXT:    mov w9, #6 // =0x6
-; CHECK-NEXT:    str z1, [sp, #1, mul vl] // 16-byte Folded Spill
+; CHECK-NEXT:    str z1, [sp, #2, mul vl] // 16-byte Folded Spill
 ; CHECK-NEXT:    mov z2.d, x9
-; CHECK-NEXT:    str z0, [sp, #2, mul vl] // 16-byte Folded Spill
+; CHECK-NEXT:    str z0, [sp, #1, mul vl] // 16-byte Folded Spill
 ; CHECK-NEXT:    mov z0.d, z0.d[6]
 ; CHECK-NEXT:    mov z1.d, z1.d[6]
 ; CHECK-NEXT:    // kill: def $d0 killed $d0 killed $z0
@@ -366,8 +366,8 @@ define <vscale x 2 x double> @unroll_single_result_op_vscale_2_4(<vscale x 2 x d
 ; CHECK-NEXT:    str p1, [sp, #6, mul vl] // 2-byte Spill
 ; CHECK-NEXT:    bl pow
 ; CHECK-NEXT:    fmov d8, d0
-; CHECK-NEXT:    ldr z0, [sp, #2, mul vl] // 16-byte Folded Reload
-; CHECK-NEXT:    ldr z1, [sp, #1, mul vl] // 16-byte Folded Reload
+; CHECK-NEXT:    ldr z0, [sp, #1, mul vl] // 16-byte Folded Reload
+; CHECK-NEXT:    ldr z1, [sp, #2, mul vl] // 16-byte Folded Reload
 ; CHECK-NEXT:    mov z0.d, z0.d[7]
 ; CHECK-NEXT:    mov z1.d, z1.d[7]
 ; CHECK-NEXT:    // kill: def $d0 killed $d0 killed $z0
@@ -375,13 +375,13 @@ define <vscale x 2 x double> @unroll_single_result_op_vscale_2_4(<vscale x 2 x d
 ; CHECK-NEXT:    bl pow
 ; CHECK-NEXT:    // kill: def $d0 killed $d0 def $z0
 ; CHECK-NEXT:    ldr p0, [sp, #6, mul vl] // 2-byte Reload
-; CHECK-NEXT:    ldr z1, [sp, #1, mul vl] // 16-byte Folded Reload
+; CHECK-NEXT:    ldr z1, [sp, #2, mul vl] // 16-byte Folded Reload
 ; CHECK-NEXT:    mov z0.d, d0
 ; CHECK-NEXT:    mov z1.d, z1.d[5]
 ; CHECK-NEXT:    mov z0.d, p0/m, d8
 ; CHECK-NEXT:    // kill: def $d1 killed $d1 killed $z1
 ; CHECK-NEXT:    str z0, [sp, #3, mul vl] // 16-byte Folded Spill
-; CHECK-NEXT:    ldr z0, [sp, #2, mul vl] // 16-byte Folded Reload
+; CHECK-NEXT:    ldr z0, [sp, #1, mul vl] // 16-byte Folded Reload
 ; CHECK-NEXT:    mov z0.d, z0.d[5]
 ; CHECK-NEXT:    // kill: def $d0 killed $d0 killed $z0
 ; CHECK-NEXT:    bl pow
@@ -393,10 +393,10 @@ define <vscale x 2 x double> @unroll_single_result_op_vscale_2_4(<vscale x 2 x d
 ; CHECK-NEXT:    ldr z1, [sp, #3, mul vl] // 16-byte Folded Reload
 ; CHECK-NEXT:    ldr p0, [sp, #7, mul vl] // 2-byte Reload
 ; CHECK-NEXT:    mov z1.d, p0/m, d0
-; CHECK-NEXT:    ldr z0, [sp, #2, mul vl] // 16-byte Folded Reload
+; CHECK-NEXT:    ldr z0, [sp, #1, mul vl] // 16-byte Folded Reload
 ; CHECK-NEXT:    str p1, [sp, #6, mul vl] // 2-byte Spill
 ; CHECK-NEXT:    str z1, [sp, #3, mul vl] // 16-byte Folded Spill
-; CHECK-NEXT:    ldr z1, [sp, #1, mul vl] // 16-byte Folded Reload
+; CHECK-NEXT:    ldr z1, [sp, #2, mul vl] // 16-byte Folded Reload
 ; CHECK-NEXT:    mov z0.d, z0.d[4]
 ; CHECK-NEXT:    // kill: def $d0 killed $d0 killed $z0
 ; CHECK-NEXT:    mov z1.d, z1.d[4]
@@ -410,10 +410,10 @@ define <vscale x 2 x double> @unroll_single_result_op_vscale_2_4(<vscale x 2 x d
 ; CHECK-NEXT:    ldr z1, [sp, #3, mul vl] // 16-byte Folded Reload
 ; CHECK-NEXT:    ldr p0, [sp, #6, mul vl] // 2-byte Reload
 ; CHECK-NEXT:    mov z1.d, p0/m, d0
-; CHECK-NEXT:    ldr z0, [sp, #2, mul vl] // 16-byte Folded Reload
+; CHECK-NEXT:    ldr z0, [sp, #1, mul vl] // 16-byte Folded Reload
 ; CHECK-NEXT:    str p1, [sp, #7, mul vl] // 2-byte Spill
 ; CHECK-NEXT:    str z1, [sp, #3, mul vl] // 16-byte Folded Spill
-; CHECK-NEXT:    ldr z1, [sp, #1, mul vl] // 16-byte Folded Reload
+; CHECK-NEXT:    ldr z1, [sp, #2, mul vl] // 16-byte Folded Reload
 ; CHECK-NEXT:    mov z0.d, z0.d[3]
 ; CHECK-NEXT:    // kill: def $d0 killed $d0 killed $z0
 ; CHECK-NEXT:    mov z1.d, z1.d[3]
@@ -427,10 +427,10 @@ define <vscale x 2 x double> @unroll_single_result_op_vscale_2_4(<vscale x 2 x d
 ; CHECK-NEXT:    ldr z1, [sp, #3, mul vl] // 16-byte Folded Reload
 ; CHECK-NEXT:    ldr p0, [sp, #7, mul vl] // 2-byte Reload
 ; CHECK-NEXT:    mov z1.d, p0/m, d0
-; CHECK-NEXT:    ldr z0, [sp, #2, mul vl] // 16-byte Folded Reload
+; CHECK-NEXT:    ldr z0, [sp, #1, mul vl] // 16-byte Folded Reload
 ; CHECK-NEXT:    str p1, [sp, #6, mul vl] // 2-byte Spill
 ; CHECK-NEXT:    str z1, [sp, #3, mul vl] // 16-byte Folded Spill
-; CHECK-NEXT:    ldr z1, [sp, #1, mul vl] // 16-byte Folded Reload
+; CHECK-NEXT:    ldr z1, [sp, #2, mul vl] // 16-byte Folded Reload
 ; CHECK-NEXT:    mov z0.d, z0.d[2]
 ; CHECK-NEXT:    // kill: def $d0 killed $d0 killed $z0
 ; CHECK-NEXT:    mov z1.d, z1.d[2]
@@ -444,10 +444,10 @@ define <vscale x 2 x double> @unroll_single_result_op_vscale_2_4(<vscale x 2 x d
 ; CHECK-NEXT:    ldr z1, [sp, #3, mul vl] // 16-byte Folded Reload
 ; CHECK-NEXT:    ldr p0, [sp, #6, mul vl] // 2-byte Reload
 ; CHECK-NEXT:    mov z1.d, p0/m, d0
-; CHECK-NEXT:    ldr z0, [sp, #2, mul vl] // 16-byte Folded Reload
+; CHECK-NEXT:    ldr z0, [sp, #1, mul vl] // 16-byte Folded Reload
 ; CHECK-NEXT:    str p1, [sp, #7, mul vl] // 2-byte Spill
 ; CHECK-NEXT:    str z1, [sp, #3, mul vl] // 16-byte Folded Spill
-; CHECK-NEXT:    ldr z1, [sp, #1, mul vl] // 16-byte Folded Reload
+; CHECK-NEXT:    ldr z1, [sp, #2, mul vl] // 16-byte Folded Reload
 ; CHECK-NEXT:    mov z0.d, z0.d[1]
 ; CHECK-NEXT:    // kill: def $d0 killed $d0 killed $z0
 ; CHECK-NEXT:    mov z1.d, z1.d[1]
@@ -456,10 +456,10 @@ define <vscale x 2 x double> @unroll_single_result_op_vscale_2_4(<vscale x 2 x d
 ; CHECK-NEXT:    ldr z1, [sp, #3, mul vl] // 16-byte Folded Reload
 ; CHECK-NEXT:    ldr p0, [sp, #7, mul vl] // 2-byte Reload
 ; CHECK-NEXT:    mov z1.d, p0/m, d0
-; CHECK-NEXT:    ldr z0, [sp, #2, mul vl] // 16-byte Folded Reload
+; CHECK-NEXT:    ldr z0, [sp, #1, mul vl] // 16-byte Folded Reload
 ; CHECK-NEXT:    // kill: def $d0 killed $d0 killed $z0
 ; CHECK-NEXT:    str z1, [sp, #3, mul vl] // 16-byte Folded Spill
-; CHECK-NEXT:    ldr z1, [sp, #1, mul vl] // 16-byte Folded Reload
+; CHECK-NEXT:    ldr z1, [sp, #2, mul vl] // 16-byte Folded Reload
 ; CHECK-NEXT:    // kill: def $d1 killed $d1 killed $z1
 ; CHECK-NEXT:    bl pow
 ; CHECK-NEXT:    ldr z1, [sp, #3, mul vl] // 16-byte Folded Reload

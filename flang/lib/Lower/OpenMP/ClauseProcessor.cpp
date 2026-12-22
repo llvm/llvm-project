@@ -22,6 +22,7 @@
 #include "flang/Optimizer/Builder/HLFIRTools.h"
 #include "flang/Optimizer/Dialect/FIRType.h"
 #include "flang/Optimizer/Support/InternalNames.h"
+#include "flang/Semantics/openmp-utils.h"
 #include "flang/Semantics/tools.h"
 #include "flang/Utils/OpenMP.h"
 #include "llvm/Frontend/OpenMP/OMP.h.inc"
@@ -502,6 +503,22 @@ bool ClauseProcessor::processDeviceType(
       result.deviceType = mlir::omp::DeclareTargetDeviceType::any;
       break;
     }
+    return true;
+  }
+  return false;
+}
+
+bool ClauseProcessor::processIndirect(
+    mlir::omp::IndirectClauseOps &result) const {
+  if (auto *clause = findUniqueClause<omp::clause::Indirect>()) {
+    // Case: declare target ... indirect[(scalar-logical-constant)]
+    // An `indirect` clause with no argument defaults to `.true.`.
+    bool isIndirect = true;
+    if (clause->v) {
+      // The argument may have any logical kind, not just logical(4).
+      isIndirect = semantics::omp::GetLogicalValue(*clause->v).value_or(true);
+    }
+    result.indirect = isIndirect;
     return true;
   }
   return false;
@@ -1767,7 +1784,8 @@ getObjectsSyms(llvm::ArrayRef<Object> objects) {
 
 bool ClauseProcessor::processInReduction(
     mlir::Location currentLocation, mlir::omp::InReductionClauseOps &result,
-    llvm::SmallVectorImpl<Object> &outReductionObjects) const {
+    llvm::SmallVectorImpl<Object> &outReductionObjects,
+    bool *hasUserDefinedReduction) const {
   return findRepeatableClause<omp::clause::InReduction>(
       [&](const omp::clause::InReduction &clause, const parser::CharBlock &) {
         llvm::SmallVector<mlir::Value> inReductionVars;
@@ -1783,7 +1801,7 @@ bool ClauseProcessor::processInReduction(
                 currentLocation, converter,
                 std::get<typename omp::clause::ReductionOperatorList>(clause.t),
                 inReductionVars, inReduceVarByRef, inReductionDeclSymbols,
-                inReductionSyms, &semaCtx))
+                inReductionSyms, &semaCtx, nullptr, hasUserDefinedReduction))
           TODO(currentLocation, "Lowering unrecognised reduction type");
 
         // Copy local lists into the output.
@@ -2292,11 +2310,13 @@ bool ClauseProcessor::processMap(
 
     std::string mapperIdName = getMapperIdentifier(converter, mappers);
 
-    // If the map type is specified, then process it else set the appropriate
-    // default value
+    // Honor an explicit map type. Otherwise, DELETE defaults to STORAGE
+    // (OpenMP 6.0, 7.9.1) before applying the construct's usual default.
     Map::MapType type;
-    if (directive == llvm::omp::Directive::OMPD_target_enter_data &&
-        semaCtx.langOptions().getOpenMPVersion() >= 52)
+    if (typeMods && llvm::is_contained(*typeMods, Map::MapTypeModifier::Delete))
+      type = mapType.value_or(Map::MapType::Storage);
+    else if (directive == llvm::omp::Directive::OMPD_target_enter_data &&
+             semaCtx.langOptions().getOpenMPVersion() >= 52)
       type = mapType.value_or(Map::MapType::To);
     else if (directive == llvm::omp::Directive::OMPD_target_exit_data &&
              semaCtx.langOptions().getOpenMPVersion() >= 52)
@@ -2387,8 +2407,12 @@ bool ClauseProcessor::processMap(
   };
 
   bool clauseFound = findRepeatableClause<omp::clause::Map>(process);
+  bool isTargetEnterExitData =
+      directive == llvm::omp::Directive::OMPD_target_enter_data ||
+      directive == llvm::omp::Directive::OMPD_target_exit_data;
   insertChildMapInfoIntoParent(converter, semaCtx, stmtCtx, parentMemberIndices,
-                               result.mapVars, *ptrMapObjects);
+                               result.mapVars, *ptrMapObjects,
+                               isTargetEnterExitData);
   reconcileDeclareMapperIteratedMembers(
       converter, getEnclosingDeclareMapper(converter), result.mapIterated,
       result.mapVars, *ptrMapObjects);

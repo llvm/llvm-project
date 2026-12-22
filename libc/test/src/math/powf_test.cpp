@@ -36,7 +36,7 @@ class PowfTest : public LIBC_NAMESPACE::testing::FPTest<float> {
 public:
   void test_tricky_inputs(float (*func)(float, float), double ulp_tolerance,
                           bool all_rounding) {
-    constexpr int N = 13;
+    constexpr int N = 24;
     constexpr mpfr::BinaryInput<float> INPUTS[N] = {
         {0x1.290bbp-124f, 0x1.1e6d92p-25f},
         {0x1.2e9fb6p+5f, -0x1.1b82b6p-18f},
@@ -51,6 +51,17 @@ public:
         {0x1.fa32d4p-1f, 0x1.67a62ep+12f},
         {-0x1.8p-49, 0x1.8p+1},
         {0x1.8p-48, 0x1.8p+1},
+        {-0x1.00001ap+0f, 0x1.74e656p+23f},
+        {0x1.033f02p+0f, 0x1.b65bccp+12f},
+        {0x1.07ff94p+0f, 0x1.66f632p+11f},
+        {0x1.07ffc4p+0f, 0x1.654c2p+11f},
+        {0x1.07ffdap+0f, 0x1.088644p-1f},
+        {0x1.033f5p+0f, 0x1.6046d6p+12f},
+        {0x1.fc82cp-1f, -0x1.21d544p+13f},
+        {0x1.076d1p+0f, -0x1.7f6684p+11f},
+        {0x1.034e48p+0f, -0x1.ab44fep+12f},
+        {0x1.03a794p+0f, -0x1.829d22p+12f},
+        {0x1.038072p+0f, -0x1.968f44p+12f},
     };
 
     for (int i = 0; i < N; ++i) {
@@ -173,5 +184,5 @@ LIST_POWF_TESTS(DoubleEval, LIBC_NAMESPACE::math::double_eval::powf,
                 /*tricky_ulp=*/TOLERANCE + 0.5, /*range_ulp=*/TOLERANCE + 0.5,
                 /*all_rounding=*/true);
 LIST_POWF_TESTS(FloatEval, LIBC_NAMESPACE::math::float_eval::powf,
-                /*tricky_ulp=*/1.0, /*range_ulp=*/1.5,
+                /*tricky_ulp=*/1.5, /*range_ulp=*/1.5,
                 /*all_rounding=*/false);

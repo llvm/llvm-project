@@ -61,10 +61,9 @@ void ModelInjector::onBodySynthesis(const NamedDecl *D) {
   llvm::SmallString<128> fileName;
 
   if (!modelPath.empty())
-    fileName =
-        llvm::StringRef(modelPath.str() + "/" + D->getName().str() + ".model");
+    (modelPath + "/" + D->getName() + ".model").toVector(fileName);
   else
-    fileName = llvm::StringRef(D->getName().str() + ".model");
+    (D->getName() + ".model").toVector(fileName);
 
   if (!CI.getVirtualFileSystem().exists(fileName)) {
     Bodies[D->getName()] = nullptr;

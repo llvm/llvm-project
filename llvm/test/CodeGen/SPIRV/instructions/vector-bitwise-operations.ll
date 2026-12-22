@@ -1,18 +1,18 @@
 ; RUN: llc -verify-machineinstrs -O0 -mtriple=spirv32-unknown-unknown %s -o - | FileCheck %s
 ; RUN: %if spirv-tools %{ llc -O0 -mtriple=spirv32-unknown-unknown %s -o - -filetype=obj | spirv-val %}
 
-; CHECK-DAG: OpName [[VECTOR_SHL:%.+]] "vector_shl"
-; CHECK-DAG: OpName [[VECTOR_LSHR:%.+]] "vector_lshr"
-; CHECK-DAG: OpName [[VECTOR_ASHR:%.+]] "vector_ashr"
-; CHECK-DAG: OpName [[VECTOR_AND:%.+]] "vector_and"
-; CHECK-DAG: OpName [[VECTOR_OR:%.+]] "vector_or"
-; CHECK-DAG: OpName [[VECTOR_XOR:%.+]] "vector_xor"
+; CHECK-DAG: OpName %[[#VECTOR_SHL:]] "vector_shl"
+; CHECK-DAG: OpName %[[#VECTOR_LSHR:]] "vector_lshr"
+; CHECK-DAG: OpName %[[#VECTOR_ASHR:]] "vector_ashr"
+; CHECK-DAG: OpName %[[#VECTOR_AND:]] "vector_and"
+; CHECK-DAG: OpName %[[#VECTOR_OR:]] "vector_or"
+; CHECK-DAG: OpName %[[#VECTOR_XOR:]] "vector_xor"
 
 ; CHECK-NOT: DAG-FENCE
 
-; CHECK-DAG: [[I16:%.+]] = OpTypeInt 16
-; CHECK-DAG: [[VECTOR:%.+]] = OpTypeVector [[I16]]
-; CHECK-DAG: [[VECTOR_FN:%.+]] = OpTypeFunction [[VECTOR]] [[VECTOR]] [[VECTOR]]
+; CHECK-DAG: %[[#I16:]] = OpTypeInt 16
+; CHECK-DAG: %[[#VECTOR:]] = OpTypeVector %[[#I16]]
+; CHECK-DAG: %[[#VECTOR_FN:]] = OpTypeFunction %[[#VECTOR]] %[[#VECTOR]] %[[#VECTOR]]
 
 ; CHECK-NOT: DAG-FENCE
 
@@ -23,12 +23,12 @@ define <2 x i16> @vector_shl(<2 x i16> %a, <2 x i16> %b) {
     ret <2 x i16> %c
 }
 
-; CHECK:      [[VECTOR_SHL]] = OpFunction [[VECTOR]] None [[VECTOR_FN]]
-; CHECK-NEXT: [[A:%.+]] = OpFunctionParameter [[VECTOR]]
-; CHECK-NEXT: [[B:%.+]] = OpFunctionParameter [[VECTOR]]
+; CHECK:      %[[#VECTOR_SHL]] = OpFunction %[[#VECTOR]] None %[[#VECTOR_FN]]
+; CHECK-NEXT: %[[#A:]] = OpFunctionParameter %[[#VECTOR]]
+; CHECK-NEXT: %[[#B:]] = OpFunctionParameter %[[#VECTOR]]
 ; CHECK:      OpLabel
-; CHECK:      [[C:%.+]] = OpShiftLeftLogical [[VECTOR]] [[A]] [[B]]
-; CHECK:      OpReturnValue [[C]]
+; CHECK:      %[[#C:]] = OpShiftLeftLogical %[[#VECTOR]] %[[#A]] %[[#B]]
+; CHECK:      OpReturnValue %[[#C]]
 ; CHECK-NEXT: OpFunctionEnd
 
 
@@ -38,12 +38,12 @@ define <2 x i16> @vector_lshr(<2 x i16> %a, <2 x i16> %b) {
     ret <2 x i16> %c
 }
 
-; CHECK:      [[VECTOR_LSHR]] = OpFunction [[VECTOR]] None [[VECTOR_FN]]
-; CHECK-NEXT: [[A:%.+]] = OpFunctionParameter [[VECTOR]]
-; CHECK-NEXT: [[B:%.+]] = OpFunctionParameter [[VECTOR]]
+; CHECK:      %[[#VECTOR_LSHR]] = OpFunction %[[#VECTOR]] None %[[#VECTOR_FN]]
+; CHECK-NEXT: %[[#A:]] = OpFunctionParameter %[[#VECTOR]]
+; CHECK-NEXT: %[[#B:]] = OpFunctionParameter %[[#VECTOR]]
 ; CHECK:      OpLabel
-; CHECK:      [[C:%.+]] = OpShiftRightLogical [[VECTOR]] [[A]] [[B]]
-; CHECK:      OpReturnValue [[C]]
+; CHECK:      %[[#C:]] = OpShiftRightLogical %[[#VECTOR]] %[[#A]] %[[#B]]
+; CHECK:      OpReturnValue %[[#C]]
 ; CHECK-NEXT: OpFunctionEnd
 
 
@@ -53,12 +53,12 @@ define <2 x i16> @vector_ashr(<2 x i16> %a, <2 x i16> %b) {
     ret <2 x i16> %c
 }
 
-; CHECK:      [[VECTOR_ASHR]] = OpFunction [[VECTOR]] None [[VECTOR_FN]]
-; CHECK-NEXT: [[A:%.+]] = OpFunctionParameter [[VECTOR]]
-; CHECK-NEXT: [[B:%.+]] = OpFunctionParameter [[VECTOR]]
+; CHECK:      %[[#VECTOR_ASHR]] = OpFunction %[[#VECTOR]] None %[[#VECTOR_FN]]
+; CHECK-NEXT: %[[#A:]] = OpFunctionParameter %[[#VECTOR]]
+; CHECK-NEXT: %[[#B:]] = OpFunctionParameter %[[#VECTOR]]
 ; CHECK:      OpLabel
-; CHECK:      [[C:%.+]] = OpShiftRightArithmetic [[VECTOR]] [[A]] [[B]]
-; CHECK:      OpReturnValue [[C]]
+; CHECK:      %[[#C:]] = OpShiftRightArithmetic %[[#VECTOR]] %[[#A]] %[[#B]]
+; CHECK:      OpReturnValue %[[#C]]
 ; CHECK-NEXT: OpFunctionEnd
 
 
@@ -68,12 +68,12 @@ define <2 x i16> @vector_and(<2 x i16> %a, <2 x i16> %b) {
     ret <2 x i16> %c
 }
 
-; CHECK:      [[VECTOR_AND]] = OpFunction [[VECTOR]] None [[VECTOR_FN]]
-; CHECK-NEXT: [[A:%.+]] = OpFunctionParameter [[VECTOR]]
-; CHECK-NEXT: [[B:%.+]] = OpFunctionParameter [[VECTOR]]
+; CHECK:      %[[#VECTOR_AND]] = OpFunction %[[#VECTOR]] None %[[#VECTOR_FN]]
+; CHECK-NEXT: %[[#A:]] = OpFunctionParameter %[[#VECTOR]]
+; CHECK-NEXT: %[[#B:]] = OpFunctionParameter %[[#VECTOR]]
 ; CHECK:      OpLabel
-; CHECK:      [[C:%.+]] = OpBitwiseAnd [[VECTOR]] [[A]] [[B]]
-; CHECK:      OpReturnValue [[C]]
+; CHECK:      %[[#C:]] = OpBitwiseAnd %[[#VECTOR]] %[[#A]] %[[#B]]
+; CHECK:      OpReturnValue %[[#C]]
 ; CHECK-NEXT: OpFunctionEnd
 
 
@@ -83,12 +83,12 @@ define <2 x i16> @vector_or(<2 x i16> %a, <2 x i16> %b) {
     ret <2 x i16> %c
 }
 
-; CHECK:      [[VECTOR_OR]] = OpFunction [[VECTOR]] None [[VECTOR_FN]]
-; CHECK-NEXT: [[A:%.+]] = OpFunctionParameter [[VECTOR]]
-; CHECK-NEXT: [[B:%.+]] = OpFunctionParameter [[VECTOR]]
+; CHECK:      %[[#VECTOR_OR]] = OpFunction %[[#VECTOR]] None %[[#VECTOR_FN]]
+; CHECK-NEXT: %[[#A:]] = OpFunctionParameter %[[#VECTOR]]
+; CHECK-NEXT: %[[#B:]] = OpFunctionParameter %[[#VECTOR]]
 ; CHECK:      OpLabel
-; CHECK:      [[C:%.+]] = OpBitwiseOr [[VECTOR]] [[A]] [[B]]
-; CHECK:      OpReturnValue [[C]]
+; CHECK:      %[[#C:]] = OpBitwiseOr %[[#VECTOR]] %[[#A]] %[[#B]]
+; CHECK:      OpReturnValue %[[#C]]
 ; CHECK-NEXT: OpFunctionEnd
 
 
@@ -98,10 +98,10 @@ define <2 x i16> @vector_xor(<2 x i16> %a, <2 x i16> %b) {
     ret <2 x i16> %c
 }
 
-; CHECK:      [[VECTOR_XOR]] = OpFunction [[VECTOR]] None [[VECTOR_FN]]
-; CHECK-NEXT: [[A:%.+]] = OpFunctionParameter [[VECTOR]]
-; CHECK-NEXT: [[B:%.+]] = OpFunctionParameter [[VECTOR]]
+; CHECK:      %[[#VECTOR_XOR]] = OpFunction %[[#VECTOR]] None %[[#VECTOR_FN]]
+; CHECK-NEXT: %[[#A:]] = OpFunctionParameter %[[#VECTOR]]
+; CHECK-NEXT: %[[#B:]] = OpFunctionParameter %[[#VECTOR]]
 ; CHECK:      OpLabel
-; CHECK:      [[C:%.+]] = OpBitwiseXor [[VECTOR]] [[A]] [[B]]
-; CHECK:      OpReturnValue [[C]]
+; CHECK:      %[[#C:]] = OpBitwiseXor %[[#VECTOR]] %[[#A]] %[[#B]]
+; CHECK:      OpReturnValue %[[#C]]
 ; CHECK-NEXT: OpFunctionEnd

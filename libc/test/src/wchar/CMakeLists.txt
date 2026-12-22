@@ -57,6 +57,7 @@ add_libc_test(
     libc.src.__support.wchar.mbstate
     libc.src.string.memset
     libc.src.wchar.mbrtowc
+    libc.src.wchar.mbsinit
     libc.hdr.types.mbstate_t
     libc.hdr.types.wchar_t
     libc.test.UnitTest.ErrnoCheckingTest
@@ -399,8 +400,10 @@ add_libc_test(
   SRCS
     wcslcat_test.cpp
   DEPENDS
-    libc.src.wchar.wcslcat
+    libc.hdr.stdint_proxy
     libc.hdr.types.size_t
+    libc.hdr.types.wchar_t
+    libc.src.wchar.wcslcat
 )
 
 add_libc_test(

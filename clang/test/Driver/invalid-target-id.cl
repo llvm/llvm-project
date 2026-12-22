@@ -39,6 +39,18 @@
 // NOSIGN: error: invalid target ID 'gfx900:xnack'
 
 // RUN: not %clang -target amdgcn-amd-amdhsa \
+// RUN:   -mcpu=gfx12-5-generic:xnack+ -nostdlib \
+// RUN:   %s 2>&1 | FileCheck -check-prefix=GENERIC-XNACK-ON %s
+
+// GENERIC-XNACK-ON: error: invalid target ID 'gfx12-5-generic:xnack+'
+
+// RUN: not %clang -target amdgcn-amd-amdhsa \
+// RUN:   -mcpu=gfx12-5-generic:xnack- -nostdlib \
+// RUN:   %s 2>&1 | FileCheck -check-prefix=GENERIC-XNACK-OFF %s
+
+// GENERIC-XNACK-OFF: error: invalid target ID 'gfx12-5-generic:xnack-'
+
+// RUN: not %clang -target amdgcn-amd-amdhsa \
 // RUN:   -mcpu=gfx900+xnack -nostdlib \
 // RUN:   %s 2>&1 | FileCheck -check-prefix=NOCOLON %s
 

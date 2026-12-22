@@ -13,11 +13,11 @@
 #ifndef LLVM_LIB_TRANSFORMS_COROUTINES_COROCLONER_H
 #define LLVM_LIB_TRANSFORMS_COROUTINES_COROCLONER_H
 
+#include "llvm/IR/CoroInstr.h"
 #include "llvm/IR/Function.h"
 #include "llvm/IR/IRBuilder.h"
 #include "llvm/Support/TimeProfiler.h"
 #include "llvm/Transforms/Coroutines/ABI.h"
-#include "llvm/Transforms/Coroutines/CoroInstr.h"
 #include "llvm/Transforms/Utils/ValueMapper.h"
 
 namespace llvm::coro {

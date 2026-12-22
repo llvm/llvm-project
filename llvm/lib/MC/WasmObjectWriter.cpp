@@ -73,12 +73,6 @@ struct WasmFunction {
   MCSection *Section;
 };
 
-// A wasm global to be written into the global section.
-struct WasmGlobal {
-  wasm::WasmGlobalType Type;
-  uint64_t InitialValue;
-};
-
 // Information about a single item which is part of a COMDAT.  For each data
 // segment or function which is in the COMDAT, there is a corresponding
 // WasmComdatEntry.

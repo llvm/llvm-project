@@ -1,40 +1,40 @@
 ; RUN: llc --verify-machineinstrs -O0 -mtriple=spirv64-unknown-unknown --spirv-ext=+SPV_KHR_non_semantic_info %s -o - | FileCheck %s
 ; RUN: %if spirv-tools %{ llc --verify-machineinstrs --spirv-ext=+SPV_KHR_non_semantic_info -O0 -mtriple=spirv64-unknown-unknown %s -o - -filetype=obj | spirv-val %}
 
-; CHECK-DAG: [[EXT:%[0-9]+]] = OpExtInstImport "NonSemantic.Shader.DebugInfo.100"
-; CHECK-DAG: [[VOID:%[0-9]+]] = OpTypeVoid
-; CHECK-DAG: [[I32:%[0-9]+]] = OpTypeInt 32 0
-; CHECK-DAG: [[PATH:%[0-9]+]] = OpString "{{[/\\]}}src{{[/\\]}}debug-scope.c"
-; CHECK-DAG: [[DS:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugSource [[PATH]]
-; CHECK-DAG: [[DF:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugFunction {{.*}}
-; CHECK-DAG: [[LB:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugLexicalBlock [[DS]] {{.*}} [[DF]]
-; CHECK-DAG: [[V2:%[0-9]+]] = OpConstant [[I32]] 2{{$}}
-; CHECK-DAG: [[V3:%[0-9]+]] = OpConstant [[I32]] 3{{$}}
-; CHECK-DAG: [[V4:%[0-9]+]] = OpConstant [[I32]] 4{{$}}
-; CHECK-DAG: [[V5:%[0-9]+]] = OpConstant [[I32]] 5{{$}}
-; CHECK-DAG: [[V7:%[0-9]+]] = OpConstant [[I32]] 7{{$}}
-; CHECK-DAG: [[V10:%[0-9]+]] = OpConstant [[I32]] 10{{$}}
-; CHECK-DAG: [[V11:%[0-9]+]] = OpConstant [[I32]] 11{{$}}
+; CHECK-DAG: %[[#EXT:]] = OpExtInstImport "NonSemantic.Shader.DebugInfo.100"
+; CHECK-DAG: %[[#VOID:]] = OpTypeVoid
+; CHECK-DAG: %[[#I32:]] = OpTypeInt 32 0
+; CHECK-DAG: %[[#PATH:]] = OpString "{{[/\\]}}src{{[/\\]}}debug-scope.c"
+; CHECK-DAG: %[[#DS:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugSource %[[#PATH]]
+; CHECK-DAG: %[[#DF:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugFunction {{.*}}
+; CHECK-DAG: %[[#LB:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugLexicalBlock %[[#DS]] {{.*}} %[[#DF]]
+; CHECK-DAG: %[[#V2:]] = OpConstant %[[#I32]] 2{{$}}
+; CHECK-DAG: %[[#V3:]] = OpConstant %[[#I32]] 3{{$}}
+; CHECK-DAG: %[[#V4:]] = OpConstant %[[#I32]] 4{{$}}
+; CHECK-DAG: %[[#V5:]] = OpConstant %[[#I32]] 5{{$}}
+; CHECK-DAG: %[[#V7:]] = OpConstant %[[#I32]] 7{{$}}
+; CHECK-DAG: %[[#V10:]] = OpConstant %[[#I32]] 10{{$}}
+; CHECK-DAG: %[[#V11:]] = OpConstant %[[#I32]] 11{{$}}
 
-; CHECK:      [[FN:%[0-9]+]] = OpFunction
-; CHECK-NEXT: [[N:%[0-9]+]] = OpFunctionParameter
+; CHECK:      %[[#FN:]] = OpFunction
+; CHECK-NEXT: %[[#N:]] = OpFunctionParameter
 ; CHECK-NEXT: OpLabel
-; CHECK-NEXT: OpExtInst [[VOID]] [[EXT]] DebugFunctionDefinition [[DF]] [[FN]]
-; CHECK-NEXT: OpExtInst [[VOID]] [[EXT]] DebugScope [[DF]]
-; CHECK-NEXT: OpExtInst [[VOID]] [[EXT]] DebugLine [[DS]] [[V2]] [[V2]] [[V10]] [[V11]]
-; CHECK-NEXT: [[A:%[0-9]+]] = OpIAdd [[I32]] [[N]]
-; CHECK-NOT:  OpExtInst [[VOID]] [[EXT]] DebugScope
-; CHECK-NOT:  OpExtInst [[VOID]] [[EXT]] DebugLine
-; CHECK-NEXT: [[B:%[0-9]+]] = OpIAdd [[I32]] [[A]]
-; CHECK-NEXT: OpExtInst [[VOID]] [[EXT]] DebugScope [[LB]]
-; CHECK-NEXT: OpExtInst [[VOID]] [[EXT]] DebugLine [[DS]] [[V5]] [[V5]] [[V3]] [[V4]]
-; CHECK-NEXT: [[C:%[0-9]+]] = OpIAdd [[I32]] [[B]]
-; CHECK-NOT:  OpExtInst [[VOID]] [[EXT]] DebugScope
-; CHECK-NOT:  OpExtInst [[VOID]] [[EXT]] DebugLine
-; CHECK-NEXT: [[D:%[0-9]+]] = OpIAdd [[I32]] [[C]]
-; CHECK-NEXT: OpExtInst [[VOID]] [[EXT]] DebugScope [[DF]]
-; CHECK-NEXT: OpExtInst [[VOID]] [[EXT]] DebugLine [[DS]] [[V7]] [[V7]] [[V3]] [[V4]]
-; CHECK-NEXT: OpReturnValue [[D]]
+; CHECK-NEXT: OpExtInst %[[#VOID]] %[[#EXT]] DebugFunctionDefinition %[[#DF]] %[[#FN]]
+; CHECK-NEXT: OpExtInst %[[#VOID]] %[[#EXT]] DebugScope %[[#DF]]
+; CHECK-NEXT: OpExtInst %[[#VOID]] %[[#EXT]] DebugLine %[[#DS]] %[[#V2]] %[[#V2]] %[[#V10]] %[[#V11]]
+; CHECK-NEXT: %[[#A:]] = OpIAdd %[[#I32]] %[[#N]]
+; CHECK-NOT:  OpExtInst %[[#VOID]] %[[#EXT]] DebugScope
+; CHECK-NOT:  OpExtInst %[[#VOID]] %[[#EXT]] DebugLine
+; CHECK-NEXT: %[[#B:]] = OpIAdd %[[#I32]] %[[#A]]
+; CHECK-NEXT: OpExtInst %[[#VOID]] %[[#EXT]] DebugScope %[[#LB]]
+; CHECK-NEXT: OpExtInst %[[#VOID]] %[[#EXT]] DebugLine %[[#DS]] %[[#V5]] %[[#V5]] %[[#V3]] %[[#V4]]
+; CHECK-NEXT: %[[#C:]] = OpIAdd %[[#I32]] %[[#B]]
+; CHECK-NOT:  OpExtInst %[[#VOID]] %[[#EXT]] DebugScope
+; CHECK-NOT:  OpExtInst %[[#VOID]] %[[#EXT]] DebugLine
+; CHECK-NEXT: %[[#D:]] = OpIAdd %[[#I32]] %[[#C]]
+; CHECK-NEXT: OpExtInst %[[#VOID]] %[[#EXT]] DebugScope %[[#DF]]
+; CHECK-NEXT: OpExtInst %[[#VOID]] %[[#EXT]] DebugLine %[[#DS]] %[[#V7]] %[[#V7]] %[[#V3]] %[[#V4]]
+; CHECK-NEXT: OpReturnValue %[[#D]]
 ; CHECK-NEXT: OpFunctionEnd
 
 target triple = "spirv64-unknown-unknown"

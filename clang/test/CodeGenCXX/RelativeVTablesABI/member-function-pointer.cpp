@@ -1,12 +1,13 @@
 // Member pointer to virtual function.
 
-// RUN: %clang_cc1 %s -triple=aarch64-unknown-fuchsia -O3 -o - -emit-llvm | FileCheck %s
+// RUN: %clang_cc1 %s -triple=aarch64-unknown-fuchsia -O3 -o - -emit-llvm | FileCheck %s --check-prefixes=CHECK,OGCG
+// RUN: %if cir-enabled %{ %clang_cc1 -fclangir %s -triple=aarch64-unknown-fuchsia -O3 -o - -emit-llvm | FileCheck %s --check-prefixes=CHECK,CIR %}
 
-// CHECK:      define{{.*}} void @_Z4funcP1AMS_FvvE(ptr noundef %a, [2 x i64] %fn.coerce) local_unnamed_addr
-// CHECK-NEXT: entry:
-// CHECK-NEXT:   [[fn_ptr:%.+]] = extractvalue [2 x i64] %fn.coerce, 0
-// CHECK-NEXT:   [[adjust:%.+]] = extractvalue [2 x i64] %fn.coerce, 1
-// CHECK-NEXT:   [[this_adj:%.+]] = getelementptr inbounds i8, ptr %a, i64 [[adjust]]
+// CHECK:      define{{.*}} void @_Z4funcP1AMS_FvvE(ptr noundef %[[a:.+]], [2 x i64] %[[fn:.+]]) local_unnamed_addr
+// OGCG-NEXT: entry:
+// CHECK-NEXT:   [[fn_ptr:%.+]] = extractvalue [2 x i64] %[[fn]], 0
+// CHECK-NEXT:   [[adjust:%.+]] = extractvalue [2 x i64] %[[fn]], 1
+// CHECK-NEXT:   [[this_adj:%.+]] = getelementptr inbounds i8, ptr %[[a]], i64 [[adjust]]
 // CHECK-NEXT:   [[virtbit:%.+]] = and i64 [[fn_ptr]], 1
 // CHECK-NEXT:   [[isvirt:%.+]] = icmp eq i64 [[virtbit]], 0
 // CHECK-NEXT:   br i1 [[isvirt]], label %[[nonvirt:.+]], label %[[virt:.+]]
@@ -21,7 +22,10 @@
 // CHECK-NEXT:   [[method2:%.+]] = inttoptr i64 [[fn_ptr]] to ptr
 // CHECK-NEXT:   br label %[[memptr_end]]
 // CHECK:      [[memptr_end]]:
-// CHECK-NEXT:   [[method3:%.+]] = phi ptr [ [[ptr]], %[[virt]] ], [ [[method2]], %[[nonvirt]] ]
+// OGCG-NEXT:   [[method3:%.+]] = phi ptr [ [[ptr]], %[[virt]] ], [ [[method2]], %[[nonvirt]] ]
+// CIR uses a ternary for this, so when lowering the order got reversed, which
+// is irrelevant.
+// CIR-NEXT:    [[method3:%.+]] = phi ptr [ [[method2]], %[[nonvirt]] ], [ [[ptr]], %[[virt]] ]
 // CHECK-NEXT:   tail call void [[method3]](ptr {{[^,]*}} [[this_adj]])
 // CHECK-NEXT:   ret void
 // CHECK-NEXT: }

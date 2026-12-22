@@ -70,12 +70,13 @@ static RT_API_ATTRS void AllocateOrReallocateVectorIfNeeded(
       // doing too many reallocations.
       SubscriptValue requestedAllocationSize{
           std::max(newToElements, vector.actualAllocationSize * 2)};
+      std::size_t oldByteSize{vector.actualAllocationSize * to.ElementBytes()};
       std::size_t newByteSize{requestedAllocationSize * to.ElementBytes()};
       // realloc is undefined with zero new size and ElementBytes() may be null
       // if the character length is null, or if "from" is a zero sized array.
       if (newByteSize > 0) {
         void *p{ReallocateMemoryOrCrash(
-            terminator, to.raw().base_addr, newByteSize)};
+            terminator, to.raw().base_addr, oldByteSize, newByteSize)};
         to.set_base_addr(p);
       }
       vector.actualAllocationSize = requestedAllocationSize;

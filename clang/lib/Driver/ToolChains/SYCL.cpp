@@ -225,6 +225,13 @@ VersionTuple SYCLToolChain::computeMSVCVersion(const Driver *D,
   return HostTC.computeMSVCVersion(D, Args);
 }
 
+Expected<SmallVector<std::string>>
+SYCLToolChain::getSystemGPUArchs(const ArgList &Args) const {
+  // For SYCL, list only Intel GPUs, e.g. "xe-pvc", so other vendors' GPUs on
+  // the same machine are skipped. This holds even with -foffload-via-llvm.
+  return runGPUArchTool(Args, "offload-arch", {"--only=intel"}, "Intel");
+}
+
 llvm::SmallVector<ToolChain::BitCodeLibraryInfo, 12>
 SYCLToolChain::getDeviceLibs(
     const llvm::opt::ArgList &DriverArgs, BoundArch /*BA*/,

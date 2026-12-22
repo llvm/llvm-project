@@ -27,7 +27,7 @@ using namespace clang;
 using namespace ento;
 
 enum IVarState { Unused, Used };
-typedef llvm::DenseMap<const ObjCIvarDecl*,IVarState> IvarUsageMap;
+using IvarUsageMap = llvm::DenseMap<const ObjCIvarDecl *, IVarState>;
 
 static void Scan(IvarUsageMap& M, const Stmt *S) {
   if (!S)
@@ -130,14 +130,7 @@ static void checkObjCUnusedIvar(const ObjCImplementationDecl *D,
   Scan(M, D);
 
   // Any potentially unused ivars?
-  bool hasUnused = false;
-  for (IVarState State : llvm::make_second_range(M))
-    if (State == Unused) {
-      hasUnused = true;
-      break;
-    }
-
-  if (!hasUnused)
+  if (!llvm::is_contained(llvm::make_second_range(M), Unused))
     return;
 
   // We found some potentially unused ivars.  Scan the entire translation unit

@@ -136,7 +136,7 @@ void ThreadPlanAssemblyTracer::Log() {
 
   RegisterContext *reg_ctx = GetThread().GetRegisterContext().get();
 
-  lldb::addr_t pc = reg_ctx->GetPC();
+  ProcessAddress pc = reg_ctx->GetPCProcessAddress();
   Address pc_addr;
   bool addr_valid = false;
   uint8_t buffer[16] = {0}; // Must be big enough for any single instruction
@@ -161,8 +161,8 @@ void ThreadPlanAssemblyTracer::Log() {
         disassembler->DecodeInstructions(pc_addr, extractor, 0, 1, false,
                                          data_from_file);
       else
-        disassembler->DecodeInstructions(Address(pc), extractor, 0, 1, false,
-                                         data_from_file);
+        disassembler->DecodeInstructions(Address(pc.GetValue()), extractor, 0,
+                                         1, false, data_from_file);
 
       InstructionList &instruction_list = disassembler->GetInstructionList();
       const uint32_t max_opcode_byte_size =

@@ -13,26 +13,26 @@
 #include "src/__support/macros/config.h"
 
 #define REGISTER_DECL_0                                                        \
-  register long x16 __asm__("x16") = number;                                   \
-  register long x0 __asm__("x0");
+  register long x16 asm("x16") = number;                                       \
+  register long x0 asm("x0");
 #define REGISTER_DECL_1                                                        \
-  register long x16 __asm__("x16") = number;                                   \
-  register long x0 __asm__("x0") = arg1;
+  register long x16 asm("x16") = number;                                       \
+  register long x0 asm("x0") = arg1;
 #define REGISTER_DECL_2                                                        \
   REGISTER_DECL_1                                                              \
-  register long x1 __asm__("x1") = arg2;
+  register long x1 asm("x1") = arg2;
 #define REGISTER_DECL_3                                                        \
   REGISTER_DECL_2                                                              \
-  register long x2 __asm__("x2") = arg3;
+  register long x2 asm("x2") = arg3;
 #define REGISTER_DECL_4                                                        \
   REGISTER_DECL_3                                                              \
-  register long x3 __asm__("x3") = arg4;
+  register long x3 asm("x3") = arg4;
 #define REGISTER_DECL_5                                                        \
   REGISTER_DECL_4                                                              \
-  register long x4 __asm__("x4") = arg5;
+  register long x4 asm("x4") = arg5;
 #define REGISTER_DECL_6                                                        \
   REGISTER_DECL_5                                                              \
-  register long x5 __asm__("x5") = arg6;
+  register long x5 asm("x5") = arg6;
 
 #define REGISTER_CONSTRAINT_0 "r"(x16)
 #define REGISTER_CONSTRAINT_1 REGISTER_CONSTRAINT_0, "r"(x0)
@@ -43,7 +43,7 @@
 #define REGISTER_CONSTRAINT_6 REGISTER_CONSTRAINT_5, "r"(x5)
 
 #define SYSCALL_INSTR(input_constraint)                                        \
-  LIBC_INLINE_ASM("svc 0x80" : "=r"(x0) : input_constraint : "memory", "cc")
+  asm volatile("svc 0x80" : "=r"(x0) : input_constraint : "memory", "cc")
 
 namespace LIBC_NAMESPACE_DECL {
 

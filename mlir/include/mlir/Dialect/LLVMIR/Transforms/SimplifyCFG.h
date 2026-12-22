@@ -14,11 +14,9 @@
 namespace mlir {
 class Operation;
 class Pass;
+} // namespace mlir
 
-namespace LLVM {
 #define GEN_PASS_DECL_LLVMSIMPLIFYCFGPASS
 #include "mlir/Dialect/LLVMIR/Transforms/Passes.h.inc"
-} // namespace LLVM
-} // namespace mlir
 
 #endif // MLIR_DIALECT_LLVMIR_TRANSFORMS_SIMPLIFYCFG_H

@@ -86,9 +86,9 @@ define <2 x i32> @test_vector(<2 x i32> %value) {
 
 ; CHECK-LABEL: Begin function test_long_vector
 ; CHECK: %[[#MASK0:]] = OpCompositeConstruct %[[#V4I32]] %[[#C1]] %[[#C2]] %[[#C4]] %[[#C8]]
-; CHECK: OpGroupNonUniformBitwiseAnd %[[#V4I32]] %[[#SCOPE]] PartitionedExclusiveScanNV %{{[0-9]+}} %[[#MASK0]]
+; CHECK: OpGroupNonUniformBitwiseAnd %[[#V4I32]] %[[#SCOPE]] PartitionedExclusiveScanNV %[[#]] %[[#MASK0]]
 ; CHECK: %[[#MASK1:]] = OpCompositeConstruct %[[#V4I32]] %[[#C1]] %[[#C2]] %[[#C4]] %[[#C8]]
-; CHECK: OpGroupNonUniformBitwiseAnd %[[#I32]] %[[#SCOPE]] PartitionedExclusiveScanNV %{{[0-9]+}} %[[#MASK1]]
+; CHECK: OpGroupNonUniformBitwiseAnd %[[#I32]] %[[#SCOPE]] PartitionedExclusiveScanNV %[[#]] %[[#MASK1]]
 define void @test_long_vector() {
   %value = load <5 x i32>, ptr addrspace(10) @wide_i32
   %ret = call <5 x i32> @llvm.spv.subgroup.multi.prefix.bit.and.v5i32(

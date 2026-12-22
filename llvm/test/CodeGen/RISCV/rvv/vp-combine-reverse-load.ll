@@ -12,7 +12,7 @@ define <vscale x 2 x float> @test_reverse_load_combiner(ptr %ptr, i32 zeroext %e
 ; CHECK-NEXT:    vsetvli zero, a1, e32, m1, ta, ma
 ; CHECK-NEXT:    vlse32.v v8, (a0), a2
 ; CHECK-NEXT:    ret
-  %load = call <vscale x 2 x float> @llvm.vp.load.nxv2f32.p0nxv2f32(ptr %ptr, <vscale x 2 x i1> splat (i1 true), i32 %evl)
+  %load = call <vscale x 2 x float> @llvm.vp.load.nxv2f32.p0nxv2f32(ptr align 4 %ptr, <vscale x 2 x i1> splat (i1 true), i32 %evl)
   %rev = call <vscale x 2 x float> @llvm.experimental.vp.reverse.nxv2f32(<vscale x 2 x float> %load, <vscale x 2 x i1> splat (i1 true), i32 %evl)
   ret <vscale x 2 x float> %rev
 }
@@ -28,7 +28,7 @@ define <vscale x 2 x float> @test_load_mask_is_vp_reverse(ptr %ptr, <vscale x 2 
 ; CHECK-NEXT:    vlse32.v v8, (a0), a2, v0.t
 ; CHECK-NEXT:    ret
   %loadmask = call <vscale x 2 x i1> @llvm.experimental.vp.reverse.nxv2i1(<vscale x 2 x i1> %mask, <vscale x 2 x i1> splat (i1 true), i32 %evl)
-  %load = call <vscale x 2 x float> @llvm.vp.load.nxv2f32.p0nxv2f32(ptr %ptr, <vscale x 2 x i1> %loadmask, i32 %evl)
+  %load = call <vscale x 2 x float> @llvm.vp.load.nxv2f32.p0nxv2f32(ptr align 4 %ptr, <vscale x 2 x i1> %loadmask, i32 %evl)
   %rev = call <vscale x 2 x float> @llvm.experimental.vp.reverse.nxv2f32(<vscale x 2 x float> %load, <vscale x 2 x i1> splat (i1 true), i32 %evl)
   ret <vscale x 2 x float> %rev
 }
@@ -44,7 +44,7 @@ define <vscale x 2 x float> @test_load_mask_is_vp_reverse_with_mask(ptr %ptr, <v
 ; CHECK-NEXT:    vlse32.v v8, (a0), a2, v0.t
 ; CHECK-NEXT:    ret
   %loadmask = call <vscale x 2 x i1> @llvm.experimental.vp.reverse.nxv2i1(<vscale x 2 x i1> %mask, <vscale x 2 x i1> %revmask, i32 %evl)
-  %load = call <vscale x 2 x float> @llvm.vp.load.nxv2f32.p0nxv2f32(ptr %ptr, <vscale x 2 x i1> %loadmask, i32 %evl)
+  %load = call <vscale x 2 x float> @llvm.vp.load.nxv2f32.p0nxv2f32(ptr align 4 %ptr, <vscale x 2 x i1> %loadmask, i32 %evl)
   %rev = call <vscale x 2 x float> @llvm.experimental.vp.reverse.nxv2f32(<vscale x 2 x float> %load, <vscale x 2 x i1> splat (i1 true), i32 %evl)
   ret <vscale x 2 x float> %rev
 }
@@ -59,7 +59,7 @@ define <vscale x 2 x float> @test_load_mask_not_all_one(ptr %ptr, <vscale x 2 x 
 ; CHECK-NEXT:    vrsub.vx v10, v8, a1, v0.t
 ; CHECK-NEXT:    vrgather.vv v8, v9, v10, v0.t
 ; CHECK-NEXT:    ret
-  %load = call <vscale x 2 x float> @llvm.vp.load.nxv2f32.p0nxv2f32(ptr %ptr, <vscale x 2 x i1> %notallones, i32 %evl)
+  %load = call <vscale x 2 x float> @llvm.vp.load.nxv2f32.p0nxv2f32(ptr align 4 %ptr, <vscale x 2 x i1> %notallones, i32 %evl)
   %rev = call <vscale x 2 x float> @llvm.experimental.vp.reverse.nxv2f32(<vscale x 2 x float> %load, <vscale x 2 x i1> %notallones, i32 %evl)
   ret <vscale x 2 x float> %rev
 }
@@ -74,7 +74,7 @@ define <vscale x 2 x float> @test_load_reverse_mask_not_all_one(ptr %ptr, <vscal
 ; CHECK-NEXT:    vsetvli zero, a1, e32, m1, ta, ma
 ; CHECK-NEXT:    vlse32.v v8, (a0), a2
 ; CHECK-NEXT:    ret
-  %load = call <vscale x 2 x float> @llvm.vp.load.nxv2f32.p0nxv2f32(ptr %ptr, <vscale x 2 x i1> splat (i1 true), i32 %evl)
+  %load = call <vscale x 2 x float> @llvm.vp.load.nxv2f32.p0nxv2f32(ptr align 4 %ptr, <vscale x 2 x i1> splat (i1 true), i32 %evl)
   %rev = call <vscale x 2 x float> @llvm.experimental.vp.reverse.nxv2f32(<vscale x 2 x float> %load, <vscale x 2 x i1> %notallones, i32 %evl)
   ret <vscale x 2 x float> %rev
 }
@@ -101,7 +101,7 @@ define <vscale x 2 x float> @test_different_evl(ptr %ptr, <vscale x 2 x i1> %mas
 ; CHECK-NEXT:    vrgather.vv v8, v10, v9
 ; CHECK-NEXT:    ret
   %loadmask = call <vscale x 2 x i1> @llvm.experimental.vp.reverse.nxv2i1(<vscale x 2 x i1> %mask, <vscale x 2 x i1> splat (i1 true), i32 %evl1)
-  %load = call <vscale x 2 x float> @llvm.vp.load.nxv2f32.p0nxv2f32(ptr %ptr, <vscale x 2 x i1> %loadmask, i32 %evl2)
+  %load = call <vscale x 2 x float> @llvm.vp.load.nxv2f32.p0nxv2f32(ptr align 4 %ptr, <vscale x 2 x i1> %loadmask, i32 %evl2)
   %rev = call <vscale x 2 x float> @llvm.experimental.vp.reverse.nxv2f32(<vscale x 2 x float> %load, <vscale x 2 x i1> splat (i1 true), i32 %evl2)
   ret <vscale x 2 x float> %rev
 }
@@ -116,7 +116,7 @@ define <vscale x 2 x float> @test_reverse_load_combiner_splice(ptr %ptr, i32 zer
 ; CHECK-NEXT:    vsetvli zero, a1, e32, m1, ta, ma
 ; CHECK-NEXT:    vlse32.v v8, (a0), a2
 ; CHECK-NEXT:    ret
-  %load = call <vscale x 2 x float> @llvm.vp.load(ptr %ptr, <vscale x 2 x i1> splat (i1 true), i32 %evl)
+  %load = call <vscale x 2 x float> @llvm.vp.load(ptr align 4 %ptr, <vscale x 2 x i1> splat (i1 true), i32 %evl)
   %rev = call <vscale x 2 x float> @llvm.vector.reverse(<vscale x 2 x float> %load)
   %splice = call <vscale x 2 x float> @llvm.vector.splice.right(<vscale x 2 x float> %rev, <vscale x 2 x float> poison, i32 %evl)
   ret <vscale x 2 x float> %splice
@@ -134,7 +134,7 @@ define <vscale x 2 x float> @test_load_mask_is_reverse_splice(ptr %ptr, <vscale 
 ; CHECK-NEXT:    ret
   %loadmask.rev = call <vscale x 2 x i1> @llvm.vector.reverse(<vscale x 2 x i1> %mask)
   %loadmask.splice = call <vscale x 2 x i1> @llvm.vector.splice.right(<vscale x 2 x i1> %loadmask.rev, <vscale x 2 x i1> poison, i32 %evl)
-  %load = call <vscale x 2 x float> @llvm.vp.load(ptr %ptr, <vscale x 2 x i1> %loadmask.splice, i32 %evl)
+  %load = call <vscale x 2 x float> @llvm.vp.load(ptr align 4 %ptr, <vscale x 2 x i1> %loadmask.splice, i32 %evl)
   %rev = call <vscale x 2 x float> @llvm.vector.reverse(<vscale x 2 x float> %load)
   %splice = call <vscale x 2 x float> @llvm.vector.splice.right(<vscale x 2 x float> %rev, <vscale x 2 x float> poison, i32 %evl)
   ret <vscale x 2 x float> %splice
@@ -156,7 +156,7 @@ define <vscale x 2 x float> @test_different_evl_splice(ptr %ptr, i32 zeroext %ev
 ; CHECK-NEXT:    sub a3, a3, a2
 ; CHECK-NEXT:    vslidedown.vx v8, v10, a3
 ; CHECK-NEXT:    ret
-  %load = call <vscale x 2 x float> @llvm.vp.load(ptr %ptr, <vscale x 2 x i1> splat (i1 true), i32 %evl1)
+  %load = call <vscale x 2 x float> @llvm.vp.load(ptr align 4 %ptr, <vscale x 2 x i1> splat (i1 true), i32 %evl1)
   %rev = call <vscale x 2 x float> @llvm.vector.reverse(<vscale x 2 x float> %load)
   %splice = call <vscale x 2 x float> @llvm.vector.splice.right(<vscale x 2 x float> %rev, <vscale x 2 x float> poison, i32 %evl2)
   ret <vscale x 2 x float> %splice
@@ -176,7 +176,7 @@ define <vscale x 2 x float> @binop(ptr %ptr, i32 zeroext %evl) {
 ; CHECK-NEXT:    vsetvli a0, zero, e32, m1, ta, ma
 ; CHECK-NEXT:    vfadd.vf v8, v8, fa5
 ; CHECK-NEXT:    ret
-  %load = call <vscale x 2 x float> @llvm.vp.load(ptr %ptr, <vscale x 2 x i1> splat (i1 true), i32 %evl)
+  %load = call <vscale x 2 x float> @llvm.vp.load(ptr align 4 %ptr, <vscale x 2 x i1> splat (i1 true), i32 %evl)
   %fadd = fadd <vscale x 2 x float> %load, splat (float 1.0)
   %rev = call <vscale x 2 x float> @llvm.experimental.vp.reverse(<vscale x 2 x float> %fadd, <vscale x 2 x i1> splat (i1 true), i32 %evl)
   ret <vscale x 2 x float> %rev
@@ -194,7 +194,7 @@ define <vscale x 2 x float> @binop_2uses_1user(ptr %ptr, i32 zeroext %evl) {
 ; CHECK-NEXT:    vsetvli a0, zero, e32, m1, ta, ma
 ; CHECK-NEXT:    vfadd.vv v8, v8, v8
 ; CHECK-NEXT:    ret
-  %load = call <vscale x 2 x float> @llvm.vp.load(ptr %ptr, <vscale x 2 x i1> splat (i1 true), i32 %evl)
+  %load = call <vscale x 2 x float> @llvm.vp.load(ptr align 4 %ptr, <vscale x 2 x i1> splat (i1 true), i32 %evl)
   %fadd = fadd <vscale x 2 x float> %load, %load
   %rev = call <vscale x 2 x float> @llvm.experimental.vp.reverse(<vscale x 2 x float> %fadd, <vscale x 2 x i1> splat (i1 true), i32 %evl)
   ret <vscale x 2 x float> %rev
@@ -215,7 +215,7 @@ define <vscale x 2 x float> @binop_chain(ptr %ptr, i32 zeroext %evl) {
 ; CHECK-NEXT:    vfadd.vf v8, v8, fa5
 ; CHECK-NEXT:    vs1r.v v8, (a0)
 ; CHECK-NEXT:    ret
-  %load = call <vscale x 2 x float> @llvm.vp.load(ptr %ptr, <vscale x 2 x i1> splat (i1 true), i32 %evl)
+  %load = call <vscale x 2 x float> @llvm.vp.load(ptr align 4 %ptr, <vscale x 2 x i1> splat (i1 true), i32 %evl)
   %fadd = fadd <vscale x 2 x float> %load, splat (float 1.0)
   %rev = call <vscale x 2 x float> @llvm.experimental.vp.reverse(<vscale x 2 x float> %fadd, <vscale x 2 x i1> splat (i1 true), i32 %evl)
   store <vscale x 2 x float> %rev, ptr %ptr
@@ -239,7 +239,7 @@ define <vscale x 2 x float> @binop_nested(ptr %ptr, i32 zeroext %evl) {
 ; CHECK-NEXT:    fmv.w.x fa5, a0
 ; CHECK-NEXT:    vfadd.vf v8, v8, fa5
 ; CHECK-NEXT:    ret
-  %load = call <vscale x 2 x float> @llvm.vp.load(ptr %ptr, <vscale x 2 x i1> splat (i1 true), i32 %evl)
+  %load = call <vscale x 2 x float> @llvm.vp.load(ptr align 4 %ptr, <vscale x 2 x i1> splat (i1 true), i32 %evl)
   %fmul = fmul <vscale x 2 x float> %load, splat (float 3.0)
   %fadd = fadd <vscale x 2 x float> %fmul, splat (float 1.0)
   %rev = call <vscale x 2 x float> @llvm.experimental.vp.reverse(<vscale x 2 x float> %fadd, <vscale x 2 x i1> splat (i1 true), i32 %evl)
@@ -262,8 +262,8 @@ define <vscale x 2 x float> @binop_2loads(ptr %ptr1, ptr %ptr2, i32 zeroext %evl
 ; CHECK-NEXT:    vrsub.vx v9, v9, a0
 ; CHECK-NEXT:    vrgather.vv v8, v10, v9
 ; CHECK-NEXT:    ret
-  %load1 = call <vscale x 2 x float> @llvm.vp.load(ptr %ptr1, <vscale x 2 x i1> splat (i1 true), i32 %evl)
-  %load2 = call <vscale x 2 x float> @llvm.vp.load(ptr %ptr2, <vscale x 2 x i1> splat (i1 true), i32 %evl)
+  %load1 = call <vscale x 2 x float> @llvm.vp.load(ptr align 4 %ptr1, <vscale x 2 x i1> splat (i1 true), i32 %evl)
+  %load2 = call <vscale x 2 x float> @llvm.vp.load(ptr align 4 %ptr2, <vscale x 2 x i1> splat (i1 true), i32 %evl)
   %fadd = fadd <vscale x 2 x float> %load1, %load2
   %rev = call <vscale x 2 x float> @llvm.experimental.vp.reverse(<vscale x 2 x float> %fadd, <vscale x 2 x i1> splat (i1 true), i32 %evl)
   ret <vscale x 2 x float> %rev
@@ -284,7 +284,7 @@ define <vscale x 2 x float> @binop_nonsplat(ptr %ptr, <vscale x 2 x float> %v, i
 ; CHECK-NEXT:    vrsub.vx v9, v9, a0
 ; CHECK-NEXT:    vrgather.vv v8, v10, v9
 ; CHECK-NEXT:    ret
-  %load = call <vscale x 2 x float> @llvm.vp.load(ptr %ptr, <vscale x 2 x i1> splat (i1 true), i32 %evl)
+  %load = call <vscale x 2 x float> @llvm.vp.load(ptr align 4 %ptr, <vscale x 2 x i1> splat (i1 true), i32 %evl)
   %fadd = fadd <vscale x 2 x float> %load, %v
   %rev = call <vscale x 2 x float> @llvm.experimental.vp.reverse(<vscale x 2 x float> %fadd, <vscale x 2 x i1> splat (i1 true), i32 %evl)
   ret <vscale x 2 x float> %rev
@@ -307,7 +307,7 @@ define <vscale x 2 x float> @binop_multiuse(ptr %ptr, i32 zeroext %evl) {
 ; CHECK-NEXT:    vrgather.vv v8, v9, v10
 ; CHECK-NEXT:    vs1r.v v9, (a0)
 ; CHECK-NEXT:    ret
-  %load = call <vscale x 2 x float> @llvm.vp.load(ptr %ptr, <vscale x 2 x i1> splat (i1 true), i32 %evl)
+  %load = call <vscale x 2 x float> @llvm.vp.load(ptr align 4 %ptr, <vscale x 2 x i1> splat (i1 true), i32 %evl)
   %fadd = fadd <vscale x 2 x float> %load, splat (float 1.0)
   store <vscale x 2 x float> %fadd, ptr %ptr
   %rev = call <vscale x 2 x float> @llvm.experimental.vp.reverse(<vscale x 2 x float> %fadd, <vscale x 2 x i1> splat (i1 true), i32 %evl)
@@ -334,7 +334,7 @@ define <vscale x 2 x float> @binop_shared_splat(ptr %ptr, <vscale x 2 x float> %
 ; CHECK-NEXT:    vfadd.vf v8, v8, fa5
 ; CHECK-NEXT:    vfadd.vv v8, v9, v8
 ; CHECK-NEXT:    ret
-  %load = call <vscale x 2 x float> @llvm.vp.load(ptr %ptr, <vscale x 2 x i1> splat (i1 true), i32 %evl)
+  %load = call <vscale x 2 x float> @llvm.vp.load(ptr align 4 %ptr, <vscale x 2 x i1> splat (i1 true), i32 %evl)
   %fadd = fadd <vscale x 2 x float> %load, splat (float 1.0)
   %rev = call <vscale x 2 x float> @llvm.experimental.vp.reverse(<vscale x 2 x float> %fadd, <vscale x 2 x i1> splat (i1 true), i32 %evl)
 

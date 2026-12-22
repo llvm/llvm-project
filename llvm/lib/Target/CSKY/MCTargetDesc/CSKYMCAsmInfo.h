@@ -21,13 +21,9 @@ namespace llvm {
 class Triple;
 
 class CSKYMCAsmInfo : public MCAsmInfoELF {
-  void anchor() override;
-
 public:
   explicit CSKYMCAsmInfo(const Triple &TargetTriple,
                          const MCTargetOptions &Options);
-  void printSpecifierExpr(raw_ostream &OS,
-                          const MCSpecifierExpr &Expr) const override;
 };
 
 namespace CSKY {

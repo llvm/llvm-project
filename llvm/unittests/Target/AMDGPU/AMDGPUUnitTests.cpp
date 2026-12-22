@@ -227,6 +227,28 @@ TEST_F(AMDGPUTestBase, TestSGPRLimitsPerOccupancy) {
   testGPRLimits("SGPR", false, test);
 }
 
+// Pre-RA SGPR pressure can exceed what a wave can allocate. The excess is
+// spilled, so it must not lower the occupancy estimate further.
+TEST_F(AMDGPUTestBase, TestSGPROccupancySaturates) {
+  for (unsigned SubArch = Triple::FirstAMDGPUSubArch;
+       SubArch <= Triple::LastAMDGPUSubArch; ++SubArch) {
+    auto SubArchType = static_cast<Triple::SubArchType>(SubArch);
+    auto TM = createAMDGPUTargetMachine(Triple(Triple::amdgpu, SubArchType),
+                                        /*CPU=*/"", /*FS=*/"");
+    if (!TM)
+      continue;
+    GCNSubtarget ST(TM->getTargetTriple(), std::string(TM->getTargetCPU()),
+                    std::string(TM->getTargetFeatureString()), *TM);
+    StringRef ArchName = AMDGPU::getArchNameFromSubArch(SubArchType);
+
+    unsigned MaxNumSGPRs = ST.getMaxNumSGPRs(1, /*Addressable=*/false);
+    unsigned Occ = ST.getOccupancyWithNumSGPRs(MaxNumSGPRs);
+    for (unsigned NumSGPRs : {MaxNumSGPRs + 1, 2 * MaxNumSGPRs, 1024u})
+      EXPECT_EQ(Occ, ST.getOccupancyWithNumSGPRs(NumSGPRs))
+          << ArchName << " with " << NumSGPRs << " SGPRs";
+  }
+}
+
 static void testAbsoluteLimits(llvm::Triple::SubArchType SubArch, StringRef FS,
                                unsigned DynamicVGPRBlockSize,
                                unsigned ExpectedMinOcc, unsigned ExpectedMaxOcc,

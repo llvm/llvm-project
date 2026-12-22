@@ -1,6 +1,6 @@
 // RUN: %clang_cc1 -triple csky -emit-llvm %s -o - | FileCheck %s
 // RUN: %clang_cc1 -triple csky -target-feature +fpuv2_df -target-feature +fpuv2_sf \
-// RUN:   -target-feature +hard-float -target-feature +hard-float-abi -emit-llvm %s -o -   | FileCheck %s
+// RUN:   -target-feature +hard-float -mfloat-abi hard -emit-llvm %s -o -   | FileCheck %s
 
 // This file contains test cases that will have the same output for the hard-float
 // and soft-float ABIs.

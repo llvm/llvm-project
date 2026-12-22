@@ -18,10 +18,10 @@
 
 define internal void @atan_float6_from_shuffle() {
 entry:
-  ; CHECK-LABEL: %{{[0-9]+}} = OpFunction %{{[0-9]+}} None %{{[0-9]+}} ; -- Begin function atan_float6_from_shuffle
-  ; CHECK: %{{[0-9]+}} = OpLoad %[[#vec4f32]]
-  ; CHECK: %{{[0-9]+}} = OpExtInst %[[#vec4f32]] %[[#ext]] Atan
-  ; CHECK: %{{[0-9]+}} = OpExtInst %[[#vec2f32]] %[[#ext]] Atan
+  ; CHECK-LABEL: %[[#]] = OpFunction %[[#]] None %[[#]] ; -- Begin function atan_float6_from_shuffle
+  ; CHECK: %[[#]] = OpLoad %[[#vec4f32]]
+  ; CHECK: %[[#]] = OpExtInst %[[#vec4f32]] %[[#ext]] Atan
+  ; CHECK: %[[#]] = OpExtInst %[[#vec2f32]] %[[#ext]] Atan
   %vec = load <4 x float>, ptr addrspace(10) @shuffle_f32_4
   %va = shufflevector <4 x float> %vec, <4 x float> %vec,
             <6 x i32> <i32 0, i32 1, i32 2, i32 3, i32 4, i32 5>
@@ -32,9 +32,9 @@ entry:
 
 define internal void @atan_half9() {
 entry:
-  ; CHECK-LABEL: %{{[0-9]+}} = OpFunction %{{[0-9]+}} None %{{[0-9]+}} ; -- Begin function atan_half9
-  ; CHECK-COUNT-2: %{{[0-9]+}} = OpExtInst %[[#vec4f16]] %[[#ext]] Atan
-  ; CHECK: %{{[0-9]+}} = OpExtInst %[[#f16]] %[[#ext]] Atan
+  ; CHECK-LABEL: %[[#]] = OpFunction %[[#]] None %[[#]] ; -- Begin function atan_half9
+  ; CHECK-COUNT-2: %[[#]] = OpExtInst %[[#vec4f16]] %[[#ext]] Atan
+  ; CHECK: %[[#]] = OpExtInst %[[#f16]] %[[#ext]] Atan
   %va = load <9 x half>, ptr addrspace(10) @wide_f16_9
   %r = call <9 x half> @llvm.atan.v9f16(<9 x half> %va)
   store <9 x half> %r, ptr addrspace(10) @wide_f16_9
@@ -43,8 +43,8 @@ entry:
 
 define internal void @atan_float16() {
 entry:
-  ; CHECK-LABEL: %{{[0-9]+}} = OpFunction %{{[0-9]+}} None %{{[0-9]+}} ; -- Begin function atan_float16
-  ; CHECK-COUNT-4: %{{[0-9]+}} = OpExtInst %[[#vec4f32]] %[[#ext]] Atan
+  ; CHECK-LABEL: %[[#]] = OpFunction %[[#]] None %[[#]] ; -- Begin function atan_float16
+  ; CHECK-COUNT-4: %[[#]] = OpExtInst %[[#vec4f32]] %[[#ext]] Atan
   %va = load <16 x float>, ptr addrspace(10) @wide_f32_16
   %r = call <16 x float> @llvm.atan.v16f32(<16 x float> %va)
   store <16 x float> %r, ptr addrspace(10) @wide_f32_16

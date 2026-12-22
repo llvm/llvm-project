@@ -38,8 +38,7 @@ using namespace llvm;
 #define GET_REGINFO_TARGET_DESC
 #include "MipsGenRegisterInfo.inc"
 
-MipsRegisterInfo::MipsRegisterInfo(const MipsSubtarget &STI)
-    : MipsGenRegisterInfo(Mips::RA), ArePtrs64bit(STI.getABI().ArePtrs64bit()) {
+MipsRegisterInfo::MipsRegisterInfo() : MipsGenRegisterInfo(Mips::RA) {
   MIPS_MC::initLLVMToCVRegMapping(this);
 }
 
@@ -88,6 +87,7 @@ MipsRegisterInfo::getCalleeSavedRegs(const MachineFunction *MF) const {
                                      : CSR_Interrupt_64_SaveList;
     else
       return Subtarget.hasMips32r6() ? CSR_Interrupt_32R6_SaveList
+             : Subtarget.hasDSP()    ? CSR_Interrupt_32_DSP_SaveList
                                      : CSR_Interrupt_32_SaveList;
   }
 
@@ -225,9 +225,9 @@ getReservedRegs(const MachineFunction &MF) const {
       Reserved.set(Mips::FP_64);
 
       // Reserve the base register if we need to both realign the stack and
-      // allocate variable-sized objects at runtime. This should test the
-      // same conditions as MipsFrameLowering::hasBP().
-      if (hasStackRealignment(MF) && MF.getFrameInfo().hasVarSizedObjects()) {
+      // address the frame while $sp moves.
+      if (static_cast<const MipsFrameLowering *>(Subtarget.getFrameLowering())
+              ->hasBP(MF)) {
         const MipsABIInfo &ABI = Subtarget.getABI();
         Reserved.set(ABI.getSavedReg(7, false));
         Reserved.set(ABI.getSavedReg(7, true));
@@ -343,6 +343,6 @@ bool MipsRegisterInfo::canRealignStack(const MachineFunction &MF) const {
     return true;
 
   // We have to reserve the base pointer register in the presence of variable
-  // sized objects.
+  // sized objects or when the call frame is too large to reserve.
   return MF.getRegInfo().canReserveReg(BP);
 }

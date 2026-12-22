@@ -1,3 +1,4 @@
+; XFAIL: padded-dwarf-in-goff
 ; RUN: %llc_dwarf -O0 -filetype=obj -dwarf-linkage-names=All < %s | llvm-dwarfdump -debug-info - | FileCheck %s
 
 ; Generated from clang with the following source:

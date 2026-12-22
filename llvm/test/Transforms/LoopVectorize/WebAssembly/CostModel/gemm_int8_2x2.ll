@@ -107,22 +107,22 @@ define void @remainder(ptr %lhs, ptr %rhs, ptr %out, i32 %start, i32 %end, i32 %
 ; MAX:  Cost of 7 for VF 8: INTERLEAVE-GROUP with factor 2, vp<%next.gep>
 ; MAX:    ir<%lhs0> = load from index 0
 ; MAX:    ir<%lhs1> = load from index 1
-; MAX:  Cost of 5 for VF 8: WIDEN-CAST ir<%lhs0.ext> = sext ir<%lhs0> to i32
+; MAX:  Cost of 3 for VF 8: WIDEN-CAST ir<%lhs0.ext> = sext ir<%lhs0> to i32
 ; MAX:  Cost of 7 for VF 8: INTERLEAVE-GROUP with factor 2, vp<%next.gep>.1
 ; MAX:    ir<%rhs0> = load from index 0
 ; MAX:    ir<%rhs1> = load from index 1
-; MAX:  Cost of 5 for VF 8: WIDEN-CAST ir<%rhs0.ext> = sext ir<%rhs0> to i32
+; MAX:  Cost of 3 for VF 8: WIDEN-CAST ir<%rhs0.ext> = sext ir<%rhs0> to i32
 ; MAX:  Cost of 2 for VF 8: WIDEN ir<%mul0> = mul nsw ir<%rhs0.ext>, ir<%lhs0.ext>
 ; MAX:  Cost of 2 for VF 8: WIDEN ir<%sum0.next> = add ir<%mul0>, ir<%sum0>
-; MAX:  Cost of 5 for VF 8: WIDEN-CAST ir<%lhs1.ext> = sext ir<%lhs1> to i32
+; MAX:  Cost of 3 for VF 8: WIDEN-CAST ir<%lhs1.ext> = sext ir<%lhs1> to i32
 ; MAX:  Cost of 2 for VF 8: WIDEN ir<%mul1> = mul nsw ir<%lhs1.ext>, ir<%rhs0.ext>
 ; MAX:  Cost of 2 for VF 8: WIDEN ir<%sum1.next> = add ir<%mul1>, ir<%sum1>
-; MAX:  Cost of 5 for VF 8: WIDEN-CAST ir<%rhs1.ext> = sext ir<%rhs1> to i32
+; MAX:  Cost of 3 for VF 8: WIDEN-CAST ir<%rhs1.ext> = sext ir<%rhs1> to i32
 ; MAX:  Cost of 2 for VF 8: WIDEN ir<%mul2> = mul nsw ir<%rhs1.ext>, ir<%lhs0.ext>
 ; MAX:  Cost of 2 for VF 8: WIDEN ir<%sum2.next> = add ir<%mul2>, ir<%sum2>
 ; MAX:  Cost of 2 for VF 8: WIDEN ir<%mul3> = mul nsw ir<%rhs1.ext>, ir<%lhs1.ext>
 ; MAX:  Cost of 2 for VF 8: WIDEN ir<%sum3.next> = add ir<%mul3>, ir<%sum3>
-; MAX:  Cost for VF 8: 58 (Estimated cost per lane: 7.25)
+; MAX:  Cost for VF 8: 50 (Estimated cost per lane: 6.25)
 ; MAX:  Cost of 1 for VF 16: WIDEN-REDUCTION-PHI ir<%sum0> = phi (add) vp<[[VP7]]>, vp<[[VP14:%[0-9]+]]> (VF scaled by 1/4)
 ; MAX:  Cost of 1 for VF 16: WIDEN-REDUCTION-PHI ir<%sum1> = phi (add) vp<[[VP8]]>, vp<[[VP15:%[0-9]+]]> (VF scaled by 1/4)
 ; MAX:  Cost of 1 for VF 16: WIDEN-REDUCTION-PHI ir<%sum2> = phi (add) vp<[[VP9]]>, vp<[[VP16:%[0-9]+]]> (VF scaled by 1/4)
@@ -364,36 +364,36 @@ define void @main_loop(ptr %lhs, ptr %rhs, ptr %out, i32 %end, i32 %acc0, i32 %a
 ; MAX:    ir<%lhs1> = load from index 1
 ; MAX:    ir<%lhs2> = load from index 2
 ; MAX:    ir<%lhs3> = load from index 3
-; MAX:  Cost of 5 for VF 8: WIDEN-CAST ir<%lhs0.ext> = sext ir<%lhs0> to i32
+; MAX:  Cost of 3 for VF 8: WIDEN-CAST ir<%lhs0.ext> = sext ir<%lhs0> to i32
 ; MAX:  Cost of 26 for VF 8: INTERLEAVE-GROUP with factor 4, vp<%next.gep>.1
 ; MAX:    ir<%rhs0> = load from index 0
 ; MAX:    ir<%rhs1> = load from index 1
 ; MAX:    ir<%rhs2> = load from index 2
 ; MAX:    ir<%rhs3> = load from index 3
-; MAX:  Cost of 5 for VF 8: WIDEN-CAST ir<%rhs0.ext> = sext ir<%rhs0> to i32
+; MAX:  Cost of 3 for VF 8: WIDEN-CAST ir<%rhs0.ext> = sext ir<%rhs0> to i32
 ; MAX:  Cost of 2 for VF 8: WIDEN ir<%mul0> = mul nsw ir<%rhs0.ext>, ir<%lhs0.ext>
 ; MAX:  Cost of 2 for VF 8: WIDEN ir<%sum0.half> = add ir<%mul0>, ir<%sum0>
-; MAX:  Cost of 5 for VF 8: WIDEN-CAST ir<%lhs1.ext> = sext ir<%lhs1> to i32
-; MAX:  Cost of 5 for VF 8: WIDEN-CAST ir<%rhs1.ext> = sext ir<%rhs1> to i32
+; MAX:  Cost of 3 for VF 8: WIDEN-CAST ir<%lhs1.ext> = sext ir<%lhs1> to i32
+; MAX:  Cost of 3 for VF 8: WIDEN-CAST ir<%rhs1.ext> = sext ir<%rhs1> to i32
 ; MAX:  Cost of 2 for VF 8: WIDEN ir<%mul1> = mul nsw ir<%rhs1.ext>, ir<%lhs1.ext>
 ; MAX:  Cost of 2 for VF 8: WIDEN ir<%sum0.next> = add ir<%sum0.half>, ir<%mul1>
-; MAX:  Cost of 5 for VF 8: WIDEN-CAST ir<%lhs2.ext> = sext ir<%lhs2> to i32
+; MAX:  Cost of 3 for VF 8: WIDEN-CAST ir<%lhs2.ext> = sext ir<%lhs2> to i32
 ; MAX:  Cost of 2 for VF 8: WIDEN ir<%mul2> = mul nsw ir<%lhs2.ext>, ir<%rhs0.ext>
 ; MAX:  Cost of 2 for VF 8: WIDEN ir<%sum1.half> = add ir<%mul2>, ir<%sum1>
-; MAX:  Cost of 5 for VF 8: WIDEN-CAST ir<%lhs3.ext> = sext ir<%lhs3> to i32
+; MAX:  Cost of 3 for VF 8: WIDEN-CAST ir<%lhs3.ext> = sext ir<%lhs3> to i32
 ; MAX:  Cost of 2 for VF 8: WIDEN ir<%mul3> = mul nsw ir<%lhs3.ext>, ir<%rhs1.ext>
 ; MAX:  Cost of 2 for VF 8: WIDEN ir<%sum1.next> = add ir<%sum1.half>, ir<%mul3>
-; MAX:  Cost of 5 for VF 8: WIDEN-CAST ir<%rhs2.ext> = sext ir<%rhs2> to i32
+; MAX:  Cost of 3 for VF 8: WIDEN-CAST ir<%rhs2.ext> = sext ir<%rhs2> to i32
 ; MAX:  Cost of 2 for VF 8: WIDEN ir<%mul4> = mul nsw ir<%rhs2.ext>, ir<%lhs0.ext>
 ; MAX:  Cost of 2 for VF 8: WIDEN ir<%sum2.half> = add ir<%mul4>, ir<%sum2>
-; MAX:  Cost of 5 for VF 8: WIDEN-CAST ir<%rhs3.ext> = sext ir<%rhs3> to i32
+; MAX:  Cost of 3 for VF 8: WIDEN-CAST ir<%rhs3.ext> = sext ir<%rhs3> to i32
 ; MAX:  Cost of 2 for VF 8: WIDEN ir<%mul5> = mul nsw ir<%rhs3.ext>, ir<%lhs1.ext>
 ; MAX:  Cost of 2 for VF 8: WIDEN ir<%sum2.next> = add ir<%sum2.half>, ir<%mul5>
 ; MAX:  Cost of 2 for VF 8: WIDEN ir<%mul6> = mul nsw ir<%rhs2.ext>, ir<%lhs2.ext>
 ; MAX:  Cost of 2 for VF 8: WIDEN ir<%sum3.half> = add ir<%mul6>, ir<%sum3>
 ; MAX:  Cost of 2 for VF 8: WIDEN ir<%mul7> = mul nsw ir<%rhs3.ext>, ir<%lhs3.ext>
 ; MAX:  Cost of 2 for VF 8: WIDEN ir<%sum3.next> = add ir<%sum3.half>, ir<%mul7>
-; MAX:  Cost for VF 8: 144 (Estimated cost per lane: 18)
+; MAX:  Cost for VF 8: 128 (Estimated cost per lane: 16)
 ; MAX:  Cost of 1 for VF 16: WIDEN-REDUCTION-PHI ir<%sum0> = phi (add) vp<[[VP7]]>, vp<[[VP15:%[0-9]+]]> (VF scaled by 1/4)
 ; MAX:  Cost of 1 for VF 16: WIDEN-REDUCTION-PHI ir<%sum1> = phi (add) vp<[[VP8]]>, vp<[[VP17:%[0-9]+]]> (VF scaled by 1/4)
 ; MAX:  Cost of 1 for VF 16: WIDEN-REDUCTION-PHI ir<%sum2> = phi (add) vp<[[VP9]]>, vp<[[VP19:%[0-9]+]]> (VF scaled by 1/4)

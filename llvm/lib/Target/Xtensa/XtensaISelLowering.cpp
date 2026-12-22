@@ -258,6 +258,8 @@ XtensaTargetLowering::XtensaTargetLowering(const TargetMachine &TM,
   setTruncStoreAction(MVT::f64, MVT::f16, Expand);
   setTruncStoreAction(MVT::f32, MVT::f16, Expand);
 
+  setAtomicLoadExtAction(ISD::ZEXTLOAD, MVT::i32, {MVT::i8, MVT::i16}, Legal);
+
   if (Subtarget.hasS32C1I()) {
     setMaxAtomicSizeInBitsSupported(32);
     setMinCmpXchgSizeInBits(32);
@@ -999,8 +1001,9 @@ SDValue XtensaTargetLowering::LowerImmediate(SDValue Op,
     Type *Ty = Type::getInt32Ty(*DAG.getContext());
     Constant *CV = ConstantInt::getSigned(Ty, Value);
     SDValue CP = DAG.getConstantPool(CV, MVT::i32);
-    SDValue Res =
-        DAG.getLoad(MVT::i32, DL, DAG.getEntryNode(), CP, MachinePointerInfo());
+    SDValue Res = DAG.getLoad(
+        MVT::i32, DL, DAG.getEntryNode(), CP,
+        MachinePointerInfo::getConstantPool(DAG.getMachineFunction()));
     return Res;
   }
   return Op;

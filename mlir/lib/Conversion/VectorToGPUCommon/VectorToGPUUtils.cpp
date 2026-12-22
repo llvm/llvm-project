@@ -54,6 +54,13 @@ template bool
 
 std::optional<gpu::MMAElementwiseOp>
 mlir::convertElementwiseOpToMMA(Operation *op) {
+  // MMA matrices are 2-D: only ops with a single 2-D vector result map to an
+  // MMA elementwise op.
+  if (op->getNumResults() != 1)
+    return std::nullopt;
+  auto vecType = dyn_cast<VectorType>(op->getResult(0).getType());
+  if (!vecType || vecType.getRank() != 2)
+    return std::nullopt;
   using MMAEwO = gpu::MMAElementwiseOp;
   return TypeSwitch<Operation *, std::optional<MMAEwO>>(op)
       .Case([](arith::AddFOp) { return MMAEwO::ADDF; })

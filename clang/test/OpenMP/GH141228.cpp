@@ -40,7 +40,7 @@ void test_for() {
 // CHECK-NOT: srcElementPast
 // CHECK: omp.arrayinit.body:
 // CHECK-NEXT: [[DST:%.+]] = phi ptr [
-// CHECK-NEXT: getelementptr %struct.A, ptr [[DST]], i32 1
+// CHECK-NEXT: getelementptr i8, ptr [[DST]], i64 4
 // CHECK: ret void
 
 void test_sections() {
@@ -61,7 +61,7 @@ void test_sections() {
 // CHECK-NOT: srcElementPast
 // CHECK: omp.arrayinit.body:
 // CHECK-NEXT: [[DST:%.+]] = phi ptr [
-// CHECK-NEXT: getelementptr %struct.A, ptr [[DST]], i32 1
+// CHECK-NEXT: getelementptr i8, ptr [[DST]], i64 4
 // CHECK: ret void
 
 void test_taskgroup() {
@@ -80,7 +80,7 @@ void test_taskgroup() {
 // CHECK-NOT: srcElementPast
 // CHECK: omp.arrayinit.body:
 // CHECK-NEXT: [[DST:%.+]] = phi ptr [
-// CHECK-NEXT: getelementptr %struct.A, ptr [[DST]], i32 1
+// CHECK-NEXT: getelementptr i8, ptr [[DST]], i64 4
 // CHECK: ret void
 
 void test_vla(int n) {
@@ -100,7 +100,7 @@ void test_vla(int n) {
 // CHECK-NOT: srcElementPast
 // CHECK: omp.arrayinit.body:
 // CHECK-NEXT: [[DST:%.+]] = phi ptr [
-// CHECK-NEXT: getelementptr %struct.A, ptr [[DST]], i32 1
+// CHECK-NEXT: getelementptr i8, ptr [[DST]], i64 4
 // CHECK: ret void
 
 // No default-initialization expression: elements are zero-initialized.
@@ -124,7 +124,7 @@ void test_int() {
 // CHECK-NEXT: [[DST:%.+]] = phi ptr [
 // CHECK-NEXT: [[ZERO:%.+]] = load i32, ptr @.init
 // CHECK-NEXT: store i32 [[ZERO]], ptr [[DST]]
-// CHECK-NEXT: getelementptr i32, ptr [[DST]], i32 1
+// CHECK-NEXT: getelementptr i8, ptr [[DST]], i64 4
 // CHECK: ret void
 
 // Non-trivial element type.
@@ -153,7 +153,7 @@ void test_nontrivial() {
 // CHECK: omp.arrayinit.body:
 // CHECK-NEXT: [[DST:%.+]] = phi ptr [
 // CHECK-NEXT: call void @_ZN1SC1Ev(ptr {{[^,]*}}[[DST]])
-// CHECK-NEXT: getelementptr %struct.S, ptr [[DST]], i32 1
+// CHECK-NEXT: getelementptr i8, ptr [[DST]], i64 4
 // CHECK: ret void
 // CHECK: define internal void @[[S_FINI]](ptr noundef %{{.+}})
 // CHECK: call void @_ZN1SD1Ev(
@@ -182,7 +182,7 @@ void test_with_initializer() {
 // CHECK-NEXT: [[SRC:%.+]] = phi ptr [
 // CHECK-NEXT: [[DST:%.+]] = phi ptr [
 // CHECK-NEXT: call void @.omp_initializer.{{[.0-9]*}}(ptr {{[^,]*}}[[DST]], ptr {{[^,]*}}[[SRC]])
-// CHECK-NEXT: getelementptr %struct.B, ptr [[SRC]], i32 1
+// CHECK-NEXT: getelementptr i8, ptr [[SRC]], i64 4
 // CHECK: ret void
 
 // Control: non-task reduction.
@@ -196,6 +196,6 @@ void test_nontask() {
 // CHECK-LABEL: define internal void @_Z12test_nontaskv.omp_outlined(
 // CHECK: omp.arrayinit.body:
 // CHECK-NEXT: [[DST:%.+]] = phi ptr [
-// CHECK-NEXT: getelementptr %struct.A, ptr [[DST]], i32 1
+// CHECK-NEXT: getelementptr i8, ptr [[DST]], i64 4
 
 #endif

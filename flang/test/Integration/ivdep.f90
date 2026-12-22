@@ -14,7 +14,7 @@ subroutine ivdep_test1
      !CHECK: %[[VAL_11:.*]] = mul nuw nsw i64 %[[VAL_10]], 1
      !CHECK: %[[VAL_12:.*]] = mul nuw nsw i64 %[[VAL_11]], 1
      !CHECK: %[[VAL_13:.*]] = add nuw nsw i64 %[[VAL_12]], 0
-     !CHECK: %[[VAL_14:.*]] = getelementptr nusw nuw i32, ptr {{.*}}, i64 %[[VAL_13]]
+     !CHECK: %[[VAL_14:.*]] = getelementptr nusw nuw [4 x i8], ptr {{.*}}, i64 %[[VAL_13]]
      !CHECK: store i32 %[[VAL_8]], ptr %[[VAL_14]], align 4, !llvm.access.group [[DISTRINCT]]
      !CHECK: %[[VAL_17:.*]] = sub i64 {{.*}}, 1
      !CHECK: br label {{.*}}, !llvm.loop ![[ANNOTATION:.*]]
@@ -37,20 +37,20 @@ subroutine ivdep_test2
      !CHECK: %[[VAL_13:.*]] = mul nuw nsw i64 %[[VAL_12]], 1
      !CHECK: %[[VAL_14:.*]] = mul nuw nsw i64 %[[VAL_13]], 1
      !CHECK: %[[VAL_15:.*]] = add nuw nsw i64 %[[VAL_14]], 0
-     !CHECK: %[[VAL_16:.*]] = getelementptr nusw nuw i32, ptr {{.*}}, i64 %[[VAL_15]]
+     !CHECK: %[[VAL_16:.*]] = getelementptr nusw nuw [4 x i8], ptr {{.*}}, i64 %[[VAL_15]]
      !CHECK: %[[VAL_17:.*]] = load i32, ptr {{.*}}, align 4, !llvm.access.group [[DISTRINCT1]] 
      !CHECK: %[[VAL_18:.*]] = sub nuw nsw i64 %[[VAL_11]], 1
      !CHECK: %[[VAL_19:.*]] = mul nuw nsw i64 %[[VAL_18]], 1
      !CHECK: %[[VAL_20:.*]] = mul nuw nsw i64 %[[VAL_19]], 1
      !CHECK: %[[VAL_21:.*]] = add nuw nsw i64 %[[VAL_20]], 0
-     !CHECK: %[[VAL_22:.*]] = getelementptr nusw nuw i32, ptr {{.*}}, i64 %[[VAL_21]]
+     !CHECK: %[[VAL_22:.*]] = getelementptr nusw nuw [4 x i8], ptr {{.*}}, i64 %[[VAL_21]]
      !CHECK: %[[VAL_23:.*]] = load i32, ptr {{.*}}, align 4, !llvm.access.group [[DISTRINCT1]] 
      !CHECK: %[[VAL_24:.*]] = add i32 %[[VAL_17]], %[[VAL_23]]
      !CHECK: %[[VAL_25:.*]] = sub nuw nsw i64 %[[VAL_11]], 1
      !CHECK: %[[VAL_26:.*]] = mul nuw nsw i64 %[[VAL_25]], 1
      !CHECK: %[[VAL_27:.*]] = mul nuw nsw i64 %[[VAL_26]], 1
      !CHECK: %[[VAL_28:.*]] = add nuw nsw i64 %[[VAL_27]], 0
-     !CHECK: %[[VAL_29:.*]] = getelementptr nusw nuw i32, ptr {{.*}}, i64 %[[VAL_28]]
+     !CHECK: %[[VAL_29:.*]] = getelementptr nusw nuw [4 x i8], ptr {{.*}}, i64 %[[VAL_28]]
      !CHECK: store i32 %[[VAL_24]], ptr %[[VAL_29]], align 4, !llvm.access.group [[DISTRINCT1]]
      !CHECK: %[[VAL_32:.*]] = sub i64 {{.*}}, 1
      !CHECK: br label {{.*}}, !llvm.loop ![[ANNOTATION1:.*]]
@@ -73,20 +73,20 @@ subroutine ivdep_test3
      !CHECK: %[[VAL_13:.*]] = mul nuw nsw i64 %[[VAL_12]], 1
      !CHECK: %[[VAL_14:.*]] = mul nuw nsw i64 %[[VAL_13]], 1
      !CHECK: %[[VAL_15:.*]] = add nuw nsw i64 %[[VAL_14]], 0
-     !CHECK: %[[VAL_16:.*]] = getelementptr nusw nuw i32, ptr {{.*}}, i64 %[[VAL_15]]
+     !CHECK: %[[VAL_16:.*]] = getelementptr nusw nuw [4 x i8], ptr {{.*}}, i64 %[[VAL_15]]
      !CHECK: %[[VAL_17:.*]] = load i32, ptr {{.*}}, align 4, !llvm.access.group [[DISTRINCT2]] 
      !CHECK: %[[VAL_18:.*]] = sub nuw nsw i64 %[[VAL_11]], 1
      !CHECK: %[[VAL_19:.*]] = mul nuw nsw i64 %[[VAL_18]], 1
      !CHECK: %[[VAL_20:.*]] = mul nuw nsw i64 %[[VAL_19]], 1
      !CHECK: %[[VAL_21:.*]] = add nuw nsw i64 %[[VAL_20]], 0
-     !CHECK: %[[VAL_22:.*]] = getelementptr nusw nuw i32, ptr {{.*}}, i64 %[[VAL_21]]
+     !CHECK: %[[VAL_22:.*]] = getelementptr nusw nuw [4 x i8], ptr {{.*}}, i64 %[[VAL_21]]
      !CHECK: %[[VAL_23:.*]] = load i32, ptr {{.*}}, align 4, !llvm.access.group [[DISTRINCT2]] 
      !CHECK: %[[VAL_24:.*]] = add i32 %[[VAL_17]], %[[VAL_23]]
      !CHECK: %[[VAL_25:.*]] = sub nuw nsw i64 %[[VAL_11]], 1
      !CHECK: %[[VAL_26:.*]] = mul nuw nsw i64 %[[VAL_25]], 1
      !CHECK: %[[VAL_27:.*]] = mul nuw nsw i64 %[[VAL_26]], 1
      !CHECK: %[[VAL_28:.*]] = add nuw nsw i64 %[[VAL_27]], 0
-     !CHECK: %[[VAL_29:.*]] = getelementptr nusw nuw i32, ptr {{.*}}, i64 %[[VAL_28]]
+     !CHECK: %[[VAL_29:.*]] = getelementptr nusw nuw [4 x i8], ptr {{.*}}, i64 %[[VAL_28]]
      !CHECK: store i32 %[[VAL_24]], ptr %[[VAL_29]], align 4, !llvm.access.group [[DISTRINCT2]]
      !CHECK: call void @_QFivdep_test3Pfoo(), !llvm.access.group [[DISTRINCT2]]
      !CHECK: %[[VAL_32:.*]] = sub i64 {{.*}}, 1
@@ -119,6 +119,7 @@ end subroutine ivdep_test4
 ! CHECK: ![[ANNOTATION2]] = distinct !{![[ANNOTATION2]], ![[PARALLEL_ACCESSES2:.*]]}
 ! CHECK: ![[PARALLEL_ACCESSES2]] = !{!"llvm.loop.parallel_accesses", [[DISTRINCT2]]}
 ! CHECK: [[DISTRINCT3:.*]] = distinct !{}
-! CHECK: ![[ANNOTATION3]] = distinct !{![[ANNOTATION3]], ![[VECTORIZE:.*]], ![[PARALLEL_ACCESSES3:.*]]}
+! CHECK: ![[ANNOTATION3]] = distinct !{![[ANNOTATION3]], ![[VECTORIZE:[0-9]+]], ![[FP_UNSAFE:[0-9]+]], ![[PARALLEL_ACCESSES3:.*]]}
 ! CHECK: ![[VECTORIZE]] = !{!"llvm.loop.vectorize.enable"}
+! CHECK: ![[FP_UNSAFE]] = !{!"llvm.loop.vectorize.fp_unsafe.enable"}
 ! CHECK: ![[PARALLEL_ACCESSES3]] = !{!"llvm.loop.parallel_accesses", [[DISTRINCT3]]}

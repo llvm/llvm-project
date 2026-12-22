@@ -141,7 +141,7 @@ Searcher::CallbackReturn BreakpointResolverAddress::SearchCallback(
         }
       }
 
-      m_resolved_addr = m_addr.GetLoadAddress(&breakpoint.GetTarget());
+      m_resolved_addr = m_addr.GetProcessAddress(&breakpoint.GetTarget());
       BreakpointLocationSP bp_loc_sp(AddLocation(m_addr));
       if (bp_loc_sp && !breakpoint.IsInternal()) {
         StreamString s;
@@ -150,8 +150,8 @@ Searcher::CallbackReturn BreakpointResolverAddress::SearchCallback(
       }
     } else {
       BreakpointLocationSP loc_sp = breakpoint.GetLocationAtIndex(0);
-      lldb::addr_t cur_load_location =
-          m_addr.GetLoadAddress(&breakpoint.GetTarget());
+      ProcessAddress cur_load_location =
+          m_addr.GetProcessAddress(&breakpoint.GetTarget());
       if (cur_load_location != m_resolved_addr) {
         m_resolved_addr = cur_load_location;
         if (llvm::Error error = loc_sp->ClearBreakpointSite())

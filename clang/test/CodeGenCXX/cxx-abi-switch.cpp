@@ -5,6 +5,8 @@
 //
 // RUN: %clang_cc1 %s -emit-llvm -o - -triple=x86_64-unknown-fuchsia -fc++-abi=itanium | FileCheck %s
 // RUN: %clang_cc1 %s -emit-llvm -o - -triple=aarch64-unknown-fuchsia -fc++-abi=itanium | FileCheck %s
+// RUN: %if cir-enabled %{ %clang_cc1 -fclangir %s -emit-llvm -o - -triple=x86_64-unknown-fuchsia -fc++-abi=itanium | FileCheck %s %}
+// RUN: %if cir-enabled %{ %clang_cc1 -fclangir %s -emit-llvm -o - -triple=aarch64-unknown-fuchsia -fc++-abi=itanium | FileCheck %s %}
 
 class A {
 public:
@@ -22,7 +24,7 @@ public:
 B::B(int *i) : i_(i) {}
 B::~B() {}
 
-// CHECK: define{{.*}} void @_ZN1BC2EPi(ptr {{[^,]*}} %this, ptr noundef %i)
-// CHECK: define{{.*}} void @_ZN1BC1EPi(ptr {{[^,]*}} %this, ptr noundef %i)
-// CHECK: define{{.*}} void @_ZN1BD2Ev(ptr {{[^,]*}} %this)
-// CHECK: define{{.*}} void @_ZN1BD1Ev(ptr {{[^,]*}} %this)
+// CHECK: define{{.*}} void @_ZN1BC2EPi(ptr {{[^,]*}} %{{.*}}, ptr noundef %{{.*}})
+// CHECK: define{{.*}} void @_ZN1BC1EPi(ptr {{[^,]*}} %{{.*}}, ptr noundef %{{.*}})
+// CHECK: define{{.*}} void @_ZN1BD2Ev(ptr {{[^,]*}} %{{.*}})
+// CHECK: define{{.*}} void @_ZN1BD1Ev(ptr {{[^,]*}} %{{.*}})

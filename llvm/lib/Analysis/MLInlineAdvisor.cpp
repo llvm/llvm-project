@@ -46,7 +46,7 @@ using CompiledModelType = NoopSavedModelImpl;
 #endif
 
 #include "llvm/Analysis/EmitCModelRunner.h"
-#include "llvm/Analysis/InlinerModels.h"
+#include "llvm/Analysis/InlinerModels.inc"
 
 enum class EmitCModelChoice {
   Default,
@@ -73,7 +73,8 @@ createEmitCModelRunner(LLVMContext &Ctx,
     return nullptr;
 #define MLGO_MODEL(CLASS_NAME, CLI_FLAG)                                       \
   case EmitCModelChoice::CLASS_NAME:                                           \
-    return std::make_unique<EmitCModelRunner<CLASS_NAME>>(Ctx, InputFeatures);
+    return EmitCModelRunner<CLASS_NAME>::createAndEnsureValid(Ctx,             \
+                                                              InputFeatures);
 #include "llvm/Analysis/InlinerModels.def"
   }
   llvm_unreachable("Unknown MLGO model type!");
@@ -433,14 +434,14 @@ std::unique_ptr<InlineAdvice> MLInlineAdvisor::getAdviceImpl(CallBase &CB) {
     CostEstimate = *IsCallSiteInlinable;
   }
 
+  if (Mandatory)
+    return getMandatoryAdvice(CB, true);
+
   const auto CostFeatures =
       llvm::getInliningCostFeatures(CB, TIR, GetAssumptionCache);
   if (!CostFeatures) {
     return std::make_unique<InlineAdvice>(this, CB, ORE, false);
   }
-
-  if (Mandatory)
-    return getMandatoryAdvice(CB, true);
 
   auto NumCtantParams = 0;
   for (auto I = CB.arg_begin(), E = CB.arg_end(); I != E; ++I) {

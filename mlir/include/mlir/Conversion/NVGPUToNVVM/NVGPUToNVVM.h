@@ -19,10 +19,12 @@ class MemRefType;
 class Pass;
 class RewritePatternSet;
 class TypeConverter;
+} // namespace mlir
 
 #define GEN_PASS_DECL_CONVERTNVGPUTONVVMPASS
 #include "mlir/Conversion/Passes.h.inc"
 
+namespace mlir {
 namespace nvgpu {
 class MBarrierGroupType;
 

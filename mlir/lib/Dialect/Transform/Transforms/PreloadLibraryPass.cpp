@@ -12,12 +12,8 @@
 
 using namespace mlir;
 
-namespace mlir {
-namespace transform {
 #define GEN_PASS_DEF_PRELOADLIBRARYPASS
 #include "mlir/Dialect/Transform/Transforms/Passes.h.inc"
-} // namespace transform
-} // namespace mlir
 
 namespace {
 class PreloadLibraryPass

@@ -205,6 +205,34 @@ define i5 @shl1_nsw_nsw_increment(i5 %x, i5 %y) {
   ret i5 %m
 }
 
+; In i2, (1 << 0) + 1 wraps to -2, so nsw must not be propagated.
+; The loop hides that %c is 1 until after the mul is visited.
+
+define i2 @shl1_nsw_nsw_increment_i2(i2 noundef %x0, i2 %z, i1 %b) {
+; CHECK-LABEL: @shl1_nsw_nsw_increment_i2(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    br label [[LOOP:%.*]]
+; CHECK:       loop:
+; CHECK-NEXT:    br i1 [[B:%.*]], label [[LOOP]], label [[EXIT:%.*]]
+; CHECK:       exit:
+; CHECK-NEXT:    [[MULSHL:%.*]] = shl i2 [[X0:%.*]], [[Z:%.*]]
+; CHECK-NEXT:    [[M1:%.*]] = add i2 [[MULSHL]], [[X0]]
+; CHECK-NEXT:    ret i2 [[M1]]
+;
+entry:
+  br label %loop
+loop:
+  %c = phi i2 [ 1, %entry ], [ %cn, %loop ]
+  %x = mul i2 %x0, %c
+  %pow2z = shl nsw i2 %c, %z
+  %z1 = add i2 %pow2z, 1
+  %m = mul nsw i2 %x, %z1
+  %cn = or i2 %c, %c
+  br i1 %b, label %loop, label %exit
+exit:
+  ret i2 %m
+}
+
 define i5 @shl1_nsw_nsw_increment_commute(i5 %x, i5 %y) {
 ; CHECK-LABEL: @shl1_nsw_nsw_increment_commute(
 ; CHECK-NEXT:    [[Y_FR:%.*]] = freeze i5 [[Y:%.*]]

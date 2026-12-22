@@ -27,7 +27,6 @@ protected:
   std::string CPU;
 
   bool HardFloat = false;
-  bool HardFloatABI = false;
   bool FPUV2_SF = false;
   bool FPUV2_DF = false;
   bool FPUV3_SF = false;

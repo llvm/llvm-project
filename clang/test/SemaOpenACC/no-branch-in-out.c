@@ -1,4 +1,4 @@
-// RUN: %clang_cc1 %s -verify -fopenacc -fnamed-loops
+// RUN: %clang_cc1 %s -verify -fopenacc -std=c2y
 
 void BreakContinue() {
 

@@ -9,6 +9,8 @@
 #include "src/string/strcmp.h"
 #include "test/UnitTest/Test.h"
 
+#include <stddef.h>
+
 TEST(LlvmLibcStrCmpTest, EmptyStringsShouldReturnZero) {
   const char *s1 = "";
   const char *s2 = "";
@@ -102,4 +104,42 @@ TEST(LlvmLibcStrCmpTest, CharactersGreaterThan127ShouldBePositive) {
   const char s2[] = {'\0'};
   int result = LIBC_NAMESPACE::strcmp(s1, s2);
   ASSERT_GT(result, 0);
+}
+
+TEST(LlvmLibcStrCmpTest, LongAndUnalignedStrings) {
+  // Exercise multi-vector block loop and unaligned/tail paths, including
+  // strings terminating right before sanitizer stack redzones.
+  alignas(64) char buf1[200];
+  alignas(64) char buf2[200];
+  for (size_t len = 0; len < sizeof(buf1); ++len) {
+    for (size_t i = 0; i < len; ++i) {
+      buf1[i] = static_cast<char>('a' + (i % 26));
+      buf2[i] = buf1[i];
+    }
+    buf1[len] = '\0';
+    buf2[len] = '\0';
+    ASSERT_EQ(LIBC_NAMESPACE::strcmp(buf1, buf2), 0);
+    if (len > 0) {
+      char orig = buf2[len - 1];
+      buf2[len - 1] = (orig == 'z') ? 'a' : 'z';
+      if (orig < buf2[len - 1]) {
+        ASSERT_LT(LIBC_NAMESPACE::strcmp(buf1, buf2), 0);
+        ASSERT_GT(LIBC_NAMESPACE::strcmp(buf2, buf1), 0);
+      } else {
+        ASSERT_GT(LIBC_NAMESPACE::strcmp(buf1, buf2), 0);
+        ASSERT_LT(LIBC_NAMESPACE::strcmp(buf2, buf1), 0);
+      }
+      buf2[len - 1] = orig;
+    }
+  }
+
+  // Misaligned starts terminating at the last byte of the stack buffers
+  // (immediately before the sanitizer redzone).
+  for (size_t off = 0; off < 16; ++off) {
+    ASSERT_EQ(LIBC_NAMESPACE::strcmp(buf1 + off, buf2 + off), 0);
+    buf2[sizeof(buf2) - 2] = 'Z';
+    ASSERT_GT(LIBC_NAMESPACE::strcmp(buf1 + off, buf2 + off), 0);
+    ASSERT_LT(LIBC_NAMESPACE::strcmp(buf2 + off, buf1 + off), 0);
+    buf2[sizeof(buf2) - 2] = buf1[sizeof(buf1) - 2];
+  }
 }

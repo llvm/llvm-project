@@ -1221,7 +1221,7 @@ define i32 @srem_constpow2() {
 ; AVX2-NEXT:  Cost Model: Found costs of RThru:0 CodeSize:1 Lat:1 SizeLat:1 for: ret i32 undef
 ;
 ; AVX512F-LABEL: 'srem_constpow2'
-; AVX512F-NEXT:  Cost Model: Found costs of RThru:6 CodeSize:6 Lat:11 SizeLat:7 for: %I64 = srem i64 undef, 16
+; AVX512F-NEXT:  Cost Model: Found costs of RThru:6 CodeSize:6 Lat:8 SizeLat:7 for: %I64 = srem i64 undef, 16
 ; AVX512F-NEXT:  Cost Model: Found costs of RThru:11 CodeSize:13 Lat:15 SizeLat:13 for: %V2i64 = srem <2 x i64> undef, <i64 8, i64 16>
 ; AVX512F-NEXT:  Cost Model: Found costs of RThru:11 CodeSize:13 Lat:15 SizeLat:20 for: %V4i64 = srem <4 x i64> undef, <i64 2, i64 4, i64 8, i64 16>
 ; AVX512F-NEXT:  Cost Model: Found costs of RThru:11 CodeSize:13 Lat:14 SizeLat:13 for: %V8i64 = srem <8 x i64> undef, <i64 2, i64 4, i64 8, i64 16, i64 32, i64 64, i64 128, i64 256>
@@ -1240,7 +1240,7 @@ define i32 @srem_constpow2() {
 ; AVX512F-NEXT:  Cost Model: Found costs of RThru:0 CodeSize:1 Lat:1 SizeLat:1 for: ret i32 undef
 ;
 ; AVX512BW-LABEL: 'srem_constpow2'
-; AVX512BW-NEXT:  Cost Model: Found costs of RThru:6 CodeSize:6 Lat:11 SizeLat:7 for: %I64 = srem i64 undef, 16
+; AVX512BW-NEXT:  Cost Model: Found costs of RThru:6 CodeSize:6 Lat:8 SizeLat:7 for: %I64 = srem i64 undef, 16
 ; AVX512BW-NEXT:  Cost Model: Found costs of RThru:11 CodeSize:13 Lat:15 SizeLat:13 for: %V2i64 = srem <2 x i64> undef, <i64 8, i64 16>
 ; AVX512BW-NEXT:  Cost Model: Found costs of RThru:11 CodeSize:13 Lat:15 SizeLat:18 for: %V4i64 = srem <4 x i64> undef, <i64 2, i64 4, i64 8, i64 16>
 ; AVX512BW-NEXT:  Cost Model: Found costs of RThru:11 CodeSize:13 Lat:14 SizeLat:13 for: %V8i64 = srem <8 x i64> undef, <i64 2, i64 4, i64 8, i64 16, i64 32, i64 64, i64 128, i64 256>
@@ -1259,7 +1259,7 @@ define i32 @srem_constpow2() {
 ; AVX512BW-NEXT:  Cost Model: Found costs of RThru:0 CodeSize:1 Lat:1 SizeLat:1 for: ret i32 undef
 ;
 ; AVX512DQ-LABEL: 'srem_constpow2'
-; AVX512DQ-NEXT:  Cost Model: Found costs of RThru:6 CodeSize:6 Lat:11 SizeLat:7 for: %I64 = srem i64 undef, 16
+; AVX512DQ-NEXT:  Cost Model: Found costs of RThru:6 CodeSize:6 Lat:8 SizeLat:7 for: %I64 = srem i64 undef, 16
 ; AVX512DQ-NEXT:  Cost Model: Found costs of RThru:7 CodeSize:6 Lat:20 SizeLat:8 for: %V2i64 = srem <2 x i64> undef, <i64 8, i64 16>
 ; AVX512DQ-NEXT:  Cost Model: Found costs of RThru:7 CodeSize:6 Lat:20 SizeLat:10 for: %V4i64 = srem <4 x i64> undef, <i64 2, i64 4, i64 8, i64 16>
 ; AVX512DQ-NEXT:  Cost Model: Found costs of RThru:8 CodeSize:6 Lat:20 SizeLat:8 for: %V8i64 = srem <8 x i64> undef, <i64 2, i64 4, i64 8, i64 16, i64 32, i64 64, i64 128, i64 256>
@@ -1516,7 +1516,7 @@ define i32 @srem_uniformconstpow2() {
 ; AVX2-NEXT:  Cost Model: Found costs of RThru:0 CodeSize:1 Lat:1 SizeLat:1 for: ret i32 undef
 ;
 ; AVX512F-LABEL: 'srem_uniformconstpow2'
-; AVX512F-NEXT:  Cost Model: Found costs of RThru:6 CodeSize:6 Lat:11 SizeLat:7 for: %I64 = srem i64 undef, 16
+; AVX512F-NEXT:  Cost Model: Found costs of RThru:6 CodeSize:6 Lat:8 SizeLat:7 for: %I64 = srem i64 undef, 16
 ; AVX512F-NEXT:  Cost Model: Found costs of RThru:11 CodeSize:13 Lat:15 SizeLat:13 for: %V2i64 = srem <2 x i64> undef, splat (i64 16)
 ; AVX512F-NEXT:  Cost Model: Found costs of RThru:11 CodeSize:13 Lat:15 SizeLat:20 for: %V4i64 = srem <4 x i64> undef, splat (i64 16)
 ; AVX512F-NEXT:  Cost Model: Found costs of RThru:11 CodeSize:13 Lat:14 SizeLat:13 for: %V8i64 = srem <8 x i64> undef, splat (i64 16)
@@ -1535,7 +1535,7 @@ define i32 @srem_uniformconstpow2() {
 ; AVX512F-NEXT:  Cost Model: Found costs of RThru:0 CodeSize:1 Lat:1 SizeLat:1 for: ret i32 undef
 ;
 ; AVX512BW-LABEL: 'srem_uniformconstpow2'
-; AVX512BW-NEXT:  Cost Model: Found costs of RThru:6 CodeSize:6 Lat:11 SizeLat:7 for: %I64 = srem i64 undef, 16
+; AVX512BW-NEXT:  Cost Model: Found costs of RThru:6 CodeSize:6 Lat:8 SizeLat:7 for: %I64 = srem i64 undef, 16
 ; AVX512BW-NEXT:  Cost Model: Found costs of RThru:11 CodeSize:13 Lat:15 SizeLat:13 for: %V2i64 = srem <2 x i64> undef, splat (i64 16)
 ; AVX512BW-NEXT:  Cost Model: Found costs of RThru:11 CodeSize:13 Lat:15 SizeLat:18 for: %V4i64 = srem <4 x i64> undef, splat (i64 16)
 ; AVX512BW-NEXT:  Cost Model: Found costs of RThru:11 CodeSize:13 Lat:14 SizeLat:13 for: %V8i64 = srem <8 x i64> undef, splat (i64 16)
@@ -1554,7 +1554,7 @@ define i32 @srem_uniformconstpow2() {
 ; AVX512BW-NEXT:  Cost Model: Found costs of RThru:0 CodeSize:1 Lat:1 SizeLat:1 for: ret i32 undef
 ;
 ; AVX512DQ-LABEL: 'srem_uniformconstpow2'
-; AVX512DQ-NEXT:  Cost Model: Found costs of RThru:6 CodeSize:6 Lat:11 SizeLat:7 for: %I64 = srem i64 undef, 16
+; AVX512DQ-NEXT:  Cost Model: Found costs of RThru:6 CodeSize:6 Lat:8 SizeLat:7 for: %I64 = srem i64 undef, 16
 ; AVX512DQ-NEXT:  Cost Model: Found costs of RThru:7 CodeSize:6 Lat:20 SizeLat:8 for: %V2i64 = srem <2 x i64> undef, splat (i64 16)
 ; AVX512DQ-NEXT:  Cost Model: Found costs of RThru:7 CodeSize:6 Lat:20 SizeLat:10 for: %V4i64 = srem <4 x i64> undef, splat (i64 16)
 ; AVX512DQ-NEXT:  Cost Model: Found costs of RThru:8 CodeSize:6 Lat:20 SizeLat:8 for: %V8i64 = srem <8 x i64> undef, splat (i64 16)

@@ -163,11 +163,12 @@ def fold_fabs_fptrunc : GICombineRule<
   (apply [{ Helper.applyFoldFAbsFptrunc(*${fabs}, *${fptrunc}); }])>;
 
 // Utilize 24-bit v_mul instructions
+def mul24_matchdata : GIDefMatchData<"bool">;
 def mul24 : GICombineRule<
-  (defs root:$mul),
-  (match (G_MUL $dst, $src0, $src1):$mul,
-         [{ return matchCombine_mul24(*${mul}); }]),
-  (apply [{ applyCombine_mul24(*${mul}); }])>;
+  (defs root:$mul, mul24_matchdata:$matchinfo),
+  (match (G_MUL i32:$dst, $src0, $src1):$mul,
+         [{ return matchCombine_mul24(*${mul}, ${matchinfo}); }]),
+  (apply [{ applyCombine_mul24(*${mul}, ${matchinfo}); }])>;
 
 // Detects s_mul_u64 instructions whose higher bits are zero/sign extended.
 def smulu64 : GICombineRule<
@@ -175,6 +176,12 @@ def smulu64 : GICombineRule<
   (match (G_MUL $dst, $src0, $src1):$smul,
          [{ return matchCombine_s_mul_u64(*${smul}, ${matchinfo}); }]),
   (apply [{ Helper.replaceOpcodeWith(*${smul}, ${matchinfo}); }])>;
+
+def narrow_shl_to_i32 : GICombineRule<
+  (defs root:$shl, unsigned_matchinfo:$amt, unsigned_matchinfo:$flags),
+  (match (G_SHL i64:$dst, $src0, $src1):$shl,
+         [{ return matchCombineNarrowShlTo32(*${shl}, ${amt}, ${flags}); }]),
+  (apply [{ applyCombineNarrowShlTo32(*${shl}, ${amt}, ${flags}); }])>;
 
 def sign_exension_in_reg_matchdata : GIDefMatchData<"std::pair<MachineInstr *, unsigned>">;
 
@@ -255,6 +262,22 @@ def combine_or_s64_with_s32_mask : combine_binop_s64_with_s32_mask<G_OR>;
 def combine_and_s64_with_s32_mask : combine_binop_s64_with_s32_mask<G_AND>;
 def binop_s64_with_s32_mask_combines : GICombineGroup<[
   combine_or_s64_with_s32_mask, combine_and_s64_with_s32_mask
+]>;
+
+// Narrow a 64-bit shift to 32-bit when the amount is KnownBits >= 32 but not constant.
+class shift_known_ge_half_width<Instruction opc> : GICombineRule<
+  (defs root:$root, build_fn_matchinfo:$matchinfo),
+  (match (opc $root, $src, $amt):$root,
+         [{ return Helper.matchShiftKnownGeHalfWidth(*${root}, ${matchinfo}); }]),
+  (apply [{ Helper.applyBuildFn(*${root}, ${matchinfo}); }])>;
+
+def shift_known_ge_half_width_shl : shift_known_ge_half_width<G_SHL>;
+def shift_known_ge_half_width_lshr : shift_known_ge_half_width<G_LSHR>;
+def shift_known_ge_half_width_ashr : shift_known_ge_half_width<G_ASHR>;
+
+def shift_known_ge_half_width_combines : GICombineGroup<[
+  shift_known_ge_half_width_shl, shift_known_ge_half_width_lshr,
+  shift_known_ge_half_width_ashr
 ]>;
 
 // (or i64:x, (zext i32:y)) -> i64:(merge (or lo_32(x), i32:y), hi_32(x))
@@ -366,6 +389,26 @@ def expand_promoted_fmed3 : GICombineRule<
 
 } // End Predicates = [NotHasMed3_16]
 
+// Only the low 5 bits of a 32-bit bitfield extract offset are used, and the
+// low 6 bits of a 64-bit one. Replace a constant offset that is not less than
+// the bit width with its low bits.
+class bfe_constant_offset<dag pat> : GICombineRule<
+  (defs root:$bfe, build_fn_matchinfo:$matchinfo),
+  (match pat:$bfe,
+         [{ return Helper.matchBFEConstantOffset(${dst}, ${offset}, ${matchinfo}); }]),
+  (apply [{ Helper.applyBuildFnNoErase(*${bfe}, ${matchinfo}); }])>;
+
+def bfe_constant_offset_combines : GICombineGroup<[
+  bfe_constant_offset<(int_amdgcn_sbfe i32:$dst, $src, $offset, $width)>,
+  bfe_constant_offset<(int_amdgcn_ubfe i32:$dst, $src, $offset, $width)>,
+  bfe_constant_offset<(G_SBFX i32:$dst, $src, $offset, $width)>,
+  bfe_constant_offset<(G_UBFX i32:$dst, $src, $offset, $width)>,
+  bfe_constant_offset<(int_amdgcn_sbfe i64:$dst, $src, $offset, $width)>,
+  bfe_constant_offset<(int_amdgcn_ubfe i64:$dst, $src, $offset, $width)>,
+  bfe_constant_offset<(G_SBFX i64:$dst, $src, $offset, $width)>,
+  bfe_constant_offset<(G_UBFX i64:$dst, $src, $offset, $width)>
+]>;
+
 // Combines which should only apply on SI/CI
 def gfx6gfx7_combines : GICombineGroup<[fcmp_select_to_fmin_fmax_legacy]>;
 
@@ -387,9 +430,11 @@ def AMDGPUPostLegalizerCombiner: GICombiner<
   [all_combines, gfx6gfx7_combines, gfx8_combines, combine_fmul_with_select_to_fldexp,
    uchar_to_float, cvt_f32_ubyteN, remove_fcanonicalize, foldable_fneg,
    fold_fabs_fptrunc, rcp_sqrt_to_rsq, fdiv_by_sqrt_to_rsq_f16,
-   sign_extension_in_reg, smulu64, trunc_lshr16_to_unmerge,
+   sign_extension_in_reg, smulu64, narrow_shl_to_i32, trunc_lshr16_to_unmerge,
+   shift_known_ge_half_width_combines,
    binop_s64_with_s32_mask_combines, combine_or_s64_s32,
-   fold_carry_into_addsub_combines, simplify_demanded_bits]> {
+   fold_carry_into_addsub_combines, simplify_demanded_bits,
+   bfe_constant_offset_combines]> {
   let CombineAllMethodName = "tryCombineAllImpl";
 }
 

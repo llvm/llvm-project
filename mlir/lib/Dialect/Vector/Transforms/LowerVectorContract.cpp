@@ -1196,15 +1196,11 @@ public:
     // Vector mask setup.
     OpBuilder::InsertionGuard guard(rewriter);
     auto maskableOp = cast<vector::MaskableOpInterface>(op.getOperation());
-    Operation *rootOp;
+    Operation *rootOp = vector::getMaskingOpOrSelf(op);
+    rewriter.setInsertionPoint(rootOp);
     Value mask;
-    if (maskableOp.isMasked()) {
-      rewriter.setInsertionPoint(maskableOp.getMaskingOp());
-      rootOp = maskableOp.getMaskingOp();
+    if (maskableOp.isMasked())
       mask = maskableOp.getMaskingOp().getMask();
-    } else {
-      rootOp = op;
-    }
 
     if (!rhsType) {
       // Special case: AXPY operation.

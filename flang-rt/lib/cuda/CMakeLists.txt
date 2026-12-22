@@ -10,6 +10,7 @@ add_flangrt_library(flang_rt.cuda STATIC SHARED
   allocatable.cpp
   allocator.cpp
   descriptor.cpp
+  graph.cpp
   init.cpp
   kernel.cpp
   memmove-function.cpp

@@ -184,23 +184,30 @@ ProcessFreeBSDKernelCore::~ProcessFreeBSDKernelCore() {
   // this class, then Process::~Process() might have problems trying to fully
   // destroy the broadcaster.
   Finalize(/*destructing=*/true);
+
+  // A successful probe can be discarded before DoDestroy() runs.
+  if (m_kvm)
+    kvm_close(m_kvm);
 }
 
 lldb::ProcessSP ProcessFreeBSDKernelCore::CreateInstance(
     lldb::TargetSP target_sp, ListenerSP listener_sp,
     const FileSpec *crash_file, bool can_connect) {
   ModuleSP executable = target_sp->GetExecutableModule();
-  if (crash_file && !can_connect && executable) {
-    char errbuf[_POSIX2_LINE_MAX];
-    kvm_t *kvm = OpenKVM(executable, *crash_file, O_RDONLY, errbuf);
-    if (kvm) {
-      kvm_close(kvm);
-      return std::make_shared<ProcessFreeBSDKernelCore>(target_sp, listener_sp,
-                                                        *crash_file);
-    }
+  if (!crash_file || can_connect || !executable)
+    return nullptr;
+
+  char errbuf[_POSIX2_LINE_MAX];
+  kvm_t *kvm = OpenKVM(executable, *crash_file, O_RDONLY, errbuf);
+  if (!kvm) {
     LLDB_LOGF(GetLog(LLDBLog::Process), "FreeBSD-Kernel-Core: %s", errbuf);
+    return nullptr;
   }
-  return nullptr;
+
+  auto process = std::make_shared<ProcessFreeBSDKernelCore>(
+      target_sp, listener_sp, *crash_file);
+  process->m_kvm = kvm;
+  return process;
 }
 
 void ProcessFreeBSDKernelCore::Initialize() {
@@ -254,9 +261,14 @@ Status ProcessFreeBSDKernelCore::DoLoadCore() {
   bool symbols_changed = SetKernelDebugFile(executable);
 
   char errbuf[_POSIX2_LINE_MAX];
-  const int flags =
-      GetGlobalPluginProperties().GetReadOnly() ? O_RDONLY : O_RDWR;
-  m_kvm = OpenKVM(executable, GetCoreFile(), flags, errbuf);
+  const bool read_only = GetGlobalPluginProperties().GetReadOnly();
+  // The probe already initialized address translation for read-only access.
+  if (!m_kvm || !read_only) {
+    if (m_kvm)
+      kvm_close(m_kvm);
+    m_kvm = OpenKVM(executable, GetCoreFile(), read_only ? O_RDONLY : O_RDWR,
+                    errbuf);
+  }
 
   if (!m_kvm) {
     LLDB_LOGF(GetLog(LLDBLog::Process), "FreeBSD-Kernel-Core: %s", errbuf);
@@ -290,6 +302,7 @@ Status ProcessFreeBSDKernelCore::DoDestroy() {
     return Status::FromErrorString("kvm file descriptor is not set.");
 
   kvm_close(m_kvm);
+  m_kvm = nullptr;
   return Status();
 }
 
@@ -612,7 +625,7 @@ ProcessFreeBSDKernelCore::DoReadMemory(const ProcessAddress &process_addr,
 
 lldb::addr_t ProcessFreeBSDKernelCore::FindSymbol(const char *name) {
   ModuleSP mod_sp = GetTarget().GetExecutableModule();
-  const Symbol *sym = mod_sp->FindFirstSymbolWithNameAndType(ConstString(name));
+  const Symbol *sym = mod_sp->FindFirstSymbolWithNameAndType(name);
   return sym ? sym->GetLoadAddress(&GetTarget()) : LLDB_INVALID_ADDRESS;
 }
 
@@ -622,7 +635,7 @@ int ProcessFreeBSDKernelCore::ResolveKVMSymbol(const char *name,
     return 1;
 
   const Symbol *symbol =
-      g_kvm_kernel_module->FindFirstSymbolWithNameAndType(ConstString(name));
+      g_kvm_kernel_module->FindFirstSymbolWithNameAndType(name);
   if (!symbol)
     return 1;
 

@@ -30,8 +30,7 @@ class TensorDialect;
 namespace vector {
 class VectorDialect;
 } // namespace vector
-
-namespace memref {
+} // namespace mlir
 
 //===----------------------------------------------------------------------===//
 // Passes
@@ -46,8 +45,5 @@ namespace memref {
 
 #define GEN_PASS_REGISTRATION
 #include "mlir/Dialect/MemRef/Transforms/Passes.h.inc"
-
-} // namespace memref
-} // namespace mlir
 
 #endif // MLIR_DIALECT_MEMREF_TRANSFORMS_PASSES_H

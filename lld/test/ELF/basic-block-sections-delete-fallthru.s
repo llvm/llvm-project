@@ -7,6 +7,10 @@
 # RUN: llvm-mc -filetype=obj -triple=x86_64 %s -o %t.o
 # RUN: ld.lld  --optimize-bb-jumps %t.o -o %t.out
 # RUN: llvm-objdump -d %t.out| FileCheck %s
+# RUN: llvm-readelf -s %t.out | FileCheck %s --check-prefix=SYM
+
+## The size of foo excludes the deleted jmp.
+# SYM: 9 FUNC LOCAL DEFAULT [[#]] foo{{$}}
 
 # CHECK:      <foo>:
 # CHECK-NEXT:  nopl    (%rax)
@@ -20,6 +24,7 @@ foo:
  nopl (%rax)
  je	a.BB.foo
  jmp	r.BB.foo
+.size foo, .-foo
 
 # CHECK:      <a.BB.foo>:
 # CHECK-NEXT:  nopl (%rax)

@@ -14,8 +14,8 @@ define spir_kernel void @test_int32_double_conversion(ptr %G_vec) {
 ; CHECK: %[[#param:]] = OpFunctionParameter %[[#ptr_func_v18i32]]
 entry:
   ; CHECK: %[[#LOAD:]] = OpLoad %[[#v18i32]] %[[#param]]
-  ; CHECK: %[[#SHUF1:]] = OpVectorShuffle %[[#v9i32]] %[[#LOAD]] %{{[a-zA-Z0-9_]+}} 0 2 4 6 8 10 12 14 16
-  ; CHECK: %[[#SHUF2:]] = OpVectorShuffle %[[#v9i32]] %[[#LOAD]] %{{[a-zA-Z0-9_]+}} 1 3 5 7 9 11 13 15 17
+  ; CHECK: %[[#SHUF1:]] = OpVectorShuffle %[[#v9i32]] %[[#LOAD]] %[[#]] 0 2 4 6 8 10 12 14 16
+  ; CHECK: %[[#SHUF2:]] = OpVectorShuffle %[[#v9i32]] %[[#LOAD]] %[[#]] 1 3 5 7 9 11 13 15 17
   ; CHECK: %[[#SHUF3:]] = OpVectorShuffle %[[#v18i32]] %[[#SHUF1]] %[[#SHUF2]] 0 9 1 10 2 11 3 12 4 13 5 14 6 15 7 16 8 17
   ; CHECK: OpStore %[[#param]] %[[#SHUF3]]
 

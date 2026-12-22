@@ -512,9 +512,6 @@ private:
   ///   parseList([[1, [2, 3]], [4, [5]]]) -> Failure
   ParseResult parseList(SmallVectorImpl<int64_t> &dims);
 
-  /// Parse a literal that was printed as a hex string.
-  ParseResult parseHexElements();
-
   Parser &p;
 
   /// The shape inferred from the parsed elements.

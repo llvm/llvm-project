@@ -203,7 +203,7 @@ _LIBCPP_CONSTEXPR_SINCE_CXX20 bool __is_permutation(
     _Proj1&& __proj1,
     _Proj2&& __proj2,
     /*_ConstTimeDistance=*/true_type) {
-  if (std::distance(__first1, __last1) != std::distance(__first2, __last2))
+  if (_IterOps<_AlgPolicy>::distance(__first1, __last1) != _IterOps<_AlgPolicy>::distance(__first2, __last2))
     return false;
   return std::__is_permutation<_AlgPolicy>(
       std::move(__first1),

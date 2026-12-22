@@ -11,9 +11,6 @@
 
 #include "mlir/Pass/Pass.h"
 
-namespace mlir {
-namespace tensor {
-
 //===----------------------------------------------------------------------===//
 // Passes
 //===----------------------------------------------------------------------===//
@@ -30,8 +27,5 @@ namespace tensor {
 /// Generate the code for registering passes.
 #define GEN_PASS_REGISTRATION
 #include "mlir/Dialect/Tensor/Transforms/Passes.h.inc"
-
-} // namespace tensor
-} // namespace mlir
 
 #endif // MLIR_DIALECT_TENSOR_TRANSFORMS_PASSES_H_

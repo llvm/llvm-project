@@ -130,7 +130,7 @@ define hidden void @single_i32(i32 noundef %x) {
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    %vararg_buffer = alloca %single_i32.vararg, align 16
 ; CHECK-NEXT:    call void @llvm.lifetime.start.p0(ptr %vararg_buffer)
-; CHECK-NEXT:    %0 = getelementptr inbounds nuw %single_i32.vararg, ptr %vararg_buffer, i32 0, i32 0
+; CHECK-NEXT:    %0 = getelementptr inbounds nuw i8, ptr %vararg_buffer, i32 0
 ; CHECK-NEXT:    store i32 %x, ptr %0, align 4
 ; CHECK-NEXT:    call void @vararg(ptr %vararg_buffer)
 ; CHECK-NEXT:    call void @llvm.lifetime.end.p0(ptr %vararg_buffer)
@@ -148,7 +148,7 @@ define hidden void @single_double(double noundef %x) {
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    %vararg_buffer = alloca %single_double.vararg, align 16
 ; CHECK-NEXT:    call void @llvm.lifetime.start.p0(ptr %vararg_buffer)
-; CHECK-NEXT:    %0 = getelementptr inbounds nuw %single_double.vararg, ptr %vararg_buffer, i32 0, i32 0
+; CHECK-NEXT:    %0 = getelementptr inbounds nuw i8, ptr %vararg_buffer, i32 0
 ; CHECK-NEXT:    store double %x, ptr %0, align 8
 ; CHECK-NEXT:    call void @vararg(ptr %vararg_buffer)
 ; CHECK-NEXT:    call void @llvm.lifetime.end.p0(ptr %vararg_buffer)
@@ -164,7 +164,7 @@ define hidden void @single_v4f32(<4 x float> noundef %x) {
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    %vararg_buffer = alloca %single_v4f32.vararg, align 16
 ; CHECK-NEXT:    call void @llvm.lifetime.start.p0(ptr %vararg_buffer)
-; CHECK-NEXT:    %0 = getelementptr inbounds nuw %single_v4f32.vararg, ptr %vararg_buffer, i32 0, i32 0
+; CHECK-NEXT:    %0 = getelementptr inbounds nuw i8, ptr %vararg_buffer, i32 0
 ; CHECK-NEXT:    store <4 x float> %x, ptr %0, align 16
 ; CHECK-NEXT:    call void @vararg(ptr %vararg_buffer)
 ; CHECK-NEXT:    call void @llvm.lifetime.end.p0(ptr %vararg_buffer)
@@ -180,7 +180,7 @@ define hidden void @single_v8f32(<8 x float> noundef %x) {
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    %vararg_buffer = alloca %single_v8f32.vararg, align 32
 ; CHECK-NEXT:    call void @llvm.lifetime.start.p0(ptr %vararg_buffer)
-; CHECK-NEXT:    %0 = getelementptr inbounds nuw %single_v8f32.vararg, ptr %vararg_buffer, i32 0, i32 0
+; CHECK-NEXT:    %0 = getelementptr inbounds nuw i8, ptr %vararg_buffer, i32 0
 ; CHECK-NEXT:    store <8 x float> %x, ptr %0, align 32
 ; CHECK-NEXT:    call void @vararg(ptr %vararg_buffer)
 ; CHECK-NEXT:    call void @llvm.lifetime.end.p0(ptr %vararg_buffer)
@@ -196,7 +196,7 @@ define hidden void @single_v16f32(<16 x float> noundef %x) {
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    %vararg_buffer = alloca %single_v16f32.vararg, align 64
 ; CHECK-NEXT:    call void @llvm.lifetime.start.p0(ptr %vararg_buffer)
-; CHECK-NEXT:    %0 = getelementptr inbounds nuw %single_v16f32.vararg, ptr %vararg_buffer, i32 0, i32 0
+; CHECK-NEXT:    %0 = getelementptr inbounds nuw i8, ptr %vararg_buffer, i32 0
 ; CHECK-NEXT:    store <16 x float> %x, ptr %0, align 64
 ; CHECK-NEXT:    call void @vararg(ptr %vararg_buffer)
 ; CHECK-NEXT:    call void @llvm.lifetime.end.p0(ptr %vararg_buffer)
@@ -212,7 +212,7 @@ define hidden void @single_v32f32(<32 x float> noundef %x) {
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    %vararg_buffer = alloca %single_v32f32.vararg, align 128
 ; CHECK-NEXT:    call void @llvm.lifetime.start.p0(ptr %vararg_buffer)
-; CHECK-NEXT:    %0 = getelementptr inbounds nuw %single_v32f32.vararg, ptr %vararg_buffer, i32 0, i32 0
+; CHECK-NEXT:    %0 = getelementptr inbounds nuw i8, ptr %vararg_buffer, i32 0
 ; CHECK-NEXT:    store <32 x float> %x, ptr %0, align 128
 ; CHECK-NEXT:    call void @vararg(ptr %vararg_buffer)
 ; CHECK-NEXT:    call void @llvm.lifetime.end.p0(ptr %vararg_buffer)
@@ -228,9 +228,9 @@ define hidden void @i32_double(i32 noundef %x, double noundef %y) {
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    %vararg_buffer = alloca %i32_double.vararg, align 16
 ; CHECK-NEXT:    call void @llvm.lifetime.start.p0(ptr %vararg_buffer)
-; CHECK-NEXT:    %0 = getelementptr inbounds nuw %i32_double.vararg, ptr %vararg_buffer, i32 0, i32 0
+; CHECK-NEXT:    %0 = getelementptr inbounds nuw i8, ptr %vararg_buffer, i32 0
 ; CHECK-NEXT:    store i32 %x, ptr %0, align 4
-; CHECK-NEXT:    %1 = getelementptr inbounds nuw %i32_double.vararg, ptr %vararg_buffer, i32 0, i32 2
+; CHECK-NEXT:    %1 = getelementptr inbounds nuw i8, ptr %vararg_buffer, i32 8
 ; CHECK-NEXT:    store double %y, ptr %1, align 8
 ; CHECK-NEXT:    call void @vararg(ptr %vararg_buffer)
 ; CHECK-NEXT:    call void @llvm.lifetime.end.p0(ptr %vararg_buffer)
@@ -246,9 +246,9 @@ define hidden void @double_i32(double noundef %x, i32 noundef %y) {
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    %vararg_buffer = alloca %double_i32.vararg, align 16
 ; CHECK-NEXT:    call void @llvm.lifetime.start.p0(ptr %vararg_buffer)
-; CHECK-NEXT:    %0 = getelementptr inbounds nuw %double_i32.vararg, ptr %vararg_buffer, i32 0, i32 0
+; CHECK-NEXT:    %0 = getelementptr inbounds nuw i8, ptr %vararg_buffer, i32 0
 ; CHECK-NEXT:    store double %x, ptr %0, align 8
-; CHECK-NEXT:    %1 = getelementptr inbounds nuw %double_i32.vararg, ptr %vararg_buffer, i32 0, i32 1
+; CHECK-NEXT:    %1 = getelementptr inbounds nuw i8, ptr %vararg_buffer, i32 8
 ; CHECK-NEXT:    store i32 %y, ptr %1, align 4
 ; CHECK-NEXT:    call void @vararg(ptr %vararg_buffer)
 ; CHECK-NEXT:    call void @llvm.lifetime.end.p0(ptr %vararg_buffer)
@@ -266,9 +266,9 @@ define hidden void @i32_libcS(i32 noundef %x, ptr noundef byval(%struct.libcS) a
 ; CHECK-NEXT:    %vararg_buffer = alloca %i32_libcS.vararg, align 16
 ; CHECK-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr %IndirectAlloca, ptr %y, i64 24, i1 false)
 ; CHECK-NEXT:    call void @llvm.lifetime.start.p0(ptr %vararg_buffer)
-; CHECK-NEXT:    %0 = getelementptr inbounds nuw %i32_libcS.vararg, ptr %vararg_buffer, i32 0, i32 0
+; CHECK-NEXT:    %0 = getelementptr inbounds nuw i8, ptr %vararg_buffer, i32 0
 ; CHECK-NEXT:    store i32 %x, ptr %0, align 4
-; CHECK-NEXT:    %1 = getelementptr inbounds nuw %i32_libcS.vararg, ptr %vararg_buffer, i32 0, i32 1
+; CHECK-NEXT:    %1 = getelementptr inbounds nuw i8, ptr %vararg_buffer, i32 4
 ; CHECK-NEXT:    store ptr %IndirectAlloca, ptr %1, align 4
 ; CHECK-NEXT:    call void @vararg(ptr %vararg_buffer)
 ; CHECK-NEXT:    call void @llvm.lifetime.end.p0(ptr %vararg_buffer)
@@ -286,9 +286,9 @@ define hidden void @libcS_i32(ptr noundef byval(%struct.libcS) align 8 %x, i32 n
 ; CHECK-NEXT:    %vararg_buffer = alloca %libcS_i32.vararg, align 16
 ; CHECK-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr %IndirectAlloca, ptr %x, i64 24, i1 false)
 ; CHECK-NEXT:    call void @llvm.lifetime.start.p0(ptr %vararg_buffer)
-; CHECK-NEXT:    %0 = getelementptr inbounds nuw %libcS_i32.vararg, ptr %vararg_buffer, i32 0, i32 0
+; CHECK-NEXT:    %0 = getelementptr inbounds nuw i8, ptr %vararg_buffer, i32 0
 ; CHECK-NEXT:    store ptr %IndirectAlloca, ptr %0, align 4
-; CHECK-NEXT:    %1 = getelementptr inbounds nuw %libcS_i32.vararg, ptr %vararg_buffer, i32 0, i32 1
+; CHECK-NEXT:    %1 = getelementptr inbounds nuw i8, ptr %vararg_buffer, i32 4
 ; CHECK-NEXT:    store i32 %y, ptr %1, align 4
 ; CHECK-NEXT:    call void @vararg(ptr %vararg_buffer)
 ; CHECK-NEXT:    call void @llvm.lifetime.end.p0(ptr %vararg_buffer)
@@ -304,9 +304,9 @@ define hidden void @i32_v4f32(i32 noundef %x, <4 x float> noundef %y) {
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    %vararg_buffer = alloca %i32_v4f32.vararg, align 16
 ; CHECK-NEXT:    call void @llvm.lifetime.start.p0(ptr %vararg_buffer)
-; CHECK-NEXT:    %0 = getelementptr inbounds nuw %i32_v4f32.vararg, ptr %vararg_buffer, i32 0, i32 0
+; CHECK-NEXT:    %0 = getelementptr inbounds nuw i8, ptr %vararg_buffer, i32 0
 ; CHECK-NEXT:    store i32 %x, ptr %0, align 4
-; CHECK-NEXT:    %1 = getelementptr inbounds nuw %i32_v4f32.vararg, ptr %vararg_buffer, i32 0, i32 2
+; CHECK-NEXT:    %1 = getelementptr inbounds nuw i8, ptr %vararg_buffer, i32 16
 ; CHECK-NEXT:    store <4 x float> %y, ptr %1, align 16
 ; CHECK-NEXT:    call void @vararg(ptr %vararg_buffer)
 ; CHECK-NEXT:    call void @llvm.lifetime.end.p0(ptr %vararg_buffer)
@@ -322,9 +322,9 @@ define hidden void @v4f32_i32(<4 x float> noundef %x, i32 noundef %y) {
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    %vararg_buffer = alloca %v4f32_i32.vararg, align 16
 ; CHECK-NEXT:    call void @llvm.lifetime.start.p0(ptr %vararg_buffer)
-; CHECK-NEXT:    %0 = getelementptr inbounds nuw %v4f32_i32.vararg, ptr %vararg_buffer, i32 0, i32 0
+; CHECK-NEXT:    %0 = getelementptr inbounds nuw i8, ptr %vararg_buffer, i32 0
 ; CHECK-NEXT:    store <4 x float> %x, ptr %0, align 16
-; CHECK-NEXT:    %1 = getelementptr inbounds nuw %v4f32_i32.vararg, ptr %vararg_buffer, i32 0, i32 1
+; CHECK-NEXT:    %1 = getelementptr inbounds nuw i8, ptr %vararg_buffer, i32 16
 ; CHECK-NEXT:    store i32 %y, ptr %1, align 4
 ; CHECK-NEXT:    call void @vararg(ptr %vararg_buffer)
 ; CHECK-NEXT:    call void @llvm.lifetime.end.p0(ptr %vararg_buffer)
@@ -340,9 +340,9 @@ define hidden void @i32_v8f32(i32 noundef %x, <8 x float> noundef %y) {
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    %vararg_buffer = alloca %i32_v8f32.vararg, align 32
 ; CHECK-NEXT:    call void @llvm.lifetime.start.p0(ptr %vararg_buffer)
-; CHECK-NEXT:    %0 = getelementptr inbounds nuw %i32_v8f32.vararg, ptr %vararg_buffer, i32 0, i32 0
+; CHECK-NEXT:    %0 = getelementptr inbounds nuw i8, ptr %vararg_buffer, i32 0
 ; CHECK-NEXT:    store i32 %x, ptr %0, align 4
-; CHECK-NEXT:    %1 = getelementptr inbounds nuw %i32_v8f32.vararg, ptr %vararg_buffer, i32 0, i32 2
+; CHECK-NEXT:    %1 = getelementptr inbounds nuw i8, ptr %vararg_buffer, i32 32
 ; CHECK-NEXT:    store <8 x float> %y, ptr %1, align 32
 ; CHECK-NEXT:    call void @vararg(ptr %vararg_buffer)
 ; CHECK-NEXT:    call void @llvm.lifetime.end.p0(ptr %vararg_buffer)
@@ -358,9 +358,9 @@ define hidden void @v8f32_i32(<8 x float> noundef %x, i32 noundef %y) {
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    %vararg_buffer = alloca %v8f32_i32.vararg, align 32
 ; CHECK-NEXT:    call void @llvm.lifetime.start.p0(ptr %vararg_buffer)
-; CHECK-NEXT:    %0 = getelementptr inbounds nuw %v8f32_i32.vararg, ptr %vararg_buffer, i32 0, i32 0
+; CHECK-NEXT:    %0 = getelementptr inbounds nuw i8, ptr %vararg_buffer, i32 0
 ; CHECK-NEXT:    store <8 x float> %x, ptr %0, align 32
-; CHECK-NEXT:    %1 = getelementptr inbounds nuw %v8f32_i32.vararg, ptr %vararg_buffer, i32 0, i32 1
+; CHECK-NEXT:    %1 = getelementptr inbounds nuw i8, ptr %vararg_buffer, i32 32
 ; CHECK-NEXT:    store i32 %y, ptr %1, align 4
 ; CHECK-NEXT:    call void @vararg(ptr %vararg_buffer)
 ; CHECK-NEXT:    call void @llvm.lifetime.end.p0(ptr %vararg_buffer)
@@ -376,9 +376,9 @@ define hidden void @i32_v16f32(i32 noundef %x, <16 x float> noundef %y) {
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    %vararg_buffer = alloca %i32_v16f32.vararg, align 64
 ; CHECK-NEXT:    call void @llvm.lifetime.start.p0(ptr %vararg_buffer)
-; CHECK-NEXT:    %0 = getelementptr inbounds nuw %i32_v16f32.vararg, ptr %vararg_buffer, i32 0, i32 0
+; CHECK-NEXT:    %0 = getelementptr inbounds nuw i8, ptr %vararg_buffer, i32 0
 ; CHECK-NEXT:    store i32 %x, ptr %0, align 4
-; CHECK-NEXT:    %1 = getelementptr inbounds nuw %i32_v16f32.vararg, ptr %vararg_buffer, i32 0, i32 2
+; CHECK-NEXT:    %1 = getelementptr inbounds nuw i8, ptr %vararg_buffer, i32 64
 ; CHECK-NEXT:    store <16 x float> %y, ptr %1, align 64
 ; CHECK-NEXT:    call void @vararg(ptr %vararg_buffer)
 ; CHECK-NEXT:    call void @llvm.lifetime.end.p0(ptr %vararg_buffer)
@@ -394,9 +394,9 @@ define hidden void @v16f32_i32(<16 x float> noundef %x, i32 noundef %y) {
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    %vararg_buffer = alloca %v16f32_i32.vararg, align 64
 ; CHECK-NEXT:    call void @llvm.lifetime.start.p0(ptr %vararg_buffer)
-; CHECK-NEXT:    %0 = getelementptr inbounds nuw %v16f32_i32.vararg, ptr %vararg_buffer, i32 0, i32 0
+; CHECK-NEXT:    %0 = getelementptr inbounds nuw i8, ptr %vararg_buffer, i32 0
 ; CHECK-NEXT:    store <16 x float> %x, ptr %0, align 64
-; CHECK-NEXT:    %1 = getelementptr inbounds nuw %v16f32_i32.vararg, ptr %vararg_buffer, i32 0, i32 1
+; CHECK-NEXT:    %1 = getelementptr inbounds nuw i8, ptr %vararg_buffer, i32 64
 ; CHECK-NEXT:    store i32 %y, ptr %1, align 4
 ; CHECK-NEXT:    call void @vararg(ptr %vararg_buffer)
 ; CHECK-NEXT:    call void @llvm.lifetime.end.p0(ptr %vararg_buffer)
@@ -412,9 +412,9 @@ define hidden void @i32_v32f32(i32 noundef %x, <32 x float> noundef %y) {
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    %vararg_buffer = alloca %i32_v32f32.vararg, align 128
 ; CHECK-NEXT:    call void @llvm.lifetime.start.p0(ptr %vararg_buffer)
-; CHECK-NEXT:    %0 = getelementptr inbounds nuw %i32_v32f32.vararg, ptr %vararg_buffer, i32 0, i32 0
+; CHECK-NEXT:    %0 = getelementptr inbounds nuw i8, ptr %vararg_buffer, i32 0
 ; CHECK-NEXT:    store i32 %x, ptr %0, align 4
-; CHECK-NEXT:    %1 = getelementptr inbounds nuw %i32_v32f32.vararg, ptr %vararg_buffer, i32 0, i32 2
+; CHECK-NEXT:    %1 = getelementptr inbounds nuw i8, ptr %vararg_buffer, i32 128
 ; CHECK-NEXT:    store <32 x float> %y, ptr %1, align 128
 ; CHECK-NEXT:    call void @vararg(ptr %vararg_buffer)
 ; CHECK-NEXT:    call void @llvm.lifetime.end.p0(ptr %vararg_buffer)
@@ -430,9 +430,9 @@ define hidden void @v32f32_i32(<32 x float> noundef %x, i32 noundef %y) {
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    %vararg_buffer = alloca %v32f32_i32.vararg, align 128
 ; CHECK-NEXT:    call void @llvm.lifetime.start.p0(ptr %vararg_buffer)
-; CHECK-NEXT:    %0 = getelementptr inbounds nuw %v32f32_i32.vararg, ptr %vararg_buffer, i32 0, i32 0
+; CHECK-NEXT:    %0 = getelementptr inbounds nuw i8, ptr %vararg_buffer, i32 0
 ; CHECK-NEXT:    store <32 x float> %x, ptr %0, align 128
-; CHECK-NEXT:    %1 = getelementptr inbounds nuw %v32f32_i32.vararg, ptr %vararg_buffer, i32 0, i32 1
+; CHECK-NEXT:    %1 = getelementptr inbounds nuw i8, ptr %vararg_buffer, i32 128
 ; CHECK-NEXT:    store i32 %y, ptr %1, align 4
 ; CHECK-NEXT:    call void @vararg(ptr %vararg_buffer)
 ; CHECK-NEXT:    call void @llvm.lifetime.end.p0(ptr %vararg_buffer)
@@ -449,7 +449,7 @@ define hidden void @fptr_single_i32(i32 noundef %x) {
 ; CHECK-NEXT:    %vararg_buffer = alloca %fptr_single_i32.vararg, align 16
 ; CHECK-NEXT:    %0 = load volatile ptr, ptr @vararg_ptr, align 4
 ; CHECK-NEXT:    call void @llvm.lifetime.start.p0(ptr %vararg_buffer)
-; CHECK-NEXT:    %1 = getelementptr inbounds nuw %fptr_single_i32.vararg, ptr %vararg_buffer, i32 0, i32 0
+; CHECK-NEXT:    %1 = getelementptr inbounds nuw i8, ptr %vararg_buffer, i32 0
 ; CHECK-NEXT:    store i32 %x, ptr %1, align 4
 ; CHECK-NEXT:    call void %0(ptr %vararg_buffer)
 ; CHECK-NEXT:    call void @llvm.lifetime.end.p0(ptr %vararg_buffer)
@@ -469,7 +469,7 @@ define hidden void @fptr_libcS(ptr noundef byval(%struct.libcS) align 8 %x) {
 ; CHECK-NEXT:    %0 = load volatile ptr, ptr @vararg_ptr, align 4
 ; CHECK-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr %IndirectAlloca, ptr %x, i64 24, i1 false)
 ; CHECK-NEXT:    call void @llvm.lifetime.start.p0(ptr %vararg_buffer)
-; CHECK-NEXT:    %1 = getelementptr inbounds nuw %fptr_libcS.vararg, ptr %vararg_buffer, i32 0, i32 0
+; CHECK-NEXT:    %1 = getelementptr inbounds nuw i8, ptr %vararg_buffer, i32 0
 ; CHECK-NEXT:    store ptr %IndirectAlloca, ptr %1, align 4
 ; CHECK-NEXT:    call void %0(ptr %vararg_buffer)
 ; CHECK-NEXT:    call void @llvm.lifetime.end.p0(ptr %vararg_buffer)

@@ -41,19 +41,19 @@
 ; CHECK-DAG: %[[#typeInt64:]] = OpTypeInt 64 0
 ; CHECK-DAG: %[[#typeInt32:]] = OpTypeInt 32 0
 ; CHECK-DAG: %[[#Num3:]] = OpConstant %[[#typeInt32]] 3
-; CHECK-DAG: %[[#Array3x64:]] = OpTypeArray %[[#typeInt64:]] %[[#Num3]]
+; CHECK-DAG: %[[#Array3x64:]] = OpTypeArray %[[#typeInt64]] %[[#Num3]]
 ; CHECK-DAG: %[[#TypeNDRangeStruct:]] = OpTypeStruct %[[#typeInt32]] %[[#Array3x64]] %[[#Array3x64]] %[[#Array3x64]]
 
 ; CHECK-DAG: %[[#Zero1D:]] = OpConstantNull %[[#typeInt64]]
 ; CHECK-DAG: %[[#Num2:]] = OpConstant %[[#typeInt32]] 2
-; CHECK-DAG: %[[#Array2x64:]] = OpTypeArray %[[#typeInt64:]] %[[#Num2]]
+; CHECK-DAG: %[[#Array2x64:]] = OpTypeArray %[[#typeInt64]] %[[#Num2]]
 ; CHECK-DAG: %[[#Zero2D:]] = OpConstantNull %[[#Array2x64]]
 ; CHECK-DAG: %[[#Zero3D:]] = OpConstantNull %[[#Array3x64]]
 
 define spir_func void @test_ndrange_1D(i64 noundef %GS1, i64 noundef %LS1, i64 noundef %WO1) local_unnamed_addr #0 {
 entry:
 ; CHECK-LABEL: Begin function test_ndrange_1D
-; CHECK: %[[#ret1D_1:]] = OpBuildNDRange %[[#TypeNDRangeStruct]] %[[#GS1D:]] %[[#Zero1D:]] %[[#Zero1D:]]
+; CHECK: %[[#ret1D_1:]] = OpBuildNDRange %[[#TypeNDRangeStruct]] %[[#GS1D:]] %[[#Zero1D]] %[[#Zero1D]]
 ; CHECK: %[[#ret1D_2:]] = OpBuildNDRange %[[#TypeNDRangeStruct]] %[[#GS1D]] %[[#LS1D:]] %[[#Zero1D]]
 ; CHECK: %[[#ret1D_3:]] = OpBuildNDRange %[[#TypeNDRangeStruct]] %[[#GS1D]] %[[#LS1D]] %[[#GO1D:]]
 ; CHECK: %[[#ret1D_4:]] = OpBuildNDRange %[[#TypeNDRangeStruct]] %[[#GS1Dc:]] %[[#Zero1D]] %[[#Zero1D]]
@@ -98,8 +98,8 @@ entry:
 ; CHECK: %[[#ret3D_1:]] = OpBuildNDRange %[[#TypeNDRangeStruct]] %[[#GS3D_1:]] %[[#Zero3D]] %[[#Zero3D]]
 ; CHECK: %[[#ret3D_2:]] = OpBuildNDRange %[[#TypeNDRangeStruct]] %[[#GS3D_2:]] %[[#LS3D_2:]] %[[#Zero3D]]
 ; CHECK: %[[#ret3D_3:]] = OpBuildNDRange %[[#TypeNDRangeStruct]] %[[#GS3D_3:]] %[[#LS3D_3:]] %[[#GO3D_3:]]
-; CHECK: %[[#ret3D_4:]] = OpBuildNDRange %[[#TypeNDRangeStruct]] %[[#GS3D_4:]] %[[#GS3D_4:]] %[[#Zero3D]]
-; CHECK: %[[#ret3D_5:]] = OpBuildNDRange %[[#TypeNDRangeStruct]] %[[#GS3D_5:]] %[[#GS3D_5:]] %[[#GS3D_5:]]
+; CHECK: %[[#ret3D_4:]] = OpBuildNDRange %[[#TypeNDRangeStruct]] %[[#GS3D_4:]] %[[#LS3D_4:]] %[[#Zero3D]]
+; CHECK: %[[#ret3D_5:]] = OpBuildNDRange %[[#TypeNDRangeStruct]] %[[#GS3D_5:]] %[[#LS3D_5:]] %[[#GO3D_5:]]
 ; CHECK: %[[#ret3D_6:]] = OpBuildNDRange %[[#TypeNDRangeStruct]] %[[#GS2D_4:]] %[[#Zero2D]] %[[#Zero2D]]
   %tmp = alloca %struct.ndrange_t, align 8
   %tmp1 = alloca %struct.ndrange_t, align 8

@@ -430,45 +430,17 @@ define void @va1_caller() nounwind {
 ; RV32-NEXT:    addi sp, sp, 16
 ; RV32-NEXT:    ret
 ;
-; LP64-LABEL: va1_caller:
-; LP64:       # %bb.0:
-; LP64-NEXT:    addi sp, sp, -16
-; LP64-NEXT:    sd ra, 8(sp) # 8-byte Folded Spill
-; LP64-NEXT:    li a1, 1023
-; LP64-NEXT:    slli a1, a1, 52
-; LP64-NEXT:    li a2, 2
-; LP64-NEXT:    call va1
-; LP64-NEXT:    ld ra, 8(sp) # 8-byte Folded Reload
-; LP64-NEXT:    addi sp, sp, 16
-; LP64-NEXT:    ret
-;
-; LP64F-LABEL: va1_caller:
-; LP64F:       # %bb.0:
-; LP64F-NEXT:    addi sp, sp, -16
-; LP64F-NEXT:    sd ra, 8(sp) # 8-byte Folded Spill
-; LP64F-NEXT:    li a0, 1023
-; LP64F-NEXT:    slli a0, a0, 52
-; LP64F-NEXT:    fmv.d.x fa5, a0
-; LP64F-NEXT:    li a2, 2
-; LP64F-NEXT:    fmv.x.d a1, fa5
-; LP64F-NEXT:    call va1
-; LP64F-NEXT:    ld ra, 8(sp) # 8-byte Folded Reload
-; LP64F-NEXT:    addi sp, sp, 16
-; LP64F-NEXT:    ret
-;
-; LP64D-LABEL: va1_caller:
-; LP64D:       # %bb.0:
-; LP64D-NEXT:    addi sp, sp, -16
-; LP64D-NEXT:    sd ra, 8(sp) # 8-byte Folded Spill
-; LP64D-NEXT:    li a0, 1023
-; LP64D-NEXT:    slli a0, a0, 52
-; LP64D-NEXT:    fmv.d.x fa5, a0
-; LP64D-NEXT:    li a2, 2
-; LP64D-NEXT:    fmv.x.d a1, fa5
-; LP64D-NEXT:    call va1
-; LP64D-NEXT:    ld ra, 8(sp) # 8-byte Folded Reload
-; LP64D-NEXT:    addi sp, sp, 16
-; LP64D-NEXT:    ret
+; RV64-LABEL: va1_caller:
+; RV64:       # %bb.0:
+; RV64-NEXT:    addi sp, sp, -16
+; RV64-NEXT:    sd ra, 8(sp) # 8-byte Folded Spill
+; RV64-NEXT:    li a1, 1023
+; RV64-NEXT:    slli a1, a1, 52
+; RV64-NEXT:    li a2, 2
+; RV64-NEXT:    call va1
+; RV64-NEXT:    ld ra, 8(sp) # 8-byte Folded Reload
+; RV64-NEXT:    addi sp, sp, 16
+; RV64-NEXT:    ret
 ;
 ; RV32-WITHFP-LABEL: va1_caller:
 ; RV32-WITHFP:       # %bb.0:
@@ -601,72 +573,26 @@ define i64 @va2(ptr %fmt, ...) nounwind {
 ; RV32D-ILP32D-NEXT:    addi sp, sp, 48
 ; RV32D-ILP32D-NEXT:    ret
 ;
-; LP64-LABEL: va2:
-; LP64:       # %bb.0:
-; LP64-NEXT:    addi sp, sp, -80
-; LP64-NEXT:    addi a0, sp, 24
-; LP64-NEXT:    sd a0, 8(sp)
-; LP64-NEXT:    ld a0, 8(sp)
-; LP64-NEXT:    sd a1, 24(sp)
-; LP64-NEXT:    sd a2, 32(sp)
-; LP64-NEXT:    sd a3, 40(sp)
-; LP64-NEXT:    sd a4, 48(sp)
-; LP64-NEXT:    sd a5, 56(sp)
-; LP64-NEXT:    sd a6, 64(sp)
-; LP64-NEXT:    sd a7, 72(sp)
-; LP64-NEXT:    addi a1, a0, 7
-; LP64-NEXT:    addi a0, a0, 15
-; LP64-NEXT:    andi a1, a1, -8
-; LP64-NEXT:    sd a0, 8(sp)
-; LP64-NEXT:    ld a0, 0(a1)
-; LP64-NEXT:    addi sp, sp, 80
-; LP64-NEXT:    ret
-;
-; LP64F-LABEL: va2:
-; LP64F:       # %bb.0:
-; LP64F-NEXT:    addi sp, sp, -80
-; LP64F-NEXT:    addi a0, sp, 24
-; LP64F-NEXT:    sd a0, 8(sp)
-; LP64F-NEXT:    ld a0, 8(sp)
-; LP64F-NEXT:    sd a1, 24(sp)
-; LP64F-NEXT:    sd a2, 32(sp)
-; LP64F-NEXT:    sd a3, 40(sp)
-; LP64F-NEXT:    sd a4, 48(sp)
-; LP64F-NEXT:    sd a5, 56(sp)
-; LP64F-NEXT:    sd a6, 64(sp)
-; LP64F-NEXT:    sd a7, 72(sp)
-; LP64F-NEXT:    addi a1, a0, 7
-; LP64F-NEXT:    addi a0, a0, 15
-; LP64F-NEXT:    andi a1, a1, -8
-; LP64F-NEXT:    sd a0, 8(sp)
-; LP64F-NEXT:    ld a0, 0(a1)
-; LP64F-NEXT:    fmv.d.x fa5, a0
-; LP64F-NEXT:    fmv.x.d a0, fa5
-; LP64F-NEXT:    addi sp, sp, 80
-; LP64F-NEXT:    ret
-;
-; LP64D-LABEL: va2:
-; LP64D:       # %bb.0:
-; LP64D-NEXT:    addi sp, sp, -80
-; LP64D-NEXT:    addi a0, sp, 24
-; LP64D-NEXT:    sd a0, 8(sp)
-; LP64D-NEXT:    ld a0, 8(sp)
-; LP64D-NEXT:    sd a1, 24(sp)
-; LP64D-NEXT:    sd a2, 32(sp)
-; LP64D-NEXT:    sd a3, 40(sp)
-; LP64D-NEXT:    sd a4, 48(sp)
-; LP64D-NEXT:    sd a5, 56(sp)
-; LP64D-NEXT:    sd a6, 64(sp)
-; LP64D-NEXT:    sd a7, 72(sp)
-; LP64D-NEXT:    addi a1, a0, 7
-; LP64D-NEXT:    addi a0, a0, 15
-; LP64D-NEXT:    andi a1, a1, -8
-; LP64D-NEXT:    sd a0, 8(sp)
-; LP64D-NEXT:    ld a0, 0(a1)
-; LP64D-NEXT:    fmv.d.x fa5, a0
-; LP64D-NEXT:    fmv.x.d a0, fa5
-; LP64D-NEXT:    addi sp, sp, 80
-; LP64D-NEXT:    ret
+; RV64-LABEL: va2:
+; RV64:       # %bb.0:
+; RV64-NEXT:    addi sp, sp, -80
+; RV64-NEXT:    addi a0, sp, 24
+; RV64-NEXT:    sd a0, 8(sp)
+; RV64-NEXT:    ld a0, 8(sp)
+; RV64-NEXT:    sd a1, 24(sp)
+; RV64-NEXT:    sd a2, 32(sp)
+; RV64-NEXT:    sd a3, 40(sp)
+; RV64-NEXT:    sd a4, 48(sp)
+; RV64-NEXT:    sd a5, 56(sp)
+; RV64-NEXT:    sd a6, 64(sp)
+; RV64-NEXT:    sd a7, 72(sp)
+; RV64-NEXT:    addi a1, a0, 7
+; RV64-NEXT:    addi a0, a0, 15
+; RV64-NEXT:    andi a1, a1, -8
+; RV64-NEXT:    sd a0, 8(sp)
+; RV64-NEXT:    ld a0, 0(a1)
+; RV64-NEXT:    addi sp, sp, 80
+; RV64-NEXT:    ret
 ;
 ; RV32-WITHFP-LABEL: va2:
 ; RV32-WITHFP:       # %bb.0:
@@ -996,72 +922,26 @@ define i64 @va3(i32 %a, i64 %b, ...) nounwind {
 ; RV32D-ILP32D-NEXT:    addi sp, sp, 48
 ; RV32D-ILP32D-NEXT:    ret
 ;
-; LP64-LABEL: va3:
-; LP64:       # %bb.0:
-; LP64-NEXT:    addi sp, sp, -64
-; LP64-NEXT:    addi a0, sp, 16
-; LP64-NEXT:    sd a0, 8(sp)
-; LP64-NEXT:    ld a0, 8(sp)
-; LP64-NEXT:    sd a2, 16(sp)
-; LP64-NEXT:    sd a3, 24(sp)
-; LP64-NEXT:    sd a4, 32(sp)
-; LP64-NEXT:    sd a5, 40(sp)
-; LP64-NEXT:    sd a6, 48(sp)
-; LP64-NEXT:    sd a7, 56(sp)
-; LP64-NEXT:    addi a2, a0, 7
-; LP64-NEXT:    addi a0, a0, 15
-; LP64-NEXT:    andi a2, a2, -8
-; LP64-NEXT:    sd a0, 8(sp)
-; LP64-NEXT:    ld a0, 0(a2)
-; LP64-NEXT:    add a0, a1, a0
-; LP64-NEXT:    addi sp, sp, 64
-; LP64-NEXT:    ret
-;
-; LP64F-LABEL: va3:
-; LP64F:       # %bb.0:
-; LP64F-NEXT:    addi sp, sp, -64
-; LP64F-NEXT:    addi a0, sp, 16
-; LP64F-NEXT:    sd a0, 8(sp)
-; LP64F-NEXT:    ld a0, 8(sp)
-; LP64F-NEXT:    sd a2, 16(sp)
-; LP64F-NEXT:    sd a3, 24(sp)
-; LP64F-NEXT:    sd a4, 32(sp)
-; LP64F-NEXT:    sd a5, 40(sp)
-; LP64F-NEXT:    sd a6, 48(sp)
-; LP64F-NEXT:    sd a7, 56(sp)
-; LP64F-NEXT:    addi a2, a0, 7
-; LP64F-NEXT:    addi a0, a0, 15
-; LP64F-NEXT:    andi a2, a2, -8
-; LP64F-NEXT:    sd a0, 8(sp)
-; LP64F-NEXT:    ld a0, 0(a2)
-; LP64F-NEXT:    fmv.d.x fa5, a0
-; LP64F-NEXT:    fmv.x.d a0, fa5
-; LP64F-NEXT:    add a0, a1, a0
-; LP64F-NEXT:    addi sp, sp, 64
-; LP64F-NEXT:    ret
-;
-; LP64D-LABEL: va3:
-; LP64D:       # %bb.0:
-; LP64D-NEXT:    addi sp, sp, -64
-; LP64D-NEXT:    addi a0, sp, 16
-; LP64D-NEXT:    sd a0, 8(sp)
-; LP64D-NEXT:    ld a0, 8(sp)
-; LP64D-NEXT:    sd a2, 16(sp)
-; LP64D-NEXT:    sd a3, 24(sp)
-; LP64D-NEXT:    sd a4, 32(sp)
-; LP64D-NEXT:    sd a5, 40(sp)
-; LP64D-NEXT:    sd a6, 48(sp)
-; LP64D-NEXT:    sd a7, 56(sp)
-; LP64D-NEXT:    addi a2, a0, 7
-; LP64D-NEXT:    addi a0, a0, 15
-; LP64D-NEXT:    andi a2, a2, -8
-; LP64D-NEXT:    sd a0, 8(sp)
-; LP64D-NEXT:    ld a0, 0(a2)
-; LP64D-NEXT:    fmv.d.x fa5, a0
-; LP64D-NEXT:    fmv.x.d a0, fa5
-; LP64D-NEXT:    add a0, a1, a0
-; LP64D-NEXT:    addi sp, sp, 64
-; LP64D-NEXT:    ret
+; RV64-LABEL: va3:
+; RV64:       # %bb.0:
+; RV64-NEXT:    addi sp, sp, -64
+; RV64-NEXT:    addi a0, sp, 16
+; RV64-NEXT:    sd a0, 8(sp)
+; RV64-NEXT:    ld a0, 8(sp)
+; RV64-NEXT:    sd a2, 16(sp)
+; RV64-NEXT:    sd a3, 24(sp)
+; RV64-NEXT:    sd a4, 32(sp)
+; RV64-NEXT:    sd a5, 40(sp)
+; RV64-NEXT:    sd a6, 48(sp)
+; RV64-NEXT:    sd a7, 56(sp)
+; RV64-NEXT:    addi a2, a0, 7
+; RV64-NEXT:    addi a0, a0, 15
+; RV64-NEXT:    andi a2, a2, -8
+; RV64-NEXT:    sd a0, 8(sp)
+; RV64-NEXT:    ld a0, 0(a2)
+; RV64-NEXT:    add a0, a1, a0
+; RV64-NEXT:    addi sp, sp, 64
+; RV64-NEXT:    ret
 ;
 ; RV32-WITHFP-LABEL: va3:
 ; RV32-WITHFP:       # %bb.0:
@@ -2041,3 +1921,7 @@ define i32 @va_printf(ptr %fmt, ...) {
   call void @llvm.va_end(ptr %args)
   ret i32 %ret_val
 }
+;; NOTE: These prefixes are unused and the list is autogenerated. Do not add tests below this line:
+; LP64: {{.*}}
+; LP64D: {{.*}}
+; LP64F: {{.*}}

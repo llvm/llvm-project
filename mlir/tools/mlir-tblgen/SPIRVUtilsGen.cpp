@@ -48,9 +48,11 @@ using llvm::StringRef;
 using mlir::tblgen::Attribute;
 using mlir::tblgen::EnumCase;
 using mlir::tblgen::EnumInfo;
+using mlir::tblgen::FmtOrigin;
 using mlir::tblgen::NamedAttribute;
 using mlir::tblgen::NamedTypeConstraint;
 using mlir::tblgen::Operator;
+using mlir::tblgen::tgfmtOrFatal;
 
 //===----------------------------------------------------------------------===//
 // Availability Wrapper Class
@@ -224,8 +226,9 @@ static bool emitInterfaceDefs(const RecordKeeper &records, raw_ostream &os) {
 
 static void emitConceptDecl(const Availability &availability, raw_ostream &os) {
   os << "  class Concept {\n"
+     << "  protected:\n"
+     << "    ~Concept() = default;\n"
      << "  public:\n"
-     << "    virtual ~Concept() = default;\n"
      << "    virtual " << availability.getQueryFnRetType() << " "
      << availability.getQueryFnName()
      << "(const Concept *impl, Operation *tblgen_opaque_op) const = 0;\n"
@@ -235,7 +238,10 @@ static void emitConceptDecl(const Availability &availability, raw_ostream &os) {
 static void emitModelDecl(const Availability &availability, raw_ostream &os) {
   for (const char *modelClass : {"Model", "FallbackModel"}) {
     os << "  template<typename ConcreteOp>\n";
-    os << "  class " << modelClass << " : public Concept {\n"
+    os << "  class " << modelClass;
+    if (StringRef(modelClass) == "Model")
+      os << " final";
+    os << " : public Concept {\n"
        << "  public:\n"
        << "    using Interface = " << availability.getInterfaceClassName()
        << ";\n"
@@ -1397,9 +1403,10 @@ static void emitAvailabilityImpl(const Operator &srcOp, raw_ostream &os) {
            << avail.getMergeInstancePreparation()
            << "\n    "
            // Merge this instance.
-           << std::string(
-                  tgfmt(avail.getMergeActionCode(),
-                        &fctx.addSubst("instance", avail.getMergeInstance())))
+           << tgfmtOrFatal(
+                  FmtOrigin::at(srcOp.getLoc(), "SPIR-V availability template"),
+                  avail.getMergeActionCode(),
+                  fctx.addSubst("instance", avail.getMergeInstance()))
            << ";\n  }\n";
       }
 
@@ -1459,8 +1466,10 @@ static void emitAvailabilityImpl(const Operator &srcOp, raw_ostream &os) {
          // TODO` here once ODS supports
          // dialect-specific contents so that we can use not implementing the
          // availability interface as indication of no requirements.
-         << std::string(tgfmt(caseSpecs.front().second.getMergeActionCode(),
-                              &fctx.addSubst("instance", "*tblgen_instance")))
+         << tgfmtOrFatal(
+                FmtOrigin::at(srcOp.getLoc(), "SPIR-V availability template"),
+                caseSpecs.front().second.getMergeActionCode(),
+                fctx.addSubst("instance", "*tblgen_instance"))
          << ";\n";
       os << "  }\n";
     }

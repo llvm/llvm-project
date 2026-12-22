@@ -198,6 +198,13 @@ public:
     return nonVirtualBases.contains(rd);
   }
 
+  /// Return the field number of the virtual base \p rd in the complete object
+  /// type.
+  unsigned getVirtualBaseIndex(const CXXRecordDecl *rd) const {
+    assert(completeObjectVirtualBases.count(rd) && "Invalid virtual base!");
+    return completeObjectVirtualBases.lookup(rd);
+  }
+
   /// Check whether this struct can be C++ zero-initialized
   /// with a zeroinitializer.
   bool isZeroInitializable() const { return zeroInitializable; }

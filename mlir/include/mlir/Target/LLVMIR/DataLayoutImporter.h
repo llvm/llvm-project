@@ -39,24 +39,15 @@ namespace detail {
 FloatType getFloatType(MLIRContext *context, unsigned width);
 
 /// Helper class that translates an LLVM data layout string to an MLIR data
-/// layout specification. Only integer, float, pointer, alloca memory space,
-/// stack alignment, and endianness entries are translated. The class also
-/// returns all entries from the default data layout specification found in the
-/// language reference (https://llvm.org/docs/LangRef.html#data-layout) if they
-/// are not overwritten by the provided data layout.
+/// layout specification. Entries in the supplied layout take precedence over
+/// the defaults from the language reference
+/// (https://llvm.org/docs/LangRef.html#data-layout).
+/// Pointers in other address spaces fall back to the default address space's
+/// pointer specification. The alloca address space defaults to address space 0.
 class DataLayoutImporter {
 public:
   DataLayoutImporter(MLIRContext *context, StringRef dataLayoutStr)
       : dataLayoutStr(dataLayoutStr), context(context) {
-    // Translate the `dataLayoutStr`. First, append the default data layout
-    // string specified in the language reference
-    // (https://llvm.org/docs/LangRef.html#data-layout) to the supplied string.
-    // The translation then parses the string and ignores the default value if a
-    // specific kind occurs in both strings. Additionally, the following default
-    // values exist:
-    // - non-default address space pointer specifications default to the default
-    //   address space pointer specification
-    // - the alloca address space defaults to the default address space.
     dataLayoutSpec = dataLayoutSpecFromDataLayoutStr();
   }
 
@@ -89,7 +80,8 @@ private:
   FailureOr<SmallVector<uint64_t>> tryToParseIntList(StringRef token) const;
 
   /// Tries to parse the parameters of a type alignment entry.
-  FailureOr<DenseIntElementsAttr> tryToParseAlignment(StringRef token) const;
+  FailureOr<DenseIntElementsAttr> tryToParseAlignment(StringRef token,
+                                                      bool allowZeroABI) const;
 
   /// Tries to parse the parameters of a pointer alignment entry.
   FailureOr<DenseIntElementsAttr>

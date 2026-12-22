@@ -475,8 +475,8 @@ SanitizerBinaryMetadataPass::SanitizerBinaryMetadataPass(
       VFS(VFS ? std::move(VFS) : vfs::getRealFileSystem()),
       IgnorelistFiles(std::move(IgnorelistFiles)) {}
 
-PreservedAnalyses
-SanitizerBinaryMetadataPass::run(Module &M, AnalysisManager<Module> &AM) {
+PreservedAnalyses SanitizerBinaryMetadataPass::run(Module &M,
+                                                   ModuleAnalysisManager &MAM) {
   std::unique_ptr<SpecialCaseList> Ignorelist;
   if (!IgnorelistFiles.empty()) {
     Ignorelist = SpecialCaseList::createOrDie(IgnorelistFiles, *VFS);

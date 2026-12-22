@@ -9,7 +9,7 @@ define void @split_store_align1(float %x, ptr %p) {
 ; BE-NEXT:    [[S:%.*]] = shl nuw nsw i64 [[Z]], 32
 ; BE-NEXT:    [[Z2:%.*]] = zext i32 [[B]] to i64
 ; BE-NEXT:    [[O:%.*]] = or i64 [[S]], [[Z2]]
-; BE-NEXT:    [[TMP2:%.*]] = getelementptr i32, ptr [[P:%.*]], i32 1
+; BE-NEXT:    [[TMP2:%.*]] = getelementptr i8, ptr [[P:%.*]], i64 4
 ; BE-NEXT:    store i32 [[B]], ptr [[TMP2]], align 1
 ; BE-NEXT:    store i32 0, ptr [[P]], align 1
 ; BE-NEXT:    ret void
@@ -21,7 +21,7 @@ define void @split_store_align1(float %x, ptr %p) {
 ; LE-NEXT:    [[Z2:%.*]] = zext i32 [[B]] to i64
 ; LE-NEXT:    [[O:%.*]] = or i64 [[S]], [[Z2]]
 ; LE-NEXT:    store i32 [[B]], ptr [[P:%.*]], align 1
-; LE-NEXT:    [[TMP3:%.*]] = getelementptr i32, ptr [[P]], i32 1
+; LE-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr [[P]], i64 4
 ; LE-NEXT:    store i32 0, ptr [[TMP3]], align 1
 ; LE-NEXT:    ret void
 ;
@@ -41,7 +41,7 @@ define void @split_store_align2(float %x, ptr %p) {
 ; BE-NEXT:    [[S:%.*]] = shl nuw nsw i64 [[Z]], 32
 ; BE-NEXT:    [[Z2:%.*]] = zext i32 [[B]] to i64
 ; BE-NEXT:    [[O:%.*]] = or i64 [[S]], [[Z2]]
-; BE-NEXT:    [[TMP2:%.*]] = getelementptr i32, ptr [[P:%.*]], i32 1
+; BE-NEXT:    [[TMP2:%.*]] = getelementptr i8, ptr [[P:%.*]], i64 4
 ; BE-NEXT:    store i32 [[B]], ptr [[TMP2]], align 2
 ; BE-NEXT:    store i32 0, ptr [[P]], align 2
 ; BE-NEXT:    ret void
@@ -53,7 +53,7 @@ define void @split_store_align2(float %x, ptr %p) {
 ; LE-NEXT:    [[Z2:%.*]] = zext i32 [[B]] to i64
 ; LE-NEXT:    [[O:%.*]] = or i64 [[S]], [[Z2]]
 ; LE-NEXT:    store i32 [[B]], ptr [[P:%.*]], align 2
-; LE-NEXT:    [[TMP3:%.*]] = getelementptr i32, ptr [[P]], i32 1
+; LE-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr [[P]], i64 4
 ; LE-NEXT:    store i32 0, ptr [[TMP3]], align 2
 ; LE-NEXT:    ret void
 ;
@@ -73,7 +73,7 @@ define void @split_store_align8(float %x, ptr %p) {
 ; BE-NEXT:    [[S:%.*]] = shl nuw nsw i64 [[Z]], 32
 ; BE-NEXT:    [[Z2:%.*]] = zext i32 [[B]] to i64
 ; BE-NEXT:    [[O:%.*]] = or i64 [[S]], [[Z2]]
-; BE-NEXT:    [[TMP2:%.*]] = getelementptr i32, ptr [[P:%.*]], i32 1
+; BE-NEXT:    [[TMP2:%.*]] = getelementptr i8, ptr [[P:%.*]], i64 4
 ; BE-NEXT:    store i32 [[B]], ptr [[TMP2]], align 4
 ; BE-NEXT:    store i32 0, ptr [[P]], align 8
 ; BE-NEXT:    ret void
@@ -85,7 +85,7 @@ define void @split_store_align8(float %x, ptr %p) {
 ; LE-NEXT:    [[Z2:%.*]] = zext i32 [[B]] to i64
 ; LE-NEXT:    [[O:%.*]] = or i64 [[S]], [[Z2]]
 ; LE-NEXT:    store i32 [[B]], ptr [[P:%.*]], align 8
-; LE-NEXT:    [[TMP3:%.*]] = getelementptr i32, ptr [[P]], i32 1
+; LE-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr [[P]], i64 4
 ; LE-NEXT:    store i32 0, ptr [[TMP3]], align 4
 ; LE-NEXT:    ret void
 ;
@@ -95,5 +95,35 @@ define void @split_store_align8(float %x, ptr %p) {
   %z2 = zext i32 %b to i64
   %o = or i64 %s, %z2
   store i64 %o, ptr %p, align 8
+  ret void
+}
+
+; Each half is 3 bytes in memory, but the alloc size of i24 is 4 bytes.
+define void @split_store_i48(i24 %lo, i24 %hi, ptr %p) {
+; BE-LABEL: @split_store_i48(
+; BE-NEXT:    [[Z:%.*]] = zext i24 [[HI:%.*]] to i48
+; BE-NEXT:    [[S:%.*]] = shl nuw i48 [[Z]], 24
+; BE-NEXT:    [[Z2:%.*]] = zext i24 [[LO:%.*]] to i48
+; BE-NEXT:    [[O:%.*]] = or disjoint i48 [[S]], [[Z2]]
+; BE-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[P:%.*]], i64 3
+; BE-NEXT:    store i24 [[LO]], ptr [[TMP1]], align 1
+; BE-NEXT:    store i24 [[HI]], ptr [[P]], align 8
+; BE-NEXT:    ret void
+;
+; LE-LABEL: @split_store_i48(
+; LE-NEXT:    [[Z:%.*]] = zext i24 [[HI:%.*]] to i48
+; LE-NEXT:    [[S:%.*]] = shl nuw i48 [[Z]], 24
+; LE-NEXT:    [[Z2:%.*]] = zext i24 [[LO:%.*]] to i48
+; LE-NEXT:    [[O:%.*]] = or disjoint i48 [[S]], [[Z2]]
+; LE-NEXT:    store i24 [[LO]], ptr [[P:%.*]], align 8
+; LE-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[P]], i64 3
+; LE-NEXT:    store i24 [[HI]], ptr [[TMP1]], align 1
+; LE-NEXT:    ret void
+;
+  %z = zext i24 %hi to i48
+  %s = shl nuw i48 %z, 24
+  %z2 = zext i24 %lo to i48
+  %o = or disjoint i48 %s, %z2
+  store i48 %o, ptr %p, align 8
   ret void
 }

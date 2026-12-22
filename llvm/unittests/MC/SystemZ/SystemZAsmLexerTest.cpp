@@ -307,7 +307,7 @@ TEST_F(SystemZAsmLexerZOS, CheckInvalidHLASMIntegers) {
   ExpectedTokens.push_back(AsmToken::EndOfStatement); // "\n"
   ExpectedTokens.push_back(AsmToken::Identifier);     // "fffh"
   ExpectedTokens.push_back(AsmToken::EndOfStatement); // "\n"
-  ExpectedTokens.push_back(AsmToken::Real);           // ".133"
+  ExpectedTokens.push_back(AsmToken::Identifier);     // ".133"
   ExpectedTokens.push_back(AsmToken::EndOfStatement); // "\n"
   ExpectedTokens.push_back(AsmToken::Eof);
   lexAndCheckTokens(AsmStr, ExpectedTokens);
@@ -341,6 +341,24 @@ TEST_F(SystemZAsmLexerLinux, CheckDefaultFloats) {
     ExpectedTokens.insert(ExpectedTokens.begin(),
                           {AsmToken::Real, AsmToken::EndOfStatement});
 
+  ExpectedTokens.push_back(AsmToken::Eof);
+  lexAndCheckTokens(AsmStr, ExpectedTokens);
+}
+
+// Contrast with CheckInvalidHLASMIntegers: outside HLASM, ".133" is a floating
+// point literal rather than an identifier.
+TEST_F(SystemZAsmLexerLinux, CheckLeadingDotFloat) {
+  StringRef AsmStr = ".133\n";
+
+  // Setup.
+  setupCallToAsmParser(AsmStr);
+
+  // Lex initially to get the string.
+  Parser->getLexer().Lex();
+
+  SmallVector<AsmToken::TokenKind> ExpectedTokens;
+  ExpectedTokens.push_back(AsmToken::Real);           // ".133"
+  ExpectedTokens.push_back(AsmToken::EndOfStatement); // "\n"
   ExpectedTokens.push_back(AsmToken::Eof);
   lexAndCheckTokens(AsmStr, ExpectedTokens);
 }
@@ -559,7 +577,7 @@ TEST_F(SystemZAsmLexerLinux, CheckPrintAcceptableSymbol) {
   EXPECT_EQ(false, MAI->isValidUnquotedName(AsmStr));
 }
 
-TEST_F(SystemZAsmLexerZOS, CheckLabelCaseUpperCase) {
+TEST_F(SystemZAsmLexerZOS, CheckLabelCasePreserved) {
   StringRef AsmStr = "label";
 
   // Setup.
@@ -575,10 +593,10 @@ TEST_F(SystemZAsmLexerZOS, CheckLabelCaseUpperCase) {
   const MCSymbolRefExpr *SymbolExpr = dyn_cast<MCSymbolRefExpr>(Expr);
   EXPECT_NE(SymbolExpr, nullptr);
   EXPECT_NE(&SymbolExpr->getSymbol(), nullptr);
-  EXPECT_EQ((&SymbolExpr->getSymbol())->getName(), StringRef("LABEL"));
+  EXPECT_EQ((&SymbolExpr->getSymbol())->getName(), StringRef("label"));
 }
 
-TEST_F(SystemZAsmLexerLinux, CheckLabelUpperCase2) {
+TEST_F(SystemZAsmLexerLinux, CheckLabelCasePreserved2) {
   StringRef AsmStr = "label";
 
   // Setup.

@@ -227,7 +227,7 @@ static void getTreePredicates(std::vector<PositionalPredicate> &predList,
     // If this is an input value that has been visited in the tree, add a
     // constraint to ensure that both instances refer to the same value.
     if (isa<pdl::AttributeOp, pdl::OperandOp, pdl::OperandsOp, pdl::OperationOp,
-            pdl::TypeOp>(val.getDefiningOp())) {
+            pdl::ResultOp, pdl::ResultsOp, pdl::TypeOp>(val.getDefiningOp())) {
       auto minMaxPositions =
           std::minmax(pos, it.first->second, comparePosDepth);
       predList.emplace_back(minMaxPositions.second,

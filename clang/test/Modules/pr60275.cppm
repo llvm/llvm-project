@@ -41,5 +41,5 @@ void bbb() {
 // CHECK-NEXT:   [[THIS_ADDR:%.*]] = alloca ptr
 // CHECK-NEXT:   store ptr [[THIS]], ptr [[THIS_ADDR]]
 // CHECK-NEXT:   [[THIS1:%.*]] = load ptr, ptr [[THIS_ADDR]]
-// CHECK-NEXT:   [[M_ADDR:%.*]] = getelementptr{{.*}}%struct.bb, ptr [[THIS1]], i32 0, i32 0
+// CHECK-NEXT:   [[M_ADDR:%.*]] = getelementptr inbounds nuw i8, ptr [[THIS1]], i{{32|64}} 0
 // CHECK-NEXT:   store i32 0, ptr [[M_ADDR]]

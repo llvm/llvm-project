@@ -2288,24 +2288,27 @@ def : MIMGG16Mapping<IMAGE_SAMPLE_C_CD_CL_O_nortn, IMAGE_SAMPLE_C_CD_CL_O_G16_no
 // VIMAGE Tensor Instructions
 //===----------------------------------------------------------------------===//
 
-class VIMAGE_TENSOR_Pseudo<string opName, bit _UpTo2D = 0> :
-  InstSI<(outs ), (ins ), "", []>,
-  SIMCInstr<opName#!if(_UpTo2D, "_d2", "_d4"), SIEncodingFamily.NONE> {
-
+class VIMAGE_TENSOR_Pseudo_Base<dag outs, dag ins> : InstSI<outs, ins, "", []> {
   let isPseudo = 1;
   let isCodeGenOnly = 1;
-  string Mnemonic = opName;
 
   let VALU = 1;
   let maybeAtomic = 0;
   let TENSOR_CNT = 1;
   let mayLoad = 1;
-  let mayStore = 1;
   let Uses = [EXEC, TENSORcnt];
   let Defs = [TENSORcnt];
-  let SchedRW = [WriteVMEM, WriteLDS];
   let UseNamedOperandTable = 1;
   let hasSideEffects = 0;
+}
+
+class VIMAGE_TENSOR_Pseudo<string opName, bit _UpTo2D = 0> :
+  VIMAGE_TENSOR_Pseudo_Base<(outs ), (ins )>,
+  SIMCInstr<opName#!if(_UpTo2D, "_d2", "_d4"), SIEncodingFamily.NONE> {
+  string Mnemonic = opName;
+
+  let mayStore = 1;
+  let SchedRW = [WriteVMEM, WriteLDS];
 
   bit UpTo2D = _UpTo2D;
   let InOperandList = !if(UpTo2D, (ins SReg_128_XNULL:$vaddr0, SReg_256_XNULL:$vaddr1, R128A16:$r128, CPol:$cpol),

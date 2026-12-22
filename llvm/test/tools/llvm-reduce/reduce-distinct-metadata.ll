@@ -1,7 +1,10 @@
 ; Test that every boring node is removed and all interesting distinct nodes remain after aggressive distinct metadata reduction.
 
-; RUN: llvm-reduce -abort-on-invalid-reduction --aggressive-named-md-reduction --test %python --test-arg %p/Inputs/reduce-distinct-metadata.py %s -o %t
+; RUN: llvm-reduce -abort-on-invalid-reduction --aggressive-named-md-reduction --test FileCheck --test-arg --check-prefix=INTERESTING --test-arg %s --test-arg --input-file %s -o %t
 ; RUN: FileCheck %s < %t
+
+; INTERESTING-COUNT-10: {{^.*interesting_[0-4].*$}}
+; INTERESTING-NOT: {{interesting_[0-4]}}
 
 ; CHECK-NOT: {{.*}}boring{{.*}}
 

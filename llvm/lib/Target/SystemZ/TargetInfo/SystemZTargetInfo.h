@@ -14,6 +14,7 @@ namespace llvm {
 class Target;
 
 Target &getTheSystemZTarget();
+Target &getTheSystemZ32Target();
 
 } // namespace llvm
 

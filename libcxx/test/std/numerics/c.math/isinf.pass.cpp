@@ -70,6 +70,9 @@ struct ConvertibleTo {
 int main(int, char**) {
   types::for_each(types::floating_point_types(), TestFloat());
   types::for_each(types::integral_types(), TestInt());
+#if TEST_HAS_BITINT
+  types::for_each(types::bit_ints_8_16_32_64(), TestInt());
+#endif
 
   // Make sure we can call `std::isinf` with convertible types
   {

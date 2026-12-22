@@ -18,12 +18,15 @@
 namespace mlir {
 class ModuleOp;
 class ConversionTarget;
+} // namespace mlir
 
 #define GEN_PASS_DECL
 #include "mlir/Dialect/Async/Passes.h.inc"
 
+namespace mlir {
 void populateAsyncFuncToAsyncRuntimeConversionPatterns(
     RewritePatternSet &patterns, ConversionTarget &target);
+} // namespace mlir
 
 //===----------------------------------------------------------------------===//
 // Registration
@@ -32,7 +35,5 @@ void populateAsyncFuncToAsyncRuntimeConversionPatterns(
 /// Generate the code for registering passes.
 #define GEN_PASS_REGISTRATION
 #include "mlir/Dialect/Async/Passes.h.inc"
-
-} // namespace mlir
 
 #endif // MLIR_DIALECT_ASYNC_PASSES_H_

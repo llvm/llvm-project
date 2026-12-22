@@ -13,6 +13,10 @@
 #ifndef CLANG_CIR_INTERFACES_CIRTYPEINTERFACES_H
 #define CLANG_CIR_INTERFACES_CIRTYPEINTERFACES_H
 
+#include "mlir/IR/BuiltinAttributes.h"
+#include "mlir/IR/Types.h"
+#include "mlir/Interfaces/DataLayoutInterfaces.h"
+#include "clang/CIR/Dialect/IR/CIROpsEnums.h"
 #include "llvm/ADT/APFloat.h"
 
 /// Include the tablegen'd interface declarations.

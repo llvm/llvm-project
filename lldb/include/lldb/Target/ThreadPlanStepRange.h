@@ -42,13 +42,30 @@ public:
 
 protected:
   bool InRange();
+
+  // The "start frame" is the frame where the current part of the step started.
+  // It is frame 0 when the plan is created, and changes when the step continues
+  // in an equivalent frame.
   lldb::FrameComparison CompareCurrentFrameToStartFrame();
+
+  /// Returns true if frame 0 is not the start frame, but has the CFA and the
+  /// language of the start frame, and the language considers both symbol
+  /// contexts to be the same function (Language::AreEqualForFrameComparison).
+  /// Returns false for the start frame itself.
+  bool IsCurrentFrameEquivalentToStartFrame();
+
+  /// Makes frame 0 the start frame, with \a addr_context as its symbol context.
+  void SetStartFrame(const SymbolContext &addr_context);
+
+  /// Makes frame 0 the start frame, and keeps the line entry of the step.
+  void SetCurrentFrameAsStartFrame();
+
   bool InSymbol();
   void DumpRanges(Stream *s);
 
   Disassembler *GetDisassembler();
 
-  InstructionList *GetInstructionsForAddress(lldb::addr_t addr,
+  InstructionList *GetInstructionsForAddress(const ProcessAddress &addr,
                                              size_t &range_index,
                                              size_t &insn_offset);
 

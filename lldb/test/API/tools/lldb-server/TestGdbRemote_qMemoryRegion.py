@@ -74,9 +74,9 @@ class TestGdbRemote_qMemoryRegion(gdbremote_testcase.GdbRemoteTestCaseBase):
         # Ensure there are no errors reported.
         self.assertNotIn("error", mem_region_dict)
 
-        # Ensure code address is readable and executable.
+        # Ensure code address is executable. It need not be readable, as
+        # some systems map code execute-only.
         self.assertIn("permissions", mem_region_dict)
-        self.assertIn("r", mem_region_dict["permissions"])
         self.assertIn("x", mem_region_dict["permissions"])
 
         # Ensure the start address and size encompass the address we queried.

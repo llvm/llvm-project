@@ -13,13 +13,13 @@ body:             |
     ; RV32I-LABEL: name: store_i8
     ; RV32I: liveins: $x10, $x11
     ; RV32I-NEXT: {{  $}}
-    ; RV32I-NEXT: [[COPY:%[0-9]+]]:gprb(s32) = COPY $x10
+    ; RV32I-NEXT: [[COPY:%[0-9]+]]:gprb(i32) = COPY $x10
     ; RV32I-NEXT: [[COPY1:%[0-9]+]]:gprb(p0) = COPY $x11
-    ; RV32I-NEXT: G_STORE [[COPY]](s32), [[COPY1]](p0) :: (store (s8))
+    ; RV32I-NEXT: G_STORE [[COPY]](i32), [[COPY1]](p0) :: (store (s8))
     ; RV32I-NEXT: PseudoRET
-    %2:_(s32) = COPY $x10
+    %2:_(i32) = COPY $x10
     %1:_(p0) = COPY $x11
-    G_STORE %2(s32), %1(p0) :: (store (s8))
+    G_STORE %2(i32), %1(p0) :: (store (s8))
     PseudoRET
 
 ...
@@ -33,13 +33,13 @@ body:             |
     ; RV32I-LABEL: name: store_i16
     ; RV32I: liveins: $x10, $x11
     ; RV32I-NEXT: {{  $}}
-    ; RV32I-NEXT: [[COPY:%[0-9]+]]:gprb(s32) = COPY $x10
+    ; RV32I-NEXT: [[COPY:%[0-9]+]]:gprb(i32) = COPY $x10
     ; RV32I-NEXT: [[COPY1:%[0-9]+]]:gprb(p0) = COPY $x11
-    ; RV32I-NEXT: G_STORE [[COPY]](s32), [[COPY1]](p0) :: (store (s16))
+    ; RV32I-NEXT: G_STORE [[COPY]](i32), [[COPY1]](p0) :: (store (s16))
     ; RV32I-NEXT: PseudoRET
-    %2:_(s32) = COPY $x10
+    %2:_(i32) = COPY $x10
     %1:_(p0) = COPY $x11
-    G_STORE %2(s32), %1(p0) :: (store (s16))
+    G_STORE %2(i32), %1(p0) :: (store (s16))
     PseudoRET
 
 ...
@@ -53,13 +53,13 @@ body:             |
     ; RV32I-LABEL: name: store_i32
     ; RV32I: liveins: $x10, $x11
     ; RV32I-NEXT: {{  $}}
-    ; RV32I-NEXT: [[COPY:%[0-9]+]]:gprb(s32) = COPY $x10
+    ; RV32I-NEXT: [[COPY:%[0-9]+]]:gprb(i32) = COPY $x10
     ; RV32I-NEXT: [[COPY1:%[0-9]+]]:gprb(p0) = COPY $x11
-    ; RV32I-NEXT: G_STORE [[COPY]](s32), [[COPY1]](p0) :: (store (s32))
+    ; RV32I-NEXT: G_STORE [[COPY]](i32), [[COPY1]](p0) :: (store (s32))
     ; RV32I-NEXT: PseudoRET
-    %0:_(s32) = COPY $x10
+    %0:_(i32) = COPY $x10
     %1:_(p0) = COPY $x11
-    G_STORE %0(s32), %1(p0) :: (store (s32))
+    G_STORE %0(i32), %1(p0) :: (store (s32))
     PseudoRET
 
 ...

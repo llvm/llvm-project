@@ -1,7 +1,7 @@
-// RUN: %clang_cc1 -triple aarch64-linux-gnu -target-feature +sve -target-feature +neon -mvscale-min=1 -mvscale-max=1 -emit-llvm -o - %s | FileCheck %s --check-prefixes=CHECK,HARD,AAPCS,LE,ARG8
-// RUN: %clang_cc1 -triple aarch64-linux-gnu -target-feature +sve -target-feature +neon -mvscale-min=1 -mvscale-max=1 -fexperimental-abi-lowering -emit-llvm -o - %s 2>&1 | FileCheck %s --check-prefixes=CHECK,HARD,AAPCS,LE,ARG8 --implicit-check-not="not yet implemented"
-// RUN: %clang_cc1 -triple aarch64_be-linux-gnu -target-feature +sve -target-feature +neon -mvscale-min=1 -mvscale-max=1 -emit-llvm -o - %s | FileCheck %s --check-prefixes=CHECK,HARD,AAPCS,BE,ARG64
-// RUN: %clang_cc1 -triple aarch64_be-linux-gnu -target-feature +sve -target-feature +neon -mvscale-min=1 -mvscale-max=1 -fexperimental-abi-lowering -emit-llvm -o - %s 2>&1 | FileCheck %s --check-prefixes=CHECK,HARD,AAPCS,BE,ARG64 --implicit-check-not="not yet implemented"
+// RUN: %clang_cc1 -triple aarch64-linux-gnu -target-feature +sve -target-feature +neon -mvscale-min=1 -mvscale-max=1 -emit-llvm -o - %s | FileCheck %s --check-prefixes=CHECK,HARD,AAPCS,AAPCS-EXPAND,LE,ARG8
+// RUN: %clang_cc1 -triple aarch64-linux-gnu -target-feature +sve -target-feature +neon -mvscale-min=1 -mvscale-max=1 -fexperimental-abi-lowering -emit-llvm -o - %s 2>&1 | FileCheck %s --check-prefixes=CHECK,HARD,AAPCS,AAPCS-EXPAND,LE,ARG8 --implicit-check-not="not yet implemented"
+// RUN: %clang_cc1 -triple aarch64_be-linux-gnu -target-feature +sve -target-feature +neon -mvscale-min=1 -mvscale-max=1 -emit-llvm -o - %s | FileCheck %s --check-prefixes=CHECK,HARD,AAPCS,AAPCS-EXPAND,BE,ARG64
+// RUN: %clang_cc1 -triple aarch64_be-linux-gnu -target-feature +sve -target-feature +neon -mvscale-min=1 -mvscale-max=1 -fexperimental-abi-lowering -emit-llvm -o - %s 2>&1 | FileCheck %s --check-prefixes=CHECK,HARD,AAPCS,AAPCS-EXPAND,BE,ARG64 --implicit-check-not="not yet implemented"
 // RUN: %clang_cc1 -triple arm64-apple-ios7.0 -target-abi darwinpcs -target-feature +sve -target-feature +neon -mvscale-min=1 -mvscale-max=1 -emit-llvm -o - %s | FileCheck %s --check-prefixes=CHECK,HARD,OTHER,LE,ARG64
 // RUN: %clang_cc1 -triple arm64-apple-ios7.0 -target-abi darwinpcs -target-feature +sve -target-feature +neon -mvscale-min=1 -mvscale-max=1 -fexperimental-abi-lowering -emit-llvm -o - %s 2>&1 | FileCheck %s --check-prefixes=CHECK,HARD,OTHER,LE,ARG64 --implicit-check-not="not yet implemented"
 // RUN: %clang_cc1 -triple aarch64-pc-windows-msvc -target-feature +sve -target-feature +neon -mvscale-min=1 -mvscale-max=1 -emit-llvm -o - %s | FileCheck %s --check-prefixes=CHECK,HARD,OTHER,LE,ARG8
@@ -10,6 +10,14 @@
 // RUN: %clang_cc1 -triple arm64ec-pc-windows-msvc -target-feature +sve -target-feature +neon -mvscale-min=1 -mvscale-max=1 -fexperimental-abi-lowering -emit-llvm -o - %s 2>&1 | FileCheck %s --check-prefixes=CHECK,HARD,OTHER,LE,ARG8 --implicit-check-not="not yet implemented"
 // RUN: %clang_cc1 -triple aarch64-linux-gnu -target-feature -fp-armv8 -target-abi aapcs-soft -DSOFT_FLOAT -emit-llvm -o - %s | FileCheck %s --check-prefixes=CHECK,LE,ARG8
 // RUN: %clang_cc1 -triple aarch64-linux-gnu -target-feature -fp-armv8 -target-abi aapcs-soft -DSOFT_FLOAT -fexperimental-abi-lowering -emit-llvm -o - %s 2>&1 | FileCheck %s --check-prefixes=CHECK,LE,ARG8 --implicit-check-not="not yet implemented"
+// RUN: %if cir-enabled %{ %clang_cc1 -triple aarch64-linux-gnu -target-feature +sve -target-feature +neon -mvscale-min=1 -mvscale-max=1 -DNO_PURE_SCALABLE_EXPAND -fclangir -emit-llvm -o - %s | FileCheck %s --check-prefixes=CHECK,HARD,AAPCS,LE,ARG8 %}
+// RUN: %if cir-enabled %{ %clang_cc1 -triple aarch64_be-linux-gnu -target-feature +sve -target-feature +neon -mvscale-min=1 -mvscale-max=1 -DNO_PURE_SCALABLE_EXPAND -fclangir -emit-llvm -o - %s | FileCheck %s --check-prefixes=CHECK,HARD,AAPCS,BE,ARG64 %}
+// RUN: %if cir-enabled %{ %clang_cc1 -triple arm64-apple-ios7.0 -target-abi darwinpcs -target-feature +sve -target-feature +neon -mvscale-min=1 -mvscale-max=1 -fclangir -emit-llvm -o - %s | FileCheck %s --check-prefixes=CHECK,HARD,OTHER,LE,ARG64 %}
+// RUN: %if cir-enabled %{ %clang_cc1 -triple aarch64-linux-gnu -target-feature -fp-armv8 -target-abi aapcs-soft -DSOFT_FLOAT -fclangir -emit-llvm -o - %s | FileCheck %s --check-prefixes=CHECK,LE,ARG8 %}
+
+// CIR calling-convention lowering does not yet support passing a pure scalable
+// aggregate expanded into SVE registers, which budget_room does on AAPCS
+// targets.
 
 // The scalar is an opaque 8-bit float. It is passed and returned directly as
 // <1 x i8>, which occupies a SIMD and floating-point register, and it is not
@@ -82,8 +90,10 @@ void arg_neon16(mfloat8x16_t v) {}
 void budget(__mfp8 a, __mfp8 b, __mfp8 c, __mfp8 d, __mfp8 e, __mfp8 f,
             __mfp8 g, __mfp8 h, One one) {}
 
-// AAPCS-LABEL: define{{.*}} void @budget_room(<1 x i8> %{{.*}}, <1 x i8> %{{.*}}, <1 x i8> %{{.*}}, <1 x i8> %{{.*}}, <1 x i8> %{{.*}}, <1 x i8> %{{.*}}, <1 x i8> %{{.*}}, <vscale x 4 x i32> %{{.*}})
+#ifndef NO_PURE_SCALABLE_EXPAND
+// AAPCS-EXPAND-LABEL: define{{.*}} void @budget_room(<1 x i8> %{{.*}}, <1 x i8> %{{.*}}, <1 x i8> %{{.*}}, <1 x i8> %{{.*}}, <1 x i8> %{{.*}}, <1 x i8> %{{.*}}, <1 x i8> %{{.*}}, <vscale x 4 x i32> %{{.*}})
 // OTHER-LABEL: define{{.*}} void @budget_room(<1 x i8> %{{.*}}, <1 x i8> %{{.*}}, <1 x i8> %{{.*}}, <1 x i8> %{{.*}}, <1 x i8> %{{.*}}, <1 x i8> %{{.*}}, <1 x i8> %{{.*}}, i128 %{{.*}})
 void budget_room(__mfp8 a, __mfp8 b, __mfp8 c, __mfp8 d, __mfp8 e, __mfp8 f,
                  __mfp8 g, One one) {}
+#endif
 #endif

@@ -371,6 +371,96 @@ entry:
   %count_x = udiv i32 %grid_size_x, %conv_x
   ret i32 %count_x
 }
+; The group size read the way clang emits it in a function without
+; uniform-work-group-size: the offset selects the remainder for the last
+; workgroup. Once inlined into a uniform kernel, the comparison is known to be
+; true, so the group size is the full one and the block count can be used.
+define i32 @num_blocks_x_inlined_nonuniform() #0 {
+; CHECK-LABEL: define i32 @num_blocks_x_inlined_nonuniform(
+; CHECK-SAME: ) #[[ATTR0:[0-9]+]] {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[IMPLICITARG:%.*]] = call dereferenceable(256) ptr addrspace(4) @llvm.amdgcn.implicitarg.ptr()
+; CHECK-NEXT:    [[TMP0:%.*]] = load i32, ptr addrspace(4) [[IMPLICITARG]], align 4, !invariant.load [[META0]], !noundef [[META0]]
+; CHECK-NEXT:    ret i32 [[TMP0]]
+;
+entry:
+  %dispatch = call ptr addrspace(4) @llvm.amdgcn.dispatch.ptr()
+  %d_gep_x = getelementptr i8, ptr addrspace(4) %dispatch, i32 12
+  %grid_size_x = load i32, ptr addrspace(4) %d_gep_x, align 4
+  %implicitarg = call ptr addrspace(4) @llvm.amdgcn.implicitarg.ptr()
+  %block_count_x = load i32, ptr addrspace(4) %implicitarg, align 4
+  %group_id_x = call i32 @llvm.amdgcn.workgroup.id.x()
+  %is_full = icmp ult i32 %group_id_x, %block_count_x
+  %offset = select i1 %is_full, i64 12, i64 18
+  %i_gep_x = getelementptr i8, ptr addrspace(4) %implicitarg, i64 %offset
+  %wg_size_x = load i16, ptr addrspace(4) %i_gep_x, align 2
+  %conv_x = zext i16 %wg_size_x to i32
+  %count_x = udiv i32 %grid_size_x, %conv_x
+  ret i32 %count_x
+}
+
+define i32 @num_blocks_y_inlined_nonuniform() #0 {
+; CHECK-LABEL: define i32 @num_blocks_y_inlined_nonuniform(
+; CHECK-SAME: ) #[[ATTR0]] {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[IMPLICITARG:%.*]] = call dereferenceable(256) ptr addrspace(4) @llvm.amdgcn.implicitarg.ptr()
+; CHECK-NEXT:    [[TMP0:%.*]] = getelementptr inbounds nuw i8, ptr addrspace(4) [[IMPLICITARG]], i64 4
+; CHECK-NEXT:    [[TMP1:%.*]] = load i32, ptr addrspace(4) [[TMP0]], align 4, !invariant.load [[META0]], !noundef [[META0]]
+; CHECK-NEXT:    ret i32 [[TMP1]]
+;
+entry:
+  %dispatch = call ptr addrspace(4) @llvm.amdgcn.dispatch.ptr()
+  %d_gep_y = getelementptr i8, ptr addrspace(4) %dispatch, i32 16
+  %grid_size_y = load i32, ptr addrspace(4) %d_gep_y, align 4
+  %implicitarg = call ptr addrspace(4) @llvm.amdgcn.implicitarg.ptr()
+  %bc_gep_y = getelementptr i8, ptr addrspace(4) %implicitarg, i64 4
+  %block_count_y = load i32, ptr addrspace(4) %bc_gep_y, align 4
+  %group_id_y = call i32 @llvm.amdgcn.workgroup.id.y()
+  %is_full = icmp ult i32 %group_id_y, %block_count_y
+  %offset = select i1 %is_full, i64 14, i64 20
+  %i_gep_y = getelementptr i8, ptr addrspace(4) %implicitarg, i64 %offset
+  %wg_size_y = load i16, ptr addrspace(4) %i_gep_y, align 2
+  %conv_y = zext i16 %wg_size_y to i32
+  %count_y = udiv i32 %grid_size_y, %conv_y
+  ret i32 %count_y
+}
+
+; Without uniform-work-group-size the last workgroup may be partial, so the
+; selected group size must stay.
+define i32 @num_blocks_x_nonuniform() {
+; CHECK-LABEL: define i32 @num_blocks_x_nonuniform() {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[DISPATCH:%.*]] = call ptr addrspace(4) @llvm.amdgcn.dispatch.ptr()
+; CHECK-NEXT:    [[D_GEP_X:%.*]] = getelementptr inbounds nuw i8, ptr addrspace(4) [[DISPATCH]], i64 12
+; CHECK-NEXT:    [[GRID_SIZE_X:%.*]] = load i32, ptr addrspace(4) [[D_GEP_X]], align 4
+; CHECK-NEXT:    [[IMPLICITARG:%.*]] = call dereferenceable(256) ptr addrspace(4) @llvm.amdgcn.implicitarg.ptr()
+; CHECK-NEXT:    [[BLOCK_COUNT_X:%.*]] = load i32, ptr addrspace(4) [[IMPLICITARG]], align 4
+; CHECK-NEXT:    [[GROUP_ID_X:%.*]] = call i32 @llvm.amdgcn.workgroup.id.x()
+; CHECK-NEXT:    [[IS_FULL:%.*]] = icmp ult i32 [[GROUP_ID_X]], [[BLOCK_COUNT_X]]
+; CHECK-NEXT:    [[OFFSET:%.*]] = select i1 [[IS_FULL]], i64 12, i64 18
+; CHECK-NEXT:    [[I_GEP_X:%.*]] = getelementptr i8, ptr addrspace(4) [[IMPLICITARG]], i64 [[OFFSET]]
+; CHECK-NEXT:    [[WG_SIZE_X:%.*]] = load i16, ptr addrspace(4) [[I_GEP_X]], align 2
+; CHECK-NEXT:    [[CONV_X:%.*]] = zext i16 [[WG_SIZE_X]] to i32
+; CHECK-NEXT:    [[COUNT_X:%.*]] = udiv i32 [[GRID_SIZE_X]], [[CONV_X]]
+; CHECK-NEXT:    ret i32 [[COUNT_X]]
+;
+entry:
+  %dispatch = call ptr addrspace(4) @llvm.amdgcn.dispatch.ptr()
+  %d_gep_x = getelementptr i8, ptr addrspace(4) %dispatch, i32 12
+  %grid_size_x = load i32, ptr addrspace(4) %d_gep_x, align 4
+  %implicitarg = call ptr addrspace(4) @llvm.amdgcn.implicitarg.ptr()
+  %block_count_x = load i32, ptr addrspace(4) %implicitarg, align 4
+  %group_id_x = call i32 @llvm.amdgcn.workgroup.id.x()
+  %is_full = icmp ult i32 %group_id_x, %block_count_x
+  %offset = select i1 %is_full, i64 12, i64 18
+  %i_gep_x = getelementptr i8, ptr addrspace(4) %implicitarg, i64 %offset
+  %wg_size_x = load i16, ptr addrspace(4) %i_gep_x, align 2
+  %conv_x = zext i16 %wg_size_x to i32
+  %count_x = udiv i32 %grid_size_x, %conv_x
+  ret i32 %count_x
+}
+
+attributes #0 = { "uniform-work-group-size" }
 ;.
 ; CHECK: [[META0]] = !{}
 ; CHECK: [[RNG1]] = !{i16 1, i16 1025}

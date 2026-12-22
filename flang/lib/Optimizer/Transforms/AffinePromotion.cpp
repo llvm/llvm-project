@@ -29,10 +29,8 @@
 #include "llvm/Support/Debug.h"
 #include <optional>
 
-namespace fir {
 #define GEN_PASS_DEF_AFFINEDIALECTPROMOTION
 #include "flang/Optimizer/Transforms/Passes.h.inc"
-} // namespace fir
 
 #define DEBUG_TYPE "flang-affine-promotion"
 

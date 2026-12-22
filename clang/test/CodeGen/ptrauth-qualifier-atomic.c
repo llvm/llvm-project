@@ -270,7 +270,7 @@ void clear(void) { __atomic_clear(&qualified_ptr, __ATOMIC_SEQ_CST); }
 // CHECK:         call i64 @llvm.ptrauth.auth(i64 {{.*}}, i32 2, i64 50)
 // CHECK:         [[AUTHED:%.*]] = phi ptr [ null, {{.*}} ]
 // CHECK:         [[CUR:%.*]] = phi ptr [ [[AUTHED]], {{.*}} ], [ [[OBSERVED:%.*]], {{.*}} ]
-// CHECK-NEXT:    [[NEW:%.*]] = getelementptr {{.*}}, ptr [[CUR]], i32 1
+// CHECK-NEXT:    [[NEW:%.*]] = getelementptr {{.*}}, ptr [[CUR]], i64 4
 // CHECK-NEXT:    [[PAIR:%.*]] = cmpxchg ptr @atomic_ptr, ptr [[CUR]], ptr [[NEW]]
 // CHECK-NEXT:    [[OBSERVED]] = extractvalue { ptr, i1 } [[PAIR]], 0
 // CHECK-NOT:     @llvm.ptrauth

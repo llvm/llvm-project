@@ -226,8 +226,6 @@ struct BitstreamRemarkParser : public RemarkParser {
   bool IsMetaReady = false;
   /// The common metadata used to decide how to parse the buffer.
   /// This is filled when parsing the metadata block.
-  uint64_t ContainerVersion = 0;
-  uint64_t RemarkVersion = 0;
   BitstreamRemarkContainerType ContainerType =
       BitstreamRemarkContainerType::RemarksFile;
 

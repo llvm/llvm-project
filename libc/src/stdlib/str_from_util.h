@@ -1,18 +1,23 @@
-//===-- Implementation header for strfromx() utilitites -------------------===//
+//===----------------------------------------------------------------------===//
 //
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 // See https://llvm.org/LICENSE.txt for license information.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 //
 //===----------------------------------------------------------------------===//
-
-// According to the C23 standard, any input character sequences except a
-// precision specifier and the usual floating point formats, namely
-// %{a,A,e,E,f,F,g,G}, are not allowed and any code that does otherwise results
-// in undefined behaviour(including use of a '%%' conversion specifier); which
-// in this case is that the buffer string is simply populated with the format
-// string. The case of the input being nullptr should be handled in the calling
-// function (strfromf, strfromd, strfroml) itself.
+///
+/// \file
+/// Implementation header for strfromx() utilities.
+///
+/// According to the C23 standard, any input character sequences except a
+/// precision specifier and the usual floating point formats, namely
+/// %{a,A,e,E,f,F,g,G}, are not allowed and any code that does otherwise results
+/// in undefined behaviour (including use of a '%%' conversion specifier); which
+/// in this case is that the buffer string is simply populated with the format
+/// string. The case of the input being nullptr should be handled in the calling
+/// function (strfromf, strfromd, strfroml) itself.
+///
+//===----------------------------------------------------------------------===//
 
 #ifndef LLVM_LIBC_SRC_STDLIB_STRFROM_UTIL_H
 #define LLVM_LIBC_SRC_STDLIB_STRFROM_UTIL_H
@@ -65,13 +70,12 @@ LIBC_INLINE int strfromfloat_convert(printf_core::Writer<overflow_mode> *writer,
 
   fputil::FPBits<T> strfromfloat_bits(fp);
   if (strfromfloat_bits.is_inf_or_nan())
-    return convert_inf_nan(
-        writer,
-        printf_core::InfNanFPBitsProperties{
-            .is_negative = strfromfloat_bits.is_neg(),
-            .mantissa_is_zero = strfromfloat_bits.get_mantissa() == 0,
-        },
-        section);
+    return convert_inf_nan(writer,
+                           printf_core::InfNanFPBitsProperties{
+                               .is_negative = strfromfloat_bits.is_neg(),
+                               .is_inf = strfromfloat_bits.is_inf(),
+                           },
+                           section);
 
   switch (section.conv_name) {
   case 'f':

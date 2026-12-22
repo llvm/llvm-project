@@ -25,7 +25,6 @@ import shlex
 import shutil
 import subprocess
 import sys
-import tempfile
 
 from UpdateTestChecks import common
 
@@ -259,27 +258,24 @@ def config():
     return args, parser
 
 
-def get_function_body(
-    builder, args, filename, clang_args, extra_commands, prefixes, raw_tool_output
-):
+def replace_opt_binary(commands, opt_binary, filename):
+    result = []
+    for cmd in commands:
+        if common.tool_name(cmd) == "opt":
+            if opt_binary is None:
+                print(
+                    filename,
+                    "needs to run opt. Please specify --llvm-bin or --opt",
+                    file=sys.stderr,
+                )
+                sys.exit(1)
+            cmd = common.replace_tool_exe(cmd, opt_binary)
+        result.append(cmd)
+    return result
+
+
+def get_function_body(builder, clang_args, prefixes, raw_tool_output):
     # TODO Clean up duplication of asm/common build_function_body_dictionary
-    for extra_command in extra_commands:
-        extra_args = shlex.split(extra_command)
-        with tempfile.NamedTemporaryFile(delete=False) as f:
-            f.write(raw_tool_output.encode())
-        try:
-            if extra_args[0] == "opt":
-                if args.opt is None:
-                    print(
-                        filename,
-                        "needs to run opt. " "Please specify --llvm-bin or --opt",
-                        file=sys.stderr,
-                    )
-                    sys.exit(1)
-                extra_args[0] = args.opt
-            raw_tool_output = common.invoke_tool(extra_args[0], extra_args[1:], f.name)
-        finally:
-            os.remove(f.name)
     if "-emit-llvm" in clang_args:
         builder.process_run_line(
             common.OPT_FUNCTION_RE, common.scrub_body, raw_tool_output, prefixes
@@ -294,65 +290,37 @@ def get_function_body(
         sys.exit(1)
 
 
-def exec_run_line(exe):
-    popen = subprocess.Popen(
-        exe, stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True
-    )
-    stdout, stderr = popen.communicate()
-    if popen.returncode != 0:
-        sys.stderr.write("Failed to run " + " ".join(exe) + "\n")
-        sys.stderr.write(stderr)
-        sys.stderr.write(stdout)
-        sys.exit(3)
-
-
 def update_test(ti: common.TestInfo):
     # Build a list of filechecked and non-filechecked RUN lines.
     run_list = []
     line2func_list = collections.defaultdict(list)
 
-    subs = {
-        "%s": ti.path,
-        "%t": tempfile.NamedTemporaryFile().name,
-        "%S": os.path.dirname(ti.path),
-    }
+    substitutions = common.getSubstitutions(ti.path, ti.tmpdir)
 
     for l in ti.run_lines:
-        commands = [cmd.strip() for cmd in common.unwrap_lit_if(l).split("|")]
+        run = common.parse_run_line(l)
+        if run is None:
+            continue
+        commands = [common.substitute_command(c, substitutions) for c in run.commands]
 
-        triple_in_cmd = None
-        m = common.TRIPLE_ARG_RE.search(commands[0])
-        if m:
-            triple_in_cmd = m.groups()[0]
-
-        # Parse executable args.
-        exec_args = shlex.split(commands[0])
         # Execute non-clang runline.
-        if exec_args[0] not in SUBST:
-            # Do lit-like substitutions.
-            for s in subs:
-                exec_args = [i.replace(s, subs[s]) if s in i else i for i in exec_args]
-            run_list.append((None, exec_args, None, None))
+        clang_cmd = commands[0]
+        clang_exe = clang_cmd.args[0]
+        if not isinstance(clang_exe, str) or clang_exe not in SUBST:
+            run_list.append((None, replace_opt_binary(commands, ti.args.opt, ti.path)))
             continue
-        # This is a clang runline, apply %clang substitution rule, do lit-like substitutions,
-        # and append args.clang_args
-        clang_args = exec_args
-        clang_args[0:1] = SUBST[clang_args[0]]
-        for s in subs:
-            clang_args = [i.replace(s, subs[s]) if s in i else i for i in clang_args]
-        clang_args += ti.args.clang_args
 
-        # Extract -check-prefix in FileCheck args
-        filecheck_cmd = commands[-1]
-        common.verify_filecheck_prefixes(filecheck_cmd)
-        if not filecheck_cmd.startswith("FileCheck "):
+        # This is a clang runline, apply %clang substitution rule and append
+        # args.clang_args
+        clang_args = SUBST[clang_exe] + clang_cmd.args[1:] + ti.args.clang_args
+        clang_cmd = common.Command([ti.args.clang] + clang_args, clang_cmd.redirects)
+        pipeline = [clang_cmd] + replace_opt_binary(commands[1:], ti.args.opt, ti.path)
+        if run.filecheck is None:
             # Execute non-filechecked clang runline.
-            exe = [ti.args.clang] + clang_args
-            run_list.append((None, exe, None, None))
+            run_list.append((None, pipeline))
             continue
 
-        check_prefixes = common.get_check_prefixes(filecheck_cmd)
-        run_list.append((check_prefixes, clang_args, commands[1:-1], triple_in_cmd))
+        run_list.append((run.check_prefixes, pipeline))
 
     # Execute clang, generate LLVM IR, and extract functions.
 
@@ -368,31 +336,28 @@ def update_test(ti: common.TestInfo):
     )
 
     global_tbaa_records_for_prefixes = {}
-    for prefixes, args, extra_commands, triple_in_cmd in run_list:
+    for prefixes, commands in run_list:
         # Execute non-filechecked runline.
         if not prefixes:
             print(
-                "NOTE: Executing non-FileChecked RUN line: " + " ".join(args),
+                "NOTE: Executing non-FileChecked RUN line: "
+                + common.Pipeline(commands).to_shell(),
                 file=sys.stderr,
             )
-            exec_run_line(args)
+            common.run_pipeline(commands, capture_output=False, verbose=ti.args.verbose)
             continue
 
-        clang_args = args
+        clang_cmd = commands[0]
+        clang_args = [
+            a.pattern if isinstance(a, common.GlobItem) else a
+            for a in clang_cmd.args[1:]
+        ]
         common.debug("Extracted clang cmd: clang {}".format(clang_args))
         common.debug("Extracted FileCheck prefixes: {}".format(prefixes))
 
         # Invoke external tool and extract function bodies.
-        raw_tool_output = common.invoke_tool(ti.args.clang, clang_args, ti.path)
-        get_function_body(
-            builder,
-            ti.args,
-            ti.path,
-            clang_args,
-            extra_commands,
-            prefixes,
-            raw_tool_output,
-        )
+        raw_tool_output = common.run_pipeline(commands, verbose=ti.args.verbose)
+        get_function_body(builder, clang_args, prefixes, raw_tool_output)
 
         # Extract TBAA metadata for later usage in check lines.
         tbaa_map = common.get_tbaa_records(ti.args.version, raw_tool_output)

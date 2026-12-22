@@ -12,7 +12,6 @@ from lldbsuite.test.decorators import *
 class TestInterruptingBacktrace(TestBase):
     NO_DEBUG_INFO_TESTCASE = True
 
-    @expectedFailureAll(oslist=["windows"], archs=["aarch64"])
     @skipIf(oslist=["linux"], archs=["arm$"])
     @skipIfWasm  # the runtime ends the process on a stack exhaustion trap without stopping
     def test_backtrace_interrupt(self):
@@ -23,7 +22,7 @@ class TestInterruptingBacktrace(TestBase):
         self.bt_interrupt_test()
 
     def bt_interrupt_test(self):
-        (target, process, thread, bkpt) = lldbutil.run_to_source_breakpoint(
+        target, process, thread, bkpt = lldbutil.run_to_source_breakpoint(
             self, "Set a breakpoint here", self.main_source_file
         )
 

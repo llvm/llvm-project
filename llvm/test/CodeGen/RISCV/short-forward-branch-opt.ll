@@ -78,11 +78,10 @@ define signext i32 @test2(i32 signext %x, i32 signext %y, i32 signext %z) {
 ;
 ; RV64SFBANDESAX45-LABEL: test2:
 ; RV64SFBANDESAX45:       # %bb.0:
-; RV64SFBANDESAX45-NEXT:    nds.beqc a2, 0, .LBB1_2
+; RV64SFBANDESAX45-NEXT:    nds.bnec a2, 0, .LBB1_2
 ; RV64SFBANDESAX45-NEXT:  # %bb.1:
-; RV64SFBANDESAX45-NEXT:    mv a1, a0
-; RV64SFBANDESAX45-NEXT:  .LBB1_2:
 ; RV64SFBANDESAX45-NEXT:    mv a0, a1
+; RV64SFBANDESAX45-NEXT:  .LBB1_2:
 ; RV64SFBANDESAX45-NEXT:    ret
 ;
 ; ZICOND-LABEL: test2:
@@ -133,17 +132,15 @@ define signext i32 @test3(i32 signext %v, i32 signext %w, i32 signext %x, i32 si
 ;
 ; RV64SFBANDESAX45-LABEL: test3:
 ; RV64SFBANDESAX45:       # %bb.0:
-; RV64SFBANDESAX45-NEXT:    nds.bnec a4, 0, .LBB2_3
+; RV64SFBANDESAX45-NEXT:    nds.bnec a4, 0, .LBB2_2
 ; RV64SFBANDESAX45-NEXT:  # %bb.1:
-; RV64SFBANDESAX45-NEXT:    nds.bnec a4, 0, .LBB2_4
+; RV64SFBANDESAX45-NEXT:    mv a0, a1
 ; RV64SFBANDESAX45-NEXT:  .LBB2_2:
-; RV64SFBANDESAX45-NEXT:    addw a0, a1, a2
-; RV64SFBANDESAX45-NEXT:    ret
-; RV64SFBANDESAX45-NEXT:  .LBB2_3:
-; RV64SFBANDESAX45-NEXT:    mv a1, a0
-; RV64SFBANDESAX45-NEXT:    nds.beqc a4, 0, .LBB2_2
+; RV64SFBANDESAX45-NEXT:    nds.beqc a4, 0, .LBB2_4
+; RV64SFBANDESAX45-NEXT:  # %bb.3:
+; RV64SFBANDESAX45-NEXT:    mv a2, a3
 ; RV64SFBANDESAX45-NEXT:  .LBB2_4:
-; RV64SFBANDESAX45-NEXT:    addw a0, a1, a3
+; RV64SFBANDESAX45-NEXT:    addw a0, a0, a2
 ; RV64SFBANDESAX45-NEXT:    ret
 ;
 ; ZICOND-LABEL: test3:
@@ -282,9 +279,10 @@ define signext i32 @test6(i32 signext %x, i32 signext %z) {
 ;
 ; RV64SFBANDESAX45-LABEL: test6:
 ; RV64SFBANDESAX45:       # %bb.0:
+; RV64SFBANDESAX45-NEXT:    li a2, -1
 ; RV64SFBANDESAX45-NEXT:    nds.beqc a1, 0, .LBB5_2
 ; RV64SFBANDESAX45-NEXT:  # %bb.1:
-; RV64SFBANDESAX45-NEXT:    li a0, -1
+; RV64SFBANDESAX45-NEXT:    mv a0, a2
 ; RV64SFBANDESAX45-NEXT:  .LBB5_2:
 ; RV64SFBANDESAX45-NEXT:    ret
 ;
@@ -328,9 +326,10 @@ define signext i32 @test7(i32 signext %x, i32 signext %z) {
 ;
 ; RV64SFBANDESAX45-LABEL: test7:
 ; RV64SFBANDESAX45:       # %bb.0:
+; RV64SFBANDESAX45-NEXT:    li a2, -1
 ; RV64SFBANDESAX45-NEXT:    nds.bnec a1, 0, .LBB6_2
 ; RV64SFBANDESAX45-NEXT:  # %bb.1:
-; RV64SFBANDESAX45-NEXT:    li a0, -1
+; RV64SFBANDESAX45-NEXT:    mv a0, a2
 ; RV64SFBANDESAX45-NEXT:  .LBB6_2:
 ; RV64SFBANDESAX45-NEXT:    ret
 ;
@@ -428,7 +427,7 @@ define i16 @select_xor_1b(i16 %A, i8 %cond) {
 ; RV64SFBANDESAX45-LABEL: select_xor_1b:
 ; RV64SFBANDESAX45:       # %bb.0: # %entry
 ; RV64SFBANDESAX45-NEXT:    nds.bbc a1, 0, .LBB8_2
-; RV64SFBANDESAX45-NEXT:  # %bb.1:
+; RV64SFBANDESAX45-NEXT:  # %bb.1: # %entry
 ; RV64SFBANDESAX45-NEXT:    xori a0, a0, 43
 ; RV64SFBANDESAX45-NEXT:  .LBB8_2: # %entry
 ; RV64SFBANDESAX45-NEXT:    ret
@@ -532,7 +531,7 @@ define i32 @select_xor_2b(i32 %A, i32 %B, i8 %cond) {
 ; RV64SFBANDESAX45-LABEL: select_xor_2b:
 ; RV64SFBANDESAX45:       # %bb.0: # %entry
 ; RV64SFBANDESAX45-NEXT:    nds.bbc a2, 0, .LBB10_2
-; RV64SFBANDESAX45-NEXT:  # %bb.1:
+; RV64SFBANDESAX45-NEXT:  # %bb.1: # %entry
 ; RV64SFBANDESAX45-NEXT:    xor a0, a0, a1
 ; RV64SFBANDESAX45-NEXT:  .LBB10_2: # %entry
 ; RV64SFBANDESAX45-NEXT:    ret
@@ -636,7 +635,7 @@ define i32 @select_or_b(i32 %A, i32 %B, i8 %cond) {
 ; RV64SFBANDESAX45-LABEL: select_or_b:
 ; RV64SFBANDESAX45:       # %bb.0: # %entry
 ; RV64SFBANDESAX45-NEXT:    nds.bbc a2, 0, .LBB12_2
-; RV64SFBANDESAX45-NEXT:  # %bb.1:
+; RV64SFBANDESAX45-NEXT:  # %bb.1: # %entry
 ; RV64SFBANDESAX45-NEXT:    or a0, a0, a1
 ; RV64SFBANDESAX45-NEXT:  .LBB12_2: # %entry
 ; RV64SFBANDESAX45-NEXT:    ret
@@ -740,7 +739,7 @@ define i32 @select_or_1b(i32 %A, i32 %B, i32 %cond) {
 ; RV64SFBANDESAX45-LABEL: select_or_1b:
 ; RV64SFBANDESAX45:       # %bb.0: # %entry
 ; RV64SFBANDESAX45-NEXT:    nds.bbc a2, 0, .LBB14_2
-; RV64SFBANDESAX45-NEXT:  # %bb.1:
+; RV64SFBANDESAX45-NEXT:  # %bb.1: # %entry
 ; RV64SFBANDESAX45-NEXT:    or a0, a0, a1
 ; RV64SFBANDESAX45-NEXT:  .LBB14_2: # %entry
 ; RV64SFBANDESAX45-NEXT:    ret
@@ -828,17 +827,18 @@ define void @sextw_removal_ccor(i1 %c, i32 signext %arg, i32 signext %arg1, i32 
 ; RV64SFBANDESAX45-NEXT:    mv s0, a3
 ; RV64SFBANDESAX45-NEXT:    sd s1, 8(sp) # 8-byte Folded Spill
 ; RV64SFBANDESAX45-NEXT:    mv s1, a2
+; RV64SFBANDESAX45-NEXT:    nds.bbc a0, 0, .LBB15_4
+; RV64SFBANDESAX45-NEXT:  # %bb.3: # %bb
+; RV64SFBANDESAX45-NEXT:    or s0, a3, a1
+; RV64SFBANDESAX45-NEXT:  .LBB15_4: # %bb
 ; RV64SFBANDESAX45-NEXT:    sd ra, 24(sp) # 8-byte Folded Spill
-; RV64SFBANDESAX45-NEXT:    nds.bbc a0, 0, .LBB15_2
-; RV64SFBANDESAX45-NEXT:  # %bb.1:
-; RV64SFBANDESAX45-NEXT:    or s0, s0, a1
-; RV64SFBANDESAX45-NEXT:  .LBB15_2: # %bb2
+; RV64SFBANDESAX45-NEXT:  .LBB15_1: # %bb2
 ; RV64SFBANDESAX45-NEXT:    # =>This Inner Loop Header: Depth=1
 ; RV64SFBANDESAX45-NEXT:    mv a0, s0
 ; RV64SFBANDESAX45-NEXT:    call bar
 ; RV64SFBANDESAX45-NEXT:    sllw s0, s0, s1
-; RV64SFBANDESAX45-NEXT:    bnez a0, .LBB15_2
-; RV64SFBANDESAX45-NEXT:  # %bb.3: # %bb7
+; RV64SFBANDESAX45-NEXT:    bnez a0, .LBB15_1
+; RV64SFBANDESAX45-NEXT:  # %bb.2: # %bb7
 ; RV64SFBANDESAX45-NEXT:    ld ra, 24(sp) # 8-byte Folded Reload
 ; RV64SFBANDESAX45-NEXT:    ld s0, 16(sp) # 8-byte Folded Reload
 ; RV64SFBANDESAX45-NEXT:    ld s1, 8(sp) # 8-byte Folded Reload
@@ -967,21 +967,22 @@ define void @sextw_removal_ccaddw(i1 %c, i32 signext %arg, i32 signext %arg1, i3
 ; RV64SFBANDESAX45-LABEL: sextw_removal_ccaddw:
 ; RV64SFBANDESAX45:       # %bb.0: # %bb
 ; RV64SFBANDESAX45-NEXT:    addi sp, sp, -32
-; RV64SFBANDESAX45-NEXT:    sd s0, 16(sp) # 8-byte Folded Spill
-; RV64SFBANDESAX45-NEXT:    mv s0, a2
 ; RV64SFBANDESAX45-NEXT:    sd s1, 8(sp) # 8-byte Folded Spill
 ; RV64SFBANDESAX45-NEXT:    mv s1, a1
+; RV64SFBANDESAX45-NEXT:    sd s0, 16(sp) # 8-byte Folded Spill
+; RV64SFBANDESAX45-NEXT:    mv s0, a2
+; RV64SFBANDESAX45-NEXT:    nds.bbc a0, 0, .LBB16_4
+; RV64SFBANDESAX45-NEXT:  # %bb.3: # %bb
+; RV64SFBANDESAX45-NEXT:    addw s1, a1, a3
+; RV64SFBANDESAX45-NEXT:  .LBB16_4: # %bb
 ; RV64SFBANDESAX45-NEXT:    sd ra, 24(sp) # 8-byte Folded Spill
-; RV64SFBANDESAX45-NEXT:    nds.bbc a0, 0, .LBB16_2
-; RV64SFBANDESAX45-NEXT:  # %bb.1:
-; RV64SFBANDESAX45-NEXT:    addw s1, s1, a3
-; RV64SFBANDESAX45-NEXT:  .LBB16_2: # %bb2
+; RV64SFBANDESAX45-NEXT:  .LBB16_1: # %bb2
 ; RV64SFBANDESAX45-NEXT:    # =>This Inner Loop Header: Depth=1
 ; RV64SFBANDESAX45-NEXT:    mv a0, s1
 ; RV64SFBANDESAX45-NEXT:    call bar
 ; RV64SFBANDESAX45-NEXT:    sllw s1, s1, s0
-; RV64SFBANDESAX45-NEXT:    bnez a0, .LBB16_2
-; RV64SFBANDESAX45-NEXT:  # %bb.3: # %bb7
+; RV64SFBANDESAX45-NEXT:    bnez a0, .LBB16_1
+; RV64SFBANDESAX45-NEXT:  # %bb.2: # %bb7
 ; RV64SFBANDESAX45-NEXT:    ld ra, 24(sp) # 8-byte Folded Reload
 ; RV64SFBANDESAX45-NEXT:    ld s0, 16(sp) # 8-byte Folded Reload
 ; RV64SFBANDESAX45-NEXT:    ld s1, 8(sp) # 8-byte Folded Reload

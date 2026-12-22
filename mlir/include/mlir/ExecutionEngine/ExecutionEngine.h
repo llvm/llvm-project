@@ -69,8 +69,8 @@ struct ExecutionEngineOptions {
   /// JIT-compilation and can be used, e.g., for reporting or optimization.
   llvm::function_ref<llvm::Error(llvm::Module *)> transformer = {};
 
-  /// `jitCodeGenOptLevel`, when provided, is used as the optimization level for
-  /// target code generation.
+  /// Code generation optimization level for the target machine created by the
+  /// engine. Callers supplying their own target machine configure it directly.
   std::optional<llvm::CodeGenOptLevel> jitCodeGenOptLevel;
 
   /// If `sharedLibPaths` are provided, the underlying JIT-compilation will

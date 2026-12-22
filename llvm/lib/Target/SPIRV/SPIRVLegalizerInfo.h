@@ -18,7 +18,6 @@
 
 namespace llvm {
 
-class LLVMContext;
 class SPIRVSubtarget;
 
 // This class provides the information for legalizing SPIR-V instructions.
@@ -35,8 +34,6 @@ public:
   SPIRVLegalizerInfo(const SPIRVSubtarget &ST);
 
 private:
-  bool legalizeIsFPClass(LegalizerHelper &Helper, MachineInstr &MI,
-                         LostDebugLocObserver &LocObserver) const;
   bool legalizeBitcast(LegalizerHelper &Helper, MachineInstr &MI) const;
 };
 } // namespace llvm

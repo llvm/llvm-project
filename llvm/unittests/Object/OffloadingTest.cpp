@@ -357,3 +357,100 @@ TEST(OffloadingTest, checkCompressedRoundTrip) {
   EXPECT_EQ(Files[0].getBinary()->getImage(), ImageContent);
   EXPECT_EQ(Files[1].getBinary()->getImage(), "SecondImage");
 }
+
+TEST(OffloadingTest, checkTargetsWithCode) {
+  using TargetID = OffloadFile::TargetID;
+  TargetID U{"spirv64-unknown-unknown", "igca_30r", "xe-mtl-u"};
+  TargetID HU{"spirv64-unknown-unknown", "igca_30r", "xe-mtl-h,xe-mtl-u"};
+  TargetID NoCode{"spirv64-unknown-unknown", "igca_30r", ""};
+  TargetID Generic{"spirv64-unknown-unknown", "generic", ""};
+
+  // A target given without "code" lists no real devices.
+  EXPECT_EQ(TargetID("spirv64-unknown-unknown", "igca_30r"), NoCode);
+
+  // Device images that list the same real devices are linked together.
+  EXPECT_TRUE(areTargetsEquivalent(U, U));
+  EXPECT_TRUE(areTargetsCompatible(U, U));
+
+  // Device images that list different real devices are linked separately.
+  EXPECT_FALSE(areTargetsEquivalent(U, HU));
+  EXPECT_FALSE(areTargetsEquivalent(U, NoCode));
+  EXPECT_FALSE(areTargetsCompatible(U, HU));
+  EXPECT_FALSE(areTargetsCompatible(NoCode, U));
+
+  // A generic device image is linked only with other generic device images,
+  // e.g. not with device images for an IGCA target or for sm_70.
+  EXPECT_FALSE(areTargetsCompatible(Generic, U));
+  EXPECT_FALSE(areTargetsCompatible(U, Generic));
+  EXPECT_FALSE(areTargetsCompatible(Generic, NoCode));
+  EXPECT_FALSE(areTargetsCompatible(NoCode, Generic));
+  EXPECT_TRUE(areTargetsCompatible(Generic, Generic));
+  TargetID GenericNV{"nvptx64-nvidia-cuda", "generic", ""};
+  TargetID SM70{"nvptx64-nvidia-cuda", "sm_70", ""};
+  EXPECT_FALSE(areTargetsCompatible(GenericNV, SM70));
+  EXPECT_FALSE(areTargetsCompatible(SM70, GenericNV));
+}
+
+TEST(OffloadingTest, checkEmbedsVirtualArchByDefault) {
+  // Only SYCL keeps the virtual architecture code by default.
+  EXPECT_TRUE(embedsVirtualArchByDefault(OFK_SYCL));
+  EXPECT_FALSE(embedsVirtualArchByDefault(OFK_Cuda));
+  EXPECT_FALSE(embedsVirtualArchByDefault(OFK_HIP));
+  EXPECT_FALSE(embedsVirtualArchByDefault(OFK_OpenMP));
+}
+
+TEST(OffloadingTest, checkHasString) {
+  // An entry with an empty value is still there, e.g. "embed-virtual-arch=".
+  OffloadBinary::OffloadingImage Data;
+  Data.TheImageKind = IMG_Object;
+  Data.TheOffloadKind = OFK_SYCL;
+  Data.StringData["arch"] = "igca_30r";
+  Data.StringData["embed-virtual-arch"] = "";
+  Data.Image = MemoryBuffer::getMemBuffer("Image", "", false);
+
+  auto BinaryBuffer =
+      MemoryBuffer::getMemBufferCopy(OffloadBinary::write(Data));
+  auto BinariesOrErr = OffloadBinary::create(*BinaryBuffer);
+  ASSERT_THAT_EXPECTED(BinariesOrErr, Succeeded());
+  ASSERT_EQ(BinariesOrErr->size(), 1u);
+  const OffloadBinary &Binary = *(*BinariesOrErr)[0];
+
+  EXPECT_TRUE(Binary.hasString("arch"));
+  EXPECT_TRUE(Binary.hasString("embed-virtual-arch"));
+  EXPECT_EQ(Binary.getString("embed-virtual-arch"), "");
+  EXPECT_FALSE(Binary.hasString("code"));
+  EXPECT_EQ(Binary.getString("code"), "");
+}
+
+TEST(OffloadingTest, malformedHeaderCountAndAlignment) {
+  auto checkInvalid = [](const OffloadBinary::Header &Hdr,
+                         const OffloadBinary::Entry &Ent, size_t PadBytes = 0) {
+    SmallString<128> Data;
+    Data.append(StringRef(reinterpret_cast<const char *>(&Hdr), sizeof(Hdr)));
+    Data.append(StringRef(reinterpret_cast<const char *>(&Ent), sizeof(Ent)));
+    Data.append(PadBytes, '\0');
+    auto Buf = MemoryBuffer::getMemBufferCopy(Data, "malformed");
+    EXPECT_THAT_EXPECTED(OffloadBinary::create(*Buf), Failed());
+  };
+
+  OffloadBinary::Header Hdr{};
+  Hdr.Version = 3;
+  Hdr.EntriesOffset = sizeof(OffloadBinary::Header);
+  Hdr.EntriesCount = uint64_t{1} << 61; // 40 * 2^61 wraps to 0 mod 2^64.
+  Hdr.Size = sizeof(OffloadBinary::Header) + sizeof(OffloadBinary::Entry);
+  checkInvalid(Hdr, OffloadBinary::Entry{});
+
+  Hdr.EntriesCount = 1;
+  Hdr.EntriesOffset = sizeof(OffloadBinary::Header) + 1;
+  Hdr.Size = sizeof(OffloadBinary::Header) + sizeof(OffloadBinary::Entry) + 8;
+  checkInvalid(Hdr, OffloadBinary::Entry{}, 8);
+
+  Hdr.EntriesOffset = sizeof(OffloadBinary::Header);
+  Hdr.Size = sizeof(OffloadBinary::Header) + sizeof(OffloadBinary::Entry) +
+             sizeof(OffloadBinary::StringEntry) + 8;
+  OffloadBinary::Entry Ent{};
+  Ent.StringOffset =
+      sizeof(OffloadBinary::Header) + sizeof(OffloadBinary::Entry) + 1;
+  Ent.NumStrings = 1;
+  checkInvalid(Hdr, Ent, sizeof(OffloadBinary::StringEntry) + 8);
+}

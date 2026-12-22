@@ -40,24 +40,11 @@ func.func @matmul_unranked_a(
 
 // -----
 
-// A's zero point must be statically known; keep B's zero point constant.
-func.func @matmul_nonconstant_a_zero_point(
-    %a: tensor<1x5x3xi8>, %b: tensor<1x3x6xi8>,
-    %a_zp: tensor<1xi8>) -> tensor<1x5x6xi32> {
-  %b_zp = "tosa.const"() <{values = dense<0> : tensor<1xi8>}> : () -> tensor<1xi8>
+func.func @matmul_unsigned_zero_points(
+    %a: tensor<2x3xui8>, %b: tensor<3x4xui8>) -> tensor<2x4xi32> {
+  %a_zp = "tosa.const"() <{values = dense<0> : tensor<1xui8>}> : () -> tensor<1xui8>
+  %b_zp = "tosa.const"() <{values = dense<0> : tensor<1xui8>}> : () -> tensor<1xui8>
   // expected-error@+1 {{failed to legalize operation 'tosa.matmul'}}
-  %0 = tosa.matmul %a, %b, %a_zp, %b_zp : (tensor<1x5x3xi8>, tensor<1x3x6xi8>, tensor<1xi8>, tensor<1xi8>) -> tensor<1x5x6xi32>
-  return %0 : tensor<1x5x6xi32>
-}
-
-// -----
-
-// B's zero point must be statically known after A's zero point is accepted.
-func.func @matmul_nonconstant_b_zero_point(
-    %a: tensor<1x5x3xi8>, %b: tensor<1x3x6xi8>,
-    %b_zp: tensor<1xi8>) -> tensor<1x5x6xi32> {
-  %a_zp = "tosa.const"() <{values = dense<0> : tensor<1xi8>}> : () -> tensor<1xi8>
-  // expected-error@+1 {{failed to legalize operation 'tosa.matmul'}}
-  %0 = tosa.matmul %a, %b, %a_zp, %b_zp : (tensor<1x5x3xi8>, tensor<1x3x6xi8>, tensor<1xi8>, tensor<1xi8>) -> tensor<1x5x6xi32>
-  return %0 : tensor<1x5x6xi32>
+  %0 = tosa.matmul %a, %b, %a_zp, %b_zp : (tensor<2x3xui8>, tensor<3x4xui8>, tensor<1xui8>, tensor<1xui8>) -> tensor<2x4xi32>
+  return %0 : tensor<2x4xi32>
 }

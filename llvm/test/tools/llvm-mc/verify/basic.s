@@ -4,7 +4,7 @@
 # RUN: rm -rf %t && split-file --leading-lines %s %t && cd %t
 
 #--- match.s
-## Matching directives: a substring match, a '-re' regex match, '@+N' and
+## Matching directives: a full message match, a '-re' regex match, '@+N' and
 ## '@-N' offsets, '@above'/'@below', ':<col>' columns, and directives in '#'
 ## and '//' comments.
 # RUN: llvm-mc --triple=x86_64 --verify match.s
@@ -31,8 +31,35 @@
 .quux_directive // expected-error {{unknown directive}}
 .col_directive # expected-error:1 {{unknown directive}}
 
+## A diagnostic that is reported twice on a line needs two directives or a count.
+.dup_directive; .dup_directive
+# expected-error@-1 {{unknown directive}}
+# expected-error@-2 {{unknown directive}}
+.dup_directive; .dup_directive
+# expected-error@-1 @times(2) {{unknown directive}}
+.dup_directive; .dup_directive # expected-error@times(2) {{unknown directive}}
+
+## A directive that was already matched does not steal a later diagnostic from
+## a second directive on the same line.
+movl $1, %eax, %ebx; movl $1, %eax, %ebx
+# expected-error-re@-1 {{{{.*}}operand{{.*}}}}
+# expected-error@-2 {{invalid operand for instruction}}
+
 movl $1, %eax, %ebx
 # expected-error@-1:16 {{invalid operand for instruction}}
+
+#--- partial-match.s
+## By default, directives must match the full message, including with '-re'.
+## --verify-allow-partial-match allows matching a substring instead.
+# RUN: not llvm-mc --triple=x86_64 --verify partial-match.s 2>&1 \
+# RUN:   | FileCheck partial-match.s --implicit-check-not=error:
+# RUN: llvm-mc --triple=x86_64 --verify --verify-allow-partial-match partial-match.s
+.foo_directive # expected-error {{unknown}}
+# CHECK: partial-match.s:[[#@LINE-1]]:1: error: unexpected error: unknown directive
+.bar_directive # expected-error-re {{u{{.*}}direc}}
+# CHECK: partial-match.s:[[#@LINE-1]]:1: error: unexpected error: unknown directive
+# CHECK: partial-match.s:[[#@LINE-4]]:18: error: expected error "unknown" was not produced
+# CHECK: partial-match.s:[[#@LINE-3]]:18: error: expected error "u{{\{\{}}.*}}direc" was not produced
 
 #--- wrong-column.s
 ## A directive with the wrong column fails.
@@ -104,6 +131,28 @@ nop
 nop
 # expected-error@-1 {{this will never happen}}
 # CHECK: error: expected error "this will never happen" was not produced
+
+#--- duplicate.s
+## Each directive matches only one diagnostic, and an already-matched
+## directive is not reported as a near miss for a later diagnostic.
+# RUN: not llvm-mc --triple=x86_64 --verify duplicate.s 2>&1 \
+# RUN:   | FileCheck duplicate.s --implicit-check-not=error:
+.dup_directive; .dup_directive
+# expected-error@-1 {{unknown directive}}
+# CHECK: duplicate.s:[[#@LINE-2]]:17: error: unexpected error: unknown directive
+.foo_directive; .warning "unknown directive"
+# expected-error@-1 {{unknown directive}}
+# CHECK: duplicate.s:[[#@LINE-2]]:17: error: unexpected warning: unknown directive
+
+#--- too-few.s
+## Directives with an invalid count or a count that is matched fewer times fail.
+# RUN: not llvm-mc --triple=x86_64 --verify too-few.s 2>&1 \
+# RUN:   | FileCheck too-few.s --implicit-check-not=error:
+.foo_directive
+# expected-error@-1 @times(2) {{unknown directive}}
+# expected-warning@-2 @times(0) {{zero count}}
+# CHECK: too-few.s:[[#@LINE-1]]:3: error: invalid count '0'
+# CHECK: too-few.s:[[#@LINE-3]]:3: error: expected error "unknown directive" was produced 1 times (expected 2 times)
 
 #--- no-diagnostics.s
 ## A file without diagnostics or directives passes.

@@ -1,0 +1,139 @@
+# RUN: llc -enable-global-sched=true -mtriple=hexagon -mcpu=hexagonv73 \
+# RUN:   -run-pass=global-schedV2 -verify-machineinstrs %s -o - | FileCheck %s
+#
+# A load is speculated into a predecessor only if that block already loads,
+# from the same base, bytes that include the loaded bytes, at an offset that
+# keeps the load aligned. A load past the existing access, a wider load, or a
+# misaligned load inside it does not make it safe, so the load is predicated
+# or left in place instead. The IR section provides the memory operands'
+# underlying objects.
+# CHECK-LABEL: name: same_offset
+# CHECK: $r4 = L2_loadri_io $r0, 0
+# CHECK-LABEL: name: different_offset
+# CHECK-NOT: $r4 = L2_loadri_io
+# CHECK: $r4 = L2_ploadrit_io $p0, $r0, 400
+# CHECK-LABEL: name: narrower_load
+# CHECK-NOT: $r4 = L2_loadri_io
+# CHECK: $r4 = L2_ploadrit_io $p0, $r0, 0
+# CHECK-LABEL: name: contained_load
+# CHECK: $r4 = L2_loadrb_io $r0, 1
+# CHECK-LABEL: name: misaligned_contained_load
+# CHECK-NOT: $r4 = L2_loadrh_io
+# CHECK: $r4 = L2_ploadrht_io $p0, $r0, 1
+--- |
+  define void @same_offset(ptr %p) { ret void }
+  define void @different_offset(ptr %p) { ret void }
+  define void @narrower_load(ptr %p) { ret void }
+  define void @contained_load(ptr %p) { ret void }
+  define void @misaligned_contained_load(ptr %p) { ret void }
+...
+---
+name: same_offset
+body: |
+  bb.0:
+    successors: %bb.1, %bb.2
+    liveins: $r0, $p0
+    BUNDLE implicit-def $r3, implicit $r0 {
+      $r3 = L2_loadri_io $r0, 0 :: (load (s32) from %ir.p)
+    }
+    J2_jumpf $p0, %bb.2, implicit-def $pc
+  bb.1:
+    successors: %bb.2
+    liveins: $r0
+    BUNDLE implicit-def $r4, implicit $r0 {
+      $r4 = L2_loadri_io $r0, 0 :: (load (s32) from %ir.p)
+    }
+    $r0 = A2_tfr $r4
+    J2_jump %bb.2, implicit-def $pc
+  bb.2:
+    liveins: $r0, $r31
+    PS_jmpret $r31, implicit-def dead $pc, implicit $r0
+...
+---
+name: different_offset
+body: |
+  bb.0:
+    successors: %bb.1, %bb.2
+    liveins: $r0, $p0
+    BUNDLE implicit-def $r3, implicit $r0 {
+      $r3 = L2_loadri_io $r0, 0 :: (load (s32) from %ir.p)
+    }
+    J2_jumpf $p0, %bb.2, implicit-def $pc
+  bb.1:
+    successors: %bb.2
+    liveins: $r0
+    BUNDLE implicit-def $r4, implicit $r0 {
+      $r4 = L2_loadri_io $r0, 400 :: (load (s32) from %ir.p + 400)
+    }
+    $r0 = A2_tfr $r4
+    J2_jump %bb.2, implicit-def $pc
+  bb.2:
+    liveins: $r0, $r31
+    PS_jmpret $r31, implicit-def dead $pc, implicit $r0
+...
+---
+name: narrower_load
+body: |
+  bb.0:
+    successors: %bb.1, %bb.2
+    liveins: $r0, $p0
+    BUNDLE implicit-def $r3, implicit $r0 {
+      $r3 = L2_loadrb_io $r0, 0 :: (load (s8) from %ir.p, align 4)
+    }
+    J2_jumpf $p0, %bb.2, implicit-def $pc
+  bb.1:
+    successors: %bb.2
+    liveins: $r0
+    BUNDLE implicit-def $r4, implicit $r0 {
+      $r4 = L2_loadri_io $r0, 0 :: (load (s32) from %ir.p)
+    }
+    $r0 = A2_tfr $r4
+    J2_jump %bb.2, implicit-def $pc
+  bb.2:
+    liveins: $r0, $r31
+    PS_jmpret $r31, implicit-def dead $pc, implicit $r0
+...
+---
+name: contained_load
+body: |
+  bb.0:
+    successors: %bb.1, %bb.2
+    liveins: $r0, $p0
+    BUNDLE implicit-def $r3, implicit $r0 {
+      $r3 = L2_loadri_io $r0, 0 :: (load (s32) from %ir.p)
+    }
+    J2_jumpf $p0, %bb.2, implicit-def $pc
+  bb.1:
+    successors: %bb.2
+    liveins: $r0
+    BUNDLE implicit-def $r4, implicit $r0 {
+      $r4 = L2_loadrb_io $r0, 1 :: (load (s8) from %ir.p + 1)
+    }
+    $r0 = A2_tfr $r4
+    J2_jump %bb.2, implicit-def $pc
+  bb.2:
+    liveins: $r0, $r31
+    PS_jmpret $r31, implicit-def dead $pc, implicit $r0
+...
+---
+name: misaligned_contained_load
+body: |
+  bb.0:
+    successors: %bb.1, %bb.2
+    liveins: $r0, $p0
+    BUNDLE implicit-def $r3, implicit $r0 {
+      $r3 = L2_loadri_io $r0, 0 :: (load (s32) from %ir.p)
+    }
+    J2_jumpf $p0, %bb.2, implicit-def $pc
+  bb.1:
+    successors: %bb.2
+    liveins: $r0
+    BUNDLE implicit-def $r4, implicit $r0 {
+      $r4 = L2_loadrh_io $r0, 1 :: (load (s16) from %ir.p + 1, align 1)
+    }
+    $r0 = A2_tfr $r4
+    J2_jump %bb.2, implicit-def $pc
+  bb.2:
+    liveins: $r0, $r31
+    PS_jmpret $r31, implicit-def dead $pc, implicit $r0
+...

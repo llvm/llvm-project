@@ -12,7 +12,7 @@ define void @fun(ptr %Src, ptr %Dst) {
 ; CHECK-NEXT: %6 = zext i8 %4 to i16
 ; CHECK-NEXT: %7 = shl nuw i16 %6, 8
 ; CHECK-NEXT: %8 = or i16 %7, %5
-; CHECK-NEXT: %9 = getelementptr i8, ptr %Dst, i32 1
+; CHECK-NEXT: %9 = getelementptr i8, ptr %Dst, i64 1
 ; CHECK-NEXT: store i8 %2, ptr %9
 ; CHECK-NEXT: store i8 %4, ptr %Dst
   %1 = load i16, ptr %Src

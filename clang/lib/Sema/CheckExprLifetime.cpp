@@ -1217,7 +1217,10 @@ checkExprLifetimeImpl(Sema &SemaRef, const InitializedEntity *InitEntity,
     case LK_LifetimeCapture: {
       // The captured entity has lifetime beyond the full-expression,
       // and the capturing entity does too, so don't warn.
-      if (!MTE)
+      // If the path goes through the initialization of a variable or field,
+      // it can't possibly reach a temporary created in this full-expression.
+      // We will have already diagnosed any problems with the initializer.
+      if (!MTE || pathContainsInit(Path))
         return false;
       if (CapEntity->Entity)
         SemaRef.Diag(DiagLoc, diag::warn_dangling_reference_captured)

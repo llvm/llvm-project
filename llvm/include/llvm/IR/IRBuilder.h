@@ -348,7 +348,7 @@ public:
   /// Disable canonicalization of getelementptr instructions to ptradd form.
   /// This is a temporary test migration helper and will be removed in the
   /// future.
-  void disableGEPCanonicalization() { CanonicalizeGEPs = false; }
+  [[deprecated]] void disableGEPCanonicalization() { CanonicalizeGEPs = false; }
 
   //===--------------------------------------------------------------------===//
   // RAII helpers.

@@ -42,10 +42,10 @@ extern "C" void use() {
   // OGCG: %[[G_ALLOCA:.*]] = alloca i32
   // OGCG: %[[TEMP_ALLOCA:.*]] = alloca %struct.Struct
   // OGCG: %[[GET_STRUCT_CALL:.*]] = call i32 @getStruct(i32 noundef 0)
-  // OGCG: %[[COERCE_DIVE:.*]] = getelementptr{{.*}}%struct.Struct, ptr %[[TEMP_ALLOCA]], i32 0, i32 0
+  // OGCG: %[[COERCE_DIVE:.*]] = getelementptr{{.*}}i8, ptr %[[TEMP_ALLOCA]], i64 0
   // OGCG: store i32 %[[GET_STRUCT_CALL]], ptr %[[COERCE_DIVE]]
   //
-  // LLVM: %[[GET_MEMBER:.*]] = getelementptr {{.*}}%struct.Struct, ptr %[[TEMP_ALLOCA]], i32 0, i32 0
+  // LLVM: %[[GET_MEMBER:.*]] = getelementptr {{.*}}i8, ptr %[[TEMP_ALLOCA]], i64 0
   // LLVM: %[[LOAD_MEM:.*]] = load i32, ptr %[[GET_MEMBER]]
   // LLVM: store i32 %[[LOAD_MEM]], ptr %[[G_ALLOCA]]
 }

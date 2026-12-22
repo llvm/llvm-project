@@ -8,6 +8,7 @@
 
 #include "RegisterContextELFCore_riscv32.h"
 
+#include "Register/Arch/lldb-riscv-register-enums.h"
 #include "lldb/Core/Debugger.h"
 #include "lldb/Core/Module.h"
 #include "lldb/Utility/DataBufferHeap.h"
@@ -70,7 +71,7 @@ RegisterContextELFCore_riscv32::RegisterContextELFCore_riscv32(
   uint32_t byte_offset = 0;
 
   // Build dynamic register information for GPR.
-  const lldb_private::ConstString gpr_set("GPR");
+  const llvm::StringRef gpr_set = "GPR";
   m_gpregset.SetData(std::make_shared<DataBufferHeap>(gpregset.GetDataStart(),
                                                       gpregset.GetByteSize()));
   if (m_gpregset.GetByteSize() >= g_register_infos_riscv32_gpr[0].byte_size) {
@@ -86,7 +87,7 @@ RegisterContextELFCore_riscv32::RegisterContextELFCore_riscv32(
   }
 
   // Build dynamic register information for FPR.
-  const lldb_private::ConstString fpr_set("FPR");
+  const llvm::StringRef fpr_set = "FPR";
   m_fpregset = getRegset(notes, triple, FPR_Desc);
   if (m_fpregset.GetByteSize() >= g_register_infos_riscv32_fpr[0].byte_size) {
     // FPR is available.
@@ -101,7 +102,7 @@ RegisterContextELFCore_riscv32::RegisterContextELFCore_riscv32(
   }
 
   // Build dynamic register information for CSR.
-  const lldb_private::ConstString csr_set("CSR");
+  const llvm::StringRef csr_set = "CSR";
   m_csregset = getRegset(notes, triple, RISCV32_CSREGMAP_Desc);
   if (m_csregset.GetByteSize() >=
       (sizeof(csr_kv_t::addr) + sizeof(csr_kv_t::val))) {
@@ -164,10 +165,15 @@ RegisterContextELFCore_riscv32::GetRegisterSet(size_t set) {
 bool RegisterContextELFCore_riscv32::ReadRegister(const RegisterInfo *reg_info,
                                                   RegisterValue &value) {
   const lldb_private::RegisterInfo *dyn_reg_info;
-  const uint8_t *src = nullptr;
+  const DataExtractor *data = nullptr;
   if ((dyn_reg_info = m_reg_infos_up->GetRegisterInfo(reg_info->name))) {
     lldb::offset_t offset = dyn_reg_info->byte_offset;
-    if (IsGPR(dyn_reg_info->kinds[lldb::eRegisterKindLLDB])) {
+    const uint32_t reg = dyn_reg_info->kinds[lldb::eRegisterKindLLDB];
+    if (IsGPR(reg)) {
+      // x0 is hardwired to zero and has no slot in the saved GPRs.
+      if (reg == gpr_x0_riscv)
+        return value.SetUInt(0, reg_info->byte_size);
+
       // clang-format off
       //
       // |____|                                                 |_______________|
@@ -186,8 +192,8 @@ bool RegisterContextELFCore_riscv32::ReadRegister(const RegisterInfo *reg_info,
       //   ..                                                           ..
       //
       // clang-format on
-      src = m_gpregset.GetDataStart();
-    } else if (IsFPR(dyn_reg_info->kinds[lldb::eRegisterKindLLDB])) {
+      data = &m_gpregset;
+    } else if (IsFPR(reg)) {
       // clang-format off
       //
       // |____|
@@ -217,10 +223,10 @@ bool RegisterContextELFCore_riscv32::ReadRegister(const RegisterInfo *reg_info,
       //    ..                                                          ..
       //
       // clang-format on
-      src = m_fpregset.GetDataStart();
+      data = &m_fpregset;
       offset -= (g_register_infos_riscv32_gpr[0].byte_size *
                  m_reg_infos_up->GetGPRSize());
-    } else if (IsCSR(dyn_reg_info->kinds[lldb::eRegisterKindLLDB])) {
+    } else if (IsCSR(reg)) {
       // clang-format off
       //
       // |______|
@@ -273,7 +279,7 @@ bool RegisterContextELFCore_riscv32::ReadRegister(const RegisterInfo *reg_info,
       //    ..                                                            ..
       //
       // clang-format on
-      src = m_csregset.GetDataStart();
+      data = &m_csregset;
       offset -= ((g_register_infos_riscv32_gpr[0].byte_size *
                   m_reg_infos_up->GetGPRSize()) +
                  (g_register_infos_riscv32_fpr[0].byte_size *
@@ -284,11 +290,8 @@ bool RegisterContextELFCore_riscv32::ReadRegister(const RegisterInfo *reg_info,
       return false;
     }
 
-    Status error;
-    value.SetFromMemoryData(*dyn_reg_info, src + offset,
-                            dyn_reg_info->byte_size, lldb::eByteOrderLittle,
-                            error);
-    return error.Success();
+    return ReadRegisterFromNote(*data, offset, dyn_reg_info->byte_size,
+                                *dyn_reg_info, value);
   } else {
     return false;
   }
@@ -329,11 +332,11 @@ bool RegisterContextELFCore_riscv32::IsCSR(unsigned reg) {
 lldb_private::DynamicRegisterInfo::Register
 RegisterContextELFCore_riscv32::BuildDynamicRegister(
     const lldb_private::RegisterInfo &reg_info,
-    const lldb_private::ConstString &set_name, uint32_t byte_offset) {
+    llvm::StringRef set_name, uint32_t byte_offset) {
   return DynamicRegisterInfo::Register{
-      lldb_private::ConstString(reg_info.name),
-      lldb_private::ConstString(reg_info.alt_name),
-      set_name,
+      llvm::StringRef(reg_info.name).str(),
+      llvm::StringRef(reg_info.alt_name).str(),
+      set_name.str(),
       reg_info.byte_size,
       byte_offset,
       reg_info.encoding,

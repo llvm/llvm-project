@@ -5,23 +5,23 @@ define void @test(i32 %lhsWords) {
 ; CHECK-LABEL: define void @test(
 ; CHECK-SAME: i32 [[LHSWORDS:%.*]]) #[[ATTR0:[0-9]+]] {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
-; CHECK-NEXT:    [[WIDE_VP_LOAD:%.*]] = call <vscale x 4 x i32> @llvm.vp.load.nxv4i32.p0(ptr null, <vscale x 4 x i1> zeroinitializer, i32 0)
+; CHECK-NEXT:    [[WIDE_VP_LOAD:%.*]] = call <vscale x 4 x i32> @llvm.vp.load.nxv4i32.p0(ptr align 4 null, <vscale x 4 x i1> zeroinitializer, i32 0)
 ; CHECK-NEXT:    [[STRIDED_VEC:%.*]] = call { <vscale x 2 x i32>, <vscale x 2 x i32> } @llvm.vector.deinterleave2.nxv4i32(<vscale x 4 x i32> [[WIDE_VP_LOAD]])
 ; CHECK-NEXT:    [[TMP0:%.*]] = extractvalue { <vscale x 2 x i32>, <vscale x 2 x i32> } [[STRIDED_VEC]], 0
 ; CHECK-NEXT:    [[TMP1:%.*]] = zext <vscale x 2 x i32> [[TMP0]] to <vscale x 2 x i64>
 ; CHECK-NEXT:    [[WIDE_TRIP_COUNT404:%.*]] = zext i32 [[LHSWORDS]] to i64
 ; CHECK-NEXT:    [[TMP2:%.*]] = call i32 @llvm.experimental.get.vector.length.i64(i64 [[WIDE_TRIP_COUNT404]], i32 1, i1 false)
-; CHECK-NEXT:    call void @llvm.vp.store.nxv2i64.p0(<vscale x 2 x i64> [[TMP1]], ptr null, <vscale x 2 x i1> zeroinitializer, i32 [[TMP2]])
+; CHECK-NEXT:    call void @llvm.vp.store.nxv2i64.p0(<vscale x 2 x i64> [[TMP1]], ptr align 8 null, <vscale x 2 x i1> zeroinitializer, i32 [[TMP2]])
 ; CHECK-NEXT:    ret void
 ;
 entry:
-  %wide.vp.load = call <vscale x 4 x i32> @llvm.vp.load.nxv4i32.p0(ptr null, <vscale x 4 x i1> zeroinitializer, i32 0)
+  %wide.vp.load = call <vscale x 4 x i32> @llvm.vp.load.nxv4i32.p0(ptr align 4 null, <vscale x 4 x i1> zeroinitializer, i32 0)
   %strided.vec = call { <vscale x 2 x i32>, <vscale x 2 x i32> } @llvm.vector.deinterleave2.nxv4i32(<vscale x 4 x i32> %wide.vp.load)
   %0 = extractvalue { <vscale x 2 x i32>, <vscale x 2 x i32> } %strided.vec, 0
   %1 = zext <vscale x 2 x i32> %0 to <vscale x 2 x i64>
   %wide.trip.count404 = zext i32 %lhsWords to i64
   %2 = call i32 @llvm.experimental.get.vector.length.i64(i64 %wide.trip.count404, i32 1, i1 false)
-  call void @llvm.vp.store.nxv2i64.p0(<vscale x 2 x i64> %1, ptr null, <vscale x 2 x i1> zeroinitializer, i32 %2)
+  call void @llvm.vp.store.nxv2i64.p0(<vscale x 2 x i64> %1, ptr align 8 null, <vscale x 2 x i1> zeroinitializer, i32 %2)
   ret void
 }
 

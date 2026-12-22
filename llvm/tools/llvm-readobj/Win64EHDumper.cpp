@@ -347,7 +347,7 @@ void Dumper::printUnwindCode(const UnwindInfo &UI, ArrayRef<UnwindCode> UC,
 }
 
 void Dumper::printUnwindInfo(const Context &Ctx, const coff_section *Section,
-                             off_t Offset, const UnwindInfo &UI) {
+                             uint64_t Offset, const UnwindInfo &UI) {
   DictScope UIS(SW, "UnwindInfo");
   SW.printNumber("Version", UI.getVersion());
   SW.printFlags("Flags", UI.getFlags(), EnumStrings(UnwindFlags));
@@ -511,7 +511,7 @@ static void printWODSequence(ScopedPrinter &SW, raw_ostream &OS,
 
 void Dumper::printUnwindInfoV3(const Context &Ctx,
                                const object::coff_section *Section,
-                               off_t Offset, ArrayRef<uint8_t> Data) {
+                               uint64_t Offset, ArrayRef<uint8_t> Data) {
   DictScope UIS(SW, "UnwindInfo");
 
   Expected<DecodedUnwindInfoV3> InfoOrErr = decodeUnwindInfoV3(Data);

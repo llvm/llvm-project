@@ -8,6 +8,7 @@
 
 #include "lldb/Target/ThreadPlan.h"
 #include "lldb/Core/Debugger.h"
+#include "lldb/Host/Config.h"
 #include "lldb/Symbol/CompileUnit.h"
 #include "lldb/Symbol/Function.h"
 #include "lldb/Target/Process.h"
@@ -127,18 +128,15 @@ bool ThreadPlan::WillResume(StateType resume_state, bool current_plan) {
     if (log) {
       RegisterContext *reg_ctx = GetThread().GetRegisterContext().get();
       assert(reg_ctx);
-      addr_t pc = reg_ctx->GetPC();
+      ProcessAddress pc = reg_ctx->GetPCProcessAddress();
       addr_t sp = reg_ctx->GetSP();
       addr_t fp = reg_ctx->GetFP();
-      LLDB_LOGF(
-          log,
-          "%s Thread #%u (0x%p): tid = 0x%4.4" PRIx64 ", pc = 0x%8.8" PRIx64
-          ", sp = 0x%8.8" PRIx64 ", fp = 0x%8.8" PRIx64 ", "
-          "plan = '%s', state = %s, stop others = %d",
-          __FUNCTION__, GetThread().GetIndexID(),
-          static_cast<void *>(&GetThread()), m_tid, static_cast<uint64_t>(pc),
-          static_cast<uint64_t>(sp), static_cast<uint64_t>(fp), m_name.c_str(),
-          StateAsCString(resume_state), StopOthers());
+      LLDB_LOG(log,
+               "{0} Thread #{1} ({2}): tid = {3:x4}, pc = {4}, sp = {5:x8}, "
+               "fp = {6:x8}, plan = '{7}', state = {8}, stop others = {9}",
+               __FUNCTION__, GetThread().GetIndexID(),
+               static_cast<void *>(&GetThread()), m_tid, pc, sp, fp, m_name,
+               resume_state, StopOthers());
     }
   }
   bool success = DoWillResume(resume_state, current_plan);
@@ -298,9 +296,9 @@ lldb::StateType ThreadPlanNull::GetPlanRunState() {
   return eStateRunning;
 }
 
-llvm::Expected<std::vector<addr_t>> lldb_private::GetStepUntilAddresses(
+llvm::Expected<std::vector<ProcessAddress>> lldb_private::GetStepUntilAddresses(
     StackFrame &frame, const FileSpec &file, llvm::ArrayRef<uint32_t> lines,
-    llvm::ArrayRef<addr_t> requested_addresses) {
+    llvm::ArrayRef<ProcessAddress> requested_addresses) {
   const SymbolContext &frame_sc =
       frame.GetSymbolContext(eSymbolContextCompUnit | eSymbolContextFunction);
   TargetSP target_sp = frame.CalculateTarget();
@@ -309,10 +307,11 @@ llvm::Expected<std::vector<addr_t>> lldb_private::GetStepUntilAddresses(
   if (!frame_sc.comp_unit || !frame_sc.function)
     return llvm::createStringError("frame has no function debug information");
 
-  std::vector<addr_t> until_addrs;
+  std::vector<ProcessAddress> until_addrs;
   auto add_if_in_scope = [&](const Address &addr) {
-    addr_t load_addr = addr.GetLoadAddress(target_sp.get());
-    if (load_addr != LLDB_INVALID_ADDRESS && frame.IsAddressInFrameScope(addr))
+    const ProcessAddress load_addr = addr.GetProcessAddress(target_sp.get());
+    if (load_addr.GetValue() != LLDB_INVALID_ADDRESS &&
+        frame.IsAddressInFrameScope(addr))
       until_addrs.push_back(load_addr);
   };
 
@@ -332,7 +331,7 @@ llvm::Expected<std::vector<addr_t>> lldb_private::GetStepUntilAddresses(
     }
   }
 
-  for (addr_t address : requested_addresses) {
+  for (const ProcessAddress &address : requested_addresses) {
     Address addr;
     if (target_sp->ResolveLoadAddress(address, addr))
       add_if_in_scope(addr);

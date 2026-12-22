@@ -25,7 +25,7 @@ define void @main() #0 {
 ; CHECK: OpStore %[[#ELEMENT]]
 ; CHECK: %[[#LOADED:]] = OpLoad %[[#INT]] %[[#ELEMENT]]
 ; CHECK: %[[#CAST:]] = OpBitcast %[[#FLOAT]] %[[#LOADED]]
-; CHECK: OpStore {{%[0-9]+}} %[[#CAST]]
+; CHECK: OpStore %[[#]] %[[#CAST]]
 entry:
   store i32 42, ptr addrspace(3) getelementptr inbounds
     (i8, ptr addrspace(3) @Nested, i64 16), align 4

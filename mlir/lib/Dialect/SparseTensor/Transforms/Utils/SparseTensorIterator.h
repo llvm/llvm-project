@@ -202,11 +202,6 @@ public:
     crd = nullptr;
   }
 
-  // Reconstructs a iteration space directly from the provided ValueRange.
-  static std::unique_ptr<SparseIterator>
-  fromValues(IteratorType dstTp, ValueRange values, unsigned tid);
-
-  // The inverse operation of `fromValues`.
   SmallVector<Value> toValues() const { llvm_unreachable("Not implemented"); }
 
   //

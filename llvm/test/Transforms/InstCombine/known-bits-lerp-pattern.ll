@@ -178,3 +178,40 @@ define i1 @test_trunc_cmp_xor_negative(i8 %a, i8 %c, i8 %d) {
   %cmp = icmp eq i16 %trunc, 1234
   ret i1 %cmp
 }
+
+; a is an implicit 1 here. It must not be taken from the failed match of %mul.
+define i32 @test_no_a_mul_first(i16 %b, i8 %c) {
+; CHECK-LABEL: define i32 @test_no_a_mul_first(
+; CHECK-SAME: i16 [[B:%.*]], i8 [[C:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*]]:
+; CHECK-NEXT:    [[B32:%.*]] = zext i16 [[B]] to i32
+; CHECK-NEXT:    [[C32:%.*]] = zext i8 [[C]] to i32
+; CHECK-NEXT:    [[MUL:%.*]] = mul nuw nsw i32 [[C32]], [[C32]]
+; CHECK-NEXT:    [[XOR:%.*]] = xor i32 [[C32]], [[B32]]
+; CHECK-NEXT:    [[ADD:%.*]] = add nuw nsw i32 [[MUL]], [[XOR]]
+; CHECK-NEXT:    [[CMP:%.*]] = icmp eq i8 [[C]], 0
+; CHECK-NEXT:    br i1 [[CMP]], label %[[IF_THEN:.*]], label %[[IF_END:.*]]
+; CHECK:       [[IF_THEN]]:
+; CHECK-NEXT:    [[INC:%.*]] = add nuw nsw i32 [[ADD]], 1
+; CHECK-NEXT:    br label %[[IF_END]]
+; CHECK:       [[IF_END]]:
+; CHECK-NEXT:    [[RES:%.*]] = phi i32 [ [[ADD]], %[[ENTRY]] ], [ [[INC]], %[[IF_THEN]] ]
+; CHECK-NEXT:    ret i32 [[RES]]
+;
+entry:
+  %b32 = zext i16 %b to i32
+  %c32 = zext i8 %c to i32
+  %mul = mul i32 %c32, %c32
+  %xor = xor i32 %c32, %b32
+  %add = add i32 %mul, %xor
+  %cmp = icmp eq i8 %c, 0
+  br i1 %cmp, label %if.then, label %if.end
+
+if.then:
+  %inc = add i32 %add, 1
+  br label %if.end
+
+if.end:
+  %res = phi i32 [ %add, %entry ], [ %inc, %if.then ]
+  ret i32 %res
+}

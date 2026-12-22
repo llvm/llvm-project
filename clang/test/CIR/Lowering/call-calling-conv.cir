@@ -37,4 +37,20 @@ module attributes {cir.triple = "x86_64-unknown-linux-gnu"} {
 
   // CHECK: llvm.func @try_call(
   // CHECK:   llvm.invoke spir_funccc @spir_callee(%{{.*}}) to ^{{.*}} unwind ^{{.*}} : (i32) -> i32
+
+  // Each of the kinds of tail call lowers to the one of LLVM IR that is the
+  // same.
+  cir.func @tail_call_kinds() {
+    cir.call @c_callee() : () -> ()
+    cir.call @c_callee() tail : () -> ()
+    cir.call @c_callee() musttail : () -> ()
+    cir.call @c_callee() notail : () -> ()
+    cir.return
+  }
+
+  // CHECK: llvm.func @tail_call_kinds(
+  // CHECK-NEXT: llvm.call @c_callee() : () -> ()
+  // CHECK-NEXT: llvm.call tail @c_callee() : () -> ()
+  // CHECK-NEXT: llvm.call musttail @c_callee() : () -> ()
+  // CHECK-NEXT: llvm.call notail @c_callee() : () -> ()
 }

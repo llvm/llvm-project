@@ -1,50 +1,50 @@
 ; RUN: llc --verify-machineinstrs -O0 -mtriple=spirv64-unknown-unknown --spirv-ext=+SPV_KHR_non_semantic_info %s -o - | FileCheck %s
 ; RUN: %if spirv-tools %{ llc --verify-machineinstrs --spirv-ext=+SPV_KHR_non_semantic_info -O0 -mtriple=spirv64-unknown-unknown %s -o - -filetype=obj | spirv-val %}
 
-; CHECK-DAG: [[EXT:%[0-9]+]] = OpExtInstImport "NonSemantic.Shader.DebugInfo.100"
-; CHECK-DAG: [[VOID:%[0-9]+]] = OpTypeVoid
-; CHECK-DAG: [[I32:%[0-9]+]] = OpTypeInt 32 0
-; CHECK-DAG: [[PATH:%[0-9]+]] = OpString "{{[/\\]}}src{{[/\\]}}debug-line-calls.c"
-; CHECK-DAG: [[DS:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugSource [[PATH]]
-; CHECK-DAG: [[NAME_INC:%[0-9]+]] = OpString "inc"
-; CHECK-DAG: [[NAME_CALLER:%[0-9]+]] = OpString "caller"
-; CHECK-DAG: [[DF_INC:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugFunction [[NAME_INC]]
-; CHECK-DAG: [[DF_CALLER:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugFunction [[NAME_CALLER]]
-; CHECK-DAG: [[V2:%[0-9]+]] = OpConstant [[I32]] 2{{$}}
-; CHECK-DAG: [[V3:%[0-9]+]] = OpConstant [[I32]] 3{{$}}
-; CHECK-DAG: [[V4:%[0-9]+]] = OpConstant [[I32]] 4{{$}}
-; CHECK-DAG: [[V5:%[0-9]+]] = OpConstant [[I32]] 5{{$}}
-; CHECK-DAG: [[V6:%[0-9]+]] = OpConstant [[I32]] 6{{$}}
-; CHECK-DAG: [[V7:%[0-9]+]] = OpConstant [[I32]] 7{{$}}
-; CHECK-DAG: [[V8:%[0-9]+]] = OpConstant [[I32]] 8{{$}}
-; CHECK-DAG: [[V10:%[0-9]+]] = OpConstant [[I32]] 10{{$}}
-; CHECK-DAG: [[V11:%[0-9]+]] = OpConstant [[I32]] 11{{$}}
-; CHECK-DAG: [[V12:%[0-9]+]] = OpConstant [[I32]] 12{{$}}
-; CHECK-DAG: [[V13:%[0-9]+]] = OpConstant [[I32]] 13{{$}}
+; CHECK-DAG: %[[#EXT:]] = OpExtInstImport "NonSemantic.Shader.DebugInfo.100"
+; CHECK-DAG: %[[#VOID:]] = OpTypeVoid
+; CHECK-DAG: %[[#I32:]] = OpTypeInt 32 0
+; CHECK-DAG: %[[#PATH:]] = OpString "{{[/\\]}}src{{[/\\]}}debug-line-calls.c"
+; CHECK-DAG: %[[#DS:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugSource %[[#PATH]]
+; CHECK-DAG: %[[#NAME_INC:]] = OpString "inc"
+; CHECK-DAG: %[[#NAME_CALLER:]] = OpString "caller"
+; CHECK-DAG: %[[#DF_INC:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugFunction %[[#NAME_INC]]
+; CHECK-DAG: %[[#DF_CALLER:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugFunction %[[#NAME_CALLER]]
+; CHECK-DAG: %[[#V2:]] = OpConstant %[[#I32]] 2{{$}}
+; CHECK-DAG: %[[#V3:]] = OpConstant %[[#I32]] 3{{$}}
+; CHECK-DAG: %[[#V4:]] = OpConstant %[[#I32]] 4{{$}}
+; CHECK-DAG: %[[#V5:]] = OpConstant %[[#I32]] 5{{$}}
+; CHECK-DAG: %[[#V6:]] = OpConstant %[[#I32]] 6{{$}}
+; CHECK-DAG: %[[#V7:]] = OpConstant %[[#I32]] 7{{$}}
+; CHECK-DAG: %[[#V8:]] = OpConstant %[[#I32]] 8{{$}}
+; CHECK-DAG: %[[#V10:]] = OpConstant %[[#I32]] 10{{$}}
+; CHECK-DAG: %[[#V11:]] = OpConstant %[[#I32]] 11{{$}}
+; CHECK-DAG: %[[#V12:]] = OpConstant %[[#I32]] 12{{$}}
+; CHECK-DAG: %[[#V13:]] = OpConstant %[[#I32]] 13{{$}}
 
 ; inc: add and return.
-; CHECK:      [[INC:%[0-9]+]] = OpFunction
+; CHECK:      %[[#INC:]] = OpFunction
 ; CHECK-NEXT: OpFunctionParameter
 ; CHECK-NEXT: OpLabel
-; CHECK-NEXT: OpExtInst [[VOID]] [[EXT]] DebugFunctionDefinition [[DF_INC]] [[INC]]
-; CHECK-NEXT: OpExtInst [[VOID]] [[EXT]] DebugScope [[DF_INC]]
-; CHECK-NEXT: OpExtInst [[VOID]] [[EXT]] DebugLine [[DS]] [[V2]] [[V2]] [[V10]] [[V11]]
-; CHECK-NEXT: [[T0:%[0-9]+]] = OpIAdd [[I32]]
-; CHECK-NEXT: OpExtInst [[VOID]] [[EXT]] DebugLine [[DS]] [[V3]] [[V3]] [[V3]] [[V4]]
-; CHECK-NEXT: OpReturnValue [[T0]]
+; CHECK-NEXT: OpExtInst %[[#VOID]] %[[#EXT]] DebugFunctionDefinition %[[#DF_INC]] %[[#INC]]
+; CHECK-NEXT: OpExtInst %[[#VOID]] %[[#EXT]] DebugScope %[[#DF_INC]]
+; CHECK-NEXT: OpExtInst %[[#VOID]] %[[#EXT]] DebugLine %[[#DS]] %[[#V2]] %[[#V2]] %[[#V10]] %[[#V11]]
+; CHECK-NEXT: %[[#T0:]] = OpIAdd %[[#I32]]
+; CHECK-NEXT: OpExtInst %[[#VOID]] %[[#EXT]] DebugLine %[[#DS]] %[[#V3]] %[[#V3]] %[[#V3]] %[[#V4]]
+; CHECK-NEXT: OpReturnValue %[[#T0]]
 ; CHECK-NEXT: OpFunctionEnd
 
 ; caller: two calls to inc, then return.
-; CHECK:      [[CALLER:%[0-9]+]] = OpFunction
+; CHECK:      %[[#CALLER:]] = OpFunction
 ; CHECK-NEXT: OpFunctionParameter
 ; CHECK-NEXT: OpLabel
-; CHECK-NEXT: OpExtInst [[VOID]] [[EXT]] DebugFunctionDefinition [[DF_CALLER]] [[CALLER]]
-; CHECK-NEXT: OpExtInst [[VOID]] [[EXT]] DebugScope [[DF_CALLER]]
-; CHECK-NEXT: OpExtInst [[VOID]] [[EXT]] DebugLine [[DS]] [[V6]] [[V6]] [[V12]] [[V13]]
-; CHECK-NEXT: OpFunctionCall [[I32]] [[INC]]
-; CHECK-NEXT: OpExtInst [[VOID]] [[EXT]] DebugLine [[DS]] [[V7]] [[V7]] [[V12]] [[V13]]
-; CHECK-NEXT: OpFunctionCall [[I32]] [[INC]]
-; CHECK-NEXT: OpExtInst [[VOID]] [[EXT]] DebugLine [[DS]] [[V8]] [[V8]] [[V3]] [[V4]]
+; CHECK-NEXT: OpExtInst %[[#VOID]] %[[#EXT]] DebugFunctionDefinition %[[#DF_CALLER]] %[[#CALLER]]
+; CHECK-NEXT: OpExtInst %[[#VOID]] %[[#EXT]] DebugScope %[[#DF_CALLER]]
+; CHECK-NEXT: OpExtInst %[[#VOID]] %[[#EXT]] DebugLine %[[#DS]] %[[#V6]] %[[#V6]] %[[#V12]] %[[#V13]]
+; CHECK-NEXT: OpFunctionCall %[[#I32]] %[[#INC]]
+; CHECK-NEXT: OpExtInst %[[#VOID]] %[[#EXT]] DebugLine %[[#DS]] %[[#V7]] %[[#V7]] %[[#V12]] %[[#V13]]
+; CHECK-NEXT: OpFunctionCall %[[#I32]] %[[#INC]]
+; CHECK-NEXT: OpExtInst %[[#VOID]] %[[#EXT]] DebugLine %[[#DS]] %[[#V8]] %[[#V8]] %[[#V3]] %[[#V4]]
 ; CHECK-NEXT: OpReturnValue
 ; CHECK-NEXT: OpFunctionEnd
 

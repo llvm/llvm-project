@@ -40,9 +40,9 @@ int f() {
 // CHECK-LABEL: f
 // TODO: add profiling support for arm-baremetal
 // UNSUPPORTED-NOT: call void
-// CHECK-ARM-EABI: attributes #0 = {{.*}} "instrument-function-entry-inlined"="\01mcount"
+// CHECK-ARM-EABI: attributes #0 = {{.*}} "instrument-function-entry-inlined"="mcount"
 // MCOUNT: attributes #0 = {{.*}} "instrument-function-entry-inlined"="mcount"
-// UNDER: attributes #0 = {{.*}} "instrument-function-entry-inlined"="\01_mcount"
+// UNDER: attributes #0 = {{.*}} "instrument-function-entry-inlined"="_mcount"
 // UNDER_UNDER: attributes #0 = {{.*}} "instrument-function-entry-inlined"="__mcount"
 // CHECK-ARM64-EABI-FREEBSD: attributes #0 = {{.*}} "instrument-function-entry-inlined"=".mcount"
 // CHECK-ARM-EABI-MEABI-GNU: attributes #0 = {{.*}} "instrument-function-entry-inlined"="llvm.arm.gnu.eabi.mcount"

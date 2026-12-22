@@ -1,0 +1,34 @@
+// RUN: cir-translate %s -cir-to-llvmir --disable-cc-lowering -o - | FileCheck %s
+
+// The vtable metadata stays on the local definition, not the alias.
+
+!u8i = !cir.int<u, 8>
+!rec_vt = !cir.struct<{data !cir.array<!cir.vtable_entry x 3>}>
+
+module attributes {cir.triple = "x86_64-unknown-linux-gnu",
+    cir.virtual_function_elim = true,
+    dlti.dl_spec = #dlti.dl_spec<!cir.vtable_entry = #cir.vtable_kind<relative>>} {
+
+  cir.func private @_ZN1A1fEv()
+  cir.global "private" external @_ZTI1A : !cir.ptr<!u8i>
+
+  cir.global constant external @_ZTV1A = #cir.vtable<{
+      #cir.const_array<[#cir.vtable_offset<0> : !cir.vtable_entry,
+                        #cir.global_view<@_ZTI1A> : !cir.vtable_entry,
+                        #cir.global_view<@_ZN1A1fEv> : !cir.vtable_entry]> : !cir.array<!cir.vtable_entry x 3>
+    }, address_points = [#cir.address_point<index = 0, offset = 2>]> : !rec_vt align(4)
+    type_metadata([#cir.type_metadata<8, "_ZTS1A">]) vcall_visibility<linkage_unit>
+
+  cir.global external dso_local @tu = #cir.int<0> : !u8i vcall_visibility<translation_unit>
+  cir.global external dso_local @pub = #cir.int<0> : !u8i vcall_visibility<public>
+}
+
+// CHECK: @_ZTV1A.local = internal constant {{.*}}, !type ![[TYPE:[0-9]+]], !vcall_visibility ![[LU:[0-9]+]]
+// CHECK: @tu = dso_local global i8 0, !vcall_visibility ![[TU:[0-9]+]]
+// CHECK: @pub = dso_local global i8 0{{$}}
+// CHECK: @_ZTV1A = alias {{.*}}, ptr @_ZTV1A.local{{$}}
+
+// CHECK-DAG: ![[TYPE]] = !{i64 8, !"_ZTS1A"}
+// CHECK-DAG: ![[LU]] = !{i64 1}
+// CHECK-DAG: ![[TU]] = !{i64 2}
+// CHECK-DAG: !{i32 1, !"Virtual Function Elim", i32 1}

@@ -10,8 +10,7 @@ class MyResponder(MockGDBServerResponder):
     def qXferRead(self, obj, annex, offset, length):
         if annex == "target.xml":
             return (
-                dedent(
-                    """\
+                dedent("""\
                 <?xml version="1.0"?>
                   <target version="1.0">
                     <architecture>aarch64</architecture>
@@ -81,8 +80,7 @@ class MyResponder(MockGDBServerResponder):
                       <reg name="w28" bitsize="32" value_regnums="28" invalidate_regnums="28"/>
                     </feature>
                   </target>
-                """
-                ),
+                """),
                 False,
             )
         else:
@@ -96,7 +94,6 @@ class MyResponder(MockGDBServerResponder):
 
 
 class TestAArch64XMLRegOffsets(GDBRemoteTestBase):
-    @skipIfXmlSupportMissing
     @skipIfRemote
     @skipIfLLVMTargetMissing("AArch64")
     def test_register_gpacket_offsets(self):

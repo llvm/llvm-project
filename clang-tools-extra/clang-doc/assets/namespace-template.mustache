@@ -1,231 +1,270 @@
-{{! 
+{{!
     Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
     See https://llvm.org/LICENSE.txt for license information.
     SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
-    
+
     This file defines the template for generating namespaces
 }}
 <!DOCTYPE html>
 <html lang="en-US">
 {{>HeadPartial}}
 <body>
-    <header>
-        {{>NavbarPartial}}
+    <a class="skip-link" href="#main-content">Skip to main content</a>
+    <header class="mobile-header">
+        <button type="button" class="mobile-menu-toggle" aria-label="Toggle navigation menu" aria-expanded="false" aria-controls="sidebar">
+            <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <line x1="3" y1="6" x2="21" y2="6"></line>
+                <line x1="3" y1="12" x2="21" y2="12"></line>
+                <line x1="3" y1="18" x2="21" y2="18"></line>
+            </svg>
+        </button>
+        <span class="mobile-header-title">{{#ProjectName}}{{ProjectName}}{{/ProjectName}}{{^ProjectName}}Documentation{{/ProjectName}}</span>
     </header>
-    <main>
-        <div class="container">
-            <div class="sidebar">
-                <h2>{{Name}}</h2>
-                <ul>
-                    {{#HasEnums}}
-                    <li>
-                        <details open>
-                            <summary class="sidebar-section">
-                                <a class="sidebar-item" href="#Enums">Enums</a>
-                            </summary>
-                            <ul>
-                                {{#Enums}}
-                                <li class="sidebar-item-container">
-                                    <a class="sidebar-item" href="#{{USR}}">{{Name}}</a>
-                                </li>
-                                {{/Enums}}
-                            </ul>
-                        </details>
-                    </li>
-                    {{/HasEnums}}
-                    {{#HasRecords}}
-                    <li>
-                        <details open>
-                            <summary class="sidebar-section">
-                                <a class="sidebar-item" href="#Records">Records</a>
-                            </summary>
-                            <ul>
-                                {{#Records}}
-                                <li class="sidebar-item-container">
-                                    <a class="sidebar-item" href="#{{USR}}">{{Name}}</a>
-                                </li>
-                                {{/Records}}
-                            </ul>
-                        </details>
-                    </li>
-                    {{/HasRecords}}
-                    {{#HasFunctions}}
-                    <li>
-                        <details open>
-                            <summary class="sidebar-section">
-                                <a class="sidebar-item" href="#Functions">Functions</a>
-                            </summary>
-                            <ul>
-                                {{#Functions}}
-                                <li class="sidebar-item-container">
-                                    <a class="sidebar-item" href="#{{USR}}">{{Name}}{{#Template}}{{#Specialization}}&lt;{{#Parameters}}{{Param}}{{^End}}, {{/End}}{{/Parameters}}&gt;{{/Specialization}}{{/Template}}</a>
-                                </li>
-                                {{/Functions}}
-                            </ul>
-                        </details>
-                    </li>
-                    {{/HasFunctions}}
-                    {{#HasNamespaces}}
-                    <li>
-                        <details open>
-                            <summary class="sidebar-section">
-                                <a class="sidebar-item" href="#Namespaces">Namespaces</a>
-                            </summary>
-                            <ul>
-                                {{#Namespaces}}
-                                <li class="sidebar-item-container">
-                                    <a class="sidebar-item" href="#{{USR}}">{{Name}}</a>
-                                </li>
-                                {{/Namespaces}}
-                            </ul>
-                        </details>
-                    </li>
-                    {{/HasNamespaces}}
-                    {{#HasConcepts}}
-                    <li>
-                        <details open>
-                            <summary class="sidebar-section">
-                                <a class="sidebar-item" href="#Concepts">Concepts</a>
-                            </summary>
-                            <ul>
-                                {{#Concepts}}
-                                <li class="sidebar-item-container">
-                                    <a class="sidebar-item" href="#{{USR}}">{{Name}}</a>
-                                </li>
-                                {{/Concepts}}
-                            </ul>
-                        </details>
-                    </li>
-                    {{/HasConcepts}}
-                    {{#HasTypedefs}}
-                    <li>
-                        <details open>
-                            <summary class="sidebar-section">
-                                <a class="sidebar-item" href="#Typedefs">Typedefs</a>
-                            </summary>
-                            <ul>
-                                {{#Typedefs}}
-                                <li class="sidebar-item-container">
-                                    <a class="sidebar-item" href="#{{USR}}">{{Name}}</a>
-                                </li>
-                                {{/Typedefs}}
-                            </ul>
-                        </details>
-                    </li>
-                    {{/HasTypedefs}}
-                    {{#HasVariables}}
-                    <li>
-                        <details open>
-                            <summary class="sidebar-section">
-                                <a class="sidebar-item" href="#Variables">Variables</a>
-                            </summary>
-                            <ul>
-                                {{#Variables}}
-                                <li class="sidebar-item-container">
-                                    <a class="sidebar-item" href="#{{USR}}">{{Name}}</a>
-                                </li>
-                                {{/Variables}}
-                            </ul>
-                        </details>
-                    </li>
-                    {{/HasVariables}}
-                </ul>
-            </div>
-            <div class="resizer" id="resizer"></div>
-            <div class="content">
+    <div class="sidebar-backdrop" aria-hidden="true"></div>
+    <div class="layout">
+        <nav id="sidebar" class="sidebar" aria-label="Page navigation">
+            {{>NavbarPartial}}
+            <div class="sidebar-title">{{Name}}</div>
+            <ul>
                 {{#HasNamespaces}}
-                <section id="Namespaces" class="section-container">
-                    <h2>Namespaces</h2>
-                    <ul class="class-container">
-                        {{#Namespaces}}
-                        <li id="{{USR}}">
-                            <a href="{{^Path}}../{{Name}}/{{/Path}}{{#Path}}./{{Name}}/{{/Path}}index.html">
-                                <pre><code class="language-cpp code-clang-doc">namespace {{Name}}</code></pre>
-                            </a>
-                        </li>
-                        {{/Namespaces}}
-                    </ul>
-                </section>
+                <li>
+                    <details open>
+                        <summary class="sidebar-section">Namespaces</summary>
+                        <ul>
+                            {{#Namespaces}}
+                            <li class="sidebar-item-container">
+                                <a class="sidebar-item" href="#{{USR}}">{{Name}}</a>
+                            </li>
+                            {{/Namespaces}}
+                        </ul>
+                    </details>
+                </li>
                 {{/HasNamespaces}}
                 {{#HasEnums}}
-                <section id="Enums" class="section-container">
-                    <h2>Enumerations</h2>
-                    <div>
-                        {{#Enums}}
-                        {{>EnumPartial}}
-                        {{/Enums}}
-                    </div>
-                </section>
+                <li>
+                    <details open>
+                        <summary class="sidebar-section">Enums</summary>
+                        <ul>
+                            {{#Enums}}
+                            <li class="sidebar-item-container">
+                                <a class="sidebar-item" href="#{{USR}}">{{Name}}</a>
+                            </li>
+                            {{/Enums}}
+                        </ul>
+                    </details>
+                </li>
                 {{/HasEnums}}
                 {{#HasRecords}}
-                <section id="Records" class="section-container">
-                    <h2>Records</h2>
-                    <ul class="class-container">
-                        {{#Records}}
-                        <li id="{{USR}}" style="max-height: 40px;">
-                            <a href="{{DocumentationFileName}}.html">
-                                <pre><code class="language-cpp code-clang-doc">class {{Name}}{{#Specialization}}&lt;{{#Parameters}}{{Param}}{{^SpecParamEnd}}, {{/SpecParamEnd}}{{/Parameters}}&gt;{{/Specialization}}</code></pre>
-                            </a>
-                        </li>
-                        {{/Records}}
-                    </ul>
-                </section>
+                <li>
+                    <details open>
+                        <summary class="sidebar-section">Records</summary>
+                        <ul>
+                            {{#Records}}
+                            <li class="sidebar-item-container">
+                                <a class="sidebar-item" href="#{{USR}}">{{Name}}</a>
+                            </li>
+                            {{/Records}}
+                        </ul>
+                    </details>
+                </li>
                 {{/HasRecords}}
                 {{#HasFunctions}}
-                <section id="Functions" class="section-container">
-                    <h2>Functions</h2>
-                    <ul class="class-container">
-                        {{#Functions}}
-                        <li>
-                            {{>FunctionPartial}}
-                        </li>
-                        {{/Functions}}
-                    </ul>
-                </section>
+                <li>
+                    <details open>
+                        <summary class="sidebar-section">Functions</summary>
+                        <ul>
+                            {{#Functions}}
+                            <li class="sidebar-item-container">
+                                <a class="sidebar-item" href="#{{USR}}">{{Name}}{{#Template}}{{#Specialization}}&lt;{{#Parameters}}{{Param}}{{^End}}, {{/End}}{{/Parameters}}&gt;{{/Specialization}}{{/Template}}</a>
+                            </li>
+                            {{/Functions}}
+                        </ul>
+                    </details>
+                </li>
                 {{/HasFunctions}}
                 {{#HasConcepts}}
-                <section id="Concepts" class="section-container">
-                    <h2>Concepts</h2>
-                    {{#Concepts}}
-                    <div id="{{USR}}" class="delimiter-container">
-                        <div>
-                            <pre><code class="language-cpp code-clang-doc">{{#Template}}template &lt;{{#Parameters}}{{Param}}{{^End}}, {{/End}}{{/Parameters}}&gt;{{/Template}} {{Name}} {{ConstraintExpression}}</code></pre> 
-                        </div>
-                        {{#Description}}
-                        {{>Comments}}
-                        {{/Description}}
-                        {{#Location}}
-                        <p>Defined at line {{LineNumber}} of file {{^FileURL}}{{Filename}}{{/FileURL}}{{#FileURL}}<a href="{{FileURL}}">{{Filename}}</a>{{/FileURL}}</p>
-                        {{/Location}}
-                    </div>
-                    {{/Concepts}}
-                </section>
+                <li>
+                    <details open>
+                        <summary class="sidebar-section">Concepts</summary>
+                        <ul>
+                            {{#Concepts}}
+                            <li class="sidebar-item-container">
+                                <a class="sidebar-item" href="#{{USR}}">{{Name}}</a>
+                            </li>
+                            {{/Concepts}}
+                        </ul>
+                    </details>
+                </li>
                 {{/HasConcepts}}
                 {{#HasTypedefs}}
-                <section id="Typedefs" class="section-container">
-                    <h2>Typedefs</h2>
-                    {{#Typedefs}}
-                    {{>AliasPartial}}
-                    {{/Typedefs}}
-                </section>
+                <li>
+                    <details open>
+                        <summary class="sidebar-section">Typedefs</summary>
+                        <ul>
+                            {{#Typedefs}}
+                            <li class="sidebar-item-container">
+                                <a class="sidebar-item" href="#{{USR}}">{{Name}}</a>
+                            </li>
+                            {{/Typedefs}}
+                        </ul>
+                    </details>
+                </li>
                 {{/HasTypedefs}}
                 {{#HasVariables}}
-                <section id="Variables" class="section-container">
-                    <h2>Variables</h2>
-                    <div>
-                        {{#Variables}}
-                        <div id="{{USR}}" class="delimiter-container">
-                            <pre><code class="language-cpp code-clang-doc" >{{#IsStatic}}static {{/IsStatic}}{{Type.QualName}} {{Name}}</code></pre>
-                            {{#Location}}
-                            <p>Defined at line {{LineNumber}} of file {{^FileURL}}{{Filename}}{{/FileURL}}{{#FileURL}}<a href="{{FileURL}}">{{Filename}}</a>{{/FileURL}}</p>
-                            {{/Location}}
-                        </div>
-                        {{/Variables}}
-                    </div>
-                </section>
+                <li>
+                    <details open>
+                        <summary class="sidebar-section">Variables</summary>
+                        <ul>
+                            {{#Variables}}
+                            <li class="sidebar-item-container">
+                                <a class="sidebar-item" href="#{{USR}}">{{Name}}</a>
+                            </li>
+                            {{/Variables}}
+                        </ul>
+                    </details>
+                </li>
                 {{/HasVariables}}
-            </div>
-        </div>
-    </main>
+            </ul>
+        </nav>
+        <div class="resizer" id="resizer" aria-hidden="true"></div>
+        <main id="main-content" class="content" tabindex="-1">
+            {{#HasContexts}}
+            <nav class="breadcrumb-nav" aria-label="Breadcrumb">
+                {{#Contexts}}
+                <a href="{{RelativePath}}{{DocumentationFileName}}.html" class="breadcrumb-item">{{Name}}</a>{{^End}} <span class="breadcrumb-sep" aria-hidden="true">/</span> {{/End}}
+                {{/Contexts}}
+            </nav>
+            {{/HasContexts}}
+            <section class="hero section-container">
+                <div class="hero__title">
+                    <h1 class="hero__title-large">{{Name}}</h1>
+                    {{#Description}}
+                    <div class="doc-card">
+                        {{>Comments}}
+                    </div>
+                    {{/Description}}
+                </div>
+            </section>
+            {{#HasNamespaces}}
+            <section id="Namespaces" class="section-container">
+                <h2>Namespaces</h2>
+                <ul class="class-container">
+                    {{#Namespaces}}
+                    <li id="{{USR}}">
+                        <a href="{{^Path}}../{{Name}}/{{/Path}}{{#Path}}./{{Name}}/{{/Path}}index.html">
+                            <pre><code class="language-cpp code-clang-doc">namespace {{Name}}</code></pre>
+                        </a>
+                    </li>
+                    {{/Namespaces}}
+                </ul>
+            </section>
+            {{/HasNamespaces}}
+            {{#HasEnums}}
+            <section id="Enums" class="section-container">
+                <h2>Enumerations</h2>
+                <div>
+                    {{#Enums}}
+                    {{>EnumPartial}}
+                    {{/Enums}}
+                </div>
+            </section>
+            {{/HasEnums}}
+            {{#HasRecords}}
+            <section id="Records" class="section-container">
+                <h2>Records</h2>
+                <ul class="class-container">
+                    {{#Records}}
+                    <li id="{{USR}}">
+                        <a href="{{DocumentationFileName}}.html">
+                            <pre><code class="language-cpp code-clang-doc">class {{Name}}{{#Specialization}}&lt;{{#Parameters}}{{Param}}{{^SpecParamEnd}}, {{/SpecParamEnd}}{{/Parameters}}&gt;{{/Specialization}}</code></pre>
+                        </a>
+                    </li>
+                    {{/Records}}
+                </ul>
+            </section>
+            {{/HasRecords}}
+            {{#HasFunctions}}
+            <section id="Functions" class="section-container">
+                <h2>Functions</h2>
+                <div class="table-scroll">
+                <table class="summary-table">
+                    <thead>
+                        <tr>
+                            <th scope="col">Name &amp; Parameters</th>
+                            <th scope="col">Return Type</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {{#Functions}}
+                        <tr>
+                            <td class="summary-name"><a href="#{{USR}}"><code>{{Name}}</code></a>{{#Template}}{{#Specialization}}&lt;{{#Parameters}}{{Param}}{{^SpecParamEnd}}, {{/SpecParamEnd}}{{/Parameters}}&gt;{{/Specialization}}{{/Template}} ({{#Params}}<code>{{Type.QualName}}</code> {{Name}}{{^ParamEnd}}, {{/ParamEnd}}{{/Params}})</td>
+                            <td class="summary-type"><code>{{ReturnType.QualName}}</code></td>
+                        </tr>
+                        {{/Functions}}
+                    </tbody>
+                </table>
+                </div>
+                <div class="details-section">
+                    {{#Functions}}
+                    {{>FunctionPartial}}
+                    {{/Functions}}
+                </div>
+            </section>
+            {{/HasFunctions}}
+            {{#HasConcepts}}
+            <section id="Concepts" class="section-container">
+                <h2>Concepts</h2>
+                {{#Concepts}}
+                <div id="{{USR}}" class="delimiter-container">
+                    <div>
+                        <pre><code class="language-cpp code-clang-doc">{{#Template}}template &lt;{{#Parameters}}{{Param}}{{^End}}, {{/End}}{{/Parameters}}&gt;{{/Template}} {{Name}} {{ConstraintExpression}}</code></pre>
+                    </div>
+                    {{#Description}}
+                    {{>Comments}}
+                    {{/Description}}
+                    {{#Location}}
+                    <p class="sig-location">Defined at line {{LineNumber}} of file {{^FileURL}}<code>{{Filename}}</code>{{/FileURL}}{{#FileURL}}<a href="{{FileURL}}"><code>{{Filename}}</code></a>{{/FileURL}}</p>
+                    {{/Location}}
+                </div>
+                {{/Concepts}}
+            </section>
+            {{/HasConcepts}}
+            {{#HasTypedefs}}
+            <section id="Typedefs" class="section-container">
+                <h2>Typedefs</h2>
+                {{#Typedefs}}
+                {{>AliasPartial}}
+                {{/Typedefs}}
+            </section>
+            {{/HasTypedefs}}
+            {{#HasVariables}}
+            <section id="Variables" class="section-container">
+                <h2>Variables</h2>
+                <div>
+                    {{#Variables}}
+                    <div id="{{USR}}" class="delimiter-container">
+                        <pre><code class="language-cpp code-clang-doc">{{#IsStatic}}static {{/IsStatic}}{{Type.QualName}} {{Name}}</code></pre>
+                        {{#Location}}
+                        <p class="sig-location">Defined at line {{LineNumber}} of file {{^FileURL}}<code>{{Filename}}</code>{{/FileURL}}{{#FileURL}}<a href="{{FileURL}}"><code>{{Filename}}</code></a>{{/FileURL}}</p>
+                        {{/Location}}
+                    </div>
+                    {{/Variables}}
+                </div>
+            </section>
+            {{/HasVariables}}
+        </main>
+        <aside class="toc-sidebar" aria-label="On this page">
+            <div class="toc-title">On this page</div>
+            <ul class="toc-list">
+                {{#HasNamespaces}}<li><a href="#Namespaces">Namespaces</a></li>{{/HasNamespaces}}
+                {{#HasEnums}}<li><a href="#Enums">Enums</a></li>{{/HasEnums}}
+                {{#HasRecords}}<li><a href="#Records">Records</a></li>{{/HasRecords}}
+                {{#HasFunctions}}<li><a href="#Functions">Functions</a></li>{{/HasFunctions}}
+                {{#HasConcepts}}<li><a href="#Concepts">Concepts</a></li>{{/HasConcepts}}
+                {{#HasTypedefs}}<li><a href="#Typedefs">Typedefs</a></li>{{/HasTypedefs}}
+                {{#HasVariables}}<li><a href="#Variables">Variables</a></li>{{/HasVariables}}
+            </ul>
+        </aside>
+    </div>
 </body>
 </html>

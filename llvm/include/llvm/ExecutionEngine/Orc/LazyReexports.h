@@ -20,6 +20,7 @@
 #include "llvm/ExecutionEngine/Orc/Core.h"
 #include "llvm/ExecutionEngine/Orc/IndirectionUtils.h"
 #include "llvm/ExecutionEngine/Orc/RedirectionManager.h"
+#include "llvm/ExecutionEngine/Orc/Reexports.h"
 #include "llvm/ExecutionEngine/Orc/Speculation.h"
 #include "llvm/Support/Compiler.h"
 
@@ -89,8 +90,6 @@ private:
 /// A lazy call-through manager that builds trampolines in the current process.
 class LocalLazyCallThroughManager : public LazyCallThroughManager {
 private:
-  using NotifyTargetResolved = unique_function<void(ExecutorAddr)>;
-
   LocalLazyCallThroughManager(ExecutionSession &ES,
                               ExecutorAddr ErrorHandlerAddr)
       : LazyCallThroughManager(ES, ErrorHandlerAddr, nullptr) {}
@@ -234,7 +233,6 @@ public:
 
 private:
   class MU;
-  class Plugin;
 
   using ResolveSendResultFn =
       unique_function<void(Expected<ExecutorSymbolDef>)>;

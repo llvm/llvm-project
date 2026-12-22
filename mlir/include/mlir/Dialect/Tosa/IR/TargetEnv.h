@@ -172,7 +172,7 @@ private:
   TosaSpecificationVersion specificationVersion;
   TosaLevel level;
   llvm::SmallSet<Profile, 3> enabledProfiles;
-  llvm::SmallSet<Extension, 13> enabledExtensions;
+  llvm::SmallSet<Extension, 23> enabledExtensions;
 };
 
 } // namespace tosa

@@ -25,6 +25,7 @@ using ::clang::ast_matchers::bindingDecl;
 using ::clang::ast_matchers::hasName;
 using ::clang::ast_matchers::match;
 using ::clang::ast_matchers::selectFirst;
+using ::clang::ast_matchers::varDecl;
 
 TEST(DeclGetFunctionType, BindingDecl) {
   llvm::StringRef Code = R"cpp(
@@ -56,4 +57,32 @@ TEST(DeclGetFunctionType, BindingDecl) {
   // Emulate a call before the BindingDecl has a bound type.
   const_cast<clang::BindingDecl *>(BD)->setBinding(clang::QualType(), nullptr);
   EXPECT_EQ(BD->getFunctionType(), nullptr);
+}
+
+TEST(DeclContextTest, RemoveDeclFromInlineNamespaceParentLookup) {
+  auto AST = clang::tooling::buildASTFromCode(
+      "namespace N { inline namespace I { int x; } }");
+  clang::ASTContext &Ctx = AST->getASTContext();
+  auto *CX = selectFirst<clang::VarDecl>(
+      "x", match(varDecl(hasName("x")).bind("x"), Ctx));
+
+  ASSERT_NE(CX, nullptr);
+
+  auto *X = const_cast<clang::VarDecl *>(CX);
+  clang::DeclContext *DC = X->getDeclContext();
+  ASSERT_TRUE(DC->isInlineNamespace());
+
+  clang::DeclContext *ParentDC = DC->getParent();
+
+  ASSERT_NE(ParentDC, nullptr);
+
+  clang::DeclarationName Name = X->getDeclName();
+
+  ASSERT_FALSE(DC->lookup(Name).empty());
+  ASSERT_FALSE(ParentDC->lookup(Name).empty());
+
+  DC->removeDecl(X);
+
+  EXPECT_TRUE(DC->lookup(Name).empty());
+  EXPECT_TRUE(ParentDC->lookup(Name).empty());
 }

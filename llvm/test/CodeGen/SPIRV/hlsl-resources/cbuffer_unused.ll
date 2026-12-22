@@ -2,14 +2,14 @@
 ; RUN: %if spirv-tools %{ llc -O0 -mtriple=spirv1.6-vulkan1.3-library %s -o - -filetype=obj | spirv-val --target-env vulkan1.3 %}
 ; Test that unused and partially unused cbuffers are handled correctly.
 
-; CHECK-DAG: OpDecorate %[[PartiallyUsedCBuffer:[0-9]+]] DescriptorSet 0
-; CHECK-DAG: OpDecorate %[[PartiallyUsedCBuffer]] Binding 1
-; CHECK-DAG: OpDecorate %[[AnotherCBuffer:[0-9]+]] DescriptorSet 0
-; CHECK-DAG: OpDecorate %[[AnotherCBuffer]] Binding 2
-; CHECK-DAG: %[[float:[0-9]+]] = OpTypeFloat 32
-; CHECK-DAG: %[[v4float:[0-9]+]] = OpTypeVector %[[float]] 4
-; CHECK-DAG: %[[_cblayout_PartiallyUsedCBuffer:[0-9]+]] = OpTypeStruct %[[float]]
-; CHECK-DAG: %[[_cblayout_AnotherCBuffer:[0-9]+]] = OpTypeStruct %[[v4float]]
+; CHECK-DAG: OpDecorate %[[#PartiallyUsedCBuffer:]] DescriptorSet 0
+; CHECK-DAG: OpDecorate %[[#PartiallyUsedCBuffer]] Binding 1
+; CHECK-DAG: OpDecorate %[[#AnotherCBuffer:]] DescriptorSet 0
+; CHECK-DAG: OpDecorate %[[#AnotherCBuffer]] Binding 2
+; CHECK-DAG: %[[#float:]] = OpTypeFloat 32
+; CHECK-DAG: %[[#v4float:]] = OpTypeVector %[[#float]] 4
+; CHECK-DAG: %[[#_cblayout_PartiallyUsedCBuffer:]] = OpTypeStruct %[[#float]]
+; CHECK-DAG: %[[#_cblayout_AnotherCBuffer:]] = OpTypeStruct %[[#v4float]]
 
 %__cblayout_UnusedCBuffer = type <{ float }>
 %__cblayout_PartiallyUsedCBuffer = type <{ float, i32 }>
@@ -32,13 +32,13 @@ entry:
   %UnusedCBuffer.cb_h.i.i = tail call target("spirv.VulkanBuffer", %__cblayout_UnusedCBuffer, 2, 0) @llvm.spv.resource.handlefromimplicitbinding(i32 0, i32 0, i32 1, i32 0, ptr nonnull @UnusedCBuffer.str)
   store target("spirv.VulkanBuffer", %__cblayout_UnusedCBuffer, 2, 0) %UnusedCBuffer.cb_h.i.i, ptr @UnusedCBuffer.cb, align 8
 
-; CHECK: %[[tmp:[0-9]+]] = OpCopyObject {{%[0-9]+}} %[[PartiallyUsedCBuffer]]
-; CHECK: %[[used_member_ptr:.+]] = OpAccessChain %{{.+}} %[[tmp]] %{{.+}} %[[uint_0:[0-9]+]]
+; CHECK: %[[#tmp:]] = OpCopyObject %[[#]] %[[#PartiallyUsedCBuffer]]
+; CHECK: %[[#used_member_ptr:]] = OpAccessChain %[[#]] %[[#tmp]] %[[#]] %[[#uint_0:]]
   %PartiallyUsedCBuffer.cb_h.i.i = tail call target("spirv.VulkanBuffer", %__cblayout_PartiallyUsedCBuffer, 2, 0) @llvm.spv.resource.handlefromimplicitbinding(i32 1, i32 0, i32 1, i32 0, ptr nonnull @PartiallyUsedCBuffer.str)
   store target("spirv.VulkanBuffer", %__cblayout_PartiallyUsedCBuffer, 2, 0) %PartiallyUsedCBuffer.cb_h.i.i, ptr @PartiallyUsedCBuffer.cb, align 8
 
-; CHECK: %[[tmp:[0-9]+]] = OpCopyObject {{%[0-9]+}} %[[AnotherCBuffer]]
-; CHECK: %[[a_ptr:.+]] = OpAccessChain %{{.+}} %[[tmp]] %{{.+}} %[[uint_0]]
+; CHECK: %[[#tmp:]] = OpCopyObject %[[#]] %[[#AnotherCBuffer]]
+; CHECK: %[[#a_ptr:]] = OpAccessChain %[[#]] %[[#tmp]] %[[#]] %[[#uint_0]]
   %AnotherCBuffer.cb_h.i.i = tail call target("spirv.VulkanBuffer", %__cblayout_AnotherCBuffer, 2, 0) @llvm.spv.resource.handlefromimplicitbinding(i32 2, i32 0, i32 1, i32 0, ptr nonnull @AnotherCBuffer.str)
   store target("spirv.VulkanBuffer", %__cblayout_AnotherCBuffer, 2, 0) %AnotherCBuffer.cb_h.i.i, ptr @AnotherCBuffer.cb, align 8
   %0 = tail call target("spirv.Image", float, 5, 2, 0, 0, 2, 1) @llvm.spv.resource.handlefromimplicitbinding.tspirv.Image_f32_5_2_0_0_2_1t(i32 3, i32 0, i32 1, i32 0, ptr nonnull @.str)

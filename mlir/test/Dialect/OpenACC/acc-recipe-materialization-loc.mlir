@@ -123,7 +123,8 @@ func.func @reduction_loc(%arg0: memref<index>) {
   // CHECK-NEXT:    [[ADD0:%.*]] = arith.addi [[LOADX]], [[LOADY]]{{.*}}:102
   // CHECK-NEXT:    memref.store [[ADD0]]{{.*}}:102
   // CHECK-NEXT:  } {{.*}}:102
-  // CHECK:       memref.dealloc [[INIT0]]{{.*}}:102
+  // CHECK:       acc.reduction_destroy [[INIT0]] {{.*}} {
+  // CHECK-NEXT:    memref.dealloc [[INIT0]]{{.*}}:102
   // CHECK:       acc.parallel
   // CHECK:       [[INIT1:%.*]] = acc.reduction_init {{.*}} {
   // CHECK:         [[ZERO1:%.*]] = arith.constant 0 : index {{.*}}:107
@@ -137,6 +138,7 @@ func.func @reduction_loc(%arg0: memref<index>) {
   // CHECK-NEXT:    [[ADD1:%.*]] = arith.addi [[LOADA]], [[LOADB]]{{.*}}:107
   // CHECK-NEXT:    memref.store [[ADD1]]{{.*}}:107
   // CHECK-NEXT:  } {{.*}}:107
-  // CHECK:       memref.dealloc [[INIT1]]{{.*}}:107
+  // CHECK:       acc.reduction_destroy [[INIT1]] {{.*}} {
+  // CHECK-NEXT:    memref.dealloc [[INIT1]]{{.*}}:107
   return
 }

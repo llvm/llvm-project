@@ -11,6 +11,7 @@
 #include "mlir/Conversion/ConvertToLLVM/ToLLVMInterface.h"
 #include "mlir/Conversion/LLVMCommon/ConversionTarget.h"
 #include "mlir/Conversion/LLVMCommon/Pattern.h"
+#include "mlir/Dialect/LLVMIR/LLVMDialect.h"
 #include "mlir/Dialect/X86/X86Dialect.h"
 #include "mlir/IR/PatternMatch.h"
 
@@ -18,7 +19,6 @@ using namespace mlir;
 using namespace mlir::x86;
 
 namespace {
-
 /// Generic one-to-one conversion of simply mappable operations into calls
 /// to their respective LLVM intrinsics.
 struct X86IntrinsicOpConversion
@@ -36,12 +36,40 @@ struct X86IntrinsicOpConversion
   }
 };
 
+/// The intrinsic always returns the raw row as v16i32; bitcast it to the
+/// converted result type.
+struct TileMovRowOpConversion
+    : public ConvertOpToLLVMPattern<amx::TileMovRowOp> {
+  using ConvertOpToLLVMPattern::ConvertOpToLLVMPattern;
+
+  LogicalResult
+  matchAndRewrite(amx::TileMovRowOp op, OpAdaptor adaptor,
+                  ConversionPatternRewriter &rewriter) const override {
+    Type resultType = getTypeConverter()->convertType(op.getType());
+    if (!resultType)
+      return failure();
+
+    Location loc = op.getLoc();
+    SmallVector<Value> operands(adaptor.getOperands());
+    auto rawType = VectorType::get({16}, rewriter.getI32Type());
+    Value row =
+        LLVM::CallIntrinsicOp::create(
+            rewriter, loc, rawType,
+            rewriter.getStringAttr(op.getIntrinsicName()),
+            op.getIntrinsicOperands(operands, *getTypeConverter(), rewriter))
+            .getResult(0);
+    if (resultType != rawType)
+      row = LLVM::BitcastOp::create(rewriter, loc, resultType, row);
+    rewriter.replaceOp(op, row);
+    return success();
+  }
+};
 } // namespace
 
 /// Populate the given list with patterns that convert from X86 to LLVM.
 void mlir::populateX86LegalizeForLLVMExportPatterns(
     LLVMTypeConverter &converter, RewritePatternSet &patterns) {
-  patterns.add<X86IntrinsicOpConversion>(converter);
+  patterns.add<X86IntrinsicOpConversion, TileMovRowOpConversion>(converter);
   converter.addConversion([&](x86::amx::TileType type) {
     return LLVM::LLVMX86AMXType::get(&converter.getContext());
   });

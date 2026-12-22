@@ -1,0 +1,4 @@
+module Opaque {
+  header "opaque.h"
+  export *
+}

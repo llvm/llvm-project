@@ -188,12 +188,12 @@ define void @minmax_mixed_qnan_poison_v2f64(<2 x double> %x, ptr %minnum_res, pt
 ;###############################################################
 define void @minmax_poison_op0_f16(half %x, ptr %minnum_res, ptr %maxnum_res, ptr %minimum_res, ptr %maximum_res, ptr %minimumnum_res, ptr %maximumnum_res) {
 ; CHECK-LABEL: @minmax_poison_op0_f16(
-; CHECK-NEXT:    store half [[X:%.*]], ptr [[MINNUM_RES:%.*]], align 2
-; CHECK-NEXT:    store half [[X]], ptr [[MAXNUM_RES:%.*]], align 2
-; CHECK-NEXT:    store half [[X]], ptr [[MINIMUM_RES:%.*]], align 2
-; CHECK-NEXT:    store half [[X]], ptr [[MAXIMUM_RES:%.*]], align 2
-; CHECK-NEXT:    store half [[X]], ptr [[MINIMUMNUM_RES:%.*]], align 2
-; CHECK-NEXT:    store half [[X]], ptr [[MAXIMUMNUM_RES:%.*]], align 2
+; CHECK-NEXT:    store half poison, ptr [[MINNUM_RES:%.*]], align 2
+; CHECK-NEXT:    store half poison, ptr [[MAXNUM_RES:%.*]], align 2
+; CHECK-NEXT:    store half poison, ptr [[MINIMUM_RES:%.*]], align 2
+; CHECK-NEXT:    store half poison, ptr [[MAXIMUM_RES:%.*]], align 2
+; CHECK-NEXT:    store half poison, ptr [[MINIMUMNUM_RES:%.*]], align 2
+; CHECK-NEXT:    store half poison, ptr [[MAXIMUMNUM_RES:%.*]], align 2
 ; CHECK-NEXT:    ret void
 ;
   %minnum = call half @llvm.minnum.f16(half poison, half %x)
@@ -215,12 +215,12 @@ define void @minmax_poison_op0_f16(half %x, ptr %minnum_res, ptr %maxnum_res, pt
 
 define void @minmax_poison_op1_nxv2f64(<vscale x 2 x double> %x, ptr %minnum_res, ptr %maxnum_res, ptr %minimum_res, ptr %maximum_res, ptr %minimumnum_res, ptr %maximumnum_res) {
 ; CHECK-LABEL: @minmax_poison_op1_nxv2f64(
-; CHECK-NEXT:    store <vscale x 2 x double> [[X:%.*]], ptr [[MINNUM_RES:%.*]], align 16
-; CHECK-NEXT:    store <vscale x 2 x double> [[X]], ptr [[MAXNUM_RES:%.*]], align 16
-; CHECK-NEXT:    store <vscale x 2 x double> [[X]], ptr [[MINIMUM_RES:%.*]], align 16
-; CHECK-NEXT:    store <vscale x 2 x double> [[X]], ptr [[MAXIMUM_RES:%.*]], align 16
-; CHECK-NEXT:    store <vscale x 2 x double> [[X]], ptr [[MINIMUMNUM_RES:%.*]], align 16
-; CHECK-NEXT:    store <vscale x 2 x double> [[X]], ptr [[MAXIMUMNUM_RES:%.*]], align 16
+; CHECK-NEXT:    store <vscale x 2 x double> poison, ptr [[MINNUM_RES:%.*]], align 16
+; CHECK-NEXT:    store <vscale x 2 x double> poison, ptr [[MAXNUM_RES:%.*]], align 16
+; CHECK-NEXT:    store <vscale x 2 x double> poison, ptr [[MINIMUM_RES:%.*]], align 16
+; CHECK-NEXT:    store <vscale x 2 x double> poison, ptr [[MAXIMUM_RES:%.*]], align 16
+; CHECK-NEXT:    store <vscale x 2 x double> poison, ptr [[MINIMUMNUM_RES:%.*]], align 16
+; CHECK-NEXT:    store <vscale x 2 x double> poison, ptr [[MAXIMUMNUM_RES:%.*]], align 16
 ; CHECK-NEXT:    ret void
 ;
   %minnum = call nnan <vscale x 2 x double> @llvm.minnum.nxv2f64(<vscale x 2 x double> %x, <vscale x 2 x double> poison)
@@ -405,19 +405,19 @@ define void @minmax_largest_f32(float %x, ptr %minnum_res, ptr %maxnum_res, ptr 
 ; CHECK-NEXT:    store float [[MAXIMUMNUM]], ptr [[MAXIMUMNUM_RES:%.*]], align 4
 ; CHECK-NEXT:    ret void
 ;
-  %minnum = call float @llvm.minnum.f32(float %x, float 0x47EFFFFFE0000000)
+  %minnum = call float @llvm.minnum.f32(float %x, float f0x7F7FFFFF)
   store float %minnum, ptr %minnum_res
-  %maxnum = call float @llvm.maxnum.f32(float %x, float 0x47EFFFFFE0000000)
+  %maxnum = call float @llvm.maxnum.f32(float %x, float f0x7F7FFFFF)
   store float %maxnum, ptr %maxnum_res
 
-  %minimum = call float @llvm.minimum.f32(float %x, float 0x47EFFFFFE0000000)
+  %minimum = call float @llvm.minimum.f32(float %x, float f0x7F7FFFFF)
   store float %minimum, ptr %minimum_res
-  %maximum = call float @llvm.maximum.f32(float %x, float 0x47EFFFFFE0000000)
+  %maximum = call float @llvm.maximum.f32(float %x, float f0x7F7FFFFF)
   store float %maximum, ptr %maximum_res
 
-  %minimumnum = call float @llvm.minimumnum.f32(float %x, float 0x47EFFFFFE0000000)
+  %minimumnum = call float @llvm.minimumnum.f32(float %x, float f0x7F7FFFFF)
   store float %minimumnum, ptr %minimumnum_res
-  %maximumnum = call float @llvm.maximumnum.f32(float %x, float 0x47EFFFFFE0000000)
+  %maximumnum = call float @llvm.maximumnum.f32(float %x, float f0x7F7FFFFF)
   store float %maximumnum, ptr %maximumnum_res
   ret void
 }
@@ -436,19 +436,19 @@ define void @minmax_largest_f32_ninf(float %x, ptr %minnum_res, ptr %maxnum_res,
 ; CHECK-NEXT:    store float f0x7F7FFFFF, ptr [[MAXIMUMNUM_RES:%.*]], align 4
 ; CHECK-NEXT:    ret void
 ;
-  %minnum = call ninf float @llvm.minnum.f32(float %x, float 0x47EFFFFFE0000000)
+  %minnum = call ninf float @llvm.minnum.f32(float %x, float f0x7F7FFFFF)
   store float %minnum, ptr %minnum_res
-  %maxnum = call ninf float @llvm.maxnum.f32(float %x, float 0x47EFFFFFE0000000)
+  %maxnum = call ninf float @llvm.maxnum.f32(float %x, float f0x7F7FFFFF)
   store float %maxnum, ptr %maxnum_res
 
-  %minimum = call ninf float @llvm.minimum.f32(float %x, float 0x47EFFFFFE0000000)
+  %minimum = call ninf float @llvm.minimum.f32(float %x, float f0x7F7FFFFF)
   store float %minimum, ptr %minimum_res
-  %maximum = call ninf float @llvm.maximum.f32(float %x, float 0x47EFFFFFE0000000)
+  %maximum = call ninf float @llvm.maximum.f32(float %x, float f0x7F7FFFFF)
   store float %maximum, ptr %maximum_res
 
-  %minimumnum = call ninf float @llvm.minimumnum.f32(float %x, float 0x47EFFFFFE0000000)
+  %minimumnum = call ninf float @llvm.minimumnum.f32(float %x, float f0x7F7FFFFF)
   store float %minimumnum, ptr %minimumnum_res
-  %maximumnum = call ninf float @llvm.maximumnum.f32(float %x, float 0x47EFFFFFE0000000)
+  %maximumnum = call ninf float @llvm.maximumnum.f32(float %x, float f0x7F7FFFFF)
   store float %maximumnum, ptr %maximumnum_res
   ret void
 }
@@ -464,19 +464,19 @@ define void @minmax_largest_v2f32_ninf_nnan(<2 x float> %x, ptr %minnum_res, ptr
 ; CHECK-NEXT:    store <2 x float> splat (float f0x7F7FFFFF), ptr [[MAXIMUMNUM_RES:%.*]], align 8
 ; CHECK-NEXT:    ret void
 ;
-  %minnum = call ninf nnan <2 x float> @llvm.minnum.v2f32(<2 x float> %x, <2 x float> splat (float 0x47EFFFFFE0000000))
+  %minnum = call ninf nnan <2 x float> @llvm.minnum.v2f32(<2 x float> %x, <2 x float> splat (float f0x7F7FFFFF))
   store <2 x float> %minnum, ptr %minnum_res
-  %maxnum = call ninf nnan <2 x float> @llvm.maxnum.v2f32(<2 x float> %x, <2 x float> splat (float 0x47EFFFFFE0000000))
+  %maxnum = call ninf nnan <2 x float> @llvm.maxnum.v2f32(<2 x float> %x, <2 x float> splat (float f0x7F7FFFFF))
   store <2 x float> %maxnum, ptr %maxnum_res
 
-  %minimum = call ninf nnan <2 x float> @llvm.minimum.v2f32(<2 x float> %x, <2 x float> splat (float 0x47EFFFFFE0000000))
+  %minimum = call ninf nnan <2 x float> @llvm.minimum.v2f32(<2 x float> %x, <2 x float> splat (float f0x7F7FFFFF))
   store <2 x float> %minimum, ptr %minimum_res
-  %maximum = call ninf nnan <2 x float> @llvm.maximum.v2f32(<2 x float> %x, <2 x float> splat (float 0x47EFFFFFE0000000))
+  %maximum = call ninf nnan <2 x float> @llvm.maximum.v2f32(<2 x float> %x, <2 x float> splat (float f0x7F7FFFFF))
   store <2 x float> %maximum, ptr %maximum_res
 
-  %minimumnum = call ninf nnan <2 x float> @llvm.minimumnum.v2f32(<2 x float> %x, <2 x float> splat (float 0x47EFFFFFE0000000))
+  %minimumnum = call ninf nnan <2 x float> @llvm.minimumnum.v2f32(<2 x float> %x, <2 x float> splat (float f0x7F7FFFFF))
   store <2 x float> %minimumnum, ptr %minimumnum_res
-  %maximumnum = call ninf nnan <2 x float> @llvm.maximumnum.v2f32(<2 x float> %x, <2 x float> splat (float 0x47EFFFFFE0000000))
+  %maximumnum = call ninf nnan <2 x float> @llvm.maximumnum.v2f32(<2 x float> %x, <2 x float> splat (float f0x7F7FFFFF))
   store <2 x float> %maximumnum, ptr %maximumnum_res
   ret void
 }
@@ -508,19 +508,19 @@ define void @minmax_neg_largest_f32(float %x, ptr %minnum_res, ptr %maxnum_res, 
 ; CHECK-NEXT:    store float [[MAXIMUMNUM]], ptr [[MAXIMUMNUM_RES:%.*]], align 4
 ; CHECK-NEXT:    ret void
 ;
-  %minnum = call float @llvm.minnum.f32(float %x, float 0xC7EFFFFFE0000000)
+  %minnum = call float @llvm.minnum.f32(float %x, float f0xFF7FFFFF)
   store float %minnum, ptr %minnum_res
-  %maxnum = call float @llvm.maxnum.f32(float %x, float 0xC7EFFFFFE0000000)
+  %maxnum = call float @llvm.maxnum.f32(float %x, float f0xFF7FFFFF)
   store float %maxnum, ptr %maxnum_res
 
-  %minimum = call float @llvm.minimum.f32(float %x, float 0xC7EFFFFFE0000000)
+  %minimum = call float @llvm.minimum.f32(float %x, float f0xFF7FFFFF)
   store float %minimum, ptr %minimum_res
-  %maximum = call float @llvm.maximum.f32(float %x, float 0xC7EFFFFFE0000000)
+  %maximum = call float @llvm.maximum.f32(float %x, float f0xFF7FFFFF)
   store float %maximum, ptr %maximum_res
 
-  %minimumnum = call float @llvm.minimumnum.f32(float %x, float 0xC7EFFFFFE0000000)
+  %minimumnum = call float @llvm.minimumnum.f32(float %x, float f0xFF7FFFFF)
   store float %minimumnum, ptr %minimumnum_res
-  %maximumnum = call float @llvm.maximumnum.f32(float %x, float 0xC7EFFFFFE0000000)
+  %maximumnum = call float @llvm.maximumnum.f32(float %x, float f0xFF7FFFFF)
   store float %maximumnum, ptr %maximumnum_res
   ret void
 }
@@ -539,19 +539,19 @@ define void @minmax_neg_largest_f32_ninf(float %x, ptr %minnum_res, ptr %maxnum_
 ; CHECK-NEXT:    store float [[MAXIMUMNUM]], ptr [[MAXIMUMNUM_RES:%.*]], align 4
 ; CHECK-NEXT:    ret void
 ;
-  %minnum = call ninf float @llvm.minnum.f32(float %x, float 0xC7EFFFFFE0000000)
+  %minnum = call ninf float @llvm.minnum.f32(float %x, float f0xFF7FFFFF)
   store float %minnum, ptr %minnum_res
-  %maxnum = call ninf float @llvm.maxnum.f32(float %x, float 0xC7EFFFFFE0000000)
+  %maxnum = call ninf float @llvm.maxnum.f32(float %x, float f0xFF7FFFFF)
   store float %maxnum, ptr %maxnum_res
 
-  %minimum = call ninf float @llvm.minimum.f32(float %x, float 0xC7EFFFFFE0000000)
+  %minimum = call ninf float @llvm.minimum.f32(float %x, float f0xFF7FFFFF)
   store float %minimum, ptr %minimum_res
-  %maximum = call ninf float @llvm.maximum.f32(float %x, float 0xC7EFFFFFE0000000)
+  %maximum = call ninf float @llvm.maximum.f32(float %x, float f0xFF7FFFFF)
   store float %maximum, ptr %maximum_res
 
-  %minimumnum = call ninf float @llvm.minimumnum.f32(float %x, float 0xC7EFFFFFE0000000)
+  %minimumnum = call ninf float @llvm.minimumnum.f32(float %x, float f0xFF7FFFFF)
   store float %minimumnum, ptr %minimumnum_res
-  %maximumnum = call ninf float @llvm.maximumnum.f32(float %x, float 0xC7EFFFFFE0000000)
+  %maximumnum = call ninf float @llvm.maximumnum.f32(float %x, float f0xFF7FFFFF)
   store float %maximumnum, ptr %maximumnum_res
   ret void
 }
@@ -567,19 +567,19 @@ define void @minmax_neg_largest_nxv2f32_nnan_ninf(<vscale x 2 x float> %x, ptr %
 ; CHECK-NEXT:    store <vscale x 2 x float> [[X]], ptr [[MAXIMUMNUM_RES:%.*]], align 8
 ; CHECK-NEXT:    ret void
 ;
-  %minnum = call nnan ninf <vscale x 2 x float> @llvm.minnum.nxv2f32(<vscale x 2 x float> %x, <vscale x 2 x float> splat (float 0xC7EFFFFFE0000000))
+  %minnum = call nnan ninf <vscale x 2 x float> @llvm.minnum.nxv2f32(<vscale x 2 x float> %x, <vscale x 2 x float> splat (float f0xFF7FFFFF))
   store <vscale x 2 x float> %minnum, ptr %minnum_res
-  %maxnum = call nnan ninf <vscale x 2 x float> @llvm.maxnum.nxv2f32(<vscale x 2 x float> %x, <vscale x 2 x float> splat (float 0xC7EFFFFFE0000000))
+  %maxnum = call nnan ninf <vscale x 2 x float> @llvm.maxnum.nxv2f32(<vscale x 2 x float> %x, <vscale x 2 x float> splat (float f0xFF7FFFFF))
   store <vscale x 2 x float> %maxnum, ptr %maxnum_res
 
-  %minimum = call nnan ninf <vscale x 2 x float> @llvm.minimum.nxv2f32(<vscale x 2 x float> %x, <vscale x 2 x float> splat (float 0xC7EFFFFFE0000000))
+  %minimum = call nnan ninf <vscale x 2 x float> @llvm.minimum.nxv2f32(<vscale x 2 x float> %x, <vscale x 2 x float> splat (float f0xFF7FFFFF))
   store <vscale x 2 x float> %minimum, ptr %minimum_res
-  %maximum = call nnan ninf <vscale x 2 x float> @llvm.maximum.nxv2f32(<vscale x 2 x float> %x, <vscale x 2 x float> splat (float 0xC7EFFFFFE0000000))
+  %maximum = call nnan ninf <vscale x 2 x float> @llvm.maximum.nxv2f32(<vscale x 2 x float> %x, <vscale x 2 x float> splat (float f0xFF7FFFFF))
   store <vscale x 2 x float> %maximum, ptr %maximum_res
 
-  %minimumnum = call nnan ninf <vscale x 2 x float> @llvm.minimumnum.nxv2f32(<vscale x 2 x float> %x, <vscale x 2 x float> splat (float 0xC7EFFFFFE0000000))
+  %minimumnum = call nnan ninf <vscale x 2 x float> @llvm.minimumnum.nxv2f32(<vscale x 2 x float> %x, <vscale x 2 x float> splat (float f0xFF7FFFFF))
   store <vscale x 2 x float> %minimumnum, ptr %minimumnum_res
-  %maximumnum = call nnan ninf <vscale x 2 x float> @llvm.maximumnum.nxv2f32(<vscale x 2 x float> %x, <vscale x 2 x float> splat (float 0xC7EFFFFFE0000000))
+  %maximumnum = call nnan ninf <vscale x 2 x float> @llvm.maximumnum.nxv2f32(<vscale x 2 x float> %x, <vscale x 2 x float> splat (float f0xFF7FFFFF))
   store <vscale x 2 x float> %maximumnum, ptr %maximumnum_res
   ret void
 }

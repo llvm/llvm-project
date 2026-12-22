@@ -184,9 +184,13 @@ Error L0ProgramBuilderTy::linkModules() {
 
   ze_module_build_log_handle_t LinkLog = nullptr;
   ze_result_t RC;
-  CALL_ZE(RC, zeModuleDynamicLink,
-          static_cast<uint32_t>(L0Device.getNumGlobalModules()),
-          L0Device.getGlobalModulesArray(), &LinkLog);
+  {
+    // The link covers the modules of every image loaded so far.
+    std::lock_guard<std::mutex> Lock(L0Device.getMutex());
+    CALL_ZE(RC, zeModuleDynamicLink,
+            static_cast<uint32_t>(L0Device.getNumGlobalModules()),
+            L0Device.getGlobalModulesArray(), &LinkLog);
+  }
   if (LinkLog) {
     const bool LinkFailed = RC != ZE_RESULT_SUCCESS;
     const bool ShowBuildLog =

@@ -3,9 +3,9 @@
 
 target triple = "armv7-unknown-linux-gnueabihf"
 
-define void @replicating_load_used_by_other_load(i32 %arg, ptr %a, i32 %b) {
+define void @replicating_load_used_by_other_load(i32 %arg, ptr %a, ptr noalias %dst, i32 %b) {
 ; CHECK-LABEL: define void @replicating_load_used_by_other_load(
-; CHECK-SAME: i32 [[ARG:%.*]], ptr [[A:%.*]], i32 [[B:%.*]]) {
+; CHECK-SAME: i32 [[ARG:%.*]], ptr [[A:%.*]], ptr noalias [[DST:%.*]], i32 [[B:%.*]]) {
 ; CHECK-NEXT:  [[ENTRY:.*]]:
 ; CHECK-NEXT:    br label %[[LOOP:.*]]
 ; CHECK:       [[LOOP]]:
@@ -35,7 +35,7 @@ define void @replicating_load_used_by_other_load(i32 %arg, ptr %a, i32 %b) {
 ; CHECK-NEXT:    [[GEP:%.*]] = getelementptr i8, ptr [[A]], i32 [[XOR_7]]
 ; CHECK-NEXT:    [[LD:%.*]] = load i8, ptr [[GEP]], align 1
 ; CHECK-NEXT:    [[ZEXT:%.*]] = zext i8 [[LD]] to i32
-; CHECK-NEXT:    [[GEP_2:%.*]] = getelementptr i32, ptr null, i32 [[ZEXT]]
+; CHECK-NEXT:    [[GEP_2:%.*]] = getelementptr i32, ptr [[DST]], i32 [[ZEXT]]
 ; CHECK-NEXT:    store i32 0, ptr [[GEP_2]], align 4
 ; CHECK-NEXT:    [[IV_NEXT]] = add i32 [[IV]], 1
 ; CHECK-NEXT:    [[CMP:%.*]] = icmp eq i32 [[IV_NEXT]], 100
@@ -73,7 +73,7 @@ loop:
   %gep = getelementptr i8, ptr %a, i32 %xor.7
   %ld = load i8, ptr %gep, align 1
   %zext = zext i8 %ld to i32
-  %gep.2 = getelementptr i32, ptr null, i32 %zext
+  %gep.2 = getelementptr i32, ptr %dst, i32 %zext
   store i32 0, ptr %gep.2, align 4
   %iv.next = add i32 %iv, 1
   %cmp = icmp eq i32 %iv.next, 100

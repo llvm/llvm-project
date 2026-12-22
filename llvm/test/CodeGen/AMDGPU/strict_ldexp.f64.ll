@@ -87,6 +87,7 @@ define amdgpu_ps double @s_test_ldexp_f64_i32(double inreg %a, i32 inreg %b) #0 
 ; GFX11-LABEL: s_test_ldexp_f64_i32:
 ; GFX11:       ; %bb.0:
 ; GFX11-NEXT:    v_ldexp_f64 v[0:1], s[0:1], s2
+; GFX11-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-NEXT:    ; return to shader part epilog
   %result = call double @llvm.experimental.constrained.ldexp.f64.i32(double %a, i32 %b, metadata !"round.dynamic", metadata !"fpexcept.strict")
   ret double %result

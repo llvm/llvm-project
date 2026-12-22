@@ -465,20 +465,13 @@ void HTMLDiagnostics::dumpCoverageData(
   const FilesToLineNumsMap &ExecutedLines = D.getExecutedLines();
 
   os << "var relevant_lines = {";
-  for (auto I = ExecutedLines.begin(),
-            E = ExecutedLines.end(); I != E; ++I) {
-    if (I != ExecutedLines.begin())
-      os << ", ";
-
-    os << "\"" << I->first.getOpaqueValue() << "\": {";
-    for (unsigned LineNo : I->second) {
-      if (LineNo != *(I->second.begin()))
-        os << ", ";
-
+  llvm::interleaveComma(ExecutedLines, os, [&](const auto &Entry) {
+    os << "\"" << Entry.first.getOpaqueValue() << "\": {";
+    llvm::interleaveComma(Entry.second, os, [&](unsigned LineNo) {
       os << "\"" << LineNo << "\": 1";
-    }
+    });
     os << "}";
-  }
+  });
 
   os << "};";
 }

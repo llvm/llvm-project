@@ -13,7 +13,7 @@
 
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/Sequence.h"
-#include "llvm/Support/CommandLine.h"
+#include "llvm/ADT/StringSwitch.h"
 #include "llvm/Support/ConvertUTF.h"
 #include "llvm/Support/DynamicLibrary.h"
 #include "llvm/Support/Error.h"
@@ -61,9 +61,7 @@ typedef hipError_t (*hipGetDeviceProperties_t)(hipDeviceProp_tR0000 *, int);
 typedef hipError_t (*hipRuntimeGetVersion_t)(int *);
 typedef const char *(*hipGetErrorString_t)(hipError_t);
 
-extern cl::opt<bool> Verbose;
-
-cl::OptionCategory AMDGPUArchByHIPCategory("amdgpu-arch (HIP) options");
+extern bool Verbose;
 
 enum class HipApiVersion {
   Auto,       // Automatic fallback (R0600 -> R0000 -> unversioned)
@@ -72,15 +70,20 @@ enum class HipApiVersion {
   Unversioned // Force unversioned API (very old HIP)
 };
 
-static cl::opt<HipApiVersion> HipApi(
-    "hip-api-version", cl::desc("Select HIP API version for device properties"),
-    cl::values(clEnumValN(HipApiVersion::Auto, "auto",
-                          "Auto-detect (R0600 -> R0000 -> unversioned)"),
-               clEnumValN(HipApiVersion::R0600, "r0600", "Force R0600 API"),
-               clEnumValN(HipApiVersion::R0000, "r0000", "Force R0000 API"),
-               clEnumValN(HipApiVersion::Unversioned, "unversioned",
-                          "Force unversioned API")),
-    cl::init(HipApiVersion::Auto), cl::cat(AMDGPUArchByHIPCategory));
+static HipApiVersion HipApi = HipApiVersion::Auto;
+
+bool setHipApiVersion(StringRef Name) {
+  std::optional<HipApiVersion> V =
+      StringSwitch<std::optional<HipApiVersion>>(Name)
+          .Case("auto", HipApiVersion::Auto)
+          .Case("r0600", HipApiVersion::R0600)
+          .Case("r0000", HipApiVersion::R0000)
+          .Case("unversioned", HipApiVersion::Unversioned)
+          .Default(std::nullopt);
+  if (V)
+    HipApi = *V;
+  return V.has_value();
+}
 
 #ifdef _WIN32
 // Return candidate bin/ directories by walking parent dirs of ExeDir.

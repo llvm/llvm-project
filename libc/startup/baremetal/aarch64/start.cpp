@@ -88,7 +88,7 @@ void setup_mmu() {
   // 2, so convert the address to a page number.
   uintptr_t stackheap_page = get_stackheap_start() >> PAGE_TABLE_BLOCK_SHIFT;
 
-  __asm__ volatile("tlbi vmalle1");
+  asm volatile("tlbi vmalle1");
   __arm_wsr64("TTBR0_EL1", reinterpret_cast<uint64_t>(page_table));
   __arm_wsr64("MAIR_EL1", 0x000000000000FF44); // Attr0 NC, Attr1 WB/WA/RA.
   __arm_wsr64("TCR_EL1", 0x0000000080813519);

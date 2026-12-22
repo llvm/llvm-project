@@ -22,6 +22,7 @@
 #include "Chunks.h"
 #include "SymbolTable.h"
 #include "llvm/ADT/STLExtras.h"
+#include "llvm/DebugInfo/PDB/Native/RawTypes.h"
 #include "llvm/Object/COFF.h"
 #include "llvm/Support/Endian.h"
 #include "llvm/Support/Path.h"
@@ -33,6 +34,12 @@ using namespace llvm::COFF;
 
 namespace lld::coff {
 namespace {
+void addTableRVAFixup(const COFFLinkerContext &ctx,
+                      std::vector<pdb::FixupRecord> &out, uint32_t site,
+                      uint32_t target, uint16_t flags = 0) {
+  out.emplace_back(getAddr32NBRelocType(ctx.config.machine), flags, site,
+                   target);
+}
 
 // Import table
 
@@ -72,6 +79,12 @@ public:
       write64le(buf, hintName->getRVA());
     else
       write32le(buf, hintName->getRVA());
+  }
+
+  void getFixups(const COFFLinkerContext &linkerCtx,
+                 std::vector<pdb::FixupRecord> &out) const override {
+    // Named import slots contain a 32-bit RVA even in PE32+.
+    addTableRVAFixup(linkerCtx, out, rva, hintName->getRVA());
   }
 
   Chunk *hintName;
@@ -122,6 +135,17 @@ public:
     e->ImportAddressTableRVA = addressTab->getRVA();
   }
 
+  void getFixups(const COFFLinkerContext &ctx,
+                 std::vector<pdb::FixupRecord> &out) const override {
+    using Entry = coff_import_directory_table_entry;
+    addTableRVAFixup(ctx, out, rva + offsetof(Entry, ImportLookupTableRVA),
+                     lookupTab->getRVA());
+    addTableRVAFixup(ctx, out, rva + offsetof(Entry, NameRVA),
+                     dllName->getRVA());
+    addTableRVAFixup(ctx, out, rva + offsetof(Entry, ImportAddressTableRVA),
+                     addressTab->getRVA());
+  }
+
   Chunk *dllName;
   Chunk *lookupTab;
   Chunk *addressTab;
@@ -167,6 +191,13 @@ public:
   void getBaserels(std::vector<Baserel> *res) override {
     if (file->impchkThunk)
       res->emplace_back(rva, file->symtab.machine);
+  }
+
+  void getFixups(const COFFLinkerContext &,
+                 std::vector<pdb::FixupRecord> &out) const override {
+    if (file->impchkThunk)
+      out.emplace_back(IMAGE_REL_ARM64_ADDR64, pdb::FixupRecord::Function, rva,
+                       file->impchkThunk->getRVA());
   }
 
 private:
@@ -226,6 +257,18 @@ public:
     e->ModuleHandle = moduleHandle->getRVA();
     e->DelayImportAddressTable = addressTab->getRVA();
     e->DelayImportNameTable = nameTab->getRVA();
+  }
+
+  void getFixups(const COFFLinkerContext &ctx,
+                 std::vector<pdb::FixupRecord> &out) const override {
+    using Entry = delay_import_directory_table_entry;
+    addTableRVAFixup(ctx, out, rva + offsetof(Entry, Name), dllName->getRVA());
+    addTableRVAFixup(ctx, out, rva + offsetof(Entry, ModuleHandle),
+                     moduleHandle->getRVA());
+    addTableRVAFixup(ctx, out, rva + offsetof(Entry, DelayImportAddressTable),
+                     addressTab->getRVA());
+    addTableRVAFixup(ctx, out, rva + offsetof(Entry, DelayImportNameTable),
+                     nameTab->getRVA());
   }
 
   Chunk *dllName;
@@ -363,12 +406,28 @@ public:
 
   void writeTo(uint8_t *buf) const override {
     memcpy(buf, thunkX64, sizeof(thunkX64));
-    write32le(buf + 3, imp->getRVA() - rva - 7);
-    write32le(buf + 8, tailMerge->getRVA() - rva - 12);
+    write32le(buf + iatOffset,
+              imp->getRVA() - rva - iatOffset - sizeof(uint32_t));
+    write32le(buf + jumpOffset,
+              tailMerge->getRVA() - rva - jumpOffset - sizeof(uint32_t));
+  }
+
+  void getFixups(const COFFLinkerContext &ctx,
+                 std::vector<pdb::FixupRecord> &out) const override {
+    uint16_t flags =
+        isArm64EC(ctx.config.machine) ? pdb::FixupRecord::Guest : 0;
+    out.emplace_back(IMAGE_REL_AMD64_REL32, flags, rva + iatOffset,
+                     imp->getRVA());
+    out.emplace_back(IMAGE_REL_AMD64_REL32, flags, rva + jumpOffset,
+                     tailMerge->getRVA());
   }
 
   Defined *imp = nullptr;
   Chunk *tailMerge = nullptr;
+
+private:
+  static constexpr uint32_t iatOffset = 3;
+  static constexpr uint32_t jumpOffset = 8;
 };
 
 class TailMergeChunkX64 : public NonSectionCodeChunk {
@@ -380,12 +439,28 @@ public:
 
   void writeTo(uint8_t *buf) const override {
     memcpy(buf, tailMergeX64, sizeof(tailMergeX64));
-    write32le(buf + 54, desc->getRVA() - rva - 58);
-    write32le(buf + 59, helper->getRVA() - rva - 63);
+    write32le(buf + descOffset,
+              desc->getRVA() - rva - descOffset - sizeof(uint32_t));
+    write32le(buf + helperOffset,
+              helper->getRVA() - rva - helperOffset - sizeof(uint32_t));
+  }
+
+  void getFixups(const COFFLinkerContext &ctx,
+                 std::vector<pdb::FixupRecord> &out) const override {
+    uint16_t flags =
+        isArm64EC(ctx.config.machine) ? pdb::FixupRecord::Guest : 0;
+    out.emplace_back(IMAGE_REL_AMD64_REL32, flags, rva + descOffset,
+                     desc->getRVA());
+    out.emplace_back(IMAGE_REL_AMD64_REL32, flags | pdb::FixupRecord::Function,
+                     rva + helperOffset, helper->getRVA());
   }
 
   Chunk *desc = nullptr;
   Defined *helper = nullptr;
+
+private:
+  static constexpr uint32_t descOffset = 54;
+  static constexpr uint32_t helperOffset = 59;
 };
 
 class TailMergePDataChunkX64 : public NonSectionChunk {
@@ -403,6 +478,17 @@ public:
     write32le(buf + 0, tm->getRVA()); // TailMergeChunk start RVA
     write32le(buf + 4, tm->getRVA() + tm->getSize()); // TailMergeChunk stop RVA
     write32le(buf + 8, unwind->getRVA());             // UnwindInfo RVA
+  }
+
+  void getFixups(const COFFLinkerContext &ctx,
+                 std::vector<pdb::FixupRecord> &out) const override {
+    uint16_t flags =
+        isArm64EC(ctx.config.machine) ? pdb::FixupRecord::Guest : 0;
+    // The end field encodes the function size as an addend to its start.
+    out.emplace_back(IMAGE_REL_AMD64_ADDR32NB, flags, rva, tm->getRVA());
+    out.emplace_back(IMAGE_REL_AMD64_ADDR32NB, flags, rva + 4, tm->getRVA());
+    out.emplace_back(IMAGE_REL_AMD64_ADDR32NB, flags, rva + 8,
+                     unwind->getRVA());
   }
 
   Chunk *tm = nullptr;
@@ -547,6 +633,13 @@ public:
     applyArm64Branch26(buf + 8, tailMerge->getRVA() - rva - 8);
   }
 
+  void getFixups(const COFFLinkerContext &,
+                 std::vector<pdb::FixupRecord> &out) const override {
+    out.emplace_back(IMAGE_REL_ARM64_PAGEBASE_REL21, 0, rva, imp->getRVA());
+    out.emplace_back(IMAGE_REL_ARM64_PAGEOFFSET_12A, 0, rva + 4, imp->getRVA());
+    out.emplace_back(IMAGE_REL_ARM64_BRANCH26, 0, rva + 8, tailMerge->getRVA());
+  }
+
   Defined *imp = nullptr;
   Chunk *tailMerge = nullptr;
 };
@@ -562,16 +655,34 @@ public:
 
   void writeTo(uint8_t *buf) const override {
     memcpy(buf, tailMergeARM64, sizeof(tailMergeARM64));
-    applyArm64Addr(buf + 48, desc->getRVA(), rva + 48, 12);
-    applyArm64Imm(buf + 52, desc->getRVA() & 0xfff, 0);
+    applyArm64Addr(buf + descOffset, desc->getRVA(), rva + descOffset, 12);
+    applyArm64Imm(buf + descOffset + 4, desc->getRVA() & 0xfff, 0);
     if (helper) {
-      applyArm64Addr(buf + 56, helper->getRVA(), rva + 56, 12);
-      applyArm64Imm(buf + 60, helper->getRVA() & 0xfff, 0);
+      applyArm64Addr(buf + helperOffset, helper->getRVA(), rva + helperOffset,
+                     12);
+      applyArm64Imm(buf + helperOffset + 4, helper->getRVA() & 0xfff, 0);
     }
+  }
+
+  void getFixups(const COFFLinkerContext &,
+                 std::vector<pdb::FixupRecord> &out) const override {
+    auto addPair = [&](uint32_t offset, uint32_t target, uint16_t flags) {
+      out.emplace_back(IMAGE_REL_ARM64_PAGEBASE_REL21, flags, rva + offset,
+                       target);
+      out.emplace_back(IMAGE_REL_ARM64_PAGEOFFSET_12A, flags, rva + offset + 4,
+                       target);
+    };
+    addPair(descOffset, desc->getRVA(), 0);
+    if (helper)
+      addPair(helperOffset, helper->getRVA(), pdb::FixupRecord::Function);
   }
 
   Chunk *desc = nullptr;
   Defined *helper = nullptr;
+
+private:
+  static constexpr uint32_t descOffset = 48;
+  static constexpr uint32_t helperOffset = 56;
 };
 
 // A chunk for the import descriptor table.
@@ -584,24 +695,48 @@ public:
   size_t getSize() const override { return ctx.config.wordsize; }
 
   void writeTo(uint8_t *buf) const override {
-    if (ctx.config.is64()) {
-      write64le(buf, thunk->getRVA() + ctx.config.imageBase);
-    } else {
-      uint32_t bit = 0;
-      // Pointer to thumb code must have the LSB set, so adjust it.
-      if (ctx.config.machine == ARMNT)
-        bit = 1;
-      write32le(buf, (thunk->getRVA() + ctx.config.imageBase) | bit);
-    }
+    uint64_t va = (thunk->getRVA() + ctx.config.imageBase) | getThumbBit();
+    if (ctx.config.is64())
+      write64le(buf, va);
+    else
+      write32le(buf, va);
   }
 
   void getBaserels(std::vector<Baserel> *res) override {
     res->emplace_back(rva, ctx.config.machine);
   }
 
+  void getFixups(const COFFLinkerContext &,
+                 std::vector<pdb::FixupRecord> &out) const override {
+    uint16_t type;
+    switch (ctx.config.machine) {
+    case I386:
+      type = IMAGE_REL_I386_DIR32;
+      break;
+    case ARMNT:
+      type = IMAGE_REL_ARM_ADDR32;
+      break;
+    case AMD64:
+      type = IMAGE_REL_AMD64_ADDR64;
+      break;
+    // Both hybrid views use ARM64 encodings for the IAT, even for x64 thunks.
+    case ARM64:
+    case ARM64EC:
+    case ARM64X:
+      type = IMAGE_REL_ARM64_ADDR64;
+      break;
+    default:
+      llvm_unreachable("unsupported image machine");
+    }
+    out.emplace_back(type, pdb::FixupRecord::Function, rva,
+                     thunk->getRVA() | getThumbBit());
+  }
+
   Chunk *thunk;
 
 private:
+  uint32_t getThumbBit() const { return ctx.config.machine == ARMNT ? 1 : 0; }
+
   const COFFLinkerContext &ctx;
 };
 
@@ -634,6 +769,21 @@ public:
     e->OrdinalTableRVA = ordinalTab->getRVA();
   }
 
+  void getFixups(const COFFLinkerContext &ctx,
+                 std::vector<pdb::FixupRecord> &out) const override {
+    using Entry = export_directory_table_entry;
+    addTableRVAFixup(ctx, out, rva + offsetof(Entry, NameRVA),
+                     dllName->getRVA());
+    addTableRVAFixup(ctx, out, rva + offsetof(Entry, ExportAddressTableRVA),
+                     addressTab->getRVA());
+    if (nameTabSize) {
+      addTableRVAFixup(ctx, out, rva + offsetof(Entry, NamePointerRVA),
+                       nameTab->getRVA());
+      addTableRVAFixup(ctx, out, rva + offsetof(Entry, OrdinalTableRVA),
+                       ordinalTab->getRVA());
+    }
+  }
+
   uint16_t baseOrdinal;
   uint16_t maxOrdinal;
   uint16_t nameTabSize;
@@ -662,17 +812,43 @@ public:
       // Pointer to thumb code must have the LSB set, so adjust it.
       if (symtab.machine == ARMNT && !e.data)
         bit = 1;
-      if (e.forwardChunk) {
-        write32le(p, e.forwardChunk->getRVA() | bit);
-      } else {
-        assert(cast<Defined>(e.sym)->getRVA() != 0 &&
-               "Exported symbol unmapped");
-        write32le(p, cast<Defined>(e.sym)->getRVA() | bit);
-      }
+      write32le(p, getExportRVA(e) | bit);
+    }
+  }
+
+  void getFixups(const COFFLinkerContext &ctx,
+                 std::vector<pdb::FixupRecord> &out) const override {
+    for (const Export &e : symtab.exports) {
+      uint32_t site = rva + (e.ordinal - baseOrdinal) * sizeof(uint32_t);
+      uint32_t target = getExportRVA(e);
+      if (symtab.machine == ARMNT && !e.data && !e.forwardChunk)
+        target |= 1;
+      addTableRVAFixup(ctx, out, site, target, getExportFixupFlags(e));
     }
   }
 
 private:
+  static uint16_t getExportFixupFlags(const Export &e) {
+    if (e.forwardChunk || e.data)
+      return 0;
+    auto *target = cast<Defined>(e.sym);
+    if (auto *thunk = dyn_cast_or_null<ECExportThunkChunk>(target->getChunk()))
+      target = thunk->target;
+    if (auto *coff = dyn_cast<DefinedCOFF>(target))
+      return coff->getCOFFSymbol().isFunctionDefinition()
+                 ? pdb::FixupRecord::Function
+                 : 0;
+    return isa<DefinedImportThunk>(target) ? pdb::FixupRecord::Function : 0;
+  }
+
+  static uint32_t getExportRVA(const Export &e) {
+    if (e.forwardChunk)
+      return e.forwardChunk->getRVA();
+    uint64_t target = cast<Defined>(e.sym)->getRVA();
+    assert(target != 0 && "Exported symbol unmapped");
+    return target;
+  }
+
   size_t baseOrdinal;
   size_t size;
   const SymbolTable &symtab;
@@ -688,6 +864,12 @@ public:
       write32le(buf, c->getRVA());
       buf += 4;
     }
+  }
+
+  void getFixups(const COFFLinkerContext &ctx,
+                 std::vector<pdb::FixupRecord> &out) const override {
+    for (auto [i, chunk] : llvm::enumerate(chunks))
+      addTableRVAFixup(ctx, out, rva + i * sizeof(uint32_t), chunk->getRVA());
   }
 
 private:

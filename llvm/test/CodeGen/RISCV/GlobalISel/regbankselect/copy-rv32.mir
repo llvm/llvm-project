@@ -10,11 +10,11 @@ body:             |
   bb.0.entry:
 
     ; RV32I-LABEL: name: virt_to_phys
-    ; RV32I: [[C:%[0-9]+]]:gprb(s32) = G_CONSTANT i32 1
-    ; RV32I-NEXT: $x10 = COPY [[C]](s32)
+    ; RV32I: [[C:%[0-9]+]]:gprb(i32) = G_CONSTANT i32 1
+    ; RV32I-NEXT: $x10 = COPY [[C]](i32)
     ; RV32I-NEXT: PseudoRET implicit $x10
-    %0:_(s32) = G_CONSTANT i32 1
-    $x10 = COPY %0(s32)
+    %0:_(i32) = G_CONSTANT i32 1
+    $x10 = COPY %0(i32)
     PseudoRET implicit $x10
 
 ...
@@ -41,11 +41,11 @@ body:             |
   bb.0.entry:
 
     ; RV32I-LABEL: name: virt_to_virt
-    ; RV32I: [[C:%[0-9]+]]:gprb(s32) = G_CONSTANT i32 1
-    ; RV32I-NEXT: [[COPY:%[0-9]+]]:gprb(s32) = COPY [[C]](s32)
+    ; RV32I: [[C:%[0-9]+]]:gprb(i32) = G_CONSTANT i32 1
+    ; RV32I-NEXT: [[COPY:%[0-9]+]]:gprb(i32) = COPY [[C]](i32)
     ; RV32I-NEXT: PseudoRET
-    %0:_(s32) = G_CONSTANT i32 1
-    %1:_(s32) = COPY %0(s32)
+    %0:_(i32) = G_CONSTANT i32 1
+    %1:_(i32) = COPY %0(i32)
     PseudoRET
 
 ...
@@ -59,9 +59,9 @@ body:             |
     ; RV32I-LABEL: name: phys_to_virt
     ; RV32I: liveins: $x10
     ; RV32I-NEXT: {{  $}}
-    ; RV32I-NEXT: [[COPY:%[0-9]+]]:gprb(s32) = COPY $x10
+    ; RV32I-NEXT: [[COPY:%[0-9]+]]:gprb(i32) = COPY $x10
     ; RV32I-NEXT: PseudoRET
-    %0:_(s32) = COPY $x10
+    %0:_(i32) = COPY $x10
     PseudoRET
 
 ...

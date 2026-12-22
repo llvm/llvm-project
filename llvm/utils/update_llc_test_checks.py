@@ -35,12 +35,14 @@ def update_test(ti: common.TestInfo):
     run_list = []
     mir_run_list = []
     for l in ti.run_lines:
-        if "|" not in l:
-            common.warn("Skipping unparsable RUN line: " + l)
+        run = common.parse_run_line(l)
+        if run is None:
             continue
-
-        llc_cmd, filecheck_cmd, preprocess_cmd = common.split_run_line(l)
-        llc_tool = llc_cmd.split(" ")[0]
+        if run.filecheck is None:
+            common.warn("Skipping non-FileChecked RUN line: " + l)
+            continue
+        llc_tool = run.tool.args[0]
+        llc_cmd = run.tool.to_shell()
 
         triple_in_cmd = None
         m = common.TRIPLE_ARG_RE.search(llc_cmd)
@@ -63,8 +65,6 @@ def update_test(ti: common.TestInfo):
         else:
             from UpdateTestChecks import asm as output_type
 
-        common.verify_filecheck_prefixes(filecheck_cmd)
-
         llc_like_tools = LLC_LIKE_TOOLS[:]
         if ti.args.tool:
             llc_like_tools.append(ti.args.tool)
@@ -72,24 +72,12 @@ def update_test(ti: common.TestInfo):
             common.warn("Skipping non-llc RUN line: " + l)
             continue
 
-        if not filecheck_cmd.startswith("FileCheck "):
-            common.warn("Skipping non-FileChecked RUN line: " + l)
-            continue
-
-        llc_cmd_args = llc_cmd[len(llc_tool) :].strip()
-        llc_cmd_args = llc_cmd_args.replace("< %s", "").replace("%s", "").strip()
-        if ti.path.endswith(".mir"):
-            llc_cmd_args += " -x mir"
-        check_prefixes = common.get_check_prefixes(filecheck_cmd)
-
         # FIXME: We should use multiple check prefixes to common check lines. For
         # now, we just ignore all but the last.
         target_list.append(
             (
-                check_prefixes,
-                llc_tool,
-                llc_cmd_args,
-                preprocess_cmd,
+                run.check_prefixes,
+                run,
                 triple_in_cmd,
                 march_in_cmd,
             )
@@ -126,21 +114,18 @@ def update_test(ti: common.TestInfo):
     ]:
         (
             prefixes,
-            llc_tool,
-            llc_args,
-            preprocess_cmd,
+            run,
             triple_in_cmd,
             march_in_cmd,
         ) = run_tuple
 
-        common.debug("Extracted LLC cmd:", llc_tool, llc_args)
+        common.debug("Extracted LLC cmd:", run.tool.to_shell())
         common.debug("Extracted FileCheck prefixes:", str(prefixes))
 
-        raw_tool_output = common.invoke_tool(
-            ti.args.llc_binary or llc_tool,
-            llc_args,
-            ti.path,
-            preprocess_cmd,
+        raw_tool_output = common.run_tool(
+            ti.args.llc_binary or run.tool.args[0],
+            run,
+            ti,
             verbose=ti.args.verbose,
         )
         triple = triple_in_cmd or triple_in_ir

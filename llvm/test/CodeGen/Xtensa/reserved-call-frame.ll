@@ -4,25 +4,26 @@
 ; RUN: llc -mtriple=xtensa -mattr=+windowed -verify-machineinstrs < %s \
 ; RUN:   | FileCheck %s --check-prefix=WINDOWED
 
-; Functions with a frame pointer don't reserve the outgoing argument area in
-; the fixed frame, so SP is adjusted around calls with stack arguments.
+; Functions with a frame pointer reserve the outgoing argument area unless
+; there are variable-sized objects or the call frame is bigger than 1020 bytes.
 
 declare void @callee(ptr, [12 x i32])
 
-; All arguments are live when the call sequence starts. Adjusting SP there needs
-; a scratch register, so one is saved in the emergency spill slot.
+; All arguments are live when the call sequence starts. With a frame pointer, a
+; small call frame is reserved, so there's no SP adjustment and no emergency
+; spill.
 define void @many_stack_args(ptr %buf, ptr %p) "frame-pointer"="all" {
 ; CALL0-LABEL: many_stack_args:
 ; CALL0:         .cfi_startproc
 ; CALL0-NEXT:  # %bb.0:
-; CALL0-NEXT:    addi a8, a1, -32
+; CALL0-NEXT:    addi a8, a1, -64
 ; CALL0-NEXT:    or a1, a8, a8
-; CALL0-NEXT:    .cfi_def_cfa_offset 32
-; CALL0-NEXT:    s32i a0, a1, 28 # 4-byte Folded Spill
-; CALL0-NEXT:    s32i a12, a1, 24 # 4-byte Folded Spill
-; CALL0-NEXT:    s32i a13, a1, 20 # 4-byte Folded Spill
-; CALL0-NEXT:    s32i a14, a1, 16 # 4-byte Folded Spill
-; CALL0-NEXT:    s32i a15, a1, 12 # 4-byte Folded Spill
+; CALL0-NEXT:    .cfi_def_cfa_offset 64
+; CALL0-NEXT:    s32i a0, a1, 60 # 4-byte Folded Spill
+; CALL0-NEXT:    s32i a12, a1, 56 # 4-byte Folded Spill
+; CALL0-NEXT:    s32i a13, a1, 52 # 4-byte Folded Spill
+; CALL0-NEXT:    s32i a14, a1, 48 # 4-byte Folded Spill
+; CALL0-NEXT:    s32i a15, a1, 44 # 4-byte Folded Spill
 ; CALL0-NEXT:    .cfi_offset a0, -4
 ; CALL0-NEXT:    .cfi_offset a12, -8
 ; CALL0-NEXT:    .cfi_offset a13, -12
@@ -42,10 +43,6 @@ define void @many_stack_args(ptr %buf, ptr %p) "frame-pointer"="all" {
 ; CALL0-NEXT:    l32i a13, a3, 36
 ; CALL0-NEXT:    l32i a14, a3, 40
 ; CALL0-NEXT:    l32i a3, a3, 44
-; CALL0-NEXT:    s32i a2, a15, 0 # 4-byte Folded Spill
-; CALL0-NEXT:    addi a2, a1, -32
-; CALL0-NEXT:    or a1, a2, a2
-; CALL0-NEXT:    l32i a2, a15, 0 # 4-byte Folded Reload
 ; CALL0-NEXT:    s32i a3, a1, 24
 ; CALL0-NEXT:    s32i a14, a1, 20
 ; CALL0-NEXT:    s32i a13, a1, 16
@@ -56,24 +53,22 @@ define void @many_stack_args(ptr %buf, ptr %p) "frame-pointer"="all" {
 ; CALL0-NEXT:    l32r a9, .LCPI0_0
 ; CALL0-NEXT:    or a3, a8, a8
 ; CALL0-NEXT:    callx0 a9
-; CALL0-NEXT:    addi a8, a1, 32
-; CALL0-NEXT:    or a1, a8, a8
 ; CALL0-NEXT:    or a1, a15, a15
-; CALL0-NEXT:    l32i a15, a1, 12 # 4-byte Folded Reload
-; CALL0-NEXT:    l32i a14, a1, 16 # 4-byte Folded Reload
-; CALL0-NEXT:    l32i a13, a1, 20 # 4-byte Folded Reload
-; CALL0-NEXT:    l32i a12, a1, 24 # 4-byte Folded Reload
-; CALL0-NEXT:    l32i a0, a1, 28 # 4-byte Folded Reload
-; CALL0-NEXT:    addi a8, a1, 32
+; CALL0-NEXT:    l32i a15, a1, 44 # 4-byte Folded Reload
+; CALL0-NEXT:    l32i a14, a1, 48 # 4-byte Folded Reload
+; CALL0-NEXT:    l32i a13, a1, 52 # 4-byte Folded Reload
+; CALL0-NEXT:    l32i a12, a1, 56 # 4-byte Folded Reload
+; CALL0-NEXT:    l32i a0, a1, 60 # 4-byte Folded Reload
+; CALL0-NEXT:    addi a8, a1, 64
 ; CALL0-NEXT:    or a1, a8, a8
 ; CALL0-NEXT:    ret
 ;
 ; WINDOWED-LABEL: many_stack_args:
 ; WINDOWED:         .cfi_startproc
 ; WINDOWED-NEXT:  # %bb.0:
-; WINDOWED-NEXT:    entry a1, 48
+; WINDOWED-NEXT:    entry a1, 64
 ; WINDOWED-NEXT:    or a7, a1, a1
-; WINDOWED-NEXT:    .cfi_def_cfa a7, 48
+; WINDOWED-NEXT:    .cfi_def_cfa a7, 64
 ; WINDOWED-NEXT:    or a10, a2, a2
 ; WINDOWED-NEXT:    l32i a15, a3, 16
 ; WINDOWED-NEXT:    l32i a14, a3, 12
@@ -87,10 +82,6 @@ define void @many_stack_args(ptr %buf, ptr %p) "frame-pointer"="all" {
 ; WINDOWED-NEXT:    l32i a4, a3, 36
 ; WINDOWED-NEXT:    l32i a2, a3, 40
 ; WINDOWED-NEXT:    l32i a3, a3, 44
-; WINDOWED-NEXT:    s32i a10, a7, 0 # 4-byte Folded Spill
-; WINDOWED-NEXT:    addi a10, a1, -32
-; WINDOWED-NEXT:    movsp a1, a10
-; WINDOWED-NEXT:    l32i a10, a7, 0 # 4-byte Folded Reload
 ; WINDOWED-NEXT:    s32i a3, a1, 24
 ; WINDOWED-NEXT:    s32i a2, a1, 20
 ; WINDOWED-NEXT:    s32i a4, a1, 16
@@ -100,8 +91,6 @@ define void @many_stack_args(ptr %buf, ptr %p) "frame-pointer"="all" {
 ; WINDOWED-NEXT:    s32i a8, a1, 0
 ; WINDOWED-NEXT:    l32r a8, .LCPI0_0
 ; WINDOWED-NEXT:    callx8 a8
-; WINDOWED-NEXT:    addi a8, a1, 32
-; WINDOWED-NEXT:    movsp a1, a8
 ; WINDOWED-NEXT:    retw
   %a = load [12 x i32], ptr %p
   call void @callee(ptr %buf, [12 x i32] %a)
@@ -222,4 +211,109 @@ define void @dynamic_alloca(i32 %n, ptr %p) "frame-pointer"="all" {
   %a = load [12 x i32], ptr %p
   call void @callee(ptr %buf, [12 x i32] %a)
   ret void
+}
+
+declare void @callee_1024([262 x i32])
+
+; With a frame pointer, a 1024-byte call frame isn't reserved, so SP moves
+; around the call.
+define i32 @call_frame_1024() "frame-pointer"="all" {
+; CALL0-LABEL: call_frame_1024:
+; CALL0:         .cfi_startproc
+; CALL0-NEXT:  # %bb.0:
+; CALL0-NEXT:    addi a8, a1, -16
+; CALL0-NEXT:    or a1, a8, a8
+; CALL0-NEXT:    .cfi_def_cfa_offset 16
+; CALL0-NEXT:    s32i a0, a1, 12 # 4-byte Folded Spill
+; CALL0-NEXT:    s32i a15, a1, 8 # 4-byte Folded Spill
+; CALL0-NEXT:    .cfi_offset a0, -4
+; CALL0-NEXT:    .cfi_offset a15, -8
+; CALL0-NEXT:    or a15, a1, a1
+; CALL0-NEXT:    .cfi_def_cfa_register a15
+; CALL0-NEXT:    movi a8, -1024
+; CALL0-NEXT:    add a8, a1, a8
+; CALL0-NEXT:    or a1, a8, a8
+; CALL0-NEXT:    l32r a8, .LCPI2_0
+; CALL0-NEXT:    callx0 a8
+; CALL0-NEXT:    movi a8, 1024
+; CALL0-NEXT:    add a8, a1, a8
+; CALL0-NEXT:    or a1, a8, a8
+; CALL0-NEXT:    memw
+; CALL0-NEXT:    l32i a2, a15, 4
+; CALL0-NEXT:    or a1, a15, a15
+; CALL0-NEXT:    l32i a15, a1, 8 # 4-byte Folded Reload
+; CALL0-NEXT:    l32i a0, a1, 12 # 4-byte Folded Reload
+; CALL0-NEXT:    addi a8, a1, 16
+; CALL0-NEXT:    or a1, a8, a8
+; CALL0-NEXT:    ret
+;
+; WINDOWED-LABEL: call_frame_1024:
+; WINDOWED:         .cfi_startproc
+; WINDOWED-NEXT:  # %bb.0:
+; WINDOWED-NEXT:    entry a1, 48
+; WINDOWED-NEXT:    or a7, a1, a1
+; WINDOWED-NEXT:    .cfi_def_cfa a7, 48
+; WINDOWED-NEXT:    movi a8, -1024
+; WINDOWED-NEXT:    add a8, a1, a8
+; WINDOWED-NEXT:    movsp a1, a8
+; WINDOWED-NEXT:    l32r a8, .LCPI2_0
+; WINDOWED-NEXT:    callx8 a8
+; WINDOWED-NEXT:    movi a8, 1024
+; WINDOWED-NEXT:    add a8, a1, a8
+; WINDOWED-NEXT:    movsp a1, a8
+; WINDOWED-NEXT:    memw
+; WINDOWED-NEXT:    l32i a2, a7, 12
+; WINDOWED-NEXT:    retw
+  %x = alloca i32, align 4
+  call void @callee_1024([262 x i32] poison)
+  %v = load volatile i32, ptr %x, align 4
+  ret i32 %v
+}
+
+; Without a frame pointer, the call frame is always reserved.
+; TODO: When the call frame is bigger than 1020 bytes, force a frame pointer
+; and don't reserve the area.
+; See the TODO in XtensaFrameLowering::hasReservedCallFrame.
+define i32 @call_frame_1024_no_fp() {
+; CALL0-LABEL: call_frame_1024_no_fp:
+; CALL0:         .cfi_startproc
+; CALL0-NEXT:  # %bb.0:
+; CALL0-NEXT:    movi a8, -1040
+; CALL0-NEXT:    add a8, a1, a8
+; CALL0-NEXT:    or a1, a8, a8
+; CALL0-NEXT:    .cfi_def_cfa_offset 1040
+; CALL0-NEXT:    movi a8, 1036
+; CALL0-NEXT:    add a8, a1, a8
+; CALL0-NEXT:    s32i a0, a8, 0 # 4-byte Folded Spill
+; CALL0-NEXT:    .cfi_offset a0, -4
+; CALL0-NEXT:    l32r a8, .LCPI3_0
+; CALL0-NEXT:    callx0 a8
+; CALL0-NEXT:    memw
+; CALL0-NEXT:    movi a8, 1032
+; CALL0-NEXT:    add a8, a1, a8
+; CALL0-NEXT:    l32i a2, a8, 0
+; CALL0-NEXT:    movi a8, 1036
+; CALL0-NEXT:    add a8, a1, a8
+; CALL0-NEXT:    l32i a0, a8, 0 # 4-byte Folded Reload
+; CALL0-NEXT:    movi a8, 1040
+; CALL0-NEXT:    add a8, a1, a8
+; CALL0-NEXT:    or a1, a8, a8
+; CALL0-NEXT:    ret
+;
+; WINDOWED-LABEL: call_frame_1024_no_fp:
+; WINDOWED:         .cfi_startproc
+; WINDOWED-NEXT:  # %bb.0:
+; WINDOWED-NEXT:    entry a1, 1072
+; WINDOWED-NEXT:    .cfi_def_cfa_offset 1072
+; WINDOWED-NEXT:    l32r a8, .LCPI3_0
+; WINDOWED-NEXT:    callx8 a8
+; WINDOWED-NEXT:    memw
+; WINDOWED-NEXT:    movi a8, 1036
+; WINDOWED-NEXT:    add a8, a1, a8
+; WINDOWED-NEXT:    l32i a2, a8, 0
+; WINDOWED-NEXT:    retw
+  %x = alloca i32, align 4
+  call void @callee_1024([262 x i32] poison)
+  %v = load volatile i32, ptr %x, align 4
+  ret i32 %v
 }

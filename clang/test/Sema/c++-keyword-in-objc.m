@@ -9,4 +9,5 @@
 // due to @ and selectors allowing C++ keywords in ways that are supposed to be
 // contextually compatible with C++.
 int class = 12;
+int and = 12;
 

@@ -28,11 +28,10 @@
 
 using namespace mlir;
 
-namespace mlir {
-
 #define GEN_PASS_DEF_SPARSIFICATIONANDBUFFERIZATION
 #include "mlir/Dialect/SparseTensor/Transforms/Passes.h.inc"
 
+namespace mlir {
 namespace sparse_tensor {
 
 /// Return `true` if one of the given types is a sparse tensor type.

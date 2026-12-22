@@ -65,7 +65,7 @@
 ; CHECK:                  OpReturn
 ; CHECK:                  OpFunctionEnd
 
-; CHECK: %[[#func_39:]] = OpFunction %[[#void:]] None %[[#]]
+; CHECK: %[[#func_39:]] = OpFunction %[[#void]] None %[[#]]
 ; CHECK:    %[[#bb55:]] = OpLabel
 ; CHECK:                  OpReturn
 ; CHECK:                  OpFunctionEnd

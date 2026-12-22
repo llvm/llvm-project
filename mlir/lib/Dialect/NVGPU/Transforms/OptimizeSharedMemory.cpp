@@ -22,12 +22,8 @@
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/Support/MathExtras.h"
 
-namespace mlir {
-namespace nvgpu {
 #define GEN_PASS_DEF_OPTIMIZESHAREDMEMORY
 #include "mlir/Dialect/NVGPU/Transforms/Passes.h.inc"
-} // namespace nvgpu
-} // namespace mlir
 
 using namespace mlir;
 using namespace mlir::nvgpu;

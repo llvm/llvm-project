@@ -1195,11 +1195,10 @@ define amdgpu_kernel void @test_no_fold_or_class_f32_0(ptr addrspace(1) %out, pt
 ; SI-GISEL-NEXT:    buffer_load_dword v0, v[0:1], s[4:7], 0 addr64
 ; SI-GISEL-NEXT:    v_cmp_class_f32_e64 s[2:3], s8, 8
 ; SI-GISEL-NEXT:    s_or_b64 s[2:3], s[2:3], s[2:3]
-; SI-GISEL-NEXT:    s_cselect_b64 s[2:3], exec, 0
 ; SI-GISEL-NEXT:    s_mov_b32 s6, -1
 ; SI-GISEL-NEXT:    s_waitcnt vmcnt(0)
-; SI-GISEL-NEXT:    v_cmp_class_f32_e64 s[4:5], v0, 4
-; SI-GISEL-NEXT:    s_or_b64 s[2:3], s[4:5], s[2:3]
+; SI-GISEL-NEXT:    v_cmp_class_f32_e64 s[2:3], v0, 4
+; SI-GISEL-NEXT:    s_cselect_b64 s[2:3], exec, s[2:3]
 ; SI-GISEL-NEXT:    v_cndmask_b32_e64 v0, 0, -1, s[2:3]
 ; SI-GISEL-NEXT:    s_mov_b64 s[2:3], s[6:7]
 ; SI-GISEL-NEXT:    buffer_store_dword v0, off, s[0:3], 0

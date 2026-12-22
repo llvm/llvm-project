@@ -13,24 +13,24 @@
 #include "src/__support/macros/config.h"
 
 #define REGISTER_DECL_0                                                        \
-  register long a7 __asm__("a7") = number;                                     \
-  register long a0 __asm__("a0");
+  register long a7 asm("a7") = number;                                         \
+  register long a0 asm("a0");
 #define REGISTER_DECL_1                                                        \
-  register long a7 __asm__("a7") = number;                                     \
-  register long a0 __asm__("a0") = arg1;
-#define REGISTER_DECL_2 REGISTER_DECL_1 register long a1 __asm__("a1") = arg2;
+  register long a7 asm("a7") = number;                                         \
+  register long a0 asm("a0") = arg1;
+#define REGISTER_DECL_2 REGISTER_DECL_1 register long a1 asm("a1") = arg2;
 #define REGISTER_DECL_3                                                        \
   REGISTER_DECL_2                                                              \
-  register long a2 __asm__("a2") = arg3;
+  register long a2 asm("a2") = arg3;
 #define REGISTER_DECL_4                                                        \
   REGISTER_DECL_3                                                              \
-  register long a3 __asm__("a3") = arg4;
+  register long a3 asm("a3") = arg4;
 #define REGISTER_DECL_5                                                        \
   REGISTER_DECL_4                                                              \
-  register long a4 __asm__("a4") = arg5;
+  register long a4 asm("a4") = arg5;
 #define REGISTER_DECL_6                                                        \
   REGISTER_DECL_5                                                              \
-  register long a5 __asm__("a5") = arg6;
+  register long a5 asm("a5") = arg6;
 
 #define REGISTER_CONSTRAINT_0 "r"(a7)
 #define REGISTER_CONSTRAINT_1 REGISTER_CONSTRAINT_0, "r"(a0)
@@ -41,7 +41,7 @@
 #define REGISTER_CONSTRAINT_6 REGISTER_CONSTRAINT_5, "r"(a5)
 
 #define SYSCALL_INSTR(input_constraint)                                        \
-  LIBC_INLINE_ASM("ecall\n\t" : "=r"(a0) : input_constraint : "memory")
+  asm volatile("ecall\n\t" : "=r"(a0) : input_constraint : "memory")
 
 namespace LIBC_NAMESPACE_DECL {
 

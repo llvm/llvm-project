@@ -35,10 +35,6 @@ MCInst Thumb1InstrInfo::getNop() const {
       .addReg(0);
 }
 
-unsigned Thumb1InstrInfo::getUnindexedOpcode(unsigned Opc) const {
-  return 0;
-}
-
 void Thumb1InstrInfo::copyPhysReg(MachineBasicBlock &MBB,
                                   MachineBasicBlock::iterator I,
                                   const DebugLoc &DL, Register DestReg,

@@ -215,20 +215,46 @@ struct CountLeadingZerosPattern final
     if (!typeConverter.getTargetEnv().allows(spirv::Capability::Shader))
       return rewriter.notifyMatchFailure(countOp, "requires Shader capability");
 
-    // The GL FindUMsb fallback only supports 32-bit integer types for now.
+    // The GL FindUMsb fallback only supports 32 & 64-bit integer types for now.
     unsigned bitwidth = 0;
     if (isa<IntegerType>(type))
       bitwidth = type.getIntOrFloatBitWidth();
     if (auto vectorType = dyn_cast<VectorType>(type))
       bitwidth = vectorType.getElementTypeBitWidth();
-    if (bitwidth != 32)
+    if (bitwidth != 32 && bitwidth != 64)
       return failure();
+
+    Type i32Type = rewriter.getI32Type();
+    if (auto vectorType = dyn_cast<VectorType>(type))
+      i32Type = vectorType.cloneWith(std::nullopt, i32Type);
 
     Location loc = countOp.getLoc();
     Value input = adaptor.getOperand();
-    Value val1 = getScalarOrVectorI32Constant(type, 1, rewriter, loc);
-    Value val31 = getScalarOrVectorI32Constant(type, 31, rewriter, loc);
-    Value val32 = getScalarOrVectorI32Constant(type, 32, rewriter, loc);
+    Value val1 = getScalarOrVectorI32Constant(i32Type, 1, rewriter, loc);
+    Value val31 = getScalarOrVectorI32Constant(i32Type, 31, rewriter, loc);
+    Value val32 = getScalarOrVectorI32Constant(i32Type, 32, rewriter, loc);
+
+    // GL FindUMsb only accepts 32-bit operands.
+    // For i64, calculate like so:
+    // hi = (uint32_t)(input >> 32);
+    // lo = (uint32_t)input;
+    // useLo = hi == 0;
+    // input = useLo ? lo : hi;
+    // offset = useLo ? 32 : 0;
+    // msb = findUMsb(input);
+    // count = input <= 1 ? 32 - input : 31 - msb;
+    // return (uint64_t)(count + offset);
+    Value offset;
+    if (bitwidth == 64) {
+      Value val0 = getScalarOrVectorI32Constant(i32Type, 0, rewriter, loc);
+      Value shifted =
+          spirv::ShiftRightLogicalOp::create(rewriter, loc, type, input, val32);
+      Value hi = spirv::UConvertOp::create(rewriter, loc, i32Type, shifted);
+      Value lo = spirv::UConvertOp::create(rewriter, loc, i32Type, input);
+      Value useLo = spirv::IEqualOp::create(rewriter, loc, hi, val0);
+      input = spirv::SelectOp::create(rewriter, loc, useLo, lo, hi);
+      offset = spirv::SelectOp::create(rewriter, loc, useLo, val32, val0);
+    }
 
     Value msb = spirv::GLFindUMsbOp::create(rewriter, loc, input);
     // We need to subtract from 31 given that the index returned by GLSL
@@ -242,8 +268,12 @@ struct CountLeadingZerosPattern final
     // input is either zero or one.
     Value subInput = spirv::ISubOp::create(rewriter, loc, val32, input);
     Value cmp = spirv::ULessThanEqualOp::create(rewriter, loc, input, val1);
-    rewriter.replaceOpWithNewOp<spirv::SelectOp>(countOp, cmp, subInput,
-                                                 subMsb);
+    Value count = spirv::SelectOp::create(rewriter, loc, cmp, subInput, subMsb);
+    if (bitwidth == 64) {
+      Value addOffset = spirv::IAddOp::create(rewriter, loc, count, offset);
+      count = spirv::UConvertOp::create(rewriter, loc, type, addOffset);
+    }
+    rewriter.replaceOp(countOp, count);
     return success();
   }
 };

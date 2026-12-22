@@ -320,9 +320,13 @@ def GFX1251 : AMDGPUProcessorModel<"gfx1251", GFX1251SpeedModel,
   FeatureISAVersion12_51.Features, [12, 5, 1]
 >;
 
+def GFX1260 : AMDGPUProcessorModel<"gfx1260", GFX125xGenericSpeedModel,
+  FeatureISAVersion12_60.Features, [12, 6, 0]
+>;
+
 def GFX12_5_GENERIC : AMDGPUProcessorModel<"gfx12-5-generic", GFX125xGenericSpeedModel,
   FeatureISAVersion12_5_Generic.Features, [12, 5, 0]> {
-  let CoveredGPUs = [GFX1250, GFX1251];
+  let CoveredGPUs = [GFX1250, GFX1251, GFX1260];
 }
 
 //===----------------------------------------------------------------------===//

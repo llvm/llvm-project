@@ -314,6 +314,9 @@ namespace {
     QualType FieldType;
     BlockCaptureEntityKind CopyKind, DisposeKind;
     BlockFieldFlags CopyFlags, DisposeFlags;
+    // Set by computeBlockInfo once the chunk has been placed right after
+    // the block header.
+    bool Placed = false;
 
     BlockLayoutChunk(CharUnits align, CharUnits size,
                      const BlockDecl::Capture *capture, llvm::Type *type,
@@ -678,35 +681,31 @@ static void computeBlockInfo(CodeGenModule &CGM, CodeGenFunction *CGF,
   // which has 7 bytes of padding, as opposed to the naive solution
   // which might have less (?).
   if (endAlign < maxFieldAlign) {
-    SmallVectorImpl<BlockLayoutChunk>::iterator
-      li = layout.begin() + 1, le = layout.end();
+    // Place each chunk that the current end is aligned for. Chunks that
+    // aren't aligned are skipped and placed by the loop below. Stop once
+    // the end is aligned for the maximum field. The first chunk has the
+    // maximum alignment, so it can't be placed here and is skipped.
+    for (BlockLayoutChunk &chunk : llvm::drop_begin(layout)) {
+      // Stop once we get to the alignment of the maximum field.
+      if (endAlign >= maxFieldAlign)
+        break;
 
-    // Look for something that the header end is already
-    // satisfactorily aligned for.
-    for (; li != le && endAlign < li->Alignment; ++li)
-      ;
+      // Skip anything the current end isn't aligned for. Besides chunks
+      // that are more aligned than the header end, this includes chunks
+      // that follow something whose size is not a multiple of its
+      // alignment (e.g., an over-aligned variable).
+      if (endAlign < chunk.Alignment)
+        continue;
 
-    // If we found something that's naturally aligned for the end of
-    // the header, keep adding things...
-    if (li != le) {
-      SmallVectorImpl<BlockLayoutChunk>::iterator first = li;
-      for (; li != le; ++li) {
-        assert(endAlign >= li->Alignment);
-
-        li->setIndex(info, elementTypes.size(), blockSize);
-        elementTypes.push_back(li->Type);
-        blockSize += li->Size;
-        endAlign = getLowBit(blockSize);
-
-        // ...until we get to the alignment of the maximum field.
-        if (endAlign >= maxFieldAlign) {
-          ++li;
-          break;
-        }
-      }
-      // Don't re-append everything we just appended.
-      layout.erase(first, li);
+      chunk.setIndex(info, elementTypes.size(), blockSize);
+      elementTypes.push_back(chunk.Type);
+      blockSize += chunk.Size;
+      endAlign = getLowBit(blockSize);
+      chunk.Placed = true;
     }
+    // Erase chunks we've already placed.
+    llvm::erase_if(layout,
+                   [](const BlockLayoutChunk &chunk) { return chunk.Placed; });
   }
 
   assert(endAlign == getLowBit(blockSize));
@@ -731,26 +730,20 @@ static void computeBlockInfo(CodeGenModule &CGM, CodeGenFunction *CGF,
 
   assert(endAlign >= maxFieldAlign);
   assert(endAlign == getLowBit(blockSize));
-  // Slam everything else on now.  This works because they have
-  // strictly decreasing alignment and we expect that size is always a
-  // multiple of alignment.
-  for (SmallVectorImpl<BlockLayoutChunk>::iterator
-         li = layout.begin(), le = layout.end(); li != le; ++li) {
-    if (endAlign < li->Alignment) {
-      // size may not be multiple of alignment. This can only happen with
-      // an over-aligned variable. We will be adding a padding field to
-      // make the size be multiple of alignment.
-      CharUnits padding = li->Alignment - endAlign;
-      elementTypes.push_back(llvm::ArrayType::get(CGM.Int8Ty,
-                                                  padding.getQuantity()));
-      blockSize += padding;
-      endAlign = getLowBit(blockSize);
+  // Slam everything else on now. Captures are sorted by decreasing
+  // alignment, but a capture's size may not be a multiple of its
+  // alignment (e.g., an over-aligned variable). If the current end isn't
+  // aligned for a chunk, add padding before it.
+  for (BlockLayoutChunk &chunk : layout) {
+    CharUnits alignedSize = blockSize.alignTo(chunk.Alignment);
+    if (alignedSize != blockSize) {
+      elementTypes.push_back(llvm::ArrayType::get(
+          CGM.Int8Ty, (alignedSize - blockSize).getQuantity()));
+      blockSize = alignedSize;
     }
-    assert(endAlign >= li->Alignment);
-    li->setIndex(info, elementTypes.size(), blockSize);
-    elementTypes.push_back(li->Type);
-    blockSize += li->Size;
-    endAlign = getLowBit(blockSize);
+    chunk.setIndex(info, elementTypes.size(), blockSize);
+    elementTypes.push_back(chunk.Type);
+    blockSize += chunk.Size;
   }
 
   info.buildCaptureMap();
@@ -1910,7 +1903,7 @@ static void setBlockHelperAttributesVisibility(bool CapturesNonExternalType,
     Fn->setVisibility(llvm::GlobalValue::HiddenVisibility);
     Fn->setUnnamedAddr(llvm::GlobalValue::UnnamedAddr::Global);
     CGM.SetLLVMFunctionAttributes(GlobalDecl(), FI, Fn, /*IsThunk=*/false);
-    CGM.SetLLVMFunctionAttributesForDefinition(nullptr, Fn);
+    CGM.SetLLVMFunctionAttributesForDefinition(GlobalDecl(), Fn);
   }
 }
 /// Generate the copy-helper function for a block closure object:

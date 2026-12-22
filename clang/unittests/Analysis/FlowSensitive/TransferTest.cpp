@@ -3230,6 +3230,86 @@ TEST_P(TransferTest, MoveConstructor) {
       });
 }
 
+TEST_P(TransferTest, StdForwardPropagatesLocation) {
+  std::string Code = R"(
+    namespace std {
+
+    template <typename T> struct remove_reference      { using type = T; };
+    template <typename T> struct remove_reference<T&>  { using type = T; };
+    template <typename T> struct remove_reference<T&&> { using type = T; };
+
+    template <typename T>
+    using remove_reference_t = typename remove_reference<T>::type;
+
+    template <typename T>
+    constexpr T&& forward(remove_reference_t<T>& t) noexcept;
+    template <typename T>
+    constexpr T&& forward(remove_reference_t<T>&& t) noexcept;
+
+    } // namespace std
+
+    struct A {
+      int Baz;
+    };
+
+    void target() {
+      A Foo;
+      A &LRef = std::forward<A &>(Foo);
+      A &&RRef = std::forward<A>(Foo);
+      A &&RRef2 = std::forward<A>(static_cast<A &&>(Foo));
+      // [[p]]
+    }
+  )";
+  runDataflow(
+      Code,
+      [](const llvm::StringMap<DataflowAnalysisState<NoopLattice>> &Results,
+         ASTContext &ASTCtx) {
+        ASSERT_THAT(Results.keys(), UnorderedElementsAre("p"));
+        const Environment &Env = getEnvironmentAtAnnotation(Results, "p");
+
+        const auto &FooLoc =
+            getLocForDecl<RecordStorageLocation>(ASTCtx, Env, "Foo");
+        EXPECT_EQ(&getLocForDecl(ASTCtx, Env, "LRef"), &FooLoc);
+        EXPECT_EQ(&getLocForDecl(ASTCtx, Env, "RRef"), &FooLoc);
+        EXPECT_EQ(&getLocForDecl(ASTCtx, Env, "RRef2"), &FooLoc);
+      });
+}
+
+TEST_P(TransferTest, StdForwardPropagatesValue) {
+  std::string Code = R"(
+    namespace std {
+
+    template <typename T> struct remove_reference      { using type = T; };
+    template <typename T> struct remove_reference<T&>  { using type = T; };
+    template <typename T> struct remove_reference<T&&> { using type = T; };
+
+    template <typename T>
+    using remove_reference_t = typename remove_reference<T>::type;
+
+    template <typename T>
+    constexpr T&& forward(remove_reference_t<T>& t) noexcept;
+    template <typename T>
+    constexpr T&& forward(remove_reference_t<T>&& t) noexcept;
+
+    } // namespace std
+
+    void target(int Foo) {
+      int Bar = std::forward<int>(Foo);
+      // [[p]]
+    }
+  )";
+  runDataflow(
+      Code,
+      [](const llvm::StringMap<DataflowAnalysisState<NoopLattice>> &Results,
+         ASTContext &ASTCtx) {
+        ASSERT_THAT(Results.keys(), UnorderedElementsAre("p"));
+        const Environment &Env = getEnvironmentAtAnnotation(Results, "p");
+
+        EXPECT_EQ(&getValueForDecl<IntegerValue>(ASTCtx, Env, "Bar"),
+                  &getValueForDecl<IntegerValue>(ASTCtx, Env, "Foo"));
+      });
+}
+
 TEST_P(TransferTest, BindTemporary) {
   std::string Code = R"(
     struct A {

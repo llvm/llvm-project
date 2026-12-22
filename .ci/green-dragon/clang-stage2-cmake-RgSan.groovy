@@ -10,6 +10,7 @@ library identifier: "zorg-shared-lib@${branchName}",
 clangPipeline(
     jobName: env.JOB_NAME,
     zorgBranch: branchName,
+    defaultLabel: 'macos-arm64-xcode-27 && ami-00403174d37dbd0d6',
     buildConfig: [
         stage: 2,
         stage1Job: 'clang-stage1-RA',

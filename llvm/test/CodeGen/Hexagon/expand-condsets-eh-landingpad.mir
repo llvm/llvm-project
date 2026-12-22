@@ -1,0 +1,1545 @@
+# RUN: llc -mtriple=hexagon -run-pass expand-condsets -verify-machineinstrs -o - %s | FileCheck %s
+
+# Do not extend a mux destination's live range across an exception edge
+# when it is not live into the landing pad. This previously created a
+# spurious PHI and a "Register not marked live out of predecessor" error.
+# Reduced from issue #234657; the join across EH paths triggers the failure.
+
+# CHECK-LABEL: name: {{.*}}Extract
+# CHECK: A2_tfrf
+
+--- |
+  define dso_local i32 @_ZN8NArchive3N7z8CHandler7ExtractEPKjjiP23IArchiveExtractCallback(ptr %this, ptr %indices, i32 %numItems, i32 %testModeSpec, ptr %extractCallbackSpec) #0 personality ptr @__gxx_personality_v0 {
+    unreachable
+  }
+
+  declare i32 @__gxx_personality_v0(...)
+
+  declare i32 @_ZN8NArchive3N7z16CFolderOutStream14FlushCorruptedEi()
+
+  attributes #0 = { "target-cpu"="hexagonv68" "target-features"="+hvx-length128b,+hvx-qfloat,+hvxv68,+memops,+v68,-long-calls" }
+...
+---
+name:            _ZN8NArchive3N7z8CHandler7ExtractEPKjjiP23IArchiveExtractCallback
+alignment:       4
+exposesReturnsTwice: false
+legalized:       false
+regBankSelected: false
+selected:        false
+failedISel:      false
+tracksRegLiveness: true
+hasWinCFI:       false
+noPhis:          true
+isSSA:           false
+noVRegs:         false
+hasFakeUses:     false
+callsEHReturn:   false
+callsUnwindInit: false
+hasEHContTarget: false
+hasEHScopes:     false
+hasEHFunclets:   false
+isOutlined:      false
+debugInstrRef:   false
+failsVerification: false
+tracksDebugUserValues: false
+registers:
+  - { id: 0, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 1, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 2, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 3, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 4, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 5, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 6, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 7, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 8, class: doubleregs, preferred-register: '', flags: [  ] }
+  - { id: 9, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 10, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 11, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 12, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 13, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 14, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 15, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 16, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 17, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 18, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 19, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 20, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 21, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 22, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 23, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 24, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 25, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 26, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 27, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 28, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 29, class: doubleregs, preferred-register: '', flags: [  ] }
+  - { id: 30, class: doubleregs, preferred-register: '', flags: [  ] }
+  - { id: 31, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 32, class: doubleregs, preferred-register: '', flags: [  ] }
+  - { id: 33, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 34, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 35, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 36, class: doubleregs, preferred-register: '', flags: [  ] }
+  - { id: 37, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 38, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 39, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 40, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 41, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 42, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 43, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 44, class: doubleregs, preferred-register: '', flags: [  ] }
+  - { id: 45, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 46, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 47, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 48, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 49, class: doubleregs, preferred-register: '', flags: [  ] }
+  - { id: 50, class: doubleregs, preferred-register: '', flags: [  ] }
+  - { id: 51, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 52, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 53, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 54, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 55, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 56, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 57, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 58, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 59, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 60, class: doubleregs, preferred-register: '', flags: [  ] }
+  - { id: 61, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 62, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 63, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 64, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 65, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 66, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 67, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 68, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 69, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 70, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 71, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 72, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 73, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 74, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 75, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 76, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 77, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 78, class: doubleregs, preferred-register: '', flags: [  ] }
+  - { id: 79, class: doubleregs, preferred-register: '', flags: [  ] }
+  - { id: 80, class: doubleregs, preferred-register: '', flags: [  ] }
+  - { id: 81, class: doubleregs, preferred-register: '', flags: [  ] }
+  - { id: 82, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 83, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 84, class: doubleregs, preferred-register: '', flags: [  ] }
+  - { id: 85, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 86, class: doubleregs, preferred-register: '', flags: [  ] }
+  - { id: 87, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 88, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 89, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 90, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 91, class: doubleregs, preferred-register: '', flags: [  ] }
+  - { id: 92, class: doubleregs, preferred-register: '', flags: [  ] }
+  - { id: 93, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 94, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 95, class: doubleregs, preferred-register: '', flags: [  ] }
+  - { id: 96, class: doubleregs, preferred-register: '', flags: [  ] }
+  - { id: 97, class: doubleregs, preferred-register: '', flags: [  ] }
+  - { id: 98, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 99, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 100, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 101, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 102, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 103, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 104, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 105, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 106, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 107, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 108, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 109, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 110, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 111, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 112, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 113, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 114, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 115, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 116, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 117, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 118, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 119, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 120, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 121, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 122, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 123, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 124, class: doubleregs, preferred-register: '', flags: [  ] }
+  - { id: 125, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 126, class: doubleregs, preferred-register: '', flags: [  ] }
+  - { id: 127, class: doubleregs, preferred-register: '', flags: [  ] }
+  - { id: 128, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 129, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 130, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 131, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 132, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 133, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 134, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 135, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 136, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 137, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 138, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 139, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 140, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 141, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 142, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 143, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 144, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 145, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 146, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 147, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 148, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 149, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 150, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 151, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 152, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 153, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 154, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 155, class: predregs, preferred-register: '', flags: [  ] }
+  - { id: 156, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 157, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 158, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 159, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 160, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 161, class: predregs, preferred-register: '', flags: [  ] }
+  - { id: 162, class: predregs, preferred-register: '', flags: [  ] }
+  - { id: 163, class: predregs, preferred-register: '', flags: [  ] }
+  - { id: 164, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 165, class: doubleregs, preferred-register: '', flags: [  ] }
+  - { id: 166, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 167, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 168, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 169, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 170, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 171, class: predregs, preferred-register: '', flags: [  ] }
+  - { id: 172, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 173, class: predregs, preferred-register: '', flags: [  ] }
+  - { id: 174, class: predregs, preferred-register: '', flags: [  ] }
+  - { id: 175, class: predregs, preferred-register: '', flags: [  ] }
+  - { id: 176, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 177, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 178, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 179, class: predregs, preferred-register: '', flags: [  ] }
+  - { id: 180, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 181, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 182, class: doubleregs, preferred-register: '', flags: [  ] }
+  - { id: 183, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 184, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 185, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 186, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 187, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 188, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 189, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 190, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 191, class: doubleregs, preferred-register: '', flags: [  ] }
+  - { id: 192, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 193, class: predregs, preferred-register: '', flags: [  ] }
+  - { id: 194, class: predregs, preferred-register: '', flags: [  ] }
+  - { id: 195, class: predregs, preferred-register: '', flags: [  ] }
+  - { id: 196, class: predregs, preferred-register: '', flags: [  ] }
+  - { id: 197, class: predregs, preferred-register: '', flags: [  ] }
+  - { id: 198, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 199, class: predregs, preferred-register: '', flags: [  ] }
+  - { id: 200, class: predregs, preferred-register: '', flags: [  ] }
+  - { id: 201, class: predregs, preferred-register: '', flags: [  ] }
+  - { id: 202, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 203, class: predregs, preferred-register: '', flags: [  ] }
+  - { id: 204, class: predregs, preferred-register: '', flags: [  ] }
+  - { id: 205, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 206, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 207, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 208, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 209, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 210, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 211, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 212, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 213, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 214, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 215, class: predregs, preferred-register: '', flags: [  ] }
+  - { id: 216, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 217, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 218, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 219, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 220, class: predregs, preferred-register: '', flags: [  ] }
+  - { id: 221, class: predregs, preferred-register: '', flags: [  ] }
+  - { id: 222, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 223, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 224, class: doubleregs, preferred-register: '', flags: [  ] }
+  - { id: 225, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 226, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 227, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 228, class: predregs, preferred-register: '', flags: [  ] }
+  - { id: 229, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 230, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 231, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 232, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 233, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 234, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 235, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 236, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 237, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 238, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 239, class: predregs, preferred-register: '', flags: [  ] }
+  - { id: 240, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 241, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 242, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 243, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 244, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 245, class: predregs, preferred-register: '', flags: [  ] }
+  - { id: 246, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 247, class: predregs, preferred-register: '', flags: [  ] }
+  - { id: 248, class: predregs, preferred-register: '', flags: [  ] }
+  - { id: 249, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 250, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 251, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 252, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 253, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 254, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 255, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 256, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 257, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 258, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 259, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 260, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 261, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 262, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 263, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 264, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 265, class: doubleregs, preferred-register: '', flags: [  ] }
+  - { id: 266, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 267, class: predregs, preferred-register: '', flags: [  ] }
+  - { id: 268, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 269, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 270, class: predregs, preferred-register: '', flags: [  ] }
+  - { id: 271, class: predregs, preferred-register: '', flags: [  ] }
+  - { id: 272, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 273, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 274, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 275, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 276, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 277, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 278, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 279, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 280, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 281, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 282, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 283, class: predregs, preferred-register: '', flags: [  ] }
+  - { id: 284, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 285, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 286, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 287, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 288, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 289, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 290, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 291, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 292, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 293, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 294, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 295, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 296, class: doubleregs, preferred-register: '', flags: [  ] }
+  - { id: 297, class: predregs, preferred-register: '', flags: [  ] }
+  - { id: 298, class: predregs, preferred-register: '', flags: [  ] }
+  - { id: 299, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 300, class: doubleregs, preferred-register: '', flags: [  ] }
+  - { id: 301, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 302, class: predregs, preferred-register: '', flags: [  ] }
+  - { id: 303, class: predregs, preferred-register: '', flags: [  ] }
+  - { id: 304, class: doubleregs, preferred-register: '', flags: [  ] }
+  - { id: 305, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 306, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 307, class: predregs, preferred-register: '', flags: [  ] }
+  - { id: 308, class: predregs, preferred-register: '', flags: [  ] }
+  - { id: 309, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 310, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 311, class: doubleregs, preferred-register: '', flags: [  ] }
+  - { id: 312, class: predregs, preferred-register: '', flags: [  ] }
+  - { id: 313, class: doubleregs, preferred-register: '', flags: [  ] }
+  - { id: 314, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 315, class: doubleregs, preferred-register: '', flags: [  ] }
+  - { id: 316, class: doubleregs, preferred-register: '', flags: [  ] }
+  - { id: 317, class: predregs, preferred-register: '', flags: [  ] }
+  - { id: 318, class: predregs, preferred-register: '', flags: [  ] }
+  - { id: 319, class: predregs, preferred-register: '', flags: [  ] }
+  - { id: 320, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 321, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 322, class: doubleregs, preferred-register: '', flags: [  ] }
+  - { id: 323, class: predregs, preferred-register: '', flags: [  ] }
+  - { id: 324, class: predregs, preferred-register: '', flags: [  ] }
+  - { id: 325, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 326, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 327, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 328, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 329, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 330, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 331, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 332, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 333, class: doubleregs, preferred-register: '', flags: [  ] }
+  - { id: 334, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 335, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 336, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 337, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 338, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 339, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 340, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 341, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 342, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 343, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 344, class: predregs, preferred-register: '', flags: [  ] }
+  - { id: 345, class: predregs, preferred-register: '', flags: [  ] }
+  - { id: 346, class: predregs, preferred-register: '', flags: [  ] }
+  - { id: 347, class: predregs, preferred-register: '', flags: [  ] }
+  - { id: 348, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 349, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 350, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 351, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 352, class: predregs, preferred-register: '', flags: [  ] }
+  - { id: 353, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 354, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 355, class: predregs, preferred-register: '', flags: [  ] }
+  - { id: 356, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 357, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 358, class: predregs, preferred-register: '', flags: [  ] }
+  - { id: 359, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 360, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 361, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 362, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 363, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 364, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 365, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 366, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 367, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 368, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 369, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 370, class: predregs, preferred-register: '', flags: [  ] }
+  - { id: 371, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 372, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 373, class: predregs, preferred-register: '', flags: [  ] }
+  - { id: 374, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 375, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 376, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 377, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 378, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 379, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 380, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 381, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 382, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 383, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 384, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 385, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 386, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 387, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 388, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 389, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 390, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 391, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 392, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 393, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 394, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 395, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 396, class: predregs, preferred-register: '', flags: [  ] }
+  - { id: 397, class: predregs, preferred-register: '', flags: [  ] }
+  - { id: 398, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 399, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 400, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 401, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 402, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 403, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 404, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 405, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 406, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 407, class: predregs, preferred-register: '', flags: [  ] }
+  - { id: 408, class: predregs, preferred-register: '', flags: [  ] }
+  - { id: 409, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 410, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 411, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 412, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 413, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 414, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 415, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 416, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 417, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 418, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 419, class: predregs, preferred-register: '', flags: [  ] }
+  - { id: 420, class: predregs, preferred-register: '', flags: [  ] }
+  - { id: 421, class: predregs, preferred-register: '', flags: [  ] }
+  - { id: 422, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 423, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 424, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 425, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 426, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 427, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 428, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 429, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 430, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 431, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 432, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 433, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 434, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 435, class: predregs, preferred-register: '', flags: [  ] }
+  - { id: 436, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 437, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 438, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 439, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 440, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 441, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 442, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 443, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 444, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 445, class: doubleregs, preferred-register: '', flags: [  ] }
+  - { id: 446, class: doubleregs, preferred-register: '', flags: [  ] }
+  - { id: 447, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 448, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 449, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 450, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 451, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 452, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 453, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 454, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 455, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 456, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 457, class: doubleregs, preferred-register: '', flags: [  ] }
+  - { id: 458, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 459, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 460, class: doubleregs, preferred-register: '', flags: [  ] }
+  - { id: 461, class: doubleregs, preferred-register: '', flags: [  ] }
+  - { id: 462, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 463, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 464, class: doubleregs, preferred-register: '', flags: [  ] }
+  - { id: 465, class: doubleregs, preferred-register: '', flags: [  ] }
+  - { id: 466, class: doubleregs, preferred-register: '', flags: [  ] }
+  - { id: 467, class: doubleregs, preferred-register: '', flags: [  ] }
+  - { id: 468, class: doubleregs, preferred-register: '', flags: [  ] }
+  - { id: 469, class: doubleregs, preferred-register: '', flags: [  ] }
+  - { id: 470, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 471, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 472, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 473, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 474, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 475, class: doubleregs, preferred-register: '', flags: [  ] }
+  - { id: 476, class: doubleregs, preferred-register: '', flags: [  ] }
+  - { id: 477, class: doubleregs, preferred-register: '', flags: [  ] }
+  - { id: 478, class: doubleregs, preferred-register: '', flags: [  ] }
+  - { id: 479, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 480, class: doubleregs, preferred-register: '', flags: [  ] }
+  - { id: 481, class: doubleregs, preferred-register: '', flags: [  ] }
+  - { id: 482, class: doubleregs, preferred-register: '', flags: [  ] }
+  - { id: 483, class: doubleregs, preferred-register: '', flags: [  ] }
+  - { id: 484, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 485, class: doubleregs, preferred-register: '', flags: [  ] }
+  - { id: 486, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 487, class: doubleregs, preferred-register: '', flags: [  ] }
+  - { id: 488, class: doubleregs, preferred-register: '', flags: [  ] }
+  - { id: 489, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 490, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 491, class: doubleregs, preferred-register: '', flags: [  ] }
+  - { id: 492, class: doubleregs, preferred-register: '', flags: [  ] }
+  - { id: 493, class: doubleregs, preferred-register: '', flags: [  ] }
+  - { id: 494, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 495, class: doubleregs, preferred-register: '', flags: [  ] }
+  - { id: 496, class: doubleregs, preferred-register: '', flags: [  ] }
+  - { id: 497, class: predregs, preferred-register: '', flags: [  ] }
+  - { id: 498, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 499, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 500, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 501, class: doubleregs, preferred-register: '', flags: [  ] }
+  - { id: 502, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 503, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 504, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 505, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 506, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 507, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 508, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 509, class: doubleregs, preferred-register: '', flags: [  ] }
+  - { id: 510, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 511, class: doubleregs, preferred-register: '', flags: [  ] }
+  - { id: 512, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 513, class: doubleregs, preferred-register: '', flags: [  ] }
+  - { id: 514, class: doubleregs, preferred-register: '', flags: [  ] }
+  - { id: 515, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 516, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 517, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 518, class: doubleregs, preferred-register: '', flags: [  ] }
+  - { id: 519, class: doubleregs, preferred-register: '', flags: [  ] }
+  - { id: 520, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 521, class: doubleregs, preferred-register: '', flags: [  ] }
+  - { id: 522, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 523, class: doubleregs, preferred-register: '', flags: [  ] }
+  - { id: 524, class: doubleregs, preferred-register: '', flags: [  ] }
+  - { id: 525, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 526, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 527, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 528, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 529, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 530, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 531, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 532, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 533, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 534, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 535, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 536, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 537, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 538, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 539, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 540, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 541, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 542, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 543, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 544, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 545, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 546, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 547, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 548, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 549, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 550, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 551, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 552, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 553, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 554, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 555, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 556, class: predregs, preferred-register: '', flags: [  ] }
+  - { id: 557, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 558, class: doubleregs, preferred-register: '', flags: [  ] }
+  - { id: 559, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 560, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 561, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 562, class: doubleregs, preferred-register: '', flags: [  ] }
+  - { id: 563, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 564, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 565, class: doubleregs, preferred-register: '', flags: [  ] }
+  - { id: 566, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 567, class: doubleregs, preferred-register: '', flags: [  ] }
+  - { id: 568, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 569, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 570, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 571, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 572, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 573, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 574, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 575, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 576, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 577, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 578, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 579, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 580, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 581, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 582, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 583, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 584, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 585, class: doubleregs, preferred-register: '', flags: [  ] }
+  - { id: 586, class: doubleregs, preferred-register: '', flags: [  ] }
+  - { id: 587, class: doubleregs, preferred-register: '', flags: [  ] }
+  - { id: 588, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 589, class: doubleregs, preferred-register: '', flags: [  ] }
+  - { id: 590, class: doubleregs, preferred-register: '', flags: [  ] }
+  - { id: 591, class: doubleregs, preferred-register: '', flags: [  ] }
+  - { id: 592, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 593, class: doubleregs, preferred-register: '', flags: [  ] }
+  - { id: 594, class: doubleregs, preferred-register: '', flags: [  ] }
+  - { id: 595, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 596, class: doubleregs, preferred-register: '', flags: [  ] }
+  - { id: 597, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 598, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 599, class: doubleregs, preferred-register: '', flags: [  ] }
+  - { id: 600, class: doubleregs, preferred-register: '', flags: [  ] }
+  - { id: 601, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 602, class: doubleregs, preferred-register: '', flags: [  ] }
+  - { id: 603, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 604, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 605, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 606, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 607, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 608, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 609, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 610, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 611, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 612, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 613, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 614, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 615, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 616, class: doubleregs, preferred-register: '', flags: [  ] }
+  - { id: 617, class: doubleregs, preferred-register: '', flags: [  ] }
+  - { id: 618, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 619, class: intregs, preferred-register: '', flags: [  ] }
+  - { id: 620, class: predregs, preferred-register: '', flags: [  ] }
+  - { id: 621, class: predregs, preferred-register: '', flags: [  ] }
+  - { id: 622, class: predregs, preferred-register: '', flags: [  ] }
+  - { id: 623, class: predregs, preferred-register: '', flags: [  ] }
+  - { id: 624, class: predregs, preferred-register: '', flags: [  ] }
+  - { id: 625, class: predregs, preferred-register: '', flags: [  ] }
+liveins:         []
+frameInfo:
+  isFrameAddressTaken: false
+  isReturnAddressTaken: false
+  hasStackMap:     false
+  hasPatchPoint:   false
+  stackSize:       0
+  offsetAdjustment: 0
+  maxAlignment:    8
+  adjustsStack:    true
+  hasCalls:        true
+  framePointerPolicy: all
+  stackProtector:  ''
+  functionContext: ''
+  maxCallFrameSize: 4294967295
+  cvBytesOfCalleeSavedRegisters: 0
+  hasOpaqueSPAdjustment: false
+  hasVAStart:      false
+  hasMustTailInVarArgFunc: false
+  hasTailCall:     false
+  isCalleeSavedInfoValid: false
+  localFrameSize:  0
+fixedStack:      []
+stack:
+  - { id: 0, name: '', type: default, offset: 0, size: 20, alignment: 4,
+      stack-id: default, callee-saved-register: '', callee-saved-restored: true,
+      debug-info-variable: '', debug-info-expression: '', debug-info-location: '' }
+  - { id: 1, name: '', type: default, offset: 0, size: 140, alignment: 8,
+      stack-id: default, callee-saved-register: '', callee-saved-restored: true,
+      debug-info-variable: '', debug-info-expression: '', debug-info-location: '' }
+  - { id: 2, name: '', type: default, offset: 0, size: 4, alignment: 4,
+      stack-id: default, callee-saved-register: '', callee-saved-restored: true,
+      debug-info-variable: '', debug-info-expression: '', debug-info-location: '' }
+  - { id: 3, name: '', type: default, offset: 0, size: 1, alignment: 1,
+      stack-id: default, callee-saved-register: '', callee-saved-restored: true,
+      debug-info-variable: '', debug-info-expression: '', debug-info-location: '' }
+entry_values:    []
+callSites:       []
+debugValueSubstitutions: []
+constants:       []
+machineFunctionInfo:
+  stackAlignBaseReg: ''
+  maxVTCMCallFrameSize: 0
+  outgoingArgAlign: 1
+body:             |
+  bb.0:
+    successors: %bb.2(0x30000000), %bb.1(0x50000000)
+    liveins: $r0, $r1, $r2, $r3, $r4
+
+    %625:predregs = IMPLICIT_DEF
+    J2_jumpt undef %625, %bb.2, implicit-def dead $pc
+    J2_jump %bb.1, implicit-def dead $pc
+
+  bb.1:
+    successors: %bb.2(0x7ffff800), %bb.4(0x00000800)
+
+    ADJCALLSTACKDOWN 0, 0, implicit-def $r29, implicit-def dead $r30, implicit $r31, implicit $r30, implicit $r29
+    ADJCALLSTACKUP 0, 0, implicit-def dead $r29, implicit-def dead $r30, implicit-def dead $r31, implicit $r29
+    J2_jump %bb.2, implicit-def dead $pc
+
+  bb.2:
+    successors: %bb.3(0x30000000), %bb.5(0x50000000)
+
+    J2_jumpf undef %625, %bb.5, implicit-def dead $pc
+    J2_jump %bb.3, implicit-def dead $pc
+
+  bb.3:
+    successors: %bb.5(0x80000000)
+
+    J2_jump %bb.5, implicit-def dead $pc
+
+  bb.4 (landing-pad):
+    successors: %bb.128(0x80000000)
+    liveins: $r0, $r1
+
+    J2_jump %bb.128, implicit-def dead $pc
+
+  bb.5:
+    successors: %bb.125(0x30000000), %bb.6(0x50000000)
+
+    J2_jumpt undef %625, %bb.125, implicit-def dead $pc
+    J2_jump %bb.6, implicit-def dead $pc
+
+  bb.6:
+    successors: %bb.8(0x80000000)
+
+    J2_jump %bb.8, implicit-def dead $pc
+
+  bb.7:
+    successors: %bb.44(0x7ffff800), %bb.39(0x00000800)
+
+    ADJCALLSTACKDOWN 0, 0, implicit-def $r29, implicit-def dead $r30, implicit $r31, implicit $r30, implicit $r29
+    ADJCALLSTACKUP 0, 0, implicit-def dead $r29, implicit-def dead $r30, implicit-def dead $r31, implicit $r29
+    %531:intregs = IMPLICIT_DEF
+    J2_jump %bb.44, implicit-def dead $pc
+
+  bb.8:
+    successors: %bb.10(0x30000000), %bb.9(0x50000000)
+
+    J2_jumpt undef %625, %bb.10, implicit-def dead $pc
+    J2_jump %bb.9, implicit-def dead $pc
+
+  bb.9:
+    successors: %bb.10(0x80000000)
+
+  bb.10:
+    successors: %bb.11(0x30000000), %bb.18(0x50000000)
+
+    J2_jumpf undef %625, %bb.18, implicit-def dead $pc
+    J2_jump %bb.11, implicit-def dead $pc
+
+  bb.11:
+    successors: %bb.15(0x30000000), %bb.12(0x50000000)
+
+    J2_jumpt undef %625, %bb.15, implicit-def dead $pc
+    J2_jump %bb.12, implicit-def dead $pc
+
+  bb.12:
+    successors: %bb.13(0x7ffff800), %bb.17(0x00000800)
+
+    ADJCALLSTACKDOWN 0, 0, implicit-def $r29, implicit-def dead $r30, implicit $r31, implicit $r30, implicit $r29
+    ADJCALLSTACKUP 0, 0, implicit-def dead $r29, implicit-def dead $r30, implicit-def dead $r31, implicit $r29
+    J2_jump %bb.13, implicit-def dead $pc
+
+  bb.13:
+    successors: %bb.14(0x7ffff800), %bb.17(0x00000800)
+
+    ADJCALLSTACKDOWN 0, 0, implicit-def $r29, implicit-def dead $r30, implicit $r31, implicit $r30, implicit $r29
+    ADJCALLSTACKUP 0, 0, implicit-def dead $r29, implicit-def dead $r30, implicit-def dead $r31, implicit $r29
+    J2_jump %bb.14, implicit-def dead $pc
+
+  bb.14:
+    successors: %bb.15(0x80000000)
+
+  bb.15:
+    successors: %bb.16(0x7ffff800), %bb.17(0x00000800)
+
+    ADJCALLSTACKDOWN 0, 0, implicit-def $r29, implicit-def dead $r30, implicit $r31, implicit $r30, implicit $r29
+    ADJCALLSTACKUP 0, 0, implicit-def dead $r29, implicit-def dead $r30, implicit-def dead $r31, implicit $r29
+    J2_jump %bb.16, implicit-def dead $pc
+
+  bb.16:
+    successors: %bb.43(0x80000000)
+
+    ADJCALLSTACKDOWN 0, 0, implicit-def $r29, implicit-def dead $r30, implicit $r31, implicit $r30, implicit $r29
+    ADJCALLSTACKUP 0, 0, implicit-def dead $r29, implicit-def dead $r30, implicit-def dead $r31, implicit $r29
+    J2_jump %bb.43, implicit-def dead $pc
+
+  bb.17 (landing-pad):
+    successors: %bb.122(0x80000000)
+    liveins: $r0, $r1
+
+    ADJCALLSTACKDOWN 0, 0, implicit-def $r29, implicit-def dead $r30, implicit $r31, implicit $r30, implicit $r29
+    ADJCALLSTACKUP 0, 0, implicit-def dead $r29, implicit-def dead $r30, implicit-def dead $r31, implicit $r29
+    J2_jump %bb.122, implicit-def dead $pc
+
+  bb.18:
+    successors: %bb.21(0x30000000), %bb.19(0x50000000)
+
+    J2_jumpt undef %625, %bb.21, implicit-def dead $pc
+    J2_jump %bb.19, implicit-def dead $pc
+
+  bb.19:
+    successors: %bb.20(0x40000000), %bb.21(0x40000000)
+
+    J2_jumpf undef %625, %bb.21, implicit-def $pc
+
+  bb.20:
+    successors: %bb.37(0x80000000)
+
+    J2_jump %bb.37, implicit-def $pc
+
+  bb.21:
+    successors: %bb.22(0x7ffff800), %bb.36(0x00000800)
+
+    ADJCALLSTACKDOWN 0, 0, implicit-def $r29, implicit-def dead $r30, implicit $r31, implicit $r30, implicit $r29
+    ADJCALLSTACKUP 0, 0, implicit-def dead $r29, implicit-def dead $r30, implicit-def dead $r31, implicit $r29
+    J2_jump %bb.22, implicit-def dead $pc
+
+  bb.22:
+    successors: %bb.35(0x30000000), %bb.23(0x50000000)
+
+    ADJCALLSTACKDOWN 0, 0, implicit-def $r29, implicit-def dead $r30, implicit $r31, implicit $r30, implicit $r29
+    ADJCALLSTACKUP 0, 0, implicit-def dead $r29, implicit-def dead $r30, implicit-def dead $r31, implicit $r29
+    J2_jumpt undef %625, %bb.35, implicit-def dead $pc
+    J2_jump %bb.23, implicit-def dead $pc
+
+  bb.23:
+    successors: %bb.24(0x7ffff800), %bb.33(0x00000800)
+
+    J2_jumpf undef %625, %bb.33, implicit-def dead $pc
+    J2_jump %bb.24, implicit-def dead $pc
+
+  bb.24:
+    successors: %bb.26(0x50000000), %bb.25(0x30000000)
+
+    J2_jumpt undef %625, %bb.26, implicit-def $pc
+
+  bb.25:
+    successors: %bb.32(0x80000000)
+
+    J2_jump %bb.32, implicit-def $pc
+
+  bb.26:
+    successors: %bb.28(0x80000000)
+
+    J2_jump %bb.28, implicit-def dead $pc
+
+  bb.27:
+    successors: %bb.28(0x7ffff800), %bb.33(0x00000800)
+
+    J2_jumpf undef %625, %bb.33, implicit-def dead $pc
+    J2_jump %bb.28, implicit-def dead $pc
+
+  bb.28:
+    successors: %bb.29(0x80000000)
+
+  bb.29 (machine-block-address-taken):
+    successors: %bb.27(0x04000000), %bb.30(0x7c000000)
+
+    J2_jumpt undef %625, %bb.27, implicit-def dead $pc
+    J2_jump %bb.30, implicit-def dead $pc
+
+  bb.30:
+    successors: %bb.31(0x04000000), %bb.29(0x7c000000)
+
+    ENDLOOP0 %bb.29, implicit-def $pc, implicit-def $lc0, implicit $sa0, implicit $lc0
+
+  bb.31:
+    successors: %bb.32(0x80000000)
+
+  bb.32:
+    successors: %bb.35(0x80000000)
+
+    J2_jump %bb.35, implicit-def dead $pc
+
+  bb.33:
+    successors: %bb.34(0x00000000), %bb.39(0x80000000)
+
+    ADJCALLSTACKDOWN 0, 0, implicit-def $r29, implicit-def dead $r30, implicit $r31, implicit $r30, implicit $r29
+    ADJCALLSTACKUP 0, 0, implicit-def dead $r29, implicit-def dead $r30, implicit-def dead $r31, implicit $r29
+    ADJCALLSTACKDOWN 0, 0, implicit-def $r29, implicit-def dead $r30, implicit $r31, implicit $r30, implicit $r29
+    ADJCALLSTACKUP 0, 0, implicit-def dead $r29, implicit-def dead $r30, implicit-def dead $r31, implicit $r29
+    J2_jump %bb.34, implicit-def dead $pc
+
+  bb.34:
+    successors:
+
+  bb.35:
+    successors: %bb.37(0x80000000)
+
+    J2_jump %bb.37, implicit-def dead $pc
+
+  bb.36 (landing-pad):
+    successors: %bb.122(0x80000000)
+    liveins: $r0, $r1
+
+    ADJCALLSTACKDOWN 0, 0, implicit-def $r29, implicit-def dead $r30, implicit $r31, implicit $r30, implicit $r29
+    ADJCALLSTACKUP 0, 0, implicit-def dead $r29, implicit-def dead $r30, implicit-def dead $r31, implicit $r29
+    J2_jump %bb.122, implicit-def dead $pc
+
+  bb.37:
+    successors: %bb.38(0x40000000), %bb.40(0x40000000)
+
+    J2_jumpf undef %625, %bb.40, implicit-def $pc
+
+  bb.38:
+    successors: %bb.43(0x80000000)
+
+    J2_jump %bb.43, implicit-def $pc
+
+  bb.39 (landing-pad):
+    successors: %bb.122(0x80000000)
+    liveins: $r0, $r1
+
+    J2_jump %bb.122, implicit-def dead $pc
+
+  bb.40:
+    successors: %bb.41(0x7ffff800), %bb.39(0x00000800)
+
+    ADJCALLSTACKDOWN 0, 0, implicit-def $r29, implicit-def dead $r30, implicit $r31, implicit $r30, implicit $r29
+    ADJCALLSTACKUP 0, 0, implicit-def dead $r29, implicit-def dead $r30, implicit-def dead $r31, implicit $r29
+    J2_jump %bb.41, implicit-def dead $pc
+
+  bb.41:
+    successors: %bb.42(0x04000000), %bb.40(0x7c000000)
+
+    J2_jumpf undef %625, %bb.40, implicit-def $pc
+
+  bb.42:
+    successors: %bb.43(0x80000000)
+
+  bb.43:
+    successors: %bb.7(0x04000000), %bb.8(0x7c000000)
+
+    J2_jumpt undef %625, %bb.7, implicit-def dead $pc
+    J2_jump %bb.8, implicit-def dead $pc
+
+  bb.44:
+    successors: %bb.45(0x30000000), %bb.119(0x50000000)
+
+    J2_jumpf undef %625, %bb.119, implicit-def dead $pc
+    J2_jump %bb.45, implicit-def dead $pc
+
+  bb.45:
+    successors: %bb.46(0x7ffff800), %bb.53(0x00000800)
+
+    ADJCALLSTACKDOWN 0, 0, implicit-def $r29, implicit-def dead $r30, implicit $r31, implicit $r30, implicit $r29
+    ADJCALLSTACKUP 0, 0, implicit-def dead $r29, implicit-def dead $r30, implicit-def dead $r31, implicit $r29
+    J2_jump %bb.46, implicit-def dead $pc
+
+  bb.46:
+    successors: %bb.47(0x7ffff800), %bb.55(0x00000800)
+
+    ADJCALLSTACKDOWN 0, 0, implicit-def $r29, implicit-def dead $r30, implicit $r31, implicit $r30, implicit $r29
+    ADJCALLSTACKUP 0, 0, implicit-def dead $r29, implicit-def dead $r30, implicit-def dead $r31, implicit $r29
+    J2_jump %bb.47, implicit-def dead $pc
+
+  bb.47:
+    successors: %bb.48(0x7ffff800), %bb.54(0x00000800)
+
+    ADJCALLSTACKDOWN 0, 0, implicit-def $r29, implicit-def dead $r30, implicit $r31, implicit $r30, implicit $r29
+    ADJCALLSTACKUP 0, 0, implicit-def dead $r29, implicit-def dead $r30, implicit-def dead $r31, implicit $r29
+    J2_jump %bb.48, implicit-def dead $pc
+
+  bb.48:
+    successors: %bb.49(0x7ffff800), %bb.55(0x00000800)
+
+    ADJCALLSTACKDOWN 0, 0, implicit-def $r29, implicit-def dead $r30, implicit $r31, implicit $r30, implicit $r29
+    ADJCALLSTACKUP 0, 0, implicit-def dead $r29, implicit-def dead $r30, implicit-def dead $r31, implicit $r29
+    J2_jump %bb.49, implicit-def dead $pc
+
+  bb.49:
+    successors: %bb.50(0x7ffff800), %bb.62(0x00000800)
+
+    ADJCALLSTACKDOWN 0, 0, implicit-def $r29, implicit-def dead $r30, implicit $r31, implicit $r30, implicit $r29
+    ADJCALLSTACKUP 0, 0, implicit-def dead $r29, implicit-def dead $r30, implicit-def dead $r31, implicit $r29
+    J2_jump %bb.50, implicit-def dead $pc
+
+  bb.50:
+    successors: %bb.51(0x80000000)
+
+  bb.51:
+    successors: %bb.52(0x7ffff800), %bb.62(0x00000800)
+
+    ADJCALLSTACKDOWN 0, 0, implicit-def $r29, implicit-def dead $r30, implicit $r31, implicit $r30, implicit $r29
+    $r0 = COPY %531
+    ADJCALLSTACKUP 0, 0, implicit-def dead $r29, implicit-def dead $r30, implicit-def dead $r31, implicit $r29
+    J2_jump %bb.52, implicit-def dead $pc
+
+  bb.52:
+    successors: %bb.56(0x7c000000), %bb.112(0x04000000)
+
+    J2_jumpt undef %625, %bb.56, implicit-def dead $pc
+    J2_jump %bb.112, implicit-def dead $pc
+
+  bb.53 (landing-pad):
+    successors: %bb.118(0x80000000)
+    liveins: $r0, $r1
+
+    J2_jump %bb.118, implicit-def dead $pc
+
+  bb.54 (landing-pad):
+    successors: %bb.117(0x80000000)
+    liveins: $r0, $r1
+
+    ADJCALLSTACKDOWN 0, 0, implicit-def $r29, implicit-def dead $r30, implicit $r31, implicit $r30, implicit $r29
+    ADJCALLSTACKUP 0, 0, implicit-def dead $r29, implicit-def dead $r30, implicit-def dead $r31, implicit $r29
+    J2_jump %bb.117, implicit-def dead $pc
+
+  bb.55 (landing-pad):
+    successors: %bb.117(0x80000000)
+    liveins: $r0, $r1
+
+    J2_jump %bb.117, implicit-def dead $pc
+
+  bb.56:
+    successors: %bb.57(0x7c000000), %bb.112(0x04000000)
+
+    J2_jumpf undef %625, %bb.112, implicit-def dead $pc
+    J2_jump %bb.57, implicit-def dead $pc
+
+  bb.57:
+    successors: %bb.58(0x7ffff800), %bb.62(0x00000800)
+
+    ADJCALLSTACKDOWN 0, 0, implicit-def $r29, implicit-def dead $r30, implicit $r31, implicit $r30, implicit $r29
+    ADJCALLSTACKUP 0, 0, implicit-def dead $r29, implicit-def dead $r30, implicit-def dead $r31, implicit $r29
+    J2_jump %bb.58, implicit-def dead $pc
+
+  bb.58:
+    successors: %bb.59(0x7ffff800), %bb.61(0x00000800)
+
+    ADJCALLSTACKDOWN 0, 0, implicit-def $r29, implicit-def dead $r30, implicit $r31, implicit $r30, implicit $r29
+    ADJCALLSTACKUP 0, 0, implicit-def dead $r29, implicit-def dead $r30, implicit-def dead $r31, implicit $r29
+    J2_jump %bb.59, implicit-def dead $pc
+
+  bb.59:
+    successors: %bb.60(0x7ffff800), %bb.62(0x00000800)
+
+    ADJCALLSTACKDOWN 0, 0, implicit-def $r29, implicit-def dead $r30, implicit $r31, implicit $r30, implicit $r29
+    ADJCALLSTACKUP 0, 0, implicit-def dead $r29, implicit-def dead $r30, implicit-def dead $r31, implicit $r29
+    J2_jump %bb.60, implicit-def dead $pc
+
+  bb.60:
+    successors: %bb.63(0x30000000), %bb.64(0x50000000)
+
+    J2_jumpt undef %625, %bb.63, implicit-def dead $pc
+    J2_jump %bb.64, implicit-def dead $pc
+
+  bb.61 (landing-pad):
+    successors: %bb.115(0x80000000)
+    liveins: $r0, $r1
+
+    ADJCALLSTACKDOWN 0, 0, implicit-def $r29, implicit-def dead $r30, implicit $r31, implicit $r30, implicit $r29
+    ADJCALLSTACKUP 0, 0, implicit-def dead $r29, implicit-def dead $r30, implicit-def dead $r31, implicit $r29
+    J2_jump %bb.115, implicit-def dead $pc
+
+  bb.62 (landing-pad):
+    successors: %bb.115(0x80000000)
+    liveins: $r0, $r1
+
+    J2_jump %bb.115, implicit-def dead $pc
+
+  bb.63:
+    successors: %bb.64(0x80000000)
+
+  bb.64:
+    successors: %bb.65(0x7ffff800), %bb.78(0x00000800)
+
+    ADJCALLSTACKDOWN 8, 0, implicit-def $r29, implicit-def dead $r30, implicit $r31, implicit $r30, implicit $r29
+    ADJCALLSTACKUP 8, 0, implicit-def dead $r29, implicit-def dead $r30, implicit-def dead $r31, implicit $r29
+    J2_jump %bb.65, implicit-def dead $pc
+
+  bb.65:
+    successors: %bb.66(0x30000000), %bb.100(0x50000000)
+
+    J2_jumpf undef %625, %bb.100, implicit-def dead $pc
+    J2_jump %bb.66, implicit-def dead $pc
+
+  bb.66:
+    successors: %bb.68(0x30000000), %bb.67(0x50000000)
+
+    J2_jumpt undef %625, %bb.68, implicit-def $pc
+
+  bb.67:
+    successors: %bb.100(0x80000000)
+
+    J2_jump %bb.100, implicit-def $pc
+
+  bb.68:
+    successors: %bb.69(0x50000000), %bb.77(0x30000000)
+
+    J2_jumpf undef %625, %bb.77, implicit-def dead $pc
+    J2_jump %bb.69, implicit-def dead $pc
+
+  bb.69:
+    successors: %bb.73(0x40000000), %bb.70(0x40000000)
+
+    J2_jumpt undef %625, %bb.73, implicit-def dead $pc
+    J2_jump %bb.70, implicit-def dead $pc
+
+  bb.70:
+    successors: %bb.71(0x80000000)
+
+  bb.71 (machine-block-address-taken):
+    successors: %bb.72(0x04000000), %bb.71(0x7c000000)
+
+    ENDLOOP0 %bb.71, implicit-def $pc, implicit-def $lc0, implicit $sa0, implicit $lc0
+    J2_jump %bb.72, implicit-def dead $pc
+
+  bb.72:
+    successors: %bb.77(0x40000000), %bb.73(0x40000000)
+
+    J2_jumpt undef %625, %bb.77, implicit-def dead $pc
+    J2_jump %bb.73, implicit-def dead $pc
+
+  bb.73:
+    successors: %bb.74(0x80000000)
+
+  bb.74:
+    successors: %bb.75(0x40000000), %bb.76(0x40000000)
+
+    J2_jumpf undef %625, %bb.76, implicit-def $pc
+    J2_jump %bb.75, implicit-def $pc
+
+  bb.75:
+    successors: %bb.76(0x04000000), %bb.75(0x7c000000)
+
+    ENDLOOP0 %bb.75, implicit-def $pc, implicit-def $lc0, implicit $sa0, implicit $lc0
+    J2_jump %bb.76, implicit-def $pc
+
+  bb.76:
+    successors: %bb.77(0x80000000)
+
+    J2_jump %bb.77, implicit-def $pc
+
+  bb.77:
+    successors: %bb.80(0x7ffff800), %bb.79(0x00000800)
+
+    ADJCALLSTACKDOWN 0, 0, implicit-def $r29, implicit-def dead $r30, implicit $r31, implicit $r30, implicit $r29
+    ADJCALLSTACKUP 0, 0, implicit-def dead $r29, implicit-def dead $r30, implicit-def dead $r31, implicit $r29
+    J2_jump %bb.80, implicit-def dead $pc
+
+  bb.78 (landing-pad):
+    successors: %bb.110(0x80000000)
+    liveins: $r0, $r1
+
+    J2_jump %bb.110, implicit-def dead $pc
+
+  bb.79 (landing-pad):
+    successors: %bb.106(0x80000000)
+    liveins: $r0, $r1
+
+    J2_jump %bb.106, implicit-def dead $pc
+
+  bb.80:
+    successors: %bb.81(0x7ffff800), %bb.92(0x00000800)
+
+    ADJCALLSTACKDOWN 24, 0, implicit-def $r29, implicit-def dead $r30, implicit $r31, implicit $r30, implicit $r29
+    ADJCALLSTACKUP 24, 0, implicit-def dead $r29, implicit-def dead $r30, implicit-def dead $r31, implicit $r29
+    J2_jump %bb.81, implicit-def dead $pc
+
+  bb.81:
+    successors: %bb.86(0x20000000), %bb.82(0x60000000)
+
+    J2_jumpt undef %625, %bb.86, implicit-def dead $pc
+    J2_jump %bb.82, implicit-def dead $pc
+
+  bb.82:
+    successors: %bb.88(0x2aaaaaab), %bb.83(0x55555555)
+
+    J2_jumpt undef %625, %bb.88, implicit-def dead $pc
+    J2_jump %bb.83, implicit-def dead $pc
+
+  bb.83:
+    successors: %bb.84(0x40000000), %bb.93(0x40000000)
+
+    J2_jumpf undef %625, %bb.93, implicit-def dead $pc
+    J2_jump %bb.84, implicit-def dead $pc
+
+  bb.84:
+    successors: %bb.85(0x7ffff800), %bb.92(0x00000800)
+
+    ADJCALLSTACKDOWN 0, 0, implicit-def $r29, implicit-def dead $r30, implicit $r31, implicit $r30, implicit $r29
+    ADJCALLSTACKUP 0, 0, implicit-def dead $r29, implicit-def dead $r30, implicit-def dead $r31, implicit $r29
+    J2_jump %bb.85, implicit-def dead $pc
+
+  bb.85:
+    successors: %bb.93(0x80000000)
+
+    J2_jump %bb.93, implicit-def dead $pc
+
+  bb.86:
+    successors: %bb.87(0x7ffff800), %bb.92(0x00000800)
+
+    ADJCALLSTACKDOWN 0, 0, implicit-def $r29, implicit-def dead $r30, implicit $r31, implicit $r30, implicit $r29
+    ADJCALLSTACKUP 0, 0, implicit-def dead $r29, implicit-def dead $r30, implicit-def dead $r31, implicit $r29
+    J2_jump %bb.87, implicit-def dead $pc
+
+  bb.87:
+    successors: %bb.93(0x80000000)
+
+    J2_jump %bb.93, implicit-def dead $pc
+
+  bb.88:
+    successors: %bb.89(0x40000000), %bb.90(0x40000000)
+
+    J2_jumpf undef %625, %bb.90, implicit-def $pc
+
+  bb.89:
+    successors: %bb.93(0x80000000)
+
+    J2_jump %bb.93, implicit-def $pc
+
+  bb.90:
+    successors: %bb.91(0x7ffff800), %bb.92(0x00000800)
+
+    ADJCALLSTACKDOWN 0, 0, implicit-def $r29, implicit-def dead $r30, implicit $r31, implicit $r30, implicit $r29
+    J2_call @_ZN8NArchive3N7z16CFolderOutStream14FlushCorruptedEi, hexagoncsr, implicit-def dead $pc, implicit-def dead $r31, implicit $r29, implicit-def $r29, implicit-def $r0
+    ADJCALLSTACKUP 0, 0, implicit-def dead $r29, implicit-def dead $r30, implicit-def dead $r31, implicit $r29
+    %354:intregs = IMPLICIT_DEF
+    J2_jump %bb.91, implicit-def dead $pc
+
+  bb.91:
+    successors: %bb.93(0x80000000)
+
+    %531:intregs = C2_mux undef %625, undef %531, undef %354
+    J2_jump %bb.93, implicit-def dead $pc
+
+  bb.92 (landing-pad):
+    successors: %bb.94(0x7ffff800), %bb.95(0x00000800)
+    liveins: $r0, $r1
+
+    %361:intregs = IMPLICIT_DEF
+    ADJCALLSTACKDOWN 0, 0, implicit-def $r29, implicit-def dead $r30, implicit $r31, implicit $r30, implicit $r29
+    ADJCALLSTACKUP 0, 0, implicit-def dead $r29, implicit-def dead $r30, implicit-def dead $r31, implicit $r29
+    ADJCALLSTACKDOWN 0, 0, implicit-def $r29, implicit-def dead $r30, implicit $r31, implicit $r30, implicit $r29
+    ADJCALLSTACKUP 0, 0, implicit-def dead $r29, implicit-def dead $r30, implicit-def dead $r31, implicit $r29
+    J2_jump %bb.94, implicit-def dead $pc
+
+  bb.93:
+    successors: %bb.96(0x80000000)
+
+    J2_jump %bb.96, implicit-def dead $pc
+
+  bb.94:
+    successors: %bb.96(0x7ffff800), %bb.79(0x00000800)
+
+    %531:intregs = C2_mux undef %625, undef %531, %361
+    ADJCALLSTACKDOWN 0, 0, implicit-def $r29, implicit-def dead $r30, implicit $r31, implicit $r30, implicit $r29
+    ADJCALLSTACKUP 0, 0, implicit-def dead $r29, implicit-def dead $r30, implicit-def dead $r31, implicit $r29
+    J2_jump %bb.96, implicit-def dead $pc
+
+  bb.95 (landing-pad):
+    successors: %bb.106(0x7ffff800), %bb.133(0x00000800)
+    liveins: $r0, $r1
+
+    ADJCALLSTACKDOWN 0, 0, implicit-def $r29, implicit-def dead $r30, implicit $r31, implicit $r30, implicit $r29
+    ADJCALLSTACKUP 0, 0, implicit-def dead $r29, implicit-def dead $r30, implicit-def dead $r31, implicit $r29
+    J2_jump %bb.106, implicit-def dead $pc
+
+  bb.96:
+    successors: %bb.99(0x30000000), %bb.97(0x50000000)
+
+    J2_jumpt undef %625, %bb.99, implicit-def dead $pc
+    J2_jump %bb.97, implicit-def dead $pc
+
+  bb.97:
+    successors: %bb.99(0x7ffff800), %bb.98(0x00000800)
+
+    ADJCALLSTACKDOWN 0, 0, implicit-def $r29, implicit-def dead $r30, implicit $r31, implicit $r30, implicit $r29
+    ADJCALLSTACKUP 0, 0, implicit-def dead $r29, implicit-def dead $r30, implicit-def dead $r31, implicit $r29
+    J2_jump %bb.99, implicit-def dead $pc
+
+  bb.98 (landing-pad):
+    successors:
+    liveins: $r0, $r1
+
+    ADJCALLSTACKDOWN 0, 0, implicit-def $r29, implicit-def dead $r30, implicit $r31, implicit $r30, implicit $r29
+    ADJCALLSTACKUP 0, 0, implicit-def dead $r29, implicit-def dead $r30, implicit-def dead $r31, implicit $r29
+
+  bb.99:
+    successors: %bb.100(0x80000000)
+
+  bb.100:
+    successors: %bb.102(0x7ffff800), %bb.101(0x00000800)
+
+    ADJCALLSTACKDOWN 0, 0, implicit-def $r29, implicit-def dead $r30, implicit $r31, implicit $r30, implicit $r29
+    ADJCALLSTACKUP 0, 0, implicit-def dead $r29, implicit-def dead $r30, implicit-def dead $r31, implicit $r29
+    J2_jump %bb.102, implicit-def dead $pc
+
+  bb.101 (landing-pad):
+    successors:
+    liveins: $r0, $r1
+
+    ADJCALLSTACKDOWN 0, 0, implicit-def $r29, implicit-def dead $r30, implicit $r31, implicit $r30, implicit $r29
+    ADJCALLSTACKUP 0, 0, implicit-def dead $r29, implicit-def dead $r30, implicit-def dead $r31, implicit $r29
+
+  bb.102:
+    successors: %bb.105(0x3efbefbf), %bb.103(0x41041041)
+
+    J2_jumpt undef %625, %bb.105, implicit-def dead $pc
+    J2_jump %bb.103, implicit-def dead $pc
+
+  bb.103:
+    successors: %bb.105(0x7c000000), %bb.104(0x04000000)
+
+    J2_jumpt undef %625, %bb.105, implicit-def $pc
+
+  bb.104:
+    successors: %bb.112(0x80000000)
+
+    J2_jump %bb.112, implicit-def $pc
+
+  bb.105:
+    successors: %bb.51(0x80000000)
+
+    J2_jump %bb.51, implicit-def dead $pc
+
+  bb.106:
+    successors: %bb.109(0x30000000), %bb.107(0x50000000)
+
+    J2_jumpt undef %625, %bb.109, implicit-def dead $pc
+    J2_jump %bb.107, implicit-def dead $pc
+
+  bb.107:
+    successors: %bb.109(0x7ffff800), %bb.108(0x00000800)
+
+    ADJCALLSTACKDOWN 0, 0, implicit-def $r29, implicit-def dead $r30, implicit $r31, implicit $r30, implicit $r29
+    ADJCALLSTACKUP 0, 0, implicit-def dead $r29, implicit-def dead $r30, implicit-def dead $r31, implicit $r29
+    J2_jump %bb.109, implicit-def dead $pc
+
+  bb.108 (landing-pad):
+    successors:
+    liveins: $r0, $r1
+
+    ADJCALLSTACKDOWN 0, 0, implicit-def $r29, implicit-def dead $r30, implicit $r31, implicit $r30, implicit $r29
+    ADJCALLSTACKUP 0, 0, implicit-def dead $r29, implicit-def dead $r30, implicit-def dead $r31, implicit $r29
+
+  bb.109:
+    successors: %bb.110(0x80000000)
+
+  bb.110:
+    successors: %bb.115(0x7ffff800), %bb.111(0x00000800)
+
+    ADJCALLSTACKDOWN 0, 0, implicit-def $r29, implicit-def dead $r30, implicit $r31, implicit $r30, implicit $r29
+    ADJCALLSTACKUP 0, 0, implicit-def dead $r29, implicit-def dead $r30, implicit-def dead $r31, implicit $r29
+    J2_jump %bb.115, implicit-def dead $pc
+
+  bb.111 (landing-pad):
+    successors:
+    liveins: $r0, $r1
+
+    ADJCALLSTACKDOWN 0, 0, implicit-def $r29, implicit-def dead $r30, implicit $r31, implicit $r30, implicit $r29
+    ADJCALLSTACKUP 0, 0, implicit-def dead $r29, implicit-def dead $r30, implicit-def dead $r31, implicit $r29
+
+  bb.112:
+    successors: %bb.114(0x7ffff800), %bb.113(0x00000800)
+
+    ADJCALLSTACKDOWN 0, 0, implicit-def $r29, implicit-def dead $r30, implicit $r31, implicit $r30, implicit $r29
+    ADJCALLSTACKUP 0, 0, implicit-def dead $r29, implicit-def dead $r30, implicit-def dead $r31, implicit $r29
+    J2_jump %bb.114, implicit-def dead $pc
+
+  bb.113 (landing-pad):
+    successors:
+    liveins: $r0, $r1
+
+    ADJCALLSTACKDOWN 0, 0, implicit-def $r29, implicit-def dead $r30, implicit $r31, implicit $r30, implicit $r29
+    ADJCALLSTACKUP 0, 0, implicit-def dead $r29, implicit-def dead $r30, implicit-def dead $r31, implicit $r29
+
+  bb.114:
+    successors: %bb.119(0x80000000)
+
+    ADJCALLSTACKDOWN 0, 0, implicit-def $r29, implicit-def dead $r30, implicit $r31, implicit $r30, implicit $r29
+    ADJCALLSTACKUP 0, 0, implicit-def dead $r29, implicit-def dead $r30, implicit-def dead $r31, implicit $r29
+    J2_jump %bb.119, implicit-def dead $pc
+
+  bb.115:
+    successors: %bb.117(0x7ffff800), %bb.116(0x00000800)
+
+    ADJCALLSTACKDOWN 0, 0, implicit-def $r29, implicit-def dead $r30, implicit $r31, implicit $r30, implicit $r29
+    ADJCALLSTACKUP 0, 0, implicit-def dead $r29, implicit-def dead $r30, implicit-def dead $r31, implicit $r29
+    J2_jump %bb.117, implicit-def dead $pc
+
+  bb.116 (landing-pad):
+    successors:
+    liveins: $r0, $r1
+
+    ADJCALLSTACKDOWN 0, 0, implicit-def $r29, implicit-def dead $r30, implicit $r31, implicit $r30, implicit $r29
+    ADJCALLSTACKUP 0, 0, implicit-def dead $r29, implicit-def dead $r30, implicit-def dead $r31, implicit $r29
+
+  bb.117:
+    successors: %bb.118(0x80000000)
+
+    ADJCALLSTACKDOWN 0, 0, implicit-def $r29, implicit-def dead $r30, implicit $r31, implicit $r30, implicit $r29
+    ADJCALLSTACKUP 0, 0, implicit-def dead $r29, implicit-def dead $r30, implicit-def dead $r31, implicit $r29
+
+  bb.118:
+    successors: %bb.123(0x80000000)
+
+    ADJCALLSTACKDOWN 0, 0, implicit-def $r29, implicit-def dead $r30, implicit $r31, implicit $r30, implicit $r29
+    ADJCALLSTACKUP 0, 0, implicit-def dead $r29, implicit-def dead $r30, implicit-def dead $r31, implicit $r29
+    J2_jump %bb.123, implicit-def dead $pc
+
+  bb.119:
+    successors: %bb.121(0x7ffff800), %bb.120(0x00000800)
+
+    ADJCALLSTACKDOWN 0, 0, implicit-def $r29, implicit-def dead $r30, implicit $r31, implicit $r30, implicit $r29
+    ADJCALLSTACKUP 0, 0, implicit-def dead $r29, implicit-def dead $r30, implicit-def dead $r31, implicit $r29
+    J2_jump %bb.121, implicit-def dead $pc
+
+  bb.120 (landing-pad):
+    successors:
+    liveins: $r0, $r1
+
+    ADJCALLSTACKDOWN 0, 0, implicit-def $r29, implicit-def dead $r30, implicit $r31, implicit $r30, implicit $r29
+    ADJCALLSTACKUP 0, 0, implicit-def dead $r29, implicit-def dead $r30, implicit-def dead $r31, implicit $r29
+
+  bb.121:
+    successors: %bb.126(0x80000000)
+
+    ADJCALLSTACKDOWN 0, 0, implicit-def $r29, implicit-def dead $r30, implicit $r31, implicit $r30, implicit $r29
+    ADJCALLSTACKUP 0, 0, implicit-def dead $r29, implicit-def dead $r30, implicit-def dead $r31, implicit $r29
+    J2_jump %bb.126, implicit-def dead $pc
+
+  bb.122:
+    successors: %bb.128(0x30000000), %bb.123(0x50000000)
+
+    ADJCALLSTACKDOWN 0, 0, implicit-def $r29, implicit-def dead $r30, implicit $r31, implicit $r30, implicit $r29
+    ADJCALLSTACKUP 0, 0, implicit-def dead $r29, implicit-def dead $r30, implicit-def dead $r31, implicit $r29
+    J2_jumpt undef %625, %bb.128, implicit-def dead $pc
+    J2_jump %bb.123, implicit-def dead $pc
+
+  bb.123:
+    successors: %bb.128(0x7ffff800), %bb.124(0x00000800)
+
+    ADJCALLSTACKDOWN 0, 0, implicit-def $r29, implicit-def dead $r30, implicit $r31, implicit $r30, implicit $r29
+    ADJCALLSTACKUP 0, 0, implicit-def dead $r29, implicit-def dead $r30, implicit-def dead $r31, implicit $r29
+    J2_jump %bb.128, implicit-def dead $pc
+
+  bb.124 (landing-pad):
+    successors:
+    liveins: $r0, $r1
+
+    ADJCALLSTACKDOWN 0, 0, implicit-def $r29, implicit-def dead $r30, implicit $r31, implicit $r30, implicit $r29
+    ADJCALLSTACKUP 0, 0, implicit-def dead $r29, implicit-def dead $r30, implicit-def dead $r31, implicit $r29
+
+  bb.125:
+    successors: %bb.132(0x30000000), %bb.126(0x50000000)
+
+    %531:intregs = IMPLICIT_DEF
+    J2_jumpt undef %625, %bb.132, implicit-def dead $pc
+    J2_jump %bb.126, implicit-def dead $pc
+
+  bb.126:
+    successors: %bb.132(0x7ffff800), %bb.127(0x00000800)
+
+    ADJCALLSTACKDOWN 0, 0, implicit-def $r29, implicit-def dead $r30, implicit $r31, implicit $r30, implicit $r29
+    ADJCALLSTACKUP 0, 0, implicit-def dead $r29, implicit-def dead $r30, implicit-def dead $r31, implicit $r29
+    J2_jump %bb.132, implicit-def dead $pc
+
+  bb.127 (landing-pad):
+    successors:
+    liveins: $r0, $r1
+
+    ADJCALLSTACKDOWN 0, 0, implicit-def $r29, implicit-def dead $r30, implicit $r31, implicit $r30, implicit $r29
+    ADJCALLSTACKUP 0, 0, implicit-def dead $r29, implicit-def dead $r30, implicit-def dead $r31, implicit $r29
+
+  bb.128:
+    successors: %bb.129(0x00000800), %bb.130(0x7ffff800)
+
+    ADJCALLSTACKDOWN 0, 0, implicit-def $r29, implicit-def dead $r30, implicit $r31, implicit $r30, implicit $r29
+    ADJCALLSTACKUP 0, 0, implicit-def dead $r29, implicit-def dead $r30, implicit-def dead $r31, implicit $r29
+    J2_jumpf undef %625, %bb.130, implicit-def dead $pc
+    J2_jump %bb.129, implicit-def dead $pc
+
+  bb.129:
+    successors: %bb.134(0x00000000), %bb.131(0x80000000)
+
+    ADJCALLSTACKDOWN 0, 0, implicit-def $r29, implicit-def dead $r30, implicit $r31, implicit $r30, implicit $r29
+    ADJCALLSTACKUP 0, 0, implicit-def dead $r29, implicit-def dead $r30, implicit-def dead $r31, implicit $r29
+    ADJCALLSTACKDOWN 0, 0, implicit-def $r29, implicit-def dead $r30, implicit $r31, implicit $r30, implicit $r29
+    ADJCALLSTACKUP 0, 0, implicit-def dead $r29, implicit-def dead $r30, implicit-def dead $r31, implicit $r29
+    J2_jump %bb.134, implicit-def dead $pc
+
+  bb.130:
+    successors: %bb.132(0x80000000)
+
+    ADJCALLSTACKDOWN 0, 0, implicit-def $r29, implicit-def dead $r30, implicit $r31, implicit $r30, implicit $r29
+    ADJCALLSTACKUP 0, 0, implicit-def dead $r29, implicit-def dead $r30, implicit-def dead $r31, implicit $r29
+    %531:intregs = IMPLICIT_DEF
+    J2_jump %bb.132, implicit-def dead $pc
+
+  bb.131 (landing-pad):
+    successors:
+    liveins: $r0, $r1
+
+    ADJCALLSTACKDOWN 0, 0, implicit-def $r29, implicit-def dead $r30, implicit $r31, implicit $r30, implicit $r29
+    ADJCALLSTACKUP 0, 0, implicit-def dead $r29, implicit-def dead $r30, implicit-def dead $r31, implicit $r29
+    ADJCALLSTACKDOWN 0, 0, implicit-def $r29, implicit-def dead $r30, implicit $r31, implicit $r30, implicit $r29
+    ADJCALLSTACKUP 0, 0, implicit-def dead $r29, implicit-def dead $r30, implicit-def dead $r31, implicit $r29
+
+  bb.132:
+    PS_jmpret $r31, implicit-def dead $pc
+
+  bb.133 (landing-pad):
+    successors:
+    liveins: $r0, $r1
+
+    ADJCALLSTACKDOWN 0, 0, implicit-def $r29, implicit-def dead $r30, implicit $r31, implicit $r30, implicit $r29
+    ADJCALLSTACKUP 0, 0, implicit-def dead $r29, implicit-def dead $r30, implicit-def dead $r31, implicit $r29
+
+  bb.134:
+...

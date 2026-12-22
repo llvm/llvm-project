@@ -4,22 +4,22 @@
 ; DebugLine for the branch is emitted before OpLoopControlINTEL.
 ; DebugLine/DebugNoLine must not appear after it.
 
-; CHECK-DAG: [[EXT:%[0-9]+]] = OpExtInstImport "NonSemantic.Shader.DebugInfo.100"
-; CHECK-DAG: [[VOID:%[0-9]+]] = OpTypeVoid
-; CHECK-DAG: [[I32:%[0-9]+]] = OpTypeInt 32 0
-; CHECK-DAG: [[PATH:%[0-9]+]] = OpString "{{[/\\]}}src{{[/\\]}}debug-line-loop-control-intel.c"
-; CHECK-DAG: [[DS:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugSource [[PATH]]
-; CHECK-DAG: [[V5:%[0-9]+]] = OpConstant [[I32]] 5{{$}}
-; CHECK-DAG: [[V6:%[0-9]+]] = OpConstant [[I32]] 6{{$}}
-; CHECK-DAG: [[V50:%[0-9]+]] = OpConstant [[I32]] 50{{$}}
-; CHECK-DAG: [[V51:%[0-9]+]] = OpConstant [[I32]] 51{{$}}
-; CHECK-DAG: [[V99:%[0-9]+]] = OpConstant [[I32]] 99{{$}}
+; CHECK-DAG: %[[#EXT:]] = OpExtInstImport "NonSemantic.Shader.DebugInfo.100"
+; CHECK-DAG: %[[#VOID:]] = OpTypeVoid
+; CHECK-DAG: %[[#I32:]] = OpTypeInt 32 0
+; CHECK-DAG: %[[#PATH:]] = OpString "{{[/\\]}}src{{[/\\]}}debug-line-loop-control-intel.c"
+; CHECK-DAG: %[[#DS:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugSource %[[#PATH]]
+; CHECK-DAG: %[[#V5:]] = OpConstant %[[#I32]] 5{{$}}
+; CHECK-DAG: %[[#V6:]] = OpConstant %[[#I32]] 6{{$}}
+; CHECK-DAG: %[[#V50:]] = OpConstant %[[#I32]] 50{{$}}
+; CHECK-DAG: %[[#V51:]] = OpConstant %[[#I32]] 51{{$}}
+; CHECK-DAG: %[[#V99:]] = OpConstant %[[#I32]] 99{{$}}
 
 ; Latch: DebugLine for the add, then branch's DebugLine before OpLoopControlINTEL,
 ; then the branch with no DebugLine/DebugNoLine in between.
-; CHECK:      OpExtInst [[VOID]] [[EXT]] DebugLine [[DS]] [[V5]] [[V5]] [[V5]] [[V6]]
+; CHECK:      OpExtInst %[[#VOID]] %[[#EXT]] DebugLine %[[#DS]] %[[#V5]] %[[#V5]] %[[#V5]] %[[#V6]]
 ; CHECK-NEXT: OpIAdd
-; CHECK-NEXT: OpExtInst [[VOID]] [[EXT]] DebugLine [[DS]] [[V99]] [[V99]] [[V50]] [[V51]]
+; CHECK-NEXT: OpExtInst %[[#VOID]] %[[#EXT]] DebugLine %[[#DS]] %[[#V99]] %[[#V99]] %[[#V50]] %[[#V51]]
 ; CHECK-NEXT: OpLoopControlINTEL Unroll
 ; CHECK-NEXT: OpBranch
 

@@ -30,20 +30,20 @@ llvm.func @taskgroup_task_reduction_single(%x: !llvm.ptr) {
 // CHECK:         %[[ARR:.+]] = alloca [1 x %kmp_taskred_input_t]
 // CHECK:         call void @__kmpc_taskgroup(
 // Descriptor entry 0.
-// CHECK:         %[[GEP0:.+]] = getelementptr inbounds [1 x %kmp_taskred_input_t], ptr %[[ARR]], i32 0, i32 0
-// CHECK:         %[[SHAR:.+]] = getelementptr {{.+}} %kmp_taskred_input_t, ptr %[[GEP0]], i32 0, i32 0
+// CHECK:         %[[GEP0:.+]] = getelementptr inbounds i8, ptr %[[ARR]], i64 0
+// CHECK:         %[[SHAR:.+]] = getelementptr {{.+}} i8, ptr %[[GEP0]], i64 0
 // CHECK:         store ptr %[[X]], ptr %[[SHAR]]
-// CHECK:         %[[ORIG:.+]] = getelementptr {{.+}} %kmp_taskred_input_t, ptr %[[GEP0]], i32 0, i32 1
+// CHECK:         %[[ORIG:.+]] = getelementptr {{.+}} i8, ptr %[[GEP0]], i64 8
 // CHECK:         store ptr %[[X]], ptr %[[ORIG]]
-// CHECK:         %[[SZF:.+]] = getelementptr {{.+}} %kmp_taskred_input_t, ptr %[[GEP0]], i32 0, i32 2
+// CHECK:         %[[SZF:.+]] = getelementptr {{.+}} i8, ptr %[[GEP0]], i64 16
 // CHECK:         store i64 4, ptr %[[SZF]]
-// CHECK:         %[[INITF:.+]] = getelementptr {{.+}} %kmp_taskred_input_t, ptr %[[GEP0]], i32 0, i32 3
+// CHECK:         %[[INITF:.+]] = getelementptr {{.+}} i8, ptr %[[GEP0]], i64 24
 // CHECK:         store ptr @__omp_taskred_add_i32.red.init, ptr %[[INITF]]
-// CHECK:         %[[FINIF:.+]] = getelementptr {{.+}} %kmp_taskred_input_t, ptr %[[GEP0]], i32 0, i32 4
+// CHECK:         %[[FINIF:.+]] = getelementptr {{.+}} i8, ptr %[[GEP0]], i64 32
 // CHECK:         store ptr null, ptr %[[FINIF]]
-// CHECK:         %[[COMBF:.+]] = getelementptr {{.+}} %kmp_taskred_input_t, ptr %[[GEP0]], i32 0, i32 5
+// CHECK:         %[[COMBF:.+]] = getelementptr {{.+}} i8, ptr %[[GEP0]], i64 40
 // CHECK:         store ptr @__omp_taskred_add_i32.red.comb, ptr %[[COMBF]]
-// CHECK:         %[[FLAGSF:.+]] = getelementptr {{.+}} %kmp_taskred_input_t, ptr %[[GEP0]], i32 0, i32 6
+// CHECK:         %[[FLAGSF:.+]] = getelementptr {{.+}} i8, ptr %[[GEP0]], i64 48
 // CHECK:         store i32 0, ptr %[[FLAGSF]]
 // CHECK:         call ptr @__kmpc_taskred_init(i32 %{{.+}}, i32 1, ptr %[[ARR]])
 // CHECK:         call void @__kmpc_end_taskgroup(
@@ -90,10 +90,10 @@ llvm.func @taskgroup_task_reduction_single_as1(%x: !llvm.ptr<1>) {
 // CHECK-SAME:    ptr addrspace(1) %[[X:.+]])
 // CHECK:         %[[ARR:.+]] = alloca [1 x %kmp_taskred_input_t]
 // CHECK:         %[[X_CAST:.+]] = addrspacecast ptr addrspace(1) %[[X]] to ptr
-// CHECK:         %[[GEP0:.+]] = getelementptr inbounds [1 x %kmp_taskred_input_t], ptr %[[ARR]], i32 0, i32 0
-// CHECK:         %[[SHAR:.+]] = getelementptr {{.+}} %kmp_taskred_input_t, ptr %[[GEP0]], i32 0, i32 0
+// CHECK:         %[[GEP0:.+]] = getelementptr inbounds i8, ptr %[[ARR]], i64 0
+// CHECK:         %[[SHAR:.+]] = getelementptr {{.+}} i8, ptr %[[GEP0]], i64 0
 // CHECK:         store ptr %[[X_CAST]], ptr %[[SHAR]]
-// CHECK:         %[[ORIG:.+]] = getelementptr {{.+}} %kmp_taskred_input_t, ptr %[[GEP0]], i32 0, i32 1
+// CHECK:         %[[ORIG:.+]] = getelementptr {{.+}} i8, ptr %[[GEP0]], i64 8
 // CHECK:         store ptr %[[X_CAST]], ptr %[[ORIG]]
 
 // CHECK-LABEL: define internal void @__omp_taskred_add_i32_as1.red.init(
@@ -187,36 +187,36 @@ llvm.func @taskgroup_task_reduction_multi(%x: !llvm.ptr, %y: !llvm.ptr) {
 // CHECK:         %[[ARR2:.+]] = alloca [2 x %kmp_taskred_input_t]
 // CHECK:         call void @__kmpc_taskgroup(
 // Descriptor entry 0: @add_i32 on %x.
-// CHECK:         %[[E0:.+]] = getelementptr inbounds [2 x %kmp_taskred_input_t], ptr %[[ARR2]], i32 0, i32 0
-// CHECK:         %[[E0_SHAR:.+]] = getelementptr {{.+}} %kmp_taskred_input_t, ptr %[[E0]], i32 0, i32 0
+// CHECK:         %[[E0:.+]] = getelementptr inbounds i8, ptr %[[ARR2]], i64 0
+// CHECK:         %[[E0_SHAR:.+]] = getelementptr {{.+}} i8, ptr %[[E0]], i64 0
 // CHECK:         store ptr %[[XA]], ptr %[[E0_SHAR]]
-// CHECK:         %[[E0_ORIG:.+]] = getelementptr {{.+}} %kmp_taskred_input_t, ptr %[[E0]], i32 0, i32 1
+// CHECK:         %[[E0_ORIG:.+]] = getelementptr {{.+}} i8, ptr %[[E0]], i64 8
 // CHECK:         store ptr %[[XA]], ptr %[[E0_ORIG]]
-// CHECK:         %[[E0_SZ:.+]] = getelementptr {{.+}} %kmp_taskred_input_t, ptr %[[E0]], i32 0, i32 2
+// CHECK:         %[[E0_SZ:.+]] = getelementptr {{.+}} i8, ptr %[[E0]], i64 16
 // CHECK:         store i64 4, ptr %[[E0_SZ]]
-// CHECK:         %[[E0_INIT:.+]] = getelementptr {{.+}} %kmp_taskred_input_t, ptr %[[E0]], i32 0, i32 3
+// CHECK:         %[[E0_INIT:.+]] = getelementptr {{.+}} i8, ptr %[[E0]], i64 24
 // CHECK:         store ptr @__omp_taskred_add_i32.red.init, ptr %[[E0_INIT]]
-// CHECK:         %[[E0_FINI:.+]] = getelementptr {{.+}} %kmp_taskred_input_t, ptr %[[E0]], i32 0, i32 4
+// CHECK:         %[[E0_FINI:.+]] = getelementptr {{.+}} i8, ptr %[[E0]], i64 32
 // CHECK:         store ptr null, ptr %[[E0_FINI]]
-// CHECK:         %[[E0_COMB:.+]] = getelementptr {{.+}} %kmp_taskred_input_t, ptr %[[E0]], i32 0, i32 5
+// CHECK:         %[[E0_COMB:.+]] = getelementptr {{.+}} i8, ptr %[[E0]], i64 40
 // CHECK:         store ptr @__omp_taskred_add_i32.red.comb, ptr %[[E0_COMB]]
-// CHECK:         %[[E0_FL:.+]] = getelementptr {{.+}} %kmp_taskred_input_t, ptr %[[E0]], i32 0, i32 6
+// CHECK:         %[[E0_FL:.+]] = getelementptr {{.+}} i8, ptr %[[E0]], i64 48
 // CHECK:         store i32 0, ptr %[[E0_FL]]
 // Descriptor entry 1: @mul_i64 on %y.
-// CHECK:         %[[E1:.+]] = getelementptr inbounds [2 x %kmp_taskred_input_t], ptr %[[ARR2]], i32 0, i32 1
-// CHECK:         %[[E1_SHAR:.+]] = getelementptr {{.+}} %kmp_taskred_input_t, ptr %[[E1]], i32 0, i32 0
+// CHECK:         %[[E1:.+]] = getelementptr inbounds i8, ptr %[[ARR2]], i64 56
+// CHECK:         %[[E1_SHAR:.+]] = getelementptr {{.+}} i8, ptr %[[E1]], i64 0
 // CHECK:         store ptr %[[YA]], ptr %[[E1_SHAR]]
-// CHECK:         %[[E1_ORIG:.+]] = getelementptr {{.+}} %kmp_taskred_input_t, ptr %[[E1]], i32 0, i32 1
+// CHECK:         %[[E1_ORIG:.+]] = getelementptr {{.+}} i8, ptr %[[E1]], i64 8
 // CHECK:         store ptr %[[YA]], ptr %[[E1_ORIG]]
-// CHECK:         %[[E1_SZ:.+]] = getelementptr {{.+}} %kmp_taskred_input_t, ptr %[[E1]], i32 0, i32 2
+// CHECK:         %[[E1_SZ:.+]] = getelementptr {{.+}} i8, ptr %[[E1]], i64 16
 // CHECK:         store i64 8, ptr %[[E1_SZ]]
-// CHECK:         %[[E1_INIT:.+]] = getelementptr {{.+}} %kmp_taskred_input_t, ptr %[[E1]], i32 0, i32 3
+// CHECK:         %[[E1_INIT:.+]] = getelementptr {{.+}} i8, ptr %[[E1]], i64 24
 // CHECK:         store ptr @__omp_taskred_mul_i64.red.init, ptr %[[E1_INIT]]
-// CHECK:         %[[E1_FINI:.+]] = getelementptr {{.+}} %kmp_taskred_input_t, ptr %[[E1]], i32 0, i32 4
+// CHECK:         %[[E1_FINI:.+]] = getelementptr {{.+}} i8, ptr %[[E1]], i64 32
 // CHECK:         store ptr null, ptr %[[E1_FINI]]
-// CHECK:         %[[E1_COMB:.+]] = getelementptr {{.+}} %kmp_taskred_input_t, ptr %[[E1]], i32 0, i32 5
+// CHECK:         %[[E1_COMB:.+]] = getelementptr {{.+}} i8, ptr %[[E1]], i64 40
 // CHECK:         store ptr @__omp_taskred_mul_i64.red.comb, ptr %[[E1_COMB]]
-// CHECK:         %[[E1_FL:.+]] = getelementptr {{.+}} %kmp_taskred_input_t, ptr %[[E1]], i32 0, i32 6
+// CHECK:         %[[E1_FL:.+]] = getelementptr {{.+}} i8, ptr %[[E1]], i64 48
 // CHECK:         store i32 0, ptr %[[E1_FL]]
 // CHECK:         call ptr @__kmpc_taskred_init(i32 %{{.+}}, i32 2, ptr %[[ARR2]])
 

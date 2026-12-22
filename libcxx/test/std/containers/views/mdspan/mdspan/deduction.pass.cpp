@@ -51,7 +51,7 @@
 #include <cassert>
 #include <cstddef>
 #include <concepts>
-#include <span> // dynamic_extent
+#include <span>
 #include <type_traits>
 
 #include "test_macros.h"

@@ -42,6 +42,12 @@ tablegen("BPFGenRegisterBank") {
   td_file = "BPF.td"
 }
 
+tablegen("BPFOptions") {
+  visibility = [ ":LLVMBPFCodeGen" ]
+  args = [ "-gen-opt-parser-defs" ]
+  td_file = "BPFOptions.td"
+}
+
 static_library("LLVMBPFCodeGen") {
   deps = [
     ":BPFGenCallingConv",
@@ -51,6 +57,7 @@ static_library("LLVMBPFCodeGen") {
     ":BPFGenMCPseudoLowering",
     ":BPFGenRegisterBank",
     ":BPFGenSDNodeInfo",
+    ":BPFOptions",
     "MCTargetDesc",
     "TargetInfo",
     "//llvm/include/llvm/Config:llvm-config",
@@ -61,6 +68,7 @@ static_library("LLVMBPFCodeGen") {
     "//llvm/lib/CodeGen/SelectionDAG",
     "//llvm/lib/IR",
     "//llvm/lib/MC",
+    "//llvm/lib/Option",
     "//llvm/lib/Support",
     "//llvm/lib/Target",
     "//llvm/lib/TargetParser",

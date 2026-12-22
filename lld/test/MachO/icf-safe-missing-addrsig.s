@@ -11,6 +11,8 @@
 # RUN: FileCheck %s --check-prefix=NO-ADDRSIG-SAFE < %t/without-addrsig-safe.map
 # RUN: FileCheck %s --check-prefix=ADDRSIG-SAFE-THUNKS < %t/with-addrsig-safe-thunks.map
 # RUN: FileCheck %s --check-prefix=NO-ADDRSIG-SAFE-THUNKS < %t/without-addrsig-safe-thunks.map
+# RUN: %lld -arch arm64 -lSystem --icf=relaxed_thunks -dylib -map - -o %t/with-addrsig-relaxed.dylib %t/with-addrsig.o | FileCheck %s --check-prefix=ADDRSIG-SAFE-THUNKS
+# RUN: %lld -arch arm64 -lSystem --icf=relaxed_thunks -dylib -map - -o %t/without-addrsig-relaxed.dylib %t/without-addrsig.o | FileCheck %s --check-prefix=NO-ADDRSIG-SAFE-THUNKS
 
 # RUN: llvm-mc -filetype=obj -triple=arm64-apple-darwin %t/invalid-addrsig.s -o %t/invalid-addrsig.o
 # RUN: not %lld -arch arm64 -lSystem --icf=safe -dylib -o /dev/null %t/invalid-addrsig.o 2>&1 | FileCheck %s --check-prefix=INVALID-ADDRSIG
@@ -41,8 +43,8 @@
 
 # NO-ADDRSIG-SAFE-THUNKS:      0x00000008 [  2] _f1
 # NO-ADDRSIG-SAFE-THUNKS-NEXT: 0x00000008 [  2] _g1
-# NO-ADDRSIG-SAFE-THUNKS:      0x00000004 [  2] _g2
-# NO-ADDRSIG-SAFE-THUNKS-NEXT: 0x00000004 [  2] _f2
+# NO-ADDRSIG-SAFE-THUNKS:      0x00000004 [  2] _f2
+# NO-ADDRSIG-SAFE-THUNKS-NEXT: 0x00000004 [  2] _g2
 
 #--- with-addrsig.s
 .subsections_via_symbols

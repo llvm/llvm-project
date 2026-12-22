@@ -345,6 +345,21 @@ func.func @linalg_copy_empty() -> tensor<26xi32> {
 
 // -----
 
+// CHECK-LABEL: func @insert_slice_empty(
+// CHECK: %[[ret:.*]] = memref.alloc()
+// CHECK-NEXT: return %[[ret]]
+// CHECK-ELIM-LABEL: func @insert_slice_empty(
+// CHECK-ELIM-NEXT: %[[empty:.*]] = tensor.empty() : tensor<4xf32>
+// CHECK-ELIM-NEXT: %[[ins:.*]] = tensor.insert_slice %[[empty]] into %[[empty]][0] [4] [1]
+// CHECK-ELIM-NEXT: return %[[ins]]
+func.func @insert_slice_empty() -> tensor<4xf32> {
+  %0 = tensor.empty() : tensor<4xf32>
+  %1 = tensor.insert_slice %0 into %0[0] [4] [1] : tensor<4xf32> into tensor<4xf32>
+  return %1 : tensor<4xf32>
+}
+
+// -----
+
 // CHECK-ELIM-LABEL: func @multiple_materialize_in_destination_buffer(
 //  CHECK-ELIM-SAME:     %[[m:.*]]: memref<5xf32>
 //       CHECK-ELIM:   tensor.empty

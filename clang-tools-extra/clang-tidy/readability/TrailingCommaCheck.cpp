@@ -44,6 +44,15 @@ static bool isSingleLine(SourceRange Range, const SourceManager &SM) {
          SM.getExpansionLineNumber(Range.getEnd());
 }
 
+static bool isMultipleLines(SourceRange Range, const SourceManager &SM,
+                            const LangOptions &LangOpts) {
+  return Range.isValid() &&
+         !isSingleLine(Lexer::makeFileCharRange(
+                           CharSourceRange::getTokenRange(Range), SM, LangOpts)
+                           .getAsRange(),
+                       SM);
+}
+
 static bool isPreprocessorDirectiveToken(const Token &Tok,
                                          const SourceManager &SM,
                                          const LangOptions &LangOpts) {
@@ -122,6 +131,12 @@ void TrailingCommaCheck::checkEnumDecl(const EnumDecl *Enum,
   if (Policy == CommaPolicyKind::Ignore)
     return;
 
+  if (Policy == CommaPolicyKind::Append &&
+      llvm::hasSingleElement(Enum->enumerators()) &&
+      isMultipleLines((*Enum->enumerator_begin())->getSourceRange(),
+                      *Result.SourceManager, getLangOpts()))
+    return;
+
   const std::optional<Token> LastTok = Lexer::findPreviousToken(
       Enum->getBraceRange().getEnd(), *Result.SourceManager, getLangOpts(),
       /*IncludeComments=*/false);
@@ -157,6 +172,11 @@ void TrailingCommaCheck::checkInitListExpr(
 
   // Skip pack expansions - they already have special syntax with '...'
   if (isa<PackExpansionExpr>(LastInit))
+    return;
+
+  if (Policy == CommaPolicyKind::Append && InitList->getNumInits() == 1 &&
+      isMultipleLines(LastInit->getSourceRange(), *Result.SourceManager,
+                      getLangOpts()))
     return;
 
   const std::optional<Token> NextTok =

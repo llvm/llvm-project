@@ -3,13 +3,13 @@
 
 ; Test the encoding of the flags in the DISubroutineType
 
-; CHECK: [[ext:%[0-9]+]] = OpExtInstImport "NonSemantic.Shader.DebugInfo.100"
-; CHECK-DAG: [[type_void:%[0-9]+]] = OpTypeVoid
-; CHECK-DAG: [[type_int32:%[0-9]+]] = OpTypeInt 32 0
-; CHECK-DAG: [[flag_zero:%[0-9]+]] = OpConstant [[type_int32]] 0{{$}}
-; CHECK-DAG: [[flag_prototyped:%[0-9]+]] = OpConstant [[type_int32]] 128{{$}}
-; CHECK-DAG: [[dbg_ptr:%[0-9]+]] = OpExtInst [[type_void]] [[ext]] DebugTypePointer {{.*}} {{.*}} [[flag_zero]]
-; CHECK: OpExtInst [[type_void]] [[ext]] DebugTypeFunction [[flag_prototyped]] [[type_void]] [[dbg_ptr]]
+; CHECK: %[[#ext:]] = OpExtInstImport "NonSemantic.Shader.DebugInfo.100"
+; CHECK-DAG: %[[#type_void:]] = OpTypeVoid
+; CHECK-DAG: %[[#type_int32:]] = OpTypeInt 32 0
+; CHECK-DAG: %[[#flag_zero:]] = OpConstant %[[#type_int32]] 0{{$}}
+; CHECK-DAG: %[[#flag_prototyped:]] = OpConstant %[[#type_int32]] 128{{$}}
+; CHECK-DAG: %[[#dbg_ptr:]] = OpExtInst %[[#type_void]] %[[#ext]] DebugTypePointer {{.*}} {{.*}} %[[#flag_zero]]
+; CHECK: OpExtInst %[[#type_void]] %[[#ext]] DebugTypeFunction %[[#flag_prototyped]] %[[#type_void]] %[[#dbg_ptr]]
 
 target triple = "spirv64-unknown-unknown"
 

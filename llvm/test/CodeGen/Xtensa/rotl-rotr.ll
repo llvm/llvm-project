@@ -99,31 +99,31 @@ define i64 @rotr_64(i64 %x, i64 %y) nounwind {
 ; XTENSA-NEXT:    or a10, a11, a11
 ; XTENSA-NEXT:  .LBB3_2:
 ; XTENSA-NEXT:    movi a11, 32
-; XTENSA-NEXT:    sub a6, a11, a4
-; XTENSA-NEXT:    movi a11, 64
 ; XTENSA-NEXT:    sub a11, a11, a4
-; XTENSA-NEXT:    ssl a11
-; XTENSA-NEXT:    sll a7, a2
-; XTENSA-NEXT:    blt a6, a9, .LBB3_4
+; XTENSA-NEXT:    movi a7, 64
+; XTENSA-NEXT:    sub a7, a7, a4
+; XTENSA-NEXT:    ssl a7
+; XTENSA-NEXT:    sll a6, a2
+; XTENSA-NEXT:    blt a11, a9, .LBB3_4
 ; XTENSA-NEXT:  # %bb.3:
-; XTENSA-NEXT:    or a7, a9, a9
+; XTENSA-NEXT:    or a6, a9, a9
 ; XTENSA-NEXT:  .LBB3_4:
+; XTENSA-NEXT:    ssl a7
+; XTENSA-NEXT:    src a7, a3, a2
 ; XTENSA-NEXT:    ssl a11
-; XTENSA-NEXT:    src a11, a3, a2
-; XTENSA-NEXT:    ssl a6
 ; XTENSA-NEXT:    sll a5, a2
-; XTENSA-NEXT:    blt a6, a9, .LBB3_6
+; XTENSA-NEXT:    blt a11, a9, .LBB3_6
 ; XTENSA-NEXT:  # %bb.5:
-; XTENSA-NEXT:    or a11, a5, a5
+; XTENSA-NEXT:    or a7, a5, a5
 ; XTENSA-NEXT:  .LBB3_6:
-; XTENSA-NEXT:    or a2, a10, a7
+; XTENSA-NEXT:    or a2, a10, a6
 ; XTENSA-NEXT:    ssr a4
 ; XTENSA-NEXT:    srl a10, a3
 ; XTENSA-NEXT:    blt a8, a9, .LBB3_8
 ; XTENSA-NEXT:  # %bb.7:
 ; XTENSA-NEXT:    or a10, a9, a9
 ; XTENSA-NEXT:  .LBB3_8:
-; XTENSA-NEXT:    or a3, a10, a11
+; XTENSA-NEXT:    or a3, a10, a7
 ; XTENSA-NEXT:    ret
   %z = sub i64 64, %y
   %b = lshr i64 %x, %y

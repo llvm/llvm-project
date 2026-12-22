@@ -1,0 +1,34 @@
+# RUN: llc -mtriple=s390x-linux-gnu -mcpu=z13 -start-before=post-ra-pseudos \
+# RUN:   -stop-after=post-ra-pseudos -verify-machineinstrs %s -o - \
+# RUN:   | FileCheck %s
+#
+# Test that a def operand of super-reg is not dropped during post RA pseudo
+# expansion in expandZExtPseudo(), both when the result is an LLHR (low to
+# low) and a RISB[LH]G (high register involved).
+
+---
+name:            fun_low
+body:             |
+  bb.0:
+    liveins: $r0l
+
+    ; CHECK-LABEL: name: fun_low
+    ; CHECK: $r3l = LLHR killed $r0l, implicit-def $r2q
+    ; CHECK-NEXT: $r4d = LGR killed renamable $r2d
+    renamable $r3l = LLHRMux killed renamable $r0l, implicit-def $r2q
+    $r4d = LGR killed renamable $r2d
+    Return implicit $r4d, implicit $r3l
+...
+---
+name:            fun_high
+body:             |
+  bb.0:
+    liveins: $r0l
+
+    ; CHECK-LABEL: name: fun_high
+    ; CHECK: $r3h = RISBHL undef $r3h, killed $r0l, 16, 159, 32, implicit-def $r2q
+    ; CHECK-NEXT: $r4d = LGR killed renamable $r2d
+    renamable $r3h = LLHRMux killed renamable $r0l, implicit-def $r2q
+    $r4d = LGR killed renamable $r2d
+    Return implicit $r4d, implicit $r3h
+...

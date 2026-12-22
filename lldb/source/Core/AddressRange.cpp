@@ -95,30 +95,22 @@ bool AddressRange::ContainsLoadAddress(const Address &addr,
                                        Target *target) const {
   if (addr.GetSection() == m_base_addr.GetSection())
     return (addr.GetOffset() - m_base_addr.GetOffset()) < GetByteSize();
-  addr_t load_base_addr = GetBaseAddress().GetLoadAddress(target);
-  if (load_base_addr == LLDB_INVALID_ADDRESS)
-    return false;
-
-  addr_t load_addr = addr.GetLoadAddress(target);
-  if (load_addr == LLDB_INVALID_ADDRESS)
-    return false;
-
-  if (load_base_addr <= load_addr)
-    return (load_addr - load_base_addr) < GetByteSize();
-
-  return false;
+  return ContainsLoadAddress(addr.GetProcessAddress(target), target);
 }
 
-bool AddressRange::ContainsLoadAddress(addr_t load_addr, Target *target) const {
-  if (load_addr == LLDB_INVALID_ADDRESS)
+bool AddressRange::ContainsLoadAddress(const ProcessAddress &load_addr,
+                                       Target *target) const {
+  if (load_addr.GetValue() == LLDB_INVALID_ADDRESS)
     return false;
 
-  addr_t load_base_addr = GetBaseAddress().GetLoadAddress(target);
-  if (load_base_addr == LLDB_INVALID_ADDRESS)
+  const ProcessAddress load_base_addr =
+      GetBaseAddress().GetProcessAddress(target);
+  if (load_base_addr.GetValue() == LLDB_INVALID_ADDRESS ||
+      load_base_addr.GetAddressSpace() != load_addr.GetAddressSpace())
     return false;
 
-  if (load_base_addr <= load_addr)
-    return (load_addr - load_base_addr) < GetByteSize();
+  if (load_base_addr.GetValue() <= load_addr.GetValue())
+    return (load_addr.GetValue() - load_base_addr.GetValue()) < GetByteSize();
 
   return false;
 }

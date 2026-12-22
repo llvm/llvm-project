@@ -5496,8 +5496,8 @@ void EmitClangAttrDocTable(const RecordKeeper &Records, raw_ostream &OS) {
     // (Currently there's only one such attr, revisit if this becomes common).
     StringRef Text =
         Docs.front()->getValueAsOptionalString("Content").value_or("");
-    OS << "\nstatic const char AttrDoc_" << A->getName() << "[] = "
-       << "R\"reST(" << Text.trim() << ")reST\";\n";
+    OS << "\nATTR_DOC_STR(" << A->getName() << ", "
+       << "R\"reST(" << Text.trim() << ")reST\")\n";
   }
 }
 

@@ -1,0 +1,40 @@
+# RUN: llc -enable-global-sched=true -mtriple=hexagon -mcpu=hexagonv79 \
+# RUN:   -mattr=+hvx-length128b,+hvxv79 -run-pass=global-schedV2 \
+# RUN:   -disable-hvx-sched-superblock=false -enable-hvx-two-load-cur-bypass \
+# RUN:   -verify-machineinstrs %s -o - | FileCheck %s
+#
+# The two-load .cur bypass would move "w3 = vcombine(v10,v11)" out of the loop
+# into bb.0 (lastChanceGlobalPullup). bb.0 also branches to bb.3, which reads
+# the incoming w3, so the combine must stay in the loop.
+# CHECK-LABEL: name: other_succ
+# CHECK: bb.0:
+# CHECK-NOT: V6_vcombine
+# CHECK: bb.1:
+# CHECK: V6_vcombine
+---
+name: other_succ
+body: |
+  bb.0:
+    successors: %bb.1(0x40000000), %bb.3(0x40000000)
+    liveins: $r0, $v10, $v11, $v12, $v13, $p0, $w3, $r31
+    renamable $r8 = A2_tfrsi 8
+    J2_loop0r %bb.1, killed renamable $r8, implicit-def $lc0, implicit-def $sa0, implicit-def $usr
+    J2_jumpt $p0, %bb.3, implicit-def $pc
+  bb.1:
+    successors: %bb.2(0x04000000), %bb.1(0x7c000000)
+    liveins: $r0, $v10, $v11, $v12, $v13, $r31
+    BUNDLE implicit-def $v0, implicit-def $r0, implicit-def $w3, implicit $r0, implicit $v10, implicit $v11 {
+      renamable $v0, renamable $r0 = V6_vL32b_pi killed renamable $r0, 128 :: (load (s1024))
+      renamable $w3 = V6_vcombine renamable $v10, renamable $v11
+    }
+    renamable $v8 = V6_vaddw killed renamable $v0, renamable $v6
+    renamable $w3 = V6_vcombine renamable $v12, renamable $v13
+    renamable $v9 = V6_vaddw killed renamable $v8, renamable $v7
+    ENDLOOP0 %bb.1, implicit-def $pc, implicit-def $lc0, implicit killed $sa0, implicit $lc0
+  bb.2:
+    liveins: $v9, $r31
+    PS_jmpret $r31, implicit-def dead $pc, implicit $v9
+  bb.3:
+    liveins: $w3, $r31
+    PS_jmpret $r31, implicit-def dead $pc, implicit $w3
+...

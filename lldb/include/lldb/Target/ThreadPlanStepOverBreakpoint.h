@@ -34,7 +34,9 @@ public:
   bool ShouldAutoContinue(Event *event_ptr) override;
   bool IsPlanStale() override;
 
-  lldb::addr_t GetBreakpointLoadAddress() const { return m_breakpoint_addr; }
+  const ProcessAddress &GetBreakpointLoadAddress() const {
+    return m_breakpoint_addr;
+  }
 
   /// When set to true, the breakpoint site will NOT be re-enabled directly
   /// by this plan. Instead, the plan will call
@@ -61,7 +63,7 @@ protected:
   void ReenableBreakpointSite();
 
 private:
-  lldb::addr_t m_breakpoint_addr;
+  ProcessAddress m_breakpoint_addr;
   lldb::user_id_t m_breakpoint_site_id;
   bool m_auto_continue;
   bool m_reenabled_breakpoint_site;

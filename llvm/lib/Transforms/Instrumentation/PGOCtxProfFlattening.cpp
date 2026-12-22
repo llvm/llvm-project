@@ -181,10 +181,13 @@ PreservedAnalyses PGOCtxProfFlatteningPass::run(Module &M,
 
     auto It = FlattenedProfile.find(F.getGUID());
     // If this function didn't appear in the contextual profile, it's cold.
-    if (It == FlattenedProfile.end())
-      clearColdFunctionProfile(F);
-    else
+    // Presplit coroutines are not instrumented, so leave them unprofiled.
+    if (It == FlattenedProfile.end()) {
+      if (!F.isPresplitCoroutine())
+        clearColdFunctionProfile(F);
+    } else {
       assignProfileData(F, It->second);
+    }
   }
   InstrProfSummaryBuilder PB(ProfileSummaryBuilder::DefaultCutoffs);
   // use here the flat profiles just so the importer doesn't complain about

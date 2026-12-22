@@ -23,7 +23,6 @@
 #include <utility>
 
 namespace llvm {
-class MCGOFFStreamer;
 class SystemZHLASMAsmStreamer;
 
 class SystemZTargetStreamer : public MCTargetStreamer {
@@ -79,8 +78,6 @@ public:
     uint64_t PersonalityADADisp = 0; // ADA displacement for personality func.
     uint64_t GCCEHADADisp = 0;       // ADA displacement for GCCEH symbol.
     unsigned SizeOfFnParams = 0;
-    uint32_t FrameAndFPROffset;
-    uint32_t FrameAndVROffset;
     uint16_t SavedGPRMask = 0;
     uint16_t SavedFPRMask = 0;
     uint8_t SavedVRMask = 0;
@@ -110,6 +107,12 @@ public:
   void emitADA(MCSymbol *Sym, MCSection *Section) {
     static_cast<MCSymbolGOFF *>(Sym)->setADA(
         static_cast<MCSectionGOFF *>(Section));
+  }
+  void emitSortKey(MCSymbol *Sym, uint32_t Key) {
+    static_cast<MCSymbolGOFF *>(Sym)->setSortKey(Key);
+  }
+  void emitSortKey(MCSection *Sec, uint32_t Key) {
+    static_cast<MCSectionGOFF *>(Sec)->setSortKey(Key);
   }
 
   void emitPPA1(PPA1Info &Info);

@@ -3,37 +3,37 @@
 // RUN: not llvm-mc -triple=amdgpu10.10 -mattr=+wavefrontsize64 %s -filetype=null 2>&1 | FileCheck --implicit-check-not=error: %s
 
 ds_gws_barrier v0 nogds
-// CHECK: :[[@LINE-1]]:19: error: nogds is not allowed
+// CHECK: :[[@LINE-1]]:19: error: invalid operand for instruction
 
 ds_gws_barrier v0 offset:0 nogds
-// CHECK: :[[@LINE-1]]:28: error: nogds is not allowed
+// CHECK: :[[@LINE-1]]:28: error: invalid operand for instruction
 
 ds_gws_init v0 nogds
-// CHECK: :[[@LINE-1]]:16: error: nogds is not allowed
+// CHECK: :[[@LINE-1]]:16: error: invalid operand for instruction
 
 ds_gws_init v0 offset:0 nogds
-// CHECK: :[[@LINE-1]]:25: error: nogds is not allowed
+// CHECK: :[[@LINE-1]]:25: error: invalid operand for instruction
 
 ds_gws_sema_br v0 nogds
-// CHECK: :[[@LINE-1]]:19: error: nogds is not allowed
+// CHECK: :[[@LINE-1]]:19: error: invalid operand for instruction
 
 ds_gws_sema_br v0 offset:4660 nogds
-// CHECK: :[[@LINE-1]]:31: error: nogds is not allowed
+// CHECK: :[[@LINE-1]]:31: error: invalid operand for instruction
 
 ds_gws_sema_p nogds
-// CHECK: :[[@LINE-1]]:15: error: nogds is not allowed
+// CHECK: :[[@LINE-1]]:15: error: invalid operand for instruction
 
 ds_gws_sema_p offset:0 nogds
-// CHECK: :[[@LINE-1]]:24: error: nogds is not allowed
+// CHECK: :[[@LINE-1]]:24: error: invalid operand for instruction
 
 ds_gws_sema_release_all nogds
-// CHECK: :[[@LINE-1]]:25: error: nogds is not allowed
+// CHECK: :[[@LINE-1]]:25: error: invalid operand for instruction
 
 ds_gws_sema_release_all offset:4660 nogds
-// CHECK: :[[@LINE-1]]:37: error: nogds is not allowed
+// CHECK: :[[@LINE-1]]:37: error: invalid operand for instruction
 
 ds_gws_sema_v nogds
-// CHECK: :[[@LINE-1]]:15: error: nogds is not allowed
+// CHECK: :[[@LINE-1]]:15: error: invalid operand for instruction
 
 ds_gws_sema_v offset:65535 nogds
-// CHECK: :[[@LINE-1]]:28: error: nogds is not allowed
+// CHECK: :[[@LINE-1]]:28: error: invalid operand for instruction

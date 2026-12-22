@@ -23,10 +23,8 @@
 #include "llvm/Support/MathExtras.h"
 #include <cassert>
 
-namespace mlir::arith {
 #define GEN_PASS_DEF_ARITHEMULATEWIDEINT
 #include "mlir/Dialect/Arith/Transforms/Passes.h.inc"
-} // namespace mlir::arith
 
 using namespace mlir;
 

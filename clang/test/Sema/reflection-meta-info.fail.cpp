@@ -12,6 +12,17 @@ constexpr auto var = ptmOp<>; // expected-note {{in instantiation of variable te
 
 static_assert(^^int == ^^float); // expected-error {{static assertion failed due to requirement '^^int == ^^float'}}
 static_assert(info{} == ^^int); // expected-error {{static assertion failed due to requirement 'std::meta::info{} == ^^int'}}
+constexpr info from_int = info(42); // expected-error {{functional-style cast from 'int' to 'info' (aka 'std::meta::info') is not allowed}}
+
+template <info R>
+consteval void is_float() {
+  static_assert(R == ^^float); // expected-error {{static assertion failed due to requirement '^^int == ^^float'}} \
+                               // expected-error {{static assertion failed due to requirement 'std::meta::info{} == ^^float'}}
+}
+consteval void use_is_float() {
+  is_float<^^int>(); // expected-note {{in instantiation of function template specialization 'is_float<^^int>' requested here}}
+  is_float<info{}>(); // expected-note {{in instantiation of function template specialization 'is_float<std::meta::info{}>' requested here}}
+}
 
 consteval void test()
 {

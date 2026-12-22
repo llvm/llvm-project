@@ -160,7 +160,7 @@ namespace NamedLoops {
 
   bar: // both-error {{redefinition of label 'bar'}}
     do {
-      break bar; // both-error {{named 'break' is only supported in C2y}}
+      break bar; // both-warning {{named 'break' statement is a C++2d extension}}
     } while (0);
   }
 }

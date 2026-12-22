@@ -1,7 +1,7 @@
-// RUN: mlir-opt -split-input-file -convert-func-to-spirv %s -o - | FileCheck %s
-// RUN: mlir-opt -split-input-file -convert-func-to-spirv="emulate-lt-32-bit-scalar-types=false" %s | \
+// RUN: mlir-opt --split-input-file --convert-func-to-spirv %s -o - | FileCheck %s
+// RUN: mlir-opt --split-input-file --convert-func-to-spirv="emulate-lt-32-bit-scalar-types=false" %s | \
 // RUN:   FileCheck %s --check-prefix=NOEMU-32BIT
-// RUN: mlir-opt -split-input-file -convert-func-to-spirv="emulate-unsupported-float-types=false" %s | \
+// RUN: mlir-opt --split-input-file --convert-func-to-spirv="emulate-unsupported-float-types=false" %s | \
 // RUN:   FileCheck %s --check-prefix=NOEMU-UNSUPPORTED
 
 //===----------------------------------------------------------------------===//

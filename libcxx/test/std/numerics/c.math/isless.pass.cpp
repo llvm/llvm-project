@@ -8,6 +8,9 @@
 
 // bool isless(floating-point-type x, floating-point-type y); // constexpr since C++23
 
+// Old traits don't work when _BitInt is tested.
+// XFAIL: FROZEN-CXX03-HEADERS-FIXME
+
 #include <cassert>
 #include <cmath>
 #include <limits>
@@ -54,6 +57,9 @@ TEST_CONSTEXPR_CXX23 bool test() {
 
   types::for_each(types::floating_point_types(), TestFloat());
   types::for_each(types::integral_types(), TestInt());
+#if TEST_HAS_BITINT
+  types::for_each(types::bit_ints_8_16_32_64(), TestInt());
+#endif
 
   // Make sure we can call `std::isless` with mixed-type promotions.
   {

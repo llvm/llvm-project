@@ -25,6 +25,9 @@ namespace LIBC_NAMESPACE_DECL {
 // opening mode or content type.
 class FileMode {
 public:
+  // Default-constructed FileMode represents an invalid mode.
+  LIBC_INLINE constexpr FileMode() : file_mode_(0) {}
+
   // FileMode constructor accepts the mode string as an argument.
   // It performs validation against several rules and records the `file_mode`
   // property to the specific mode.
@@ -135,12 +138,12 @@ public:
 private:
   // Mode is a generic or abstract mode bit for all kinds of modes
   // (open-mode, 'content-mode', 'create-modes')
-  using Mode = uint32_t;
+  using Mode = uint8_t;
 
   // Denotes the mode of the file.
   //
   // The different types of flags below are to be used with '|' operator.
-  // Their values correspond to mutually exclusive bits in a 32-bit unsigned
+  // Their values correspond to mutually exclusive bits in an 8-bit unsigned
   // integer value. A flag set can include both READ and WRITE if the file
   // is opened in update mode (ie. if the file was opened with a '+' the mode
   // string.)
@@ -159,14 +162,14 @@ private:
 
   // Denotes a file to be created for writing.
   enum class CreateType : Mode {
-    EXCLUSIVE = 0x100,
+    EXCLUSIVE = 0x20,
   };
 
   // POSIX extensions to the ISO C file modes, and the 't' of the Windows
   // runtime, which asks for text mode explicitly.
   enum class Extension : Mode {
-    CLOSE_ON_EXEC = 0x1000,
-    TEXT = 0x2000,
+    CLOSE_ON_EXEC = 0x40,
+    TEXT = 0x80,
   };
 
   // This property tracks the mode for the particular file instance (i.e

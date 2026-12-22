@@ -112,10 +112,6 @@ private:
     assert(RootEntryCount.has_value() == Unhandled.has_value());
   }
 
-  Expected<PGOCtxProfContext &>
-  getOrEmplace(uint32_t Index, GlobalValue::GUID G,
-               SmallVectorImpl<uint64_t> &&Counters);
-
   // Create a bogus context object, used for anchoring the index double linked
   // list - see IndexNode
   PGOCtxProfContext() = default;

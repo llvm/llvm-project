@@ -73,7 +73,7 @@ bool lldb_private::formatters::CFBagSummaryProvider(
 
   bool is_type_ok = false; // check to see if this is a CFBag we know about
   if (descriptor->IsCFType()) {
-    llvm::StringRef type_name(valobj.GetTypeName().GetStringRef());
+    std::string type_name = valobj.GetTypeName();
 
     static constexpr llvm::StringLiteral g_CFBag("__CFBag");
     static constexpr llvm::StringLiteral g_conststruct__CFBag(
@@ -132,7 +132,7 @@ bool lldb_private::formatters::CFBitVectorSummaryProvider(
 
   bool is_type_ok = false; // check to see if this is a CFBag we know about
   if (descriptor->IsCFType()) {
-    llvm::StringRef type_name(valobj.GetTypeName().GetStringRef());
+    std::string type_name = valobj.GetTypeName();
 
     static constexpr llvm::StringLiteral g_CFMutableBitVector(
         "__CFMutableBitVector");
@@ -263,7 +263,7 @@ bool lldb_private::formatters::CFBinaryHeapSummaryProvider(
   bool is_type_ok =
       false; // check to see if this is a CFBinaryHeap we know about
   if (descriptor->IsCFType()) {
-    llvm::StringRef type_name(valobj.GetTypeName().GetStringRef());
+    std::string type_name = valobj.GetTypeName();
 
     static constexpr llvm::StringRef g_CFBinaryHeap("__CFBinaryHeap");
     static constexpr llvm::StringRef g_conststruct__CFBinaryHeap(

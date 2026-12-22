@@ -1332,25 +1332,24 @@ define <vscale x 64 x i1> @fcmp_oeq_vv_nxv64bf16(<vscale x 64 x bfloat> %va, <vs
 ; CHECK-NEXT:    add a1, sp, a1
 ; CHECK-NEXT:    addi a1, a1, 16
 ; CHECK-NEXT:    vs8r.v v16, (a1) # vscale x 64-byte Folded Spill
-; CHECK-NEXT:    vsetvli a1, zero, e16, m4, ta, ma
-; CHECK-NEXT:    vmv8r.v v16, v8
 ; CHECK-NEXT:    vl8re16.v v24, (a0)
-; CHECK-NEXT:    vfwcvtbf16.f.f.v v8, v20
+; CHECK-NEXT:    vsetvli a1, zero, e16, m4, ta, ma
+; CHECK-NEXT:    vfwcvtbf16.f.f.v v16, v12
 ; CHECK-NEXT:    vfwcvtbf16.f.f.v v0, v28
 ; CHECK-NEXT:    vsetvli zero, zero, e32, m8, ta, ma
-; CHECK-NEXT:    vmfeq.vv v20, v8, v0
+; CHECK-NEXT:    vmfeq.vv v12, v16, v0
 ; CHECK-NEXT:    csrr a1, vlenb
 ; CHECK-NEXT:    slli a1, a1, 1
 ; CHECK-NEXT:    add a1, sp, a1
 ; CHECK-NEXT:    addi a1, a1, 16
-; CHECK-NEXT:    vs1r.v v20, (a1) # vscale x 8-byte Folded Spill
+; CHECK-NEXT:    vs1r.v v12, (a1) # vscale x 8-byte Folded Spill
 ; CHECK-NEXT:    vsetvli zero, zero, e16, m4, ta, ma
-; CHECK-NEXT:    vfwcvtbf16.f.f.v v8, v16
-; CHECK-NEXT:    vfwcvtbf16.f.f.v v16, v24
+; CHECK-NEXT:    vfwcvtbf16.f.f.v v16, v8
+; CHECK-NEXT:    vfwcvtbf16.f.f.v v8, v24
 ; CHECK-NEXT:    csrr a1, vlenb
 ; CHECK-NEXT:    slli a2, a1, 3
 ; CHECK-NEXT:    vsetvli zero, zero, e32, m8, ta, ma
-; CHECK-NEXT:    vmfeq.vv v24, v8, v16
+; CHECK-NEXT:    vmfeq.vv v24, v16, v8
 ; CHECK-NEXT:    csrr a3, vlenb
 ; CHECK-NEXT:    add a3, sp, a3
 ; CHECK-NEXT:    addi a3, a3, 16
@@ -1383,14 +1382,14 @@ define <vscale x 64 x i1> @fcmp_oeq_vv_nxv64bf16(<vscale x 64 x bfloat> %va, <vs
 ; CHECK-NEXT:    vmfeq.vv v24, v8, v16
 ; CHECK-NEXT:    srli a0, a1, 2
 ; CHECK-NEXT:    csrr a2, vlenb
-; CHECK-NEXT:    add a2, sp, a2
-; CHECK-NEXT:    addi a2, a2, 16
-; CHECK-NEXT:    vl1r.v v0, (a2) # vscale x 8-byte Folded Reload
-; CHECK-NEXT:    csrr a2, vlenb
 ; CHECK-NEXT:    slli a2, a2, 1
 ; CHECK-NEXT:    add a2, sp, a2
 ; CHECK-NEXT:    addi a2, a2, 16
 ; CHECK-NEXT:    vl1r.v v8, (a2) # vscale x 8-byte Folded Reload
+; CHECK-NEXT:    csrr a2, vlenb
+; CHECK-NEXT:    add a2, sp, a2
+; CHECK-NEXT:    addi a2, a2, 16
+; CHECK-NEXT:    vl1r.v v0, (a2) # vscale x 8-byte Folded Reload
 ; CHECK-NEXT:    vsetvli a2, zero, e8, mf2, ta, ma
 ; CHECK-NEXT:    vslideup.vx v0, v8, a0
 ; CHECK-NEXT:    addi a2, sp, 16
@@ -3336,25 +3335,24 @@ define <vscale x 64 x i1> @fcmp_oeq_vv_nxv64f16(<vscale x 64 x half> %va, <vscal
 ; ZVFHMIN-NEXT:    add a1, sp, a1
 ; ZVFHMIN-NEXT:    addi a1, a1, 16
 ; ZVFHMIN-NEXT:    vs8r.v v16, (a1) # vscale x 64-byte Folded Spill
-; ZVFHMIN-NEXT:    vsetvli a1, zero, e16, m4, ta, ma
-; ZVFHMIN-NEXT:    vmv8r.v v16, v8
 ; ZVFHMIN-NEXT:    vl8re16.v v24, (a0)
-; ZVFHMIN-NEXT:    vfwcvt.f.f.v v8, v20
+; ZVFHMIN-NEXT:    vsetvli a1, zero, e16, m4, ta, ma
+; ZVFHMIN-NEXT:    vfwcvt.f.f.v v16, v12
 ; ZVFHMIN-NEXT:    vfwcvt.f.f.v v0, v28
 ; ZVFHMIN-NEXT:    vsetvli zero, zero, e32, m8, ta, ma
-; ZVFHMIN-NEXT:    vmfeq.vv v20, v8, v0
+; ZVFHMIN-NEXT:    vmfeq.vv v12, v16, v0
 ; ZVFHMIN-NEXT:    csrr a1, vlenb
 ; ZVFHMIN-NEXT:    slli a1, a1, 1
 ; ZVFHMIN-NEXT:    add a1, sp, a1
 ; ZVFHMIN-NEXT:    addi a1, a1, 16
-; ZVFHMIN-NEXT:    vs1r.v v20, (a1) # vscale x 8-byte Folded Spill
+; ZVFHMIN-NEXT:    vs1r.v v12, (a1) # vscale x 8-byte Folded Spill
 ; ZVFHMIN-NEXT:    vsetvli zero, zero, e16, m4, ta, ma
-; ZVFHMIN-NEXT:    vfwcvt.f.f.v v8, v16
-; ZVFHMIN-NEXT:    vfwcvt.f.f.v v16, v24
+; ZVFHMIN-NEXT:    vfwcvt.f.f.v v16, v8
+; ZVFHMIN-NEXT:    vfwcvt.f.f.v v8, v24
 ; ZVFHMIN-NEXT:    csrr a1, vlenb
 ; ZVFHMIN-NEXT:    slli a2, a1, 3
 ; ZVFHMIN-NEXT:    vsetvli zero, zero, e32, m8, ta, ma
-; ZVFHMIN-NEXT:    vmfeq.vv v24, v8, v16
+; ZVFHMIN-NEXT:    vmfeq.vv v24, v16, v8
 ; ZVFHMIN-NEXT:    csrr a3, vlenb
 ; ZVFHMIN-NEXT:    add a3, sp, a3
 ; ZVFHMIN-NEXT:    addi a3, a3, 16
@@ -3387,14 +3385,14 @@ define <vscale x 64 x i1> @fcmp_oeq_vv_nxv64f16(<vscale x 64 x half> %va, <vscal
 ; ZVFHMIN-NEXT:    vmfeq.vv v24, v8, v16
 ; ZVFHMIN-NEXT:    srli a0, a1, 2
 ; ZVFHMIN-NEXT:    csrr a2, vlenb
-; ZVFHMIN-NEXT:    add a2, sp, a2
-; ZVFHMIN-NEXT:    addi a2, a2, 16
-; ZVFHMIN-NEXT:    vl1r.v v0, (a2) # vscale x 8-byte Folded Reload
-; ZVFHMIN-NEXT:    csrr a2, vlenb
 ; ZVFHMIN-NEXT:    slli a2, a2, 1
 ; ZVFHMIN-NEXT:    add a2, sp, a2
 ; ZVFHMIN-NEXT:    addi a2, a2, 16
 ; ZVFHMIN-NEXT:    vl1r.v v8, (a2) # vscale x 8-byte Folded Reload
+; ZVFHMIN-NEXT:    csrr a2, vlenb
+; ZVFHMIN-NEXT:    add a2, sp, a2
+; ZVFHMIN-NEXT:    addi a2, a2, 16
+; ZVFHMIN-NEXT:    vl1r.v v0, (a2) # vscale x 8-byte Folded Reload
 ; ZVFHMIN-NEXT:    vsetvli a2, zero, e8, mf2, ta, ma
 ; ZVFHMIN-NEXT:    vslideup.vx v0, v8, a0
 ; ZVFHMIN-NEXT:    addi a2, sp, 16
@@ -4477,14 +4475,11 @@ define <vscale x 32 x i1> @fcmp_oeq_vv_nxv32f64(<vscale x 32 x double> %va, <vsc
 ; CHECK32-NEXT:    .cfi_escape 0x0f, 0x0d, 0x72, 0x00, 0x11, 0x20, 0x22, 0x11, 0x21, 0x92, 0xa2, 0x38, 0x00, 0x1e, 0x22 # sp + 32 + 33 * vlenb
 ; CHECK32-NEXT:    mv s0, a2
 ; CHECK32-NEXT:    csrr a1, vlenb
-; CHECK32-NEXT:    slli a2, a1, 4
-; CHECK32-NEXT:    add a1, a2, a1
+; CHECK32-NEXT:    slli a1, a1, 3
 ; CHECK32-NEXT:    add a1, sp, a1
 ; CHECK32-NEXT:    addi a1, a1, 16
 ; CHECK32-NEXT:    vs8r.v v16, (a1) # vscale x 64-byte Folded Spill
-; CHECK32-NEXT:    csrr a1, vlenb
-; CHECK32-NEXT:    add a1, sp, a1
-; CHECK32-NEXT:    addi a1, a1, 16
+; CHECK32-NEXT:    addi a1, sp, 16
 ; CHECK32-NEXT:    vs8r.v v8, (a1) # vscale x 64-byte Folded Spill
 ; CHECK32-NEXT:    mv s1, a0
 ; CHECK32-NEXT:    csrr s2, vlenb
@@ -4495,9 +4490,8 @@ define <vscale x 32 x i1> @fcmp_oeq_vv_nxv32f64(<vscale x 32 x double> %va, <vsc
 ; CHECK32-NEXT:    add a0, s0, a0
 ; CHECK32-NEXT:    vl8re64.v v8, (a0)
 ; CHECK32-NEXT:    csrr a0, vlenb
-; CHECK32-NEXT:    mv a2, a0
 ; CHECK32-NEXT:    slli a0, a0, 3
-; CHECK32-NEXT:    add a2, a2, a0
+; CHECK32-NEXT:    mv a2, a0
 ; CHECK32-NEXT:    slli a0, a0, 1
 ; CHECK32-NEXT:    add a0, a0, a2
 ; CHECK32-NEXT:    add a0, sp, a0
@@ -4506,38 +4500,31 @@ define <vscale x 32 x i1> @fcmp_oeq_vv_nxv32f64(<vscale x 32 x double> %va, <vsc
 ; CHECK32-NEXT:    add a0, s1, a1
 ; CHECK32-NEXT:    vl8re64.v v8, (a0)
 ; CHECK32-NEXT:    csrr a0, vlenb
-; CHECK32-NEXT:    slli a2, a0, 3
-; CHECK32-NEXT:    add a0, a2, a0
+; CHECK32-NEXT:    slli a0, a0, 4
 ; CHECK32-NEXT:    add a0, sp, a0
 ; CHECK32-NEXT:    addi a0, a0, 16
 ; CHECK32-NEXT:    vs8r.v v8, (a0) # vscale x 64-byte Folded Spill
 ; CHECK32-NEXT:    vl8re64.v v8, (s0)
 ; CHECK32-NEXT:    add a1, s0, a1
 ; CHECK32-NEXT:    vl8re64.v v16, (a1)
-; CHECK32-NEXT:    csrr a0, vlenb
-; CHECK32-NEXT:    add a0, sp, a0
-; CHECK32-NEXT:    addi a0, a0, 16
+; CHECK32-NEXT:    addi a0, sp, 16
 ; CHECK32-NEXT:    vl8r.v v24, (a0) # vscale x 64-byte Folded Reload
 ; CHECK32-NEXT:    vsetvli a0, zero, e64, m8, ta, ma
 ; CHECK32-NEXT:    vmfeq.vv v7, v24, v8
 ; CHECK32-NEXT:    slli a0, s2, 4
 ; CHECK32-NEXT:    add a0, s0, a0
 ; CHECK32-NEXT:    vl8re64.v v8, (a0)
-; CHECK32-NEXT:    csrr a0, vlenb
-; CHECK32-NEXT:    add a0, sp, a0
-; CHECK32-NEXT:    addi a0, a0, 16
+; CHECK32-NEXT:    addi a0, sp, 16
 ; CHECK32-NEXT:    vs8r.v v8, (a0) # vscale x 64-byte Folded Spill
 ; CHECK32-NEXT:    csrr a0, vlenb
-; CHECK32-NEXT:    slli a1, a0, 4
-; CHECK32-NEXT:    add a0, a1, a0
+; CHECK32-NEXT:    slli a0, a0, 3
 ; CHECK32-NEXT:    add a0, sp, a0
 ; CHECK32-NEXT:    addi a0, a0, 16
 ; CHECK32-NEXT:    vl8r.v v24, (a0) # vscale x 64-byte Folded Reload
 ; CHECK32-NEXT:    vmfeq.vv v8, v24, v16
 ; CHECK32-NEXT:    vl8re64.v v16, (s1)
 ; CHECK32-NEXT:    csrr a0, vlenb
-; CHECK32-NEXT:    slli a1, a0, 4
-; CHECK32-NEXT:    add a0, a1, a0
+; CHECK32-NEXT:    slli a0, a0, 3
 ; CHECK32-NEXT:    add a0, sp, a0
 ; CHECK32-NEXT:    addi a0, a0, 16
 ; CHECK32-NEXT:    vs8r.v v16, (a0) # vscale x 64-byte Folded Spill
@@ -4545,39 +4532,40 @@ define <vscale x 32 x i1> @fcmp_oeq_vv_nxv32f64(<vscale x 32 x double> %va, <vsc
 ; CHECK32-NEXT:    srli a0, s2, 3
 ; CHECK32-NEXT:    vsetvli zero, s0, e8, mf2, tu, ma
 ; CHECK32-NEXT:    vslideup.vx v7, v8, a0
-; CHECK32-NEXT:    addi a1, sp, 16
+; CHECK32-NEXT:    csrr a1, vlenb
+; CHECK32-NEXT:    slli a1, a1, 5
+; CHECK32-NEXT:    add a1, sp, a1
+; CHECK32-NEXT:    addi a1, a1, 16
 ; CHECK32-NEXT:    vs1r.v v7, (a1) # vscale x 8-byte Folded Spill
 ; CHECK32-NEXT:    li a1, 3
 ; CHECK32-NEXT:    call __mulsi3
-; CHECK32-NEXT:    csrr a1, vlenb
-; CHECK32-NEXT:    add a1, sp, a1
-; CHECK32-NEXT:    addi a1, a1, 16
+; CHECK32-NEXT:    addi a1, sp, 16
 ; CHECK32-NEXT:    vl8r.v v16, (a1) # vscale x 64-byte Folded Reload
 ; CHECK32-NEXT:    csrr a1, vlenb
-; CHECK32-NEXT:    slli a2, a1, 4
-; CHECK32-NEXT:    add a1, a2, a1
+; CHECK32-NEXT:    slli a1, a1, 3
 ; CHECK32-NEXT:    add a1, sp, a1
 ; CHECK32-NEXT:    addi a1, a1, 16
 ; CHECK32-NEXT:    vl8r.v v24, (a1) # vscale x 64-byte Folded Reload
 ; CHECK32-NEXT:    vsetvli a1, zero, e64, m8, ta, ma
 ; CHECK32-NEXT:    vmfeq.vv v8, v24, v16
 ; CHECK32-NEXT:    csrr a1, vlenb
-; CHECK32-NEXT:    mv a2, a1
 ; CHECK32-NEXT:    slli a1, a1, 3
-; CHECK32-NEXT:    add a2, a2, a1
+; CHECK32-NEXT:    mv a2, a1
 ; CHECK32-NEXT:    slli a1, a1, 1
 ; CHECK32-NEXT:    add a1, a1, a2
 ; CHECK32-NEXT:    add a1, sp, a1
 ; CHECK32-NEXT:    addi a1, a1, 16
 ; CHECK32-NEXT:    vl8r.v v16, (a1) # vscale x 64-byte Folded Reload
 ; CHECK32-NEXT:    csrr a1, vlenb
-; CHECK32-NEXT:    slli a2, a1, 3
-; CHECK32-NEXT:    add a1, a2, a1
+; CHECK32-NEXT:    slli a1, a1, 4
 ; CHECK32-NEXT:    add a1, sp, a1
 ; CHECK32-NEXT:    addi a1, a1, 16
 ; CHECK32-NEXT:    vl8r.v v24, (a1) # vscale x 64-byte Folded Reload
 ; CHECK32-NEXT:    vmfeq.vv v9, v24, v16
-; CHECK32-NEXT:    addi a1, sp, 16
+; CHECK32-NEXT:    csrr a1, vlenb
+; CHECK32-NEXT:    slli a1, a1, 5
+; CHECK32-NEXT:    add a1, sp, a1
+; CHECK32-NEXT:    addi a1, a1, 16
 ; CHECK32-NEXT:    vl1r.v v0, (a1) # vscale x 8-byte Folded Reload
 ; CHECK32-NEXT:    vsetvli zero, a0, e8, mf2, tu, ma
 ; CHECK32-NEXT:    vslideup.vx v0, v8, s0
@@ -4619,14 +4607,11 @@ define <vscale x 32 x i1> @fcmp_oeq_vv_nxv32f64(<vscale x 32 x double> %va, <vsc
 ; CHECK64-NEXT:    .cfi_escape 0x0f, 0x0d, 0x72, 0x00, 0x11, 0x30, 0x22, 0x11, 0x21, 0x92, 0xa2, 0x38, 0x00, 0x1e, 0x22 # sp + 48 + 33 * vlenb
 ; CHECK64-NEXT:    mv s0, a2
 ; CHECK64-NEXT:    csrr a1, vlenb
-; CHECK64-NEXT:    slli a2, a1, 4
-; CHECK64-NEXT:    add a1, a2, a1
+; CHECK64-NEXT:    slli a1, a1, 3
 ; CHECK64-NEXT:    add a1, sp, a1
 ; CHECK64-NEXT:    addi a1, a1, 16
 ; CHECK64-NEXT:    vs8r.v v16, (a1) # vscale x 64-byte Folded Spill
-; CHECK64-NEXT:    csrr a1, vlenb
-; CHECK64-NEXT:    add a1, sp, a1
-; CHECK64-NEXT:    addi a1, a1, 16
+; CHECK64-NEXT:    addi a1, sp, 16
 ; CHECK64-NEXT:    vs8r.v v8, (a1) # vscale x 64-byte Folded Spill
 ; CHECK64-NEXT:    mv s1, a0
 ; CHECK64-NEXT:    csrr s2, vlenb
@@ -4637,9 +4622,8 @@ define <vscale x 32 x i1> @fcmp_oeq_vv_nxv32f64(<vscale x 32 x double> %va, <vsc
 ; CHECK64-NEXT:    add a0, s0, a0
 ; CHECK64-NEXT:    vl8re64.v v8, (a0)
 ; CHECK64-NEXT:    csrr a0, vlenb
-; CHECK64-NEXT:    mv a2, a0
 ; CHECK64-NEXT:    slli a0, a0, 3
-; CHECK64-NEXT:    add a2, a2, a0
+; CHECK64-NEXT:    mv a2, a0
 ; CHECK64-NEXT:    slli a0, a0, 1
 ; CHECK64-NEXT:    add a0, a0, a2
 ; CHECK64-NEXT:    add a0, sp, a0
@@ -4648,38 +4632,31 @@ define <vscale x 32 x i1> @fcmp_oeq_vv_nxv32f64(<vscale x 32 x double> %va, <vsc
 ; CHECK64-NEXT:    add a0, s1, a1
 ; CHECK64-NEXT:    vl8re64.v v8, (a0)
 ; CHECK64-NEXT:    csrr a0, vlenb
-; CHECK64-NEXT:    slli a2, a0, 3
-; CHECK64-NEXT:    add a0, a2, a0
+; CHECK64-NEXT:    slli a0, a0, 4
 ; CHECK64-NEXT:    add a0, sp, a0
 ; CHECK64-NEXT:    addi a0, a0, 16
 ; CHECK64-NEXT:    vs8r.v v8, (a0) # vscale x 64-byte Folded Spill
 ; CHECK64-NEXT:    vl8re64.v v8, (s0)
 ; CHECK64-NEXT:    add a1, s0, a1
 ; CHECK64-NEXT:    vl8re64.v v16, (a1)
-; CHECK64-NEXT:    csrr a0, vlenb
-; CHECK64-NEXT:    add a0, sp, a0
-; CHECK64-NEXT:    addi a0, a0, 16
+; CHECK64-NEXT:    addi a0, sp, 16
 ; CHECK64-NEXT:    vl8r.v v24, (a0) # vscale x 64-byte Folded Reload
 ; CHECK64-NEXT:    vsetvli a0, zero, e64, m8, ta, ma
 ; CHECK64-NEXT:    vmfeq.vv v7, v24, v8
 ; CHECK64-NEXT:    slli a0, s2, 4
 ; CHECK64-NEXT:    add a0, s0, a0
 ; CHECK64-NEXT:    vl8re64.v v8, (a0)
-; CHECK64-NEXT:    csrr a0, vlenb
-; CHECK64-NEXT:    add a0, sp, a0
-; CHECK64-NEXT:    addi a0, a0, 16
+; CHECK64-NEXT:    addi a0, sp, 16
 ; CHECK64-NEXT:    vs8r.v v8, (a0) # vscale x 64-byte Folded Spill
 ; CHECK64-NEXT:    csrr a0, vlenb
-; CHECK64-NEXT:    slli a1, a0, 4
-; CHECK64-NEXT:    add a0, a1, a0
+; CHECK64-NEXT:    slli a0, a0, 3
 ; CHECK64-NEXT:    add a0, sp, a0
 ; CHECK64-NEXT:    addi a0, a0, 16
 ; CHECK64-NEXT:    vl8r.v v24, (a0) # vscale x 64-byte Folded Reload
 ; CHECK64-NEXT:    vmfeq.vv v8, v24, v16
 ; CHECK64-NEXT:    vl8re64.v v16, (s1)
 ; CHECK64-NEXT:    csrr a0, vlenb
-; CHECK64-NEXT:    slli a1, a0, 4
-; CHECK64-NEXT:    add a0, a1, a0
+; CHECK64-NEXT:    slli a0, a0, 3
 ; CHECK64-NEXT:    add a0, sp, a0
 ; CHECK64-NEXT:    addi a0, a0, 16
 ; CHECK64-NEXT:    vs8r.v v16, (a0) # vscale x 64-byte Folded Spill
@@ -4687,39 +4664,40 @@ define <vscale x 32 x i1> @fcmp_oeq_vv_nxv32f64(<vscale x 32 x double> %va, <vsc
 ; CHECK64-NEXT:    srli a0, s2, 3
 ; CHECK64-NEXT:    vsetvli zero, s0, e8, mf2, tu, ma
 ; CHECK64-NEXT:    vslideup.vx v7, v8, a0
-; CHECK64-NEXT:    addi a1, sp, 16
+; CHECK64-NEXT:    csrr a1, vlenb
+; CHECK64-NEXT:    slli a1, a1, 5
+; CHECK64-NEXT:    add a1, sp, a1
+; CHECK64-NEXT:    addi a1, a1, 16
 ; CHECK64-NEXT:    vs1r.v v7, (a1) # vscale x 8-byte Folded Spill
 ; CHECK64-NEXT:    li a1, 3
 ; CHECK64-NEXT:    call __muldi3
-; CHECK64-NEXT:    csrr a1, vlenb
-; CHECK64-NEXT:    add a1, sp, a1
-; CHECK64-NEXT:    addi a1, a1, 16
+; CHECK64-NEXT:    addi a1, sp, 16
 ; CHECK64-NEXT:    vl8r.v v16, (a1) # vscale x 64-byte Folded Reload
 ; CHECK64-NEXT:    csrr a1, vlenb
-; CHECK64-NEXT:    slli a2, a1, 4
-; CHECK64-NEXT:    add a1, a2, a1
+; CHECK64-NEXT:    slli a1, a1, 3
 ; CHECK64-NEXT:    add a1, sp, a1
 ; CHECK64-NEXT:    addi a1, a1, 16
 ; CHECK64-NEXT:    vl8r.v v24, (a1) # vscale x 64-byte Folded Reload
 ; CHECK64-NEXT:    vsetvli a1, zero, e64, m8, ta, ma
 ; CHECK64-NEXT:    vmfeq.vv v8, v24, v16
 ; CHECK64-NEXT:    csrr a1, vlenb
-; CHECK64-NEXT:    mv a2, a1
 ; CHECK64-NEXT:    slli a1, a1, 3
-; CHECK64-NEXT:    add a2, a2, a1
+; CHECK64-NEXT:    mv a2, a1
 ; CHECK64-NEXT:    slli a1, a1, 1
 ; CHECK64-NEXT:    add a1, a1, a2
 ; CHECK64-NEXT:    add a1, sp, a1
 ; CHECK64-NEXT:    addi a1, a1, 16
 ; CHECK64-NEXT:    vl8r.v v16, (a1) # vscale x 64-byte Folded Reload
 ; CHECK64-NEXT:    csrr a1, vlenb
-; CHECK64-NEXT:    slli a2, a1, 3
-; CHECK64-NEXT:    add a1, a2, a1
+; CHECK64-NEXT:    slli a1, a1, 4
 ; CHECK64-NEXT:    add a1, sp, a1
 ; CHECK64-NEXT:    addi a1, a1, 16
 ; CHECK64-NEXT:    vl8r.v v24, (a1) # vscale x 64-byte Folded Reload
 ; CHECK64-NEXT:    vmfeq.vv v9, v24, v16
-; CHECK64-NEXT:    addi a1, sp, 16
+; CHECK64-NEXT:    csrr a1, vlenb
+; CHECK64-NEXT:    slli a1, a1, 5
+; CHECK64-NEXT:    add a1, sp, a1
+; CHECK64-NEXT:    addi a1, a1, 16
 ; CHECK64-NEXT:    vl1r.v v0, (a1) # vscale x 8-byte Folded Reload
 ; CHECK64-NEXT:    vsetvli zero, a0, e8, mf2, tu, ma
 ; CHECK64-NEXT:    vslideup.vx v0, v8, s0

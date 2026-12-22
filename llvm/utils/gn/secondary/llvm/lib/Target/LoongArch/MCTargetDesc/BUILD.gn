@@ -30,6 +30,12 @@ tablegen("LoongArchGenSubtargetInfo") {
   td_file = "../LoongArch.td"
 }
 
+tablegen("LoongArchMCOptions") {
+  visibility = [ ":MCTargetDesc" ]
+  args = [ "-gen-opt-parser-defs" ]
+  td_file = "LoongArchMCOptions.td"
+}
+
 static_library("MCTargetDesc") {
   output_name = "LLVMLoongArchDesc"
 
@@ -40,11 +46,13 @@ static_library("MCTargetDesc") {
     ":LoongArchGenInstrInfo",
     ":LoongArchGenRegisterInfo",
     ":LoongArchGenSubtargetInfo",
+    ":LoongArchMCOptions",
   ]
   deps = [
     ":LoongArchGenAsmWriter",
     ":LoongArchGenMCCodeEmitter",
     "//llvm/lib/MC",
+    "//llvm/lib/Option",
     "//llvm/lib/Support",
     "//llvm/lib/Target/LoongArch/TargetInfo",
     "//llvm/lib/TargetParser",

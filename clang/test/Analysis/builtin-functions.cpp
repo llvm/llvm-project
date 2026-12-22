@@ -147,3 +147,12 @@ void testAssert4(int* a) {
 
 } // namespace GH39448
 #endif
+
+namespace GH251841 {
+void testMangledName() {
+  auto *Name = __builtin_mangled_name(int);
+  clang_analyzer_dump_ptr(Name); // expected-warning-re {{&Element{u8"{{_ZTSi|\?AH}}",0 S64b,char8_t{{[}]}}}}
+  clang_analyzer_eval(Name != nullptr); // expected-warning {{TRUE}}
+  clang_analyzer_eval(Name[0] != 0); // expected-warning {{TRUE}}
+}
+} // namespace GH251841

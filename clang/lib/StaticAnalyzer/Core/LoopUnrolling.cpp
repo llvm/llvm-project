@@ -195,11 +195,9 @@ static bool isCapturedByReference(ExplodedNode *N, const DeclRefExpr *DR) {
 
 static bool isFoundInStmt(const Stmt *S, const VarDecl *VD) {
   if (const DeclStmt *DS = dyn_cast<DeclStmt>(S)) {
-    for (const Decl *D : DS->decls()) {
-      // Once we reach the declaration of the VD we can return.
-      if (D->getCanonicalDecl() == VD)
-        return true;
-    }
+    auto IsVD = [&](const Decl *D) { return D->getCanonicalDecl() == VD; };
+    // Once we reach the declaration of the VD we can return.
+    return llvm::any_of(DS->decls(), IsVD);
   }
   return false;
 }
@@ -224,6 +222,11 @@ static bool isPossiblyEscaped(ExplodedNode *N, const DeclRefExpr *DR) {
       (IsRefParamOrCapture && VD->getType()->isReferenceType()))
     return true;
 
+  // Building the matcher is expensive, so do it once for the whole walk.
+  const auto EscapeMatcher =
+      stmt(anyOf(callByRef(equalsNode(VD)), getAddrTo(equalsNode(VD)),
+                 assignedToRef(equalsNode(VD))));
+
   while (!N->pred_empty()) {
     // FIXME: getStmtForDiagnostics() does nasty things in order to provide
     // a valid statement for body farms, do we need this behavior here?
@@ -239,10 +242,9 @@ static bool isPossiblyEscaped(ExplodedNode *N, const DeclRefExpr *DR) {
 
     if (const auto *SS = dyn_cast<SwitchStmt>(S)) {
       if (const auto *CST = dyn_cast<CompoundStmt>(SS->getBody())) {
-        for (const Stmt *CB : CST->body()) {
-          if (isFoundInStmt(CB, VD))
-            return false;
-        }
+        auto DeclaresVD = [&](const Stmt *CB) { return isFoundInStmt(CB, VD); };
+        if (llvm::any_of(CST->body(), DeclaresVD))
+          return false;
       }
     }
 
@@ -251,10 +253,7 @@ static bool isPossiblyEscaped(ExplodedNode *N, const DeclRefExpr *DR) {
     ASTContext &ASTCtx =
         N->getStackFrame()->getAnalysisDeclContext()->getASTContext();
     // Case 3 and 4:
-    auto Match =
-        match(stmt(anyOf(callByRef(equalsNode(VD)), getAddrTo(equalsNode(VD)),
-                         assignedToRef(equalsNode(VD)))),
-              *S, ASTCtx);
+    auto Match = match(EscapeMatcher, *S, ASTCtx);
     if (!Match.empty())
       return true;
 
@@ -268,15 +267,17 @@ static bool isPossiblyEscaped(ExplodedNode *N, const DeclRefExpr *DR) {
   llvm_unreachable("Reached root without finding the declaration of VD");
 }
 
-static bool shouldCompletelyUnroll(const Stmt *LoopStmt, ASTContext &ASTCtx,
-                                   ExplodedNode *Pred, unsigned &maxStep) {
+const LoopUnrollingCache::Entry LoopUnrollingCache::NotUnrollable = {nullptr,
+                                                                     0};
 
-  if (!isLoopStmt(LoopStmt))
-    return false;
-
+/// Returns the loop counter reference of \p LoopStmt and the number of
+/// iterations if the loop has the shape that can be completely unrolled.
+/// This depends only on the AST.
+static LoopUnrollingCache::Entry analyzeLoopShape(const Stmt *LoopStmt,
+                                                  ASTContext &ASTCtx) {
   auto Matches = match(forLoopMatcher(), *LoopStmt, ASTCtx);
   if (Matches.empty())
-    return false;
+    return LoopUnrollingCache::NotUnrollable;
 
   const auto *CounterVarRef = Matches[0].getNodeAs<DeclRefExpr>("initVarRef");
   const Expr *BoundNumExpr = Matches[0].getNodeAs<Expr>("boundNum");
@@ -284,7 +285,7 @@ static bool shouldCompletelyUnroll(const Stmt *LoopStmt, ASTContext &ASTCtx,
   Expr::EvalResult BoundNumResult;
   if (!BoundNumExpr || !BoundNumExpr->EvaluateAsInt(BoundNumResult, ASTCtx,
                                                     Expr::SE_NoSideEffects)) {
-    return false;
+    return LoopUnrollingCache::NotUnrollable;
   }
   llvm::APInt InitNum =
       Matches[0].getNodeAs<IntegerLiteral>("initNum")->getValue();
@@ -294,10 +295,27 @@ static bool shouldCompletelyUnroll(const Stmt *LoopStmt, ASTContext &ASTCtx,
 
   InitNum = InitNum.zext(MaxWidth);
   llvm::APInt BoundNum = BoundNumResult.Val.getInt().zext(MaxWidth);
+  unsigned MaxStep;
   if (CondOp->getOpcode() == BO_GE || CondOp->getOpcode() == BO_LE)
-    maxStep = (BoundNum - InitNum + 1).abs().getZExtValue();
+    MaxStep = (BoundNum - InitNum + 1).abs().getZExtValue();
   else
-    maxStep = (BoundNum - InitNum).abs().getZExtValue();
+    MaxStep = (BoundNum - InitNum).abs().getZExtValue();
+  return {CounterVarRef, MaxStep};
+}
+
+static bool shouldCompletelyUnroll(const Stmt *LoopStmt, ASTContext &ASTCtx,
+                                   ExplodedNode *Pred, unsigned &maxStep,
+                                   LoopUnrollingCache &Cache) {
+  if (!isLoopStmt(LoopStmt))
+    return false;
+
+  auto [It, Inserted] = Cache.Entries.try_emplace(LoopStmt);
+  if (Inserted)
+    It->second = analyzeLoopShape(LoopStmt, ASTCtx);
+  const DeclRefExpr *CounterVarRef = It->second.CounterVarRef;
+  if (!CounterVarRef)
+    return false;
+  maxStep = It->second.MaxStep;
 
   // Check if the counter of the loop is not escaped before.
   return !isPossiblyEscaped(Pred, CounterVarRef);
@@ -324,7 +342,8 @@ static bool madeNewBranch(ExplodedNode *N, const Stmt *LoopStmt) {
 
 // updateLoopStack is called on every basic block, therefore it needs to be fast
 ProgramStateRef updateLoopStack(const Stmt *LoopStmt, ASTContext &ASTCtx,
-                                ExplodedNode *Pred, unsigned maxVisitOnPath) {
+                                ExplodedNode *Pred, unsigned maxVisitOnPath,
+                                LoopUnrollingCache &Cache) {
   auto State = Pred->getState();
   auto SF = Pred->getStackFrame();
 
@@ -342,7 +361,7 @@ ProgramStateRef updateLoopStack(const Stmt *LoopStmt, ASTContext &ASTCtx,
     return State;
   }
   unsigned maxStep;
-  if (!shouldCompletelyUnroll(LoopStmt, ASTCtx, Pred, maxStep)) {
+  if (!shouldCompletelyUnroll(LoopStmt, ASTCtx, Pred, maxStep, Cache)) {
     State = State->add<LoopStack>(
         LoopState::getNormal(LoopStmt, SF, maxVisitOnPath));
     return State;

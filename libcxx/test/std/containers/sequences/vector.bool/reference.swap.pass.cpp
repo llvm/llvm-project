@@ -11,6 +11,8 @@
 
 // static void swap(reference x, reference y) noexcept;
 
+// ADDITIONAL_COMPILE_FLAGS: -D_LIBCPP_DISABLE_DEPRECATION_WARNINGS
+
 #include <vector>
 #include <cassert>
 
@@ -24,9 +26,8 @@ TEST_CONSTEXPR_CXX20 bool tests() {
   std::vector<bool>::reference r1 = v[0];
   std::vector<bool>::reference r2 = v[3];
 
-#if TEST_STD_VER >= 11
-  static_assert((noexcept(v.swap(r1, r2))), "");
-#endif
+  ASSERT_SAME_TYPE(void, decltype(v.swap(r1, r2)));
+  ASSERT_NOEXCEPT(v.swap(r1, r2));
 
   assert(!r1);
   assert(r2);

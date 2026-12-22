@@ -4,15 +4,15 @@
 ; Multi-slot signature mapping order: DebugTypeFunction must keep operand order
 ; for void(int, float, int).
 
-; CHECK: [[ext:%[0-9]+]] = OpExtInstImport "NonSemantic.Shader.DebugInfo.100"
-; CHECK-DAG: [[type_void:%[0-9]+]] = OpTypeVoid
-; CHECK-DAG: [[type_int32:%[0-9]+]] = OpTypeInt 32 0
-; CHECK-DAG: [[flag_zero:%[0-9]+]] = OpConstant [[type_int32]] 0{{$}}
-; CHECK-DAG: [[str_int:%[0-9]+]] = OpString "int"
-; CHECK-DAG: [[str_float:%[0-9]+]] = OpString "float"
-; CHECK-DAG: [[dbg_int:%[0-9]+]] = OpExtInst [[type_void]] [[ext]] DebugTypeBasic [[str_int]]
-; CHECK-DAG: [[dbg_float:%[0-9]+]] = OpExtInst [[type_void]] [[ext]] DebugTypeBasic [[str_float]]
-; CHECK: OpExtInst [[type_void]] [[ext]] DebugTypeFunction [[flag_zero]] [[type_void]] [[dbg_int]] [[dbg_float]] [[dbg_int]]
+; CHECK: %[[#ext:]] = OpExtInstImport "NonSemantic.Shader.DebugInfo.100"
+; CHECK-DAG: %[[#type_void:]] = OpTypeVoid
+; CHECK-DAG: %[[#type_int32:]] = OpTypeInt 32 0
+; CHECK-DAG: %[[#flag_zero:]] = OpConstant %[[#type_int32]] 0{{$}}
+; CHECK-DAG: %[[#str_int:]] = OpString "int"
+; CHECK-DAG: %[[#str_float:]] = OpString "float"
+; CHECK-DAG: %[[#dbg_int:]] = OpExtInst %[[#type_void]] %[[#ext]] DebugTypeBasic %[[#str_int]]
+; CHECK-DAG: %[[#dbg_float:]] = OpExtInst %[[#type_void]] %[[#ext]] DebugTypeBasic %[[#str_float]]
+; CHECK: OpExtInst %[[#type_void]] %[[#ext]] DebugTypeFunction %[[#flag_zero]] %[[#type_void]] %[[#dbg_int]] %[[#dbg_float]] %[[#dbg_int]]
 
 target triple = "spirv64-unknown-unknown"
 

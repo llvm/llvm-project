@@ -61,6 +61,22 @@ using namespace InstructionSet;
 #define GET_ExtendedBuiltins_DECL
 #define GET_ExtendedBuiltins_IMPL
 #include "SPIRVGenTables.inc"
+
+std::optional<SPIRV::AddressingModel::AddressingModel>
+getAddressingModel(uint32_t Value) {
+  if (!SPIRV::lookupSymbolicOperandByCategoryAndValue(
+          SPIRV::OperandCategory::AddressingModelOperand, Value))
+    return std::nullopt;
+  return static_cast<SPIRV::AddressingModel::AddressingModel>(Value);
+}
+
+std::optional<SPIRV::MemoryModel::MemoryModel> getMemoryModel(uint32_t Value) {
+  if (!SPIRV::lookupSymbolicOperandByCategoryAndValue(
+          SPIRV::OperandCategory::MemoryModelOperand, Value))
+    return std::nullopt;
+  return static_cast<SPIRV::MemoryModel::MemoryModel>(Value);
+}
+
 } // namespace SPIRV
 
 std::string

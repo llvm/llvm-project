@@ -1,6 +1,5 @@
 """Test that we handle inferiors which change their process group"""
 
-
 import os
 import lldb
 from lldbsuite.test.decorators import *
@@ -45,8 +44,10 @@ class ChangeProcessGroupTestCase(TestBase):
             if lldb.remote_platform:
                 lldb.remote_platform.Kill(int(pid))
             else:
-                if os.path.exists("/proc/" + pid):
+                try:
                     os.kill(int(pid), signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
 
         self.addTearDownHook(cleanupChild)
 

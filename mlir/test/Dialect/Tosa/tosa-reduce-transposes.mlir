@@ -615,3 +615,136 @@ func.func @test_transpose_i4() -> tensor<3x2xi4> {
   %1 = tosa.transpose %0 perms([1, 0]) : (tensor<2x3xi4>) -> tensor<3x2xi4>
   return %1 : tensor<3x2xi4>
 }
+
+// -----
+
+// CHECK-LABEL: @cast_chain
+// CHECK-SAME: (%[[INPUT:.*]]: tensor<1x3x4x2xbf16>) -> tensor<1x3x4x2xf8E4M3FN>
+// CHECK-NOT: tosa.transpose
+// CHECK: %[[WIDE:.*]] = tosa.cast %[[INPUT]] : (tensor<1x3x4x2xbf16>) -> tensor<1x3x4x2xf32>
+// CHECK-NOT: tosa.transpose
+// CHECK: %[[SCALE:.*]] = {{.*}}tosa.const
+// CHECK-SAME: dense<{{.*}}> : tensor<1x1x1x2xf32>
+// CHECK: %[[SHIFT:.*]] = {{.*}}tosa.const
+// CHECK-SAME: dense<0> : tensor<1xi8>
+// CHECK-NOT: tosa.transpose
+// CHECK: %[[SCALED:.*]] = tosa.mul %[[WIDE]], %[[SCALE]], %[[SHIFT]] : (tensor<1x3x4x2xf32>, tensor<1x1x1x2xf32>, tensor<1xi8>) -> tensor<1x3x4x2xf32>
+// CHECK-NOT: tosa.transpose
+// CHECK: %[[CLAMPED:.*]] = tosa.clamp %[[SCALED]]
+// CHECK-NOT: tosa.transpose
+// CHECK: %[[RESULT:.*]] = tosa.cast %[[CLAMPED]] : (tensor<1x3x4x2xf32>) -> tensor<1x3x4x2xf8E4M3FN>
+// CHECK-NOT: tosa.transpose
+// CHECK: return %[[RESULT]] : tensor<1x3x4x2xf8E4M3FN>
+func.func @cast_chain(%arg0: tensor<1x3x4x2xbf16>) -> tensor<1x3x4x2xf8E4M3FN> {
+  %0 = "tosa.transpose"(%arg0) {perms = array<i32: 0, 3, 1, 2>} : (tensor<1x3x4x2xbf16>) -> tensor<1x2x3x4xbf16>
+  %1 = "tosa.cast"(%0) : (tensor<1x2x3x4xbf16>) -> tensor<1x2x3x4xf32>
+  %scale = "tosa.const"() {values = dense<[[[[2.0]], [[0.5]]]]> : tensor<1x2x1x1xf32>} : () -> tensor<1x2x1x1xf32>
+  %shift = "tosa.const"() {values = dense<0> : tensor<1xi8>} : () -> tensor<1xi8>
+  %2 = "tosa.mul"(%1, %scale, %shift) : (tensor<1x2x3x4xf32>, tensor<1x2x1x1xf32>, tensor<1xi8>) -> tensor<1x2x3x4xf32>
+  %3 = "tosa.clamp"(%2) {min_val = -448.0 : f32, max_val = 448.0 : f32} : (tensor<1x2x3x4xf32>) -> tensor<1x2x3x4xf32>
+  %4 = "tosa.cast"(%3) : (tensor<1x2x3x4xf32>) -> tensor<1x2x3x4xf8E4M3FN>
+  %5 = "tosa.transpose"(%4) {perms = array<i32: 0, 2, 3, 1>} : (tensor<1x2x3x4xf8E4M3FN>) -> tensor<1x3x4x2xf8E4M3FN>
+  return %5 : tensor<1x3x4x2xf8E4M3FN>
+}
+
+// -----
+
+// CHECK-LABEL: @shared_cast
+// CHECK-SAME: (%[[INPUT:.*]]: tensor<1x3x4x2xbf16>) -> (tensor<1x3x4x2xf32>, tensor<1x2x3x4xf32>)
+// CHECK: %[[TRANSPOSED:.*]] = tosa.transpose %[[INPUT]]
+// CHECK: %[[CAST:.*]] = tosa.cast %[[TRANSPOSED]] : (tensor<1x2x3x4xbf16>) -> tensor<1x2x3x4xf32>
+// CHECK: %[[RESULT:.*]] = tosa.transpose %[[CAST]]
+// CHECK: return %[[RESULT]], %[[CAST]] : tensor<1x3x4x2xf32>, tensor<1x2x3x4xf32>
+func.func @shared_cast(%arg0: tensor<1x3x4x2xbf16>) -> (tensor<1x3x4x2xf32>, tensor<1x2x3x4xf32>) {
+  %0 = "tosa.transpose"(%arg0) {perms = array<i32: 0, 3, 1, 2>} : (tensor<1x3x4x2xbf16>) -> tensor<1x2x3x4xbf16>
+  %1 = "tosa.cast"(%0) : (tensor<1x2x3x4xbf16>) -> tensor<1x2x3x4xf32>
+  %2 = "tosa.transpose"(%1) {perms = array<i32: 0, 2, 3, 1>} : (tensor<1x2x3x4xf32>) -> tensor<1x3x4x2xf32>
+  return %2, %1 : tensor<1x3x4x2xf32>, tensor<1x2x3x4xf32>
+}
+
+// -----
+
+// CHECK-LABEL: @compound_cast
+// CHECK-SAME: (%[[INPUT:.*]]: tensor<1x2x3x32xbf16>) -> tensor<1x2x3x32x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f8E4M3FN>>
+// CHECK: %[[TRANSPOSED:.*]] = tosa.transpose %[[INPUT]]
+// CHECK: %[[CAST:.*]] = tosa.cast %[[TRANSPOSED]] : (tensor<1x3x2x32xbf16>) -> tensor<1x3x2x32x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f8E4M3FN>>
+// CHECK: %[[RESULT:.*]] = tosa.transpose %[[CAST]]
+// CHECK: return %[[RESULT]] : tensor<1x2x3x32x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f8E4M3FN>>
+func.func @compound_cast(%arg0: tensor<1x2x3x32xbf16>) -> tensor<1x2x3x32x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f8E4M3FN>> {
+  %0 = "tosa.transpose"(%arg0) {perms = array<i32: 0, 2, 1, 3>} : (tensor<1x2x3x32xbf16>) -> tensor<1x3x2x32xbf16>
+  %1 = "tosa.cast"(%0) : (tensor<1x3x2x32xbf16>) -> tensor<1x3x2x32x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f8E4M3FN>>
+  %2 = "tosa.transpose"(%1) {perms = array<i32: 0, 2, 1, 3>} : (tensor<1x3x2x32x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f8E4M3FN>>) -> tensor<1x2x3x32x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f8E4M3FN>>
+  return %2 : tensor<1x2x3x32x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f8E4M3FN>>
+}
+
+// -----
+
+// TOSA elementwise broadcasting requires matching operand ranks.
+// CHECK-LABEL: @scalar_argument
+// CHECK-SAME: (%[[INPUT:.*]]: tensor<2x4x3xf32>, %[[SCALAR:.*]]: tensor<1x1x1xf32>)
+// CHECK-NEXT: %[[RESULT:.*]] = tosa.add %[[INPUT]], %[[SCALAR]]
+// CHECK-NEXT: return %[[RESULT]]
+func.func @scalar_argument(%input: tensor<2x4x3xf32>, %scalar: tensor<1x1x1xf32>) -> tensor<2x4x3xf32> {
+  %t = "tosa.transpose"(%input) {perms = array<i32: 0, 2, 1>} : (tensor<2x4x3xf32>) -> tensor<2x3x4xf32>
+  %sum = tosa.add %t, %scalar : (tensor<2x3x4xf32>, tensor<1x1x1xf32>) -> tensor<2x3x4xf32>
+  %out = "tosa.transpose"(%sum) {perms = array<i32: 0, 2, 1>} : (tensor<2x3x4xf32>) -> tensor<2x4x3xf32>
+  return %out : tensor<2x4x3xf32>
+}
+
+// -----
+
+// Reshape the rank-zero scale for broadcasting and preserve its shared inverse.
+// CHECK-LABEL: @shared_computed_scalar
+// CHECK-SAME: (%[[INPUT:.*]]: tensor<2x4x3xf32>, %[[SCALE:.*]]: tensor<f32>)
+// CHECK-NEXT: %[[SHAPE:.*]] = tosa.const_shape
+// CHECK-NEXT: %[[SCALAR:.*]] = tosa.reshape %[[SCALE]], %[[SHAPE]]
+// CHECK-NEXT: %[[INV:.*]] = tosa.reciprocal %[[SCALAR]]
+// CHECK-NEXT: %[[SHIFT:.*]] = tosa.const
+// CHECK-NEXT: %[[RESULT:.*]] = tosa.mul %[[INPUT]], %[[INV]], %[[SHIFT]]
+// CHECK-NEXT: return %[[RESULT]], %[[INV]]
+func.func @shared_computed_scalar(%input: tensor<2x4x3xf32>, %scale: tensor<f32>) -> (tensor<2x4x3xf32>, tensor<1x1x1xf32>) {
+  %shape = "tosa.const_shape"() {values = dense<1> : tensor<3xindex>} : () -> !tosa.shape<3>
+  %scalar = tosa.reshape %scale, %shape : (tensor<f32>, !tosa.shape<3>) -> tensor<1x1x1xf32>
+  %inv = tosa.reciprocal %scalar : (tensor<1x1x1xf32>) -> tensor<1x1x1xf32>
+  %shift = "tosa.const"() {values = dense<0> : tensor<1xi8>} : () -> tensor<1xi8>
+  %t = "tosa.transpose"(%input) {perms = array<i32: 0, 2, 1>} : (tensor<2x4x3xf32>) -> tensor<2x3x4xf32>
+  %scaled = tosa.mul %t, %inv, %shift : (tensor<2x3x4xf32>, tensor<1x1x1xf32>, tensor<1xi8>) -> tensor<2x3x4xf32>
+  %out = "tosa.transpose"(%scaled) {perms = array<i32: 0, 2, 1>} : (tensor<2x3x4xf32>) -> tensor<2x4x3xf32>
+  return %out, %inv : tensor<2x4x3xf32>, tensor<1x1x1xf32>
+}
+
+// -----
+
+// Preserve the shared-use restriction for a non-scalar broadcast tensor.
+// CHECK-LABEL: @shared_channel_scale
+// CHECK-SAME: (%[[INPUT:.*]]: tensor<2x4x3xf32>, %[[SCALE:.*]]: tensor<3xf32>)
+// CHECK-NEXT: %[[SHAPE:.*]] = tosa.const_shape
+// CHECK-NEXT: %[[CHANNELS:.*]] = tosa.reshape %[[SCALE]], %[[SHAPE]]
+// CHECK-NEXT: %[[T:.*]] = tosa.transpose %[[INPUT]]
+// CHECK-NEXT: %[[SUM:.*]] = tosa.add %[[T]], %[[CHANNELS]]
+// CHECK-NEXT: %[[RESULT:.*]] = tosa.transpose %[[SUM]]
+// CHECK-NEXT: return %[[RESULT]], %[[CHANNELS]]
+func.func @shared_channel_scale(%input: tensor<2x4x3xf32>, %scale: tensor<3xf32>) -> (tensor<2x4x3xf32>, tensor<1x3x1xf32>) {
+  %shape = "tosa.const_shape"() {values = dense<[1, 3, 1]> : tensor<3xindex>} : () -> !tosa.shape<3>
+  %channels = tosa.reshape %scale, %shape : (tensor<3xf32>, !tosa.shape<3>) -> tensor<1x3x1xf32>
+  %t = "tosa.transpose"(%input) {perms = array<i32: 0, 2, 1>} : (tensor<2x4x3xf32>) -> tensor<2x3x4xf32>
+  %sum = tosa.add %t, %channels : (tensor<2x3x4xf32>, tensor<1x3x1xf32>) -> tensor<2x3x4xf32>
+  %out = "tosa.transpose"(%sum) {perms = array<i32: 0, 2, 1>} : (tensor<2x3x4xf32>) -> tensor<2x4x3xf32>
+  return %out, %channels : tensor<2x4x3xf32>, tensor<1x3x1xf32>
+}
+
+// -----
+
+// A dynamic dimension does not guarantee a single-element tensor.
+// CHECK-LABEL: @dynamic_broadcast_operand
+// CHECK-SAME: (%[[INPUT:.*]]: tensor<3x4x2xf32>, %[[SCALE:.*]]: tensor<?x1x1xf32>)
+// CHECK-NEXT: %[[T:.*]] = tosa.transpose %[[INPUT]]
+// CHECK-NEXT: %[[SUM:.*]] = tosa.add %[[T]], %[[SCALE]]
+// CHECK-NEXT: %[[RESULT:.*]] = tosa.transpose %[[SUM]]
+// CHECK-NEXT: return %[[RESULT]]
+func.func @dynamic_broadcast_operand(%input: tensor<3x4x2xf32>, %scale: tensor<?x1x1xf32>) -> tensor<3x4x2xf32> {
+  %t = "tosa.transpose"(%input) {perms = array<i32: 2, 0, 1>} : (tensor<3x4x2xf32>) -> tensor<2x3x4xf32>
+  %sum = tosa.add %t, %scale : (tensor<2x3x4xf32>, tensor<?x1x1xf32>) -> tensor<2x3x4xf32>
+  %out = "tosa.transpose"(%sum) {perms = array<i32: 1, 2, 0>} : (tensor<2x3x4xf32>) -> tensor<3x4x2xf32>
+  return %out : tensor<3x4x2xf32>
+}

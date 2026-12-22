@@ -95,31 +95,31 @@ define signext i32 @foo(i32 signext %a, ptr %b) nounwind {
 ; RV32IXQCI-NEXT:    lw a7, 0(a1)
 ; RV32IXQCI-NEXT:    lw t0, 0(a1)
 ; RV32IXQCI-NEXT:    lw t1, 0(a1)
-; RV32IXQCI-NEXT:    qc.mvne a0, a0, a2, a2
-; RV32IXQCI-NEXT:    qc.mveq a0, a0, a3, a3
-; RV32IXQCI-NEXT:    qc.mvgeu a0, a4, a0, a4
-; RV32IXQCI-NEXT:    qc.mvltu a0, a0, a5, a5
-; RV32IXQCI-NEXT:    qc.mvgeu a0, a0, a6, a6
+; RV32IXQCI-NEXT:    qc.mveq a2, a0, a2, a0
+; RV32IXQCI-NEXT:    qc.mvne a3, a2, a3, a2
+; RV32IXQCI-NEXT:    qc.mvltu a4, a4, a3, a3
+; RV32IXQCI-NEXT:    qc.mvgeu a5, a4, a5, a4
+; RV32IXQCI-NEXT:    qc.mvltu a6, a5, a6, a5
+; RV32IXQCI-NEXT:    lw a0, 0(a1)
+; RV32IXQCI-NEXT:    qc.mvgeu a7, a7, a6, a6
 ; RV32IXQCI-NEXT:    lw a2, 0(a1)
-; RV32IXQCI-NEXT:    qc.mvltu a0, a7, a0, a7
+; RV32IXQCI-NEXT:    qc.mvlt t0, t0, a7, a7
 ; RV32IXQCI-NEXT:    lw a3, 0(a1)
-; RV32IXQCI-NEXT:    qc.mvge a0, t0, a0, t0
+; RV32IXQCI-NEXT:    qc.mvge t1, t0, t1, t0
 ; RV32IXQCI-NEXT:    lw a4, 0(a1)
-; RV32IXQCI-NEXT:    qc.mvlt a0, a0, t1, t1
+; RV32IXQCI-NEXT:    qc.mvlt a0, t1, a0, t1
 ; RV32IXQCI-NEXT:    lw a5, 0(a1)
-; RV32IXQCI-NEXT:    qc.mvge a0, a0, a2, a2
-; RV32IXQCI-NEXT:    lw a2, 0(a1)
-; RV32IXQCI-NEXT:    qc.mvlt a0, a3, a0, a3
-; RV32IXQCI-NEXT:    lw a1, 0(a1)
-; RV32IXQCI-NEXT:    blez a4, .LBB0_2
+; RV32IXQCI-NEXT:    qc.mvge a2, a2, a0, a0
+; RV32IXQCI-NEXT:    lw a0, 0(a1)
+; RV32IXQCI-NEXT:    blez a3, .LBB0_2
 ; RV32IXQCI-NEXT:  # %bb.1:
-; RV32IXQCI-NEXT:    mv a0, a4
+; RV32IXQCI-NEXT:    mv a2, a3
 ; RV32IXQCI-NEXT:  .LBB0_2:
-; RV32IXQCI-NEXT:    qc.mvlti a0, a4, 0, a5
-; RV32IXQCI-NEXT:    li a3, 1024
-; RV32IXQCI-NEXT:    qc.mvge a0, a3, a2, a2
-; RV32IXQCI-NEXT:    li a2, 2046
-; RV32IXQCI-NEXT:    qc.mvgeu a0, a2, a4, a1
+; RV32IXQCI-NEXT:    qc.mvgei a4, a3, 0, a2
+; RV32IXQCI-NEXT:    li a1, 1024
+; RV32IXQCI-NEXT:    qc.mvlt a5, a1, a5, a4
+; RV32IXQCI-NEXT:    li a1, 2046
+; RV32IXQCI-NEXT:    qc.mvltu a0, a1, a3, a5
 ; RV32IXQCI-NEXT:    ret
 ;
 ; RV64I-LABEL: foo:
@@ -223,27 +223,27 @@ define signext i32 @foo(i32 signext %a, ptr %b) nounwind {
 ; RV64I-CCMOV-NEXT:    sext.w a2, a0
 ; RV64I-CCMOV-NEXT:    slt a2, t0, a2
 ; RV64I-CCMOV-NEXT:    mips.ccmov a0, a2, a0, t0
-; RV64I-CCMOV-NEXT:    lw a2, 0(a1)
-; RV64I-CCMOV-NEXT:    sext.w a3, a0
-; RV64I-CCMOV-NEXT:    slt a3, a3, t1
-; RV64I-CCMOV-NEXT:    mips.ccmov a0, a3, t1, a0
+; RV64I-CCMOV-NEXT:    sext.w a2, a0
 ; RV64I-CCMOV-NEXT:    lw a3, 0(a1)
-; RV64I-CCMOV-NEXT:    sext.w a4, a0
-; RV64I-CCMOV-NEXT:    slt a4, a4, a2
+; RV64I-CCMOV-NEXT:    slt a2, a2, t1
+; RV64I-CCMOV-NEXT:    mips.ccmov a0, a2, t1, a0
+; RV64I-CCMOV-NEXT:    sext.w a2, a0
+; RV64I-CCMOV-NEXT:    lw a4, 0(a1)
 ; RV64I-CCMOV-NEXT:    lw a5, 0(a1)
-; RV64I-CCMOV-NEXT:    mips.ccmov a0, a4, a0, a2
-; RV64I-CCMOV-NEXT:    lw a2, 0(a1)
-; RV64I-CCMOV-NEXT:    sext.w a4, a0
 ; RV64I-CCMOV-NEXT:    lw a6, 0(a1)
-; RV64I-CCMOV-NEXT:    slt a4, a3, a4
-; RV64I-CCMOV-NEXT:    mips.ccmov a0, a4, a3, a0
-; RV64I-CCMOV-NEXT:    slti a3, a5, 1
+; RV64I-CCMOV-NEXT:    slt a2, a2, a3
+; RV64I-CCMOV-NEXT:    mips.ccmov a0, a2, a0, a3
+; RV64I-CCMOV-NEXT:    sext.w a2, a0
+; RV64I-CCMOV-NEXT:    lw a3, 0(a1)
+; RV64I-CCMOV-NEXT:    slt a2, a4, a2
+; RV64I-CCMOV-NEXT:    mips.ccmov a0, a2, a4, a0
+; RV64I-CCMOV-NEXT:    slti a2, a5, 1
 ; RV64I-CCMOV-NEXT:    lw a1, 0(a1)
-; RV64I-CCMOV-NEXT:    mips.ccmov a0, a3, a0, a5
-; RV64I-CCMOV-NEXT:    srli a3, a5, 63
-; RV64I-CCMOV-NEXT:    mips.ccmov a0, a3, a2, a0
-; RV64I-CCMOV-NEXT:    slti a2, a6, 1025
+; RV64I-CCMOV-NEXT:    mips.ccmov a0, a2, a0, a5
+; RV64I-CCMOV-NEXT:    srli a2, a5, 63
 ; RV64I-CCMOV-NEXT:    mips.ccmov a0, a2, a6, a0
+; RV64I-CCMOV-NEXT:    slti a2, a3, 1025
+; RV64I-CCMOV-NEXT:    mips.ccmov a0, a2, a3, a0
 ; RV64I-CCMOV-NEXT:    sltiu a2, a5, 2047
 ; RV64I-CCMOV-NEXT:    mips.ccmov a0, a2, a1, a0
 ; RV64I-CCMOV-NEXT:    sext.w a0, a0

@@ -27,7 +27,7 @@ loop:
   %avl = phi i64 [%n.zext, %entry], [%avl.next, %loop]
   %evl = call i32 @llvm.experimental.get.vector.length(i64 %avl, i32 4, i1 true)
   %gep = getelementptr i32, ptr %p, i32 %iv
-  call void @llvm.vp.store(<vscale x 4 x i32> splat (i32 1), ptr %gep, <vscale x 4 x i1> splat (i1 true), i32 %evl)
+  call void @llvm.vp.store(<vscale x 4 x i32> splat (i32 1), ptr align 4 %gep, <vscale x 4 x i1> splat (i1 true), i32 %evl)
   %iv.next = add i32 %iv, %evl
   %evl.zext = zext i32 %evl to i64
   %avl.next = sub i64 %avl, %evl.zext
@@ -66,7 +66,7 @@ loop:
   %avl = phi i64 [%n.zext, %entry], [%avl.next, %loop]
   %evl = call i32 @llvm.experimental.get.vector.length(i64 %avl, i32 2, i1 true)
   %gep = getelementptr i32, ptr %p, i32 %iv
-  call void @llvm.vp.store(<vscale x 2 x i32> splat (i32 16), ptr %gep, <vscale x 2 x i1> splat (i1 true), i32 %evl)
+  call void @llvm.vp.store(<vscale x 2 x i32> splat (i32 16), ptr align 4 %gep, <vscale x 2 x i1> splat (i1 true), i32 %evl)
   %iv.next = add i32 %iv, %evl
   %evl.zext = zext i32 %evl to i64
   %avl.next = sub i64 %avl, %evl.zext
@@ -106,7 +106,7 @@ loop:
   %avl = phi i64 [%n.zext, %entry], [%avl.next, %loop]
   %evl = call i32 @llvm.experimental.get.vector.length(i64 %avl, i32 1, i1 true)
   %gep = getelementptr double, ptr %p, i32 %iv
-  call void @llvm.vp.store(<vscale x 1 x double> splat (double 1.23), ptr %gep, <vscale x 1 x i1> splat (i1 true), i32 %evl)
+  call void @llvm.vp.store(<vscale x 1 x double> splat (double 1.23), ptr align 8 %gep, <vscale x 1 x i1> splat (i1 true), i32 %evl)
   %iv.next = add i32 %iv, %evl
   %evl.zext = zext i32 %evl to i64
   %avl.next = sub i64 %avl, %evl.zext

@@ -26,6 +26,23 @@ spirv.module Logical GLSL450 requires #spirv.vce<v1.0, [Shader, Linkage], []> {
 
 // -----
 
+spirv.module Logical GLSL450 requires #spirv.vce<v1.0, [Shader, Linkage], []> {
+  // CHECK: centroid
+  spirv.GlobalVariable @var {centroid} : !spirv.ptr<vector<4xf32>, Input>
+}
+
+// -----
+
+spirv.module Logical GLSL450 requires #spirv.vce<v1.0, [Shader, Linkage, ShaderNonUniform], [SPV_EXT_descriptor_indexing]> {
+  spirv.func @non_uniform(%arg: i32) -> i32 "None" {
+    // CHECK: spirv.IAdd %{{.*}}, %{{.*}} {non_uniform} : i32
+    %0 = spirv.IAdd %arg, %arg {non_uniform} : i32
+    spirv.ReturnValue %0 : i32
+  }
+}
+
+// -----
+
 spirv.module Logical GLSL450 requires #spirv.vce<v1.0, [Shader, Linkage], [SPV_KHR_variable_pointers]> {
   // CHECK: aliased
   // CHECK: aliased
@@ -107,6 +124,20 @@ spirv.module Logical GLSL450 requires #spirv.vce<v1.0, [Shader, Linkage, Transfo
 
 // -----
 
+spirv.module Logical GLSL450 requires #spirv.vce<v1.0, [Shader, Linkage, InputAttachment], []> {
+  // CHECK: input_attachment_index = 2
+  spirv.GlobalVariable @var {input_attachment_index = 2 : i32} : !spirv.ptr<!spirv.image<f32, SubpassData, NoDepth, NonArrayed, SingleSampled, NoSampler, Unknown>, UniformConstant>
+}
+
+// -----
+
+spirv.module Logical GLSL450 requires #spirv.vce<v1.0, [Shader, Linkage, FragmentBarycentricKHR], [SPV_KHR_fragment_shader_barycentric]> {
+  // CHECK: per_vertex_khr
+  spirv.GlobalVariable @var {per_vertex_khr} : !spirv.ptr<!spirv.array<3 x vector<3xf32>>, Input>
+}
+
+// -----
+
 spirv.module Logical GLSL450 requires #spirv.vce<v1.0, [Shader, Linkage], []> {
   // CHECK: linkage_attributes = #spirv.linkage_attributes<linkage_name = "outSideGlobalVar1", linkage_type = <Import>>
   spirv.GlobalVariable @var1 {
@@ -133,6 +164,16 @@ spirv.module Logical OpenCL requires #spirv.vce<v1.0, [Kernel, Linkage], []> {
 spirv.func @fadd_decorations(%arg: f32) -> f32 "None" {
   // CHECK: spirv.FAdd %{{.*}}, %{{.*}} {fp_fast_math_mode = #spirv.fastmath_mode<NotNaN|NotInf|NSZ>}
   %0 = spirv.FAdd %arg, %arg {fp_fast_math_mode = #spirv.fastmath_mode<NotNaN|NotInf|NSZ>} : f32
+  spirv.ReturnValue %0 : f32
+}
+}
+
+// -----
+
+spirv.module Logical GLSL450 requires #spirv.vce<v1.0, [Shader, Linkage, FloatControls2], [SPV_KHR_float_controls2]> {
+spirv.func @fadd_float_controls2(%arg: f32) -> f32 "None" {
+  // CHECK: spirv.FAdd %{{.*}}, %{{.*}} {fp_fast_math_mode = #spirv.fastmath_mode<AllowContract|AllowReassoc|AllowTransform>}
+  %0 = spirv.FAdd %arg, %arg {fp_fast_math_mode = #spirv.fastmath_mode<AllowContract|AllowReassoc|AllowTransform>} : f32
   spirv.ReturnValue %0 : f32
 }
 }

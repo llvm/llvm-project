@@ -73,14 +73,34 @@ static void ContractNodes(MatcherList &ML, const CodeGenDAGPatterns &CGP) {
       }
     }
 
-    // Turn MoveParent->MoveChild into MoveSibling.
     if (isa<MoveParentMatcher>(N)) {
       auto J = std::next(I);
+      // Turn MoveParent->MoveChild into MoveSibling.
       if (auto *MC = dyn_cast<MoveChildMatcher>(*J)) {
         auto *MS = new MoveSiblingMatcher(MC->getChildNo());
         I = ML.insert_after(P, MS);
         // Erase the two old nodes.
         ML.erase_after(I, std::next(J));
+        continue;
+      }
+
+      // Turn MoveParent->MoveParent into MoveAncestors
+      if (isa<MoveParentMatcher>(*J)) {
+        auto *MA = new MoveAncestorsMatcher(/*Levels=*/2);
+        I = ML.insert_after(P, MA);
+        // Erase the two old nodes.
+        ML.erase_after(I, std::next(J));
+        continue;
+      }
+    }
+
+    // MoveAncestors->MoveParent -> MoveAncestors
+    if (auto *MA = dyn_cast<MoveAncestorsMatcher>(N)) {
+      auto J = std::next(I);
+      // We only have MoveAncestors2..4.
+      if (isa<MoveParentMatcher>(*J) && MA->getNumLevels() < 4) {
+        MA->incrementNumLevels();
+        ML.erase_after(I);
         continue;
       }
     }

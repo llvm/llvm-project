@@ -13,21 +13,21 @@ D* x;
 
 A* a() { return x; }
 // CHECK: @_Z1av() [[NUW:#[0-9]+]]
-// CHECK: [[VBASEOFFSETPTRA:%[a-zA-Z0-9\.]+]] = getelementptr i8, ptr {{.*}}, i64 -16
+// CHECK: [[VBASEOFFSETPTRA:%[a-zA-Z0-9\.]+]] = getelementptr i8, ptr {{.*}}, i32 -16
 // CHECK: load i32, ptr [[VBASEOFFSETPTRA]]
 // CHECK: }
 
 // MSVC: @"?a@@YAPAUA@@XZ"() [[NUW:#[0-9]+]] {
 // MSVC:   %[[vbptr_off:.*]] = getelementptr inbounds i8, ptr {{.*}}, i32 0
 // MSVC:   %[[vbtable:.*]] = load ptr, ptr %[[vbptr_off]]
-// MSVC:   %[[entry:.*]] = getelementptr inbounds i32, ptr {{.*}}, i32 1
+// MSVC:   %[[entry:.*]] = getelementptr inbounds i8, ptr {{.*}}, i32 4
 // MSVC:   %[[offset:.*]] = load i32, ptr %[[entry]]
 // MSVC:   add nsw i32 0, %[[offset]]
 // MSVC: }
 
 B* b() { return x; }
 // CHECK: @_Z1bv() [[NUW]]
-// CHECK: [[VBASEOFFSETPTRA:%[a-zA-Z0-9\.]+]] = getelementptr i8, ptr {{.*}}, i64 -20
+// CHECK: [[VBASEOFFSETPTRA:%[a-zA-Z0-9\.]+]] = getelementptr i8, ptr {{.*}}, i32 -20
 // CHECK: load i32, ptr [[VBASEOFFSETPTRA]]
 // CHECK: }
 
@@ -35,7 +35,7 @@ B* b() { return x; }
 // MSVC: @"?b@@YAPAUB@@XZ"() [[NUW:#[0-9]+]] {
 // MSVC:   %[[vbptr_off:.*]] = getelementptr inbounds i8, ptr {{.*}}, i32 0
 // MSVC:   %[[vbtable:.*]] = load ptr, ptr %[[vbptr_off]]
-// MSVC:   %[[entry:.*]] = getelementptr inbounds i32, ptr {{.*}}, i32 2
+// MSVC:   %[[entry:.*]] = getelementptr inbounds i8, ptr {{.*}}, i32 8
 // MSVC:   %[[offset:.*]] = load i32, ptr %[[entry]]
 // MSVC:   add nsw i32 0, %[[offset]]
 // MSVC: }
@@ -43,7 +43,7 @@ B* b() { return x; }
 
 BB* c() { return x; }
 // CHECK: @_Z1cv() [[NUW]]
-// CHECK: [[VBASEOFFSETPTRC:%[a-zA-Z0-9\.]+]] = getelementptr i8, ptr {{.*}}, i64 -24
+// CHECK: [[VBASEOFFSETPTRC:%[a-zA-Z0-9\.]+]] = getelementptr i8, ptr {{.*}}, i32 -24
 // CHECK: [[VBASEOFFSETC:%[a-zA-Z0-9\.]+]] = load i32, ptr [[VBASEOFFSETPTRC]]
 // CHECK: add i32 [[VBASEOFFSETC]], 8
 // CHECK: }
@@ -52,7 +52,7 @@ BB* c() { return x; }
 // MSVC: @"?c@@YAPAUBB@@XZ"() [[NUW:#[0-9]+]] {
 // MSVC:   %[[vbptr_off:.*]] = getelementptr inbounds i8, ptr {{.*}}, i32 0
 // MSVC:   %[[vbtable:.*]] = load ptr, ptr %[[vbptr_off]]
-// MSVC:   %[[entry:.*]] = getelementptr inbounds i32, ptr {{.*}}, i32 4
+// MSVC:   %[[entry:.*]] = getelementptr inbounds i8, ptr {{.*}}, i32 16
 // MSVC:   %[[offset:.*]] = load i32, ptr %[[entry]]
 // MSVC:   add nsw i32 0, %[[offset]]
 // MSVC: }
@@ -70,7 +70,7 @@ BB* d() { return y; }
 // MSVC: @"?d@@YAPAUBB@@XZ"() [[NUW:#[0-9]+]] {
 // MSVC:   %[[vbptr_off:.*]] = getelementptr inbounds i8, ptr {{.*}}, i32 4
 // MSVC:   %[[vbtable:.*]] = load ptr, ptr %[[vbptr_off]]
-// MSVC:   %[[entry:.*]] = getelementptr inbounds i32, ptr {{.*}}, i32 4
+// MSVC:   %[[entry:.*]] = getelementptr inbounds i8, ptr {{.*}}, i32 16
 // MSVC:   %[[offset:.*]] = load i32, ptr %[[entry]]
 // MSVC:   add nsw i32 4, %[[offset]]
 // MSVC: }

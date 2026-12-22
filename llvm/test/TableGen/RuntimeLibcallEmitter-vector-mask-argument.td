@@ -19,14 +19,15 @@ def Lib : LibcallLibrary<"lib", (add _ZGVsMxv_acos, _ZGVnN2vv_pow, _ZGVsMxvv_pow
 def TheSystemLibrary : SystemRuntimeLibrary<AlwaysAvailable, ["lib"]>;
 
 // CHECK:      enum Libcall : unsigned short {
-// CHECK-NEXT:   ACOS_MASKED_NXV2F64 = 0,
-// CHECK-NEXT:   ACOS_NXV2F64 = 1,
-// CHECK-NEXT:   ACOS_V2F64 = 2,
-// CHECK-NEXT:   POW_MASKED_NXV2F64 = 3,
-// CHECK-NEXT:   POW_NXV2F64 = 4,
-// CHECK-NEXT:   POW_V2F64 = 5,
+// CHECK-NEXT:   UNKNOWN_LIBCALL = 0,
+// CHECK-NEXT:   ACOS_MASKED_NXV2F64 = 1,
+// CHECK-NEXT:   ACOS_NXV2F64 = 2,
+// CHECK-NEXT:   ACOS_V2F64 = 3,
+// CHECK-NEXT:   POW_MASKED_NXV2F64 = 4,
+// CHECK-NEXT:   POW_NXV2F64 = 5,
+// CHECK-NEXT:   POW_V2F64 = 6,
 
-// CHECK:      const RTLIB::Libcall llvm::RTLIB::RuntimeLibcallsInfo::ImplToLibcall[RTLIB::NumLibcallImpls] = {
+// CHECK:      const RTLIB::Libcall llvm::RTLIB::RuntimeLibcallsInfo::ImplToLibcall[RTLIB::NumRuntimeSymbols] = {
 // CHECK-NEXT:   RTLIB::UNKNOWN_LIBCALL, // RTLIB::Unsupported
 // CHECK-NEXT:   RTLIB::POW_NXV2F64, // RTLIB::impl_Sleef_powdx_u10rvvm2
 // CHECK-NEXT:   RTLIB::POW_V2F64, // RTLIB::impl__ZGVnN2vv_pow

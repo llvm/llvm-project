@@ -14,6 +14,7 @@
 #include "mlir/Interfaces/DataLayoutInterfaces.h"
 #include "mlir/Target/LLVMIR/Import.h"
 
+#include "llvm/ADT/STLExtras.h"
 #include "llvm/IR/DataLayout.h"
 
 using namespace mlir;
@@ -23,7 +24,7 @@ using namespace mlir::LLVM::detail;
 /// The default data layout used during the translation.
 static constexpr StringRef kDefaultDataLayout =
     "e-p:64:64:64-i1:8:8-i8:8:8-i16:16:16-i32:32:32-i64:32:64-"
-    "f16:16:16-f64:64:64-f128:128:128";
+    "f16:16:16-f64:64:64-f128:128:128-a:0:64";
 
 FloatType mlir::LLVM::detail::getFloatType(MLIRContext *context,
                                            unsigned width) {
@@ -83,7 +84,8 @@ DataLayoutImporter::tryToParseIntList(StringRef token) const {
 }
 
 FailureOr<DenseIntElementsAttr>
-DataLayoutImporter::tryToParseAlignment(StringRef token) const {
+DataLayoutImporter::tryToParseAlignment(StringRef token,
+                                        bool allowZeroABI) const {
   FailureOr<SmallVector<uint64_t>> alignment = tryToParseIntList(token);
   if (failed(alignment))
     return failure();
@@ -95,6 +97,12 @@ DataLayoutImporter::tryToParseAlignment(StringRef token) const {
   // optional preferred alignment. The preferred alignment is set to the minimal
   // alignment if not available.
   uint64_t minimal = (*alignment)[0];
+  if (minimal == 0) {
+    if (!allowZeroABI)
+      return failure();
+    // LLVM permits zero ABI alignment for aggregates to mean one byte.
+    minimal = 8;
+  }
   uint64_t preferred = alignment->size() == 1 ? minimal : (*alignment)[1];
   return DenseIntElementsAttr::get(
       VectorType::get({2}, IntegerType::get(context, 64)),
@@ -130,7 +138,8 @@ LogicalResult DataLayoutImporter::tryToEmplaceAlignmentEntry(Type type,
   if (typeEntries.count(key))
     return success();
 
-  FailureOr<DenseIntElementsAttr> params = tryToParseAlignment(token);
+  auto params =
+      tryToParseAlignment(token, /*allowZeroABI=*/isa<LLVMStructType>(type));
   if (failed(params))
     return failure();
 
@@ -276,15 +285,14 @@ DataLayoutImporter::tryToEmplaceLegalIntWidthsEntry(StringRef token) {
 }
 
 DataLayoutSpecInterface DataLayoutImporter::dataLayoutSpecFromDataLayoutStr() {
-  if (!dataLayoutStr.empty())
-    dataLayoutStr += "-";
-  dataLayoutStr += kDefaultDataLayout;
-
-  // Split the data layout string into tokens separated by a dash.
+  // Each key is inserted only once. Visit the last explicit specification
+  // first and use the defaults for any remaining keys.
   SmallVector<StringRef> tokens;
-  StringRef(dataLayoutStr).split(tokens, '-');
+  kDefaultDataLayout.split(tokens, '-');
+  if (!dataLayoutStr.empty())
+    StringRef(dataLayoutStr).split(tokens, '-');
 
-  for (StringRef token : tokens) {
+  for (StringRef token : llvm::reverse(tokens)) {
     lastToken = token;
     FailureOr<StringRef> prefix = tryToParseAlphaPrefix(token);
     if (failed(prefix))
@@ -368,6 +376,19 @@ DataLayoutSpecInterface DataLayoutImporter::dataLayoutSpecFromDataLayoutStr() {
 
       auto type = LLVMPointerType::get(context, *space);
       if (failed(tryToEmplacePointerAlignmentEntry(type, token)))
+        return {};
+      continue;
+    }
+    // Parse aggregate alignment specifications.
+    if (*prefix == "a") {
+      // LLVM also accepts a zero size before the colon for compatibility.
+      token.consume_front("0");
+      if (!token.starts_with(':'))
+        return {};
+
+      // The empty literal struct is the layout key for all LLVM structs.
+      auto type = LLVMStructType::getLiteral(context, {});
+      if (failed(tryToEmplaceAlignmentEntry(type, token)))
         return {};
       continue;
     }

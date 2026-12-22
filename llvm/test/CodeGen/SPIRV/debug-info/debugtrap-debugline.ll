@@ -3,11 +3,11 @@
 
 ; A debugtrap with a location must get its DebugLine before the DebugBreak.
 
-; CHECK-DAG:  [[DI:%[0-9]+]] = OpExtInstImport "NonSemantic.Shader.DebugInfo.100"
-; CHECK-DAG:  [[DB:%[0-9]+]] = OpExtInstImport "NonSemantic.DebugBreak"
-; CHECK-DAG:  [[C2:%[0-9]+]] = OpConstant {{%[0-9]+}} 2{{$}}
-; CHECK:      OpExtInst [[VOID:%[0-9]+]] [[DI]] DebugLine {{%[0-9]+}} [[C2]] [[C2]]
-; CHECK-NEXT: OpExtInst [[VOID]] [[DB]] DebugBreak
+; CHECK-DAG:  %[[#DI:]] = OpExtInstImport "NonSemantic.Shader.DebugInfo.100"
+; CHECK-DAG:  %[[#DB:]] = OpExtInstImport "NonSemantic.DebugBreak"
+; CHECK-DAG:  %[[#C2:]] = OpConstant %[[#]] 2{{$}}
+; CHECK:      OpExtInst %[[#VOID:]] %[[#DI]] DebugLine %[[#]] %[[#C2]] %[[#C2]]
+; CHECK-NEXT: OpExtInst %[[#VOID]] %[[#DB]] DebugBreak
 
 define spir_func void @f() !dbg !5 {
 entry:

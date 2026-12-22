@@ -72,9 +72,14 @@ define ptr @foo() {
 ;--- ok.ll
 
 ; RUN: llc < ok.ll -mtriple aarch64-elf -mattr=+pauth -global-isel=0 \
-; RUN:   -verify-machineinstrs | FileCheck %s --check-prefix=ELF
+; RUN:   -verify-machineinstrs | FileCheck %s --check-prefixes=ELF,ELF-STUBS
 ; RUN: llc < ok.ll -mtriple aarch64-elf -mattr=+pauth -global-isel=0 \
-; RUN:   -verify-machineinstrs -filetype=obj
+; RUN:   -relocation-model=pic -verify-machineinstrs | \
+; RUN:   FileCheck %s --check-prefix=ELF-STUBS
+; RUN: llc < ok.ll -mtriple aarch64-elf -mattr=+pauth -global-isel=0 \
+; RUN:   -verify-machineinstrs -filetype=obj | \
+; RUN:   llvm-readelf -S -r - | \
+; RUN:   FileCheck %s --check-prefix=ELF-OBJ --implicit-check-not='{{ }}.data{{ }}'
 
 ; RUN: llc < ok.ll -mtriple arm64-apple-ios -mattr=+pauth -global-isel=0 \
 ; RUN:   -verify-machineinstrs | FileCheck %s --check-prefix=MACHO
@@ -369,10 +374,19 @@ define ptr @test_global_weak_2() {
   ret ptr ptrauth (ptr @g_weak_2, i32 0, i64 42)
 }
 
-; ELF-LABEL: g_weak$auth_ptr$ia$42:
-; ELF-NEXT:    .xword  g_weak@AUTH(ia,42)
-; ELF-LABEL: g_weak_2$auth_ptr$ia$42:
-; ELF-NEXT:    .xword  g_weak_2@AUTH(ia,42)
+; ELF-STUBS-LABEL: g.ref.da.42.addr:
+; ELF-STUBS:       .section .data.rel.ro,"aw",@progbits
+; ELF-STUBS-NEXT:  .p2align 3
+; ELF-STUBS-NEXT:  g_weak$auth_ptr$ia$42:
+; ELF-STUBS-NEXT:    .xword  g_weak@AUTH(ia,42)
+; ELF-STUBS-LABEL: g_weak_2$auth_ptr$ia$42:
+; ELF-STUBS-NEXT:    .xword  g_weak_2@AUTH(ia,42)
+
+; ELF-OBJ:     .data.rel.ro PROGBITS {{.*}} WA
+; ELF-OBJ:     Relocation section '.rela.data.rel.ro' {{.*}} contains 3 entries:
+; ELF-OBJ:     R_AARCH64_AUTH_ABS64 {{.*}} g + 0
+; ELF-OBJ-NEXT: R_AARCH64_AUTH_ABS64 {{.*}} g_weak + 0
+; ELF-OBJ-NEXT: R_AARCH64_AUTH_ABS64 {{.*}} g_weak_2 + 0
 
 ; MACHO-LABEL: l_g_weak$auth_ptr$ia$42:
 ; MACHO-NEXT:    .quad  _g_weak@AUTH(ia,42)

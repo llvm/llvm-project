@@ -1,5 +1,6 @@
 #include <stdio.h>
 #include <stdlib.h>
+#include <math.h>
 
 int a(int);
 int b(int);
@@ -18,11 +19,11 @@ int a(int val)
 int b(int val)
 {
     int rc = c(val);
-    void *ptr = malloc(1024); // thread step-out of malloc into function b.
-    if (!ptr)
-        return -1;
+    double sin_val = sin(.5); // fin of sin into function b.
+    if (sin_val == 0)
+      return -1;
     else
-        printf("ptr=%p\n", ptr);
+      printf("sin value=%g\n", sin_val);
     return rc;                // we should reach here after 3 step-over's.
 }
 

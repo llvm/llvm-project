@@ -3317,10 +3317,7 @@ void LSRInstance::ChainInstruction(Instruction *UserInst, Instruction *IVOper,
   // they will eventually be used be the current chain, or can be computed
   // from one of the chain increments. To be more precise we could
   // transitively follow its user and only add leaf IV users to the set.
-  for (User *U : IVOper->users()) {
-    Instruction *OtherUse = dyn_cast<Instruction>(U);
-    if (!OtherUse)
-      continue;
+  for (Instruction *OtherUse : IVOper->users()) {
     // Uses in the chain will no longer be uses if the chain is formed.
     // Include the head of the chain in this iteration (not Chain.begin()).
     IVChain::const_iterator IncIter = Chain.Incs.begin();
@@ -7140,25 +7137,31 @@ static void DbgGatherSalvagableDVI(
         if (DbgVal.isKillLocation())
           continue;
 
+        // Non-instructions cannot be erased by LSR, and allocas are always
+        // SCEVUnknown so they cannot be salvaged if erased.
+        if (llvm::none_of(DbgVal.location_ops(), [](Value *LocOp) {
+              return isa_and_nonnull<Instruction>(LocOp) &&
+                     !isa<AllocaInst>(LocOp);
+            }))
+          continue;
+
         // Check that the location op SCEVs are suitable for translation to
         // DIExpression.
-        const auto &HasTranslatableLocationOps =
-            [&](const DbgVariableRecord &DbgValToTranslate) -> bool {
-          for (const auto LocOp : DbgValToTranslate.location_ops()) {
-            if (!LocOp)
-              return false;
-
-            if (!SE.isSCEVable(LocOp->getType()))
-              return false;
-
-            const SCEV *S = SE.getSCEV(LocOp);
-            if (SE.containsUndefs(S))
-              return false;
+        SmallVector<const SCEV *, 2> LocSCEVs;
+        bool Translatable = true;
+        for (const auto LocOp : DbgVal.location_ops()) {
+          if (!LocOp || !SE.isSCEVable(LocOp->getType())) {
+            Translatable = false;
+            break;
           }
-          return true;
-        };
-
-        if (!HasTranslatableLocationOps(DbgVal))
+          const SCEV *S = SE.getSCEV(LocOp);
+          if (SE.containsUndefs(S)) {
+            Translatable = false;
+            break;
+          }
+          LocSCEVs.push_back(S);
+        }
+        if (!Translatable)
           continue;
 
         std::unique_ptr<DVIRecoveryRec> NewRec =
@@ -7166,12 +7169,11 @@ static void DbgGatherSalvagableDVI(
         // Each location Op may need a SCEVDbgValueBuilder in order to recover
         // it. Pre-allocating a vector will enable quick lookups of the builder
         // later during the salvage.
-        NewRec->RecoveryExprs.resize(DbgVal.getNumVariableLocationOps());
-        for (const auto LocOp : DbgVal.location_ops()) {
-          NewRec->SCEVs.push_back(SE.getSCEV(LocOp));
+        NewRec->RecoveryExprs.resize(LocSCEVs.size());
+        NewRec->SCEVs = std::move(LocSCEVs);
+        NewRec->HadLocationArgList = DbgVal.hasArgList();
+        for (const auto LocOp : DbgVal.location_ops())
           NewRec->LocationOps.push_back(LocOp);
-          NewRec->HadLocationArgList = DbgVal.hasArgList();
-        }
         SalvageableDVISCEVs.push_back(std::move(NewRec));
       }
     }
@@ -7280,7 +7282,10 @@ static bool ReduceLoopStrength(Loop *L, IVUsers &IU, ScalarEvolution &SE,
     }
   }
 
-  if (SalvageableDVIRecords.empty())
+  if (!Changed || SalvageableDVIRecords.empty() ||
+      llvm::none_of(SalvageableDVIRecords, [](const auto &Rec) {
+        return Rec->DbgRef->isKillLocation();
+      }))
     return Changed;
 
   // Obtain relevant IVs and attempt to rewrite the salvageable DVIs with

@@ -5,6 +5,10 @@
 // RUN:     | FileCheck --check-prefixes=CHECK,AVR51 %s
 // RUN: %clang_cc1 -x c -triple avr -target-cpu atmega2560 -emit-llvm -o - %s \
 // RUN:     | FileCheck --check-prefixes=CHECK,AVR6 %s
+// RUN: %clang_cc1 -x c -triple avr -target-cpu atxmega64a1 -emit-llvm -o - %s \
+// RUN:     | FileCheck --check-prefixes=CHECK,AVR51 %s
+// RUN: %clang_cc1 -x c -triple avr -target-cpu atxmega128a1 -emit-llvm -o - %s \
+// RUN:     | FileCheck --check-prefixes=CHECK,AVR6 %s
 
 int data;
 

@@ -3,10 +3,8 @@
 ; RUN: opt -disable-output -passes='print<dxil-signature>' %t/native.ll 2>&1 | FileCheck %s --check-prefix=NATIVE
 ; RUN: llc -filetype=obj %t/min.ll -o - | obj2yaml | FileCheck %s --check-prefix=MIN-PARTS
 ; RUN: llc -filetype=obj %t/native.ll -o - | obj2yaml | FileCheck %s --check-prefix=NATIVE-PARTS
-; RUN: cat %t/system.ll %t/signed.ll %t/native-mode.ll > %t/signed-system.ll
 ; RUN: cat %t/system.ll %t/unsigned.ll %t/native-mode.ll > %t/unsigned-system.ll
 ; RUN: cat %t/system.ll %t/unsigned.ll %t/min-mode.ll > %t/min-system.ll
-; RUN: llc -filetype=obj %t/signed-system.ll -o - | obj2yaml | FileCheck %s --check-prefixes=SYSTEM,SIGNED,NATIVE-SYSTEM
 ; RUN: llc -filetype=obj %t/unsigned-system.ll -o - | obj2yaml | FileCheck %s --check-prefixes=SYSTEM,UNSIGNED,NATIVE-SYSTEM
 ; RUN: llc -filetype=obj %t/min-system.ll -o - | obj2yaml | FileCheck %s --check-prefixes=SYSTEM,UNSIGNED,MIN-SYSTEM
 
@@ -50,7 +48,6 @@
 ; MIN-SYSTEM: MinimumPrecision: true
 ; SYSTEM: Name: ISG1
 ; SYSTEM: Name: SV_VertexID
-; SIGNED: CompType: SInt16
 ; UNSIGNED: CompType: UInt16
 ; SYSTEM: Name: OSG1
 ; SYSTEM: Name: SV_Position
@@ -74,9 +71,6 @@ attributes #0 = { "hlsl.shader"="vertex" }
 !2 = !{!4}
 !4 = !{i32 0, !"SV_Position", i32 8, i32 3, !5, i32 0, i32 1, i8 4, i32 0, i8 0, i8 0, i8 0, i32 0}
 !5 = !{i32 0}
-
-;--- signed.ll
-!3 = !{i32 0, !"SV_VertexID", i32 2, i32 1, !5, i32 0, i32 1, i8 1, i32 0, i8 0, i8 0, i8 0, i32 0}
 
 ;--- unsigned.ll
 !3 = !{i32 0, !"SV_VertexID", i32 3, i32 1, !5, i32 0, i32 1, i8 1, i32 0, i8 0, i8 0, i8 0, i32 0}

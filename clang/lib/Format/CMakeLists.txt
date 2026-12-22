@@ -72,10 +72,10 @@ add_custom_command(OUTPUT ${format_style_depend}
   COMMAND ${Python3_EXECUTABLE} ${dump_style} && touch ${format_style_depend}
   WORKING_DIRECTORY ${docs_tools_dir}
   VERBATIM
-  COMMENT "Updating ${style_options_rst}"
+  COMMENT "Updating ${style_options_md}"
   DEPENDS ${CLANG_SOURCE_DIR}/include/clang/Format/Format.h
           ${CLANG_SOURCE_DIR}/include/clang/Tooling/Inclusions/IncludeStyle.h
-          ${style_options_rst}
+          ${style_options_md}
           ${docs_tools_dir}/plurals.txt
           ${docs_tools_dir}/${dump_style}
   )
@@ -89,9 +89,9 @@ add_custom_command(OUTPUT ${format_help_depend}
           touch ${format_help_depend}
   WORKING_DIRECTORY ${docs_tools_dir}
   VERBATIM
-  COMMENT "Updating ${clang_format_rst}"
+  COMMENT "Updating ${clang_format_md}"
   DEPENDS clang-format
-          ${clang_format_rst}
+          ${clang_format_md}
           ${docs_tools_dir}/${dump_help}
   )
 add_custom_target(clang-format-help DEPENDS ${format_help_depend})

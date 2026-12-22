@@ -13,7 +13,7 @@
 
 namespace lld::elf {
 class OutputSection;
-template <class ELFT> void writeResult(Ctx &ctx);
+void writeResult(Ctx &ctx);
 
 void addReservedSymbols(Ctx &ctx);
 bool includeInSymtab(Ctx &, const Symbol &);

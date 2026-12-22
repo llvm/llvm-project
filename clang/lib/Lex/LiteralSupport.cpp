@@ -203,11 +203,14 @@ static unsigned ProcessCharEscape(
     if (ThisTokBuf != ThisTokEnd && *ThisTokBuf == '{') {
       Delimited = true;
       ThisTokBuf++;
-      if (*ThisTokBuf == '}') {
+      if (ThisTokBuf != ThisTokEnd && *ThisTokBuf == '}') {
+        ThisTokBuf++;
+        EndDelimiterFound = true;
         HadError = true;
         if (Diags)
           Diag(Diags, Features, Loc, ThisTokBegin, EscapeBegin, ThisTokBuf,
                diag::err_delimited_escape_empty);
+        break;
       }
     } else if (ThisTokBuf == ThisTokEnd || !isHexDigit(*ThisTokBuf)) {
       if (Diags)
@@ -299,11 +302,14 @@ static unsigned ProcessCharEscape(
     ResultChar = 0;
     Delimited = true;
     ++ThisTokBuf;
-    if (*ThisTokBuf == '}') {
+    if (ThisTokBuf != ThisTokEnd && *ThisTokBuf == '}') {
+      ++ThisTokBuf;
+      EndDelimiterFound = true;
       HadError = true;
       if (Diags)
         Diag(Diags, Features, Loc, ThisTokBegin, EscapeBegin, ThisTokBuf,
              diag::err_delimited_escape_empty);
+      break;
     }
 
     while (ThisTokBuf != ThisTokEnd) {
@@ -669,13 +675,13 @@ static bool ProcessNamedUCNEscape(const char *ThisTokBegin,
   bool Incomplete = ClosingBrace == ThisTokEnd;
   bool Empty = ClosingBrace == ThisTokBuf;
   if (Incomplete || Empty) {
+    ThisTokBuf = ClosingBrace == ThisTokEnd ? ClosingBrace : ClosingBrace + 1;
     if (Diags) {
       Diag(Diags, Features, Loc, ThisTokBegin, UcnBegin, ThisTokBuf,
            Incomplete ? diag::err_ucn_escape_incomplete
                       : diag::err_delimited_escape_empty)
           << StringRef(&UcnBegin[1], 1);
     }
-    ThisTokBuf = ClosingBrace == ThisTokEnd ? ClosingBrace : ClosingBrace + 1;
     return false;
   }
   StringRef Name(ThisTokBuf, ClosingBrace - ThisTokBuf);

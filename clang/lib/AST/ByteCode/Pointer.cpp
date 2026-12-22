@@ -1129,7 +1129,6 @@ static bool toRValue(const Context &Ctx, QualType Ty, PtrView Ptr, APValue &R) {
     const auto *Record = Ptr.getRecord();
     assert(Record && "Missing record descriptor");
 
-    bool Ok = true;
     if (RT->getDecl()->isUnion()) {
       const FieldDecl *ActiveField = nullptr;
       APValue Value;
@@ -1142,50 +1141,56 @@ static bool toRValue(const Context &Ctx, QualType Ty, PtrView Ptr, APValue &R) {
                         Value = FP.deref<T>().toAPValue(ASTCtx));
           } else {
             QualType FieldTy = F.Decl->getType();
-            Ok &= toRValue(Ctx, FieldTy, FP, Value);
+            if (!toRValue(Ctx, FieldTy, FP, Value))
+              return false;
           }
           ActiveField = FP.getFieldDesc()->asFieldDecl();
           break;
         }
       }
       R = APValue(ActiveField, Value);
-    } else {
-      unsigned NF = Record->getNumFields();
-      unsigned NB = Record->getNumBases();
-      unsigned NV = Ptr.isBaseClass() ? 0 : Record->getNumVirtualBases();
+      return true;
+    }
 
-      R = APValue(APValue::UninitStruct(), NB, NF, NV);
+    // Non-union records.
+    unsigned NF = Record->getNumFields();
+    unsigned NB = Record->getNumBases();
+    unsigned NV = Ptr.isBaseClass() ? 0 : Record->getNumVirtualBases();
 
-      for (unsigned I = 0; I != NF; ++I) {
-        const Record::Field *FD = Record->getField(I);
-        const Descriptor *Desc = FD->Desc;
-        PtrView FP = Ptr.atField(FD->Offset);
-        APValue &Value = R.getStructField(I);
-        if (Desc->isPrimitive()) {
-          TYPE_SWITCH(Desc->getPrimType(),
-                      Value = FP.deref<T>().toAPValue(ASTCtx));
-        } else {
-          QualType FieldTy = FD->Decl->getType();
-          Ok &= toRValue(Ctx, FieldTy, FP, Value);
-        }
-      }
+    R = APValue(APValue::UninitStruct(), NB, NF, NV);
 
-      for (unsigned I = 0; I != NB; ++I) {
-        const Record::Base *BD = Record->getBase(I);
-        QualType BaseTy = Ctx.getASTContext().getCanonicalTagType(BD->Decl);
-        PtrView BP = Ptr.atField(BD->Offset);
-        Ok &= toRValue(Ctx, BaseTy, BP, R.getStructBase(I));
-      }
-
-      for (unsigned I = 0; I != NV; ++I) {
-        const Record::Base *VD = Record->getVirtualBase(I);
-        assert(VD);
-        QualType VirtBaseTy = Ctx.getASTContext().getCanonicalTagType(VD->Decl);
-        PtrView VP = Ptr.atField(VD->Offset);
-        Ok &= toRValue(Ctx, VirtBaseTy, VP, R.getStructVirtualBase(I));
+    for (unsigned I = 0; I != NF; ++I) {
+      const Record::Field *FD = Record->getField(I);
+      const Descriptor *Desc = FD->Desc;
+      PtrView FP = Ptr.atField(FD->Offset);
+      APValue &Value = R.getStructField(I);
+      if (Desc->isPrimitive()) {
+        TYPE_SWITCH(Desc->getPrimType(),
+                    Value = FP.deref<T>().toAPValue(ASTCtx));
+      } else {
+        QualType FieldTy = FD->Decl->getType();
+        if (!toRValue(Ctx, FieldTy, FP, Value))
+          return false;
       }
     }
-    return Ok;
+
+    for (unsigned I = 0; I != NB; ++I) {
+      const Record::Base *BD = Record->getBase(I);
+      QualType BaseTy = Ctx.getASTContext().getCanonicalTagType(BD->Decl);
+      PtrView BP = Ptr.atField(BD->Offset);
+      if (!toRValue(Ctx, BaseTy, BP, R.getStructBase(I)))
+        return false;
+    }
+
+    for (unsigned I = 0; I != NV; ++I) {
+      const Record::Base *VD = Record->getVirtualBase(I);
+      assert(VD);
+      QualType VirtBaseTy = Ctx.getASTContext().getCanonicalTagType(VD->Decl);
+      PtrView VP = Ptr.atField(VD->Offset);
+      if (!toRValue(Ctx, VirtBaseTy, VP, R.getStructVirtualBase(I)))
+        return false;
+    }
+    return true;
   }
 
   if (Ty->isIncompleteArrayType()) {
@@ -1194,23 +1199,23 @@ static bool toRValue(const Context &Ctx, QualType Ty, PtrView Ptr, APValue &R) {
   }
 
   if (const auto *AT = Ty->getAsArrayTypeUnsafe()) {
-    if (!FieldDesc->isArray())
+    if (!FieldDesc->isArray() || FieldDesc->isUnknownSizeArray())
       return false;
     const size_t NumElems = Ptr.getNumElems();
     QualType ElemTy = AT->getElementType();
     R = APValue(APValue::UninitArray{}, NumElems, NumElems);
 
-    bool Ok = true;
     OptPrimType ElemT = Ctx.classify(ElemTy);
     for (unsigned I = 0; I != NumElems; ++I) {
       APValue &Slot = R.getArrayInitializedElt(I);
       if (ElemT) {
         TYPE_SWITCH(*ElemT, Slot = Ptr.elem<T>(I).toAPValue(ASTCtx));
       } else {
-        Ok &= toRValue(Ctx, ElemTy, Ptr.atIndex(I).narrow(), Slot);
+        if (!toRValue(Ctx, ElemTy, Ptr.atIndex(I).narrow(), Slot))
+          return false;
       }
     }
-    return Ok;
+    return true;
   }
 
   // Complex types.

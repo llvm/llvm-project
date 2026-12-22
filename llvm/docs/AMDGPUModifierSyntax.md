@@ -938,6 +938,16 @@ Specifies temporal hint of memory operation.
 | TH_ATOMIC_NT_RETURN       | Non-temporal. For atomic instructions that return values.   |
 | TH_ATOMIC_CASCADE_RT      | Cascading atomic; Regular.                                  |
 | TH_ATOMIC_CASCADE_NT      | Cascading atomic; Non-temporal.                             |
+| TH_PREFETCH_RT_SPEC       | Regular temporal, speculative.                              |
+| TH_PREFETCH_RT_NONSPEC    | Regular temporal, non-speculative.                          |
+| TH_PREFETCH_HT_SPEC       | High-priority temporal, speculative.                        |
+| TH_PREFETCH_HT_NONSPEC    | High-priority temporal, non-speculative.                    |
+| TH_PREFETCH_NT_RT_SPEC    | Non-temporal near, regular far, speculative.                |
+| TH_PREFETCH_RT_NT_SPEC    | Regular near, non-temporal far, speculative.                |
+| TH_PREFETCH_NT_HT_SPEC    | Non-temporal near, high-priority temporal far, speculative. |
+
+The `TH_PREFETCH_*` values apply to `flat_prefetch_b8` and
+`global_prefetch_b8`, which also accept the `TH_LOAD_*` values.
 
 (amdgpu_synid_scope)=
 

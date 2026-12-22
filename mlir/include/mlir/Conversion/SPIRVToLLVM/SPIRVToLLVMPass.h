@@ -19,11 +19,10 @@
 
 namespace mlir {
 class Pass;
+} // namespace mlir
 
 #define GEN_PASS_DECL_LOWERHOSTCODETOLLVMPASS
 #define GEN_PASS_DECL_CONVERTSPIRVTOLLVMPASS
 #include "mlir/Conversion/Passes.h.inc"
-
-} // namespace mlir
 
 #endif // MLIR_CONVERSION_SPIRVTOLLVM_SPIRVTOLLVMPASS_H

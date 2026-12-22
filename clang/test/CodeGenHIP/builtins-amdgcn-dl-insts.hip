@@ -31,14 +31,14 @@ typedef unsigned short __attribute__((ext_vector_type(2))) ushort2;
 // CHECK-NEXT:    [[TMP2:%.*]] = load float, ptr [[FC_ADDR_ASCAST]], align 4
 // CHECK-NEXT:    [[TMP3:%.*]] = call contract float @llvm.amdgcn.fdot2(<2 x half> [[TMP0]], <2 x half> [[TMP1]], float [[TMP2]], i1 false)
 // CHECK-NEXT:    [[TMP4:%.*]] = load ptr, ptr [[FOUT_ADDR_ASCAST]], align 8
-// CHECK-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds float, ptr [[TMP4]], i64 0
+// CHECK-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds i8, ptr [[TMP4]], i64 0
 // CHECK-NEXT:    store float [[TMP3]], ptr [[ARRAYIDX]], align 4
 // CHECK-NEXT:    [[TMP5:%.*]] = load <2 x half>, ptr [[V2HA_ADDR_ASCAST]], align 4
 // CHECK-NEXT:    [[TMP6:%.*]] = load <2 x half>, ptr [[V2HB_ADDR_ASCAST]], align 4
 // CHECK-NEXT:    [[TMP7:%.*]] = load float, ptr [[FC_ADDR_ASCAST]], align 4
 // CHECK-NEXT:    [[TMP8:%.*]] = call contract float @llvm.amdgcn.fdot2(<2 x half> [[TMP5]], <2 x half> [[TMP6]], float [[TMP7]], i1 true)
 // CHECK-NEXT:    [[TMP9:%.*]] = load ptr, ptr [[FOUT_ADDR_ASCAST]], align 8
-// CHECK-NEXT:    [[ARRAYIDX1:%.*]] = getelementptr inbounds float, ptr [[TMP9]], i64 1
+// CHECK-NEXT:    [[ARRAYIDX1:%.*]] = getelementptr inbounds i8, ptr [[TMP9]], i64 4
 // CHECK-NEXT:    store float [[TMP8]], ptr [[ARRAYIDX1]], align 4
 // CHECK-NEXT:    ret void
 //
@@ -67,14 +67,14 @@ __device__ void test_amdgcn_fdot2_hip(float* fOut, half2 v2hA, half2 v2hB, float
 // CHECK-NEXT:    [[TMP2:%.*]] = load i32, ptr [[SIC_ADDR_ASCAST]], align 4
 // CHECK-NEXT:    [[TMP3:%.*]] = call i32 @llvm.amdgcn.sdot2(<2 x i16> [[TMP0]], <2 x i16> [[TMP1]], i32 [[TMP2]], i1 false)
 // CHECK-NEXT:    [[TMP4:%.*]] = load ptr, ptr [[SIOUT_ADDR_ASCAST]], align 8
-// CHECK-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds i32, ptr [[TMP4]], i64 0
+// CHECK-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds i8, ptr [[TMP4]], i64 0
 // CHECK-NEXT:    store i32 [[TMP3]], ptr [[ARRAYIDX]], align 4
 // CHECK-NEXT:    [[TMP5:%.*]] = load <2 x i16>, ptr [[V2SSA_ADDR_ASCAST]], align 4
 // CHECK-NEXT:    [[TMP6:%.*]] = load <2 x i16>, ptr [[V2SSB_ADDR_ASCAST]], align 4
 // CHECK-NEXT:    [[TMP7:%.*]] = load i32, ptr [[SIC_ADDR_ASCAST]], align 4
 // CHECK-NEXT:    [[TMP8:%.*]] = call i32 @llvm.amdgcn.sdot2(<2 x i16> [[TMP5]], <2 x i16> [[TMP6]], i32 [[TMP7]], i1 true)
 // CHECK-NEXT:    [[TMP9:%.*]] = load ptr, ptr [[SIOUT_ADDR_ASCAST]], align 8
-// CHECK-NEXT:    [[ARRAYIDX1:%.*]] = getelementptr inbounds i32, ptr [[TMP9]], i64 1
+// CHECK-NEXT:    [[ARRAYIDX1:%.*]] = getelementptr inbounds i8, ptr [[TMP9]], i64 4
 // CHECK-NEXT:    store i32 [[TMP8]], ptr [[ARRAYIDX1]], align 4
 // CHECK-NEXT:    ret void
 //
@@ -103,14 +103,14 @@ __device__ void test_amdgcn_sdot2_hip(int* siOut, short2 v2ssA, short2 v2ssB, in
 // CHECK-NEXT:    [[TMP2:%.*]] = load i32, ptr [[UIC_ADDR_ASCAST]], align 4
 // CHECK-NEXT:    [[TMP3:%.*]] = call i32 @llvm.amdgcn.udot2(<2 x i16> [[TMP0]], <2 x i16> [[TMP1]], i32 [[TMP2]], i1 false)
 // CHECK-NEXT:    [[TMP4:%.*]] = load ptr, ptr [[UIOUT_ADDR_ASCAST]], align 8
-// CHECK-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds i32, ptr [[TMP4]], i64 0
+// CHECK-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds i8, ptr [[TMP4]], i64 0
 // CHECK-NEXT:    store i32 [[TMP3]], ptr [[ARRAYIDX]], align 4
 // CHECK-NEXT:    [[TMP5:%.*]] = load <2 x i16>, ptr [[V2USA_ADDR_ASCAST]], align 4
 // CHECK-NEXT:    [[TMP6:%.*]] = load <2 x i16>, ptr [[V2USB_ADDR_ASCAST]], align 4
 // CHECK-NEXT:    [[TMP7:%.*]] = load i32, ptr [[UIC_ADDR_ASCAST]], align 4
 // CHECK-NEXT:    [[TMP8:%.*]] = call i32 @llvm.amdgcn.udot2(<2 x i16> [[TMP5]], <2 x i16> [[TMP6]], i32 [[TMP7]], i1 true)
 // CHECK-NEXT:    [[TMP9:%.*]] = load ptr, ptr [[UIOUT_ADDR_ASCAST]], align 8
-// CHECK-NEXT:    [[ARRAYIDX1:%.*]] = getelementptr inbounds i32, ptr [[TMP9]], i64 1
+// CHECK-NEXT:    [[ARRAYIDX1:%.*]] = getelementptr inbounds i8, ptr [[TMP9]], i64 4
 // CHECK-NEXT:    store i32 [[TMP8]], ptr [[ARRAYIDX1]], align 4
 // CHECK-NEXT:    ret void
 //
@@ -139,14 +139,14 @@ __device__ void test_amdgcn_udot2_hip(uint* uiOut, ushort2 v2usA, ushort2 v2usB,
 // CHECK-NEXT:    [[TMP2:%.*]] = load i32, ptr [[SIC_ADDR_ASCAST]], align 4
 // CHECK-NEXT:    [[TMP3:%.*]] = call i32 @llvm.amdgcn.sdot4(i32 [[TMP0]], i32 [[TMP1]], i32 [[TMP2]], i1 false)
 // CHECK-NEXT:    [[TMP4:%.*]] = load ptr, ptr [[SIOUT_ADDR_ASCAST]], align 8
-// CHECK-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds i32, ptr [[TMP4]], i64 0
+// CHECK-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds i8, ptr [[TMP4]], i64 0
 // CHECK-NEXT:    store i32 [[TMP3]], ptr [[ARRAYIDX]], align 4
 // CHECK-NEXT:    [[TMP5:%.*]] = load i32, ptr [[SIA_ADDR_ASCAST]], align 4
 // CHECK-NEXT:    [[TMP6:%.*]] = load i32, ptr [[SIB_ADDR_ASCAST]], align 4
 // CHECK-NEXT:    [[TMP7:%.*]] = load i32, ptr [[SIC_ADDR_ASCAST]], align 4
 // CHECK-NEXT:    [[TMP8:%.*]] = call i32 @llvm.amdgcn.sdot4(i32 [[TMP5]], i32 [[TMP6]], i32 [[TMP7]], i1 true)
 // CHECK-NEXT:    [[TMP9:%.*]] = load ptr, ptr [[SIOUT_ADDR_ASCAST]], align 8
-// CHECK-NEXT:    [[ARRAYIDX1:%.*]] = getelementptr inbounds i32, ptr [[TMP9]], i64 1
+// CHECK-NEXT:    [[ARRAYIDX1:%.*]] = getelementptr inbounds i8, ptr [[TMP9]], i64 4
 // CHECK-NEXT:    store i32 [[TMP8]], ptr [[ARRAYIDX1]], align 4
 // CHECK-NEXT:    ret void
 //
@@ -175,14 +175,14 @@ __device__ void test_amdgcn_sdot4_hip(int* siOut, int siA, int siB, int siC) {
 // CHECK-NEXT:    [[TMP2:%.*]] = load i32, ptr [[UIC_ADDR_ASCAST]], align 4
 // CHECK-NEXT:    [[TMP3:%.*]] = call i32 @llvm.amdgcn.udot4(i32 [[TMP0]], i32 [[TMP1]], i32 [[TMP2]], i1 false)
 // CHECK-NEXT:    [[TMP4:%.*]] = load ptr, ptr [[UIOUT_ADDR_ASCAST]], align 8
-// CHECK-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds i32, ptr [[TMP4]], i64 0
+// CHECK-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds i8, ptr [[TMP4]], i64 0
 // CHECK-NEXT:    store i32 [[TMP3]], ptr [[ARRAYIDX]], align 4
 // CHECK-NEXT:    [[TMP5:%.*]] = load i32, ptr [[UIA_ADDR_ASCAST]], align 4
 // CHECK-NEXT:    [[TMP6:%.*]] = load i32, ptr [[UIB_ADDR_ASCAST]], align 4
 // CHECK-NEXT:    [[TMP7:%.*]] = load i32, ptr [[UIC_ADDR_ASCAST]], align 4
 // CHECK-NEXT:    [[TMP8:%.*]] = call i32 @llvm.amdgcn.udot4(i32 [[TMP5]], i32 [[TMP6]], i32 [[TMP7]], i1 true)
 // CHECK-NEXT:    [[TMP9:%.*]] = load ptr, ptr [[UIOUT_ADDR_ASCAST]], align 8
-// CHECK-NEXT:    [[ARRAYIDX1:%.*]] = getelementptr inbounds i32, ptr [[TMP9]], i64 1
+// CHECK-NEXT:    [[ARRAYIDX1:%.*]] = getelementptr inbounds i8, ptr [[TMP9]], i64 4
 // CHECK-NEXT:    store i32 [[TMP8]], ptr [[ARRAYIDX1]], align 4
 // CHECK-NEXT:    ret void
 //
@@ -211,14 +211,14 @@ __device__ void test_amdgcn_udot4_hip(uint* uiOut, uint uiA, uint uiB, uint uiC)
 // CHECK-NEXT:    [[TMP2:%.*]] = load i32, ptr [[SIC_ADDR_ASCAST]], align 4
 // CHECK-NEXT:    [[TMP3:%.*]] = call i32 @llvm.amdgcn.sdot8(i32 [[TMP0]], i32 [[TMP1]], i32 [[TMP2]], i1 false)
 // CHECK-NEXT:    [[TMP4:%.*]] = load ptr, ptr [[SIOUT_ADDR_ASCAST]], align 8
-// CHECK-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds i32, ptr [[TMP4]], i64 0
+// CHECK-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds i8, ptr [[TMP4]], i64 0
 // CHECK-NEXT:    store i32 [[TMP3]], ptr [[ARRAYIDX]], align 4
 // CHECK-NEXT:    [[TMP5:%.*]] = load i32, ptr [[SIA_ADDR_ASCAST]], align 4
 // CHECK-NEXT:    [[TMP6:%.*]] = load i32, ptr [[SIB_ADDR_ASCAST]], align 4
 // CHECK-NEXT:    [[TMP7:%.*]] = load i32, ptr [[SIC_ADDR_ASCAST]], align 4
 // CHECK-NEXT:    [[TMP8:%.*]] = call i32 @llvm.amdgcn.sdot8(i32 [[TMP5]], i32 [[TMP6]], i32 [[TMP7]], i1 true)
 // CHECK-NEXT:    [[TMP9:%.*]] = load ptr, ptr [[SIOUT_ADDR_ASCAST]], align 8
-// CHECK-NEXT:    [[ARRAYIDX1:%.*]] = getelementptr inbounds i32, ptr [[TMP9]], i64 1
+// CHECK-NEXT:    [[ARRAYIDX1:%.*]] = getelementptr inbounds i8, ptr [[TMP9]], i64 4
 // CHECK-NEXT:    store i32 [[TMP8]], ptr [[ARRAYIDX1]], align 4
 // CHECK-NEXT:    ret void
 //
@@ -247,14 +247,14 @@ __device__ void test_amdgcn_sdot8_hip(int* siOut, int siA, int siB, int siC) {
 // CHECK-NEXT:    [[TMP2:%.*]] = load i32, ptr [[UIC_ADDR_ASCAST]], align 4
 // CHECK-NEXT:    [[TMP3:%.*]] = call i32 @llvm.amdgcn.udot8(i32 [[TMP0]], i32 [[TMP1]], i32 [[TMP2]], i1 false)
 // CHECK-NEXT:    [[TMP4:%.*]] = load ptr, ptr [[UIOUT_ADDR_ASCAST]], align 8
-// CHECK-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds i32, ptr [[TMP4]], i64 0
+// CHECK-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds i8, ptr [[TMP4]], i64 0
 // CHECK-NEXT:    store i32 [[TMP3]], ptr [[ARRAYIDX]], align 4
 // CHECK-NEXT:    [[TMP5:%.*]] = load i32, ptr [[UIA_ADDR_ASCAST]], align 4
 // CHECK-NEXT:    [[TMP6:%.*]] = load i32, ptr [[UIB_ADDR_ASCAST]], align 4
 // CHECK-NEXT:    [[TMP7:%.*]] = load i32, ptr [[UIC_ADDR_ASCAST]], align 4
 // CHECK-NEXT:    [[TMP8:%.*]] = call i32 @llvm.amdgcn.udot8(i32 [[TMP5]], i32 [[TMP6]], i32 [[TMP7]], i1 true)
 // CHECK-NEXT:    [[TMP9:%.*]] = load ptr, ptr [[UIOUT_ADDR_ASCAST]], align 8
-// CHECK-NEXT:    [[ARRAYIDX1:%.*]] = getelementptr inbounds i32, ptr [[TMP9]], i64 1
+// CHECK-NEXT:    [[ARRAYIDX1:%.*]] = getelementptr inbounds i8, ptr [[TMP9]], i64 4
 // CHECK-NEXT:    store i32 [[TMP8]], ptr [[ARRAYIDX1]], align 4
 // CHECK-NEXT:    ret void
 //

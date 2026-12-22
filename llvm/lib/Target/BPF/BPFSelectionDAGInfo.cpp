@@ -11,6 +11,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "BPFSelectionDAGInfo.h"
+#include "BPFSubtarget.h"
 #include "llvm/CodeGen/SelectionDAG.h"
 
 #define GET_SDNODE_DESC
@@ -20,17 +21,8 @@ using namespace llvm;
 
 #define DEBUG_TYPE "bpf-selectiondag-info"
 
-static cl::opt<unsigned> BPFMaxStoresPerMemFunc(
-    "bpf-max-stores-per-memfunc", cl::Hidden, cl::init(192),
-    cl::desc("Set the maximum number of stores for inlined BPF memory "
-             "intrinsics"));
-
 BPFSelectionDAGInfo::BPFSelectionDAGInfo()
     : SelectionDAGGenTargetInfo(BPFGenSDNodeInfo) {}
-
-unsigned BPFSelectionDAGInfo::getCommonMaxStoresPerMemFunc() const {
-  return BPFMaxStoresPerMemFunc;
-}
 
 SDValue BPFSelectionDAGInfo::EmitTargetCodeForMemcpy(
     SelectionDAG &DAG, const SDLoc &dl, SDValue Chain, SDValue Dst, SDValue Src,
@@ -52,7 +44,8 @@ SDValue BPFSelectionDAGInfo::EmitTargetCodeForMemcpy(
   unsigned CopyLen = ConstantSize->getZExtValue();
   unsigned StoresNumEstimate = alignTo(CopyLen, Alignment) >> Log2(Alignment);
   // Impose the same copy length limit as MaxStoresPerMemcpy.
-  if (StoresNumEstimate > getCommonMaxStoresPerMemFunc())
+  if (StoresNumEstimate >
+      DAG.getSubtarget<BPFSubtarget>().getCLOpts().max_stores_per_memfunc)
     return SDValue();
 
   return DAG.getNode(BPFISD::MEMCPY, dl, MVT::Other, Chain, Dst, Src,

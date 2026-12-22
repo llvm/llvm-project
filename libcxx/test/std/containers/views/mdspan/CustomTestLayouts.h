@@ -90,7 +90,7 @@ public:
     rank_type count = 0;
     for (rank_type r = 0; r < extents_type::rank(); r++) {
       if (extents_type::static_extent(r) == std::dynamic_extent) {
-        dyn_extents[count++] = other.extents().extent(r);
+        dyn_extents[count++] = static_cast<index_type>(other.extents().extent(r));
       }
     }
     extents_ = extents_type(dyn_extents);

@@ -13,7 +13,6 @@
 #include "llvm/ADT/Twine.h"
 #include "llvm/Remarks/RemarkFormat.h"
 #include "llvm/Support/VirtualFileSystem.h"
-#include "llvm/Support/WithColor.h"
 
 #include "llvm/DWARFLinker/Classic/DWARFLinker.h"
 #include "llvm/DWARFLinker/Classic/DWARFStreamer.h"
@@ -134,17 +133,18 @@ struct LinkOptions {
   LinkOptions() = default;
 };
 
-inline void warn(Twine Warning, Twine Context = {}) {
-  WithColor::warning() << Warning + "\n";
-  if (!Context.isTriviallyEmpty())
-    WithColor::note() << Twine("while processing ") + Context + "\n";
-}
-
-inline bool error(Twine Error, Twine Context = {}) {
-  WithColor::error() << Error + "\n";
-  if (!Context.isTriviallyEmpty())
-    WithColor::note() << Twine("while processing ") + Context + "\n";
-  return false;
+/// Check both buffered writes and the final close while the caller can still
+/// return the error. The "-" output shares the process's stdout.
+inline Error finishOutput(raw_fd_ostream &OS, StringRef Path) {
+  if (Path == "-")
+    OS.flush();
+  else
+    OS.close();
+  if (std::error_code EC = OS.error()) {
+    OS.clear_error();
+    return createFileError(Path, EC);
+  }
+  return Error::success();
 }
 
 } // end namespace dsymutil

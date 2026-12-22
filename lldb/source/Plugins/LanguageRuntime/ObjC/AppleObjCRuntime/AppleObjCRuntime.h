@@ -89,7 +89,7 @@ public:
 
   lldb::SearchFilterSP CreateExceptionSearchFilter() override;
 
-  static std::tuple<FileSpec, ConstString> GetExceptionThrowLocation();
+  static std::tuple<FileSpec, llvm::StringRef> GetExceptionThrowLocation();
 
   lldb::ValueObjectSP GetExceptionObjectForThread(
       lldb::ThreadSP thread_sp) override;

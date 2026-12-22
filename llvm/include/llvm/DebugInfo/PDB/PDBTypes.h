@@ -129,6 +129,8 @@ enum class PDB_Machine {
   Amd64 = 0x8664,
   Arm = 0x1C0,
   Arm64 = 0xaa64,
+  Arm64EC = 0xa641,
+  Arm64X = 0xa64e,
   ArmNT = 0x1C4,
   Ebc = 0xEBC,
   x86 = 0x14C,

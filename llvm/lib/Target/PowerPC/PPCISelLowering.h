@@ -333,7 +333,7 @@ namespace llvm {
                                        unsigned Depth = 0) const override;
 
     Align
-    getPrefLoopAlignment(MachineLoop *ML,
+    getPrefLoopAlignment(const MachineFunction &MF, MachineLoop *ML,
                          const MachineBasicBlock *BlockToAlign) const override;
 
     bool shouldInsertFencesForAtomic(const Instruction *I) const override {
@@ -627,6 +627,10 @@ namespace llvm {
     bool supportsTailCallFor(const CallBase *CB) const;
 
     bool hasMultipleConditionRegisters(EVT VT) const override;
+
+    bool
+    shouldReduceLoadWidth(SDNode *Load, ISD::LoadExtType ExtTy, EVT NewVT,
+                          std::optional<unsigned> ByteOffset) const override;
 
   private:
     struct ReuseLoadInfo {

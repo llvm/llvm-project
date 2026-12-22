@@ -22,6 +22,7 @@
 #include "src/stdio/fseek.h"
 #include "src/stdio/fwrite.h"
 #include "test/UnitTest/ErrnoCheckingTest.h"
+#include "test/UnitTest/ErrnoSetterMatcher.h"
 #include "test/UnitTest/MemoryMatcher.h"
 #include "test/UnitTest/Test.h"
 
@@ -30,10 +31,13 @@
 #include "hdr/types/off_t.h"
 #include "hdr/types/size_t.h"
 #include "hdr/types/ssize_t.h"
+#include "src/__support/CPP/scope.h"
 #include "src/__support/libc_errno.h"
 
 using LlvmLibcFOpenCookieTest = LIBC_NAMESPACE::testing::ErrnoCheckingTest;
 using MemoryView = LIBC_NAMESPACE::testing::MemoryView;
+using LIBC_NAMESPACE::testing::ErrnoSetterMatcher::Fails;
+using LIBC_NAMESPACE::testing::ErrnoSetterMatcher::Succeeds;
 
 struct StringStream {
   char *buf;
@@ -148,8 +152,8 @@ TEST_F(LlvmLibcFOpenCookieTest, WriteOnlyCookieTest) {
   constexpr char WRITE_DATA[] = "Hello,writeonly!";
   ASSERT_EQ(sizeof(WRITE_DATA),
             LIBC_NAMESPACE::fwrite(WRITE_DATA, 1, sizeof(WRITE_DATA), f));
-  // Flushing will ensure the data to be written to the string stream.
-  ASSERT_EQ(0, LIBC_NAMESPACE::fflush(f));
+  // fflush(nullptr) flushes all open streams, including fopencookie streams.
+  ASSERT_EQ(0, LIBC_NAMESPACE::fflush(nullptr));
   ASSERT_STREQ(WRITE_DATA, ss->buf);
 
   ASSERT_EQ(0, LIBC_NAMESPACE::fseek(f, 0, SEEK_SET));
@@ -277,7 +281,42 @@ ssize_t failing_read(void *, char *, size_t) { return -1; }
 
 ssize_t failing_write(void *, const char *, size_t) { return -1; }
 
+static ssize_t zero_write(void *, const char *, size_t) { return 0; }
+
+static ssize_t oversize_read(void *, char *, size_t size) {
+  return static_cast<ssize_t>(size + 1);
+}
+
+static ssize_t oversize_write(void *, const char *, size_t size) {
+  return static_cast<ssize_t>(size + 1);
+}
+
 int failing_seek(void *, off_t *, int) { return -1; }
+
+static int failing_close(void *cookie) {
+  if (cookie != nullptr)
+    ++(*static_cast<int *>(cookie));
+  return -1;
+}
+
+struct ShortWriter {
+  char out[64] = {0};
+  size_t len = 0;
+  size_t max_chunk = 3;
+  size_t calls = 0;
+};
+
+static ssize_t short_write(void *cookie, const char *buf, size_t size) {
+  auto *w = static_cast<ShortWriter *>(cookie);
+  ++w->calls;
+  size_t count = size < w->max_chunk ? size : w->max_chunk;
+  if (w->len + count >= sizeof(w->out))
+    count = sizeof(w->out) - 1 - w->len;
+  for (size_t i = 0; i < count; ++i)
+    w->out[w->len + i] = buf[i];
+  w->len += count;
+  return static_cast<ssize_t>(count);
+}
 
 TEST_F(LlvmLibcFOpenCookieTest, FailingCallbacksAreErrors) {
   constexpr cookie_io_functions_t FAILING_FUNCS = {
@@ -289,23 +328,123 @@ TEST_F(LlvmLibcFOpenCookieTest, FailingCallbacksAreErrors) {
   // A read of -1 is an error, not a count, so nothing is taken from the
   // buffer, now or on the next read.
   ASSERT_EQ(size_t(0), LIBC_NAMESPACE::fread(data, 1, sizeof(data), f));
-  ASSERT_NE(LIBC_NAMESPACE::ferror(f), 0);
+  EXPECT_NE(LIBC_NAMESPACE::ferror(f), 0);
   ASSERT_ERRNO_EQ(EIO);
   LIBC_NAMESPACE::clearerr(f);
   ASSERT_EQ(size_t(0), LIBC_NAMESPACE::fread(data, 1, 1, f));
-  ASSERT_NE(LIBC_NAMESPACE::ferror(f), 0);
+  EXPECT_NE(LIBC_NAMESPACE::ferror(f), 0);
   ASSERT_ERRNO_EQ(EIO);
 
-  ASSERT_EQ(-1, LIBC_NAMESPACE::fseek(f, 0, SEEK_SET));
-  ASSERT_ERRNO_EQ(EIO);
-  ASSERT_EQ(0, LIBC_NAMESPACE::fclose(f));
+  ASSERT_THAT(LIBC_NAMESPACE::fseek(f, 0, SEEK_SET), Fails(EIO));
+  ASSERT_THAT(LIBC_NAMESPACE::fclose(f), Succeeds(0));
 
   f = LIBC_NAMESPACE::fopencookie(nullptr, "w", FAILING_FUNCS);
   ASSERT_TRUE(f != nullptr);
   ASSERT_EQ(sizeof(data), LIBC_NAMESPACE::fwrite(data, 1, sizeof(data), f));
-  ASSERT_EQ(EOF, LIBC_NAMESPACE::fflush(f));
-  ASSERT_NE(LIBC_NAMESPACE::ferror(f), 0);
+  ASSERT_THAT(LIBC_NAMESPACE::fflush(f), Fails(EIO, EOF));
+  EXPECT_NE(LIBC_NAMESPACE::ferror(f), 0);
+  // Closing after a failed flush must still unlink and delete the stream so
+  // subsequent fflush(nullptr) calls are unaffected.
+  ASSERT_THAT(LIBC_NAMESPACE::fclose(f), Fails(EIO, EOF));
+  ASSERT_THAT(LIBC_NAMESPACE::fflush(nullptr), Succeeds(0));
+
+  constexpr cookie_io_functions_t NULL_FUNCS = {nullptr, nullptr, nullptr,
+                                                nullptr};
+  f = LIBC_NAMESPACE::fopencookie(nullptr, "r+", NULL_FUNCS);
+  ASSERT_NE(f, nullptr);
+  LIBC_NAMESPACE::cpp::scope_exit close_null(
+      [&] { (void)LIBC_NAMESPACE::fclose(f); });
+  ASSERT_EQ(size_t(0), LIBC_NAMESPACE::fread(data, 1, sizeof(data), f));
+  EXPECT_NE(LIBC_NAMESPACE::feof(f), 0);
+  EXPECT_EQ(0, LIBC_NAMESPACE::ferror(f));
+  ASSERT_THAT(LIBC_NAMESPACE::fseek(f, 0, SEEK_SET), Fails(ESPIPE));
+  // Per fopencookie(3), a null write hook discards output without error.
+  ASSERT_EQ(sizeof(data), LIBC_NAMESPACE::fwrite(data, 1, sizeof(data), f));
+  ASSERT_THAT(LIBC_NAMESPACE::fflush(f), Succeeds(0));
+  EXPECT_EQ(0, LIBC_NAMESPACE::ferror(f));
+  close_null.release();
+  ASSERT_THAT(LIBC_NAMESPACE::fclose(f), Succeeds(0));
+
+  int close_calls = 0;
+  constexpr cookie_io_functions_t FAILING_CLOSE_FUNCS = {
+      nullptr, nullptr, nullptr, &failing_close};
+  f = LIBC_NAMESPACE::fopencookie(&close_calls, "r", FAILING_CLOSE_FUNCS);
+  ASSERT_NE(f, nullptr);
+  ASSERT_THAT(LIBC_NAMESPACE::fclose(f), Fails(EIO, EOF));
+  EXPECT_EQ(1, close_calls);
+
+  // Oversize callbacks (> requested size) are rejected as EIO.
+  constexpr cookie_io_functions_t OVERSIZE_FUNCS = {
+      &oversize_read, &oversize_write, nullptr, nullptr};
+  f = LIBC_NAMESPACE::fopencookie(nullptr, "w+", OVERSIZE_FUNCS);
+  ASSERT_NE(f, nullptr);
+  LIBC_NAMESPACE::cpp::scope_exit close_oversize(
+      [&] { (void)LIBC_NAMESPACE::fclose(f); });
+  ASSERT_EQ(size_t(0), LIBC_NAMESPACE::fread(data, 1, sizeof(data), f));
+  EXPECT_NE(LIBC_NAMESPACE::ferror(f), 0);
   ASSERT_ERRNO_EQ(EIO);
-  LIBC_NAMESPACE::fclose(f);
-  libc_errno = 0;
+  LIBC_NAMESPACE::clearerr(f);
+  ASSERT_EQ(sizeof(data), LIBC_NAMESPACE::fwrite(data, 1, sizeof(data), f));
+  ASSERT_THAT(LIBC_NAMESPACE::fflush(f), Fails(EIO, EOF));
+  EXPECT_NE(LIBC_NAMESPACE::ferror(f), 0);
+  close_oversize.release();
+  ASSERT_THAT(LIBC_NAMESPACE::fclose(f), Fails(EIO, EOF));
 }
+
+TEST_F(LlvmLibcFOpenCookieTest, ShortAndZeroCookieWrite) {
+  // Returning fewer bytes than requested signals a write error immediately
+  // without retrying the callback (matching glibc fopencookie behavior).
+  ShortWriter writer;
+  constexpr cookie_io_functions_t SHORT_FUNCS = {nullptr, &short_write, nullptr,
+                                                 nullptr};
+  ::FILE *f = LIBC_NAMESPACE::fopencookie(&writer, "w", SHORT_FUNCS);
+  ASSERT_NE(f, nullptr);
+  LIBC_NAMESPACE::cpp::scope_exit close_short(
+      [&] { (void)LIBC_NAMESPACE::fclose(f); });
+
+  constexpr char PAYLOAD[] = "0123456789";
+  ASSERT_THAT(LIBC_NAMESPACE::fwrite(PAYLOAD, 1, sizeof(PAYLOAD) - 1, f),
+              Succeeds(sizeof(PAYLOAD) - 1));
+  ASSERT_THAT(LIBC_NAMESPACE::fflush(f), Fails(EIO, EOF));
+  EXPECT_NE(LIBC_NAMESPACE::ferror(f), 0);
+  EXPECT_EQ(writer.calls, size_t(1));
+  EXPECT_EQ(writer.len, size_t(3));
+  EXPECT_STREQ(writer.out, "012");
+  close_short.release();
+  ASSERT_THAT(LIBC_NAMESPACE::fclose(f), Fails(EIO, EOF));
+
+  // A write hook returning 0 immediately reports EIO on flush and close.
+  constexpr cookie_io_functions_t ZERO_FUNCS = {nullptr, &zero_write, nullptr,
+                                                nullptr};
+  f = LIBC_NAMESPACE::fopencookie(nullptr, "w", ZERO_FUNCS);
+  ASSERT_NE(f, nullptr);
+  LIBC_NAMESPACE::cpp::scope_exit close_zero(
+      [&] { (void)LIBC_NAMESPACE::fclose(f); });
+  ASSERT_THAT(LIBC_NAMESPACE::fwrite("abc", 1, 3, f), Succeeds(size_t(3)));
+  ASSERT_THAT(LIBC_NAMESPACE::fflush(f), Fails(EIO, EOF));
+  EXPECT_NE(LIBC_NAMESPACE::ferror(f), 0);
+  close_zero.release();
+  ASSERT_THAT(LIBC_NAMESPACE::fclose(f), Fails(EIO, EOF));
+}
+
+TEST_F(LlvmLibcFOpenCookieTest, InvalidMode) {
+  constexpr cookie_io_functions_t NULL_FUNCS = {nullptr, nullptr, nullptr,
+                                                nullptr};
+  ::FILE *f = LIBC_NAMESPACE::fopencookie(nullptr, "invalid", NULL_FUNCS);
+  ASSERT_ERRNO_EQ(EINVAL);
+  ASSERT_EQ(f, nullptr);
+
+  f = LIBC_NAMESPACE::fopencookie(nullptr, "", NULL_FUNCS);
+  ASSERT_ERRNO_EQ(EINVAL);
+  ASSERT_EQ(f, nullptr);
+}
+
+#if defined(LIBC_ADD_NULL_CHECKS)
+TEST_F(LlvmLibcFOpenCookieTest, NullModeCrash) {
+  constexpr cookie_io_functions_t NULL_FUNCS = {nullptr, nullptr, nullptr,
+                                                nullptr};
+  ASSERT_DEATH(
+      [&] { LIBC_NAMESPACE::fopencookie(nullptr, nullptr, NULL_FUNCS); },
+      WITH_SIGNAL(-1));
+}
+#endif

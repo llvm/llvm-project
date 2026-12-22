@@ -13,6 +13,7 @@ unittest("IPOTests") {
     "ImportIDTableTests.cpp",
     "LowerTypeTests.cpp",
     "MergeFunctionsTest.cpp",
+    "SampleContextTrackerTest.cpp",
     "WholeProgramDevirt.cpp",
   ]
 }

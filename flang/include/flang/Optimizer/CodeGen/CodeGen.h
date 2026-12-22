@@ -28,6 +28,8 @@ class LLVMTypeConverter;
 
 struct NameUniquer;
 
+} // namespace fir
+
 #define GEN_PASS_DECL_FIRTOLLVMLOWERING
 #define GEN_PASS_DECL_CODEGENREWRITE
 #define GEN_PASS_DECL_REMATERIALIZEFIRBOXOPSPASS
@@ -35,6 +37,8 @@ struct NameUniquer;
 #define GEN_PASS_DECL_BOXEDPROCEDUREPASS
 #define GEN_PASS_DECL_LOWERREPACKARRAYSPASS
 #include "flang/Optimizer/CodeGen/CGPasses.h.inc"
+
+namespace fir {
 
 /// FIR to LLVM translation pass options.
 struct FIRToLLVMPassOptions {
@@ -73,8 +77,9 @@ struct FIRToLLVMPassOptions {
 
   // Name of the function to call when freeing CUDA Fortran descriptors
   // allocated with cudaDescriptorAllocFunction during FIR-to-LLVM lowering.
-  // Must have the same signature as CUFFreeDescriptor. Empty defaults to
-  // CUFFreeDescriptor.
+  // Must have the same signature as CUFFreeDescriptor and, like it, keep a
+  // descriptor freed during a stream capture until the captured graphs are
+  // destroyed. Empty defaults to CUFFreeDescriptor.
   std::string cudaDescriptorFreeFunction;
 
   // Specify the calculation method for complex number division used by the
@@ -120,10 +125,10 @@ void populateFIRToLLVMConversionPatterns(
 void populatePreCGRewritePatterns(mlir::RewritePatternSet &patterns,
                                   bool preserveDeclare);
 
+} // namespace fir
+
 // declarative passes
 #define GEN_PASS_REGISTRATION
 #include "flang/Optimizer/CodeGen/CGPasses.h.inc"
-
-} // namespace fir
 
 #endif // FORTRAN_OPTIMIZER_CODEGEN_CODEGEN_H

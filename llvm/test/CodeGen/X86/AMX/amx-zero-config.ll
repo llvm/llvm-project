@@ -15,11 +15,9 @@ define void @foo(ptr %buf) nounwind {
 ; AVX512-NEXT:    movb $8, -{{[0-9]+}}(%rsp)
 ; AVX512-NEXT:    movw $32, -{{[0-9]+}}(%rsp)
 ; AVX512-NEXT:    ldtilecfg -{{[0-9]+}}(%rsp)
-; AVX512-NEXT:    movw $32, %ax
-; AVX512-NEXT:    movw $8, %cx
 ; AVX512-NEXT:    tilezero %tmm0
-; AVX512-NEXT:    movl $1024, %edx # imm = 0x400
-; AVX512-NEXT:    tilestored %tmm0, (%rdi,%rdx)
+; AVX512-NEXT:    movl $1024, %eax # imm = 0x400
+; AVX512-NEXT:    tilestored %tmm0, (%rdi,%rax)
 ; AVX512-NEXT:    tilerelease
 ; AVX512-NEXT:    vzeroupper
 ; AVX512-NEXT:    retq
@@ -33,11 +31,9 @@ define void @foo(ptr %buf) nounwind {
 ; AVX2-NEXT:    movb $8, -{{[0-9]+}}(%rsp)
 ; AVX2-NEXT:    movw $32, -{{[0-9]+}}(%rsp)
 ; AVX2-NEXT:    ldtilecfg -{{[0-9]+}}(%rsp)
-; AVX2-NEXT:    movw $32, %ax
-; AVX2-NEXT:    movw $8, %cx
 ; AVX2-NEXT:    tilezero %tmm0
-; AVX2-NEXT:    movl $1024, %edx # imm = 0x400
-; AVX2-NEXT:    tilestored %tmm0, (%rdi,%rdx)
+; AVX2-NEXT:    movl $1024, %eax # imm = 0x400
+; AVX2-NEXT:    tilestored %tmm0, (%rdi,%rax)
 ; AVX2-NEXT:    tilerelease
 ; AVX2-NEXT:    vzeroupper
 ; AVX2-NEXT:    retq
@@ -53,11 +49,9 @@ define void @foo(ptr %buf) nounwind {
 ; SSE2-NEXT:    movb $8, -{{[0-9]+}}(%rsp)
 ; SSE2-NEXT:    movw $32, -{{[0-9]+}}(%rsp)
 ; SSE2-NEXT:    ldtilecfg -{{[0-9]+}}(%rsp)
-; SSE2-NEXT:    movw $32, %ax
-; SSE2-NEXT:    movw $8, %cx
 ; SSE2-NEXT:    tilezero %tmm0
-; SSE2-NEXT:    movl $1024, %edx # imm = 0x400
-; SSE2-NEXT:    tilestored %tmm0, (%rdi,%rdx)
+; SSE2-NEXT:    movl $1024, %eax # imm = 0x400
+; SSE2-NEXT:    tilestored %tmm0, (%rdi,%rax)
 ; SSE2-NEXT:    tilerelease
 ; SSE2-NEXT:    retq
 ;

@@ -146,6 +146,7 @@ const unsigned struct_kernel_stat64_sz = 136;
 const unsigned struct_kernel_stat_sz = 104;
 const unsigned struct_kernel_stat64_sz = 104;
 #    endif
+const unsigned struct_kernel_statx_sz = 256;
 struct __sanitizer_perf_event_attr {
   unsigned type;
   unsigned size;
@@ -825,7 +826,8 @@ struct __sanitizer_kernel_sigaction_t {
   __sanitizer_kernel_sigset_t sa_mask;
   void (*sa_restorer)(void);
 };
-#  elif defined(__hppa__)
+#  elif defined(__hppa__) || defined(__alpha__)
+// No sa_restorer: Alpha passes it to rt_sigaction as a separate argument.
 struct __sanitizer_kernel_sigaction_t {
   union {
     void (*handler)(int signo);
@@ -1645,6 +1647,10 @@ struct __sanitizer_servent {
 
 extern const int si_SEGV_MAPERR;
 extern const int si_SEGV_ACCERR;
+
+extern const int threads_mtx_plain;
+extern const int threads_mtx_recursive;
+extern const int threads_mtx_timed;
 }  // namespace __sanitizer
 
 #  define CHECK_TYPE_SIZE(TYPE) \

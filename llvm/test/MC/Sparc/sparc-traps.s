@@ -4,10 +4,18 @@
         ! CHECK: ta 82           ! encoding: [0x91,0xd0,0x20,0x52]
         ! CHECK: ta %g1 + %i2    ! encoding: [0x91,0xd0,0x40,0x1a]
         ! CHECK: ta %i5 + 41     ! encoding: [0x91,0xd7,0x60,0x29]
+        ! CHECK: ta %g1 + -64    ! encoding: [0x91,0xd0,0x60,0xc0]
+        ! CHECK: ta %g1 + -64    ! encoding: [0x91,0xd0,0x60,0xc0]
+        ! CHECK: ta %g1 + -128   ! encoding: [0x91,0xd0,0x60,0x80]
+        ! CHECK: ta %g0 + -1     ! encoding: [0x91,0xd0,0x20,0xff]
         ta %i5
         ta 82
         ta %g1 + %i2
         ta %i5 + 41
+        ta %g1 - 0x40
+        ta %g1 + -64
+        ta %g1 - 0x80
+        ta %g0 + -1
 
         ! CHECK: tn %i5          ! encoding: [0x81,0xd0,0x00,0x1d]
         ! CHECK: tn 82           ! encoding: [0x81,0xd0,0x20,0x52]
@@ -149,3 +157,25 @@
         tvs 82
         tvs %g1 + %i2
         tvs %i5 + 41
+
+        !! The immediate may also go before the register.
+        ! CHECK: ta %g1 + 3      ! encoding: [0x91,0xd0,0x60,0x03]
+        ! CHECK: tne %g1 + 3     ! encoding: [0x93,0xd0,0x60,0x03]
+        ! CHECK: ta %g1 + 3      ! encoding: [0x91,0xd0,0x60,0x03]
+        ! CHECK: tcc %g1 + 3     ! encoding: [0x9b,0xd0,0x60,0x03]
+        ! CHECK: te %g1 + 3      ! encoding: [0x83,0xd0,0x60,0x03]
+        ! CHECK: tvs %l0 + 3     ! encoding: [0x8f,0xd4,0x20,0x03]
+        ! CHECK: ta %g1 + 127    ! encoding: [0x91,0xd0,0x60,0x7f]
+        ! CHECK: ta 0            ! encoding: [0x91,0xd0,0x20,0x00]
+        ta 3 + %g1
+        tne 3 + %g1
+        t 3+%g1
+        tcc 3+%g1
+        tz 3+%g1
+        tvs 3+%l0
+        ta 125 + 2 + %g1
+        ta 0+%g0
+        ! CHECK: ta %g1 + 3      ! encoding: [0x91,0xd0,0x60,0x03]
+        ! CHECK: ta %g1 + sym    ! encoding: [0x91,0xd0,0x60,0b0AAAAAAA]
+        ta (1 + 2) + %g1
+        ta sym + %g1

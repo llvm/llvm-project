@@ -17,7 +17,16 @@ add_mlir_dialect_library(MLIRTensorDialect
   DEPENDS
   MLIRTensorOpsIncGen
 
-  LINK_LIBS PUBLIC
+  LINK_LIBS
+  PRIVATE
+  "$<COMPILE_ONLY:MLIRAlignmentAttrInterface>"
+  "$<COMPILE_ONLY:MLIRBufferizationDialect>"
+  "$<COMPILE_ONLY:MLIRLinalgDialect>"
+  "$<COMPILE_ONLY:MLIRSubsetOpInterface>"
+  "$<COMPILE_ONLY:MLIRTransformDialectInterfaces>"
+  PUBLIC
+  # Tensor.h includes TilingInterface.h.
+  "$<COMPILE_ONLY:MLIRTilingInterface>"
   MLIRAffineDialect
   MLIRArithDialect
   MLIRArithUtils

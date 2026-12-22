@@ -22,6 +22,13 @@ namespace Fortran::lower {
 /// little bit of glue to run a verifier pass directly.
 class VerifierPass
     : public mlir::PassWrapper<VerifierPass, mlir::OperationPass<>> {
+public:
+  llvm::StringRef getArgument() const final { return "flang-verify"; }
+  llvm::StringRef getDescription() const final {
+    return "Verify the IR produced by Flang lowering";
+  }
+
+private:
   void runOnOperation() override final {
     if (mlir::failed(mlir::verify(getOperation())))
       signalPassFailure();

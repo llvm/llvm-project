@@ -4,6 +4,6 @@
 
 // Output correct conversion names.
 
-// CHECK-HTML: <div id="{{([0-9A-F]{40})}}" class="delimiter-container">
-// CHECK-HTML:     <pre><code class="language-cpp code-clang-doc">T operator T ()</code></pre>
-// CHECK-HTML: </div>
+// CHECK-HTML: <dl id="{{([0-9A-F]{40})}}" class="cpp function">
+// CHECK-HTML:     <div><code class="language-cpp code-clang-doc">T <strong>operator T</strong> ()</code></div>
+// CHECK-HTML: </dl>

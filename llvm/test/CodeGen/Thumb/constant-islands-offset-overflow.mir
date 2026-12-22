@@ -1,0 +1,16 @@
+# RUN: not llc -mtriple=thumbv6m-none-eabi -start-before=arm-cp-islands -filetype=null %s 2>&1 | FileCheck %s
+
+# The block size fits until the branch is relaxed to a long branch. This needs
+# a single block function, which IR cannot express.
+
+# CHECK: error: <unknown>:0:0: basic block size (4294967296) exceeds limit (4294967295) in function 'block_size_grows'
+---
+name:            block_size_grows
+alignment:       2
+machineFunctionInfo:
+  isLRSpilled:     true
+body:             |
+  bb.0:
+    dead $r0 = SPACE 4294967292, undef $r0
+    tB %bb.0, 14, $noreg
+...

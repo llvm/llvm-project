@@ -62,7 +62,7 @@ void vararg_struct(int a, ...) {
   // X64,ARM64EC: call void @llvm.memcpy.p0.p0.i64(ptr align 16 %i, ptr align 16 [[P]], i64 16, i1 false)
 
   // ARM64: %argp.cur = load ptr, ptr %ap
-  // ARM64: [[ADD:%.*]] = getelementptr inbounds i8, ptr %argp.cur, i32 15
+  // ARM64: [[ADD:%.*]] = getelementptr inbounds i8, ptr %argp.cur, i64 15
   // ARM64: %argp.cur.aligned = call ptr @llvm.ptrmask.p0.i64(ptr [[ADD]], i64 -16)
   // ARM64: %argp.next = getelementptr inbounds i8, ptr %argp.cur.aligned, i64 16
   // ARM64: store ptr %argp.next, ptr %ap

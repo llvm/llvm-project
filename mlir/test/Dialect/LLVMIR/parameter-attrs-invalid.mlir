@@ -132,6 +132,16 @@ llvm.func @invalid_nocapture_attr_type(%0 : !llvm.ptr {llvm.nocapture = f32})
 
 // -----
 
+// expected-error@below {{"llvm.captures" attribute attached to non-pointer LLVM type}}
+llvm.func @invalid_captures_arg_type(%0 : f32 {llvm.captures = #llvm.captures<address>})
+
+// -----
+
+// expected-error@below {{"llvm.captures" should be a captures attribute}}
+llvm.func @invalid_captures_attr_type(%0 : !llvm.ptr {llvm.captures})
+
+// -----
+
 // expected-error@below {{"llvm.nofree" attribute attached to non-pointer LLVM type}}
 llvm.func @invalid_nofree_arg_type(%0 : f32 {llvm.nofree})
 
@@ -277,6 +287,11 @@ llvm.func @nest_ret() -> (!llvm.ptr {llvm.nest})
 
 // expected-error @below{{"llvm.nocapture" is not a valid result attribute}}
 llvm.func @nocapture_ret() -> (!llvm.ptr {llvm.nocapture})
+
+// -----
+
+// expected-error @below{{"llvm.captures" is not a valid result attribute}}
+llvm.func @captures_ret() -> (!llvm.ptr {llvm.captures = #llvm.captures<address>})
 
 // -----
 

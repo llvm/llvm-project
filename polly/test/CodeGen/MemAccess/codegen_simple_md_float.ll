@@ -59,7 +59,8 @@ for.end6:                                         ; preds = %for.cond
 ; WITHCONST:  %[[MUL2:[._a-zA-Z0-9]+]] = mul nsw i64 2, %[[EXTIn]]
 ; WITHCONST:  %[[SUM1:[._a-zA-Z0-9]+]] = add nsw i64 %[[MUL1]], %[[MUL2]]
 ; WITHCONST:  %[[SUM2:[._a-zA-Z0-9]+]] = add nsw i64 %[[SUM1]], 5
-; WITHCONST:  %[[ACC:[._a-zA-Z0-9]*]] = getelementptr float, ptr @A, i64 %[[SUM2]]
+; WITHCONST:  %[[IDX:[._a-zA-Z0-9]+]] = trunc i64 %[[SUM2]] to i32
+; WITHCONST:  %[[ACC:[._a-zA-Z0-9]*]] = getelementptr [4 x i8], ptr @A, i32 %[[IDX]]
 ; WITHCONST:  store float 1.000000e+02, ptr %[[ACC]]
 
 ; WITHOUTCONST:  %[[IVOut:polly.indvar[0-9]*]] = phi i32 [ 0, %polly.loop_preheader{{[0-9]*}} ], [ %polly.indvar_next{{[0-9]*}}, %polly.{{[._a-zA-Z0-9]*}} ]
@@ -69,5 +70,6 @@ for.end6:                                         ; preds = %for.cond
 ; WITHOUTCONST:  %[[EXTIn:[._a-zA-Z0-9]+]] = sext i32 %[[IVIn]] to i64
 ; WITHOUTCONST:  %[[MUL2:[._a-zA-Z0-9]+]] = mul nsw i64 2, %[[EXTIn]]
 ; WITHOUTCONST:  %[[SUM1:[._a-zA-Z0-9]+]] = add nsw i64 %[[MUL1]], %[[MUL2]]
-; WITHOUTCONST:  %[[ACC:[._a-zA-Z0-9]*]] = getelementptr float, ptr @A, i64 %[[SUM1]]
+; WITHOUTCONST:  %[[IDX:[._a-zA-Z0-9]+]] = trunc i64 %[[SUM1]] to i32
+; WITHOUTCONST:  %[[ACC:[._a-zA-Z0-9]*]] = getelementptr [4 x i8], ptr @A, i32 %[[IDX]]
 ; WITHOUTCONST:  store float 1.000000e+02, ptr %[[ACC]]

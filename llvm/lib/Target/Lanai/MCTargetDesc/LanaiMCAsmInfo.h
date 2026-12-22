@@ -19,13 +19,9 @@ namespace llvm {
 class Triple;
 
 class LanaiMCAsmInfo : public MCAsmInfoELF {
-  void anchor() override;
-
 public:
   explicit LanaiMCAsmInfo(const Triple &TheTriple,
                           const MCTargetOptions &Options);
-  void printSpecifierExpr(raw_ostream &OS,
-                          const MCSpecifierExpr &Expr) const override;
 };
 
 namespace Lanai {

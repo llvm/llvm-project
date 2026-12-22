@@ -15,6 +15,12 @@ module  {
     cir.label "label2"
     cir.return
   }
+
+  // The full attribute spelling parses too; the op prints the short form.
+  cir.func @label3() {
+    cir.label #cir<label "label3">
+    cir.return
+  }
 }
 
 // CHECK:       cir.func @label
@@ -24,3 +30,6 @@ module  {
 // CHECK:        cir.br ^bb1
 // CHECK-NEXT:  ^bb1:  // pred: ^bb0
 // CHECK-NEXT:    cir.label "label2"
+
+// CHECK:       cir.func @label3
+// CHECK-NEXT:    cir.label "label3"

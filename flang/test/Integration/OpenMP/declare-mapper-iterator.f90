@@ -56,8 +56,8 @@ end
 ! CHECK: omp_mapper.iterator.cond:
 ! CHECK: icmp ult i64 %{{.*}}, %{{.*}}
 ! CHECK: omp_mapper.iterator.body:
-! CHECK: %[[FIELD:.*]] = getelementptr %_QFfTs, ptr %omp.arraymap.ptrcurrent, i32 0, i32 1
-! CHECK: %[[ELEM:.*]] = getelementptr inbounds [10 x i32], ptr %[[FIELD]], i64 0, i64 %{{.*}}
+! CHECK: %[[FIELD:.*]] = getelementptr i8, ptr %omp.arraymap.ptrcurrent, i64 4
+! CHECK: %[[ELEM:.*]] = getelementptr inbounds [4 x i8], ptr %[[FIELD]], i64 %{{.*}}
 ! CHECK: %[[SIZE:.*]] = mul i64 %{{.*}}, 4
 ! CHECK: add nuw i64 281474976710659, %{{.*}}
 ! CHECK: call void @__tgt_push_mapper_component(ptr %{{.*}}, ptr %[[FIELD]], ptr %[[ELEM]], i64 %[[SIZE]], i64 %{{.*}}, ptr null)

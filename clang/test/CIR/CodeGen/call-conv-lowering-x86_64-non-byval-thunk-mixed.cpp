@@ -40,7 +40,7 @@ char *Namd::stream(const Str &, const Str) { return nullptr; }
 // CIR-SAME:    %{{[^ :]+}}: !cir.ptr<!rec_Namd> {llvm.noundef}
 // CIR-SAME:    %{{[^ :]+}}: !cir.ptr<!rec_Str> {llvm.align = 1 : i64, llvm.dereferenceable = 1 : i64, llvm.nonnull, llvm.noundef}
 // CIR-SAME:    %[[STR:[^ :]+]]: !cir.ptr<!rec_Str> {llvm.align = 1 : i64, llvm.dereferenceable = 1 : i64, llvm.nofreeobj, llvm.noundef}
-// CIR:         cir.call @_ZN4Namd6streamERK3StrS0_(%{{[^,)]+}}, %{{[^,)]+}}, %[[STR]]) : (!cir.ptr<!rec_Namd> {llvm.align = 8 : i64, llvm.dereferenceable = 16 : i64, llvm.nonnull, llvm.noundef}, !cir.ptr<!rec_Str> {llvm.align = 1 : i64, llvm.dereferenceable = 1 : i64, llvm.nonnull, llvm.noundef}, !cir.ptr<!rec_Str> {llvm.align = 1 : i64, llvm.dereferenceable = 1 : i64, llvm.nofreeobj, llvm.noundef}) -> (!cir.ptr<!s8i> {llvm.noundef})
+// CIR:         cir.call @_ZN4Namd6streamERK3StrS0_(%{{[^,)]+}}, %{{[^,)]+}}, %[[STR]]) tail : (!cir.ptr<!rec_Namd> {llvm.align = 8 : i64, llvm.dereferenceable = 16 : i64, llvm.nonnull, llvm.noundef}, !cir.ptr<!rec_Str> {llvm.align = 1 : i64, llvm.dereferenceable = 1 : i64, llvm.nonnull, llvm.noundef}, !cir.ptr<!rec_Str> {llvm.align = 1 : i64, llvm.dereferenceable = 1 : i64, llvm.nofreeobj, llvm.noundef}) -> (!cir.ptr<!s8i> {llvm.noundef})
 
 // The overrider takes the same pointer without byval, which is the definition
 // side of the same contract.

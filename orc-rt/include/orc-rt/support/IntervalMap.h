@@ -51,6 +51,10 @@ public:
 
   bool empty() const { return Impl.empty(); }
 
+  /// Returns the number of ranges in the map. Adjacent ranges that have been
+  /// coalesced count as one.
+  size_type size() const { return Impl.size(); }
+
   void clear() { Impl.clear(); }
 
   iterator begin() { return Impl.begin(); }
@@ -77,6 +81,55 @@ public:
     return const_cast<IntervalMapBase<KeyT, ValT> *>(this)->find(K);
   }
 
+  /// Returns true if [KS, KE) is wholly contained within a single range in
+  /// the map.
+  ///
+  /// An empty range [K, K) is contained in any range [S, E) where
+  /// S <= K <= E. A point shared by two adjacent ranges is contained in both.
+  ///
+  /// Note that for empty ranges, contains is inclusive of endpoints while
+  /// overlaps is exclusive of them: [S, S) and [E, E) are contained in
+  /// [S, E), but do not overlap it.
+  bool contains(KeyT KS, KeyT KE) const noexcept {
+    assert(KS <= KE && "Invalid range");
+
+    // Find the last range starting at or before KS. By construction that
+    // range's start is <= KS, so [KS, KE) is contained iff KE <= its end.
+    auto I = Impl.upper_bound(KS);
+    if (I == Impl.begin())
+      return false;
+    return KE <= std::prev(I)->first.second;
+  }
+
+  /// Returns true if [KS, KE) overlaps any range(s) in the map.
+  ///
+  /// An empty range [K, K) overlaps a range [S, E) only if S < K < E. Empty
+  /// ranges on a range's boundaries (e.g. empty sections placed between
+  /// sections) are not treated as overlapping it.
+  ///
+  /// Note that for empty ranges overlaps is exclusive of endpoints, while
+  /// contains is inclusive of them.
+  bool overlaps(KeyT KS, KeyT KE) const noexcept {
+    assert(KS <= KE && "Invalid range");
+
+    // Use lower_bound so that a range starting at KS counts as the following
+    // range.
+    auto I = Impl.lower_bound(KS);
+
+    // If there's a following range and the end of [KS, KE) extends past the
+    // start of it then we overlap.
+    if (I != Impl.end() && KE > I->first.first)
+      return true;
+
+    // If there's a previous range and the end of that range extends past the
+    // start of [KS, KE) then we overlap.
+    if (I != Impl.begin() && std::prev(I)->first.second > KS)
+      return true;
+
+    // Otherwise we don't overlap.
+    return false;
+  }
+
   ValT lookup(KeyT K, ValT NotFound = ValT()) const {
     auto I = find(K);
     if (I == end())
@@ -85,12 +138,18 @@ public:
   }
 
   // Erase [KS, KE), which must be entirely containing within one existing
-  // range in the map. Removal is allowed to split the range.
+  // range in the map. Removal is allowed to split the range. Erasing an empty
+  // range is a no-op.
   void erase(KeyT KS, KeyT KE) {
-    if (empty())
+    assert(KS <= KE && "Invalid range");
+    if (KS == KE)
       return;
 
     auto J = Impl.upper_bound(KS);
+
+    // Bail out if there's no previous range (including if the map is empty).
+    if (J == Impl.begin())
+      return;
 
     // Check previous range. Bail out if range to remove is entirely after
     // it.
@@ -128,8 +187,13 @@ template <typename KeyT, typename ValT>
 class IntervalMap<KeyT, ValT, IntervalCoalescing::Enabled>
     : public IntervalMapBase<KeyT, ValT> {
 public:
-  // Coalescing insert. Requires that ValTs be equality-comparable.
+  // Coalescing insert. Requires that ValTs be equality-comparable. Inserting
+  // an empty range is a no-op.
   void insert(KeyT KS, KeyT KE, ValT V) {
+    assert(KS <= KE && "Invalid range");
+    if (KS == KE)
+      return;
+
     auto J = this->Impl.upper_bound(KS);
 
     // Coalesce-right if possible. Either way, J points at our insertion
@@ -157,7 +221,11 @@ class IntervalMap<KeyT, ValT, IntervalCoalescing::Disabled>
     : public IntervalMapBase<KeyT, ValT> {
 public:
   // Non-coalescing insert. Does not require ValT to be equality-comparable.
+  // Inserting an empty range is a no-op.
   void insert(KeyT KS, KeyT KE, ValT V) {
+    assert(KS <= KE && "Invalid range");
+    if (KS == KE)
+      return;
     this->Impl.insert(std::make_pair(std::make_pair(KS, KE), std::move(V)));
   }
 };

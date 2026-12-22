@@ -155,10 +155,19 @@ Value createACCMappedObjectName(Location loc, Value operand,
 /// Wrap \p baseDescriptor in the OpenACC overlay that carries \p bounds.
 /// Field zero of \p baseDescriptor is set to \p version with the OpenACC
 /// descriptor bit added.
+///
+/// \p sourceShape is optional. It is the shape of the array that the bounds
+/// select from, with the innermost dimension first, like the bounds. When it
+/// is given, it completes bounds that are missing information:
+///  - A bound without a source extent gets the extent of its dimension in
+///    the array.
+///  - A bound with a unit stride on a dimension that has inner dimensions gets
+///    the number of elements of the inner dimensions as stride.
 Value createACCDataDescriptor(Location loc, Value baseDescriptor,
                               Type baseDescriptorType, uint32_t version,
                               ValueRange bounds, Value elementSize,
-                              ConversionPatternRewriter &rewriter);
+                              ConversionPatternRewriter &rewriter,
+                              ArrayRef<int64_t> sourceShape = {});
 
 /// Build the runtime argument descriptor wrapping an already converted memref.
 /// The memref descriptor itself is the one the memref-to-LLVM conversion

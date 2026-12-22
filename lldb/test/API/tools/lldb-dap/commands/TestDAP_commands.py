@@ -91,3 +91,24 @@ class TestDAP_commands(DAPTestCaseBase):
         full_output = session.get_console()
         self.assertNotIn(quiet_command, full_output)
         self.assertIn(fake_command, full_output)
+
+    def test_failure_in_init_commands(self):
+        """
+        A failing command stops a set-up list and fails the launch, with an
+        error that names the list and the command.
+        """
+        program = self.getBuildArtifact("a.out")
+        fake_command = "settings set foo bar"
+        remaining_command = "settings show prompt"
+        session = self.build_and_create_session()
+        launch_handle = session.initialize_and_launch(
+            LaunchArgs(program, initCommands=[fake_command, remaining_command])
+        )
+        error_response = launch_handle.error()
+        response_body = self.expect_not_none(error_response.body)
+        error_msg = self.expect_not_none(response_body.error)
+        self.assertIn(f"`{fake_command}`: error:", error_msg.format)
+
+        output = session.get_console()
+        self.assertIn(fake_command, output)
+        self.assertNotIn(remaining_command, output)

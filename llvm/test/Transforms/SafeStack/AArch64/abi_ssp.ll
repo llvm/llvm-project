@@ -7,7 +7,7 @@ entry:
 ; TLS: call ptr @llvm.thread.pointer.p0()
 
 ; TLS: %[[TP2:.*]] = call ptr @llvm.thread.pointer.p0()
-; ANDROID: %[[B:.*]] = getelementptr i8, ptr %[[TP2]], i32 40
+; ANDROID: %[[B:.*]] = getelementptr i8, ptr %[[TP2]], i64 40
 ; TLS: %[[StackGuard:.*]] = load ptr, ptr %[[B]]
 ; TLS: store ptr %[[StackGuard]], ptr %[[StackGuardSlot:.*]]
   %a = alloca i128, align 16

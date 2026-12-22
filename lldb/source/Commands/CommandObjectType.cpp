@@ -2826,18 +2826,18 @@ protected:
               target->GetEnableSyntheticValue());
       typename FormatterType::SharedPointer formatter_sp =
           m_discovery_function(*result_valobj_sp);
+      std::string type_name = result_valobj_sp->GetDisplayTypeName();
+      if (type_name.empty())
+        type_name = "<unknown>";
       if (formatter_sp) {
         std::string description(formatter_sp->GetDescription());
         result.GetOutputStream()
-            << m_formatter_name << " applied to ("
-            << result_valobj_sp->GetDisplayTypeName().AsCString("<unknown>")
-            << ") " << command << " is: " << description << "\n";
+            << m_formatter_name << " applied to (" << type_name << ") "
+            << command << " is: " << description << "\n";
         result.SetStatus(lldb::eReturnStatusSuccessFinishResult);
       } else {
-        result.GetOutputStream()
-            << "no " << m_formatter_name << " applies to ("
-            << result_valobj_sp->GetDisplayTypeName().AsCString("<unknown>")
-            << ") " << command << "\n";
+        result.GetOutputStream() << "no " << m_formatter_name << " applies to ("
+                                 << type_name << ") " << command << "\n";
         result.SetStatus(lldb::eReturnStatusSuccessFinishNoResult);
       }
     } else {

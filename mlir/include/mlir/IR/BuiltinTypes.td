@@ -48,7 +48,8 @@ def ValueSemantics : NativeTypeTrait<"ValueSemantics"> {
 //===----------------------------------------------------------------------===//
 
 def Builtin_Complex : Builtin_Type<"Complex", "complex",
-    [DeclareTypeInterfaceMethods<DenseElementTypeInterface,
+    [MemRefElementTypeInterface,
+     DeclareTypeInterfaceMethods<DenseElementTypeInterface,
       ["getDenseElementBitSize", "convertToAttribute", "convertFromAttribute"]>
     ]> {
   let summary = "Complex number with a parameterized element type";
@@ -612,7 +613,7 @@ def Builtin_Graph : Builtin_FunctionLike<"Graph", "graph">;
 def Builtin_Index : Builtin_Type<"Index", "index",
     [DeclareTypeInterfaceMethods<DenseElementTypeInterface,
       ["getDenseElementBitSize", "convertToAttribute", "convertFromAttribute"]>,
-     VectorElementTypeInterface]> {
+     MemRefElementTypeInterface, VectorElementTypeInterface]> {
   let summary = "Integer-like type with unknown platform-dependent bit width";
   let description = [{
     Syntax:
@@ -643,7 +644,8 @@ def Builtin_Index : Builtin_Type<"Index", "index",
 //===----------------------------------------------------------------------===//
 
 def Builtin_Integer : Builtin_Type<"Integer", "integer",
-    [VectorElementTypeInterface, QuantStorageTypeInterface,
+    [MemRefElementTypeInterface, VectorElementTypeInterface,
+     QuantStorageTypeInterface,
      DeclareTypeInterfaceMethods<DenseElementTypeInterface, [
          "getDenseElementBitSize", "convertToAttribute",
          "convertFromAttribute"]>]> {
@@ -755,6 +757,7 @@ def Builtin_Integer : Builtin_Type<"Integer", "integer",
 //===----------------------------------------------------------------------===//
 
 def Builtin_MemRef : Builtin_Type<"MemRef", "memref", [
+    MemRefElementTypeInterface,
     PtrLikeTypeInterface,
     ShapedTypeInterface
   ], "BaseMemRefType"> {
@@ -783,14 +786,9 @@ def Builtin_MemRef : Builtin_Type<"MemRef", "memref", [
     on the rank. Other uses of this type are disallowed or will have undefined
     behavior.
 
-    Are accepted as elements:
-
-    - built-in integer types;
-    - built-in index type;
-    - built-in floating point types;
-    - built-in vector types with elements of the above types;
-    - another memref type;
-    - any other type implementing `MemRefElementTypeInterface`.
+    Any type implementing `MemRefElementTypeInterface` is accepted as element
+    type. Among the built-in types, these are the integer, index, floating
+    point, complex, vector and memref types.
 
     ##### Layout
 
@@ -1379,6 +1377,7 @@ def Builtin_Tuple : Builtin_Type<"Tuple", "tuple"> {
 //===----------------------------------------------------------------------===//
 
 def Builtin_UnrankedMemRef : Builtin_Type<"UnrankedMemRef", "unranked_memref", [
+    MemRefElementTypeInterface,
     PtrLikeTypeInterface,
     ShapedTypeInterface
   ], "BaseMemRefType"> {
@@ -1515,7 +1514,7 @@ def Builtin_VectorTypeElementType : AnyTypeOf<[VectorElementTypeInterface]> {
 }
 
 def Builtin_Vector : Builtin_Type<"Vector", "vector",
-    [ShapedTypeInterface, ValueSemantics], "Type"> {
+    [MemRefElementTypeInterface, ShapedTypeInterface, ValueSemantics], "Type"> {
   let summary = "Multi-dimensional SIMD vector type";
   let description = [{
     Syntax:

@@ -43,10 +43,10 @@ void test_array(id a, id b) {
   // CHECK: call ptr @llvm.objc.retain(ptr
 
   // Constructing the array
-  // CHECK:      [[T0:%.*]] = getelementptr inbounds [2 x ptr], ptr [[OBJECTS:%[A-Za-z0-9]+]], i64 0, i64 0
+  // CHECK:      [[T0:%.*]] = getelementptr inbounds i8, ptr [[OBJECTS:%[A-Za-z0-9]+]], i64 0
   // CHECK-NEXT: [[V0:%.*]] = load ptr, ptr [[A]],
   // CHECK-NEXT: store ptr [[V0]], ptr [[T0]]
-  // CHECK-NEXT: [[T0:%.*]] = getelementptr inbounds [2 x ptr], ptr [[OBJECTS]], i64 0, i64 1
+  // CHECK-NEXT: [[T0:%.*]] = getelementptr inbounds i8, ptr [[OBJECTS]], i64 8
   // CHECK-NEXT: [[V1:%.*]] = load ptr, ptr [[B]],
   // CHECK-NEXT: store ptr [[V1]], ptr [[T0]]
 
@@ -76,16 +76,16 @@ void test_dictionary(id k1, id o1, id k2, id o2) {
   // CHECK: call ptr @llvm.objc.retain(ptr
 
   // Constructing the arrays
-  // CHECK:      [[T0:%.*]] = getelementptr inbounds [2 x ptr], ptr [[KEYS:%[A-Za-z0-9]+]], i64 0, i64 0
+  // CHECK:      [[T0:%.*]] = getelementptr inbounds i8, ptr [[KEYS:%[A-Za-z0-9]+]], i64 0
   // CHECK-NEXT: [[V0:%.*]] = load ptr, ptr [[K1]],
   // CHECK-NEXT: store ptr [[V0]], ptr [[T0]]
-  // CHECK-NEXT: [[T0:%.*]] = getelementptr inbounds [2 x ptr], ptr [[OBJECTS:%[A-Za-z0-9]+]], i64 0, i64 0
+  // CHECK-NEXT: [[T0:%.*]] = getelementptr inbounds i8, ptr [[OBJECTS:%[A-Za-z0-9]+]], i64 0
   // CHECK-NEXT: [[V1:%.*]] = load ptr, ptr [[O1]],
   // CHECK-NEXT: store ptr [[V1]], ptr [[T0]]
-  // CHECK-NEXT: [[T0:%.*]] = getelementptr inbounds [2 x ptr], ptr [[KEYS]], i64 0, i64 1
+  // CHECK-NEXT: [[T0:%.*]] = getelementptr inbounds i8, ptr [[KEYS]], i64 8
   // CHECK-NEXT: [[V2:%.*]] = load ptr, ptr [[K2]],
   // CHECK-NEXT: store ptr [[V2]], ptr [[T0]]
-  // CHECK-NEXT: [[T0:%.*]] = getelementptr inbounds [2 x ptr], ptr [[OBJECTS]], i64 0, i64 1
+  // CHECK-NEXT: [[T0:%.*]] = getelementptr inbounds i8, ptr [[OBJECTS]], i64 8
   // CHECK-NEXT: [[V3:%.*]] = load ptr, ptr [[O2]],
   // CHECK-NEXT: store ptr [[V3]], ptr [[T0]]
 
@@ -118,7 +118,7 @@ void test_property(B *b) {
   // Retain parameter
   // CHECK: call ptr @llvm.objc.retain
 
-  // CHECK:      [[T0:%.*]] = getelementptr inbounds [1 x ptr], ptr [[OBJECTS:%.*]], i64 0, i64 0
+  // CHECK:      [[T0:%.*]] = getelementptr inbounds i8, ptr [[OBJECTS:%.*]], i64 0
 
   // Invoke 'prop'
   // CHECK:      [[SEL:%.*]] = load ptr, ptr @OBJC_SELECTOR_REFERENCES

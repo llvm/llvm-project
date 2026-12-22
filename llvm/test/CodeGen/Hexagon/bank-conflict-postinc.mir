@@ -1,0 +1,124 @@
+# RUN: llc -mtriple=hexagon -mcpu=hexagonv73 -verify-machineinstrs \
+# RUN:   -run-pass post-RA-sched %s -o - | FileCheck %s --check-prefix=SCHED
+# RUN: llc -mtriple=hexagon -mcpu=hexagonv73 -verify-machineinstrs \
+# RUN:   -run-pass hexagon-packetizer %s -o - | FileCheck %s --check-prefix=PACKET
+
+# A post-increment load reads from its base register before the update. The
+# load from %a at offset 32 and the post-increment load from %a (offset 0)
+# map to the same bank on different cache lines.
+
+# Check that the scheduler does not put them next to each other.
+# SCHED-LABEL: name: sched
+# SCHED:      L2_loadrd_io $r0, 32
+# SCHED-NEXT: L2_loadrd_io killed $r1, 0
+# SCHED-NEXT: L2_loadrd_pi killed $r0, 8
+
+# Check that the packetizer does not put them in the same packet.
+# PACKET-LABEL: name: packet
+# PACKET:      L2_loadrd_io $r0, 32
+# PACKET-NEXT: BUNDLE
+# PACKET-NEXT: L2_loadrd_pi killed $r0, 8
+
+# A post-increment load and a load from the other bank of the same base can
+# share a packet.
+# PACKET-LABEL: name: packet_other_bank
+# PACKET:      BUNDLE
+# PACKET-NEXT: L2_loadrd_io $r0, 8
+# PACKET-NEXT: L2_loadrd_pi killed $r0, 16
+
+# A circular load with an immediate increment also reads from the old value
+# of its base register, so it is kept apart from the load at offset 32.
+# PACKET-LABEL: name: packet_circ
+# PACKET:      L2_loadrd_io $r0, 32
+# PACKET-NEXT: BUNDLE
+# PACKET-NEXT: L2_loadrd_pci killed $r0, 8, $m0
+
+# The address of a bit-reversed load is not the value of its base register,
+# so it is not checked and can share a packet with the load at offset 32.
+# PACKET-LABEL: name: packet_brev
+# PACKET:      BUNDLE
+# PACKET-NEXT: L2_loadrd_io $r0, 32
+# PACKET-NEXT: L2_loadrd_pbr killed $r0, $m0
+
+--- |
+  define void @sched(ptr %a, ptr %b) {
+    ret void
+  }
+  define void @packet(ptr %a) {
+    ret void
+  }
+  define void @packet_other_bank(ptr %a) {
+    ret void
+  }
+  define void @packet_circ(ptr %a) {
+    ret void
+  }
+  define void @packet_brev(ptr %a) {
+    ret void
+  }
+...
+
+---
+name: sched
+tracksRegLiveness: true
+
+body: |
+  bb.0:
+    liveins: $r0, $r1
+
+    $d2 = L2_loadrd_io $r0, 32 :: (load (s64) from %ir.a)
+    $d1, $r0 = L2_loadrd_pi killed $r0, 8 :: (load (s64) from %ir.a)
+    $d3 = L2_loadrd_io killed $r1, 0 :: (load (s64) from %ir.b)
+...
+
+---
+name: packet
+tracksRegLiveness: true
+
+body: |
+  bb.0:
+    liveins: $r0
+
+    $d2 = L2_loadrd_io $r0, 32 :: (load (s64) from %ir.a)
+    $d1, $r0 = L2_loadrd_pi killed $r0, 8 :: (load (s64) from %ir.a)
+    PS_jmpret $r31, implicit-def dead $pc, implicit $d1, implicit $d2, implicit $r0
+...
+
+---
+name: packet_other_bank
+tracksRegLiveness: true
+
+body: |
+  bb.0:
+    liveins: $r0
+
+    $d2 = L2_loadrd_io $r0, 8 :: (load (s64) from %ir.a)
+    $d1, $r0 = L2_loadrd_pi killed $r0, 16 :: (load (s64) from %ir.a)
+    PS_jmpret $r31, implicit-def dead $pc, implicit $d1, implicit $d2, implicit $r0
+...
+
+---
+name: packet_circ
+tracksRegLiveness: true
+
+body: |
+  bb.0:
+    liveins: $r0, $m0, $cs0
+
+    $d2 = L2_loadrd_io $r0, 32 :: (load (s64) from %ir.a)
+    $d1, $r0 = L2_loadrd_pci killed $r0, 8, $m0, implicit $cs0 :: (load (s64) from %ir.a)
+    PS_jmpret $r31, implicit-def dead $pc, implicit $d1, implicit $d2, implicit $r0
+...
+
+---
+name: packet_brev
+tracksRegLiveness: true
+
+body: |
+  bb.0:
+    liveins: $r0, $m0
+
+    $d2 = L2_loadrd_io $r0, 32 :: (load (s64) from %ir.a)
+    $d1, $r0 = L2_loadrd_pbr killed $r0, $m0 :: (load (s64) from %ir.a)
+    PS_jmpret $r31, implicit-def dead $pc, implicit $d1, implicit $d2, implicit $r0
+...

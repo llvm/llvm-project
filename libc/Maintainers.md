@@ -32,6 +32,10 @@ This file is a list of the [maintainers](https://llvm.org/docs/DeveloperPolicy.h
 - Sukumar Sawant
 - sawantsukumar@gmail.com (email), [Zorojuro](https://github.com/sukumarsawant) (github)
 
+## Networking
+- Pavel Labath
+- labath@google.com (email), [labath](https://github.com/labath) (github)
+
 ## Threading, FreeBSD
 - Yifan Zhu
 - yifanzhu@rochester.edu (email), [Schrodinger ZHU Yifan](https://github.com/schrodingerzhu) (github)

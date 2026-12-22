@@ -4,24 +4,24 @@
 @.str.int_buf = private unnamed_addr constant [7 x i8] c"IntBuf\00", align 1
 @.str.float_buf = private unnamed_addr constant [9 x i8] c"FloatBuf\00", align 1
 
-; CHECK-DAG: OpDecorate [[IntBufferVar:%[0-9]+]] DescriptorSet 16
-; CHECK-DAG: OpDecorate [[IntBufferVar]] Binding 7
-; CHECK-DAG: OpDecorate [[FloatBufferVar:%[0-9]+]] DescriptorSet 16
-; CHECK-DAG: OpDecorate [[FloatBufferVar]] Binding 7
+; CHECK-DAG: OpDecorate %[[#IntBufferVar:]] DescriptorSet 16
+; CHECK-DAG: OpDecorate %[[#IntBufferVar]] Binding 7
+; CHECK-DAG: OpDecorate %[[#FloatBufferVar:]] DescriptorSet 16
+; CHECK-DAG: OpDecorate %[[#FloatBufferVar]] Binding 7
 
-; CHECK-DAG: [[float:%[0-9]+]] = OpTypeFloat 32
-; CHECK-DAG: [[int:%[0-9]+]] = OpTypeInt 32 0
-; CHECK-DAG: [[RWBufferTypeInt:%[0-9]+]] = OpTypeImage [[int]] Buffer 2 0 0 2 R32i {{$}}
-; CHECK-DAG: [[RWBufferTypeFloat:%[0-9]+]] = OpTypeImage [[float]] Buffer 2 0 0 2 R32f {{$}}
-; CHECK-DAG: [[IntBufferPtrType:%[0-9]+]] = OpTypePointer UniformConstant [[RWBufferTypeInt]]
-; CHECK-DAG: [[FloatBufferPtrType:%[0-9]+]] = OpTypePointer UniformConstant [[RWBufferTypeFloat]]
-; CHECK-DAG: [[IntBufferVar]] = OpVariable [[IntBufferPtrType]] UniformConstant
-; CHECK-DAG: [[FloatBufferVar]] = OpVariable [[FloatBufferPtrType]] UniformConstant
+; CHECK-DAG: %[[#float:]] = OpTypeFloat 32
+; CHECK-DAG: %[[#int:]] = OpTypeInt 32 0
+; CHECK-DAG: %[[#RWBufferTypeInt:]] = OpTypeImage %[[#int]] Buffer 2 0 0 2 R32i {{$}}
+; CHECK-DAG: %[[#RWBufferTypeFloat:]] = OpTypeImage %[[#float]] Buffer 2 0 0 2 R32f {{$}}
+; CHECK-DAG: %[[#IntBufferPtrType:]] = OpTypePointer UniformConstant %[[#RWBufferTypeInt]]
+; CHECK-DAG: %[[#FloatBufferPtrType:]] = OpTypePointer UniformConstant %[[#RWBufferTypeFloat]]
+; CHECK-DAG: %[[#IntBufferVar]] = OpVariable %[[#IntBufferPtrType]] UniformConstant
+; CHECK-DAG: %[[#FloatBufferVar]] = OpVariable %[[#FloatBufferPtrType]] UniformConstant
 
-; CHECK: {{%[0-9]+}} = OpFunction {{%[0-9]+}} DontInline {{%[0-9]+}}
+; CHECK: %[[#]] = OpFunction %[[#]] DontInline %[[#]]
 ; CHECK-NEXT: OpLabel
 define void @RWBufferLoad() #0 {
-; CHECK: [[buffer:%[0-9]+]] = OpLoad [[RWBufferTypeInt]] [[IntBufferVar]]
+; CHECK: %[[#buffer:]] = OpLoad %[[#RWBufferTypeInt]] %[[#IntBufferVar]]
   %buffer0 = call target("spirv.Image", i32, 5, 2, 0, 0, 2, 24)
       @llvm.spv.resource.handlefrombinding.tspirv.Image_f32_5_2_0_0_2_24(
           i32 16, i32 7, i32 1, i32 0, ptr nonnull @.str.int_buf)
@@ -29,7 +29,7 @@ define void @RWBufferLoad() #0 {
   store i32 0, ptr %ptr0, align 4
 
 ; Make sure we use the same variable with multiple loads.
-; CHECK: [[buffer:%[0-9]+]] = OpLoad [[RWBufferTypeInt]] [[IntBufferVar]]
+; CHECK: %[[#buffer:]] = OpLoad %[[#RWBufferTypeInt]] %[[#IntBufferVar]]
   %buffer1 = call target("spirv.Image", i32, 5, 2, 0, 0, 2, 24)
       @llvm.spv.resource.handlefrombinding.tspirv.Image_f32_5_2_0_0_2_24(
           i32 16, i32 7, i32 1, i32 0, ptr nonnull @.str.int_buf)
@@ -38,12 +38,12 @@ define void @RWBufferLoad() #0 {
   ret void
 }
 
-; CHECK: {{%[0-9]+}} = OpFunction {{%[0-9]+}} DontInline {{%[0-9]+}}
+; CHECK: %[[#]] = OpFunction %[[#]] DontInline %[[#]]
 ; CHECK-NEXT: OpLabel
 define void @UseDifferentGlobalVar() #0 {
 ; Make sure we use a different variable from the first function. They have
 ; different types.
-; CHECK: [[buffer:%[0-9]+]] = OpLoad [[RWBufferTypeFloat]] [[FloatBufferVar]]
+; CHECK: %[[#buffer:]] = OpLoad %[[#RWBufferTypeFloat]] %[[#FloatBufferVar]]
   %buffer0 = call target("spirv.Image", float, 5, 2, 0, 0, 2, 3)
       @llvm.spv.resource.handlefrombinding.tspirv.Image_f32_5_2_0_0_2_3(
           i32 16, i32 7, i32 1, i32 0, ptr nonnull @.str.float_buf )
@@ -52,12 +52,12 @@ define void @UseDifferentGlobalVar() #0 {
   ret void
 }
 
-; CHECK: {{%[0-9]+}} = OpFunction {{%[0-9]+}} DontInline {{%[0-9]+}}
+; CHECK: %[[#]] = OpFunction %[[#]] DontInline %[[#]]
 ; CHECK-NEXT: OpLabel
 define void @ReuseGlobalVarFromFirstFunction() #0 {
 ; Make sure we use the same variable as the first function. They should be the
 ; same in case one function calls the other.
-; CHECK: [[buffer:%[0-9]+]] = OpLoad [[RWBufferTypeInt]] [[IntBufferVar]]
+; CHECK: %[[#buffer:]] = OpLoad %[[#RWBufferTypeInt]] %[[#IntBufferVar]]
   %buffer1 = call target("spirv.Image", i32, 5, 2, 0, 0, 2, 24)
       @llvm.spv.resource.handlefrombinding.tspirv.Image_f32_5_2_0_0_2_24(
           i32 16, i32 7, i32 1, i32 0, ptr nonnull @.str.int_buf)

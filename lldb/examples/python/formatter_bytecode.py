@@ -35,7 +35,10 @@ from typing import (
     cast,
 )
 
-BINARY_VERSION = 2
+# The record format version emitted by this module. Version 3 adds a category
+# name to the record, which applies to all of the record's formatters. Version 3
+# uses the version 2 calling convention.
+BINARY_VERSION = 3
 
 # Types
 type_String = 1
@@ -159,6 +162,7 @@ define_selector(0x25, "get_pointee_type")
 define_selector(0x26, "get_byte_size")
 define_selector(0x27, "create_child_at_offset")
 define_selector(0x28, "get_byte_stride")
+define_selector(0x29, "create_value_from_address")
 
 define_selector(0x40, "read_memory_byte")
 define_selector(0x41, "read_memory_uint32")
@@ -224,6 +228,9 @@ class BytecodeSection:
     type_name: str
     flags: int
     signatures: list[Tuple[str, bytes]]
+    # Name of the category the record's formatters are added to. An empty name
+    # means the "default" category.
+    category: str = ""
 
     def validate(self):
         seen = set()
@@ -236,6 +243,9 @@ class BytecodeSection:
         bin = bytearray()
         bin.extend(_to_uleb(len(self.type_name)))
         bin.extend(bytes(self.type_name, encoding="utf-8"))
+        category = bytes(self.category, encoding="utf-8")
+        bin.extend(_to_uleb(len(category)))
+        bin.extend(category)
         bin.extend(_to_uleb(self.flags))
         for sig, bc in self.signatures:
             bin.extend(_to_byte(SIGNATURES[sig]))
@@ -312,6 +322,9 @@ class BytecodeSection:
         builder.emit_uleb(size, "remaining record size")
         builder.emit_uleb(len(self.type_name), "type name size")
         builder.emit_string(self.type_name, "type name")
+        builder.emit_uleb(len(self.category.encode()), "category size")
+        if self.category:
+            builder.emit_string(self.category, "category")
         builder.emit_uleb(self.flags, "flags")
         for sig, bc in self.signatures:
             builder.emit_byte(SIGNATURES[sig], f"sig_{sig}")
@@ -325,15 +338,13 @@ class BytecodeSection:
         self._build(builder)
 
         print(
-            textwrap.dedent(
-                """
+            textwrap.dedent("""
                 #ifdef __APPLE__
                 #define FORMATTER_SECTION "__DATA_CONST,__lldbformatters"
                 #else
                 #define FORMATTER_SECTION ".lldbformatters"
                 #endif
-                """
-            ),
+                """),
             file=output,
         )
         print(
@@ -355,16 +366,14 @@ class BytecodeSection:
         self._build(builder)
 
         print(
-            textwrap.dedent(
-                """\
+            textwrap.dedent("""\
                 #if swift(>=6.3) && !objectFormat(Wasm)
                 #if objectFormat(MachO)
                 @section("__DATA_CONST,__lldbformatters")
                 #else
                 @section(".lldbformatters")
                 #endif
-                @used"""
-            ),
+                @used"""),
             file=output,
         )
         print(
@@ -380,14 +389,14 @@ class BytecodeSection:
         print("#endif", file=output)  # swift(>=6.3)
 
 
-def assemble_file(type_name: str, input: TextIO) -> BytecodeSection:
+def assemble_file(type_name: str, input: TextIO, category: str = "") -> BytecodeSection:
     input_tokens = _tokenize(input.read())
     signatures = []
     for sig, tokens in _segment_by_signature(input_tokens):
         if tokens:
             signatures.append((sig, assemble_tokens(tokens)))
 
-    return BytecodeSection(type_name, flags=0, signatures=signatures)
+    return BytecodeSection(type_name, flags=0, signatures=signatures, category=category)
 
 
 def assemble(assembly: str) -> bytes:
@@ -447,7 +456,7 @@ def disassemble_file(input: BinaryIO, output: TextIO) -> None:
     stream = io.BytesIO(input.read())
 
     version = stream.read(1)[0]
-    if version != BINARY_VERSION:
+    if not (1 <= version <= BINARY_VERSION):
         raise ValueError(f"unknown binary version: {version}")
 
     record_size = _from_uleb(stream)
@@ -455,6 +464,9 @@ def disassemble_file(input: BinaryIO, output: TextIO) -> None:
 
     name_size = _from_uleb(stream)
     _type_name = stream.read(name_size).decode()
+    if version >= 3:
+        category_size = _from_uleb(stream)
+        _category = stream.read(category_size).decode()
     _flags = _from_uleb(stream)
 
     while True:
@@ -551,8 +563,7 @@ _FMT_TOKEN = re.compile(
     | (?: %s )  # replacement
     | \{        # invalid replacement
     | [^{]+     # literal text
-    """
-    % _FMT_REPLACEMENT,
+    """ % _FMT_REPLACEMENT,
     re.VERBOSE,
 )
 
@@ -828,6 +839,12 @@ def interpret(bytecode: bytes, control: list, data: list, tracing: bool = False)
                 name = data.pop()
                 valobj = data.pop()
                 data.append(valobj.CreateChildAtOffset(name, offset, sbtype))
+            elif sel == sel_create_value_from_address:
+                sbtype = data.pop()
+                address = data.pop()
+                name = data.pop()
+                valobj = data.pop()
+                data.append(valobj.CreateValueFromAddress(name, address, sbtype))
             elif sel == sel_strlen:
                 s = data.pop()
                 data.append(len(s) if s else 0)
@@ -870,6 +887,7 @@ _BUILTINS = {
     "Cast": "@cast",
     "Clone": "@clone",
     "CreateChildAtOffset": "@create_child_at_offset",
+    "CreateValueFromAddress": "@create_value_from_address",
     "GetByteSize": "@get_byte_size",
     "GetByteStride": "@get_byte_stride",
     "GetChildAtIndex": "@get_child_at_index",
@@ -1396,12 +1414,10 @@ def _to_byte(n: int) -> bytes:
 def _main():
     import argparse
 
-    parser = argparse.ArgumentParser(
-        description="""
+    parser = argparse.ArgumentParser(description="""
     Assembler, disassembler, and interpreter for LLDB dataformatter bytecode.
     See https://lldb.llvm.org/resources/formatterbytecode.html for more details.
-    """
-    )
+    """)
     parser.add_argument("input", help="input file")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument(
@@ -1423,6 +1439,11 @@ def _main():
         help="disassemble bytecode",
     )
     parser.add_argument("-n", "--type-name", help="source type of formatter")
+    parser.add_argument(
+        "--category",
+        default="",
+        help='category to add the formatter to (default: "default")',
+    )
     parser.add_argument(
         "-o",
         "--output",
@@ -1457,7 +1478,9 @@ def _main():
             print(f"{args.input}:{e.lineno}: {e}", file=sys.stderr)
             return
 
-        section = assemble_file(args.type_name, io.StringIO(assembly))
+        section = assemble_file(
+            args.type_name, io.StringIO(assembly), category=args.category
+        )
         if args.format == "binary":
             with open(args.output, "wb") as output:
                 section.write_binary(output)
@@ -1471,7 +1494,7 @@ def _main():
         if not args.output:
             parser.error("--output is required with --assemble")
         with open(args.input) as input:
-            section = assemble_file(args.type_name, input)
+            section = assemble_file(args.type_name, input, category=args.category)
         if args.format == "binary":
             with open(args.output, "wb") as output:
                 section.write_binary(output)
@@ -1629,10 +1652,12 @@ if __name__ == "__main__":
 
             self.assertIn("__attribute__((used, section(FORMATTER_SECTION)))", src)
             self.assertIn("unsigned char _Account_formatter[] =", src)
-            self.assertIn('// version\n    "\\x02"', src)  # version
-            self.assertIn('"\\x15"', src)  # record size (21)
+            self.assertIn('// version\n    "\\x03"', src)  # version
+            self.assertIn('"\\x16"', src)  # record size (22)
             self.assertIn('"\\x07"', src)  # type name size (7)
             self.assertIn('"Account"', src)  # type name
+            self.assertIn('// category size\n    "\\x00"', src)  # no category
+            self.assertNotIn("// category\n", src)
             self.assertIn('"\\x00"', src)  # flags
             self.assertIn('"\\x02"', src)  # sig_get_num_children
             self.assertIn('"\\x20\\x01"', src)  # program
@@ -1659,6 +1684,29 @@ if __name__ == "__main__":
             self.assertIn(f'"{expected}"', out3.getvalue())
             binary = io.BytesIO()
             wide.write_binary(binary)
+            binary.seek(0)
+            dis = io.StringIO()
+            disassemble_file(binary, dis)
+            self.assertEqual(dis.getvalue(), "@summary: return\n")
+
+            # The category name follows the type name.
+            categorized = BytecodeSection(
+                "T", 0, [("summary", bytes([0x13]))], category="mylib"
+            )
+            out4 = io.StringIO()
+            categorized.write_source(out4, language="c")
+            self.assertIn('// category size\n    "\\x05"', out4.getvalue())
+            self.assertIn('// category\n    "mylib"', out4.getvalue())
+            binary = io.BytesIO()
+            categorized.write_binary(binary)
+            self.assertEqual(
+                binary.getvalue(),
+                bytes([3, 12, 1])
+                + b"T"
+                + bytes([5])
+                + b"mylib"
+                + bytes([0, 0, 1, 0x13]),
+            )
             binary.seek(0)
             dis = io.StringIO()
             disassemble_file(binary, dis)
@@ -1693,8 +1741,7 @@ if __name__ == "__main__":
             return dict(section.signatures)
 
         def test_synthetic(self):
-            methods = self.compile_methods(
-                """
+            methods = self.compile_methods("""
                 import lldb
 
                 class Synthetic:
@@ -1715,8 +1762,7 @@ if __name__ == "__main__":
                         if idx < self.count:
                             return self.storage.GetChildAtIndex(idx)
                         return None
-                """
-            )
+                """)
 
             FakeValue = self.FakeValue
             a, b = FakeValue(10), FakeValue(20)
@@ -1740,8 +1786,7 @@ if __name__ == "__main__":
             )
 
         def test_init(self):
-            methods = self.compile_methods(
-                """
+            methods = self.compile_methods("""
                 class Synthetic:
                     def __init__(self, valobj, _):
                         self.storage = valobj.GetChildMemberWithName("_storage")
@@ -1753,8 +1798,7 @@ if __name__ == "__main__":
 
                     def num_children(self):
                         return self.size
-                """
-            )
+                """)
             storage = self.FakeValue(3)
             valobj = self.FakeValue(children={"_storage": storage})
             self_dict = {}
@@ -1764,30 +1808,26 @@ if __name__ == "__main__":
             self.assertEqual(interpret(methods["get_num_children"], [], [self_dict]), 3)
 
         def test_unary(self):
-            methods = self.compile_methods(
-                """
+            methods = self.compile_methods("""
                 class Synthetic:
                     def get_child_index(self, name):
                         return -1
 
                     def num_children(self):
                         return -(-5) + ~0 + +1
-                """
-            )
+                """)
             self.assertEqual(interpret(methods["get_child_index"], [], [{}, "x"]), -1)
             self.assertEqual(interpret(methods["get_num_children"], [], [{}]), 5)
 
         def test_byte_stride(self):
-            methods = self.compile_methods(
-                """
+            methods = self.compile_methods("""
                 class Synthetic:
                     def __init__(self, valobj, _):
                         self.valobj = valobj
 
                     def num_children(self):
                         return self.valobj.GetType().GetByteStride()
-                """
-            )
+                """)
 
             class FakeType:
                 def GetByteStride(self):
@@ -1803,13 +1843,11 @@ if __name__ == "__main__":
 
         def test_boolean(self):
             def run(expr, *args, valobj=None):
-                methods = self.compile_methods(
-                    f"""
+                methods = self.compile_methods(f"""
                     class Synthetic:
                         def get_child_index(self, a, b, c):
                             return {expr}
-                    """
-                )
+                    """)
                 data = [{"valobj": valobj}, *args]
                 return interpret(methods["get_child_index"], [], data)
 
@@ -1844,13 +1882,11 @@ if __name__ == "__main__":
 
         def test_fstring(self):
             def compile_fstring(expr):
-                methods = self.compile_methods(
-                    f"""
+                methods = self.compile_methods(f"""
                     class Synthetic:
                         def get_child_index(self, name):
                             return {expr}
-                    """
-                )
+                    """)
                 return methods["get_child_index"]
 
             def run(expr, name="x", valobj=None):
@@ -1900,29 +1936,23 @@ if __name__ == "__main__":
 
         def test_errors(self):
             with self.assertRaisesRegex(CompilerError, "unknown attribute: missing"):
-                self.compile_methods(
-                    """
+                self.compile_methods("""
                     class Synthetic:
                         def num_children(self):
                             return self.missing
-                    """
-                )
+                    """)
             with self.assertRaisesRegex(CompilerError, "only allowed in __init__"):
-                self.compile_methods(
-                    """
+                self.compile_methods("""
                     class Synthetic:
                         def num_children(self):
                             self.count = 1
                             return 1
-                    """
-                )
+                    """)
             with self.assertRaisesRegex(CompilerError, "unsupported binary operator"):
-                self.compile_methods(
-                    """
+                self.compile_methods("""
                     class Synthetic:
                         def num_children(self):
                             return 1 / 2
-                    """
-                )
+                    """)
 
     unittest.main(argv=[__file__])

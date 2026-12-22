@@ -112,7 +112,7 @@ public:
 
   size_t ParseVariablesForContext(const SymbolContext &sc) override;
 
-  void AddSymbols(Symtab &symtab) override;
+  bool AddOrModifySymbols(Symtab &symtab) override;
 
   CompilerDecl GetDeclForUID(lldb::user_id_t uid) override;
   CompilerDeclContext GetDeclContextForUID(lldb::user_id_t uid) override;
@@ -210,7 +210,8 @@ private:
   void BuildParentMap();
 
   static void MarkPrologueAndEpilogue(LineSet &line_set, lldb::addr_t func_addr,
-                                      const llvm::codeview::ProcSym &proc);
+                                      const llvm::codeview::ProcSym &proc,
+                                      bool is_arm64);
 
   uint32_t CalculateNumCompileUnits() override;
 
@@ -244,6 +245,9 @@ private:
   lldb::TypeSP CreateProcedureType(PdbTypeSymId type_id,
                                    const llvm::codeview::ProcedureRecord &pr,
                                    CompilerType ct);
+  lldb::TypeSP CreateAliasType(PdbTypeSymId type_id,
+                               const llvm::codeview::AliasRecord &record,
+                               CompilerType ct);
   lldb::TypeSP CreateClassStructUnion(PdbTypeSymId type_id,
                                       const llvm::codeview::TagRecord &record,
                                       size_t size, CompilerType ct);

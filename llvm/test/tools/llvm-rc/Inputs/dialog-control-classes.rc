@@ -1,0 +1,16 @@
+1 DIALOG 0, 0, 100, 100
+BEGIN
+  CONTROL "", 101, "Button", 0, 0, 0, 10, 10
+  CONTROL "", 102, "EDIT", 0, 0, 10, 10, 10
+  CONTROL "", 103, "static", 0, 0, 20, 10, 10
+  CONTROL "", 104, L"ListBox", 0, 0, 30, 10, 10
+  CONTROL "", 105, "SCROLLBAR", 0, 0, 40, 10, 10
+  CONTROL "", 106, "comboBox", 0, 0, 50, 10, 10
+  CONTROL "", 107, "msctls_progress32", 0, 0, 60, 10, 10
+END
+
+2 DIALOGEX 0, 0, 100, 100
+BEGIN
+  CONTROL "", 201, "Static", 0, 0, 0, 10, 10
+  CONTROL "", 202, "CustomClass", 0, 0, 10, 10, 10
+END

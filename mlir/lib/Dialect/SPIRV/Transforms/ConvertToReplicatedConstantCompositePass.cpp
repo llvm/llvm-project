@@ -16,10 +16,10 @@
 #include "mlir/Dialect/SPIRV/Transforms/Passes.h"
 #include "mlir/Transforms/WalkPatternRewriteDriver.h"
 
-namespace mlir::spirv {
 #define GEN_PASS_DEF_SPIRVREPLICATEDCONSTANTCOMPOSITEPASS
 #include "mlir/Dialect/SPIRV/Transforms/Passes.h.inc"
 
+namespace mlir::spirv {
 namespace {
 
 static Type getArrayElemType(Attribute attr) {

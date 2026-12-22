@@ -101,7 +101,7 @@ SectionLoadList &SectionLoadHistory::GetCurrentSectionLoadList() {
   return *section_load_list;
 }
 
-addr_t
+ProcessAddress
 SectionLoadHistory::GetSectionLoadAddress(uint32_t stop_id,
                                           const lldb::SectionSP &section_sp) {
   std::lock_guard<std::recursive_mutex> guard(m_mutex);
@@ -111,7 +111,8 @@ SectionLoadHistory::GetSectionLoadAddress(uint32_t stop_id,
   return section_load_list->GetSectionLoadAddress(section_sp);
 }
 
-bool SectionLoadHistory::ResolveLoadAddress(uint32_t stop_id, addr_t load_addr,
+bool SectionLoadHistory::ResolveLoadAddress(uint32_t stop_id,
+                                            const ProcessAddress &load_addr,
                                             Address &so_addr,
                                             bool allow_section_end) {
   // First find the top level section that this load address exists in
@@ -124,8 +125,8 @@ bool SectionLoadHistory::ResolveLoadAddress(uint32_t stop_id, addr_t load_addr,
 }
 
 bool SectionLoadHistory::SetSectionLoadAddress(
-    uint32_t stop_id, const lldb::SectionSP &section_sp, addr_t load_addr,
-    bool warn_multiple) {
+    uint32_t stop_id, const lldb::SectionSP &section_sp,
+    const ProcessAddress &load_addr, bool warn_multiple) {
   std::lock_guard<std::recursive_mutex> guard(m_mutex);
   const bool read_only = false;
   SectionLoadList *section_load_list =
@@ -146,7 +147,7 @@ SectionLoadHistory::SetSectionUnloaded(uint32_t stop_id,
 
 bool SectionLoadHistory::SetSectionUnloaded(uint32_t stop_id,
                                             const lldb::SectionSP &section_sp,
-                                            addr_t load_addr) {
+                                            const ProcessAddress &load_addr) {
   std::lock_guard<std::recursive_mutex> guard(m_mutex);
   const bool read_only = false;
   SectionLoadList *section_load_list =

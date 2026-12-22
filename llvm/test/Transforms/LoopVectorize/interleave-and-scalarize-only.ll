@@ -374,9 +374,9 @@ exit:
   ret void
 }
 
-define void @pr179671(ptr align 8 dereferenceable(120) %p, ptr %a, i32 %b) {
+define void @pr179671(ptr align 8 dereferenceable(120) %p, ptr %a, ptr noalias %start, i32 %b) {
 ; CHECK-LABEL: define void @pr179671(
-; CHECK-SAME: ptr align 8 dereferenceable(120) [[P:%.*]], ptr [[A:%.*]], i32 [[B:%.*]]) {
+; CHECK-SAME: ptr align 8 dereferenceable(120) [[P:%.*]], ptr [[A:%.*]], ptr noalias [[START:%.*]], i32 [[B:%.*]]) {
 ; CHECK-NEXT:  [[ENTRY:.*]]:
 ; CHECK-NEXT:    [[INV_PTR:%.*]] = getelementptr inbounds nuw i8, ptr [[P]], i64 24
 ; CHECK-NEXT:    [[INV_PTR2:%.*]] = getelementptr inbounds nuw i8, ptr [[P]], i64 40
@@ -395,7 +395,7 @@ define void @pr179671(ptr align 8 dereferenceable(120) %p, ptr %a, i32 %b) {
 ; CHECK-NEXT:    [[TMP10:%.*]] = mul i32 [[DOTCAST1]], 3
 ; CHECK-NEXT:    [[TMP8:%.*]] = add i32 [[B]], [[TMP10]]
 ; CHECK-NEXT:    [[TMP9:%.*]] = shl i64 [[INDEX]], 7
-; CHECK-NEXT:    [[TMP14:%.*]] = getelementptr i8, ptr null, i64 [[TMP9]]
+; CHECK-NEXT:    [[TMP14:%.*]] = getelementptr i8, ptr [[START]], i64 [[TMP9]]
 ; CHECK-NEXT:    br label %[[VECTOR_BODY:.*]]
 ; CHECK:       [[VECTOR_BODY]]:
 ; CHECK-NEXT:    [[INDEX1:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
@@ -407,8 +407,8 @@ define void @pr179671(ptr align 8 dereferenceable(120) %p, ptr %a, i32 %b) {
 ; CHECK-NEXT:    [[OFFSET_IDX2:%.*]] = shl i64 [[INDEX1]], 7
 ; CHECK-NEXT:    [[TMP15:%.*]] = add i64 [[OFFSET_IDX2]], 0
 ; CHECK-NEXT:    [[TMP12:%.*]] = add i64 [[OFFSET_IDX2]], 128
-; CHECK-NEXT:    [[NEXT_GEP:%.*]] = getelementptr i8, ptr null, i64 [[TMP15]]
-; CHECK-NEXT:    [[NEXT_GEP3]] = getelementptr i8, ptr null, i64 [[TMP12]]
+; CHECK-NEXT:    [[NEXT_GEP:%.*]] = getelementptr i8, ptr [[START]], i64 [[TMP15]]
+; CHECK-NEXT:    [[NEXT_GEP3]] = getelementptr i8, ptr [[START]], i64 [[TMP12]]
 ; CHECK-NEXT:    store ptr [[VECTOR_RECUR]], ptr [[NEXT_GEP]], align 8
 ; CHECK-NEXT:    store ptr [[NEXT_GEP]], ptr [[NEXT_GEP3]], align 8
 ; CHECK-NEXT:    store ptr [[NEXT_GEP3]], ptr [[INV_PTR]], align 8
@@ -422,7 +422,7 @@ define void @pr179671(ptr align 8 dereferenceable(120) %p, ptr %a, i32 %b) {
 ; CHECK:       [[SCALAR_PH]]:
 ; CHECK-NEXT:    [[BC_RESUME_VAL:%.*]] = phi i32 [ [[TMP8]], %[[MIDDLE_BLOCK]] ], [ [[B]], %[[ENTRY]] ]
 ; CHECK-NEXT:    [[SCALAR_RECUR_INIT:%.*]] = phi ptr [ [[NEXT_GEP3]], %[[MIDDLE_BLOCK]] ], [ [[A]], %[[ENTRY]] ]
-; CHECK-NEXT:    [[BC_RESUME_VAL2:%.*]] = phi ptr [ [[TMP14]], %[[MIDDLE_BLOCK]] ], [ null, %[[ENTRY]] ]
+; CHECK-NEXT:    [[BC_RESUME_VAL2:%.*]] = phi ptr [ [[TMP14]], %[[MIDDLE_BLOCK]] ], [ [[START]], %[[ENTRY]] ]
 ; CHECK-NEXT:    br label %[[LOOP_HEADER:.*]]
 ; CHECK:       [[LOOP_HEADER]]:
 ; CHECK-NEXT:    [[LOAD23:%.*]] = phi i32 [ [[BC_RESUME_VAL]], %[[SCALAR_PH]] ], [ [[SADD_VAL:%.*]], %[[LOOP_5:.*]] ]
@@ -453,7 +453,7 @@ entry:
 loop.header:
   %load23 = phi i32 [ %b, %entry ], [ %sadd_val, %loop.5 ]
   %load12 = phi ptr [ %a, %entry ], [ %phi_ptr1, %loop.5 ]
-  %phi_ptr1 = phi ptr [ null, %entry ], [ %phi_ptr_next, %loop.5 ]
+  %phi_ptr1 = phi ptr [ %start, %entry ], [ %phi_ptr_next, %loop.5 ]
   %phi_ptr_next = getelementptr i8, ptr %phi_ptr1, i64 128
   store ptr %load12, ptr %phi_ptr1, align 8
   br label %loop.3

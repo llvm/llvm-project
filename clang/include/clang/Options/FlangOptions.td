@@ -335,6 +335,13 @@ def fcheck_integer_mod_zero_divisor
     : Flag<["-"], "fcheck-integer-mod-zero-divisor">, Group<f_Group>,
       HelpText<"Check for a zero divisor in integer MOD and MODULO">;
 
+def fcompensated_sum : Flag<["-"], "fcompensated-sum">, Group<f_Group>,
+  HelpText<"Use compensated algorithm for SUM intrinsic for REAL and COMPLEX types">,
+  DocBrief<[{Use a compensated summation algorithm for the SUM intrinsic on REAL and
+COMPLEX types. This algorithm tracks and compensates for rounding errors in
+floating-point summation, generally achieving higher accuracy than a simple
+summation algorithm. However, this algorithm is slower than a simple summation.}]>;
+
 defm fp_sum_reassociation
     : BoolOptionWithoutMarshalling<
           "f", "fp-sum-reassociation",
@@ -423,6 +430,10 @@ def finit_local_zero : Flag<["-"], "finit-local-zero">,
            "(alias for -finit-local=zero, GFortran compatibility)">,
   Alias<finit_local_EQ>, AliasArgs<["zero"]>;
 
+def fcheck_already_allocated : Flag<["-"], "fcheck-already-allocated">, Group<f_Group>,
+  HelpText<"Check that an allocatable is not already allocated before an inlined ALLOCATE">;
+def fno_check_already_allocated : Flag<["-"], "fno-check-already-allocated">, Group<f_Group>,
+  HelpText<"Do not check whether an allocatable is already allocated before an inlined ALLOCATE (default)">;
 def fno_realloc_lhs : Flag<["-"], "fno-realloc-lhs">, Group<f_Group>,
   HelpText<"An allocatable left-hand side of an intrinsic assignment is assumed to be allocated and match the shape/type of the right-hand side">;
 def frealloc_lhs : Flag<["-"], "frealloc-lhs">, Group<f_Group>,
@@ -507,6 +518,7 @@ def fpreprocess_include_lines : Flag<["-"], "fpreprocess-include-lines">, Group<
   HelpText<"Treat INCLUDE lines like #include directives in -E mode">;
 defm analyzed_objects_for_unparse : OptOutFC1FFlag<"analyzed-objects-for-unparse", "", "Do not use the analyzed objects when unparsing">;
 def foffload_device : Flag<["-"], "foffload-device">, Group<f_Group>, Flags<[HelpHidden]>;
+def fno_runtime_type_info : Flag<["-"], "fno-runtime-type-info">, Group<f_Group>, Flags<[HelpHidden]>;
 
 def emit_fir : Flag<["-"], "emit-fir">, Group<Action_Group>,
   HelpText<"Build the parse tree, then lower it to FIR">;

@@ -504,75 +504,75 @@ define void @fcmp_oeq_v32bf16(ptr %a, ptr %b, ptr %c) #0 {
 define void @fcmp_oeq_v64bf16(ptr %a, ptr %b, ptr %c) vscale_range(8,0) #0 {
 ; CHECK-LABEL: fcmp_oeq_v64bf16:
 ; CHECK:       // %bb.0:
-; CHECK-NEXT:    ldp q3, q2, [x1, #96]
+; CHECK-NEXT:    ldp q0, q1, [x1, #96]
 ; CHECK-NEXT:    ptrue p0.s, vl8
-; CHECK-NEXT:    ldp q4, q5, [x0, #96]
+; CHECK-NEXT:    ldp q2, q3, [x0, #96]
 ; CHECK-NEXT:    ldp q18, q19, [x0, #64]
-; CHECK-NEXT:    uunpklo z6.s, z2.h
-; CHECK-NEXT:    ldp q2, q17, [x0, #32]
-; CHECK-NEXT:    uunpklo z5.s, z5.h
-; CHECK-NEXT:    uunpklo z3.s, z3.h
-; CHECK-NEXT:    uunpklo z4.s, z4.h
-; CHECK-NEXT:    ldp q22, q23, [x1, #32]
-; CHECK-NEXT:    uunpklo z19.s, z19.h
-; CHECK-NEXT:    ldp q0, q1, [x0]
-; CHECK-NEXT:    uunpklo z18.s, z18.h
-; CHECK-NEXT:    lsl z6.s, z6.s, #16
-; CHECK-NEXT:    ldp q7, q16, [x1, #64]
-; CHECK-NEXT:    lsl z5.s, z5.s, #16
-; CHECK-NEXT:    ldp q20, q21, [x1]
-; CHECK-NEXT:    lsl z3.s, z3.s, #16
-; CHECK-NEXT:    lsl z4.s, z4.s, #16
-; CHECK-NEXT:    uunpklo z2.s, z2.h
-; CHECK-NEXT:    uunpklo z16.s, z16.h
-; CHECK-NEXT:    uunpklo z7.s, z7.h
 ; CHECK-NEXT:    uunpklo z1.s, z1.h
-; CHECK-NEXT:    fcmeq p1.s, p0/z, z5.s, z6.s
-; CHECK-NEXT:    uunpklo z5.s, z23.h
-; CHECK-NEXT:    uunpklo z6.s, z17.h
+; CHECK-NEXT:    ldp q6, q7, [x1, #64]
+; CHECK-NEXT:    uunpklo z3.s, z3.h
+; CHECK-NEXT:    ldp q16, q17, [x0, #32]
+; CHECK-NEXT:    uunpklo z0.s, z0.h
+; CHECK-NEXT:    uunpklo z2.s, z2.h
+; CHECK-NEXT:    uunpklo z19.s, z19.h
+; CHECK-NEXT:    ldp q22, q23, [x1, #32]
+; CHECK-NEXT:    uunpklo z6.s, z6.h
+; CHECK-NEXT:    lsl z1.s, z1.s, #16
+; CHECK-NEXT:    ldp q4, q5, [x0]
+; CHECK-NEXT:    lsl z3.s, z3.s, #16
+; CHECK-NEXT:    ldp q20, q21, [x1]
+; CHECK-NEXT:    uunpklo z18.s, z18.h
+; CHECK-NEXT:    lsl z0.s, z0.s, #16
+; CHECK-NEXT:    lsl z2.s, z2.s, #16
+; CHECK-NEXT:    uunpklo z7.s, z7.h
+; CHECK-NEXT:    uunpklo z16.s, z16.h
+; CHECK-NEXT:    uunpklo z5.s, z5.h
+; CHECK-NEXT:    fcmeq p1.s, p0/z, z3.s, z1.s
+; CHECK-NEXT:    uunpklo z1.s, z23.h
+; CHECK-NEXT:    uunpklo z3.s, z17.h
 ; CHECK-NEXT:    lsl z17.s, z19.s, #16
 ; CHECK-NEXT:    uunpklo z19.s, z22.h
 ; CHECK-NEXT:    uunpklo z21.s, z21.h
 ; CHECK-NEXT:    uunpklo z20.s, z20.h
-; CHECK-NEXT:    uunpklo z0.s, z0.h
+; CHECK-NEXT:    uunpklo z4.s, z4.h
+; CHECK-NEXT:    lsl z6.s, z6.s, #16
 ; CHECK-NEXT:    lsl z18.s, z18.s, #16
-; CHECK-NEXT:    fcmeq p2.s, p0/z, z4.s, z3.s
-; CHECK-NEXT:    lsl z16.s, z16.s, #16
 ; CHECK-NEXT:    lsl z7.s, z7.s, #16
-; CHECK-NEXT:    lsl z3.s, z5.s, #16
-; CHECK-NEXT:    lsl z4.s, z6.s, #16
-; CHECK-NEXT:    lsl z2.s, z2.s, #16
-; CHECK-NEXT:    lsl z5.s, z19.s, #16
+; CHECK-NEXT:    lsl z5.s, z5.s, #16
+; CHECK-NEXT:    fcmeq p2.s, p0/z, z2.s, z0.s
+; CHECK-NEXT:    lsl z0.s, z1.s, #16
+; CHECK-NEXT:    lsl z1.s, z3.s, #16
+; CHECK-NEXT:    lsl z2.s, z19.s, #16
+; CHECK-NEXT:    lsl z3.s, z16.s, #16
+; CHECK-NEXT:    fcmeq p4.s, p0/z, z18.s, z6.s
 ; CHECK-NEXT:    lsl z6.s, z21.s, #16
-; CHECK-NEXT:    lsl z1.s, z1.s, #16
-; CHECK-NEXT:    lsl z0.s, z0.s, #16
-; CHECK-NEXT:    fcmeq p5.s, p0/z, z4.s, z3.s
-; CHECK-NEXT:    lsl z3.s, z20.s, #16
-; CHECK-NEXT:    fcmeq p3.s, p0/z, z17.s, z16.s
-; CHECK-NEXT:    fcmeq p4.s, p0/z, z18.s, z7.s
-; CHECK-NEXT:    fcmeq p6.s, p0/z, z2.s, z5.s
-; CHECK-NEXT:    fcmeq p7.s, p0/z, z1.s, z6.s
-; CHECK-NEXT:    mov z1.s, p2/z, #-1 // =0xffffffffffffffff
-; CHECK-NEXT:    mov z4.s, p5/z, #-1 // =0xffffffffffffffff
-; CHECK-NEXT:    mov z2.s, p3/z, #-1 // =0xffffffffffffffff
-; CHECK-NEXT:    fcmeq p0.s, p0/z, z0.s, z3.s
-; CHECK-NEXT:    mov z0.s, p1/z, #-1 // =0xffffffffffffffff
+; CHECK-NEXT:    fcmeq p5.s, p0/z, z1.s, z0.s
+; CHECK-NEXT:    lsl z0.s, z20.s, #16
+; CHECK-NEXT:    lsl z1.s, z4.s, #16
+; CHECK-NEXT:    fcmeq p3.s, p0/z, z17.s, z7.s
+; CHECK-NEXT:    fcmeq p6.s, p0/z, z3.s, z2.s
 ; CHECK-NEXT:    mov z3.s, p4/z, #-1 // =0xffffffffffffffff
+; CHECK-NEXT:    mov z4.s, p5/z, #-1 // =0xffffffffffffffff
+; CHECK-NEXT:    fcmeq p7.s, p0/z, z5.s, z6.s
+; CHECK-NEXT:    mov z2.s, p3/z, #-1 // =0xffffffffffffffff
 ; CHECK-NEXT:    mov z5.s, p6/z, #-1 // =0xffffffffffffffff
-; CHECK-NEXT:    uzp1 z1.h, z1.h, z1.h
+; CHECK-NEXT:    uzp1 z3.h, z3.h, z3.h
 ; CHECK-NEXT:    uzp1 z4.h, z4.h, z4.h
+; CHECK-NEXT:    fcmeq p0.s, p0/z, z1.s, z0.s
+; CHECK-NEXT:    mov z0.s, p1/z, #-1 // =0xffffffffffffffff
+; CHECK-NEXT:    mov z1.s, p2/z, #-1 // =0xffffffffffffffff
 ; CHECK-NEXT:    mov z6.s, p7/z, #-1 // =0xffffffffffffffff
 ; CHECK-NEXT:    uzp1 z2.h, z2.h, z2.h
-; CHECK-NEXT:    uzp1 z0.h, z0.h, z0.h
-; CHECK-NEXT:    uzp1 z3.h, z3.h, z3.h
-; CHECK-NEXT:    mov z7.s, p0/z, #-1 // =0xffffffffffffffff
 ; CHECK-NEXT:    uzp1 z5.h, z5.h, z5.h
-; CHECK-NEXT:    ptrue p0.h, vl8
+; CHECK-NEXT:    uzp1 z0.h, z0.h, z0.h
+; CHECK-NEXT:    uzp1 z1.h, z1.h, z1.h
+; CHECK-NEXT:    mov z7.s, p0/z, #-1 // =0xffffffffffffffff
 ; CHECK-NEXT:    uzp1 z6.h, z6.h, z6.h
+; CHECK-NEXT:    ptrue p0.h, vl8
 ; CHECK-NEXT:    splice z1.h, p0, z1.h, z0.h
 ; CHECK-NEXT:    splice z3.h, p0, z3.h, z2.h
-; CHECK-NEXT:    uzp1 z7.h, z7.h, z7.h
 ; CHECK-NEXT:    splice z5.h, p0, z5.h, z4.h
+; CHECK-NEXT:    uzp1 z7.h, z7.h, z7.h
 ; CHECK-NEXT:    splice z7.h, p0, z7.h, z6.h
 ; CHECK-NEXT:    ptrue p0.h, vl16
 ; CHECK-NEXT:    splice z3.h, p0, z3.h, z1.h

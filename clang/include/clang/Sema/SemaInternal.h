@@ -84,6 +84,16 @@ getDepthAndIndex(UnexpandedParameterPack UPP) {
   return std::nullopt;
 }
 
+/// Allocate \p PD in \p C and register it for destruction if it owns storage.
+inline const PartialDiagnosticAt *
+storePartialDiagnostic(const ASTContext &C, PartialDiagnosticAt &&PD) {
+  assert(PD.second.getDiagID() != 0 && "Cannot defer a null diagnostic");
+  auto *Stored = new (C) PartialDiagnosticAt(std::move(PD));
+  if (Stored->second.hasStorage())
+    C.addDestruction(Stored);
+  return Stored;
+}
+
 class TypoCorrectionConsumer : public VisibleDeclConsumer {
   typedef SmallVector<TypoCorrection, 1> TypoResultList;
   typedef llvm::StringMap<TypoResultList> TypoResultsMap;

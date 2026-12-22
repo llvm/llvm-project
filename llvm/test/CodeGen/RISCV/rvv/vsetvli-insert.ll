@@ -846,6 +846,6 @@ vector.body:
   %prev.evl = phi i32 [ 0, %entry ], [ %0, %vector.body ]
   %0 = tail call i32 @llvm.experimental.get.vector.length(i64 %avl, i32 1, i1 true)
   %1 = tail call <vscale x 4 x i1> @llvm.experimental.vp.splice(<vscale x 4 x i1> zeroinitializer, <vscale x 4 x i1> zeroinitializer, i32 0, <vscale x 4 x i1> zeroinitializer, i32 %prev.evl, i32 0)
-  tail call void @llvm.vp.store(<vscale x 4 x float> zeroinitializer, ptr %p, <vscale x 4 x i1> %1, i32 %0)
+  tail call void @llvm.vp.store(<vscale x 4 x float> zeroinitializer, ptr align 4 %p, <vscale x 4 x i1> %1, i32 %0)
   br label %vector.body
 }

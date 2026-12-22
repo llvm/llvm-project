@@ -711,4 +711,36 @@ TEST_F(ProgramEnvTest, TestExecuteEmptyEnvironment) {
   ASSERT_EQ(0, RetCode);
 }
 
+std::string printWindowsArgToString(StringRef Arg) {
+  std::string S;
+  raw_string_ostream OS(S);
+  sys::printWindowsArg(OS, Arg);
+  return S;
+}
+
+TEST(ProgramTest, PrintWindowsArg) {
+  // Arguments that need no quoting are written unchanged.
+  EXPECT_EQ("foo.lib", printWindowsArgToString("foo.lib"));
+  EXPECT_EQ("/nodefaultlib", printWindowsArgToString("/nodefaultlib"));
+
+  // Spaces and empty arguments get quoted.
+  EXPECT_EQ(R"("my file.lib")", printWindowsArgToString("my file.lib"));
+  EXPECT_EQ(R"("")", printWindowsArgToString(""));
+
+  // A backslash is doubled only before a double quote or at the end.
+  EXPECT_EQ(R"("\\server\share\x.lib")",
+            printWindowsArgToString(R"(\\server\share\x.lib)"));
+  EXPECT_EQ(R"("-libpath:C:\Program Files\\")",
+            printWindowsArgToString(R"(-libpath:C:\Program Files\)"));
+  EXPECT_EQ(R"("a\"b")", printWindowsArgToString(R"(a"b)"));
+  EXPECT_EQ(R"("a\\\"b")", printWindowsArgToString(R"(a\"b)"));
+
+  // cl::TokenizeWindowsCommandLine ends an argument at a carriage return.
+  EXPECT_EQ("\"a\rb\"", printWindowsArgToString("a\rb"));
+
+  // '$' has no special meaning to Windows, so it is not escaped.
+  EXPECT_EQ("$HOME.lib", printWindowsArgToString("$HOME.lib"));
+  EXPECT_EQ(R"("my $x.lib")", printWindowsArgToString("my $x.lib"));
+}
+
 } // end anonymous namespace

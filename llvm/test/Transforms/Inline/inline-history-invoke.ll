@@ -69,6 +69,65 @@ cleanupbb:
   cleanupret from %pad unwind to caller
 }
 
+define internal void @callee_with_indirect_invoke(ptr %fn) personality ptr @__gxx_personality_v0 {
+entry:
+  invoke void %fn()
+  to label %cont unwind label %lpad
+
+cont:
+  ret void
+
+lpad:
+  %ex = landingpad { ptr, i32 } cleanup
+  resume { ptr, i32 } %ex
+}
+
+define void @caller_indirect_invoke(ptr %fn) personality ptr @__gxx_personality_v0 {
+; CHECK-LABEL: define void @caller_indirect_invoke(
+; CHECK-SAME: ptr [[FN:%.*]]) personality ptr @__gxx_personality_v0 {
+; CHECK-NEXT:    invoke void [[FN]]()
+; CHECK-NEXT:            to label %[[CALLEE_WITH_INDIRECT_INVOKE_EXIT:.*]] unwind label %[[LPAD_I:.*]], !inline_history [[META1:![0-9]+]]
+; CHECK:       [[LPAD_I]]:
+; CHECK-NEXT:    [[EX_I:%.*]] = landingpad { ptr, i32 }
+; CHECK-NEXT:            cleanup
+; CHECK-NEXT:    resume { ptr, i32 } [[EX_I]]
+; CHECK:       [[CALLEE_WITH_INDIRECT_INVOKE_EXIT]]:
+; CHECK-NEXT:    ret void
+;
+  call void @callee_with_indirect_invoke(ptr %fn)
+  ret void
+}
+
+define internal void @callee_with_devirtualized_invoke(ptr %fn) personality ptr @__gxx_personality_v0 {
+entry:
+  invoke void %fn()
+  to label %cont unwind label %lpad
+
+cont:
+  ret void
+
+lpad:
+  %ex = landingpad { ptr, i32 } cleanup
+  resume { ptr, i32 } %ex
+}
+
+define void @caller_devirtualized_invoke() personality ptr @__gxx_personality_v0 {
+; CHECK-LABEL: define void @caller_devirtualized_invoke() personality ptr @__gxx_personality_v0 {
+; CHECK-NEXT:    invoke void @may_throw()
+; CHECK-NEXT:            to label %[[CALLEE_WITH_DEVIRTUALIZED_INVOKE_EXIT:.*]] unwind label %[[LPAD_I:.*]], !inline_history [[META2:![0-9]+]]
+; CHECK:       [[LPAD_I]]:
+; CHECK-NEXT:    [[EX_I:%.*]] = landingpad { ptr, i32 }
+; CHECK-NEXT:            cleanup
+; CHECK-NEXT:    resume { ptr, i32 } [[EX_I]]
+; CHECK:       [[CALLEE_WITH_DEVIRTUALIZED_INVOKE_EXIT]]:
+; CHECK-NEXT:    ret void
+;
+  call void @callee_with_devirtualized_invoke(ptr @may_throw)
+  ret void
+}
+
 ;.
 ; CHECK: [[META0]] = distinct !{null}
+; CHECK: [[META1]] = distinct !{null}
+; CHECK: [[META2]] = distinct !{null}
 ;.

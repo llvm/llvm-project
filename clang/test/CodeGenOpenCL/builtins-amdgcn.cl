@@ -361,7 +361,8 @@ void test_class_f64(global double* out, double a, int b)
 // CHECK: {{.*}}call{{.*}} void @llvm.amdgcn.buffer.wbinvl1(
 void test_buffer_wbinvl1()
 {
-  __builtin_amdgcn_buffer_wbinvl1();
+  if (__builtin_amdgcn_is_invocable(__builtin_amdgcn_buffer_wbinvl1))
+    __builtin_amdgcn_buffer_wbinvl1();
 }
 
 // CHECK-LABEL: @test_s_dcache_inv

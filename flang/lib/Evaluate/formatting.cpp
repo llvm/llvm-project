@@ -66,7 +66,9 @@ llvm::raw_ostream &ConstantBase<RESULT, VALUE>::AsFortran(
     o << '[' << GetType().AsFortran() << "::";
   }
   bool first{true};
-  for (const auto &value : values_) {
+  // TODO: Write a large splat compactly instead of every element, here and
+  // for CHARACTER below, to shrink module files.
+  for (const auto &value : values()) {
     if (first) {
       first = false;
     } else {
@@ -122,7 +124,7 @@ llvm::raw_ostream &Constant<Type<TypeCategory::Character>>::AsFortran(
   }
   auto total{static_cast<ConstantSubscript>(size())};
   for (ConstantSubscript j{0}; j < total; ++j) {
-    Scalar<Result> value{values_.substr(j * length_, length_)};
+    Scalar<Result> value{values().substr(j * length_, length_)};
     if (j > 0) {
       o << ',';
     }

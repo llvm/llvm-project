@@ -68,7 +68,8 @@ LoopVectorizeHints::LoopVectorizeHints(const VectorizeOptions &Opts,
             VectorizerParams::VectorizationFactor.getKnownMinValue(), HK_WIDTH),
       Interleave("interleave.count", InterleaveOnlyWhenForced, HK_INTERLEAVE),
       Force(FK_Undefined), IsVectorized("isvectorized", 0, HK_ISVECTORIZED),
-      Predicate(FK_Undefined), Scalable(SK_Unspecified), TheLoop(L), ORE(ORE) {
+      Predicate(FK_Undefined), Scalable(SK_Unspecified), FPUnsafe(FK_Undefined),
+      TheLoop(L), ORE(ORE) {
   // Populate values with existing loop metadata.
   getHintsFromMetadata();
 
@@ -205,6 +206,11 @@ void LoopVectorizeHints::emitRemarkWithHints() const {
 }
 
 bool LoopVectorizeHints::allowReordering() const {
+  // An explicit fp_unsafe hint takes precedence over the vectorize.enable
+  // default.
+  if (FPUnsafe != FK_Undefined)
+    return FPUnsafe == FK_Enabled;
+
   // Allow the vectorizer to change the order of operations if enabling
   // loop hints are provided
   ElementCount EC = getWidth();
@@ -250,6 +256,10 @@ void LoopVectorizeHints::getHintsFromMetadata() {
         Force = FK_Enabled;
       else if (Name == "llvm.loop.vectorize.disable")
         Force = FK_Disabled;
+      else if (Name == "llvm.loop.vectorize.fp_unsafe.enable")
+        FPUnsafe = FK_Enabled;
+      else if (Name == "llvm.loop.vectorize.fp_unsafe.disable")
+        FPUnsafe = FK_Disabled;
       else if (Name == "llvm.loop.vectorize.predicate.enable")
         Predicate = FK_Enabled;
       else if (Name == "llvm.loop.vectorize.predicate.disable")
@@ -274,8 +284,9 @@ void LoopVectorizeHints::setHint(StringRef Name, Metadata *Arg) {
     return;
   unsigned Val = C->getZExtValue();
 
-  // Force, Predicate, and Scalable are omitted: they are only spelled as
-  // single-operand enable/disable nodes, which never reach setHint().
+  // Force, Predicate, Scalable and FPUnsafe are omitted: they are only
+  // spelled as single-operand enable/disable nodes, which never reach
+  // setHint().
   Hint *Hints[] = {&Width, &Interleave, &IsVectorized};
   for (auto *H : Hints) {
     if (Name == H->Name) {
@@ -563,6 +574,18 @@ static bool canVectorizeOperandBundles(Instruction &I,
   return false;
 }
 
+/// Memory instructions other than loads, stores and calls are not supported.
+static bool canVectorizeMemoryInstruction(Instruction &I,
+                                          OptimizationRemarkEmitter *ORE,
+                                          Loop *TheLoop) {
+  if (!I.mayReadOrWriteMemory() || isa<LoadInst, StoreInst, CallInst>(I))
+    return true;
+  reportVectorizationFailure("Unsupported memory instruction",
+                             "instruction cannot be vectorized",
+                             "CantVectorizeInstruction", ORE, TheLoop, &I);
+  return false;
+}
+
 bool LoopVectorizationLegality::canVectorizeOuterLoop() {
   assert(!TheLoop->isInnermost() && "We are not vectorizing an outer loop.");
   // Store the result and return it at the end instead of exiting early, in case
@@ -574,11 +597,13 @@ bool LoopVectorizationLegality::canVectorizeOuterLoop() {
     // Instructions in the loop nest are widened, so the types they produce and
     // store must be widenable. Struct-returning calls are not supported yet.
     // Uses of swifterror values must remain scalar. Calls with operand bundles
-    // cannot be widened.
+    // cannot be widened. VPlan0 only supports loads, stores and calls among
+    // the instructions that access memory.
     for (Instruction &I : *BB) {
       if (canWidenTypes(I, /*AllowStructCalls=*/false, ORE, TheLoop) &&
           canVectorizeSwiftErrorUses(I, ORE, TheLoop) &&
-          canVectorizeOperandBundles(I, ORE, TheLoop))
+          canVectorizeOperandBundles(I, ORE, TheLoop) &&
+          canVectorizeMemoryInstruction(I, ORE, TheLoop))
         continue;
       if (!DoExtraAnalysis)
         return false;
@@ -893,12 +918,12 @@ bool LoopVectorizationLegality::canVectorizeInstr(Instruction &I) {
     if (RecurrenceDescriptor::isReductionPHI(Phi, TheLoop, RedDes, DB, AC, DT,
                                              PSE.getSE())) {
       Requirements->addExactFPMathInst(RedDes.getExactFPMathInst());
-      Reductions[Phi] = std::move(RedDes);
       assert((!RedDes.hasUsesOutsideReductionChain() ||
               RecurrenceDescriptor::isMinMaxRecurrenceKind(
                   RedDes.getRecurrenceKind())) &&
              "Only min/max recurrences are allowed to have multiple uses "
              "currently");
+      Reductions[Phi] = std::move(RedDes);
       return true;
     }
 
@@ -1042,12 +1067,15 @@ bool LoopVectorizationLegality::canVectorizeInstr(Instruction &I) {
 
     // FP instructions can allow unsafe algebra, thus vectorizable by
     // non-IEEE-754 compliant SIMD units.
-    // This applies to floating-point math operations and calls, not memory
-    // operations, shuffles, or casts, as they don't change precision or
-    // semantics.
-  } else if (I.getType()->isFloatingPointTy() && (CI || I.isBinaryOp()) &&
+    // This applies to floating-point math operations, calls and compares
+    // other than NaN checks, not memory operations, shuffles, or casts, as they
+    // don't change precision or semantics.
+  } else if (((I.getType()->isFloatingPointTy() && (CI || I.isBinaryOp())) ||
+              (isa<FCmpInst>(I) &&
+               !is_contained({FCmpInst::FCMP_ORD, FCmpInst::FCMP_UNO},
+                             cast<FCmpInst>(I).getPredicate()))) &&
              !I.isFast()) {
-    LLVM_DEBUG(dbgs() << "LV: Found FP op with unsafe algebra.\n");
+    LLVM_DEBUG(dbgs() << "LV: Found potentially unsafe FP op.\n");
     Hints->setPotentiallyUnsafe();
   }
 
@@ -1819,7 +1847,8 @@ bool LoopVectorizationLegality::isVectorizableEarlyExitLoop() {
   bool HasSideEffects = false;
   for (auto *BB : TheLoop->blocks())
     for (auto &I : *BB) {
-      if (isa<PseudoProbeInst>(I))
+      // Assumes are dropped when vectorizing early-exit loops.
+      if (isa<PseudoProbeInst, AssumeInst>(I))
         continue;
       if (I.mayWriteToMemory()) {
         if (isa<StoreInst>(&I) && cast<StoreInst>(&I)->isSimple()) {
@@ -1966,8 +1995,8 @@ bool LoopVectorizationLegality::canUncountableExitConditionLoadBeMoved(
 
       // Pseudo-probes are placeholders with no real memory
       // access, so they cannot alias the exit condition load and do not need
-      // to be masked.
-      if (isa<PseudoProbeInst>(I))
+      // to be masked. Assumes are dropped when vectorizing early-exit loops.
+      if (isa<PseudoProbeInst, AssumeInst>(I))
         continue;
 
       if (I.mayReadOrWriteMemory()) {
@@ -2028,6 +2057,7 @@ bool LoopVectorizationLegality::canVectorize(bool UseVPlanNativePath) {
     }
 
     LLVM_DEBUG(dbgs() << "LV: We can vectorize this outer loop!\n");
+    BackedgeTakenCount = PSE.getBackedgeTakenCount();
     return Result;
   }
 
@@ -2063,6 +2093,11 @@ bool LoopVectorizationLegality::canVectorize(bool UseVPlanNativePath) {
     else
       return false;
   }
+
+  // SCEV may later drop a stale cached count and compute a different one.
+  BackedgeTakenCount = hasUncountableEarlyExit()
+                           ? PSE.getSymbolicMaxBackedgeTakenCount()
+                           : PSE.getBackedgeTakenCount();
 
   // Go over each instruction and look at memory deps.
   if (!canVectorizeMemory()) {

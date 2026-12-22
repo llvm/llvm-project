@@ -7,8 +7,15 @@ set( LLVM_LINK_COMPONENTS
   TargetParser
   )
 
+set(LLVM_TARGET_DEFINITIONS Opts.td)
+llvm_tablegen(Opts.inc -gen-opt-parser-defs)
+add_public_tablegen_target(ClangReplOptsTableGen)
+
 add_clang_tool(clang-repl
   ClangRepl.cpp
+
+  DEPENDS
+  ClangReplOptsTableGen
 
   EXPORT_SYMBOLS
   )
@@ -71,6 +78,7 @@ endif(MSVC)
 clang_target_link_libraries(clang-repl PRIVATE
   clangAST
   clangBasic
+  clangDriver
   clangFrontend
   clangInterpreter
   )

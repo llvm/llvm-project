@@ -122,3 +122,32 @@ define i64 @sext_of_trunc_nuw_only(i64 %x) {
   %s = sext i32 %t to i64
   ret i64 %s
 }
+
+define i64 @zext_nneg_of_trunc_nsw(i64 %x) {
+; CHECK-LABEL: @zext_nneg_of_trunc_nsw(
+; CHECK-NEXT:    ret i64 [[X:%.*]]
+;
+  %t = trunc nsw i64 %x to i32
+  %z = zext nneg i32 %t to i64
+  ret i64 %z
+}
+
+define <2 x i64> @zext_nneg_of_trunc_nsw_vec(<2 x i64> %x) {
+; CHECK-LABEL: @zext_nneg_of_trunc_nsw_vec(
+; CHECK-NEXT:    ret <2 x i64> [[X:%.*]]
+;
+  %t = trunc nsw <2 x i64> %x to <2 x i32>
+  %z = zext nneg <2 x i32> %t to <2 x i64>
+  ret <2 x i64> %z
+}
+
+define i64 @zext_nneg_of_trunc_no_flag(i64 %x) {
+; CHECK-LABEL: @zext_nneg_of_trunc_no_flag(
+; CHECK-NEXT:    [[T:%.*]] = trunc i64 [[X:%.*]] to i32
+; CHECK-NEXT:    [[Z:%.*]] = zext nneg i32 [[T]] to i64
+; CHECK-NEXT:    ret i64 [[Z]]
+;
+  %t = trunc i64 %x to i32
+  %z = zext nneg i32 %t to i64
+  ret i64 %z
+}

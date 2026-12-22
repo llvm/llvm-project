@@ -795,35 +795,35 @@ define i64 @fcvt_l_d_sat(double %a) nounwind {
 ; RV32I-NEXT:    mv a1, s0
 ; RV32I-NEXT:    li a2, 0
 ; RV32I-NEXT:    call __gedf2
-; RV32I-NEXT:    mv s5, a0
+; RV32I-NEXT:    mv s3, a0
 ; RV32I-NEXT:    mv a0, s1
 ; RV32I-NEXT:    mv a1, s0
 ; RV32I-NEXT:    call __fixdfdi
-; RV32I-NEXT:    mv s4, a0
-; RV32I-NEXT:    mv s3, a1
+; RV32I-NEXT:    mv s5, a0
+; RV32I-NEXT:    mv s4, a1
 ; RV32I-NEXT:    lui a0, 524288
-; RV32I-NEXT:    bgez s5, .LBB12_2
+; RV32I-NEXT:    bgez s3, .LBB12_2
 ; RV32I-NEXT:  # %bb.1: # %start
-; RV32I-NEXT:    lui s3, 524288
+; RV32I-NEXT:    lui s4, 524288
 ; RV32I-NEXT:  .LBB12_2: # %start
 ; RV32I-NEXT:    blez s2, .LBB12_4
 ; RV32I-NEXT:  # %bb.3: # %start
-; RV32I-NEXT:    addi s3, a0, -1
+; RV32I-NEXT:    addi s4, a0, -1
 ; RV32I-NEXT:  .LBB12_4: # %start
 ; RV32I-NEXT:    mv a0, s1
 ; RV32I-NEXT:    mv a1, s0
 ; RV32I-NEXT:    mv a2, s1
 ; RV32I-NEXT:    mv a3, s0
 ; RV32I-NEXT:    call __unorddf2
-; RV32I-NEXT:    srli a1, s5, 31
+; RV32I-NEXT:    srli a1, s3, 31
 ; RV32I-NEXT:    snez a0, a0
 ; RV32I-NEXT:    addi a1, a1, -1
 ; RV32I-NEXT:    sgtz a2, s2
-; RV32I-NEXT:    and a1, a1, s4
+; RV32I-NEXT:    and a1, a1, s5
 ; RV32I-NEXT:    neg a2, a2
 ; RV32I-NEXT:    addi a0, a0, -1
 ; RV32I-NEXT:    or a2, a2, a1
-; RV32I-NEXT:    and a1, a0, s3
+; RV32I-NEXT:    and a1, a0, s4
 ; RV32I-NEXT:    and a0, a0, a2
 ; RV32I-NEXT:    lw ra, 28(sp) # 4-byte Folded Reload
 ; RV32I-NEXT:    lw s0, 24(sp) # 4-byte Folded Reload

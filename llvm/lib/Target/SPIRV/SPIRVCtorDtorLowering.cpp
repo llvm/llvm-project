@@ -25,7 +25,6 @@
 #include "llvm/Pass.h"
 #include "llvm/Support/MD5.h"
 #include "llvm/Support/SPIRVAddrSpace.h"
-#include "llvm/Transforms/IPO/OpenMPOpt.h"
 #include "llvm/Transforms/Utils/ModuleUtils.h"
 
 using namespace llvm;
@@ -189,28 +188,23 @@ bool createInitOrFiniGlobals(const SPIRVOptions &CLOpts, Module &M,
 bool createInitOrFiniKernel(const SPIRVOptions &CLOpts, Module &M,
                             StringRef GlobalName, bool IsCtor) {
   GlobalVariable *GV = M.getGlobalVariable(GlobalName);
-  if (!GV || !GV->hasInitializer())
+  if (!GV)
     return false;
 
-  if (!createInitOrFiniGlobals(CLOpts, M, GV, IsCtor))
-    return false;
-
-  if (!CLOpts.emit_init_fini_kernel)
-    return true;
-
-  Function *InitOrFiniKernel = createInitOrFiniKernelFunction(M, IsCtor);
-  if (!InitOrFiniKernel)
-    return false;
-
-  createInitOrFiniCalls(*InitOrFiniKernel, IsCtor);
+  if (GV->hasInitializer() && createInitOrFiniGlobals(CLOpts, M, GV, IsCtor) &&
+      CLOpts.emit_init_fini_kernel) {
+    if (Function *InitOrFiniKernel = createInitOrFiniKernelFunction(M, IsCtor))
+      createInitOrFiniCalls(*InitOrFiniKernel, IsCtor);
+  }
 
   GV->eraseFromParent();
   return true;
 }
 
 bool lowerCtorsAndDtors(Module &M) {
-  // Only run this pass for OpenMP offload compilation
-  if (!llvm::omp::isOpenMPDevice(M))
+  // Logical SPIR-V (shader) modules have no notion of function pointers or
+  // device-side init/fini kernels.
+  if (M.getTargetTriple().isSPIRVLogical())
     return false;
 
   const SPIRVOptions &CLOpts =

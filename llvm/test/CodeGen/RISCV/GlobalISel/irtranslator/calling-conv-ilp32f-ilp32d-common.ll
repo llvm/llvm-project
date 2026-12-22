@@ -202,7 +202,8 @@ define i32 @caller_float_in_gpr_exhausted_fprs() nounwind {
   ; RV32-ILP32F-NEXT:   $f15_f = COPY [[C5]](f32)
   ; RV32-ILP32F-NEXT:   $f16_f = COPY [[C6]](f32)
   ; RV32-ILP32F-NEXT:   $f17_f = COPY [[C7]](f32)
-  ; RV32-ILP32F-NEXT:   $x10 = COPY [[C8]](f32)
+  ; RV32-ILP32F-NEXT:   [[C9:%[0-9]+]]:_(i32) = G_CONSTANT i32 1091567616
+  ; RV32-ILP32F-NEXT:   $x10 = COPY [[C9]](i32)
   ; RV32-ILP32F-NEXT:   PseudoCALL target-flags(riscv-call) @callee_float_in_gpr_exhausted_fprs, csr_ilp32f_lp64f, implicit-def dead $x1, implicit $f10_f, implicit $f11_f, implicit $f12_f, implicit $f13_f, implicit $f14_f, implicit $f15_f, implicit $f16_f, implicit $f17_f, implicit $x10, implicit-def $x10
   ; RV32-ILP32F-NEXT:   ADJCALLSTACKUP 0, 0, implicit-def $x2, implicit $x2
   ; RV32-ILP32F-NEXT:   [[COPY:%[0-9]+]]:_(i32) = COPY $x10
@@ -229,7 +230,8 @@ define i32 @caller_float_in_gpr_exhausted_fprs() nounwind {
   ; RV32-ILP32D-NEXT:   $f15_f = COPY [[C5]](f32)
   ; RV32-ILP32D-NEXT:   $f16_f = COPY [[C6]](f32)
   ; RV32-ILP32D-NEXT:   $f17_f = COPY [[C7]](f32)
-  ; RV32-ILP32D-NEXT:   $x10 = COPY [[C8]](f32)
+  ; RV32-ILP32D-NEXT:   [[C9:%[0-9]+]]:_(i32) = G_CONSTANT i32 1091567616
+  ; RV32-ILP32D-NEXT:   $x10 = COPY [[C9]](i32)
   ; RV32-ILP32D-NEXT:   PseudoCALL target-flags(riscv-call) @callee_float_in_gpr_exhausted_fprs, csr_ilp32d_lp64d, implicit-def dead $x1, implicit $f10_f, implicit $f11_f, implicit $f12_f, implicit $f13_f, implicit $f14_f, implicit $f15_f, implicit $f16_f, implicit $f17_f, implicit $x10, implicit-def $x10
   ; RV32-ILP32D-NEXT:   ADJCALLSTACKUP 0, 0, implicit-def $x2, implicit $x2
   ; RV32-ILP32D-NEXT:   [[COPY:%[0-9]+]]:_(i32) = COPY $x10

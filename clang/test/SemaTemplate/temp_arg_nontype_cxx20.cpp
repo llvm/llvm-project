@@ -403,3 +403,28 @@ template <bool &Ref> int g() { int n = 0; n += Ref; return n; }
 
 int test() { return f<S::arr[1]>() + g<S::arr[0]>() + f<s.b>(); }
 }
+
+namespace SubstitutedSubobject {
+struct A { int x[2]; };
+constexpr A a{};
+int g(const int *, int);
+
+// Each specialization declares a distinct friend template.
+template <const int *P> struct S {
+  template <class T> friend auto f(T t) -> decltype(g(P, t)) { return 0; }
+};
+S<&a.x[0]> s0;
+S<&a.x[1]> s1;
+
+template <const int *P> void is_first() {
+  static_assert(P == &a.x[0]); // #is-first
+}
+template void is_first<&a.x[1]>(); // expected-error@#is-first {{static assertion failed due to requirement '&a.x[1] == &a.x[0]'}} \
+                                   // expected-note {{in instantiation of function template specialization 'SubstitutedSubobject::is_first<&a.x[1]>' requested here}}
+
+template <const int &R> void is_first_ref() {
+  static_assert(&R == &a.x[0]); // #is-first-ref
+}
+template void is_first_ref<a.x[1]>(); // expected-error@#is-first-ref {{static assertion failed due to requirement '&a.x[1] == &a.x[0]'}} \
+                                      // expected-note {{in instantiation of function template specialization 'SubstitutedSubobject::is_first_ref<a.x[1]>' requested here}}
+}

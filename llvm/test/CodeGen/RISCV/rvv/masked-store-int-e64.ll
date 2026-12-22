@@ -8,7 +8,7 @@ define void @masked_store_nxv1i64(<vscale x 1 x i64> %val, ptr %a, <vscale x 1 x
 ; CHECK-NEXT:    vsetvli a1, zero, e64, m1, ta, ma
 ; CHECK-NEXT:    vse64.v v8, (a0), v0.t
 ; CHECK-NEXT:    ret
-  call void @llvm.masked.store.v1i64.p0(<vscale x 1 x i64> %val, ptr %a, i32 8, <vscale x 1 x i1> %mask)
+  call void @llvm.masked.store.v1i64.p0(<vscale x 1 x i64> %val, ptr align 8 %a, <vscale x 1 x i1> %mask)
   ret void
 }
 
@@ -18,7 +18,7 @@ define void @masked_store_nxv2i64(<vscale x 2 x i64> %val, ptr %a, <vscale x 2 x
 ; CHECK-NEXT:    vsetvli a1, zero, e64, m2, ta, ma
 ; CHECK-NEXT:    vse64.v v8, (a0), v0.t
 ; CHECK-NEXT:    ret
-  call void @llvm.masked.store.v2i64.p0(<vscale x 2 x i64> %val, ptr %a, i32 8, <vscale x 2 x i1> %mask)
+  call void @llvm.masked.store.v2i64.p0(<vscale x 2 x i64> %val, ptr align 8 %a, <vscale x 2 x i1> %mask)
   ret void
 }
 
@@ -28,7 +28,7 @@ define void @masked_store_nxv4i64(<vscale x 4 x i64> %val, ptr %a, <vscale x 4 x
 ; CHECK-NEXT:    vsetvli a1, zero, e64, m4, ta, ma
 ; CHECK-NEXT:    vse64.v v8, (a0), v0.t
 ; CHECK-NEXT:    ret
-  call void @llvm.masked.store.v4i64.p0(<vscale x 4 x i64> %val, ptr %a, i32 8, <vscale x 4 x i1> %mask)
+  call void @llvm.masked.store.v4i64.p0(<vscale x 4 x i64> %val, ptr align 8 %a, <vscale x 4 x i1> %mask)
   ret void
 }
 
@@ -38,6 +38,6 @@ define void @masked_store_nxv8i64(<vscale x 8 x i64> %val, ptr %a, <vscale x 8 x
 ; CHECK-NEXT:    vsetvli a1, zero, e64, m8, ta, ma
 ; CHECK-NEXT:    vse64.v v8, (a0), v0.t
 ; CHECK-NEXT:    ret
-  call void @llvm.masked.store.v8i64.p0(<vscale x 8 x i64> %val, ptr %a, i32 8, <vscale x 8 x i1> %mask)
+  call void @llvm.masked.store.v8i64.p0(<vscale x 8 x i64> %val, ptr align 8 %a, <vscale x 8 x i1> %mask)
   ret void
 }

@@ -492,7 +492,7 @@ namespace SubPtr {
   constexpr int diff2 = &a[1][3] - &a[1][0];
   constexpr int diff3 = &a[2][0] - &a[1][0]; // both-error {{constant expression}} \
                                              // both-note {{subtracted pointers are not elements of the same array}}
-  // static_assert(&a[2][0] == &a[1][3], ""); FIXME
+  static_assert(&a[2][0] == &a[1][3], "");
   constexpr int diff4 = (&b + 1) - &b;
   constexpr int diff5 = &a[1][2].n - &a[1][0].n; // both-error {{constant expression}} \
                                                  // both-note {{subtracted pointers are not elements of the same array}}
@@ -527,4 +527,11 @@ namespace OpaqueArrayIndex {
   constexpr int *f = &a[0] + 1 + (unsigned long)-1; // both-error {{constant expression}} \
                                                     // both-note {{cannot refer to element 1844}}
 
+}
+
+namespace ArrayOfUnknownBound {
+  struct Y { int a; };
+  extern Y yarr[];
+  constexpr Y *p = yarr;
+  constexpr int *q = &p->a;
 }

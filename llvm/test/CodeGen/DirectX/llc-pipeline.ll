@@ -28,7 +28,7 @@
 ; CHECK-NEXT:     DXIL Remove Unused Resources
 ; CHECK-NEXT:     DXIL Resource Access
 ; CHECK-NEXT:   DXIL Intrinsic Expansion
-; CHECK-NEXT:   DXIL Data Scalarization
+; CHECK-SCALAR-NEXT:   DXIL Data Scalarization
 ; CHECK-SCALAR-NEXT: FunctionPass Manager
 ; CHECK-SCALAR-NEXT:   Dominator Tree Construction
 ; CHECK-SCALAR-NEXT:   Scalarize vector operations

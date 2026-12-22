@@ -1031,7 +1031,7 @@ static bool ShouldBreakUpDistribution(Instruction *Mul) {
                       m_ImmConstant()))))
     return false;
 
-  auto *MulUser = cast<Instruction>(Mul->user_back());
+  auto *MulUser = Mul->user_back();
   // The parent MUST be an Add or Sub to ensure the tree is flattened
   if (MulUser->getOpcode() != Instruction::Add &&
       MulUser->getOpcode() != Instruction::Sub)
@@ -2351,7 +2351,7 @@ void ReassociatePass::OptimizeInst(Instruction *I) {
   }
 
   if (I->getOpcode() == Instruction::Mul && ShouldBreakUpDistribution(I)) {
-    Instruction *MulUser = cast<Instruction>(I->user_back());
+    Instruction *MulUser = I->user_back();
     Instruction *NI = BreakUpDistribute(I, RedoInsts);
     RedoInsts.insert(I);
     RedoInsts.insert(MulUser);
@@ -2435,10 +2435,10 @@ void ReassociatePass::OptimizeInst(Instruction *I) {
   // If this is an add tree that is used by a sub instruction, ignore it
   // until we process the subtract.
   if (BO->hasOneUse() && BO->getOpcode() == Instruction::Add &&
-      cast<Instruction>(BO->user_back())->getOpcode() == Instruction::Sub)
+      BO->user_back()->getOpcode() == Instruction::Sub)
     return;
   if (BO->hasOneUse() && BO->getOpcode() == Instruction::FAdd &&
-      cast<Instruction>(BO->user_back())->getOpcode() == Instruction::FSub)
+      BO->user_back()->getOpcode() == Instruction::FSub)
     return;
 
   ReassociateExpression(BO);
@@ -2514,14 +2514,13 @@ void ReassociatePass::ReassociateExpression(BinaryOperator *I) {
   // can fold the negation into the add: (-X)*Y + Z -> Z-X*Y
   if (I->hasOneUse()) {
     if (I->getOpcode() == Instruction::Mul &&
-        cast<Instruction>(I->user_back())->getOpcode() == Instruction::Add &&
+        I->user_back()->getOpcode() == Instruction::Add &&
         isa<ConstantInt>(Ops.back().Op) &&
         cast<ConstantInt>(Ops.back().Op)->isMinusOne()) {
       ValueEntry Tmp = Ops.pop_back_val();
       Ops.insert(Ops.begin(), Tmp);
     } else if (I->getOpcode() == Instruction::FMul &&
-               cast<Instruction>(I->user_back())->getOpcode() ==
-                   Instruction::FAdd &&
+               I->user_back()->getOpcode() == Instruction::FAdd &&
                isa<ConstantFP>(Ops.back().Op) &&
                cast<ConstantFP>(Ops.back().Op)->isMinusOne()) {
       ValueEntry Tmp = Ops.pop_back_val();

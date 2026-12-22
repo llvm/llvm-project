@@ -115,6 +115,9 @@ class SPIRVGlobalRegistry : public SPIRVIRMapping {
   restOfCreateSPIRVType(const Type *Type, MachineIRBuilder &MIRBuilder,
                         SPIRV::AccessQualifier::AccessQualifier AccessQual,
                         bool ExplicitLayoutRequired, bool EmitIR);
+  // Key SpirvType by Ty unless Ty already has a type in MF.
+  void addTypeKey(const Type *Ty, bool ExplicitLayoutRequired,
+                  SPIRVTypeInst SpirvType, const MachineFunction &MF);
 
   // Internal function creating the Types/Constants at the correct position
   // in the function by tweaking the passed "MIRBuilder" insertion point and
@@ -465,6 +468,18 @@ public:
   // structures referring this instruction.
   void invalidateMachineInstr(MachineInstr *MI);
 
+  // Rebuild the state of MF after loading MIR.
+  void restoreFromMIR(const MachineFunction &MF);
+
+  // (VReg, type ID) pairs of non-type VRegs, sorted by VReg. Skips VRegs not
+  // referenced in MF and VRegs whose type decl is no longer in MF.
+  SmallVector<std::pair<Register, Register>>
+  getVRegTypeIDs(const MachineFunction &MF) const;
+
+  // Types and constants are inserted after this one at the entry of MF.
+  Register getLastInsertedTypeReg(const MachineFunction &MF) const;
+  void setLastInsertedType(const MachineFunction &MF, MachineInstr *MI);
+
 private:
   SPIRVTypeInst getOpTypeBool(MachineIRBuilder &MIRBuilder);
 
@@ -630,6 +645,14 @@ public:
                                      unsigned SPIRVOPcode, Type *LLVMTy);
   SPIRVTypeInst getOrCreateSPIRVFloatType(unsigned BitWidth, MachineInstr &I,
                                           const SPIRVInstrInfo &TII);
+  // Returns an OpTypeFloat with the given encoding and the width of the
+  // integer components of IntType, or a vector of the same shape as IntType.
+  // These types have no LLVM IR counterpart: IntType carries their bits in
+  // the IR and is reported as their LLVM type.
+  SPIRVTypeInst
+  getOrCreateSPIRVEncodedFloatType(SPIRVTypeInst IntType,
+                                   SPIRV::FPEncoding::FPEncoding Encoding,
+                                   MachineInstr &I, const SPIRVInstrInfo &TII);
   SPIRVTypeInst getOrCreateSPIRVBoolType(MachineIRBuilder &MIRBuilder,
                                          bool EmitIR);
   SPIRVTypeInst getOrCreateSPIRVBoolType(MachineInstr &I,
@@ -648,9 +671,11 @@ public:
   // storage class. The base type will be translated to a SPIR-V type, and the
   // appropriate layout decorations will be added to the base type.
   // See getOrCreateSPIRVPointerTypeInternal for ForceTyped.
-  SPIRVTypeInst getOrCreateSPIRVPointerType(
-      const Type *BaseType, MachineIRBuilder &MIRBuilder,
-      SPIRV::StorageClass::StorageClass SC, bool ForceTyped = false);
+  SPIRVTypeInst
+  getOrCreateSPIRVPointerType(const Type *BaseType,
+                              MachineIRBuilder &MIRBuilder,
+                              SPIRV::StorageClass::StorageClass SC,
+                              bool ForceTyped = false, bool EmitIR = true);
   SPIRVTypeInst
   getOrCreateSPIRVPointerType(const Type *BaseType, MachineInstr &I,
                               SPIRV::StorageClass::StorageClass SC,
@@ -671,10 +696,9 @@ public:
   // storage class. It is the responsibility of the caller to make sure the
   // decorations on the base type are valid for the given storage class. For
   // example, it has the correct offset and stride decorations.
-  SPIRVTypeInst
-  getOrCreateSPIRVPointerType(SPIRVTypeInst BaseType,
-                              MachineIRBuilder &MIRBuilder,
-                              SPIRV::StorageClass::StorageClass SC);
+  SPIRVTypeInst getOrCreateSPIRVPointerType(
+      SPIRVTypeInst BaseType, MachineIRBuilder &MIRBuilder,
+      SPIRV::StorageClass::StorageClass SC, bool EmitIR = true);
 
   // Returns a pointer to a SPIR-V pointer type that is the same as `PtrType`
   // except the stroage class has been changed to `SC`. It is the responsibility
@@ -694,7 +718,9 @@ public:
                               SPIRV::StorageClass::StorageClass SC,
                               bool IsWritable, bool EmitIr = false);
 
-  SPIRVTypeInst getOrCreatePaddingType(MachineIRBuilder &MIRBuilder);
+  SPIRVTypeInst getOrCreatePaddingType(MachineIRBuilder &MIRBuilder,
+                                       uint64_t PaddingSizeInBytes,
+                                       uint64_t OffsetInBytes = 0);
 
   SPIRVTypeInst getOrCreateVulkanPushConstantType(MachineIRBuilder &MIRBuilder,
                                                   Type *ElemType);

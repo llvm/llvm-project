@@ -1,0 +1,4 @@
+module Structs {
+  header "structs.h"
+  export *
+}

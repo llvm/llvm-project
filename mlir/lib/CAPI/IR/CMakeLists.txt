@@ -14,7 +14,10 @@ add_mlir_upstream_c_api_library(MLIRCAPIIR
   Remarks.cpp
   Support.cpp
 
-  LINK_LIBS PUBLIC
+  LINK_LIBS
+  PRIVATE
+  MLIRInferTypeOpInterface
+  PUBLIC
   MLIRBytecodeWriter
   MLIRIR
   MLIRParser

@@ -61,10 +61,11 @@ bool DLanguage::IsSourceFile(llvm::StringRef file_path) const {
 }
 
 Language::DemangledName
-DLanguage::DemangleSymbol(ConstString mangled, Mangled::ManglingScheme scheme,
+DLanguage::DemangleSymbol(llvm::StringRef mangled,
+                          Mangled::ManglingScheme scheme,
                           const DemangleOptions &options) const {
   assert(scheme == g_d_scheme);
-  llvm::StringRef mangled_str = mangled.GetStringRef();
+  llvm::StringRef mangled_str = mangled;
   char *demangled_cstr = llvm::dlangDemangle(mangled_str);
 
   if (Log *log = GetLog(LLDBLog::Demangle)) {

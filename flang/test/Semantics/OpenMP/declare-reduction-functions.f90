@@ -99,7 +99,7 @@ contains
 
     !$omp declare reduction(adder:three:omp_out=add_three(omp_out,omp_in)) initializer(initthree(omp_priv,1))
 
-!CHECK: adder: UserReductionDetails TYPE(two) TYPE(three)
+!CHECK: adder: UserReductionDetails TYPE(three) TYPE(two)
 !CHECK OtherConstruct scope
 !CHECK: omp_in (OmpInVar) size=8 offset=0: ObjectEntity type: TYPE(two)
 !CHECK: omp_out (OmpOutVar) size=8 offset=8: ObjectEntity type: TYPE(two)
@@ -164,7 +164,7 @@ contains
 
     !$omp declare reduction(+:three:omp_out=add_three(omp_out,omp_in)) initializer(initthree(omp_priv,1))
 
-!CHECK: op.+: UserReductionDetails TYPE(two) TYPE(three)
+!CHECK: op.+: UserReductionDetails TYPE(three) TYPE(two)
 !CHECK OtherConstruct scope
 !CHECK: omp_in (OmpInVar) size=8 offset=0: ObjectEntity type: TYPE(two)
 !CHECK: omp_out (OmpOutVar) size=8 offset=8: ObjectEntity type: TYPE(two)

@@ -7,12 +7,14 @@
 //===----------------------------------------------------------------------===//
 /// \file
 /// External models of FortranObjectViewOpInterface for memref casts, so that
-/// FIR alias analysis can look through them. fir-to-memref creates
-/// memref.reinterpret_cast, and canonicalization can also introduce
-/// memref.cast.
+/// FIR alias analysis can look through them, and of
+/// FortranObjectLoadOpInterface and FortranObjectStoreOpInterface for
+/// memref.load and memref.store, so that it can tell which values they read
+/// and store. fir-to-memref creates memref.reinterpret_cast, memref.load and
+/// memref.store, and canonicalization can also introduce memref.cast.
 ///
-/// We assume the result stays within the object of the source, as we do
-/// elsewhere in FIR alias analysis.
+/// We assume the result of a cast stays within the object of the source, as we
+/// do elsewhere in FIR alias analysis.
 //===----------------------------------------------------------------------===//
 
 #include "flang/Optimizer/Dialect/FIRDialect.h"
@@ -71,9 +73,31 @@ MemRefViewModel<mlir::memref::ReinterpretCastOp>::getViewOffset(
   return std::nullopt;
 }
 
+/// memref.load reads its result from the memory at its memref.
+struct MemRefLoadModel
+    : public fir::FortranObjectLoadOpInterface::ExternalModel<
+          MemRefLoadModel, mlir::memref::LoadOp> {
+  mlir::Value getLoadSource(mlir::Operation *op, mlir::OpResult) const {
+    return mlir::cast<mlir::memref::LoadOp>(op).getMemref();
+  }
+};
+
+/// memref.store stores its value into the memory at its memref.
+struct MemRefStoreModel
+    : public fir::FortranObjectStoreOpInterface::ExternalModel<
+          MemRefStoreModel, mlir::memref::StoreOp> {
+  void getStoredValues(mlir::Operation *op,
+                       llvm::SmallVectorImpl<fir::StoredValue> &stored) const {
+    auto store = mlir::cast<mlir::memref::StoreOp>(op);
+    stored.push_back(
+        {{fir::StoredSourceKind::Operand, &store.getValueMutable(), {}},
+         {fir::StoreLocation{&store.getMemrefMutable()}}});
+  }
+};
+
 } // namespace
 
-void fir::registerMemRefFortranObjectViewExternalModels(
+void fir::registerMemRefFortranObjectExternalModels(
     mlir::DialectRegistry &registry) {
   registry.addExtension(
       +[](mlir::MLIRContext *ctx, mlir::memref::MemRefDialect *dialect) {
@@ -81,5 +105,7 @@ void fir::registerMemRefFortranObjectViewExternalModels(
             MemRefViewModel<mlir::memref::CastOp>>(*ctx);
         mlir::memref::ReinterpretCastOp::attachInterface<
             MemRefViewModel<mlir::memref::ReinterpretCastOp>>(*ctx);
+        mlir::memref::LoadOp::attachInterface<MemRefLoadModel>(*ctx);
+        mlir::memref::StoreOp::attachInterface<MemRefStoreModel>(*ctx);
       });
 }

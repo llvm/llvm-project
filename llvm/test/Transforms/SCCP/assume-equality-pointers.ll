@@ -161,6 +161,65 @@ else:
   ret ptr %res
 }
 
+define ptr @assume_pointers_equality_maybe_different_provenance_7(ptr %x, i64 %i, i1 %c) {
+; CHECK-LABEL: define ptr @assume_pointers_equality_maybe_different_provenance_7(
+; CHECK-SAME: ptr [[X:%.*]], i64 [[I:%.*]], i1 [[C:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*]]:
+; CHECK-NEXT:    br i1 [[C]], label %[[MERGE:.*]], label %[[IF:.*]]
+; CHECK:       [[IF]]:
+; CHECK-NEXT:    [[P:%.*]] = getelementptr i8, ptr [[X]], i64 [[I]]
+; CHECK-NEXT:    [[CMP:%.*]] = icmp eq ptr [[P]], inttoptr (i64 8 to ptr)
+; CHECK-NEXT:    br i1 [[CMP]], label %[[MERGE]], label %[[EXIT:.*]]
+; CHECK:       [[MERGE]]:
+; CHECK-NEXT:    [[PHI:%.*]] = phi ptr [ poison, %[[ENTRY]] ], [ [[P]], %[[IF]] ]
+; CHECK-NEXT:    ret ptr [[PHI]]
+; CHECK:       [[EXIT]]:
+; CHECK-NEXT:    ret ptr null
+;
+entry:
+  br i1 %c, label %merge, label %if
+
+if:
+  %p = getelementptr i8, ptr %x, i64 %i
+  %cmp = icmp eq ptr %p, inttoptr (i64 8 to ptr)
+  br i1 %cmp, label %merge, label %exit
+
+merge:
+  %phi = phi ptr [ poison, %entry ], [ %p, %if ]
+  ret ptr %phi
+
+exit:
+  ret ptr null
+}
+
+define ptr @maybe_different_ptr_prov_freeze(ptr %x) {
+; CHECK-LABEL: define ptr @maybe_different_ptr_prov_freeze(
+; CHECK-SAME: ptr [[X:%.*]]) {
+; CHECK-NEXT:    [[CMP:%.*]] = icmp eq ptr [[X]], inttoptr (i64 12345678 to ptr)
+; CHECK-NEXT:    call void @llvm.assume(i1 [[CMP]])
+; CHECK-NEXT:    [[FR:%.*]] = freeze ptr [[X]]
+; CHECK-NEXT:    ret ptr [[FR]]
+;
+  %cmp = icmp eq ptr %x, inttoptr (i64 12345678 to ptr)
+  call void @llvm.assume(i1 %cmp)
+  %fr = freeze ptr %x
+  ret ptr %fr
+}
+
+define ptr addrspace(1) @maybe_different_ptr_prov_addrspacecast(ptr %x) {
+; CHECK-LABEL: define ptr addrspace(1) @maybe_different_ptr_prov_addrspacecast(
+; CHECK-SAME: ptr [[X:%.*]]) {
+; CHECK-NEXT:    [[CMP:%.*]] = icmp eq ptr [[X]], inttoptr (i64 12345678 to ptr)
+; CHECK-NEXT:    call void @llvm.assume(i1 [[CMP]])
+; CHECK-NEXT:    [[CAST:%.*]] = addrspacecast ptr [[X]] to ptr addrspace(1)
+; CHECK-NEXT:    ret ptr addrspace(1) [[CAST]]
+;
+  %cmp = icmp eq ptr %x, inttoptr (i64 12345678 to ptr)
+  call void @llvm.assume(i1 %cmp)
+  %cast = addrspacecast ptr %x to ptr addrspace(1)
+  ret ptr addrspace(1) %cast
+}
+
 define i1 @assume_pointers_equality_can_replace_valid(ptr %x, ptr %y) {
 ; CHECK-LABEL: define i1 @assume_pointers_equality_can_replace_valid(
 ; CHECK-SAME: ptr [[X:%.*]], ptr [[Y:%.*]]) {

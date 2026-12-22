@@ -63,6 +63,9 @@ struct ModuleCacheEntries {
 
   bool ValidateAgainstInvalidatedPaths = false;
 
+  /// The build session timestamp of the owning service.
+  std::time_t BuildSessionTimestamp = 0;
+
   void addInvalidatedPath(StringRef Path);
   std::optional<bool> isDirectoryInvalidated(StringRef Directory) const;
 

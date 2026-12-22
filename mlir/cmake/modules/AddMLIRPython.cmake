@@ -8,6 +8,9 @@
 # nomenclature, adds libraries.
 ################################################################################
 
+set(MLIR_PYTHON_SOURCE_INSTALL_DIR "src/python" CACHE STRING
+  "Directory for MLIR Python binding sources, relative to CMAKE_INSTALL_PREFIX")
+
 # Function: declare_mlir_python_sources
 # Declares pure python sources as part of a named grouping that can be built
 # later.
@@ -33,7 +36,8 @@ function(declare_mlir_python_sources name)
   if(NOT ARG_ROOT_DIR)
     set(ARG_ROOT_DIR "${CMAKE_CURRENT_SOURCE_DIR}")
   endif()
-  set(_install_destination "src/python/${name}")
+  cmake_path(APPEND MLIR_PYTHON_SOURCE_INSTALL_DIR "${name}"
+    OUTPUT_VARIABLE _install_destination)
 
   # Process the glob.
   set(_glob_sources)
@@ -268,7 +272,8 @@ function(declare_mlir_python_extension name)
   else()
     set(SOURCES_TYPE "extension")
   endif()
-  set(_install_destination "src/python/${name}")
+  cmake_path(APPEND MLIR_PYTHON_SOURCE_INSTALL_DIR "${name}"
+    OUTPUT_VARIABLE _install_destination)
 
   add_library(${name} INTERFACE)
   set_target_properties(${name} PROPERTIES

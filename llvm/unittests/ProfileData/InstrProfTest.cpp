@@ -18,6 +18,7 @@
 #include "llvm/ProfileData/MemProf.h"
 #include "llvm/ProfileData/MemProfData.inc"
 #include "llvm/ProfileData/MemProfRadixTree.h"
+#include "llvm/Support/Allocator.h"
 #include "llvm/Support/Compression.h"
 #include "llvm/Support/raw_ostream.h"
 #include "llvm/Testing/Support/Error.h"
@@ -152,6 +153,51 @@ TEST_P(MaybeSparseInstrProfTest, get_instr_prof_record) {
 
   R = Reader->getInstrProfRecord("bar", 0x1234);
   ASSERT_TRUE(ErrorEquals(instrprof_error::unknown_function, R.takeError()));
+}
+
+TEST_F(InstrProfTest, get_instr_prof_record_mismatched_all_zeros) {
+  Writer.addRecord({"zero_fn", 0x1234, {0, 0, 0}}, Err);
+  Writer.addRecord({"mixed_fn", 0x1234, {0, 0}}, Err);
+  Writer.addRecord({"mixed_fn", 0x1235, {0, 5}}, Err);
+
+  NamedInstrProfRecord PseudoHotRec("pseudo_hot_fn", 0x1234, {0, 0});
+  PseudoHotRec.setPseudoCount(InstrProfRecord::PseudoHot);
+  Writer.addRecord(std::move(PseudoHotRec), Err);
+
+  NamedInstrProfRecord PseudoWarmRec("pseudo_warm_fn", 0x1234, {0, 0});
+  PseudoWarmRec.setPseudoCount(InstrProfRecord::PseudoWarm);
+  Writer.addRecord(std::move(PseudoWarmRec), Err);
+
+  auto Profile = Writer.writeBuffer();
+  readProfile(std::move(Profile));
+
+  uint64_t Sum = 999;
+  bool AllZeros = false;
+  auto R = Reader->getInstrProfRecord("zero_fn", 0x9999, "", &Sum, &AllZeros);
+  ASSERT_TRUE(ErrorEquals(instrprof_error::hash_mismatch, R.takeError()));
+  EXPECT_EQ(0U, Sum);
+  EXPECT_TRUE(AllZeros);
+
+  Sum = 0;
+  AllZeros = true;
+  R = Reader->getInstrProfRecord("mixed_fn", 0x9999, "", &Sum, &AllZeros);
+  ASSERT_TRUE(ErrorEquals(instrprof_error::hash_mismatch, R.takeError()));
+  EXPECT_EQ(5U, Sum);
+  EXPECT_FALSE(AllZeros);
+
+  Sum = 999;
+  AllZeros = true;
+  R = Reader->getInstrProfRecord("pseudo_hot_fn", 0x9999, "", &Sum, &AllZeros);
+  ASSERT_TRUE(ErrorEquals(instrprof_error::hash_mismatch, R.takeError()));
+  EXPECT_EQ(0U, Sum);
+  EXPECT_FALSE(AllZeros);
+
+  Sum = 999;
+  AllZeros = true;
+  R = Reader->getInstrProfRecord("pseudo_warm_fn", 0x9999, "", &Sum, &AllZeros);
+  ASSERT_TRUE(ErrorEquals(instrprof_error::hash_mismatch, R.takeError()));
+  EXPECT_EQ(0U, Sum);
+  EXPECT_FALSE(AllZeros);
 }
 
 TEST_P(MaybeSparseInstrProfTest, get_function_counts) {
@@ -574,6 +620,47 @@ TEST_F(InstrProfTest, test_memprof_getrecord_error) {
   auto RecordOr = Reader->getMemProfRecord(0x1111);
   ASSERT_TRUE(
       ErrorEquals(instrprof_error::unknown_function, RecordOr.takeError()));
+}
+
+// Adding a second MemProf input to the same writer must merge its frames,
+// call stacks, and records instead of returning after the first new frame.
+TEST_F(InstrProfTest, test_memprof_add_data_merges_multiple_inputs) {
+  Writer.setMemProfVersionRequested(memprof::Version3);
+  ASSERT_THAT_ERROR(Writer.mergeProfileKind(InstrProfKind::MemProf),
+                    Succeeded());
+
+  IndexedMemProfData FirstData = getMemProfDataForTest();
+  const IndexedMemProfRecord FirstRecord = makeRecord(
+      /*AllocFrames=*/{0x111}, /*CallSiteFrames=*/{0x222}, makePartialMIB(),
+      memprof::getHotColdSchema());
+  FirstData.Records.try_emplace(0x9999, FirstRecord);
+  ASSERT_TRUE(Writer.addMemProfData(FirstData, Err));
+
+  IndexedMemProfData SecondData;
+  SecondData.Frames.try_emplace(10, 0xabc, 10, 20, false);
+  SecondData.Frames.try_emplace(11, 0xdef, 30, 40, true);
+  SecondData.CallStacks.try_emplace(
+      0x444, std::initializer_list<memprof::FrameId>{10, 11});
+  const IndexedMemProfRecord SecondRecord = makeRecord(
+      /*AllocFrames=*/{0x444}, /*CallSiteFrames=*/{0x444}, makePartialMIB(),
+      memprof::getHotColdSchema());
+  SecondData.Records.try_emplace(0x8888, SecondRecord);
+  ASSERT_TRUE(Writer.addMemProfData(SecondData, Err));
+
+  auto Profile = Writer.writeBuffer();
+  readProfile(std::move(Profile));
+
+  auto FirstRecordOr = Reader->getMemProfRecord(0x9999);
+  ASSERT_THAT_ERROR(FirstRecordOr.takeError(), Succeeded());
+  memprof::IndexedCallstackIdConverter FirstCSIdConv(FirstData);
+  EXPECT_THAT(FirstRecord.toMemProfRecord(FirstCSIdConv),
+              EqualsRecord(FirstRecordOr.get()));
+
+  auto SecondRecordOr = Reader->getMemProfRecord(0x8888);
+  ASSERT_THAT_ERROR(SecondRecordOr.takeError(), Succeeded());
+  memprof::IndexedCallstackIdConverter SecondCSIdConv(SecondData);
+  EXPECT_THAT(SecondRecord.toMemProfRecord(SecondCSIdConv),
+              EqualsRecord(SecondRecordOr.get()));
 }
 
 TEST_F(InstrProfTest, test_memprof_merge) {
@@ -1932,6 +2019,37 @@ TEST(SymtabTest, instr_prof_symtab_module_test) {
 
     // Test that ProfSymtab returns the expected global variable
     EXPECT_EQ(GV, ProfSymtab.getGlobalVariable(GUID));
+  }
+}
+
+TEST(SymtabTest, ReadAndDecodeStringsWithStorage) {
+  const std::vector<std::string> Input = {"foo", "bar_baz", "qux"};
+  for (bool Compress : {false, true}) {
+    if (Compress && !compression::zlib::isAvailable())
+      continue;
+
+    BumpPtrAllocator Storage;
+    SmallVector<StringRef, 3> Decoded;
+    {
+      std::string Encoded;
+      ASSERT_THAT_ERROR(
+          collectGlobalObjectNameStrings(Input, Compress, Encoded),
+          Succeeded());
+      ASSERT_THAT_ERROR(readAndDecodeStrings(
+                            Encoded,
+                            [&](StringRef Name) {
+                              Decoded.push_back(Name);
+                              return Error::success();
+                            },
+                            &Storage),
+                        Succeeded());
+      // Clobber Encoded intentionally so any dangling references are invalid.
+      llvm::fill(Encoded, 'x');
+    }
+
+    EXPECT_THAT(Decoded, ElementsAre("foo", "bar_baz", "qux"));
+    for (StringRef Name : Decoded)
+      EXPECT_TRUE(Storage.identifyObject(Name.data()).has_value());
   }
 }
 

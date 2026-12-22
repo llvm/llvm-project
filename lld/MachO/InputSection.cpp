@@ -27,41 +27,52 @@ using namespace llvm::support;
 using namespace lld;
 using namespace lld::macho;
 
-// Verify ConcatInputSection's size on 64-bit builds. The size of std::vector
-// can differ based on STL debug levels (e.g. iterator debugging on MSVC's STL),
-// so account for that.
-static_assert(sizeof(void *) != 8 || sizeof(ConcatInputSection) ==
-                                         sizeof(std::vector<Relocation>) + 88,
+static_assert(sizeof(void *) != 8 || sizeof(ConcatInputSection) == 104,
               "Try to minimize ConcatInputSection's size, we create many "
               "instances of it");
 
 std::vector<ConcatInputSection *> macho::inputSections;
 int macho::inputSectionsOrder = 0;
 
+ConcatInputRouting
+lld::macho::classifyConcatInputSection(const ConcatInputSection *isec) {
+  if (isec->isCoalescedWeak())
+    return ConcatInputRouting::CoalescedWeak;
+  if (config->emitRelativeMethodLists &&
+      ObjCMethListSection::isMethodList(isec))
+    return ConcatInputRouting::ObjCMethList;
+  if (config->emitInitOffsets &&
+      sectionType(isec->getFlags()) == S_MOD_INIT_FUNC_POINTERS)
+    return ConcatInputRouting::InitOffsets;
+  return ConcatInputRouting::ConcatOutput;
+}
+
 // Call this function to add a new InputSection and have it routed to the
 // appropriate container. Depending on its type and current config, it will
 // either be added to 'inputSections' vector or to a synthetic section.
+// Keep in sync with gatherInputSections() in Driver.cpp.
 void lld::macho::addInputSection(InputSection *inputSection) {
   if (auto *isec = dyn_cast<ConcatInputSection>(inputSection)) {
-    if (isec->isCoalescedWeak())
+    switch (classifyConcatInputSection(isec)) {
+    case ConcatInputRouting::CoalescedWeak:
       return;
-    if (config->emitRelativeMethodLists &&
-        ObjCMethListSection::isMethodList(isec)) {
+    case ConcatInputRouting::ObjCMethList:
       if (in.objcMethList->inputOrder == UnspecifiedInputOrder)
         in.objcMethList->inputOrder = inputSectionsOrder++;
       in.objcMethList->addInput(isec);
       isec->parent = in.objcMethList;
       return;
-    }
-    if (config->emitInitOffsets &&
-        sectionType(isec->getFlags()) == S_MOD_INIT_FUNC_POINTERS) {
+    case ConcatInputRouting::InitOffsets:
       in.initOffsets->addInput(isec);
       return;
+    case ConcatInputRouting::ConcatOutput: {
+      isec->outSecOff = inputSectionsOrder++;
+      auto *osec = ConcatOutputSection::getOrCreateForInput(isec);
+      isec->parent = osec;
+      inputSections.push_back(isec);
+      break;
     }
-    isec->outSecOff = inputSectionsOrder++;
-    auto *osec = ConcatOutputSection::getOrCreateForInput(isec);
-    isec->parent = osec;
-    inputSections.push_back(isec);
+    }
   } else if (auto *isec = dyn_cast<CStringInputSection>(inputSection)) {
     bool useSectionName = config->separateCstringLiteralSections ||
                           isec->getName() == section_names::objcMethname;
@@ -140,7 +151,8 @@ std::string InputSection::getLocation(uint64_t off) const {
       .str();
 }
 
-std::string InputSection::getSourceLocation(uint64_t off) const {
+std::string InputSection::getSourceLocation(uint64_t off,
+                                            StringRef symName) const {
   auto *obj = dyn_cast_or_null<ObjFile>(getFile());
   if (!obj)
     return {};
@@ -170,10 +182,12 @@ std::string InputSection::getSourceLocation(uint64_t off) const {
     return createMsg(li->FileName, li->Line);
 
   // If it failed, look up again as a variable.
-  if (const Defined *sym = getContainingSymbol(off)) {
+  if (symName.empty())
+    if (const Defined *sym = getContainingSymbol(off))
+      symName = sym->getName();
+  if (!symName.empty()) {
     // Symbols are generally prefixed with an underscore, which is not included
     // in the debug information.
-    StringRef symName = sym->getName();
     symName.consume_front("_");
 
     if (std::optional<std::pair<std::string, unsigned>> fileLine =
@@ -258,7 +272,7 @@ void ConcatInputSection::writeTo(uint8_t *buf) {
         target->handleDtraceReloc(referentSym, r, loc);
         continue;
       }
-      if (target->hasAttr(r.type, RelocAttrBits::GOT) && usesAuthGot(this))
+      if (target->hasAttr(r.type, RelocAttrBits::GOT) && usesAuthGot(*this))
         referentVA = in.authGot->getVA(referentSym) + r.getAddend();
       else
         referentVA = resolveSymbolOffsetVA(referentSym, r.type, r.getAddend());
@@ -397,34 +411,33 @@ uint64_t WordLiteralInputSection::getOffset(uint64_t off) const {
   }
 }
 
-bool macho::isCodeSection(const InputSection *isec) {
-  return sections::isCodeSection(isec->getName(), isec->getSegName(),
-                                 isec->getFlags());
+bool macho::isCodeSection(SectionView sec) {
+  return sections::isCodeSection(sec->name, sec->segname, sec->flags);
 }
 
-bool macho::isCfStringSection(const InputSection *isec) {
-  return isec->getName() == section_names::cfString &&
-         isec->getSegName() == segment_names::data;
+bool macho::isCfStringSection(SectionView sec) {
+  return sec->name == section_names::cfString &&
+         sec->segname == segment_names::data;
 }
 
-bool macho::isClassRefsSection(const InputSection *isec) {
-  return isec->getName() == section_names::objcClassRefs &&
-         isec->getSegName() == segment_names::data;
+bool macho::isClassRefsSection(SectionView sec) {
+  return sec->name == section_names::objcClassRefs &&
+         sec->segname == segment_names::data;
 }
 
-bool macho::isSelRefsSection(const InputSection *isec) {
-  return isec->getName() == section_names::objcSelrefs &&
-         isec->getSegName() == segment_names::data;
+bool macho::isSelRefsSection(SectionView sec) {
+  return sec->name == section_names::objcSelrefs &&
+         sec->segname == segment_names::data;
 }
 
-bool macho::isEhFrameSection(const InputSection *isec) {
-  return isec->getName() == section_names::ehFrame &&
-         isec->getSegName() == segment_names::text;
+bool macho::isEhFrameSection(SectionView sec) {
+  return sec->name == section_names::ehFrame &&
+         sec->segname == segment_names::text;
 }
 
-bool macho::usesAuthGot(const InputSection *isec) {
+bool macho::usesAuthGot(SectionView sec) {
   // arm64e's unwinder expects signed personality pointers.
-  return config->arch() == AK_arm64e && isEhFrameSection(isec);
+  return config->arch() == AK_arm64e && isEhFrameSection(sec);
 }
 
 const AuthInfo *macho::getImplicitAuthInfo(const InputSection *isec,
@@ -439,9 +452,9 @@ const AuthInfo *macho::getImplicitAuthInfo(const InputSection *isec,
   return nullptr;
 }
 
-bool macho::isGccExceptTabSection(const InputSection *isec) {
-  return isec->getName() == section_names::gccExceptTab &&
-         isec->getSegName() == segment_names::text;
+bool macho::isGccExceptTabSection(SectionView sec) {
+  return sec->name == section_names::gccExceptTab &&
+         sec->segname == segment_names::text;
 }
 
 std::string lld::toString(const InputSection *isec) {

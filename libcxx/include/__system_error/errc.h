@@ -117,7 +117,7 @@ enum class errc
 // https://github.com/llvm/llvm-project/pull/80542 libc++ no longer deprecates
 // the macros. Since C libraries may start to deprecate these POSIX macros the
 // deprecation warning avoidance is kept.
-#if defined(_LIBCPP_COMPILER_CLANG_BASED)
+#if _LIBCPP_COMPILER_CLANG_BASED
 #  define _LIBCPP_SUPPRESS_DEPRECATED_ERRC_PUSH _LIBCPP_SUPPRESS_DEPRECATED_PUSH
 #  define _LIBCPP_SUPPRESS_DEPRECATED_ERRC_POP _LIBCPP_SUPPRESS_DEPRECATED_POP
 #else

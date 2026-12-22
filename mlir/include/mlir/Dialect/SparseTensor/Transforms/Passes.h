@@ -67,10 +67,12 @@ enum class LoopOrderingStrategy : unsigned {
   kLoopUseInner,
 };
 } // namespace sparse_tensor
+} // namespace mlir
 
 #define GEN_PASS_DECL
 #include "mlir/Dialect/SparseTensor/Transforms/Passes.h.inc"
 
+namespace mlir {
 //===----------------------------------------------------------------------===//
 // The SparseAssembler pass.
 //===----------------------------------------------------------------------===//
@@ -78,7 +80,6 @@ enum class LoopOrderingStrategy : unsigned {
 void populateSparseAssembler(RewritePatternSet &patterns, bool directOut);
 
 std::unique_ptr<Pass> createSparseAssembler();
-std::unique_ptr<Pass> createSparseAssembler(bool directOut);
 
 //===----------------------------------------------------------------------===//
 // The SparseReinterpretMap pass.
@@ -289,6 +290,7 @@ std::unique_ptr<Pass> createSparsificationAndBufferizationPass(
 //===----------------------------------------------------------------------===//
 
 std::unique_ptr<Pass> createSparseSpaceCollapsePass();
+} // namespace mlir
 
 //===----------------------------------------------------------------------===//
 // Registration.
@@ -297,7 +299,5 @@ std::unique_ptr<Pass> createSparseSpaceCollapsePass();
 /// Generate the code for registering passes.
 #define GEN_PASS_REGISTRATION
 #include "mlir/Dialect/SparseTensor/Transforms/Passes.h.inc"
-
-} // namespace mlir
 
 #endif // MLIR_DIALECT_SPARSETENSOR_TRANSFORMS_PASSES_H_

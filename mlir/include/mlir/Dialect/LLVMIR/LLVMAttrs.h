@@ -78,11 +78,6 @@ public:
 
   /// Support LLVM type casting.
   static bool classof(Attribute attr);
-
-  /// Required by DenseMapInfo to create the empty key.
-  static TBAANodeAttr getFromOpaquePointer(const void *pointer) {
-    return TBAANodeAttr(reinterpret_cast<const ImplType *>(pointer));
-  }
 };
 
 // Inline the LLVM generated Linkage enum and utility.
@@ -95,6 +90,9 @@ using linkage::Linkage;
 using tailcallkind::TailCallKind;
 
 namespace detail {
+/// Deprecated parameter name retained for LLVM IR export.
+inline constexpr StringLiteral kNoCaptureAttrName = "llvm.nocapture";
+
 /// Checks whether the given type is an LLVM type that can be loaded or stored.
 bool isValidLoadStoreImpl(Type type, ptr::AtomicOrdering ordering,
                           std::optional<int64_t> alignment,

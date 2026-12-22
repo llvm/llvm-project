@@ -156,7 +156,6 @@ struct LibLTOCodeGenerator : LTOCodeGenerator {
   LibLTOCodeGenerator() : LTOCodeGenerator(*LTOContext) { init(); }
   LibLTOCodeGenerator(std::unique_ptr<LLVMContext> Context)
       : LTOCodeGenerator(*Context), OwnedContext(std::move(Context)) {
-    OwnedContext->getLibraryOptions().assign(LTOContext->getLibraryOptions());
     init();
   }
 
@@ -396,7 +395,8 @@ static lto_code_gen_t createCodeGen(bool InLocalContext) {
       codegen::getTargetOptions(LTOContext->getLibraryOptions(), Triple());
 
   LibLTOCodeGenerator *CodeGen =
-      InLocalContext ? new LibLTOCodeGenerator(std::make_unique<LLVMContext>())
+      InLocalContext ? new LibLTOCodeGenerator(std::make_unique<LLVMContext>(
+                           &LTOContext->getLibraryOptions()))
                      : new LibLTOCodeGenerator();
   CodeGen->setTargetOptions(Options);
   return wrap(CodeGen);
@@ -470,8 +470,13 @@ static void maybeParseOptions(lto_code_gen_t cg) {
     // Later code generators in a local context copy the options from
     // LTOContext.
     if (CG->OwnedContext)
-      LTOContext->getLibraryOptions().assign(
-          CG->getContext().getLibraryOptions());
+      LTOContext->setLibraryOptions(CG->getContext().getLibraryOptions());
+    // The target options were read when the generator was created. Read them
+    // again to pick up the options that were just parsed, unless
+    // lto_set_debug_options already parsed them before that.
+    if (optionParsingState == OptParsingState::NotParsed)
+      CG->setTargetOptions(
+          codegen::getTargetOptions(LTOContext->getLibraryOptions(), Triple()));
     lto_add_attrs(cg);
     optionParsingState = OptParsingState::Done;
   }
@@ -516,8 +521,10 @@ static void parseDebugOptions(ArrayRef<const char *> Options) {
   lto_initialize();
   std::vector<const char *> CodegenArgv(1, "libLTO");
   append_range(CodegenArgv, Options);
-  cl::parseCommandLineOptions(LTOContext->getLibraryOptions(),
-                              codegen::getToolOptions(), CodegenArgv);
+  cl::LibraryOptionsContext OptionsContext;
+  cl::parseCommandLineOptions(OptionsContext, codegen::getToolOptions(),
+                              CodegenArgv);
+  LTOContext->setLibraryOptions(OptionsContext);
 }
 
 void lto_set_debug_options(const char *const *options, int number) {

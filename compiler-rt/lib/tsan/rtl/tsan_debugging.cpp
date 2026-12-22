@@ -18,7 +18,7 @@
 
 using namespace __tsan;
 
-static const char *ReportTypeDescription(ReportType typ) {
+const char* __tsan::ReportTypeDescription(ReportType typ) {
   switch (typ) {
     case ReportTypeRace: return "data-race";
     case ReportTypeVptrRace: return "data-race-vptr";

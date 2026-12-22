@@ -60,21 +60,21 @@ define void @vararg_fixed_0(...) nounwind {
 ; CHECK-NEXT:    l32i a2, a8, 0
 ; CHECK-NEXT:    l32r a8, .LCPI1_0
 ; CHECK-NEXT:    callx0 a8
-; CHECK-NEXT:    l32i a7, a1, 20
-; CHECK-NEXT:    addi a10, a7, 4
+; CHECK-NEXT:    l32i a11, a1, 20
+; CHECK-NEXT:    addi a10, a11, 4
 ; CHECK-NEXT:    l32i a9, a1, 16
 ; CHECK-NEXT:    l32i a8, a1, 12
-; CHECK-NEXT:    or a11, a8, a8
+; CHECK-NEXT:    or a7, a8, a8
 ; CHECK-NEXT:    blt a12, a10, .LBB1_6
 ; CHECK-NEXT:  # %bb.5: # %entry
-; CHECK-NEXT:    or a11, a9, a9
+; CHECK-NEXT:    or a7, a9, a9
 ; CHECK-NEXT:  .LBB1_6: # %entry
 ; CHECK-NEXT:    bge a12, a10, .LBB1_8
 ; CHECK-NEXT:  # %bb.7:
-; CHECK-NEXT:    addi a10, a7, 40
+; CHECK-NEXT:    addi a10, a11, 40
 ; CHECK-NEXT:  .LBB1_8: # %entry
 ; CHECK-NEXT:    s32i a10, a1, 20
-; CHECK-NEXT:    add a10, a10, a11
+; CHECK-NEXT:    add a10, a10, a7
 ; CHECK-NEXT:    addi a7, a10, -4
 ; CHECK-NEXT:    l32i a11, a1, 20
 ; CHECK-NEXT:    addi a10, a11, 4
@@ -145,21 +145,21 @@ define void @vararg_fixed_1(i32 %a1, ...) nounwind {
 ; CHECK-NEXT:    add a2, a8, a2
 ; CHECK-NEXT:    l32r a8, .LCPI2_0
 ; CHECK-NEXT:    callx0 a8
-; CHECK-NEXT:    l32i a7, a1, 8
-; CHECK-NEXT:    addi a10, a7, 4
+; CHECK-NEXT:    l32i a11, a1, 8
+; CHECK-NEXT:    addi a10, a11, 4
 ; CHECK-NEXT:    l32i a9, a1, 4
 ; CHECK-NEXT:    l32i a8, a1, 0
-; CHECK-NEXT:    or a11, a8, a8
+; CHECK-NEXT:    or a7, a8, a8
 ; CHECK-NEXT:    blt a12, a10, .LBB2_6
 ; CHECK-NEXT:  # %bb.5: # %entry
-; CHECK-NEXT:    or a11, a9, a9
+; CHECK-NEXT:    or a7, a9, a9
 ; CHECK-NEXT:  .LBB2_6: # %entry
 ; CHECK-NEXT:    bge a12, a10, .LBB2_8
 ; CHECK-NEXT:  # %bb.7:
-; CHECK-NEXT:    addi a10, a7, 40
+; CHECK-NEXT:    addi a10, a11, 40
 ; CHECK-NEXT:  .LBB2_8: # %entry
 ; CHECK-NEXT:    s32i a10, a1, 8
-; CHECK-NEXT:    add a10, a10, a11
+; CHECK-NEXT:    add a10, a10, a7
 ; CHECK-NEXT:    addi a7, a10, -4
 ; CHECK-NEXT:    l32i a11, a1, 8
 ; CHECK-NEXT:    addi a10, a11, 4
@@ -229,21 +229,21 @@ define void @vararg_fixed_4(i32 %a1, i32 %a2, i32 %a3, i32 %a4, ...) nounwind {
 ; CHECK-NEXT:    add a2, a8, a2
 ; CHECK-NEXT:    l32r a8, .LCPI3_0
 ; CHECK-NEXT:    callx0 a8
-; CHECK-NEXT:    l32i a7, a1, 20
-; CHECK-NEXT:    addi a10, a7, 4
+; CHECK-NEXT:    l32i a11, a1, 20
+; CHECK-NEXT:    addi a10, a11, 4
 ; CHECK-NEXT:    l32i a9, a1, 16
 ; CHECK-NEXT:    l32i a8, a1, 12
-; CHECK-NEXT:    or a11, a8, a8
+; CHECK-NEXT:    or a7, a8, a8
 ; CHECK-NEXT:    blt a12, a10, .LBB3_6
 ; CHECK-NEXT:  # %bb.5: # %entry
-; CHECK-NEXT:    or a11, a9, a9
+; CHECK-NEXT:    or a7, a9, a9
 ; CHECK-NEXT:  .LBB3_6: # %entry
 ; CHECK-NEXT:    bge a12, a10, .LBB3_8
 ; CHECK-NEXT:  # %bb.7:
-; CHECK-NEXT:    addi a10, a7, 40
+; CHECK-NEXT:    addi a10, a11, 40
 ; CHECK-NEXT:  .LBB3_8: # %entry
 ; CHECK-NEXT:    s32i a10, a1, 20
-; CHECK-NEXT:    add a10, a10, a11
+; CHECK-NEXT:    add a10, a10, a7
 ; CHECK-NEXT:    addi a7, a10, -4
 ; CHECK-NEXT:    l32i a11, a1, 20
 ; CHECK-NEXT:    addi a10, a11, 4
@@ -314,21 +314,21 @@ define void @vararg_fixed_5(i32 %a1, i32 %a2, i32 %a3, i32 %a4, i32 %a5, ...) no
 ; CHECK-NEXT:    add a2, a8, a2
 ; CHECK-NEXT:    l32r a8, .LCPI4_0
 ; CHECK-NEXT:    callx0 a8
-; CHECK-NEXT:    l32i a7, a1, 8
-; CHECK-NEXT:    addi a10, a7, 4
+; CHECK-NEXT:    l32i a11, a1, 8
+; CHECK-NEXT:    addi a10, a11, 4
 ; CHECK-NEXT:    l32i a9, a1, 4
 ; CHECK-NEXT:    l32i a8, a1, 0
-; CHECK-NEXT:    or a11, a8, a8
+; CHECK-NEXT:    or a7, a8, a8
 ; CHECK-NEXT:    blt a12, a10, .LBB4_7
 ; CHECK-NEXT:  # %bb.6: # %entry
-; CHECK-NEXT:    or a11, a9, a9
+; CHECK-NEXT:    or a7, a9, a9
 ; CHECK-NEXT:  .LBB4_7: # %entry
 ; CHECK-NEXT:    bge a12, a10, .LBB4_9
 ; CHECK-NEXT:  # %bb.8:
-; CHECK-NEXT:    addi a10, a7, 40
+; CHECK-NEXT:    addi a10, a11, 40
 ; CHECK-NEXT:  .LBB4_9: # %entry
 ; CHECK-NEXT:    s32i a10, a1, 8
-; CHECK-NEXT:    add a10, a10, a11
+; CHECK-NEXT:    add a10, a10, a7
 ; CHECK-NEXT:    addi a7, a10, -4
 ; CHECK-NEXT:    l32i a11, a1, 8
 ; CHECK-NEXT:    addi a10, a11, 4
@@ -396,21 +396,21 @@ define void @vararg_fixed_6(i32 %a1, i32 %a2, i32 %a3, i32 %a4, i32 %a5, i32 %a6
 ; CHECK-NEXT:    add a2, a8, a2
 ; CHECK-NEXT:    l32r a8, .LCPI5_0
 ; CHECK-NEXT:    callx0 a8
-; CHECK-NEXT:    l32i a7, a1, 12
-; CHECK-NEXT:    addi a10, a7, 4
+; CHECK-NEXT:    l32i a11, a1, 12
+; CHECK-NEXT:    addi a10, a11, 4
 ; CHECK-NEXT:    l32i a9, a1, 8
 ; CHECK-NEXT:    l32i a8, a1, 4
-; CHECK-NEXT:    or a11, a8, a8
+; CHECK-NEXT:    or a7, a8, a8
 ; CHECK-NEXT:    blt a12, a10, .LBB5_6
 ; CHECK-NEXT:  # %bb.5: # %entry
-; CHECK-NEXT:    or a11, a9, a9
+; CHECK-NEXT:    or a7, a9, a9
 ; CHECK-NEXT:  .LBB5_6: # %entry
 ; CHECK-NEXT:    bge a12, a10, .LBB5_8
 ; CHECK-NEXT:  # %bb.7:
-; CHECK-NEXT:    addi a10, a7, 40
+; CHECK-NEXT:    addi a10, a11, 40
 ; CHECK-NEXT:  .LBB5_8: # %entry
 ; CHECK-NEXT:    s32i a10, a1, 12
-; CHECK-NEXT:    add a10, a10, a11
+; CHECK-NEXT:    add a10, a10, a7
 ; CHECK-NEXT:    addi a7, a10, -4
 ; CHECK-NEXT:    l32i a11, a1, 12
 ; CHECK-NEXT:    addi a10, a11, 4
@@ -478,21 +478,21 @@ define void @vararg_fixed_7(i32 %a1, i32 %a2, i32 %a3, i32 %a4, i32 %a5, i32 %a6
 ; CHECK-NEXT:    add a2, a8, a2
 ; CHECK-NEXT:    l32r a8, .LCPI6_0
 ; CHECK-NEXT:    callx0 a8
-; CHECK-NEXT:    l32i a7, a1, 12
-; CHECK-NEXT:    addi a10, a7, 4
+; CHECK-NEXT:    l32i a11, a1, 12
+; CHECK-NEXT:    addi a10, a11, 4
 ; CHECK-NEXT:    l32i a9, a1, 8
 ; CHECK-NEXT:    l32i a8, a1, 4
-; CHECK-NEXT:    or a11, a8, a8
+; CHECK-NEXT:    or a7, a8, a8
 ; CHECK-NEXT:    blt a12, a10, .LBB6_6
 ; CHECK-NEXT:  # %bb.5: # %entry
-; CHECK-NEXT:    or a11, a9, a9
+; CHECK-NEXT:    or a7, a9, a9
 ; CHECK-NEXT:  .LBB6_6: # %entry
 ; CHECK-NEXT:    bge a12, a10, .LBB6_8
 ; CHECK-NEXT:  # %bb.7:
-; CHECK-NEXT:    addi a10, a7, 40
+; CHECK-NEXT:    addi a10, a11, 40
 ; CHECK-NEXT:  .LBB6_8: # %entry
 ; CHECK-NEXT:    s32i a10, a1, 12
-; CHECK-NEXT:    add a10, a10, a11
+; CHECK-NEXT:    add a10, a10, a7
 ; CHECK-NEXT:    addi a7, a10, -4
 ; CHECK-NEXT:    l32i a11, a1, 12
 ; CHECK-NEXT:    addi a10, a11, 4

@@ -134,7 +134,7 @@ void test_omp_parallel_master_copyin(int *a) {
 // CHECK-NEXT:   [[TMP20:%.*]] = load ptr, ptr [[TMP0]], align 8
 // CHECK-NEXT:   [[TMP21:%.*]] = load i32, ptr [[I]], align 4
 // CHECK-NEXT:   [[IDXPROM:%.*]] = sext i32 [[TMP21]] to i64
-// CHECK-NEXT:   [[ARRAYIDX:%.*]] = getelementptr inbounds i32, ptr [[TMP20]], i64 [[IDXPROM]]
+// CHECK-NEXT:   [[ARRAYIDX:%.*]] = getelementptr inbounds [4 x i8], ptr [[TMP20]], i64 [[IDXPROM]]
 // CHECK-NEXT:   store i32 [[ADD2]], ptr [[ARRAYIDX]], align 4
 // CHECK-NEXT:   br label [[OMP_BODY_CONTINUE:%.*]]
 // CHECK:      omp.body.continue:
@@ -237,7 +237,7 @@ void test_omp_parallel_master_copyin(int *a) {
 // CHECK-NEXT:   [[TMP20:%.*]] = load ptr, ptr [[TMP0]], align 8
 // CHECK-NEXT:   [[TMP21:%.*]] = load i32, ptr [[I]], align 4
 // CHECK-NEXT:   [[IDXPROM:%.*]] = sext i32 [[TMP21]] to i64
-// CHECK-NEXT:   [[ARRAYIDX:%.*]] = getelementptr inbounds i32, ptr [[TMP20]], i64 [[IDXPROM]]
+// CHECK-NEXT:   [[ARRAYIDX:%.*]] = getelementptr inbounds [4 x i8], ptr [[TMP20]], i64 [[IDXPROM]]
 // CHECK-NEXT:   store i32 [[ADD2]], ptr [[ARRAYIDX]], align 4
 // CHECK-NEXT:   br label [[OMP_BODY_CONTINUE:%.*]]
 // CHECK:      omp.body.continue:
@@ -337,7 +337,7 @@ void test_omp_parallel_master_copyin(int *a) {
 // CHECK-NEXT:   [[TMP20:%.*]] = load ptr, ptr [[TMP0]], align 8, !llvm.access.group
 // CHECK-NEXT:   [[TMP21:%.*]] = load i32, ptr [[I]], align 4, !llvm.access.group
 // CHECK-NEXT:   [[IDXPROM:%.*]] = sext i32 [[TMP21]] to i64
-// CHECK-NEXT:   [[ARRAYIDX:%.*]] = getelementptr inbounds i32, ptr [[TMP20]], i64 [[IDXPROM]]
+// CHECK-NEXT:   [[ARRAYIDX:%.*]] = getelementptr inbounds [4 x i8], ptr [[TMP20]], i64 [[IDXPROM]]
 // CHECK-NEXT:   store i32 [[ADD2]], ptr [[ARRAYIDX]], align 4, !llvm.access.group
 // CHECK-NEXT:   br label [[OMP_BODY_CONTINUE:%.*]]
 // CHECK:      omp.body.continue:
@@ -517,7 +517,7 @@ void test_omp_parallel_master_copyin(int *a) {
 // CHECK-NEXT:   [[TMP17:%.*]] = load ptr, ptr [[TMP0]], align 8
 // CHECK-NEXT:   [[TMP18:%.*]] = load i32, ptr [[I]], align 4
 // CHECK-NEXT:   [[IDXPROM:%.*]] = sext i32 [[TMP18]] to i64
-// CHECK-NEXT:   [[ARRAYIDX:%.*]] = getelementptr inbounds i32, ptr [[TMP17]], i64 [[IDXPROM]]
+// CHECK-NEXT:   [[ARRAYIDX:%.*]] = getelementptr inbounds [4 x i8], ptr [[TMP17]], i64 [[IDXPROM]]
 // CHECK-NEXT:   store i32 [[ADD]], ptr [[ARRAYIDX]], align 4
 // CHECK-NEXT:   br label [[FOR_INC:%.*]]
 // CHECK:      for.inc:

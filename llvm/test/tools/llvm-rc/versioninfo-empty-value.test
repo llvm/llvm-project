@@ -1,0 +1,62 @@
+; RUN: split-file %s %t
+; RUN: llvm-rc -no-preprocess /FO %t/out.res -- %t/test.rc
+; RUN: llvm-readobj %t/out.res | FileCheck %s
+
+; To match rc.exe, empty VERSIONINFO VALUE strings ("", L"", or "\0", including
+; empty comma-separated groups) omit the NUL terminator so that wValueLength = 0
+; when all groups are empty. Non-empty groups (including those with a trailing
+; "\0") still have a single NUL terminator.
+
+; CHECK:      Resource type (int): VERSIONINFO (ID 16)
+; CHECK-NEXT: Resource name (int): 1
+; CHECK-NEXT: Data version: 0
+; CHECK-NEXT: Memory flags: 0x30
+; CHECK-NEXT: Language ID: 1033
+; CHECK-NEXT: Version (major): 0
+; CHECK-NEXT: Version (minor): 0
+; CHECK-NEXT: Characteristics: 0
+; CHECK-NEXT: Data size: 312
+; CHECK-NEXT: Data: (
+; CHECK-NEXT:   0000: 38013400 00005600 53005F00 56004500  |8.4...V.S._.V.E.|
+; CHECK-NEXT:   0010: 52005300 49004F00 4E005F00 49004E00  |R.S.I.O.N._.I.N.|
+; CHECK-NEXT:   0020: 46004F00 00000000 BD04EFFE 00000100  |F.O.............|
+; CHECK-NEXT:   0030: 00000000 00000000 00000000 00000000  |................|
+; CHECK-NEXT:   0040: 00000000 00000000 00000000 00000000  |................|
+; CHECK-NEXT:   0050: 00000000 00000000 00000000 DC000000  |................|
+; CHECK-NEXT:   0060: 01005300 74007200 69006E00 67004600  |..S.t.r.i.n.g.F.|
+; CHECK-NEXT:   0070: 69006C00 65004900 6E006600 6F000000  |i.l.e.I.n.f.o...|
+; CHECK-NEXT:   0080: B8000000 01003000 34003000 39003000  |......0.4.0.9.0.|
+; CHECK-NEXT:   0090: 34004200 30000000 0C000000 01004100  |4.B.0.........A.|
+; CHECK-NEXT:   00A0: 00000000 0C000000 01004100 41000000  |..........A.A...|
+; CHECK-NEXT:   00B0: 0C000000 01004200 00000000 0C000000  |......B.........|
+; CHECK-NEXT:   00C0: 01004300 00000000 14000400 01004400  |..C...........D.|
+; CHECK-NEXT:   00D0: 00000000 61006200 63000000 10000200  |....a.b.c.......|
+; CHECK-NEXT:   00E0: 01004500 00000000 78000000 0C000000  |..E.....x.......|
+; CHECK-NEXT:   00F0: 01004600 00000000 10000200 01004700  |..F...........G.|
+; CHECK-NEXT:   0100: 00000000 61000000 10000200 01004800  |....a.........H.|
+; CHECK-NEXT:   0110: 00000000 61000000 14000400 01004900  |....a.........I.|
+; CHECK-NEXT:   0120: 00000000 61000000 62000000 0C000000  |....a...b.......|
+; CHECK-NEXT:   0130: 01004A00 00000000                    |..J.....|
+; CHECK-NEXT: )
+
+;--- test.rc
+1 VERSIONINFO
+BEGIN
+  BLOCK "StringFileInfo"
+  BEGIN
+    BLOCK "040904B0"
+    BEGIN
+      VALUE "A", ""
+      VALUE "AA", ""
+      VALUE "B", "\0"
+      VALUE "C", "" ""
+      VALUE "D", "abc\0"
+      VALUE "E", "x"
+      VALUE "F", "", ""
+      VALUE "G", "", "a"
+      VALUE "H", "a", ""
+      VALUE "I", "a", "", "b"
+      VALUE "J", L""
+    END
+  END
+END

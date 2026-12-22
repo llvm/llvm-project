@@ -45,9 +45,10 @@ public:
   void ModulesDidLoad(lldb_private::ModuleList &module_list) override;
 
 private:
-  lldb::addr_t GetSymbolAddress(lldb_private::ModuleList &module_list,
-                                lldb_private::ConstString name,
-                                lldb::SymbolType symbol_type) const;
+  lldb_private::ProcessAddress
+  GetSymbolAddress(lldb_private::ModuleList &module_list,
+                   lldb_private::ConstString name,
+                   lldb::SymbolType symbol_type) const;
 
   void SetJITBreakpoint(lldb_private::ModuleList &module_list);
 

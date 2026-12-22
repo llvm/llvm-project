@@ -29,11 +29,11 @@ void mlir::bufferization::buildBufferDeallocationPipeline(
   pm.addPass(createCanonicalizerPass());
 
   OwnershipBasedBufferDeallocationPassOptions deallocationOptions{
-      options.privateFunctionDynamicOwnership};
+      options.privateFunctionDynamicOwnership, options.allocationOp};
   pm.addPass(createOwnershipBasedBufferDeallocationPass(deallocationOptions));
   pm.addPass(createCanonicalizerPass());
   pm.addPass(createBufferDeallocationSimplificationPass());
-  pm.addPass(createLowerDeallocationsPass());
+  pm.addPass(createLowerDeallocationsPass({options.allocationOp}));
   pm.addPass(createCSEPass());
   pm.addPass(createCanonicalizerPass());
 }

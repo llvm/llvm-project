@@ -44,9 +44,7 @@ using namespace llvm::opt;
 
 static bool canExecute(llvm::vfs::FileSystem &VFS, StringRef Path) {
   auto Status = VFS.status(Path);
-  if (!Status)
-    return false;
-  return (Status->getPermissions() & llvm::sys::fs::perms::all_exe) != 0;
+  return Status && Status->isExecutable();
 }
 
 // Try to find Exe from a Visual Studio distribution.  This first tries to find
@@ -620,6 +618,11 @@ void MSVCToolChain::AddCudaIncludeArgs(const ArgList &DriverArgs,
 void MSVCToolChain::AddHIPIncludeArgs(const ArgList &DriverArgs,
                                       ArgStringList &CC1Args) const {
   RocmInstallation->AddHIPIncludeArgs(DriverArgs, CC1Args);
+}
+
+void MSVCToolChain::AddHIPIncludeArgsLate(const ArgList &DriverArgs,
+                                          ArgStringList &CC1Args) const {
+  RocmInstallation->AddHIPIncludeArgsLate(DriverArgs, CC1Args);
 }
 
 void MSVCToolChain::addSYCLIncludeArgs(const ArgList &DriverArgs,
