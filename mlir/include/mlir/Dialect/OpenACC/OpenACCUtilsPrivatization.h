@@ -7,26 +7,19 @@
 //===----------------------------------------------------------------------===//
 //
 // This file defines utility functions for OpenACC privatization: following a
-// value forward to the results that carry the same storage, backward to the
-// allocation it is derived from, and getting or creating a firstprivate recipe.
+// value forward to the results that carry the same storage, and backward to
+// the allocation it is derived from.
 //
 //===----------------------------------------------------------------------===//
 
 #ifndef MLIR_DIALECT_OPENACC_OPENACCUTILSPRIVATIZATION_H_
 #define MLIR_DIALECT_OPENACC_OPENACCUTILSPRIVATIZATION_H_
 
-#include "mlir/Dialect/OpenACC/OpenACC.h"
 #include "mlir/Dialect/OpenACC/OpenACCOpsInterfaces.h"
-#include "mlir/IR/Builders.h"
-#include "mlir/IR/BuiltinOps.h"
-#include "mlir/IR/Location.h"
 #include "mlir/IR/Operation.h"
 #include "mlir/IR/SymbolTable.h"
 #include "mlir/IR/Value.h"
-#include "mlir/IR/ValueRange.h"
 #include "llvm/ADT/SmallVector.h"
-#include "llvm/ADT/StringRef.h"
-#include <optional>
 
 namespace mlir {
 namespace acc {
@@ -66,16 +59,6 @@ bool collectOtherAddressOfs(
 /// collectOtherAddressOfs.
 Value findAllocationRoot(Value v, const SymbolTable *symTab = nullptr,
                          const SymbolUserMap *symbolUsers = nullptr);
-
-/// Returns the firstprivate recipe named \p recipeName in \p module. When none
-/// exists, creates one at the start of \p module and populates it from \p var.
-/// \p varName names the allocation in the init region. \p bounds are the
-/// subscripts of an array section. Returns nullopt when \p var cannot be
-/// privatized.
-std::optional<FirstprivateRecipeOp>
-getOrCreateFirstprivateRecipe(OpBuilder &builder, Location loc, ModuleOp module,
-                              StringRef recipeName, Value var,
-                              StringRef varName = "", ValueRange bounds = {});
 } // namespace acc
 } // namespace mlir
 

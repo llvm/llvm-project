@@ -176,18 +176,3 @@ Value acc::findAllocationRoot(Value v, const SymbolTable *symTab,
     return nullptr;
   }
 }
-
-std::optional<acc::FirstprivateRecipeOp> acc::getOrCreateFirstprivateRecipe(
-    OpBuilder &builder, Location loc, ModuleOp module, StringRef recipeName,
-    Value var, StringRef varName, ValueRange bounds) {
-  if (auto existing = module.lookupSymbol<FirstprivateRecipeOp>(recipeName)) {
-    return existing;
-  }
-
-  // A recipe is a module-level symbol. The builder may point inside a
-  // function, where it cannot be inserted.
-  OpBuilder::InsertionGuard guard(builder);
-  builder.setInsertionPointToStart(module.getBody());
-  return FirstprivateRecipeOp::createAndPopulate(builder, loc, recipeName, var,
-                                                 varName, bounds);
-}
