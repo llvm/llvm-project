@@ -245,6 +245,7 @@ enum class UnsafeOpKind {
   ChoicePayload,
   Unmodelled,
   LiteralOperatorByName,
+  ExplicitDestructorCall,
   IndirectCall,
   Call,
   Construct,
@@ -265,7 +266,8 @@ struct UnsafeOp {
 /// comparison, union member access, naming mutable static and thread_local
 /// variables, naming mutable members of const objects, inline assembly, and
 /// calling functions that are not safe, including implicit calls to
-/// constructors and destructors.
+/// constructors and destructors. Calling any destructor explicitly is one too:
+/// the object is destroyed again when its owner destroys it.
 ///
 /// Unsafe blocks and conditions marked 'unsafe' are not searched, nor are
 /// unevaluated operands or the bodies of lambdas.
@@ -500,7 +502,10 @@ public:
          ID == Builtin::BI__builtin_objc_memmove_collectable))
       return;
     // A call recovered from an error has already been diagnosed.
-    if (!CE->containsErrors() && !isSafeCallee(CE)) {
+    if (isExplicitDestructorCall(CE)) {
+      if (!CE->containsErrors() && !isExemptCall(CE))
+        found(CE, UnsafeOpKind::ExplicitDestructorCall);
+    } else if (!CE->containsErrors() && !isSafeCallee(CE)) {
       if (ExemptInits.count(CE) || isExemptCall(CE))
         exemptParamInits(CE->arguments());
       else if (FD)
@@ -798,6 +803,9 @@ private:
   /// Whether a call to a function that is not safe is exempt because an
   /// argument or the object is of unsafe-qualified type.
   bool isExemptCall(const CallExpr *CE) {
+    if (const auto *PDE = dyn_cast<CXXPseudoDestructorExpr>(
+            CE->getCallee()->IgnoreParens()))
+      return isUnsafeQualifiedOperand(PDE->getBase());
     if (const auto *MCE = dyn_cast<CXXMemberCallExpr>(CE))
       if (isUnsafeQualifiedOperand(MCE->getImplicitObjectArgument()))
         return true;
@@ -871,14 +879,18 @@ private:
     return !Known || !isSafeToCall(Ctx, Known);
   }
 
+  /// Whether \p CE is written as a destructor call, 'x.~T()' or 'p->~T()',
+  /// of a class or of any other type.
+  static bool isExplicitDestructorCall(const CallExpr *CE) {
+    return isa_and_nonnull<CXXDestructorDecl>(CE->getDirectCallee()) ||
+           isa<CXXPseudoDestructorExpr>(CE->getCallee()->IgnoreParens());
+  }
+
   bool isSafeCallee(const CallExpr *CE) {
     if (const FunctionDecl *FD = CE->getDirectCallee())
       return isSafeToCall(Ctx, FD) && !mayCallUnsafeOverride(CE, FD);
 
     const Expr *Callee = CE->getCallee()->IgnoreParens();
-    if (isa<CXXPseudoDestructorExpr>(Callee))
-      return true;
-
     QualType T = Callee->getType();
     if (T->isSpecificPlaceholderType(BuiltinType::BoundMember))
       T = Expr::findBoundMemberType(Callee);
