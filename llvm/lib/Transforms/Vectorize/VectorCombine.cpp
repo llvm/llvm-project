@@ -635,7 +635,7 @@ bool VectorCombine::foldDisjunctionToConstantMatch(Instruction &I) {
   SmallVector<Value *> Worklist = {&I};
   while (!Worklist.empty()) {
     auto *Op = dyn_cast<Instruction>(Worklist.pop_back_val());
-    if (!Op || ++NumVisited >= MaxInstrsToScan)
+    if (!Op || ++NumVisited >= Opts.vector_combine_max_scan_instrs)
       return false;
 
     if (Op != &I && !Op->hasOneUse())
@@ -647,13 +647,13 @@ bool VectorCombine::foldDisjunctionToConstantMatch(Instruction &I) {
     Constant *C;
     Value *Source = nullptr;
     if (match(Op, m_c_SpecificICmp(CmpInst::ICMP_EQ, m_Value(Source),
-                                   m_ConstantSplat(m_Constant(C)))) &&
+                                   m_Splat(m_Constant(C)))) &&
         !C->getType()->isPointerTy()) {
       // TODO: Extend to "not equals" compares.
       SearchValues.insert(C);
     } else if (match(Op, m_Intrinsic<Intrinsic::experimental_vector_match>(
                              m_Value(Source), m_Constant(C),
-                             m_ConstantSplat(m_SpecificInt(1))))) {
+                             m_Splat(m_SpecificInt(1))))) {
       // Merge with any previous vector match. This ensures the combine always
       // creates the largest possible match (even if the combine applies to an
       // `or` earlier in the chain).
