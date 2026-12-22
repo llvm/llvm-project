@@ -116,13 +116,25 @@ gpu.module @test_kernel {
 }
 
 // -----
+// The mem_desc layout gives the run length of a matrix op, and the store turns
+// it into lane_data. A row-major 64-wide row lets each lane write 4
+// neighbours. In a column-major mem_desc, neighbours along the inner dim are
+// apart in shared local memory (SLM), so each lane writes 1.
 gpu.module @test {
 // CHECK-LABEL: func.func @store_matrix(
-// CHECK-SAME: %[[ARG0:[0-9a-zA-Z]+]]: !xegpu.mem_desc<16x64xf16>) {
+// CHECK-SAME: %[[ARG0:[0-9a-zA-Z]+]]: !xegpu.mem_desc<16x64xf16>,
 // CHECK: %{{.*}} = arith.constant {layout_result_0 = #xegpu.layout<inst_data = [1, 16], lane_layout = [1, 16], lane_data = [1, 1]>} dense<0.000000e+00> : vector<16x16xf16>
-func.func @store_matrix(%arg0: !xegpu.mem_desc<16x64xf16>) {
+// CHECK: xegpu.store_matrix %{{.*}}, %{{.*}}[0, 0] <{layout = #xegpu.layout<inst_data = [1, 64], lane_layout = [1, 16], lane_data = [1, 4]>}> : vector<16x64xf32>, !xegpu.mem_desc<16x64xf32>
+// CHECK: xegpu.store_matrix %{{.*}}, %{{.*}}[0, 0] <{layout = #xegpu.layout<inst_data = [1, 16], lane_layout = [1, 16], lane_data = [1, 1]>}> : vector<16x64xf32>, !xegpu.mem_desc<16x64xf32, #xegpu.mem_layout<stride = [1, 16]>>
+func.func @store_matrix(%arg0: !xegpu.mem_desc<16x64xf16>,
+    %row: !xegpu.mem_desc<16x64xf32>,
+    %col: !xegpu.mem_desc<16x64xf32, #xegpu.mem_layout<stride = [1, 16]>>) {
   %cst = arith.constant dense<0.0000> : vector<16x16xf16>
   xegpu.store_matrix %cst, %arg0[8, 8]: vector<16x16xf16>, !xegpu.mem_desc<16x64xf16>
+  %ones = arith.constant dense<1.0> : vector<16x64xf32>
+  xegpu.store_matrix %ones, %row[0, 0] : vector<16x64xf32>, !xegpu.mem_desc<16x64xf32>
+  xegpu.store_matrix %ones, %col[0, 0]
+      : vector<16x64xf32>, !xegpu.mem_desc<16x64xf32, #xegpu.mem_layout<stride = [1, 16]>>
 
   return
 }
@@ -207,7 +219,7 @@ func.func @load_gather_with_coalesce_chunksize(%arg0: memref<8x16xf16>, %arg1: m
 
 gpu.module @test {
 // CHECK-LABEL: func.func @vector_shape_cast_expand_non_unit_dims(
-// CHECK: %[[LOAD:.*]] = xegpu.load %arg0[%[[STEP:.*]]], %[[CST:.*]] <{layout = #xegpu.layout<inst_data = [16], lane_layout = [16], lane_data = [1]>}> : memref<1024xf16>, vector<1024xindex>, vector<1024xi1> -> vector<1024xf16>
+// CHECK: %[[LOAD:.*]] = xegpu.load %arg0[%[[STEP:.*]]], %[[CST:.*]] <{contiguity = 1024 : i64, layout = #xegpu.layout<inst_data = [16], lane_layout = [16], lane_data = [1]>}> : memref<1024xf16>, vector<1024xindex>, vector<1024xi1> -> vector<1024xf16>
 // CHECK: %[[CAST:.*]] = vector.shape_cast %[[LOAD]] {layout_result_0 = #xegpu.layout<inst_data = [1, 1, 16], lane_layout = [1, 1, 16], lane_data = [1, 1, 1]>} : vector<1024xf16> to vector<8x8x16xf16>
 // CHECK: %[[CST_0:.*]] = arith.constant {layout_result_0 = #xegpu.slice<#xegpu.layout<inst_data = [1, 1, 16], lane_layout = [1, 1, 16], lane_data = [1, 1, 1]>, dims = [0]>} dense<0.000000e+00> : vector<8x16xf16>
 // CHECK: %[[CST_1:.*]] = arith.constant {layout_result_0 = #xegpu.slice<#xegpu.layout<inst_data = [1, 16], lane_layout = [1, 16], lane_data = [1, 1]>, dims = [0]>} dense<0.000000e+00> : vector<16xf16>
@@ -268,13 +280,14 @@ func.func @vector_2d_reduction_with_fractional_subgroup_size_1x4x1(%arg0: memref
 // -----
 gpu.module @test {
 // CHECK-LABEL: func.func @vector_shape_cast_expand_and_merge(
-// CHECK: %[[CST:.*]] = arith.constant {layout_result_0 = #xegpu.layout<inst_data = [16], lane_layout = [16], lane_data = [1]>} dense<true> : vector<256xi1>
-// CHECK: %[[STEP:.*]] = vector.step {layout_result_0 = #xegpu.layout<inst_data = [16], lane_layout = [16], lane_data = [1]>} : vector<256xindex>
-// CHECK: %[[LOAD:.*]] = xegpu.load %arg0[%[[STEP]]], %[[CST]] <{layout = #xegpu.layout<inst_data = [16], lane_layout = [16], lane_data = [1]>}> : memref<256xf16>, vector<256xindex>, vector<256xi1> -> vector<256xf16>
+// The step offsets are contiguous, so the load takes its consumer's lane_data.
+// CHECK: %[[CST:.*]] = arith.constant {layout_result_0 = #xegpu.layout<inst_data = [32], lane_layout = [16], lane_data = [2]>} dense<true> : vector<256xi1>
+// CHECK: %[[STEP:.*]] = vector.step {layout_result_0 = #xegpu.layout<inst_data = [32], lane_layout = [16], lane_data = [2]>} : vector<256xindex>
+// CHECK: %[[LOAD:.*]] = xegpu.load %arg0[%[[STEP]]], %[[CST]] <{contiguity = 256 : i64, layout = #xegpu.layout<inst_data = [32], lane_layout = [16], lane_data = [2]>}> : memref<256xf16>, vector<256xindex>, vector<256xi1> -> vector<256xf16>
 // CHECK: %[[CAST_0:.*]] = vector.shape_cast %[[LOAD]] {layout_result_0 = #xegpu.layout<inst_data = [1, 1, 32], lane_layout = [1, 1, 16], lane_data = [1, 1, 2]>} : vector<256xf16> to vector<2x4x32xf16>
 // CHECK: %[[CAST_1:.*]] = vector.shape_cast %[[CAST_0]] {layout_result_0 = #xegpu.layout<inst_data = [1, 32], lane_layout = [1, 16], lane_data = [1, 2]>} : vector<2x4x32xf16> to vector<1x256xf16>
 // CHECK: %[[CAST_2:.*]] = vector.shape_cast %[[CAST_1]] {layout_result_0 = #xegpu.layout<inst_data = [32], lane_layout = [16], lane_data = [2]>} : vector<1x256xf16> to vector<256xf16>
-// CHECK: xegpu.store %[[CAST_2]], %arg1[%[[STEP]]], %[[CST]] <{layout = #xegpu.layout<inst_data = [32], lane_layout = [16], lane_data = [2]>}> : vector<256xf16>, memref<256xf16>, vector<256xindex>, vector<256xi1>
+// CHECK: xegpu.store %[[CAST_2]], %arg1[%[[STEP]]], %[[CST]] <{contiguity = 256 : i64, layout = #xegpu.layout<inst_data = [32], lane_layout = [16], lane_data = [2]>}> : vector<256xf16>, memref<256xf16>, vector<256xindex>, vector<256xi1>
 func.func @vector_shape_cast_expand_and_merge(%arg0: memref<256xf16>, %arg1: memref<256xf16>) {
     %cst = arith.constant dense<true> : vector<256xi1>
     %0 = vector.step : vector<256xindex>
@@ -1035,6 +1048,224 @@ func.func @reduction_reuses_slice_keeps_order(%src: memref<16x32x32xf16>, %m: !x
   %bt = vector.transpose %b, [1, 2, 0] : vector<32x16x32xf16> to vector<16x32x32xf16>
   %s = vector.shape_cast %bt : vector<16x32x32xf16> to vector<16x1024xf16>
   xegpu.store_matrix %s, %m[0, 0] <{layout = #xegpu.layout<inst_data = [16, 32], lane_layout = [16, 1], lane_data = [1, 2], order = [0, 1]>}> : vector<16x1024xf16>, !xegpu.mem_desc<16x1024xf16>
+  return
+}
+}
+
+// -----
+// A contiguous load_matrix takes the lane_data its consumer asks for. The
+// second store gives only inst_data. Its completion gives 2 elements per lane,
+// and the first store, visited later, counts that as fixed.
+gpu.module @test {
+// CHECK-LABEL: func.func @load_store_matrix_row_major_contiguity(
+// CHECK: %[[LOAD:.*]] = xegpu.load_matrix %{{.*}}[0, 0] <{layout = #xegpu.layout<inst_data = [1, 32], lane_layout = [1, 16], lane_data = [1, 2]>}>
+// CHECK: %[[EXP:.*]] = math.exp %[[LOAD]] {layout_result_0 = #xegpu.layout<inst_data = [1, 32], lane_layout = [1, 16], lane_data = [1, 2]>}
+// CHECK: xegpu.store_matrix %[[EXP]], %{{.*}}[0, 32] <{layout = #xegpu.layout<inst_data = [1, 32], lane_layout = [1, 16], lane_data = [1, 2]>}>
+// CHECK-NOT: xegpu.convert_layout
+// CHECK: xegpu.store_matrix %[[EXP]], %{{.*}}[0, 0] <{layout = #xegpu.layout<inst_data = [1, 32], lane_layout = [1, 16], lane_data = [1, 2]>}>
+func.func @load_store_matrix_row_major_contiguity(%src: !xegpu.mem_desc<16x64xf32>,
+    %dst: !xegpu.mem_desc<16x64xf32>, %dst2: !xegpu.mem_desc<16x64xf32>) {
+  %v = xegpu.load_matrix %src[0, 0] : !xegpu.mem_desc<16x64xf32> -> vector<16x32xf32>
+  %e = math.exp %v : vector<16x32xf32>
+  xegpu.store_matrix %e, %dst[0, 32] : vector<16x32xf32>, !xegpu.mem_desc<16x64xf32>
+  xegpu.store_matrix %e, %dst2[0, 0] <{layout = #xegpu.layout<inst_data = [1, 32]>}>
+      : vector<16x32xf32>, !xegpu.mem_desc<16x64xf32>
+  return
+}
+}
+
+// -----
+// A column-major load_matrix has runs of 1, so it reads one element per
+// lane. The store could write two, but it follows the load instead.
+gpu.module @test {
+// CHECK-LABEL: func.func @load_matrix_col_major_capped(
+// CHECK: %[[LOAD:.*]] = xegpu.load_matrix %{{.*}}[0, 0] <{layout = #xegpu.layout<inst_data = [1, 16], lane_layout = [1, 16], lane_data = [1, 1]>}>
+// CHECK: xegpu.store_matrix %[[LOAD]], %{{.*}}[0, 0] <{layout = #xegpu.layout<inst_data = [1, 16], lane_layout = [1, 16], lane_data = [1, 1]>}>
+func.func @load_matrix_col_major_capped(
+    %src: !xegpu.mem_desc<16x64xf32, #xegpu.mem_layout<stride = [1, 16]>>,
+    %dst: !xegpu.mem_desc<16x64xf32>) {
+  %v = xegpu.load_matrix %src[0, 0]
+      : !xegpu.mem_desc<16x64xf32, #xegpu.mem_layout<stride = [1, 16]>> -> vector<16x32xf32>
+  xegpu.store_matrix %v, %dst[0, 0] : vector<16x32xf32>, !xegpu.mem_desc<16x64xf32>
+  return
+}
+}
+
+// -----
+// Contiguous gather/scatter offsets with a uniform mask: two elements per lane.
+gpu.module @test {
+// CHECK-LABEL: func.func @gather_scatter_uniform_mask_contiguity(
+// CHECK: %[[LOAD:.*]] = xegpu.load %{{.*}}[%{{.*}}], %{{.*}} <{contiguity = 32 : i64, layout = #xegpu.layout<inst_data = [32], lane_layout = [16], lane_data = [2]>}>
+// CHECK: xegpu.store %[[LOAD]], %{{.*}}[%{{.*}}], %{{.*}} <{contiguity = 32 : i64, layout = #xegpu.layout<inst_data = [32], lane_layout = [16], lane_data = [2]>}>
+func.func @gather_scatter_uniform_mask_contiguity(%src: memref<256xf32>, %dst: memref<256xf32>) {
+  %offsets = vector.step : vector<32xindex>
+  %mask = arith.constant dense<true> : vector<32xi1>
+  %v = xegpu.load %src[%offsets], %mask
+      : memref<256xf32>, vector<32xindex>, vector<32xi1> -> vector<32xf32>
+  xegpu.store %v, %dst[%offsets], %mask
+      : vector<32xf32>, memref<256xf32>, vector<32xindex>, vector<32xi1>
+  return
+}
+}
+
+// -----
+// Same offsets, but the mask is not known to be uniform. The lowering gates a
+// lane's whole access on one mask bit, so each lane takes one element.
+gpu.module @test {
+// CHECK-LABEL: func.func @gather_scatter_non_uniform_mask(
+// CHECK: %[[LOAD:.*]] = xegpu.load %{{.*}}[%{{.*}}], %{{.*}} <{contiguity = 32 : i64, layout = #xegpu.layout<inst_data = [16], lane_layout = [16], lane_data = [1]>}>
+// CHECK: xegpu.store %[[LOAD]], %{{.*}}[%{{.*}}], %{{.*}} <{contiguity = 32 : i64, layout = #xegpu.layout<inst_data = [16], lane_layout = [16], lane_data = [1]>}>
+func.func @gather_scatter_non_uniform_mask(%src: memref<256xf32>, %dst: memref<256xf32>,
+    %mask: vector<32xi1>) {
+  %offsets = vector.step : vector<32xindex>
+  %v = xegpu.load %src[%offsets], %mask
+      : memref<256xf32>, vector<32xindex>, vector<32xi1> -> vector<32xf32>
+  xegpu.store %v, %dst[%offsets], %mask
+      : vector<32xf32>, memref<256xf32>, vector<32xindex>, vector<32xi1>
+  return
+}
+}
+
+// -----
+// Runs of 16 (the block width) and 6 elements per lane: the chunk must tile
+// both, so each lane writes 2 elements, never 6 across a block edge.
+gpu.module @test {
+// CHECK-LABEL: func.func @store_matrix_chunk_tiles_blocks(
+// CHECK: xegpu.store_matrix %{{.*}}, %{{.*}}[0, 0] <{layout = #xegpu.layout<inst_data = [1, 32], lane_layout = [1, 16], lane_data = [1, 2]>}>
+func.func @store_matrix_chunk_tiles_blocks(
+    %m: !xegpu.mem_desc<8x96xf32, #xegpu.mem_layout<block = [8, 16]>>) {
+  %cst = arith.constant dense<1.0> : vector<8x96xf32>
+  xegpu.store_matrix %cst, %m[0, 0]
+      : vector<8x96xf32>, !xegpu.mem_desc<8x96xf32, #xegpu.mem_layout<block = [8, 16]>>
+  return
+}
+}
+
+// -----
+// Runs of 3 and a consumer asking for 2 elements per lane: no chunk above 1
+// tiles both, so the load takes 1 element per lane.
+gpu.module @test {
+// CHECK-LABEL: func.func @load_matrix_chunk_tiles_runs(
+// CHECK: xegpu.load_matrix %{{.*}}[0, 0] <{layout = #xegpu.layout<inst_data = [1, 16], lane_layout = [1, 16], lane_data = [1, 1]>}>
+func.func @load_matrix_chunk_tiles_runs(
+    %src: !xegpu.mem_desc<8x96xf32, #xegpu.mem_layout<block = [8, 3]>>,
+    %dst: !xegpu.mem_desc<8x96xf32>) {
+  %v = xegpu.load_matrix %src[0, 0]
+      : !xegpu.mem_desc<8x96xf32, #xegpu.mem_layout<block = [8, 3]>> -> vector<8x96xf32>
+  xegpu.store_matrix %v, %dst[0, 0] <{layout = #xegpu.layout<inst_data = [1, 32], lane_layout = [1, 16], lane_data = [1, 2]>}>
+      : vector<8x96xf32>, !xegpu.mem_desc<8x96xf32>
+  return
+}
+}
+
+// -----
+// Blocked: the row covers columns [1, 33), all inside one 64-wide block, so
+// the whole row is one run. Each lane gets 2 elements.
+gpu.module @test {
+// CHECK-LABEL: func.func @store_matrix_blocked_fits_one_block(
+// CHECK: xegpu.store_matrix %{{.*}}, %{{.*}}[0, 1] <{layout = #xegpu.layout<inst_data = [1, 32], lane_layout = [1, 16], lane_data = [1, 2]>
+func.func @store_matrix_blocked_fits_one_block(
+    %m: !xegpu.mem_desc<8x128xf32, #xegpu.mem_layout<block = [8, 64]>>) {
+  %cst = arith.constant dense<1.0> : vector<8x32xf32>
+  xegpu.store_matrix %cst, %m[0, 1]
+      : vector<8x32xf32>, !xegpu.mem_desc<8x128xf32, #xegpu.mem_layout<block = [8, 64]>>
+  return
+}
+}
+
+// -----
+// Blocked: the innermost offset is 4, the row is 128 wide, and the blocks are
+// 16 wide. gcd(128, 16, 4) = 4, so runs of 4 never cross a block edge. Each
+// lane gets 4 elements, not 8. A negative offset gives 1 element per lane: the
+// blocked address divides it by 16 rounding toward zero, so the block edges
+// do not fall at multiples of 16.
+gpu.module @test {
+// CHECK-LABEL: func.func @store_matrix_blocked_misaligned(
+// CHECK: xegpu.store_matrix %{{.*}}, %{{.*}}[0, 4] <{layout = #xegpu.layout<inst_data = [1, 64], lane_layout = [1, 16], lane_data = [1, 4]>
+// CHECK: xegpu.store_matrix %{{.*}}, %{{.*}}[0, -16] <{layout = #xegpu.layout<inst_data = [1, 16], lane_layout = [1, 16], lane_data = [1, 1]>
+func.func @store_matrix_blocked_misaligned(
+    %m: !xegpu.mem_desc<8x256xf32, #xegpu.mem_layout<block = [8, 16]>>) {
+  %cst = arith.constant dense<1.0> : vector<8x128xf32>
+  xegpu.store_matrix %cst, %m[0, 4]
+      : vector<8x128xf32>, !xegpu.mem_desc<8x256xf32, #xegpu.mem_layout<block = [8, 16]>>
+  xegpu.store_matrix %cst, %m[0, -16]
+      : vector<8x128xf32>, !xegpu.mem_desc<8x256xf32, #xegpu.mem_layout<block = [8, 16]>>
+  return
+}
+}
+
+// -----
+// A convert_layout whose layouts give no lane_data takes its lane_data from
+// its users, so the stores on both sides of it share one lane_data. The
+// anchored store fixes 2, and both other stores match it, whatever the visit
+// order.
+gpu.module @test {
+// CHECK-LABEL: func.func @convert_layout_without_lane_data(
+// CHECK: %[[V:.*]] = xegpu.load_matrix {{.*}}lane_data = [1, 2]>}>
+// CHECK-NEXT: xegpu.store_matrix %[[V]], {{.*}}lane_data = [1, 2]>}>
+// CHECK-NEXT: %[[W:.*]] = xegpu.convert_layout %[[V]] {{.*}}lane_data = [1, 2]>}>
+// CHECK-NEXT: xegpu.store_matrix %[[V]], {{.*}}lane_data = [1, 2]>}>
+// CHECK-NEXT: xegpu.store_matrix %[[W]], {{.*}}lane_data = [1, 2]>}>
+func.func @convert_layout_without_lane_data(%src: !xegpu.mem_desc<1x64xf32>,
+    %a: !xegpu.mem_desc<1x64xf32>, %b: !xegpu.mem_desc<1x64xf32>,
+    %c: !xegpu.mem_desc<1x64xf32>) {
+  %v = xegpu.load_matrix %src[0, 0] : !xegpu.mem_desc<1x64xf32> -> vector<1x32xf32>
+  xegpu.store_matrix %v, %a[0, 0] : vector<1x32xf32>, !xegpu.mem_desc<1x64xf32>
+  %w = xegpu.convert_layout %v <{target_layout = #xegpu.layout<inst_data = [1, 32]>}>
+      : vector<1x32xf32>
+  xegpu.store_matrix %v, %b[0, 0] : vector<1x32xf32>, !xegpu.mem_desc<1x64xf32>
+  xegpu.store_matrix %w, %c[0, 0]
+      <{layout = #xegpu.layout<inst_data = [1, 32], lane_layout = [1, 16], lane_data = [1, 2]>}>
+      : vector<1x32xf32>, !xegpu.mem_desc<1x64xf32>
+  return
+}
+}
+
+// -----
+// Blocked with a dynamic innermost offset: a run of 2 could cross a block
+// edge, so each lane gets 1 element.
+gpu.module @test {
+// CHECK-LABEL: func.func @store_matrix_blocked_dynamic_offset(
+// CHECK: xegpu.store_matrix %{{.*}}, %{{.*}}[0, %{{.*}}] <{layout = #xegpu.layout<inst_data = [1, 16], lane_layout = [1, 16], lane_data = [1, 1]>
+func.func @store_matrix_blocked_dynamic_offset(
+    %m: !xegpu.mem_desc<8x256xf32, #xegpu.mem_layout<block = [8, 16]>>, %x: index) {
+  %cst = arith.constant dense<1.0> : vector<8x128xf32>
+  xegpu.store_matrix %cst, %m[0, %x]
+      : vector<8x128xf32>, !xegpu.mem_desc<8x256xf32, #xegpu.mem_layout<block = [8, 16]>>, index
+  return
+}
+}
+
+// -----
+// With `subgroup_block_io`, the block store gives lane k the elements k,
+// k + 16, ..., which matches one element per lane only. The runs of 16 are not
+// used.
+gpu.module @test {
+// CHECK-LABEL: func.func @store_matrix_block_io(
+// CHECK: xegpu.store_matrix %{{.*}}, %{{.*}}[0, 0] <{layout = #xegpu.layout<inst_data = [1, 16], lane_layout = [1, 16], lane_data = [1, 1]>, subgroup_block_io}>
+func.func @store_matrix_block_io(
+    %m: !xegpu.mem_desc<8x64xf32, #xegpu.mem_layout<block = [1, 16]>>) {
+  %cst = arith.constant dense<1.0> : vector<1x32xf32>
+  xegpu.store_matrix %cst, %m[0, 0] <{subgroup_block_io}>
+      : vector<1x32xf32>, !xegpu.mem_desc<8x64xf32, #xegpu.mem_layout<block = [1, 16]>>
+  return
+}
+}
+
+// -----
+// The type does not reject a block size of 0, or a block list with the wrong
+// length. Such descriptors give one element per lane.
+gpu.module @test {
+// CHECK-LABEL: func.func @store_matrix_malformed_blocks(
+// CHECK-COUNT-2: xegpu.store_matrix %{{.*}}, %{{.*}}[0, 0] <{layout = #xegpu.layout<inst_data = [1, 16], lane_layout = [1, 16], lane_data = [1, 1]>}>
+func.func @store_matrix_malformed_blocks(
+    %a: !xegpu.mem_desc<8x128xf32, #xegpu.mem_layout<block = [8, 0]>>,
+    %b: !xegpu.mem_desc<8x128xf32, #xegpu.mem_layout<block = [16]>>) {
+  %cst = arith.constant dense<1.0> : vector<8x32xf32>
+  xegpu.store_matrix %cst, %a[0, 0]
+      : vector<8x32xf32>, !xegpu.mem_desc<8x128xf32, #xegpu.mem_layout<block = [8, 0]>>
+  xegpu.store_matrix %cst, %b[0, 0]
+      : vector<8x32xf32>, !xegpu.mem_desc<8x128xf32, #xegpu.mem_layout<block = [16]>>
   return
 }
 }
