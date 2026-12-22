@@ -170,9 +170,12 @@ static void test_mremap_dontunmap_text(size_t page_size) {
   assert(munmap(dst, page_size) == 0);
 }
 
-// Read-only data in an executable segment, so TSan maps its shadow read-only.
-__attribute__((section(".text"), used))
-const char text_padding[2 * 65536] = {1};
+// Padding in the executable segment, so TSan maps its shadow read-only.
+asm(".pushsection .text\n"
+    "text_padding:\n"
+    ".space 2 * 65536\n"
+    ".popsection\n");
+extern "C" const char text_padding[2 * 65536];
 
 // MREMAP_FIXED moving a writable mapping over a page of .text.
 static void test_mremap_fixed_over_text(size_t page_size) {
