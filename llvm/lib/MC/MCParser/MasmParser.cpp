@@ -773,8 +773,10 @@ private:
   /// class.
   StringMap<BuiltinFunction> BuiltinFunctionMap;
 
+  /// If EndLoc is given, leave the closing parenthesis unconsumed and set
+  /// EndLoc to the location just past it.
   bool evaluateBuiltinMacroFunction(BuiltinFunction Function, StringRef Name,
-                                    std::string &Res);
+                                    std::string &Res, SMLoc *EndLoc = nullptr);
 
   // ".ascii", ".asciz", ".string"
   bool parseDirectiveAscii(StringRef IDVal, bool ZeroTerminated);
@@ -1060,6 +1062,8 @@ void MasmParser::jumpToLoc(SMLoc Loc, unsigned InBuffer,
 bool MasmParser::expandMacros() {
   const AsmToken &Tok = getTok();
   const std::string IDLower = Tok.getIdentifier().lower();
+  // Where lexing resumes after the expansion.
+  SMLoc ResumeLoc = Tok.getEndLoc();
 
   const llvm::MCAsmMacro *M = getContext().lookupMacro(IDLower);
   if (M && M->IsFunction && peekTok().is(AsmToken::LParen)) {
@@ -1087,7 +1091,8 @@ bool MasmParser::expandMacros() {
       return true;
     }
     std::string Res;
-    if (evaluateBuiltinMacroFunction(BuiltinFuncIt->getValue(), Name, Res)) {
+    if (evaluateBuiltinMacroFunction(BuiltinFuncIt->getValue(), Name, Res,
+                                     &ResumeLoc)) {
       return true;
     }
     ExpandedValue = Res;
@@ -1102,8 +1107,7 @@ bool MasmParser::expandMacros() {
       MemoryBuffer::getMemBufferCopy(*ExpandedValue, "<instantiation>");
 
   // Jump to the macro instantiation and prime the lexer.
-  CurBuffer =
-      SrcMgr.AddNewSourceBuffer(std::move(Instantiation), Tok.getEndLoc());
+  CurBuffer = SrcMgr.AddNewSourceBuffer(std::move(Instantiation), ResumeLoc);
   Lexer.setBuffer(SrcMgr.getMemoryBuffer(CurBuffer)->getBuffer(), nullptr,
                   /*EndStatementAtEOF=*/false);
   EndStatementAtEOFStack.push_back(false);
@@ -6292,8 +6296,8 @@ MasmParser::evaluateBuiltinTextMacro(BuiltinSymbol Symbol, SMLoc StartLoc) {
 }
 
 bool MasmParser::evaluateBuiltinMacroFunction(BuiltinFunction Function,
-                                              StringRef Name,
-                                              std::string &Res) {
+                                              StringRef Name, std::string &Res,
+                                              SMLoc *EndLoc) {
   if (parseToken(AsmToken::LParen, "invoking macro function '" + Name +
                                        "' requires arguments in parentheses")) {
     return true;
@@ -6309,7 +6313,13 @@ bool MasmParser::evaluateBuiltinMacroFunction(BuiltinFunction Function,
   MCAsmMacro M(Name, "", P, {}, true);
 
   MCAsmMacroArguments A;
-  if (parseMacroArguments(&M, A, AsmToken::RParen) || parseRParen()) {
+  if (parseMacroArguments(&M, A, AsmToken::RParen))
+    return true;
+  if (EndLoc) {
+    if (getTok().isNot(AsmToken::RParen))
+      return TokError("expected ')'");
+    *EndLoc = getTok().getEndLoc();
+  } else if (parseRParen()) {
     return true;
   }
 
