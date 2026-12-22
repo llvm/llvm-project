@@ -92,6 +92,14 @@ llvm.func @convert_float_to_tf32_no_rnd_mode(%src : f32) -> i32 {
 
 // -----
 
+llvm.func @convert_float_to_tf32_sat_mode(%src : f32) -> i32 {
+  // expected-error @below {{Only {none,satfinite} saturation modes supported for ConvertFloatToTF32Op.}}
+  %res = nvvm.convert.float.to.tf32 %src rnd = <rn> sat = <sat>
+  llvm.return %res : i32
+}
+
+// -----
+
 llvm.func @nvvm_st_bulk_initval_nonzero(%addr : !llvm.ptr, %size : i64) {
   // expected-error @below {{only 0 is supported for initVal, got 1}}
   nvvm.st.bulk %addr, size =  %size, init =  1 : !llvm.ptr, i64

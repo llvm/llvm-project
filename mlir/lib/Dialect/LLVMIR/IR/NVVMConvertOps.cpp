@@ -36,6 +36,7 @@ using namespace mlir::NVVM;
 
 LogicalResult ConvertFloatToTF32Op::verify() {
   using RndMode = NVVM::FPRoundingMode;
+  using SatMode = NVVM::SaturationMode;
   switch (getRnd()) {
   case RndMode::RNA:
     if (getRelu())
@@ -48,6 +49,16 @@ LogicalResult ConvertFloatToTF32Op::verify() {
     return emitError(
         "Only {rn,rz,rna} rounding modes supported for ConvertFloatToTF32Op.");
   }
+
+  switch (getSat()) {
+  case SatMode::NONE:
+  case SatMode::SATFINITE:
+    break;
+  case SatMode::SAT:
+    return emitError("Only {none,satfinite} saturation modes supported for "
+                     "ConvertFloatToTF32Op.");
+  }
+
   return success();
 }
 
