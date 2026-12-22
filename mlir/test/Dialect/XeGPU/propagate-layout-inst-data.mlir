@@ -1269,3 +1269,61 @@ func.func @store_matrix_malformed_blocks(
   return
 }
 }
+
+// -----
+// This plain 8-bit load_nd has lane_data = [1, 2] in its anchor. The extension
+// and the store keep that grouping.
+gpu.module @test {
+// CHECK-LABEL: func.func @store_matrix_matches_anchored_load_nd(
+// CHECK: %[[EXT:.*]] = arith.extsi %{{.*}} {layout_result_0 = #xegpu.layout<inst_data = [1, 32], lane_layout = [1, 16], lane_data = [1, 2]>}
+// CHECK: xegpu.store_matrix %[[EXT]], %{{.*}}[0, 0] <{layout = #xegpu.layout<inst_data = [1, 32], lane_layout = [1, 16], lane_data = [1, 2]>}>
+func.func @store_matrix_matches_anchored_load_nd(%src: memref<8x32xi8>, %dst: !xegpu.mem_desc<8x32xi16>) {
+  %td = xegpu.create_nd_tdesc %src : memref<8x32xi8> -> !xegpu.tensor_desc<8x32xi8>
+  %v = xegpu.load_nd %td[0, 0] <{layout = #xegpu.layout<inst_data = [8, 32], lane_layout = [1, 16], lane_data = [1, 2]>}> : !xegpu.tensor_desc<8x32xi8> -> vector<8x32xi8>
+  %w = arith.extsi %v : vector<8x32xi8> to vector<8x32xi16>
+  xegpu.store_matrix %w, %dst[0, 0] : vector<8x32xi16>, !xegpu.mem_desc<8x32xi16>
+  return
+}
+}
+
+// -----
+// Without an anchor layout, the load_nd's native lane_data for 8 bits is 2, so
+// the store takes 2 and the load_nd gets a layout it can deliver.
+gpu.module @test {
+// CHECK-LABEL: func.func @store_matrix_matches_native_load_nd(
+// CHECK: xegpu.load_nd %{{.*}}[0, 0] <{layout = #xegpu.layout<inst_data = [1, 32], lane_layout = [1, 16], lane_data = [1, 2]>}>
+// CHECK: xegpu.store_matrix %{{.*}}, %{{.*}}[0, 0] <{layout = #xegpu.layout<inst_data = [1, 32], lane_layout = [1, 16], lane_data = [1, 2]>}>
+func.func @store_matrix_matches_native_load_nd(%src: memref<8x32xi8>, %dst: !xegpu.mem_desc<8x32xi16>) {
+  %td = xegpu.create_nd_tdesc %src : memref<8x32xi8> -> !xegpu.tensor_desc<8x32xi8>
+  %v = xegpu.load_nd %td[0, 0] : !xegpu.tensor_desc<8x32xi8> -> vector<8x32xi8>
+  %w = arith.extsi %v : vector<8x32xi8> to vector<8x32xi16>
+  xegpu.store_matrix %w, %dst[0, 0] : vector<8x32xi16>, !xegpu.mem_desc<8x32xi16>
+  return
+}
+}
+
+// -----
+// The plain load_nd also feeds a dpas_mx, which can change its packing. That
+// user is outside the values the store shares a lane_data with, so the store
+// of the extension uses one element per lane.
+gpu.module @test {
+// CHECK-LABEL: func.func @store_matrix_load_nd_with_other_user(
+// CHECK: xegpu.load_nd %{{.*}}[0, 0] <{layout = #xegpu.layout<inst_data = [32, 16], lane_layout = [1, 16], lane_data = [4, 1]>}>
+// CHECK: xegpu.store_matrix %{{.*}}, %{{.*}}[0, 0] <{layout = #xegpu.layout<inst_data = [1, 16], lane_layout = [1, 16], lane_data = [1, 1]>}> : vector<32x32xf16>
+func.func @store_matrix_load_nd_with_other_user(%src: memref<32x32xf8E5M2>,
+    %lhs: vector<8x32xf8E5M2>, %dst1: !xegpu.mem_desc<8x32xbf16>,
+    %dst2: !xegpu.mem_desc<32x32xf16>) {
+  %td = xegpu.create_nd_tdesc %src : memref<32x32xf8E5M2> -> !xegpu.tensor_desc<32x32xf8E5M2>
+  %v = xegpu.load_nd %td[0, 0] : !xegpu.tensor_desc<32x32xf8E5M2> -> vector<32x32xf8E5M2>
+  %acc = arith.constant dense<0.0> : vector<8x32xbf16>
+  %sa = arith.constant dense<1.0> : vector<8x1xf8E8M0FNU>
+  %sb = arith.constant dense<1.0> : vector<1x32xf8E8M0FNU>
+  %c = xegpu.dpas_mx %lhs, %v, %acc scale_a = %sa scale_b = %sb
+      : (vector<8x32xf8E5M2>, vector<32x32xf8E5M2>, vector<8x32xbf16>,
+         vector<8x1xf8E8M0FNU>, vector<1x32xf8E8M0FNU>) -> vector<8x32xbf16>
+  xegpu.store_matrix %c, %dst1[0, 0] : vector<8x32xbf16>, !xegpu.mem_desc<8x32xbf16>
+  %w = arith.extf %v : vector<32x32xf8E5M2> to vector<32x32xf16>
+  xegpu.store_matrix %w, %dst2[0, 0] : vector<32x32xf16>, !xegpu.mem_desc<32x32xf16>
+  return
+}
+}

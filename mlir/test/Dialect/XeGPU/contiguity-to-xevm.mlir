@@ -463,3 +463,48 @@ gpu.func @bitcast_fractional_limit(%src: memref<128xf16>, %dst: memref<64xf32>,
   gpu.return
 }
 }
+
+// -----
+// A plain 8-bit load_nd holds 2 elements per lane, here set by its anchor. The
+// extension and the store keep that grouping, so no lane shuffle is needed.
+// CHECK-LABEL: gpu.func @store_matrix_after_anchored_load_nd
+// CHECK: xevm.blockload2d
+// CHECK-COUNT-8: llvm.store %{{.*}}, %{{.*}} : vector<2xi16>, !llvm.ptr<3>
+// CHECK-NOT: llvm.store
+// CHECK: gpu.return
+// FUNC-LABEL: gpu.func @store_matrix_after_anchored_load_nd
+// FUNC-NOT: xevm.bitcast_shuffle
+// FUNC: gpu.return
+gpu.module @test {
+gpu.func @store_matrix_after_anchored_load_nd(%src: memref<8x32xi8>,
+                                             %dst: !xegpu.mem_desc<8x32xi16>) {
+  %td = xegpu.create_nd_tdesc %src : memref<8x32xi8> -> !xegpu.tensor_desc<8x32xi8>
+  %v = xegpu.load_nd %td[0, 0]
+      <{layout = #xegpu.layout<inst_data = [8, 32], lane_layout = [1, 16], lane_data = [1, 2]>}>
+      : !xegpu.tensor_desc<8x32xi8> -> vector<8x32xi8>
+  %w = arith.extsi %v : vector<8x32xi8> to vector<8x32xi16>
+  xegpu.store_matrix %w, %dst[0, 0] : vector<8x32xi16>, !xegpu.mem_desc<8x32xi16>
+  gpu.return
+}
+}
+
+// -----
+// The same without an anchor: the load_nd's native packing gives 2 elements
+// per lane for 8 bits.
+// CHECK-LABEL: gpu.func @store_matrix_after_native_load_nd
+// CHECK-COUNT-8: llvm.store %{{.*}}, %{{.*}} : vector<2xi16>, !llvm.ptr<3>
+// CHECK-NOT: llvm.store
+// CHECK: gpu.return
+// FUNC-LABEL: gpu.func @store_matrix_after_native_load_nd
+// FUNC-NOT: xevm.bitcast_shuffle
+// FUNC: gpu.return
+gpu.module @test {
+gpu.func @store_matrix_after_native_load_nd(%src: memref<8x32xi8>,
+                                           %dst: !xegpu.mem_desc<8x32xi16>) {
+  %td = xegpu.create_nd_tdesc %src : memref<8x32xi8> -> !xegpu.tensor_desc<8x32xi8>
+  %v = xegpu.load_nd %td[0, 0] : !xegpu.tensor_desc<8x32xi8> -> vector<8x32xi8>
+  %w = arith.extsi %v : vector<8x32xi8> to vector<8x32xi16>
+  xegpu.store_matrix %w, %dst[0, 0] : vector<8x32xi16>, !xegpu.mem_desc<8x32xi16>
+  gpu.return
+}
+}

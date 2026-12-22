@@ -1331,6 +1331,11 @@ static int64_t getAnchorInnerLaneData(Operation *op) {
 ///     fixed. Without it: the run length (`contiguity` for a gather, see
 ///     getMatrixContiguity for a matrix load). A gather without `contiguity`,
 ///     or whose mask is not known to be uniform, gives 1;
+///   - a `load_nd` with anchor lane_data: that lane_data, as fixed. Without
+///     it: the elements one lane holds in the native block-load packing (2
+///     for an 8-bit type), as fixed. A `load_nd` with `packed` or `transpose`
+///     gives 1. A `dpas_mx` user can still change its packing; that user
+///     records a limit of 1, so the store uses 1;
 ///   - a convert_layout with target lane_data: that lane_data, as fixed. With
 ///     input lane_data only: nothing, since its result follows its users.
 ///     With neither: nothing, and the walk joins its source;
@@ -1411,7 +1416,20 @@ LayoutPropagation::getSharedLaneData(Value value,
     Operation *def = current.getDefiningOp();
     if (isa_and_present<arith::ConstantOp>(def))
       continue;
-    if (isa_and_present<xegpu::LoadGatherOp, xegpu::LoadMatrixOp>(def)) {
+    if (auto load = dyn_cast_if_present<xegpu::LoadNdOp>(def)) {
+      int64_t laneData = getAnchorInnerLaneData(def);
+      if (!laneData && !load.getPacked() && !load.getTranspose()) {
+        const auto *uArchInstruction =
+            dyn_cast_if_present<xegpu::uArch::Subgroup2DBlockLoadInstruction>(
+                uArch->getInstruction(
+                    xegpu::uArch::InstructionKind::Subgroup2DBlockLoad));
+        if (uArchInstruction)
+          laneData = std::max<int64_t>(
+              1, llvm::divideCeil(uArchInstruction->getPackedFormatBitSize(),
+                                  bitWidth(current)));
+      }
+      addFixed(laneData ? laneData : 1);
+    } else if (isa_and_present<xegpu::LoadGatherOp, xegpu::LoadMatrixOp>(def)) {
       if (int64_t laneData = getAnchorInnerLaneData(def))
         addFixed(laneData);
       else if (auto gather = dyn_cast<xegpu::LoadGatherOp>(def))
