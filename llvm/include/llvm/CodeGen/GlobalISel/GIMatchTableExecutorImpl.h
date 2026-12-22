@@ -1188,13 +1188,14 @@ bool GIMatchTableExecutor::executeMatchTable(
       // could be either half or bfloat.
       if (!BitPattern.isZero()) {
         if (Width > 64)
-          report_fatal_error("GIR_BuildFConstantInPlace cannot represent a "
-                             "non-zero bit pattern for a scalar FP type wider "
-                             "than 64 bits");
+          reportFatalInternalError(
+              "GIR_BuildFConstantInPlace cannot represent a non-zero bit "
+              "pattern for a scalar FP type wider than 64 bits");
         if (Ty.isAnyScalar() && Width == 16)
-          report_fatal_error("GIR_BuildFConstantInPlace cannot represent a "
-                             "non-zero bit pattern for a 16-bit scalar type "
-                             "that does not distinguish half from bfloat");
+          reportFatalInternalError(
+              "GIR_BuildFConstantInPlace cannot represent a non-zero bit "
+              "pattern for a 16-bit scalar type that does not distinguish half "
+              "from bfloat");
       }
       APFloat Val(getFltSemanticForLLT(Ty), BitPattern);
       Builder.buildFConstant(Reg, Val);
