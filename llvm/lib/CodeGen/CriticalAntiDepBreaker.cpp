@@ -683,9 +683,9 @@ BreakAntiDependencies(const std::vector<SUnit> &SUnits,
           Classes[SubReg] = nullptr;
           DefIndices[SubReg] = AntiDepKill;
           KillIndices[SubReg] = ~0u;
-          assert(((KillIndices[SubReg] == ~0u) !=
-                  (DefIndices[SubReg] == ~0u)) &&
-                 "Kill and Def maps aren't consistent for AntiDepReg!");
+          assert(
+              ((KillIndices[SubReg] == ~0u) != (DefIndices[SubReg] == ~0u)) &&
+              "Kill and Def maps aren't consistent for AntiDepReg!");
         }
 
         RegRefs.erase(AntiDepReg);
