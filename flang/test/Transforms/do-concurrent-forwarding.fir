@@ -625,12 +625,14 @@ func.func @stored_in_both_branches(%flag_arg: !i32_array, %flux_arg: !i32_array)
 // CHECK:         return
 
 // fir.do_concurrent declares no memory effects, so it is treated as writing
-// any location, and `l` is read back inside the nested loop.
+// any location, and `l` is read back inside the nested loop. Within an
+// iteration of the nested loop, `m` is forwarded.
 //
 //   do concurrent (i = 1:100) local(l)
 //     l = land(i)
 //     do concurrent (j = 1:100)
-//       flux(j, i) = l
+//       m = l
+//       flux(j, i) = m
 //     end do
 //   end do
 func.func @nested_do_concurrent(%land_arg: !i32_array, %flux_arg: !fir.ref<!fir.array<100x100xi32>>) {
@@ -643,6 +645,8 @@ func.func @nested_do_concurrent(%land_arg: !i32_array, %flux_arg: !fir.ref<!fir.
   %flux:2 = hlfir.declare %flux_arg(%shape2) dummy_scope %scope arg 2 uniq_name("flux") : (!fir.ref<!fir.array<100x100xi32>>, !fir.shape<2>, !fir.dscope) -> (!fir.ref<!fir.array<100x100xi32>>, !fir.ref<!fir.array<100x100xi32>>)
   %l_alloca = fir.alloca i32
   %l_outer:2 = hlfir.declare %l_alloca uniq_name("l") : (!fir.ref<i32>) -> (!fir.ref<i32>, !fir.ref<i32>)
+  %m_alloca = fir.alloca i32
+  %m:2 = hlfir.declare %m_alloca uniq_name("m") : (!fir.ref<i32>) -> (!fir.ref<i32>, !fir.ref<i32>)
   fir.do_concurrent {
     fir.do_concurrent.loop (%iv) = (%c1) to (%c100) step (%c1) local(@l_private %l_outer#0 -> %l_arg : !fir.ref<i32>) {
       %l:2 = hlfir.declare %l_arg uniq_name("l") : (!fir.ref<i32>) -> (!fir.ref<i32>, !fir.ref<i32>)
@@ -654,8 +658,10 @@ func.func @nested_do_concurrent(%land_arg: !i32_array, %flux_arg: !fir.ref<!fir.
         fir.do_concurrent.loop (%jv) = (%c1) to (%c100) step (%c1) {
           %j = fir.convert %jv : (index) -> i64
           %2 = fir.load %l#0 : !fir.ref<i32>
-          %3 = hlfir.designate %flux#0 (%j, %i) : (!fir.ref<!fir.array<100x100xi32>>, i64, i64) -> !fir.ref<i32>
-          hlfir.assign %2 to %3 : i32, !fir.ref<i32>
+          hlfir.assign %2 to %m#0 : i32, !fir.ref<i32>
+          %3 = fir.load %m#0 : !fir.ref<i32>
+          %4 = hlfir.designate %flux#0 (%j, %i) : (!fir.ref<!fir.array<100x100xi32>>, i64, i64) -> !fir.ref<i32>
+          hlfir.assign %3 to %4 : i32, !fir.ref<i32>
         }
       }
     }
@@ -670,7 +676,9 @@ func.func @nested_do_concurrent(%land_arg: !i32_array, %flux_arg: !fir.ref<!fir.
 // CHECK:           fir.do_concurrent {
 // CHECK:             fir.do_concurrent.loop
 // CHECK:               %[[RELOAD:.*]] = fir.load %{{.*}} : !fir.ref<i32>
-// CHECK:               hlfir.assign %[[RELOAD]] to %{{.*}} : i32, !fir.ref<i32>
+// CHECK-NEXT:          hlfir.assign %[[RELOAD]] to %{{.*}} : i32, !fir.ref<i32>
+// CHECK-NEXT:          %[[FLUX:.*]] = hlfir.designate
+// CHECK-NEXT:          hlfir.assign %[[RELOAD]] to %[[FLUX]] : i32, !fir.ref<i32>
 // CHECK:         return
 
 // In a region with several blocks, only the entry block starts from what is
