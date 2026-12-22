@@ -484,9 +484,9 @@ public:
   // \returns one past the highest register of \p RC that a non-debug operand in
   // the function names, directly or through an alias, or, if \p IncludeCalls is
   // true, that a call may clobber. Callees are not looked into. This can count
-  // registers the function does not need allocated, such as ones only meta
-  // instructions name; for the VGPRs a wave running the function needs, use
-  // getNumAllocatedVGPRsRequired.
+  // registers the function does not need allocated, such as ones only undef
+  // uses or meta instructions name; for the VGPRs a wave running the function
+  // needs, use getNumAllocatedVGPRsRequired.
   unsigned getNumUsedPhysRegs(const MachineRegisterInfo &MRI,
                               const TargetRegisterClass &RC,
                               bool IncludeCalls = true) const;
@@ -496,15 +496,13 @@ public:
   /// VGPRs are allocated there. Callees are not looked into: the count \p MF
   /// finally reports also covers them, so it can be higher.
   ///
-  /// Without calls, this is what getNumUsedPhysRegs gives for VGPRs. With calls
-  /// or tail calls, VGPRs that only calls and meta instructions name are left
-  /// out, since a callee counts every VGPR it reads or writes and meta
-  /// instructions emit no code. The inactive lanes a function keeps for a chain
-  /// call are an example: only an IMPLICIT_DEF and the call name them. A bundle
-  /// counts as one instruction that names every VGPR inside it, and as a call
-  /// if it contains one.
+  /// VGPRs only undef uses reference are not counted, since reading an
+  /// unallocated VGPR is harmless, unless dynamic VGPRs are enabled. With
+  /// calls, neither are VGPRs only calls and meta instructions reference:
+  /// callees count their own VGPRs, and meta instructions emit no code. A
+  /// bundle counts as one instruction, and as a call if it contains one.
   ///
-  /// With calls this walks the whole function, so compute it once per function.
+  /// This walks the whole function, so compute it once per function.
   unsigned getNumAllocatedVGPRsRequired(const MachineFunction &MF) const;
 
   /// \returns whether \p Reg can be the last VGPR a wave owns when the wave is
