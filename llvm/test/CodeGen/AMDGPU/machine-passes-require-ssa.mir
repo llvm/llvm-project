@@ -1,0 +1,65 @@
+# REQUIRES: asserts
+
+# Check each pass separately since a failed property check stops the pipeline.
+
+# RUN: not llc -mtriple=amdgpu9.00 -run-pass=si-fix-sgpr-copies -filetype=null %s 2>&1 \
+# RUN:   | FileCheck %s --check-prefixes=FIX-LEGACY,CHECK
+# RUN: not llc -mtriple=amdgpu9.00 -passes=si-fix-sgpr-copies -filetype=null %s 2>&1 \
+# RUN:   | FileCheck %s --check-prefixes=FIX-NPM,CHECK
+# FIX-LEGACY: MachineFunctionProperties required by SI Fix SGPR copies pass are not met by function not_ssa.
+# FIX-NPM: MachineFunctionProperties required by SIFixSGPRCopiesPass pass are not met by function not_ssa.
+
+# RUN: not llc -mtriple=amdgpu9.00 -run-pass=si-fold-operands -filetype=null %s 2>&1 \
+# RUN:   | FileCheck %s --check-prefixes=FOLD-LEGACY,CHECK
+# RUN: not llc -mtriple=amdgpu9.00 -passes=si-fold-operands -filetype=null %s 2>&1 \
+# RUN:   | FileCheck %s --check-prefixes=FOLD-NPM,CHECK
+# FOLD-LEGACY: MachineFunctionProperties required by SI Fold Operands pass are not met by function not_ssa.
+# FOLD-NPM: MachineFunctionProperties required by SIFoldOperandsPass pass are not met by function not_ssa.
+
+# RUN: not llc -mtriple=amdgpu9.00 -run-pass=gcn-dpp-combine -filetype=null %s 2>&1 \
+# RUN:   | FileCheck %s --check-prefixes=DPP-LEGACY,CHECK
+# RUN: not llc -mtriple=amdgpu9.00 -passes=gcn-dpp-combine -filetype=null %s 2>&1 \
+# RUN:   | FileCheck %s --check-prefixes=DPP-NPM,CHECK
+# DPP-LEGACY: MachineFunctionProperties required by GCN DPP Combine pass are not met by function not_ssa.
+# DPP-NPM: MachineFunctionProperties required by GCNDPPCombinePass pass are not met by function not_ssa.
+
+# RUN: not llc -mtriple=amdgpu9.00 -run-pass=si-load-store-opt -filetype=null %s 2>&1 \
+# RUN:   | FileCheck %s --check-prefixes=LSO-LEGACY,CHECK
+# RUN: not llc -mtriple=amdgpu9.00 -passes=si-load-store-opt -filetype=null %s 2>&1 \
+# RUN:   | FileCheck %s --check-prefixes=LSO-NPM,CHECK
+# LSO-LEGACY: MachineFunctionProperties required by SI Load Store Optimizer pass are not met by function not_ssa.
+# LSO-NPM: MachineFunctionProperties required by SILoadStoreOptimizerPass pass are not met by function not_ssa.
+
+# RUN: not llc -mtriple=amdgpu9.00 -run-pass=si-opt-vgpr-liverange -filetype=null %s 2>&1 \
+# RUN:   | FileCheck %s --check-prefixes=LIVE-LEGACY,CHECK
+# RUN: not llc -mtriple=amdgpu9.00 -passes=si-opt-vgpr-liverange -filetype=null %s 2>&1 \
+# RUN:   | FileCheck %s --check-prefixes=LIVE-NPM,CHECK
+# LIVE-LEGACY: MachineFunctionProperties required by SI Optimize VGPR LiveRange pass are not met by function not_ssa.
+# LIVE-NPM: MachineFunctionProperties required by SIOptimizeVGPRLiveRangePass pass are not met by function not_ssa.
+
+# RUN: not llc -mtriple=amdgpu9.00 -run-pass=machine-cse -filetype=null %s 2>&1 \
+# RUN:   | FileCheck %s --check-prefixes=CSE-LEGACY,CHECK
+# RUN: not llc -mtriple=amdgpu9.00 -passes=machine-cse -filetype=null %s 2>&1 \
+# RUN:   | FileCheck %s --check-prefixes=CSE-NPM,CHECK
+# CSE-LEGACY: MachineFunctionProperties required by Machine Common Subexpression Elimination pass are not met by function not_ssa.
+# CSE-NPM: MachineFunctionProperties required by MachineCSEPass pass are not met by function not_ssa.
+
+# RUN: not llc -mtriple=amdgpu9.00 -run-pass=dead-mi-elimination -filetype=null %s 2>&1 \
+# RUN:   | FileCheck %s --check-prefixes=DCE-LEGACY,CHECK
+# RUN: not llc -mtriple=amdgpu9.00 -passes=dead-mi-elimination -filetype=null %s 2>&1 \
+# RUN:   | FileCheck %s --check-prefixes=DCE-NPM,CHECK
+# DCE-LEGACY: MachineFunctionProperties required by Remove dead machine instructions pass are not met by function not_ssa.
+# DCE-NPM: MachineFunctionProperties required by DeadMachineInstructionElimPass pass are not met by function not_ssa.
+
+# CHECK-NEXT: Required properties: IsSSA{{$}}
+# CHECK-NEXT: Current properties: NoPHIs
+# CHECK-NEXT: LLVM ERROR: MachineFunctionProperties check failed
+
+# A subregister def makes this function non-SSA. Mark it undef so that
+# LiveIntervals does not look for a previous definition of %0.
+---
+name: not_ssa
+body: |
+  bb.0:
+    undef %0.sub0:vreg_64 = V_MOV_B32_e32 0, implicit $exec
+...

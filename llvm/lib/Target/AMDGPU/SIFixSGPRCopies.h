@@ -20,6 +20,10 @@ public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
 
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setIsSSA();
+  }
+
   // Waterfall expansion may introduce PHIs.
   MachineFunctionProperties getClearedProperties() const {
     return MachineFunctionProperties().setNoPHIs();
