@@ -109,7 +109,6 @@ struct AtomicFloatingBuiltin {
 struct GroupUniformBuiltin {
   StringTable::Offset Name;
   uint32_t Opcode;
-  bool IsLogical;
 };
 
 #define GET_GroupUniformBuiltins_DECL

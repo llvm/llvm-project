@@ -62,13 +62,6 @@ public:
                     BasicBlock *Entry, SmallPtrSet<BasicBlock *, 8> &&Blocks,
                     SmallPtrSet<BasicBlock *, 2> &&Exits);
 
-  ConvergenceRegion(ConvergenceRegion &&CR)
-      : DT(CR.DT), LI(CR.LI), Parent(std::move(CR.Parent)),
-        Children(std::move(CR.Children)),
-        ConvergenceToken(std::move(CR.ConvergenceToken)),
-        Entry(std::move(CR.Entry)), Exits(std::move(CR.Exits)),
-        Blocks(std::move(CR.Blocks)) {}
-
   ~ConvergenceRegion() { releaseMemory(); }
 
   ConvergenceRegion &operator=(ConvergenceRegion &&CR) = delete;
