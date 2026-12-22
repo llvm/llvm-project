@@ -1887,12 +1887,8 @@ void SITargetLowering::getTgtMemIntrinsic(SmallVectorImpl<IntrinsicInfo> &Infos,
   }
   case Intrinsic::amdgcn_tensor_load_to_lds:
   case Intrinsic::amdgcn_tensor_store_from_lds: {
-    // The descriptor carries integer addresses, so the transfer is not
-    // limited to any allocation a pointer in the descriptor might name, and
-    // its extent is not known either. Only the address spaces are known.
-    // Ignore the load flags collected above. Alias-analysis metadata still
-    // reaches these operands through the generic builders, but it can't
-    // prove disjointness without a Value.
+    // We drop Flags here, since they don't say which of the transfer's
+    // accesses they describe.
     bool IsLoad = IntrID == Intrinsic::amdgcn_tensor_load_to_lds;
     Info.opc = ISD::INTRINSIC_VOID;
     Info.memVT = MVT::i32;
