@@ -95,7 +95,7 @@ AnyValue Library::executeFree(ArrayRef<AnyValue> Args, unsigned AS) {
 
   MemoryObject *Obj = Ctx.checkProvenance(Ptr, [](const Provenance &Prov) {
     // TODO: check nofree
-    return capturesFullProvenance(Prov.capability());
+    return capturesFullProvenance(Prov.getCapability());
   });
   if (!Obj) {
     Executor.reportImmediateUB()

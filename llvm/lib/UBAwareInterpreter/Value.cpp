@@ -51,7 +51,7 @@ void Pointer::print(raw_ostream &OS) const {
   } else {
     OS << (Prov->isWildcard() ? "wildcard" : "nullary");
   }
-  CaptureComponents CC = Prov->capability();
+  CaptureComponents CC = Prov->getCapability();
   if (CC != CaptureComponents::Provenance)
     OS << ' ' << CC;
   OS << "]";

@@ -109,7 +109,7 @@ static bool violatesDereferenceableBytesAttr(const AnyValue &V, uint64_t Bytes,
   }
 
   auto *MO = Ctx.checkProvenance(Ptr, [&](const Provenance &Prov) {
-    CaptureComponents CC = Prov.capability();
+    CaptureComponents CC = Prov.getCapability();
     if (!capturesAnyProvenance(CC))
       return false;
     // TODO: check nofree for attributes/metadata.
@@ -2682,11 +2682,11 @@ public:
         auto &RetProvRef = RetVal.asPointer().provenance();
         if (RetProvRef.isDerivedFrom(*Prov, &OnlyCapabilityDiff)) {
           RetProv = &RetProvRef;
-          RetCapability = RetProvRef.capability() & CI.getRetComponents();
+          RetCapability = RetProvRef.getCapability() & CI.getRetComponents();
         }
       }
 
-      Prov->captureCapability(CI.getOtherComponents());
+      Prov->restrictCapability(CI.getOtherComponents());
 
       if (!RetProv)
         continue;
@@ -2699,7 +2699,7 @@ public:
       // provenance only differs from it in capability, and doing so does not
       // add back permissions that an inner capture already removed.
       if (capturesFullProvenance(CI.getRetComponents()) && OnlyCapabilityDiff &&
-          RetParent->capability() == RetCapability) {
+          RetParent->getCapability() == RetCapability) {
         RetVal = RetPtr.getWithNewProvenance(RetParent);
       } else {
         // Return and other captures never share provenance. This copy gets

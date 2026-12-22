@@ -277,7 +277,7 @@ public:
     return cloneWithCapability(Capability, *this,
                                /*OnlyCapabilityDiffFromParent=*/true);
   }
-  void captureCapability(CaptureComponents CapturedMask) {
+  void restrictCapability(CaptureComponents CapturedMask) {
     // A child never has more permissions than its parent, so an unchanged
     // node implies an unchanged subtree.
     SmallVector<Provenance *, 8> Worklist;
@@ -288,7 +288,7 @@ public:
       if (NewCapability == Cur->Capability)
         continue;
       Cur->Capability = NewCapability;
-      Worklist.append(Cur->Children.begin(), Cur->Children.end());
+      append_range(Worklist, Cur->Children);
     }
   }
   /// Returns true if \p Other is an ancestor of this provenance. If
@@ -308,7 +308,7 @@ public:
     return false;
   }
   Provenance *getParent() const { return Parent.get(); }
-  CaptureComponents capability() const { return Capability; }
+  CaptureComponents getCapability() const { return Capability; }
 };
 
 class Pointer {
