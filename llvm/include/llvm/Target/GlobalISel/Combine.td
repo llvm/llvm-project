@@ -1783,6 +1783,26 @@ def ubfx_sign_bit_to_lshr : GICombineRule<
             B.buildLShr(${dst}.getReg(), ${src}.getReg(), Amt);
             ${root}->eraseFromParent(); }])>;
 
+// Fold a G_UBFX that extracts from bit 0, which is a zero-extend in register,
+// into a G_AND masking the low bits.
+def ubfx_lsb0_to_and : GICombineRule<
+  (defs root:$root),
+  (match (G_CONSTANT $width, $widthimm),
+         (G_UBFX $dst, $src, 0, $width):$root,
+         [{ LLT Ty = MRI.getType(${dst}.getReg());
+            const APInt &Width = ${widthimm}.getCImm()->getValue();
+            return Ty.isScalar() && !Width.isZero() &&
+                   Width.ule(Ty.getSizeInBits()) &&
+                   Helper.isLegalOrBeforeLegalizer(
+                       {TargetOpcode::G_AND, {Ty}}) &&
+                   Helper.isConstantLegalOrBeforeLegalizer(Ty); }]),
+  (apply [{ LLT Ty = MRI.getType(${dst}.getReg());
+            unsigned Width = ${widthimm}.getCImm()->getZExtValue();
+            auto Mask = B.buildConstant(
+                Ty, APInt::getLowBitsSet(Ty.getSizeInBits(), Width));
+            B.buildAnd(${dst}.getReg(), ${src}.getReg(), Mask);
+            ${root}->eraseFromParent(); }])>;
+
 def bitfield_extract_from_shr_and : GICombineRule<
   (defs root:$dst, build_fn_matchinfo:$info),
   (match (ashr_lshr_frags $dst):$root,
@@ -3307,9 +3327,9 @@ def all_combines : GICombineGroup<[integer_reassoc_combines, trivial_combines,
     const_combines, xor_of_and_with_same_reg, ptr_add_with_zero,
     shift_immed_chain, shift_of_shifted_logic_chain, load_or_combine,
     div_rem_to_divrem, funnel_shift_combines, bitreverse_shift, commute_shift,
-    form_bitfield_extract, constant_fold_binops, constant_fold_fma,
-    constant_fold_cast_op, constant_fold_unary_int_op, fabs_fneg_fold,
-    mulh_combines, redundant_neg_operands,
+    form_bitfield_extract, ubfx_lsb0_to_and, constant_fold_binops,
+    constant_fold_fma, constant_fold_cast_op, constant_fold_unary_int_op,
+    fabs_fneg_fold, mulh_combines, redundant_neg_operands,
     and_or_disjoint_mask, fma_combines, fold_binop_into_select,
     intrem_combines, intdiv_combines, fdiv_repeated_divison,
     sub_add_reg, select_to_minmax, combine_trunc_of_shuffle,

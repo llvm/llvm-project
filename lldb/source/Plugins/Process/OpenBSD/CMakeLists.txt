@@ -6,6 +6,7 @@ add_lldb_library(lldbPluginProcessOpenBSD
   NativeRegisterContextOpenBSD_arm64.cpp
   NativeRegisterContextOpenBSD_powerpc.cpp
   NativeRegisterContextOpenBSD_powerpc64.cpp
+  NativeRegisterContextOpenBSD_riscv64.cpp
   NativeRegisterContextOpenBSD_x86.cpp
   NativeThreadOpenBSD.cpp
 

@@ -1039,3 +1039,22 @@ module attributes {transform.with_named_sequence} {
     transform.yield
   }
 }
+
+
+// -----
+
+// Passing more operands than the callee has arguments must produce a
+// verifier error instead of crashing in IncludeOp::getEffects.
+
+module attributes { transform.with_named_sequence } {
+  transform.named_sequence @foo(%arg0: !transform.any_op {transform.readonly}) -> () {
+    transform.yield
+  }
+
+  transform.named_sequence @__transform_main(%root: !transform.any_op {transform.readonly}) {
+    %c3 = transform.param.constant 3 : i64 -> !transform.param<i64>
+    // expected-error @below {{incorrect number of operands for callee}}
+    transform.include @foo failures(propagate) (%root, %c3) : (!transform.any_op, !transform.param<i64>) -> ()
+    transform.yield
+  }
+}

@@ -21,6 +21,7 @@
 #include "src/__support/FPUtil/FEnvImpl.h"
 #include "src/__support/FPUtil/FPBits.h"
 #include "src/__support/FPUtil/cast.h"
+#include "src/__support/FPUtil/fp_bitwise.h"
 #include "src/__support/FPUtil/multiply_add.h"
 #include "src/__support/FPUtil/rounding_mode.h"
 #include "src/__support/macros/attributes.h"
@@ -130,41 +131,83 @@ template <typename T, size_t N> struct ExceptValues {
   }
 };
 
+namespace internal {
+
+template <typename T> LIBC_INLINE_VAR constexpr T MIN_NORMAL_FACTOR = T(0);
+
+#if defined(LIBC_TARGET_CPU_HAS_FPU_FLOAT)
+template <>
+LIBC_INLINE_VAR constexpr float MIN_NORMAL_FACTOR<float> = 0x1.0p-126f;
+#endif // LIBC_TARGET_CPU_HAS_FPU_FLOAT
+
+#if defined(LIBC_TARGET_CPU_HAS_FPU_DOUBLE)
+template <>
+LIBC_INLINE_VAR constexpr double MIN_NORMAL_FACTOR<double> = 0x1.0p-1022;
+#endif // LIBC_TARGET_CPU_HAS_FPU_DOUBLE
+
+template <typename T>
+LIBC_INLINE_VAR const volatile T MIN_NORMAL_VAL = MIN_NORMAL_FACTOR<T>;
+
+} // namespace internal
+
 // Helper functions to set results for exceptional cases.
+// Return value_rn rounded slightly downward (value_rn - eps with
+// 0 < eps < ulp(value_rn) / 2), raising FE_INEXACT if required.
+// Requires |value_rn| >= 2^(E_min + FRACTION_LEN + 2) so that
+// min_normal < ulp(value_rn) / 2.
 template <typename T>
 LIBC_INLINE LIBC_CONSTEXPR_DEFAULT T round_result_slightly_down(T value_rn) {
-#ifdef LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
-  fputil::raise_except_if_required(FE_INEXACT);
+#if defined(LIBC_MATH_HAS_NO_EXCEPT) &&                                        \
+    defined(LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY)
   return value_rn;
 #else
   if (cpp::is_constant_evaluated()) {
+    return value_rn;
+  } else if constexpr (internal::HAS_HW_FPU<T>) {
+    // Reading min_normal through const volatile prevents constant folding and
+    // branch speculation while computing directed rounding and raising
+    // FE_INEXACT natively in hardware.
+    return value_rn - internal::MIN_NORMAL_VAL<T>;
+  } else {
+#ifdef LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
     fputil::raise_except_if_required(FE_INEXACT);
     return value_rn;
-  } else {
+#else
     volatile T tmp = value_rn;
     tmp -= FPBits<T>::min_normal().get_val();
     fputil::raise_except_if_required(FE_INEXACT);
     return tmp;
-  }
 #endif // LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
+  }
+#endif // LIBC_MATH_HAS_NO_EXCEPT && LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
 }
 
+// Return value_rn rounded slightly upward (value_rn + eps with
+// 0 < eps < ulp(value_rn) / 2), raising FE_INEXACT if required.
+// Requires |value_rn| >= 2^(E_min + FRACTION_LEN + 2) so that
+// min_normal < ulp(value_rn) / 2.
 template <typename T>
 LIBC_INLINE LIBC_CONSTEXPR_DEFAULT T round_result_slightly_up(T value_rn) {
-#ifdef LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
-  fputil::raise_except_if_required(FE_INEXACT);
+#if defined(LIBC_MATH_HAS_NO_EXCEPT) &&                                        \
+    defined(LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY)
   return value_rn;
 #else
   if (cpp::is_constant_evaluated()) {
+    return value_rn;
+  } else if constexpr (internal::HAS_HW_FPU<T>) {
+    return value_rn + internal::MIN_NORMAL_VAL<T>;
+  } else {
+#ifdef LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
     fputil::raise_except_if_required(FE_INEXACT);
     return value_rn;
-  } else {
+#else
     volatile T tmp = value_rn;
     tmp += FPBits<T>::min_normal().get_val();
     fputil::raise_except_if_required(FE_INEXACT);
     return tmp;
-  }
 #endif // LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
+  }
+#endif // LIBC_MATH_HAS_NO_EXCEPT && LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
 }
 
 #if defined(LIBC_TYPES_HAS_FLOAT16) &&                                         \
@@ -205,6 +248,54 @@ round_result_slightly_up(float16 value_rn) {
 #endif // LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
 }
 #endif
+
+// Return value_rn rounded slightly toward zero (value_rn - copysign(eps,
+// value_rn) with 0 < eps < ulp(value_rn) / 2), raising FE_INEXACT if required.
+// Requires |value_rn| >= 2^(E_min + FRACTION_LEN + 2).
+template <typename T>
+LIBC_INLINE LIBC_CONSTEXPR_DEFAULT T
+round_result_slightly_toward_zero(T value_rn) {
+#if defined(LIBC_MATH_HAS_NO_EXCEPT) &&                                        \
+    defined(LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY)
+  return value_rn;
+#else
+  if (cpp::is_constant_evaluated()) {
+    return value_rn;
+  } else if constexpr (internal::HAS_HW_FPU<T>) {
+    T sign_mask = fp_and(value_rn, FPBits<T>::zero(Sign::NEG).get_val());
+    T min_normal = internal::MIN_NORMAL_VAL<T>;
+    T step = fp_or(min_normal, sign_mask);
+    return value_rn - step;
+  } else {
+    return FPBits<T>(value_rn).is_neg() ? round_result_slightly_up(value_rn)
+                                        : round_result_slightly_down(value_rn);
+  }
+#endif // LIBC_MATH_HAS_NO_EXCEPT && LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
+}
+
+// Return value_rn rounded slightly away from zero (value_rn + copysign(eps,
+// value_rn) with 0 < eps < ulp(value_rn) / 2), raising FE_INEXACT if required.
+// Requires |value_rn| >= 2^(E_min + FRACTION_LEN + 2).
+template <typename T>
+LIBC_INLINE LIBC_CONSTEXPR_DEFAULT T
+round_result_slightly_away_from_zero(T value_rn) {
+#if defined(LIBC_MATH_HAS_NO_EXCEPT) &&                                        \
+    defined(LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY)
+  return value_rn;
+#else
+  if (cpp::is_constant_evaluated()) {
+    return value_rn;
+  } else if constexpr (internal::HAS_HW_FPU<T>) {
+    T sign_mask = fp_and(value_rn, FPBits<T>::zero(Sign::NEG).get_val());
+    T min_normal = internal::MIN_NORMAL_VAL<T>;
+    T step = fp_or(min_normal, sign_mask);
+    return value_rn + step;
+  } else {
+    return FPBits<T>(value_rn).is_neg() ? round_result_slightly_down(value_rn)
+                                        : round_result_slightly_up(value_rn);
+  }
+#endif // LIBC_MATH_HAS_NO_EXCEPT && LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
+}
 
 // Set errno = ERANGE, raise FE_OVERFLOW | FE_INEXACT if required, and return
 // the rounded overflow result (+/-inf or +/-max_normal) for the active
@@ -314,7 +405,7 @@ LIBC_INLINE T round_small_add(T x, [[maybe_unused]] Sign s) {
 
 #ifdef LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
   // Under round-to-nearest-even, |x * 2^-(FRACTION_LEN + 3)| < ulp(x) / 4, so
-  // the rounded result is always x:
+  // the rounded result is always x (flushed to +-0.0 under FTZ):
   bool underflow;
   if constexpr (UnderflowAfterRounding)
     underflow = x_abs < MIN_NORMAL_U;
@@ -324,6 +415,10 @@ LIBC_INLINE T round_small_add(T x, [[maybe_unused]] Sign s) {
     if constexpr (SetErrno)
       set_errno_if_required(ERANGE);
     raise_underflow_except_if_required<T>();
+    if (x_abs < MIN_NORMAL_U) {
+      return Bits(xbits.uintval() | MIN_NORMAL_U).get_val() -
+             Bits::min_normal(xbits.sign()).get_val();
+    }
   } else {
     raise_except_if_required(FE_INEXACT);
   }
@@ -338,17 +433,21 @@ LIBC_INLINE T round_small_add(T x, [[maybe_unused]] Sign s) {
     // so FMA does not raise a spurious FE_UNDERFLOW at |x| == min_normal:
     T scale = s.is_neg() ? -internal::SMALL_SCALE_DOWN<T>
                          : internal::SMALL_SCALE_DOWN<T>;
+    LIBC_DO_NOT_OPTIMIZE(scale);
     res = multiply_add(x, scale, x);
     if constexpr (!SetErrno && (UnderflowAfterRounding ==
                                 TARGET_CPU_UNDERFLOW_AFTER_ROUNDING)) {
       return res;
     }
   } else if (LIBC_LIKELY(x_abs > MIN_NORMAL_U)) {
-    // Normal |x| > min_normal: scale up before adding (-1)^s * x so neither
-    // intermediate nor output is subnormal (avoids subnormal rounding errors
-    // and spurious FE_UNDERFLOW without FMA):
-    T x_scaled =
-        multiply_add(x, internal::SMALL_SCALE_UP<T>, s.is_neg() ? -x : x);
+    // Normal |x| > min_normal: without FMA, x * 2^-(FRACTION_LEN + 3) becomes
+    // subnormal for small normal |x| and can round to ulp(x) / 2, flush in
+    // directed rounding, or raise spurious FE_UNDERFLOW. Scaling up by
+    // 2^(FRACTION_LEN + 3) before adding (-1)^s * x keeps both intermediate
+    // and final results normal while keeping |x| < ulp(x_scaled) / 2:
+    T scale = internal::SMALL_SCALE_UP<T>;
+    LIBC_DO_NOT_OPTIMIZE(scale);
+    T x_scaled = multiply_add(x, scale, s.is_neg() ? -x : x);
     return x_scaled * internal::SMALL_SCALE_DOWN<T>;
   } else {
     // |x| <= min_normal (non-FMA, or after-rounding on before-rounding

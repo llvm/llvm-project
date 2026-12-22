@@ -66,6 +66,13 @@ write_cmake_config("Config") {
     values += [ "HAVE_SYS_EVENT_H=1" ]
   }
 
+  if (current_os == "linux") {
+    # Needs glibc 2.34; the Android NDK only has it at API level 34+.
+    values += [ "HAVE_CLOSE_RANGE=1" ]
+  } else {
+    values += [ "HAVE_CLOSE_RANGE=" ]
+  }
+
   if (current_os == "linux" || current_os == "android") {
     values += [
       "HAVE_PPOLL=1",

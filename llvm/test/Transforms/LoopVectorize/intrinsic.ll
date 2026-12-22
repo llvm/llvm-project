@@ -2050,3 +2050,55 @@ for.body:
 exit:
   ret void
 }
+
+define void @arithmetic_fence_f32(ptr %a, ptr %b, i64 %n) {
+; CHECK-LABEL: @arithmetic_fence_f32(
+; CHECK: llvm.arithmetic.fence.v4f32
+; CHECK: ret void
+;
+entry:
+  br label %for.body
+
+for.body:
+  %i = phi i64 [0, %entry], [%i.next, %for.body]
+
+  %pa = getelementptr float, ptr %a, i64 %i
+  %pb = getelementptr float, ptr %b, i64 %i
+
+  %va = load float, ptr %pa
+  %r = call float @llvm.arithmetic.fence.f32(float %va)
+  store float %r, ptr %pb
+
+  %i.next = add i64 %i, 1
+  %cmp = icmp eq i64 %i.next, %n
+  br i1 %cmp, label %exit, label %for.body
+
+exit:
+  ret void
+}
+
+define void @arithmetic_fence_f64(ptr %a, ptr %b, i64 %n) {
+; CHECK-LABEL: @arithmetic_fence_f64(
+; CHECK: llvm.arithmetic.fence.v4f64
+; CHECK: ret void
+;
+entry:
+  br label %for.body
+
+for.body:
+  %i = phi i64 [0, %entry], [%i.next, %for.body]
+
+  %pa = getelementptr double, ptr %a, i64 %i
+  %pb = getelementptr double, ptr %b, i64 %i
+
+  %va = load double, ptr %pa
+  %r = call double @llvm.arithmetic.fence.f64(double %va)
+  store double %r, ptr %pb
+
+  %i.next = add i64 %i, 1
+  %cmp = icmp eq i64 %i.next, %n
+  br i1 %cmp, label %exit, label %for.body
+
+exit:
+  ret void
+}
