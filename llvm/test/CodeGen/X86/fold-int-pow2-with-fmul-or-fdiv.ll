@@ -1916,6 +1916,32 @@ define double @fdiv_pow_shl_cnt_knownbits(i64 %cnt) nounwind {
   ret double %mul
 }
 
+; [FIXME] Negative: don't peek through (non-nuw) truncate to shl(1,cnt) (PR233686)
+define double @fdiv_pow_trunc_shl_cnt_knownbits(i64 %cnt) nounwind {
+; CHECK-SSE-LABEL: fdiv_pow_trunc_shl_cnt_knownbits:
+; CHECK-SSE:       # %bb.0:
+; CHECK-SSE-NEXT:    movzbl %dil, %eax
+; CHECK-SSE-NEXT:    shlq $52, %rax
+; CHECK-SSE-NEXT:    movabsq $4621256167635550208, %rcx # imm = 0x4022000000000000
+; CHECK-SSE-NEXT:    addq %rax, %rcx
+; CHECK-SSE-NEXT:    movq %rcx, %xmm0
+; CHECK-SSE-NEXT:    retq
+;
+; CHECK-AVX-LABEL: fdiv_pow_trunc_shl_cnt_knownbits:
+; CHECK-AVX:       # %bb.0:
+; CHECK-AVX-NEXT:    movzbl %dil, %eax
+; CHECK-AVX-NEXT:    shlq $52, %rax
+; CHECK-AVX-NEXT:    movabsq $4621256167635550208, %rcx # imm = 0x4022000000000000
+; CHECK-AVX-NEXT:    addq %rax, %rcx
+; CHECK-AVX-NEXT:    vmovq %rcx, %xmm0
+; CHECK-AVX-NEXT:    retq
+  %wide = shl nuw i64 1, %cnt
+  %narrow = trunc i64 %wide to i8
+  %u = uitofp i8 %narrow to double
+  %r = fmul double 9.000000e+00, %u
+  ret double %r
+}
+
 ; Negative: 1010+16=1026 >= 1023
 define double @fmul_pow_shl_cnt_fail_knownbits_bad_exp(i64 %cnt) nounwind {
 ; CHECK-SSE-LABEL: fmul_pow_shl_cnt_fail_knownbits_bad_exp:
