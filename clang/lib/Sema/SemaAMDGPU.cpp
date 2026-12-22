@@ -157,17 +157,20 @@ bool SemaAMDGPU::CheckAMDGCNBuiltinFunctionCall(const TargetInfo &TI,
   }
   case AMDGPU::BI__builtin_amdgcn_flat_prefetch:
   case AMDGPU::BI__builtin_amdgcn_global_prefetch: {
-    // Only th (bits 0-2, not 7), scope (bits 3-4) and nv (bit 5) may be set.
+    // Only th (bits 0-2), scope (bits 3-4) and nv (bit 5) may be set. th=7 is
+    // reserved unless the target has 512B prefetch hints.
     llvm::APSInt CPol;
     if (SemaRef.BuiltinConstantArg(TheCall, /*ArgNum=*/1, CPol))
       return true;
-    if ((CPol.getZExtValue() & 0x7) != 0x7)
+    if ((CPol.getZExtValue() & 0x7) != 0x7 ||
+        Builtin::evaluateRequiredTargetFeatures("vmem-prefetch-512b",
+                                                CallerFeatureMap))
       return false;
     Expr *ArgExpr = TheCall->getArg(1);
     SemaRef.targetDiag(ArgExpr->getExprLoc(),
-                       diag::err_amdgcn_prefetch_reserved_th)
+                       diag::warn_amdgcn_prefetch_reserved_th)
         << ArgExpr->getSourceRange();
-    return true;
+    return false;
   }
   case AMDGPU::BI__builtin_amdgcn_s_wait_event: {
     llvm::APSInt Result;
