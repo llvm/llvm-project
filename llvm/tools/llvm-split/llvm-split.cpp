@@ -25,6 +25,7 @@
 #include "llvm/Support/FileSystem.h"
 #include "llvm/Support/FormatVariadic.h"
 #include "llvm/Support/InitLLVM.h"
+#include "llvm/Support/LibraryOptionsContext.h"
 #include "llvm/Support/SourceMgr.h"
 #include "llvm/Support/TargetSelect.h"
 #include "llvm/Support/ToolOutputFile.h"
@@ -247,12 +248,13 @@ int main(int argc, char **argv) {
   InitializeAllTargets();
   InitializeAllTargetMCs();
 
-  LLVMContext Context;
   SMDiagnostic Err;
+  cl::LibraryOptionsContext Options;
   cl::HideUnrelatedOptions({&SplitCategory, &getColorCategory()});
-  cl::parseCommandLineOptions(Context.getLibraryOptions(), ArrayRef(argv, argc),
+  cl::parseCommandLineOptions(Options, ArrayRef(argv, argc),
                               "LLVM module splitter\n");
 
+  LLVMContext Context(&Options);
   Triple TT(MTriple);
 
   std::unique_ptr<TargetMachine> TM;

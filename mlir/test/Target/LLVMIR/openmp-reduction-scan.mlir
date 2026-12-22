@@ -71,7 +71,7 @@ llvm.mlir.global internal @_QFEb() {addr_space = 0 : i32} : !llvm.array<100 x i3
 //CHECK: @__kmpc_masked
 //CHECK: @__kmpc_barrier
 //CHECK: %[[FREE_VAR:.+]] = load ptr, ptr %[[BUFF_PTR]], align 8
-//CHECK:  %[[ARRLAST:.+]] = getelementptr inbounds i32, ptr %[[FREE_VAR]], i32 100
+//CHECK:  %[[ARRLAST:.+]] = getelementptr inbounds i8, ptr %[[FREE_VAR]], i64 400
 //CHECK:  %[[RES:.+]] = load i32, ptr %[[ARRLAST]], align 4
 //CHECK:  %[[CUR:.+]] = load i32, ptr %loadgep{{.*}}, align 4
 //CHECK:  %[[FIN:.+]] = select i1 {{.*}}, i32 %[[RES]], i32 %[[CUR]]
@@ -80,7 +80,7 @@ llvm.mlir.global internal @_QFEb() {addr_space = 0 : i32} : !llvm.array<100 x i3
 //CHECK: @__kmpc_end_masked
 //CHECK: omp.inscan.dispatch{{.*}}:                            ; preds = %omp_loop.body{{.*}}
 //CHECK:   %[[BUFFVAR:.+]] = load ptr, ptr %[[BUFF_PTR]], align 8
-//CHECK:   %[[arrayOffset1:.+]] = getelementptr inbounds i32, ptr %[[BUFFVAR]], i32 %{{.*}}
+//CHECK:   %[[arrayOffset1:.+]] = getelementptr inbounds [4 x i8], ptr %[[BUFFVAR]], i64 %{{.*}}
 //CHECK:   %[[BUFFVAL1:.+]] = load i32, ptr %[[arrayOffset1]], align 4
 //CHECK:   store i32 %[[BUFFVAL1]], ptr %{{.*}}, align 4
 //CHECK:   %[[LOG:.+]] = call double @llvm.log2.f64(double 1.000000e+02) #0
@@ -96,7 +96,7 @@ llvm.mlir.global internal @_QFEb() {addr_space = 0 : i32} : !llvm.array<100 x i3
 // buffer element once (Span > 0 is guaranteed here), before the prefix sum, so
 // it is reflected in every scan result and in the final reduction value.
 //CHECK:   %[[OBUFF:.+]] = load ptr, ptr %{{.*}}, align 8
-//CHECK:   %[[OELEMPTR:.+]] = getelementptr inbounds i32, ptr %[[OBUFF]], i32 1
+//CHECK:   %[[OELEMPTR:.+]] = getelementptr inbounds i8, ptr %[[OBUFF]], i64 4
 //CHECK:   %[[OORIG:.+]] = load i32, ptr %{{.*}}, align 4
 //CHECK:   %[[OELEM:.+]] = load i32, ptr %[[OELEMPTR]], align 4
 //CHECK:   %[[OCOMB:.+]] = add i32 %[[OORIG]], %[[OELEM]]
@@ -116,9 +116,11 @@ llvm.mlir.global internal @_QFEb() {addr_space = 0 : i32} : !llvm.array<100 x i3
 //CHECK:   %[[CNT:.+]] = phi i32 [ 99, %omp.outer.log.scan.body ], [ %[[CNTNXT:.+]], %omp.inner.log.scan.body ]
 //CHECK:   %[[BUFF:.+]] = load ptr, ptr %[[BUFF_PTR]]
 //CHECK:   %[[IND1:.+]] = add i32 %[[CNT]], 1
-//CHECK:   %[[IND1PTR:.+]] = getelementptr inbounds i32, ptr %[[BUFF]], i32 %[[IND1]]
+//CHECK:   %[[IND1EXT:.+]] = sext i32 %[[IND1]] to i64
+//CHECK:   %[[IND1PTR:.+]] = getelementptr inbounds [4 x i8], ptr %[[BUFF]], i64 %[[IND1EXT]]
 //CHECK:   %[[IND2:.+]] = sub nuw i32 %[[IND1]], %[[I]]
-//CHECK:   %[[IND2PTR:.+]] = getelementptr inbounds i32, ptr %[[BUFF]], i32 %[[IND2]]
+//CHECK:   %[[IND2EXT:.+]] = sext i32 %[[IND2]] to i64
+//CHECK:   %[[IND2PTR:.+]] = getelementptr inbounds [4 x i8], ptr %[[BUFF]], i64 %[[IND2EXT]]
 //CHECK:   %[[IND1VAL:.+]] = load i32, ptr %[[IND1PTR]], align 4
 //CHECK:   %[[IND2VAL:.+]] = load i32, ptr %[[IND2PTR]], align 4
 //CHECK:   %[[REDVAL:.+]] = add i32 %[[IND2VAL]], %[[IND1VAL]]
@@ -135,7 +137,7 @@ llvm.mlir.global internal @_QFEb() {addr_space = 0 : i32} : !llvm.array<100 x i3
 //CHECK:   store i32 0, ptr %{{.*}}, align 4
 //CHECK: omp.loop_nest.region:                             ; preds = %omp.before.scan.bb
 //CHECK:   %[[BUFFER:.+]] = load ptr, ptr %loadgep_vla, align 8
-//CHECK:   %[[ARRAYOFFSET2:.+]] = getelementptr inbounds i32, ptr %[[BUFFER]], i32 %{{.*}}
+//CHECK:   %[[ARRAYOFFSET2:.+]] = getelementptr inbounds [4 x i8], ptr %[[BUFFER]], i64 %{{.*}}
 //CHECK-NEXT:   %[[REDPRIVVAL:.+]] = load i32, ptr %{{.*}}, align 4
 //CHECK:   store i32 %[[REDPRIVVAL]], ptr %[[ARRAYOFFSET2]], align 4
 //CHECK:   br label %omp.scan.loop.exit

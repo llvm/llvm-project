@@ -30,7 +30,7 @@ module attributes {omp.is_gpu = false, omp.is_target_device = false, omp.require
 // CHECK: %[[ATTACH_IS_NULL:.*]] = icmp eq ptr %[[ATTACH_POINTEE]], null
 // CHECK-NEXT: %[[ATTACH_SIZE:.*]] = select i1 %[[ATTACH_IS_NULL]], i64 0, i64 48
 // CHECK-NOT: getelementptr inbounds [4 x i64], ptr %.offload_sizes, i32 0, i32 0
-// CHECK: %[[POINTEE_SIZE_ADDR:.*]] = getelementptr inbounds [4 x i64], ptr %.offload_sizes, i32 0, i32 1
+// CHECK: %[[POINTEE_SIZE_ADDR:.*]] = getelementptr inbounds i8, ptr %.offload_sizes, i64 8
 // CHECK-NEXT: store i64 %[[POINTEE_SIZE]], ptr %[[POINTEE_SIZE_ADDR]], align 8
-// CHECK: %[[ATTACH_SIZE_ADDR:.*]] = getelementptr inbounds [4 x i64], ptr %.offload_sizes, i32 0, i32 2
+// CHECK: %[[ATTACH_SIZE_ADDR:.*]] = getelementptr inbounds i8, ptr %.offload_sizes, i64 16
 // CHECK-NEXT: store i64 %[[ATTACH_SIZE]], ptr %[[ATTACH_SIZE_ADDR]], align 8
