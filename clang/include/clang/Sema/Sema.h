@@ -9565,6 +9565,19 @@ public:
   /// mem-initializers are exempt.
   void CheckSafeFunctionBody(FunctionDecl *FD, Stmt *Body);
 
+  /// Safe C++: diagnose \p New, which overrides \p Old, if \p Old is safe and
+  /// \p New is not: a safe call through the base class would run it.
+  void CheckSafeCxxOverride(CXXMethodDecl *New, const CXXMethodDecl *Old);
+
+  /// Safe C++: diagnose \p Dtor if it overrides a safe destructor and is
+  /// neither declared safe nor defaulted. A defaulted one is checked when it
+  /// is defined, by CheckSafeCxxDefaultedDestructorOverride.
+  void CheckSafeCxxDestructorOverride(CXXDestructorDecl *Dtor);
+
+  /// Safe C++: diagnose the definition of the defaulted destructor \p Dtor if
+  /// it overrides a safe destructor and performs an unsafe operation.
+  void CheckSafeCxxDefaultedDestructorOverride(CXXDestructorDecl *Dtor);
+
   /// Safe C++: lower the definition of \p FD, in a file where the safety
   /// feature is on, to MIR for initialization analysis and borrow checking.
   /// Safe and unsafe functions alike are checked.

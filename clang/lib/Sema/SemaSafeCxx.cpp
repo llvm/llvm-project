@@ -846,9 +846,34 @@ private:
       visitIfPresent(Cond);
   }
 
+  /// Whether \p CE is a virtual call that may run an override of \p FD that is
+  /// not safe. Only a function whose type is safe requires safe overrides; a
+  /// defaulted one that is safe because its definition is does not.
+  bool mayCallUnsafeOverride(const CallExpr *CE, const FunctionDecl *FD) {
+    const auto *MD = dyn_cast<CXXMethodDecl>(FD);
+    if (!MD || !MD->isVirtual() ||
+        isSafeFunctionType(MD->getType()->getAs<FunctionProtoType>()))
+      return false;
+    if (const auto *ME =
+            dyn_cast<MemberExpr>(CE->getCallee()->IgnoreParenImpCasts());
+        ME && !ME->performsVirtualDispatch(Ctx.getLangOpts()))
+      return false;
+    const Expr *Object = nullptr;
+    if (const auto *MCE = dyn_cast<CXXMemberCallExpr>(CE))
+      Object = MCE->getImplicitObjectArgument();
+    else if (const auto *OCE = dyn_cast<CXXOperatorCallExpr>(CE);
+             OCE && OCE->getNumArgs())
+      Object = OCE->getArg(0);
+    if (!Object)
+      return true;
+    const CXXMethodDecl *Known =
+        MD->getDevirtualizedMethod(Object, /*IsAppleKext=*/false);
+    return !Known || !isSafeToCall(Ctx, Known);
+  }
+
   bool isSafeCallee(const CallExpr *CE) {
     if (const FunctionDecl *FD = CE->getDirectCallee())
-      return isSafeToCall(Ctx, FD);
+      return isSafeToCall(Ctx, FD) && !mayCallUnsafeOverride(CE, FD);
 
     const Expr *Callee = CE->getCallee()->IgnoreParens();
     if (isa<CXXPseudoDestructorExpr>(Callee))
@@ -1118,6 +1143,62 @@ static void noteUnsafeCallee(Sema &S, const FunctionDecl *Callee) {
     S.Diag(Loc, diag::note_unsafe_lambda_declared);
   else
     S.Diag(Loc, diag::note_unsafe_callee_declared) << Callee << 0;
+}
+
+void Sema::CheckSafeCxxOverride(CXXMethodDecl *New, const CXXMethodDecl *Old) {
+  if (!isSafeFunctionType(Old->getType()->getAs<FunctionProtoType>()) ||
+      isSafeFunctionType(New->getType()->getAs<FunctionProtoType>()))
+    return;
+  Diag(New->getLocation(), diag::err_safecxx_override_not_safe) << New;
+  SourceLocation Insert = getSafeSpecifierInsertLoc(*this, New);
+  if (Insert.isValid())
+    Diag(New->getLocation(), diag::note_safecxx_declare_override_safe)
+        << FixItHint::CreateInsertion(Insert, " safe");
+  Diag(Old->getLocation(), diag::note_overridden_virtual_function);
+}
+
+/// The safe destructor that \p Dtor overrides, directly or through defaulted
+/// destructors that are not declared safe, or null.
+static const CXXMethodDecl *
+getOverriddenSafeDestructor(const CXXMethodDecl *Dtor) {
+  for (const CXXMethodDecl *Old : Dtor->overridden_methods()) {
+    if (isSafeFunctionType(Old->getType()->getAs<FunctionProtoType>()))
+      return Old;
+    // A user-provided one is diagnosed itself.
+    if (!Old->isUserProvided())
+      if (const CXXMethodDecl *Safe = getOverriddenSafeDestructor(Old))
+        return Safe;
+  }
+  return nullptr;
+}
+
+void Sema::CheckSafeCxxDestructorOverride(CXXDestructorDecl *Dtor) {
+  if (!Dtor->isUserProvided() || Dtor->isInvalidDecl())
+    return;
+  if (const CXXMethodDecl *Old = getOverriddenSafeDestructor(Dtor))
+    CheckSafeCxxOverride(Dtor, Old);
+}
+
+void Sema::CheckSafeCxxDefaultedDestructorOverride(CXXDestructorDecl *Dtor) {
+  // One declared safe is checked as every safe function is, and one defaulted
+  // outside its class has been diagnosed.
+  if (Dtor->isInvalidDecl() || Dtor->isUserProvided() ||
+      isSafeFunctionType(Dtor->getType()->getAs<FunctionProtoType>()))
+    return;
+  const CXXMethodDecl *Old = getOverriddenSafeDestructor(Dtor);
+  if (!Old)
+    return;
+  UnsafeOperationFinder Finder(Context, /*StopAtFirst=*/false);
+  findUnsafeOperationsInDefinition(Finder, Context, Dtor, Dtor->getBody());
+  for (const UnsafeOp &Op : Finder.Found) {
+    // The body is empty, so destroying subobjects is all it does.
+    if (!Op.Callee)
+      continue;
+    Diag(Dtor->getLocation(), diag::err_safecxx_override_destructor_unsafe)
+        << Dtor->getParent() << Op.Callee;
+    noteUnsafeCallee(*this, Op.Callee);
+    Diag(Old->getLocation(), diag::note_overridden_virtual_function);
+  }
 }
 
 void Sema::CheckSafeFunctionBody(FunctionDecl *FD, Stmt *Body) {

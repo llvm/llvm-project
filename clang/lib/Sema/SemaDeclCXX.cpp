@@ -7378,6 +7378,9 @@ void Sema::CheckCompletedCXXClass(Scope *S, CXXRecordDecl *Record) {
     if (Record->isDependentType())
       return;
 
+    if (auto *Dtor = dyn_cast<CXXDestructorDecl>(M))
+      CheckSafeCxxDestructorOverride(Dtor);
+
     // For an explicitly defaulted or deleted special member, we defer
     // determining triviality until the class is complete. That time is now!
     CXXSpecialMemberKind CSM = M->getSpecialMemberKind();
@@ -15585,6 +15588,7 @@ void Sema::DefineImplicitDestructor(SourceLocation CurrentLocation,
   Destructor->markUsed(Context);
 
   checkSafeCxxDefaultedDefinition(*this, Destructor);
+  CheckSafeCxxDefaultedDestructorOverride(Destructor);
 
   if (ASTMutationListener *L = getASTMutationListener()) {
     L->CompletedImplicitDefinition(Destructor);
@@ -20107,6 +20111,11 @@ bool Sema::CheckOverridingFunctionAttributes(CXXMethodDecl *New,
     Diag(Old->getLocation(), diag::note_overridden_virtual_function);
     return true;
   }
+
+  // Whether a destructor is defaulted is not known yet; it is checked when its
+  // class is complete.
+  if (!isa<CXXDestructorDecl>(New))
+    CheckSafeCxxOverride(New, Old);
 
   // Safe C++: a safe call to a noreturn function is compiled as if it never
   // returned, whichever override it reaches. A destructor calls the one it

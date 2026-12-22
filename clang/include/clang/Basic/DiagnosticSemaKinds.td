@@ -4315,6 +4315,12 @@ def err_safecxx_noreturn_returns : Error<
 def err_safecxx_override_not_noreturn : Error<
   "%0 overrides a safe function declared 'noreturn', so it must be declared "
   "'noreturn' too">;
+def err_safecxx_override_not_safe : Error<
+  "%0 overrides a safe function, so it must be declared 'safe' too">;
+def err_safecxx_override_destructor_unsafe : Error<
+  "the destructor of %0 overrides a safe destructor, but it calls %1, which "
+  "is not 'safe'">;
+def note_safecxx_declare_override_safe : Note<"declare it 'safe'">;
 def err_safecxx_noreturn_after_definition : Error<
   "safe function %0 must be declared 'noreturn' before it is defined">;
 def err_safecxx_this_before_init : Error<
