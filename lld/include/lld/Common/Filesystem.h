@@ -22,7 +22,6 @@ std::unique_ptr<llvm::raw_fd_ostream> openLTOOutputFile(StringRef file);
 
 // Functions for host-dependent performance optimizations.
 bool hostPrefersMmapOutput();
-
 } // namespace lld
 
 #endif
