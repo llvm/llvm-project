@@ -1,4 +1,4 @@
-//===- ThreadPoolRunner.cpp -----------------------------------------------===//
+//===- ThreadPoolTaskDispatcher.cpp ---------------------------------------===//
 //
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 // See https://llvm.org/LICENSE.txt for license information.
@@ -6,32 +6,32 @@
 //
 //===----------------------------------------------------------------------===//
 //
-// Contains the implementation of APIs in the orc-rt/bedrock/ThreadPoolRunner.h
-// header.
+// Contains the implementation of APIs in the
+// orc-rt/bedrock/ThreadPoolTaskDispatcher.h header.
 //
 //===----------------------------------------------------------------------===//
 
-#include "orc-rt/bedrock/ThreadPoolRunner.h"
+#include "orc-rt/bedrock/ThreadPoolTaskDispatcher.h"
 
 #include <algorithm>
 #include <cassert>
 
 namespace orc_rt {
 
-ThreadPoolRunner::ThreadPoolRunner(size_t NumThreads) {
+ThreadPoolTaskDispatcher::ThreadPoolTaskDispatcher(size_t NumThreads) {
   Workers.reserve(NumThreads);
   for (size_t I = 0; I < NumThreads; ++I)
     Workers.emplace_back([this]() { workerLoop(); });
 }
 
-ThreadPoolRunner::~ThreadPoolRunner() {
+ThreadPoolTaskDispatcher::~ThreadPoolTaskDispatcher() {
   // A joinable worker means shutdown() was never called (or has not finished).
   assert(std::none_of(Workers.begin(), Workers.end(),
                       [](const std::thread &W) { return W.joinable(); }) &&
-         "ThreadPoolRunner destroyed without shutdown");
+         "ThreadPoolTaskDispatcher destroyed without shutdown");
 }
 
-void ThreadPoolRunner::dispatch(Task T) {
+void ThreadPoolTaskDispatcher::dispatch(Task T) {
   {
     std::scoped_lock<std::mutex> Lock(M);
     if (Stop)
@@ -41,7 +41,7 @@ void ThreadPoolRunner::dispatch(Task T) {
   CV.notify_one();
 }
 
-void ThreadPoolRunner::shutdown() {
+void ThreadPoolTaskDispatcher::shutdown() {
   {
     std::scoped_lock<std::mutex> Lock(M);
     if (Stop)
@@ -51,12 +51,12 @@ void ThreadPoolRunner::shutdown() {
   CV.notify_all();
   for (auto &Worker : Workers) {
     assert(Worker.get_id() != std::this_thread::get_id() &&
-           "ThreadPoolRunner::shutdown called from a worker thread");
+           "ThreadPoolTaskDispatcher::shutdown called from a worker thread");
     Worker.join();
   }
 }
 
-void ThreadPoolRunner::workerLoop() {
+void ThreadPoolTaskDispatcher::workerLoop() {
   while (true) {
     Task T;
     {
