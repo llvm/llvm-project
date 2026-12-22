@@ -835,7 +835,10 @@ public:
   /// Tell the labeler how many times this will call
   /// \c InputAnnotationLabeler::makeLabel for \c MRD.
   void predictLabelsFor(const MatchResultDiag &MRD) {
-    Labeler.expect(MRD, makesAnnotationsFor(MRD) ? 2 : 0);
+    if (!makesAnnotationsFor(MRD))
+      return;
+    unsigned CheckBufferID = SM.FindBufferContainingLoc(MRD.getCheckLoc());
+    Labeler.expect(MRD, CheckBufferID == CheckFileBufferID ? 2 : 1);
   }
   /// - \p CheckFileBufferID is the buffer ID for the check file.
   /// - \p ImpPatBufferIDRange is the buffer ID range for all implicit patterns.
