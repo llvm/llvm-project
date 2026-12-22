@@ -22,8 +22,8 @@ define void @load_seeds(ptr %ptrA, ptr %ptrB) {
 define void @i4_loads_same_ptr(ptr %p) {
 ; CHECK-LABEL: define void @i4_loads_same_ptr(
 ; CHECK-SAME: ptr [[P:%.*]]) {
-; CHECK-NEXT:    [[A:%.*]] = load i4, ptr [[P]], align 1, !sandboxvec [[META1:![0-9]+]]
-; CHECK-NEXT:    [[B:%.*]] = load i4, ptr [[P]], align 1, !sandboxvec [[META1]]
+; CHECK-NEXT:    [[A:%.*]] = load i4, ptr [[P]], align 1
+; CHECK-NEXT:    [[B:%.*]] = load i4, ptr [[P]], align 1
 ; CHECK-NEXT:    ret void
 ;
   %a = load i4, ptr %p
@@ -32,5 +32,4 @@ define void @i4_loads_same_ptr(ptr %p) {
 }
 ;.
 ; CHECK: [[META0]] = distinct !{!"sandboxregion"}
-; CHECK: [[META1]] = distinct !{!"sandboxregion"}
 ;.
