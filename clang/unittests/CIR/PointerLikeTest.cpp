@@ -509,7 +509,15 @@ TEST_F(CIROpenACCPointerLikeTest, testGetAsMemRefType) {
   Type members[] = {i32};
   structTy.complete(members, /*packed=*/false, /*padding=*/{},
                     cir::RecordType::getAllDataKinds(members));
-  EXPECT_FALSE(asMemRef(cir::PointerType::get(structTy)));
+
+  EXPECT_EQ(asMemRef(cir::PointerType::get(structTy)),
+            MemRefType::get({}, structTy));
+  EXPECT_EQ(asMemRef(cir::PointerType::get(cir::ArrayType::get(structTy, 6))),
+            MemRefType::get({6}, structTy));
+
+  cir::RecordType incomplete = cir::StructType::get(
+      &context, getUniqueRecordName("Incomplete"), /*is_class=*/false);
+  EXPECT_FALSE(asMemRef(cir::PointerType::get(incomplete)));
 }
 
 TEST_F(CIROpenACCPointerLikeTest, testDynamicArrayIsNotScalar) {

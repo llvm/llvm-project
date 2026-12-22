@@ -152,8 +152,6 @@ public:
 
   LLVM_ABI const TargetLowering &getTargetLowering() const;
 
-  LLVM_ABI const MachineFunction &getMachineFunction() const;
-
   LLVM_ABI LLVMContext &getContext() const;
 
   /// \returns true if the combiner is running pre-legalization.

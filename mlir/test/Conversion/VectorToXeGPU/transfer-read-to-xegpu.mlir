@@ -105,7 +105,7 @@ gpu.func @load_zero_pad_out_of_bounds(%source: memref<32x64xf32>,
 // Only the outer dimension is out of bounds, so its 1D mask is spread over the
 // full vector shape.
 // LOAD-GATHER-LABEL:  @load_zero_pad_out_of_bounds(
-// LOAD-GATHER:        %[[CMP:.+]] = arith.cmpi slt, {{.*}} : vector<8xindex>
+// LOAD-GATHER:        %[[CMP:.+]] = arith.cmpi ult, {{.*}} : vector<8xindex>
 // LOAD-GATHER:        %[[CAST:.+]] = vector.shape_cast %[[CMP]] : vector<8xi1> to vector<8x1xi1>
 // LOAD-GATHER:        %[[MASK:.+]] = vector.broadcast %[[CAST]] : vector<8x1xi1> to vector<8x16xi1>
 // LOAD-GATHER:        %[[VEC:.+]] = xegpu.load {{.*}}, %[[MASK]] : i64, vector<8x16xindex>, vector<8x16xi1> -> vector<8x16xf32>
@@ -591,11 +591,10 @@ gpu.func @load_out_of_bounds_1D_vector(%source: memref<8x16x32xf32>,
 // LOAD-GATHER-SAME:   %[[SRC:.+]]: memref<8x16x32xf32>,
 // LOAD-GATHER-SAME:   %[[OFFSET:.+]]: index
 // LOAD-GATHER-DAG:    %[[PAD:.+]] = arith.constant dense<0.000000e+00> : vector<16xf32>
-// LOAD-GATHER-DAG:    %[[C32:.+]] = arith.constant 32 : index
-// LOAD-GATHER:        %[[LIMIT:.+]] = arith.subi %[[C32]], %[[OFFSET]] : index
-// LOAD-GATHER:        %[[STEP:.+]] = vector.step : vector<16xindex>
-// LOAD-GATHER:        %[[LIMIT_V:.+]] = vector.broadcast %[[LIMIT]] : index to vector<16xindex>
-// LOAD-GATHER:        %[[MASK:.+]] = arith.cmpi slt, %[[STEP]], %[[LIMIT_V]] : vector<16xindex>
+// LOAD-GATHER-DAG:    %[[DIM:.+]] = arith.constant dense<32> : vector<16xindex>
+// LOAD-GATHER:        %[[OFFSET_V:.+]] = vector.broadcast %[[OFFSET]] : index to vector<16xindex>
+// LOAD-GATHER:        %[[IDX:.+]] = arith.addi %{{.+}}, %[[OFFSET_V]] : vector<16xindex>
+// LOAD-GATHER:        %[[MASK:.+]] = arith.cmpi ult, %[[IDX]], %[[DIM]] : vector<16xindex>
 // LOAD-GATHER:        %[[VEC:.+]] = xegpu.load {{.*}}, %[[MASK]] : i64, vector<16xindex>, vector<16xi1> -> vector<16xf32>
 // LOAD-GATHER:        %[[RES:.+]] = arith.select %[[MASK]], %[[VEC]], %[[PAD]] : vector<16xi1>, vector<16xf32>
 // LOAD-GATHER:        return %[[RES]]
@@ -644,7 +643,7 @@ gpu.func @load_out_of_bounds_unit_1D_vector(%source: memref<8x16x32xf32>,
 // CHECK-SAME:   %[[OFFSET:.+]]: index
 // CHECK-DAG:    %[[PAD:.+]] = arith.constant 0.000000e+00 : f32
 // CHECK-DAG:    %[[C32:.+]] = arith.constant 32 : index
-// CHECK:        %[[MASK:.+]] = arith.cmpi slt, %[[OFFSET]], %[[C32]] : index
+// CHECK:        %[[MASK:.+]] = arith.cmpi ult, %[[OFFSET]], %[[C32]] : index
 // CHECK:        %[[VAL:.+]] = xegpu.load %{{.+}}[%{{.+}}], %[[MASK]] : i64, index, i1 -> f32
 // CHECK:        %[[RES:.+]] = arith.select %[[MASK]], %[[VAL]], %[[PAD]] : f32
 // CHECK:        return %[[RES]]
@@ -689,7 +688,7 @@ gpu.func @load_out_of_bounds_unit_1D_vector_dynamic(
 // CHECK-SAME:   %[[OFFSET:.+]]: index
 // CHECK-DAG:    %[[C0:.+]] = arith.constant 0 : index
 // CHECK:        %[[DIM:.+]] = memref.dim %[[SRC]], %[[C0]] : memref<?xi32, strided<[1], offset: ?>>
-// CHECK:        %[[MASK:.+]] = arith.cmpi slt, %[[OFFSET]], %[[DIM]] : index
+// CHECK:        %[[MASK:.+]] = arith.cmpi ult, %[[OFFSET]], %[[DIM]] : index
 // CHECK:        %[[RES:.+]] = xegpu.load %{{.+}}[%{{.+}}], %[[MASK]] : i64, index, i1 -> i32
 // CHECK-NOT:    arith.select
 // CHECK-NOT:    vector.broadcast
@@ -716,8 +715,8 @@ gpu.func @load_out_of_bounds_unit_2D_vector(%source: memref<8x16xf32>,
 // CHECK-DAG:    %[[PAD:.+]] = arith.constant 0.000000e+00 : f32
 // CHECK-DAG:    %[[C8:.+]] = arith.constant 8 : index
 // CHECK-DAG:    %[[C16:.+]] = arith.constant 16 : index
-// CHECK:        %[[M0:.+]] = arith.cmpi slt, %[[OFFSET]], %[[C8]] : index
-// CHECK:        %[[M1:.+]] = arith.cmpi slt, %[[OFFSET]], %[[C16]] : index
+// CHECK:        %[[M0:.+]] = arith.cmpi ult, %[[OFFSET]], %[[C8]] : index
+// CHECK:        %[[M1:.+]] = arith.cmpi ult, %[[OFFSET]], %[[C16]] : index
 // CHECK:        %[[MASK:.+]] = arith.andi %[[M0]], %[[M1]] : i1
 // CHECK:        %[[VAL:.+]] = xegpu.load %{{.+}}[%{{.+}}], %[[MASK]] : i64, index, i1 -> f32
 // CHECK:        %[[RES:.+]] = arith.select %[[MASK]], %[[VAL]], %[[PAD]] : f32
@@ -1022,4 +1021,169 @@ gpu.func @no_load_masked(%source : memref<4xf32>,
 // CHECK-LABEL:  @no_load_masked(
 // CHECK:        vector.mask
 // CHECK:          vector.transfer_read
+}
+
+// -----
+// A read from a column-major memref becomes a transposing read of its row-major
+// memref.transpose view: an nd block load of the tile in memory order followed
+// by a vector.transpose.
+gpu.module @xevm_module {
+gpu.func @load_column_major(%source: memref<?x?xf16, strided<[1, ?]>>,
+    %i: index, %j: index) -> vector<32x256xf16> {
+  %c0 = arith.constant 0.0 : f16
+  %0 = vector.transfer_read %source[%i, %j], %c0 {in_bounds = [true, true]}
+    : memref<?x?xf16, strided<[1, ?]>>, vector<32x256xf16>
+  gpu.return %0 : vector<32x256xf16>
+}
+
+// CHECK-LABEL:  @load_column_major(
+// CHECK-SAME:   %[[SRC:.+]]: memref<?x?xf16, strided<[1, ?]>>,
+// CHECK-SAME:   %[[I:.+]]: index, %[[J:.+]]: index
+// CHECK:        %[[VIEW:.+]] = memref.transpose %[[SRC]] (d0, d1) -> (d1, d0)
+// CHECK-SAME:     to memref<?x?xf16, strided<[?, 1]>>
+// LOAD-ND:      %[[DESC:.+]] = xegpu.create_nd_tdesc %[[VIEW]]
+// LOAD-ND-SAME:   -> !xegpu.tensor_desc<256x32xf16
+// LOAD-ND:      %[[VEC:.+]] = xegpu.load_nd %[[DESC]][%[[J]], %[[I]]]{{.*}}-> vector<256x32xf16>
+// LOAD-ND:      vector.transpose %[[VEC]], [1, 0] : vector<256x32xf16> to vector<32x256xf16>
+// LOAD-GATHER:  xegpu.load {{.*}} -> vector<32x256xf16>
+}
+
+// -----
+// A unit-row read from a column-major memref, e.g. a per-column scale.
+gpu.module @xevm_module {
+gpu.func @load_column_major_unit_dim(%source: memref<?x?xf16, strided<[1, ?]>>,
+    %i: index, %j: index) -> vector<1x256xf16> {
+  %c0 = arith.constant 0.0 : f16
+  %0 = vector.transfer_read %source[%i, %j], %c0 {in_bounds = [true, true]}
+    : memref<?x?xf16, strided<[1, ?]>>, vector<1x256xf16>
+  gpu.return %0 : vector<1x256xf16>
+}
+
+// CHECK-LABEL:  @load_column_major_unit_dim(
+// CHECK:        memref.transpose
+// CHECK-NOT:    vector.transfer_read
+// CHECK:        xegpu.load {{.*}} -> vector<1x256xf16>
+}
+
+// -----
+gpu.module @xevm_module {
+gpu.func @no_load_column_major_masked(%source: memref<?x?xf16, strided<[1, ?]>>,
+    %i: index, %mask: vector<32x256xi1>) -> vector<32x256xf16> {
+  %c0 = arith.constant 0.0 : f16
+  %0 = vector.mask %mask {
+    vector.transfer_read %source[%i, %i], %c0
+      : memref<?x?xf16, strided<[1, ?]>>, vector<32x256xf16>
+  } : vector<32x256xi1> -> vector<32x256xf16>
+  gpu.return %0 : vector<32x256xf16>
+}
+
+// CHECK-LABEL:  @no_load_column_major_masked(
+// CHECK-NOT:    memref.transpose
+// CHECK:        vector.mask
+// CHECK:          vector.transfer_read
+}
+
+// -----
+// A high-D read past a plane's rows takes the scattered path.
+gpu.module @xevm_module {
+gpu.func @no_load_nd_high_dim_row_tail(%source: memref<2x24x32xf16>)
+    -> vector<1x16x32xf16> {
+  %c0 = arith.constant 0 : index
+  %c16 = arith.constant 16 : index
+  %pad = arith.constant 0.0 : f16
+  %0 = vector.transfer_read %source[%c0, %c16, %c0], %pad
+    {in_bounds = [true, false, true]}
+    : memref<2x24x32xf16>, vector<1x16x32xf16>
+  gpu.return %0 : vector<1x16x32xf16>
+}
+
+// CHECK-LABEL:  @no_load_nd_high_dim_row_tail(
+// CHECK-NOT:    xegpu.load_nd
+// CHECK:        xegpu.load {{.*}} -> vector<1x16x32xf16>
+}
+
+// -----
+// The same for a batched column-major read.
+gpu.module @xevm_module {
+gpu.func @no_load_nd_column_major_high_dim_tail(
+    %source: memref<2x32x24xf16, strided<[768, 1, 32]>>)
+    -> vector<1x32x16xf16> {
+  %c0 = arith.constant 0 : index
+  %c16 = arith.constant 16 : index
+  %pad = arith.constant 0.0 : f16
+  %0 = vector.transfer_read %source[%c0, %c0, %c16], %pad
+    {in_bounds = [true, true, false]}
+    : memref<2x32x24xf16, strided<[768, 1, 32]>>, vector<1x32x16xf16>
+  gpu.return %0 : vector<1x32x16xf16>
+}
+
+// CHECK-LABEL:  @no_load_nd_column_major_high_dim_tail(
+// CHECK:        memref.transpose
+// CHECK-NOT:    xegpu.load_nd
+// CHECK:        xegpu.load {{.*}} -> vector<1x32x16xf16>
+}
+
+// -----
+// A high-D read past a plane's columns still takes load_nd.
+gpu.module @xevm_module {
+gpu.func @load_nd_high_dim_column_tail(%source: memref<2x24x32xf16>)
+    -> vector<1x16x32xf16> {
+  %c0 = arith.constant 0 : index
+  %c16 = arith.constant 16 : index
+  %pad = arith.constant 0.0 : f16
+  %0 = vector.transfer_read %source[%c0, %c0, %c16], %pad
+    {in_bounds = [true, true, false]}
+    : memref<2x24x32xf16>, vector<1x16x32xf16>
+  gpu.return %0 : vector<1x16x32xf16>
+}
+
+// CHECK-LABEL:  @load_nd_high_dim_column_tail(
+// LOAD-ND:      xegpu.load_nd {{.*}} -> vector<1x16x32xf16>
+// LOAD-GATHER:  xegpu.load {{.*}} -> vector<1x16x32xf16>
+}
+
+// -----
+// A high-D read past a leading dim takes the scattered path: [0, 2, 0, 0] lands
+// on the stacked surface at the row where [1, 0, 0, 0] starts.
+gpu.module @xevm_module {
+gpu.func @no_load_nd_high_dim_batch_tail(%source: memref<2x2x24x32xf16>)
+    -> vector<1x1x16x32xf16> {
+  %c0 = arith.constant 0 : index
+  %c2 = arith.constant 2 : index
+  %pad = arith.constant 0.0 : f16
+  %0 = vector.transfer_read %source[%c0, %c2, %c0, %c0], %pad
+    {in_bounds = [true, false, true, true]}
+    : memref<2x2x24x32xf16>, vector<1x1x16x32xf16>
+  gpu.return %0 : vector<1x1x16x32xf16>
+}
+
+// CHECK-LABEL:  @no_load_nd_high_dim_batch_tail(
+// CHECK-NOT:    xegpu.load_nd
+// CHECK:        xegpu.load {{.*}} -> vector<1x1x16x32xf16>
+}
+
+// -----
+// A start index may be negative, so the scattered mask also disables the lanes
+// before the start of the dim, with an unsigned compare.
+gpu.module @xevm_module {
+gpu.func @load_gather_negative_start(%source: memref<2x24x32xf16>,
+    %i: index) -> vector<1x16x32xf16> {
+  %c0 = arith.constant 0 : index
+  %pad = arith.constant 0.0 : f16
+  %0 = vector.transfer_read %source[%c0, %i, %c0], %pad
+    {in_bounds = [true, false, true]}
+    : memref<2x24x32xf16>, vector<1x16x32xf16>
+  gpu.return %0 : vector<1x16x32xf16>
+}
+
+// CHECK-LABEL:  @load_gather_negative_start(
+// CHECK-SAME:   %[[SRC:.+]]: memref<2x24x32xf16>, %[[I:.+]]: index
+// CHECK-DAG:    %[[DIM:.+]] = arith.constant dense<24> : vector<16xindex>
+// CHECK:        %[[I_V:.+]] = vector.broadcast %[[I]] : index to vector<16xindex>
+// CHECK:        %[[IDX:.+]] = arith.addi %{{.+}}, %[[I_V]] : vector<16xindex>
+// CHECK:        %[[MASK:.+]] = arith.cmpi ult, %[[IDX]], %[[DIM]] : vector<16xindex>
+// CHECK:        %[[MASK_C:.+]] = vector.shape_cast %[[MASK]] : vector<16xi1> to vector<1x16x1xi1>
+// CHECK:        %[[MASK_B:.+]] = vector.broadcast %[[MASK_C]] : vector<1x16x1xi1> to vector<1x16x32xi1>
+// CHECK:        %[[VEC:.+]] = xegpu.load {{.*}}, %[[MASK_B]] : i64, vector<1x16x32xindex>, vector<1x16x32xi1> -> vector<1x16x32xf16>
+// CHECK:        arith.select %[[MASK_B]], %[[VEC]], %{{.+}} : vector<1x16x32xi1>, vector<1x16x32xf16>
 }

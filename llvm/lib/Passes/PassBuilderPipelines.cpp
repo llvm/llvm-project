@@ -358,10 +358,11 @@ static void addModuleInlinerPass(ModulePassManager &MPM,
   if (Opts.enable_module_inliner)
     MPM.addPass(ModuleInlinerPass(IP, Opts.enable_ml_inliner, Phase));
   else
-    MPM.addPass(ModuleInlinerWrapperPass(
-        IP,
-        /* MandatoryFirst */ true,
-        InlineContext{Phase, InlinePass::CGSCCInliner}));
+    MPM.addPass(
+        ModuleInlinerWrapperPass(IP,
+                                 /* MandatoryFirst */ true,
+                                 InlineContext{Phase, InlinePass::CGSCCInliner},
+                                 Opts.enable_ml_inliner));
 }
 
 // TODO: Investigate the cost/benefit of tail call elimination on debugging.
@@ -450,7 +451,8 @@ PassBuilder::buildO1FunctionSimplificationPipeline(OptimizationLevel Level,
     LPM2.addPass(LoopFullUnrollPass(
         LoopFullUnrollOptions(static_cast<int>(Level),
                               /* OnlyWhenForced= */ !PTO.LoopUnrolling,
-                              *PTO.ForgetAllSCEVInLoopUnroll)));
+                              *PTO.ForgetAllSCEVInLoopUnroll)
+            .setPrepareForLTO(isLTOPreLink(Phase))));
 
   invokeLoopOptimizerEndEPCallbacks(LPM2, Level);
 
@@ -631,7 +633,8 @@ PassBuilder::buildFunctionSimplificationPipeline(OptimizationLevel Level,
     LPM2.addPass(LoopFullUnrollPass(
         LoopFullUnrollOptions(static_cast<int>(Level),
                               /* OnlyWhenForced= */ !PTO.LoopUnrolling,
-                              *PTO.ForgetAllSCEVInLoopUnroll)));
+                              *PTO.ForgetAllSCEVInLoopUnroll)
+            .setPrepareForLTO(isLTOPreLink(Phase))));
 
   invokeLoopOptimizerEndEPCallbacks(LPM2, Level);
 
@@ -859,7 +862,8 @@ PassBuilder::buildInlinerPipeline(OptimizationLevel Level,
   if (isLTOPreLink(Phase) && PGOOpt && PGOOpt->Action == PGOOptions::SampleUse)
     IP.HotCallSiteThreshold = 0;
 
-  if (PGOOpt)
+  if (PGOOpt && (PGOOpt->Action != PGOOptions::NoAction ||
+                 PGOOpt->CSAction != PGOOptions::NoCSAction))
     IP.EnableDeferral = Opts.enable_npm_pgo_inline_deferral;
 
   ModuleInlinerWrapperPass MIWP(IP, Opts.mandatory_inlining_first,
@@ -964,9 +968,6 @@ PassBuilder::buildModuleInlinerPipeline(OptimizationLevel Level,
   // prologue / epilogue.
   if (isLTOPreLink(Phase) && PGOOpt && PGOOpt->Action == PGOOptions::SampleUse)
     IP.HotCallSiteThreshold = 0;
-
-  if (PGOOpt)
-    IP.EnableDeferral = Opts.enable_npm_pgo_inline_deferral;
 
   // The inline deferral logic is used to avoid losing some
   // inlining chance in future. It is helpful in SCC inliner, in which
@@ -1375,7 +1376,8 @@ void PassBuilder::addVectorPasses(OptimizationLevel Level,
     }
     FPM.addPass(LoopUnrollPass(LoopUnrollOptions(
         static_cast<int>(Level), /*OnlyWhenForced=*/!PTO.LoopUnrolling,
-        *PTO.ForgetAllSCEVInLoopUnroll)));
+        *PTO.ForgetAllSCEVInLoopUnroll,
+        /*PrepareForLTO=*/isLTOPreLink(LTOPhase))));
     FPM.addPass(WarnMissedTransformationsPass());
     // Now that we are done with loop unrolling, be it either by LoopVectorizer,
     // or LoopUnroll passes, some variable-offset GEP's into alloca's could have
