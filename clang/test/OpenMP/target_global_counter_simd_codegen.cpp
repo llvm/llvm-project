@@ -1,4 +1,5 @@
 // RUN: %clang_cc1 -verify -fopenmp-simd -x c++ -std=c++11 -triple x86_64-unknown-linux-gnu -emit-llvm %s -o - | FileCheck %s --implicit-check-not=__kmpc
+// RUN: %clang_cc1 -verify -fopenmp-simd -fblocks -DBLOCKS -x c++ -std=c++11 -triple x86_64-unknown-linux-gnu -emit-llvm %s -o - | FileCheck %s --check-prefixes=CHECK,BLOCKS --implicit-check-not=__kmpc
 // expected-no-diagnostics
 
 // In simd-only mode, a loop inside a target region whose loop counter is a
@@ -52,10 +53,26 @@ void in_lambda() {
   }();
 }
 
+#ifdef BLOCKS
+// BLOCKS-LABEL: define internal void @___Z8in_blockv_block_invoke(
+// BLOCKS:         store i32 0, ptr @a, align 4
+// BLOCKS:         store i32 {{%.*}}, ptr @a, align 4
+void in_block() {
+  ^{
+#pragma omp target teams distribute
+    for (a = 0; a < 10; a++)
+      ;
+  }();
+}
+#endif
+
 int main() {
   teams_distribute();
   parallel_for();
   nested();
   in_lambda();
+#ifdef BLOCKS
+  in_block();
+#endif
   return 0;
 }
