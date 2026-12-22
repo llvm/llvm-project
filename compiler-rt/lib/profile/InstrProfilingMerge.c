@@ -154,11 +154,12 @@ int __llvm_profile_merge_from_buffer(const char *ProfileData,
   uintptr_t SrcBitmapEnd = SrcBitmapStart + Header->NumBitmapBytes;
   uintptr_t SrcUniformCountersStart =
       SrcBitmapEnd +
-      __llvm_profile_get_num_padding_bytes(Header->NumBitmapBytes);
-  uint64_t UniformCountersSize = Header->NumUniformCounters * sizeof(uint64_t);
-  uintptr_t SrcNameStart =
-      SrcUniformCountersStart + UniformCountersSize +
-      __llvm_profile_get_num_padding_bytes(UniformCountersSize);
+      __llvm_profile_get_num_padding_bytes(SrcBitmapEnd - SrcBitmapStart);
+  uintptr_t SrcUniformCountersEnd =
+      SrcUniformCountersStart + Header->NumUniformCounters * sizeof(uint64_t);
+  uintptr_t SrcNameStart = SrcUniformCountersEnd +
+                           __llvm_profile_get_num_padding_bytes(
+                               SrcUniformCountersEnd - SrcUniformCountersStart);
   uintptr_t SrcValueProfDataStart =
       SrcNameStart + getDistanceFromCounterToValueProf(Header);
   if (SrcNameStart < SrcCountersStart || SrcNameStart < SrcBitmapStart)
