@@ -36,29 +36,75 @@ static void inlineIfCase(Region &srcRegion, Region &dstRegion,
   headBlock->eraseArguments(0, headBlock->getNumArguments());
 }
 
-static void inlineWhileCase(Region &srcRegion, Region &dstRegion,
-                            PatternRewriter &rewriter, bool isCond) {
+static bool areTypesCastCompatible(TypeRange srcTypes, TypeRange dstTypes) {
+  if (srcTypes.size() != dstTypes.size())
+    return false;
+  for (auto [srcType, dstType] : llvm::zip(srcTypes, dstTypes)) {
+    if (srcType != dstType &&
+        !tensor::CastOp::areCastCompatible(srcType, dstType))
+      return false;
+  }
+  return true;
+}
+
+static SmallVector<Value> castValuesToTypes(PatternRewriter &rewriter,
+                                            Location loc, ValueRange values,
+                                            TypeRange dstTypes) {
+  SmallVector<Value> casted;
+  casted.reserve(values.size());
+  for (auto [val, dstType] : llvm::zip_equal(values, dstTypes)) {
+    if (val.getType() == dstType)
+      casted.push_back(val);
+    else
+      casted.push_back(tensor::CastOp::create(rewriter, loc, dstType, val));
+  }
+  return casted;
+}
+
+static void inlineWhileCond(Region &srcRegion, Region &dstRegion,
+                            PatternRewriter &rewriter) {
   rewriter.cloneRegionBefore(srcRegion, &dstRegion.back());
   rewriter.eraseBlock(&dstRegion.back());
 
   Block *headBlock = &dstRegion.front();
-
   auto yield = cast<YieldOp>(headBlock->getTerminator());
   rewriter.setInsertionPoint(yield);
-  if (isCond) {
-    auto condition = tensor::ExtractOp::create(rewriter, yield.getLoc(),
-                                               yield.getOperand(0));
-    scf::ConditionOp::create(rewriter, yield.getLoc(), condition,
-                             headBlock->getArguments());
-  } else {
-    rewriter.setInsertionPoint(yield);
-    scf::YieldOp::create(rewriter, yield.getLoc(), yield.getInputs());
-  }
+  auto condition =
+      tensor::ExtractOp::create(rewriter, yield.getLoc(), yield.getOperand(0));
+  scf::ConditionOp::create(rewriter, yield.getLoc(), condition,
+                           headBlock->getArguments());
+  rewriter.eraseOp(yield);
+}
+
+static void inlineWhileBody(Region &srcRegion, Region &dstRegion,
+                            PatternRewriter &rewriter, Location loc,
+                            TypeRange condArgTypes, TypeRange bodyArgTypes) {
+  // Use `condArgTypes` for the `after` block so `scf.condition` needs no casts;
+  // cast to `bodyArgTypes` on body entry.
+  SmallVector<Location> argLocs =
+      llvm::map_to_vector(srcRegion.front().getArguments(),
+                          [](BlockArgument arg) { return arg.getLoc(); });
+  Block *afterBlock =
+      rewriter.createBlock(&dstRegion, dstRegion.end(), condArgTypes, argLocs);
+  rewriter.eraseBlock(&dstRegion.front());
+
+  rewriter.setInsertionPointToStart(afterBlock);
+  SmallVector<Value> bodyArgs = castValuesToTypes(
+      rewriter, loc, afterBlock->getArguments(), bodyArgTypes);
+
+  rewriter.cloneRegionBefore(srcRegion, afterBlock);
+  Block *clonedBlock = afterBlock->getPrevNode();
+  rewriter.mergeBlocks(clonedBlock, afterBlock, bodyArgs);
+
+  auto yield = cast<YieldOp>(afterBlock->getTerminator());
+  rewriter.setInsertionPoint(yield);
+  SmallVector<Value> yielded = castValuesToTypes(
+      rewriter, yield.getLoc(), yield.getInputs(), condArgTypes);
+  scf::YieldOp::create(rewriter, yield.getLoc(), yielded);
   rewriter.eraseOp(yield);
 }
 
 namespace {
-
 class IfOpConverter : public OpRewritePattern<tosa::IfOp> {
 public:
   using OpRewritePattern<tosa::IfOp>::OpRewritePattern;
@@ -162,20 +208,46 @@ public:
 
   LogicalResult matchAndRewrite(tosa::WhileOp op,
                                 PatternRewriter &rewriter) const final {
-    auto newWhile = scf::WhileOp::create(
-        rewriter, op.getLoc(), op.getResultTypes(), op.getInputList());
+    SmallVector<Type> condArgTypes(
+        op.getCondGraph().front().getArgumentTypes());
+    SmallVector<Type> bodyArgTypes(
+        op.getBodyGraph().front().getArgumentTypes());
+    auto bodyYield = cast<YieldOp>(op.getBodyGraph().front().getTerminator());
+    SmallVector<Type> bodyYieldTypes(bodyYield.getInputs().getTypes());
+
+    // `WhileOp::verify` only checks each edge against the input list, and shape
+    // compatibility is not transitive, so two edges can still be incompatible.
+    if (!areTypesCastCompatible(op.getInputList().getTypes(), condArgTypes) ||
+        !areTypesCastCompatible(condArgTypes, bodyArgTypes) ||
+        !areTypesCastCompatible(bodyYieldTypes, condArgTypes) ||
+        !areTypesCastCompatible(condArgTypes, op.getResultTypes())) {
+      return rewriter.notifyMatchFailure(
+          op, "incompatible types across while loop edges");
+    }
+
+    Location loc = op.getLoc();
+    SmallVector<Value> initArgs =
+        castValuesToTypes(rewriter, loc, op.getInputList(), condArgTypes);
+
+    // Carry the loop in `condArgTypes` so `before` forwards args directly to
+    // `scf.condition` and `cond -> body` casts execute only when `cond` is
+    // true.
+    auto newWhile = scf::WhileOp::create(rewriter, loc, condArgTypes, initArgs);
     rewriter.createBlock(&newWhile.getBefore());
     rewriter.createBlock(&newWhile.getAfter());
 
-    inlineWhileCase(op.getCondGraph(), newWhile.getBefore(), rewriter, true);
-    inlineWhileCase(op.getBodyGraph(), newWhile.getAfter(), rewriter, false);
+    inlineWhileCond(op.getCondGraph(), newWhile.getBefore(), rewriter);
+    inlineWhileBody(op.getBodyGraph(), newWhile.getAfter(), rewriter, loc,
+                    condArgTypes, bodyArgTypes);
 
-    rewriter.replaceOp(op, newWhile.getResults());
+    rewriter.setInsertionPointAfter(newWhile);
+    SmallVector<Value> results = castValuesToTypes(
+        rewriter, loc, newWhile.getResults(), op.getResultTypes());
+    rewriter.replaceOp(op, results);
 
     return success();
   }
 };
-
 } // namespace
 
 void mlir::tosa::populateTosaToSCFConversionPatterns(
