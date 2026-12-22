@@ -335,6 +335,7 @@ module LLVM_ProfileData {
   umbrella "llvm/ProfileData"
   module * { export * }
 
+  textual header "llvm/ProfileData/CopyProfData.inc"
   textual header "llvm/ProfileData/InstrProfData.inc"
   textual header "llvm/ProfileData/MemProfData.inc"
   textual header "llvm/ProfileData/MIBEntryDef.inc"

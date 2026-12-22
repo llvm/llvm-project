@@ -9,6 +9,11 @@
 /// This file defines the common binary profile data format structures and magic
 /// numbers shared between the CopyProf runtime and LLVM profile readers.
 ///
+/// This file has two identical copies: the primary copy lives in
+/// llvm/include/llvm/ProfileData/CopyProfData.inc and the other in
+/// compiler-rt/include/profile/CopyProfData.inc. Keep both copies in sync
+/// (enforced by compiler-rt/test/profile/check-same-common-code.test).
+///
 /// Raw profile layout (all integer fields are encoded little-endian):
 ///   Header
 ///   Report[Header.NumReports]        (at Header.ReportOffset)
