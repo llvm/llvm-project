@@ -3742,6 +3742,75 @@ TEST_F(AArch64GISelMITest, WidenUnmerge) {
   EXPECT_TRUE(CheckMachineFunction(*MF, CheckStr)) << *MF;
 }
 
+// Test lowering of a bitcast of a vector to a scalar, where the elements or the
+// result are floats.
+TEST_F(AArch64GISelMITest, LowerBitcastVectorToScalar) {
+  setUp();
+  if (!TM)
+    GTEST_SKIP();
+
+  DefineLegalizerInfo(A, {});
+
+  LLT I16 = LLT::integer(16);
+  LLT I32 = LLT::integer(32);
+  LLT I64 = LLT::integer(64);
+  LLT F16 = LLT::float16();
+  LLT F64 = LLT::float64();
+
+  auto IntToF64 =
+      B.buildBitcast(F64, B.buildBitcast(LLT::fixed_vector(4, I16), Copies[0]));
+  auto F16ToI32 =
+      B.buildBitcast(I32, B.buildBitcast(LLT::fixed_vector(2, F16),
+                                         B.buildTrunc(I32, Copies[0])));
+  auto BF16ToI64 = B.buildBitcast(
+      I64, B.buildBitcast(LLT::fixed_vector(4, LLT::bfloat16()), Copies[0]));
+  auto F16ToF64 =
+      B.buildBitcast(F64, B.buildBitcast(LLT::fixed_vector(4, F16), Copies[0]));
+
+  AInfo Info(MF->getSubtarget());
+  DummyGISelObserver Observer;
+  LegalizerHelper Helper(*MF, Info, Observer, B, &*LibcallLowering);
+  for (MachineInstrBuilder Cast : {IntToF64, F16ToI32, BF16ToI64, F16ToF64})
+    EXPECT_EQ(LegalizerHelper::LegalizeResult::Legalized,
+              Helper.lower(*Cast, 0, LLT()));
+
+  auto CheckStr = R"(
+  CHECK: [[COPY:%[0-9]+]]:_(i64) = COPY
+  CHECK: [[V4I16:%[0-9]+]]:_(<4 x i16>) = G_BITCAST [[COPY]]
+  CHECK: [[TRUNC:%[0-9]+]]:_(i32) = G_TRUNC [[COPY]]
+  CHECK: [[V2F16:%[0-9]+]]:_(<2 x f16>) = G_BITCAST [[TRUNC]]
+  CHECK: [[V4BF16:%[0-9]+]]:_(<4 x bf16>) = G_BITCAST [[COPY]]
+  CHECK: [[V4F16:%[0-9]+]]:_(<4 x f16>) = G_BITCAST [[COPY]]
+
+  CHECK: [[I0:%[0-9]+]]:_(i16), [[I1:%[0-9]+]]:_(i16), [[I2:%[0-9]+]]:_(i16), [[I3:%[0-9]+]]:_(i16) = G_UNMERGE_VALUES [[V4I16]]
+  CHECK: [[IMERGE:%[0-9]+]]:_(i64) = G_MERGE_VALUES [[I0]]:_(i16), [[I1]]:_(i16), [[I2]]:_(i16), [[I3]]:_(i16)
+  CHECK: {{%[0-9]+}}:_(f64) = G_BITCAST [[IMERGE]]
+
+  CHECK: [[F0:%[0-9]+]]:_(f16), [[F1:%[0-9]+]]:_(f16) = G_UNMERGE_VALUES [[V2F16]]
+  CHECK: [[F0I:%[0-9]+]]:_(i16) = G_BITCAST [[F0]]
+  CHECK: [[F1I:%[0-9]+]]:_(i16) = G_BITCAST [[F1]]
+  CHECK: {{%[0-9]+}}:_(i32) = G_MERGE_VALUES [[F0I]]:_(i16), [[F1I]]:_(i16)
+
+  CHECK: [[B0:%[0-9]+]]:_(bf16), [[B1:%[0-9]+]]:_(bf16), [[B2:%[0-9]+]]:_(bf16), [[B3:%[0-9]+]]:_(bf16) = G_UNMERGE_VALUES [[V4BF16]]
+  CHECK: [[B0I:%[0-9]+]]:_(i16) = G_BITCAST [[B0]]
+  CHECK: [[B1I:%[0-9]+]]:_(i16) = G_BITCAST [[B1]]
+  CHECK: [[B2I:%[0-9]+]]:_(i16) = G_BITCAST [[B2]]
+  CHECK: [[B3I:%[0-9]+]]:_(i16) = G_BITCAST [[B3]]
+  CHECK: {{%[0-9]+}}:_(i64) = G_MERGE_VALUES [[B0I]]:_(i16), [[B1I]]:_(i16), [[B2I]]:_(i16), [[B3I]]:_(i16)
+
+  CHECK: [[H0:%[0-9]+]]:_(f16), [[H1:%[0-9]+]]:_(f16), [[H2:%[0-9]+]]:_(f16), [[H3:%[0-9]+]]:_(f16) = G_UNMERGE_VALUES [[V4F16]]
+  CHECK: [[H0I:%[0-9]+]]:_(i16) = G_BITCAST [[H0]]
+  CHECK: [[H1I:%[0-9]+]]:_(i16) = G_BITCAST [[H1]]
+  CHECK: [[H2I:%[0-9]+]]:_(i16) = G_BITCAST [[H2]]
+  CHECK: [[H3I:%[0-9]+]]:_(i16) = G_BITCAST [[H3]]
+  CHECK: [[HMERGE:%[0-9]+]]:_(i64) = G_MERGE_VALUES [[H0I]]:_(i16), [[H1I]]:_(i16), [[H2I]]:_(i16), [[H3I]]:_(i16)
+  CHECK: {{%[0-9]+}}:_(f64) = G_BITCAST [[HMERGE]]
+  )";
+
+  // Check
+  EXPECT_TRUE(CheckMachineFunction(*MF, CheckStr)) << *MF;
+}
+
 TEST_F(AArch64GISelMITest, BitcastLoad) {
   setUp();
   if (!TM)
