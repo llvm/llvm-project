@@ -8591,7 +8591,7 @@ isImpliedCondICmps(CmpPredicate LPred, const Value *L0, const Value *L1,
 static std::optional<bool>
 isImpliedCondFCmps(FCmpInst::Predicate LPred, const Value *L0, const Value *L1,
                    FCmpInst::Predicate RPred, const Value *R0, const Value *R1,
-                   const DataLayout &DL, bool LHSIsTrue) {
+                   const Function *F, bool LHSIsTrue) {
   // The rest of the logic assumes the LHS condition is true.  If that's not the
   // case, invert the predicate to make it so.
   if (!LHSIsTrue)
@@ -8629,6 +8629,11 @@ isImpliedCondFCmps(FCmpInst::Predicate LPred, const Value *L0, const Value *L1,
   // constant.
   const APFloat *L1C, *R1C;
   if (L0 == R0 && match(L1, m_APFloat(L1C)) && match(R1, m_APFloat(R1C))) {
+    // A denormal constant may compare like zero if input denormals are flushed.
+    if ((L1C->isDenormal() || R1C->isDenormal()) &&
+        (!F || F->getDenormalMode(L1C->getSemantics()).inputsMayBeZero()))
+      return std::nullopt;
+
     if (std::optional<ConstantFPRange> DomCR =
             ConstantFPRange::makeExactFCmpRegion(LPred, *L1C)) {
       if (std::optional<ConstantFPRange> ImpliedCR =
@@ -8712,10 +8717,12 @@ llvm::isImpliedCondition(const Value *LHS, CmpPredicate RHSPred,
   } else {
     assert(RHSOp0->getType()->isFPOrFPVectorTy() &&
            "Expected floating point type only!");
-    if (const auto *LHSCmp = dyn_cast<FCmpInst>(LHS))
+    if (const auto *LHSCmp = dyn_cast<FCmpInst>(LHS)) {
+      const Function *F = LHSCmp->getParent() ? LHSCmp->getFunction() : nullptr;
       return isImpliedCondFCmps(LHSCmp->getPredicate(), LHSCmp->getOperand(0),
                                 LHSCmp->getOperand(1), RHSPred, RHSOp0, RHSOp1,
-                                DL, LHSIsTrue);
+                                F, LHSIsTrue);
+    }
   }
 
   /// The LHS should be an 'or', 'and', or a 'select' instruction.  We expect

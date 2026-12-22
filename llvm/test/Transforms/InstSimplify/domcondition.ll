@@ -491,7 +491,8 @@ define i1 @simplify_fcmp_implied_by_dom_cond_denormal_preservesign(float %x) den
 ; CHECK-NEXT:    [[DOM_COND:%.*]] = fcmp oeq float [[X:%.*]], f0x00400000
 ; CHECK-NEXT:    br i1 [[DOM_COND]], label [[IF_THEN:%.*]], label [[IF_ELSE:%.*]]
 ; CHECK:       if.then:
-; CHECK-NEXT:    ret i1 true
+; CHECK-NEXT:    [[CMP:%.*]] = fcmp ogt float [[X]], 0.000000e+00
+; CHECK-NEXT:    ret i1 [[CMP]]
 ; CHECK:       if.else:
 ; CHECK-NEXT:    ret i1 false
 ;
@@ -511,7 +512,8 @@ define i1 @simplify_fcmp_implied_by_dom_cond_denormal_dynamic(float %x) denormal
 ; CHECK-NEXT:    [[DOM_COND:%.*]] = fcmp oeq float [[X:%.*]], f0x00400000
 ; CHECK-NEXT:    br i1 [[DOM_COND]], label [[IF_THEN:%.*]], label [[IF_ELSE:%.*]]
 ; CHECK:       if.then:
-; CHECK-NEXT:    ret i1 true
+; CHECK-NEXT:    [[CMP:%.*]] = fcmp ogt float [[X]], 0.000000e+00
+; CHECK-NEXT:    ret i1 [[CMP]]
 ; CHECK:       if.else:
 ; CHECK-NEXT:    ret i1 false
 ;
