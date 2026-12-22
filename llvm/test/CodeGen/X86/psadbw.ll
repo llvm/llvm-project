@@ -74,7 +74,8 @@ define void @combine_psadbw_demandedelt_store(<16 x i8> %0, <16 x i8> %1, ptr %p
   ret void
 }
 
-; TODO: Each PSADBW source element has a maximum value of 3 - so max sum-of-diffs for each <8 x i8> should be 24.
+; Each PSADBW source element has a maximum value of 3 - so max sum-of-diffs for each <8 x i8> is 24.
+; TODO: Fold the compare to zero on AVX2 too.
 define <2 x i64> @combine_psadbw_cmp_knownbits(<16 x i8> %a0) nounwind {
 ; SSE-LABEL: combine_psadbw_cmp_knownbits:
 ; SSE:       # %bb.0:
