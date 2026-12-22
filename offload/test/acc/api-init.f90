@@ -76,8 +76,17 @@ program t
     ! Initializing it again without a shutdown takes no action.
     call acc_init_device(n - 1, types(i))
     call expect('initializing again', acc_get_num_devices(types(i)) == n)
+    ! acc_device_current, and acc_device_not_host if it is not the host, is the
+    ! selected type.
+    call acc_init(acc_device_current)
+    call expect('init current', acc_get_device_type() == types(i))
+    if (types(i) /= acc_device_host) then
+      call acc_init(acc_device_not_host)
+      call expect('init not_host', acc_get_device_type() == types(i))
+    end if
   end do
-  call acc_set_device_type(acc_device_default)
+  call acc_init(acc_device_default)
+  call expect('init default', acc_get_device_type() == def)
 
   ! A device that was shut down can be initialized again. Shutting down the
   ! host is undefined.
@@ -91,8 +100,14 @@ program t
     call acc_shutdown(types(i))
     call acc_init(types(i))
     call expect('type initialized again', acc_get_device_type() == types(i))
+    call acc_shutdown(acc_device_current)
+    call acc_init(acc_device_current)
+    call expect('current initialized again', acc_get_device_type() == types(i))
+    call acc_shutdown(acc_device_not_host)
+    call acc_init(acc_device_not_host)
+    call expect('not_host initialized again', &
+                acc_get_device_type() == types(i))
   end do
-  call acc_set_device_type(acc_device_default)
 
   ! Initializing and shutting down devices does not change the devices that
   ! are available.
