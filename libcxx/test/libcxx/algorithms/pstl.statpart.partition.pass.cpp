@@ -18,14 +18,25 @@
 //             size_t __min_partition_size,
 //             size_t __workers_count)
 
+#include "test_macros.h"
+
 #include <__pstl/backends/statpart.h>
+#include <array>
 #include <algorithm>
-#include <iterator>
 #include <cassert>
+#include <deque>
+#include <iterator>
+#include <numeric>
+#include <map>
 #include <optional>
 #include <cstddef>
 #include <forward_list>
 #include <vector>
+#include <unordered_map>
+#if TEST_STD_VER >= 20
+#  include <ranges>
+#  include <span>
+#endif
 
 template <class Container>
 void test_partition() {
@@ -108,7 +119,26 @@ void test_partition() {
   }
 }
 
+template <class It>
+constexpr bool is_random_iterator_partition_v = std::is_same_v<
+    std::remove_reference_t<
+        decltype(*std::__pstl::__statpart::__partition(std::declval<It>(), std::declval<It>()).__value_)>,
+    std::__pstl::__statpart::__iterator_partitions<It, true>>;
+
 int main(int, char**) {
   test_partition<std::vector<int>>();
   test_partition<std::forward_list<int>>();
+
+  // Check that the partition type falls back to forward iterators, malloc and linear traversal only when necessary.
+  static_assert(is_random_iterator_partition_v<int*>);
+  static_assert(is_random_iterator_partition_v<std::array<int, 10>::iterator>);
+  static_assert(is_random_iterator_partition_v<std::vector<int>::iterator>);
+  static_assert(is_random_iterator_partition_v<std::deque<int>::iterator>);
+#if TEST_STD_VER >= 20
+  static_assert(is_random_iterator_partition_v<std::span<int>::iterator>);
+  static_assert(is_random_iterator_partition_v<std::ranges::iterator_t<std::ranges::iota_view<int, int>>>);
+#endif
+  static_assert(!is_random_iterator_partition_v<std::forward_list<int>::iterator>);
+  static_assert(!is_random_iterator_partition_v<std::map<int, int>::iterator>);
+  static_assert(!is_random_iterator_partition_v<std::unordered_map<int, int>::iterator>);
 }
