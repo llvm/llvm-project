@@ -1,0 +1,103 @@
+# A header without a compile command of its own borrows the command of a main
+# file that includes it, as found by the background index.
+#
+# UNSUPPORTED: system-windows
+#
+# RUN: rm -rf %t
+# RUN: split-file %s %t
+# RUN: sed -e "s|DIR|%/t|g" %t/compile_commands.json.tmpl > %t/compile_commands.json
+# RUN: sed -e "s|DIR|%/t|g" %t/header.jsonrpc.tmpl > %t/header.jsonrpc
+
+# Interpolation would give foo.h the command of foo.cpp, which has the same
+# name. uses_foo.cpp includes foo.h, so the index lends its command instead.
+# RUN: clangd -background-index -lit-test < %t/header.jsonrpc | FileCheck %t/header.jsonrpc
+
+# Read the includer from the stored index: delete the includer and restart.
+# RUN: rm %t/uses_foo.cpp
+# RUN: clangd -background-index -lit-test < %t/header.jsonrpc | FileCheck %t/header.jsonrpc
+
+# The index knows real paths, but the editor may use a symlink.
+# RUN: ln -s %/t %t/link
+# RUN: sed -e "s|file://%/t|file://%/t/link|g" %t/header.jsonrpc > %t/link.jsonrpc
+# RUN: clangd -background-index -compile-commands-dir=%t -lit-test < %t/link.jsonrpc | FileCheck %t/header.jsonrpc
+
+#--- compile_commands.json.tmpl
+[
+  {"directory": "DIR", "command": "clang -DWRONG foo.cpp", "file": "DIR/foo.cpp"},
+  {"directory": "DIR", "command": "clang -DRIGHT uses_foo.cpp", "file": "DIR/uses_foo.cpp"}
+]
+
+#--- foo.cpp
+int unrelated;
+
+#--- uses_foo.cpp
+#include "foo.h"
+
+#--- foo.h
+#ifndef RIGHT
+#error borrowed the wrong command
+#endif
+
+#--- header.jsonrpc.tmpl
+{
+  "jsonrpc": "2.0",
+  "id": 0,
+  "method": "initialize",
+  "params": {
+    "processId": 123,
+    "rootPath": "clangd",
+    "capabilities": {},
+    "trace": "off"
+  }
+}
+---
+# Opening the header starts the background index. The first parse does not
+# wait for it, so its diagnostics are not checked.
+{
+  "jsonrpc": "2.0",
+  "method": "textDocument/didOpen",
+  "params": {
+    "textDocument": {
+      "uri": "file://DIR/foo.h",
+      "languageId": "cpp",
+      "version": 1,
+      "text": "#ifndef RIGHT\n#error borrowed the wrong command\n#endif\n"
+    }
+  }
+}
+---
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "sync",
+  "params": null
+}
+# CHECK:      "id": 1,
+# CHECK-NEXT: "jsonrpc": "2.0",
+# CHECK-NEXT: "result": null
+---
+# The index knows the includer now; the next parse uses its command.
+{
+  "jsonrpc": "2.0",
+  "method": "textDocument/didChange",
+  "params": {
+    "textDocument": {
+      "uri": "file://DIR/foo.h",
+      "version": 2
+    },
+    "contentChanges": [
+      {
+        "text": "#ifndef RIGHT\n#error borrowed the wrong command\n#endif\n// v2\n"
+      }
+    ]
+  }
+}
+# CHECK:      "method": "textDocument/publishDiagnostics",
+# CHECK-NEXT: "params": {
+# CHECK-NEXT:   "diagnostics": [],
+# CHECK-NEXT:   "uri": "file://{{.*}}/foo.h",
+# CHECK-NEXT:   "version": 2
+---
+{"jsonrpc":"2.0","id":2,"method":"shutdown"}
+---
+{"jsonrpc":"2.0","method":"exit"}

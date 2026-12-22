@@ -18,6 +18,7 @@
 #include "TUScheduler.h"
 #include "TestFS.h"
 #include "TestIndex.h"
+#include "URI.h"
 #include "clang-include-cleaner/Record.h"
 #include "support/Cancellation.h"
 #include "support/Context.h"
@@ -1469,6 +1470,78 @@ TEST_F(TUSchedulerTests, IncluderConfirmsGuess) {
   CDB.Directory = testRoot();
   CDB.Filename = "other.cpp";
   EXPECT_EQ(PreambleBuilds(), 2u) << "the order of -I may matter";
+}
+
+// If a header has no reliable command and no open file with a reliable command
+// includes it, we parse it using the flags of an includer from the index.
+TEST_F(TUSchedulerTests, IncluderFromIndex) {
+  static std::string Indexed = testPath("indexed.cpp"),
+                     Indexed2 = testPath("indexed2.cpp"),
+                     Open = testPath("open.cpp"), Gone = testPath("gone.cpp"),
+                     Header = testPath("header.h");
+  struct GuessingCDB : public GlobalCompilationDatabase {
+    std::optional<tooling::CompileCommand>
+    getCompileCommand(PathRef File) const override {
+      auto Basic = getFallbackCommand(File);
+      Basic.Heuristic.clear();
+      if (File == Header || File == Gone || (File == Indexed && IndexedGone) ||
+          (File == Open && OpenGone))
+        Basic.Heuristic = "not reliable";
+      Basic.CommandLine.push_back(File == Header     ? "-DGUESS"
+                                  : File == Indexed  ? "-DINDEXED"
+                                  : File == Indexed2 ? "-DINDEXED2"
+                                  : File == Gone     ? "-DGONE"
+                                                     : "-DOPEN");
+      return Basic;
+    }
+    std::atomic<bool> IndexedGone{false}, OpenGone{false};
+  } CDB;
+  IncluderIndex Index;
+  auto SetIncluder = [&](PathRef Includer) {
+    Index.MainFiles[URI::create(Header).toString()] =
+        URI::create(Includer).toString();
+  };
+  TUScheduler S(CDB, optsForTest());
+  auto GetFlags = [&] {
+    ParseInputs Inputs = getInputs(Header, ";");
+    Inputs.Index = &Index;
+    S.update(Header, std::move(Inputs), WantDiagnostics::Yes);
+    EXPECT_TRUE(S.blockUntilIdle(timeoutSeconds(60)));
+    Notification CmdDone;
+    tooling::CompileCommand Cmd;
+    S.runWithPreamble("GetFlags", Header, TUScheduler::StaleOrAbsent,
+                      [&](llvm::Expected<InputsAndPreamble> Inputs) {
+                        ASSERT_FALSE(!Inputs) << Inputs.takeError();
+                        Cmd = std::move(Inputs->Command);
+                        CmdDone.notify();
+                      });
+    CmdDone.wait();
+    EXPECT_TRUE(S.blockUntilIdle(timeoutSeconds(60)));
+    return Cmd.CommandLine;
+  };
+  FS.Files[Header] = ";";
+
+  SetIncluder(Gone);
+  EXPECT_THAT(GetFlags(), Contains("-DGUESS"))
+      << "the guess stays if the includer has no reliable command";
+  SetIncluder(Indexed);
+  EXPECT_THAT(GetFlags(), Contains("-DINDEXED"));
+  SetIncluder(Indexed2);
+  EXPECT_THAT(GetFlags(), Contains("-DINDEXED"))
+      << "the includer is kept while its command is reliable";
+  CDB.IndexedGone = true;
+  EXPECT_THAT(GetFlags(), Contains("-DINDEXED2"))
+      << "the index is asked again once the includer has lost its command";
+
+  S.update(Open, getInputs(Open, "#include \"header.h\""),
+           WantDiagnostics::Yes);
+  EXPECT_TRUE(S.blockUntilIdle(timeoutSeconds(60)));
+  EXPECT_THAT(GetFlags(), Contains("-DOPEN"))
+      << "an open includer takes precedence";
+  CDB.OpenGone = true;
+  EXPECT_THAT(GetFlags(), Contains("-DINDEXED2"))
+      << "the indexed includer is used once the open includer has lost its "
+         "command";
 }
 
 TEST_F(TUSchedulerTests, PreservesLastActiveFile) {

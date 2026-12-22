@@ -36,6 +36,7 @@
 #include "llvm/ADT/DenseSet.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/SetVector.h"
+#include "llvm/ADT/SmallString.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/StringMap.h"
 #include "llvm/ADT/StringRef.h"
@@ -323,6 +324,12 @@ size_t IncluderGraph::estimateMemoryUsage() const {
 
 std::optional<std::string>
 BackgroundIndex::mainFileIncluding(llvm::StringRef FileURI) const {
+  // The graph has the real paths of files, the editor may use a symlink.
+  llvm::SmallString<128> RealPath;
+  if (auto Path = URI::resolve(FileURI); !Path)
+    llvm::consumeError(Path.takeError());
+  else if (!TFS.view(/*CWD=*/std::nullopt)->getRealPath(*Path, RealPath))
+    return Includers.mainFileIncluding(URI::create(RealPath).toString());
   return Includers.mainFileIncluding(FileURI);
 }
 

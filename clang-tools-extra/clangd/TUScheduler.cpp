@@ -54,7 +54,9 @@
 #include "GlobalCompilationDatabase.h"
 #include "ParsedAST.h"
 #include "Preamble.h"
+#include "URI.h"
 #include "clang-include-cleaner/Record.h"
+#include "index/Index.h"
 #include "support/Cancellation.h"
 #include "support/Context.h"
 #include "support/Logger.h"
@@ -231,6 +233,9 @@ private:
 ///  - predictable behavior, e.g. guarantees that go-to-def landing on a header
 ///    will have a suitable command available
 ///  - fewer scaling problems to solve (project include graphs are big!)
+///
+/// ASTWorker asks the index for an includer of a header only when this cache
+/// has none with a reliable command.
 ///
 /// Implementation details:
 /// - We only record this for mainfiles where the command was trustworthy
@@ -720,6 +725,9 @@ private:
   const Path FileName;
   /// Callback to create processing contexts for tasks.
   const std::function<Context(llvm::StringRef)> ContextProvider;
+  /// The last includer that the index named and that lent its command, or
+  /// empty. Only accessed by update tasks.
+  std::string IndexedIncluder;
   const GlobalCompilationDatabase &CDB;
   /// Callback invoked when preamble or main file AST is built.
   ParsingCallbacks &Callbacks;
@@ -873,25 +881,51 @@ void ASTWorker::update(ParseInputs Inputs, WantDiagnostics WantDiags,
     // If we don't have a reliable command for this file, it may be a header.
     // Try to find a file that includes it, to borrow its command.
     if (!Cmd || !isReliable(*Cmd)) {
+      auto ReliableCommand =
+          [&](PathRef File) -> std::optional<tooling::CompileCommand> {
+        auto ProxyCmd = CDB.getCompileCommand(File);
+        if (!ProxyCmd || !isReliable(*ProxyCmd))
+          return std::nullopt;
+        return ProxyCmd;
+      };
+      std::optional<tooling::CompileCommand> ProxyCmd;
       std::string ProxyFile = HeaderIncluders.get(FileName);
       if (!ProxyFile.empty()) {
-        auto ProxyCmd = CDB.getCompileCommand(ProxyFile);
-        if (!ProxyCmd || !isReliable(*ProxyCmd)) {
+        ProxyCmd = ReliableCommand(ProxyFile);
+        if (!ProxyCmd) {
           // This command is supposed to be reliable! It's probably gone.
           HeaderIncluders.remove(ProxyFile);
-        } else {
-          // We have a reliable command for an including file, use it.
-          auto Borrowed =
-              tooling::transferCompileCommand(std::move(*ProxyCmd), FileName);
-          // Keep a guess that was inferred from the same file and only has its
-          // arguments in a different order. The preamble depends on the order.
-          if (!Cmd || Cmd->Heuristic != Borrowed.Heuristic ||
-              Cmd->Directory != Borrowed.Directory ||
-              !std::is_permutation(
-                  Cmd->CommandLine.begin(), Cmd->CommandLine.end(),
-                  Borrowed.CommandLine.begin(), Borrowed.CommandLine.end()))
-            Cmd = std::move(Borrowed);
         }
+      }
+      // Without an open includer, use one from the index. A new includer would
+      // likely invalidate the preamble, so stick with it while its command
+      // stays reliable.
+      if (!ProxyCmd && !IndexedIncluder.empty())
+        ProxyCmd = ReliableCommand(IndexedIncluder);
+      if (!ProxyCmd && Inputs.Index) {
+        if (auto MainFile = Inputs.Index->mainFileIncluding(
+                URI::create(FileName).toString())) {
+          if (auto Path = URI::resolve(*MainFile, FileName)) {
+            ProxyCmd = ReliableCommand(*Path);
+            if (ProxyCmd)
+              IndexedIncluder = std::move(*Path);
+          } else {
+            elog("Bad includer {0}: {1}", *MainFile, Path.takeError());
+          }
+        }
+      }
+      // We have a reliable command for an including file, use it.
+      if (ProxyCmd) {
+        auto Borrowed =
+            tooling::transferCompileCommand(std::move(*ProxyCmd), FileName);
+        // Keep a guess that was inferred from the same file and only has its
+        // arguments in a different order. The preamble depends on the order.
+        if (!Cmd || Cmd->Heuristic != Borrowed.Heuristic ||
+            Cmd->Directory != Borrowed.Directory ||
+            !std::is_permutation(
+                Cmd->CommandLine.begin(), Cmd->CommandLine.end(),
+                Borrowed.CommandLine.begin(), Borrowed.CommandLine.end()))
+          Cmd = std::move(Borrowed);
       }
     }
     if (Cmd)
