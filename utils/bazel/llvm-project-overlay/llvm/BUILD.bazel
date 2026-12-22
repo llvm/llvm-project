@@ -5900,6 +5900,16 @@ cc_library(
 ################################################################################
 # LLVM toolchain and development binaries
 
+exports_files(
+    [
+        "test/tools/dsymutil/Inputs/basic.macho.x86_64",
+        "test/tools/dsymutil/Inputs/basic1.macho.x86_64.o",
+        "test/tools/dsymutil/Inputs/basic2.macho.x86_64.o",
+        "test/tools/dsymutil/Inputs/basic3.macho.x86_64.o",
+    ],
+    visibility = ["//llvm/unittests:__pkg__"],
+)
+
 gentbl_cc_library(
     name = "DsymutilTableGen",
     strip_include_prefix = "tools/dsymutil",
@@ -5915,6 +5925,7 @@ cc_library(
         "lib/ToolDrivers/dsymutil/*.cpp",
     ]),
     hdrs = glob([
+        "include/llvm/ToolDrivers/dsymutil/*.h",
         "lib/ToolDrivers/dsymutil/*.h",
     ]),
     copts = llvm_copts,
