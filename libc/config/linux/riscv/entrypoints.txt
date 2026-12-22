@@ -1420,10 +1420,6 @@ endif()
 
 if(LLVM_LIBC_FULL_BUILD)
   list(APPEND TARGET_LIBC_ENTRYPOINTS
-    # wctype.h entrypoints
-    libc.src.wctype.towctrans
-    libc.src.wctype.wctrans
-
     # ctype.h entrypoints
     libc.src.ctype.isalnum_l
     libc.src.ctype.isalpha_l
@@ -1843,6 +1839,10 @@ if(LLVM_LIBC_FULL_BUILD)
     libc.src.wchar.putwc
     libc.src.wchar.putwchar
     libc.src.wchar.ungetwc
+
+    # wctype.h entrypoints
+    libc.src.wctype.towctrans
+    libc.src.wctype.wctrans
 
     # nl_types.h entrypoints
     libc.src.nl_types.catopen

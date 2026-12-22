@@ -14,6 +14,7 @@
 #include "hdr/types/wctrans_t.h"
 #include "hdr/types/wint_t.h"
 #include "hdr/wchar_macros.h"
+#include "src/__support/wctype_basics.h"
 #include "src/__support/wctype_utils.h"
 #include "src/wctype/towctrans.h"
 #include "src/wctype/wctrans.h"
@@ -23,9 +24,11 @@ TEST(LlvmLibcTowctrans, LowercaseConversion) {
   wctrans_t desc = LIBC_NAMESPACE::wctrans("tolower");
   ASSERT_NE(desc, static_cast<wctrans_t>(0));
 
-  for (wint_t c = L'A'; c <= L'Z'; ++c) {
-    EXPECT_EQ(LIBC_NAMESPACE::towctrans(c, desc),
-              static_cast<wint_t>(c - L'A' + L'a'));
+  for (int i = 0; i < 26; ++i) {
+    wint_t upper = L"ABCDEFGHIJKLMNOPQRSTUVWXYZ"[i];
+    wint_t lower = LIBC_NAMESPACE::internal::int_to_b36_wchar(i + 10);
+
+    EXPECT_EQ(LIBC_NAMESPACE::towctrans(upper, desc), lower);
   }
 }
 
@@ -33,9 +36,11 @@ TEST(LlvmLibcTowctrans, UppercaseConversion) {
   wctrans_t desc = LIBC_NAMESPACE::wctrans("toupper");
   ASSERT_NE(desc, static_cast<wctrans_t>(0));
 
-  for (wint_t c = L'a'; c <= L'z'; ++c) {
-    EXPECT_EQ(LIBC_NAMESPACE::towctrans(c, desc),
-              static_cast<wint_t>(c - L'a' + L'A'));
+  for (int i = 0; i < 26; ++i) {
+    wint_t lower = LIBC_NAMESPACE::internal::int_to_b36_wchar(i + 10);
+    wint_t upper = L"ABCDEFGHIJKLMNOPQRSTUVWXYZ"[i];
+
+    EXPECT_EQ(LIBC_NAMESPACE::towctrans(lower, desc), upper);
   }
 }
 
@@ -47,12 +52,21 @@ TEST(LlvmLibcTowctrans, AllAsciiCharacters) {
   ASSERT_NE(upper, static_cast<wctrans_t>(0));
 
   for (wint_t c = 0; c < 128; ++c) {
-    wint_t expected_lower = c >= L'A' && c <= L'Z' ? c - L'A' + L'a' : c;
+    wint_t expected_lower = c;
+    wint_t expected_upper = c;
 
-    wint_t expected_upper = c >= L'a' && c <= L'z' ? c - L'a' + L'A' : c;
+    for (int i = 0; i < 26; ++i) {
+      wint_t upper_char = L"ABCDEFGHIJKLMNOPQRSTUVWXYZ"[i];
+      wint_t lower_char = LIBC_NAMESPACE::internal::int_to_b36_wchar(i + 10);
+
+      if (c == upper_char)
+        expected_lower = lower_char;
+
+      if (c == lower_char)
+        expected_upper = upper_char;
+    }
 
     EXPECT_EQ(LIBC_NAMESPACE::towctrans(c, lower), expected_lower);
-
     EXPECT_EQ(LIBC_NAMESPACE::towctrans(c, upper), expected_upper);
   }
 }

@@ -67,3 +67,13 @@ add_object_library(
     .lower_to_upper
     .upper_to_lower
 )
+
+add_header_library(
+  wctrans_impl
+  HDRS
+    wctrans_impl.h
+  DEPENDS
+    libc.hdr.types.wctrans_t
+    libc.src.__support.macros.attributes
+    libc.src.__support.macros.config
+)

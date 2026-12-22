@@ -189,7 +189,7 @@ add_entrypoint_object(
     libc.src.__support.CPP.string_view
     libc.src.__support.common
     libc.src.__support.macros.null_check
-    libc.src.__support.wctrans_impl
+    libc.src.__support.wctype.wctrans_impl
 )
 
 add_entrypoint_object(
@@ -203,6 +203,6 @@ add_entrypoint_object(
     libc.hdr.types.wint_t
     libc.hdr.wchar_macros
     libc.src.__support.common
-    libc.src.__support.wctrans_impl
+    libc.src.__support.wctype.wctrans_impl
     libc.src.__support.wctype_utils
 )

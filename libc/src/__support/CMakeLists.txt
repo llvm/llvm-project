@@ -586,13 +586,3 @@ endif()
 if(LLVM_LIBC_FULL_BUILD)
   add_subdirectory(regex)
 endif()
-
-add_header_library(
-  wctrans_impl
-  HDRS
-    wctrans_impl.h
-  DEPENDS
-    libc.hdr.types.wctrans_t
-    libc.src.__support.macros.attributes
-    libc.src.__support.macros.config
-)

@@ -16,7 +16,7 @@
 #include "src/__support/CPP/string_view.h"
 #include "src/__support/common.h"
 #include "src/__support/macros/null_check.h"
-#include "src/__support/wctrans_impl.h"
+#include "src/__support/wctype/wctrans_impl.h"
 
 namespace LIBC_NAMESPACE_DECL {
 
