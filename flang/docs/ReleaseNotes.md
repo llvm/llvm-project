@@ -223,6 +223,12 @@ page](https://llvm.org/releases/).
   such as Linux on x86-64 and AArch64, so that optimized code can be unwound,
   e.g. by profilers and from signal handlers.
 
+- Added `-f[no-]openmp-default-none`. When used with `-fopenmp`, Flang behaves
+  as if `DEFAULT(NONE)` was specified on every OpenMP directive that allows the
+  `DEFAULT` clause in the selected OpenMP version. This helps to find variables
+  that are unintentionally shared. An explicit `DEFAULT` clause on a directive
+  overrides the option. The option is disabled by default.
+
 ## Windows Support
 
 ## Fortran Language Changes in Flang
