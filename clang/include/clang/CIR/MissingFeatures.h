@@ -214,7 +214,6 @@ struct MissingFeatures {
   static bool emitNullCheckForDeleteCalls() { return false; }
   static bool emitNullabilityCheck() { return false; }
   static bool emitTypeCheck() { return false; }
-  static bool emitTypeMetadataCodeForVCall() { return false; }
   static bool fakeUseCleanup() { return false; }
   static bool isPPC_FP128Ty() { return false; }
 
