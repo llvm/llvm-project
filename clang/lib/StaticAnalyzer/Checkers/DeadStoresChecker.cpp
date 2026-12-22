@@ -127,10 +127,6 @@ public:
                         BugReporter &BR) const;
 };
 
-// If the given variable does not have an `UnusedAttr` or
-// `ObjCPreciseLifetimeAttr` attribute and is not a placeholder variable the
-// function returns true.
-//
 // The object referenced by a variable with the precise lifetime attribute
 // stays alive until the end of the enclosing scope instead of being released
 // early, so the checker should not consider its store dead.
