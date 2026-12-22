@@ -47,6 +47,7 @@
 #include "llvm/ADT/Twine.h"
 #include "llvm/Support/Chrono.h"
 #include "llvm/Support/Error.h"
+#include "llvm/Support/ErrorExtras.h"
 #include "llvm/Support/ErrorHandling.h"
 #include "llvm/Support/FormatVariadic.h"
 #include "llvm/Support/raw_ostream.h"
@@ -599,70 +600,106 @@ DAP::ResolveAssemblySource(lldb::SBAddress address) {
   return source;
 }
 
-bool DAP::RunLLDBCommands(llvm::StringRef prefix,
-                          llvm::ArrayRef<String> commands) {
-  bool required_command_failed = false;
-  std::string output = ::RunLLDBCommands(
-      debugger, GetAPIMutex(), prefix, commands, required_command_failed,
-      /*parse_command_directives*/ true, /*echo_commands*/ true);
-  SendOutput(OutputType::Console, output);
-  return !required_command_failed;
+llvm::Error DAP::RunLLDBCommands(llvm::StringRef name,
+                                 llvm::ArrayRef<String> commands,
+                                 const lldb::SBExecutionContext &context,
+                                 bool stop_on_error) {
+  // TODO(da-viper): I intend to add an lldb-dap option (quiet) to silence
+  // most of the commands similar to the lldb CLI option 'source-quietly'.
+  const bool quiet = false;
+
+  std::string output;
+  llvm::raw_string_ostream strm(output);
+
+  llvm::Error error = [&] {
+    lldb::SBMutex mutex = GetAPIMutex();
+    std::lock_guard<lldb::SBMutex> guard(mutex);
+    return ::RunLLDBCommands(debugger, commands, context, stop_on_error, quiet,
+                             strm);
+  }();
+
+  if (!output.empty()) {
+    if (!quiet)
+      SendOutput(OutputType::Console, formatv("Running {0}:\n", name).str());
+    SendOutput(OutputType::Console, output);
+  }
+
+  if (error)
+    return llvm::createStringErrorV("{0}: {1}", name,
+                                    llvm::toString(std::move(error)));
+  return llvm::Error::success();
 }
 
-static llvm::Error createRunLLDBCommandsErrorMessage(llvm::StringRef category) {
-  return llvm::createStringError(
-      llvm::inconvertibleErrorCode(),
-      llvm::formatv(
-          "Failed to run {0} commands. See the Debug Console for more details.",
-          category)
-          .str()
-          .c_str());
+/// The context for commands that run in \p target, or the debugger's selected
+/// context if there's no target yet.
+static lldb::SBExecutionContext GetTargetContext(const lldb::SBTarget &target) {
+  return target.IsValid() ? lldb::SBExecutionContext(target)
+                          : lldb::SBExecutionContext();
 }
 
 llvm::Error DAP::RunAttachCommands(llvm::ArrayRef<String> attach_commands) {
-  if (!RunLLDBCommands("Running attachCommands:", attach_commands))
-    return createRunLLDBCommandsErrorMessage("attach");
-  return llvm::Error::success();
+  return RunLLDBCommands("attachCommands", attach_commands,
+                         lldb::SBExecutionContext(),
+                         /*stop_on_error=*/true);
 }
 
 llvm::Error DAP::RunLaunchCommands(llvm::ArrayRef<String> launch_commands) {
-  if (!RunLLDBCommands("Running launchCommands:", launch_commands))
-    return createRunLLDBCommandsErrorMessage("launch");
-  return llvm::Error::success();
+  return RunLLDBCommands("launchCommands", launch_commands,
+                         lldb::SBExecutionContext(),
+                         /*stop_on_error=*/true);
 }
 
 llvm::Error DAP::RunInitCommands() {
-  if (!RunLLDBCommands("Running initCommands:", configuration.initCommands))
-    return createRunLLDBCommandsErrorMessage("initCommands");
-  return llvm::Error::success();
+  return RunLLDBCommands("initCommands", configuration.initCommands,
+                         lldb::SBExecutionContext(),
+                         /*stop_on_error=*/true);
 }
 
 llvm::Error DAP::RunPreInitCommands() {
-  if (!RunLLDBCommands("Running preInitCommands:", options.pre_init_commands))
-    return createRunLLDBCommandsErrorMessage("preInitCommands");
-  return llvm::Error::success();
+  return RunLLDBCommands("preInitCommands", options.pre_init_commands,
+                         lldb::SBExecutionContext(),
+                         /*stop_on_error=*/true);
 }
 
 llvm::Error DAP::RunPreRunCommands() {
-  if (!RunLLDBCommands("Running preRunCommands:", configuration.preRunCommands))
-    return createRunLLDBCommandsErrorMessage("preRunCommands");
-  return llvm::Error::success();
+  return RunLLDBCommands("preRunCommands", configuration.preRunCommands,
+                         GetTargetContext(target),
+                         /*stop_on_error=*/true);
 }
 
 void DAP::RunPostRunCommands() {
-  RunLLDBCommands("Running postRunCommands:", configuration.postRunCommands);
+  lldb::SBProcess process = target.GetProcess();
+  lldb::SBExecutionContext context =
+      process ? lldb::SBExecutionContext(process) : GetTargetContext(target);
+
+  if (auto error =
+          RunLLDBCommands("postRunCommands", configuration.postRunCommands,
+                          context, /*stop_on_error=*/false)) {
+    std::string message = llvm::toString(std::move(error));
+    SendOutput(OutputType::Important, message);
+  }
 }
-void DAP::RunStopCommands() {
-  RunLLDBCommands("Running stopCommands:", configuration.stopCommands);
+
+void DAP::RunStopCommands(lldb::SBThread &thread) {
+  lldb::SBFrame frame = thread.GetSelectedFrame();
+  lldb::SBExecutionContext context = frame ? lldb::SBExecutionContext(frame)
+                                           : lldb::SBExecutionContext(thread);
+  llvm::consumeError(RunLLDBCommands("stopCommands", configuration.stopCommands,
+                                     context,
+                                     /*stop_on_error=*/false));
 }
 
 void DAP::RunExitCommands() {
-  RunLLDBCommands("Running exitCommands:", configuration.exitCommands);
+  llvm::consumeError(RunLLDBCommands("exitCommands", configuration.exitCommands,
+                                     GetTargetContext(target),
+                                     /*stop_on_error=*/false));
 }
 
 void DAP::RunTerminateCommands() {
-  RunLLDBCommands("Running terminateCommands:",
-                  configuration.terminateCommands);
+  llvm::consumeError(RunLLDBCommands("terminateCommands",
+                                     configuration.terminateCommands,
+                                     GetTargetContext(target),
+                                     /*stop_on_error=*/false));
 }
 
 lldb::SBTarget DAP::CreateTarget(const String &program, lldb::SBError &error) {
@@ -1101,7 +1138,7 @@ void DAP::ConfigureSourceMaps() {
 
   std::string sourceMapCommand;
   llvm::raw_string_ostream strm(sourceMapCommand);
-  strm << "settings set target.source-map ";
+  strm << "settings append target.source-map ";
 
   if (!configuration.sourceMap.empty()) {
     for (const auto &kv : configuration.sourceMap) {
@@ -1111,7 +1148,9 @@ void DAP::ConfigureSourceMaps() {
     strm << "\".\" \"" << configuration.sourcePath << "\"";
   }
 
-  RunLLDBCommands("Setting source map:", {sourceMapCommand});
+  llvm::consumeError(RunLLDBCommands("sourceMap", {sourceMapCommand},
+                                     GetTargetContext(target),
+                                     /*stop_on_error=*/false));
 }
 
 void DAP::SetConfiguration(const protocol::Configuration &config,
@@ -1312,6 +1351,10 @@ llvm::Error DAP::InitializeDebugger() {
   debugger.SetOutputFile(lldb::SBFile(*out_fd, "w", false));
   debugger.SetErrorFile(lldb::SBFile(*err_fd, "w", false));
 
+  // Run the pre-init commands first, so the init files can override them.
+  if (llvm::Error err = RunPreInitCommands())
+    return err;
+
   // The sourceInitFile option is not part of the DAP specification. It is an
   // extension used by the test suite to prevent sourcing `.lldbinit` and
   // changing its behavior. The CLI flag --no-lldbinit takes precedence over
@@ -1325,10 +1368,6 @@ llvm::Error DAP::InitializeDebugger() {
     interp.SourceInitFileInGlobalDirectory(init);
     interp.SourceInitFileInHomeDirectory(init);
   }
-
-  // Run initialization commands.
-  if (llvm::Error err = RunPreInitCommands())
-    return err;
 
   auto cmd = debugger.GetCommandInterpreter().AddMultiwordCommand(
       "lldb-dap", "Commands for managing lldb-dap.");

@@ -96,24 +96,30 @@ using SSAContext = GenericSSAContext<Function>;
 template <typename T> class GenericUniformityInfo;
 using UniformityInfo = GenericUniformityInfo<SSAContext>;
 
-/// The key SelectionDAG uniques SDNodes by.  \p Tail carries the opcode
-/// specific data, which most opcodes do not have, still serialized; a lookup
-/// site appends it through the FoldingSetNodeID-shaped forwarders below.
+/// Key SelectionDAG uniques SDNodes by.  Aliases caller or node operand
+/// storage; \p Tail holds serialized opcode-specific data (empty for most
+/// opcodes).
 struct SDNodeKey {
   unsigned Opcode;
+  bool OpsAreUses;
   const EVT *VTs;
-  ArrayRef<SDValue> Ops;
+  union {
+    ArrayRef<SDValue> ValueOps;
+    ArrayRef<SDUse> UseOps;
+  };
   FoldingSetNodeID Tail;
-  /// Backs \p Ops when the key is built from a node; empty otherwise.  No
-  /// inline capacity: only that one path pays for the storage.
-  SmallVector<SDValue, 0> OpStorage;
 
-  SDNodeKey(unsigned Opcode, SDVTList VTList, ArrayRef<SDValue> Ops)
-      : Opcode(Opcode), VTs(VTList.VTs), Ops(Ops) {}
-  LLVM_ABI explicit SDNodeKey(const SDNode &N);
+  SDNodeKey(unsigned Opcode, SDVTList VTList,
+            ArrayRef<SDValue> Ops LLVM_LIFETIME_BOUND)
+      : Opcode(Opcode), OpsAreUses(false), VTs(VTList.VTs), ValueOps(Ops) {}
+  LLVM_ABI explicit SDNodeKey(const SDNode &N LLVM_LIFETIME_BOUND);
 
   SDNodeKey(const SDNodeKey &) = delete;
   SDNodeKey &operator=(const SDNodeKey &) = delete;
+
+  template <typename Fn> auto visitOps(Fn &&F) const {
+    return OpsAreUses ? F(UseOps) : F(ValueOps);
+  }
 
   // Forward to FoldingSetNodeID's own overload set, so a lookup site resolves
   // the same way it did when profiling into one.
@@ -125,13 +131,18 @@ struct SDNodeKey {
 struct SDNodeKeyInfo {
   using KeyTy = SDNodeKey;
 
-  static KeyTy getKey(const SDNode &N) { return SDNodeKey(N); }
+  static KeyTy getKey(const SDNode &N LLVM_LIFETIME_BOUND) {
+    return SDNodeKey(N);
+  }
 
   static unsigned getHashValue(const KeyTy &Key) {
     unsigned H = detail::combineHashValue(
         Key.Opcode, DenseMapInfo<const EVT *>::getHashValue(Key.VTs));
-    for (const SDValue &Op : Key.Ops)
-      H = detail::combineHashValue(H, DenseMapInfo<SDValue>::getHashValue(Op));
+    Key.visitOps([&](auto Ops) {
+      for (const SDValue &Op : Ops)
+        H = detail::combineHashValue(H,
+                                     DenseMapInfo<SDValue>::getHashValue(Op));
+    });
     for (unsigned Word : Key.Tail.getRef())
       H = detail::combineHashValue(H, Word);
     return H;
@@ -1177,6 +1188,20 @@ public:
 
   /// Return a POISON node. POISON does not have a useful SDLoc.
   SDValue getPOISON(EVT VT) { return getNode(ISD::POISON, SDLoc(), VT); }
+
+  /// If every value in \p Ops is UNDEF or POISON, return POISON of type \p VT
+  /// if they are all POISON, and UNDEF otherwise. Otherwise return SDValue().
+  SDValue foldAllUndefOrPoison(EVT VT, ArrayRef<SDValue> Ops) {
+    bool AllPoison = true;
+    for (SDValue Op : Ops) {
+      unsigned Opc = Op.getOpcode();
+      if (Opc != ISD::UNDEF && Opc != ISD::POISON)
+        return SDValue();
+      AllPoison &= Opc == ISD::POISON;
+    }
+
+    return AllPoison ? getPOISON(VT) : getUNDEF(VT);
+  }
 
   /// Return a node that represents the runtime scaling 'MulImm * RuntimeVL'.
   LLVM_ABI SDValue getVScale(const SDLoc &DL, EVT VT, APInt MulImm);
@@ -2564,10 +2589,16 @@ public:
   LLVM_ABI std::pair<SDValue, SDValue>
   UnrollVectorOverflowOp(SDNode *N, unsigned ResNE = 0);
 
-  /// Return true if loads are next to each other and can be
-  /// merged. Check that both are nonvolatile and if LD is loading
-  /// 'Bytes' bytes from a location that is 'Dist' units away from the
-  /// location that the 'Base' load is loading from.
+  // Checks that both load/store instructions \p LS and \p Base are nonvolatile
+  // and returns the distance between them. Returns nullopt if the offset
+  // cannot be determined or is not an exact multiple of \p Bytes.
+  LLVM_ABI std::optional<int64_t>
+  getNonVolatileLoadOrStoreDistance(LSBaseSDNode *LS, LSBaseSDNode *Base,
+                                    TypeSize Bytes) const;
+
+  /// Return true if loads are next to each other and can be merged. Check
+  /// that \p LD is loading \p Bytes bytes from a location that is \p Dist
+  /// units away from the location that the \p Base load is loading from.
   LLVM_ABI bool areNonVolatileConsecutiveLoads(LoadSDNode *LD, LoadSDNode *Base,
                                                TypeSize Bytes, int Dist) const;
   bool areNonVolatileConsecutiveLoads(LoadSDNode *LD, LoadSDNode *Base,
@@ -2576,9 +2607,9 @@ public:
                                           Dist);
   }
 
-  /// Return true if stores are next to each other and can be merged. Check that
-  /// both are nonvolatile and if \p ST is storing \p Bytes bytes to a location
-  /// that is \p Dist units away from the location that \p Base is storing to.
+  /// Return true if stores are next to each other and can be merged.
+  /// Check that \p ST is storing \p Bytes bytes to a location that is
+  /// \p Dist units away from the location that \p Base is storing to.
   LLVM_ABI bool areNonVolatileConsecutiveStores(StoreSDNode *ST,
                                                 StoreSDNode *Base,
                                                 TypeSize Bytes, int Dist) const;

@@ -90,6 +90,7 @@ def loongarch_vpermi : SDNode<"LoongArchISD::VPERMI", SDT_LoongArchV2RUimm>;
 
 def loongarch_vfrecipe: SDNode<"LoongArchISD::FRECIPE", SDT_LoongArchVFRECIPE>;
 def loongarch_vfrsqrte: SDNode<"LoongArchISD::FRSQRTE", SDT_LoongArchVFRSQRTE>;
+def loongarch_vflogb: SDNode<"LoongArchISD::VFLOGB", SDTFPUnaryOp>;
 
 // Vector logicial left / right shift by immediate
 def loongarch_vslli : SDNode<"LoongArchISD::VSLLI", SDT_LoongArchV1RUimm>;
@@ -125,6 +126,12 @@ def loongarch_vmskltz: SDNode<"LoongArchISD::VMSKLTZ", SDT_LoongArchVMSKCOND>;
 def loongarch_vmskgez: SDNode<"LoongArchISD::VMSKGEZ", SDT_LoongArchVMSKCOND>;
 def loongarch_vmskeqz: SDNode<"LoongArchISD::VMSKEQZ", SDT_LoongArchVMSKCOND>;
 def loongarch_vmsknez: SDNode<"LoongArchISD::VMSKNEZ", SDT_LoongArchVMSKCOND>;
+
+// Vector mask set by condition, with the mask of each 128-bit lane
+// zero-extended to the lane
+def loongarch_vmskltz_v: SDNode<"LoongArchISD::VMSKLTZ_V", SDTIntUnaryOp>;
+def loongarch_vmskgez_v: SDNode<"LoongArchISD::VMSKGEZ_V", SDTIntUnaryOp>;
+def loongarch_vmsknez_v: SDNode<"LoongArchISD::VMSKNEZ_V", SDTIntUnaryOp>;
 
 def loongarch_vfcvt_s_d: SDNode<"LoongArchISD::VFCVT", SDT_LoongArchVFCVT_S_D>;
 def loongarch_vfcvtl_d_s: SDNode<"LoongArchISD::VFCVTL", SDT_LoongArchVFCVTLH_D_S>;
@@ -2471,6 +2478,7 @@ defm : PatShiftVrUimm<loongarch_vsrli, "VSRLI">;
 
 // VSRLR[I]_{B/H/W/D}
 defm : PatVrVr<loongarch_vsrlr, "VSRLR">;
+defm : PatShiftVrVr<loongarch_vsrlr, "VSRLR">;
 defm : PatShiftVrSplatUimm<loongarch_vsrlr, "VSRLRI">;
 
 // VSRA[I]_{B/H/W/D}
@@ -2480,6 +2488,7 @@ defm : PatShiftVrSplatUimm<sra, "VSRAI">;
 
 // VSRAR[I]_{B/H/W/D}
 defm : PatVrVr<loongarch_vsrar, "VSRAR">;
+defm : PatShiftVrVr<loongarch_vsrar, "VSRAR">;
 defm : PatShiftVrSplatUimm<loongarch_vsrar, "VSRARI">;
 
 // VROTR[I]_{B/H/W/D}
@@ -2709,6 +2718,9 @@ def : Pat<(fma_nsz (fneg v2f64:$vj), v2f64:$vk, v2f64:$va),
 
 // VFSQRT_{S/D}
 defm : PatVrF<fsqrt, "VFSQRT">;
+
+// VFLOGB_{S/D}
+defm : PatVrF<loongarch_vflogb, "VFLOGB">;
 
 // VFRECIP_{S/D}
 def : Pat<(fdiv vsplatf32_fpimm_eq_1, v4f32:$vj),
@@ -3229,6 +3241,12 @@ def : Pat<(loongarch_vmskltz (v2i64 LSX128:$vj)), (PseudoVMSKLTZ_D LSX128:$vj)>;
 def : Pat<(loongarch_vmskgez (v16i8 LSX128:$vj)), (PseudoVMSKGEZ_B LSX128:$vj)>;
 def : Pat<(loongarch_vmskeqz (v16i8 LSX128:$vj)), (PseudoVMSKEQZ_B LSX128:$vj)>;
 def : Pat<(loongarch_vmsknez (v16i8 LSX128:$vj)), (PseudoVMSKNEZ_B LSX128:$vj)>;
+
+defm : PatVr<loongarch_vmskltz_v, "VMSKLTZ">;
+def : Pat<(v16i8 (loongarch_vmskgez_v (v16i8 LSX128:$vj))),
+          (VMSKGEZ_B LSX128:$vj)>;
+def : Pat<(v16i8 (loongarch_vmsknez_v (v16i8 LSX128:$vj))),
+          (VMSKNZ_B LSX128:$vj)>;
 
 // Vector tests against zero. The result lives in a condition flag register, so a
 // branch consumes it directly and only a materialization needs MOVCF2GR.

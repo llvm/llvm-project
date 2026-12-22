@@ -2,6 +2,7 @@ add_lldb_library(lldbPluginProcessElfCore PLUGIN
   ProcessElfCore.cpp
   ThreadElfCore.cpp
   RegisterContextLinuxCore_x86.cpp
+  RegisterContextOpenBSDCore_powerpc.cpp
   RegisterContextELFCore_arm.cpp
   RegisterContextELFCore_arm64.cpp
   RegisterContextELFCore_powerpc.cpp

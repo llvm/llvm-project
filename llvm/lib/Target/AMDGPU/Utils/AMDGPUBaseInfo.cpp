@@ -381,6 +381,7 @@ struct MUBUFInfo {
   bool offen;
   bool idxen;
   bool addr64;
+  bool IsFormat;
 };
 
 struct MTBUFInfo {
@@ -593,6 +594,11 @@ bool getBUFAddr64(unsigned Opc) {
     return Info->addr64;
   const MTBUFInfo *Info = getMTBUFOpcodeHelper(Opc);
   return Info && Info->addr64;
+}
+
+bool getMUBUFIsFormat(unsigned Opc) {
+  const MUBUFInfo *Info = getMUBUFOpcodeHelper(Opc);
+  return Info && Info->IsFormat;
 }
 
 bool getSMEMIsBuffer(unsigned Opc) {
@@ -890,6 +896,13 @@ bool isAsyncStore(unsigned Opc) {
 bool isTensorStore(unsigned Opc) {
   return Opc == TENSOR_STORE_FROM_LDS_d2_gfx1250 ||
          Opc == TENSOR_STORE_FROM_LDS_d4_gfx1250;
+}
+
+bool isVmemPrefetch(unsigned Opc) {
+  return Opc == FLAT_PREFETCH_B8_gfx1250 ||
+         Opc == FLAT_PREFETCH_B8_SADDR_gfx1250 ||
+         Opc == GLOBAL_PREFETCH_B8_gfx1250 ||
+         Opc == GLOBAL_PREFETCH_B8_SADDR_gfx1250;
 }
 
 unsigned getTemporalHintType(const MCInstrDesc TID) {
