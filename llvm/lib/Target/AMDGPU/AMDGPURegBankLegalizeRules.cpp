@@ -961,11 +961,19 @@ RegBankLegalizeRules::RegBankLegalizeRules(const GCNSubtarget &ST) {
 
   // Atomic read-modify-write operations: result and value are always VGPR,
   // pointer varies by address space.
-  addRulesForGOpcs({G_ATOMICRMW_ADD, G_ATOMICRMW_SUB, G_ATOMICRMW_XCHG,
-                    G_ATOMICRMW_AND, G_ATOMICRMW_OR, G_ATOMICRMW_XOR,
-                    G_ATOMICRMW_MIN, G_ATOMICRMW_MAX, G_ATOMICRMW_UMIN,
-                    G_ATOMICRMW_UMAX, G_ATOMICRMW_UINC_WRAP,
-                    G_ATOMICRMW_UDEC_WRAP, G_ATOMICRMW_FMIN, G_ATOMICRMW_FMAX})
+  addRulesForGOpcs({G_ATOMICRMW_XCHG})
+      .Any({{DivB32, P0, B32}, {{VgprB32}, {VgprP0, VgprB32}}})
+      .Any({{DivB64, P0, B64}, {{VgprB64}, {VgprP0, VgprB64}}})
+      .Any({{DivB32, P1, B32}, {{VgprB32}, {VgprP1, VgprB32}}})
+      .Any({{DivB64, P1, B64}, {{VgprB64}, {VgprP1, VgprB64}}})
+      .Any({{DivB32, P3, B32}, {{VgprB32}, {VgprP3, VgprB32}}})
+      .Any({{DivB64, P3, B64}, {{VgprB64}, {VgprP3, VgprB64}}});
+
+  addRulesForGOpcs({G_ATOMICRMW_ADD, G_ATOMICRMW_SUB, G_ATOMICRMW_AND,
+                    G_ATOMICRMW_OR, G_ATOMICRMW_XOR, G_ATOMICRMW_MIN,
+                    G_ATOMICRMW_MAX, G_ATOMICRMW_UMIN, G_ATOMICRMW_UMAX,
+                    G_ATOMICRMW_UINC_WRAP, G_ATOMICRMW_UDEC_WRAP,
+                    G_ATOMICRMW_FMIN, G_ATOMICRMW_FMAX})
       .Any({{DivS32, P0, S32}, {{Vgpr32}, {VgprP0, Vgpr32}}})
       .Any({{DivS64, P0, S64}, {{Vgpr64}, {VgprP0, Vgpr64}}})
       .Any({{DivS32, P1, S32}, {{Vgpr32}, {VgprP1, Vgpr32}}})

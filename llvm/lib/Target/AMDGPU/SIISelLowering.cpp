@@ -1019,6 +1019,10 @@ SITargetLowering::SITargetLowering(const TargetMachine &TM,
                       MVT::v32f16, MVT::v32bf16},
                      Custom);
 
+  for (MVT VT : {MVT::v2i16, MVT::v2f16, MVT::v2bf16, MVT::v2i32, MVT::v2f32,
+                 MVT::v4i16, MVT::v4f16, MVT::v4bf16})
+    setOperationAction(ISD::ATOMIC_SWAP, VT, Legal);
+
   setOperationAction({ISD::SMULO, ISD::UMULO}, MVT::i64, Custom);
 
   if (Subtarget->useVMulU64Inst())
@@ -21575,13 +21579,14 @@ static bool isAtomicRMWLegalIntTy(Type *Ty) {
 }
 
 /// \return true if this atomicrmw xchg type can be selected.
-static bool isAtomicRMWLegalXChgTy(const AtomicRMWInst *RMW) {
+static bool isAtomicRMWLegalXChgTy(const TargetLowering &TLI,
+                                   const AtomicRMWInst *RMW) {
   Type *Ty = RMW->getType();
   if (isAtomicRMWLegalIntTy(Ty))
     return true;
 
+  const DataLayout &DL = RMW->getFunction()->getDataLayout();
   if (PointerType *PT = dyn_cast<PointerType>(Ty)) {
-    const DataLayout &DL = RMW->getFunction()->getDataLayout();
     unsigned BW = DL.getPointerSizeInBits(PT->getAddressSpace());
     return BW == 32 || BW == 64;
   }
@@ -21589,9 +21594,12 @@ static bool isAtomicRMWLegalXChgTy(const AtomicRMWInst *RMW) {
   if (Ty->isFloatTy() || Ty->isDoubleTy())
     return true;
 
-  if (FixedVectorType *VT = dyn_cast<FixedVectorType>(Ty)) {
-    return VT->getNumElements() == 2 &&
-           VT->getElementType()->getPrimitiveSizeInBits() == 16;
+  // TODO: Handle vectors in buffer atomic lowering.
+  if (isa<FixedVectorType>(Ty) &&
+      RMW->getPointerAddressSpace() != AMDGPUAS::BUFFER_FAT_POINTER) {
+    EVT VT = TLI.getValueType(DL, Ty);
+    return TLI.isTypeLegal(VT) &&
+           (VT.getSizeInBits() == 32 || VT.getSizeInBits() == 64);
   }
 
   return false;
@@ -21688,7 +21696,7 @@ SITargetLowering::shouldExpandAtomicRMWInIR(const AtomicRMWInst *RMW) const {
   switch (Op) {
   case AtomicRMWInst::Xchg:
     // PCIe supports add and xchg for system atomics.
-    return isAtomicRMWLegalXChgTy(RMW)
+    return isAtomicRMWLegalXChgTy(*this, RMW)
                ? TargetLowering::AtomicExpansionKind::None
                : TargetLowering::AtomicExpansionKind::CmpXChg;
   case AtomicRMWInst::Add:
