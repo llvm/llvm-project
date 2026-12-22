@@ -16,6 +16,9 @@
 #define LLVM_CLANG_CODEGENUTILS_ITANIUMCXXABIUTILS_H
 
 #include "clang/AST/ASTContext.h"
+#include "clang/Basic/CodeGenOptions.h"
+#include "clang/Basic/Sanitizers.h"
+#include "llvm/TargetParser/Triple.h"
 
 namespace clang::CodeGenUtils {
 
@@ -93,6 +96,14 @@ unsigned extractPBaseFlags(const ASTContext &Ctx, QualType &Type);
 /// Returns whether the type information for the given type exists in the
 /// standard library.
 bool isStandardLibraryRTTIDescriptor(QualType Ty);
+
+/// Returns the class whose type id the type test of the virtual call \p CE to
+/// \p MD uses: the most derived class of the object that shares the vptr of
+/// the class declaring \p MD.
+const CXXRecordDecl *
+getVCallTypeTestClass(const ASTContext &Ctx, const CXXMethodDecl *MD,
+                      const CallExpr *CE, const SanitizerSet &SanOpts,
+                      const CodeGenOptions &CGOpts, const llvm::Triple &Triple);
 
 } // namespace clang::CodeGenUtils
 

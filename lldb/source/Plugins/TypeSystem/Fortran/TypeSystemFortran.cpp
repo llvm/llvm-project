@@ -22,6 +22,78 @@ using namespace lldb_private::plugin::fortran;
 
 LLDB_PLUGIN_DEFINE(TypeSystemFortran)
 
+// FIXME: DumpDataExtractor does not support bfloat16 (i.e. REAL(KIND=3)).
+// DumpDataExtractor formats COMPLEX numbers as Real + Imag*i. Fortran formats
+// complex numbers as (Real, Imag). We print COMPLEX numbers in Fortran's
+// format.
+static bool DumpComplex(Stream &s, const lldb_private::DataExtractor &data,
+                        lldb::offset_t &offset, size_t data_byte_size,
+                        ExecutionContextScope *exe_scope,
+                        bool is_quad_precision) {
+  if (data_byte_size == 0 || data_byte_size % 2 != 0) {
+    s << formatv("error: unsupported byte size ({0}) for complex float format",
+                 data_byte_size);
+    return false;
+  }
+
+  const size_t elem_byte_size = data_byte_size / 2;
+  const lldb::Format elem_format =
+      is_quad_precision ? lldb::eFormatFloat128 : lldb::eFormatFloat;
+
+  StreamString real_str;
+  lldb::offset_t end_real =
+      DumpDataExtractor(data, &real_str, offset, elem_format, elem_byte_size, 1,
+                        1, LLDB_INVALID_ADDRESS, 0, 0, exe_scope);
+  if (end_real == offset)
+    return false;
+
+  StreamString imag_str;
+  lldb::offset_t imag_offset = offset + elem_byte_size;
+  lldb::offset_t end_imag = DumpDataExtractor(
+      data, &imag_str, imag_offset, elem_format, elem_byte_size, 1, 1,
+      LLDB_INVALID_ADDRESS, 0, 0, exe_scope);
+  if (end_imag == imag_offset)
+    return false;
+
+  offset += data_byte_size;
+  s << formatv("({0}, {1})", real_str.GetString(), imag_str.GetString());
+  return true;
+}
+
+// Fortran LOGICAL is printed as either .TRUE. or .FALSE. This convention is
+// followed here.
+static bool DumpLogical(Stream &s, const lldb_private::DataExtractor &data,
+                        lldb::offset_t &offset, size_t data_byte_size) {
+  uint64_t val = 0;
+  if (data_byte_size <= 8) {
+    val = data.GetMaxU64(&offset, data_byte_size);
+  } else if (data_byte_size == 16) {
+    // DataExtractor lacks a 128-bit getter; read the 8-byte half containing
+    // the LSB and skip the remaining 8 bytes.
+    const ByteOrder byte_order = data.GetByteOrder();
+    if (byte_order == lldb::eByteOrderLittle) {
+      val = data.GetU64(&offset);
+      offset += 8;
+    } else if (byte_order == lldb::eByteOrderBig) {
+      offset += 8;
+      val = data.GetU64(&offset);
+    } else {
+      s << "error: unsupported byte order for 16-byte logical type";
+      return false;
+    }
+  } else {
+    s << formatv("error: unsupported byte size ({0}"
+                 ") for logical type",
+                 data_byte_size);
+    return false;
+  }
+  // We check the least significant bit because:
+  // ifx treats odd numbers as true and even numbers as false.
+  // gfortran and Flang emit 0 for false and 1 for true.
+  s << ((val & 1) ? ".TRUE." : ".FALSE.");
+  return true;
+}
+
 char TypeSystemFortran::ID;
 
 TypeSystemFortran::~TypeSystemFortran() = default;
@@ -39,10 +111,19 @@ void TypeSystemFortran::Terminate() {
 
 TypeSystemSP TypeSystemFortran::CreateInstance(LanguageType language,
                                                Module *module, Target *target) {
-  if (Language::LanguageIsFortran(language))
-    return std::make_shared<TypeSystemFortran>();
+  if (!Language::LanguageIsFortran(language))
+    return TypeSystemSP();
 
-  return TypeSystemSP();
+  auto type_system_sp = std::make_shared<TypeSystemFortran>();
+
+  // Get the byte order from the target or module and store it. This is needed
+  // to print values correctly.
+  if (target)
+    type_system_sp->SetByteOrder(target->GetArchitecture().GetByteOrder());
+  else if (module)
+    type_system_sp->SetByteOrder(module->GetArchitecture().GetByteOrder());
+
+  return type_system_sp;
 }
 
 LanguageSet TypeSystemFortran::GetSupportedLanguagesForTypes() {
@@ -147,6 +228,33 @@ std::string TypeSystemFortran::GetTypeName(opaque_compiler_type_t type,
     return "Unsupported";
   }
   return "Unsupported";
+}
+
+uint32_t
+TypeSystemFortran::GetTypeInfo(opaque_compiler_type_t type,
+                               CompilerType *pointee_or_element_compiler_type) {
+  if (!type)
+    return 0;
+
+  FortranType *base_type = static_cast<FortranType *>(type);
+  uint32_t builtin_type_flags = eTypeIsBuiltIn | eTypeHasValue | eTypeIsScalar;
+
+  switch (base_type->GetKind()) {
+  case FortranType::KIND_REAL:
+    return builtin_type_flags | eTypeIsFloat;
+  case FortranType::KIND_INTEGER:
+    return builtin_type_flags | eTypeIsInteger | eTypeIsSigned;
+  case FortranType::KIND_LOGICAL:
+    return builtin_type_flags | eTypeIsInteger;
+  case FortranType::KIND_COMPLEX:
+    return builtin_type_flags | eTypeIsComplex;
+  case FortranType::KIND_FUNCTION:
+    return eTypeIsFuncPrototype;
+  default:
+    break;
+  }
+
+  return 0;
 }
 
 CompilerType
@@ -271,6 +379,43 @@ TypeSystemFortran::GetBitSize(opaque_compiler_type_t type,
   return static_cast<FortranType *>(type)->GetBitSize();
 }
 
+Encoding TypeSystemFortran::GetEncoding(opaque_compiler_type_t type) {
+  if (!type)
+    return eEncodingInvalid;
+
+  switch (static_cast<FortranType *>(type)->GetKind()) {
+  case FortranType::KIND_COMPLEX:
+  case FortranType::KIND_REAL:
+    return eEncodingIEEE754;
+  case FortranType::KIND_INTEGER:
+    return eEncodingSint;
+  case FortranType::KIND_LOGICAL:
+    return eEncodingUint;
+  default:
+    return eEncodingInvalid;
+  }
+}
+
+Format TypeSystemFortran::GetFormat(opaque_compiler_type_t type) {
+  if (!type)
+    return eFormatDefault;
+
+  switch (static_cast<FortranType *>(type)->GetKind()) {
+  case FortranType::KIND_INTEGER:
+    return eFormatDecimal;
+  case FortranType::KIND_REAL:
+    return static_cast<FortranType *>(type)->GetBitSize() == 128
+               ? eFormatFloat128
+               : eFormatFloat;
+  case FortranType::KIND_LOGICAL:
+    return eFormatBoolean;
+  case FortranType::KIND_COMPLEX:
+    return eFormatComplex;
+  default:
+    return eFormatDefault;
+  }
+}
+
 BasicType
 TypeSystemFortran::GetBasicTypeEnumeration(lldb::opaque_compiler_type_t type) {
   if (!type)
@@ -334,6 +479,70 @@ TypeSystemFortran::GetBasicTypeEnumeration(lldb::opaque_compiler_type_t type) {
     }
   default:
     return eBasicTypeInvalid;
+  }
+}
+
+bool TypeSystemFortran::DumpTypeValue(
+    lldb::opaque_compiler_type_t type, Stream &s, lldb::Format format,
+    const DataExtractor &data, lldb::offset_t data_offset,
+    size_t data_byte_size, uint32_t bitfield_bit_size,
+    uint32_t bitfield_bit_offset, ExecutionContextScope *exe_scope) {
+  if (!type)
+    return false;
+
+  DataExtractor format_data;
+  format_data.SetData(data, 0, data.GetByteSize());
+  format_data.SetAddressByteSize(data.GetAddressByteSize());
+  format_data.SetByteOrder(m_byte_order);
+  switch (static_cast<FortranType *>(type)->GetKind()) {
+  case FortranType::KIND_INTEGER:
+  case FortranType::KIND_REAL:
+    return DumpDataExtractor(format_data, &s, data_offset, format,
+                             data_byte_size, /*item_count=*/1, UINT32_MAX,
+                             LLDB_INVALID_ADDRESS, bitfield_bit_size,
+                             bitfield_bit_offset, exe_scope);
+
+  case FortranType::KIND_LOGICAL:
+    return DumpLogical(s, format_data, data_offset, data_byte_size);
+
+  case FortranType::KIND_COMPLEX:
+    // FIXME: Whether a float is quad precision cannot be determined only by the
+    // byte size, gfortran emits 16 bytes for a REAL(KIND=10), which would
+    // incorrectly get flagged as quad precision. The types will be updated to
+    // also include their KIND in the type so we can verify if in reality it is
+    // a quad precision float, or a lower precision with padding.
+    return DumpComplex(s, format_data, data_offset, data_byte_size, exe_scope,
+                       static_cast<FortranType *>(type)->GetBitSize() == 256);
+
+  default:
+    return false;
+  }
+}
+
+void TypeSystemFortran::DumpTypeDescription(lldb::opaque_compiler_type_t type,
+                                            lldb::DescriptionLevel level) {
+  StreamFile s(stdout, false);
+  DumpTypeDescription(type, s, level);
+}
+
+void TypeSystemFortran::DumpTypeDescription(lldb::opaque_compiler_type_t type,
+                                            Stream &s,
+                                            lldb::DescriptionLevel level) {
+  if (!type)
+    return;
+
+  FortranType *base_type = static_cast<FortranType *>(type);
+
+  switch (base_type->GetKind()) {
+  case FortranType::KIND_COMPLEX:
+  case FortranType::KIND_FUNCTION:
+  case FortranType::KIND_INTEGER:
+  case FortranType::KIND_LOGICAL:
+  case FortranType::KIND_REAL:
+    s << base_type->GetName();
+    break;
+  default:
+    break;
   }
 }
 
