@@ -25,7 +25,8 @@
 //
 // This pass runs after prologue and epilogue insertion. In an effektcc function
 // it
-//  - replaces sp by x21 in every explicit operand,
+//  - replaces sp by x21 in every explicit operand (a copy of sp becomes a
+//    move from x21),
 //  - then expands EFFEKT_CARGS_BEGIN and EFFEKT_CARGS_END, which make room on
 //    the native stack for the stack arguments of a C call and free it,
 //  - removes CFI, which would describe the native stack,
@@ -328,6 +329,21 @@ bool AArch64EffektFrames::runOnMachineFunction(MachineFunction &MF) {
   for (MachineBasicBlock &MBB : MF)
     for (MachineInstr &MI : llvm::make_early_inc_range(MBB)) {
       if (MI.isCFIInstruction()) {
+        MI.eraseFromParent();
+        continue;
+      }
+      // add xN, sp, #0 is how AArch64 copies sp (the usual move cannot read
+      // it); for x21 the copy is a move
+      if (MI.getOpcode() == AArch64::ADDXri &&
+          MI.getOperand(1).getReg() == AArch64::SP &&
+          MI.getOperand(0).getReg() != AArch64::SP &&
+          MI.getOperand(2).isImm() && MI.getOperand(2).getImm() == 0 &&
+          MI.getOperand(3).getImm() == 0) {
+        BuildMI(MBB, MI, MI.getDebugLoc(), TII.get(AArch64::ORRXrs),
+                MI.getOperand(0).getReg())
+            .addReg(AArch64::XZR)
+            .addReg(AArch64::X21)
+            .addImm(0);
         MI.eraseFromParent();
         continue;
       }
