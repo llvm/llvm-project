@@ -1322,22 +1322,41 @@ getDpasInstDataLayouts(
   return std::make_tuple(instDataA, instDataB, instDataCD);
 }
 
-/// Computes lane_layout and lane_data for scatter-style store anchor layouts
-/// (store scatter, store matrix). Lanes and the per-lane vector both live on
-/// the innermost dim:
+/// Returns the largest power-of-two chunk no greater than `maxChunkSize`
+/// that divides both `extent` and `contiguity`. `extent` is the number of
+/// elements per lane along this dimension. `contiguity` is the run length.
+/// Dividing the run length keeps each access inside one run. For example,
+/// chunks of 6 over runs of 16 put lane 2 on elements 12..17.
+/// This rule does not check whether layout conversions can be lowered.
+static int64_t getScatterChunkSize(int64_t extent, int64_t contiguity,
+                                   int64_t maxChunkSize) {
+  int64_t runs = std::gcd(extent, contiguity);
+  int64_t chunk = runs & -runs; // Largest power of two dividing `runs`.
+  while (chunk > 1 && chunk > maxChunkSize)
+    chunk /= 2;
+  return chunk;
+}
+
+/// Computes lane_layout and lane_data for scatter-style anchor layouts. Lanes
+/// and the per-lane vector both live on the innermost dim:
 ///   - laneLayout[innermost] = min(subgroupSize, srcShape[innermost])
-///   - laneData[innermost]   = min(srcShape[innermost] / laneLayout[innermost],
-///                                 maxChunkSize)
+///   - laneData[innermost]   = the widest chunk of
+///     srcShape[innermost] / laneLayout[innermost] elements that fits in
+///     maxChunkSize and, when `contiguity` is given, tiles its runs (see
+///     getScatterChunkSize). Without `contiguity` the chunk is only capped.
 /// All other entries are 1.
 static std::pair<SmallVector<int64_t>, SmallVector<int64_t>>
-computeScatterIOLaneLayoutAndData(ArrayRef<int64_t> instShape,
-                                  int64_t subgroupSize, int64_t maxChunkSize) {
+computeScatterIOLaneLayoutAndData(
+    ArrayRef<int64_t> instShape, int64_t subgroupSize, int64_t maxChunkSize,
+    std::optional<int64_t> contiguity = std::nullopt) {
   int64_t rank = instShape.size();
   SmallVector<int64_t> laneLayout(rank, 1), laneData(rank, 1);
   int64_t innermost = rank - 1;
   laneLayout[innermost] = std::min(subgroupSize, instShape[innermost]);
+  int64_t extent = instShape[innermost] / laneLayout[innermost];
   laneData[innermost] =
-      std::min(instShape[innermost] / laneLayout[innermost], maxChunkSize);
+      contiguity ? getScatterChunkSize(extent, *contiguity, maxChunkSize)
+                 : std::min(extent, maxChunkSize);
   return {laneLayout, laneData};
 }
 
@@ -2176,13 +2195,14 @@ getDefaultScatterIOSubgroupLayout(mlir::MLIRContext *context,
 }
 
 /// Select a default scatter IO layout with at most `maxChunkSize` elements
-/// per lane. Instruction data is lane_layout * lane_data.
+/// per lane, in chunks that tile the runs of `contiguity`. Instruction data is
+/// lane_layout * lane_data.
 static xegpu::DistributeLayoutAttr setupDefaultScatterIOLayout(
     xegpu::LayoutKind layoutKind, mlir::MLIRContext *context, int maxChunkSize,
-    ArrayRef<int64_t> srcShape, int subgroupSize, int numSg) {
+    int contiguity, ArrayRef<int64_t> srcShape, int subgroupSize, int numSg) {
 
-  auto [laneLayout, laneData] =
-      computeScatterIOLaneLayoutAndData(srcShape, subgroupSize, maxChunkSize);
+  auto [laneLayout, laneData] = computeScatterIOLaneLayoutAndData(
+      srcShape, subgroupSize, maxChunkSize, contiguity);
 
   SmallVector<int64_t> instData(srcShape.size());
   for (size_t i = 0; i < srcShape.size(); ++i)
@@ -2204,18 +2224,21 @@ static xegpu::DistributeLayoutAttr setupDefaultScatterIOLayout(
 }
 
 /// Select a layout for load_gather or load_matrix. Reuse requested subgroup
-/// layouts; otherwise keep the consumer's lane_layout, restrict lane_data to a
-/// bounded innermost chunk, and in InstData mode set inst_data to
+/// layouts; otherwise keep the consumer's lane_layout. Only the innermost
+/// lane_data can exceed 1. Its chunk divides the consumer's innermost
+/// lane_data and `contiguity` and fits `maxChunkSize` (see
+/// getScatterChunkSize). In InstData mode, inst_data is
 /// lane_layout * lane_data.
 /// Without a requested layout, use the default scatter IO layout.
 static xegpu::DistributeLayoutAttr setupGenericLoadAnchorLayout(
     xegpu::LayoutKind layoutKind, mlir::MLIRContext *context,
     xegpu::DistributeLayoutAttr consumerLayout, int maxChunkSize,
-    ArrayRef<int64_t> resShape, int subgroupSize, int numSg) {
+    int contiguity, ArrayRef<int64_t> resShape, int subgroupSize, int numSg) {
 
   if (!consumerLayout)
     return setupDefaultScatterIOLayout(layoutKind, context, maxChunkSize,
-                                       resShape, subgroupSize, numSg);
+                                       contiguity, resShape, subgroupSize,
+                                       numSg);
   if (layoutKind == xegpu::LayoutKind::Subgroup)
     return consumerLayout;
 
@@ -2231,10 +2254,11 @@ static xegpu::DistributeLayoutAttr setupGenericLoadAnchorLayout(
   SmallVector<int64_t> laneLayout(consumerLaneLayout);
 
   // A matrix/gather load reads one contiguous span per lane, so a lane can pack
-  // only along the innermost dim, and only up to maxChunkSize.
+  // only along the innermost dim, up to maxChunkSize, and in chunks that tile
+  // the contiguous runs.
   SmallVector<int64_t> laneData(consumerLaneData.size(), 1);
   laneData.back() =
-      std::min(consumerLaneData.back(), static_cast<int64_t>(maxChunkSize));
+      getScatterChunkSize(consumerLaneData.back(), contiguity, maxChunkSize);
 
   if (layoutKind == xegpu::LayoutKind::InstData) {
     SmallVector<int64_t> instData;
@@ -2259,16 +2283,16 @@ xegpu::setupLoadGatherAnchorLayout(xegpu::LayoutKind layoutKind,
   ArrayRef<int64_t> resShape = resVecTy.getShape();
   auto context = resVecTy.getContext();
 
-  // The per-lane chunk is bounded by what the offsets prove contiguous
-  // (`contigChunkSize`) and by what one lane can access in one instruction.
+  // The per-lane chunk tiles the runs the offsets prove contiguous
+  // (`contigChunkSize`) and is bounded by what one lane can access in one
+  // instruction.
   const auto *uArchInstruction = dyn_cast<xegpu::uArch::LoadGatherInstruction>(
       uArch->getInstruction(xegpu::uArch::InstructionKind::LoadGather));
-  int maxChunkSize =
-      std::min(uArchInstruction->getMaxLaneAccessSizeBytes(), contigChunkSize);
+  int maxChunkSize = uArchInstruction->getMaxLaneAccessSizeBytes();
 
   return setupGenericLoadAnchorLayout(layoutKind, context, consumerLayout,
-                                      maxChunkSize, resShape, subgroupSize,
-                                      numSg);
+                                      maxChunkSize, contigChunkSize, resShape,
+                                      subgroupSize, numSg);
 }
 
 /// Sets up the anchor layout for load matrix operation.
@@ -2284,11 +2308,10 @@ xegpu::DistributeLayoutAttr xegpu::setupLoadMatrixAnchorLayout(
 
   const auto *uArchInstruction = dyn_cast<xegpu::uArch::LoadGatherInstruction>(
       uArch->getInstruction(xegpu::uArch::InstructionKind::LoadGather));
-  int maxChunkSize =
-      std::min(uArchInstruction->getMaxLaneAccessSizeBytes(), contigChunkSize);
+  int maxChunkSize = uArchInstruction->getMaxLaneAccessSizeBytes();
   return setupGenericLoadAnchorLayout(layoutKind, context, consumerLayout,
-                                      maxChunkSize, resShape, subgroupSize,
-                                      numSg);
+                                      maxChunkSize, contigChunkSize, resShape,
+                                      subgroupSize, numSg);
 }
 
 /// Sets up the anchor layout for a store scatter operation.
@@ -2301,15 +2324,16 @@ xegpu::setupStoreScatterAnchorLayout(xegpu::LayoutKind layoutKind,
   ArrayRef<int64_t> srcShape = srcVecTy.getShape();
   auto context = srcVecTy.getContext();
 
-  // The per-lane chunk is bounded by what the offsets prove contiguous
-  // (`contigChunkSize`) and by what one lane can access in one instruction.
+  // The per-lane chunk tiles the runs the offsets prove contiguous
+  // (`contigChunkSize`) and is bounded by what one lane can access in one
+  // instruction.
   const auto *uArchInstruction =
       dyn_cast<xegpu::uArch::StoreScatterInstruction>(
           uArch->getInstruction(xegpu::uArch::InstructionKind::StoreScatter));
-  int maxChunkSize =
-      std::min(uArchInstruction->getMaxLaneAccessSizeBytes(), contigChunkSize);
+  int maxChunkSize = uArchInstruction->getMaxLaneAccessSizeBytes();
   return setupDefaultScatterIOLayout(layoutKind, context, maxChunkSize,
-                                     srcShape, subgroupSize, numSg);
+                                     contigChunkSize, srcShape, subgroupSize,
+                                     numSg);
 }
 
 /// Sets up the anchor layout for a store matrix operation.
@@ -2324,11 +2348,21 @@ xegpu::DistributeLayoutAttr xegpu::setupStoreMatrixAnchorLayout(
   const auto *uArchInstruction =
       dyn_cast<xegpu::uArch::StoreScatterInstruction>(
           uArch->getInstruction(xegpu::uArch::InstructionKind::StoreScatter));
-  int maxChunkSize =
-      std::min(uArchInstruction->getMaxLaneAccessSizeBytes(), contigChunkSize);
+  int maxChunkSize = uArchInstruction->getMaxLaneAccessSizeBytes();
 
   return setupDefaultScatterIOLayout(layoutKind, context, maxChunkSize,
-                                     srcShape, subgroupSize, numSg);
+                                     contigChunkSize, srcShape, subgroupSize,
+                                     numSg);
+}
+
+/// Returns true if lane_layout * lane_data equals instData in each dimension.
+/// This checks exact coverage. It does not check memory contiguity.
+static bool coversInstDataExactly(ArrayRef<int64_t> instData,
+                                  ArrayRef<int64_t> laneLayout,
+                                  ArrayRef<int64_t> laneData) {
+  return llvm::all_of(llvm::seq<size_t>(0, instData.size()), [&](size_t d) {
+    return laneLayout[d] * laneData[d] == instData[d];
+  });
 }
 
 /// Completes a scatter IO layout by deriving lane_layout and lane_data from
@@ -2338,20 +2372,24 @@ xegpu::DistributeLayoutAttr xegpu::setupStoreMatrixAnchorLayout(
 ///
 /// When lane info is absent, inst_data is treated as the effective shape and
 /// the lane factorization is filled in as follows:
-///   - If `consumerLayout` is present and its lane_layout / lane_data are a
-///     valid factorization of inst_data, that consumer lane info is reused so
-///     the completed layout matches the consumer (avoiding a relayout).
+///   - If `consumerLayout` is present, covers inst_data exactly, has
+///     lane_data 1 in every dimension but the innermost, and its innermost
+///     lane_data tiles the runs of `contiguity`, that consumer lane info is
+///     reused so the completed layout matches the consumer (avoiding a
+///     relayout). The lowering reads a lane's whole vector from the address
+///     of its first element, so the lane's elements must be one run.
 ///   - Otherwise a standard scatter-style factorization is computed via
 ///     `computeScatterIOLaneLayoutAndData`, bounded by `maxChunkSize` — the
 ///     per-lane load width reported by the uArch's LoadGather instruction
-///     (`getMaxLaneAccessSizeBytes`).
+///     (`getMaxLaneAccessSizeBytes`) — and tiling the runs of `contiguity`.
+///     Returns nullopt if this default layout does not cover inst_data exactly.
 ///
 std::optional<xegpu::DistributeLayoutAttr>
 xegpu::completeScatterLoadLaneLayoutFromInstData(
     xegpu::DistributeLayoutAttr specifiedLayout,
     xegpu::DistributeLayoutAttr consumerLayout, Type elemTy,
     const xegpu::uArch::LoadGatherInstruction *uArchInstruction,
-    const int subgroupSize) {
+    const int subgroupSize, int contiguity) {
   if (!specifiedLayout)
     return specifiedLayout;
   SmallVector<int64_t> specifiedInstData =
@@ -2369,14 +2407,18 @@ xegpu::completeScatterLoadLaneLayoutFromInstData(
     auto consumerLaneLayout = consumerLayout.getEffectiveLaneLayoutAsInt();
     auto consumerLaneData = consumerLayout.getEffectiveLaneDataAsInt();
     if (!consumerLaneLayout.empty() && !consumerLaneData.empty() &&
-        isValidLaneLayout(specifiedInstData, consumerLaneLayout,
-                          consumerLaneData))
+        coversInstDataExactly(specifiedInstData, consumerLaneLayout,
+                              consumerLaneData) &&
+        llvm::all_of(ArrayRef(consumerLaneData).drop_back(),
+                     [](int64_t data) { return data == 1; }) &&
+        getScatterChunkSize(consumerLaneData.back(), contiguity,
+                            maxChunkSize) == consumerLaneData.back())
       return buildInstDataLayoutWithLane(context, specifiedInstData,
                                          consumerLaneLayout, consumerLaneData);
   }
   auto [defLaneLayout, defLaneData] = computeScatterIOLaneLayoutAndData(
-      specifiedInstData, subgroupSize, maxChunkSize);
-  if (!isValidLaneLayout(specifiedInstData, defLaneLayout, defLaneData))
+      specifiedInstData, subgroupSize, maxChunkSize, contiguity);
+  if (!coversInstDataExactly(specifiedInstData, defLaneLayout, defLaneData))
     return std::nullopt;
   return buildInstDataLayoutWithLane(context, specifiedInstData, defLaneLayout,
                                      defLaneData);
@@ -2384,12 +2426,13 @@ xegpu::completeScatterLoadLaneLayoutFromInstData(
 
 /// Like completeScatterLoadLaneLayoutFromInstData, but for scatter stores. A
 /// store is a data sink, so lane info is derived purely from inst_data (bounded
-/// by the uArch's per-lane store width); there is no consumer layout to reuse.
+/// by the uArch's per-lane store width and tiling the runs of `contiguity`);
+/// there is no consumer layout to reuse.
 std::optional<xegpu::DistributeLayoutAttr>
 xegpu::completeScatterStoreLaneLayoutFromInstData(
     xegpu::DistributeLayoutAttr specifiedLayout, Type elemTy,
     const xegpu::uArch::StoreScatterInstruction *uArchInstruction,
-    const int subgroupSize) {
+    const int subgroupSize, int contiguity) {
   if (!specifiedLayout)
     return specifiedLayout;
   SmallVector<int64_t> specifiedInstData =
@@ -2404,8 +2447,8 @@ xegpu::completeScatterStoreLaneLayoutFromInstData(
   auto *context = specifiedLayout.getContext();
   int maxChunkSize = uArchInstruction->getMaxLaneAccessSizeBytes();
   auto [defLaneLayout, defLaneData] = computeScatterIOLaneLayoutAndData(
-      specifiedInstData, subgroupSize, maxChunkSize);
-  if (!isValidLaneLayout(specifiedInstData, defLaneLayout, defLaneData))
+      specifiedInstData, subgroupSize, maxChunkSize, contiguity);
+  if (!coversInstDataExactly(specifiedInstData, defLaneLayout, defLaneData))
     return std::nullopt;
   return buildInstDataLayoutWithLane(context, specifiedInstData, defLaneLayout,
                                      defLaneData);
