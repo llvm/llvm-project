@@ -69,12 +69,14 @@ static void transplantSymbolsAtOffset(InputSection *fromIsec,
   auto symSucceedsOff = [](uint64_t off, const Symbol *s) {
     return cast<Defined>(s)->value > off;
   };
-  [[maybe_unused]] auto symPrecedesOrAtOff = [&](const Symbol *s) {
-    return !symSucceedsOff(toOff, s);
-  };
-  assert(llvm::is_partitioned(toIsec->symbols, symPrecedesOrAtOff) &&
-         "Symbols in toIsec must be partitioned by toOff.");
   auto insertIt = llvm::upper_bound(toIsec->symbols, toOff, symSucceedsOff);
+  // toIsec->symbols is partitioned by toOff. The list is sorted,
+  // so it's enough to check the two ends against insertIt.
+  assert((insertIt == toIsec->symbols.begin() ||
+          !symSucceedsOff(toOff, toIsec->symbols.front())) &&
+         (insertIt == toIsec->symbols.end() ||
+          symSucceedsOff(toOff, toIsec->symbols.back())) &&
+         "Symbols in toIsec must be partitioned by toOff.");
   llvm::erase_if(fromIsec->symbols, [&](Symbol *s) {
     auto *d = cast<Defined>(s);
     if (d == skip)

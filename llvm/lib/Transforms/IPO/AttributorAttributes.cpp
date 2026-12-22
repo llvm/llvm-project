@@ -4009,7 +4009,7 @@ struct AANoAliasReturned final : AANoAliasImpl {
 
     auto CheckReturnValue = [&](Value &RV) -> bool {
       if (Constant *C = dyn_cast<Constant>(&RV))
-        if (C->isNullValue() || isa<UndefValue>(C))
+        if (isa<ConstantPointerNull>(C) || isa<UndefValue>(C))
           return true;
 
       /// For now, we can only deduce noalias if we have call sites.
@@ -4122,6 +4122,13 @@ struct AAIsDeadValueImpl : public AAIsDead {
     bool IsKnownNoUnwind;
     if (!AA::hasAssumedIRAttr<Attribute::NoUnwind>(
             A, this, CallIRP, DepClassTy::OPTIONAL, IsKnownNoUnwind))
+      return false;
+
+    // A call that may not return cannot be removed, even if it does not
+    // access memory.
+    bool IsKnownWillReturn;
+    if (!AA::hasAssumedIRAttr<Attribute::WillReturn>(
+            A, this, CallIRP, DepClassTy::OPTIONAL, IsKnownWillReturn))
       return false;
 
     bool IsKnown;
@@ -7683,7 +7690,12 @@ ChangeStatus AAMemoryBehaviorFunction::updateImpl(Attributor &A) {
 ChangeStatus AAMemoryBehaviorFloating::updateImpl(Attributor &A) {
 
   const IRPosition &IRP = getIRPosition();
-  const IRPosition &FnPos = IRPosition::function_scope(IRP);
+  // The result of a call may be accessed anywhere in the calling function; the
+  // memory effects of the call itself say nothing about these accesses.
+  const IRPosition FnPos =
+      IRP.getPositionKind() == IRPosition::IRP_CALL_SITE_RETURNED
+          ? IRPosition::function(*IRP.getAnchorScope())
+          : IRPosition::function_scope(IRP);
   AAMemoryBehavior::StateType &S = getState();
 
   // First, check the function scope. We take the known information and we avoid

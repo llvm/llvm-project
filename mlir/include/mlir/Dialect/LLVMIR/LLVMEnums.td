@@ -730,6 +730,22 @@ def Visibility : LLVM_EnumAttr<
   let cppNamespace = "::mlir::LLVM";
 }
 
+def DLLStorageClassDefault
+    : LLVM_EnumAttrCase<"Default", "", "DefaultStorageClass", 0>;
+def DLLStorageClassDLLImport
+    : LLVM_EnumAttrCase<"DLLImport", "dllimport", "DLLImportStorageClass", 1>;
+def DLLStorageClassDLLExport
+    : LLVM_EnumAttrCase<"DLLExport", "dllexport", "DLLExportStorageClass", 2>;
+
+def DLLStorageClass : LLVM_EnumAttr<
+    "DLLStorageClass",
+    "::llvm::GlobalValue::DLLStorageClassTypes",
+    "LLVM GlobalValue DLLStorageClass",
+    [DLLStorageClassDefault, DLLStorageClassDLLImport,
+     DLLStorageClassDLLExport]> {
+  let cppNamespace = "::mlir::LLVM";
+}
+
 //===----------------------------------------------------------------------===//
 // ModRefInfo
 //===----------------------------------------------------------------------===//
