@@ -108,23 +108,20 @@ TripletResult IR2VecTool::generateTriplets(const Function &F) const {
           continue;
         }
         unsigned OperandID = Vocabulary::getIndex(*U.get());
-        unsigned RelationID = ArgRelation + ArgIndex;
+        unsigned RelationID = getArgRelation(ArgRelation, ArgIndex);
         Result.Triplets.push_back({Opcode, OperandID, RelationID});
 
-        LLVM_DEBUG({
-          StringRef OperandStr = Vocabulary::getVocabKeyForOperandKind(
-              Vocabulary::getOperandKind(U.get()));
-          dbgs() << Vocabulary::getVocabKeyForOpcode(Opcode + 1) << '\t'
-                 << OperandStr << '\t' << "Arg" << ArgIndex << '\n';
-        });
+        LLVM_DEBUG(dbgs() << Vocabulary::getVocabKeyForOpcode(Opcode + 1)
+                          << '\t' << Vocabulary::getStringKey(OperandID) << '\t'
+                          << "Arg" << ArgIndex << '\n');
 
         ++ArgIndex;
       }
       // The embedder adds the predicate like one more operand
       if (const auto *Cmp = dyn_cast<CmpInst>(&I)) {
         CmpInst::Predicate Pred = Cmp->getPredicate();
-        Result.Triplets.push_back(
-            {Opcode, Vocabulary::getIndex(Pred), ArgRelation + ArgIndex});
+        Result.Triplets.push_back({Opcode, Vocabulary::getIndex(Pred),
+                                   getArgRelation(ArgRelation, ArgIndex)});
         LLVM_DEBUG(dbgs() << Vocabulary::getVocabKeyForOpcode(Opcode + 1)
                           << '\t' << Vocabulary::getVocabKeyForPredicate(Pred)
                           << '\t' << "Arg" << ArgIndex << '\n');
@@ -132,7 +129,8 @@ TripletResult IR2VecTool::generateTriplets(const Function &F) const {
       }
       // Only update MaxRelation if there were operands
       if (ArgIndex > 0)
-        MaxRelation = std::max(MaxRelation, ArgRelation + ArgIndex - 1);
+        MaxRelation =
+            std::max(MaxRelation, getArgRelation(ArgRelation, ArgIndex - 1));
       PrevOpcode = Opcode;
       HasPrevOpcode = true;
     }
@@ -157,7 +155,7 @@ void IR2VecTool::writeTripletsToStream(raw_ostream &OS) const {
 }
 
 EntityList IR2VecTool::collectEntityMappings() {
-  auto EntityLen = Vocabulary::getCanonicalSize();
+  auto EntityLen = Vocabulary::getNumEntities();
   EntityList Result;
   for (unsigned EntityID = 0; EntityID < EntityLen; ++EntityID)
     Result.push_back(Vocabulary::getStringKey(EntityID).str());

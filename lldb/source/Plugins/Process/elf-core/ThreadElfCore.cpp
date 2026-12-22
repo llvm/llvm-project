@@ -19,6 +19,7 @@
 #include "ProcessElfCore.h"
 #include "Register/Common/RegisterInfo_arm.h"
 #include "Register/Common/RegisterInfo_arm64.h"
+#include "Register/Common/RegisterInfo_ppc64.h"
 #include "Register/Common/RegisterInfo_ppc64le.h"
 #include "Register/FreeBSD/RegisterInfoFreeBSD_i386.h"
 #include "Register/FreeBSD/RegisterInfoFreeBSD_powerpc.h"
@@ -40,6 +41,7 @@
 #include "RegisterContextELFCore_s390x.h"
 #include "RegisterContextELFCore_x86.h"
 #include "RegisterContextLinuxCore_x86.h"
+#include "RegisterContextOpenBSDCore_powerpc.h"
 #include "ThreadElfCore.h"
 
 #include <memory>
@@ -76,6 +78,7 @@ ThreadElfCore::CreateRegisterContextForFrame(StackFrame *frame) {
     concrete_frame_idx = frame->GetConcreteFrameIndex();
 
   bool is_linux = false;
+  bool is_openbsd = false;
   if (concrete_frame_idx == 0) {
     if (m_thread_reg_ctx_sp)
       return m_thread_reg_ctx_sp;
@@ -149,8 +152,13 @@ ThreadElfCore::CreateRegisterContextForFrame(StackFrame *frame) {
     }
 
     case llvm::Triple::OpenBSD: {
+      is_openbsd = true;
       switch (arch.GetMachine()) {
       case llvm::Triple::aarch64:
+        break;
+      case llvm::Triple::ppc:
+      case llvm::Triple::ppc64:
+        reg_interface = new RegisterInfo_ppc64(arch);
         break;
       case llvm::Triple::x86:
         reg_interface = new RegisterInfoOpenBSD_i386(arch);
@@ -202,8 +210,13 @@ ThreadElfCore::CreateRegisterContextForFrame(StackFrame *frame) {
       break;
     case llvm::Triple::ppc:
     case llvm::Triple::ppc64:
-      m_thread_reg_ctx_sp = std::make_shared<RegisterContextELFCore_powerpc>(
-          *this, reg_interface, m_gpregset_data, m_notes);
+      if (is_openbsd)
+        m_thread_reg_ctx_sp =
+            std::make_shared<RegisterContextOpenBSDCore_powerpc>(
+                *this, reg_interface, m_gpregset_data, m_notes);
+      else
+        m_thread_reg_ctx_sp = std::make_shared<RegisterContextELFCore_powerpc>(
+            *this, reg_interface, m_gpregset_data, m_notes);
       break;
     case llvm::Triple::ppc64le:
       m_thread_reg_ctx_sp = std::make_shared<RegisterContextELFCore_ppc64le>(

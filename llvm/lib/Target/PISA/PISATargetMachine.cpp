@@ -77,10 +77,9 @@ MachineFunctionInfo *PISATargetMachine::createMachineFunctionInfo(
       Allocator, F, static_cast<const PISASubtarget *>(STI));
 }
 
-static Reloc::Model getEffectiveRelocModel(std::optional<Reloc::Model> RM) {
-  if (!RM)
-    return Reloc::PIC_;
-  return *RM;
+static Reloc::Model getEffectiveRelocModel(const Triple &TT,
+                                           std::optional<Reloc::Model> RM) {
+  return RM ? *RM : TT.getDefaultRelocModel();
 }
 
 // Pin PISATargetObjectFile's vtables to this file.
@@ -93,7 +92,7 @@ PISATargetMachine::PISATargetMachine(const Target &T, const Triple &TT,
                                      std::optional<CodeModel::Model> CM,
                                      CodeGenOptLevel OL, bool JIT)
     : CodeGenTargetMachineImpl(T, TT, CPU, FS, Options,
-                               getEffectiveRelocModel(RM),
+                               getEffectiveRelocModel(TT, RM),
                                getEffectiveCodeModel(CM, CodeModel::Small), OL),
       TLOF(std::make_unique<PISATargetObjectFile>()),
       Subtarget(TT, CPU.str(), FS.str(), *this) {

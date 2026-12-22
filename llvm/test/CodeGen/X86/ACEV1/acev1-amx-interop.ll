@@ -34,7 +34,7 @@ define <256 x i32> @amx_tile_to_vector_on_ace_target() nounwind {
 ; CHECK-LABEL: amx_tile_to_vector_on_ace_target:
 ; CHECK:         movb $1, {{.*}}(%rsp)
 ; CHECK:         tilezero %tmm0
-; CHECK:         tilestored %tmm0, (%rdi,%rsi)
+; CHECK:         tilestored %tmm0, (%r{{[a-z0-9]+}},%r{{[a-z0-9]+}})
 ; O0-LABEL: amx_tile_to_vector_on_ace_target:
 ; O0:         tilezero %tmm0
 ; O0:         tilestored %tmm0, (%rsi,%r8)

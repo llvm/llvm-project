@@ -60,7 +60,7 @@ Task promise_dtor() { co_return; }
 // CIR-NEXT:      cir.call @_ZN4Task12promise_typeD1Ev(%[[PROMISE]])
 // CIR-NEXT:      %[[MEM:.*]] = cir.coro.intrinsic.free
 // CIR-NOT:       cir.call @_ZN4Task12promise_typeD1Ev
-// CIR:           cir.call @_ZdlPvm(%[[MEM]],
+// CIR:           cir.call @_ZdlPvm(%[[MEM]], {{.*}}) nothrow : (!cir.ptr<!void> {llvm.allocptr, llvm.noundef}, !u64i {llvm.noundef}) -> ()
 // CIR-NOT:       cir.call @_ZN4Task12promise_typeD1Ev
 // CIR:         }, exit : {
 // CIR-NOT:     cir.call @_ZN4Task12promise_typeD1Ev
@@ -485,7 +485,7 @@ ThrowingDtorTask destroy_throws(Dtor p) { co_return; }
 // CIR-EH-NEXT:     cir.yield
 // CIR-EH-NEXT:   } cleanup all {
 // CIR-NEXT:      %[[MEM:.*]] = cir.coro.intrinsic.free
-// CIR:           cir.call @_ZdlPvm(%[[MEM]],
+// CIR:           cir.call @_ZdlPvm(%[[MEM]], {{.*}}) nothrow : (!cir.ptr<!void> {llvm.allocptr, llvm.noundef}, !u64i {llvm.noundef}) -> ()
 // CIR:         }, exit : {
 
 // At -O1, the lifetime ends of the promise and of the parameter copy are
@@ -591,7 +591,7 @@ Task param_destroy_throws(Dtor a, ThrowingDtor b, Dtor c) { co_return; }
 // CIR-EH-NEXT:     cir.yield
 // CIR-EH-NEXT:   } cleanup all {
 // CIR-NEXT:      %[[MEM:.*]] = cir.coro.intrinsic.free
-// CIR:           cir.call @_ZdlPvm(%[[MEM]],
+// CIR:           cir.call @_ZdlPvm(%[[MEM]], {{.*}}) nothrow : (!cir.ptr<!void> {llvm.allocptr, llvm.noundef}, !u64i {llvm.noundef}) -> ()
 // CIR:         }, exit : {
 
 // OGCG-EH-LABEL: define {{.*}} @_Z20param_destroy_throws4Dtor12ThrowingDtorS_(

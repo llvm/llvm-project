@@ -290,3 +290,236 @@ body: |
     $vcc = COPY %2
     S_ENDPGM 0, implicit $vcc
 ...
+
+# The same for S_OR:
+#   %a = S_CSELECT $exec, 0
+#   %d = S_OR %a, %mask
+# into:
+#   %a = S_CSELECT $exec, %mask
+# and replace %d with %a, when %mask is exec-masked.
+
+---
+name: cselect_exec_or_vcmp
+body: |
+  bb.0:
+    liveins: $vgpr0, $vgpr1, $sgpr0
+    ; CHECK-LABEL: name: cselect_exec_or_vcmp
+    ; CHECK: liveins: $vgpr0, $vgpr1, $sgpr0
+    ; CHECK-NEXT: {{  $}}
+    ; CHECK-NEXT: [[V_CMP_LT_I32_e64_:%[0-9]+]]:sreg_64_xexec = V_CMP_LT_I32_e64 $vgpr0, $vgpr1, implicit $exec
+    ; CHECK-NEXT: S_CMP_LG_U32 $sgpr0, 0, implicit-def $scc
+    ; CHECK-NEXT: [[S_CSELECT_B64_:%[0-9]+]]:sreg_64_xexec = S_CSELECT_B64 $exec, [[V_CMP_LT_I32_e64_]], implicit $scc
+    ; CHECK-NEXT: $vcc = COPY [[S_CSELECT_B64_]]
+    ; CHECK-NEXT: S_ENDPGM 0, implicit $vcc
+    %0:sreg_64_xexec = V_CMP_LT_I32_e64 $vgpr0, $vgpr1, implicit $exec
+    S_CMP_LG_U32 $sgpr0, 0, implicit-def $scc
+    %1:sreg_64_xexec = S_CSELECT_B64 $exec, 0, implicit $scc
+    %2:sreg_64_xexec = S_OR_B64 %1, %0, implicit-def dead $scc
+    $vcc = COPY %2
+    S_ENDPGM 0, implicit $vcc
+...
+
+# The OR is commutative.
+---
+name: cselect_exec_or_vcmp_commuted
+body: |
+  bb.0:
+    liveins: $vgpr0, $vgpr1, $sgpr0
+    ; CHECK-LABEL: name: cselect_exec_or_vcmp_commuted
+    ; CHECK: liveins: $vgpr0, $vgpr1, $sgpr0
+    ; CHECK-NEXT: {{  $}}
+    ; CHECK-NEXT: [[V_CMP_LT_I32_e64_:%[0-9]+]]:sreg_64_xexec = V_CMP_LT_I32_e64 $vgpr0, $vgpr1, implicit $exec
+    ; CHECK-NEXT: S_CMP_LG_U32 $sgpr0, 0, implicit-def $scc
+    ; CHECK-NEXT: [[S_CSELECT_B64_:%[0-9]+]]:sreg_64_xexec = S_CSELECT_B64 $exec, [[V_CMP_LT_I32_e64_]], implicit $scc
+    ; CHECK-NEXT: $vcc = COPY [[S_CSELECT_B64_]]
+    ; CHECK-NEXT: S_ENDPGM 0, implicit $vcc
+    %0:sreg_64_xexec = V_CMP_LT_I32_e64 $vgpr0, $vgpr1, implicit $exec
+    S_CMP_LG_U32 $sgpr0, 0, implicit-def $scc
+    %1:sreg_64_xexec = S_CSELECT_B64 $exec, 0, implicit $scc
+    %2:sreg_64_xexec = S_OR_B64 %0, %1, implicit-def dead $scc
+    $vcc = COPY %2
+    S_ENDPGM 0, implicit $vcc
+...
+
+# S_CSELECT -1, 0 | x -> S_CSELECT -1, x for any x (the OR is an identity on
+# the false arm).
+---
+name: cselect_all_ones_or
+body: |
+  bb.0:
+    liveins: $sgpr0, $sgpr2_sgpr3
+    ; CHECK-LABEL: name: cselect_all_ones_or
+    ; CHECK: liveins: $sgpr0, $sgpr2_sgpr3
+    ; CHECK-NEXT: {{  $}}
+    ; CHECK-NEXT: S_CMP_LG_U32 $sgpr0, 0, implicit-def $scc
+    ; CHECK-NEXT: [[COPY:%[0-9]+]]:sreg_64_xexec = COPY $sgpr2_sgpr3
+    ; CHECK-NEXT: [[S_CSELECT_B64_:%[0-9]+]]:sreg_64_xexec = S_CSELECT_B64 -1, [[COPY]], implicit $scc
+    ; CHECK-NEXT: $vcc = COPY [[S_CSELECT_B64_]]
+    ; CHECK-NEXT: S_ENDPGM 0, implicit $vcc
+    S_CMP_LG_U32 $sgpr0, 0, implicit-def $scc
+    %0:sreg_64_xexec = COPY $sgpr2_sgpr3
+    %1:sreg_64_xexec = S_CSELECT_B64 -1, 0, implicit $scc
+    %2:sreg_64_xexec = S_OR_B64 %1, %0, implicit-def dead $scc
+    $vcc = COPY %2
+    S_ENDPGM 0, implicit $vcc
+...
+
+# Inverted S_CSELECT 0, EXEC.
+---
+name: cselect_zero_exec_or
+body: |
+  bb.0:
+    liveins: $vgpr0, $vgpr1, $sgpr0
+    ; CHECK-LABEL: name: cselect_zero_exec_or
+    ; CHECK: liveins: $vgpr0, $vgpr1, $sgpr0
+    ; CHECK-NEXT: {{  $}}
+    ; CHECK-NEXT: [[V_CMP_LT_I32_e64_:%[0-9]+]]:sreg_64_xexec = V_CMP_LT_I32_e64 $vgpr0, $vgpr1, implicit $exec
+    ; CHECK-NEXT: S_CMP_LG_U32 $sgpr0, 0, implicit-def $scc
+    ; CHECK-NEXT: [[S_CSELECT_B64_:%[0-9]+]]:sreg_64_xexec = S_CSELECT_B64 [[V_CMP_LT_I32_e64_]], $exec, implicit $scc
+    ; CHECK-NEXT: $vcc = COPY [[S_CSELECT_B64_]]
+    ; CHECK-NEXT: S_ENDPGM 0, implicit $vcc
+    %0:sreg_64_xexec = V_CMP_LT_I32_e64 $vgpr0, $vgpr1, implicit $exec
+    S_CMP_LG_U32 $sgpr0, 0, implicit-def $scc
+    %1:sreg_64_xexec = S_CSELECT_B64 0, $exec, implicit $scc
+    %2:sreg_64_xexec = S_OR_B64 %1, %0, implicit-def dead $scc
+    $vcc = COPY %2
+    S_ENDPGM 0, implicit $vcc
+...
+
+# Inverted S_CSELECT 0, -1.
+---
+name: cselect_zero_all_ones_or
+body: |
+  bb.0:
+    liveins: $sgpr0, $sgpr2_sgpr3
+    ; CHECK-LABEL: name: cselect_zero_all_ones_or
+    ; CHECK: liveins: $sgpr0, $sgpr2_sgpr3
+    ; CHECK-NEXT: {{  $}}
+    ; CHECK-NEXT: S_CMP_LG_U32 $sgpr0, 0, implicit-def $scc
+    ; CHECK-NEXT: [[COPY:%[0-9]+]]:sreg_64_xexec = COPY $sgpr2_sgpr3
+    ; CHECK-NEXT: [[S_CSELECT_B64_:%[0-9]+]]:sreg_64_xexec = S_CSELECT_B64 [[COPY]], -1, implicit $scc
+    ; CHECK-NEXT: $vcc = COPY [[S_CSELECT_B64_]]
+    ; CHECK-NEXT: S_ENDPGM 0, implicit $vcc
+    S_CMP_LG_U32 $sgpr0, 0, implicit-def $scc
+    %0:sreg_64_xexec = COPY $sgpr2_sgpr3
+    %1:sreg_64_xexec = S_CSELECT_B64 0, -1, implicit $scc
+    %2:sreg_64_xexec = S_OR_B64 %1, %0, implicit-def dead $scc
+    $vcc = COPY %2
+    S_ENDPGM 0, implicit $vcc
+...
+
+# Physical destination.
+---
+name: physreg_dst_or
+body: |
+  bb.0:
+    liveins: $sgpr0, $sgpr2_sgpr3
+    ; CHECK-LABEL: name: physreg_dst_or
+    ; CHECK: liveins: $sgpr0, $sgpr2_sgpr3
+    ; CHECK-NEXT: {{  $}}
+    ; CHECK-NEXT: S_CMP_LG_U32 $sgpr0, 0, implicit-def $scc
+    ; CHECK-NEXT: [[COPY:%[0-9]+]]:sreg_64_xexec = COPY $sgpr2_sgpr3
+    ; CHECK-NEXT: [[S_CSELECT_B64_:%[0-9]+]]:sreg_64_xexec = S_CSELECT_B64 -1, [[COPY]], implicit $scc
+    ; CHECK-NEXT: $vcc = COPY [[S_CSELECT_B64_]]
+    ; CHECK-NEXT: S_ENDPGM 0, implicit $vcc
+    S_CMP_LG_U32 $sgpr0, 0, implicit-def $scc
+    %0:sreg_64_xexec = COPY $sgpr2_sgpr3
+    %1:sreg_64_xexec = S_CSELECT_B64 -1, 0, implicit $scc
+    $vcc = S_OR_B64 %1, %0, implicit-def dead $scc
+    S_ENDPGM 0, implicit $vcc
+...
+
+# Negative test: the other OR operand is not known to be exec-masked, so it may
+# have bits set that are not in EXEC.
+---
+name: unknown_mask_or
+body: |
+  bb.0:
+    liveins: $sgpr0, $sgpr2_sgpr3
+    ; CHECK-LABEL: name: unknown_mask_or
+    ; CHECK: liveins: $sgpr0, $sgpr2_sgpr3
+    ; CHECK-NEXT: {{  $}}
+    ; CHECK-NEXT: S_CMP_LG_U32 $sgpr0, 0, implicit-def $scc
+    ; CHECK-NEXT: [[COPY:%[0-9]+]]:sreg_64_xexec = COPY $sgpr2_sgpr3
+    ; CHECK-NEXT: [[S_CSELECT_B64_:%[0-9]+]]:sreg_64_xexec = S_CSELECT_B64 $exec, 0, implicit $scc
+    ; CHECK-NEXT: [[S_OR_B64_:%[0-9]+]]:sreg_64_xexec = S_OR_B64 [[S_CSELECT_B64_]], [[COPY]], implicit-def dead $scc
+    ; CHECK-NEXT: $vcc = COPY [[S_OR_B64_]]
+    ; CHECK-NEXT: S_ENDPGM 0, implicit $vcc
+    S_CMP_LG_U32 $sgpr0, 0, implicit-def $scc
+    %0:sreg_64_xexec = COPY $sgpr2_sgpr3
+    %1:sreg_64_xexec = S_CSELECT_B64 $exec, 0, implicit $scc
+    %2:sreg_64_xexec = S_OR_B64 %1, %0, implicit-def dead $scc
+    $vcc = COPY %2
+    S_ENDPGM 0, implicit $vcc
+...
+
+# Negative test: the mask is defined after the S_CSELECT.
+---
+name: mask_after_cselect_or
+body: |
+  bb.0:
+    liveins: $sgpr0, $sgpr2_sgpr3
+    ; CHECK-LABEL: name: mask_after_cselect_or
+    ; CHECK: liveins: $sgpr0, $sgpr2_sgpr3
+    ; CHECK-NEXT: {{  $}}
+    ; CHECK-NEXT: S_CMP_LG_U32 $sgpr0, 0, implicit-def $scc
+    ; CHECK-NEXT: [[S_CSELECT_B64_:%[0-9]+]]:sreg_64_xexec = S_CSELECT_B64 -1, 0, implicit $scc
+    ; CHECK-NEXT: [[COPY:%[0-9]+]]:sreg_64_xexec = COPY $sgpr2_sgpr3
+    ; CHECK-NEXT: [[S_OR_B64_:%[0-9]+]]:sreg_64_xexec = S_OR_B64 [[S_CSELECT_B64_]], [[COPY]], implicit-def dead $scc
+    ; CHECK-NEXT: $vcc = COPY [[S_OR_B64_]]
+    ; CHECK-NEXT: S_ENDPGM 0, implicit $vcc
+    S_CMP_LG_U32 $sgpr0, 0, implicit-def $scc
+    %1:sreg_64_xexec = S_CSELECT_B64 -1, 0, implicit $scc
+    %0:sreg_64_xexec = COPY $sgpr2_sgpr3
+    %2:sreg_64_xexec = S_OR_B64 %1, %0, implicit-def dead $scc
+    $vcc = COPY %2
+    S_ENDPGM 0, implicit $vcc
+...
+
+# Negative test: the SCC defined by the OR is used.
+---
+name: scc_not_dead_or
+body: |
+  bb.0:
+    liveins: $sgpr0, $sgpr2_sgpr3
+    ; CHECK-LABEL: name: scc_not_dead_or
+    ; CHECK: liveins: $sgpr0, $sgpr2_sgpr3
+    ; CHECK-NEXT: {{  $}}
+    ; CHECK-NEXT: S_CMP_LG_U32 $sgpr0, 0, implicit-def $scc
+    ; CHECK-NEXT: [[COPY:%[0-9]+]]:sreg_64_xexec = COPY $sgpr2_sgpr3
+    ; CHECK-NEXT: [[S_CSELECT_B64_:%[0-9]+]]:sreg_64_xexec = S_CSELECT_B64 -1, 0, implicit $scc
+    ; CHECK-NEXT: [[S_OR_B64_:%[0-9]+]]:sreg_64_xexec = S_OR_B64 [[S_CSELECT_B64_]], [[COPY]], implicit-def $scc
+    ; CHECK-NEXT: [[S_CSELECT_B32_:%[0-9]+]]:sreg_32 = S_CSELECT_B32 1, 0, implicit $scc
+    ; CHECK-NEXT: $vcc = COPY [[S_OR_B64_]]
+    ; CHECK-NEXT: S_ENDPGM 0, implicit $vcc, implicit [[S_CSELECT_B32_]]
+    S_CMP_LG_U32 $sgpr0, 0, implicit-def $scc
+    %0:sreg_64_xexec = COPY $sgpr2_sgpr3
+    %1:sreg_64_xexec = S_CSELECT_B64 -1, 0, implicit $scc
+    %2:sreg_64_xexec = S_OR_B64 %1, %0, implicit-def $scc
+    %3:sreg_32 = S_CSELECT_B32 1, 0, implicit $scc
+    $vcc = COPY %2
+    S_ENDPGM 0, implicit $vcc, implicit %3
+...
+
+# Negative test: neither arm of the S_CSELECT is zero.
+---
+name: cselect_no_zero_arm_or
+body: |
+  bb.0:
+    liveins: $sgpr0, $sgpr2_sgpr3
+    ; CHECK-LABEL: name: cselect_no_zero_arm_or
+    ; CHECK: liveins: $sgpr0, $sgpr2_sgpr3
+    ; CHECK-NEXT: {{  $}}
+    ; CHECK-NEXT: S_CMP_LG_U32 $sgpr0, 0, implicit-def $scc
+    ; CHECK-NEXT: [[COPY:%[0-9]+]]:sreg_64_xexec = COPY $sgpr2_sgpr3
+    ; CHECK-NEXT: [[S_CSELECT_B64_:%[0-9]+]]:sreg_64_xexec = S_CSELECT_B64 -1, 1, implicit $scc
+    ; CHECK-NEXT: [[S_OR_B64_:%[0-9]+]]:sreg_64_xexec = S_OR_B64 [[S_CSELECT_B64_]], [[COPY]], implicit-def dead $scc
+    ; CHECK-NEXT: $vcc = COPY [[S_OR_B64_]]
+    ; CHECK-NEXT: S_ENDPGM 0, implicit $vcc
+    S_CMP_LG_U32 $sgpr0, 0, implicit-def $scc
+    %0:sreg_64_xexec = COPY $sgpr2_sgpr3
+    %1:sreg_64_xexec = S_CSELECT_B64 -1, 1, implicit $scc
+    %2:sreg_64_xexec = S_OR_B64 %1, %0, implicit-def dead $scc
+    $vcc = COPY %2
+    S_ENDPGM 0, implicit $vcc
+...

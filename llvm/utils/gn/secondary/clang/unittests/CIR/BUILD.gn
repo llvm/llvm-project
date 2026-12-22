@@ -5,6 +5,7 @@ group("CIRUnitTests") {
     "CIRDiagnosticHandlerTest.cpp",
     "CallOpTest.cpp",
     "ControlFlowTest.cpp",
+    "EnumAttrBytecodeTest.cpp",
     "FenvOpTest.cpp",
     "GetFloatingPointTypeTest.cpp",
     "IntTypeABIAlignTest.cpp",

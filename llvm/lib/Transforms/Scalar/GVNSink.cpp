@@ -103,7 +103,6 @@ struct SinkingInstructionCandidate {
   unsigned NumBlocks;
   unsigned NumInstructions;
   unsigned NumPHIs;
-  unsigned NumMemoryInsts;
   int Cost = -1;
   SmallVector<BasicBlock *, 4> Blocks;
 
@@ -547,8 +546,7 @@ private:
   /// std::nullopt otherwise.
   std::optional<SinkingInstructionCandidate>
   analyzeInstructionForSinking(LockstepReverseIterator<false> &LRI,
-                               unsigned &InstNum, unsigned &MemoryInstNum,
-                               ModelledPHISet &NeededPHIs,
+                               unsigned &InstNum, ModelledPHISet &NeededPHIs,
                                SmallPtrSetImpl<Value *> &PHIContents);
 
   /// Create a ModelledPHI for each PHI in BB, adding to PHIs.
@@ -590,7 +588,6 @@ private:
 std::optional<SinkingInstructionCandidate>
 GVNSink::analyzeInstructionForSinking(LockstepReverseIterator<false> &LRI,
                                       unsigned &InstNum,
-                                      unsigned &MemoryInstNum,
                                       ModelledPHISet &NeededPHIs,
                                       SmallPtrSetImpl<Value *> &PHIContents) {
   auto Insts = *LRI;
@@ -701,12 +698,8 @@ GVNSink::analyzeInstructionForSinking(LockstepReverseIterator<false> &LRI,
     PHIContents.insert_range(PHI.getValues());
   }
 
-  if (isMemoryInst(NewInsts[0]))
-    ++MemoryInstNum;
-
   SinkingInstructionCandidate Cand;
   Cand.NumInstructions = ++InstNum;
-  Cand.NumMemoryInsts = MemoryInstNum;
   Cand.NumBlocks = ActivePreds.size();
   Cand.NumPHIs = NeededPHIs.size();
   append_range(Cand.Blocks, ActivePreds);
@@ -744,15 +737,15 @@ unsigned GVNSink::sinkBB(BasicBlock *BBEnd) {
 
   LockstepReverseIterator<false> LRI(Preds);
   SmallVector<SinkingInstructionCandidate, 4> Candidates;
-  unsigned InstNum = 0, MemoryInstNum = 0;
+  unsigned InstNum = 0;
   ModelledPHISet NeededPHIs;
   SmallPtrSet<Value *, 4> PHIContents;
   analyzeInitialPHIs(BBEnd, NeededPHIs, PHIContents);
   unsigned NumOrigPHIs = NeededPHIs.size();
 
   while (LRI.isValid()) {
-    auto Cand = analyzeInstructionForSinking(LRI, InstNum, MemoryInstNum,
-                                             NeededPHIs, PHIContents);
+    auto Cand =
+        analyzeInstructionForSinking(LRI, InstNum, NeededPHIs, PHIContents);
     if (!Cand)
       break;
     Cand->calculateCost(NumOrigPHIs, Preds.size());

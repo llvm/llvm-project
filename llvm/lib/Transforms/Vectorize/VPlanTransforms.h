@@ -103,7 +103,8 @@ struct VPlanTransforms {
   /// vectorization, consisting of a vector pre-header, an exit block for the
   /// main vector loop (middle.block) and a new block as preheader of the scalar
   /// loop (scalar.ph). See below for an illustration. It also creates a
-  /// VPValue expression for the original trip count.
+  /// VPValue expression for the original trip count from \p BackedgeTakenCount,
+  /// whose SCEV predicates must already be in \p PSE.
   ///
   ///    [ ] <-- Plan's entry VPIRBasicBlock, wrapping the original loop's
   ///    / \       old preheader. Will contain iteration number check and SCEV
@@ -137,7 +138,8 @@ struct VPlanTransforms {
   ///      >[ ]     <-- original loop exit block(s), wrapped in VPIRBasicBlocks.
   LLVM_ABI_FOR_TEST static std::unique_ptr<VPlan>
   buildVPlan0(Loop *TheLoop, LoopInfo &LI, Type *InductionTy,
-              PredicatedScalarEvolution &PSE, LoopVersioning *LVer = nullptr,
+              PredicatedScalarEvolution &PSE, const SCEV *BackedgeTakenCount,
+              LoopVersioning *LVer = nullptr,
               function_ref<const BranchProbabilityInfo &()> GetBPI = nullptr);
 
   /// Add execution frequencies to each recipe in the loop body of \p Plan.
@@ -177,7 +179,8 @@ struct VPlanTransforms {
   static void createInLoopReductionRecipes(VPlan &Plan, ElementCount MinVF);
 
   /// If a check is needed to guard executing the scalar epilogue loop, it will
-  /// be added to the middle block.
+  /// be added to the middle block. Must run after createLoopRegions and
+  /// foldTailByMasking.
   LLVM_ABI_FOR_TEST static void addMiddleCheck(VPlan &Plan);
 
   // Create a check in \p CheckBlock to see if the vector loop should be
@@ -465,7 +468,8 @@ struct VPlanTransforms {
   /// removing dead edges to their successors. If \p OnlyLatches is true, only
   /// process loop latches. Returns true if incoming values from any phi-like
   /// recipe have been removed.
-  static bool removeBranchOnConst(VPlan &Plan, bool OnlyLatches = false);
+  LLVM_ABI_FOR_TEST static bool removeBranchOnConst(VPlan &Plan,
+                                                    bool OnlyLatches = false);
 
   /// Perform common-subexpression-elimination on \p Plan.
   static void cse(VPlan &Plan, const VPDominatorTree &VPDT);
