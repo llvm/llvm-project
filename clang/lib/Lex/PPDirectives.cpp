@@ -4490,6 +4490,10 @@ void Preprocessor::HandleObjCImportDirective(Token &AtTok, Token &ImportTok) {
                                           /*IsInclusionDirective=*/false);
     if (Imported)
       makeModuleVisible(Imported, End);
+    else if (hadModuleLoaderFatalFailure() && CurLexer)
+      // As for #include, stop after a fatal failure in the module loader. The
+      // parser stops at this import too, but preprocessing alone wouldn't.
+      CurLexer->cutOffLexing();
   }
 
   if (Callbacks)
