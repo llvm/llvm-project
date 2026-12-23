@@ -29,6 +29,7 @@ propagation, or value-range analysis).
      {ref}`-Wformat-truncation`), `scanf`, `fscanf`, `sscanf`, `fgets`, `fread`.
    - `<poll.h>`: `poll`, `ppoll`, `ppoll64`.
    - `<sys/socket.h>`: `recv`, `recvfrom`.
+   - `<unistd.h>`: `gethostname`, `getdomainname`, `getgroups`.
 
 2. **Source buffer overreads**: When a constant-evaluated byte count exceeds
    the known size of the source buffer:
