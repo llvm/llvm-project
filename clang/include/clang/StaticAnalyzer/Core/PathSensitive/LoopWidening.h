@@ -15,7 +15,6 @@
 #ifndef LLVM_CLANG_STATICANALYZER_CORE_PATHSENSITIVE_LOOPWIDENING_H
 #define LLVM_CLANG_STATICANALYZER_CORE_PATHSENSITIVE_LOOPWIDENING_H
 
-#include "clang/Analysis/CFG.h"
 #include "clang/StaticAnalyzer/Core/PathSensitive/ProgramState.h"
 
 namespace clang {
@@ -26,8 +25,7 @@ namespace ento {
 /// Widen the loop by invalidating anything that might be modified
 /// by the loop body in any iteration.
 ProgramStateRef getWidenedLoopState(ProgramStateRef PrevState,
-                                    const StackFrame *SF, unsigned BlockCount,
-                                    ConstCFGElementRef Elem);
+                                    const StackFrame *SF);
 
 } // end namespace ento
 } // end namespace clang

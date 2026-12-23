@@ -28,8 +28,7 @@ namespace clang {
 namespace ento {
 
 ProgramStateRef getWidenedLoopState(ProgramStateRef PrevState,
-                                    const StackFrame *SF, unsigned BlockCount,
-                                    ConstCFGElementRef Elem) {
+                                    const StackFrame *SF) {
   // Invalidate values in the current state.
   // TODO Make this more conservative by only invalidating values that might
   //      be modified by the body of the loop.

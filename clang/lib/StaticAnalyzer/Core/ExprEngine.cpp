@@ -2463,8 +2463,7 @@ ExplodedNode *ExprEngine::processCFGBlockEntrance(const BlockEntrance &BE,
     if (!isa_and_nonnull<ForStmt, WhileStmt, DoStmt, CXXForRangeStmt>(Term))
       return Engine.makeNode(BE, State, Pred);
 
-    ProgramStateRef WidenedState =
-        getWidenedLoopState(State, SF, BlockCount, getCFGElementRef());
+    ProgramStateRef WidenedState = getWidenedLoopState(State, SF);
     return Engine.makeNode(BE, WidenedState, Pred);
   }
 
