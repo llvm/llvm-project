@@ -9,7 +9,6 @@
 #include "DD.h"
 
 long double __gcc_qmul(long double x, long double y) {
-  static const uint32_t infinityHi = UINT32_C(0x7ff00000);
   DD dst = {.ld = x}, src = {.ld = y};
 
   register double A = dst.s.hi, a = dst.s.lo, B = src.s.hi, b = src.s.lo;
@@ -18,6 +17,11 @@ long double __gcc_qmul(long double x, long double y) {
 
   ab = A * B;
 
+  // The product can be finite even if ab overflows, but not if this does.
+  // Halving A instead could turn it into zero.
+  if (crt_isfinite(A * 0.75 * B))
+    ab = saturate(ab);
+
   // Detect special cases
   if (ab == 0.0) {
     dst.s.hi = ab;
@@ -25,8 +29,7 @@ long double __gcc_qmul(long double x, long double y) {
     return dst.ld;
   }
 
-  const doublebits abBits = {.d = ab};
-  if (((uint32_t)(abBits.x >> 32) & infinityHi) == infinityHi) {
+  if (!crt_isfinite(ab)) {
     dst.s.hi = ab;
     dst.s.lo = 0.0;
     return dst.ld;
@@ -37,7 +40,7 @@ long double __gcc_qmul(long double x, long double y) {
   tmp += (A * b + a * B);
   tau = ab + tmp;
 
-  dst.s.lo = (ab - tau) + tmp;
+  dst.s.lo = crt_isfinite(tau) ? (ab - tau) + tmp : 0.0;
   dst.s.hi = tau;
 
   return dst.ld;

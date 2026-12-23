@@ -2,6 +2,7 @@
 #define COMPILERRT_DD_HEADER
 
 #include "../int_lib.h"
+#include "../int_math.h"
 
 typedef union {
   long double ld;
@@ -30,10 +31,11 @@ static __inline ALWAYS_INLINE double local_fabs(double x) {
   return result.d;
 }
 
-static __inline ALWAYS_INLINE int different_sign(double x, double y) {
-  doublebits xsignbit = {.d = x}, ysignbit = {.d = y};
-  int result = (int)(xsignbit.x >> 63) ^ (int)(ysignbit.x >> 63);
-  return result;
+// Returns x, or the largest finite value of its sign if x is infinite. What
+// this leaves out of a sum or product ends up in the error term, so the result
+// is infinite only if it really overflows.
+static __inline ALWAYS_INLINE double saturate(double x) {
+  return x > DBL_MAX ? DBL_MAX : x < -DBL_MAX ? -DBL_MAX : x;
 }
 
 long double __gcc_qadd(long double, long double);

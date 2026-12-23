@@ -9,7 +9,6 @@
 #include "DD.h"
 
 long double __gcc_qdiv(long double a, long double b) {
-  static const uint32_t infinityHi = UINT32_C(0x7ff00000);
   DD dst = {.ld = a}, src = {.ld = b};
 
   register double x = dst.s.hi, x1 = dst.s.lo, y = src.s.hi, y1 = src.s.lo;
@@ -18,6 +17,11 @@ long double __gcc_qdiv(long double a, long double b) {
 
   q = x / y;
 
+  // The quotient can be finite even if q overflows, but not if this does.
+  // Halving x instead could turn it into zero.
+  if (crt_isfinite(x * 0.75 / y))
+    q = saturate(q);
+
   // Detect special cases
   if (q == 0.0) {
     dst.s.hi = q;
@@ -25,8 +29,7 @@ long double __gcc_qdiv(long double a, long double b) {
     return dst.ld;
   }
 
-  const doublebits qBits = {.d = q};
-  if (((uint32_t)(qBits.x >> 32) & infinityHi) == infinityHi) {
+  if (!crt_isfinite(q)) {
     dst.s.hi = q;
     dst.s.lo = 0.0;
     return dst.ld;
@@ -45,7 +48,7 @@ long double __gcc_qdiv(long double a, long double b) {
   tmp = ((tmp + x1) - y1 * q) / y;
   x = q + tmp;
 
-  dst.s.lo = (q - x) + tmp;
+  dst.s.lo = crt_isfinite(x) ? (q - x) + tmp : 0.0;
   dst.s.hi = x;
 
   return dst.ld;
