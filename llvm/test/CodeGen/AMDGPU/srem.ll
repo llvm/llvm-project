@@ -9,10 +9,9 @@ define amdgpu_kernel void @srem_i16_7(ptr addrspace(1) %out, ptr addrspace(1) %i
 ; GCN-NEXT:    s_load_dwordx4 s[0:3], s[4:5], 0x24
 ; GCN-NEXT:    v_mov_b32_e32 v0, 0
 ; GCN-NEXT:    s_waitcnt lgkmcnt(0)
-; GCN-NEXT:    global_load_ushort v1, v0, s[2:3]
+; GCN-NEXT:    global_load_sshort v1, v0, s[2:3]
 ; GCN-NEXT:    s_waitcnt vmcnt(0)
 ; GCN-NEXT:    v_readfirstlane_b32 s2, v1
-; GCN-NEXT:    s_sext_i32_i16 s2, s2
 ; GCN-NEXT:    s_mulk_i32 s2, 0x4925
 ; GCN-NEXT:    s_lshr_b32 s3, s2, 31
 ; GCN-NEXT:    s_ashr_i32 s2, s2, 17
@@ -52,12 +51,11 @@ define amdgpu_kernel void @srem_i16_7(ptr addrspace(1) %out, ptr addrspace(1) %i
 ; TONGA-NEXT:    s_waitcnt lgkmcnt(0)
 ; TONGA-NEXT:    v_mov_b32_e32 v0, s2
 ; TONGA-NEXT:    v_mov_b32_e32 v1, s3
-; TONGA-NEXT:    flat_load_ushort v2, v[0:1]
+; TONGA-NEXT:    flat_load_sshort v2, v[0:1]
 ; TONGA-NEXT:    v_mov_b32_e32 v0, s0
 ; TONGA-NEXT:    v_mov_b32_e32 v1, s1
 ; TONGA-NEXT:    s_waitcnt vmcnt(0)
 ; TONGA-NEXT:    v_readfirstlane_b32 s0, v2
-; TONGA-NEXT:    s_sext_i32_i16 s0, s0
 ; TONGA-NEXT:    s_mulk_i32 s0, 0x4925
 ; TONGA-NEXT:    s_lshr_b32 s1, s0, 31
 ; TONGA-NEXT:    s_ashr_i32 s0, s0, 17

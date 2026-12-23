@@ -63,6 +63,7 @@ public:
 
   bool runOnMachineFunction(MachineFunction &MF) override;
   bool matchLoadD16FromBuildVector(SDNode *N) const;
+  bool widenShortLoad(SDNode *N) const;
   bool widenRegionLoad16(SDNode *N) const;
   void PreprocessISelDAG() override;
   void Select(SDNode *N) override;
