@@ -165,9 +165,10 @@ exit:
 ; iteration and form a group.
 define void @load_group_in_inner_loop(ptr noalias %dst, ptr noalias %src, i64 %stride, i64 %N, i64 %M) {
 ; CHECK-LABEL: VPlan for loop in 'load_group_in_inner_loop'
-; CHECK:        WIDEN ir<%v0> = load ir<%p0>, align 4
-; CHECK:        WIDEN ir<%v1> = load ir<%p1>, align 4
-; CHECK:        WIDEN ir<%v2> = load ir<%p2>, align 4
+; CHECK:        INTERLEAVE-GROUP with factor 3, ir<%p0>
+; CHECK:          ir<%v0> = load from index 0
+; CHECK:          ir<%v1> = load from index 1
+; CHECK:          ir<%v2> = load from index 2
 ; CHECK:        WIDEN store ir<%gep.dst>, ir<%s>, align 4
 ;
 entry:
@@ -208,9 +209,10 @@ exit:
 ; Stores to dst[3i + j*stride + {0,1,2}] in the inner loop form a group.
 define void @store_group_in_inner_loop(ptr noalias %dst, i64 %stride, i64 %N, i64 %M) {
 ; CHECK-LABEL: VPlan for loop in 'store_group_in_inner_loop'
-; CHECK:        WIDEN store ir<%d0>, ir<%t>, align 4
-; CHECK:        WIDEN store ir<%d1>, ir<%t1>, align 4
-; CHECK:        WIDEN store ir<%d2>, ir<%t2>, align 4
+; CHECK:        INTERLEAVE-GROUP with factor 3, ir<%d0>
+; CHECK:          store ir<%t> to index 0
+; CHECK:          store ir<%t1> to index 1
+; CHECK:          store ir<%t2> to index 2
 ;
 entry:
   br label %outer.header
@@ -250,8 +252,9 @@ exit:
 ; src[2i + k*stride + j*stride + {0,1}].
 define void @load_group_in_innermost_of_three_loops(ptr noalias %dst, ptr noalias %src, i64 %stride, i64 %N, i64 %M) {
 ; CHECK-LABEL: VPlan for loop in 'load_group_in_innermost_of_three_loops'
-; CHECK:          WIDEN ir<%v0> = load ir<%p0>, align 4
-; CHECK:          WIDEN ir<%v1> = load ir<%p1>, align 4
+; CHECK:          INTERLEAVE-GROUP with factor 2, ir<%p0>
+; CHECK:            ir<%v0> = load from index 0
+; CHECK:            ir<%v1> = load from index 1
 ; CHECK:          WIDEN store ir<%gep.dst>, ir<%s>, align 4
 ;
 entry:
@@ -299,11 +302,11 @@ exit:
 
 ; Load group in the innermost of three loops, at src[2i + j*k + {0,1}], where
 ; the inner step %k is the IV of the middle loop.
-; TODO: Form a load group.
 define void @load_group_inner_step_from_middle_loop(ptr noalias %dst, ptr noalias %src, i64 %N, i64 %M) {
 ; CHECK-LABEL: VPlan for loop in 'load_group_inner_step_from_middle_loop'
-; CHECK:          WIDEN ir<%v0> = load ir<%p0>, align 4
-; CHECK:          WIDEN ir<%v1> = load ir<%p1>, align 4
+; CHECK:          INTERLEAVE-GROUP with factor 2, ir<%p0>
+; CHECK:            ir<%v0> = load from index 0
+; CHECK:            ir<%v1> = load from index 1
 ; CHECK:          WIDEN store ir<%gep.dst>, ir<%s>, align 4
 ;
 entry:

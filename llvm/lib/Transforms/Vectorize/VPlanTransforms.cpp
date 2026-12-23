@@ -3031,8 +3031,9 @@ void VPlanTransforms::createInterleaveGroups(
     return;
 
   DenseMap<Instruction *, VPWidenMemoryRecipe *> IRMemberToRecipe;
+  // Members may be in loops nested in the vector loop region.
   for (VPBasicBlock *VPBB :
-       VPBlockUtils::blocksOnly<VPBasicBlock>(vp_depth_first_shallow(
+       VPBlockUtils::blocksOnly<VPBasicBlock>(vp_depth_first_deep(
            Plan.getVectorLoopRegion()->getEntryBasicBlock())))
     for (VPWidenMemoryRecipe *MemR :
          make_isa_range<VPWidenMemoryRecipe>(make_pointer_range(*VPBB)))

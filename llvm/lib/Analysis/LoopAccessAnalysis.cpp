@@ -1849,10 +1849,24 @@ llvm::getStrideFromAddRec(const SCEVAddRecExpr *AR, const Loop *Lp,
     return std::nullopt;
   }
 
-  // The access function must stride over the innermost loop.
+  // Look through AddRecs of loops nested in Lp whose operands after the start
+  // are uniform in Lp. At a given nested iteration, such an AddRec differs
+  // between iterations of Lp only by its start, so the start gives the stride
+  // over Lp.
+  ScalarEvolution &SE = *PSE.getSE();
+  while (Lp != AR->getLoop() && Lp->contains(AR->getLoop()) &&
+         all_of(drop_begin(AR->operands()),
+                [&](const SCEV *Op) { return SE.isLoopUniform(Op, Lp); })) {
+    auto *Start = dyn_cast<SCEVAddRecExpr>(AR->getStart());
+    if (!Start)
+      break;
+    AR = Start;
+  }
+
+  // The access function must stride over Lp.
   if (Lp != AR->getLoop()) {
     LLVM_DEBUG({
-      dbgs() << "LAA: Bad stride - Not striding over innermost loop ";
+      dbgs() << "LAA: Bad stride - Not striding over the loop ";
       if (Ptr)
         dbgs() << *Ptr << " ";
 
@@ -2762,8 +2776,11 @@ llvm::getPtrStride(PredicatedScalarEvolution &PSE, Type *AccessTy, Value *Ptr,
 
   std::optional<int64_t> Stride =
       getStrideFromAddRec(AR, Lp, AccessTy, Ptr, PSE);
-  if (!ShouldCheckWrap || !Stride ||
-      isNoWrap(PSE, AR, Ptr, Lp, DT, Stride, Predicates))
+  if (!ShouldCheckWrap || !Stride)
+    return Stride;
+  // isNoWrap assumes an AddRec of Lp; no-wrap on a nested loop or its GEP does
+  // not rule out wrapping across iterations of Lp.
+  if (AR->getLoop() == Lp && isNoWrap(PSE, AR, Ptr, Lp, DT, Stride, Predicates))
     return Stride;
 
   LLVM_DEBUG(
