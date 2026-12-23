@@ -1,6 +1,6 @@
-// Check that shadow and origin are contiguous within application memory. Both
-// runtime and instrumentation rely on that when they access a range of memory,
-// e.g. a thread stack.
+// Check that shadow and origin mappings are linear within application memory.
+// Both runtime and instrumentation rely on linearity when they access a range
+// of memory, e.g. a thread stack.
 
 // RUN: %clang_dfsan %s -o %t && %run %t
 // RUN: %clang_dfsan %s -mllvm -dfsan-track-origins=1 -o %t && %run %t
@@ -9,35 +9,43 @@
 
 #include <assert.h>
 #include <sanitizer/dfsan_interface.h>
+#include <stdbool.h>
 #include <stdint.h>
 #include <sys/mman.h>
 #include <unistd.h>
 
 typedef uint64_t __attribute__((aligned(1))) unaligned_uint64_t;
 
-static void CheckContiguous(char *mid) {
+static void CheckLinear(char *mid) {
   const int kSize = 128;
   char *beg = mid - kSize / 2;
 
-  // Runtime.
+  // Shadow: runtime set, then instrumented store across mid.
   dfsan_set_label(1, beg, kSize);
   for (int i = 0; i < kSize; ++i)
     assert(dfsan_read_label(beg + i, 1) == 1);
 
-  if (dfsan_get_track_origins()) {
-    const dfsan_origin origin = dfsan_read_origin_of_first_taint(beg, 1);
-    assert(origin);
-    for (int i = 0; i < kSize; ++i)
-      assert(dfsan_read_origin_of_first_taint(beg + i, 1) == origin);
-  }
-
-  // Instrumentation.
   uint64_t v = 0;
   dfsan_set_label(2, &v, sizeof(v));
   *(volatile unaligned_uint64_t *)(mid - 4) = v;
   for (int i = 0; i < kSize; ++i) {
-    int stored = beg + i >= mid - 4 && beg + i < mid + 4;
+    bool stored = beg + i >= mid - 4 && beg + i < mid + 4;
     assert(dfsan_read_label(beg + i, 1) == (stored ? 2 : 1));
+  }
+
+  // Origin: runtime set (outside [mid - 4, mid + 4)) and instrumented store.
+  if (dfsan_get_track_origins()) {
+    const dfsan_origin origin = dfsan_read_origin_of_first_taint(beg, 1);
+    const dfsan_origin stored_origin =
+        dfsan_read_origin_of_first_taint(mid - 4, 1);
+    assert(origin);
+    assert(stored_origin);
+    assert(stored_origin != origin);
+    for (int i = 0; i < kSize; ++i) {
+      bool stored = beg + i >= mid - 4 && beg + i < mid + 4;
+      assert(dfsan_read_origin_of_first_taint(beg + i, 1) ==
+             (stored ? stored_origin : origin));
+    }
   }
 }
 
@@ -53,7 +61,7 @@ int main(void) {
     assert(p != MAP_FAILED);
     // The hint is ignored if this is not application memory, or it's in use.
     if (p + page_size == (char *)mid) {
-      CheckContiguous((char *)mid);
+      CheckLinear((char *)mid);
       ++checked;
     }
     munmap(p, 2 * page_size);
