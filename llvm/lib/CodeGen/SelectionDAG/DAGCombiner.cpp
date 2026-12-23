@@ -651,6 +651,8 @@ static const MDNode *getCommonMemCacheHint(const RangeT &Nodes) {
     SDValue MatchLoadCombine(SDNode *N);
     SDValue mergeTruncStores(StoreSDNode *N);
     SDValue reduceLoadWidth(SDNode *N);
+    SDValue narrowVariableShiftedLoad(LoadSDNode *Ld, SDValue ShAmt, EVT VT,
+                                      const SDLoc &DL);
     SDValue ReduceLoadOpStoreWidth(SDNode *N);
     SDValue splitMergedValStore(StoreSDNode *ST);
     SDValue TransformFPLoadStorePair(SDNode *N);
@@ -17459,6 +17461,115 @@ SDValue DAGCombiner::visitIS_FPCLASS(SDNode *N) {
   return SDValue();
 }
 
+/// Fold (trunc (srl (load x), ShAmt)) -> (load (x + ShAmt / 8)) if ShAmt isn't
+/// a constant, but is known to be a multiple of 8. VT is the type of the
+/// truncate.
+SDValue DAGCombiner::narrowVariableShiftedLoad(LoadSDNode *Ld, SDValue ShAmt,
+                                               EVT VT, const SDLoc &DL) {
+  if (!ISD::isNormalLoad(Ld) || !Ld->isSimple() || !VT.isRound())
+    return SDValue();
+  EVT SrcVT = Ld->getValueType(0);
+  EVT PtrVT = Ld->getBasePtr().getValueType();
+  if (!PtrVT.isSimple() || !PtrVT.isScalarInteger())
+    return SDValue();
+
+  // If the wide load has to be split, so does the shift, and a narrow load is
+  // always better. Otherwise, it must replace the wide load, and the offset
+  // must be free.
+  LLVMContext &Ctx = *DAG.getContext();
+  const DataLayout &Layout = DAG.getDataLayout();
+  unsigned AS = Ld->getAddressSpace();
+  if (SrcVT.isRound() && TLI.getNumRegisters(Ctx, SrcVT) == 1) {
+    TargetLowering::AddrMode AM;
+    AM.HasBaseReg = true;
+    AM.Scale = 1;
+    if (!SDValue(Ld, 0).hasOneUse() || Layout.isBigEndian() ||
+        !TLI.isLegalAddressingMode(Layout, AM, VT.getTypeForEVT(Ctx), AS))
+      return SDValue();
+  }
+
+  // Check that this shifts by whole bytes, that the truncate doesn't use any of
+  // the zeros that are shifted in, and that the shift amount fits in a pointer.
+  KnownBits KnownAmt = DAG.computeKnownBits(ShAmt);
+  if (KnownAmt.countMinTrailingZeros() < 3 ||
+      KnownAmt.getMaxValue().ugt(SrcVT.getFixedSizeInBits() -
+                                 VT.getFixedSizeInBits()) ||
+      KnownAmt.countMaxActiveBits() > PtrVT.getFixedSizeInBits())
+    return SDValue();
+
+  // The bits of the byte offset that may be set. On big-endian targets, the
+  // offset is subtracted from the one of the least significant bytes.
+  APInt OffsetMask =
+      KnownAmt.getMaxValue().lshr(3).zextOrTrunc(PtrVT.getFixedSizeInBits());
+  uint64_t LowOffset = Layout.isBigEndian()
+                           ? SrcVT.getStoreSize().getFixedValue() -
+                                 VT.getStoreSize().getFixedValue()
+                           : 0;
+  Align NewAlign = commonAlignment(commonAlignment(Ld->getAlign(), LowOffset),
+                                   OffsetMask.getZExtValue());
+  // If the narrow load has to be split as well, check the loads it is split
+  // into.
+  EVT AccessVT = TLI.getRegisterType(Ctx, VT);
+  if (AccessVT.bitsGT(VT))
+    AccessVT = VT;
+  MachineMemOperand::Flags Flags = Ld->getMemOperand()->getFlags();
+  unsigned IsFast = 0;
+  if (!TLI.allowsMemoryAccess(Ctx, Layout, AccessVT, AS, NewAlign, Flags,
+                              &IsFast) ||
+      !IsFast ||
+      !TLI.shouldReduceLoadWidth(Ld, ISD::NON_EXTLOAD, VT,
+                                 /*ByteOffset=*/std::nullopt))
+    return SDValue();
+
+  // After operations are legalized, only create legal ones.
+  if (LegalOperations && (!TLI.isOperationLegal(ISD::LOAD, VT) ||
+                          !TLI.isOperationLegal(ISD::SRL, PtrVT)))
+    return SDValue();
+
+  // Users of the chain of the wide load will also depend on the new load, so
+  // don't create a cycle if the shift amount depends on them.
+  SmallPtrSet<const SDNode *, 32> Visited;
+  SmallVector<const SDNode *, 16> Worklist;
+  Visited.insert(ShAmt.getNode());
+  Worklist.push_back(ShAmt.getNode());
+  unsigned MaxSteps = DAG.getHasPredecessorMaxSteps();
+  for (SDUse &Use : Ld->uses())
+    if (Use.getResNo() == 1 && SDNode::hasPredecessorHelper(
+                                   Use.getUser(), Visited, Worklist, MaxSteps))
+      return SDValue();
+
+  // KnownAmt only holds if the shift amount isn't poison, but the new load must
+  // not use a poison offset. Freeze the shift amount if it may be poison, and
+  // mask the offset, so that it stays in bounds whatever its value. The mask
+  // also clears the bits of a zero extension, so use an any extension instead:
+  // the shift by 3 can then be combined with the computation of the narrow
+  // shift amount.
+  bool IsZExt = ShAmt.getOpcode() == ISD::ZERO_EXTEND;
+  SDValue Offset = DAG.getFreeze(IsZExt ? ShAmt.getOperand(0) : ShAmt,
+                                 UndefPoisonKind::PoisonOnly);
+  if (IsZExt)
+    Offset = DAG.getNode(ISD::ANY_EXTEND, DL, ShAmt.getValueType(), Offset);
+  Offset = DAG.getZExtOrTrunc(Offset, DL, PtrVT);
+  Offset = DAG.getNode(ISD::SRL, DL, PtrVT, Offset,
+                       DAG.getShiftAmountConstant(3, PtrVT, DL));
+  Offset = DAG.getNode(ISD::AND, DL, PtrVT, Offset,
+                       DAG.getConstant(OffsetMask, DL, PtrVT));
+  if (Layout.isBigEndian())
+    Offset = DAG.getNode(ISD::SUB, DL, PtrVT,
+                         DAG.getConstant(LowOffset, DL, PtrVT), Offset);
+
+  // The original load itself didn't wrap, so an offset within it doesn't.
+  SDValue NewPtr = DAG.getMemBasePlusOffset(Ld->getBasePtr(), Offset, DL,
+                                            SDNodeFlags::NoUnsignedWrap);
+  // Discard the pointer info except the address space because the memory
+  // operand can't represent this new access since the offset is variable.
+  SDValue NewLoad =
+      DAG.getLoad(VT, DL, Ld->getChain(), NewPtr, MachinePointerInfo(AS),
+                  NewAlign, Flags, Ld->getMMOMetadataForSubAccess());
+  DAG.makeEquivalentMemoryOrdering(Ld, NewLoad);
+  return NewLoad;
+}
+
 /// If the result of a load is shifted/masked/truncated to an effectively
 /// narrower type, try to transform the load to a narrower type and/or
 /// use an extending load.
@@ -17551,12 +17662,16 @@ SDValue DAGCombiner::reduceLoadWidth(SDNode *N) {
     if (!SRL.hasOneUse())
       return SDValue();
 
-    // Only handle shift with constant shift amount, and the shiftee must be a
-    // load.
+    // The shiftee must be a load.
     auto *LN = dyn_cast<LoadSDNode>(SRL.getOperand(0));
-    auto *SRL1C = dyn_cast<ConstantSDNode>(SRL.getOperand(1));
-    if (!SRL1C || !LN)
+    if (!LN)
       return SDValue();
+    // A variable shift amount is only handled for truncates.
+    auto *SRL1C = dyn_cast<ConstantSDNode>(SRL.getOperand(1));
+    if (!SRL1C)
+      return Opc == ISD::TRUNCATE ? narrowVariableShiftedLoad(
+                                        LN, SRL.getOperand(1), VT, SDLoc(N))
+                                  : SDValue();
 
     // If the shift amount is larger than the input type then we're not
     // accessing any of the loaded bytes.  If the load was a zextload/extload
@@ -18378,7 +18493,10 @@ SDValue DAGCombiner::visitTRUNCATE(SDNode *N) {
 
   // fold (truncate (load x)) -> (smaller load x)
   // fold (truncate (srl (load x), c)) -> (smaller load (x+c/evtbits))
-  if (!LegalTypes || TLI.isTypeDesirableForOp(N0.getNode(), VT)) {
+  // The second fold removes the shift, so it doesn't matter whether VT is
+  // desirable for it.
+  if (!LegalTypes || N0.getOpcode() == ISD::SRL ||
+      TLI.isTypeDesirableForOp(N0.getNode(), VT)) {
     if (SDValue Reduced = reduceLoadWidth(N))
       return Reduced;
 

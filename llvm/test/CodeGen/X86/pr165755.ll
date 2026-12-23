@@ -24,3 +24,31 @@ define i32 @PR165755(ptr %p0) {
   %res = trunc i64 %srl to i32
   ret i32 %res
 }
+
+; The shift amount is the volatile load itself, which is the next node on the
+; chain of the wide load.
+define i32 @volatile_shift_amount(ptr %p0, ptr %p1) {
+; X86-LABEL: volatile_shift_amount:
+; X86:       # %bb.0:
+; X86-NEXT:    movl {{[0-9]+}}(%esp), %ecx
+; X86-NEXT:    movl {{[0-9]+}}(%esp), %eax
+; X86-NEXT:    movl 4(%eax), %eax
+; X86-NEXT:    movzbl (%ecx), %ecx
+; X86-NEXT:    retl
+;
+; X64-LABEL: volatile_shift_amount:
+; X64:       # %bb.0:
+; X64-NEXT:    movq (%rdi), %rax
+; X64-NEXT:    movzbl (%rsi), %ecx
+; X64-NEXT:    shrq %cl, %rax
+; X64-NEXT:    # kill: def $eax killed $eax killed $rax
+; X64-NEXT:    retq
+  %ld64 = load i64, ptr %p0, align 8
+  %ld8 = load volatile i8, ptr %p1, align 1, !range !0
+  %zext = zext i8 %ld8 to i64
+  %srl = lshr i64 %ld64, %zext
+  %res = trunc i64 %srl to i32
+  ret i32 %res
+}
+
+!0 = !{i8 32, i8 33}

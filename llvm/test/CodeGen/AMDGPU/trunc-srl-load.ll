@@ -26,19 +26,12 @@ define i32 @extractSub128_32(ptr addrspace(1) %word, i32 %idx) nounwind {
 ; CHECK-LABEL: extractSub128_32:
 ; CHECK:       ; %bb.0:
 ; CHECK-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; CHECK-NEXT:    global_load_dwordx4 v[3:6], v[0:1], off
-; CHECK-NEXT:    v_and_b32_e32 v7, 0x60, v2
-; CHECK-NEXT:    v_sub_u32_e32 v0, 64, v7
-; CHECK-NEXT:    v_subrev_u32_e32 v8, 64, v7
-; CHECK-NEXT:    v_cmp_gt_u32_e32 vcc, 64, v7
+; CHECK-NEXT:    v_and_b32_e32 v2, 0x60, v2
+; CHECK-NEXT:    v_lshrrev_b32_e32 v2, 3, v2
+; CHECK-NEXT:    v_add_co_u32_e32 v0, vcc, v0, v2
+; CHECK-NEXT:    v_addc_co_u32_e32 v1, vcc, 0, v1, vcc
+; CHECK-NEXT:    global_load_dword v0, v[0:1], off
 ; CHECK-NEXT:    s_waitcnt vmcnt(0)
-; CHECK-NEXT:    v_lshlrev_b64 v[0:1], v0, v[5:6]
-; CHECK-NEXT:    v_lshrrev_b64 v[1:2], v7, v[3:4]
-; CHECK-NEXT:    v_lshrrev_b64 v[4:5], v8, v[5:6]
-; CHECK-NEXT:    v_or_b32_e32 v0, v1, v0
-; CHECK-NEXT:    v_cndmask_b32_e32 v0, v4, v0, vcc
-; CHECK-NEXT:    v_cmp_eq_u32_e32 vcc, 0, v7
-; CHECK-NEXT:    v_cndmask_b32_e32 v0, v0, v3, vcc
 ; CHECK-NEXT:    s_setpc_b64 s[30:31]
   %idx_bounds = and i32 %idx, 127
   %idx_align = and i32 %idx_bounds, -32
@@ -53,22 +46,12 @@ define i64 @extractSub128_64(ptr addrspace(1) %word, i32 %idx) nounwind {
 ; CHECK-LABEL: extractSub128_64:
 ; CHECK:       ; %bb.0:
 ; CHECK-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; CHECK-NEXT:    global_load_dwordx4 v[3:6], v[0:1], off
 ; CHECK-NEXT:    v_and_b32_e32 v2, 64, v2
-; CHECK-NEXT:    v_xor_b32_e32 v0, 64, v2
-; CHECK-NEXT:    v_subrev_u32_e32 v9, 64, v2
-; CHECK-NEXT:    v_cmp_gt_u32_e32 vcc, 64, v2
+; CHECK-NEXT:    v_lshrrev_b32_e32 v2, 3, v2
+; CHECK-NEXT:    v_add_co_u32_e32 v0, vcc, v0, v2
+; CHECK-NEXT:    v_addc_co_u32_e32 v1, vcc, 0, v1, vcc
+; CHECK-NEXT:    global_load_dwordx2 v[0:1], v[0:1], off
 ; CHECK-NEXT:    s_waitcnt vmcnt(0)
-; CHECK-NEXT:    v_lshlrev_b64 v[0:1], v0, v[5:6]
-; CHECK-NEXT:    v_lshrrev_b64 v[7:8], v2, v[3:4]
-; CHECK-NEXT:    v_lshrrev_b64 v[5:6], v9, v[5:6]
-; CHECK-NEXT:    v_or_b32_e32 v1, v8, v1
-; CHECK-NEXT:    v_or_b32_e32 v0, v7, v0
-; CHECK-NEXT:    v_cndmask_b32_e32 v0, v5, v0, vcc
-; CHECK-NEXT:    v_cndmask_b32_e32 v1, v6, v1, vcc
-; CHECK-NEXT:    v_cmp_eq_u32_e32 vcc, 0, v2
-; CHECK-NEXT:    v_cndmask_b32_e32 v0, v0, v3, vcc
-; CHECK-NEXT:    v_cndmask_b32_e32 v1, v1, v4, vcc
 ; CHECK-NEXT:    s_setpc_b64 s[30:31]
   %idx_bounds = and i32 %idx, 127
   %idx_align = and i32 %idx_bounds, -64
@@ -83,62 +66,12 @@ define i32 @extractSub512_32(ptr addrspace(1) %word, i32 %idx) nounwind {
 ; CHECK-LABEL: extractSub512_32:
 ; CHECK:       ; %bb.0:
 ; CHECK-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; CHECK-NEXT:    global_load_dwordx4 v[3:6], v[0:1], off offset:48
-; CHECK-NEXT:    global_load_dwordx4 v[7:10], v[0:1], off offset:32
-; CHECK-NEXT:    global_load_dwordx4 v[11:14], v[0:1], off offset:16
-; CHECK-NEXT:    global_load_dwordx4 v[15:18], v[0:1], off
-; CHECK-NEXT:    v_mov_b32_e32 v0, 0
-; CHECK-NEXT:    v_and_b32_e32 v1, 0x1c0, v2
-; CHECK-NEXT:    buffer_store_dword v0, off, s[0:3], s32 offset:124
-; CHECK-NEXT:    buffer_store_dword v0, off, s[0:3], s32 offset:120
-; CHECK-NEXT:    buffer_store_dword v0, off, s[0:3], s32 offset:116
-; CHECK-NEXT:    buffer_store_dword v0, off, s[0:3], s32 offset:112
-; CHECK-NEXT:    buffer_store_dword v0, off, s[0:3], s32 offset:108
-; CHECK-NEXT:    buffer_store_dword v0, off, s[0:3], s32 offset:104
-; CHECK-NEXT:    buffer_store_dword v0, off, s[0:3], s32 offset:100
-; CHECK-NEXT:    buffer_store_dword v0, off, s[0:3], s32 offset:96
-; CHECK-NEXT:    buffer_store_dword v0, off, s[0:3], s32 offset:92
-; CHECK-NEXT:    buffer_store_dword v0, off, s[0:3], s32 offset:88
-; CHECK-NEXT:    buffer_store_dword v0, off, s[0:3], s32 offset:84
-; CHECK-NEXT:    buffer_store_dword v0, off, s[0:3], s32 offset:80
-; CHECK-NEXT:    buffer_store_dword v0, off, s[0:3], s32 offset:76
-; CHECK-NEXT:    buffer_store_dword v0, off, s[0:3], s32 offset:72
-; CHECK-NEXT:    buffer_store_dword v0, off, s[0:3], s32 offset:68
-; CHECK-NEXT:    buffer_store_dword v0, off, s[0:3], s32 offset:64
-; CHECK-NEXT:    v_lshrrev_b32_e32 v0, 3, v1
-; CHECK-NEXT:    v_lshrrev_b32_e64 v1, 6, s32
-; CHECK-NEXT:    v_add_u32_e32 v19, v0, v1
-; CHECK-NEXT:    v_and_b32_e32 v2, 32, v2
-; CHECK-NEXT:    s_waitcnt vmcnt(19)
-; CHECK-NEXT:    buffer_store_dword v6, off, s[0:3], s32 offset:60
-; CHECK-NEXT:    buffer_store_dword v5, off, s[0:3], s32 offset:56
-; CHECK-NEXT:    buffer_store_dword v4, off, s[0:3], s32 offset:52
-; CHECK-NEXT:    buffer_store_dword v3, off, s[0:3], s32 offset:48
-; CHECK-NEXT:    s_waitcnt vmcnt(22)
-; CHECK-NEXT:    buffer_store_dword v10, off, s[0:3], s32 offset:44
-; CHECK-NEXT:    buffer_store_dword v9, off, s[0:3], s32 offset:40
-; CHECK-NEXT:    buffer_store_dword v8, off, s[0:3], s32 offset:36
-; CHECK-NEXT:    buffer_store_dword v7, off, s[0:3], s32 offset:32
-; CHECK-NEXT:    s_waitcnt vmcnt(25)
-; CHECK-NEXT:    buffer_store_dword v14, off, s[0:3], s32 offset:28
-; CHECK-NEXT:    buffer_store_dword v13, off, s[0:3], s32 offset:24
-; CHECK-NEXT:    buffer_store_dword v12, off, s[0:3], s32 offset:20
-; CHECK-NEXT:    buffer_store_dword v11, off, s[0:3], s32 offset:16
-; CHECK-NEXT:    s_waitcnt vmcnt(28)
-; CHECK-NEXT:    buffer_store_dword v18, off, s[0:3], s32 offset:12
-; CHECK-NEXT:    buffer_store_dword v17, off, s[0:3], s32 offset:8
-; CHECK-NEXT:    buffer_store_dword v16, off, s[0:3], s32 offset:4
-; CHECK-NEXT:    buffer_store_dword v15, off, s[0:3], s32
-; CHECK-NEXT:    buffer_load_dword v0, v19, s[0:3], 0 offen
-; CHECK-NEXT:    buffer_load_dword v1, v19, s[0:3], 0 offen offset:4
-; CHECK-NEXT:    buffer_load_dword v3, v19, s[0:3], 0 offen offset:8
-; CHECK-NEXT:    v_xor_b32_e32 v4, 63, v2
-; CHECK-NEXT:    s_waitcnt vmcnt(1)
-; CHECK-NEXT:    v_lshrrev_b64 v[0:1], v2, v[0:1]
+; CHECK-NEXT:    v_and_b32_e32 v2, 0x1e0, v2
+; CHECK-NEXT:    v_lshrrev_b32_e32 v2, 3, v2
+; CHECK-NEXT:    v_add_co_u32_e32 v0, vcc, v0, v2
+; CHECK-NEXT:    v_addc_co_u32_e32 v1, vcc, 0, v1, vcc
+; CHECK-NEXT:    global_load_dword v0, v[0:1], off
 ; CHECK-NEXT:    s_waitcnt vmcnt(0)
-; CHECK-NEXT:    v_lshlrev_b32_e32 v1, 1, v3
-; CHECK-NEXT:    v_lshlrev_b64 v[1:2], v4, v[1:2]
-; CHECK-NEXT:    v_or_b32_e32 v0, v0, v1
 ; CHECK-NEXT:    s_setpc_b64 s[30:31]
   %idx_bounds = and i32 %idx, 511
   %idx_align = and i32 %idx_bounds, -32
@@ -179,19 +112,10 @@ define i16 @extractSub128_16(ptr addrspace(1) %word, i32 %idx) nounwind {
 define amdgpu_ps i32 @s_extractSub128_32(ptr addrspace(4) inreg %word, i32 inreg %idx) nounwind {
 ; CHECK-LABEL: s_extractSub128_32:
 ; CHECK:       ; %bb.0:
-; CHECK-NEXT:    s_load_dwordx4 s[4:7], s[0:1], 0x0
-; CHECK-NEXT:    s_and_b32 s8, s2, 0x60
-; CHECK-NEXT:    s_sub_i32 s0, 64, s8
+; CHECK-NEXT:    s_and_b32 s2, s2, 0x60
+; CHECK-NEXT:    s_lshr_b32 s2, s2, 3
+; CHECK-NEXT:    s_load_dword s0, s[0:1], s2 offset:0x0
 ; CHECK-NEXT:    s_waitcnt lgkmcnt(0)
-; CHECK-NEXT:    s_lshl_b64 s[0:1], s[6:7], s0
-; CHECK-NEXT:    s_lshr_b64 s[2:3], s[4:5], s8
-; CHECK-NEXT:    s_or_b32 s2, s2, s0
-; CHECK-NEXT:    s_sub_i32 s0, s8, 64
-; CHECK-NEXT:    s_lshr_b64 s[0:1], s[6:7], s0
-; CHECK-NEXT:    s_cmp_lt_u32 s8, 64
-; CHECK-NEXT:    s_cselect_b32 s0, s2, s0
-; CHECK-NEXT:    s_cmp_eq_u32 s8, 0
-; CHECK-NEXT:    s_cselect_b32 s0, s4, s0
 ; CHECK-NEXT:    ; return to shader part epilog
   %idx_bounds = and i32 %idx, 127
   %idx_align = and i32 %idx_bounds, -32
@@ -205,72 +129,10 @@ define amdgpu_ps i32 @s_extractSub128_32(ptr addrspace(4) inreg %word, i32 inreg
 define amdgpu_ps i64 @s_extractSub512_64(ptr addrspace(4) inreg %word, i32 inreg %idx) nounwind {
 ; CHECK-LABEL: s_extractSub512_64:
 ; CHECK:       ; %bb.0:
-; CHECK-NEXT:    s_mov_b32 s20, SCRATCH_RSRC_DWORD0
-; CHECK-NEXT:    s_mov_b32 s21, SCRATCH_RSRC_DWORD1
-; CHECK-NEXT:    s_load_dwordx16 s[4:19], s[0:1], 0x0
-; CHECK-NEXT:    s_mov_b32 s22, -1
-; CHECK-NEXT:    s_mov_b32 s23, 0xe00000
-; CHECK-NEXT:    s_add_u32 s20, s20, s3
-; CHECK-NEXT:    s_addc_u32 s21, s21, 0
-; CHECK-NEXT:    v_mov_b32_e32 v0, 0
-; CHECK-NEXT:    buffer_store_dword v0, off, s[20:23], 0 offset:124
-; CHECK-NEXT:    buffer_store_dword v0, off, s[20:23], 0 offset:120
-; CHECK-NEXT:    buffer_store_dword v0, off, s[20:23], 0 offset:116
-; CHECK-NEXT:    buffer_store_dword v0, off, s[20:23], 0 offset:112
-; CHECK-NEXT:    buffer_store_dword v0, off, s[20:23], 0 offset:108
-; CHECK-NEXT:    buffer_store_dword v0, off, s[20:23], 0 offset:104
-; CHECK-NEXT:    buffer_store_dword v0, off, s[20:23], 0 offset:100
-; CHECK-NEXT:    buffer_store_dword v0, off, s[20:23], 0 offset:96
-; CHECK-NEXT:    buffer_store_dword v0, off, s[20:23], 0 offset:92
-; CHECK-NEXT:    buffer_store_dword v0, off, s[20:23], 0 offset:88
-; CHECK-NEXT:    buffer_store_dword v0, off, s[20:23], 0 offset:84
-; CHECK-NEXT:    buffer_store_dword v0, off, s[20:23], 0 offset:80
-; CHECK-NEXT:    buffer_store_dword v0, off, s[20:23], 0 offset:76
-; CHECK-NEXT:    buffer_store_dword v0, off, s[20:23], 0 offset:72
-; CHECK-NEXT:    buffer_store_dword v0, off, s[20:23], 0 offset:68
-; CHECK-NEXT:    buffer_store_dword v0, off, s[20:23], 0 offset:64
-; CHECK-NEXT:    s_waitcnt lgkmcnt(0)
-; CHECK-NEXT:    v_mov_b32_e32 v0, s19
-; CHECK-NEXT:    buffer_store_dword v0, off, s[20:23], 0 offset:60
-; CHECK-NEXT:    v_mov_b32_e32 v0, s18
-; CHECK-NEXT:    buffer_store_dword v0, off, s[20:23], 0 offset:56
-; CHECK-NEXT:    v_mov_b32_e32 v0, s17
-; CHECK-NEXT:    buffer_store_dword v0, off, s[20:23], 0 offset:52
-; CHECK-NEXT:    v_mov_b32_e32 v0, s16
-; CHECK-NEXT:    buffer_store_dword v0, off, s[20:23], 0 offset:48
-; CHECK-NEXT:    v_mov_b32_e32 v0, s15
-; CHECK-NEXT:    buffer_store_dword v0, off, s[20:23], 0 offset:44
-; CHECK-NEXT:    v_mov_b32_e32 v0, s14
-; CHECK-NEXT:    buffer_store_dword v0, off, s[20:23], 0 offset:40
-; CHECK-NEXT:    v_mov_b32_e32 v0, s13
-; CHECK-NEXT:    buffer_store_dword v0, off, s[20:23], 0 offset:36
-; CHECK-NEXT:    v_mov_b32_e32 v0, s12
-; CHECK-NEXT:    buffer_store_dword v0, off, s[20:23], 0 offset:32
-; CHECK-NEXT:    v_mov_b32_e32 v0, s11
-; CHECK-NEXT:    buffer_store_dword v0, off, s[20:23], 0 offset:28
-; CHECK-NEXT:    v_mov_b32_e32 v0, s10
-; CHECK-NEXT:    buffer_store_dword v0, off, s[20:23], 0 offset:24
-; CHECK-NEXT:    v_mov_b32_e32 v0, s9
-; CHECK-NEXT:    buffer_store_dword v0, off, s[20:23], 0 offset:20
-; CHECK-NEXT:    v_mov_b32_e32 v0, s8
-; CHECK-NEXT:    buffer_store_dword v0, off, s[20:23], 0 offset:16
-; CHECK-NEXT:    v_mov_b32_e32 v0, s7
-; CHECK-NEXT:    buffer_store_dword v0, off, s[20:23], 0 offset:12
-; CHECK-NEXT:    v_mov_b32_e32 v0, s6
 ; CHECK-NEXT:    s_and_b32 s2, s2, 0x1c0
-; CHECK-NEXT:    buffer_store_dword v0, off, s[20:23], 0 offset:8
-; CHECK-NEXT:    v_mov_b32_e32 v0, s5
-; CHECK-NEXT:    buffer_store_dword v0, off, s[20:23], 0 offset:4
-; CHECK-NEXT:    v_mov_b32_e32 v0, s4
-; CHECK-NEXT:    s_lshr_b32 s0, s2, 3
-; CHECK-NEXT:    buffer_store_dword v0, off, s[20:23], 0
-; CHECK-NEXT:    v_mov_b32_e32 v0, s0
-; CHECK-NEXT:    buffer_load_dword v1, v0, s[20:23], 0 offen
-; CHECK-NEXT:    buffer_load_dword v2, v0, s[20:23], 0 offen offset:4
-; CHECK-NEXT:    s_waitcnt vmcnt(1)
-; CHECK-NEXT:    v_readfirstlane_b32 s0, v1
-; CHECK-NEXT:    s_waitcnt vmcnt(0)
-; CHECK-NEXT:    v_readfirstlane_b32 s1, v2
+; CHECK-NEXT:    s_lshr_b32 s2, s2, 3
+; CHECK-NEXT:    s_load_dwordx2 s[0:1], s[0:1], s2 offset:0x0
+; CHECK-NEXT:    s_waitcnt lgkmcnt(0)
 ; CHECK-NEXT:    ; return to shader part epilog
   %idx_bounds = and i32 %idx, 511
   %idx_align = and i32 %idx_bounds, -64
@@ -285,20 +147,10 @@ define amdgpu_ps i64 @s_extractSub512_64(ptr addrspace(4) inreg %word, i32 inreg
 define amdgpu_ps float @extractSub128_32_divergent_idx(ptr addrspace(4) inreg %word, i32 %idx) nounwind {
 ; CHECK-LABEL: extractSub128_32_divergent_idx:
 ; CHECK:       ; %bb.0:
-; CHECK-NEXT:    s_load_dwordx4 s[4:7], s[0:1], 0x0
-; CHECK-NEXT:    v_and_b32_e32 v3, 0x60, v0
-; CHECK-NEXT:    v_sub_u32_e32 v0, 64, v3
-; CHECK-NEXT:    v_cmp_gt_u32_e32 vcc, 64, v3
-; CHECK-NEXT:    s_waitcnt lgkmcnt(0)
-; CHECK-NEXT:    v_lshlrev_b64 v[0:1], v0, s[6:7]
-; CHECK-NEXT:    v_lshrrev_b64 v[1:2], v3, s[4:5]
-; CHECK-NEXT:    v_or_b32_e32 v2, v1, v0
-; CHECK-NEXT:    v_subrev_u32_e32 v0, 64, v3
-; CHECK-NEXT:    v_lshrrev_b64 v[0:1], v0, s[6:7]
-; CHECK-NEXT:    v_mov_b32_e32 v1, s4
-; CHECK-NEXT:    v_cndmask_b32_e32 v0, v0, v2, vcc
-; CHECK-NEXT:    v_cmp_eq_u32_e32 vcc, 0, v3
-; CHECK-NEXT:    v_cndmask_b32_e32 v0, v0, v1, vcc
+; CHECK-NEXT:    v_and_b32_e32 v0, 0x60, v0
+; CHECK-NEXT:    v_lshrrev_b32_e32 v0, 3, v0
+; CHECK-NEXT:    global_load_dword v0, v0, s[0:1]
+; CHECK-NEXT:    s_waitcnt vmcnt(0)
 ; CHECK-NEXT:    ; return to shader part epilog
   %idx_align = and i32 %idx, 96
   %sh = zext nneg i32 %idx_align to i128

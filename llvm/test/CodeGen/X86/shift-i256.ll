@@ -3491,13 +3491,11 @@ define i64 @lshr_extract_idx_load_i256_i64(ptr %p0, i256 %a1) nounwind {
 ;
 ; X86-LABEL: lshr_extract_idx_load_i256_i64:
 ; X86:       # %bb.0:
-; X86-NEXT:    movzbl {{[0-9]+}}(%esp), %eax
 ; X86-NEXT:    movl {{[0-9]+}}(%esp), %ecx
-; X86-NEXT:    shlb $6, %al
-; X86-NEXT:    movzbl %al, %edx
-; X86-NEXT:    shrl $3, %edx
-; X86-NEXT:    movl (%ecx,%edx), %eax
-; X86-NEXT:    movl 4(%ecx,%edx), %edx
+; X86-NEXT:    movl {{[0-9]+}}(%esp), %edx
+; X86-NEXT:    andl $3, %ecx
+; X86-NEXT:    movl (%edx,%ecx,8), %eax
+; X86-NEXT:    movl 4(%edx,%ecx,8), %edx
 ; X86-NEXT:    retl
   %a0 = load i256, ptr %p0
   %m1 = mul i256 %a1, 64

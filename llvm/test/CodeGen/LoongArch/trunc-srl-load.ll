@@ -8,20 +8,10 @@
 define i16 @extractSub64_16(ptr %word, i32 %idx) nounwind {
 ; LA32-LABEL: extractSub64_16:
 ; LA32:       # %bb.0:
-; LA32-NEXT:    ld.w $a2, $a0, 4
 ; LA32-NEXT:    andi $a1, $a1, 48
-; LA32-NEXT:    addi.w $a3, $a1, -32
-; LA32-NEXT:    bltz $a3, .LBB0_2
-; LA32-NEXT:  # %bb.1:
-; LA32-NEXT:    srl.w $a0, $a2, $a3
-; LA32-NEXT:    ret
-; LA32-NEXT:  .LBB0_2:
-; LA32-NEXT:    ld.w $a0, $a0, 0
-; LA32-NEXT:    srl.w $a0, $a0, $a1
-; LA32-NEXT:    xori $a1, $a1, 31
-; LA32-NEXT:    slli.w $a2, $a2, 1
-; LA32-NEXT:    sll.w $a1, $a2, $a1
-; LA32-NEXT:    or $a0, $a0, $a1
+; LA32-NEXT:    srli.w $a1, $a1, 3
+; LA32-NEXT:    add.w $a0, $a0, $a1
+; LA32-NEXT:    ld.h $a0, $a0, 0
 ; LA32-NEXT:    ret
 ;
 ; LA64-LABEL: extractSub64_16:
@@ -42,43 +32,17 @@ define i16 @extractSub64_16(ptr %word, i32 %idx) nounwind {
 define i32 @extractSub128_32(ptr %word, i32 %idx) nounwind {
 ; LA32-LABEL: extractSub128_32:
 ; LA32:       # %bb.0:
-; LA32-NEXT:    addi.w $sp, $sp, -32
 ; LA32-NEXT:    andi $a1, $a1, 96
-; LA32-NEXT:    ld.w $a2, $a0, 0
-; LA32-NEXT:    ld.w $a3, $a0, 4
-; LA32-NEXT:    ld.w $a4, $a0, 8
-; LA32-NEXT:    ld.w $a0, $a0, 12
-; LA32-NEXT:    st.w $zero, $sp, 28
-; LA32-NEXT:    st.w $zero, $sp, 24
-; LA32-NEXT:    st.w $zero, $sp, 20
-; LA32-NEXT:    st.w $zero, $sp, 16
-; LA32-NEXT:    st.w $a0, $sp, 12
-; LA32-NEXT:    st.w $a4, $sp, 8
-; LA32-NEXT:    st.w $a3, $sp, 4
-; LA32-NEXT:    st.w $a2, $sp, 0
-; LA32-NEXT:    srli.w $a0, $a1, 3
-; LA32-NEXT:    addi.w $a1, $sp, 0
-; LA32-NEXT:    add.w $a0, $a1, $a0
+; LA32-NEXT:    srli.w $a1, $a1, 3
+; LA32-NEXT:    add.w $a0, $a0, $a1
 ; LA32-NEXT:    ld.w $a0, $a0, 0
-; LA32-NEXT:    addi.w $sp, $sp, 32
 ; LA32-NEXT:    ret
 ;
 ; LA64-LABEL: extractSub128_32:
 ; LA64:       # %bb.0:
-; LA64-NEXT:    ld.d $a2, $a0, 0
-; LA64-NEXT:    ld.d $a0, $a0, 8
-; LA64-NEXT:    andi $a1, $a1, 96
-; LA64-NEXT:    srl.d $a2, $a2, $a1
-; LA64-NEXT:    xori $a3, $a1, 63
-; LA64-NEXT:    slli.d $a4, $a0, 1
-; LA64-NEXT:    sll.d $a3, $a4, $a3
-; LA64-NEXT:    or $a2, $a2, $a3
-; LA64-NEXT:    addi.d $a1, $a1, -64
-; LA64-NEXT:    slti $a3, $a1, 0
-; LA64-NEXT:    maskeqz $a2, $a2, $a3
-; LA64-NEXT:    srl.d $a0, $a0, $a1
-; LA64-NEXT:    masknez $a0, $a0, $a3
-; LA64-NEXT:    or $a0, $a2, $a0
+; LA64-NEXT:    srli.d $a1, $a1, 3
+; LA64-NEXT:    andi $a1, $a1, 12
+; LA64-NEXT:    ldx.w $a0, $a0, $a1
 ; LA64-NEXT:    ret
   %idx_bounds = and i32 %idx, 127
   %idx_align = and i32 %idx_bounds, -32
@@ -92,40 +56,18 @@ define i32 @extractSub128_32(ptr %word, i32 %idx) nounwind {
 define i64 @extractSub128_64(ptr %word, i32 %idx) nounwind {
 ; LA32-LABEL: extractSub128_64:
 ; LA32:       # %bb.0:
-; LA32-NEXT:    addi.w $sp, $sp, -32
 ; LA32-NEXT:    andi $a1, $a1, 64
-; LA32-NEXT:    ld.w $a2, $a0, 0
-; LA32-NEXT:    ld.w $a3, $a0, 4
-; LA32-NEXT:    ld.w $a4, $a0, 8
-; LA32-NEXT:    ld.w $a0, $a0, 12
-; LA32-NEXT:    st.w $zero, $sp, 28
-; LA32-NEXT:    st.w $zero, $sp, 24
-; LA32-NEXT:    st.w $zero, $sp, 20
-; LA32-NEXT:    st.w $zero, $sp, 16
-; LA32-NEXT:    st.w $a0, $sp, 12
-; LA32-NEXT:    st.w $a4, $sp, 8
-; LA32-NEXT:    st.w $a3, $sp, 4
-; LA32-NEXT:    st.w $a2, $sp, 0
-; LA32-NEXT:    srli.w $a0, $a1, 3
-; LA32-NEXT:    addi.w $a1, $sp, 0
-; LA32-NEXT:    add.w $a1, $a1, $a0
+; LA32-NEXT:    srli.w $a1, $a1, 3
+; LA32-NEXT:    add.w $a1, $a0, $a1
 ; LA32-NEXT:    ld.w $a0, $a1, 0
 ; LA32-NEXT:    ld.w $a1, $a1, 4
-; LA32-NEXT:    addi.w $sp, $sp, 32
 ; LA32-NEXT:    ret
 ;
 ; LA64-LABEL: extractSub128_64:
 ; LA64:       # %bb.0:
-; LA64-NEXT:    ld.d $a2, $a0, 8
-; LA64-NEXT:    ld.d $a0, $a0, 0
-; LA64-NEXT:    andi $a1, $a1, 64
-; LA64-NEXT:    addi.d $a3, $a1, -64
-; LA64-NEXT:    srl.d $a2, $a2, $a3
-; LA64-NEXT:    slti $a3, $a3, 0
-; LA64-NEXT:    masknez $a2, $a2, $a3
-; LA64-NEXT:    srl.d $a0, $a0, $a1
-; LA64-NEXT:    maskeqz $a0, $a0, $a3
-; LA64-NEXT:    or $a0, $a0, $a2
+; LA64-NEXT:    srli.d $a1, $a1, 3
+; LA64-NEXT:    andi $a1, $a1, 8
+; LA64-NEXT:    ldx.d $a0, $a0, $a1
 ; LA64-NEXT:    ret
   %idx_bounds = and i32 %idx, 127
   %idx_align = and i32 %idx_bounds, -64
@@ -139,101 +81,16 @@ define i64 @extractSub128_64(ptr %word, i32 %idx) nounwind {
 define i8 @extractSub512_8(ptr %word, i32 %idx) nounwind {
 ; LA32-LABEL: extractSub512_8:
 ; LA32:       # %bb.0:
-; LA32-NEXT:    addi.w $sp, $sp, -144
-; LA32-NEXT:    st.w $fp, $sp, 140 # 4-byte Folded Spill
-; LA32-NEXT:    andi $a2, $a1, 480
-; LA32-NEXT:    ld.w $a3, $a0, 0
-; LA32-NEXT:    ld.w $a4, $a0, 4
-; LA32-NEXT:    ld.w $a5, $a0, 8
-; LA32-NEXT:    ld.w $a6, $a0, 12
-; LA32-NEXT:    ld.w $a7, $a0, 16
-; LA32-NEXT:    ld.w $t0, $a0, 20
-; LA32-NEXT:    ld.w $t1, $a0, 24
-; LA32-NEXT:    ld.w $t2, $a0, 28
-; LA32-NEXT:    ld.w $t3, $a0, 32
-; LA32-NEXT:    ld.w $t4, $a0, 36
-; LA32-NEXT:    ld.w $t5, $a0, 40
-; LA32-NEXT:    ld.w $t6, $a0, 44
-; LA32-NEXT:    ld.w $t7, $a0, 48
-; LA32-NEXT:    ld.w $t8, $a0, 52
-; LA32-NEXT:    ld.w $fp, $a0, 56
-; LA32-NEXT:    ld.w $a0, $a0, 60
-; LA32-NEXT:    st.w $zero, $sp, 132
-; LA32-NEXT:    st.w $zero, $sp, 128
-; LA32-NEXT:    st.w $zero, $sp, 124
-; LA32-NEXT:    st.w $zero, $sp, 120
-; LA32-NEXT:    st.w $zero, $sp, 116
-; LA32-NEXT:    st.w $zero, $sp, 112
-; LA32-NEXT:    st.w $zero, $sp, 108
-; LA32-NEXT:    st.w $zero, $sp, 104
-; LA32-NEXT:    st.w $zero, $sp, 100
-; LA32-NEXT:    st.w $zero, $sp, 96
-; LA32-NEXT:    st.w $zero, $sp, 92
-; LA32-NEXT:    st.w $zero, $sp, 88
-; LA32-NEXT:    st.w $zero, $sp, 84
-; LA32-NEXT:    st.w $zero, $sp, 80
-; LA32-NEXT:    st.w $zero, $sp, 76
-; LA32-NEXT:    st.w $zero, $sp, 72
-; LA32-NEXT:    st.w $a0, $sp, 68
-; LA32-NEXT:    st.w $fp, $sp, 64
-; LA32-NEXT:    st.w $t8, $sp, 60
-; LA32-NEXT:    st.w $t7, $sp, 56
-; LA32-NEXT:    st.w $t6, $sp, 52
-; LA32-NEXT:    st.w $t5, $sp, 48
-; LA32-NEXT:    st.w $t4, $sp, 44
-; LA32-NEXT:    st.w $t3, $sp, 40
-; LA32-NEXT:    st.w $t2, $sp, 36
-; LA32-NEXT:    st.w $t1, $sp, 32
-; LA32-NEXT:    st.w $t0, $sp, 28
-; LA32-NEXT:    st.w $a7, $sp, 24
-; LA32-NEXT:    st.w $a6, $sp, 20
-; LA32-NEXT:    st.w $a5, $sp, 16
-; LA32-NEXT:    st.w $a4, $sp, 12
-; LA32-NEXT:    st.w $a3, $sp, 8
-; LA32-NEXT:    srli.w $a0, $a2, 3
-; LA32-NEXT:    addi.w $a2, $sp, 8
-; LA32-NEXT:    add.w $a0, $a2, $a0
-; LA32-NEXT:    ld.w $a2, $a0, 0
-; LA32-NEXT:    ld.w $a0, $a0, 4
-; LA32-NEXT:    andi $a1, $a1, 24
-; LA32-NEXT:    srl.w $a2, $a2, $a1
-; LA32-NEXT:    slli.w $a0, $a0, 1
-; LA32-NEXT:    xori $a1, $a1, 31
-; LA32-NEXT:    sll.w $a0, $a0, $a1
-; LA32-NEXT:    or $a0, $a2, $a0
-; LA32-NEXT:    ld.w $fp, $sp, 140 # 4-byte Folded Reload
-; LA32-NEXT:    addi.w $sp, $sp, 144
+; LA32-NEXT:    andi $a1, $a1, 504
+; LA32-NEXT:    srli.w $a1, $a1, 3
+; LA32-NEXT:    add.w $a0, $a0, $a1
+; LA32-NEXT:    ld.b $a0, $a0, 0
 ; LA32-NEXT:    ret
 ;
 ; LA64-LABEL: extractSub512_8:
 ; LA64:       # %bb.0:
-; LA64-NEXT:    addi.d $sp, $sp, -144
-; LA64-NEXT:    vld $vr0, $a0, 0
-; LA64-NEXT:    vld $vr1, $a0, 16
-; LA64-NEXT:    vld $vr2, $a0, 32
-; LA64-NEXT:    vld $vr3, $a0, 48
-; LA64-NEXT:    vrepli.b $vr4, 0
-; LA64-NEXT:    vst $vr4, $sp, 128
-; LA64-NEXT:    vst $vr4, $sp, 112
-; LA64-NEXT:    vst $vr4, $sp, 96
-; LA64-NEXT:    vst $vr4, $sp, 80
-; LA64-NEXT:    vst $vr3, $sp, 64
-; LA64-NEXT:    vst $vr2, $sp, 48
-; LA64-NEXT:    vst $vr1, $sp, 32
-; LA64-NEXT:    vst $vr0, $sp, 16
-; LA64-NEXT:    andi $a0, $a1, 448
-; LA64-NEXT:    srli.d $a0, $a0, 3
-; LA64-NEXT:    addi.d $a2, $sp, 16
-; LA64-NEXT:    ldx.d $a3, $a0, $a2
-; LA64-NEXT:    add.d $a0, $a2, $a0
-; LA64-NEXT:    ld.d $a0, $a0, 8
-; LA64-NEXT:    andi $a1, $a1, 56
-; LA64-NEXT:    srl.d $a2, $a3, $a1
-; LA64-NEXT:    slli.d $a0, $a0, 1
-; LA64-NEXT:    xori $a1, $a1, 63
-; LA64-NEXT:    sll.d $a0, $a0, $a1
-; LA64-NEXT:    or $a0, $a2, $a0
-; LA64-NEXT:    addi.d $sp, $sp, 144
+; LA64-NEXT:    bstrpick.d $a1, $a1, 8, 3
+; LA64-NEXT:    ldx.b $a0, $a0, $a1
 ; LA64-NEXT:    ret
   %idx_bounds = and i32 %idx, 511
   %idx_align = and i32 %idx_bounds, -8

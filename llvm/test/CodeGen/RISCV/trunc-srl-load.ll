@@ -10,20 +10,10 @@
 define i16 @extractSub64_16(ptr %word, i32 %idx) nounwind {
 ; RV32-LABEL: extractSub64_16:
 ; RV32:       # %bb.0:
-; RV32-NEXT:    lw a2, 4(a0)
 ; RV32-NEXT:    andi a1, a1, 48
-; RV32-NEXT:    addi a3, a1, -32
-; RV32-NEXT:    bltz a3, .LBB0_2
-; RV32-NEXT:  # %bb.1:
-; RV32-NEXT:    srl a0, a2, a1
-; RV32-NEXT:    ret
-; RV32-NEXT:  .LBB0_2:
-; RV32-NEXT:    lw a0, 0(a0)
-; RV32-NEXT:    not a3, a1
-; RV32-NEXT:    slli a2, a2, 1
-; RV32-NEXT:    srl a0, a0, a1
-; RV32-NEXT:    sll a1, a2, a3
-; RV32-NEXT:    or a0, a0, a1
+; RV32-NEXT:    srli a1, a1, 3
+; RV32-NEXT:    add a0, a0, a1
+; RV32-NEXT:    lh a0, 0(a0)
 ; RV32-NEXT:    ret
 ;
 ; RV64-LABEL: extractSub64_16:
@@ -44,43 +34,18 @@ define i16 @extractSub64_16(ptr %word, i32 %idx) nounwind {
 define i32 @extractSub128_32(ptr %word, i32 %idx) nounwind {
 ; RV32-LABEL: extractSub128_32:
 ; RV32:       # %bb.0:
-; RV32-NEXT:    addi sp, sp, -32
 ; RV32-NEXT:    andi a1, a1, 96
-; RV32-NEXT:    lw a2, 0(a0)
-; RV32-NEXT:    lw a3, 4(a0)
-; RV32-NEXT:    lw a4, 8(a0)
-; RV32-NEXT:    lw a0, 12(a0)
-; RV32-NEXT:    sw zero, 16(sp)
-; RV32-NEXT:    sw zero, 20(sp)
-; RV32-NEXT:    sw zero, 24(sp)
-; RV32-NEXT:    sw zero, 28(sp)
 ; RV32-NEXT:    srli a1, a1, 3
-; RV32-NEXT:    mv a5, sp
-; RV32-NEXT:    sw a2, 0(sp)
-; RV32-NEXT:    sw a3, 4(sp)
-; RV32-NEXT:    sw a4, 8(sp)
-; RV32-NEXT:    sw a0, 12(sp)
-; RV32-NEXT:    add a1, a5, a1
-; RV32-NEXT:    lw a0, 0(a1)
-; RV32-NEXT:    addi sp, sp, 32
+; RV32-NEXT:    add a0, a0, a1
+; RV32-NEXT:    lw a0, 0(a0)
 ; RV32-NEXT:    ret
 ;
 ; RV64-LABEL: extractSub128_32:
 ; RV64:       # %bb.0:
-; RV64-NEXT:    ld a2, 8(a0)
-; RV64-NEXT:    andi a1, a1, 96
-; RV64-NEXT:    addi a3, a1, -64
-; RV64-NEXT:    bltz a3, .LBB1_2
-; RV64-NEXT:  # %bb.1:
-; RV64-NEXT:    srl a0, a2, a1
-; RV64-NEXT:    ret
-; RV64-NEXT:  .LBB1_2:
-; RV64-NEXT:    ld a0, 0(a0)
-; RV64-NEXT:    not a3, a1
-; RV64-NEXT:    slli a2, a2, 1
-; RV64-NEXT:    srl a0, a0, a1
-; RV64-NEXT:    sll a1, a2, a3
-; RV64-NEXT:    or a0, a0, a1
+; RV64-NEXT:    srli a1, a1, 3
+; RV64-NEXT:    andi a1, a1, 12
+; RV64-NEXT:    add a0, a0, a1
+; RV64-NEXT:    lw a0, 0(a0)
 ; RV64-NEXT:    ret
   %idx_bounds = and i32 %idx, 127
   %idx_align = and i32 %idx_bounds, -32
@@ -94,40 +59,19 @@ define i32 @extractSub128_32(ptr %word, i32 %idx) nounwind {
 define i64 @extractSub128_64(ptr %word, i32 %idx) nounwind {
 ; RV32-LABEL: extractSub128_64:
 ; RV32:       # %bb.0:
-; RV32-NEXT:    addi sp, sp, -32
 ; RV32-NEXT:    andi a1, a1, 64
-; RV32-NEXT:    lw a2, 0(a0)
-; RV32-NEXT:    lw a3, 4(a0)
-; RV32-NEXT:    lw a4, 8(a0)
-; RV32-NEXT:    lw a0, 12(a0)
-; RV32-NEXT:    sw zero, 16(sp)
-; RV32-NEXT:    sw zero, 20(sp)
-; RV32-NEXT:    sw zero, 24(sp)
-; RV32-NEXT:    sw zero, 28(sp)
 ; RV32-NEXT:    srli a1, a1, 3
-; RV32-NEXT:    mv a5, sp
-; RV32-NEXT:    sw a2, 0(sp)
-; RV32-NEXT:    sw a3, 4(sp)
-; RV32-NEXT:    sw a4, 8(sp)
-; RV32-NEXT:    sw a0, 12(sp)
-; RV32-NEXT:    add a1, a5, a1
+; RV32-NEXT:    add a1, a0, a1
 ; RV32-NEXT:    lw a0, 0(a1)
 ; RV32-NEXT:    lw a1, 4(a1)
-; RV32-NEXT:    addi sp, sp, 32
 ; RV32-NEXT:    ret
 ;
 ; RV64-LABEL: extractSub128_64:
 ; RV64:       # %bb.0:
-; RV64-NEXT:    andi a1, a1, 64
-; RV64-NEXT:    addi a2, a1, -64
-; RV64-NEXT:    bltz a2, .LBB2_2
-; RV64-NEXT:  # %bb.1:
-; RV64-NEXT:    ld a0, 8(a0)
-; RV64-NEXT:    srl a0, a0, a1
-; RV64-NEXT:    ret
-; RV64-NEXT:  .LBB2_2:
+; RV64-NEXT:    srli a1, a1, 3
+; RV64-NEXT:    andi a1, a1, 8
+; RV64-NEXT:    add a0, a0, a1
 ; RV64-NEXT:    ld a0, 0(a0)
-; RV64-NEXT:    srl a0, a0, a1
 ; RV64-NEXT:    ret
   %idx_bounds = and i32 %idx, 127
   %idx_align = and i32 %idx_bounds, -64
@@ -141,116 +85,18 @@ define i64 @extractSub128_64(ptr %word, i32 %idx) nounwind {
 define i8 @extractSub512_8(ptr %word, i32 %idx) nounwind {
 ; RV32-LABEL: extractSub512_8:
 ; RV32:       # %bb.0:
-; RV32-NEXT:    addi sp, sp, -144
-; RV32-NEXT:    sw s0, 140(sp) # 4-byte Folded Spill
-; RV32-NEXT:    sw s1, 136(sp) # 4-byte Folded Spill
-; RV32-NEXT:    sw s2, 132(sp) # 4-byte Folded Spill
-; RV32-NEXT:    andi a2, a1, 480
-; RV32-NEXT:    lw a3, 0(a0)
-; RV32-NEXT:    lw a4, 4(a0)
-; RV32-NEXT:    lw a5, 8(a0)
-; RV32-NEXT:    lw a6, 12(a0)
-; RV32-NEXT:    lw a7, 16(a0)
-; RV32-NEXT:    lw t0, 20(a0)
-; RV32-NEXT:    lw t1, 24(a0)
-; RV32-NEXT:    lw t2, 28(a0)
-; RV32-NEXT:    lw t3, 32(a0)
-; RV32-NEXT:    lw t4, 36(a0)
-; RV32-NEXT:    lw t5, 40(a0)
-; RV32-NEXT:    lw t6, 44(a0)
-; RV32-NEXT:    lw s0, 48(a0)
-; RV32-NEXT:    lw s1, 52(a0)
-; RV32-NEXT:    lw s2, 56(a0)
-; RV32-NEXT:    lw a0, 60(a0)
-; RV32-NEXT:    sw zero, 112(sp)
-; RV32-NEXT:    sw zero, 116(sp)
-; RV32-NEXT:    sw zero, 120(sp)
-; RV32-NEXT:    sw zero, 124(sp)
-; RV32-NEXT:    sw zero, 96(sp)
-; RV32-NEXT:    sw zero, 100(sp)
-; RV32-NEXT:    sw zero, 104(sp)
-; RV32-NEXT:    sw zero, 108(sp)
-; RV32-NEXT:    sw zero, 80(sp)
-; RV32-NEXT:    sw zero, 84(sp)
-; RV32-NEXT:    sw zero, 88(sp)
-; RV32-NEXT:    sw zero, 92(sp)
-; RV32-NEXT:    sw zero, 64(sp)
-; RV32-NEXT:    sw zero, 68(sp)
-; RV32-NEXT:    sw zero, 72(sp)
-; RV32-NEXT:    sw zero, 76(sp)
-; RV32-NEXT:    sw s0, 48(sp)
-; RV32-NEXT:    sw s1, 52(sp)
-; RV32-NEXT:    sw s2, 56(sp)
-; RV32-NEXT:    sw a0, 60(sp)
-; RV32-NEXT:    sw t3, 32(sp)
-; RV32-NEXT:    sw t4, 36(sp)
-; RV32-NEXT:    sw t5, 40(sp)
-; RV32-NEXT:    sw t6, 44(sp)
-; RV32-NEXT:    sw a7, 16(sp)
-; RV32-NEXT:    sw t0, 20(sp)
-; RV32-NEXT:    sw t1, 24(sp)
-; RV32-NEXT:    sw t2, 28(sp)
-; RV32-NEXT:    srli a2, a2, 3
-; RV32-NEXT:    mv a0, sp
-; RV32-NEXT:    sw a3, 0(sp)
-; RV32-NEXT:    sw a4, 4(sp)
-; RV32-NEXT:    sw a5, 8(sp)
-; RV32-NEXT:    sw a6, 12(sp)
-; RV32-NEXT:    add a0, a0, a2
-; RV32-NEXT:    lw a2, 4(a0)
-; RV32-NEXT:    lw a0, 0(a0)
-; RV32-NEXT:    andi a1, a1, 24
-; RV32-NEXT:    slli a2, a2, 1
-; RV32-NEXT:    xori a3, a1, 31
-; RV32-NEXT:    srl a0, a0, a1
-; RV32-NEXT:    sll a1, a2, a3
-; RV32-NEXT:    or a0, a0, a1
-; RV32-NEXT:    lw s0, 140(sp) # 4-byte Folded Reload
-; RV32-NEXT:    lw s1, 136(sp) # 4-byte Folded Reload
-; RV32-NEXT:    lw s2, 132(sp) # 4-byte Folded Reload
-; RV32-NEXT:    addi sp, sp, 144
+; RV32-NEXT:    slli a1, a1, 23
+; RV32-NEXT:    srli a1, a1, 26
+; RV32-NEXT:    add a0, a0, a1
+; RV32-NEXT:    lbu a0, 0(a0)
 ; RV32-NEXT:    ret
 ;
 ; RV64-LABEL: extractSub512_8:
 ; RV64:       # %bb.0:
-; RV64-NEXT:    addi sp, sp, -128
-; RV64-NEXT:    ld a2, 0(a0)
-; RV64-NEXT:    ld a3, 8(a0)
-; RV64-NEXT:    ld a4, 16(a0)
-; RV64-NEXT:    ld a5, 24(a0)
-; RV64-NEXT:    ld a6, 32(a0)
-; RV64-NEXT:    ld a7, 40(a0)
-; RV64-NEXT:    ld t0, 48(a0)
-; RV64-NEXT:    ld a0, 56(a0)
-; RV64-NEXT:    sd zero, 96(sp)
-; RV64-NEXT:    sd zero, 104(sp)
-; RV64-NEXT:    sd zero, 112(sp)
-; RV64-NEXT:    sd zero, 120(sp)
-; RV64-NEXT:    sd zero, 64(sp)
-; RV64-NEXT:    sd zero, 72(sp)
-; RV64-NEXT:    sd zero, 80(sp)
-; RV64-NEXT:    sd zero, 88(sp)
-; RV64-NEXT:    andi t1, a1, 448
-; RV64-NEXT:    sd a6, 32(sp)
-; RV64-NEXT:    sd a7, 40(sp)
-; RV64-NEXT:    sd t0, 48(sp)
-; RV64-NEXT:    sd a0, 56(sp)
-; RV64-NEXT:    srli a0, t1, 3
-; RV64-NEXT:    mv a6, sp
-; RV64-NEXT:    sd a2, 0(sp)
-; RV64-NEXT:    sd a3, 8(sp)
-; RV64-NEXT:    sd a4, 16(sp)
-; RV64-NEXT:    sd a5, 24(sp)
-; RV64-NEXT:    add a0, a6, a0
-; RV64-NEXT:    ld a2, 8(a0)
-; RV64-NEXT:    ld a0, 0(a0)
-; RV64-NEXT:    andi a1, a1, 56
-; RV64-NEXT:    slli a2, a2, 1
-; RV64-NEXT:    xori a3, a1, 63
-; RV64-NEXT:    srl a0, a0, a1
-; RV64-NEXT:    sll a1, a2, a3
-; RV64-NEXT:    or a0, a0, a1
-; RV64-NEXT:    addi sp, sp, 128
+; RV64-NEXT:    slli a1, a1, 55
+; RV64-NEXT:    srli a1, a1, 58
+; RV64-NEXT:    add a0, a0, a1
+; RV64-NEXT:    lbu a0, 0(a0)
 ; RV64-NEXT:    ret
   %idx_bounds = and i32 %idx, 511
   %idx_align = and i32 %idx_bounds, -8
@@ -265,61 +111,8 @@ define i8 @extractSub512_8(ptr %word, i32 %idx) nounwind {
 define i128 @extractSub512_128(ptr %word, i32 %idx) nounwind {
 ; RV32-LABEL: extractSub512_128:
 ; RV32:       # %bb.0:
-; RV32-NEXT:    addi sp, sp, -144
-; RV32-NEXT:    sw s0, 140(sp) # 4-byte Folded Spill
-; RV32-NEXT:    sw s1, 136(sp) # 4-byte Folded Spill
-; RV32-NEXT:    sw s2, 132(sp) # 4-byte Folded Spill
 ; RV32-NEXT:    andi a2, a2, 384
-; RV32-NEXT:    lw a3, 0(a1)
-; RV32-NEXT:    lw a4, 4(a1)
-; RV32-NEXT:    lw a5, 8(a1)
-; RV32-NEXT:    lw a6, 12(a1)
-; RV32-NEXT:    lw a7, 16(a1)
-; RV32-NEXT:    lw t0, 20(a1)
-; RV32-NEXT:    lw t1, 24(a1)
-; RV32-NEXT:    lw t2, 28(a1)
-; RV32-NEXT:    lw t3, 32(a1)
-; RV32-NEXT:    lw t4, 36(a1)
-; RV32-NEXT:    lw t5, 40(a1)
-; RV32-NEXT:    lw t6, 44(a1)
-; RV32-NEXT:    lw s0, 48(a1)
-; RV32-NEXT:    lw s1, 52(a1)
-; RV32-NEXT:    lw s2, 56(a1)
-; RV32-NEXT:    lw a1, 60(a1)
-; RV32-NEXT:    sw zero, 120(sp)
-; RV32-NEXT:    sw zero, 124(sp)
-; RV32-NEXT:    sw zero, 104(sp)
-; RV32-NEXT:    sw zero, 108(sp)
-; RV32-NEXT:    sw zero, 112(sp)
-; RV32-NEXT:    sw zero, 116(sp)
-; RV32-NEXT:    sw zero, 88(sp)
-; RV32-NEXT:    sw zero, 92(sp)
-; RV32-NEXT:    sw zero, 96(sp)
-; RV32-NEXT:    sw zero, 100(sp)
-; RV32-NEXT:    sw zero, 72(sp)
-; RV32-NEXT:    sw zero, 76(sp)
-; RV32-NEXT:    sw zero, 80(sp)
-; RV32-NEXT:    sw zero, 84(sp)
-; RV32-NEXT:    sw s2, 56(sp)
-; RV32-NEXT:    sw a1, 60(sp)
-; RV32-NEXT:    sw zero, 64(sp)
-; RV32-NEXT:    sw zero, 68(sp)
-; RV32-NEXT:    sw t5, 40(sp)
-; RV32-NEXT:    sw t6, 44(sp)
-; RV32-NEXT:    sw s0, 48(sp)
-; RV32-NEXT:    sw s1, 52(sp)
-; RV32-NEXT:    sw t1, 24(sp)
-; RV32-NEXT:    sw t2, 28(sp)
-; RV32-NEXT:    sw t3, 32(sp)
-; RV32-NEXT:    sw t4, 36(sp)
-; RV32-NEXT:    sw a5, 8(sp)
-; RV32-NEXT:    sw a6, 12(sp)
-; RV32-NEXT:    sw a7, 16(sp)
-; RV32-NEXT:    sw t0, 20(sp)
 ; RV32-NEXT:    srli a2, a2, 3
-; RV32-NEXT:    mv a1, sp
-; RV32-NEXT:    sw a4, 4(sp)
-; RV32-NEXT:    sw a3, 0(sp)
 ; RV32-NEXT:    add a1, a1, a2
 ; RV32-NEXT:    lw a2, 0(a1)
 ; RV32-NEXT:    lw a3, 4(a1)
@@ -329,46 +122,15 @@ define i128 @extractSub512_128(ptr %word, i32 %idx) nounwind {
 ; RV32-NEXT:    sw a3, 4(a0)
 ; RV32-NEXT:    sw a4, 8(a0)
 ; RV32-NEXT:    sw a1, 12(a0)
-; RV32-NEXT:    lw s0, 140(sp) # 4-byte Folded Reload
-; RV32-NEXT:    lw s1, 136(sp) # 4-byte Folded Reload
-; RV32-NEXT:    lw s2, 132(sp) # 4-byte Folded Reload
-; RV32-NEXT:    addi sp, sp, 144
 ; RV32-NEXT:    ret
 ;
 ; RV64-LABEL: extractSub512_128:
 ; RV64:       # %bb.0:
-; RV64-NEXT:    addi sp, sp, -128
-; RV64-NEXT:    ld a2, 0(a0)
-; RV64-NEXT:    ld a3, 8(a0)
-; RV64-NEXT:    ld a4, 16(a0)
-; RV64-NEXT:    ld a5, 24(a0)
-; RV64-NEXT:    ld a6, 32(a0)
-; RV64-NEXT:    ld a7, 40(a0)
-; RV64-NEXT:    ld t0, 48(a0)
-; RV64-NEXT:    ld a0, 56(a0)
-; RV64-NEXT:    sd zero, 96(sp)
-; RV64-NEXT:    sd zero, 104(sp)
-; RV64-NEXT:    sd zero, 112(sp)
-; RV64-NEXT:    sd zero, 120(sp)
-; RV64-NEXT:    sd zero, 64(sp)
-; RV64-NEXT:    sd zero, 72(sp)
-; RV64-NEXT:    sd zero, 80(sp)
-; RV64-NEXT:    sd zero, 88(sp)
-; RV64-NEXT:    andi a1, a1, 384
-; RV64-NEXT:    sd a6, 32(sp)
-; RV64-NEXT:    sd a7, 40(sp)
-; RV64-NEXT:    sd t0, 48(sp)
-; RV64-NEXT:    sd a0, 56(sp)
 ; RV64-NEXT:    srli a1, a1, 3
-; RV64-NEXT:    mv a0, sp
-; RV64-NEXT:    sd a2, 0(sp)
-; RV64-NEXT:    sd a3, 8(sp)
-; RV64-NEXT:    sd a4, 16(sp)
-; RV64-NEXT:    sd a5, 24(sp)
+; RV64-NEXT:    andi a1, a1, 48
 ; RV64-NEXT:    add a1, a0, a1
 ; RV64-NEXT:    ld a0, 0(a1)
 ; RV64-NEXT:    ld a1, 8(a1)
-; RV64-NEXT:    addi sp, sp, 128
 ; RV64-NEXT:    ret
   %idx_bounds = and i32 %idx, 511
   %idx_align = and i32 %idx_bounds, -128
@@ -502,43 +264,18 @@ define i32 @extractSub128_32_align1(ptr %word, i32 %idx) nounwind {
 ;
 ; RV32-FAST-LABEL: extractSub128_32_align1:
 ; RV32-FAST:       # %bb.0:
-; RV32-FAST-NEXT:    addi sp, sp, -32
 ; RV32-FAST-NEXT:    andi a1, a1, 96
-; RV32-FAST-NEXT:    lw a2, 0(a0)
-; RV32-FAST-NEXT:    lw a3, 4(a0)
-; RV32-FAST-NEXT:    lw a4, 8(a0)
-; RV32-FAST-NEXT:    lw a0, 12(a0)
-; RV32-FAST-NEXT:    sw zero, 16(sp)
-; RV32-FAST-NEXT:    sw zero, 20(sp)
-; RV32-FAST-NEXT:    sw zero, 24(sp)
-; RV32-FAST-NEXT:    sw zero, 28(sp)
 ; RV32-FAST-NEXT:    srli a1, a1, 3
-; RV32-FAST-NEXT:    mv a5, sp
-; RV32-FAST-NEXT:    sw a2, 0(sp)
-; RV32-FAST-NEXT:    sw a3, 4(sp)
-; RV32-FAST-NEXT:    sw a4, 8(sp)
-; RV32-FAST-NEXT:    sw a0, 12(sp)
-; RV32-FAST-NEXT:    add a1, a5, a1
-; RV32-FAST-NEXT:    lw a0, 0(a1)
-; RV32-FAST-NEXT:    addi sp, sp, 32
+; RV32-FAST-NEXT:    add a0, a0, a1
+; RV32-FAST-NEXT:    lw a0, 0(a0)
 ; RV32-FAST-NEXT:    ret
 ;
 ; RV64-FAST-LABEL: extractSub128_32_align1:
 ; RV64-FAST:       # %bb.0:
-; RV64-FAST-NEXT:    ld a2, 8(a0)
-; RV64-FAST-NEXT:    andi a1, a1, 96
-; RV64-FAST-NEXT:    addi a3, a1, -64
-; RV64-FAST-NEXT:    bltz a3, .LBB5_2
-; RV64-FAST-NEXT:  # %bb.1:
-; RV64-FAST-NEXT:    srl a0, a2, a1
-; RV64-FAST-NEXT:    ret
-; RV64-FAST-NEXT:  .LBB5_2:
-; RV64-FAST-NEXT:    ld a0, 0(a0)
-; RV64-FAST-NEXT:    not a3, a1
-; RV64-FAST-NEXT:    slli a2, a2, 1
-; RV64-FAST-NEXT:    srl a0, a0, a1
-; RV64-FAST-NEXT:    sll a1, a2, a3
-; RV64-FAST-NEXT:    or a0, a0, a1
+; RV64-FAST-NEXT:    srli a1, a1, 3
+; RV64-FAST-NEXT:    andi a1, a1, 12
+; RV64-FAST-NEXT:    add a0, a0, a1
+; RV64-FAST-NEXT:    lw a0, 0(a0)
 ; RV64-FAST-NEXT:    ret
   %idx_bounds = and i32 %idx, 127
   %idx_align = and i32 %idx_bounds, -32

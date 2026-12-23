@@ -12,10 +12,10 @@
 define i16 @extractSub64_16(ptr %word, i32 %idx) nounwind {
 ; X86-LABEL: extractSub64_16:
 ; X86:       # %bb.0:
-; X86-NEXT:    movzbl {{[0-9]+}}(%esp), %eax
+; X86-NEXT:    movl {{[0-9]+}}(%esp), %eax
 ; X86-NEXT:    movl {{[0-9]+}}(%esp), %ecx
-; X86-NEXT:    andl $48, %eax
 ; X86-NEXT:    shrl $3, %eax
+; X86-NEXT:    andl $6, %eax
 ; X86-NEXT:    movzwl (%ecx,%eax), %eax
 ; X86-NEXT:    retl
 ;
@@ -38,10 +38,10 @@ define i16 @extractSub64_16(ptr %word, i32 %idx) nounwind {
 define i16 @extractSub128_16(ptr %word, i32 %idx) nounwind {
 ; X86-LABEL: extractSub128_16:
 ; X86:       # %bb.0:
-; X86-NEXT:    movzbl {{[0-9]+}}(%esp), %eax
+; X86-NEXT:    movl {{[0-9]+}}(%esp), %eax
 ; X86-NEXT:    movl {{[0-9]+}}(%esp), %ecx
-; X86-NEXT:    andl $112, %eax
 ; X86-NEXT:    shrl $3, %eax
+; X86-NEXT:    andl $14, %eax
 ; X86-NEXT:    movzwl (%ecx,%eax), %eax
 ; X86-NEXT:    retl
 ;
@@ -64,10 +64,10 @@ define i16 @extractSub128_16(ptr %word, i32 %idx) nounwind {
 define i32 @extractSub128_32(ptr %word, i32 %idx) nounwind {
 ; X86-LABEL: extractSub128_32:
 ; X86:       # %bb.0:
-; X86-NEXT:    movzbl {{[0-9]+}}(%esp), %eax
+; X86-NEXT:    movl {{[0-9]+}}(%esp), %eax
 ; X86-NEXT:    movl {{[0-9]+}}(%esp), %ecx
-; X86-NEXT:    andl $96, %eax
 ; X86-NEXT:    shrl $3, %eax
+; X86-NEXT:    andl $12, %eax
 ; X86-NEXT:    movl (%ecx,%eax), %eax
 ; X86-NEXT:    retl
 ;
@@ -90,10 +90,10 @@ define i32 @extractSub128_32(ptr %word, i32 %idx) nounwind {
 define i64 @extractSub128_64(ptr %word, i32 %idx) nounwind {
 ; X86-LABEL: extractSub128_64:
 ; X86:       # %bb.0:
-; X86-NEXT:    movzbl {{[0-9]+}}(%esp), %ecx
+; X86-NEXT:    movl {{[0-9]+}}(%esp), %ecx
 ; X86-NEXT:    movl {{[0-9]+}}(%esp), %edx
-; X86-NEXT:    andl $64, %ecx
 ; X86-NEXT:    shrl $3, %ecx
+; X86-NEXT:    andl $8, %ecx
 ; X86-NEXT:    movl (%edx,%ecx), %eax
 ; X86-NEXT:    movl 4(%edx,%ecx), %edx
 ; X86-NEXT:    retl
@@ -213,8 +213,8 @@ define i64 @extractSub4096_64(ptr %word, i32 %idx) nounwind {
 ; X86:       # %bb.0:
 ; X86-NEXT:    movl {{[0-9]+}}(%esp), %ecx
 ; X86-NEXT:    movl {{[0-9]+}}(%esp), %edx
-; X86-NEXT:    andl $4032, %ecx # imm = 0xFC0
 ; X86-NEXT:    shrl $3, %ecx
+; X86-NEXT:    andl $504, %ecx # imm = 0x1F8
 ; X86-NEXT:    movl (%edx,%ecx), %eax
 ; X86-NEXT:    movl 4(%edx,%ecx), %edx
 ; X86-NEXT:    retl
@@ -240,13 +240,13 @@ define i64 @extractSub4096_64(ptr %word, i32 %idx) nounwind {
 define i32 @extractSub64_32_nuw_amt(ptr %word, i32 %idx) nounwind {
 ; X86-LABEL: extractSub64_32_nuw_amt:
 ; X86:       # %bb.0:
-; X86-NEXT:    movzbl {{[0-9]+}}(%esp), %eax
-; X86-NEXT:    shlb $5, %al
+; X86-NEXT:    movl {{[0-9]+}}(%esp), %eax
 ; X86-NEXT:    movl {{[0-9]+}}(%esp), %ecx
-; X86-NEXT:    movb $32, %dl
-; X86-NEXT:    subb %al, %dl
-; X86-NEXT:    andl $32, %edx
+; X86-NEXT:    shll $5, %eax
+; X86-NEXT:    movl $32, %edx
+; X86-NEXT:    subl %eax, %edx
 ; X86-NEXT:    shrl $3, %edx
+; X86-NEXT:    andl $4, %edx
 ; X86-NEXT:    movl (%ecx,%edx), %eax
 ; X86-NEXT:    retl
 ;
@@ -255,8 +255,8 @@ define i32 @extractSub64_32_nuw_amt(ptr %word, i32 %idx) nounwind {
 ; X64-NEXT:    shll $5, %esi
 ; X64-NEXT:    movl $32, %eax
 ; X64-NEXT:    subl %esi, %eax
-; X64-NEXT:    andl $32, %eax
 ; X64-NEXT:    shrl $3, %eax
+; X64-NEXT:    andl $4, %eax
 ; X64-NEXT:    movl (%rdi,%rax), %eax
 ; X64-NEXT:    retq
   %idx_shl = shl nuw nsw i32 %idx, 5

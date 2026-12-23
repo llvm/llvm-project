@@ -8,10 +8,9 @@
 define i16 @extractSub64_16(ptr %word, i32 %idx) nounwind {
 ; LE-LABEL: extractSub64_16:
 ; LE:       // %bb.0:
-; LE-NEXT:    ldr x8, [x0]
-; LE-NEXT:    and w9, w1, #0x30
-; LE-NEXT:    lsr x0, x8, x9
-; LE-NEXT:    // kill: def $w0 killed $w0 killed $x0
+; LE-NEXT:    // kill: def $w1 killed $w1 def $x1
+; LE-NEXT:    ubfx x8, x1, #4, #2
+; LE-NEXT:    ldrh w0, [x0, x8, lsl #1]
 ; LE-NEXT:    ret
 ;
 ; BE-LABEL: extractSub64_16:
@@ -33,34 +32,17 @@ define i16 @extractSub64_16(ptr %word, i32 %idx) nounwind {
 define i32 @extractSub128_32(ptr %word, i32 %idx) nounwind {
 ; LE-LABEL: extractSub128_32:
 ; LE:       // %bb.0:
-; LE-NEXT:    ldp x9, x8, [x0]
-; LE-NEXT:    and w10, w1, #0x60
-; LE-NEXT:    mvn w12, w10
-; LE-NEXT:    and x13, x10, #0x20
-; LE-NEXT:    tst x10, #0x40
-; LE-NEXT:    lsl x11, x8, #1
-; LE-NEXT:    lsr x9, x9, x13
-; LE-NEXT:    lsr x8, x8, x13
-; LE-NEXT:    lsl x11, x11, x12
-; LE-NEXT:    orr x9, x11, x9
-; LE-NEXT:    csel x0, x8, x9, ne
-; LE-NEXT:    // kill: def $w0 killed $w0 killed $x0
+; LE-NEXT:    // kill: def $w1 killed $w1 def $x1
+; LE-NEXT:    ubfx x8, x1, #5, #2
+; LE-NEXT:    ldr w0, [x0, x8, lsl #2]
 ; LE-NEXT:    ret
 ;
 ; BE-LABEL: extractSub128_32:
 ; BE:       // %bb.0:
-; BE-NEXT:    ldp x8, x9, [x0]
-; BE-NEXT:    and w10, w1, #0x60
-; BE-NEXT:    mvn w12, w10
-; BE-NEXT:    and x13, x10, #0x20
-; BE-NEXT:    tst x10, #0x40
-; BE-NEXT:    lsl x11, x8, #1
-; BE-NEXT:    lsr x9, x9, x13
-; BE-NEXT:    lsr x8, x8, x13
-; BE-NEXT:    lsl x11, x11, x12
-; BE-NEXT:    orr x9, x11, x9
-; BE-NEXT:    csel x0, x8, x9, ne
-; BE-NEXT:    // kill: def $w0 killed $w0 killed $x0
+; BE-NEXT:    lsr w8, w1, #3
+; BE-NEXT:    and x8, x8, #0xc
+; BE-NEXT:    sub x8, x0, x8
+; BE-NEXT:    ldr w0, [x8, #12]
 ; BE-NEXT:    ret
   %idx_bounds = and i32 %idx, 127
   %idx_align = and i32 %idx_bounds, -32
@@ -74,18 +56,17 @@ define i32 @extractSub128_32(ptr %word, i32 %idx) nounwind {
 define i64 @extractSub128_64(ptr %word, i32 %idx) nounwind {
 ; LE-LABEL: extractSub128_64:
 ; LE:       // %bb.0:
-; LE-NEXT:    ldp x9, x10, [x0]
-; LE-NEXT:    and w8, w1, #0x40
-; LE-NEXT:    tst x8, #0x40
-; LE-NEXT:    csel x0, x10, x9, ne
+; LE-NEXT:    // kill: def $w1 killed $w1 def $x1
+; LE-NEXT:    ubfx x8, x1, #6, #1
+; LE-NEXT:    ldr x0, [x0, x8, lsl #3]
 ; LE-NEXT:    ret
 ;
 ; BE-LABEL: extractSub128_64:
 ; BE:       // %bb.0:
-; BE-NEXT:    ldp x10, x9, [x0]
-; BE-NEXT:    and w8, w1, #0x40
-; BE-NEXT:    tst x8, #0x40
-; BE-NEXT:    csel x0, x10, x9, ne
+; BE-NEXT:    lsr w8, w1, #3
+; BE-NEXT:    and x8, x8, #0x8
+; BE-NEXT:    sub x8, x0, x8
+; BE-NEXT:    ldr x0, [x8, #8]
 ; BE-NEXT:    ret
   %idx_bounds = and i32 %idx, 127
   %idx_align = and i32 %idx_bounds, -64
@@ -99,66 +80,17 @@ define i64 @extractSub128_64(ptr %word, i32 %idx) nounwind {
 define i8 @extractSub512_8(ptr %word, i32 %idx) nounwind {
 ; LE-LABEL: extractSub512_8:
 ; LE:       // %bb.0:
-; LE-NEXT:    sub sp, sp, #128
-; LE-NEXT:    ldp x9, x8, [x0, #48]
-; LE-NEXT:    movi v0.2d, #0000000000000000
-; LE-NEXT:    ldp q1, q2, [x0]
-; LE-NEXT:    ldr q3, [x0, #32]
-; LE-NEXT:    stp x9, x8, [sp, #48]
-; LE-NEXT:    and w8, w1, #0x1f8
-; LE-NEXT:    mov x9, sp
-; LE-NEXT:    ubfx x10, x8, #6, #3
-; LE-NEXT:    stp q2, q3, [sp, #16]
-; LE-NEXT:    mvn w11, w8
-; LE-NEXT:    stp q0, q0, [sp, #64]
-; LE-NEXT:    and x8, x8, #0x38
-; LE-NEXT:    add x9, x9, x10, lsl #3
-; LE-NEXT:    stp q0, q0, [sp, #96]
-; LE-NEXT:    str q1, [sp]
-; LE-NEXT:    ldp x9, x10, [x9]
-; LE-NEXT:    lsl x10, x10, #1
-; LE-NEXT:    lsr x8, x9, x8
-; LE-NEXT:    lsl x10, x10, x11
-; LE-NEXT:    orr w0, w10, w8
-; LE-NEXT:    add sp, sp, #128
+; LE-NEXT:    // kill: def $w1 killed $w1 def $x1
+; LE-NEXT:    ubfx x8, x1, #3, #6
+; LE-NEXT:    ldrb w0, [x0, x8]
 ; LE-NEXT:    ret
 ;
 ; BE-LABEL: extractSub512_8:
 ; BE:       // %bb.0:
-; BE-NEXT:    sub sp, sp, #128
-; BE-NEXT:    movi v0.2d, #0000000000000000
-; BE-NEXT:    ld1 { v1.2d }, [x0]
-; BE-NEXT:    mov x8, sp
-; BE-NEXT:    add x9, x0, #16
-; BE-NEXT:    add x12, x0, #32
-; BE-NEXT:    and w13, w1, #0x1f8
-; BE-NEXT:    ld1 { v2.2d }, [x9]
-; BE-NEXT:    add x9, x8, #64
-; BE-NEXT:    ld1 { v3.2d }, [x12]
-; BE-NEXT:    add x12, x8, #48
-; BE-NEXT:    ldp x10, x11, [x0, #48]
-; BE-NEXT:    st1 { v0.2d }, [x8]
-; BE-NEXT:    st1 { v1.2d }, [x9]
-; BE-NEXT:    st1 { v0.2d }, [x12]
-; BE-NEXT:    add x12, x8, #32
-; BE-NEXT:    st1 { v0.2d }, [x12]
-; BE-NEXT:    add x12, x8, #16
-; BE-NEXT:    st1 { v0.2d }, [x12]
-; BE-NEXT:    add x12, x8, #96
-; BE-NEXT:    add x8, x8, #80
-; BE-NEXT:    st1 { v3.2d }, [x12]
-; BE-NEXT:    ubfx x12, x13, #6, #3
-; BE-NEXT:    st1 { v2.2d }, [x8]
-; BE-NEXT:    sub x8, x9, x12, lsl #3
-; BE-NEXT:    stp x10, x11, [sp, #112]
-; BE-NEXT:    mvn w10, w13
-; BE-NEXT:    and x11, x13, #0x38
-; BE-NEXT:    ldp x9, x8, [x8, #48]
-; BE-NEXT:    lsl x9, x9, #1
-; BE-NEXT:    lsr x8, x8, x11
-; BE-NEXT:    lsl x9, x9, x10
-; BE-NEXT:    orr w0, w9, w8
-; BE-NEXT:    add sp, sp, #128
+; BE-NEXT:    // kill: def $w1 killed $w1 def $x1
+; BE-NEXT:    ubfx x8, x1, #3, #6
+; BE-NEXT:    sub x8, x0, x8
+; BE-NEXT:    ldrb w0, [x8, #63]
 ; BE-NEXT:    ret
   %idx_bounds = and i32 %idx, 511
   %idx_align = and i32 %idx_bounds, -8
@@ -173,22 +105,17 @@ define i8 @extractSub512_8(ptr %word, i32 %idx) nounwind {
 define i16 @extractSub48_16(ptr %word, i32 %idx) nounwind {
 ; LE-LABEL: extractSub48_16:
 ; LE:       // %bb.0:
-; LE-NEXT:    ldrh w8, [x0, #4]
-; LE-NEXT:    ldr w9, [x0]
-; LE-NEXT:    orr x8, x9, x8, lsl #32
-; LE-NEXT:    and w9, w1, #0x20
-; LE-NEXT:    lsr x0, x8, x9
-; LE-NEXT:    // kill: def $w0 killed $w0 killed $x0
+; LE-NEXT:    lsr w8, w1, #3
+; LE-NEXT:    and x8, x8, #0x4
+; LE-NEXT:    ldrh w0, [x0, x8]
 ; LE-NEXT:    ret
 ;
 ; BE-LABEL: extractSub48_16:
 ; BE:       // %bb.0:
-; BE-NEXT:    ldr w8, [x0]
-; BE-NEXT:    ldrh w9, [x0, #4]
-; BE-NEXT:    orr x8, x9, x8, lsl #16
-; BE-NEXT:    and w9, w1, #0x20
-; BE-NEXT:    lsr x0, x8, x9
-; BE-NEXT:    // kill: def $w0 killed $w0 killed $x0
+; BE-NEXT:    lsr w8, w1, #3
+; BE-NEXT:    and x8, x8, #0x4
+; BE-NEXT:    sub x8, x0, x8
+; BE-NEXT:    ldrh w0, [x8, #4]
 ; BE-NEXT:    ret
   %idx_bounds = and i32 %idx, 32
   %sh = zext nneg i32 %idx_bounds to i48
@@ -231,36 +158,23 @@ define i32 @extractSub64_32_multi_use(ptr %word, i32 %idx, ptr %q) nounwind {
 define i32 @extractSub128_32_multi_use(ptr %word, i32 %idx, ptr %q) nounwind {
 ; LE-LABEL: extractSub128_32_multi_use:
 ; LE:       // %bb.0:
-; LE-NEXT:    ldp x9, x8, [x0]
-; LE-NEXT:    and w10, w1, #0x60
-; LE-NEXT:    mvn w12, w10
-; LE-NEXT:    and x13, x10, #0x20
-; LE-NEXT:    tst x10, #0x40
-; LE-NEXT:    lsl x11, x8, #1
-; LE-NEXT:    stp x9, x8, [x2]
-; LE-NEXT:    lsl x11, x11, x12
-; LE-NEXT:    lsr x12, x9, x13
-; LE-NEXT:    lsr x13, x8, x13
-; LE-NEXT:    orr x11, x11, x12
-; LE-NEXT:    csel x0, x13, x11, ne
-; LE-NEXT:    // kill: def $w0 killed $w0 killed $x0
+; LE-NEXT:    // kill: def $w1 killed $w1 def $x1
+; LE-NEXT:    ubfx x8, x1, #5, #2
+; LE-NEXT:    ldp x10, x9, [x0]
+; LE-NEXT:    ldr w8, [x0, x8, lsl #2]
+; LE-NEXT:    stp x10, x9, [x2]
+; LE-NEXT:    mov w0, w8
 ; LE-NEXT:    ret
 ;
 ; BE-LABEL: extractSub128_32_multi_use:
 ; BE:       // %bb.0:
-; BE-NEXT:    ldp x8, x10, [x0]
-; BE-NEXT:    and w9, w1, #0x60
-; BE-NEXT:    mvn w12, w9
-; BE-NEXT:    and x13, x9, #0x20
-; BE-NEXT:    tst x9, #0x40
-; BE-NEXT:    lsl x11, x8, #1
-; BE-NEXT:    stp x8, x10, [x2]
-; BE-NEXT:    lsl x11, x11, x12
-; BE-NEXT:    lsr x12, x10, x13
-; BE-NEXT:    lsr x13, x8, x13
-; BE-NEXT:    orr x11, x11, x12
-; BE-NEXT:    csel x0, x13, x11, ne
-; BE-NEXT:    // kill: def $w0 killed $w0 killed $x0
+; BE-NEXT:    lsr w8, w1, #3
+; BE-NEXT:    ldp x10, x9, [x0]
+; BE-NEXT:    and x8, x8, #0xc
+; BE-NEXT:    sub x8, x0, x8
+; BE-NEXT:    ldr w8, [x8, #12]
+; BE-NEXT:    stp x10, x9, [x2]
+; BE-NEXT:    mov w0, w8
 ; BE-NEXT:    ret
   %idx_align = and i32 %idx, 96
   %sh = zext nneg i32 %idx_align to i128
@@ -275,36 +189,19 @@ define i32 @extractSub128_32_multi_use(ptr %word, i32 %idx, ptr %q) nounwind {
 define i32 @extractSub128_32_store(ptr %word, i32 %idx, ptr %q) nounwind {
 ; LE-LABEL: extractSub128_32_store:
 ; LE:       // %bb.0:
-; LE-NEXT:    ldp x9, x8, [x0]
-; LE-NEXT:    and w10, w1, #0x60
-; LE-NEXT:    mvn w12, w10
-; LE-NEXT:    and x13, x10, #0x20
-; LE-NEXT:    tst x10, #0x40
+; LE-NEXT:    // kill: def $w1 killed $w1 def $x1
+; LE-NEXT:    ubfx x8, x1, #5, #2
+; LE-NEXT:    ldr w0, [x0, x8, lsl #2]
 ; LE-NEXT:    str wzr, [x2]
-; LE-NEXT:    lsl x11, x8, #1
-; LE-NEXT:    lsr x9, x9, x13
-; LE-NEXT:    lsr x8, x8, x13
-; LE-NEXT:    lsl x11, x11, x12
-; LE-NEXT:    orr x9, x11, x9
-; LE-NEXT:    csel x0, x8, x9, ne
-; LE-NEXT:    // kill: def $w0 killed $w0 killed $x0
 ; LE-NEXT:    ret
 ;
 ; BE-LABEL: extractSub128_32_store:
 ; BE:       // %bb.0:
-; BE-NEXT:    ldp x8, x9, [x0]
-; BE-NEXT:    and w10, w1, #0x60
-; BE-NEXT:    mvn w12, w10
-; BE-NEXT:    and x13, x10, #0x20
-; BE-NEXT:    tst x10, #0x40
+; BE-NEXT:    lsr w8, w1, #3
+; BE-NEXT:    and x8, x8, #0xc
+; BE-NEXT:    sub x8, x0, x8
+; BE-NEXT:    ldr w0, [x8, #12]
 ; BE-NEXT:    str wzr, [x2]
-; BE-NEXT:    lsl x11, x8, #1
-; BE-NEXT:    lsr x9, x9, x13
-; BE-NEXT:    lsr x8, x8, x13
-; BE-NEXT:    lsl x11, x11, x12
-; BE-NEXT:    orr x9, x11, x9
-; BE-NEXT:    csel x0, x8, x9, ne
-; BE-NEXT:    // kill: def $w0 killed $w0 killed $x0
 ; BE-NEXT:    ret
   %idx_align = and i32 %idx, 96
   %sh = zext nneg i32 %idx_align to i128
@@ -319,38 +216,20 @@ define i32 @extractSub128_32_store(ptr %word, i32 %idx, ptr %q) nounwind {
 define i32 @extractSub128_32_nuw_amt(ptr %word, i32 %idx) nounwind {
 ; LE-LABEL: extractSub128_32_nuw_amt:
 ; LE:       // %bb.0:
-; LE-NEXT:    ldp x11, x10, [x0]
-; LE-NEXT:    lsl w9, w1, #5
 ; LE-NEXT:    mov w8, #96 // =0x60
-; LE-NEXT:    sub w8, w8, w9
-; LE-NEXT:    sub w9, w9, #97
-; LE-NEXT:    lsl x12, x10, #1
-; LE-NEXT:    and x13, x8, #0x20
-; LE-NEXT:    tst x8, #0x40
-; LE-NEXT:    lsr x11, x11, x13
-; LE-NEXT:    lsr x10, x10, x13
-; LE-NEXT:    lsl x9, x12, x9
-; LE-NEXT:    orr x9, x9, x11
-; LE-NEXT:    csel x0, x10, x9, ne
-; LE-NEXT:    // kill: def $w0 killed $w0 killed $x0
+; LE-NEXT:    sub w8, w8, w1, lsl #5
+; LE-NEXT:    ubfx x8, x8, #5, #2
+; LE-NEXT:    ldr w0, [x0, x8, lsl #2]
 ; LE-NEXT:    ret
 ;
 ; BE-LABEL: extractSub128_32_nuw_amt:
 ; BE:       // %bb.0:
-; BE-NEXT:    ldp x10, x11, [x0]
-; BE-NEXT:    lsl w9, w1, #5
 ; BE-NEXT:    mov w8, #96 // =0x60
-; BE-NEXT:    sub w8, w8, w9
-; BE-NEXT:    sub w9, w9, #97
-; BE-NEXT:    lsl x12, x10, #1
-; BE-NEXT:    and x13, x8, #0x20
-; BE-NEXT:    tst x8, #0x40
-; BE-NEXT:    lsr x11, x11, x13
-; BE-NEXT:    lsr x10, x10, x13
-; BE-NEXT:    lsl x9, x12, x9
-; BE-NEXT:    orr x9, x9, x11
-; BE-NEXT:    csel x0, x10, x9, ne
-; BE-NEXT:    // kill: def $w0 killed $w0 killed $x0
+; BE-NEXT:    sub w8, w8, w1, lsl #5
+; BE-NEXT:    lsr w8, w8, #3
+; BE-NEXT:    and x8, x8, #0xc
+; BE-NEXT:    sub x8, x0, x8
+; BE-NEXT:    ldr w0, [x8, #12]
 ; BE-NEXT:    ret
   %idx_shl = shl nuw nsw i32 %idx, 5
   %idx_sub = sub nuw nsw i32 96, %idx_shl

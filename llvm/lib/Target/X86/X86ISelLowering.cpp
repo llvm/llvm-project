@@ -56257,7 +56257,7 @@ static SDValue narrowBitOpRMW(StoreSDNode *St, const SDLoc &DL,
   ModuloAmt = DAG.getZExtOrTrunc(ModuloAmt, DL, MVT::i8);
 
   // Compute the byte offset for the i32 block that is changed by the RMW.
-  // combineTruncate will adjust the load for us in a similar way.
+  // DAGCombiner will adjust the load for us in a similar way.
   EVT PtrVT = St->getBasePtr().getValueType();
   SDValue PtrBitOfs = DAG.getZExtOrTrunc(AlignAmt, DL, PtrVT);
   SDValue PtrByteOfs = DAG.getNode(ISD::SRL, DL, PtrVT, PtrBitOfs,
@@ -57734,51 +57734,31 @@ static SDValue combineTruncate(SDNode *N, SelectionDAG &DAG,
   if (SDValue V = combinePMULHRS(Src, VT, DL, DAG, Subtarget))
     return V;
 
-  // Fold trunc(srl(load(p),amt)) -> load(p+amt/8)
-  // If we're shifting down byte aligned bit chunks from a larger load for
-  // truncation, see if we can convert the shift into a pointer offset instead.
-  // Limit this to normal (non-ext) scalar integer loads.
+  // Fold trunc(srl(load(p),c)) -> load(p+c/8)
+  // DAGCombiner only does this if the wide load has no other use, because it
+  // adds a load otherwise. If the wide load has to be split anyway, this is
+  // still better here, because the narrow load can often be folded into its
+  // user. Limit this to normal (non-ext) scalar integer loads.
   if (SrcVT.isScalarInteger() && Src.getOpcode() == ISD::SRL &&
       Src.hasOneUse() && ISD::isNormalLoad(Src.getOperand(0).getNode()) &&
-      (Src.getOperand(0).hasOneUse() ||
-       !DAG.getTargetLoweringInfo().isOperationLegal(ISD::LOAD, SrcVT))) {
+      isa<ConstantSDNode>(Src.getOperand(1)) &&
+      !DAG.getTargetLoweringInfo().isOperationLegal(ISD::LOAD, SrcVT)) {
     auto *Ld = cast<LoadSDNode>(Src.getOperand(0));
-    if (Ld->isSimple() && VT.isByteSized() &&
-        isPowerOf2_64(VT.getSizeInBits())) {
-      SDValue ShAmt = Src.getOperand(1);
-      KnownBits KnownAmt = DAG.computeKnownBits(ShAmt);
-      // Check the shift amount is byte aligned.
-      // Check the truncation doesn't use any shifted in (zero) top bits.
-      // Check the shift amount doesn't depend on the original load chain.
-      if (KnownAmt.countMinTrailingZeros() >= 3 &&
-          KnownAmt.getMaxValue().ule(SrcVT.getSizeInBits() -
-                                     VT.getSizeInBits()) &&
-          none_of(Ld->uses(), [&ShAmt](SDUse &Use) {
-            return Use.getResNo() == 1 &&
-                   Use.getUser()->isPredecessorOf(ShAmt.getNode());
-          })) {
-        EVT PtrVT = Ld->getBasePtr().getValueType();
-        // KnownAmt only holds if ShAmt isn't poison, but the new load must not
-        // use a poison offset. Freeze ShAmt if it may be poison and clear its
-        // known zero bits, so the offset stays in range whatever its value.
-        EVT AmtVT = ShAmt.getValueType();
-        SDValue SafeAmt =
-            DAG.getNode(ISD::AND, DL, AmtVT,
-                        DAG.getFreeze(ShAmt, UndefPoisonKind::PoisonOnly),
-                        DAG.getConstant(~KnownAmt.Zero, DL, AmtVT));
-        SDValue PtrBitOfs = DAG.getZExtOrTrunc(SafeAmt, DL, PtrVT);
-        SDValue PtrByteOfs =
-            DAG.getNode(ISD::SRL, DL, PtrVT, PtrBitOfs,
-                        DAG.getShiftAmountConstant(3, PtrVT, DL));
-        SDValue NewPtr = DAG.getMemBasePlusOffset(
-            Ld->getBasePtr(), PtrByteOfs, DL, SDNodeFlags::NoUnsignedWrap);
-        SDValue NewLoad =
-            DAG.getLoad(VT, DL, Ld->getChain(), NewPtr,
-                        MachinePointerInfo(Ld->getPointerInfo().getAddrSpace()),
-                        Align(), Ld->getMemOperand()->getFlags());
-        DAG.makeEquivalentMemoryOrdering(Ld, NewLoad);
-        return NewLoad;
-      }
+    const APInt &ShAmt = Src.getConstantOperandAPInt(1);
+    // Check the shift amount is byte aligned.
+    // Check the truncation doesn't use any shifted in (zero) top bits.
+    if (Ld->isSimple() && VT.isRound() && ShAmt.countr_zero() >= 3 &&
+        ShAmt.ule(SrcVT.getSizeInBits() - VT.getSizeInBits())) {
+      uint64_t Offset = ShAmt.getZExtValue() / 8;
+      SDValue NewPtr =
+          DAG.getMemBasePlusOffset(Ld->getBasePtr(), TypeSize::getFixed(Offset),
+                                   DL, SDNodeFlags::NoUnsignedWrap);
+      SDValue NewLoad = DAG.getLoad(
+          VT, DL, Ld->getChain(), NewPtr,
+          Ld->getPointerInfo().getWithOffset(Offset), Ld->getBaseAlign(),
+          Ld->getMemOperand()->getFlags(), Ld->getMMOMetadataForSubAccess());
+      DAG.makeEquivalentMemoryOrdering(Ld, NewLoad);
+      return NewLoad;
     }
   }
 
