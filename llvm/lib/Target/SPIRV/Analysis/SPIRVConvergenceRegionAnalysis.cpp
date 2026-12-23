@@ -18,7 +18,6 @@
 #include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/Analysis/LoopInfo.h"
-#include "llvm/IR/Dominators.h"
 #include "llvm/IR/IntrinsicInst.h"
 #include "llvm/InitializePasses.h"
 #include "llvm/Transforms/Utils/LoopSimplify.h"
@@ -34,7 +33,6 @@ INITIALIZE_PASS_BEGIN(SPIRVConvergenceRegionAnalysisWrapperPass,
                       "convergence-region",
                       "SPIRV convergence regions analysis", true, true)
 INITIALIZE_PASS_DEPENDENCY(LoopSimplify)
-INITIALIZE_PASS_DEPENDENCY(DominatorTreeWrapperPass)
 INITIALIZE_PASS_DEPENDENCY(LoopInfoWrapperPass)
 INITIALIZE_PASS_END(SPIRVConvergenceRegionAnalysisWrapperPass,
                     "convergence-region", "SPIRV convergence regions analysis",
@@ -112,9 +110,7 @@ llvm::SPIRV::getConvergenceToken(const BasicBlock *BB) {
   return getConvergenceTokenInternal<const BasicBlock, const IntrinsicInst>(BB);
 }
 
-ConvergenceRegion::ConvergenceRegion(DominatorTree &DT, LoopInfo &LI,
-                                     Function &F)
-    : Parent(nullptr) {
+ConvergenceRegion::ConvergenceRegion(Function &F) : Parent(nullptr) {
   Entry = &F.getEntryBlock();
   ConvergenceToken = getConvergenceToken(Entry);
   for (auto &B : F) {
@@ -125,7 +121,6 @@ ConvergenceRegion::ConvergenceRegion(DominatorTree &DT, LoopInfo &LI,
 }
 
 ConvergenceRegion::ConvergenceRegion(
-    DominatorTree &DT, LoopInfo &LI,
     std::optional<IntrinsicInst *> ConvergenceToken, BasicBlock *Entry,
     SmallPtrSet<BasicBlock *, 8> &&Blocks, SmallPtrSet<BasicBlock *, 2> &&Exits)
     : ConvergenceToken(ConvergenceToken), Entry(Entry), Exits(std::move(Exits)),
@@ -190,8 +185,7 @@ void ConvergenceRegion::dump(const unsigned IndentSize) const {
 namespace {
 class ConvergenceRegionAnalyzer {
 public:
-  ConvergenceRegionAnalyzer(Function &F, DominatorTree &DT, LoopInfo &LI)
-      : DT(DT), LI(LI), F(F) {}
+  ConvergenceRegionAnalyzer(Function &F, LoopInfo &LI) : LI(LI), F(F) {}
 
 private:
   bool isBackEdge(const BasicBlock *From, const BasicBlock *To) const {
@@ -282,7 +276,7 @@ private:
 
 public:
   ConvergenceRegionInfo analyze() {
-    ConvergenceRegion *TopLevelRegion = new ConvergenceRegion(DT, LI, F);
+    ConvergenceRegion *TopLevelRegion = new ConvergenceRegion(F);
     std::queue<Loop *> ToProcess;
     for (auto *L : LI.getLoopsInPreorder())
       ToProcess.push(L);
@@ -309,8 +303,7 @@ public:
 
       auto RegionExits = findExitNodes(RegionBlocks);
       ConvergenceRegion *Region = new ConvergenceRegion(
-          DT, LI, CT, L->getHeader(), std::move(RegionBlocks),
-          std::move(RegionExits));
+          CT, L->getHeader(), std::move(RegionBlocks), std::move(RegionExits));
       Region->Parent = findParentRegion(TopLevelRegion, Region->Entry);
       assert(Region->Parent != nullptr && "This is impossible.");
       Region->Parent->Children.push_back(Region);
@@ -320,16 +313,14 @@ public:
   }
 
 private:
-  DominatorTree &DT;
   LoopInfo &LI;
   Function &F;
 };
 } // anonymous namespace
 
 ConvergenceRegionInfo llvm::SPIRV::getConvergenceRegions(Function &F,
-                                                         DominatorTree &DT,
                                                          LoopInfo &LI) {
-  ConvergenceRegionAnalyzer Analyzer(F, DT, LI);
+  ConvergenceRegionAnalyzer Analyzer(F, LI);
   return Analyzer.analyze();
 }
 
@@ -340,10 +331,9 @@ SPIRVConvergenceRegionAnalysisWrapperPass::
     : FunctionPass(ID) {}
 
 bool SPIRVConvergenceRegionAnalysisWrapperPass::runOnFunction(Function &F) {
-  DominatorTree &DT = getAnalysis<DominatorTreeWrapperPass>().getDomTree();
   LoopInfo &LI = getAnalysis<LoopInfoWrapperPass>().getLoopInfo();
 
-  CRI = SPIRV::getConvergenceRegions(F, DT, LI);
+  CRI = SPIRV::getConvergenceRegions(F, LI);
   // Nothing was modified.
   return false;
 }
@@ -351,9 +341,8 @@ bool SPIRVConvergenceRegionAnalysisWrapperPass::runOnFunction(Function &F) {
 SPIRVConvergenceRegionAnalysis::Result
 SPIRVConvergenceRegionAnalysis::run(Function &F, FunctionAnalysisManager &AM) {
   Result CRI;
-  auto &DT = AM.getResult<DominatorTreeAnalysis>(F);
   auto &LI = AM.getResult<LoopAnalysis>(F);
-  CRI = SPIRV::getConvergenceRegions(F, DT, LI);
+  CRI = SPIRV::getConvergenceRegions(F, LI);
   return CRI;
 }
 

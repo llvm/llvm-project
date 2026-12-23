@@ -18,7 +18,6 @@
 #include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/Analysis/CFG.h"
 #include "llvm/Analysis/LoopInfo.h"
-#include "llvm/IR/Dominators.h"
 #include <optional>
 
 namespace llvm {
@@ -50,12 +49,11 @@ public:
   SmallPtrSet<BasicBlock *, 8> Blocks = {};
 
   // Creates a single convergence region encapsulating the whole function |F|.
-  ConvergenceRegion(DominatorTree &DT, LoopInfo &LI, Function &F);
+  explicit ConvergenceRegion(Function &F);
 
   // Creates a single convergence region defined by entry and exits nodes, a
   // list of blocks, and possibly a convergence token.
-  ConvergenceRegion(DominatorTree &DT, LoopInfo &LI,
-                    std::optional<IntrinsicInst *> ConvergenceToken,
+  ConvergenceRegion(std::optional<IntrinsicInst *> ConvergenceToken,
                     BasicBlock *Entry, SmallPtrSet<BasicBlock *, 8> &&Blocks,
                     SmallPtrSet<BasicBlock *, 2> &&Exits);
 
@@ -141,7 +139,6 @@ public:
   void getAnalysisUsage(AnalysisUsage &AU) const override {
     AU.setPreservesAll();
     AU.addRequired<LoopInfoWrapperPass>();
-    AU.addRequired<DominatorTreeWrapperPass>();
   };
 
   bool runOnFunction(Function &F) override;
@@ -162,8 +159,7 @@ public:
 };
 
 namespace SPIRV {
-ConvergenceRegionInfo getConvergenceRegions(Function &F, DominatorTree &DT,
-                                            LoopInfo &LI);
+ConvergenceRegionInfo getConvergenceRegions(Function &F, LoopInfo &LI);
 } // namespace SPIRV
 
 } // namespace llvm
