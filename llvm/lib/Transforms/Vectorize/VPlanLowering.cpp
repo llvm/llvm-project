@@ -239,10 +239,16 @@ void VPlanTransforms::materializeHeaderMaskAndLastActiveLane(
     if (!match(U, m_LastActiveLane(m_Specific(HeaderMask))))
       continue;
     auto *LastActiveLane = cast<VPInstruction>(U);
-    assert(LastActiveLane->getParent() == Plan.getMiddleBlock() &&
-           match(LoopRegion->getExitingBasicBlock()->getTerminator(),
-                 m_BranchOnCount()) &&
-           "expected LastActiveLane only after the last vector iteration");
+    assert(
+        LastActiveLane->getParent() == Plan.getMiddleBlock() &&
+        match(LoopRegion->getExitingBasicBlock()->getTerminator(),
+              m_CombineOr(m_BranchOnCount(),
+                          m_BranchOnTwoConds(
+                              m_VPValue(),
+                              m_SpecificICmp(
+                                  CmpInst::ICMP_EQ, m_VPValue(),
+                                  m_Specific(&Plan.getVectorTripCount()))))) &&
+        "expected LastActiveLane only after the last vector iteration");
     if (!BTC)
       BTC = createScalarBTC(Plan);
     DebugLoc DL = LastActiveLane->getDebugLoc();
