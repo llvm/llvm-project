@@ -345,6 +345,16 @@ SITargetLowering::SITargetLowering(const TargetMachine &TM,
 
   setOperationAction(ISD::INLINEASM, MVT::Other, Custom);
 
+  // Dynamic indexing of 32-bit element vectors is expanded to selects.
+  const bool HasVGPRIndexing = STI.hasMovrel() || STI.hasVGPRIndexMode();
+  if (!HasVGPRIndexing) {
+    setOperationAction({ISD::EXTRACT_VECTOR_ELT, ISD::INSERT_VECTOR_ELT},
+                       {MVT::v2i32, MVT::v2f32, MVT::v3i32, MVT::v3f32,
+                        MVT::v4i32, MVT::v4f32, MVT::v5i32, MVT::v5f32,
+                        MVT::v7i32, MVT::v7f32},
+                       Custom);
+  }
+
   // We only support LOAD/STORE and vector manipulation ops for vectors
   // with > 4 elements.
   for (MVT VT :
@@ -366,10 +376,13 @@ SITargetLowering::SITargetLowering(const TargetMachine &TM,
       case ISD::BITCAST:
       case ISD::UNDEF:
       case ISD::POISON:
-      case ISD::EXTRACT_VECTOR_ELT:
-      case ISD::INSERT_VECTOR_ELT:
       case ISD::SCALAR_TO_VECTOR:
       case ISD::IS_FPCLASS:
+        break;
+      case ISD::EXTRACT_VECTOR_ELT:
+      case ISD::INSERT_VECTOR_ELT:
+        if (!HasVGPRIndexing && VT.getScalarSizeInBits() == 32)
+          setOperationAction(Op, VT, Custom);
         break;
       case ISD::EXTRACT_SUBVECTOR:
       case ISD::INSERT_SUBVECTOR:
@@ -482,14 +495,6 @@ SITargetLowering::SITargetLowering(const TargetMachine &TM,
 
   setOperationAction(ISD::BUILD_VECTOR, {MVT::v4f16, MVT::v4i16, MVT::v4bf16},
                      Custom);
-
-  if (!STI.hasMovrel() && !STI.hasVGPRIndexMode()) {
-    for (MVT VT : MVT::fixedlen_vector_valuetypes()) {
-      if (isTypeLegal(VT) && VT.getScalarSizeInBits() == 32)
-        setOperationAction({ISD::EXTRACT_VECTOR_ELT, ISD::INSERT_VECTOR_ELT},
-                           VT, Custom);
-    }
-  }
 
   // Avoid stack access for these.
   // TODO: Generalize to wider i8 vectors.
