@@ -4123,9 +4123,17 @@ add_fp_unittest(
   HDRS
     HypotTest.h
   DEPENDS
+    libc.hdr.errno_macros
+    libc.hdr.fenv_macros
+    libc.hdr.math_macros
     libc.src.math.hypotf
+    libc.src.__support.FPUtil.fenv_impl
     libc.src.__support.FPUtil.fp_bits
+    libc.src.__support.macros.attributes
+    libc.src.__support.macros.optimization
     libc.src.__support.macros.properties.architectures
+    libc.src.__support.math.hypotf_double_eval
+    libc.src.__support.math.hypotf_integer_eval
 )
 
 add_fp_unittest(
