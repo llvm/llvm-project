@@ -307,8 +307,10 @@ bool CSKYConstantIslandImpl::run(MachineFunction &Mf) {
   // Perform the initial placement of the constant pool entries.  To start with,
   // we put them all at the end of the function.
   std::vector<MachineInstr *> CPEMIs;
-  if (!MCP->isEmpty())
+  if (!MCP->isEmpty()) {
     doInitialPlacement(CPEMIs);
+    MadeChange = true;
+  }
 
   /// The next UID to take is the first unused one.
   initPICLabelUId(CPEMIs.size());
