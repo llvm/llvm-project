@@ -13,9 +13,17 @@
 
 // NOTE: NO INCLUDE GUARD DESIRED!
 
+#ifndef MODULE_PASS
+#define MODULE_PASS(NAME, CREATE_PASS)
+#endif
+MODULE_PASS("m68k-asm-printer-begin", M68kAsmPrinterBeginPass())
+MODULE_PASS("m68k-asm-printer-end", M68kAsmPrinterEndPass())
+#undef MODULE_PASS
+
 #ifndef MACHINE_FUNCTION_PASS
 #define MACHINE_FUNCTION_PASS(NAME, CREATE_PASS)
 #endif
+MACHINE_FUNCTION_PASS("m68k-asm-printer", M68kAsmPrinterPass())
 MACHINE_FUNCTION_PASS("m68k-collapse-movem", M68kCollapseMOVEMPass())
 MACHINE_FUNCTION_PASS("m68k-create-global-base-reg", M68kGlobalBaseRegPass())
 MACHINE_FUNCTION_PASS("m68k-expand-pseudo", M68kExpandPseudoPass())

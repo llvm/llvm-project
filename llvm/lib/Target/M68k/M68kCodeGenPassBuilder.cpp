@@ -7,6 +7,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "M68k.h"
+#include "M68kAsmPrinter.h"
 #include "M68kTargetMachine.h"
 #include "llvm/CodeGen/AtomicExpand.h"
 #include "llvm/CodeGen/GlobalISel/IRTranslator.h"
@@ -95,15 +96,15 @@ void M68kCodeGenPassBuilder::addPreEmitPass(PassManagerWrapper &PMW) {
 }
 
 void M68kCodeGenPassBuilder::addAsmPrinterBegin(PassManagerWrapper &PMW) {
-  // TODO(boomanaiden154): Add M68kAsmPrinterBeginPass when it has been ported.
+  addModulePass(M68kAsmPrinterBeginPass(), PMW, /*Force=*/true);
 }
 
 void M68kCodeGenPassBuilder::addAsmPrinter(PassManagerWrapper &PMW) {
-  // TODO(boomanaiden154): Add M68kAsmPrinterPass when it has been ported.
+  addMachineFunctionPass(M68kAsmPrinterPass(), PMW);
 }
 
 void M68kCodeGenPassBuilder::addAsmPrinterEnd(PassManagerWrapper &PMW) {
-  // TODO(boomanaiden154): Add M68kAsmPrinterEndPass when it has been ported.
+  addModulePass(M68kAsmPrinterEndPass(), PMW, /*Force=*/true);
 }
 
 void M68kTargetMachine::registerPassBuilderCallbacks(PassBuilder &PB){

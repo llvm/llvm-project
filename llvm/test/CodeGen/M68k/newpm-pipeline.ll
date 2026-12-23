@@ -33,6 +33,7 @@
 ; CHECK-NEXT:   safe-stack
 ; CHECK-NEXT:   stack-protector
 ; CHECK-NEXT:   verify
+; CHECK-NEXT: m68k-asm-printer-begin
 ; CHECK-NEXT: function
 ; CHECK-NEXT:   machine-function
 ; CHECK-NEXT:     m68k-isel
@@ -89,4 +90,6 @@
 ; CHECK-NEXT:     machine-sanmd
 ; CHECK-NEXT:     stack-frame-layout
 ; CHECK-NEXT:     verify
+; CHECK-NEXT:     m68k-asm-printer
 ; CHECK-NEXT:   free-machine-function
+; CHECK-NEXT: m68k-asm-printer-end
