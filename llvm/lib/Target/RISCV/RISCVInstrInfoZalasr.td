@@ -64,15 +64,15 @@ defm SD : SRL_r_aq_rl<0b011, "sd">;
 //===----------------------------------------------------------------------===//
 
 class PatLAQ<SDPatternOperator OpNode, RVInst Inst, ValueType vt = XLenVT>
-    : Pat<(vt (OpNode (XLenVT BasePtrZeroOffset:$rs1))),
-          (Inst BasePtrZeroOffset:$rs1)>;
+    : Pat<(vt (OpNode (XLenVT GPR:$rs1))),
+          (Inst GPR:$rs1)>;
 
 // n.b. this switches order of arguments
 //  to deal with the fact that SRL has addr, data
 //  while atomic_store has data, addr
 class PatSRL<SDPatternOperator OpNode, RVInst Inst, ValueType vt = XLenVT>
-    : Pat<(OpNode (vt GPR:$rs2), (XLenVT BasePtrZeroOffset:$rs1)),
-          (Inst GPR:$rs2, BasePtrZeroOffset:$rs1)>;
+    : Pat<(OpNode (vt GPR:$rs2), (XLenVT GPR:$rs1)),
+          (Inst GPR:$rs2, GPR:$rs1)>;
 
 
 let Predicates = [HasStdExtZalasr] in {

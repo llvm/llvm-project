@@ -142,17 +142,17 @@ def AddrRegZextReg3 : AddrRegZextReg<3>;
 // as the index, so the operands are emitted in that order.
 class UnscaledIndexLoadPat<PatFrag LoadOp, RVInst Inst, ValueType vt = XLenVT>
     : Pat<(vt (LoadOp (AddrRegReg0 (XLenVT GPR:$base), (XLenVT GPR:$index)))),
-          (Inst BasePtrZeroOffset:$base, GPR:$index)>;
+          (Inst GPR:$base, GPR:$index)>;
 
 class ScaledIndexLoadPat<PatFrag LoadOp, RVInst Inst, int Scale, ValueType vt = XLenVT>
     : Pat<(vt (LoadOp (!cast<AddrRegReg>("AddrRegReg" # Scale)
                       (XLenVT GPR:$base), (XLenVT GPR:$index)))),
-          (Inst BasePtrZeroOffset:$base, GPR:$index)>;
+          (Inst GPR:$base, GPR:$index)>;
 
 class ScaledZextIndexLoadPat<PatFrag LoadOp, RVInst Inst, int Scale, ValueType vt = XLenVT>
     : Pat<(vt (LoadOp (!cast<AddrRegZextReg>("AddrRegZextReg" # Scale)
                       (XLenVT GPR:$base), (XLenVT GPR:$index)))),
-          (Inst BasePtrZeroOffset:$base, GPR:$index)>;
+          (Inst GPR:$base, GPR:$index)>;
 
 // Patterns
 let Predicates = [HasStdExtZilx] in {
