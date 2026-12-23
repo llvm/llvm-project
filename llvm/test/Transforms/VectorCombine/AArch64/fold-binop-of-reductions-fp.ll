@@ -34,8 +34,10 @@ define float @fadd_of_reduce_fadd_scalable(<vscale x 4 x float> %v0, <vscale x 4
   ret float %res
 }
 
-; The merged reduction only keeps the fast-math flags that the binop and both
-; original reductions agree on.
+; Fast-math flag propagation: only rewrite-based flags (reassoc, arcp,
+; contract, afn) are intersected across the binop and both reductions.
+; Poison-generating flags (nnan, ninf, nsz) are dropped even when all three
+; inputs carry them.
 define float @fmf_intersected_not_widened(<16 x float> %v0, <16 x float> %v1, float %s0, float %s1) {
 ; CHECK-LABEL: define float @fmf_intersected_not_widened(
 ; CHECK-SAME: <16 x float> [[V0:%.*]], <16 x float> [[V1:%.*]], float [[S0:%.*]], float [[S1:%.*]]) #[[ATTR0]] {
@@ -46,6 +48,90 @@ define float @fmf_intersected_not_widened(<16 x float> %v0, <16 x float> %v1, fl
 ;
   %r0 = call reassoc float @llvm.vector.reduce.fadd.v16f32(float %s0, <16 x float> %v0)
   %r1 = call reassoc float @llvm.vector.reduce.fadd.v16f32(float %s1, <16 x float> %v1)
+  %res = fadd fast float %r0, %r1
+  ret float %res
+}
+
+define float @fmf_poison_flags_dropped_when_common(<16 x float> %v0, <16 x float> %v1, float %s0, float %s1) {
+; CHECK-LABEL: define float @fmf_poison_flags_dropped_when_common(
+; CHECK-SAME: <16 x float> [[V0:%.*]], <16 x float> [[V1:%.*]], float [[S0:%.*]], float [[S1:%.*]]) #[[ATTR0]] {
+; CHECK-NEXT:    [[TMP1:%.*]] = fadd reassoc <16 x float> [[V0]], [[V1]]
+; CHECK-NEXT:    [[TMP2:%.*]] = fadd reassoc float [[S0]], [[S1]]
+; CHECK-NEXT:    [[RES:%.*]] = call reassoc float @llvm.vector.reduce.fadd.v16f32(float [[TMP2]], <16 x float> [[TMP1]])
+; CHECK-NEXT:    ret float [[RES]]
+;
+  %r0 = call reassoc nnan ninf nsz float @llvm.vector.reduce.fadd.v16f32(float %s0, <16 x float> %v0)
+  %r1 = call reassoc nnan ninf nsz float @llvm.vector.reduce.fadd.v16f32(float %s1, <16 x float> %v1)
+  %res = fadd reassoc nnan ninf nsz float %r0, %r1
+  ret float %res
+}
+
+define float @fmf_rewrite_flags_partial_overlap(<16 x float> %v0, <16 x float> %v1, float %s0, float %s1) {
+; CHECK-LABEL: define float @fmf_rewrite_flags_partial_overlap(
+; CHECK-SAME: <16 x float> [[V0:%.*]], <16 x float> [[V1:%.*]], float [[S0:%.*]], float [[S1:%.*]]) #[[ATTR0]] {
+; CHECK-NEXT:    [[TMP1:%.*]] = fadd reassoc contract <16 x float> [[V0]], [[V1]]
+; CHECK-NEXT:    [[TMP2:%.*]] = fadd reassoc contract float [[S0]], [[S1]]
+; CHECK-NEXT:    [[RES:%.*]] = call reassoc contract float @llvm.vector.reduce.fadd.v16f32(float [[TMP2]], <16 x float> [[TMP1]])
+; CHECK-NEXT:    ret float [[RES]]
+;
+  %r0 = call reassoc arcp contract float @llvm.vector.reduce.fadd.v16f32(float %s0, <16 x float> %v0)
+  %r1 = call reassoc contract afn float @llvm.vector.reduce.fadd.v16f32(float %s1, <16 x float> %v1)
+  %res = fadd reassoc arcp contract afn float %r0, %r1
+  ret float %res
+}
+
+define float @fmf_rewrite_arcp_preserved(<16 x float> %v0, <16 x float> %v1, float %s0, float %s1) {
+; CHECK-LABEL: define float @fmf_rewrite_arcp_preserved(
+; CHECK-SAME: <16 x float> [[V0:%.*]], <16 x float> [[V1:%.*]], float [[S0:%.*]], float [[S1:%.*]]) #[[ATTR0]] {
+; CHECK-NEXT:    [[TMP1:%.*]] = fadd reassoc arcp <16 x float> [[V0]], [[V1]]
+; CHECK-NEXT:    [[TMP2:%.*]] = fadd reassoc arcp float [[S0]], [[S1]]
+; CHECK-NEXT:    [[RES:%.*]] = call reassoc arcp float @llvm.vector.reduce.fadd.v16f32(float [[TMP2]], <16 x float> [[TMP1]])
+; CHECK-NEXT:    ret float [[RES]]
+;
+  %r0 = call reassoc arcp float @llvm.vector.reduce.fadd.v16f32(float %s0, <16 x float> %v0)
+  %r1 = call reassoc arcp float @llvm.vector.reduce.fadd.v16f32(float %s1, <16 x float> %v1)
+  %res = fadd reassoc arcp float %r0, %r1
+  ret float %res
+}
+
+define float @fmf_rewrite_afn_preserved(<16 x float> %v0, <16 x float> %v1, float %s0, float %s1) {
+; CHECK-LABEL: define float @fmf_rewrite_afn_preserved(
+; CHECK-SAME: <16 x float> [[V0:%.*]], <16 x float> [[V1:%.*]], float [[S0:%.*]], float [[S1:%.*]]) #[[ATTR0]] {
+; CHECK-NEXT:    [[TMP1:%.*]] = fadd reassoc afn <16 x float> [[V0]], [[V1]]
+; CHECK-NEXT:    [[TMP2:%.*]] = fadd reassoc afn float [[S0]], [[S1]]
+; CHECK-NEXT:    [[RES:%.*]] = call reassoc afn float @llvm.vector.reduce.fadd.v16f32(float [[TMP2]], <16 x float> [[TMP1]])
+; CHECK-NEXT:    ret float [[RES]]
+;
+  %r0 = call reassoc afn float @llvm.vector.reduce.fadd.v16f32(float %s0, <16 x float> %v0)
+  %r1 = call reassoc afn float @llvm.vector.reduce.fadd.v16f32(float %s1, <16 x float> %v1)
+  %res = fadd reassoc afn float %r0, %r1
+  ret float %res
+}
+
+define float @fmf_fmul_all_fast(<16 x float> %v0, <16 x float> %v1, float %s0, float %s1) {
+; CHECK-LABEL: define float @fmf_fmul_all_fast(
+; CHECK-SAME: <16 x float> [[V0:%.*]], <16 x float> [[V1:%.*]], float [[S0:%.*]], float [[S1:%.*]]) #[[ATTR0]] {
+; CHECK-NEXT:    [[TMP1:%.*]] = fmul reassoc arcp contract afn <16 x float> [[V0]], [[V1]]
+; CHECK-NEXT:    [[TMP2:%.*]] = fmul reassoc arcp contract afn float [[S0]], [[S1]]
+; CHECK-NEXT:    [[RES:%.*]] = call reassoc arcp contract afn float @llvm.vector.reduce.fmul.v16f32(float [[TMP2]], <16 x float> [[TMP1]])
+; CHECK-NEXT:    ret float [[RES]]
+;
+  %r0 = call fast float @llvm.vector.reduce.fmul.v16f32(float %s0, <16 x float> %v0)
+  %r1 = call fast float @llvm.vector.reduce.fmul.v16f32(float %s1, <16 x float> %v1)
+  %res = fmul fast float %r0, %r1
+  ret float %res
+}
+
+define float @fmf_all_fast(<16 x float> %v0, <16 x float> %v1, float %s0, float %s1) {
+; CHECK-LABEL: define float @fmf_all_fast(
+; CHECK-SAME: <16 x float> [[V0:%.*]], <16 x float> [[V1:%.*]], float [[S0:%.*]], float [[S1:%.*]]) #[[ATTR0]] {
+; CHECK-NEXT:    [[TMP1:%.*]] = fadd reassoc arcp contract afn <16 x float> [[V0]], [[V1]]
+; CHECK-NEXT:    [[TMP2:%.*]] = fadd reassoc arcp contract afn float [[S0]], [[S1]]
+; CHECK-NEXT:    [[RES:%.*]] = call reassoc arcp contract afn float @llvm.vector.reduce.fadd.v16f32(float [[TMP2]], <16 x float> [[TMP1]])
+; CHECK-NEXT:    ret float [[RES]]
+;
+  %r0 = call fast float @llvm.vector.reduce.fadd.v16f32(float %s0, <16 x float> %v0)
+  %r1 = call fast float @llvm.vector.reduce.fadd.v16f32(float %s1, <16 x float> %v1)
   %res = fadd fast float %r0, %r1
   ret float %res
 }

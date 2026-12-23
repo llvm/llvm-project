@@ -1655,15 +1655,6 @@ bool VectorCombine::foldSelectsFromBitcast(Instruction &I) {
   return MadeChange;
 }
 
-static bool isReductionWithStartValue(Intrinsic::ID RdxID) {
-  return RdxID == Intrinsic::vector_reduce_fadd ||
-         RdxID == Intrinsic::vector_reduce_fmul;
-}
-
-static unsigned getReductionVectorArgIdx(Intrinsic::ID RdxID) {
-  return isReductionWithStartValue(RdxID) ? 1 : 0;
-}
-
 static void analyzeCostOfVecReduction(const IntrinsicInst &II,
                                       TTI::TargetCostKind CostKind,
                                       const TargetTransformInfo &TTI,
@@ -1671,7 +1662,7 @@ static void analyzeCostOfVecReduction(const IntrinsicInst &II,
                                       InstructionCost &CostAfterReduction) {
   Instruction *Op0, *Op1;
   Intrinsic::ID RdxID = II.getIntrinsicID();
-  Value *VecOp = II.getArgOperand(getReductionVectorArgIdx(RdxID));
+  Value *VecOp = II.getArgOperand(II.arg_size() - 1);
   auto *RedOp = dyn_cast<Instruction>(VecOp);
   auto *VecRedTy = cast<VectorType>(VecOp->getType());
   unsigned ReductionOpc = getArithmeticReductionInstruction(RdxID);
@@ -1715,7 +1706,7 @@ static void analyzeCostOfVecReduction(const IntrinsicInst &II,
   }
 
   std::optional<FastMathFlags> FMF;
-  if (isReductionWithStartValue(RdxID))
+  if (isa<FPMathOperator>(II))
     FMF = II.getFastMathFlags();
   CostAfterReduction =
       TTI.getArithmeticReductionCost(ReductionOpc, VecRedTy, FMF, CostKind);
@@ -1741,27 +1732,26 @@ bool VectorCombine::foldBinopOfReductions(Instruction &I) {
   if (!II0 || !II1)
     return false;
 
-  unsigned VecArgIdx = getReductionVectorArgIdx(ReductionIID);
+  unsigned VecArgIdx = II0->arg_size() - 1;
   Value *V0 = II0->getArgOperand(VecArgIdx);
   Value *V1 = II1->getArgOperand(VecArgIdx);
   auto *VTy = cast<VectorType>(V0->getType());
   if (V1->getType() != VTy)
     return false;
 
-  bool HasStartValue = isReductionWithStartValue(ReductionIID);
+  bool HasStartValue = II0->arg_size() == 2;
   std::optional<FastMathFlags> FMF;
   if (HasStartValue) {
     // fadd/fmul are the only reductions with a scalar start operand, and unlike
     // the integer reductions they are ordered unless fast-math allows
     // reassociation. Merging two of them reassociates the combined reduction,
-    // so require 'reassoc' on the binop and both reductions. Intersect their
-    // fast-math flags rather than adopting any single operand's flags, so the
-    // merged reduction never gains a flag its sources lacked -- notably
-    // 'contract' (which could authorize a new FMA) or 'nsz' (which affects the
-    // sign of zero results once the reduction is reassociated).
-    FastMathFlags CommonFMF = I.getFastMathFlags();
-    CommonFMF &= II0->getFastMathFlags();
-    CommonFMF &= II1->getFastMathFlags();
+    // so require 'reassoc' on the binop and both reductions. Intersect only
+    // rewrite flags (dropping value flags like ninf/nnan/nsz) so the newly
+    // created intermediate binops cannot introduce poison.
+    FastMathFlags CommonFMF = FastMathFlags::intersectRewrite(
+        I.getFastMathFlags(),
+        FastMathFlags::intersectRewrite(II0->getFastMathFlags(),
+                                        II1->getFastMathFlags()));
     if (!CommonFMF.allowReassoc())
       return false;
     FMF = CommonFMF;
@@ -1772,18 +1762,18 @@ bool VectorCombine::foldBinopOfReductions(Instruction &I) {
 
   unsigned ReductionOpc = getArithmeticReductionInstruction(ReductionIID);
 
+  InstructionCost OldCost = 0;
+  InstructionCost NewCost = 0;
   InstructionCost CostOfRedOperand0 = 0;
   InstructionCost CostOfRed0 = 0;
   InstructionCost CostOfRedOperand1 = 0;
   InstructionCost CostOfRed1 = 0;
   analyzeCostOfVecReduction(*II0, CostKind, TTI, CostOfRedOperand0, CostOfRed0);
   analyzeCostOfVecReduction(*II1, CostKind, TTI, CostOfRedOperand1, CostOfRed1);
-  InstructionCost OldCost =
-      CostOfRed0 + CostOfRed1 + TTI.getInstructionCost(&I, CostKind);
-  InstructionCost NewCost =
-      CostOfRedOperand0 + CostOfRedOperand1 +
-      TTI.getArithmeticInstrCost(BinOpOpc, VTy, CostKind) +
-      TTI.getArithmeticReductionCost(ReductionOpc, VTy, FMF, CostKind);
+  OldCost = CostOfRed0 + CostOfRed1 + TTI.getInstructionCost(&I, CostKind);
+  NewCost = CostOfRedOperand0 + CostOfRedOperand1 +
+            TTI.getArithmeticInstrCost(BinOpOpc, VTy, CostKind) +
+            TTI.getArithmeticReductionCost(ReductionOpc, VTy, FMF, CostKind);
   if (HasStartValue)
     NewCost += TTI.getArithmeticInstrCost(
         BinOpOpc, II0->getArgOperand(0)->getType(), CostKind);
