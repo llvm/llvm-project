@@ -3109,3 +3109,384 @@ define i64 @test_parity_i64(i64 %a) {
   %2 = and i64 %1, 1
   ret i64 %2
 }
+
+define i64 @test_ctpop_i64_mask24(i64 %a) nounwind {
+; RV32I-LABEL: test_ctpop_i64_mask24:
+; RV32I:       # %bb.0:
+; RV32I-NEXT:    lui a1, 1365
+; RV32I-NEXT:    slli a2, a0, 8
+; RV32I-NEXT:    srli a0, a0, 1
+; RV32I-NEXT:    addi a1, a1, 1365
+; RV32I-NEXT:    srli a2, a2, 8
+; RV32I-NEXT:    and a0, a0, a1
+; RV32I-NEXT:    sub a2, a2, a0
+; RV32I-NEXT:    lui a0, 209715
+; RV32I-NEXT:    addi a0, a0, 819
+; RV32I-NEXT:    srli a1, a2, 2
+; RV32I-NEXT:    and a2, a2, a0
+; RV32I-NEXT:    and a0, a1, a0
+; RV32I-NEXT:    add a0, a2, a0
+; RV32I-NEXT:    srli a1, a0, 4
+; RV32I-NEXT:    lui a2, 61681
+; RV32I-NEXT:    add a0, a0, a1
+; RV32I-NEXT:    addi a1, a2, -241
+; RV32I-NEXT:    and a0, a0, a1
+; RV32I-NEXT:    slli a1, a0, 8
+; RV32I-NEXT:    add a0, a0, a1
+; RV32I-NEXT:    slli a1, a0, 16
+; RV32I-NEXT:    add a0, a0, a1
+; RV32I-NEXT:    srli a0, a0, 24
+; RV32I-NEXT:    li a1, 0
+; RV32I-NEXT:    ret
+;
+; RV64I-LABEL: test_ctpop_i64_mask24:
+; RV64I:       # %bb.0:
+; RV64I-NEXT:    lui a1, 1365
+; RV64I-NEXT:    lui a2, 209715
+; RV64I-NEXT:    slli a3, a0, 40
+; RV64I-NEXT:    srli a0, a0, 1
+; RV64I-NEXT:    srli a3, a3, 40
+; RV64I-NEXT:    addi a1, a1, 1365
+; RV64I-NEXT:    addi a2, a2, 819
+; RV64I-NEXT:    and a0, a0, a1
+; RV64I-NEXT:    slli a1, a2, 32
+; RV64I-NEXT:    sub a3, a3, a0
+; RV64I-NEXT:    add a1, a2, a1
+; RV64I-NEXT:    and a0, a3, a1
+; RV64I-NEXT:    srli a3, a3, 2
+; RV64I-NEXT:    and a1, a3, a1
+; RV64I-NEXT:    lui a2, 61681
+; RV64I-NEXT:    add a0, a0, a1
+; RV64I-NEXT:    addi a1, a2, -241
+; RV64I-NEXT:    srli a2, a0, 4
+; RV64I-NEXT:    slli a3, a1, 32
+; RV64I-NEXT:    add a0, a0, a2
+; RV64I-NEXT:    add a1, a1, a3
+; RV64I-NEXT:    and a0, a0, a1
+; RV64I-NEXT:    slli a1, a0, 8
+; RV64I-NEXT:    add a0, a0, a1
+; RV64I-NEXT:    slli a1, a0, 16
+; RV64I-NEXT:    add a0, a0, a1
+; RV64I-NEXT:    srli a0, a0, 56
+; RV64I-NEXT:    ret
+;
+; RV32M-LABEL: test_ctpop_i64_mask24:
+; RV32M:       # %bb.0:
+; RV32M-NEXT:    lui a1, 1365
+; RV32M-NEXT:    slli a2, a0, 8
+; RV32M-NEXT:    srli a0, a0, 1
+; RV32M-NEXT:    addi a1, a1, 1365
+; RV32M-NEXT:    srli a2, a2, 8
+; RV32M-NEXT:    and a0, a0, a1
+; RV32M-NEXT:    sub a2, a2, a0
+; RV32M-NEXT:    lui a0, 209715
+; RV32M-NEXT:    addi a0, a0, 819
+; RV32M-NEXT:    srli a1, a2, 2
+; RV32M-NEXT:    and a2, a2, a0
+; RV32M-NEXT:    and a0, a1, a0
+; RV32M-NEXT:    add a0, a2, a0
+; RV32M-NEXT:    srli a1, a0, 4
+; RV32M-NEXT:    lui a2, 61681
+; RV32M-NEXT:    add a0, a0, a1
+; RV32M-NEXT:    addi a1, a2, -241
+; RV32M-NEXT:    lui a2, 4112
+; RV32M-NEXT:    and a0, a0, a1
+; RV32M-NEXT:    addi a1, a2, 257
+; RV32M-NEXT:    mul a0, a0, a1
+; RV32M-NEXT:    srli a0, a0, 24
+; RV32M-NEXT:    li a1, 0
+; RV32M-NEXT:    ret
+;
+; RV64M-LABEL: test_ctpop_i64_mask24:
+; RV64M:       # %bb.0:
+; RV64M-NEXT:    lui a1, 1365
+; RV64M-NEXT:    slli a2, a0, 40
+; RV64M-NEXT:    srli a0, a0, 1
+; RV64M-NEXT:    addi a1, a1, 1365
+; RV64M-NEXT:    srli a2, a2, 40
+; RV64M-NEXT:    lui a3, 209715
+; RV64M-NEXT:    and a0, a0, a1
+; RV64M-NEXT:    addi a1, a3, 819
+; RV64M-NEXT:    sub a2, a2, a0
+; RV64M-NEXT:    slli a0, a1, 32
+; RV64M-NEXT:    add a0, a1, a0
+; RV64M-NEXT:    srli a1, a2, 2
+; RV64M-NEXT:    and a2, a2, a0
+; RV64M-NEXT:    and a0, a1, a0
+; RV64M-NEXT:    add a0, a2, a0
+; RV64M-NEXT:    srli a1, a0, 4
+; RV64M-NEXT:    add a0, a0, a1
+; RV64M-NEXT:    lui a1, 61681
+; RV64M-NEXT:    addi a1, a1, -241
+; RV64M-NEXT:    lui a2, 4112
+; RV64M-NEXT:    slli a3, a1, 32
+; RV64M-NEXT:    addi a2, a2, 257
+; RV64M-NEXT:    add a1, a1, a3
+; RV64M-NEXT:    slli a3, a2, 32
+; RV64M-NEXT:    and a0, a0, a1
+; RV64M-NEXT:    add a2, a2, a3
+; RV64M-NEXT:    mul a0, a0, a2
+; RV64M-NEXT:    srli a0, a0, 56
+; RV64M-NEXT:    ret
+;
+; RV32ZBB-LABEL: test_ctpop_i64_mask24:
+; RV32ZBB:       # %bb.0:
+; RV32ZBB-NEXT:    slli a0, a0, 8
+; RV32ZBB-NEXT:    srli a0, a0, 8
+; RV32ZBB-NEXT:    cpop a0, a0
+; RV32ZBB-NEXT:    li a1, 0
+; RV32ZBB-NEXT:    ret
+;
+; RV64ZBB-LABEL: test_ctpop_i64_mask24:
+; RV64ZBB:       # %bb.0:
+; RV64ZBB-NEXT:    slli a0, a0, 40
+; RV64ZBB-NEXT:    srli a0, a0, 40
+; RV64ZBB-NEXT:    cpopw a0, a0
+; RV64ZBB-NEXT:    ret
+;
+; RV32XTHEADBB-LABEL: test_ctpop_i64_mask24:
+; RV32XTHEADBB:       # %bb.0:
+; RV32XTHEADBB-NEXT:    lui a1, 1365
+; RV32XTHEADBB-NEXT:    srli a2, a0, 1
+; RV32XTHEADBB-NEXT:    addi a1, a1, 1365
+; RV32XTHEADBB-NEXT:    th.extu a0, a0, 23, 0
+; RV32XTHEADBB-NEXT:    and a1, a2, a1
+; RV32XTHEADBB-NEXT:    sub a0, a0, a1
+; RV32XTHEADBB-NEXT:    lui a1, 209715
+; RV32XTHEADBB-NEXT:    addi a1, a1, 819
+; RV32XTHEADBB-NEXT:    srli a2, a0, 2
+; RV32XTHEADBB-NEXT:    and a0, a0, a1
+; RV32XTHEADBB-NEXT:    and a1, a2, a1
+; RV32XTHEADBB-NEXT:    add a0, a0, a1
+; RV32XTHEADBB-NEXT:    srli a1, a0, 4
+; RV32XTHEADBB-NEXT:    lui a2, 61681
+; RV32XTHEADBB-NEXT:    add a0, a0, a1
+; RV32XTHEADBB-NEXT:    addi a1, a2, -241
+; RV32XTHEADBB-NEXT:    and a0, a0, a1
+; RV32XTHEADBB-NEXT:    slli a1, a0, 8
+; RV32XTHEADBB-NEXT:    add a0, a0, a1
+; RV32XTHEADBB-NEXT:    slli a1, a0, 16
+; RV32XTHEADBB-NEXT:    add a0, a0, a1
+; RV32XTHEADBB-NEXT:    srli a0, a0, 24
+; RV32XTHEADBB-NEXT:    li a1, 0
+; RV32XTHEADBB-NEXT:    ret
+;
+; RV64XTHEADBB-LABEL: test_ctpop_i64_mask24:
+; RV64XTHEADBB:       # %bb.0:
+; RV64XTHEADBB-NEXT:    lui a1, 1365
+; RV64XTHEADBB-NEXT:    th.extu a2, a0, 23, 0
+; RV64XTHEADBB-NEXT:    srli a0, a0, 1
+; RV64XTHEADBB-NEXT:    lui a3, 209715
+; RV64XTHEADBB-NEXT:    addi a1, a1, 1365
+; RV64XTHEADBB-NEXT:    addi a3, a3, 819
+; RV64XTHEADBB-NEXT:    and a0, a0, a1
+; RV64XTHEADBB-NEXT:    slli a1, a3, 32
+; RV64XTHEADBB-NEXT:    sub a2, a2, a0
+; RV64XTHEADBB-NEXT:    add a1, a3, a1
+; RV64XTHEADBB-NEXT:    and a0, a2, a1
+; RV64XTHEADBB-NEXT:    srli a2, a2, 2
+; RV64XTHEADBB-NEXT:    and a1, a2, a1
+; RV64XTHEADBB-NEXT:    lui a2, 61681
+; RV64XTHEADBB-NEXT:    add a0, a0, a1
+; RV64XTHEADBB-NEXT:    addi a1, a2, -241
+; RV64XTHEADBB-NEXT:    srli a2, a0, 4
+; RV64XTHEADBB-NEXT:    slli a3, a1, 32
+; RV64XTHEADBB-NEXT:    add a0, a0, a2
+; RV64XTHEADBB-NEXT:    add a1, a1, a3
+; RV64XTHEADBB-NEXT:    and a0, a0, a1
+; RV64XTHEADBB-NEXT:    slli a1, a0, 8
+; RV64XTHEADBB-NEXT:    add a0, a0, a1
+; RV64XTHEADBB-NEXT:    slli a1, a0, 16
+; RV64XTHEADBB-NEXT:    add a0, a0, a1
+; RV64XTHEADBB-NEXT:    srli a0, a0, 56
+; RV64XTHEADBB-NEXT:    ret
+  %1 = and i64 %a, 16777215
+  %2 = call i64 @llvm.ctpop.i64(i64 %1)
+  ret i64 %2
+}
+
+define i64 @test_ctpop_i64_hi32(i64 %a) nounwind {
+; RV32I-LABEL: test_ctpop_i64_hi32:
+; RV32I:       # %bb.0:
+; RV32I-NEXT:    lui a0, 349525
+; RV32I-NEXT:    srli a2, a1, 1
+; RV32I-NEXT:    addi a0, a0, 1365
+; RV32I-NEXT:    and a0, a2, a0
+; RV32I-NEXT:    sub a1, a1, a0
+; RV32I-NEXT:    lui a0, 209715
+; RV32I-NEXT:    addi a0, a0, 819
+; RV32I-NEXT:    srli a2, a1, 2
+; RV32I-NEXT:    and a1, a1, a0
+; RV32I-NEXT:    and a0, a2, a0
+; RV32I-NEXT:    add a0, a1, a0
+; RV32I-NEXT:    srli a1, a0, 4
+; RV32I-NEXT:    lui a2, 61681
+; RV32I-NEXT:    add a0, a0, a1
+; RV32I-NEXT:    addi a1, a2, -241
+; RV32I-NEXT:    and a0, a0, a1
+; RV32I-NEXT:    slli a1, a0, 8
+; RV32I-NEXT:    add a0, a0, a1
+; RV32I-NEXT:    slli a1, a0, 16
+; RV32I-NEXT:    add a0, a0, a1
+; RV32I-NEXT:    srli a0, a0, 24
+; RV32I-NEXT:    li a1, 0
+; RV32I-NEXT:    ret
+;
+; RV64I-LABEL: test_ctpop_i64_hi32:
+; RV64I:       # %bb.0:
+; RV64I-NEXT:    lui a1, 349525
+; RV64I-NEXT:    srli a2, a0, 32
+; RV64I-NEXT:    srli a0, a0, 33
+; RV64I-NEXT:    lui a3, 209715
+; RV64I-NEXT:    addi a1, a1, 1365
+; RV64I-NEXT:    addi a3, a3, 819
+; RV64I-NEXT:    and a0, a0, a1
+; RV64I-NEXT:    slli a1, a3, 32
+; RV64I-NEXT:    sub a2, a2, a0
+; RV64I-NEXT:    add a1, a3, a1
+; RV64I-NEXT:    and a0, a2, a1
+; RV64I-NEXT:    srli a2, a2, 2
+; RV64I-NEXT:    and a1, a2, a1
+; RV64I-NEXT:    lui a2, 61681
+; RV64I-NEXT:    add a0, a0, a1
+; RV64I-NEXT:    addi a1, a2, -241
+; RV64I-NEXT:    srli a2, a0, 4
+; RV64I-NEXT:    slli a3, a1, 32
+; RV64I-NEXT:    add a0, a0, a2
+; RV64I-NEXT:    add a1, a1, a3
+; RV64I-NEXT:    and a0, a0, a1
+; RV64I-NEXT:    slli a1, a0, 8
+; RV64I-NEXT:    add a0, a0, a1
+; RV64I-NEXT:    slli a1, a0, 16
+; RV64I-NEXT:    add a0, a0, a1
+; RV64I-NEXT:    srli a0, a0, 56
+; RV64I-NEXT:    ret
+;
+; RV32M-LABEL: test_ctpop_i64_hi32:
+; RV32M:       # %bb.0:
+; RV32M-NEXT:    lui a0, 349525
+; RV32M-NEXT:    srli a2, a1, 1
+; RV32M-NEXT:    addi a0, a0, 1365
+; RV32M-NEXT:    and a0, a2, a0
+; RV32M-NEXT:    lui a2, 209715
+; RV32M-NEXT:    sub a1, a1, a0
+; RV32M-NEXT:    addi a0, a2, 819
+; RV32M-NEXT:    srli a2, a1, 2
+; RV32M-NEXT:    and a1, a1, a0
+; RV32M-NEXT:    and a0, a2, a0
+; RV32M-NEXT:    add a0, a1, a0
+; RV32M-NEXT:    srli a1, a0, 4
+; RV32M-NEXT:    lui a2, 61681
+; RV32M-NEXT:    add a0, a0, a1
+; RV32M-NEXT:    addi a1, a2, -241
+; RV32M-NEXT:    lui a2, 4112
+; RV32M-NEXT:    and a0, a0, a1
+; RV32M-NEXT:    addi a1, a2, 257
+; RV32M-NEXT:    mul a0, a0, a1
+; RV32M-NEXT:    srli a0, a0, 24
+; RV32M-NEXT:    li a1, 0
+; RV32M-NEXT:    ret
+;
+; RV64M-LABEL: test_ctpop_i64_hi32:
+; RV64M:       # %bb.0:
+; RV64M-NEXT:    lui a1, 349525
+; RV64M-NEXT:    srli a2, a0, 32
+; RV64M-NEXT:    srli a0, a0, 33
+; RV64M-NEXT:    addi a1, a1, 1365
+; RV64M-NEXT:    lui a3, 209715
+; RV64M-NEXT:    and a0, a0, a1
+; RV64M-NEXT:    addi a1, a3, 819
+; RV64M-NEXT:    sub a2, a2, a0
+; RV64M-NEXT:    slli a0, a1, 32
+; RV64M-NEXT:    add a0, a1, a0
+; RV64M-NEXT:    srli a1, a2, 2
+; RV64M-NEXT:    and a2, a2, a0
+; RV64M-NEXT:    and a0, a1, a0
+; RV64M-NEXT:    add a0, a2, a0
+; RV64M-NEXT:    srli a1, a0, 4
+; RV64M-NEXT:    lui a2, 61681
+; RV64M-NEXT:    add a0, a0, a1
+; RV64M-NEXT:    addi a1, a2, -241
+; RV64M-NEXT:    lui a2, 4112
+; RV64M-NEXT:    slli a3, a1, 32
+; RV64M-NEXT:    addi a2, a2, 257
+; RV64M-NEXT:    add a1, a1, a3
+; RV64M-NEXT:    slli a3, a2, 32
+; RV64M-NEXT:    and a0, a0, a1
+; RV64M-NEXT:    add a2, a2, a3
+; RV64M-NEXT:    mul a0, a0, a2
+; RV64M-NEXT:    srli a0, a0, 56
+; RV64M-NEXT:    ret
+;
+; RV32ZBB-LABEL: test_ctpop_i64_hi32:
+; RV32ZBB:       # %bb.0:
+; RV32ZBB-NEXT:    mv a0, a1
+; RV32ZBB-NEXT:    li a1, 0
+; RV32ZBB-NEXT:    cpop a0, a0
+; RV32ZBB-NEXT:    ret
+;
+; RV64ZBB-LABEL: test_ctpop_i64_hi32:
+; RV64ZBB:       # %bb.0:
+; RV64ZBB-NEXT:    srli a0, a0, 32
+; RV64ZBB-NEXT:    cpopw a0, a0
+; RV64ZBB-NEXT:    ret
+;
+; RV32XTHEADBB-LABEL: test_ctpop_i64_hi32:
+; RV32XTHEADBB:       # %bb.0:
+; RV32XTHEADBB-NEXT:    lui a0, 349525
+; RV32XTHEADBB-NEXT:    srli a2, a1, 1
+; RV32XTHEADBB-NEXT:    addi a0, a0, 1365
+; RV32XTHEADBB-NEXT:    and a0, a2, a0
+; RV32XTHEADBB-NEXT:    sub a1, a1, a0
+; RV32XTHEADBB-NEXT:    lui a0, 209715
+; RV32XTHEADBB-NEXT:    addi a0, a0, 819
+; RV32XTHEADBB-NEXT:    srli a2, a1, 2
+; RV32XTHEADBB-NEXT:    and a1, a1, a0
+; RV32XTHEADBB-NEXT:    and a0, a2, a0
+; RV32XTHEADBB-NEXT:    add a0, a1, a0
+; RV32XTHEADBB-NEXT:    srli a1, a0, 4
+; RV32XTHEADBB-NEXT:    lui a2, 61681
+; RV32XTHEADBB-NEXT:    add a0, a0, a1
+; RV32XTHEADBB-NEXT:    addi a1, a2, -241
+; RV32XTHEADBB-NEXT:    and a0, a0, a1
+; RV32XTHEADBB-NEXT:    slli a1, a0, 8
+; RV32XTHEADBB-NEXT:    add a0, a0, a1
+; RV32XTHEADBB-NEXT:    slli a1, a0, 16
+; RV32XTHEADBB-NEXT:    add a0, a0, a1
+; RV32XTHEADBB-NEXT:    srli a0, a0, 24
+; RV32XTHEADBB-NEXT:    li a1, 0
+; RV32XTHEADBB-NEXT:    ret
+;
+; RV64XTHEADBB-LABEL: test_ctpop_i64_hi32:
+; RV64XTHEADBB:       # %bb.0:
+; RV64XTHEADBB-NEXT:    lui a1, 349525
+; RV64XTHEADBB-NEXT:    srli a2, a0, 32
+; RV64XTHEADBB-NEXT:    srli a0, a0, 33
+; RV64XTHEADBB-NEXT:    lui a3, 209715
+; RV64XTHEADBB-NEXT:    addi a1, a1, 1365
+; RV64XTHEADBB-NEXT:    addi a3, a3, 819
+; RV64XTHEADBB-NEXT:    and a0, a0, a1
+; RV64XTHEADBB-NEXT:    slli a1, a3, 32
+; RV64XTHEADBB-NEXT:    sub a2, a2, a0
+; RV64XTHEADBB-NEXT:    add a1, a3, a1
+; RV64XTHEADBB-NEXT:    and a0, a2, a1
+; RV64XTHEADBB-NEXT:    srli a2, a2, 2
+; RV64XTHEADBB-NEXT:    and a1, a2, a1
+; RV64XTHEADBB-NEXT:    lui a2, 61681
+; RV64XTHEADBB-NEXT:    add a0, a0, a1
+; RV64XTHEADBB-NEXT:    addi a1, a2, -241
+; RV64XTHEADBB-NEXT:    srli a2, a0, 4
+; RV64XTHEADBB-NEXT:    slli a3, a1, 32
+; RV64XTHEADBB-NEXT:    add a0, a0, a2
+; RV64XTHEADBB-NEXT:    add a1, a1, a3
+; RV64XTHEADBB-NEXT:    and a0, a0, a1
+; RV64XTHEADBB-NEXT:    slli a1, a0, 8
+; RV64XTHEADBB-NEXT:    add a0, a0, a1
+; RV64XTHEADBB-NEXT:    slli a1, a0, 16
+; RV64XTHEADBB-NEXT:    add a0, a0, a1
+; RV64XTHEADBB-NEXT:    srli a0, a0, 56
+; RV64XTHEADBB-NEXT:    ret
+  %1 = lshr i64 %a, 32
+  %2 = call i64 @llvm.ctpop.i64(i64 %1)
+  ret i64 %2
+}
