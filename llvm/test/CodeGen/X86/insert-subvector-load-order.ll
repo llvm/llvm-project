@@ -6,8 +6,8 @@
 define <8 x i64> @insert_subvector_load_order(ptr dereferenceable(80) %p, <8 x i64> %rhs) nofree {
 ; CHECK-LABEL: insert_subvector_load_order:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    movq $0, 72(%rdi)
 ; CHECK-NEXT:    vpaddq 16(%rdi), %zmm0, %zmm0
+; CHECK-NEXT:    movq $0, 72(%rdi)
 ; CHECK-NEXT:    retq
   %old = load <10 x i64>, ptr %p, align 8
   %before = shufflevector <10 x i64> %old, <10 x i64> poison, <8 x i32> <i32 2, i32 3, i32 4, i32 5, i32 6, i32 7, i32 8, i32 9>
