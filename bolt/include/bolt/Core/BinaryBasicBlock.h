@@ -500,10 +500,18 @@ public:
   /// Return iterator to the first non-pseudo instruction or end()
   /// if no such instruction was found.
   iterator getFirstNonPseudo();
+  const_iterator getFirstNonPseudo() const {
+    return const_cast<BinaryBasicBlock *>(this)->getFirstNonPseudo();
+  }
 
   /// Return a pointer to the first non-pseudo instruction in this basic
   /// block.  Returns nullptr if none exists.
   MCInst *getFirstNonPseudoInstr() {
+    auto II = getFirstNonPseudo();
+    return II == Instructions.end() ? nullptr : &*II;
+  }
+
+  const MCInst *getFirstNonPseudoInstr() const {
     auto II = getFirstNonPseudo();
     return II == Instructions.end() ? nullptr : &*II;
   }
@@ -760,6 +768,19 @@ public:
   iterator insertInstruction(iterator At, MCInst &NewInst) {
     adjustNumPseudos(NewInst, 1);
     return Instructions.insert(At, NewInst);
+  }
+
+  /// Insert [\p Begin, \p End) before \p At, which may be end(). The source
+  /// iterators must be multipass and the range must not refer to instructions
+  /// in this block. Return the iterator following the inserted range, or \p At
+  /// if the range is empty.
+  template <typename Itr>
+  iterator insertInstructions(iterator At, Itr Begin, Itr End) {
+    if (Begin == End)
+      return At;
+    adjustNumPseudos(Begin, End, 1);
+    auto InsertedAt = Instructions.insert(At, Begin, End);
+    return std::next(InsertedAt, std::distance(Begin, End));
   }
 
   /// Helper to retrieve any terminators in \p BB before \p Pos. This is used

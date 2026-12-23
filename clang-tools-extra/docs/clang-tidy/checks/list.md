@@ -118,6 +118,7 @@ readability/*
 | {doc}`bugprone-integer-division <bugprone/integer-division>` |  |
 | {doc}`bugprone-invalid-enum-default-initialization <bugprone/invalid-enum-default-initialization>` |  |
 | {doc}`bugprone-lambda-function-name <bugprone/lambda-function-name>` |  |
+| {doc}`bugprone-macro-condition <bugprone/macro-condition>` |  |
 | {doc}`bugprone-macro-parentheses <bugprone/macro-parentheses>` | Yes |
 | {doc}`bugprone-macro-repeated-side-effects <bugprone/macro-repeated-side-effects>` |  |
 | {doc}`bugprone-misleading-setter-of-reference <bugprone/misleading-setter-of-reference>` |  |
@@ -182,6 +183,7 @@ readability/*
 | {doc}`bugprone-unhandled-self-assignment <bugprone/unhandled-self-assignment>` |  |
 | {doc}`bugprone-unintended-char-ostream-output <bugprone/unintended-char-ostream-output>` | Yes |
 | {doc}`bugprone-unique-ptr-array-mismatch <bugprone/unique-ptr-array-mismatch>` | Yes |
+| {doc}`bugprone-unsafe-format-string <bugprone/unsafe-format-string>` |  |
 | {doc}`bugprone-unsafe-functions <bugprone/unsafe-functions>` |  |
 | {doc}`bugprone-unsafe-to-allow-exceptions <bugprone/unsafe-to-allow-exceptions>` |  |
 | {doc}`bugprone-unused-local-non-trivial-variable <bugprone/unused-local-non-trivial-variable>` |  |

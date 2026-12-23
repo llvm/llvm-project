@@ -78,16 +78,6 @@
 
 using namespace llvm;
 
-#ifdef EXPENSIVE_CHECKS
-static bool ClobberNonLive = true;
-#else
-static bool ClobberNonLive = false;
-#endif
-
-static cl::opt<bool, true> ClobberNonLiveOverride("rs4gc-clobber-non-live",
-                                                  cl::location(ClobberNonLive),
-                                                  cl::Hidden);
-
 /// The IR fed into RewriteStatepointsForGC may have had attributes and
 /// metadata implying dereferenceability that are no longer valid/correct after
 /// RewriteStatepointsForGC has run. This is because semantically, after
@@ -1495,39 +1485,15 @@ static void CreateGCRelocates(ArrayRef<Value *> LiveVariables,
   };
   Module *M = StatepointToken->getModule();
 
-  // All gc_relocate are generated as i8 addrspace(1)* (or a vector type whose
-  // element type is i8 addrspace(1)*). We originally generated unique
-  // declarations for each pointer type, but this proved problematic because
-  // the intrinsic mangling code is incomplete and fragile.  Since we're moving
-  // towards a single unified pointer type anyways, we can just cast everything
-  // to an i8* of the right address space.  A bitcast is added later to convert
-  // gc_relocate to the actual value's type.
-  auto getGCRelocateDecl = [&](Type *Ty) {
-    assert(isHandledGCPointerType(Ty, GC));
-    auto AS = Ty->getScalarType()->getPointerAddressSpace();
-    Type *NewTy = PointerType::get(M->getContext(), AS);
-    if (auto *VT = dyn_cast<VectorType>(Ty))
-      NewTy = FixedVectorType::get(NewTy,
-                                   cast<FixedVectorType>(VT)->getNumElements());
-    return Intrinsic::getOrInsertDeclaration(
-        M, Intrinsic::experimental_gc_relocate, {NewTy});
-  };
-
-  // Lazily populated map from input types to the canonicalized form mentioned
-  // in the comment above.  This should probably be cached somewhere more
-  // broadly.
-  DenseMap<Type *, Function *> TypeToDeclMap;
-
   for (unsigned i = 0; i < LiveVariables.size(); i++) {
     // Generate the gc.relocate call and save the result
     Value *BaseIdx = Builder.getInt32(FindIndex(LiveVariables, BasePtrs[i]));
     Value *LiveIdx = Builder.getInt32(i);
 
     Type *Ty = LiveVariables[i]->getType();
-    auto [It, Inserted] = TypeToDeclMap.try_emplace(Ty);
-    if (Inserted)
-      It->second = getGCRelocateDecl(Ty);
-    Function *GCRelocateDecl = It->second;
+    assert(isHandledGCPointerType(Ty, GC));
+    Function *GCRelocateDecl = Intrinsic::getOrInsertDeclaration(
+        M, Intrinsic::experimental_gc_relocate, {Ty});
 
     // only specify a debug name if we can give a useful one
     CallInst *Reloc = Builder.CreateCall(
@@ -1994,9 +1960,10 @@ static void insertRematerializationStores(
 }
 
 /// Do all the relocation update via allocas and mem2reg
-static void relocationViaAlloca(
-    Function &F, DominatorTree &DT, ArrayRef<Value *> Live,
-    ArrayRef<PartiallyConstructedSafepointRecord> Records) {
+static void
+relocationViaAlloca(const ScalarOptions &Opts, Function &F, DominatorTree &DT,
+                    ArrayRef<Value *> Live,
+                    ArrayRef<PartiallyConstructedSafepointRecord> Records) {
 #ifndef NDEBUG
   // record initial number of (static) allocas; we'll check we have the same
   // number when we get done.
@@ -2068,7 +2035,12 @@ static void relocationViaAlloca(
     insertRematerializationStores(Info.RematerializedValues, AllocaMap,
                                   VisitedLiveValues);
 
-    if (ClobberNonLive) {
+#ifdef EXPENSIVE_CHECKS
+    constexpr bool ClobberNonLiveDefault = true;
+#else
+    constexpr bool ClobberNonLiveDefault = false;
+#endif
+    if (valueOr(Opts.rs4gc_clobber_non_live, ClobberNonLiveDefault)) {
       // As a debugging aid, pretend that an unrelocated pointer becomes null at
       // the gc.statepoint.  This will turn some subtle GC problems into
       // slightly easier to debug SEGVs.  Note that on large IR files with
@@ -2474,7 +2446,7 @@ static void rematerializeLiveValuesAtUses(
     //   place (first use in block, but after Def) and analyze if there is
     //   statepoint between uses in the block.
     while (!Cand->user_empty()) {
-      Instruction *UserI = cast<Instruction>(*Cand->user_begin());
+      Instruction *UserI = *Cand->user_begin();
       Instruction *RematChain =
           rematerializeChain(Record.ChainToBase, UserI->getIterator(),
                              Record.RootOfChain, PointerToBase[Cand]);
@@ -2849,7 +2821,7 @@ static bool insertParsePoints(const ScalarOptions &Opts, Function &F,
            "must be a gc pointer type");
 #endif
 
-  relocationViaAlloca(F, DT, Live.getArrayRef(), Records);
+  relocationViaAlloca(Opts, F, DT, Live.getArrayRef(), Records);
   return !Records.empty();
 }
 
@@ -3012,8 +2984,7 @@ bool RewriteStatepointsForGC::runOnFunction(Function &F, DominatorTree &DT,
   assert(!F.isDeclaration() && !F.empty() &&
          "need function body to rewrite statepoints in");
   assert(shouldRewriteStatepointsIn(F) && "mismatch in rewrite decision");
-  const ScalarOptions &Opts =
-      F.getContext().getLibraryOptions().get<ScalarOptions>();
+  const ScalarOptions &Opts = getScalarOptions(F);
 
   auto NeedsRewrite = [&](Instruction &I) {
     if (const auto *Call = dyn_cast<CallBase>(&I)) {

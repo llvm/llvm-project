@@ -2019,15 +2019,13 @@ namespace ErroneousVoidDecl {
 
   template <typename F, typename C, typename N1, typename N2>
   constexpr bool check(const C &c, N1 *n1, N2 *n2) {
-    decltype(f(c, n1, n2)) *chk{}; // both-error {{no matching function}} \
-                                   // ref-note {{destroying object 'chk' whose lifetime has already ended}}
+    decltype(f(c, n1, n2)) *chk{}; // both-error {{no matching function}}
     return true;
   }
 
   template <int N> constexpr M<N> *bar() { return nullptr; }
   static_assert(check<S>([](int n) constexpr {}, bar<1u>(), bar<1u>())); // both-note {{in instantiation}} \
-                                                                         // ref-error {{not an integral constant expression}} \
-                                                                         // ref-note {{in call to}}
+                                                                         // both-error {{not an integral constant expression}}
 #endif
 }
 
@@ -2144,3 +2142,52 @@ namespace OPEOpaque {
                                             // both-note {{cannot refer to element 12 of non-array object in a constant expression}}
 
 }
+
+#if __cplusplus >= 202002L
+/// A return in a destructor body still destroys the subobjects.
+namespace DtorReturn {
+  struct S {
+    int *log;
+    int id;
+    constexpr ~S() { *log = *log * 10 + id; }
+  };
+  struct B {
+    int *log;
+    constexpr ~B() { *log = *log * 10 + 4; }
+  };
+  struct D : B {
+    S m;
+    constexpr D(int *log) : B{log}, m{log, 1} {}
+    constexpr ~D() {
+      S b{this->m.log, 3};
+      return;
+    }
+  };
+  constexpr int f() {
+    int log = 0;
+    { D d(&log); }
+    return log;
+  }
+  static_assert(f() == 314);
+
+  /// Locals of nested scopes are destroyed once.
+  struct N {
+    int *log;
+    S m;
+    constexpr ~N() {
+      S a{log, 5};
+      for (int i = 0; i < 2; ++i) {
+        S b{log, 6};
+        if (i == 1)
+          return;
+      }
+    }
+  };
+  constexpr int nested() {
+    int log = 0;
+    { N n{&log, {&log, 1}}; }
+    return log;
+  }
+  static_assert(nested() == 6651);
+}
+#endif

@@ -691,7 +691,7 @@ bool MachineInstr::isIdenticalTo(const MachineInstr &Other,
     assert(Other.isBundle() && "Expected that both instructions are bundles.");
     MachineBasicBlock::const_instr_iterator I1 = getIterator();
     MachineBasicBlock::const_instr_iterator I2 = Other.getIterator();
-    // Loop until we analysed the last intruction inside at least one of the
+    // Loop until we analysed the last instruction inside at least one of the
     // bundles.
     while (I1->isBundledWithSucc() && I2->isBundledWithSucc()) {
       ++I1;
@@ -1236,6 +1236,9 @@ const unsigned TiedMax = 15;
 /// The tied def must be one of the first TiedMax operands on a normal
 /// instruction. INLINEASM instructions allow more tied defs.
 ///
+/// A tied use and def of the same virtual register must use the same
+/// subregister index.
+///
 void MachineInstr::tieOperands(unsigned DefIdx, unsigned UseIdx) {
   MachineOperand &DefMO = getOperand(DefIdx);
   MachineOperand &UseMO = getOperand(UseIdx);
@@ -1507,8 +1510,25 @@ static bool MemOperandsHaveAlias(const MachineFrameInfo &MFI,
       return false;
     if (PSVb && ValA && !PSVb->mayAlias(&MFI))
       return false;
-    if (PSVa && PSVb && (PSVa == PSVb))
-      SameVal = true;
+    if (PSVa && PSVb) {
+      if (PSVa == PSVb) {
+        SameVal = true;
+      } else {
+        // A non-fixed spill slot is disjoint from every other memory object
+        // except TargetCustom ones, which are target defined and may alias.
+        auto IsSpillSlot = [&](const PseudoSourceValue *PSV) {
+          const auto *FS = dyn_cast<FixedStackPseudoSourceValue>(PSV);
+          return FS && !MFI.isFixedObjectIndex(FS->getFrameIndex()) &&
+                 MFI.isSpillSlotObjectIndex(FS->getFrameIndex());
+        };
+        auto IsDisjointFromSpillSlot = [](const PseudoSourceValue *PSV) {
+          return PSV->kind() < PseudoSourceValue::TargetCustom;
+        };
+        if ((IsSpillSlot(PSVa) && IsDisjointFromSpillSlot(PSVb)) ||
+            (IsSpillSlot(PSVb) && IsDisjointFromSpillSlot(PSVa)))
+          return false;
+      }
+    }
   }
 
   if (SameVal && BothMMONonScalable) {
@@ -1766,7 +1786,8 @@ LLT MachineInstr::getTypeToPrint(unsigned OpIdx, SmallBitVector &PrintedTypes,
   if (!OpInfo.isGenericType())
     return MRI.getType(Op.getReg());
 
-  if (PrintedTypes[OpInfo.getGenericTypeIndex()])
+  // The MIR parser requires a type on every generic register definition.
+  if (PrintedTypes[OpInfo.getGenericTypeIndex()] && !Op.isDef())
     return LLT{};
 
   LLT TypeToPrint = MRI.getType(Op.getReg());
@@ -2005,14 +2026,15 @@ void MachineInstr::print(raw_ostream &OS, ModuleSlotTracker &MST,
       OS << F.getKindName();
 
       unsigned RCID;
-      if (!F.isImmKind() && !F.isMemKind() && F.hasRegClassConstraint(RCID)) {
+      if (!F.isImmKind() && !F.isMemKind() && !F.isFuncKind() &&
+          F.hasRegClassConstraint(RCID)) {
         if (TRI) {
           OS << ':' << TRI->getRegClassName(TRI->getRegClass(RCID));
         } else
           OS << ":RC" << RCID;
       }
 
-      if (F.isMemKind()) {
+      if (F.isMemKind() || F.isFuncKind()) {
         const InlineAsm::ConstraintCode MCID = F.getMemoryConstraintID();
         OS << ":" << InlineAsm::getMemConstraintName(MCID);
       }
@@ -2304,18 +2326,45 @@ void MachineInstr::setRegisterDefReadUndef(Register Reg, bool IsUndef) {
   for (MachineOperand &MO : all_defs())
     if (MO.getReg() == Reg && MO.getSubReg() != 0)
       MO.setIsUndef(IsUndef);
+  if (!isBundle())
+    return;
+  // The header's flag describes the lanes of Reg live into the bundle, so only
+  // the first bundled instruction that defines Reg takes it. Later bundled defs
+  // read the lanes written inside the bundle, which makes them internal reads;
+  // the header's def already reads any lanes live into the bundle.
+  bool DefinedEarlier = false;
+  MachineBasicBlock::instr_iterator It = getIterator();
+  for (MachineInstr &BundledMI : make_range(std::next(It), getBundleEnd(It))) {
+    for (MachineOperand &MO : BundledMI.all_defs()) {
+      if (MO.getReg() != Reg || MO.getSubReg() == 0)
+        continue;
+      MO.setIsUndef(IsUndef && !DefinedEarlier);
+      if (DefinedEarlier)
+        MO.setIsInternalRead();
+    }
+    DefinedEarlier |= BundledMI.definesRegister(Reg, /*TRI=*/nullptr);
+  }
 }
 
 void MachineInstr::addRegisterDefined(Register Reg,
                                       const TargetRegisterInfo *RegInfo) {
+  // Check if the Reg is already defined by the MI. Mark defs as not Dead if so.
   if (Reg.isPhysical()) {
     MachineOperand *MO = findRegisterDefOperand(Reg, RegInfo, false, false);
-    if (MO)
+    if (MO) {
+      MO->setIsDead(false);
+      // Make sure all defs of the same register are not dead.
+      while (MachineOperand *MO =
+                 findRegisterDefOperand(Reg, RegInfo, true, false))
+        MO->setIsDead(false);
       return;
+    }
   } else {
-    for (const MachineOperand &MO : all_defs()) {
-      if (MO.getReg() == Reg && MO.getSubReg() == 0)
+    for (MachineOperand &MO : all_defs()) {
+      if (MO.getReg() == Reg && MO.getSubReg() == 0) {
+        MO.setIsDead(false);
         return;
+      }
     }
   }
   addOperand(MachineOperand::CreateReg(Reg,
@@ -2350,15 +2399,31 @@ void MachineInstr::setPhysRegsDeadExcept(ArrayRef<Register> UsedRegs,
 
 unsigned
 MachineInstrExpressionTrait::getHashValue(const MachineInstr* const &MI) {
-  // Build up a buffer of hash code components.
-  SmallVector<size_t, 16> HashComponents;
-  HashComponents.reserve(MI->getNumOperands() + 1);
+  // Build up a buffer of hash code components, and hash it once at the end.
+  // Register and immediate operands (the vast majority) contribute their
+  // identifying fields directly instead of being hashed one at a time with
+  // hash_value(MachineOperand), as each hash is a call to xxh3 and this is hot
+  // in MachineCSE. These fields must stay in sync with
+  // MachineOperand::isIdenticalTo.
+  SmallVector<uint64_t, 32> HashComponents;
+  HashComponents.reserve(2 * MI->getNumOperands() + 1);
   HashComponents.push_back(MI->getOpcode());
   for (const MachineOperand &MO : MI->operands()) {
-    if (MO.isReg() && MO.isDef() && MO.getReg().isVirtual())
-      continue;  // Skip virtual register defs.
-
-    HashComponents.push_back(hash_value(MO));
+    if (MO.isReg()) {
+      if (MO.isDef() && MO.getReg().isVirtual())
+        continue; // Skip virtual register defs.
+      // Register operands don't have target flags.
+      HashComponents.push_back(uint64_t(MO.getType()) |
+                               uint64_t(MO.getSubReg()) << 8 |
+                               uint64_t(MO.isDef()) << 40);
+      HashComponents.push_back(MO.getReg().id());
+    } else if (MO.isImm()) {
+      HashComponents.push_back(uint64_t(MO.getType()) |
+                               uint64_t(MO.getTargetFlags()) << 8);
+      HashComponents.push_back(uint64_t(MO.getImm()));
+    } else {
+      HashComponents.push_back(hash_value(MO));
+    }
   }
   return hash_combine_range(HashComponents);
 }
@@ -2786,13 +2851,33 @@ bool MachineInstr::mayFoldInlineAsmRegOp(unsigned OpId) const {
   if (!getOperand(OpId).isReg())
     return false;
 
+  if (isRegTiedToDefOperand(OpId))
+    return false;
+
   const MachineOperand &MD = getOperand(OpId - 1);
   if (!MD.isImm())
     return false;
 
+  // A memory operand replaces exactly one register, so one register of a
+  // multi-register operand (e.g. an i128 in two GR64s) can't be folded.
   InlineAsm::Flag F(MD.getImm());
+  if (F.getNumOperandRegisters() != 1)
+    return false;
+
+  // A memory operand refers to the start of the stack slot, which holds the
+  // whole register. A subregister is found there only if it's at bit offset 0
+  // on a little-endian target; e.g. x86's sub_8bit_hi is at byte 1. (The use
+  // tied to a def, which is folded along with it, has the def's subregister.)
+  if (unsigned SubReg = getOperand(OpId).getSubReg()) {
+    const MachineFunction &MF = *getMF();
+    if (!MF.getDataLayout().isLittleEndian() ||
+        MF.getSubtarget().getRegisterInfo()->getSubRegIdxOffset(SubReg) != 0)
+      return false;
+  }
+
   if (F.isRegUseKind() || F.isRegDefKind() || F.isRegDefEarlyClobberKind())
     return F.getRegMayBeFolded();
+
   return false;
 }
 

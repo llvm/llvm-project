@@ -28,6 +28,7 @@
 #include "llvm/Support/Compiler.h"
 #include "llvm/Support/ErrorHandling.h"
 #include <numeric>
+#include <optional>
 
 using namespace clang;
 
@@ -649,9 +650,10 @@ ExprResult Parser::tryParseCXXIdExpression(CXXScopeSpec &SS,
     if (isAddressOfOperand && isPostfixExpressionSuffixStart())
       isAddressOfOperand = false;
 
-    E = Actions.ActOnIdExpression(
-        getCurScope(), SS, TemplateKWLoc, Name, Tok.is(tok::l_paren),
-        isAddressOfOperand, /*CCC=*/nullptr, /*IsInlineAsmIdentifier=*/false);
+    E = Actions.ActOnIdExpression(getCurScope(), SS, TemplateKWLoc, Name,
+                                  Tok.isOneOf(tok::l_paren, tok::lesslessless),
+                                  isAddressOfOperand, /*CCC=*/nullptr,
+                                  /*IsInlineAsmIdentifier=*/false);
     break;
   }
 
@@ -1223,8 +1225,8 @@ bool Parser::isLambdaSpecifier() {
   return Tok.isOneOf(tok::kw_mutable, tok::arrow, tok::kw___attribute,
                      tok::kw_constexpr, tok::kw_consteval, tok::kw_static,
                      tok::kw___private, tok::kw___global, tok::kw___local,
-                     tok::kw___constant, tok::kw___generic, tok::kw_groupshared,
-                     tok::kw_requires, tok::kw_noexcept) ||
+                     tok::kw___constant, tok::kw___generic, tok::kw_requires,
+                     tok::kw_noexcept) ||
          Tok.isRegularKeywordAttribute() ||
          (Tok.is(tok::l_square) && NextToken().is(tok::l_square));
 }
@@ -1247,6 +1249,7 @@ ExprResult Parser::ParseLambdaExpressionAfterIntroducer(
   DeclSpec DS(AttrFactory);
   Declarator D(DS, ParsedAttributesView::none(), DeclaratorContext::LambdaExpr);
   TemplateParameterDepthRAII CurTemplateDepthTracker(TemplateParameterDepth);
+  const unsigned Depth = TemplateParameterDepth;
 
   ParseScope LambdaScope(this, Scope::LambdaScope | Scope::DeclScope |
                                    Scope::FunctionDeclarationScope |
@@ -1342,6 +1345,10 @@ ExprResult Parser::ParseLambdaExpressionAfterIntroducer(
   bool HasSpecifiers = false;
   SourceLocation MutableLoc;
 
+  ParseScope ImplicitTemplateScope(
+      this, Scope::NoScope,
+      Actions.getCurLambda()->NumExplicitTemplateParams == 0);
+
   ParseScope Prototype(this, Scope::FunctionPrototypeScope |
                                  Scope::FunctionDeclarationScope |
                                  Scope::DeclScope);
@@ -1356,17 +1363,10 @@ ExprResult Parser::ParseLambdaExpressionAfterIntroducer(
     LParenLoc = T.getOpenLocation();
 
     if (Tok.isNot(tok::r_paren)) {
-      Actions.RecordParsingTemplateParameterDepth(
-          CurTemplateDepthTracker.getOriginalDepth());
+      Actions.RecordParsingTemplateParameterDepth(Depth);
 
-      ParseParameterDeclarationClause(D, Attributes, ParamInfo, EllipsisLoc);
-      // For a generic lambda, each 'auto' within the parameter declaration
-      // clause creates a template type parameter, so increment the depth.
-      // If we've parsed any explicit template parameters, then the depth will
-      // have already been incremented. So we make sure that at most a single
-      // depth level is added.
-      if (Actions.getCurGenericLambda())
-        CurTemplateDepthTracker.setAddedDepth(1);
+      ParseParameterDeclarationClause(D, Attributes, ParamInfo, EllipsisLoc,
+                                      CurTemplateDepthTracker);
     }
 
     T.consumeClose();
@@ -1504,6 +1504,7 @@ ExprResult Parser::ParseLambdaExpressionAfterIntroducer(
 
   StmtResult Stmt(ParseCompoundStatementBody());
   BodyScope.Exit();
+  ImplicitTemplateScope.Exit();
   TemplateParamScope.Exit();
   LambdaScope.Exit();
 
@@ -1894,8 +1895,8 @@ Parser::ParseAliasDeclarationInInitStatement(DeclaratorContext Context,
 Sema::ConditionResult Parser::ParseCondition(StmtResult *InitStmt,
                                              SourceLocation Loc,
                                              Sema::ConditionKind CK,
-                                             bool MissingOK,
-                                             ForRangeInfo *FRI) {
+                                             bool MissingOK, ForRangeInfo *FRI,
+                                             bool AfterInitStmt) {
   ParenBraceBracketBalancer BalancerRAIIObj(*this);
   PreferredType.enterCondition(Actions, Tok.getLocation());
 
@@ -1906,16 +1907,16 @@ Sema::ConditionResult Parser::ParseCondition(StmtResult *InitStmt,
     return Sema::ConditionError();
   }
 
+  std::optional<ExtensionRAIIObject> ExtensionGuard;
+  SourceLocation ExtLoc;
   if (Tok.is(tok::kw___extension__)) {
     // The first clause of a condition may be a declaration used as an
     // init-statement (C2y), and that declaration may be prefixed by one or more
     // __extension__ markers. Consume them up front -- mirroring block-statement
     // parsing -- so the disambiguation below sees the real start of the
-    // declaration. The markers also silence extension diagnostics for the rest
-    // of the condition, including the diagnostic for the init-statement
-    // extension itself.
-    std::optional<ExtensionRAIIObject> ExtensionGuard;
+    // declaration.
     ExtensionGuard.emplace(Diags);
+    ExtLoc = ConsumeToken();
     while (TryConsumeToken(tok::kw___extension__))
       ;
   }
@@ -1939,7 +1940,10 @@ Sema::ConditionResult Parser::ParseCondition(StmtResult *InitStmt,
   if (!getLangOpts().CPlusPlus) {
     if (isDeclarationStatement() && !isCXXSimpleDeclaration(false)) {
       // Accept a C2y declaration, *only* if it's not a simple declaration.
-      WarnOnInit();
+      // Only warn when the declaration is actually permitted here; otherwise
+      // we diagnose an error below.
+      if (InitStmt != nullptr)
+        WarnOnInit();
       DeclGroupPtrTy DG;
       SourceLocation DeclStart = Tok.getLocation(), DeclEnd;
       ParsedAttributes DeclSpecAttrs(AttrFactory);
@@ -1948,14 +1952,21 @@ Sema::ConditionResult Parser::ParseCondition(StmtResult *InitStmt,
                             DeclSpecAttrs);
       StmtResult DeclStmt = Actions.ActOnDeclStmt(DG, DeclStart, DeclEnd);
       if (InitStmt == nullptr) {
+        // Either the init-statement slot is already used up (the second
+        // clause of an 'if' or 'switch' must be an expression), or there is
+        // no such slot at all (a 'while' statement).
+        unsigned DiagID = AfterInitStmt ? diag::err_expected_expression
+                                        : diag::err_c_decl_in_while_statement;
         if (DeclStmt.isUsable())
-          Diag(DeclStmt.get()->getBeginLoc(), diag::err_expected_expression)
+          Diag(DeclStmt.get()->getBeginLoc(), DiagID)
               << DeclStmt.get()->getSourceRange();
         else
-          Diag(DeclStart, diag::err_expected_expression);
+          Diag(DeclStart, DiagID);
       } else
         *InitStmt = DeclStmt;
-      return ParseCondition(nullptr, Loc, CK, MissingOK);
+      ExtensionGuard.reset();
+      return ParseCondition(nullptr, Loc, CK, MissingOK, /*FRI=*/nullptr,
+                            /*AfterInitStmt=*/true);
     }
 
     // Handle '(; expr)', '([[...]]; expr)' and '(__attribute__((...)); expr)'
@@ -1968,7 +1979,9 @@ Sema::ConditionResult Parser::ParseCondition(StmtResult *InitStmt,
       } else
         Diag(Null.get()->getBeginLoc(),
              diag::err_c2y_first_condition_clause_is_not_declaration);
-      return ParseCondition(nullptr, Loc, CK, MissingOK);
+      ExtensionGuard.reset();
+      return ParseCondition(nullptr, Loc, CK, MissingOK, /*FRI=*/nullptr,
+                            /*AfterInitStmt=*/true);
     }
   }
 
@@ -1989,7 +2002,9 @@ Sema::ConditionResult Parser::ParseCondition(StmtResult *InitStmt,
       }
       ConsumeToken();
       *InitStmt = Actions.ActOnNullStmt(SemiLoc);
-      return ParseCondition(nullptr, Loc, CK, MissingOK);
+      ExtensionGuard.reset();
+      return ParseCondition(nullptr, Loc, CK, MissingOK, /*FRI=*/nullptr,
+                            /*AfterInitStmt=*/true);
     }
 
     EnterExpressionEvaluationContext Eval(
@@ -1998,7 +2013,10 @@ Sema::ConditionResult Parser::ParseCondition(StmtResult *InitStmt,
         /*ExprContext=*/Sema::ExpressionEvaluationContextRecord::EK_Other,
         /*ShouldEnter=*/CK == Sema::ConditionKind::ConstexprIf);
 
-    ExprResult Expr = ParseExpression();
+    ExtensionGuard.reset();
+    ExprResult Expr = ExtLoc.isValid()
+                          ? ParseExpressionWithLeadingExtension(ExtLoc)
+                          : ParseExpression();
 
     if (Expr.isInvalid())
       return Sema::ConditionError();
@@ -2007,7 +2025,8 @@ Sema::ConditionResult Parser::ParseCondition(StmtResult *InitStmt,
       WarnOnInit();
       *InitStmt = Actions.ActOnExprStmt(Expr.get());
       ConsumeToken();
-      return ParseCondition(nullptr, Loc, CK, MissingOK);
+      return ParseCondition(nullptr, Loc, CK, MissingOK, /*FRI=*/nullptr,
+                            /*AfterInitStmt=*/true);
     }
 
     return Actions.ActOnCondition(getCurScope(), Loc, Expr.get(), CK,
@@ -2027,7 +2046,9 @@ Sema::ConditionResult Parser::ParseCondition(StmtResult *InitStmt,
                                   attrs, DeclSpecAttrs, /*RequireSemi=*/true);
     }
     *InitStmt = Actions.ActOnDeclStmt(DG, DeclStart, DeclEnd);
-    return ParseCondition(nullptr, Loc, CK, MissingOK);
+    ExtensionGuard.reset();
+    return ParseCondition(nullptr, Loc, CK, MissingOK, /*FRI=*/nullptr,
+                          /*AfterInitStmt=*/true);
   }
 
   case ConditionOrInitStatement::ForRangeDecl: {
@@ -2055,6 +2076,14 @@ Sema::ConditionResult Parser::ParseCondition(StmtResult *InitStmt,
   // declarator
   Declarator DeclaratorInfo(DS, attrs, DeclaratorContext::Condition);
   ParseDeclarator(DeclaratorInfo);
+
+  // In C, only 'if' and 'switch' permit a declaration as the condition; a
+  // 'while' statement has no init-statement slot. Diagnose this before Sema
+  // gets a chance to complain about the declaration itself. (A declaration in
+  // the second clause of an 'if' or 'switch' is diagnosed by the caller.)
+  if (!getLangOpts().CPlusPlus && InitStmt == nullptr && !AfterInitStmt)
+    Diag(DeclaratorInfo.getBeginLoc(), diag::err_c_decl_in_while_statement)
+        << DeclaratorInfo.getSourceRange();
 
   // simple-asm-expr[opt]
   if (Tok.is(tok::kw_asm)) {
@@ -3232,12 +3261,14 @@ ExprResult Parser::ParseRequiresExpression() {
                                     Scope::DeclScope);
     Parens.consumeOpen();
     if (!Tok.is(tok::r_paren)) {
+      TemplateParameterDepthRAII CurTemplateDepthTracker(
+          TemplateParameterDepth);
       ParsedAttributes FirstArgAttrs(getAttrFactory());
       SourceLocation EllipsisLoc;
       llvm::SmallVector<DeclaratorChunk::ParamInfo, 2> LocalParameters;
       ParseParameterDeclarationClause(DeclaratorContext::RequiresExpr,
                                       FirstArgAttrs, LocalParameters,
-                                      EllipsisLoc);
+                                      EllipsisLoc, CurTemplateDepthTracker);
       if (EllipsisLoc.isValid())
         Diag(EllipsisLoc, diag::err_requires_expr_parameter_list_ellipsis);
       for (auto &ParamInfo : LocalParameters)
@@ -3720,8 +3751,7 @@ Parser::ParseCXXAmbiguousParenExpression(ParenParseOption &ExprType,
   Toks.push_back(Tok);
   // Re-enter the stored parenthesized tokens into the token stream, so we may
   // parse them now.
-  PP.EnterTokenStream(Toks, /*DisableMacroExpansion*/ true,
-                      /*IsReinject*/ true);
+  PP.EnterTokenStream(Toks, TokenStreamMode::Reinject);
   // Drop the current token and bring the first cached one. It's the same token
   // as when we entered this function.
   ConsumeAnyToken();

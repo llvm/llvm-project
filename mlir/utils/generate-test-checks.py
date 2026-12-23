@@ -45,7 +45,7 @@ ADVERT_END = """
 
 
 # Regex command to match an SSA identifier.
-SSA_RE_STR = "[0-9]+|[a-zA-Z$._-][a-zA-Z0-9$._-]*"
+SSA_RE_STR = "(?:[0-9]+|[a-zA-Z$._-][a-zA-Z0-9$._-]*)"
 SSA_RE = re.compile(SSA_RE_STR)
 
 # Regex matching `dialect.op_name` (e.g. `vector.transfer_read`).

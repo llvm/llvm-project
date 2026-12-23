@@ -11,8 +11,10 @@
  */
 
 #include "mlir-c/Dialect/IRDL.h"
+#include "mlir-c/ExtensibleDialect.h"
 #include "mlir-c/IR.h"
 #include "mlir-c/Support.h"
+#include <stdio.h>
 
 const char irdlDialect[] = "\
   irdl.dialect @foo {\
@@ -37,6 +39,17 @@ const char newDialectUsage[] = "\
     %res = \"foo.op\"() : () -> i32\
     \"bar.op\"(%res) : (i32) -> ()\
   }";
+
+static void testDynamicOpTraitAttachment(MlirContext ctx) {
+  MlirStringRef opName = mlirStringRefCreateFromCString("foo.op");
+  // CHECK:      Attach trait: 1
+  // CHECK-NEXT: Attach trait: 0
+  for (int i = 0; i < 2; ++i) {
+    bool attached = mlirDynamicOpTraitAttach(
+        mlirDynamicOpTraitRecursiveMemoryEffectsCreate(), opName, ctx);
+    fprintf(stderr, "Attach trait: %d\n", attached);
+  }
+}
 
 void testVariadicityAttributes(MlirContext ctx) {
   MlirAttribute variadicitySingle =
@@ -83,6 +96,8 @@ int main(void) {
   mlirOperationDump(mlirModuleGetOperation(usingModule));
 
   mlirModuleDestroy(usingModule);
+
+  testDynamicOpTraitAttachment(ctx);
 
   // Test variadicity attributes.
   testVariadicityAttributes(ctx);

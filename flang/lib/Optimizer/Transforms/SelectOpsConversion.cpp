@@ -15,10 +15,8 @@
 #include "mlir/Dialect/ControlFlow/IR/ControlFlowOps.h"
 #include "mlir/IR/Builders.h"
 
-namespace fir {
 #define GEN_PASS_DEF_SELECTOPSCONVERSION
 #include "flang/Optimizer/Transforms/Passes.h.inc"
-} // namespace fir
 
 #define DEBUG_TYPE "fir-select-ops-conversion"
 

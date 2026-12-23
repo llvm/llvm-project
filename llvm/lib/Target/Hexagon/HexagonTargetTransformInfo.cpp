@@ -20,31 +20,11 @@
 #include "llvm/IR/Instructions.h"
 #include "llvm/IR/User.h"
 #include "llvm/Support/Casting.h"
-#include "llvm/Support/CommandLine.h"
-#include "llvm/Transforms/Utils/LoopPeel.h"
 #include "llvm/Transforms/Utils/UnrollLoop.h"
 
 using namespace llvm;
 
 #define DEBUG_TYPE "hexagontti"
-
-static cl::opt<bool> HexagonAutoHVX("hexagon-autohvx", cl::init(false),
-    cl::Hidden, cl::desc("Enable loop vectorizer for HVX"));
-
-cl::opt<bool> HexagonAllowScatterGatherHVX(
-    "hexagon-allow-scatter-gather-hvx", cl::init(false), cl::Hidden,
-    cl::desc("Allow auto-generation of HVX scatter-gather"));
-
-static cl::opt<bool> EnableV68FloatAutoHVX(
-    "force-hvx-float", cl::Hidden,
-    cl::desc("Enable auto-vectorization of floatint point types on v68."));
-
-static cl::opt<bool> EmitLookupTables("hexagon-emit-lookup-tables",
-    cl::init(true), cl::Hidden,
-    cl::desc("Control lookup table emission on Hexagon target"));
-
-static cl::opt<bool> HexagonMaskedVMem("hexagon-masked-vmem", cl::init(true),
-    cl::Hidden, cl::desc("Enable masked loads/stores for HVX"));
 
 // Constant "cost factor" to make floating point operations more expensive
 // in terms of vectorization cost. This isn't the best way, but it should
@@ -52,7 +32,7 @@ static cl::opt<bool> HexagonMaskedVMem("hexagon-masked-vmem", cl::init(true),
 static const unsigned FloatFactor = 4;
 
 bool HexagonTTIImpl::useHVX() const {
-  return ST.useHVXOps() && HexagonAutoHVX && !IsHMX;
+  return ST.useHVXOps() && ST.getCLOpts().autohvx && !IsHMX;
 }
 
 bool HexagonTTIImpl::isHVXVectorType(Type *Ty) const {
@@ -63,7 +43,14 @@ bool HexagonTTIImpl::isHVXVectorType(Type *Ty) const {
     return false;
   if (ST.useHVXV69Ops() || !VecTy->getElementType()->isFloatingPointTy())
     return true;
-  return ST.useHVXV68Ops() && EnableV68FloatAutoHVX;
+  return ST.useHVXV68Ops() && ST.getCLOpts().enable_v68_float_autohvx;
+}
+
+bool HexagonTTIImpl::isScalarSIMDFloatVectorType(Type *Ty) const {
+  auto *VecTy = dyn_cast<FixedVectorType>(Ty);
+  return VecTy && ST.hasV83WithAudioOps() && VecTy->getNumElements() == 2 &&
+         VecTy->getElementType()->isFloatTy() &&
+         getTLI()->isTypeLegal(MVT::v2f32);
 }
 
 unsigned HexagonTTIImpl::getTypeNumElements(Type *Ty) const {
@@ -74,30 +61,24 @@ unsigned HexagonTTIImpl::getTypeNumElements(Type *Ty) const {
   return 1;
 }
 
-TargetTransformInfo::PopcntSupportKind
-HexagonTTIImpl::getPopcntSupport(unsigned IntTyWidthInBit) const {
-  // Return fast hardware support as every input < 64 bits will be promoted
-  // to 64 bits.
-  return TargetTransformInfo::PSK_FastHardware;
-}
-
-// The Hexagon target can unroll loops with run-time trip counts.
+// Partial unrolling is enabled only at -O3. Runtime unrolling is disabled.
 void HexagonTTIImpl::getUnrollingPreferences(
     Loop *L, ScalarEvolution &SE, TTI::UnrollingPreferences &UP,
     OptimizationRemarkEmitter *ORE) const {
-  UP.Runtime = UP.Partial = true;
+  if (OptLevel == CodeGenOptLevel::Aggressive) {
+    UP.Runtime = false;
+    UP.Partial = true;
+  } else {
+    UP.Threshold = 30;
+    UP.Runtime = UP.Partial = false;
+  }
 }
 
 void HexagonTTIImpl::getPeelingPreferences(Loop *L, ScalarEvolution &SE,
                                            TTI::PeelingPreferences &PP) const {
+  if (OptLevel != CodeGenOptLevel::Aggressive)
+    return;
   BaseT::getPeelingPreferences(L, SE, PP);
-  // Only try to peel innermost loops with small runtime trip counts.
-  if (L && L->isInnermost() && canPeel(L) &&
-      SE.getSmallConstantTripCount(L) == 0 &&
-      SE.getSmallConstantMaxTripCount(L) > 0 &&
-      SE.getSmallConstantMaxTripCount(L) <= 5) {
-    PP.PeelCount = 2;
-  }
 }
 
 TTI::AddressingModeKind
@@ -106,12 +87,42 @@ HexagonTTIImpl::getPreferredAddressingMode(const Loop *L,
   return TTI::AMK_PostIndexed;
 }
 
+bool HexagonTTIImpl::isLegalAddressingMode(Type *Ty, GlobalValue *BaseGV,
+                                           int64_t BaseOffset, bool HasBaseReg,
+                                           int64_t Scale, unsigned AddrSpace,
+                                           Instruction *I,
+                                           int64_t ScalableOffset) const {
+  if (I && BaseOffset != 0) {
+    Align Alignment;
+    if (auto *LI = dyn_cast<LoadInst>(I))
+      Alignment = LI->getAlign();
+    else if (auto *SI = dyn_cast<StoreInst>(I))
+      Alignment = SI->getAlign();
+
+    // Ensure the offset in (Base+Offset) is aligned to load/store alignment.
+    // On Hexagon, we can not generate a "memd" instruction with offset 4.
+    if (Alignment > 1 && BaseOffset % (int64_t)Alignment.value() != 0)
+      return false;
+  }
+
+  return BaseT::isLegalAddressingMode(Ty, BaseGV, BaseOffset, HasBaseReg, Scale,
+                                      AddrSpace, I, ScalableOffset);
+}
+
+bool HexagonTTIImpl::LSRWithInstrQueries() const { return true; }
+
 /// --- Vector TTI begin ---
 
 unsigned HexagonTTIImpl::getNumberOfRegisters(unsigned ClassID) const {
   bool Vector = ClassID == 1;
-  if (Vector)
-    return useHVX() ? 32 : 0;
+  if (Vector) {
+    if (useHVX())
+      return 32;
+    // Without HVX, the scalar core still has SIMD instructions on 32-bit
+    // (v4i8, v2i16) and 64-bit (v8i8, v4i16, v2i32, and v2f32 with the audio
+    // extension) vectors held in general purpose registers.
+    return ST.useScalarSIMD() ? 32 : 0;
+  }
   return 32;
 }
 
@@ -136,12 +147,18 @@ HexagonTTIImpl::getRegisterBitWidth(TargetTransformInfo::RegisterKind K) const {
 }
 
 unsigned HexagonTTIImpl::getMinVectorRegisterBitWidth() const {
-  return useHVX() ? ST.getVectorLength()*8 : 32;
+  if (useHVX())
+    return ST.getVectorLength() * 8;
+  // A scalar-SIMD vector lives in a 64-bit register pair.
+  return ST.useScalarSIMD() ? 64 : 32;
 }
 
 ElementCount HexagonTTIImpl::getMinimumVF(unsigned ElemWidth,
                                           bool IsScalable) const {
   assert(!IsScalable && "Scalable VFs are not supported for Hexagon");
+  // The narrowest scalar-SIMD vector is a 32-bit register.
+  if (!useHVX() && ST.useScalarSIMD())
+    return ElementCount::getFixed(32 / ElemWidth);
   return ElementCount::getFixed((8 * ST.getVectorLength()) / ElemWidth);
 }
 
@@ -192,6 +209,11 @@ InstructionCost HexagonTTIImpl::getMemoryOpCost(unsigned Opcode, Type *Src,
 
   if (Src->isVectorTy()) {
     VectorType *VecTy = cast<VectorType>(Src);
+    // Scalable vectors have no fixed size to reason about, and Hexagon never
+    // produces them; leave them to the generic cost.
+    if (isa<ScalableVectorType>(VecTy))
+      return BaseT::getMemoryOpCost(Opcode, Src, Alignment, AddressSpace,
+                                    CostKind, OpInfo, I);
     unsigned VecWidth = VecTy->getPrimitiveSizeInBits().getFixedValue();
     if (isHVXVectorType(VecTy)) {
       unsigned RegWidth =
@@ -211,9 +233,13 @@ InstructionCost HexagonTTIImpl::getMemoryOpCost(unsigned Opcode, Type *Src,
     }
 
     // Non-HVX vectors.
-    // Add extra cost for floating point types.
-    unsigned Cost =
-        VecTy->getElementType()->isFloatingPointTy() ? FloatFactor : 1;
+    // Add extra cost for floating point types, unless the type is legal: a
+    // legal v2f32 is loaded into a register pair exactly like v2i32.
+    unsigned Cost = VecTy->getElementType()->isFloatingPointTy() &&
+                            !getTLI()->isTypeLegal(
+                                getTLI()->getValueType(getDataLayout(), VecTy))
+                        ? FloatFactor
+                        : 1;
 
     // At this point unspecified alignment is considered as Align(1).
     const Align BoundAlignment = std::min(Alignment, Align(8));
@@ -269,21 +295,36 @@ InstructionCost HexagonTTIImpl::getCmpSelInstrCost(
 InstructionCost HexagonTTIImpl::getArithmeticInstrCost(
     unsigned Opcode, Type *Ty, TTI::TargetCostKind CostKind,
     TTI::OperandValueInfo Op1Info, TTI::OperandValueInfo Op2Info,
-    ArrayRef<const Value *> Args, const Instruction *CtxI) const {
+    ArrayRef<const Value *> Args, const Instruction *CtxI,
+    const TargetLibraryInfo *TLibInfo, ArrayRef<const Value *> Scalars) const {
   // TODO: Handle more cost kinds.
   if (CostKind != TTI::TCK_RecipThroughput)
-    return BaseT::getArithmeticInstrCost(Opcode, Ty, CostKind, Op1Info,
-                                         Op2Info, Args, CtxI);
+    return BaseT::getArithmeticInstrCost(Opcode, Ty, CostKind, Op1Info, Op2Info,
+                                         Args, CtxI, TLibInfo, Scalars);
 
   if (Ty->isVectorTy()) {
-    if (!isHVXVectorType(Ty) && Ty->isFPOrFPVectorTy())
-      return InstructionCost::getMax();
+    if (!isHVXVectorType(Ty)) {
+      // Without HVX, vectors are only formed on the scalar-SIMD path.
+      if (!ST.useScalarSIMD())
+        return InstructionCost::getMax();
+      // The only floating-point vector the scalar core has instructions for
+      // is v2f32, with the V83 audio extension.
+      if (Ty->isFPOrFPVectorTy() && !isScalarSIMDFloatVectorType(Ty))
+        return InstructionCost::getMax();
+    }
     std::pair<InstructionCost, MVT> LT = getTypeLegalizationCost(Ty);
-    if (LT.second.isFloatingPoint())
+    if (LT.second.isFloatingPoint()) {
+      // A v2f32 operation that the audio extension provides (vsfadd, vsfsub,
+      // vsfmpy, ...) is a single instruction.
+      if (!isHVXVectorType(Ty) &&
+          getTLI()->isOperationLegal(getTLI()->InstructionOpcodeToISD(Opcode),
+                                     LT.second))
+        return LT.first;
       return LT.first + FloatFactor * getTypeNumElements(Ty);
+    }
   }
   return BaseT::getArithmeticInstrCost(Opcode, Ty, CostKind, Op1Info, Op2Info,
-                                       Args, CtxI);
+                                       Args, CtxI, TLibInfo, Scalars);
 }
 
 InstructionCost HexagonTTIImpl::getCastInstrCost(unsigned Opcode, Type *DstTy,
@@ -347,7 +388,8 @@ bool HexagonTTIImpl::isLegalMaskedStore(Type *DataType, Align /*Alignment*/,
                                         TTI::MaskKind /*MaskKind*/) const {
   // This function is called from scalarize-masked-mem-intrin, which runs
   // in pre-isel. Use ST directly instead of calling isHVXVectorType.
-  return HexagonMaskedVMem && ST.isTypeForHVX(DataType);
+  return ST.getCLOpts().masked_vmem &&
+         (ST.isTypeForHVX(DataType) || ST.isTypeForHLX(DataType));
 }
 
 bool HexagonTTIImpl::isLegalMaskedLoad(Type *DataType, Align /*Alignment*/,
@@ -355,13 +397,14 @@ bool HexagonTTIImpl::isLegalMaskedLoad(Type *DataType, Align /*Alignment*/,
                                        TTI::MaskKind /*MaskKind*/) const {
   // This function is called from scalarize-masked-mem-intrin, which runs
   // in pre-isel. Use ST directly instead of calling isHVXVectorType.
-  return HexagonMaskedVMem && ST.isTypeForHVX(DataType);
+  return ST.getCLOpts().masked_vmem &&
+         (ST.isTypeForHVX(DataType) || ST.isTypeForHLX(DataType));
 }
 
 bool HexagonTTIImpl::isLegalMaskedGather(Type *Ty, Align Alignment) const {
   // For now assume we can not deal with all HVX datatypes.
   if (!Ty->isVectorTy() || !ST.isTypeForHVX(Ty) ||
-      !HexagonAllowScatterGatherHVX)
+      !ST.getCLOpts().allow_scatter_gather_hvx)
     return false;
   // This must be in sync with HexagonVectorCombine pass.
   switch (Ty->getScalarSizeInBits()) {
@@ -383,7 +426,7 @@ bool HexagonTTIImpl::isLegalMaskedGather(Type *Ty, Align Alignment) const {
 
 bool HexagonTTIImpl::isLegalMaskedScatter(Type *Ty, Align Alignment) const {
   if (!Ty->isVectorTy() || !ST.isTypeForHVX(Ty) ||
-      !HexagonAllowScatterGatherHVX)
+      !ST.getCLOpts().allow_scatter_gather_hvx)
     return false;
   // This must be in sync with HexagonVectorCombine pass.
   switch (Ty->getScalarSizeInBits()) {
@@ -452,7 +495,7 @@ HexagonTTIImpl::getInstructionCost(const User *U,
 }
 
 bool HexagonTTIImpl::shouldBuildLookupTables() const {
-  return EmitLookupTables;
+  return ST.getCLOpts().emit_lookup_tables;
 }
 
 bool HexagonTTIImpl::areInlineCompatible(const Function *Caller,

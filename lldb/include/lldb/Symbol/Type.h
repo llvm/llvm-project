@@ -476,9 +476,7 @@ public:
   SymbolFile *GetSymbolFile() { return m_symbol_file; }
   const SymbolFile *GetSymbolFile() const { return m_symbol_file; }
 
-  ConstString GetName();
-
-  ConstString GetBaseName();
+  std::string GetName();
 
   llvm::Expected<uint64_t> GetByteSize(ExecutionContextScope *exe_scope);
 
@@ -495,9 +493,7 @@ public:
 
   lldb::TypeSP GetTypedefType();
 
-  ConstString GetName() const { return m_name; }
-
-  ConstString GetQualifiedName();
+  std::string GetQualifiedName();
 
   bool ReadFromMemory(ExecutionContext *exe_ctx, lldb::addr_t address,
                       AddressType address_type, DataExtractor &data);
@@ -574,7 +570,7 @@ public:
   void SetPayload(Payload opaque_payload) { m_payload = opaque_payload; }
 
 protected:
-  ConstString m_name;
+  std::string m_name;
   SymbolFile *m_symbol_file = nullptr;
   /// The symbol context in which this type is defined.
   SymbolContextScope *m_context = nullptr;
@@ -600,7 +596,7 @@ private:
   /// get a compile error.
   friend class lldb_private::SymbolFileCommon;
 
-  Type(lldb::user_id_t uid, SymbolFile *symbol_file, ConstString name,
+  Type(lldb::user_id_t uid, SymbolFile *symbol_file, std::string name,
        std::optional<uint64_t> byte_size, SymbolContextScope *context,
        lldb::user_id_t encoding_uid, EncodingDataType encoding_uid_type,
        const Declaration &decl, const CompilerType &compiler_qual_type,

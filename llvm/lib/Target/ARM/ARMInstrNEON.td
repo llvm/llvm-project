@@ -6812,11 +6812,11 @@ defm VMOVN    : N2VN_HSD<0b11,0b11,0b10,0b00100,0,0, IIC_VMOVN,
                          "vmovn", "i", trunc>;
 //   VQMOVN   : Vector Saturating Narrowing Move
 defm VQMOVNs  : N2VNInt_HSD<0b11,0b11,0b10,0b00101,0,0, IIC_VQUNAiD,
-                            "vqmovn", "s", int_arm_neon_vqmovns>;
+                            "vqmovn", "s", truncssat_s>;
 defm VQMOVNu  : N2VNInt_HSD<0b11,0b11,0b10,0b00101,1,0, IIC_VQUNAiD,
-                            "vqmovn", "u", int_arm_neon_vqmovnu>;
+                            "vqmovn", "u", truncusat_u>;
 defm VQMOVNsu : N2VNInt_HSD<0b11,0b11,0b10,0b00100,1,0, IIC_VQUNAiD,
-                            "vqmovun", "s", int_arm_neon_vqmovnsu>;
+                            "vqmovun", "s", truncssat_u>;
 //   VMOVL    : Vector Lengthening Move
 defm VMOVLs   : N2VL_QHS<0b01,0b10100,0,1, "vmovl", "s", sext>;
 defm VMOVLu   : N2VL_QHS<0b11,0b10100,0,1, "vmovl", "u", zext>;
@@ -6873,6 +6873,29 @@ def  VCVTs2hq : N2VQ<0b11, 0b11, 0b01, 0b11, 0b01100, 0, "vcvt", "f16.s16",
 def  VCVTu2hq : N2VQ<0b11, 0b11, 0b01, 0b11, 0b01101, 0, "vcvt", "f16.u16",
                      v8f16, v8i16, uint_to_fp>,
                 Requires<[HasNEON, HasFullFP16]>;
+
+// VCVT to integer rounds toward zero, saturates and converts NaN to 0, which
+// is fp_to_[su]int_sat at the element width.
+let Predicates = [HasNEON] in {
+  def : Pat<(v2i32 (fp_to_sint_sat (v2f32 DPR:$a), i32)),
+            (VCVTf2sd DPR:$a)>;
+  def : Pat<(v2i32 (fp_to_uint_sat (v2f32 DPR:$a), i32)),
+            (VCVTf2ud DPR:$a)>;
+  def : Pat<(v4i32 (fp_to_sint_sat (v4f32 QPR:$a), i32)),
+            (VCVTf2sq QPR:$a)>;
+  def : Pat<(v4i32 (fp_to_uint_sat (v4f32 QPR:$a), i32)),
+            (VCVTf2uq QPR:$a)>;
+}
+let Predicates = [HasNEON, HasFullFP16] in {
+  def : Pat<(v4i16 (fp_to_sint_sat (v4f16 DPR:$a), i16)),
+            (VCVTh2sd DPR:$a)>;
+  def : Pat<(v4i16 (fp_to_uint_sat (v4f16 DPR:$a), i16)),
+            (VCVTh2ud DPR:$a)>;
+  def : Pat<(v8i16 (fp_to_sint_sat (v8f16 QPR:$a), i16)),
+            (VCVTh2sq QPR:$a)>;
+  def : Pat<(v8i16 (fp_to_uint_sat (v8f16 QPR:$a), i16)),
+            (VCVTh2uq QPR:$a)>;
+}
 
 // VCVT{A, N, P, M}
 multiclass VCVT_FPI<string op, bits<3> op10_8, SDPatternOperator IntS,
@@ -7361,7 +7384,7 @@ multiclass VRINT_FPI<string op, bits<3> op9_7, SDPatternOperator Int> {
 }
 
 defm VRINTNN : VRINT_FPI<"n", 0b000, any_froundeven>;
-defm VRINTXN : VRINT_FPI<"x", 0b001, any_frint>;
+defm VRINTXN : VRINT_FPI<"x", 0b001, frint>; // vector VRINTX ignores FPSCR.RM
 defm VRINTAN : VRINT_FPI<"a", 0b010, any_fround>;
 defm VRINTZN : VRINT_FPI<"z", 0b011, any_ftrunc>;
 defm VRINTMN : VRINT_FPI<"m", 0b101, any_ffloor>;
@@ -7542,7 +7565,7 @@ def : VFPPat<(f64 (uint_to_fp (extractelt (v4i32 QPR:$src), imm:$lane))),
 def : Pat<(f32 (bitconvert GPR:$a)),
           (EXTRACT_SUBREG (VMOVDRR GPR:$a, GPR:$a), ssub_0)>,
         Requires<[HasNEON, DontUseVMOVSR]>;
-def : Pat<(arm_vmovsr GPR:$a),
+def : Pat<(f32 (arm_vmovsr GPR:$a)),
           (EXTRACT_SUBREG (VMOVDRR GPR:$a, GPR:$a), ssub_0)>,
         Requires<[HasNEON, DontUseVMOVSR]>;
 

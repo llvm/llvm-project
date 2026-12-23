@@ -250,9 +250,12 @@ bool AVRRegisterInfo::eliminateFrameIndex(MachineBasicBlock::iterator II,
   }
 
   assert(isUInt<6>(Offset) && "Offset is out of range");
-
-  MI.getOperand(FIOperandNum).ChangeToRegister(AVR::R29R28, false);
   MI.getOperand(FIOperandNum + 1).ChangeToImmediate(Offset);
+
+  [[maybe_unused]] unsigned Opc = MI.getOpcode();
+  assert(Opc != AVR::STDSPQRr && Opc != AVR::STDWSPQRr &&
+         "Unexpected store instruction");
+  MI.getOperand(FIOperandNum).ChangeToRegister(AVR::R29R28, false);
 
   // Since we didn't remove an instruction, we return false.
   return false;

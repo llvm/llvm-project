@@ -1817,6 +1817,29 @@ public:
   /// CustomMDKindNames - Map to hold the metadata string to ID mapping.
   StringMap<unsigned> CustomMDKindNames;
 
+  /// DbgMarkers indexed by Instruction::DbgMarkerIndex. Entry 0 is unused. A
+  /// free entry holds the index of the next free entry.
+  SmallVector<DbgMarker *, 0> DbgMarkers;
+  /// Index of the first free DbgMarkers entry, or 0.
+  unsigned FreeDbgMarker = 0;
+
+  unsigned addDbgMarker(LLVMContext &Ctx, DbgMarker &M) {
+    if (unsigned Idx = FreeDbgMarker) {
+      FreeDbgMarker = reinterpret_cast<uintptr_t>(DbgMarkers[Idx]);
+      DbgMarkers[Idx] = &M;
+      return Idx;
+    }
+    if (DbgMarkers.empty())
+      DbgMarkers.push_back(nullptr);
+    DbgMarkers.push_back(&M);
+    Ctx.DbgMarkerTable = DbgMarkers.data();
+    return DbgMarkers.size() - 1;
+  }
+  void removeDbgMarker(unsigned Idx) {
+    DbgMarkers[Idx] = reinterpret_cast<DbgMarker *>(uintptr_t(FreeDbgMarker));
+    FreeDbgMarker = Idx;
+  }
+
   /// Collection of metadata attachments in this context.
   SmallVector<MDAttachment, 0> Metadatas;
   /// Index of first free Metadatas entry, linked list via MDAttachment::Next.
@@ -1833,11 +1856,6 @@ public:
 
   DenseMap<const GlobalValue *, GlobalValue::SanitizerMetadata>
       GlobalValueSanitizerMetadata;
-
-  /// DiscriminatorTable - This table maps file:line locations to an
-  /// integer representing the next DWARF path discriminator to assign to
-  /// instructions in different blocks at the same location.
-  DenseMap<std::pair<const char *, unsigned>, unsigned> DiscriminatorTable;
 
   /// A set of interned tags for operand bundles.  The StringMap maps
   /// bundle tags to their IDs.

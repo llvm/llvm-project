@@ -15,6 +15,7 @@
 #include "clang/AST/DynamicRecursiveASTVisitor.h"
 #include "clang/Analysis/DomainSpecific/CocoaConventions.h"
 #include "clang/Basic/SourceLocation.h"
+#include "clang/Basic/SourceManager.h"
 #include "clang/Lex/Lexer.h"
 #include "clang/StaticAnalyzer/Checkers/BuiltinCheckerRegistration.h"
 #include "clang/StaticAnalyzer/Core/BugReporter/BugReporter.h"
@@ -78,7 +79,7 @@ public:
         if (D && !isa<TemplateDecl>(D) && D->isTemplated())
           return true;
         llvm::SaveAndRestore SavedDecl(DeclWithIssue);
-        if (D && (isa<FunctionDecl>(D) || isa<ObjCMethodDecl>(D)))
+        if (isa_and_nonnull<FunctionDecl, ObjCMethodDecl>(D))
           DeclWithIssue = D;
         return DynamicRecursiveASTVisitor::TraverseDecl(D);
       }

@@ -74,7 +74,6 @@ static void testSubtractAtPoints(const PresburgerSet &s, const PresburgerSet &t,
 static void testComplementAtPoints(const PresburgerSet &s,
                                    ArrayRef<SmallVector<int64_t, 4>> points) {
   PresburgerSet complement = s.complement();
-  complement.complement();
   for (const SmallVector<int64_t, 4> &point : points) {
     bool inS = s.containsPoint(point);
     bool inComplement = complement.containsPoint(point);

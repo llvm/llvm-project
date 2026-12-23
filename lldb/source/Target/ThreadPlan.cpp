@@ -8,6 +8,7 @@
 
 #include "lldb/Target/ThreadPlan.h"
 #include "lldb/Core/Debugger.h"
+#include "lldb/Host/Config.h"
 #include "lldb/Symbol/CompileUnit.h"
 #include "lldb/Symbol/Function.h"
 #include "lldb/Target/Process.h"
@@ -180,6 +181,7 @@ bool ThreadPlan::IsUsuallyUnexplainedStopReason(lldb::StopReason reason) {
   case eStopReasonVFork:
   case eStopReasonVForkDone:
   case eStopReasonInterrupt:
+  case eStopReasonDynamicLoader:
     return true;
   default:
     return false;

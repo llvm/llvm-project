@@ -24,13 +24,13 @@ define void @test_mismatched_setcc(<4 x i22> %l, <4 x i22> %r, ptr %addr) {
 ; CHECK-GI-NEXT:    cmeq v0.4s, v0.4s, v1.4s
 ; CHECK-GI-NEXT:    mov w8, v0.s[1]
 ; CHECK-GI-NEXT:    mov w9, v0.s[2]
-; CHECK-GI-NEXT:    fmov w11, s0
-; CHECK-GI-NEXT:    mov w10, v0.s[3]
+; CHECK-GI-NEXT:    fmov w10, s0
+; CHECK-GI-NEXT:    mov w11, v0.s[3]
 ; CHECK-GI-NEXT:    and w8, w8, #0x1
-; CHECK-GI-NEXT:    bfi w11, w8, #1, #31
+; CHECK-GI-NEXT:    bfi w10, w8, #1, #31
 ; CHECK-GI-NEXT:    and w8, w9, #0x1
-; CHECK-GI-NEXT:    and w9, w10, #0x1
-; CHECK-GI-NEXT:    orr w8, w11, w8, lsl #2
+; CHECK-GI-NEXT:    and w9, w11, #0x1
+; CHECK-GI-NEXT:    orr w8, w10, w8, lsl #2
 ; CHECK-GI-NEXT:    orr w8, w8, w9, lsl #3
 ; CHECK-GI-NEXT:    strb w8, [x0]
 ; CHECK-GI-NEXT:    ret
@@ -58,17 +58,13 @@ define <2 x i64> @splat(<2 x double> %x, <2 x i64> %vb, i1 %c) {
 ;
 ; CHECK-GI-LABEL: splat:
 ; CHECK-GI:       // %bb.0:
-; CHECK-GI-NEXT:    dup v2.8b, w0
-; CHECK-GI-NEXT:    fcmeq v3.2d, v0.2d, v0.2d
-; CHECK-GI-NEXT:    cmeq v0.2d, v0.2d, v1.2d
-; CHECK-GI-NEXT:    xtn v0.2s, v0.2d
-; CHECK-GI-NEXT:    umov w8, v2.b[0]
-; CHECK-GI-NEXT:    umov w9, v2.b[1]
-; CHECK-GI-NEXT:    mvn v2.16b, v3.16b
-; CHECK-GI-NEXT:    xtn v2.2s, v2.2d
-; CHECK-GI-NEXT:    fmov s3, w8
+; CHECK-GI-NEXT:    fcmeq v2.2d, v0.2d, v0.2d
+; CHECK-GI-NEXT:    dup v3.2s, w0
 ; CHECK-GI-NEXT:    adrp x8, .LCPI1_0
-; CHECK-GI-NEXT:    mov v3.s[1], w9
+; CHECK-GI-NEXT:    cmeq v0.2d, v0.2d, v1.2d
+; CHECK-GI-NEXT:    mvn v2.16b, v2.16b
+; CHECK-GI-NEXT:    xtn v0.2s, v0.2d
+; CHECK-GI-NEXT:    xtn v2.2s, v2.2d
 ; CHECK-GI-NEXT:    and v1.8b, v2.8b, v3.8b
 ; CHECK-GI-NEXT:    orr v0.8b, v1.8b, v0.8b
 ; CHECK-GI-NEXT:    ldr q1, [x8, :lo12:.LCPI1_0]

@@ -4,6 +4,9 @@
 ; RUN: opt -passes='asan<use-after-scope>' -S %s | FileCheck %s
 
 ; CHECK: @foo(ptr writeonly) #[[ATTRS_FOO:[0-9]+]]
+
+
+target triple = "x86_64-unknown-linux-gnu"
 declare void @foo(ptr writeonly) memory(argmem: write)
 
 ; CHECK: @foo2(ptr writeonly) #[[ATTRS_FOO2:[0-9]+]]

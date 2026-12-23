@@ -8,7 +8,10 @@
 
 #include "../common/Fixtures.hpp"
 #include <OffloadAPI.h>
+#include <atomic>
 #include <gtest/gtest.h>
+#include <thread>
+#include <vector>
 
 struct olWaitEventsTest : OffloadProgramTest {
   void SetUp() override {
@@ -30,6 +33,7 @@ struct olWaitEventsTest : OffloadProgramTest {
 };
 OFFLOAD_TESTS_INSTANTIATE_DEVICE_FIXTURE(olWaitEventsTest);
 
+// Events of different queues order the work of those queues.
 TEST_P(olWaitEventsTest, Success) {
   constexpr size_t NUM_KERNELS = 16;
   ol_queue_handle_t Queues[NUM_KERNELS];
@@ -63,6 +67,7 @@ TEST_P(olWaitEventsTest, Success) {
   }
 }
 
+// An event of the queue itself is accepted.
 TEST_P(olWaitEventsTest, SuccessSingleQueue) {
   constexpr size_t NUM_KERNELS = 16;
   ol_queue_handle_t Queue;
@@ -96,6 +101,7 @@ TEST_P(olWaitEventsTest, SuccessSingleQueue) {
   }
 }
 
+// Work submitted after the call waits for every event in the list.
 TEST_P(olWaitEventsTest, SuccessMultipleEvents) {
   constexpr size_t NUM_KERNELS = 16;
   ol_queue_handle_t Queues[NUM_KERNELS];
@@ -140,9 +146,176 @@ TEST_P(olWaitEventsTest, InvalidNullEvent) {
   ASSERT_ERROR(OL_ERRC_INVALID_NULL_POINTER, olWaitEvents(Queue, nullptr, 1));
 }
 
+// A NULL Events is accepted if NumEvents is 0.
+TEST_P(olWaitEventsTest, SuccessNullEventsZeroCount) {
+  ol_queue_handle_t Queue = nullptr;
+  ASSERT_SUCCESS(olCreateQueue(Context, Device, &Queue));
+  ASSERT_SUCCESS(olWaitEvents(Queue, nullptr, 0));
+  ASSERT_SUCCESS(olSyncQueue(Queue));
+  ASSERT_SUCCESS(olDestroyQueue(Queue));
+}
+
+// A NULL element of Events is rejected.
 TEST_P(olWaitEventsTest, InvalidNullInnerEvent) {
   ol_queue_handle_t Queue;
   ASSERT_SUCCESS(olCreateQueue(Context, Device, &Queue));
   ol_event_handle_t Event = nullptr;
   ASSERT_ERROR(OL_ERRC_INVALID_NULL_HANDLE, olWaitEvents(Queue, &Event, 1));
+}
+
+// NumEvents == 0 is accepted and has no effect.
+TEST_P(olWaitEventsTest, SuccessZeroEvents) {
+  ol_queue_handle_t Queue = nullptr;
+  ASSERT_SUCCESS(olCreateQueue(Context, Device, &Queue));
+  ol_event_handle_t Event = nullptr;
+  ASSERT_SUCCESS(olWaitEvents(Queue, &Event, 0));
+  ASSERT_SUCCESS(olSyncQueue(Queue));
+  ASSERT_SUCCESS(olDestroyQueue(Queue));
+}
+
+// An event that is already complete is accepted and the queue does not wait.
+TEST_P(olWaitEventsTest, SuccessCompleteEvent) {
+  ol_queue_handle_t Queues[2] = {nullptr, nullptr};
+  ASSERT_SUCCESS(olCreateQueue(Context, Device, &Queues[0]));
+  ASSERT_SUCCESS(olCreateQueue(Context, Device, &Queues[1]));
+
+  ol_event_handle_t Event = nullptr;
+  ASSERT_SUCCESS(olCreateEvent(Queues[0], OL_EVENT_FLAGS_NONE, &Event));
+  ASSERT_SUCCESS(olSyncEvent(Event));
+
+  std::atomic<bool> Ran{false};
+  ASSERT_SUCCESS(olWaitEvents(Queues[1], &Event, 1));
+  ASSERT_SUCCESS(enqueueSetFlag(Queues[1], Ran));
+  ASSERT_SUCCESS(olSyncQueue(Queues[1]));
+  EXPECT_TRUE(Ran.load());
+
+  ASSERT_SUCCESS(olDestroyEvent(Event));
+  ASSERT_SUCCESS(olDestroyQueue(Queues[0]));
+  ASSERT_SUCCESS(olDestroyQueue(Queues[1]));
+}
+
+// olWaitEvents does not block the calling thread, and work submitted after the
+// call does not run before the event is complete.
+TEST_P(olWaitEventsTest, SuccessDoesNotBlockCaller) {
+  SKIP_IF_FORCE_SYNC_OPS();
+
+  ol_queue_handle_t Queues[2] = {nullptr, nullptr};
+  ASSERT_SUCCESS(olCreateQueue(Context, Device, &Queues[0]));
+  ASSERT_SUCCESS(olCreateQueue(Context, Device, &Queues[1]));
+
+  // The first queue finishes the task, then sets FirstDone. The second queue
+  // records FirstDone from a host function submitted after olWaitEvents.
+  struct Order {
+    std::atomic<bool> FirstDone{false};
+    std::atomic<bool> SawFirstDone{false};
+  } State;
+  ManuallyTriggeredTask Task;
+  ASSERT_SUCCESS(Task.enqueue(Queues[0]));
+  ASSERT_SUCCESS(olLaunchHostFunction(
+      Queues[0],
+      [](void *Data) { static_cast<Order *>(Data)->FirstDone.store(true); },
+      &State));
+  ol_event_handle_t Event = nullptr;
+  ASSERT_SUCCESS(olCreateEvent(Queues[0], OL_EVENT_FLAGS_NONE, &Event));
+
+  // The task is still blocked, so this call returns only if it does not wait.
+  ASSERT_SUCCESS(olWaitEvents(Queues[1], &Event, 1));
+  ASSERT_SUCCESS(olLaunchHostFunction(
+      Queues[1],
+      [](void *Data) {
+        auto *S = static_cast<Order *>(Data);
+        S->SawFirstDone.store(S->FirstDone.load());
+      },
+      &State));
+
+  Task.release();
+  ASSERT_SUCCESS(olSyncQueue(Queues[1]));
+  EXPECT_TRUE(State.SawFirstDone.load());
+
+  ASSERT_SUCCESS(olDestroyEvent(Event));
+  ASSERT_SUCCESS(olDestroyEvent(Task.CompleteEvent));
+  ASSERT_SUCCESS(olDestroyQueue(Queues[0]));
+  ASSERT_SUCCESS(olDestroyQueue(Queues[1]));
+}
+
+// olWaitEvents does not release the events: a pending event can be passed to
+// olWaitEvents again, and the event can still be used after it is complete.
+TEST_P(olWaitEventsTest, SuccessEventsNotReleased) {
+  SKIP_IF_FORCE_SYNC_OPS();
+
+  ol_queue_handle_t Queues[2] = {nullptr, nullptr};
+  ASSERT_SUCCESS(olCreateQueue(Context, Device, &Queues[0]));
+  ASSERT_SUCCESS(olCreateQueue(Context, Device, &Queues[1]));
+
+  ManuallyTriggeredTask Task;
+  ASSERT_SUCCESS(Task.enqueue(Queues[0]));
+  ASSERT_SUCCESS(olWaitEvents(Queues[1], &Task.CompleteEvent, 1));
+  ASSERT_SUCCESS(olWaitEvents(Queues[1], &Task.CompleteEvent, 1));
+
+  ASSERT_SUCCESS(Task.trigger());
+  ASSERT_SUCCESS(olSyncQueue(Queues[1]));
+  ASSERT_SUCCESS(olWaitEvents(Queues[1], &Task.CompleteEvent, 1));
+  ASSERT_SUCCESS(olSyncQueue(Queues[1]));
+  ASSERT_SUCCESS(olSyncEvent(Task.CompleteEvent));
+
+  ASSERT_SUCCESS(olDestroyEvent(Task.CompleteEvent));
+  ASSERT_SUCCESS(olDestroyQueue(Queues[0]));
+  ASSERT_SUCCESS(olDestroyQueue(Queues[1]));
+}
+
+// The Events array can be reused or freed as soon as the call returns.
+TEST_P(olWaitEventsTest, SuccessEventsArrayNotRetained) {
+  SKIP_IF_FORCE_SYNC_OPS();
+
+  ol_queue_handle_t Queues[2] = {nullptr, nullptr};
+  ASSERT_SUCCESS(olCreateQueue(Context, Device, &Queues[0]));
+  ASSERT_SUCCESS(olCreateQueue(Context, Device, &Queues[1]));
+
+  ManuallyTriggeredTask Task;
+  ASSERT_SUCCESS(Task.enqueue(Queues[0]));
+  {
+    std::vector<ol_event_handle_t> List{Task.CompleteEvent};
+    ASSERT_SUCCESS(olWaitEvents(Queues[1], List.data(), List.size()));
+    // Overwrite the array before the event completes.
+    List[0] = nullptr;
+  }
+
+  ASSERT_SUCCESS(Task.trigger());
+  ASSERT_SUCCESS(olSyncQueue(Queues[1]));
+
+  ASSERT_SUCCESS(olDestroyEvent(Task.CompleteEvent));
+  ASSERT_SUCCESS(olDestroyQueue(Queues[0]));
+  ASSERT_SUCCESS(olDestroyQueue(Queues[1]));
+}
+
+// olWaitEvents is thread safe, including concurrent calls with the same event.
+TEST_P(olWaitEventsTest, ConcurrentWaitSameEvent) {
+  constexpr size_t NumThreads = 4;
+  ol_queue_handle_t Source = nullptr;
+  ASSERT_SUCCESS(olCreateQueue(Context, Device, &Source));
+  ol_event_handle_t Event = nullptr;
+  ASSERT_SUCCESS(olCreateEvent(Source, OL_EVENT_FLAGS_NONE, &Event));
+
+  std::vector<ol_queue_handle_t> Queues(NumThreads, nullptr);
+  for (ol_queue_handle_t &Q : Queues)
+    ASSERT_SUCCESS(olCreateQueue(Context, Device, &Q));
+
+  std::vector<ol_result_t> Results(NumThreads, nullptr);
+  std::vector<std::thread> Threads;
+  for (size_t I = 0; I < NumThreads; ++I)
+    Threads.emplace_back([&, I] {
+      for (int Iter = 0; Iter < 25; ++Iter)
+        if ((Results[I] = olWaitEvents(Queues[I], &Event, 1)))
+          return;
+      Results[I] = olSyncQueue(Queues[I]);
+    });
+  for (std::thread &T : Threads)
+    T.join();
+
+  for (ol_result_t Status : Results)
+    ASSERT_SUCCESS(Status);
+  for (ol_queue_handle_t Q : Queues)
+    ASSERT_SUCCESS(olDestroyQueue(Q));
+  ASSERT_SUCCESS(olDestroyEvent(Event));
+  ASSERT_SUCCESS(olDestroyQueue(Source));
 }

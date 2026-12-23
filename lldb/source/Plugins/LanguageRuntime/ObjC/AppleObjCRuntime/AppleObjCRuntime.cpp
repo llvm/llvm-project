@@ -455,7 +455,7 @@ bool AppleObjCRuntime::CalculateHasNewLiteralsAndIndexing() {
   if (!m_process)
     return false;
 
-  static ConstString s_method_signature(
+  static constexpr llvm::StringLiteral s_method_signature(
       "-[NSDictionary objectForKeyedSubscript:]");
   // NSDictionary is toll-free bridged with CFDictionary, so the
   // implementation lives in CoreFoundation, not Foundation.
@@ -536,7 +536,7 @@ ThreadSP AppleObjCRuntime::GetBacktraceThreadFromException(
     Value value(addr);
     value.SetCompilerType(objc_id);
     auto object = ValueObjectConstResult::Create(
-        exception_sp->GetTargetSP().get(), value, ConstString(name));
+        exception_sp->GetTargetSP().get(), value, name);
     object = object->GetDynamicValue(eDynamicDontRunTarget);
     return object;
   };
@@ -602,10 +602,10 @@ ThreadSP AppleObjCRuntime::GetBacktraceThreadFromException(
   return new_thread_sp;
 }
 
-std::tuple<FileSpec, ConstString>
+std::tuple<FileSpec, llvm::StringRef>
 AppleObjCRuntime::GetExceptionThrowLocation() {
-  return std::make_tuple(
-      FileSpec("libobjc.A.dylib"), ConstString("objc_exception_throw"));
+  return std::make_tuple(FileSpec("libobjc.A.dylib"),
+                         llvm::StringRef("objc_exception_throw"));
 }
 
 void AppleObjCRuntime::ReadObjCLibraryIfNeeded(const ModuleList &module_list) {

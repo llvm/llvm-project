@@ -412,33 +412,33 @@ define <8 x i32> @PR49658_zext(ptr %ptr, i32 %mul) {
 ; AVX1-NEXT:    movl %esi, %eax
 ; AVX1-NEXT:    vmovq %rax, %xmm0
 ; AVX1-NEXT:    vpshufd {{.*#+}} xmm0 = xmm0[0,1,0,1]
-; AVX1-NEXT:    vinsertf128 $1, %xmm0, %ymm0, %ymm4
+; AVX1-NEXT:    vinsertf128 $1, %xmm0, %ymm0, %ymm1
 ; AVX1-NEXT:    vpxor %xmm0, %xmm0, %xmm0
 ; AVX1-NEXT:    movq $-2097152, %rax # imm = 0xFFE00000
-; AVX1-NEXT:    vextractf128 $1, %ymm4, %xmm5
-; AVX1-NEXT:    vshufps {{.*#+}} xmm1 = xmm4[2,2],xmm5[2,2]
-; AVX1-NEXT:    vshufps {{.*#+}} xmm2 = xmm4[0,2],xmm5[0,2]
-; AVX1-NEXT:    vshufps {{.*#+}} xmm3 = xmm4[2,2],xmm5[2,2]
-; AVX1-NEXT:    vshufps {{.*#+}} xmm4 = xmm4[0,2],xmm5[0,2]
+; AVX1-NEXT:    vextractf128 $1, %ymm1, %xmm2
+; AVX1-NEXT:    vshufps {{.*#+}} xmm3 = xmm1[2,2],xmm2[2,2]
+; AVX1-NEXT:    vshufps {{.*#+}} xmm4 = xmm1[0,2],xmm2[0,2]
+; AVX1-NEXT:    vshufps {{.*#+}} xmm5 = xmm1[2,2],xmm2[2,2]
 ; AVX1-NEXT:    .p2align 4
 ; AVX1-NEXT:  .LBB7_1: # %loop
 ; AVX1-NEXT:    # =>This Inner Loop Header: Depth=1
-; AVX1-NEXT:    vmovdqu 2097152(%rdi,%rax), %xmm5
-; AVX1-NEXT:    vmovdqu 2097168(%rdi,%rax), %xmm6
-; AVX1-NEXT:    vpshufd {{.*#+}} xmm7 = xmm5[1,1,3,3]
-; AVX1-NEXT:    vpmuludq %xmm1, %xmm7, %xmm7
-; AVX1-NEXT:    vpmuludq %xmm2, %xmm5, %xmm5
-; AVX1-NEXT:    vpshufd {{.*#+}} xmm5 = xmm5[1,1,3,3]
-; AVX1-NEXT:    vpblendw {{.*#+}} xmm5 = xmm5[0,1],xmm7[2,3],xmm5[4,5],xmm7[6,7]
-; AVX1-NEXT:    vpshufd {{.*#+}} xmm7 = xmm6[1,1,3,3]
-; AVX1-NEXT:    vpmuludq %xmm3, %xmm7, %xmm7
+; AVX1-NEXT:    vmovdqu 2097152(%rdi,%rax), %xmm6
+; AVX1-NEXT:    vmovdqu 2097168(%rdi,%rax), %xmm7
+; AVX1-NEXT:    vpshufd {{.*#+}} xmm8 = xmm6[1,1,3,3]
+; AVX1-NEXT:    vpmuludq %xmm3, %xmm8, %xmm8
 ; AVX1-NEXT:    vpmuludq %xmm4, %xmm6, %xmm6
 ; AVX1-NEXT:    vpshufd {{.*#+}} xmm6 = xmm6[1,1,3,3]
-; AVX1-NEXT:    vpblendw {{.*#+}} xmm6 = xmm6[0,1],xmm7[2,3],xmm6[4,5],xmm7[6,7]
-; AVX1-NEXT:    vextractf128 $1, %ymm0, %xmm7
-; AVX1-NEXT:    vpaddd %xmm7, %xmm6, %xmm6
-; AVX1-NEXT:    vpaddd %xmm0, %xmm5, %xmm0
-; AVX1-NEXT:    vinsertf128 $1, %xmm6, %ymm0, %ymm0
+; AVX1-NEXT:    vpblendw {{.*#+}} xmm6 = xmm6[0,1],xmm8[2,3],xmm6[4,5],xmm8[6,7]
+; AVX1-NEXT:    vpshufd {{.*#+}} xmm8 = xmm7[1,1,3,3]
+; AVX1-NEXT:    vpmuludq %xmm5, %xmm8, %xmm8
+; AVX1-NEXT:    vshufps {{.*#+}} xmm9 = xmm1[0,2],xmm2[0,2]
+; AVX1-NEXT:    vpmuludq %xmm7, %xmm9, %xmm7
+; AVX1-NEXT:    vpshufd {{.*#+}} xmm7 = xmm7[1,1,3,3]
+; AVX1-NEXT:    vpblendw {{.*#+}} xmm7 = xmm7[0,1],xmm8[2,3],xmm7[4,5],xmm8[6,7]
+; AVX1-NEXT:    vextractf128 $1, %ymm0, %xmm8
+; AVX1-NEXT:    vpaddd %xmm7, %xmm8, %xmm7
+; AVX1-NEXT:    vpaddd %xmm0, %xmm6, %xmm0
+; AVX1-NEXT:    vinsertf128 $1, %xmm7, %ymm0, %ymm0
 ; AVX1-NEXT:    subq $-128, %rax
 ; AVX1-NEXT:    jne .LBB7_1
 ; AVX1-NEXT:  # %bb.2: # %end
@@ -604,33 +604,33 @@ define <8 x i32> @PR49658_sext(ptr %ptr, i32 %mul) {
 ; AVX1-NEXT:    movslq %esi, %rax
 ; AVX1-NEXT:    vmovq %rax, %xmm0
 ; AVX1-NEXT:    vpshufd {{.*#+}} xmm0 = xmm0[0,1,0,1]
-; AVX1-NEXT:    vinsertf128 $1, %xmm0, %ymm0, %ymm4
+; AVX1-NEXT:    vinsertf128 $1, %xmm0, %ymm0, %ymm1
 ; AVX1-NEXT:    vpxor %xmm0, %xmm0, %xmm0
 ; AVX1-NEXT:    movq $-2097152, %rax # imm = 0xFFE00000
-; AVX1-NEXT:    vextractf128 $1, %ymm4, %xmm5
-; AVX1-NEXT:    vshufps {{.*#+}} xmm1 = xmm4[2,2],xmm5[2,2]
-; AVX1-NEXT:    vshufps {{.*#+}} xmm2 = xmm4[0,2],xmm5[0,2]
-; AVX1-NEXT:    vshufps {{.*#+}} xmm3 = xmm4[2,2],xmm5[2,2]
-; AVX1-NEXT:    vshufps {{.*#+}} xmm4 = xmm4[0,2],xmm5[0,2]
+; AVX1-NEXT:    vextractf128 $1, %ymm1, %xmm2
+; AVX1-NEXT:    vshufps {{.*#+}} xmm3 = xmm1[2,2],xmm2[2,2]
+; AVX1-NEXT:    vshufps {{.*#+}} xmm4 = xmm1[0,2],xmm2[0,2]
+; AVX1-NEXT:    vshufps {{.*#+}} xmm5 = xmm1[2,2],xmm2[2,2]
 ; AVX1-NEXT:    .p2align 4
 ; AVX1-NEXT:  .LBB8_1: # %loop
 ; AVX1-NEXT:    # =>This Inner Loop Header: Depth=1
-; AVX1-NEXT:    vmovdqu 2097152(%rdi,%rax), %xmm5
-; AVX1-NEXT:    vmovdqu 2097168(%rdi,%rax), %xmm6
-; AVX1-NEXT:    vpshufd {{.*#+}} xmm7 = xmm5[1,1,3,3]
-; AVX1-NEXT:    vpmuldq %xmm1, %xmm7, %xmm7
-; AVX1-NEXT:    vpmuldq %xmm2, %xmm5, %xmm5
-; AVX1-NEXT:    vpshufd {{.*#+}} xmm5 = xmm5[1,1,3,3]
-; AVX1-NEXT:    vpblendw {{.*#+}} xmm5 = xmm5[0,1],xmm7[2,3],xmm5[4,5],xmm7[6,7]
-; AVX1-NEXT:    vpshufd {{.*#+}} xmm7 = xmm6[1,1,3,3]
-; AVX1-NEXT:    vpmuldq %xmm3, %xmm7, %xmm7
+; AVX1-NEXT:    vmovdqu 2097152(%rdi,%rax), %xmm6
+; AVX1-NEXT:    vmovdqu 2097168(%rdi,%rax), %xmm7
+; AVX1-NEXT:    vpshufd {{.*#+}} xmm8 = xmm6[1,1,3,3]
+; AVX1-NEXT:    vpmuldq %xmm3, %xmm8, %xmm8
 ; AVX1-NEXT:    vpmuldq %xmm4, %xmm6, %xmm6
 ; AVX1-NEXT:    vpshufd {{.*#+}} xmm6 = xmm6[1,1,3,3]
-; AVX1-NEXT:    vpblendw {{.*#+}} xmm6 = xmm6[0,1],xmm7[2,3],xmm6[4,5],xmm7[6,7]
-; AVX1-NEXT:    vextractf128 $1, %ymm0, %xmm7
-; AVX1-NEXT:    vpaddd %xmm7, %xmm6, %xmm6
-; AVX1-NEXT:    vpaddd %xmm0, %xmm5, %xmm0
-; AVX1-NEXT:    vinsertf128 $1, %xmm6, %ymm0, %ymm0
+; AVX1-NEXT:    vpblendw {{.*#+}} xmm6 = xmm6[0,1],xmm8[2,3],xmm6[4,5],xmm8[6,7]
+; AVX1-NEXT:    vpshufd {{.*#+}} xmm8 = xmm7[1,1,3,3]
+; AVX1-NEXT:    vpmuldq %xmm5, %xmm8, %xmm8
+; AVX1-NEXT:    vshufps {{.*#+}} xmm9 = xmm1[0,2],xmm2[0,2]
+; AVX1-NEXT:    vpmuldq %xmm9, %xmm7, %xmm7
+; AVX1-NEXT:    vpshufd {{.*#+}} xmm7 = xmm7[1,1,3,3]
+; AVX1-NEXT:    vpblendw {{.*#+}} xmm7 = xmm7[0,1],xmm8[2,3],xmm7[4,5],xmm8[6,7]
+; AVX1-NEXT:    vextractf128 $1, %ymm0, %xmm8
+; AVX1-NEXT:    vpaddd %xmm7, %xmm8, %xmm7
+; AVX1-NEXT:    vpaddd %xmm0, %xmm6, %xmm0
+; AVX1-NEXT:    vinsertf128 $1, %xmm7, %ymm0, %ymm0
 ; AVX1-NEXT:    subq $-128, %rax
 ; AVX1-NEXT:    jne .LBB8_1
 ; AVX1-NEXT:  # %bb.2: # %end
@@ -727,3 +727,229 @@ loop:
 end:
 	ret <8 x i32> %nextsum
 }
+
+; PR235913 - ensure soft-float targets don't fold to PMULDQ/PMULUDQ
+define <2 x i64> @PR235913(<2 x i64> %a) #0 {
+; SSE-LABEL: PR235913:
+; SSE:       # %bb.0:
+; SSE-NEXT:    andl $3, %esi
+; SSE-NEXT:    andl $3, %edi
+; SSE-NEXT:    movl %edi, %eax
+; SSE-NEXT:    shlq $3, %rax
+; SSE-NEXT:    subq %rdi, %rax
+; SSE-NEXT:    leal (,%rsi,8), %edx
+; SSE-NEXT:    retq
+;
+; AVX-LABEL: PR235913:
+; AVX:       # %bb.0:
+; AVX-NEXT:    andl $3, %esi
+; AVX-NEXT:    andl $3, %edi
+; AVX-NEXT:    movl %edi, %eax
+; AVX-NEXT:    shlq $3, %rax
+; AVX-NEXT:    subq %rdi, %rax
+; AVX-NEXT:    leal (,%rsi,8), %edx
+; AVX-NEXT:    retq
+  %m = and <2 x i64> %a, <i64 3, i64 3>
+  %r = mul <2 x i64> %m, <i64 7, i64 8>
+  ret <2 x i64> %r
+}
+
+; Only element 1 of the frozen product is used, and element 1 of both operands
+; is a constant, so the loads into element 0 are dead.
+define <2 x i64> @freeze_pmuldq_demanded_elt(ptr %p, ptr %q) {
+; SSE-LABEL: freeze_pmuldq_demanded_elt:
+; SSE:       # %bb.0:
+; SSE-NEXT:    pmovsxbq {{.*#+}} xmm0 = [3,3]
+; SSE-NEXT:    pmuldq {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0 # [u,5]
+; SSE-NEXT:    pshufd {{.*#+}} xmm0 = xmm0[2,3,2,3]
+; SSE-NEXT:    retq
+;
+; AVX1-LABEL: freeze_pmuldq_demanded_elt:
+; AVX1:       # %bb.0:
+; AVX1-NEXT:    vpmovsxbq {{.*#+}} xmm0 = [3,3]
+; AVX1-NEXT:    vpmuldq {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0, %xmm0 # [u,5]
+; AVX1-NEXT:    vpshufd {{.*#+}} xmm0 = xmm0[2,3,2,3]
+; AVX1-NEXT:    retq
+;
+; AVX2-LABEL: freeze_pmuldq_demanded_elt:
+; AVX2:       # %bb.0:
+; AVX2-NEXT:    vpmovsxbq {{.*#+}} xmm0 = [3,3]
+; AVX2-NEXT:    vpmuldq {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0, %xmm0 # [u,5]
+; AVX2-NEXT:    vpshufd {{.*#+}} xmm0 = xmm0[2,3,2,3]
+; AVX2-NEXT:    retq
+;
+; AVX512VL-LABEL: freeze_pmuldq_demanded_elt:
+; AVX512VL:       # %bb.0:
+; AVX512VL-NEXT:    vpmovsxbq {{.*#+}} xmm0 = [3,3]
+; AVX512VL-NEXT:    vpmuldq {{\.?LCPI[0-9]+_[0-9]+}}(%rip){1to2}, %xmm0, %xmm0
+; AVX512VL-NEXT:    vpshufd {{.*#+}} xmm0 = xmm0[2,3,2,3]
+; AVX512VL-NEXT:    retq
+;
+; AVX512DQVL-LABEL: freeze_pmuldq_demanded_elt:
+; AVX512DQVL:       # %bb.0:
+; AVX512DQVL-NEXT:    vpmovsxbq {{.*#+}} xmm0 = [3,3]
+; AVX512DQVL-NEXT:    vpmuldq {{\.?LCPI[0-9]+_[0-9]+}}(%rip){1to2}, %xmm0, %xmm0
+; AVX512DQVL-NEXT:    vpshufd {{.*#+}} xmm0 = xmm0[2,3,2,3]
+; AVX512DQVL-NEXT:    retq
+  %a = load i64, ptr %p
+  %b = load i64, ptr %q
+  %x = insertelement <2 x i64> <i64 poison, i64 3>, i64 %a, i64 0
+  %y = insertelement <2 x i64> <i64 poison, i64 5>, i64 %b, i64 0
+  %xl = shl <2 x i64> %x, splat (i64 32)
+  %xs = ashr <2 x i64> %xl, splat (i64 32)
+  %yl = shl <2 x i64> %y, splat (i64 32)
+  %ys = ashr <2 x i64> %yl, splat (i64 32)
+  %m = mul <2 x i64> %xs, %ys
+  %f = freeze <2 x i64> %m
+  %r = shufflevector <2 x i64> %f, <2 x i64> poison, <2 x i32> <i32 1, i32 1>
+  ret <2 x i64> %r
+}
+
+; As above, but element 1 of an operand is poison, so the freeze must stay.
+define <2 x i64> @freeze_pmuldq_demanded_elt_x_poison(ptr %p, ptr %q) {
+; SSE-LABEL: freeze_pmuldq_demanded_elt_x_poison:
+; SSE:       # %bb.0:
+; SSE-NEXT:    movq {{.*#+}} xmm0 = mem[0],zero
+; SSE-NEXT:    pmovsxbq {{.*#+}} xmm1 = [5,5]
+; SSE-NEXT:    pinsrq $0, (%rsi), %xmm1
+; SSE-NEXT:    pmuldq %xmm0, %xmm1
+; SSE-NEXT:    pshufd {{.*#+}} xmm0 = xmm1[2,3,2,3]
+; SSE-NEXT:    retq
+;
+; AVX-LABEL: freeze_pmuldq_demanded_elt_x_poison:
+; AVX:       # %bb.0:
+; AVX-NEXT:    vmovq {{.*#+}} xmm0 = mem[0],zero
+; AVX-NEXT:    vpmovsxbq {{.*#+}} xmm1 = [5,5]
+; AVX-NEXT:    vpinsrq $0, (%rsi), %xmm1, %xmm1
+; AVX-NEXT:    vpmuldq %xmm1, %xmm0, %xmm0
+; AVX-NEXT:    vpshufd {{.*#+}} xmm0 = xmm0[2,3,2,3]
+; AVX-NEXT:    retq
+  %a = load i64, ptr %p
+  %b = load i64, ptr %q
+  %x = insertelement <2 x i64> poison, i64 %a, i64 0
+  %y = insertelement <2 x i64> <i64 poison, i64 5>, i64 %b, i64 0
+  %xl = shl <2 x i64> %x, splat (i64 32)
+  %xs = ashr <2 x i64> %xl, splat (i64 32)
+  %yl = shl <2 x i64> %y, splat (i64 32)
+  %ys = ashr <2 x i64> %yl, splat (i64 32)
+  %m = mul <2 x i64> %xs, %ys
+  %f = freeze <2 x i64> %m
+  %r = shufflevector <2 x i64> %f, <2 x i64> poison, <2 x i32> <i32 1, i32 1>
+  ret <2 x i64> %r
+}
+
+define <2 x i64> @freeze_pmuldq_demanded_elt_y_poison(ptr %p, ptr %q) {
+; SSE-LABEL: freeze_pmuldq_demanded_elt_y_poison:
+; SSE:       # %bb.0:
+; SSE-NEXT:    pmovsxbq {{.*#+}} xmm0 = [3,3]
+; SSE-NEXT:    pinsrq $0, (%rdi), %xmm0
+; SSE-NEXT:    movq {{.*#+}} xmm1 = mem[0],zero
+; SSE-NEXT:    pmuldq %xmm0, %xmm1
+; SSE-NEXT:    pshufd {{.*#+}} xmm0 = xmm1[2,3,2,3]
+; SSE-NEXT:    retq
+;
+; AVX-LABEL: freeze_pmuldq_demanded_elt_y_poison:
+; AVX:       # %bb.0:
+; AVX-NEXT:    vpmovsxbq {{.*#+}} xmm0 = [3,3]
+; AVX-NEXT:    vpinsrq $0, (%rdi), %xmm0, %xmm0
+; AVX-NEXT:    vmovq {{.*#+}} xmm1 = mem[0],zero
+; AVX-NEXT:    vpmuldq %xmm1, %xmm0, %xmm0
+; AVX-NEXT:    vpshufd {{.*#+}} xmm0 = xmm0[2,3,2,3]
+; AVX-NEXT:    retq
+  %a = load i64, ptr %p
+  %b = load i64, ptr %q
+  %x = insertelement <2 x i64> <i64 poison, i64 3>, i64 %a, i64 0
+  %y = insertelement <2 x i64> poison, i64 %b, i64 0
+  %xl = shl <2 x i64> %x, splat (i64 32)
+  %xs = ashr <2 x i64> %xl, splat (i64 32)
+  %yl = shl <2 x i64> %y, splat (i64 32)
+  %ys = ashr <2 x i64> %yl, splat (i64 32)
+  %m = mul <2 x i64> %xs, %ys
+  %f = freeze <2 x i64> %m
+  %r = shufflevector <2 x i64> %f, <2 x i64> poison, <2 x i32> <i32 1, i32 1>
+  ret <2 x i64> %r
+}
+
+; Element 1 of the product is zero and element 1 of both operands is not
+; poison, so there is nothing left to zero after the multiply.
+define <2 x i64> @pmuludq_zero_upper_elt(ptr %p, ptr %q) {
+; SSE-LABEL: pmuludq_zero_upper_elt:
+; SSE:       # %bb.0:
+; SSE-NEXT:    movq {{.*#+}} xmm1 = mem[0],zero
+; SSE-NEXT:    movq {{.*#+}} xmm0 = mem[0],zero
+; SSE-NEXT:    pmuludq %xmm1, %xmm0
+; SSE-NEXT:    retq
+;
+; AVX-LABEL: pmuludq_zero_upper_elt:
+; AVX:       # %bb.0:
+; AVX-NEXT:    vmovq {{.*#+}} xmm0 = mem[0],zero
+; AVX-NEXT:    vmovq {{.*#+}} xmm1 = mem[0],zero
+; AVX-NEXT:    vpmuludq %xmm1, %xmm0, %xmm0
+; AVX-NEXT:    retq
+  %a = load i64, ptr %p
+  %b = load i64, ptr %q
+  %x = insertelement <2 x i64> <i64 poison, i64 0>, i64 %a, i64 0
+  %y = insertelement <2 x i64> <i64 poison, i64 0>, i64 %b, i64 0
+  %xm = and <2 x i64> %x, splat (i64 4294967295)
+  %ym = and <2 x i64> %y, splat (i64 4294967295)
+  %m = mul <2 x i64> %xm, %ym
+  %r = insertelement <2 x i64> %m, i64 0, i64 1
+  ret <2 x i64> %r
+}
+
+; As above, but element 1 of an operand is poison, so the zeroing must stay.
+define <2 x i64> @pmuludq_zero_upper_elt_x_poison(ptr %p, ptr %q) {
+; SSE-LABEL: pmuludq_zero_upper_elt_x_poison:
+; SSE:       # %bb.0:
+; SSE-NEXT:    movq {{.*#+}} xmm0 = mem[0],zero
+; SSE-NEXT:    movq {{.*#+}} xmm1 = mem[0],zero
+; SSE-NEXT:    pmuludq %xmm0, %xmm1
+; SSE-NEXT:    movq {{.*#+}} xmm0 = xmm1[0],zero
+; SSE-NEXT:    retq
+;
+; AVX-LABEL: pmuludq_zero_upper_elt_x_poison:
+; AVX:       # %bb.0:
+; AVX-NEXT:    vmovq {{.*#+}} xmm0 = mem[0],zero
+; AVX-NEXT:    vmovq {{.*#+}} xmm1 = mem[0],zero
+; AVX-NEXT:    vpmuludq %xmm1, %xmm0, %xmm0
+; AVX-NEXT:    vmovq {{.*#+}} xmm0 = xmm0[0],zero
+; AVX-NEXT:    retq
+  %a = load i64, ptr %p
+  %b = load i64, ptr %q
+  %x = insertelement <2 x i64> poison, i64 %a, i64 0
+  %y = insertelement <2 x i64> <i64 poison, i64 0>, i64 %b, i64 0
+  %xm = and <2 x i64> %x, splat (i64 4294967295)
+  %ym = and <2 x i64> %y, splat (i64 4294967295)
+  %m = mul <2 x i64> %xm, %ym
+  %r = insertelement <2 x i64> %m, i64 0, i64 1
+  ret <2 x i64> %r
+}
+
+define <2 x i64> @pmuludq_zero_upper_elt_y_poison(ptr %p, ptr %q) {
+; SSE-LABEL: pmuludq_zero_upper_elt_y_poison:
+; SSE:       # %bb.0:
+; SSE-NEXT:    movq {{.*#+}} xmm0 = mem[0],zero
+; SSE-NEXT:    movq {{.*#+}} xmm1 = mem[0],zero
+; SSE-NEXT:    pmuludq %xmm0, %xmm1
+; SSE-NEXT:    movq {{.*#+}} xmm0 = xmm1[0],zero
+; SSE-NEXT:    retq
+;
+; AVX-LABEL: pmuludq_zero_upper_elt_y_poison:
+; AVX:       # %bb.0:
+; AVX-NEXT:    vmovq {{.*#+}} xmm0 = mem[0],zero
+; AVX-NEXT:    vmovq {{.*#+}} xmm1 = mem[0],zero
+; AVX-NEXT:    vpmuludq %xmm1, %xmm0, %xmm0
+; AVX-NEXT:    vmovq {{.*#+}} xmm0 = xmm0[0],zero
+; AVX-NEXT:    retq
+  %a = load i64, ptr %p
+  %b = load i64, ptr %q
+  %x = insertelement <2 x i64> <i64 poison, i64 0>, i64 %a, i64 0
+  %y = insertelement <2 x i64> poison, i64 %b, i64 0
+  %xm = and <2 x i64> %x, splat (i64 4294967295)
+  %ym = and <2 x i64> %y, splat (i64 4294967295)
+  %m = mul <2 x i64> %xm, %ym
+  %r = insertelement <2 x i64> %m, i64 0, i64 1
+  ret <2 x i64> %r
+}
+
+attributes #0 = { "use-soft-float"="true" }

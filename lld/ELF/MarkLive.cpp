@@ -28,6 +28,7 @@
 #include "SyntheticSections.h"
 #include "Target.h"
 #include "lld/Common/Strings.h"
+#include "lld/Common/Utils.h"
 #include "llvm/ADT/DenseMapInfoVariant.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/Support/Parallel.h"
@@ -54,7 +55,7 @@ struct LiveReason {
   StringRef desc;
 };
 
-template <class ELFT, bool TrackWhyLive> class MarkLive {
+template <bool TrackWhyLive> class MarkLive {
 public:
   MarkLive(Ctx &ctx) : ctx(ctx) {}
 
@@ -66,6 +67,7 @@ private:
                LiveReason reason);
   void markSymbol(Symbol *sym, StringRef reason);
   void mark();
+  void visit(InputSection &sec, SmallVector<InputSection *, 0> &stack);
   void markParallel();
 
   template <class RelTy>
@@ -90,31 +92,10 @@ private:
 };
 } // namespace
 
-template <class ELFT>
-static uint64_t getAddend(Ctx &ctx, InputSectionBase &sec,
-                          const typename ELFT::Rel &rel) {
-  return ctx.target->getImplicitAddend(sec.content().begin() + rel.r_offset,
-                                       rel.getType(ctx.arg.isMips64EL));
-}
-
-template <class ELFT>
-static uint64_t getAddend(Ctx &, InputSectionBase &sec,
-                          const typename ELFT::Rela &rel) {
-  return rel.r_addend;
-}
-
-// Currently, we assume all input CREL relocations have an explicit addend.
-template <class ELFT>
-static uint64_t getAddend(Ctx &, InputSectionBase &sec,
-                          const typename ELFT::Crel &rel) {
-  return rel.r_addend;
-}
-
-template <class ELFT, bool TrackWhyLive>
+template <bool TrackWhyLive>
 template <class RelTy>
-void MarkLive<ELFT, TrackWhyLive>::resolveReloc(InputSectionBase &sec,
-                                                const RelTy &rel,
-                                                bool fromFDE) {
+void MarkLive<TrackWhyLive>::resolveReloc(InputSectionBase &sec,
+                                          const RelTy &rel, bool fromFDE) {
   // If a symbol is referenced in a live section, it is used.
   Symbol *sym;
   if constexpr (std::is_same_v<RelTy, Relocation>) {
@@ -143,7 +124,7 @@ void MarkLive<ELFT, TrackWhyLive>::resolveReloc(InputSectionBase &sec,
       if constexpr (std::is_same_v<RelTy, Relocation>)
         offset += rel.addend;
       else
-        offset += getAddend<ELFT>(ctx, sec, rel);
+        offset += getAddend(ctx, sec, rel);
       // Skip out-of-bounds offsets to avoid an assertion failure in
       // getSectionPiece.
       if (auto *ms = dyn_cast<MergeInputSection>(relSec);
@@ -200,8 +181,8 @@ void MarkLive<ELFT, TrackWhyLive>::resolveReloc(InputSectionBase &sec,
 // A possible improvement would be to fully process .eh_frame in the middle of
 // the gc pass. With that we would be able to also gc some sections holding
 // LSDAs and personality functions if we found that they were unused.
-template <class ELFT, bool TrackWhyLive>
-void MarkLive<ELFT, TrackWhyLive>::scanEhFrameSection(EhInputSection &eh) {
+template <bool TrackWhyLive>
+void MarkLive<TrackWhyLive>::scanEhFrameSection(EhInputSection &eh) {
   if (TrackWhyLive)
     whyLive.try_emplace(&eh,
                         LiveReason{std::nullopt, "exception handling frame"});
@@ -242,10 +223,9 @@ static bool isReserved(InputSectionBase *sec) {
   }
 }
 
-template <class ELFT, bool TrackWhyLive>
-void MarkLive<ELFT, TrackWhyLive>::enqueue(InputSectionBase *sec,
-                                           uint64_t offset, Symbol *sym,
-                                           LiveReason reason) {
+template <bool TrackWhyLive>
+void MarkLive<TrackWhyLive>::enqueue(InputSectionBase *sec, uint64_t offset,
+                                     Symbol *sym, LiveReason reason) {
   // Usually, a whole section is marked as live or dead, but in mergeable
   // (splittable) sections, each piece of data has independent liveness bit.
   // So we explicitly tell it which offset is in use.
@@ -274,8 +254,8 @@ void MarkLive<ELFT, TrackWhyLive>::enqueue(InputSectionBase *sec,
 }
 
 // Print the stack of reasons that the given symbol is live.
-template <class ELFT, bool TrackWhyLive>
-void MarkLive<ELFT, TrackWhyLive>::printWhyLive(Symbol *s) const {
+template <bool TrackWhyLive>
+void MarkLive<TrackWhyLive>::printWhyLive(Symbol *s) const {
   // Skip dead symbols. A symbol is dead if it belongs to a dead section or if
   // it refers to a dead mergeable section piece.
   if (auto *d = dyn_cast<Defined>(s)) {
@@ -339,8 +319,8 @@ void MarkLive<ELFT, TrackWhyLive>::printWhyLive(Symbol *s) const {
   }
 }
 
-template <class ELFT, bool TrackWhyLive>
-void MarkLive<ELFT, TrackWhyLive>::markSymbol(Symbol *sym, StringRef reason) {
+template <bool TrackWhyLive>
+void MarkLive<TrackWhyLive>::markSymbol(Symbol *sym, StringRef reason) {
   if (auto *d = dyn_cast_or_null<Defined>(sym))
     if (auto *isec = dyn_cast_or_null<InputSectionBase>(d->section))
       enqueue(isec, d->value, sym, {std::nullopt, reason});
@@ -350,24 +330,16 @@ void MarkLive<ELFT, TrackWhyLive>::markSymbol(Symbol *sym, StringRef reason) {
 // .symtab retains them and the relocations keep valid symbol indices. Callers
 // invoke this only when .symtab filtering is active (--discard-* or
 // --retain-symbols-file); otherwise .symtab keeps every symbol anyway.
-template <class ELFT> static void markUsedSymbols(InputSectionBase &sec) {
-  auto mark = [&](const auto &rel) {
+static void markUsedSymbols(InputSectionBase &sec) {
+  SmallVector<ELF64LE::Rela, 0> storage;
+  for (const ELF64LE::Rela &rel : sec.relas(storage))
     sec.file->getRelocTargetSym(rel).setFlags(USED);
-  };
-  const RelsOrRelas<ELFT> rels = sec.template relsOrRelas<ELFT>();
-  for (const typename ELFT::Rel &rel : rels.rels)
-    mark(rel);
-  for (const typename ELFT::Rela &rel : rels.relas)
-    mark(rel);
-  for (const typename ELFT::Crel &rel : rels.crels)
-    mark(rel);
 }
 
 // This is the main function of the garbage collector.
 // Starting from GC-root sections, this function visits all reachable
 // sections to set their "Live" bits.
-template <class ELFT, bool TrackWhyLive>
-void MarkLive<ELFT, TrackWhyLive>::run() {
+template <bool TrackWhyLive> void MarkLive<TrackWhyLive>::run() {
   // Add GC root symbols.
 
   for (Symbol *sym : ctx.symtab->getSymbols()) {
@@ -392,9 +364,9 @@ void MarkLive<ELFT, TrackWhyLive>::run() {
     markSymbol(ctx.symtab->find(s), "undefined command line flag");
   for (StringRef s : ctx.script->referencedSymbols)
     markSymbol(ctx.symtab->find(s), "referenced by linker script");
-  for (auto [symName, _] : ctx.symtab->cmseSymMap) {
-    markSymbol(ctx.symtab->cmseSymMap[symName].sym, "ARM CMSE symbol");
-    markSymbol(ctx.symtab->cmseSymMap[symName].acleSeSym, "ARM CMSE symbol");
+  for (auto &[_, entry] : ctx.symtab->cmseSymMap) {
+    markSymbol(entry.sym, "ARM CMSE symbol");
+    markSymbol(entry.acleSeSym, "ARM CMSE symbol");
   }
 
   // Mark .eh_frame sections as live because there are usually no relocations
@@ -443,7 +415,7 @@ void MarkLive<ELFT, TrackWhyLive>::run() {
         for (InputSection *isec : sec->dependentSections)
           isec->markLive();
         if (markUsed)
-          markUsedSymbols<ELFT>(*sec);
+          markUsedSymbols(*sec);
       }
     }
 
@@ -464,7 +436,10 @@ void MarkLive<ELFT, TrackWhyLive>::run() {
     }
   }
 
-  mark();
+  if constexpr (TrackWhyLive)
+    mark();
+  else
+    markParallel();
 
   if (TrackWhyLive) {
     const auto handleSym = [&](Symbol *sym) {
@@ -487,21 +462,12 @@ void MarkLive<ELFT, TrackWhyLive>::run() {
   }
 }
 
-template <class ELFT, bool TrackWhyLive>
-void MarkLive<ELFT, TrackWhyLive>::mark() {
-  if constexpr (!TrackWhyLive) {
-    markParallel();
-    return;
-  }
+template <bool TrackWhyLive> void MarkLive<TrackWhyLive>::mark() {
   while (!queue.empty()) {
     InputSectionBase &sec = *queue.pop_back_val();
 
-    const RelsOrRelas<ELFT> rels = sec.template relsOrRelas<ELFT>();
-    for (const typename ELFT::Rel &rel : rels.rels)
-      resolveReloc(sec, rel, false);
-    for (const typename ELFT::Rela &rel : rels.relas)
-      resolveReloc(sec, rel, false);
-    for (const typename ELFT::Crel &rel : rels.crels)
+    SmallVector<ELF64LE::Rela, 0> storage;
+    for (const ELF64LE::Rela &rel : sec.relas(storage))
       resolveReloc(sec, rel, false);
 
     for (InputSectionBase *isec : sec.dependentSections)
@@ -515,104 +481,103 @@ void MarkLive<ELFT, TrackWhyLive>::mark() {
   }
 }
 
-// Helper function for markParallel. Walk all GC edges from sec, marking
-// everything that needs to be live. Call fn(target section, offset) for each
-// edge, which will mark the section live and handle further processing of edges
-// from that section.
-template <class ELFT, class Fn>
-static void processSectionEdges(
-    Ctx &ctx, InputSectionBase &sec,
-    const DenseMap<StringRef, SmallVector<InputSectionBase *, 0>>
-        &cNamedSections,
-    Fn fn) {
-  auto resolveEdge = [&](const auto &rel) {
+// Mark the sections that sec references and push the newly marked ones onto
+// stack.
+template <bool TrackWhyLive>
+void MarkLive<TrackWhyLive>::visit(InputSection &sec,
+                                   SmallVector<InputSection *, 0> &stack) {
+  auto mark = [&](InputSectionBase *target) {
+    auto &part = utils::atomicRef(target->partition);
+    // Optimistic load-then-exchange avoids expensive atomic RMW on
+    // already-visited sections.
+    if (part.load(std::memory_order_relaxed) != 0 ||
+        part.exchange(1, std::memory_order_relaxed) != 0)
+      return;
+    if (auto *s = dyn_cast<InputSection>(target))
+      stack.push_back(s);
+  };
+  auto resolveEdge = [&](const ELF64LE::Rela &rel) {
     Symbol &sym = sec.file->getRelocTargetSym(rel);
     if (!sym.hasFlag(USED))
       sym.setFlags(USED);
     if (auto *d = dyn_cast<Defined>(&sym)) {
-      if (auto *relSec = dyn_cast_or_null<InputSectionBase>(d->section)) {
+      auto *relSec = dyn_cast_or_null<InputSectionBase>(d->section);
+      if (!relSec)
+        return;
+      if (auto *ms = dyn_cast<MergeInputSection>(relSec)) {
         uint64_t offset = d->value;
         if (d->isSection()) {
-          offset += getAddend<ELFT>(ctx, sec, rel);
-          if (auto *ms = dyn_cast<MergeInputSection>(relSec);
-              ms && offset >= ms->content().size())
+          offset += getAddend(ctx, sec, rel);
+          if (offset >= ms->content().size())
             return;
         }
-        if (auto *ms = dyn_cast<MergeInputSection>(relSec)) {
-          auto &piece = ms->getSectionPiece(offset);
-          auto *word =
-              reinterpret_cast<std::atomic<uint32_t> *>(&piece.inputOff + 1);
-          constexpr uint32_t liveBit = sys::IsBigEndianHost ? (1U << 31) : 1U;
-          word->fetch_or(liveBit, std::memory_order_relaxed);
-        }
-        fn(relSec, offset);
+        auto &piece = ms->getSectionPiece(offset);
+        auto &word = utils::atomicRef(*(&piece.inputOff + 1));
+        constexpr uint32_t liveBit = sys::IsBigEndianHost ? (1U << 31) : 1U;
+        word.fetch_or(liveBit, std::memory_order_relaxed);
       }
+      mark(relSec);
       return;
     }
     for (InputSectionBase *csec : cNamedSections.lookup(sym.getName()))
-      fn(csec, 0);
+      mark(csec);
   };
-  const RelsOrRelas<ELFT> rels = sec.template relsOrRelas<ELFT>();
-  for (const typename ELFT::Rel &rel : rels.rels)
-    resolveEdge(rel);
-  for (const typename ELFT::Rela &rel : rels.relas)
-    resolveEdge(rel);
-  for (const typename ELFT::Crel &rel : rels.crels)
+  // Reused across sections to avoid an allocation per section.
+  static thread_local SmallVector<ELF64LE::Rela, 0> storage;
+  for (const ELF64LE::Rela &rel : sec.relas(storage))
     resolveEdge(rel);
   for (InputSectionBase *isec : sec.dependentSections)
-    fn(isec, 0);
+    mark(isec);
   if (sec.nextInSectionGroup)
-    fn(sec.nextInSectionGroup, 0);
+    mark(sec.nextInSectionGroup);
 }
 
-// Parallel mark using level-synchronized BFS with depth-limited inline
-// recursion. Each parallelFor iteration processes a subtree up to depth 3
-// (DFS for cache locality), then queues deeper discoveries for the next level.
-template <class ELFT, bool TrackWhyLive>
-void MarkLive<ELFT, TrackWhyLive>::markParallel() {
+// Level-synchronous marking with depth-first workers. Each level is a
+// parallelFor round: workers claim chunks of the level and walk depth-first for
+// cache locality. Once one runs out of chunks, the others move their stacks to
+// the next level.
+template <bool TrackWhyLive> void MarkLive<TrackWhyLive>::markParallel() {
   const size_t numThreads = parallel::getThreadCount();
-  auto visit = [&](InputSection &sec, int depth,
-                   SmallVector<InputSection *, 0> &localQueue,
-                   auto &self) -> void {
-    processSectionEdges<ELFT>(
-        ctx, sec, cNamedSections,
-        [&](InputSectionBase *target, uint64_t offset) {
-          auto &part =
-              reinterpret_cast<std::atomic<uint8_t> &>(target->partition);
-          // Optimistic load-then-exchange avoids expensive atomic
-          // RMW on already-visited sections.
-          if (part.load(std::memory_order_relaxed) != 0 ||
-              part.exchange(1, std::memory_order_relaxed) != 0)
-            return;
-          if (auto *s = dyn_cast<InputSection>(target)) {
-            if (depth < 3)
-              self(*s, depth + 1, localQueue, self);
-            else
-              localQueue.push_back(s);
-          }
-        });
-  };
-
+  SmallVector<InputSection *, 0> level;
+  level.reserve(queue.size());
   while (!queue.empty()) {
-    auto queues =
-        std::make_unique<SmallVector<InputSection *, 0>[]>(numThreads);
-    // Workers claim items off a shared counter and accumulate deeper
-    // discoveries into their own local queue, merged into `queue` below.
-    std::atomic<ptrdiff_t> next{ptrdiff_t(queue.size())};
+    level.clear();
+    std::swap(level, queue);
+    std::mutex mu;
+    std::atomic<bool> anyIdle{false};
+    const size_t chunkSize =
+        std::clamp<size_t>(level.size() / (4 * numThreads), 1, 64);
+    // Shard i first takes chunk i, so `nextChunk` starts at chunk `numThreads`.
+    std::atomic<size_t> nextChunk{numThreads * chunkSize};
     parallelFor(0, numThreads, [&](size_t shard) {
-      for (ptrdiff_t i; (i = next.fetch_sub(1, std::memory_order_relaxed)) > 0;)
-        visit(*queue[i - 1], 0, queues[shard], visit);
+      SmallVector<InputSection *, 0> stack;
+      size_t visited = 0;
+      for (size_t begin = shard * chunkSize, end = level.size(); begin < end;
+           begin = nextChunk.fetch_add(chunkSize, std::memory_order_relaxed)) {
+        stack.append(level.begin() + begin,
+                     level.begin() + std::min(begin + chunkSize, end));
+        while (!stack.empty()) {
+          visit(*stack.pop_back_val(), stack);
+          // Move the stack only after 256 visits in this level: each level
+          // ends with a barrier, and moving it sooner would add many levels
+          // on deep, narrow graphs.
+          if (++visited >= 256 && !stack.empty() &&
+              anyIdle.load(std::memory_order_relaxed)) {
+            std::lock_guard<std::mutex> lock(mu);
+            queue.append(stack);
+            stack.clear();
+          }
+        }
+      }
+      anyIdle.store(true, std::memory_order_relaxed);
     });
-    queue.clear();
-    for (size_t t = 0; t < numThreads; ++t)
-      queue.append(std::move(queues[t]));
   }
 }
 
 // Before calling this function, Live bits are off for all
 // input sections. This function make some or all of them on
 // so that they are emitted to the output file.
-template <class ELFT> void elf::markLive(Ctx &ctx) {
+void elf::markLive(Ctx &ctx) {
   llvm::TimeTraceScope timeScope("markLive");
   // If --gc-sections is not given, retain all input sections.
   if (!ctx.arg.gcSections) {
@@ -627,7 +592,7 @@ template <class ELFT> void elf::markLive(Ctx &ctx) {
       parallelForEach(ctx.objectFiles, [](ELFFileBase *file) {
         for (InputSectionBase *sec : file->getSections())
           if (sec)
-            markUsedSymbols<ELFT>(*sec);
+            markUsedSymbols(*sec);
       });
     return;
   }
@@ -637,9 +602,9 @@ template <class ELFT> void elf::markLive(Ctx &ctx) {
 
   // Follow the graph to mark all live sections.
   if (ctx.arg.whyLive.empty())
-    MarkLive<ELFT, false>(ctx).run();
+    MarkLive<false>(ctx).run();
   else
-    MarkLive<ELFT, true>(ctx).run();
+    MarkLive<true>(ctx).run();
 
   // Determine which DSOs are needed. A DSO is needed if a non-weak SharedSymbol
   // is used from a live section.
@@ -663,8 +628,3 @@ template <class ELFT> void elf::markLive(Ctx &ctx) {
     if (!sec->isLive())
       os << "removing unused section " << toStr(ctx, sec) << '\n';
 }
-
-template void elf::markLive<ELF32LE>(Ctx &);
-template void elf::markLive<ELF32BE>(Ctx &);
-template void elf::markLive<ELF64LE>(Ctx &);
-template void elf::markLive<ELF64BE>(Ctx &);

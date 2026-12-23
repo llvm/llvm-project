@@ -66,7 +66,7 @@ lldb::ChildCacheState LibStdcppTupleSyntheticFrontEnd::Update() {
       ValueObjectSP child_sp = current_child->GetChildAtIndex(i);
       if (!child_sp)
         continue;
-      llvm::StringRef name_str = child_sp->GetName().GetStringRef();
+      llvm::StringRef name_str = child_sp->GetName();
       if (name_str.starts_with("std::_Tuple_impl<")) {
         next_child_sp = child_sp;
       } else if (name_str.starts_with("std::_Head_base<")) {
@@ -75,7 +75,7 @@ lldb::ChildCacheState LibStdcppTupleSyntheticFrontEnd::Update() {
         if (value_sp) {
           StreamString name;
           name.Printf("[%zd]", m_members.size());
-          m_members.push_back(value_sp->Clone(name.GetString()).get());
+          m_members.push_back(value_sp->Clone(name.GetString().str()).get());
         }
       }
     }

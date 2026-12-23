@@ -19,6 +19,7 @@
 #include "llvm/IR/PatternMatch.h"
 #include "llvm/Transforms/InstCombine/InstCombiner.h"
 #include "llvm/Transforms/Utils/Local.h"
+#include "llvm/Transforms/Utils/MetadataUtils.h"
 #include <optional>
 
 using namespace llvm;
@@ -1077,9 +1078,7 @@ Instruction *InstCombinerImpl::SliceUpIllegalIntegerPHI(PHINode &FirstPhi) {
   for (unsigned PHIId = 0; PHIId != PHIsToSlice.size(); ++PHIId) {
     PHINode *PN = PHIsToSlice[PHIId];
 
-    for (User *U : PN->users()) {
-      Instruction *UserI = cast<Instruction>(U);
-
+    for (Instruction *UserI : PN->users()) {
       // If the user is a PHI, inspect its uses recursively.
       if (PHINode *UserPN = dyn_cast<PHINode>(UserI)) {
         if (PHIsInspected.insert(UserPN).second)
@@ -1110,24 +1109,12 @@ Instruction *InstCombinerImpl::SliceUpIllegalIntegerPHI(PHINode &FirstPhi) {
   }
 
   for (const auto &PN : PHIsToSlice) {
-    // Scan the input list of the PHI.  If any input is an invoke, and if the
-    // input is defined in the predecessor, then we won't be split the critical
-    // edge which is required to insert a truncate.  Because of this, we have to
-    // bail out.
-    for (auto Incoming : zip(PN->blocks(), PN->incoming_values())) {
-      BasicBlock *BB = std::get<0>(Incoming);
-      Value *V = std::get<1>(Incoming);
-      InvokeInst *II = dyn_cast<InvokeInst>(V);
-      if (!II)
-        continue;
-      if (II->getParent() != BB)
-        continue;
-
-      // If we have a phi, and if it's directly in the predecessor, then we have
-      // a critical edge where we need to put the truncate.  Since we can't
-      // split the edge in instcombine, we have to bail out.
-      return nullptr;
-    }
+    // If any input is defined by the terminator (invoke, callbr) of its
+    // incoming block, the truncate cannot be inserted in that block. It would
+    // have to go on the edge, which we can't split in instcombine, so bail out.
+    for (auto [BB, V] : zip(PN->blocks(), PN->incoming_values()))
+      if (V == BB->getTerminator())
+        return nullptr;
 
     // If the incoming value is a PHI node before a catchswitch, we cannot
     // extract the value within that BB because we cannot insert any non-PHI
@@ -1445,7 +1432,7 @@ Instruction *InstCombinerImpl::visitPHINode(PHINode &PN) {
     // common case here is good because the only other things that catch this
     // are induction variable analysis (sometimes) and ADCE, which is only run
     // late.
-    Instruction *PHIUser = cast<Instruction>(PN.user_back());
+    Instruction *PHIUser = PN.user_back();
     if (PHIUser->hasOneUse() &&
         (isa<BinaryOperator>(PHIUser) || isa<UnaryOperator>(PHIUser) ||
          isa<GetElementPtrInst>(PHIUser)) &&
