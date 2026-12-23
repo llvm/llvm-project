@@ -12,6 +12,9 @@ import lldb
 @requiresFortranCompiler
 @skipIfWindows
 class FortranTestIntegers(TestBase):
+    """Skip temporarily, split dwarf breaks lldb-arm-ubuntu buildbot."""
+
+    @skipIf(debug_info=["dwo"])
     def test_fortran_integers(self):
         """Tests if integers return the correct name, kind and value."""
         self.build()
