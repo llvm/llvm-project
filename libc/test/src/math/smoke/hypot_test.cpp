@@ -13,10 +13,12 @@
 
 #include "HypotTest.h"
 
+#include "hdr/errno_macros.h"
 #include "hdr/fenv_macros.h"
 #include "hdr/math_macros.h"
 #include "src/__support/FPUtil/FEnvImpl.h"
 #include "src/__support/FPUtil/FPBits.h"
+#include "src/__support/macros/attributes.h"
 #include "src/__support/macros/optimization.h"
 #include "src/__support/math/hypot_double_eval.h"
 #include "src/__support/math/hypot_integer_eval.h"
@@ -30,9 +32,17 @@
 
 static_assert(LIBC_NAMESPACE::math::integer_eval::hypot(3.0, 4.0) == 5.0);
 
+LIBC_NOINLINE double hypot_double_eval(double x, double y) {
+  return LIBC_NAMESPACE::math::double_eval::hypot(x, y);
+}
+
+LIBC_NOINLINE double hypot_integer_eval(double x, double y) {
+  return LIBC_NAMESPACE::math::integer_eval::hypot(x, y);
+}
+
 class HypotSmokeTest : public HypotTestTemplate<double> {
 public:
-  void test_denormals(Func func, int tolerance = 0) {
+  void test_edge_cases(Func func, int tolerance = 0) {
     if (tolerance != 0)
       return;
 
@@ -113,6 +123,101 @@ public:
       }
     }
 #endif // !LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
+
+    // Inputs near sqrt(2) sharing top 21 mantissa bits with |x| < |y| (must
+    // maintain FastTwoSum ordering and symmetry).
+    constexpr double X_S2 = 0x1.6a09e667f3b9cp+0;
+    constexpr double Y_S2 = 0x1.6a09e667f3bcfp+0;
+    EXPECT_FP_EQ_ROUNDING_NEAREST(0x1.fffffffffffdfp+0, func(X_S2, Y_S2));
+    EXPECT_FP_EQ_ROUNDING_NEAREST(0x1.fffffffffffdfp+0, func(Y_S2, X_S2));
+    EXPECT_FP_EQ_ROUNDING_UPWARD(0x1.fffffffffffe0p+0, func(X_S2, Y_S2));
+    EXPECT_FP_EQ_ROUNDING_DOWNWARD(0x1.fffffffffffdfp+0, func(X_S2, Y_S2));
+    EXPECT_FP_EQ_ROUNDING_TOWARD_ZERO(0x1.fffffffffffdfp+0, func(X_S2, Y_S2));
+
+    // Large exponent gap with e_a >= 424 and e_b <= -400 (or 0.0) must not
+    // raise spurious FE_OVERFLOW during pre-scaling.
+    EXPECT_FP_EQ_WITH_EXCEPTION_ALL_ROUNDING(0x1.0p+450, func(0x1.0p+450, 0.0),
+                                             0);
+    {
+      LIBC_NAMESPACE::fputil::clear_except(static_cast<int>(FE_ALL_EXCEPT));
+      EXPECT_FP_EQ_ROUNDING_NEAREST(0x1.0p+450, func(0x1.0p+450, 0x1.0p-450));
+#ifndef LIBC_MATH_HAS_NO_EXCEPT
+      EXPECT_EQ(LIBC_NAMESPACE::fputil::test_except(FE_OVERFLOW), 0);
+#endif // !LIBC_MATH_HAS_NO_EXCEPT
+    }
+
+    // Inputs near the overflow boundary whose exact hypot < DBL_MAX + ulp/2
+    // must not spuriously overflow in RN/RD/RZ, while overflowing in RU.
+    constexpr double X_OVF = 0x1.6a132af1af105p+1023;
+    constexpr double Y_OVF = 0x1.6a00a1a17af7ep+1023;
+    {
+      LIBC_NAMESPACE::fputil::clear_except(static_cast<int>(FE_ALL_EXCEPT));
+      EXPECT_FP_EQ_ROUNDING_NEAREST(0x1.fffffffffffffp+1023,
+                                    func(X_OVF, Y_OVF));
+      EXPECT_MATH_ERRNO(0);
+#ifndef LIBC_MATH_HAS_NO_EXCEPT
+      EXPECT_EQ(LIBC_NAMESPACE::fputil::test_except(FE_OVERFLOW), 0);
+#endif // !LIBC_MATH_HAS_NO_EXCEPT
+    }
+    EXPECT_FP_EQ_ROUNDING_DOWNWARD(0x1.fffffffffffffp+1023, func(X_OVF, Y_OVF));
+    EXPECT_FP_EQ_ROUNDING_TOWARD_ZERO(0x1.fffffffffffffp+1023,
+                                      func(X_OVF, Y_OVF));
+    EXPECT_FP_EQ_WITH_EXCEPTION_ROUNDING_UPWARD(inf, func(X_OVF, Y_OVF),
+                                                FE_OVERFLOW | FE_INEXACT);
+
+    // Overflow on both the scaled fast path and the large-gap shortcut must
+    // set errno = ERANGE and raise FE_OVERFLOW | FE_INEXACT.
+    EXPECT_FP_EQ_WITH_EXCEPTION(inf, func(max_normal, max_normal),
+                                FE_OVERFLOW | FE_INEXACT);
+    EXPECT_MATH_ERRNO(ERANGE);
+    EXPECT_FP_EQ(max_normal, func(max_normal, 1.0));
+    EXPECT_MATH_ERRNO(0);
+#ifndef LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
+    {
+      LIBC_NAMESPACE::fputil::testing::ForceRoundingMode rounding(
+          LIBC_NAMESPACE::fputil::testing::RoundingMode::Upward);
+      if (rounding.success) {
+        EXPECT_FP_EQ_WITH_EXCEPTION(inf, func(X_OVF, Y_OVF),
+                                    FE_OVERFLOW | FE_INEXACT);
+        EXPECT_MATH_ERRNO(ERANGE);
+        EXPECT_FP_EQ_WITH_EXCEPTION(inf, func(max_normal, 1.0),
+                                    FE_OVERFLOW | FE_INEXACT);
+        EXPECT_MATH_ERRNO(ERANGE);
+      }
+    }
+    {
+      LIBC_NAMESPACE::fputil::testing::ForceRoundingMode rounding(
+          LIBC_NAMESPACE::fputil::testing::RoundingMode::Downward);
+      if (rounding.success) {
+        EXPECT_FP_EQ_WITH_EXCEPTION(max_normal, func(max_normal, max_normal),
+                                    FE_OVERFLOW | FE_INEXACT);
+        EXPECT_MATH_ERRNO(ERANGE);
+        EXPECT_FP_EQ(max_normal, func(X_OVF, Y_OVF));
+        EXPECT_MATH_ERRNO(0);
+      }
+    }
+#endif // !LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
+
+    // Inputs with maximal directed-rounding error near Ziv's margin in RU.
+    EXPECT_FP_EQ_ROUNDING_UPWARD(
+        0x1.6d80ab722e34bp+0,
+        func(0x1.6d80ab722e34ap+0, 0x1.6d80ab722e34ap-26));
+    EXPECT_FP_EQ_ROUNDING_UPWARD(
+        0x1.7b238bb6930c5p+0,
+        func(0x1.7b238bb6930c4p+0, 0x1.7b238bb6930c4p-26));
+
+    // Exact subnormal Pythagorean triple near 2^-1022 / sqrt(2) must not raise
+    // spurious FE_UNDERFLOW in any rounding mode.
+    constexpr double X_SUB_PYT = 0x0.aaf2565475e40p-1022;
+    constexpr double Y_SUB_PYT = 0x0.3b8ad4382cc59p-1022;
+    constexpr double Z_SUB_PYT = 0x0.b504f9af79459p-1022;
+    {
+      LIBC_NAMESPACE::fputil::clear_except(static_cast<int>(FE_ALL_EXCEPT));
+      EXPECT_FP_EQ_ALL_ROUNDING(Z_SUB_PYT, func(X_SUB_PYT, Y_SUB_PYT));
+#ifndef LIBC_MATH_HAS_NO_EXCEPT
+      EXPECT_EQ(LIBC_NAMESPACE::fputil::test_except(FE_UNDERFLOW), 0);
+#endif // !LIBC_MATH_HAS_NO_EXCEPT
+    }
   }
 };
 
@@ -120,11 +225,9 @@ public:
   using LlvmLibcHypotTest##suffix = HypotSmokeTest;                            \
   TEST_F(LlvmLibcHypotTest##suffix, SpecialNumbers) {                          \
     test_special_numbers(&func);                                               \
-    test_denormals(&func, tolerance);                                          \
+    test_edge_cases(&func, tolerance);                                         \
   }
 
 LIST_HYPOT_SMOKE_TESTS(Default, LIBC_NAMESPACE::hypot, TOLERANCE)
-LIST_HYPOT_SMOKE_TESTS(DoubleEval, LIBC_NAMESPACE::math::double_eval::hypot,
-                       TOLERANCE)
-LIST_HYPOT_SMOKE_TESTS(IntegerEval, LIBC_NAMESPACE::math::integer_eval::hypot,
-                       /*tolerance=*/0)
+LIST_HYPOT_SMOKE_TESTS(DoubleEval, hypot_double_eval, TOLERANCE)
+LIST_HYPOT_SMOKE_TESTS(IntegerEval, hypot_integer_eval, /*tolerance=*/0)
