@@ -239,7 +239,7 @@ expand_template(
 cc_library(
     name = "Config",
     hdrs = [":ConfigHeader"],
-    include_prefix = "lldb/Host",
+    includes = ["include"],
 )
 
 cc_binary(
@@ -724,8 +724,15 @@ cc_library(
 cc_library(
     name = "Register",
     srcs = glob(["source/Register/**/*.cpp"]),
-    hdrs = glob(["source/Register/**/*.h"]),
+    hdrs = glob(
+        ["source/Register/**/*.h"],
+        exclude = ["source/Register/Arch/RegisterInfos_*.h"],
+    ) + ["source/Register/Arch/RegisterInfos_x86_64_with_base_shared.h"],
     includes = ["source"],
+    textual_hdrs = glob(
+        ["source/Register/Arch/RegisterInfos_*.h"],
+        exclude = ["source/Register/Arch/RegisterInfos_x86_64_with_base_shared.h"],
+    ),
     deps = [
         ":Headers",
         ":Target",
