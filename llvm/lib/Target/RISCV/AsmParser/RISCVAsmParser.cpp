@@ -3702,10 +3702,18 @@ bool RISCVAsmParser::emitLoadStoreSymbol(MCInst &Inst, unsigned Opcode,
   MCRegister TmpReg = Inst.getOperand(0).getReg();
 
   // If TmpReg is a GPR pair, get the even register.
+  const MCRegisterInfo *RI = getContext().getRegisterInfo();
   if (getRISCVMCRegisterClass(RISCV::GPRPairRegClassID).contains(TmpReg)) {
-    const MCRegisterInfo *RI = getContext().getRegisterInfo();
     TmpReg = RI->getSubReg(TmpReg, RISCV::sub_gpr_even);
   }
+  // The temporary register must be in the pointer register class which
+  // depends on capability mode
+  if (hasStdExtYCapMode() &&
+      getRISCVMCRegisterClass(RISCV::GPRRegClassID).contains(TmpReg))
+    TmpReg = convertToYGPR(TmpReg);
+  else if (!hasStdExtYCapMode() &&
+           getRISCVMCRegisterClass(RISCV::YGPRRegClassID).contains(TmpReg))
+    TmpReg = RI->getSubReg(TmpReg, RISCV::sub_cap_addr);
 
   const MCExpr *Symbol = Inst.getOperand(SymbolOpIdx).getExpr();
   return emitAuipcInstPair(DestReg, TmpReg, Symbol, RISCV::S_PCREL_HI, Opcode,
@@ -3722,6 +3730,10 @@ bool RISCVAsmParser::emitQCELILoadStoreSymbol(MCInst &Inst, unsigned Opcode,
   // For stores (HasTmpReg=true): operands are [rt, rs, symbol]
   //   qc.e.li rt, symbol
   //   sx rs, 0(rt), %qc.access(symbol)   [possibly compressed]
+  if (hasStdExtYCapMode())
+    return Error(
+        IDLoc,
+        "qc.e.* load/store pseudos are not supported in capability mode");
   MCRegister AddrReg = Inst.getOperand(0).getReg();
   unsigned SymbolOpIdx = HasTmpReg ? 2 : 1;
   const MCExpr *Symbol = Inst.getOperand(SymbolOpIdx).getExpr();
@@ -4419,6 +4431,9 @@ bool RISCVAsmParser::processInstruction(MCInst &Inst, SMLoc IDLoc,
   case RISCV::PseudoLD_RV32:
     return emitLoadStoreSymbol(Inst, RISCV::LD_RV32, IDLoc, Out,
                                /*HasTmpReg=*/false);
+  case RISCV::PseudoLY:
+    return emitLoadStoreSymbol(Inst, RISCV::LY, IDLoc, Out,
+                               /*HasTmpReg=*/false);
   case RISCV::PseudoFLH:
     return emitLoadStoreSymbol(Inst, RISCV::FLH, IDLoc, Out,
                                /*HasTmpReg=*/true);
@@ -4439,6 +4454,8 @@ bool RISCVAsmParser::processInstruction(MCInst &Inst, SMLoc IDLoc,
     return emitLoadStoreSymbol(Inst, RISCV::SW, IDLoc, Out, /*HasTmpReg=*/true);
   case RISCV::PseudoSD:
     return emitLoadStoreSymbol(Inst, RISCV::SD, IDLoc, Out, /*HasTmpReg=*/true);
+  case RISCV::PseudoSY:
+    return emitLoadStoreSymbol(Inst, RISCV::SY, IDLoc, Out, /*HasTmpReg=*/true);
   case RISCV::PseudoSD_RV32:
     return emitLoadStoreSymbol(Inst, RISCV::SD_RV32, IDLoc, Out,
                                /*HasTmpReg=*/true);
