@@ -11,6 +11,7 @@
 #include "SLPTypeUtils.h"
 
 #include "llvm/ADT/APInt.h"
+#include "llvm/ADT/PointerIntPair.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/Sequence.h"
 #include "llvm/ADT/SetVector.h"
@@ -44,6 +45,7 @@
 #include "llvm/Transforms/Utils/LoopUtils.h"
 
 #include <algorithm>
+#include <array>
 #include <numeric>
 #include <optional>
 #include <string>
@@ -1224,9 +1226,12 @@ SelectInst *getBlendedLoadSelect(ArrayRef<Value *> VL) {
 
 unsigned SelectOperandAlignment::getSelectOperandIndex(const SelectInst &SI,
                                                        unsigned OpIdx) const {
-  if (OpIdx != 0 && InvertedConditions.contains(SI.getCondition()))
-    return 3 - OpIdx;
-  return OpIdx;
+  constexpr unsigned ConditionIdx = 0;
+  constexpr unsigned TrueIdx = 1;
+  constexpr unsigned FalseIdx = 2;
+  if (OpIdx == ConditionIdx || !InvertedConditions.contains(SI.getCondition()))
+    return OpIdx;
+  return OpIdx == TrueIdx ? FalseIdx : TrueIdx;
 }
 
 Constant *
@@ -1241,7 +1246,7 @@ SelectOperandAlignment::getInversionMask(ArrayRef<Value *> Conditions) const {
 /// Match select condition \p V as a direct comparison or a lane extracted from
 /// a vector comparison. Return {Cmp, IsInverted}, where IsInverted is true if
 /// a constant XOR mask flips the extracted lane. Cmp is null on failure.
-static std::pair<CmpInst *, bool> getSelectConditionCmp(Value *V) {
+static PointerIntPair<CmpInst *, 1, bool> getSelectConditionCmp(Value *V) {
   if (auto *Cmp = dyn_cast<CmpInst>(V))
     return {Cmp, false};
 
@@ -1271,22 +1276,30 @@ static std::pair<CmpInst *, bool> getSelectConditionCmp(Value *V) {
 /// Check whether the mask is available as a vector and both select arms
 /// are already packed in a common lane order. Swapping arms would mix two
 /// source vectors in each arm, even when only the mask needs a shuffle.
-static bool hasPackedSelectOperands(ArrayRef<ArrayRef<Value *>> Operands) {
-  Value *Sources[3];
-  for (auto [Column, Src] : zip_equal(Operands, Sources)) {
+static bool hasPackedSelectOperands(ArrayRef<Value *> Conditions,
+                                    ArrayRef<Value *> TrueVals,
+                                    ArrayRef<Value *> FalseVals) {
+  // Collect a full-width vector source for each operand column.
+  const std::array Operands{Conditions, TrueVals, FalseVals};
+  std::array<Value *, Operands.size()> Sources;
+  for (const auto &[Column, Src] : zip_equal(Operands, Sources)) {
     auto *Ext = dyn_cast<ExtractElementInst>(Column.front());
     if (!Ext || Ext->getVectorOperandType()->getElementCount() !=
                     ElementCount::getFixed(Column.size()))
       return false;
     Src = Ext->getVectorOperand();
   }
-  for (auto [Cond, T, F] : zip_equal(Operands[0], Operands[1], Operands[2])) {
+
+  // Unpack the sources in operand order for the per-lane extract checks.
+  const auto &[MaskSource, TrueSource, FalseSource] = Sources;
+  for (auto [Cond, T, F] : zip_equal(Conditions, TrueVals, FalseVals)) {
     uint64_t Idx;
-    if (!match(Cond, m_ExtractElt(m_Specific(Sources[0]), m_Value())) ||
-        !match(T, m_ExtractElt(m_Specific(Sources[1]), m_ConstantInt(Idx))) ||
-        !match(F, m_ExtractElt(m_Specific(Sources[2]), m_SpecificInt(Idx))))
+    if (!match(Cond, m_ExtractElt(m_Specific(MaskSource), m_Value())) ||
+        !match(T, m_ExtractElt(m_Specific(TrueSource), m_ConstantInt(Idx))) ||
+        !match(F, m_ExtractElt(m_Specific(FalseSource), m_SpecificInt(Idx))))
       return false;
   }
+
   return true;
 }
 
@@ -1299,7 +1312,7 @@ alignSelectOperands(ArrayRef<Value *> VL, ArrayRef<Value *> Conditions,
   if (!all_of(VL, IsaPred<SelectInst>))
     return nullptr;
 
-  auto *FirstLaneCmp = getSelectConditionCmp(Conditions.front()).first;
+  auto *FirstLaneCmp = getSelectConditionCmp(Conditions.front()).getPointer();
   if (!FirstLaneCmp || !Conditions.front()->getType()->isIntegerTy(1) ||
       VL.front()->getType()->isVectorTy())
     return nullptr;
@@ -1325,7 +1338,7 @@ alignSelectOperands(ArrayRef<Value *> VL, ArrayRef<Value *> Conditions,
   }
   if (InvertLane.none() || InvertLane.all() ||
       canConvertToMinOrMaxIntrinsic(VL).first != Intrinsic::not_intrinsic ||
-      hasPackedSelectOperands({Conditions, TrueVals, FalseVals}))
+      hasPackedSelectOperands(Conditions, TrueVals, FalseVals))
     return nullptr;
 
   // As with poor-throughput call seeding, a vector library routine can take
