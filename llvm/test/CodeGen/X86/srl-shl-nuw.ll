@@ -9,7 +9,6 @@ define i32 @shl_gt_srl(i32 %x) {
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    # kill: def $edi killed $edi def $rdi
 ; CHECK-NEXT:    leal (%rdi,%rdi), %eax
-; CHECK-NEXT:    andl $1073741822, %eax # imm = 0x3FFFFFFE
 ; CHECK-NEXT:    retq
   %shl = shl nuw i32 %x, 3
   %srl = lshr i32 %shl, 2
@@ -21,7 +20,6 @@ define i32 @shl_lt_srl(i32 %x) {
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    movl %edi, %eax
 ; CHECK-NEXT:    shrl $3, %eax
-; CHECK-NEXT:    andl $134217727, %eax # imm = 0x7FFFFFF
 ; CHECK-NEXT:    retq
   %shl = shl nuw i32 %x, 2
   %srl = lshr i32 %shl, 5
@@ -59,7 +57,7 @@ define i32 @shl_gt_srl_multi_use(i32 %x, ptr %p) {
 ; CHECK-NEXT:    # kill: def $edi killed $edi def $rdi
 ; CHECK-NEXT:    leal (,%rdi,8), %eax
 ; CHECK-NEXT:    movl %eax, (%rsi)
-; CHECK-NEXT:    shrl $2, %eax
+; CHECK-NEXT:    leal (%rdi,%rdi), %eax
 ; CHECK-NEXT:    retq
   %shl = shl nuw i32 %x, 3
   store i32 %shl, ptr %p
@@ -70,9 +68,7 @@ define i32 @shl_gt_srl_multi_use(i32 %x, ptr %p) {
 define i64 @shl_gt_srl_i64(i64 %x) {
 ; CHECK-LABEL: shl_gt_srl_i64:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    leaq (,%rdi,8), %rcx
-; CHECK-NEXT:    movabsq $9223372036854775800, %rax # imm = 0x7FFFFFFFFFFFFFF8
-; CHECK-NEXT:    andq %rcx, %rax
+; CHECK-NEXT:    leaq (,%rdi,8), %rax
 ; CHECK-NEXT:    retq
   %shl = shl nuw i64 %x, 4
   %srl = lshr i64 %shl, 1
@@ -83,7 +79,6 @@ define <4 x i32> @shl_gt_srl_vec(<4 x i32> %x) {
 ; CHECK-LABEL: shl_gt_srl_vec:
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    paddd %xmm0, %xmm0
-; CHECK-NEXT:    pand {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0
 ; CHECK-NEXT:    retq
   %shl = shl nuw <4 x i32> %x, <i32 3, i32 3, i32 3, i32 3>
   %srl = lshr <4 x i32> %shl, <i32 2, i32 2, i32 2, i32 2>
@@ -94,7 +89,6 @@ define <4 x i32> @shl_lt_srl_vec(<4 x i32> %x) {
 ; CHECK-LABEL: shl_lt_srl_vec:
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    psrld $3, %xmm0
-; CHECK-NEXT:    pand {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0
 ; CHECK-NEXT:    retq
   %shl = shl nuw <4 x i32> %x, <i32 2, i32 2, i32 2, i32 2>
   %srl = lshr <4 x i32> %shl, <i32 5, i32 5, i32 5, i32 5>

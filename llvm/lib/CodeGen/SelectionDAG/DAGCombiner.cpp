@@ -12147,17 +12147,40 @@ SDValue DAGCombiner::visitSRL(SDNode *N) {
     if (N0.getOperand(1) == N1 && N0->getFlags().hasNoUnsignedWrap())
       return N0.getOperand(0);
 
+    auto MatchShiftAmount = [OpSizeInBits](ConstantSDNode *LHS,
+                                           ConstantSDNode *RHS) {
+      const APInt &LHSC = LHS->getAPIntValue();
+      const APInt &RHSC = RHS->getAPIntValue();
+      return LHSC.ult(OpSizeInBits) && RHSC.ult(OpSizeInBits) &&
+             LHSC.getZExtValue() <= RHSC.getZExtValue();
+    };
+
+    // fold (srl (shl nuw x, c1), c2) -> (shl nuw x, (sub c1, c2)) or
+    //                                   (srl x, (sub c2, c1))
+    // The shl does not shift out any set bits, so no mask is needed.
+    if (N0->getFlags().hasNoUnsignedWrap()) {
+      if (ISD::matchBinaryPredicate(N1, N0.getOperand(1), MatchShiftAmount,
+                                    /*AllowUndefs*/ false,
+                                    /*AllowTypeMismatch*/ true)) {
+        SDValue N01 = DAG.getZExtOrTrunc(N0.getOperand(1), DL, ShiftVT);
+        SDValue Diff = DAG.getNode(ISD::SUB, DL, ShiftVT, N01, N1);
+        return DAG.getNode(ISD::SHL, DL, VT, N0.getOperand(0), Diff,
+                           SDNodeFlags::NoUnsignedWrap);
+      }
+      if (ISD::matchBinaryPredicate(N0.getOperand(1), N1, MatchShiftAmount,
+                                    /*AllowUndefs*/ false,
+                                    /*AllowTypeMismatch*/ true)) {
+        SDValue N01 = DAG.getZExtOrTrunc(N0.getOperand(1), DL, ShiftVT);
+        SDValue Diff = DAG.getNode(ISD::SUB, DL, ShiftVT, N1, N01);
+        return DAG.getNode(ISD::SRL, DL, VT, N0.getOperand(0), Diff,
+                           N->getFlags());
+      }
+    }
+
     // fold (srl (shl x, c1), c2) -> (and (shl x, (sub c1, c2), MASK) or
     //                               (and (srl x, (sub c2, c1), MASK)
     if ((N0.getOperand(1) == N1 || N0->hasOneUse()) &&
         TLI.shouldFoldConstantShiftPairToMask(N)) {
-      auto MatchShiftAmount = [OpSizeInBits](ConstantSDNode *LHS,
-                                             ConstantSDNode *RHS) {
-        const APInt &LHSC = LHS->getAPIntValue();
-        const APInt &RHSC = RHS->getAPIntValue();
-        return LHSC.ult(OpSizeInBits) && RHSC.ult(OpSizeInBits) &&
-               LHSC.getZExtValue() <= RHSC.getZExtValue();
-      };
       if (ISD::matchBinaryPredicate(N1, N0.getOperand(1), MatchShiftAmount,
                                     /*AllowUndefs*/ false,
                                     /*AllowTypeMismatch*/ true)) {
