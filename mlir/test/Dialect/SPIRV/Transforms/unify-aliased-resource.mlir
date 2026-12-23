@@ -345,7 +345,7 @@ spirv.module Logical GLSL450 {
 //     CHECK:   %[[AC0:.+]] = spirv.AccessChain %[[ADDR]][%[[ZERO]], %[[IDX0]]]
 //     CHECK:   %[[LD0:.+]] = spirv.Load "StorageBuffer" %[[AC0]] : vector<2xf32>
 //     CHECK:   %[[ONE:.+]] = spirv.Constant 1 : i32
-//     CHECK:   %[[IDX1:.+]] = spirv.IAdd %0, %[[ONE]] : i32
+//     CHECK:   %[[IDX1:.+]] = spirv.IAdd %[[IDX0]], %[[ONE]] : i32
 //     CHECK:   %[[AC1:.+]] = spirv.AccessChain %[[ADDR]][%[[ZERO]], %[[IDX1]]]
 //     CHECK:   %[[LD1:.+]] = spirv.Load "StorageBuffer" %[[AC1]] : vector<2xf32>
 //     CHECK:   spirv.CompositeConstruct %[[LD0]], %[[LD1]] : (vector<2xf32>, vector<2xf32>) -> vector<4xf32>

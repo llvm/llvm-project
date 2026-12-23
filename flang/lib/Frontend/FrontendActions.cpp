@@ -833,9 +833,12 @@ void CodeGenAction::generateLLVMIR() {
   // Translate to LLVM IR
   mlir::TimingScope timingScopeLLVMIRGen = timingScopeRoot.nest(
       mlir::TimingIdentifier::get(timingIdLLVMIRGen, timingMgr));
-  std::optional<llvm::StringRef> moduleName = mlirModule->getName();
-  llvmModule = mlir::translateModuleToLLVMIR(
-      *mlirModule, *llvmCtx, moduleName ? *moduleName : "FIRModule");
+  llvm::StringRef moduleName = "FIRModule";
+  if (std::optional<llvm::StringRef> name = mlirModule->getName())
+    moduleName = *name;
+  else if (!getCurrentInput().isEmpty())
+    moduleName = getCurrentFile();
+  llvmModule = mlir::translateModuleToLLVMIR(*mlirModule, *llvmCtx, moduleName);
 
   if (!llvmModule) {
     unsigned diagID = ci.getDiagnostics().getCustomDiagID(
@@ -854,6 +857,9 @@ void CodeGenAction::generateLLVMIR() {
 
   if (opts.getFramePointer() != llvm::FramePointerKind::None)
     llvmModule->setFramePointer(opts.getFramePointer());
+
+  if (opts.UnwindTables)
+    llvmModule->setUwtable(llvm::UWTableKind(opts.UnwindTables));
 
   const TargetOptions &targetOpts = ci.getInvocation().getTargetOpts();
   const llvm::Triple triple(targetOpts.triple);

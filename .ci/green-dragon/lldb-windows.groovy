@@ -1,3 +1,5 @@
+library 'swift-ci'
+
 pipeline {
     options {
         disableConcurrentBuilds()
@@ -21,6 +23,9 @@ pipeline {
         stage('Pull Docker Image') {
             steps {
                 timeout(10) {
+                    script {
+                        new org.swift.DockerHub().login()
+                    }
                     bat 'docker pull swiftlang/swift-ci:lldb-windowsservercore-1809'
                 }
             }

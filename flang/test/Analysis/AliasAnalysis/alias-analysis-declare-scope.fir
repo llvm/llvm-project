@@ -31,3 +31,24 @@ func.func @_QMmPs(%arg0: !fir.ref<!fir.array<4xf32>> {fir.bindc_name = "a"}) {
   %a_1 = fir.array_coor %a(%shape) %c1 {test.ptr = "a_1"} : (!fir.ref<!fir.array<4xf32>>, !fir.shape<1>, index) -> !fir.ref<f32>
   return
 }
+
+// -----
+
+// A !fir.dscope block argument (for example, produced by merging blocks that
+// differ only in their dummy scope) has no defining fir.dummy_scope op.
+// AliasAnalysis must treat it conservatively and not refine to NoAlias.
+
+// CHECK-LABEL: Testing : "dscope_block_arg"
+// CHECK-DAG: x#0 <-> y#0: MayAlias
+func.func @dscope_block_arg(%cond: i1, %arg0: !fir.ref<f32>, %arg1: !fir.ref<f32>) {
+  %s0 = fir.dummy_scope : !fir.dscope
+  %a1 = fir.declare %arg0 dummy_scope %s0 arg 1 uniq_name("_QFEa1") fortran_attrs<target> : (!fir.ref<f32>, !fir.dscope) -> !fir.ref<f32>
+  %a2 = fir.declare %arg1 dummy_scope %s0 arg 2 uniq_name("_QFEa2") fortran_attrs<target> : (!fir.ref<f32>, !fir.dscope) -> !fir.ref<f32>
+  %s1 = fir.dummy_scope : !fir.dscope
+  %s2 = fir.dummy_scope : !fir.dscope
+  cf.cond_br %cond, ^bb1(%s1 : !fir.dscope), ^bb1(%s2 : !fir.dscope)
+^bb1(%scope: !fir.dscope):
+  %x = fir.declare %a1 dummy_scope %scope arg 1 uniq_name("_QFEx") {test.ptr = "x"} : (!fir.ref<f32>, !fir.dscope) -> !fir.ref<f32>
+  %y = fir.declare %a2 dummy_scope %scope arg 2 uniq_name("_QFEy") {test.ptr = "y"} : (!fir.ref<f32>, !fir.dscope) -> !fir.ref<f32>
+  return
+}

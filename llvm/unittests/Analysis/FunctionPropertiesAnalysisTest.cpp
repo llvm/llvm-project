@@ -980,6 +980,39 @@ declare float @llvm.cos.f32(float)
       createEmbedder(*F1)->getFunctionVector()));
 }
 
+TEST_F(FunctionPropertiesAnalysisTest, InlineIntrinsicCount) {
+  LLVMContext C(&EnableDetailedPropertiesOptions);
+  std::unique_ptr<Module> M = makeLLVMModule(C,
+                                             R"IR(
+define internal float @callee(float %x) {
+  %s = call float @llvm.sin.f32(float %x)
+  ret float %s
+}
+
+define float @caller(float %a) {
+  %c = call float @llvm.cos.f32(float %a)
+  %r = call float @callee(float %c)
+  ret float %r
+}
+
+declare float @llvm.sin.f32(float)
+declare float @llvm.cos.f32(float)
+)IR");
+
+  Function *F1 = M->getFunction("caller");
+  CallBase *CB = findCall(*F1, "r");
+  ASSERT_NE(CB, nullptr);
+
+  auto FPI = buildFPI(*F1);
+  FunctionPropertiesUpdater FPU(FPI, *CB);
+  InlineFunctionInfo IFI;
+  auto IR = llvm::InlineFunction(*CB, IFI);
+  EXPECT_TRUE(IR.isSuccess());
+  invalidate(*F1);
+  EXPECT_TRUE(FPU.finishAndTest(FAM));
+  EXPECT_EQ(FPI.IntrinsicCount, 2);
+}
+
 TEST_F(FunctionPropertiesAnalysisTest, FunctionCallMetrics) {
   LLVMContext C(&EnableDetailedPropertiesOptions);
   std::unique_ptr<Module> M = makeLLVMModule(C,

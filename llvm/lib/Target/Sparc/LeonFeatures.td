@@ -86,3 +86,12 @@ def FixTN0013 : SubtargetFeature<
   "true",
   "Enable workaround for errata described in GRLIB-TN-0013"
 >;
+
+// The estimate behind this follows the LEON5 pairing rules and scheduling
+// model, so it is only valid for LEON5.
+def TuneLeon5LoopAlign : SubtargetFeature<
+  "leon5-loop-align",
+  "UseLeon5LoopAlign",
+  "true",
+  "Align loops so that their instructions pair best on LEON5"
+>;
