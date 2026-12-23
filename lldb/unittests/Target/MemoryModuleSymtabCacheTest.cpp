@@ -44,9 +44,11 @@ using namespace lldb;
 namespace {
 
 // An arm64 executable linked at 0x100000000, with four symbols, three of them
-// in __text.
-// __TEXT's and __LINKEDIT's addresses are their file offsets plus the same
-// amount, so the file's bytes are the image's memory as it is loaded there.
+// in __text.  __TEXT's and __LINKEDIT's addresses are their file offsets plus
+// the same amount, so the file's bytes are the image's memory as it is loaded
+// there.  It has no indirect symbols, so ObjectFileMachO reads each name out
+// of memory on its own instead of reading the string table in one block, and
+// a test can make some names unreadable and not others.
 constexpr addr_t kImageAddress = 0x100000000;
 constexpr llvm::StringLiteral kImageYAML = R"(
 --- !mach-o
@@ -160,13 +162,15 @@ LinkEditData:
 )";
 
 // An x86-64 ELF executable linked at kImageAddress, whose file is laid out
-// the way it is loaded. Its section headers are at the end, past what is read
+// the way it is loaded.  Its section headers are at the end, past what is read
 // with its header, so as for a module in memory without them, ObjectFileELF
 // finds the dynamic symbol table through PT_DYNAMIC: DT_SYMTAB, DT_STRTAB, and
-// DT_GNU_HASH for the number of symbols. .gnu.hash comes last, at 0x500, and
-// its hash chain ends at the third hash value, at 0x500 + 16 + 8 + 4 + 2 * 4
-// (after the header, the Bloom filter word and the one bucket), so if that
-// can't be read, it counts one symbol fewer than there are.
+// DT_GNU_HASH for the number of symbols.
+//
+// .gnu.hash comes last, at 0x500.  Its hash chain ends at the third hash
+// value, at 0x500 + 16 + 8 + 4 + 2 * 4 (after the header, the Bloom filter
+// word and the one bucket); if that can't be read, it counts one symbol fewer
+// than there are.
 constexpr llvm::StringLiteral kELFImageYAML = R"(
 --- !ELF
 FileHeader:
@@ -283,16 +287,17 @@ DynamicSymbols:
 ...
 )";
 
-/// A live process whose memory is the image, at kImageAddress.
+/// A live process whose memory is the image, at kImageAddress.  It must be
+/// live: Process::ReadModuleFromMemory() turns off symbol table caching for a
+/// corefile's modules.
 class ImageProcess : public Process {
 public:
   ImageProcess(TargetSP target_sp, ListenerSP listener_sp,
                llvm::ArrayRef<uint8_t> image)
       : Process(target_sp, listener_sp), m_image(image) {}
 
-  /// Only the first \a size bytes of the image can be read, like a corefile
-  /// that leaves out the rest, or none of them for a size of 0, like memory
-  /// that the process unmapped.
+  /// Make only the first \a size bytes of the image readable, or none of them
+  /// for a size of 0, like memory that the process unmapped.
   void SetReadableSize(size_t size) {
     m_readable_size = size;
     // Process::ReadMemory() caches what it reads.
@@ -417,8 +422,8 @@ protected:
     return *static_cast<ImageProcess *>(m_process_sp.get());
   }
 
-  /// Reads a new module out of the process's memory, starting with
-  /// \a size_to_read bytes of it, and returns its symtab.
+  /// Read a new module out of the process's memory, starting with
+  /// \a size_to_read bytes of it, and return its symbol table.
   Symtab *ReadSymtab(size_t size_to_read = 512) {
     llvm::Expected<ModuleSP> module_or_err = m_process_sp->ReadModuleFromMemory(
         FileSpec("a.out"), kImageAddress, size_to_read);
@@ -458,10 +463,9 @@ protected:
 
 } // namespace
 
-// A memory module whose __LINKEDIT segment can't be read, as in a corefile
-// that leaves it out, has no symbols. Its symbol table isn't cached: a later
-// session that can read the segment uses the same cache key, and would find no
-// symbols.
+// A memory module whose __LINKEDIT segment can't be read has no symbols.  Its
+// symbol table must not be cached: a later session that can read the segment
+// uses the same cache key, and would find no symbols.
 TEST_F(MemoryModuleSymtabCacheTest, NothingIsCachedWithoutReadableSymbols) {
   GetImageProcess().SetReadableSize(0x4000);
   Symtab *symtab = ReadSymtab();
@@ -479,9 +483,9 @@ TEST_F(MemoryModuleSymtabCacheTest, NothingIsCachedWithoutReadableSymbols) {
   EXPECT_EQ(GetCacheFiles("-symtab-").size(), 1u);
 }
 
-// When the object file reads only part of a memory module's symbol table, here
-// without the last symbols' names, the symbol table isn't cached, where it
-// would stand in for all of the symbols in later sessions, and that is logged.
+// A memory module's symbol table that was only partly read, here without the
+// last symbols' names, isn't cached, and the reason is logged.  A cached copy
+// would stand in for all of the symbols in later sessions.
 TEST_F(MemoryModuleSymtabCacheTest, IncompleteSymbolTableIsNotCached) {
   SubsystemRAII<LLDBLogChannel> log_channel;
   std::string log_text;
@@ -502,7 +506,7 @@ TEST_F(MemoryModuleSymtabCacheTest, IncompleteSymbolTableIsNotCached) {
   };
 
   // The string table is at 0x4040, and "_foo" is at offset 28 in it, after
-  // "_main".
+  // "_main": __mh_execute_header and _main can be read, _foo and _bar can't.
   GetImageProcess().SetReadableSize(0x4040 + 28);
   Symtab *symtab = ReadSymtab();
   ASSERT_TRUE(symtab);
@@ -557,6 +561,8 @@ TEST_F(MemoryModuleSymtabCacheTest, IncompleteELFSymbolTableIsNotCached) {
     EXPECT_TRUE(GetCacheFiles("-symtab-").empty());
   }
 
+  // Now only DT_HASH, past the end of the image, can't be read, and
+  // DT_GNU_HASH gives the count, so the symbol table is complete.
   GetImageProcess().SetReadableSize(std::numeric_limits<size_t>::max());
   Symtab *symtab = ReadSymtab();
   ASSERT_TRUE(symtab);
@@ -565,9 +571,9 @@ TEST_F(MemoryModuleSymtabCacheTest, IncompleteELFSymbolTableIsNotCached) {
   EXPECT_EQ(GetCacheFiles("-symtab-").size(), 1u);
 }
 
-// A name that isn't terminated within the dynamic string table can't be read,
-// which marks the symbol table incomplete too, here because DT_STRSZ cuts off
-// the last name's terminator.
+// A name that isn't terminated within the dynamic string table marks the
+// symbol table incomplete too.  DT_STRSZ is patched here so that the table
+// ends before the last name's terminator.
 TEST_F(MemoryModuleSymtabCacheTest, ELFNameThatCantBeReadIsIncomplete) {
   UseELFImage();
   // DT_STRSZ is the fifth entry of .dynamic, which is at 0x300 in the image,
@@ -582,8 +588,8 @@ TEST_F(MemoryModuleSymtabCacheTest, ELFNameThatCantBeReadIsIncomplete) {
   Symtab *symtab = ReadSymtab();
   ASSERT_TRUE(symtab);
   EXPECT_TRUE(symtab->IsIncomplete());
-  // The names are in the string table in some order, so only the name that
-  // ends the table is lost.
+  // Only the name that ends the table is lost, and yaml2obj picks the order
+  // of the names, so count the ones that are found.
   int count = 0;
   for (const char *name :
        {"elf_function_a", "elf_function_b", "elf_function_c"})

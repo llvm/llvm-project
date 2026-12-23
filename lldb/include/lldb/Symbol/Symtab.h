@@ -115,11 +115,13 @@ public:
   /// See SetEntryPointHasNonSyntheticSymbol().
   bool EntryPointHasNonSyntheticSymbol() const;
 
-  /// ObjectFile plug-ins call this from ObjectFile::ParseSymtab() when they
-  /// couldn't read all of the symbol table, for a reason that might not happen
-  /// again, like unreadable process memory. The symbols are used, but neither
-  /// they nor their Bloom filter are saved to the index cache. Don't call this
-  /// for a corrupt or truncated file: it gives the same symbols every time.
+  /// Mark the symbol table as incomplete.  ObjectFile plug-ins call this from
+  /// ParseSymtab() when they couldn't read all of the symbols, for a reason
+  /// that may not happen again, like unreadable process memory.  The symbols
+  /// are used, but neither they nor their Bloom filter are saved to the index
+  /// cache, or a later session that could read them all would load this
+  /// partial table from the cache instead.  Don't call this for a corrupt or
+  /// truncated file: it gives the same symbols every time.
   void SetIsIncomplete(bool incomplete) { m_incomplete = incomplete; }
 
   bool IsIncomplete() const { return m_incomplete; }
@@ -390,7 +392,8 @@ protected:
   std::atomic<uint32_t> m_state = lldb::eSymtabStateNone;
 
 private:
-  /// The object file's path for logging, or its module's if it has none.
+  /// Return the object file's path for logging, or its module's if it has
+  /// none.
   FileSpec GetFileSpecForLog() const;
 
   void SetStateFlags(lldb::SymtabState state) { m_state.fetch_or(state); }

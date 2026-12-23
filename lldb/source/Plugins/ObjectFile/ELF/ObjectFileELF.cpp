@@ -1018,7 +1018,8 @@ ObjectFileELF::ParseModuleSymbolTables(Symtab *symbol_table,
       std::optional<DataExtractor> symtab_data =
           GetDynsymDataFromDynamic(dynamic_num_symbols, &read_failed);
       std::optional<DataExtractor> strtab_data = GetDynstrData();
-      // Only a memory module can be incomplete, see Symtab::SetIsIncomplete().
+      // Without the string table, none of these symbols are added.  Only a
+      // memory module can be incomplete, see Symtab::SetIsIncomplete().
       if (symbol_table && IsInMemory() &&
           (read_failed || (symtab_data && !strtab_data)))
         symbol_table->SetIsIncomplete(true);
@@ -2996,8 +2997,9 @@ ObjectFileELF::ParseSymbolTable(Symtab *symbol_table, user_id_t start_id,
     if (HasEntrySize(*symtab_hdr, *symtab) &&
         ReadSectionData(symtab, symtab_data) &&
         ReadSectionData(strtab, strtab_data)) {
-      // The sections of a memory module are read out of the process, which can
-      // return less than the section's size.
+      // A memory module's section is read out of the process.  If that read
+      // fails, ReadSectionData() falls back to the bytes read when the object
+      // file was created, which can be fewer than the section's size.
       if (symbol_table && IsInMemory() &&
           (symtab_data.GetByteSize() < symtab->GetFileSize() ||
            strtab_data.GetByteSize() < strtab->GetFileSize()))

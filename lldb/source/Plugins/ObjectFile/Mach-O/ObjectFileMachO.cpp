@@ -2366,8 +2366,9 @@ void ObjectFileMachO::ParseSymtab(Symtab &symtab) {
               function_starts_data.SetData(func_start_data_sp, 0,
                                            func_start_data_sp->GetByteSize());
             } else {
-              // Else the symbol table could wrongly say that there are no
-              // function starts, see SetHasFunctionStarts().
+              // Without the function starts we fall back to eh_frame, which
+              // may not give every stripped function a synthetic symbol, and
+              // HasFunctionStarts() may wrongly say there are none.
               symtab.SetIsIncomplete(true);
             }
           }
@@ -2606,7 +2607,8 @@ void ObjectFileMachO::ParseSymtab(Symtab &symtab) {
       if (process->ReadCStringFromMemory(str_addr, memory_symbol_name,
                                          str_error))
         symbol_name = memory_symbol_name.c_str();
-      // An empty name reads as zero characters, without an error.
+      // ReadCStringFromMemory() returns 0 for an empty name too; only the
+      // error says that the read failed.
       if (str_error.Fail())
         symtab.SetIsIncomplete(true);
     }
@@ -3432,8 +3434,10 @@ void ObjectFileMachO::ParseSymtab(Symtab &symtab) {
 #endif
   lldb::offset_t nlist_data_offset = 0;
 
-  // A memory module with fewer symbols than its load commands say wasn't all
-  // read, see Symtab::SetIsIncomplete().
+  // A memory module with fewer nlist or indirect symbol entries than its load
+  // commands give wasn't read completely: a read failed, or
+  // `target.memory-module-load-level` or a __lldb_no_nlist section skipped
+  // reading them.  See Symtab::SetIsIncomplete().
   if (IsInMemory() &&
       (nlist_data.GetByteSize() / nlist_byte_size < symtab_load_command.nsyms ||
        indirect_symbol_index_data.GetByteSize() / sizeof(uint32_t) <

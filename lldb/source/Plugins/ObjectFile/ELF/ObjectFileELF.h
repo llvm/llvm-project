@@ -530,8 +530,10 @@ private:
   /// values as the symbol count isn't stored in the .dynamic section.
   ///
   /// \param[out] read_failed
-  ///     If not null, set to true if a read failed (e.g. unreadable memory),
-  ///     which can leave the number of symbols too small.
+  ///     If not null, set to true when a read fails (e.g. unreadable memory)
+  ///     and symbols may be missing: \a num_symbols can be smaller than the
+  ///     symbol table's real count, or no data is returned.  Never set to
+  ///     false.
   ///
   /// \return The bytes that represent the symbol table data from the .dynamic
   ///         section or section headers or \c std::nullopt if an error
