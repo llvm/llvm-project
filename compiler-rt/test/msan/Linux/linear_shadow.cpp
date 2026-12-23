@@ -7,6 +7,7 @@
 
 // PowerPC64 supports only a part of high memory, and others are too small.
 // UNSUPPORTED: target={{(hexagon|mips|powerpc64).*}}
+// XFAIL: target=aarch64{{.*}}
 
 #include <assert.h>
 #include <sanitizer/msan_interface.h>

@@ -28,7 +28,7 @@ define void @fcmltz_4s(<4 x float> %a, ptr %p) nounwind sanitize_memory {
 ; CHECK-NEXT:    unreachable
 ; CHECK:       [[BB5]]:
 ; CHECK-NEXT:    [[TMP6:%.*]] = ptrtoint ptr [[P]] to i64
-; CHECK-NEXT:    [[TMP7:%.*]] = xor i64 [[TMP6]], 105553116266496
+; CHECK-NEXT:    [[TMP7:%.*]] = xor i64 [[TMP6]], 193514046488576
 ; CHECK-NEXT:    [[TMP8:%.*]] = inttoptr i64 [[TMP7]] to ptr
 ; CHECK-NEXT:    store <4 x i16> [[_MSPROP1]], ptr [[TMP8]], align 8
 ; CHECK-NEXT:    store <4 x i16> [[TEMP2]], ptr [[P]], align 8
@@ -238,7 +238,7 @@ define <8 x i8> @cmtst_8b(ptr %A, ptr %B) nounwind sanitize_memory {
 ; CHECK:       [[BB4]]:
 ; CHECK-NEXT:    [[TEMP1:%.*]] = load <8 x i8>, ptr [[A]], align 8
 ; CHECK-NEXT:    [[TMP5:%.*]] = ptrtoint ptr [[A]] to i64
-; CHECK-NEXT:    [[TMP6:%.*]] = xor i64 [[TMP5]], 105553116266496
+; CHECK-NEXT:    [[TMP6:%.*]] = xor i64 [[TMP5]], 193514046488576
 ; CHECK-NEXT:    [[TMP7:%.*]] = inttoptr i64 [[TMP6]] to ptr
 ; CHECK-NEXT:    [[_MSLD:%.*]] = load <8 x i8>, ptr [[TMP7]], align 8
 ; CHECK-NEXT:    [[_MSCMP2:%.*]] = icmp ne i64 [[TMP2]], 0
@@ -249,7 +249,7 @@ define <8 x i8> @cmtst_8b(ptr %A, ptr %B) nounwind sanitize_memory {
 ; CHECK:       [[BB9]]:
 ; CHECK-NEXT:    [[TEMP2:%.*]] = load <8 x i8>, ptr [[B]], align 8
 ; CHECK-NEXT:    [[TMP10:%.*]] = ptrtoint ptr [[B]] to i64
-; CHECK-NEXT:    [[TMP11:%.*]] = xor i64 [[TMP10]], 105553116266496
+; CHECK-NEXT:    [[TMP11:%.*]] = xor i64 [[TMP10]], 193514046488576
 ; CHECK-NEXT:    [[TMP12:%.*]] = inttoptr i64 [[TMP11]] to ptr
 ; CHECK-NEXT:    [[_MSLD1:%.*]] = load <8 x i8>, ptr [[TMP12]], align 8
 ; CHECK-NEXT:    [[TMP13:%.*]] = and <8 x i8> [[_MSLD]], [[_MSLD1]]
@@ -293,7 +293,7 @@ define <16 x i8> @cmtst_16b(ptr %A, ptr %B) nounwind sanitize_memory {
 ; CHECK:       [[BB4]]:
 ; CHECK-NEXT:    [[TEMP1:%.*]] = load <16 x i8>, ptr [[A]], align 16
 ; CHECK-NEXT:    [[TMP5:%.*]] = ptrtoint ptr [[A]] to i64
-; CHECK-NEXT:    [[TMP6:%.*]] = xor i64 [[TMP5]], 105553116266496
+; CHECK-NEXT:    [[TMP6:%.*]] = xor i64 [[TMP5]], 193514046488576
 ; CHECK-NEXT:    [[TMP7:%.*]] = inttoptr i64 [[TMP6]] to ptr
 ; CHECK-NEXT:    [[_MSLD:%.*]] = load <16 x i8>, ptr [[TMP7]], align 16
 ; CHECK-NEXT:    [[_MSCMP2:%.*]] = icmp ne i64 [[TMP2]], 0
@@ -304,7 +304,7 @@ define <16 x i8> @cmtst_16b(ptr %A, ptr %B) nounwind sanitize_memory {
 ; CHECK:       [[BB9]]:
 ; CHECK-NEXT:    [[TEMP2:%.*]] = load <16 x i8>, ptr [[B]], align 16
 ; CHECK-NEXT:    [[TMP10:%.*]] = ptrtoint ptr [[B]] to i64
-; CHECK-NEXT:    [[TMP11:%.*]] = xor i64 [[TMP10]], 105553116266496
+; CHECK-NEXT:    [[TMP11:%.*]] = xor i64 [[TMP10]], 193514046488576
 ; CHECK-NEXT:    [[TMP12:%.*]] = inttoptr i64 [[TMP11]] to ptr
 ; CHECK-NEXT:    [[_MSLD1:%.*]] = load <16 x i8>, ptr [[TMP12]], align 16
 ; CHECK-NEXT:    [[TMP13:%.*]] = and <16 x i8> [[_MSLD]], [[_MSLD1]]
@@ -348,7 +348,7 @@ define <4 x i16> @cmtst_4h(ptr %A, ptr %B) nounwind sanitize_memory {
 ; CHECK:       [[BB4]]:
 ; CHECK-NEXT:    [[TEMP1:%.*]] = load <4 x i16>, ptr [[A]], align 8
 ; CHECK-NEXT:    [[TMP5:%.*]] = ptrtoint ptr [[A]] to i64
-; CHECK-NEXT:    [[TMP6:%.*]] = xor i64 [[TMP5]], 105553116266496
+; CHECK-NEXT:    [[TMP6:%.*]] = xor i64 [[TMP5]], 193514046488576
 ; CHECK-NEXT:    [[TMP7:%.*]] = inttoptr i64 [[TMP6]] to ptr
 ; CHECK-NEXT:    [[_MSLD:%.*]] = load <4 x i16>, ptr [[TMP7]], align 8
 ; CHECK-NEXT:    [[_MSCMP2:%.*]] = icmp ne i64 [[TMP2]], 0
@@ -359,7 +359,7 @@ define <4 x i16> @cmtst_4h(ptr %A, ptr %B) nounwind sanitize_memory {
 ; CHECK:       [[BB9]]:
 ; CHECK-NEXT:    [[TEMP2:%.*]] = load <4 x i16>, ptr [[B]], align 8
 ; CHECK-NEXT:    [[TMP10:%.*]] = ptrtoint ptr [[B]] to i64
-; CHECK-NEXT:    [[TMP11:%.*]] = xor i64 [[TMP10]], 105553116266496
+; CHECK-NEXT:    [[TMP11:%.*]] = xor i64 [[TMP10]], 193514046488576
 ; CHECK-NEXT:    [[TMP12:%.*]] = inttoptr i64 [[TMP11]] to ptr
 ; CHECK-NEXT:    [[_MSLD1:%.*]] = load <4 x i16>, ptr [[TMP12]], align 8
 ; CHECK-NEXT:    [[TMP13:%.*]] = and <4 x i16> [[_MSLD]], [[_MSLD1]]
@@ -403,7 +403,7 @@ define <8 x i16> @cmtst_8h(ptr %A, ptr %B) nounwind sanitize_memory {
 ; CHECK:       [[BB4]]:
 ; CHECK-NEXT:    [[TEMP1:%.*]] = load <8 x i16>, ptr [[A]], align 16
 ; CHECK-NEXT:    [[TMP5:%.*]] = ptrtoint ptr [[A]] to i64
-; CHECK-NEXT:    [[TMP6:%.*]] = xor i64 [[TMP5]], 105553116266496
+; CHECK-NEXT:    [[TMP6:%.*]] = xor i64 [[TMP5]], 193514046488576
 ; CHECK-NEXT:    [[TMP7:%.*]] = inttoptr i64 [[TMP6]] to ptr
 ; CHECK-NEXT:    [[_MSLD:%.*]] = load <8 x i16>, ptr [[TMP7]], align 16
 ; CHECK-NEXT:    [[_MSCMP2:%.*]] = icmp ne i64 [[TMP2]], 0
@@ -414,7 +414,7 @@ define <8 x i16> @cmtst_8h(ptr %A, ptr %B) nounwind sanitize_memory {
 ; CHECK:       [[BB9]]:
 ; CHECK-NEXT:    [[TEMP2:%.*]] = load <8 x i16>, ptr [[B]], align 16
 ; CHECK-NEXT:    [[TMP10:%.*]] = ptrtoint ptr [[B]] to i64
-; CHECK-NEXT:    [[TMP11:%.*]] = xor i64 [[TMP10]], 105553116266496
+; CHECK-NEXT:    [[TMP11:%.*]] = xor i64 [[TMP10]], 193514046488576
 ; CHECK-NEXT:    [[TMP12:%.*]] = inttoptr i64 [[TMP11]] to ptr
 ; CHECK-NEXT:    [[_MSLD1:%.*]] = load <8 x i16>, ptr [[TMP12]], align 16
 ; CHECK-NEXT:    [[TMP13:%.*]] = and <8 x i16> [[_MSLD]], [[_MSLD1]]
@@ -458,7 +458,7 @@ define <2 x i32> @cmtst_2s(ptr %A, ptr %B) nounwind sanitize_memory {
 ; CHECK:       [[BB4]]:
 ; CHECK-NEXT:    [[TEMP1:%.*]] = load <2 x i32>, ptr [[A]], align 8
 ; CHECK-NEXT:    [[TMP5:%.*]] = ptrtoint ptr [[A]] to i64
-; CHECK-NEXT:    [[TMP6:%.*]] = xor i64 [[TMP5]], 105553116266496
+; CHECK-NEXT:    [[TMP6:%.*]] = xor i64 [[TMP5]], 193514046488576
 ; CHECK-NEXT:    [[TMP7:%.*]] = inttoptr i64 [[TMP6]] to ptr
 ; CHECK-NEXT:    [[_MSLD:%.*]] = load <2 x i32>, ptr [[TMP7]], align 8
 ; CHECK-NEXT:    [[_MSCMP2:%.*]] = icmp ne i64 [[TMP2]], 0
@@ -469,7 +469,7 @@ define <2 x i32> @cmtst_2s(ptr %A, ptr %B) nounwind sanitize_memory {
 ; CHECK:       [[BB9]]:
 ; CHECK-NEXT:    [[TEMP2:%.*]] = load <2 x i32>, ptr [[B]], align 8
 ; CHECK-NEXT:    [[TMP10:%.*]] = ptrtoint ptr [[B]] to i64
-; CHECK-NEXT:    [[TMP11:%.*]] = xor i64 [[TMP10]], 105553116266496
+; CHECK-NEXT:    [[TMP11:%.*]] = xor i64 [[TMP10]], 193514046488576
 ; CHECK-NEXT:    [[TMP12:%.*]] = inttoptr i64 [[TMP11]] to ptr
 ; CHECK-NEXT:    [[_MSLD1:%.*]] = load <2 x i32>, ptr [[TMP12]], align 8
 ; CHECK-NEXT:    [[TMP13:%.*]] = and <2 x i32> [[_MSLD]], [[_MSLD1]]
@@ -513,7 +513,7 @@ define <4 x i32> @cmtst_4s(ptr %A, ptr %B) nounwind sanitize_memory {
 ; CHECK:       [[BB4]]:
 ; CHECK-NEXT:    [[TEMP1:%.*]] = load <4 x i32>, ptr [[A]], align 16
 ; CHECK-NEXT:    [[TMP5:%.*]] = ptrtoint ptr [[A]] to i64
-; CHECK-NEXT:    [[TMP6:%.*]] = xor i64 [[TMP5]], 105553116266496
+; CHECK-NEXT:    [[TMP6:%.*]] = xor i64 [[TMP5]], 193514046488576
 ; CHECK-NEXT:    [[TMP7:%.*]] = inttoptr i64 [[TMP6]] to ptr
 ; CHECK-NEXT:    [[_MSLD:%.*]] = load <4 x i32>, ptr [[TMP7]], align 16
 ; CHECK-NEXT:    [[_MSCMP2:%.*]] = icmp ne i64 [[TMP2]], 0
@@ -524,7 +524,7 @@ define <4 x i32> @cmtst_4s(ptr %A, ptr %B) nounwind sanitize_memory {
 ; CHECK:       [[BB9]]:
 ; CHECK-NEXT:    [[TEMP2:%.*]] = load <4 x i32>, ptr [[B]], align 16
 ; CHECK-NEXT:    [[TMP10:%.*]] = ptrtoint ptr [[B]] to i64
-; CHECK-NEXT:    [[TMP11:%.*]] = xor i64 [[TMP10]], 105553116266496
+; CHECK-NEXT:    [[TMP11:%.*]] = xor i64 [[TMP10]], 193514046488576
 ; CHECK-NEXT:    [[TMP12:%.*]] = inttoptr i64 [[TMP11]] to ptr
 ; CHECK-NEXT:    [[_MSLD1:%.*]] = load <4 x i32>, ptr [[TMP12]], align 16
 ; CHECK-NEXT:    [[TMP13:%.*]] = and <4 x i32> [[_MSLD]], [[_MSLD1]]
@@ -568,7 +568,7 @@ define <2 x i64> @cmtst_2d(ptr %A, ptr %B) nounwind sanitize_memory {
 ; CHECK:       [[BB4]]:
 ; CHECK-NEXT:    [[TEMP1:%.*]] = load <2 x i64>, ptr [[A]], align 16
 ; CHECK-NEXT:    [[TMP5:%.*]] = ptrtoint ptr [[A]] to i64
-; CHECK-NEXT:    [[TMP6:%.*]] = xor i64 [[TMP5]], 105553116266496
+; CHECK-NEXT:    [[TMP6:%.*]] = xor i64 [[TMP5]], 193514046488576
 ; CHECK-NEXT:    [[TMP7:%.*]] = inttoptr i64 [[TMP6]] to ptr
 ; CHECK-NEXT:    [[_MSLD:%.*]] = load <2 x i64>, ptr [[TMP7]], align 16
 ; CHECK-NEXT:    [[_MSCMP2:%.*]] = icmp ne i64 [[TMP2]], 0
@@ -579,7 +579,7 @@ define <2 x i64> @cmtst_2d(ptr %A, ptr %B) nounwind sanitize_memory {
 ; CHECK:       [[BB9]]:
 ; CHECK-NEXT:    [[TEMP2:%.*]] = load <2 x i64>, ptr [[B]], align 16
 ; CHECK-NEXT:    [[TMP10:%.*]] = ptrtoint ptr [[B]] to i64
-; CHECK-NEXT:    [[TMP11:%.*]] = xor i64 [[TMP10]], 105553116266496
+; CHECK-NEXT:    [[TMP11:%.*]] = xor i64 [[TMP10]], 193514046488576
 ; CHECK-NEXT:    [[TMP12:%.*]] = inttoptr i64 [[TMP11]] to ptr
 ; CHECK-NEXT:    [[_MSLD1:%.*]] = load <2 x i64>, ptr [[TMP12]], align 16
 ; CHECK-NEXT:    [[TMP13:%.*]] = and <2 x i64> [[_MSLD]], [[_MSLD1]]
