@@ -568,3 +568,18 @@ func.func private @negative_non_identity_source_offset(
   %0 = memref.load %reinterpret_cast[%c0] : memref<1xi32, strided<[1]>>
   return
 }
+
+// CHECK-LABEL: func.func private @negative_result_stride_mismatch(
+// CHECK-SAME:    %[[SRC:.*]]: memref<4x8xf32>) {
+func.func private @negative_result_stride_mismatch(%src : memref<4x8xf32>) {
+  %c0 = arith.constant 0 : index
+  %c1 = arith.constant 1 : index
+  // CHECK:       %[[RC:.*]] = memref.reinterpret_cast %[[SRC]]
+  %reinterpret_cast = memref.reinterpret_cast %src
+    to offset: [0], sizes: [4, 8], strides: [16, 1]
+    : memref<4x8xf32> to memref<4x8xf32, strided<[16, 1]>>
+  // CHECK:       memref.load %[[RC]]
+  %0 = memref.load %reinterpret_cast[%c1, %c0]
+    : memref<4x8xf32, strided<[16, 1]>>
+  return
+}
