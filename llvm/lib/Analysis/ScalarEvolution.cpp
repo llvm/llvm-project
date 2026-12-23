@@ -2276,17 +2276,15 @@ std::optional<SCEVFlags> ScalarEvolution::getStrengthenedNoWrapFlagsFromBinOp(
   const SCEV *RHS = getSCEV(OBO->getOperand(1));
 
   bool CanUseNSW = true;
-  const APInt *ShiftAmt;
+  uint64_t ShiftAmt;
   // Treat `shl %a, C` as `mul %a, 1 << C`.
-  if (match(OBO, m_Shl(m_Value(), m_APInt(ShiftAmt)))) {
-    unsigned BitWidth = ShiftAmt->getBitWidth();
-    if (ShiftAmt->uge(BitWidth))
-      return std::nullopt;
+  if (match(OBO, m_Shl(m_Value(), m_ShiftAmt(ShiftAmt)))) {
+    unsigned BitWidth = OBO->getType()->getScalarSizeInBits();
     // NSW only transfers if the shift amount is < BitWidth - 1, as INT_MIN * -1
     // overflows.
-    CanUseNSW = ShiftAmt->ult(BitWidth - 1);
+    CanUseNSW = ShiftAmt < BitWidth - 1;
     Opcode = Instruction::Mul;
-    RHS = getConstant(APInt::getOneBitSet(BitWidth, ShiftAmt->getZExtValue()));
+    RHS = getConstant(APInt::getOneBitSet(BitWidth, ShiftAmt));
   } else if (Opcode != Instruction::Add && Opcode != Instruction::Sub &&
              Opcode != Instruction::Mul) {
     return std::nullopt;
@@ -5143,23 +5141,22 @@ static std::optional<BinaryOp> MatchBinaryOp(Value *V,
       return BinaryOp(Instruction::Add, Op->getOperand(0), Op->getOperand(1));
     return BinaryOp(Op);
 
-  case Instruction::LShr:
+  case Instruction::LShr: {
     // Turn logical shift right of a constant into a unsigned divide.
-    if (ConstantInt *SA = dyn_cast<ConstantInt>(Op->getOperand(1))) {
+    //
+    // If the shift count is not less than the bitwidth, the result of
+    // the shift is undefined. Don't try to analyze it, because the
+    // resolution chosen here may differ from the resolution chosen in
+    // other parts of the compiler.
+    uint64_t ShAmt;
+    if (match(Op->getOperand(1), m_ShiftAmt(ShAmt))) {
       uint32_t BitWidth = cast<IntegerType>(Op->getType())->getBitWidth();
-
-      // If the shift count is not less than the bitwidth, the result of
-      // the shift is undefined. Don't try to analyze it, because the
-      // resolution chosen here may differ from the resolution chosen in
-      // other parts of the compiler.
-      if (SA->getValue().ult(BitWidth)) {
-        Constant *X =
-            ConstantInt::get(SA->getContext(),
-                             APInt::getOneBitSet(BitWidth, SA->getZExtValue()));
-        return BinaryOp(Instruction::UDiv, Op->getOperand(0), X);
-      }
+      Constant *X = ConstantInt::get(Op->getContext(),
+                                     APInt::getOneBitSet(BitWidth, ShAmt));
+      return BinaryOp(Instruction::UDiv, Op->getOperand(0), X);
     }
     return BinaryOp(Op);
+  }
 
   case Instruction::ExtractValue: {
     auto *EVI = cast<ExtractValueInst>(Op);
@@ -7977,17 +7974,17 @@ const SCEV *ScalarEvolution::createSCEV(Value *V) {
       }
       break;
 
-    case Instruction::Shl:
+    case Instruction::Shl: {
       // Turn shift left of a constant amount into a multiply.
-      if (ConstantInt *SA = dyn_cast<ConstantInt>(BO->RHS)) {
-        uint32_t BitWidth = cast<IntegerType>(SA->getType())->getBitWidth();
-
-        // If the shift count is not less than the bitwidth, the result of
-        // the shift is undefined. Don't try to analyze it, because the
-        // resolution chosen here may differ from the resolution chosen in
-        // other parts of the compiler.
-        if (SA->getValue().uge(BitWidth))
-          break;
+      //
+      // If the shift count is not less than the bitwidth, the result of
+      // the shift is undefined. Don't try to analyze it, because the
+      // resolution chosen here may differ from the resolution chosen in
+      // other parts of the compiler.
+      uint64_t ShAmt;
+      if (match(BO->RHS, m_ShiftAmt(ShAmt))) {
+        uint32_t BitWidth =
+            cast<IntegerType>(BO->RHS->getType())->getBitWidth();
 
         // We can safely preserve the nuw flag in all cases. It's also safe to
         // turn a nuw nsw shl into a nuw nsw mul. However, nsw in isolation
@@ -7997,38 +7994,35 @@ const SCEV *ScalarEvolution::createSCEV(Value *V) {
         if (BO->Op) {
           auto MulFlags = getNoWrapFlagsFromUB(BO->Op);
           if (any(MulFlags & SCEV::FlagNSW) &&
-              (any(MulFlags & SCEV::FlagNUW) ||
-               SA->getValue().ult(BitWidth - 1)))
+              (any(MulFlags & SCEV::FlagNUW) || ShAmt < BitWidth - 1))
             Flags = Flags | SCEV::FlagNSW;
           if (any(MulFlags & SCEV::FlagNUW))
             Flags = Flags | SCEV::FlagNUW;
         }
 
-        ConstantInt *X = ConstantInt::get(
-            getContext(), APInt::getOneBitSet(BitWidth, SA->getZExtValue()));
+        ConstantInt *X = ConstantInt::get(getContext(),
+                                          APInt::getOneBitSet(BitWidth, ShAmt));
         return getMulExpr(getSCEV(BO->LHS), getConstant(X), Flags);
       }
       break;
+    }
 
     case Instruction::AShr:
       // AShr X, C, where C is a constant.
-      ConstantInt *CI = dyn_cast<ConstantInt>(BO->RHS);
-      if (!CI)
-        break;
-
-      Type *OuterTy = BO->LHS->getType();
-      uint64_t BitWidth = getTypeSizeInBits(OuterTy);
+      //
       // If the shift count is not less than the bitwidth, the result of
       // the shift is undefined. Don't try to analyze it, because the
       // resolution chosen here may differ from the resolution chosen in
       // other parts of the compiler.
-      if (CI->getValue().uge(BitWidth))
+      uint64_t AShrAmt;
+      if (!match(BO->RHS, m_ShiftAmt(AShrAmt)))
         break;
 
-      if (CI->isZero())
+      if (AShrAmt == 0)
         return getSCEV(BO->LHS); // shift by zero --> noop
 
-      uint64_t AShrAmt = CI->getZExtValue();
+      Type *OuterTy = BO->LHS->getType();
+      uint64_t BitWidth = getTypeSizeInBits(OuterTy);
       Type *TruncTy = IntegerType::get(getContext(), BitWidth - AShrAmt);
 
       Operator *L = dyn_cast<Operator>(BO->LHS);
@@ -8909,6 +8903,15 @@ ScalarEvolution::BackedgeTakenInfo::BackedgeTakenInfo(
          "No point in having a non-constant max backedge taken count!");
 }
 
+/// Returns true if every successor of \p BB outside \p L only contains
+/// `unreachable`.
+static bool allLoopExitSuccessorsAreUnreachable(const BasicBlock *BB,
+                                                const Loop *L) {
+  return all_of(successors(BB), [L](const BasicBlock *Succ) {
+    return L->contains(Succ) || isa<UnreachableInst>(Succ->front());
+  });
+}
+
 /// Compute the number of times the backedge of the specified loop will execute.
 ScalarEvolution::BackedgeTakenInfo
 ScalarEvolution::computeBackedgeTakenCount(const Loop *L,
@@ -8941,6 +8944,12 @@ ScalarEvolution::computeBackedgeTakenCount(const Loop *L,
       }
 
     ExitLimit EL = computeExitLimit(L, ExitBB, IsOnlyExit, AllowPredicates);
+
+    // We can skip switches where the only exit-case successors are unreachable,
+    // as they can never be taken without triggering undefined behavior.
+    if (!EL.hasAnyInfo() && isa<SwitchInst>(ExitBB->getTerminator()) &&
+        allLoopExitSuccessorsAreUnreachable(ExitBB, L))
+      continue;
 
     assert((AllowPredicates || EL.Predicates.empty()) &&
            "Predicated exit limit when predicates are not allowed!");
@@ -9525,20 +9534,19 @@ ScalarEvolution::ExitLimit ScalarEvolution::computeShiftCompareExitLimit(
                                unsigned &OutShiftAmt) {
     using namespace PatternMatch;
 
-    ConstantInt *ShiftAmt;
-    if (match(V, m_LShr(m_Value(OutLHS), m_ConstantInt(ShiftAmt))))
+    uint64_t ShiftAmt;
+    if (match(V, m_LShr(m_Value(OutLHS), m_ShiftAmt(ShiftAmt))))
       OutOpCode = Instruction::LShr;
-    else if (match(V, m_AShr(m_Value(OutLHS), m_ConstantInt(ShiftAmt))))
+    else if (match(V, m_AShr(m_Value(OutLHS), m_ShiftAmt(ShiftAmt))))
       OutOpCode = Instruction::AShr;
-    else if (match(V, m_Shl(m_Value(OutLHS), m_ConstantInt(ShiftAmt))))
+    else if (match(V, m_Shl(m_Value(OutLHS), m_ShiftAmt(ShiftAmt))))
       OutOpCode = Instruction::Shl;
     else
       return false;
 
-    uint64_t Amt = ShiftAmt->getValue().getLimitedValue();
-    if (Amt == 0 || Amt >= OutLHS->getType()->getScalarSizeInBits())
+    if (ShiftAmt == 0)
       return false;
-    OutShiftAmt = Amt;
+    OutShiftAmt = ShiftAmt;
     return true;
   };
 
@@ -13643,7 +13651,7 @@ ScalarEvolution::ExitLimit ScalarEvolution::howManyLessThans(
     assert(!Invert && "RHS must be loop-invariant for Invert");
     const auto *RHSAddRec = dyn_cast<SCEVAddRecExpr>(RHS);
     if (PositiveStride && RHSAddRec != nullptr && RHSAddRec->getLoop() == L &&
-        any(RHSAddRec->getNoWrapFlags())) {
+        hasFlags(RHSAddRec->getNoWrapFlags(), WrapType)) {
       // The structure of loop we are trying to calculate backedge count of:
       //
       //  left = left_start

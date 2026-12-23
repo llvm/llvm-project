@@ -304,8 +304,8 @@ define <32 x i32> @ret_v32i32_call_v32i32_v32i32_v32i32_i32(<32 x i32> %x, <32 x
   ; CHECK-NEXT:   $v8m8 = COPY [[INSERT_SUBVECTOR]](<vscale x 16 x i32>)
   ; CHECK-NEXT:   [[INSERT_SUBVECTOR1:%[0-9]+]]:_(<vscale x 16 x i32>) = G_INSERT_SUBVECTOR [[DEF]], [[EXTRACT_SUBVECTOR1]](<32 x i32>), 0
   ; CHECK-NEXT:   $v16m8 = COPY [[INSERT_SUBVECTOR1]](<vscale x 16 x i32>)
-  ; CHECK-NEXT:   [[PTRTOINT:%[0-9]+]]:_(s64) = G_PTRTOINT [[FRAME_INDEX]](p0)
-  ; CHECK-NEXT:   $x10 = COPY [[PTRTOINT]](s64)
+  ; CHECK-NEXT:   [[PTRTOINT:%[0-9]+]]:_(i64) = G_PTRTOINT [[FRAME_INDEX]](p0)
+  ; CHECK-NEXT:   $x10 = COPY [[PTRTOINT]](i64)
   ; CHECK-NEXT:   $x11 = COPY [[ANYEXT]](i64)
   ; CHECK-NEXT:   $x12 = COPY [[ANYEXT1]](i64)
   ; CHECK-NEXT:   PseudoCALL target-flags(riscv-call) @ext3, csr_ilp32d_lp64d, implicit-def dead $x1, implicit $v8m8, implicit $v16m8, implicit $x10, implicit $x11, implicit $x12, implicit-def $v8m8
@@ -382,8 +382,8 @@ define <32 x i32> @call_split_vector_args(ptr %pa, ptr %pb) {
   ; CHECK-NEXT:   [[DEF1:%[0-9]+]]:_(<vscale x 16 x i32>) = G_IMPLICIT_DEF
   ; CHECK-NEXT:   [[INSERT_SUBVECTOR5:%[0-9]+]]:_(<vscale x 16 x i32>) = G_INSERT_SUBVECTOR [[DEF1]], [[LOAD1]](<32 x i32>), 0
   ; CHECK-NEXT:   $v16m8 = COPY [[INSERT_SUBVECTOR5]](<vscale x 16 x i32>)
-  ; CHECK-NEXT:   [[PTRTOINT:%[0-9]+]]:_(s64) = G_PTRTOINT [[FRAME_INDEX]](p0)
-  ; CHECK-NEXT:   $x10 = COPY [[PTRTOINT]](s64)
+  ; CHECK-NEXT:   [[PTRTOINT:%[0-9]+]]:_(i64) = G_PTRTOINT [[FRAME_INDEX]](p0)
+  ; CHECK-NEXT:   $x10 = COPY [[PTRTOINT]](i64)
   ; CHECK-NEXT:   PseudoCALL target-flags(riscv-call) @split_vector_args, csr_ilp32d_lp64d, implicit-def dead $x1, implicit $v8, implicit $v9, implicit $v10, implicit $v11, implicit $v12, implicit $v16m8, implicit $x10, implicit-def $v8m8
   ; CHECK-NEXT:   ADJCALLSTACKUP 0, 0, implicit-def $x2, implicit $x2
   ; CHECK-NEXT:   [[COPY2:%[0-9]+]]:_(<vscale x 16 x i32>) = COPY $v8m8

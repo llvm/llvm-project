@@ -1488,13 +1488,13 @@ static void collectSupportedLoops(const VectorizeOptions &Opts, Loop &L,
 /// whether the induction variable might overflow in the vectorized loop. If not,
 /// then we know a runtime overflow check always evaluates to false and can be
 /// removed.
-static bool isIndvarOverflowCheckKnownFalse(
-    const VectorizeOptions &Opts, const LoopVectorizationCostModel *Cost,
-    ElementCount VF, std::optional<unsigned> UF = std::nullopt) {
-  // Always be conservative if we don't know the exact unroll factor.
-  uint64_t MaxUF = UF ? *UF
-                      : std::max(Cost->TTI.getMaxInterleaveFactor(VF, false),
-                                 Cost->TTI.getMaxInterleaveFactor(VF, true));
+static bool
+isIndvarOverflowCheckKnownFalse(const VectorizeOptions &Opts,
+                                const LoopVectorizationCostModel *Cost,
+                                ElementCount VF) {
+  // The exact unroll factor is not known yet, so be conservative.
+  uint64_t MaxUF = std::max(Cost->TTI.getMaxInterleaveFactor(VF, false),
+                            Cost->TTI.getMaxInterleaveFactor(VF, true));
 
   IntegerType *IdxTy = Cost->Legal->getWidestInductionType();
   APInt MaxUIntTripCount = IdxTy->getMask();
@@ -2547,13 +2547,7 @@ LoopVectorizationCostModel::computeMaxVF(ElementCount UserVF, unsigned UserIC) {
       return false;
     uint64_t MaxVFtimesIC = MaxRuntimeVF * std::max<uint64_t>(UserIC, 1);
     ScalarEvolution *SE = PSE.getSE();
-    // Calling getSymbolicMaxBackedgeTakenCount enables support for loops
-    // with uncountable exits. For countable loops, the symbolic maximum must
-    // remain identical to the known back-edge taken count.
-    const SCEV *BackedgeTakenCount = PSE.getSymbolicMaxBackedgeTakenCount();
-    assert((Legal->hasUncountableEarlyExit() ||
-            BackedgeTakenCount == PSE.getBackedgeTakenCount()) &&
-           "Invalid loop count");
+    const SCEV *BackedgeTakenCount = Legal->getBackedgeTakenCount();
     const SCEV *ExitCount = SE->getAddExpr(
         BackedgeTakenCount, SE->getOne(BackedgeTakenCount->getType()));
     const SCEV *Rem = SE->getURemExpr(
@@ -3204,7 +3198,7 @@ std::unique_ptr<VPlan> LoopVectorizationPlanner::selectBestEpiloguePlan(
     }
 
     if (Result.Width.isScalar() ||
-        isMoreProfitable(NextVF, Result, MaxTripCount,
+        isMoreProfitable(NextVF, CurrentPlan, Result, *BestPlan, MaxTripCount,
                          !MainPlan.hasTailFolded(),
                          /*IsEpilogue*/ true)) {
       Result = NextVF;
@@ -4150,40 +4144,24 @@ void LoopVectorizationCostModel::setCostBasedWideningDecision(ElementCount VF) {
       LLVM_DEBUG(dbgs() << "LV: Memory widening: calculating best strategy for "
                         << I << '\n');
       if (isUniformMemOp(I, VF)) {
-        auto IsLegalToScalarize = [&]() {
-          if (!VF.isScalable())
-            // Scalarization of fixed length vectors "just works".
-            return true;
-
-          // We have dedicated lowering for unpredicated uniform loads and
-          // stores.  Note that even with tail folding we know that at least
-          // one lane is active (i.e. generalized predication is not possible
-          // here), and the logic below depends on this fact.
-          if (!foldTailByMasking())
-            return true;
-
-          // For scalable vectors, a uniform memop load is always
-          // uniform-by-parts  and we know how to scalarize that.
-          if (isa<LoadInst>(I))
-            return true;
-
-          // A uniform store isn't neccessarily uniform-by-part
-          // and we can't assume scalarization.
-          auto &SI = cast<StoreInst>(I);
-          return TheLoop->isLoopInvariant(SI.getValueOperand());
-        };
-
         const InstructionCost GatherScatterCost =
             isLegalGatherOrScatter(&I, VF) ? getGatherScatterCost(&I, VF)
                                            : InstructionCost::getInvalid();
 
-        // Load: Scalar load + broadcast
-        // Store: Scalar store + isLoopInvariantStoreValue ? 0 : extract
+        // When folding the tail with scalable VFs, stores with an uniform
+        // address can only be scalarized to a single-scalar store, if they
+        // store an invariant value. Loads and unpredicated stores can always be
+        // scalarized to a single-scalar op.
         // FIXME: This cost is a significant under-estimate for tail folded
         // memory ops.
+        auto *SI = dyn_cast<StoreInst>(&I);
+        bool IsIllegalToScalarize =
+            SI && foldTailByMasking() && VF.isScalable() &&
+            !TheLoop->isLoopInvariant(SI->getValueOperand());
+
         const InstructionCost ScalarizationCost =
-            IsLegalToScalarize() ? getUniformMemOpCost(&I, VF)
-                                 : InstructionCost::getInvalid();
+            IsIllegalToScalarize ? InstructionCost::getInvalid()
+                                 : getUniformMemOpCost(&I, VF);
 
         // Choose better solution for the current VF,  Note that Invalid
         // costs compare as maximumal large.  If both are invalid, we get
@@ -4971,6 +4949,7 @@ void LoopVectorizationPlanner::plan(ElementCount UserVF, unsigned UserIC) {
   FixedScalableVFPair MaxFactors = CM->computeMaxVF(UserVF, UserIC);
   if (!MaxFactors) // Cases that should not to be vectorized nor interleaved.
     return;
+  Config.setMaxVFs(MaxFactors);
 
   Config.collectInLoopReductions();
   // Cases that may be vectorized may be optimized by unit stride predicates.
@@ -5352,8 +5331,8 @@ InstructionCost LoopVectorizationPlanner::cost(VPlan &Plan, ElementCount VF,
   }
 
 #ifndef NDEBUG
-  unsigned EstimatedWidth =
-      estimateElementCount(VF, Config.getVScaleForTuning());
+  unsigned EstimatedWidth = estimateElementCount(Plan.getEffectiveVF(VF),
+                                                 Config.getVScaleForTuning());
   LLVM_DEBUG(dbgs() << "Cost for VF " << VF << ": " << Cost
                     << " (Estimated cost per lane: ");
   if (Cost.isValid()) {
@@ -5477,13 +5456,15 @@ LoopVectorizationPlanner::computeBestVF() {
           cost(*P, VF, ConsiderRegPressure ? &RUs[I] : nullptr);
       VectorizationFactor CurrentFactor(VF, Cost, ScalarCost);
 
-      if (isMoreProfitable(CurrentFactor, BestFactor, P->hasScalarTail())) {
+      if (isMoreProfitable(CurrentFactor, *P, BestFactor, *PlanForBestVF,
+                           P->hasScalarTail())) {
         BestFactor = CurrentFactor;
         PlanForBestVF = P.get();
       }
 
       // If profitable add it to ProfitableVF list.
-      if (isMoreProfitable(CurrentFactor, ScalarFactor, P->hasScalarTail()))
+      if (isMoreProfitable(CurrentFactor, *P, ScalarFactor, FirstPlan,
+                           P->hasScalarTail()))
         ProfitableVFs.push_back(CurrentFactor);
     }
   }
@@ -6152,7 +6133,7 @@ VPlanPtr LoopVectorizationPlanner::tryToBuildVPlan1() {
   // candidates built later for specific VF ranges.
   auto VPlan0 = VPlanTransforms::buildVPlan0(
       OrigLoop, *LI, Legal->getWidestInductionType(), PSE,
-      LVer ? &*LVer : nullptr, GetBPI);
+      Legal->getBackedgeTakenCount(), LVer ? &*LVer : nullptr, GetBPI);
 
   VPDominatorTree VPDT(*VPlan0);
   if (const LoopAccessInfo *LAI = Legal->getLAI())
@@ -6214,7 +6195,8 @@ VPlanPtr LoopVectorizationPlanner::tryToBuildVPlan1() {
       return nullptr;
 
     if (!RUN_VPLAN_PASS(VPlanTransforms::handleUncountableExits, *VPlan0, ORE,
-                        OrigLoop, PSE, *DT, Legal->getAssumptionCache())) {
+                        OrigLoop, PSE, *DT, Legal->getAssumptionCache(),
+                        Config)) {
       return nullptr;
     }
   } else {
@@ -7917,7 +7899,8 @@ bool LoopVectorizePass::processLoop(Loop *L) {
     });
     ++LoopsEpilogueVectorized;
   } else {
-    LVP.addMinimumIterationCheck(BestPlan, BestPlan, VF.Width, IC,
+    LVP.addMinimumIterationCheck(BestPlan, BestPlan,
+                                 BestPlan.getEffectiveVF(VF.Width), IC,
                                  VF.MinProfitableTripCount);
     LVP.attachRuntimeChecks(BestPlan, Checks, VF.Width, IC, HasBranchWeights);
 

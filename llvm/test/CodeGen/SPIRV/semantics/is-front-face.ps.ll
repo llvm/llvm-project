@@ -4,6 +4,7 @@
 ; RUN: llc -O0 -verify-machineinstrs -mtriple=spirv-unknown-vulkan1.3-pixel %t/uint.ll -o - | FileCheck %t/uint.ll --check-prefix=UINT --implicit-check-not=OpExtension
 ; RUN: %if spirv-tools %{ llc -O0 -mtriple=spirv-unknown-vulkan1.3-pixel %t/bool.ll -o - -filetype=obj | spirv-val --target-env vulkan1.3 %}
 ; RUN: %if spirv-tools %{ llc -O0 -mtriple=spirv-unknown-vulkan1.3-pixel %t/uint.ll -o - -filetype=obj | spirv-val --target-env vulkan1.3 %}
+; RUN: %if spirv-tools %{ llc -O0 -mtriple=spirv-unknown-vulkan1.2-pixel %t/bool.ll -o - -filetype=obj | spirv-val --target-env vulkan1.2 %}
 
 ; SV_IsFrontFace is lowered to a flat load of the FrontFacing built-in. The
 ; built-in is always an OpTypeBool, so a bool parameter uses the loaded value

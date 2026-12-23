@@ -385,9 +385,11 @@ def FeatureSVEBitPerm : ExtensionWithMArch<"sve-bitperm", "SVEBitPerm",
 def FeatureAliasSVE2BitPerm : ExtensionWithMArch<"sve2-bitperm", "SVE2BitPerm",
   "",  "Shorthand for +sve2+sve-bitperm", [FeatureSVE2, FeatureSVEBitPerm]>;
 
+let InlineBehavior = InlineIgnore in
 def FeatureTRBE : Extension<"trbe", "TRBE", "FEAT_TRBE",
   "Enable Trace Buffer Extension">;
 
+let InlineBehavior = InlineIgnore in
 def FeatureETE : Extension<"ete", "ETE", "FEAT_ETE",
   "Enable Embedded Trace Extension", [FeatureTRBE]>;
 
@@ -1051,7 +1053,8 @@ def FeatureMaxInterleaveFactor4 : SubtargetFeature<
 
 def FeatureFixedLoadLatency4 : SubtargetFeature<
     "fixed-load-latency-4", "FixedLoadLatency", "4",
-    "Use a fixed latency of 4 for loads instead of querying the scheduling model">;
+    "Use a fixed latency of 4 for loads instead of querying the scheduling model",
+    [], InlineIgnore>;
 
 def FeatureLimited64bitVectorMulBandwidth : SubtargetFeature<
     "has-limited-64bit-vector-mul-bandwidth", "HasLimited64bitVectorMulBandwidth", "true",

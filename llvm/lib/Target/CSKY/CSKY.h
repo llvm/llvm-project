@@ -14,9 +14,9 @@
 #ifndef LLVM_LIB_TARGET_CSKY_CSKY_H
 #define LLVM_LIB_TARGET_CSKY_CSKY_H
 
+#include "llvm/CodeGen/MachinePassManager.h"
 #include "llvm/CodeGen/SelectionDAGISel.h"
-#include "llvm/PassRegistry.h"
-#include "llvm/Target/TargetMachine.h"
+#include "llvm/Support/CodeGen.h"
 
 namespace llvm {
 class CSKYTargetMachine;
@@ -30,9 +30,21 @@ public:
 
 FunctionPass *createCSKYISelDagLegacyPass(CSKYTargetMachine &TM,
                                           CodeGenOptLevel OptLevel);
-FunctionPass *createCSKYConstantIslandPass();
 
-void initializeCSKYConstantIslandsPass(PassRegistry &);
+class CSKYConstantIslandPass
+    : public RequiredPassInfoMixin<CSKYConstantIslandPass> {
+public:
+  PreservedAnalyses run(MachineFunction &MF,
+                        MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setNoVRegs();
+  }
+};
+
+FunctionPass *createCSKYConstantIslandLegacyPass();
+
+void initializeCSKYConstantIslandLegacyPass(PassRegistry &);
 void initializeCSKYDAGToDAGISelLegacyPass(PassRegistry &);
 
 } // namespace llvm

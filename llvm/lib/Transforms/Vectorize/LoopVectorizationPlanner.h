@@ -758,6 +758,10 @@ class VFSelectionContext {
   /// computeFeasibleMaxVF.
   std::optional<unsigned> MaxSafeElements;
 
+  /// Maximum fixed and scalable VFs VPlans are built for. Set by
+  /// LoopVectorizationPlanner::plan from computeMaxVF.
+  FixedScalableVFPair MaxVFs;
+
   /// Map of scalar integer values to the smallest bitwidth they can be legally
   /// represented as. The vector equivalents of these values should be truncated
   /// to this type.
@@ -833,6 +837,8 @@ public:
   /// vectorization factor for EVL-based vectorization.
   std::optional<unsigned> getMaxSafeElements() const { return MaxSafeElements; }
 
+  void setMaxVFs(FixedScalableVFPair VFs) { MaxVFs = VFs; }
+
   /// Returns true if we should use strict in-order reductions for the given
   /// RdxDesc. This is true if the -enable-strict-reductions flag is passed,
   /// the IsOrdered flag of RdxDesc is set and we do not allow reordering
@@ -851,6 +857,11 @@ public:
   /// factor \p VF.
   bool isLegalGatherOrScatter(bool IsLoad, Type *ScalarTy, Align Alignment,
                               ElementCount VF) const;
+
+  /// Returns true if the load or store \p MemI can be vectorized as a masked
+  /// consecutive access, or as a masked gather/scatter for some feasible VF.
+  /// Assumes \p MemI is not a compressed access.
+  bool canMaskAccess(const VPInstruction &MemI) const;
 
   /// Split reductions into those that happen in the loop, and those that
   /// happen outside. In-loop reductions are collected into InLoopReductions.
@@ -1037,7 +1048,7 @@ public:
   /// \p Predicate on Range.Start, possibly decreasing Range.End such that the
   /// returned value holds for the entire \p Range.
   static bool
-  getDecisionAndClampRange(const std::function<bool(ElementCount)> &Predicate,
+  getDecisionAndClampRange(function_ref<bool(ElementCount)> Predicate,
                            VFRange &Range);
 
   /// \return A VPlan for the most profitable epilogue vectorization, with its
@@ -1113,15 +1124,16 @@ private:
   void addReductionResultComputation(VPlanPtr &Plan, ElementCount MinVF);
 
   /// Returns true if the per-lane cost of VectorizationFactor A is lower than
-  /// that of B.
-  bool isMoreProfitable(const VectorizationFactor &A,
-                        const VectorizationFactor &B, bool HasTail,
-                        bool IsEpilogue = false) const;
+  /// that of B. \p PlanA and \p PlanB are the plans for \p A and \p B.
+  bool isMoreProfitable(const VectorizationFactor &A, const VPlan &PlanA,
+                        const VectorizationFactor &B, const VPlan &PlanB,
+                        bool HasTail, bool IsEpilogue = false) const;
 
   /// Returns true if the per-lane cost of VectorizationFactor A is lower than
   /// that of B in the context of vectorizing a loop with known \p MaxTripCount.
-  bool isMoreProfitable(const VectorizationFactor &A,
-                        const VectorizationFactor &B,
+  /// \p PlanA and \p PlanB are the plans for \p A and \p B.
+  bool isMoreProfitable(const VectorizationFactor &A, const VPlan &PlanA,
+                        const VectorizationFactor &B, const VPlan &PlanB,
                         const unsigned MaxTripCount, bool HasTail,
                         bool IsEpilogue = false) const;
 
