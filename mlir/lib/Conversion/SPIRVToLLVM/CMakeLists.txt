@@ -10,8 +10,13 @@ add_mlir_conversion_library(MLIRSPIRVToLLVM
   MLIRConversionPassIncGen
   intrinsics_gen
 
+  LINK_COMPONENTS
+  Core
+  TargetParser
+
   LINK_LIBS PUBLIC
   MLIRArithToLLVM
+  MLIRDLTIDialect
   MLIRFuncToLLVM
   MLIRGPUDialect
   MLIRIR
@@ -21,5 +26,6 @@ add_mlir_conversion_library(MLIRSPIRVToLLVM
   MLIRSPIRVAttrToLLVMConversion
   MLIRSPIRVDialect
   MLIRSPIRVUtils
+  MLIRTargetLLVMIRImport
   MLIRTransforms
   )

@@ -474,6 +474,18 @@ spirv.module Physical64 OpenCL {
     spirv.Return
   }
 
+  // CHECK-LABEL: @lifetime_struct
+  spirv.func @lifetime_struct() "None" {
+    // CHECK: %[[ALLOCA:.*]] = llvm.alloca
+    %0 = spirv.Variable : !spirv.ptr<!spirv.struct<(i32, i64)>, Function>
+    %1 = spirv.Bitcast %0 : !spirv.ptr<!spirv.struct<(i32, i64)>, Function> to !spirv.ptr<i8, Function>
+    // CHECK: llvm.intr.lifetime.start %[[ALLOCA]] : !llvm.ptr
+    spirv.LifetimeStart %1, 16 : !spirv.ptr<i8, Function>
+    // CHECK: llvm.intr.lifetime.end %[[ALLOCA]] : !llvm.ptr
+    spirv.LifetimeStop %1, 16 : !spirv.ptr<i8, Function>
+    spirv.Return
+  }
+
   // CHECK-LABEL: @lifetime_not_alloca
   spirv.func @lifetime_not_alloca(%arg0: !spirv.ptr<f32, Function>) "None" {
     // CHECK-NOT: llvm.intr.lifetime

@@ -915,7 +915,8 @@ Module in SPIR-V has one region that contains one block. It is defined via
 *   Version-Capability-Extension attribute
 
 `spirv.module` is converted into `ModuleOp`. This plays a role of enclosing scope
-to LLVM ops. At the moment, SPIR-V module attributes are ignored.
+to LLVM ops. The `Physical32` and `Physical64` addressing models set the target
+triple and data layout of `spirv32` and `spirv64`. Other attributes are ignored.
 
 ## SPIR-V CPU Runner Tests
 

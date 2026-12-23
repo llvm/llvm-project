@@ -1365,7 +1365,7 @@ def ConvertSPIRVToLLVMPass : ConversionPass<"convert-spirv-to-llvm", "ModuleOp">
     See https://mlir.llvm.org/docs/SPIRVToLLVMDialectConversion/
     for more details.
   }];
-  let dependentDialects = ["LLVM::LLVMDialect"];
+  let dependentDialects = ["mlir::DLTIDialect", "LLVM::LLVMDialect"];
 
   let options = [
     Option<"clientAPI", "client-api", "::mlir::spirv::ClientAPI",
