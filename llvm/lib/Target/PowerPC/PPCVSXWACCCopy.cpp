@@ -157,6 +157,11 @@ struct PPCVSXWACCCopyLegacy : public MachineFunctionPass {
   bool runOnMachineFunction(MachineFunction &MF) override {
     return legalizeVSXWACCCopies(MF);
   }
+
+  void getAnalysisUsage(AnalysisUsage &AU) const override {
+    AU.setPreservesCFG();
+    MachineFunctionPass::getAnalysisUsage(AU);
+  }
 };
 } // end anonymous namespace
 
@@ -173,5 +178,7 @@ PPCVSXWACCCopyPass::run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM) {
   if (!legalizeVSXWACCCopies(MF))
     return PreservedAnalyses::all();
-  return getMachineFunctionPassPreservedAnalyses();
+  PreservedAnalyses PA = getMachineFunctionPassPreservedAnalyses();
+  PA.preserveSet<CFGAnalyses>();
+  return PA;
 }
