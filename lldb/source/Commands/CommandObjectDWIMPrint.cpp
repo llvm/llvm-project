@@ -16,6 +16,7 @@
 #include "lldb/Interpreter/CommandReturnObject.h"
 #include "lldb/Interpreter/OptionGroupFormat.h"
 #include "lldb/Interpreter/OptionGroupValueObjectDisplay.h"
+#include "lldb/Target/Process.h"
 #include "lldb/Target/StackFrame.h"
 #include "lldb/Utility/ConstString.h"
 #include "lldb/ValueObject/ValueObject.h"
@@ -155,16 +156,23 @@ void CommandObjectDWIMPrint::DoExecute(StringRef command,
     result.SetStatus(eReturnStatusSuccessFinishResult);
   };
 
-  // First, try `expr` as a _limited_ frame variable expression path: only the
-  // dot operator (`.`) is permitted for this case.
+  // First, try `expr` as a frame variable expression path.
   if (frame) {
     VariableSP var_sp;
     Status status;
+    Process *process = m_exe_ctx.GetProcessPtr();
+    // If the target cannot run code, falling through to the full expression
+    // evaluator below has no chance of succeeding for a language with no
+    // static-interpretation. Switch to DIL full mode.
+    lldb::DILMode mode = (process && !process->IsLiveDebugSession())
+                             ? lldb::eDILModeFull
+                             : lldb::eDILModeSimple;
     auto valobj_sp = frame->GetValueForVariableExpressionPath(
         expr, eval_options.GetUseDynamic(),
         StackFrame::eExpressionPathOptionsAllowDirectIVarAccess |
             StackFrame::eExpressionPathOptionsDisallowGlobals,
-        var_sp, status, lldb::eDILModeSimple);
+        var_sp, status, mode);
+
     if (valobj_sp && status.Success() && valobj_sp->GetError().Success()) {
       if (!suppress_result) {
         if (auto persisted_valobj = valobj_sp->Persist())
