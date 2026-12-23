@@ -390,7 +390,7 @@ public:
   ///
   /// This is called with the module's mutex and \a symtab's mutex locked (see
   /// SymbolFileCommon::GetSymtab()), so it must not wait for other threads
-  /// that use \a symtab.
+  /// that use \a symtab: they may be waiting for one of those mutexes.
   ///
   /// \return
   ///     True if any symbol was added or changed, including a symbol renamed

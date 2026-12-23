@@ -798,7 +798,8 @@ private:
 
 namespace {
 /// A symbol file that adds a symbol, and checks from another thread whether
-/// the symbol table's mutex is locked while it does.
+/// the symbol table's mutex is locked while it does.  The mutex is recursive,
+/// so a try_lock on this thread would always succeed.
 class SymbolFileCheckingSymtabMutex : public SymbolFileSymtab {
 public:
   using SymbolFileSymtab::SymbolFileSymtab;
@@ -816,8 +817,9 @@ public:
 } // namespace
 
 // AddSymbol() doesn't lock the symbol table's mutex, and other threads can use
-// the symbol table through ObjectFile::GetSymtab(), so SymbolFileCommon locks
-// it while the symbol file adds its symbols.
+// the symbol table through ObjectFile::GetSymtab(), so
+// SymbolFileCommon::GetSymtab() must lock it while the symbol file adds its
+// symbols.
 TEST_F(SymtabTest, TestSymbolFileAddsSymbolsWithTheSymtabMutexLocked) {
   llvm::Expected<TestFile> file = TestFile::fromYaml(MakeSharedLibraryYaml(3));
   ASSERT_THAT_EXPECTED(file, llvm::Succeeded());
