@@ -11,8 +11,7 @@ define i32 @test(i32 noundef %a, i32 noundef %b) {
 ; CHECK-NEXT:    [[INVALID:%.*]] = icmp slt i32 [[COMBINED]], 0
 ; CHECK-NEXT:    br i1 [[INVALID]], label %[[REJECT:.*]], label %[[VALID:.*]]
 ; CHECK:       [[VALID]]:
-; CHECK-NEXT:    [[NEGATIVE:%.*]] = icmp slt i32 [[A]], 0
-; CHECK-NEXT:    br i1 [[NEGATIVE]], label %[[ZERO:.*]], label %[[PROCESS:.*]]
+; CHECK-NEXT:    br i1 false, label %[[ZERO:.*]], label %[[PROCESS:.*]]
 ; CHECK:       [[PROCESS]]:
 ; CHECK-NEXT:    [[RESULT:%.*]] = call i32 @consume(i32 [[A]])
 ; CHECK-NEXT:    ret i32 [[RESULT]]
@@ -66,4 +65,224 @@ negative:
 
 nonnegative:
   ret i1 false
+}
+
+
+define i1 @inverted_sign_check(i8 noundef %x, i8 noundef %y) {
+; CHECK-LABEL: define i1 @inverted_sign_check(
+; CHECK-SAME: i8 noundef [[X:%.*]], i8 noundef [[Y:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[V:%.*]] = or i8 [[X]], [[Y]]
+; CHECK-NEXT:    [[OK:%.*]] = icmp sge i8 [[V]], 0
+; CHECK-NEXT:    br i1 [[OK]], label %[[VALID:.*]], label %[[INVALID:.*]]
+; CHECK:       [[VALID]]:
+; CHECK-NEXT:    ret i1 false
+; CHECK:       [[INVALID]]:
+; CHECK-NEXT:    ret i1 true
+;
+entry:
+  %v = or i8 %x, %y
+  %ok = icmp sge i8 %v, 0
+  br i1 %ok, label %valid, label %invalid
+
+valid:
+  %neg = icmp slt i8 %y, 0
+  ret i1 %neg
+
+invalid:
+  ret i1 true
+}
+
+define i1 @both_operands(i64 noundef %x, i64 noundef %y) {
+; CHECK-LABEL: define i1 @both_operands(
+; CHECK-SAME: i64 noundef [[X:%.*]], i64 noundef [[Y:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[V:%.*]] = or i64 [[X]], [[Y]]
+; CHECK-NEXT:    [[BAD:%.*]] = icmp slt i64 [[V]], 0
+; CHECK-NEXT:    br i1 [[BAD]], label %[[INVALID:.*]], label %[[VALID:.*]]
+; CHECK:       [[VALID]]:
+; CHECK-NEXT:    ret i1 false
+; CHECK:       [[INVALID]]:
+; CHECK-NEXT:    ret i1 true
+;
+entry:
+  %v = or i64 %x, %y
+  %bad = icmp slt i64 %v, 0
+  br i1 %bad, label %invalid, label %valid
+
+valid:
+  %nx = icmp slt i64 %x, 0
+  %ny = icmp slt i64 %y, 0
+  %r = or i1 %nx, %ny
+  ret i1 %r
+
+invalid:
+  ret i1 true
+}
+
+define i1 @merge_block(i32 noundef %x, i32 noundef %y) {
+; CHECK-LABEL: define i1 @merge_block(
+; CHECK-SAME: i32 noundef [[X:%.*]], i32 noundef [[Y:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[V:%.*]] = or i32 [[X]], [[Y]]
+; CHECK-NEXT:    [[BAD:%.*]] = icmp slt i32 [[V]], 0
+; CHECK-NEXT:    br i1 [[BAD]], label %[[INVALID:.*]], label %[[VALID:.*]]
+; CHECK:       [[INVALID]]:
+; CHECK-NEXT:    br label %[[MERGE:.*]]
+; CHECK:       [[VALID]]:
+; CHECK-NEXT:    br label %[[MERGE]]
+; CHECK:       [[MERGE]]:
+; CHECK-NEXT:    [[NEG:%.*]] = icmp slt i32 [[X]], 0
+; CHECK-NEXT:    ret i1 [[NEG]]
+;
+entry:
+  %v = or i32 %x, %y
+  %bad = icmp slt i32 %v, 0
+  br i1 %bad, label %invalid, label %valid
+
+invalid:
+  br label %merge
+
+valid:
+  br label %merge
+
+merge:
+  %neg = icmp slt i32 %x, 0
+  ret i1 %neg
+}
+
+define i1 @and_nonnegative(i32 noundef %x, i32 noundef %y) {
+; CHECK-LABEL: define i1 @and_nonnegative(
+; CHECK-SAME: i32 noundef [[X:%.*]], i32 noundef [[Y:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[V:%.*]] = and i32 [[X]], [[Y]]
+; CHECK-NEXT:    [[BAD:%.*]] = icmp slt i32 [[V]], 0
+; CHECK-NEXT:    br i1 [[BAD]], label %[[INVALID:.*]], label %[[VALID:.*]]
+; CHECK:       [[VALID]]:
+; CHECK-NEXT:    [[NEG:%.*]] = icmp slt i32 [[X]], 0
+; CHECK-NEXT:    ret i1 [[NEG]]
+; CHECK:       [[INVALID]]:
+; CHECK-NEXT:    ret i1 true
+;
+entry:
+  %v = and i32 %x, %y
+  %bad = icmp slt i32 %v, 0
+  br i1 %bad, label %invalid, label %valid
+
+valid:
+  %neg = icmp slt i32 %x, 0
+  ret i1 %neg
+
+invalid:
+  ret i1 true
+}
+
+
+define i1 @precomputed_cmp(i32 noundef %x, i32 noundef %y) {
+; CHECK-LABEL: define i1 @precomputed_cmp(
+; CHECK-SAME: i32 noundef [[X:%.*]], i32 noundef [[Y:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[NEG:%.*]] = icmp slt i32 [[X]], 0
+; CHECK-NEXT:    [[V:%.*]] = or i32 [[X]], [[Y]]
+; CHECK-NEXT:    [[BAD:%.*]] = icmp slt i32 [[V]], 0
+; CHECK-NEXT:    br i1 [[BAD]], label %[[INVALID:.*]], label %[[VALID:.*]]
+; CHECK:       [[VALID]]:
+; CHECK-NEXT:    ret i1 false
+; CHECK:       [[INVALID]]:
+; CHECK-NEXT:    ret i1 [[NEG]]
+;
+entry:
+  %neg = icmp slt i32 %x, 0
+  %v = or i32 %x, %y
+  %bad = icmp slt i32 %v, 0
+  br i1 %bad, label %invalid, label %valid
+
+valid:
+  ret i1 %neg
+
+invalid:
+  ret i1 %neg
+}
+
+
+define i1 @swapped_cmp(i32 noundef %x, i32 noundef %y) {
+; CHECK-LABEL: define i1 @swapped_cmp(
+; CHECK-SAME: i32 noundef [[X:%.*]], i32 noundef [[Y:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[V:%.*]] = or i32 [[X]], [[Y]]
+; CHECK-NEXT:    [[BAD:%.*]] = icmp slt i32 [[V]], 0
+; CHECK-NEXT:    br i1 [[BAD]], label %[[INVALID:.*]], label %[[VALID:.*]]
+; CHECK:       [[VALID]]:
+; CHECK-NEXT:    ret i1 true
+; CHECK:       [[INVALID]]:
+; CHECK-NEXT:    ret i1 false
+;
+entry:
+  %v = or i32 %x, %y
+  %bad = icmp slt i32 %v, 0
+  br i1 %bad, label %invalid, label %valid
+
+valid:
+  %cmp = icmp sle i32 0, %x
+  ret i1 %cmp
+
+invalid:
+  ret i1 false
+}
+
+
+define i1 @nested_condition(i32 noundef %x,
+; CHECK-LABEL: define i1 @nested_condition(
+; CHECK-SAME: i32 noundef [[X:%.*]], i32 noundef [[Y:%.*]], i1 noundef [[FLAG:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[V:%.*]] = or i32 [[X]], [[Y]]
+; CHECK-NEXT:    [[BAD:%.*]] = icmp slt i32 [[V]], 0
+; CHECK-NEXT:    [[GUARD:%.*]] = or i1 [[BAD]], [[FLAG]]
+; CHECK-NEXT:    br i1 [[GUARD]], label %[[INVALID:.*]], label %[[VALID:.*]]
+; CHECK:       [[VALID]]:
+; CHECK-NEXT:    ret i1 false
+; CHECK:       [[INVALID]]:
+; CHECK-NEXT:    ret i1 true
+;
+  i32 noundef %y,
+  i1 noundef %flag) {
+entry:
+  %v = or i32 %x, %y
+  %bad = icmp slt i32 %v, 0
+  %guard = or i1 %bad, %flag
+  br i1 %guard, label %invalid, label %valid
+
+valid:
+  %neg = icmp slt i32 %x, 0
+  ret i1 %neg
+
+invalid:
+  ret i1 true
+}
+
+
+define i1 @maybe_undef(i32 %x, i32 %y) {
+; CHECK-LABEL: define i1 @maybe_undef(
+; CHECK-SAME: i32 [[X:%.*]], i32 [[Y:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[V:%.*]] = or i32 [[X]], [[Y]]
+; CHECK-NEXT:    [[BAD:%.*]] = icmp slt i32 [[V]], 0
+; CHECK-NEXT:    br i1 [[BAD]], label %[[INVALID:.*]], label %[[VALID:.*]]
+; CHECK:       [[VALID]]:
+; CHECK-NEXT:    [[NEG:%.*]] = icmp slt i32 [[X]], 0
+; CHECK-NEXT:    ret i1 [[NEG]]
+; CHECK:       [[INVALID]]:
+; CHECK-NEXT:    ret i1 true
+;
+entry:
+  %v = or i32 %x, %y
+  %bad = icmp slt i32 %v, 0
+  br i1 %bad, label %invalid, label %valid
+
+valid:
+  %neg = icmp slt i32 %x, 0
+  ret i1 %neg
+
+invalid:
+  ret i1 true
 }
