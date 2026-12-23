@@ -71,12 +71,29 @@ static uint32_t gpu_irregular_simd_reduce(void *reduce_data,
   return (logical_lane_id == 0);
 }
 
+// Reduce the values in the zeroth lanes of the warps of threads
+// [0, NumThreads) to one value in thread 0.
+//
+// cpyFct has barriers, so all threads that take part in them have to call this
+// function. In SPMD mode, that is every thread of the block. The values of
+// threads >= NumThreads are not used, although cpyFct stores those of lane 0.
+static void gpu_inter_warp_reduce(void *reduce_data, ShuffleReductFnTy shflFct,
+                                  InterWarpCopyFnTy cpyFct, uint32_t NumThreads,
+                                  uint32_t BlockThreadId) {
+  if (NumThreads <= mapping::getWarpSize())
+    return;
+
+  uint32_t WarpsNeeded = utils::roundUp(NumThreads, mapping::getWarpSize());
+  // Gather all the reduced values from each warp to the first warp.
+  cpyFct(reduce_data, WarpsNeeded);
+
+  uint32_t WarpId = BlockThreadId / mapping::getWarpSize();
+  if (WarpId == 0)
+    gpu_irregular_warp_reduce(reduce_data, shflFct, WarpsNeeded, BlockThreadId);
+}
+
 // Reduction within a block on the GPU.
 //
-// Template parameters:
-// - checkLiveness: Whether to check the liveness of the lanes. This is
-//                  useful if gpu_block_reduce is called in a context where
-//                  partial warps or L2 parallel regions are possible.
 // Parameters:
 // - reduce_data: Pointer to the reduction data
 // - shflFct:     Shuffle reduction function
@@ -91,48 +108,30 @@ static uint32_t gpu_irregular_simd_reduce(void *reduce_data,
 // - 0 otherwise
 //
 // Note that it is expected that the caller checks for NumThreads <= 1 and acts
-// in a way that suits the callers situation. If checkLiveness is false, this
-// function performs a regular warp reduce unconditionally.
+// in a way that suits the callers situation.
 //
-template <bool checkLiveness = true>
 static uint32_t gpu_block_reduce(void *reduce_data, ShuffleReductFnTy shflFct,
                                  InterWarpCopyFnTy cpyFct, uint32_t NumThreads,
                                  uint32_t BlockThreadId) {
-  if constexpr (checkLiveness) {
-    __kmpc_impl_lanemask_t Liveness = mapping::activemask();
-    // Check for partial warp with non-contiguous lanes.
-    // Consider that Liveness::ALL is a 64-bit value, so compare the actual
-    // number of set bits to handle 32bit waves correctly.
-    const uint64_t Full = ~uint64_t(0) >> (64 - mapping::getWarpSize());
-    if (Liveness == Full) {
-      gpu_regular_warp_reduce(reduce_data, shflFct);
-    } else if (!(Liveness & (Liveness + 1))) {
-      // Partial warp but contiguous lanes.
-      gpu_irregular_warp_reduce(reduce_data, shflFct, utils::popc(Liveness),
-                                BlockThreadId % mapping::getWarpSize());
-    } else {
-      // Dispersed lanes. Only threads in L2 parallel region may enter here.
-      return gpu_irregular_simd_reduce(reduce_data, shflFct);
-    }
-  } else {
+  __kmpc_impl_lanemask_t Liveness = mapping::activemask();
+  // Check for partial warp with non-contiguous lanes.
+  // Consider that Liveness::ALL is a 64-bit value, so compare the actual
+  // number of set bits to handle 32bit waves correctly.
+  const uint64_t Full = ~uint64_t(0) >> (64 - mapping::getWarpSize());
+  if (Liveness == Full) {
     gpu_regular_warp_reduce(reduce_data, shflFct);
+  } else if (!(Liveness & (Liveness + 1))) {
+    // Partial warp but contiguous lanes.
+    gpu_irregular_warp_reduce(reduce_data, shflFct, utils::popc(Liveness),
+                              BlockThreadId % mapping::getWarpSize());
+  } else {
+    // Dispersed lanes. Only threads in L2 parallel region may enter here.
+    return gpu_irregular_simd_reduce(reduce_data, shflFct);
   }
 
-  // When we have more than [mapping::getWarpSize()] number of threads
-  // a block reduction is performed here.
-  //
-  // Only L1 parallel region can enter this if condition.
-
-  if (NumThreads > mapping::getWarpSize()) {
-    uint32_t WarpsNeeded = utils::roundUp(NumThreads, mapping::getWarpSize());
-    // Gather all the reduced values from each warp to the first warp.
-    cpyFct(reduce_data, WarpsNeeded);
-
-    uint32_t WarpId = BlockThreadId / mapping::getWarpSize();
-    if (WarpId == 0)
-      gpu_irregular_warp_reduce(reduce_data, shflFct, WarpsNeeded,
-                                BlockThreadId);
-  }
+  // Only L1 parallel region can have more threads than a warp.
+  gpu_inter_warp_reduce(reduce_data, shflFct, cpyFct, NumThreads,
+                        BlockThreadId);
 
   return BlockThreadId == 0;
 }
@@ -284,9 +283,8 @@ int32_t __kmpc_gpu_xteam_reduce_nowait(IdentTy *Loc, void *reduce_data,
     return 0;
 
   // The last team performs final reduction across all team values.
+  // Threads [0, NumThreads) take part in it.
   NumThreads = round_down_to_warpsize(kmpc_min(NumThreads, NumTeams));
-  if (ThreadId >= NumThreads)
-    return 0;
 
   // Make sure that global buffer is fresh.
   fence::kernel(atomic::acquire);
@@ -294,20 +292,28 @@ int32_t __kmpc_gpu_xteam_reduce_nowait(IdentTy *Loc, void *reduce_data,
   // Use a loop with a constant stride for the single-thread case, so that it
   // can be unrolled.
   if (NumThreads == 1) {
+    if (ThreadId != 0)
+      return 0;
     glcpyFct(GlobalBuffer, 0, reduce_data);
     for (uint32_t I = 1; I < NumTeams; ++I)
       glredFct(GlobalBuffer, I, reduce_data);
     return 1;
   }
 
-  // Get the team values from the global buffer.
-  glcpyFct(GlobalBuffer, ThreadId, reduce_data);
-  // In case we have more teams than threads, we need to iterate over the
-  // remaining teams.
-  for (uint32_t I = NumThreads + ThreadId; I < NumTeams; I += NumThreads)
-    glredFct(GlobalBuffer, I, reduce_data);
+  if (ThreadId < NumThreads) {
+    // Get the team values from the global buffer.
+    glcpyFct(GlobalBuffer, ThreadId, reduce_data);
+    // In case we have more teams than threads, we need to iterate over the
+    // remaining teams.
+    for (uint32_t I = NumThreads + ThreadId; I < NumTeams; I += NumThreads)
+      glredFct(GlobalBuffer, I, reduce_data);
 
-  return gpu_block_reduce<false>(reduce_data, shflFct, cpyFct, NumThreads,
-                                 ThreadId);
+    gpu_regular_warp_reduce(reduce_data, shflFct);
+  }
+
+  // The remaining threads must not leave the kernel before this: its barriers
+  // wait for all threads of the team.
+  gpu_inter_warp_reduce(reduce_data, shflFct, cpyFct, NumThreads, ThreadId);
+  return ThreadId == 0;
 }
 } // extern "C"
