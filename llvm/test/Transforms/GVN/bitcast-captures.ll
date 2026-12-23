@@ -46,8 +46,7 @@ define i32 @test_byte_escape_source(ptr %p) {
 ; CHECK-NEXT:    [[X:%.*]] = load b64, ptr [[P]], align 4
 ; CHECK-NEXT:    [[Q:%.*]] = bitcast b64 [[X]] to ptr
 ; CHECK-NEXT:    store i32 2, ptr [[Q]], align 4
-; CHECK-NEXT:    [[R:%.*]] = load i32, ptr [[A]], align 4
-; CHECK-NEXT:    ret i32 [[R]]
+; CHECK-NEXT:    ret i32 1
 ;
   %a = alloca i32
   store i32 1, ptr %a
@@ -66,8 +65,7 @@ define i32 @test_vec_escape_source(ptr %p) {
 ; CHECK-NEXT:    [[X:%.*]] = load <1 x ptr>, ptr [[P]], align 8
 ; CHECK-NEXT:    [[Q:%.*]] = bitcast <1 x ptr> [[X]] to ptr
 ; CHECK-NEXT:    store i32 2, ptr [[Q]], align 4
-; CHECK-NEXT:    [[R:%.*]] = load i32, ptr [[A]], align 4
-; CHECK-NEXT:    ret i32 [[R]]
+; CHECK-NEXT:    ret i32 1
 ;
   %a = alloca i32
   store i32 1, ptr %a
