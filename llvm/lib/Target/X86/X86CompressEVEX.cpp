@@ -648,7 +648,9 @@ static bool CompressEVEXImpl(MachineInstr &MI, MachineBasicBlock &MBB,
   };
 
   // X86SuppressAPXForRelocation has rewritten the ALU rm_ND instructions that
-  // read a GOT slot to their legacy form.
+  // read a GOT slot to their legacy form. It also rewrites ADD64mr_ND with
+  // GOTTPOFF, but the other NDD forms with a GOT operand are not handled yet,
+  // so only the rm_ND forms are checked.
   assert((ST.getCLOpts().enable_apx_for_relocation ||
           !isALUrmNDDWithGOTReloc(MI)) &&
          "Unexpected NDD instruction with relocation!");

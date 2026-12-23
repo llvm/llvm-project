@@ -7777,9 +7777,9 @@ MachineInstr *X86InstrInfo::foldMemoryOperandImpl(
       MI.getOperand(2).getTargetFlags() == X86II::MO_GOT_ABSOLUTE_ADDRESS)
     return nullptr;
 
-  // With the flag off, don't fold a GOT load into an NDD or NF (EVEX)
-  // instruction. This also covers an rr instruction made NF before the fold.
-  // A GOTTPOFF load is only folded into ADD64rr, below.
+  // Unless -x86-enable-apx-for-relocation, don't fold a GOTPCREL load into an
+  // NDD or NF (EVEX) instruction, including an rr made NF before the fold.
+  // GOTTPOFF loads are only folded into ADD64rr, below.
   uint64_t TSFlags = MI.getDesc().TSFlags;
   if (!Subtarget.getCLOpts().enable_apx_for_relocation &&
       MOs.size() == X86::AddrNumOperands &&

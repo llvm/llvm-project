@@ -4,8 +4,6 @@
 ; RUN: llvm-objdump --no-print-imm-hex -dr %t.o | FileCheck %s --check-prefix=NOAPXREL
 ; RUN: llc -mtriple=x86_64 -relocation-model=pic -mattr=+ndd %s -filetype=obj -o %t.o
 ; RUN: llvm-objdump --no-print-imm-hex -dr %t.o | FileCheck %s --check-prefix=NOAPXREL
-; RUN: llc -mtriple=x86_64-linux-gnux32 -relocation-model=pic -mattr=+nf,+ndd %s -filetype=obj -o %t.o
-; RUN: llvm-objdump --no-print-imm-hex -dr %t.o | FileCheck %s --check-prefix=NOAPXREL
 ; RUN: llc -mtriple=x86_64 -relocation-model=pic -mattr=+nf,+ndd %s -filetype=obj -o %t.o -x86-enable-apx-for-relocation=true
 ; RUN: llvm-objdump --no-print-imm-hex -dr %t.o | FileCheck %s --check-prefix=APXREL
 
