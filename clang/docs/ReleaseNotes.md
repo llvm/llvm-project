@@ -2003,10 +2003,14 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 
 - visit identifier initializers in lambda capture as VarDecl instead of VariableRef. Warning: this changes behaviour.
 - add unary operator handling to `clang_getCursorSpelling()`.
-- `clang_getCursorReferenced()` now resolves a reference to a member of a
-  dependent base class, such as `this->size()` in a class template deriving
-  from `A<T>`, to the member of the primary template. This also affects
+- `clang_getCursorReferenced()` now resolves references to members of
+  dependent types, such as `this->size()` in a class template deriving from
+  `A<T>`, using the same heuristics as clangd. This also affects
   `clang_getCursorDefinition()` and `clang_findReferencesInFile()`.
+- `clang_getCursorSpelling()` now returns the member's name for such a
+  reference, and `clang_getCursorLocation()` returns the location of the name
+  rather than the start of the expression, even when the reference can't be
+  resolved.
 
 ### Code Completion
 

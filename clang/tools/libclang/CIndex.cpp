@@ -5310,6 +5310,21 @@ static const Decl *getDeclFromDependentExpr(const Expr *E, ASTContext &Ctx) {
   return Decls.size() == 1 ? Decls.front() : nullptr;
 }
 
+// Return the name in a reference through a dependent name, such as 'size' in
+// 'this->size()'. The expression spells the name out, so unlike
+// getDeclFromDependentExpr(), this needs no lookup and works even when the
+// name can't be resolved.
+static DeclarationName getDependentExprName(const Expr *E) {
+  // Look through a call to its callee, as getDeclFromDependentExpr() does.
+  if (const auto *CE = dyn_cast<CallExpr>(E))
+    return getDependentExprName(CE->getCallee());
+  if (const auto *ME = dyn_cast<CXXDependentScopeMemberExpr>(E))
+    return ME->getMember();
+  if (const auto *RE = dyn_cast<DependentScopeDeclRefExpr>(E))
+    return RE->getDeclName();
+  return DeclarationName();
+}
+
 static SourceLocation getLocationFromExpr(const Expr *E) {
   if (const ImplicitCastExpr *CE = dyn_cast<ImplicitCastExpr>(E))
     return getLocationFromExpr(CE->getSubExpr());
@@ -5320,6 +5335,10 @@ static SourceLocation getLocationFromExpr(const Expr *E) {
     return DRE->getLocation();
   if (const MemberExpr *Member = dyn_cast<MemberExpr>(E))
     return Member->getMemberLoc();
+  if (const auto *DepMember = dyn_cast<CXXDependentScopeMemberExpr>(E))
+    return DepMember->getMemberLoc();
+  if (const auto *DepRef = dyn_cast<DependentScopeDeclRefExpr>(E))
+    return DepRef->getLocation();
   if (const ObjCIvarRefExpr *Ivar = dyn_cast<ObjCIvarRefExpr>(E))
     return Ivar->getLocation();
   if (const SizeOfPackExpr *SizeOfPack = dyn_cast<SizeOfPackExpr>(E))
@@ -5532,6 +5551,11 @@ CXString clang_getCursorSpelling(CXCursor C) {
     const Decl *D = getDeclFromExpr(getCursorExpr(C));
     if (D)
       return getDeclSpelling(D);
+
+    // A dependent name isn't bound to a declaration until instantiation, but
+    // the expression still spells it out.
+    if (DeclarationName Name = getDependentExprName(E))
+      return cxstring::createDup(Name.getAsString());
     return cxstring::createEmpty();
   }
 
