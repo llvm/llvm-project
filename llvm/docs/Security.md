@@ -26,8 +26,8 @@ We aim to acknowledge your report within two business days since you first reach
 
 The members of the group represent a wide cross-section of the community, and
 meet the criteria for inclusion below. The list is in the format
-`* ${full_name} (${affiliation}) [${github_username}]`. If a github
-username for an individual isn't available, the brackets will be empty.
+`* ${full_name} (${affiliation}) [${github_username}]`. If the member is a
+vendor observer the ${affiliation} has the suffix `; observer`.
 
 - Abhay Kanhere (Apple) [@AbhayKanhere]
 - Ahmed Bougacha (Apple) [@ahmedbougacha]
@@ -73,13 +73,18 @@ username for an individual isn't available, the brackets will be empty.
 
     - Represents an organization or company which ships products that include their own copy of LLVM. Due to their position in the organization, the nominee has a reasonable need to know about security issues and disclosure embargoes.
 
-- Additionally, the following are necessary but not sufficient criteria for membership in the LLVM Security Response Group:
+  - Vendor observer:
+
+    - As Vendor contacts, but participates only for the purpose of being aware of security issues that may include their own copy of LLVM. The observer has fewer responsibilities than the other groups, but does not have a formal vote.
+
+* Additionally, the following are necessary but not sufficient criteria for membership in the LLVM Security Response Group:
 
   - If already in the LLVM Security Response Group, has actively participated in one (if any) security issue in the last year.
   - If already in the LLVM Security Response Group, has actively participated in most membership discussions in the last year.
   - If already in the LLVM Security Response Group, has actively participated in writing or reviewing a transparency report in the last year.
   - When employed by a company or other entity, the parent entity has no more than three members already in the LLVM Security Response Group.
-  - When nominated as a vendor contact, their position with that vendor remains the same as when originally nominated.
+  - When nominated as a vendor contact or observer, their position with that vendor remains the same as when originally nominated.
+  - When nominated as a vendor observer, the vendor has no existing vendor observers, i.e. each vendor can have at most one vendor observer.
   - Nominees are trusted by existing LLVM Security Response Group members to keep communications embargoed while still active.
 
 ### Nomination process
@@ -130,13 +135,19 @@ Following the process below, the LLVM Security Response Group decides on embargo
 
 ### Collaboration
 
-Members of the LLVM Security Response Group are expected to:
+Vendor observer members of the LLVM Security Response Group are expected to:
 
 - Promptly share any LLVM vulnerabilities they become aware of.
+- Respond to issues if they wish to take part in embargo negotiations.
+
+Members in all other groups have the following additional expectations:
+
 - Volunteer to drive issues forward.
+- Be on the rota for issue response.
 - Help evaluate the severity of incoming issues.
 - Help write and review patches to address security issues.
 - Participate in the member nomination and removal processes.
+- Have a GitHub account published in `Security Response Group Members`_.
 
 (security-group-discussion-medium)=
 
@@ -155,7 +166,7 @@ We also occasionally need to discuss logistics of the LLVM Security Response Gro
 - Propose member removal.
 - Suggest policy changes.
 
-We often have these discussions publicly, in our {ref}`monthly public sync-up call <online-sync-ups>` and on the Discourse forums. For internal or confidential discussions, we also use a private mailing list.
+We often have these discussions publicly, in our {ref}`monthly public sync-up call <online-sync-ups>` and on the Discourse forums. For internal or confidential discussions, we also use a private mailing list. Meeting minutes are available in the [LLVM Security Response Group public sync-ups meeting minutes][discourse meeting minutes].
 
 ## Process
 
@@ -247,6 +258,7 @@ in the report, as well as update this document through the above process.
 
 [cve process]: https://cve.mitre.org
 [discourse forums]: https://discourse.llvm.org
+[discourse meeting minutes]: https://discourse.llvm.org/t/llvm-security-response-group-public-sync-ups-meeting-minutes/62735
 [example nomination is available here]: https://github.com/llvm/llvm-project/pull/92174
 [github security]: https://help.github.com/en/articles/about-maintainer-security-advisories
 [github's mechanism to privately report security vulnerabilities]: https://docs.github.com/en/code-security/security-advisories/guidance-on-reporting-and-writing-information-about-vulnerabilities/privately-reporting-a-security-vulnerability

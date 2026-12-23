@@ -3031,7 +3031,32 @@ void AArch64TargetLowering::computeKnownBitsForTargetNode(
     break;
   }
   case AArch64ISD::LSL_PRED:
-  case AArch64ISD::LSR_PRED:
+  case AArch64ISD::LSR_PRED: {
+    SDValue Pg = Op->getOperand(0);
+    if (!isAllActivePredicate(DAG, Pg))
+      break;
+
+    KnownBits KnownVal =
+        DAG.computeKnownBits(Op->getOperand(1), DemandedElts, Depth + 1);
+    KnownBits KnownAmt =
+        DAG.computeKnownBits(Op->getOperand(2), DemandedElts, Depth + 1);
+    unsigned BitWidth = KnownVal.getBitWidth();
+
+    // KnownBits shift operators assume out-of-range shift amounts are poison,
+    // but SVE logical shifts return zero.
+    if (KnownAmt.getMinValue().ult(BitWidth)) {
+      if (Op.getOpcode() == AArch64ISD::LSL_PRED)
+        Known = KnownBits::shl(KnownVal, KnownAmt);
+      else
+        Known = KnownBits::lshr(KnownVal, KnownAmt);
+
+      if (KnownAmt.getMaxValue().uge(BitWidth))
+        Known = Known.intersectWith(
+            KnownBits::makeConstant(APInt::getZero(BitWidth)));
+    } else
+      Known.setAllZero();
+    break;
+  }
   case AArch64ISD::ASR_PRED: {
     SDValue Pg = Op->getOperand(0);
     if (!isAllActivePredicate(DAG, Pg))
@@ -3041,13 +3066,13 @@ void AArch64TargetLowering::computeKnownBitsForTargetNode(
         DAG.computeKnownBits(Op->getOperand(1), DemandedElts, Depth + 1);
     KnownBits KnownAmt =
         DAG.computeKnownBits(Op->getOperand(2), DemandedElts, Depth + 1);
+    unsigned BitWidth = KnownVal.getBitWidth();
+    // KnownBits shift operators assume out-of-range shift amounts are poison,
+    // but SVE arthmitic shifts effectively saturate them at BitWidth - 1.
+    APInt MaxShiftAmt(KnownAmt.getBitWidth(), BitWidth - 1);
+    KnownAmt = KnownBits::umin(KnownAmt, KnownBits::makeConstant(MaxShiftAmt));
 
-    if (Op.getOpcode() == AArch64ISD::LSL_PRED)
-      Known = KnownBits::shl(KnownVal, KnownAmt);
-    else if (Op.getOpcode() == AArch64ISD::LSR_PRED)
-      Known = KnownBits::lshr(KnownVal, KnownAmt);
-    else
-      Known = KnownBits::ashr(KnownVal, KnownAmt);
+    Known = KnownBits::ashr(KnownVal, KnownAmt);
     break;
   }
   case ISD::INTRINSIC_WO_CHAIN:
@@ -3107,6 +3132,20 @@ unsigned AArch64TargetLowering::ComputeNumSignBitsForTargetNode(
     unsigned Tmp =
         DAG.ComputeNumSignBits(Op.getOperand(0), DemandedElts, Depth + 1);
     return std::min<uint64_t>(Tmp + Op.getConstantOperandVal(1), VTBits);
+  }
+  case AArch64ISD::ADDHN: {
+    // Mirroring the logic for ISD::ADD
+    unsigned Tmp =
+        DAG.ComputeNumSignBits(Op.getOperand(0), DemandedElts, Depth + 1);
+    if (Tmp == 1)
+      return 1;
+    unsigned Tmp2 =
+        DAG.ComputeNumSignBits(Op.getOperand(1), DemandedElts, Depth + 1);
+    if (Tmp2 == 1)
+      return 1;
+    unsigned SignBitsOfAdd = std::min(Tmp, Tmp2) - 1;
+    // High half of the sum, which keeps at most VTBits of its sign bits.
+    return std::min(SignBitsOfAdd, VTBits);
   }
   }
 
@@ -12134,7 +12173,8 @@ SDValue AArch64TargetLowering::LowerGlobalTLSAddress(SDValue Op,
 //   Load a signed pointer for symbol 'sym' from a stub slot named
 //   'sym$auth_ptr$key$disc' filled by dynamic linker during relocation
 //   resolving. This usually lowers to adrp+ldr, but also emits an entry into
-//   .data with an @AUTH relocation. See LowerLOADauthptrstatic.
+//   .data.rel.ro on ELF (or __DATA,__auth_ptr on MachO) with an @AUTH
+//   relocation. See LowerLOADauthptrstatic.
 //
 // All 3 are pseudos that are expand late to longer sequences: this lets us
 // provide integrity guarantees on the to-be-signed intermediate values.
@@ -32236,6 +32276,70 @@ static bool isDeinterleave4ForWideningUToFP(SDNode *N) {
   return llvm::all_of(Users, [](SDNode *User) { return User != nullptr; });
 }
 
+// Match:
+//   X0, X1, X2, X3 = four consecutive EXTRACT_SUBVECTORs(Wide)
+//   (A, B, C, D) = VECTOR_DEINTERLEAVE(X0, X1, X2, X3)
+// Replace the four-way deinterleave with:
+//   (AC, BD) = VECTOR_DEINTERLEAVE(WideLo, WideHi)
+//   (A, C) = VECTOR_DEINTERLEAVE(ACLo, ACHi)
+//   (B, D) = VECTOR_DEINTERLEAVE(BDLo, BDHi)
+// WideLo and WideHi are full SVE vectors, so the first deinterleave can unzip
+// them before the partial vectors are unpacked. If Wide is a load, type
+// legalization can split it into consecutive loads that
+// performLegalizedVectorDeinterleaveCombine folds into an LD2.
+static SDValue tryPartialSVEDeinterleave(SDNode *N,
+                                         TargetLowering::DAGCombinerInfo &DCI,
+                                         SelectionDAG &DAG,
+                                         const TargetLowering &TLI) {
+  if (!DCI.isBeforeLegalize())
+    return SDValue();
+
+  if (N->getNumOperands() != 4)
+    return SDValue();
+
+  // Check that VT is half an SVE vector
+  EVT VT = N->getValueType(0);
+  EVT FullVecType = VT.getDoubleNumVectorElementsVT(*DAG.getContext());
+  if (FullVecType.isFixedLengthVector() || !TLI.isTypeLegal(FullVecType) ||
+      !isPackedVectorType(FullVecType, DAG))
+    return SDValue();
+
+  // Ensure each extract is consecutive and from the same widevec
+  unsigned MinNumElements = VT.getVectorMinNumElements();
+  SDValue Op0 = N->getOperand(0);
+  for (unsigned I = 0; I != N->getNumOperands(); ++I) {
+    SDValue OpI = N->getOperand(I);
+    if (OpI.getOpcode() != ISD::EXTRACT_SUBVECTOR ||
+        OpI->getOperand(0) != Op0->getOperand(0))
+      return SDValue();
+    if (OpI->getConstantOperandVal(1) != I * MinNumElements)
+      return SDValue();
+  }
+
+  SDValue WideVec = Op0->getOperand(0);
+  if (WideVec.getValueSizeInBits() != 2 * FullVecType.getSizeInBits())
+    return SDValue();
+
+  SDLoc DL(N);
+  auto [WideLo, WideHi] = DAG.SplitVector(WideVec, DL);
+  SDValue DeinterleaveWide =
+      DAG.getNode(ISD::VECTOR_DEINTERLEAVE, DL,
+                  DAG.getVTList(FullVecType, FullVecType), {WideLo, WideHi});
+  SDValue AC = DeinterleaveWide.getValue(0);
+  SDValue BD = DeinterleaveWide.getValue(1);
+  auto [ACLo, ACHi] = DAG.SplitVector(AC, DL);
+  auto [BDLo, BDHi] = DAG.SplitVector(BD, DL);
+
+  SDVTList DeinterleaveTypes = DAG.getVTList(VT, VT);
+  SDValue DeinterleaveAC = DAG.getNode(ISD::VECTOR_DEINTERLEAVE, DL,
+                                       DeinterleaveTypes, {ACLo, ACHi});
+  SDValue DeinterleaveBD = DAG.getNode(ISD::VECTOR_DEINTERLEAVE, DL,
+                                       DeinterleaveTypes, {BDLo, BDHi});
+  SDValue Results[] = {DeinterleaveAC.getValue(0), DeinterleaveBD.getValue(0),
+                       DeinterleaveAC.getValue(1), DeinterleaveBD.getValue(1)};
+  return DCI.CombineTo(N, Results);
+}
+
 static SDValue performLegalizedVectorDeinterleaveCombine(
     SDNode *N, TargetLowering::DAGCombinerInfo &DCI, SelectionDAG &DAG) {
   // Type legalization splits a wide load into consecutive legal loads. Combine
@@ -32335,6 +32439,10 @@ static SDValue performLegalizedVectorDeinterleaveCombine(
 
 static SDValue performVectorDeinterleaveCombine(
     SDNode *N, TargetLowering::DAGCombinerInfo &DCI, SelectionDAG &DAG) {
+  const TargetLowering &TLI = DAG.getTargetLoweringInfo();
+  if (SDValue Res = tryPartialSVEDeinterleave(N, DCI, DAG, TLI))
+    return Res;
+
   if (SDValue Res = performLegalizedVectorDeinterleaveCombine(N, DCI, DAG))
     return Res;
 
@@ -32346,7 +32454,6 @@ static SDValue performVectorDeinterleaveCombine(
     return SDValue();
 
   EVT SubVecTy = N->getValueType(0);
-  const TargetLowering &TLI = DAG.getTargetLoweringInfo();
   const AArch64Subtarget &Subtarget = DAG.getSubtarget<AArch64Subtarget>();
 
   bool IsScalable = SubVecTy.isScalableVector();
@@ -37180,6 +37287,28 @@ SDValue AArch64TargetLowering::LowerFixedLengthVECTOR_SHUFFLEToSVE(
   // This may allow the shuffle to be matched as something cheaper like ZIP1.
   if (SDValue WideOp = tryWidenMaskForShuffle(Op, DAG))
     return WideOp;
+
+  // A insert-subvector mask with insert-index 0, that is also a select mask,
+  // selects contiguous lanes from one operand and the rest from the other
+  // operand preserving lane order. This can be lowered efficiently with a
+  // predicate ptrue vl<N> and a sel.
+  int NumSubElts = 0;
+  int InsertIndex = 0;
+  bool IsInsertSubvector = ShuffleVectorInst::isInsertSubvectorMask(
+      ShuffleMask, NumElts, NumSubElts, InsertIndex);
+  if (IsInsertSubvector && InsertIndex == 0) {
+    if (std::optional<unsigned> Pattern =
+            getSVEPredPatternFromNumElements(NumSubElts)) {
+      EVT PredVT =
+          ContainerVT.changeVectorElementType(*DAG.getContext(), MVT::i1);
+      SDValue Pred = getPTrue(DAG, DL, PredVT, *Pattern);
+      SDValue SubVec = ShuffleMask[InsertIndex] == 0 ? Op1 : Op2;
+      SDValue Base = ShuffleMask[InsertIndex] == 0 ? Op2 : Op1;
+      SDValue Result =
+          DAG.getNode(ISD::VSELECT, DL, ContainerVT, Pred, SubVec, Base);
+      return convertFromScalableVector(DAG, VT, Result);
+    }
+  }
 
   // Avoid producing TBL instruction if we don't know SVE register minimal size,
   // unless NEON is not available and we can assume minimal SVE register size is

@@ -45,7 +45,8 @@ static bool isSideEffectFree(const Expr *E) {
   if (isa<IntegerLiteral, FloatingLiteral, CharacterLiteral,
           CXXBoolLiteralExpr>(E))
     return true;
-  if (isa<DeclRefExpr>(E))
+  if (const auto *ICE = dyn_cast<ImplicitCastExpr>(E);
+      ICE && isa<DeclRefExpr>(ICE->getSubExpr()))
     return true;
 
   return false;
@@ -94,23 +95,13 @@ public:
     VariableScope *P = this;
     while (P) {
       // We found the right scope kind.
-      if (P->Kind == Kind) {
-        P->addLocal(Local);
-        return;
-      }
-      // If we reached the root scope and we're looking for a Block scope,
-      // attach it to the root instead of the current scope.
-      if (!P->Parent && Kind == ScopeKind::Block) {
+      if (P->Kind == Kind || !P->Parent) {
         P->addLocal(Local);
         return;
       }
       P = P->Parent;
-      if (!P)
-        break;
     }
-
-    // Add to this scope.
-    this->addLocal(Local);
+    llvm_unreachable("Local should've been added in the loop above");
   }
 
   virtual bool emitDestructors(const Expr *E = nullptr) { return true; }
@@ -6009,6 +6000,9 @@ bool Compiler<Emitter>::visitAPValue(const APValue &Val, PrimType ValType,
     return this->emitConst(Val.getInt(), ValType, Info);
   if (Val.isFloat())
     return this->emitFloat(Val.getFloat(), Info);
+  if (Val.isReflection())
+    return this->emitReflectValue(Val.getReflectionOperandKind(),
+                                  Val.getReflectionOpaqueOperand(), Info);
 
   if (Val.isMemberPointer()) {
     if (const ValueDecl *MemberDecl = Val.getMemberPointerDecl()) {
@@ -8628,7 +8622,8 @@ bool Compiler<Emitter>::visitDeclRef(const ValueDecl *D, const Expr *E) {
       return this->emitGetPtrParam(It->second.Index, E);
     }
 
-    if (!Ctx.getLangOpts().CPlusPlus23 && IsReference && !Locals.contains(D))
+    if (!Ctx.getLangOpts().CPlusPlus23 && IsReference && !Locals.contains(D) &&
+        !this->hasLambdaCapture(D))
       return this->emitInvalidDeclRef(cast<DeclRefExpr>(E),
                                       /*InitializerFailed=*/false, E);
   }

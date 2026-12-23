@@ -75,8 +75,8 @@ static Value *simplifyICmpInst(CmpPredicate Predicate, Value *LHS, Value *RHS,
 static Value *simplifyOrInst(Value *, Value *, const SimplifyQuery &, unsigned);
 static Value *simplifyXorInst(Value *, Value *, const SimplifyQuery &,
                               unsigned);
-static Value *simplifyCastInst(unsigned, Value *, Type *, const SimplifyQuery &,
-                               unsigned);
+static Value *simplifyCastInst(unsigned, Value *, Type *, bool,
+                               const SimplifyQuery &, unsigned);
 static Value *simplifyGEPInst(Type *, Value *, ArrayRef<Value *>,
                               GEPNoWrapFlags, const SimplifyQuery &, unsigned);
 static Value *
@@ -872,7 +872,7 @@ static Value *simplifySubInst(Value *Op0, Value *Op1, bool IsNSW, bool IsNUW,
       if (Value *V = simplifyBinOp(Instruction::Sub, X, Y, Q, MaxRecurse - 1))
         // It does!  Now see if "trunc V" simplifies.
         if (Value *W = simplifyCastInst(Instruction::Trunc, V, Op0->getType(),
-                                        Q, MaxRecurse - 1))
+                                        /*IsNonNeg=*/false, Q, MaxRecurse - 1))
           // It does, return the simplified "trunc V".
           return W;
 
@@ -2316,11 +2316,13 @@ static Value *simplifyOrLogic(Value *X, Value *Y) {
                        m_Value(B))) &&
       match(Y, m_Not(m_c_Or(m_Specific(A), m_Specific(B)))))
     return NotA;
-  // The same is true of Logical And
+  // The same is true of Logical And, but it can hide a poison element of NotA,
+  // so the 'not' op must contain a complete -1 operand.
   // TODO: This could share the logic of the version above if there was a
   // version of LogicalAnd that allowed more than just i1 types.
-  if (match(X, m_c_LogicalAnd(m_CombineAnd(m_Value(NotA), m_Not(m_Value(A))),
-                              m_Value(B))) &&
+  if (match(X, m_c_LogicalAnd(
+                   m_CombineAnd(m_Value(NotA), m_NotForbidPoison(m_Value(A))),
+                   m_Value(B))) &&
       match(Y, m_Not(m_c_LogicalOr(m_Specific(A), m_Specific(B)))))
     return NotA;
 
@@ -5808,7 +5810,8 @@ static Value *simplifyPHINode(PHINode *PN, ArrayRef<Value *> IncomingValues,
 }
 
 static Value *simplifyCastInst(unsigned CastOpc, Value *Op, Type *Ty,
-                               const SimplifyQuery &Q, unsigned MaxRecurse) {
+                               bool IsNonNeg, const SimplifyQuery &Q,
+                               unsigned MaxRecurse) {
   if (auto *C = dyn_cast<Constant>(Op))
     return ConstantFoldCastOperand(CastOpc, C, Ty, Q.DL);
 
@@ -5846,8 +5849,10 @@ static Value *simplifyCastInst(unsigned CastOpc, Value *Op, Type *Ty,
   if (CastOpc == Instruction::ZExt || CastOpc == Instruction::SExt) {
     if (auto *Trunc = dyn_cast<TruncInst>(Op)) {
       Value *Src = Trunc->getOperand(0);
-      bool NoWrap = CastOpc == Instruction::ZExt ? Trunc->hasNoUnsignedWrap()
-                                                 : Trunc->hasNoSignedWrap();
+      bool NoWrap = CastOpc == Instruction::ZExt
+                        ? Trunc->hasNoUnsignedWrap() ||
+                              (IsNonNeg && Trunc->hasNoSignedWrap())
+                        : Trunc->hasNoSignedWrap();
       if (Src->getType() == Ty && NoWrap)
         return Src;
     }
@@ -5857,8 +5862,8 @@ static Value *simplifyCastInst(unsigned CastOpc, Value *Op, Type *Ty,
 }
 
 Value *llvm::simplifyCastInst(unsigned CastOpc, Value *Op, Type *Ty,
-                              const SimplifyQuery &Q) {
-  return ::simplifyCastInst(CastOpc, Op, Ty, Q, RecursionLimit);
+                              bool IsNonNeg, const SimplifyQuery &Q) {
+  return ::simplifyCastInst(CastOpc, Op, Ty, IsNonNeg, Q, RecursionLimit);
 }
 
 static Value *simplifyAddrSpaceCastInst(Value *Op, Type *Ty, bool IsNonNull,
@@ -5869,7 +5874,8 @@ static Value *simplifyAddrSpaceCastInst(Value *Op, Type *Ty, bool IsNonNull,
                             Op->getType()->getPointerAddressSpace()))
     return PoisonValue::get(Ty);
 
-  return ::simplifyCastInst(Instruction::AddrSpaceCast, Op, Ty, Q, MaxRecurse);
+  return ::simplifyCastInst(Instruction::AddrSpaceCast, Op, Ty,
+                            /*IsNonNeg=*/false, Q, MaxRecurse);
 }
 
 Value *llvm::simplifyAddrSpaceCastInst(Value *Op, Type *Ty, bool IsNonNull,
@@ -7409,8 +7415,8 @@ static Value *simplifyBinaryIntrinsic(Intrinsic::ID IID, Type *ReturnType,
     // fptrunc_round ( fpext X, rm ) --> X, like fptrunc (fpext X).
     // Only match with the default rounding mode.
     if (match(Op0, m_FPExt(m_Value())))
-      return simplifyCastInst(Instruction::FPTrunc, Op0, ReturnType, Q,
-                              RecursionLimit);
+      return simplifyCastInst(Instruction::FPTrunc, Op0, ReturnType,
+                              /*IsNonNeg=*/false, Q, RecursionLimit);
     break;
   case Intrinsic::copysign:
     // copysign X, X --> X
@@ -7548,6 +7554,51 @@ static Value *simplifyBinaryIntrinsic(Intrinsic::ID IID, Type *ReturnType,
   return nullptr;
 }
 
+/// convert.to.arbitrary.fp(convert.from.arbitrary.fp(X, Fmt), Fmt, RM, Sat)
+/// --> X. RM is unused: every value the round trip reaches is exact in Fmt.
+static Value *simplifyArbitraryFPRoundTrip(Type *ReturnType,
+                                           ArrayRef<Value *> Args,
+                                           const SimplifyQuery &Q) {
+  if (Args.size() != 4)
+    return nullptr;
+
+  auto *From = dyn_cast<IntrinsicInst>(Args[0]);
+  if (!From || From->getIntrinsicID() != Intrinsic::convert_from_arbitrary_fp)
+    return nullptr;
+
+  Value *X = From->getArgOperand(0);
+  if (X->getType() != ReturnType)
+    return nullptr;
+
+  // MDString is uniqued, so equal formats are the same operand.
+  if (Args[1] != From->getArgOperand(1))
+    return nullptr;
+
+  auto *Format =
+      dyn_cast<MDString>(cast<MetadataAsValue>(Args[1])->getMetadata());
+  if (!Format)
+    return nullptr;
+
+  const fltSemantics *Src =
+      APFloat::getArbitraryFPSemantics(Format->getString());
+  if (!Src)
+    return nullptr;
+
+  const fltSemantics &Dst = From->getType()->getScalarType()->getFltSemantics();
+  if (!APFloat::isLosslesslyConvertibleTo(*Src, Dst, /*IgnoreNaNs=*/true))
+    return nullptr;
+
+  // Inf is then the only out-of-range input, and saturation maps it to finite.
+  if (APFloat::semanticsHasInf(*Src) && !match(Args[3], m_Zero()))
+    return nullptr;
+
+  // A NaN result has a non-deterministic sign and payload.
+  if (APFloat::semanticsHasNaN(*Src) && !isKnownNeverNaN(From, Q))
+    return nullptr;
+
+  return X;
+}
+
 /// interleaveN(extractvalue(deinterleaveN(x), 0), ...,
 ///             extractvalue(deinterleaveN(x), N-1)) --> x
 static Value *simplifyIdentityInterleave(Intrinsic::ID IID,
@@ -7621,6 +7672,8 @@ Value *llvm::simplifyIntrinsic(Intrinsic::ID IID, Type *ReturnType,
 
   // Handle intrinsics with 3 or more arguments.
   switch (IID) {
+  case Intrinsic::convert_to_arbitrary_fp:
+    return simplifyArbitraryFPRoundTrip(ReturnType, Args, Q);
   case Intrinsic::masked_load:
   case Intrinsic::masked_gather: {
     Value *MaskArg = Args[1];
@@ -7712,12 +7765,12 @@ Value *llvm::simplifyIntrinsic(Intrinsic::ID IID, Type *ReturnType,
     Value *Idx = Args[2];
 
     // (insert_vector Y, (extract_vector X, 0), 0) -> X
-    // where: Y is X, or Y is undef
+    // where: Y is X, or Y is poison (if Y is undef, X may be more poisonous)
     unsigned IdxN = cast<ConstantInt>(Idx)->getZExtValue();
     Value *X = nullptr;
     if (match(SubVec,
               m_Intrinsic<Intrinsic::vector_extract>(m_Value(X), m_Zero())) &&
-        (Q.isUndefValue(Vec) || Vec == X) && IdxN == 0 &&
+        (isa<PoisonValue>(Vec) || Vec == X) && IdxN == 0 &&
         X->getType() == ReturnType)
       return X;
 
@@ -8089,8 +8142,10 @@ static Value *simplifyInstructionWithOperands(
           MaxRecurse);
     }
 
-    return simplifyCastInst(I->getOpcode(), NewOps[0], I->getType(), Q,
-                            MaxRecurse);
+    return simplifyCastInst(I->getOpcode(), NewOps[0], I->getType(),
+                            Q.IIQ.UseInstrInfo && isa<PossiblyNonNegInst>(I) &&
+                                I->hasNonNeg(),
+                            Q, MaxRecurse);
   case Instruction::Alloca:
     // No simplifications for Alloca and it can't be constant folded.
     return nullptr;

@@ -25,7 +25,8 @@ define <vscale x 8 x bfloat> @bfsub_zeroing(<vscale x 8 x i1> %pg, <vscale x 8 x
 ;
 ; NONSTREAMING-LABEL: bfsub_zeroing:
 ; NONSTREAMING:       // %bb.0:
-; NONSTREAMING-NEXT:    movprfx z0.h, p0/z, z0.h
+; NONSTREAMING-NEXT:    movi v2.2d, #0000000000000000
+; NONSTREAMING-NEXT:    sel z0.h, p0, z0.h, z2.h
 ; NONSTREAMING-NEXT:    bfsub z0.h, p0/m, z0.h, z1.h
 ; NONSTREAMING-NEXT:    ret
   %a_z = select <vscale x 8 x i1> %pg, <vscale x 8 x bfloat> %a, <vscale x 8 x bfloat> zeroinitializer

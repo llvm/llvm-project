@@ -18,8 +18,8 @@
 #include "hdr/stdint_proxy.h"
 #include "hdr/types/fenv_t.h"
 #include "src/__support/CPP/type_traits.h"
-#include "src/__support/macros/attributes.h" // For LIBC_INLINE_ASM
-#include "src/__support/macros/config.h"     // For LIBC_INLINE
+#include "src/__support/macros/attributes.h" // For LIBC_INLINE
+#include "src/__support/macros/config.h"     // For LIBC_NAMESPACE_DECL
 
 namespace LIBC_NAMESPACE_DECL {
 namespace fputil {
@@ -73,12 +73,12 @@ struct FEnv {
 
   LIBC_INLINE static uint32_t get_usr() {
     uint32_t usr;
-    LIBC_INLINE_ASM("%0 = usr\n\t" : "=r"(usr));
+    asm volatile("%0 = usr\n\t" : "=r"(usr));
     return usr;
   }
 
   LIBC_INLINE static void set_usr(uint32_t usr) {
-    LIBC_INLINE_ASM("usr = %0\n\t" : : "r"(usr));
+    asm volatile("usr = %0\n\t" : : "r"(usr));
   }
 
   // Translate a set of FE_* exception macros into hardware status-flag bits.
