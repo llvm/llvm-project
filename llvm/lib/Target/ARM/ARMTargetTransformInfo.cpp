@@ -11,6 +11,7 @@
 #include "MCTargetDesc/ARMAddressingModes.h"
 #include "llvm/ADT/APInt.h"
 #include "llvm/ADT/SmallVector.h"
+#include "llvm/Analysis/InlineCost.h"
 #include "llvm/Analysis/LoopInfo.h"
 #include "llvm/CodeGen/CostTable.h"
 #include "llvm/CodeGen/ISDOpcodes.h"
@@ -2264,6 +2265,27 @@ bool ARMTTIImpl::isLoweredToCall(const Function *F) const {
   }
 
   return BaseT::isLoweredToCall(F);
+}
+
+unsigned ARMTTIImpl::getInlineCallPenalty(const Function *F,
+                                          const CallBase &Call,
+                                          unsigned DefaultCallPenalty) const {
+  if (!F->hasMinSize() || !ST->isMClass() || !ST->isThumb1Only() ||
+      ST->genLongCalls())
+    return DefaultCallPenalty;
+
+  // Keep the usual incentive to inline when constant arguments can remove
+  // control flow or when eliminating the out-of-line copy can pay for inlining.
+  // For example, saving two halfwords per call covers a six-halfword helper
+  // after three calls. Only discount the call penalty beyond that point.
+  const Function *Callee = Call.getCalledFunction();
+  if (!Callee || Callee->size() != 1 || !Callee->hasNUsesOrMore(4))
+    return DefaultCallPenalty;
+
+  // A Thumb-1 BL occupies two halfwords. getCallsiteCost already counts
+  // one instruction for the call and accounts for argument setup.
+  return std::min<unsigned>(DefaultCallPenalty,
+                            InlineConstants::getInstrCost(F->getContext()));
 }
 
 bool ARMTTIImpl::maybeLoweredToCall(Instruction &I) const {
