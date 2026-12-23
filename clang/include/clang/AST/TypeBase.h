@@ -3462,7 +3462,7 @@ class BoundsAttributedType : public Type, public llvm::FoldingSetNode {
   QualType WrappedTy;
 
 protected:
-  ArrayRef<TypeCoupledDeclRefInfo> Decls; // allocated in the ASTContext
+  ArrayRef<TypeCoupledDeclRefInfo> Decls;
 
   BoundsAttributedType(TypeClass TC, QualType Wrapped, QualType Canon);
 

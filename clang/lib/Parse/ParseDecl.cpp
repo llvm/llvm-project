@@ -184,15 +184,10 @@ bool Parser::ParseSingleGNUAttribute(ParsedAttributes &Attrs,
     // only be late parsed if the experimental language option is enabled.
     // A type attribute is a TYPE_ATTR or DECL_OR_TYPE_ATTR in `Attr.td`.
     bool IsTypeAttr = ParsedAttrInfo::get(AttrInfo).IsType;
-    // A type attribute is only late-parsed in a member declarator or after one.
-    // A parameter, for example, late-parses declaration attributes but not type
-    // attributes yet, so a type attribute there is parsed eagerly, and Sema
-    // diagnoses it as an unsupported context rather than it being silently
-    // lost.
-    //
-    // A GNU type attribute can also be written in declaration attribute
-    // position, after a member declarator, where it goes in a list shared with
-    // declaration attributes, so check the declarator too.
+    // Type attributes are only late-parsed in a member declarator or after one.
+    // Elsewhere, such as on a parameter, they're parsed eagerly so Sema can
+    // diagnose them. Ones after a declarator share a list with declaration
+    // attributes, so check the declarator too.
     bool InLateTypeAttrContext = CurRecordLateParsedTypeAttrs &&
                                  (LateAttrs->lateAttrParseTypeAttrOnly() ||
                                   (D && isLateParsedTypeAttrContext(*D)));
@@ -220,8 +215,7 @@ bool Parser::ParseSingleGNUAttribute(ParsedAttributes &Attrs,
   // Handle attributes with arguments that require late parsing.
   LateParsedAttribute *LA = nullptr;
   if (LateParseAsTypeAttr) {
-    // Only C records (ParseStructUnionBody) late-parse type attributes. Late
-    // parsing for type attributes isn't properly supported in C++ yet.
+    // Late-parsed type attributes are currently only supported in C.
     assert(CurRecordLateParsedTypeAttrs && !getLangOpts().CPlusPlus &&
            "type attributes are only late-parsed in C records");
     LA = new LateParsedTypeAttribute(this, *AttrName, AttrNameLoc, AttrKind);
@@ -252,10 +246,6 @@ bool Parser::ParseSingleGNUAttribute(ParsedAttributes &Attrs,
   LateAttrs->push_back(LA);
 
   if (LateParseAsTypeAttr) {
-    // The record currently being parsed owns a type attribute: its argument
-    // becomes resolvable at the record's closing brace. This is the C analogue
-    // of how C++ late-parses inline method bodies at the end of the class.
-    // \p LateAttrs doesn't own it, and only routes it to where it's written.
     CurRecordLateParsedTypeAttrs->emplace_back(
         cast<LateParsedTypeAttribute>(LA));
   } else if (!ClassStack.empty() && !LateAttrs->parseSoon()) {
@@ -4878,22 +4868,13 @@ void Parser::ParseStructDeclaration(
   ParsedAttributes Attrs(AttrFactory);
   MaybeParseCXX11Attributes(Attrs);
 
-  // Late-parsed type attributes written in declaration-specifier position, as
-  // in `typedef int *int_ptr; int_ptr __counted_by(n) a, b;`, belong to every
-  // declarator in this declaration, so remember where this declaration's
-  // entries start before the specifier list is parsed.
+  // Late-parsed type attributes in the declaration specifiers apply to every
+  // declarator.
   unsigned DeclSpecMark =
       CurRecordLateParsedTypeAttrs ? CurRecordLateParsedTypeAttrs->size() : 0;
 
-  // Parse the common specifier-qualifiers-list piece. Only late-parse type
-  // attributes here; they're moved into the DeclSpec, which every declarator
-  // shares. Declaration attributes such as guarded_by are parsed eagerly,
-  // which seems like a pre-existing bug, so the DeclSpec applies them to every
-  // declarator too, rather than going to LateFieldAttrs, which pairs each of
-  // them with a single field.
-  //
-  // ParseDeclarationSpecifiers moves the late-parsed type attributes from
-  // DeclSpecLateAttrs into DS.
+  // Parse the common specifier-qualifiers-list piece.
+  // ParseDeclarationSpecifiers moves the late-parsed type attributes into DS.
   LateParsedAttrList DeclSpecLateAttrs = LateParsedAttrList::forTypeAttrs();
   ParseSpecifierQualifierList(DS, AS_none, DeclSpecContext::DSC_normal,
                               LateFieldAttrs ? &DeclSpecLateAttrs : nullptr);
@@ -4962,25 +4943,11 @@ void Parser::ParseStructDeclaration(
 
     // We're done with this declarator;  invoke the callback.
     Decl *Field = FieldsCallback(DeclaratorInfo);
-    // Pair the late-parsed declaration attributes still in LateFieldAttrs (e.g.
-    // guarded_by, acquired_before) with this field. They are parsed at the
-    // closing brace without a Decl, so this is the only way they find theirs.
-    // Late-parsed type attributes (the counted_by family) were already moved
-    // out of LateFieldAttrs and are paired with the field below instead.
+    // Pair late-parsed declaration attributes (e.g. guarded_by) with this
+    // field. Late-parsed type attributes are paired below.
     if (Field)
       DistributeCLateParsedAttrs(Field, LateFieldAttrs);
 
-    // Record the field each pending late-parsed type attribute belongs to. At
-    // this point, incomplete CountAttributedType is created and pairing it with
-    // the field here means the completion pass at the closing brace needs no
-    // search -- which matters because a certain bounds type (e.g.,
-    // __counted_by_or_null, but not counted_by) may sit nested inside the
-    // field's type (in the future extension), where it cannot be recovered by
-    // just inspecting the field's top-level type.
-    //
-    // Skip a declarator that rejected the attribute, which leaves no node for
-    // it. Reset the node even without a field, so it can't leak into the next
-    // declarator.
     if (CurRecordLateParsedTypeAttrs) {
       unsigned Size = CurRecordLateParsedTypeAttrs->size();
       assert(Size >= DeclMark && DeclMark >= AfterDeclSpecMark &&
@@ -4991,6 +4958,7 @@ void Parser::ParseStructDeclaration(
         for (unsigned I = First; I != Last; ++I) {
           LateParsedTypeAttribute *LTA =
               (*CurRecordLateParsedTypeAttrs)[I].get();
+          // Null if this declarator rejected the attribute.
           if (FD && LTA->Info.TypeToComplete) {
             LTA->addDecl(FD);
             LTA->DeclTypes.push_back(LTA->Info.TypeToComplete);
@@ -4998,10 +4966,8 @@ void Parser::ParseStructDeclaration(
           LTA->Info.TypeToComplete = nullptr;
         }
       };
-      // Attach FD with attributes from the shared declaration-specifier (every
-      // declarator in this declaration gets appended)
+      // The shared declaration-specifier attributes, then this declarator's.
       Attach(DeclSpecMark, AfterDeclSpecMark);
-      // Attach FD with attributes from this declarator.
       Attach(DeclMark, Size);
     }
 
@@ -5059,12 +5025,8 @@ void Parser::CompleteLateParsedTypeAttributes(
     ParsedAttributes Attrs = ParseLexedAttributeTokens(*LTA);
     assert(Attrs.size() <= 1);
 
-    // An unparseable argument leaves no attribute behind; it's already been
-    // diagnosed. The node is already part of the fields' types, so complete it
-    // with a recovery expression rather than leave it without a count; Sema
-    // then rejects it and marks the fields invalid, as for an argument that
-    // parses but has errors. Build the RecoveryExpr directly, since the node
-    // needs a count even with -fno-recovery-ast.
+    // An unparseable argument was already diagnosed. Its nodes still need a
+    // count, even with -fno-recovery-ast, so use a RecoveryExpr.
     Expr *Arg;
     if (Attrs.empty()) {
       ASTContext &Ctx = Actions.getASTContext();
@@ -5232,26 +5194,14 @@ void Parser::ParseStructUnionBody(SourceLocation RecordLoc,
   Actions.ActOnFields(getCurScope(), RecordLoc, TagDecl, FieldDecls,
                       T.getOpenLocation(), T.getCloseLocation(), attrs);
 
-  // Late parse field attributes if necessary. ParseLexedAttributeList skips the
-  // late-parsed type attributes left in LateFieldAttrs, such as one written
-  // after the closing brace: LateTypeAttrs owns them, and they're completed
-  // below.
+  // Late parse field attributes if necessary.
   ParseLexedAttributeList(LateFieldAttrs, /*D=*/nullptr, /*EnterScope=*/false,
                           /*OnDefinition=*/false);
 
-  // Resolve late-parsed type attributes while this record's fields are still in
-  // scope. A truly anonymous record can't do that yet — its count may live in
-  // the enclosing record and only becomes visible once its members are
-  // flattened in — so it hands its pending attributes up instead.
-  //
-  // `isAnonymousStructOrUnion()` isn't set until the enclosing context sees
-  // whether a declarator follows, which happens after we return. Determine it
-  // by looking ahead: no tag name and no declarator after the body.
-  //
-  // It must also be declared directly in a record. An unnamed struct in a
-  // statement expression inside a member, such as
-  // `char a[({ struct { int n; int *__counted_by(n) p; }; 1; })];`, is a local
-  // declaration, not a member, so its fields never join the enclosing record.
+  // An anonymous record hands its late-parsed type attributes to the enclosing
+  // record, since a count may be a field there. isAnonymousStructOrUnion()
+  // isn't set yet, so look ahead for no name and no declarator. An unnamed
+  // struct in a statement expression isn't a member, so it doesn't count.
   if (getLangOpts().ExperimentalLateParseAttributes && !LateTypeAttrs.empty()) {
     bool IsAnonymous = false;
     if (!TagDecl->getIdentifier() &&
@@ -6820,14 +6770,6 @@ void Parser::ParseDeclaratorInternal(Declarator &D,
                          ? AR_GNUAttributesParsed
                          : AR_GNUAttributesParsedAndRejected);
 
-    // Late-parsed type attributes apply to members only (see
-    // isLateParsedTypeAttrContext). A free-function prototype (e.g.
-    // `void f(int *__counted_by(n), int n)`) has no record to complete into,
-    // and a function-pointer member's parameters would be resolved in struct
-    // scope rather than the prototype's, so both fall back to eager handling.
-    //
-    // No guard on ExperimentalLateParseAttributes is needed here; a list for
-    // type attributes only late-parses LateAttrParseExperimentalExt ones.
     LateParsedAttrList LateAttrs = LateParsedAttrList::forTypeAttrs();
     ParseTypeQualifierListOpt(
         DS, Reqs, /*AtomicOrPtrauthAllowed=*/true, !D.mayOmitIdentifier(), {},
@@ -6849,9 +6791,7 @@ void Parser::ParseDeclaratorInternal(Declarator &D,
                     std::move(DS.getLateAttributes()));
     } else {
       // Remember that we parsed a Block type, and remember the type-quals.
-      // Hand over late-parsed type attributes too, as for a pointer: Sema
-      // rejects a counted_by-family attribute on a block pointer when it builds
-      // the chunk, just as it does when the attribute is parsed eagerly.
+      // Sema later rejects a late-parsed type attribute.
       D.AddTypeInfo(
           DeclaratorChunk::getBlockPointer(DS.getTypeQualifiers(), Loc),
           std::move(DS.getAttributes()), SourceLocation(),

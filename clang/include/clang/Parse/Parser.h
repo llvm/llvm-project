@@ -241,9 +241,7 @@ struct LateParsedTypeAttribute : public LateParsedAttribute {
   /// What Sema reads and fills in during type construction.
   LateParsedTypeAttrInfo Info;
 
-  /// The type built for each field in `Decls`, in the same order. Each
-  /// declarator gets its own node, even when they share a declaration-specifier
-  /// attribute.
+  /// The type built for each field in `Decls`, in the same order.
   SmallVector<BoundsAttributedType *> DeclTypes;
 
   LateParsedTypeAttribute(Parser *P, IdentifierInfo &Name, SourceLocation Loc,
@@ -8209,18 +8207,13 @@ private:
 
   static void LateTemplateParserCallback(void *P, LateParsedTemplate &LPT);
 
-  /// The late-parsed type attributes of the record currently being parsed,
-  /// which own them, so a nested anonymous record can hand its unresolved
-  /// attributes to the enclosing record whose scope makes their arguments
-  /// visible. Null outside a record body.
+  /// The late-parsed type attributes owned by the record being parsed. Null
+  /// outside a record body.
   SmallVectorImpl<std::unique_ptr<LateParsedTypeAttribute>>
       *CurRecordLateParsedTypeAttrs = nullptr;
 
-  /// Whether type attributes in \p D are late-parsed. Only member declarators
-  /// are: their arguments are resolved in the record's scope at its closing
-  /// brace. Other declarators nested in a member, such as a function-pointer
-  /// member's parameters or a type name in `sizeof`, parse them eagerly.
-  /// Parameters are tracked by
+  /// Whether type attributes in \p D are late-parsed: only in a member
+  /// declarator, since the record completes them. Parameters are tracked by
   /// https://github.com/llvm/llvm-project/issues/166454.
   bool isLateParsedTypeAttrContext(const Declarator &D) const {
     return CurRecordLateParsedTypeAttrs &&

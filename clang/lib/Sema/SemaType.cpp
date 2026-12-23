@@ -1542,9 +1542,8 @@ static QualType ConvertDeclSpecToType(TypeProcessingState &state) {
     processTypeAttrs(state, Result, TAL_DeclSpec, SlidingAttrs);
     processTypeAttrs(state, Result, TAL_DeclSpec, DS.getAttributes());
 
-    // Process the late attributes written in the decl-spec here only if they
-    // apply to the decl-spec type. Otherwise they're processed with the
-    // top-level chunk.
+    // Late-parsed type attributes in the decl-spec apply to the top-level
+    // type.
     unsigned NumChunks = declarator.getNumTypeObjects();
     if (getDeclSpecLateTypeAttrsChunk(declarator) == NumChunks)
       processLateTypeAttrs(state, Result, DS.getLateAttributes(), NumChunks);
@@ -9506,17 +9505,11 @@ bool Sema::ProcessLateParsedTypeAttr(LateParsedTypeAttrInfo &LA, QualType &QT,
     return false;
   }
 
-  // The argument isn't parsed yet, so build the type without a count. A
-  // declaration-specifier attribute runs this once per declarator, which gets
-  // its own node, as each of `a` and `*b` in `int_ptr __counted_by(n) a, *b;`
-  // wraps a different type. The argument is still parsed once, and completes
-  // every node.
+  // Each declarator gets its own node, since declarators sharing a
+  // declaration-specifier attribute can wrap different types.
   auto *CATy = getASTContext().getIncompleteCountAttributedType(
       QT, Flags.CountInBytes, Flags.OrNull);
 
-  // Reject an attribute in an unsupported position for this declarator only,
-  // leaving its type unwrapped. Other declarators sharing the attribute may
-  // still use it.
   if (!ValidateBoundsAttrPosition(CATy->getKind(), LA.NameLoc,
                                   SourceRange(LA.NameLoc), PointerNestLevel,
                                   OnReturnType))
