@@ -56,6 +56,16 @@
 #include <type_traits>
 #include <utility>
 
+// The operating system's random numbers. <unistd.h> is the last resort: it
+// declares common words such as write and link in the global namespace.
+#if defined(_WIN32)
+#include <random>
+#elif defined(__linux__) || defined(__APPLE__)
+#include <sys/random.h>
+#else
+#include <unistd.h>
+#endif
+
 namespace std2 {
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -4269,26 +4279,108 @@ void swap_elements(T* p, std::size_t i, std::size_t j) {
   __rel_write(p + j, rel t);
 }
 
+// Moves the element at root down until neither of its children in [0, end)
+// orders after it.
+template<class T, class F>
+void sift_down(T* p, std::size_t root, std::size_t end, F^ less) {
+  while (2 * root + 1 < end) {
+    std::size_t child = 2 * root + 1;
+    if (child + 1 < end && mut (*less)(p[child], p[child + 1])) ++child;
+    if (!mut (*less)(p[root], p[child])) return;
+    swap_elements(p, root, child);
+    root = child;
+  }
+}
+
 // Heap sort: in place, O(n log n) comparisons in every case, no allocation
 // and no recursion. less(a, b) says whether a orders before b.
 template<class T, class F>
 void heap_sort(T* p, std::size_t n, F^ less) {
-  auto sift_down = [&](std::size_t root, std::size_t end) {
-    while (2 * root + 1 < end) {
-      std::size_t child = 2 * root + 1;
-      if (child + 1 < end && (*less)(p[child], p[child + 1])) ++child;
-      if (!(*less)(p[root], p[child])) return;
-      swap_elements(p, root, child);
-      root = child;
-    }
-  };
   for (std::size_t i = n / 2; i > 0; --i)
-    sift_down(i - 1, n);
+    sift_down(p, i - 1, n, less);
   for (std::size_t end = n; end > 1; --end) {
     swap_elements(p, 0, end - 1);
-    sift_down(0, end - 1);
+    sift_down(p, 0, end - 1, less);
   }
 }
+
+// Puts the count least elements first, in order. The first count positions
+// hold a heap with the greatest of them at the top.
+template<class T, class F>
+void heap_select(T* p, std::size_t n, std::size_t count, F^ less) {
+  if (count == 0) return;
+  for (std::size_t i = count / 2; i > 0; --i)
+    sift_down(p, i - 1, count, less);
+  for (std::size_t i = count; i < n; ++i) {
+    if (mut (*less)(p[i], p[0])) {
+      swap_elements(p, 0, i);
+      sift_down(p, 0, count, less);
+    }
+  }
+  for (std::size_t end = count; end > 1; --end) {
+    swap_elements(p, 0, end - 1);
+    sift_down(p, 0, end - 1, less);
+  }
+}
+
+// Quickselect: linear on average. The range that holds position nth is
+// split in three around a pivot, so equal elements cost nothing extra, and
+// sorted by heap_sort if it hasn't shrunk to one element after 2 log2(n)
+// steps. Every index stays in the range whatever less answers.
+template<class T, class F>
+void quick_select(T* p, std::size_t n, std::size_t nth, F^ less) {
+  std::size_t lo = 0;
+  std::size_t hi = n;
+  std::size_t steps = 0;
+  for (std::size_t m = n; m != 0; m /= 2) steps += 2;
+  while (hi - lo > 1) {
+    if (steps-- == 0) {
+      heap_sort(p + lo, hi - lo, less);
+      return;
+    }
+    // The median of the first, middle and last element goes to p[lo].
+    std::size_t mid = lo + (hi - lo) / 2;
+    if (mut (*less)(p[mid], p[lo])) swap_elements(p, mid, lo);
+    if (mut (*less)(p[hi - 1], p[mid])) {
+      swap_elements(p, hi - 1, mid);
+      if (mut (*less)(p[mid], p[lo])) swap_elements(p, mid, lo);
+    }
+    swap_elements(p, lo, mid);
+    // [lo, lt) orders before the pivot, [lt, i) is equivalent to it with
+    // the pivot at lt, and [gt, hi) orders after it.
+    std::size_t lt = lo;
+    std::size_t gt = hi;
+    std::size_t i = lo + 1;
+    while (i < gt) {
+      if (mut (*less)(p[i], p[lt])) {
+        swap_elements(p, lt, i);
+        ++lt;
+        ++i;
+      } else if (mut (*less)(p[lt], p[i])) {
+        --gt;
+        swap_elements(p, i, gt);
+      } else {
+        ++i;
+      }
+    }
+    if (nth < lt) hi = lt;
+    else if (nth >= gt) lo = gt;
+    else return;
+  }
+}
+
+// Compares two elements by what key gives for each.
+template<class T, class K>
+struct less_by_key
+{
+  K key;
+
+  bool operator()(self^, const T^ a, const T^ b) safe {
+    auto ka = mut self->key(a);
+    auto kb = mut self->key(b);
+    return detail::less_than<decltype(ka)>(^const ka, ^const kb);
+  }
+};
 
 // The elements of a slice of T can be moved: the slice is not shared.
 template<class T>
@@ -4299,6 +4391,14 @@ template<class F, class T>
 concept safe_less = requires(F f, const T^ a, const T^ b)
 {
   requires safe(mut f(a, b));
+};
+
+// F can be called in a safe context with a shared borrow of T, to compute a
+// key or to test the element.
+template<class F, class T>
+concept safe_on_element = requires(F f, const T^ x)
+{
+  requires safe(mut f(x));
 };
 
 } // namespace detail
@@ -4336,6 +4436,83 @@ requires detail::safe_less<F, T>
   unsafe { detail::heap_sort((*s)~as_pointer, n, ^less); }
 }
 
+// Sorts the elements into ascending order of key(element), comparing keys by
+// `<`. key must be callable in a safe context with a shared borrow and is
+// called again for every comparison. As with sort, the order of elements with
+// equal keys is not kept.
+template<class T, class K>
+requires detail::mutable_element<T>
+void sort_by_key([T; dyn]^ s, K key) safe
+requires detail::safe_on_element<K, T>
+{
+  std::size_t n = (*s)~length;
+  detail::less_by_key<T, K> less{rel key};
+  unsafe { detail::heap_sort((*s)~as_pointer, n, ^less); }
+}
+
+// Puts the count least elements first, in order; the others follow in no
+// particular order. Panics if count is past the end.
+template<class T>
+requires detail::mutable_element<T>
+void partial_sort([T; dyn]^ s, std::size_t count) safe {
+  std::size_t n = (*s)~length;
+  if (count > n) panic_bounds("partial_sort of more elements than the slice has");
+  auto less = [](const T^ a, const T^ b) safe { return detail::less_than<T>(a, b); };
+  unsafe { detail::heap_select((*s)~as_pointer, n, count, ^less); }
+}
+
+template<class T, class F>
+requires detail::mutable_element<T>
+void partial_sort([T; dyn]^ s, std::size_t count, F less) safe
+requires detail::safe_less<F, T>
+{
+  std::size_t n = (*s)~length;
+  if (count > n) panic_bounds("partial_sort of more elements than the slice has");
+  unsafe { detail::heap_select((*s)~as_pointer, n, count, ^less); }
+}
+
+// Puts at position nth the element that sorting would put there, with none
+// that orders after it before it and none that orders before it after it
+// (Rust's select_nth_unstable). Linear on average. Panics if nth is past the
+// end.
+template<class T>
+requires detail::mutable_element<T>
+void nth_element([T; dyn]^ s, std::size_t nth) safe {
+  std::size_t n = (*s)~length;
+  if (nth >= n) panic_bounds("nth_element out of range");
+  auto less = [](const T^ a, const T^ b) safe { return detail::less_than<T>(a, b); };
+  unsafe { detail::quick_select((*s)~as_pointer, n, nth, ^less); }
+}
+
+template<class T, class F>
+requires detail::mutable_element<T>
+void nth_element([T; dyn]^ s, std::size_t nth, F less) safe
+requires detail::safe_less<F, T>
+{
+  std::size_t n = (*s)~length;
+  if (nth >= n) panic_bounds("nth_element out of range");
+  unsafe { detail::quick_select((*s)~as_pointer, n, nth, ^less); }
+}
+
+// Whether no element orders before the one in front of it.
+template<class T>
+bool is_sorted(const [T; dyn]^ s) safe {
+  std::size_t n = (*s)~length;
+  for (std::size_t i = 1; i < n; ++i)
+    if (detail::less_than<T>(^const s[i], ^const s[i - 1])) return false;
+  return true;
+}
+
+template<class T, class F>
+bool is_sorted(const [T; dyn]^ s, F less) safe
+requires detail::safe_less<F, T>
+{
+  std::size_t n = (*s)~length;
+  for (std::size_t i = 1; i < n; ++i)
+    if (mut less(^const s[i], ^const s[i - 1])) return false;
+  return true;
+}
+
 // Sets every element to a copy of value (std::fill; memset for bytes).
 template<class T>
 void fill([T; dyn]^ s, const T^ value) safe requires(is_clone_v<T>) {
@@ -4358,6 +4535,24 @@ void copy(const [T; dyn]^ src, [T; dyn]^ dst) safe requires(is_clone_v<T>) {
   } else {
     for (std::size_t i = 0; i < n; ++i)
       dst[i] = cpy src[i];
+  }
+}
+
+// Exchanges the elements of a and b, position by position (Rust's
+// swap_with_slice). Panics if the slices have different lengths.
+template<class T>
+requires detail::mutable_element<T>
+void swap_ranges([T; dyn]^ a, [T; dyn]^ b) noexcept safe {
+  std::size_t n = (*a)~length;
+  if (n != (*b)~length) panic_bounds("swap_ranges of slices of different lengths");
+  unsafe {
+    T* p = (*a)~as_pointer;
+    T* q = (*b)~as_pointer;
+    for (std::size_t i = 0; i < n; ++i) {
+      T t = __rel_read(p + i);
+      __rel_write(p + i, __rel_read(q + i));
+      __rel_write(q + i, rel t);
+    }
   }
 }
 
@@ -4611,6 +4806,48 @@ optional<std::size_t> find(const [T; dyn]^ s, const T^ value) safe {
   return .none;
 }
 
+// The position of the first place where part occurs in s as a run of equal
+// elements; an empty part occurs at the start.
+template<class T>
+optional<std::size_t> search(const [T; dyn]^ s, const [T; dyn]^ part) safe {
+  std::size_t n = (*s)~length;
+  std::size_t m = (*part)~length;
+  for (std::size_t i = 0; m <= n && i <= n - m; ++i)
+    if (equal_elements(subslice(s, i, i + m), part)) return .some(i);
+  return .none;
+}
+
+// The first position where a and b differ, which is the length of the
+// shorter one if the longer one starts with it; none if they are equal.
+template<class T>
+optional<std::size_t> mismatch(const [T; dyn]^ a, const [T; dyn]^ b) safe {
+  std::size_t n = (*a)~length;
+  std::size_t m = (*b)~length;
+  std::size_t i = 0;
+  while (i < n && i < m && detail::equal_to<T>(^const a[i], ^const b[i])) ++i;
+  if (i == n && i == m) return .none;
+  return .some(i);
+}
+
+// In a slice where every element for which pred is true comes before every
+// one for which it is false: the position of the first of the latter, which
+// is the length when there is none (Rust's partition_point).
+template<class T, class P>
+std::size_t partition_point(const [T; dyn]^ s, P pred) safe
+requires detail::safe_on_element<P, T>
+{
+  std::size_t lo = 0;
+  std::size_t hi = (*s)~length;
+  while (lo < hi) {
+    std::size_t mid = lo + (hi - lo) / 2;
+    if (mut pred(^const s[mid]))
+      lo = mid + 1;
+    else
+      hi = mid;
+  }
+  return lo;
+}
+
 // In a slice sorted by `<`: the position of the first element that does not
 // order before value, which is the length when every element does.
 template<class T>
@@ -4643,6 +4880,133 @@ std::size_t upper_bound(const [T; dyn]^ s, const T^ value) safe {
   while (lo < hi) {
     std::size_t mid = lo + (hi - lo) / 2;
     if (detail::less_than<T>(value, ^const s[mid]))
+      hi = mid;
+    else
+      lo = mid + 1;
+  }
+  return lo;
+}
+
+// In a slice sorted by `<`: the positions of the first element equivalent to
+// value and of the first one after those, which are the same when there is
+// none.
+template<class T>
+pair<std::size_t, std::size_t> equal_range(const [T; dyn]^ s, const T^ value) safe {
+  return pair<std::size_t, std::size_t>(lower_bound(s, value), upper_bound(s, value));
+}
+
+// The same searches in a slice sorted by less.
+template<class T, class F>
+std::size_t lower_bound(const [T; dyn]^ s, const T^ value, F less) safe
+requires detail::safe_less<F, T>
+{
+  std::size_t lo = 0;
+  std::size_t hi = (*s)~length;
+  while (lo < hi) {
+    std::size_t mid = lo + (hi - lo) / 2;
+    if (mut less(^const s[mid], value))
+      lo = mid + 1;
+    else
+      hi = mid;
+  }
+  return lo;
+}
+
+template<class T, class F>
+std::size_t upper_bound(const [T; dyn]^ s, const T^ value, F less) safe
+requires detail::safe_less<F, T>
+{
+  std::size_t lo = 0;
+  std::size_t hi = (*s)~length;
+  while (lo < hi) {
+    std::size_t mid = lo + (hi - lo) / 2;
+    if (mut less(value, ^const s[mid]))
+      hi = mid;
+    else
+      lo = mid + 1;
+  }
+  return lo;
+}
+
+template<class T, class F>
+bool binary_search(const [T; dyn]^ s, const T^ value, F less) safe
+requires detail::safe_less<F, T>
+{
+  std::size_t lo = 0;
+  std::size_t hi = (*s)~length;
+  while (lo < hi) {
+    std::size_t mid = lo + (hi - lo) / 2;
+    if (mut less(^const s[mid], value))
+      lo = mid + 1;
+    else if (mut less(value, ^const s[mid]))
+      hi = mid;
+    else
+      return true;
+  }
+  return false;
+}
+
+template<class T, class F>
+pair<std::size_t, std::size_t> equal_range(const [T; dyn]^ s, const T^ value, F less) safe
+requires detail::safe_less<F, T>
+{
+  std::size_t n = (*s)~length;
+  std::size_t first = 0;
+  std::size_t hi = n;
+  while (first < hi) {
+    std::size_t mid = first + (hi - first) / 2;
+    if (mut less(^const s[mid], value))
+      first = mid + 1;
+    else
+      hi = mid;
+  }
+  std::size_t last = first;
+  hi = n;
+  while (last < hi) {
+    std::size_t mid = last + (hi - last) / 2;
+    if (mut less(value, ^const s[mid]))
+      hi = mid;
+    else
+      last = mid + 1;
+  }
+  return pair<std::size_t, std::size_t>(first, last);
+}
+
+// In a slice sorted by key(element): the position of the first element whose
+// key does not order before value, or that value orders before.
+template<class T, class V, class K>
+std::size_t lower_bound_by_key(const [T; dyn]^ s, const V^ value, K key) safe
+requires detail::safe_on_element<K, T>
+{
+  std::size_t lo = 0;
+  std::size_t hi = (*s)~length;
+  while (lo < hi) {
+    std::size_t mid = lo + (hi - lo) / 2;
+    auto k = mut key(^const s[mid]);
+    bool found = false;
+    if constexpr (__is_same(decltype(k), V)) found = detail::less_than<V>(^const k, value);
+    else found = detail::less_than<V>(k, value);
+    if (found)
+      lo = mid + 1;
+    else
+      hi = mid;
+  }
+  return lo;
+}
+
+template<class T, class V, class K>
+std::size_t upper_bound_by_key(const [T; dyn]^ s, const V^ value, K key) safe
+requires detail::safe_on_element<K, T>
+{
+  std::size_t lo = 0;
+  std::size_t hi = (*s)~length;
+  while (lo < hi) {
+    std::size_t mid = lo + (hi - lo) / 2;
+    auto k = mut key(^const s[mid]);
+    bool found = false;
+    if constexpr (__is_same(decltype(k), V)) found = detail::less_than<V>(value, ^const k);
+    else found = detail::less_than<V>(value, k);
+    if (found)
       hi = mid;
     else
       lo = mid + 1;
@@ -4735,7 +5099,7 @@ void stable_order(const T* p, vector<std::size_t>^ order, F^ less) {
         // before the left one: that is what keeps equal elements in order.
         bool take_right = false;
         if (a == mid) take_right = true;
-        else if (b < hi) take_right = (*less)(p[order[b]], p[order[a]]);
+        else if (b < hi) take_right = mut (*less)(p[order[b]], p[order[a]]);
         if (take_right) {
           std::size_t v = order[b];
           mut scratch[out] = v;
@@ -4805,6 +5169,70 @@ requires detail::safe_less<F, T>
     detail::stable_order((*s)~as_pointer, ^order, ^less);
     detail::apply_order((*s)~as_pointer, ^order);
   }
+}
+
+// As sort_by_key, keeping elements with equal keys in their original order
+// (Rust's sort_by_key).
+template<class T, class K>
+requires detail::mutable_element<T>
+void stable_sort_by_key([T; dyn]^ s, K key) safe
+requires detail::safe_on_element<K, T>
+{
+  detail::less_by_key<T, K> less{rel key};
+  stable_sort(s, rel less);
+}
+
+// As partition, keeping the order within each group. It allocates an array
+// of positions.
+template<class T, class F>
+requires detail::mutable_element<T>
+std::size_t stable_partition([T; dyn]^ s, F pred) safe
+requires detail::safe_on_element<F, T>
+{
+  std::size_t n = (*s)~length;
+  vector<std::size_t> order{};
+  vector<std::size_t> others{};
+  mut order.reserve(n);
+  for (std::size_t i = 0; i < n; ++i) {
+    if (mut pred(^const s[i])) mut order.push_back(i);
+    else mut others.push_back(i);
+  }
+  std::size_t front = order.size();
+  for (std::size_t i : others) mut order.push_back(i);
+  unsafe { detail::apply_order((*s)~as_pointer, ^order); }
+  return front;
+}
+
+// The elements of two sorted slices copied into one sorted vector. Equal
+// elements stay in order, those of a before those of b.
+template<class T>
+vector<T> merge(const [T; dyn]^ a, const [T; dyn]^ b) safe requires(is_clone_v<T>) {
+  auto less = [](const T^ x, const T^ y) safe { return detail::less_than<T>(x, y); };
+  return merge(a, b, less);
+}
+
+template<class T, class F>
+vector<T> merge(const [T; dyn]^ a, const [T; dyn]^ b, F less) safe
+requires(is_clone_v<T> && detail::safe_less<F, T>)
+{
+  std::size_t n = (*a)~length;
+  std::size_t m = (*b)~length;
+  vector<T> out{};
+  mut out.reserve(n + m);
+  std::size_t i = 0;
+  std::size_t j = 0;
+  while (i < n || j < m) {
+    bool from_b = i == n;
+    if (i < n && j < m) from_b = mut less(^const b[j], ^const a[i]);
+    if (from_b) {
+      mut out.push_back(cpy b[j]);
+      ++j;
+    } else {
+      mut out.push_back(cpy a[i]);
+      ++i;
+    }
+  }
+  return rel out;
 }
 
 // value, or the bound it lies beyond. Panics if high orders before low.
@@ -5324,6 +5752,205 @@ T byteswap(T x) noexcept safe {
     x = static_cast<T>(x >> 8);
   }
   return r;
+}
+
+////////////////////////////////////////////////////////////////////////////////
+// random.h
+
+namespace detail {
+
+// One block of the ChaCha stream cipher (RFC 8439, 2.3) from its sixteen
+// words of input.
+template<int Rounds>
+void chacha_block(const std::uint32_t* in, std::uint32_t* out) noexcept {
+  auto rotate = [](std::uint32_t x, int n) { return (x << n) | (x >> (32 - n)); };
+  auto quarter = [&](int a, int b, int c, int d) {
+    out[a] += out[b]; out[d] = rotate(out[d] ^ out[a], 16);
+    out[c] += out[d]; out[b] = rotate(out[b] ^ out[c], 12);
+    out[a] += out[b]; out[d] = rotate(out[d] ^ out[a], 8);
+    out[c] += out[d]; out[b] = rotate(out[b] ^ out[c], 7);
+  };
+  for (int i = 0; i < 16; ++i) out[i] = in[i];
+  for (int round = 0; round < Rounds; round += 2) {
+    quarter(0, 4, 8, 12);
+    quarter(1, 5, 9, 13);
+    quarter(2, 6, 10, 14);
+    quarter(3, 7, 11, 15);
+    quarter(0, 5, 10, 15);
+    quarter(1, 6, 11, 12);
+    quarter(2, 7, 8, 13);
+    quarter(3, 4, 9, 14);
+  }
+  for (int i = 0; i < 16; ++i) out[i] += in[i];
+}
+
+// Eight words from the operating system's random number generator.
+inline void system_random(std::uint32_t* words) noexcept {
+#if defined(_WIN32)
+  std::random_device device;
+  for (int i = 0; i < 8; ++i) words[i] = mut device();
+#elif defined(__linux__)
+  // A signal can interrupt the wait for the first random numbers after boot.
+  ssize_t n = 0;
+  do n = ::getrandom(words, 32, 0);
+  while (n < 0 && errno == EINTR);
+  if (n != 32) panic("the operating system gave no random numbers");
+#else
+  if (::getentropy(words, 32) != 0)
+    panic("the operating system gave no random numbers");
+#endif
+}
+
+// The integer types that uniform makes, as std::uniform_int_distribution.
+template<class T>
+concept random_integer = std::is_integral_v<T> && sizeof(T) <= 8 &&
+  !std::is_same_v<T, bool> && !std::is_same_v<T, char> && !std::is_same_v<T, wchar_t> &&
+  !std::is_same_v<T, char8_t> && !std::is_same_v<T, char16_t> && !std::is_same_v<T, char32_t>;
+
+} // namespace detail
+
+// A generator of random numbers: ChaCha with 12 rounds, as Rust's StdRng.
+// What it gives can't be predicted from what it gave before. It can't be
+// copied, since the copy would repeat the same numbers. A process made by
+// fork repeats them too, unless it makes a generator of its own.
+class random_engine
+{
+  // The constants, the key, and a block counter in words 12 and 13.
+  [std::uint32_t; 16] state_;
+  [std::uint32_t; 16] block_;
+  // The words of block_ already used.
+  std::size_t used_;
+
+  void set_up() noexcept {
+    std::uint32_t* p = state_~as_pointer;
+    p[0] = 0x61707865;
+    p[1] = 0x3320646e;
+    p[2] = 0x79622d32;
+    p[3] = 0x6b206574;
+  }
+
+public:
+  // Seeded by the operating system: different numbers in every run.
+  random_engine() safe
+    : state_([std::uint32_t; 16] {}), block_([std::uint32_t; 16] {}), used_(16)
+  {
+    unsafe {
+      set_up();
+      detail::system_random(state_~as_pointer + 4);
+    }
+  }
+
+  // The same numbers in every run for the same seed, on every machine. They
+  // are only as hard to predict as the seed is to guess.
+  explicit random_engine(std::uint64_t seed) safe
+    : state_([std::uint32_t; 16] {}), block_([std::uint32_t; 16] {}), used_(16)
+  {
+    unsafe {
+      set_up();
+      // SplitMix64 spreads the seed over the key.
+      for (int i = 0; i < 4; ++i) {
+        seed += 0x9e3779b97f4a7c15;
+        std::uint64_t z = seed;
+        z = (z ^ (z >> 30)) * 0xbf58476d1ce4e5b9;
+        z = (z ^ (z >> 27)) * 0x94d049bb133111eb;
+        z = z ^ (z >> 31);
+        state_~as_pointer[4 + 2 * i] = static_cast<std::uint32_t>(z);
+        state_~as_pointer[5 + 2 * i] = static_cast<std::uint32_t>(z >> 32);
+      }
+    }
+  }
+
+  random_engine(random_engine const^) = delete;
+
+  // Sixty-four random bits.
+  std::uint64_t next(self^) noexcept safe {
+    if (self->used_ == 16) {
+      unsafe { detail::chacha_block<12>(self->state_~as_pointer, self->block_~as_pointer); }
+      if (++self->state_[12] == 0) ++self->state_[13];
+      self->used_ = 0;
+    }
+    std::uint64_t low = self->block_[self->used_];
+    std::uint64_t high = self->block_[self->used_ + 1];
+    self->used_ += 2;
+    return low | (high << 32);
+  }
+
+  // An integer from low to high, both included, each as likely as the
+  // others. Panics if high is less than low.
+  template<detail::random_integer T>
+  T uniform(self^, T low, T high) safe {
+    if (high < low) panic("uniform with high less than low");
+    std::uint64_t first = static_cast<std::uint64_t>(low);
+    std::uint64_t span = static_cast<std::uint64_t>(high) - first;
+    if (span == ~std::uint64_t(0)) return static_cast<T>(self.next());
+    std::uint64_t n = span + 1;
+    // The numbers up to last are a whole number of times n of them; one above
+    // is drawn again, or the low results would be slightly more likely.
+    std::uint64_t last = ~std::uint64_t(0) - (~std::uint64_t(0) % n + 1) % n;
+    std::uint64_t x = self.next();
+    while (x > last) x = self.next();
+    return static_cast<T>(first + x % n);
+  }
+
+  // A number from low up to but not including high. Panics unless low is
+  // less than high and their difference is finite.
+  template<class T>
+    requires std::is_floating_point_v<T>
+  T uniform(self^, T low, T high) safe {
+    T width = high - low;
+    if (!(low < high) || !(width <= std::numeric_limits<T>::max()))
+      panic("uniform needs low less than high and a finite range");
+    constexpr int digits = std::numeric_limits<T>::digits < 64 ? std::numeric_limits<T>::digits : 64;
+    while (true) {
+      T unit = static_cast<T>(self.next() >> (64 - digits));
+      unsafe { unit = std::ldexp(unit, -digits); }
+      // Rounding can give high itself.
+      T x = low + width * unit;
+      if (x < high) return x;
+    }
+  }
+
+  // A number from 0 up to but not including 1.
+  double uniform(self^) safe { return self.uniform(0.0, 1.0); }
+
+  // True with probability p, from 0 for never to 1 for always. Panics if p
+  // is outside that range.
+  bool chance(self^, double p) safe {
+    if (!(p >= 0 && p <= 1)) panic("chance with a probability not from 0 to 1");
+    return self.uniform() < p;
+  }
+
+  // Sets every byte to a random one.
+  void fill_bytes(self^, [unsigned char; dyn]^ out) safe {
+    std::size_t n = (*out)~length;
+    std::uint64_t bits = 0;
+    for (std::size_t i = 0; i < n; ++i) {
+      if (i % 8 == 0) bits = self.next();
+      out[i] = static_cast<unsigned char>(bits & 0xff);
+      bits >>= 8;
+    }
+  }
+};
+
+// Puts the elements in a random order, every order being as likely as the
+// others (std::shuffle; Rust's rand crate has the same).
+template<class T>
+requires detail::mutable_element<T>
+void shuffle([T; dyn]^ s, random_engine^ random) safe {
+  std::size_t n = (*s)~length;
+  for (std::size_t i = n; i > 1; --i) {
+    std::size_t j = random.uniform(std::size_t(0), i - 1);
+    unsafe { detail::swap_elements((*s)~as_pointer, i - 1, j); }
+  }
+}
+
+// One element, each as likely as the others; none for an empty slice.
+template<class T>
+auto choose/(a)([T; dyn]^/a s, random_engine^ random) safe -> optional<T^/a>
+{
+  std::size_t n = (*s)~length;
+  if (n == 0) return .none;
+  return std2::get(s, random.uniform(std::size_t(0), n - 1));
 }
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -9194,6 +9821,43 @@ optional<typename impl<I, iterator>::item_type> max(I it) safe {
     if (x.is_none()) return .some(rel best);
     item_type v = (rel x).or_panic();
     if (!detail::less_than<item_type>(^const v, ^const best)) best = rel v;
+  }
+}
+
+// The item for which key, given a shared borrow of it, is least, the first
+// of several; or greatest, the last of several (Rust's min_by_key and
+// max_by_key). key is called again for every comparison.
+template<iterator I, class K>
+optional<typename impl<I, iterator>::item_type> min_by_key(I it, K key) safe
+requires detail::safe_on_element<K, typename impl<I, iterator>::item_type>
+{
+  using item_type = typename impl<I, iterator>::item_type;
+  detail::less_by_key<item_type, K> less{rel key};
+  optional<item_type> first = impl<I, iterator>::next(^it);
+  if (first.is_none()) return .none;
+  item_type best = (rel first).or_panic();
+  while (true) {
+    optional<item_type> x = impl<I, iterator>::next(^it);
+    if (x.is_none()) return .some(rel best);
+    item_type v = (rel x).or_panic();
+    if (mut less(^const v, ^const best)) best = rel v;
+  }
+}
+
+template<iterator I, class K>
+optional<typename impl<I, iterator>::item_type> max_by_key(I it, K key) safe
+requires detail::safe_on_element<K, typename impl<I, iterator>::item_type>
+{
+  using item_type = typename impl<I, iterator>::item_type;
+  detail::less_by_key<item_type, K> less{rel key};
+  optional<item_type> first = impl<I, iterator>::next(^it);
+  if (first.is_none()) return .none;
+  item_type best = (rel first).or_panic();
+  while (true) {
+    optional<item_type> x = impl<I, iterator>::next(^it);
+    if (x.is_none()) return .some(rel best);
+    item_type v = (rel x).or_panic();
+    if (!mut less(^const v, ^const best)) best = rel v;
   }
 }
 

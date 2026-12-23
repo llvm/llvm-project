@@ -1,8 +1,9 @@
 /*===---- std2/sync.h - Safe C++ standard library --------------------------===
  *
  * Threads and what is shared between them: atomic, arc, mutex,
- * shared_mutex, condition_variable, once_flag, once_lock, lazy_lock, latch,
- * barrier, channels, thread (with scoped threads) and this_thread.
+ * shared_mutex, condition_variable, once_flag, once_lock, lazy_lock,
+ * local_key, latch, semaphore, barrier, channels, thread (with scoped threads
+ * and results) and this_thread.
  *
  * Derived from libsafecxx, https://github.com/cppalliance/safe-cpp, and
  * distributed under the Boost Software License, Version 1.0:
@@ -459,6 +460,19 @@ struct held_lock_scope {
   ~held_lock_scope() { lock_released(lock); }
 };
 
+// The timeout in nanoseconds, from zero to about 73 years, so that a
+// deadline computed from the current time can't overflow and turn a long wait
+// into an immediate timeout.
+inline std::chrono::nanoseconds clamped(chrono::duration timeout) noexcept {
+  const std::int64_t longest = std::numeric_limits<std::int64_t>::max() / 4;
+  std::int64_t ns = timeout.count() < 0 ? 0 : timeout.count();
+  return std::chrono::nanoseconds(ns > longest ? longest : ns);
+}
+
+inline std::chrono::steady_clock::time_point deadline_after(chrono::duration timeout) noexcept {
+  return std::chrono::steady_clock::now() + clamped(timeout);
+}
+
 } // namespace detail
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -524,13 +538,7 @@ public:
   bool wait_locked_for(self const^, std::mutex* m, chrono::duration timeout) noexcept {
     self.bind(m);
     std::unique_lock<std::mutex> lock(mut *m, std::adopt_lock);
-    // Clamped to about 73 years, so that the deadline std computes from the
-    // current time can't overflow and turn a long wait into an immediate
-    // timeout.
-    const std::int64_t longest = std::numeric_limits<std::int64_t>::max() / 4;
-    std::int64_t ns = timeout.count() < 0 ? 0 : timeout.count();
-    if (ns > longest) ns = longest;
-    bool notified = mut self->state_->get()->cv.wait_for(mut lock, std::chrono::nanoseconds(ns))
+    bool notified = mut self->state_->get()->cv.wait_for(mut lock, detail::clamped(timeout))
         == std::cv_status::no_timeout;
     mut lock.release();
     return notified;
@@ -977,6 +985,83 @@ public:
 template<class F>
 lazy_lock(F) -> lazy_lock<decltype(std::declval<F&>()()), F>;
 
+// A value that each thread has its own of (Rust's LocalKey). It is declared
+// thread_local, with a function that makes the value the first time the
+// thread uses it:
+//
+//   thread_local const std2::local_key<std2::cell<int>> depth(
+//       []() safe { return std2::cell<int>(0); });
+//
+// The value is destroyed when the thread ends. Unlike a thread_local
+// variable used directly, it can't be used after that, by the destructor of
+// another thread_local object: that panics.
+template<class T+>
+class [[unsafe::send(T~is_send), unsafe::sync(false)]] local_key
+{
+  enum : unsigned char { unset, making, ready, destroyed };
+
+  T (*make_)() safe;
+  unsafe_cell<unsigned char> state_;
+  unsafe_cell<optional<T>> value_;
+
+  // Through volatile, since the destructor's store is read after the object's
+  // lifetime has ended and would otherwise be removed.
+  unsigned char state(self const^) noexcept {
+    return *static_cast<volatile unsigned char*>(self->state_.get());
+  }
+  void set_state(self const^, unsigned char s) noexcept {
+    *static_cast<volatile unsigned char*>(self->state_.get()) = s;
+  }
+
+public:
+  // Initialized before any code runs, so that no other initializer can find
+  // it unset.
+  constexpr explicit local_key(T (*make)() safe) noexcept safe
+    : make_(make), state_(unset), value_(.none)
+  {
+  }
+
+  local_key(local_key const^) = delete;
+
+  // The members are destroyed after this body, so a destructor of T that
+  // uses the key panics too.
+  ~local_key() safe {
+    unsafe { *static_cast<volatile unsigned char*>(state_.get()) = destroyed; }
+  }
+
+  // What f gives for this thread's value, which is lent for the length of
+  // the call. Panics if the value is being made or has been destroyed.
+  template<class F>
+  auto with(self const^, F f) safe
+  requires detail::safe_on_element<F, T>
+  {
+    unsafe { unsigned char now = self.state(); }
+    if (now == destroyed) panic("local_key used after its thread destroyed it");
+    if (now == making) panic("local_key used by the function that makes its value");
+    if (now == unset) {
+      unsafe { self.set_state(making); }
+      T value = self->make_();
+      unsafe {
+        std2::replace<optional<T>>(^*self->value_.get(), .some(rel value));
+        self.set_state(ready);
+      }
+    }
+    const optional<T>^ held = self.held();
+    return match(*held) {
+      .some(^const x) => mut f(x);
+      .none => panic("local_key without a value");
+    };
+  }
+
+private:
+  const optional<T>^ held(self const^) noexcept safe {
+    unsafe { return ^const *self->value_.get(); }
+  }
+};
+
+template<class F>
+local_key(F) -> local_key<decltype(std::declval<F&>()())>;
+
 // A counter that threads wait on until it reaches zero, as std::latch. It
 // only counts down.
 class [[unsafe::send, unsafe::sync]] latch
@@ -1040,6 +1125,89 @@ public:
   }
 };
 
+// A count of permits that threads take and give back, blocking while there
+// are none: a limit on how many do something at once
+// (std::counting_semaphore; Rust's standard library has none).
+class [[unsafe::send, unsafe::sync]] semaphore
+{
+  struct state
+  {
+    unsafe std::mutex lock;
+    unsafe std::condition_variable released;
+    std::size_t permits;
+
+    state() : lock(), released(), permits(0) { }
+  };
+
+  // Boxed, so that the mutex keeps its address when the semaphore is
+  // relocated.
+  box<unsafe_cell<state>> state_;
+
+public:
+  explicit semaphore(std::size_t permits) safe
+    : unsafe state_(box<unsafe_cell<state>>(
+        allocated_or_panic(new(std::nothrow) unsafe_cell<state>())))
+  {
+    unsafe { state_->get()->permits = permits; }
+  }
+
+  semaphore(semaphore const^) = delete;
+
+  // Takes a permit, waiting for one.
+  void acquire(self const^) noexcept safe {
+    unsafe {
+      state* st = self->state_->get();
+      std::unique_lock<std::mutex> guard(mut st->lock);
+      while (st->permits == 0) mut st->released.wait(mut guard);
+      --st->permits;
+    }
+  }
+
+  // Takes a permit if there is one now.
+  bool try_acquire(self const^) noexcept safe {
+    unsafe {
+      state* st = self->state_->get();
+      std::lock_guard<std::mutex> guard(mut st->lock);
+      if (st->permits == 0) return false;
+      --st->permits;
+      return true;
+    }
+  }
+
+  // As acquire, giving up after the timeout.
+  bool try_acquire_for(self const^, chrono::duration timeout) noexcept safe {
+    unsafe {
+      state* st = self->state_->get();
+      auto deadline = detail::deadline_after(timeout);
+      std::unique_lock<std::mutex> guard(mut st->lock);
+      while (st->permits == 0) {
+        if (mut st->released.wait_until(mut guard, deadline) == std::cv_status::timeout) break;
+      }
+      if (st->permits == 0) return false;
+      --st->permits;
+      return true;
+    }
+  }
+
+  // Adds n permits; the thread that adds them need not have taken any.
+  // Panics if the count can't hold them.
+  void release(self const^, std::size_t n = 1) noexcept safe {
+    bool overflow = false;
+    unsafe {
+      state* st = self->state_->get();
+      std::lock_guard<std::mutex> guard(mut st->lock);
+      if (st->permits + n < n) {
+        overflow = true;
+      } else {
+        st->permits += n;
+        if (n == 1) mut st->released.notify_one();
+        else mut st->released.notify_all();
+      }
+    }
+    if (overflow) panic("semaphore released past its largest count");
+  }
+};
+
 // Threads that wait at a barrier until n of them have arrived, and then go
 // on together; it can be used again (std::barrier without a completion
 // function, Rust's Barrier).
@@ -1097,13 +1265,29 @@ template<class T>
 struct channel_state
 {
   unsafe std::mutex lock;
+  // Signalled when a value arrives or the last sender goes.
   unsafe std::condition_variable ready;
+  // Signalled when a bounded queue has room again or the receiver goes.
+  unsafe std::condition_variable room;
   deque<T> queue;
+  // The most values the queue may hold.
+  std::size_t capacity;
   std::size_t senders;
   bool receiver_alive;
   std::atomic<std::size_t> refs;
 
-  channel_state() : lock(), ready(), queue(), senders(1), receiver_alive(true), refs(2) { }
+  explicit channel_state(std::size_t n)
+    : lock(), ready(), room(), queue(), capacity(n), senders(1), receiver_alive(true), refs(2)
+  {
+  }
+
+  // The front of the queue, whose place a waiting sender can then take.
+  // Called with the lock held.
+  optional<T> pop(self^) {
+    optional<T> x = mut self->queue.pop_front();
+    if (x.is_some()) mut self->room.notify_one();
+    return rel x;
+  }
 };
 
 template<class T>
@@ -1120,6 +1304,17 @@ class receiver;
 
 template<class T>
 (sender<T>, receiver<T>) channel() safe;
+template<class T>
+(sender<T>, receiver<T>) channel(std::size_t capacity) safe;
+
+// Why try_send gave the value back (Rust's TrySendError).
+template<class T+>
+choice try_send_error {
+  // The channel is bounded and its queue is full.
+  full(T),
+  // The receiver has been dropped.
+  closed(T);
+};
 
 // The sending end of a channel (Rust's mpsc::Sender). It can be copied, and
 // each copy sent to another thread; the channel stays open while one is
@@ -1138,6 +1333,8 @@ class [[unsafe::send(T~is_send), unsafe::sync(T~is_send)]] sender
 
   template<class U>
   friend (sender<U>, receiver<U>) channel() safe;
+  template<class U>
+  friend (sender<U>, receiver<U>) channel(std::size_t) safe;
 
 public:
   sender(sender const^ rhs) safe
@@ -1161,13 +1358,28 @@ public:
   }
 
   // Puts value at the back of the channel's queue, for the receiver; it is
-  // given back as the error if the receiver has been dropped. Sending never
-  // blocks.
+  // given back as the error if the receiver has been dropped. In a bounded
+  // channel it waits until the queue has room, and otherwise never blocks.
   expected<(), T> send(self const^, T value) safe {
     unsafe {
       detail::channel_state<T>* st = self->st_;
-      std::lock_guard<std::mutex> guard(mut st->lock);
+      std::unique_lock<std::mutex> guard(mut st->lock);
+      while (st->receiver_alive && st->queue.size() >= st->capacity)
+        mut st->room.wait(mut guard);
       if (!st->receiver_alive) return .err(rel value);
+      mut st->queue.push_back(rel value);
+      mut st->ready.notify_one();
+    }
+    return .ok((,));
+  }
+
+  // As send, but gives the value back instead of waiting for room.
+  expected<(), try_send_error<T>> try_send(self const^, T value) safe {
+    unsafe {
+      detail::channel_state<T>* st = self->st_;
+      std::lock_guard<std::mutex> guard(mut st->lock);
+      if (!st->receiver_alive) return .err(.closed(rel value));
+      if (st->queue.size() >= st->capacity) return .err(.full(rel value));
       mut st->queue.push_back(rel value);
       mut st->ready.notify_one();
     }
@@ -1193,6 +1405,8 @@ class [[unsafe::send(T~is_send), unsafe::sync(false)]] receiver
 
   template<class U>
   friend (sender<U>, receiver<U>) channel() safe;
+  template<class U>
+  friend (sender<U>, receiver<U>) channel(std::size_t) safe;
 
 public:
   receiver(receiver const^) = delete;
@@ -1204,6 +1418,7 @@ public:
     unsafe {
       std::unique_lock<std::mutex> guard(mut st_->lock);
       st_->receiver_alive = false;
+      mut st_->room.notify_all();
       deque<T> left = std2::replace<deque<T>>(^st_->queue, deque<T>{});
       mut guard.unlock();
     }
@@ -1218,7 +1433,7 @@ public:
       detail::channel_state<T>* st = self->st_;
       std::unique_lock<std::mutex> guard(mut st->lock);
       while (st->queue.empty() && st->senders != 0) mut st->ready.wait(mut guard);
-      return mut st->queue.pop_front();
+      return mut st->pop();
     }
   }
 
@@ -1227,7 +1442,7 @@ public:
     unsafe {
       detail::channel_state<T>* st = self->st_;
       std::lock_guard<std::mutex> guard(mut st->lock);
-      return mut st->queue.pop_front();
+      return mut st->pop();
     }
   }
 
@@ -1235,13 +1450,12 @@ public:
   optional<T> recv_for(self const^, chrono::duration timeout) noexcept safe {
     unsafe {
       detail::channel_state<T>* st = self->st_;
-      auto deadline = std::chrono::steady_clock::now() +
-                      std::chrono::nanoseconds(timeout.count() > 0 ? timeout.count() : 0);
+      auto deadline = detail::deadline_after(timeout);
       std::unique_lock<std::mutex> guard(mut st->lock);
       while (st->queue.empty() && st->senders != 0) {
         if (mut st->ready.wait_until(mut guard, deadline) == std::cv_status::timeout) break;
       }
-      return mut st->queue.pop_front();
+      return mut st->pop();
     }
   }
 
@@ -1249,11 +1463,22 @@ public:
 };
 
 // A new channel: values sent through any copy of the sender arrive at the
-// receiver in the order each sender sent them (Rust's mpsc::channel).
+// receiver in the order each sender sent them (Rust's mpsc::channel). Its
+// queue grows without limit.
 template<class T>
 (sender<T>, receiver<T>) channel() safe {
+  return channel<T>(~std::size_t(0));
+}
+
+// A channel whose queue holds at most capacity values, so that senders which
+// are faster than the receiver wait for it (Rust's sync_channel). Panics if
+// capacity is zero.
+template<class T>
+(sender<T>, receiver<T>) channel(std::size_t capacity) safe {
+  if (capacity == 0) panic("channel with a capacity of zero");
   unsafe {
-    detail::channel_state<T>* st = allocated_or_panic(new(std::nothrow) detail::channel_state<T>());
+    detail::channel_state<T>* st =
+        allocated_or_panic(new(std::nothrow) detail::channel_state<T>(capacity));
     return (sender<T>(st), receiver<T>(st));
   }
 }
@@ -1285,6 +1510,9 @@ impl receiver<T>: make_iter {
 
 ////////////////////////////////////////////////////////////////////////////////
 // thread.h
+
+template<class R+>
+class join_handle;
 
 class thread
 {
@@ -1423,6 +1651,20 @@ public:
     mut t_.detach();
   }
 
+  // Calls f(args...) on a new thread, whose result the handle's join gives
+  // (Rust's thread::spawn). As with the constructor, f and args must be send
+  // and good for /static; so must the result. A thread without a result is
+  // started by the constructor.
+  template<class F+, class ...Args+>
+  static auto spawn/(where F: static, Args...: static)(F f, Args... args) safe
+    -> join_handle<decltype(f(rel args...))>
+  requires(
+    F~is_send &&
+    (Args~is_send && ...) &&
+    safe(mut f(rel args...)) &&
+    !std::is_void_v<decltype(f(rel args...))> &&
+    decltype(f(rel args...))~is_send);
+
   // The number of threads the machine can run at once, at least 1 (Rust's
   // available_parallelism).
   static unsigned hardware_concurrency() noexcept safe {
@@ -1437,6 +1679,59 @@ public:
     forget(rel self);
   }
 };
+
+// A running thread and the place where it leaves its result (Rust's
+// JoinHandle). Dropping the handle lets the thread run on, and its result is
+// dropped by whichever of the two ends last.
+template<class R+>
+class join_handle
+{
+  using slot = arc<mutex<optional<R>>>;
+
+  thread thread_;
+  slot result_;
+
+  friend class thread;
+
+  explicit join_handle(thread t, slot result) noexcept safe
+    : thread_(rel t), result_(rel result)
+  {
+  }
+
+  template<class F, class... Args>
+  static void run/(where R: static, F: static, Args...: static)(slot result, F f, Args... args) safe
+  {
+    R r = mut f(rel args...);
+    auto guard = result->lock();
+    mut *guard = .some(rel r);
+  }
+
+public:
+  // Blocks until the thread has returned and gives its result.
+  R join(self) safe {
+    slot result = rel self.result_;
+    (rel self.thread_).join();
+    auto guard = result->lock();
+    return (mut *guard).take().or_panic();
+  }
+};
+
+template<class F+, class ...Args+>
+auto thread::spawn/(where F: static, Args...: static)(F f, Args... args) safe
+  -> join_handle<decltype(f(rel args...))>
+requires(
+  F~is_send &&
+  (Args~is_send && ...) &&
+  safe(mut f(rel args...)) &&
+  !std::is_void_v<decltype(f(rel args...))> &&
+  decltype(f(rel args...))~is_send)
+{
+  using R = decltype(f(rel args...));
+  using handle = join_handle<R>;
+  typename handle::slot result(mutex<optional<R>>(.none));
+  thread t(&handle::template run<F, Args...>, cpy result, rel f, rel args...);
+  return handle(rel t, rel result);
+}
 
 ////////////////////////////////////////////////////////////////////////////////
 // The interface impls of arc.
