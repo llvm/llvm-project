@@ -200,6 +200,10 @@ static xegpu::DistributeLayoutAttr getLayoutFromUsePoints(Value result) {
   return layout;
 }
 
+static xegpu::DistributeLayoutAttr
+getSliceParentOnDims(xegpu::SliceAttr sliceLayout,
+                     ArrayRef<int64_t> reductionDims);
+
 static constexpr unsigned kMaxRematerializableChainOps = 16;
 
 /// Accept pure vector generators and elementwise ops that preserve vector
@@ -292,6 +296,27 @@ static void propagateResultsToRegularOperands(Operation *op) {
   if (!resLayout)
     return;
 
+  // A reduction result is sliced on the reduction dims, but its use may slice
+  // the same layout on other dims: a shape_cast from 1x16 to 1x1x16 does not
+  // tell which unit dim was expanded. Permute the parent to match the op.
+  auto reduction = dyn_cast<vector::MultiDimReductionOp>(op);
+  if (reduction) {
+    ArrayRef<int64_t> reductionDims = reduction.getReductionDims();
+    auto slice = dyn_cast<xegpu::SliceAttr>(resLayout);
+    if (!slice)
+      return;
+    if (slice.getDims().asArrayRef() != reductionDims) {
+      xegpu::DistributeLayoutAttr parent =
+          getSliceParentOnDims(slice, reductionDims);
+      if (!parent ||
+          parent.getRank() != reduction.getSourceVectorType().getRank())
+        return;
+      resLayout = xegpu::SliceAttr::get(
+          op->getContext(), parent,
+          DenseI64ArrayAttr::get(op->getContext(), reductionDims));
+    }
+  }
+
   // Recover layout for TensorDesc type results by updating the type to include
   // the layout.
   if (auto tdescTy = dyn_cast<xegpu::TensorDescType>(resultType);
@@ -300,7 +325,7 @@ static void propagateResultsToRegularOperands(Operation *op) {
 
   // Recover layout for vector type results, or for multi-reduction ops which
   // may reduce to a scalar that still needs a layout.
-  if (isa<VectorType>(resultType) || isa<vector::MultiDimReductionOp>(op))
+  if (isa<VectorType>(resultType) || reduction)
     xegpu::setTemporaryLayout(result, resLayout);
 
   if (isa<vector::DeinterleaveOp>(op))
@@ -309,7 +334,9 @@ static void propagateResultsToRegularOperands(Operation *op) {
   for (OpOperand &opr : op->getOpOperands()) {
     xegpu::DistributeLayoutAttr operandLayout =
         xegpu::inferSourceLayoutFromResultForNonAnchorOp(opr, resLayout);
-    if (isa<VectorType>(opr.get().getType()) && operandLayout)
+    // The scalar accumulator of a reduction may be the result of another one,
+    // which needs the layout too.
+    if ((isa<VectorType>(opr.get().getType()) || reduction) && operandLayout)
       xegpu::setTemporaryLayout(opr, operandLayout);
   }
 }
@@ -1444,6 +1471,84 @@ getSliceParentOnDims(xegpu::SliceAttr sliceLayout,
     perm.push_back(llvm::is_contained(reductionDims, dim) ? *sliced++
                                                           : *kept++);
   return isIdentityPermutation(perm) ? parent : parent.transposeDims(perm);
+}
+
+/// Fills the lane_layout, lane_data and order `layout` is missing from
+/// `reference`, the layout of the same value on the other side of the
+/// propagation.
+xegpu::DistributeLayoutAttr
+xegpu::completeLaneFieldsFrom(xegpu::DistributeLayoutAttr layout,
+                              xegpu::DistributeLayoutAttr reference) {
+  // The effective lane_layout of a slice over all dims is empty even when its
+  // parent has one, so look at the parent.
+  auto hasLaneLayout = [](xegpu::DistributeLayoutAttr attr) {
+    while (auto slice = dyn_cast<xegpu::SliceAttr>(attr))
+      attr = slice.getParent();
+    return !attr.getEffectiveLaneLayoutAsInt().empty();
+  };
+  if (!layout || !reference || layout.getRank() != reference.getRank() ||
+      hasLaneLayout(layout) || !hasLaneLayout(reference))
+    return layout;
+
+  MLIRContext *context = layout.getContext();
+  if (auto plain = dyn_cast<xegpu::LayoutAttr>(layout)) {
+    if (auto plainReference = dyn_cast<xegpu::LayoutAttr>(reference))
+      return xegpu::LayoutAttr::get(
+          context, plain.getSgLayout(), plain.getSgData(), plain.getInstData(),
+          plainReference.getLaneLayout(), plainReference.getLaneData(),
+          plainReference.getOrder());
+    return plain.setLaneLayoutAndData(reference.getEffectiveLaneLayoutAsInt(),
+                                      reference.getEffectiveLaneDataAsInt());
+  }
+
+  xegpu::SliceAttr slice = cast<xegpu::SliceAttr>(layout).flatten();
+  auto parent = cast<xegpu::LayoutAttr>(slice.getParent());
+  SmallVector<int64_t> instData = parent.getEffectiveInstDataAsInt();
+  auto fitsInstData = [&](ArrayRef<int64_t> laneLayout,
+                          ArrayRef<int64_t> laneData) {
+    return instData.empty() ||
+           isValidLaneLayout(instData, laneLayout, laneData);
+  };
+
+  auto referenceSlice = dyn_cast<xegpu::SliceAttr>(reference);
+  if (referenceSlice)
+    referenceSlice = referenceSlice.flatten();
+  // Both layouts slice as many dims, so their parents correspond dim by dim.
+  if (auto referenceParent = dyn_cast_if_present<xegpu::LayoutAttr>(
+          getSliceParentOnDims(referenceSlice, slice.getDims().asArrayRef()));
+      referenceParent &&
+      fitsInstData(referenceParent.getEffectiveLaneLayoutAsInt(),
+                   referenceParent.getEffectiveLaneDataAsInt()))
+    return xegpu::SliceAttr::get(
+        context, completeLaneFieldsFrom(parent, referenceParent),
+        slice.getDims());
+
+  if (slice.getRank() == 0)
+    return layout;
+
+  // Otherwise keep the lanes of the dims both have. The lanes left over hold
+  // copies of the value, so they go to a sliced dim.
+  xegpu::DistributeLayoutAttr referenceParent =
+      referenceSlice ? referenceSlice.getParent() : reference;
+  auto completed = cast<xegpu::SliceAttr>(
+      slice.setLaneLayoutAndData(reference.getEffectiveLaneLayoutAsInt(),
+                                 reference.getEffectiveLaneDataAsInt()));
+  SmallVector<int64_t> laneLayout =
+      completed.getParent().getEffectiveLaneLayoutAsInt();
+  SmallVector<int64_t> laneData =
+      completed.getParent().getEffectiveLaneDataAsInt();
+  int64_t spareLanes =
+      computeProduct(referenceParent.getEffectiveLaneLayoutAsInt()) /
+      computeProduct(laneLayout);
+  for (int64_t dim : llvm::reverse(slice.getDims().asArrayRef())) {
+    laneLayout[dim] = spareLanes;
+    if (fitsInstData(laneLayout, laneData))
+      return xegpu::SliceAttr::get(
+          context, parent.setLaneLayoutAndData(laneLayout, laneData),
+          slice.getDims());
+    laneLayout[dim] = 1;
+  }
+  return layout;
 }
 
 /// Derives (lane_layout, lane_data, inst_data, order) for a

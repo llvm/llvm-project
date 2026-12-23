@@ -1021,43 +1021,19 @@ void LayoutPropagation::visitConvertLayoutOp(xegpu::ConvertLayoutOp convert,
                                              LayoutsMutRef operands,
                                              LayoutsMutRef results) {
 
-  // TODO: fix if one of the layouts is a slice layout
-  auto targetLayoutAttr =
-      dyn_cast<xegpu::LayoutAttr>(convert.getTargetLayoutAttr());
-  // input_layout is optional, so it may be null.
-  auto inputLayoutAttr =
-      dyn_cast_if_present<xegpu::LayoutAttr>(convert.getInputLayoutAttr());
-
-  // The result's propagated layout is authoritative for the converted value.
-  // Fill the lane_layout / lane_data / order parameters the target_layout is
-  // missing from it (sg_layout / sg_data / inst_data are left as-is), so the
-  // target stays consistent with what is actually propagated downstream.
-  auto resultLayoutAttr = dyn_cast_if_present<xegpu::LayoutAttr>(results[0]);
-  if (resultLayoutAttr && targetLayoutAttr) {
-    if (layoutKind == xegpu::LayoutKind::InstData &&
-        !targetLayoutAttr.getLaneLayout()) {
-      targetLayoutAttr = xegpu::LayoutAttr::get(
-          convert.getContext(), targetLayoutAttr.getSgLayout(),
-          targetLayoutAttr.getSgData(), targetLayoutAttr.getInstData(),
-          resultLayoutAttr.getLaneLayout(), resultLayoutAttr.getLaneData(),
-          resultLayoutAttr.getOrder());
-      convert.setTargetLayoutAttr(targetLayoutAttr);
-    }
-  }
-
-  // Fill only the lane_layout / lane_data / order parameters the input_layout
-  // is missing from the target_layout (sg_layout / sg_data / inst_data are left
-  // as-is), so the producer side receives a fully-populated lane layout.
-  if (inputLayoutAttr && targetLayoutAttr) {
-    if (layoutKind == xegpu::LayoutKind::InstData &&
-        !inputLayoutAttr.getLaneLayout()) {
-      auto merged = xegpu::LayoutAttr::get(
-          convert.getContext(), inputLayoutAttr.getSgLayout(),
-          inputLayoutAttr.getSgData(), inputLayoutAttr.getInstData(),
-          targetLayoutAttr.getLaneLayout(), targetLayoutAttr.getLaneData(),
-          targetLayoutAttr.getOrder());
-      convert.setInputLayoutAttr(merged);
-    }
+  // Fill only the lane_layout / lane_data / order parameters a layout is
+  // missing; sg_layout / sg_data / inst_data are left as-is. The result's
+  // propagated layout is authoritative for the converted value, so it completes
+  // the target_layout, which in turn completes the input_layout. The target
+  // then stays consistent with what is propagated downstream, and the producer
+  // side receives a fully-populated lane layout.
+  if (layoutKind == xegpu::LayoutKind::InstData) {
+    convert.setTargetLayoutAttr(xegpu::completeLaneFieldsFrom(
+        convert.getTargetLayoutAttr(), results[0]));
+    // input_layout is optional, so it may be null.
+    if (xegpu::DistributeLayoutAttr inputLayout = convert.getInputLayoutAttr())
+      convert.setInputLayoutAttr(xegpu::completeLaneFieldsFrom(
+          inputLayout, convert.getTargetLayoutAttr()));
   }
 
   // Propagate the effective input layout to the source operand.

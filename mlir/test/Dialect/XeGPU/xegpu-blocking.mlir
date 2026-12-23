@@ -431,6 +431,29 @@ gpu.module @test_kernel {
 }
 
 // -----
+// The lane fields of a scalar convert_layout survive: they are what the layout of
+// the reduction is recovered from.
+#a = #xegpu.layout<inst_data = [8, 16], lane_layout = [1, 16], lane_data = [1, 1]>
+gpu.module @test_kernel {
+  // CHECK-LABEL: gpu.func @convert_layout_scalar_with_lanes
+  // CHECK: %[[RED:.*]] = vector.multi_reduction <add>, %{{.*}}, %{{.*}} [0, 1] : vector<8x16xf16> to f16
+  // CHECK: %[[CVT:.*]] = xegpu.convert_layout %[[RED]]
+  // CHECK-SAME: input_layout = #xegpu.slice<#xegpu.layout<lane_layout = [1, 16], lane_data = [1, 1]>, dims = [0, 1]>
+  // CHECK-SAME: target_layout = #xegpu.slice<#xegpu.layout<lane_layout = [1, 16], lane_data = [1, 1]>, dims = [0, 1]>
+  // CHECK: memref.store %[[CVT]]
+  gpu.func @convert_layout_scalar_with_lanes(%arg0: memref<8x16xf16>, %arg1: memref<4xf16>) {
+    %acc = arith.constant 0.000000e+00 : f16
+    %c0 = arith.constant 0 : index
+    %a_tdesc = xegpu.create_nd_tdesc %arg0 : memref<8x16xf16> -> !xegpu.tensor_desc<8x16xf16, #a>
+    %a = xegpu.load_nd %a_tdesc[0, 0] <{layout = #a}>: !xegpu.tensor_desc<8x16xf16, #a> -> vector<8x16xf16>
+    %a_reduce = vector.multi_reduction <add>, %a, %acc [0, 1] : vector<8x16xf16> to f16
+    %0 = xegpu.convert_layout %a_reduce <{input_layout = #xegpu.slice<#a, dims = [0, 1]>, target_layout = #xegpu.slice<#a, dims = [0, 1]>}> : f16
+    memref.store %0, %arg1[%c0] : memref<4xf16>
+    gpu.return
+  }
+}
+
+// -----
 
 #in = #xegpu.slice<#xegpu.layout<inst_data = [1, 16]>, dims = [1]>
 #out = #xegpu.slice<#xegpu.layout<inst_data = [1, 16], lane_layout = [1, 16], lane_data = [1, 1]>, dims = [1]>

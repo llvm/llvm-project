@@ -836,8 +836,20 @@ struct UnrollConvertLayoutOp : public UnrollPattern<xegpu::ConvertLayoutOp> {
     if (!inputLayout || !targetLayout)
       return rewriter.notifyMatchFailure(op, "missing layout attributes.");
 
+    // A scalar has nothing to unroll. Keep the op if any layout is left,
+    // because it is the only anchor from which the layout of the reduction that
+    // produces the scalar can be recovered.
     if (valType.isIntOrFloat()) {
-      rewriter.replaceOp(op, op.getSource());
+      xegpu::DistributeLayoutAttr newInput = inputLayout.dropInstData();
+      xegpu::DistributeLayoutAttr newTarget = targetLayout.dropInstData();
+      if (!newInput || !newTarget) {
+        rewriter.replaceOp(op, op.getSource());
+        return success();
+      }
+      if (newInput == inputLayout && newTarget == targetLayout)
+        return rewriter.notifyMatchFailure(op, "no inst_data to drop.");
+      rewriter.replaceOpWithNewOp<xegpu::ConvertLayoutOp>(
+          op, valType, op.getSource(), newInput, newTarget);
       return success();
     }
 

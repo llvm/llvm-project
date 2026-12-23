@@ -405,6 +405,13 @@ DistributeLayoutAttr setupStoreMatrixAnchorLayout(LayoutKind layoutKind,
                                                   int numSg,
                                                   const uArch::uArch *uArch);
 
+/// Fills the lane_layout, lane_data and order that `layout` is missing from
+/// `reference`, a layout of the same value. Either may be a slice. Returns
+/// `layout` unchanged if it already has lane fields, if `reference` has none,
+/// or if they do not fit the inst_data of a slice `layout`.
+DistributeLayoutAttr completeLaneFieldsFrom(DistributeLayoutAttr layout,
+                                            DistributeLayoutAttr reference);
+
 /// If the consumer layout has only inst_data (no lane_layout/lane_data),
 /// completes it by running the corresponding scatter-style Lane-kind setup
 /// rule with inst_data as the destination shape. The resulting lane info is
