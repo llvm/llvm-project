@@ -28861,3 +28861,91 @@ taken. A late optimization pass will convert this intrinsic to either
 `llvm.cond.loop(true)` or `llvm.cond.loop(pred)`, where `pred`
 is a predicate for a conditional branch leading to the intrinsic call,
 if possible.
+
+### BorrowSanitizer Intrinsics
+
+The BorrowSanitizer (`BorSan`) intrinsics are experimental markers emitted by
+frontends (such as `rustc`) to convey aliasing retag operations through
+middle-end passes until BorrowSanitizer instrumentation runs.
+
+(llvm.borsan.retag.reg)=
+
+#### '`llvm.borsan.retag.reg`' Intrinsic
+
+##### Syntax:
+
+```
+declare ptr @llvm.borsan.retag.reg(ptr %ptr, i64 immarg %size,
+                                   i8 immarg %perms, ptr %im_layout_ptr,
+                                   ptr %pin_layout_ptr) nomerge nounwind
+```
+
+##### Overview:
+
+The '`llvm.borsan.retag.reg`' intrinsic retags an address-space-0 pointer value
+in an SSA register and returns an alias carrying updated BorrowSanitizer
+provenance.
+
+##### Arguments:
+
+* `ptr`: The address-space-0 pointer value being retagged.
+* `size`: An immediate `i64` (`immarg`) giving the size in bytes of the pointee
+  region covered by the retag.
+* `perms`: An immediate `i8` (`immarg`) bitfield encoding BorrowSanitizer
+  permission and retag flags (such as mutable/shared borrow kind and
+  function-entry protector state).
+* `im_layout_ptr`: A constant pointer to a static layout table describing
+  interior-mutable byte ranges within the pointee, or `null` if none.
+* `pin_layout_ptr`: A constant pointer to a static layout table describing
+  pinned byte ranges within the pointee, or `null` if none.
+
+##### Semantics:
+
+This intrinsic carries `nomerge` and `nounwind` and is conservatively modeled
+as reading and writing arbitrary memory, preventing middle-end passes from
+merging, hoisting, sinking, eliminating, or reordering retag points across
+memory accesses. It returns a pointer with the same address as `ptr` (without
+the `returned` attribute so optimizers preserve the retagged SSA value).
+
+The BorrowSanitizer instrumentation pass lowers '`llvm.borsan.retag.reg`' in
+functions with the `sanitize_borrow` attribute into runtime retag calls and
+shadow provenance updates. In unsanitized functions, the pass replaces each
+call with its `ptr` operand and erases the intrinsic. This intrinsic is not
+expected to reach instruction selection.
+
+(llvm.borsan.retag.mem)=
+
+#### '`llvm.borsan.retag.mem`' Intrinsic
+
+##### Syntax:
+
+```
+declare void @llvm.borsan.retag.mem(ptr %ptr, i64 immarg %size,
+                                    i8 immarg %perms, ptr %im_layout_ptr,
+                                    ptr %pin_layout_ptr) nomerge nounwind
+```
+
+##### Overview:
+
+The '`llvm.borsan.retag.mem`' intrinsic retags a pointer stored in memory at
+`ptr` in-place, without requiring the frontend to load and store through
+potentially read-only memory locations.
+
+##### Arguments:
+
+* `ptr`: An address-space-0 pointer to the memory location holding the pointer
+  to be retagged.
+* `size`, `perms`, `im_layout_ptr`, `pin_layout_ptr`: Same as
+  {ref}`llvm.borsan.retag.reg <llvm.borsan.retag.reg>`.
+
+##### Semantics:
+
+Like '`llvm.borsan.retag.reg`', this intrinsic carries `nomerge` and `nounwind`
+and is conservatively modeled as reading and writing arbitrary memory. It
+updates the BorrowSanitizer shadow provenance for the pointer stored at `ptr`
+without modifying the stored pointer value itself.
+
+The BorrowSanitizer instrumentation pass lowers '`llvm.borsan.retag.mem`' in
+functions with the `sanitize_borrow` attribute into runtime retag calls and
+shadow memory updates, and erases it in unsanitized functions. This intrinsic
+is not expected to reach instruction selection.

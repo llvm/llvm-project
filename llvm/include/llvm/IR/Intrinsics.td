@@ -2978,7 +2978,7 @@ def int_protected_field_ptr :
 // Parameters: (ptr, size, perms, im_layout_ptr, pin_layout_ptr).
 def int_borsan_retag_reg :
   Intrinsic<[llvm_ptr_ty],
-            [llvm_ptr_ty, llvm_anyint_ty, llvm_i8_ty, llvm_ptr_ty, llvm_ptr_ty],
+            [llvm_ptr_ty, llvm_i64_ty, llvm_i8_ty, llvm_ptr_ty, llvm_ptr_ty],
             [IntrNoMerge, ImmArg<ArgIndex<1>>, ImmArg<ArgIndex<2>>]>;
 
 // Retags a pointer stored in memory at `ptr` in-place (without loading/storing
@@ -2986,7 +2986,7 @@ def int_borsan_retag_reg :
 // Parameters: Same as the above `int_borsan_retag_reg`.
 def int_borsan_retag_mem :
   Intrinsic<[],
-            [llvm_ptr_ty, llvm_anyint_ty, llvm_i8_ty, llvm_ptr_ty, llvm_ptr_ty],
+            [llvm_ptr_ty, llvm_i64_ty, llvm_i8_ty, llvm_ptr_ty, llvm_ptr_ty],
             [IntrNoMerge, ImmArg<ArgIndex<1>>, ImmArg<ArgIndex<2>>]>;
 
 //===----------------------------------------------------------------------===//
