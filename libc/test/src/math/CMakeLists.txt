@@ -2301,6 +2301,7 @@ add_fp_unittest(
     libc.src.math.hypotf
     libc.src.__support.FPUtil.fp_bits
     libc.src.__support.math.hypotf_double_eval
+    libc.src.__support.math.hypotf_float_eval
     libc.src.__support.math.hypotf_integer_eval
 )
 
