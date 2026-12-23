@@ -1258,6 +1258,11 @@ InstructionCost GCNTTIImpl::getCastInstrCost(unsigned Opcode, Type *Dst,
       return FPTy->isHalfTy() ? FloatCost + Scale(1) : FloatCost;
     }
 
+    // There is no packed conversion from i32 to f32, so a vector is converted
+    // lane by lane.
+    if (SrcBits == 32 && FPTy->isFloatTy() && isa<FixedVectorType>(Src))
+      return Scale(1);
+
     return BaseT::getCastInstrCost(Opcode, Dst, Src, CCH, CostKind, I);
   }
 
