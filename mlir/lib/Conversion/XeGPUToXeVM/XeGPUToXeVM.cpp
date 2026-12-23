@@ -1899,11 +1899,6 @@ class TruncfToXeVMPattern : public OpConversionPattern<arith::TruncFOp> {
 // result type could exceed the bitcast-shuffle lowering's 64-bit fragment
 // limit. Signed widening preserves the eventual signed interpretation of each
 // nibble; unsigned widening preserves its unsigned interpretation.
-//
-// Besides shape casts, slices, extracts, broadcasts and transposes, the data
-// movement can contain single-source vector.shuffle ops, as vector
-// linearization makes of slices: their second operand is either the first one
-// or a poison, which is widened too.
 template <typename ExtOp>
 class HoistI4ExtensionAboveLaneShuffle final : public OpRewritePattern<ExtOp> {
 public:
@@ -1921,6 +1916,9 @@ public:
       return isa_and_present<ub::PoisonOp>(v.getDefiningOp());
     };
     auto isMover = [&](Operation *def) {
+      // A shuffle with a single source (the second operand is the first one
+      // or a poison) is also a mover: it works as a plain extract. Vector
+      // linearization produces such shuffles from extract_strided_slice ops.
       if (auto shuffle = dyn_cast<vector::ShuffleOp>(def))
         return shuffle.getV1() == shuffle.getV2() || isPoison(shuffle.getV2());
       return isa<vector::ShapeCastOp, vector::ExtractStridedSliceOp,
@@ -1979,16 +1977,18 @@ public:
         rewriter, shuffle.getLoc(), wideTy, wide, shuffle.getMode());
     IRMapping mapping;
     mapping.map(shuffle.getResult(), result);
-    // The poison operands of single-source shuffles, widened next to the
-    // shuffle, which dominates every mover.
+    // Extra processing for 'vector.shuffle' ops with a poison operand: the
+    // cloned shuffle needs both operands in i8, so map each i4 poison to a new
+    // i8 one. It is created next to the lane shuffle, which dominates every
+    // mover.
     for (Operation *mover : movers) {
       for (Value operand : mover->getOperands()) {
         if (mapping.contains(operand) || !isPoison(operand))
           continue;
         auto operandTy = cast<VectorType>(operand.getType());
-        mapping.map(operand,
-                    ub::PoisonOp::create(rewriter, shuffle.getLoc(),
-                                         operandTy.clone(rewriter.getI8Type())));
+        mapping.map(operand, ub::PoisonOp::create(
+                                 rewriter, shuffle.getLoc(),
+                                 operandTy.clone(rewriter.getI8Type())));
       }
     }
     for (Operation *mover : llvm::reverse(movers)) {
