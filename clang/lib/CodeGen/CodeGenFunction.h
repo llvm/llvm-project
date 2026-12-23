@@ -3625,6 +3625,12 @@ public:
   /// \p IsLarge says the buffer should be laid out closest to the guard.
   void MarkGSBufferAlloca(llvm::AllocaInst *AI, bool IsLarge);
 
+  /// If this function uses MSVC's /GS (Buffer Security Check) heuristic, mark
+  /// \p AI as not being a GS buffer, which is what every alloca clang
+  /// creates starts as. Under that heuristic an alloca with no marker is
+  /// treated as a buffer, so a marker that gets lost can only add protection.
+  void MarkNotGSBuffer(llvm::AllocaInst *AI);
+
   void EmitAutoVarInit(const AutoVarEmission &emission);
   void EmitAutoVarCleanups(const AutoVarEmission &emission);
   void emitAutoVarTypeCleanup(const AutoVarEmission &emission,

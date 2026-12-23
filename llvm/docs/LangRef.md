@@ -2843,12 +2843,15 @@ fn -> other_fn -> other_fn ; fn is norecurse
     boolean value, and is emitted by clang-cl.
 
     Under this heuristic a function is protected if it allocates a "GS
-    buffer", which is an alloca that the frontend marked with `stack-protector`
-    metadata of value `1`. Whether a given variable is a GS buffer depends on
-    its source-level type, which lowering to IR does not preserve, so
-    classifying the allocations is the frontend's job. That includes an `alloca`
-    with a non-constant element count: it is not recognised from its element
-    count, so the frontend marks it too.
+    buffer". An alloca is a GS buffer unless the frontend marked it with
+    `stack-protector` metadata of value `2`, which says it is not one (or of
+    value `0`, which opts it out altogether). Whether a given variable is a GS
+    buffer depends on its source-level type, which lowering to IR does not
+    preserve, so classifying the allocations is the frontend's job: it marks
+    every alloca that is not a buffer. An alloca with no marker, whether the
+    frontend did not classify it, another frontend or a pass created it, or a
+    pass dropped its marker, is a buffer and is protected. Losing a marker can
+    therefore only add protection.
 
     Unlike `sspstrong`, a local variable merely having its address taken does
     not cause a function to be protected, and no alloca is classified from its
@@ -9218,21 +9221,31 @@ needs one.
 
 The metadata contains a single integer:
 
-- `0` opts the given alloca out of requiring a stack protector.
-- `1` says the given alloca requires a stack protector. Any other non-zero
-  value is treated as `1`.
+- `0` opts the given alloca out of requiring a stack protector, whatever
+  heuristic applies. It is a request, for example from the user, that the
+  alloca not be considered.
+- `1` says the given alloca is a buffer, so it requires a stack protector. Any
+  value other than `0` and `2` is treated as `1`.
+- `2` says the given alloca is not a buffer, a classification the frontend made
+  from source-level information that lowering to IR does not preserve. Under
+  the `"stack-protector-gs-buffer"` heuristic it does not require a stack
+  protector. Under the other heuristics the rules that look for buffers, such
+  as those about arrays, do not apply to it, but the rest of the heuristic
+  does, for example the rule about a local having had its address taken.
 
-The value `1` lets a frontend classify an allocation itself, which is
-necessary when the decision depends on source-level information that lowering
-to IR does not preserve. It says nothing about where the alloca goes in the
-frame; see `stack-protector-layout` below.
+An alloca with no `stack-protector` metadata gets whatever the function's
+heuristic gives it. Under `"stack-protector-gs-buffer"` that is being treated as
+a buffer, so a pass that merges or replaces allocas and drops the metadata can
+only add protection, never remove it.
 
 ```
  %a = alloca [1000 x i8], align 1, !stack-protector !0
  %b = alloca [1000 x i8], align 1, !stack-protector !1
+ %c = alloca i32, align 4, !stack-protector !2
 
 !0 = !{i32 0}
 !1 = !{i32 1}
+!2 = !{i32 2}
 ```
 
 #### '`stack-protector-layout`' Metadata
@@ -9247,9 +9260,8 @@ class the alloca would otherwise get, so a frontend's classification composes
 with the backend's own heuristics.
 
 The metadata contains a single string, either `"small"` or `"large"`. Any
-other operand is ignored. An alloca that `stack-protector` metadata says
-requires a protector but that has no layout metadata is laid out according to
-its size.
+other operand is ignored. An alloca that is treated as a buffer but has no
+layout metadata is laid out according to its size.
 
 ```
  %a = alloca [1000 x i8], align 1, !stack-protector !0, !stack-protector-layout !1

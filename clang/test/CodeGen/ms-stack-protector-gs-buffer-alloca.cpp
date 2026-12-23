@@ -26,12 +26,12 @@ void use(void *);
 
 // An array has to be larger than 4 bytes...
 // CHECK-LABEL: @"?array_4@@YAXXZ"
-// CHECK:         alloca [4 x i8], align 1{{$}}
+// CHECK:         alloca [4 x i8], align 1, !stack-protector ![[NOTBUF:[0-9]+]]
 void array_4() { char a[4]; use(a); }
 
 // ...and have more than two elements.
 // CHECK-LABEL: @"?array_2_elements@@YAXXZ"
-// CHECK:         alloca [2 x i32], align 4{{$}}
+// CHECK:         alloca [2 x i32], align 4, !stack-protector ![[NOTBUF]]
 void array_2_elements() { int a[2]; use(a); }
 
 // For the type of the stack object itself those are the only two conditions, so
@@ -60,7 +60,7 @@ void array_3_shorts() { short a[3]; use(a); }
 
 // Two elements of two bytes each: too small either way.
 // CHECK-LABEL: @"?array_2_chars_nested@@YAXXZ"
-// CHECK:         alloca [2 x [2 x i8]], align 1{{$}}
+// CHECK:         alloca [2 x [2 x i8]], align 1, !stack-protector ![[NOTBUF]]
 void array_2_chars_nested() { char a[2][2]; use(a); }
 
 //--- Aggregates ---------------------------------------------------------------
@@ -79,12 +79,12 @@ struct TwoIntArray { int m[2]; };
 void struct_pointer_free() { PointerFree s; use(&s); }
 
 // CHECK-LABEL: @"?struct_with_pointer@@YAXXZ"
-// CHECK:         alloca %struct.WithPointer, align 8{{$}}
+// CHECK:         alloca %struct.WithPointer, align 8, !stack-protector ![[NOTBUF]]
 void struct_with_pointer() { WithPointer s; use(&s); }
 
 // Exactly 8 bytes, so not larger than 8.
 // CHECK-LABEL: @"?struct_8_bytes@@YAXXZ"
-// CHECK:         alloca %struct.EightBytes, align 4{{$}}
+// CHECK:         alloca %struct.EightBytes, align 4, !stack-protector ![[NOTBUF]]
 void struct_8_bytes() { EightBytes s; use(&s); }
 
 // Holds a pointer, but also contains a GS buffer.
@@ -101,7 +101,7 @@ void struct_nested_buffer() { NestedBuffer s; use(&s); }
 // the same two types fare as locals (see array_of_pointers and
 // array_2_elements).
 // CHECK-LABEL: @"?struct_array_of_pointers@@YAXXZ"
-// CHECK:         alloca %struct.ArrayOfPointers, align 8{{$}}
+// CHECK:         alloca %struct.ArrayOfPointers, align 8, !stack-protector ![[NOTBUF]]
 void struct_array_of_pointers() { ArrayOfPointers s; use(&s); }
 
 // CHECK-LABEL: @"?struct_two_int_array@@YAXXZ"
@@ -119,11 +119,11 @@ struct AnonUnionPointer { union { char b[16]; void *p; }; int n; };
 
 // cl.exe does not look inside an anonymous struct or union for a buffer...
 // CHECK-LABEL: @"?anon_union_buffer@@YAXXZ"
-// CHECK:         alloca %struct.AnonUnionBuffer, align 1{{$}}
+// CHECK:         alloca %struct.AnonUnionBuffer, align 1, !stack-protector ![[NOTBUF]]
 void anon_union_buffer() { AnonUnionBuffer s; use(&s); }
 
 // CHECK-LABEL: @"?anon_struct_buffer@@YAXXZ"
-// CHECK:         alloca %struct.AnonStructBuffer, align 1{{$}}
+// CHECK:         alloca %struct.AnonStructBuffer, align 1, !stack-protector ![[NOTBUF]]
 void anon_struct_buffer() { AnonStructBuffer s; use(&s); }
 
 // ...though the same union as a named member is found.
@@ -133,7 +133,7 @@ void named_union_buffer() { NamedUnionBuffer s; use(&s); }
 
 // A pointer inside one still disqualifies the enclosing aggregate.
 // CHECK-LABEL: @"?anon_union_pointer@@YAXXZ"
-// CHECK:         alloca %struct.AnonUnionPointer, align 8{{$}}
+// CHECK:         alloca %struct.AnonUnionPointer, align 8, !stack-protector ![[NOTBUF]]
 void anon_union_pointer() { AnonUnionPointer s; use(&s); }
 
 //--- Access control -----------------------------------------------------------
@@ -145,11 +145,11 @@ struct PrivateArray { private: char b[16]; };
 // An aggregate only becomes a GS buffer by size if it is plain, publicly
 // accessible data. MSDN does not mention this, but cl.exe applies it.
 // CHECK-LABEL: @"?private_data@@YAXXZ"
-// CHECK:         alloca %class.PrivateData, align 8{{$}}
+// CHECK:         alloca %class.PrivateData, align 8, !stack-protector ![[NOTBUF]]
 void private_data() { PrivateData s; use(&s); }
 
 // CHECK-LABEL: @"?protected_data@@YAXXZ"
-// CHECK:         alloca %struct.ProtectedData, align 8{{$}}
+// CHECK:         alloca %struct.ProtectedData, align 8, !stack-protector ![[NOTBUF]]
 void protected_data() { ProtectedData s; use(&s); }
 
 // The array rule is not subject to it.
@@ -196,7 +196,7 @@ struct HoldsReference { int &r; int a, b; HoldsReference(int &x) : r(x) {} };
 // The vptr is a pointer even though it is not a field, and it counts for a
 // derived class too, where it physically lives in the base subobject.
 // CHECK-LABEL: @"?polymorphic@@YAXXZ"
-// CHECK:         alloca %struct.Polymorphic, align 8{{$}}
+// CHECK:         alloca %struct.Polymorphic, align 8, !stack-protector ![[NOTBUF]]
 void polymorphic() { Polymorphic s; use(&s); }
 
 // A base class is searched for a buffer just like a member.
@@ -207,7 +207,7 @@ void derived() { Derived s; use(&s); }
 // A reference holds an address, so it disqualifies the aggregate just like a
 // pointer does.
 // CHECK-LABEL: @"?holds_reference@@YAXAEAH@Z"
-// CHECK:         alloca %struct.HoldsReference, align 8{{$}}
+// CHECK:         alloca %struct.HoldsReference, align 8, !stack-protector ![[NOTBUF]]
 void holds_reference(int &x) { HoldsReference s(x); use(&s); }
 
 //--- _alloca ------------------------------------------------------------------
@@ -260,7 +260,18 @@ __declspec(safebuffers) void safe() { char a[64]; use(a); }
 // CHECK:         alloca [64 x i8], align 1{{$}}
 __declspec(strict_gs_check) void strict() { char a[64]; use(a); }
 
+//--- Every alloca is classified -----------------------------------------------
+
+// An alloca clang creates for its own purposes, such as the slot that holds a
+// parameter, is not a buffer either, and says so. An alloca with no marker would
+// be treated as a buffer, so nothing may be left unmarked.
+// CHECK-LABEL: @"?every_alloca@@YAHH@Z"
+// CHECK:         %n.addr = alloca i32, align 4, !stack-protector ![[NOTBUF]]
+// CHECK:         %local = alloca i32, align 4, !stack-protector ![[NOTBUF]]
+int every_alloca(int n) { int local = n; return local; }
+
 // CHECK-DAG: ![[FORCE]] = !{i32 1}
 // CHECK-DAG: ![[LARGE]] = !{!"large"}
 // CHECK-DAG: ![[SMALL]] = !{!"small"}
 // CHECK-DAG: ![[IGNORE]] = !{i32 0}
+// CHECK-DAG: ![[NOTBUF]] = !{i32 2}

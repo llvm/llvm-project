@@ -175,6 +175,9 @@ llvm::AllocaInst *CodeGenFunction::CreateTempAlloca(llvm::Type *Ty,
   if (Allocas) {
     Allocas->Add(Alloca);
   }
+  // Not a buffer until something that knows its type says otherwise.
+  if (!ArraySize)
+    MarkNotGSBuffer(Alloca);
   return Alloca;
 }
 

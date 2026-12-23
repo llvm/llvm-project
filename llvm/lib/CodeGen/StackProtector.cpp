@@ -72,8 +72,11 @@ static constexpr const char *GSBufferAttr = "stack-protector-gs-buffer";
 enum SSPAllocaMD : uint32_t {
   /// Ignore this alloca when deciding whether the function needs a protector.
   SSPAMD_Ignore = 0,
-  /// This alloca requires a protector.
+  /// This alloca is a buffer, so it requires a protector.
   SSPAMD_Force = 1,
+  /// This alloca is not a buffer. Under the "stack-protector-gs-buffer"
+  /// heuristic that means it does not require a protector.
+  SSPAMD_NotBuffer = 2,
 };
 
 /// Read the "stack-protector" metadata of \p AI, if it has any.
@@ -84,9 +87,11 @@ static std::optional<uint32_t> getSSPAllocaMD(const AllocaInst &AI) {
   const auto *CI = mdconst::dyn_extract<ConstantInt>(MD->getOperand(0));
   if (!CI)
     return std::nullopt;
-  // Clamp, so that a value from a newer producer errs towards more protection
-  // rather than less.
-  return CI->getLimitedValue(SSPAMD_Force);
+  // An unknown value from a newer producer errs towards more protection rather
+  // than less.
+  uint64_t V = CI->getZExtValue();
+  return V <= SSPAMD_NotBuffer ? static_cast<uint32_t>(V)
+                               : static_cast<uint32_t>(SSPAMD_Force);
 }
 
 /// Read the "stack-protector-layout" metadata of \p AI, if it has any: whether
@@ -527,14 +532,22 @@ bool SSPLayoutAnalysis::requiresStackProtector(Function *F,
   for (const BasicBlock &BB : *F) {
     for (const Instruction &I : BB) {
       if (const AllocaInst *AI = dyn_cast<AllocaInst>(&I)) {
-        if (std::optional<uint32_t> MD = getSSPAllocaMD(*AI)) {
-          if (*MD == SSPAMD_Ignore)
-            continue;
+        std::optional<uint32_t> MD = getSSPAllocaMD(*AI);
+        if (MD && *MD == SSPAMD_Ignore)
+          continue;
 
-          // The frontend said this allocation requires a protector: it knows
-          // things about the allocation that the IR no longer records. This is
-          // how clang-cl communicates MSVC's "GS buffer" analysis. Without
-          // layout metadata, lay it out by size, as an array would be.
+        // Under MSVC's /GS an alloca is a GS buffer unless the frontend said it
+        // is not, so an alloca that lost its marker is still protected: the
+        // marker is only ever a way to ask for less.
+        bool NotBuffer = MD && *MD == SSPAMD_NotBuffer;
+        if (NotBuffer && GSBuffer)
+          continue;
+        if (!NotBuffer && (MD || GSBuffer)) {
+          // The frontend said this allocation is a buffer, or we are under
+          // /GS and it did not say otherwise. This is how clang-cl
+          // communicates MSVC's "GS buffer" analysis, which depends on
+          // information that the IR no longer records. Without layout
+          // metadata, lay it out by size, as an array would be.
           if (!Layout)
             return true;
           std::optional<TypeSize> ForcedSize =
@@ -554,13 +567,9 @@ bool SSPLayoutAnalysis::requiresStackProtector(Function *F,
           continue;
         }
 
-        // Under MSVC's /GS the frontend marks every buffer, including one
-        // allocated with alloca or as a variable length array, so an unmarked
-        // alloca never requires a protector.
-        if (GSBuffer)
-          continue;
-
-        if (AI->isArrayAllocation()) {
+        // The frontend said this is not a buffer, so the rules that look for
+        // one do not apply to it. The rest of the heuristic still does.
+        if (!NotBuffer && AI->isArrayAllocation()) {
           auto RemarkBuilder = [&]() {
             return OptimizationRemark(DEBUG_TYPE, "StackProtectorAllocaOrArray",
                                       &I)
@@ -598,7 +607,8 @@ bool SSPLayoutAnalysis::requiresStackProtector(Function *F,
         }
 
         bool IsLarge = false;
-        if (ContainsProtectableArray(AI->getAllocatedType(), M, SSPBufferSize,
+        if (!NotBuffer &&
+            ContainsProtectableArray(AI->getAllocatedType(), M, SSPBufferSize,
                                      IsLarge, Strong, /*InStruct=*/false)) {
           if (!Layout)
             return true;

@@ -1722,20 +1722,36 @@ void CodeGenFunction::MarkGSBufferAlloca(llvm::AllocaInst *AI, bool IsLarge) {
   if (!MarkGSBuffers || !AI)
     return;
 
-  // An explicit opt-out (see StackProtectorIgnoreAttr) has the last word.
-  if (AI->getMetadata("stack-protector"))
-    return;
+  // An explicit opt-out (see StackProtectorIgnoreAttr) has the last word. A
+  // "not a buffer" marker is only the default every alloca starts with, and a
+  // better-informed classification replaces it.
+  if (const llvm::MDNode *MD = AI->getMetadata("stack-protector"))
+    if (const auto *CI =
+            llvm::mdconst::dyn_extract<llvm::ConstantInt>(MD->getOperand(0)))
+      if (CI->isZero())
+        return;
 
-  // 1 says the alloca requires a protector, and the layout metadata says how
-  // to lay it out if it gets one; see the "stack-protector" and
-  // "stack-protector-layout" metadata in LLVM's LangRef.
+  // 1 says the alloca is a buffer, and the layout metadata says how to lay it
+  // out; see the "stack-protector" and "stack-protector-layout" metadata in
+  // LLVM's LangRef.
   llvm::LLVMContext &Ctx = Builder.getContext();
-  auto *Force = llvm::ConstantAsMetadata::get(Builder.getInt32(1));
-  AI->setMetadata("stack-protector", llvm::MDNode::get(Ctx, {Force}));
+  auto *Buffer = llvm::ConstantAsMetadata::get(Builder.getInt32(1));
+  AI->setMetadata("stack-protector", llvm::MDNode::get(Ctx, {Buffer}));
   AI->setMetadata(
       "stack-protector-layout",
       llvm::MDNode::get(
           Ctx, {llvm::MDString::get(Ctx, IsLarge ? "large" : "small")}));
+}
+
+void CodeGenFunction::MarkNotGSBuffer(llvm::AllocaInst *AI) {
+  if (!MarkGSBuffers || !AI || AI->getMetadata("stack-protector"))
+    return;
+
+  // 2 says the alloca is not a buffer; see the "stack-protector" metadata in
+  // LLVM's LangRef.
+  llvm::LLVMContext &Ctx = Builder.getContext();
+  auto *NotBuffer = llvm::ConstantAsMetadata::get(Builder.getInt32(2));
+  AI->setMetadata("stack-protector", llvm::MDNode::get(Ctx, {NotBuffer}));
 }
 
 void CodeGenFunction::EmitGSBufferStackProtectorMD(llvm::Value *AllocaPtr,

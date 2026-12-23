@@ -28,7 +28,7 @@ void use(const void *);
 // The slot for a discarded trivial return value is anonymous storage, so it is
 // not classified at all.
 // CHECK-LABEL: @"?discard_trivial@@YAXXZ"
-// CHECK:         alloca %struct.Buf, align 1{{$}}
+// CHECK:         alloca %struct.Buf, align 1, !stack-protector ![[NOTBUF:[0-9]+]]
 void discard_trivial() { makeBuf(); }
 
 // Once the type needs a constructor or a destructor to run, the slot holds a
@@ -53,7 +53,7 @@ void local_from_call() { Buf b = makeBuf(); use(&b); }
 // cl.exe builds the copy in the outgoing argument area, which the cookie does
 // not reach, so a trivial argument is not classified.
 // CHECK-LABEL: @"?pass_trivial@@YAXXZ"
-// CHECK:         alloca %struct.Buf, align 1{{$}}
+// CHECK:         alloca %struct.Buf, align 1, !stack-protector ![[NOTBUF]]
 void pass_trivial() { Buf b; takeBuf(b); }
 
 // With a non-trivial type it builds a real object first. It can only then copy
@@ -65,12 +65,12 @@ void pass_ctor() { takeCtor(Ctor()); }
 
 // A user-provided copy constructor has to run on the argument area itself.
 // CHECK-LABEL: @"?pass_copy_ctor@@YAXXZ"
-// CHECK:         alloca %struct.CopyCtor, align 1{{$}}
+// CHECK:         alloca %struct.CopyCtor, align 1, !stack-protector ![[NOTBUF]]
 void pass_copy_ctor() { takeCopyCtor(CopyCtor()); }
 
 // A deleted copy constructor is no better.
 // CHECK-LABEL: @"?pass_no_copy@@YAXXZ"
-// CHECK:         alloca %struct.NoCopy, align 1{{$}}
+// CHECK:         alloca %struct.NoCopy, align 1, !stack-protector ![[NOTBUF]]
 void pass_no_copy() { takeNoCopy(NoCopy()); }
 
 //--- By-value parameters ------------------------------------------------------
@@ -93,9 +93,9 @@ void param_in_register(SmallBuf b) { use(&b); }
 
 // A parameter that is not a GS buffer is left where it is.
 // CHECK-LABEL: @"?param_int@@YAXH@Z"
-// CHECK-NOT:     !stack-protector
-// CHECK:       }
+// CHECK:         alloca i32, align 4, !stack-protector ![[NOTBUF]]
 void param_int(int n) { use(&n); }
 
 // CHECK-DAG: ![[FORCE]] = !{i32 1}
 // CHECK-DAG: ![[LARGE]] = !{!"large"}
+// CHECK-DAG: ![[NOTBUF]] = !{i32 2}
