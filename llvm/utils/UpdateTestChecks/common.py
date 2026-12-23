@@ -25,11 +25,11 @@ from lit.ShellEnvironment import ShellEnvironment
 from lit.ShUtil import ShParseError, ShParser
 from lit.TestingConfig import TestingConfig
 from lit.TestRunner import (
-    CommandDirective,
-    SubstDirective,
+    _parseKeywords as lit_parse_keywords,
     applySubstitutions as lit_apply_substitutions,
     executeShCmd,
     getDefaultSubstitutions,
+    kPdbgRegex,
 )
 
 ##### Common utilities for update_*test_checks.py
@@ -322,7 +322,7 @@ class TestInfo(object):
         self.argv = argv
         self.input_lines = input_lines
         substitutions = _get_substitutions(test, tmpdir, testing_config)
-        self.run_lines = find_run_lines(test, self.input_lines, substitutions)
+        self.run_lines = find_run_lines(test, substitutions)
         self.comment_prefix = comment_prefix
         if self.comment_prefix is None:
             if self.path.endswith(".mir") or self.path.endswith(".txt"):
@@ -584,42 +584,6 @@ def _get_substitutions(sourcepath: str, tmpdir: str, testing_config: TestingConf
     return getDefaultSubstitutions(stub_test, abs_tmpdir, tmp_base)
 
 
-ELSE_RE = re.compile(r"\s*%else\s*%{")
-
-
-def _unwrap(line, nested):
-    """Return the unwrapped text up to the end of the scope (the end of the
-    line, or the closing '%}' if nested), and the rest of the line."""
-    result = ""
-    while line:
-        if nested and line.startswith("%}"):
-            break
-        if line.startswith("%if "):
-            line = line[line.index("%{") + 2 :]
-            branch_if, line = _unwrap(line, nested=True)
-            line = line[2:]  # Eat '%}'.
-            match = ELSE_RE.match(line)
-            if match:
-                _, line = _unwrap(line[match.end() :], nested=True)
-                line = line[2:]
-            result += branch_if
-        else:
-            # Copy text up to the next '%if ', or '%}' if nested.
-            match = re.search(r"%if |%}" if nested else r"%if ", line)
-            end = match.start() if match else len(line)
-            result += line[:end]
-            line = line[end:]
-    return result, line
-
-
-def unwrap_lit_if(run_line):
-    """Replace each `%if <condition> %{ <a> %} [%else %{ <b> %}]` in a RUN line
-    with <a>, without evaluating the condition."""
-    if ELSE_RE.search(run_line):
-        warn("Ignoring the %else branches of RUN line: " + run_line)
-    return _unwrap(run_line, nested=False)[0]
-
-
 @dataclass
 class RunLine:
     """A RUN line such as "sed 's/A/B/' %s | opt -S | FileCheck %s", parsed with
@@ -770,8 +734,7 @@ def run_pipeline(
 
 
 ##### LLVM IR parser
-RUN_LINE_RE = re.compile(r"^\s*(?://|[;#])\s*RUN:(.*)$")
-DEFINE_LINE_RE = re.compile(r"^\s*(?://|[;#])\s*((?:RE)?DEFINE:)(.*)$")
+RUN_LINE_RE = re.compile(r"^\s*(?://|[;#])\s*RUN:\s*(.*)$")
 CHECK_PREFIX_ARG_RE = re.compile(r"--?check-prefix(?P<plural>es)?(?:=(?P<value>.*))?")
 PREFIX_RE = re.compile("^[a-zA-Z0-9_-]+$")
 CHECK_RE = re.compile(
@@ -864,39 +827,20 @@ def debug(*args, **kwargs):
         print(*args, **kwargs)
 
 
-def find_run_lines(test, lines, substitutions=()):
+def find_run_lines(test, substitutions=()):
     debug("Scanning for RUN lines in test file:", test)
-    directives = []
-    for lineno, l in enumerate(lines, start=1):
-        m = RUN_LINE_RE.match(l)
-        if m:
-            keyword, body = "RUN:", m.group(1)
-            if directives and directives[-1].add_continuation(lineno, keyword, body):
-                continue
-            if not body.strip():
-                continue
-            directives.append(CommandDirective(lineno, lineno, keyword, body))
-            continue
-        m = DEFINE_LINE_RE.match(l)
-        if m:
-            keyword, body = m.group(1), m.group(2)
-            if directives and directives[-1].add_continuation(lineno, keyword, body):
-                continue
-            directives.append(
-                SubstDirective(lineno, lineno, keyword, keyword == "DEFINE:", body)
-            )
-
-    # Without a loaded lit config we lack feature flags for %if, so unwrap %if
-    # before lit evaluates conditions as false (and once more in case a DEFINE
-    # expanded into one).
-    for d in directives:
-        if isinstance(d, CommandDirective):
-            d.command = unwrap_lit_if(d.command)
-
-    run_lines = [
-        unwrap_lit_if(l)
-        for l in lit_apply_substitutions(directives, list(substitutions))
-    ]
+    directives = lit_parse_keywords(test, require_script=False)["RUN:"] or []
+    run_lines = []
+    # TODO: Support overriding lit features (or loading them from a build
+    # directory's lit config) so %if/%else conditions can be evaluated instead
+    # of always taking the %if branch.
+    for ln in lit_apply_substitutions(
+        directives, list(substitutions), assume_if_true=True
+    ):
+        m = re.fullmatch(kPdbgRegex, ln)
+        cmd = (m.group(2) if m else ln).strip()
+        if cmd:
+            run_lines.append(cmd)
     debug("Found {} RUN lines in {}:".format(len(run_lines), test))
     for l in run_lines:
         debug("  RUN: {}".format(l))
