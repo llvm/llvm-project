@@ -112,7 +112,7 @@ class BufferedWriter {
   uptr pos_ = 0;
   u64 bytes_flushed_ = 0;
   error_t last_error_ = 0;
-  char buf_[4096];
+  char buf_[16384];
 };
 
 bool WriteSegments(BufferedWriter& writer, ArrayRef<LoadedModule> modules,
