@@ -233,10 +233,10 @@ public:
 
   /// \see TypeSystem::IsOverloadedOperator. \a rhs is std::nullopt for a
   /// unary operator. False if this type is invalid or has no type system.
-  bool IsOverloadedOperator(llvm::StringRef spelling,
-                            std::optional<CompilerType> rhs,
-                            SourceLanguage language,
-                            ExecutionContextScope *exe_scope) const;
+  bool HasOverloadedOperator(llvm::StringRef spelling,
+                             std::optional<CompilerType> rhs,
+                             SourceLanguage language,
+                             ExecutionContextScope *exe_scope) const;
 
   bool IsPointerToVoid() const;
 

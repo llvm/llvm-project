@@ -525,7 +525,7 @@ TEST_F(TestTypeSystemClang, TestIsEnumerationType) {
   }
 }
 
-TEST_F(TestTypeSystemClang, TestIsOverloadedOperator) {
+TEST_F(TestTypeSystemClang, TestHasOverloadedOperator) {
   const SourceLanguage c(eLanguageTypeC);
   const SourceLanguage objc(eLanguageTypeObjC);
   const SourceLanguage objcxx(eLanguageTypeObjC_plus_plus);
@@ -543,29 +543,29 @@ TEST_F(TestTypeSystemClang, TestIsOverloadedOperator) {
 
   // An invalid type has no type system to ask.
   EXPECT_FALSE(
-      CompilerType().IsOverloadedOperator("+", int_type, cxx, nullptr));
+      CompilerType().HasOverloadedOperator("+", int_type, cxx, nullptr));
   // No class or enum operand: the built-in operator.
-  EXPECT_FALSE(int_type.IsOverloadedOperator("+", int_type, cxx, nullptr));
-  EXPECT_FALSE(record_type.GetPointerType().IsOverloadedOperator("+", int_type,
-                                                                 cxx, nullptr));
+  EXPECT_FALSE(int_type.HasOverloadedOperator("+", int_type, cxx, nullptr));
+  EXPECT_FALSE(record_type.GetPointerType().HasOverloadedOperator(
+      "+", int_type, cxx, nullptr));
   // C and Objective-C have no operator overloading; Objective-C++ does.
-  EXPECT_FALSE(enum_type.IsOverloadedOperator("+", enum_type, c, nullptr));
-  EXPECT_FALSE(enum_type.IsOverloadedOperator("+", enum_type, objc, nullptr));
-  EXPECT_TRUE(enum_type.IsOverloadedOperator("+", enum_type, objcxx, nullptr));
+  EXPECT_FALSE(enum_type.HasOverloadedOperator("+", enum_type, c, nullptr));
+  EXPECT_FALSE(enum_type.HasOverloadedOperator("+", enum_type, objc, nullptr));
+  EXPECT_TRUE(enum_type.HasOverloadedOperator("+", enum_type, objcxx, nullptr));
   // A class or enum operand (including qualified/typedef forms) may overload
   // it.
-  EXPECT_TRUE(enum_type.IsOverloadedOperator("+", enum_type, cxx, nullptr));
+  EXPECT_TRUE(enum_type.HasOverloadedOperator("+", enum_type, cxx, nullptr));
   EXPECT_TRUE(
-      const_enum_type.IsOverloadedOperator("+", int_type, cxx, nullptr));
+      const_enum_type.HasOverloadedOperator("+", int_type, cxx, nullptr));
   EXPECT_TRUE(
-      typedef_enum_type.IsOverloadedOperator("+", int_type, cxx, nullptr));
-  EXPECT_TRUE(int_type.IsOverloadedOperator("+", record_type, cxx, nullptr));
-  EXPECT_TRUE(record_type.GetLValueReferenceType().IsOverloadedOperator(
+      typedef_enum_type.HasOverloadedOperator("+", int_type, cxx, nullptr));
+  EXPECT_TRUE(int_type.HasOverloadedOperator("+", record_type, cxx, nullptr));
+  EXPECT_TRUE(record_type.GetLValueReferenceType().HasOverloadedOperator(
       "-", std::nullopt, cxx, nullptr));
   // `=` needs a class left operand; `+=` can be a free function.
-  EXPECT_FALSE(int_type.IsOverloadedOperator("=", enum_type, cxx, nullptr));
-  EXPECT_TRUE(record_type.IsOverloadedOperator("=", int_type, cxx, nullptr));
-  EXPECT_TRUE(int_type.IsOverloadedOperator("+=", enum_type, cxx, nullptr));
+  EXPECT_FALSE(int_type.HasOverloadedOperator("=", enum_type, cxx, nullptr));
+  EXPECT_TRUE(record_type.HasOverloadedOperator("=", int_type, cxx, nullptr));
+  EXPECT_TRUE(int_type.HasOverloadedOperator("+=", enum_type, cxx, nullptr));
 }
 
 TEST_F(TestTypeSystemClang, TestIsIntegerType_BitInt) {

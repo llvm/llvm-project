@@ -387,7 +387,7 @@ bool CompilerType::IsPromotableIntegerType() const {
   return false;
 }
 
-bool CompilerType::IsOverloadedOperator(
+bool CompilerType::HasOverloadedOperator(
     llvm::StringRef spelling, std::optional<CompilerType> rhs,
     SourceLanguage language, ExecutionContextScope *exe_scope) const {
   if (!IsValid())

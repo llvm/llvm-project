@@ -117,8 +117,8 @@ Interpreter::CheckOverloadedOperator(llvm::StringRef spelling, CompilerType lhs,
     return llvm::make_error<DILDiagnosticError>(
         m_expr, llvm::toString(language.takeError()), location);
 
-  if (!lhs.IsOverloadedOperator(spelling, rhs, SourceLanguage(*language),
-                                m_exe_ctx.GetBestExecutionContextScope()))
+  if (!lhs.HasOverloadedOperator(spelling, rhs, SourceLanguage(*language),
+                                 m_exe_ctx.GetBestExecutionContextScope()))
     return llvm::Error::success();
 
   std::string operands = lhs.TypeDescription();
