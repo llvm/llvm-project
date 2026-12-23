@@ -2273,10 +2273,6 @@ public:
   void emitDestroy(Address addr, QualType type, Destroyer *destroyer);
 
   void emitDestructorBody(FunctionArgList &args);
-  mlir::LogicalResult
-  emitDestructorBodyAndCleanups(const CXXDestructorDecl *dtor,
-                                CXXDtorType dtorType, const Stmt *body,
-                                bool isTryBody);
 
   mlir::LogicalResult emitContinueStmt(const clang::ContinueStmt &s);
 

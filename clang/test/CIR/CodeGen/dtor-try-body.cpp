@@ -2,6 +2,7 @@
 // RUN: FileCheck --input-file=%t.cir %s --check-prefix=CIR
 // RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -fexceptions -fcxx-exceptions -fclangir -emit-llvm %s -o %t.ll
 // RUN: FileCheck --input-file=%t.ll %s --check-prefix=LLVM
+// RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -fexceptions -fcxx-exceptions -fclangir -O1 -fstrict-vtable-pointers -DSTRICT_VTABLE_POINTERS -emit-llvm %s -o %t.strict.ll
 
 void body();
 void handler() noexcept;
@@ -124,5 +125,60 @@ WithVirtualBase::~WithVirtualBase() noexcept(false) try {
 // LLVM:       [[VBASE_UNWIND]]:
 // LLVM:         landingpad
 // LLVM-NEXT:          catch ptr null
+// LLVM:         call void @_Z7handlerv(
+// LLVM:         invoke void @__cxa_rethrow()
+
+// Strict vtable pointers for fields of dynamic classes are unimplemented in CIR.
+#ifndef STRICT_VTABLE_POINTERS
+struct VirtualBaseWithMember : virtual Member {
+  Member member;
+  ~VirtualBaseWithMember() noexcept(false);
+};
+
+VirtualBaseWithMember::~VirtualBaseWithMember() noexcept(false) try {
+} catch (...) {
+  handler();
+}
+#endif
+
+// CIR-LABEL: cir.func {{.*}} @_ZN21VirtualBaseWithMemberD2Ev(
+// CIR:         cir.try {
+// CIR:           cir.call @_ZN6MemberD1Ev(
+// CIR-NOT:       cir.call @_ZN6MemberD2Ev(
+// CIR:         } catch all
+// CIR:           cir.call @_Z7handlerv(
+// CIR:           cir.throw
+
+// CIR-LABEL: cir.func {{.*}} @_ZN21VirtualBaseWithMemberD1Ev(
+// CIR:         cir.try {
+// CIR:           cir.cleanup.scope {
+// CIR:             cir.cleanup.scope {
+// CIR:             } cleanup all {
+// CIR:               cir.call @_ZN6MemberD1Ev(
+// CIR:           } cleanup all {
+// CIR:             cir.call @_ZN6MemberD2Ev(
+// CIR:         } catch all
+// CIR:           cir.call @_Z7handlerv(
+// CIR:           cir.throw
+
+// LLVM-LABEL: define {{.*}} void @_ZN21VirtualBaseWithMemberD1Ev(
+// LLVM:         invoke void @_ZN6MemberD1Ev(
+// LLVM-NEXT:          to label %{{[^ ]+}} unwind label %[[FIELD_UNWIND:[^ ]+]]
+// LLVM:         invoke void @_ZN6MemberD2Ev(
+// LLVM-NEXT:          to label %{{[^ ]+}} unwind label %[[VIRTUAL_UNWIND:[^ ]+]]
+// LLVM:       [[FIELD_UNWIND]]:
+// LLVM:         landingpad
+// LLVM:         invoke void @_ZN6MemberD2Ev(
+// LLVM-NEXT:          to label %[[VIRTUAL_OK:[^ ]+]] unwind label %[[DOUBLE_THROW:[^ ]+]]
+// LLVM:       [[VIRTUAL_OK]]:
+// LLVM:         br label %[[SHARED_HANDLER:[^ ]+]]
+// LLVM:       [[DOUBLE_THROW]]:
+// LLVM:         landingpad
+// LLVM:         call void @__clang_call_terminate(
+// LLVM:       [[VIRTUAL_UNWIND]]:
+// LLVM:         landingpad
+// LLVM:         br label %[[SHARED_HANDLER]]
+// LLVM:       [[SHARED_HANDLER]]:
+// LLVM:         call ptr @__cxa_begin_catch(
 // LLVM:         call void @_Z7handlerv(
 // LLVM:         invoke void @__cxa_rethrow()

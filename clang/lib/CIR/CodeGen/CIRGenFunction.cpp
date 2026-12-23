@@ -1031,13 +1031,7 @@ void CIRGenFunction::emitDestructorBody(FunctionArgList &args) {
   }
 
   const auto *tryStmt = dyn_cast_if_present<CXXTryStmt>(body);
-  if (!tryStmt) {
-    (void)emitDestructorBodyAndCleanups(dtor, dtorType, body,
-                                        /*isTryBody=*/false);
-    return;
-  }
-
-  if (getTarget().getCXXABI().isMicrosoft()) {
+  if (tryStmt && getTarget().getCXXABI().isMicrosoft()) {
     cgm.errorNYI(dtor->getSourceRange(), "function-try-block destructor");
     return;
   }
@@ -1046,101 +1040,101 @@ void CIRGenFunction::emitDestructorBody(FunctionArgList &args) {
     const CXXDestructorDecl *dtor;
     CXXDtorType dtorType;
     const Stmt *body;
+    bool isTryBody;
 
     DtorTryBodyEmitter(const CXXDestructorDecl *dtor, CXXDtorType dtorType,
-                       const Stmt *body)
-        : dtor(dtor), dtorType(dtorType), body(body) {}
+                       const Stmt *body, bool isTryBody)
+        : dtor(dtor), dtorType(dtorType), body(body), isTryBody(isTryBody) {}
 
     mlir::LogicalResult operator()(CIRGenFunction &cgf) override {
-      // A 'this' value laundered in the try body cannot be used in a handler.
+      assert(!cir::MissingFeatures::sanitizers());
+
+      // Restore 'this' before emitting any handlers outside the try body.
       llvm::SaveAndRestore restoreThis(cgf.cxxThisValue);
-      return cgf.emitDestructorBodyAndCleanups(dtor, dtorType, body,
-                                               /*isTryBody=*/true);
+      CIRGenFunction::RunCleanupsScope dtorEpilogue(cgf);
+      mlir::LogicalResult bodyRes = mlir::success();
+
+      bool needsVTableInit = (dtorType == Dtor_Base || isTryBody) &&
+                             !CodeGenUtils::canSkipVTablePointerInitialization(
+                                 cgf.getContext(), dtor);
+      // Launder 'this' before entering any cleanup scopes so the laundered
+      // pointer is available in their cleanup regions.
+      if (needsVTableInit && cgf.cgm.getCodeGenOpts().StrictVTablePointers &&
+          cgf.cgm.getCodeGenOpts().OptimizationLevel > 0) {
+        cgf.cxxThisValue = cir::LaunderOp::create(
+            cgf.builder, cgf.getLoc(dtor->getBeginLoc()), cgf.loadCXXThis());
+      }
+
+      // If this is the complete variant, just invoke the base variant.
+      // The epilogue will destruct the virtual bases. For a function-try-block,
+      // all base and member destructors must run before entering a handler.
+      switch (dtorType) {
+      case Dtor_Unified:
+        llvm_unreachable("not expecting a unified dtor");
+      case Dtor_Comdat:
+        llvm_unreachable("not expecting a COMDAT");
+      case Dtor_Deleting:
+      case Dtor_VectorDeleting:
+        llvm_unreachable("already handled deleting case");
+
+      case Dtor_Complete:
+        assert((body || cgf.getTarget().getCXXABI().isMicrosoft()) &&
+               "can't emit a dtor without a body for non-Microsoft ABIs");
+
+        // Enter the cleanup scopes for virtual bases.
+        cgf.enterDtorCleanups(dtor, Dtor_Complete);
+
+        if (!isTryBody) {
+          QualType thisTy = dtor->getFunctionObjectParameterType();
+          cgf.emitCXXDestructorCall(dtor, Dtor_Base, /*forVirtualBase=*/false,
+                                    /*delegating=*/false,
+                                    cgf.loadCXXThisAddress(), thisTy);
+          break;
+        }
+
+        // Fallthrough: act like we're in the base variant.
+        [[fallthrough]];
+
+      case Dtor_Base:
+        assert(body);
+
+        // Enter the cleanup scopes for fields and non-virtual bases.
+        cgf.enterDtorCleanups(dtor, Dtor_Base);
+
+        // Initialize the vtable pointers before entering the body.
+        if (needsVTableInit)
+          cgf.initializeVTablePointers(cgf.getLoc(dtor->getBeginLoc()),
+                                       dtor->getParent());
+
+        if (body) {
+          bodyRes = cgf.emitStmt(body, /*useCurrentScope=*/true);
+        } else {
+          assert(dtor->isImplicit() && "bodyless dtor not implicit");
+          // nothing to do besides what's in the epilogue
+        }
+        // -fapple-kext must inline any call to this dtor into
+        // the caller's body.
+        assert(!cir::MissingFeatures::appleKext());
+
+        break;
+      }
+
+      // Jump out through the epilogue cleanups.
+      dtorEpilogue.forceCleanup();
+
+      return bodyRes;
     }
   };
 
-  // Include the implicit destructor calls in the protected region.
-  DtorTryBodyEmitter emitter(dtor, dtorType, tryStmt->getTryBlock());
-  if (emitCXXTryStmt(*tryStmt, emitter, /*isFnTryBlock=*/true).failed())
+  DtorTryBodyEmitter emitter(dtor, dtorType,
+                             tryStmt ? tryStmt->getTryBlock() : body,
+                             /*isTryBody=*/tryStmt != nullptr);
+  mlir::LogicalResult bodyRes =
+      tryStmt ? emitCXXTryStmt(*tryStmt, emitter, /*isFnTryBlock=*/true)
+              : emitter(*this);
+  if (bodyRes.failed())
     cgm.errorNYI(dtor->getSourceRange(),
                  "emitDestructorBody: emit body statement failed.");
-}
-
-mlir::LogicalResult CIRGenFunction::emitDestructorBodyAndCleanups(
-    const CXXDestructorDecl *dtor, CXXDtorType dtorType, const Stmt *body,
-    bool isTryBody) {
-  assert(!cir::MissingFeatures::sanitizers());
-
-  // Enter the epilogue cleanups.
-  RunCleanupsScope dtorEpilogue(*this);
-  mlir::LogicalResult bodyRes = mlir::success();
-
-  // If this is the complete variant, just invoke the base variant;
-  // the epilogue will destruct the virtual bases.  But we can't do
-  // this optimization if the body is a function-try-block, because
-  // virtual bases must be destroyed before entering a handler.
-  switch (dtorType) {
-  case Dtor_Unified:
-    llvm_unreachable("not expecting a unified dtor");
-  case Dtor_Comdat:
-    llvm_unreachable("not expecting a COMDAT");
-  case Dtor_Deleting:
-  case Dtor_VectorDeleting:
-    llvm_unreachable("already handled deleting case");
-
-  case Dtor_Complete:
-    assert((body || getTarget().getCXXABI().isMicrosoft()) &&
-           "can't emit a dtor without a body for non-Microsoft ABIs");
-
-    // Enter the cleanup scopes for virtual bases.
-    enterDtorCleanups(dtor, Dtor_Complete);
-
-    if (!isTryBody) {
-      QualType thisTy = dtor->getFunctionObjectParameterType();
-      emitCXXDestructorCall(dtor, Dtor_Base, /*forVirtualBase=*/false,
-                            /*delegating=*/false, loadCXXThisAddress(), thisTy);
-      break;
-    }
-
-    // Fallthrough: act like we're in the base variant.
-    [[fallthrough]];
-
-  case Dtor_Base:
-    assert(body);
-
-    bool needsVTableInit =
-        !CodeGenUtils::canSkipVTablePointerInitialization(getContext(), dtor);
-    // Launder 'this' if necessary.
-    if (needsVTableInit && cgm.getCodeGenOpts().StrictVTablePointers &&
-        cgm.getCodeGenOpts().OptimizationLevel > 0) {
-      cxxThisValue = cir::LaunderOp::create(
-          builder, getLoc(dtor->getBeginLoc()), loadCXXThis());
-    }
-
-    // Enter the cleanup scopes for fields and non-virtual bases.
-    enterDtorCleanups(dtor, Dtor_Base);
-
-    // Initialize the vtable pointers before entering the body.
-    if (needsVTableInit)
-      initializeVTablePointers(getLoc(dtor->getBeginLoc()), dtor->getParent());
-
-    if (body) {
-      bodyRes = emitStmt(body, /*useCurrentScope=*/true);
-    } else {
-      assert(dtor->isImplicit() && "bodyless dtor not implicit");
-      // nothing to do besides what's in the epilogue
-    }
-    // -fapple-kext must inline any call to this dtor into
-    // the caller's body.
-    assert(!cir::MissingFeatures::appleKext());
-
-    break;
-  }
-
-  // Jump out through the epilogue cleanups.
-  dtorEpilogue.forceCleanup();
-
-  return bodyRes;
 }
 
 /// Given a value of type T* that may not be to a complete object, construct
