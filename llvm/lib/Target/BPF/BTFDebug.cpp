@@ -626,7 +626,7 @@ void BTFTypeFuncProto::completeType(BTFDebug &BDebug) {
   IsCompleted = true;
 
   DITypeArray Elements = STy->getTypeArray();
-  if (VoidReturn) {
+  if (VoidReturn || Elements.empty()) {
     BTFType.Type = 0;
   } else {
     auto RetType = tryRemoveAtomicType(Elements[0]);
@@ -858,7 +858,10 @@ void BTFDebug::visitSubroutineType(
     const SmallDenseMap<uint32_t, StringRef> &FuncArgNames, uint32_t &TypeId,
     bool VoidReturn) {
   DITypeArray Elements = STy->getTypeArray();
-  uint32_t VLen = Elements.size() - 1;
+  // The type array is empty, without even a return type, if the debug info
+  // has no types, e.g. with -gline-tables-only. Emit a prototype without
+  // return type and parameters then.
+  uint32_t VLen = Elements.empty() ? 0 : Elements.size() - 1;
   if (VLen > BTF::MAX_VLEN)
     return;
 
@@ -1063,15 +1066,6 @@ void BTFDebug::visitArrayType(const DICompositeType *CTy, uint32_t &TypeId) {
   uint32_t ElemTypeId = 0;
   const DIType *ElemType = tryRemoveAtomicType(CTy->getBaseType());
   visitTypeEntry(ElemType, ElemTypeId, false, false);
-  if (!ElemTypeId) {
-    SmallString<128> Message;
-    raw_svector_ostream Err(Message);
-    Err << "unsupported BTF array element type";
-    if (ElemType && !ElemType->getName().empty())
-      Err << " '" << ElemType->getName() << '\'';
-    OS.getContext().reportError({}, Message);
-    // Still register the array so enclosing types can resolve their references.
-  }
 
   // Visit array dimensions.
   DINodeArray Elements = CTy->getElements();
@@ -1236,6 +1230,7 @@ void BTFDebug::visitDerivedType(const DIDerivedType *DTy, uint32_t &TypeId,
 /// will be generated.
 void BTFDebug::visitTypeEntry(const DIType *Ty, uint32_t &TypeId,
                               bool CheckPointer, bool SeenPointer) {
+  TypeId = 0;
   if (!Ty || DIToIdMap.find(Ty) != DIToIdMap.end()) {
     TypeId = DIToIdMap[Ty];
 
@@ -1306,6 +1301,19 @@ void BTFDebug::visitTypeEntry(const DIType *Ty, uint32_t &TypeId,
     visitDerivedType(DTy, TypeId, CheckPointer, SeenPointer);
   else
     llvm_unreachable("Unknown DIType");
+
+  // Members and atomic qualifiers have no BTF record of their own.
+  if (TypeId || Ty->getTag() == dwarf::DW_TAG_member ||
+      Ty->getTag() == dwarf::DW_TAG_atomic_type)
+    return;
+
+  // Record ID zero for error recovery so subsequent visits and references
+  // to the same type resolve without another diagnostic.
+  DIToIdMap[Ty] = 0;
+  SmallString<128> Message("unsupported BTF type");
+  if (StringRef Name = Ty->getName(); !Name.empty())
+    raw_svector_ostream(Message) << " '" << Name << "'";
+  OS.getContext().reportError({}, Message);
 }
 
 void BTFDebug::visitTypeEntry(const DIType *Ty) {
@@ -1605,8 +1613,15 @@ void BTFDebug::beginFunctionImpl(const MachineFunction *MF) {
 
   // Construct subprogram func proto type.
   uint32_t ProtoTypeId, FuncTypeId;
-  uint8_t Scope = SP->isLocalToUnit() ? BTF::FUNC_STATIC : BTF::FUNC_GLOBAL;
-  bool IsNocall = SP->getType()->getCC() == dwarf::DW_CC_nocall;
+  // A function is static if it has local linkage. This is usually because it
+  // is local to its compile unit, but it may also have been internalized
+  // later, e.g. by bpf-linker. The verifier checks global functions on their
+  // own, so this must match the symbol binding.
+  uint8_t Scope =
+      MF->getFunction().hasLocalLinkage() ? BTF::FUNC_STATIC : BTF::FUNC_GLOBAL;
+  // The DW_CC_nocall handling below needs the types in the debug info.
+  bool IsNocall = SP->getType()->getCC() == dwarf::DW_CC_nocall &&
+                  !SP->getType()->getTypeArray().empty();
   bool UseFilteredParams = false;
   bool VoidReturn = MF->getFunction().getReturnType()->isVoidTy();
 

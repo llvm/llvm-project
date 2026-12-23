@@ -708,6 +708,7 @@ NVPTXTargetLowering::NVPTXTargetLowering(const NVPTXTargetMachine &TM,
 
   if (STI.hasCLMAD())
     setOperationAction({ISD::CLMUL, ISD::CLMULH}, MVT::i64, Legal);
+  setOperationAction(ISD::BITREVERSE, MVT::i16, Promote);
   setOperationAction(ISD::BITREVERSE, MVT::i32, Legal);
   setOperationAction(ISD::BITREVERSE, MVT::i64, Legal);
 
@@ -1160,6 +1161,8 @@ NVPTXTargetLowering::NVPTXTargetLowering(const NVPTXTargetMachine &TM,
   setOperationAction({ISD::ATOMIC_CMP_SWAP, ISD::ATOMIC_SWAP, ISD::ATOMIC_LOAD,
                       ISD::ATOMIC_STORE},
                      MVT::i128, Custom);
+
+  setAtomicLoadExtAction(ISD::ZEXTLOAD, MVT::i16, MVT::i8, Legal);
 
   // Now deduce the information based on the above mentioned
   // actions

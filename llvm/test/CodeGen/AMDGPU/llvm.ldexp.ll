@@ -1336,21 +1336,25 @@ define amdgpu_ps half @test_ldexp_f16_i16_uniform(half inreg %a, i16 inreg %b) {
 ; GFX11-SDAG-TRUE16-LABEL: test_ldexp_f16_i16_uniform:
 ; GFX11-SDAG-TRUE16:       ; %bb.0:
 ; GFX11-SDAG-TRUE16-NEXT:    v_ldexp_f16_e64 v0.l, s0, s1
+; GFX11-SDAG-TRUE16-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-SDAG-TRUE16-NEXT:    ; return to shader part epilog
 ;
 ; GFX11-SDAG-FAKE16-LABEL: test_ldexp_f16_i16_uniform:
 ; GFX11-SDAG-FAKE16:       ; %bb.0:
 ; GFX11-SDAG-FAKE16-NEXT:    v_ldexp_f16_e64 v0, s0, s1
+; GFX11-SDAG-FAKE16-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-SDAG-FAKE16-NEXT:    ; return to shader part epilog
 ;
 ; GFX11-GISEL-TRUE16-LABEL: test_ldexp_f16_i16_uniform:
 ; GFX11-GISEL-TRUE16:       ; %bb.0:
 ; GFX11-GISEL-TRUE16-NEXT:    v_ldexp_f16_e64 v0.l, s0, s1
+; GFX11-GISEL-TRUE16-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-GISEL-TRUE16-NEXT:    ; return to shader part epilog
 ;
 ; GFX11-GISEL-FAKE16-LABEL: test_ldexp_f16_i16_uniform:
 ; GFX11-GISEL-FAKE16:       ; %bb.0:
 ; GFX11-GISEL-FAKE16-NEXT:    v_ldexp_f16_e64 v0, s0, s1
+; GFX11-GISEL-FAKE16-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-GISEL-FAKE16-NEXT:    ; return to shader part epilog
   %result = call half @llvm.ldexp.f16.i16(half %a, i16 %b)
   ret half %result
@@ -1378,6 +1382,7 @@ define amdgpu_ps float @test_ldexp_f32_i32_uniform(float inreg %a, i32 inreg %b)
 ; GFX11-LABEL: test_ldexp_f32_i32_uniform:
 ; GFX11:       ; %bb.0:
 ; GFX11-NEXT:    v_ldexp_f32 v0, s0, s1
+; GFX11-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-NEXT:    ; return to shader part epilog
   %result = call float @llvm.ldexp.f32.i32(float %a, i32 %b)
   ret float %result
@@ -1405,6 +1410,7 @@ define amdgpu_ps double @test_ldexp_f64_i32_uniform(double inreg %a, i32 inreg %
 ; GFX11-LABEL: test_ldexp_f64_i32_uniform:
 ; GFX11:       ; %bb.0:
 ; GFX11-NEXT:    v_ldexp_f64 v[0:1], s[0:1], s2
+; GFX11-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-NEXT:    ; return to shader part epilog
   %result = call double @llvm.ldexp.f64.i32(double %a, i32 %b)
   ret double %result

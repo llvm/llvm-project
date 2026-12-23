@@ -1,3 +1,4 @@
+// REQUIRES: aarch64-registered-target || arm-registered-target
 // RUN: %clang_cc1 -triple aarch64 -target-feature +sve -fsyntax-only -verify %s
 // RUN: %clang_cc1 -triple aarch64 -target-feature +sve -fsyntax-only -verify -x c++ %s
 

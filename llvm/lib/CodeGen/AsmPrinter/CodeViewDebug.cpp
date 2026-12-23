@@ -1015,24 +1015,43 @@ void CodeViewDebug::emitBuildInfo() {
 
 void CodeViewDebug::emitNamespaces() {
   auto AddNamespaces = [&](const DINode *Node) {
-    for (const auto *S = dyn_cast_or_null<DIScope>(Node); S; S = S->getScope())
+    const DIScope *S = dyn_cast_or_null<DIScope>(Node);
+    if (const auto *V = dyn_cast_or_null<DIVariable>(Node))
+      S = V->getScope();
+    for (; S; S = S->getScope())
       if (const auto *NS = dyn_cast<DINamespace>(S))
         Namespaces.insert(NS);
   };
   SmallVector<std::string, 8> Modules;
   StringSet<> SeenModules;
-  for (const DICompileUnit *CU : MMI->getModule()->debug_compile_units()) {
-    for (const DIImportedEntity *IE : CU->getImportedEntities()) {
-      AddNamespaces(IE->getScope());
-      AddNamespaces(IE->getEntity());
-      const auto *M = dyn_cast_or_null<DIModule>(IE->getEntity());
-      if (!M || M->getName().empty())
-        continue;
-      std::string Name = getFullyQualifiedName(M);
-      if (SeenModules.insert(Name).second)
-        Modules.push_back(std::move(Name));
-    }
-  }
+  SmallVector<std::pair<std::string, StringRef>, 8> IncludePaths;
+  auto AddImport = [&](const DIImportedEntity *IE) {
+    AddNamespaces(IE->getScope());
+    AddNamespaces(IE->getEntity());
+    const auto *M = dyn_cast_or_null<DIModule>(IE->getEntity());
+    if (!M || M->getName().empty())
+      return;
+    std::string Name = getFullyQualifiedName(M);
+    if (!SeenModules.insert(Name).second)
+      return;
+    if (!M->getIncludePath().empty())
+      IncludePaths.emplace_back("include-path." + Name, M->getIncludePath());
+    Modules.push_back(std::move(Name));
+  };
+  auto AddLocalImports = [&](const DISubprogram *SP) {
+    for (const MDNode *N : SP->getRetainedNodes())
+      if (const auto *IE = dyn_cast<DIImportedEntity>(N))
+        AddImport(IE);
+  };
+
+  for (const DICompileUnit *CU : MMI->getModule()->debug_compile_units())
+    for (const DIImportedEntity *IE : CU->getImportedEntities())
+      AddImport(IE);
+  for (const auto &P : FnDebugInfo)
+    if (const DISubprogram *SP = P.first->getSubprogram())
+      AddLocalImports(SP);
+  for (const DISubprogram *SP : InlinedSubprograms)
+    AddLocalImports(SP);
 
   SmallVector<StringRef, 8> Names;
   for (const DINamespace *NS : Namespaces)
@@ -1049,7 +1068,53 @@ void CodeViewDebug::emitNamespaces() {
     emitNullTerminatedSymbolName(OS, Name);
     endSymbolRecord(RecordEnd);
   }
+  // CodeView has no field for the include path of a module (the directory of
+  // its module map, for example), so describe it as a key/value pair.
+  emitEnvBlock(IncludePaths);
   endCVSubsection(SymbolsEnd);
+}
+
+void CodeViewDebug::emitEnvBlock(
+    ArrayRef<std::pair<std::string, StringRef>> Fields) {
+  // An S_ENVBLOCK is a reserved byte followed by a list of strings ending with
+  // an empty one, so readers stop at the first empty key or value: skip pairs
+  // that have one. A pair whose fields are capped at MaxFieldLength always fits
+  // in a record; start a new record when the next pair would not.
+  constexpr size_t MaxFieldLength = 0x7E00;
+  constexpr size_t MaxPayloadLength = 0xF000;
+  MCSymbol *RecordEnd = nullptr;
+  size_t PayloadLength = 0;
+  auto EndRecord = [&] {
+    OS.AddComment("End of fields");
+    OS.emitInt8(0);
+    endSymbolRecord(RecordEnd);
+    RecordEnd = nullptr;
+  };
+  auto EmitField = [&](StringRef Comment, StringRef Field) {
+    SmallString<64> Str(Field.take_front(MaxFieldLength));
+    Str.push_back('\0');
+    OS.AddComment(Comment);
+    OS.emitBytes(Str);
+  };
+  for (const auto &[Key, Value] : Fields) {
+    if (Key.empty() || Value.empty())
+      continue;
+    size_t PairLength = std::min(Key.size(), MaxFieldLength) +
+                        std::min(Value.size(), MaxFieldLength) + 2;
+    if (RecordEnd && PayloadLength + PairLength > MaxPayloadLength)
+      EndRecord();
+    if (!RecordEnd) {
+      RecordEnd = beginSymbolRecord(SymbolKind::S_ENVBLOCK);
+      OS.AddComment("Reserved");
+      OS.emitInt8(0);
+      PayloadLength = 1;
+    }
+    EmitField("Key", Key);
+    EmitField("Value", Value);
+    PayloadLength += PairLength;
+  }
+  if (RecordEnd)
+    EndRecord();
 }
 
 void CodeViewDebug::emitInlineeLinesSubsection() {

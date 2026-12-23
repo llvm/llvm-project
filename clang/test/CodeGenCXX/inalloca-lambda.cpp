@@ -19,7 +19,7 @@ void test() {
 // CHECK: define internal x86_thiscallcc noundef i32
 // CHECK-SAME: @"??R<lambda_0>@?0??test@@YAXXZ@QBE?A?<auto>@@UA@@@Z"
 // CHECK-SAME: (ptr noundef %this, ptr inalloca(<{ %struct.A }>) align 4 %[[ARG:.*]])
-// CHECK: %[[V:.*]] = getelementptr inbounds nuw <{ %struct.A }>, ptr %[[ARG]], i32 0, i32 0
+// CHECK: %[[V:.*]] = getelementptr inbounds nuw i8, ptr %[[ARG]], i32 0
 // CHECK: %call = call x86_thiscallcc noundef i32
 // CHECK-SAME: @"?__impl@<lambda_0>@?0??test@@YAXXZ@QBE?A?<auto>@@UA@@@Z"
 // CHECK-SAME: (ptr noundef %this, ptr nofreeobj noundef align 4 dead_on_return dereferenceable(4) %[[V]])
@@ -28,7 +28,7 @@ void test() {
 // CHECK-SAME: @"?__invoke@<lambda_0>@?0??test@@YAXXZ@CA?A?<auto>@@UA@@@Z"
 // CHECK-SAME: (ptr inalloca(<{ %struct.A }>) align 4 %[[ARG:.*]])
 // CHECK: %unused.capture = alloca %class.anon, align 1
-// CHECK: %[[VAR:.*]] = getelementptr inbounds nuw <{ %struct.A }>, ptr %[[ARG]], i32 0, i32 0
+// CHECK: %[[VAR:.*]] = getelementptr inbounds nuw i8, ptr %[[ARG]], i32 0
 // CHECK: %call = call x86_thiscallcc noundef i32
 // CHECK-SAME: @"?__impl@<lambda_0>@?0??test@@YAXXZ@QBE?A?<auto>@@UA@@@Z"
 // CHECK-SAME: (ptr noundef %unused.capture, ptr nofreeobj noundef align 4 dead_on_return dereferenceable(4) %[[VAR]])
@@ -43,7 +43,7 @@ void test() {
 // CHECK: %{{.*}} = load i32, ptr @"?calls@?1???R<lambda_0>
 // CHECK: %inc = add nsw i32 %{{.*}}, 1
 // CHECK: store i32 %inc, ptr @"?calls@?1???R<lambda_0>
-// CHECK: %{{.*}} = getelementptr inbounds nuw %struct.A, ptr %{{.*}}, i32 0, i32 0
+// CHECK: %{{.*}} = getelementptr inbounds nuw i8, ptr %{{.*}}, i32 0
 // CHECK: %{{.*}} = load i32, ptr %{{.*}}, align 4
 // CHECK: %{{.*}} = load i32, ptr @"?calls@?1???R<lambda_0>
 // CHECK: %add = add nsw i32 %{{.*}}, %{{.*}}

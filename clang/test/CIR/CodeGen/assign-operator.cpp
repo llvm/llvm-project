@@ -98,9 +98,9 @@ void copy_c(C &c1, C &c2) {
 // LLVM:   %[[THIS_LOAD:.*]] = load ptr, ptr %[[THIS_ADDR]]
 // LLVM:   %[[ARG_LOAD:.*]] = load ptr, ptr %[[ARG_ADDR]]
 // LLVM:   %{{.*}} = call {{.*}} ptr @_ZN1AaSERKS_(ptr {{.*}} %[[THIS_LOAD]], ptr {{.*}} %[[ARG_LOAD]])
-// LLVM:   %[[B1:.*]] = getelementptr inbounds nuw %struct.C, ptr %[[THIS_LOAD]], i32 0, i32 1
+// LLVM:   %[[B1:.*]] = getelementptr inbounds nuw i8, ptr %[[THIS_LOAD]], i64 4
 // LLVM:   %[[ARG_LOAD2:.*]] = load ptr, ptr %[[ARG_ADDR]]
-// LLVM:   %[[B2:.*]] = getelementptr inbounds nuw %struct.C, ptr %[[ARG_LOAD2]], i32 0, i32 1
+// LLVM:   %[[B2:.*]] = getelementptr inbounds nuw i8, ptr %[[ARG_LOAD2]], i64 4
 // LLVM:   call void @llvm.memcpy.p0.p0.i64(ptr align 4 %[[B1]], ptr align 4 %[[B2]], i64 64, i1 false)
 
 // OGCG: define {{.*}} ptr @_ZN1CaSERKS_(ptr {{.*}} %[[THIS:.*]], ptr {{.*}} %[[ARG:.*]])
@@ -111,9 +111,9 @@ void copy_c(C &c1, C &c2) {
 // OGCG:   %[[THIS_LOAD:.*]] = load ptr, ptr %[[THIS_ADDR]]
 // OGCG:   %[[ARG_LOAD:.*]] = load ptr, ptr %[[ARG_ADDR]]
 // OGCG:   %{{.*}} = call {{.*}} ptr @_ZN1AaSERKS_(ptr {{.*}} %[[THIS_LOAD]], ptr {{.*}} %[[ARG_LOAD]])
-// OGCG:   %[[B1:.*]] = getelementptr inbounds {{.*}} %struct.C, ptr %[[THIS_LOAD]], i32 0, i32 1
+// OGCG:   %[[B1:.*]] = getelementptr inbounds {{.*}} i8, ptr %[[THIS_LOAD]], i64 4
 // OGCG:   %[[ARG_LOAD2:.*]] = load ptr, ptr %[[ARG_ADDR]]
-// OGCG:   %[[B2:.*]] = getelementptr inbounds {{.*}} %struct.C, ptr %[[ARG_LOAD2]], i32 0, i32 1
+// OGCG:   %[[B2:.*]] = getelementptr inbounds {{.*}} i8, ptr %[[ARG_LOAD2]], i64 4
 // OGCG:   call void @llvm.memcpy.p0.p0.i64(ptr {{.*}} %[[B1]], ptr {{.*}} %[[B2]], i64 64, i1 false)
 
 struct D {

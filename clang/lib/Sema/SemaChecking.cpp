@@ -1524,6 +1524,42 @@ void Sema::checkFortifiedBuiltinMemoryFunction(FunctionDecl *FD,
     break;
   }
 
+  case Builtin::BIsend:
+  case Builtin::BIsendto: {
+    unsigned ExpectedArgs = BuiltinID == Builtin::BIsend ? 4 : 6;
+    if (TheCall->getNumArgs() != ExpectedArgs ||
+        !TheCall->getArg(0)->getType()->isIntegerType() ||
+        !TheCall->getArg(1)->getType()->isPointerType() ||
+        !TheCall->getArg(2)->getType()->isIntegerType() ||
+        !TheCall->getArg(3)->getType()->isIntegerType())
+      return;
+    if (BuiltinID == Builtin::BIsendto) {
+      // Under _GNU_SOURCE in C mode, glibc's <sys/socket.h> declares sendto's
+      // dest_addr parameter as a transparent_union (__CONST_SOCKADDR_ARG) whose
+      // first field is 'const struct sockaddr *'.
+      QualType AddrTy = TheCall->getArg(4)->getType();
+      const RecordDecl *UnionRD = AddrTy->getAsRecordDecl();
+      if (UnionRD && UnionRD->isUnion() &&
+          UnionRD->hasAttr<TransparentUnionAttr>()) {
+        assert(!UnionRD->field_empty() &&
+               "sema created an empty transparent union");
+        AddrTy = UnionRD->field_begin()->getType();
+      }
+      QualType AddrPointeeTy = AddrTy->getPointeeType();
+      if (AddrPointeeTy.isNull())
+        return;
+      const RecordDecl *RD = AddrPointeeTy->getAsRecordDecl();
+      if (!RD || !RD->getIdentifier() || RD->getName() != "sockaddr")
+        return;
+      if (!TheCall->getArg(5)->getType()->isIntegerType())
+        return;
+    }
+    DiagID = diag::warn_fortify_source_overread;
+    AccessSize = Checker.ComputeExplicitObjectSizeArgument(2);
+    BufferSize = Checker.ComputeSizeArgument(1);
+    break;
+  }
+
   case Builtin::BIpoll:
   case Builtin::BIppoll:
   case Builtin::BIppoll64: {
@@ -4946,6 +4982,27 @@ void Sema::checkCall(NamedDecl *FDecl, const FunctionProtoType *Proto,
           CalleeArmZT0State != FunctionType::ARM_None) {
         Diag(Loc, diag::err_sme_unimplemented_za_save_restore);
         Diag(Loc, diag::note_sme_use_preserves_za);
+      }
+    }
+
+    // Check for conflicting RISC-V architecture state attributes between the
+    // caller and callee.
+    if (Context.getTargetInfo().getTriple().isRISCV()) {
+      auto CalleeRISCVState =
+          FunctionType::getRISCVXsfmmState(ExtInfo.RISCVAttributes);
+      auto CallerRISCVState = FunctionType::RISCVNone;
+      if (CallerFD) {
+        QualType CallerType = CallerFD->getType();
+        if (!CallerType.isNull()) {
+          if (const auto *CallerFPT = CallerType->getAs<FunctionProtoType>())
+            CallerRISCVState = FunctionType::getRISCVXsfmmState(
+                CallerFPT->getRISCVAttributes());
+
+          if (CallerRISCVState != FunctionType::RISCVNone ||
+              CalleeRISCVState != FunctionType::RISCVNone)
+            RISCV().checkConflictingStateAttributes(
+                CallerFD, FD, CallerRISCVState, CalleeRISCVState, Loc);
+        }
       }
     }
   }
