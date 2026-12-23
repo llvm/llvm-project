@@ -2961,16 +2961,6 @@ defm tanh : LibmLibcallImpls;
 defm tgamma : LibmLibcallImpls;
 defm trunc : LibmLibcallImpls;
 
-/* math.h extensions */
-
-// Extensions for -ffinite-math-only
-defm __exp2_finite : LibmLibcallImpls<"EXP2_FINITE", "__exp2<typesuffix>_finite">;
-defm __exp_finite : LibmLibcallImpls<"EXP_FINITE", "__exp<typesuffix>_finite">;
-defm __log10_finite : LibmLibcallImpls<"LOG10_FINITE", "__log10<typesuffix>_finite">;
-defm __log2_finite : LibmLibcallImpls<"LOG2_FINITE", "__log2<typesuffix>_finite">;
-defm __log_finite : LibmLibcallImpls<"LOG_FINITE", "__log<typesuffix>_finite">;
-defm __pow_finite : LibmLibcallImpls<"POW_FINITE", "__pow<typesuffix>_finite">;
-
 /* Standard complex.h routines */
 
 // Present since C99
@@ -2988,6 +2978,18 @@ def fesetenv : RuntimeLibcallImpl<FESETENV>;
 def fegetmode : RuntimeLibcallImpl<FEGETMODE>;
 def fesetmode : RuntimeLibcallImpl<FESETMODE>;
 } // End defset LibmCoreImpls
+
+/* math.h extensions */
+
+// The -ffinite-math-only entry points from math-finite.h only exist in glibc.
+defset list<RuntimeLibcallImpl> LibmFiniteImpls = {
+defm __exp2_finite : LibmLibcallImpls<"EXP2_FINITE", "__exp2<typesuffix>_finite">;
+defm __exp_finite : LibmLibcallImpls<"EXP_FINITE", "__exp<typesuffix>_finite">;
+defm __log10_finite : LibmLibcallImpls<"LOG10_FINITE", "__log10<typesuffix>_finite">;
+defm __log2_finite : LibmLibcallImpls<"LOG2_FINITE", "__log2<typesuffix>_finite">;
+defm __log_finite : LibmLibcallImpls<"LOG_FINITE", "__log<typesuffix>_finite">;
+defm __pow_finite : LibmLibcallImpls<"POW_FINITE", "__pow<typesuffix>_finite">;
+} // End defset LibmFiniteImpls
 
 //--------------------------------------------------------------------
 // libc
@@ -3760,23 +3762,17 @@ defvar LibmC89F32 = [acosf, asinf, atan2f, atanf, ceilf, cosf, coshf, expf,
                      floorf, fmodf, log10f, logf, modff, powf, sinf, sinhf,
                      sqrtf, tanf, tanhf];
 
-// The -ffinite-math-only entry points from math-finite.h only exist in glibc.
-defvar LibmFiniteF32F64 = [__exp2_finitef, __exp2_finite,
-                           __exp_finitef, __exp_finite,
-                           __log10_finitef, __log10_finite,
-                           __log2_finitef, __log2_finite,
-                           __log_finitef, __log_finite,
-                           __pow_finitef, __pow_finite];
-defvar LibmFiniteLDbl = [__exp2_finitel, __exp_finitel, __log10_finitel,
-                         __log2_finitel, __log_finitel, __pow_finitel];
+defvar LibmFiniteLDbl =
+    !filter(entry, LibmFiniteImpls, !isa<LongDoubleLibcallImpl>(entry));
+defvar LibmFiniteF32F64 = !listremove(LibmFiniteImpls, LibmFiniteLDbl);
 
 defvar LibmCoreImpls_core_noFrexpLdexp =
     !listremove(LibmCoreImpls_core,
                 !listconcat(LibmFrexpLdexpF32, LibmExp10F32F64,
-                            LibmC89F32, LibmFiniteF32F64));
+                            LibmC89F32));
 defvar LibmCoreImpls_ldbl_noFrexpLdexp =
-    !listremove(LibmCoreImpls_ldbl,
-                !listconcat(LibmFrexpLdexpLDbl, LibmExp10LDbl, LibmFiniteLDbl));
+    !listremove(!listremove(LibmCoreImpls_ldbl, LibmFrexpLdexpLDbl),
+                LibmExp10LDbl);
 
 def isLongDoubleWideNotWinMath : RuntimeLibcallAvailability<
   (all_of (any_of IsLongDoubleX87, IsLongDoubleF128, IsLongDoublePPCF128),
@@ -3960,8 +3956,7 @@ def isWindowsArm64EC : RuntimeLibcallAvailability<(all_of IsWindowsArm64EC)>;
 
 // frexpl/ldexpl/exp10l are added separately based on the Target Triple.
 defvar AArch64LongDoubleF128Body =
-    !listremove(LibmCoreImpls_ldbl,
-                !listconcat([frexpl, ldexpl, exp10l], LibmFiniteLDbl));
+    !listremove(LibmCoreImpls_ldbl, [frexpl, ldexpl, exp10l]);
 
 // AArch64 libm extras.
 def AArch64Libm : LibcallLibrary<"libm",
@@ -3987,9 +3982,7 @@ def AArch64SystemLibrary : SystemRuntimeLibrary<isAArch64_ExceptArm64EC,
 defvar Arm64ECCompilerRtImpls =
     !listremove(CompilerRtLibgccImpls_core,
                 !listremove(PowiLibcallImpls, [__powitf2_f128, __powitf2_ppc128]));
-defvar Arm64ECLibmImpls =
-    !listremove(LibmCoreImpls_core,
-                !listconcat(LibmFrexpLdexpF32, LibmFiniteF32F64));
+defvar Arm64ECLibmImpls = !listremove(LibmCoreImpls_core, LibmFrexpLdexpF32);
 
 // Prepend a # to every name
 defset list<RuntimeLibcallImpl> WinArm64ECDefaultRuntimeLibcallImpls = {
@@ -5086,8 +5079,7 @@ def PPCLibc : LibcallLibrary<"libc",
 
 // PPC's f128 and ppcf128 math.
 def PPCLibm : LibcallLibrary<"libm",
-  (add LibmF128Libcalls, !listremove(LibmCoreImpls_ldbl, LibmFiniteLDbl)),
-  isPPC>;
+  (add LibmF128Libcalls, LibmCoreImpls_ldbl), isPPC>;
 
 // PPC's stack protector, which uses __ssp_canary_word on AIX.
 def PPCStackProtectorLibc : LibcallLibrary<"libc",
