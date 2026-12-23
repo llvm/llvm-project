@@ -8,6 +8,10 @@
 
 // ===---------------------------------------------------------------------===//
 // The following definitions describe the macro fusion predicators.
+//
+// In general, there should not be compressed (16-bit) instructions in this
+// file, as the backend does not usually handle these (compression is done in
+// the assembler).
 
 // Fuse LUI followed by ADDI or ADDIW:
 //   rd = imm[31:0] which decomposes to

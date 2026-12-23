@@ -957,6 +957,7 @@ class GdbRemoteTestCaseBase(Base, metaclass=GdbRemoteTestCaseFactory):
         "lldb-settings",
         "ExpediteStack",
         "ExpediteRecentReads",
+        "ExpediteShortReads",
     ]
 
     def parse_qSupported_response(self, context):
