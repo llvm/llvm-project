@@ -1976,8 +1976,9 @@ static Value foldExtractFromShuffle(ExtractOp extractOp) {
   if (!shuffleOp)
     return Value();
 
-  // TODO: 0-D or multi-dimensional vectors not supported yet.
-  if (shuffleOp.getResultVectorType().getRank() != 1)
+  // TODO: 0-D or multi-dimensional vectors not supported yet. Shuffling 0-D
+  // inputs produces a 1-D result, so check the input rank.
+  if (shuffleOp.getV1VectorType().getRank() != 1)
     return Value();
 
   int64_t inputVecSize = shuffleOp.getV1().getType().getShape()[0];
