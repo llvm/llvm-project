@@ -10,6 +10,8 @@
 #include "Inputs/system-header-simulator.h"
 #include "Inputs/system-header-simulator-for-malloc.h"
 #include "Inputs/system-header-simulator-for-valist.h"
+#include "Inputs/some_system_globals.h"
+#include "Inputs/errno_var.h"
 
 void clang_analyzer_eval(int);
 
@@ -571,3 +573,21 @@ void testPassToSystemHeaderFunctionIndirectly(void) {
   fs.p = fopen("myfile.txt", "w");
   fakeSystemHeaderCallFS(&fs); // invalidates fs, making fs.p unreachable
 }  // no-warning
+
+void fread_does_not_invalidate_globals(void) {
+  FILE *F = fopen("file", "r");
+  if (!F)
+    return;
+  my_mutable_system_global = 1;
+  errno = 7;
+  int Buf[4] = {1, 2, 3, 4};
+  fread(Buf, sizeof(int), 2, F);
+  // Only the elements read get unknown contents.
+  clang_analyzer_eval(Buf[0] == 1); // expected-warning {{UNKNOWN}}
+  clang_analyzer_eval(Buf[1] == 2); // expected-warning {{UNKNOWN}}
+  clang_analyzer_eval(Buf[2] == 3); // expected-warning {{TRUE}}
+  clang_analyzer_eval(Buf[3] == 4); // expected-warning {{TRUE}}
+  clang_analyzer_eval(my_mutable_system_global == 1); // expected-warning {{TRUE}}
+  clang_analyzer_eval(errno == 7); // expected-warning {{TRUE}}
+  fclose(F);
+}
