@@ -333,6 +333,52 @@ public:
     }
   }
 
+  // Whether both refer to the same shared value (Rust's Arc::ptr_eq).
+  bool ptr_eq(self const^, arc const^ other) noexcept safe {
+    return self->p_ == other->p_;
+  }
+
+  // The value, if this is the only arc; otherwise this arc, unchanged. Weak
+  // references don't prevent it, and are left without a value. Of two arcs
+  // on two threads that both try, it is possible that neither gets the value
+  // (Rust's Arc::try_unwrap).
+  expected<T, arc> try_unwrap(self) noexcept safe {
+    // Once the strong count is 0, no upgrade can make another arc.
+    std::size_t one = 1;
+    if (!self.p_->strong_.compare_exchange_strong(^one, 0))
+      return .err(rel self);
+    arc_inner* p = self.p_;
+    forget(rel self);
+    unsafe { return .ok(release(p)); }
+  }
+
+  // The value for writing, never seen by another arc: if others share it,
+  // this arc first becomes the owner of a copy. If there are only weak
+  // references, the value moves to a new allocation and they are left without
+  // one (Rust's Arc::make_mut).
+  T^ make_mut(self^) safe requires(is_clone_v<T>) {
+    std::size_t one = 1;
+    if (!self->p_->strong_.compare_exchange_strong(^one, 0)) {
+      *self = arc(cpy *self->p_->data_.get());
+    } else if (self->p_->weak_.load() != 1) {
+      unsafe { self->p_ = allocated_or_panic(new(std::nothrow) arc_inner(release(self->p_))); }
+    } else {
+      // Neither an arc nor a weak reference is left to see the count.
+      self->p_->strong_.store(1);
+    }
+    unsafe { return ^*const_cast<T*>(addr *self->p_->data_.get()); }
+  }
+
+private:
+  // Takes the value out for the only arc, which has set the strong count to 0
+  // and must not use p again.
+  static T release(arc_inner* p) noexcept {
+    T value = __rel_read(const_cast<T*>(addr *p->data_.get()));
+    if (--p->weak_ == 0) delete p;
+    return rel value;
+  }
+
+public:
   // How many arcs share the value. Other threads may change it at once.
   std::size_t strong_count(self const^) noexcept safe {
     return self->p_->strong_.load();

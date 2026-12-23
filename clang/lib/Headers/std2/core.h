@@ -858,6 +858,9 @@ auto subslice/(a)(const [T; N]^/a s, std::size_t begin, std::size_t end)
 ////////////////////////////////////////////////////////////////////////////////
 // expected.h
 
+template<class T+>
+choice optional;
+
 template<class T+, class E+>
 choice expected {
   [[safety::unwrap]] ok(T),
@@ -942,6 +945,58 @@ choice expected {
     };
   }
 
+  // f's result for the error; a value is kept. f returns an expected with
+  // the same value type (Rust's Result::or_else).
+  template<class F>
+  auto or_else(self, F f) safe -> decltype(f(std::declval<E>())) {
+    return match(rel self) -> decltype(f(std::declval<E>())) {
+      .ok(t)  => .ok(rel t);
+      .err(e) => f(rel e);
+    };
+  }
+
+  // The value, or f's result for the error (Rust's Result::unwrap_or_else).
+  template<class F>
+  T unwrap_or_else(self, F f) safe {
+    return match(rel self) -> T {
+      .ok(t)  => rel t;
+      .err(e) => f(rel e);
+    };
+  }
+
+  // The value if there is one, dropping an error, and the error if there is
+  // one, dropping a value (Rust's Result::ok and Result::err; the underscore
+  // is there because the alternatives have those names).
+  optional<T> ok_(self) noexcept safe {
+    return match(rel self) -> optional<T> {
+      .ok(t)  => .some(rel t);
+      .err(_) => .none;
+    };
+  }
+
+  optional<E> err_(self) noexcept safe {
+    return match(rel self) -> optional<E> {
+      .ok(_)  => .none;
+      .err(e) => .some(rel e);
+    };
+  }
+
+  // A borrow of the value or of the error, which stay where they are (Rust's
+  // Result::as_ref and Result::as_mut).
+  auto as_ref(self const^) noexcept safe -> expected<const T^, const E^> {
+    return match(*self) -> expected<const T^, const E^> {
+      .ok(^const t)  => .ok(t);
+      .err(^const e) => .err(e);
+    };
+  }
+
+  auto as_mut(self^) noexcept safe -> expected<T^, E^> {
+    return match(*self) -> expected<T^, E^> {
+      .ok(^t)  => .ok(t);
+      .err(^e) => .err(e);
+    };
+  }
+
   // Equal when both hold equal values or both hold equal errors.
   bool operator==(self const^, expected const^ rhs) safe {
     return match(*self) -> bool {
@@ -1010,6 +1065,42 @@ choice optional
     return match(rel self) -> T {
       .some(t) => rel t;
       .none    => rel fallback;
+    };
+  }
+
+  // The value, or f() if there is none (Rust's Option::unwrap_or_else).
+  template<class F>
+  T unwrap_or_else(self, F f) safe {
+    return match(rel self) -> T {
+      .some(t) => rel t;
+      .none    => f();
+    };
+  }
+
+  // The value, or f() as the error if there is none (Rust's
+  // Option::ok_or_else).
+  template<class F>
+  auto ok_or_else(self, F f) safe -> expected<T, decltype(f())> {
+    return match(rel self) -> expected<T, decltype(f())> {
+      .some(t) => .ok(rel t);
+      .none    => .err(f());
+    };
+  }
+
+  // A borrow of the value, if there is one, which stays where it is (Rust's
+  // Option::as_ref and Option::as_mut). map, and_then and the other members
+  // that consume an optional can be used on the result.
+  optional<const T^> as_ref(self const^) noexcept safe {
+    return match(*self) -> optional<const T^> {
+      .some(^const x) => .some(x);
+      .none => .none;
+    };
+  }
+
+  optional<T^> as_mut(self^) noexcept safe {
+    return match(*self) -> optional<T^> {
+      .some(^x) => .some(x);
+      .none => .none;
     };
   }
 
@@ -2827,6 +2918,42 @@ class [[unsafe::send(false)]] rc
       return .some(^*p);
     }
   }
+
+  // Whether both refer to the same shared value (Rust's Rc::ptr_eq).
+  bool ptr_eq(self const^, rc const^ other) noexcept safe {
+    return self->p_ == other->p_;
+  }
+
+  // The value, if this is the only rc; otherwise this rc, unchanged. Weak
+  // references don't prevent it, and are left without a value (Rust's
+  // Rc::try_unwrap).
+  expected<T, rc> try_unwrap(self) noexcept safe {
+    if (self.p_->strong_ != 1) return .err(rel self);
+    rc_inner* p = self.p_;
+    forget(rel self);
+    unsafe { return .ok(release(p)); }
+  }
+
+  // The value for writing, never seen by another rc: if others share it, this
+  // rc first becomes the owner of a copy. If there are only weak references,
+  // the value moves to a new allocation and they are left without one (Rust's
+  // Rc::make_mut).
+  T^ make_mut(self^) safe requires(is_clone_v<T>) {
+    if (self->p_->strong_ != 1)
+      *self = rc(cpy *self->p_->data_.get());
+    else if (self->p_->weak_ != 1)
+      unsafe { self->p_ = allocated_or_panic(new(std::nothrow) rc_inner(release(self->p_))); }
+    unsafe { return ^*const_cast<T*>(addr *self->p_->data_.get()); }
+  }
+
+private:
+  // Takes the value out for the only rc, which must not use p again.
+  static T release(rc_inner* p) noexcept {
+    T value = __rel_read(const_cast<T*>(addr *p->data_.get()));
+    p->strong_ = 0;
+    if (--p->weak_ == 0) delete p;
+    return rel value;
+  }
 };
 
 
@@ -4045,6 +4172,247 @@ void copy(const [T; dyn]^ src, [T; dyn]^ dst) safe requires(is_clone_v<T>) {
   }
 }
 
+// The elements before position mid and those from mid on. Two mutable halves
+// can be written at the same time, which two calls of subslice don't allow
+// (Rust's split_at and split_at_mut). Panics if mid is past the end.
+template<class T>
+auto split_at/(a)([T; dyn]^/a s, std::size_t mid) noexcept safe
+  -> pair<[T; dyn]^/a, [T; dyn]^/a>
+{
+  std::size_t n = (*s)~length;
+  if (mid > n) panic_bounds("split_at out of range");
+  unsafe {
+    T* p = (*s)~as_pointer;
+    [T; dyn]^/a low = slice_from_raw_parts(p, mid);
+    [T; dyn]^/a high = slice_from_raw_parts(p + mid, n - mid);
+  }
+  return pair<[T; dyn]^/a, [T; dyn]^/a>(low, high);
+}
+
+// Element i, or none when i is past the end; s[i] panics there. T is const
+// for a shared slice, here and below (Rust's get and get_mut).
+template<class T>
+auto get/(a)([T; dyn]^/a s, std::size_t i) noexcept safe -> optional<T^/a>
+{
+  if (i >= (*s)~length) return .none;
+  unsafe { return .some(^*((*s)~as_pointer + i)); }
+}
+
+// The first element and the last one, or none for an empty slice.
+template<class T>
+auto first/(a)([T; dyn]^/a s) noexcept safe -> optional<T^/a>
+{
+  return std2::get(s, 0);
+}
+
+template<class T>
+auto last/(a)([T; dyn]^/a s) noexcept safe -> optional<T^/a>
+{
+  std::size_t n = (*s)~length;
+  if (n == 0) return .none;
+  return std2::get(s, n - 1);
+}
+
+// What chunks returns. Over mutable elements it can't be copied, as
+// slice_iterator can't.
+template<class T>
+class chunks_iterator/(a)
+{
+  T* unsafe p_;
+  std::size_t left_;
+  std::size_t size_;
+  T^/a __phantom_data;
+
+  chunks_iterator(T* p, std::size_t left, std::size_t size) noexcept
+    : p_(p), left_(left), size_(size)
+  {
+  }
+
+public:
+  using item_type = [T; dyn]^/a;
+
+  // Panics if size is zero.
+  chunks_iterator([T; dyn]^/a s, std::size_t size) noexcept safe
+    : p_((*s)~as_pointer), left_((*s)~length), size_(size)
+  {
+    if (size == 0) panic("chunks of size zero");
+  }
+
+  optional<[T; dyn]^/a> next(self^) noexcept safe {
+    if (self->left_ == 0) return .none;
+    std::size_t n = self->size_ < self->left_ ? self->size_ : self->left_;
+    T* p = self->p_;
+    unsafe { self->p_ = p + n; }
+    self->left_ -= n;
+    unsafe { return .some(slice_from_raw_parts(p, n)); }
+  }
+
+  // The last chunk not yet yielded, for views::reverse.
+  optional<[T; dyn]^/a> next_back(self^) noexcept safe {
+    if (self->left_ == 0) return .none;
+    std::size_t n = self->left_ % self->size_;
+    if (n == 0) n = self->size_;
+    self->left_ -= n;
+    unsafe { return .some(slice_from_raw_parts(self->p_ + self->left_, n)); }
+  }
+
+  // The chunks not yet yielded; this iterator is then at the end.
+  auto take_rest(self^) noexcept safe -> chunks_iterator<T>/a {
+    unsafe { chunks_iterator<T> rest(self->p_, self->left_, self->size_); }
+    self->left_ = 0;
+    return rel rest;
+  }
+};
+
+template<class T>
+impl chunks_iterator<T>: iterator
+{
+  using item_type = [T; dyn]^;
+
+  optional<item_type> next(self^) safe override {
+    return self.next();
+  }
+};
+
+template<class T>
+impl chunks_iterator<T>: make_iter {
+  using iter_type = chunks_iterator<T>;
+  using iter_mut_type = chunks_iterator<T>;
+  using into_iter_type = chunks_iterator<T>;
+
+  iter_type iter(const self^) safe override {
+    static_assert(__is_const(T),
+                  "a chunks_iterator of mutable elements can't be iterated "
+                  "through a shared borrow");
+    return *self;
+  }
+  iter_mut_type iter(self^) safe override {
+    if constexpr (__is_const(T)) {
+      return *self;
+    } else {
+      return self.take_rest();
+    }
+  }
+  into_iter_type iter(self) safe override { return self; }
+};
+
+// The slice in pieces of size elements, the last one shorter if they don't
+// divide evenly. The pieces don't overlap, so mutable ones can go to
+// different threads (Rust's chunks and chunks_mut). Panics if size is zero.
+template<class T>
+auto chunks/(a)([T; dyn]^/a s, std::size_t size) noexcept safe
+  -> chunks_iterator<T>/a
+{
+  return chunks_iterator<T>(s, size);
+}
+
+// What windows returns.
+template<class T>
+class windows_iterator/(a)
+{
+  const [T; dyn]^/a rest_;
+  std::size_t size_;
+
+public:
+  // Panics if size is zero.
+  windows_iterator(const [T; dyn]^/a s, std::size_t size) noexcept safe
+    : rest_(s), size_(size)
+  {
+    if (size == 0) panic("windows of size zero");
+  }
+
+  optional<const [T; dyn]^/a> next(self^) noexcept safe {
+    const [T; dyn]^/a s = self->rest_;
+    std::size_t n = (*s)~length;
+    if (n < self->size_) return .none;
+    self->rest_ = subslice(s, 1, n);
+    return .some(subslice(s, 0, self->size_));
+  }
+
+  // The last window not yet yielded, for views::reverse.
+  optional<const [T; dyn]^/a> next_back(self^) noexcept safe {
+    const [T; dyn]^/a s = self->rest_;
+    std::size_t n = (*s)~length;
+    if (n < self->size_) return .none;
+    self->rest_ = subslice(s, 0, n - 1);
+    return .some(subslice(s, n - self->size_, n));
+  }
+};
+
+template<class T>
+impl windows_iterator<T>: iterator
+{
+  using item_type = const [T; dyn]^;
+
+  optional<item_type> next(self^) safe override {
+    return self.next();
+  }
+};
+
+template<class T>
+impl windows_iterator<T>: make_iter {
+  using iter_type = windows_iterator<T>;
+  using iter_mut_type = windows_iterator<T>;
+  using into_iter_type = windows_iterator<T>;
+
+  iter_type      iter(const self^) safe override { return *self; }
+  iter_mut_type  iter(self^) safe override { return *self; }
+  into_iter_type iter(self) safe override { return self; }
+};
+
+// Every run of size neighbouring elements, from the first; none if the slice
+// is shorter. The runs overlap, so they are for reading only (Rust's
+// windows). Panics if size is zero.
+template<class T>
+auto windows/(a)(const [T; dyn]^/a s, std::size_t size) noexcept safe
+  -> windows_iterator<T>/a
+{
+  return windows_iterator<T>(s, size);
+}
+
+// Whether the slices have the same length and equal elements (Rust's == on
+// slices).
+template<class T>
+bool equal_elements(const [T; dyn]^ a, const [T; dyn]^ b) safe {
+  std::size_t n = (*a)~length;
+  if (n != (*b)~length) return false;
+  for (std::size_t i = 0; i < n; ++i)
+    if (!detail::equal_to<T>(^const a[i], ^const b[i])) return false;
+  return true;
+}
+
+// Whether s begins, or ends, with the elements of part; every slice does
+// with those of an empty one.
+template<class T>
+bool starts_with(const [T; dyn]^ s, const [T; dyn]^ part) safe {
+  std::size_t n = (*part)~length;
+  return n <= (*s)~length && equal_elements(subslice(s, 0, n), part);
+}
+
+template<class T>
+bool ends_with(const [T; dyn]^ s, const [T; dyn]^ part) safe {
+  std::size_t n = (*s)~length;
+  std::size_t m = (*part)~length;
+  return m <= n && equal_elements(subslice(s, n - m, n), part);
+}
+
+namespace detail {
+template<class T, std::size_t N, std::size_t... I>
+[T; N] slice_to_array(const [T; dyn]^ s, std::index_sequence<I...>) safe {
+  return [T; N] { cpy s[I]... };
+}
+} // namespace detail
+
+// A copy of the elements as an array of N, or none if the slice doesn't have
+// exactly N (Rust's <[T; N]>::try_from).
+template<std::size_t N, class T>
+auto to_array(const [T; dyn]^ s) safe -> optional<[T; N]>
+  requires(is_clone_v<T> && N != 0)
+{
+  if ((*s)~length != N) return .none;
+  return .some(detail::slice_to_array<T, N>(s, std::make_index_sequence<N>{}));
+}
+
 // The position of the first element equal to value.
 template<class T>
 optional<std::size_t> find(const [T; dyn]^ s, const T^ value) safe {
@@ -4406,6 +4774,146 @@ T saturating_mul(T a, T b) noexcept safe {
   unsafe { bool overflow = __builtin_mul_overflow(a, b, &r); }
   if (!overflow) return r;
   return (a < 0) != (b < 0) ? detail::integer_min<T>() : detail::integer_max<T>();
+}
+
+// Comparisons of the values of two integers of any types. The built-in
+// operators convert a negative number to a large unsigned one first, so that
+// -1 < 1u is false (std::cmp_less and the others).
+template<detail::integer T, detail::integer U>
+bool cmp_equal(T a, U b) noexcept safe {
+  if constexpr (std::is_signed_v<T> == std::is_signed_v<U>)
+    return a == b;
+  else if constexpr (std::is_signed_v<T>)
+    return a >= 0 && static_cast<std::make_unsigned_t<T>>(a) == b;
+  else
+    return b >= 0 && a == static_cast<std::make_unsigned_t<U>>(b);
+}
+
+template<detail::integer T, detail::integer U>
+bool cmp_not_equal(T a, U b) noexcept safe { return !cmp_equal(a, b); }
+
+template<detail::integer T, detail::integer U>
+bool cmp_less(T a, U b) noexcept safe {
+  if constexpr (std::is_signed_v<T> == std::is_signed_v<U>)
+    return a < b;
+  else if constexpr (std::is_signed_v<T>)
+    return a < 0 || static_cast<std::make_unsigned_t<T>>(a) < b;
+  else
+    return b >= 0 && a < static_cast<std::make_unsigned_t<U>>(b);
+}
+
+template<detail::integer T, detail::integer U>
+bool cmp_greater(T a, U b) noexcept safe { return cmp_less(b, a); }
+
+template<detail::integer T, detail::integer U>
+bool cmp_less_equal(T a, U b) noexcept safe { return !cmp_less(b, a); }
+
+template<detail::integer T, detail::integer U>
+bool cmp_greater_equal(T a, U b) noexcept safe { return !cmp_less(a, b); }
+
+// Whether To can hold the value of x (std::in_range).
+template<detail::integer To, detail::integer From>
+bool in_range(From x) noexcept safe {
+  return !cmp_less(x, detail::integer_min<To>()) &&
+         !cmp_less(detail::integer_max<To>(), x);
+}
+
+// x as a To, or none when To can't hold its value (Rust's To::try_from).
+template<detail::integer To, detail::integer From>
+optional<To> checked_cast(From x) noexcept safe {
+  if (!in_range<To>(x)) return .none;
+  return .some(static_cast<To>(x));
+}
+
+// x as a To, or the nearest value of To when it can't hold it
+// (std::saturating_cast).
+template<detail::integer To, detail::integer From>
+To saturating_cast(From x) noexcept safe {
+  if (cmp_less(x, detail::integer_min<To>())) return detail::integer_min<To>();
+  if (cmp_less(detail::integer_max<To>(), x)) return detail::integer_max<To>();
+  return static_cast<To>(x);
+}
+
+// The bits of a floating-point number as an integer, and the number that has
+// the given bits: from_bits<float>(u) and from_bits<double>(u). Every bit
+// pattern is a number, an infinity or a NaN (Rust's f32::to_bits and
+// f32::from_bits).
+inline std::uint32_t to_bits(float x) noexcept safe {
+  unsafe { return __builtin_bit_cast(std::uint32_t, x); }
+}
+
+inline std::uint64_t to_bits(double x) noexcept safe {
+  unsafe { return __builtin_bit_cast(std::uint64_t, x); }
+}
+
+template<class T>
+  requires(std::is_same_v<T, float>)
+T from_bits(std::uint32_t bits) noexcept safe {
+  unsafe { return __builtin_bit_cast(float, bits); }
+}
+
+template<class T>
+  requires(std::is_same_v<T, double>)
+T from_bits(std::uint64_t bits) noexcept safe {
+  unsafe { return __builtin_bit_cast(double, bits); }
+}
+
+// The bytes of an integer, with the least significant one first (le), the
+// most significant one first (be), or in the order the machine keeps them
+// (ne), and the integer such bytes make. A floating-point number goes through
+// to_bits and from_bits (Rust's to_le_bytes, from_le_bytes and the others).
+template<detail::integer T>
+[unsigned char; sizeof(T)] to_le_bytes(T x) noexcept safe {
+  std::make_unsigned_t<T> u = static_cast<std::make_unsigned_t<T>>(x);
+  [unsigned char; sizeof(T)] bytes { };
+  for (std::size_t i = 0; i < sizeof(T); ++i)
+    bytes[i] = static_cast<unsigned char>(u >> (8 * i));
+  return bytes;
+}
+
+template<detail::integer T>
+[unsigned char; sizeof(T)] to_be_bytes(T x) noexcept safe {
+  std::make_unsigned_t<T> u = static_cast<std::make_unsigned_t<T>>(x);
+  [unsigned char; sizeof(T)] bytes { };
+  for (std::size_t i = 0; i < sizeof(T); ++i)
+    bytes[sizeof(T) - 1 - i] = static_cast<unsigned char>(u >> (8 * i));
+  return bytes;
+}
+
+template<detail::integer T>
+[unsigned char; sizeof(T)] to_ne_bytes(T x) noexcept safe {
+#if __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__
+  return to_be_bytes(x);
+#else
+  return to_le_bytes(x);
+#endif
+}
+
+template<detail::integer T>
+T from_le_bytes([unsigned char; sizeof(T)] bytes) noexcept safe {
+  using U = std::make_unsigned_t<T>;
+  U u = 0;
+  for (std::size_t i = 0; i < sizeof(T); ++i)
+    u = static_cast<U>(u | static_cast<U>(static_cast<U>(bytes[i]) << (8 * i)));
+  return static_cast<T>(u);
+}
+
+template<detail::integer T>
+T from_be_bytes([unsigned char; sizeof(T)] bytes) noexcept safe {
+  using U = std::make_unsigned_t<T>;
+  U u = 0;
+  for (std::size_t i = 0; i < sizeof(T); ++i)
+    u = static_cast<U>(u | static_cast<U>(static_cast<U>(bytes[sizeof(T) - 1 - i]) << (8 * i)));
+  return static_cast<T>(u);
+}
+
+template<detail::integer T>
+T from_ne_bytes([unsigned char; sizeof(T)] bytes) noexcept safe {
+#if __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__
+  return from_be_bytes<T>(bytes);
+#else
+  return from_le_bytes<T>(bytes);
+#endif
 }
 
 // The greatest common divisor of the magnitudes of a and b; 0 when both
@@ -6233,6 +6741,29 @@ impl [T; N] : hashable {
     for (std::size_t i = 0; i < N; ++i)
       h = detail::hash_combine(h, impl<T, hashable>::hash(^const self[i]));
     return h;
+  }
+};
+
+// Slices compare, order and hash by their elements in turn, as the
+// containers that hold them do.
+template<equal T>
+impl [T; dyn] : equal {
+  bool eq(const self^, const [T; dyn]^ rhs) safe override {
+    return detail::eq_slices<T>(self, rhs);
+  }
+};
+
+template<ordered T>
+impl [T; dyn] : ordered {
+  ordering cmp(const self^, const [T; dyn]^ rhs) safe override {
+    return detail::cmp_slices<T>(self, rhs);
+  }
+};
+
+template<hashable T>
+impl [T; dyn] : hashable {
+  std::size_t hash(const self^) safe override {
+    return detail::hash_slice<T>(self);
   }
 };
 
