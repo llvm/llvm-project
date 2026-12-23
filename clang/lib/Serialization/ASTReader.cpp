@@ -7355,6 +7355,8 @@ HeaderFileInfo ASTReader::GetHeaderFileInfo(FileEntryRef FE) {
 void ASTReader::ReadPragmaDiagnosticMappings(DiagnosticsEngine &Diag) {
   using DiagState = DiagnosticsEngine::DiagState;
   SmallVector<DiagState *, 32> DiagStates;
+  auto PCHs = ModuleMgr.pch_modules();
+  const ModuleFile *TopPCH = PCHs.empty() ? nullptr : *PCHs.begin();
 
   for (ModuleFile &F : ModuleMgr) {
     unsigned Idx = 0;
@@ -7436,10 +7438,11 @@ void ASTReader::ReadPragmaDiagnosticMappings(DiagnosticsEngine &Diag) {
       Diag.DiagStatesByLoc.getOrInsertFile(F.OriginalSourceFileID)
           .first->StateTransitions.push_back({FirstState, 0});
     } else {
-      // For prefix ASTs, start with whatever the user configured on the
-      // command line.
+      // Prefix ASTs store complete pragma mappings, not deltas from the parent
+      // PCH. Start with the command-line state so a mapping popped in the
+      // child is not inherited from the parent's current state.
       Idx++; // Skip flags.
-      FirstState = ReadDiagState(*Diag.DiagStatesByLoc.CurDiagState, false);
+      FirstState = ReadDiagState(*Diag.DiagStatesByLoc.FirstDiagState, false);
     }
 
     // Read the state transitions.
@@ -7464,13 +7467,14 @@ void ASTReader::ReadPragmaDiagnosticMappings(DiagnosticsEngine &Diag) {
       }
     }
 
-    // Read the final state.
-    assert(Idx < Record.size() &&
-           "Invalid data, missing final pragma diagnostic state");
-    SourceLocation CurStateLoc = ReadSourceLocation(F, Record[Idx++]);
-    auto *CurState = ReadDiagState(*FirstState, false);
+    // Load the active state and saved stack only from the requested PCH. Its
+    // snapshot supersedes the older PCHs, even if its stack is empty.
+    if (&F == TopPCH) {
+      assert(Idx < Record.size() &&
+             "Invalid data, missing final pragma diagnostic state");
+      SourceLocation CurStateLoc = ReadSourceLocation(F, Record[Idx++]);
+      auto *CurState = ReadDiagState(*FirstState, false);
 
-    if (!F.isModule()) {
       Diag.DiagStatesByLoc.CurDiagState = CurState;
       Diag.DiagStatesByLoc.CurDiagStateLoc = CurStateLoc;
 
@@ -7483,18 +7487,13 @@ void ASTReader::ReadPragmaDiagnosticMappings(DiagnosticsEngine &Diag) {
         T.push_back({CurState, 0});
       else
         T[0].State = CurState;
-    }
 
-    // Restore the push stack so that unmatched pushes from a preamble are
-    // visible when the main file is parsed, allowing the corresponding
-    // `#pragma diagnostic pop` to succeed.
-    assert(Idx < Record.size() &&
-           "Invalid data, missing diagnostic push stack");
-    unsigned NumPushes = Record[Idx++];
-    for (unsigned I = 0; I != NumPushes; ++I) {
-      auto *State = ReadDiagState(*FirstState, false);
-      if (!F.isModule())
-        Diag.DiagStateOnPushStack.push_back(State);
+      assert(Idx < Record.size() &&
+             "Invalid data, missing diagnostic push stack");
+      unsigned NumPushes = Record[Idx++];
+      Diag.DiagStateOnPushStack.clear();
+      for (unsigned I = 0; I != NumPushes; ++I)
+        Diag.DiagStateOnPushStack.push_back(ReadDiagState(*FirstState, false));
     }
 
     // Don't try to read these mappings again.
