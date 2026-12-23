@@ -298,7 +298,8 @@ std::optional<Value *> ARMTTIImpl::simplifyDemandedVectorEltsIntrinsic(
     APInt DemandedElts =
         APInt::getSplat(NumElts, IsTop ? APInt::getLowBitsSet(2, 1)
                                        : APInt::getHighBitsSet(2, 1));
-    SimplifyAndSetOp(&II, 0, OrigDemandedElts & DemandedElts, UndefElts, false);
+    SimplifyAndSetOp(&II, 0, OrigDemandedElts & DemandedElts, UndefElts,
+                     /*AllowMultipleUsers=*/false);
     // The other lanes will be defined from the inserted elements.
     UndefElts &= APInt::getSplat(NumElts, IsTop ? APInt::getLowBitsSet(2, 1)
                                                 : APInt::getHighBitsSet(2, 1));

@@ -2680,7 +2680,8 @@ std::optional<Value *> GCNTTIImpl::simplifyDemandedVectorEltsIntrinsic(
         SimplifyAndSetOp) const {
   switch (II.getIntrinsicID()) {
   case Intrinsic::amdgcn_readfirstlane:
-    SimplifyAndSetOp(&II, 0, DemandedElts, UndefElts, false);
+    SimplifyAndSetOp(&II, 0, DemandedElts, UndefElts,
+                     /*AllowMultipleUsers=*/false);
     return simplifyAMDGCNLaneIntrinsicDemanded(IC, II, DemandedElts, UndefElts);
   default:
     if (const AMDGPU::BufferIntrinsicInfo *BufInfo =

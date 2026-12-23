@@ -3872,7 +3872,8 @@ std::optional<Value *> AArch64TTIImpl::simplifyDemandedVectorEltsIntrinsic(
   case Intrinsic::aarch64_neon_uqrshrn:
   case Intrinsic::aarch64_neon_uqshrn:
   case Intrinsic::aarch64_neon_uqxtn:
-    SimplifyAndSetOp(&II, 0, OrigDemandedElts, UndefElts, false);
+    SimplifyAndSetOp(&II, 0, OrigDemandedElts, UndefElts,
+                     /*AllowMultipleUsers=*/false);
     break;
   }
 
