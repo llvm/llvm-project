@@ -402,6 +402,68 @@ TEST(ToolChainTest, DefaultDriverMode) {
   EXPECT_TRUE(CXXDriver.CCCIsCXX());
   EXPECT_TRUE(CLDriver.IsCLMode());
 }
+
+TEST(ToolChainTest, InvocationDriverMode) {
+  DiagnosticOptions DiagOpts;
+  IntrusiveRefCntPtr<DiagnosticIDs> DiagID = DiagnosticIDs::create();
+  struct TestDiagnosticConsumer : public DiagnosticConsumer {};
+  DiagnosticsEngine Diags(DiagID, DiagOpts, new TestDiagnosticConsumer);
+  auto InMemoryFileSystem =
+      llvm::makeIntrusiveRefCnt<llvm::vfs::InMemoryFileSystem>();
+
+  enum class Mode { CC, CXX, CL, Flang, Other };
+  auto BuildMode = [&](StringRef DriverExec, const char *ProgName,
+                       ArrayRef<const char *> ExtraArgs = {}) {
+    Driver D(DriverExec, "x86_64-unknown-linux-gnu", Diags,
+             "clang LLVM compiler", InMemoryFileSystem);
+    D.setCheckInputsExist(false);
+    D.setTargetAndMode(ToolChain::getTargetAndModeFromProgramName(ProgName));
+    SmallVector<const char *, 8> Args = {ProgName};
+    Args.append(ExtraArgs.begin(), ExtraArgs.end());
+    Args.push_back("foo.c");
+    std::unique_ptr<Compilation> C(D.BuildCompilation(Args));
+    EXPECT_TRUE(C);
+    if (D.CCCIsCC())
+      return Mode::CC;
+    if (D.CCCIsCXX())
+      return Mode::CXX;
+    if (D.IsCLMode())
+      return Mode::CL;
+    if (D.IsFlangMode())
+      return Mode::Flang;
+    return Mode::Other;
+  };
+
+  // Recognized GCC-mode invocation names should stay in GCC mode even when the
+  // resolved DriverExecutable implies another mode.
+  for (const char *ProgName :
+       {"cc", "cc.exe", "clang", "clang.exe", "clang-23", "gcc",
+        "x86_64-linux-gnu-clang", "x86_64-linux-gnu-cc"}) {
+    EXPECT_EQ(BuildMode("/home/test/bin/c++", ProgName), Mode::CC) << ProgName;
+    EXPECT_EQ(BuildMode("/home/test/bin/clang-cl", ProgName), Mode::CC)
+        << ProgName;
+  }
+
+  // Recognized non-GCC invocation names should take precedence over the
+  // resolved DriverExecutable even without injected --driver-mode arguments.
+  EXPECT_EQ(BuildMode("/home/test/bin/clang", "clang++"), Mode::CXX);
+  EXPECT_EQ(BuildMode("/home/test/bin/clang", "clang-cl"), Mode::CL);
+  EXPECT_EQ(BuildMode("/home/test/bin/llvm", "flang"), Mode::Flang);
+
+  // Explicit --driver-mode flags still win (last one wins).
+  EXPECT_EQ(BuildMode("/home/test/bin/c++", "cc", {"--driver-mode=g++"}),
+            Mode::CXX);
+  EXPECT_EQ(BuildMode("/home/test/bin/c++", "cc",
+                      {"--driver-mode=g++", nullptr, "--driver-mode=gcc"}),
+            Mode::CC);
+  EXPECT_EQ(BuildMode("/home/test/bin/clang", "clang++", {"--driver-mode=gcc"}),
+            Mode::CC);
+
+  // Unrecognized or empty invocation names still fall back to DriverExecutable.
+  EXPECT_EQ(BuildMode("/home/test/bin/c++", "my-wrapper"), Mode::CXX);
+  EXPECT_EQ(BuildMode("/home/test/bin/c++", ""), Mode::CXX);
+  EXPECT_EQ(BuildMode("/home/test/bin/clang-cl", "my-wrapper"), Mode::CL);
+}
 TEST(ToolChainTest, InvalidArgument) {
   IntrusiveRefCntPtr<DiagnosticIDs> DiagID = DiagnosticIDs::create();
   struct TestDiagnosticConsumer : public DiagnosticConsumer {};

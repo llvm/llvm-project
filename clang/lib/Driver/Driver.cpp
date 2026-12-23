@@ -1566,6 +1566,23 @@ bool Driver::loadDefaultConfigFiles(llvm::cl::ExpansionContext &ExpCtx) {
   return false;
 }
 
+static StringRef getDriverModeOptName() {
+  static StringRef OptName =
+      getDriverOptTable().getOption(options::OPT_driver_mode).getPrefixedName();
+  return OptName;
+}
+
+static StringRef getDriverModeOption(ArrayRef<const char *> Args) {
+  StringRef OptName = getDriverModeOptName();
+  StringRef Opt;
+  for (StringRef Arg : Args) {
+    if (!Arg.starts_with(OptName))
+      continue;
+    Opt = Arg;
+  }
+  return Opt;
+}
+
 Compilation *Driver::BuildCompilation(ArrayRef<const char *> ArgList) {
   llvm::PrettyStackTraceString CrashInfo("Compilation construction");
 
@@ -1574,10 +1591,23 @@ Compilation *Driver::BuildCompilation(ArrayRef<const char *> ArgList) {
 
   // We look for the driver mode option early, because the mode can affect
   // how other options are parsed.
-
-  auto DriverMode = getDriverMode(DriverExecutable, ArgList.slice(1));
-  if (!DriverMode.empty())
-    setDriverMode(DriverMode);
+  //
+  // Prefer an explicit --driver-mode option; otherwise honor a recognized
+  // invocation name set via setTargetAndMode() (including GCC-mode names whose
+  // DriverMode is null, such as "clang" or "cc") before falling back to the
+  // resolved DriverExecutable path.
+  StringRef DriverModeOpt = getDriverModeOption(ArgList.slice(1));
+  if (DriverModeOpt.empty()) {
+    if (!ClangNameParts.isEmpty())
+      DriverModeOpt = ClangNameParts.DriverMode;
+    else
+      DriverModeOpt =
+          ToolChain::getTargetAndModeFromProgramName(DriverExecutable)
+              .DriverMode;
+  }
+  if (DriverModeOpt.consume_front(getDriverModeOptName()) &&
+      !DriverModeOpt.empty())
+    setDriverMode(DriverModeOpt);
 
   // FIXME: What are we going to do with -V and -b?
 
@@ -6705,17 +6735,10 @@ bool clang::driver::willEmitRemarks(const ArgList &Args) {
 
 llvm::StringRef clang::driver::getDriverMode(StringRef ProgName,
                                              ArrayRef<const char *> Args) {
-  static StringRef OptName =
-      getDriverOptTable().getOption(options::OPT_driver_mode).getPrefixedName();
-  llvm::StringRef Opt;
-  for (StringRef Arg : Args) {
-    if (!Arg.starts_with(OptName))
-      continue;
-    Opt = Arg;
-  }
+  StringRef Opt = getDriverModeOption(Args);
   if (Opt.empty())
     Opt = ToolChain::getTargetAndModeFromProgramName(ProgName).DriverMode;
-  return Opt.consume_front(OptName) ? Opt : "";
+  return Opt.consume_front(getDriverModeOptName()) ? Opt : "";
 }
 
 bool driver::IsClangCL(StringRef DriverMode) { return DriverMode == "cl"; }
