@@ -1600,6 +1600,29 @@ bool CIRGenFunction::shouldEmitVTableTypeCheckedLoad(const CXXRecordDecl *rd) {
   return cgm.getCodeGenOpts().VirtualFunctionElimination;
 }
 
+void CIRGenFunction::emitTypeMetadataCodeForVCall(const CXXRecordDecl *rd,
+                                                  mlir::Value vtable,
+                                                  mlir::Location loc) {
+  if (sanOpts.has(SanitizerKind::CFIVCall)) {
+    cgm.errorNYI(loc, "emitTypeMetadataCodeForVCall: CFI");
+    return;
+  }
+
+  const CodeGenOptions &cgOpts = cgm.getCodeGenOpts();
+  if ((!cgOpts.WholeProgramVTables ||
+       CodeGenUtils::alwaysHasLTOVisibilityPublic(rd, cgOpts)) &&
+      !cgOpts.DevirtualizeSpeculatively)
+    return;
+
+  QualType ty = getContext().getCanonicalTagType(rd);
+  mlir::Value typeTest = cir::VTableTypeTestOp::create(
+      builder, loc, vtable, cgm.getTypeId(ty),
+      /*publicVisibility=*/!cgm.hasHiddenLTOVisibility(rd),
+      /*internal=*/!isExternallyVisible(ty->getLinkage()));
+  cir::AssumeOp::create(builder, loc, typeTest, cir::AssumeBundleKind::None,
+                        mlir::ValueRange{});
+}
+
 mlir::Value CIRGenFunction::getVTablePtr(mlir::Location loc, Address thisAddr,
                                          const CXXRecordDecl *rd) {
   auto vtablePtr =

@@ -490,6 +490,50 @@ define i32 @freeze_ucmp(i32 %a0) {
   ret i32 %z
 }
 
+define <vscale x 4 x i32> @stepvector_freeze() {
+; CHECK-LABEL: @stepvector_freeze(
+; CHECK-NEXT:    [[X:%.*]] = call <vscale x 4 x i32> @llvm.stepvector.nxv4i32()
+; CHECK-NEXT:    ret <vscale x 4 x i32> [[X]]
+;
+  %x = call <vscale x 4 x i32> @llvm.stepvector()
+  %y = freeze <vscale x 4 x i32> %x
+  ret <vscale x 4 x i32> %y
+}
+
+define i64 @vscale_freeze() vscale_range(1,16) {
+; CHECK-LABEL: @vscale_freeze(
+; CHECK-NEXT:    [[X:%.*]] = call i64 @llvm.vscale.i64()
+; CHECK-NEXT:    ret i64 [[X]]
+;
+  %x = call i64 @llvm.vscale()
+  %y = freeze i64 %x
+  ret i64 %y
+}
+
+; Negative test: without vscale_range, vscale may not fit in i64, so the result may be poison.
+define i64 @vscale_freeze_no_vscale_range() {
+; CHECK-LABEL: @vscale_freeze_no_vscale_range(
+; CHECK-NEXT:    [[X:%.*]] = call i64 @llvm.vscale.i64()
+; CHECK-NEXT:    [[Y:%.*]] = freeze i64 [[X]]
+; CHECK-NEXT:    ret i64 [[Y]]
+;
+  %x = call i64 @llvm.vscale()
+  %y = freeze i64 %x
+  ret i64 %y
+}
+
+; Negative test: vscale may be 256, which doesn't fit in i8, so the result may be poison.
+define i8 @vscale_i8_freeze_too_narrow() vscale_range(1,256) {
+; CHECK-LABEL: @vscale_i8_freeze_too_narrow(
+; CHECK-NEXT:    [[X:%.*]] = call i8 @llvm.vscale.i8()
+; CHECK-NEXT:    [[Y:%.*]] = freeze i8 [[X]]
+; CHECK-NEXT:    ret i8 [[Y]]
+;
+  %x = call i8 @llvm.vscale()
+  %y = freeze i8 %x
+  ret i8 %y
+}
+
 declare i32 @llvm.ctlz.i32(i32, i1 immarg)
 declare i32 @llvm.cttz.i32(i32, i1 immarg)
 declare i32 @llvm.abs.i32(i32, i1 immarg)

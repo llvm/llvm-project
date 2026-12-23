@@ -4492,6 +4492,7 @@ cc_library(
         ":Analysis",
         ":ArithDialect",
         ":ArithUtils",
+        ":DataLayoutInterfaces",
         ":DialectUtils",
         ":FuncDialect",
         ":FunctionInterfaces",
@@ -9169,6 +9170,7 @@ cc_library(
     hdrs = ["include/mlir/Conversion/VectorToXeGPU/VectorToXeGPU.h"],
     includes = ["include"],
     deps = [
+        ":AffineDialect",
         ":ArithDialect",
         ":ConversionPassIncGen",
         ":DialectUtils",
@@ -9180,6 +9182,7 @@ cc_library(
         ":TransformUtils",
         ":Transforms",
         ":UBDialect",
+        ":ValueBoundsOpInterface",
         ":VectorDialect",
         ":VectorToGPU",
         ":VectorUtils",

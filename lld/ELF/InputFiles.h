@@ -232,6 +232,14 @@ public:
   Expected<ArrayRef<llvm::object::ELF64LE::Word>>
   getSectionWords(const llvm::object::ELF64LE::Shdr &sec) const;
 
+  // Return the value. On failure, report an error and return T().
+  template <class T> T checkOrDefault(Expected<T> v) const {
+    if (LLVM_LIKELY(!!v))
+      return std::move(*v);
+    ErrAlways(ctx) << this << ": " << v.takeError();
+    return {};
+  }
+
   // Get cached DWARF information.
   DWARFCache *getDwarf();
 

@@ -28,7 +28,11 @@ write_cmake_config("Config") {
     "LLDB_GLOBAL_INIT_DIRECTORY=",
 
     "LLDB_PYTHON_HOME=",
+    "LLDB_PYTHON_RELATIVE_LIBDIR=",
+    "LLDB_PYTHON_EXE_RELATIVE_PATH=",
     "LLDB_PYTHON_RUNTIME_LIBRARY_BUILD_PATH=",
+    "LLDB_PYTHON_RUNTIME_LIBRARY_FILENAME=",
+    "LLDB_PYTHON_DLL_RELATIVE_PATH=",
     "LLDB_DWO_DIAGNOSTIC_SUFFIX=Debugging will be degraded.",
     "LLDB_BUG_REPORT_URL=https://github.com/llvm/llvm-project/issues/",
 
@@ -64,6 +68,13 @@ write_cmake_config("Config") {
     values += [ "HAVE_SYS_EVENT_H=" ]
   } else {
     values += [ "HAVE_SYS_EVENT_H=1" ]
+  }
+
+  if (current_os == "linux") {
+    # Needs glibc 2.34; the Android NDK only has it at API level 34+.
+    values += [ "HAVE_CLOSE_RANGE=1" ]
+  } else {
+    values += [ "HAVE_CLOSE_RANGE=" ]
   }
 
   if (current_os == "linux" || current_os == "android") {

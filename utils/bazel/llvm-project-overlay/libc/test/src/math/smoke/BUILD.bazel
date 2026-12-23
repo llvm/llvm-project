@@ -75,6 +75,8 @@ math_test(
     ],
 )
 
+math_test(name = "atan2l")
+
 math_test(name = "atan")
 
 math_test(
@@ -95,8 +97,24 @@ math_test(name = "atanhf16")
 math_test(name = "atanpif16")
 
 math_test(
+    name = "bf16addl",
+    hdrs = ["AddTest.h"],
+    deps = [
+        "//libc/src/__support/FPUtil:bfloat16",
+    ],
+)
+
+math_test(
     name = "bf16addf",
     hdrs = ["AddTest.h"],
+    deps = [
+        "//libc/src/__support/FPUtil:bfloat16",
+    ],
+)
+
+math_test(
+    name = "bf16divl",
+    hdrs = ["DivTest.h"],
     deps = [
         "//libc/src/__support/FPUtil:bfloat16",
     ],
@@ -111,6 +129,14 @@ math_test(
 )
 
 math_test(
+    name = "bf16fmal",
+    hdrs = ["FmaTest.h"],
+    deps = [
+        "//libc/src/__support/FPUtil:bfloat16",
+    ],
+)
+
+math_test(
     name = "bf16fmaf",
     hdrs = ["FmaTest.h"],
     deps = [
@@ -119,8 +145,24 @@ math_test(
 )
 
 math_test(
+    name = "bf16mull",
+    hdrs = ["MulTest.h"],
+    deps = [
+        "//libc/src/__support/FPUtil:bfloat16",
+    ],
+)
+
+math_test(
     name = "bf16mulf",
     hdrs = ["MulTest.h"],
+    deps = [
+        "//libc/src/__support/FPUtil:bfloat16",
+    ],
+)
+
+math_test(
+    name = "bf16subl",
+    hdrs = ["SubTest.h"],
     deps = [
         "//libc/src/__support/FPUtil:bfloat16",
     ],
@@ -222,6 +264,11 @@ math_test(
     deps = [
         "//libc/src/__support/FPUtil:float128",
     ],
+)
+
+math_test(
+    name = "iscanonicall",
+    hdrs = ["IsCanonicalTest.h"],
 )
 
 math_test(
@@ -2753,6 +2800,11 @@ math_test(
     ],
 )
 
+math_test(
+    name = "issignalingl",
+    hdrs = ["IsSignalingTest.h"],
+)
+
 math_test(name = "log10f16")
 
 math_test(name = "log2f16")
@@ -2799,6 +2851,14 @@ math_test(
 
 math_test(
     name = "nanf16",
+    deps = [
+        "//libc/hdr:signal_macros",
+        "//libc/src/__support/macros:sanitizer",
+    ],
+)
+
+math_test(
+    name = "nanl",
     deps = [
         "//libc/hdr:signal_macros",
         "//libc/src/__support/macros:sanitizer",
