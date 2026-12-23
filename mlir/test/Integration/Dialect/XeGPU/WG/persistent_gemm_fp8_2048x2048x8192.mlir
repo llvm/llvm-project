@@ -101,6 +101,14 @@ module @gemm attributes {gpu.container_module} {
           %sat = xegpu.load_nd %sad[%kg, %m] <{layout = #sa_load}> : !sa_desc -> vector<2x256xf8E8M0FNU>
           %sav = vector.transpose %sat, [1, 0] : vector<2x256xf8E8M0FNU> to vector<256x2xf8E8M0FNU>
           %sbv = xegpu.load_nd %sbd[%kg, %n] <{layout = #sb_load}> : !sb_desc -> vector<2x512xf8E8M0FNU>
+          // B is stored in physical panel-stacked VNNI layout: each 32x64
+          // panel stacks four N16 bands vertically with K4 packed per
+          // dword. The shape_cast/transpose maps physical [kp=2, band=4,
+          // k/4=8, panel_n=8, lane=16, pack=4] back to logical [K=64,
+          // N=512] for dpas_mx. Layout propagation pushes dpas_mx B's VNNI
+          // lane_data [4, 1] backward to contiguous [1, 4] on load_nd
+          // (widened to a plain 32-bit block read), so these reshapes fold
+          // away after blocking and lane distribution without shuffles.
           %bv2d = xegpu.load_nd %bd[%k, %n] <{layout = #b_load}> : !b_desc -> vector<64x512xf8E5M2>
           %b6 = vector.shape_cast %bv2d : vector<64x512xf8E5M2> to vector<2x4x8x8x16x4xf8E5M2>
           %bt = vector.transpose %b6, [0, 2, 5, 3, 1, 4] : vector<2x4x8x8x16x4xf8E5M2> to vector<2x8x4x8x4x16xf8E5M2>

@@ -103,6 +103,15 @@ module @gemm attributes {gpu.container_module} {
           %kg = arith.divui %k, %c32 : index
           %ky = arith.shrui %k, %c1 : index
           %n_fp4 = arith.shli %n, %c1 : index
+          // B is stored in physical panel-stacked VNNI layout: each 32x128
+          // physical panel (logical 64x64) stacks four N16 bands
+          // vertically with K8 packed per dword. The shape_cast/transpose
+          // maps physical [kp=2, band=4, k/8=8, panel_n=8, lane=16,
+          // pack=8] back to logical [K=128, N=512] for dpas_mx. Layout
+          // propagation pushes dpas_mx B's VNNI lane_data [8, 1] backward
+          // to contiguous [1, 8] on load_nd (widened to a plain 32-bit
+          // block read), so these reshapes fold away after blocking and
+          // lane distribution without shuffles.
           %bv2d = xegpu.load_nd %bd[%ky, %n_fp4] <{layout = #b_load}> : !b_desc -> vector<64x1024xf4E2M1FN>
           %b6 = vector.shape_cast %bv2d : vector<64x1024xf4E2M1FN> to vector<2x4x8x8x16x8xf4E2M1FN>
           %bt = vector.transpose %b6, [0, 2, 5, 3, 1, 4] : vector<2x4x8x8x16x8xf4E2M1FN> to vector<2x8x8x8x4x16xf4E2M1FN>
