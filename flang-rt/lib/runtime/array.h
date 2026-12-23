@@ -24,10 +24,13 @@ struct RtsOps : llvm_rts::DefaultMemoryOps {
       Terminator{__FILE__, __LINE__}.Crash("%s", message);
     }
   }
-  static void *reallocate(void *ptr, std::size_t num, std::size_t size) {
+  static void *reallocate(
+      void *ptr, std::size_t oldNum, std::size_t newNum, std::size_t size) {
     Terminator terminator{__FILE__, __LINE__};
-    RUNTIME_CHECK(terminator, !size || num <= SIZE_MAX / size);
-    return ReallocateMemoryOrCrash(terminator, ptr, num * size);
+    RUNTIME_CHECK(terminator,
+        !size || (oldNum <= SIZE_MAX / size && newNum <= SIZE_MAX / size));
+    return ReallocateMemoryOrCrash(
+        terminator, ptr, oldNum * size, newNum * size);
   }
   static void deallocate(void *ptr) { FreeMemory(ptr); }
 };

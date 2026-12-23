@@ -15,8 +15,9 @@
 // Has no check().
 struct UncheckedTestOps : llvm_rts::DefaultMemoryOps {
   static constexpr bool checksEnabled = false;
-  static void *reallocate(void *ptr, size_t num, size_t size) {
-    void *res = realloc(ptr, num * size);
+  static void *reallocate(void *ptr, size_t /*oldNum*/, size_t newNum,
+                          size_t size) {
+    void *res = realloc(ptr, newNum * size);
     if (!res)
       abort();
     return res;

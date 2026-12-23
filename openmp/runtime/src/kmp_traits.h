@@ -30,10 +30,11 @@ struct kmp_rts_ops : llvm_rts::DefaultMemoryOps {
   static constexpr bool checksEnabled = true;
   static void check(bool cond, const char *msg) { assert(cond && msg); }
 #endif
-  static void *reallocate(void *ptr, size_t num, size_t size) {
+  static void *reallocate(void *ptr, size_t /*oldNum*/, size_t newNum,
+                          size_t size) {
     void *res = nullptr;
-    if (!size || num <= SIZE_MAX / size)
-      res = KMP_INTERNAL_REALLOC(ptr, num * size);
+    if (!size || newNum <= SIZE_MAX / size)
+      res = KMP_INTERNAL_REALLOC(ptr, newNum * size);
     if (!res)
       KMP_FATAL(MemoryAllocFailed);
     return res;

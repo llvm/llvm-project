@@ -17,7 +17,8 @@
 ///   static void *memCpy(void *dst, const void *src, size_t num);
 ///   static int memCmp(const void *lhs, const void *rhs, size_t num);
 ///   static size_t strLen(const char *str);
-///   static void *reallocate(void *ptr, size_t num, size_t size);
+///   static void *reallocate(void *ptr, size_t oldNum, size_t newNum,
+///                           size_t size);
 ///   static void deallocate(void *ptr);
 ///
 /// check() handles the violated invariant that msg describes if cond is false.
@@ -27,8 +28,10 @@
 /// DefaultMemoryOps implements them.
 ///
 /// reallocate() and deallocate() handle heap memory. reallocate() has the
-/// semantics of reallocarray(), except that it handles overflow and allocation
-/// failure itself and never returns nullptr. Its result is aligned to at least
+/// semantics of reallocarray(ptr, newNum, size), except that it also receives
+/// oldNum (the number of elements of size bytes previously allocated at ptr,
+/// or 0 if ptr is nullptr), handles overflow and allocation failure itself,
+/// and never returns nullptr. Its result is aligned to at least
 /// __STDCPP_DEFAULT_NEW_ALIGNMENT__.
 ///
 /// A class template only requires the operations that it uses.

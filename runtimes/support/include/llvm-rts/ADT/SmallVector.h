@@ -84,13 +84,14 @@ template <typename T, size_t N, typename Ops> class SmallVector final {
     LLVM_RTS_CHECK(Ops, NewCapacity > Capacity, "must grow");
     if constexpr (__is_trivially_copyable(T)) {
       if (!isInline()) {
-        Data = static_cast<T *>(Ops::reallocate(Data, NewCapacity, sizeof(T)));
+        Data = static_cast<T *>(
+            Ops::reallocate(Data, Capacity, NewCapacity, sizeof(T)));
         Capacity = NewCapacity;
         return;
       }
     }
     T *NewData =
-        static_cast<T *>(Ops::reallocate(nullptr, NewCapacity, sizeof(T)));
+        static_cast<T *>(Ops::reallocate(nullptr, 0, NewCapacity, sizeof(T)));
     relocateElements(NewData, Data, Count);
     if (!isInline())
       Ops::deallocate(Data);
