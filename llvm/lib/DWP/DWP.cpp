@@ -756,6 +756,7 @@ Error write(DWPWriter &Out, ArrayRef<std::string> Inputs,
   uint16_t Version = 0;
   uint32_t IndexVersion = 0;
   StringRef FirstInput;
+  bool IsLittleEndian = true;
   bool AnySectionOverflow = false;
 
   DWPStringPool Strings(Out);
@@ -764,8 +765,6 @@ Error write(DWPWriter &Out, ArrayRef<std::string> Inputs,
   Objects.reserve(Inputs.size());
 
   std::deque<SmallString<32>> UncompressedSections;
-
-  bool MachineSet = false;
 
   for (const auto &Input : Inputs) {
     auto ErrOrObj = object::ObjectFile::createObjectFile(Input);
@@ -779,16 +778,14 @@ Error write(DWPWriter &Out, ArrayRef<std::string> Inputs,
     auto &Obj = *ErrOrObj->getBinary();
     Objects.push_back(std::move(*ErrOrObj));
 
-    // Set output format metadata from the first input file.
-    if (!MachineSet) {
-      if (auto *ELFObj = dyn_cast<ELFObjectFileBase>(&Obj)) {
-        Out.setMachine(ELFObj->getEMachine());
-        Out.setOSABI(ELFObj->getEIdentOSABI());
-      } else if (Obj.isWasm()) {
-        Out.setIsWASM(true);
-      }
-      Out.setIsLittleEndian(Obj.isLittleEndian());
-      MachineSet = true;
+    // Set output format metadata from the first input with units.
+    if (Version == 0) {
+      auto *ELFObj = dyn_cast<ELFObjectFileBase>(&Obj);
+      Out.setMachine(ELFObj ? ELFObj->getEMachine() : 0);
+      Out.setOSABI(ELFObj ? ELFObj->getEIdentOSABI() : 0);
+      Out.setIsWASM(Obj.isWasm());
+      IsLittleEndian = Obj.isLittleEndian();
+      Out.setIsLittleEndian(IsLittleEndian);
     }
 
     UnitIndexEntry CurEntry = {};
@@ -816,6 +813,9 @@ Error write(DWPWriter &Out, ArrayRef<std::string> Inputs,
 
     if (CurInfoSection.empty())
       continue;
+    if (Obj.isLittleEndian() != IsLittleEndian)
+      return make_error<DWPError>("incompatible byte order: " + Input +
+                                  " and " + FirstInput.str());
 
     Expected<InfoSectionUnitHeader> HeaderOrErr = parseInfoSectionUnitHeader(
         CurInfoSection.front(), Obj.isLittleEndian());

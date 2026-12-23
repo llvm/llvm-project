@@ -1,15 +1,26 @@
-# Verify llvm-dwp preserves the ELF OS/ABI from input .dwo files.
+# Verify llvm-dwp preserves the ELF OS/ABI and byte order from input .dwo files.
 
-# RUN: yaml2obj %s -o %t.dwo
+# RUN: yaml2obj --docnum=1 %s -o %t.dwo
 # RUN: llvm-dwp %t.dwo -o %t.dwp
 # RUN: llvm-readobj --file-headers %t.dwp | FileCheck %s
 
+## An input without units does not affect the format.
+# RUN: yaml2obj --docnum=2 %s -o %t.empty.dwo
+# RUN: llvm-dwp %t.empty.dwo %t.dwo -o %t.dwp
+# RUN: llvm-readobj --file-headers %t.dwp | FileCheck %s
+
+## Inputs with units must agree on the byte order.
+# RUN: yaml2obj --docnum=1 -DDATA=ELFDATA2MSB %s -o %t.be.dwo
+# RUN: not llvm-dwp %t.dwo %t.be.dwo -o %t.dwp 2>&1 | FileCheck %s --check-prefix=ERR
+
+# CHECK: DataEncoding: LittleEndian
 # CHECK: OS/ABI: GNU/Linux (0x3)
+# ERR: incompatible byte order: {{.*}}.be.dwo and {{.*}}.dwo
 
 --- !ELF
 FileHeader:
   Class:   ELFCLASS64
-  Data:    ELFDATA2LSB
+  Data:    [[DATA=ELFDATA2LSB]]
   Type:    ET_REL
   Machine: EM_X86_64
   OSABI:   ELFOSABI_GNU
@@ -22,4 +33,11 @@ Sections:
     Type:    SHT_PROGBITS
     Flags:   [ SHF_EXCLUDE ]
     Content: '011100000000'
+...
+--- !ELF
+FileHeader:
+  Class:   ELFCLASS64
+  Data:    ELFDATA2MSB
+  Type:    ET_REL
+  Machine: EM_PPC64
 ...
