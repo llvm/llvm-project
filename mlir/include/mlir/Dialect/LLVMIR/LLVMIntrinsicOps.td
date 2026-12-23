@@ -200,6 +200,17 @@ def LLVM_LroundOp : LLVM_ScalarOrVectorIntRoundIntrOpBase<"lround">;
 def LLVM_LlroundOp : LLVM_IntRoundIntrOpBase<"llround">;
 def LLVM_LrintOp : LLVM_ScalarOrVectorIntRoundIntrOpBase<"lrint">;
 def LLVM_LlrintOp : LLVM_ScalarOrVectorIntRoundIntrOpBase<"llrint">;
+
+class LLVM_FPToIntSatIntrOp<string func>
+    : LLVM_OneResultIntrOp<func, [0], [0], [Pure, SameOperandsAndResultShape]> {
+  let arguments = (ins LLVM_ScalarOrVectorOf<LLVM_AnyFloat>:$val);
+  let results = (outs LLVM_ScalarOrVectorOf<AnySignlessInteger>:$res);
+  let assemblyFormat = "`(` operands `)` attr-dict `:` "
+                       "functional-type(operands, results)";
+}
+
+def LLVM_FPToSISatOp : LLVM_FPToIntSatIntrOp<"fptosi.sat">;
+def LLVM_FPToUISatOp : LLVM_FPToIntSatIntrOp<"fptoui.sat">;
 } // let partition = LLVM_FloatIntrinsicPartition
 let partition = LLVM_IntegerIntrinsicPartition in {
 def LLVM_BitReverseOp : LLVM_UnaryIntrOpI<"bitreverse">;

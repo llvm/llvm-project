@@ -312,6 +312,19 @@ define void @llrint_test(float %0, double %1, <2 x float> %2, <2 x double> %3) {
   ret void
 }
 
+; CHECK-LABEL: llvm.func @fptoi_sat
+define void @fptoi_sat(float %s, <4 x float> %v, <vscale x 2 x double> %sv) {
+  ; CHECK: llvm.intr.fptosi.sat(%{{.*}}) : (f32) -> i32
+  %si = call i32 @llvm.fptosi.sat.i32.f32(float %s)
+  ; CHECK: llvm.intr.fptoui.sat(%{{.*}}) : (f32) -> i64
+  %ui = call i64 @llvm.fptoui.sat.i64.f32(float %s)
+  ; CHECK: llvm.intr.fptosi.sat(%{{.*}}) : (vector<4xf32>) -> vector<4xi8>
+  %vsi = call <4 x i8> @llvm.fptosi.sat.v4i8.v4f32(<4 x float> %v)
+  ; CHECK: llvm.intr.fptoui.sat(%{{.*}}) : (vector<[2]xf64>) -> vector<[2]xi32>
+  %svui = call <vscale x 2 x i32> @llvm.fptoui.sat.nxv2i32.nxv2f64(<vscale x 2 x double> %sv)
+  ret void
+}
+
 ; CHECK-LABEL:  llvm.func @bitreverse_test
 define void @bitreverse_test(i32 %0, <8 x i32> %1) {
   ; CHECK:   llvm.intr.bitreverse(%{{.*}}) : (i32) -> i32
@@ -1871,6 +1884,10 @@ declare i32 @llvm.lrint.i32.f64(double)
 declare i64 @llvm.lrint.i64.f64(double)
 declare i64 @llvm.llrint.i64.f32(float)
 declare i64 @llvm.llrint.i64.f64(double)
+declare i32 @llvm.fptosi.sat.i32.f32(float)
+declare i64 @llvm.fptoui.sat.i64.f32(float)
+declare <4 x i8> @llvm.fptosi.sat.v4i8.v4f32(<4 x float>)
+declare <vscale x 2 x i32> @llvm.fptoui.sat.nxv2i32.nxv2f64(<vscale x 2 x double>)
 declare i32 @llvm.bitreverse.i32(i32)
 declare <8 x i32> @llvm.bitreverse.v8i32(<8 x i32>)
 declare i32 @llvm.bswap.i32(i32)
