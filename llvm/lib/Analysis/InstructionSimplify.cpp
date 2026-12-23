@@ -5398,8 +5398,10 @@ static Value *simplifyGEPInst(Type *SrcTy, Value *Ptr,
       if (Indices[0]->getType()->getScalarSizeInBits() >=
           Q.DL.getAddressSizeInBits(AS)) {
         auto CanSimplify = [GEPTy, &P, Ptr]() -> bool {
-          // Don't reuse isPointerAlwaysReplaceable as its constant global
-          // assumption causes miscompilations here.
+          // The GEP has the address of P but the provenance of Ptr, so it can
+          // only be replaced with P if both have the same provenance. Don't
+          // use isPointerAlwaysReplaceable, whose constant global exception
+          // would cause miscompilations here.
           return P->getType() == GEPTy &&
                  getUnderlyingObject(P, MaxLookupSearchDepth,
                                      /*MustPreserveProvenance=*/true) ==
