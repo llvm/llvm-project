@@ -387,8 +387,16 @@ Type *GCNTTIImpl::getMemcpyLoopLoweringType(
   // performance for length values that are smaller or slightly larger than the
   // total size of the type returned here. Mitigating that would require a more
   // complex lowering for variable-length memcpy and memmove.
+  //
+  // Also don't unroll if the accesses will be split below dword size, since
+  // that only increases register pressure.
   unsigned I32EltsInVector = 4;
-  if (CLOpts.memcpy_loop_unroll > 0 && isa<ConstantInt>(Length))
+  const DataLayout &DL = getDataLayout();
+  if (CLOpts.memcpy_loop_unroll > 0 && isa<ConstantInt>(Length) &&
+      TLI->allowsMemoryAccessForAlignment(Context, DL, MVT::i32, SrcAddrSpace,
+                                          SrcAlign) &&
+      TLI->allowsMemoryAccessForAlignment(Context, DL, MVT::i32, DestAddrSpace,
+                                          DestAlign))
     return FixedVectorType::get(Type::getInt32Ty(Context),
                                 CLOpts.memcpy_loop_unroll * I32EltsInVector);
 
@@ -406,26 +414,37 @@ void GCNTTIImpl::getMemcpyLoopResidualLoweringType(
         OpsOut, Context, RemainingBytes, SrcAddrSpace, DestAddrSpace, SrcAlign,
         DestAlign, AtomicCpySize);
 
+  // Wider types would be split into bytes if dword accesses aren't allowed.
+  const DataLayout &DL = getDataLayout();
+  bool AllowsDword = TLI->allowsMemoryAccessForAlignment(
+                         Context, DL, MVT::i32, SrcAddrSpace, SrcAlign) &&
+                     TLI->allowsMemoryAccessForAlignment(
+                         Context, DL, MVT::i32, DestAddrSpace, DestAlign);
+
   Type *I32x4Ty = FixedVectorType::get(Type::getInt32Ty(Context), 4);
-  while (RemainingBytes >= 16) {
+  while (AllowsDword && RemainingBytes >= 16) {
     OpsOut.push_back(I32x4Ty);
     RemainingBytes -= 16;
   }
 
   Type *I64Ty = Type::getInt64Ty(Context);
-  while (RemainingBytes >= 8) {
+  while (AllowsDword && RemainingBytes >= 8) {
     OpsOut.push_back(I64Ty);
     RemainingBytes -= 8;
   }
 
   Type *I32Ty = Type::getInt32Ty(Context);
-  while (RemainingBytes >= 4) {
+  while (AllowsDword && RemainingBytes >= 4) {
     OpsOut.push_back(I32Ty);
     RemainingBytes -= 4;
   }
 
+  bool AllowsWord = TLI->allowsMemoryAccessForAlignment(
+                        Context, DL, MVT::i16, SrcAddrSpace, SrcAlign) &&
+                    TLI->allowsMemoryAccessForAlignment(
+                        Context, DL, MVT::i16, DestAddrSpace, DestAlign);
   Type *I16Ty = Type::getInt16Ty(Context);
-  while (RemainingBytes >= 2) {
+  while (AllowsWord && RemainingBytes >= 2) {
     OpsOut.push_back(I16Ty);
     RemainingBytes -= 2;
   }

@@ -2406,6 +2406,13 @@ bool SITargetLowering::allowsMisalignedMemoryAccessesImpl(
     if (!Subtarget->hasRelaxedBufferOOBMode() &&
         Alignment < Align(PowerOf2Ceil(divideCeil(Size, 8))))
       return false;
+
+    // Otherwise buffer accesses are lowered like global ones.
+    if (IsFast)
+      *IsFast = Size;
+
+    return Alignment >= Align(4) ||
+           Subtarget->hasUnalignedBufferAccessEnabled();
   }
 
   // Smaller than dword value must be aligned.
