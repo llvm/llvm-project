@@ -236,7 +236,7 @@ class MemOperand<RegisterClassLike regClass> : RegisterOperand<regClass> {
   let OperandType = "OPERAND_MEMORY";
 }
 
-def GPRMemZeroOffset : MemOperand<GPR> {
+def BasePtrZeroOffset : MemOperand<GPR> {
   let ParserMatchClass = ZeroOffsetMemOpOperand;
   let PrintMethod = "printZeroOffsetMemOp";
 }
@@ -762,7 +762,7 @@ class Load_ri<bits<3> funct3, string opcodestr, DAGOperand rty = GPR,
 
 class HLoad_r<bits<7> funct7, bits<5> funct5, string opcodestr>
     : RVInstR<funct7, 0b100, OPC_SYSTEM, (outs GPR:$rd),
-              (ins GPRMemZeroOffset:$rs1), opcodestr, "$rd, $rs1"> {
+              (ins BasePtrZeroOffset:$rs1), opcodestr, "$rd, $rs1"> {
   let rs2 = funct5;
 }
 }
@@ -779,7 +779,7 @@ class Store_rri<bits<3> funct3, string opcodestr, DAGOperand rty = GPR,
 
 class HStore_rr<bits<7> funct7, string opcodestr>
     : RVInstR<funct7, 0b100, OPC_SYSTEM, (outs),
-              (ins GPR:$rs2, GPRMemZeroOffset:$rs1),
+              (ins GPR:$rs2, BasePtrZeroOffset:$rs1),
                opcodestr, "$rs2, $rs1"> {
   let rd = 0;
 }
