@@ -52184,10 +52184,10 @@ static SDValue combineInt64DivRemViaFPReciprocal(SDNode *N, bool IsSigned,
                        Mag);
 }
 
-// Lower xVi64 div/rem without 512-bit registers using a round-to-nearest
+// Lower vXi64 div/rem without 512-bit registers using a round-to-nearest
 // reciprocal and two refinement steps (the method Highway uses). Unlike
 // combineInt64DivRemViaFPReciprocal it needs no {rd, ru}-sae forms, so it runs
-// at the at the vector's own width on AVX512DQ+VL.
+// at the vector's own width on AVX512DQ+VL.
 static SDValue combineInt64DivRemViaFPRefine(SDNode *N, bool IsSigned,
                                              bool IsRem, SelectionDAG &DAG,
                                              const X86Subtarget &Subtarget,
