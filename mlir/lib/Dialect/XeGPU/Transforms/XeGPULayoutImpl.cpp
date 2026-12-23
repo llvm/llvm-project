@@ -1998,9 +1998,9 @@ xegpu::setupDpasMxLayout(xegpu::LayoutKind layoutKind, VectorType aTy,
                          const xegpu::uArch::uArch *uArch) {
   auto context = aTy.getContext();
   const auto *uArchInstruction =
-      dyn_cast_or_null<xegpu::uArch::SubgroupMatrixMultiplyAcc>(
+      dyn_cast_or_null<xegpu::uArch::SubgroupScaledMatrixMultiplyAcc>(
           uArch->getInstruction(
-              xegpu::uArch::InstructionKind::SubgroupMatrixMultiplyAcc));
+              xegpu::uArch::InstructionKind::SubgroupScaledMatrixMultiplyAcc));
   if (!uArchInstruction)
     return std::nullopt;
   auto subgroupSize = uArch->getSubgroupSize();
@@ -2734,6 +2734,14 @@ xegpu::completeDpasMxLaneLayoutFromInstData(
     xegpu::DistributeLayoutAttr cdLayout, VectorType aTy, VectorType bTy,
     VectorType cdTy, VectorType aScaleTy, VectorType bScaleTy,
     const xegpu::uArch::uArch *uArch) {
+  const auto *uArchInstruction =
+      dyn_cast_or_null<xegpu::uArch::SubgroupScaledMatrixMultiplyAcc>(
+          uArch->getInstruction(
+              xegpu::uArch::InstructionKind::SubgroupScaledMatrixMultiplyAcc));
+  if (!uArchInstruction ||
+      uArchInstruction->getSupportedK(aTy.getElementType()).empty())
+    return std::nullopt;
+
   auto completed = completeDpasLaneLayoutFromInstData(
       aLayout, bLayout, cdLayout, aTy, bTy, cdTy, uArch);
   if (!completed)

@@ -1686,6 +1686,9 @@ class DpasMxToXeVMPattern : public OpConversionPattern<xegpu::DpasMxOp> {
     if (!checkSupportedTypes(bTy, xegpu::uArch::MMAOpndKind::MatrixB))
       return rewriter.notifyMatchFailure(
           op, "B-matrix element type not supported by target uArch");
+    if (!checkSupportedTypes(resVecTy, xegpu::uArch::MMAOpndKind::MatrixD))
+      return rewriter.notifyMatchFailure(
+          op, "result/accumulator element type not supported by target uArch");
 
     // TODO: Add supported shape check
 

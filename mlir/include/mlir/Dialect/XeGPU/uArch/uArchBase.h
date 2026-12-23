@@ -174,7 +174,7 @@ enum class MMAOpndKind { MatrixA, MatrixB, MatrixC, MatrixD };
 struct MMAInstructionInterface {
   // Get supported Matrix shapes
   virtual llvm::SmallVector<std::pair<uint32_t, uint32_t>, 16>
-  getSupportedShapes(Type dataType, MMAOpndKind matrixType) = 0;
+  getSupportedShapes(Type dataType, MMAOpndKind matrixType) const = 0;
   // @TODO: This method takes an context object as a parameter, this is to
   // create the Type objects from the same context. Since type objects are
   // uniqued in a specific context, to do things like "aType == bType" (where
@@ -428,7 +428,7 @@ struct SubgroupMatrixMultiplyAcc : public Instruction,
   // https://registry.khronos.org/OpenCL/extensions/intel/cl_intel_subgroup_matrix_multiply_accumulate.html
 
   llvm::SmallVector<std::pair<uint32_t, uint32_t>, 16>
-  getSupportedShapes(Type dataType, MMAOpndKind matrixType) override;
+  getSupportedShapes(Type dataType, MMAOpndKind matrixType) const override;
   llvm::SmallVector<Type, 8>
   getSupportedTypes(MLIRContext &context,
                     MMAOpndKind matrixType) const override;
@@ -462,7 +462,7 @@ struct SubgroupScaledMatrixMultiplyAcc : public Instruction,
   // https://github.com/intel/llvm/blob/sycl/sycl/doc/design/spirv-extensions/SPV_INTEL_subgroup_scaled_matrix_multiply_accumulate.asciidoc
 
   llvm::SmallVector<std::pair<uint32_t, uint32_t>, 16>
-  getSupportedShapes(Type dataType, MMAOpndKind matrixType) override;
+  getSupportedShapes(Type dataType, MMAOpndKind matrixType) const override;
   llvm::SmallVector<Type, 8>
   getSupportedTypes(MLIRContext &context,
                     MMAOpndKind matrixType) const override;
@@ -500,7 +500,7 @@ crossProduct(const llvm::SmallVector<uint32_t, 8> &a,
 
 inline llvm::SmallVector<std::pair<uint32_t, uint32_t>, 16>
 SubgroupMatrixMultiplyAcc::getSupportedShapes(Type dataType,
-                                              MMAOpndKind matrixType) {
+                                              MMAOpndKind matrixType) const {
   auto M = getSupportedM(dataType);
   auto K = getSupportedK(dataType);
   auto N = getSupportedN(dataType);
@@ -570,8 +570,8 @@ SubgroupMatrixMultiplyAcc::getSupportedN(Type type) const {
 }
 
 inline llvm::SmallVector<std::pair<uint32_t, uint32_t>, 16>
-SubgroupScaledMatrixMultiplyAcc::getSupportedShapes(Type dataType,
-                                                    MMAOpndKind matrixType) {
+SubgroupScaledMatrixMultiplyAcc::getSupportedShapes(
+    Type dataType, MMAOpndKind matrixType) const {
   // Avoid calling getSupportedK for C/D types (which are f32/bf16
   // and not valid for the K-dimension bit-width calculation).
   switch (matrixType) {

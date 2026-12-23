@@ -401,3 +401,17 @@ gpu.module @dpas_mx_bf8 [#xevm.target<chip = "pvc">] {
     gpu.return
   }
 }
+
+// -----
+
+// Verify that xegpu.dpas_mx with an unsupported result type is rejected.
+
+gpu.module @dpas_mx_f16_result [#xevm.target<chip = "cri">] {
+  gpu.func @dpas_mx_f16_result(%a: vector<16xf8E5M2>, %b: vector<32xf8E5M2>, %acc: vector<8xf16>,
+                               %scale_a: vector<1xf8E8M0FNU>, %scale_b: vector<1xf8E8M0FNU>) kernel {
+    // expected-error@+1 {{failed to legalize operation 'xegpu.dpas_mx' that was explicitly marked illegal}}
+    %res = xegpu.dpas_mx %a, %b, %acc scale_a = %scale_a scale_b = %scale_b :
+        (vector<16xf8E5M2>, vector<32xf8E5M2>, vector<8xf16>, vector<1xf8E8M0FNU>, vector<1xf8E8M0FNU>) -> vector<8xf16>
+    gpu.return
+  }
+}
