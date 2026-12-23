@@ -4,16 +4,6 @@
 
 ; On gfx6, folding a DS offset requires a known nonnegative base.
 define i32 @ds_offset_mulhi_i24(i32 %x, i32 %y) {
-; CHECK-LABEL: ds_offset_mulhi_i24:
-; CHECK:       ; %bb.0:
-; CHECK-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; CHECK-NEXT:    v_and_b32_e32 v0, 0x7fffff, v0
-; CHECK-NEXT:    v_and_b32_e32 v1, 0x7fffff, v1
-; CHECK-NEXT:    v_mul_hi_i32_i24_e32 v0, v0, v1
-; CHECK-NEXT:    s_mov_b32 m0, -1
-; CHECK-NEXT:    ds_read_b32 v0, v0 offset:64
-; CHECK-NEXT:    s_waitcnt lgkmcnt(0)
-; CHECK-NEXT:    s_setpc_b64 s[30:31]
 ; SDAG-LABEL: ds_offset_mulhi_i24:
 ; SDAG:       ; %bb.0:
 ; SDAG-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
@@ -46,14 +36,6 @@ define i32 @ds_offset_mulhi_i24(i32 %x, i32 %y) {
 }
 
 define i32 @ds_offset_mulhi_u24(i32 %x, i32 %y) {
-; CHECK-LABEL: ds_offset_mulhi_u24:
-; CHECK:       ; %bb.0:
-; CHECK-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; CHECK-NEXT:    v_mul_hi_u32_u24_e32 v0, v0, v1
-; CHECK-NEXT:    s_mov_b32 m0, -1
-; CHECK-NEXT:    ds_read_b32 v0, v0 offset:64
-; CHECK-NEXT:    s_waitcnt lgkmcnt(0)
-; CHECK-NEXT:    s_setpc_b64 s[30:31]
 ; SDAG-LABEL: ds_offset_mulhi_u24:
 ; SDAG:       ; %bb.0:
 ; SDAG-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
