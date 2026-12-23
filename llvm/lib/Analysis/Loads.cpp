@@ -1127,10 +1127,10 @@ std::optional<ConstGlobalLoad> ConstGlobalLoad::fromLoadInst(LoadInst *LI) {
     return std::nullopt;
 
   // We'll treat the stride as unsigned to keep things simple:
-  // - With nuw the arithmetic is unsigned, so it's fine to treat stride as
-  //   unsigned regardless of the value.
-  // - With nusw the stride is non-negative, so both signed and unsigned are the
-  //   same.
+  // - With nuw the arithmetic does not wrap as unsigned, so it's fine to treat
+  //   stride as unsigned regardless of the value.
+  // - With nusw we check that the stride is non-negative above, so both signed
+  //   and unsigned are the same.
   // - Without flags the stride is 2^K, and `buildCanonicalIndex` masks the
   //   index to [0, 2^(N-K)), so `CanonicalIdx * Stride` doesn't wrap as
   //   unsigned.
